@@ -361,8 +361,8 @@ export class TrafficCabs implements Jacker {
     if (!rig.root.parent) { this.letOut(e, true); return; }
     d.c.root.visible = true;
     if (e.state === "seated") {
-      d.hands.update(0, dt);
-      const drive: Driving = { wheel: 0, hands: d.hands, throttle: 0, brake: 0.5, look: 0 };
+      d.hands.update(d.hands.wheel, dt);
+      const drive: Driving = { wheel: d.hands.wheel, hands: d.hands, throttle: 0, brake: 0.5, look: 0 };
       d.seated ??= seatedScript(e.parts.cabin, d.person);
       d.body.pose(dt, rig, e.parts, d.seated.sample(1, this.sample), drive);
       return;
@@ -372,6 +372,8 @@ export class TrafficCabs implements Jacker {
     const now = e.script.sample(e.t, this.sample);
     // (getting out of their own accord, they open the door themselves)
     if (e.calm) rig.door?.open(now.door);
+    d.hands.home(dt);
+    d.body.hands = d.hands;
     d.body.pose(dt, rig, e.parts, now, null);
     if (e.t >= e.script.total) this.letOut(e, false);
   }
@@ -526,7 +528,8 @@ export class TrafficCabs implements Jacker {
       cab.last.copy(root.matrixWorld);
       return;
     }
-    d.hands.update(cab.wheel, Math.max(cab.owed, 1e-3));
+    d.hands.bar = cab.parts.cabin.style === "straddle";
+    d.hands.update(cab.wheel, Math.max(cab.owed, 1e-3), s.speed);
     const look = THREE.MathUtils.clamp(cab.wheel / Math.max(1, rig.steering.lockAngle), -1, 1) * 0.3;
     const drive: Driving = { wheel: cab.wheel, hands: d.hands, throttle: Math.max(0, cab.pedal), brake: Math.max(0, -cab.pedal), look };
     d.seated ??= seatedScript(cab.parts.cabin, d.person);

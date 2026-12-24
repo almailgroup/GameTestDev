@@ -33,6 +33,9 @@ function samples(sc: BoardScript) {
   return out;
 }
 
+/** the same luck every time */
+const seeded = (n: number) => () => { n = (n * 1103515245 + 12345) & 0x7fffffff; return n / 0x7fffffff; };
+
 describe("getting in and out: the timeline", () => {
   const scripts: [string, BoardScript][] = [
     ["in by the door", boardingScript(SALOON, "in", ME, walkedUp(SALOON))],
@@ -229,30 +232,77 @@ describe("the steering wheel", () => {
     expect(wheelAngle(0.3, 0, lock)).toBe(0);
   });
 
-  it("both hands stay on the rim: with it through a small turn, it sliding through them in a big one, never crossing", () => {
-    const h = new SteeringHands(), R = SteeringHands.REACH, lock = THREE.MathUtils.degToRad(140);
-    h.reset(0);
-    expect([h.hand(0).angle, h.hand(1).angle]).toEqual([0, 0]);
-    h.update(0.3, DT);
-    for (const i of [0, 1] as const) expect(h.hand(i).angle).toBeGreaterThan(0.28);
-    let was = [0, 0];
-    h.reset(-lock);
-    was = [h.hand(0).angle, h.hand(1).angle];
-    for (let w = -lock; w <= lock; w += 0.02) {
-      h.update(w, DT);
-      const now = [h.hand(0).angle, h.hand(1).angle];
+  /** drive the wheel by `wheel(t)` for `secs`, checking what must always be so, and noting what the hands did */
+  const steer = (wheel: (t: number) => number, secs: number, o: { hz?: number; seed?: number; speed?: number } = {}) => {
+    const hz = o.hz ?? 60, h = new SteeringHands(seeded(o.seed ?? 1)), w = new WheelTurn(), R = SteeringHands.REACH;
+    let was = [h.hand(0), h.hand(1)], letGo = 0, rested = 0, fastest = 0;
+    const spots = new Set<string>();
+    for (let t = 0; t < secs; t += 1 / hz) {
+      const w0 = w.at;
+      w.update(wheel(t), 1 / hz);
+      h.update(w.at, 1 / hz, o.speed ?? 12);
+      const now = [h.hand(0), h.hand(1)], turned = (w.at - w0) * hz;
+      // one hand always has the wheel
+      expect(Math.min(...now.map(a => a.lift + a.rest)), `t ${t}`).toBeLessThan(1e-3);
       now.forEach((a, i) => {
-        // each moves on the way the wheel does, no faster than it, no jumps
-        expect(a - was[i]!).toBeGreaterThanOrEqual(0);
-        expect(a - was[i]!).toBeLessThanOrEqual(0.0201);
-        expect(a).toBeGreaterThan(-(i === 0 ? R.up : R.down));
-        expect(a).toBeLessThan(i === 0 ? R.down : R.up);
+        const up = i === 0 ? -a.angle : a.angle, v = (a.angle - was[i]!.angle) * hz;
+        expect(up).toBeLessThanOrEqual(R.up + 1e-6);
+        expect(up).toBeGreaterThanOrEqual(-R.down - 1e-6);
+        // no jumps: never quicker than an arm moves, or than the rim it's on
+        fastest = Math.max(fastest, Math.abs(v));
+        expect(Math.abs(v)).toBeLessThan(Math.max(11, Math.abs(turned) + 0.6));
+        expect(Math.abs(a.rest - was[i]!.rest) * hz).toBeLessThan(4.5);
+        expect(Math.abs(a.grip - was[i]!.grip) * hz).toBeLessThan(17);
+        if (a.lift > 0.02 && was[i]!.lift <= 0.02) letGo++;
       });
-      // (the left hand on the left half of the rim, the right on the right)
-      expect(Math.cos(now[0]!)).toBeGreaterThan(0.4);
-      expect(Math.cos(now[1]!)).toBeGreaterThan(0.4);
+      // (nor on top of each other: over the top, or round the bottom)
+      if (now.every(a => a.lift < 1e-3 && a.rest < 1e-3)) expect(Math.PI + now[0]!.angle - now[1]!.angle, `apart, t ${t}`).toBeGreaterThan(R.apart - 0.15);
+      if (now.some(a => a.rest > 0.99)) rested += 1 / hz;
+      spots.add(now.map(a => (a.rest > 0.5 ? "lap" : Math.round(a.angle * 2))).join());
       was = now;
     }
+    return { h, w, letGo, rested, spots, fastest };
+  };
+
+  it("a hand goes round with the rim in a small turn", () => {
+    const h = new SteeringHands(seeded(1));
+    h.reset(0);
+    expect([h.hand(0).angle, h.hand(1).angle].map(Math.abs)).toEqual([0, 0]);
+    for (let w = 0; w < 0.35; w += 0.02) h.update(w, DT);
+    for (const i of [0, 1] as const) expect(h.hand(i).angle).toBeGreaterThan(0.3);
+  });
+
+  it("in a big turn they go hand over hand: letting go and taking a new hold, one always on the wheel", () => {
+    const lock = THREE.MathUtils.degToRad(140);
+    for (const seed of [1, 2, 3]) {
+      const s = steer(t => (t < 1 ? 0 : t < 3 ? lock * (t - 1) / 2 : t < 4 ? lock : t < 6 ? lock * (5 - t) : t < 7 ? -lock : 0), 11, { seed });
+      expect(s.letGo).toBeGreaterThanOrEqual(3);
+      expect(s.letGo).toBeLessThan(16);
+    }
+    // (and however wildly it's thrown about)
+    for (const hz of [20, 60, 165]) steer(t => (Math.floor(t / 0.45) % 2 ? lock : -lock), 8, { hz });
+  });
+
+  it("cruising, they change their hold now and then, a hand sometimes resting; each driver in their own way", () => {
+    const seen = [1, 2, 3, 4].map(seed => steer(t => 0.08 * Math.sin(t * 0.7), 150, { seed, hz: 30 }));
+    for (const s of seen) {
+      expect(s.spots.size).toBeGreaterThanOrEqual(4);
+      // (now and then, not fidgeting)
+      expect(s.letGo).toBeLessThan(60);
+    }
+    expect(seen.filter(s => s.rested > 8).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("a resting hand comes back to the wheel for a proper turn", () => {
+    const h = new SteeringHands(seeded(5));
+    let t = 0;
+    while (Math.max(h.hand(0).rest, h.hand(1).rest) < 1 && t < 200) { h.update(0, 1 / 60, 10); t += 1 / 60; }
+    expect(t).toBeLessThan(200);
+    for (let k = 1; k <= 60; k++) h.update(k / 60 * 1.6, 1 / 60, 10);
+    expect(Math.max(h.hand(0).rest, h.hand(1).rest)).toBeLessThan(0.01);
+    // and getting out, both are back at its sides
+    for (let k = 0; k < 90; k++) h.home(1 / 60);
+    for (const i of [0, 1] as const) expect(Math.abs(h.hand(i).angle)).toBeLessThan(0.55);
   });
 
   it("the wheel turns smoothly however suddenly the steering's tapped, the same at any frame rate", () => {

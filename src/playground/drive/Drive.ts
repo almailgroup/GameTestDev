@@ -1339,6 +1339,10 @@ export class Drive {
       const pull = b.script.pull?.at ?? 0;
       if (npc && !npc.pulled && b.t >= pull) npc.pull(b.t > pull + 0.3 || done);
       body.grabAt = npc && now.hands.rGrab > 0.001 ? npc.collar(this.grabPoint) : null;
+      // (getting out: from wherever they had the wheel, back to its sides and off it)
+      this.hands.bar = parts.cabin.style === "straddle";
+      if (b.script.way === "out") this.hands.home(dt); else this.hands.reset(this.wheelTurn);
+      body.hands = this.hands;
       body.pose(dt, rig, parts, this.sample, null);
       if (done) {
         if (b.script.way === "out") { this.finishOut(); return; }
@@ -1349,7 +1353,8 @@ export class Drive {
     }
     if (!this.seated || this.seated.car !== c) this.seated = { car: c, script: seatedScript(parts.cabin, person) };
     rig.door?.open(0);
-    this.hands.update(this.wheelTurn, dt);
+    this.hands.bar = parts.cabin.style === "straddle";
+    this.hands.update(this.wheelTurn, dt, fwd);
     // the head turns a little into the corners (by the wheel's turn, more at speed)
     const lookWant = THREE.MathUtils.clamp(this.wheelTurn / Math.max(1, rig.steering.lockAngle), -1, 1) * (0.25 + Math.min(0.2, Math.abs(fwd) * 0.02));
     this.look += (lookWant - this.look) * (1 - Math.exp(-dt * 3));

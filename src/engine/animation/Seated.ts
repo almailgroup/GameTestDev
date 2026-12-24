@@ -9,9 +9,9 @@ import * as THREE from "three";
  * - `orientHand` / `curlFingers`: the hand turned to hold a rim, a bar or a handle, its fingers
  *   closed round it.
  * - `wheelAngle`: the steering wheel's turn from the road wheels', at a fixed ratio.
- * - `SteeringHands`: where each hand is on the rim as it turns. Both stay on it, always: from 9 and 3
- *   they go round with it, less and less as the wrist nears its reach, and the rim slides on through
- *   them; coming back it slides back. No hand ever lets go, so nothing flies about.
+ * - `SteeringHands`: where each hand is as the wheel turns: going round with the rim, letting go and
+ *   taking a new hold hand over hand in a big turn, changing its hold now and then, or resting on the
+ *   thigh with the other hand driving. One hand always has the wheel.
  * - `WheelTurn`: the wheel's own motion, with a hand's weight on it: it gathers speed and slows, however
  *   suddenly the steering's tapped.
  */
@@ -140,27 +140,190 @@ export function wheelAngle(road: number, maxRoad: number, lock: number): number 
   return THREE.MathUtils.clamp(road / maxRoad, -1, 1) * lock;
 }
 
+/** What one hand's doing, for the body to be posed by. */
+export interface HandHold {
+  /** where on the rim it is (or is on its way to or from): radians from home about the column, + anticlockwise as the driver sees it */
+  angle: number;
+  /** how far off the rim it's lifted, toward the driver, m */
+  lift: number;
+  /** how closed its fingers are, 0 … 1 (1: a grip) */
+  grip: number;
+  /** 0 on the wheel … 1 resting on the thigh */
+  rest: number;
+}
+
+/** A way of holding the wheel while there's little to do: how far up from 9 and 3 each hand is, radians (− down; null: resting on the thigh). */
+interface Hold { l: number | null; r: number | null; often: number; fast: number }
+const HOLDS: readonly Hold[] = [
+  { l: 0.05, r: 0.05, often: 2.4, fast: 3 },     // 9 and 3
+  { l: 0.5, r: 0.45, often: 2, fast: 2.4 },      // 10 and 2
+  { l: -0.6, r: -0.55, often: 1.8, fast: 1 },    // low, 8 and 4
+  { l: 0.2, r: -0.85, often: 1.4, fast: 1 },     // one up, one down
+  { l: 0.4, r: null, often: 2.6, fast: 0.8 },    // the left alone, at 10
+  { l: 1.25, r: null, often: 1.3, fast: 0.3 },   // the left alone, over the top
+  { l: null, r: 0.5, often: 1.8, fast: 0.6 },    // the right alone, at 2
+];
+
+/** a hand on its way from one hold to another */
+interface Move { t: number; time: number; from: number; to: number; rest0: number; rest1: number; lift: number }
+interface HandState { u: number; rest: number; grip: number; hold: number; move: Move | null; since: number }
+
+/** eased at both ends, with no jolt at either */
+const smoother = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
+
 /**
- * Where each hand is on the steering wheel (see the file's notes). Angles are about the column, +
- * anticlockwise as the driver sees it (turning left), measured from each hand's home (9 o'clock for
- * the left, 3 for the right).
+ * Where each hand is on the steering wheel, as people have them.
+ *
+ * A hand holding the rim goes round with it. When a turn takes it near the end of its reach and the
+ * wheel's still going, it lets go, comes back over the rim and takes a new hold, the other hand
+ * turning the wheel meanwhile: hand over hand. With the other hand busy, the rim slides through it
+ * instead. One hand always has the wheel. Once the wheel's quiet they go back to an easy hold, and
+ * every so often change it: 9 and 3, 10 and 2, low down, or one hand with the other resting on the
+ * thigh, which comes back to help as soon as there's a proper turn to make.
+ *
+ * Inside, `u` is how far up from home (9 o'clock for the left, 3 for the right) a hand is, radians,
+ * so both hands go by the same rules.
  */
 export class SteeringHands {
-  /** how far round from home each hand goes with the rim, radians: [toward the top, toward the bottom] */
-  static readonly REACH = { up: 1.15, down: 0.95 };
+  /** the furthest from home a hand goes, radians: toward the top, toward the bottom; and how near each other the two may be */
+  static readonly REACH = { up: 1.4, down: 1.1, apart: 0.75 };
   /** the wheel's angle when last updated */
   wheel = 0;
+  private rate = 0;
+  /** seconds the wheel's been quiet, and till the next change of hold */
+  private quiet = 0;
+  private next = 5;
+  private want: Hold = HOLDS[0]!;
+  private readonly hands: [HandState, HandState] = [fresh(), fresh()];
+  /** (a bar, not a wheel: both hands stay where they are on it) */
+  bar = false;
 
-  reset(w = 0): void { this.wheel = w; }
-  update(w: number, _dt: number): void { this.wheel = w; }
+  constructor(private readonly random: () => number = Math.random) { this.reset(); }
 
-  /** Where hand `i` (0 left, 1 right) holds the rim now: its angle from home. */
-  hand(i: 0 | 1): { angle: number } {
-    // (for the left hand + is down the rim, for the right it's up it)
-    const R = SteeringHands.REACH, w = this.wheel, far = (w > 0) === (i === 0) ? R.down : R.up;
-    return { angle: far * Math.tanh(w / far) };
+  /** Both hands on it at 9 and 3, the wheel at `w`. */
+  reset(w = 0): void {
+    this.wheel = w;
+    this.rate = this.quiet = 0;
+    this.want = HOLDS[0]!;
+    this.next = 3 + this.random() * 5;
+    for (const h of this.hands) Object.assign(h, fresh());
+  }
+
+  /** The wheel's at `w` now, `dt` on; `speed` the car's, m/s. */
+  update(w: number, dt: number, speed = 0): void {
+    const all = w - this.wheel;
+    if (!(dt > 0)) { this.wheel = w; return; }
+    // (small steps, so it's the same at any frame rate)
+    const n = Math.max(1, Math.min(30, Math.ceil(dt / (1 / 120) - 1e-6)));
+    for (let k = 0; k < n; k++) this.step(all / n, Math.min(dt, 0.25) / n, Math.abs(speed));
+    this.wheel = w;
+  }
+
+  /** Both back to 9 and 3, now (about to get out). */
+  home(dt: number): void {
+    this.want = HOLDS[0]!;
+    this.next = 5;
+    this.quiet = 1;
+    this.update(this.wheel, dt);
+  }
+
+  /** Where hand `i` (0 left, 1 right) is now. */
+  hand(i: 0 | 1): HandHold {
+    const h = this.hands[i], sign = i === 0 ? -1 : 1, m = h.move;
+    if (this.bar) return { angle: this.wheel, lift: 0, grip: 1, rest: 0 };
+    const off = m ? Math.sin(Math.PI * smoother(m.t)) : 0;
+    return { angle: sign * h.u, lift: m ? m.lift * off : 0, grip: h.grip, rest: h.rest };
+  }
+
+  /** how far up hand `i` can go, for the other one */
+  private top(i: 0 | 1): number {
+    const o = this.hands[1 - i]!, R = SteeringHands.REACH;
+    if ((o.move ? o.move.rest1 : o.rest) > 0.5) return R.up;
+    return Math.min(R.up, Math.PI - R.apart - Math.max(o.u, o.move?.to ?? o.u));
+  }
+
+  /** has hand `i` the wheel: on it, its fingers round it */
+  private has(i: 0 | 1): boolean { const h = this.hands[i]; return !h.move && h.rest < 0.01 && h.hold > 0.7; }
+
+  private go(i: 0 | 1, to: number | null, time: number): void {
+    const h = this.hands[i], R = SteeringHands.REACH;
+    const u = to === null ? h.u : THREE.MathUtils.clamp(to, -R.down, Math.max(-R.down, this.top(i) - 0.05));
+    // (off the thigh, or onto it: it's a longer way, and it's off the rim anyway)
+    const far = to === null || h.rest > 0.5;
+    // (no quicker than an arm goes, however far)
+    h.move = { t: 0, time: far ? Math.max(0.5, time * 1.4) : Math.max(time, Math.abs(u - h.u) / 5), from: h.u, to: u, rest0: h.rest, rest1: to === null ? 1 : 0, lift: far ? 0.05 : 0.035 + 0.025 * Math.min(1, Math.abs(u - h.u) / 1.2) };
+    h.since = 0;
+  }
+
+  private step(dw: number, dt: number, speed: number): void {
+    const R = SteeringHands.REACH;
+    this.rate += (dw / dt - this.rate) * (1 - Math.exp(-dt / 0.05));
+    const rate = this.rate, w = this.wheel;
+    this.quiet = Math.abs(rate) < 0.35 ? this.quiet + dt : 0;
+    for (const i of [0, 1] as const) {
+      const h = this.hands[i];
+      h.since += dt;
+      const m = h.move;
+      if (m) {
+        m.t = Math.min(1, m.t + dt / m.time);
+        const k = smoother(m.t);
+        h.u = m.from + (m.to - m.from) * k;
+        h.rest = m.rest0 + (m.rest1 - m.rest0) * k;
+        h.hold = 0;
+        // (open on the way, closing as it gets there; lying easy on the thigh)
+        const there = m.rest1 > 0.5 ? 0.3 : 1, open = m.rest1 > 0.5 ? 0.3 : 0.25;
+        const g = m.t < 0.7 ? open : open + (there - open) * smoother((m.t - 0.7) / 0.3);
+        h.grip += (g - h.grip) * (1 - Math.exp(-dt / 0.045));
+        if (m.t >= 1) { h.move = null; h.since = 0; }
+        continue;
+      }
+      if (h.rest > 0.5) { h.grip += (0.3 - h.grip) * (1 - Math.exp(-dt / 0.15)); continue; }
+      h.hold = Math.min(1, h.hold + dt / 0.12);
+      // with the rim, less and less as it nears the end of its reach: there it slides on through
+      let du = (i === 0 ? -dw : dw) * smoother(h.hold);
+      const room = du > 0 ? this.top(i) - h.u : h.u + R.down, slide = 1 - THREE.MathUtils.clamp(room / 0.4, 0, 1);
+      du *= 1 - slide * slide;
+      h.u += du;
+      const loose = Math.min(1, Math.abs(rate) / 1.5) * slide;
+      h.grip += (1 - 0.35 * loose - h.grip) * (1 - Math.exp(-dt / 0.08));
+    }
+    if (this.bar) return;
+    // a proper turn: both hands to it
+    const turning = Math.abs(w) > 0.6 || Math.abs(rate) > 1.6;
+    if (turning && (this.want.l === null || this.want.r === null)) { this.want = HOLDS[0]!; this.next = 4 + this.random() * 6; }
+    for (const i of [0, 1] as const) {
+      const h = this.hands[i];
+      if (h.move || !this.has((1 - i) as 0 | 1)) continue;
+      const easy = i === 0 ? this.want.l : this.want.r;
+      if (h.rest > 0.5) { if (easy !== null) { this.go(i, turning ? 0.1 : easy, turning ? 0.3 : 0.55); break; } continue; }
+      const up = i === 0 ? -rate : rate;
+      // hand over hand: at the end of its reach with the wheel still going, back the other way for more
+      if (Math.abs(rate) > 0.7 && h.since > 0.12) {
+        const quick = THREE.MathUtils.clamp(0.42 - 0.03 * Math.abs(rate), 0.26, 0.42);
+        if (up < 0 && h.u < -0.72 * R.down) { this.go(i, 0.75, quick); break; }
+        if (up > 0 && h.u > 0.8 * R.up) { this.go(i, -0.35, quick); break; }
+      }
+      // quiet again: back to an easy hold
+      if (this.quiet > 0.35 && h.since > 0.35) {
+        if (easy === null) { if (this.quiet > 0.9) { this.go(i, null, 0.6); break; } continue; }
+        const off = Math.min(easy, this.top(i) - 0.05) - h.u;
+        if (Math.abs(off) > 0.5) { this.go(i, easy, 0.5 + 0.1 * this.random()); break; }
+        // (near enough: it slides along the rim to it)
+        h.u += off * (1 - Math.exp(-dt * 1.6 * Math.min(1, (this.quiet - 0.35) / 0.6)));
+      }
+    }
+    // and now and then another
+    if (this.quiet > 0.5 && Math.abs(w) < 0.35) this.next -= dt;
+    if (this.next <= 0) {
+      this.next = 7 + this.random() * 13;
+      const k = THREE.MathUtils.clamp((speed - 18) / 14, 0, 1), weigh = (h: Hold) => (h === this.want ? 0 : h.often + (h.fast - h.often) * k);
+      let at = this.random() * HOLDS.reduce((a, h) => a + weigh(h), 0);
+      this.want = HOLDS.find(h => (at -= weigh(h)) <= 0 && h !== this.want) ?? HOLDS[0]!;
+    }
   }
 }
+
+function fresh(): HandState { return { u: 0, rest: 0, grip: 1, hold: 1, move: null, since: 9 }; }
 
 /** The steering wheel's turn as it's shown: after what's asked of it, but with weight (critically damped, so it never swings past). */
 export class WheelTurn {
