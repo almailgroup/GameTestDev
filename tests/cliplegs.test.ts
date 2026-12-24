@@ -41,6 +41,20 @@ describe("the legs in the Unreal clips (tools/unreal/legs.mjs)", () => {
     }
   }, 60000);
 
+  it("carry straight on through a loop's end, with no jolt in a thigh or shin on the way to it", async () => {
+    const a = new THREE.Quaternion(), b = new THREE.Quaternion();
+    for (const group of ["walk-neutral", "walk-relaxed", "run-neutral", "run-relaxed", "sprint", "crouch"]) for (const clip of await readUnrealPack(buf(`public/assets/characters/ue/${group}.bin`))) {
+      if (!/_(Walk|Run|Sprint|Crouch)_Loop_F$/.test(clip.name)) continue;
+      for (const t of clip.tracks) {
+        if (!/^(thigh|calf)_[lr]\.quaternion/.test(t.name)) continue;
+        const n = t.times.length, at = (q: THREE.Quaternion, f: number) => q.fromArray(t.values, f * 4);
+        // (the last frame is the first; the shin of the crouch turned 77 degrees between them, the sprint's 114)
+        expect(at(a, n - 1).angleTo(at(b, 0)) * 57.3, `${clip.name} ${t.name}`).toBeLessThan(3);
+        for (let f = 1; f < n; f++) expect(at(a, f - 1).angleTo(at(b, f)) * 57.3, `${clip.name} ${t.name} ${f}`).toBeLessThan(45);
+      }
+    }
+  }, 60000);
+
   it("hold a foot still while the clip says it's down", async () => {
     const at = await feet();
     for (const [group, name, most] of [["walk-neutral", "M_Neutral_Walk_Loop_F", 0.16], ["walk-relaxed", "M_Relaxed_Walk_Loop_F", 0.16], ["crouch", "M_Neutral_Crouch_Loop_F", 0.18]] as const) {

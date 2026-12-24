@@ -106,6 +106,19 @@ describe("two-bone leg IK", () => {
     expect(most * 57.3).toBeLessThan(6);
   });
 
+  it("turns a bent knee that points sideways, rather than opening it the wrong way", () => {
+    // side-stepping: the shin well folded, the thigh turned out past where the knee may point
+    const l = leg();
+    l.thigh.rotation.set(-0.5, 1.9, 0);
+    l.calf.rotation.x = 1.1;
+    l.root.updateMatrixWorld(true);
+    const foot = world(l.foot), wants = foot.clone().add(new THREE.Vector3(0, 0.01, 0.01)), angle = () => { const h = world(l.thigh), k = world(l.calf); return h.sub(k).angleTo(world(l.foot).sub(k)); }, was = angle();
+    solveTwoBone(l, wants, new THREE.Vector3(1, 0, 0), KNEE_SPREAD);
+    l.root.updateMatrixWorld(true);
+    expect(world(l.foot).distanceTo(wants)).toBeLessThan(0.01);
+    expect(Math.abs(angle() - was)).toBeLessThan(0.1);
+  });
+
   it("works on a scaled body", () => {
     const l = leg(1.2);
     const t = new THREE.Vector3(0.12, 0.3, 0.06);

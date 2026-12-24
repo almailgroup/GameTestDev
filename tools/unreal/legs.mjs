@@ -31,7 +31,7 @@ const STRAIGHT = 0.9982;
 const UP = new THREE.Vector3(0, 1, 0);
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 const pos = b => V().setFromMatrixPosition(b.matrixWorld), rot = b => Q().setFromRotationMatrix(M.extractRotation(b.matrixWorld)), M = new THREE.Matrix4();
-const between = (a, b) => Q().setFromUnitVectors(a.clone().normalize(), b.clone().normalize());
+const TW = new THREE.Quaternion();
 
 /** The game's skeleton in its T-pose, from animations.glb, and how high its feet stand. */
 export async function rig() {
@@ -82,42 +82,92 @@ export function mend(r, { n, fps, turns, hips, path, yaw, down, loops }) {
     });
   }
   ["l", "r"].forEach((s, i) => {
-    const legs = seen[i], out = [`thigh_${s}`, `calf_${s}`, `foot_${s}`].map(b => turns.get(b));
-    if (out.some(t => !t)) return;
+    const legs = seen[i], out3 = [`thigh_${s}`, `calf_${s}`, `foot_${s}`].map(b => turns.get(b));
+    if (out3.some(t => !t)) return;
+    const before = out3.map(t => t.slice()), rough = jolt(before);
     reach(legs, { n, path, yaw, loops });
+    // which way each knee points (round the line from hip to foot, from straight ahead) and how the thigh and shin
+    // are turned about their own lengths against that: known where the knee's clearly bent, carried across where it's not
+    const knee = legs.map(o => {
+      const u = o.A.clone().sub(o.H).normalize(), out = o.K.clone().sub(o.H);
+      out.addScaledVector(u, -out.dot(u));
+      const side = V().set(1, 0, 0).addScaledVector(u, -u.x).normalize(), ahead = u.clone().cross(side), way = Math.atan2(out.dot(side), out.dot(ahead));
+      const hinge = side.multiplyScalar(Math.cos(way)).addScaledVector(ahead, -Math.sin(way));
+      const twist = (q, from, to) => { const y = to.clone().sub(from).normalize(), x = V().set(1, 0, 0).applyQuaternion(q); return Math.atan2(x.dot(hinge.clone().cross(y)), x.dot(hinge)); };
+      // (nor is one to go by that points backwards: the foot had been drawn up past the hip)
+      return { sure: THREE.MathUtils.smoothstep(out.length() / (o.la + o.lb), 0.08, 0.2) * THREE.MathUtils.smoothstep(Math.cos(way), -0.6, -0.1), way, thigh: twist(o.T, o.H, o.K), shin: twist(o.C, o.K, o.A) };
+    });
+    for (const what of ["way", "thigh", "shin"]) steady(knee, what, loops);
     for (let f = 0; f < n; f++) {
-      const o = legs[f];
-      const { H, K, A, la, lb, T, C, F } = o, full = la + lb;
+      const o = legs[f], { H, A, la, lb, F } = o, full = la + lb, k = knee[f];
       const G = o.goal ? o.goal.add(H) : A.clone().sub(H).multiplyScalar(o.far).add(H).add(o.lost);
-      const was = A.clone().sub(H).normalize(), u = G.clone().sub(H);
+      const u = G.clone().sub(H);
       let d = u.length();
       if (o.most) d = Math.min(d, o.most);
       u.normalize();
       // (easing into its full reach)
       if (d > 0.985 * full) d = Math.min(d, full * (0.985 + 0.0135 * (1 - Math.exp(-(d / full - 0.985) / 0.0135))));
-      const swing = between(was, u);
-      // the knee faces as it did: by its bend, or by its hinge (the thigh's x) in a leg too straight to say
-      const bend = K.clone().sub(H).addScaledVector(was, -K.clone().sub(H).dot(was)), off = bend.length() / full;
-      const hinge = V().set(1, 0, 0).applyQuaternion(T).cross(was).negate().normalize();
-      const own = THREE.MathUtils.smoothstep(off, 0.03, 0.08);
-      const knee = bend.normalize().multiplyScalar(bend.dot(hinge) > 0 ? own : 0).addScaledVector(hinge, bend.dot(hinge) > 0 ? 1 - own : 1).applyQuaternion(swing);
-      knee.addScaledVector(u, -knee.dot(u)).normalize();
-      const along = (la * la - lb * lb + d * d) / (2 * d), K1 = H.clone().addScaledVector(u, along).addScaledVector(knee, Math.sqrt(Math.max(0, la * la - along * along)));
+      const side = V().set(1, 0, 0).addScaledVector(u, -u.x).normalize(), ahead = u.clone().cross(side);
+      const out = ahead.clone().multiplyScalar(Math.cos(k.way)).addScaledVector(side, Math.sin(k.way)), hinge = side.multiplyScalar(Math.cos(k.way)).addScaledVector(ahead, -Math.sin(k.way));
+      const along = (la * la - lb * lb + d * d) / (2 * d), K1 = H.clone().addScaledVector(u, along).addScaledVector(out, Math.sqrt(Math.max(0, la * la - along * along)));
       const A1 = H.clone().addScaledVector(u, d);
-      const T1 = between(K.clone().sub(H).applyQuaternion(swing), K1.clone().sub(H)).multiply(swing).multiply(T);
-      const C1 = between(A.clone().sub(K).applyQuaternion(swing), A1.clone().sub(K1)).multiply(swing).multiply(C);
-      o.hold.clone().invert().multiply(T1).normalize().toArray(out[0], f * 4);
-      T1.clone().invert().multiply(C1).normalize().toArray(out[1], f * 4);
-      C1.clone().invert().multiply(F).normalize().toArray(out[2], f * 4);
+      const turned = (from, to, twist) => { const y = to.clone().sub(from).normalize(); return Q().setFromRotationMatrix(M.makeBasis(hinge, y, hinge.clone().cross(y))).multiply(TW.setFromAxisAngle(UP, -twist)); };
+      const T1 = turned(H, K1, k.thigh), C1 = turned(K1, A1, k.shin);
+      o.hold.clone().invert().multiply(T1).normalize().toArray(out3[0], f * 4);
+      T1.clone().invert().multiply(C1).normalize().toArray(out3[1], f * 4);
+      C1.clone().invert().multiply(F).normalize().toArray(out3[2], f * 4);
     }
+    // (a loop's last frame is its first, to the hair)
+    if (loops) for (const t of out3) for (let j = 0; j < 4; j++) t[(n - 1) * 4 + j] = t[j];
     // (each on the same side as the one before)
-    for (const t of out) for (let f = 1; f < n; f++) {
+    for (const t of out3) for (let f = 1; f < n; f++) {
       let dot = 0;
       for (let j = 0; j < 4; j++) dot += t[f * 4 + j] * t[f * 4 - 4 + j];
       if (dot < 0) for (let j = 0; j < 4; j++) t[f * 4 + j] *= -1;
     }
+    // (tumbles and vaults, thrown about by more than their own legs: where it'd be rougher than before, it's left)
+    const now = jolt(out3);
+    if (now > 80 && now > 1.5 * rough) out3.forEach((t, i) => before[i].forEach((v, k) => { t[k] = v; }));
   });
   return true;
+}
+
+/** The most a thigh or shin departs from turning as it was, in a frame (degrees). */
+function jolt([thigh, shin]) {
+  const a = Q(), b = Q(), c = Q();
+  let most = 0;
+  for (const t of [thigh, shin]) for (let k = 4; k < t.length - 4; k += 4) {
+    a.fromArray(t, k - 4).invert(); b.fromArray(t, k); c.fromArray(t, k + 4);
+    most = Math.max(most, a.premultiply(b).multiply(b).angleTo(c) * 180 / Math.PI);
+  }
+  return most;
+}
+
+/** An angle over a clip, where it isn't sure (`sure` below 1) as it goes from the last that is to the next. */
+function steady(list, what, loops) {
+  const near = (a, to) => a - Math.round((a - to) / (2 * Math.PI)) * 2 * Math.PI, n = list.length;
+  for (let f = 1; f < n; f++) list[f][what] = near(list[f][what], list[f - 1][what]);
+  // (a frame on its own, out of line with the ones either side, is a slip of the solver's)
+  const raw = list.map(k => k[what]);
+  for (let f = 1; f < n - 1; f++) list[f][what] = Math.max(Math.min(raw[f - 1], raw[f + 1]), Math.min(Math.max(raw[f - 1], raw[f + 1]), raw[f]));
+  const was = list.map(k => k[what]);
+  if (!list.some(k => k.sure >= 1)) { for (const k of list) if (!k.sure) k[what] = 0; }
+  for (let f = 0; f < n; f++) {
+    const w = list[f].sure;
+    if (w >= 1) continue;
+    let a = f, b = f;
+    while (a >= 0 && list[a].sure < 1) a--;
+    while (b < n && list[b].sure < 1) b++;
+    if (a < 0 && b >= n) continue;
+    const va = was[a < 0 ? b : a], vb = near(was[b >= n ? a : b], va);
+    const mid = a < 0 ? vb : b >= n ? va : va + (vb - va) * ((f - a) / (b - a));
+    list[f][what] = mid + (near(was[f], mid) - mid) * w;
+  }
+  // round a loop's end it runs into its beginning
+  if (loops) {
+    const off = near(list[0][what], list[n - 1][what]) - list[n - 1][what], over = Math.min(10, n >> 2);
+    for (let i = 0; i < over; i++) list[n - 1 - i][what] += off * THREE.MathUtils.smootherstep(1 - i / over, 0, 1);
+  }
 }
 
 /** Whether a clip comes round to where it began (by the arms and trunk, which nothing was wrong with). */
@@ -179,6 +229,17 @@ function reach(legs, { n, path, yaw, loops }) {
   // a loop's last frame is its first
   if (loops) { const o = legs[n - 1], z = legs[0]; o.goal = z.A.clone().sub(z.H).multiplyScalar(z.far).add(z.lost); }
   for (const o of legs) o.far ||= 1;
+  // and a foot in the air there, that had been dragged straight, swings on into it: a smooth curve from where it left the ground
+  if (!loops || legs[n - 1].down) return;
+  let a = n - 2;
+  while (a > n - 9 && !legs[a].down) a--;
+  if (a > n - 3 || !found.some(([o]) => legs.indexOf(o) > a)) return;
+  const at0 = f => legs[f].goal?.clone() ?? legs[f].A.clone().sub(legs[f].H).multiplyScalar(legs[f].far).add(legs[f].lost), held = f => { const v = at0(f); return legs[f].most ? v.clampLength(0, legs[f].most) : v; };
+  const T = n - 1 - a, pa = held(a), pb = at0(0), va = pa.clone().sub(held(a - 1)).multiplyScalar(T), vb = at0(1).sub(pb).multiplyScalar(T);
+  for (let f = a + 1; f < n - 1; f++) {
+    const t = (f - a) / T, t2 = t * t, t3 = t2 * t;
+    legs[f].goal = V().addScaledVector(pa, 2 * t3 - 3 * t2 + 1).addScaledVector(va, t3 - 2 * t2 + t).addScaledVector(pb, 3 * t2 - 2 * t3).addScaledVector(vb, t3 - t2);
+  }
 }
 
 /** Mend a packed group where it is. */

@@ -367,6 +367,8 @@ export class Cloak {
   private owed = 0;
   /** seconds left of a leap */
   private leapt = 0;
+  /** how much more room than usual the cloth keeps round the legs, m */
+  private room = 0;
   private beat = 1;
   private shown = 1;
 
@@ -430,9 +432,11 @@ export class Cloak {
         back(this.aimWas, this.aimed * this.drape.cols * 3, 3, bx, by, bz);
         back(this.legsWas, this.legsWas.length, 3, bx, by, bz);
         back(this.rowsWas, this.rowsWas.length, 9, bx, by, bz);
-        const quick = this.quick || !stirred(this.legs, this.legsWas, EASY), t = Math.min(gone, 0.1);
+        const brisk = stirred(this.legs, this.legsWas, EASY), quick = this.quick || !brisk, t = Math.min(gone, 0.1);
         this.leapt = Math.abs(uy) > LEAP ? AFTER : this.leapt - gone;
         const leap = gone > 0.02 && this.leapt > 0;
+        // (in a leap, or in someone else's run with half the steps, a shin crosses a hand's width of cloth in a move)
+        this.room += ((this.quick && brisk ? 0.03 : this.leapt > 0 ? 0.012 : 0) - this.room) * (this.leapt > 0 ? 1 : Math.min(1, gone * 15));
         const steps = Math.min(quick ? MOST_QUICK : leap ? MOST_LEAP : MOST_FINE, Math.max(1, Math.ceil(t / (quick ? STEP_QUICK : STEP_FINE) - 0.01))), h = t / steps;
         this.clock += t;
         for (let i = 1; i <= steps; i++) this.go(h, i / steps, size);
@@ -544,8 +548,7 @@ export class Cloak {
 
   /** keep the cloth (`p`; `q`: where it was a small step ago) off the legs, and off the ground */
   private clear(p: Float64Array, q: Float64Array | null, legs: Float64Array, ats: Float64Array, size: number, floor: number): void {
-    // (in a leap a shin crosses a hand's width of cloth in a frame: a little more room there)
-    const { drape: D, threads } = this, { cols, rows, round, gap, thick } = D, spare = this.leapt > 0 ? 0.012 : 0, knee = D.rods[4]!, K = RODS, last = STATIONS - 1;
+    const { drape: D, threads } = this, { cols, rows, round, gap, thick } = D, spare = this.room, knee = D.rods[4]!, K = RODS, last = STATIONS - 1;
     if (WAYS.length < 24 * cols) WAYS = new Float64Array(24 * cols);
     const T = WAYS, lx = ats[3]!, ly = ats[4]!, lz = ats[5]!;
     // each part's own left and front: a calf thrown up behind faces the sky, and cloth on the back of it lies on top

@@ -95,6 +95,8 @@ const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(),
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), axis = new THREE.Vector3();
 /** how far out a knee may point when its foot is placed (see solveTwoBone) */
 export const KNEE_SPREAD = 0.35;
+/** how far a knee bends, at the most (radians) */
+const KNEE_MOST = 2.5;
 /** how much of its length a leg reaches before it starts to ease (see bend) */
 const SOFT = 0.985;
 const u = new THREE.Vector3(), pole = new THREE.Vector3(), ahead = new THREE.Vector3(), ahead0 = new THREE.Vector3();
@@ -500,13 +502,15 @@ export function bend(leg: Limb, target: THREE.Vector3, left: THREE.Vector3, spre
   let far = A.distanceTo(target);
   // a leg eases into its full reach rather than snapping straight at it (one the animation has straighter keeps that)
   if (spread < Math.PI / 2 && far > full * SOFT) far = Math.max(Math.min(far, A.distanceTo(C)), full * (SOFT + (1 - SOFT) * (1 - Math.exp(-(far / full - SOFT) / (1 - SOFT)))));
-  const dist = THREE.MathUtils.clamp(far, Math.abs(la - lb) + 1e-3, full * 0.999);
+  // (nor does it fold flat: a heel goes no nearer than the seat)
+  const least = spread < Math.PI / 2 ? Math.sqrt(la * la + lb * lb - 2 * la * lb * Math.cos(Math.PI - KNEE_MOST)) : Math.abs(la - lb) + 1e-3;
+  const dist = THREE.MathUtils.clamp(far, least, full * 0.999);
   // 1. the knee: change its angle so hip-to-foot is the distance needed, bending in the knee's plane
   v1.subVectors(A, B).normalize();
   v2.subVectors(C, B).normalize();
   // (a clip's leg pushed off a degree past straight counts from the other side: closed the wrong way, the
   // whole thigh was spun half round for that frame to bring the knee back to the front)
-  const bent = Math.acos(THREE.MathUtils.clamp(v1.dot(v2), -1, 1)), cur = v1.add(v2).dot(pole) > 0 ? 2 * Math.PI - bent : bent;
+  const bent = Math.acos(THREE.MathUtils.clamp(v1.dot(v2), -1, 1)), cur = bent > 2.8 && v1.add(v2).dot(pole) > 0 ? 2 * Math.PI - bent : bent;
   const want = Math.acos(THREE.MathUtils.clamp((la * la + lb * lb - dist * dist) / (2 * la * lb), -1, 1));
   // turning the shin around the knee's axis (pole × hip-to-foot: the body's left, for a knee bent
   // forward) by +d moves the foot towards the hip, closing the knee by d
