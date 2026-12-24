@@ -11,10 +11,9 @@
 import { Geo, type GeoArrays, type P2, type Paint, rgb, triangulate, ringArea } from "../blocks/mesh";
 import { ROOF_DROP, roofOf, TOWER_H, wallFaces, domeOf, minaretOf, type WallFace } from "../blocks/draw";
 import { balconies, edgeLength, floorY, frameYaw, fromFrame, fullLevels, LANDING, OUTER_T, toFrame, WALL_T, type Plan } from "../blocks/plan";
-import { Fill, grilleOf, SPEC, SPECS, windowHash, type DoorName, type Opening } from "../blocks/specs";
+import { doorTint, Fill, grilleOf, SPEC, SPECS, windowHash, type DoorName, type Opening } from "../blocks/specs";
 import { Layer } from "../blocks/textures";
 import { SHOP_TYPES } from "../blocks/signs";
-import { MOSQUES } from "../blocks/look";
 import { boundsOf, drawIn, splitPoly } from "./poly";
 import { flightOf, layoutStorey, type Doorway, type Room, type RoomKind, type Storey } from "./layout";
 import { furnish, homeOf, type Face, type Furnished, type Home, type Shape } from "./furnish";
@@ -283,7 +282,7 @@ function swingOf(st: Storey, d: Doorway, shapes: (Shape | null)[], id: number): 
 }
 
 /** the leaf's timber (or steel), by its own number: the same the shader shows from outside */
-export function doorTint(seed: number): string { const f = (seed * 0.173) % 1; return f < 0.4 ? "#825c3f" : f < 0.75 ? "#9d785a" : "#6f635b"; }
+export { doorTint };
 
 /** one storey of an opened building */
 export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: boolean, focus = -1): BuiltStorey | null {
@@ -562,7 +561,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
   function roundOpen(poly: P2[], d: { x: number; z: number; R: number }): P2[][] { const [x, z] = toFrame(fr, d.x, d.z); return round(poly, x, z, d.R * 0.94); }
   /** the dome from inside: its drum, a ring of small lit windows, the bowl */
   function innerDome(d: { x: number; z: number; R: number }): void {
-    const [x, z] = toFrame(fr, d.x, d.z), R = d.R * 0.94, y0 = st!.ceil, y1 = p.top + 1.4 - Y, n = 24, w = mat("#f1e9d8", Layer.Stucco), t = mat((MOSQUES.find(q => q.dome === p.look.accent) ?? MOSQUES[0]).trim, Layer.SmallTile, 0.4), glow = mat("#fff0cf", Layer.Plain, 0, 0.7);
+    const [x, z] = toFrame(fr, d.x, d.z), R = d.R * 0.94, y0 = st!.ceil, y1 = p.top + 1.4 - Y, n = 24, w = mat("#f1e9d8", Layer.Stucco), t = mat(p.look.trim, Layer.SmallTile, 0.4), glow = mat("#fff0cf", Layer.Plain, 0, 0.7);
     for (let k = 0; k < n; k++) {
       const a0 = k / n * Math.PI * 2, a1 = (k + 1) / n * Math.PI * 2, P = (a: number, r: number, y: number) => [x + Math.cos(a) * r, y, z + Math.sin(a) * r];
       const am = (a0 + a1) / 2, da = (a1 - a0) * 0.27;

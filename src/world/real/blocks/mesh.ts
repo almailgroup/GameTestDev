@@ -233,10 +233,10 @@ export class Geo {
 
   private sy0 = 0;
   private sy1 = 0;
-  /** a sign's face: cell `cell` of the signs' picture (signs.ts) on an upright quad from (x0, z0) to (x1, z1), y0 to y1 */
-  signFace(x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, cell: number, glow: number): void {
+  /** a sign's face: cell `cell` of the signs' picture (signs.ts) on its board on an upright quad from (x0, z0) to (x1, z1), y0 to y1 */
+  signFace(x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, cell: number, glow: number, board: { col: string; ink: number }): void {
     this.sign = SIGN_BASE + cell; this.sy0 = y0; this.sy1 = y1;
-    this.wall(x0, z0, x1, z1, y0, y0, y1, y1, { col: [255, 255, 255], glow });
+    this.wall(x0, z0, x1, z1, y0, y0, y1, y1, { col: rgb(board.col), glow, seed: board.ink });
     this.sign = 0;
   }
 

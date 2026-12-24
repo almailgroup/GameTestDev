@@ -13,6 +13,7 @@ import { centroidOf, inside, minRect, rng, ringArea, type P2 } from "./mesh";
 import { bayAt, bayCount, DOORS, NO_DOOR, SHOP_MIX, shopMixAt, openingsOf, SPEC, type DoorName, type SpecName, type WallBays } from "./specs";
 import { signFor, type ShopType } from "./signs";
 import { lookOf, type Look } from "./look";
+import { castAlone, type Cast, type Style } from "./styles";
 
 export interface Frame { ox: number; oz: number; ux: number; uz: number }
 /** a point of the tile in the building's frame, and back */
@@ -40,7 +41,8 @@ export interface Core {
   cross: number;
 }
 
-export interface Shop { edge: number; bay: number; type: ShopType; sign: number; seed: number }
+/** `sign`: its name (signs.ts), `board`: which of its trade's colours it's painted in */
+export interface Shop { edge: number; bay: number; type: ShopType; sign: number; board: number; seed: number }
 
 export interface Plan {
   b: RealBuilding;
@@ -68,6 +70,8 @@ export interface Plan {
   front: number;
   frame: Frame;
   ringF: P2[];
+  /** over which edges there's room for what stands out from the roof (no wall next door) */
+  clear: boolean[];
   /** every edge's bays on the ground floor and above */
   low: WallBays[];
   high: WallBays[];
@@ -82,6 +86,8 @@ export interface Plan {
   /** what it's finished in, and its number for the shader (0 … 255) */
   look: Look;
   seed: number;
+  /** a number none of its neighbours has (0 … 23) */
+  nth: number;
   /** can you go in? */
   enter: boolean;
 }
@@ -179,33 +185,21 @@ function storeys(b: RealBuilding, shops: boolean): { levels: number; gh: number;
   }
 }
 
-const VILLA_SPECS: SpecName[] = ["villa", "villa", "villaArch", "villaModern", "villaModern", "villaScreen", "villaSlot"];
-const FLAT_SPECS: SpecName[] = ["flats", "flats", "flatsWide", "flatsBand", "flatsBand", "flatsGlass"];
-const pick = <T>(r: () => number, l: readonly T[]): T => l[Math.floor(r() * l.length) % l.length]!;
-
-/** what a building's walls are like above and on the ground, front and sides */
-function specsFor(b: RealBuilding, r: () => number, shops: boolean): { low: SpecName; high: SpecName; sideLow: SpecName; sideHigh: SpecName; door: DoorName } {
-  const same = (s: SpecName, door: DoorName) => ({ low: s, high: s, sideLow: s, sideHigh: s, door });
+/** what a building's walls are like above and on the ground, front and sides, in its style */
+function specsFor(b: RealBuilding, st: Style, shops: boolean): { low: SpecName; high: SpecName; sideLow: SpecName; sideHigh: SpecName; door: DoorName } {
+  const side = st.side ?? st.high, all = (door: DoorName) => ({ low: st.low ?? st.high, high: st.high, sideLow: side, sideHigh: side, door });
   switch (b.kind) {
-    case "villa": return same(pick(r, VILLA_SPECS), "villa");
-    case "diwaniya": case "farm": return same(pick(r, ["villa", "villaArch", "villa", "villaScreen"] as SpecName[]), b.kind === "farm" ? "side" : "villa");
-    case "apartment": { const s = pick(r, FLAT_SPECS); return { low: shops ? "shopRow" : s, high: s, sideLow: s, sideHigh: s, door: "lobby" }; }
-    case "commercial": {
-      if (b.levels < 3) return { low: shops ? "shopRow" : "civic", high: "civic", sideLow: "civic", sideHigh: "civic", door: shops ? "lobby" : "office" };
-      const s = pick(r, ["office", "office", "officeGrid", "officeGrid", "glass"] as SpecName[]);
-      return { low: shops ? "shopRow" : s === "glass" ? "glass" : s, high: s, sideLow: s, sideHigh: s, door: shops ? "lobby" : "office" };
-    }
-    case "tower": return same("glass", "office");
-    case "civic": return same("civic", "office");
-    case "hospital": return same("office", "office");
-    case "mall": return same("office", "office");
-    case "school": return same("school", "office");
-    case "mosque": return same("mosque", "mosque");
+    case "villa": case "diwaniya": return all("villa");
+    case "farm": return all("side");
+    case "apartment": return { ...all("lobby"), ...(shops ? { low: "shopRow" as const } : {}) };
+    case "commercial": return shops ? { ...all("lobby"), low: "shopRow" } : all("office");
+    case "mosque": return all("mosque");
     case "warehouse": case "workshop": case "hangar": return { low: "shutters", high: "none", sideLow: "none", sideHigh: "none", door: "shutter" };
     case "shed": return { low: "shedHigh", high: "none", sideLow: "shedHigh", sideHigh: "none", door: "shed" };
-    case "coop": return { low: "shopWindow", high: "civic", sideLow: "none", sideHigh: "civic", door: "shop" };
+    case "coop": return { low: "shopWindow", high: st.high, sideLow: "none", sideHigh: side, door: "shop" };
     case "baqala": return { low: "shopWindow", high: "none", sideLow: "none", sideHigh: "none", door: "shop" };
-    default: return same("none", "side");
+    case "stadium": return { low: "none", high: "none", sideLow: "none", sideHigh: "none", door: "side" };
+    default: return all("office");
   }
 }
 
@@ -316,8 +310,8 @@ function blockCore(ring: P2[], doorX: number, hmax: number, frontZone: number, s
   return null;
 }
 
-/** a building's plan */
-export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanEnv, host: P2[] | null = null): Plan {
+/** a building's plan (`cast`: the style it's been given, its neighbours known: styles.ts) */
+export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanEnv, host: P2[] | null = null, cast: Cast = castAlone(b)): Plan {
   const r = rng(b.seed * 1597334677 + 19), g = groundUnder(ring, env.ground);
   const [cx, cz] = centroidOf(ring);
   // towards the street: the lot's gate, else the nearest road; a walled lot with no gate gets one on that side
@@ -378,7 +372,7 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   // and over the pavement, where there's one at its front (streets.ts lays it up to 0.3 m over the ground)
   const paved = !!env.gap && [0.2, 0.5, 0.8].some(t => { const n = edgeNormal(ring, front); return env.gap!(fa[0] + (fb[0] - fa[0]) * t + n[0], fa[1] + (fb[1] - fa[1]) * t + n[1]) < PAVED; });
   const steep = slope > 1.5, f0 = (steep ? (g.lo + g.hi) / 2 : g.hi) + (paved ? (SHEDS.has(b.kind) ? 0.2 : 0.32) : 0.12);
-  const sp = specsFor(b, r, trades), look = lookOf(b, SPEC[sp.high === "none" ? sp.low : sp.high], r), seed = (b.seed ^ (b.seed >>> 8) ^ (b.seed >>> 16)) & 255;
+  const sp = specsFor(b, cast.style, trades), look = lookOf(b, cast, r), seed = cast.seed;
   // the walls' bays
   const facingStreet = (k: number): boolean => { if (k === front) return true; if (!fwd) return false; const n = edgeNormal(ring, k); return n[0] * fwd[0] + n[1] * fwd[1] > 0.45 && free(k); };
   const wall = (k: number, up: boolean): WallBays => {
@@ -404,14 +398,14 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   // (a wall's vertex has six bits for it)
   if (fw.n > 0 && enter) fw.door = Math.max(0, Math.min(fw.n - 1, NO_DOOR - 1, mid(fw)));
   // (a house's balcony is over its door)
-  if (b.kind === "villa" && levels > 1 && fw.door !== NO_DOOR && r() < 0.62) { high[front]!.door = fw.door; fw.balcony = high[front]!.balcony = true; }
+  if (b.kind === "villa" && levels > 1 && fw.door !== NO_DOOR && r() < (cast.style.balc ?? 0.5)) { high[front]!.door = fw.door; fw.balcony = high[front]!.balcony = true; }
   else if (b.kind === "villa") { fw.balcony = false; for (const w of high) w.balcony = false; }
   // the shops along the street; one of the bays is the way up (if there's more than one, and storeys above)
   const shops: Shop[] = [];
   let shopDepth = 0;
   const shopIn = (i: number): void => {
     const s2 = rng(b.seed * 40503 + i * 131 + 7), type: ShopType = SHOP_MIX[shopMixAt(seed, i)]!;
-    shops.push({ edge: front, bay: i, type, sign: signFor(type, Math.floor(s2() * 1e6)), seed: Math.floor(s2() * 4294967296) >>> 0 });
+    shops.push({ edge: front, bay: i, type, sign: signFor(type, cast.nth + i * 7), board: cast.nth + i * 3, seed: Math.floor(s2() * 4294967296) >>> 0 });
   };
   if (shopFront && enter && fw.n === 1 && levels > 1 && b.kind !== "baqala" && b.kind !== "coop") {
     // (one bay wide, with storeys above: a small shop beside the way up; no room for both: the way up, or in a low one the shop)
@@ -421,7 +415,7 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   if (shopFront && enter) {
     if (fw.n < 2 || levels < 2) fw.door = NO_DOOR;
     if (fw.spec === SPEC.shopRow) for (let i = 0; i < fw.n; i++) if (i !== fw.door) shopIn(i);
-  } else if (b.kind === "baqala" || b.kind === "coop") shops.push({ edge: front, bay: fw.door, type: b.kind, sign: signFor(b.kind, b.seed), seed: b.seed });
+  } else if (b.kind === "baqala" || b.kind === "coop") shops.push({ edge: front, bay: fw.door, type: b.kind, sign: signFor(b.kind, cast.nth), board: cast.nth, seed: b.seed });
   const doorAt = fw.door !== NO_DOOR && fw.n ? bayAt(fw.L, fw.n, fw.spec, fw.door).c - fw.L / 2 : 0;
   // the stairs
   let core: Core | null = null, ann: Plan["ann"] = null, tower: P2[] | null = null;
@@ -498,9 +492,10 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
     const s = core.stair;
     tower = [[s.x0, s.z1], [s.x1, s.z1], [s.x1, s.z0], [s.x0, s.z0]].map(([X, Z]) => fromFrame(frame, X!, Z!));
   }
+  const clear = ring.map((a, k) => { const q = ring[(k + 1) % ring.length]!, n = edgeNormal(ring, k); return !env.taken || [0.08, 0.5, 0.92].every(t => !env.taken!(a[0] + (q[0] - a[0]) * t + n[0] * 0.75, a[1] + (q[1] - a[1]) * t + n[1] * 0.75, ring)); });
   if (env.mobile) high.forEach((w, k) => { if (k !== front) w.balcony = false; });
   return {
-    b, kind: b.kind, ring, lot, gate, host, guest: -1, foot: g.lo - env.sink, f0, top, para: st.para, levels, gh: st.gh, sh: st.sh, fwd, front, frame, ringF, low, high, ann, core, tower, shops, shopDepth, look, seed, enter,
+    b, kind: b.kind, ring, lot, gate, host, guest: -1, foot: g.lo - env.sink, f0, top, para: cast.style.para ?? st.para, levels, gh: st.gh, sh: st.sh, fwd, front, frame, ringF, clear, low, high, ann, core, tower, shops, shopDepth, look, seed, nth: cast.nth, enter,
   };
 }
 
