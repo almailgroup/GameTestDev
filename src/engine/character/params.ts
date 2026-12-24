@@ -30,6 +30,16 @@ export interface BodyParams {
   weight: number;
   /** 0 soft … 1 muscular */
   muscle: number;
+  /** a paunch on whatever limbs, 0 … 1 (people/look.ts: with `weight` it is their build) */
+  belly?: number;
+  /** -1 narrow … 1 broad across the shoulders and ribs (a woman's hips too) */
+  frame?: number;
+  /** how old the body is below the neck, 0 … 1 */
+  aged?: number;
+  /** how old they are, years (none: not said) */
+  years?: number;
+  /** the seed they were made from, where they were: who they are (persona.ts) goes by it */
+  seed?: number;
   /** small differences, each -1 … 1 */
   shoulders: number;
   legs: number;
@@ -43,7 +53,8 @@ export interface BodyParams {
   mannequin?: boolean;
 }
 
-export const HEIGHT = { min: 155, max: 195 } as const;
+/** (a small woman from South-East Asia is 1.48 m, a tall man from anywhere 1.98 m) */
+export const HEIGHT = { min: 148, max: 198 } as const;
 
 /** A tiny, fast random number generator: the same seed always gives the same numbers. */
 export function rng(seed: number): () => number {
