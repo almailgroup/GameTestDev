@@ -94,7 +94,7 @@ def moves8(d):
 WOVEN = ()
 # the far level, thinner still, where a dress is made of many pieces (triangles)
 FAR = {"hair_b": 230, "hair_fringe": 220, "hair_curls": 220, "hair_quiff": 220, "hair_pony": 240, "hair_long": 230, "hair_wave": 230, "hair_braid": 230, "dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
-       "vest_m": 150, "agal": 80, "ghutra": 264, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 640, "cap_m": 130, "tshirt_f": 220}
+       "vest_m": 150, "agal": 80, "ghutra": 222, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 640, "cap_m": 130, "tshirt_f": 220}
 
 
 # and the near level, where one piece needn't be as fine as it was made
