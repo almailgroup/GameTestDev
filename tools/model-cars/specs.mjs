@@ -28,7 +28,7 @@ const GM10 = [4.69, 2.99, 2.15, 1.77, 1.52, 1.28, 1.0, 0.85, 0.69, 0.64];
 
 /** the vehicles known, matched by their page's name (and tags) */
 export const KNOWN = [
-  { match: /land.?cruiser.?300|lc.?300/, make: "Toyota", model: "Land Cruiser 300 VX.R", label: "full-size SUV", kw: 305, nm: 700, kg: 2630, length: 4.985, wheelbase: 2.85, gears: TOY10, reverse: 4.0, final: 3.31, to100: 6.7, top: 210, drive: "4wd", engine: "turbo", redline: 6000, springs: "suv" },
+  { match: /land.?cruiser.?300|lc.?300/, make: "Toyota", model: "Land Cruiser 300 VX.R", label: "full-size SUV", kw: 305, nm: 650, kg: 2630, length: 4.985, wheelbase: 2.85, gears: TOY10, reverse: 4.0, final: 3.31, to100: 6.7, top: 210, drive: "4wd", engine: "turbo", redline: 6000, springs: "suv" },
   { match: /land.?cruiser.?250|lc.?250|prado/, make: "Toyota", model: "Land Cruiser 250", label: "mid-size SUV", kw: 243, nm: 630, kg: 2470, length: 4.925, wheelbase: 2.85, gears: ZF8, reverse: 3.6, final: 3.31, to100: 7.6, top: 175, drive: "4wd", engine: "hybrid", redline: 6000, springs: "suv" },
   { match: /qx80|qx56/, make: "Infiniti", model: "QX80", label: "luxury full-size SUV", kw: 298, nm: 560, kg: 2700, length: 5.34, wheelbase: 3.075, gears: [4.887, 3.17, 2.027, 1.412, 1.0, 0.864, 0.775], reverse: 3.858, final: 3.357, to100: 6.7, top: 210, drive: "4wd", engine: "v8", redline: 6400, springs: "suv_irs" },
   { match: /lx.?700h|lx700/, make: "Lexus", model: "LX700h", label: "hybrid luxury SUV", kw: 341, nm: 790, kg: 2800, length: 5.1, wheelbase: 2.85, gears: TOY10, reverse: 4.0, final: 3.31, to100: 6.5, top: 210, drive: "4wd", engine: "hybrid", redline: 6000, springs: "suv" },

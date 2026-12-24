@@ -309,6 +309,10 @@ describe("who's parked now", () => {
     expect(w.boxes).toBeGreaterThan(20);
     expect(w.boxes).toBeLessThan(60);
     const boxes = w.boxes, s = p.near(12, 0, 3, [] as CarSpot[])[0]!;
+    // (nobody stands on its roof: the ground under it, and only there)
+    expect(p.under(s.x, s.z, s.y + 1.4)).toBe(s.y);
+    expect(p.under(s.x, s.z, s.y + 0.02)).toBeNull();
+    expect(p.under(s.x + 2.4, s.z, s.y + 1.4)).toBeNull();
     expect(vehicleKind(s.kind).length).toBeLessThanOrEqual(5.45);
     expect(p.take(s)).toBe(true);
     expect(p.take(s)).toBe(false);

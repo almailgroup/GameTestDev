@@ -58,6 +58,31 @@ export const TRADES: readonly { ar: string; en: string; bg: string; fg: string }
 /** the first cell of the buildings' names, and of the workshops' */
 export const NAME_CELL = SIGNS.length;
 export const TRADE_CELL = NAME_CELL + NAMES.length;
+/** the first of the badges that hang out by a shop's door: one a kind of shop (SHOP_TYPES), drawn square across its whole cell */
+export const BADGE_CELL = TRADE_CELL + TRADES.length;
+const BADGES: Record<ShopType, [string, string]> = {
+  baqala: ["#1f7a3e", "#ffffff"], pharmacy: ["#ffffff", "#1a8a4c"], bakery: ["#7a4a22", "#f6e3b8"], laundry: ["#2b86c4", "#ffffff"], barber: ["#1b1d22", "#e6d3a0"], phones: ["#e23b2e", "#ffffff"],
+  restaurant: ["#a92a1c", "#ffe6b0"], cafe: ["#2f221a", "#e8cfa6"], clothes: ["#9a3b5a", "#ffffff"], electronics: ["#1f57b0", "#ffffff"], perfume: ["#2a1d2e", "#e9c878"], coop: ["#1f7a3e", "#ffffff"],
+};
+
+/** a trade's mark in one colour, on a square 1 × 1 */
+function markOf(g: CanvasRenderingContext2D, type: ShopType, fg: string, bg: string): void {
+  const box = (x: number, y: number, w: number, h: number, r = 0.03): void => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); }, line = (...p: number[]): void => { g.beginPath(); g.moveTo(p[0]!, p[1]!); for (let k = 2; k < p.length; k += 2) g.lineTo(p[k]!, p[k + 1]!); g.stroke(); };
+  g.fillStyle = g.strokeStyle = fg; g.lineWidth = 0.05; g.lineCap = g.lineJoin = "round";
+  switch (type) {
+    case "pharmacy": box(0.4, 0.2, 0.2, 0.6); box(0.2, 0.4, 0.6, 0.2); break;
+    case "cafe": g.beginPath(); g.moveTo(0.24, 0.42); g.lineTo(0.68, 0.42); g.quadraticCurveTo(0.68, 0.76, 0.46, 0.76); g.quadraticCurveTo(0.24, 0.76, 0.24, 0.42); g.fill(); g.beginPath(); g.arc(0.69, 0.54, 0.09, -1.4, 1.6); g.stroke(); for (const x of [0.36, 0.5]) { g.beginPath(); g.moveTo(x, 0.35); g.bezierCurveTo(x + 0.06, 0.29, x - 0.05, 0.25, x + 0.02, 0.18); g.stroke(); } break;
+    case "bakery": g.beginPath(); g.ellipse(0.5, 0.55, 0.32, 0.19, 0, 0, 7); g.fill(); g.strokeStyle = bg; for (const x of [0.36, 0.5, 0.64]) line(x - 0.04, 0.47, x + 0.04, 0.62); break;
+    case "laundry": box(0.24, 0.2, 0.52, 0.6, 0.06); g.fillStyle = bg; g.beginPath(); g.arc(0.5, 0.56, 0.17, 0, 7); g.fill(); box(0.3, 0.26, 0.2, 0.05); g.fillStyle = fg; g.beginPath(); g.arc(0.5, 0.56, 0.17, 0.2, Math.PI - 0.2); g.fill(); break;
+    case "barber": for (const e of [-1, 1]) { line(0.5 + e * 0.17, 0.2, 0.5 - e * 0.13, 0.62); g.beginPath(); g.arc(0.5 - e * 0.18, 0.7, 0.09, 0, 7); g.stroke(); } break;
+    case "phones": box(0.34, 0.16, 0.32, 0.68, 0.06); g.fillStyle = bg; box(0.38, 0.24, 0.24, 0.46, 0.01); break;
+    case "restaurant": line(0.36, 0.2, 0.36, 0.8); line(0.27, 0.2, 0.27, 0.36, 0.36, 0.44, 0.45, 0.36, 0.45, 0.2); g.beginPath(); g.ellipse(0.64, 0.32, 0.08, 0.13, 0, 0, 7); g.fill(); line(0.64, 0.4, 0.64, 0.8); break;
+    case "clothes": g.beginPath(); for (const [x, y] of [[0.36, 0.2], [0.18, 0.34], [0.26, 0.48], [0.34, 0.42], [0.3, 0.82], [0.7, 0.82], [0.66, 0.42], [0.74, 0.48], [0.82, 0.34], [0.64, 0.2], [0.5, 0.29]] as const) g.lineTo(x, y); g.fill(); break;
+    case "electronics": g.beginPath(); for (const [x, y] of [[0.56, 0.14], [0.28, 0.56], [0.48, 0.56], [0.42, 0.86], [0.72, 0.42], [0.52, 0.42]] as const) g.lineTo(x, y); g.fill(); break;
+    case "perfume": box(0.3, 0.42, 0.4, 0.4, 0.06); box(0.44, 0.3, 0.12, 0.12, 0); box(0.38, 0.2, 0.24, 0.1, 0.02); break;
+    default: line(0.18, 0.28, 0.28, 0.28, 0.38, 0.62, 0.72, 0.62, 0.8, 0.36, 0.31, 0.36); for (const x of [0.43, 0.67]) { g.beginPath(); g.arc(x, 0.74, 0.05, 0, 7); g.fill(); }
+  }
+}
 
 const BY = new Map<ShopType, number[]>();
 SIGNS.forEach((s, k) => (BY.get(s.type) ?? BY.set(s.type, []).get(s.type)!).push(k));
@@ -82,7 +107,7 @@ export function signTexture(phone = false): THREE.Texture {
     const m = g.measureText(t).width;
     if (m > w) g.font = font(Math.max(8, Math.floor(px * w / m)));
   };
-  const one = (k: number, s: { ar: string; en: string; bg: string; fg: string; mark?: string }): void => {
+  const one = (k: number, s: { ar: string; en: string; bg: string; fg: string; mark?: string }, type?: ShopType): void => {
     const x = (k % SIGN_COLS) * W, y = Math.floor(k / SIGN_COLS) * H;
     g.save();
     g.beginPath(); g.rect(x, y, W, H); g.clip();
@@ -97,6 +122,12 @@ export function signTexture(phone = false): THREE.Texture {
     g.globalAlpha = 1;
     g.fillStyle = s.fg; g.textAlign = "center"; g.textBaseline = "middle";
     let x0 = x + H * 0.2, w = W - H * 0.4;
+    if (type && !s.mark && k % 3 !== 2) {
+      // (its trade's mark at one end)
+      const S = H * 0.86, at = k % 2 ? x + H * 0.08 : x + W - S - H * 0.08;
+      g.save(); g.translate(at, y + H * 0.07); g.scale(S, S); markOf(g, type, s.fg, s.bg); g.restore();
+      g.fillStyle = s.fg; if (k % 2) x0 += S; w -= S;
+    }
     if (s.mark) { g.fillRect(x + H * 0.42, y + H * 0.2, H * 0.2, H * 0.6); g.fillRect(x + H * 0.22, y + H * 0.4, H * 0.6, H * 0.2); x0 += H * 0.8; w -= H * 0.8; }
     if (k % 2) {
       // Arabic on the right, English on the left
@@ -108,9 +139,16 @@ export function signTexture(phone = false): THREE.Texture {
     }
     g.restore();
   };
-  SIGNS.forEach((s, k) => one(k, s));
+  SIGNS.forEach((s, k) => one(k, s, s.type));
   NAMES.forEach((s, k) => one(NAME_CELL + k, { ...s, bg: ["#2c2a27", "#e9e2d2"][k % 2]!, fg: ["#d9b873", "#3a2f22"][k % 2]! }));
   TRADES.forEach((s, k) => one(TRADE_CELL + k, s));
+  SHOP_TYPES.forEach((t, i) => {
+    const k = BADGE_CELL + i, [bg, fg] = BADGES[t];
+    g.save(); g.translate((k % SIGN_COLS) * W, Math.floor(k / SIGN_COLS) * H); g.scale(W, H);
+    g.fillStyle = fg; g.fillRect(0, 0, 1, 1); g.fillStyle = bg; g.fillRect(0.05, 0.05, 0.9, 0.9);
+    markOf(g, t, fg, bg);
+    g.restore();
+  });
   tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;

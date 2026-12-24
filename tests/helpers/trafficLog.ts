@@ -16,7 +16,7 @@ import type { Traffic } from "../../src/world/traffic/Traffic";
 /** a car as the traffic keeps it: what's read of it here */
 export interface InnerCar {
   alive: boolean; uid: number; acc: number; kind: { name: string; width: number; length: number };
-  x: number; z: number; hx: number; hz: number; v: number; steer: number; ind: number;
+  x: number; y: number; z: number; hx: number; hz: number; v: number; steer: number; ind: number;
   lat: number; /** how far across from its lane it is with a move across (not its driver's wandering in it) */ off: number; lane: number; dir: number; s: number; turning: boolean; wreck: unknown; held: boolean; halt: number;
   path: { offset(dir: number, lane: number): number; lanes: number; laneW: number; len: number; road: { speed: number; kind: string } } | null;
   link: { round?: boolean; straight: number; junction: unknown } | null;

@@ -54,7 +54,7 @@ beforeAll(async () => {
   follow = new FollowCamera(camera);
   const input = {
     tapped: (k: string) => tapped.has(k), keyHeld: (k: string) => held.has(k), padTapped: () => false, padHeld: () => false, padValue: (b: string) => (b === "LT" ? worn : 0),
-    lastDevice: "keyboard", rumble() {},
+    lastDevice: "keyboard", rumble() {}, hum() {},
   } as unknown as Input;
   const scene = new THREE.Scene();
   scene.add(player.character.root);

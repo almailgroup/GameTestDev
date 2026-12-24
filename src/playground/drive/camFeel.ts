@@ -31,6 +31,8 @@ const LEAN = 0.022, IN = 0.055, BACK = 0.035;
 /** the dip's spring: how quick, how damped, and the furthest it goes, m */
 const QUICK = 15, DAMP = 0.42, DIP = 0.2;
 
+const T = { side: 0, back: 0 };
+
 export class CamFeel {
   /** turned by (radians, its own axes), moved up by (m), and further off by (a share) */
   pitch = 0;
@@ -45,6 +47,8 @@ export class CamFeel {
   private near = 0;
   private dip = 0;
   private dipV = 0;
+  private nod = 0;
+  private nodV = 0;
   private heading = 0;
   private turning = 0;
   private known = false;
@@ -52,12 +56,21 @@ export class CamFeel {
   /** Put somewhere else: nothing carried over. */
   still(): void {
     this.known = false;
-    this.size = this.lean = this.near = this.dip = this.dipV = this.turning = this.slow = 0;
+    this.size = this.lean = this.near = this.dip = this.dipV = this.nod = this.nodV = this.turning = this.slow = 0;
     this.pitch = this.yaw = this.roll = this.lift = this.off = 0;
   }
 
   /** Come down on its wheels at `v` m/s (a landing, or a kerb). */
   land(v: number): void { this.dipV -= Math.min(2.6, v * 0.55); }
+
+  /** A gear goes in, `hard` (0 … 1) as it was pulling: the smallest of nods. */
+  shift(hard: number): void { this.nodV += 0.035 * Math.max(0, Math.min(1, hard)); }
+
+  /** How hard it's being thrown about, eased: + to its right (it's turning left), and + back into the seat (− forward, braking); −1 … 1 each. */
+  get thrown(): { side: number; back: number } {
+    T.side = this.lean / LEAN; T.back = this.near < 0 ? this.near / IN : this.near / BACK;
+    return T;
+  }
 
   /** Once a frame: the car's speed along its nose (m/s) and its heading, how much of it's on loose ground, and how much of all this is wanted. */
   update(dt: number, speed: number, yaw: number, loose: number, much: number): void {
@@ -80,10 +93,12 @@ export class CamFeel {
       const h = Math.min(left, 1 / 240);
       this.dipV += (-this.dip * QUICK * QUICK - 2 * DAMP * QUICK * this.dipV) * h;
       this.dip += this.dipV * h;
+      this.nodV += (-this.nod * 196 - 14 * this.nodV) * h;
+      this.nod += this.nodV * h;
       left -= h;
     }
     const s = this.size * much, t = this.t;
-    this.pitch = s * (hum(t * 5.1, 1) + 0.35 * hum(t * 9.7, 2));
+    this.pitch = s * (hum(t * 5.1, 1) + 0.35 * hum(t * 9.7, 2)) - this.nod * much;
     this.yaw = s * 0.6 * (hum(t * 4.3, 3) + 0.35 * hum(t * 8.9, 4));
     this.roll = s * 0.5 * hum(t * 3.7, 5) + this.lean * much;
     this.lift = Math.max(-DIP, Math.min(DIP, this.dip)) * much;

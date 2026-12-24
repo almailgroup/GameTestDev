@@ -25,8 +25,8 @@ import { balconies, edgeLength, edgeNormal, floorY, frameYaw, fromFrame, fullLev
 import { type Finish, MOSQUES } from "./look";
 import { front, Kerbs, setBack, sit } from "./parking";
 import { fileParts, type Span } from "./parts";
-import { bayAt, DOOR_NAMES, NO_DOOR, openingsOf, SPEC, SPECS, type WallBays } from "./specs";
-import { NAME_CELL, NAMES, SHOP_TYPES, TRADE_CELL, TRADES } from "./signs";
+import { bayAt, DOOR_NAMES, hasBalcony, NO_DOOR, openingsOf, SPEC, SPECS, type WallBays } from "./specs";
+import { BADGE_CELL, NAME_CELL, NAMES, SHOP_TYPES, TRADE_CELL, TRADES } from "./signs";
 import { Layer } from "./textures";
 
 /** where later layers furnish a tile (all world coordinates) */
@@ -50,6 +50,9 @@ const FUEL = [
   { fascia: "#00843d", trim: "#f1f1ee" },   // Oula
   { fascia: "#f29100", trim: "#2b2b2b" },   // Soor
 ] as const;
+/** the shops that put out an awning, and its colours */
+const SHADY = new Set<string>(["baqala", "bakery", "cafe", "restaurant", "perfume", "clothes"]);
+const AWNINGS = ["#a8322a", "#1f6a4a", "#24508a", "#b5762a", "#5b2e3e", "#3a3f45"] as const;
 const LAMP = "#ffe2a8";
 
 const hyp = (a: number, b: number): number => Math.sqrt(a * a + b * b);
@@ -339,7 +342,9 @@ interface WallLook { h: number; col: string; layer: Layer; trim: string; gate: s
  */
 function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?: Plan } | Plan, look: WallLook, draw = true): void {
   const lot = p.lot!, ring = p.ring, plan = "look" in p ? p : null, G = plan && look.gate ? gatesOf(plan) : null;
-  const g = c.g, n = lot.length, wp = paint(look.col, { layer: look.layer }), tp = paint(look.trim, { layer: Layer.Render }), ox = c.ox, oz = c.oz;
+  // (how it's dressed goes by the building's number)
+  const own = (plan?.b.seed ?? Math.round(Math.abs(lot[0]![0] * 7 + lot[0]![1] * 13))) % 35;
+  const g = c.g, n = lot.length, wp = paint(look.col, { layer: look.layer, seed: own }), tp = paint(look.trim, { layer: Layer.Render }), ox = c.ox, oz = c.oz;
   const leaves: { a: [number, number, number]; b: [number, number, number]; hh: number }[] = [];
   // (not drawn: only the edges that have lamps are gone through)
   const guests = c.guests.some(d => d.lot === lot);
@@ -435,7 +440,7 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
     for (const [t0, t1, kind] of pieces) {
       const p0 = at(t0), p1 = at(t1);
       if (kind === 0) {
-        g.wall(p0[0], p0[2], p1[0], p1[2], p0[1] - 0.3, p1[1] - 0.3, p0[1] + look.h, p1[1] + look.h, wp);
+        g.lotWall(p0[0], p0[2], p1[0], p1[2], p0[1] - 0.3, p1[1] - 0.3, p0[1] + look.h, p1[1] + look.h, wp);
         if (c.lod === 0 && k === p.gate) {
           // the coping along its top (the street wall's)
           const ux = (p1[0] - p0[0]), uz = (p1[2] - p0[2]), Lp = hyp(ux, uz) || 1, nx = -uz / Lp * 0.16, nz = ux / Lp * 0.16;
@@ -583,24 +588,28 @@ function wallBox(g: Geo, w: ReturnType<typeof onWall>, u0: number, u1: number, o
   if (under) g.quad([D[0], y0, D[1]], [C[0], y0, C[1]], [B[0], y0, B[1]], [A[0], y0, A[1]], [0, -1, 0], p);
 }
 
-/** the balconies: a slab and its parapet (glass, or rails) */
+/** the balconies: a slab and its parapet (solid, glass, bars or pierced blocks: material.ts draws which on one flat piece); some flats' glazed in, as people do */
 function drawBalconies(c: Ctx, p: Plan): void {
-  const g = c.g, slab = paint(p.look.trim, { layer: Layer.Render }), solid = finish(p.look.high, p.seed);
-  const guard = p.look.balcony === 1 ? paint("#c3d3d6", { gloss: 0.7 }) : p.look.balcony === 2 ? paint("#4a4d50", { layer: Layer.Gate }) : solid;
+  const g = c.g, slab = paint(p.look.trim, { layer: Layer.Render }), solid = finish(p.look.high, p.seed), home = p.kind === "villa", phone = c.env.mobile;
+  const front = p.look.balcony === 1 ? SPEC.railGlass : p.look.balcony === 2 ? SPEC.railBars : !home && p.seed % 5 < 2 ? SPEC.railBlocks : 0, guard = paint(front && front !== SPEC.railBlocks ? p.look.trim : p.look.high.col, { layer: p.look.high.layer, seed: p.seed });
+  const glazed = home || phone ? 0 : p.seed % 3 === 0 ? 0.34 : 0.07, top = fullLevels(p) - 1;
   let last = -1, w = onWall(p.ring, 0);
   for (const b of balconies(p)) {
     if (b.edge !== last) { w = onWall(p.ring, b.edge); last = b.edge; }
     const D = b.depth, y = b.y, h = y + 1.02, A = w.at(b.u0, 0), B = w.at(b.u0, D), C = w.at(b.u1, D), E = w.at(b.u1, 0);
-    // (a solid parapet and the slab's edge are one face; its floor's drawn where you could see it from the street or a house across it)
-    // (a phone's: one face for the parapet and the slab's edge, no ends to them high up)
-    const phone = c.env.mobile, whole = p.look.balcony === 0 || phone, y0 = whole ? y - 0.2 : y, ends = !phone || y - p.f0 < 13;
-    if (ends) { g.wall(A[0], A[1], B[0], B[1], y0, y0, h, h, guard); g.wall(C[0], C[1], E[0], E[1], y0, y0, h, h, guard); }
-    g.wall(B[0], B[1], C[0], C[1], y0, y0, h, h, guard);
-    if (!whole) g.wall(B[0], B[1], C[0], C[1], y - 0.2, y - 0.2, y, y, slab);
-    g.quad([A[0], y - 0.2, A[1]], [E[0], y - 0.2, E[1]], [C[0], y - 0.2, C[1]], [B[0], y - 0.2, B[1]], [0, -1, 0], slab);
+    // (the parapet and the slab's edge are one face; its floor's drawn where you could see it from the street or a house across it)
+    // (a phone's: no ends to them high up)
+    const y0 = y - 0.2, ends = !phone || y - p.f0 < 13, side = (P: P2, Q: P2, lo: number, hi: number, spec: number, pt: Paint): void => { if (spec) g.panel(P[0], P[1], Q[0], Q[1], lo, hi, spec, pt, 0.2); else g.wall(P[0], P[1], Q[0], Q[1], lo, lo, hi, hi, pt); };
+    if (ends) { side(A, B, y0, h, front, guard); side(C, E, y0, h, front, guard); }
+    side(B, C, y0, h, front, guard);
+    g.quad([A[0], y0, A[1]], [E[0], y0, E[1]], [C[0], y0, C[1]], [B[0], y0, B[1]], [0, -1, 0], slab);
     // (the lowest ones: over the pavement, and the door)
-    if (b.storey === 1) overhead(c, w, b.u0, b.u1, D, y - 0.2);
-    if (y - p.f0 < (phone ? 4.5 : 9) || !whole) g.quad([A[0], y, A[1]], [B[0], y, B[1]], [C[0], y, C[1]], [E[0], y, E[1]], [0, 1, 0], slab);
+    if (b.storey === 1) overhead(c, w, b.u0, b.u1, D, y0);
+    if (glazed && ((p.seed + 1) * 0.6180339 + b.storey * 0.7548776 + b.bay * 0.5698402) % 1 < glazed) {
+      const t = y + p.sh - 0.2;
+      side(A, B, h, t, SPEC.glazed, solid); side(C, E, h, t, SPEC.glazed, solid); side(B, C, h, t, SPEC.glazed, solid);
+      if (b.storey === top) g.quad([A[0], t, A[1]], [B[0], t, B[1]], [C[0], t, C[1]], [E[0], t, E[1]], [0, 1, 0], slab);
+    } else if (y - p.f0 < (phone ? 4.5 : 9) || (!phone && front && front !== SPEC.railBlocks)) g.quad([A[0], y, A[1]], [B[0], y, B[1]], [C[0], y, C[1]], [E[0], y, E[1]], [0, 1, 0], slab);
   }
 }
 
@@ -899,7 +908,21 @@ function shopFronts(c: Ctx, p: Plan, draw = true): void {
     if (c.lod === 0) wallBox(g, w, b.c - hw, b.c + hw, 0, o, y0, y1, dark);
     g.signFace(A[0], A[1], B[0], B[1], y0 + 0.03, y1 - 0.03, cell, glow);
   };
-  for (const s of p.shops) { one(s.edge, s.bay, s.sign, 0.42); done.add(s.edge); }
+  /** what stands out over the pavement by a shop: its striped awning, or its trade's badge on the pier beside it */
+  const out = (s: Plan["shops"][number]): void => {
+    const w = onWall(p.ring, s.edge), wb = p.low[s.edge]!, b = bayAt(wb.L, wb.n, wb.spec, s.bay), k = s.seed % 100;
+    if (SHADY.has(s.type) && k < 62) {
+      const hw = b.w / 2 - 0.14, u0 = b.c - hw, u1 = b.c + hw, D = 1.15, yt = y0 - 0.04, yb = yt - 0.5, pt = paint(AWNINGS[(s.seed >>> 8) % AWNINGS.length]!), n = Math.hypot(0.5, D);
+      const at = (u: number, o: number, y: number): [number, number, number] => { const q = w.at(u, o); return [q[0], y, q[1]]; }, e = edgeNormal(p.ring, s.edge), F = w.at(u0, D), G = w.at(u1, D);
+      g.slope(at(u0, 0.17, yt), at(u1, 0.17, yt), at(u1, D, yb), at(u0, D, yb), [e[0] * 0.5 / n, D / n, e[1] * 0.5 / n], SPEC.awning, pt);
+      g.panel(F[0], F[1], G[0], G[1], yb - 0.2, yb, SPEC.awning, pt);
+      overhead(c, w, u0, u1, D, yb - 0.2);
+    } else if (k % 5 < 3 && y1 - y0 > 0.9) {
+      const q0 = w.at(b.c + b.w / 2 - 0.02, 0.24), q1 = w.at(b.c + b.w / 2 - 0.02, 1.04), cell = BADGE_CELL + SHOP_TYPES.indexOf(s.type), lo = y0 + 0.08, hi = y0 + 0.88;
+      g.signFace(q0[0], q0[1], q1[0], q1[1], lo, hi, cell, 0.4); g.signFace(q1[0], q1[1], q0[0], q0[1], lo, hi, cell, 0.4);
+    }
+  };
+  for (const s of p.shops) { one(s.edge, s.bay, s.sign, 0.42); done.add(s.edge); if (draw && c.lod === 0 && p.kind !== "baqala" && p.kind !== "coop") out(s); }
   const fd = p.low[p.front]!.door;
   if (done.size && fd !== NO_DOOR && p.kind !== "baqala" && p.kind !== "coop") one(p.front, fd, NAME_CELL + p.seed % NAMES.length, 0.2);
   if (c.lod !== 0 || !draw) return;
@@ -972,13 +995,14 @@ function flats(c: Ctx, p: Plan): void {
     if (inside(q[0], q[1], p.ring)) c.put("dish", q[0], p.top, q[1], yaw + r() - 0.5, 1);
   }
   // split units' condensers on the walls, between the windows, street side first
-  let left = 7;
+  let left = p.seed % 4 ? 11 : 6;
   for (let e = 0; e < p.ring.length && left > 0; e++) {
     const k = (p.front + e) % p.ring.length, wb = p.high[k]!, n = edgeNormal(p.ring, k), w = onWall(p.ring, k);
     if (wb.n < 2) continue;
     for (let s = 1; s < p.levels && left > 0; s++) for (let i = 0; i + 1 < wb.n && left > 0; i++) {
-      if (r() > 0.22) continue;
-      const b = bayAt(wb.L, wb.n, wb.spec, i), q = w.at(b.c + b.w / 2, 0.22);
+      if (r() > 0.3) continue;
+      // (clear of the balconies beside it)
+      const b = bayAt(wb.L, wb.n, wb.spec, i), on = (k: number): number => (wb.balcony && hasBalcony(wb.spec, k, wb.n, wb.door) ? 0.36 : 0), q = w.at(b.c + b.w / 2 + on(i) - on(i + 1), 0.22);
       c.put("ac", q[0], floorY(p, s) + 0.25, q[1], Math.atan2(n[0], n[1]), 1);
       left--;
     }

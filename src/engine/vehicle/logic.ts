@@ -127,16 +127,19 @@ const HANDS_EASE = 0.08, SWEEP_OUT = 0.3, SWEEP_BACK = 0.22;
  * little of the lock is any use, it sweeps that little in the time hands take, not in a blink: a key
  * held still takes the car to its limit, but leaning into it, and letting go lets it out as gently.
  * `hands` is kept from step to step. Each car's own quickness stays (`car.turns`).
+ * With `slide` (the way it's going, off its nose: rad, + to the right) the wheel turns into a slide
+ * as a real one does (see `intoSlide`).
  */
-export function steerSmooth(hands: Hands, wish: number, speed: number, dt: number, car?: Steers): number {
-  const limit = steerLimit(speed, car);
-  const target = Math.max(-1, Math.min(1, wish)) * limit;
+export function steerSmooth(hands: Hands, wish: number, speed: number, dt: number, car?: Steers, slide = 0): number {
+  const limit = steerLimit(speed, car), asked = Math.max(-1, Math.min(1, wish)), self = car && speed > 0 ? intoSlide(asked, slide, speed) / car.steer : 0;
+  const target = Math.max(-1, Math.min(1, asked * limit + self));
   const d = target - hands.at;
   const back = Math.abs(target) < Math.abs(hands.at) || target * hands.at < 0;
   const out = car ? Math.min(3.2, Math.max(1, (2 * HANDS) / car.turns)) : 2.6;
   const top = !car ? (back ? 5.5 : 2.6) : back ? Math.min(6, out * BACK) : out;
-  const reach = Math.max(limit, Math.abs(hands.at));
-  const most = Math.min(top, (reach / (back ? SWEEP_BACK : SWEEP_OUT)) * (out / 1.5));
+  const reach = Math.max(limit, Math.abs(hands.at), Math.abs(target));
+  // (a slide's caught as fast as hands go)
+  const most = self * d > 0 ? Math.min(6, out * BACK) : Math.min(top, (reach / (back ? SWEEP_BACK : SWEEP_OUT)) * (out / 1.5));
   const gain = most / HANDS_EASE, step = gain * dt;
   // (no faster than can still slow, a step at a time, to stop on the mark)
   const want = Math.sign(d) * Math.min(most, Math.sqrt(2 * gain * Math.abs(d) + step * step * 0.25) - step * 0.5);
@@ -147,6 +150,20 @@ export function steerSmooth(hands: Hands, wish: number, speed: number, dt: numbe
   if ((target - next) * d <= 0) { hands.rate = d / dt; hands.at = target; }
   else hands.at = next;
   return hands.at;
+}
+
+/** a car's nose is this far off its way in any fast bend, rad: it isn't a slide till it's more; and how much of the rest the front wheels take up by themselves */
+const SET = 0.07, SELF = 0.85;
+/**
+ * How far the front wheels turn into a slide of themselves, rad: a car's steering is made to trail
+ * the way it's going (its castor), so with the tail out the wheel spins round to the way it's
+ * sliding through the driver's hands, and what the driver steers is on top of that. That's what
+ * makes a slide something to hold and to catch: held to its limit at speed alone, the wheel has nowhere
+ * near the lock it takes. Steered the other way (kept in the bend, to hang the tail out), hands hold it against that.
+ */
+export function intoSlide(wish: number, slide: number, speed: number): number {
+  const over = Math.max(0, Math.min(1.1, Math.abs(slide)) - SET) * Math.sign(slide);
+  return over * SELF * (wish * slide < 0 ? 1 - Math.abs(wish) : 1) * Math.min(1, Math.max(0, (speed - 3) / 4));
 }
 
 /** a stop's eased from this speed down, m/s; rolling slower than `STOPPED` it's as good as stopped: the other gear's taken */

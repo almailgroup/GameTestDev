@@ -62,12 +62,23 @@ export interface WallSpec {
   screen: number;
   /** curtains: how much of the glass they hide, at most */
   curtain: number;
+  /** roll-down shutters outside: the share of the windows with one let down, some or all of the way */
+  shut: number;
+  /** how the weather's told on it: rain's streaks, dust (0 … 1) */
+  worn: number;
+  /** how its wall is dressed round the windows (the shader picks which, by the building's seed) */
+  dress: Dress;
 }
+
+/** a wall's dressing: none; flats' panels, piers and bands; a house's sills; an office's piers and tinted glass; a shed's painted foot */
+export const enum Dress { None = 0, Flats = 1, House = 2, Office = 3, Shed = 4 }
 
 const base: WallSpec = {
   bay: 3.6, margin: 0.5, w: 1.4, alt: 1, pier: 0.7, sill: 0.9, head: 2.45, arch: false, recess: 0.2, trim: 0.12, trimTone: 1.12, mull: 1, bars: 0,
   fill: Fill.Window, lit: 0.34, balc: 0, balcAt: 0, deep: 4.5, frame: [0.8, 0.79, 0.75], band: 0.5, screen: 0, curtain: 0.75,
+  shut: 0, worn: 0.4, dress: Dress.None,
 };
+const HOUSE = { ...base, balc: -1, shut: 0.16, worn: 0.45, dress: Dress.House }, FLAT = { ...base, lit: 0.42, shut: 0.22, worn: 1, dress: Dress.Flats };
 const DARK: [number, number, number] = [0.05, 0.05, 0.055], BRONZE: [number, number, number] = [0.13, 0.085, 0.05], WHITE: [number, number, number] = [0.82, 0.82, 0.79], STEEL: [number, number, number] = [0.42, 0.44, 0.46], GREEN: [number, number, number] = [0.07, 0.15, 0.1];
 
 /** the specs, by name (their place in the list is the number a wall carries) */
@@ -75,40 +86,50 @@ const LIST = {
   none: { ...base, bay: 1e6, w: 0, band: 0 },
   // ---- houses
   /** the plain Kuwaiti villa: squarish windows in a pale surround */
-  villa: { ...base, balc: -1 },
+  villa: { ...HOUSE },
   /** arched windows, narrow, in pairs of leaves */
-  villaArch: { ...base, balc: -1, bay: 3.3, w: 1.25, sill: 0.75, head: 2.65, arch: true, trim: 0.16, trimTone: 1.16, frame: BRONZE },
+  villaArch: { ...HOUSE, bay: 3.3, w: 1.25, sill: 0.75, head: 2.65, arch: true, trim: 0.16, trimTone: 1.16, frame: BRONZE, shut: 0 },
   /** the modern box: wide low windows, black frames, no surround */
-  villaModern: { ...base, balc: -1, bay: 5.2, w: 3.1, sill: 0.45, head: 2.65, trim: 0, mull: 2, frame: DARK, band: 0, recess: 0.24, curtain: 0.6 },
+  villaModern: { ...HOUSE, bay: 5.2, w: 3.1, sill: 0.45, head: 2.65, trim: 0, mull: 2, frame: DARK, band: 0, recess: 0.24, curtain: 0.6 },
   /** tall windows behind pierced screens */
-  villaScreen: { ...base, balc: -1, bay: 3.4, w: 1.3, sill: 0.35, head: 2.75, trim: 0.1, trimTone: 0.8, frame: BRONZE, screen: 0.55, mull: 1, bars: 1 },
+  villaScreen: { ...HOUSE, bay: 3.4, w: 1.3, sill: 0.35, head: 2.75, trim: 0.1, trimTone: 0.8, frame: BRONZE, screen: 0.55, mull: 1, bars: 1, shut: 0 },
   /** tall slots */
-  villaSlot: { ...base, balc: -1, bay: 2.5, w: 0.75, sill: 0.3, head: 2.8, trim: 0, mull: 0, frame: DARK, band: 0.25, recess: 0.26 },
+  villaSlot: { ...HOUSE, bay: 2.5, w: 0.75, sill: 0.3, head: 2.8, trim: 0, mull: 0, frame: DARK, band: 0.25, recess: 0.26, shut: 0 },
   // ---- flats
   /** Hawalli's: a window and a balcony door, turn about */
-  flats: { ...base, bay: 3.2, w: 1.35, alt: 0.65, sill: 0.95, head: 2.3, trim: 0, band: 0.7, balc: 3, balcAt: 1, lit: 0.42, frame: STEEL },
+  flats: { ...FLAT, bay: 3.2, w: 1.35, alt: 0.65, sill: 0.95, head: 2.3, trim: 0, band: 0.7, balc: 3, balcAt: 1, lit: 0.42, frame: STEEL },
   /** newer: wide windows, a balcony on every other bay */
-  flatsWide: { ...base, bay: 4.2, w: 2.3, sill: 0.6, head: 2.4, trim: 0, band: 0.3, balc: 2, balcAt: 0, lit: 0.42, mull: 2, frame: DARK },
+  flatsWide: { ...FLAT, bay: 4.2, w: 2.3, sill: 0.6, head: 2.4, trim: 0, band: 0.3, balc: 2, balcAt: 0, lit: 0.42, mull: 2, frame: DARK, shut: 0.12 },
   /** in surrounds, bands at each floor */
-  flatsBand: { ...base, bay: 3.0, w: 1.25, sill: 0.85, head: 2.35, trim: 0.12, trimTone: 1.14, band: 1, balc: 4, balcAt: 1, lit: 0.42, frame: WHITE },
+  flatsBand: { ...FLAT, bay: 3.0, w: 1.25, sill: 0.85, head: 2.35, trim: 0.12, trimTone: 1.14, band: 1, balc: 4, balcAt: 1, lit: 0.42, frame: WHITE },
   /** glass and render, slim */
-  flatsGlass: { ...base, bay: 3.6, w: 2.7, sill: 0.15, head: 2.55, trim: 0, band: 0, balc: 3, balcAt: 0, lit: 0.45, mull: 2, frame: DARK, recess: 0.14 },
+  flatsGlass: { ...FLAT, bay: 3.6, w: 2.7, sill: 0.15, head: 2.55, trim: 0, band: 0, balc: 3, balcAt: 0, lit: 0.45, mull: 2, frame: DARK, recess: 0.14, shut: 0, worn: 0.6 },
   // ---- shops
   shopRow: { ...base, bay: 5.0, margin: 0.25, w: 9, pier: 0.4, sill: 0.12, head: 2.95, trim: 0, mull: 3, fill: Fill.ShopRow, lit: 0.93, deep: 7, frame: [0.55, 0.56, 0.57], band: 0, recess: 0.18, curtain: 0 },
   shopWindow: { ...base, bay: 2.9, margin: 0.4, w: 9, pier: 0.35, sill: 0.45, head: 2.95, trim: 0, mull: 1, fill: Fill.ShopWindow, lit: 0.96, deep: 7, frame: [0.55, 0.56, 0.57], band: 0, recess: 0.18, curtain: 0 },
   // ---- offices and public buildings
-  office: { ...base, bay: 5.4, w: 9, pier: 0.5, sill: 0.95, head: 2.75, trim: 0, mull: 3, fill: Fill.Ribbon, lit: 0.42, deep: 6, frame: STEEL, band: 0.25, curtain: 0.3 },
-  officeGrid: { ...base, bay: 2.6, w: 1.6, sill: 0.7, head: 2.75, trim: 0, mull: 1, lit: 0.42, deep: 6, frame: DARK, band: 0, recess: 0.3, curtain: 0.3 },
-  glass: { ...base, bay: 1.6, margin: 0, w: 9, pier: 0.07, sill: 0.1, head: 9, trim: 0, mull: 0, fill: Fill.Curtain, lit: 0.42, deep: 7, frame: STEEL, band: 0, recess: 0.03, curtain: 0.2 },
+  office: { ...base, bay: 5.4, w: 9, pier: 0.5, sill: 0.95, head: 2.75, trim: 0, mull: 3, fill: Fill.Ribbon, lit: 0.42, deep: 6, frame: STEEL, band: 0.25, curtain: 0.3, worn: 0.6, dress: Dress.Office },
+  officeGrid: { ...base, bay: 2.6, w: 1.6, sill: 0.7, head: 2.75, trim: 0, mull: 1, lit: 0.42, deep: 6, frame: DARK, band: 0, recess: 0.3, curtain: 0.3, worn: 0.6, dress: Dress.Office },
+  glass: { ...base, bay: 1.6, margin: 0, w: 9, pier: 0.07, sill: 0.1, head: 9, trim: 0, mull: 0, fill: Fill.Curtain, lit: 0.42, deep: 7, frame: STEEL, band: 0, recess: 0.03, curtain: 0.2, worn: 0, dress: Dress.Office },
   civic: { ...base, bay: 3.0, w: 1.5, sill: 0.85, head: 2.7, trim: 0.14, trimTone: 1.12, mull: 1, lit: 0.42, deep: 6, frame: STEEL, band: 0.5 },
-  school: { ...base, bay: 4.0, w: 3.0, sill: 1.1, head: 2.75, trim: 0, mull: 3, lit: 0.06, deep: 7, frame: WHITE, band: 0.8, curtain: 0.35 },
+  school: { ...base, bay: 4.0, w: 3.0, sill: 1.1, head: 2.75, trim: 0, mull: 3, lit: 0.06, deep: 7, frame: WHITE, band: 0.8, curtain: 0.35, worn: 0.7, dress: Dress.Flats },
   // ---- sheds
-  shed: { ...base, bay: 6, margin: 0.8, w: 0, band: 0 },
-  shutters: { ...base, bay: 6.4, margin: 0.8, w: 4.3, pier: 1.2, sill: 0, head: 4.2, trim: 0.12, trimTone: 0.75, fill: Fill.Shutter, lit: 0, band: 0, recess: 0.16, frame: STEEL, curtain: 0 },
+  shed: { ...base, bay: 6, margin: 0.8, w: 0, band: 0, worn: 1, dress: Dress.Shed },
+  shutters: { ...base, bay: 6.4, margin: 0.8, w: 4.3, pier: 1.2, sill: 0, head: 4.2, trim: 0.12, trimTone: 0.75, fill: Fill.Shutter, lit: 0, band: 0, recess: 0.16, frame: STEEL, curtain: 0, worn: 1, dress: Dress.Shed },
   /** a shed's strip of high windows */
-  shedHigh: { ...base, bay: 6, margin: 0.8, w: 4.4, sill: 0.5, head: 1.4, trim: 0, mull: 3, fill: Fill.Window, lit: 0.25, band: 0, deep: 14, frame: STEEL, curtain: 0 },
+  shedHigh: { ...base, bay: 6, margin: 0.8, w: 4.4, sill: 0.5, head: 1.4, trim: 0, mull: 3, fill: Fill.Window, lit: 0.25, band: 0, deep: 14, frame: STEEL, curtain: 0, worn: 1, dress: Dress.Shed },
   // ---- mosques
   mosque: { ...base, bay: 3.4, w: 1.15, sill: 1.0, head: 4.3, arch: true, trim: 0.18, trimTone: 1.14, mull: 1, bars: 2, lit: 0.9, deep: 9, frame: GREEN, band: 0, screen: 0.0, curtain: 0 },
+  // ---- not walls but what hangs on them, drawn by the same shader on one flat piece (`Geo.panel`)
+  /** a balcony's front: glass between posts; upright bars; pierced blocks */
+  railGlass: { ...base, bay: 1e6, w: 0 },
+  railBars: { ...base, bay: 1e6, w: 0 },
+  railBlocks: { ...base, bay: 1e6, w: 0 },
+  /** a balcony somebody's glazed in: sliding panes in a white frame, from its parapet to the next slab */
+  glazed: { ...base, bay: 1e6, w: 0 },
+  /** a roll-down shutter's slats; a shop's striped awning */
+  slats: { ...base, bay: 1e6, w: 0 },
+  awning: { ...base, bay: 1e6, w: 0 },
 } satisfies Record<string, WallSpec>;
 
 export type SpecName = keyof typeof LIST;
@@ -202,8 +223,8 @@ export function openingsOf(w: WallBays, s: number, sh: number): Opening[] {
   return out;
 }
 
-/** the table as the shader reads it: 6 texels (RGBA) a spec */
-export const SPEC_TEXELS = 6;
+/** the table as the shader reads it: 7 texels (RGBA) a spec */
+export const SPEC_TEXELS = 7;
 export function specTexels(): Float32Array {
   const a = new Float32Array(SPECS.length * SPEC_TEXELS * 4);
   SPECS.forEach((s, k) => a.set([
@@ -213,6 +234,7 @@ export function specTexels(): Float32Array {
     s.fill, s.lit, s.deep, s.band,
     s.frame[0], s.frame[1], s.frame[2], s.screen,
     s.curtain, s.balc, s.balcAt, 0,
+    s.shut, s.worn, s.dress, 0,
   ], k * SPEC_TEXELS * 4));
   return a;
 }
@@ -224,12 +246,19 @@ export function specTexels(): Float32Array {
 export const SHOP_MIX = ["baqala", "pharmacy", "cafe", "laundry", "clothes", "restaurant", "barber", "phones", "bakery", "clothes", "electronics", "cafe", "perfume", "restaurant", "baqala", "electronics", "barber"] as const;
 export function shopMixAt(seed: number, bay: number): number { return (seed + bay * (3 + (seed % 11))) % SHOP_MIX.length; }
 
-/** the shader's hash (material.ts bHash), in the same 32-bit steps: which rooms are lit, how far curtains are drawn */
-export function windowHash(bay: number, storey: number, seed: number): { lit: number; drawn: number; screen: number } {
+/** the share of flats and houses with steel grilles over their ground-floor windows, and whether a window has one (the shader's rule) */
+export const GRILLES = 0.4;
+export function grilleOf(spec: number, storey: number, seed: number): boolean {
+  const s = SPECS[spec]!;
+  return storey === 0 && (s.dress === Dress.Flats || s.dress === Dress.House) && !s.arch && s.sill > 0.3 && (seed * 0.31) % 1 < GRILLES;
+}
+
+/** the shader's hash (material.ts bHash), in the same 32-bit steps: which rooms are lit, how far curtains are drawn, how far a shutter's let down (0: not at all) */
+export function windowHash(bay: number, storey: number, seed: number, shut = 0): { lit: number; drawn: number; screen: number; down: number } {
   const f = Math.fround, fr = (v: number) => f(v - Math.floor(v));
   let x = fr(f(f(bay + 1) * f(0.1031))), y = fr(f(f(storey + 1) * f(0.1030))), z = fr(f(f(seed + 1) * f(0.0973)));
   const d = f(f(f(x * f(y + f(33.33))) + f(y * f(z + f(33.33)))) + f(z * f(x + f(33.33))));
   x = f(x + d); y = f(y + d); z = f(z + d);
   const hs = fr(f(f(x + y) * z)), hs2 = fr(f(hs * f(91.7)));
-  return { lit: hs, drawn: fr(f(hs * 23)) < 0.18 ? 0 : hs2, screen: fr(f(hs * 57)) };
+  return { lit: hs, drawn: fr(f(hs * 23)) < 0.18 ? 0 : hs2, screen: fr(f(hs * 57)), down: fr(f(hs * 41)) < shut ? 0.2 + 0.8 * fr(f(hs * 73)) : 0 };
 }
