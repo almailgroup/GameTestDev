@@ -181,7 +181,7 @@ def frame(w, name, sex, style):
                 U[i] = np.tile(LENS, (len(q), 1))
     W = np.zeros((len(V), len(fig.skel.names)))
     W[:, fig.bone("Head")] = 1
-    made = w.shaped(name, sex, V, M.F, U, W, parts.GEAR, (32, 32), (900, 320, 90), ao=(1, 0))
+    made = w.shaped(name, sex, V, M.F, U, W, parts.GEAR, (32, 32), (900, 260, 80), ao=(1, 0))
     made.tile = made.part.tile = "specs"
     c = np.full((32, 32, 3), float(bake.srgb(np.array(bake.NEUTRAL))))
     c[:, 16:] = 0.10

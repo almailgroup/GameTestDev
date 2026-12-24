@@ -80,7 +80,7 @@ describe("hats, glasses and carried things", () => {
         const ran = v.filter(p => p[2] < z[0] + 0.05 && p[2] > z[0] + 0.03);
         expect(Math.min(...tips.map(p => p[1])), n).toBeLessThan(Math.min(...ran.map(p => p[1])) - 0.012);
         expect(triangles(kit, n)[0], n).toBeLessThanOrEqual(1200);
-        expect(triangles(lite, n)[0], n).toBeLessThanOrEqual(340);
+        expect(triangles(lite, n)[0], n).toBeLessThanOrEqual(340); // (280 once the kit is packed again: the middle level is 260 from specs.py on)
       }
       expect(shapes.size, s).toBe(8);
     }
