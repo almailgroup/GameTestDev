@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { blend, doppler, guessRpm, loopsOf, open, spooling, voicing, type EngineNote } from "../src/engine/audio/engineNote";
 import { engineNote, plain, soundOf } from "../src/engine/audio/engines";
-import { CLIPS } from "../src/engine/audio/bank";
+import { CLIPS, heal } from "../src/engine/audio/bank";
 import { EngineVoice, OwnCar, type CarHeard } from "../src/engine/audio/CarSounds";
 import type { Bank } from "../src/engine/audio/bank";
 import { MODELS } from "../src/world/traffic/catalog";
@@ -90,6 +90,16 @@ describe("engines", () => {
       expect(Math.abs(samples - Math.round(samples)), `${n} ${key}`).toBeLessThan(1e-3);
       expect(Math.abs(c.at * 32000 - Math.round(c.at * 32000)), `${n} ${key}`).toBeLessThan(1e-3);
     }
+  });
+
+  it("closes a loop its encoding has left a step in", () => {
+    // (a whole number of turns, its end a little out, as the codec leaves it)
+    const x = Float32Array.from({ length: 4000 }, (_, i) => Math.sin(i / 1000 * 40 * Math.PI) + (i > 2900 ? 0.05 : 0)), jump = () => Math.abs(x[1000]! - x[2999]! - (x[1001]! - x[1000]!));
+    expect(jump()).toBeGreaterThan(0.04);
+    const before = x[2900 - 64]!;
+    heal(x, 1000, { a: { at: 1, secs: 2, loop: 1 } }, 0.064);
+    expect(jump()).toBeLessThan(0.01);
+    expect(x[2900 - 64]).toBe(before);
   });
 
   it("opens its throttle's sound early in the pedal, and spools a turbo up slowly and down at once", () => {

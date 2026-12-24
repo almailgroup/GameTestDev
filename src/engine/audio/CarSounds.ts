@@ -205,7 +205,7 @@ export class TrafficSound {
       s.rpm += (guessRpm(c.speed, s.acc) - s.rpm) * (1 - Math.exp(-dt * 7));
       const near1 = (6 / Math.max(6, d)) * (1 - Math.min(1, Math.max(0, (d - 60) / 30))), shift = doppler(closing);
       // (a hybrid's or an electric's: little but its tyres till it's going)
-      s.engine.set(s.rpm, 750, 6200, Math.min(1, Math.max(0.08, 0.2 + s.acc * 0.3)), 0.3 * near1 * (0.8 + 0.3 * c.big), shift, dt, c.speed, c.sound.hybrid && c.speed < 9 && s.acc < 1.2 ? 0.15 : 1);
+      s.engine.set(s.rpm, 750, 6200, Math.min(1, Math.max(0.08, 0.2 + s.acc * 0.3)), 0.4 * near1 * (0.8 + 0.3 * c.big), shift, dt, c.speed, c.sound.hybrid && c.speed < 9 && s.acc < 1.2 ? 0.15 : 1);
       s.road ??= this.bank.start("car", "roll", s.roadGain, { from: (c.uid % 7) / 7 });
       s.roadGain.gain.setTargetAtTime(0.7 * near1 * Math.min(1, c.speed / 24) ** 1.4, t, 0.08);
       s.road?.playbackRate.setTargetAtTime((0.75 + Math.min(0.5, c.speed / 60)) * shift, t, 0.08);
