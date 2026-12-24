@@ -104,13 +104,15 @@ describe("planting trees", () => {
     const fall = (x: number, z: number) => 0.05 * x - 0.02 * z, k = new Kit("test");
     bed(k, 9, 7, 0.3, ["#7c8f4c", "#9a9a5a"], rng(5), 4, fall);
     expect(TREE_SPOTS.list.map(t => t.kind)).toEqual(["bush", "bush", "bush", "bush"]);
-    for (const t of TREE_SPOTS.list) { expect(Math.abs(t.x)).toBeLessThan(4.5); expect(Math.abs(t.z)).toBeLessThan(3.5); expect(t.y).toBeCloseTo(fall(t.x, t.z), 5); expect(t.h).toBeLessThan(1.7); }
+    for (const t of TREE_SPOTS.list) { expect(Math.abs(t.x)).toBeLessThan(4.5); expect(Math.abs(t.z)).toBeLessThan(3.5); expect(t.y - fall(t.x, t.z)).toBeCloseTo(0.15, 5); expect(t.h).toBeLessThan(1.7); }
     const high: number[] = [];
     k.build().traverse(o => {
       const m = o as THREE.Mesh, p = m.isMesh ? m.geometry.getAttribute("position") : null;
       if (!p || m.geometry.getAttribute("aTree")) return;
       for (let i = 0; i < p.count; i++) {
         const x = p.getX(i), z = p.getZ(i), y = p.getY(i) - fall(x, z);
+        // (the bushes' own leaves stand over the cover)
+        if (TREE_SPOTS.list.some(t => Math.hypot(t.x - x, t.z - z) < 0.8)) continue;
         expect(y).toBeLessThan(0.45);
         if (Math.abs(x) > 4.2 || Math.abs(z) > 3.2) expect(y).toBeLessThan(0); else if (Math.abs(x) < 2 && Math.abs(z) < 2) high.push(y);
       }

@@ -47,7 +47,6 @@ const MODELS: Model[] = [
   { file: "bauhinia", top: 5.07 },
   { file: "bottlebrush", top: 0.93 },
   { file: "fig", top: 3.48 },
-  { file: "hibiscus", top: 2.51, light: true },
   { file: "willow-hedge", top: 1.55, light: true },
   { file: "bauhinia-bloom", top: 5.07, bloomOf: "bauhinia" },
 ];
@@ -62,7 +61,7 @@ const KINDS: Record<TreeKind, string[]> = {
   garden: ["frangipani", "bauhinia", "fig", "frangipani", "fig"],
   shade: ["tamarisk-old", "tamarisk-old", "fig", "bauhinia"],
   orchid: ["bauhinia-bloom"],
-  bush: ["willow-hedge", "willow-hedge", "willow-hedge", "willow-hedge", "hibiscus"],
+  bush: ["willow-hedge"],
 };
 
 const CELL = 64;

@@ -393,7 +393,7 @@ export function* murouj(k: Kit, c: SiteCtx): Gen {
     k.patch(q.x, q.z);
     drape(k, land, rect(q.x, q.z, half * 2, 7.6, q.a), i % 2 ? "#6f8548" : "#7d8b52", 0.05);
     const beds = rng(400 + i), y0 = at(q.x, q.z), C = Math.cos(q.a), S = Math.sin(q.a);
-    put(q.x, q.z, q.a, () => bed(k, half * 1.94, 7.4, 0.42, i % 2 ? ["#7c8f4c", "#9a9a5a", "#6f8548", "#8d7f86"] : ["#6f8548", "#a99f63", "#748a4b", "#7d6f92"], beds, 8, (u, v) => at(q.x + u * C + v * S, q.z - u * S + v * C) - y0));
+    put(q.x, q.z, q.a, () => bed(k, half * 1.94, 7.4, 0.42, i % 2 ? ["#7c8f4c", "#9a9a5a", "#6f8548", "#8d7f86"] : ["#6f8548", "#a99f63", "#748a4b", "#7d6f92"], beds, 4, (u, v) => at(q.x + u * C + v * S, q.z - u * S + v * C) - y0));
     if (i % 2) P.one(q.x, q.z, "date", 8 + (i % 3) * 0.6, 0.2, 2);
     else { put(q.x, q.z, 0, () => violet(k, 5 + (i % 3) * 0.5, 70 + i)); }
     P.shape(rect(q.x, q.z, half * 2, 7.6, q.a), 0.2);

@@ -17,7 +17,7 @@ import { PROP_NEAR } from "./propSpots";
  * - `tamarisk`: an athel tamarisk (desert camps, farm windbreaks, roadsides)
  * - `garden`: a garden tree (frangipani, orchid tree, fig, bottlebrush) in villa gardens and parks
  * - `shade`: a street shade tree with a round crown
- * - `bush`: a flowering bush in a planted bed
+ * - `bush`: a low leafy bush in a planted bed
  * - `orchid`: an orchid tree in violet blossom (a park's walks)
  */
 export type TreeKind = "date" | "fan" | "dead" | "tamarisk" | "garden" | "shade" | "orchid" | "bush";

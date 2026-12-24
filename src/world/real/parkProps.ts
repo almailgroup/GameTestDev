@@ -35,7 +35,7 @@ export function puff(k: Kit, x: number, y: number, z: number, r: number, color: 
 
 /**
  * A planted bed, w × d about the frame's middle: low ground cover in drifts of a few sorts, uneven, dying away at
- * its edge (a net of six by six), and `bushes` flowering bushes standing in it. `at`: the ground's height there.
+ * its edge (a net of six by six), and `bushes` bushes standing in it. `at`: the ground's height there.
  */
 export function bed(k: Kit, w: number, d: number, h: number, cols: readonly string[], r: () => number, bushes: number, at: (x: number, z: number) => number = () => 0): void {
   const N = 6, pos: number[] = [], nor: number[] = [], col: number[] = [], fx: number[] = [], idx: number[] = [], p = r() * TAU, q = r() * TAU, tone = cols.map(c => new THREE.Color(c));
@@ -55,9 +55,9 @@ export function bed(k: Kit, w: number, d: number, h: number, cols: readonly stri
   k.lod(1);
   k.mesh(pos, nor, col, fx, idx, "leaf");
   for (let i = 0; i < bushes; i++) {
-    // (round the bed, clear of the tree in its middle; from afar, where they're plain shapes, a few do)
-    const a = (i + 0.2 + r() * 0.6) / bushes * TAU, o = 0.75 + r() * 0.45, x = Math.cos(a) * w * 0.33 * o, z = Math.sin(a) * d * 0.34 * o, b = 0.6 + r() * 0.6;
-    k.place(x, at(x, z), z, 0, () => k.tree("bush", 0, 0, b, i * 7 + 3, () => { if (i > 2) return; k.lod(2); k.cyl(0, 0, 0, b * 0.55, b * 0.8, i % 2 ? "#6b8243" : "#7a8f4a", { top: b * 0.3, seg: 5, grain: "leaf" }); }));
+    // (round the bed, clear of the tree in its middle, on top of the cover: a dark leafy heart, which is all you see from afar, and the model's twigs and leaves out of it)
+    const a = (i + 0.2 + r() * 0.6) / bushes * TAU, o = 0.75 + r() * 0.45, x = Math.cos(a) * w * 0.33 * o, z = Math.sin(a) * d * 0.33 * o, b = 0.8 + r() * 0.5;
+    k.place(x, at(x, z) + h * 0.5, z, 0, () => { k.lod(1); puff(k, 0, b * 0.36, 0, b * 0.48, ["#5f7a3a", "#6d8743", "#56713a"][i % 3]!, r, 0.8); k.tree("bush", 0, 0, b * 1.15, i * 7 + 3, () => {}); });
   }
 }
 
