@@ -12,8 +12,10 @@ export const HANDOVER = 2.6;
 /** how long the fall to there takes, and the one from there, s */
 export const FALL = 4.8, LAND = 3.8;
 export const WAY = FALL + LAND;
-/** the Earth's picture fades from the game's between these, s */
-export const FADE = [FALL - 0.15, FALL + 0.55] as const;
+/** when the Earth's picture changes for the game's, in the thick of the cloud, s; and when the last of the cloud's gone by */
+export const CUT = FALL, CLEAR = FALL + 1.35;
+/** the cloud over Kuwait: how high its tops and its feet are, km */
+export const TOP = 6.6, BASE = 0.5;
 /** how fast the game's camera comes down at first: its height goes by (1 − t)^this */
 const EASE = 4;
 
@@ -50,10 +52,10 @@ export function lookAt(waited: number, t: number, aspect: number, lon: number, l
   };
 }
 
-/** how thick the cloud you fall through is, 0 … 1: nothing's to be seen as one picture changes for the other */
-export const cloudAt = (t: number): number => smooth(FALL - 1.25, FALL - 0.35, t) * (1 - smooth(FALL + 0.1, FALL + 1.1, t));
-/** how much of the Earth's picture is over the game's, 1 … 0 */
-export const coverAt = (t: number): number => 1 - smooth(FADE[0], FADE[1], t);
+/** how much of the cloud over Kuwait is there yet, 0 … 1: it gathers as you come near (the Earth's own clouds are gone by then) */
+export const cloudAt = (t: number, height: number): number => (t <= 0 ? 0 : clamp((Math.log(150) - Math.log(height)) / (Math.log(150) - Math.log(38))) * (1 - smooth(CLEAR - 0.35, CLEAR, t)));
+/** and how surely nothing's to be seen through it, 0 … 1: all white round `CUT` */
+export const veilAt = (t: number): number => smooth(CUT - 0.42, CUT - 0.16, t) * (1 - smooth(CUT + 0.16, CUT + 1, t));
 
 /** where the game's camera is round what it ends up looking at: how far off (m, on top of its own), how far up from level (radians), how much it's turned from north to its own way, and how much it's its own place already */
 export function landing(t: number, own: number): { off: number; up: number; turned: number; there: number } {

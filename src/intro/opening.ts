@@ -1,6 +1,6 @@
 import "./opening.css";
 import type { EarthJob } from "./earth";
-import { coverAt, FADE, WAY } from "./flight";
+import { CLEAR, CUT, WAY } from "./flight";
 import PICTURES from "./pictures.json";
 import { nowMs, runEarth, type ToEarth } from "./run";
 
@@ -38,7 +38,7 @@ export class Opening {
     words.append(name, line, this.status);
     this.el.append(this.canvas, words, skip);
     document.body.append(this.el);
-    if (this.bar) this.bar.content = "#04060c";
+    if (this.bar) this.bar.content = "#000000";
     this.watch = new ResizeObserver(() => this.fit());
     if (!plain) this.begin();
     this.watch.observe(this.el);
@@ -82,7 +82,7 @@ export class Opening {
   /** how far into the way down, s (negative: waiting) */
   get t(): number { return this.fell ? (nowMs() - this.fell) / 1000 : -1; }
   /** nothing of the game can be seen (it's drawn just before it is, and only once the cloud's full: its first picture may take a moment) */
-  get covers(): boolean { return !this.over && this.t < FADE[0] - 0.08; }
+  get covers(): boolean { return !this.over && this.t < CUT - 0.14; }
 
   /** down it goes: resolves when the way down is done, or skipped */
   fall(onSkip: () => void): Promise<void> {
@@ -106,7 +106,8 @@ export class Opening {
         const t = this.t;
         this.canvas.style.transition = "none";
         this.el.style.background = "none";
-        this.canvas.style.opacity = String(coverAt(t));
+        // (from the middle of the cloud on it's only cloud, see-through where there's none)
+        this.canvas.style.opacity = t < CLEAR ? "1" : "0";
         if (t >= WAY) { stop(); this.close(); done(); return; }
         frame = requestAnimationFrame(each);
         pads();

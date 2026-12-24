@@ -231,7 +231,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `Space` | Handbrake |
 | `E` | Get out |
 | `B` | Horn |
-| `F` | Flash the headlamps |
+| `F` | Flash the headlamps twice (hold: main beam) |
 | `Z` | Left turn signal |
 | `C` | Right turn signal |
 | `X` | Hazard lights |
@@ -319,7 +319,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Y | Get out |
 | Right stick | Look round |
 | Left stick pressed | Horn |
-| Right stick pressed | Flash the headlamps |
+| Right stick pressed | Flash the headlamps twice (hold: main beam) |
 | D-pad left | Left turn signal |
 | D-pad right | Right turn signal |
 | D-pad down | Hazard lights |

@@ -1,4 +1,5 @@
-import { cloudAt, EARTH, FOV, lookAt } from "./flight";
+import { billows, Cloud } from "./cloud";
+import { cloudAt, CUT, EARTH, FOV, lookAt, veilAt } from "./flight";
 
 /**
  * The Earth as the game opens. One shader works out, for every pixel, where its ray meets the ball: no mesh, so its edge is
@@ -19,22 +20,21 @@ in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
 
 const FRAG = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform vec2 size, middle; uniform float tall, h, time, cloud, dusk, k0, k1, k2, haveNight, haveClouds, away; uniform vec2 at; uniform vec3 sun;
-uniform vec4 b0, b1, b2; uniform sampler2D day, night, clouds, n0, n1, n2;
+uniform vec2 size, middle; uniform float tall, h, time, cloud, after, k0, k1, k2, haveNight, haveClouds, away; uniform vec2 at; uniform vec3 sun;
+uniform vec4 b0, b1, b2; uniform sampler2D day, night, clouds, n0, n1, n2, veil;
 out vec4 o;
 const float R = ${EARTH.toFixed(1)}, PI = 3.14159265;
 float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-float puffs(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.; a *= .5; } return s; }
 vec3 lin(vec3 c){ return c * c * (c * .305 + .695); }
-// one layer of stars: a cell of the sky may hold one
-vec3 stars(vec3 d, float n, float often){
+// one layer of stars, on plain black: a cell of the sky may hold one, a round point whatever way it's seen
+vec3 stars(vec3 d, float n, float often, float big){
   vec3 a = abs(d); float m = max(a.x, max(a.y, a.z)); vec2 q; float f;
   if (m == a.x) { q = d.yz / a.x; f = d.x > 0. ? 1. : 2.; } else if (m == a.y) { q = d.xz / a.y; f = d.y > 0. ? 3. : 4.; } else { q = d.xy / a.z; f = d.z > 0. ? 5. : 6.; }
-  q *= n; vec2 c = floor(q) + f * 157.; float r = hash(c); if (r > often) return vec3(0);
-  vec2 w = vec2(hash(c + 3.1), hash(c + 8.7)) * .7 + .15; float px = n * tall * 1.05, g = length(fract(q) - w) / max(px, .01);
-  float b = pow(hash(c + 1.7), 5.) * 1.5 + .12, tint = hash(c + 5.3);
-  return mix(vec3(1., .82, .64), vec3(.7, .82, 1.), tint) * b * exp(-g * g) * (.85 + .15 * sin(time * (1. + 2. * tint) + r * 900.));
+  vec2 c = floor(q * n), k = c + f * 157.; float r = hash(k); if (r > often) return vec3(0);
+  vec2 w = (c + vec2(hash(k + 3.1), hash(k + 8.7)) * .7 + .15) / n;
+  vec3 e = f < 3. ? vec3(f < 2. ? 1. : -1., w) : f < 5. ? vec3(w.x, f < 4. ? 1. : -1., w.y) : vec3(w, f < 6. ? 1. : -1.);
+  float b = pow(hash(k + 1.7), 7.), tint = hash(k + 5.3), g = length(d - normalize(e)) / (tall * size.y / 1000.) / (big * (.62 + .75 * b));
+  return mix(vec3(1., .84, .68), vec3(.72, .84, 1.), tint) * (.16 + 2.4 * b) * (exp(-g * g) + b * .10 * exp(-g * .55)) * (.88 + .12 * sin(time * (.8 + 2. * tint) + r * 900.));
 }
 void near(inout vec3 c, sampler2D t, vec4 b, float k, vec2 d, vec2 gx, vec2 gy){
   if (k <= 0.) return;
@@ -42,6 +42,8 @@ void near(inout vec3 c, sampler2D t, vec4 b, float k, vec2 d, vec2 gx, vec2 gy){
   c = mix(c, lin(textureGrad(t, vec2(u.x, 1. - u.y), gx * b.z, gy * b.z).rgb), w);
 }
 void main(){
+  vec4 v = vec4(0); if (cloud > 0.) { vec2 q = gl_FragCoord.xy / size, e = 1. / vec2(textureSize(veil, 0)); v = (texture(veil, q + e * vec2(.9, .4)) + texture(veil, q + e * vec2(-.4, .9)) + texture(veil, q + e * vec2(-.9, -.4)) + texture(veil, q + e * vec2(.4, -.9))) * .25; } float grain = (hash(gl_FragCoord.xy + fract(time)) - .5) / 255.;
+  if (after > .5 || v.a > .997) { o = vec4(v.rgb + grain * v.a, v.a); return; }
   vec2 s = (gl_FragCoord.xy - .5 * size) / size.y - middle;
   // the ground under the camera is 0, x east, y north, z up
   vec3 d = normalize(vec3(s * tall * size.y, -1.));
@@ -70,36 +72,37 @@ void main(){
     // the clouds, and the shadow they throw a little way off
     float cl0 = high > 0. ? textureGrad(clouds, uv + drift, gx * k, gy * k).r : 0., cl1 = high > 0. ? textureGrad(clouds, uv + drift + sunHere.xy * vec2(-.0016, .0022), gx * k, gy * k).r : 0.;
     ground *= 1. - .55 * cl1 * high;
-    col = pow(ground, vec3(1.12)) * lit * 1.42 * mix(vec3(1.25, .72, .45), vec3(1), smoothstep(-.02, .32, l));
+    col = pow(ground, vec3(1.12)) * lit * 1.42;
     // the sun on the sea
     vec3 hv = normalize(sunHere - d); float g = max(dot(n, hv), 0.);
-    col += sea * (pow(g, 220.) * .55 + pow(g, 26.) * .075) * vec3(1., .86, .66) * smoothstep(0., .2, l) * smoothstep(700., 4200., h);
+    col += sea * (pow(g, 220.) * .55 + pow(g, 26.) * .075) * vec3(1., .95, .88) * smoothstep(0., .2, l) * smoothstep(700., 4200., h);
     float dark = 1. - smoothstep(-.16, .06, l);
     col += haveNight * dark * lin(vec3(1., .74, .42)) * pow(textureGrad(night, uv, gx * k, gy * k).r, 1.35) * 2.1;
-    col = mix(col, vec3(1.02, 1., .98) * (lit * 1.12 + .003) * mix(vec3(1.2, .7, .5), vec3(1), smoothstep(-.02, .3, l)), clamp(cl0 * 1.12, 0., 1.) * high * .94);
+    col = mix(col, vec3(1.02, 1., .98) * (lit * 1.12 + .003), clamp(cl0 * 1.12, 0., 1.) * high * .94);
     // the air: thin straight down, thick and blue towards the edge
-    float face = clamp(-dot(n, d), 0., 1.), air = pow(1. - face, 3.2) * smoothstep(20., 2500., h), day1 = smoothstep(-.22, .35, l);
-    col = mix(col, mix(vec3(.55, .2, .08), vec3(.16, .42, 1.), smoothstep(-.1, .25, l)) * day1 * 1.15, clamp(air * .9 + .035 * day1, 0., .92));
+    float face = clamp(-dot(n, d), 0., 1.), air = pow(1. - face, 3.2) * smoothstep(20., 2500., h), day1 = smoothstep(-.05, .45, l);
+    col = mix(col, vec3(.16, .42, 1.) * day1 * 1.15, clamp(air * .9 + .035 * day1, 0., .92));
   } else {
-    col = (stars(world * d, 40., .07) * 1.3 + stars(world * d, 110., .05) * .6) * away;
-    // a breath of the Milky Way
-    vec3 w = world * d; float band = exp(-pow(dot(w, normalize(vec3(.45, .62, -.64))) * 3.4, 2.)); col += vec3(.009, .011, .018) * band * (.35 + puffs(w.xy * 5. + w.z * 3.)) * away + vec3(.0006, .0009, .0022);
+    vec3 w = world * d; col = (stars(w, 34., .075, 1.) * 1.5 + stars(w, 90., .075, .8) * .55 + stars(w, 170., .08, .7) * .28) * away;
   }
   // the glow round the edge
-  if (b < 0.) { vec3 e = normalize(vec3(0, 0, R + h) + d * t0); float l = dot(e, sunHere), day1 = smoothstep(-.35, .35, l), m = max(miss, 0.);
-    float glow = q > 0. ? 0. : exp(-m / 70.) * .95 + exp(-m / 330.) * .2; col += glow * day1 * mix(vec3(.7, .28, .12), vec3(.22, .5, 1.), smoothstep(-.15, .3, l)); }
-  // the cloud you fall through: it comes up at you
-  if (cloud > 0.) { vec2 w = s * (1.1 + dusk) ; float f = puffs(w * 2.6 + 3.) * .65 + puffs(w * 6. - dusk * 2.) * .35, a = smoothstep(1. - cloud * 1.25, 1.35 - cloud * 1.15, f + .1 * cloud); a = max(a, smoothstep(.72, 1., cloud) * .97);
-    col = mix(col, mix(vec3(.60, .70, .82), vec3(.93, .95, .97), smoothstep(.25, .75, f)), a); }
+  if (b < 0.) { vec3 e = normalize(vec3(0, 0, R + h) + d * t0); float l = dot(e, sunHere), day1 = smoothstep(-.12, .5, l), m = max(miss, 0.);
+    float glow = q > 0. ? 0. : exp(-m / 70.) * .95 + exp(-m / 330.) * .2; col += glow * day1 * vec3(.22, .5, 1.); }
   col = 1. - exp(-col * 1.25); col = mix(12.92 * col, 1.055 * pow(max(col, 1e-5), vec3(1. / 2.4)) - .055, step(.0031308, col));
-  o = vec4(col + (hash(gl_FragCoord.xy + fract(time)) - .5) / 255., 1.);
+  o = vec4(col * (1. - v.a) + v.rgb + grain, 1.);
 }`;
 
-const NAMES = ["size", "middle", "tall", "h", "time", "cloud", "dusk", "k0", "k1", "k2", "haveNight", "haveClouds", "away", "at", "sun", "b0", "b1", "b2", "day", "night", "clouds", "n0", "n1", "n2"] as const;
+const NAMES = ["size", "middle", "tall", "h", "time", "cloud", "after", "k0", "k1", "k2", "haveNight", "haveClouds", "away", "at", "sun", "b0", "b1", "b2", "day", "night", "clouds", "n0", "n1", "n2", "veil"] as const;
 /** where the sun stands: east of the Gulf, so it's bright over the Middle East, and night still to the west, its cities lit */
 const SUN = { lon: 88, lat: 14 };
 /** each nearer picture comes in as the camera passes these heights, km: from, all there */
 const NEAR_FROM = [[5200, 2600], [900, 420], [85, 38]] as const;
+
+/** which way the sun is from a place: east, north, up */
+export function toLocal(lon: number, lat: number): [number, number, number] {
+  const r = Math.PI / 180, a = (SUN.lon - lon) * r, s = Math.sin(SUN.lat * r), c = Math.cos(SUN.lat * r), S = Math.sin(lat * r), C = Math.cos(lat * r);
+  return [c * Math.sin(a), s * C - c * Math.cos(a) * S, s * S + c * Math.cos(a) * C];
+}
 
 export type Canvas = HTMLCanvasElement | OffscreenCanvas;
 
@@ -109,24 +112,28 @@ export class Earth {
   private readonly tex: WebGLTexture[] = [];
   /** when each of day, night, clouds and the three nearer came in, s (they fade in) */
   private readonly came = [-1, -1, -1, -1, -1, -1];
+  private readonly prog: WebGLProgram;
+  private cloud: Cloud | null = null;
+  private last = 0; private slow = 0;
   private gone = false;
   /** a first picture's in */
   get shown(): boolean { return this.came[0]! >= 0; }
 
   constructor(private readonly canvas: Canvas, private readonly job: EarthJob, private readonly onFirst: () => void) {
-    const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" }) as WebGL2RenderingContext | null;
+    const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error("no WebGL for the Earth");
     this.gl = gl;
-    const prog = gl.createProgram();
+    const prog = this.prog = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s); }
+    gl.bindAttribLocation(prog, 0, "p");
     gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(`the Earth's shader: ${gl.getProgramInfoLog(prog)} ${gl.getAttachedShaders(prog)?.map(s => gl.getShaderInfoLog(s)).join(" ")}`);
     gl.useProgram(prog);
     this.u = Object.fromEntries(NAMES.map(n => [n, gl.getUniformLocation(prog, n)])) as typeof this.u;
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const p = gl.getAttribLocation(prog, "p");
-    gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform1i(this.u.veil, 6);
     ["day", "night", "clouds", "n0", "n1", "n2"].forEach((n, i) => {
       const t = gl.createTexture()!; this.tex.push(t);
       gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t);
@@ -153,6 +160,11 @@ export class Earth {
     await get(0, this.job.day);
     await get(1, this.job.night, true);
     for (const [i, n] of this.job.near.entries()) await get(3 + i, n.url);
+    // the cloud over Kuwait, a slice of it at a time
+    try {
+      const c = new Cloud(this.gl), g = billows();
+      for (let s = g.next(), i = 0; ; s = g.next(), i++) { if (s.done) { if (!this.gone) { c.put(s.value); this.cloud = c; } break; } if (i % 6 === 5) await new Promise(r => setTimeout(r)); }
+    } catch (e) { console.warn(e); }
   }
 
   private put(i: number, im: ImageBitmap, one: boolean, now: number): void {
@@ -174,11 +186,19 @@ export class Earth {
   draw(waited: number, t: number): void {
     if (this.gone || !this.shown) return;
     const { gl, u, job } = this, w = this.canvas.width, h = this.canvas.height, l = lookAt(waited, t, w / h, job.lon, job.lat);
+    const cloud = cloudAt(t, l.height), after = t >= CUT, sun = toLocal(l.lon, l.lat);
+    if (cloud > 0 && this.cloud) {
+      // (frames slow to come: the cloud's worked out more coarsely)
+      const now = performance.now(), took = now - this.last; this.last = now;
+      if (took > 21 && took < 400 && ++this.slow > 3) { this.slow = 0; this.cloud.points = Math.max(60000, this.cloud.points * 0.62); }
+      this.cloud.draw(w, h, l.height, t, cloud, veilAt(t), sun);
+      gl.useProgram(this.prog);
+    }
     const rad = Math.PI / 180, since = (i: number) => (this.came[i]! < 0 ? 0 : Math.min(1, (waited - this.came[i]!) / 0.8));
     gl.viewport(0, 0, w, h);
     gl.uniform2f(u.size, w, h); gl.uniform2f(u.middle, l.x, l.y);
     gl.uniform1f(u.tall, 2 * Math.tan(FOV * rad / 2) / h);
-    gl.uniform1f(u.h, l.height); gl.uniform1f(u.time, waited); gl.uniform1f(u.cloud, cloudAt(t)); gl.uniform1f(u.dusk, Math.max(0, 6 - Math.max(0, t)) * 0.8);
+    gl.uniform1f(u.h, l.height); gl.uniform1f(u.time, waited); gl.uniform1f(u.cloud, this.cloud ? cloud : 0); gl.uniform1f(u.after, after ? 1 : 0);
     gl.uniform2f(u.at, l.lon * rad, l.lat * rad);
     gl.uniform3f(u.sun, Math.cos(SUN.lat * rad) * Math.sin(SUN.lon * rad), Math.sin(SUN.lat * rad), Math.cos(SUN.lat * rad) * Math.cos(SUN.lon * rad));
     gl.uniform1f(u.haveNight, since(1)); gl.uniform1f(u.haveClouds, since(2));
@@ -196,6 +216,7 @@ export class Earth {
     if (this.gone) return;
     this.gone = true;
     for (const t of this.tex) this.gl.deleteTexture(t);
+    this.cloud?.dispose();
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 }

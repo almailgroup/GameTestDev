@@ -210,8 +210,8 @@ const LIVE_MAX = 3;
 const ROOM = 0.4;
 /** hold the right stick this long to bring a vehicle, s */
 const SUMMON_HOLD = 0.8;
-/** seconds the main beam stays on for a tap of its button (one clear flash) */
-const FLASH_TAP = 0.25;
+/** the main beam flashed: on this long, off between, and on again (s): two clear flashes for each press of its button */
+const FLASH_ON = 0.2, FLASH_OFF = 0.16, FLASHES = FLASH_ON * 2 + FLASH_OFF;
 /** the road grid's square, m */
 const CELL = 64;
 /** parked vehicles this near the player are drawn as rigs (at most `RIG_MAX`, the nearest), and go back to plain beyond `RIG_OUT`, m */
@@ -312,9 +312,9 @@ export class Drive {
   /** the indicator stalk and the hazard switch of the car being driven */
   private readonly stalk = new Stalk();
   private horning = false;
-  /** the main beam held on; seconds a tap's flash has still to run; and the lamps lit at the last look (for the relay's tick) */
+  /** the main beam held on; seconds since its button was pressed (`FLASHES`: both flashes done); and the lamps lit at the last look (for the relay's tick) */
   private flashing = false;
-  private flashLeft = 0;
+  private flashT = FLASHES;
   private blinkLit = false;
   /** the pedals under keys (how far down each is), and the triggers' own pull as `steer` last read them */
   private readonly foot = { gas: 0, brake: 0, rt: 0, lt: 0 };
@@ -465,8 +465,8 @@ export class Drive {
 
   /**
    * The driver's other switches, once a frame: the horn (the left stick pressed in, or B) for as
-   * long as it's held; the main beam flashed (the right stick pressed in, or F), a tap a quarter of
-   * a second; the indicators (the D-pad's left and right, or Z and C: again for off) and the hazard
+   * long as it's held; the main beam flashed twice (the right stick pressed in, or F; kept in, it
+   * stays on after); the indicators (the D-pad's left and right, or Z and C: again for off) and the hazard
    * lights (its down, or X). Only at the wheel: on foot those buttons are the walker's.
    */
   private switches(dt: number, game: boolean): void {
@@ -474,14 +474,14 @@ export class Drive {
     const at = game && !!c && !this.board;
     const horn = at && (input.padHeld("LS") || input.keyHeld("KeyB"));
     const flash = at && (input.padHeld("RS") || input.keyHeld("KeyF"));
+    if (this.flashT < FLASHES) this.flashT += dt;
     if (c) {
       if (horn && !this.horning) this.onHorn?.(c.pos.x, c.pos.z, yawOf(c.rot), c.pos.y);
-      if (flash && !this.flashing) { this.flashLeft = FLASH_TAP; this.onFlash?.(c.pos.x, c.pos.z, yawOf(c.rot), c.pos.y); }
+      if (flash && !this.flashing) { if (this.flashT >= FLASHES) this.flashT = 0; this.onFlash?.(c.pos.x, c.pos.z, yawOf(c.rot), c.pos.y); }
       if (horn || this.horning) this.o.horn?.(horn, c.pos.x, c.pos.z, hornNote(c.spec.mass), dt);
     } else if (this.horning) this.o.horn?.(false, 0, 0, 0, dt);
     this.horning = horn;
     this.flashing = flash;
-    this.flashLeft = Math.max(0, this.flashLeft - dt);
     if (at) {
       if (input.padTapped("Left") || input.tapped("KeyZ")) this.stalk.press(1);
       if (input.padTapped("Right") || input.tapped("KeyC")) this.stalk.press(-1);
@@ -493,9 +493,15 @@ export class Drive {
     this.blinkLit = lit;
   }
 
+  /** the main beam's on just now: either flash of the two, or held on after them */
+  private get beam(): boolean {
+    const t = this.flashT;
+    return t < FLASHES ? t < FLASH_ON || t >= FLASH_ON + FLASH_OFF : this.flashing;
+  }
+
   /** The driver's switches as they are (for the screen, and tests): what the indicators show (+1 left, −1 right, 2 both), the main beam, the horn. */
   get switched(): { signal: Signal; flash: boolean; horn: boolean } {
-    return { signal: this.driven ? this.stalk.lamps : 0, flash: this.flashing || this.flashLeft > 0, horn: this.horning };
+    return { signal: this.driven ? this.stalk.lamps : 0, flash: this.beam, horn: this.horning };
   }
 
   /**
@@ -693,7 +699,7 @@ export class Drive {
     }
     // the headlights' beam at night (a rigged car lights the road with its own lamps: this one's only for one without)
     const night = c.rig ? 0 : this.o.night();
-    this.lamp.intensity = night > 0.05 ? 260 * night * (this.flashing || this.flashLeft > 0 ? 2.2 : 1) : 0;
+    this.lamp.intensity = night > 0.05 ? 260 * night * (this.beam ? 2.2 : 1) : 0;
     if (night > 0.05) {
       this.lamp.position.set(m.position.x + fx * (c.spec.length / 2 - 0.2), m.position.y + 0.9, m.position.z + fz * (c.spec.length / 2 - 0.2));
       this.lamp.target.position.set(m.position.x + fx * 24, m.position.y - 0.5, m.position.z + fz * 24);
@@ -1335,7 +1341,7 @@ export class Drive {
     const reverse = live && live.engine.gear < 0 && (this.lastIn.forward < -0.05 || fwd < -0.3) ? 1 : 0;
     const brake = this.board ? 0 : THREE.MathUtils.clamp(this.lastIn.brake, 0, 1);
     // (the running lamps on: the engine's running)
-    rig.lights.set({ head: THREE.MathUtils.smoothstep(this.o.night(), 0.25, 0.5), brake, reverse, drl: 1, indicator: this.stalk.lamps, flash: this.flashing || this.flashLeft > 0 ? 1 : 0 }, dt);
+    rig.lights.set({ head: THREE.MathUtils.smoothstep(this.o.night(), 0.25, 0.5), brake, reverse, drl: 1, indicator: this.stalk.lamps, flash: this.beam ? 1 : 0 }, dt);
   }
 
   private dropRig(c: Car): void {

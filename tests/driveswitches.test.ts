@@ -270,16 +270,25 @@ describe("at the wheel", () => {
       if (way === "RS") pad.RS = 1; else keys.add("KeyF");
       frame();
       pad.RS = 0; keys.delete("KeyF");
-      let on = 0, peak = 0;
-      for (let i = 0; i < 60; i++) { frame(); if (drive.switched.flash) on += STEP; peak = Math.max(peak, lamps.flash); }
-      expect(on, way).toBeGreaterThan(0.2);
-      expect(on, way).toBeLessThan(0.3);
+      // (two flashes, and dark between them)
+      let on = 0, peak = 0, times = 1, was = drive.switched.flash, dip = 1;
+      for (let i = 0; i < 60; i++) {
+        frame();
+        const lit = drive.switched.flash;
+        if (lit) on += STEP; else if (times === 1) dip = Math.min(dip, lamps.flash);
+        if (lit && !was) times++;
+        was = lit; peak = Math.max(peak, lamps.flash);
+      }
+      expect(times, way).toBe(2);
+      expect(dip, way).toBeLessThan(0.1);
+      expect(on, way).toBeGreaterThan(0.3);
+      expect(on, way).toBeLessThan(0.5);
       expect(peak, way).toBeGreaterThan(0.95);
       expect(lamps.flash).toBe(0);
       expect(heard.map(h => h.what)).toEqual(["flash"]);
-      // held
+      // held: the two, and then on for as long as it is
       if (way === "RS") pad.RS = 1; else keys.add("KeyF");
-      run(1.5, t => { if (t > 0.15) { expect(drive.switched.flash).toBe(true); expect(lamps.flash).toBeGreaterThan(0.95); } });
+      run(1.5, t => { if (t > 0.75) { expect(drive.switched.flash).toBe(true); expect(lamps.flash).toBeGreaterThan(0.95); } });
       pad.RS = 0; keys.delete("KeyF");
       run(0.4);
       expect(drive.switched.flash).toBe(false);
@@ -304,7 +313,7 @@ describe("at the wheel", () => {
     const dipped = beams.map(b => b.intensity), reach = beams.map(b => b.target.position.distanceTo(b.position));
     for (const d of dipped) expect(d).toBeGreaterThan(50);
     pad.RS = 1;
-    run(0.4);
+    run(0.75);
     expect(lamps.flash).toBeGreaterThan(0.95);
     // (the dipped lamps' own level isn't what's changed: the flash is over it)
     expect(lamps.head).toBeCloseTo(1, 2);

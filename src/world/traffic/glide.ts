@@ -21,6 +21,9 @@ export const JERK = 2;
 /** braking firmer than this is no longer ordinary (m/s²): the foot moves faster; beyond `CRISIS` it's an emergency stop, at once */
 export const FIRM = 3.2, CRISIS = 6.5;
 
+/** a foot stamped on the brake for somebody who's stepped out: about a quarter of a second to the most the tyres have, m/s³ */
+export const STAMP = 32;
+
 /** the most the last of a stop's braking changes by, m/s³ */
 const SETTLE = 5;
 
@@ -28,21 +31,24 @@ const SETTLE = 5;
  * The acceleration a driver has `dt` seconds on (m/s²), having had `acc` and now wanting `want`,
  * doing `v` m/s. Ordinary changes come at `JERK`; braking firmer than `FIRM` comes on faster the
  * firmer it is, and an emergency stop at once. Coming to rest, the brakes are eased off with the
- * speed, so it stops without a nod.
+ * speed, so it stops without a nod. `most`: the quickest it may change (`STAMP`, for people), m/s³.
  */
-export function easeAcc(acc: number, want: number, v: number, dt: number): number {
+export function easeAcc(acc: number, want: number, v: number, dt: number, most = 400): number {
   // (the firmer of what it has and what it wants: coming off hard braking is as quick as going onto it)
   const hard = want < acc ? want : acc;
   let jerk = JERK;
   if (hard < -FIRM) {
     if (hard <= -CRISIS) jerk = 400;
     else { const over = (-hard - FIRM) / (CRISIS - FIRM); jerk += over * over * 28; }
+    if (jerk > most) jerk = most;
   }
   let a = want > acc ? Math.min(want, acc + jerk * dt) : Math.max(want, acc - jerk * dt);
   // (the last of a stop: no more braking than brings it to rest gently from this speed)
   if (a < 0) {
     // (nor, below a walk, any quicker for having braked hard till then: that's the nod at the end)
-    const soft = -Math.sqrt(2 * (v < 1 && jerk > SETTLE ? SETTLE : jerk) * (v > 0 ? v : 0)) - 0.04;
+    // (a foot stamped down comes up over the last couple of metres a second, not all at once at a walk)
+    const lift = v < 1 ? SETTLE : most < 400 ? SETTLE + (v - 1) * 11 : jerk;
+    const soft = -Math.sqrt(2 * (jerk > lift ? lift : jerk) * (v > 0 ? v : 0)) - 0.04;
     if (a < soft) a = soft;
   }
   return a;

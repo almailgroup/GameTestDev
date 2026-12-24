@@ -504,6 +504,15 @@ export async function startReal(s: Shared): Promise<void> {
   drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
   traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);
   traffic.onHorn = (x, z, secs) => sound.play("horn", x, z, 1, secs);
+  // one that couldn't stop for you on foot: down you go
+  traffic.onStruck = (vx, vz) => {
+    if (drive.driving || drive.boarding || ferry?.riding || player.active) return;
+    const v = Math.hypot(vx, vz);
+    player.runDown(vx, vz);
+    sound.play("impact", player.character.root.position.x, player.character.root.position.z, Math.min(3, v * 0.3));
+    input.rumble(1, 0.8, 380);
+    follow.shake(Math.min(0.75, 0.3 + v * 0.05));
+  };
   // your own horn and flashed headlamps: a driver dawdling ahead gets going, or moves over
   drive.onHorn = (x, z, yaw, y) => traffic.heardHorn(x, z, yaw, y);
   drive.onFlash = (x, z, yaw, y) => traffic.sawFlash(x, z, yaw, y);
@@ -786,6 +795,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (its drivers told who's crossing)
     life.warn(traffic.obstacles);
     traffic.allRound = phone.ui.camera.active;
+    traffic.afoot = !hovering && !hold && !ferry?.riding;
     traffic.update(animDt, _focus, camera);
     pool?.update(animDt, _focus.x, _focus.z);
     const tc2 = performance.now();

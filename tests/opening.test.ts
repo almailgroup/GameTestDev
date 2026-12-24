@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { Input } from "../src/engine/core/Input";
 import { Arrival } from "../src/intro/arrival";
-import { cloudAt, coverAt, EARTH, FADE, FALL, FOV, HANDOVER, heightAt, landing, lookAt, waitHeight, WAY } from "../src/intro/flight";
+import { BASE, CLEAR, cloudAt, CUT, EARTH, FALL, FOV, HANDOVER, heightAt, landing, lookAt, TOP, veilAt, waitHeight, WAY } from "../src/intro/flight";
 import type { Opening } from "../src/intro/opening";
 import PICTURES from "../src/intro/pictures.json";
 import { CREDITS } from "../src/playground/ui/credits";
@@ -35,9 +35,16 @@ describe("the way down from space", () => {
     expect(l.lon).toBeCloseTo(lon, 6); expect(l.lat).toBeCloseTo(lat, 6); expect(l.x).toBe(0); expect(l.y).toBe(0);
     for (let w = 0; w < 200; w += 5) { const s = lookAt(w, 0, 16 / 9, lon, lat); expect(Math.abs(s.lon - 45)).toBeLessThan(20); expect(Math.abs(s.lat - 25)).toBeLessThan(12); }
   });
-  it("is in thick cloud as one picture changes for the other", () => {
-    expect(coverAt(FADE[0])).toBe(1); expect(coverAt(FADE[1])).toBe(0);
-    expect(cloudAt(FADE[0] - 0.08)).toBe(1); expect(cloudAt(FALL - 1.3)).toBe(0); expect(cloudAt(FALL + 1.2)).toBe(0);
+  it("falls into the cloud over Kuwait and out of its feet, all white as one picture changes for the other", () => {
+    const from = waitHeight(1.78), h = (t: number) => heightAt(t, from);
+    for (let t = CUT - 0.14; t <= CUT + 0.14; t += 0.02) expect(veilAt(t), `${t}`).toBeGreaterThan(0.99);
+    // (it's in the layer then, went in through the top a moment before, and is under it before the camera turns up)
+    expect(h(CUT)).toBeLessThan(TOP - 1); expect(h(CUT)).toBeGreaterThan(BASE + 0.5);
+    expect(h(CUT - 1)).toBeGreaterThan(TOP); expect(h(CLEAR)).toBeLessThan(BASE);
+    // (gathering while it's still far under, never all at once)
+    expect(cloudAt(0, from)).toBe(0); expect(cloudAt(FALL * 0.4, h(FALL * 0.4))).toBe(0); expect(cloudAt(CUT - 1, h(CUT - 1))).toBe(1); expect(cloudAt(CLEAR, h(CLEAR))).toBe(0);
+    let was = 0;
+    for (let t = 0; t < CLEAR; t += 1 / 60) { const c = cloudAt(t, h(t)); expect(Math.abs(c - was)).toBeLessThan(0.08); was = c; }
   });
   it("starts the game's part straight above, north up, and ends in the camera's own place", () => {
     expect(landing(FALL, 0.2)).toMatchObject({ off: HANDOVER * 1000, up: Math.PI / 2, turned: 0, there: 0 });

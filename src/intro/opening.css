@@ -1,6 +1,6 @@
 /* the opening: the Earth over everything until the game's ready (opening.ts) */
-html, body { background: #04060c; }
-.opening { position: fixed; inset: 0; z-index: 2000; background: radial-gradient(circle at 60% 45%, #0a1020, #04060c 70%); color: #fff; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; touch-action: none; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+html, body { background: #000; }
+.opening { position: fixed; inset: 0; z-index: 2000; background: #000; color: #fff; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; touch-action: none; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
 .opening canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.9s ease-out; }
 .opening.shown canvas { opacity: 1; }
 .op-words { position: absolute; left: max(6vw, env(safe-area-inset-left)); bottom: max(9vh, calc(env(safe-area-inset-bottom) + 28px)); transition: opacity 0.7s, transform 0.9s ease-in; }

@@ -1,5 +1,5 @@
 import { Earth, type Canvas, type EarthJob } from "./earth";
-import { FADE } from "./flight";
+import { CLEAR } from "./flight";
 
 /** What the page tells the Earth. Times are ms since 1970 (`Date.now` as fine as `performance.now`): the page and a worker each count their own from when they began. */
 export type ToEarth = { size: [number, number] } | { fall: number } | { run: boolean } | { stop: true };
@@ -16,7 +16,7 @@ export function runEarth(canvas: Canvas, job: EarthJob, say: (what: "shown" | "f
     if (stopped) return;
     const t = fall ? (nowMs() - fall) / 1000 : 0;
     earth.draw(clock(), Math.max(0, t));
-    if (t > FADE[1] + 0.2) { stopped = true; earth.dispose(); return; }
+    if (t > CLEAR + 0.1) { stopped = true; earth.dispose(); return; }
     if (running) ask();
   };
   const ask = () => { if (!asked && !stopped) { asked = true; later(frame); } };

@@ -17,7 +17,7 @@ import { GroundShade } from "./groundShade";
 import { sendFirst } from "./upload";
 import { signalSpots } from "./signalSpots";
 import { roadBias, roadClass, trafficLevel, type RoadClass } from "../life/rhythm";
-import { BLEN, BMAX, BR0, BR1, BTX, BTZ, BX, BZ, FIRM, bendAt, bendCurve, bendLike, bendOver, bendSet, bendStep, easeAcc, laneRun, laneSecs, sweep, sweepAt, sweepBend, sweepSlope } from "./glide";
+import { BLEN, BMAX, BR0, BR1, BTX, BTZ, BX, BZ, FIRM, bendAt, bendCurve, bendLike, bendOver, bendSet, bendStep, STAMP, easeAcc, laneRun, laneSecs, sweep, sweepAt, sweepBend, sweepSlope } from "./glide";
 
 /**
  * The traffic around the player: Kuwait's vehicles driving the road network, on the right.
@@ -99,6 +99,13 @@ const PART_HEAD = PART.HEAD;
 export interface KnownCamera { readonly x: number; readonly z: number; readonly dirX: number; readonly dirZ: number; readonly limit: number }
 /** something on the road drivers brake for: a circle, `x`, `z` its middle, `y` the ground there. With a velocity (m/s) it's the vehicle the player's driving: two of them, its nose and then its tail */
 export interface Obstacle { x: number; y: number; z: number; r: number; vx?: number; vz?: number }
+/**
+ * Somebody on foot who steps out: drivers have had an eye on them, and take this much of their time
+ * to react; ease off this hard (m/s²) for one walking up to their way, as far ahead as this (s);
+ * going slower than this (m/s) they can stop where they are, faster and out of room they hit them,
+ * and then stop, and stay stopped this long (s), their hazard lights on.
+ */
+const WATCHING = 0.42, COVER = 2.2, FORESEE = 1.3, NUDGE = 2, SHOCK = 5;
 /** the most solid vehicles, and how near the focus they're made solid and let go, m */
 const BODIES = 12, SOLID_IN = 40, SOLID_OUT = 55;
 /** the most wrecks at once; one is cleared away (out of view) when there'd be more */
@@ -470,6 +477,10 @@ class Car {
   hooted = 0;
   flashNext = 0;
   flash = 0;
+  /** seconds they've had somebody on foot in their way (or walking into it), whether they've let them know, and when they last hit them */
+  saw = 0;
+  told = false;
+  struck = -9;
   /** pulled up at the side for a moment, its hazard lights on (a shop, a fare) */
   errand = false;
   /** how its body leans out of a turn and dips as it brakes (rise per metre across, + its left side up, and along, + its nose up), and how fast that's changing */
@@ -720,7 +731,7 @@ const FRACTIONS = [
   "lead", "asked", "gap", "late", "tu", "tl", "tg", "entry", "turnL", "wait", "patience", "push", "stuck", "phase", "stopIn",
   "dwell", "crashT", "knock", "left", "tn", "tv", "cap", "turnV", "qx", "qy", "qz", "qw",
   "aim", "at", "atLean", "swayAim", "sway0", "swayLean", "way", "wayLean", "bend", "shy", "dodge", "gapT", "press", "notice", "alert", "calm", "go", "doze", "stood", "seeing", "kept", "letT", "curveB", "curveRoom",
-  "think", "busy", "hazard", "cool", "camera", "camLimit", "ire", "hooted", "flashNext", "flash", "roll", "rollV", "dip", "dipV",
+  "think", "busy", "hazard", "cool", "camera", "camLimit", "ire", "hooted", "flashNext", "flash", "saw", "struck", "roll", "rollV", "dip", "dipV",
 ] as const;
 function fractions(c: Car): Car {
   for (const k of FRACTIONS) { const was = c[k]; c[k] = 0.5; c[k] = was; }
@@ -1077,6 +1088,13 @@ export class Traffic {
   onCrash: ((e: CrashEvent) => void) | null = null;
   /** told when a wreck's driver sounds the horn: where, and for how long (s) */
   onHorn: ((x: number, z: number, secs: number) => void) | null = null;
+  /** told when a vehicle that couldn't stop in time runs into the player on foot: its velocity, m/s. (Without this it stops dead short of them instead.) */
+  onStruck: ((vx: number, vz: number) => void) | null = null;
+  /** the player's on foot at the focus, to be braked for (not flying over the map, nor aboard a boat) */
+  afoot = true;
+  /** how they're walking, m/s */
+  private walkX = 0;
+  private walkZ = 0;
   private readonly junctions = new Map<number, Junction[]>();
   /** the junctions with lights, by the square of ground each of their centres is in */
   private readonly signals = new Map<number, Signal[]>();
@@ -1340,6 +1358,10 @@ export class Traffic {
     // (the first time, and after the player's been moved a long way at once, the roads fill up closer in)
     const fresh = !this.began || (fx - this.lastX) ** 2 + (fz - this.lastZ) ** 2 > 150 * 150;
     this.began = true;
+    if (dt > 0) {
+      const vx = (fx - this.lastX) / dt, vz = (fz - this.lastZ) / dt, on = !fresh && vx * vx + vz * vz < 81, k = 1 - Math.exp(-dt * 12);
+      this.walkX += ((on ? vx : 0) - this.walkX) * k; this.walkZ += ((on ? vz : 0) - this.walkZ) * k;
+    }
     this.lastX = fx; this.lastZ = fz;
     if (dt > 0.1) dt = 0.1;
     this.clock += dt;
@@ -2009,22 +2031,47 @@ export class Traffic {
     }
 
     // the player standing in the way, or anything else told of: someone crossing, a car left there, the one the player drives
-    let dodge = 0, yours = Infinity, flank = false;
+    // (`foot`: the braking asked for by somebody on foot)
+    let dodge = 0, yours = Infinity, flank = false, foot = 0;
     {
       const you = this.you, rx = fx - c.x, rz = fz - c.z, f = rx * hx + rz * hz;
       // (creeping, with its nose about to swing or move over, it gives them more room at the side)
       const wary = c.v < 3 ? 0.3 : 0;
       // (somebody stood on the line between two lanes is gone round, not waited for: over a little in good time, and room enough is enough)
       const by = rz * hx - rx * hz, reach = W / 2 + 0.55, wide = c.turning || c.su < 1 || (link !== null && link.straight <= 0.75 && toTurn < 12) ? wary : 0;
-      if (!you.on && f > 0 && Math.abs(by) < reach + 0.6 && Math.abs(fy - c.y) < 3) {
-        const g = f - L / 2 - 0.4;
-        if (g < 45) dodge = (reach + 0.6 - Math.abs(by)) * (by > 0 ? -1 : 1);
-        if (Math.abs(by) < reach + wide && g < 9 + c.v * c.v / 10) {
-          brake = Math.min(brake, follow(c.v, g, 0, c, 1.5));
-          wall = Math.min(wall, g - 0.9);
-          if (g < 4 && c.v < 0.3) yours = g;
+      let sees = false;
+      if (!you.on && this.afoot && f > 0 && Math.abs(fy - c.y) < 3) {
+        const g = f - L / 2 - 0.4, off = Math.abs(by);
+        if (g < 45 && off < reach + 0.6) dodge = (reach + 0.6 - off) * (by > 0 ? -1 : 1);
+        const inWay = off < reach + wide, near = g < 9 + c.v * c.v / 10;
+        // (walking up to its way: where they'll be by the time it's there)
+        let coming = false;
+        if (!inWay && near && c.v > 1 && off < 9) {
+          const t = g / (c.v > 3 ? c.v : 3), at = by + (this.walkZ * hx - this.walkX * hz) * (t < FORESEE ? t < 0 ? 0 : t : FORESEE);
+          coming = Math.abs(at) < reach || at * by < 0;
+        }
+        if (near && (inWay || coming)) {
+          sees = true;
+          if (c.saw < 2) c.saw += dt;
+          const ready = c.saw > who.react * WATCHING || c.v < NUDGE;
+          if (ready && coming) { const b = follow(c.v, g > 1 ? g : 1, 0, c, 1.5); foot = b > -COVER ? b : -COVER; }
+          else if (ready) {
+            foot = follow(c.v, g, 0, c, 1.5);
+            // (they let them know: the horn by day, two flashes of the lamps at night)
+            if (!c.told && g < 7 + c.v * 1.8) { c.told = true; this.tellYou(c, 0.35 + luck(who) * 0.45); }
+          }
+          brake = Math.min(brake, foot);
+          if (inWay) {
+            // (out of room: only from a crawl does it stop where it is. Any faster, it's still braking as it gets to them)
+            if (!this.onStruck) wall = Math.min(wall, g - 0.9); else if (c.v < NUDGE && g > 0.15) wall = Math.min(wall, g - 0.15);
+            if (g < 4 && c.v < 0.3) yours = g;
+            if (this.onStruck && c.v >= NUDGE && f - L / 2 < 0.35 && f > L / 2 - 1.2 && off < W / 2 + 0.25 && this.clock - c.struck > 2) { c.struck = this.clock; this.onStruck(hx * c.v, hz * c.v); }
+          }
         }
       }
+      // (they've hit somebody: they pull up at once, whether or not they're still in front)
+      if (this.clock - c.struck < SHOCK) { foot = Math.min(foot, -c.accel - (c.v > 1 ? 7.5 : 2)); brake = Math.min(brake, foot); if (c.hazard < 1) c.hazard = 1; }
+      if (!sees && c.saw > 0) { c.saw -= dt * 0.7; if (c.saw <= 0) { c.saw = 0; c.told = false; } }
       for (const o of this.obstacles) {
         const ox = o.x - c.x, oz = o.z - c.z, of = ox * hx + oz * hz;
         if (of <= 0) {
@@ -2036,7 +2083,9 @@ export class Traffic {
         if (off >= reach || Math.abs(o.y - c.y) >= 3) continue;
         const g = of - L / 2 - o.r, vl = mine ? Math.max(0, o.vx! * hx + o.vz! * hz) : 0;
         if (g < 9 + c.v * c.v / 10 || (vl > 1 && g < 8 + c.v * 2.2)) {
-          brake = Math.min(brake, follow(c.v, g, vl, c, mine && vl > 1 ? who.still : 1.5));
+          const b = follow(c.v, g, vl, c, mine && vl > 1 ? who.still : 1.5);
+          if (o.r < 0.5 && !mine) foot = Math.min(foot, b);
+          brake = Math.min(brake, b);
           wall = Math.min(wall, g - 0.9 + vl * dt * 0.9);
           if (mine && g < yours) yours = g;
         }
@@ -2172,13 +2221,14 @@ export class Traffic {
       if (c.go > 0) { c.go -= dt; if (c.go < 0.3) c.doze = 0; want = -0.5; }
     } else if (c.stood > 0) { c.stood = 0; c.go = 0; c.doze = 0; c.set = false; }
     // (made to stand on the brakes, they let whoever it was know)
-    if (want < -FIRM && !c.firm && c.v > 4 && luck(who) < 0.25 + 0.5 * who.bold) this.hoot(c, 0.3 + luck(who) * 0.6);
+    if (want < -FIRM && !c.firm && c.v > 4 && foot > -FIRM && luck(who) < 0.25 + 0.5 * who.bold) this.hoot(c, 0.3 + luck(who) * 0.6);
     c.firm = want < -FIRM;
     c.clear = brake > -0.2 && !halted && !held && gap > 20 + c.v * 2;
     // (the traffic's suddenly slowing: some put their hazard lights on, for those behind)
     if (c.hazard > 0) c.hazard -= dt;
     else if (want < -3.6 && c.v > 12 && who.hazards === 1 && leader) c.hazard = 3.5 + luck(who) * 3;
-    let acc = easeAcc(c.acc, want, c.v, dt);
+    // (for somebody on foot the brakes come on as fast as a foot goes down, not all at once: its nose dips, it bites, and it eases off as it stops)
+    let acc = easeAcc(c.acc, want, c.v, dt, foot < 0 && foot <= brake ? STAMP : undefined);
     let v = c.halt === 2 ? 0 : Math.max(0, c.v + acc * dt), move = v * dt;
     // (out of room: it stands on the brakes, and stops dead only where even that would take it into the
     // player, or what they drive; another vehicle it may brush, which is less to see than a car stopped as by a wall)
@@ -2541,8 +2591,16 @@ export class Traffic {
     if (!dawdling) { if (c.ire > 0) c.ire = Math.max(0, c.ire - dt); return; }
     c.ire += dt * (0.4 + d.bold * (0.6 + 0.5 * this.haste));
     if (c.ire < 2.5) return;
-    if (c.v < 0.5 || luck(d) < 0.35) this.hoot(c, 0.25 + luck(d) * (c.ire > 6 ? 1 : 0.5)); else c.flash = 0.7;
+    this.tellYou(c, 0.25 + luck(d) * (c.ire > 6 ? 1 : 0.5));
     c.ire = -1.5 - luck(d) * 5 * (1.2 - d.bold);
+  }
+
+  /** A driver lets the player know they're in the way: the horn by day; at night the headlamps, flashed twice. */
+  private tellYou(c: Car, secs: number): void {
+    if (lampDark() <= 0.3) { this.hoot(c, secs); return; }
+    if (this.clock < c.flashNext) return;
+    c.flash = 0.7;
+    c.flashNext = this.clock + 2;
   }
 
   /** a light that isn't green just ahead */
@@ -3388,7 +3446,7 @@ export class Traffic {
     c.gapT = d.headway; c.press = 0; c.ahead = 0;
     c.notice = 0; c.alert = 0; c.calm = 0; c.set = false; c.go = 0; c.doze = 0; c.stood = 0; c.lit = 0; c.seeing = 0;
     c.think = luck(d) * 0.5; c.busy = 0; c.hazard = 0; c.fancy = -1; c.cool = luck(d) * 6; c.waver = false; c.camera = Infinity;
-    c.ire = 0; c.hooted = -9; c.flashNext = 0; c.flash = 0; c.errand = false;
+    c.ire = 0; c.hooted = -9; c.flashNext = 0; c.flash = 0; c.saw = 0; c.told = false; c.struck = -9; c.errand = false;
     c.roll = 0; c.rollV = 0; c.dip = 0; c.dipV = 0;
   }
 

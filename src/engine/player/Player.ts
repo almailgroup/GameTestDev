@@ -485,6 +485,24 @@ export class Player {
   }
 
   /**
+   * A car that couldn't stop has run into you, going (vx, vz) m/s: it takes your legs from under you
+   * and your body with it, and you go down (its own bodywork does the rest: that's physics).
+   */
+  runDown(vx: number, vz: number): void {
+    const v = Math.hypot(vx, vz);
+    if (this.active || v < 0.5) return;
+    this.balance = 0;
+    this.gettingUp = 0;
+    this.punch.cancel();
+    this.punch.undo();
+    const a = this.goPhysical("balance");
+    if (!a) return;
+    const m = this.character.mass, k = Math.min(v, 9) * m, x = vx / v, z = vz / v, at = new THREE.Vector3();
+    for (const s of ["l", "r"]) a.hit({ x: x * k * 0.09, y: m * 0.12, z: z * k * 0.09 }, a.ragdoll.where(`foot_${s}`, at), 0);
+    a.hit({ x: x * k * 0.38, y: m * 0.5, z: z * k * 0.38 }, a.ragdoll.where("pelvis", at), 1);
+  }
+
+  /**
    * A punch reaches you: `j` (N·s) at `at`, on your head, chest or belly. A light one is taken
    * standing (the hit clip, rocked back a step); a harder one, or one too many, and your body
    * takes it with physics (a stagger, or down you go).
