@@ -3,7 +3,7 @@ import * as THREE from "three";
 // (first, as the game has it: the haze and the street lamps' light go into three.js's own shaders)
 import "../src/world/env/fog3d";
 import { ENV } from "../src/world/env/shared";
-import { cloudShadeAt, FAR_OFF, PATTERN, personShader, PersonMaterial, SLOT } from "../src/engine/character/people/material";
+import { cloudShadeAt, EYE_PIC, FAR_OFF, PATTERN, personShader, PersonMaterial, SLOT } from "../src/engine/character/people/material";
 import { FABRICS } from "../src/engine/character/people/fabric";
 import { hairTile, poreTile, strandTile } from "../src/engine/character/people/skin";
 
@@ -86,12 +86,12 @@ describe("the people's two shaders", () => {
   test("each kind of shader has its own name, so no person compiles one of their own", () => {
     const kit = { header: { bones: ["pelvis", "thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r"], tiles: {}, neutral: 0.5 }, textures: { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture() } };
     const a = new PersonMaterial(kit as never), b = new PersonMaterial(kit as never);
-    // (-bare: before they've been drawn, nobody knows their points have `aShade`)
-    expect(a.customProgramCacheKey()).toBe("person-bare");
+    // (as the game's first compile finds them, before anyone's drawn: the shader everybody far off uses)
+    expect(a.customProgramCacheKey()).toBe("person");
     b.kind(true, false);
-    expect(b.customProgramCacheKey()).toBe("person-near-bare");
+    expect(b.customProgramCacheKey()).toBe("person-near");
     b.kind(true, true);
-    expect(b.customProgramCacheKey()).toBe("person-near-cards-bare");
+    expect(b.customProgramCacheKey()).toBe("person-near-cards");
     // (and by the same words whichever came first: three.js tells shaders apart by these too)
     a.kind(false, true);
     a.kind(true, true);
@@ -112,9 +112,11 @@ describe("what a person's paint tells the shader", () => {
     expect(new Set(Object.values(PATTERN)).size).toBe(Object.keys(PATTERN).length);
   });
 
-  test("a dishdasha's poplin has a lustre, an abaya's crepe a wider one, wool none; and firm cloth lets less light round its folds", () => {
+  test("a dishdasha's poplin has a lustre, an abaya's crepe a fainter and wider one, wool none; and firm cloth lets less light round its folds", () => {
     expect(FABRICS.poplin.sheen).toBeGreaterThan(0.05);
-    expect(FABRICS.crepe.sheen).toBeGreaterThan(FABRICS.poplin.sheen);
+    // (crepe is matt: black that stays black)
+    expect(FABRICS.crepe.sheen).toBeLessThan(FABRICS.poplin.sheen);
+    expect(FABRICS.crepe.sheen).toBeGreaterThan(0);
     expect(FABRICS.crepe.wide).toBeGreaterThan(FABRICS.poplin.wide);
     expect(FABRICS.wool.sheen).toBe(0);
     expect(FABRICS.none.sheen).toBe(0);
@@ -126,6 +128,10 @@ describe("what a person's paint tells the shader", () => {
     const m = new PersonMaterial(kit() as never), u = uniforms(m);
     m.dress(plain as never, "m", 0, false);
     expect(u.uDust!.value).toBe(0);
+    // (eyes as the picture has them: its own brown, its own whites)
+    expect(u.uIris!.value.x).toBeCloseTo(EYE_PIC.iris.r, 5);
+    expect(u.uIris2!.value.r).toBeCloseTo(EYE_PIC.iris.r, 5);
+    expect(u.uSclera!.value.toArray()).toEqual([1, 1, 1]);
     expect(u.uGloss!.value[SLOT.top].x).toBe(FABRICS.poplin.sheen);
     expect(u.uGloss!.value[SLOT.top].y).toBeCloseTo(1 / FABRICS.poplin.wide, 5);
     for (const g of u.uGloss!.value) expect(g.z).toBe(0);
@@ -154,8 +160,10 @@ describe("what a person's paint tells the shader", () => {
     m.dress({ ...plain, iris: "#5a7a8c", iris2: "#8a6a30", limbal: 0.9, sclera: "#c8c0b0", brow: "#302010", beardHair: "#703018", greyHair: "#c0c0c0", grey: 0.3, beardGrey: 0.7, dust: 0.6, flush: 0.8, blood: "#a03030",
       slots: { ...plain.slots, detail: { colour: "#c0a040", rough: 0.3, metal: 1 }, lens: { colour: "#101010", second: "#403020", rough: 0.05 } } } as never, "m", 0, false);
     expect(u.uIris!.value.w).toBe(0.9);
+    // (whites by how theirs differ from the picture's: paler than it, so more than 1)
+    expect(u.uSclera!.value.r).toBeGreaterThan(1.05);
+    expect(u.uSclera!.value.r).toBeLessThan(1.2);
     expect(u.uIris2!.value.getHexString()).toBe("8a6a30");
-    expect(u.uSclera!.value.getHexString()).toBe("c8c0b0");
     expect(u.uBrow!.value.getHexString()).toBe("302010");
     expect(u.uDust!.value).toBe(0.6);
     expect(u.uBlood!.value.w).toBe(0.8);

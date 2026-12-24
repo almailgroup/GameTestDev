@@ -28,14 +28,14 @@ export const FABRICS = {
   /** not cloth */
   none: { thread: 0, pitch: 1, uneven: 0, soft: 0, fuzz: 0, thin: 0, sheen: 0, wide: 1 },
   /** a summer dishdasha: crisp, close, a little see-through */
-  poplin: { thread: 0.55, pitch: 0.45, uneven: 1.4, soft: 0.08, fuzz: 0.12, thin: 0.1, sheen: 0.1, wide: 0.3 },
+  poplin: { thread: 0.55, pitch: 0.45, uneven: 1.4, soft: 0.08, fuzz: 0.12, thin: 0.1, sheen: 0.12, wide: 0.3 },
   /** a ghutra's, a scarf's */
   voile: { thread: 0.5, pitch: 0.42, uneven: 0.8, soft: 0.08, fuzz: 0.16, thin: 0.1, sheen: 0.07, wide: 0.35 },
   cotton: { thread: 0.45, pitch: 0.45, uneven: 0.7, soft: 0.2, fuzz: 0.14, thin: 0.05, sheen: 0.05, wide: 0.5 },
   /** trousers and jeans */
   twill: { thread: 0.6, pitch: 0.6, uneven: 1, soft: 0.15, fuzz: 0.12, thin: 0, sheen: 0.04, wide: 0.5 },
   /** abayas, sarees, dresses */
-  crepe: { thread: 0.35, pitch: 0.4, uneven: 0.45, soft: 0.2, fuzz: 0.16, thin: 0.03, sheen: 0.2, wide: 0.65 },
+  crepe: { thread: 0.35, pitch: 0.4, uneven: 0.45, soft: 0.2, fuzz: 0.16, thin: 0.03, sheen: 0.05, wide: 0.8 },
   /** football shirts, tracksuits, a hi-vis vest: smooth polyester, the shiniest cloth anyone wears */
   sport: { thread: 0.3, pitch: 0.4, uneven: 0.3, soft: 0.1, fuzz: 0.05, thin: 0.02, sheen: 0.34, wide: 0.45 },
   /** winter dishdashas, suits, sweaters */

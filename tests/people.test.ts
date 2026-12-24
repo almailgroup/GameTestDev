@@ -517,7 +517,7 @@ describe("how they are drawn", () => {
     expect(s.fragmentShader.match(/centroid varying vec3 (vViewPosition|vNormal|vRest)/g)).toHaveLength(3);
     expect(s.fragmentShader).toContain("float faceDirection = dot(");
     expect(s.fragmentShader).toContain("vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ]");
-    expect(s.fragmentShader).toMatch(/getDirectionalLightInfo\( directionalLight, directLight \);\s+sunFace = [^;]+;\s+directLight\.color \*= uSun \* \( 0\.67 \+ 0\.33 \* shadeOpen \) \* (max\( )?smoothstep/);
+    expect(s.fragmentShader).toMatch(/getDirectionalLightInfo\( directionalLight, directLight \);\s+sunFace = [^;]+;\s+directLight\.color \*= uSun \* \( 0\.67 \+ 0\.33 \* shadeOpen \) \* smoothstep/);
     expect(s.fragmentShader).not.toContain("#include <map_fragment>");
     expect(s.vertexShader).toContain("mix(pr, pl, k)");
     const d = { uniforms: {}, vertexShader: THREE.ShaderLib.depth.vertexShader, fragmentShader: "" };
