@@ -241,6 +241,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | --- | --- |
 | `W`, `↑` | Accelerate |
 | `S`, `↓` | Brake; stopped, reverse |
+| `W`, `S` | Both held, standing still: a burnout; steer to swing the tail round, let go of S to launch |
 | `A`, `D`, `←`, `→` | Steer |
 | `Space` | Handbrake |
 | `E` | Get out |
@@ -339,6 +340,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | --- | --- |
 | RT | Accelerate |
 | LT | Brake; stopped, reverse |
+| RT, LT | Both held, standing still: a burnout; steer to swing the tail round, let go of LT to launch |
 | Left stick | Steer |
 | A | Handbrake |
 | Y | Get out |
@@ -423,6 +425,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Wheel | Turn it with your left thumb; it straightens when you let go |
 | Gas | Accelerate |
 | Brake | Brake; stopped, reverse |
+| Gas, Brake | Both held, standing still: a burnout; let go of Brake to launch |
 | Handbrake | Handbrake |
 | Get out | Get out |
 | Right side | Drag to look round |

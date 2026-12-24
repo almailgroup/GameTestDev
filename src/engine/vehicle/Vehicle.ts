@@ -234,7 +234,7 @@ export class Vehicle {
     this.callbacks.GetCombinedFriction = (_w: number, _dir: number, friction: number) => friction;
     this.callbacks.OnPreStepCallback = () => {};
     this.callbacks.OnPostCollideCallback = (_v: number, context: number) => { this.steps++; this.suspend(J.wrapPointer(context, J.PhysicsStepListenerContext).mDeltaTime); };
-    this.callbacks.OnPostStepCallback = () => { if (this.last.brake > 0) this.unlock(); else if (this.last.forward !== 0) this.tie(); };
+    this.callbacks.OnPostStepCallback = () => { if (this.last.brake > 0 && !this.last.burn) this.unlock(); else if (this.last.burn) this.whirl(); else if (this.last.forward !== 0) this.tie(); };
     this.callbacks.SetVehicleConstraint(this.constraint);
     this.input(this.last);
   }
@@ -255,7 +255,9 @@ export class Vehicle {
     t.load = load > 0 ? real : 0;
     const more = load > 1 ? Math.min(3, real / load) : 1, share = loadShare(t.felt, this.kind.load) * t.grip, gx = t.gx * share * (this.last.brake > 0 ? 1 : this.bite), gy = t.gy * share;
     // (slip against a few metres a second at least: at a crawl a ratio says nothing)
-    const along = v * Math.cos(slipLat), rub = Math.abs(slipLong) * Math.max(along, 0.05);
+    // (in a burnout, from how fast it's turning: over next to no speed a ratio's all noise)
+    const s = this.spec.wheels[i]!, burn = !!this.last.burn && s.front !== this.spec.split < 1;
+    const along = v * Math.cos(slipLat), rub = burn ? Math.abs(w.GetAngularVelocity() * s.radius - this.forwardSpeed) : Math.abs(slipLong) * Math.max(along, 0.05);
     t.kappa = rub / Math.max(along, 4);
     t.alpha = Math.abs(slipLat);
     const was = Math.max(1, t.load * dt);
@@ -263,6 +265,9 @@ export class Vehicle {
     t.usedY = Math.abs(w.GetLateralLambda()) / was / Math.max(0.05, gy);
     limits(this.kind, t.ground, gx, gy, t.kappa, t.alpha, v, t.usedX, t.usedY, this.lim);
     t.long = this.lim.long * more; t.lat = this.lim.lat * more; t.slip = this.lim.slip;
+    // (its rubber's melting: it runs on that, and pushes less than the held axle holds)
+    // (and holds next to nothing sideways: all its grip's going into the spin)
+    if (burn) { const k = Math.min(1, rub / 4); t.long *= 1 - 0.55 * k; t.lat *= 1 - 0.88 * k; }
     // (how fast its tread's really rubbing over the ground, m/s: nothing until it's past its grip)
     t.slide = t.slip > 1 ? Math.hypot(rub, v > 1 ? v * Math.sin(slipLat) : 0) : 0;
   }
@@ -387,6 +392,7 @@ export class Vehicle {
     // (stopped or creeping, people on foot can't push it)
     if (sp < STOOD !== this.stood) { this.stood = !this.stood; W.setLayer(this.body, this.stood ? LAYER_STOOD : LAYER_VEHICLE); }
     this.surfaces();
+    if (!d.burn) this.whirled = 0;
     // how far its nose is from the way it's going (+ nose to its left of it), going forward at some speed
     const q = this.q, lx = 1 - 2 * (q.y * q.y + q.z * q.z), lz = 2 * (q.x * q.z - q.w * q.y), side = u.x * lx + u.z * lz;
     const drift = v > 3 ? -Math.atan2(side, v) : 0;
@@ -394,12 +400,19 @@ export class Vehicle {
     // cornering's using): it stops as hard as it can without locking. The handbrake locks the back ones
     const hand = d.handBrake > 0 && fast > 0.5;
     const hold = this.hold, bite = (this.bite = d.forward > 0 ? this.kind.bite : 1);
+    // (a burnout: which axle's held; the back one spins wherever it's driven)
+    const burn = !!d.burn, held = s.split < 1;
+    let rub = 0;
     let slips = 0, driven = 0, most = 0;
     hold[0] = hold[1] = 0;
     for (let i = 0; i < n; i++) {
       const w = this.wheelsWV[i]!, ws = s.wheels[i]!, t = this.tyreState[i]!, contact = w.HasContact();
       let torque = brakeOf(s, ws.front);
-      if (d.brake > 0 && fast > 1 && !(hand && !ws.front)) {
+      if (burn) {
+        if (ws.front === held) torque = Math.max(torque, HELD * s.mass);
+        else { torque = 0; rub = Math.max(rub, Math.abs(w.GetAngularVelocity() * ws.radius)); }
+        this.abs[i] = 0;
+      } else if (d.brake > 0 && fast > 1 && !(hand && !ws.front)) {
         const can = (contact ? t.load : 0) * loadShare(t.felt, this.kind.load) * t.grip * t.gx * Math.sqrt(Math.max(0.1, 1 - Math.min(1, t.usedY) ** 2)) * ws.radius * 0.985;
         // (how hard ABS is working: what's asked over what the tyre has)
         this.abs[i] = contact ? Math.min(1, (torque * d.brake) / Math.max(1, can)) : 0;
@@ -419,8 +432,8 @@ export class Vehicle {
     // throttle, and a hand on its yaw, once the tail's out past what this car's lets it
     const loose = this.tyreState[n - 1]!.ground === "tarmac" || this.tyreState[n - 1]!.ground === "paving" ? 1 : 2;
     this.spin += (slips / Math.max(1, driven) - this.spin) * 0.4;
-    const out = d.handBrake > 0 ? 0 : Math.max(0, Math.abs(drift) - s.esc);
-    if (d.handBrake === 0 && d.forward !== 0) { const e = TC_SLIP * s.slip * loose - this.spin; this.tc = Math.max(0.45, Math.min(1, this.tc + (e < 0 ? Math.max(-0.12, e * 0.5) : 0.05))); }
+    const out = burn || d.handBrake > 0 ? 0 : Math.max(0, Math.abs(drift) - s.esc);
+    if (!burn && d.handBrake === 0 && d.forward !== 0) { const e = TC_SLIP * s.slip * loose - this.spin; this.tc = Math.max(0.45, Math.min(1, this.tc + (e < 0 ? Math.max(-0.12, e * 0.5) : 0.05))); }
     else this.tc = 1;
     if (out > 0 && this.grounded > 1) {
       // (what braking one side's tyres would turn it by: straightening it, against its spin)
@@ -449,7 +462,14 @@ export class Vehicle {
     // (and no more than its tyres can put down, a little over for one that's let spin them: the other
     // half of traction control. A centre differential that locks up sends each axle what it can take)
     let push = this.push;
-    if (push !== 0 && d.handBrake === 0 && ratio > 0) {
+    if (burn) {
+      // steered, its spinning tyres hold nothing sideways: the tail walks round the wheels that are held
+      if (this.grounded > 2 && rub > 4) {
+        const want = -d.right * 0.85 * (held ? 1 : 0.4);
+        this.dir.Set(0, Math.max(-3.2, Math.min(3.2, (want - turn.y) * 6)) * s.mass * G_YAW, 0);
+        this.body.AddTorque(this.dir);
+      }
+    } else if (push !== 0 && d.handBrake === 0 && ratio > 0) {
       const has = e.GetTorque(1) * ratio, over = 0.96 + 0.1 * (s.slip - 0.5) * loose;
       if (s.split > 0 && s.split < 1) {
         const by = hold[0] / Math.max(1, hold[0] + hold[1]), k = s.lsd.centre < 1.1 ? 1 : s.lsd.centre < 2 ? 0.75 : 0.2, f = s.split + (by - s.split) * k;
@@ -463,8 +483,9 @@ export class Vehicle {
     shiftGears(this.box, { forward: d.forward, brake: d.brake, wheelRpm: Math.sign(wheelRpm) * Math.min(Math.abs(wheelRpm), Math.abs(roadRpm) * 1.06 + 25), gears: s.gears, final: s.final, shiftUp: s.shiftUp, shiftDown: s.shiftDown, dt, shift: s.shift });
     // (not driving and slow, or on the handbrake: the engine's let go of the wheels, as an automatic's
     // converter would, so it neither creeps nor turns the held wheels round against each other)
+    // (nor in a burnout: `whirl` turns the wheels, and none of it's to reach the ones that are held)
     const off = d.forward === 0 && (d.handBrake > 0 || fast < 2);
-    this.controller.GetTransmission().Set(this.box.gear, off ? 0 : this.box.clutch * slipping);
+    this.controller.GetTransmission().Set(this.box.gear, off || burn ? 0 : this.box.clutch * slipping);
     // air, the tyres' rolling and soft ground slow it
     if (sp > 0.3 && this.grounded > 0) {
       const f = (0.5 * AIR * s.drag * sp * sp + most * Math.min(1, sp)) / sp;
@@ -562,6 +583,24 @@ export class Vehicle {
     }
   }
 
+  /** how fast the treads are going round in a burnout, m/s (0: not in one) */
+  private whirled = 0;
+  /**
+   * A burnout, after a step: the driven axle's wheels wind up together to what the accelerator asks,
+   * within what the engine turns in first gear. (Left to its engine alone one with a centre
+   * differential grips and slips by turns: Jolt's sends the push to whichever axle's slower.)
+   */
+  private whirl(): void {
+    const s = this.spec, held = s.split < 1, dt = STEP_GUESS, r = s.wheels[held ? 2 : 0]!.radius;
+    const most = Math.min(BURN_SPEED, ((s.rpm * 0.93 * 2 * Math.PI) / 60 / Math.abs(s.gears[0]! * s.final)) * r);
+    const want = most * (0.4 + 0.6 * this.last.forward), had = this.whirled;
+    this.whirled = had < want ? Math.min(want, had + dt * WIND_UP * (1 - 0.55 * (had / most))) : Math.max(want, had - dt * 14);
+    for (let i = 0; i < s.wheels.length; i++) if (s.wheels[i]!.front !== held) this.wheelsWV[i]!.SetAngularVelocity(this.whirled / r);
+    // (its engine at the revs that takes, for the gauge and the ear)
+    const e = this.controller.GetEngine();
+    e.SetCurrentRPM(Math.max(s.rpm * 0.14, (this.whirled / r) * Math.abs(s.gears[0]! * s.final) * (30 / Math.PI)));
+  }
+
   /**
    * A braked wheel turns on with the road. (Jolt stops one dead in a step once its brake could, long
    * before its tyre's grip is spent: it would skate the last 40 km/h of every stop with its wheels
@@ -636,6 +675,9 @@ export class Vehicle {
   velocity(out: V3): V3 {
     return this.world.velocity(this.body, out);
   }
+
+  /** How fast it's turning round, rad/s (+ to its left). */
+  get yawRate(): number { return this.world.spin(this.body, this.w).y; }
 
   /** Its speed along its own nose, m/s (negative backwards). */
   get forwardSpeed(): number {
@@ -719,6 +761,8 @@ const TC_SLIP = 0.14;
 const STEP_GUESS = 1 / 60;
 /** how much of the way the front wheels are to true Ackermann angles (road cars about half: their tyres' slip does the rest) */
 const ACKERMANN = 0.6;
+/** in a burnout: what holds each held wheel, N·m for each kg of the car, and how fast the others' treads go round at most, m/s */
+const HELD = 3.2, BURN_SPEED = 17, WIND_UP = 26;
 /** stability control's hold on the yaw, N·m for each kg and rad/s² (about a car's radius of gyration, squared, and what a braked corner can give) */
 const G_YAW = 2.6;
 

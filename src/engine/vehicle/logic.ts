@@ -27,6 +27,8 @@ export interface DriverInput {
   /** 0 … 1 */
   brake: number;
   handBrake: number;
+  /** a burnout: one axle's held by the brakes, the driven one spins (see `burnout`) */
+  burn?: boolean;
 }
 
 /** Below this, m/s, the brake pedal means reverse (and the accelerator, going backwards, means go). */
@@ -183,6 +185,30 @@ export function settleStop(d: DriverInput, forwardSpeed: number, dt = 0, roll?: 
     d.brake = pedal * (LAST + (1 - LAST) * ((v - STOPPED) / (SOFT - STOPPED)));
     d.forward = 0;
   } else d.brake = pedal * LAST * (v / STOPPED);
+  return d;
+}
+
+/** a burnout is begun slower than this, m/s, and goes on till it's crept or slid faster than that */
+const BURN_IN = 1.6, BURN_OUT = 5;
+/** kept from step to step by `burnout`: it's doing one; it's over but the brake's still down */
+export interface Burn { on: boolean; after: boolean }
+
+/**
+ * Standing (or nearly), the accelerator and the brake both down: a burnout. The brakes hold the one
+ * axle and let the driven one spin, as hard as the accelerator's pressed; the brake let go, it's off
+ * with them alight. Let go of the accelerator first and the brake pedal only holds it still: it isn't
+ * reverse till it's been up. Changes `d` (what `driverInput` gave) and returns it.
+ */
+export function burnout(d: DriverInput, wish: DriverWish, forwardSpeed: number, b: Burn): DriverInput {
+  const v = Math.abs(forwardSpeed), both = wish.throttle > 0.2 && wish.brake > 0.2;
+  if (both && v < (b.on ? BURN_OUT : BURN_IN)) {
+    b.on = b.after = true;
+    d.forward = wish.throttle; d.brake = 1; d.burn = true;
+    return d;
+  }
+  b.on = false;
+  if (wish.brake <= REST) b.after = false;
+  if (b.after && !both) { d.forward = 0; d.brake = wish.brake; }
   return d;
 }
 

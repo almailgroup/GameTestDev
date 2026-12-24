@@ -17,7 +17,9 @@ describe("the list of controls", () => {
   it("no key does two things at once in one place", () => {
     for (const id of ["keyboard", "controller"] as const) for (const g of CONTROLS[id]) {
       if (g.title === "Map") continue;
-      const keys = g.controls.flatMap(([k]) => k);
+      // (two held together are a thing of their own, of keys that each do theirs)
+      const both = g.controls.filter(([, what]) => what.startsWith("Both held")), keys = g.controls.filter(c => !both.includes(c)).flatMap(([k]) => k);
+      for (const [k] of both) { expect(k.length).toBe(2); for (const one of k) expect(keys).toContain(one); }
       expect(new Set(keys).size, `${id} ${g.title}: ${keys.join(" ")}`).toBe(keys.length);
     }
   });

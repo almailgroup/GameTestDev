@@ -39,6 +39,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
     { title: "At the wheel", controls: [
       [["W", "↑"], "Accelerate"],
       [["S", "↓"], "Brake; stopped, reverse"],
+      [["W", "S"], "Both held, standing still: a burnout; steer to swing the tail round, let go of S to launch"],
       [["A", "D", "←", "→"], "Steer"],
       [["Space"], "Handbrake"],
       [["E"], "Get out"],
@@ -94,6 +95,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
     { title: "At the wheel", controls: [
       [["RT"], "Accelerate"],
       [["LT"], "Brake; stopped, reverse"],
+      [["RT", "LT"], "Both held, standing still: a burnout; steer to swing the tail round, let go of LT to launch"],
       [["LS"], "Steer"],
       [["A"], "Handbrake"],
       [["Y"], "Get out"],
@@ -133,6 +135,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["Wheel"], "Turn it with your left thumb; it straightens when you let go"],
       [["Gas"], "Accelerate"],
       [["Brake"], "Brake; stopped, reverse"],
+      [["Gas", "Brake"], "Both held, standing still: a burnout; let go of Brake to launch"],
       [["Handbrake"], "Handbrake"],
       [["Get out"], "Get out"],
       [["Right side"], "Drag to look round"],

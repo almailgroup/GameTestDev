@@ -6,7 +6,7 @@ import {
   ALIGHT_SPEED, canBoard, crowded, distanceToBox, distanceToLine, driverInput, exitSpots, heldPush, nearestVehicle, parkingCandidates, pushedAway,
   shoreStop, stranded, uprightness, waterDepth, type DriverInput, type DriverWish, type VehicleSpot,
 } from "../../engine/vehicle/logic";
-import { CREEP, easePedal, FOOT, hornNote, REST, settleStop, steerSmooth, type Hands, type Roll } from "../../engine/vehicle/logic";
+import { burnout, CREEP, easePedal, FOOT, hornNote, REST, settleStop, steerSmooth, type Burn, type Hands, type Roll } from "../../engine/vehicle/logic";
 import type { CarHeard } from "../../engine/audio/CarSounds";
 import { Stalk, type Signal } from "../../engine/vehicle/stalk";
 import { StaticProbe } from "../../engine/vehicle/probe";
@@ -347,6 +347,8 @@ export class Drive {
   private readonly rack: Hands = { at: 0, rate: 0 };
   /** how its last stop's going (settleStop) */
   private readonly roll: Roll = { v: 0, t: 0 };
+  /** a burnout (logic.ts) */
+  private readonly burn: Burn = { on: false, after: false };
 
   constructor(private readonly o: DriveOptions) {
     this.probe = new StaticProbe(o.world);
@@ -616,7 +618,8 @@ export class Drive {
       if (c === this.driven) {
         if (this.board) this.foot.gas = this.foot.brake = 0;
         const wish = this.board ? { throttle: 0, brake: 0, steer: 0, handbrake: true } : this.footed(dt);
-        const d = settleStop(driverInput(wish, live.forwardSpeed, this.steerNow, dt, c.spec.top_speed, c.spec), live.forwardSpeed, dt, this.roll);
+        const d = driverInput(wish, live.forwardSpeed, this.steerNow, dt, c.spec.top_speed, c.spec);
+        if (!burnout(d, wish, live.forwardSpeed, this.burn).burn) settleStop(d, live.forwardSpeed, dt, this.roll);
         // (the wheel in hands: no start or stop in a step; put straight by getting in or out, it's there at once)
         const h = this.rack;
         if (h.at !== this.steerNow) { h.at = this.steerNow; h.rate = 0; }

@@ -21,6 +21,8 @@ attribute vec4 iVel;
 attribute vec4 iLook;
 uniform float uTime;
 uniform vec3 uWind;
+uniform mat4 uCar;
+varying vec3 vCar;
 varying vec2 vUv;
 varying vec4 vCol;
 varying vec2 vTurn;
@@ -29,7 +31,8 @@ varying float vOver;
 void main() {
   float age = uTime - iFrom.w, life = iVel.w, u = age / life;
   if (u < 0.0 || u >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  float kind = floor(iLook.w), size0 = fract(iLook.w) * 4.0;
+  // (its kind, how far over the ground it started, in twentieths of a metre, and its size, in one number)
+  float whole = floor(iLook.w), kind = mod(whole, 4.0), over = floor(whole / 4.0) * 0.05, size0 = fract(iLook.w) * 4.0;
   // (thrown, then carried: the throw spent in half a second, the wind and its own rise taking over)
   float t = 0.45 * (1.0 - exp(-age / 0.45));
   vec3 p = iFrom.xyz + iVel.xyz * t + uWind * (age - t * 0.6) * (kind > 1.5 ? 0.15 : 0.8);
@@ -46,10 +49,12 @@ void main() {
   vec2 off = position.xy * size;
   mv.xy += off;
   // (how far this corner is over the ground it came from, in puffs: it thins out into it, not cut by it)
-  vOver = (p.y + off.x * viewMatrix[1][0] + off.y * viewMatrix[1][1] - iFrom.y + 0.04) / size;
+  vOver = (p.y + off.x * viewMatrix[1][0] + off.y * viewMatrix[1][1] - iFrom.y + over + 0.04) / size;
+  // (where this corner is in the frame of the car it's round)
+  vCar = (uCar * vec4(p + off.x * vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) + off.y * vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]), 1.0)).xyz;
   gl_Position = projectionMatrix * mv;
-  // (told to be a little nearer the eye than it is: a wheel in the middle of a puff is all behind it, not cut in two by it)
-  vec4 nearer = projectionMatrix * vec4(mv.xy, mv.z + min(size * 0.9, d * 0.35), 1.0);
+  // (told to be a hand's breadth nearer the eye than it is, so the ground doesn't cut it; no more, or it's seen through the car it's behind)
+  vec4 nearer = projectionMatrix * vec4(mv.xy, mv.z + min(size * 0.3, 0.12), 1.0);
   gl_Position.z = nearer.z / nearer.w * gl_Position.w;
   // (in fast, out slow; none right at the eye or far off; thinner the more it's spread)
   float a = smoothstep(0.0, 0.07, u) * pow(1.0 - u, 1.4) * smoothstep(0.8, 3.0, d) * (1.0 - smoothstep(110.0, 170.0, d));
@@ -65,6 +70,8 @@ varying vec3 vSeed;
 varying float vOver;
 uniform sampler2D uNoise;
 uniform vec3 uDir, uSun, uSky;
+uniform vec3 uBox, uMid;
+varying vec3 vCar;
 void main() {
   float r2 = dot(vUv, vUv);
   if (r2 > 1.0) discard;
@@ -74,6 +81,9 @@ void main() {
   // (thinned from outside in, more where the noise is low: it's torn there, and never a disc)
   float n0 = 0.6 * big + 0.4 * small, thick = 1.0 - r2 - 1.7 * (0.78 - n0);
   float a = vCol.a * smoothstep(0.0, 0.8, thick) * smoothstep(0.0, 0.6, vOver);
+  // (none of it inside the car: it goes under it and round it)
+  vec3 in3 = abs(vCar - uMid) - uBox;
+  a *= smoothstep(-0.02, 0.2, max(in3.x, max(in3.y, in3.z)));
   if (a < 0.004) discard;
   // the light on its side, as on a ball the noise has dented; and through it, against the sun
   vec3 n = normalize(vec3(vUv + (vec2(big, small) - 0.5) * 1.6, 0.35 + sqrt(1.0 - r2)));
@@ -92,7 +102,7 @@ export class TyreDust {
   private readonly from: THREE.InstancedBufferAttribute;
   private readonly vel: THREE.InstancedBufferAttribute;
   private readonly look: THREE.InstancedBufferAttribute;
-  private readonly uniforms = { uTime: { value: 0 }, uWind: { value: new THREE.Vector3() }, uNoise: ENV.weatherTex, uDir: ENV.lightDir, uSun: ENV.lightCol, uSky: ENV.lightSky };
+  private readonly uniforms = { uTime: { value: 0 }, uWind: { value: new THREE.Vector3() }, uNoise: ENV.weatherTex, uDir: ENV.lightDir, uSun: ENV.lightCol, uSky: ENV.lightSky, uCar: { value: new THREE.Matrix4() }, uBox: { value: new THREE.Vector3(-1e4, -1e4, -1e4) }, uMid: { value: new THREE.Vector3() } };
   private at = 0;
   private fresh = 0;
   private last = -1e9;
@@ -121,8 +131,17 @@ export class TyreDust {
     parent.add(this.mesh);
   }
 
-  /** One puff: from where (world), thrown how (m/s), what it is, its colour (sRGB hex), its size (m, its half width at first), how long it lasts (s). */
-  puff(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, colour: number, size: number, life: number, now: number): void {
+  /** The car it's thrown up round (its frame, and its body in that: the middle and the half sizes): no puff is seen inside it. */
+  round(car: THREE.Matrix4, mid: readonly [number, number, number], half: readonly [number, number, number]): void {
+    this.uniforms.uCar.value.copy(car).invert();
+    this.uniforms.uMid.value.set(...mid);
+    this.uniforms.uBox.value.set(...half);
+  }
+  /** no car */
+  alone(): void { this.uniforms.uBox.value.setScalar(-1e4); }
+
+  /** One puff: from where (world), thrown how (m/s), what it is, its colour (sRGB hex), its size (m, its half width at first), how long it lasts (s), how far over the ground that is (m). */
+  puff(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, colour: number, size: number, life: number, now: number, over = 0): void {
     const i = this.at, o = i * 4;
     this.at = (this.at + 1) % this.max;
     this.fresh = Math.min(this.max, this.fresh + 1);
@@ -132,7 +151,7 @@ export class TyreDust {
     F[o] = x; F[o + 1] = y; F[o + 2] = z; F[o + 3] = now;
     V[o] = vx; V[o + 1] = vy; V[o + 2] = vz; V[o + 3] = life;
     _c.setHex(colour);
-    L[o] = _c.r; L[o + 1] = _c.g; L[o + 2] = _c.b; L[o + 3] = kind + Math.min(0.99, size / 4);
+    L[o] = _c.r; L[o + 1] = _c.g; L[o + 2] = _c.b; L[o + 3] = kind + 4 * Math.round(Math.max(0, Math.min(1.5, over)) * 20) + Math.min(0.99, size / 4);
     this.last = now + life;
   }
 
