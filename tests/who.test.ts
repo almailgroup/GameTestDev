@@ -78,11 +78,20 @@ describe("two thousand people off the street", () => {
       // the features they're known by stand out from the rest
       const named = about(p).known === "even" ? [] : about(p).known.split(" ").map(n => Math.abs(way(p, n.slice(0, -1) as (typeof WAYS)[number])));
       expect(named).toHaveLength(k);
-      if (k) expect(Math.max(...named)).toBeGreaterThanOrEqual(0.45);
+      // (but the brow and the length of a face, held to what a hat or their hair allows)
+      const free = about(p).known === "even" ? [] : about(p).known.split(" ").map(n => n.slice(0, -1)).filter(n => !["forehead", "long", "brow", "browLow", "pointed"].includes(n));
+      if (free.length) expect(Math.max(...free.map(n => Math.abs(way(p, n as (typeof WAYS)[number]))))).toBeGreaterThanOrEqual(0.45);
       // no wider than a face gets, eyes open, and under a hijab an outline the cloth still fits
       expect(Math.max(0, way(p, "jaw")) + Math.max(0, way(p, "round")) + Math.max(0, way(p, "full"))).toBeLessThanOrEqual(1.23);
       expect(Math.max(0, way(p, "hooded")) * 0.5 + way(p, "squint") + way(p, "smile") * 0.3).toBeLessThanOrEqual(0.76);
-      if (p.sex === "female" && DRESSES[p.look.wear!.dress].hair === "covered") for (const w of ["jaw", "round", "long", "cheeks", "chin", "full", "forehead", "pointed", "ears"] as const) expect(Math.abs(way(p, w)), w).toBeLessThanOrEqual(0.3);
+      // what's on the head doesn't follow a face: under a cap the brow moves 5 mm at most, under a hijab the outline 6 mm, and she's no heavier in the head than 0.56
+      const mm = (list: Record<string, number>) => Object.entries(list).reduce((a, [w, r]) => a + Math.abs(way(p, w as (typeof WAYS)[number])) * r, 0);
+      const hair = DRESSES[p.look.wear!.dress].hair, crown = mm({ forehead: 16, long: 25, brow: 10, browLow: 6.7, pointed: 10 });
+      expect(crown).toBeLessThanOrEqual(hair === "cap" || (hair === "covered" && p.sex === "female") ? 5.4 : hair === "covered" ? 8.4 : 13.4);
+      if (p.sex === "female" && hair === "covered") {
+        expect(mm({ jaw: 15, round: 12, long: 25, cheeks: 5.4, chin: 12, full: 11, forehead: 16, pointed: 10, ears: 7.5, askewJaw: 6.5, asian: 14, african: 10 })).toBeLessThanOrEqual(6.4);
+        expect(figureOf(p, p.look.wear!).heavy).toBeLessThanOrEqual(0.57);
+      }
     }
     // faces aren't even from side to side, and rest in an expression of their own
     const askew = street.map(p => Math.max(...(["askewBrow", "askewEye", "askewNose", "askewMouth", "askewJaw"] as const).map(w => Math.abs(way(p, w)))));
@@ -389,7 +398,7 @@ describe("the people with names", () => {
         expect(Math.abs(is), `${m.id} ${name}`).toBeLessThanOrEqual(Math.abs(v) + 1e-9);
         if (is !== 0) expect(Math.sign(is), `${m.id} ${name}`).toBe(Math.sign(v));
       }
-      if (m.build?.belly) expect(p.belly).toBe(m.build.belly);
+      if (m.build?.belly) expect(p.belly).toBeGreaterThanOrEqual(m.build.belly);
       if (m.grey !== undefined) expect(w.paint.grey).toBe(m.grey);
       if (m.sex === "female") expect(w.paint.beard + w.paint.tache).toBe(0);
       // and can be built from the kit as it is

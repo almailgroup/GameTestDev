@@ -131,10 +131,10 @@ export interface FaceOf {
   glare?: number;
   /** without features of their own pushed far (they're given by hand) */
   plain?: boolean;
-  /** cloth round the face: a hijab wound close ("tight"), a ghutra hanging beside it ("loose") */
+  /** what's round the face: a hijab wound close ("tight"), a ghutra hanging beside it ("loose"), a cap or a hard hat down to the brow ("hat") */
   framed?: Framed;
 }
-export type Framed = "tight" | "loose" | undefined;
+export type Framed = "tight" | "loose" | "hat" | undefined;
 
 /** what a face is known by: which of FEATURES, the strongest first (none: an even face) */
 export interface Drawn {
@@ -163,7 +163,7 @@ export function faceFor(r: () => number, o: FaceOf): Drawn {
   const count = r() < 0.12 ? 0 : r() < 0.62 ? 1 : 2, n = o.plain ? 0 : count, known: number[] = [];
   for (let k = 0; k < n; k++) {
     // (not the same way twice; and under cloth wound round the face, nothing that moves its outline)
-    const list = FEATURES.map((ft, i) => [known.some(j => FEATURES[j]![0] === ft[0]) || (o.framed === "tight" && OUTLINE.includes(ft[0])) ? 0 : ft[2] * (ft[3]?.[o.kin] ?? 1) * (ft[3]?.[her ? "her" : "him"] ?? 1), i] as const);
+    const list = FEATURES.map((ft, i) => [known.some(j => FEATURES[j]![0] === ft[0]) || (o.framed === "tight" && OUTLINE.includes(ft[0])) || (o.framed === "hat" && CROWN.includes(ft[0])) ? 0 : ft[2] * (ft[3]?.[o.kin] ?? 1) * (ft[3]?.[her ? "her" : "him"] ?? 1), i] as const);
     const i = choose(r, list), [way, sign] = FEATURES[i]!;
     known.push(i);
     // (the second is less than the first; a woman's are a little less far out)
@@ -200,7 +200,12 @@ export function faceFor(r: () => number, o: FaceOf): Drawn {
 }
 
 /** the ways that move a face's outline: what cloth round the face doesn't follow */
-const OUTLINE: readonly Way[] = ["jaw", "round", "long", "cheeks", "chin", "full", "forehead", "pointed", "ears", "askewJaw"];
+const OUTLINE: readonly Way[] = ["jaw", "round", "long", "cheeks", "chin", "full", "forehead", "pointed", "ears", "askewJaw", "asian", "african"];
+/** how far each of them moves the skin of the face at 1, mm (measured on the kit's skin: tools/people/faces.py makes them) */
+const REACH: Partial<Record<Way, number>> = { long: 25, forehead: 16, jaw: 15, asian: 14, chin: 12, round: 12, full: 11, pointed: 10, african: 10, brow: 10, ears: 7.5, browLow: 6.7, askewJaw: 6.5, old: 5.7, cheeks: 5.4 };
+
+/** the ways that move the brow and the top of the head: what a cap's brim doesn't follow (it would sit over the eyes) */
+const CROWN: readonly Way[] = ["forehead", "long", "brow", "browLow", "pointed"];
 
 /**
  * A face kept believable (its ways in place): each within what the kit's shapes were made for; no wider than
@@ -216,7 +221,14 @@ export function settled(ways: number[], framed?: Framed): number[] {
   const shut = Math.max(0, get("hooded")) * 0.5 + get("squint") + get("smile") * 0.3;
   if (shut > 0.6) set("squint", Math.max(0, get("squint") - (shut - 0.6)));
   // (a ghutra hangs clear of the jaw: only the far ends are kept from it)
-  if (framed) { const most = framed === "tight" ? 0.3 : 0.9; for (const w of OUTLINE) set(w, clamp(get(w), -most, most)); }
+  // what's worn on the head doesn't follow a face's ways (the kit moves the skin only): the skin may move so
+  // many millimetres under it and no more, or it comes through a hijab, or a cap's brim sits over the eyes
+  const within = (list: readonly Way[], mm: number, given = 0) => {
+    const sum = list.reduce((a, w) => a + Math.abs(get(w)) * REACH[w]!, 0), room = Math.max(1.5, mm - given);
+    if (sum > room) for (const w of list) set(w, (get(w) * room) / sum);
+  };
+  if (framed === "tight") within(OUTLINE, 6, get("old") * REACH.old!);
+  within(CROWN, framed === "hat" || framed === "tight" ? 5 : framed === "loose" ? 8 : 13);
   return ways;
 }
 

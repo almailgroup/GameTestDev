@@ -609,7 +609,9 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   const tone = retone(toneFor(sub(seed, 0x7f4a7c), { kin: group, sex, years, shown: d.hair === "shown" }), fix ?? {});
   const day = where.hour === undefined ? true : where.hour >= 7 && where.hour < 17.5;
   // (a hijab is wound round the face, a ghutra hangs beside it: neither follows a jaw)
-  const framed: Framed = d.hair === "covered" ? (sex === "female" ? "tight" : "loose") : undefined;
+  const framed: Framed = d.hair === "covered" ? (sex === "female" ? "tight" : "loose") : d.hair === "cap" ? "hat" : undefined;
+  // (nor does a hijab follow a heavy head: 8 mm wider at the cheeks. Her weight goes to her middle, and she's drawn no heavier in the face than 0.45)
+  if (framed === "tight" && body.weight > 0.45) body.belly = Math.max(body.belly, Math.min(1, 0.2 + (body.weight - 0.45) / 0.55));
   const face = faceFor(sub(seed, 0x2545f4), { kin: group, sex, years, heavy: clamp(body.heavy + 0.5 * body.belly), thin: body.thin, who, glare: where.hour === undefined ? 0.5 : day && place !== "mall" ? 0.85 : 0.1, plain: !!fix?.face, framed });
   if (fix?.face) {
     for (const [w, v] of Object.entries(fix.face) as [Way, number][]) face.ways[WAYS.indexOf(w)] = v;
