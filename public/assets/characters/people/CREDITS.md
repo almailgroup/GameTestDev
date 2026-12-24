@@ -15,9 +15,6 @@ packed together. Links to makehumancommunity.org/node pages are the packs' own r
 | Knitted sweater | Margaret Toigo | pack "Shirts 01" |
 | Suit | Margaret Toigo | pack "Suits 01", https://static.makehumancommunity.org/assets/assetpacks/suits01.html |
 | Women's flats | Margaret Toigo | pack "Shoes 01", https://static.makehumancommunity.org/assets/assetpacks/shoes01.html |
-| Baseball cap (its lettering left out) | Margaret Toigo | pack "Hats 01", https://static.makehumancommunity.org/assets/assetpacks/hats01.html |
-| Motorcycle helmet | culturalibre, from kveidem's "helmet" | pack "Hats 02", https://static.makehumancommunity.org/assets/assetpacks/hats02.html |
-| Glasses | spamrakuen, from The Base Mesh | pack "Glasses 01", https://static.makehumancommunity.org/assets/assetpacks/glasses01.html |
 
 ## CC BY: credit required
 
@@ -35,8 +32,8 @@ https://creativecommons.org/licenses/by/3.0/
 ## Made for this game
 
 The dishdasha, the abaya, the shalwar kameez and its dupatta, the saree, the long dress, loose
-trousers and shorts, the niqab, the under-scarf, the gahfiya, the ghutra and its agal, the sandals, the hi-vis vest
-and the hard hat: cut in `tools/people/` and hung on the bodies by Blender's cloth simulation (the
+trousers and shorts, the niqab, the under-scarf, the gahfiya, the ghutra and its agal, the sandals, the hi-vis vest,
+the hats, caps and helmets, the glasses, and what people wear and carry (watches, bags, phones, beads): cut in `tools/people/` and hung on the bodies by Blender's cloth simulation (the
 dishdasha and the ghutra by our own), the dishdasha's picture `robe.webp` and the weave of every cloth worked out by code, traced from nothing; all the hair and the beards,
 grown by `tools/people/hair.py`; the stubble,
 scalps and lips are painted there too, and the pores and single hairs drawn by the game.

@@ -103,7 +103,13 @@ FAR = {"dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
 # and the near level, where one piece needn't be as fine as it was made
 NEAR = {"agal": 640, "ghutra": 2450, "glasses_m": 480, "glasses_f": 480, "shades_m": 480, "shades_f": 480, "abaya": 4600, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1300, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
         "kameez_f": 3400, "dupatta_f": 1500, "saree_f": 1350, "sareeSkirt_f": 1650, "tshirt_f": 2000}
-MIDDLE = {"sandals_m": 240, "ghutra": 1050, "agal": 240, "shades_m": 130, "shades_f": 130, "glasses_m": 130, "glasses_f": 130, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740}
+MIDDLE = {"sandals_m": 240, "ghutra": 970, "agal": 240, "shades_m": 130, "shades_f": 130, "glasses_m": 130, "glasses_f": 130, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740}
+# (the pieces that are cut like one already here: thinned as that is)
+ALIKE = {"ghutra_back": "ghutra", "ghutra_over": "ghutra", "ghutra_peak": "ghutra", "agal_back": "agal", "agal_askew": "agal"}
+ALIKE.update({"shirt_m_short": "shirt_m", "tshirt_m_fit": "tshirt_m"})
+ALIKE.update({f"{k}_{s}{i}": k + "_m" for k in ("glasses", "shades") for s in "mf" for i in (2, 3, 4, 5)})
+for table in (FAR, NEAR, MIDDLE):
+    table.update({n: table[o] for n, o in ALIKE.items() if o in table})
 
 
 # far off, sleeves thinned by themselves (triangles for the pair): in a garment of many loose pieces they'd be the first to go
@@ -266,7 +272,7 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
 # what each garment hides, as bits: those that hide something
 def covers(w, made, say):
     """for every point of the skin (and of clothes worn under others) which garments it can't be seen through"""
-    outer = [n for n, m in made.items() if not n.startswith(("skin_", "eyes_", "hair_", "beard_", "lashes_", "glasses", "shades", "agal"))]
+    outer = [n for n, m in made.items() if not n.startswith(("skin_", "eyes_", "hair_", "beard_", "lashes_", "glasses", "shades", "agal", "watch_", "ring_", "lanyard_", "crossbag_", "backpack_", "phone_", "toolbelt_", "handbag_", "misbaha_"))]
     bits = {}
     for s in "mf":
         for i, n in enumerate(sorted(n for n in outer if made[n].part.sex == s)):
@@ -274,7 +280,7 @@ def covers(w, made, say):
             bits[n] = i
     # what lies over what: a piece hides only what is below it
     layer = lambda n: (0 if n.startswith("skin") else 1 if n == "blouse_f" or n.startswith(("sneakers", "shoes", "flats", "sandals")) else 2 if n.startswith(("jeans", "chinos", "shalwar", "trousers", "shorts")) else
-                       4 if n in ("vest_m", "saree_f", "sareeSkirt_f", "dupatta_f") else 5 if n == "abaya" else 5.5 if n == "underscarf" else 6 if n in ("ghutra", "hijab_a", "hijab_b", "niqab", "cap_m", "gahfiya", "hardhat_m", "helmet_m") else 3) + (1 if n == "niqab" else 0)
+                       4 if n in ("vest_m", "saree_f", "sareeSkirt_f", "dupatta_f") else 5 if n == "abaya" else 5.5 if n == "underscarf" else 6 if n.startswith("ghutra_") or n in ("ghutra", "hijab_a", "hijab_b", "niqab", "cap_m", "gahfiya", "hardhat_m", "helmet_m") else 3) + (1 if n == "niqab" else 0)
     under = {s: sorted((n for n, m in made.items() if m.part.sex == s and (n in outer or n.startswith("skin_")) and (layer(n) < 5 or n == "hijab_b")), key=layer) for s in "mf"}
     # (pairs nobody wears together, which needn't be worked out: everything else is)
     never = {(a, b) for a in outer for b in ("dishdasha", "dress_f", "kameez_m") if a != b and not a.startswith("shalwar")}
@@ -312,7 +318,7 @@ def covers(w, made, say):
                     arm = P.W[one][:, [i for i, k in enumerate(names) if k.startswith("upperarm")]].sum(1)
                     hit |= (arm > 0.08) & (arm < 0.97) & (d[:, 1] < 0.35) & (q[:, 1] > 1.15) & (np.abs(q[:, 0]) < 0.27)
 
-                if g == "ghutra" and inner == "dishdasha":
+                if g.startswith("ghutra") and inner == "dishdasha":
                     # (beside the armpits all but what's near the ghutra's edges: an arm held out at a steering wheel
                     # pushes the robe through it there)
                     G = made[g].part
@@ -337,7 +343,7 @@ def covers(w, made, say):
                 robe = inner == "dishdasha"
                 for join in [np.logical_or] * (1 if robe else 3) + [np.logical_and] * (6 if robe else 3):
                     hit = ring(hit, join)
-                if g == "ghutra" and robe:
+                if g.startswith("ghutra") and robe:
                     hit |= pit
                 bare = (made[g].extra or {}).get("throat")
                 if bare and inner.startswith("skin"):
@@ -345,7 +351,7 @@ def covers(w, made, say):
                 if g == "sandals_m":
                     # (they leave the foot bare but for the sole it stands on)
                     hit &= (d[:, 1] < -0.4) & (q[:, 1] < 0.034)
-                if g == "ghutra" and inner.startswith("skin"):
+                if g.startswith("ghutra") and inner.startswith("skin"):
                     # (it stands off the cheeks: what's in front of the ears, and the ears, can be looked in at)
                     hit &= ~((q[:, 2] > 0.025) & (q[:, 1] > 1.50) & (q[:, 1] < 1.655))
                 out |= hit.astype(np.uint32) << np.uint32(bits[g])

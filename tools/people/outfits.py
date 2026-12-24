@@ -4,11 +4,16 @@ import numpy as np
 from scipy import ndimage
 
 import bake
+import carry
 import cloth
+import ease
+import faces
 import hair
+import hats
 import figure
 import headcloth
 import sandals
+import specs
 import parts
 from scipy.spatial import cKDTree
 
@@ -23,10 +28,9 @@ step = robes.smoothstep
 # what isn't here is cut and modelled in this folder
 MADE_FROM = {
     **{n: "the MakeHuman team" for n in (
-        "skin_m", "skin_f", "eyes_m", "eyes_f", "jeans_m", "jeans_f", "tshirt_m", "tshirt_f", "shirt_m", "blouse_f", "coverall_m", "shoes_m")},
-    "polo_m": "Namuhekam", "sweater_m": "Margaret Toigo", "suit_m": "Margaret Toigo", "flats_f": "Margaret Toigo", "cap_m": "Margaret Toigo",
-    "chinos_m": "Mindfront", "tunic_f": "janexx", "sneakers_m": "punkduck", "sneakers_f": "punkduck", "helmet_m": "culturalibre",
-    "glasses_m": "spamrakuen", "glasses_f": "spamrakuen", "shades_m": "spamrakuen", "shades_f": "spamrakuen",
+        "skin_m", "skin_f", "eyes_m", "eyes_f", "jeans_m", "jeans_f", "tshirt_m", "tshirt_f", "shirt_m", "blouse_f", "coverall_m", "shoes_m", "shirt_m_short", "tshirt_m_fit")},
+    "polo_m": "Namuhekam", "sweater_m": "Margaret Toigo", "suit_m": "Margaret Toigo", "flats_f": "Margaret Toigo",
+    "chinos_m": "Mindfront", "tunic_f": "janexx", "sneakers_m": "punkduck", "sneakers_f": "punkduck",
     "hijab_a": "lam_m_zack", "hijab_b": "witmerad",
 }
 # on what terms: only these two may ship (mh.licence reads what each file says of itself and stops the build at anything else)
@@ -100,24 +104,36 @@ def recipes(w):
     add("abaya", abaya)
 
     # ------------------------------------------------------------ clothes from the packs
+    # (tops come fitted like a skin: ease.loose has them hang from the chest and stand off the arms)
     add("jeans_m", lambda: w.worn("jeans_m", "m", "male_casualsuit06", LOW, (512, 400), (2600, 900, 260), pick=lambda uv, p, lo, hi: hi[1] < 1.13, tile="jeans",
                                   ao=(0.45, 0.55)))
-    add("tshirt_m", lambda: w.sewn(w.worn("tshirt_m", "m", "male_casualsuit06", TOP, (512, 288), (2600, 900, 280), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0)))
+    add("tshirt_m", lambda: w.sewn(ease.loose(w, w.worn("tshirt_m", "m", "male_casualsuit06", TOP, (512, 288), (2600, 900, 280), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0, ao=(1.0, 0.0)), amount=0.85)))
     add("jeans_f", lambda: w.worn("jeans_f", "f", "female_casualsuit01", LOW, (512, 400), (2400, 850, 260), pick=lambda uv, p, lo, hi: hi[1] < 1.13, tile="jeans_f",
                                   ao=(0.45, 0.55)))
-    add("tshirt_f", lambda: w.sewn(w.worn("tshirt_f", "f", "female_casualsuit01", TOP, (512, 384), (2600, 900, 280), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0), seed=2, folds=0.8))
+    add("tshirt_f", lambda: w.sewn(ease.loose(w, w.worn("tshirt_f", "f", "female_casualsuit01", TOP, (512, 384), (2600, 900, 280), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0, ao=(1.0, 0.0)), amount=0.55), seed=2, folds=0.8))
     add("sneakers_m", lambda: w.worn("sneakers_m", "m", "punkduck_running_shoes_01", SHOE, (256, 256), (1500, 500, 130), tile="sneakers", ao=(0.5, 0.5)))
     add("sneakers_f", lambda: w.worn("sneakers_f", "f", "punkduck_running_shoes_01", SHOE, (256, 256), (1500, 500, 130), tile="sneakers", ao=(0.5, 0.5)))
     add("sandals_m", lambda: sandals.sandals(w))
 
-    add("polo_m", lambda: w.sewn(w.worn("polo_m", "m", "namuhekam_male_polo_shirt", TOP, (400, 400), (3000, 1000, 300), flat=0.6, normal=beside("m", "namuhekam_male_polo_shirt", "Polo_Normal_OpenGL.png")), neck=0, folds=0.8, seed=3))
-    add("shirt_m", lambda: w.sewn(w.worn("shirt_m", "m", "male_casualsuit03", TOP, (448, 448), (3000, 1000, 300), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0), neck=0, sleeve=0, folds=0.7, seed=4))
-    add("sweater_m", lambda: w.worn("sweater_m", "m", "toigo_fisherman_sweater", TOP, (400, 400), (3000, 1000, 300), flat=0.2, bump=0.8))
+    add("polo_m", lambda: w.sewn(ease.loose(w, w.worn("polo_m", "m", "namuhekam_male_polo_shirt", TOP, (400, 400), (3000, 1000, 300), flat=0.6, normal=beside("m", "namuhekam_male_polo_shirt", "Polo_Normal_OpenGL.png"), ao=(1.0, 0.0)), amount=0.75), neck=0, folds=0.8, seed=3))
+    add("shirt_m", lambda: w.sewn(ease.loose(w, w.worn("shirt_m", "m", "male_casualsuit03", TOP, (448, 448), (3000, 1000, 300), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0, ao=(1.0, 0.0)), amount=0.8), neck=0, sleeve=0, folds=0.7, seed=4))
+    # the same shirt and T-shirt in a second cut (their pictures are the first's: `tile`)
+    def short(uv, p, lo, hi):
+        """a shirt's sleeves cut off above the elbow"""
+        if hi[1] <= 1.13:
+            return False
+        s_ = "_l" if p[0] > 0 else "_r"
+        a_, b_ = carry.joint(m, "upperarm" + s_), carry.joint(m, "lowerarm" + s_)
+        return abs(p[0]) < 0.19 or np.dot(p - a_, b_ - a_) / np.dot(b_ - a_, b_ - a_) < 0.66
+
+    add("shirt_m_short", lambda: ease.loose(w, w.worn("shirt_m_short", "m", "male_casualsuit03", TOP, (448, 448), (2600, 900, 280), pick=short, flat=1.0, tile="shirt_m", ao=(1.0, 0.0)), amount=0.85, cuff=0.012))
+    add("tshirt_m_fit", lambda: ease.loose(w, w.worn("tshirt_m_fit", "m", "male_casualsuit06", TOP, (512, 288), (2600, 900, 280), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0, tile="tshirt_m", ao=(1.0, 0.0)), amount=0.3, ease=0.003, arm=0.002, cuff=0.0))
+    add("sweater_m", lambda: ease.loose(w, w.worn("sweater_m", "m", "toigo_fisherman_sweater", TOP, (400, 400), (3000, 1000, 300), flat=0.2, bump=0.8, ao=(1.0, 0.0)), amount=0.85, ease=0.009, arm=0.007))
     add("chinos_m", lambda: w.worn("chinos_m", "m", "mindfront_male_trousers_2", LOW, (400, 400), (3000, 1000, 280), flat=0.5))
-    add("coverall_m", lambda: w.worn("coverall_m", "m", "male_casualsuit01", TOP, (448, 448), (4600, 1600, 440), flat=0.8))
+    add("coverall_m", lambda: ease.loose(w, w.worn("coverall_m", "m", "male_casualsuit01", TOP, (448, 448), (4600, 1600, 440), flat=0.8, ao=(1.0, 0.0)), amount=0.6))
     add("shoes_m", lambda: w.worn("shoes_m", "m", "shoes03", SHOE, (192, 192), (1300, 420, 110), flat=0.3, wash=0.6))
-    add("tunic_f", lambda: w.sewn(w.worn("tunic_f", "f", "janexx_old_female_sweater", TOP, (400, 400), (3000, 1000, 300), flat=1.0), neck=0, folds=0.6, seed=5))
-    add("blouse_f", lambda: w.sewn(w.worn("blouse_f", "f", "female_elegantsuit01", TOP, (512, 512), (3000, 1000, 300), pick=lambda uv, p, lo, hi: hi[1] > 1.2, flat=1.0, tuck=1.06), neck=0, sleeve=0, hem=0, folds=0.6, seed=6))
+    add("tunic_f", lambda: w.sewn(ease.loose(w, w.worn("tunic_f", "f", "janexx_old_female_sweater", TOP, (400, 400), (3000, 1000, 300), flat=1.0, ao=(1.0, 0.0)), amount=0.85, ease=0.008), neck=0, folds=0.6, seed=5))
+    add("blouse_f", lambda: w.sewn(ease.loose(w, w.worn("blouse_f", "f", "female_elegantsuit01", TOP, (512, 512), (3000, 1000, 300), pick=lambda uv, p, lo, hi: hi[1] > 1.2, flat=1.0, tuck=1.06, ao=(1.0, 0.0)), amount=0.6, held=1.06), neck=0, sleeve=0, hem=0, folds=0.6, seed=6))
     add("flats_f", lambda: w.worn("flats_f", "f", "toigo_ballet_flats", SHOE, (128, 128), (1300, 420, 110), flat=0.7))
 
     def suit_slot(uv, rgb):
@@ -363,8 +379,10 @@ def recipes(w):
             return W / W.sum(1, keepdims=True)
         return f
 
-    add("ghutra", lambda: headcloth.ghutra(w))
-    add("agal", lambda: headcloth.agal(w))
+    for n_ in headcloth.DRAPES:
+        add(n_, lambda n_=n_: headcloth.ghutra(w, n_))
+    for n_ in headcloth.AGALS:
+        add(n_, lambda n_=n_: headcloth.agal(w, n_))
 
     HIJAB = "ee50e01adc864ccc880caed9b5eb3bcb"
 
@@ -380,8 +398,14 @@ def recipes(w):
         x, y, z = v[:, 0] - 0.010, v[:, 1], v[:, 2]
         return np.stack([x * 0.98, y * 1.0 + 1.532, z * 1.0 - 0.002], 1)
 
-    add("hijab_b", lambda: w.resurfaced("hijab_b", "f", HIJAB2, on_hijab2, HEAD, (448, 448), (3600, 1200, 340), lying(f, "abaya", 1.60, 1.47), (1.632, 0.04), (1.22, 0.02),
-                                        avoid=("abaya", "body_f"), gap=0.006))
+    def round_the_face(p):
+        """the edge of a headscarf that frames the face (not its hem on the chest)"""
+        L = faces.landmarks(f)
+        return (p[:, 2] > L["ear"][2] + 0.01) & (p[:, 1] > L["chin"] - 0.05)
+
+    # (laid as a grid, it ended in steps round the face: ease.even_edge draws that edge into one line, off the cheeks)
+    add("hijab_b", lambda: ease.even_edge(w, w.resurfaced("hijab_b", "f", HIJAB2, on_hijab2, HEAD, (448, 448), (3600, 1200, 340), lying(f, "abaya", 1.60, 1.47), (1.632, 0.04), (1.22, 0.02),
+                                                          avoid=("abaya", "body_f"), gap=0.006), round_the_face))
     def dome(fig, name, slot, size, y0, tilt, radius, rows=14, cols=40, lods=(1000, 420, 140), brim=None, **k):
         """a cap: rings from its edge up over the crown. radius(angle, height 0..1) -> how far off the head, m"""
         t = parts.tree(*w.surface("body_" + fig.sex))
@@ -434,19 +458,10 @@ def recipes(w):
     add("gahfiya", lambda: dome(m, "gahfiya", HEAD, (192, 96), 1.668, 0.010, lambda a, h: 0.0045 + 0.006 * step(0.35, 0.75, h) * (1 - step(0.8, 1.0, h) * 0.6), height=knit, metres=0.6,
                                 colour=lambda at: 1 - 0.10 * (np.sin(at[..., 1] * 900) * np.sin(np.arctan2(at[..., 0], at[..., 2] - 0.05) * 60) > 0.5)))
 
-    def shell(a, h):
-        ridge = 0.0025 * np.exp(-((np.sin(a) * np.cos(h * np.pi / 2) / 0.16) ** 2)) * step(0.05, 0.2, h)
-        return 0.022 + 0.010 * np.sin(h * np.pi / 2) + ridge
-
-    add("hardhat_m", lambda: dome(m, "hardhat_m", HEAD, (96, 96), 1.655, 0.006, shell, brim=lambda a: (0.014 + 0.032 * np.clip(np.cos(a), 0, 1) ** 2, 0.006 + 0.010 * np.clip(np.cos(a), 0, 1) ** 2), lods=(1100, 460, 150), ao=(0.7, 0.3)))
-    add("cap_m", lambda: w.on_head("cap_m", "m", "toigo_maga_hat", HEAD, (192, 192), (1500, 560, 170), flat=1.0))
-    def visor(c, on):
-        """its own picture has the shell grey and the rest, the visor and the lining, black: they stay dark whatever colour the shell is"""
-        shell = np.clip(ndimage.gaussian_filter((c.mean(-1) > 0.08).astype(float), 0.7), 0, 1)[..., None]
-        return shell * bake.srgb(np.array(bake.NEUTRAL)) + (1 - shell) * 0.16
-
-    add("helmet_m", lambda: w.on_head("helmet_m", "m", "culturalibre_motorcycle_helmet", HEAD, (192, 192), (1800, 1000, 220),
-                                      colour=visor))
+    # hats made here (hats.py): each sits where such a thing sits
+    add("hardhat_m", lambda: hats.hardhat(w))
+    add("cap_m", lambda: hats.cap(w))
+    add("helmet_m", lambda: hats.helmet(w))
 
     def underscarf():
         """a plain layer close round the throat and over the top of the chest, under the hijab with a long end: what shows between its folds"""
@@ -518,34 +533,8 @@ def recipes(w):
         return w.shaped("niqab", "f", V, F, [X[q] for q in F], lying(f, "abaya", 1.60, 1.47)(V), HEAD, (128, 128), (1200, 520, 150), ao=(0.6, 0.4))
 
     add("niqab", niqab)
-    def shades(sex):
-        """the same frames with dark lenses in them"""
-        fig = w.figs[sex]
-        c = w.clothes("spamrakuen_tbm_glasses_frames_01")
-        v = c.fit(fig.body_dm) * fig.st.scale + fig.st.shift
-        F = [[k[0] for k in q] for q in c.faces]
-        rim = v[v[:, 2] > v[:, 2].max() - 0.020]
-        V = [v]
-        n = len(v)
-        for d in (1, -1):
-            r = rim[(rim[:, 0] * d > 0.004)]
-            lo, hi = r.min(0), r.max(0)
-            c0, e = (lo + hi) / 2, (hi - lo) / 2 * 0.90
-            A = np.linspace(0, 2 * np.pi, 17)[:-1]
-            ring = np.stack([c0[0] + np.cos(A) * e[0], c0[1] + np.sin(A) * e[1], np.zeros(16)], 1)
-            for k in range(16):  # (as far forward as the rim beside it)
-                near = np.argsort(np.linalg.norm(r[:, :2] - ring[k, :2], axis=1))[:6]
-                ring[k, 2] = r[near, 2].mean()
-            mid = np.append(c0[:2], ring[:, 2].mean() + 0.0015)
-            V.append(np.concatenate([ring, mid[None]]))
-            F += [[n + k, n + (k + 1) % 16, n + 16] if d > 0 else [n + (k + 1) % 16, n + k, n + 16] for k in range(16)]
-            n += 17
-        V = np.concatenate(V)
-        return w.shaped("shades_" + sex, sex, V, F, [np.full((len(q), 2), 0.5) for q in F], head_only(fig)(V), GEAR, (32, 32), (760, 300, 70), ao=(1, 0))
-
-    for s_, g in (("m", m), ("f", f)):
-        add("glasses_" + s_, lambda s_=s_: w.on_head("glasses_" + s_, s_, "spamrakuen_tbm_glasses_frames_01", GEAR, (32, 32), (700, 260, 60), flat=1.0, tile="glasses"))
-        add("shades_" + s_, lambda s_=s_: shades(s_))
+    specs.recipes(w, add)   # glasses and sunglasses, made to each face
+    carry.recipes(w, add)   # what is worn on the wrist and carried
     for n_, make in hair.recipes(w).items():
         add(n_, make)
     return out

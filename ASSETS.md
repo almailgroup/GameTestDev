@@ -76,7 +76,7 @@ orange mannequin) tries another. A phone then fetches the whole
 2. Download once and keep (the MakeHuman site asks bots not to fetch its packs over and over):
    MPFB (<https://extensions.blender.org/add-ons/mpfb/>), unzipped; these packs from
    <https://static.makehumancommunity.org/assets/assetpacks.html>, each unzipped in a folder of its own:
-   system assets, shirts 01 and 02, pants 02, shoes 01 and 02, suits 01, hats 01 and 02, skins 02, glasses 01;
+   system assets, shirts 01 and 02, pants 02, shoes 01 and 02, suits 01, skins 02;
    and the two Sketchfab models as `<folder>/<model id>/model.glb`.
 3. `node tools/people/export-rig.mjs rig.json`, `python tools/people/unpack_models.py <folder>/*`, then
    `python tools/people/build.py --mpfb ... --packs ... --sketchfab ... --rig rig.json --cache ...`
