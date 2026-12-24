@@ -226,6 +226,14 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `B` | Bring a vehicle |
 | `M` | Phone |
 
+| In the water | |
+| --- | --- |
+| `WASD`, `Arrows` | Swim (walk in from a beach, or jump in) |
+| `Shift` | Swim faster, a crawl (hold); tap it twice and hold, flat out |
+| `Space` | Climb out at a wall, a pier or rocks; from under water, come up |
+| `C` | Dive, or come up |
+| `Drag` | Look round |
+
 | At the wheel | |
 | --- | --- |
 | `W`, `↑` | Accelerate |
@@ -313,6 +321,14 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Y | Open a door, use a lift, get in a vehicle, board the ferry |
 | D-pad up | Phone |
 
+| In the water | |
+| --- | --- |
+| Left stick | Swim (walk in from a beach, or jump in) |
+| RT | Swim faster, a crawl (hold); L3 with it, flat out |
+| A | Climb out at a wall, a pier or rocks; from under water, come up |
+| Left stick pressed | Dive, or come up |
+| Right stick | Look round |
+
 | At the wheel | |
 | --- | --- |
 | RT | Accelerate |
@@ -387,6 +403,12 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Punch | Punch |
 | Crouch | Crouch, or stand up; at a run, slide |
 | Get in, Open | There when a vehicle or a door is |
+
+| In the water | |
+| --- | --- |
+| Left side | Touch and push: swim; to the edge, a crawl |
+| Jump | Climb out at a wall, a pier or rocks; from under water, come up |
+| Crouch | Dive, or come up |
 
 | At the wheel | |
 | --- | --- |

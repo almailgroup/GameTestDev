@@ -61,7 +61,7 @@ interface Segment { from: number; end: number; a: THREE.Vector3; to: THREE.Vecto
 export class TraversalMove {
   t = 0;
   /** where in the clip the move starts (s): later than 0 when the wall is nearer than the clip's run-up */
-  readonly begin: number = 0;
+  begin = 0;
   duration: number;
   private readonly start: THREE.Vector3;
   private readonly heading: number;
@@ -218,6 +218,9 @@ export class TraversalMove {
     const s = Math.sin(this.heading), c = Math.cos(this.heading);
     return out.set(this.start.x + r.x * c + r.z * s, this.start.y + r.y, this.start.z - r.x * s + r.z * c);
   }
+
+  /** start it this far in (the body's been brought to where it is by then some other way) */
+  from(t: number): void { this.begin = this.t = Math.min(t, this.duration - 0.1); }
 
   /** move on by dt; true while it's still going */
   step(dt: number, out: THREE.Vector3): boolean {

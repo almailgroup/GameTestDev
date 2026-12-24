@@ -157,6 +157,28 @@ export class CharacterBody {
     return jumped;
   }
 
+  /**
+   * Move for one fixed step through water, at this velocity (no weight, no floor to stick to, no
+   * stairs). True if there's something to stand on underfoot. It counts as off the ground.
+   */
+  swim(dt: number, vx: number, vy: number, vz: number): boolean {
+    const c = this.character, f = this.world.movingFilters, { x, y, z } = this.position;
+    this.tmp.Set(vx, vy, vz);
+    c.SetLinearVelocity(this.tmp);
+    this.gravityVec.Set(0, 0, 0);
+    c.Update(dt, this.gravityVec, f.broadPhase, f.object, f.body, f.shape, this.world.jolt.GetTempAllocator());
+    this.read();
+    this.velocity.x = (this.position.x - x) / dt;
+    this.velocity.y = (this.position.y - y) / dt;
+    this.velocity.z = (this.position.z - z) / dt;
+    this.findWalls();
+    const floor = this.ground === "ground";
+    this.ground = "air";
+    this.landed = false;
+    this.carried = 0;
+    return floor;
+  }
+
   private findWalls(): void {
     this.walls.length = 0;
     const contacts = this.character.GetActiveContacts();

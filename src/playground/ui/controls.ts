@@ -28,6 +28,13 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["B"], "Bring a vehicle"],
       [["M"], "Phone"],
     ] },
+    { title: "In the water", controls: [
+      [["WASD", "Arrows"], "Swim (walk in from a beach, or jump in)"],
+      [["Shift"], "Swim faster, a crawl (hold); tap it twice and hold, flat out"],
+      [["Space"], "Climb out at a wall, a pier or rocks; from under water, come up"],
+      [["C"], "Dive, or come up"],
+      [["Drag"], "Look round"],
+    ] },
     { title: "At the wheel", controls: [
       [["W", "↑"], "Accelerate"],
       [["S", "↓"], "Brake; stopped, reverse"],
@@ -73,6 +80,13 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["Y"], "Open a door, use a lift, get in a vehicle, board the ferry"],
       [["↑"], "Phone"],
     ] },
+    { title: "In the water", controls: [
+      [["LS"], "Swim (walk in from a beach, or jump in)"],
+      [["RT"], "Swim faster, a crawl (hold); L3 with it, flat out"],
+      [["A"], "Climb out at a wall, a pier or rocks; from under water, come up"],
+      [["L3"], "Dive, or come up"],
+      [["RS"], "Look round"],
+    ] },
     { title: "At the wheel", controls: [
       [["RT"], "Accelerate"],
       [["LT"], "Brake; stopped, reverse"],
@@ -103,6 +117,11 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["Punch"], "Punch"],
       [["Crouch"], "Crouch, or stand up; at a run, slide"],
       [["Get in", "Open"], "There when a vehicle or a door is"],
+    ] },
+    { title: "In the water", controls: [
+      [["Left side"], "Touch and push: swim; to the edge, a crawl"],
+      [["Jump"], "Climb out at a wall, a pier or rocks; from under water, come up"],
+      [["Crouch"], "Dive, or come up"],
     ] },
     { title: "At the wheel", controls: [
       [["Wheel"], "Turn it with your left thumb; it straightens when you let go"],

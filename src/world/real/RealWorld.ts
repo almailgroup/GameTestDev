@@ -325,6 +325,9 @@ export class RealWorld {
     return s?.near?.grid ?? s?.fineGrid ?? s?.far?.grid ?? s?.coarseGrid ?? null;
   }
 
+  /** the sea's clock, s: what its waves go by */
+  get seaTime(): number { return this.time.value; }
+
   /** the ground's height at (x, z) (no bridge decks: see floorAt) */
   heightAt(x: number, z: number): number {
     const [i, j] = tileOf(x, z), g = this.gridOf(i, j);

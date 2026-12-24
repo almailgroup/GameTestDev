@@ -11,7 +11,7 @@ describe("the list of controls", () => {
       expect(g.controls.length, `${id} ${g.title}`).toBeGreaterThan(0);
       for (const [keys, what] of g.controls) { expect(keys.length).toBeGreaterThan(0); expect(what).not.toBe(""); }
     }
-    for (const id of ["keyboard", "controller"] as const) expect(CONTROLS[id].map(g => g.title)).toEqual(["On foot", "At the wheel", "Anywhere", "Map", "Flying", "Photo mode", "Phone"]);
+    for (const id of ["keyboard", "controller"] as const) expect(CONTROLS[id].map(g => g.title)).toEqual(["On foot", "In the water", "At the wheel", "Anywhere", "Map", "Flying", "Photo mode", "Phone"]);
   });
 
   it("no key does two things at once in one place", () => {

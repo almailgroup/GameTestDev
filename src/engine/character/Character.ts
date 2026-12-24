@@ -380,6 +380,12 @@ export class Character {
     };
   }
 
+  /** How much their robe is under water, 0 … 1 (it floats and trails there: Cloak.wet). */
+  soak(k: number): void {
+    const net = this.person?.cloak;
+    if (net) net.wet = k;
+  }
+
   private undress(): void {
     this.material?.dispose();
     this.person?.cloak?.dispose();
