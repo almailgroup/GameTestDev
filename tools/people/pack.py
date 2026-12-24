@@ -70,7 +70,7 @@ def order(P):
 
 
 def take(P, o, lods):
-    for k in ("p", "uv", "W", "slot", "flags", "pose", "n", "place", "src", "region", "leg"):
+    for k in ("p", "uv", "W", "slot", "flags", "pose", "n", "place", "src", "region", "leg", "strand"):
         v = getattr(P, k, None)
         if v is not None:
             setattr(P, k, v[o])
@@ -94,14 +94,14 @@ def moves8(d):
 
 WOVEN = ()
 # the far level, thinner still, where a dress is made of many pieces (triangles)
-FAR = {"hair_b": 230, "hair_fringe": 220, "hair_curls": 220, "hair_quiff": 220, "hair_pony": 240, "hair_long": 230, "hair_wave": 230, "hair_braid": 230, "dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
+FAR = {"dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
        "vest_m": 150, "agal": 80, "sandals_m": 170, "ghutra": 222, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 640, "cap_m": 130, "tshirt_f": 220}
 
 
 # and the near level, where one piece needn't be as fine as it was made
-NEAR = {"agal": 900, "ghutra": 3050, "hair_wave": 2300, "hair_long": 2200, "hair_braid": 2300, "hair_pony": 2300, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1300, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
+NEAR = {"agal": 900, "ghutra": 3050, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1300, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
         "kameez_f": 3400, "dupatta_f": 1500, "saree_f": 1350, "sareeSkirt_f": 1650, "tshirt_f": 2000}
-MIDDLE = {"sandals_m": 330, "ghutra": 1120, "shades_m": 200, "shades_f": 200, "glasses_m": 200, "glasses_f": 200, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740, "hair_wave": 1000, "hair_long": 1000, "hair_braid": 1000, "hair_pony": 1000}
+MIDDLE = {"sandals_m": 330, "ghutra": 1120, "shades_m": 200, "shades_f": 200, "glasses_m": 200, "glasses_f": 200, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740, "hair_pony": 1000}
 
 
 # far off, sleeves thinned by themselves (triangles for the pair): in a garment of many loose pieces they'd be the first to go
@@ -133,6 +133,11 @@ def thinner(P, k, target):
 def own_picture(m):
     """a garment's own picture, where it has one (tailor.py), rather than a place on everybody's"""
     return (m.extra or {}).get("own") if isinstance(m.extra, dict) else None
+
+
+def is_hair(m):
+    """hair and beards need no picture: their strands are drawn as they're seen (hair.py)"""
+    return isinstance(m.extra, dict) and bool(m.extra.get("hair"))
 
 
 def on_skin(name):
@@ -177,7 +182,8 @@ def mesh_file(made, names, atlas, skin, skel, levels, say):
             skins[P.sex] = back
         n = len(P.p)
         own = own_picture(made[name])
-        rect = np.array([0, 0, 1, 1]) if own or name.startswith("skin_") else (skin if on_skin(name) else atlas).rect(made[name].tile)
+        strands = is_hair(made[name])
+        rect = np.array([0, 0, 1, 1]) if own or strands or name.startswith("skin_") else (skin if on_skin(name) else atlas).rect(made[name].tile)
         uv = P.uv * rect[2:] + rect[:2]
         if name.startswith("skin_"):
             for r, t in enumerate((f"face_{P.sex}0", *(f"{n}_{P.sex}" for n in wardrobe.REGIONS[1:]))):
@@ -192,6 +198,8 @@ def mesh_file(made, names, atlas, skin, skel, levels, say):
             rec["by"] = outfits.MADE_FROM[name]
         if own or on_skin(name):
             rec["own"] = 1 if own else 2
+        if strands:
+            rec["own"] = 3
         rec["pos"] = stream(out, q, 8)
         rec["nrm"] = stream(out, np.concatenate([nn, P.slot[:, None].astype(np.int8)], 1), 4)
         rec["uv"] = stream(out, np.round(np.clip(uv, 0, 1) * 65535).astype(np.uint16), 4)
@@ -205,7 +213,12 @@ def mesh_file(made, names, atlas, skin, skel, levels, say):
             d1, d2 = u1 - u0, u2 - u0
             texels = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]).sum()
             rec["weave"] = int(np.clip(round(np.sqrt(cloth_ / max(texels, 1e-9)) / 2e-5), 1, 255))
-        if P.flags.any():
+        if strands:
+            # how much hair there is at each point, and how deep in it lies (0 to 3 are flags of other things), and
+            # whether it's long strands (3) or short hairs (4)
+            b = np.round(P.strand[:, [0, 1, 2, 2]] * [251, 255, 1, 0] + [4, 0, 3, 0]).astype(np.uint8)
+            rec["flag"] = stream(out, b, 4)
+        elif P.flags.any():
             rec["flag"] = stream(out, np.repeat(P.flags[:, None].astype(np.uint8), 4, 1), 4)
         if P.moves:
             rec["moves"] = {}
@@ -237,7 +250,7 @@ def mesh_file(made, names, atlas, skin, skel, levels, say):
 # what each garment hides, as bits: those that hide something
 def covers(w, made, say):
     """for every point of the skin (and of clothes worn under others) which garments it can't be seen through"""
-    outer = [n for n, m in made.items() if not n.startswith(("skin_", "eyes_", "hair_", "glasses", "shades", "agal"))]
+    outer = [n for n, m in made.items() if not n.startswith(("skin_", "eyes_", "hair_", "beard_", "lashes_", "glasses", "shades", "agal"))]
     bits = {}
     for s in "mf":
         for i, n in enumerate(sorted(n for n in outer if made[n].part.sex == s)):
@@ -331,11 +344,11 @@ def write(w, made, folder, say):
     bits = covers(w, made, say)
     # the pictures
     A = bake.Atlas(*ATLAS)
-    A.fit({m.tile: m.size for n, m in made.items() if not own_picture(m) and not on_skin(n)})
+    A.fit({m.tile: m.size for n, m in made.items() if not own_picture(m) and not on_skin(n) and not is_hair(m)})
     say(f"the clothes' picture is filled to {max(y + h for _, y, _, h in A.tiles.values()) / ATLAS[1]:.0%}")
     done = set()
     for name, m in made.items():
-        if m.tile in done or own_picture(m) or on_skin(name):
+        if m.tile in done or own_picture(m) or on_skin(name) or is_hair(m):
             continue
         done.add(m.tile)
         assert np.ptp(m.colour, axis=2).max() < 0.01, f"{name}'s picture has a colour of its own"

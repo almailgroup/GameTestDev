@@ -21,6 +21,7 @@ import type { BodyParams } from "../engine/character/params";
  *   &az=30&el=8&dist=4&look=1.5    the camera: round, up, how far, what height it looks at (dist 0: fits them all)
  *   &sheet=6                       everyone's portrait instead, six in a row: each looked at by themselves, near (with az, el, dist
  *                                  and look as above; look 0: at the eyes)
+ *   &wears=hair_bun,beard_full      these pieces instead of what they have of that kind (before the _); &hair=%2333211a its colour
  *   &turn=180                      the people turned round; &heavy=1, &thin=1: their build; &tags=0
  *
  * window.people: the characters; window.shown: true once drawn.
@@ -68,6 +69,9 @@ await assets.more;
 const perRow = num("row", asked.length), gap = num("gap", 0.95);
 const people = asked.map((p, i) => {
   for (const k of ["heavy", "thin"] as const) if (q.get(k)) p.weight = k === "heavy" ? num(k, 1) : -num(k, 1);
+  const f = p.look.wear?.figure;
+  for (const n of q.get("wears")?.split(",") ?? []) if (f) p.look.wear = { ...p.look.wear!, figure: { ...f, parts: p.look.wear!.figure.parts.filter(o => o.split("_")[0] !== n.split("_")[0]).concat(n) } };
+  if (q.get("hair") && f) { const w = p.look.wear!; p.look.wear = { ...w, paint: { ...w.paint, hair: q.get("hair")!, slots: { ...w.paint.slots, hair: { colour: q.get("hair")!, rough: 0.8 } } } }; }
   if (q.get("ways")) p.look.wear!.figure.ways = q.get("ways")!.split(",").map(Number);
   const c = new Character(assets, p);
   const row = Math.floor(i / perRow), col = i % perRow;

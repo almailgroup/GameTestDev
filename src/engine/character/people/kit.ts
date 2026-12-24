@@ -44,7 +44,7 @@ interface PieceHeader {
   bindw?: Span;
   /** how much cloth a texel of its picture is, in fiftieths of a millimetre (0: not cloth) */
   weave?: number;
-  /** 1: its uv are places in the robe's own picture; 2: in the skin's; none: in the clothes' */
+  /** 1: its uv are places in the robe's own picture; 2: in the skin's; 3: metres along and across its hairs (and `flag` is how much hair there is, and how deep in it lies); none: in the clothes' */
   own?: number;
   /** which garments hide each point (one bit each) */
   cover?: Span;
@@ -93,7 +93,7 @@ export interface Piece {
   cover: Uint32Array | null;
   /** how much cloth a texel of its picture is, in fiftieths of a millimetre */
   weave: number;
-  /** whose picture its uv are places in: 0 the clothes', 1 the robe's own, 2 the skin's */
+  /** whose picture its uv are places in: 0 the clothes', 1 the robe's own, 2 the skin's, 3 none (hair) */
   own: number;
   lods: Uint32Array[];
 }

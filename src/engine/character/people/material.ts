@@ -3,7 +3,7 @@ import { OFFSET, type Cloak } from "./cloak";
 import { FABRICS, THREADS, type FabricName } from "./fabric";
 import type { PeopleKit } from "./kit";
 import type { Paint } from "./look";
-import { closeUp, HAIRS, LAYER, PORES } from "./skin";
+import { closeUp, HAIRS, LAYER, PORES, STRANDS } from "./skin";
 
 /**
  * How a person is coloured. Everyone shares the kit's pictures (the clothes' light and dark, bumps and
@@ -139,7 +139,8 @@ const BUMPS = /* glsl */ `{
   vec3 eye = normalize( vViewPosition );
   normal = normalize( normal + eye * max( 0.0, 0.05 - dot( normal, eye ) ) );
   float edge = 1.0 - saturate( dot( normal, eye ) );
-  clothRim = vFabric.y * edge * edge * edge;
+  clothRim = hairy > 0.0 ? 0.0 : vFabric.y * edge * edge * edge;
+  hairWay = normalize( tbn[ 1 ] );
   skinFace = nonPerturbedNormal;
 }`;
 
@@ -158,6 +159,18 @@ void RE_Direct_Cloth( const in IncidentLight directLight, const in vec3 geometry
     vec3 round_ = vec3( 0.32, 0.13, 0.07 ) * skinny;
     vec3 all_ = saturate( ( mix( vec3( dot( skinFace, directLight.direction ) ), vec3( dot( geometryNormal, directLight.direction ) ), vec3( 0.3, 0.65, 0.8 ) ) + round_ ) / ( 1.0 + round_ ) );
     reflectedLight.directDiffuse += ( mix( vec3( lies ), all_, skinny ) - lies ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
+    return;
+  }
+  if ( hairy > 0.0 ) {
+    // hair shines along a band across its strands, twice: a pale one, and nearer the tips one of its own colour
+    vec3 way = normalize( hairWay + geometryNormal * ( hairTone - 0.5 ) * 0.5 ), mid = normalize( directLight.direction + geometryViewDir );
+    float a = dot( normalize( way + geometryNormal * 0.10 ), mid ), b = dot( normalize( way - geometryNormal * 0.16 ), mid );
+    float over = smoothstep( - 0.15, 0.35, dot( skinFace, directLight.direction ) ) * hairy * hairy;
+    vec3 shine = vec3( 0.045 ) * pow( max( 0.0, 1.0 - a * a ), 70.0 ) + ( 0.02 + 0.55 * material.diffuseContribution ) * pow( max( 0.0, 1.0 - b * b ), 14.0 );
+    reflectedLight.directSpecular += shine * over * directLight.color;
+    // (and light goes some way in round the side)
+    float round_ = saturate( ( dot( skinFace, directLight.direction ) + 0.35 ) / 1.35 );
+    reflectedLight.directDiffuse += ( max( lies * 0.6 + round_ * 0.5, lies * 0.8 ) - lies ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
     return;
   }
   reflectedLight.directDiffuse += lies * ( vFabric.x * ( 1.0 - lies ) + clothRim ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
@@ -235,10 +248,15 @@ float clothRim = 0.0;
 // how much it is bare skin, which light goes into, and how that faces without its pores
 float skinny = 0.0;
 vec3 skinFace;
+// how far out in the hair it is (0: not hair), which way its strands run, and how light this one is
+float hairy = 0.0;
+vec3 hairWay;
+float hairTone = 0.5;
 uniform vec4 uTiles;
 uniform vec4 uFaceTile;
 uniform vec4 uGrow;
 uniform vec3 uHair;
+uniform vec4 uGrey;
 uniform vec3 uScalp;
 uniform vec4 uLips;
 uniform float uBrows;
@@ -300,7 +318,13 @@ float mark = 0.0;
 clothAt = vMapUv * vec2(4096.0, 2048.0);
 {
   vec2 sx = dFdx( vMapUv ), sy = dFdy( vMapUv );
-  if (vWeave.y > 1.5) {
+  if (vWeave.y > 2.5) {
+    // (hair has no picture: its uv are metres, across the strands and along them)
+    vec2 much = vWeave.y > 3.5 ? vec2( ${(1 / HAIRS).toFixed(2)} ) : vec2( ${(1 / STRANDS[0]).toFixed(2)}, ${(1 / STRANDS[1]).toFixed(2)} );
+    pic = textureGrad( uClose, vec3( vMapUv * much, vWeave.y > 3.5 ? float(${LAYER.hairs}) : float(${LAYER.strands}) ), sx * much, sy * much );
+    clothBump = vec2( pic.x, 0.5 );
+    clothAt = vMapUv * 1000.0;
+  } else if (vWeave.y > 1.5) {
     pic = textureGrad( uSkin, vMapUv, sx, sy );
     clothBump = textureGrad( uSkinBumps, vMapUv, sx, sy ).xy;
     clothAt = vMapUv * uSkinIs;
@@ -340,11 +364,16 @@ clothBump = clothBump * 2.0 - 1.0;
 float rough = vKind.z;
 if (vKind.x > 1.5 && vKind.x < 2.5) {
 #ifdef HAIR_CARDS
-  // (further off, the picture's own average is less than its strands: ask for less)
-  vec2 px = fwidth(vMapUv) * 4096.0;
-  if (mark < mix(0.32, 0.2, clamp((max(px.x, px.y) - 1.0) * 0.35, 0.0, 1.0))) discard;
+  // strands over what share of it hair covers are left out: where it thins out they end one by one
+  if (pic.b < 1.02 - 1.04 * vFabric.x) discard;
 #endif
-  diffuseColor.rgb = pic.rgb * vTintA;
+  // (dark down at the roots, and between the locks)
+  hairy = vFabric.y;
+  float grey = uGrey.a > 0.0 ? smoothstep(1.0 - uGrey.a - 0.06, 1.0 - uGrey.a + 0.06, fract(pic.a * 7.0 + pic.b * 0.15)) : 0.0;
+  diffuseColor.rgb = mix(vTintA, uGrey.rgb, grey) * (0.35 + 1.45 * pic.a) * (0.22 + 0.78 * hairy * hairy);
+  clothHollow = 0.25 + 0.75 * hairy;
+  hairTone = pic.a;
+  rough = 0.75;
 } else if (vKind.x < 0.5) {
   // an eye: in the shade of its lids, the upper one most; its clear front, over the iris, bulges and shines
   vec2 e = ((vMapUv - uEye.xy) / uEye.zw - 0.5) * 2.0;
@@ -441,7 +470,7 @@ const plain = () => {
 export class PersonMaterial extends THREE.MeshStandardMaterial {
   private readonly u: {
     uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>; uFabric: U<THREE.Vector4[]>; uYarn: U<THREE.Vector2[]>;
-    uMask: U<THREE.Texture>; uClose: U<THREE.Texture>; uSkin: U<THREE.Texture>; uSkinBumps: U<THREE.Texture>; uSkinIs: U<THREE.Vector2>; uEye: U<THREE.Vector4>; uRobe: U<THREE.Texture>; uRobeIs: U<THREE.Vector4>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
+    uMask: U<THREE.Texture>; uClose: U<THREE.Texture>; uSkin: U<THREE.Texture>; uSkinBumps: U<THREE.Texture>; uSkinIs: U<THREE.Vector2>; uEye: U<THREE.Vector4>; uRobe: U<THREE.Texture>; uRobeIs: U<THREE.Vector4>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uGrey: U<THREE.Vector4>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
     uLegs: U<THREE.Vector4>; uHips: U<number>; uBrows: U<number>; uMiddle: U<number>; uSea: U<number>; uEyes: U<THREE.Vector3>; uNeck: U<THREE.Vector3>;
   } & Hanging;
   private own: THREE.MeshDepthMaterial | null = null;
@@ -472,6 +501,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       uFaceTile: { value: new THREE.Vector4() },
       uGrow: { value: new THREE.Vector4(1, 0, 0, 0) },
       uHair: { value: new THREE.Color() },
+      uGrey: { value: new THREE.Vector4(1, 1, 1, 0) },
       uScalp: { value: new THREE.Color() },
       uLips: { value: new THREE.Vector4() },
       ...legsOf(kit),
@@ -500,7 +530,9 @@ vFabric = uFabric[slot];
 vFabric.z *= aMeta.y > 0.5 && aMeta.y < 1.5 ? 1.0 - smoothstep(0.5, 0.95, position.y) : 0.0; // (only a skirt hangs clear of the body)
 vWeave = vec4(aMeta.z, aMeta.w, uYarn[slot]);
 // (the face is told apart by a depth nobody has)
-if (aMeta.y > 1.5) vRest.z = -100.0;`)
+if (aMeta.y > 1.5 && aMeta.w < 2.5) vRest.z = -100.0;
+// hair: how much there is here, and how deep in it lies
+if (aMeta.w > 2.5) vFabric = vec4((aMeta.y - 4.0) / 251.0, aMeta.z / 255.0, 0.0, 0.0);`)
         .replace("#include <skinning_vertex>", SKIRT + HEADLESS);
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\n${inside(FRAGMENT_HEAD)}`)
@@ -513,7 +545,8 @@ if (aMeta.y > 1.5) vRest.z = -100.0;`)
         // (cloth is no mirror: half of what a smooth surface gives back, and less towards its edges)
         .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
 if (vFabric.w > 0.0) { material.specularColor *= 0.55; material.specularColorBlended *= 0.55; material.specularF90 = 0.45; }
-if (skinny > 0.0) { material.specularColor *= 0.72; material.specularColorBlended *= 0.72; }`)
+if (skinny > 0.0) { material.specularColor *= 0.72; material.specularColorBlended *= 0.72; }
+if (hairy > 0.0) { material.specularColor *= 0.35; material.specularColorBlended *= 0.35; material.specularF90 = 0.3; }`)
         .replace("#include <lights_fragment_begin>", SUNLIT)
         .replace("#include <aomap_fragment>", THROUGH)
         .replace("#include <map_fragment>", COLOUR)

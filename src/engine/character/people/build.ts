@@ -235,9 +235,11 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   const skinAt = moved(skin, f, skin.n);
   const skinMove = new Float32Array(skinAt.length);
   for (let i = 0; i < skinMove.length; i++) skinMove[i] = skinAt[i]! - skin.pos[i]!;
+  // (far off a beard is only the skin standing out; nearer it has a shape of its own over it)
+  const beard = !last && f.parts.some(n => n.startsWith("beard_")) ? 0 : 1;
   if (skin.paint) {
     for (let i = 0; i < skin.n; i++) {
-      const out = Math.max((skin.paint[i * 4]! / 255) * f.hair, (skin.paint[i * 4 + 1]! / 255) * f.beard, (skin.paint[i * 4 + 2]! / 255) * f.tache);
+      const out = Math.max((skin.paint[i * 4]! / 255) * f.hair, (skin.paint[i * 4 + 1]! / 255) * f.beard * beard, (skin.paint[i * 4 + 2]! / 255) * f.tache * beard);
       if (!out) continue;
       for (let k = 0; k < 3; k++) skinAt[i * 3 + k] = skinAt[i * 3 + k]! + (skin.nrm[i * 4 + k]! / 127) * out;
     }
@@ -286,8 +288,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       const flag = p.flag ? p.flag[i * 4]! : 0, m = (at + i) * 4;
       meta[m] = p.nrm[i * 4 + 3]!;
       meta[m + 1] = flag;
-      meta[m + 2] = p.weave;
-      meta[m + 3] = p.own;
+      meta[m + 2] = p.own === 3 ? p.flag![i * 4 + 1]! : p.weave;
+      meta[m + 3] = p.own === 3 ? p.flag![i * 4 + 2]! : p.own;
       if (p === skin && flag & FLAG.face) { uv[(at + i) * 2] = uv[(at + i) * 2]! + du; uv[(at + i) * 2 + 1] = uv[(at + i) * 2 + 1]! + dv; }
     }
     const ix = p.lods[lod]!, own = kit.header.covers?.[p.name];

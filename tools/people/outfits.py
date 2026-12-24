@@ -5,6 +5,7 @@ from scipy import ndimage
 
 import bake
 import cloth
+import hair
 import figure
 import headcloth
 import sandals
@@ -22,10 +23,9 @@ step = robes.smoothstep
 # what isn't here is cut and modelled in this folder
 MADE_FROM = {
     **{n: "the MakeHuman team" for n in (
-        "skin_m", "skin_f", "eyes_m", "eyes_f", "jeans_m", "jeans_f", "tshirt_m", "tshirt_f", "shirt_m", "blouse_f", "coverall_m", "shoes_m",
-        "hair_b", "hair_fringe", "hair_curls", "hair_pony", "hair_braid", "hair_long")},
+        "skin_m", "skin_f", "eyes_m", "eyes_f", "jeans_m", "jeans_f", "tshirt_m", "tshirt_f", "shirt_m", "blouse_f", "coverall_m", "shoes_m")},
     "polo_m": "Namuhekam", "sweater_m": "Margaret Toigo", "suit_m": "Margaret Toigo", "flats_f": "Margaret Toigo", "cap_m": "Margaret Toigo",
-    "chinos_m": "Mindfront", "tunic_f": "janexx", "sneakers_m": "punkduck", "sneakers_f": "punkduck", "hair_wave": "Elvaerwyn", "hair_quiff": "Elvaerwyn", "helmet_m": "culturalibre",
+    "chinos_m": "Mindfront", "tunic_f": "janexx", "sneakers_m": "punkduck", "sneakers_f": "punkduck", "helmet_m": "culturalibre",
     "glasses_m": "spamrakuen", "glasses_f": "spamrakuen", "shades_m": "spamrakuen", "shades_f": "spamrakuen",
     "hijab_a": "lam_m_zack", "hijab_b": "witmerad",
 }
@@ -543,13 +543,6 @@ def recipes(w):
     for s_, g in (("m", m), ("f", f)):
         add("glasses_" + s_, lambda s_=s_: w.on_head("glasses_" + s_, s_, "spamrakuen_tbm_glasses_frames_01", GEAR, (32, 32), (700, 260, 60), flat=1.0, tile="glasses"))
         add("shades_" + s_, lambda s_=s_: shades(s_))
-    cards = dict(cards=True)
-    add("hair_b", lambda: w.on_head("hair_b", "m", "short04", HAIR, (320, 320), (1000, 700, 260), **cards))
-    add("hair_fringe", lambda: w.on_head("hair_fringe", "m", "short02", HAIR, (256, 256), (2000, 900, 240), **cards))
-    add("hair_curls", lambda: w.on_head("hair_curls", "m", "afro01", HAIR, (256, 256), (2100, 950, 240), **cards))
-    add("hair_quiff", lambda: w.on_head("hair_quiff", "m", "elvs_maxwell_hair", HAIR, (256, 256), (1468, 900, 240), **cards))
-    add("hair_pony", lambda: w.on_head("hair_pony", "f", "ponytail01", HAIR, (320, 320), (3000, 1200, 320), stiff=False, **cards))
-    add("hair_wave", lambda: w.on_head("hair_wave", "f", "elvs_hazel_hair", HAIR, (320, 320), (3000, 1200, 300), stiff=False, **cards))
-    add("hair_braid", lambda: w.on_head("hair_braid", "f", "braid01", HAIR, (320, 320), (3000, 1200, 320), stiff=False, **cards))
-    add("hair_long", lambda: w.on_head("hair_long", "f", "long01", HAIR, (320, 320), (3000, 1200, 320), stiff=False, **cards))
+    for n_, make in hair.recipes(w).items():
+        add(n_, make)
     return out

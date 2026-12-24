@@ -70,7 +70,7 @@ interface Folk {
   beards: { trimmed: number; full: number; tache: number; stubble: number };
 }
 
-const BLACK = "#1a1614", DARK = "#211812", BROWN = "#33211a", FAIR = "#6b4a2a", GREY = "#6d6a66", WHITE = "#b9b5ae";
+const BLACK = "#29231f", DARK = "#33261d", BROWN = "#48301f", FAIR = "#8a6539", GREY = "#7d7973", WHITE = "#c4c0b9";
 
 export const FOLK: Record<Group, Folk> = {
   gulf: { skin: [0.26, 0.52], hair: [[7, BLACK], [2, DARK]], african: [0, 0.25], asian: [0, 0.08], nose: [0.1, 0.9], beards: { trimmed: 0.46, full: 0.16, tache: 0.1, stubble: 0.14 } },
@@ -454,11 +454,11 @@ export function wearFor(seed: number, where: Where = {}): Wear & { sex: Sex; ski
     if (bald) { scalp = 0.35 + r() * 0.2; cap = 0; }
     else {
       const cut = choose(r, group === "african" ? CUTS.tight : age < 40 ? CUTS.young : CUTS.older);
-      if (cut === "crop") cap = 0.006 + r() * 0.006;
-      else { parts.push(cut); cap = 0; scalp = 1; }
+      parts.push(cut === "crop" ? "hair_crop" : cut); cap = 0; scalp = 1;
     }
   } else if (man) cap = 0;
   else { scalp = 0.95; cap = d.hair === "shown" ? 0.002 : 0; }
+  if (kind !== "none" && kind !== "stubble") parts.push({ trimmed: "beard_short", full: "beard_full", tache: "beard_tache" }[kind]);
   // ---- glasses
   if (name !== "rider" && r() < (age > 45 ? 0.28 : 0.11)) parts.push(man ? "glasses_m" : "glasses_f");
   else if (name !== "rider" && name !== "niqab" && r() < 0.12) parts.push(man ? "shades_m" : "shades_f");
