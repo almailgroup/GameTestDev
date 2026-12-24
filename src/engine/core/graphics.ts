@@ -382,6 +382,8 @@ const FIRST = 3, SETTLE = 0.6, STRETCH = 1.2;
 const SHORT = 1.05, EVEN = 1.03;
 /** no steadying on a slower rate than this, Hz: below it more frames are worth more than even ones */
 const PACE_LEAST = 45;
+/** and one it's worth giving up some of the picture to be back at, frames a second */
+const PACE_GOOD = 60;
 
 /** something tried once too often: when it may be tried again, and how long that waits the next time */
 interface Wait { until: number; next: number }
@@ -425,7 +427,7 @@ export class Governor {
   private came = 0;
   /** the last thing given back, and when: short again soon after, it was too much */
   private gave: { what: "look" | "thin" | "pace"; clock: number } | null = null;
-  private readonly waits = { look: { until: 0, next: 60 }, thin: { until: 0, next: 60 }, pace: { until: 60, next: 120 }, pixels: { until: 0, next: 60 }, screen: { until: 0, next: 60 } } satisfies Record<string, Wait>;
+  private readonly waits = { look: { until: 0, next: 60 }, thin: { until: 0, next: 60 }, pace: { until: 25, next: 60 }, pixels: { until: 0, next: 60 }, screen: { until: 0, next: 60 } } satisfies Record<string, Wait>;
   /** how often fewer pixels turned out not to help */
   private useless = 0;
   /** seconds before the picture may have back what it's given up */
@@ -688,6 +690,24 @@ export class Governor {
     if (this.steady > 5) { this.descent = null; if (!this.fixed) this.o.settled?.(this.at, this.thin, this.every > this.floor ? this.every : 1); }
     if (mean > due * EVEN || this.steady < 8) return;
     const give = (what: "look" | "thin" | "pace") => { this.gave = { what, clock: this.clock }; this.changed(); };
+    // held to a slower pace: back up by one refresh to a frame, not straight to every one of them (on a 165 Hz
+    // screen that's from 55 to 82: from 55 to 165 is hardly ever there, and it stayed at 55 for good)
+    const up = this.every > this.floor ? this.every - 1 : 0, then = up / this.rate;
+    const quicker = up > 0 && this.clock > w.pace.until && script < then * 0.75;
+    if (quicker && this.rate / this.every < PACE_GOOD) {
+      // (too slow to be smooth: that before the last of the picture, which goes down as far as it takes)
+      let to = this.at;
+      if (gpu !== null && !this.fixed) while (to < this.looks.length - 1 && gpu * this.costAt(to) / this.costAt(this.at) > then * 0.8) to++;
+      if (gpu === null || gpu * this.costAt(to) / this.costAt(this.at) <= then * 0.8) {
+        this.came = this.at;
+        this.at = to;
+        this.every = up;
+        // (what it gave up for it isn't asked back at once)
+        if (to !== this.came) w.look.until = Math.max(w.look.until, this.clock + 60);
+        give("pace");
+        return;
+      }
+    }
     if (this.thin > 0 && this.clock > w.thin.until && script < due * 0.6) { this.thin = (this.thin - 1) as 0 | 1; give("thin"); return; }
     if (!this.fixed && this.at > 0 && this.clock > w.look.until && (this.looks[this.at - 1]!.full === this.looks[this.at]!.full || script < due * 0.7)) {
       // (as far up as the graphics card's own time says it can go; where that's not known, one step, to see)
@@ -699,7 +719,6 @@ export class Governor {
       give("look");
       return;
     }
-    const full = this.floor / this.rate;
-    if (this.every > this.floor && this.clock > w.pace.until && script < full * 0.6 && (gpu === null || gpu < full * 0.8)) { this.every = this.floor; give("pace"); }
+    if (quicker && (gpu === null || gpu < then * 0.8)) { this.every = up; give("pace"); }
   }
 }
