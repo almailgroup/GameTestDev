@@ -1,6 +1,9 @@
 import * as THREE from "three";
+// (first: the haze and the street lamps' light go into three.js's shaders before anything is made of them)
+import "../world/env/fog3d";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Character } from "../engine/character/Character";
+import { PersonMaterial } from "../engine/character/people/material";
 import { loadCharacters } from "../engine/character/assets";
 import { Bearing, covered, habitOf, PLAIN } from "../engine/animation/Bearing";
 import { Manners } from "../engine/animation/Manners";
@@ -30,6 +33,7 @@ import { lit } from "../world/env/shared";
  *   &greet=shake|nose|cheek&s=1.6  in twos, greeting (as playground/crowd/social.ts has them), at that second of it
  *   &holds=bag|phone               something in the left hand
  *   &lod=0|1|2                     a level of detail (else by distance)
+ *   &phone=1                       as a phone draws them: never with the close-up shader (with &lod=1, its finest level of detail)
  *   &az=30&el=8&dist=4&look=1.5    the camera: round, up, how far, what height it looks at (dist 0: fits them all)
  *   &sheet=6                       everyone's portrait instead, six in a row: each looked at by themselves, near (with az, el, dist
  *                                  and look as above; look 0: at the eyes)
@@ -42,6 +46,7 @@ const q = new URLSearchParams(location.search);
 const num = (k: string, d: number) => Number(q.get(k) ?? d);
 const rad = THREE.MathUtils.degToRad, UP = new THREE.Vector3(0, 1, 0);
 const studio = q.get("light") === "studio";
+if (q.get("phone") === "1") PersonMaterial.closeUps = false;
 
 const renderer = new THREE.WebGLRenderer({ antialias: q.get("aa") !== "0", preserveDrawingBuffer: true });
 renderer.setPixelRatio(num("px", 1));
@@ -246,13 +251,13 @@ if (q.get("tags") !== "0") {
   });
 }
 
-/** every compiled shader that draws a person: its name, and how long its two halves are (characters, as three.js hands them to the card) */
-function programs(): { name: string; key: string; vertex: number; fragment: number; reads: number }[] {
+/** every compiled shader that draws a person: which, how many materials use it, and how long its two halves are (characters, as three.js hands them to the card) */
+function programs(): { name: string; used: number; vertex: number; fragment: number; reads: number }[] {
   const gl = renderer.getContext();
   return (renderer.info.programs ?? []).filter(p => /person/.test(p.cacheKey)).map(p => {
     const src = (s: WebGLShader) => gl.getShaderSource(s) ?? "";
     const frag = src((p as unknown as { fragmentShader: WebGLShader }).fragmentShader);
-    return { name: p.name, key: p.cacheKey.split(",")[0]!.slice(0, 40), vertex: src((p as unknown as { vertexShader: WebGLShader }).vertexShader).length, fragment: frag.length, reads: (frag.match(/\btexture(2D|Grad|Lod)?\s*\(|texelFetch\s*\(/g) ?? []).length };
+    return { name: /person[-a-z]*/.exec(p.cacheKey)![0], used: p.usedTimes, vertex: src((p as unknown as { vertexShader: WebGLShader }).vertexShader).length, fragment: frag.length, reads: (frag.match(/\btexture(2D|Grad|Lod)?\s*\(|texelFetch\s*\(/g) ?? []).length };
   });
 }
 Object.assign(window, { people, shown: true, assets, camera, scene, renderer, draw, env, programs, stats: () => ({ calls, triangles }) });
