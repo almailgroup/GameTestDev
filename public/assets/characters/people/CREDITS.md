@@ -29,7 +29,6 @@ packed together. Links to makehumancommunity.org/node pages are the packs' own r
 | Running shoes | punkduck | CC BY 3.0 | http://www.makehumancommunity.org/node/570 ; pack "Shoes 02", https://static.makehumancommunity.org/assets/assetpacks/shoes02.html |
 | Long wavy hair, "Hazel hair" | Elvaerwyn | CC BY | http://www.makehumancommunity.org/node/2816 ; pack "Hair 02", https://static.makehumancommunity.org/assets/assetpacks/hair02.html |
 | A man's quiff, "Maxwell hair" | Elvaerwyn | CC BY | http://www.makehumancommunity.org/node/1639 ; pack "Hair 02" |
-| Sandals, "Male flip flop sandals" | Elvaerwyn | CC BY | http://www.makehumancommunity.org/node/1453 ; pack "Shoes 02" |
 
 Licences: https://creativecommons.org/publicdomain/zero/1.0/ , https://creativecommons.org/licenses/by/4.0/ ,
 https://creativecommons.org/licenses/by/3.0/
@@ -37,7 +36,7 @@ https://creativecommons.org/licenses/by/3.0/
 ## Made for this game
 
 The dishdasha, the abaya, the shalwar kameez and its dupatta, the saree, the long dress, loose
-trousers and shorts, the niqab, the under-scarf, the gahfiya, the ghutra and its agal, the hi-vis vest
+trousers and shorts, the niqab, the under-scarf, the gahfiya, the ghutra and its agal, the sandals, the hi-vis vest
 and the hard hat: cut in `tools/people/` and hung on the bodies by Blender's cloth simulation (the
 dishdasha and the ghutra by our own), the dishdasha's picture `robe.webp` and the weave of every cloth worked out by code, traced from nothing; the beards,
 scalps and lips are painted there too, and the pores and single hairs drawn by the game.

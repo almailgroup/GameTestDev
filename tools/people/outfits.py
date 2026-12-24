@@ -7,6 +7,7 @@ import bake
 import cloth
 import figure
 import headcloth
+import sandals
 import parts
 from scipy.spatial import cKDTree
 
@@ -24,7 +25,7 @@ MADE_FROM = {
         "skin_m", "skin_f", "eyes_m", "eyes_f", "jeans_m", "jeans_f", "tshirt_m", "tshirt_f", "shirt_m", "blouse_f", "coverall_m", "shoes_m",
         "hair_b", "hair_fringe", "hair_curls", "hair_pony", "hair_braid", "hair_long")},
     "polo_m": "Namuhekam", "sweater_m": "Margaret Toigo", "suit_m": "Margaret Toigo", "flats_f": "Margaret Toigo", "cap_m": "Margaret Toigo",
-    "chinos_m": "Mindfront", "tunic_f": "janexx", "sneakers_m": "punkduck", "sneakers_f": "punkduck", "sandals_m": "Elvaerwyn", "hair_wave": "Elvaerwyn", "hair_quiff": "Elvaerwyn", "helmet_m": "culturalibre",
+    "chinos_m": "Mindfront", "tunic_f": "janexx", "sneakers_m": "punkduck", "sneakers_f": "punkduck", "hair_wave": "Elvaerwyn", "hair_quiff": "Elvaerwyn", "helmet_m": "culturalibre",
     "glasses_m": "spamrakuen", "glasses_f": "spamrakuen", "shades_m": "spamrakuen", "shades_f": "spamrakuen",
     "hijab_a": "lam_m_zack", "hijab_b": "witmerad",
 }
@@ -104,7 +105,7 @@ def recipes(w):
     add("tshirt_f", lambda: w.sewn(w.worn("tshirt_f", "f", "female_casualsuit01", TOP, (512, 384), (2600, 900, 280), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0), seed=2, folds=0.8))
     add("sneakers_m", lambda: w.worn("sneakers_m", "m", "punkduck_running_shoes_01", SHOE, (256, 256), (1500, 500, 130), tile="sneakers", ao=(0.5, 0.5)))
     add("sneakers_f", lambda: w.worn("sneakers_f", "f", "punkduck_running_shoes_01", SHOE, (256, 256), (1500, 500, 130), tile="sneakers", ao=(0.5, 0.5)))
-    add("sandals_m", lambda: w.worn("sandals_m", "m", "elvs_male_flip_flop_sandals1", SHOE, (256, 256), (1100, 380, 90), flat=0.6, tile="sandals"))
+    add("sandals_m", lambda: sandals.sandals(w))
 
     add("polo_m", lambda: w.sewn(w.worn("polo_m", "m", "namuhekam_male_polo_shirt", TOP, (400, 400), (3000, 1000, 300), flat=0.6, normal=beside("m", "namuhekam_male_polo_shirt", "Polo_Normal_OpenGL.png")), neck=0, folds=0.8, seed=3))
     add("shirt_m", lambda: w.sewn(w.worn("shirt_m", "m", "male_casualsuit03", TOP, (448, 448), (3000, 1000, 300), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0), neck=0, sleeve=0, folds=0.7, seed=4))

@@ -42,7 +42,7 @@ Who made what, with links and licences (all **CC0** or **CC BY**), is in
   data is marked AGPL, so it isn't used.)
 - **The two hijabs** are Sketchfab models under CC BY 4.0, by lam_m_zack and witmerad.
 - **The dishdasha, ghutra and agal, abaya, shalwar kameez, saree, long dress, loose trousers, niqab, gahfiya,
-  hi-vis vest and hard hat** are made here: cut in code and hung on the bodies by Blender's cloth simulation.
+  sandals, hi-vis vest and hard hat** are made here: cut in code and hung on the bodies by Blender's cloth simulation.
   The dishdasha is made as a tailor would (`tools/people/tailor.py`): a flat pattern (front, back, sleeves,
   cuffs, collar) sewn together and dropped on the man by a cloth solver of our own (`drape.py`), whose pieces
   are also its places in its picture, so the weave runs with the cloth and every part is at one scale.

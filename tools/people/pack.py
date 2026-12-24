@@ -94,13 +94,13 @@ def moves8(d):
 WOVEN = ()
 # the far level, thinner still, where a dress is made of many pieces (triangles)
 FAR = {"hair_b": 230, "hair_fringe": 220, "hair_curls": 220, "hair_quiff": 220, "hair_pony": 240, "hair_long": 230, "hair_wave": 230, "hair_braid": 230, "dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
-       "vest_m": 150, "agal": 80, "ghutra": 222, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 640, "cap_m": 130, "tshirt_f": 220}
+       "vest_m": 150, "agal": 80, "sandals_m": 170, "ghutra": 222, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 640, "cap_m": 130, "tshirt_f": 220}
 
 
 # and the near level, where one piece needn't be as fine as it was made
-NEAR = {"agal": 900, "ghutra": 3200, "hair_wave": 2300, "hair_long": 2200, "hair_braid": 2300, "hair_pony": 2300, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1200, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
+NEAR = {"agal": 900, "ghutra": 3050, "hair_wave": 2300, "hair_long": 2200, "hair_braid": 2300, "hair_pony": 2300, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1300, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
         "kameez_f": 3400, "dupatta_f": 1500, "saree_f": 1350, "sareeSkirt_f": 1650, "tshirt_f": 2000}
-MIDDLE = {"shades_m": 200, "shades_f": 200, "glasses_m": 200, "glasses_f": 200, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740, "hair_wave": 1000, "hair_long": 1000, "hair_braid": 1000, "hair_pony": 1000}
+MIDDLE = {"sandals_m": 330, "ghutra": 1120, "shades_m": 200, "shades_f": 200, "glasses_m": 200, "glasses_f": 200, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740, "hair_wave": 1000, "hair_long": 1000, "hair_braid": 1000, "hair_pony": 1000}
 
 
 # far off, sleeves thinned by themselves (triangles for the pair): in a garment of many loose pieces they'd be the first to go
@@ -298,6 +298,9 @@ def covers(w, made, say):
                 bare = (made[g].extra or {}).get("throat")
                 if bare and inner.startswith("skin"):
                     hit &= ~((np.abs(q[:, 0]) < bare[0]) & (q[:, 1] > bare[1]) & (d[:, 2] > 0))
+                if g == "sandals_m":
+                    # (they leave the foot bare but for the sole it stands on)
+                    hit &= (d[:, 1] < -0.4) & (q[:, 1] < 0.034)
                 if g == "ghutra" and inner.startswith("skin"):
                     # (it stands off the cheeks: what's in front of the ears, and the ears, can be looked in at)
                     hit &= ~((q[:, 2] > 0.025) & (q[:, 1] > 1.50) & (q[:, 1] < 1.655))

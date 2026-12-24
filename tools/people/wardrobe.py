@@ -91,7 +91,7 @@ class Wardrobe:
         nrm = P.shade(P.tris)
         P.set_normals(nrm, fig.easy_mats)
         lods = [[], [], []]
-        goal = {0: (2350, 860, 175), 1: (1560, 350, 50), 2: (760, 200, 44), 3: (2200, 760, 215), 4: (780, 240, 16)}
+        goal = {0: (2350, 860, 175), 1: (1560, 350, 50), 2: (700, 200, 44), 3: (2200, 760, 215), 4: (780, 240, 16)}
         for r in range(5):
             t = P.tris[tr == r]
             others = np.unique(P.place[P.tris[tr != r]])

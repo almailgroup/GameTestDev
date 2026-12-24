@@ -241,7 +241,7 @@ describe("the people kit", () => {
     for (const d of NAMES) for (const p of wearing(d, 3)) {
       const f = figureOf(p, p.look.wear!);
       const t = [0, 1, 2].map(l => buildFigure(kit, f, l).index!.count / 3);
-      expect(t[0], `${d} near`).toBeLessThan(17000); // (a dishdasha's skirt has to bend: 1400 of them are its net; and lids and a ghutra's folds take some)
+      expect(t[0], `${d} near`).toBeLessThan(17300); // (a dishdasha's skirt has to bend: 1400 of them are its net; and lids and a ghutra's folds take some)
       expect(t[1], `${d} middle`).toBeLessThan(5500);
       expect(t[2], `${d} far`).toBeLessThan(1520);
       const far = [0, 1].map(l => buildFigure(lite, f, l).index!.count / 3);
@@ -267,7 +267,7 @@ describe("the people kit", () => {
     for (const b of by) expect(text.toLowerCase(), b).toContain(b.toLowerCase());
     // the README names whoever has to be named, and each of their pieces has a link of its own
     const readme = readFileSync("README.md", "utf8"), rows = text.split("## CC BY")[1]!.split("\n").filter(l => /\| CC BY/.test(l));
-    expect(rows).toHaveLength(8);
+    expect(rows).toHaveLength(7);
     for (const l of rows) {
       const [, , who, , where] = l.split("|").map(c => c.trim());
       expect(readme, who).toContain(who);
@@ -275,7 +275,24 @@ describe("the people kit", () => {
     }
     // the pieces nobody is named for are the ones made here
     const own = kit.header.parts.filter(p => !p.by).map(p => p.name);
-    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|underscarf|gahfiya|vest|hardhat|ghutra|agal/);
+    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|underscarf|gahfiya|vest|hardhat|ghutra|agal|sandals/);
+  });
+});
+
+describe("sandals", () => {
+  it("leave the toes bare, and the foot stands on the sole, not through it", () => {
+    for (const k of [kit, lite]) {
+      const g = buildFigure(k, { sex: "m", face: 0, ways: [], heavy: 0, thin: 0, muscle: 0, hair: 0, beard: 0, tache: 0, parts: ["skin_m", "sandals_m"] }, 0), P = g.attributes.position!, meta = g.attributes.aMeta!, ix = g.index!;
+      let skinEnds = -9, soleEnds = -9, skinLow = 9, soleLow = 9;
+      for (let i = 0; i < ix.count; i++) {
+        const v = ix.getX(i), y = P.getY(v), z = P.getZ(v), slot = meta.getX(v);
+        if (y > 0.05 || (slot !== 1 && slot !== 5)) continue;
+        if (slot === 1) { skinEnds = Math.max(skinEnds, z); skinLow = Math.min(skinLow, y); } else { soleEnds = Math.max(soleEnds, z); soleLow = Math.min(soleLow, y); }
+      }
+      expect(soleEnds - skinEnds).toBeGreaterThan(0);
+      expect(soleEnds - skinEnds).toBeLessThan(0.03);
+      expect(skinLow - soleLow).toBeGreaterThan(0.008);
+    }
   });
 });
 

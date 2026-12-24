@@ -603,7 +603,7 @@ The people (`public/assets/characters/people/`) have bodies, faces and much of t
 [CC BY](https://creativecommons.org/licenses/by/4.0/), refitted, re-draped and simplified:
 
 - Two hijabs, by [lam_m_zack](https://sketchfab.com/lam_m_zack) and [JMUHIST (witmerad)](https://sketchfab.com/witmerad), on Sketchfab
-- Trousers by [Mindfront](http://www.makehumancommunity.org/node/1497), a long tunic by [janexx](http://www.makehumancommunity.org/node/2767), running shoes by [punkduck](http://www.makehumancommunity.org/node/570), and sandals ([node 1453](http://www.makehumancommunity.org/node/1453)), a long hairstyle ([2816](http://www.makehumancommunity.org/node/2816)) and a man's quiff ([1639](http://www.makehumancommunity.org/node/1639)) by Elvaerwyn, from the MakeHuman Community
+- Trousers by [Mindfront](http://www.makehumancommunity.org/node/1497), a long tunic by [janexx](http://www.makehumancommunity.org/node/2767), running shoes by [punkduck](http://www.makehumancommunity.org/node/570), and a long hairstyle ([2816](http://www.makehumancommunity.org/node/2816)) and a man's quiff ([1639](http://www.makehumancommunity.org/node/1639)) by Elvaerwyn, from the MakeHuman Community
 
 Each piece's own page, maker and licence is in
 [`public/assets/characters/people/CREDITS.md`](public/assets/characters/people/CREDITS.md).
