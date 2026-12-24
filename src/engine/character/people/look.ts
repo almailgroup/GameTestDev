@@ -705,7 +705,7 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   // (a watch and a ring with nothing else there: steel, gold or black)
   slots.gear ??= frame ?? (parts.some(n => /^(watch|ring)_/.test(n)) ? { ...pickOf(x, METALS) } : { colour: "#101013", rough: 0.3 });
   // bags, a lanyard and a tool belt take the trim's colour, where the clothes have none of their own there: or go without
-  const strapped = parts.some(n => STRAPPED.test(n)), leather = pickOf(x, LEATHERS), ribbon = pickOf(x, RIBBONS);
+  const strapped = parts.some(n => STRAPPED.test(n) && kitKnows(n.split("?")[0]!)), leather = pickOf(x, LEATHERS), ribbon = pickOf(x, RIBBONS);
   if (strapped && slots.trim) for (let i = parts.length - 1; i >= 0; i--) { if (STRAPPED.test(parts[i]!)) parts.splice(i, 1); }
   else if (strapped) slots.trim = { colour: parts.some(n => /^(backpack|crossbag|toolbelt|handbag)_/.test(n)) ? leather : ribbon, rough: 0.6 };
   if ("lens" in SLOT && lens) slots.lens = { colour: lens, rough: 0.04 };

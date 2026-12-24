@@ -513,3 +513,14 @@ describe("the player", () => {
     expect(o.get("you.wears")).toBe("suit");
   });
 });
+
+describe("a lanyard", () => {
+  it("is the man's or the woman's own piece, worn only once the kit has it, and leaves the clothes' colours alone till then", () => {
+    for (const [dress, piece] of [["guard", "lanyard_m"], ["retail", "lanyard_m"], ["scrubsM", "lanyard_m"], ["scrubsF", "lanyard_f"]] as const) {
+      expect(DRESSES[dress].parts.some(n => n === `${piece}?${piece}`), dress).toBe(true);
+      expect(partsOf(DRESSES[dress].parts).includes(piece)).toBe(kit.has(piece));
+    }
+    // (their colours are their dress's own: no ribbon colour on a guard's shirt before there's a ribbon)
+    if (!kit.has("lanyard_m")) for (const p of street.filter(p => /^(guard|retail|scrubsM)$/.test(p.look.wear!.dress))) expect(p.look.wear!.paint.slots.trim, p.look.wear!.dress).toBeUndefined();
+  });
+});
