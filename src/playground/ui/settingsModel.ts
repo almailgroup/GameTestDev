@@ -176,9 +176,10 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
       sw("controls.hints", "Control hints", "A short reminder of the keys as you start, and the first time at the wheel.", () => f.phone && !f.pad()),
     ] },
     { id: "gameplay", title: "Gameplay", rows: [
+      choice("gameplay.driveView", "Driving view", "Where you drive from: behind the car, or the driver's seat. Change it at the wheel too: the touch pad (or L1) on a controller, V on a keyboard, View on a phone.", [["behind", "Behind the car"], ["seat", "Driver's seat"]]),
       choice("gameplay.speed", "Speed", "What the speedometer reads in.", [["kmh", "km/h"], ["mph", "mph"]]),
       sw("gameplay.miniMap", "Mini map", "The map in the corner, with the way to where you're going."),
-      sw("gameplay.areaNames", "Area names", "The name of each area as you come into it."),
+      sw("gameplay.areaNames", "Area and street names", "The name of each area and street as you come into it."),
       sw("gameplay.placeNames", "Place names", "The names over the towns and landmarks while you fly over the map."),
       sw("gameplay.cameraPictures", "Speed camera pictures", "The picture a speed camera took of you, and the fine. Off: a line of words only."),
     ] },

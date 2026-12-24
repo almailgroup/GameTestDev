@@ -33,6 +33,7 @@ import { padIcon } from "../ui/padIcons";
 import { speedText, type SpeedUnit } from "../../engine/core/options";
 import type { Kept } from "../../engine/core/lens";
 import { ChaseCam, drivingShare, type Boarding } from "./ChaseCam";
+import { SeatCam } from "./SeatCam";
 import type { View } from "../../engine/core/Handover";
 import type { Jacker, Taken, TakenDriver } from "./TrafficCabs";
 import type { Seen } from "../../world/traffic/Traffic";
@@ -73,7 +74,12 @@ import { pressWheel, shownTurn, spokeBlur, STANDING } from "../../world/traffic/
  *   and the map all follow the vehicle.
  */
 
+/** the middle of the head is this far up from its bone, m (a body as made: DriverBody.ts) */
+const HEAD_UP = 0.07;
+
 export interface DriveOptions {
+  /** the view driving, kept (options.ts): from the driver's seat, or from behind; told when the player changes it */
+  seatView?: { get(): boolean; set(on: boolean): void };
   scene: THREE.Scene;
   world: PhysicsWorld;
   stage: HTMLElement;
@@ -97,7 +103,7 @@ export interface DriveOptions {
   /** every road the traffic drives (nothing's parked on them) */
   roads: readonly Road[];
   /** the ground's height (or the sea's top) at a point */
-  floorAt: (x: number, z: number) => number;
+  floorAt: (x: number, z: number, fromY?: number) => number;
   /** the sea's level at a point (-Infinity where there's none) */
   seaAt: (x: number, z: number) => number;
   /** is (x, z) in the city (rather than the country)? */
@@ -251,6 +257,11 @@ export class Drive {
   private readonly bodies = new Map<string, THREE.BufferGeometry>();
   private readonly roadCells = new Map<string, Road[]>();
   private readonly chase: ChaseCam;
+  private readonly seatCam: SeatCam;
+  /** the view's from the driver's seat this frame; the head it's from (put out of its own sight), and its size */
+  private inSeat = false;
+  private seatWanted = false;
+  private hidden: { bone: THREE.Bone; size: number } | null = null;
   private readonly prompt = document.createElement("div");
   private readonly gauge = document.createElement("div");
   private readonly lamp: THREE.SpotLight;
@@ -331,6 +342,7 @@ export class Drive {
   constructor(private readonly o: DriveOptions) {
     this.probe = new StaticProbe(o.world);
     this.chase = new ChaseCam(o.camera);
+    this.seatCam = new SeatCam(o.camera);
     this.wheelBatch = new WheelBatch(o.scene, "driveable");
     this.shade = new GroundShade(o.scene, 24);
     CarShadows.in(o.scene).sources.add(this.cast);
@@ -508,6 +520,8 @@ export class Drive {
       if (input.padTapped("Right") || input.tapped("KeyC")) this.stalk.press(-1);
       if (input.padTapped("Down") || input.tapped("KeyX")) this.stalk.toggleHazards();
     }
+    // the view: from behind the car, or from the driver's seat
+    if (game && c && (input.padTapped("Touchpad") || input.padTapped("LB") || input.tapped("KeyV"))) this.seatView = !this.seatView;
     // the relay, in step with the lamps: a tick as they come on, a tock as they go out
     const on = !!c && this.stalk.lamps !== 0, lit = on && blinkAt(ENV.time.value) > 0.5;
     if (on && lit !== this.blinkLit) this.o.tick?.(!lit);
@@ -580,7 +594,7 @@ export class Drive {
     if (this.board) this.wish = { throttle: 0, brake: 0, steer: 0, handbrake: true };
     // (a moment's brake while getting out: the brake pedal only reverses once stopped)
     if (this.leaving && this.driven.live && Math.abs(this.driven.live.forwardSpeed) < 1.2) this.wish.brake = 0, this.wish.handbrake = true;
-    this.chase.turn(ctl.lookX, ctl.lookY, ctl.zoom);
+    if (this.inSeat) this.seatCam.turn(ctl.lookX, ctl.lookY); else this.chase.turn(ctl.lookX, ctl.lookY, ctl.zoom);
     // (getting in or out, it's between the two cameras' framing: a zoom is both's)
     if (this.board) this.o.follow.zoomBy(ctl.zoom);
     return true;
@@ -651,6 +665,7 @@ export class Drive {
       this.knock = 0;
       if (this.driven) {
         this.chase.shake(k);
+        this.seatCam.shake(k);
         const kind = impactKind(k);
         if (kind !== "touch") this.o.input.rumble(Math.min(1, k / 12), Math.min(1, k / 6), 120 + Math.min(500, k * 40));
         this.onImpact?.(k, this.driven.pos);
@@ -906,6 +921,7 @@ export class Drive {
     this.chase.loose = this.fx.heard.loose;
     this.chase.update(dt, m.position, yawOf(m.quaternion), c.live.forwardSpeed, s.chase.distance, s.chase.height,
       (from, dir, far) => this.probe.cast(from, dir, far), this.o.floorAt, s, this.boardingShot());
+    this.fromSeat(dt, c);
     // (a playtest's camera: from a point in the vehicle's own frame, looking at another)
     const shot = this.shotCam;
     if (shot) {
@@ -915,6 +931,37 @@ export class Drive {
       if (shot.fov && cam.fov !== shot.fov) { cam.fov = shot.fov; cam.updateProjectionMatrix(); }
     }
     return true;
+  }
+
+  /** Is the view driving from the driver's seat (else from behind the car)? As the player last had it. */
+  get seatView(): boolean { return this.o.seatView?.get() ?? this.seatWanted; }
+  set seatView(on: boolean) { this.seatWanted = on; this.o.seatView?.set(on); }
+
+  /** Is this frame seen from the driver's seat? */
+  get inCabin(): boolean { return this.inSeat; }
+
+  /**
+   * The view from the driver's seat, if that's the one they've chosen, over the one behind (which goes
+   * on under it, to be gone back to). From when they've sat down in it, till they rise to get out.
+   */
+  private fromSeat(dt: number, c: Car): void {
+    const { player } = this.o, head = player.character.bone("Head");
+    this.inSeat = this.seatView && !!c.rig && !!head && player.character.root.visible && (!this.board || this.sample.sit > 0.97) && !this.shotCam;
+    if (!this.inSeat || !head) { this.leaveSeat(); return; }
+    head.getWorldPosition(V);
+    // (its middle: straight up from its bone, in the car's frame)
+    V.addScaledVector(V2.set(0, 1, 0).applyQuaternion(c.mesh.quaternion), HEAD_UP * player.character.scale);
+    this.seatCam.update(dt, c.mesh.position, c.mesh.quaternion, V, c.live!.forwardSpeed, this.chase.feel);
+    // the driver's own head, out of the way of their eyes
+    this.hidden ??= { bone: head, size: head.scale.x };
+    head.scale.setScalar(1e-3);
+  }
+
+  /** Not from the seat (any more): the driver has their head back. */
+  private leaveSeat(): void {
+    this.inSeat = false;
+    this.seatCam.leave();
+    if (this.hidden) { this.hidden.bone.scale.setScalar(this.hidden.size); this.hidden = null; }
   }
 
   /** for playtests: put the camera here (the vehicle's own frame) while driving or getting in or out */
@@ -1190,6 +1237,7 @@ export class Drive {
 
   /** The vehicle let go of: nobody driving it. */
   private release(c: Car): void {
+    this.leaveSeat();
     this.driven = null;
     this.leaving = false;
     this.steerNow = 0;
@@ -1226,7 +1274,7 @@ export class Drive {
       }
     }
     // (nowhere clear: on the ground beside it anyway)
-    if (!at) { const [x, z] = exitSpots(spot, c.spec.seat[2])[0]!; at = new THREE.Vector3(x, this.o.floorAt(x, z) + 0.02, z); }
+    if (!at) { const [x, z] = exitSpots(spot, c.spec.seat[2])[0]!; at = new THREE.Vector3(x, this.o.floorAt(x, z, c.pos.y + 1) + 0.02, z); }
     for (const part of player.rag.ragdoll.parts) world.setLayer(part.body, LAYER_FOLLOW);
     player.respawn(at, yaw);
     player.character.root.position.copy(at);
@@ -1485,7 +1533,7 @@ export class Drive {
     }
     if (c !== this.driven) return;
     const up = uprightness(c.rot), depth = this.depthAt(pos.x, pos.y, pos.z);
-    const floor = this.o.floorAt(pos.x, pos.z);
+    const floor = this.o.floorAt(pos.x, pos.z, pos.y + 1);
     // where it last stood safely: on its wheels, on dry ground
     this.safe.wait -= dt;
     if (this.safe.wait <= 0 && live.grounded >= 3 && up > 0.9 && depth <= 0.05) {

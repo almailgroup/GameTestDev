@@ -12,7 +12,7 @@ import { engineNote, type EngineNote } from "./engineNote";
 /**
  * Kuwait's soundscape, in Web Audio: wind over the city's concrete and the desert's sand (and its
  * whistle over the dunes), the ring roads' distant hum, the cars going by, each its own engine and
- * tyres (CarSounds.ts), the city by day and by night, Souq Al-Mubarakiya's talk and its grill, waves
+ * tyres (CarSounds.ts), the city's hum, people talking where there's a crowd of them (on foot), Souq Al-Mubarakiya's talk and its grill, waves
  * at the Gulf Road seawall and gulls over it, birds at first light, crickets after dark, and out at
  * the winter camps a diesel generator now and then and the fire pits crackling. Then the car you
  * drive (`car`: engineNote.ts, its door, its starter; `tyres`: TyreSound.ts; `horn`), your footsteps,
@@ -21,8 +21,8 @@ import { engineNote, type EngineNote } from "./engineNote";
  * Nearly all of it is CC0 recordings (public/assets/audio, see its CREDITS.md), fetched as they're
  * first wanted (bank.ts). Where each is heard from and how loud is worked out ~15 times a second
  * (`mix.ts`, pure); each sound is panned to its side of the camera. A browser only lets sound start
- * after a tap or a key, so it waits for the first. N (or the speaker in the phone's top bar) turns it
- * off and on, kept on this device; it fades down while the game is paused and stops while the page is
+ * after a tap, a key or a controller's button, so it waits for the first (one while the game was loading will do). N (or the speaker in the phone's top bar) turns it
+ * off and on, kept on this device; it's silent while the game is paused (the menu, the map) and stops while the page is
  * hidden.
  */
 
@@ -75,12 +75,13 @@ export class Soundscape {
   indoors = 0;
   /** how far under water you are, 0 … 1: the world above goes dull and far off, and the water's heard round you */
   submerged = 0;
+  /** 0 on foot … 1 in a car: people's talk isn't heard in one, and the city only as a rumble */
+  driving = 0;
   private deep: GainNode | null = null;
   private readonly chans = new Map<keyof Mix, Chan>();
   private bank: Bank | null = null;
   /** the beds not playing yet: each sent for, and started, the first time it's to be heard */
   private readonly beds: { voice: keyof Mix; file: string; bus: GainNode; rate: number; from: number; wait: boolean }[] = [];
-  private cityNight: [GainNode, GainNode] | null = null;
   private passing: TrafficSound | null = null;
   private own: OwnCar | null = null;
   private readonly notes = new Map<string, { note: EngineNote; big: number }>();
@@ -94,6 +95,7 @@ export class Soundscape {
   private wait = 0;
   private clock = 0;
   private paused = false;
+  private nudge = 0;
   private readonly dir = new THREE.Vector3();
   /** (the hearing's own sources, in the lists `nearestOf` fills) */
   private readonly grillOut: Source[] = [this.hearing.grill];
@@ -158,6 +160,12 @@ export class Soundscape {
   update(dt: number, camera: THREE.Camera, sky: Sky, paused: boolean): void {
     this.clock += dt;
     if (paused !== this.paused) { this.paused = paused; this.settle(); }
+    // (a tap while it was still loading came before there was anything here to hear it, and a controller's buttons
+    // make no event at all: so it's looked at too, till it's playing)
+    if (this.wanted && this.ctx?.state !== "running" && (this.nudge -= dt) <= 0) {
+      this.nudge = 0.4;
+      if (navigator.userActivation?.hasBeenActive) this.start();
+    }
     if (!this.ctx || this.ctx.state !== "running") return;
     this.wait -= dt;
     if (this.wait > 0) return;
@@ -393,6 +401,7 @@ export class Soundscape {
     h.cars.energy = en;
     if (en > 0) { h.cars.x = cx / en; h.cars.z = cz / en; }
     const busy = w.bustleAt ? w.bustleAt(p.x, p.z) : Math.min(1, this.shops.at(p.x, p.z, 140) / 18);
+    h.driving = this.driving;
     h.commercial += (busy - h.commercial) * (w.bustleAt ? 0.05 : 1);
     // the souq, its grill, the camps (as the builders wrote them down)
     if (this.spotsVersion !== SOUND_SPOTS.version) {
@@ -432,11 +441,11 @@ export class Soundscape {
 
   private get wanted(): boolean { return this.on && !document.hidden; }
 
-  /** Fade to where the sound should be now: off, down while paused, or up; and stop the work while it's silent. */
+  /** Fade to where the sound should be now: silent (off, or paused) or up; and stop the work while it's silent. */
   private settle(): void {
     const ctx = this.ctx, m = this.master;
     if (!ctx || !m) return;
-    const level = this.wanted ? this.volume * (this.paused ? 0.18 : 1) : 0;
+    const level = this.wanted ? this.volume * (this.paused ? 0 : 1) : 0;
     m.gain.setTargetAtTime(level, ctx.currentTime, 0.12);
     if (!this.wanted) {
       // (once it has faded: a suspended context costs nothing)
@@ -494,12 +503,9 @@ export class Soundscape {
     // (what the cars too far off, or too many, for a voice of their own add up to)
     chan("hiss", road, { type: "bandpass", q: 0.4, lo: 420, hi: 950, trim: 0.45 });
     bed("roar", "highway", { type: "lowpass", q: 0.4, lo: 420, hi: 5000, tc: 0.4, trim: 0.9 });
-    // the city: by day and by night, one crossed into the other
-    const day = ctx.createGain(), night = ctx.createGain(), both = ctx.createGain();
-    day.connect(both); night.connect(both);
-    this.cityNight = [day, night];
-    chan("city", both, { type: "lowpass", q: 0.4, f: 9000, pan: false, tc: 0.6, trim: 1.25 });
-    this.beds.push({ voice: "city", file: "city", bus: day, rate: 1, from: 0.2, wait: true }, { voice: "city", file: "night", bus: night, rate: 1, from: 0.5, wait: true });
+    // the city's own sound (a couple of streets off it's duller; in a car no more than a rumble), and people's talk
+    bed("city", "city", { type: "lowpass", q: 0.4, lo: 380, hi: 9000, pan: false, tc: 0.6, trim: 1.25, from: 0.2 });
+    bed("talk", "night", { pan: false, tc: 0.6, from: 0.5 });
     bed("generator", "generator", { type: "lowpass", q: 0.6, lo: 350, hi: 6000, tc: 0.9, trim: 0.8 });
     // (the second alley's talk starts half way through, a shade lower, so the two never line up)
     bed("chatterA", "souq-chatter");
@@ -529,8 +535,6 @@ export class Soundscape {
     const b = this.bank!;
     for (const d of this.beds) {
       if (!d.wait || this.mix[d.voice].gain < 0.002) continue;
-      const night = this.mix.city.tone;
-      if ((d.file === "night" && night < 0.02) || (d.file === "city" && night > 0.98)) continue;
       const buf = b.ready(d.file);
       if (!buf) continue;
       d.wait = false;
@@ -546,13 +550,6 @@ export class Soundscape {
   private apply(): void {
     const ctx = this.ctx!, now = ctx.currentTime;
     this.startBeds();
-    if (this.cityNight) {
-      const a = this.mix.city.tone * Math.PI / 2;
-      this.cityNight[0].gain.setTargetAtTime(Math.cos(a), now, 0.6);
-      this.cityNight[1].gain.setTargetAtTime(Math.sin(a), now, 0.6);
-      // (among the houses it's a street or two off: duller)
-      this.chans.get("city")?.filter?.frequency.setTargetAtTime(1300 + 8000 * this.hearing.commercial, now, 0.5);
-    }
     for (const name of VOICES) {
       const ch = this.chans.get(name), v = this.mix[name];
       if (!ch) continue;

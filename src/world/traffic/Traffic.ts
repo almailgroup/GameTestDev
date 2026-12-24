@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { CrashCar, HIT, headingRot, reaction, type CarBody, type Reaction } from "./crash";
 import { rng } from "../kit/Kit";
-import { DRIFT_MOST, Drift, Driver, NEVER_SIGNALS, SIGNALS, drawDriver, hurried, laneLiked, luck } from "./drivers";
+import { DRIFT_MOST, Drift, Driver, NEVER_SIGNALS, SIGNALS, drawDriver, hurried, laneLiked, speedLiked, luck } from "./drivers";
 import type { Road } from "./roads";
 import { STOP_LINE, cycleFor, cycleLength, lightAt, phasesOf, type Cycle, type Light, type SignalPoint } from "./signals";
 import { VEHICLES, carLods, pickVariant, pickVehicle, wheelbase, type CarLods, type VehicleKind } from "./vehicles";
@@ -160,6 +160,8 @@ const HOOT_FAR = 140, HOOT_REST = 0.7;
 const ROUND_IN = 30, ROUND_SECS = 4, ROUND_BACK = 9.5;
 /** a driver hooted or flashed at keeps up with the road's speed for this long, s; the hoot reaches this far ahead, m */
 const HURRY = 12, HEARD = 40;
+/** headlamps flashed from behind are seen from further, m, and from a little to one side; one moving over for them waits this long for its gap, s, and stays over at least this long after */
+const SEEN_BEHIND = 60, YIELD_WAIT = 16, YIELD_STAY = 15;
 /** a turn's made wider, where the roads have the length for it, till it's taken at this (m/s); its curve starts and ends no further from the junction than this, and one straight on into the next road no further than that, m */
 const TURN_GOAL = 4.4, TURN_WIDE = 15, RUN_ON = 45;
 /** no turn's worth making slower than this (m/s): another lane to come out in is looked for */
@@ -494,6 +496,8 @@ class Car {
   v = 0;
   keen = 1;
   accel = 2;
+  /** the vehicle's own usual pull, m/s² (`accel`: as this driver uses it) */
+  pulls = 2;
   /** how hard it's speeding up (+) or braking now, m/s²: eased, never stepped (glide.ts); and whether that's braking in earnest (more than any ordinary stop) */
   acc = 0;
   firm = false;
@@ -898,7 +902,7 @@ const odds = (l: Link, lane: number, p: Path, other: number): number =>
   l.w * (l.straight > 0.75 ? (l.fork === 0 || lane === (l.fork > 0 ? p.lanes - 1 : 0) ? 1 : other) : l.side > 0 ? (lane === p.lanes - 1 ? 1 : other) : lane === 0 || p.len < CUT ? 1 : other);
 
 /** Does its indicator show for the lane change it's on? (Some put it on only once they're moving, a few not at all.) */
-const shows = (c: Car): boolean => c.who.signals === SIGNALS || c.sigWhy === 1 || (c.who.signals !== NEVER_SIGNALS && c.sig > 1);
+const shows = (c: Car): boolean => c.who.signals === SIGNALS || c.sigWhy === 1 || c.sigWhy === 3 || (c.who.signals !== NEVER_SIGNALS && c.sig > 1);
 
 /**
  * Is there room to move over beside another, `ds` metres on along the road (their middles; `half`: half
@@ -1489,15 +1493,18 @@ export class Traffic {
   private urge(x: number, z: number, yaw: number, flash: boolean, y: number): void {
     if (!Number.isFinite(x + z + yaw)) return;
     const hx = Math.sin(yaw), hz = Math.cos(yaw);
-    let c: Car | null = null, best = HEARD;
+    const wide = flash ? 2.3 : 1.7;
+    let c: Car | null = null, best = flash ? SEEN_BEHIND : HEARD;
     for (const o of this.cars) {
       if (!o.alive) continue;
       const rx = o.x - x, rz = o.z - z, f = rx * hx + rz * hz - o.kind.length / 2;
-      if (f <= 0 || f >= best || Math.abs(rz * hx - rx * hz) > 1.7 || Math.abs(o.y - y) > 4 || o.hx * hx + o.hz * hz < 0.85) continue;
+      if (f <= 0 || f >= best || Math.abs(rz * hx - rx * hz) > wide || Math.abs(o.y - y) > 4 || o.hx * hx + o.hz * hz < 0.85) continue;
       best = f; c = o;
     }
     // (already hurrying, or already moving over: hooting on and on makes it no quicker)
-    if (!c || c.wreck || c.held || c.turning || c.hurry > HURRY - 3) return;
+    if (!c || c.wreck || c.held || c.turning) return;
+    if (flash) this.yieldTo(c);
+    if (c.hurry > HURRY - 3) return;
     const p = c.path!;
     if (flash && p.lanes < 2) return;
     // (only one that's dawdling with nothing in its way)
@@ -1508,6 +1515,22 @@ export class Traffic {
     if (c.sig === 0 && c.su >= 1 && !c.kerb && c.kind.width >= 1 && c.lane + 1 < p.lanes && c.need < 0 && !c.u && !c.want) {
       c.sig = 1; c.sigT = 0; c.sigLane = c.lane + 1; c.sigWhy = 3; c.sigInd = -1;
     }
+  }
+
+  /**
+   * Flashed at from behind: out of the way, whatever it's doing there and however fast. The next lane
+   * out; from the outermost, the one inside it. The indicator goes on at once, whoever's driving
+   * (`shows`), and it crosses once it's shown long enough and there's a gap (`lanes`).
+   */
+  private yieldTo(c: Car): void {
+    const p = c.path!;
+    // (waiting at a light or in the queue for it, there's nowhere to go)
+    if (p.lanes < 2 || c.su < 1 || c.kerb || c.halt || c.u || c.want || c.kind.width < 1 || c.v < 2 || this.redIn(c) < 40) return;
+    // (over already, or on its way; one only thinking of the other side of its lane goes this way instead)
+    if (c.sig > 1 || (c.sig === 1 && c.sigWhy !== 0)) return;
+    const out = c.lane + 1 < p.lanes, to = out ? c.lane + 1 : c.lane - 1;
+    c.sig = 1; c.sigT = 0; c.sigLane = to; c.sigWhy = 3; c.sigInd = out ? -1 : 1;
+    c.fancy = -1;
   }
 
   /**
@@ -1790,9 +1813,13 @@ export class Traffic {
     const hold = c.link !== null && c.fit !== null ? c.fit.hold : 0;
     c.left = toTurn - hold;
 
+    // (how hard they pull away is their own on the open road; through a junction, or where roads run together, everybody takes it much alike)
+    c.accel = c.pulls * (c.turning || (c.link !== null && toEnd < 45) ? 0.74 + who.bold * 0.5 : who.pull);
+
     // how fast it would go with nothing in the way (hooted at, no slower than the road allows): slower into a turn
-    // (held only roughly: up and down by a couple of km/h in a hundred, over half a minute; slower with a phone in their hand)
-    let v0 = Math.max(1, p.road.speed * (c.hurry > 0 ? Math.max(1, kind.speed * c.keen) : kind.speed * c.keen) * (1 + 0.022 * c.pace.on(dt / 11, who) - (c.busy > 0 ? 0.06 : 0)));
+    // (each their own on a highway and in town; held only roughly: up and down by a few km/h in a hundred, over half a minute; slower with a phone in their hand)
+    c.keen = speedLiked(who, p.road.kind);
+    let v0 = Math.max(1, p.road.speed * (c.hurry > 0 ? Math.max(1, kind.speed * c.keen) : kind.speed * c.keen) * (1 + who.steady * c.pace.on(dt / 11, who) - (c.busy > 0 ? 0.06 : 0)));
     if (c.hurry > 0) c.hurry -= dt;
     if (c.busy > 0) c.busy -= dt;
     // (a speed camera ahead: down to the limit by the time it can see them)
@@ -2416,11 +2443,11 @@ export class Traffic {
       if (to >= p.lanes || to === c.lane || c.u || c.want || (c.sigWhy === 2 ? c.need < 0 : link !== null && (link.straight <= 0.75 || link.fork !== 0) && toTurn < 50)) { c.sig = 0; return; }
       // (it hasn't got over in time for its turn)
       if (c.sigWhy === 2 && toTurn <= 25 && !c.turning) { c.sig = 0; this.goOn(c); return; }
-      if (c.turning || c.sigT < c.who.notice) return;
+      if (c.turning || c.sigT < (c.sigWhy === 3 ? Math.max(1.6, c.who.notice) : c.who.notice)) return;
       // the mirror once more: a gap in that lane, and room ahead to swing out
       if (this.clearLane(c, to, false) && standing > 0.8 + 0.62 * laneRun(c.v, p.laneW) && this.redIn(c) > laneRun(c.v, p.laneW) + 1) {
         // (a gap they could have taken: some dither, and let it go by)
-        if (c.sigWhy !== 1 && luck(c.who) < c.who.dither) { c.sigT = c.who.notice - 0.8 - luck(c.who); return; }
+        if (c.sigWhy !== 1 && c.sigWhy !== 3 && luck(c.who) < c.who.dither) { c.sigT = c.who.notice - 0.8 - luck(c.who); return; }
         const mid = p.offset(c.dir, to);
         c.sigLane = c.lane;
         c.lane = to;
@@ -2428,11 +2455,15 @@ export class Traffic {
         aim(c, 0);
         span(c, mid);
         c.sig = 2; c.sigT = 0;
+        if (c.sigWhy === 3) { c.cool = Math.max(c.cool, YIELD_STAY); c.stuck = 0; }
         c.waver = c.sigWhy === 0 && luck(c.who) < c.who.dither * 0.35;
         if (link) this.foresee(c, link);
-      } else if (c.sigT > (c.sigWhy === 1 ? 40 : c.sigWhy === 2 ? 15 : 7)) { c.sig = 0; c.stuck = 0; }
+      } else if (c.sigT > (c.sigWhy === 1 ? 40 : c.sigWhy === 2 ? 15 : c.sigWhy === 3 ? YIELD_WAIT : 7)) { c.sig = 0; c.stuck = 0; }
       // (it has to get over, and there's no gap in that lane: somebody in it lets it in)
-      else if ((c.sigWhy === 1 || c.sigWhy === 2) && c.sigT > 2.5 && c.v < 8 && ((this.step + c.uid) & 31) === 0) this.ask(c, to);
+      else if (c.sigWhy === 3 && c.sigT > 5 && c.lane > 0 && c.lane + 1 < p.lanes && this.clearLane(c, 2 * c.lane - to, false)) {
+        // (making way, and it's the other side that's free: the indicator over to that one, and shown as long)
+        c.sigLane = 2 * c.lane - to; c.sigInd = c.sigInd > 0 ? -1 : 1; c.sigT = 0;
+      } else if (c.sigWhy !== 0 && c.sigT > 2.5 && (c.v < 8 || c.sigWhy === 3) && ((this.step + c.uid) & 31) === 0) this.ask(c, to);
       return;
     }
     if (c.sig === 2) {
@@ -2482,7 +2513,9 @@ export class Traffic {
    * be, which is what makes a driver give the move up.)
    */
   private clearLane(c: Car, lane: number, tight: boolean): boolean {
-    const p = c.path!, lat = p.offset(c.dir, lane), h = c.kind.width / 2 + 0.2, k = c.who.nerve;
+    const p = c.path!, lat = p.offset(c.dir, lane), h = c.kind.width / 2 + 0.2;
+    // (making way for somebody flashing at them, they take a smaller gap the longer they've waited for one)
+    const k = c.who.nerve * (c.sig === 1 && c.sigWhy === 3 ? Math.max(0.5, 1 - 0.07 * c.sigT) : 1);
     for (const o of p.cars) {
       if (o === c || o.dir !== c.dir || o.lo > lat + h || o.hi < lat - h) continue;
       if (!roomBy(c, (o.s - c.s) * c.dir, (c.kind.length + o.kind.length) / 2, o.v, o.lets === c ? k * 0.4 : k, tight, p.laneW)) return false;
@@ -3360,7 +3393,7 @@ export class Traffic {
     const uid = this.serial + 1, who = drawDriver(this.draft, this.seed, uid, kind.category);
     const like = rnd(), lane = slow ? p.lanes - 1 : laneLiked(who, p.lanes, like);
     let dir = p.twoWay && rnd() < 0.5 ? -1 : 1;
-    const keen = who.keen, toss = rnd(), patience = 6.5 - who.bold * 3.8, phase = rnd() * 6.28, stopIn = 60 + rnd() * 300;
+    const keen = speedLiked(who, p.road.kind), toss = rnd(), patience = 6.5 - who.bold * 3.8, phase = rnd() * 6.28, stopIn = 60 + rnd() * 300;
     const seg = pose(p, s, 0, 0);
     // (mostly heading the player's way, so the roads near them stay busy)
     if (p.twoWay && toss < 0.5 && (OTX * (fx - OX) + OTZ * (fz - OZ)) * dir < 0) dir = -dir;
@@ -3406,7 +3439,8 @@ export class Traffic {
     c.path = p; c.dir = dir; c.lane = lane; c.s = s; c.seg = seg; c.lat = lat;
     span(c, lat);
     c.keen = keen;
-    c.accel = (kind.speed < 0.75 ? 1.1 : kind.width < 1 ? 2.6 : 2) * (0.74 + c.who.bold * 0.5);
+    c.pulls = kind.speed < 0.75 ? 1.1 : kind.width < 1 ? 2.6 : 2;
+    c.accel = c.pulls * c.who.pull;
     c.v = Math.min(v0 * 0.9, Math.sqrt(aheadV * aheadV + 2 * BRAKE * Math.max(0, Math.min(ahead, 1e4) - 4)));
     // (and not flat out at a red light)
     const st = p.stops[dir > 0 ? 1 : 0];

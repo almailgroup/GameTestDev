@@ -16,7 +16,7 @@ synthesised in `src/engine/audio`.
 | `steps` | footsteps on paving and on sand | "Footsteps on concrete" (<https://freesound.org/s/459964/>) by florianreichelt; "Footsteps_Mountain_Boots_Wet_Sand_Sequence_Mono.wav by Nox" (<https://freesound.org/s/564893/>) by Nox_Sound |
 | `water` | a splash, strokes, under water | "Water Splash" (<https://freesound.org/s/434978/>) by felix.blume; "POOL SWIMMING R-L" (<https://freesound.org/s/530158/>) by tbsounddesigns; "Underwater Ambience" (<https://freesound.org/s/504641/>) by Fission9 |
 | `city` | a busy street by day | "traffic medium Middle East busy street near market throaty" (<https://freesound.org/s/407334/>) by kyles |
-| `night` | a street late at night | "Late Night Street Ambience Conversations and City Atmosphe" (<https://freesound.org/s/823212/>) by sounds_from_palestine |
+| `night` | people talking in a street (where there's a crowd) | "Late Night Street Ambience Conversations and City Atmosphe" (<https://freesound.org/s/823212/>) by sounds_from_palestine |
 | `waves` | the sea at the shore | "Calm ocean waves" (<https://freesound.org/s/578524/>) by SamsterBirdies |
 | `gulls` | gulls | "Harbour_Seagulls_Day_2.WAV" (<https://freesound.org/s/328807/>) by ivolipa |
 | `birds` | birds at dawn | "200530 Late spring, lapping water, evening urban birdsong," (<https://freesound.org/s/567909/>) by TRP |

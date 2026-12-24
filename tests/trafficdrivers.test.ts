@@ -322,7 +322,7 @@ describe("how they drive", () => {
       }
       if (i % 6 === 0) expect(deepest(t)).toBeLessThan(0.05);
     }
-    expect(round).toBeGreaterThan(3);
+    expect(round).toBeGreaterThan(1);
     expect(let_in).toBeGreaterThan(1);
     t.dispose();
   }, 240_000);

@@ -39,6 +39,8 @@ export interface Hearing {
   sea: Source;
   /** how commercial it is round here, 0 … 1 (cafés, shops, co-ops, queues) */
   commercial: number;
+  /** 0 on foot … 1 in a car: nobody's talk is heard in one */
+  driving: number;
   /** the souq's two nearest alleys, its grill, the nearest camp's fire pit and generator (`gen` numbers that one) */
   chatter: [Source, Source];
   grill: Source;
@@ -58,8 +60,10 @@ export interface Mix {
   roar: Voice;
   /** the tyres of the cars going by close */
   hiss: Voice;
-  /** the city's own sound, loudest at night along the commercial strips, far off and dull among the houses (tone: 0 by day … 1 at night) */
+  /** the city's own sound, loudest at night along the commercial strips, far off and dull among the houses (tone: how clear it is: only its low rumble in a car) */
   city: Voice;
+  /** people talking round about: on foot, where there's a crowd of them */
+  talk: Voice;
   /** Souq Al-Mubarakiya: talk in two alleys at once, the grill sizzling */
   chatterA: Voice;
   chatterB: Voice;
@@ -75,18 +79,18 @@ export interface Mix {
   crickets: Voice;
 }
 
-export const VOICES = ["wind", "whistle", "roar", "hiss", "city", "chatterA", "chatterB", "grill", "waves", "generator", "fire", "birds", "gulls", "crickets"] as const satisfies readonly (keyof Mix)[];
+export const VOICES = ["wind", "whistle", "roar", "hiss", "city", "talk", "chatterA", "chatterB", "grill", "waves", "generator", "fire", "birds", "gulls", "crickets"] as const satisfies readonly (keyof Mix)[];
 
 export function emptyMix(): Mix {
   const v = (): Voice => ({ gain: 0, pan: 0, tone: 0 });
-  return { wind: v(), whistle: v(), roar: v(), hiss: v(), city: v(), chatterA: v(), chatterB: v(), grill: v(), waves: v(), generator: v(), fire: v(), birds: v(), gulls: v(), crickets: v() };
+  return { wind: v(), whistle: v(), roar: v(), hiss: v(), city: v(), talk: v(), chatterA: v(), chatterB: v(), grill: v(), waves: v(), generator: v(), fire: v(), birds: v(), gulls: v(), crickets: v() };
 }
 
 export function emptyHearing(): Hearing {
   const s = (): Source => ({ d: Infinity, x: 0, z: 0 });
   return {
     hour: 12, t: 0, wind: 16, windX: 1, windZ: 0, dust: 0, urban: 1, alt: 1.7, lx: 0, lz: 0, fx: 0, fz: -1,
-    highway: s(), main: s(), cars: { energy: 0, x: 0, z: 0 }, sea: s(), commercial: 0,
+    highway: s(), main: s(), cars: { energy: 0, x: 0, z: 0 }, sea: s(), commercial: 0, driving: 0,
     chatter: [s(), s()], grill: s(), fire: s(), generator: s(), gen: 0,
   };
 }
@@ -177,6 +181,9 @@ export function gust(t: number): number {
 
 // ---- the mix -----------------------------------------------------------------------------------
 
+/** how busy with people it must be before they're heard talking (`commercial`), and when it's a full crowd */
+const CROWD = { from: 0.4, full: 0.95 };
+
 /** The mix for what's heard (written into `out`, which is returned: nothing is made anew). */
 export function mixAt(h: Hearing, out: Mix): Mix {
   const hour = h.hour, desert = 1 - clamp01(h.urban);
@@ -202,10 +209,13 @@ export function mixAt(h: Hearing, out: Mix): Mix {
 
   // the city's hum: down before dawn; at night strongest where the cafés and shops are
   const city = 0.55 * daily(DAY.cityBase, hour) + 0.75 * clamp01(h.commercial) * daily(DAY.strips, hour);
-  set(out.city, 0.3 * clamp01(h.urban) * farGround * clamp01(city), 0, hour < 12 ? 1 - smoothstep(hour, 4.3, 6) : smoothstep(hour, 18, 20.5));
+  const afoot = 1 - clamp01(h.driving), shops = clamp01(h.commercial);
+  set(out.city, 0.3 * clamp01(h.urban) * farGround * clamp01(city) * (0.45 + 0.55 * afoot), 0, afoot * (0.12 + 0.88 * shops));
+  // people's talk: a crowd's, not a passer-by's, and never from in a car
+  set(out.talk, 0.34 * afoot * nearGround * smoothstep(shops, CROWD.from, CROWD.full), 0, 0);
 
   // the souq: two alleys talking at once, the grill
-  const souq = daily(DAY.souq, hour) * nearGround;
+  const souq = daily(DAY.souq, hour) * nearGround * afoot;
   const a = h.chatter[0], b = h.chatter[1];
   set(out.chatterA, 0.8 * souq * falloff(a.d, 12, 230), panOf(h, a.x, a.z), 0);
   set(out.chatterB, 0.65 * souq * falloff(b.d, 12, 230), panOf(h, b.x, b.z), 0);
@@ -222,7 +232,7 @@ export function mixAt(h: Hearing, out: Mix): Mix {
   set(out.fire, 0.75 * daily(DAY.fire, hour) * falloff(h.fire.d, 6, 75) * nearGround, panOf(h, h.fire.x, h.fire.z), 0);
 
   // the animals: quiet in a strong wind, and under a busy street's noise
-  const calm = 1 - 0.8 * smoothstep(windN, 0.35, 0.9), shops = clamp01(h.commercial);
+  const calm = 1 - 0.8 * smoothstep(windN, 0.35, 0.9);
   set(out.birds, onSea ? 0 : 0.26 * daily(DAY.birds, hour) * calm * nearGround * clamp01(h.urban * 1.2) * (1 - 0.6 * shops), 0, 0);
   set(out.gulls, 0.34 * daily(DAY.gulls, hour) * calm * (1 - smoothstep(h.alt, 80, 400)) * (onSea ? 1 - smoothstep(-sd, 150, 1500) : 1 - smoothstep(sd, 40, 260)), onSea ? 0 : panOf(h, h.sea.x, h.sea.z, 0.4), 0);
   set(out.crickets, onSea ? 0 : 0.2 * daily(DAY.crickets, hour) * calm * nearGround * (1 - 0.75 * clamp01(h.urban) * (0.4 + 0.6 * shops)), 0, 0);

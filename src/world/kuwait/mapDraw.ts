@@ -133,6 +133,16 @@ export function youArrow(g: CanvasRenderingContext2D, x: number, y: number, turn
   g.restore();
 }
 
+/** A view's spot, and which way it looks: a wedge of light `R` long towards `a` */
+export function viewSpot(g: CanvasRenderingContext2D, x: number, y: number, a: number, R: number): void {
+  const glow = g.createRadialGradient(x, y, 4, x, y, R);
+  glow.addColorStop(0, "rgba(47,125,246,0.6)"); glow.addColorStop(1, "rgba(47,125,246,0)");
+  g.fillStyle = glow;
+  g.beginPath(); g.moveTo(x, y); g.arc(x, y, R, a - 0.45, a + 0.45); g.closePath(); g.fill();
+  g.fillStyle = "#2f7df6"; g.strokeStyle = "#fff"; g.lineWidth = 2.5;
+  g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2); g.fill(); g.stroke();
+}
+
 /** Where you're going: a gold pin standing on the spot. */
 export function destPin(g: CanvasRenderingContext2D, x: number, y: number): void {
   g.save();

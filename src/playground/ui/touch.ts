@@ -169,6 +169,7 @@ const TOP: { label: string; title: string; key: string; modes: Mode[] }[] = [
   { label: "Map", title: "Map of Kuwait", key: "Tab", modes: ["walk", "drive", "map"] },
   { label: "Phone", title: "Phone", key: "KeyM", modes: ["walk", "phone"] },
   { label: "Car", title: "Bring a vehicle", key: "KeyB", modes: ["walk"] },
+  { label: "View", title: "From the driver's seat, or behind the car", key: "KeyV", modes: ["drive"] },
   { label: "Fly", title: "Hover over the map", key: "KeyO", modes: ["walk", "drive", "hover"] },
   { label: "Photo", title: "Photo mode", key: "KeyK", modes: ["walk", "drive", "photo"] },
   { label: "Menu", title: "Menu", key: "KeyP", modes: ["walk", "drive"] },

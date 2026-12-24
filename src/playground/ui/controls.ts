@@ -46,6 +46,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["Z"], "Left turn signal"],
       [["C"], "Right turn signal"],
       [["X"], "Hazard lights"],
+      [["V"], "View from the driver's seat, or behind the car"],
       [["Drag"], "Look round"],
       [["Scroll"], "Camera nearer or further"],
     ] },
@@ -99,6 +100,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["←"], "Left turn signal"],
       [["→"], "Right turn signal"],
       [["↓"], "Hazard lights"],
+      [["Touchpad", "LB"], "View from the driver's seat, or behind the car"],
     ] },
     { title: "Anywhere", controls: [[["Menu"], "Menu: settings, viewpoints, controls"], [["View"], "Map"]] },
     { title: "Map", controls: map("controller") },
@@ -129,6 +131,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["Brake"], "Brake; stopped, reverse"],
       [["Handbrake"], "Handbrake"],
       [["Get out"], "Get out"],
+      [["View"], "From the driver's seat, or behind the car"],
       [["Right side"], "Drag to look round"],
     ] },
     { title: "Along the top", controls: [

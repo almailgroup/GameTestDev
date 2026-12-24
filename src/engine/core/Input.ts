@@ -54,6 +54,8 @@ export interface MenuNav extends Nav { page: -1 | 0 | 1; sideways: boolean }
 export const PAD = {
   A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, View: 8, Menu: 9, LS: 10, RS: 11,
   Up: 12, Down: 13, Left: 14, Right: 15,
+  /** a PlayStation controller's touchpad, pressed (an Xbox one has none) */
+  Touchpad: 17,
 } as const;
 export type PadButton = keyof typeof PAD;
 

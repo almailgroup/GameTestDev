@@ -75,6 +75,20 @@ describe("the mix", () => {
     expect(mix(quiet({ hour: 22, commercial: 1, urban: 0 })).city.gain).toBe(0);
   });
 
+  it("has people talking only on foot, in a crowd: never in a car, whatever the hour", () => {
+    for (const hour of [9, 14, 20, 23]) {
+      const h = { hour, chatter: [at(10), at(20)] as [ReturnType<typeof at>, ReturnType<typeof at>] };
+      expect(mix(quiet({ ...h, commercial: 1 })).talk.gain).toBeGreaterThan(0.2);
+      // (two or three passers-by aren't a crowd)
+      expect(mix(quiet({ ...h, commercial: 0.25 })).talk.gain).toBe(0);
+      const car = mix(quiet({ ...h, commercial: 1, driving: 1 }));
+      for (const v of ["talk", "chatterA", "chatterB"] as const) expect(car[v].gain, v).toBe(0);
+      // and the city's no more than a low rumble
+      expect(car.city.tone).toBe(0);
+      expect(car.city.gain).toBeLessThan(mix(quiet({ ...h, commercial: 1 })).city.gain * 0.5);
+    }
+  });
+
   it("hums with the ring roads at rush hour, less in the midday lull, and from their side", () => {
     const road = (hour: number, d: number) => mix(quiet({ hour, highway: at(d, d, 0) })).roar;
     expect(road(7.3, 100).gain).toBeGreaterThan(road(11.5, 100).gain * 2);
@@ -199,11 +213,5 @@ describe("the animals", () => {
     expect(at0(9, { sea: at(20) }).gulls.gain).toBeGreaterThan(0.1);
     expect(at0(9, { sea: at(600) }).gulls.gain).toBe(0);
     expect(at0(23, { sea: at(20) }).gulls.gain).toBe(0);
-  });
-  it("goes from the day's street to the night's over the evening", () => {
-    expect(at0(13).city.tone).toBe(0);
-    expect(at0(22).city.tone).toBe(1);
-    expect(at0(19.2).city.tone).toBeGreaterThan(0.2);
-    expect(at0(3).city.tone).toBe(1);
   });
 });

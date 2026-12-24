@@ -4,9 +4,9 @@ import type { Device } from "../../engine/core/Input";
 import { padIconFor, padKind, type PadKind } from "../../playground/ui/padIcons";
 import { isArabic, mapShows, nameKey, type LabelBox, type PlaceName, type Tier } from "../real/places";
 import type { KuwaitMap, Place } from "./KuwaitMap";
-import { borders, compass, countryName, credit, destPin, isSea, MAP, rgb, scaleBar, seaName, youArrow } from "./mapDraw";
+import { borders, compass, countryName, credit, destPin, isSea, MAP, rgb, scaleBar, seaName, viewSpot, youArrow } from "./mapDraw";
 import { MapGround, type Bound } from "./mapGround";
-import { findSea, landIn, seaFits, type SeaSpot, type SeaView } from "./mapSea";
+import { SEA_TILT, seaSize } from "./mapSea";
 import { artFor } from "./mapIconArt";
 import { drawPlaceIcon, iconKinds } from "./mapIcons";
 import { besideYou, GROUPS, groupOf, iconReach, layout, placeMark, type MapMark, type MarkIn, type NameIn } from "./mapMarks";
@@ -152,6 +152,8 @@ export class MapScreen {
   private cx = 0;
   private cz = 0;
   private scale = 6;
+  /** the size of the picture being drawn, when it's another canvas' (drawInto) */
+  private size: [number, number] | null = null;
   private drag: { x: number; y: number; moved: boolean } | null = null;
   /** the place picked: its number in the list (`map.info.places`), −1 for none. Its card shows */
   picked = -1;
@@ -184,11 +186,6 @@ export class MapScreen {
   private readonly mid = { x: 0, y: 0 };
   /** how much of the canvas is clear, across and down */
   private room: [number, number] = [0, 0];
-  /** the sea, for its name: outside the land's outline as it's drawn (the grid's heights miss a new quay), or by the heights where there's none */
-  private water: (x: number, z: number) => boolean = (x, z) => this.map.coastAt(x, z) < -3;
-  /** where the sea's name was written last (kept while it's all in sight), and the view it had no water in */
-  private sea: SeaSpot | null = null;
-  private seaDry: { cx: number; cz: number; scale: number; key: string } | null = null;
   /** the landmarks standing a little aside of their places, and how far (px) */
   private aside = new Map<MapMark, [number, number]>();
   /** the game's input, while the map's open: what's held as it shuts isn't the game's */
@@ -249,8 +246,6 @@ export class MapScreen {
         path.closePath();
       }
       this.landPath = path;
-      const land = landIn([...opts.land.rings, ...opts.land.holes]);
-      this.water = (x, z) => !land(x, z);
     }
     if (opts.green) {
       const rings = (l: readonly (readonly number[])[]) => { const path = new Path2D(); for (const r of l) { for (let k = 0; k < r.length; k += 2) if (k) path.lineTo(r[k]!, r[k + 1]!); else path.moveTo(r[k]!, r[k + 1]!); path.closePath(); } return path; };
@@ -687,7 +682,6 @@ export class MapScreen {
     this.el.classList.toggle("show", open);
     document.body.classList.toggle("map-open", open);
     this.aside.clear();
-    this.sea = this.seaDry = null;
     // (shut: nothing kept, nothing waiting; what's still pushed or pulled was the map's, not the game's, unless it was the game's before)
     if (!open) {
       this.from?.spend(this.stale.move ? [] : ["LS", "RS"], this.stale.zoom ? [] : ["LT", "RT"]);
@@ -1120,11 +1114,14 @@ export class MapScreen {
   }
 
   private toScreen(x: number, z: number): [number, number] {
-    return [this.canvas.width / 2 / devicePixelRatio + (x - this.cx) / this.scale, this.canvas.height / 2 / devicePixelRatio + (z - this.cz) / this.scale];
+    const [W, H] = this.size ?? this.ownSize();
+    return [W / 2 + (x - this.cx) / this.scale, H / 2 + (z - this.cz) / this.scale];
   }
   private toWorld(sx: number, sy: number): [number, number] {
-    return [this.cx + (sx - this.canvas.width / 2 / devicePixelRatio) * this.scale, this.cz + (sy - this.canvas.height / 2 / devicePixelRatio) * this.scale];
+    const [W, H] = this.size ?? this.ownSize();
+    return [this.cx + (sx - W / 2) * this.scale, this.cz + (sy - H / 2) * this.scale];
   }
+  private ownSize(): [number, number] { return [this.canvas.width / devicePixelRatio, this.canvas.height / devicePixelRatio]; }
 
   /** the middle of what's clear, in the world: under the crosshair */
   private middle(): [number, number] { return [this.cx + this.mid.x * this.scale, this.cz + this.mid.y * this.scale]; }
@@ -1326,25 +1323,14 @@ export class MapScreen {
     return c;
   }
 
-  /**
-   * The sea's name, whole and on the water, clear of the panels (mapSea.ts), and the boxes it
-   * covers. It stays where it is on the sea while all of it is in sight; looked for afresh when it
-   * isn't, or the zoom has changed a good deal.
-   */
-  private drawSea(g: Ctx, l: { name: string; x: number; z: number; west?: number }, W: number, H: number, area: LabelBox, taken: readonly LabelBox[]): LabelBox[] {
-    // (the islands' icons, and the causeway's)
-    const icons: LabelBox[] = [];
-    for (const { mark: m } of this.marks) if (m.rank === 0) { const [x, y] = this.toScreen(m.x, m.z); if (x > -40 && y > -40 && x < W + 40 && y < H + 40) icons.push({ x0: x - 19, y0: y - 19, x1: x + 19, y1: y + 19 }); }
-    const v: SeaView = { cx: this.cx, cz: this.cz, scale: this.scale, W, H, area, off: taken, icons, water: this.water };
-    let s = this.sea;
-    if (!s || Math.abs(Math.log(s.scale / this.scale)) > 0.5 || !seaFits(l.name, s, v, undefined, l.west)) {
-      // (no water in this view a moment ago: not looked for again until it's another view)
-      const d = this.seaDry, key = `${area.x0}|${area.x1}|${area.y1}`;
-      if (d && d.key === key && Math.abs(Math.log(d.scale / this.scale)) < 0.06 && Math.hypot(d.cx - this.cx, d.cz - this.cz) < 24 * this.scale) return [];
-      this.sea = s = findSea(l.name, l, v);
-      this.seaDry = s ? null : { cx: this.cx, cz: this.cz, scale: this.scale, key };
-    }
-    return s ? seaName(g, l.name, ...this.toScreen(s.x, s.z), s.size, s.tilt, s.stacked) : [];
+  /** The sea's name, painted on the water: always at its own spot, as big as the zoom makes it (mapSea.ts). */
+  private drawSea(g: Ctx, l: { name: string; x: number; z: number }): void {
+    const { size, alpha } = seaSize(this.scale, this.map.info.shrink);
+    if (alpha <= 0) return;
+    g.save();
+    g.globalAlpha = alpha;
+    seaName(g, l.name, ...this.toScreen(l.x, l.z), size, SEA_TILT);
+    g.restore();
   }
 
   draw(): void {
@@ -1379,7 +1365,7 @@ export class MapScreen {
     const card: LabelBox | null = touch && this.subject() ? { x0: 0, y0: 0, x1: this.pop.offsetLeft + this.cardSize[0] + 6, y1: this.pop.offsetTop + this.cardSize[1] + 6 } : null;
     // country and sea names
     for (const l of i.labels) {
-      if (isSea(l.name)) { taken.push(...this.drawSea(g, l, W, H, { x0: 6, y0: 6, x1: edge - 6, y1: foot - 6 }, [...taken, ...corners, ...(card ? [card] : [])])); continue; }
+      if (isSea(l.name)) { this.drawSea(g, l); continue; }
       const [sx, sy] = this.toScreen(l.x, l.z);
       if (sx < -400 || sx > W + 400 || sy < -200 || sy > H + 200) continue;
       // (not half under the scale bar)
@@ -1408,6 +1394,38 @@ export class MapScreen {
     this.drawChrome(g, edge);
     // (the rest of the ground is painted between frames)
     if (this.open && this.ground.busy) this.wake();
+  }
+
+  /**
+   * The same map, drawn once into another canvas (its size set already, `dpr` its pixels to one of
+   * the page's): the country round `at`, `scale` metres a pixel, with its ground, roads, names and
+   * icons as here, and you, or a view's spot and which way it looks. This screen's own view is left as
+   * it was.
+   */
+  drawInto(c: HTMLCanvasElement, at: { x: number; z: number; heading: number; view: boolean }, dpr: number, scale: number): void {
+    const g = c.getContext("2d")! as Ctx, W = c.width / dpr, H = c.height / dpr;
+    const was = { cx: this.cx, cz: this.cz, scale: this.scale, size: this.size, cross: this.cross, picked: this.picked, spot: this.spot, group: this.group, hits: this.hits, icons: this.icons, aside: this.aside, you: this.you };
+    Object.assign(this, { cx: at.x, cz: at.z, scale, size: [W, H], cross: false, picked: -1, spot: null, group: "", aside: new Map() });
+    if (!at.view) this.you = { x: at.x, z: at.z, heading: at.heading };
+    try {
+      const v: MapView = { cx: at.x, cz: at.z, scale, W, H, dpr }, parts = this.paintGround(g, v);
+      while (!parts.next().done);
+      this.drawWay(g, W, H, dpr);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const you: [number, number] = [W / 2, H / 2], taken: LabelBox[] = [];
+      if (this.opts.credit) taken.push({ x0: W - 196, y0: H - 26, x1: W, y1: H });
+      for (const l of this.map.info.labels) if (isSea(l.name)) this.drawSea(g, l);
+      const dest = this.dest ? this.pinAt(this.dest) : null;
+      if (dest) taken.push({ x0: dest[0] - 11, y0: dest[1] - 30, x1: dest[0] + 11, y1: dest[1] + 4 });
+      this.drawLabels(g, W, H, taken, you);
+      taken.push({ x0: you[0] - 19, y0: you[1] - 19, x1: you[0] + 19, y1: you[1] + 19 });
+      this.opts.labels?.(g, (x, z) => this.toScreen(x, z), scale, v, taken);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (dest) destPin(g, dest[0], dest[1]);
+      if (at.view) viewSpot(g, you[0], you[1], Math.PI / 2 - at.heading, Math.min(W, H) * 0.32);
+      else youArrow(g, you[0], you[1], Math.PI - at.heading);
+      if (this.opts.credit) credit(g, this.opts.credit, W - 10, H - 14);
+    } finally { Object.assign(this, was); }
   }
 
   /** what the list covers of the picture's right and bottom, told to the styles (only when it's changed) */

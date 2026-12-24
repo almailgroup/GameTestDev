@@ -15,6 +15,7 @@ import { carLods, type CarLods, type VehicleKind } from "../../world/traffic/veh
 import { trafficPlate, type PlateNo } from "../../world/traffic/plates";
 import { CarShadows } from "../../world/traffic/carShadows";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
+import { nearIn, soonNear } from "../../world/traffic/modelCars";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Driving } from "./DriverBody";
 
 /**
@@ -42,9 +43,17 @@ import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Drivin
 
 /** how many rigs at most, and how near the camera they're made and let go, m: a desktop's, a phone's */
 export const RIGS = {
-  desktop: { max: 8, near: 48, out: 58 },
-  phone: { max: 4, near: 30, out: 38 },
+  desktop: { max: 12, near: 62, out: 74 },
+  phone: { max: 5, near: 38, out: 46 },
 };
+/**
+ * How far off a car's model is asked for, m, and how many different ones at a time: its file's here,
+ * and what's worked out from it done, before the car's near enough to be drawn so. (Asked for only
+ * then, most had driven past by the time it came.)
+ */
+export const AHEAD = { desktop: { reach: 170, models: 8 }, phone: { reach: 110, models: 4 } };
+/** how often it looks further off for those, s; and a rig whose file wasn't in is tried again this soon, s */
+const LOOK_AHEAD = 0.4, AGAIN = 0.2;
 
 /** the traffic's kinds that are drawn as rigs: the driveable ones whose model has a driver's door that opens */
 const rigged = (k: VehicleKind) => k.model.door && isDriveable(k.name);
@@ -203,6 +212,7 @@ export class TrafficCabs implements Jacker {
   private readonly limits: { max: number; near: number; out: number };
   private readonly eye = new THREE.Vector3();
   private clock = 0;
+  private lookedAt = 0;
   private frame = 0;
   /** the time between frames, smoothed, s (how much the wheels blur), and the blurred ones */
   private frameMean = 1 / 60;
@@ -244,6 +254,8 @@ export class TrafficCabs implements Jacker {
     const traffic = this.o.traffic, eye = this.eye.copy(camera.position), L = this.limits;
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    // (before the list below is asked for: `near` uses the same one again)
+    this.askAhead(eye);
     // who's near enough
     const seen = traffic.near(eye.x, eye.z, L.out + 5);
     const cands: RigPick[] = [];
@@ -278,6 +290,19 @@ export class TrafficCabs implements Jacker {
     for (const e of this.evictions.slice()) this.evict(e, dt);
     this.rims.end();
     this.ms = performance.now() - t0;
+  }
+
+  /** The models of the cars further off, on their way: the nearest's first, those in front counted nearer than those behind. */
+  private askAhead(eye: THREE.Vector3): void {
+    if (this.clock < this.lookedAt) return;
+    this.lookedAt = this.clock + LOOK_AHEAD;
+    const A = this.o.phone ? AHEAD.phone : AHEAD.desktop, by = new Map<string, number>(), e = M.elements;
+    for (const s of this.o.traffic.near(eye.x, eye.z, A.reach)) {
+      if (!rigged(s.kind)) continue;
+      const dx = s.x - eye.x, dz = s.z - eye.z, behind = e[3]! * dx + e[11]! * dz < 0, d = Math.hypot(dx, dz) * (behind ? 1.8 : 1);
+      if (d < (by.get(s.kind.name) ?? Infinity)) by.set(s.kind.name, d);
+    }
+    for (const [name] of [...by].sort((a, b) => a[1] - b[1]).slice(0, A.models)) soonNear(name);
   }
 
   // ---- taking one ------------------------------------------------------------------------------
@@ -400,7 +425,7 @@ export class TrafficCabs implements Jacker {
     if (r) this.pooledRigs--;
     if (!r) {
       let rig: VehicleRig;
-      try { rig = buildRig(s.kind, s.variant); } catch { this.failed.set(key, this.clock + 8); return false; }
+      try { rig = buildRig(s.kind, s.variant); } catch { this.failed.set(key, this.clock + (nearIn(s.kind.name) ? 8 : AGAIN)); return false; }
       if (!rig.door) { rig.dispose(); this.failed.set(key, Infinity); return false; }
       rig.root.name = `traffic ${s.kind.name}`;
       r = { rig, parts: cabinOf(rig, s.kind.category) };

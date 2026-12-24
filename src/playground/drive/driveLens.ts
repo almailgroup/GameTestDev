@@ -37,7 +37,7 @@ export interface LensFrame {
   /** the real time since the last picture, s */
   dt: number;
   camera: THREE.PerspectiveCamera;
-  drive: { lensBox(out: Kept): number; readonly status: { speed: number } | null };
+  drive: { lensBox(out: Kept): number; readonly status: { speed: number } | null; /** seen from the driver's seat */ readonly inCabin?: boolean };
   traffic: { near(x: number, z: number, r: number): Seen[] } | null;
   /** the heat of midday (0 … 1) */
   heat: number;
@@ -57,6 +57,7 @@ export class DriveLens {
   private motion = 0;
   private rest = KEEP;
   private inPhoto = false;
+  private inCabin = false;
   private readonly car: Kept = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), half: new THREE.Vector3() };
   private readonly other: Kept = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), half: new THREE.Vector3() };
   private readonly gone = new THREE.Vector3();
@@ -71,7 +72,10 @@ export class DriveLens {
   update(f: LensFrame): void {
     const { pipeline, o } = this, { lens } = pipeline, photo = f.photo !== null, share = f.away || photo ? 0 : f.drive.lensBox(this.car);
     if (photo !== this.inPhoto) { this.inPhoto = photo; lens.cut(); if (photo) this.dof = this.motion = 0; }
-    const dof = this.level > 0 && o.get("graphics.dof") ? share : 0, motion = this.level > 0 && o.get("graphics.motionBlur") ? share : 0;
+    // (from the seat nothing's soft: the wheel and the dash are close by and looked at as much as the road; and changing seats is a cut)
+    const cabin = !!f.drive.inCabin && share > 0;
+    if (cabin !== this.inCabin) { this.inCabin = cabin; lens.cut(); this.dof = 0; }
+    const dof = this.level > 0 && !cabin && o.get("graphics.dof") ? share : 0, motion = this.level > 0 && o.get("graphics.motionBlur") ? share : 0;
     const k = 1 - Math.exp(-Math.min(f.dt, 0.1) / EASE);
     this.dof = settle(this.dof, dof, k);
     this.motion = settle(this.motion, motion, k);

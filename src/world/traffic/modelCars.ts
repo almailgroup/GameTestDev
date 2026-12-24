@@ -455,7 +455,7 @@ export function nearSource(id: string): NearSource | null {
  * unpacked, its faces: tools/model-cars/pack.mjs's `room` sees to the pictures), so they're fetched when a car of theirs is wanted close by, and those longest
  * out of use go when there are more than this. (One that's on show, or put by for a moment, stays.)
  */
-export const NEAR_KEPT = { desktop: 12, phone: 4 } as const;
+export const NEAR_KEPT = { desktop: 16, phone: 7 } as const;
 /** fetched (not put here by a test); how many rigs are made of each; and when each was last wanted */
 const fetched = new Set<string>(), held = new Map<string, number>(), lastUse = new Map<string, number>();
 let use = 0;
@@ -490,6 +490,17 @@ export function letNearGo(id: string): void {
   lastUse.set(id, ++use);
   trimNears();
 }
+
+/** A model that'll be wanted close by in a moment: its near file fetched now, or kept if it's in. True once it's in. */
+export function soonNear(id: string): boolean {
+  lastUse.set(id, ++use);
+  if (nears.has(id)) return true;
+  void loadNear(id);
+  return false;
+}
+
+/** Is a model's near file in? */
+export const nearIn = (id: string): boolean => nears.has(id);
 
 /** the models whose near files are in memory now (for a readout, and tests) */
 export const nearsHeld = (): string[] => [...nears.keys()];

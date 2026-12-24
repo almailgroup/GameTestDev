@@ -81,14 +81,14 @@ const SKY_FRAG = /* glsl */ `
     if (uSunE > 0.0) c += skyScatter(dd, uSunDir, uSunE);
     if (uMoonE > 0.0) c += skyScatter(dd, uMoonDir, uMoonE) * vec3(0.8, 0.88, 1.0);
     c += uSkyAmb * (0.45 + 0.55 * dd.y) + uNightCol * (1.0 - 0.45 * dd.y);
-    // stars, on clear nights
+    // stars, on clear nights: few, as over a lit-up city and its dust
     if (uStars > 0.01 && d.y > 0.0) {
       vec3 sp = d * 190.0, cell = floor(sp);
       float h = hash31(cell);
       vec3 off = vec3(hash31(cell + 7.1), hash31(cell + 13.7), hash31(cell + 29.3)) - 0.5;
       float m = smoothstep(0.16, 0.0, length(fract(sp) - 0.5 - off * 0.6));
       float tw = 0.75 + 0.25 * sin(uTime * (2.0 + h * 4.0) + h * 90.0);
-      c += vec3(0.9, 0.95, 1.0) * step(0.93, h) * m * tw * (0.6 + 2.4 * fract(h * 57.0)) * uStars * smoothstep(0.02, 0.3, d.y);
+      c += vec3(0.9, 0.95, 1.0) * step(0.972, h) * m * tw * (0.6 + 2.4 * fract(h * 57.0)) * uStars * smoothstep(0.02, 0.3, d.y);
     }
     // the horizon's dust haze: the sky sinks into the fog's own colour, so far ground fades into it
     float hb = exp(-max(d.y, 0.0) * uHazeK);

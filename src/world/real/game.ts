@@ -97,6 +97,7 @@ import { Arrival } from "../../intro/arrival";
 import type { Opening } from "../../intro/opening";
 import { withheld } from "../kuwait/mapPad";
 import { areaAt, areaName, buildPlaceNames, landmarkNames, loadMapData, type PlaceName } from "./places";
+import { streetAt } from "./onStreet";
 import { FlyLabels } from "../../playground/ui/FlyLabels";
 import { realActivityWorld } from "./realActivities";
 import { Trees } from "../env/Trees";
@@ -224,7 +225,8 @@ export async function startReal(s: Shared): Promise<void> {
   camera.updateProjectionMatrix();
   const nearBase = camera.near;
 
-  const floorAt = (x: number, z: number) => Math.max(rw.floorAt(x, z), SEA);
+  /** the ground's top, or a deck's (none higher than `fromY`, asked from under a bridge) */
+  const floorAt = (x: number, z: number, fromY?: number) => Math.max(rw.floorAt(x, z, fromY), SEA);
   const groundAt: GroundProbe = (x, z, fromY, down) => {
     // (in a building, or by one: its floors, its stairs, its step)
     if (rooms?.openNear(x, z, 2)) { const g = probe.groundY(x, fromY, z, down); return g === null ? null : { y: g, normal: UP }; }
@@ -288,7 +290,7 @@ export async function startReal(s: Shared): Promise<void> {
   player.onSplash = (x, z, k) => { splashes.splash(x, z, k, seaRise(x, z)); sound.play("splash", x, z, k); };
   player.onStroke = (x, z) => { splashes.stroke(x, z, seaRise(x, z)); sound.play("stroke", x, z); };
   // (the camera keeps over the crests, not in them)
-  const viewFloor = (x: number, z: number) => Math.max(rw.floorAt(x, z), SEA + 0.6 * Math.min(1, Math.max(0, -rw.coastAt(x, z) / 8)) * swellAt(x, z));
+  const viewFloor = (x: number, z: number, fromY?: number) => Math.max(rw.floorAt(x, z, fromY), SEA + 0.6 * Math.min(1, Math.max(0, -rw.coastAt(x, z) / 8)) * swellAt(x, z));
   const viewAt = new THREE.Vector3();
 
   // the city's life (life/RealLife.ts hands each system a tile's share as it comes near): the
@@ -412,8 +414,8 @@ export async function startReal(s: Shared): Promise<void> {
   const hud = new Notices(stage), pause = new Pause();
   const roads = overviewRoads(rw.overview);
   const minimap = new Minimap(stage, roads), areaLabel = new AreaLabel(stage);
-  /** the area you're in, asked a few times a second */
-  let inArea: PlaceName | null = null, askArea = 0;
+  /** the area and the street you're in, asked a few times a second */
+  let inArea: PlaceName | null = null, onStreet: ReturnType<typeof streetAt> = null, askArea = 0;
   minimap.onArrive = d => hud.toast(`You've arrived: ${d.name}`);
   // the buildings' footprints, faint, under the roads (each tile's drawn once into a picture of its own, one new tile a draw at most)
   const footprints = new Map<string, { src: Float32Array; img: HTMLCanvasElement }>();
@@ -514,6 +516,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (by the start, the Cybertruck and the full-size SUVs in a row, as in the small world: kept off the roads round it)
   const startRoads = [...rw.nearTiles()].flatMap(t => trafficRoads(t).roads);
   const drive = new Drive({
+    seatView: { get: () => options.get("gameplay.driveView") === "seat", set: on => options.set("gameplay.driveView", on ? "seat" : "behind") },
     scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs, parked: { near: (x, z, r, into) => bayCars.near(x, z, r, realLife.parking.near(x, z, r, into)), take: s => realLife.parking.take(s) || bayCars.take(s), rig: s => parkedRigs.give(s) },
     spots: [{ name: PLACES[0]!.name, at: home.at.clone(), heading: home.heading }], roads: startRoads,
     camps: sites.filter(s => s.build === "camp").map(s => { const [x, z] = footCentre(s); return { x, z }; }),
@@ -718,8 +721,8 @@ export async function startReal(s: Shared): Promise<void> {
       minimap.el.classList.toggle("above-wheel", drive.driving);
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, world3d && options.get("gameplay.miniMap"));
       breeze(performance.now() / 1000);
-      if ((askArea -= real) <= 0) { askArea = 0.3; inArea = areaAt(placeNames, car?.x ?? pp.x, car?.z ?? pp.z).in; }
-      if (!arrival.busy) areaLabel.update(real, inArea, options.get("gameplay.areaNames") && !paused && !hover.active && !mapScreen?.open);
+      if ((askArea -= real) <= 0) { askArea = 0.3; const at = car ?? pp; inArea = areaAt(placeNames, at.x, at.z).in; onStreet = streetAt(rw.nearTiles(), at.x, at.y, at.z, onStreet?.en); }
+      if (!arrival.busy) areaLabel.update(real, inArea, onStreet, options.get("gameplay.areaNames") && !paused && !hover.active && !mapScreen?.open, options.get("gameplay.miniMap"));
     }
     touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, action: byDoor ? rooms!.prompt : null, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn });
     if (!mapScreen?.open && !arrival.busy) scaler.update(real);
@@ -818,6 +821,7 @@ export async function startReal(s: Shared): Promise<void> {
     env.update(paused ? 0 : raw * timeScale, p, clearDay, edge, focus);
     sound.submerged = player.swimming && !hovering && !drive.driving ? Math.min(1, player.swim.strokes.under) : 0;
     player.character.sea(player.waterDepth > 0 && !drive.driving ? SEA + seaRise(p.x, p.z) : null);
+    sound.driving += ((drive.driving && !hovering ? 1 : 0) - sound.driving) * Math.min(1, raw * 4);
     lamps.indoors = sound.indoors;
     lamps.update(p, env.night, camera, pipeline.renderHeight, renderer);
     // the life about you: the traffic as busy as the hour, the people out as the hour wants, the parked cars

@@ -426,7 +426,7 @@ describe("hooted or flashed at by the player", () => {
           && !cars(t).some(o => o.alive && o !== k && o.path === k.path && o.dir === k.dir && Math.abs(o.s - k.s) < 90)) ?? null;
       }
       expect(c, "a dawdler").not.toBeNull();
-      const d = c!, v0 = d.v, lat0 = d.lat;
+      const d = c!, v0 = d.v;
       t[how](...behind(d, 12));
       let on = -1, started = -1, there = -1, wrong = 0, fastest = 0;
       for (let i = 0; i < 60 * 14 && d.alive; i++) {
@@ -435,7 +435,8 @@ describe("hooted or flashed at by the player", () => {
         const time = i / 60;
         if (d.ind === -1 && on < 0) on = time;
         if (d.ind === 1) wrong++;
-        if (Math.abs(d.lat - lat0) > 0.02 && started < 0) started = time;
+        // (a little about in its lane it's always moving: this is off across the road)
+        if (d.sig === 2 && started < 0) started = time;
         if (d.lane === 1 && d.su >= 1 && there < 0) there = time;
         fastest = Math.max(fastest, d.v);
       }

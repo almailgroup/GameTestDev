@@ -20,7 +20,7 @@ in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
 
 const FRAG = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform vec2 size, middle; uniform float tall, h, time, cloud, after, k0, k1, k2, haveNight, haveClouds, away; uniform vec2 at; uniform vec3 sun;
+uniform vec2 size, middle; uniform float tall, h, time, cloud, after, k0, k1, k2, haveNight, haveClouds, away, roll; uniform vec2 at; uniform vec3 sun;
 uniform vec4 b0, b1, b2; uniform sampler2D day, night, clouds, n0, n1, n2, veil;
 out vec4 o;
 const float R = ${EARTH.toFixed(1)}, PI = 3.14159265;
@@ -70,7 +70,7 @@ void main(){
     float sea = smoothstep(.0, .05, ground.b - ground.r * 1.15);
     near(ground, n0, b0, k0, D, gx, gy); near(ground, n1, b1, k1, D, gx, gy); near(ground, n2, b2, k2, D, gx, gy);
     float l = dot(n, sunHere), lit = smoothstep(-.10, .28, l) * (.35 + .65 * max(l, 0.)), high = haveClouds * smoothstep(250., 1800., h);
-    vec2 drift = vec2(time * .00006, 0);
+    vec2 drift = vec2(time * .00006 + roll, 0);
     // the clouds, and the shadow they throw a little way off
     float cl0 = high > 0. ? textureGrad(clouds, uv + drift, gx * k, gy * k).r : 0., cl1 = high > 0. ? textureGrad(clouds, uv + drift + sunHere.xy * vec2(-.0016, .0022), gx * k, gy * k).r : 0.;
     ground *= 1. - .55 * cl1 * high;
@@ -94,7 +94,7 @@ void main(){
   o = vec4(col * (1. - v.a) + v.rgb + grain, 1.);
 }`;
 
-const NAMES = ["size", "middle", "tall", "h", "time", "cloud", "after", "k0", "k1", "k2", "haveNight", "haveClouds", "away", "at", "sun", "b0", "b1", "b2", "day", "night", "clouds", "n0", "n1", "n2", "veil"] as const;
+const NAMES = ["size", "middle", "tall", "h", "time", "cloud", "after", "k0", "k1", "k2", "haveNight", "haveClouds", "away", "roll", "at", "sun", "b0", "b1", "b2", "day", "night", "clouds", "n0", "n1", "n2", "veil"] as const;
 /** where the sun stands: east of the Gulf, so it's bright over the Middle East, and night still to the west, its cities lit */
 const SUN = { lon: 88, lat: 14 };
 /** each nearer picture comes in as the camera passes these heights, km: from, all there */
@@ -118,6 +118,8 @@ export class Earth {
   private cloud: Cloud | null = null;
   private last = 0; private slow = 0;
   private gone = false;
+  /** how far round the world its weather's turned (a share of all the way): another sky each time the game's opened */
+  roll = Math.random();
   /** a first picture's in */
   get shown(): boolean { return this.came[0]! >= 0; }
 
@@ -204,6 +206,7 @@ export class Earth {
     gl.uniform2f(u.at, l.lon * rad, l.lat * rad);
     gl.uniform3f(u.sun, Math.cos(SUN.lat * rad) * Math.sin(SUN.lon * rad), Math.sin(SUN.lat * rad), Math.cos(SUN.lat * rad) * Math.cos(SUN.lon * rad));
     gl.uniform1f(u.haveNight, since(1)); gl.uniform1f(u.haveClouds, since(2));
+    gl.uniform1f(u.roll, this.roll);
     gl.uniform1f(u.away, Math.min(1, waited / 1.5));
     job.near.forEach((n, i) => {
       const [a, b] = NEAR_FROM[i]!, k = Math.min(1, Math.max(0, (Math.log(a) - Math.log(l.height)) / (Math.log(a) - Math.log(b))));

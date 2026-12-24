@@ -15,6 +15,7 @@ export type People = "few" | "some" | "many" | "crowded";
 export type View = "near" | "medium" | "far" | "ultra";
 export type Weather = "clear" | "winter" | "toz";
 export type SpeedUnit = "kmh" | "mph";
+export type DriveView = "behind" | "seat";
 
 export interface OptionValues {
   /** the picture's single rows; null: as this device's own picture has it */
@@ -47,6 +48,8 @@ export interface OptionValues {
   "controls.vibration": boolean;
   "controls.hints": boolean;
   "gameplay.speed": SpeedUnit;
+  /** the view driving: behind the car, or from the driver's seat */
+  "gameplay.driveView": DriveView;
   "gameplay.miniMap": boolean;
   "gameplay.areaNames": boolean;
   "gameplay.placeNames": boolean;
@@ -95,6 +98,7 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "controls.vibration": [true, bool],
   "controls.hints": [true, bool],
   "gameplay.speed": ["kmh", one("kmh", "mph")],
+  "gameplay.driveView": ["behind", one("behind", "seat")],
   "gameplay.miniMap": [true, bool],
   "gameplay.areaNames": [true, bool],
   "gameplay.placeNames": [true, bool],

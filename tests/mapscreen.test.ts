@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { MapGround, type Bound } from "../src/world/kuwait/mapGround";
 import { MapScreen, type MapView } from "../src/world/kuwait/MapScreen";
 import type { KuwaitMap, MapInfo } from "../src/world/kuwait/KuwaitMap";
-import { isSea, seaLetters } from "../src/world/kuwait/mapDraw";
-import type { SeaSpot } from "../src/world/kuwait/mapSea";
+import { isSea } from "../src/world/kuwait/mapDraw";
+import { seaOnGround, seaSize } from "../src/world/kuwait/mapSea";
 import { art, ART_NAMES, artFor } from "../src/world/kuwait/mapIconArt";
 import { drawPlaceIcon, iconKinds } from "../src/world/kuwait/mapIcons";
 import { besideYou, GROUPS, groupOf, layout, MAP_ONLY, markShows, placeMark, siteMarks, type MarkIn, type NameIn } from "../src/world/kuwait/mapMarks";
@@ -221,15 +221,6 @@ describe("the map's icons and names", () => {
         expect(hits.length, what).toBeGreaterThan(8);
         for (const h of hits) expect(h.box.x1, `${what}: ${h.p.en}`).toBeLessThanOrEqual(1020);
       }
-      // the sea's name slides west out from under it, where there's water for it
-      const letters = (cv: SvgCanvas) => (cv.ops as Op[]).filter(o => o.kind === "text" && o.text!.length === 1 && o.x0 > 100);
-      const under = letters(kit.view(0, -200, 150));
-      expect(under.length).toBe(22);
-      for (const o of under) expect(o.x1, `the sea's ${o.text}`).toBeLessThanOrEqual(1020);
-      // (its own spot under the list: it's written on what water there is, whole)
-      const near = letters(kit.view(-14000, 20000, 220));
-      expect(near.length).toBe(22);
-      for (const o of near) expect(o.x1, `the sea's ${o.text}`).toBeLessThanOrEqual(1020);
       // folded away: the map's free again under where it was
       side.classList.add("folded");
       side.rect = { left: 1020, top: 12, width: 248, height: 56 };
@@ -341,21 +332,25 @@ describe("the sea's name", () => {
     for (const n of names) { expect(n.p.en).not.toMatch(/arabian gulf/i); expect(n.p.ar).not.toMatch(/الخليج العربي/); }
   });
 
-  it("is written whole, on the water and clear of the panels, in every view with water for it", () => {
-    const s = kit.screen as unknown as { sea: SeaSpot | null; map: KuwaitMap };
-    for (const [what, x, z, scale, W, H] of [["the opening view", 1900, -1000, 13.7, 1280, 676], ["the country", 0, 5000, 220, 1280, 676], ["Salmiya", 9000, 4000, 40, 1280, 676], ["Fahaheel", 14000, 33000, 15, 1280, 676], ["the bay", -12000, -8500, 40, 1280, 676], ["the city", 0, 0, 90, 1280, 676], ["a phone on its side", -20000, 5000, 440, 852, 393], ["a phone upright", -33000, 40000, 569, 393, 852]] as const) {
+  it("stays at its own spot on the water however the map's moved, and only grows and shrinks with the zoom", () => {
+    const map = (kit.screen as unknown as { map: KuwaitMap }).map, l = map.info.labels.find(k => isSea(k.name))!;
+    const ground = seaOnGround(l.name, l.x, l.z, map.info.shrink), W = 1280, H = 676;
+    expect(ground.length).toBe(11);
+    for (const [i, p] of ground.entries()) expect(map.coastAt(p.x, p.z), `letter ${i}`).toBeLessThan(-3);
+    let seen = 0;
+    for (const [x, z, scale] of [[45000, 12000, 60], [52000, 20000, 60], [38000, 2000, 60], [30000, 10000, 120], [20000, 5000, 200], [48000, 12000, 30]] as const) {
       const letters = (kit.view(x, z, scale, W, H).ops as Op[]).filter(o => o.kind === "text" && o.text!.length === 1).slice(0, 22);
-      expect(letters.map(o => o.text).join(""), what).toBe("PPEERRSSIIAANNGGUULLFF");
-      for (const o of letters) { expect(o.x0, what).toBeGreaterThanOrEqual(0); expect(o.x1, what).toBeLessThanOrEqual(W); expect(o.y0, what).toBeGreaterThanOrEqual(0); expect(o.y1, what).toBeLessThanOrEqual(H); }
-      for (const l of seaLetters("Persian Gulf", W / 2 + (s.sea!.x - x) / scale, H / 2 + (s.sea!.z - z) / scale, s.sea!.size, s.sea!.tilt, s.sea!.stacked)) expect(s.map.coastAt(x + (l.x - W / 2) * scale, z + (l.y - H / 2) * scale), `${what}: ${l.ch}`).toBeLessThan(0);
-      // moved a little it stays where it is on the water
-      const was = s.sea;
-      kit.view(x + scale, z, scale, W, H);
-      expect(s.sea, what).toBe(was);
+      expect(letters.map(o => o.text).join("")).toBe("PPEERRSSIIAANNGGUULLFF");
+      for (const [i, p] of ground.entries()) {
+        const o = letters[i * 2 + 1]!;
+        expect((o.x0 + o.x1) / 2, `${scale} m a pixel, letter ${i}`).toBeCloseTo(W / 2 + (p.x - x) / scale, -1);
+        seen++;
+      }
     }
-    // no water, no name
-    kit.view(-60000, 30000, 40);
-    expect(s.sea).toBeNull();
+    expect(seen).toBe(66);
+    expect(seaSize(100).size).toBeCloseTo(seaSize(50).size / 2, 6);
+    expect(seaSize(2).alpha).toBe(0);
+    expect(seaSize(100).alpha).toBe(1);
   });
 
   it("is the Persian Gulf in the small map's data, and in what its tools write", () => {

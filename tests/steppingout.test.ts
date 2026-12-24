@@ -23,10 +23,11 @@ function stepOut(room: number, pace: number, o: { strike?: boolean; seed?: numbe
     if (i > 600) c = cars.find(a => a.alive && a.hz > 0.9 && a.v > 11.5 && Math.abs(a.acc) < 0.3 && a.z > -160 && a.z < 80 && a.kind.width > 1.6 && a.kind.length < 6 && !cars.some(b => b !== a && b.alive && b.hz > 0 && b.z > a.z && b.z < a.z + 90));
   }
   expect(c, "nobody came").toBeDefined();
-  t.onHorn = () => { hoots++; };
   if (o.strike) t.onStruck = (_vx, vz) => { struck = struck || Math.abs(vz); };
   const car = c!, v0 = car.v, at = car.z + car.kind.length / 2 + room + v0 * secs, log: { t: number; v: number; a: number; gap: number; dip: number }[] = [];
   focus.set(-6, 0, at);
+  // (its own horn: whoever's kept waiting behind it may sound theirs)
+  t.onHorn = (x, z) => { if (Math.hypot(x - car.x, z - car.z) < 1) hoots++; };
   t.update(0, focus);
   let flashes = 0, lit = false, was = car.v;
   for (let k = 0; k < (o.secs ?? 9) * 60; k++) {

@@ -48,6 +48,11 @@ function menu(): string {
   return svg(24, `<circle cx="12" cy="12" r="10.5" fill="#1d2227" stroke="#8a939c" stroke-width="1"/><path d="M7 8.5 H17 M7 12 H17 M7 15.5 H17" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>`, "Menu button");
 }
 
+/** a PlayStation controller's touch pad, pressed */
+function touchpad(): string {
+  return svg(38, `<path d="M4 5 H34 L31.5 18.5 Q31 20 29.5 20 H8.5 Q7 20 6.5 18.5 Z" fill="#1d2227" stroke="#8a939c" stroke-width="1.2" stroke-linejoin="round"/><circle cx="19" cy="12" r="2.6" fill="#fff"/>`, "touch pad");
+}
+
 /** The icon for a button by its name in controls.ts (A, LB, RT, LS, L3, ↑, ← →, View, Menu ...). */
 export function padIcon(name: string): string {
   if (name in FACE) return face(name);
@@ -57,6 +62,7 @@ export function padIcon(name: string): string {
   if (name === "L3" || name === "R3") return stickPress(name);
   if (name === "View") return view();
   if (name === "Menu") return menu();
+  if (name === "Touchpad") return touchpad();
   const lit: ("up" | "down" | "left" | "right")[] = [];
   if (name.includes("↑")) lit.push("up");
   if (name.includes("↓")) lit.push("down");

@@ -164,7 +164,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   - **Sound** (`src/engine/audio/`): a soundscape that follows the place, the hour and the weather.
     Desert wind over the sand (with a thin whistle over the dunes, and a roar in a dust storm),
     softer in the city; the ring roads' distant hum, heaviest in the morning and afternoon rushes;
-    a busy street by day and another late at night, loudest where people are out; Souq
+    a busy street; people talking where there's a crowd of them, on foot (never in a car); Souq
     Al-Mubarakiya's talk and its grill; the sea, and gulls over it; birds at first light, crickets
     after dark; and at the winter camps a diesel generator now and then and the fire pits. The cars
     going by each have an engine and tyres of their own, their pitch dropping as they pass. Your own
@@ -246,6 +246,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `Z` | Left turn signal |
 | `C` | Right turn signal |
 | `X` | Hazard lights |
+| `V` | View from the driver's seat, or behind the car |
 | `Drag` | Look round |
 | `Scroll` | Camera nearer or further |
 
@@ -342,6 +343,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | D-pad left | Left turn signal |
 | D-pad right | Right turn signal |
 | D-pad down | Hazard lights |
+| Touchpad, LB | View from the driver's seat, or behind the car |
 
 | Anywhere | |
 | --- | --- |
@@ -417,6 +419,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Brake | Brake; stopped, reverse |
 | Handbrake | Handbrake |
 | Get out | Get out |
+| View | From the driver's seat, or behind the car |
 | Right side | Drag to look round |
 
 | Along the top | |

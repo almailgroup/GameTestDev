@@ -514,6 +514,7 @@ async function start(): Promise<void> {
     return n > 0.44 ? "sand" : n < 0.33 ? "gravel" : "dirt";
   };
   const drive = new Drive({
+    seatView: { get: () => options.get("gameplay.driveView") === "seat", set: on => options.set("gameplay.driveView", on ? "seat" : "behind") },
     scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs,
     spots: course.spots, camps: SITES.filter(s => s.name.startsWith("camp ")),
     roads: [...course.roads, ...(metro?.roads ?? []), ...(country?.roads ?? [])],
@@ -796,6 +797,7 @@ async function start(): Promise<void> {
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
     env.update(paused ? 0 : raw * timeScale, p, reach, camera.far * 0.97);
     lamps.update(p, env.night, camera, pipeline.renderHeight, renderer);
+    sound.driving += ((drive.driving && !hover?.active ? 1 : 0) - sound.driving) * Math.min(1, real * 4);
     sound.update(real, camera, env, paused);
     floods?.update(p, env.night, camera, pipeline.renderHeight);
     // (the roads as busy as the hour: rush hours, the midday lull, the late-night strips)

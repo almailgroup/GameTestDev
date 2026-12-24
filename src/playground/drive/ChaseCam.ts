@@ -14,7 +14,8 @@ const WIDER = 58 - CAMERA.fov;
  * locked to it, which makes you seasick), wider the faster it goes but never further back: what it's told
  * is the furthest it goes, and the car never looks smaller than it does there. The mouse or
  * right stick looks round; let go and, on the move, it drifts back behind. It comes in rather than go
- * through a wall, and stays above the ground and out of the vehicle's own body. A hard knock (`shake`)
+ * through a wall, and stays above the ground (the road it's on: not a bridge over it) and out of the vehicle's own body.
+ * A thin thing going by between them (a lamp post, a pillar's edge) doesn't move it; and once it has come in, it waits a moment and goes back out by degrees. A hard knock (`shake`)
  * shakes it for a moment, harder the harder the knock; the road, the corners and the brakes are felt a little all
  * the time (camFeel.ts).
  *
@@ -62,6 +63,12 @@ const WIDEN = { by: 0.22, most: 14, free: 5.1 };
 const SWING = { w: 3.3, by: 0.075, most: 0.62 };
 /** it looks at a point this far over what it goes round */
 const RAISE = 0.2;
+/** a deck higher than this over what it goes round is a bridge overhead, not the ground it must stay above, m */
+const OVERHEAD = 1.2;
+/** what's behind it is felt for by three rays this far apart, m; and once it's clear, how long it waits, s, and its spring's pace going back out, rad/s */
+const FEEL = 0.4, WAIT = 0.3, BACK_OUT = 2.8;
+/** the furthest it's let get above or below what it follows (a fall, a jump), m */
+const BEHIND = 2;
 
 export class ChaseCam {
   /** radians: the way it looks (0 along +z) */
@@ -86,6 +93,11 @@ export class ChaseCam {
   private dist = 0;
   /** how much nearer than it would be, for a wall */
   private near = 0;
+  private nearV = 0;
+  /** seconds more it stays in close, with the way clear again */
+  private wait = 0;
+  /** how far the ground is holding it up, m */
+  private held = 0;
   /** the shake: how hard (m of jolt), and its clock */
   private jolt = 0;
   private joltT = 0;
@@ -129,7 +141,7 @@ export class ChaseCam {
     this.feel.still();
     this.following = false;
     this.touched = touched;
-    this.idle = this.homing = this.drift = this.driftUp = this.near = this.clear = this.back = this.backV = 0;
+    this.idle = this.homing = this.drift = this.driftUp = this.near = this.nearV = this.wait = this.held = this.clear = this.back = this.backV = 0;
     this.handover.start(v, dur);
   }
 
@@ -168,11 +180,11 @@ export class ChaseCam {
   /**
    * Follow a vehicle: `at` its origin (the ground under its middle), `yaw` its heading, `speed` along
    * its nose (m/s), `distance` and `height` how it's framed. `cast` says how far a ray gets before
-   * something solid (null: nothing), `floor` the ground's height. `body`: the vehicle's outside.
+   * something solid (null: nothing), `floor` the ground's height, or a deck's (none higher than `fromY`). `body`: the vehicle's outside.
    * `board`: someone's getting in or out of it.
    */
   update(dt: number, at: THREE.Vector3, yaw: number, speed: number, distance: number, height: number,
-    cast: (from: THREE.Vector3, dir: THREE.Vector3, far: number) => number | null, floor: (x: number, z: number) => number,
+    cast: (from: THREE.Vector3, dir: THREE.Vector3, far: number) => number | null, floor: (x: number, z: number, fromY: number) => number,
     body: Outside | null = null, board: Boarding | null = null): void {
     const fast = Math.abs(speed), s = board ? THREE.MathUtils.clamp(board.over, 0, 1) : 1;
     this.idle += dt;
@@ -212,7 +224,7 @@ export class ChaseCam {
       this.pivot.x = want.x; this.pivot.z = want.z;
       // (softer up and down: bumps don't shake it)
       this.pivot.y += (want.y - this.pivot.y) * (1 - Math.exp(-dt * 6));
-      if (Math.abs(this.pivot.y - want.y) > 2) this.pivot.y = want.y;
+      this.pivot.y = THREE.MathUtils.clamp(this.pivot.y, want.y - BEHIND, want.y + BEHIND);
     }
     const base = COMFORT.fov + WIDER, wide = COMFORT.widen ? Math.min(WIDEN.most, fast * WIDEN.by) : 0, half = body ? body.length / 2 : 0;
     const tan = (deg: number): number => Math.tan((deg * Math.PI) / 360);
@@ -228,13 +240,27 @@ export class ChaseCam {
     this.dist = this.placed ? this.dist + (d - this.dist) * (1 - Math.exp(-dt * (8 - 6 * s))) : d;
     const dir = this.dir.set(-Math.sin(yawNow) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yawNow) * Math.cos(pitch));
     // kept in front of a wall behind it, with room to spare: in quickly (a few frames, not a cut, when
-    // something comes between all at once), and out again by degrees
-    const hit = cast(this.pivot, dir, this.dist + 0.6);
+    // something comes between all at once), and out again, after a moment, by degrees. (The middle one of
+    // three rays side by side: a post is in the way of one, a wall of two)
+    const far = this.dist + 0.6, sx = -Math.cos(yawNow) * FEEL, sz = Math.sin(yawNow) * FEEL;
+    const a = cast(this.pivot, dir, far) ?? Infinity, b = cast(A.set(this.pivot.x + sx, this.pivot.y, this.pivot.z + sz), dir, far) ?? Infinity;
+    const c = a === b ? a : cast(A.set(this.pivot.x - sx, this.pivot.y, this.pivot.z - sz), dir, far) ?? Infinity;
+    const mid = Math.max(Math.min(a, b), Math.min(Math.max(a, b), c)), hit = mid === Infinity ? null : mid;
     const less = hit === null ? 0 : this.dist - Math.max(Math.min(1.2, this.dist), hit - 0.5);
-    this.near += (Math.max(0, less) - this.near) * (this.placed ? 1 - Math.exp(-dt * (less > this.near ? 28 : 5)) : 1);
+    if (!this.placed) { this.near = Math.max(0, less); this.nearV = this.wait = 0; }
+    else if (less > this.near) { this.near += (less - this.near) * (1 - Math.exp(-dt * 28)); this.nearV = 0; this.wait = WAIT; }
+    else if ((this.wait -= dt) <= 0 && dt > 0) {
+      const to = Math.max(0, less), n = Math.max(1, Math.ceil(dt * 30)), h = dt / n;
+      for (let i = 0; i < n; i++) { this.nearV += ((to - this.near) * BACK_OUT - 2 * this.nearV) * BACK_OUT * h; this.near += this.nearV * h; }
+      this.near = Math.max(to, this.near);
+    }
     const pos = this.pos.copy(this.pivot).addScaledVector(dir, this.dist - this.near);
     const clear = 0.2 + 0.25 * s;
-    pos.y = Math.max(pos.y, floor(pos.x, pos.z) + clear);
+    // (what's under it, looking down from a little over the vehicle: a bridge it's passing beneath isn't ground. Up with
+    // the ground in a few frames, never through it, and down again by degrees: a kerb or a deck's edge doesn't bump it)
+    const under = (): number => floor(pos.x, pos.z, this.pivot.y + OVERHEAD), g = under(), up = Math.max(0, g + clear - pos.y);
+    this.held += (up - this.held) * (this.placed ? 1 - Math.exp(-dt * (up > this.held ? 22 : 5)) : 1);
+    pos.y = Math.max(pos.y + this.held, g + 0.16);
     const outside = (soft: number) => { if (body) pos.y = higher(pos.y, at.y + over(body, at, yaw, pos.x, pos.z) * THREE.MathUtils.smoothstep(this.clear, 0, 1), soft); };
     this.clear = Math.min(1, this.clear + dt / 0.5);
     outside(0.5);
@@ -247,7 +273,7 @@ export class ChaseCam {
     if (board) fov = board.fov + (fov - board.fov) * s;
     if (this.handover.active) {
       fov = this.handover.apply(dt, pos, this.look, fov, yawNow);
-      pos.y = Math.max(pos.y, floor(pos.x, pos.z) + 0.2);
+      pos.y = Math.max(pos.y, under() + 0.2);
     }
     outside(0.2);
     this.picture.note(dt, pos, this.look, fov, yawNow);

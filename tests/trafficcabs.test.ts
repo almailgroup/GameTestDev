@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { useModelCars } from "./helpers/modelCars";
 import { boardingScript, JACK, jackScript, newSample, pulledOutScript, type BoardScript, type Cabin, type Person } from "../src/engine/animation/Boarding";
-import { pickRigs } from "../src/playground/drive/TrafficCabs";
+import { AHEAD, pickRigs, RIGS } from "../src/playground/drive/TrafficCabs";
+import { NEAR_KEPT } from "../src/world/traffic/modelCars";
 import { Traffic } from "../src/world/traffic/Traffic";
 
 /**
@@ -40,6 +41,17 @@ describe("which of the traffic are drawn as rigs", () => {
     expect([...p]).toEqual([7]);
     // (but not one much further off)
     expect([...pickRigs([{ uid: 7, d: 40 }, { uid: 9, d: 20 }], new Set([7]), 1, 48, 58)]).toEqual([9]);
+  });
+});
+
+describe("the traffic's full models", () => {
+  it("are asked for long before the car's near enough to be drawn so, and enough of them are kept", () => {
+    for (const w of ["desktop", "phone"] as const) {
+      // (two cars closing at 30 m/s: a couple of seconds for the file to come)
+      expect(AHEAD[w].reach - RIGS[w].near, w).toBeGreaterThan(60);
+      expect(NEAR_KEPT[w], w).toBeGreaterThan(AHEAD[w].models);
+      expect(RIGS[w].out).toBeGreaterThan(RIGS[w].near + 5);
+    }
   });
 });
 

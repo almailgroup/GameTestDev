@@ -80,6 +80,12 @@ export class Driver {
   bold = 0.5;
   /** (× the road's speed, and the vehicle's own share of it) how fast they'd go with nothing in the way */
   keen = 0.95;
+  /** × that on the open highway, and in town: the same person may fly along the one and dawdle in the other */
+  open = 1;
+  town = 1;
+  /** how hard they pull away, × the vehicle's usual; and how steadily they hold a speed (how far it wanders, as a share of it) */
+  pull = 1;
+  steady = 0.025;
   /** seconds they take to react to something new */
   react = 0.95;
   /** seconds behind the one ahead they like to be; metres behind it, stood in a queue */
@@ -142,7 +148,19 @@ export function drawDriver(d: Driver, seed: number, uid: number, category: Categ
   d.phone = heavy ? 0.01 : 0.03 + luck(d) * 0.08;
   d.hazards = luck(d) < 0.45 ? 1 : 0;
   d.cameras = luck(d) < 0.85 ? 1 : 0;
+  // (each their own on every kind of road: the bold open up on a highway, but a good half of it is taste)
+  d.open = 0.9 + 0.22 * b + (luck(d) + luck(d) - 1) * (heavy ? 0.05 : 0.13);
+  d.town = 1 + (luck(d) + luck(d) - 1) * (heavy ? 0.06 : 0.17);
+  d.pull = (0.62 + 0.7 * b) * (0.82 + luck(d) * 0.36);
+  d.brake *= 0.88 + luck(d) * 0.24;
+  d.steady = 0.012 + luck(d) * luck(d) * 0.045;
   return d;
+}
+
+/** how fast they'd go on a road of this kind with nothing in the way, × what the road and the vehicle allow */
+export function speedLiked(d: Driver, road: "highway" | "main" | "street" | "track"): number {
+  const v = d.keen * (road === "highway" ? d.open : d.town);
+  return v < 0.6 ? 0.6 : v > 1.4 ? 1.4 : v;
 }
 
 /** The lane they'd choose on a road of `lanes` (0 the inside, fast one): the bold in the fast lane, the careful and the heavy to the right. `toss`: 0 … 1. */

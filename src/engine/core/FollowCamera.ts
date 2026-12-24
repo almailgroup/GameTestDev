@@ -147,9 +147,10 @@ export class FollowCamera {
 
   /**
    * Follow `target` (the player's feet); `solids` are what the camera mustn't go through, and
-   * `floor` the height of the ground at a point (it stays above that).
+   * `floor` the height of the ground at a point, or a deck's no higher than `fromY` (it stays above that: a bridge
+   * overhead isn't ground).
    */
-  update(dt: number, target: THREE.Vector3, personHeight: number, solids: THREE.Object3D[], floor?: (x: number, z: number) => number): void {
+  update(dt: number, target: THREE.Vector3, personHeight: number, solids: THREE.Object3D[], floor?: (x: number, z: number, fromY?: number) => number): void {
     const s = this.settings;
     if (this.drift) {
       this.yaw += this.drift * dt;
@@ -222,12 +223,12 @@ export class FollowCamera {
       pos.lerpVectors(look, pos, this.reachNow / Math.max(now, 1e-3));
     } else this.reachNow = Infinity;
     this.close = probed ? THREE.MathUtils.clamp((0.75 - Math.min(share * dist, this.reachNow)) / 0.25, 0, 1) : 0;
-    pos.y = Math.max(pos.y, floor ? floor(pos.x, pos.z) + 0.2 : 0.15);
+    pos.y = Math.max(pos.y, floor ? floor(pos.x, pos.z, this.pivot.y + 0.6) + 0.2 : 0.15);
     let fov = s.fov * (1 - 0.06 * this.aimNow) + 9 * this.indoorsNow;
     if (this.handover.active) {
       this.close = 0;
       fov = this.handover.apply(dt, pos, look, fov, this.yaw + Math.PI);
-      pos.y = Math.max(pos.y, floor ? floor(pos.x, pos.z) + 0.2 : 0.15);
+      pos.y = Math.max(pos.y, floor ? floor(pos.x, pos.z, this.pivot.y + 0.6) + 0.2 : 0.15);
     }
     // easing into (or out of) a focus shot: smoothstep over `focusTime`
     if (this.focus) {
