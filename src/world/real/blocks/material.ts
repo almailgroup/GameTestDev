@@ -180,10 +180,10 @@ const FACADE = /* glsl */ `
       vec2 sp = leaf ? vWall.xz / SURF[int(vMat.x)] : st > -0.5 && st < 0.5 && vMat.z > 1.5 ? vWall.xy : side > 0.5 ? P : vEnvWP.xz;
       vec2 gx = dFdx(sp) * SURF[int(vMat.x)], gy = dFdy(sp) * SURF[int(vMat.x)];
       vec3 tex = bSurf(sp, vMat.x), wall = diffuseColor.rgb * tex;
-      if (bDist < 45.0 && !leaf) {
-        // (close to, its joints and its grain stand out from it)
-        vec2 a = sp * SURF[int(vMat.x)], e = 0.011 * SURF[int(vMat.x)];
-        bRel = (vec2(textureGrad(uSurf, vec3(a + vec2(e.x, 0.0), vMat.x), gx, gy).g, textureGrad(uSurf, vec3(a + vec2(0.0, e.y), vMat.x), gx, gy).g) * 1.4 - tex.g) * 1.7 * (1.0 - smoothstep(18.0, 45.0, bDist));
+      if (bDist < bNEAR && !leaf) {
+        // (close to, its joints and its grain stand out from it: one more look at the picture, a little up and along.
+        // Its level's worked out here: a filtered look costs as much again as the whole wall)
+        bRel = vec2(textureLod(uSurf, vec3((sp + 0.0078) * SURF[int(vMat.x)], vMat.x), log2(max(max(length(gx), length(gy)) * 512.0, 1e-3))).g * 1.4 - tex.g) * 1.4 * (1.0 - smoothstep(10.0, 28.0, bDist));
         if (side > 0.5) { bRelT = vec3(bN3.z, 0.0, -bN3.x); bRelB = vec3(0.0, 1.0, 0.0); }
       }
       if (st < 0.5 && vMat.z > 1.5 && vWin.z > 0.5 && bDist < 120.0) {
@@ -421,13 +421,13 @@ export function facadeMaterial(): THREE.MeshStandardMaterial {
       .replace("#include <common>", "#include <common>\nattribute vec3 aWin; attribute vec4 aWall, aMat;\nvarying vec3 vBWN; flat varying vec3 vWin; varying vec4 vWall; flat varying vec4 vMat; uniform float uFloorLift;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvWin = aWin; vWall = vec4(aWall.xyz * 0.01, aWall.w); vMat = aMat; vBWN = normalize(mat3(modelMatrix) * objectNormal);" + LIFT);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\n${PARS}`)
+      .replace("#include <common>", `#include <common>\nconst float bNEAR = ${phone ? "0.0" : "28.0"};\n${PARS}`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n${FACADE}`)
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (bRel != vec2(0.0)) normal = normalize(normal - (viewMatrix * vec4(bRelT * bRel.x + bRelB * bRel.y, 0.0)).xyz);")
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, bGlass);")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += bGlow;");
   };
-  m.customProgramCacheKey = () => "realBlocks7";
+  m.customProgramCacheKey = () => `realBlocks8${phone ? "p" : ""}`;
   facade = lit(m, { kit: true });
   return facade;
 }

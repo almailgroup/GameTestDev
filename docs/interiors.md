@@ -12,7 +12,13 @@ This is how it's made, and how anything else in the game (the people, say) finds
 2. **The outside** (`blocks/draw.ts`, `blocks/material.ts`). All of a tile's buildings are one mesh. Its windows,
    doors and shop fronts are drawn by the shader from the same table of specs, set back in the wall, with a
    room behind the glass worked out along the eye's ray. Cornices, porches, balconies, steps and signs are
-   geometry (near tiles only).
+   geometry (near tiles only). So are the balconies' glass, bars and blocks, awnings and trade badges, each one
+   flat piece the shader draws in (`Geo.panel`). A spec also says how a wall's dressed (`dress`: corner stones,
+   piers, panels, frames, a painted foot, by the building's seed), how worn it is (`worn`) and how many of its
+   shutters are down (`shut`): `windowHash` and `grilleOf` give the opened building the same ones.
+   *Mind the cost*: this shader's most of what's on the screen. One filtered look more at the surfaces' picture, on
+   every near wall, made a street half as slow again; the joints' relief takes a plain one, within 28 m, and
+   phones go without.
 3. **The rooms** (`interiors/layout.ts`). A storey's outline is cut by straight walls, so the rooms always fill
    it and never overlap; the cuts keep off the windows; doors join rooms that belong together, then whatever
    is left out: every room can be reached. What nobody can get to is `void`: shut, its windows only drawn.
@@ -23,7 +29,10 @@ This is how it's made, and how anything else in the game (the people, say) finds
 4. **What's in them** (`interiors/furnish.ts`, `items.ts`). Each thing is tried on a grid of where a person can
    walk, and left out if it would cut a door off. A mosque's rows, carpet and mihrab face Mecca: along the wall
    that looks that way if it's within 8° (a mosque's built to it), else across the hall, the mihrab on a pier of
-   its own; the minbar's on its right.
+   its own; the minbar's on its right. A home has a style (`homeOf`): its floor and the border round it, one
+   wall in a colour or a paper, a wainscot, a crown. Floors, papers and quilting are patterns the rooms' shader
+   works out (`Pat`, `mesher.ts`; `material.ts`): no textures. What hangs on a wall says so in `high`, so
+   nothing's hung over it, a window or a door. A phone's things are plainer (`Mesher.lite`).
 5. **The build** (`interiors/build.ts`), in the buildings' worker: the walls again with real holes, frames,
    glass, floors, ceilings, stairs, furniture, all lit once from the room's windows and lamps and carried by
    the vertices; what's solid; the doors; the spots. Plain arrays.
