@@ -430,7 +430,7 @@ function mazalla(c: ParkCtx, o: Shade): void {
     const lay = (m: number): number => roof + 0.32 - (m / depth) * 0.22, sheet = paint(o.bays % 2 ? "#c3c8c9" : "#d8d2c2", Layer.Metal, 0, 0.2);
     const every = n > 2 ? 2 : 1;
     for (let k = 0; k <= n; k++) if (k % every === 0 || k === n) for (const m of [0.2, depth - 0.15]) stand(S[k]!, m, lay(m) - 0.1, 0.1);
-    for (const m of [0.2, depth - 0.15]) bar(g, P3(s0 - 0.1, m, lay(m) - 0.12), P3(s1 + 0.1, m, lay(m) - 0.12), 0.1, post);
+    for (const m of [0.2, depth - 0.15]) bar(g, P3(s0 - 0.1, m, lay(m) - 0.135), P3(s1 + 0.1, m, lay(m) - 0.135), 0.1, post);
     const A = P3(s0 - 0.2, 0.05, lay(0.05)), B = P3(s1 + 0.2, 0.05, lay(0.05)), C = P3(s1 + 0.2, depth + 0.1, lay(depth + 0.1)), E = P3(s0 - 0.2, depth + 0.1, lay(depth + 0.1));
     g.quad(E, C, B, A, [0, 1, 0], sheet);
     g.quad([A[0], A[1] - 0.05, A[2]], [B[0], B[1] - 0.05, B[2]], [C[0], C[1] - 0.05, C[2]], [E[0], E[1] - 0.05, E[2]], [0, -1, 0], sheet);
