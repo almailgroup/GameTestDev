@@ -1,4 +1,5 @@
 import { choiceOf, ownChoice, PICTURE_ROWS, type OptionName, type Options, type OptionValues, type PictureRow } from "../../engine/core/options";
+import { kitKnows } from "../../engine/character/people/look";
 import type { GraphicsEngine, GraphicsValues } from "./engine";
 
 /**
@@ -90,6 +91,9 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
   /** a row of the picture: the device's own choice isn't kept, so a better one later reaches it */
   const picture = (row: PictureRow | "clouds", label: string, about: RowBase["about"], of: [string, string][]): ChoiceRow =>
     ({ ...choice(`graphics.${row}`, label, about, of as [never, string][], ownChoice(row, f.phone)), set: v => o.set(`graphics.${row}`, (v === ownChoice(row, f.phone) ? null : v) as never) });
+
+  /** (the wardrobe's rows for a dishdasha, and those for everything else) */
+  const robed = () => o.get("you.wears") === "dishdasha";
 
   // ---- graphics ----
   const values = () => e.get();
@@ -184,6 +188,18 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
       sw("gameplay.carScreen", "YouTube on the car's screen", "Videos and songs while you drive: press U, or up on the D-pad."),
       sw("gameplay.placeNames", "Place names", "The names over the towns and landmarks while you fly over the map."),
       sw("gameplay.cameraPictures", "Speed camera pictures", "The picture a speed camera took of you, and the fine. Off: a line of words only."),
+    ] },
+    { id: "wardrobe", title: "Wardrobe", rows: [
+      choice("you.wears", "Outfit", "What you wear: the dishdasha, or everyday clothes.",
+        [["dishdasha", "Dishdasha"], ["shirt", "Shirt and trousers"], ["polo", "Polo shirt"], ["teeJeans", "T-shirt and jeans"], ["office", "Office shirt"], ["suit", "Suit"], ["sweater", "Sweater"], ["sport", "Sports kit"]]),
+      { ...choice("you.head", "On your head", "A white ghutra or a red-checked shemagh under the agal, a gahfiya cap, or nothing.", [["ghutra", "Ghutra and agal"], ["shemagh", "Shemagh and agal"], ["cap", "Gahfiya"], ["bare", "Bare-headed"]]), hidden: () => !robed() },
+      { ...choice("you.drape", "Draped", "How the headcloth is worn: hanging evenly, pushed back off the face, one side thrown over the shoulder, or folded to a peak over the forehead.", [["classic", "Evenly"], ["back", "Pushed back"], ["over", "Over the shoulder"], ["peak", "Peaked"]]), hidden: () => !robed() || !/ghutra|shemagh/.test(o.get("you.head")) || !kitKnows("ghutra_back") },
+      { ...choice("you.colour", "Dishdasha", "White for the summer; cream, grey, navy, brown or olive when it's cooler.", [["white", "White"], ["cream", "Cream"], ["grey", "Grey"], ["navy", "Navy"], ["brown", "Brown"], ["olive", "Olive"]]), hidden: () => !robed() },
+      { ...choice("you.set", "Colours", "Six sets of colours for each outfit, chosen to go together.", [["1", "First"], ["2", "Second"], ["3", "Third"], ["4", "Fourth"], ["5", "Fifth"], ["6", "Sixth"]]), hidden: robed },
+      choice("you.shoes", "On your feet", "What the outfit comes with, or sandals, leather shoes or trainers.", [["own", "As it comes"], ["sandals", "Sandals"], ["shoes", "Leather shoes"], ["trainers", "Trainers"]]),
+      choice("you.beard", "Beard", "Trimmed, full, a moustache, a goatee, stubble, or clean-shaven.", [["trimmed", "Trimmed"], ["full", "Full"], ["tache", "Moustache"], ["goatee", "Goatee"], ["stubble", "Stubble"], ["none", "Clean-shaven"]]),
+      choice("you.eyewear", "Glasses", "Glasses, sunglasses, or neither.", [["none", "None"], ["glasses", "Glasses"], ["shades", "Sunglasses"]]),
+      sw("you.watch", "Watch", "A steel watch on your left wrist.", () => !kitKnows("watch_m")),
     ] },
     { id: "world", title: "World", rows: [
       { kind: "slider", id: "world.time", label: "Time of day", about: "The hour in the game. It moves on from here.", min: 0, max: 24, step: 0.25, round: true, get: () => f.hour.get(), set: h => f.hour.set(h), show: clock },
