@@ -130,12 +130,41 @@ function underCloth(v: Float32Array, n: number): void {
 
 /** how high the middle of someone's mouth is, as their body rests: as far below the eyes on everyone */
 export function mouthOf(eyes: Piece): number {
-  let y = 0;
-  for (let i = 0; i < eyes.n; i++) y += eyes.pos[i * 3 + 1]!;
-  return y / eyes.n - 0.058;
+  let y = 0, n = 0;
+  // (not the teeth, which are in the same piece near by)
+  for (let i = 0; i < eyes.n; i++) if (!eyes.mime || eyes.mime[i * 4 + 3]! > 64) { y += eyes.pos[i * 3 + 1]!; n++; }
+  return y / n - 0.058;
 }
 /** Is a point of the skin round the mouth (`mouth`: how high that is)? */
 export const atMouth = (p: Piece, i: number, mouth: number): boolean => p.pos[i * 3 + 2]! > 0.055 && Math.abs(p.pos[i * 3]!) < 0.05 && Math.abs(p.pos[i * 3 + 1]! - mouth) < 0.022;
+
+/** What a face's moves turn about, as this one has them (the geometry's `aMime`): the middles of the left and the right eye, and where the jaw hangs. */
+export interface MimeAbout { eyes: [THREE.Vector3, THREE.Vector3]; /** y, z */ hinge: [number, number] }
+/** how far each way a face can differ takes each eye (three numbers an eye, a way), of a piece of eyes */
+const eyesGo = new WeakMap<Piece, Float32Array>();
+export function mimeOf(kit: PeopleKit, f: Pick<Figure, "sex" | "ways">): MimeAbout | null {
+  const about = kit.header.skeletons[f.sex].mime, p = kit.piece(`eyes_${f.sex}`);
+  if (!about || !p.mime) return null;
+  let go = eyesGo.get(p);
+  if (!go) {
+    go = new Float32Array((p.faces?.length ?? 0) * 6);
+    const count = [0, 0];
+    for (let i = 0; i < p.n; i++) if (p.mime[i * 4 + 3]! > 64) count[p.pos[i * 3]! > 0 ? 0 : 1]!++;
+    p.faces?.forEach((m, k) => {
+      for (let i = 0; i < p.n; i++) if (p.mime![i * 4 + 3]! > 64) {
+        const s = p.pos[i * 3]! > 0 ? 0 : 1;
+        for (let c = 0; c < 3; c++) go![k * 6 + s * 3 + c]! += (m.d[i * 4 + c]! * m.by) / count[s]!;
+      }
+    });
+    eyesGo.set(p, go);
+  }
+  const eyes = [0, 1].map(s => {
+    const v = new THREE.Vector3(...about.eyes[s]!);
+    for (let k = 0; k * 6 < go!.length; k++) { const w = f.ways[k] ?? 0, o = k * 6 + s * 3; v.x += go![o]! * w; v.y += go![o + 1]! * w; v.z += go![o + 2]! * w; }
+    return v;
+  }) as [THREE.Vector3, THREE.Vector3];
+  return { eyes, hinge: about.hinge };
+}
 
 /** how far covered skin and cloth is drawn in under what covers it, m */
 const DRAWN_IN = 0.006;
@@ -292,6 +321,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   const pos = new Float32Array(total * 3), nrm = new Int8Array(total * 4), uv = new Uint16Array(total * 2);
   const bone = new Uint8Array(total * 4), wgt = new Uint8Array(total * 4), meta = new Uint8Array(total * 4);
   const shade = new Uint8Array(total * 4);
+  // (a face only moves where it can be seen to)
+  const mime = near && skin.mime ? new Int8Array(total * 4) : null;
   const index: number[] = [];
   // where each point of a robe is on its net, how far off it, and how it faces there
   const hang = drape && new Uint16Array(total * 4), off = drape && new Int16Array(total * 4), face = drape && new Int8Array(total * 4);
@@ -332,6 +363,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     uv.set(p.uv.subarray(0, n * 2), at * 2);
     bone.set(p.bone.subarray(0, n * 4), at * 4);
     wgt.set(p.wgt.subarray(0, n * 4), at * 4);
+    if (mime && p.mime) mime.set(p.mime.subarray(0, n * 4), at * 4);
     if (p.shade) shade.set(p.shade.subarray(0, n * 4), at * 4);
     else for (let i = 0; i < n; i++) shade[(at + i) * 4] = 255;
     for (let i = 0; i < n; i++) {
@@ -377,6 +409,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   });
   const g = new THREE.BufferGeometry();
   const streams: [string, Stream, number, boolean][] = [["position", pos, 3, false], ["normal", nrm, 4, true], ["uv", uv, 2, true], ["skinIndex", bone, 4, false], ["skinWeight", wgt, 4, true], ["aMeta", meta, 4, false], ["aShade", shade, 4, true]];
+  if (mime) streams.push(["aMime", mime, 4, true]);
   if (drape) {
     streams.push(["aHang", hang!, 4, true], ["aOff", off!, 4, true], ["aFace", face!, 4, true]);
     total = finer(streams, index, total, drape);

@@ -72,7 +72,7 @@ def order(P):
 
 
 def take(P, o, lods):
-    for k in ("p", "uv", "W", "slot", "flags", "pose", "n", "place", "src", "region", "leg", "strand"):
+    for k in ("p", "uv", "W", "slot", "flags", "pose", "n", "place", "src", "region", "leg", "strand", "mime"):
         v = getattr(P, k, None)
         if v is not None:
             setattr(P, k, v[o])
@@ -101,9 +101,9 @@ FAR = {"dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
 
 
 # and the near level, where one piece needn't be as fine as it was made
-NEAR = {"agal": 900, "ghutra": 3050, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1300, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
+NEAR = {"agal": 640, "ghutra": 2450, "glasses_m": 480, "glasses_f": 480, "shades_m": 480, "shades_f": 480, "abaya": 4600, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1300, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
         "kameez_f": 3400, "dupatta_f": 1500, "saree_f": 1350, "sareeSkirt_f": 1650, "tshirt_f": 2000}
-MIDDLE = {"sandals_m": 330, "ghutra": 1120, "shades_m": 200, "shades_f": 200, "glasses_m": 200, "glasses_f": 200, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740}
+MIDDLE = {"sandals_m": 240, "ghutra": 1050, "agal": 240, "shades_m": 130, "shades_f": 130, "glasses_m": 130, "glasses_f": 130, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740}
 
 
 # far off, sleeves thinned by themselves (triangles for the pair): in a garment of many loose pieces they'd be the first to go
@@ -202,7 +202,7 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
         nn = np.round(P.n * 127).astype(np.int8)
         rec = dict(name=name, sex=P.sex, n=n, lo=[round(float(x), 6) for x in lo], size=[round(float(x), 6) for x in hi - lo])
         if name in outfits.MADE_FROM:
-            rec["by"] = outfits.MADE_FROM[name]
+            rec["by"], rec["licence"] = outfits.MADE_FROM[name], outfits.LICENCE[name]
         if own or on_skin(name):
             rec["own"] = 1 if own else 2
         if strands:
@@ -246,6 +246,8 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
                 rec["faces"].append([round(s, 9), *stream(out, b, 4)])
         if getattr(P, "paint", None) is not None:
             rec["paint"] = stream(out, np.round(np.clip(P.paint, 0, 1) * 255).astype(np.uint8), 4)
+        if getattr(P, "mime", None) is not None and levels[0] == 0:
+            rec["mime"] = stream(out, np.round(P.mime * 127).astype(np.int8), 4)
         if P.bind is not None:
             ids = skins[P.sex][P.bind[0]]
             assert (ids >= 0).all(), name
@@ -402,7 +404,7 @@ def write(w, made, folder, say):
     skel = {}
     for s, fig in w.figs.items():
         sk = fig.skel
-        skel[s] = dict(height=round(fig.height, 4), p=[[round(float(x), 5) for x in r] for r in sk.p])
+        skel[s] = dict(height=round(fig.height, 4), mime=w.mime_about(s), p=[[round(float(x), 5) for x in r] for r in sk.p])
     common = dict(
         version=VERSION, bones=w.figs["m"].skel.names, skeletons=skel,
         tiles={n: [round(float(x), 6) for x in S.rect(n)] for n in S.tiles if n.startswith(("face_", "masks_", "second_", "eyes"))}, skin=list(SKIN),

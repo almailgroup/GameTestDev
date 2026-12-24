@@ -78,7 +78,7 @@ class Wardrobe:
             uvs.append((faces.face_uv(uv) if f else faces.area_uv(uv, REGIONS[r])) + [2 * r, 0])
             face.append(f)
         cols = dict(easy=fig.easy, stand=fig.st.v, w=fig.w, neck=fig.neck[:, None], hand=fig.hand[:, None], arm=fig.arm[:, None], leg=fig.leg[:, None],
-                    **{"move_" + k: fig.shape[k]["rest"] - fig.rest for k in fig.shape}, **{f"face_{i}": m for i, m in enumerate(faces.face_moves(fig))})
+                    **{"move_" + k: fig.shape[k]["rest"] - fig.rest for k in fig.shape}, **{f"face_{i}": m for i, m in enumerate(faces.face_moves(fig))}, **{f"mime_{i}": m for i, m in enumerate(faces.mime_moves(fig))})
         n = [c.shape[1] for c in cols.values()]
         whole = keep, uvs
         v, keep, uvs, _ = cloth.subdivide(np.concatenate(list(cols.values()), 1), keep, uvs)
@@ -90,6 +90,7 @@ class Wardrobe:
         o.rest = fig.st.rest(o.easy, o.w, fig.easy_mats)
         o.moves = {k: getattr(o, "move_" + k) for k in fig.shape}
         o.ways = faces.lips_shut(fig, o.stand, o.faces, [getattr(o, f"face_{i}") for i in range(len(faces.FACES))])
+        o.mime = faces.mimes(o.stand, [o.mime_0, o.mime_1, o.mime_2], self.eye_middles(sex, True), self.hinge(sex)) * np.clip(o.neck * 1.15 - 0.15, 0, 1)[:, None]
         self.fines[sex] = o
         return o
 
@@ -103,6 +104,8 @@ class Wardrobe:
         on_face = P.region == 0
         folded = self.lid_edges(P, on_face)
         P.lid_rim = np.unique(folded[1])
+        P.mime = o.mime[P.src]
+        P.mime[folded[0]] = P.mime[folded[1]]
         P.flags = np.where(on_face, FLAG_FACE, 0)
         # which part of the body each triangle is, thinned on its own (joined along unthinned edges)
         hand, neck, y = o.hand[P.src], o.neck[P.src], o.stand[P.src, 1]
@@ -122,7 +125,7 @@ class Wardrobe:
         tr_ = region[whole].max(1)
         tr_[lids[whole].all(1) & (tr_ == 0)] = 4
         lods = [[], [], []]
-        goal = {0: (4600, 1100, 175), 1: (3200, 500, 50), 2: (1900, 200, 44), 3: (1400, 450, 215), 4: (1500, 240, 16)}
+        goal = {0: (3400, 1100, 175), 1: (2700, 500, 50), 2: (1100, 200, 44), 3: (1300, 450, 215), 4: (1200, 210, 16)}
         for r in range(5):
             t = P.tris[tr == r]
             others = np.unique(P.place[P.tris[tr != r]])
@@ -287,10 +290,26 @@ class Wardrobe:
         P.compact_faces = True
         return Made(P, "skin", FACE_SIZE, None, None, None, dict(faces=tiles, masks=masks, second=second, face_normals=normals, rest=rest, blood=blood))
 
-    def eye_middles(self, sex):
-        """the middles of the eyeballs, as the figure stands easy: the left one's, the right one's"""
+    def hinge(self, sex):
+        """what the jaw turns about: under the ear (y, z), as the figure stands"""
+        e = faces.landmarks(self.figs[sex])["ear"]
+        return e[1] - 0.012, e[2] + 0.012
+
+    def mime_about(self, sex):
+        """what the lids and the jaw turn about, at rest (the kit's header)"""
+        fig, (y, z) = self.figs[sex], self.hinge(sex)
+        v = np.array([*self.eye_middles(sex, True), [0, y, z]])
+        w = np.zeros((3, len(fig.skel.names)))
+        w[:, fig.bone("Head")] = 1
+        v = fig.st.rest(v, w)
+        return dict(eyes=[[round(float(x), 5) for x in p] for p in v[:2]], hinge=[round(float(x), 5) for x in v[2, 1:]])
+
+    def eye_middles(self, sex, stand=False):
+        """the middles of the eyeballs, as the figure stands easy (or as it was made): the left one's, the right one's"""
         fig = self.figs[sex]
         v = mh.Clothes(self.system("eyes", "low-poly", "low-poly.mhclo")).fit(fig.body_dm) * fig.st.scale + fig.st.shift
+        if stand:
+            return [(v[i].min(0) + v[i].max(0)) / 2 for i in (v[:, 0] > 0, v[:, 0] < 0)]
         w = np.zeros((len(v), len(fig.skel.names)))
         w[:, fig.bone("Head")] = 1
         v = rig.skin(fig.st.rest(v, w), w, fig.easy_mats)
@@ -330,23 +349,42 @@ class Wardrobe:
         return [o.faces[i] for i in np.nonzero(near)[0]]
 
     def eyes(self, sex):
-        fig = self.figs[sex]
-        c = mh.Clothes(self.system("eyes", "low-poly", "low-poly.mhclo"))
-        r, w, mv = fig.wear(c)
-        w[:] = 0
+        """the eyeballs; and, for whoever is near enough to be seen talking, the dark inside of the mouth and the teeth"""
+        fig, base = self.figs[sex], self.base
+        c, t = mh.Clothes(self.system("eyes", "low-poly", "low-poly.mhclo")), mh.Clothes(self.system("teeth", "teeth_base", "teeth_base.mhclo"))
+        hole = []
+        for q in base.group_faces("body"):
+            uv = base.vt[[x[1] for x in q]] * [1, -1] + [0, 1]
+            if uv[:, 0].min() > 0.75 and uv[:, 1].min() > 0.855:
+                hole.append([x[0] for x in q])
+        ids = np.unique(np.concatenate(hole))
+        hole = [np.searchsorted(ids, q) for q in hole]
+        def fit(dm, st):
+            # (the teeth a little back from the lips and slighter, or they come through a shut mouth's corners)
+            v = [x * st.scale + st.shift for x in (c.fit(dm), t.fit(dm), dm[ids])]
+            mid = v[1].mean(0)
+            v[1] = mid + (v[1] - mid) * [0.88, 0.94, 0.92] - [0, 0, 0.0035]
+            return np.concatenate(v)
+        ne = len(c.fit(fig.body_dm))
+        nt = ne + len(t.fit(fig.body_dm))
+        stand = fit(fig.body_dm, fig.st)
+        w = np.zeros((len(stand), len(fig.skel.names)))
         w[:, fig.bone("Head")] = 1
-        r = fig.st.rest(c.fit(fig.body_dm) * fig.st.scale + fig.st.shift, w)
-        mv = {k: s["st"].rest(c.fit(s["dm"]) * s["st"].scale + s["st"].shift, w) - r for k, s in fig.shape.items()}
+        r = fig.st.rest(stand, w)
+        mv = {k: s["st"].rest(fit(s["dm"], s["st"]), w) - r for k, s in fig.shape.items()}
         mv.update({k: mv[k] * 0 for k in figure.BELOW_NECK})
         # (the photograph has two eyes, both alike: one picture for both, with the pupil in its middle)
         def one(f):
             uv = c.vt[[q[1] for q in f]] * [1, -1] + [0, 1]
             return (uv - EYES[0 if uv[:, 0].mean() > 0.5 else 1]) / (2 * EYE) + 0.5
-        P = Part(f"eyes_{sex}", sex, r, [[q[0] for q in f] for f in c.faces], [one(f) for f in c.faces],
-                 w, RAW, "eyes", pose=rig.skin(r, w, fig.easy_mats), moves=mv)
+        F = [[q[0] for q in f] for f in c.faces] + [[q[0] + ne for q in f] for f in t.faces] + [[int(i) + nt for i in q] for q in hole]
+        # (teeth are as white as the eyes, the mouth as dark as their pupils)
+        U = [one(f) for f in c.faces] + [np.tile([[0.80, 0.5]], (len(f), 1)) for f in t.faces] + [np.tile([[0.5, 0.5]], (len(q), 1)) for q in hole]
+        P = Part(f"eyes_{sex}", sex, r, F, U, w, RAW, "eyes", pose=rig.skin(r, w, fig.easy_mats), moves=mv)
+        ball, teeth = P.src < ne, (P.src >= ne) & (P.src < nt)
         # kept inside the lids, which it would come through between one corner of its own and the next
         skin = parts.tree(self.fine(sex).easy, self.lids(sex))
-        for i in (P.pose[:, 0] > 0, P.pose[:, 0] < 0):
+        for i in (ball & (P.pose[:, 0] > 0), ball & (P.pose[:, 0] < 0)):
             mid = (P.pose[i].min(0) + P.pose[i].max(0)) / 2
             d = P.pose[i] - mid
             long_ = np.linalg.norm(d, axis=1)
@@ -354,11 +392,25 @@ class Wardrobe:
             P.pose[i] = mid + d * (np.minimum(long_, np.maximum(room - 0.0015, long_ * 0.88)) / long_)[:, None]
         P.p = fig.st.rest(P.pose, P.W, fig.easy_mats)
         P.set_normals(P.shade(P.tris), fig.easy_mats)
+        whole = P.tris
+        near = []
+        for on, few in ((teeth, 130), (P.src >= nt, 90)):
+            P.tris = whole[on[whole[:, 0]]]
+            near.append(parts.simplify(P.pose, P.tris, P.shade(P.tris), few, 1.0, None, (0.1, 0.1, 0.1)))
+        self.say("    teeth and mouth:", [len(x) for x in near])
+        P.tris = whole[ball[whole[:, 0]]]
         P.thin((260, 100, 24), errors=(0.01, 0.2, 0.9))
+        P.lods[0] = np.concatenate([P.lods[0], *near])
+        P.tris = whole
         P.faces12 = []
         for h in faces.heads(fig):
             v = h["st"]
-            P.faces12.append((v.rest(c.fit(h["dm"]) * v.scale + v.shift, w) - h["by"] - r)[P.src])
+            P.faces12.append((v.rest(fit(h["dm"], v), w) - h["by"] - r)[P.src])
+        go = [fit(v["dm"], v["st"]) - stand for v in (fig.variant(fig.human(extra=x)) for x in faces.MIMES)]
+        P.mime = faces.mimes(stand, go, self.eye_middles(sex, True), self.hinge(sex))
+        P.mime[:ne] = [0, 0, 0, 1]
+        P.mime[ne:, [0, 2]] = 0
+        P.mime = P.mime[P.src]
         im = bake.load(self.system("eyes", "materials", "brown_eye.png"))
         n, (u, v) = im.shape[0], EYES[0]
         cut = im[round((v - EYE) * n): round((v + EYE) * n), round((u - EYE) * n): round((u + EYE) * n)]

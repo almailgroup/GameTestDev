@@ -35,11 +35,14 @@ The people out in the street: bodies, faces, hair, clothes and headwear, made by
 Who made what, with links and licences (all **CC0** or **CC BY**), is in
 [`CREDITS.md`](public/assets/characters/people/CREDITS.md) beside the files. In short:
 
-- **Bodies, faces, skins, hair and much of the everyday clothing** are from **MakeHuman**
+- **Bodies, faces, skins and much of the everyday clothing** are from **MakeHuman**
   (<https://static.makehumancommunity.org>): its base mesh, targets and skin weights as shipped in the
   MPFB extension, and the MakeHuman Community's asset packs. MakeHuman's asset licence is CC0; the
   single pieces from the CC BY packs are credited one by one. (The Debian/Ubuntu package of the same
   data is marked AGPL, so it isn't used.)
+- **All hair and beards** are grown here (`hair.py`): short hair is its own hairs drawn on layers one over another,
+  long hair one surface laid over the head and shoulders with locks on it. What each is made of must say CC0 or CC BY
+  in every file that says anything (`mh.licence`), or the build stops.
 - **The two hijabs** are Sketchfab models under CC BY 4.0, by lam_m_zack and witmerad.
 - **The dishdasha, ghutra and agal, abaya, shalwar kameez, saree, long dress, loose trousers, niqab, gahfiya,
   sandals, hi-vis vest and hard hat** are made here: cut in code and hung on the bodies by Blender's cloth simulation.
@@ -73,7 +76,7 @@ orange mannequin) tries another. A phone then fetches the whole
 2. Download once and keep (the MakeHuman site asks bots not to fetch its packs over and over):
    MPFB (<https://extensions.blender.org/add-ons/mpfb/>), unzipped; these packs from
    <https://static.makehumancommunity.org/assets/assetpacks.html>, each unzipped in a folder of its own:
-   system assets, shirts 01 and 02, pants 02, shoes 01 and 02, suits 01, hats 01 and 02, hair 02, glasses 01;
+   system assets, shirts 01 and 02, pants 02, shoes 01 and 02, suits 01, hats 01 and 02, skins 02, glasses 01;
    and the two Sketchfab models as `<folder>/<model id>/model.glb`.
 3. `node tools/people/export-rig.mjs rig.json`, `python tools/people/unpack_models.py <folder>/*`, then
    `python tools/people/build.py --mpfb ... --packs ... --sketchfab ... --rig rig.json --cache ...`
