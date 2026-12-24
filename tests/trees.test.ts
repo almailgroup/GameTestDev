@@ -4,6 +4,7 @@ import { Kit } from "../src/world/kit/Kit";
 import { datePalm } from "../src/world/kit/lib/props";
 import { clearTrees, plantTree, TREE_OFFSET_SCALE, TREE_SPOTS } from "../src/world/env/treeSpots";
 import { Trees } from "../src/world/env/Trees";
+import { shrub } from "../src/world/env/shrub";
 import { bed } from "../src/world/real/parkProps";
 import { rng } from "../src/world/kit/Kit";
 
@@ -104,7 +105,7 @@ describe("planting trees", () => {
     const fall = (x: number, z: number) => 0.05 * x - 0.02 * z, k = new Kit("test");
     bed(k, 9, 7, 0.3, ["#7c8f4c", "#9a9a5a"], rng(5), 4, fall);
     expect(TREE_SPOTS.list.map(t => t.kind)).toEqual(["bush", "bush", "bush", "bush"]);
-    for (const t of TREE_SPOTS.list) { expect(Math.abs(t.x)).toBeLessThan(4.5); expect(Math.abs(t.z)).toBeLessThan(3.5); expect(t.y - fall(t.x, t.z)).toBeCloseTo(0.15, 5); expect(t.h).toBeLessThan(1.7); }
+    for (const t of TREE_SPOTS.list) { expect(Math.abs(t.x)).toBeLessThan(4.5); expect(Math.abs(t.z)).toBeLessThan(3.5); expect(t.y - fall(t.x, t.z)).toBeCloseTo(0.12, 5); expect(t.h).toBeLessThan(1.7); }
     const high: number[] = [];
     k.build().traverse(o => {
       const m = o as THREE.Mesh, p = m.isMesh ? m.geometry.getAttribute("position") : null;
@@ -118,5 +119,19 @@ describe("planting trees", () => {
       }
     });
     expect(Math.max(...high) - Math.min(...high)).toBeGreaterThan(0.08);
+  });
+
+  it("draws the beds' bushes as shrubs made in code: whole, standing on the ground, few triangles", () => {
+    for (const [d, most] of [[4, 500], [2, 180]] as const) {
+      const g = shrub(d), p = g.getAttribute("position"), n = g.getAttribute("normal"), at = new Set<string>();
+      expect(g.index!.count / 3).toBeLessThanOrEqual(most);
+      g.computeBoundingBox();
+      expect(g.boundingBox!.min.y).toBeCloseTo(0, 2);
+      expect(g.boundingBox!.max.y).toBeGreaterThan(0.9); expect(g.boundingBox!.max.y).toBeLessThan(1.1);
+      // (closed: every edge has a face on each side; its top looks up)
+      for (let i = 0; i < g.index!.count; i += 3) for (let e = 0; e < 3; e++) at.add(`${g.index!.getX(i + e)},${g.index!.getX(i + (e + 1) % 3)}`);
+      for (const e of at) expect(at.has(e.split(",").reverse().join(","))).toBe(true);
+      for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.9) expect(n.getY(i)).toBeGreaterThan(0.5);
+    }
   });
 });

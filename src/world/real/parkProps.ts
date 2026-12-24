@@ -55,9 +55,9 @@ export function bed(k: Kit, w: number, d: number, h: number, cols: readonly stri
   k.lod(1);
   k.mesh(pos, nor, col, fx, idx, "leaf");
   for (let i = 0; i < bushes; i++) {
-    // (round the bed, clear of the tree in its middle, on top of the cover: a dark leafy heart, which is all you see from afar, and the model's twigs and leaves out of it)
-    const a = (i + 0.2 + r() * 0.6) / bushes * TAU, o = 0.75 + r() * 0.45, x = Math.cos(a) * w * 0.33 * o, z = Math.sin(a) * d * 0.33 * o, b = 0.8 + r() * 0.5;
-    k.place(x, at(x, z) + h * 0.5, z, 0, () => { k.lod(1); puff(k, 0, b * 0.36, 0, b * 0.48, ["#5f7a3a", "#6d8743", "#56713a"][i % 3]!, r, 0.8); k.tree("bush", 0, 0, b * 1.15, i * 7 + 3, () => {}); });
+    // (round the bed, clear of the tree in its middle, on top of the cover)
+    const a = (i + 0.2 + r() * 0.6) / bushes * TAU, o = 0.75 + r() * 0.45, x = Math.cos(a) * w * 0.33 * o, z = Math.sin(a) * d * 0.33 * o, b = 0.65 + r() * 0.5;
+    k.place(x, at(x, z) + h * 0.4, z, 0, () => k.tree("bush", 0, 0, b, i * 7 + 3, () => { k.lod(1); puff(k, 0, b * 0.45, 0, b * 0.6, ["#5f7a3a", "#6d8743", "#56713a"][i % 3]!, r, 0.8); }));
   }
 }
 

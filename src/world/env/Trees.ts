@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { lit } from "./shared";
+import { shrub } from "./shrub";
 import { sendFirst } from "../traffic/upload";
 import { TREE_NEAR, TREE_SPOTS, type TreeKind, type TreeSpot } from "./treeSpots";
 
@@ -27,8 +28,8 @@ interface Model {
   crown?: number;
   /** another's shape and pictures (that file's, not loaded again), its leaves turned to blossom */
   bloomOf?: string;
-  /** only ever drawn in its lighter form (there are many of them in a bed) */
-  light?: boolean;
+  /** made in code, not loaded (shrub.ts) */
+  made?: boolean;
 }
 
 const MODELS: Model[] = [
@@ -47,8 +48,8 @@ const MODELS: Model[] = [
   { file: "bauhinia", top: 5.07 },
   { file: "bottlebrush", top: 0.93 },
   { file: "fig", top: 3.48 },
-  { file: "willow-hedge", top: 1.55, light: true },
   { file: "bauhinia-bloom", top: 5.07, bloomOf: "bauhinia" },
+  { file: "shrub", top: 1, made: true },
 ];
 const M = Object.fromEntries(MODELS.map((m, i) => [m.file, i])) as Record<string, number>;
 
@@ -61,7 +62,7 @@ const KINDS: Record<TreeKind, string[]> = {
   garden: ["frangipani", "bauhinia", "fig", "frangipani", "fig"],
   shade: ["tamarisk-old", "tamarisk-old", "fig", "bauhinia"],
   orchid: ["bauhinia-bloom"],
-  bush: ["willow-hedge"],
+  bush: ["shrub"],
 };
 
 const CELL = 64;
@@ -143,7 +144,7 @@ export class Trees {
   private async load(base: string): Promise<void> {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
-    const got = await Promise.allSettled(MODELS.filter(m => !m.bloomOf).map(m => loader.loadAsync(`${base}${m.file}.glb`)));
+    const got = await Promise.allSettled(MODELS.filter(m => !m.bloomOf && !m.made).map(m => loader.loadAsync(`${base}${m.file}.glb`)));
     got.forEach((g, i) => {
       if (g.status !== "fulfilled") { console.warn(`tree model ${MODELS[i]!.file}: not loaded`, g.reason); return; }
       const levels: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
@@ -155,7 +156,6 @@ export class Trees {
       }
       if (!levels.length) return;
       if (levels.length === 1) levels.push(levels[0]!);
-      if (MODELS[i]!.light) levels[0] = levels[1]!;
       const mat = levels[0]!.mat as THREE.MeshStandardMaterial;
       // (leaves are cut out of their pictures: alpha to coverage gives them soft edges)
       mat.alphaToCoverage = true;
@@ -168,7 +168,10 @@ export class Trees {
       if (of) { const mat = blossom(of[0]!.mat as THREE.MeshStandardMaterial); this.lods[i] = of.map(l => ({ geo: l.geo, mat })); }
     }
     this.ready = this.lods.some(l => l);
-    if (!this.ready) console.warn("no tree models: the plain trees stay");
+    if (!this.ready) { console.warn("no tree models: the plain trees stay"); return; }
+    // (made only now: with nothing loaded, the bushes stay plain with the trees)
+    const leaf = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }), { kit: true, grain: true });
+    for (const [i, m] of MODELS.entries()) if (m.made) this.lods[i] = [4, 2].map(d => ({ geo: shrub(d), mat: leaf }));
   }
 
   /** the model and placing of a tree (a model that didn't load gives way to another of its kind, or any) */
