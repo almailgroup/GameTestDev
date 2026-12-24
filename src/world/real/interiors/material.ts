@@ -27,7 +27,7 @@ const LIGHT = /* glsl */ `
   // the evening's lamps: on where they're seen lit from the street, or once somebody's in; a little by day
   float rOn = max(vRLit.w, uIn) * uEnvNight + 0.4 * uIn * (1.0 - uEnvNight);
   vec3 rDay = mix(vec3(1.0, 0.975, 0.93), uEnvSky / max(max(uEnvSky.r, max(uEnvSky.g, uEnvSky.b)), 0.02), 0.12) * (0.8 * (1.0 - uEnvNight) + 0.02);
-  vec3 rIrr = 3.14159 * 2.008 * (vRLit.x * rDay + vRLit.y * rOn * vec3(0.74, 0.6, 0.43) + vRLit.z * vec3(0.72, 0.665, 0.58));`;
+  vec3 rIrr = 3.14159 * 2.008 * (vRLit.x * rDay + vRLit.y * rOn * vec3(0.74, 0.6, 0.43) + vRLit.z * vec3(0.64, 0.59, 0.515));`;
 
 /**
  * What's laid over a surface (`Pat`, ./mesher.ts), worked out from its place in metres: no texture of its

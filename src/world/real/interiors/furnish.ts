@@ -50,6 +50,8 @@ export interface Furnished {
   accent?: { f: Face; m: Mat };
   /** a prayer hall's rows: which way they pray (a unit vector), and a point of the line the first of them's 1.7 m behind */
   rows?: { to: P2; at: P2 };
+  /** what's up on the walls: on which face, its middle along it, how wide, from what height to what */
+  high: readonly { f: Face; t: number; w: number; y0: number; y1: number }[];
   /** the prayer times' board: on which face, from where to where along it */
   board?: { f: Face; t0: number; t1: number };
 }
@@ -256,7 +258,7 @@ class Furnisher {
       for (const [x, z] of at) {
         if (style === "disc") { m.cyl(x, this.ceil - 0.07, z, 0.2, 0.22, 0.07, 14, rim, false); m.disc(x, this.ceil - 0.07, z, 0.2, 14, glow); }
         else if (style === "spots") for (const q of [[-0.5, 0], [0.5, 0]] as const) { m.cyl(x + q[0], this.ceil - 0.015, z + q[1], 0.07, 0.07, 0.015, 10, rim, false); m.disc(x + q[0], this.ceil - 0.012, z + q[1], 0.055, 10, glow); }
-        else if (style === "panel") { m.quad([x - 0.3, this.ceil - 0.02, z - 0.6], [x + 0.3, this.ceil - 0.02, z - 0.6], [x + 0.3, this.ceil - 0.02, z + 0.6], [x - 0.3, this.ceil - 0.02, z + 0.6], glow); for (const s of [-1, 1]) { m.box(x + s * 0.315, this.ceil - 0.035, z, 0.03, 0.035, 1.26, rim, { under: true }); m.box(x, this.ceil - 0.035, z + s * 0.615, 0.6, 0.035, 0.03, rim, { under: true }); } }
+        else if (style === "panel") for (const [e, y, c] of [[0.03, 0.012, rim], [0, 0.017, glow]] as const) m.quad([x - 0.3 - e, this.ceil - y, z - 0.6 - e], [x + 0.3 + e, this.ceil - y, z - 0.6 - e], [x + 0.3 + e, this.ceil - y, z + 0.6 + e], [x - 0.3 - e, this.ceil - y, z + 0.6 + e], c);
         else if (style === "bulb") { m.bar([x, this.ceil, z], [x, this.ceil - 0.35, z], 0.012, rim); m.ball(x, this.ceil - 0.4, z, 0.07, glow, 8); }
         else if (style === "highbay") { m.bar([x, this.ceil, z], [x, this.ceil - 0.7, z], 0.03, rim); m.cyl(x, this.ceil - 1.05, z, 0.28, 0.1, 0.32, 12, rim, false); m.disc(x, this.ceil - 1.04, z, 0.26, 12, glow); }
         else { const h = this.ceil - 0.75; m.bar([x, this.ceil, z], [x, h + 0.2, z], 0.02, gold); m.cyl(x, h + 0.05, z, 0.05, 0.08, 0.2, 8, gold); for (let q = 0; q < 6; q++) { const a = q * Math.PI / 3, c = Math.cos(a), s = Math.sin(a); m.bar([x, h + 0.1, z], [x + c * 0.36, h + 0.02, z + s * 0.36], 0.018, gold); m.cyl(x + c * 0.36, h + 0.02, z + s * 0.36, 0.05, 0.03, 0.03, 6, gold); m.cyl(x + c * 0.36, h + 0.05, z + s * 0.36, 0.022, 0.034, 0.11, 6, glow); } }
@@ -422,7 +424,7 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
   // (what's chosen for looks alone, thrown apart: the furniture stays where it was)
   const r2 = rng(room.seed * 7 + 3), homely = p.kind === "villa" || p.kind === "farm" || (p.kind === "apartment" && room.unit !== 0);
   const r = rng(room.seed), f = new Furnisher(shape, st.y, st.ceil, r, home.pal, lite), P = home.pal, A = shape.area;
-  const out: Furnished = { placed: f.placed, lamps: f.lamps, floor: home.floor, wall: home.wall, dado: null, ceil: CEIL, skirting: P.white, extras: f.extras, cove: false };
+  const out: Furnished = { placed: f.placed, lamps: f.lamps, floor: home.floor, wall: home.wall, dado: null, ceil: CEIL, skirting: P.white, extras: f.extras, cove: false, high: f.high };
   const away = (q: Face): number => { const c: P2 = [(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2]; return Math.min(...f.grid.anchors.map(a => Math.hypot(a[0] - c[0], a[1] - c[1])), 9); };
   const bare = (q: Face): number => q.len - q.windows.reduce((s, w) => s + (w.t1 - w.t0), 0) * 0.7 - q.doors.reduce((s, d) => s + d.t1 - d.t0, 0);
   const longYaw = f.b.x1 - f.b.x0 > f.b.z1 - f.b.z0 ? 0 : Math.PI / 2, long = Math.max(f.b.x1 - f.b.x0, f.b.z1 - f.b.z0), short = Math.min(f.b.x1 - f.b.x0, f.b.z1 - f.b.z0);
@@ -576,7 +578,7 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
       break;
     }
     case "reception": {
-      out.floor = pick(r2, [mat("#d2c9b8", Layer.Plain, 0.8, 0, Pat.Slab), mat("#dcd6cb", Layer.Marble, 0.8), mat("#c4beb2", Layer.Plain, 0.8, 0, Pat.Slab)]); out.wall = mat("#ebe6db", Layer.Stucco); out.cove = true; out.border = { m: mat("#4e4a45", Layer.Marble, 0.8), in: 0.6 };
+      out.floor = pick(r2, [mat("#c2b6a0", Layer.Plain, 0.8, 0, Pat.Slab), mat("#cfc6b6", Layer.Marble, 0.8), mat("#b3ab9d", Layer.Plain, 0.8, 0, Pat.Slab)]); out.wall = mat("#ded6c6", Layer.Stucco); out.cove = true; out.border = { m: mat("#4e4a45", Layer.Marble, 0.8), in: 0.6 };
       { const q = f.wall(I.reception(P, Math.min(3.2, short - 1.2)), e => away(e) * 2 + bare(e)); if (q) out.accent = { f: q.f, m: { ...P.wood, pat: Pat.Slats } }; }
       // (a great hall: pillars, and places to wait down the middle of it)
       if (A > 90) { f.pillars(); const n = Math.min(lite ? 1 : 3, Math.floor(A / 60)), m = Math.max(1, Math.round(n * short / long)), k = Math.ceil(n / m); for (let i = 0; i < k; i++) for (let j = 0; j < m; j++) { const u = ((i + 0.5) / k - 0.5) * (long - 2), v = ((j + 0.5) / m - 0.5) * (short - 1), c = Math.cos(longYaw), s = Math.sin(longYaw); f.group(f.mid[0] + u * c + v * s, f.mid[1] - u * s + v * c, longYaw, false, Layer.Weave); } } for (let k = 0; k < 3; k++) f.wall(I.sofa(P, 2 + (k % 2), r), q => bare(q) + r() * 3); if (A > 30) { f.rug(f.mid[0], f.mid[1], 2.8, 2, longYaw); f.centre(I.coffeeTable(P), longYaw); }
@@ -584,15 +586,15 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
       break;
     }
     case "clinic": {
-      out.ceil = HUNG; out.floor = mat("#d5dcdb", Layer.Plain, 0.55, 0, Pat.Slab); out.wall = mat("#eef0ec", Layer.Stucco); out.dado = { m: mat("#a9c7c4", Layer.Plain, 0.3), h: 1.1 };
+      out.ceil = HUNG; out.floor = mat("#b9c3c2", Layer.Plain, 0.55, 0, Pat.Slab); out.wall = mat("#dfe2dc", Layer.Stucco); out.dado = { m: mat("#a9c7c4", Layer.Plain, 0.3), h: 1.1 };
       const seat = mat("#4f7f8c", Layer.Plain, 0.3);
-      f.wall(I.reception(P, 2.2), q => away(q)); for (let k = 0; k < (A > 60 ? 7 : 3); k++) f.wall(I.waitingSeats(4, seat), q => bare(q) + r() * 2); f.wall(I.couch(), q => away(q) + r()); f.wall(I.desk(P, 1.3), q => away(q) + r()); f.wall(I.basin(P, 0.6), () => r()); f.wall(I.files(0.92), () => r()); f.wall(I.waterCooler(), () => r());
-      if (A > 90) { f.pillars(); const n = Math.min(lite ? 2 : 5, Math.floor(long / 5)); for (let k = 0; k < n; k++) { const t = ((k + 0.5) / n - 0.5) * (long - 3), c = Math.cos(longYaw), s = Math.sin(longYaw); for (const e of [0, 1]) f.put(I.waitingSeats(5, seat), f.mid[0] + c * t, f.mid[1] - s * t, longYaw + e * Math.PI, 0.02); } }
+      f.wall(I.reception(P, 2.2), q => away(q)); for (let k = 0; k < (A > 60 ? 7 : 3); k++) f.wall(I.waitingSeats(4, seat), q => bare(q) + r() * 2); if (A > 60) { const q = f.best(e => bare(e) + away(e) * 0.5); if (q) f.run(q, 2.15, 2.3, 2.6, 2, w => I.bay(w)); } else f.wall(I.couch(), q => away(q) + r()); f.wall(I.desk(P, 1.3), q => away(q) + r()); f.wall(I.basin(P, 0.6), () => r()); f.wall(I.files(0.92), () => r()); f.wall(I.waterCooler(), () => r());
+      if (A > 90) { f.pillars(); const n = Math.min(lite ? 2 : 5, Math.floor(long / 5)); for (let k = 0; k < n; k++) { const t = ((k + 0.5) / n - 0.5) * (long - 3), c = Math.cos(longYaw), s = Math.sin(longYaw); for (const l of short > 13 && !lite ? [-2.6, 2.6] : [0]) for (const e of [0, 1]) f.put(I.waitingSeats(4, seat), f.mid[0] + c * t + s * l, f.mid[1] - s * t + c * l, longYaw + e * Math.PI, 0.02); } }
       f.corner(I.plant(r2, 1.4)); f.posters(1); f.time(); f.cooled(); f.art(4, [PIC.notice, PIC.sea, PIC.notice]); f.light("panel", 3, 1.4, true);
       break;
     }
     case "open": {
-      out.ceil = HUNG; out.floor = mat(pick(r2, ["#83898d", "#7d8794", "#8d877c"]), Layer.Plain, 0, 0, Pat.CarpetTile); out.wall = mat("#eae8e2", Layer.Stucco); if (A > 110) f.pillars();
+      out.ceil = HUNG; out.floor = mat(pick(r2, ["#83898d", "#7d8794", "#8d877c"]), Layer.Plain, 0, 0, Pat.CarpetTile); out.wall = mat("#dedbd2", Layer.Stucco); if (A > 110) f.pillars();
       // desks in fours, row by row, walkways between
       const g = I.deskGroup(P, 2), sx = g.w + 1.5, sz = g.d + 0.5, w = f.b.x1 - f.b.x0, d = f.b.z1 - f.b.z0, nx = Math.max(1, Math.floor((w - 1.2) / sx)), nz = Math.max(1, Math.floor((d - 1.0) / sz)), cap = lite ? 4 : 9;
       let n = 0;
@@ -604,7 +606,7 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
       break;
     }
     case "classroom": {
-      out.ceil = HUNG; out.floor = mat("#cfc9bc", Layer.Plain, 0.45, 0, Pat.Terrazzo); out.wall = mat("#ece8da", Layer.Stucco); out.dado = { m: mat("#8fb0c4", Layer.Plain, 0.3), h: 1.2 };
+      out.ceil = HUNG; out.floor = mat("#bfb7a7", Layer.Plain, 0.45, 0, Pat.Terrazzo); out.wall = mat("#e2dcca", Layer.Stucco); out.dado = { m: mat("#8fb0c4", Layer.Plain, 0.3), h: 1.2 };
       const b = f.best(q => bare(q) - q.windows.length * 3 + (q.len < long - 0.5 ? 2 : 0));
       if (b) {
         f.on(I.board(Math.min(3.6, b.len - 1.2)), b, b.len / 2, 0.005) || f.wall(I.board(2.2), q => bare(q));
@@ -617,7 +619,7 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
       f.wall(I.bookcase(P, 1.2, 1.2), q => bare(q) + r()); f.wall(I.lockers(1.52), q => bare(q) + r2()); f.posters(2); f.time(); f.cooled(); f.art(3, [PIC.map, PIC.notice, PIC.calligraphy]); f.light("panel", 3, 1.4, true);
       break;
     }
-    case "schoolhall": out.ceil = HUNG; out.floor = mat("#c9beaa", Layer.Plain, 0.6, 0, Pat.Terrazzo); out.border = { m: mat("#5f86a8", Layer.Marble, 0.6), in: 0.5 }; if (A > 90) f.pillars(); for (let k = 0; k < 3; k++) f.wall(I.bench(P, 2.0), q => bare(q) + r2() * 4); out.dado = { m: mat("#8fb0c4", Layer.Plain, 0.3), h: 1.2 }; f.wall(I.lockers(2.6), q => bare(q)); f.wall(I.lockers(2.6), q => bare(q)); f.corner(I.plant(r, 1.4)); f.posters(3); f.time(); f.art(5, [PIC.notice, PIC.map, PIC.calligraphy, PIC.tower]); f.light("panel", 3.2, 1.4, true); break;
+    case "schoolhall": out.ceil = HUNG; out.wall = mat("#e2dcca", Layer.Stucco); out.floor = mat("#b9ad98", Layer.Plain, 0.6, 0, Pat.Terrazzo); out.border = { m: mat("#5f86a8", Layer.Marble, 0.6), in: 0.5 }; if (A > 90) f.pillars(); for (let k = 0; k < 3; k++) f.wall(I.bench(P, 2.0), q => bare(q) + r2() * 4); out.dado = { m: mat("#8fb0c4", Layer.Plain, 0.3), h: 1.2 }; f.wall(I.lockers(2.6), q => bare(q)); f.wall(I.lockers(2.6), q => bare(q)); f.corner(I.plant(r, 1.4)); f.posters(3); f.time(); f.art(5, [PIC.notice, PIC.map, PIC.calligraphy, PIC.tower]); f.light("panel", 3.2, 1.4, true); break;
     case "warehouse": case "garage": hallOf(f, room, out, r, P, long, short, lite); break;
     case "vestibule": out.floor = mat("#d9d2c2", Layer.Marble, 0.6); out.dado = { m: mat("#c9dcd4", Layer.SmallTile, 0.5), h: 1.6 }; for (const q of shape.faces) f.run(q, 0.36, 0.9, 2.2, 0.9, w => I.shoeRack(P, w)); clock(f, out, (q, t) => away(q) - Math.abs(t - q.len / 2) * 0.1); f.light("disc", 3, 1.2, true); break;
     case "ablution": out.floor = mat("#b9c4c0", Layer.FloorTile, 0.5); out.dado = { m: mat("#cfe0da", Layer.WallTile, 0.6), h: 2.2 }; out.wall = WHITE; out.skirting = null; { const q = f.best(bare); if (q) f.run(q, 1.18, 1.6, 6.4, 1.1, w => I.taps(Math.max(2, Math.floor(w / 0.8)))); } f.light("panel", 3, 1.2, true); break;
@@ -699,6 +701,11 @@ function hallOf(f: Furnisher, room: Room, out: Furnished, r: () => number, P: Pa
   if (room.kind === "garage") {
     const n = lite ? 2 : Math.min(4, Math.floor(f.shape.area / 60));
     for (let k = 0; k < n; k++) { const w = f.b.x1 - f.b.x0; f.put(I.carLift(r), f.b.x0 + (k + 0.5) * w / n, f.b.z0 + Math.max(1.6, (f.b.z1 - f.b.z0) * 0.3), 0); }
+    // (a deep one: a second row across the lane, each place painted out on the floor)
+    const deep = f.b.z1 - f.b.z0, w = f.b.x1 - f.b.x0, line = mat("#d8b32c", Layer.Concrete, 0.1);
+    if (deep > 24 && !lite) for (let k = 0; k < n; k++) f.put(I.carLift(r), f.b.x0 + (k + 0.5) * w / n, f.b.z0 + deep * 0.86, Math.PI);
+    f.extras.push(m => { for (const q of f.placed) if (q.item.d === 5.2) m.at(q.x, 0.006, q.z, q.yaw, () => { for (const s of [-1, 1]) m.quad([s * 2.1 - 0.05, 0, 5.6], [s * 2.1 + 0.05, 0, 5.6], [s * 2.1 + 0.05, 0, -0.3], [s * 2.1 - 0.05, 0, -0.3], line); }); });
+    for (let k = 0; k < (lite ? 2 : 5); k++) f.wall(k % 2 ? I.boxes(r, 1.4) : I.tyres(r), () => r());
     for (let k = 0; k < 4; k++) f.wall(I.workbench(P, 2.2), q => q.len - q.doors.length * 3 + r() * 5);
     for (let k = 0; k < 4; k++) f.wall(r() < 0.6 ? I.tyres(r) : I.drums(), () => r()); f.wall(I.bookcase(P, 1.6, 2, Layer.Cans), () => r());
     f.art(3, [PIC.notice, PIC.map]);
@@ -720,7 +727,7 @@ function shop(f: Furnisher, room: Room, out: Furnished, r: () => number, P: Pale
   const nearDoor = (q: Face, t: number): number => -Math.hypot(q.a[0] + q.ux * t - door[0], q.a[1] + q.uz * t - door[1]);
   const faces = [...S.faces].filter(q => q.kind !== "open" && q.kind !== "end").sort((a, b) => b.len - a.len);
   const shelves = (l: readonly Layer[], h = 2.1, max = 2.4, frame?: Mat) => { for (const q of faces) f.run(q, 0.46, 0.8, max, h, w => I.wallShelf(l[Math.floor(r() * l.length)]!, w, h, r, frame)); };
-  out.wall = mat("#efede6", Layer.Stucco); out.floor = room.seed % 3 ? mat("#dcd6ca", Layer.Plain, 0.65, 0, Pat.Slab) : mat("#d8d2c6", Layer.Plain, 0.55, 0, Pat.Terrazzo); out.skirting = mat("#9a958b", Layer.Plain, 0.2); out.ceil = HUNG;
+  out.wall = mat(["#e4dfd2", "#dfdcd2", "#e2d8c4", "#d8dcd8"][room.seed % 4]!, Layer.Stucco); out.floor = room.seed % 3 ? mat("#c6bdac", Layer.Plain, 0.65, 0, Pat.Slab) : mat("#c4bcae", Layer.Plain, 0.55, 0, Pat.Terrazzo); out.skirting = mat("#9a958b", Layer.Plain, 0.2); out.ceil = HUNG;
   const lit = (gap = 2.8, i = 1.3) => f.light("panel", gap, i, true);
   switch (type) {
     case "baqala": {
@@ -735,11 +742,14 @@ function shop(f: Furnisher, room: Room, out: Furnished, r: () => number, P: Pale
     }
     case "coop": {
       // the tills in a row inside the doors, produce, long aisles, the cold wall at the back
-      out.floor = mat("#dedacf", Layer.Plain, 0.75, 0, Pat.Slab);
+      out.floor = mat("#c8c1b2", Layer.Plain, 0.75, 0, Pat.Slab); out.dado = { m: mat("#5f9a72", Layer.Plain, 0.3), h: 0.35 };
       const front = f.best(q => (q.doors.length ? 20 : 0) + q.len), white = mat("#e8eaea", Layer.Plain, 0.4);
       if (front) { const n = Math.min(lite ? 3 : 7, Math.floor((front.len - 5) / 2.4)), dt = front.doors[0] ? (front.doors[0].t0 + front.doors[0].t1) / 2 : front.len / 2; for (let k = 0; k < n + 4; k++) { const t = 2 + k * 2.4; if (t > front.len - 1.5 || Math.abs(t - dt) < 1.7) continue; const it = checkout(white), out2 = 4.0; f.put(it, front.a[0] + front.ux * t + front.nx * out2, front.a[1] + front.uz * t + front.nz * out2, Math.atan2(front.nx, front.nz)); } }
       const back = f.best(q => away(q) * 2 + q.len); if (back) f.run(back, 0.75, 1.5, 3.0, 2.1, w => I.coolers(w, r));
       for (let k = 0; k < 4; k++) f.wall(I.crates(r, 2.2), (q, t) => nearDoor(q, t) * 0.5 + r() * 2);
+      // (what's on offer, in heaps between the tills and the aisles)
+      if (front) for (let k = 0; k < (lite ? 4 : 12); k++) { const t = 2.2 + k * 3.1, d = 8.2 + (k % 2) * 1.6; if (t < front.len - 2) f.put(k % 4 === 1 ? I.crates(r, 1.8) : k % 4 === 3 ? I.waterPacks(r) : I.offer(r, k), front.a[0] + front.ux * t + front.nx * d, front.a[1] + front.uz * t + front.nz * d, Math.atan2(-front.nx, -front.nz), 0.5); }
+      f.wall(I.baskets(), (q, t) => nearDoor(q, t)); f.wall(I.baskets(), (q, t) => nearDoor(q, t));
       aisles(f, [Layer.Groceries, Layer.Cans, Layer.Produce, Layer.Groceries], r, lite ? 6 : 22, 1.7);
       shelves([Layer.Groceries, Layer.Cans], 2.1, 3.0); lit(3.6, 1.5);
       break;
@@ -748,7 +758,7 @@ function shop(f: Furnisher, room: Room, out: Furnished, r: () => number, P: Pale
       const w = mat("#f4f6f6", Layer.Plain, 0.4);
       f.wall(I.counter({ ...P, wood: w }, Math.min(3.0, short - 1.6), { glass: Layer.Pharmacy, stone: w }), q => away(q) * 2 + bare(q));
       shelves([Layer.Pharmacy], 2.2, 2.2, w); aisles(f, [Layer.Pharmacy, Layer.Pharmacy], r, 2, 1.35);
-      out.floor = mat("#dfe5e4", Layer.Plain, 0.75, 0, Pat.Slab); out.dado = { m: mat("#bfe0cf", Layer.Plain, 0.3), h: 0.5 }; f.art(2, [PIC.notice]); lit(2.6, 1.5);
+      out.floor = mat("#c3ccca", Layer.Plain, 0.75, 0, Pat.Slab); out.dado = { m: mat("#bfe0cf", Layer.Plain, 0.3), h: 0.5 }; f.art(2, [PIC.notice]); lit(2.6, 1.5);
       break;
     }
     case "bakery": f.wall(I.oven(), q => away(q) * 2 + bare(q)); f.wall(I.counter(P, Math.min(2.2, short * 0.5), { glass: Layer.Produce }), (q, t) => nearDoor(q, t) * 0.5 + bare(q)); for (const q of faces) f.run(q, 0.52, 0.9, 1.6, 1.9, w => I.breadRack(r, w)); out.floor = mat("#d9c8a6", Layer.Plain, 0.45, 0, Pat.Checker); out.dado = { m: mat("#e9dcc0", Layer.WallTile, 0.5), h: 1.6 }; f.art(1, [PIC.menu]); lit(2.8, 1.2); break;
@@ -758,13 +768,15 @@ function shop(f: Furnisher, room: Room, out: Furnished, r: () => number, P: Pale
       const g = type === "phones"; f.wall(I.counter({ ...P, wood: mat("#f2f3f4", Layer.Plain, 0.5) }, Math.min(2.6, short - 1.6), { glass: Layer.Gadgets }), q => away(q) * 1.5 + bare(q));
       if (!g) for (const q of faces) f.run(q, 0.44, 1.6, 2.1, 1.6, w => I.tv(P, w));
       shelves([Layer.Gadgets], 2.1, 2.0, mat("#f2f3f4", Layer.Plain, 0.5)); for (let k = 0; k < (A > 40 ? 4 : 2); k++) { const u = (k - (A > 40 ? 1.5 : 0.5)) * 2.1; f.put(I.displayTable(r, g ? Layer.Gadgets : Layer.Gadgets), f.mid[0] + (longYaw ? 0 : u), f.mid[1] + (longYaw ? u : 0), longYaw, 0.35); }
-      if (!g) for (let k = 0; k < 3; k++) f.wall(r() < 0.5 ? I.fridge(true) : I.washer(), () => r()); out.floor = mat("#d6d9da", Layer.Plain, 0.8, 0, Pat.Slab); lit(2.4, 1.5);
+      if (!g) for (let k = 0; k < 3; k++) f.wall(r() < 0.5 ? I.fridge(true) : I.washer(), () => r()); out.floor = mat("#b9bdbf", Layer.Plain, 0.8, 0, Pat.Slab); out.accent = { f: f.best(q => bare(q))!, m: mat(["#33556f", "#7a3440", "#3d6457", "#c98a3a"][room.seed % 4]!, Layer.Stucco) }; lit(2.4, 1.5);
       break;
     }
     case "restaurant": case "cafe": {
       const cafe = type === "cafe"; out.ceil = CEIL; out.floor = pick(r, [mat("#8f6a45", Layer.Planks, 0.35), mat("#a3764c", Layer.Plain, 0.4, 0, Pat.Herringbone), mat("#6d5a48", Layer.Planks, 0.3)]); out.wall = pick(r, [mat("#d9cbb4", Layer.Stucco), mat("#a8856a", Layer.Split), mat("#5f6f66", Layer.Stucco), mat("#e6ddcc", Layer.Stucco)]);
       const back = f.wall(I.counter(P, Math.min(cafe ? 3.2 : 3.6, short - 1.4), { glass: Layer.Produce, machine: cafe, stools: cafe ? 3 : 0 }), q => away(q) * 2 + bare(q));
-      if (back) f.extras.push(m => m.at(back.f.a[0] + back.f.ux * back.t + back.f.nx * 0.02, 0, back.f.a[1] + back.f.uz * back.t + back.f.nz * 0.02, Math.atan2(back.f.nx, back.f.nz), () => { for (const s of [-0.6, 0.6]) { m.box(s, 1.75, 0.02, 1.05, 0.95, 0.04, mat("#1b1a18", Layer.Plain, 0.3), { under: true }); I.picture(m, PIC.menu, s, 1.78, 0.044, 1.0, 0.9, 0.35); } }));
+      const wide = back ? Math.min(1.14, back.t - 0.03, back.f.len - back.t - 0.03) : 0;
+      if (back) f.high.push({ ...back, w: wide * 2, y0: 1.7, y1: 2.75 });
+      if (back) f.extras.push(m => m.at(back.f.a[0] + back.f.ux * back.t + back.f.nx * 0.02, 0, back.f.a[1] + back.f.uz * back.t + back.f.nz * 0.02, Math.atan2(back.f.nx, back.f.nz), () => { for (const s of [-1, 1]) { m.box(s * wide * 0.52, 1.75, 0.02, wide * 0.92, 0.95, 0.04, mat("#1b1a18", Layer.Plain, 0.3), { under: true }); I.picture(m, PIC.menu, s * wide * 0.52, 1.78, 0.044, wide * 0.88, 0.9, 0.35); } }));
       for (const q of faces) if (q !== back?.f) f.run(q, 0.94, 2.0, 2.9, 0.8, w => (r() < (cafe ? 0.35 : 0.2) ? I.sofa(P, Math.max(2, Math.floor((w - 0.4) / 0.72)), r) : { ...I.table(P, 0.7, 0.62, 2, P.wood), w: 1.0 }));
       const w = f.b.x1 - f.b.x0, d = f.b.z1 - f.b.z0, nx = Math.max(1, Math.floor((w - 0.8) / 2.0)), nz = Math.max(1, Math.floor((d - 0.8) / 2.0)); let n = 0;
       for (let j = 0; j < nz; j++) for (let i = 0; i < nx && n < (lite ? 5 : 10); i++) { const it = cafe || r() < 0.4 ? I.cafeTable(P, 2 + Math.floor(r() * 3), r) : I.table(P, 1.0, 0.75, 4); if (f.put(it, f.b.x0 + (i + 0.5) * w / nx, f.b.z0 + (j + 0.5) * d / nz - it.d / 2, 0)) n++; }
