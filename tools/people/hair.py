@@ -493,6 +493,19 @@ def curly(w, name, high=0.013, sides=0.5, size=0.020, rough=0.20, sex="m", seed=
                     layers=((0.74, 1.0, 0.55), (0.86, 0.80, 0.72), (0.95, 0.46, 0.88), (1.03, 0.20, 1.0)))
 
 
+def ball(w, name, out, sex="m", seed=7, most=460, rough=0.06):
+    """tight coils grown out: a round cloud, whatever the skull under it; it rolls in to the skin at the forehead, before the ears and at the nape"""
+    def high(H, p):
+        C = np.array([0, H.eye + 0.036, (H.front + H.back) / 2 - 0.004])
+        q = np.asarray(p) - C
+        room = 0.108 + out - np.linalg.norm(q * [1.02, 0.97, 0.94])
+        nape = ease(H.ear[1] - 0.030, H.ear[1] + 0.060, p[1]) if p[2] < H.ear[2] + 0.01 else ease(H.ear[1] + 0.005, H.ear[1] + 0.050, p[1])
+        brow = 1 - 0.62 * ease(H.front - 0.040, H.front - 0.004, p[2]) * (1 - ease(H.eye + 0.070, H.eye + 0.100, p[1]))
+        return np.clip(room, 0.45 * out, 1.15 * out) * (0.22 + 0.78 * nape) * brow
+    return sculpted(w, name, high, seed=seed, rough=rough, size=0.026, sex=sex, most=most, lean=0.0, coil=2.7, close=0.85,
+                    layers=((0.74, 1.0, 0.55), (0.86, 0.80, 0.72), (0.95, 0.46, 0.88), (1.03, 0.20, 1.0)))
+
+
 class Fall:
     """How hair hangs that nothing holds: one smooth surface, from the parting over the head and down round the neck,
     laid on whatever is under it. A place on it is (round, s): round from the back of the head (0) to beside the face
@@ -831,9 +844,9 @@ def recipes(w):
         "hair_curls": lambda: curly(w, "hair_curls"),
         "hair_slick": lambda: swept(w, "hair_slick", up=0.004, back=0.004, over=0.0045, seed=9, wisps=0, rough=0.05, sleek=0.22),
         "hair_mop": lambda: curly(w, "hair_mop", high=0.024, sides=0.62, size=0.030, rough=0.17, seed=6, most=440, close=1.0),
-        "hair_afro": lambda: curly(w, "hair_afro", high=0.040, sides=0.66, size=0.030, rough=0.05, seed=7, most=440, close=1.0),
+        "hair_afro": lambda: ball(w, "hair_afro", 0.040, seed=7, most=440),
         "hair_pixie": lambda: sculpted(w, "hair_pixie", lambda H, p: 0.009 + 0.008 * above(H, p), lambda H, p: (above(H, p, 0.050, 0.070) * ease(H.front - 0.075, H.front - 0.04, p[2]) * (SIDE * -0.016 + FRONT * 0.008 - UP * 0.016) + ease(H.eye + 0.03, H.eye, p[1]) * -UP * 0.010), way=0.03, sex="f", seed=12, rough=0.12, size=0.026, fringe=lambda H, p: above(H, p, 0.050, 0.066) * ease(H.front - 0.06, H.front - 0.035, p[2]), close=1.0, wisps=0, wisp=lambda H, p: ease(H.front - 0.07, H.front - 0.045, p[2])),
-        "hair_cloud": lambda: curly(w, "hair_cloud", high=0.050, sides=0.80, size=0.032, rough=0.06, sex="f", seed=13, most=460, close=1.0),
+        "hair_cloud": lambda: ball(w, "hair_cloud", 0.054, sex="f", seed=13),
         "hair_long": lambda: loose(w, "hair_long", 21, 0.0, 1.27, volume=0.011),
         "hair_wave": lambda: loose(w, "hair_wave", 22, 0.030, 1.36, wave=0.0085, every=0.115, volume=0.016, steps=13, layers=0.25),
         "hair_bob": lambda: loose(w, "hair_bob", 23, -0.02, 1.545, curl=0.020, volume=0.015, fringe=True, steps=8),

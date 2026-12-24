@@ -154,4 +154,24 @@ describe("a face that can move", () => {
     for (let i = 0; i < kit.piece("skin_m").n; i++) { expect(under.getX(i)).toBeLessThanOrEqual(bare.getX(i) + 1e-6); if (under.getX(i) < bare.getX(i) * 0.5) less++; }
     expect(less).toBeGreaterThan(100);
   });
+  it("what's worn on a head follows the face under it: no skin comes through a scarf, a cap, a headcloth or hair", () => {
+    // (small pictures of heads: skin with what's worn on all four sides of it within a centimetre has come through)
+    const N = 130, step = 0.002;
+    const pic = (n: string, sex: "m" | "f", w: Record<string, number>, more: object, az: number) => {
+      const f = { sex, parts: n === "hijab_a" ? [n, "underscarf"] : [n], face: 0, ways: kit.header.ways.map(k => w[k] ?? 0), heavy: 0, thin: 0, muscle: 0, hair: 0, beard: 0, tache: 0, ...more } as any;
+      const g = buildFigure(kit, f, 0), P = g.getAttribute("position").array, ix = g.index!.array, sn = kit.piece(`skin_${sex}`).n, en = kit.piece(`eyes_${sex}`).n, H = kit.header.skeletons[sex].height, c = Math.cos(az), s = Math.sin(az), z = new Float32Array(N * N).fill(-9), id = new Int8Array(N * N);
+      const X = (k: number) => (P[k * 3]! * c - P[k * 3 + 2]! * s) / step + N / 2, Y = (k: number) => (P[k * 3 + 1]! - H + 0.24) / step, Z = (k: number) => P[k * 3 + 2]! * c + P[k * 3]! * s;
+      for (let t = 0; t < ix.length; t += 3) { const a = ix[t]!, b = ix[t + 1]!, d = ix[t + 2]!; if (P[a * 3 + 1]! < H - 0.33) continue;
+        const ax = X(a), ay = Y(a), bx = X(b), by = Y(b), dx = X(d), dy = Y(d), area = (bx - ax) * (dy - ay) - (dx - ax) * (by - ay), skin = a < sn + en; if (area === 0 || (skin && area < 0)) continue;
+        for (let y = Math.max(0, Math.ceil(Math.min(ay, by, dy))); y <= Math.min(N - 1, Math.max(ay, by, dy)); y++) for (let x = Math.max(0, Math.ceil(Math.min(ax, bx, dx))); x <= Math.min(N - 1, Math.max(ax, bx, dx)); x++) {
+          const u = ((bx - x) * (dy - y) - (dx - x) * (by - y)) / area, v = ((dx - x) * (ay - y) - (ax - x) * (dy - y)) / area, q = 1 - u - v; if (u < -1e-6 || v < -1e-6 || q < -1e-6) continue;
+          const zz = u * Z(a) + v * Z(b) + q * Z(d), o = y * N + x; if (zz > z[o]!) { z[o] = zz; id[o] = skin ? 1 : 2; } } }
+      return id; };
+    const through = (id: Int8Array) => { let n = 0; for (let y = 6; y < N - 6; y++) for (let x = 6; x < N - 6; x++) if (id[y * N + x] === 1) { const see = (dx: number, dy: number) => { for (let k = 1; k <= 5; k++) if (id[(y + dy * k) * N + x + dx * k] === 2) return true; return false; }; if (see(1, 0) && see(-1, 0) && see(0, 1) && see(0, -1)) n++; } return n * (step * 100) ** 2; };
+    for (const [n, sex] of [["hijab_a", "f"], ["hijab_b", "f"], ["cap_m", "m"], ["ghutra", "m"], ["hair_quiff", "m"], ["beard_full", "m"]] as const) {
+      const at = (w: Record<string, number>, more: object = {}) => Math.max(...[-0.7, 0.4].map(a => through(pic(n, sex, w, more, a)))), was = at({});
+      for (const k of ["long", "forehead", "jaw", "asian"]) expect(at({ [k]: 1 }), `${n}, ${k}: cm2`).toBeLessThan(was + 0.8);
+      expect(at({}, { heavy: 1 }), `${n}, heavy: cm2`).toBeLessThan(was + 0.8);
+    }
+  });
 });
