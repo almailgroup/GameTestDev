@@ -6,6 +6,7 @@ import { carEnergy, emptyHearing, emptyMix, mixAt, panOf, VOICES, type Hearing, 
 import { Density, nearestOf, SegmentIndex } from "./places";
 import { TyreSound, type TyreHeard } from "./TyreSound";
 import { Bank } from "./bank";
+import { PlaneSound, type PlaneNear } from "./PlaneSound";
 import { OwnCar, TrafficSound, type CarHeard, type Passing } from "./CarSounds";
 import { engineNote, type EngineNote } from "./engineNote";
 
@@ -40,6 +41,8 @@ export interface Surroundings {
   hangouts?: readonly { kind: string; x: number; z: number; room: number }[];
   /** the traffic, for the cars going by */
   traffic?: { near(x: number, z: number, r: number): readonly { uid: number; x: number; z: number; speed: number; wrecked: boolean; kind: { name: string; mass: number } }[] } | null;
+  /** the airport's planes with their engines running */
+  planes?: { readonly heard: readonly PlaneNear[] } | null;
   /** how busy it is with people round a point, 0 … 1 (instead of `hangouts`, where they come and go) */
   bustleAt?(x: number, z: number): number;
   /** a phone: fewer of the cars going by have a voice of their own */
@@ -50,6 +53,7 @@ export interface Surroundings {
 export interface Sky { timeOfDay: number; now: { wind: number; windX: number; windZ: number; dust: number; rain?: number } }
 
 const HORNS = ["hornA", "hornB", "hornC"] as const;
+const NO_PLANES: readonly PlaneNear[] = [];
 const NONE: readonly Passing[] = [];
 /** how often the mix is worked out, s */
 const TICK = 1 / 15;
@@ -83,6 +87,7 @@ export class Soundscape {
   /** the beds not playing yet: each sent for, and started, the first time it's to be heard */
   private readonly beds: { voice: keyof Mix; file: string; key: string; bus: GainNode; rate: number; from: number; wait: boolean }[] = [];
   private passing: TrafficSound | null = null;
+  private jets: PlaneSound | null = null;
   private own: OwnCar | null = null;
   private readonly notes = new Map<string, { note: EngineNote; big: number }>();
   private readonly near: Passing[] = [];
@@ -185,6 +190,8 @@ export class Soundscape {
     const h = this.hearing, since = this.clock - this.lastPass;
     this.lastPass = this.clock;
     this.passing?.update(this.paused ? 0 : Math.min(0.3, since), h.alt < 90 ? this.near : NONE, h.lx, h.lz, (x, z) => panOf(h, x, z));
+    const eye = camera.position;
+    this.jets?.update(this.paused ? 0 : Math.min(0.3, since), this.world.planes?.heard ?? NO_PLANES, eye.x, eye.y, eye.z, (x, z) => panOf(h, x, z));
   }
 
   /** what's heard now and how loud (for playtests in the console) */
@@ -533,6 +540,7 @@ export class Soundscape {
     this.tyreSound = new TyreSound(ctx, this.bank, master, air);
     this.own = new OwnCar(ctx, this.bank, master);
     this.passing = new TrafficSound(ctx, this.bank, master, this.world.mobile ? 3 : 6);
+    this.jets = new PlaneSound(ctx, this.bank, master, this.world.mobile ? 2 : 4);
     this.settle();
   }
 

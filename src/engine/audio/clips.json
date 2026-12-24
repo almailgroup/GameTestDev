@@ -214,6 +214,18 @@
    "loop": 1
   }
  },
+ "plane": {
+  "whine": {
+   "at": 0.15,
+   "secs": 16.0,
+   "loop": 1
+  },
+  "roar": {
+   "at": 16.45,
+   "secs": 10.0,
+   "loop": 1
+  }
+ },
  "rain": {
   "loop": {
    "at": 0.15,

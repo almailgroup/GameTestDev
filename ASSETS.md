@@ -399,6 +399,18 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
 - The game's official logo, given by the project's owner (`assets-src/logo/nation965.webp`); the three sizes are made by
   `tools/build-logo.py`.
 
+## The planes at the airport (`public/assets/planes/`)
+
+- **`dc10.bin`, `fedex.webp`:** **"DC-10-30 FedEx" by mudkipz321** (https://sketchfab.com/3d-models/dc-10-30-fedex-b71df28e7cf1464dadd04b6f0e076c77),
+  licence **CC BY 4.0**, given by the project's owner as a GLB (not committed). Changed: cut to three levels of detail
+  in the game's own packed form (`tools/build-planes.mjs`), its gear, flaps, fans, elevators and rudder tied to bones,
+  its body's paint gathered into one picture seen from the side.
+- **`kuwait.webp`, `emirates.webp`, `qatar.webp`, `etihad.webp`, `saudia.webp`** (and every `-far.webp`): painted for
+  the game by `tools/build-plane-liveries.cjs` in the airlines' colours, on the same plane. The names and emblems are
+  their owners' trademarks, FedEx's too: the game isn't connected with or endorsed by any of them.
+- Their ways round the airport (`src/world/real/airfield/routes.json`) come from OpenStreetMap's taxiways
+  (`tools/kuwait/build_planes.py`), © OpenStreetMap contributors, ODbL.
+
 ## The moon (`public/assets/sky/`)
 
 - **`moon.webp`:** the surface of **"The Moon" by SebastianSosnowski**

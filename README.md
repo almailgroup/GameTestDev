@@ -161,6 +161,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     clouds and their shadows on the ground, and every light in the city. Weather is clear summer,
     and ten kinds of weather, clear to a thunderstorm, fog and a dust storm (toz). The panel's "Sky and weather" section sets the hour,
     the day's length and the weather; so does the address: `?time=18.2&weather=toz&day=0`.
+  - **Planes at the airport** (`src/world/real/airfield/`): a FedEx freighter and five airlines' jets, parked, pushed back,
+    taxiing, taking off and landing by themselves all day and night (docs/airport.md).
   - **Sound** (`src/engine/audio/`): a soundscape that follows the place, the hour and the weather.
     Desert wind over the sand (with a thin whistle over the dunes, and a roar in a dust storm),
     softer in the city; the ring roads' distant hum, heaviest in the morning and afternoon rushes;

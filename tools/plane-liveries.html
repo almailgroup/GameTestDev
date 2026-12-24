@@ -1,0 +1,169 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Each airline's paint for the airliners, as tools/build-planes.mjs lays it out: the plane's left as seen from beside it, its right under it, the wing engines' cowls in the strip at the foot. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Cinzel:wght@600;700&family=Cairo:wght@700&family=Tajawal:wght@700&display=block">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+const PX = 2048, PM = 36.4, HALF = 28.13, ROW = 690;
+const POD = { z0: 2.73, z1: 6.84, y0: 1.61, y1: 4.45, k: 80 };
+const canvas = (w = PX, h = PX) => Object.assign(document.createElement("canvas"), { width: w, height: h });
+
+// ---- the model as it came, seen from each side, unlit ------------------------------------------------
+const gl = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }), scene = new THREE.Scene();
+const model = (await new GLTFLoader().loadAsync("/model.glb")).scene;
+scene.add(model); model.updateMatrixWorld(true);
+const parts = { body: [], pod: [], glass: [] };
+model.traverse(o => {
+  if (!o.isMesh) return;
+  const m = o.material.name; let up = "", p = o; while (p) { up += p.name + "|"; p = p.parent; }
+  o.visible = false;
+  if (m === "Body_Nacelle") parts.pod.push(o);
+  else if (/^Body_(White|Purple)/.test(m) && !/Gear|Door|Retract|Faring/.test(up)) parts.body.push(o);
+  else if (/Fuselage_114|Windshield/.test(up)) parts.glass.push(o);
+  o.material = new THREE.MeshBasicMaterial({ map: o.material.map, color: o.material.color, side: THREE.DoubleSide });
+});
+function shot(list, w, h, x0, x1, y0, y1, left) {
+  for (const o of list) o.visible = true;
+  // (the plane's left is the model's +z, its nose the model's -x)
+  const c = new THREE.OrthographicCamera((x0 - x1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, (y0 - y1) / 2, 0.1, 200), x = (x0 + x1) / 2, y = (y0 + y1) / 2 + 2.814;
+  c.position.set(x, y, left ? 100 : -100); c.lookAt(x, y, 0);
+  const k = 2; gl.setSize(w * k, h * k, false); gl.setClearColor(0, 0); gl.render(scene, c);
+  const out = canvas(w, h), g = out.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(gl.domElement, 0, 0, w, h);
+  for (const o of list) o.visible = false;
+  return out;
+}
+const Y1 = ROW / PM, SIDE = { L: shot(parts.body, PX, ROW, -HALF, HALF, 0, Y1, true), R: shot(parts.body, PX, ROW, -HALF, HALF, 0, Y1, false) };
+const onSide = (list, left) => list.filter(o => { const b = new THREE.Box3().setFromObject(o); return (b.min.z + b.max.z > 0) === left; });
+const pw = Math.round((POD.z1 - POD.z0) * POD.k), ph = Math.round((POD.y1 - POD.y0) * POD.k);
+const COWL = { L: shot(onSide(parts.pod, true), pw, ph, -POD.z1, -POD.z0, POD.y0, POD.y1, true), R: shot(onSide(parts.pod, false), pw, ph, -POD.z1, -POD.z0, POD.y0, POD.y1, false) };
+
+/** a picture's edges carried on outward, so nothing shows at them but its own paint */
+function spread(c, n = 14) {
+  const g = c.getContext("2d"), im = g.getImageData(0, 0, c.width, c.height), d = im.data, w = c.width, h = c.height;
+  for (let i = 3; i < d.length; i += 4) if (d[i] < 250) d[i] = 0;
+  for (let r = 0; r < n; r++) {
+    const a = new Uint8ClampedArray(d);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = (y * w + x) * 4; if (a[i + 3]) continue;
+      for (const o of [-4, 4, -w * 4, w * 4]) if (a[i + o + 3]) { d[i] = a[i + o]; d[i + 1] = a[i + o + 1]; d[i + 2] = a[i + o + 2]; d[i + 3] = 255; break; }
+    }
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+window.sheet = () => { const c = canvas(), g = c.getContext("2d"); g.drawImage(SIDE.L, 0, 0); g.drawImage(SIDE.R, 0, ROW); g.drawImage(COWL.L, 20, 2 * ROW + 20); g.drawImage(COWL.R, 660, 2 * ROW + 20); return c; };
+
+await Promise.all(["700 40px Montserrat", "600 40px Montserrat", "700 40px Cinzel"].map(f => document.fonts.load(f, "Aa")).concat(["700 40px Cairo", "700 40px Tajawal"].map(f => document.fonts.load(f, "طيران"))));
+
+// ---- the airlines' own ---------------------------------------------------------------------------------
+// The left side's frame, in pixels: the nose at x 30, the tail at 1980; the body from y 382 (its top) to 601,
+// its windows on y 449; the fin from (1640, 230) up to (1880, 5)-(2010, 5), the engine through it on y 280.
+const WIN = 449, X0 = 226, PITCH = 18.5, WINDOWS = 72, DOORS = [200, 575, 940, 1470];
+/** one side: `left` as you'd see it nose to the left; the right the same the other way about, its writing still the right way round */
+class Side {
+  constructor(g, left) { this.g = g; this.left = left; }
+  shape(fill, draw) { const { g } = this; g.save(); if (!this.left) { g.translate(PX, 0); g.scale(-1, 1); } g.beginPath(); draw(g); g.fillStyle = fill; g.fill(); g.restore(); }
+  /** something drawn about its own middle (0,0), at (x, y), never mirrored */
+  at(x, y, draw) { const { g } = this; g.save(); g.translate(this.left ? x : PX - x, y); draw(g); g.restore(); }
+  write(t, x, y, font, fill, o = {}) { this.at(x, y, g => { g.font = font; g.fillStyle = fill; g.textAlign = "center"; g.textBaseline = "alphabetic"; if (o.space) g.letterSpacing = `${o.space}px`; g.scale(o.wide ?? 1, 1); g.fillText(t, 0, 0); }); }
+}
+/** the fin and all behind the line from (a, 601) on the belly to its foot: the tail's own colour */
+const tail = (a, b = 1640, top = 226) => g => { g.moveTo(a, 640); g.quadraticCurveTo(a + (b - a) * 0.35, 560, b - 40, 330); g.lineTo(b, top); g.lineTo(1868, -5); g.lineTo(PX, -5); g.lineTo(PX, 640); g.closePath(); };
+const belly = (y, x0 = 0, x1 = PX) => g => g.rect(x0, y, x1 - x0, 680 - y);
+function cabin(s, { doors = "#9aa1a8" } = {}) {
+  for (const x of DOORS) { s.at(x, WIN, g => { g.strokeStyle = doors; g.lineWidth = 2.4; g.beginPath(); g.roundRect(-17, -40, 34, 74, 7); g.stroke(); g.fillStyle = "#14171b"; g.beginPath(); g.roundRect(-3.5, -14, 7, 10, 3); g.fill(); }); }
+  for (let i = 0; i < WINDOWS; i++) {
+    const x = X0 + i * PITCH; if (x > 1500 || DOORS.some(d => Math.abs(d - x) < 25)) continue;
+    s.shape("#c3c8cc", g => g.roundRect(x - 5.6, WIN - 8, 11.2, 16, 5));
+    s.shape("#14171b", g => g.roundRect(x - 4.4, WIN - 6.8, 8.8, 13.6, 4));
+  }
+}
+const flag = { // small, beside the registration
+  kw: g => { const h = 5; [["#007a3d", 0], ["#fff", 1], ["#ce1126", 2]].forEach(([c, i]) => { g.fillStyle = c; g.fillRect(0, i * h, 30, h); }); g.fillStyle = "#111"; g.beginPath(); g.moveTo(0, 0); g.lineTo(8, h); g.lineTo(8, 2 * h); g.lineTo(0, 3 * h); g.fill(); },
+  ae: g => { [["#00732f", 0], ["#fff", 1], ["#111", 2]].forEach(([c, i]) => { g.fillStyle = c; g.fillRect(8, i * 5, 22, 5); }); g.fillStyle = "#e00"; g.fillRect(0, 0, 8, 15); },
+  qa: g => { g.fillStyle = "#fff"; g.fillRect(0, 0, 30, 15); g.fillStyle = "#8a1538"; g.beginPath(); g.moveTo(8, 0); for (let i = 0; i < 5; i++) { g.lineTo(12, i * 3 + 1.5); g.lineTo(8, i * 3 + 3); } g.lineTo(30, 15); g.lineTo(30, 0); g.fill(); },
+  sa: g => { g.fillStyle = "#006c35"; g.fillRect(0, 0, 30, 15); g.fillStyle = "#fff"; g.fillRect(7, 5, 16, 2.4); g.fillRect(8, 9.6, 14, 1.2); },
+};
+const reg = (s, t, f, ink) => { s.write(t, 1420, 492 - 60 + 66, "600 20px Montserrat", ink); s.at(1420, 505, g => { g.translate(-15, 0); flag[f](g); }); };
+
+const AIR = {
+  kuwait: {
+    cowl: "#0a5ea8", s(s) {
+      const g0 = s.g.createLinearGradient(1500, 600, 2000, 0); g0.addColorStop(0, "#0a4f94"); g0.addColorStop(1, "#1273c4");
+      s.shape("#d6dade", belly(560)); s.shape("#5fb1e6", tail(1395)); s.shape("#ffffff", tail(1425)); s.shape(g0, tail(1450));
+      // the bird on the fin
+      s.at(1853, 118, g => { g.scale(s.left ? 1 : -1, 1); g.fillStyle = "#fff"; g.beginPath(); g.moveTo(-62, 26); g.bezierCurveTo(-30, 14, -8, 2, 12, -26); g.bezierCurveTo(26, -48, 52, -64, 92, -68); g.bezierCurveTo(70, -52, 60, -34, 54, -14); g.bezierCurveTo(48, 10, 30, 28, 6, 34); g.bezierCurveTo(26, 40, 44, 40, 62, 34); g.bezierCurveTo(44, 56, 10, 62, -16, 46); g.bezierCurveTo(-30, 38, -46, 30, -62, 26); g.fill(); });
+      cabin(s);
+      s.write("KUWAIT AIRWAYS", 520, 430, "700 44px Montserrat", "#0a5ea8", { space: 3 }); s.write("الخطوط الجوية الكويتية", 1130, 429, "700 46px Cairo", "#0a5ea8");
+      reg(s, "9K-APK", "kw", "#0a4f94");
+    }, pod(g) { g.fillStyle = "#fff"; g.font = "700 28px Montserrat"; g.fillText("KUWAIT", 0, 10); },
+  },
+  emirates: {
+    cowl: "#ffffff", s(s) {
+      s.shape("#d9dbdc", belly(566));
+      // the flag's colours up the fin, waving
+      s.shape("#ffffff", tail(1540));
+      s.shape("#d71a21", g => { g.moveTo(1560, 640); g.quadraticCurveTo(1690, 470, 1700, 180); g.lineTo(1868, -5); g.lineTo(1890, -5); g.bezierCurveTo(1800, 150, 1860, 360, 1700, 640); });
+      s.shape("#0a7a3c", g => { g.moveTo(1890, -5); g.lineTo(PX, -5); g.lineTo(PX, 100); g.bezierCurveTo(1960, 60, 1900, 110, 1838, 100); g.quadraticCurveTo(1850, 40, 1890, -5); });
+      s.shape("#141414", g => { g.moveTo(1800, 400); g.quadraticCurveTo(1838, 300, 1832, 200); g.bezierCurveTo(1900, 220, 1960, 170, PX, 200); g.lineTo(PX, 400); g.closePath(); });
+      cabin(s);
+      s.write("Emirates", 560, 488, "700 118px Cinzel", "#b8862f", { wide: 1.12 }); s.write("الإمارات", 1080, 474, "700 100px Tajawal", "#b8862f");
+      cabin(s); reg(s, "A6-EKW", "ae", "#444");
+    }, pod(g) { g.fillStyle = "#d71a21"; g.font = "700 38px Cinzel"; g.fillText("Emirates", 0, 12); },
+  },
+  qatar: {
+    cowl: "#d3cfca", s(s) {
+      s.shape("#e4e1dc", belly(0)); s.shape("#c9c5bf", belly(560)); s.shape("#d3cfca", tail(1450));
+      s.shape("#5c0d34", g => { g.moveTo(1500, 640); g.bezierCurveTo(1640, 560, 1700, 420, 1716, 300); g.bezierCurveTo(1750, 430, 1860, 500, PX, 470); g.lineTo(PX, 640); });
+      // the oryx, on its round
+      s.at(1872, 112, g => { g.scale(s.left ? 1 : -1, 1); g.fillStyle = "#5c0d34"; g.beginPath(); g.moveTo(-58, 74); g.bezierCurveTo(-52, 46, -36, 34, -24, 10); g.bezierCurveTo(-18, -4, -10, -12, 2, -16); g.bezierCurveTo(20, -60, 52, -92, 100, -104); g.bezierCurveTo(62, -80, 38, -52, 22, -14); g.bezierCurveTo(40, -50, 70, -76, 108, -88); g.bezierCurveTo(74, -62, 50, -32, 34, -4); g.bezierCurveTo(48, 2, 58, 10, 66, 22); g.bezierCurveTo(50, 20, 42, 22, 38, 30); g.bezierCurveTo(44, 56, 30, 84, 2, 104); g.bezierCurveTo(10, 76, 4, 58, -14, 50); g.bezierCurveTo(-28, 58, -40, 76, -58, 74); g.fill(); g.fillStyle = "#d3cfca"; g.beginPath(); g.ellipse(6, 8, 5, 3, 0.4, 0, 7); g.fill(); });
+      cabin(s, { doors: "#a39f98" });
+      s.write("QATAR", 560, 492, "700 112px Montserrat", "#5c0d34", { space: 12 }); s.write("القطرية", 1070, 476, "700 100px Cairo", "#5c0d34");
+      cabin(s, { doors: "#a39f98" }); reg(s, "A7-ALQ", "qa", "#5c0d34");
+    }, pod(g) { g.fillStyle = "#5c0d34"; g.font = "700 34px Montserrat"; g.fillText("QATAR", 0, 12); },
+  },
+  etihad: {
+    cowl: "#c9b48a", s(s) {
+      s.shape("#efe9dd", belly(0)); s.shape("#d8cdb6", belly(562));
+      // the facets, gold and sand and white, thicker to the tail
+      s.g.save(); if (!s.left) { s.g.translate(PX, 0); s.g.scale(-1, 1); } s.g.beginPath(); tail(1330)(s.g); s.g.clip(); if (!s.left) { s.g.scale(-1, 1); s.g.translate(-PX, 0); }
+      const ink = ["#b8975a", "#d6bf90", "#8f6f3c", "#f4ead6", "#c7a86c", "#e5d5b1", "#7d5c30"]; let k = 7; const rnd = () => (k = (k * 16807) % 2147483647) / 2147483647;
+      for (let y = -40; y < 660; y += 62) for (let x = 1290; x < PX + 60; x += 70) { const sx = x + (Math.round(y / 62) % 2) * 35; for (const up of [0, 1]) s.shape(ink[Math.floor(rnd() * ink.length)], g => { if (up) { g.moveTo(sx, y + 63); g.lineTo(sx + 35, y); g.lineTo(sx + 71, y + 63); } else { g.moveTo(sx + 35, y - 0.5); g.lineTo(sx + 106, y - 0.5); g.lineTo(sx + 70, y + 63); } }); }
+      s.g.restore();
+      cabin(s, { doors: "#b3a88f" });
+      s.write("ETIHAD", 560, 486, "700 104px Montserrat", "#5a4a30", { space: 14 }); s.write("الاتحاد", 1060, 476, "700 100px Tajawal", "#5a4a30");
+      cabin(s, { doors: "#b3a88f" }); reg(s, "A6-EYH", "ae", "#5a4a30");
+    }, pod(g) { g.fillStyle = "#5a4a30"; g.font = "700 32px Montserrat"; g.fillText("ETIHAD", 0, 11); },
+  },
+  saudia: {
+    cowl: "#f3ecdc", s(s) {
+      s.shape("#fbf7ee", belly(0)); s.shape("#e2d9c4", belly(560));
+      // the green and blue lines along the windows, up into the tail
+      s.shape("#0d7a4c", g => { g.moveTo(40, 470); g.lineTo(1500, 470); g.lineTo(1660, 440); g.lineTo(1660, 482); g.lineTo(1500, 482); g.lineTo(40, 482); }); s.shape("#1b74b5", g => { g.rect(40, 487, 1600, 9); });
+      s.shape("#0b5c3b", tail(1470)); 
+      // the palm and the crossed swords
+      s.at(1868, 116, g => { g.strokeStyle = g.fillStyle = "#e9d9a4"; g.lineWidth = 6; g.lineCap = "round"; g.beginPath(); g.moveTo(0, 26); g.quadraticCurveTo(3, 0, 0, -26); g.stroke(); g.lineWidth = 5; for (const [x, y] of [[-34, -16], [34, -16], [-30, -42], [30, -42], [-14, -58], [14, -58], [0, -62]]) { g.beginPath(); g.moveTo(0, -26); g.quadraticCurveTo(x * 0.6, y - 8, x, y + 6); g.stroke(); } g.lineWidth = 5.5; for (const k of [-1, 1]) { g.beginPath(); g.moveTo(-46 * k, 18); g.quadraticCurveTo(-8 * k, 60, 46 * k, 66); g.stroke(); g.beginPath(); g.moveTo(34 * k, 74); g.lineTo(42 * k, 56); g.stroke(); } });
+      cabin(s);
+      s.write("SAUDIA", 470, 432, "700 50px Montserrat", "#0b5c3b", { space: 8 }); s.write("السعودية", 1110, 430, "700 54px Cairo", "#0b5c3b");
+      reg(s, "HZ-AK9", "sa", "#0b5c3b");
+    }, pod(g) { g.fillStyle = "#0b5c3b"; g.font = "700 30px Montserrat"; g.fillText("SAUDIA", 0, 10); },
+  },
+};
+window.airlines = ["fedex", ...Object.keys(AIR)];
+const made = new Map();
+function whole(id) {
+  if (made.has(id)) return made.get(id);
+  const c = canvas(), g = c.getContext("2d"), a = AIR[id]; g.fillStyle = "#fff"; g.fillRect(0, 0, PX, PX);
+  if (!a) g.drawImage(spread(window.sheet()), 0, 0);
+  else {
+    for (const left of [true, false]) { g.save(); g.beginPath(); g.rect(0, left ? 0 : ROW, PX, ROW); g.clip(); g.translate(0, left ? 0 : ROW); a.s(new Side(g, left)); g.restore(); }
+    for (const x of [20, 660]) { g.save(); g.beginPath(); g.rect(x - 20, 2 * ROW + 1, pw + 40, ph + 40); g.clip(); g.fillStyle = a.cowl; g.fillRect(x - 20, 2 * ROW, pw + 40, ph + 40); g.translate(x + pw / 2, 2 * ROW + 20 + ph * 0.42); g.textAlign = "center"; a.pod(g); g.restore(); }
+  }
+  made.set(id, c); return c;
+}
+window.paint = (id, size) => { const o = canvas(size, size), q = o.getContext("2d"); q.imageSmoothingQuality = "high"; q.drawImage(whole(id), 0, 0, size, size); return o.toDataURL("image/webp", 0.9); };
+/** how it looks from beside it: the paint only where there's plane */
+window.look = id => { const c = canvas(PX, ROW * 2), g = c.getContext("2d"); g.drawImage(SIDE.L, 0, 0); g.drawImage(SIDE.R, 0, ROW); g.globalCompositeOperation = "source-in"; g.drawImage(whole(id), 0, 0); g.globalCompositeOperation = "destination-over"; g.fillStyle = "#9db4c6"; g.fillRect(0, 0, PX, ROW * 2); return c.toDataURL("image/webp", 0.9); };
+</script>

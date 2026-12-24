@@ -145,9 +145,12 @@ def beds():
         birds=lambda:bed(567909,12,26,2,hp=1700,db=-23),crickets=lambda:bed(651241,20,12,2,hp=4200,lp=9000,db=-24),
         wind=lambda:bed(156414,4,34,4,hp=90),highway=lambda:bed(479563,1,10.5,1.8,hp=60,steady=3),generator=lambda:bed(516759,21,12,1.5,hp=40,steady=3)).items():
         write(name,[('loop',x(),1,{})],'40k')
+def planes():
+    # (a jet's whine as it taxis; the roar of one with its power on)
+    write('plane',[('whine',bed(479506,46,16,3,hp=120,steady=3),1,{}),('roar',bed(828887,15.5,10,2.5,hp=35,steady=1.2),1,{})],'48k')
 def storm():
     write('rain',[('loop',bed(321885,2,24,3,hp=90,steady=3),1,{}),('roof',bed(669487,4,16,2.5,hp=60,steady=3),1,{})],'40k')
     # (thunder: one close by, two rolling in from further off)
     write('thunder',[('near',shot(534023,0,9,hp=28,peak=.8,fo=2.5),0,{}),('far0',shot(585151,2,16,hp=24,peak=.7,fi=.05,fo=4),0,{}),('far1',shot(585151,53,68,hp=24,peak=.7,fi=.05,fo=4),0,{})],'48k')
 if __name__=='__main__':
-    for w in sys.argv[2:] or ['engines','cars','people','beds','storm']: globals()[w]()
+    for w in sys.argv[2:] or ['engines','cars','people','beds','planes','storm']: globals()[w]()

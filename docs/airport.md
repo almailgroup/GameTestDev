@@ -39,3 +39,16 @@ state's pavilion, the control tower and the hangars. No aeroplanes yet; the fiel
   checks that nothing solid is in any stand, on a runway or on a taxiway.
 
 The terminals can't be entered yet.
+
+## The planes
+
+- **Their ways** (`routes.json`, from `tools/kuwait/build_planes.py`): for 34 stands, a way in from runway 33L, a push
+  back, and a way out to 33R, all along OpenStreetMap's taxiways with no bend tighter than an airliner can take.
+- **Who goes when, and how** (`ops.ts`, no drawing in it): stands, push back, engines started, taxi, hold short, take-off,
+  a climb with the gear going up and a gentle turn away; or a 3 degree glide path, flare, touchdown, braking, the
+  turn-off and the taxi in. The nose wheel follows the line and the main wheels follow it. A plane isn't let go while
+  anybody's way runs against its own; one behind another waits; all of them stop for you, or for a car being driven.
+- **What's drawn** (`Planes.ts`, `planeModel.ts`): three levels of detail of one model (ASSETS.md), painted by one of six
+  pictures; its lamps from miles off, its shadow, its tyres' smoke; solid to walk or drive into when you're beside it.
+- `tests/planes.test.ts` works through hours of it: nobody touches anybody, nothing jumps or jerks, every landing's soft.
+- `&planes=0` on the game's address leaves them out, to compare.

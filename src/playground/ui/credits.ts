@@ -38,6 +38,9 @@ Sand: "Bright Desert Sand", Quixel Megascans.
 The sea's ripples, foam and light: textures from "ShoreLine – Stylized Water for URP" by HardArtcore.
 
 The number plates' lettering: Noto Naskh Arabic (© The Noto Project Authors) and Liberation Sans (© Red Hat, Inc.), SIL Open Font License 1.1.` },
+  { title: "The planes", text: `
+["DC-10-30 FedEx"](https://sketchfab.com/3d-models/dc-10-30-fedex-b71df28e7cf1464dadd04b6f0e076c77) by mudkipz321, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: made lighter, its moving parts jointed, and painted in other airlines' colours as well. The airlines' names and emblems belong to their owners, who have no part in this game.
+` },
   { title: "The moon", text: `
 ["The Moon"](https://sketchfab.com/3d-models/the-moon-9916fcec59f04b07b3e8d7f077dc3ded) by SebastianSosnowski, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: its surface pictures made smaller and drawn on the game's own moon.
 ` },
