@@ -7,6 +7,7 @@ import {
   shoreStop, stranded, uprightness, waterDepth, type DriverInput, type DriverWish, type VehicleSpot,
 } from "../../engine/vehicle/logic";
 import { easePedal, FOOT, hornNote, settleStop, steerSmooth, type Hands, type Roll } from "../../engine/vehicle/logic";
+import type { CarHeard } from "../../engine/audio/CarSounds";
 import { Stalk, type Signal } from "../../engine/vehicle/stalk";
 import { StaticProbe } from "../../engine/vehicle/probe";
 import { approachSpot, boardingScript, jackScript, newSample, roomNeeded, seatedScript, type BoardScript, type Person, type Start, type V3 } from "../../engine/animation/Boarding";
@@ -125,6 +126,8 @@ export interface DriveOptions {
   tyres?: (dt: number, h: Heard, wet: number) => void;
   /** the horn of the car being driven, each frame: `on` while it's pressed, where the car is, and its lower note, Hz */
   horn?: (on: boolean, x: number, z: number, pitch: number, dt: number) => void;
+  /** what's heard of the car the player's in, each frame: its engine, its door (null: in none) */
+  heard?: (dt: number, c: CarHeard | null) => void;
   /** an indicator's relay, heard in the cabin: its tick as the lamps come on, its tock as they go out */
   tick?: (tock: boolean) => void;
   /** a phone: fewer marks and puffs */
@@ -373,6 +376,23 @@ export class Drive {
   }
 
   /** Getting in or out (animated) right now: "approach" walking up to the door, "in", "out", or null. */
+  private readonly hear: CarHeard = { id: 0, x: 0, z: 0, kind: "", kw: 0, nm: 0, on: false, rpm: 0, idle: 0, redline: 1, load: 0, door: 0 };
+  /** what's heard of the car the player's in (null: in none) */
+  private engineHeard(): CarHeard | null {
+    const c = this.driven, h = this.hear;
+    if (!c) return null;
+    const r = c.kind.model.specs, e = c.live?.engine;
+    h.id = c.id; h.x = c.pos.x; h.z = c.pos.z;
+    h.kind = r.engine; h.kw = r.kw; h.nm = r.nm;
+    // (it's started once they're sat at the wheel, and stopped as they turn to get out)
+    h.on = !!c.live && !this.board;
+    h.rpm = e?.rpm ?? 0; h.idle = c.spec.idle; h.redline = c.spec.rpm;
+    // (the pedal, or in reverse the one that backs it up)
+    h.load = e && e.gear < 0 ? Math.max(0, -this.lastIn.forward) : Math.max(0, this.lastIn.forward);
+    h.door = this.board ? this.sample.door : 0;
+    return h;
+  }
+
   get boarding(): "approach" | "in" | "out" | null {
     return this.approach ? "approach" : this.board ? this.board.script.way : null;
   }
@@ -838,6 +858,7 @@ export class Drive {
     shade.end();
     fx.end();
     this.o.tyres?.(dt, fx.heard, fx.wet);
+    this.o.heard?.(dt, this.engineHeard());
   }
 
   /** The traffic near you, off the road: every third frame, for the three. */

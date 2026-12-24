@@ -436,7 +436,9 @@ export async function startReal(s: Shared): Promise<void> {
   };
   const urbanCache = new Map<string, number>();
   const sound = new Soundscape({
-    roads, floorAt, coastAt: (x, z) => rw.coastAt(x, z),
+    roads, floorAt, coastAt: (x, z) => rw.coastAt(x, z), traffic, mobile: quality.mobile,
+    // (how busy a street sounds: by who's about in it)
+    bustleAt: (x, z) => { let n = 0; for (const w of crowd?.people ?? []) { const q = w.c.root.position; if ((q.x - x) ** 2 + (q.z - z) ** 2 < 60 * 60) n++; } return Math.min(1, n / 14); },
     urbanAt: (x, z) => { const [i, j] = tileOf(x, z), k = tileKey(i, j); let u = urbanCache.get(k); if (u === undefined) urbanCache.set(k, u = urbanAt(x, z)); return u; },
   });
   sound.onToggle = on => hud.toast(on ? "Sound on" : "Sound off");
@@ -500,10 +502,11 @@ export async function startReal(s: Shared): Promise<void> {
     floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,
     ground: underWheel, standAt: standOnFloor, mobile: quality.mobile, weather: () => airNow(env),
     tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
-    horn: (on, x, z, pitch, dt) => sound.horn(on, x, z, pitch, dt), tick: tock => sound.tick(tock),
+    horn: (on, x, z, pitch, dt) => sound.horn(on, x, z, pitch, dt), tick: tock => sound.tick(tock), heard: (dt, c) => sound.car(dt, c),
   });
   /** your own cars, standing, on the people's map */
   const stoodCars = new StoodCars(foot, (q, r) => drive.near(q, r));
+  player.onStep = (x, z, loud) => { const g = underWheel(x, player.character.root.position.y, z); sound.step(x, z, g !== "tarmac" && g !== "paving" && !rooms?.inside, loud); };
   // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
   drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
   traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);

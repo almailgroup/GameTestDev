@@ -58,7 +58,7 @@ export interface Mix {
   roar: Voice;
   /** the tyres of the cars going by close */
   hiss: Voice;
-  /** the city's own hum, loudest at night along the commercial strips */
+  /** the city's own sound, loudest at night along the commercial strips, far off and dull among the houses (tone: 0 by day … 1 at night) */
   city: Voice;
   /** Souq Al-Mubarakiya: talk in two alleys at once, the grill sizzling */
   chatterA: Voice;
@@ -69,13 +69,17 @@ export interface Mix {
   /** a camp's diesel generator, now and then, and its fire pit crackling */
   generator: Voice;
   fire: Voice;
+  /** birds in the gardens and trees, at dawn and before sunset; gulls by the sea, by day; crickets at night, away from the middle of town */
+  birds: Voice;
+  gulls: Voice;
+  crickets: Voice;
 }
 
-export const VOICES = ["wind", "whistle", "roar", "hiss", "city", "chatterA", "chatterB", "grill", "waves", "generator", "fire"] as const satisfies readonly (keyof Mix)[];
+export const VOICES = ["wind", "whistle", "roar", "hiss", "city", "chatterA", "chatterB", "grill", "waves", "generator", "fire", "birds", "gulls", "crickets"] as const satisfies readonly (keyof Mix)[];
 
 export function emptyMix(): Mix {
   const v = (): Voice => ({ gain: 0, pan: 0, tone: 0 });
-  return { wind: v(), whistle: v(), roar: v(), hiss: v(), city: v(), chatterA: v(), chatterB: v(), grill: v(), waves: v(), generator: v(), fire: v() };
+  return { wind: v(), whistle: v(), roar: v(), hiss: v(), city: v(), chatterA: v(), chatterB: v(), grill: v(), waves: v(), generator: v(), fire: v(), birds: v(), gulls: v(), crickets: v() };
 }
 
 export function emptyHearing(): Hearing {
@@ -119,6 +123,10 @@ export const DAY = {
   fire: [[0, 1], [2, 0.8], [3.5, 0.3], [5, 0.12], [7, 0.04], [9, 0], [16, 0], [17, 0.35], [18, 0.9], [19, 1], [24, 1]],
   /** how likely a camp's generator is running (the lights and heaters at night; now and then by day) */
   generator: [[0, 0.9], [3, 0.7], [5, 0.4], [7, 0.3], [12, 0.3], [16, 0.45], [17.5, 0.85], [19, 0.95], [24, 0.9]],
+  /** the birds: loudest at first light, silent in the heat and the dark, back before sunset */
+  birds: [[0, 0], [4.3, 0], [5.2, 0.9], [6.5, 1], [8.5, 0.5], [10.5, 0], [15.3, 0], [16.5, 0.55], [17.6, 0.7], [18.4, 0], [24, 0]],
+  gulls: [[0, 0], [5, 0], [6, 0.9], [9, 0.7], [13, 0.45], [16, 0.8], [18, 0.7], [18.8, 0], [24, 0]],
+  crickets: [[0, 0.9], [3.5, 0.8], [5, 0], [18.2, 0], [19.3, 0.8], [21, 1], [24, 0.9]],
   /** the wind: calm before dawn, strongest in the afternoon */
   wind: [[0, 0.62], [4, 0.5], [6, 0.55], [9, 0.8], [13, 1], [16, 1], [18, 0.82], [21, 0.68], [24, 0.62]],
 } satisfies Record<string, Curve>;
@@ -194,7 +202,7 @@ export function mixAt(h: Hearing, out: Mix): Mix {
 
   // the city's hum: down before dawn; at night strongest where the cafés and shops are
   const city = 0.55 * daily(DAY.cityBase, hour) + 0.75 * clamp01(h.commercial) * daily(DAY.strips, hour);
-  set(out.city, 0.3 * clamp01(h.urban) * farGround * clamp01(city), 0, 0);
+  set(out.city, 0.3 * clamp01(h.urban) * farGround * clamp01(city), 0, hour < 12 ? 1 - smoothstep(hour, 4.3, 6) : smoothstep(hour, 18, 20.5));
 
   // the souq: two alleys talking at once, the grill
   const souq = daily(DAY.souq, hour) * nearGround;
@@ -212,6 +220,12 @@ export function mixAt(h: Hearing, out: Mix): Mix {
   const gen = generatorOn(h.gen, h.t, hour) ? 1 : 0;
   set(out.generator, 0.45 * gen * falloff(h.generator.d, 15, 700) * nearGround, panOf(h, h.generator.x, h.generator.z, 0.7), 1 - smoothstep(h.generator.d, 15, 500));
   set(out.fire, 0.75 * daily(DAY.fire, hour) * falloff(h.fire.d, 6, 75) * nearGround, panOf(h, h.fire.x, h.fire.z), 0);
+
+  // the animals: quiet in a strong wind, and under a busy street's noise
+  const calm = 1 - 0.8 * smoothstep(windN, 0.35, 0.9), shops = clamp01(h.commercial);
+  set(out.birds, onSea ? 0 : 0.26 * daily(DAY.birds, hour) * calm * nearGround * clamp01(h.urban * 1.2) * (1 - 0.6 * shops), 0, 0);
+  set(out.gulls, 0.34 * daily(DAY.gulls, hour) * calm * (1 - smoothstep(h.alt, 80, 400)) * (onSea ? 1 - smoothstep(-sd, 150, 1500) : 1 - smoothstep(sd, 40, 260)), onSea ? 0 : panOf(h, h.sea.x, h.sea.z, 0.4), 0);
+  set(out.crickets, onSea ? 0 : 0.2 * daily(DAY.crickets, hour) * calm * nearGround * (1 - 0.75 * clamp01(h.urban) * (0.4 + 0.6 * shops)), 0, 0);
   return out;
 }
 

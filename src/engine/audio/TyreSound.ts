@@ -1,8 +1,10 @@
+import type { Bank } from "./bank";
+
 /**
- * The tyres of the car you drive, made from noise and two oscillators (no recordings): their roll on
- * tarmac, rising with speed; the rush and crunch of loose ground; and the squeal of a tread really
- * sliding over dry tarmac, its pitch and strength from how fast it's rubbing (Vehicle.contact), so a
- * tyre that grips says nothing.
+ * The tyres of the car you drive, from recordings: their roll on tarmac, rising with speed; the crunch
+ * of loose ground; the squeal of a tread really sliding over dry tarmac, its pitch and strength from
+ * how fast it's rubbing (Vehicle.contact), so a tyre that grips says nothing; and, from noise, the
+ * rush of air at speed.
  */
 export interface TyreHeard { speed: number; slide: number; loose: number; wet: number; pan: number; near: number }
 
@@ -16,53 +18,42 @@ export function tyreLevels(h: TyreHeard): { roll: number; crunch: number; squeal
   return { roll: roll * h.near, crunch: crunch * h.near, squeal: hard * s ** 0.7 * (1 - 0.85 * h.wet) * h.near, pitch: 560 + 300 * s + Math.min(120, v * 4) };
 }
 
+/** the pitch the recorded squeal is at, Hz */
+const SQUEAL = 760;
+
 export class TyreSound {
-  private readonly roll: GainNode;
-  private readonly rollTone: BiquadFilterNode;
-  private readonly crunch: GainNode;
-  private readonly squeal: GainNode;
-  private readonly oscs: OscillatorNode[] = [];
+  private readonly parts: Record<"roll" | "gravel" | "squeal", { gain: GainNode; src: AudioBufferSourceNode | null }>;
+  private readonly rush: GainNode;
+  private readonly rushTone: BiquadFilterNode;
   private readonly pan: StereoPannerNode | null;
 
-  constructor(private readonly ctx: AudioContext, out: AudioNode, noise: AudioNode) {
+  constructor(private readonly ctx: BaseAudioContext, private readonly bank: Bank, out: AudioNode, noise: AudioNode) {
     this.pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
     const to: AudioNode = this.pan ?? out;
     this.pan?.connect(out);
-    const band = (type: BiquadFilterType, f: number, q: number): [BiquadFilterNode, GainNode] => {
-      const b = ctx.createBiquadFilter(), g = ctx.createGain();
-      b.type = type; b.frequency.value = f; b.Q.value = q;
-      g.gain.value = 0;
-      noise.connect(b).connect(g).connect(to);
-      return [b, g];
-    };
-    [this.rollTone, this.roll] = band("bandpass", 480, 0.7);
-    [, this.crunch] = band("lowpass", 900, 0.6);
-    // the squeal: two rough notes close together, their pitch shaken by the noise
-    this.squeal = ctx.createGain();
-    this.squeal.gain.value = 0;
-    const tone = ctx.createBiquadFilter(), shake = ctx.createGain();
-    tone.type = "bandpass"; tone.frequency.value = 1100; tone.Q.value = 1.1;
-    shake.gain.value = 90;
-    noise.connect(shake);
-    for (const k of [1, 1.045]) {
-      const o = ctx.createOscillator();
-      o.type = "sawtooth"; o.frequency.value = 640 * k;
-      shake.connect(o.frequency);
-      o.connect(tone);
-      o.start();
-      this.oscs.push(o);
-    }
-    tone.connect(this.squeal).connect(to);
+    const part = () => { const gain = ctx.createGain(); gain.gain.value = 0; gain.connect(to); return { gain, src: null }; };
+    this.parts = { roll: part(), gravel: part(), squeal: part() };
+    this.rush = ctx.createGain();
+    this.rush.gain.value = 0;
+    this.rushTone = ctx.createBiquadFilter();
+    this.rushTone.type = "bandpass"; this.rushTone.frequency.value = 500; this.rushTone.Q.value = 0.4;
+    noise.connect(this.rushTone).connect(this.rush).connect(to);
   }
 
   /** What they're doing now (a few times a second is enough). */
   set(h: TyreHeard): void {
-    const l = tyreLevels(h), t = this.ctx.currentTime;
-    this.roll.gain.setTargetAtTime(l.roll * 0.5, t, 0.12);
-    this.rollTone.frequency.setTargetAtTime(380 + 14 * h.speed, t, 0.2);
-    this.crunch.gain.setTargetAtTime(l.crunch * 0.7, t, 0.1);
-    this.squeal.gain.setTargetAtTime(l.squeal * 0.1, t, l.squeal > 0 ? 0.04 : 0.09);
-    this.oscs.forEach((o, i) => o.frequency.setTargetAtTime(l.pitch * (i ? 1.045 : 1), t, 0.06));
+    const l = tyreLevels(h), t = this.ctx.currentTime, v = Math.max(0, h.speed);
+    const play = (key: "roll" | "gravel" | "squeal", loud: number, rate: number, tc: number) => {
+      const p = this.parts[key];
+      if (loud > 0.001) p.src ??= this.bank.start("car", key, p.gain);
+      p.gain.gain.setTargetAtTime(loud, t, tc);
+      p.src?.playbackRate.setTargetAtTime(rate, t, 0.08);
+    };
+    play("roll", l.roll * 0.42, 0.72 + Math.min(0.55, v / 70), 0.12);
+    play("gravel", l.crunch * 0.9, 0.8 + Math.min(0.5, v / 45), 0.1);
+    play("squeal", l.squeal * 0.55, l.pitch / SQUEAL, l.squeal > 0 ? 0.04 : 0.09);
+    this.rush.gain.setTargetAtTime(Math.min(1, v / 50) ** 2.2 * 0.38 * h.near, t, 0.2);
+    this.rushTone.frequency.setTargetAtTime(350 + 9 * v, t, 0.2);
     this.pan?.pan.setTargetAtTime(h.pan * 0.6, t, 0.1);
   }
 }

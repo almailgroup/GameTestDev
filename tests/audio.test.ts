@@ -185,3 +185,25 @@ describe("the builders write the sounds down", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("the animals", () => {
+  const at0 = (hour: number, over: Partial<Hearing> = {}) => mix(quiet({ hour, ...over }));
+  it("has birds at first light, crickets after dark, neither in the midday heat", () => {
+    expect(at0(6).birds.gain).toBeGreaterThan(0.1);
+    expect(at0(6).crickets.gain).toBe(0);
+    expect(at0(22, { urban: 0.2 }).crickets.gain).toBeGreaterThan(0.1);
+    expect(at0(22).birds.gain).toBe(0);
+    for (const v of ["birds", "crickets"] as const) expect(at0(12.5)[v].gain).toBe(0);
+  });
+  it("has gulls by the water, not inland", () => {
+    expect(at0(9, { sea: at(20) }).gulls.gain).toBeGreaterThan(0.1);
+    expect(at0(9, { sea: at(600) }).gulls.gain).toBe(0);
+    expect(at0(23, { sea: at(20) }).gulls.gain).toBe(0);
+  });
+  it("goes from the day's street to the night's over the evening", () => {
+    expect(at0(13).city.tone).toBe(0);
+    expect(at0(22).city.tone).toBe(1);
+    expect(at0(19.2).city.tone).toBeGreaterThan(0.2);
+    expect(at0(3).city.tone).toBe(1);
+  });
+});

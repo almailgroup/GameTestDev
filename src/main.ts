@@ -382,7 +382,7 @@ async function start(): Promise<void> {
   if (touch) input.touchFirst();
   // the soundscape: the wind, the highways, the city's hum, the souq, the sea, the camps (K, or the speaker on a phone, turns it off)
   const sound = new Soundscape({
-    roads: allRoads, traffic, hangouts: metro?.hangouts, floorAt,
+    roads: allRoads, traffic, mobile: quality.mobile, hangouts: metro?.hangouts, floorAt,
     coastAt: (x, z) => (inCityAt(x, z) ? cityGround?.coastAt(x, z) : kuwait?.coastAt(x, z)) ?? 1e4,
     urbanAt: urbanity(cityGround ? { x0: cityGround.info.x0, z0: cityGround.info.z0, size: cityGround.size } : null, planned.plan?.towns ?? []),
   });
@@ -520,7 +520,7 @@ async function start(): Promise<void> {
     floorAt, cityAt: (x, z) => !!cityGround?.contains(x, z), night: () => env.night,
     seaAt: (x, z) => (inCityAt(x, z) ? cityGround?.info.sea : kuwait?.info.sea) ?? -Infinity,
     ground: underWheel, standAt, mobile: quality.mobile, weather: () => airNow(env), tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
-    horn: (on, x, z, pitch, dt) => sound.horn(on, x, z, pitch, dt), tick: tock => sound.tick(tock),
+    horn: (on, x, z, pitch, dt) => sound.horn(on, x, z, pitch, dt), tick: tock => sound.tick(tock), heard: (dt, c) => sound.car(dt, c),
   });
   // (a model that's left play keeps its shapes while any of these has a car of it about)
   carPool?.users.push(...(traffic ? [traffic] : []), parkedCars, drive);
@@ -541,6 +541,7 @@ async function start(): Promise<void> {
     skin.update(cars, quality.mobile ? 1 : 2);
   };
   // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
+  player.onStep = (x, z, loud) => { const g = underWheel(x, player.character.root.position.y, z); sound.step(x, z, g !== "tarmac" && g !== "paving", loud); };
   drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
   if (traffic) {
     traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);
