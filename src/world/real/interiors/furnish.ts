@@ -362,7 +362,7 @@ export class Furnisher {
     const P = this.pal, door = this.grid.anchors[0] ?? this.mid, dx = this.mid[0] - door[0], dz = this.mid[1] - door[1], q = Math.hypot(dx, dz) || 1, seen = (f: Face, t: number): number => -(f.nx * dx + f.nz * dz) / q * 3 - Math.abs(t - f.len / 2) * 0.3, C = [P.cloth, P.pillow, P.cloth2, P.silk, P.wood], Y = Math.min(1, (this.ceil - 0.35) / 2.45);
     if (this.lite) n = Math.ceil(n / 2);
     for (let i = 0, done = 0; i < n + 3 && done < n; i++) {
-      const kind = kinds[(k0 + i) % kinds.length]!, k = k0 * 3 + i * 5, like = (f: Face, t: number): number => (done ? f.len * 0.2 - (this.high.some(e => e.f === f) ? 2.5 : 0) + ((k * 7 + Math.round(t * 3)) % 5) * 0.1 : seen(f, t));
+      const kind = kinds[(k0 + i) % kinds.length]!, k = k0 * 3 + i * 5, like = (f: Face, t: number): number => (done ? f.len * 0.2 - Math.max(0, (f.nx * dx + f.nz * dz) / q) * 1.6 - (this.high.some(e => e.f === f) ? 2.5 : 0) + ((k * 7 + Math.round(t * 3)) % 5) * 0.1 : seen(f, t));
       const at = (w: number, y0: number, y1: number, draw: (m: Mesher) => void): boolean => !!this.fix(w, y0 * Y, y1 * Y, like, draw);
       let ok = false;
       switch (kind) {
@@ -537,7 +537,7 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
         // what stands across from the front door: a console and its glass, a chest, plants, a bench
         const show = [() => f.wall(I.console_(P), q => facing(q) * 3 + bare(q)), () => f.wall(who === "heritage" ? X.chest(P) : I.cabinet(P, 1.3), q => facing(q) * 3 + bare(q)), () => f.wall(home.plants ? X.plantStand(P) : I.console_(P), q => facing(q) * 3 + bare(q)), () => f.wall(I.bench(P, 1.5), q => facing(q) * 3 + bare(q))][home.seed % 4]!;
         show(); f.wall(I.shoeRack(P), q => -away(q)); f.corner(home.seed % 2 ? X.broad(home.seed, 1.5) : I.plant(r, 1.3)); if (A > 16) { f.wall(I.bench(P, 1.3), q => bare(q) + r2()); f.corner(X.broad(home.seed + 1, 1.3)); } if (who === "family") f.wall(X.toys(home.seed), q => away(q));
-        hang(4); out.border = short > 2.2 && stony(home.floor) ? { m: home.band, in: 0.3 } : undefined; f.sconces(2); if (home.panelled) out.dado = panels(home); if (short > 1.9 && long > 3.4) f.rug(f.mid[0], f.mid[1], Math.min(long - 1.6, 3.6), Math.min(1.3, short - 1), longYaw, home.rugs, home.round);
+        hang(4); out.border = short > 2.2 && stony(home.floor) ? { m: home.band, in: 0.3 } : undefined; f.sconces(2); if (home.panelled) out.dado = panels(home); else { const q = f.best(e => bare(e) + facing(e)); if (q) out.accent = { f: q, m: home.accent }; } if (short > 1.9 && long > 3.4) f.rug(f.mid[0], f.mid[1], Math.min(long - 1.6, 3.6), Math.min(1.3, short - 1), longYaw, home.rugs, home.round);
         f.light(home.lamp, 3.6, 1.2, dark); overhead(F, home.best);
         break;
       }
