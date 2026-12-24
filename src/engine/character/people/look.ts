@@ -657,6 +657,12 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   ] as const);
   const kind = man ? (fix?.beard ?? grown) : "none", bd = BEARDS[kind];
   if (bd.piece) parts.push(bd.piece);
+  // ---- a second cut of the same garment: short sleeves in the heat, a close-fitting T-shirt on the young and lean
+  const cutOf = (piece: string, cut: string, share: number) => { const i = parts.indexOf(piece); if (i >= 0 && h() < share) parts[i] = `${cut}|${piece}`; };
+  if (man) {
+    cutOf("shirt_m", "shirt_m_short", parts.includes("suit_m") || trade === "office" ? 0 : where.winter ? 0.06 : 0.38);
+    cutOf("tshirt_m", "tshirt_m_fit", years < 38 && body.weight < 0.25 ? (body.muscle > 0.45 ? 0.6 : 0.3) : 0.05);
+  }
   // ---- glasses, and what's carried
   const x = sub(seed, 0x45d9f3), sort: Sort = { sex, group, years, dress: name, d, day, place, over: parts.some(n => UNDER_BAG.test(n)) && !parts.some(n => NOT_UNDER_BAG.test(n)) };
   const sexed = (n: string) => ALSO[n] ?? (SEXED.has(n) ? `${n}_${man ? "m" : "f"}` : n);
