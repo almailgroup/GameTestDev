@@ -127,14 +127,14 @@ export class EngineVoice {
 
   /** `loud`: how loud it is where you are (0 … 1); `shift`: how much its pitch is shifted (doppler); `dt` seconds since the last; `speed` m/s; `fire`: how much of its engine's heard (a hybrid's is stopped at times), 0 … 1 */
   set(rpm: number, idle: number, redline: number, load: number, loud: number, shift = 1, dt = 0, speed = 0, fire = 1): void {
-    const { voice, note } = this.car, turn = rpm * shift;
+    const { voice, note } = this.car, turn = rpm * shift, own = voice.loud * (this.far ? 1 : voice.even ?? 1);
     if (!this.build(turn)) return;
     const t = this.ctx.currentTime + AHEAD, rev = (rpm - idle) / Math.max(1, redline - idle);
     if (this.motor) {
       // (a motor: hardly there at a standstill, a rising whine under way; a hybrid's turns with its wheels, not its engine)
       const [order, much] = voice.motor!, spin = note === "electric" && !this.far ? turn / 60 : Math.abs(speed) * (note === "electric" ? 4 : 5) * shift;
       this.motor.osc.frequency.setTargetAtTime(Math.max(20, spin * order), t, 0.05);
-      this.motor.gain.gain.setTargetAtTime(0.085 * much * loud * Math.min(1, spin / 30) / (1 + (spin * order / 1500) ** 2) * (0.3 + 0.7 * load), t, 0.08);
+      this.motor.gain.gain.setTargetAtTime((note === "electric" ? 0.14 : 0.085) * much * loud * (note === "electric" ? own : 1) * Math.min(1, spin / 30) / (1 + (spin * order / 1500) ** 2) * (0.3 + 0.7 * load), t, 0.08);
       if (note === "electric") return;
     }
     const v = voicing(rev, load), wide = this.off ? open(load) : 1, a = Math.sin(wide * Math.PI / 2), b = Math.cos(wide * Math.PI / 2);
@@ -147,7 +147,7 @@ export class EngineVoice {
     this.drive.gain.setTargetAtTime(1 + 1.8 * voice.rasp * load, t, 0.05);
     this.beat?.frequency.setTargetAtTime(Math.min(4000, turn / 120 * voice.beat![0]), t, 0.03);
     this.tone.frequency.setTargetAtTime(v.tone, t, 0.05);
-    this.level.gain.setTargetAtTime(v.level * loud * voice.loud * fire / (1 + 0.45 * (voice.rasp - 0.6) * load), t, 0.05);
+    this.level.gain.setTargetAtTime(v.level * loud * own * fire / (1 + 0.45 * (voice.rasp - 0.6) * load), t, 0.05);
     if (this.whine) {
       const [order, much] = voice.whine!;
       this.whine.osc.frequency.setTargetAtTime(turn / 60 * order, t, 0.03);

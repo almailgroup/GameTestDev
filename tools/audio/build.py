@@ -76,9 +76,9 @@ K={
  'straight6':dict(start=('173005',.75,2.2,.6),idle=('173005',6,[(12.4,735),(14.5,727)],dict(secs=2.9,comb=4)),
   on=[('466715',6,[(.9,1450),(2.4,1372)]),('173005',6,[(16.6,1754),(17.1,2090)],dict(comb=5)),('173005',6,[(17.8,2922),(18.6,3143)],dict(comb=3)),('496171',6,[(9.3,3630),(10.3,4090)],dict(comb=3)),('496171',6,[(21.6,4760),(22.3,5260)],dict(comb=4)),('496171',6,[(23.1,6220),(23.6,6730)],dict(comb=4)),('496171',6,[(24.6,7760),(25.1,8120)],dict(comb=4))],
   off=[('173005',6,[(20.2,2018),(20.9,1480)],dict(comb=4)),('173005',6,[(19.4,2999),(20,2196)],dict(comb=4)),('496171',6,[(26.7,5400),(27.2,4600)],dict(comb=6))]),
- # an ordinary four: a Nissan Rogue idling, a Rover 620's (a Honda's) under way, a small Mazda's, a Scion FR-S's
+ # an ordinary four: a Nissan Rogue idling, a Rover 620's (a Honda's) under way, a Scion FR-S's (a flat four)
  'four':dict(start=('760690',2.74,4.4,.72),idle=('609825',4,[(2,655),(8.4,655)],dict(secs=3.2)),
-  on=[('135505',4,[(27,1533),(29.5,1699)],dict(comb=6)),('135505',4,[(55.2,2170),(56.5,2415)],dict(comb=3)),('183654',4,[(6.45,2741),(7.3,2840)],dict(comb=6)),('861293',4,[(9.4,4167),(12.7,4430)],dict(lp=4500)),('183654',4,[(15.9,5540),(17.7,5890)],dict(comb=4)),('183654',4,[(21.2,7320),(23.2,7320)],dict(comb=4,wide=.05))],
+  on=[('135505',4,[(27,1533),(29.5,1699)],dict(comb=6)),('135505',4,[(55.2,2170),(56.5,2415)],dict(comb=3)),('183654',4,[(6.45,2741),(7.3,2840)],dict(comb=6)),('183654',4,[(11.5,4010),(12.5,4275),(13.2,4490)],dict(comb=5)),('183654',4,[(15.9,5540),(17.7,5890)],dict(comb=4)),('183654',4,[(21.2,7320),(23.2,7320)],dict(comb=4,wide=.05))],
   off=[('432636',4,[(8.85,2230),(9.2,1620)],dict(comb=4)),('432636',4,[(8.45,2700),(8.75,2400)],dict(comb=4)),('669623',4,[(44.3,4960),(45.6,4600)],dict(lp=3000))]),
  # a turbocharged four: a Mini Cooper S's, throughout
  'mini':dict(start=('322552',9.13,10.9,.68),idle=('669623',4,[(.05,891),(.8,898)],dict(secs=2.6)),
@@ -121,7 +121,7 @@ def engines(*only):
             to=L[n-1][1] if q[:2]=='on' else min(ons,key=lambda e:abs(np.log(e['rpm']/d['rpm']))); p,d['meets']=turn(to['x'],to['N'],d['x'],d['N'],np.sqrt(to['rpm']*d['rpm'])/120); d['x']=np.roll(d['x'],int(round(p*len(d['x'])/d['N'])))
             print('  ',kind,q,d['src'],f"{d['rpm']:.1f} rpm, {d['N']} cycles, clear {d['clear']:.2f}, alike {d['same']:.2f}, sweep {d['sweep']:.2f}, meets {d['meets']:.2f}, peak {np.abs(d['x']).max():.2f}")
         parts=[(q,d['x'],1,dict(rpm=round(d['rpm'],6),**({'meets':round(d['meets'],2)} if 'meets' in d else {}))) for q,d in L]
-        if k['start']: i,a,b,at=k['start']; parts.append(('start',shot(i,a,b,peak=.8,hp=45,fi=.004,fo=.55),0,dict(catch=at)))
+        if k['start']: i,a,b,at=k['start']; parts.append(('start',starter(shot(i,a,b,hp=45,fi=.004,fo=.55),at),0,dict(catch=at)))
         write('engine-'+kind,parts,'48k')
 def parts():
     """what else a car has: doors, an indicator's relay, horns, a turbo's sigh, a pop in an exhaust"""
@@ -153,6 +153,10 @@ def shot(i,t0,t1,hp=40,peak=.7,fi=.003,fo=.06,rate=1.,lp=0,tilt=None):
     x=load(i)[max(0,int(t0*OUT)):int(t1*OUT)]
     if rate!=1: x=np.interp(np.arange(0,len(x)-1,rate),np.arange(len(x)),x)
     x=shape(np.pad(x,(0,800)),hp,lp,tilt)[:len(x)]; a,b=int(fi*OUT),int(fo*OUT); x[:a]*=np.linspace(0,1,a); x[-b:]*=np.linspace(1,0,b)**2; return x*peak/np.abs(x).max()
+def starter(x,catch):
+    """a starter turning over (till `catch` s) and its engine taking: each as loud as any other car's"""
+    n=int(catch*OUT); m=n+int(.35*OUT); r=lambda a,b: loud(x[a:b]); g=np.full(len(x),min(.15/r(n,m),8)); g[:n]=min(.05/r(0,n-OUT//20),6)
+    x=x*10**(gaussian_filter1d(20*np.log10(g),.03*OUT)/20); return x*min(1,.9/np.abs(x).max())
 def onsets(i,gap,n,hp=80):
     """the `n` clearest separate hits (footsteps) in a recording, s"""
     x=shape(load(i),hp); e=gaussian_filter1d(np.abs(x),.008*OUT)[::160]; o=[]; q=e.copy(); T=.6*np.sort(e)[-len(e)//200]

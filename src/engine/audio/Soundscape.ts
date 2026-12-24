@@ -7,7 +7,7 @@ import { TyreSound, type TyreHeard } from "./TyreSound";
 import { Bank } from "./bank";
 import { PlaneSound, type PlaneNear } from "./PlaneSound";
 import { OwnCar, TrafficSound, type CarHeard, type Passing } from "./CarSounds";
-import { soundOf, type CarSound } from "./engines";
+import { plain, soundOf, type CarSound } from "./engines";
 
 /**
  * Kuwait's soundscape, in Web Audio: wind over the city's concrete and the desert's sand (and its
@@ -446,7 +446,7 @@ export class Soundscape {
 
   private noteOf(kind: { name: string; mass: number }): { sound: CarSound; big: number } {
     let n = this.notes.get(kind.name);
-    if (!n) this.notes.set(kind.name, n = { sound: soundOf(kind.name), big: Math.min(1, Math.max(0, (kind.mass - 1200) / 1600)) });
+    if (!n) this.notes.set(kind.name, n = { sound: this.world.mobile ? plain(soundOf(kind.name)) : soundOf(kind.name), big: Math.min(1, Math.max(0, (kind.mass - 1200) / 1600)) });
     return n;
   }
 

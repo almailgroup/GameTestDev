@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { blend, doppler, guessRpm, loopsOf, open, spooling, voicing, type EngineNote } from "../src/engine/audio/engineNote";
-import { engineNote, soundOf } from "../src/engine/audio/engines";
+import { engineNote, plain, soundOf } from "../src/engine/audio/engines";
 import { CLIPS } from "../src/engine/audio/bank";
 import { EngineVoice, OwnCar, type CarHeard } from "../src/engine/audio/CarSounds";
 import type { Bank } from "../src/engine/audio/bank";
@@ -37,6 +37,12 @@ describe("engines", () => {
     expect(soundOf("polo")).toMatchObject({ layout: "I4", induction: "na", body: "Car", horn: null });
     expect(soundOf("ram-trx")).toMatchObject({ body: "Big", horn: "hornUS" });
     expect(soundOf("camry").horn).toBe("hornJP");
+  });
+
+  it("has a phone fetch three recordings for all its traffic, each with as many cylinders (a twelve's but a six's)", () => {
+    const all = MODELS.map(m => soundOf(m.id));
+    expect(new Set(all.map(s => plain(s).note))).toEqual(new Set(["truck", "v6", "four", "electric"]));
+    for (const s of all) { expect(plain(s)).toBe(plain(s)); expect(plain(s).voice).toBe(s.voice); }
   });
 
   it("plays one it doesn't know by its figures", () => {

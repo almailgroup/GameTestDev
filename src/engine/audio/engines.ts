@@ -11,6 +11,8 @@ export type Induction = "na" | "turbo" | "twin-turbo" | "supercharged" | "electr
 export interface Voice {
   /** how loud it is beside an ordinary car */
   loud: number;
+  /** what makes that so, once the rest of this is done to it (EVEN, below) */
+  even?: number;
   /** how much rasp there is in it flat out */
   rasp: number;
   /** its exhaust's own ring: where, Hz, and how strong, dB */
@@ -116,6 +118,11 @@ const CARS: Record<string, Row> = {
   "cybertruck": ["motors", 0, "electric", 0, 15000, 1, "electric", { loud: 1, rasp: 0, pipe: [900, 0], low: 0, edge: 0, motor: [4, 1] }],
   "hummer-ev": ["motors", 0, "electric", 0, 13000, 1, "electric", { loud: 1.1, rasp: 0, pipe: [260, 4], low: 3, edge: -3, motor: [3, 1] }],
 };
+/**
+ * What each is turned up or down by to be as loud as its `loud` says, its exhaust's ring and all: measured on a
+ * hard pull, as the ear weighs it (change a car's voice much, and it's to be measured again).
+ */
+const EVEN: Record<string, number> = { "blazer-k5": 0.84, bronco: 1.02, captiva: 1.29, lc250: 1.23, lc300: 1.07, "lc300-tt": 1.1, nx350h: 1.36, q5: 1.33, rav4: 1.35, traverse: 1.19, x5: 1.15, cayenne: 1.1, escalade: 1.13, g63: 0.64, "hummer-ev": 1.11, lx700h: 1.07, qx80: 1.04, "range-sport": 0.68, canyon: 1.18, cybertruck: 1.14, f150: 1.13, gladiator: 1.17, "ram-trx": 1.03, raptor: 1.1, "raptor-2010": 0.97, "raptor-r": 1.09, sierra: 1.05, silverado: 1.16, avalon: 1.33, "bmw-330i": 1.26, camry: 1.29, "charger-hellcat": 1.09, "charger-rt": 1, ct5: 1.3, es300h: 1.37, "is-f": 1.1, ls500h: 1.33, malibu: 1.33, maybach: 1.29, panamera: 0.87, "mini-jcw": 1.08, polo: 1.19, "c63-507": 0.7, "c63s-coupe": 0.56, continental: 1.13, m4: 1.11, "mustang-96": 0.95, "mustang-boss": 0.67, "s63-coupe": 0.63, "s65-coupe": 1.08, "express-van": 1.18 };
 /** the makers whose horn is one of the two recorded for them */
 const AMERICAN = /^(charger|ram|raptor|mustang|blazer|silverado|sierra|escalade|f150|express|bronco|gladiator|traverse|ct5|malibu|canyon|cybertruck|hummer)/, TOYOTA = /^(camry|rav4|avalon|lc|lx|es300|nx350|ls500|is-f)/;
 
@@ -144,11 +151,21 @@ export function soundOf(id: string, or?: { kind: string; kw: number; nm: number;
   const horn = AMERICAN.test(id) ? "hornUS" : TOYOTA.test(id) ? "hornJP" : null;
   if (r) {
     const [layout, litres, induction, idle, redline, gears, note, voice, own, hybrid] = r;
-    s = { layout, litres, induction, idle, redline, gears, note, cylinders: CYLINDERS[layout] ?? 0, hybrid: !!hybrid, voice: { ...voice, ...own }, body, horn };
+    s = { layout, litres, induction, idle, redline, gears, note, cylinders: CYLINDERS[layout] ?? 0, hybrid: !!hybrid, voice: { ...voice, ...own, even: EVEN[id] ?? 1 }, body, horn };
   } else {
     const kind = c?.engine ?? or?.kind ?? "diesel", note = engineNote(kind, c?.kw ?? or?.kw ?? 200, c?.nm ?? or?.nm ?? 700);
     s = { layout: "", litres: 0, cylinders: 0, induction: kind === "electric" ? "electric" : kind === "sc" ? "supercharged" : kind === "turbo" ? "turbo" : "na", hybrid: kind === "hybrid", idle: or?.idle ?? 700, redline: c?.redline ?? or?.redline ?? 6000, gears: c?.gears.length ?? 6, note, voice: LIKE[note], body, horn };
   }
   known.set(id, s);
   return s;
+}
+
+/** the one recording a phone plays all the traffic's engines of a kind from, to fetch and to hold fewer: a V8's, a six's, a four's */
+const PLAIN: Partial<Record<EngineNote, EngineNote>> = { muscle: "truck", jaguar: "truck", maserati: "truck", twelve: "v6", cayenne: "v6", straight6: "v6", mini: "four" };
+const plained = new Map<CarSound, CarSound>();
+export function plain(s: CarSound): CarSound {
+  const note = PLAIN[s.note];
+  let p = note ? plained.get(s) : s;
+  if (!p) plained.set(s, p = { ...s, note: note! });
+  return p;
 }
