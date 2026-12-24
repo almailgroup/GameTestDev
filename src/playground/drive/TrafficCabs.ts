@@ -499,7 +499,7 @@ export class TrafficCabs implements Jacker {
     standRig(rig, spokeBlur(s.speed / Math.max(0.2, rig.tyres[0]?.hub.value.w ?? 0.35), this.frameMean), this.rims, undefined, s.wrecked ? 0 : s.roll, s.wrecked ? 0 : s.dip);
     // the steering wheel from the road wheels' turn, at the car's own ratio
     const want = wheelAngle(s.steer, cab.lock, rig.steering.lockAngle);
-    cab.wheel += (want - cab.wheel) * (dt > 0 ? 1 - Math.exp(-dt * 12) : 1);
+    cab.wheel += (want - cab.wheel) * (dt > 0 ? 1 - Math.exp(-dt * 8) : 1);
     rig.steering.set(cab.wheel);
     if (dt > 0) this.lamps(cab, s, dt);
     const d = cab.driver;

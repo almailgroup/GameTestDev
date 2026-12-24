@@ -46,6 +46,7 @@ varying vec3 vCarPos;
 uniform vec3 uCarHorizon, uCarGround;
 uniform vec4 uLampPower;
 uniform vec2 uLampPower2;
+uniform float uWithin;
 // brushed steel's grain: streaks along z, a millimetre or two wide (0 … 1), grey where they'd be finer than a pixel
 float carGrain(vec3 p) {
   float u = p.y * 520.0 + p.x * 260.0, w = fwidth(u);
@@ -59,11 +60,15 @@ vec3 carSky(vec3 d) {
   return y > 0.0 ? up : down;
 }`;
 
+/** 1: the eye's inside the car, its windows seen out of (value) */
+export const GLASS_WITHIN = { value: 0 };
+
 function patch(sh: THREE.WebGLProgramParametersWithUniforms, see: boolean): void {
   sh.uniforms.uCarHorizon = CAR_ENV.horizon;
   sh.uniforms.uCarGround = CAR_ENV.ground;
   sh.uniforms.uLampPower = LAMP_UNIFORMS.a;
   sh.uniforms.uLampPower2 = LAMP_UNIFORMS.b;
+  sh.uniforms.uWithin = GLASS_WITHIN;
   sh.vertexShader = sh.vertexShader
     .replace("#include <common>", `#include <common>\n${VERT_PARS}`)
     .replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -110,7 +115,7 @@ function patch(sh: THREE.WebGLProgramParametersWithUniforms, see: boolean): void
         vec3 sky = carSky(rw);
         if (carPart == 2) {
           outgoingLight += sky * (0.05 + 0.85 * fres);
-          ${see ? "diffuseColor.a = mix(0.62, 0.98, fres);" : ""}
+          ${see ? "diffuseColor.a = mix(mix(0.62, 0.98, fres), 0.12, uWithin);" : ""}
         } else if (carPart == 1) {
           outgoingLight += sky * ((0.035 + 0.6 * fres) + 0.45 * vFx.y * diffuseColor.rgb);
         } else if (carPart == 10) {

@@ -286,7 +286,7 @@ describe("the Cybertruck as a rig", () => {
       st.grips(0, out);
       expect(out.left.x).toBeGreaterThan(out.right.x);
       expect(out.left.distanceTo(out.right)).toBeCloseTo(RIM.a * 2, 4);
-      // through a turn to full lock and back, the game's hands (hand over hand) stay on the rim
+      // through a turn to full lock and back, the game's hands stay on the rim
       const h = new SteeringHands(), spec = driveSpec("cybertruck");
       h.reset(0);
       for (let t = 0; t < 3; t += 1 / 60) {

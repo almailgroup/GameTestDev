@@ -404,14 +404,8 @@ export class DriverBody {
     if (drive) {
       const st = rig.steering;
       for (const i of [0, 1] as const) {
-        const h = drive.hands.hand(i);
-        st.grips(h.angle, this.tmp);
-        const g = this.grip[i]!.copy(i === 0 ? this.tmp.left : this.tmp.right);
-        // lifted off the rim while moving to a new hold: toward the driver, a little out
-        if (h.lift > 0) {
-          W.subVectors(g, st.center).normalize();
-          g.addScaledVector(st.axis, 0.07 * h.lift).addScaledVector(W, 0.03 * h.lift);
-        }
+        st.grips(drive.hands.hand(i).angle, this.tmp);
+        this.grip[i]!.copy(i === 0 ? this.tmp.left : this.tmp.right);
       }
     } else {
       const st = rig.steering;

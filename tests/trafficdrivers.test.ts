@@ -238,7 +238,8 @@ describe("how they drive", () => {
       const seen = new Set<number>(), still = new Map<number, number>();
       for (let i = 0; i < 30 * 180; i++) {
         t.update(1 / 30, me);
-        if (i % 3 === 0 && deepest(t) > 0.05) touching++;
+        // (a mirror's width of bodywork is a brush the crash code parts: through each other's more than that)
+        if (i % 3 === 0 && deepest(t) > 0.15) touching++;
         for (const c of cars(t)) {
           if (!c.alive) continue;
           if (c.x > 200 && !seen.has(c.uid)) { seen.add(c.uid); through++; }

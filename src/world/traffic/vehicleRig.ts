@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { carLods, type VehicleKind } from "./vehicles";
 import { WHEEL_DETAIL, wheelGeometry, type WheelSpot } from "./wheels";
 import { CarMesh, PART, type LampSpot, type Look, type V3 } from "./carMesh";
-import { addCarInstances, carGlassMaterial, carMaterialDouble, LAMP_POWER } from "./carMaterial";
+import { addCarInstances, carGlassMaterial, carMaterialDouble, GLASS_WITHIN, LAMP_POWER } from "./carMaterial";
 import { blinkAt, CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
 import { signalSpots } from "./signalSpots";
 import { cyberMade } from "./cybertruck";
@@ -94,6 +94,8 @@ export interface VehicleRig {
   ownShadow: boolean;
   /** As much of its shape as shows from where the eye is (lighter.ts): all of it from up close. */
   detail(eye: THREE.Vector3): void;
+  /** The eye's in the cabin (or not any more): its windows are clear to look out of, however dark they are from outside. */
+  within(on: boolean): void;
   /** what was measured on its model beforehand (measures.ts; null: nothing, whoever needs it measures the rig) */
   known: Measures | null;
   dispose(): void;
@@ -246,6 +248,8 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   const lampAttrs: THREE.InstancedBufferAttribute[] = [];
   /** every material of the model's this rig shows (to dim their reflections at night) */
   const shown = new Set<THREE.MeshStandardMaterial>();
+  /** its glass as it's looked out through: each one's clear copy */
+  const clear = { on: false, of: new Map<THREE.Material, THREE.MeshStandardMaterial>() };
   /** its own copies of the packed ones, each with its paint and lamps (packed.ts), and which lamps are in it */
   const packs: { look: PackedLook; lamps: LampKind[] }[] = [];
   const copies = new Map<THREE.Material, THREE.Material>();
@@ -500,6 +504,26 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       ownShadow = on;
       if (!on) { casts = []; root.traverse(o => { if (o.castShadow) casts.push(o); }); }
       for (const o of casts) o.castShadow = on;
+    },
+    within(on: boolean) {
+      if (on === clear.on) return;
+      clear.on = on;
+      GLASS_WITHIN.value = on ? 1 : 0;
+      root.traverse(o => {
+        const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+        if (!m || Array.isArray(m)) return;
+        if (on && m.userData.role === "glass") {
+          let c = clear.of.get(m);
+          if (!c) {
+            clear.of.set(m, c = m.clone());
+            c.opacity = Math.min(m.opacity, 0.12);
+            c.envMapIntensity = 0.25;
+            c.userData = { was: m };
+            ownMats.push(c);
+          }
+          (o as THREE.Mesh).material = c;
+        } else if (!on && m.userData.was) (o as THREE.Mesh).material = m.userData.was as THREE.Material;
+      });
     },
     detail(eye: THREE.Vector3) {
       const d = root.position.distanceTo(eye) - kind.length / 2;

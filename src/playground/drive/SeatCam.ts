@@ -18,9 +18,9 @@ import type { CamFeel } from "./camFeel";
 /** the whole picture's width, degrees, whatever its shape; and how tall it may be with that */
 const ACROSS = 106, TALL = { least: 58, most: 82 };
 /** looks this far down, left alone; and how far the head turns: round, up and down, rad */
-const DOWN = 0.05, ROUND = 2.5, UP = 0.75, UNDER = 1;
+const DOWN = 0.11, ROUND = 2.5, UP = 0.75, UNDER = 1;
 /** the eyes from the middle of the head, m: up, and forward */
-const EYE = { up: 0.02, ahead: 0.1 };
+const EYE = { up: -0.07, ahead: 0.07 };
 
 /** The view's height, degrees, for a picture `aspect` wide for its height, with the player's own setting (55 is the game's). */
 export function seatFov(aspect: number, setting: number = COMFORT.fov): number {

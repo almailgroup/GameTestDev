@@ -11,7 +11,7 @@ import type { CarHeard } from "../../engine/audio/CarSounds";
 import { Stalk, type Signal } from "../../engine/vehicle/stalk";
 import { StaticProbe } from "../../engine/vehicle/probe";
 import { approachSpot, boardingScript, jackScript, newSample, roomNeeded, seatedScript, type BoardScript, type Person, type Start, type V3 } from "../../engine/animation/Boarding";
-import { SteeringHands, wheelAngle } from "../../engine/animation/Seated";
+import { SteeringHands, wheelAngle, WheelTurn } from "../../engine/animation/Seated";
 import { driveSpec, isDriveable, type DriveableName, type DriveSpec } from "../../engine/vehicle/specs";
 import { newContact, Vehicle, type SuspensionState, type WheelPose } from "../../engine/vehicle/Vehicle";
 import { rng } from "../../world/kit/Kit";
@@ -260,6 +260,8 @@ export class Drive {
   private readonly seatCam: SeatCam;
   /** the view's from the driver's seat this frame; the head it's from (put out of its own sight), and its size */
   private inSeat = false;
+  /** the car whose windows are clear for it */
+  private clearOf: VehicleRig | null = null;
   private seatWanted = false;
   private hidden: { bone: THREE.Bone; size: number } | null = null;
   private readonly prompt = document.createElement("div");
@@ -294,7 +296,8 @@ export class Drive {
   private driverBody: DriverBody | null = null;
   private person: Person | null = null;
   /** the steering wheel: its turn (radians, + left), the hands on it, the head's turn into corners */
-  private wheelTurn = 0;
+  private readonly wheelShown = new WheelTurn();
+  private get wheelTurn(): number { return this.wheelShown.at; }
   private readonly hands = new SteeringHands();
   private look = 0;
   /** the pedals as the driver's feet have them (eased), and the last input sent to the vehicle */
@@ -951,6 +954,7 @@ export class Drive {
     head.getWorldPosition(V);
     // (its middle: straight up from its bone, in the car's frame)
     V.addScaledVector(V2.set(0, 1, 0).applyQuaternion(c.mesh.quaternion), HEAD_UP * player.character.scale);
+    (this.clearOf = c.rig!).within(true);
     this.seatCam.update(dt, c.mesh.position, c.mesh.quaternion, V, c.live!.forwardSpeed, this.chase.feel);
     // the driver's own head, out of the way of their eyes
     this.hidden ??= { bone: head, size: head.scale.x };
@@ -961,6 +965,7 @@ export class Drive {
   private leaveSeat(): void {
     this.inSeat = false;
     this.seatCam.leave();
+    this.clearOf?.within(false); this.clearOf = null;
     if (this.hidden) { this.hidden.bone.scale.setScalar(this.hidden.size); this.hidden = null; }
   }
 
@@ -1138,7 +1143,7 @@ export class Drive {
     this.safe.yaw = yawOf(c.rot);
     this.safe.set = true;
     this.wet = this.onSide = 0;
-    this.wheelTurn = this.look = 0;
+    this.wheelShown.set(0); this.look = 0;
     this.hands.reset(0);
   }
 
@@ -1293,7 +1298,7 @@ export class Drive {
     const person = (this.person ??= personOf(this.o.player.character));
     const live = c.live;
     // the steering wheel from the road wheels' own angle
-    this.wheelTurn += (this.wheelWant(c, rig) - this.wheelTurn) * (1 - Math.exp(-dt * 20));
+    this.wheelShown.update(this.wheelWant(c, rig), dt);
     rig.steering.set(this.wheelTurn);
     this.lampsOf(c, rig, dt);
     const fwd = live ? live.forwardSpeed : 0, brake = this.board ? 0 : THREE.MathUtils.clamp(this.lastIn.brake, 0, 1);
@@ -1391,7 +1396,7 @@ export class Drive {
    */
   private intoRig(c: Car, rig: VehicleRig): void {
     this.seated = null;
-    this.wheelTurn = this.wheelWant(c, rig);
+    this.wheelShown.set(this.wheelWant(c, rig));
     this.hands.reset(this.wheelTurn);
     rig.steering.set(this.wheelTurn);
     // (its lamps as they are, not coming on)
@@ -1857,7 +1862,7 @@ export class Drive {
   }
 
   /** for playtests: where the getting in or out is (its phase and time), the steering wheel's turn, each hand's hold on it */
-  get boardDebug(): { phase: string; t: number; total: number; wheel: number; hands: { angle: number; lift: number }[]; door: number } | null {
+  get boardDebug(): { phase: string; t: number; total: number; wheel: number; hands: { angle: number }[]; door: number } | null {
     if (!this.driven && !this.approach) return null;
     const b = this.board;
     return {

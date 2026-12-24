@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   approachSpot, boardingScript, doorPoint, doorSpots, newSample, roomNeeded, seatedFeet, seatedScript, type BoardScript, type Cabin, type Person,
 } from "../src/engine/animation/Boarding";
-import { reach, SteeringHands, wheelAngle } from "../src/engine/animation/Seated";
+import { reach, SteeringHands, wheelAngle, WheelTurn } from "../src/engine/animation/Seated";
 import { skeleton } from "./helpers/skeleton";
 
 /** Getting into and out of a vehicle (engine/animation/Boarding.ts), and the hands on the wheel (Seated.ts). */
@@ -229,41 +229,49 @@ describe("the steering wheel", () => {
     expect(wheelAngle(0.3, 0, lock)).toBe(0);
   });
 
-  it("hands at 9 and 3 turn with the rim through a small turn", () => {
-    const h = new SteeringHands();
+  it("both hands stay on the rim: with it through a small turn, it sliding through them in a big one, never crossing", () => {
+    const h = new SteeringHands(), R = SteeringHands.REACH, lock = THREE.MathUtils.degToRad(140);
     h.reset(0);
-    for (let t = 0; t < 1; t += DT) h.update(0.6 * Math.min(1, t / 0.5), DT);
-    expect(h.hand(0).angle).toBeCloseTo(0.6, 3);
-    expect(h.hand(1).angle).toBeCloseTo(0.6, 3);
-    expect(h.hand(0).lift).toBe(0);
+    expect([h.hand(0).angle, h.hand(1).angle]).toEqual([0, 0]);
+    h.update(0.3, DT);
+    for (const i of [0, 1] as const) expect(h.hand(i).angle).toBeGreaterThan(0.28);
+    let was = [0, 0];
+    h.reset(-lock);
+    was = [h.hand(0).angle, h.hand(1).angle];
+    for (let w = -lock; w <= lock; w += 0.02) {
+      h.update(w, DT);
+      const now = [h.hand(0).angle, h.hand(1).angle];
+      now.forEach((a, i) => {
+        // each moves on the way the wheel does, no faster than it, no jumps
+        expect(a - was[i]!).toBeGreaterThanOrEqual(0);
+        expect(a - was[i]!).toBeLessThanOrEqual(0.0201);
+        expect(a).toBeGreaterThan(-(i === 0 ? R.up : R.down));
+        expect(a).toBeLessThan(i === 0 ? R.down : R.up);
+      });
+      // (the left hand on the left half of the rim, the right on the right)
+      expect(Math.cos(now[0]!)).toBeGreaterThan(0.4);
+      expect(Math.cos(now[1]!)).toBeGreaterThan(0.4);
+      was = now;
+    }
   });
 
-  it("goes hand over hand through a big turn: one hand at a time lets go, the other keeps the wheel, no wrist twisted past its reach", () => {
-    const h = new SteeringHands(), R = SteeringHands.REACH;
-    h.reset(0);
-    let moves = 0, wasMoving = [false, false];
-    const lock = 1.25 * Math.PI * 2;
-    for (let t = 0; t < 4; t += DT) {
-      // full lock left in 1.5 s, then back to straight
-      const w = t < 1.5 ? lock * (t / 1.5) : t < 2.5 ? lock : Math.max(0, lock * (1 - (t - 2.5) / 1.2));
-      h.update(w, DT);
-      const moving = h.holds.map(x => x.move !== null);
-      expect(moving[0] && moving[1]).toBe(false);
-      moving.forEach((m, i) => { if (m && !wasMoving[i]) moves++; });
-      wasMoving = moving;
-      for (const i of [0, 1] as const) {
-        const a = h.hand(i);
-        if (a.lift > 0) continue;
-        // (a hold can overrun a little while the other hand is still moving)
-        expect(a.angle).toBeGreaterThan(-(i === 0 ? R.up : R.down) - 0.8);
-        expect(a.angle).toBeLessThan((i === 0 ? R.down : R.up) + 0.8);
+  it("the wheel turns smoothly however suddenly the steering's tapped, the same at any frame rate", () => {
+    const lock = THREE.MathUtils.degToRad(140), run = (hz: number) => {
+      const w = new WheelTurn(), at: number[] = [];
+      for (let i = 0; i < 2 * hz; i++) {
+        const was = w.at;
+        // left, right, left, straight: full lock each time
+        w.update([lock, -lock, lock, 0][Math.floor(i / hz / 0.4 + 1e-6)] ?? 0, 1 / hz);
+        const now = (w.at - was) * hz;
+        expect(Math.abs(now)).toBeLessThanOrEqual(WheelTurn.FASTEST + 1e-6);
+        expect(Math.abs(w.at)).toBeLessThanOrEqual(lock + 1e-6);
+        if ((i + 1) % (hz / 10) === 0) at.push(w.at);
       }
-    }
-    expect(moves).toBeGreaterThanOrEqual(4);
-    // back at the straight, the rim slides back through the hands to 9 and 3
-    for (let t = 0; t < 3; t += DT) h.update(0, DT);
-    expect(Math.abs(h.hand(0).angle)).toBeLessThan(0.05);
-    expect(Math.abs(h.hand(1).angle)).toBeLessThan(0.05);
+      return at;
+    };
+    const a = run(30), b = run(120);
+    a.forEach((x, i) => expect(Math.abs(x - b[i]!)).toBeLessThan(0.05));
+    expect(Math.abs(b.at(-1)!)).toBeLessThan(0.02);
   });
 
   it("puts a hand where it's told, the elbow bending the way it's told (two-bone IK)", () => {

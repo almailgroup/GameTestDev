@@ -808,7 +808,8 @@ function* rigParts(src: NearSource): Generator<void, ModelMade> {
     hinge, handleOut, handleIn, standAt, doorTop,
     wheelAt: [st.at[0], st.at[1], st.at[2]], r: st.radius, tilt: st.tilt,
     // (a hydraulic rack: about 1.3 turns each way)
-    lock: THREE.MathUtils.degToRad(470),
+    // (a real one's about 470: shown as less, so hands that never leave the rim can follow it)
+    lock: THREE.MathUtils.degToRad(140),
     hip, feet, swing: THREE.MathUtils.degToRad(65), spots: wheelSpots(src.id, info), tris: tris(src.body) + tris(src.door), known,
   };
 }

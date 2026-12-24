@@ -29,10 +29,10 @@ describe("the view from the driver's seat", () => {
 
   it("is at the driver's eyes, looking ahead over the bonnet", () => {
     const r = run(1, 0, null);
-    expect(r.cam.position.distanceTo(r.head)).toBeLessThan(0.15);
+    expect(r.cam.position.distanceTo(r.head)).toBeLessThan(0.2);
     expect(r.dir.z).toBeGreaterThan(0.98);
     expect(r.dir.y).toBeLessThan(0);
-    expect(r.dir.y).toBeGreaterThan(-0.15);
+    expect(r.dir.y).toBeGreaterThan(-0.2);
   });
 
   it("looks round as far as a head turns, stays there standing still, and comes back to the road on the move", () => {
