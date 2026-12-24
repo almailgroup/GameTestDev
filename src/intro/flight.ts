@@ -60,5 +60,6 @@ export const veilAt = (t: number): number => smooth(CUT - 0.42, CUT - 0.16, t) *
 /** where the game's camera is round what it ends up looking at: how far off (m, on top of its own), how far up from level (radians), how much it's turned from north to its own way, and how much it's its own place already */
 export function landing(t: number, own: number): { off: number; up: number; turned: number; there: number } {
   const s = clamp((t - FALL) / LAND);
-  return { off: heightAt(t, HANDOVER) * 1000, up: Math.PI / 2 + (own - Math.PI / 2) * smooth(0.18, 0.95, s), turned: smooth(0.12, 0.9, s), there: smooth(0.6, 1, s) };
+  // (a little before it takes over it's a little higher, on the same curve)
+  return { off: HANDOVER * (1 - Math.min(1, (t - FALL) / LAND)) ** EASE * 1000, up: Math.PI / 2 + (own - Math.PI / 2) * smooth(0.18, 0.95, s), turned: smooth(0.12, 0.9, s), there: smooth(0.6, 1, s) };
 }

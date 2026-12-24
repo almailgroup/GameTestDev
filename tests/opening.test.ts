@@ -48,6 +48,9 @@ describe("the way down from space", () => {
   });
   it("starts the game's part straight above, north up, and ends in the camera's own place", () => {
     expect(landing(FALL, 0.2)).toMatchObject({ off: HANDOVER * 1000, up: Math.PI / 2, turned: 0, there: 0 });
+    // (and at every moment the game's camera's asked for, from before the Earth's gone to after it's landed, it's somewhere: lower and lower)
+    let was = Infinity;
+    for (let t = FALL - 1; t < WAY + 1; t += 0.01) { const n = landing(t, 0.2); for (const x of Object.values(n)) expect(Number.isFinite(x), `${t}`).toBe(true); expect(n.off).toBeLessThanOrEqual(was); was = n.off; }
     const l = landing(WAY, 0.2);
     expect(l).toMatchObject({ off: 0, turned: 1, there: 1 }); expect(l.up).toBeCloseTo(0.2, 9);
   });

@@ -174,6 +174,8 @@ export class Soundscape {
       if (navigator.userActivation?.hasBeenActive) this.start();
     }
     if (!this.ctx || this.ctx.state !== "running") return;
+    // (a camera that's nowhere for a moment is heard from nowhere: nothing's changed till it's somewhere again)
+    if (!Number.isFinite(camera.position.x + camera.position.y + camera.position.z)) return;
     this.wait -= dt;
     if (this.wait > 0) return;
     this.wait = TICK;
