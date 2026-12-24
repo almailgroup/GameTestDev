@@ -104,7 +104,8 @@ describe("the traffic", () => {
       for (const v of all(t)) {
         // going +z, the right-hand side is −x
         const along = Math.cos(v.yaw), side = along > 0 ? -v.x : v.x;
-        if (Math.abs(along) < 0.9) expect.fail(`a ${v.kind.name} is across the road`);
+        // (changing lane at a crawl it slants up to 32 degrees: laneRun's 12.7 m of road for a lane's 3.5, and a driver's own weaving)
+        if (Math.abs(along) < 0.845) expect.fail(`a ${v.kind.name} is across the road`);
         if (side < v.kind.width / 2 - 0.05 || side > 7 - v.kind.width / 2 + 0.05) expect.fail(`a ${v.kind.name} going ${along > 0 ? "+z" : "-z"} is at x ${v.x.toFixed(2)}`);
         seen++;
       }

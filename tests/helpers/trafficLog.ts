@@ -15,7 +15,7 @@ import type { Traffic } from "../../src/world/traffic/Traffic";
 
 /** a car as the traffic keeps it: what's read of it here */
 export interface InnerCar {
-  alive: boolean; uid: number; kind: { name: string; width: number; length: number };
+  alive: boolean; uid: number; acc: number; kind: { name: string; width: number; length: number };
   x: number; z: number; hx: number; hz: number; v: number; steer: number; ind: number;
   lat: number; /** how far across from its lane it is with a move across (not its driver's wandering in it) */ off: number; lane: number; dir: number; s: number; turning: boolean; wreck: unknown; held: boolean; halt: number;
   path: { offset(dir: number, lane: number): number; lanes: number; laneW: number; len: number; road: { speed: number; kind: string } } | null;
@@ -68,6 +68,8 @@ export class TrafficLog {
   readonly most = new Map<string, number>();
   /** how many steps of each doing were measured */
   readonly steps = new Map<Doing, number>();
+  /** how many of those steps they were braking hard in (over 3.2 m/s²) */
+  braked = 0;
   /** the worst cases of each measure */
   readonly worst = new Map<Metric, Worst[]>();
   /** steps over each measure's `limit` (if one's set), by doing */
@@ -117,6 +119,7 @@ export class TrafficLog {
       if (c.turning && k.turn) { const q = k.turn; if (c.ind === q.side) q.indDuring += dt; q.vMin = Math.min(q.vMin, c.v); q.vMax = Math.max(q.vMax, c.v); }
       // (an emergency, and the half second after it as the brakes come off again)
       if (c.firm) k.firmAt = this.time;
+      if (c.acc < -3.2 && !c.held) this.braked++;
       const doing: Doing = c.held ? "held" : this.time - k.firmAt < 0.35 ? "hard" : c.turning ? k.turnKind : this.time - k.turnEnd < 0.75 ? "after-turn" : c.halt ? "bus" : slim ? "weave"
         : Math.abs(c.off) > 0.03 || (this.moving.has(c.uid) && !this.moving.get(c.uid)!.done) ? "lane" : c.v < 0.6 ? "stop" : "cruise";
       this.steps.set(doing, (this.steps.get(doing) ?? 0) + 1);

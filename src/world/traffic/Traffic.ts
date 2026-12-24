@@ -437,6 +437,8 @@ class Car {
   /** the strip of road it takes up, from and to (metres right of the centre line): its lane too, while it's moving over to it */
   lo = 0;
   hi = 0;
+  /** where the middle of its tail is, metres right of the centre line */
+  tail = 0;
   /** who's at the wheel (drivers.ts); and how they stray from what they mean to do: across the lane, in their speed, in how they judge a gap */
   readonly who = new Driver();
   readonly drift = new Drift();
@@ -855,11 +857,9 @@ function pullUp(c: Car, far: number): number {
 function span(c: Car, mid: number): void {
   const h = c.kind.width / 2;
   if (h < 0.5) { c.lo = c.lat - h; c.hi = c.lat + h; }
-  else {
-    // (slanting across, its tail's still over where it came from)
-    const tail = c.su < 1 ? c.lat - (c.path!.twoWay ? c.dir : 1) * c.lean * c.kind.length / 2 : c.lat;
-    c.lo = Math.min(c.lat, mid, tail) - h; c.hi = Math.max(c.lat, mid, tail) + h;
-  }
+  else { c.lo = Math.min(c.lat, mid) - h; c.hi = Math.max(c.lat, mid) + h; }
+  // (slanting across, its tail's still over where it came from: for whoever's behind it, not for itself)
+  c.tail = c.su < 1 ? c.lat - (c.path!.twoWay ? c.dir : 1) * c.lean * c.kind.length / 2 : c.lat;
 }
 
 /**
@@ -1909,7 +1909,7 @@ export class Traffic {
         if (inLane && -ds - (L + o.kind.length) / 2 < 2) beside = true;
         continue;
       }
-      if (g < gap && c.lo < o.hi + m && o.lo < c.hi + m) { gap = g; leader = o; }
+      if (g < gap && ((c.lo < o.hi + m && o.lo < c.hi + m) || (o.su < 1 && Math.abs(o.tail - c.lat) < (o.kind.width + W) / 2 + 0.05))) { gap = g; leader = o; }
       if (inLane && g < laneGap) { laneGap = g; laneV = o.v; }
     }
     c.shy = ((over2 < 1 ? 1 - over2 : 0) - (over1 < 1 ? 1 - over1 : 0)) * 0.35 * (p.twoWay ? c.dir : 1);
@@ -3883,6 +3883,6 @@ export class Traffic {
     // (the strip of road it blocks: as long as it is across the road, as wide along)
     const along = Math.abs(c.hx * OTX + c.hz * OTZ), across = Math.abs(c.hx * OTZ - c.hz * OTX);
     const half = across * c.kind.length / 2 + along * c.kind.width / 2;
-    c.lo = c.lat - half; c.hi = c.lat + half;
+    c.lo = c.lat - half; c.hi = c.lat + half; c.tail = c.lat;
   }
 }
