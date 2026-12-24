@@ -35,7 +35,9 @@ describe("the people's two shaders", () => {
 
   test("far people's and phones' is no longer than the one shader was, and reads fewer pictures", () => {
     expect(far.fragment).toBeLessThanOrEqual(BEFORE.fragment);
-    expect(far.vertex).toBeLessThanOrEqual(BEFORE.vertex);
+    // (the points' half is 180 characters longer, and that's all it may be: it reads how much of the sky each point
+    // sees, `aShade`, four bytes a point, which shades faces under brims and necks in collars on phones too)
+    expect(far.vertex).toBeLessThanOrEqual(BEFORE.vertex + 180);
     // (threads and their streaks, pores and blotches, single hairs and their tufts, strands: seven pictures a pixel fewer)
     expect(far.reads).toBeLessThanOrEqual(BEFORE.reads - 7);
     expect(far.varyings).toBeLessThanOrEqual(BEFORE.varyings);
@@ -48,6 +50,12 @@ describe("the people's two shaders", () => {
     expect(far.v.includes("uYarn[slot]")).toBe(false);
     expect(near.f.includes("uClose")).toBe(true);
     expect(near.reads).toBeGreaterThan(far.reads);
+  });
+
+  test("with the clothes' shade and second colour in one picture, a pixel of cloth reads one picture fewer", () => {
+    const one = measure(personShader(lib.vertexShader, lib.fragmentShader, false, true));
+    expect(one.reads).toBe(far.reads - 1);
+    expect(one.f.includes("uMask")).toBe(false);
   });
 
   test("near people pay for no more varyings than far ones", () => {
@@ -77,11 +85,12 @@ describe("the people's two shaders", () => {
   test("each kind of shader has its own name, so no person compiles one of their own", () => {
     const kit = { header: { bones: ["pelvis", "thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r"], tiles: {}, neutral: 0.5 }, textures: { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture() } };
     const a = new PersonMaterial(kit as never), b = new PersonMaterial(kit as never);
-    expect(a.customProgramCacheKey()).toBe("person");
+    // (-bare: before they've been drawn, nobody knows their points have `aShade`)
+    expect(a.customProgramCacheKey()).toBe("person-bare");
     b.kind(true, false);
-    expect(b.customProgramCacheKey()).toBe("person-near");
+    expect(b.customProgramCacheKey()).toBe("person-near-bare");
     b.kind(true, true);
-    expect(b.customProgramCacheKey()).toBe("person-near-cards");
+    expect(b.customProgramCacheKey()).toBe("person-near-cards-bare");
     // (and by the same words whichever came first: three.js tells shaders apart by these too)
     a.kind(false, true);
     a.kind(true, true);

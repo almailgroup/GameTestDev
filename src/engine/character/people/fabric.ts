@@ -16,22 +16,30 @@ export interface Fabric {
   fuzz: number;
   /** how much of the sun comes through it from behind, where it hangs clear of the body */
   thin: number;
+  /**
+   * its lustre: how much of the light that glances off smooth yarn comes back (none looking straight at it), and how
+   * wide of the glancing that reaches, 0 narrow … 1 all over
+   */
+  sheen: number;
+  wide: number;
 }
 
 export const FABRICS = {
   /** not cloth */
-  none: { thread: 0, pitch: 1, uneven: 0, soft: 0, fuzz: 0, thin: 0 },
+  none: { thread: 0, pitch: 1, uneven: 0, soft: 0, fuzz: 0, thin: 0, sheen: 0, wide: 1 },
   /** a summer dishdasha: crisp, close, a little see-through */
-  poplin: { thread: 0.55, pitch: 0.45, uneven: 1.4, soft: 0.2, fuzz: 0.12, thin: 0.1 },
+  poplin: { thread: 0.55, pitch: 0.45, uneven: 1.4, soft: 0.08, fuzz: 0.12, thin: 0.1, sheen: 0.1, wide: 0.3 },
   /** a ghutra's, a scarf's */
-  voile: { thread: 0.5, pitch: 0.42, uneven: 0.8, soft: 0.25, fuzz: 0.16, thin: 0.1 },
-  cotton: { thread: 0.45, pitch: 0.45, uneven: 0.7, soft: 0.2, fuzz: 0.14, thin: 0.05 },
+  voile: { thread: 0.5, pitch: 0.42, uneven: 0.8, soft: 0.08, fuzz: 0.16, thin: 0.1, sheen: 0.07, wide: 0.35 },
+  cotton: { thread: 0.45, pitch: 0.45, uneven: 0.7, soft: 0.2, fuzz: 0.14, thin: 0.05, sheen: 0.05, wide: 0.5 },
   /** trousers and jeans */
-  twill: { thread: 0.6, pitch: 0.6, uneven: 1, soft: 0.15, fuzz: 0.12, thin: 0 },
+  twill: { thread: 0.6, pitch: 0.6, uneven: 1, soft: 0.15, fuzz: 0.12, thin: 0, sheen: 0.04, wide: 0.5 },
   /** abayas, sarees, dresses */
-  crepe: { thread: 0.35, pitch: 0.4, uneven: 0.45, soft: 0.2, fuzz: 0.16, thin: 0.03 },
+  crepe: { thread: 0.35, pitch: 0.4, uneven: 0.45, soft: 0.2, fuzz: 0.16, thin: 0.03, sheen: 0.2, wide: 0.65 },
+  /** football shirts, tracksuits, a hi-vis vest: smooth polyester, the shiniest cloth anyone wears */
+  sport: { thread: 0.3, pitch: 0.4, uneven: 0.3, soft: 0.1, fuzz: 0.05, thin: 0.02, sheen: 0.34, wide: 0.45 },
   /** winter dishdashas, suits, sweaters */
-  wool: { thread: 0.65, pitch: 0.65, uneven: 1, soft: 0.3, fuzz: 0.3, thin: 0 },
+  wool: { thread: 0.65, pitch: 0.65, uneven: 1, soft: 0.3, fuzz: 0.3, thin: 0, sheen: 0, wide: 1 },
 } as const satisfies Record<string, Fabric>;
 export type FabricName = keyof typeof FABRICS;
 

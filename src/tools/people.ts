@@ -4,6 +4,7 @@ import "../world/env/fog3d";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Character } from "../engine/character/Character";
 import { PersonMaterial } from "../engine/character/people/material";
+import { contactShade } from "../playground/crowd/ContactShade";
 import { loadCharacters } from "../engine/character/assets";
 import { Bearing, covered, habitOf, PLAIN } from "../engine/animation/Bearing";
 import { Manners } from "../engine/animation/Manners";
@@ -34,6 +35,7 @@ import { lit } from "../world/env/shared";
  *   &holds=bag|phone               something in the left hand
  *   &lod=0|1|2                     a level of detail (else by distance)
  *   &phone=1                       as a phone draws them: never with the close-up shader (with &lod=1, its finest level of detail)
+ *   &feet=0                        without the shade under their feet
  *   &az=30&el=8&dist=4&look=1.5    the camera: round, up, how far, what height it looks at (dist 0: fits them all)
  *   &sheet=6                       everyone's portrait instead, six in a row: each looked at by themselves, near (with az, el, dist
  *                                  and look as above; look 0: at the eyes)
@@ -236,6 +238,8 @@ function draw(): void {
     lamps?.update(focus, env.night, camera, innerHeight, renderer);
     env.render(0.016);
   }
+  // (the shade under their feet, as the crowd has it)
+  if (env && q.get("feet") !== "0") contactShade(scene).update(people.map(c => ({ c })), camera.position);
   renderer.info.autoReset = false;
   renderer.info.reset();
   renderer.shadowMap.needsUpdate = true;
