@@ -138,13 +138,21 @@ def paint_masks(fig, pos, nor, on, skin_photo, brows, rim):
     hair = (y > L["ear"][1] - 0.035) & ((z < L["ear"][2] + 0.035) | (y > L["eye"] + 0.035))
     ear = (x > L["ear"][0] - 0.013) & (np.abs(y - L["ear"][1]) < 0.034) & (np.abs(z - L["ear"][2]) < 0.03)
     scalp = scalp * hair * ~ear
-    crown = step(L["eye"] + 0.062, L["eye"] + 0.085, y) + step(L["ear"][2] + 0.005, L["ear"][2] - 0.02, z) * step(L["ear"][1] - 0.02, L["ear"][1], y)
     # the temples, down to the sideburns in front of the ears
     e = L["ear"]
     edge = e[2] + np.interp(y, [e[1] - 0.012, e[1] + 0.006, L["eye"] + 0.03, L["eye"] + 0.062], [0.012, 0.020, 0.040, 0.060])
-    temple = step(-0.004, 0.004, edge - z + blotch * 0.0012) * step(e[1] - 0.016, e[1] - 0.006, y) * step(0.045, 0.055, x)
-    scalp = np.clip(np.maximum(np.maximum(scalp, temple * ~ear), np.clip(crown, 0, 1) * ~ear), 0, 1)
-    scalp = ndimage.gaussian_filter(bake.fill(scalp, on), 3.0)
+    # (the hairline over the forehead goes back a little at the temples and turns down to them in a curve, thinning
+    # out unevenly: a straight edge with corners looks painted)
+    fine = ndimage.gaussian_filter(r.standard_normal((h, w)), 3.0)
+    ragged = blotch * 0.0009 + fine / fine.std() * 0.0009
+    over_ = y - (L["eye"] + 0.071 + 0.007 * np.exp(-(((x - 0.036) / 0.014) ** 2)))
+    back = np.where((y > e[1] - 0.012) & ((x > 0.050) | (y > L["eye"] + 0.055)), edge - z, -0.03)
+    k = np.clip(0.5 + (over_ - back) / 0.044, 0, 1)
+    line = back * (1 - k) + over_ * k + 0.022 * k * (1 - k) + ragged
+    within = step(-0.006, 0.008, line)
+    behind = step(e[2] + 0.005, e[2] - 0.02, z) * step(e[1] - 0.02, e[1], y)
+    scalp = np.clip(np.maximum(np.maximum(scalp * step(-0.010, 0.002, line), within * step(e[1] - 0.016, e[1] - 0.006, y)), behind) * ~ear, 0, 1)
+    scalp = ndimage.gaussian_filter(bake.fill(scalp, on), 1.6)
     # a beard: along the jaw from the sideburns, over the chin, joined to the moustache
     s = np.clip((z - L["ear"][2]) / (L["front"] - L["ear"][2]), 0, 1)
     top = L["mouth"] + 0.010 + (L["ear"][1] + 0.012 - L["mouth"] - 0.010) * (1 - s) ** 1.7

@@ -276,6 +276,12 @@ def covers(w, made, say):
                 if g in long:
                     # shins stay: the hem swings up off them
                     hit &= ~((q[:, 1] < 0.30) & (w.figs[s].leg[P.src[one]] > 0.5) if inner.startswith("skin") else (q[:, 1] < 0.30))
+                if inner.startswith("skin") and g.startswith(("tshirt", "polo", "shirt", "sweater", "tunic", "blouse", "coverall")):
+                    # (an armpit's cloth is pinched between arm and chest, so rays miss it: always under a sleeve)
+                    names = w.figs[s].skel.names
+                    arm = P.W[one][:, [i for i, k in enumerate(names) if k.startswith("upperarm")]].sum(1)
+                    hit |= (arm > 0.08) & (arm < 0.97) & (d[:, 1] < 0.35) & (q[:, 1] > 1.15) & (np.abs(q[:, 0]) < 0.27)
+
                 def ring(x, join):
                     y = x.copy()
                     for i in range(3):
