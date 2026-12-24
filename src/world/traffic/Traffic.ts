@@ -855,7 +855,11 @@ function pullUp(c: Car, far: number): number {
 function span(c: Car, mid: number): void {
   const h = c.kind.width / 2;
   if (h < 0.5) { c.lo = c.lat - h; c.hi = c.lat + h; }
-  else { c.lo = Math.min(c.lat, mid) - h; c.hi = Math.max(c.lat, mid) + h; }
+  else {
+    // (slanting across, its tail's still over where it came from)
+    const tail = c.su < 1 ? c.lat - (c.path!.twoWay ? c.dir : 1) * c.lean * c.kind.length / 2 : c.lat;
+    c.lo = Math.min(c.lat, mid, tail) - h; c.hi = Math.max(c.lat, mid, tail) + h;
+  }
 }
 
 /**
@@ -865,8 +869,8 @@ function span(c: Car, mid: number): void {
  */
 function aim(c: Car, to: number, brisk = false): void {
   const wide = c.off - to, lean = c.su < 1 ? c.lean : 0, bow = c.su < 1 ? sweepBend(c.sw, c.su) * c.per * c.per : 0;
-  // (caught part-way through one it has to swing back first, however little there is to go)
-  const back = c.su < 1 ? 2.05 : 0, k = brisk ? 0.9 : 1, run = Math.max(laneRun(c.v, wide) * k, c.v * back);
+  // (caught part-way through one it has to swing back first, however little there is to go: the more it's slanting across, the longer that takes)
+  const back = c.su < 1 ? 2.05 * Math.sqrt(Math.max(1, Math.abs(lean) / 0.12)) : 0, k = brisk ? 0.9 : 1, run = Math.max(laneRun(c.v, wide) * k, c.v * back);
   // (the most of it done in a second, however fast it's going by then)
   c.quick = 1 / (0.75 * Math.max(laneSecs(c.v, wide) * k, back));
   const x = c.v / (run * c.quick), long = run * Math.sqrt(1 + x * x);
@@ -2284,7 +2288,8 @@ export class Traffic {
     } else if (c.stood > 0) { c.stood = 0; c.go = 0; c.doze = 0; c.set = false; }
     // (made to stand on the brakes, they let whoever it was know)
     if (want < -FIRM && !c.firm && c.v > 4 && foot > -FIRM && luck(who) < 0.25 + 0.5 * who.bold) this.hoot(c, 0.3 + luck(who) * 0.6);
-    c.firm = want < -FIRM;
+    // (and while it's still easing off from it)
+    c.firm = want < -FIRM || (c.firm && c.acc < -FIRM);
     c.clear = brake > -0.2 && !halted && !held && gap > 20 + c.v * 2;
     // (the traffic's suddenly slowing: some put their hazard lights on, for those behind)
     if (c.hazard > 0) c.hazard -= dt;
@@ -2447,6 +2452,8 @@ export class Traffic {
       if (to < 0) return;
       // (nor for a lane that's no quicker, with a red light just ahead or hardly moving: it would only stand across both)
       if (why === 0 && (c.v < 3 || this.redIn(c) < 25 + laneRun(c.v, p.laneW))) return;
+      // (nor with a turn the other way coming up before it'd be over: it'd be signalling one way and going the other)
+      if (why === 0 && this.crosses(c, to > c.lane ? -1 : 1, toTurn, c.who.notice)) return;
       c.sig = 1; c.sigT = 0; c.sigLane = to; c.sigWhy = why;
       c.sigInd = to > c.lane ? -1 : 1;
       return;
@@ -2460,6 +2467,7 @@ export class Traffic {
       if (to >= p.lanes || to === c.lane || c.u || c.want || (c.sigWhy === 2 ? c.need < 0 : link !== null && (link.straight <= 0.75 || link.fork !== 0) && toTurn < 50)) { c.sig = 0; return; }
       // (it hasn't got over in time for its turn)
       if (c.sigWhy === 2 && toTurn <= 25 && !c.turning) { c.sig = 0; this.goOn(c); return; }
+      if ((c.sigWhy === 0 || c.sigWhy === 3) && this.crosses(c, c.sigInd, toTurn, 0)) { c.sig = 0; return; }
       if (c.turning || c.sigT < (c.sigWhy === 3 ? Math.max(1.6, c.who.notice) : c.who.notice)) return;
       // the mirror once more: a gap in that lane, and room ahead to swing out
       if (this.clearLane(c, to, false) && standing > 0.8 + 0.62 * laneRun(c.v, p.laneW) && this.redIn(c) > laneRun(c.v, p.laneW) + 1) {
@@ -2501,6 +2509,12 @@ export class Traffic {
       return;
     }
     if (c.sigT > SIGNAL_ON) c.sig = 0;
+  }
+
+  /** Moving over to that side (−1 right, 1 left) from `wait` s from now: would it still be at it when it's to turn off the other way? */
+  private crosses(c: Car, side: number, toTurn: number, wait: number): boolean {
+    const turn = c.link !== null && c.fit !== null ? c.fit.ind : 0;
+    return turn !== 0 && turn !== side && toTurn < c.v * (wait + 1) + 1.35 * laneRun(c.v, c.path!.laneW);
   }
 
   /** Waiting to come over into that lane: the first in it with the room to ease off for it does, if they're the sort to. */

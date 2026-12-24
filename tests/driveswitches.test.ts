@@ -4,7 +4,7 @@ import { FollowCamera } from "../src/engine/core/FollowCamera";
 import type { Controls, Input } from "../src/engine/core/Input";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
 import { Player } from "../src/engine/player/Player";
-import { hornNote, steerLimit } from "../src/engine/vehicle/logic";
+import { hornNote, steerLimit, REST } from "../src/engine/vehicle/logic";
 import { driveSpec, isDriveable } from "../src/engine/vehicle/specs";
 import { Drive } from "../src/playground/drive/Drive";
 import { ENV } from "../src/world/env/shared";
@@ -496,7 +496,7 @@ describe("nothing sudden at the wheel", () => {
     expect(inner().lastIn.forward).toBe(1);
     pad.RT = 0.4;
     frame(); frame();
-    expect(inner().lastIn.forward).toBeCloseTo((0.4 - 0.05) / 0.95, 5);
+    expect(inner().lastIn.forward).toBeCloseTo((0.4 - REST) / (1 - REST), 5);
     pad.RT = 0;
     frame(); frame();
     expect(inner().lastIn.forward).toBe(0);

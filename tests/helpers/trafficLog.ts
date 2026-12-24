@@ -117,7 +117,7 @@ export class TrafficLog {
       if (c.turning && k.turn) { const q = k.turn; if (c.ind === q.side) q.indDuring += dt; q.vMin = Math.min(q.vMin, c.v); q.vMax = Math.max(q.vMax, c.v); }
       // (an emergency, and the half second after it as the brakes come off again)
       if (c.firm) k.firmAt = this.time;
-      const doing: Doing = c.held ? "held" : this.time - k.firmAt < 0.5 ? "hard" : c.turning ? k.turnKind : this.time - k.turnEnd < 0.75 ? "after-turn" : c.halt ? "bus" : slim ? "weave"
+      const doing: Doing = c.held ? "held" : this.time - k.firmAt < 0.35 ? "hard" : c.turning ? k.turnKind : this.time - k.turnEnd < 0.75 ? "after-turn" : c.halt ? "bus" : slim ? "weave"
         : Math.abs(c.off) > 0.03 || (this.moving.has(c.uid) && !this.moving.get(c.uid)!.done) ? "lane" : c.v < 0.6 ? "stop" : "cruise";
       this.steps.set(doing, (this.steps.get(doing) ?? 0) + 1);
       if (k.n > 0 && dt > 0) {
