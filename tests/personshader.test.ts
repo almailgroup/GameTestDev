@@ -72,8 +72,11 @@ describe("the people's two shaders", () => {
 
   test("the sun's shadow, the clouds' and the lamps' light are found in three.js's own and changed", () => {
     for (const s of [far, near]) {
-      // (the shadow asked for off the surface, and past the head itself on skin the sun grazes)
-      expect(s.f.includes("- sunSkip * length(")).toBe(true);
+      // (the shadow asked for off the surface, and over a wider ring on skin)
+      expect(s.f.includes("directionalLightShadow.shadowRadius * ( 1.0 + skinny ), vDirectionalShadowCoord")).toBe(true);
+      // (nothing of this file's own templates left unfilled in what the graphics card is given)
+      expect(s.f.includes("${")).toBe(false);
+      expect(s.v.includes("${")).toBe(false);
       expect(s.f.includes("vec4( sunLift, 0.0 )")).toBe(true);
       expect(s.f.includes("directLight.color *= uSun *")).toBe(true);
       // (the lamps' light kept for the mirror and the rim)
