@@ -27,10 +27,14 @@ synthesised in `src/engine/audio`.
 | `souq-chatter` | Souq Waqif market, Doha | "SouqWaqif.wav" (<https://freesound.org/people/polymorpheva/sounds/666714/>) by polymorpheva |
 | `grill-sizzle` | steaks on a grill | "Sizzling Steaks on a Gas Grill" (<https://freesound.org/people/Urkki69/sounds/587177/>) by Urkki69 |
 | `fire-crackle` | a fire | "Fire Crackling 01.wav" (<https://freesound.org/people/kingsrow/sounds/181563/>) by kingsrow |
+| `rain` | steady rain | "Steady Rainstorm" (<https://freesound.org/s/321885/>) by Talitha5 |
+| `rain` | rain on a roof | "Rain on roofs" (<https://freesound.org/s/669487/>) by xkeril |
+| `thunder` | thunder close by | "Thunderclap" (<https://freesound.org/s/534023/>) by Fission9 |
+| `thunder` | thunder further off | "210828 Thunder, two big claps" (<https://freesound.org/s/585151/>) by TRP |
 
 Modified: taken from Freesound's 128 kbps preview of each, mixed to mono, filtered, levelled, cut and
 closed into loops by `tools/audio/build.py` (which says from where in each recording; an engine's pitch is
 straightened too, so each loop is at one number of revs), and encoded as Opus in Ogg and AAC in MP4
-(for Safari). The last three were looped by hand (ffmpeg `loudnorm=I=-20:TP=-2`, the cut's tail blended
+(for Safari). The souq, the grill and the fire were looped by hand (ffmpeg `loudnorm=I=-20:TP=-2`, the cut's tail blended
 over its head), in seconds from each recording's start (start, length, crossfade): souq 21.5, 16.5,
 1.5; grill 2.0, 14, 1.0; fire 1.0, 23, 1.0.

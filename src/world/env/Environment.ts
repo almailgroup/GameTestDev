@@ -9,7 +9,7 @@ import { ENV } from "./shared";
 import { shadowsOf } from "./shadowPass";
 import { SKY_GLSL, skyColour, sunThrough, type Air } from "./sky";
 
-export type WeatherName = "clear" | "winter" | "toz";
+export type WeatherName = "clear" | "few" | "partly" | "cloudy" | "overcast" | "winter" | "storm" | "mist" | "haze" | "toz";
 
 /** What a kind of weather is made of (numbers blend from one weather to the next). */
 interface Weather {
@@ -33,25 +33,48 @@ interface Weather {
   wet: number; dust: number;
   /** how dark a cloud's shadow on the ground, 0 … 1 */
   shadow: number;
+  /** rain falling, thunder and lightning, and fog lying on the ground, 0 … 1 each */
+  rain: number; storm: number; mist: number;
 }
 
 const S = Math.SQRT1_2;
+/** (what most of it shares) */
+const FAIR: Weather = { cover: 0.07, base: 5200, thick: 520, density: 0.3, wisp: 1, windX: S, windZ: S, wind: 16, mie: 3.2, vis: 1, hazeH: 650, mute: 0, under: 0.1, wet: 0, dust: 0, shadow: 0.3, rain: 0, storm: 0, mist: 0 };
 /**
- * Kuwait's weather:
+ * Kuwait's weather, from the clearest to the thickest:
  * - clear: the arid summer: almost no cloud, thin high wisps, a pale dusty horizon;
- * - winter: a cool winter rain front: thick low cloud travelling north-west, soft light, wet roads;
+ * - few, partly, cloudy: heaps of fair-weather cloud, more and more of them, their shadows going over the ground;
+ * - overcast: a grey lid from edge to edge, soft flat light, dry;
+ * - winter: a cool winter rain front: thick low cloud travelling north-west, wet roads, steady rain;
+ * - storm: a thunderstorm: dark towering cloud, driving rain, lightning;
+ * - mist: a winter morning's fog: white, near and still;
+ * - haze: dust hanging in the air: a pale sun, the far side of town gone;
  * - toz: a dust storm: fast amber-brown cloud, thick low-lying dust, a muted sun, dust blowing over the roads.
  */
 export const WEATHER: Record<WeatherName, Weather> = {
-  clear: { cover: 0.07, base: 5200, thick: 520, density: 0.3, wisp: 1, windX: S, windZ: S, wind: 16, mie: 3.2, vis: 1, hazeH: 650, mute: 0, under: 0.1, wet: 0, dust: 0, shadow: 0.3 },
-  winter: { cover: 0.62, base: 620, thick: 900, density: 1, wisp: 0, windX: -S, windZ: -S, wind: 11, mie: 1.4, vis: 0.8, hazeH: 420, mute: 0.5, under: 0.55, wet: 0.85, dust: 0, shadow: 0.5 },
-  toz: { cover: 0.9, base: 160, thick: 620, density: 0.55, wisp: 0.25, windX: S, windZ: S, wind: 34, mie: 13, vis: 0.13, hazeH: 240, mute: 0.72, under: 0.2, wet: 0, dust: 1, shadow: 0.25 },
+  clear: FAIR,
+  few: { ...FAIR, cover: 0.2, base: 1500, thick: 620, density: 0.8, wisp: 0.6, wind: 9, mie: 2.2, vis: 1.15, under: 0.18, shadow: 0.4 },
+  partly: { ...FAIR, cover: 0.36, base: 1300, thick: 850, density: 0.95, wisp: 0.4, wind: 10, mie: 1.9, vis: 1.15, under: 0.28, mute: 0.05, shadow: 0.5 },
+  cloudy: { ...FAIR, cover: 0.54, base: 1100, thick: 900, density: 1, wisp: 0.2, wind: 11, mie: 1.8, vis: 1, under: 0.4, mute: 0.25, shadow: 0.5 },
+  overcast: { ...FAIR, cover: 0.82, base: 900, thick: 700, density: 1, wisp: 0, wind: 8, mie: 1.8, vis: 0.7, hazeH: 480, under: 0.42, mute: 0.62, shadow: 0.3 },
+  winter: { ...FAIR, cover: 0.72, base: 620, thick: 900, density: 1, wisp: 0, windX: -S, windZ: -S, wind: 11, mie: 1.4, vis: 0.8, hazeH: 420, mute: 0.5, under: 0.55, wet: 0.85, shadow: 0.5, rain: 0.5 },
+  storm: { ...FAIR, cover: 0.86, base: 560, thick: 1500, density: 1, wisp: 0, windX: -S, windZ: -S, wind: 20, mie: 1.6, vis: 0.42, hazeH: 420, mute: 0.8, under: 0.85, wet: 1, shadow: 0.25, rain: 1, storm: 1 },
+  mist: { ...FAIR, cover: 0.3, base: 900, thick: 400, density: 0.6, wisp: 0.4, wind: 2, mie: 5, vis: 0.045, hazeH: 90, mute: 0.45, under: 0.15, wet: 0.3, shadow: 0.1, mist: 1 },
+  haze: { ...FAIR, cover: 0.1, wind: 9, mie: 7, vis: 0.32, hazeH: 420, mute: 0.3, dust: 0.3, shadow: 0.2 },
+  toz: { ...FAIR, cover: 0.9, base: 160, thick: 620, density: 0.55, wisp: 0.25, wind: 34, mie: 13, vis: 0.13, hazeH: 240, mute: 0.72, under: 0.2, dust: 1, shadow: 0.25 },
 };
-export const WEATHER_NAMES: Record<WeatherName, string> = { clear: "Clear arid summer", winter: "Cool winter rain front", toz: "Dust storm (toz)" };
+export const WEATHER_NAMES: Record<WeatherName, string> = {
+  clear: "Clear summer", few: "A few clouds", partly: "Partly cloudy", cloudy: "Cloudy", overcast: "Overcast",
+  winter: "Winter rain", storm: "Thunderstorm", mist: "Fog", haze: "Dusty haze", toz: "Dust storm (toz)",
+};
+/** Weather to dress warmly in: nobody's in the shade of a wall from the sun, windows are up. */
+export const isCool = (w: WeatherName): boolean => w === "winter" || w === "storm" || w === "overcast" || w === "mist";
 
 /** Kuwait's latitude; the sun's tilt (near an equinox: the day runs from about 05:50 to 17:50); the hour of high noon */
 const LAT = 29.3 * Math.PI / 180, TILT = 2 * Math.PI / 180, NOON = 11.85;
 const SHADOW = 45;
+/** the sky's north pole (x east, z south) */
+const POLE = new THREE.Vector3(0, Math.sin(LAT), -Math.cos(LAT));
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const AMBER = new THREE.Color(0.80, 0.56, 0.30), DUST_TINT = new THREE.Color(1.0, 0.72, 0.42), WHITE = new THREE.Color(1, 1, 1);
 
@@ -63,9 +86,15 @@ const SKY_VERT = /* glsl */ `
     gl_Position = p.xyww;
   }`;
 
+/** how big the moon's drawn: this many degrees from its middle to its edge (a real one's a quarter: a big moon reads as the eye remembers it) */
+const MOON_SIZE = 1.25;
+
 const SKY_FRAG = /* glsl */ `
+  #define MOON_SIN ${Math.sin(MOON_SIZE * Math.PI / 180).toFixed(6)}
   uniform vec3 uSunDir, uMoonDir, uFogCol, uSkyAmb, uNightCol, uSunDisc, uGlow, uCityDir, uFlatCol, uCamPos, uFogSun, uFogSunDir;
-  uniform float uSunE, uMoonE, uStars, uHazeK, uHazeMix, uTime, uCloudMix, uMoonUp;
+  uniform float uSunE, uMoonE, uStars, uHazeK, uHazeMix, uTime, uCloudMix, uMoonUp, uMoonSee;
+  uniform vec3 uMoonX, uMoonY, uMoonCol;
+  uniform sampler2D uMoonTex;
   uniform sampler2D uClouds, uWeatherTex;
   uniform vec4 uCloudMap, uSlab;
   uniform vec2 uRes;
@@ -81,6 +110,18 @@ const SKY_FRAG = /* glsl */ `
     if (uSunE > 0.0) c += skyScatter(dd, uSunDir, uSunE);
     if (uMoonE > 0.0) c += skyScatter(dd, uMoonDir, uMoonE) * vec3(0.8, 0.88, 1.0);
     c += uSkyAmb * (0.45 + 0.55 * dd.y) + uNightCol * (1.0 - 0.45 * dd.y);
+    // the moon's face: its near side, turned as the sky turns it, lit from where the sun really is
+    float mm = dot(d, uMoonDir), face = 0.0;
+    vec2 mq = vec2(dot(d, uMoonX), dot(d, uMoonY)) / MOON_SIN;
+    float mr = dot(mq, mq);
+    vec3 moonLit = vec3(0.0);
+    if (uMoonSee > 0.001 && mm > 0.0 && mr < 1.0) {
+      vec3 t = texture2D(uMoonTex, mq * 0.4925 + 0.5).rgb;
+      vec2 s = mq + (t.gb - 0.5) * 1.6;
+      vec3 n = normalize(uMoonX * s.x + uMoonY * s.y - uMoonDir * sqrt(1.0 - mr));
+      face = (1.0 - smoothstep(0.96, 1.0, mr)) * uMoonSee;
+      moonLit = uMoonCol * (t.r * (0.012 + smoothstep(-0.02, 0.5, dot(n, uSunDir))));
+    }
     // stars, on clear nights: few, as over a lit-up city and its dust
     if (uStars > 0.01 && d.y > 0.0) {
       vec3 sp = d * 190.0, cell = floor(sp);
@@ -88,7 +129,7 @@ const SKY_FRAG = /* glsl */ `
       vec3 off = vec3(hash31(cell + 7.1), hash31(cell + 13.7), hash31(cell + 29.3)) - 0.5;
       float m = smoothstep(0.16, 0.0, length(fract(sp) - 0.5 - off * 0.6));
       float tw = 0.75 + 0.25 * sin(uTime * (2.0 + h * 4.0) + h * 90.0);
-      c += vec3(0.9, 0.95, 1.0) * step(0.972, h) * m * tw * (0.6 + 2.4 * fract(h * 57.0)) * uStars * smoothstep(0.02, 0.3, d.y);
+      c += vec3(0.9, 0.95, 1.0) * step(0.972, h) * m * tw * (0.6 + 2.4 * fract(h * 57.0)) * uStars * smoothstep(0.02, 0.3, d.y) * (1.0 - face);
     }
     // the horizon's dust haze: the sky sinks into the fog's own colour, so far ground fades into it
     float hb = exp(-max(d.y, 0.0) * uHazeK);
@@ -101,8 +142,7 @@ const SKY_FRAG = /* glsl */ `
     float veil = 1.0 - 0.8 * hb * uHazeMix;
     float mu = dot(d, uSunDir);
     c += uSunDisc * (smoothstep(0.99962, 0.99988, mu) + pow(max(mu, 0.0), 420.0) * 0.06) * veil;
-    float mm = dot(d, uMoonDir);
-    c += vec3(0.95, 0.97, 1.0) * uMoonUp * (smoothstep(0.99975, 0.9999, mm) * 2.2 + pow(max(mm, 0.0), 900.0) * 0.12) * veil;
+    c += (moonLit * face + uMoonCol * uMoonUp * pow(max(mm, 0.0), 900.0) * 0.1) * veil;
     // the clouds: the picture marched for the game's camera, or (for any other eye) a flat layer
     vec4 cl = vec4(0.0);
     if (uCloudMix > 0.5) cl = texture2D(uClouds, gl_FragCoord.xy / uRes);
@@ -118,6 +158,16 @@ const SKY_FRAG = /* glsl */ `
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
+
+/** The moon's near side (R how bright, G and B its slopes: baked from a globe of it; plain grey till it's come, and in the tests). */
+function moonFace(): THREE.Texture {
+  const grey = new THREE.DataTexture(new Uint8Array([150, 128, 128, 255]), 1, 1);
+  grey.needsUpdate = true;
+  if (typeof document === "undefined") return grey;
+  const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}assets/sky/moon.webp`);
+  t.anisotropy = 4;
+  return t;
+}
 
 /**
  * The sky, the light and the weather, all from one number: `timeOfDay`, 0 … 24 hours.
@@ -141,6 +191,12 @@ export class Environment {
   /** where the sun and the moon stand */
   readonly sunDir = new THREE.Vector3(0, 1, 0);
   readonly moonDir = new THREE.Vector3(0, -1, 0);
+  /** a flash of lightning, 1 … 0, and called as one strikes, so far off (m) */
+  flash = 0;
+  onLightning: ((far: number) => void) | null = null;
+  /** lightning only glows (the player's setting) */
+  gentle = false;
+  private strike = 6;
   /** 0 by day … 1 at night */
   night = 0;
   /** the haze on (it eases out and in): off, only the drawn world's far edge fades */
@@ -196,7 +252,8 @@ export class Environment {
       uGlow: { value: new THREE.Color() }, uCityDir: { value: new THREE.Vector3(1, 0, 0) }, uFlatCol: { value: new THREE.Color() },
       uCamPos: { value: new THREE.Vector3() },
       uSunE: { value: 22 }, uMoonE: { value: 0 }, uStars: { value: 0 }, uHazeK: { value: 9 }, uHazeMix: { value: 1 }, uTime: ENV.time,
-      uCloudMix: { value: 0 }, uMoonUp: { value: 0 },
+      uCloudMix: { value: 0 }, uMoonUp: { value: 0 }, uMoonSee: { value: 0 }, uMoonTex: { value: moonFace() },
+      uMoonX: { value: new THREE.Vector3(1, 0, 0) }, uMoonY: { value: new THREE.Vector3(0, 1, 0) }, uMoonCol: { value: new THREE.Color(1, 1, 1) },
       uClouds: { value: null as THREE.Texture | null }, uWeatherTex: ENV.weatherTex, uCloudMap: ENV.cloudMap, uSlab: this.clouds.uniforms.uSlab,
       uRes: { value: new THREE.Vector2(1, 1) },
       uFogSun: { value: new THREE.Color() }, uFogSunDir: FOG.fogSunDir,
@@ -291,14 +348,28 @@ export class Environment {
     // (the golden hour's haze: dusty gold over the Gulf; the dusk's: blue-violet)
     const fl = 0.2126 * fog.r + 0.7152 * fog.g + 0.0722 * fog.b;
     fog.lerp(this.c1.setRGB(fl * 1.14, fl * 0.97, fl * 0.74), gold * 0.32);
+    // (how much of the day rain cloud lets down, and a thunderstorm's: the sky, the haze and the light on the ground go dark together)
+    const gloom = 1 - 0.5 * w.rain - 0.17 * w.storm;
+    fog.multiplyScalar(gloom);
     fog.lerp(this.c1.setRGB(fl * 0.85, fl * 0.82, fl * 1.45), dusk * 0.4);
+    // (wet air's white, not sandy)
+    fog.lerp(this.c1.setRGB(fl * 1.04, fl * 1.06, fl * 1.1), Math.max(w.mist, w.wet * 0.6) * 0.85);
+    this.lightning(dt, w.storm);
+    if (this.flash > 0) fog.add(this.c1.setRGB(0.5, 0.56, 0.75).multiplyScalar(this.flash * 0.4));
     const top = Math.max(fog.r, fog.g, fog.b);
     if (top > 1.15) fog.multiplyScalar(1.15 / top);
     u.uSunE.value = sunE;
     u.uMoonE.value = moonE;
     u.uMoonUp.value = moonUp * (1 - w.dust) * (1 - 0.6 * w.cover);
+    // (up in the evening sky already, pale, and gone behind thick cloud or dust; low down it's the colour the air leaves it)
+    u.uMoonSee.value = smooth(-0.03, 0.03, moon.y) * (1 - 0.75 * smooth(-0.05, 0.3, sun.y)) * (1 - w.dust) * (1 - 0.6 * w.cover) * (1 - w.mist);
+    // (its north towards the sky's own)
+    u.uMoonX.value.crossVectors(POLE, moon).normalize().negate();
+    u.uMoonY.value.crossVectors(u.uMoonX.value, moon).normalize();
+    const mt = sunThrough(Math.max(moon.y, 0.02), this.air, this.c1), mw = Math.max(mt.r, 1e-3);
+    u.uMoonCol.value.setRGB(1, 0.35 + 0.63 * mt.g / mw, 0.15 + 0.8 * mt.b / mw).multiplyScalar(1.15);
     u.uStars.value = (1 - smooth(-0.22, -0.06, sun.y)) * (1 - w.dust) * Math.max(0, 1 - w.cover * 1.2);
-    u.uHazeK.value = 10 / (1 + 2.2 * w.dust + 0.5 * w.cover);
+    u.uHazeK.value = 10 / (1 + 2.2 * w.dust + 0.5 * w.cover + 7 * w.mist);
     u.uHazeMix.value = 1;
     u.uAir.value.set(this.air.rayleigh, this.air.mie, this.air.g, 0);
     const through = sunThrough(sun.y, this.air, this.through);
@@ -333,7 +404,7 @@ export class Environment {
     const zm = Math.max(zen.r + hor.r, zen.g + hor.g, zen.b + hor.b, 1e-4);
     this.hemi.color.setRGB((zen.r + hor.r) / zm, (zen.g + hor.g) / zm, (zen.b + hor.b) / zm).lerp(this.c1.setRGB(0.55, 0.66, 1), 1 - day).lerp(this.c1.setRGB(1, 0.8, 0.55), w.dust * 0.7 * day).lerp(this.c1.setRGB(1, 0.82, 0.6), gold * 0.35);
     this.hemi.groundColor.setRGB(0.63, 0.56, 0.44).lerp(this.c1.setRGB(0.5, 0.36, 0.22), this.night * inside);
-    this.hemi.intensity = (0.2 + 0.95 * day) * (1 + 0.3 * overcast * day) * (1 - 0.3 * w.dust) + 0.1 * this.night * inside;
+    this.hemi.intensity = (0.2 + 0.95 * day) * (1 + 0.3 * overcast * day) * (1 - 0.3 * w.dust) * gloom + 0.1 * this.night * inside + this.flash * 1.5;
 
     // (what hangs in the air; at night never quite dark, by the lamps of the road)
     ENV.lightDir.value.copy(this.lightDir);
@@ -353,13 +424,14 @@ export class Environment {
     cu.uWind.value.set(this.wind.x * 1.15, this.wind.y, this.wind.z * 1.15);
     cu.uLightDir.value.copy(bySun ? sun : moon);
     if (cu.uLightDir.value.y < 0.03) { cu.uLightDir.value.y = 0.03; cu.uLightDir.value.normalize(); }
-    if (bySun) cu.uLightCol.value.copy(through).multiplyScalar(4.4 * smooth(-0.08, 0.06, sun.y) * (1 - 0.6 * w.mute));
+    if (bySun) cu.uLightCol.value.copy(through).multiplyScalar(4.4 * smooth(-0.08, 0.06, sun.y) * (1 - 0.6 * w.mute) * gloom);
     else cu.uLightCol.value.setRGB(0.05, 0.06, 0.09).multiplyScalar(moonUp);
-    cu.uAmbTop.value.copy(zen).multiplyScalar(1.5).add(this.c1.copy(hor).multiplyScalar(0.5));
+    cu.uAmbTop.value.copy(zen).multiplyScalar(1.5).add(this.c1.copy(hor).multiplyScalar(0.5)).multiplyScalar(gloom);
     // undersides: the sky's light less what the cloud above takes, a little bounced off the sand, and at night the city's glow
-    cu.uAmbBot.value.copy(zen).multiplyScalar(0.7).add(this.c1.copy(hor).multiplyScalar(0.45)).multiplyScalar(1 - w.under * 0.75)
+    cu.uAmbBot.value.copy(zen).multiplyScalar(0.7).add(this.c1.copy(hor).multiplyScalar(0.45)).multiplyScalar((1 - w.under * 0.75) * gloom)
       .add(this.c1.setRGB(0.5, 0.42, 0.3).multiplyScalar(0.12 * sunPower / 2.7))
       .add(this.c1.setRGB(0.11, 0.065, 0.03).multiplyScalar(this.night * (0.15 + 0.85 * inside)));
+    if (this.flash > 0) cu.uAmbBot.value.add(this.c1.setRGB(0.75, 0.82, 1.1).multiplyScalar(this.flash));
     cu.uTint.value.copy(WHITE).lerp(this.c1.setRGB(0.93, 0.66, 0.38), w.dust);
     cu.uHaze.value.copy(fog);
     cu.uHazeDist.value = 26000 * Math.min(1, w.vis * 1.4);
@@ -390,6 +462,20 @@ export class Environment {
     SKY.horizon.copy(fog);
     SKY.sunColor.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.54);
   }
+
+  /** Lightning, now and then: a stroke or two, gone in a blink (or, gently, one soft glow). */
+  private lightning(dt: number, storm: number): void {
+    this.flash *= Math.exp(-dt * (this.gentle ? 2.2 : 9));
+    if (this.flash < 0.004) this.flash = 0;
+    if (storm < 0.6 || (this.strike -= dt) > 0) return;
+    if (this.again) { this.again = false; this.flash = Math.max(this.flash, 0.7); this.strike = 5 + Math.random() * 14; return; }
+    const far = 500 + Math.random() * 4500, near = 1 - far / 7000;
+    this.flash = this.gentle ? 0.22 * near : near;
+    this.again = !this.gentle && Math.random() < 0.6;
+    this.strike = this.again ? 0.12 + Math.random() * 0.12 : 5 + Math.random() * 14;
+    this.onLightning?.(far);
+  }
+  private again = false;
 
   /**
    * The haze (fog3d.ts): how thick it is at the eye and how fast it thins with height, by the

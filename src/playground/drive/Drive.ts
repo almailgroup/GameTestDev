@@ -31,6 +31,7 @@ import { inPlay, modelsInPlay, wantModel } from "../../world/traffic/carPool";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Driving } from "./DriverBody";
 import { padIcon } from "../ui/padIcons";
 import { speedText, type SpeedUnit } from "../../engine/core/options";
+import type { Gauged } from "../ui/Speedometer";
 import type { Kept } from "../../engine/core/lens";
 import { ChaseCam, drivingShare, type Boarding } from "./ChaseCam";
 import { SeatCam } from "./SeatCam";
@@ -135,6 +136,8 @@ export interface DriveOptions {
   horn?: (on: boolean, x: number, z: number, pitch: number, dt: number) => void;
   /** what's heard of the car the player's in, each frame: its engine, its door (null: in none) */
   heard?: (dt: number, c: CarHeard | null) => void;
+  /** the speedometer: told each frame what to show (null: not driving) */
+  dial?: { update(dt: number, g: Gauged | null): void };
   /** an indicator's relay, heard in the cabin: its tick as the lamps come on, its tock as they go out */
   tick?: (tock: boolean) => void;
   /** a phone: fewer marks and puffs */
@@ -270,7 +273,6 @@ export class Drive {
   private seatWanted = false;
   private hidden: { bone: THREE.Bone; size: number } | null = null;
   private readonly prompt = document.createElement("div");
-  private readonly gauge = document.createElement("div");
   private readonly lamp: THREE.SpotLight;
   private driven: Car | null = null;
   private nearCar: Car | null = null;
@@ -287,7 +289,6 @@ export class Drive {
   private wet = 0;
   private onSide = 0;
   private promptKey = "";
-  private gaugeKey = "";
   private readonly random = rng(96501);
   /** walking up to a vehicle's door to get in: the way there (world, the last is the spot to stand) */
   private approach: { car: Car; path: THREE.Vector3[]; t: number; slow: number; held: { x: number; y: number } | null; looked: boolean; far: boolean; wait: number; rough: boolean; /** the nearest they've come to it, m, and when */ near: number; since: number } | null = null;
@@ -381,9 +382,7 @@ export class Drive {
     o.scene.add(this.lamp, this.lamp.target);
     this.prompt.className = "drive-prompt";
     this.prompt.hidden = true;
-    this.gauge.className = "drive-gauge";
-    this.gauge.hidden = true;
-    o.stage.append(this.prompt, this.gauge);
+    o.stage.append(this.prompt);
   }
 
   /** Is the player driving? */
@@ -1829,16 +1828,20 @@ export class Drive {
   speedUnit: SpeedUnit = "kmh";
 
   private showGauge(): void {
-    const s = this.board ? null : this.status;
-    const v = s && speedText(s.speed, this.speedUnit), key = s ? `${v!.n}|${v!.unit}|${s.gear}|${this.leaving}` : "";
-    if (key === this.gaugeKey) return;
-    this.gaugeKey = key;
-    this.gauge.hidden = !s;
-    if (!s) return;
-    // (one with a single gear, the electric one: just D)
-    const gear = s.gear < 0 ? "R" : s.gear === 0 ? "N" : this.driven?.spec.gears.length === 1 ? "D" : String(s.gear);
-    this.gauge.innerHTML = `<b>${v!.n}</b> ${v!.unit} <span>${gear}</span>${this.leaving ? "<small>getting out…</small>" : ""}`;
+    const s = this.board ? null : this.status, dial = this.o.dial, g = this.gauged;
+    if (!dial) return;
+    if (s) {
+      const v = Math.abs(s.speed), e = this.driven?.live?.engine;
+      g.shown = speedText(v, this.speedUnit).n;
+      g.exact = v * (this.speedUnit === "mph" ? 2.236936 : 3.6);
+      g.unit = this.speedUnit;
+      // (one with a single gear, the electric one: just D)
+      g.gear = s.gear < 0 ? "R" : s.gear === 0 ? "N" : this.driven?.spec.gears.length === 1 ? "D" : String(s.gear);
+      g.revs = e && this.driven ? e.rpm / this.driven.spec.rpm : 0;
+    }
+    dial.update(this.frameDt, s ? g : null);
   }
+  private readonly gauged: Gauged = { shown: 0, exact: 0, unit: "kmh", gear: "", revs: 0 };
 
   /** for playtests: the vehicles, where they are and whether they're live */
   get debug(): { kind: string; x: number; y: number; z: number; yaw: number; length: number; width: number; live: boolean; solid: boolean; driven: boolean }[] {

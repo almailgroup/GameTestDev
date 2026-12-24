@@ -21,6 +21,8 @@ export interface Hearing {
   windZ: number;
   /** blowing dust 0 … 1 */
   dust: number;
+  /** how hard it's raining, 0 … 1 */
+  rain: number;
   /** 0 open desert … 1 in the city (or a town) */
   urban: number;
   /** the listener's height over the ground, m (a hover camera high up hears the ground less) */
@@ -77,19 +79,22 @@ export interface Mix {
   birds: Voice;
   gulls: Voice;
   crickets: Voice;
+  /** the rain all round, and drumming on a roof just overhead (a car's) */
+  rain: Voice;
+  roof: Voice;
 }
 
-export const VOICES = ["wind", "whistle", "roar", "hiss", "city", "talk", "chatterA", "chatterB", "grill", "waves", "generator", "fire", "birds", "gulls", "crickets"] as const satisfies readonly (keyof Mix)[];
+export const VOICES = ["wind", "whistle", "roar", "hiss", "city", "talk", "chatterA", "chatterB", "grill", "waves", "generator", "fire", "birds", "gulls", "crickets", "rain", "roof"] as const satisfies readonly (keyof Mix)[];
 
 export function emptyMix(): Mix {
   const v = (): Voice => ({ gain: 0, pan: 0, tone: 0 });
-  return { wind: v(), whistle: v(), roar: v(), hiss: v(), city: v(), talk: v(), chatterA: v(), chatterB: v(), grill: v(), waves: v(), generator: v(), fire: v(), birds: v(), gulls: v(), crickets: v() };
+  return { wind: v(), whistle: v(), roar: v(), hiss: v(), city: v(), talk: v(), chatterA: v(), chatterB: v(), grill: v(), waves: v(), generator: v(), fire: v(), birds: v(), gulls: v(), crickets: v(), rain: v(), roof: v() };
 }
 
 export function emptyHearing(): Hearing {
   const s = (): Source => ({ d: Infinity, x: 0, z: 0 });
   return {
-    hour: 12, t: 0, wind: 16, windX: 1, windZ: 0, dust: 0, urban: 1, alt: 1.7, lx: 0, lz: 0, fx: 0, fz: -1,
+    hour: 12, t: 0, wind: 16, windX: 1, windZ: 0, dust: 0, rain: 0, urban: 1, alt: 1.7, lx: 0, lz: 0, fx: 0, fz: -1,
     highway: s(), main: s(), cars: { energy: 0, x: 0, z: 0 }, sea: s(), commercial: 0, driving: 0,
     chatter: [s(), s()], grill: s(), fire: s(), generator: s(), gen: 0,
   };
@@ -231,8 +236,13 @@ export function mixAt(h: Hearing, out: Mix): Mix {
   set(out.generator, 0.45 * gen * falloff(h.generator.d, 15, 700) * nearGround, panOf(h, h.generator.x, h.generator.z, 0.7), 1 - smoothstep(h.generator.d, 15, 500));
   set(out.fire, 0.75 * daily(DAY.fire, hour) * falloff(h.fire.d, 6, 75) * nearGround, panOf(h, h.fire.x, h.fire.z), 0);
 
-  // the animals: quiet in a strong wind, and under a busy street's noise
-  const calm = 1 - 0.8 * smoothstep(windN, 0.35, 0.9);
+  // the rain: all round out in it; from in a car, drumming on its roof instead
+  const wet = Math.sqrt(clamp01(h.rain)), inCar = clamp01(h.driving);
+  set(out.rain, 0.55 * wet * (1 - 0.7 * inCar) * (1 - 0.5 * aloft), 0, 0);
+  set(out.roof, 0.4 * wet * inCar, 0, 0);
+
+  // the animals: quiet in a strong wind and in the rain, and under a busy street's noise
+  const calm = (1 - 0.8 * smoothstep(windN, 0.35, 0.9)) * (1 - 0.95 * wet);
   set(out.birds, onSea ? 0 : 0.26 * daily(DAY.birds, hour) * calm * nearGround * clamp01(h.urban * 1.2) * (1 - 0.6 * shops), 0, 0);
   set(out.gulls, 0.34 * daily(DAY.gulls, hour) * calm * (1 - smoothstep(h.alt, 80, 400)) * (onSea ? 1 - smoothstep(-sd, 150, 1500) : 1 - smoothstep(sd, 40, 260)), onSea ? 0 : panOf(h, h.sea.x, h.sea.z, 0.4), 0);
   set(out.crickets, onSea ? 0 : 0.2 * daily(DAY.crickets, hour) * calm * nearGround * (1 - 0.75 * clamp01(h.urban) * (0.4 + 0.6 * shops)), 0, 0);

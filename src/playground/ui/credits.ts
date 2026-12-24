@@ -38,6 +38,9 @@ Sand: "Bright Desert Sand", Quixel Megascans.
 The sea's ripples, foam and light: textures from "ShoreLine – Stylized Water for URP" by HardArtcore.
 
 The number plates' lettering: Noto Naskh Arabic (© The Noto Project Authors) and Liberation Sans (© Red Hat, Inc.), SIL Open Font License 1.1.` },
+  { title: "The moon", text: `
+["The Moon"](https://sketchfab.com/3d-models/the-moon-9916fcec59f04b07b3e8d7f077dc3ded) by SebastianSosnowski, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: its surface pictures made smaller and drawn on the game's own moon.
+` },
   { title: "The Earth as the game opens", text: `
 ["Earth"](https://sketchfab.com/3d-models/earth-5f9c35be31a047928eace8b415a8ee3a) by [AirStudios](https://sketchfab.com/sebbe613), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: its pictures made smaller and the sea's colour deepened, drawn by the game's own shader.
 

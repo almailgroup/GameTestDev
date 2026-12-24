@@ -159,7 +159,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     and beach chalets.
   - **A 24-hour day and weather:** one clock moves the sun and moon, the sky's colours, raymarched
     clouds and their shadows on the ground, and every light in the city. Weather is clear summer,
-    a winter rain front or a dust storm (toz). The panel's "Sky and weather" section sets the hour,
+    and ten kinds of weather, clear to a thunderstorm, fog and a dust storm (toz). The panel's "Sky and weather" section sets the hour,
     the day's length and the weather; so does the address: `?time=18.2&weather=toz&day=0`.
   - **Sound** (`src/engine/audio/`): a soundscape that follows the place, the hour and the weather.
     Desert wind over the sand (with a thin whistle over the dunes, and a roar in a dust storm),
@@ -200,7 +200,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | Display | Brightness, field of view, full screen, keeping the screen on |
 | Sound | On or off, volume |
 | Controls | Every control; sensitivity for the mouse, a finger and a stick, the stick's dead zone, inverted look, vibration, the hints |
-| Gameplay | km/h or mph, the mini map, each area's name (in English and Arabic) as you come into it, the names over the map while flying |
+| Gameplay | km/h or mph (the dial in the bottom right), the mini map, each area's name (in English and Arabic) as you come into it, the names over the map while flying |
 | World | The hour, how long a day lasts, the weather |
 | Accessibility | How much the road, the corners and knocks move the camera (not at all where the device asks for less movement, nor is there motion blur then), the wider view at speed |
 

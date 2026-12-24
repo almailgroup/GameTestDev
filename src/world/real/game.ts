@@ -63,7 +63,9 @@ import { RealLife } from "./life/RealLife";
 import { StoodCars } from "./life/stoodCars";
 import { trafficRoads } from "./life/roads";
 import type { Road } from "../traffic/roads";
-import type { Environment } from "../env/Environment";
+import { isCool, type Environment } from "../env/Environment";
+import { Rain } from "../env/Rain";
+import { Speedometer } from "../../playground/ui/Speedometer";
 import { HoverCam } from "../kuwait/HoverCam";
 import { lampMapFor, NightLights } from "../env/NightLights";
 import type { KuwaitMap } from "../kuwait/KuwaitMap";
@@ -357,7 +359,7 @@ export async function startReal(s: Shared): Promise<void> {
   const LIMBS = ["Head", "foot_l", "foot_r"] as const, _limb = LIMBS.map(() => new THREE.Vector3());
   crowd.ground = peopleGround;
   crowd.reflexes = settings.reflexes;
-  crowd.whereAt = peopleAt(rw, sites, () => env.weather === "winter");
+  crowd.whereAt = peopleAt(rw, sites, () => isCool(env.weather));
   crowd.fill(lifeOn ? quality.crowd : 0, 1);
   const life = new CityLife(crowd, {
     ground: peopleGround, sense: peopleSense, sight: peopleSight, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),
@@ -400,7 +402,7 @@ export async function startReal(s: Shared): Promise<void> {
   const bayCars = new BayCars(sites, { sites: realSites, spots: infra, ground: rw, solids });
   // the camels, sheep and sea birds where the real ones are
   const wildlife = new RealWildlife({ scene, sites, world: rw, mobile: quality.mobile });
-  const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile, winter: () => env.weather === "winter" });
+  const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile, winter: () => isCool(env.weather) });
   // (the vehicles' models, the catalog's: in the traffic, parked about, and by the start, each once its model's in)
   // (the streets round you filled as soon as there are cars to fill them with)
   void modelsLoaded().then(() => traffic?.refill());
@@ -461,6 +463,9 @@ export async function startReal(s: Shared): Promise<void> {
     bustleAt: (x, z) => { let n = 0; for (const w of crowd?.people ?? []) { const q = w.c.root.position; if ((q.x - x) ** 2 + (q.z - z) ** 2 < 60 * 60) n++; } return Math.min(1, n / 14); },
     urbanAt: (x, z) => { const [i, j] = tileOf(x, z), k = tileKey(i, j); let u = urbanCache.get(k); if (u === undefined) urbanCache.set(k, u = urbanAt(x, z)); return u; },
   });
+  // (rain, and thunder after its lightning)
+  const rain = new Rain(scene, quality.mobile ? 1600 : 5000, p => probe.cast(p, UP, 14) !== null);
+  env.onLightning = far => sound.thunder(far);
   sound.onToggle = on => hud.toast(on ? "Sound on" : "Sound off");
   // the haze, the hour and the weather as the player has them (the menu's settings), kept between visits
   const fog = new FogSetting(env), sky = new SkySetting(env);
@@ -517,7 +522,7 @@ export async function startReal(s: Shared): Promise<void> {
   const startRoads = [...rw.nearTiles()].flatMap(t => trafficRoads(t).roads);
   const drive = new Drive({
     seatView: { get: () => options.get("gameplay.driveView") === "seat", set: on => options.set("gameplay.driveView", on ? "seat" : "behind") },
-    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs, parked: { near: (x, z, r, into) => bayCars.near(x, z, r, realLife.parking.near(x, z, r, into)), take: s => realLife.parking.take(s) || bayCars.take(s), rig: s => parkedRigs.give(s) },
+    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs, dial: new Speedometer(stage), parked: { near: (x, z, r, into) => bayCars.near(x, z, r, realLife.parking.near(x, z, r, into)), take: s => realLife.parking.take(s) || bayCars.take(s), rig: s => parkedRigs.give(s) },
     spots: [{ name: PLACES[0]!.name, at: home.at.clone(), heading: home.heading }], roads: startRoads,
     camps: sites.filter(s => s.build === "camp").map(s => { const [x, z] = footCentre(s); return { x, z }; }),
     floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,
@@ -819,6 +824,9 @@ export async function startReal(s: Shared): Promise<void> {
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
     phone.pin(camera);
     env.update(paused ? 0 : raw * timeScale, p, clearDay, edge, focus);
+    env.gentle = options.get("access.gentleFlash");
+    rain.under(raw, camera.position, drive.inCabin, !!rooms?.inside && !hovering);
+    rain.update(paused ? 0 : raw * timeScale, env.now.rain, env.now.windX, env.now.windZ, camera.fov, pipeline.renderHeight);
     sound.submerged = player.swimming && !hovering && !drive.driving ? Math.min(1, player.swim.strokes.under) : 0;
     player.character.sea(player.waterDepth > 0 && !drive.driving ? SEA + seaRise(p.x, p.z) : null);
     sound.driving += ((drive.driving && !hovering ? 1 : 0) - sound.driving) * Math.min(1, raw * 4);
@@ -837,7 +845,7 @@ export async function startReal(s: Shared): Promise<void> {
     const tc2 = performance.now();
     cabs.update(animDt, camera);
     const tt = performance.now();
-    life.heat = env.weather === "winter" ? 0 : 1;
+    life.heat = isCool(env.weather) ? 0 : 1;
     stoodCars.update(p, animDt);
     if (hold) life.sleep(); else life.update(animDt, p, camera, env.timeOfDay);
     carried.update(crowd.people);

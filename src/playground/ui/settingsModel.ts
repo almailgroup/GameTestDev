@@ -196,12 +196,13 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
         kind: "choice", id: "world.day", label: "Length of a day", about: "How long the game's day and night take together.",
         choices: () => DAYS.map(([value, label]) => ({ value, label })), get: () => String(o.get("world.day")), instead: () => (DAYS.some(([v]) => v === String(o.get("world.day"))) ? null : `${Math.round(o.get("world.day"))} minutes`), set: v => o.set("world.day", Number(v)),
       },
-      choice("world.weather", "Weather", "A clear summer's day, a winter rain front, or a dust storm.", [["clear", "Clear summer"], ["winter", "Winter rain"], ["toz", "Dust storm"]]),
+      choice("world.weather", "Weather", "From a clear summer's day to rain, thunder, fog and dust.",
+        [["clear", "Clear summer"], ["few", "A few clouds"], ["partly", "Partly cloudy"], ["cloudy", "Cloudy"], ["overcast", "Overcast"], ["winter", "Winter rain"], ["storm", "Thunderstorm"], ["mist", "Fog"], ["haze", "Dusty haze"], ["toz", "Dust storm"]]),
     ] },
     { id: "access", title: "Accessibility", rows: [
       slider("access.shake", "Camera shake", "How much speed, rough ground, a crash or a blow moves the view. Off, it stays still.", { min: 0, max: 1, step: 0.1, show: v => (v < 0.005 ? "Off" : percent(v)) }),
       sw("access.widen", "Wider view at speed", "The view opens up the faster you drive. Off, if it makes you uneasy."),
-      sw("access.gentleFlash", "Reduce flashing", "A speed camera glows softly instead of flashing."),
+      sw("access.gentleFlash", "Reduce flashing", "A speed camera and lightning glow softly instead of flashing."),
     ] },
   ];
   return pages;

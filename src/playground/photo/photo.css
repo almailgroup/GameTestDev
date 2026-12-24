@@ -1,5 +1,5 @@
 /* ---- photo mode: the screen cleared, the camera's controls in a small panel ---- */
-.photo-mode .minimap, .photo-mode .hud, .photo-mode .help, .photo-mode .fps, .photo-mode .drive-gauge, .photo-mode .drive-prompt, .photo-mode .panel { display: none !important; }
+.photo-mode .minimap, .photo-mode .hud, .photo-mode .help, .photo-mode .fps, .photo-mode .speedo, .photo-mode .drive-prompt, .photo-mode .panel { display: none !important; }
 .photo-clean .touch, .photo-clean .t-top, .photo-clean .toasts { display: none !important; }
 .ph-panel[hidden] { display: none; }
 .ph-panel button { border: 1px solid rgb(255 255 255 / 0.22); background: rgb(255 255 255 / 0.1); color: #fff; border-radius: 2px; padding: 7px 14px; font: 600 13px system-ui, sans-serif; cursor: pointer; touch-action: manipulation; }

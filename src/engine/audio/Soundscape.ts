@@ -47,7 +47,7 @@ export interface Surroundings {
 }
 
 /** the weather and the hour, as Environment has them */
-export interface Sky { timeOfDay: number; now: { wind: number; windX: number; windZ: number; dust: number } }
+export interface Sky { timeOfDay: number; now: { wind: number; windX: number; windZ: number; dust: number; rain?: number } }
 
 const HORNS = ["hornA", "hornB", "hornC"] as const;
 const NONE: readonly Passing[] = [];
@@ -81,7 +81,7 @@ export class Soundscape {
   private readonly chans = new Map<keyof Mix, Chan>();
   private bank: Bank | null = null;
   /** the beds not playing yet: each sent for, and started, the first time it's to be heard */
-  private readonly beds: { voice: keyof Mix; file: string; bus: GainNode; rate: number; from: number; wait: boolean }[] = [];
+  private readonly beds: { voice: keyof Mix; file: string; key: string; bus: GainNode; rate: number; from: number; wait: boolean }[] = [];
   private passing: TrafficSound | null = null;
   private own: OwnCar | null = null;
   private readonly notes = new Map<string, { note: EngineNote; big: number }>();
@@ -222,6 +222,18 @@ export class Soundscape {
     if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = panOf(h, x, z); g.connect(p).connect(m); } else g.connect(m);
     b.start(file, key, f, { rate });
     return true;
+  }
+
+  /** Thunder, from lightning `far` m off: it comes as long after the flash as sound takes, a crack close by, a long low roll further off. */
+  thunder(far: number): void {
+    const ctx = this.ctx, m = this.master, b = this.bank;
+    if (!ctx || !m || !b || ctx.state !== "running" || !b.ready("thunder")) return;
+    const g = ctx.createGain(), f = ctx.createBiquadFilter();
+    g.gain.value = 0.95 / (1 + far / 2200);
+    f.type = "lowpass"; f.Q.value = 0.3;
+    f.frequency.value = 350 + 9000 * Math.exp(-far / 900);
+    f.connect(g); g.connect(m);
+    b.start("thunder", far < 1300 ? "near" : `far${Math.floor(Math.random() * 2)}`, f, { rate: 0.88 + Math.random() * 0.2, at: ctx.currentTime + Math.min(18, far / 340) });
   }
 
   get state(): string { return this.ctx?.state ?? "not started"; }
@@ -378,7 +390,7 @@ export class Soundscape {
     const fl = Math.hypot(this.dir.x, this.dir.z) || 1;
     h.lx = p.x; h.lz = p.z; h.fx = this.dir.x / fl; h.fz = this.dir.z / fl;
     h.hour = sky.timeOfDay; h.t = this.clock;
-    h.wind = sky.now.wind; h.windX = sky.now.windX; h.windZ = sky.now.windZ; h.dust = sky.now.dust;
+    h.wind = sky.now.wind; h.windX = sky.now.windX; h.windZ = sky.now.windZ; h.dust = sky.now.dust; h.rain = sky.now.rain ?? 0;
     h.alt = Math.max(0, p.y - w.floorAt(p.x, p.z));
     h.urban = w.urbanAt(p.x, p.z);
     this.highways.nearest(p.x, p.z, 1900, h.highway);
@@ -493,10 +505,10 @@ export class Soundscape {
       this.chans.set(name, { gain, pan, filter, tc: o.tc ?? 0.25, lo: o.lo ?? 0, hi: o.hi ?? 0, trim: o.trim ?? 1 });
     };
     // the recordings, all at about −20 dBFS at full level
-    const bed = (voice: keyof Mix, file: string, o: Parameters<typeof chan>[2] & { rate?: number; from?: number } = {}) => {
+    const bed = (voice: keyof Mix, file: string, o: Parameters<typeof chan>[2] & { rate?: number; from?: number; key?: string } = {}) => {
       const bus = ctx.createGain();
       chan(voice, bus, o);
-      this.beds.push({ voice, file, bus, rate: o.rate ?? 1, from: o.from ?? 0, wait: true });
+      this.beds.push({ voice, file, key: o.key ?? "loop", bus, rate: o.rate ?? 1, from: o.from ?? 0, wait: true });
     };
     bed("wind", "wind", { type: "lowpass", q: 0.4, lo: 700, hi: 5200, trim: 1.1 });
     chan("whistle", air, { type: "bandpass", q: 14, lo: 520, hi: 1150, tc: 0.7, trim: 1.8 });
@@ -516,6 +528,8 @@ export class Soundscape {
     bed("birds", "birds", { pan: false });
     bed("gulls", "gulls");
     bed("crickets", "crickets", { pan: false });
+    bed("rain", "rain", { pan: false, tc: 0.8 });
+    bed("roof", "rain", { pan: false, tc: 0.5, key: "roof" });
     this.tyreSound = new TyreSound(ctx, this.bank, master, air);
     this.own = new OwnCar(ctx, this.bank, master);
     this.passing = new TrafficSound(ctx, this.bank, master, this.world.mobile ? 3 : 6);
@@ -538,7 +552,7 @@ export class Soundscape {
       const buf = b.ready(d.file);
       if (!buf) continue;
       d.wait = false;
-      if (b.start(d.file, "loop", d.bus, { rate: d.rate, from: d.from })) continue;
+      if (b.start(d.file, d.key, d.bus, { rate: d.rate, from: d.from })) continue;
       // (the older recordings aren't in the list: their ends are found)
       const s = this.ctx!.createBufferSource(), [x, y] = loopSpan(buf);
       s.buffer = buf; s.loop = true; s.loopStart = x; s.loopEnd = y; s.playbackRate.value = d.rate;

@@ -13,7 +13,7 @@ export type Trees = "near" | "medium" | "far" | "ultra";
 export type Traffic = "none" | "low" | "medium" | "high" | "ultra";
 export type People = "few" | "some" | "many" | "crowded";
 export type View = "near" | "medium" | "far" | "ultra";
-export type Weather = "clear" | "winter" | "toz";
+export type Weather = "clear" | "few" | "partly" | "cloudy" | "overcast" | "winter" | "storm" | "mist" | "haze" | "toz";
 export type SpeedUnit = "kmh" | "mph";
 export type DriveView = "behind" | "seat";
 
@@ -105,7 +105,7 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "gameplay.cameraPictures": [true, bool],
   "world.time": [null, num(0, 24)],
   "world.day": [48, num(0, 1440)],
-  "world.weather": ["clear", one("clear", "winter", "toz")],
+  "world.weather": ["clear", one("clear", "few", "partly", "cloudy", "overcast", "winter", "storm", "mist", "haze", "toz")],
   "access.shake": [1, num(0, 1)],
   "access.widen": [true, bool],
   "access.gentleFlash": [false, bool],

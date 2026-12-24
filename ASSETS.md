@@ -399,6 +399,14 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
 - The game's official logo, given by the project's owner (`assets-src/logo/nation965.webp`); the three sizes are made by
   `tools/build-logo.py`.
 
+## The moon (`public/assets/sky/`)
+
+- **`moon.webp`:** the surface of **"The Moon" by SebastianSosnowski**
+  (https://sketchfab.com/3d-models/the-moon-9916fcec59f04b07b3e8d7f077dc3ded), licence **CC BY 4.0**, given by the
+  project's owner as a GLB (not committed). Changed: its colour and height pictures made smaller and put in one; the
+  ball itself isn't shipped: the sky's shader draws a perfectly round one, lit by where the sun is
+  (`src/world/env/Environment.ts`).
+
 ## The Earth as the game opens (`public/assets/earth/`)
 
 - **`day.webp`, `day-first.webp`, `clouds.webp`, `night.webp`:** the three pictures of **"Earth" by AirStudios**

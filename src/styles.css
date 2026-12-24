@@ -132,14 +132,25 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 2p
 .lift-panel button { width: 40px; height: 40px; border-radius: 2px; border: 1.5px solid rgb(255 255 255 / 0.35); background: rgb(255 255 255 / 0.1); color: #fff; font: 650 15px/1 system-ui, sans-serif; cursor: pointer; touch-action: none; }
 .lift-panel button.here { border-color: #ffb45a; }
 .lift-panel button.to { background: #ffb45a; color: #20160a; }
-.drive-gauge { position: absolute; right: 16px; bottom: 80px; min-width: 96px; padding: 6px 12px; border-radius: 2px; background: rgb(46 52 60 / 0.78); color: #fff; font: 13px/1.3 system-ui, sans-serif; text-align: right; pointer-events: none; font-variant-numeric: tabular-nums; }
-.drive-gauge[hidden] { display: none; }
-/* (above the help line, which is taller in a narrow window) */
-@media (max-width: 1300px) { .drive-gauge { bottom: 128px; } }
-.drive-gauge b { font-size: 26px; font-weight: 650; }
-.drive-gauge span { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 2px; background: rgb(255 255 255 / 0.18); font-weight: 600; }
-.drive-gauge small { display: block; color: #c9d2db; font-size: 11px; }
-.stage.phone-up .drive-prompt, .stage.phone-up .drive-gauge { display: none; }
+/* the speedometer: a round, see-through grey dial in the bottom right (playground/ui/Speedometer.ts) */
+.speedo { --sp: clamp(150px, 21vmin, 220px); position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); width: var(--sp); height: var(--sp); border-radius: 50%; background: rgb(120 124 130 / 0.42); border: 1.5px solid rgb(230 233 237 / 0.35); box-shadow: 0 3px 12px rgb(0 0 0 / 0.12); pointer-events: none; z-index: 3; }
+.speedo[hidden] { display: none; }
+/* (the line of keys keeps clear of it) */
+.stage:has(> .speedo:not([hidden])) > .help { right: calc(max(12px, env(safe-area-inset-right)) + clamp(150px, 21vmin, 220px) + 12px); }
+.speedo svg { display: block; width: 100%; height: 100%; }
+.speedo path { fill: none; stroke-linecap: round; }
+.speedo .sp-track { stroke: rgb(20 24 30 / 0.34); stroke-width: 7; }
+.speedo .sp-marks { stroke: rgb(255 255 255 / 0.5); stroke-width: 1.4; stroke-linecap: butt; }
+.speedo .sp-speed { stroke: #fff; stroke-width: 7; stroke-dasharray: 1 2; stroke-dashoffset: 1; }
+.speedo .sp-rtrack { stroke: rgb(255 255 255 / 0.2); stroke-width: 2.4; }
+.speedo .sp-rred { stroke: rgb(255 92 80 / 0.55); stroke-width: 2.4; }
+.speedo .sp-revs { stroke: rgb(255 255 255 / 0.85); stroke-width: 2.4; stroke-dasharray: 1 2; stroke-dashoffset: 1; }
+.speedo .sp-revs.red { stroke: #ff6a5c; }
+.speedo text { fill: #fff; text-anchor: middle; font-family: Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.speedo .sp-n { font-size: 56px; font-weight: 650; letter-spacing: -0.02em; }
+.speedo .sp-unit { font-size: 14px; font-weight: 500; fill: rgb(255 255 255 / 0.78); letter-spacing: 0.04em; }
+.speedo .sp-gear { font-size: 21px; font-weight: 650; }
+.stage.phone-up .drive-prompt, .stage.phone-up .speedo { display: none; }
 
 /* ---- a touch screen: on-screen controls, and room for the game ---------------------------------- */
 .touch { position: absolute; inset: 0; z-index: 4; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
@@ -205,11 +216,9 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .touch-ui .drive-prompt { top: auto; bottom: calc(110px + env(safe-area-inset-bottom)); background: var(--ui-bg); color: var(--ui-ink); border: 1px solid var(--ui-line); }
 .touch-ui .drive-prompt kbd { background: rgb(255 255 255 / 0.15); border-color: var(--ui-line); }
 /* (the speedometer up in the top left, clear of the wheel and the pedals) */
-.touch-ui .drive-gauge { right: auto; bottom: auto; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); transform: none; background: var(--ui-bg); color: var(--ui-ink); border: 1px solid var(--ui-line); }
+.touch-ui .speedo { --sp: clamp(96px, 27vmin, 124px); right: auto; bottom: auto; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); background: var(--ui-bg); border-color: var(--ui-line); }
 /* (the lift's floors: clear of the buttons under the right thumb) */
 .touch-ui .lift-panel { right: calc(196px + env(safe-area-inset-right)); top: 47%; max-height: min(64vh, 330px); }
-.touch-ui .drive-gauge span { background: rgb(255 255 255 / 0.15); }
-.touch-ui .drive-gauge small { color: rgb(255 255 255 / 0.65); }
 .touch-ui .toasts { top: 58px; }
 .touch-ui .toast { background: var(--ui-bg); color: var(--ui-ink); border: 1px solid var(--ui-line); }
 /* a phone held upright: a slimmer top bar, the frame rate under it, the speedometer below both */
@@ -217,7 +226,7 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
   .t-top { gap: 4px; }
   .t-top-btn { min-width: 34px; height: 34px; padding: 0 8px; font-size: 12px; }
   .t-fps { position: absolute; top: 100%; right: 0; margin-top: 6px; }
-  .touch-ui .drive-gauge { top: calc(max(10px, env(safe-area-inset-top)) + 46px); }
+  .touch-ui .speedo { top: calc(max(10px, env(safe-area-inset-top)) + 46px); }
 }
 
 /* ---- the mini map: a round, see-through grey map in the bottom left ---- */

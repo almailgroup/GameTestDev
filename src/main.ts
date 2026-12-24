@@ -28,7 +28,9 @@ import { createSettings } from "./playground/ui/settings";
 import { Flag } from "./playground/world/flag";
 import { KuwaitMap } from "./world/kuwait/KuwaitMap";
 import { City } from "./world/kuwait/City";
-import { Environment } from "./world/env/Environment";
+import { Environment, isCool } from "./world/env/Environment";
+import { Rain } from "./world/env/Rain";
+import { Speedometer } from "./playground/ui/Speedometer";
 import { lampMapFor, NightLights } from "./world/env/NightLights";
 import { Trees } from "./world/env/Trees";
 import { Props } from "./world/env/Props";
@@ -335,7 +337,7 @@ async function start(): Promise<void> {
   crowd.ground = groundAt;
   // (they walk about the square)
   crowd.zone = course.square;
-  crowd.whereAt = () => ({ place: "street", winter: env.weather === "winter" });
+  crowd.whereAt = () => ({ place: "street", winter: isCool(env.weather) });
   crowd.reflexes = settings.reflexes;
   crowd.fill(quality.crowd, 1);
   // everyday life: in the city they keep round the player wherever they go, each with something to do
@@ -386,6 +388,10 @@ async function start(): Promise<void> {
     coastAt: (x, z) => (inCityAt(x, z) ? cityGround?.coastAt(x, z) : kuwait?.coastAt(x, z)) ?? 1e4,
     urbanAt: urbanity(cityGround ? { x0: cityGround.info.x0, z0: cityGround.info.z0, size: cityGround.size } : null, planned.plan?.towns ?? []),
   });
+  // (rain, and thunder after its lightning)
+  const overhead = new StaticProbe(world);
+  const rain = new Rain(scene, quality.mobile ? 1600 : 5000, p => overhead.cast(p, UP, 14) !== null);
+  env.onLightning = far => sound.thunder(far);
   sound.onToggle = on => hud.toast(on ? "Sound on" : "Sound off");
   // the haze, the hour and the weather as the player has them (the menu's settings), kept between visits
   const fog = new FogSetting(env), sky = new SkySetting(env);
@@ -496,7 +502,7 @@ async function start(): Promise<void> {
     (x, z) => Math.max(kuwait.info.sea, kuwait.heightAt(x, z)), { mobile: quality.mobile }) : null;
   // driving: vehicles parked about the map to get into (E, or Y), or brought alongside (B, or RS held)
   // the traffic close by as the cars you drive are (see-through glass, someone at the wheel), and taking one from its driver
-  const cabs = traffic ? new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile, winter: () => env.weather === "winter" }) : null;
+  const cabs = traffic ? new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile, winter: () => isCool(env.weather) }) : null;
   // the roads as they're drawn (a few centimetres over the ground), for the cars' wheels to stand on
   const skin = new RoadSkin(world, sceneStreets(scene)), wheelProbe = new StaticProbe(world);
   const standAt = (x: number, z: number, y: number): number | null => {
@@ -515,7 +521,7 @@ async function start(): Promise<void> {
   };
   const drive = new Drive({
     seatView: { get: () => options.get("gameplay.driveView") === "seat", set: on => options.set("gameplay.driveView", on ? "seat" : "behind") },
-    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs,
+    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs, dial: new Speedometer(stage),
     spots: course.spots, camps: SITES.filter(s => s.name.startsWith("camp ")),
     roads: [...course.roads, ...(metro?.roads ?? []), ...(country?.roads ?? [])],
     floorAt, cityAt: (x, z) => !!cityGround?.contains(x, z), night: () => env.night,
@@ -796,6 +802,9 @@ async function start(): Promise<void> {
     phone.pin(camera);
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
     env.update(paused ? 0 : raw * timeScale, p, reach, camera.far * 0.97);
+    env.gentle = options.get("access.gentleFlash");
+    rain.under(real, camera.position, drive.inCabin, false);
+    rain.update(paused ? 0 : raw * timeScale, env.now.rain, env.now.windX, env.now.windZ, camera.fov, pipeline.renderHeight);
     lamps.update(p, env.night, camera, pipeline.renderHeight, renderer);
     sound.driving += ((drive.driving && !hover?.active ? 1 : 0) - sound.driving) * Math.min(1, real * 4);
     sound.update(real, camera, env, paused);
@@ -811,7 +820,7 @@ async function start(): Promise<void> {
     cabs?.update(animDt, camera);
     signalLamps?.update();
     // (a winter's day: no midday lull in the heat)
-    if (life) life.heat = env.weather === "winter" ? 0 : 1;
+    if (life) life.heat = isCool(env.weather) ? 0 : 1;
     if (inCity) life?.update(animDt, p, camera, env.timeOfDay); else life?.sleep();
     ambient.update(animDt, camera, p, env.timeOfDay, life?.heat ?? 1, crowd.people, !!inCity);
     carried.update(crowd.people);
