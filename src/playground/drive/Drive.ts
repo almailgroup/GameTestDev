@@ -948,6 +948,14 @@ export class Drive {
   /** Is this frame seen from the driver's seat? */
   get inCabin(): boolean { return this.inSeat; }
 
+  /** Seen from the seat: the middle of the dash, by the steering wheel, in the world (false: not from the seat). */
+  dashAt(out: THREE.Vector3): boolean {
+    const c = this.driven, w = c?.rig?.steering.center;
+    if (!this.inSeat || !c || !w) return false;
+    out.set(0, w.y + 0.06, w.z + 0.22).applyQuaternion(c.mesh.quaternion).add(c.mesh.position);
+    return true;
+  }
+
   /**
    * The view from the driver's seat, if that's the one they've chosen, over the one behind (which goes
    * on under it, to be gone back to). From when they've sat down in it, till they rise to get out.

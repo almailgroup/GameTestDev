@@ -1,0 +1,23 @@
+/* YouTube on the car's screen (CarScreen.ts) */
+/* (its opacity a hair under one: some browsers otherwise leave a hole in the game behind it, mirrored top to bottom) */
+.carscreen { opacity: 0.999; position: absolute; left: 0; top: 0; z-index: 4; border-radius: 6px; overflow: hidden; background: #0b0c0e; box-shadow: 0 0 0 3px #15171b, 0 6px 22px rgb(0 0 0 / 0.35); }
+.carscreen[hidden], .cs-player[hidden], .cs-face[hidden], .cs-panel[hidden], .cs-note[hidden] { display: none; }
+.cs-player, .cs-player > * { width: 100%; height: 100%; border: 0; display: block; }
+.cs-face { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; gap: 0.6em; color: #fff; font: 600 13px Inter, system-ui, sans-serif; pointer-events: none; }
+.cs-key { font-weight: 400; opacity: 0.65; }
+.cs-panel { position: absolute; z-index: 5; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(520px, calc(100vw - 32px)); max-height: 46vh; overflow: auto; padding: 12px; border-radius: 4px; background: rgb(48 51 56 / 0.86); border: 1px solid rgb(230 233 237 / 0.22); color: #fff; font: 14px Inter, system-ui, sans-serif; display: flex; flex-direction: column; gap: 8px; }
+.cs-bar, .cs-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.cs-bar strong { margin-right: auto; font-size: 15px; }
+.cs-link { flex: 1 1 180px; min-width: 0; height: 36px; padding: 0 10px; border-radius: 2px; border: 1px solid rgb(255 255 255 / 0.3); background: rgb(0 0 0 / 0.35); color: #fff; font-size: 16px; }
+.cs-panel button { height: 36px; padding: 0 12px; border: 0; border-radius: 2px; background: rgb(255 255 255 / 0.14); color: #fff; font: inherit; cursor: pointer; }
+.cs-panel button:hover, .cs-panel button:focus-visible { background: rgb(255 255 255 / 0.28); }
+.cs-list { display: flex; flex-direction: column; gap: 4px; }
+.cs-list button { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.cs-note { margin: 0; color: #ffd9a0; font-size: 13px; }
+.menu-open .carscreen, .menu-open .cs-panel { display: none; }
+/* a phone: no keys to name; and with something playing, held wide, what's under it moves beside the pedals */
+@media (pointer: coarse) { .cs-key { display: none; } }
+@media (orientation: landscape) and (max-height: 560px) {
+  :root:has(.carscreen:not([hidden]) > .cs-player:not([hidden])) .t-drive { grid-template-columns: repeat(3, auto); grid-template-areas: "hand brake gas" "out brake gas"; }
+}
+@media (pointer: coarse) { .cs-panel button, .cs-link { height: 44px; } }

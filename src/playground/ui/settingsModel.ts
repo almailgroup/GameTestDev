@@ -180,6 +180,7 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
       choice("gameplay.speed", "Speed", "What the speedometer reads in.", [["kmh", "km/h"], ["mph", "mph"]]),
       sw("gameplay.miniMap", "Mini map", "The map in the corner, with the way to where you're going."),
       sw("gameplay.areaNames", "Area and street names", "The name of each area and street as you come into it."),
+      sw("gameplay.carScreen", "YouTube on the car's screen", "Videos and songs while you drive: press U, or up on the D-pad."),
       sw("gameplay.placeNames", "Place names", "The names over the towns and landmarks while you fly over the map."),
       sw("gameplay.cameraPictures", "Speed camera pictures", "The picture a speed camera took of you, and the fine. Off: a line of words only."),
     ] },

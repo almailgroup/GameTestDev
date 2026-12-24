@@ -52,6 +52,7 @@ export interface OptionValues {
   "gameplay.driveView": DriveView;
   "gameplay.miniMap": boolean;
   "gameplay.areaNames": boolean;
+  "gameplay.carScreen": boolean;
   "gameplay.placeNames": boolean;
   /** a speed camera shows you the picture it took */
   "gameplay.cameraPictures": boolean;
@@ -101,6 +102,7 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "gameplay.driveView": ["behind", one("behind", "seat")],
   "gameplay.miniMap": [true, bool],
   "gameplay.areaNames": [true, bool],
+  "gameplay.carScreen": [true, bool],
   "gameplay.placeNames": [true, bool],
   "gameplay.cameraPictures": [true, bool],
   "world.time": [null, num(0, 24)],

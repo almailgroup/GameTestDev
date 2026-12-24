@@ -247,6 +247,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `C` | Right turn signal |
 | `X` | Hazard lights |
 | `V` | View from the driver's seat, or behind the car |
+| `U` | YouTube on the car's screen |
 | `Drag` | Look round |
 | `Scroll` | Camera nearer or further |
 
@@ -344,6 +345,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | D-pad right | Right turn signal |
 | D-pad down | Hazard lights |
 | Touchpad, LB | View from the driver's seat, or behind the car |
+| D-pad up | YouTube on the car's screen |
 
 | Anywhere | |
 | --- | --- |

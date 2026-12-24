@@ -35,6 +35,8 @@ import { load } from "../../playground/settings";
 import { AreaLabel } from "../../playground/ui/AreaLabel";
 import { Minimap } from "../../playground/ui/Minimap";
 import { breeze } from "../env/breeze";
+import { CarScreen } from "../../playground/ui/CarScreen";
+import { runCarScreen } from "../../playground/drive/carScreenView";
 import { Notices } from "../../playground/ui/notices";
 import { Pause } from "../../playground/ui/pause";
 import { createSettings } from "../../playground/ui/settings";
@@ -520,6 +522,7 @@ export async function startReal(s: Shared): Promise<void> {
   const flyLabels = new FlyLabels(stage, names, terrainAt, { mobile: quality.mobile });
   // (by the start, the Cybertruck and the full-size SUVs in a row, as in the small world: kept off the roads round it)
   const startRoads = [...rw.nearTiles()].flatMap(t => trafficRoads(t).roads);
+  const carScreen = new CarScreen(stage, undefined, { say: t => hud.toast(t), free: () => { if (document.pointerLockElement) document.exitPointerLock(); } });
   const drive = new Drive({
     seatView: { get: () => options.get("gameplay.driveView") === "seat", set: on => options.set("gameplay.driveView", on ? "seat" : "behind") },
     scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs, dial: new Speedometer(stage), parked: { near: (x, z, r, into) => bayCars.near(x, z, r, realLife.parking.near(x, z, r, into)), take: s => realLife.parking.take(s) || bayCars.take(s), rig: s => parkedRigs.give(s) },
@@ -729,6 +732,7 @@ export async function startReal(s: Shared): Promise<void> {
       if ((askArea -= real) <= 0) { askArea = 0.3; const at = car ?? pp; inArea = areaAt(placeNames, at.x, at.z).in; onStreet = streetAt(rw.nearTiles(), at.x, at.y, at.z, onStreet?.en); }
       if (!arrival.busy) areaLabel.update(real, inArea, onStreet, options.get("gameplay.areaNames") && !paused && !hover.active && !mapScreen?.open, options.get("gameplay.miniMap"));
     }
+    runCarScreen(carScreen, drive, camera, input, !paused && !phone.out && !hover.active && !photoOn, !!touch);
     touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, action: byDoor ? rooms!.prompt : null, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn });
     if (!mapScreen?.open && !arrival.busy) scaler.update(real);
 

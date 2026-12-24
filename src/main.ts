@@ -22,6 +22,8 @@ import { Carried } from "./playground/crowd/Carried";
 import { FootMap } from "./playground/crowd/footmap";
 import { bodyZone, Crowd, strikeZone } from "./playground/crowd/Crowd";
 import { load } from "./playground/settings";
+import { CarScreen } from "./playground/ui/CarScreen";
+import { runCarScreen } from "./playground/drive/carScreenView";
 import { Notices } from "./playground/ui/notices";
 import { Pause } from "./playground/ui/pause";
 import { createSettings } from "./playground/ui/settings";
@@ -519,6 +521,7 @@ async function start(): Promise<void> {
     const n = fbm(x / 90 + 5.3, z / 90 + 2.9);
     return n > 0.44 ? "sand" : n < 0.33 ? "gravel" : "dirt";
   };
+  const carScreen = new CarScreen(stage, undefined, { say: t => hud.toast(t), free: () => { if (document.pointerLockElement) document.exitPointerLock(); } });
   const drive = new Drive({
     seatView: { get: () => options.get("gameplay.driveView") === "seat", set: on => options.set("gameplay.driveView", on ? "seat" : "behind") },
     scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs, dial: new Speedometer(stage),
@@ -729,6 +732,7 @@ async function start(): Promise<void> {
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_mmDir.x, _mmDir.z), sp, world3d && options.get("gameplay.miniMap"));
       breeze(performance.now() / 1000);
     }
+    runCarScreen(carScreen, drive, camera, input, !paused && !phone.out && !hover?.active && !acts.photoOn, !!touch);
     touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, phone: phone.out, map: !!mapScreen?.open, hover: !!hover?.active, paused: pause.paused, photo: acts.photoOn });
     if (!mapScreen?.open) scaler.update(real);
     // landing hard thumps the controller
