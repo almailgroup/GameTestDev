@@ -122,7 +122,7 @@ for (const m of MODELS) {
       }
     });
 
-    it("a hand's on the door whenever it moves (bar its swing on from a push)", () => {
+    it("a hand's on the door whenever it moves (bar its swing on from a push or a pull)", () => {
       for (const [name, sc] of timelines(m.id)) {
         if (sc.style !== "door" || name === "pulled out") continue;
         const f = play(m.id, sc);
@@ -131,7 +131,7 @@ for (const m of MODELS) {
           if (Math.abs(x.door - f[i - 1]!.door) < 1e-4) continue;
           if (x.hands.lOut > 0.99) expect(x.at.hand_l.distanceTo(x.handle!), `${what}: the handle`).toBeLessThan(0.14);
           else if (x.hands.lIn > 0.99) expect(x.at.hand_l.distanceTo(x.grip!), `${what}: the inside pull`).toBeLessThan(0.22);
-          else expect(name === "out" && x.door > 0.5 && x.door > f[i - 1]!.door, what).toBe(true);
+          else expect((name === "out" || name === "in") && x.door > 0.5 && x.door > f[i - 1]!.door, what).toBe(true);
         }
       }
     });

@@ -6,7 +6,7 @@ import {
   ALIGHT_SPEED, canBoard, crowded, distanceToBox, distanceToLine, driverInput, exitSpots, heldPush, nearestVehicle, parkingCandidates, pushedAway,
   shoreStop, stranded, uprightness, waterDepth, type DriverInput, type DriverWish, type VehicleSpot,
 } from "../../engine/vehicle/logic";
-import { easePedal, FOOT, hornNote, settleStop, steerSmooth, type Hands, type Roll } from "../../engine/vehicle/logic";
+import { CREEP, easePedal, FOOT, hornNote, REST, settleStop, steerSmooth, type Hands, type Roll } from "../../engine/vehicle/logic";
 import type { CarHeard } from "../../engine/audio/CarSounds";
 import { Stalk, type Signal } from "../../engine/vehicle/stalk";
 import { StaticProbe } from "../../engine/vehicle/probe";
@@ -193,6 +193,8 @@ interface Car {
   npc: TakenDriver | null;
   /** its hazard lights left on (they stay on when the driver gets out) */
   hazards?: boolean;
+  /** its engine's already running as it's got into (taken from its driver) */
+  running?: boolean;
 }
 
 /** a place vehicles get parked round, the first time the player comes near */
@@ -237,6 +239,9 @@ const NONE: Drive["debug"] = [];
 
 /** a wheel's damper pushed in faster than this is a kerb, m/s */
 const KERB = 0.9;
+/** the starter turns this long before the engine catches (as it's heard: CarSounds), s; then its lamps come up over this long, and go down over this */
+const CRANK = 0.75, LAMPS_UP = 1.1, LAMPS_DOWN = 0.6;
+
 /** the traffic raises dust this near, m */
 const DUSTY = 60;
 
@@ -400,8 +405,8 @@ export class Drive {
     const r = c.kind.model.specs, e = c.live?.engine;
     h.id = c.id; h.x = c.pos.x; h.z = c.pos.z;
     h.kind = r.engine; h.kw = r.kw; h.nm = r.nm;
-    // (it's started once they're sat at the wheel, and stopped as they turn to get out)
-    h.on = !!c.live && !this.board;
+    // (it's started from the seat, and stopped as they turn to get out)
+    h.on = this.engineOn(c); h.running = !!c.running;
     h.rpm = e?.rpm ?? 0; h.idle = c.spec.idle; h.redline = c.spec.rpm;
     // (the pedal, or in reverse the one that backs it up)
     h.load = e && e.gear < 0 ? Math.max(0, -this.lastIn.forward) : Math.max(0, this.lastIn.forward);
@@ -582,7 +587,7 @@ export class Drive {
     if (!this.driven) return false;
     const input = this.o.input;
     const key = (a: string, b: string) => input.keyHeld(a) || input.keyHeld(b);
-    const rt = Math.max(0, (input.padValue("RT") - 0.05) / 0.95), lt = Math.max(0, (input.padValue("LT") - 0.05) / 0.95);
+    const pull = (b: "RT" | "LT") => Math.max(0, (input.padValue(b) - REST) / (1 - REST)), rt = pull("RT"), lt = pull("LT");
     const throttle = Math.max(key("KeyW", "ArrowUp") ? 1 : 0, rt);
     const brake = Math.max(key("KeyS", "ArrowDown") ? 1 : 0, lt);
     this.foot.rt = rt; this.foot.lt = lt;
@@ -595,8 +600,9 @@ export class Drive {
     };
     // (getting in or out: foot off, handbrake on, wheel straight)
     if (this.board) this.wish = { throttle: 0, brake: 0, steer: 0, handbrake: true };
-    // (a moment's brake while getting out: the brake pedal only reverses once stopped)
-    if (this.leaving && this.driven.live && Math.abs(this.driven.live.forwardSpeed) < 1.2) this.wish.brake = 0, this.wish.handbrake = true;
+    // (brought to a stop for them, the menu or the map open or getting out: once it's stopped the brake
+    // pedal is reverse, and it would back away by itself for as long as that lasted. The handbrake holds it)
+    if (stopping && this.driven.live && Math.abs(this.driven.live.forwardSpeed) < CREEP + 0.3) { this.wish.brake = 0; this.wish.handbrake = true; this.foot.brake = this.foot.lt = 0; }
     if (this.inSeat) this.seatCam.turn(ctl.lookX, ctl.lookY); else this.chase.turn(ctl.lookX, ctl.lookY, ctl.zoom);
     // (getting in or out, it's between the two cameras' framing: a zoom is both's)
     if (this.board) this.o.follow.zoomBy(ctl.zoom);
@@ -1045,6 +1051,7 @@ export class Drive {
       Object.assign(c.prevPose[i]!, a);
     });
     c.npc = tk.driver;
+    c.running = true;
     return c;
   }
 
@@ -1145,6 +1152,8 @@ export class Drive {
     this.wet = this.onSide = 0;
     this.wheelShown.set(0); this.look = 0;
     this.hands.reset(0);
+    this.power = c.running ? 1 : 0;
+    this.sinceStart = 0;
   }
 
   /** The player's body ready to be posed in a vehicle (made the first time, or for a new body). */
@@ -1246,6 +1255,7 @@ export class Drive {
     this.driven = null;
     this.leaving = false;
     this.steerNow = 0;
+    c.running = false;
     // (the indicator's off with the driver gone; hazard lights left on stay on)
     c.hazards = this.stalk.hazards;
     this.stalk.cancel();
@@ -1300,6 +1310,7 @@ export class Drive {
     // the steering wheel from the road wheels' own angle
     this.wheelShown.update(this.wheelWant(c, rig), dt);
     rig.steering.set(this.wheelTurn);
+    this.powerUp(c, dt);
     this.lampsOf(c, rig, dt);
     const fwd = live ? live.forwardSpeed : 0, brake = this.board ? 0 : THREE.MathUtils.clamp(this.lastIn.brake, 0, 1);
     // the feet on the pedals (the right across to the brake), eased as a foot moves
@@ -1400,6 +1411,7 @@ export class Drive {
     this.hands.reset(this.wheelTurn);
     rig.steering.set(this.wheelTurn);
     // (its lamps as they are, not coming on)
+    if (!this.board) this.power = 1;
     this.lampsOf(c, rig, 10);
     // (sat there at once: not settling into it out of whatever they were doing when they got in)
     this.readyBody();
@@ -1414,13 +1426,30 @@ export class Drive {
     return wheelAngle(road, c.spec.steer, rig.steering.lockAngle);
   }
 
+  /** Is the driven car's engine running: from when whoever's got in starts it (their hand to the button, the door just shut) till they turn to get out. */
+  private engineOn(c: Car): boolean {
+    const b = this.board;
+    return !!c.live && (!b || (b.script.way === "in" && (!!c.running || (b.script.start !== undefined && b.t >= b.script.start))));
+  }
+
+  /** how far its lamps have come up, 0 … 1, and seconds since its engine was started */
+  private power = 0;
+  private sinceStart = 0;
+  /** Its lamps come up by degrees once the engine's caught, and go down as it's switched off: never with the door. */
+  private powerUp(c: Car, dt: number): void {
+    if (this.engineOn(c)) {
+      this.sinceStart += dt;
+      if (this.sinceStart > (c.kind.model.specs.engine === "electric" ? 0.2 : CRANK)) this.power = Math.min(1, this.power + dt / LAMPS_UP);
+    } else { this.sinceStart = 0; this.power = Math.max(0, this.power - dt / LAMPS_DOWN); }
+  }
+
   /** The driven car's lamps from what its driver's doing: headlights after dark, brake lamps on the brake pedal, reversing lamps going back. */
   private lampsOf(c: Car, rig: VehicleRig, dt: number): void {
     const live = c.live, fwd = live ? live.forwardSpeed : 0;
     const reverse = live && live.engine.gear < 0 && (this.lastIn.forward < -0.05 || fwd < -0.3) ? 1 : 0;
     const brake = this.board ? 0 : THREE.MathUtils.clamp(this.lastIn.brake, 0, 1);
     // (the running lamps on: the engine's running)
-    rig.lights.set({ head: THREE.MathUtils.smoothstep(this.o.night(), 0.25, 0.5), brake, reverse, drl: 1, indicator: this.stalk.lamps, flash: this.beam ? 1 : 0 }, dt);
+    rig.lights.set({ head: THREE.MathUtils.smoothstep(this.o.night(), 0.25, 0.5), brake, reverse, drl: 1, indicator: this.stalk.lamps, flash: this.beam ? 1 : 0, power: this.power }, dt);
   }
 
   private dropRig(c: Car): void {

@@ -40,6 +40,8 @@ export interface LightState {
   drl?: number;
   /** false: no spot lights from its headlamps onto the road (the traffic's rigs: the shared two are for the driven car) */
   beams?: boolean;
+  /** how far the headlamps, tail lamps and running lights have come up since it was started, 0 … 1 (1 unless set) */
+  power?: number;
   /** the main beam flashed: 1 while it's on (brighter than dipped, and seen by day too) */
   flash?: number;
 }
@@ -409,12 +411,13 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       headT = stepLamp(headT, s.head > 0.5 ? 1 : s.head, dt, 0.15, 0.3);
       brakeT = stepLamp(brakeT, s.brake > 0.05 ? 1 : 0, dt);
       revT = stepLamp(revT, s.reverse > 0.5 ? 1 : 0, dt, 0.08, 0.15);
-      now.head = lampLevel(headT) * (s.head > 0.5 ? 1 : Math.min(1, s.head * 2));
+      const up = s.power === undefined ? 1 : lampLevel(s.power);
+      now.head = lampLevel(headT) * (s.head > 0.5 ? 1 : Math.min(1, s.head * 2)) * up;
       // (a brake lamp is on or off, as the pedal's switch is: however hard it's pressed)
       now.brake = lampLevel(brakeT);
       now.reverse = lampLevel(revT);
       now.indicator = s.indicator ?? 0;
-      now.drl = s.drl ?? 0;
+      now.drl = (s.drl ?? 0) * up;
       // (a flash is quick on and quick off: a main beam's own switch)
       flashT = stepLamp(flashT, s.flash ? 1 : 0, dt, 0.03, 0.05);
       now.flash = lampLevel(flashT);

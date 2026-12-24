@@ -8,12 +8,12 @@ import * as THREE from "three";
  * posed from it (playground/drive/DriverBody.ts).
  *
  * By a door, in, as a person does it: a step or two up to the handle, turning to the car; the left
- * hand to the handle; pull, the weight going back and the right foot with it, clear of the door as it
- * swings; round into the opening after it, the left foot planted by the sill; the right hand to the
+ * hand to the handle; pull, the weight going back and the right foot with it, clear of the door, let go
+ * of part of the way to swing on by itself; round into the opening after it, the left foot planted by the sill; the right hand to the
  * steering wheel's near side, the right foot in, the weight going in over it, bent well down under the
  * roof's edge; down onto the seat, still turned out; round to the front with the left leg coming in;
- * the left hand out to the door's inside pull, the body leaning after it, and the door pulled to; both
- * hands to the wheel. Out is the same the other way: a push at the door from inside (it swings on by
+ * the left hand out to the door's inside pull, the body leaning after it, and the door pulled to; the
+ * right hand over to the start button (`start`: the engine, and its lamps after it), then both to the wheel. Out is the same the other way: a push at the door from inside (it swings on by
  * itself), round to the opening, the left foot down, up and out over it bent under the roof, the right
  * foot after; then the handle again, a step back out of the door's way, and it's shut.
  *
@@ -113,7 +113,7 @@ export interface BoardSample {
   /** the door, 0 shut … 1 open */
   door: number;
   /** what the hands hold, 0 … 1 each: the outside handle, the inside grip, the wheel (or bars), the right on the wheel's near side (getting in); and the right on someone in the seat (taking a car: the caller says where they are) */
-  hands: { lOut: number; lIn: number; lWheel: number; rOut: number; rWheel: number; rNear: number; rGrab: number };
+  hands: { lOut: number; lIn: number; lWheel: number; rOut: number; rWheel: number; rNear: number; rGrab: number; rStart: number };
   /** bending to get under the roof, and sitting (the seated pose), 0 … 1 */
   duck: number;
   sit: number;
@@ -272,6 +272,8 @@ export interface BoardScript {
   outside: { at: V3; yaw: number };
   /** taking a car from its driver: when they're pulled out (from), and for how long, s */
   pull?: { at: number; dur: number };
+  /** getting in: when the engine's started, s (their finger on the button) */
+  start?: number;
   sample(t: number, out?: BoardSample): BoardSample;
 }
 
@@ -280,7 +282,7 @@ export function newSample(): BoardSample {
     phase: "", body: new THREE.Vector3(), yaw: 0, hip: new THREE.Vector3(), hipW: 0,
     foot: [new THREE.Vector3(), new THREE.Vector3()], footYaw: [0, 0], heel: [0, 0], seatedFeet: 0, rest: [0, 0],
     tilt: new THREE.Vector2(), twist: 0, door: 0,
-    hands: { lOut: 0, lIn: 0, lWheel: 0, rOut: 0, rWheel: 0, rNear: 0, rGrab: 0 }, duck: 0, sit: 0,
+    hands: { lOut: 0, lIn: 0, lWheel: 0, rOut: 0, rWheel: 0, rNear: 0, rGrab: 0, rStart: 0 }, duck: 0, sit: 0,
   };
 }
 
@@ -289,7 +291,7 @@ interface Tracks {
   body: Track | null;
   yaw: Track; hip: Track; hipW: Track; door: Track; duck: Track; sit: Track; rest: [Track, Track];
   tilt: Track; twist: Track;
-  lOut: Track; lIn: Track; lWheel: Track; rOut: Track; rWheel: Track; rNear: Track;
+  lOut: Track; lIn: Track; lWheel: Track; rOut: Track; rWheel: Track; rNear: Track; rStart: Track;
   feet: [FootTrack, FootTrack];
   /** the ground's height by the door, m */
   ground: number;
@@ -329,6 +331,7 @@ function script(way: BoardWay, style: BoardStyle, phases: BoardPhase[], tr: Trac
       h.rWheel = tr.rWheel.at(time, tmp)[0]!;
       h.rNear = tr.rNear.at(time, tmp)[0]!;
       h.rGrab = 0;
+      h.rStart = tr.rStart.at(time, tmp)[0]!;
       s.duck = tr.duck.at(time, tmp)[0]!;
       s.sit = tr.sit.at(time, tmp)[0]!;
       return s;
@@ -559,7 +562,7 @@ function tracks(body: V3 | null, yaw: number, hip: V3, feet: [V3, V3], footYaw: 
     body: body && new Track("path", [body[0], body[2]]), yaw: new Track("path", yaw), hip: new Track("path", hip), hipW: zero(),
     door: new Track("path", 0), duck: zero(), sit: zero(), rest: [zero(), zero()],
     tilt: new Track("path", [0, 0]), twist: new Track("path", 0),
-    lOut: zero(), lIn: zero(), lWheel: zero(), rOut: zero(), rWheel: zero(), rNear: zero(),
+    lOut: zero(), lIn: zero(), lWheel: zero(), rOut: zero(), rWheel: zero(), rNear: zero(), rStart: zero(),
     feet: [new FootTrack(feet[0], footYaw?.[0] ?? null), new FootTrack(feet[1], footYaw?.[1] ?? null)], ground,
   };
 }
@@ -658,6 +661,9 @@ function standing(p: Person, from: Start, yaw: number): Tracks {
   return tracks(null, y0, [from.at[0], g + p.pelvis, from.at[2]], startFeet(p, from), fy ? [unwrap(fy[0], y0), unwrap(fy[1], y0)] : [y0, y0], g);
 }
 
+/** s after they're at the handle that the door, pulled well open, is let go of to swing on */
+const LET_GO = 0.74;
+
 /**
  * In by the door. `pull`: someone's in the seat, to be got out first (taking their car): that long a
  * break once the door's open, stood by it while they're hauled out past (jackScript).
@@ -669,7 +675,7 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
   const over = Math.max(cabin.sill, g) + p.ankle + 0.06;
   // (the hand's on its way to the handle as the last step comes down)
   const T = settle(tr, p, from, s.open, s.yawOpen) - 0.1;
-  const Y = s.yawOpen, E = s.yawEntry;
+  const Y = s.yawOpen, E = s.yawEntry, held = pull > 0;
   // (once the door's open, everything waits for the pull)
   const U = T + pull;
   // the weight: a little onto the handle's side, back with the pull, round behind the door into its
@@ -677,7 +683,7 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
   const up = hip[1] + Math.max(0.035, 0.36 * (P - hip[1])), mid = Math.max(up, (P + up) / 2 - 0.02);
   const low = stoop(cabin, g), sink = low * 0.22;
   tr.hip.add(T + 0.24, [s.open[0] - 0.03, P - 0.016 - sink, s.open[1] + 0.02]).add(T + 0.58, [s.back[0], P - 0.04 - sink, s.back[1]]);
-  tr.hip.add(U + 1.06 + low * 0.2, [side + 0.46, P - 0.025 - (pull > 0 ? 0 : sink), within(cabin, side + 0.46, hip[2] - 0.08, 0.7 - low * 0.16)]).add(U + 1.32 + low * 0.15, [side + 0.31, P - 0.03, hip[2] + 0.03])
+  tr.hip.add(U + 1.06 + low * 0.2, [side + 0.46, P - 0.025 - (pull > 0 ? 0 : sink), held ? within(cabin, side + 0.46, hip[2] - 0.08, 0.7 - low * 0.16) : within(cabin, side + 0.46, hip[2] - 0.08, 0.9 - low * 0.16)]).add(U + 1.32 + low * 0.15, [side + 0.31, P - 0.03, hip[2] + 0.03])
     .add(U + 1.56, [side + 0.1, mid, hip[2] + 0.05]).add(U + 1.8, [(side + hip[0]) / 2, up, hip[2] + 0.03]).add(U + 2.16, hip, true);
   tr.yaw.add(T + 0.58, Math.max(Y, s.yawBack)).add(U + 1.06, E).add(U + 1.5, E + 0.1).add(U + 1.9, -0.5).add(U + 2.26, -0.12).add(U + 2.52, 0);
   // the feet: the right back with the pull, the left on round to the sill, the right in, the left last
@@ -697,7 +703,7 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
   // how the body leans: to the handle, back against the pull, well down and in under the roof, up as
   // it sits, out after the door, and back against the seat
   const b = bow(cabin, p, mid);
-  tr.tilt.add(T + 0.24, [-0.07 - low * 0.5, 0.06 + low * 0.7]).add(T + 0.58, [0.07 + low * 0.2, -0.07 + low * 0.9]).add(T + 0.98, [0.06 + low * 0.5, 0.12 + low * 1.1]).add(U + 1.14, [-0.08, 0.14 + (pull > 0 ? 0 : low * 0.6)]).add(U + 1.5, [-b * 0.5, b * 0.62])
+  tr.tilt.add(T + 0.24, [-0.07 - low * 0.5, 0.06 + low * 0.7]).add(T + 0.58, [0.07 + low * 0.2, -0.07 + low * 0.9]).add(T + 0.98, held ? [0.06 + low * 0.5, 0.12 + low * 1.1] : [0.01, 0.07 + low * 0.35]).add(U + 1.14, [-0.08, 0.14 + (pull > 0 ? 0 : low * 0.6)]).add(U + 1.5, [-b * 0.5, b * 0.62])
     .add(U + 1.72, [-b * 0.56, b * 0.72]).add(U + 2.0, [-b * 0.26, b * 0.46]).add(U + 2.3, [0.3, 0.32]).add(U + 2.56, [0.28, 0.3]).add(U + 2.86, [0.06, 0.08]).add(U + 3.08, [0, 0], true);
   tr.twist.add(T + 0.24, -0.14).add(T + 0.62, 0.28).add(U + 1.1, 0.12).add(U + 1.6, 0).add(U + 2.34, -0.22).add(U + 2.62, -0.16).add(U + 3.0, 0, true);
   tr.duck.add(U + 1.1, 0).add(U + 1.5, 1).add(U + 1.84, 1).add(U + 2.26, 0);
@@ -705,13 +711,22 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
   // the door: out on the handle, all the way; the hand round to its inside as they step in, drawing it
   // after them as they sit (as far as they'll reach from the seat), and shut once the left leg's in
   const drawn = Math.min(0.72, cabin.door!.reach ?? 0.7);
-  tr.lOut.add(T - 0.16, 0).add(T + 0.22, 1).add(T + 1.12, 1).add(T + 1.42, 0);
+  if (held) tr.lOut.add(T - 0.16, 0).add(T + 0.22, 1).add(T + 1.12, 1).add(T + 1.42, 0);
+  else tr.lOut.add(T - 0.16, 0).add(T + 0.22, 1).add(T + LET_GO, 1).add(T + LET_GO + 0.34, 0);
   // (a low one's a saloon's, lighter: open that bit sooner, the arm stretched down to it no longer than it need be)
-  tr.door.add(T + 0.27, 0, true).add(T + 1.1 - low * 0.15, 1, true).add(U + 1.6, 1, true).add(U + 2.13, drawn).add(U + 2.54, drawn * 0.7).add(U + 2.94, 0, true);
+  tr.door.add(T + 0.27, 0, true);
+  // (pulled as far as the arm takes it easily, then let go of: it swings on to its stop by itself)
+  if (!held) tr.door.add(T + LET_GO, 0.62);
+  tr.door.add(T + 1.1 - (held ? low * 0.15 : -0.06), 1, true).add(U + 1.6, 1, true).add(U + 2.13, drawn).add(U + 2.54, drawn * 0.7).add(U + 2.94, 0, true);
   tr.lIn.add(U + 1.26, 0).add(U + 1.6, 1).add(U + 2.96, 1).add(U + 3.12, 0);
   // the right hand to the wheel's near side to come in by, on to its own side once sat
   tr.rNear.add(U + 1.2, 0).add(U + 1.56, 1).add(U + 1.98, 1).add(U + 2.3, 0);
   tr.rWheel.add(U + 1.98, 0).add(U + 2.3, 1);
+  // (the door as good as shut, over to the start button and back; a car that's been taken is running)
+  if (pull <= 0) {
+    tr.rWheel.add(U + 2.46, 1).add(U + 2.82, 0).add(U + 2.94, 0).add(U + 3.28, 1);
+    tr.rStart.add(U + 2.46, 0).add(U + 2.82, 1).add(U + 2.94, 1).add(U + 3.28, 0);
+  }
   tr.lWheel.add(U + 2.98, 0).add(U + 3.32, 1);
   const phases = [
     { name: "reach", start: 0, end: T + 0.27 }, { name: "open", start: T + 0.27, end: T + 1.1 }, { name: "step", start: U + 1.1, end: U + 1.6 },
@@ -723,6 +738,7 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
   aside(tr, cabin, p, 0, U + 1.5, [0, T + 1.06], pull > 0 ? 0.215 : 0.175);
   const sc = script("in", "door", phases, tr, { at: from.at, yaw: from.yaw });
   if (pull > 0) sc.pull = { at: T + 1.1, dur: pull };
+  else sc.start = U + 2.86;
   return sc;
 }
 

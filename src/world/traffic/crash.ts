@@ -1,5 +1,5 @@
 import type JoltNS from "jolt-physics/wasm-compat";
-import { LAYER_TRAFFIC, LAYER_VEHICLE, LAYER_WHEEL, type Body, type PhysicsWorld, type Q4, type V3 } from "../../engine/physics/PhysicsWorld";
+import { LAYER_STOOD, LAYER_TRAFFIC, LAYER_VEHICLE, STOOD, LAYER_WHEEL, type Body, type PhysicsWorld, type Q4, type V3 } from "../../engine/physics/PhysicsWorld";
 import type { TyreContact } from "../../engine/vehicle/Vehicle";
 
 /**
@@ -223,6 +223,8 @@ export class CrashCar {
   private readonly sliding: boolean[] = [false, false, false, false];
   /** where each wheel touches (x, y, z) and how fast its tread's sliding over the ground there, m/s (−1: it's off it) */
   private readonly touch = new Float64Array(16);
+  /** a wreck come to rest, or nearly: people on foot can't push it */
+  private stood = false;
   private stopStep: (() => void) | null = null;
   private disposed = false;
   /** wheels on the ground (last step), and seconds with none */
@@ -347,6 +349,7 @@ export class CrashCar {
     this.world.setGravityFactor(this.body, 1);
     this.world.setDamping(this.body, 0.02, 0.25);
     this.world.setLayer(this.body, LAYER_VEHICLE);
+    this.stood = false;
     this.world.bodies.ActivateBody(this.body.GetID());
     // (where its springs are now: as if standing)
     for (let i = 0; i < 4; i++) this.squash[i] = this.sag;
@@ -364,6 +367,8 @@ export class CrashCar {
     const p = this.pos, q = this.rot, plan = this.plan;
     this.world.read(body, p, q);
     const v = this.world.velocity(body, this.v), w = this.world.spin(body, this.w);
+    const stood = v.x * v.x + v.y * v.y + v.z * v.z < STOOD * STOOD;
+    if (stood !== this.stood) { this.stood = stood; this.world.setLayer(body, stood ? LAYER_STOOD : LAYER_VEHICLE); }
     const com = body.GetCenterOfMassPosition(), cx = com.GetX(), cy = com.GetY(), cz = com.GetZ();
     const up = turn(q, 0, 1, 0, this.t);
     const ux = up.x, uy = up.y, uz = up.z;

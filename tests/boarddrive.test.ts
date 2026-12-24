@@ -29,6 +29,8 @@ const LATE = "silverado";
 let late: NearSource;
 /** the traffic going (only for the test that takes one of its cars) */
 let busy = false;
+/** how dark it is, and how far the left trigger's from right up */
+let dark = 0, worn = 0;
 const tapped = new Set<string>(), held = new Set<string>();
 
 /** how long each frame takes, s (a whole number of the physics' steps): 60 a second unless a test says otherwise */
@@ -51,7 +53,7 @@ beforeAll(async () => {
   camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 1000);
   follow = new FollowCamera(camera);
   const input = {
-    tapped: (k: string) => tapped.has(k), keyHeld: (k: string) => held.has(k), padTapped: () => false, padHeld: () => false, padValue: () => 0,
+    tapped: (k: string) => tapped.has(k), keyHeld: (k: string) => held.has(k), padTapped: () => false, padHeld: () => false, padValue: (b: string) => (b === "LT" ? worn : 0),
     lastDevice: "keyboard", rumble() {},
   } as unknown as Input;
   const scene = new THREE.Scene();
@@ -62,7 +64,7 @@ beforeAll(async () => {
   cabs = new TrafficCabs({ scene, traffic, assets, seed: 3 });
   drive = new Drive({
     scene, world, stage: { append() {} } as unknown as HTMLElement, camera, input, player, follow, toast() {},
-    spots: [], roads: [], traffic, jack: cabs, floorAt: () => 0, seaAt: () => -Infinity, cityAt: () => true, night: () => 0,
+    spots: [], roads: [], traffic, jack: cabs, floorAt: () => 0, seaAt: () => -Infinity, cityAt: () => true, night: () => dark,
   });
 }, 120000);
 
@@ -354,7 +356,8 @@ describe("getting into a car and out, in the game", () => {
       take.mockReturnValue(null);
       hold.mockClear();
       drive.takeTraffic(uid);
-      run(500);
+      // (and off again in their own time: some drivers take a second or two over it)
+      run(620);
       expect(hold).toHaveBeenLastCalledWith(uid, false);
       expect(drive.boarding).toBeNull();
       expect(traffic.find(uid)!.speed).toBeGreaterThan(0.5);
@@ -372,6 +375,51 @@ describe("getting into a car and out, in the game", () => {
       expect(drive.boarding).not.toBeNull();
       drive.abandon();
     } finally { take.mockRestore(); hold.mockRestore(); busy = false; }
+  });
+
+  it("its lamps stay off as the door opens, and come up smoothly once the engine's been started from the seat", () => {
+    dark = 1;
+    try {
+      beside("lc300");
+      const heads: { phase: string; head: number; tail: number }[] = [];
+      const lamps = () => { const c = (drive as unknown as { driven: { rig: { lights: { now: { head: number; drl: number } } } | null } | null }).driven, n = c?.rig?.lights.now; return { head: n?.head ?? 0, tail: n?.drl ?? 0 }; };
+      frame({}, "KeyE");
+      for (let i = 0; i < 700; i++) { const s = frame(); heads.push({ phase: s.phase, ...lamps() }); }
+      const by = (p: string) => heads.filter(h => h.phase === p);
+      for (const p of ["reach", "open", "step", "sit"]) { expect(by(p).length, p).toBeGreaterThan(3); expect(Math.max(...by(p).map(h => Math.max(h.head, h.tail))), p).toBe(0); }
+      expect(heads.at(-1)!.head).toBeCloseTo(1, 3);
+      expect(heads.at(-1)!.tail).toBeCloseTo(1, 3);
+      // (up over about a second, no frame of it more than a few hundredths)
+      for (let i = 1; i < heads.length; i++) expect(heads[i]!.head - heads[i - 1]!.head).toBeLessThan(0.04);
+      expect(heads.filter(h => h.head > 0.02 && h.head < 0.98).length).toBeGreaterThan(40);
+      // and off as they turn to get out
+      frame({}, "KeyE");
+      run(60);
+      expect(lamps().head).toBe(0);
+    } finally { dark = 0; if (drive.driving) drive.exit(); }
+  });
+
+  it("held stopped with the menu or the map open, it doesn't back away; nor for a worn trigger", () => {
+    beside("lc300");
+    drive.enterNearest(20, false);
+    until(s => s.phase === "seated");
+    const car = () => (drive as unknown as { driven: { pos: THREE.Vector3 } }).driven.pos;
+    // (going, then the menu's opened: stopped, and there it stays)
+    held.add("KeyW"); run(150); held.delete("KeyW");
+    const rest = (secs: number) => { for (let i = 0; i < secs * 60; i++) { drive.update(STEP, false, false); drive.steer(NONE, true); drive.fixedStep(STEP); world.step(STEP); drive.frame(STEP, 1); drive.view(STEP); } };
+    rest(6);
+    const a = car().clone();
+    rest(6);
+    expect(car().distanceTo(a)).toBeLessThan(0.05);
+    // (a trigger that never quite comes back up)
+    worn = 0.08;
+    run(300);
+    worn = 0;
+    expect(car().distanceTo(a)).toBeLessThan(0.05);
+    // (and the brake held on purpose still reverses)
+    held.add("KeyS"); run(200); held.delete("KeyS");
+    expect(car().distanceTo(a)).toBeGreaterThan(1.5);
+    if (drive.driving) drive.exit();
   });
 
   it("isn't offered through a wall, nor brought into a room: not while you're in a building, or at a door that E opens", () => {

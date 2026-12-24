@@ -111,6 +111,8 @@ export interface Obstacle { x: number; y: number; z: number; r: number; vx?: num
  * and then stop, and stay stopped this long (s), their hazard lights on.
  */
 const WATCHING = 0.42, COVER = 2.2, FORESEE = 1.3, NUDGE = 2, SHOCK = 5;
+/** somebody on foot goes down if a car runs into them at this, m/s, or faster */
+const FLOORS = 3;
 /** the most solid vehicles, and how near the focus they're made solid and let go, m */
 const BODIES = 12, SOLID_IN = 40, SOLID_OUT = 55;
 /** the most wrecks at once; one is cleared away (out of view) when there'd be more */
@@ -2107,7 +2109,8 @@ export class Traffic {
             // (out of room: only from a crawl does it stop where it is. Any faster, it's still braking as it gets to them)
             if (!this.onStruck) wall = Math.min(wall, g - 0.9); else if (c.v < NUDGE && g > 0.15) wall = Math.min(wall, g - 0.15);
             if (g < 4 && c.v < 0.3) yours = g;
-            if (this.onStruck && c.v >= NUDGE && f - L / 2 < 0.35 && f > L / 2 - 1.2 && off < W / 2 + 0.25 && this.clock - c.struck > 2) { c.struck = this.clock; this.onStruck(hx * c.v, hz * c.v); }
+            // (by its front, at more than a walk: beside it, or nudged along by one all but stopped, nobody's run down)
+            if (this.onStruck && c.v >= FLOORS && f - L / 2 < 0.3 && f > L / 2 - 1.2 && off < W / 2 + (f > L / 2 - 0.25 ? 0.18 : -0.05) && this.clock - c.struck > 2) { c.struck = this.clock; this.onStruck(hx * c.v, hz * c.v); }
           }
         }
       }

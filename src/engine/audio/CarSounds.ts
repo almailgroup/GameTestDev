@@ -5,7 +5,9 @@ import { blend, doppler, engineNote, guessRpm, loopsOf, voicing, type EngineNote
 export interface CarHeard {
   id: number; x: number; z: number; kind: string; kw: number; nm: number;
   /** its engine's running (you're at the wheel), its revs, idle and red line, how hard it's working (0 … 1) */
-  on: boolean; rpm: number; idle: number; redline: number; load: number;
+  on: boolean;
+  /** it was running already (taken from its driver): no starter's heard */
+  running?: boolean; rpm: number; idle: number; redline: number; load: number;
   door: number;
 }
 
@@ -193,7 +195,7 @@ export class OwnCar {
     if (!this.voice) {
       this.voice = new EngineVoice(this.ctx, this.bank, engineNote(h.kind, h.kw, h.nm), this.to);
       this.rpm = h.idle;
-      this.crank = this.voice.note === "electric" ? -1 : 0.75;
+      this.crank = this.voice.note === "electric" || h.running ? -1 : 0.75;
       if (this.crank > 0) this.once("start", 0.55 * near);
     }
     if (this.crank > 0) this.crank -= dt;

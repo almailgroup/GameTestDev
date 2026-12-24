@@ -1,5 +1,5 @@
 import type JoltNS from "jolt-physics/wasm-compat";
-import { LAYER_VEHICLE, LAYER_WHEEL, type Body, type PhysicsWorld, type Q4, type V3 } from "../physics/PhysicsWorld";
+import { LAYER_STOOD, LAYER_VEHICLE, STOOD, LAYER_WHEEL, type Body, type PhysicsWorld, type Q4, type V3 } from "../physics/PhysicsWorld";
 import { gearbox, shiftGears, type DriverInput } from "./logic";
 import { type DriveSpec } from "./specs";
 import { compressionFor, corner, damperForce, damperSlope0, tyreSquash, TYRE_DAMPING, type Axle, type CornerState } from "./suspension";
@@ -54,6 +54,7 @@ export class Vehicle {
   private tc = 1;
   /** the driven wheels' slip, smoothed */
   private spin = 0;
+  private stood = true;
   private readonly box = gearbox();
   /** the clutch's hold, N·m for each rad/s the engine's ahead; the tyres' bite under power, × their grip (`kind.bite`) */
   private clutch = 14;
@@ -109,7 +110,7 @@ export class Vehicle {
     shape.AddRef();
     J.destroy(made); J.destroy(low); J.destroy(drop); J.destroy(centre); J.destroy(half);
     this.body = world.addShape(shape, at, {
-      motion: "dynamic", mass: s.mass, friction: 0.3, restitution: 0.08, layer: LAYER_VEHICLE, fast: true,
+      motion: "dynamic", mass: s.mass, friction: 0.3, restitution: 0.08, layer: LAYER_STOOD, fast: true,
       // (air drag is its own force, in `input`: only a little damping, for steadiness)
       damping: { linear: 0.0005, angular: 0.12 }, rotation: rot ? { x: rot.x, y: rot.y, z: rot.z, w: rot.w } : { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) },
     });
@@ -383,6 +384,8 @@ export class Vehicle {
     const s = this.spec, dt = STEP_GUESS, v = this.forwardSpeed, fast = Math.abs(v), W = this.world, n = this.wheelsWV.length;
     const u = W.velocity(this.body, this.v), sp = Math.hypot(u.x, u.y, u.z), turn = W.spin(this.body, this.w);
     this.speedNow = sp;
+    // (stopped or creeping, people on foot can't push it)
+    if (sp < STOOD !== this.stood) { this.stood = !this.stood; W.setLayer(this.body, this.stood ? LAYER_STOOD : LAYER_VEHICLE); }
     this.surfaces();
     // how far its nose is from the way it's going (+ nose to its left of it), going forward at some speed
     const q = this.q, lx = 1 - 2 * (q.y * q.y + q.z * q.z), lz = 2 * (q.x * q.z - q.w * q.y), side = u.x * lx + u.z * lz;

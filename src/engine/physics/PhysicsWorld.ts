@@ -64,7 +64,15 @@ export const LAYER_FURNITURE = 13;
 export const LAYER_GLASS = 14;
 /** Only for asking: what hides something from view, the static world without the drawn streets and the clear glass. */
 export const LAYER_SIGHT = 15;
-const NUM_LAYERS = 16;
+/**
+ * A vehicle (LAYER_VEHICLE) stopped or creeping: people's capsules go by it. They're moved by code, so
+ * nothing stops them: someone walking up against it pushed it down the road. (They walk round it, and
+ * out of its way, themselves: Crowd, CityLife.)
+ */
+export const LAYER_STOOD = 16;
+/** a vehicle going slower than this, m/s, is one of those */
+export const STOOD = 2.5;
+const NUM_LAYERS = 17;
 
 export interface V3 { x: number; y: number; z: number }
 export interface Q4 { x: number; y: number; z: number; w: number }
@@ -145,10 +153,14 @@ export class PhysicsWorld {
     pairs.EnableCollision(LAYER_PEOPLE, LAYER_CHARACTER);
     for (const l of [LAYER_STATIC, LAYER_MOVING, LAYER_RAGDOLL, LAYER_FOLLOW, LAYER_PEOPLE, LAYER_THROWN]) pairs.EnableCollision(LAYER_THROWN, l);
     for (const l of [LAYER_STATIC, LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_PEOPLE, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_VEHICLE, l);
+    for (const l of [LAYER_STATIC, LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_THROWN, LAYER_VEHICLE, LAYER_TRAFFIC, LAYER_FURNITURE, LAYER_GLASS, LAYER_STOOD]) pairs.EnableCollision(LAYER_STOOD, l);
     pairs.EnableCollision(LAYER_WHEEL, LAYER_STATIC);
     pairs.EnableCollision(LAYER_WHEEL, LAYER_ROAD);
     pairs.EnableCollision(LAYER_FEET, LAYER_STATIC);
-    for (const l of [LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_FOLLOW, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_TRAFFIC, l);
+    // (not a body following its animation: arms and legs swinging against a car standing there would
+    // read as a blow, and down it went. The controller's capsule keeps it out of the car, and one
+    // that's run into you says so itself: Traffic's `onStruck`)
+    for (const l of [LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_TRAFFIC, l);
     for (const l of [LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_PEOPLE, LAYER_THROWN, LAYER_VEHICLE]) pairs.EnableCollision(LAYER_FURNITURE, l);
     for (const l of [LAYER_MOVING, LAYER_RAGDOLL, LAYER_CHARACTER, LAYER_PEOPLE, LAYER_THROWN, LAYER_VEHICLE, LAYER_WHEEL, LAYER_FEET]) pairs.EnableCollision(LAYER_GLASS, l);
     pairs.EnableCollision(LAYER_SIGHT, LAYER_STATIC);
@@ -162,6 +174,7 @@ export class PhysicsWorld {
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_PEOPLE, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_THROWN, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_VEHICLE, bpMoving);
+    bpInterface.MapObjectToBroadPhaseLayer(LAYER_STOOD, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_WHEEL, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_GHOST, bpMoving);
     bpInterface.MapObjectToBroadPhaseLayer(LAYER_TRAFFIC, bpMoving);

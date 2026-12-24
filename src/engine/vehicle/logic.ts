@@ -31,6 +31,8 @@ export interface DriverInput {
 
 /** Below this, m/s, the brake pedal means reverse (and the accelerator, going backwards, means go). */
 export const CREEP = 1.2;
+/** a trigger pulled less than this (a worn one never quite comes back up) isn't a foot on the pedal */
+export const REST = 0.1;
 
 /**
  * The pedals: the accelerator drives forward, the brake brakes; stopped (or nearly), the brake

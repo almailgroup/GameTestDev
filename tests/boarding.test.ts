@@ -72,7 +72,7 @@ describe("getting in and out: the timeline", () => {
     }
   });
 
-  it("moves the door only while a hand holds it (bar the swing on after the push out), the handle moving smoothly with it", () => {
+  it("moves the door only while a hand holds it (bar the swing on after a good push or pull), the handle moving smoothly with it", () => {
     for (const [name, sc] of scripts.filter(([, s]) => s.style === "door")) {
       const all = samples(sc);
       let pushed = false;
@@ -81,8 +81,8 @@ describe("getting in and out: the timeline", () => {
         const moving = Math.abs(b.door - a.door) > 1e-5;
         if (!moving) continue;
         const holding = Math.max(h.lOut, h.lIn, h.rOut);
-        if (sc.way === "out" && b.door > a.door && holding < 0.99) {
-          // pushed open from inside to half way at least, then it swings on by itself
+        if (b.door > a.door && holding < 0.99) {
+          // pushed (or pulled) open to half way at least, then it swings on by itself
           expect(a.door, name).toBeGreaterThan(0.5);
           pushed = true;
           continue;
@@ -96,7 +96,7 @@ describe("getting in and out: the timeline", () => {
         const r = (p: THREE.Vector3) => Math.hypot(p.x - SALOON.door!.hinge[0], p.z - SALOON.door!.hinge[2]);
         expect(r(pb)).toBeCloseTo(r(doorPoint(SALOON.door!, which, 0)), 6);
       }
-      if (sc.way === "out") expect(pushed).toBe(true);
+      expect(pushed).toBe(true);
       // open fully on the way, shut at the end
       expect(Math.max(...all.map(x => x.s.door))).toBeCloseTo(1, 3);
       expect(all[all.length - 1]!.s.door).toBeCloseTo(0, 6);

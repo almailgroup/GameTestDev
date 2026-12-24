@@ -428,6 +428,7 @@ export class DriverBody {
       if (pivot && parts.gripIn && wIn > 0.001) targets.push(this.handle(parts.gripIn, pivot, rm, wIn, true));
       if (wWheel > 0.001) targets.push(this.rim(rig, this.grip[i]!, rm, wWheel, cabin.style === "straddle"));
       if (i === 1 && near) targets.push(this.rim(rig, near, rm, hs.rNear, false));
+      if (i === 1 && hs.rStart > 0.001) targets.push(this.starter(rig, rm, hs.rStart));
       if (i === 1 && hs.rGrab > 0.001 && this.grabAt) targets.push(this.collar(this.grabAt, arm.a, hs.rGrab));
       const wsum = targets.reduce((a, t) => a + t.w, 0);
       // (a free arm hangs, however the body's leaning)
@@ -556,6 +557,15 @@ export class DriverBody {
     fingers.normalize().setY(-0.35).normalize();
     const palm = new THREE.Vector3(0, -1, 0).addScaledVector(fingers, 0.3).normalize();
     return { w, at: at.clone(), fingers, palm };
+  }
+
+  /** the right hand to the start button, as a hand target */
+  private starter(rig: VehicleRig, rm: THREE.Matrix4, w: number) {
+    // (the button's on the dash, a hand's breadth to the right of the wheel's rim and a little below its middle)
+    const c = rig.steering.center;
+    const at = new THREE.Vector3(c.x - rig.steering.radius - 0.09, c.y - 0.05, c.z + 0.06).applyMatrix4(rm);
+    const fingers = new THREE.Vector3(-0.1, 0.05, 1).transformDirection(rm), palm = new THREE.Vector3(0.45, -0.9, 0.05).transformDirection(rm);
+    return { w, at, fingers, palm };
   }
 
   /** a hold on the steering wheel's rim (or a quad's bar): the grip point (vehicle frame) as a hand target */
