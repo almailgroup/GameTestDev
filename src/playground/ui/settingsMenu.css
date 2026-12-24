@@ -11,7 +11,8 @@
 .gm button:focus { outline: none; }
 .gm svg:not(.pad-icon) { flex: none; width: 1.3em; height: 1.3em; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: square; stroke-linejoin: miter; }
 
-.gm h1 { grid-area: name; align-self: end; margin: 0; font-size: 2em; font-weight: 750; letter-spacing: 0.01em; line-height: 1.1; text-shadow: 0 1px 6px rgb(0 0 0 / 0.4); }
+.gm h1 { grid-area: name; align-self: end; margin: 0; font-size: 2em; line-height: 1; }
+.gm h1 img { display: block; width: auto; height: 1.9em; margin-bottom: 4px; filter: drop-shadow(0 1px 5px rgb(0 0 0 / 0.4)); }
 .gm-info { grid-area: info; align-self: end; display: grid; grid-template-columns: auto auto; justify-content: end; column-gap: 0.9em; text-align: right; line-height: 1.25; text-shadow: 0 1px 4px rgb(0 0 0 / 0.55); }
 .gm-info b { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-size: 1.75em; font-weight: 700; font-variant-numeric: tabular-nums; }
 .gm-info span { grid-column: 1; color: rgb(255 255 255 / 0.86); }
@@ -129,6 +130,7 @@
   .gm-frame > .gm-side { margin-top: calc(var(--gm-gap) - 8px); }
   .wide .gm-body { grid-area: 3 / 2 / 5 / 3; }
   .gm h1 { font-size: 1.3em; }
+  .gm h1 img { height: 1.75em; }
   .gm-info, .gm-info b { display: block; font-size: 1em; }
   .gm-info { display: flex; justify-content: end; align-items: baseline; }
   .gm-info b { order: 3; }

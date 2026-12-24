@@ -394,6 +394,11 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   (`src/world/real/infra/parts.ts`). The Nuwaiseeb border post's canopies are where OSM maps them.
   - **Before release:** covered by the same "© OpenStreetMap contributors" credit.
 
+## The logo (`public/assets/ui/logo.webp`, `icon.png`, `favicon.png`)
+
+- The game's official logo, given by the project's owner (`assets-src/logo/nation965.webp`); the three sizes are made by
+  `tools/build-logo.py`.
+
 ## The Earth as the game opens (`public/assets/earth/`)
 
 - **`day.webp`, `day-first.webp`, `clouds.webp`, `night.webp`:** the three pictures of **"Earth" by AirStudios**

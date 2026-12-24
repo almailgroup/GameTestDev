@@ -102,7 +102,7 @@ stage.className = "stage";
 app.append(stage);
 // (the Earth's over it all till the game's ready: intro/opening.ts)
 const status = opening.status;
-status.textContent = "Loading Nation 965…";
+status.textContent = "Loading…";
 
 // a phone or tablet gets a lighter picture and the on-screen controls (?mobile=1 or 0 forces either)
 // (two starts running that never got to playing: the player's own picture is left out of this one)

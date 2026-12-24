@@ -4,8 +4,8 @@ html, body { background: #04060c; }
 .opening canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.9s ease-out; }
 .opening.shown canvas { opacity: 1; }
 .op-words { position: absolute; left: max(6vw, env(safe-area-inset-left)); bottom: max(9vh, calc(env(safe-area-inset-bottom) + 28px)); transition: opacity 0.7s, transform 0.9s ease-in; }
-.op-name { margin: 0; font-size: clamp(34px, 6.2vw, 92px); line-height: 0.95; font-weight: 800; letter-spacing: 0.02em; text-transform: uppercase; }
-.op-name b { display: block; font-weight: 800; font-size: 1.62em; letter-spacing: -0.02em; }
+.op-name { margin: 0; }
+.op-name img { display: block; width: clamp(200px, 29vw, 560px); height: auto; filter: drop-shadow(0 6px 24px rgb(0 0 0 / 0.55)); }
 .op-line { position: relative; width: min(300px, 60vw); height: 2px; margin: 26px 0 12px; background: rgb(255 255 255 / 0.18); overflow: hidden; }
 .op-line::after { content: ""; position: absolute; inset: 0; width: 38%; background: #fff; animation: op-run 1.9s cubic-bezier(0.5, 0, 0.5, 1) infinite; }
 @keyframes op-run { from { transform: translateX(-100%); } to { transform: translateX(265%); } }
@@ -15,8 +15,8 @@ html, body { background: #04060c; }
 .opening.trouble .op-line { display: none; }
 .op-skip { position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); padding: 8px 14px; color: rgb(255 255 255 / 0.8); background: rgb(20 24 32 / 0.35); opacity: 0; transition: opacity 0.4s; pointer-events: none; }
 .opening.falling .op-skip { opacity: 1; }
-@media (max-aspect-ratio: 23/20) { .op-words { left: 0; right: 0; text-align: center; } .op-line { margin-inline: auto; } .op-name { font-size: clamp(34px, 11vw, 84px); } }
-@media (max-height: 460px) { .op-name { font-size: 40px; } .op-line { margin: 14px 0 8px; } }
+@media (max-aspect-ratio: 23/20) { .op-words { left: 0; right: 0; text-align: center; } .op-line { margin-inline: auto; } .op-name img { width: min(74vw, 460px); margin-inline: auto; } }
+@media (max-height: 460px) { .op-name img { width: min(29vw, 240px); } .op-line { margin: 14px 0 8px; } }
 @media (prefers-reduced-motion: reduce) { .op-line::after { animation-duration: 6s; } }
 /* (the game's own signs and buttons wait till you've landed) */
 .stage > :not(canvas) { transition: opacity 0.5s; }

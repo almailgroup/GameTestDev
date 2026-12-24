@@ -94,6 +94,11 @@ describe("the opening's files", () => {
     look("src/intro/opening.ts"); look("src/intro/worker.ts");
     expect(readFileSync("index.html", "utf8")).toContain("/src/boot.ts");
   });
+  it("have the game's logo, there from the first moment, and its icons", () => {
+    const page = readFileSync("index.html", "utf8");
+    for (const f of ["logo.webp", "icon.png", "favicon.png"]) { expect(page).toContain(`./assets/ui/${f}`); expect(statSync(`public/assets/ui/${f}`).size / 1024).toBeLessThan(80); }
+    for (const f of ["src/intro/opening.ts", "src/playground/ui/settingsMenu.ts"]) expect(readFileSync(f, "utf8")).toContain("assets/ui/logo.webp");
+  });
   it("credit whose they are", () => {
     const text = CREDITS.map(c => c.text ?? "").join("\n");
     expect(text).toContain("AirStudios"); expect(text).toContain("earth-5f9c35be31a047928eace8b415a8ee3a");

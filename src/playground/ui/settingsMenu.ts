@@ -107,7 +107,10 @@ export class GameMenu {
     this.about.append(this.aboutName, this.aboutText);
     side.append(this.about, this.wait);
     top.append(tabs, resume);
-    frame.append(make("h1", "", "Nation 965"), info, top, this.cats.el, this.body.el, side, this.hints);
+    const name = make("h1"), logo = make("img");
+    logo.src = `${import.meta.env.BASE_URL}assets/ui/logo.webp`; logo.alt = "Nation 965"; logo.width = 1100; logo.height = 527; logo.draggable = false;
+    name.append(logo);
+    frame.append(name, info, top, this.cats.el, this.body.el, side, this.hints);
     this.el.append(frame);
     // (the game behind it isn't played through it)
     this.el.addEventListener("pointerdown", e => e.stopPropagation());

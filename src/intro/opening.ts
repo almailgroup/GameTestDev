@@ -29,7 +29,9 @@ export class Opening {
     this.el.className = "opening";
     const words = document.createElement("div"), name = document.createElement("h1"), line = document.createElement("div"), skip = document.createElement("div");
     words.className = "op-words"; name.className = "op-name"; line.className = "op-line"; this.status.className = "op-status"; skip.className = "op-skip";
-    name.innerHTML = "Nation <b>965</b>";
+    const logo = document.createElement("img");
+    logo.src = `${import.meta.env.BASE_URL}assets/ui/logo.webp`; logo.alt = "Nation 965"; logo.width = 1100; logo.height = 527; logo.draggable = false;
+    name.append(logo);
     this.status.setAttribute("role", "status");
     this.status.textContent = "Loading…";
     skip.textContent = matchMedia("(pointer: coarse)").matches ? "Tap to skip" : "Press any key to skip";
