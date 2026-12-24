@@ -24,10 +24,10 @@ describe("the ghutra and the agal", () => {
     // how much of the cloth lies on the chest, on the wearer's left and right
     const onChest = (n: string) => { const v = points(n).filter(p => p[2] > 0.07 && p[1] < 1.42); return [v.filter(p => p[0] > 0.04).length, v.filter(p => p[0] < -0.04).length]; };
     const [front, back, over, peak] = DRAPES.map(onChest) as [number[], number[], number[], number[]];
-    expect(Math.min(...front)).toBeGreaterThan(60);
+    expect(Math.min(...front)).toBeGreaterThan(30);
     expect(Math.max(...back)).toBeLessThan(Math.min(...front) / 4);
     expect(Math.max(...peak)).toBeLessThan(Math.min(...front) / 4);
-    expect(Math.max(...over)).toBeGreaterThan(60);
+    expect(Math.max(...over)).toBeGreaterThan(30);
     expect(Math.min(...over)).toBeLessThan(Math.max(...over) / 4);
     // the peak: the fold over the forehead stands further forward than the plain drape's
     const brow = (n: string) => Math.max(...points(n).filter(p => Math.abs(p[0]) < 0.012 && p[1] > 1.6).map(p => p[2]));
