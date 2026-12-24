@@ -395,6 +395,9 @@ let has: ((name: string) => boolean) | null = null;
 /** Tells the generator which pieces the kit has (once it's here), so that newer ones are worn where they exist. */
 export function kitHas(test: ((name: string) => boolean) | null): void { has = test; made.clear(); mixes.clear(); }
 
+/** Has the kit a piece by this name? (Not told what it has: no.) */
+export const kitKnows = (name: string): boolean => !!has?.(name);
+
 /** The pieces as they'll be worn: "new|old" the first the kit has (not known: the last), "piece?other" only with `other`; none twice. */
 export function partsOf(parts: readonly string[]): string[] {
   const out: string[] = [];

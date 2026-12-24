@@ -9,7 +9,7 @@ import type { Threat } from "./engine/animation/Awareness";
 import type { GroundProbe } from "./engine/animation/FootIK";
 import { Character } from "./engine/character/Character";
 import type { BodyParams } from "./engine/character/params";
-import { playerBody, playerWears, PLAYER_SEED } from "./engine/character/people/player";
+import { playerBody, playerStyle, playerWears, PLAYER_SEED } from "./engine/character/people/player";
 import { FollowCamera } from "./engine/core/FollowCamera";
 import { Input, padName } from "./engine/core/Input";
 import { FirstSight } from "./engine/core/firstSight";
@@ -325,8 +325,10 @@ async function start(): Promise<void> {
   const area = () => kuwait ?? cityGround;
   const home = course.spots[0]!;
   // the orange mannequin, or a person in one of the kit's dresses
-  const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin);
+  const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin, playerStyle());
   const player = new Player(assets, world, playerParams(PLAYER_SEED), home.at, home.heading);
+  // (the wardrobe in the menu: changed as it's picked)
+  options.on("you", () => player.apply(playerParams(PLAYER_SEED)));
   player.tuning = settings.move;
   // what's in front, for climbing
   player.sense = senseAt;

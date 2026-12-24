@@ -18,7 +18,7 @@ import { residentsAt } from "./residents";
 import { peopleAt } from "./streetPeople";
 import type { GroundProbe } from "../../engine/animation/FootIK";
 import type { BodyParams } from "../../engine/character/params";
-import { playerBody, playerWears, PLAYER_SEED } from "../../engine/character/people/player";
+import { playerBody, playerStyle, playerWears, PLAYER_SEED } from "../../engine/character/people/player";
 import { EyeCam, sidestep } from "../../engine/core/EyeCam";
 import { FollowCamera } from "../../engine/core/FollowCamera";
 import { Input, padName } from "../../engine/core/Input";
@@ -282,8 +282,10 @@ export async function startReal(s: Shared): Promise<void> {
   console.info(`real world: spawn ready in ${loadMs.toFixed(0)} ms`, { ...rw.stats });
 
   const playerSeed = PLAYER_SEED;
-  const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin);
+  const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin, playerStyle());
   const player = new Player(assets, world, playerParams(playerSeed), home.at, home.heading);
+  // (the wardrobe in the menu: changed as it's picked)
+  options.on("you", () => player.apply(playerParams(playerSeed)));
   player.tuning = settings.move;
   player.sense = senseAt;
   player.feet = settings.feet;

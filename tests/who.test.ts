@@ -7,6 +7,8 @@ import { personaOf } from "../src/engine/character/persona";
 import { buildFigure } from "../src/engine/character/people/build";
 import { CAST, castOut, castPerson, castSeed } from "../src/engine/character/people/cast";
 import { PeopleKit } from "../src/engine/character/people/kit";
+import { BEARDS, HERO, OUTFITS, PLAYER_SEED, playerBody, playerStyle, playerWears, ROBES } from "../src/engine/character/people/player";
+import { Options } from "../src/engine/core/options";
 import {
   AGES, ageOf, BANDS, dressedAs, DRESSES, facedAs, figureOf, FOLK, GROUPS, groupShares, kitHas, mixAt, partsOf, personaFor, personFor, personUnlike, POP, sameLook, WAYS, womenShare,
   type Group, type Place,
@@ -386,5 +388,82 @@ describe("the people with names", () => {
     for (const m of CAST) for (let h = 0; h < 24; h += 0.5) expect(m.at.filter(s => castOut(s, h)).length, `${m.id} at ${h}`).toBeLessThanOrEqual(1);
     // at any hour of the day there are some of them out
     for (let h = 0; h < 24; h++) expect(CAST.filter(m => m.at.some(s => castOut(s, h))).length, `at ${h}`).toBeGreaterThanOrEqual(h >= 6 && h <= 21 ? 20 : 3);
+  });
+});
+
+describe("the player", () => {
+  const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } }; };
+  const parts = (p: BodyParams) => p.look.wear!.figure.parts;
+
+  it("is the man described, in a white dishdasha with his ghutra and agal, a pen and his phone on him", () => {
+    const p = playerBody("dishdasha", PLAYER_SEED, true), w = p.look.wear!;
+    expect([p.sex, w.group, w.about!.years, w.dress, w.about!.beard, w.about!.eye]).toEqual(["male", "gulf", 31, "dishdasha", "trimmed", "brown"]);
+    expect(playerBody("dishdasha", PLAYER_SEED, true)).toEqual(p);
+    for (const [name, v] of Object.entries(HERO.face!)) expect(way(p, name as (typeof WAYS)[number])).toBe(v);
+    expect(parts(p)).toEqual(expect.arrayContaining(["dishdasha", "ghutra", "agal", "sandals_m", "hair_sides", "beard_short"]));
+    expect(w.paint.slots.top!.colour).toMatch(/^#e[b-f]e[a-f]e[6-f]$/);
+    // Epic's own shape, whatever anyone else has: climbing and cars were tuned on it
+    expect([p.height, p.weight, p.belly, p.frame, p.aged, p.shoulders, p.legs]).toEqual([180, 0, 0, 0, 0, 0, 0]);
+    // once the kit has them: the cloth pushed back, a watch, a pen, his phone
+    kitHas(n => kit.has(n) || /^(ghutra_back|watch_m|pen|phone)$/.test(n));
+    expect(parts(playerBody("dishdasha", PLAYER_SEED, true))).toEqual(expect.arrayContaining(["ghutra_back", "agal", "watch_m", "pen", "phone"]));
+    expect(parts(playerBody("dishdasha", PLAYER_SEED, true))).not.toContain("ghutra");
+    expect(parts(playerBody("dishdasha", PLAYER_SEED, true, { watch: false, drape: "classic" }))).not.toContain("watch_m");
+    expect(parts(playerBody("dishdasha", PLAYER_SEED, true, { watch: false, drape: "classic" }))).toContain("ghutra");
+    kitHas(n => kit.has(n));
+    // another seed is somebody else; the mannequin is the mannequin
+    expect(playerBody("dishdasha", 7, true).look.wear!.figure.ways).not.toEqual(w.figure.ways);
+    expect(playerBody("mannequin", PLAYER_SEED, true).mannequin).toBe(true);
+    expect(playerBody("abaya", PLAYER_SEED, true).sex).toBe("female");
+  });
+
+  it("wears what the wardrobe says: every outfit, headcloth, colour, shoe, beard and pair of glasses", () => {
+    const seen = new Set<string>();
+    for (const wears of OUTFITS) for (const set of [0, 1, 2, 3, 4, 5]) {
+      const p = playerBody(wears, PLAYER_SEED, true, { set }), w = p.look.wear!;
+      expect(w.dress).toBe(wears);
+      expect(w.about!.known).toBe(playerBody("dishdasha", PLAYER_SEED, true).look.wear!.about!.known);
+      for (const n of parts(p)) expect(kit.has(n), `${wears} ${n}`).toBe(true);
+      expect(buildFigure(kit, figureOf(p, w), 2).index!.count).toBeGreaterThan(300);
+      if (wears !== "dishdasha") seen.add(`${wears} ${JSON.stringify(w.paint.slots.top ?? w.paint.slots.over)}`);
+    }
+    expect(seen.size).toBeGreaterThanOrEqual((OUTFITS.length - 1) * 4);
+    const tops = new Set(Object.keys(ROBES).map(colour => playerBody("dishdasha", PLAYER_SEED, true, { colour: colour as keyof typeof ROBES }).look.wear!.paint.slots.top!.colour));
+    expect(tops.size).toBe(6);
+    expect(parts(playerBody("dishdashaShemagh", PLAYER_SEED, true)).filter(n => /ghutra|agal/.test(n))).toEqual(["ghutra", "agal"]);
+    expect(playerBody("dishdashaShemagh", PLAYER_SEED, true).look.wear!.paint.slots.head!.pattern).toBe("shemagh");
+    expect(parts(playerBody("dishdashaCap", PLAYER_SEED, true))).toContain("gahfiya");
+    expect(parts(playerBody("dishdashaBare", PLAYER_SEED, true)).some(n => /ghutra|agal|gahfiya/.test(n))).toBe(false);
+    expect(parts(playerBody("dishdashaBare", PLAYER_SEED, true)).filter(n => n.startsWith("hair_"))).toEqual(["hair_crop"]);
+    for (const [shoes, piece] of [["sandals", "sandals_m"], ["shoes", "shoes_m"], ["trainers", "sneakers_m"]] as const) for (const wears of ["dishdasha", "suit", "sport"] as const) {
+      const feet = parts(playerBody(wears, PLAYER_SEED, true, { shoes })).filter(n => /sandals|shoes|sneakers/.test(n));
+      expect(feet, `${wears} ${shoes}`).toEqual([piece]);
+    }
+    for (const beard of BEARDS) expect(playerBody("dishdasha", PLAYER_SEED, true, { beard }).look.wear!.about!.beard).toBe(beard);
+    expect(parts(playerBody("polo", PLAYER_SEED, true, { eyewear: "glasses" }))).toContain("glasses_m");
+    expect(parts(playerBody("polo", PLAYER_SEED, true, { eyewear: "shades" }))).toContain("shades_m");
+    expect(parts(playerBody("polo", PLAYER_SEED, true)).some(n => /glasses|shades/.test(n))).toBe(false);
+  });
+
+  it("the menu's wardrobe is kept, and read back as what he wears", () => {
+    const o = new Options(mem());
+    expect([playerWears("", o), playerStyle(o)]).toEqual(["dishdasha", { head: "ghutra", drape: "back", colour: "white", set: 0, shoes: "own", watch: true, beard: "trimmed", eyewear: "none" }]);
+    o.set("you.head", "shemagh");
+    expect(playerWears("", o)).toBe("dishdashaShemagh");
+    o.set("you.head", "bare");
+    expect(playerWears("", o)).toBe("dishdashaBare");
+    o.set("you.wears", "suit");
+    o.set("you.set", "3");
+    o.set("you.beard", "goatee");
+    expect([playerWears("", o), playerStyle(o).set, playerStyle(o).beard]).toEqual(["suit", 2, "goatee"]);
+    // (the address still has the last word)
+    expect(playerWears("?player=kameez", o)).toBe("kameez");
+    let told = 0;
+    o.on("you", () => { told++; });
+    o.set("you.colour", "navy");
+    o.set("sound.volume", 0.3);
+    expect(told).toBe(1);
+    o.set("you.wears", "abaya" as never);
+    expect(o.get("you.wears")).toBe("suit");
   });
 });

@@ -53,8 +53,8 @@ export interface BodyParams {
   mannequin?: boolean;
 }
 
-/** (a small woman from South-East Asia is 1.48 m, a tall man from anywhere 1.98 m) */
-export const HEIGHT = { min: 148, max: 198 } as const;
+/** (a small woman from South-East Asia is 1.44 m, a tall man from anywhere 1.98 m: few are held at either end) */
+export const HEIGHT = { min: 144, max: 198 } as const;
 
 /** A tiny, fast random number generator: the same seed always gives the same numbers. */
 export function rng(seed: number): () => number {

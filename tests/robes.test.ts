@@ -8,7 +8,7 @@ import type { BodyParams } from "../src/engine/character/params";
 import type { Cloak } from "../src/engine/character/people/cloak";
 import { PeopleKit } from "../src/engine/character/people/kit";
 import { personFor, type DressName } from "../src/engine/character/people/look";
-import { playerBody } from "../src/engine/character/people/player";
+import { PLAYER_SEED, playerBody } from "../src/engine/character/people/player";
 import { standKit } from "../src/engine/character/people/stand";
 import { readUnrealPack } from "../src/engine/character/unrealPack";
 import { jumpSet, takeOff } from "../src/engine/motion/Jumps";
@@ -136,7 +136,7 @@ function lumps({ p, drape: { cols, n, down } }: Cloak): number {
 describe("a robe hangs", () => {
   it("with every point on the net facing out, as it does at rest", async () => {
     for (const me of [true, false]) {
-      const { c } = await robed(playerBody("dishdasha", 7, true), me);
+      const { c } = await robed(playerBody("dishdasha", PLAYER_SEED, true), me);
       for (const mesh of (c as unknown as Inside).meshes) {
         const g = mesh.geometry, H = g.attributes.aHang, F = g.attributes.aFace, N = g.attributes.normal!, P = g.attributes.position!;
         if (!H || !F) continue;
@@ -155,7 +155,7 @@ describe("a robe hangs", () => {
     }
   });
   for (const [how, clip, speed] of [["walking", WALK, 1.4], ["running", RUN, 4.2]] as const) it(`with no leg through the player's, ${how}`, async () => {
-    const { mesh, cloak, go } = await robed(playerBody("dishdasha", 7, true), true), legs = legsOf(mesh);
+    const { mesh, cloak, go } = await robed(playerBody("dishdasha", PLAYER_SEED, true), true), legs = legsOf(mesh);
     expect(legs.length).toBeGreaterThan(100);
     // (from the first step on)
     let k = 0, most = 0, out = 0;
@@ -167,7 +167,7 @@ describe("a robe hangs", () => {
   }, 60000);
 
   it("with no leg out of it in a running jump, nor out of anyone's at a run", async () => {
-    const { c, mesh, cloak, go } = await robed(playerBody("dishdasha", 7, true), true);
+    const { c, mesh, cloak, go } = await robed(playerBody("dishdasha", PLAYER_SEED, true), true);
     go(RUN, 4.2, 60);
     let k = 0, out = 0;
     const look = () => { if (k++ % 2 === 0) out += outside(mesh, cloak); };
@@ -189,7 +189,7 @@ describe("a robe hangs", () => {
   it("over the leg that reaches out in a sprinting jump, off either foot and at any frame rate", async () => {
     const SPRINT = "M_Neutral_Sprint_Loop_F", clips = (await load()).clips;
     for (const [foot, hz] of [[0, 60], [1, 60], [1, 15], [1, 240]] as const) {
-      const { c, mesh, cloak } = await robed(playerBody("dishdasha", 7, true), true), v = c.speedOf(SPRINT), start = takeOff(jumpSet(clips, c.root)!, v / c.scale, foot);
+      const { c, mesh, cloak } = await robed(playerBody("dishdasha", PLAYER_SEED, true), true), v = c.speedOf(SPRINT), start = takeOff(jumpSet(clips, c.root)!, v / c.scale, foot);
       expect(clips.has(start.name)).toBe(true);
       const joint = (n: string) => mesh.skeleton.bones.find(b => b.name === n)!.matrixWorld.elements;
       let z = 0, out = 0, reaching = 0, seen = 0;
@@ -214,7 +214,7 @@ describe("a robe hangs", () => {
   it("over that leg even when the game stutters in the middle of the jump", async () => {
     const SPRINT = "M_Neutral_Sprint_Loop_F", clips = (await load()).clips;
     for (const gap of [10, 14, 18]) {
-      const { c, mesh, cloak } = await robed(playerBody("dishdasha", 7, true), true), v = c.speedOf(SPRINT), start = takeOff(jumpSet(clips, c.root)!, v / c.scale, 1);
+      const { c, mesh, cloak } = await robed(playerBody("dishdasha", PLAYER_SEED, true), true), v = c.speedOf(SPRINT), start = takeOff(jumpSet(clips, c.root)!, v / c.scale, 1);
       let z = 0;
       const tick = (y: number, drawn: boolean) => { z += v / 60; c.root.position.set(0, y, z); c.update(1 / 60); c.root.updateMatrixWorld(true); if (drawn) mesh.skeleton.update(); };
       for (let i = 0; i < 72; i++) { c.play(SPRINT, 0); tick(0, true); }
@@ -225,7 +225,7 @@ describe("a robe hangs", () => {
       expect(lumps(cloak), `${gap} frames missed`).toBeLessThan(30);
     }
     // (and in a walk, one long frame after another, it still hangs to the ankles)
-    const { c, mesh, cloak } = await robed(playerBody("dishdasha", 7, true), true), { cols, rows } = cloak.drape;
+    const { c, mesh, cloak } = await robed(playerBody("dishdasha", PLAYER_SEED, true), true), { cols, rows } = cloak.drape;
     for (let i = 1; i <= 50 + 16 * 12; i++) {
       c.playPaced(WALK, 1.4, 0);
       c.root.position.z = (i * 1.4) / 60;
@@ -241,7 +241,7 @@ describe("a robe hangs", () => {
 
   it("over the knees and down the shins of somebody crouching, not in a lump on their knees", async () => {
     for (const hz of [60, 15, 240]) {
-      const { c, mesh, cloak } = await robed(playerBody("dishdasha", 7, true), true);
+      const { c, mesh, cloak } = await robed(playerBody("dishdasha", PLAYER_SEED, true), true);
       const go = (clip: string, secs: number) => { for (let i = 0; i < secs * hz; i++) { c.play(clip, 0.2); c.update(1 / hz); c.root.updateMatrixWorld(true); mesh.skeleton.update(); } };
       go("M_Neutral_Stand_Idle_Loop", 1);
       go("M_Neutral_Transition_Stand_to_Crouch", 2.4);
@@ -253,7 +253,7 @@ describe("a robe hangs", () => {
   }, 60000);
 
   it("and it moves: the hem swings with the stride, reaching past the back foot's heel and coming back", async () => {
-    const { cloak, go } = await robed(playerBody("dishdasha", 7, true), true), { cols, rows } = cloak.drape, backs: number[] = [];
+    const { cloak, go } = await robed(playerBody("dishdasha", PLAYER_SEED, true), true), { cols, rows } = cloak.drape, backs: number[] = [];
     const back = () => { let z = Infinity; for (let q = 0; q < cols; q++) z = Math.min(z, cloak.p[((rows - 1) * cols + q) * 3 + 2]!); backs.push(z); };
     go(WALK, 1.4, 60);
     go(WALK, 1.4, 70, back);
@@ -270,7 +270,7 @@ describe("a robe hangs", () => {
   it("and falls back to the ankles after a run, for everyone and at any frame rate: never left turned up over itself", async () => {
     const IDLE = "M_Neutral_Stand_Idle_Loop";
     for (const [dress, hz] of [["me", 60], ["me", 30], ["dishdasha", 60], ["abaya", 30]] as const) {
-      const { c, mesh, cloak } = await robed(dress === "me" ? playerBody("dishdasha", 7, true) : personFor(3, { place: "street", dress }), dress === "me"), { cols, rows, hem } = cloak.drape;
+      const { c, mesh, cloak } = await robed(dress === "me" ? playerBody("dishdasha", PLAYER_SEED, true) : personFor(3, { place: "street", dress }), dress === "me"), { cols, rows, hem } = cloak.drape;
       let z = 0, folded = 0;
       const go = (clip: string, speed: number, secs: number) => {
         for (let i = 0; i < secs * hz; i++) {
@@ -299,7 +299,7 @@ describe("a robe hangs", () => {
   it("and is the right side out after a run, whenever they stop and however long the frames are", async () => {
     // (turned up below the knees all the way round, it stayed so: the hem's ring held it)
     for (const me of [true, false]) {
-      const { cloak, go } = await robed(me ? playerBody("dishdasha", 7, true) : personFor(3, { place: "street", dress: "abaya" }), me), { cols, rows } = cloak.drape;
+      const { cloak, go } = await robed(me ? playerBody("dishdasha", PLAYER_SEED, true) : personFor(3, { place: "street", dress: "abaya" }), me), { cols, rows } = cloak.drape;
       for (const [clip, speed, secs, dt] of [[SPRINT, 6.5, 1.6, 1 / 60], [SPRINT, 6.5, 2.1, 1 / 30], [RUN, 4.2, 1.5, 1 / 120], [RUN, 3.8, 2.3, 1 / 20], [RUN, 4.6, 1.3, 1 / 60], [SPRINT, 6.5, 1.9, 1 / 120], [RUN, 3.7, 2, 1 / 60]] as const) {
         go(clip, speed, Math.round(secs / dt), undefined, dt);
         go("M_Neutral_Stand_Idle_Loop", 0, Math.round(1.5 / dt), undefined, dt);
@@ -311,7 +311,7 @@ describe("a robe hangs", () => {
   }, 60000);
 
   it("is worked out about sixty times a second at most, and drawn between, with no leg through it there either", async () => {
-    const { mesh, cloak, go } = await robed(playerBody("dishdasha", 7, true), true), legs = legsOf(mesh), work = cloak as unknown as { go(...a: number[]): void };
+    const { mesh, cloak, go } = await robed(playerBody("dishdasha", PLAYER_SEED, true), true), legs = legsOf(mesh), work = cloak as unknown as { go(...a: number[]): void };
     let steps = 0, frames = 0, most = 0, out = 0, k = 0;
     const one = work.go;
     work.go = function (...a) { steps++; one.apply(this, a); };
@@ -361,7 +361,7 @@ describe("a robe hangs", () => {
   }, 60000);
 
   it("lies along the thighs of somebody sitting", async () => {
-    const { mesh, cloak, go } = await robed(playerBody("dishdasha", 7, true), true), bones = mesh.skeleton.bones, { cols, rows, top, hem } = cloak.drape;
+    const { mesh, cloak, go } = await robed(playerBody("dishdasha", PLAYER_SEED, true), true), bones = mesh.skeleton.bones, { cols, rows, top, hem } = cloak.drape;
     go(BENCH, 0, 120);
     const knee = new THREE.Vector3().setFromMatrixPosition(bones.find(b => b.name === "calf_l")!.matrixWorld).applyMatrix4(mesh.matrixWorld.clone().invert());
     // the front of the robe at the height of the knee, as it was cut: near the knee, not hanging through the seat
@@ -372,7 +372,7 @@ describe("a robe hangs", () => {
   }, 60000);
 
   it("starts afresh when they're put somewhere else, instead of being dragged there", async () => {
-    const { c, mesh, cloak, go } = await robed(playerBody("dishdasha", 7, true), true);
+    const { c, mesh, cloak, go } = await robed(playerBody("dishdasha", PLAYER_SEED, true), true);
     go(WALK, 1.4, 60);
     c.root.position.set(400, 3, -250);
     c.update(1 / 60);

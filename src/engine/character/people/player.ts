@@ -1,36 +1,112 @@
 import { devOption } from "../../core/dev";
+import { options, type Options } from "../../core/options";
 import { fromSeed, type BodyParams } from "../params";
-import { DRESSES, personFor, type DressName } from "./look";
+import { DRESSES, type Dress } from "./dresses";
+import { personFor, personWith, type BeardKind, type DressName, type Fixed } from "./look";
 
 /**
  * What the player's own body is: a person of Kuwait in any of the kit's dresses (look.ts), or Epic's
- * orange mannequin. A man in a white dishdasha, ghutra and agal, as PLAYER_WEARS says; `?player=suit`
- * (or any other dress's name, or `mannequin`) tries another, and `player.apply(playerBody("dishdasha", seed, true))` changes it
- * while playing. Another seed is another face, beard and colours.
+ * orange mannequin. A Kuwaiti man of about thirty in a white dishdasha, ghutra and agal, described by
+ * hand as the people with names are (HERO), with a watch, a pen in his pocket and his phone in the side
+ * seam; the wardrobe in the menu (the `you.` options) changes what he wears, `?player=suit` (or any other
+ * dress's name, or `mannequin`) tries another, and `player.apply(playerBody(...))` changes it while playing.
+ * Another seed is somebody else altogether.
  */
 export type PlayerWears = "mannequin" | DressName;
 
 export const PLAYER_WEARS: PlayerWears = "dishdasha";
-/** Who the player is until they pick someone else (a seed, as everyone out has): about thirty, with a trimmed beard. */
+/** Who the player is until they pick someone else (a seed, as everyone out has). */
 export const PLAYER_SEED = 1459;
 
 export const isDress = (s: string | null): s is DressName => !!s && Object.hasOwn(DRESSES, s);
 
+/** what the menu's wardrobe offers: the dishdasha (what's on the head is its own choice) and everyday clothes */
+export const OUTFITS = ["dishdasha", "shirt", "polo", "teeJeans", "office", "suit", "sweater", "sport"] as const;
+export type Outfit = (typeof OUTFITS)[number];
+export const HEADS = ["ghutra", "shemagh", "cap", "bare"] as const;
+export const DRAPES = ["classic", "back", "over", "peak"] as const;
+/** a dishdasha's colours: white for the summer; cream, grey, navy, brown and olive for the cooler months */
+export const ROBES = { white: "#f0efec", cream: "#ddd6c4", grey: "#8d9093", navy: "#262c40", brown: "#5c4838", olive: "#4b5046" } as const;
+export const SHOES = ["own", "sandals", "shoes", "trainers"] as const;
+export const BEARDS = ["trimmed", "full", "tache", "goatee", "stubble", "none"] as const satisfies readonly BeardKind[];
+export const EYEWEAR = ["none", "glasses", "shades"] as const;
+
+/** how the player has himself, beyond the dress: everything the wardrobe sets */
+export interface PlayerStyle {
+  head?: (typeof HEADS)[number];
+  drape?: (typeof DRAPES)[number];
+  colour?: keyof typeof ROBES;
+  /** which of an everyday outfit's sets of colours, from 0 */
+  set?: number;
+  shoes?: (typeof SHOES)[number];
+  watch?: boolean;
+  beard?: BeardKind;
+  eyewear?: (typeof EYEWEAR)[number];
+}
+
 /** the setting, or what the address asks for */
-export function playerWears(search = typeof location === "undefined" ? "" : location.search): PlayerWears {
+export function playerWears(search = typeof location === "undefined" ? "" : location.search, o: Options = options): PlayerWears {
   const asked = devOption("player", search);
-  return asked === "mannequin" || isDress(asked) ? asked : PLAYER_WEARS;
+  if (asked === "mannequin" || isDress(asked)) return asked;
+  const wears = o.get("you.wears");
+  return wears === "dishdasha" ? ({ ghutra: "dishdasha", shemagh: "dishdashaShemagh", cap: "dishdashaCap", bare: "dishdashaBare" } as const)[o.get("you.head")] : wears;
+}
+/** what the wardrobe says besides */
+export function playerStyle(o: Options = options): PlayerStyle {
+  return { head: o.get("you.head"), drape: o.get("you.drape"), colour: o.get("you.colour"), set: Number(o.get("you.set")) - 1, shoes: o.get("you.shoes"), watch: o.get("you.watch"), beard: o.get("you.beard"), eyewear: o.get("you.eyewear") };
+}
+
+/**
+ * The player, as he's described: thirty-one, a strong jaw and a level brow, a little uneven as faces are,
+ * olive skin, dark brown eyes, black hair and a trimmed beard.
+ */
+export const HERO: Fixed = {
+  face: { jaw: 0.9, brow: 0.55, chin: 0.45, nose: 0.4, eyes: 0.2, cheeks: 0.3, askewBrow: 0.18, askewMouth: -0.12, squint: 0.15, press: 0.2 },
+  tile: 0, skin: [0.4, 0.7], eyes: "brown", hairColour: "#1f1b19", grey: 0, hair: "hair_fade|hair_crop", beard: "trimmed", glasses: "none",
+};
+const HERO_YEARS = 31;
+
+/** what goes on the feet: its colours, its piece */
+const FEET = { sandals: ["shoe #3a2416", "sandals_m"], shoes: ["shoe #15120f", "oxford_m|shoes_m"], trainers: ["shoe #e6e6e4/#d5d2ca", "sneakers_m"] } as const;
+const CLOTHS = { ghutra: "head #ebeae7 ; gear #1c1c1e", shemagh: "head #e8e5e0/#98161e:shemagh ; gear #1c1c1e", cap: "head #e9e7e2", bare: "" } as const;
+const DRAPED = { classic: "ghutra", back: "ghutra_back|ghutra", over: "ghutra_over|ghutra", peak: "ghutra_peak|ghutra" } as const;
+const SHOD = ["sandals", "shoes", "sneakers", "oxford", "monk", "slides", "boots"] as const;
+
+/** what's laid over the hero for a dress and a style: the colours, what's on the head and the feet, what's carried */
+function dressed(wears: DressName, s: PlayerStyle): Fixed {
+  const d: Dress = DRESSES[wears], robe = /^dishdasha/.test(wears), shoes = s.shoes ?? "own";
+  const out: Fixed & { wears: string[]; not: string[] } = { ...HERO, beard: s.beard ?? HERO.beard, glasses: s.eyewear ?? "none", wears: [], not: ["backpack", "lanyard", "misbaha", "ring", "shades_up", "watch", "pen", "phone"] };
+  if (robe) {
+    const head = wears === "dishdasha" ? "ghutra" : wears === "dishdashaShemagh" ? "shemagh" : wears === "dishdashaCap" ? "cap" : "bare";
+    const feet = FEET[shoes === "own" ? "sandals" : shoes];
+    out.way = [`top ${ROBES[s.colour ?? "white"]}`, CLOTHS[head], feet[0]].filter(Boolean).join(" ; ");
+    out.wears.push(feet[1]);
+    // (the dress's own headcloth off, his on: pushed back off the forehead, unless he says)
+    out.not.push("ghutra", "agal", "gahfiya");
+    if (head === "ghutra" || head === "shemagh") out.wears.push(DRAPED[s.drape ?? "back"], "agal");
+    else if (head === "cap") out.wears.push("gahfiya");
+    out.wears.push("pen");
+  } else {
+    const way = d.ways[(((s.set ?? 0) % d.ways.length) + d.ways.length) % d.ways.length]!;
+    out.way = shoes === "own" ? way : `${way.split(";").filter(e => !/^\s*shoe\b/.test(e)).join(";")} ; ${FEET[shoes][0]}`;
+    if (shoes !== "own") { out.not.push(...SHOD); out.wears.push(FEET[shoes][1]); }
+  }
+  if (s.watch ?? true) out.wears.push("watch_m");
+  out.wears.push("phone");
+  return out;
 }
 
 /**
  * The player's body. The mannequin has Epic's own shape (Manny is 1.80 m, average build), and so has
  * a man in clothes: reaching, climbing and getting into cars were tuned on it. Without the
- * mannequin's file (`mannequin` false) it's somebody from the seed.
+ * mannequin's file (`mannequin` false) it's somebody from the seed. The player's own seed in a man's
+ * dress is the hero, as the wardrobe has him (`style`: none said, as he comes).
  */
-export function playerBody(wears: PlayerWears, seed: number, mannequin: boolean): BodyParams {
-  const plain = { weight: 0, muscle: 0.3, shoulders: 0, legs: 0, arms: 0, head: 0 };
+export function playerBody(wears: PlayerWears, seed: number, mannequin: boolean, style: PlayerStyle = {}): BodyParams {
+  const plain = { weight: 0, muscle: 0.3, shoulders: 0, legs: 0, arms: 0, head: 0, belly: 0, frame: 0, aged: 0 };
   if (wears !== "mannequin") {
-    const p = personFor(seed, { dress: wears });
+    const hero = seed === PLAYER_SEED && DRESSES[wears].sex === "male";
+    const p = hero ? personWith(seed, { dress: wears, group: "gulf", years: HERO_YEARS }, dressed(wears, style)) : personFor(seed, { dress: wears });
     return { ...p, ...plain, height: p.sex === "male" ? 180 : 170 };
   }
   return mannequin ? { ...fromSeed(seed), mannequin: true, sex: "male", height: 180, ...plain } : fromSeed(seed);

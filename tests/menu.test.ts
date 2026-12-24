@@ -40,7 +40,7 @@ describe("the menu's tabs", () => {
     const own: Row = { kind: "switch", id: "graphics.new", label: "New", about: "Added by someone else.", get: () => false, set: () => {} };
     const { p, pages } = setup({ more: [own] });
     p.goTo("settings");
-    expect(p.tab.entries.map(e => e.title)).toEqual(["Graphics", "Display", "Sound", "Controls", "Gameplay", "World", "Accessibility"]);
+    expect(p.tab.entries.map(e => e.title)).toEqual(["Graphics", "Display", "Sound", "Controls", "Gameplay", "Wardrobe", "World", "Accessibility"]);
     p.tab.entries.forEach((e, i) => expect(e.rows!.map(r => r.id)).toEqual([...pages[i]!.rows.map(r => r.id), "reset", "resetAll", "restart"]));
     expect(p.tab.entries[0]!.rows!.map(r => r.id)).toContain("graphics.new");
     for (const t of p.tabs) if (t.id !== "controls" && t.id !== "credits") for (const e of t.entries) expect((typeof e.about === "function" ? e.about() : e.about)?.length, e.id).toBeGreaterThan(10);
