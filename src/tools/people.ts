@@ -37,6 +37,7 @@ import { lit } from "../world/env/shared";
  *   &lod=0|1|2                     a level of detail (else by distance)
  *   &phone=1                       as a phone draws them: never with the close-up shader (with &lod=1, its finest level of detail)
  *   &feet=0                        without the shade under their feet
+ *   &edges=1                       hair's strands' edges by a share of a pixel's samples (off in the game: see PersonMaterial.softEdges)
  *   &face=blink,jaw,smile,gazeX,gazeY   their faces moved: lids 0 … 1 shut, jaw 0 … 1 open, smile 0 … 1, eyes turned (radians: + their left, + up)
  *   &az=30&el=8&dist=4&look=1.5    the camera: round, up, how far, what height it looks at (dist 0: fits them all)
  *   &sheet=6                       everyone's portrait instead, six in a row: each looked at by themselves, near (with az, el, dist
@@ -53,6 +54,7 @@ const num = (k: string, d: number) => Number(q.get(k) ?? d);
 const rad = THREE.MathUtils.degToRad, UP = new THREE.Vector3(0, 1, 0);
 const studio = q.get("light") === "studio";
 if (q.get("phone") === "1") PersonMaterial.closeUps = false;
+if (q.get("edges") === "1") PersonMaterial.softEdges = true;
 
 const renderer = new THREE.WebGLRenderer({ antialias: q.get("aa") !== "0", preserveDrawingBuffer: true });
 renderer.setPixelRatio(num("px", 1));
