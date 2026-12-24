@@ -348,38 +348,110 @@ class Wardrobe:
         near = (np.abs(p[:, 1] - y) < 0.03) & (np.abs(np.abs(p[:, 0]) - 0.033) < 0.035) & (p[:, 2] > 0.05)
         return [o.faces[i] for i in np.nonzero(near)[0]]
 
+    def teeth(self, dm):
+        """the teeth that show, each as a face and the edge it bites with: which of MakeHuman's points they are, and the faces"""
+        t = mh.Clothes(self.system("teeth", "teeth_base", "teeth_base.mhclo"))
+        v = t.fit(dm)
+        lab = components(len(v), [[q[0] for q in f] for f in t.faces])
+        ids, F = [], []
+        sets = [np.nonzero(lab == k)[0] for k in np.unique(lab)]
+        sets = [q for q in sets if len(q) < 100]  # (the rest is gums and a tongue)
+        bite = np.median(np.concatenate([v[q] for q in sets])[:, 1])
+        front = max(v[q].mean(0)[2] for q in sets)
+        for q in sets:
+            p, mid = v[q], v[q].mean(0)
+            if mid[2] < front - 0.17:
+                continue  # (molars)
+            up = 1 if mid[1] > bite else -1
+            out = mid * [1, 0, 1] - [0, 0, front - 0.36]
+            out /= np.linalg.norm(out)
+            along = np.cross([0, 1, 0], out)
+            size = lambda k: (p - mid) @ k / np.abs((p - mid) @ k).max()
+            o, a, y = size(out), size(along), size(np.array([0, up, 0.0]))
+            n = len(ids)
+            ids += [q[np.argmax(o * io + a * ia + y * iy)] for io, ia, iy in ((0.7, -1, 1), (0.7, 1, 1), (0.9, 1, -1), (0.9, -1, -1), (-0.8, 1, -1), (-0.8, -1, -1))]
+            F += [[n + k for k in (g if up > 0 else g[::-1])] for g in ((0, 3, 2, 1), (3, 5, 4, 2))]
+        # (outward: turned over if they came out the other way)
+        w = v[ids]
+        n = np.cross(w[F[0][1]] - w[F[0][0]], w[F[0][3]] - w[F[0][0]])
+        if n[2] < 0:
+            F = [q[::-1] for q in F]
+        return t, np.array(ids), F
+
     def eyes(self, sex):
         """the eyeballs; and, for whoever is near enough to be seen talking, the dark inside of the mouth and the teeth"""
         fig, base = self.figs[sex], self.base
-        c, t = mh.Clothes(self.system("eyes", "low-poly", "low-poly.mhclo")), mh.Clothes(self.system("teeth", "teeth_base", "teeth_base.mhclo"))
-        hole = []
+        c = mh.Clothes(self.system("eyes", "low-poly", "low-poly.mhclo"))
+        t, bite, tooth = self.teeth(fig.body_dm)
+        up = np.repeat(t.fit(fig.body_dm)[bite][:, 1].reshape(-1, 6).mean(1) > t.fit(fig.body_dm)[bite][:, 1].mean(), 6)
+        hole, outside = [], []
         for q in base.group_faces("body"):
             uv = base.vt[[x[1] for x in q]] * [1, -1] + [0, 1]
-            if uv[:, 0].min() > 0.75 and uv[:, 1].min() > 0.855:
+            if uv[:, 0].min() > 0.75 and uv[:, 1].min() > 0.855 and np.abs(fig.body_dm[[x[0] for x in q], 0]).max() < 1:
                 hole.append([x[0] for x in q])
+            else:
+                outside.append([x[0] for x in q])
         ids = np.unique(np.concatenate(hole))
         hole = [np.searchsorted(ids, q) for q in hole]
+        # its roof goes up behind the lip and its floor down, clear of the teeth, or thinned it would lie across them
+        v = fig.body_dm[ids] * fig.st.scale + fig.st.shift
+        ends, n_ = np.unique(np.sort(np.array([[q[k], q[k - 1]] for q in hole for k in range(len(q))]), 1), axis=0, return_counts=True)
+        rim = np.unique(ends[n_ == 1])
+        lip = v[rim][:, 1].mean()
+        clear = np.stack([0 * v[:, 0], np.where(v[:, 1] > lip, 0.010, -0.004), 0 * v[:, 0]], 1) * (v[:, 2] > v[:, 2].max() - 0.035)[:, None]
+        clear[rim] = 0
         def fit(dm, st):
             # (the teeth a little back from the lips and slighter, or they come through a shut mouth's corners)
-            v = [x * st.scale + st.shift for x in (c.fit(dm), t.fit(dm), dm[ids])]
+            v = [x * st.scale + st.shift for x in (c.fit(dm), t.fit(dm)[bite], dm[ids])]
             mid = v[1].mean(0)
-            v[1] = mid + (v[1] - mid) * [0.88, 0.94, 0.92] - [0, 0, 0.0035]
+            v[1] = mid + (v[1] - mid) * [0.82, 0.94, 0.92] - [0, 0.0042, 0.0050]
+            v[1][up, 1] -= 0.0028  # (the upper row shows a little under its lip, and closes in front of the lower)
+            v[2] = v[2] + clear
             return np.concatenate(v)
         ne = len(c.fit(fig.body_dm))
-        nt = ne + len(t.fit(fig.body_dm))
+        nt = ne + len(bite)
         stand = fit(fig.body_dm, fig.st)
+        # behind the face, by more than another face's thinner lips and cheeks could bring it through
+        face = lambda dm, st: dm * st.scale + st.shift
+        at0 = face(fig.body_dm, fig.st)
+        outside = [q for q in outside if at0[q].min(0)[1] > stand[ne:].min(0)[1] - 0.06 and at0[q].max(0)[1] < stand[ne:].max(0)[1] + 0.05 and at0[q].mean(0)[2] > 0.02]
+        T = np.concatenate([[[q[0], q[k], q[k + 1]] for k in range(1, len(q) - 1)] for q in outside])
+        before = parts.tree(at0, T)
+        sunk = np.setdiff1d(np.arange(nt, len(stand)), nt + rim)
+        for _ in range(4):
+            for i in np.concatenate([np.arange(ne, nt), sunk]):
+                q, m, _k, far = before.find_nearest(stand[i].tolist())
+                q, m = np.array(q), np.array(m)
+                deep = -(stand[i] - q) @ m
+                want = 0.0028 if i < nt else 0.0050
+                if deep < want and far < 0.015:
+                    stand[i] -= (want - deep) * (m * 0.6 + np.array([0, 0, 0.4]))
+        # and it goes where the skin in front of it goes, whatever the face
+        skin_ = np.unique(T)
+        lie = np.zeros((len(stand) - ne, len(skin_)))
+        for i, q in enumerate(stand[ne:]):
+            d = np.linalg.norm(at0[skin_] - q, axis=1)
+            lie[i] = np.exp(-((d / max(0.006, d.min() * 1.1)) ** 2))
+        lie /= lie.sum(1, keepdims=True)
+        base_fit, own = fit(fig.body_dm, fig.st), nt + rim
+        def follow(dm, st):
+            v, to = fit(dm, st), stand.copy()
+            to[:ne] = v[:ne]
+            to[ne:] += lie @ (face(dm, st) - at0)[skin_]
+            to[own] = v[own]
+            return to
         w = np.zeros((len(stand), len(fig.skel.names)))
         w[:, fig.bone("Head")] = 1
         r = fig.st.rest(stand, w)
-        mv = {k: s["st"].rest(fit(s["dm"], s["st"]), w) - r for k, s in fig.shape.items()}
+        mv = {k: s["st"].rest(follow(s["dm"], s["st"]), w) - r for k, s in fig.shape.items()}
         mv.update({k: mv[k] * 0 for k in figure.BELOW_NECK})
         # (the photograph has two eyes, both alike: one picture for both, with the pupil in its middle)
         def one(f):
             uv = c.vt[[q[1] for q in f]] * [1, -1] + [0, 1]
             return (uv - EYES[0 if uv[:, 0].mean() > 0.5 else 1]) / (2 * EYE) + 0.5
-        F = [[q[0] for q in f] for f in c.faces] + [[q[0] + ne for q in f] for f in t.faces] + [[int(i) + nt for i in q] for q in hole]
+        F = [[q[0] for q in f] for f in c.faces] + [[q + ne for q in f] for f in tooth] + [[int(i) + nt for i in q] for q in hole]
         # (teeth are as white as the eyes, the mouth as dark as their pupils)
-        U = [one(f) for f in c.faces] + [np.tile([[0.80, 0.5]], (len(f), 1)) for f in t.faces] + [np.tile([[0.5, 0.5]], (len(q), 1)) for q in hole]
+        U = [one(f) for f in c.faces] + [np.tile([[0.95, 0.5]], (4, 1)) for f in tooth] + [np.tile([[0.5, 0.5]], (len(q), 1)) for q in hole]
         P = Part(f"eyes_{sex}", sex, r, F, U, w, RAW, "eyes", pose=rig.skin(r, w, fig.easy_mats), moves=mv)
         ball, teeth = P.src < ne, (P.src >= ne) & (P.src < nt)
         # kept inside the lids, which it would come through between one corner of its own and the next
@@ -393,10 +465,8 @@ class Wardrobe:
         P.p = fig.st.rest(P.pose, P.W, fig.easy_mats)
         P.set_normals(P.shade(P.tris), fig.easy_mats)
         whole = P.tris
-        near = []
-        for on, few in ((teeth, 130), (P.src >= nt, 90)):
-            P.tris = whole[on[whole[:, 0]]]
-            near.append(parts.simplify(P.pose, P.tris, P.shade(P.tris), few, 1.0, None, (0.1, 0.1, 0.1)))
+        P.tris = whole[(P.src >= nt)[whole[:, 0]]]
+        near = [whole[teeth[whole[:, 0]]], parts.simplify(P.pose, P.tris, P.shade(P.tris), 90, 1.0, None, (0.1, 0.1, 0.1))]
         self.say("    teeth and mouth:", [len(x) for x in near])
         P.tris = whole[ball[whole[:, 0]]]
         P.thin((260, 100, 24), errors=(0.01, 0.2, 0.9))
@@ -405,11 +475,15 @@ class Wardrobe:
         P.faces12 = []
         for h in faces.heads(fig):
             v = h["st"]
-            P.faces12.append((v.rest(fit(h["dm"], v), w) - h["by"] - r)[P.src])
-        go = [fit(v["dm"], v["st"]) - stand for v in (fig.variant(fig.human(extra=x)) for x in faces.MIMES)]
+            P.faces12.append((v.rest(follow(h["dm"], v), w) - h["by"] - r)[P.src])
+        go = [fit(v["dm"], v["st"]) - base_fit for v in (fig.variant(fig.human(extra=x)) for x in faces.MIMES)]
         P.mime = faces.mimes(stand, go, self.eye_middles(sex, True), self.hinge(sex))
         P.mime[:ne] = [0, 0, 0, 1]
         P.mime[ne:, [0, 2]] = 0
+        # (each row of teeth is of a piece: the upper one stays, the lower goes with the jaw)
+        low = np.zeros(len(P.mime), bool)
+        low[ne:nt] = P.mime[ne:nt, 1] > 0.3
+        P.mime[ne:nt, 1] = np.where(low[ne:nt], P.mime[low, 1].mean(), 0)
         P.mime = P.mime[P.src]
         im = bake.load(self.system("eyes", "materials", "brown_eye.png"))
         n, (u, v) = im.shape[0], EYES[0]
@@ -666,6 +740,11 @@ class Wardrobe:
             M = cloth.neighbours(len(o), f)
         rest = fig.st.rest(o, W, fig.easy_mats)
         mv = {k: cloth.smooth(m, M, 8, 0.6) for k, m in zip(fig.shape, mv)}
+        if sex == "m" and "frame" in mv:
+            # (broad or narrow shoulders don't reach the skirt under them: it hangs over the same hips and trousers)
+            arm = W[:, [i for i, n in enumerate(fig.skel.names) if n.startswith(("upperarm", "lowerarm", "hand"))]].sum(1)
+            t_ = np.clip((o[:, 1] - 0.85) / 0.30, 0, 1)
+            mv["frame"] = mv["frame"] * np.maximum(0.1 + 0.9 * t_ * t_ * (3 - 2 * t_), np.clip(arm * 1.5, 0, 1))[:, None]
         # (moves are given as it stands easy: turned back to rest with each point's own matrix)
         A = np.linalg.inv(np.einsum("nb,bij->nij", W, fig.easy_mats[:, :3, :3]))
         mv = {k: np.einsum("nij,nj->ni", A, m) for k, m in mv.items()}

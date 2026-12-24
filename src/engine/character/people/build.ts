@@ -330,11 +330,11 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   // which face: the face's part of the picture is moved to theirs
   const t0 = kit.header.tiles[`face_${f.sex}0`]!, t1 = kit.header.tiles[`face_${f.sex}${f.face}`] ?? t0;
   const du = Math.round((t1[0] - t0[0]) * 65535), dv = Math.round((t1[1] - t0[1]) * 65535);
-  const cloth = f.parts.some(q => q === "ghutra" || q === "niqab" || q.startsWith("hijab"));
+  const cloth = f.parts.some(q => q.startsWith("ghutra") || q === "niqab" || q.startsWith("hijab"));
   // (a scarf wrapped under the chin lies out in front of the lips, and hides none of them)
   const mouth = mouthOf(pieces[1]!);
   let scarves = 0;
-  for (const q of ["hijab_a", "underscarf", "hijab_b", "ghutra"]) if (f.parts.includes(q)) scarves |= 1 << (kit.header.covers?.[q] ?? 31);
+  for (const q of f.parts) if (q.startsWith("ghutra") || q.startsWith("hijab") || q === "underscarf" || q === "shayla") scarves |= 1 << (kit.header.covers?.[q] ?? 31);
   const robed = f.parts.some(q => ROBES.includes(q));
   let at = 0;
   pieces.forEach((p, k) => {

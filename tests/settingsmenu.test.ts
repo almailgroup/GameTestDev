@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OPTION_NAMES, Options } from "../src/engine/core/options";
 import type { GraphicsEngine, GraphicsValues } from "../src/playground/ui/engine";
 import { buildPages, clock, hzText, resetPage, restartWatch, stepRow, type MenuFacts, type PickRow } from "../src/playground/ui/settingsModel";
+import { kitHas } from "../src/engine/character/people/look";
 import { ringsFor, RINGS } from "../src/world/real/ring";
 
 /** a picture that can be set in every way (what the frame pipeline brings), or only its quality */
@@ -142,4 +143,26 @@ it("the view distances grow, the device's own among them", () => {
   expect(far).toEqual([...far].sort((a, b) => a - b));
   expect(ringsFor("near")).toBe(RINGS.phone);
   expect(ringsFor("far")).toBe(RINGS.desktop);
+});
+
+describe("the wardrobe", () => {
+  it("shows a dishdasha's rows with a dishdasha and an outfit's with an outfit; the drape and the watch once the kit has them", () => {
+    const { opts, seen, row } = setup(), ids = () => seen().map(r => r.id).filter(id => id.startsWith("you."));
+    kitHas(() => false);
+    expect(ids()).toEqual(["you.wears", "you.head", "you.colour", "you.shoes", "you.beard", "you.eyewear"]);
+    kitHas(n => n === "ghutra_back" || n === "watch_m");
+    expect(ids()).toEqual(["you.wears", "you.head", "you.drape", "you.colour", "you.shoes", "you.beard", "you.eyewear", "you.watch"]);
+    opts.set("you.head", "cap");
+    expect(ids()).not.toContain("you.drape");
+    opts.set("you.wears", "polo");
+    expect(ids()).toEqual(["you.wears", "you.set", "you.shoes", "you.beard", "you.eyewear", "you.watch"]);
+    // every choice offered is one the option takes, and is kept
+    for (const id of ["you.wears", "you.head", "you.drape", "you.colour", "you.set", "you.shoes", "you.beard", "you.eyewear"] as const) {
+      const r = row(id);
+      if (r.kind !== "choice") throw new Error(id);
+      for (const c of r.choices()) { r.set(c.value); expect(opts.get(id), `${id} ${c.value}`).toBe(c.value); }
+      expect(r.choices().length).toBeGreaterThan(2);
+    }
+    kitHas(null);
+  });
 });

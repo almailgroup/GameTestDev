@@ -78,6 +78,7 @@ const PAGE_ABOUT: Record<string, string> = {
   sound: "What you hear, and how loud.",
   controls: "How the mouse, the sticks and your fingers steer the view and the wheel.",
   gameplay: "What the game shows you as you play.",
+  wardrobe: "What you wear, from the headcloth to the shoes.",
   world: "The hour, the length of a day, the weather.",
   access: "What makes the game easier on the eyes and the stomach.",
 };
