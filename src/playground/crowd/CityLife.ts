@@ -554,7 +554,11 @@ export class CityLife implements Director {
         const p = w.c.root.position, dx = p.x - b.x[i]!, dz = p.z - b.z[i]!;
         if (Math.abs(dx) > 40 || Math.abs(dz) > 40) continue;
         const on = dx * s + dz * c, side = dx * c - dz * s;
-        if (on < 0 || on > far || Math.abs(side) > hw) continue;
+        if (on < 0 || on > far || Math.abs(side) > hw) {
+          // (gone by within a stride of them, fast: enough to make anybody jump)
+          if (v > 9 && Math.abs(on) < b.hl[i]! + 1 && Math.abs(side) < hw + 0.9) this.crowd.alertTo(w, b.x[i]! + s * v * 0.5, b.z[i]! + c * v * 0.5, 1.6, Math.min(1, v / 18));
+          continue;
+        }
         // (sideways, off its line)
         const to = side >= 0 ? 1 : -1;
         this.crowd.scare(w, p.x + c * to * 3.2 + s * 0.8, p.z - s * to * 3.2 + c * 0.8, p.x - c * to, p.z + s * to);

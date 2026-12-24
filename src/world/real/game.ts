@@ -557,7 +557,7 @@ export async function startReal(s: Shared): Promise<void> {
     follow.shake(Math.min(0.75, 0.3 + v * 0.05));
   };
   // your own horn and flashed headlamps: a driver dawdling ahead gets going, or moves over
-  drive.onHorn = (x, z, yaw, y) => traffic.heardHorn(x, z, yaw, y);
+  drive.onHorn = (x, z, yaw, y) => { traffic.heardHorn(x, z, yaw, y); crowd.horn(x, z, yaw); };
   drive.onFlash = (x, z, yaw, y) => traffic.sawFlash(x, z, yaw, y);
   // an SUV beside you to start with (once the vehicles' models are in)
   void modelsLoaded().then(() => drive.summon("suv"));

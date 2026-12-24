@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
-import { put, turned } from "../../engine/character/bones";
 import { Character } from "../../engine/character/Character";
 import { rng } from "../../engine/character/params";
 import { personFor, womenShare, type Place, type Where } from "../../engine/character/people/look";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
-import { face, FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
+import { FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
 import { StandPose } from "../../engine/animation/StandPose";
+import { Bearing, covered, habitOf } from "../../engine/animation/Bearing";
 import { tiltHips, uprightFor } from "../../engine/animation/Posture";
 import { Awareness, type Threat } from "../../engine/animation/Awareness";
 import { GroundClamp } from "../../engine/animation/GroundClamp";
@@ -112,9 +112,18 @@ export interface Walker {
   fidgetUntil?: number;
   /** who they are (see Persona) */
   persona: Persona;
-  /** somewhere they're watching (a fight), and how much they're looking at it now (0 … 1) */
+  /** somewhere they're watching (a fight) */
   watch?: THREE.Vector3;
-  lookK: number;
+  /** how they carry themselves: posture, arm swing, where they look, what their hands do */
+  bearing?: Bearing;
+  /** which way they faced when last posed, for how fast they're turning */
+  faced?: number;
+  /** what's just made them look up (a horn, a car gone by too close), and till when; and the time before which they aren't startled again */
+  alert?: THREE.Vector3;
+  alertTill?: number;
+  calmAt?: number;
+  /** in somebody's way on the road and hooted at: they get a move on, till then */
+  hurry?: number;
   mode: "walk" | "stand" | "lineup" | "held" | "physical" | "getup" | "hit" | "fight";
   walk: string;
   idle: string;
@@ -172,8 +181,6 @@ export interface Walker {
   clamp?: GroundClamp;
   /** a blow rocking the upper body */
   spring?: HitSpring;
-  /** where they last looked */
-  lookAt?: THREE.Vector3;
   /** the way they've been sent along (see `Crowd.go` and steer.ts), if any */
   way?: Way;
   /** being on it: seconds till they next look where they're going; which way and how fast they've settled on */
@@ -291,8 +298,7 @@ const ME = new THREE.Vector2(), TO = new THREE.Vector2(), PUSH = new THREE.Vecto
 const LONG = [40, 30] as const;
 /** somebody out of sight this far from you isn't posed at all, m */
 const UNSEEN = 5;
-const LOOK = new THREE.Vector3(), LOOK2 = new THREE.Vector3(), SIDE = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-const QB = new THREE.Quaternion(), QY = new THREE.Quaternion(), QX = new THREE.Quaternion();
+const LOOK = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
 /**
  * Who the crowd fights (the player): where they are, whether they're down, and what happens when a
@@ -644,7 +650,6 @@ export class Crowd {
     return {
       c, seed: s, mode: "walk",
       persona: who.p,
-      lookK: 0,
       walk: this.unreal(who.p.kind === "jogger" ? "Jog_Fwd_Loop" : "Walk_Loop"),
       // they all stand with the sample's idle (by motion matching); loiterers fidget now and then
       idle: this.unreal("Idle_Loop"),
@@ -827,9 +832,10 @@ export class Crowd {
     w.gaze = undefined;
     w.glance = undefined;
     w.match = undefined;
-    w.lookK = 0;
     w.skipped = w.owed = 0;
     w.manners?.reset();
+    w.bearing?.reset();
+    w.faced = w.alertTill = undefined;
     w.matching = false;
     w.ik?.release();
     c.play(w.idle, 0);
@@ -889,7 +895,7 @@ export class Crowd {
     w.ik?.undo();
     w.clamp?.undo();
     make();
-    w.ik = undefined; w.stand = undefined; w.clamp = undefined; w.spring = undefined; w.sip = undefined; w.manners = undefined;
+    w.ik = undefined; w.stand = undefined; w.clamp = undefined; w.spring = undefined; w.sip = undefined; w.manners = undefined; w.bearing = undefined;
     if (w.punch) { w.punch.undo(); w.punch.useClips(w.c, true); }
     w.matching = false;
     w.c.update(0);
@@ -1122,7 +1128,7 @@ export class Crowd {
       w.think = (d < 25 ? 0.1 : d < 60 ? 0.18 : 0.3) * (0.85 + 0.3 * Math.random());
       led.guide(w);
       if (w.mode !== "walk") { this.halt(w, cam, dt); return; }
-      const full = w.fleeing ? 3.6 : w.persona.speed * Math.sqrt(w.c.scale), end = Math.hypot(way.endX - p.x, way.endZ - p.z);
+      const full = w.fleeing ? 3.6 : w.persona.speed * Math.sqrt(w.c.scale) * ((w.hurry ?? 0) > this.time ? 1.4 : 1), end = Math.hypot(way.endX - p.x, way.endZ - p.z);
       if (w.ghost) {
         NEXT.yaw = Math.atan2(way.endX - p.x, way.endZ - p.z);
         NEXT.speed = Math.min(1, full);
@@ -1485,7 +1491,7 @@ export class Crowd {
     if (this.ground) {
       for (const w of this.people) {
         if (w.away || w.skipped) continue;
-        if (w.active || w.mode === "physical") { w.ik?.release(); w.manners?.reset(); continue; }
+        if (w.active || w.mode === "physical") { w.ik?.release(); w.manners?.reset(); w.bearing?.reset(); continue; }
         dt = w.took ?? whole;
         // a blow still rocking them
         w.spring?.apply(dt);
@@ -1504,7 +1510,7 @@ export class Crowd {
         if (far && (d2 > 90 * 90 || !w.matching || w.v < 0.2 || w.seat || w.mode === "getup")) { w.ik?.release(); continue; }
         if (!far) {
           // looking at what interests them: a fight they're watching, or you passing close
-          this.lookAround(w, dt);
+          this.lookAround(w);
           // standing about: a relaxed stance over the idle (feet together, legs straight)
           // (not over the sample's own idle: it stands naturally already)
           const still = !w.matching && !w.seat && (w.mode === "walk" || w.mode === "stand" || w.mode === "lineup") ? 1 - THREE.MathUtils.clamp(w.v / 0.3, 0, 1) : 0;
@@ -1526,6 +1532,7 @@ export class Crowd {
           const ground = far || w.ghost ? (w.flat ??= () => ({ y: at.y, normal: UP })) : this.ground;
           (w.ik ??= new FootIK(w.c)).apply(ground, 1, dt, FOOT_IK, { contact: w.c.footContact(w.contact ??= [null, null]), stride: st });
         } else w.ik?.release();
+        if (!far) this.carry(w, dt, d2);
         // and nothing through the floor
         if (!far && !w.ghost) (w.clamp ??= new GroundClamp(w.c)).apply(this.ground, dt);
         // a cup in hand: held, and sipped now and then (standing about or sitting; not walking)
@@ -1654,10 +1661,11 @@ export class Crowd {
    * Turn the head (and a little of the neck) towards what interests them: a fight they're watching,
    * or you, passing within a few metres in front of them, as much as their persona looks at people.
    */
-  private lookAround(w: Walker, dt: number): void {
-    const c = w.c, p = c.root.position;
+  private lookAround(w: Walker): void {
+    const p = w.c.root.position;
     let at: THREE.Vector3 | null = null, want = 0;
-    if (w.watch && w.mode === "stand") { at = w.watch; want = 1; }
+    if (w.alert && this.time < (w.alertTill ?? 0)) { at = w.alert; want = 1; }
+    else if (w.watch && w.mode === "stand") { at = w.watch; want = 1; }
     else if (w.mode === "walk" || w.mode === "stand" || w.mode === "lineup") {
       const dx = this.avoid.x - p.x, dz = this.avoid.z - p.z, d = Math.hypot(dx, dz);
       const ahead = (dx * Math.sin(w.heading) + dz * Math.cos(w.heading)) / Math.max(d, 1e-3);
@@ -1671,32 +1679,59 @@ export class Crowd {
         if (o) { const q = o.c.root.position; at = LOOK.set(q.x, q.y + 1.52 * o.c.scale, q.z); want = 0.7; }
       }
     }
-    w.lookK += (Math.min(1, want) - w.lookK) * (1 - Math.exp(-dt * 3));
-    if (w.lookK < 0.02) return;
-    if (at) w.lookAt = (w.lookAt ?? new THREE.Vector3()).copy(at);
-    const target = w.lookAt;
-    if (!target) return;
-    const head = c.bone("Head"), neck = c.bone("neck_01");
-    if (!head) return;
-    // how far round (from facing) and up or down the target is, within what a neck turns
-    const hp = head.getWorldPosition(LOOK2);
-    let yaw = Math.atan2(target.x - hp.x, target.z - hp.z) - w.heading;
-    yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw));
-    yaw = THREE.MathUtils.clamp(yaw, -1.2, 1.2) * w.lookK;
-    const pitch = THREE.MathUtils.clamp(-Math.atan2(target.y - hp.y, Math.hypot(target.x - hp.x, target.z - hp.z)), -0.5, 0.5) * w.lookK;
-    const turn = (b: THREE.Object3D | undefined, share: number) => {
-      if (!b?.parent) return;
-      // a turn about the world's up, then a nod about the body's side, applied in the bone's frame
-      turned(b, QB);
-      QY.setFromAxisAngle(UP, yaw * share);
-      SIDE.set(Math.cos(w.heading + yaw), 0, -Math.sin(w.heading + yaw));
-      QX.setFromAxisAngle(SIDE, pitch * share);
-      face(b, QB.premultiply(QY).premultiply(QX));
-    };
-    // (the head's place was just asked for: everything it hangs from is where it should be)
-    turn(neck, 0.35);
-    put(head);
-    turn(head, 0.65);
+    this.bearingOf(w).look(at, Math.min(1, want), w.heading);
+  }
+
+  /** How they carry themselves: made up from their seed when they're first seen near. */
+  private bearingOf(w: Walker): Bearing {
+    if (w.bearing) return w.bearing;
+    const r = rng(w.seed ^ 0x5bd1), who = w.persona, q = w.c.params;
+    return (w.bearing = new Bearing(w.c, habitOf(r, { elder: who.elder, woman: q.sex === "female", brisk: who.kind === "commuter" || who.kind === "jogger", covered: covered(w.c) }), r()));
+  }
+
+  /** Their bearing over the clip, near enough to see; standing about, now and then something for the hands to do. */
+  private carry(w: Walker, dt: number, d2: number): void {
+    const bear = this.bearingOf(w), m = w.manners, turn = w.faced === undefined || dt <= 0 ? 0 : Math.atan2(Math.sin(w.heading - w.faced), Math.cos(w.heading - w.faced)) / dt;
+    w.faced = w.heading;
+    const upright = w.mode === "walk" || w.mode === "stand" || w.mode === "lineup", free = upright && !w.fleeing && !w.dodge && !w.seat && !w.cup && !w.carry && !w.watch && !m?.busy && (w.fidgetUntil ?? 0) <= this.time;
+    if (bear.doing && !free) bear.drop();
+    else if (free && w.v > 0.4) {
+      if (bear.habit.walk && w.v < 1.5 * w.c.scale) bear.hands(bear.habit.walk, 1.2);
+      else bear.drop();
+    } else if (free && !bear.doing && w.mode === "stand" && w.v < 0.15 && Math.random() < dt / 7) {
+      const all = bear.habit.stand, what = all[Math.floor(Math.random() * all.length)]!;
+      bear.hands(what, what === "headdress" || what === "watch" ? 2.5 : 5 + Math.random() * 12);
+    }
+    bear.apply(dt, { yaw: w.heading, v: w.v, turn, on: upright ? 1 : 0, arms: !free && !bear.doing, far: d2 > 13 * 13 });
+  }
+
+  /**
+   * A car's horn at (x, z), facing `yaw`: whoever's near looks round at it, those close to jump, the
+   * nervous from further off; whoever's in the road before it gets a move on, a hand up to the driver.
+   */
+  horn(x: number, z: number, yaw: number): void {
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    for (const w of this.people) {
+      if (w.away || w.fleeing || this.busy(w)) continue;
+      const p = w.c.root.position, dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), on = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
+      if (d > 26 || Math.random() > 1.25 - d / 30) continue;
+      this.alertTo(w, x, z, 0.9 + Math.random() * 1.4, d < 9 ? 0.75 : w.persona.kind === "nervous" && d < 16 ? 0.7 : 0.25);
+      if (w.onRoad && on > 0 && on < 18 && side < 2.6) {
+        w.hurry = this.time + 3.5;
+        w.think = 0;
+        if (!w.carry && Math.random() < 0.6) this.mannersOf(w).start("wave", 1.1);
+      }
+    }
+  }
+
+  /** Something at (x, z) they can't help looking at for `secs`; `k`, how much it makes them jump. */
+  alertTo(w: Walker, x: number, z: number, secs: number, k: number): void {
+    if (this.time < (w.calmAt ?? 0)) return;
+    w.calmAt = this.time + 2.5;
+    const p = w.c.root.position;
+    (w.alert ??= new THREE.Vector3()).set(x, p.y + 1.1, z);
+    w.alertTill = this.time + secs;
+    if (k > 0.05) w.bearing?.startle(x - p.x, z - p.z, k);
   }
 
   /** Who they're glancing at as they pass: now and then somebody coming the other way, or standing by, for a second or so. */
