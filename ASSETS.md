@@ -359,6 +359,9 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   roads (© OpenStreetMap contributors, ODbL 1.0); built by `tools/kuwait/build_cover.py`, which
   downloads the four WorldCover tiles over Kuwait itself (not committed). The game's credits must
   show both lines. (Satellite imagery was only looked at to check the result; none of it is used.)
+- **Kuwait International Airport (`public/assets/real/airfield.bin`, `src/world/real/airfield/*.json`,
+  source `assets-src/maps/real/osm-airport.json.gz`):** OpenStreetMap's runways, taxiways, aprons and
+  buildings (© OpenStreetMap contributors, ODbL 1.0, as above); built by `tools/kuwait/build_airport.py`.
 - **Real-size Kuwait's buildings (`public/assets/real/buildings/`):** OpenStreetMap's building
   outlines, land use and places (© OpenStreetMap contributors, ODbL 1.0, as above), and buildings
   generated where OSM maps none, but only where **ESA WorldCover 2021** (10 m land cover, v200,

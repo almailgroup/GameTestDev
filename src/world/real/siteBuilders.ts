@@ -29,6 +29,7 @@ import { NUWAISEEB_BUILDERS } from "./infra/border";
 import { soorGardens } from "./siteShaheed";
 import { NATURE_BUILDERS } from "./siteNature";
 import { PARK_BUILDERS } from "./siteParks";
+import { AIRPORT_BUILDERS } from "./siteAirport";
 import { SOUTH_BUILDERS } from "./siteSouth";
 
 /** what a builder may ask of where it's building, in the site's own frame and metres */
@@ -218,6 +219,7 @@ const BUILDERS: Record<string, Builder> = {
   ...PARK_BUILDERS,
   ...NUWAISEEB_BUILDERS,
   ...SOUTH_BUILDERS,
+  ...AIRPORT_BUILDERS,
 };
 
 /** the builder for a site (null: none by that name) */

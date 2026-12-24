@@ -16,6 +16,8 @@ import { mapPlaces } from "../src/world/real/realMap";
 import { TREE_SPOTS } from "../src/world/env/treeSpots";
 import { Kit } from "../src/world/kit/Kit";
 import { newLife, shaheedPark, shaheedParkSteps } from "../src/world/kit/lib/places";
+import { fieldRects } from "../src/world/real/airfield/near";
+import { HANGARS_EAST, HANGARS_NORTH, HANGARS_STEP } from "../src/world/real/sitesAirport";
 import { SKY_SPOTS } from "../src/world/env/skySpots";
 
 /**
@@ -134,17 +136,18 @@ describe("the buildings left out for the sites", () => {
     for (const k of new Set(SITES.flatMap(s => tilesOf(s)))) {
       const bt = buildingsOf(k);
       if (!bt) continue;
-      const [i, j] = k.split("_").map(Number) as [number, number], clear = suppression(SITES, i, j);
+      const [i, j] = k.split("_").map(Number) as [number, number], clear = suppression(SITES, i, j, fieldRects(i, j));
       if (!clear) continue;
       const { kept, removed: n } = keepClear(bt.buildings, unpackPolys(clear));
       removed += n;
       byTile.set(k, n);
       for (const s of SITES) {
         if (s.kind === "border" || !tilesOf(s).includes(k)) continue;
-        const foot = footprint(s);
+        // (the airport's hangars stand apart, sheds and offices of the map's own between them: each on its own ground)
+        const feet = s.id === "hangarsnorth" ? HANGARS_NORTH : s.id === "hangarseast" ? [...HANGARS_EAST, ...HANGARS_STEP] : [footprint(s)];
         // (an overlay leaves the town standing on it: no building of it, but its strip along a street may brush a lot's
         // edge; what it plants and builds there is kept out of the lots by tests/sitesouth.test.ts)
-        for (const b of kept) for (const r of s.overlay ? [b.ring] : [b.ring, b.lot]) if (r && r.length >= 3) expect(polysOverlap(r, foot), `${s.id}: building ${b.name ?? b.seed}`).toBe(false);
+        for (const b of kept) for (const r of s.overlay ? [b.ring] : [b.ring, b.lot]) if (r && r.length >= 3) for (const foot of feet) expect(polysOverlap(r, foot), `${s.id}: building ${b.name ?? b.seed}`).toBe(false);
       }
     }
     // (Al Hamra's and the Liberation Tower's own outlines, the skyline's, the souqs'…)

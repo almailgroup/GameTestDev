@@ -11,6 +11,8 @@
  * the place names (places.ts) coming in as you zoom: the cities, the towns, then the suburbs, the
  * areas and the landmarks. © OpenStreetMap contributors, in the corner.
  */
+import { AIRFIELD } from "./airfield/data";
+import { FIELD_BOX, fieldRows } from "./airfield/near";
 import { KIND_WORDS } from "../kuwait/mapPad";
 import type { KuwaitMap } from "../kuwait/KuwaitMap";
 import { MAP_ONLY, Placed, siteMarks, type MapMark } from "../kuwait/mapMarks";
@@ -87,7 +89,7 @@ export interface RealMapOptions {
 
 /** the marks on real-size Kuwait's map: the sites', and the few places it marks that aren't sites (the airport, the ports, the farms) */
 export function realMarks(sites: readonly Site[]): MapMark[] {
-  const extra = MAP_ONLY.map(([id, kind, name, lat, lon]): MapMark => { const [x, z] = toWorld(lat, lon); return { id, kind, name, label: id === "airport" ? "Kuwait Airport" : name, x, z, rank: id === "airport" || id.startsWith("farm") ? 0 : 1 }; });
+  const extra = MAP_ONLY.filter(m => !sites.some(s => s.id === m[0])).map(([id, kind, name, lat, lon]): MapMark => { const [x, z] = toWorld(lat, lon); return { id, kind, name, label: id === "airport" ? "Kuwait Airport" : name, x, z, rank: id === "airport" || id.startsWith("farm") ? 0 : 1 }; });
   return [...siteMarks(sites, footCentre), ...extra];
 }
 
@@ -212,6 +214,7 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
       const k = view.dpr / scale;
       g.setTransform(k, 0, 0, k, view.dpr * view.W / 2 - view.cx * k, view.dpr * view.H / 2 - view.cz * k);
       g.lineCap = g.lineJoin = "round";
+      if (scale < 60) drawField(g, scale, "rgba(176,174,170,0.8)", "#8b8d92", "#63666c");
       const shown = ROAD_ORDER.filter(c => scale <= ROAD_STYLE[c]!.upTo && paths.has(c));
       const px = (c: RoadClass) => { const st = ROAD_STYLE[c]!; return Math.min(st.max, Math.max(st.min, st.m / scale)); };
       for (const pass of [0, 1]) for (const c of shown) {
@@ -297,8 +300,28 @@ const font = (n: PlaceName): string => `${n.tier === 1 ? "700 15px" : n.tier ===
 /** each site as the mini map draws it (twenty times a second: worked out once) */
 const MINI = new WeakMap<Site, { cx: number; cz: number; R: number; foot: Path2D | null }>();
 
+let field: { apron: Path2D; taxi: Path2D; runs: Path2D } | null = null;
+/** the airport's aprons, taxiways and runways, in world metres (`scale`: metres a pixel) */
+function drawField(g: CanvasRenderingContext2D, scale: number, apron: string, taxi: string, runway: string): void {
+  if (!field) {
+    field = { apron: new Path2D(), taxi: new Path2D(), runs: new Path2D() };
+    for (const [x, z, w, d] of fieldRows()) field.apron.rect(x, z, w, d);
+    for (const t of AIRFIELD.taxiways) for (let k = 0; k + 1 < t.pts.length; k += 2) if (k) field.taxi.lineTo(t.pts[k]!, t.pts[k + 1]!); else field.taxi.moveTo(t.pts[k]!, t.pts[k + 1]!);
+    for (const r of AIRFIELD.runways) { field.runs.moveTo(r.a[0]!, r.a[1]!); field.runs.lineTo(r.b[0]!, r.b[1]!); }
+  }
+  g.save();
+  g.fillStyle = apron;
+  g.fill(field.apron);
+  g.lineCap = g.lineJoin = "round";
+  g.strokeStyle = taxi; g.lineWidth = Math.max(24, scale * 0.8); g.stroke(field.taxi);
+  g.lineCap = "butt";
+  g.strokeStyle = runway; g.lineWidth = Math.max(55, scale * 2); g.stroke(field.runs);
+  g.restore();
+}
+
 /** the sites on the mini map: their ground, and a dot with a letter for the landmarks (in world metres) */
 export function drawSitesMini(g: CanvasRenderingContext2D, sites: readonly Site[], x: number, z: number, reach: number, s: number): void {
+  if (x + reach > FIELD_BOX.x0 && x - reach < FIELD_BOX.x1 && z + reach > FIELD_BOX.z0 && z - reach < FIELD_BOX.z1) drawField(g, 1 / s, "rgba(150,156,164,0.35)", "rgba(190,196,204,0.5)", "rgba(222,226,232,0.75)");
   for (const site of sites) {
     let on = MINI.get(site);
     if (!on) { const [cx, cz] = footCentre(site); MINI.set(site, on = { cx, cz, R: footRadius(site), foot: null }); }

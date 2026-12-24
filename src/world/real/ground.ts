@@ -14,6 +14,7 @@
  *   `raise` only banks up;
  * - the sites: the plots they stand on are graded level (sitePads.ts).
  */
+import { FIELD_FAR, airfieldDist } from "./airfield/near";
 import { TILE } from "./geo";
 import { KINDS, LAND_MIN, ROCK, ROCK_CREST, SAND, SEA_MIN, fieldDist, kindWeights, shoreField, shoreHeight, shorePoint, type Mole, type ShorePoint } from "./shore";
 
@@ -516,10 +517,10 @@ export class Ground {
       }
     }
     // ---- the desert's own relief (on land, away from the shore and the roads) ----
-    const urban = this.urban(x, z);
+    const urban = this.urban(x, z), field = airfieldDist(x, z);
     let dune = 0;
     if (land) {
-      const fade = smooth(20, 80, coast) * smooth(2, ROAD_FADE, road);
+      const fade = smooth(20, 80, coast) * smooth(2, ROAD_FADE, road) * smooth(6, FIELD_FAR, field);
       if (fade > 0) {
         const amp = 1 - 0.75 * urban;
         let r = (fbm(x / 90, z / 90) - 0.5) * 1.1 * amp + (fbm(x / 17 + 3.3, z / 17 + 7.1) - 0.5) * 0.2 * amp;
@@ -540,6 +541,8 @@ export class Ground {
       h = bm === 0 || bm === 3 ? to : bm === 1 ? Math.min(h, to) : Math.max(h, to);
     }
     if (h > most) h = most;
+    // (the airfield's pavement lies on the bare ground, whatever's beside it)
+    if (field < FIELD_EASE) h = h0 + (h - h0) * smooth(3, FIELD_EASE, field);
     // (dug for standing water: the reserve's pools, the Heritage Village's lake)
     h -= dug(x, z);
     out.h = h; out.coast = coast; out.road = road; out.urban = urban; out.dune = dune;
@@ -551,6 +554,8 @@ export class Ground {
     return this.sample(x, z, SCRATCH).h;
   }
 }
+/** how far from the airfield's pavement the ground's its own again, m */
+const FIELD_EASE = 16;
 const SCRATCH: Sample = { h: 0, coast: 0, road: 0, urban: 0, dune: 0, sand: 1 };
 
 /** A tile's ground, sampled on a grid: what the meshes and the physics are made from. */

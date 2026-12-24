@@ -16,6 +16,7 @@
  *   material reads the same field for the shore's own look.
  */
 import * as THREE from "three";
+import { airfieldDist } from "./airfield/near";
 import { TILE, tileKey, tileOf } from "./geo";
 import { bareCoast, bareHeight, CELLS, FINE, SEA, coarsen, fbm, gridCoast, gridHeight, packTile, type GroundGrid, type PackedInput, type PackedTile } from "./ground";
 import { InlineBuilder, WorkerBuilder, type BareSpec, type GroundBuilder } from "./builder";
@@ -448,6 +449,7 @@ export class RealWorld {
    * and firm desert between.
    */
   groundKind(x: number, z: number): Ground {
+    if (airfieldDist(x, z) < 0) return "tarmac";
     const [i, j] = tileOf(x, z), g = this.gridOf(i, j), c = this.covers.get(tileKey(i, j));
     if (c) {
       const [paved, green, asphalt, soft] = coverAt(c.tile, c.weights, x, z, this.coverNow) as [number, number, number, number];

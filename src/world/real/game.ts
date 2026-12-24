@@ -9,6 +9,8 @@
  * streams in round there, and you're put down once the ground's in.
  */
 import * as THREE from "three";
+import { Airfield } from "./airfield/Airfield";
+import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
 import { loadCharacters } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import { peopleAt } from "./streetPeople";
@@ -187,6 +189,9 @@ export async function startReal(s: Shared): Promise<void> {
     const feet = sites.map(s => footprint(s, 4));
     for (const d of roadsideSites(roadsideIndex)) { const s = resolve(d), f = footprint(s); if (!feet.some(r => polysOverlap(f, r))) sites.push(s); }
   }
+  // (and every street cut back to the airfield's edge)
+  const fieldOn = sitesOn && devOption("airfield") !== "0";
+  if (fieldOn) { const load = source.loadTile.bind(source); source.loadTile = async (i, j) => { const t = await load(i, j); return t && trimFieldRoads(t); }; trimFieldOverview(source.overview); }
   // (the service roads that run on into a landmark cut back to its walls: siteStreets.ts)
   if (sites.length) { const load = source.loadTile.bind(source); source.loadTile = async (i, j) => { const t = await load(i, j); return t && trimServiceRoads(t, sites); }; }
   // the trees, shrubs and small things on every near tile, planted by a worker from the map (`&flora=0`: none, to compare)
@@ -194,7 +199,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (what's solid on foot, for the people: a map of everything the physics is given to stand there)
   const foot = new FootMap((x, z) => rw.floorAt(x, z)), solids = foot.tap(world);
   const rw: RealWorld = new RealWorld({
-    scene, physics: solids, renderer, mobile: quality.mobile, rings, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j) : undefined, pierClear: pierClear(sites),
+    scene, physics: solids, renderer, mobile: quality.mobile, rings, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j, fieldOn ? fieldRects(i, j) : undefined) : undefined, pierClear: pierClear(sites),
     flora: flora ? { layer: flora, builder: typeof Worker !== "undefined" ? new WorkerFlora(REAL_BASE) : new InlineFlora(fetchSource(REAL_BASE)) } : null,
   });
   // the haze (fog3d.ts): on a clear day it hides all but a little at two and a half times the drawn
@@ -363,6 +368,8 @@ export async function startReal(s: Shared): Promise<void> {
   const infra = !source.fixture && devOption("infra") !== "0"
     ? new RealInfra({ scene, physics: solids, mobile: quality.mobile, sites, world: { heightAt: (x, z) => rw.heightAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z) } })
     : null;
+  // the airport's runways, taxiways and aprons, their lights and fence
+  const airfield = fieldOn ? new Airfield({ scene, physics: solids, lamps, mobile: quality.mobile, heightAt: (x, z) => source.grid.heightAt(x, z) }) : null;
   // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays
   const bayCars = new BayCars(sites, { sites: realSites, spots: infra, ground: rw, solids });
   // the camels, sheep and sea birds where the real ones are
@@ -692,6 +699,7 @@ export async function startReal(s: Shared): Promise<void> {
     realSites.update(focus, bodies, camera.position);
     sitesMs = performance.now() - ts;
     infra?.update(focus, camera, bodies, pipeline.renderHeight);
+    airfield?.update(focus, camera, pipeline.renderHeight, bodies);
     bayCars.update(raw, focus.x, focus.z);
     rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.near(pp, 40));
     sitesMax = Math.max(sitesMax * 0.995, sitesMs);

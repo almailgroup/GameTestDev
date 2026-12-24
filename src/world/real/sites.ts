@@ -21,6 +21,7 @@ import { EXTRA_SITE_DEFS, GREEN_HULL } from "./sitesExtra";
 import { NUWAISEEB_SITES } from "./infra/border";
 import { PARK_SITES } from "./sitesParks";
 import { SOUTH_SITES } from "./sitesSouth";
+import { AIRPORT_SITES } from "./sitesAirport";
 
 export type P2 = [number, number];
 
@@ -146,6 +147,7 @@ export const SITE_DEFS: SiteDef[] = [
   ...PARK_SITES,
   { id: "rasalard", name: "Ras Al-Ard Sea Club", lat: 29.346, lon: 48.0981, rot: -70, height: 8, build: "seaClubRas", scale: 1, foot: [60, 36], kind: "coast" },
   ...SOUTH_SITES,
+  ...AIRPORT_SITES,
   { id: "khiran", name: "Khiran canals (Sea City)", lat: 28.668, lon: 48.385, rot: 0, height: 10, build: "khiran", scale: 1, foot: [150, 120], kind: "coast" },
   { id: "kubbar", name: "Kubbar Island", lat: 29.07201, lon: 48.49248, rot: 0, height: 27, build: "kubbar", scale: 1, foot: [40, 40, -3, 2], spot: [-84, 36], low: true, kind: "island" },
   // ---- Failaka Island's old town at Az-Zour, and its pier (kit/lib/places) ---------------------------
@@ -309,7 +311,8 @@ export const CLEAR_GROW = 3;
  * The footprints over tile (i, j) whose buildings are left out, packed for the building worker:
  * count, then each polygon's point count and points (x, z). Null if none.
  */
-export function suppression(sites: readonly Site[], i: number, j: number): Float32Array | null {
+/** (`more`: other ground nothing stands on, as polygons: the airfield) */
+export function suppression(sites: readonly Site[], i: number, j: number, more: readonly P2[][] = []): Float32Array | null {
   // (a tile's buildings reach a little past its edges: a site just over the edge may stand on one of them)
   const M = 250, x0 = i * TILE - M, z0 = j * TILE - M, T = TILE + 2 * M, polys: P2[][] = [];
   const add = (p: P2[]): void => { if (!(p.every(q => q[0] < x0) || p.every(q => q[0] > x0 + T) || p.every(q => q[1] < z0) || p.every(q => q[1] > z0 + T))) polys.push(p); };
@@ -318,6 +321,7 @@ export function suppression(sites: readonly Site[], i: number, j: number): Float
     add(footprint(s, CLEAR_GROW));
     if (s.clear) { const [u, v, r] = s.clear; add(Array.from({ length: 8 }, (_, a) => sitePoint(s, u + Math.sin(a * Math.PI / 4) * r, v + Math.cos(a * Math.PI / 4) * r))); }
   }
+  for (const p of more) add(p);
   if (!polys.length) return null;
   const a = new Float32Array(1 + polys.reduce((n, p) => n + 1 + p.length * 2, 0));
   let o = 0;

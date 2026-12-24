@@ -48,7 +48,7 @@ export function roadAttributes(g: THREE.BufferGeometry, s: number[], u: number[]
 
 let tex: { pack: THREE.Texture; normal: THREE.Texture; lite: boolean } | null = null;
 /** the asphalt's pictures (smaller on a phone), loaded once */
-function textures(): { pack: THREE.Texture; normal: THREE.Texture; lite: boolean } {
+export function roadTextures(): { pack: THREE.Texture; normal: THREE.Texture; lite: boolean } {
   if (tex) return tex;
   if (typeof document === "undefined") {
     const blank = (v: number[]) => { const t = new THREE.DataTexture(new Uint8Array(v), 1, 1); t.needsUpdate = true; return t; };
@@ -206,7 +206,7 @@ export interface RoadMaterialOptions {
  * (`roadAttributes`) or, with `kind`, all one. Wet in the rain, dusty in a dust storm (`lit`).
  */
 export function roadMaterial(o: RoadMaterialOptions = {}): THREE.MeshStandardMaterial {
-  const t = textures(), fixed = o.kind !== undefined;
+  const t = roadTextures(), fixed = o.kind !== undefined;
   const m = lit(new THREE.MeshStandardMaterial({ vertexColors: !fixed, color: o.color ?? 0xffffff, roughness: 0.93, metalness: 0 }), { wet: true });
   // (which meshes are streets: real/roadSkin.ts finds them by it)
   m.userData.road = o.kind ?? -1;
