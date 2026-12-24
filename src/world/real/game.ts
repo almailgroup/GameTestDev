@@ -803,7 +803,11 @@ export async function startReal(s: Shared): Promise<void> {
     const alpha = paused ? 1 : acc / STEP;
     // (on the ferry, the boat poses the player)
     ferry?.pose(animDt);
-    if (!drive.driving && !ferry?.riding) player.frame(animDt, alpha, groundAt);
+    if (!drive.driving && !ferry?.riding) {
+      player.fromEyes = ownEyes.share > 0;
+      player.notice = crowd.met(player.character.root.position, player.move.heading);
+      player.frame(animDt, alpha, groundAt);
+    }
     drive.frame(animDt, alpha);
     crowd.draw(alpha);
     const p = player.character.root.position;

@@ -1724,6 +1724,26 @@ export class Crowd {
     }
   }
 
+  /**
+   * Whose face you'd glance at, going by or standing near at `at`, facing `yaw`: somebody a few steps off in
+   * front of you, for a second or two, and then not again for a while (they'd wonder what you want). The
+   * place is this crowd's own: read it, don't keep it.
+   */
+  met(at: THREE.Vector3, yaw: number): THREE.Vector3 | null {
+    const m = this.meeting, fx = Math.sin(yaw), fz = Math.cos(yaw), ahead = (w: Walker, far: number) => { const p = w.c.root.position, dx = p.x - at.x, dz = p.z - at.z, d = Math.hypot(dx, dz); return !w.away && w.mode !== "physical" && d < far && dx * fx + dz * fz > d * 0.45 && Math.abs(p.y - at.y) < 1.2 ? d : Infinity; };
+    if (m.who && (this.time > m.till || ahead(m.who, 5) === Infinity)) { m.last = m.who; m.who = null; m.next = this.time + 2 + Math.random() * 4; }
+    if (!m.who && this.time > m.next) {
+      m.next = this.time + 0.3;
+      let best = 3.8;
+      for (const w of this.people) { const d = ahead(w, best); if (d < best && (w !== m.last || this.time > m.till + 15)) { best = d; m.who = w; } }
+      if (m.who) m.till = this.time + 1.2 + Math.random() * 1.6;
+    }
+    if (!m.who) return null;
+    const p = m.who.c.root.position;
+    return m.at.set(p.x, p.y + 1.55 * m.who.c.scale, p.z);
+  }
+  private readonly meeting = { who: null as Walker | null, last: null as Walker | null, till: 0, next: 0, at: new THREE.Vector3() };
+
   /** Something at (x, z) they can't help looking at for `secs`; `k`, how much it makes them jump. */
   alertTo(w: Walker, x: number, z: number, secs: number, k: number): void {
     if (this.time < (w.calmAt ?? 0)) return;
