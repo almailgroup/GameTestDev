@@ -162,14 +162,17 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     a winter rain front or a dust storm (toz). The panel's "Sky and weather" section sets the hour,
     the day's length and the weather; so does the address: `?time=18.2&weather=toz&day=0`.
   - **Sound** (`src/engine/audio/`): a soundscape that follows the place, the hour and the weather.
-    Soft wind over the city's concrete, fuller over the sand (with a thin whistle over the dunes,
-    and a roar in a dust storm); the ring roads' distant tyre hum, heaviest in the morning and
-    afternoon rushes, lighter in the midday heat, busy again late at night, and the cars going by
-    close; the city's own hum, loudest late at night along the commercial strips and lowest before
-    dawn; Souq Al-Mubarakiya's talk in its alleys and its grill sizzling; waves lapping at the Gulf
-    Road seawall; and at the winter camps a diesel generator now and then and the fire pits
-    crackling after dark. Each is heard from its side. `N` (or the speaker in a phone's top bar, or
-    the menu's Sound page) turns it off and on; it starts with your first click, tap or key
+    Desert wind over the sand (with a thin whistle over the dunes, and a roar in a dust storm),
+    softer in the city; the ring roads' distant hum, heaviest in the morning and afternoon rushes;
+    a busy street by day and another late at night, loudest where people are out; Souq
+    Al-Mubarakiya's talk and its grill; the sea, and gulls over it; birds at first light, crickets
+    after dark; and at the winter camps a diesel generator now and then and the fire pits. The cars
+    going by each have an engine and tyres of their own, their pitch dropping as they pass. Your own
+    has its engine (a V8, a six, a four, a diesel or an electric motor, by what it really has), its
+    starter, its door, a horn, tyres that crunch on gravel and squeal when they slide; and on foot
+    your steps sound on paving or sand. Nearly all of it is recordings, built into loops by
+    `tools/audio/build.py`. Each is heard from its side. `N` (or the speaker in a phone's top bar,
+    or the menu's Sound page) turns it off and on; it starts with your first click, tap or key
     (browsers ask for one), fades down while the game is paused and stops while the tab is hidden.
 - **Driveable vehicles** (`src/engine/vehicle/`, `src/playground/drive/`): every vehicle in the
   catalog (`src/world/traffic/catalog.json`: SUVs, luxury SUVs, pickups, saloons, a van, each made
@@ -515,7 +518,7 @@ themselves. How they're made, and how to find a door or a counter from code, is 
 | `src/engine/ragdoll/handBack.ts` | From physics back to animation: standing up straight away, or the get-up clip from how the body lies |
 | `src/engine/character/` | Bodies, clips, seeded parameters and mass, clothes, `Character` |
 | `src/engine/core/` | Input (keyboard, mouse, gamepad) and the follow camera |
-| `src/engine/audio/` | The soundscape: what's heard where and when (`mix.ts`, `places.ts`, pure), played in Web Audio (`Soundscape.ts`); the builders write down where the fires, generators, grills and the souq's talk are (`src/world/env/soundSpots.ts`) |
+| `src/engine/audio/` | The soundscape: what's heard where and when (`mix.ts`, `places.ts`, pure), played in Web Audio (`Soundscape.ts`; the cars in `engineNote.ts`, pure, `CarSounds.ts` and `TyreSound.ts`; the recordings fetched by `bank.ts`); the builders write down where the fires, generators, grills and the souq's talk are (`src/world/env/soundSpots.ts`) |
 | `src/world/env/` | The clock, sun and moon, the sky's scattering, clouds, weather, night lights, the trees close by (`Trees.ts`, `treeSpots.ts`), the props close by (`Props.ts`, `propSpots.ts`) |
 | `src/world/kit/` | The building kit (`Kit.ts`) and the pieces made with it (`lib/`): homes, shops, landmarks, props, industry, desert |
 | `src/world/kuwait/` | The country map, the old town (`City.ts`), the ring-road city (`metro/`), the desert's places (`Outskirts.ts`) |
@@ -536,7 +539,7 @@ themselves. How they're made, and how to find a door or a counter from code, is 
 | `public/assets/props/` | Desert scrub, rocks, camels, tents, rooftop tanks and ACs, barriers and other small things (CC BY 4.0, see its `CREDITS.md`) |
 | `public/assets/vehicles/` | The vehicles (most CC BY-NC or CC BY-NC-SA: non-commercial only), see its `CREDITS.md`; the catalog that lists them is `src/world/traffic/catalog.json` |
 | `public/assets/signs/` | Kuwait's road signs, baked from Wikimedia Commons SVGs (public domain, CC0, CC BY-SA 4.0, see its `CREDITS.md`) |
-| `public/assets/audio/` | Four short sound loops: the souq's talk, the grill, waves on a seawall, a fire (CC0, see its `CREDITS.md`) |
+| `public/assets/audio/` | The sound recordings: engines, tyres, horns, doors, steps, water, the city, the sea, the desert (CC0, see its `CREDITS.md`) |
 
 Started from `games/open-world` in [she1bys/J-web](https://github.com/she1bys/J-web).
 
@@ -676,14 +679,7 @@ and Fry1989 (public domain). Modified: drawn into one strip of pictures; and the
 lettered in **Almarai** (© 2019 Almarai) and **Overpass** (© 2021 The Overpass Project Authors), both under
 the SIL Open Font License 1.1.
 
-The sound loops (`public/assets/audio/`) are cut from field recordings on [Freesound](https://freesound.org),
+The sounds (`public/assets/audio/`) are cut from field recordings on [Freesound](https://freesound.org),
 all released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (no attribution needed; given
-anyway). Modified: mixed to mono, loudness-normalised, cut to seamless loops, re-encoded as Opus and AAC.
-
-- "SouqWaqif.wav" (<https://freesound.org/people/polymorpheva/sounds/666714/>) by [polymorpheva](https://freesound.org/people/polymorpheva/): Souq Waqif, Doha
-- "Sizzling Steaks on a Gas Grill" (<https://freesound.org/people/Urkki69/sounds/587177/>) by [Urkki69](https://freesound.org/people/Urkki69/)
-- "bubble lapping wave on concrete pier" (<https://freesound.org/people/bruno.auzet/sounds/838025/>) by [bruno.auzet](https://freesound.org/people/bruno.auzet/)
-- "Fire Crackling 01.wav" (<https://freesound.org/people/kingsrow/sounds/181563/>) by [kingsrow](https://freesound.org/people/kingsrow/)
-
-The wind, the traffic, the city's hum and the generators are synthesised. The details are in
+anyway), and modified: mixed to mono, levelled, cut to loops, re-encoded. Every one is listed in
 [`public/assets/audio/CREDITS.md`](public/assets/audio/CREDITS.md).

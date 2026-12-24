@@ -1,24 +1,29 @@
 import * as THREE from "three";
 import { options } from "../core/options";
 import { SOUND_SPOTS, type SoundKind } from "../../world/env/soundSpots";
+import { catalogModel } from "../../world/traffic/catalog";
 import { carEnergy, emptyHearing, emptyMix, mixAt, panOf, VOICES, type Hearing, type Mix, type Source } from "./mix";
 import { Density, nearestOf, SegmentIndex } from "./places";
 import { TyreSound, type TyreHeard } from "./TyreSound";
+import { Bank } from "./bank";
+import { OwnCar, TrafficSound, type CarHeard, type Passing } from "./CarSounds";
+import { engineNote, type EngineNote } from "./engineNote";
 
 /**
  * Kuwait's soundscape, in Web Audio: wind over the city's concrete and the desert's sand (and its
- * whistle over the dunes), the ring roads' distant tyre hum and the cars going by, the city's hum
- * (loudest late at night along the commercial strips, lowest before dawn), Souq Al-Mubarakiya's
- * talk and its grill, waves at the Gulf Road seawall, and out at the winter camps a diesel generator
- * now and then and the fire pits crackling. And now and then a crash (`play`: the thump and crunch
- * of a knock, a car's horn after); and the tyres of the car you drive (`tyres`: TyreSound.ts).
+ * whistle over the dunes), the ring roads' distant hum, the cars going by, each its own engine and
+ * tyres (CarSounds.ts), the city by day and by night, Souq Al-Mubarakiya's talk and its grill, waves
+ * at the Gulf Road seawall and gulls over it, birds at first light, crickets after dark, and out at
+ * the winter camps a diesel generator now and then and the fire pits crackling. Then the car you
+ * drive (`car`: engineNote.ts, its door, its starter; `tyres`: TyreSound.ts; `horn`), your footsteps,
+ * and now and then a crash (`play`).
  *
- * The wind, the hums and the generator are made here from noise and oscillators; the souq, the
- * grill, the waves and the fire are short CC0 recordings (public/assets/audio, see its CREDITS.md).
- * Where each is heard from and how loud is worked out ~15 times a second (`mix.ts`, pure); each
- * sound is panned to its side of the camera. A browser only lets sound start after a tap or a key,
- * so it waits for the first. N (or the speaker in the phone's top bar) turns it off and on, kept on
- * this device; it fades down while the game is paused and stops while the page is hidden.
+ * Nearly all of it is CC0 recordings (public/assets/audio, see its CREDITS.md), fetched as they're
+ * first wanted (bank.ts). Where each is heard from and how loud is worked out ~15 times a second
+ * (`mix.ts`, pure); each sound is panned to its side of the camera. A browser only lets sound start
+ * after a tap or a key, so it waits for the first. N (or the speaker in the phone's top bar) turns it
+ * off and on, kept on this device; it fades down while the game is paused and stops while the page is
+ * hidden.
  */
 
 /** what the soundscape needs to know of the world */
@@ -34,15 +39,18 @@ export interface Surroundings {
   /** where people gather (cafés, shops, co-ops, queues): how commercial a street is */
   hangouts?: readonly { kind: string; x: number; z: number; room: number }[];
   /** the traffic, for the cars going by */
-  traffic?: { near(x: number, z: number, r: number): readonly { x: number; z: number; speed: number }[] } | null;
+  traffic?: { near(x: number, z: number, r: number): readonly { uid: number; x: number; z: number; speed: number; wrecked: boolean; kind: { name: string; mass: number } }[] } | null;
+  /** how busy it is with people round a point, 0 … 1 (instead of `hangouts`, where they come and go) */
+  bustleAt?(x: number, z: number): number;
+  /** a phone: fewer of the cars going by have a voice of their own */
+  mobile?: boolean;
 }
 
 /** the weather and the hour, as Environment has them */
 export interface Sky { timeOfDay: number; now: { wind: number; windX: number; windZ: number; dust: number } }
 
-/** the recordings: file name, and the voices that play it */
-const CLIPS = { chatter: "souq-chatter", grill: "grill-sizzle", waves: "waves-seawall", fire: "fire-crackle" } as const;
-type Clip = keyof typeof CLIPS;
+const HORNS = ["hornA", "hornB", "hornC"] as const;
+const NONE: readonly Passing[] = [];
 /** how often the mix is worked out, s */
 const TICK = 1 / 15;
 
@@ -66,7 +74,14 @@ export class Soundscape {
   /** 0 out of doors … 1 well inside a building: how much of the street the walls keep out */
   indoors = 0;
   private readonly chans = new Map<keyof Mix, Chan>();
-  private readonly files = new Map<Clip, Promise<ArrayBuffer | null>>();
+  private bank: Bank | null = null;
+  /** the beds not playing yet: each sent for, and started, the first time it's to be heard */
+  private readonly beds: { voice: keyof Mix; file: string; bus: GainNode; rate: number; from: number; wait: boolean }[] = [];
+  private cityNight: [GainNode, GainNode] | null = null;
+  private passing: TrafficSound | null = null;
+  private own: OwnCar | null = null;
+  private readonly notes = new Map<string, { note: EngineNote; big: number }>();
+  private readonly near: Passing[] = [];
   private readonly fileExt: "ogg" | "m4a";
   private readonly highways: SegmentIndex;
   private readonly mains: SegmentIndex;
@@ -149,6 +164,9 @@ export class Soundscape {
     this.listen(camera, sky);
     mixAt(this.hearing, this.mix);
     this.apply();
+    const h = this.hearing, since = this.clock - this.lastPass;
+    this.lastPass = this.clock;
+    this.passing?.update(this.paused ? 0 : Math.min(0.3, since), h.alt < 90 ? this.near : NONE, h.lx, h.lz, (x, z) => panOf(h, x, z));
   }
 
   /** what's heard now and how loud (for playtests in the console) */
@@ -156,6 +174,36 @@ export class Soundscape {
     const out: Record<string, number> = {};
     for (const v of VOICES) out[v] = Math.round(this.mix[v].gain * 1000) / 1000;
     return out;
+  }
+
+  private lastPass = 0;
+
+  /** The car you're in, once a frame (null: on foot): its engine, its door, its starter. */
+  car(dt: number, c: CarHeard | null): void {
+    if (this.ctx?.state !== "running") return;
+    const h = this.hearing;
+    this.own?.update(dt, this.on ? c : null, c ? Math.hypot(c.x - h.lx, c.z - h.lz) : 0, c ? panOf(h, c.x, c.z) : 0);
+  }
+
+  private steps = 0;
+  /** A foot put down at (x, z): `soft` on sand or loose ground, `hard` on paving; `loud` 0 … 1 (a walk … a landing). */
+  step(x: number, z: number, soft: boolean, loud: number): void {
+    // (never the same step twice running)
+    this.steps = (this.steps + 1 + Math.floor(Math.random() * 6)) % 8;
+    this.shot("steps", `${soft ? "sand" : "hard"}${this.steps}`, x, z, (soft ? 0.5 : 0.62) * loud, 0.94 + Math.random() * 0.12, 12);
+  }
+
+  /** One of a file's clips once, at (x, z): full within `ref` m or so and falling off past it. False if it isn't here yet. */
+  private shot(file: string, key: string, x: number, z: number, loud: number, rate = 1, ref = 14): boolean {
+    const ctx = this.ctx, m = this.master, b = this.bank;
+    if (!ctx || !m || !b || ctx.state !== "running" || !b.ready(file)) return false;
+    const h = this.hearing, d = Math.hypot(x - h.lx, z - h.lz), g = ctx.createGain(), f = ctx.createBiquadFilter();
+    g.gain.value = loud / (1 + d / ref);
+    f.type = "lowpass"; f.frequency.value = 1500 + 14000 * Math.exp(-d / 60); f.Q.value = 0.3;
+    f.connect(g);
+    if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = panOf(h, x, z); g.connect(p).connect(m); } else g.connect(m);
+    b.start(file, key, f, { rate });
+    return true;
   }
 
   get state(): string { return this.ctx?.state ?? "not started"; }
@@ -166,15 +214,19 @@ export class Soundscape {
 
   /**
    * A sound once, at (x, z): a crash's thump and crunch (`strength`: the knock, m/s of change in a
-   * car's speed), a car's horn held for `secs`, or a speed camera's shutter. Quieter with distance,
+   * car's speed), a car's horn held for `secs`, a speed camera's shutter, a splash or a swimmer's stroke. Quieter with distance,
    * panned to its side.
    */
-  play(kind: "impact" | "horn" | "shutter", x: number, z: number, strength = 1, secs = 0.6): void {
+  play(kind: "impact" | "horn" | "shutter" | "splash" | "stroke", x: number, z: number, strength = 1, secs = 0.6): void {
     const ctx = this.ctx, m = this.master;
     if (!ctx || !m || ctx.state !== "running") return;
     const h = this.hearing, d = Math.hypot(x - h.lx, z - h.lz);
     if (d > 260) return;
     const near = 1 / (1 + d / 14), t = ctx.currentTime;
+    if (kind === "splash" || kind === "stroke") {
+      this.shot("water", kind === "splash" ? "splash" : `stroke${Math.floor(Math.random() * 6)}`, x, z, (kind === "splash" ? 0.9 : 0.5) * strength, 0.93 + Math.random() * 0.14, 16);
+      return;
+    }
     let out: AudioNode = m;
     if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = panOf(h, x, z); p.connect(m); out = p; }
     const env = (node: AudioNode, peak: number, attack: number, hold: number, release: number) => {
@@ -198,7 +250,8 @@ export class Soundscape {
       o.frequency.exponentialRampToValueAtTime(38, t + 0.3);
       env(o, 0.9 * (0.3 + k) * near, 0.005, 0.02, 0.35);
       o.start(t); o.stop(t + 0.45);
-      // the crunch: noise, bright and short for a knock, longer for a smash
+      if (this.shot("car", k < 0.3 ? "knock" : k < 0.65 ? "crash" : "smash", x, z, 0.3 + 0.75 * k, 0.92 + Math.random() * 0.16)) return;
+      // (its recording not here yet) the crunch: noise, bright and short for a knock, longer for a smash
       this.crunch ??= noise(ctx, 1, 0x1b873593);
       const b = ctx.createBufferSource();
       b.buffer = this.crunch;
@@ -220,21 +273,17 @@ export class Soundscape {
         b.start(s, at * 3); b.stop(s + long * 3 + 0.02);
       }
     } else {
-      // a car's horn: two notes a third apart, a little buzzy
-      const f = ctx.createBiquadFilter();
-      f.type = "lowpass"; f.frequency.value = 2400; f.Q.value = 0.8;
-      for (const hz of [415, 520]) {
-        const o = ctx.createOscillator();
-        o.type = "square"; o.frequency.value = hz * (0.98 + 0.04 * ((x * 13 + z * 7) % 1 + 1) % 1);
-        o.connect(f);
-        o.start(t); o.stop(t + secs + 0.1);
-      }
-      env(f, 0.16 * near, 0.02, Math.max(0.05, secs - 0.06), 0.06);
+      // a car's horn: whose it is by where it is
+      const g = ctx.createGain(), n = Math.abs(Math.round(x * 13 + z * 7));
+      const src = this.bank?.start("car", HORNS[n % 3]!, g, { rate: 0.93 + 0.02 * (n % 8) });
+      if (!src) return;
+      src.stop(t + secs + 0.3);
+      env(g, 0.6 * near, 0.012, Math.max(0.05, secs - 0.04), 0.09);
     }
   }
 
-  /** the horn of the car being driven, while it sounds: its notes, its level and its side */
-  private hornVoice: { gain: GainNode; pan: StereoPannerNode | null; notes: OscillatorNode[] } | null = null;
+  /** the horn of the car being driven, while it sounds: its recording, its level and its side */
+  private hornVoice: { gain: GainNode; pan: StereoPannerNode | null; src: AudioBufferSourceNode } | null = null;
   private hornWait = 0;
 
   /**
@@ -249,35 +298,27 @@ export class Soundscape {
       this.hornVoice = null;
       const t = ctx ? ctx.currentTime : 0;
       v.gain.gain.cancelScheduledValues(t);
-      v.gain.gain.setTargetAtTime(0, t, 0.012);
-      for (const o of v.notes) o.stop(t + 0.1);
+      v.gain.gain.setTargetAtTime(0, t, 0.03);
+      v.src.stop(t + 0.25);
       return;
     }
     if (!ctx || !m || ctx.state !== "running") return;
-    const h = this.hearing, near = 1 / (1 + Math.hypot(x - h.lx, z - h.lz) / 14), t = ctx.currentTime;
+    const h = this.hearing, loud = 0.62 / (1 + Math.hypot(x - h.lx, z - h.lz) / 14), t = ctx.currentTime;
     if (v) {
       // (where it is now: the car moves, and the ear with it)
       if ((this.hornWait -= dt) > 0) return;
       this.hornWait = 0.05;
-      v.gain.gain.setTargetAtTime(0.16 * near, t, 0.03);
+      v.gain.gain.setTargetAtTime(loud, t, 0.03);
       v.pan?.pan.setTargetAtTime(panOf(h, x, z), t, 0.03);
       return;
     }
-    const gain = ctx.createGain(), f = ctx.createBiquadFilter(), pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    f.type = "lowpass"; f.frequency.value = pitch * 5.8; f.Q.value = 0.8;
+    const gain = ctx.createGain(), pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    const src = this.bank?.start("car", pitch < 400 ? "hornA" : pitch < 470 ? "hornB" : "hornC", gain);
+    if (!src) return;
     gain.gain.setValueAtTime(0, t);
-    gain.gain.setTargetAtTime(0.16 * near, t, 0.008);
-    // two notes a third apart, a little buzzy, as the crashed cars' are
-    const notes = [pitch, pitch * 1.253].map(hz => {
-      const o = ctx.createOscillator();
-      o.type = "square"; o.frequency.value = hz;
-      o.connect(f);
-      o.start(t);
-      return o;
-    });
-    f.connect(gain);
+    gain.gain.setTargetAtTime(loud, t, 0.008);
     if (pan) { pan.pan.value = panOf(h, x, z); gain.connect(pan); pan.connect(m); } else gain.connect(m);
-    this.hornVoice = { gain, pan, notes };
+    this.hornVoice = { gain, pan, src };
     this.hornWait = 0.05;
   }
 
@@ -333,13 +374,16 @@ export class Soundscape {
     }
     // the cars going by
     let en = 0, cx = 0, cz = 0;
+    this.near.length = 0;
     for (const car of w.traffic?.near(p.x, p.z, 140) ?? []) {
       const e = carEnergy(car.speed, Math.hypot(car.x - p.x, car.z - p.z));
       en += e; cx += car.x * e; cz += car.z * e;
+      this.near.push({ uid: car.uid, x: car.x, z: car.z, speed: car.speed, wrecked: car.wrecked, ...this.noteOf(car.kind) });
     }
     h.cars.energy = en;
     if (en > 0) { h.cars.x = cx / en; h.cars.z = cz / en; }
-    h.commercial = Math.min(1, this.shops.at(p.x, p.z, 140) / 18);
+    const busy = w.bustleAt ? w.bustleAt(p.x, p.z) : Math.min(1, this.shops.at(p.x, p.z, 140) / 18);
+    h.commercial += (busy - h.commercial) * (w.bustleAt ? 0.05 : 1);
     // the souq, its grill, the camps (as the builders wrote them down)
     if (this.spotsVersion !== SOUND_SPOTS.version) {
       this.spotsVersion = SOUND_SPOTS.version;
@@ -350,6 +394,15 @@ export class Soundscape {
     nearestOf(this.spots.grill, p.x, p.z, this.grillOut);
     nearestOf(this.spots.fire, p.x, p.z, this.fireOut);
     h.gen = Math.max(0, nearestOf(this.spots.generator, p.x, p.z, this.genOut));
+  }
+
+  private noteOf(kind: { name: string; mass: number }): { note: EngineNote; big: number } {
+    let n = this.notes.get(kind.name);
+    if (!n) {
+      const e = catalogModel(kind.name)?.specs;
+      this.notes.set(kind.name, n = { note: e ? engineNote(e.engine, e.kw, e.nm) : "diesel", big: Math.min(1, Math.max(0, (kind.mass - 1200) / 1600)) });
+    }
+    return n;
   }
 
   // ---- Web Audio -------------------------------------------------------------------------------
@@ -391,7 +444,15 @@ export class Soundscape {
     const hush = this.hush = ctx.createGain();
     master.connect(wall);
     wall.connect(hush);
-    hush.connect(ctx.destination);
+    // (and held together at the top: a crash, a horn and an engine at once don't break up)
+    const hold = ctx.createDynamicsCompressor();
+    hold.threshold.value = -14; hold.knee.value = 10; hold.ratio.value = 5; hold.attack.value = 0.004; hold.release.value = 0.2;
+    hush.connect(hold);
+    hold.connect(ctx.destination);
+    this.bank = new Bank(ctx, `${import.meta.env.BASE_URL}assets/audio/`, this.fileExt);
+    // (wanted at a moment's notice)
+    void this.bank.load("car");
+    void this.bank.load("steps");
     // the noise the synthesised sounds are made of: two loops, so the wind and the traffic don't move as one
     const air = this.loop(ctx, noise(ctx, 2.5, 0x6d2b79f5)), road = this.loop(ctx, noise(ctx, 3.1, 0x2545f491));
     const chan = (name: keyof Mix, src: AudioNode, o: { type?: BiquadFilterType; f?: number; q?: number; lo?: number; hi?: number; pan?: boolean; tc?: number; trim?: number } = {}) => {
@@ -412,47 +473,36 @@ export class Soundscape {
       else gain.connect(master);
       this.chans.set(name, { gain, pan, filter, tc: o.tc ?? 0.25, lo: o.lo ?? 0, hi: o.hi ?? 0, trim: o.trim ?? 1 });
     };
-    // (each trimmed to about −20 dBFS at full level, as the recordings are: measured in an OfflineAudioContext.
-    // The low hums are kept above 200 Hz or so, where a phone's speaker still plays them)
-    chan("wind", air, { type: "bandpass", q: 0.55, lo: 320, hi: 950, trim: 1.4 });
-    chan("whistle", air, { type: "bandpass", q: 22, lo: 650, hi: 1400, tc: 0.6, trim: 6 });
-    chan("hiss", road, { type: "bandpass", q: 0.6, lo: 700, hi: 1600 });
-    chan("roar", road, { type: "lowpass", q: 0.5, lo: 220, hi: 900, tc: 0.4, trim: 2 });
-    chan("city", road, { type: "lowpass", q: 0.4, f: 420, pan: false, tc: 0.6, trim: 1.8 });
-    // the generator: a diesel's 50 Hz firing and its half, through a lowpass, chugging
-    const osc = (f: number, type: OscillatorType) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.start(); return o; };
-    const engine = ctx.createGain(), chug = ctx.createGain(), half = ctx.createGain();
-    engine.gain.value = 0.55;
-    osc(49.5, "sawtooth").connect(engine);
-    half.gain.value = 0.5;
-    osc(24.75, "square").connect(half).connect(engine);
-    chug.gain.value = 0.18;
-    osc(6.2, "sine").connect(chug).connect(engine.gain);
-    chan("generator", engine, { type: "lowpass", q: 1.2, lo: 200, hi: 700, tc: 0.9, trim: 0.3 });
-    this.tyreSound = new TyreSound(ctx, master, road);
-    // the recordings, each as it arrives
-    const clip = (c: Clip, names: (keyof Mix)[], rates: number[]) => {
-      const bus: GainNode[] = names.map(() => ctx.createGain());
-      names.forEach((n, i) => chan(n, bus[i]!));
-      void this.decode(ctx, c).then(buf => {
-        if (!buf) return;
-        names.forEach((_, i) => {
-          const s = ctx.createBufferSource();
-          s.buffer = buf;
-          s.loop = true;
-          const [a, b] = loopSpan(buf);
-          s.loopStart = a; s.loopEnd = b;
-          s.playbackRate.value = rates[i] ?? 1;
-          s.connect(bus[i]!);
-          // (the second alley's talk starts half way through, so the two never line up)
-          s.start(0, a + (b - a) * (i / names.length + 0.13 * (i % 2)));
-        });
-      });
+    // the recordings, all at about −20 dBFS at full level
+    const bed = (voice: keyof Mix, file: string, o: Parameters<typeof chan>[2] & { rate?: number; from?: number } = {}) => {
+      const bus = ctx.createGain();
+      chan(voice, bus, o);
+      this.beds.push({ voice, file, bus, rate: o.rate ?? 1, from: o.from ?? 0, wait: true });
     };
-    clip("chatter", ["chatterA", "chatterB"], [1, 0.96]);
-    clip("grill", ["grill"], [1]);
-    clip("waves", ["waves"], [1]);
-    clip("fire", ["fire"], [1]);
+    bed("wind", "wind", { type: "lowpass", q: 0.4, lo: 700, hi: 5200, trim: 1.1 });
+    chan("whistle", air, { type: "bandpass", q: 14, lo: 520, hi: 1150, tc: 0.7, trim: 1.8 });
+    // (what the cars too far off, or too many, for a voice of their own add up to)
+    chan("hiss", road, { type: "bandpass", q: 0.4, lo: 420, hi: 950, trim: 0.45 });
+    bed("roar", "highway", { type: "lowpass", q: 0.4, lo: 420, hi: 5000, tc: 0.4, trim: 0.9 });
+    // the city: by day and by night, one crossed into the other
+    const day = ctx.createGain(), night = ctx.createGain(), both = ctx.createGain();
+    day.connect(both); night.connect(both);
+    this.cityNight = [day, night];
+    chan("city", both, { type: "lowpass", q: 0.4, f: 9000, pan: false, tc: 0.6, trim: 1.25 });
+    this.beds.push({ voice: "city", file: "city", bus: day, rate: 1, from: 0.2, wait: true }, { voice: "city", file: "night", bus: night, rate: 1, from: 0.5, wait: true });
+    bed("generator", "generator", { type: "lowpass", q: 0.6, lo: 350, hi: 6000, tc: 0.9, trim: 0.8 });
+    // (the second alley's talk starts half way through, a shade lower, so the two never line up)
+    bed("chatterA", "souq-chatter");
+    bed("chatterB", "souq-chatter", { rate: 0.96, from: 0.63 });
+    bed("grill", "grill-sizzle");
+    bed("waves", "waves", { trim: 1.1 });
+    bed("fire", "fire-crackle");
+    bed("birds", "birds", { pan: false });
+    bed("gulls", "gulls");
+    bed("crickets", "crickets", { pan: false });
+    this.tyreSound = new TyreSound(ctx, this.bank, master, air);
+    this.own = new OwnCar(ctx, this.bank, master);
+    this.passing = new TrafficSound(ctx, this.bank, master, this.world.mobile ? 3 : 6);
     this.settle();
   }
 
@@ -464,18 +514,35 @@ export class Soundscape {
     return s;
   }
 
-  private decode(ctx: AudioContext, c: Clip): Promise<AudioBuffer | null> {
-    const get = (ext: string) => fetch(`${import.meta.env.BASE_URL}assets/audio/${CLIPS[c]}.${ext}`).then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
-    const other = this.fileExt === "ogg" ? "m4a" : "ogg";
-    const first = this.files.get(c) ?? get(this.fileExt);
-    this.files.set(c, first);
-    const dec = (ab: ArrayBuffer | null) => (ab ? new Promise<AudioBuffer | null>(res => { ctx.decodeAudioData(ab, b => res(b), () => res(null)); }) : Promise.resolve(null));
-    // (if this browser can't decode the one, the other)
-    return first.then(dec).then(b => b ?? get(other).then(dec));
+  /** The beds wanted now that aren't playing: started as their files arrive. */
+  private startBeds(): void {
+    const b = this.bank!;
+    for (const d of this.beds) {
+      if (!d.wait || this.mix[d.voice].gain < 0.002) continue;
+      const night = this.mix.city.tone;
+      if ((d.file === "night" && night < 0.02) || (d.file === "city" && night > 0.98)) continue;
+      const buf = b.ready(d.file);
+      if (!buf) continue;
+      d.wait = false;
+      if (b.start(d.file, "loop", d.bus, { rate: d.rate, from: d.from })) continue;
+      // (the older recordings aren't in the list: their ends are found)
+      const s = this.ctx!.createBufferSource(), [x, y] = loopSpan(buf);
+      s.buffer = buf; s.loop = true; s.loopStart = x; s.loopEnd = y; s.playbackRate.value = d.rate;
+      s.connect(d.bus);
+      s.start(0, x + (y - x) * d.from);
+    }
   }
 
   private apply(): void {
     const ctx = this.ctx!, now = ctx.currentTime;
+    this.startBeds();
+    if (this.cityNight) {
+      const a = this.mix.city.tone * Math.PI / 2;
+      this.cityNight[0].gain.setTargetAtTime(Math.cos(a), now, 0.6);
+      this.cityNight[1].gain.setTargetAtTime(Math.sin(a), now, 0.6);
+      // (among the houses it's a street or two off: duller)
+      this.chans.get("city")?.filter?.frequency.setTargetAtTime(1300 + 8000 * this.hearing.commercial, now, 0.5);
+    }
     for (const name of VOICES) {
       const ch = this.chans.get(name), v = this.mix[name];
       if (!ch) continue;

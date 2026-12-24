@@ -360,6 +360,22 @@ export class Player {
     if (this.rag) this.rag.getsUpFaceDown = this.getsUpFaceDown;
   }
 
+  /** told as each foot's put down: where, and how hard (0.2 creeping … 1 a heavy landing) */
+  onStep: ((x: number, z: number, loud: number) => void) | null = null;
+  private readonly wasDown: [boolean, boolean] = [true, true];
+  private readonly sinceStep: [number, number] = [9, 9];
+  /** the feet put down since the last frame (`landing`: how fast it came down, m/s, if it's just landed; `v` its pace) */
+  private footfalls(dt: number, landing: number, v: number, grounded: boolean): void {
+    const p = this.character.root.position;
+    if (landing) { this.onStep?.(p.x, p.z, Math.min(1, 0.5 + landing * 0.07)); this.sinceStep[0] = this.sinceStep[1] = 0; }
+    for (const i of [0, 1] as const) {
+      const down = this.contact[i], since = (this.sinceStep[i] += dt);
+      if (down === null) continue;
+      if (down && !this.wasDown[i] && since > 0.2 && grounded && v > 0.35) { this.sinceStep[i] = 0; this.onStep?.(p.x, p.z, Math.min(0.9, 0.24 + v * 0.1)); }
+      this.wasDown[i] = down;
+    }
+  }
+
   /** playing the Unreal sample's clips for standing and moving */
   get usingUnreal(): boolean {
     return this.clips.walk === UE_CLIPS.walk;
@@ -1135,6 +1151,7 @@ export class Player {
     st.shift = this.matching && st.k < 0.999 ? Math.min(STRIDE.shift * v, STRIDE.maxShift * c.scale) : 0;
     if (v > 0.05) { st.dx = m.vx / v; st.dz = m.vz / v; }
     this.ik.apply(ground, this.ikWeight, dt, this.feet, { contact: c.footContact(this.contact), stride: st });
+    this.footfalls(dt, b.landed && b.landingSpeed > 1.5 ? b.landingSpeed : 0, v, b.ground !== "air");
     // nothing through the floor (a get-up's hands and knees, a foot on a slope)
     this.clamp.apply(ground, dt);
     if (landed && this.onPunch) {
