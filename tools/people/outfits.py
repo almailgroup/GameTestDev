@@ -6,6 +6,7 @@ from scipy import ndimage
 import bake
 import cloth
 import figure
+import headcloth
 import parts
 from scipy.spatial import cKDTree
 
@@ -25,7 +26,7 @@ MADE_FROM = {
     "polo_m": "Namuhekam", "sweater_m": "Margaret Toigo", "suit_m": "Margaret Toigo", "flats_f": "Margaret Toigo", "cap_m": "Margaret Toigo",
     "chinos_m": "Mindfront", "tunic_f": "janexx", "sneakers_m": "punkduck", "sneakers_f": "punkduck", "sandals_m": "Elvaerwyn", "hair_wave": "Elvaerwyn", "hair_quiff": "Elvaerwyn", "helmet_m": "culturalibre",
     "glasses_m": "spamrakuen", "glasses_f": "spamrakuen", "shades_m": "spamrakuen", "shades_f": "spamrakuen",
-    "ghutra": "MohammadRajabloo", "agal": "MohammadRajabloo", "hijab_a": "lam_m_zack", "hijab_b": "witmerad",
+    "hijab_a": "lam_m_zack", "hijab_b": "witmerad",
 }
 
 
@@ -97,22 +98,22 @@ def recipes(w):
     # ------------------------------------------------------------ clothes from the packs
     add("jeans_m", lambda: w.worn("jeans_m", "m", "male_casualsuit06", LOW, (512, 400), (2600, 900, 260), pick=lambda uv, p, lo, hi: hi[1] < 1.13, tile="jeans",
                                   ao=(0.45, 0.55)))
-    add("tshirt_m", lambda: w.worn("tshirt_m", "m", "male_casualsuit06", TOP, (512, 288), (2600, 900, 280), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0))
+    add("tshirt_m", lambda: w.sewn(w.worn("tshirt_m", "m", "male_casualsuit06", TOP, (512, 288), (2600, 900, 280), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0)))
     add("jeans_f", lambda: w.worn("jeans_f", "f", "female_casualsuit01", LOW, (512, 400), (2400, 850, 260), pick=lambda uv, p, lo, hi: hi[1] < 1.13, tile="jeans_f",
                                   ao=(0.45, 0.55)))
-    add("tshirt_f", lambda: w.worn("tshirt_f", "f", "female_casualsuit01", TOP, (512, 384), (2600, 900, 280), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0))
+    add("tshirt_f", lambda: w.sewn(w.worn("tshirt_f", "f", "female_casualsuit01", TOP, (512, 384), (2600, 900, 280), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0), seed=2, folds=0.8))
     add("sneakers_m", lambda: w.worn("sneakers_m", "m", "punkduck_running_shoes_01", SHOE, (256, 256), (1500, 500, 130), tile="sneakers", ao=(0.5, 0.5)))
     add("sneakers_f", lambda: w.worn("sneakers_f", "f", "punkduck_running_shoes_01", SHOE, (256, 256), (1500, 500, 130), tile="sneakers", ao=(0.5, 0.5)))
     add("sandals_m", lambda: w.worn("sandals_m", "m", "elvs_male_flip_flop_sandals1", SHOE, (128, 128), (1100, 380, 90), flat=0.75, tile="sandals"))
 
-    add("polo_m", lambda: w.worn("polo_m", "m", "namuhekam_male_polo_shirt", TOP, (400, 400), (3000, 1000, 300), flat=0.6, normal=beside("m", "namuhekam_male_polo_shirt", "Polo_Normal_OpenGL.png")))
-    add("shirt_m", lambda: w.worn("shirt_m", "m", "male_casualsuit03", TOP, (448, 448), (3000, 1000, 300), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0))
+    add("polo_m", lambda: w.sewn(w.worn("polo_m", "m", "namuhekam_male_polo_shirt", TOP, (400, 400), (3000, 1000, 300), flat=0.6, normal=beside("m", "namuhekam_male_polo_shirt", "Polo_Normal_OpenGL.png")), neck=0, folds=0.8, seed=3))
+    add("shirt_m", lambda: w.sewn(w.worn("shirt_m", "m", "male_casualsuit03", TOP, (448, 448), (3000, 1000, 300), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0), neck=0, sleeve=0, folds=0.7, seed=4))
     add("sweater_m", lambda: w.worn("sweater_m", "m", "toigo_fisherman_sweater", TOP, (400, 400), (3000, 1000, 300), flat=0.2, bump=0.8))
     add("chinos_m", lambda: w.worn("chinos_m", "m", "mindfront_male_trousers_2", LOW, (400, 400), (3000, 1000, 280), flat=0.5))
     add("coverall_m", lambda: w.worn("coverall_m", "m", "male_casualsuit01", TOP, (448, 448), (4600, 1600, 440), flat=0.8))
     add("shoes_m", lambda: w.worn("shoes_m", "m", "shoes03", SHOE, (192, 192), (1300, 420, 110), flat=0.3, wash=0.6))
-    add("tunic_f", lambda: w.worn("tunic_f", "f", "janexx_old_female_sweater", TOP, (400, 400), (3000, 1000, 300), flat=1.0))
-    add("blouse_f", lambda: w.worn("blouse_f", "f", "female_elegantsuit01", TOP, (512, 512), (3000, 1000, 300), pick=lambda uv, p, lo, hi: hi[1] > 1.2, flat=1.0, tuck=1.06))
+    add("tunic_f", lambda: w.sewn(w.worn("tunic_f", "f", "janexx_old_female_sweater", TOP, (400, 400), (3000, 1000, 300), flat=1.0), neck=0, folds=0.6, seed=5))
+    add("blouse_f", lambda: w.sewn(w.worn("blouse_f", "f", "female_elegantsuit01", TOP, (512, 512), (3000, 1000, 300), pick=lambda uv, p, lo, hi: hi[1] > 1.2, flat=1.0, tuck=1.06), neck=0, sleeve=0, hem=0, folds=0.6, seed=6))
     add("flats_f", lambda: w.worn("flats_f", "f", "toigo_ballet_flats", SHOE, (128, 128), (1300, 420, 110), flat=0.7))
 
     def suit_slot(uv, rgb):
@@ -358,116 +359,8 @@ def recipes(w):
             return W / W.sum(1, keepdims=True)
         return f
 
-    KEFFIYEH = "c28467f2dddc4902b5b3eebaf41a39f1"
-
-    def on_keffiyeh(v):
-        # the model faces +x in Blender's axes, here (x, y, z) = (its x, up, minus its y)
-        x, y, z = -v[:, 2], v[:, 1], v[:, 0]
-        k = 0.69
-        p = np.stack([x * k, (y - 0.5) * k + 1.7385, (z - 0.077) * k + 0.058], 1)
-        # Below the chin the model hangs in the air: here it lies on a chest, shoulders and back. The two
-        # ends in front are laid on the chest as they are, only less deep; the cape behind is taken round
-        # the body's middle line, its innermost layer laid on the dishdasha, the folds over it kept.
-        mid = np.array([0, 0.02])
-        q = step(1.56, 1.44, p[:, 1])
-        front = np.clip(step(-0.085, -0.045, p[:, 2]) + step(1.31, 1.25, p[:, 1]), 0, 1)
-        th2 = np.arctan2(p[:, 0], p[:, 2] - mid[1])
-        r = np.hypot(p[:, 0], p[:, 2] - mid[1])
-        Q, faces_ = w.surface("dishdasha")
-        D = w.finished("dishdasha").part
-        arm = D.W[:, [i for i, n in enumerate(m.skel.names) if n.startswith(("upperarm", "lowerarm"))]].sum(1)
-        t = parts.tree(Q, [f_ for f_ in faces_ if arm[f_].mean() < 0.45])
-        ny, na = 24, 60
-        ys, an = np.linspace(1.0, 1.56, ny), np.linspace(-np.pi, np.pi, na, endpoint=False)
-        R = np.zeros((ny, na))
-        for i, y_ in enumerate(ys):
-            for j, a_ in enumerate(an):
-                d = np.array([np.sin(a_), 0, np.cos(a_)])
-                h = t.ray_cast((np.array([0, y_, mid[1]]) + d * 0.6).tolist(), (-d).tolist(), 0.6)
-                R[i, j] = 0.6 - h[3] if h[3] is not None else 0.0
-        # (nothing there: the shoulder's slope; as wide as just below it)
-        for i in range(1, ny):
-            R[i] = np.where(R[i] < 0.03, R[i - 1] * 0.9, R[i])
-        inner = np.full((ny, na), np.nan)
-        iy = np.clip(np.round((p[:, 1] - 1.0) / (0.56 / (ny - 1))).astype(int), 0, ny - 1)
-        ia = np.round((th2 + np.pi) / (2 * np.pi) * na).astype(int) % na
-        low = p[:, 1] < 1.56
-        for i in range(ny):
-            for j in range(na):
-                on_ = low & (iy == i) & (ia == j)
-                if on_.sum() > 3:
-                    inner[i, j] = np.percentile(r[on_], 8)
-        w_ = np.where(np.isnan(inner), 0.0, 1.0)
-        g_ = lambda x: ndimage.gaussian_filter(x, (1.4, 1.4), mode=("nearest", "wrap"))
-        inner = g_(np.where(np.isnan(inner), 0, inner)) / np.maximum(1e-3, g_(w_))
-        R = ndimage.gaussian_filter(R, (0.7, 0.8), mode=("nearest", "wrap"))
-        look = lambda G, at: ndimage.map_coordinates(np.concatenate([G, G[:, :1]], 1), [np.clip((at - 1.0) / (0.56 / (ny - 1)), 0, ny - 1), (th2 + np.pi) / (2 * np.pi) * na], order=1, mode="nearest")
-        # (the model's cape stops at the shoulder blades; a ghutra, folded corner to corner, hangs in a
-        # soft point to the middle of the back)
-        off = np.pi - np.abs(th2)
-        fall = p[:, 1] - 0.20 * np.clip(1 - off / 1.25, 0, 1) ** 0.75 * np.clip((1.52 - p[:, 1]) / 0.20, 0, 1.05) ** 1.2
-        # (its folds fan out from the nape, deeper the lower they are)
-        folds = 0.0065 * (1 + np.cos(off * np.sign(th2) * 9.5 + 0.7) + 0.45 * np.cos(off * np.sign(th2) * 17 + 2)) * step(1.47, 1.28, fall) * step(1.25, 0.95, off)
-        r2 = look(R, fall) + 0.012 + folds + np.clip(r - look(inner, p[:, 1]), -0.004, 0.2) * 0.55
-        behind = np.stack([np.sin(th2) * r2, fall, mid[1] + np.cos(th2) * r2], 1)
-        ahead = p.copy()
-        ahead[:, 0] = np.sign(p[:, 0]) * (0.040 + np.maximum(np.abs(p[:, 0]) - 0.045, -0.03) * 0.78)
-        depth = np.zeros(60)  # how far back the ends' own back is, by height
-        k = np.clip(((p[:, 1] - 1.0) / 0.01).astype(int), 0, 59)
-        for i in range(60):
-            on_ = (np.abs(k - i) <= 2) & (front > 0.9)
-            depth[i] = np.percentile(p[on_, 2], 5) if on_.sum() > 5 else 0.0
-        depth = ndimage.gaussian_filter1d(depth, 2)
-        rest_ = p[:, 2] - depth[k]
-        for i in np.nonzero((front > 0) & (q > 0))[0]:
-            h = t.ray_cast((float(ahead[i, 0]), float(p[i, 1]), 0.6), (0, 0, -1), 0.7)
-            ahead[i, 2] = (h[0][2] if h[0] is not None else 0.03) + 0.010 + np.clip(rest_[i], -0.004, 0.2) * 0.34
-        full = ahead * front[:, None] + behind * (1 - front[:, None])
-        return p + (full - p) * q[:, None]
-
-    def lie(p, faces, M):
-        """where the front ends and the cape part over the shoulder the cloth was pulled about: evened out"""
-        k = step(1.53, 1.48, p[:, 1]) * (0.35 + 0.65 * np.exp(-((p[:, 2] - 0.02) / 0.07) ** 2))
-        out = p.copy()
-        for _ in range(14):
-            out += 0.5 * k[:, None] * (M @ out - out)
-        t = parts.tree(*w.surface("dishdasha"))
-        return under_agal(parts.push_out(out, t, 0.006, M, wide=0, close=5), faces, M)
-
-    def is_black(uv, p, lab):
-        t = is_black.pic
-        if t is None:
-            t = is_black.pic = bake.load(os.path.join(w.sketchfab, KEFFIYEH, "Image_0.png"))
-        h, wd = t.shape[:2]
-        c = t[min(h - 1, max(0, int(uv[1] * h))), min(wd - 1, max(0, int(uv[0] * wd)))]
-        return c.max() < 0.27 and p[1] > 1.63
-    is_black.pic = None
-
-    def under_agal(p, faces, M):
-        """the cloth goes on under the agal: where the rings were cut from, it is drawn in to the head"""
-        t = parts.tree(*w.surface("body_m"))
-        ring = p[(p[:, 1] > 1.655) & (p[:, 1] < 1.735)]
-        mid = np.array([0, 0, 0.058])
-        out = p.copy()
-        for i in np.nonzero((p[:, 1] > 1.655) & (p[:, 1] < 1.725))[0]:
-            q, n, _, _ = t.find_nearest(p[i].tolist())
-            q, n = np.array(q), np.array(n)
-            d = np.linalg.norm(p[i] - q)
-            if d > 0.005 and p[i, 1] < 1.72:
-                k = step(1.655, 1.668, p[i, 1])
-                out[i] = p[i] * (1 - k) + (q + n * 0.005) * k
-        return cloth.smooth(out, M, 3, 0.5)
-
-    red = lambda c: np.clip((c[..., 0] - c[..., 1:].mean(-1) - 0.10) / 0.42, 0, 1)
-
-    add("ghutra", lambda: w.resurfaced("ghutra", "m", KEFFIYEH, on_keffiyeh, HEAD, (560, 560), (3700, 1200, 340), lying(m, "dishdasha", 1.585, 1.46), (1.672, 0.058), (1.0, 0.02),
-                                       pick=lambda uv, p, lab: not is_black(uv, p, lab), avoid=("dishdasha",), gap=0.007, settle=lie, mask=lambda c, on: red(c) * (c.max(-1) > 0.3)))
-
-    def on_agal(v):
-        p = on_keffiyeh(v)
-        return p + (p - [0, 0, 0.058]) * [0.03, 0, 0.03]
-
-    add("agal", lambda: w.model("agal", "m", KEFFIYEH, on_agal, GEAR, (64, 64), (700, 280, 100), head_only(m), pick=is_black, ao=(0.5, 0.5), layers=0))
+    add("ghutra", lambda: headcloth.ghutra(w))
+    add("agal", lambda: headcloth.agal(w))
 
     HIJAB = "ee50e01adc864ccc880caed9b5eb3bcb"
 

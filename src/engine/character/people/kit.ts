@@ -44,7 +44,7 @@ interface PieceHeader {
   bindw?: Span;
   /** how much cloth a texel of its picture is, in fiftieths of a millimetre (0: not cloth) */
   weave?: number;
-  /** 1: its uv are places in the robe's own picture, not in everybody's */
+  /** 1: its uv are places in the robe's own picture; 2: in the skin's; none: in the clothes' */
   own?: number;
   /** which garments hide each point (one bit each) */
   cover?: Span;
@@ -66,6 +66,8 @@ interface Header {
    * one flat layer of cloth comes to in it).
    */
   robe?: { size: [number, number]; bright: number };
+  /** how big the skin's picture is, texels */
+  skin: [number, number];
   /** the garments' bits in `cover` */
   covers?: Record<string, number>;
   parts: PieceHeader[];
@@ -91,15 +93,19 @@ export interface Piece {
   cover: Uint32Array | null;
   /** how much cloth a texel of its picture is, in fiftieths of a millimetre */
   weave: number;
-  /** its uv are places in the robe's own picture */
-  own: boolean;
+  /** whose picture its uv are places in: 0 the clothes', 1 the robe's own, 2 the skin's */
+  own: number;
   lods: Uint32Array[];
 }
 
 export interface KitTextures {
+  /** clothes, hair and shoes: how light they are (they're dyed), their bumps, and where a second colour goes */
   colour: THREE.Texture;
   normal: THREE.Texture;
   mask: THREE.Texture;
+  /** faces, hands, eyes, and the masks for the hair on them; and their bumps */
+  skin?: THREE.Texture;
+  skinNormal?: THREE.Texture;
   /** the robe's own (header.robe) */
   robe?: THREE.Texture;
 }
@@ -172,7 +178,7 @@ export class PeopleKit {
       bindw: h.bindw ? this.vertices(h.bindw, n, 4) : null,
       cover: h.cover ? new Uint32Array(this.vertices(h.cover, n, 4).buffer) : null,
       weave: h.weave ?? 0,
-      own: !!h.own,
+      own: h.own ?? 0,
       lods,
     };
     this.pieces.set(name, p);
@@ -190,7 +196,7 @@ export function letGo(t: THREE.Texture): void {
 const again: (() => void)[] = [];
 if (typeof document !== "undefined") document.addEventListener("webglcontextrestored", () => { for (const f of again) f(); }, true);
 
-/** One of the shared pictures. `format`: only the numbers it holds are kept (the mask has one, the bumps two). */
+/** One of the shared pictures. `format`: only the numbers it holds are kept (cloth's colour has one, its bumps two). */
 function picture(url: string, srgb: boolean, format: THREE.PixelFormat = THREE.RGBAFormat): Promise<THREE.Texture> {
   const pixels = () => fetchRetry(url)
     .then(r => (r.ok ? r.blob() : Promise.reject(new Error(`${r.status} ${url}`))))
@@ -217,13 +223,15 @@ function picture(url: string, srgb: boolean, format: THREE.PixelFormat = THREE.R
 /** Fetch the kit: the whole of it, or the phones' lighter one (`small`: the pictures at half size). */
 export async function loadKit(url: (file: string) => string, lite: boolean, small = lite): Promise<PeopleKit> {
   const h = small ? "-half" : "";
-  const [bin, colour, normal, mask, robe] = await Promise.all([
+  const [bin, colour, normal, mask, skin, skinNormal, robe] = await Promise.all([
     fetchRetry(url(lite ? "people-lite.bin" : "people.bin")).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`people: ${r.status}`)))),
-    picture(url(`colour${h}.webp`), true),
+    picture(url(`colour${h}.webp`), false, THREE.RedFormat),
     picture(url(`normal${h}.webp`), false, THREE.RGFormat),
     picture(url(`mask${h}.webp`), false, THREE.RedFormat),
+    picture(url(`skin${h}.webp`), true),
+    picture(url(`skin-normal${h}.webp`), false, THREE.RGFormat),
     picture(url(`robe${h}.webp`), false, THREE.RedFormat),
     MeshoptDecoder.ready,
   ]);
-  return PeopleKit.read(bin, { colour, normal, mask, robe });
+  return PeopleKit.read(bin, { colour, normal, mask, skin, skinNormal, robe });
 }

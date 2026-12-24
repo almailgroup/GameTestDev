@@ -287,7 +287,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       meta[m] = p.nrm[i * 4 + 3]!;
       meta[m + 1] = flag;
       meta[m + 2] = p.weave;
-      meta[m + 3] = p.own ? 1 : 0;
+      meta[m + 3] = p.own;
       if (p === skin && flag & FLAG.face) { uv[(at + i) * 2] = uv[(at + i) * 2]! + du; uv[(at + i) * 2 + 1] = uv[(at + i) * 2 + 1]! + dv; }
     }
     const ix = p.lods[lod]!, own = kit.header.covers?.[p.name];

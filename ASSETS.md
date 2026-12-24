@@ -40,21 +40,24 @@ Who made what, with links and licences (all **CC0** or **CC BY**), is in
   MPFB extension, and the MakeHuman Community's asset packs. MakeHuman's asset licence is CC0; the
   single pieces from the CC BY packs are credited one by one. (The Debian/Ubuntu package of the same
   data is marked AGPL, so it isn't used.)
-- **The ghutra and agal and the two hijabs** are Sketchfab models under CC BY 4.0, by
-  MohammadRajabloo, lam_m_zack and witmerad.
-- **The dishdasha, abaya, shalwar kameez, saree, long dress, loose trousers, niqab, gahfiya, hi-vis
-  vest and hard hat** are made here: cut in code and hung on the bodies by Blender's cloth simulation.
+- **The two hijabs** are Sketchfab models under CC BY 4.0, by lam_m_zack and witmerad.
+- **The dishdasha, ghutra and agal, abaya, shalwar kameez, saree, long dress, loose trousers, niqab, gahfiya,
+  hi-vis vest and hard hat** are made here: cut in code and hung on the bodies by Blender's cloth simulation.
   The dishdasha is made as a tailor would (`tools/people/tailor.py`): a flat pattern (front, back, sleeves,
   cuffs, collar) sewn together and dropped on the man by a cloth solver of our own (`drape.py`), whose pieces
   are also its places in its picture, so the weave runs with the cloth and every part is at one scale.
   Last, as the kit is packed, its back is laid in under the ghutra and its cuffs clear of the hands
-  (`tailor.finish`).
+  (`tailor.finish`). The ghutra is a square folded corner to corner, laid over the head, held where the agal
+  sits and let fall (`headcloth.py`); its picture is the cloth laid flat, so a shemagh's checks (drawn by the
+  shader) run with the threads into every fold.
 
 The files: `people.bin` (every mesh, three levels of detail) and `people-lite.bin` (phones: without
-the nearest), three pictures everyone shares, `colour`, `normal` and `mask` (`-half` for phones), and
-`robe`, the dishdasha's own at 0.8 mm a texel (1.6 on a phone): one grey picture of three, one above the
+the nearest), three pictures the clothes share, `colour` (light and dark only: they're dyed), `normal` and
+`mask` (`-half` for phones), two of the skin's, `skin` (faces, hands, feet, eyes, and where hair grows) and
+`skin-normal`, and `robe`, the dishdasha's own at 0.8 mm a texel (1.6 on a phone): one grey picture of three, one above the
 other, the bumps across, the bumps down and the shade. The weave, the fuzz and the sheen of each cloth
-are worked out as it's drawn (`fabric.ts`, `material.ts`), from no picture.
+are worked out as it's drawn (`fabric.ts`, `material.ts`), from no picture, and so are pores and single
+hairs (`skin.ts`).
 `src/engine/character/people/` reads them (`kit.ts`), puts a person together (`build.ts`), colours them
 (`material.ts`) and decides who wears what (`look.ts`: the outfits, colours and the mix per kind of
 place are plain tables there). `people.html` (with `npm run dev`) is a line-up of all of them.
@@ -71,7 +74,7 @@ orange mannequin) tries another. A phone then fetches the whole
    MPFB (<https://extensions.blender.org/add-ons/mpfb/>), unzipped; these packs from
    <https://static.makehumancommunity.org/assets/assetpacks.html>, each unzipped in a folder of its own:
    system assets, shirts 01 and 02, pants 02, shoes 01 and 02, suits 01, hats 01 and 02, hair 02, glasses 01;
-   and the three Sketchfab models as `<folder>/<model id>/model.glb`.
+   and the two Sketchfab models as `<folder>/<model id>/model.glb`.
 3. `node tools/people/export-rig.mjs rig.json`, `python tools/people/unpack_models.py <folder>/*`, then
    `python tools/people/build.py --mpfb ... --packs ... --sketchfab ... --rig rig.json --cache ...`
    (the cloth takes a quarter of an hour the first time, four minutes of it the dishdasha's; `--only NAME`

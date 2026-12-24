@@ -4,6 +4,7 @@ import { Character } from "../engine/character/Character";
 import { loadCharacters } from "../engine/character/assets";
 import { Manners } from "../engine/animation/Manners";
 import { DRESSES, personFor, type DressName, type Place, type Where } from "../engine/character/people/look";
+import { PLAYER_SEED, playerBody } from "../engine/character/people/player";
 import type { BodyParams } from "../engine/character/params";
 
 /**
@@ -12,6 +13,7 @@ import type { BodyParams } from "../engine/character/params";
  *   people.html                    a line-up, one of every dress
  *   ?dress=abaya,polo&n=6          these, six of each (other seeds)
  *   ?place=souq&n=24&winter=1      who's at a kind of place
+ *   ?me=1                          the player (another seed, with `seed`; another dress, with `dress`)
  *   &clip=M_Neutral_Walk_Loop_F&t=0.4     in a clip, at a moment (0 … 1 of it); &strip=8: one person, eight moments
  *   &greet=shake|nose|cheek&s=1.6  in twos, greeting (as playground/crowd/social.ts has them), at that second of it
  *   &holds=bag|phone               something in the left hand
@@ -52,7 +54,8 @@ const wearing = (dress: DressName, nth: number): BodyParams => personFor(nth * 7
 
 const asked: BodyParams[] = [];
 const n = num("n", 1), from = num("seed", 0);
-if (q.get("place") && !q.get("dress")) for (let i = 0; i < n; i++) asked.push(personFor(from + i * 7919 + 1, where));
+if (q.get("me")) asked.push(playerBody((q.get("dress") as DressName | null) ?? "dishdasha", num("seed", PLAYER_SEED), true));
+else if (q.get("place") && !q.get("dress")) for (let i = 0; i < n; i++) asked.push(personFor(from + i * 7919 + 1, where));
 else {
   const list = (q.get("dress")?.split(",") ?? Object.keys(DRESSES)) as DressName[];
   for (const d of list) for (let i = 0; i < n; i++) asked.push(wearing(d, from + i));

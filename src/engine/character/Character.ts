@@ -21,7 +21,7 @@ const LAMBDA = Math.LN2 / 0.07;
 /** about how much of a person's height is leg */
 const LEG_SHARE = 0.47;
 /** the kit's people: how far off each level of detail is used, m (on a screen seen at about 50°) */
-const LEVELS = [9, 26, Infinity];
+const LEVELS = [8.3, 26, Infinity];
 /** and that they're made this many times as far off, before they're needed */
 const AHEAD = 1.4;
 /**

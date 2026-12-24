@@ -3,6 +3,7 @@ import glob
 import os
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 import bake
 import cloth
@@ -15,7 +16,10 @@ import robes
 from parts import FLAG_SKIRT, GEAR, HAIR, HEAD, LOW, OVER, Part, RAW, SHOE, SKIN, TOP, TRIM
 
 SYSTEM = "makehuman_system_assets_cc0"
-FACE_SIZE, MASK_SIZE, SKIN_SIZE = (320, 592), (240, 440), (304, 400)
+FACE_SIZE, MASK_SIZE = (480, 800), (288, 480)
+REGIONS = ("face", "hand", "foot", "body")  # each with its own place in the skin's picture (faces.AREAS)
+# where the photograph's two eyes are, and how much round the middle of each is taken (shares of it)
+EYES, EYE, EYE_SIZE = ((0.707, 0.2975), (0.2915, 0.710)), 0.285, (240, 240)
 FLAG_FACE = 2  # on the face's own tile: which face it is, its brows, scalp and beard are the person's
 
 SOURCES = {
@@ -64,23 +68,31 @@ class Wardrobe:
             # (the left arm's piece reaches in beside it)
             f = lo[0] > 0.634 and hi[1] < 0.862 and fig.neck[[c[0] for c in q]].mean() > 0.3
             keep.append([c[0] for c in q])
-            uvs.append(faces.crop_uv(uv, faces.FACE if f else faces.BODYSKIN) + ([0, 0] if f else [2, 0]))
+            r = 0 if f else 3 if hi[1] < 0.862 else 1 if lo[0] > 0.355 else 2
+            uvs.append((faces.face_uv(uv) if f else faces.area_uv(uv, REGIONS[r])) + [2 * r, 0])
             face.append(f)
         n = len(fig.rest)
         P = Part(f"skin_{sex}", sex, fig.rest, keep, uvs, fig.w, SKIN, "skin", pose=fig.easy,
                  moves={k: fig.shape[k]["rest"] - fig.rest for k in fig.shape})
-        on_face = P.uv[:, 0] < 1.5
-        P.uv[~on_face, 0] -= 2
+        P.region = np.floor(P.uv[:, 0] / 2 + 0.25).astype(int)
+        P.uv[:, 0] -= 2 * P.region
+        on_face = P.region == 0
+        folded = self.lid_edges(P, on_face)
+        P.lid_rim = np.unique(folded[1])
         P.flags = np.where(on_face, FLAG_FACE, 0)
         # which part of the body each triangle is, thinned on its own (joined along unthinned edges)
         hand, neck, y = fig.hand[P.src], fig.neck[P.src], fig.st.v[P.src, 1]
         region = np.where(neck > 0.5, 0, np.where(hand > 0.5, 1, np.where(y < 0.13, 2, 3)))
         tr = region[P.tris].max(1)
+        # the lids and what's round them keep nearly all theirs: it's there a face is looked at
+        at, eye = fig.st.v[P.src], faces.landmarks(fig)["eye"]
+        lids = (np.abs(at[:, 1] - eye) < 0.017) & (np.abs(np.abs(at[:, 0]) - 0.033) < 0.022) & (at[:, 2] > 0.08)
+        tr[lids[P.tris].all(1) & (tr == 0)] = 4
         nrm = P.shade(P.tris)
         P.set_normals(nrm, fig.easy_mats)
         lods = [[], [], []]
-        goal = {0: (2900, 1100, 290), 1: (1250, 320, 56), 2: (760, 200, 48), 3: (2200, 760, 230)}
-        for r in range(4):
+        goal = {0: (2350, 860, 175), 1: (1560, 350, 50), 2: (760, 200, 44), 3: (2200, 760, 215), 4: (780, 240, 16)}
+        for r in range(5):
             t = P.tris[tr == r]
             others = np.unique(P.place[P.tris[tr != r]])
             lock = np.isin(P.place, others)
@@ -91,6 +103,8 @@ class Wardrobe:
         P.lods = [np.concatenate(l) for l in lods]
         self.say("  skin", [len(l) for l in P.lods], [[len(x) for x in l] for l in lods])
         P.faces12 = [m[P.src] for m in faces.face_moves(fig)]
+        for m in (*P.faces12, *P.moves.values()):
+            m[folded[0]] = m[folded[1]]
         # the pictures
         return P, on_face
 
@@ -106,9 +120,19 @@ class Wardrobe:
         ao = parts.occlusion(P.pose, nrm, [body], reach=0.10)
         pos, nor, sh, on = bake.raster(P.uv, F, FACE_SIZE, stand, nrm, ao[:, None])
         nor = bake.unit(nor)
-        photos = [bake.load(self.system("skins", s), FACE_SIZE, faces.FACE) for s in faces.SKINS[sex]]
+        load = lambda s: bake.load(self.system("skins", s))
+        # a photographed skin as it lies in one of our pictures
+        def laid(photo, uv, on):
+            at = bake.fill(uv, on) * [photo.shape[1], photo.shape[0]] - 0.5
+            return np.stack([ndimage.map_coordinates(photo[..., k], [at[..., 1], at[..., 0]], order=1, mode="nearest") for k in range(3)], -1)
+        own = np.zeros((len(P.uv), 2))
+        for r, n in enumerate(REGIONS):
+            own[P.region == r] = faces.photo_uv(P.uv[P.region == r], n)
+        whole = [load(s) for s in faces.SKINS[sex]]
+        photo_at = bake.raster(P.uv, F, FACE_SIZE, own)[0]
+        photos = [laid(p, photo_at, on) for p in whole]
         brow = {"m": ("eyebrow012", "eyebrow009"), "f": ("eyebrow005", "eyebrow010")}[sex]
-        M = faces.paint_masks(fig, pos, nor, on, photos[0], [self.system("eyebrows", e, e + ".mhclo") for e in brow], self.eyelids(P, F, stand, faces.landmarks(fig)["eye"]))
+        M = faces.paint_masks(fig, pos, nor, on, photos[0], [self.system("eyebrows", e, e + ".mhclo") for e in brow], stand[P.lid_rim])
         fill = lambda x: bake.fill(x, on)
         shade = np.clip(0.45 + 0.55 * sh, 0, 1)
         # each face is made neutral by its own cheeks and forehead; towards the neck, where it meets the
@@ -118,56 +142,119 @@ class Wardrobe:
         for u in (P.uv[rim & on_face] * FACE_SIZE).astype(int):
             seam[np.clip(u[1], 0, FACE_SIZE[1] - 1), np.clip(u[0], 0, FACE_SIZE[0] - 1)] = False
         far = ndimage.distance_transform_edt(seam)
-        by = np.exp(-(far / 34.0) ** 2)[..., None]
+        by = np.exp(-(far / 50.0) ** 2)[..., None]
         L = faces.landmarks(fig)
         cheeks = on & (pos[..., 2] > L["front"] - 0.07) & (pos[..., 1] > L["chin"]) & (pos[..., 1] < L["eye"] + 0.045)
-        soft = ndimage.gaussian_filter(on.astype(float), 12)
+        soft = ndimage.gaussian_filter(on.astype(float), 18)
         tiles = []
         for p in photos:
             lin = bake.linear(p.astype(float))
             c = lin / np.median(lin[cheeks], 0)
-            near = np.stack([ndimage.gaussian_filter(np.where(on, c[..., k], 0), 12) / np.maximum(1e-3, soft) for k in range(3)], -1)
+            # (the studio's own light is in the photograph: most of it out again)
+            wide = lambda x: ndimage.gaussian_filter(np.where(on, x, 0), 34) / np.maximum(1e-3, ndimage.gaussian_filter(on.astype(float), 34))
+            lit = wide(c @ [0.3, 0.6, 0.1])
+            c = c / np.maximum(0.4, lit / np.median(lit[cheeks]))[..., None] ** 0.75
+            near = np.stack([ndimage.gaussian_filter(np.where(on, c[..., k], 0), 18) / np.maximum(1e-3, soft) for k in range(3)], -1)
             c = np.clip(c / (1 - by + by * near) * bake.NEUTRAL, 0, 1) * shade
+            if sex == "m":
+                # (their lips a little less red than these young men's)
+                c = c * (1 - 0.6 * ndimage.gaussian_filter(M["lips"], 1.5)[..., None] * (1 - np.array([0.86, 1.02, 0.98])))
             tiles.append(fill(bake.srgb(c)))
         small = lambda *c: np.asarray(half(fill(np.stack(c, -1))), np.float32) / 255
         masks = small(M["brows"][0], M["scalp"], M["beard"])
         second = small(M["brows"][1], M["lips"], M["tache"])
-        # pores and wrinkles, from the photo's own light and dark
-        g = bake.linear(photos[1].astype(float)) @ [0.3, 0.6, 0.1]
-        g = np.where(on, g, np.median(g[on]))
-        d = g / ndimage.gaussian_filter(g, 6) - 1
-        bump = bake.slope(np.clip(d, -0.25, 0.25) * 0.0022, 0.42, FACE_SIZE)
-        normal = fill(bake.encode_normal(bump))
+        def bumps(photo, pos, on, deep):
+            """creases, from the photo's own light and dark (the pores are the shader's: they're finer than this)"""
+            g = bake.linear(photo.astype(float)) @ [0.3, 0.6, 0.1]
+            g = np.where(on, g, np.median(g[on]))
+            g = ndimage.gaussian_filter(g, 0.8)
+            h = np.clip(g / ndimage.gaussian_filter(g, 9) - 1, -0.22, 0.22) * deep
+            m = [np.clip(ndimage.gaussian_filter(np.linalg.norm(np.gradient(pos, axis=a), axis=-1), 3), 3e-4, 4e-3) for a in (1, 0)]
+            return fill_(bake.encode_normal(np.stack([-np.gradient(h, axis=1) / m[0], -np.gradient(h, axis=0) / m[1]], -1)), on)
+        fill_ = bake.fill
+        normals = [bumps(p, pos, on, 0.0034) for p in photos]
         # the rest of the skin: hands and feet from the photo; what's always under clothes left plain
-        ph = bake.load(self.system("skins", faces.SKINS[sex][0]), SKIN_SIZE, faces.BODYSKIN)
-        ys, sh2, on2 = bake.raster(P.uv, B, SKIN_SIZE, stand[:, 1:2], ao[:, None])
-        # (evened out: its hands are photographed paler than its arms)
-        lin = bake.linear(ph.astype(float))
-        around = lambda x: ndimage.gaussian_filter(np.where(on2, x, 0), 9) / np.maximum(1e-3, ndimage.gaussian_filter(on2.astype(float), 9))
-        c = np.clip(np.stack([lin[..., k] / around(lin[..., k]) for k in range(3)], -1), 0.4, 1.5) * bake.NEUTRAL
-        arm = bake.raster(P.uv, B, SKIN_SIZE, fig.arm[P.src][:, None])[0][..., 0]
-        plain = np.clip((ys[..., 0] - 0.45) / 0.1, 0, 1) * np.clip(1 - arm * 2, 0, 1)
-        plain = ndimage.gaussian_filter(np.where(on2, plain, 0), 3)[..., None]
-        c = c * (1 - plain) + bake.NEUTRAL * plain
-        c = bake.fill(bake.srgb(c * np.clip(0.4 + 0.6 * sh2, 0, 1)), on2)
+        rest = {}
+        for r, n in enumerate(REGIONS[1:], 1):
+            size = faces.AREAS[n][1]
+            here = (P.region == r) & ((stand[:, 0] < 0) | (n == "body"))
+            T = P.tris[here[P.tris].all(1)]
+            at, uv2, ys, sh2, arm, on2 = bake.raster(P.uv, T, size, stand, own, stand[:, 1:2], ao[:, None], fig.arm[P.src][:, None])
+            ph = laid(whole[0], uv2, on2)
+            lin = bake.linear(ph.astype(float))
+            wide = 9 if n == "body" else 40
+            around = lambda x: ndimage.gaussian_filter(np.where(on2, x, 0), wide) / np.maximum(1e-3, ndimage.gaussian_filter(on2.astype(float), wide))
+            near = np.stack([around(lin[..., k]) for k in range(3)], -1)
+            # (neutral by its own middle, or by what's round each place, and exactly so where it meets the rest)
+            rim = np.isin(P.place, np.intersect1d(P.place[P.region == r], P.place[P.region != r])) & here
+            seam = np.ones(on2.shape, bool)
+            q = np.clip((P.uv[rim] * size).astype(int), 0, np.array(size) - 1)
+            seam[q[:, 1], q[:, 0]] = False
+            gap = ndimage.distance_transform_edt(seam)[..., None]
+            c = lin / near
+            if n != "body":
+                by = np.exp(-(gap / 45.0) ** 2)
+                c = lin / np.median(lin[on2], 0)
+                c = c / (1 - by + by * np.stack([around(c[..., k]) for k in range(3)], -1))
+            meets = np.exp(-(gap / (9.0 if n == "body" else 22.0)) ** 2)
+            c = c * (1 - meets) + meets
+            c = np.clip(c, 0.3, 1.6) * bake.NEUTRAL
+            plain = np.clip((ys[..., 0] - 0.45) / 0.1, 0, 1) * np.clip(1 - arm[..., 0] * 2, 0, 1) if n == "body" else 0 * ys[..., 0]
+            plain = ndimage.gaussian_filter(np.where(on2, plain, 0), 3)[..., None]
+            c = c * (1 - plain) + bake.NEUTRAL * plain
+            flat = 0.5 * plain + (1 - plain) * bumps(ph, at, on2, 0.0060 if n == "hand" else 0.0030)
+            rest[f"{n}_{sex}"] = (bake.fill(bake.srgb(c * np.clip(0.4 + 0.6 * sh2, 0, 1)), on2), flat)
         # how much hair grows at each point (for its thickness)
         at = lambda m: ndimage.map_coordinates(fill(m), [P.uv[:, 1] * FACE_SIZE[1] - 0.5, P.uv[:, 0] * FACE_SIZE[0] - 0.5], order=1, mode="nearest") * on_face
         blur = lambda m, s: ndimage.gaussian_filter(m, s)
         P.paint = np.stack([at(blur(M["scalp"], 6)), at(blur(M["beard"], 5)), at(blur(M["tache"], 3))], 1)
         P.compact_faces = True
-        return Made(P, "skin", SKIN_SIZE, c, None, None, dict(faces=tiles, masks=masks, second=second, face_normal=normal))
+        return Made(P, "skin", FACE_SIZE, None, None, None, dict(faces=tiles, masks=masks, second=second, face_normals=normals, rest=rest))
 
-    @staticmethod
-    def eyelids(P, tris, at, y):
-        """the points round the eyes' openings: the skin's open edges at the eyes"""
-        e, back = {}, P.place
-        for t in back[tris]:
-            for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
-                e[(min(a, b), max(a, b))] = e.get((min(a, b), max(a, b)), 0) + 1
-        ends = np.unique([k for k, n in e.items() if n == 1])
-        one = {p: i for i, p in enumerate(back)}
-        q = at[[one[p] for p in ends]]
-        return q[(np.abs(q[:, 1] - y) < 0.018) & (np.abs(np.abs(q[:, 0]) - 0.031) < 0.022)]
+    def eye_middles(self, sex):
+        """the middles of the eyeballs, as the figure stands easy: the left one's, the right one's"""
+        fig = self.figs[sex]
+        v = mh.Clothes(self.system("eyes", "low-poly", "low-poly.mhclo")).fit(fig.body_dm) * fig.st.scale + fig.st.shift
+        w = np.zeros((len(v), len(fig.skel.names)))
+        w[:, fig.bone("Head")] = 1
+        v = rig.skin(fig.st.rest(v, w), w, fig.easy_mats)
+        return [(v[i].min(0) + v[i].max(0)) / 2 for i in (v[:, 0] > 0, v[:, 0] < 0)]
+
+    def lid_edges(self, P, on_face):
+        """MakeHuman's lids are lined a long way in, close behind the lid itself, and the lining comes through it as
+        faces differ. Only an edge as thick as a lid is kept: in as far as the eye, and going with the lid's rim.
+        Returns the lining's points, and the rim's that each goes with"""
+        fig = self.figs[P.sex]
+        n = np.cross(P.pose[P.tris[:, 1]] - P.pose[P.tris[:, 0]], P.pose[P.tris[:, 2]] - P.pose[P.tris[:, 0]])
+        line, rim = [], []
+        for mid in self.eye_middles(P.sex):
+            near = on_face & (np.linalg.norm(P.pose - mid, axis=1) < 0.021)
+            T = near[P.tris].all(1)
+            away = ((P.pose[P.tris].mean(1) - mid) * n).sum(1)
+            inner, outer = np.unique(P.place[P.tris[T & (away < 0)]]), np.unique(P.place[P.tris[T & (away >= 0)]])
+            edge = np.intersect1d(inner, outer)
+            i = np.nonzero(np.isin(P.place, np.setdiff1d(inner, outer)))[0]
+            j = np.nonzero(np.isin(P.place, edge))[0]
+            to = j[cKDTree(P.pose[j]).query(P.pose[i])[1]]
+            d = P.pose[to] - mid
+            far = np.linalg.norm(d, axis=1, keepdims=True)
+            P.pose[i] = mid + d / far * (far - 0.0021)
+            line.append(i)
+            rim.append(to)
+        line, rim = np.concatenate(line), np.concatenate(rim)
+        P.p[line] = fig.st.rest(P.pose[line], P.W[line], fig.easy_mats)
+        self.say("    the lids' lining:", len(line), "points, drawn in to", len(np.unique(rim)))
+        return line, rim
+
+    def lids(self, sex):
+        """the skin's faces round the eyes (not the sockets' insides)"""
+        fig, y = self.figs[sex], faces.landmarks(self.figs[sex])["eye"]
+        for q in self.base.group_faces("body"):
+            i = [c[0] for c in q]
+            uv = self.base.vt[[c[1] for c in q]]
+            p = fig.st.v[i].mean(0)
+            if uv[:, 0].min() > 0.6 and abs(p[1] - y) < 0.03 and abs(abs(p[0]) - 0.033) < 0.035 and p[2] > 0.05:
+                yield i, p
 
     def eyes(self, sex):
         fig = self.figs[sex]
@@ -177,21 +264,45 @@ class Wardrobe:
         w[:, fig.bone("Head")] = 1
         r = fig.st.rest(c.fit(fig.body_dm) * fig.st.scale + fig.st.shift, w)
         mv = {k: s["st"].rest(c.fit(s["dm"]) * s["st"].scale + s["st"].shift, w) - r for k, s in fig.shape.items()}
-        P = Part(f"eyes_{sex}", sex, r, [[q[0] for q in f] for f in c.faces], [c.vt[[q[1] for q in f]] * [1, -1] + [0, 1] for f in c.faces],
+        # (the photograph has two eyes, both alike: one picture for both, with the pupil in its middle)
+        def one(f):
+            uv = c.vt[[q[1] for q in f]] * [1, -1] + [0, 1]
+            return (uv - EYES[0 if uv[:, 0].mean() > 0.5 else 1]) / (2 * EYE) + 0.5
+        P = Part(f"eyes_{sex}", sex, r, [[q[0] for q in f] for f in c.faces], [one(f) for f in c.faces],
                  w, RAW, "eyes", pose=rig.skin(r, w, fig.easy_mats), moves=mv)
+        # kept inside the lids, which it would come through between one corner of its own and the next
+        skin = parts.tree(fig.easy[:figure.BODY], [q for q, _ in self.lids(sex)])
+        for i in (P.pose[:, 0] > 0, P.pose[:, 0] < 0):
+            mid = (P.pose[i].min(0) + P.pose[i].max(0)) / 2
+            d = P.pose[i] - mid
+            long_ = np.linalg.norm(d, axis=1)
+            room = np.array([(lambda h: 9 if h[0] is None else h[3])(skin.ray_cast(mid.tolist(), (k / l).tolist(), 0.03)) for k, l in zip(d, long_)])
+            P.pose[i] = mid + d * (np.minimum(long_, np.maximum(room - 0.0015, long_ * 0.88)) / long_)[:, None]
+        P.p = fig.st.rest(P.pose, P.W, fig.easy_mats)
         P.set_normals(P.shade(P.tris), fig.easy_mats)
-        P.thin((172, 90, 24), errors=(0.01, 0.2, 0.9))
+        P.thin((260, 100, 24), errors=(0.01, 0.2, 0.9))
         P.faces12 = []
         for name, sl, tg in faces.FACES:
             dm = fig.human(**(sl or {}), extra=list(tg))
             v = fig.variant(dm)["st"]
             P.faces12.append((v.rest(c.fit(dm) * v.scale + v.shift, w) - r)[P.src])
-        # (they sit in shade: a little lighter than photographed, or people have black holes for eyes)
-        im = bake.srgb(np.clip(bake.linear(bake.load(self.system("eyes", "materials", "brown_eye.png"), (128, 128)).astype(float)) * 1.5, 0, 0.95))
-        # (the photograph's brown is a red one)
-        red = np.clip((im[..., 0] - im[..., 2] - 0.10) / 0.12, 0, 1)[..., None]
-        im = im * (1 - red) + red * np.clip(im[..., :1] * [0.78, 0.50, 0.32] + 0.02, 0, 1)
-        return Made(P, "eyes", (128, 128), im)
+        im = bake.load(self.system("eyes", "materials", "brown_eye.png"))
+        n, (u, v) = im.shape[0], EYES[0]
+        cut = im[round((v - EYE) * n): round((v + EYE) * n), round((u - EYE) * n): round((u + EYE) * n)]
+        im = np.stack([np.asarray(bake.Image.fromarray(cut[..., k], "F").resize(EYE_SIZE, bake.Image.LANCZOS)) for k in range(3)], -1)
+        # (the photograph's brown is a red one, and its white is grey)
+        x, y = np.meshgrid(*(np.linspace(-1, 1, EYE_SIZE[0]),) * 2)
+        far = np.hypot(x, y)
+        iris = faces.step(0.425, 0.385, far)[..., None]
+        lin = bake.linear(im)
+        light = lin @ [0.5, 0.4, 0.1]
+        fibres = np.clip(light / np.maximum(1e-4, ndimage.gaussian_filter(light, 7)), 0.55, 1.9)
+        glow = np.interp(far, [0, 0.125, 0.15, 0.24, 0.34, 0.405, 0.43], [0.01, 0.01, 0.62, 1.0, 0.72, 0.22, 0.10])[..., None]
+        brown = np.array([0.150, 0.068, 0.027]) * glow * fibres[..., None] ** 1.3
+        white = lin / np.median(lin[(far > 0.5) & (far < 0.75)], 0) * [0.62, 0.575, 0.54]
+        # (duller and yellower towards the corners)
+        white = white * (1 - 0.35 * faces.step(0.5, 0.95, far)[..., None] * [0.7, 1.0, 1.15])
+        return Made(P, "eyes", EYE_SIZE, bake.srgb(np.clip(white * (1 - iris) + brown * iris, 0, 1)))
 
     # ---------------------------------------------------------------- clothes from MakeHuman's packs
 
@@ -464,6 +575,85 @@ class Wardrobe:
         mk = mask(pat, tt[..., 0], tt[..., 1]) if mask else None
         self.say("   ", name, [len(l) for l in P.lods], "metres", round(metres, 2))
         return Made(P, name, size, bake.fill(c, on), bake.fill(bake.encode_normal(xy), on), None if mk is None else bake.fill(mk, on))
+
+    def sewn(self, made, neck=0.019, hem=0.020, sleeve=0.017, folds=1.0, seed=1):
+        """knitted cloth as it's cut and worn, painted on a garment that came smooth: a ribbed neck, stitched hems, the
+        seams where the sleeves are set in and along the shoulders, and folds: from the armpits, across the
+        belly, round the sleeves. (neck, hem, sleeve: how wide each band is, m; 0: it has its own)"""
+        P, size = made.part, made.size
+        fig = self.figs[P.sex]
+        stand = P.pose
+        arm = P.W[:, [i for i, n in enumerate(fig.skel.names) if n.startswith(("upperarm", "lowerarm"))]].sum(1)
+        pos, far, on = bake.raster(P.uv, P.tris, size, stand, arm[:, None])
+        far = far[..., 0]
+        # its open edges, as points close together: the neck's, the sleeves', the bottom one's
+        e = {}
+        for t in P.place[P.tris]:
+            for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+                e[(min(a, b), max(a, b))] = e.get((min(a, b), max(a, b)), 0) + 1
+        one = {p: i for i, p in enumerate(P.place)}
+        ends = np.array([[one[a], one[b]] for (a, b), n in e.items() if n == 1])
+        A, B = stand[ends[:, 0]], stand[ends[:, 1]]
+        line = np.concatenate([A + (B - A) * k for k in np.linspace(0, 1, 9)])
+        w_ = np.tile(arm[ends].mean(1), 9)
+        top, low = stand[:, 1].max(), stand[:, 1].min()
+        kinds = dict(neck=(w_ < 0.5) & (line[:, 1] > top - 0.16), sleeve=w_ >= 0.5, hem=(w_ < 0.5) & (line[:, 1] < low + 0.10))
+        near = {k: np.where(on, cKDTree(line[i]).query(np.where(on[..., None], pos, 0))[0], 9.0) if i.any() else np.full(on.shape, 9.0) for k, i in kinds.items()}
+        step = faces.step
+        x, y, z = (pos[..., i] for i in range(3))
+        h, dark = np.zeros(on.shape), np.zeros(on.shape)
+        if neck:
+            d = near["neck"]
+            band = step(neck + 0.0008, neck - 0.0008, d)
+            round_ = np.arctan2(x, z - 0.02)
+            h += band * (0.0010 + 0.0004 * np.cos(round_ * 150))
+            dark += 0.35 * np.exp(-(((d - neck) / 0.0012) ** 2)) + band * 0.05
+        for k, wide in (("hem", hem), ("sleeve", sleeve)):
+            if wide:
+                d = near[k]
+                h += 0.0007 * step(wide + 0.0006, wide - 0.0014, d)
+                dark += 0.20 * (np.exp(-(((d - wide) / 0.0011) ** 2)) + 0.6 * np.exp(-(((d - wide + 0.0045) / 0.0010) ** 2)))
+        # where the sleeve is set in, and the seam along the shoulder
+        g = np.hypot(*np.gradient(ndimage.gaussian_filter(np.where(on, far, 0), 1)))
+        m = np.clip(np.linalg.norm(np.gradient(pos, axis=1), axis=-1), 5e-4, 4e-3)
+        d = np.abs(far - 0.42) / np.maximum(g, 1e-4) * m
+        set_in = np.exp(-((d / 0.0016) ** 2)) * step(0.004, 0.02, g / m * 0.004)
+        h -= 0.0009 * set_in
+        dark += 0.28 * set_in
+        # folds: waves running where the cloth is pulled, no two alike
+        r = np.random.default_rng(seed)
+        wander = ndimage.gaussian_filter(r.standard_normal(on.shape), 14)
+        wander /= wander.std()
+        some = ndimage.gaussian_filter(r.standard_normal(on.shape), 22)
+        some = np.clip(0.55 + 0.5 * some / some.std(), 0, 1.3)
+        ridge = lambda a: (1 - np.abs(np.sin(a))) ** 1.6 - 0.36
+        fold = np.zeros(on.shape)
+        pit = stand[(arm > 0.35) & (arm < 0.65)]
+        for s in (1, -1):
+            c = pit[pit[:, 0] * s > 0]
+            c = c[c[:, 1] < np.percentile(c[:, 1], 15)].mean(0)
+            q = pos - c
+            away = np.linalg.norm(q, axis=-1)
+            turn = np.arctan2(q[..., 1], np.abs(q[..., 0]) * 1.0 + 1e-4)
+            fold += ridge(turn * 3.6 + wander * 0.7 + s) * step(0.02, 0.05, away) * step(0.21, 0.07, away) * 0.0034 * some * (far < 0.6)
+            # round the sleeve, gathered at the inside of the arm
+            fold += ridge(np.abs(x) * 95 + y * 40 + wander * 1.1) * step(0.55, 0.8, far) * 0.0016 * some * step(0.012, 0.03, near["sleeve"])
+        belly = step(low + 0.30, low + 0.16, y) * step(low + 0.015, low + 0.05, y) * (far < 0.3)
+        fold += ridge(y * 52 + np.abs(x) * 14 + wander * 1.5) * belly * 0.0022 * some
+        fold += ridge(np.arctan2(x, z) * 5.5 + wander * 0.8) * step(low + 0.36, low + 0.05, y) * (far < 0.3) * 0.0026 * some
+        h += fold * folds
+        h = ndimage.gaussian_filter(np.where(on, h, 0), 0.6)
+        mx = [np.clip(ndimage.gaussian_filter(np.linalg.norm(np.gradient(pos, axis=a), axis=-1), 1.5), 5e-4, 4e-3) for a in (1, 0)]
+        lean = np.stack([-np.gradient(h, axis=1) / mx[0], -np.gradient(h, axis=0) / mx[1]], -1)
+        lean = np.clip(lean, -0.8, 0.8) * ndimage.binary_erosion(on, iterations=1)[..., None]
+        if made.normal is not None:
+            n = made.normal * 2 - 1
+            lean = lean + n / np.sqrt(np.maximum(0.05, 1 - (n ** 2).sum(-1, keepdims=True)))
+        made.normal = bake.fill(bake.encode_normal(lean), on)
+        hollow = np.clip(-fold * folds / 0.0014, 0, 1) * 0.22
+        lin = bake.linear(made.colour) * (1 - np.clip(dark, 0, 0.6) * 0.8)[..., None] * (1 - hollow)[..., None]
+        made.colour = bake.fill(bake.srgb(np.clip(lin, 0, 1)), on)
+        return made
 
     # ---------------------------------------------------------------- hair, hats and headcloths
 

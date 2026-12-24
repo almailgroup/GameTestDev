@@ -1,5 +1,3 @@
-import * as THREE from "three";
-
 /**
  * What cloth is like close to: threads over and under one another, some thicker than the next, a
  * soft surface that light lies fuller on, a fuzz that catches it at the edges, and hardly any mirror.
@@ -101,19 +99,4 @@ export function weaveTile(): Uint8Array {
     out[k * 4 + 3] = byte(0.5 + streaks[k]! * 0.22);
   }
   return out;
-}
-
-let tile: THREE.DataTexture | undefined;
-/** the weave as a texture: one for everybody, blurring to nothing (by its mipmaps) before it could shimmer */
-export function weaveTexture(): THREE.DataTexture {
-  if (!tile) {
-    tile = new THREE.DataTexture(weaveTile(), SIZE, SIZE, THREE.RGBAFormat);
-    tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
-    tile.magFilter = THREE.LinearFilter;
-    tile.minFilter = THREE.LinearMipmapLinearFilter;
-    tile.generateMipmaps = true;
-    tile.anisotropy = 2;
-    tile.needsUpdate = true;
-  }
-  return tile;
 }

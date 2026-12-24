@@ -167,7 +167,7 @@ export const DRESSES = {
     oneOf: [[[3, ["sandals_m"]], [1.4, ["shoes_m"]]]],
     slots: {
       top: { of: WHITES, winter: WINTER, winterShare: 0.6, rough: 0.86, cloth: "poplin", winterCloth: "wool" },
-      head: { of: ["#e8e5e0"], second: ["#a5161f", "#ae2228", "#96141c"], rough: 0.88 },
+      head: { of: ["#e8e5e0"], second: ["#98161e", "#a02026", "#8c141b", "#9a1b20", "#861820", "#24232a"], patterns: [[1, pat("shemagh", 0.015, 0.018)]], rough: 0.88 },
       gear: AGAL, shoe: { of: SANDAL, rough: 0.6 },
     },
   },

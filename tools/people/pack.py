@@ -3,7 +3,10 @@
   people.bin       every mesh (desktop): positions, shading, weights and moves as small integers,
                    compressed with meshoptimizer; three index lists a piece (near, middle, far)
   people-lite.bin  the same without the near lists and the points only they use (phones)
-  colour, normal, mask .webp, and the same at half size for phones
+  colour, normal, mask .webp, and the same at half size for phones: clothes, hair and shoes (dyed in the game, so
+                   their colour is one number, light or dark)
+  skin, skin-normal .webp  faces, hands and the rest of the skin, the masks for hair on it, and eyes; the bumps at half
+                   the size
   robe, robe-half .webp    the dishdasha's own (tailor.py): bumps across, bumps down, shade, one above the other
 
 The layout of the .bin files is written out in src/engine/character/people/kit.ts, which reads them.
@@ -21,8 +24,10 @@ import faces
 import outfits
 import parts
 import tailor
+import wardrobe
 
 ATLAS = (4096, 2048)
+SKIN = (2048, 2464)
 VERSION = 1
 
 
@@ -64,8 +69,8 @@ def order(P):
 
 
 def take(P, o, lods):
-    for k in ("p", "uv", "W", "slot", "flags", "pose", "n", "place", "src"):
-        v = getattr(P, k)
+    for k in ("p", "uv", "W", "slot", "flags", "pose", "n", "place", "src", "region"):
+        v = getattr(P, k, None)
         if v is not None:
             setattr(P, k, v[o])
     P.moves = {k: v[o] for k, v in P.moves.items()}
@@ -89,11 +94,11 @@ def moves8(d):
 WOVEN = ()
 # the far level, thinner still, where a dress is made of many pieces (triangles)
 FAR = {"hair_b": 230, "hair_fringe": 220, "hair_curls": 220, "hair_quiff": 220, "hair_pony": 240, "hair_long": 230, "hair_wave": 230, "hair_braid": 230, "dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
-       "vest_m": 150, "agal": 84, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 640, "cap_m": 130, "tshirt_f": 220}
+       "vest_m": 150, "agal": 80, "ghutra": 264, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 640, "cap_m": 130, "tshirt_f": 220}
 
 
 # and the near level, where one piece needn't be as fine as it was made
-NEAR = {"hair_wave": 2300, "hair_long": 2200, "hair_braid": 2300, "hair_pony": 2300, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1200, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
+NEAR = {"agal": 900, "ghutra": 3200, "hair_wave": 2300, "hair_long": 2200, "hair_braid": 2300, "hair_pony": 2300, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1200, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
         "kameez_f": 3400, "dupatta_f": 1500, "saree_f": 1350, "sareeSkirt_f": 1650, "tshirt_f": 2000}
 MIDDLE = {"shades_m": 200, "shades_f": 200, "glasses_m": 200, "glasses_f": 200, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740, "hair_wave": 1000, "hair_long": 1000, "hair_braid": 1000, "hair_pony": 1000}
 
@@ -129,7 +134,11 @@ def own_picture(m):
     return (m.extra or {}).get("own") if isinstance(m.extra, dict) else None
 
 
-def mesh_file(made, names, atlas, sizes, bones, skel, levels, say):
+def on_skin(name):
+    return name.startswith(("skin_", "eyes_"))
+
+
+def mesh_file(made, names, atlas, skin, skel, levels, say):
     out = bytearray()
     head = []
     skins = {}
@@ -167,13 +176,12 @@ def mesh_file(made, names, atlas, sizes, bones, skel, levels, say):
             skins[P.sex] = back
         n = len(P.p)
         own = own_picture(made[name])
-        rect = np.array([0, 0, 1, 1]) if own else atlas.rect(made[name].tile)
-        face = np.zeros(n, bool)
+        rect = np.array([0, 0, 1, 1]) if own or name.startswith("skin_") else (skin if on_skin(name) else atlas).rect(made[name].tile)
         uv = P.uv * rect[2:] + rect[:2]
         if name.startswith("skin_"):
-            face = (P.flags & 2) > 0
-            r0 = atlas.rect(f"face_{P.sex}0")
-            uv[face] = P.uv[face] * r0[2:] + r0[:2]
+            for r, t in enumerate((f"face_{P.sex}0", *(f"{n}_{P.sex}" for n in wardrobe.REGIONS[1:]))):
+                at = skin.rect(t)
+                uv[P.region == r] = P.uv[P.region == r] * at[2:] + at[:2]
         lo, hi = P.p.min(0), P.p.max(0)
         q = np.round((P.p - lo) / np.maximum(1e-9, hi - lo) * 65535).astype(np.uint16)
         ix, wt = parts.top4(P.W)
@@ -181,8 +189,8 @@ def mesh_file(made, names, atlas, sizes, bones, skel, levels, say):
         rec = dict(name=name, sex=P.sex, n=n, lo=[round(float(x), 6) for x in lo], size=[round(float(x), 6) for x in hi - lo])
         if name in outfits.MADE_FROM:
             rec["by"] = outfits.MADE_FROM[name]
-        if own:
-            rec["own"] = 1
+        if own or on_skin(name):
+            rec["own"] = 1 if own else 2
         rec["pos"] = stream(out, q, 8)
         rec["nrm"] = stream(out, np.concatenate([nn, P.slot[:, None].astype(np.int8)], 1), 4)
         rec["uv"] = stream(out, np.round(np.clip(uv, 0, 1) * 65535).astype(np.uint16), 4)
@@ -284,6 +292,9 @@ def covers(w, made, say):
                 bare = (made[g].extra or {}).get("throat")
                 if bare and inner.startswith("skin"):
                     hit &= ~((np.abs(q[:, 0]) < bare[0]) & (q[:, 1] > bare[1]) & (d[:, 2] > 0))
+                if g == "ghutra" and inner.startswith("skin"):
+                    # (it stands off the cheeks: what's in front of the ears, and the ears, can be looked in at)
+                    hit &= ~((q[:, 2] > 0.025) & (q[:, 1] > 1.50) & (q[:, 1] < 1.655))
                 out |= hit.astype(np.uint32) << np.uint32(bits[g])
             P.covered = out[back.ravel()]
         say("  hidden under clothes:", s, len(trees), "garments")
@@ -296,43 +307,36 @@ def write(w, made, folder, say):
     bits = covers(w, made, say)
     # the pictures
     A = bake.Atlas(*ATLAS)
-    sizes, src = {}, {}
-    for name, m in made.items():
-        if own_picture(m):
-            continue
-        if m.tile not in sizes:
-            sizes[m.tile if not name.startswith("skin_") else name] = m.size
-        if name.startswith("skin_"):
-            m.tile = name
-            for i, c in enumerate(m.extra["faces"]):
-                sizes[f"face_{m.part.sex}{i}"] = c.shape[1::-1]
-            sizes[f"masks_{m.part.sex}"] = m.extra["masks"].shape[1::-1]
-            sizes[f"second_{m.part.sex}"] = m.extra["second"].shape[1::-1]
-    shrunk = A.fit(sizes, {n for n in sizes if n.startswith(("face_", "masks_", "second_", "eyes", "skin_"))})
-    say(f"the pictures fit, cloth at {shrunk:.0%}")
+    A.fit({m.tile: m.size for n, m in made.items() if not own_picture(m) and not on_skin(n)})
+    say(f"the clothes' picture is filled to {max(y + h for _, y, _, h in A.tiles.values()) / ATLAS[1]:.0%}")
     done = set()
     for name, m in made.items():
-        if name.startswith("skin_"):
-            s = m.part.sex
-            for i, c in enumerate(m.extra["faces"]):
-                A.put(f"face_{s}{i}", c, m.extra["face_normal"], np.zeros(c.shape[:2]))
-            A.put(f"masks_{s}", bake.srgb(m.extra["masks"]), np.full(m.extra["masks"].shape[:2] + (2,), 0.5))
-            A.put(f"second_{s}", bake.srgb(m.extra["second"]), np.full(m.extra["masks"].shape[:2] + (2,), 0.5))
-        if m.tile in done or own_picture(m):
+        if m.tile in done or own_picture(m) or on_skin(name):
             continue
         done.add(m.tile)
+        assert np.ptp(m.colour, axis=2).max() < 0.01, f"{name}'s picture has a colour of its own"
         A.put(m.tile, m.colour, m.normal, m.mask)
-    pics = {
-        "colour": np.clip(A.colour, 0, 1),
-        "normal": np.concatenate([np.clip(A.normal, 0, 1), np.ones(A.normal.shape[:2] + (1,), np.float32)], -1),
-        "mask": np.repeat(np.clip(A.mask, 0, 1)[..., None], 3, -1),
-    }
-    q = {"colour": (90, 84), "normal": (94, 88), "mask": (88, 82)}
-    for k, a in pics.items():
-        im = Image.fromarray((a * 255 + 0.5).astype(np.uint8))
-        im.save(os.path.join(folder, f"{k}.webp"), quality=q[k][0], method=6)
-        im.resize((ATLAS[0] // 2, ATLAS[1] // 2), Image.BOX).save(os.path.join(folder, f"{k}-half.webp"), quality=q[k][1], method=6)
-        im.save(os.path.join(w.cache, f"{k}.png"))
+    # the skin's
+    S = bake.Atlas(*SKIN)
+    tiles = {"eyes": (made["eyes_m"].colour, None)}
+    for s in "mf":
+        x = made[f"skin_{s}"].extra
+        tiles.update({f"face_{s}{i}": (c, n) for i, (c, n) in enumerate(zip(x["faces"], x["face_normals"]))})
+        tiles[f"masks_{s}"], tiles[f"second_{s}"] = ((bake.srgb(x[k]), None) for k in ("masks", "second"))
+        tiles.update(x["rest"])
+    S.fit({n: c.shape[1::-1] for n, (c, _) in tiles.items()}, set(tiles))
+    say(f"the skin's to {max(y + h for _, y, _, h in S.tiles.values()) / SKIN[1]:.0%}")
+    for n, (c, b) in tiles.items():
+        S.put(n, c, b)
+    bumps = lambda a: np.concatenate([np.clip(a, 0, 1), np.ones(a.shape[:2] + (1,), np.float32)], -1)
+    # (what is one number is kept as a grey picture)
+    pics = {"colour": (A.colour[..., 0], 90, 84), "normal": (bumps(A.normal), 94, 88), "mask": (A.mask, 88, 82), "skin": (S.colour, 90, 86)}
+    half = lambda a: a.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2, -1).mean((1, 3)).squeeze()
+    pics["skin-normal"] = (half(bumps(S.normal)), 92, 88)
+    for k, (a, fine, small) in pics.items():
+        picture = lambda x: Image.fromarray((np.clip(x, 0, 1) * 255 + 0.5).astype(np.uint8)).convert("RGB")
+        picture(a).save(os.path.join(folder, f"{k}.webp"), quality=fine, method=6)
+        picture(half(a)).save(os.path.join(folder, f"{k}-half.webp"), quality=small, method=6)
     # the robe's own picture: three planes of one number each (the bumps across and down, the shade), one above
     # the other in one grey picture, since a webp keeps every pixel of its lightness and a quarter of its colour
     robe = own_picture(made["dishdasha"])
@@ -348,11 +352,11 @@ def write(w, made, folder, say):
         skel[s] = dict(height=round(fig.height, 4), p=[[round(float(x), 5) for x in r] for r in sk.p])
     common = dict(
         version=VERSION, bones=w.figs["m"].skel.names, skeletons=skel,
-        tiles={n: [round(float(x), 6) for x in A.rect(n)] for n in A.tiles if n.startswith(("face_", "masks_", "second_"))},
+        tiles={n: [round(float(x), 6) for x in S.rect(n)] for n in S.tiles if n.startswith(("face_", "masks_", "second_", "eyes"))}, skin=list(SKIN),
         ways=[f[0] for f in faces.FACES], neutral=bake.NEUTRAL, covers=bits,
         robe=dict(size=list(robe["size"]), bright=tailor.BRIGHT))
     for file, levels in (("people.bin", (0, 3)), ("people-lite.bin", (1, 3))):
-        head, body = mesh_file(made, names, A, sizes, None, skel, levels, say)
+        head, body = mesh_file(made, names, A, S, skel, levels, say)
         h = json.dumps(dict(common, parts=head), separators=(",", ":")).encode()
         while (len(h) + 12) % 4:
             h += b" "

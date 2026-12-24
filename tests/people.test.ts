@@ -7,6 +7,7 @@ import { atMouth, buildFigure, FLAG, mouthOf } from "../src/engine/character/peo
 import { weaveTile } from "../src/engine/character/people/fabric";
 import { letGo, PeopleKit } from "../src/engine/character/people/kit";
 import { DRESSES, figureOf, FOLK, MIX, mixAt, modest, paintOf, personFor, wearFor, wearOf, womenShare, type DressName, type Place } from "../src/engine/character/people/look";
+import { hairTile, poreTile } from "../src/engine/character/people/skin";
 import { standKit } from "../src/engine/character/people/stand";
 import { PersonMaterial, shadowOf, SLOTS } from "../src/engine/character/people/material";
 import { isDress, PLAYER_WEARS, playerBody, playerWears, PLAYER_SEED } from "../src/engine/character/people/player";
@@ -240,7 +241,7 @@ describe("the people kit", () => {
     for (const d of NAMES) for (const p of wearing(d, 3)) {
       const f = figureOf(p, p.look.wear!);
       const t = [0, 1, 2].map(l => buildFigure(kit, f, l).index!.count / 3);
-      expect(t[0], `${d} near`).toBeLessThan(15500); // (a dishdasha's skirt has to bend: 1400 of them are its net)
+      expect(t[0], `${d} near`).toBeLessThan(17000); // (a dishdasha's skirt has to bend: 1400 of them are its net; and lids and a ghutra's folds take some)
       expect(t[1], `${d} middle`).toBeLessThan(5500);
       expect(t[2], `${d} far`).toBeLessThan(1520);
       const far = [0, 1].map(l => buildFigure(lite, f, l).index!.count / 3);
@@ -266,7 +267,7 @@ describe("the people kit", () => {
     for (const b of by) expect(text.toLowerCase(), b).toContain(b.toLowerCase());
     // the README names whoever has to be named, and each of their pieces has a link of its own
     const readme = readFileSync("README.md", "utf8"), rows = text.split("## CC BY")[1]!.split("\n").filter(l => /\| CC BY/.test(l));
-    expect(rows).toHaveLength(9);
+    expect(rows).toHaveLength(8);
     for (const l of rows) {
       const [, , who, , where] = l.split("|").map(c => c.trim());
       expect(readme, who).toContain(who);
@@ -274,7 +275,7 @@ describe("the people kit", () => {
     }
     // the pieces nobody is named for are the ones made here
     const own = kit.header.parts.filter(p => !p.by).map(p => p.name);
-    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|underscarf|gahfiya|vest|hardhat/);
+    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|underscarf|gahfiya|vest|hardhat|ghutra|agal/);
   });
 });
 
@@ -344,6 +345,53 @@ describe("the face", () => {
     const s = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
     new PersonMaterial(full).onBeforeCompile(s as never, null as never);
     expect(s.fragmentShader).not.toMatch(/totalEmissiveRadiance\s*\+=/);
+  });
+
+  it("the eyes sit inside their lids, whoever's face it is", () => {
+    // from the middle of each eye outwards: the skin is met further out than the eye is, or not at all (the opening)
+    for (let seed = 0; seed < 24; seed++) {
+      const p = personFor(seed), f = figureOf(p, wearOf(p)), g = buildFigure(kit, { ...f, parts: [] }, 0);
+      const pos = g.attributes.position!, meta = g.attributes.aMeta!, ix = g.index!, at = (i: number) => new THREE.Vector3().fromBufferAttribute(pos as THREE.BufferAttribute, i);
+      const eyes: THREE.Vector3[] = [];
+      for (let i = 0; i < pos.count; i++) if (meta.getX(i) === SLOTS.indexOf("raw")) eyes.push(at(i));
+      for (const side of [1, -1]) {
+        const mine = eyes.filter(e => e.x * side > 0), mid = new THREE.Box3().setFromPoints(mine).getCenter(new THREE.Vector3());
+        const skin: THREE.Triangle[] = [];
+        for (let i = 0; i < ix.count; i += 3) {
+          const [a, b, c] = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)];
+          if (meta.getX(a) !== SLOTS.indexOf("skin")) continue;
+          const t = new THREE.Triangle(at(a), at(b), at(c));
+          if (t.a.distanceTo(mid) < 0.03) skin.push(t);
+        }
+        let through = 0;
+        const ray = new THREE.Ray(mid), hit = new THREE.Vector3();
+        for (const e of mine) {
+          if (e.z < mid.z) continue;
+          ray.direction.copy(e).sub(mid).normalize();
+          // (the first skin met: a lid folds back over itself)
+          const first = Math.min(...skin.map(t => (ray.intersectTriangle(t.a, t.b, t.c, false, hit) ? hit.distanceTo(mid) : Infinity)));
+          if (first < e.distanceTo(mid) - 0.0004) through++;
+        }
+        expect(through, `seed ${seed}`).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
+  it("skin and hair close to: neither darkens what it's on, and a share of hair is that share", () => {
+    const pores = poreTile(), hairs = hairTile(), n = pores.length / 4;
+    for (const t of [pores, hairs]) for (const c of [0, 1]) { let m = 0; for (let i = 0; i < n; i++) m += t[i * 4 + c]! / n; expect(Math.abs(m - 127.5)).toBeLessThan(3); }
+    for (const share of [0.1, 0.5, 0.9]) { let k = 0; for (let i = 0; i < n; i++) if (hairs[i * 4 + 2]! / 255 > 1 - share) k++; expect(Math.abs(k / n - share)).toBeLessThan(0.02); }
+  });
+
+  it("faces, hands and eyes have a picture of their own, and each face its place in it", () => {
+    const { tiles, skin } = kit.header;
+    for (const t of ["eyes", ...["m", "f"].flatMap(s => [0, 1, 2, 3].map(i => `face_${s}${i}`))]) {
+      const [x, y, w, h] = tiles[t]!;
+      expect(Math.min(x, y)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(x + w, y + h)).toBeLessThanOrEqual(1);
+      expect(w * skin[0]).toBeGreaterThanOrEqual(t === "eyes" ? 200 : 440);
+      expect(h * skin[1]).toBeGreaterThanOrEqual(t === "eyes" ? 200 : 700);
+    }
   });
 
   it("a picture's own copy is let go once it's uploaded", () => {
@@ -484,8 +532,9 @@ describe("the dishdasha's cloth", async () => {
   const near = await picture("robe.webp"), half = await picture("robe-half.webp");
 
   it("has a picture of its own, under a millimetre a texel, and half that on a phone", () => {
-    expect(robe.own && small.own).toBe(true);
-    for (const n of kit.names) if (n !== "dishdasha") expect(kit.piece(n).own, n).toBe(false);
+    expect([robe.own, small.own]).toEqual([1, 1]);
+    // (and the skin and the eyes theirs; everything else shares the clothes')
+    for (const n of kit.names) if (n !== "dishdasha") expect(kit.piece(n).own, n).toBe(/^(skin|eyes)_/.test(n) ? 2 : 0);
     expect([near.width, near.height]).toEqual([size[0], size[1] * 3]);
     expect([half.width, half.height]).toEqual([size[0] / 2, (size[1] * 3) / 2]);
     // (weave: hundredths of a millimetre a texel is)

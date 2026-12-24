@@ -22,7 +22,6 @@ packed together. Links to makehumancommunity.org/node pages are the packs' own r
 
 | What | Made by | Licence | Where |
 | --- | --- | --- | --- |
-| Ghutra and agal, from "Arab Keffiyeh" | MohammadRajabloo | CC BY 4.0 | https://sketchfab.com/3d-models/arab-keffiyeh-c28467f2dddc4902b5b3eebaf41a39f1 |
 | Hijab with a long end, from "Hijab" | lam_m_zack | CC BY 4.0 | https://sketchfab.com/3d-models/hijab-ee50e01adc864ccc880caed9b5eb3bcb |
 | Wrapped hijab, from "hijab 2.2" | JMUHIST (witmerad) | CC BY 4.0 | https://sketchfab.com/3d-models/hijab-22-73d96cfb751d4ad9a8decae6082c1a07 |
 | Trousers, "M Trousers 02" | Mindfront | CC BY 4.0 | http://www.makehumancommunity.org/node/1497 ; pack "Pants 02", https://static.makehumancommunity.org/assets/assetpacks/pants02.html |
@@ -38,7 +37,7 @@ https://creativecommons.org/licenses/by/3.0/
 ## Made for this game
 
 The dishdasha, the abaya, the shalwar kameez and its dupatta, the saree, the long dress, loose
-trousers and shorts, the niqab, the under-scarf, the gahfiya, the hi-vis vest and the hard hat: cut in
-`tools/people/` and hung on the bodies by Blender's cloth simulation (the dishdasha by our own), its
-picture `robe.webp` and the weave of every cloth worked out by code, traced from nothing; the beards,
-scalps and lips are painted there too.
+trousers and shorts, the niqab, the under-scarf, the gahfiya, the ghutra and its agal, the hi-vis vest
+and the hard hat: cut in `tools/people/` and hung on the bodies by Blender's cloth simulation (the
+dishdasha and the ghutra by our own), the dishdasha's picture `robe.webp` and the weave of every cloth worked out by code, traced from nothing; the beards,
+scalps and lips are painted there too, and the pores and single hairs drawn by the game.

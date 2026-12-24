@@ -4,13 +4,18 @@ import glob
 import os
 import numpy as np
 from scipy import ndimage
+from scipy.interpolate import PchipInterpolator
 import bake
 import mh
 from parts import tree
 
-# the head's own piece of MakeHuman's uv layout (v down), and the rest of the body's
+# the head's own piece of MakeHuman's uv layout (v down; the face lies on its side in it: u runs down it)
 FACE = (0.632, 0.176, 1.0, 0.86)
-BODYSKIN = (0.0, 0.0, 0.77, 1.0)
+# the rest of the skin: which piece of the layout, and how many texels it gets; the left hand and foot share the
+# right one's picture, turned over (where one becomes the other)
+AREAS = {"hand": ((0.358, 0.799, 0.558, 0.993), (392, 376), 1.12441), "foot": ((0.018, 0.826, 0.196, 0.994), (336, 312), 0.389), "body": ((0.0, 0.02, 0.76, 0.868), (336, 376), None)}
+# the front of the face gets more of its picture than the back of the head, which is hair or cloth
+WARP = [([0, 0.38, 1], [0, 0.26, 1]), ([0, 0.31, 0.69, 1], [0, 0.20, 0.80, 1])]
 
 # ways a face can differ, each used from -1 to 1 (see faceOf in src/engine/character/people/look.ts);
 # MakeHuman's own targets, or its sliders for age and origin
@@ -39,6 +44,34 @@ SKINS = {
 
 def crop_uv(uv, box):
     return (uv - [box[0], box[1]]) / [box[2] - box[0], box[3] - box[1]]
+
+
+def _bend(a, k, back=False):
+    x = np.linspace(0, 1, 1025)
+    y = PchipInterpolator(*WARP[k])(x)
+    return np.interp(a, y, x) if back else np.interp(a, x, y)
+
+
+def face_uv(uv):
+    """MakeHuman's uv as places in a face's own picture"""
+    q = crop_uv(uv, FACE)
+    return np.stack([_bend(q[..., 0], 0), _bend(q[..., 1], 1)], -1)
+
+
+def area_uv(uv, area):
+    box, _, turn = AREAS[area]
+    q = uv.copy()
+    if turn and q[..., 0].mean() > turn / 2:
+        q[..., 0] = turn - q[..., 0]
+    return crop_uv(q, box)
+
+
+def photo_uv(at, area):
+    """and back again: where in MakeHuman's own pictures a place is"""
+    if area == "face":
+        at = np.stack([_bend(at[..., 0], 0, True), _bend(at[..., 1], 1, True)], -1)
+    box = FACE if area == "face" else AREAS[area][0]
+    return at * [box[2] - box[0], box[3] - box[1]] + [box[0], box[1]]
 
 
 def face_moves(fig):
@@ -95,13 +128,11 @@ def paint_masks(fig, pos, nor, on, skin_photo, brows, rim):
     h, w = on.shape
     x, y, z = np.abs(pos[..., 0]), pos[..., 1], pos[..., 2]
     r = np.random.default_rng(5)
-    noise = ndimage.gaussian_filter(r.standard_normal((h, w)), 1.0)
-    noise = noise / noise.std()
-    blotch = ndimage.gaussian_filter(r.standard_normal((h, w)), 5.0)
+    blotch = ndimage.gaussian_filter(r.standard_normal((h, w)), 9.0)
     blotch = blotch / blotch.std()
     # the scalp: darker than the face in the photo
     g = bake.linear(skin_photo.astype(np.float64)) @ [0.2126, 0.7152, 0.0722]
-    g = ndimage.gaussian_filter(np.where(on, g, np.median(g[on])), 5)
+    g = ndimage.gaussian_filter(np.where(on, g, np.median(g[on])), 8)
     face = np.median(g[on & (z > L["front"] - 0.03) & (y < L["eye"])])
     scalp = step(0.86, 0.68, g / face)
     hair = (y > L["ear"][1] - 0.035) & ((z < L["ear"][2] + 0.035) | (y > L["eye"] + 0.035))
@@ -113,21 +144,45 @@ def paint_masks(fig, pos, nor, on, skin_photo, brows, rim):
     edge = e[2] + np.interp(y, [e[1] - 0.012, e[1] + 0.006, L["eye"] + 0.03, L["eye"] + 0.062], [0.012, 0.020, 0.040, 0.060])
     temple = step(-0.004, 0.004, edge - z + blotch * 0.0012) * step(e[1] - 0.016, e[1] - 0.006, y) * step(0.045, 0.055, x)
     scalp = np.clip(np.maximum(np.maximum(scalp, temple * ~ear), np.clip(crown, 0, 1) * ~ear), 0, 1)
-    scalp = ndimage.gaussian_filter(bake.fill(scalp, on), 2.0)
+    scalp = ndimage.gaussian_filter(bake.fill(scalp, on), 3.0)
     # a beard: along the jaw from the sideburns, over the chin, joined to the moustache
     s = np.clip((z - L["ear"][2]) / (L["front"] - L["ear"][2]), 0, 1)
     top = L["mouth"] + 0.010 + (L["ear"][1] + 0.012 - L["mouth"] - 0.010) * (1 - s) ** 1.7
     low = (L["chin"] - 0.013) * s + (L["ear"][1] - 0.062) * (1 - s)
-    dy = y - L["mouth"]
-    lips = 1 - step(0.75, 1.15, np.hypot(x / 0.0265, np.where(dy > 0, dy / 0.0078, dy / 0.0095)))
-    beard = step(-0.004, 0.006, top - y + blotch * 0.0012) * step(-0.004, 0.006, y - low + blotch * 0.0012) * step(L["ear"][2] + 0.004, L["ear"][2] + 0.016, z)
-    beard = beard * (1 - lips) * ~ear
-    # not the hollow under the lower lip's corners, nor the nose
-    beard *= 1 - 0.55 * np.exp(-(((x - 0.017) / 0.008) ** 2 + ((y - L["mouth"] + 0.0145) / 0.005) ** 2))
-    arch = L["mouth"] + 0.0135 - 0.010 * np.clip(x / 0.032, 0, 1) ** 2  # its middle line, dropping to the corners
-    tache = step(0.034, 0.027, x) * step(0.0068, 0.0032, np.abs(y - arch + blotch * 0.0006)) * step(L["front"] - 0.045, L["front"] - 0.02, z) * (1 - lips)
-    beard = np.maximum(beard, tache * 0.95)
-    grain = lambda m, a: np.clip(m * (1 + a * noise * (0.35 + 0.65 * (1 - m))), 0, 1)
+    # (the lips are where the photograph is red)
+    lin = bake.linear(skin_photo.astype(np.float64))
+    red = ndimage.gaussian_filter(lin[..., 0] / np.maximum(lin[..., 1], 1e-3), 1.2)
+    near = on & (x < 0.034) & (np.abs(y - L["mouth"]) < 0.019) & (z > L["front"] - 0.05)
+    red = red / np.median(red[on & (z > L["front"] - 0.06) & (np.abs(y - L["mouth"]) < 0.04)])
+    lips = step(1.10, 1.32, red) * near
+    piece, n = ndimage.label(lips > 0.3)  # (so are the nostrils)
+    piece = ndimage.binary_dilation(piece == 1 + np.argmax([(piece == i + 1).sum() for i in range(n)]), iterations=3)
+    lips = ndimage.gaussian_filter(lips * piece, 1.0)
+    # their upper and lower edges, across the mouth
+    c = np.linspace(0, 0.034, 35)
+    k = np.round(x / 0.034 * 34).astype(int)
+    inside = (lips > 0.4) & near
+    wide = np.array([inside[near & (k == i)].any() for i in range(35)])
+    corner = c[np.nonzero(wide)[0].max()]
+    up = np.array([y[inside & (k == i)].max() if wide[i] else np.nan for i in range(35)])
+    lo = np.array([y[inside & (k == i)].min() if wide[i] else np.nan for i in range(35)])
+    end = np.nanmean([up[wide][-1], lo[wide][-1]])
+    up, lo = (np.interp(x, np.append(c[wide], corner + 0.002), np.append(ndimage.gaussian_filter1d(e[wide], 1.5), end)) for e in (up, lo))
+    side = np.clip((x - corner) / 0.008, 0, 1)
+    # bare round the mouth: the lips and a hair's breadth more
+    bare = np.maximum(step(0.0012, -0.0004, y - up) * step(0.0016, 0.0002, lo - y) * step(0.003, 0, x - corner), lips)
+    beard = step(-0.004, 0.007, top - y + blotch * 0.0012) * step(-0.005, 0.008, y - low + blotch * 0.0012) * step(L["ear"][2] + 0.004, L["ear"][2] + 0.016, z)
+    # thinner on the cheeks than on the jaw and the chin, and beside the tuft under the lip
+    beard *= 0.88 + 0.12 * step(0.022, 0.002, y - low - 0.012)
+    beard *= 1 - 0.28 * step(0.006, 0.010, x) * step(0.024, 0.017, x) * step(0.0115, 0.0085, lo - y) * step(-0.004, 0.001, lo - y)
+    # a moustache: from the lip nearly to the nose, thinner in the groove under it, its ends down past the corners of the mouth
+    tall = 0.0122 - 0.0040 * np.clip(x / corner, 0, 1) ** 2
+    tache = step(-0.0002, 0.0010, y - up) * step(tall + 0.0016, tall - 0.0022, y - up) * step(corner + 0.001, corner - 0.002, x) * (1 - 0.35 * np.exp(-((x / 0.0026) ** 2)))
+    t = np.clip((x - corner + 0.004) / 0.013, 0, 1)
+    line = end + 0.0045 - 0.013 * t ** 1.4
+    tail = step(0.0042 - 0.0018 * t, 0.0016 - 0.0010 * t, np.abs(y - line)) * step(corner - 0.004, corner - 0.001, x) * step(corner + 0.0095, corner + 0.0065, x)
+    tache = ndimage.gaussian_filter(np.maximum(tache, tail), 1.8) * step(L["front"] - 0.055, L["front"] - 0.03, z) * (1 - bare)
+    beard = np.maximum(beard * (1 - bare) * ~ear, tache)
     # eyebrows: MakeHuman's, seen from in front of the skin
     out = []
     for b in brows:
@@ -163,9 +218,9 @@ def paint_masks(fig, pos, nor, on, skin_photo, brows, rim):
                 continue
             u = best[1]
             m[i, j] = a[int(np.clip((1 - u[1]) * bh, 0, bh - 1)), int(np.clip(u[0] * bw, 0, bw - 1))]
-        m = np.clip(ndimage.gaussian_filter(m, 0.6) * (1.25 if fig.sex == "m" else 1.45), 0, 1)
-        lash = lash_line(pos, on, rim, L["eye"], *((0.40, 0.08, 0.0017) if fig.sex == "m" else (0.72, 0.16, 0.0023)))
+        m = np.clip(ndimage.gaussian_filter(m, 0.9) * (1.25 if fig.sex == "m" else 1.45), 0, 1)
+        lash = lash_line(pos, on, rim, L["eye"], *((0.62, 0.10, 0.0016) if fig.sex == "m" else (0.95, 0.22, 0.0021)))
         out.append(np.maximum(m, lash))
     # (carried past the edges of the face's pieces, or a line of bare skin shows where they join)
     over = lambda m: bake.fill(m, on)
-    return dict(brows=out, scalp=over(grain(scalp, 0.10)), beard=over(grain(beard, 0.16)), tache=over(grain(tache, 0.16)), lips=lips)
+    return dict(brows=out, scalp=over(scalp), beard=over(beard), tache=over(tache), lips=over(lips))
