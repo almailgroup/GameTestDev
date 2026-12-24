@@ -23,6 +23,7 @@ import { addCarInstances, carMaterial } from "../../world/traffic/carMaterial";
 import { WHEEL_DETAIL, WheelBatch, type WheelSpot } from "../../world/traffic/wheels";
 import { parkedPlate, PlatePair, plateFor, plateText, type PlateNo } from "../../world/traffic/plates";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
+import { restSpin } from "../../world/traffic/ParkedCars";
 import { blinkAt } from "../../world/traffic/carGlow";
 import { ENV } from "../../world/env/shared";
 import { loadNear, modelReady, modelsPending } from "../../world/traffic/modelCars";
@@ -115,7 +116,7 @@ export interface DriveOptions {
   /** taking a car from the traffic (its driver pulled out): TrafficCabs.ts */
   jack?: Jacker | null;
   /** the world's parked cars about (x, z), and one of them handed over: gone from where it stood (real/life/parked.ts) */
-  parked?: { near(x: number, z: number, r: number, into: CarSpot[]): CarSpot[]; take(s: CarSpot): boolean } | null;
+  parked?: { near(x: number, z: number, r: number, into: CarSpot[]): CarSpot[]; take(s: CarSpot): boolean; /** as it's drawn in full, if it is (ParkedRigs.ts): it's that that's driven */ rig?(s: CarSpot): { rig: VehicleRig; parts: CabinParts } | null } | null;
   /** what the ground is at a point (for the tyres' grip, their marks and dust); tarmac everywhere if not given */
   ground?: (x: number, y: number, z: number) => Ground;
   /** the height of the ground as it's drawn, about `y` (null: not there yet), to stand parked cars on */
@@ -961,7 +962,9 @@ export class Drive {
   takeParked(s: CarSpot): void {
     if (this.driven || this.approach || !this.o.parked?.take(s)) return;
     const kind = kindOrNull(s.kind)!, c = this.add(kind, s.variant, s.x, s.y, s.z, s.yaw, parkedPlate(s.x, s.z, kind.category));
-    if (s.steer) c.spec.wheels.forEach((w, i) => { if (w.front) c.pose[i]!.steer = c.prevPose[i]!.steer = s.steer!; });
+    const spin = restSpin(s), given = this.o.parked.rig?.(s);
+    c.spec.wheels.forEach((w, i) => { c.pose[i]!.angle = c.prevPose[i]!.angle = spin; if (s.steer && w.front) c.pose[i]!.steer = c.prevPose[i]!.steer = s.steer; });
+    if (given) this.makeRig(c, given);
     this.nearParked = null;
     this.startApproach(c);
   }

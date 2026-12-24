@@ -53,7 +53,7 @@ export function blurRim(rims: RimBlur, rig: VehicleRig, i: number, at: THREE.Vec
 
 const _up = new THREE.Vector3(), _at = new THREE.Vector3();
 /** Put a rig's tyres on the ground square to it (a car standing, or driving along: the traffic's): each wheel down by its squash, its tread flat. `roll`, `dip`: how its body leans on its springs (rise per metre to its left, and to its nose), which its wheels don't go up with. */
-export function standRig(rig: VehicleRig, blur: number, rims: RimBlur | null = null, squash = STANDING, roll = 0, dip = 0): void {
+export function standRig(rig: VehicleRig, blur: number, rims: RimBlur | null = null, squash = STANDING, roll = 0, dip = 0, lifts: readonly number[] | null = null): void {
   rig.root.updateWorldMatrix(true, false);
   const e = rig.root.matrixWorld;
   _up.setFromMatrixColumn(e, 1);
@@ -62,7 +62,7 @@ export function standRig(rig: VehicleRig, blur: number, rims: RimBlur | null = n
   for (let i = 0; i < rig.wheels.length; i++) {
     const w = rig.wheels[i]!, f = rig.tyres[i];
     if (!f) continue;
-    w.position.y = f.hub.value.w - squash - w.position.x * roll - w.position.z * dip;
+    w.position.y = f.hub.value.w - squash - w.position.x * roll - w.position.z * dip + (lifts?.[i] ?? 0);
     _at.copy(w.position).applyMatrix4(e);
     pressWheel(f, _at.x, _at.y, _at.z, _up.x, _up.y, _up.z, squash, blur);
     if (rims) blurRim(rims, rig, i, _at, blur);

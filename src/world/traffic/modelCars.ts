@@ -455,7 +455,7 @@ export function nearSource(id: string): NearSource | null {
  * unpacked, its faces: tools/model-cars/pack.mjs's `room` sees to the pictures), so they're fetched when a car of theirs is wanted close by, and those longest
  * out of use go when there are more than this. (One that's on show, or put by for a moment, stays.)
  */
-export const NEAR_KEPT = { desktop: 9, phone: 4 } as const;
+export const NEAR_KEPT = { desktop: 12, phone: 4 } as const;
 /** fetched (not put here by a test); how many rigs are made of each; and when each was last wanted */
 const fetched = new Set<string>(), held = new Map<string, number>(), lastUse = new Map<string, number>();
 let use = 0;

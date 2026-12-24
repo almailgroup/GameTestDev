@@ -48,6 +48,7 @@ import { modelsLoaded } from "../traffic/modelCars";
 import { carPool } from "../traffic/carPool";
 import { Traffic } from "../traffic/Traffic";
 import { ParkedCars } from "../traffic/ParkedCars";
+import { ParkedRigs } from "../../playground/drive/ParkedRigs";
 import { TrafficCabs } from "../../playground/drive/TrafficCabs";
 import { beamsIn } from "../traffic/vehicleRig";
 import { SPEED_CAMERAS } from "./roadside/cameras";
@@ -368,6 +369,8 @@ export async function startReal(s: Shared): Promise<void> {
   realLife = new RealLife({ scene, world: rw, traffic, life, foot, lamps, solids, hour: () => env.timeOfDay, mobile: quality.mobile });
   const parked = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
   parked.standOn = s => (s.ground ? standAt : null);
+  // (those by you in full, see-through windows and all, before you get to them)
+  const parkedRigs = new ParkedRigs(scene, parked, quality.mobile);
   // the landmarks' and sites' trees, props, flags and the towers' lights against the night sky (as the small world draws them)
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);
   const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
@@ -511,7 +514,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (by the start, the Cybertruck and the full-size SUVs in a row, as in the small world: kept off the roads round it)
   const startRoads = [...rw.nearTiles()].flatMap(t => trafficRoads(t).roads);
   const drive = new Drive({
-    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs, parked: { near: (x, z, r, into) => bayCars.near(x, z, r, realLife.parking.near(x, z, r, into)), take: s => realLife.parking.take(s) || bayCars.take(s) },
+    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs, parked: { near: (x, z, r, into) => bayCars.near(x, z, r, realLife.parking.near(x, z, r, into)), take: s => realLife.parking.take(s) || bayCars.take(s), rig: s => parkedRigs.give(s) },
     spots: [{ name: PLACES[0]!.name, at: home.at.clone(), heading: home.heading }], roads: startRoads,
     camps: sites.filter(s => s.build === "camp").map(s => { const [x, z] = footCentre(s); return { x, z }; }),
     floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,
@@ -837,6 +840,7 @@ export async function startReal(s: Shared): Promise<void> {
     const tp = performance.now();
     if (lifeOn) { realLife.update(focus, raw); wildlife.update(animDt, _focus, camera); }
     const tr = performance.now();
+    parkedRigs.update(raw, camera, hovering ? camera.position : p);
     parked.update(camera);
     trees.update(camera);
     props.update(camera);

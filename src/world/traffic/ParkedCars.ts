@@ -48,8 +48,11 @@ const _pv = new THREE.Matrix4();
 const _frustum = new THREE.Frustum();
 const _sphere = new THREE.Sphere();
 
+/** how far round a spot's car's wheels stopped: each with its spokes somewhere else, rad */
+export const restSpin = (s: CarSpot): number => ((s.x * 7.13 + s.z * 3.71) % 6.2832 + 6.2832) % 6.2832;
+
 /** a spot's car's matrix, upright (column-major) */
-function stand(m: Float32Array, s: CarSpot): void {
+function stand(m: Float32Array | number[], s: CarSpot): void {
   const c = Math.cos(s.yaw), sn = Math.sin(s.yaw);
   m[0] = c; m[1] = 0; m[2] = -sn; m[3] = 0;
   m[4] = 0; m[5] = 1; m[6] = 0; m[7] = 0;
@@ -75,6 +78,8 @@ export class ParkedCars {
   private readonly stances = new WeakMap<CarSpot, Stance>();
   private readonly plates: PlateBatch;
   private readonly numbers = new WeakMap<CarSpot, PlateNo>();
+  /** the ones drawn in full by someone else (ParkedRigs.ts): only the shade under them's drawn here */
+  readonly full = new Set<CarSpot>();
   private readonly seen: Seen[] = [];
   private readonly pool: Seen[] = [];
   private readonly shownOf = new Map<THREE.Object3D, boolean>();
@@ -185,6 +190,37 @@ export class ParkedCars {
     return v;
   }
 
+  /** Those within `r` m of (x, z), added to `into`. */
+  near(x: number, z: number, r: number, into: CarSpot[]): CarSpot[] {
+    this.index();
+    for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++) {
+      for (const s of this.cells.get(cellKey(cx, cz)) ?? []) if ((s.x - x) ** 2 + (s.z - z) ** 2 < r * r) into.push(s);
+    }
+    return into;
+  }
+
+  /** How a car stands: its matrix put in `m`, and how it's stood on the ground (null: not yet, or it isn't: upright where it was placed). */
+  standing(s: CarSpot, m: number[]): Stance | null {
+    const st = this.stances.get(s) ?? this.settled(s);
+    if (!st) stand(m, s);
+    else for (let k = 0; k < 16; k++) m[k] = st.matrix[k]!;
+    return st;
+  }
+
+  /** a car stood on the ground as it's drawn (null: the ground isn't there yet, or it isn't to be) */
+  private settled(s: CarSpot): Stance | null {
+    const wheels = this.look(s)?.lods.wheels, ground = !s.bare && wheels?.length === 4 ? this.standOn?.(s) : null;
+    const st = ground ? settle(s.x, s.y, s.z, s.yaw, wheels!, ground) : null;
+    if (st) this.stances.set(s, st);
+    return st;
+  }
+
+  /** Is what a car belongs to showing? */
+  showing(s: CarSpot): boolean {
+    for (let p: THREE.Object3D | null = s.owner; p; p = p.parent) if (!p.visible) return false;
+    return true;
+  }
+
   /** Draw the parked vehicles round the camera (each frame, after the camera has moved). */
   update(camera: THREE.Camera): void {
     this.index();
@@ -223,7 +259,8 @@ export class ParkedCars {
     seen.sort((a, b) => a.d2 - b.d2);
     let full = 0;
     for (const o of seen) {
-      if (o.d2 < near * near && full < this.options.nearMax) { o.lod = 0; full++; }
+      if (this.full.has(o.s)) o.lod = 0;
+      else if (o.d2 < near * near && full < this.options.nearMax) { o.lod = 0; full++; }
       else o.lod = o.d2 < mid2 ? 1 : o.d2 < far * far ? 2 : 3;
     }
     for (const f of this.fleets.values()) f.n = 0;
@@ -231,6 +268,7 @@ export class ParkedCars {
     const want = this.want;
     want.clear();
     for (const o of seen) {
+      if (this.full.has(o.s)) continue;
       const key = o.look.keys[Math.min(o.lod, o.look.keys.length - 1)]!;
       want.set(key, (want.get(key) ?? 0) + 1);
     }
@@ -240,9 +278,7 @@ export class ParkedCars {
     let tris = 0, fitted = 0;
     const m = this.mats;
     for (const o of seen) {
-      const key = o.look.keys[Math.min(o.lod, o.look.keys.length - 1)]!;
-      const f = this.fleet(o.look, o.lod, want.get(key)!), i = f.n++, s = o.s;
-      const a = f.mesh.instanceMatrix.array as Float32Array, at = i * 16;
+      const s = o.s, elsewhere = this.full.has(s);
       stand(m, s);
       // (close by, stood on the ground as it's drawn: tipped to its slope, each wheel down on it; a few a frame)
       let st: Stance | undefined;
@@ -253,16 +289,18 @@ export class ParkedCars {
         if (!st && fitted++ < 4) { const made = settle(s.x, s.y, s.z, s.yaw, wheels, ground); if (made) this.stances.set(s, st = made); }
         if (st) for (let k = 0; k < 16; k++) m[k] = st.matrix[k]!;
       }
-      a.set(m, at);
-      const p = s.paint ? this.colour(s.paint) : o.look.lods.paint, pa = f.paint.array;
-      if (p) { pa[i * 4] = p.r; pa[i * 4 + 1] = p.g; pa[i * 4 + 2] = p.b; pa[i * 4 + 3] = 0; } else pa[i * 4 + 3] = 1;
-      tris += (f.mesh.geometry.index?.count ?? 0) / 3;
+      if (!elsewhere) {
+        const key = o.look.keys[Math.min(o.lod, o.look.keys.length - 1)]!, f = this.fleet(o.look, o.lod, want.get(key)!), i = f.n++;
+        (f.mesh.instanceMatrix.array as Float32Array).set(m, i * 16);
+        const p = s.paint ? this.colour(s.paint) : o.look.lods.paint, pa = f.paint.array;
+        if (p) { pa[i * 4] = p.r; pa[i * 4 + 1] = p.g; pa[i * 4 + 2] = p.b; pa[i * 4 + 3] = 0; } else pa[i * 4 + 3] = 1;
+        tris += (f.mesh.geometry.index?.count ?? 0) / 3;
+      }
       // (its number: a wreck up on blocks has lost its plates)
-      if (!s.bare) this.plates.add(m, 0, o.look.lods.plates[Math.min(o.lod, o.look.lods.plates.length - 1)]!, this.number(s), 0);
+      if (!s.bare && !elsewhere) this.plates.add(m, 0, o.look.lods.plates[Math.min(o.lod, o.look.lods.plates.length - 1)]!, this.number(s), 0);
       // its wheels: in full close by, plain ones further off, none far away
-      // (each stopped with its spokes somewhere else)
-      const spin = ((s.x * 7.13 + s.z * 3.71) % 6.2832 + 6.2832) % 6.2832;
-      if (o.lod < 3 && !s.bare) for (let k = 0; k < wheels.length; k++) { const w = wheels[k]!; this.wheels.add(m, 0, w, w.radius + (st?.wheels[k] ?? 0), s.steer && w.z > 0 ? s.steer : 0, spin, o.lod === 0, w.shade, o.lod === 2); }
+      const spin = restSpin(s);
+      if (o.lod < 3 && !s.bare && !elsewhere) for (let k = 0; k < wheels.length; k++) { const w = wheels[k]!; this.wheels.add(m, 0, w, w.radius + (st?.wheels[k] ?? 0), s.steer && w.z > 0 ? s.steer : 0, spin, o.lod === 0, w.shade, o.lod === 2); }
       if (o.d2 < this.shade.reach2 && !s.bare && wheels.length > 1) {
         const b = o.look.lods.geometries[0]!.boundingBox, w = wheels[0]!, r = wheels[wheels.length - 1]!;
         this.shade.add(m, 0, Math.abs(w.x) + w.width / 2, b ? (b.max.z - b.min.z) / 2 : w.z - r.z, Math.abs(w.x), w.z, r.z, w.width / 2);
@@ -294,7 +332,7 @@ export class ParkedCars {
       for (const s of this.cells.get(cellKey(cx, cz)) ?? []) {
         if ((s.x - x) ** 2 + (s.z - z) ** 2 > CAST * CAST) continue;
         const l = this.look(s), st = this.stances.get(s);
-        if (!l || !this.shown(s.owner)) continue;
+        if (!l || this.full.has(s) || !this.shown(s.owner)) continue;
         stand(m, s);
         to.add(l.lods, st ? st.matrix : m, 0, s.bare ? "bare" : "");
       }
@@ -302,7 +340,7 @@ export class ParkedCars {
   };
 
   /** a spot's car's number (its own as long as it stands there) */
-  private number(s: CarSpot): PlateNo {
+  number(s: CarSpot): PlateNo {
     let p = this.numbers.get(s);
     if (!p) this.numbers.set(s, p = parkedPlate(s.x, s.z, kindOrNull(s.kind)!.category));
     return p;

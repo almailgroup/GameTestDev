@@ -90,6 +90,11 @@ const STILL = 2, BRAKE = 3, HARD = 9;
 const EASED = 2.4;
 /** out of room, a vehicle stands on its brakes (m/s²) and may use up this much of the margin it keeps (m) before it's stopped dead */
 const PANIC = 14, SLACK = 0.25;
+/**
+ * The player's car going by: how much of the room told of round it (`Obstacle.r`) is only a margin, m; and the most a
+ * driver brakes while it's still beside them, and for it cutting in ahead when it's no slower than they are, m/s²
+ */
+const ROOM = 0.3, LET_IN = 1.4, MADE_WAY = 2.6;
 /** headlamps light the road under vehicles this near the focus, m */
 const POOL_IN = 130;
 /** a vehicle this near the player may cast a shadow that's seen, m */
@@ -2033,7 +2038,7 @@ export class Traffic {
 
     // the player standing in the way, or anything else told of: someone crossing, a car left there, the one the player drives
     // (`foot`: the braking asked for by the player on foot)
-    let dodge = 0, yours = Infinity, flank = false, foot = 0;
+    let dodge = 0, yours = Infinity, flank = false, foot = 0, pace = 0;
     {
       const you = this.you, rx = fx - c.x, rz = fz - c.z, f = rx * hx + rz * hz;
       // (creeping, with its nose about to swing or move over, it gives them more room at the side)
@@ -2083,9 +2088,23 @@ export class Traffic {
         const aside = oz * hx - ox * hz, off = Math.abs(aside), mine = o.vx !== undefined, reach = W / 2 + o.r + (o.r < 0.5 ? wary : 0);
         if (off >= reach || Math.abs(o.y - c.y) >= 3) continue;
         const g = of - L / 2 - o.r, vl = mine ? Math.max(0, o.vx! * hx + o.vz! * hz) : 0;
-        if (g < 9 + c.v * c.v / 10 || (vl > 1 && g < 8 + c.v * 2.2)) {
-          brake = Math.min(brake, follow(c.v, g, vl, c, mine && vl > 1 ? who.still : 1.5));
-          wall = Math.min(wall, g - 0.9 + vl * dt * 0.9);
+        if (vl > 1) {
+          // the player, driving along: overtaking, alongside, cutting in, or ahead. What moves is never a wall to them:
+          // they brake for it as anyone does, and it's gone from there by the time they are
+          const near = g < 1.2 + 0.1 * c.v, clear = off > reach - ROOM;
+          if (g < 9 + c.v * c.v / 10 || g < 8 + c.v * 2.2) {
+            let b = follow(c.v, g, vl, c, who.still);
+            // (still beside them, or already pulling away: they lift off and let the gap open)
+            if (near && clear) b = b > -LET_IN ? b : -LET_IN;
+            else if (vl >= c.v - 0.5) b = b > -MADE_WAY ? b : -MADE_WAY;
+            brake = Math.min(brake, b);
+            // (right up behind it, and it's slower: down to its speed as fast as brakes go, not to nothing)
+            if (!clear && g > -1.5 && g < 0.9) { wall = Math.min(wall, vl * dt); pace = vl * dt; }
+            if (g < yours) yours = g;
+          }
+        } else if (g < 9 + c.v * c.v / 10) {
+          brake = Math.min(brake, follow(c.v, g, 0, c, 1.5));
+          wall = Math.min(wall, g - 0.9);
           if (mine && g < yours) yours = g;
         }
         // (only just in its way: there's room in the lane to go by, if they move over a little in good time)
@@ -2233,7 +2252,7 @@ export class Traffic {
     // player, or what they drive; another vehicle it may brush, which is less to see than a car stopped as by a wall)
     if (wall < room) room = wall;
     if (move > room) {
-      const least = Math.max(0, c.v - Math.min(PANIC, 4 + c.v * 1.5) * dt) * dt, most = wall + SLACK;
+      const least = Math.max(0, c.v - Math.min(PANIC, 4 + c.v * 1.5) * dt) * dt, most = pace > 0 ? least : wall + SLACK;
       move = Math.max(0, room, least < most ? least : most);
       v = move / dt; acc = Math.max(-PANIC, (v - c.v) / dt); c.firm = true;
     }
