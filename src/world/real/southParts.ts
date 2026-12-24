@@ -13,7 +13,7 @@ import { inRing, ringFill, ringSolids } from "../kit/lib/malls";
 import type { Life } from "../kit/lib/places";
 import type { P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
-import { hang, upQuad, upTri } from "./siteBuildersExtra";
+import { hang, laid, upQuad, upTri } from "./siteBuildersExtra";
 import { plantJet } from "../env/Jets";
 
 export type V3 = [number, number, number];
@@ -252,6 +252,8 @@ export function turf(k: Kit, c: SiteCtx, r: readonly P2[], col: string, lift = 0
     const cut = clip(r, a, p, b, q);
     if (cut.length < 3) continue;
     const at = (v: P2): V3 => [v[0], c.ground(v[0], v[1]) + lift, v[1]];
+    // (a whole cell: its four corners, each once)
+    if (cut.length === 4 && [[a, p], [b, p], [b, q], [a, q]].every(([x, z]) => cut.some(v => v[0] === x && v[1] === z))) { laid(k, c, a, p, b, q, lift, col, o); continue; }
     if (cut.length === 4) { upQuad(k, at(cut[0]!), at(cut[1]!), at(cut[2]!), at(cut[3]!), col, o); continue; }
     for (const [u, v, w] of THREE.ShapeUtils.triangulateShape(cut.map(([x, z]) => new THREE.Vector2(x, z)), [])) upTri(k, at(cut[u!]!), at(cut[v!]!), at(cut[w!]!), col, o);
   }
@@ -286,9 +288,11 @@ export function steps(k: Kit, w: number, top: number, foot: number, n: number, t
     const y = top - (i + 1) * rise, z0 = i * tread, z1 = z0 + tread;
     if (i < n - 1) k.quad([-w / 2, y, z1], [w / 2, y, z1], [w / 2, y, z0], [-w / 2, y, z0], col, o);
     // (the last riser goes on down into the ground, which mayn't be level along it)
-    const b = i < n - 1 ? y : y - 0.4; k.quad([-w / 2, b, z0], [w / 2, b, z0], [w / 2, y + rise, z0], [-w / 2, y + rise, z0], riser, o);
+    // (and the first stands a finger proud of the floor's own edge, under a nosing)
+    const b = i < n - 1 ? y : y - 0.4, f = i ? z0 : 0.015; k.quad([-w / 2, b, f], [w / 2, b, f], [w / 2, y + rise, f], [-w / 2, y + rise, f], riser, o);
+    if (!i) k.quad([-w / 2, top, f], [w / 2, top, f], [w / 2, top, 0], [-w / 2, top, 0], col, o);
     if (i < n - 1) k.solid(0, (z0 + z1) / 2, w, tread, foot - 1.5, y);
-    if (i < n - 1) for (const s of [-1, 1]) k.quad([s * w / 2, foot - 0.6, s > 0 ? z1 : z0], [s * w / 2, foot - 0.6, s > 0 ? z0 : z1], [s * w / 2, y, s > 0 ? z0 : z1], [s * w / 2, y, s > 0 ? z1 : z0], riser, o);
+    if (i < n - 1) for (const s of [-1, 1]) { const e = s * (w / 2 - 0.015); k.quad([e, foot - 0.6, s > 0 ? z1 : z0], [e, foot - 0.6, s > 0 ? z0 : z1], [e, y, s > 0 ? z0 : z1], [e, y, s > 0 ? z1 : z0], riser, o); }
   }
 }
 
@@ -351,7 +355,8 @@ export function hedgeRow(k: Kit, a: P2, b: P2, y: number, h = 0.9, w = 0.8, col 
   onWall(k, a, b, y, L => {
     k.lod(0);
     k.box(L / 2, -0.3, 0, L, h + 0.3, w, col, { grain: "leaf" });
-    if (bloom) k.quad([0.05, h + 0.02, w / 2 - 0.05], [L - 0.05, h + 0.02, w / 2 - 0.05], [L - 0.05, h + 0.02, -w / 2 + 0.05], [0.05, h + 0.02, -w / 2 + 0.05], bloom, { grain: "leaf" });
+    // (inside the hedge's own shorn edges)
+    if (bloom) { const i = Math.min(0.18, w * 0.24) + 0.02, z = w / 2 - i; k.quad([i, h + 0.02, z], [L - i, h + 0.02, z], [L - i, h + 0.02, -z], [i, h + 0.02, -z], bloom, { grain: "leaf" }); }
     if (solid) k.solid(L / 2, 0, L, w, -0.3, h);
   });
 }
@@ -362,22 +367,24 @@ export function cafe(k: Kit, life: Life | null, x: number, z: number, y: number,
     if (o.shade !== false) {
       k.lod(0);
       const s = 1.55, t: V3 = [0, 3.1, 0], c: V3[] = [[-s, 2.45, s], [s, 2.45, s], [s, 2.45, -s], [-s, 2.45, -s]];
-      for (let i = 0; i < 4; i++) k.tri(c[i]!, c[(i + 1) % 4]!, t, cloth, { both: true, night: 0.12 });
-      k.lod(1);
-      k.cyl(0, 0, 0, 0.05, 3.0, "#8a8172", { seg: 5, caps: false });
-      for (let i = 0; i < 4; i++) { const a = c[i]!, b = c[(i + 1) % 4]!; k.quad([a[0], a[1] - 0.22, a[2]], [b[0], b[1] - 0.22, b[2]], b, a, cloth, { both: true }); }
+      k.prop("market", 0, 0, 0, 0, 3.12, 0, () => {
+        for (let i = 0; i < 4; i++) k.tri(c[i]!, c[(i + 1) % 4]!, t, cloth, { both: true, night: 0.12 });
+        k.lod(1);
+        k.cyl(0, 0, 0, 0.05, 3.0, "#8a8172", { seg: 5, caps: false });
+        for (let i = 0; i < 4; i++) { const a = c[i]!, b = c[(i + 1) % 4]!; k.quad([a[0], a[1] - 0.22, a[2]], [b[0], b[1] - 0.22, b[2]], b, a, cloth, { both: true }); }
+      }, cloth);
     }
-    k.lod(1);
-    k.cyl(0, 0.7, 0, 0.45, 0.05, wood, { seg: 8 });
-    k.box(0, 0, 0, 0.1, 0.7, 0.1, "#3a3a3a");
-    k.solid(0, 0, 0.6, 0.6, 0, 0.75);
     k.lod(2);
+    k.prop("cafetable", 0, 0, 0, 0, 0.75, 0, () => { k.cyl(0, 0.7, 0, 0.45, 0.05, wood, { seg: 8 }); k.box(0, 0, 0, 0.1, 0.7, 0.1, "#3a3a3a"); }, wood);
+    k.solid(0, 0, 0.6, 0.6, 0, 0.75);
     for (let i = 0; i < 4; i++) {
       const a = i * Math.PI / 2 + 0.4;
       k.place(Math.sin(a) * 0.95, 0, Math.cos(a) * 0.95, a + Math.PI, () => {
-        k.box(0, 0.42, 0, 0.46, 0.06, 0.46, wood);
-        k.quad([-0.23, 0.48, -0.21], [0.23, 0.48, -0.21], [0.23, 0.92, -0.25], [-0.23, 0.92, -0.25], wood, { both: true });
-        for (const u of [-0.2, 0.2]) for (const v of [-0.2, 0.2]) k.quad([u - 0.025, 0, v], [u + 0.025, 0, v], [u + 0.025, 0.42, v], [u - 0.025, 0.42, v], wood, { both: true });
+        k.prop("cafechair", 0, 0, 0, 0, 0.89, i, () => {
+          k.box(0, 0.42, 0, 0.44, 0.05, 0.44, wood);
+          k.quad([-0.21, 0.47, -0.21], [0.21, 0.47, -0.21], [0.21, 0.89, -0.25], [-0.21, 0.89, -0.25], wood, { both: true });
+          for (const u of [-0.2, 0.2]) for (const v of [-0.2, 0.2]) k.quad([u - 0.025, 0, v], [u + 0.025, 0, v], [u + 0.025, 0.42, v], [u - 0.025, 0.42, v], "#26292b", { both: true });
+        }, wood);
         if (life && i % 2 === (o.seed ?? 0) % 2) hang(k, life, "sit", 0, 0, 0, 1, 0.5);
       });
     }
@@ -446,6 +453,8 @@ export function joints(k: Kit, r: readonly P2[], y: number, gap: number, col: st
 /** the same on paving laid to the ground's own fall (turf): lines every `gap` m over a ring, `lift` over the ground */
 export function groundJoints(k: Kit, c: SiteCtx, r: readonly P2[], gap: number, col: string, lift: number, w = 0.1): void {
   k.lod(1);
+  // (the paving under them bends in longer lengths than they do: a finger's width clear of it)
+  lift += 0.018;
   for (const ax of [0, 1] as const) {
     const lo = Math.min(...r.map(p => p[ax])), hi = Math.max(...r.map(p => p[ax]));
     for (let u = Math.ceil(lo / gap + 0.01) * gap; u < hi; u += gap) {
@@ -483,52 +492,4 @@ export function scatter(r: readonly P2[], gap: number, seed: number, jitter = 0.
     if (inRing(p[0], p[1], r)) out.push(p);
   }
   return out;
-}
-
-// ---- boats ------------------------------------------------------------------------------------------------------
-
-/** what's on a boat's deck: the seams of its teak in the cockpit, a bench across the stern, the wheel, cushions and a hatch forward, cleats */
-function boatDeck(k: Kit, L: number, B: number, H: number, sail: boolean): void {
-  const y = H - 0.12;
-  k.lod(1);
-  k.box(0, y, -L * 0.44, B * 1.4, 0.48, 0.55, sail ? "#3b5a7a" : "#d8c9a8");
-  k.quad([-B * 0.3, H + 0.13, L * 0.36], [B * 0.3, H + 0.13, L * 0.36], [B * 0.42, H + 0.02, L * 0.25], [-B * 0.42, H + 0.02, L * 0.25], "#e6dcc4");
-  k.lod(2);
-  for (let i = -2; i <= 2; i++) k.quad([i * B * 0.3 - 0.02, y + 0.032, -L * 0.24], [i * B * 0.3 + 0.02, y + 0.032, -L * 0.24], [i * B * 0.3 + 0.02, y + 0.02, -L * 0.42], [i * B * 0.3 - 0.02, y + 0.02, -L * 0.42], "#6f5334");
-  if (sail) { k.box(0, y, -L * 0.3, 0.16, 0.9, 0.16, "#d8dadb"); turned(k, 0, y + 0.9, -L * 0.3, [[0.3, 0], [0.3, 0.07]], 8, "#c9cccd"); }
-  k.lod(0);
-}
-
-/** a boat at its berth, bow along +z: a motor yacht with a raked wheelhouse, its bigger sister with a flying bridge, or a sailing boat under bare poles */
-export function craft(k: Kit, seed: number): void {
-  const r = rng(seed), kind = r(), L = kind < 0.24 ? 12 + r() * 4 : 11 + r() * 10, B = L * (kind < 0.24 ? 0.135 : 0.15), hull = r() < 0.78 ? "#f4f4f1" : r() < 0.5 ? "#22324a" : "#7d1f25", H = kind < 0.24 ? 1.1 : 1.35 + L * 0.02, trim = ["#274d7a", "#8a2a2a", "#2c6e63", "#3a3d42"][Math.floor(r() * 4)]!;
-  // the hull: five stations from the transom to the stem, flaring to the rail
-  const st = [[-0.5, 0.92, 0], [-0.2, 1, 0.02], [0.12, 0.96, 0.1], [0.34, 0.6, 0.24], [0.5, 0.02, 0.42]] as const;
-  k.lod(0);
-  for (let i = 0; i + 1 < st.length; i++) for (const s of [-1, 1]) {
-    const a = st[i]!, b = st[i + 1]!, p: V3 = [s * B * a[1] * 0.78, -0.5, a[0] * L * 0.96], q: V3 = [s * B * b[1] * 0.78, -0.5, b[0] * L * 0.96], u: V3 = [s * B * b[1], H + b[2], b[0] * L], v: V3 = [s * B * a[1], H + a[2], a[0] * L];
-    if (s > 0) k.quad(q, p, v, u, hull); else k.quad(p, q, u, v, hull);
-  }
-  k.quad([-B * 0.72, -0.5, -L * 0.48], [-B * 0.92, H, -L / 2], [B * 0.92, H, -L / 2], [B * 0.72, -0.5, -L * 0.48], hull, { both: true });
-  for (let i = 0; i + 1 < st.length; i++) { const a = st[i]!, b = st[i + 1]!; upQuad(k, [-B * a[1], H + a[2] - 0.12, a[0] * L], [B * a[1], H + a[2] - 0.12, a[0] * L], [B * b[1], H + b[2] - 0.12, b[0] * L], [-B * b[1], H + b[2] - 0.12, b[0] * L], i < 1 ? "#b98f5c" : i < 2 ? "#c9ad82" : "#ebe8e0"); }
-  boatDeck(k, L, B, H, kind < 0.24);
-  if (kind < 0.24) {
-    // (a sailing boat: a low coachroof, the mast and boom, the sail furled along it)
-    k.box(0, H - 0.1, L * 0.04, B * 1.0, 0.55, L * 0.34, "#f2f1ec");
-    k.beam(0, H, L * 0.1, 0, L * 1.18, L * 0.1, 0.14, "#d5d8d9"); k.lod(1); k.beam(0, H + 1.3, L * 0.09, 0, H + 1.4, -L * 0.34, 0.26, trim);
-    for (const z of [L * 0.49, -L * 0.48]) k.beam(0, L * 1.16, L * 0.1, 0, H, z, 0.03, "#b8bcbe");
-    for (const s of [-1, 1]) k.beam(0, L * 1.0, L * 0.1, s * B, H, L * 0.06, 0.03, "#b8bcbe");
-  } else {
-    const h1 = 1.55, z0 = -L * 0.3, z1 = L * 0.2, w = B * 0.8;
-    // the deckhouse: raked glass forward, a dark band of windows along its sides
-    const lo: V3[] = [[-w, H - 0.1, z0], [w, H - 0.1, z0], [w * 0.8, H, z1], [-w * 0.8, H, z1]], hi: V3[] = [[-w * 0.92, H + h1, z0], [w * 0.92, H + h1, z0], [w * 0.74, H + h1, z1 - L * 0.12], [-w * 0.74, H + h1, z1 - L * 0.12]];
-    k.quad(lo[1]!, lo[0]!, hi[0]!, hi[1]!, "#33434d", { gloss: 0.8 }); k.quad(lo[2]!, lo[1]!, hi[1]!, hi[2]!, "#f4f4f1"); k.quad(lo[0]!, lo[3]!, hi[3]!, hi[0]!, "#f4f4f1"); k.quad(lo[3]!, lo[2]!, hi[2]!, hi[3]!, "#24323c", { gloss: 0.9, night: 0.2 }); k.quad(hi[3]!, hi[2]!, hi[1]!, hi[0]!, "#eceae4");
-    k.lod(1);
-    for (const s of [-1, 1]) { const g = (t: number, y: number): V3 => { const bx = w + (w * 0.8 - w) * t, tx = w * 0.92 + (w * 0.74 - w * 0.92) * t, zz = z0 + (z1 - L * 0.12 * y - z0) * t; return [s * (bx + (tx - bx) * y + 0.02), H + h1 * y, zz]; }; const q = [g(0.08, 0.42), g(0.9, 0.42), g(0.86, 0.8), g(0.08, 0.8)] as const; if (s > 0) k.quad(q[1], q[0], q[3], q[2], "#24323c", { gloss: 0.9, night: 0.35 }); else k.quad(q[0], q[1], q[2], q[3], "#24323c", { gloss: 0.9, night: 0.35 }); }
-    if (L > 15) { k.box(0, H + h1, z0 + L * 0.16, w * 1.3, 0.75, L * 0.2, "#f4f4f1"); k.quad([-w * 0.62, H + h1 + 0.75, z0 + L * 0.26], [w * 0.62, H + h1 + 0.75, z0 + L * 0.26], [w * 0.5, H + h1 + 1.3, z0 + L * 0.22], [-w * 0.5, H + h1 + 1.3, z0 + L * 0.22], "#24323c", { both: true, gloss: 0.9 }); for (const s of [-1, 1]) k.beam(s * w * 0.7, H + h1, z0 + 0.5, s * w * 0.5, H + h1 + 1.9, z0 + 1.0, 0.14, "#eceae4"); k.box(0, H + h1 + 1.9, z0 + 1.0, w * 1.2, 0.16, 0.8, "#eceae4"); }
-    k.lod(2);
-    for (const s of [-1, 1]) k.quad([s * (B + 0.015), H - 0.42, -L * 0.3], [s * (B + 0.015), H - 0.42, L * 0.1], [s * (B + 0.015), H - 0.28, L * 0.1], [s * (B + 0.015), H - 0.28, -L * 0.3], trim, { both: true });
-    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) { const t = 0.16 + i * 0.09, w0 = B * (t < 0.34 ? 0.96 + (0.6 - 0.96) * (t - 0.12) / 0.22 : 0.6 + (0.02 - 0.6) * (t - 0.34) / 0.16); k.box(s * w0 * 0.95, H + 0.1, t * L, 0.04, 0.6, 0.04, "#c9cccd"); }
-  }
-  k.lod(0);
 }

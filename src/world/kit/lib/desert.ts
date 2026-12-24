@@ -197,11 +197,14 @@ function camelShape(k: Kit, r: Rnd, col: Col, leg: Col, s: number, turn: number,
 /** A sheep, nose to +z: Naeemi and Najdi colours by seed. */
 export function sheep(k: Kit, seed: number): void {
   const r = rng(seed * 5 + 1), [wool, head] = pick(r, [["#e6dfcc", "#6a4a34"], ["#ddd4bd", "#2c2623"], ["#2c2623", "#e6dfcc"], ["#8a6a4c", "#6a4a34"], ["#e9e3d2", "#3a2e28"]] as const);
-  const s = span(r, 0.85, 1.1), down = r() < 0.3;
+  const s = span(r, 0.85, 1.1);
   k.lod(1);
-  k.box(0, 0.36 * s, 0, 0.44 * s, 0.44 * s, 0.92 * s, wool);
-  k.box(0, (down ? 0.2 : 0.62) * s, 0.56 * s, 0.2 * s, 0.24 * s, 0.32 * s, head);
-  for (const z of [-0.34, 0.34]) for (const x of [-0.14, 0.14]) tube(k, [x * s, 0.38 * s, z * s], [x * s, 0, z * s], 0.07 * s, "#3a2e28");
+  // (close by, a woolly one: see env/propModels)
+  k.prop("sheep", 0, 0, 0, 0, 0.96 * s, seed, () => {
+    k.box(0, 0.36 * s, 0, 0.44 * s, 0.44 * s, 0.92 * s, wool);
+    k.box(0, 0.62 * s, 0.56 * s, 0.2 * s, 0.24 * s, 0.32 * s, head);
+    for (const z of [-0.34, 0.34]) for (const x of [-0.14, 0.14]) tube(k, [x * s, 0.38 * s, z * s], [x * s, 0, z * s], 0.07 * s, "#3a2e28");
+  }, wool);
 }
 
 // ---- small desert things ----------------------------------------------------------------------------------
@@ -1261,13 +1264,18 @@ function boat(k: Kit, stripe: Col): void {
 /** A parasol with a lounger either side. */
 function parasol(k: Kit, col: Col, loungers: number): void {
   k.lod(1);
-  cone(k, 0, 2, 0, 1.5, 0.5, col, 8, { both: true });
+  k.prop("parasol", 0, 0, 0, 0, [3, 2.55, 3], 0, () => {
+    cone(k, 0, 2, 0, 1.5, 0.5, col, 8, { both: true });
+    k.lod(2);
+    tube(k, [0, 0, 0], [0, 2.45, 0], 0.06, "#e9e6dc");
+  }, String(col));
   k.lod(2);
-  tube(k, [0, 0, 0], [0, 2.45, 0], 0.06, "#e9e6dc");
   for (let i = 0; i < loungers; i++) {
     const x = i ? 1.1 : -1.1;
-    k.box(x, 0.2, 0.2, 0.65, 0.1, 1.5, "#f1efe8");
-    k.quad([x - 0.32, 0.3, -0.5], [x + 0.32, 0.3, -0.5], [x + 0.32, 0.8, -1], [x - 0.32, 0.8, -1], "#f1efe8", { both: true });
+    k.prop("lounger", x, 0, 0, 0, 0.74, i, () => {
+      k.box(x, 0.2, 0.2, 0.65, 0.1, 1.5, "#f1efe8");
+      k.quad([x - 0.32, 0.3, -0.5], [x + 0.32, 0.3, -0.5], [x + 0.32, 0.8, -1], [x - 0.32, 0.8, -1], "#f1efe8", { both: true });
+    }, "#f1efe8");
   }
 }
 

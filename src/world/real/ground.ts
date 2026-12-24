@@ -11,12 +11,14 @@
  *   (shore.ts `shoreHeight`: a beach, rock, a seawall, a quay), then the grid's own sea floor;
  * - the roads: each corridor lays the ground to the road's heights within `half` (and a little more,
  *   so the triangles under a road's edge are flat too), blending back over `blend`; `cut` only digs,
- *   `raise` only banks up.
+ *   `raise` only banks up;
+ * - the sites: the plots they stand on are graded level (sitePads.ts).
  */
 import { TILE } from "./geo";
 import { KINDS, LAND_MIN, ROCK, ROCK_CREST, SAND, SEA_MIN, fieldDist, kindWeights, shoreField, shoreHeight, shorePoint, type Mole, type ShorePoint } from "./shore";
 
 import { harbourCap } from "./harbour";
+import { levelled, padsOver, type Pad } from "./sitePads";
 import { dug } from "./wildLand";
 
 /** fine cells along a tile's side (1.953 m each: ≤ 2 m, and a power of two, for the levels of detail) */
@@ -277,6 +279,8 @@ export class Ground {
   private readonly kd = new Float64Array(KINDS);
   private readonly flags: number[];
   private readonly density: number[];
+  /** the plots levelled here (sitePads.ts) */
+  private readonly pads: readonly Pad[];
   // the slow fields on their lattice (absolute multiples of LAT)
   private readonly li0: number;
   private readonly lj0: number;
@@ -292,6 +296,7 @@ export class Ground {
     const n = Math.ceil((TILE + 2 * pad) / BIN);
     this.flags = input.flags;
     this.density = input.density;
+    this.pads = padsOver(this.x0, this.z0, this.x0 + TILE + 2 * pad, this.z0 + TILE + 2 * pad);
     const lo = [this.x0, this.z0], hi = [this.x0 + n * BIN, this.z0 + n * BIN];
     const overlaps = (b: number[]) => b[0]! <= hi[0]! && b[2]! >= lo[0]! && b[1]! <= hi[1]! && b[3]! >= lo[1]!;
     // the corridors' segments that reach the area
@@ -528,6 +533,8 @@ export class Ground {
         h += r * fade;
       }
     }
+    // (the plots the sites stand on, graded level: the roads by them keep their own ground)
+    if (land && this.pads.length) h = levelled(this.pads, x, z, h, coast);
     if (bw > 0) {
       const to = h + (by - h) * bw;
       h = bm === 0 || bm === 3 ? to : bm === 1 ? Math.min(h, to) : Math.max(h, to);

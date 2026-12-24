@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { lit } from "./shared";
+import { shrub } from "./shrub";
 import { sendFirst } from "../traffic/upload";
 import { TREE_NEAR, TREE_SPOTS, type TreeKind, type TreeSpot } from "./treeSpots";
 
@@ -25,6 +26,10 @@ interface Model {
   top: number;
   /** palms: the height of its trunk, to the crown */
   crown?: number;
+  /** another's shape and pictures (that file's, not loaded again), its leaves turned to blossom */
+  bloomOf?: string;
+  /** made in code, not loaded (shrub.ts) */
+  made?: boolean;
 }
 
 const MODELS: Model[] = [
@@ -43,6 +48,8 @@ const MODELS: Model[] = [
   { file: "bauhinia", top: 5.07 },
   { file: "bottlebrush", top: 0.93 },
   { file: "fig", top: 3.48 },
+  { file: "bauhinia-bloom", top: 5.07, bloomOf: "bauhinia" },
+  { file: "shrub", top: 1, made: true },
 ];
 const M = Object.fromEntries(MODELS.map((m, i) => [m.file, i])) as Record<string, number>;
 
@@ -54,6 +61,8 @@ const KINDS: Record<TreeKind, string[]> = {
   tamarisk: ["tamarisk-adult", "tamarisk-old"],
   garden: ["frangipani", "bauhinia", "fig", "frangipani", "fig"],
   shade: ["tamarisk-old", "tamarisk-old", "fig", "bauhinia"],
+  orchid: ["bauhinia-bloom"],
+  bush: ["shrub"],
 };
 
 const CELL = 64;
@@ -92,6 +101,21 @@ function placed(mesh: THREE.Mesh): THREE.BufferGeometry {
   return g;
 }
 
+/** a tree's material with violet blossom for its leaves (its four sorts of leaf four shades of it), the pictures shared */
+function blossom(from: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const m = from.clone();
+  // (the copy's not yet part of the world's light, whatever the first one's notes say)
+  m.userData = {};
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+      { vec3 c = diffuseColor.rgb;
+        float leaf = smoothstep(0.01, 0.05, c.g - max(c.r, c.b));
+        diffuseColor.rgb = mix(c, vec3(0.33, 0.17, 0.62) * (0.75 + 1.5 * c.g), leaf); }`);
+  };
+  m.customProgramCacheKey = () => "blossom";
+  return lit(m);
+}
+
 export class Trees {
   readonly group = new THREE.Group();
   /** what was drawn last frame: trees in full, trees lighter, triangles */
@@ -120,7 +144,7 @@ export class Trees {
   private async load(base: string): Promise<void> {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
-    const got = await Promise.allSettled(MODELS.map(m => loader.loadAsync(`${base}${m.file}.glb`)));
+    const got = await Promise.allSettled(MODELS.filter(m => !m.bloomOf && !m.made).map(m => loader.loadAsync(`${base}${m.file}.glb`)));
     got.forEach((g, i) => {
       if (g.status !== "fulfilled") { console.warn(`tree model ${MODELS[i]!.file}: not loaded`, g.reason); return; }
       const levels: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = [];
@@ -139,8 +163,15 @@ export class Trees {
       lit(mat);
       this.lods[i] = levels;
     });
+    for (const [i, m] of MODELS.entries()) {
+      const of = m.bloomOf ? this.lods[M[m.bloomOf]!] : null;
+      if (of) { const mat = blossom(of[0]!.mat as THREE.MeshStandardMaterial); this.lods[i] = of.map(l => ({ geo: l.geo, mat })); }
+    }
     this.ready = this.lods.some(l => l);
-    if (!this.ready) console.warn("no tree models: the plain trees stay");
+    if (!this.ready) { console.warn("no tree models: the plain trees stay"); return; }
+    // (made only now: with nothing loaded, the bushes stay plain with the trees)
+    const leaf = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }), { kit: true, grain: true });
+    for (const [i, m] of MODELS.entries()) if (m.made) this.lods[i] = [4, 2].map(d => ({ geo: shrub(d), mat: leaf }));
   }
 
   /** the model and placing of a tree (a model that didn't load gives way to another of its kind, or any) */
@@ -158,7 +189,7 @@ export class Trees {
         if (e < best) { best = e; model = i; }
       }
     } else {
-      const list = s.h < 1.8 ? (s.kind === "tamarisk" ? ["tamarisk-infant"] : ["bottlebrush", "tamarisk-infant"]) : names;
+      const list = s.h < 1.8 && s.kind !== "bush" ? (s.kind === "tamarisk" ? ["tamarisk-infant"] : ["bottlebrush", "tamarisk-infant"]) : names;
       const order = Math.floor(hash(s.seed, 1) * list.length);
       for (let k = 0; k < list.length && model < 0; k++) { const i = M[list[(order + k) % list.length]!]!; if (this.lods[i]) model = i; }
     }
@@ -170,7 +201,7 @@ export class Trees {
       // a palm grows its trunk, not its crown
       sy = THREE.MathUtils.clamp(s.h / m.crown, 0.7, 1.5);
       sx = (1 + (sy - 1) * 0.35) * v;
-    } else sy = sx = THREE.MathUtils.clamp(s.h / m.top, 0.7, 1.7) * v;
+    } else sy = sx = THREE.MathUtils.clamp(s.h / m.top, s.kind === "bush" ? 0.35 : 0.7, 1.7) * v;
     _m.compose(_p.set(s.x, s.y, s.z), _q.setFromAxisAngle(_up, s.yaw), _s.set(sx, sy, sx));
     const matrix = new Float32Array(16);
     _m.toArray(matrix);

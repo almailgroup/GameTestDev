@@ -3,13 +3,14 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { lit } from "./shared";
 import { sendFirst } from "../traffic/upload";
+import { MADE, made, madeMaterial } from "./propModels";
 import { PROP_KINDS, PROP_NEAR, PROP_SPOTS, type PropKind, type PropSpot } from "./propSpots";
 
 /**
  * The small things close by, as real models: desert scrub, dry grass and rocks, camels, the camps'
  * Bedouin tents, chairs, generators and gas cylinders, tyres, rooftop water tanks, satellite dishes
  * and AC condensers, dumpsters, jersey barriers and traffic cones (from Sketchfab, CC BY 4.0: see
- * public/assets/props/CREDITS.md), drawn over the props the world's builders wrote down
+ * public/assets/props/CREDITS.md), and the street's furniture (made in code: propModels.ts), drawn over the props the world's builders wrote down
  * (`propSpots`, `Kit.prop`).
  *
  * Every prop is drawn in plain shapes by the builder that placed it, and that's what's seen from
@@ -20,7 +21,7 @@ import { PROP_KINDS, PROP_NEAR, PROP_SPOTS, type PropKind, type PropSpot } from 
  */
 
 /** the models, and the kind each stands in for (`weight`: how often, among its kind's) */
-export const MODELS: { file: string; kind: PropKind; weight?: number }[] = [
+export const MODELS: { file: string; kind: PropKind; weight?: number; made?: boolean }[] = [
   { file: "scrub-dry", kind: "shrub" },
   { file: "grass-dry", kind: "grass" },
   { file: "rock-tan", kind: "rock", weight: 2 },
@@ -39,6 +40,8 @@ export const MODELS: { file: string; kind: PropKind; weight?: number }[] = [
   { file: "dish", kind: "dish" },
   { file: "dumpster", kind: "dumpster" },
   { file: "traffic-cone", kind: "cone" },
+  // (made in code, no file)
+  ...(Object.keys(MADE) as PropKind[]).map(kind => ({ file: kind, kind, made: true })),
 ];
 
 const CELL = 64;
@@ -58,11 +61,12 @@ interface Placed {
   radius: number;
   /** its range, squared (before the share) */
   range2: number;
-  tint: number;
+  /** its colour (its shade, and its paint if it has some) */
+  tint: [number, number, number];
 }
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
-const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _sphere = new THREE.Sphere(), _eye = new THREE.Vector3();
+const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _sphere = new THREE.Sphere(), _c = new THREE.Color(), _eye = new THREE.Vector3();
 
 /** a repeatable 0 … 1 from a seed and a salt */
 const hash = (seed: number, salt: number): number => {
@@ -125,11 +129,13 @@ export class Props {
   private async load(base: string): Promise<void> {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
-    const got = await Promise.allSettled(MODELS.map(m => loader.loadAsync(`${base}${m.file}.glb`)));
+    const got = await Promise.allSettled(MODELS.map(m => m.made ? null : loader.loadAsync(`${base}${m.file}.glb`)));
+    const madeOf = madeMaterial();
     got.forEach((g, i) => {
       if (g.status !== "fulfilled") { console.warn(`prop model ${MODELS[i]!.file}: not loaded`, g.reason); return; }
       const levels: Level[] = [];
-      for (const name of ["lod0", "lod1"]) {
+      if (!g.value) for (const fine of [true, false]) levels.push({ geo: made(MODELS[i]!.kind, fine), mat: madeOf });
+      else for (const name of ["lod0", "lod1"]) {
         const o = g.value.scene.getObjectByName(name);
         let mesh: THREE.Mesh | null = null;
         o?.traverse(c => { if (!mesh && (c as THREE.Mesh).isMesh) mesh = c as THREE.Mesh; });
@@ -171,7 +177,9 @@ export class Props {
     _m.toArray(matrix);
     const hy = m.size.y * _s.y, r = Math.hypot(m.size.x * _s.x, hy, m.size.z * _s.z) / 2;
     const range = PROP_KINDS[s.kind].range;
-    return { spot: s, model, matrix, cy: s.y + hy / 2, radius: r, range2: range * range, tint: 0.9 + hash(s.seed, 3) * 0.14 };
+    const shade = 0.9 + hash(s.seed, 3) * 0.14;
+    if (s.paint) _c.set(s.paint).multiplyScalar(shade); else _c.setScalar(shade);
+    return { spot: s, model, matrix, cy: s.y + hy / 2, radius: r, range2: range * range, tint: [_c.r, _c.g, _c.b] };
   }
 
   /** take in the props placed since last time */
@@ -258,7 +266,7 @@ export class Props {
         const lod = d2 < r2 * n2 ? 0 : 1, n = this.counts[p.model]![lod]!;
         const m = this.mesh(p.model, lod, n + 1);
         m.instanceMatrix.array.set(p.matrix, n * 16);
-        m.instanceColor!.array.fill(p.tint, n * 3, n * 3 + 3);
+        m.instanceColor!.array.set(p.tint, n * 3);
         this.counts[p.model]![lod] = n + 1;
         if (lod === 0) near++; else mid++;
         tris += this.models[p.model]!.tris[lod];

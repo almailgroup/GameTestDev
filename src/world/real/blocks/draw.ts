@@ -985,6 +985,42 @@ function flats(c: Ctx, p: Plan): void {
   }
 }
 
+/**
+ * What a wide flat roof has on it, in rows as the fitters leave it: packaged air conditioners on their
+ * stands with the duct between them, and over a shed's or a hall's floor strips of skylight. Small roofs
+ * are left to the condensers and the tanks; past `most` units a roof has enough to look like one, and an acre of
+ * roof has more rows of them, with a stair's head and a pair of tanks at the end. Says how many it put.
+ */
+function roofPlant(c: Ctx, p: Plan, rect: Rect, r: () => number): number {
+  const g = c.g, A = rect.a, B = rect.b, yaw = rectYaw(rect), y = p.top - ROOF_DROP, shed = p.kind === "warehouse" || p.kind === "workshop" || p.kind === "hangar";
+  const off = [...(p.tower ? [p.tower] : []), ...(p.ann ? [p.ann.ring] : [])], free = (u: number, v: number, m: number): P2 | null => {
+    const q = rectAt(rect, u, v);
+    return inside(q[0], q[1], p.ring) && distToRing(q[0], q[1], p.ring) > m && !off.some(o => inside(q[0], q[1], o) || distToRing(q[0], q[1], o) < m) ? q : null;
+  };
+  if (A * B < 60 || p.levels > 14) return 0;
+  const wide = A * B > 700, most = c.env.mobile ? (wide ? 9 : 6) : wide ? 28 : 14, cols = Math.max(2, Math.min(wide ? 10 : 7, Math.floor(A / 5.5))), rows = B > 9 ? wide && B > 17 ? 3 : 2 : 1, unit = paint("#cdcec8", { layer: Layer.Render }), dark = paint("#6d7072"), duct = paint("#b4b7b5");
+  let put = 0;
+  for (let j = 0; j < rows && put < most; j++) {
+    const v = rows === 1 ? -0.2 : rows === 3 ? (1 - j) * -0.58 : j ? 0.42 : -0.42;
+    let last: P2 | null = null;
+    for (let i = 0; i < cols && put < most; i++) {
+      const u = -0.76 + 1.52 * i / (cols - 1), q = free(u, v, 2.6), big = r();
+      if (!q || big < 0.18) { last = null; continue; }
+      if (shed && i % 2) { g.box(q[0], y, q[1], 1.6, 0.16, Math.min(B * (wide ? 0.42 : 0.7), wide ? 15 : 9), yaw, paint("#d9e6e6", { gloss: 0.5, glow: 0.12 })); put++; last = null; continue; }
+      const w = 2 + big, h = 1.1 + big * 0.5;
+      g.box(q[0], y, q[1], w, h + 0.25, 1.7, yaw, unit); g.box(q[0], y + h + 0.25, q[1], w * 0.62, 0.12, 1.15, yaw, dark);
+      if (last) { const L = hyp(q[0] - last[0], q[1] - last[1]); g.box((q[0] + last[0]) / 2, y + 0.45, (q[1] + last[1]) / 2, L - w, 0.42, 0.55, yaw, duct); }
+      put++; last = q;
+    }
+  }
+  if (wide && !shed && !p.ann) {
+    const q = free(-0.55, 0.29, 3), t = free(0.6, 0.29, 3);
+    if (q) { g.box(q[0], y, q[1], 4.6, 2.7, 3.2, yaw, paint(p.look.wall, { layer: Layer.Render })); g.box(q[0], y + 2.7, q[1], 4.9, 0.18, 3.5, yaw, paint(p.look.trim, { layer: Layer.Render })); }
+    if (t) for (const o of [-1.5, 1.5]) g.box(t[0] + Math.cos(yaw) * o, y, t[1] - Math.sin(yaw) * o, 2.3, 2.1, 2.3, yaw, paint("#e4e3dc"));
+  }
+  return put;
+}
+
 /** offices, towers, public buildings, schools, malls, the co-op, the corner baqala, sheds: their walls, and what's on them */
 function block(c: Ctx, p: Plan): void {
   const r = rng(p.b.seed * 3266489917 + 11), g = c.g, lod = c.lod, b = p.b, h = p.top - p.f0, kind = p.kind;
@@ -1030,8 +1066,8 @@ function block(c: Ctx, p: Plan): void {
   if (h >= 11 && !low && rect.a > 5 && rect.b > 4) {
     const q = rectAt(rect, 0.3, 0.1);
     g.box(q[0], p.top, q[1], Math.min(6, rect.a), 3, Math.min(5, rect.b), rectYaw(rect), finish(p.look.high, p.seed));
-    for (const s of onRoof(p, 4, r, p.ring)) c.put("ac", s[0], p.top, s[1], rectYaw(rect), 1.5);
-  }
+    if (roofPlant(c, p, rect, rng(b.seed * 1103515245 + 5)) < 3) for (const s of onRoof(p, 4, r, p.ring)) c.put("ac", s[0], p.top, s[1], rectYaw(rect), 1.5);
+  } else if (kind !== "baqala") roofPlant(c, p, rect, rng(b.seed * 1103515245 + 5));
 }
 
 function mosque(c: Ctx, p: Plan): void {
@@ -1112,11 +1148,17 @@ function fuel(c: Ctx, b: RealBuilding, ring: P2[]): void {
       const p = rectAt({ ...rect, x: cp[0], z: cp[1], a: ca, b: cb }, s, t);
       g.box(p[0], base, p[1], 0.5, 5.2, 0.5, yaw, paint(F.trim));
       c.box(p[0], base, p[1], 0.25, 0.25, base + 5.2, yaw);
-      g.box(p[0], base, p[1] + 1.4, 0.7, 1.7, 1.1, yaw, paint(F.trim, { glow: 0.2 }));
+      // (a pump either side of the column on its raised island, a screen on each face)
+      g.box(p[0], base - 0.2, p[1], 1.5, 0.36, Math.min(6, cb * 1.6), yaw, paint("#b9b5ab"));
+      for (const e of [-1, 1]) {
+        const q = rectAt({ ...rect, x: p[0], z: p[1], a: 1, b: 1 }, 0, e * Math.min(1.5, cb * 0.6));
+        g.box(q[0], base + 0.16, q[1], 0.6, 1.75, 0.95, yaw, paint(F.trim)); g.box(q[0], base + 1.91, q[1], 0.66, 0.22, 1.0, yaw, paint(F.fascia, { glow: 0.3 })); g.box(q[0], base + 1.2, q[1], 0.64, 0.42, 0.6, yaw, paint("#20262b", { glow: 0.25 }));
+      }
     }
   }
   const kp = rectAt(rect, 0, -0.72), kw = Math.min(rect.a * 1.4, 14), kd = Math.min(rect.b * 0.5, 7);
   g.box(kp[0], base, kp[1], kw, 4.2, kd, yaw, paint("#ece8de", { layer: Layer.Panels }));
+  if (lod === 0) { const f = rectAt({ ...rect, x: kp[0], z: kp[1], a: 1, b: 1 }, 0, kd / 2); g.box(f[0], base + 0.3, f[1], kw * 0.82, 2.7, 0.12, yaw, paint("#3f5661", { glow: 0.5 })); for (let i = 0; i <= 5; i++) { const q = rectAt({ ...rect, x: f[0], z: f[1], a: 1, b: 1 }, (i / 5 - 0.5) * kw * 0.82, 0); g.box(q[0], base, q[1], 0.12, 3.05, 0.2, yaw, paint("#d9dcdc")); } }
   c.box(kp[0], base, kp[1], kw / 2, kd / 2, base + 4.2, yaw);
   g.box(kp[0], base + 3.4, kp[1], kw + 0.1, 0.8, kd + 0.1, yaw, paint(F.fascia, { glow: 0.35 }), false);
 }
@@ -1126,12 +1168,16 @@ function canopy(c: Ctx, b: RealBuilding, ring: P2[]): void {
   const r = rng(b.seed + 77), g = c.g, base = baseOf(c, ring), h = 3.6 + r() * 1.4, col = paint(pick(r, ["#e9e9e4", "#c9cdd0", "#b7c4c9", "#e8e0cc"]));
   extrude(g, ring, base + h, base + h + 0.35, col, col, base + h + 0.35);
   if (c.lod === 0) {
-    const rect = minRect(ring);
-    for (const [s, t] of [[-0.9, -0.85], [0.9, -0.85], [0.9, 0.85], [-0.9, 0.85]] as const) {
-      const p = rectAt(rect, s, t);
-      if (!inside(p[0], p[1], ring)) continue;
-      g.box(p[0], base, p[1], 0.22, h, 0.22, rectYaw(rect), paint("#d9d9d4"), false);
-      c.box(p[0], base, p[1], 0.11, 0.11, base + h, rectYaw(rect));
+    // (frames of posts and a beam every 6 m or so along it, a third row of posts under a wide one)
+    const rect = minRect(ring), yaw = rectYaw(rect), n = Math.min(12, Math.max(1, Math.round(rect.a * 1.8 / 6))), rows = rect.b > 7 ? [-0.85, 0, 0.85] : [-0.85, 0.85], steel = paint("#d9d9d4");
+    for (let i = 0; i <= n; i++) {
+      const s = -0.9 + 1.8 * i / n, at = rows.map(t => rectAt(rect, s, t));
+      if (at.every(p => inside(p[0], p[1], ring))) { const m = rectAt(rect, s, 0); g.box(m[0], base + h - 0.28, m[1], 0.14, 0.28, rect.b * 1.9, yaw, steel, true, false); }
+      for (const p of at) {
+        if (!inside(p[0], p[1], ring)) continue;
+        g.box(p[0], base - 0.2, p[1], 0.18, h + 0.2, 0.18, yaw, steel, false);
+        c.box(p[0], base, p[1], 0.11, 0.11, base + h, yaw);
+      }
     }
   }
 }

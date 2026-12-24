@@ -6,14 +6,14 @@
  * playgrounds, the hedge maze, the cricket oval with its stand, the open-air theatre by the round
  * pond, the pitches and clubs of the west end. (The shopping building beside it is siteBoulevardMall.ts.)
  */
-import type { Kit } from "../kit/Kit";
+import { rng, type Kit } from "../kit/Kit";
 import { inPoly, type P2 } from "./sites";
 import type { SiteCtx } from "./siteBuilders";
 import { hang } from "./siteBuildersExtra";
 import { BLVD_EDGE, BLVD_LAKE, BLVD_MAZE, BLVD_PATHS } from "./siteParksData";
 import { along, deck, drape, draping, ellipse, fill, floor, jet, Land, offsetRing, onLand, Planting, polyDist, pts, ribbon, rounded, TAU, water, type V3 } from "./parkLand";
 import { doorPair, frontedBox } from "./parkFronts";
-import { bench, LEAF, block, flagPole, floodMast, goal, hipPavilion, hipRoof, pergola, playHouse, railing, seesaw, shade, swings, table, twinLamp, type Name } from "./parkProps";
+import { bed, bench, LEAF, block, flagPole, floodMast, goal, hipPavilion, hipRoof, pergola, playHouse, railing, seesaw, shade, swings, table, twinLamp, type Name } from "./parkProps";
 
 type Gen = Generator<void, void, unknown>;
 const GRASS = ["#6b9145", "#648a40", "#729a4a", "#5f843d", "#7a9a50"], PATH = "#cfb898", PLAZA = "#d9c5a4", SAND = "#e3d3ab", TILE = "#c8694a", CREAM = "#ecdfc4", TIMBER = "#6d3b26";
@@ -374,7 +374,8 @@ export function* boulevardPark(k: Kit, c: SiteCtx): Gen {
   // ---- the spiral garden: its hill's low hedges, a ring of flowers, trees on top -------------------------------
   k.patch(103, 155);
   drape(k, land, ellipse(103, 155, 9, 9, 16), "#8a6f4c", 0.05, false);
-  for (let i = 0; i < 26; i++) { const a = i / 26 * TAU, r = 29; if (i % 6 !== 5) put(103 + Math.cos(a) * r, 155 + Math.sin(a) * r, -a, () => { k.lod(1); k.box(0, 0, 0, 1.1, 0.5, 5.4, i % 2 ? "#5c7a3c" : "#668645", LEAF); k.lod(2); k.box(0, 0.5, 0, 0.8, 0.22, 4.8, ["#c2477a", "#e0a33a", "#d8dbe2"][i % 3]!); }, 0); }
+  const r2 = rng(377);
+  for (let i = 0; i < 26; i++) { const a = i / 26 * TAU, r = 29; if (i % 6 !== 5) put(103 + Math.cos(a) * r, 155 + Math.sin(a) * r, -a, () => { k.lod(1); k.box(0, 0, 0, 1.1, 0.5, 5.4, i % 2 ? "#5c7a3c" : "#668645", LEAF); k.place(0, 0.44, 0, 0, () => bed(k, 0.98, 5.1, 0.24, [["#a8476f", "#c4698f", "#5c7a3c"], ["#c08f3c", "#d3a951", "#668645"], ["#c3c8bc", "#aab59a", "#5c7a3c"]][i % 3]!, r2, 0)); }, 0); }
   for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, r = 5 + (i % 2) * 2.6; P.one(103 + Math.cos(a) * r, 155 + Math.sin(a) * r, i % 3 ? "garden" : "date", 5.5 + (i % 3), 0.3, 1.4); }
   // the crescent of seats beside it
   drape(k, land, [[133.5, 130], [131, 141], [132, 153], [137, 163], [143, 160.5], [147.5, 150], [148.4, 138], [146.5, 127], [140.5, 121.5]], SAND, 0.054);

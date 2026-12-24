@@ -62,7 +62,19 @@ const PARS = /* glsl */ `
     float cover = smoothstep(1.0 - uCloudMap.w - 0.12, 1.0 - uCloudMap.w + 0.22, c);
     return 1.0 - uCloudShadow.z * cover;
   }
+  /** what glass mirrors looking along r (there's no picture of the surroundings to look up): the sky, over a low broken line of street and buildings */
+  vec3 envMirror(vec3 r) {
+    float up = smoothstep(0.02, 0.28, r.y + 0.05 * sin(r.x * 9.0 + r.z * 7.0));
+    // (the pavement up to the skyline's foot, then house fronts, some pale, some in shade)
+    float way = atan(r.x, r.z) * 7.0, front = 0.5 + 0.5 * sin(floor(way) * 5.7), edge = smoothstep(0.0, 0.12, fract(way)) * smoothstep(1.0, 0.88, fract(way));
+    vec3 low = mix(vec3(0.46, 0.41, 0.33), mix(vec3(0.16, 0.17, 0.18), vec3(0.4, 0.35, 0.28), front * edge), smoothstep(-0.05, 0.0, r.y));
+    low *= dot(uEnvSky, vec3(0.3, 0.5, 0.2)) * 0.9 + 0.012;
+    return mix(low, uEnvSky * mix(1.15, 0.85, r.y), up);
+  }
   /** the city's lights, for the LED crowns that shift: warm gold, white, the flag's green, white, red, round again; t in cycles */${CITY_COLOUR_GLSL}`;
+
+/** three's line where a fragment's light is added up */
+const OUTGOING = "vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;";
 
 export interface LitOptions {
   /** the Kit's per-vertex glow and gloss (attribute aFx) */
@@ -195,9 +207,23 @@ export function lit<T extends THREE.MeshStandardMaterial>(m: T, o: LitOptions = 
           { float eg = vFx.x <= 0.502 ? vFx.x * 2.0 * uEnvNight : (vFx.x - 0.5) * 2.0;
             // (a full "always" glow is a flame: it flickers)
             if (vFx.x > 0.97) eg *= 0.72 + 0.28 * sin(uEnvTime * 11.0 + vEnvWP.x * 0.7) * sin(uEnvTime * 17.3 + vEnvWP.y * 1.3);
+            // (dark glass is lit by the rooms behind it, warm, not by its own tint)
+            vec3 ec = mix(diffuseColor.rgb, vec3(0.42, 0.31, 0.19) * (0.92 + 0.08 * sin(vEnvWP.x * 0.31 + 1.7 * sin(vEnvWP.z * 0.23))),
+              smoothstep(0.5, 0.75, vFx.y) * smoothstep(0.3, 0.16, dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2))) * step(vFx.x, 0.502));
             // (squared: a low glow is a soft floodlight, a full one a lamp)
-            totalEmissiveRadiance += diffuseColor.rgb * eg * eg * 2.6; }`);
+            totalEmissiveRadiance += ec * eg * eg * 2.6; }`)
+        .replace(OUTGOING, `${OUTGOING}
+          // glass: the sky and the street in it, more the flatter it's looked along; by day its lit rooms show dimly through
+          if (vFx.y > 0.5) {
+            vec3 gv = normalize(vEnvWP - cameraPosition), gn = transformDirectionByInverseViewMatrix(normal, viewMatrix);
+            float F = smoothstep(0.5, 0.75, vFx.y) * (0.2 + 0.8 * pow(1.0 - saturate(-dot(gv, gn)), 4.0));
+            outgoingLight += vec3(0.075, 0.06, 0.042) * smoothstep(0.2, 0.3, vFx.x) * step(vFx.x, 0.502) * (1.0 - uEnvNight);
+            outgoingLight = mix(outgoingLight, envMirror(reflect(gv, gn)) * mix(vec3(1.0), diffuseColor.rgb / max(0.02, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))), 0.35), F);
+          }`);
     }
+    // (undersides: canopies, eaves, soffits have the light the ground throws back up, which the sky's lamp leaves out)
+    if (o.kit && !o.crown) sh.fragmentShader = sh.fragmentShader.replace(OUTGOING, `${OUTGOING}
+      outgoingLight += diffuseColor.rgb * vec3(1.0, 0.9, 0.74) * 0.9 * dot(uEnvSky, vec3(0.3, 0.5, 0.2)) * saturate(-transformDirectionByInverseViewMatrix(normal, viewMatrix).y);`);
     if (o.lamp) sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance *= uEnvNight;");
     if (o.wet) {
       sh.fragmentShader = sh.fragmentShader
@@ -212,7 +238,7 @@ export function lit<T extends THREE.MeshStandardMaterial>(m: T, o: LitOptions = 
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.58, 0.37), sheet * uEnvDust.z * 0.9);
           }`)
         // a wet road mirrors the sky at a slant
-        .replace("vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;", `vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;
+        .replace(OUTGOING, `${OUTGOING}
           { float eg = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
             outgoingLight += uEnvSky * pow(eg, 4.0) * uEnvWet * 0.55;
             // midday heat: far along the road the asphalt shimmers with the sky, like water
