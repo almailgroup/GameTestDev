@@ -1343,8 +1343,11 @@ export class CityLife implements Director {
   /** Nothing to do and nowhere to go from here: stand about a while (out of sight, they turn up elsewhere). */
   private idle(w: Walker): void {
     const secs = 5 + this.rnd() * 8;
-    w.task = { kind: "idle", until: this.crowd.now + secs };
+    const t = w.task = { kind: "idle", until: this.crowd.now + secs } satisfies Task;
     this.crowd.stay(w, secs);
+    // (not on the step of the door they've just come out by: whoever's next out has to get past)
+    const p = w.c.root.position, q = this.lately.get(w), d = q?.h.kind === "enter" ? this.doorOf(q) : null;
+    if (d && Math.hypot(p.x - d.fx, p.z - d.fz) < CLEAR) this.byDoor(w, t, d);
   }
 
   /** On to another place within `r` with room, a straight clear walk away (not the one they've just left); false if there's none. */

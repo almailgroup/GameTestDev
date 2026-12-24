@@ -153,7 +153,11 @@ export class Mesher {
     nx /= l; ny /= l; nz /= l;
     let t = uv;
     if (!t) { const w = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!), h = Math.hypot(d[0]! - a[0]!, d[1]! - a[1]!, d[2]! - a[2]!); t = [0, 0, w, 0, w, h, 0, h]; }
+    // (two of its corners in one place: a triangle)
+    const same = (p: readonly number[], q: readonly number[]): boolean => p[0] === q[0] && p[1] === q[1] && p[2] === q[2];
     this.grow(4, 6);
+    if (same(a, b)) { const i = this.v(a[0]!, a[1]!, a[2]!, nx, ny, nz, t[0]!, t[1]!, m, ao); this.v(c[0]!, c[1]!, c[2]!, nx, ny, nz, t[4]!, t[5]!, m, ao); this.v(d[0]!, d[1]!, d[2]!, nx, ny, nz, t[6]!, t[7]!, m, ao); this.tri(i, i + 1, i + 2); return; }
+    if (same(a, d) || same(c, d) || same(b, c)) { const e = same(b, c) ? d : c, k = e === d ? 6 : 4, i = this.v(a[0]!, a[1]!, a[2]!, nx, ny, nz, t[0]!, t[1]!, m, ao); this.v(b[0]!, b[1]!, b[2]!, nx, ny, nz, t[2]!, t[3]!, m, ao); this.v(e[0]!, e[1]!, e[2]!, nx, ny, nz, t[k]!, t[k + 1]!, m, ao); this.tri(i, i + 1, i + 2); return; }
     const i = this.v(a[0]!, a[1]!, a[2]!, nx, ny, nz, t[0]!, t[1]!, m, ao);
     this.v(b[0]!, b[1]!, b[2]!, nx, ny, nz, t[2]!, t[3]!, m, ao); this.v(c[0]!, c[1]!, c[2]!, nx, ny, nz, t[4]!, t[5]!, m, ao); this.v(d[0]!, d[1]!, d[2]!, nx, ny, nz, t[6]!, t[7]!, m, ao);
     this.tri(i, i + 1, i + 2); this.tri(i, i + 2, i + 3);

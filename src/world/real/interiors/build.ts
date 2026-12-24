@@ -485,7 +485,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
 
   /** a level surface in pieces small enough to be lit well */
   function tiles(poly: P2[], y: number, isUp: boolean, mt: Mat, dark: (x: number, z: number) => number, uv?: (x: number, z: number) => P2): void {
-    const b = boundsOf(poly), w = b.x1 - b.x0, d = b.z1 - b.z0, step = Math.max(1.15, Math.max(w, d) / 15), cuts = (lo: number, hi: number): number[] => { const o: number[] = [], n = Math.max(1, Math.round((hi - lo - 0.6) / step)); if (hi - lo < 1.1) return o; for (let k = 0; k <= n; k++) o.push(lo + 0.3 + (hi - lo - 0.6) * k / n); return o; };
+    const b = boundsOf(poly), w = b.x1 - b.x0, d = b.z1 - b.z0, step = Math.max(isUp ? 1.3 : 1.6, Math.max(w, d) / 14), cuts = (lo: number, hi: number): number[] => { const o: number[] = [], n = Math.max(1, Math.round((hi - lo - 0.6) / step)); if (hi - lo < 1.1) return o; for (let k = 0; k <= n; k++) o.push(lo + 0.3 + (hi - lo - 0.6) * k / n); return o; };
     let rowsP = [poly];
     for (const x of cuts(b.x0, b.x1)) rowsP = rowsP.flatMap(r => { const q = splitPoly(r, "x", x); return [...q.lo, ...q.hi]; });
     for (const z of cuts(b.z0, b.z1)) rowsP = rowsP.flatMap(r => { const q = splitPoly(r, "z", z); return [...q.lo, ...q.hi]; });
@@ -588,9 +588,9 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
         const wm = fur[A]?.wall ?? SILL;
         m.quad([-hw, 0, z1], [-hw, 0, z0], [-hw, H, z0], [-hw, H, z1], wm, null, 0.85); m.quad([hw, 0, z0], [hw, 0, z1], [hw, H, z1], [hw, H, z0], wm, null, 0.85); m.quad([-hw, H, z1], [-hw, H, z0], [hw, H, z0], [hw, H, z1], wm, null, 0.8);
       } else {
-        for (const e of [-1, 1]) m.box(e * (hw - 0.012), 0, zc, 0.03, H, dz + 0.012, wood);
-        m.box(0, H - 0.03, zc, d.w, 0.03, dz + 0.012, wood, { under: true });
-        for (const [z, out] of outF ? [[z0 - 0.008, -1]] as const : [[z0 - 0.008, -1], [z1 + 0.008, 1]] as const) { void out; for (const e of [-1, 1]) m.box(e * (hw + 0.035), 0, z, 0.075, H + 0.07, 0.018, wood); m.box(0, H, z, d.w, 0.07, 0.018, wood, { under: true }); }
+        for (const e of [-1, 1]) m.box(e * (hw - 0.012), 0, zc, 0.03, H, dz + 0.012, wood, { skip: e < 0 ? "tl" : "tr" });
+        m.box(0, H - 0.03, zc, d.w, 0.03, dz + 0.012, wood, { under: true, skip: "tlr" });
+        for (const [z, out] of outF ? [[z0 - 0.008, -1]] as const : [[z0 - 0.008, -1], [z1 + 0.008, 1]] as const) { const hid = out < 0 ? "tf" : "tb"; for (const e of [-1, 1]) m.box(e * (hw + 0.035), 0, z, 0.075, H + 0.07, 0.018, wood, { skip: hid }); m.box(0, H, z, d.w, 0.07, 0.018, wood, { under: true, skip: hid + "lr" }); }
       }
       m.quad([-hw, 0.004, z1], [hw, 0.004, z1], [hw, 0.004, z0], [-hw, 0.004, z0], SILL);
       const w = swings[id];

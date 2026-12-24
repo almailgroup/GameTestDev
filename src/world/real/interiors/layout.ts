@@ -343,7 +343,13 @@ function rows(f: Floor, col: Room | null, list: Row[], inner: -1 | 1, more: read
 
 /** a room too wide for one: its outer end's another that belongs with it (a bedroom's own bathroom and dressing room; somewhere to eat by a living room). The room that's left of it */
 function wing(f: Floor, r: Room, inner: -1 | 1): Room {
-  const kind = r.kind, b = boundsOf(r.poly), bed = kind === "bedroom" || kind === "master", W = b.x1 - b.x0, w = bed ? Math.min(3.4, W * 0.3) : Math.min(W * 0.42, Math.max(3.4, W - 8)), [lo, hi] = f.cut(r, "x", inner < 0 ? b.x1 - w : b.x0 + w, 0.8), a = inner < 0 ? lo : hi, o = inner < 0 ? hi : lo;
+  const kind = r.kind, b = boundsOf(r.poly), bed = kind === "bedroom" || kind === "master", W = b.x1 - b.x0;
+  // (so wide that there's somewhere to sit between the corridor and the bedroom)
+  if (bed && W > 12.4) {
+    const [lo, hi] = f.cut(r, "x", inner < 0 ? b.x0 + W * 0.45 : b.x1 - W * 0.45, 0.8), a = inner < 0 ? lo : hi, o = inner < 0 ? hi : lo;
+    if (a && o) { a.kind = r.id % 2 ? "family" : "study"; o.kind = kind; if (xspan(o) > WIDE) wing(f, o, inner); return a; }
+  }
+  const w = bed ? Math.min(3.4, W * 0.3) : Math.min(W * 0.42, Math.max(3.4, W - 8)), [lo, hi] = f.cut(r, "x", inner < 0 ? b.x1 - w : b.x0 + w, 0.8), a = inner < 0 ? lo : hi, o = inner < 0 ? hi : lo;
   if (!a || !o) return r;
   a.kind = kind;
   o.kind = bed ? "bath" : ({ living: "dining", family: "study", majlis: "dining", dining: "store", kitchen: "store", study: "store" } as Partial<Record<RoomKind, RoomKind>>)[kind] ?? "store";
@@ -352,6 +358,14 @@ function wing(f: Floor, r: Room, inner: -1 | 1): Room {
   return a;
 }
 
+/** a bathroom, a store or a laundry as big as a hall isn't one: it's another room */
+function roomy(f: Floor): void {
+  let n = f.p.nth;
+  for (const [k, most] of [["bath", 17], ["laundry", 17], ["store", 17], ["dressing", 17], ["maid", 24]] as const) for (const q of f.rooms) {
+    if (q.kind !== k || areaOf(q.poly) < most || Math.min(xspan(q), zspan(q)) < 2.7 || (k === "bath" && f.rooms.filter(e => e.kind === "bath").length < 2)) continue;
+    q.kind = (["bedroom", "study", "family"] as const)[n++ % 3]!;
+  }
+}
 /** what a house's ground floor can't be without: a room it can spare is given up to it */
 function needs(f: Floor): void {
   const has = (k: RoomKind): boolean => f.rooms.some(q => q.kind === k), size = (q: Room): number => Math.min(xspan(q), zspan(q));
@@ -406,6 +420,7 @@ function house(f: Floor, all: Room, r: () => number): Room {
   const n = p.nth + (p.b.seed >>> 5) % 3, L = s === 0 ? GROUND[n % GROUND.length]! : s < top ? UPPER[(n + s - 1) % UPPER.length]! : TOPS[n % TOPS.length]!;
   rows(f, real(A), L.a, inA, L.more); rows(f, real(B), L.b, inB, L.more);
   behindStairs(f, real(m.back), L.back);
+  roomy(f);
   if (s === 0) needs(f);
   return hall;
 }
@@ -588,7 +603,7 @@ function block(f: Floor, all: Room, r: () => number, sh: () => Shared[]): Room {
     if (home) {
       for (const [q, inn, u] of [[m.L, 1, 1], [m.R, -1, 2]] as const) if (real(q)) flat(f, q!, null, c0, c1, inn, u, (u === 1) !== turned, f.plain ? 0 : way + u);
     } else offices(f, [m.L, m.R], c, s, r);
-    if (real(m.back)) m.back!.kind = home ? "store" : "pantry";
+    if (real(m.back)) m.back!.kind = home ? "store" : areaOf(m.back!.poly) > 45 ? "open" : "pantry";
     return fr ?? cross ?? all;
   }
   if (home) {
@@ -606,7 +621,7 @@ function block(f: Floor, all: Room, r: () => number, sh: () => Shared[]): Room {
   } else {
     if (fr) { fr.kind = "meeting"; }
     offices(f, [m.L, m.R], c, s, r);
-    if (real(m.back)) m.back!.kind = "pantry";
+    if (real(m.back)) m.back!.kind = areaOf(m.back!.poly) > 45 ? "open" : "pantry";
   }
   return cross ?? all;
 }
