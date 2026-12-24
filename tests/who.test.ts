@@ -73,11 +73,16 @@ describe("two thousand people off the street", () => {
     for (const p of street) {
       const ways = p.look.wear!.figure.ways, k = about(p).known === "even" ? 0 : about(p).known.split(" ").length;
       expect(ways).toHaveLength(35);
-      for (const v of ways) expect(Math.abs(v)).toBeLessThanOrEqual(1.4);
+      // (never past what the kit's shapes were made for)
+      for (const v of ways) expect(Math.abs(v)).toBeLessThanOrEqual(1);
       // the features they're known by stand out from the rest
       const named = about(p).known === "even" ? [] : about(p).known.split(" ").map(n => Math.abs(way(p, n.slice(0, -1) as (typeof WAYS)[number])));
       expect(named).toHaveLength(k);
-      if (k) expect(Math.max(...named)).toBeGreaterThanOrEqual(0.85);
+      if (k) expect(Math.max(...named)).toBeGreaterThanOrEqual(0.45);
+      // no wider than a face gets, eyes open, and under a hijab an outline the cloth still fits
+      expect(Math.max(0, way(p, "jaw")) + Math.max(0, way(p, "round")) + Math.max(0, way(p, "full"))).toBeLessThanOrEqual(1.23);
+      expect(Math.max(0, way(p, "hooded")) * 0.5 + way(p, "squint") + way(p, "smile") * 0.3).toBeLessThanOrEqual(0.76);
+      if (p.sex === "female" && DRESSES[p.look.wear!.dress].hair === "covered") for (const w of ["jaw", "round", "long", "cheeks", "chin", "full", "forehead", "pointed", "ears"] as const) expect(Math.abs(way(p, w)), w).toBeLessThanOrEqual(0.3);
     }
     // faces aren't even from side to side, and rest in an expression of their own
     const askew = street.map(p => Math.max(...(["askewBrow", "askewEye", "askewNose", "askewMouth", "askewJaw"] as const).map(w => Math.abs(way(p, w)))));
@@ -96,7 +101,7 @@ describe("two thousand people off the street", () => {
       expect(Math.max(...means) - Math.min(...means), w).toBeLessThan(2.2 * sd(of("arab", w)));
     }
     // and any face shape is found among at least four of the six
-    for (const w of ["nose", "noseWide", "jaw", "round", "cheeks", "lips"] as const) expect(GROUPS.filter(g => of(g, w).some(v => v > 0.9)).length, w).toBeGreaterThanOrEqual(4);
+    for (const w of ["nose", "noseWide", "jaw", "round", "cheeks", "lips"] as const) expect(GROUPS.filter(g => of(g, w).some(v => v > 0.65)).length, w).toBeGreaterThanOrEqual(4);
   });
 
   it("have skin from very fair to very dark, each within what their people have, overlapping", () => {
@@ -378,7 +383,12 @@ describe("the people with names", () => {
       if (m.skin) expect(p.look.skin).toBe(m.skin[0]);
       if (m.eyes) expect(a.eye).toBe(m.eyes);
       if (m.beard) expect(a.beard).toBe(m.beard);
-      for (const [name, v] of Object.entries(m.face ?? {})) expect(way(p, name as (typeof WAYS)[number]), `${m.id} ${name}`).toBe(v);
+      // (as described, or as near it as a face goes: see face.ts's `settled`)
+      for (const [name, v] of Object.entries(m.face ?? {})) {
+        const is = way(p, name as (typeof WAYS)[number]);
+        expect(Math.abs(is), `${m.id} ${name}`).toBeLessThanOrEqual(Math.abs(v) + 1e-9);
+        if (is !== 0) expect(Math.sign(is), `${m.id} ${name}`).toBe(Math.sign(v));
+      }
       if (m.build?.belly) expect(p.belly).toBe(m.build.belly);
       if (m.grey !== undefined) expect(w.paint.grey).toBe(m.grey);
       if (m.sex === "female") expect(w.paint.beard + w.paint.tache).toBe(0);

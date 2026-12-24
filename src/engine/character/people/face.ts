@@ -131,7 +131,10 @@ export interface FaceOf {
   glare?: number;
   /** without features of their own pushed far (they're given by hand) */
   plain?: boolean;
+  /** cloth round the face: a hijab wound close ("tight"), a ghutra hanging beside it ("loose") */
+  framed?: Framed;
 }
+export type Framed = "tight" | "loose" | undefined;
 
 /** what a face is known by: which of FEATURES, the strongest first (none: an even face) */
 export interface Drawn {
@@ -153,45 +156,68 @@ export function faceFor(r: () => number, o: FaceOf): Drawn {
     const m = mean[w] ?? 0;
     if (WHOLE.includes(w)) { f[w] = clamp(m ? m + bell(r) * 0.3 : Math.max(0, bell(r) * 0.16 - 0.02), 0, 1); continue; }
     // (a woman's nose and brow lie nearer the middle than her brother's)
-    f[w] = (her && (w === "nose" || w === "brow" || w === "jaw") && m > 0 ? m * 0.5 : m) + ((her ? HERS : HIS)[w] ?? 0) + bell(r) * 0.75;
-    f[w] = clamp(f[w], -0.85, 0.85);
+    f[w] = (her && (w === "nose" || w === "brow" || w === "jaw") && m > 0 ? m * 0.5 : m) + ((her ? HERS : HIS)[w] ?? 0) + bell(r) * 0.45;
+    f[w] = clamp(f[w], -0.6, 0.6);
   }
   // ---- what they're known by: one feature or two, far out
   const count = r() < 0.12 ? 0 : r() < 0.62 ? 1 : 2, n = o.plain ? 0 : count, known: number[] = [];
   for (let k = 0; k < n; k++) {
-    const list = FEATURES.map((ft, i) => [known.some(j => FEATURES[j]![0] === ft[0]) ? 0 : ft[2] * (ft[3]?.[o.kin] ?? 1) * (ft[3]?.[her ? "her" : "him"] ?? 1), i] as const);
+    // (not the same way twice; and under cloth wound round the face, nothing that moves its outline)
+    const list = FEATURES.map((ft, i) => [known.some(j => FEATURES[j]![0] === ft[0]) || (o.framed === "tight" && OUTLINE.includes(ft[0])) ? 0 : ft[2] * (ft[3]?.[o.kin] ?? 1) * (ft[3]?.[her ? "her" : "him"] ?? 1), i] as const);
     const i = choose(r, list), [way, sign] = FEATURES[i]!;
     known.push(i);
     // (the second is less than the first; a woman's are a little less far out)
-    f[way] = sign * (1 + 0.4 * r()) * (k ? 0.85 : 1) * (her ? 0.9 : 1);
+    // (to the end of what the kit's shapes were made for, never past it: past it is a caricature)
+    f[way] = sign * (0.8 + 0.2 * r()) * (k ? 0.85 : 1) * (her ? 0.92 : 1);
   }
   // ---- age and build
   const old = oldAt(o.years);
   f.old = Math.round(old * (0.75 + 0.25 * r()) * 100) / 100;
-  f.bags = clamp(f.bags + old * 0.55, -1, 1.4);
-  f.hooded = clamp(f.hooded + old * 0.25, -1, 1.4);
-  f.ears = clamp(f.ears + old * 0.2, -1, 1.4);
+  f.bags = clamp(f.bags + old * 0.45, -1, 1);
+  f.hooded = clamp(f.hooded + old * 0.2, -1, 1);
+  f.ears = clamp(f.ears + old * 0.15, -1, 1);
   const heavy = o.heavy ?? 0, thin = o.thin ?? 0;
-  f.full = clamp(heavy * 0.9 - thin * 0.6 + bell(r) * 0.3, -1, 1);
-  f.round = clamp(f.round + heavy * 0.35 - thin * 0.2, -1, 1.4);
-  f.cheeks = clamp(f.cheeks + thin * 0.4, -1, 1.4);
+  f.full = clamp(heavy * 0.65 - thin * 0.5 + bell(r) * 0.2, -0.8, 0.8);
+  f.round = clamp(f.round + heavy * 0.2 - thin * 0.15, -1, 1);
+  f.cheeks = clamp(f.cheeks + thin * 0.3, -1, 1);
   // ---- no face is the same on both sides: a little everywhere, and mostly one thing more
   for (const w of ASKEW) f[w] = bell(r) * 0.36;
   if (r() < 0.75) f[ASKEW[Math.floor(r() * ASKEW.length) % ASKEW.length]!] = (r() < 0.5 ? -1 : 1) * (0.3 + 0.3 * r());
   // ---- how it rests
   const p = o.who, glare = o.glare ?? 0.5;
   const rest: Record<string, number> = {
-    squint: clamp(0.1 + 0.4 * glare + 0.15 * old + bell(r) * 0.35, 0, 0.75),
-    smile: clamp(0.15 + (p ? 0.9 * (p.sociable - 0.5) + 0.6 * (0.45 - p.heavy) : 0) + bell(r) * 0.5, 0, 0.7),
-    press: clamp(0.1 + (p ? 0.7 * (p.careful - 0.5) + 0.6 * (p.hurry - 0.45) : 0) + bell(r) * 0.5, 0, 0.7),
-    frown: clamp(0.08 + (p ? 0.8 * (p.heavy - 0.5) + 0.5 * (p.bold - 0.55) : 0) + bell(r) * 0.5, 0, 0.7),
+    squint: clamp(0.04 + 0.22 * glare + 0.08 * old + bell(r) * 0.2, 0, 0.4),
+    smile: clamp(0.12 + (p ? 0.7 * (p.sociable - 0.5) + 0.5 * (0.45 - p.heavy) : 0) + bell(r) * 0.4, 0, 0.5),
+    press: clamp(0.08 + (p ? 0.6 * (p.careful - 0.5) + 0.5 * (p.hurry - 0.45) : 0) + bell(r) * 0.4, 0, 0.5),
+    frown: clamp(0.06 + (p ? 0.7 * (p.heavy - 0.5) + 0.4 * (p.bold - 0.55) : 0) + bell(r) * 0.4, 0, 0.5),
   };
   // (one of the mouth's and brow's at a time shows; the others only colour it)
   const main = (["smile", "press", "frown"] as const).reduce((a, b) => (rest[b]! > rest[a]! ? b : a));
   for (const w of ["smile", "press", "frown"] as const) f[w] = rest[w]! * (w === main ? 1 : 0.35);
   f.squint = rest.squint!;
-  const ways = WAYS.map(w => Math.round(f[w] * 100) / 100);
+  const ways = settled(WAYS.map(w => Math.round(f[w] * 100) / 100), o.framed);
   return { ways, known };
+}
+
+/** the ways that move a face's outline: what cloth round the face doesn't follow */
+const OUTLINE: readonly Way[] = ["jaw", "round", "long", "cheeks", "chin", "full", "forehead", "pointed", "ears", "askewJaw"];
+
+/**
+ * A face kept believable (its ways in place): each within what the kit's shapes were made for; no wider than
+ * a face gets (a strong jaw, a round face and a heavy one don't add up); eyes that stay open under a heavy
+ * lid, a squint and a smile; and under cloth round the face an outline near the average, since the cloth
+ * doesn't follow it and the skin would come through.
+ */
+export function settled(ways: number[], framed?: Framed): number[] {
+  const get = (w: Way) => ways[INDEX[w]] ?? 0, set = (w: Way, v: number) => { ways[INDEX[w]] = Math.round(v * 100) / 100; };
+  for (let i = 0; i < ways.length; i++) ways[i] = clamp(ways[i] ?? 0, -1, 1);
+  const wide = Math.max(0, get("jaw")) + Math.max(0, get("round")) + Math.max(0, get("full"));
+  if (wide > 1.2) for (const w of ["jaw", "round", "full"] as const) if (get(w) > 0) set(w, (get(w) * 1.2) / wide);
+  const shut = Math.max(0, get("hooded")) * 0.5 + get("squint") + get("smile") * 0.3;
+  if (shut > 0.6) set("squint", Math.max(0, get("squint") - (shut - 0.6)));
+  // (a ghutra hangs clear of the jaw: only the far ends are kept from it)
+  if (framed) { const most = framed === "tight" ? 0.3 : 0.9; for (const w of OUTLINE) set(w, clamp(get(w), -most, most)); }
+  return ways;
 }
 
 /** the features a face described by hand is known by: those pushed furthest (0.8 or more), as FEATURES has them */

@@ -4,7 +4,7 @@ import { buildFor, type Build, type BuildKind } from "./body";
 import type { Figure } from "./build";
 import { castPerson } from "./cast";
 import { DRESSES, type Dress, type DressName, type Slot, type Trade } from "./dresses";
-import { faceFor, featuresOf, knownAs, WAYS, type Face, type Kin, type Way } from "./face";
+import { faceFor, featuresOf, knownAs, settled, WAYS, type Face, type Framed, type Kin, type Way } from "./face";
 import type { FabricName } from "./fabric";
 import { PATTERN, SLOT, type PatternName, type SlotName } from "./material";
 import { bloodHex, FOLK, lipsHex, palmHex, retone, skinHex, toneFor, type EyeName } from "./tone";
@@ -608,9 +608,12 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   const body = rebuilt(buildFor(sub(seed, 0x51ed27), { kin: group, sex, years, who, labour: trade === "labour" || trade === "rider", jogging: where.jogging || trade === "sport" }), fix);
   const tone = retone(toneFor(sub(seed, 0x7f4a7c), { kin: group, sex, years, shown: d.hair === "shown" }), fix ?? {});
   const day = where.hour === undefined ? true : where.hour >= 7 && where.hour < 17.5;
-  const face = faceFor(sub(seed, 0x2545f4), { kin: group, sex, years, heavy: clamp(body.heavy + 0.5 * body.belly), thin: body.thin, who, glare: where.hour === undefined ? 0.5 : day && place !== "mall" ? 0.85 : 0.1, plain: !!fix?.face });
+  // (a hijab is wound round the face, a ghutra hangs beside it: neither follows a jaw)
+  const framed: Framed = d.hair === "covered" ? (sex === "female" ? "tight" : "loose") : undefined;
+  const face = faceFor(sub(seed, 0x2545f4), { kin: group, sex, years, heavy: clamp(body.heavy + 0.5 * body.belly), thin: body.thin, who, glare: where.hour === undefined ? 0.5 : day && place !== "mall" ? 0.85 : 0.1, plain: !!fix?.face, framed });
   if (fix?.face) {
     for (const [w, v] of Object.entries(fix.face) as [Way, number][]) face.ways[WAYS.indexOf(w)] = v;
+    settled(face.ways, framed);
     face.known = featuresOf(fix.face);
   }
   // which photographed skin: young, middle-aged, old, and a second young one (men's fourth and women's third are East Asian faces)
