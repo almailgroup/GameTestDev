@@ -36,6 +36,9 @@ const EXT = new THREE.Quaternion(), TURN = new THREE.Quaternion(), AXIS = new TH
 /** building a person's mesh takes a few milliseconds: no more than one this often, ms */
 const BUILD_EVERY = 12;
 
+const NECK = new THREE.Vector3(), BACK = new THREE.Matrix4();
+const under = (o: THREE.Object3D | null, top: THREE.Object3D): boolean => { while (o && o !== top) o = o.parent; return o === top; };
+
 /**
  * One person: the shared body, made into someone by their BodyParams (height, build, proportions,
  * clothes), playing animations. The same class is the player and every NPC.
@@ -328,6 +331,25 @@ export class Character {
     this.current = null;
     this.currentName = "";
     if (name) this.play(name, 0);
+  }
+
+  /** seen from their own eyes just now: their head isn't drawn (its shadow is) */
+  private fromEyes = false;
+
+  /** Seen from their own eyes, or from outside again: without their head, or with it. */
+  headless(on: boolean): void {
+    // (asked every frame: a new body or other clothes have a head again)
+    if (!on && !this.fromEyes) return;
+    this.fromEyes = on;
+    const head = this.bones.get("Head");
+    if (!head) return;
+    if (!this.person) { head.scale.setScalar(on ? 1e-3 : 1 + 0.07 * this.params.head); return; }
+    const sk = this.meshes[0]?.skeleton, at = sk ? sk.bones.indexOf(head) : -1;
+    if (!on || !sk || at < 0) { this.person.paint.headless(null); return; }
+    // (its own bones come after it, one after another)
+    let last = at;
+    while (last + 1 < sk.bones.length && under(sk.bones[last + 1]!, head)) last++;
+    this.person.paint.headless({ first: at, last, rest: NECK.setFromMatrixPosition(BACK.copy(sk.boneInverses[at]!).invert()) });
   }
 
   /** drawn for a camera: which level of detail that's worth, from next frame */

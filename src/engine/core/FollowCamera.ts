@@ -30,6 +30,8 @@ export const CAMERA: CameraSettings = { distance: 3.6, shoulder: 0.45, height: 0
 export const COMFORT = { shake: 1, widen: true, fov: CAMERA.fov };
 
 const MIN_PITCH = -0.55, MAX_PITCH = 1.25;
+/** seen from the player's own eyes (EyeCam.ts) you can look nearly straight up and down */
+export const EYE_PITCH = { least: -1.05, most: 1.5, level: 0.16 };
 
 export class FollowCamera {
   /** radians: 0 looks along -z (the camera sits on the +z side) */
@@ -38,6 +40,8 @@ export class FollowCamera {
   pitch = 0.22;
   /** zoom multiplier on the distance */
   zoom = 1;
+  /** looking from the player's own eyes: further up and down */
+  eyes = false;
   /** 0 … 1: aiming (the left trigger) brings the camera in over the shoulder */
   aim = 0;
   private aimNow = 0;
@@ -91,7 +95,8 @@ export class FollowCamera {
   turn(dx: number, dy: number): void {
     if (dx || dy) this.drift = 0;
     this.yaw -= dx;
-    this.pitch = THREE.MathUtils.clamp(this.pitch + dy, MIN_PITCH, MAX_PITCH);
+    this.pitch = this.eyes ? THREE.MathUtils.clamp(this.pitch + dy, EYE_PITCH.least, EYE_PITCH.most)
+      : THREE.MathUtils.clamp(this.pitch + dy, Math.min(this.pitch, MIN_PITCH), Math.max(this.pitch, MAX_PITCH));
   }
 
   zoomBy(steps: number): void {
@@ -157,6 +162,8 @@ export class FollowCamera {
       this.drift *= Math.exp(-dt * 4);
       if (Math.abs(this.drift) < 1e-3) this.drift = 0;
     }
+    // (back from their eyes, looking further up or down than it can from here: it comes round to where it can)
+    if (!this.eyes && dt > 0) this.pitch += (THREE.MathUtils.clamp(this.pitch, MIN_PITCH, MAX_PITCH) - this.pitch) * (1 - Math.exp(-dt * 10));
     this.aimNow += (this.aim - this.aimNow) * (dt > 0 ? 1 - Math.exp(-dt * 9) : 1);
     this.downNow += (this.down - this.downNow) * (dt > 0 ? 1 - Math.exp(-dt * 4) : 1);
     // looks at the chest standing, at the body (a little above it) lying down

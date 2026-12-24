@@ -18,6 +18,7 @@ import { peopleAt } from "./streetPeople";
 import type { GroundProbe } from "../../engine/animation/FootIK";
 import type { BodyParams } from "../../engine/character/params";
 import { playerBody, playerWears, PLAYER_SEED } from "../../engine/character/people/player";
+import { EyeCam, sidestep } from "../../engine/core/EyeCam";
 import { FollowCamera } from "../../engine/core/FollowCamera";
 import { Input, padName } from "../../engine/core/Input";
 import { LAYER_FURNITURE, LAYER_GLASS, PhysicsWorld } from "../../engine/physics/PhysicsWorld";
@@ -229,6 +230,9 @@ export async function startReal(s: Shared): Promise<void> {
   camera.far = rings.far + 1500;
   camera.updateProjectionMatrix();
   const nearBase = camera.near;
+  /** the view from the player's own eyes, on foot; and whether they're stepping sideways or back in it */
+  const ownEyes = new EyeCam(camera), eyeAt = new THREE.Vector3();
+  let stepping = true;
 
   /** the ground's top, or a deck's (none higher than `fromY`, asked from under a bridge) */
   const floorAt = (x: number, z: number, fromY?: number) => Math.max(rw.floorAt(x, z, fromY), SEA);
@@ -699,6 +703,9 @@ export async function startReal(s: Shared): Promise<void> {
     if (byDoor && (input.tapped("KeyE") || input.padTapped("Y"))) rooms!.act(player.character.root.position);
     if (world3d && (input.tapped("KeyP") || (game && input.tapped("Escape")) || pad("Menu"))) pause.setPaused(!pause.paused);
     dev?.keys({ world: world3d, pad, paused, driving: drive.driving, riding });
+    // on foot, seen from behind or from their own eyes
+    if (game && !paused && !drive.driving && !drive.boarding && (input.padTapped("Touchpad") || input.padTapped("LB") || input.tapped("KeyV")))
+      options.set("gameplay.walkView", options.get("gameplay.walkView") === "eyes" ? "behind" : "eyes");
     if (pad("RS") && !drive.driving) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
     const ctl = input.read(raw);
@@ -717,6 +724,8 @@ export async function startReal(s: Shared): Promise<void> {
       player.control({
         x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX,
         mode: ctl.dash ? "dash" : ctl.sprint ? "sprint" : "walk", jump: ctl.jump && !paused && !menuWas, aim: ctl.aim > 0.3, aimYaw: Math.atan2(fx, fz),
+        // (from their own eyes the body goes the way you look: stepping sideways and back)
+        face: (stepping = ownEyes.share > 0 && sidestep(ctl.moveX, ctl.moveY, stepping)),
       });
       player.aimPitch = -(follow.pitch - 0.22);
       if (ctl.punch && !paused) player.attack();
@@ -818,9 +827,21 @@ export async function startReal(s: Shared): Promise<void> {
     // (indoors, and by an opened building, the camera keeps to the room: close in over the shoulder)
     follow.indoors = rooms?.inside && !drive.driving ? 1 : 0;
     follow.probe = rooms?.openNear(p.x, p.z, 4) && !drive.driving ? (from, dir, far) => probe.cast(from, dir, far) : null;
+    const lying = follow.down === 1, afoot = !drive.driving && !drive.boarding;
+    follow.eyes = options.get("gameplay.walkView") === "eyes" && afoot && !lying && player.swim.shown < 0.2 && !hovering && !photoOn && !arrival.busy && !riding;
     if (!drive.view(raw)) follow.update(raw, viewAt.set(p.x, p.y + 0.3 * player.swim.shown, p.z), player.params.height / 100, [], follow.indoors ? undefined : viewFloor);
     // (the camera right behind their head in a tight room: they'd fill the view)
-    if (!drive.driving && !drive.boarding) player.character.root.visible = !(follow.close > 0.5 && follow.focusK === 0) || hovering || photoOn;
+    if (!drive.driving && !drive.boarding) player.character.root.visible = !(follow.close > 0.5 && follow.focusK === 0) || hovering || photoOn || ownEyes.inside;
+    // from their own eyes: over the camera behind, and out of their head's way
+    if (hovering || photoOn || arrival.busy) ownEyes.cut();
+    else {
+      const head = player.character.bone("Head");
+      if (head && (follow.eyes || ownEyes.share > 0)) {
+        player.character.root.updateMatrixWorld(true);
+        ownEyes.update(raw, follow.eyes, p, head.getWorldPosition(eyeAt), player.character.scale, follow.yaw, follow.pitch, Math.hypot(player.move.vx, player.move.vz), THREE.MathUtils.smoothstep(follow.focusK, 0, 0.6));
+      } else ownEyes.cut();
+    }
+    player.character.headless(ownEyes.inside && afoot);
     sound.indoors += ((rooms?.inside && !hovering ? 1 : 0) - sound.indoors) * Math.min(1, raw * 4);
     if (hovering) hover.apply(camera);
     acts.photo.apply(camera);

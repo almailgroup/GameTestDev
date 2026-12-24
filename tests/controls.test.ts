@@ -28,7 +28,7 @@ describe("the list of controls", () => {
 
   it("the developers' keys aren't among them", () => {
     const foot = CONTROLS.keyboard.filter(g => ["On foot", "Anywhere"].includes(g.title)).flatMap(g => g.controls.flatMap(([k]) => k));
-    for (const k of ["R", "V", "G", "F", "T", "H", "J", ".", "1"]) expect(foot).not.toContain(k);
+    for (const k of ["R", "G", "F", "T", "H", "J", ".", "1"]) expect(foot).not.toContain(k);
   });
 
   it("the hints come from it, and a touch screen needs none", () => {

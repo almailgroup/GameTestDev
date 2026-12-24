@@ -177,6 +177,7 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
     ] },
     { id: "gameplay", title: "Gameplay", rows: [
       choice("gameplay.driveView", "Driving view", "Where you drive from: behind the car, or the driver's seat. Change it at the wheel too: the touch pad (or L1) on a controller, V on a keyboard, View on a phone.", [["behind", "Behind the car"], ["seat", "Driver's seat"]]),
+      choice("gameplay.walkView", "Walking view", "How you see yourself on foot: from behind, or first person, through your own eyes. Change it as you walk too: the touch pad (or L1) on a controller, V on a keyboard, View on a phone.", [["behind", "Behind you"], ["eyes", "First person"]]),
       choice("gameplay.speed", "Speed", "What the speedometer reads in.", [["kmh", "km/h"], ["mph", "mph"]]),
       sw("gameplay.miniMap", "Mini map", "The map in the corner, with the way to where you're going."),
       sw("gameplay.areaNames", "Area and street names", "The name of each area and street as you come into it."),

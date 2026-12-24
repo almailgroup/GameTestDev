@@ -35,6 +35,8 @@ uniform vec4 uFabric[${N}];
 uniform vec2 uYarn[${N}];
 uniform vec4 uLegs;
 uniform float uHips;
+uniform vec3 uEyes;
+uniform vec3 uNeck;
 varying vec3 vRest;
 varying vec3 vTintA;
 varying vec3 vTintB;
@@ -100,6 +102,19 @@ if (aMeta.y > 0.5 && aMeta.y < 1.5 && hung < 1.0) {
   }
 }
 if (hung > 0.0) transformed = mix(transformed, hungAt, hung);
+#endif`;
+
+/**
+ * Seen from their own eyes: their head, and what's on it, drawn in to a point in their neck, out of the
+ * way. Only as they're drawn: their shadow keeps its head. (`uEyes`: the head's bones, first to last,
+ * and whether; `uNeck`: where the head's bone rests.)
+ */
+const HEADLESS = /* glsl */ `
+#ifdef USE_SKINNING
+if (uEyes.z > 0.5) {
+  float own = dot(step(uEyes.xxxx, skinIndex) * step(skinIndex, uEyes.yyyy), skinWeight);
+  if (own > 0.0) transformed = mix(transformed, (bindMatrixInverse * getBoneMatrix(uEyes.x + 0.6) * vec4(uNeck, 1.0)).xyz, own);
+}
 #endif`;
 
 /**
@@ -359,7 +374,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
   private readonly u: {
     uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>; uFabric: U<THREE.Vector4[]>; uYarn: U<THREE.Vector2[]>;
     uMask: U<THREE.Texture>; uThreads: U<THREE.Texture>; uRobe: U<THREE.Texture>; uRobeIs: U<THREE.Vector4>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
-    uLegs: U<THREE.Vector4>; uHips: U<number>; uBrows: U<number>; uSea: U<number>;
+    uLegs: U<THREE.Vector4>; uHips: U<number>; uBrows: U<number>; uSea: U<number>; uEyes: U<THREE.Vector3>; uNeck: U<THREE.Vector3>;
   } & Hanging;
   private own: THREE.MeshDepthMaterial | null = null;
   private readonly tiles: PeopleKit["header"]["tiles"];
@@ -391,6 +406,8 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       ...notHanging(),
       uBrows: { value: 0 },
       uSea: { value: -1e5 },
+      uEyes: { value: new THREE.Vector3() },
+      uNeck: { value: new THREE.Vector3() },
     };
     this.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, u);
@@ -411,7 +428,7 @@ vFabric.z *= aMeta.y > 0.5 && aMeta.y < 1.5 ? 1.0 - smoothstep(0.5, 0.95, positi
 vWeave = vec4(aMeta.z, aMeta.w, uYarn[slot]);
 // (the face is told apart by a depth nobody has)
 if (aMeta.y > 1.5) vRest.z = -100.0;`)
-        .replace("#include <skinning_vertex>", SKIRT);
+        .replace("#include <skinning_vertex>", SKIRT + HEADLESS);
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\n${inside(FRAGMENT_HEAD)}`)
         .replace("varying vec3 vViewPosition;", "centroid varying vec3 vViewPosition;")
@@ -436,6 +453,13 @@ if (vFabric.w > 0.0) { material.specularColor *= 0.55; material.specularColorBle
     const { uNet, uHung } = this.u;
     if (net) { uNet.value = net.picture; uHung.value.set(net.drape.cols, net.drape.rows, much); }
     else uHung.value.z = 0;
+  }
+
+  /** Drawn without their head (seen from their own eyes): its bones, first and last by the skeleton's order, and where it rests; null: with it. */
+  headless(head: { first: number; last: number; rest: THREE.Vector3 } | null): void {
+    if (!head) { this.u.uEyes.value.z = 0; return; }
+    this.u.uEyes.value.set(head.first - 0.5, head.last + 0.5, 1);
+    this.u.uNeck.value.copy(head.rest);
   }
 
   /** The sea they're in, by its level (m; null: on land). */

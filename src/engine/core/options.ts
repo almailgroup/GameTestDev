@@ -16,6 +16,7 @@ export type View = "near" | "medium" | "far" | "ultra";
 export type Weather = "clear" | "few" | "partly" | "cloudy" | "overcast" | "winter" | "storm" | "mist" | "haze" | "toz";
 export type SpeedUnit = "kmh" | "mph";
 export type DriveView = "behind" | "seat";
+export type WalkView = "behind" | "eyes";
 
 export interface OptionValues {
   /** the picture's single rows; null: as this device's own picture has it */
@@ -50,6 +51,8 @@ export interface OptionValues {
   "gameplay.speed": SpeedUnit;
   /** the view driving: behind the car, or from the driver's seat */
   "gameplay.driveView": DriveView;
+  /** the view on foot: behind the player, or from their own eyes */
+  "gameplay.walkView": WalkView;
   "gameplay.miniMap": boolean;
   "gameplay.areaNames": boolean;
   "gameplay.carScreen": boolean;
@@ -100,6 +103,7 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "controls.hints": [true, bool],
   "gameplay.speed": ["kmh", one("kmh", "mph")],
   "gameplay.driveView": ["behind", one("behind", "seat")],
+  "gameplay.walkView": ["behind", one("behind", "eyes")],
   "gameplay.miniMap": [true, bool],
   "gameplay.areaNames": [true, bool],
   "gameplay.carScreen": [true, bool],

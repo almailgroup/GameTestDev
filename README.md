@@ -225,6 +225,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `Click` | Punch |
 | `Q`, `Right mouse` | Aim (hold); the right button with mouse look on |
 | `E` | Open a door, use a lift, get in a vehicle, board the ferry |
+| `V` | First person, or from behind |
 | `B` | Bring a vehicle |
 | `M` | Phone |
 
@@ -322,6 +323,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | A | Jump, or climb what's in front |
 | X, RB | Punch |
 | LT | Aim (hold) |
+| Touchpad, LB | First person, or from behind |
 | Y | Open a door, use a lift, get in a vehicle, board the ferry |
 | D-pad up | Phone |
 
@@ -423,7 +425,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Brake | Brake; stopped, reverse |
 | Handbrake | Handbrake |
 | Get out | Get out |
-| View | From the driver's seat, or behind the car |
+| View | First person, or from behind (on foot too) |
 | Right side | Drag to look round |
 
 | Along the top | |
@@ -458,7 +460,7 @@ At the wheel you look through a lens ([lens.ts](src/engine/core/lens.ts)): the f
 | | |
 | --- | --- |
 | `R`, `1`–`9` | Back to the start; go to a place |
-| `V` | Physics view (D-pad down) |
+| `;` | Physics view (D-pad down) |
 | `.` | Pause, and step one frame |
 | `G` | Trip: stumble at a walk, go down at a run (B) |
 | `H`, `J` | Hide the line of keys; the haze |

@@ -52,6 +52,8 @@ export interface MoveIntent {
   /** aiming: face `aimYaw` (the camera's way) and move any way, strafing */
   aim?: boolean;
   aimYaw?: number;
+  /** face `aimYaw` and move any way like that, but not aiming (seen from their own eyes) */
+  face?: boolean;
 }
 
 /** What the player is doing, for the readout and the animations. */
@@ -894,7 +896,7 @@ export class Player {
     // on the ground with nothing else going on, the matcher moves the body (by its clips' own motion)
     const mm = this.matcher;
     // aiming: the strafing set (facing the aim, moving any way); in the style chosen
-    const aiming = !!this.intent.aim && this.intent.aimYaw !== undefined;
+    const aiming = (!!this.intent.aim || !!this.intent.face) && this.intent.aimYaw !== undefined;
     const stanceDb = this.dbFor(this.crouched, aiming);
     // just landed: the landing clip plays through first (its own motion carrying the body on)
     const landDb = this.landing > 0 && this.jumps && this.landName ? this.jumps.db : null;
@@ -1116,7 +1118,7 @@ export class Player {
       // (aiming, the way you're moving: the sample's jumps backwards and to each side)
       const m = this.move, v = Math.hypot(m.vx, m.vz);
       this.jumpWay = "F";
-      if (this.intent.aim && v > 0.6 * c.scale) {
+      if ((this.intent.aim || this.intent.face) && v > 0.6 * c.scale) {
         const a = Math.atan2(m.vx, m.vz) - m.heading, fwd = Math.cos(a), left = Math.sin(a);
         this.jumpWay = fwd > 0.7 ? "F" : fwd < -0.7 ? "B" : left > 0 ? "LL" : "RL";
       }
