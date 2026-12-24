@@ -1,6 +1,6 @@
 """The ghutra as it is really worn: a square of thin cloth folded corner to corner, laid over the head with
-its fold on the forehead, held by the agal, its two ends brought forward over the chest and its corner down
-the back. The cloth is hung here (points on springs that hardly stretch along the threads and give on the
+its fold on the forehead, held by the agal, its corner down the back, and its two ends where the man has put
+them (DRAPES): both forward over the chest, both thrown back over the shoulders, one of each. The cloth is hung here (points on springs that hardly stretch along the threads and give on the
 bias, as woven cloth does), so its picture is the flat cloth itself: checks stay square whatever it does."""
 import hashlib
 import os
@@ -16,14 +16,33 @@ from robes import smoothstep as step
 
 SIDE = 1.15                    # the square's side, m
 CORD = (1.680, -0.05)          # where the agal goes round: how high at the front, and how much it rises towards the back a metre
+SOLVER = 1                     # (goes up when hang() changes what it makes: everything is hung again)
+
+# How each is worn. ends: where the wearer's left and right end are put ("front": brought forward and in over the
+# chest; "back": thrown back over its own shoulder). peak: how far the fold stands off the forehead in a pressed
+# point, m (starched, and pinched between two fingers as it's put on). size: its picture.
+DRAPES = {
+    "ghutra": dict(ends=("front", "front"), peak=0.004, size=(896, 448)),
+    "ghutra_back": dict(ends=("back", "back"), peak=0.006, size=(640, 320)),
+    "ghutra_over": dict(ends=("front", "back"), peak=0.004, size=(640, 320)),
+    "ghutra_peak": dict(ends=("back", "back"), peak=0.019, size=(640, 320), seed=5),
+}
 
 
 class Solid:
     """how far a place is from what the cloth lies on, and which way is out: read off a grid"""
 
-    def __init__(self, surfaces, lo, hi, h=0.007):
+    def __init__(self, surfaces, lo, hi, h=0.007, keep=None):
+        """keep: a file it is kept in (and read from, if it's of these surfaces)"""
         self.lo, self.h = np.array(lo, float), h
         n = np.ceil((np.array(hi) - lo) / h).astype(int) + 1
+        sig = hashlib.md5(b"".join(np.round(v, 4).tobytes() for v, _ in surfaces) + repr((lo, hi, h)).encode()).hexdigest()
+        if keep and os.path.exists(keep):
+            z = np.load(keep)
+            if str(z["sig"]) == sig:
+                self.d = z["d"]
+                self.g = np.stack(np.gradient(self.d, h), -1)
+                return
         G = np.stack(np.meshgrid(*[self.lo[k] + h * np.arange(n[k]) for k in range(3)], indexing="ij"), -1).reshape(-1, 3)
         d = np.full(len(G), 0.2)
         for v, faces in surfaces:
@@ -36,8 +55,11 @@ class Solid:
                 far = far if s >= 0 or far > 0.075 else -far
                 if far < d[i]:
                     d[i] = far
-        self.d = ndimage.gaussian_filter(d.reshape(n), 0.7)
+        # (kept, and used, at the precision it is kept at: made afresh or read back, the cloth hangs the same)
+        self.d = ndimage.gaussian_filter(d.reshape(n), 0.7).astype(np.float32)
         self.g = np.stack(np.gradient(self.d, h), -1)
+        if keep:
+            np.savez_compressed(keep, sig=sig, d=self.d)
 
     def at(self, p):
         q = ((p - self.lo) / self.h).T
@@ -89,9 +111,9 @@ def links(ids):
     return out
 
 
-def gathered(x, s, t, solid, held, gap):
+def gathered(x, s, t, solid, held, gap, peak=0.0):
     """where what the agal holds lies: smooth over the forehead, and from the temples back what is over
-    gathered evenly, as an elastic would"""
+    gathered evenly, as an elastic would. peak: how far the fold's middle stands off the forehead, m"""
     # round the head at the cord's height: how far round, and where
     an = np.linspace(0, np.pi, 90)
     ring = []
@@ -126,12 +148,16 @@ def gathered(x, s, t, solid, held, gap):
     for _ in range(4):
         far, out = solid.at(p)
         p -= (out * [1, 0.0, 1]) * (far - gap)[:, None]
+    # the pressed point: the fold's middle forward and a little up, falling away to either side of it
+    point = peak * np.clip(1 - np.abs(s) / 0.048, 0, 1) ** 1.3 * (t < 0.02)
+    p[:, 2] += point
+    p[:, 1] += 0.55 * point
     return p
 
 
-def hang(fig, solid, say, n=104, seed=3, peek=None):
+def hang(fig, solid, say, n=104, seed=3, peek=None, ends=("front", "front"), peak=0.0):
     """points as the man stands easy, faces, and where on the flat cloth each point is (m: along the fold from its
-    middle, and in from it)"""
+    middle, and in from it). ends, peak: as in DRAPES"""
     ab, faces, ids = sheet(n)
     s = (ab[:, 0] - ab[:, 1]) / np.sqrt(2)
     t = SIDE / np.sqrt(2) - (ab[:, 0] + ab[:, 1]) / np.sqrt(2)
@@ -174,25 +200,35 @@ def hang(fig, solid, say, n=104, seed=3, peek=None):
     front = (t < 0.02) & (np.abs(s) < 0.07)
     held = np.zeros(len(x), bool)
     hold = x.copy()
-    ends = np.clip((np.abs(s) - 0.42) / 0.3, 0, 1) * np.clip(1 - t / 0.25, 0, 1)
+    end = np.clip((np.abs(s) - 0.42) / 0.3, 0, 1) * np.clip(1 - t / 0.25, 0, 1)
+    # (thrown back, more of it is taken hold of: the whole side goes over the shoulder)
+    more = np.clip((np.abs(s) - 0.30) / 0.3, 0, 1) * np.clip(1 - t / 0.40, 0, 1)
+    side = [(end if way == "front" else more) * (np.sign(s) == d) for d, way in zip((1, -1), ends)]
     GAP = 0.0045
     settle, total = 1200, 3600
     for k in range(total):
         early = k < settle
         f = np.zeros_like(x)
         f[:, 1] = -9.81
-        # the two ends are brought forward and in, over the chest
         if k < 1700:
-            goal = np.sign(s) * 0.135
-            f[:, 0] += ends * (goal - x[:, 0]) * 26
-            f[:, 2] += ends * (0.23 - x[:, 2]) * 22
+            for d, way, on in zip((1, -1), ends, side):
+                if way == "front":
+                    # brought forward and in, over the chest
+                    f[:, 0] += on * (d * 0.135 - x[:, 0]) * 26
+                    f[:, 2] += on * (0.23 - x[:, 2]) * 22
+                else:
+                    # thrown back: lifted out sideways clear of the shoulder, carried round behind it, let go there
+                    to, pull = ((d * 0.34, 1.95, 0.02), 60) if k < 500 else ((d * 0.22, 1.90, -0.34), 60) if k < 1100 else ((d * 0.10, None, -0.22), 26)
+                    for c in range(3):
+                        if to[c] is not None:
+                            f[:, c] += on * (to[c] - x[:, c]) * pull
         v = (v + f * dt) * (0.985 if early else 0.992 if k < total - 900 else 0.98)
         v = np.clip(v, -1.6, 1.6)
         if k == 0:
             # the agal goes on, and what is under it is held to the head; and the fold on the forehead stays
             c = cord_height(x)
             held = (np.abs(c) < 0.0065) & (np.linalg.norm(x[:, [0, 2]] - [0, 0.06], axis=1) < 0.14) | front
-            hold = gathered(x, s, t, solid, held, GAP)
+            hold = gathered(x, s, t, solid, held, GAP, peak)
             if say:
                 say("      held by the agal: %d" % held.sum())
         y = x + v * dt
@@ -244,18 +280,18 @@ def hang(fig, solid, say, n=104, seed=3, peek=None):
 
 ARMS = 27.0                    # how far down the arms are as it's hung (degrees): nearly at the sides, as they mostly are
 LONG = SIDE * np.sqrt(2)       # the fold, end to end
-PICTURE = (896, 448)
 
 
-def oval(p, faces, up=(-0.005, 0, 0.005)):
-    """how far out from the head's middle the cloth is all round at the agal's height, as a stiff ring spans it: at 56 places"""
+def oval(p, faces, up=(-0.005, 0, 0.005), lean=(0.0, 0.0)):
+    """how far out from the head's middle the cloth is all round at the agal's height, as a stiff ring spans it: at 56 places.
+    lean: how the ring is tipped (its front up, the wearer's left side up: a metre a metre)"""
     t = parts.tree(p, faces)
     a = np.linspace(0, 2 * np.pi, 56, endpoint=False)
     far = np.full(56, np.nan)
     for i, q in enumerate(a):
         d = np.array([np.sin(q), 0, np.cos(q)])
         for dy in up:
-            o = np.array([0, CORD[0] + CORD[1] * (0.155 - 0.06 - np.cos(q) * 0.09) + dy, 0.06])
+            o = np.array([0, CORD[0] + CORD[1] * (0.155 - 0.06 - np.cos(q) * 0.09) + (lean[0] * np.cos(q) + lean[1] * np.sin(q)) * 0.09 + dy, 0.06])
             h = t.ray_cast((o + d * 0.14).tolist(), (-d).tolist(), 0.12)
             if h[0] is not None:
                 far[i] = np.nanmax([far[i], 0.14 - h[3]])
@@ -266,30 +302,32 @@ def oval(p, faces, up=(-0.005, 0, 0.005)):
     return a, np.fft.irfft(c, 56)
 
 
-def ghutra(w):
-    """the whole of it as a piece (wardrobe.Made): hung, thinned, its folds and stitches in its pictures"""
+def ghutra(w, name="ghutra"):
+    """the whole of it as a piece (wardrobe.Made), worn one of the ways in DRAPES: hung, thinned, its folds and
+    stitches in its pictures"""
     from wardrobe import Made
+    how = DRAPES[name]
     fig = w.figs["m"]
     mats = fig.st.easy(arms=ARMS)
     robe = w.finished("dishdasha").part
     lies = rig.skin(robe.p, robe.W, mats)
     body = rig.skin(fig.rest, fig.w, mats)[:13380]
     under = [(body, fig.faces), (lies, robe.lods[0].tolist())]
-    key = os.path.join(w.cache, "ghutra.sim.npy")
-    sig = hashlib.md5(open(os.path.abspath(__file__), "rb").read().split(b"ARMS = ")[0] + np.round(lies, 4).tobytes()).hexdigest()
+    key = os.path.join(w.cache, name + ".sim.npy")
+    sig = hashlib.md5(repr((SOLVER, how["ends"], how["peak"], how.get("seed", 3))).encode() + np.round(lies, 4).tobytes()).hexdigest()
     done = np.load(key, allow_pickle=True).item() if os.path.exists(key) else None
     if done and done["sig"] == sig:
         x, faces, st = done["x"], done["faces"], done["st"]
     else:
-        solid = Solid(under, (-0.5, 0.80, -0.36), (0.5, 1.86, 0.40))
-        x, faces, st = hang(fig, solid, w.say)
+        solid = Solid(under, (-0.5, 0.80, -0.36), (0.5, 1.86, 0.40), keep=os.path.join(w.cache, "ghutra.solid.npz"))
+        x, faces, st = hang(fig, solid, w.say, seed=how.get("seed", 3), ends=how["ends"], peak=how["peak"])
         np.save(key, dict(sig=sig, x=x, faces=faces, st=st))
     M = cloth.neighbours(len(x), faces)
     x = cloth.smooth(x, M, 2, 0.5)
     x, faces, _, st = cloth.subdivide(x, faces, None, st)
     faces = [q[::-1] for q in faces]  # (its outside out)
-    # pressed in under the agal
-    a, ring = oval(x, faces)
+    # pressed in under the agal (one agal goes on them all: the first's ring is the others')
+    a, ring = kept = oval(x, faces) if name == "ghutra" else w.finished("ghutra").extra["ring"]
     d = x[:, [0, 2]] - [0, 0.06]
     r = np.linalg.norm(d, axis=1)
     out = np.maximum(0, r - np.interp(np.arctan2(d[:, 0], d[:, 1]), a, ring, period=2 * np.pi)) * step(0.030, 0.014, np.abs(cord_height(x)))
@@ -301,6 +339,12 @@ def ghutra(w):
     r = np.linalg.norm(d, axis=1)
     much = 0.55 * step(0.004, 0.02, below) * step(0.20, 0.03, below) * step(-0.05, 0.02, x[:, 2])
     x[:, [0, 2]] -= d * (np.maximum(0, r - room - 0.012) * much / np.maximum(r, 1e-6))[:, None]
+    if how["peak"] > 0.01:
+        # the pressed peak: the fold's edge drawn down and out to a point over the middle of the forehead. Only the
+        # edge is moved: the cord lies on the cloth as it does on the others
+        k = np.clip(1 - np.abs(st[:, 0]) / 0.06, 0, 1) ** 1.2 * step(0.030, 0.012, st[:, 1])
+        x[:, 2] += 0.65 * how["peak"] * k
+        x[:, 1] -= 0.85 * how["peak"] * k
     # what it goes with: the head down to the jaw, and then what it lies on; hanging free of that, the chest
     far, at = cKDTree(lies).query(x, k=24)
     near = 1 / (far + 0.02) ** 2
@@ -323,7 +367,8 @@ def ghutra(w):
     W /= W.sum(1, keepdims=True)
     rest = fig.st.rest(x, W, mats)
     uv = np.stack([st[:, 0] / LONG + 0.5, 1 - st[:, 1] / (LONG / 2)], 1) * [0.985, 0.97] + [0.0075, 0.015]
-    P = parts.Part("ghutra", "m", rest, faces, [uv[q] for q in faces], W, parts.HEAD, "ghutra", pose=x)
+    P = parts.Part(name, "m", rest, faces, [uv[q] for q in faces], W, parts.HEAD, name, pose=x)
+    PICTURE = how["size"]
     fine = P.shade(P.tris)
     flat = st[P.src]
     # its open edges keep their line: they're what is seen against the robe. (The crown has a share of its own, being
@@ -352,22 +397,28 @@ def ghutra(w):
     for a, b in ((0.029, 0.034), (0.041, 0.053), (0.060, 0.065)):
         red = np.maximum(red, band(a, b))
     red *= 1 - np.maximum.reduce([band(0.022, 0.029), band(0.034, 0.041), band(0.053, 0.060), band(0.065, 0.072)])
-    w.say("    ghutra", len(P.tris), "->", [len(l) for l in P.lods])
+    w.say("   ", name, len(P.tris), "->", [len(l) for l in P.lods])
     P.bound = True
     P.pose = rig.skin(P.p, P.W, fig.easy_mats)
-    return Made(P, "ghutra", PICTURE, bake.fill(bake.srgb(c)[..., None] * np.ones(3), on_), bake.fill(bake.encode_normal(xy), on_), bake.fill(red, on_))
+    return Made(P, name, PICTURE, bake.fill(bake.srgb(c)[..., None] * np.ones(3), on_), bake.fill(bake.encode_normal(xy), on_), bake.fill(red, on_), dict(ring=kept))
 
 
-def agal(w):
-    """two rings of thick black cord, one on the other, the upper one a little askew"""
+# the agal as it sits: level, pushed back off the forehead, a little askew (its front up, its left side up: a metre a metre)
+AGALS = {"agal": (0.0, 0.0), "agal_back": (0.085, 0.0), "agal_askew": (0.02, 0.06)}
+THICK = 0.0056                 # half a cord's thickness: a real one is a finger thick, no more
+
+
+def agal(w, name="agal"):
+    """two rings of black cord, one on the other, the upper one a little askew"""
     fig = w.figs["m"]
     G = w.finished("ghutra").part
-    a, far = oval(G.pose, G.tris)
-    ROUND, IN = len(a), 10
+    lean = AGALS[name]
+    a, far = oval(G.pose, G.tris, lean=lean)
+    ROUND, IN = len(a), 8
     V, F, X = [], [], []
-    for k, (up, r, turn) in enumerate(((-0.0078, 0.0083, 0.0), (0.0080, 0.0081, 0.4))):
-        out_ = far + 0.0012 + r * 0.8
-        y = CORD[0] + CORD[1] * (0.155 - 0.06 - np.cos(a) * out_) + up + 0.0016 * np.sin(a + turn) * k
+    for k, (up, r, turn) in enumerate(((-THICK * 0.95, THICK, 0.0), (THICK * 0.97, THICK * 0.98, 0.4))):
+        out_ = far + 0.0010 + r * 0.8
+        y = CORD[0] + CORD[1] * (0.155 - 0.06 - np.cos(a) * out_) + (lean[0] * np.cos(a) + lean[1] * np.sin(a)) * out_ + up + 0.0012 * np.sin(a + turn) * k
         mid = np.stack([np.sin(a) * out_, y, 0.06 + np.cos(a) * out_], 1)
         out = np.stack([np.sin(a), 0 * a, np.cos(a)], 1)
         n = k * ROUND * IN
@@ -383,10 +434,11 @@ def agal(w):
     W = np.zeros((len(V), len(fig.skel.names)))
     W[:, fig.bone("Head")] = 1
     size = (512, 64)
-    made = w.shaped("agal", "m", V, F, X, W, parts.GEAR, size, (900, 380, 84), ao=(0.35, 0.65))
+    made = w.shaped(name, "m", V, F, X, W, parts.GEAR, size, (900, 380, 84), ao=(0.35, 0.65))
+    made.tile = made.part.tile = "agal"  # (one picture for them all)
     # wound of black wool: strands running slantwise round each
     u, v = np.meshgrid((np.arange(size[0]) + 0.5) / size[0], (np.arange(size[1]) + 0.5) / size[1] * 2 % 1)
-    turns = (u * 92 + v * 2) % 1
+    turns = (u * 132 + v * 2) % 1
     groove = np.abs(turns - 0.5) * 2
     made.colour = made.colour * (1 - 0.45 * groove[..., None] ** 3)
     lean = np.cos(turns * 2 * np.pi) * 0.55

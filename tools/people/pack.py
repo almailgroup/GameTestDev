@@ -34,6 +34,15 @@ SKIN = (2048, 2960)
 VERSION = 1
 
 
+def lit_by_itself(name, shade):
+    """cloth's folds are lit by the cloth round them too, white cloth's most: only a dark one is black inside"""
+    pale = 0.80 if name.startswith(("ghutra", "shemagh", "dishdasha")) else 0.0 if name.startswith(("skin_", "eyes_", "hair_", "beard_")) else 0.45
+    s = shade[:, 0] / 255
+    shade = shade.copy()
+    shade[:, 0] = np.round(s / (1 - pale * (1 - s)) * 255 if pale < 0.8 else np.maximum(0.16, s) / (1 - pale * (1 - np.maximum(0.16, s))) * 255)
+    return shade
+
+
 def stream(out, a, stride):
     """append an array of points' data, compressed; returns [offset, bytes]"""
     a = np.ascontiguousarray(a)
@@ -101,9 +110,17 @@ FAR = {"dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
 
 
 # and the near level, where one piece needn't be as fine as it was made
-NEAR = {"agal": 640, "ghutra": 2450, "glasses_m": 480, "glasses_f": 480, "shades_m": 480, "shades_f": 480, "abaya": 4600, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1300, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
+NEAR = {"helmet_m": 1500, "agal": 480, "ghutra": 2200, "glasses_m": 480, "glasses_f": 480, "shades_m": 480, "shades_f": 480, "abaya": 4600, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1000, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
         "kameez_f": 3400, "dupatta_f": 1500, "saree_f": 1350, "sareeSkirt_f": 1650, "tshirt_f": 2000}
-MIDDLE = {"sandals_m": 240, "ghutra": 1050, "agal": 240, "shades_m": 130, "shades_f": 130, "glasses_m": 130, "glasses_f": 130, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740}
+MIDDLE = {"watch_m": 60, "watch_f": 60, "ring_m": 24, "ring_f": 24, "phone_m": 48, "phone_f": 48, "handbag_m": 190, "handbag_f": 190, "lanyard_m": 120, "lanyard_f": 120, "blouse_f": 840, "abaya": 1580, "hijab_a": 1280, "hair_wave": 700, "misbaha_m": 80, "hardhat_m": 400, "cap_m": 400, "helmet_m": 520, "backpack_m": 320, "backpack_f": 320, "crossbag_m": 260, "crossbag_f": 260, "toolbelt_m": 240, "vest_m": 620, "sandals_m": 210, "ghutra": 890, "agal": 200, "shades_m": 180, "shades_f": 180, "glasses_m": 180, "glasses_f": 180, "kameez_f": 1130, "dupatta_f": 500, "hair_long": 660, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740}
+# slots the shader has besides those in parts.py (material.ts SLOT)
+DETAIL, LENS, CARRY, BEARD = 11, 12, 13, 14
+# (the pieces that are cut like one already here: thinned as that is)
+ALIKE = {"ghutra_back": "ghutra", "ghutra_over": "ghutra", "ghutra_peak": "ghutra", "agal_back": "agal", "agal_askew": "agal"}
+ALIKE.update({"shirt_m_short": "shirt_m", "tshirt_m_fit": "tshirt_m"})
+ALIKE.update({f"{k}_{s}{i}": k + "_m" for k in ("glasses", "shades") for s in "mf" for i in (2, 3, 4, 5)})
+for table in (FAR, NEAR, MIDDLE):
+    table.update({n: table[o] for n, o in ALIKE.items() if o in table})
 
 
 # far off, sleeves thinned by themselves (triangles for the pair): in a garment of many loose pieces they'd be the first to go
@@ -173,6 +190,12 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
         if name in MIDDLE:
             thinner(P, 1, MIDDLE[name])
         P.lods = P.lods[levels[0]: levels[1]]
+        # (what has a colour of its own: a beard, lenses, a bag, a watch)
+        slot = BEARD if name.startswith("beard_") else CARRY if name.startswith(("crossbag_", "backpack_", "handbag_", "toolbelt_", "misbaha_")) else DETAIL if name.startswith(("watch_", "ring_")) else None
+        if slot is not None:
+            P.slot = np.full(len(P.p), slot)
+        elif name.startswith(("glasses_", "shades_")):
+            P.slot = np.where(P.uv[:, 0] > 0.5, LENS, P.slot)
         used = np.unique(np.concatenate([l.ravel() for l in P.lods]))
         remap = np.full(len(P.p), -1)
         remap[used] = np.arange(len(used))
@@ -229,7 +252,7 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
             rec["flag"] = stream(out, np.repeat(P.flags[:, None].astype(np.uint8), 4, 1), 4)
         if not strands:
             own_tree = solid[P.sex] if name.startswith("skin_") else parts.tree(P.pose, P.lods[0])
-            rec["shade"] = stream(out, parts.shading(P, own_tree, solid[P.sex], store), 4)
+            rec["shade"] = stream(out, lit_by_itself(name, parts.shading(P, own_tree, solid[P.sex], store)), 4)
         if P.moves:
             rec["moves"] = {}
             for k in figure.SHAPES:
@@ -263,10 +286,20 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
     return head, out
 
 
+def rim(P):
+    """points close together along a piece's open edges"""
+    e = np.sort(P.place[P.lods[0]][:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+    e, n = np.unique(e, axis=0, return_counts=True)
+    at = np.zeros((P.place.max() + 1, 3))
+    at[P.place] = P.pose
+    e = at[e[n == 1]]
+    return np.concatenate([e[:, 0] + (e[:, 1] - e[:, 0]) * k for k in np.linspace(0, 1, 7)])
+
+
 # what each garment hides, as bits: those that hide something
 def covers(w, made, say):
     """for every point of the skin (and of clothes worn under others) which garments it can't be seen through"""
-    outer = [n for n, m in made.items() if not n.startswith(("skin_", "eyes_", "hair_", "beard_", "lashes_", "glasses", "shades", "agal"))]
+    outer = [n for n, m in made.items() if not n.startswith(("skin_", "eyes_", "hair_", "beard_", "lashes_", "glasses", "shades", "agal", "watch_", "ring_", "lanyard_", "crossbag_", "backpack_", "phone_", "toolbelt_", "handbag_", "misbaha_"))]
     bits = {}
     for s in "mf":
         for i, n in enumerate(sorted(n for n in outer if made[n].part.sex == s)):
@@ -274,7 +307,7 @@ def covers(w, made, say):
             bits[n] = i
     # what lies over what: a piece hides only what is below it
     layer = lambda n: (0 if n.startswith("skin") else 1 if n == "blouse_f" or n.startswith(("sneakers", "shoes", "flats", "sandals")) else 2 if n.startswith(("jeans", "chinos", "shalwar", "trousers", "shorts")) else
-                       4 if n in ("vest_m", "saree_f", "sareeSkirt_f", "dupatta_f") else 5 if n == "abaya" else 5.5 if n == "underscarf" else 6 if n in ("ghutra", "hijab_a", "hijab_b", "niqab", "cap_m", "gahfiya", "hardhat_m", "helmet_m") else 3) + (1 if n == "niqab" else 0)
+                       4 if n in ("vest_m", "saree_f", "sareeSkirt_f", "dupatta_f") else 5 if n == "abaya" else 5.5 if n == "underscarf" else 6 if n.startswith("ghutra_") or n in ("ghutra", "hijab_a", "hijab_b", "niqab", "cap_m", "gahfiya", "hardhat_m", "helmet_m") else 3) + (1 if n == "niqab" else 0)
     under = {s: sorted((n for n, m in made.items() if m.part.sex == s and (n in outer or n.startswith("skin_")) and (layer(n) < 5 or n == "hijab_b")), key=layer) for s in "mf"}
     # (pairs nobody wears together, which needn't be worked out: everything else is)
     never = {(a, b) for a in outer for b in ("dishdasha", "dress_f", "kameez_m") if a != b and not a.startswith("shalwar")}
@@ -312,17 +345,10 @@ def covers(w, made, say):
                     arm = P.W[one][:, [i for i, k in enumerate(names) if k.startswith("upperarm")]].sum(1)
                     hit |= (arm > 0.08) & (arm < 0.97) & (d[:, 1] < 0.35) & (q[:, 1] > 1.15) & (np.abs(q[:, 0]) < 0.27)
 
-                if g == "ghutra" and inner == "dishdasha":
+                if g.startswith("ghutra") and inner == "dishdasha":
                     # (beside the armpits all but what's near the ghutra's edges: an arm held out at a steering wheel
                     # pushes the robe through it there)
-                    G = made[g].part
-                    e = np.sort(G.place[G.lods[0]][:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
-                    e, n_ = np.unique(e, axis=0, return_counts=True)
-                    at = np.zeros((G.place.max() + 1, 3))
-                    at[G.place] = G.pose
-                    e = at[e[n_ == 1]]
-                    rim = np.concatenate([e[:, 0] + (e[:, 1] - e[:, 0]) * k for k in np.linspace(0, 1, 7)])
-                    pit = hit & (cKDTree(rim).query(q)[0] > 0.034) & (np.abs(np.abs(q[:, 0]) - 0.17) < 0.07) & (q[:, 2] > 0) & (np.abs(q[:, 1] - 1.31) < 0.12)
+                    pit = hit & (cKDTree(rim(made[g].part)).query(q)[0] > 0.034) & (np.abs(np.abs(q[:, 0]) - 0.17) < 0.07) & (q[:, 2] > 0) & (np.abs(q[:, 1] - 1.31) < 0.12)
 
                 def ring(x, join):
                     y = x.copy()
@@ -337,15 +363,19 @@ def covers(w, made, say):
                 robe = inner == "dishdasha"
                 for join in [np.logical_or] * (1 if robe else 3) + [np.logical_and] * (6 if robe else 3):
                     hit = ring(hit, join)
-                if g == "ghutra" and robe:
+                if g.startswith("ghutra") and robe:
                     hit |= pit
                 bare = (made[g].extra or {}).get("throat")
                 if bare and inner.startswith("skin"):
                     hit &= ~((np.abs(q[:, 0]) < bare[0]) & (q[:, 1] > bare[1]) & (d[:, 2] > 0))
+                if g in ("hijab_a", "hijab_b") and inner.startswith("skin"):
+                    # (round the face it stands off the jaw and the cheeks, and is looked in under)
+                    off = np.array([(lambda h: 0 if h is None else h - deep)(t.ray_cast((x - k * deep).tolist(), k.tolist(), reach)[3]) for x, k in zip(q, d)])
+                    hit &= ~((cKDTree(rim(made[g].part)).query(q)[0] < 0.024) & (off > 0.0035) & (q[:, 2] > 0.0) & (q[:, 1] > faces.landmarks(w.figs[s])["chin"] - 0.03))
                 if g == "sandals_m":
                     # (they leave the foot bare but for the sole it stands on)
                     hit &= (d[:, 1] < -0.4) & (q[:, 1] < 0.034)
-                if g == "ghutra" and inner.startswith("skin"):
+                if g.startswith("ghutra") and inner.startswith("skin"):
                     # (it stands off the cheeks: what's in front of the ears, and the ears, can be looked in at)
                     hit &= ~((q[:, 2] > 0.025) & (q[:, 1] > 1.50) & (q[:, 1] < 1.655))
                 out |= hit.astype(np.uint32) << np.uint32(bits[g])

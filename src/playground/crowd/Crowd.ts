@@ -24,6 +24,7 @@ import { Sip } from "../../world/life/Sip";
 import { Manners } from "../../engine/animation/Manners";
 import { Bodies, Boxes, steer, Way, type Footing, type Goer, type Stride } from "./steer";
 import type { MotionDatabase } from "../../engine/motion/Database";
+import { contactShade } from "./ContactShade";
 
 /**
  * People walking around the plain south of the course: each made from a seed, wandering between
@@ -1551,6 +1552,8 @@ export class Crowd {
         if (holding || w.sip?.weight) (w.sip ??= new Sip(w.c)).apply(dt, holding, !!w.seat, w.heading);
       }
     }
+    // (the shade under everybody's feet)
+    contactShade(this.scene).update(this.people, cam);
   }
 
   /**

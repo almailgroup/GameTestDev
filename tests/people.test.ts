@@ -269,7 +269,7 @@ describe("the people kit", () => {
     expect(existsSync(`${people}CREDITS.md`)).toBe(true);
     expect(assets).toContain("characters/people/");
     const by = new Set(kit.header.parts.map(p => p.by).filter((b): b is string => !!b));
-    expect(by.size).toBeGreaterThan(8);
+    expect(by.size).toBeGreaterThan(6); // (the cap, the helmet and the glasses are modelled here now: eight makers are left)
     for (const b of by) expect(text.toLowerCase(), b).toContain(b.toLowerCase());
     // the README names whoever has to be named, and each of their pieces has a link of its own
     const readme = readFileSync("README.md", "utf8"), rows = text.split("## CC BY")[1]!.split("\n").filter(l => /\| CC BY/.test(l));
@@ -281,7 +281,7 @@ describe("the people kit", () => {
     }
     // the pieces nobody is named for are the ones made here
     const own = kit.header.parts.filter(p => !p.by).map(p => p.name);
-    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|underscarf|gahfiya|vest|hardhat|ghutra|agal|sandals|hair_|beard_/);
+    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|underscarf|gahfiya|vest|hardhat|ghutra|agal|sandals|hair_|beard_|helmet|cap_|glasses|shades|watch|ring_|lanyard|crossbag|backpack|toolbelt|phone|handbag|misbaha/);
     // and nothing but CC0 and CC BY ships, each under its own heading
     const [free, named] = text.split("## CC BY");
     for (const p of kit.header.parts) if (p.by) {
@@ -523,7 +523,7 @@ describe("how they are drawn", () => {
     expect(s.fragmentShader.match(/centroid varying vec3 (vViewPosition|vNormal|vRest)/g)).toHaveLength(3);
     expect(s.fragmentShader).toContain("float faceDirection = dot(");
     expect(s.fragmentShader).toContain("vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ]");
-    expect(s.fragmentShader).toMatch(/getDirectionalLightInfo\( directionalLight, directLight \);\s+directLight\.color \*= smoothstep/);
+    expect(s.fragmentShader).toMatch(/getDirectionalLightInfo\( directionalLight, directLight \);\s+sunFace = [^;]+;\s+directLight\.color \*= uSun \* \( 0\.67 \+ 0\.33 \* shadeOpen \) \* smoothstep/);
     expect(s.fragmentShader).not.toContain("#include <map_fragment>");
     expect(s.vertexShader).toContain("mix(pr, pl, k)");
     const d = { uniforms: {}, vertexShader: THREE.ShaderLib.depth.vertexShader, fragmentShader: "" };

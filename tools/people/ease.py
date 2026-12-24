@@ -1,0 +1,185 @@
+"""Clothes that hang. A garment fitted to the body comes as close as its skin all the way down: it shows the chest, the
+hollow of the back and the navel as paint would. Woven and knitted cloth doesn't: it lies on what stands out furthest
+(the chest and the shoulder blades, a belly) and falls from there, spanning the hollows, to a hem that stands off
+the hips. `loose` gives a fitted garment that fall; its picture's shading is then made again for the shape it has."""
+import numpy as np
+from scipy import ndimage
+from scipy.spatial import ConvexHull
+
+import bake
+import parts
+from robes import smoothstep as step
+
+ROUND, HIGH = 72, 0.01         # the body is measured at this many places round, every centimetre up
+
+
+def span(pts):
+    """how far out a ring of points reaches each way from the middle, with its hollows bridged (as cloth pulled round
+    it would): at ROUND places"""
+    a = (np.arange(ROUND) + 0.5) / ROUND * 2 * np.pi - np.pi
+    d = np.stack([np.sin(a), np.cos(a)], 1)
+    try:
+        hull = ConvexHull(pts)
+    except Exception:
+        return None
+    n, b = hull.equations[:, :2], hull.equations[:, 2]
+    if (b >= 0).any():
+        return None  # (the middle isn't inside it)
+    along = d @ n.T
+    return np.where(along > 1e-6, -b[None] / np.maximum(along, 1e-6), np.inf).min(1)
+
+
+def fall(q, on, top, amount=0.8, ease=0.006, sides=0.6, taper=0.0, held=None, mid=None):
+    """How far out each point of a garment goes to hang. q: its points as it stands; on: how much of each is the
+    trunk's (the rest, a sleeve, stays); top: the height it hangs from (the chest: above it, it lies on the
+    shoulders as it did); amount: 0 as it came, 1 falling straight; sides: how much of that at the sides, where arms
+    hang; taper: how much it comes in again as it falls (m a m); held: a height where it is held in (tucked in, a
+    belt): by there it is as it came. Gives the points moved."""
+    mid = np.array([0.0, np.average(q[:, 2], weights=np.maximum(on, 1e-3))]) if mid is None else np.asarray(mid)
+    rel = q[:, [0, 2]] - mid
+    r = np.linalg.norm(rel, axis=1)
+    a = np.arctan2(rel[:, 0], rel[:, 1])
+    low = q[on > 0.5, 1].min()
+    rows = int(np.ceil((top - low) / HIGH)) + 1
+    R = np.full((rows, ROUND), np.nan)
+    row = np.clip(np.round((top - q[:, 1]) / HIGH).astype(int), -1, rows - 1)
+    for k in range(rows):
+        i = (row == k) & (on > 0.5)
+        if i.sum() < 8:
+            continue
+        got = span(rel[i])
+        if got is not None:
+            R[k] = got
+    # (rows with too little in them: as the one above)
+    for k in range(rows):
+        if np.isnan(R[k]).any():
+            R[k] = R[k - 1] if k and not np.isnan(R[k - 1]).any() else np.nan
+    if np.isnan(R).any():
+        first = next(k for k in range(rows) if not np.isnan(R[k]).any())
+        R[:first] = R[first]
+    R = ndimage.gaussian_filter(R, (0.8, 1.0), mode=("nearest", "wrap"))
+    hang = R.copy()
+    for k in range(1, rows):
+        hang[k] = np.maximum(R[k], hang[k - 1] - taper * HIGH)
+    ang = (np.arange(ROUND) + 0.5) / ROUND * 2 * np.pi - np.pi
+    side = 1 - (1 - sides) * np.abs(np.sin(ang)) ** 3
+    goal = R + (hang - R) * amount * side[None]
+    # each point: out to where the cloth hangs at its height and bearing (its own hollows bridged with it)
+    kf = np.clip((top - q[:, 1]) / HIGH, 0, rows - 1)
+    af = (a + np.pi) / (2 * np.pi) * ROUND - 0.5
+    want = ndimage.map_coordinates(np.concatenate([goal, goal[:, :1]], 1), [kf, af % ROUND], order=1, mode="nearest")
+    start = step(top + 0.03, top - 0.05, q[:, 1])
+    more = np.maximum(0, want - r) * amount + ease
+    if held is not None:
+        more = more * step(held, held + 0.09, q[:, 1])
+    more = more * start * step(0.3, 0.7, on)
+    out = q.copy()
+    out[:, [0, 2]] += rel / np.maximum(r, 1e-6)[:, None] * more[:, None]
+    return out
+
+
+def sleeves(fig, q, W, ease=0.006, cuff=0.0, bones=("upperarm", "lowerarm")):
+    """sleeves a little off the arm all round, and more at their open end (cuff): points moved out from the arm's bone"""
+    names = fig.skel.names
+    out = q.copy()
+    for s in ("_l", "_r"):
+        w = W[:, [i for i, n in enumerate(names) if n.endswith(s) and n.startswith(bones)]].sum(1)
+        i = w > 0.05
+        if not i.any():
+            continue
+        # the arm's line: through the sleeve's own points (their middle, and the way they run)
+        c = np.average(q[i], axis=0, weights=w[i])
+        u = np.linalg.svd((q[i] - c) * w[i, None], full_matrices=False)[2][0]
+        u = u * np.sign(u[1]) * -1  # (pointing down the arm)
+        t = (q - c) @ u
+        off = (q - c) - np.outer(t, u)
+        far = np.linalg.norm(off, axis=1)
+        end = t[i].max()
+        grow = ease + cuff * step(end - 0.09, end, t)
+        out[i] += (off[i] / np.maximum(far[i], 1e-6)[:, None]) * (grow[i] * step(0.05, 0.6, w[i]))[:, None]
+    return out
+
+
+def loose(w, made, top=None, amount=0.8, ease=0.006, sides=0.6, taper=0.0, held=None, arm=0.005, cuff=0.006, ao=(0.45, 0.55), reach=0.10):
+    """A fitted garment (wardrobe.Made, as `worn(..., ao=(1, 0))` gives it: its picture without shading) made to hang:
+    its trunk falls from the chest (`fall`), its sleeves stand off the arms; then the shading of its folds and
+    of what it shades of itself is put in its picture for the shape it now has."""
+    P = made.part
+    fig = w.figs[P.sex]
+    names = fig.skel.names
+    armw = P.W[:, [i for i, n in enumerate(names) if n.startswith(("upperarm", "lowerarm", "hand"))]].sum(1)
+    legw = P.W[:, [i for i, n in enumerate(names) if n.startswith(("thigh", "calf", "foot"))]].sum(1)
+    if top is None:
+        top = float(P.pose[armw > 0.5, 1].max()) - 0.11  # (the chest: a hand below the shoulder seam)
+    on = 1 - step(0.25, 0.7, armw)
+    q = fall(P.pose, on, top, amount, ease, sides, taper, held)
+    if arm or cuff:
+        q = sleeves(fig, q, P.W, arm, cuff)
+    q[legw > 0.5] = P.pose[legw > 0.5]  # (a coverall's legs stay as they were)
+    P.pose = q
+    P.p = fig.st.rest(q, P.W, fig.easy_mats)
+    n = P.shade(P.tris)
+    P.set_normals(n, fig.easy_mats)
+    sky = parts.occlusion(P.pose, n, [parts.tree(P.pose, P.tris)], reach=reach)
+    sh, on_ = bake.raster(P.uv, P.tris, made.size, sky[:, None])
+    pic = bake.linear(made.colour) * np.clip(ao[0] + ao[1] * sh, 0, 1)
+    made.colour = bake.fill(bake.srgb(pic), on_)
+    return made
+
+
+def even_edge(w, made, where, times=14, off=0.0035, inward=2):
+    """An open edge made even. A headscarf laid as a grid on a model ends in steps round the face, and the steps dip
+    into the cheeks; here the edge's points are drawn into one smooth line, the cloth just behind them follows, and none
+    is left nearer the skin than `off`. where(p) -> is this point of an open edge one of those meant?"""
+    P = made.part
+    fig = w.figs[P.sex]
+    n = int(P.place.max()) + 1
+    at = np.zeros((n, 3))
+    np.add.at(at, P.place, P.pose)
+    at /= np.maximum(1, np.bincount(P.place, minlength=n))[:, None]
+    t = P.place[P.tris]
+    e = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1)
+    e, count = np.unique(e, axis=0, return_counts=True)
+    rim = e[count == 1]
+    rim = rim[where(at[rim[:, 0]]) & where(at[rim[:, 1]])]
+    if not len(rim):
+        return made
+    # who is next to whom: along the edge, and in the cloth
+    def joined(pairs):
+        A = np.zeros((n, 3))
+        k = np.zeros(n)
+        def go(x):
+            A[:] = 0
+            k[:] = 0
+            for a, b in ((0, 1), (1, 0)):
+                np.add.at(A, pairs[:, a], x[pairs[:, b]])
+                np.add.at(k, pairs[:, a], 1)
+            return A / np.maximum(1, k)[:, None], k > 0
+        return go
+    along, cloth_ = joined(rim), joined(e)
+    on = np.zeros(n, bool)
+    on[rim.ravel()] = True
+    body = parts.tree(*w.surface("body_" + P.sex))
+    rings = [on]
+    for _ in range(inward):
+        mean, _k = cloth_(rings[-1][:, None] * np.ones(3))
+        rings.append((mean[:, 0] > 0) & ~np.logical_or.reduce(rings))
+    for _ in range(times):
+        mean, has = along(at)
+        at[on] += (mean[on] - at[on]) * 0.5
+        for k, r in enumerate(rings[1:]):
+            mean, has = cloth_(at)
+            at[r] += (mean[r] - at[r]) * (0.5 / (k + 1))
+    for i in np.nonzero(np.logical_or.reduce(rings))[0]:
+        q, nn, _, far = body.find_nearest(at[i].tolist())
+        if q is None:
+            continue
+        q, nn = np.array(q), np.array(nn)
+        gap = np.dot(at[i] - q, nn)
+        if far < 0.03 and gap < off:
+            at[i] += nn * (off - gap)
+    moved = np.linalg.norm(at[P.place] - P.pose, axis=1)
+    P.pose = np.where((moved > 1e-6)[:, None], at[P.place], P.pose)
+    P.p = fig.st.rest(P.pose, P.W, fig.easy_mats)
+    P.set_normals(P.shade(P.tris), fig.easy_mats)
+    return made
