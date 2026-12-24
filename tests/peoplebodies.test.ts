@@ -130,6 +130,23 @@ describe("a face that can move", () => {
       expect(mimeOf(kit, plain(s, { ways: w }))!.eyes[0].x).toBeGreaterThan(e.x + 0.001);
     }
   });
+  it("the eyes' piece keeps to the head; its teeth are behind shut lips, the lower ones going with the jaw", () => {
+    for (const s of ["m", "f"] as const) {
+      const p = kit.piece(`eyes_${s}`), lips = kit.header.skeletons[s].height, skin = kit.piece(`skin_${s}`);
+      let k = 0, lip = 0;
+      for (let i = 0; i < p.n; i++) if (p.pos[i * 3 + 2]! > p.pos[k * 3 + 2]!) k = i;
+      for (let i = 0; i < skin.n; i++) if (Math.abs(skin.pos[i * 3 + 1]! - p.pos[k * 3 + 1]!) < 0.006 && Math.abs(skin.pos[i * 3]!) < 0.01) lip = Math.max(lip, skin.pos[i * 3 + 2]!);
+      expect(p.pos[k * 3 + 2]!, s).toBeLessThan(lip - 0.002);
+      let down = 0, still = 0;
+      for (let i = 0; i < p.n; i++) {
+        expect(p.pos[i * 3 + 1]!, `${s}: point ${i}`).toBeGreaterThan(lips - 0.30);
+        expect(Math.abs(p.pos[i * 3]!), `${s}: point ${i}`).toBeLessThan(0.08);
+        if (p.mime![i * 4 + 3] !== 127) { if (p.mime![i * 4 + 1]! > 60) down++; else if (Math.abs(p.mime![i * 4 + 1]!) < 3) still++; }
+      }
+      expect(down, s).toBeGreaterThan(50);
+      expect(still, s).toBeGreaterThan(50);
+    }
+  });
   it("every point knows how much of the sky it sees, and a covered wrist is darker than a bare one", () => {
     for (const n of kit.names) if (!/^(hair|beard)_/.test(n)) expect(kit.piece(n).shade, n).toBeTruthy();
     const bare = buildFigure(kit, plain("m"), 0).getAttribute("aShade"), under = buildFigure(kit, plain("m", { parts: ["dishdasha"] }), 0).getAttribute("aShade");

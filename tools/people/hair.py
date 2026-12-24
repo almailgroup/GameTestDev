@@ -782,7 +782,7 @@ def beard(w, name, seed, long, lift, gap, wide, share=None, steps=2, body=0.5, f
     fore = lambda p: ease(L["front"] - 0.105, L["front"] - 0.06, p[2])
     if share is not None:
         grows = grows * trim * np.array([share(H, p, over(p)) if g > 0 else 0 for g, p in zip(grows, H.skin.pose)])
-    high = lambda p: lift(chin(p), jaw(p)) * (1 - over(p)) + over(p) * min(0.0050, lift(0, 0.6))
+    high = lambda p: lift(chin(p), jaw(p)) * (1 - over(p)) + over(p) * min(0.0078, lift(0, 0.6) * 1.5)
 
     def flow(x, t, p):
         o, c = over(p), chin(p)
