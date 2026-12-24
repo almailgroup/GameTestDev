@@ -321,7 +321,10 @@ else if ( gloss.x > 0.0 ) { float glance = 1.0 - saturate( dot( geometryNormal, 
  * the brim's shadow and have patches of sun in it. Skin the sun only grazes can't tell its own cheek from a wall in
  * a map that coarse (the error is a texel over how far it's turned to the sun), and takes light from a little way
  * round besides (it goes in and comes out again): there it asks only about what stands further off than that error,
- * up to as far as a head is deep, and the light's own falling off makes the edge.
+ * up to as far as a head is deep, and the light's own falling off makes the edge (it's gone where skin is turned from
+ * the sun at all: the map's steps would show in whatever were left). Only skin turned to the sun, though:
+ * what's turned away has its own head between it and the sun, and asked past that the far side of a nose was lit
+ * with the sun behind. (Thin skin, an ear, asks past itself: four centimetres.)
  * And what is turned away from the sun gets none of it, whatever way a fold in the picture leans. The clouds'
  * shadow, where they stand, takes its share (`uSun`).
  *
@@ -336,9 +339,9 @@ const sunlit = (near: boolean): string => THREE.ShaderChunk.lights_fragment_begi
   "directionalLightShadow.shadowBias - sunSkip * length( vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z ) ), directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4( sunLift, 0.0 )",
 ).replace(SUN_INFO, `${SUN_INFO}
 		sunFace = dot( nonPerturbedNormal, directLight.direction );
-		directLight.color *= uSun * ( 0.67 + 0.33 * shadeOpen ) * smoothstep( - 0.1 - 0.25 * skinny${near ? " - 0.6 * skinThin" : ""}, 0.06 - 0.12 * skinny, sunFace );
-		sunLift = transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix ) * ( vFabric.w > 0.0 ? 0.07 * ( 1.0 - smoothstep( 0.15, 0.4, sunFace ) ) : 0.03 - 0.022 * smoothstep( 0.1, 0.5, sunFace ) );
-		sunSkip = skinny * 0.045 * ( 1.0 - smoothstep( 0.3, 0.55, sunFace ) );`,
+		directLight.color *= uSun * ( 0.67 + 0.33 * shadeOpen ) * smoothstep( - 0.1 + 0.08 * skinny${near ? " - 0.6 * skinThin" : ""}, 0.06 + 0.06 * skinny, sunFace );
+		sunLift = transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix ) * ( vFabric.w > 0.0 ? 0.07 * ( 1.0 - smoothstep( 0.15, 0.4, sunFace ) ) : 0.012 );
+		sunSkip = skinny * ( min( 0.3, 0.02 / max( sunFace, 0.02 ) ) * step( 0.0, sunFace ) * smoothstep( 0.55, 0.4, sunFace )${near ? " + 0.04 * skinThin" : ""} );`,
 ).replace(LAMP_BOUNCE, `${LAMP_BOUNCE}
       lampGlow = uLampColor * lampE;${near ? " lampSide = lampRound;" : ""}`);
 
@@ -594,6 +597,7 @@ if (abs(vKind.x - 2.0) < 0.5 || vKind.x > 13.5) {
   vec2 e = ((vMapUv - uEye.xy) / uEye.zw - 0.5) * 2.0;
   float far = length(e), front = smoothstep(0.52, 0.38, far);
   float shade = smoothstep(-0.56, 0.06, e.y) * (1.0 - 0.45 * smoothstep(0.30, 0.95, abs(e.x))) * (1.0 - 0.35 * smoothstep(0.30, 0.60, e.y));
+${near ? "  // (teeth and the inside of a mouth are of this piece too: no lids over those)\n  if (vTintB.w < 0.5) shade = 1.0;" : ""}
   // the iris: the picture's fibres and its dark pupil, in their own colour${near ? ", another round the pupil, darker in a ring at its edge" : ""}
   vec3 iris = dot(pic.rgb, vec3(4.0, 13.5, 1.4)) * ${near ? "mix(uIris2, uIris.rgb, smoothstep(0.15, 0.30, far)) * (1.0 - 0.45 * uIris.a * smoothstep(0.30, 0.42, far))" : "uIris.rgb"};
   // (the whites, by how theirs differ from the picture's)
@@ -740,10 +744,11 @@ int slot = int(aMeta.x + 0.5);
 vTintA = vec4(uTint[slot], 1.0);
 vTintB = vec4(uTint2[slot], 0.0);
 #ifdef USE_SHADE
-vTintA.w = slot == 0 ? 1.0 : aShade.x${near ? " * (1.0 - 0.4 * aShade.z)" : ""};
+// (an eyeball is inside a head: the shade of its lids is drawn, not this. Teeth, in the same piece, keep theirs)
+vTintA.w = ${near ? "slot == 0 && aMime.w > 0.5 ? 1.0 : aShade.x * (1.0 - 0.4 * aShade.z)" : "slot == 0 ? 1.0 : aShade.x"};
 // (skin's picture has a soft shade of its own already: half of this one)
 if (slot == 1) vTintA.w = 0.5 + 0.5 * vTintA.w;
-vTintB.w = ${near ? "slot == 1 ? aShade.y : aShade.z" : "aShade.z"};
+vTintB.w = ${near ? "slot == 1 ? aShade.y : slot == 0 ? aMime.w : aShade.z" : "aShade.z"};
 #endif
 vKind = vec4(aMeta.x, uCloth[slot]);
 vRest = position;
@@ -793,8 +798,13 @@ const smoothed = new WeakMap<THREE.WebGLRenderer, boolean>();
 export class PersonMaterial extends THREE.MeshStandardMaterial {
   /** are people close by drawn with the close-up shader (not on a phone: nobody's ever near enough there for what it adds) */
   static closeUps = typeof location === "undefined" || !touchFirst();
-  /** strands' edges by a share of a pixel's samples, where the picture is drawn with several a pixel (off: cut hard, as without) */
-  static softEdges = true;
+  /**
+   * Strands' edges by a share of a pixel's samples, where the picture is drawn with several a pixel. Off: cut hard.
+   * It's off because it looks worse as the hair is made now: short hair is shells one over another with the same
+   * strands in each, so a strand that's half there is half there in all of them and the scalp shows through as a
+   * pale dash (seen at 0.7 m: a head of dark hair speckled grey). For hair whose layers differ.
+   */
+  static softEdges = false;
 
   private readonly u: {
     uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>; uFabric: U<THREE.Vector4[]>; uYarn: U<THREE.Vector2[]>;
