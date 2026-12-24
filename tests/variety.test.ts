@@ -18,7 +18,7 @@ const all = (i: number, j: number): Plan[] => planned(i, j).local.flatMap(l => (
 /** a plan's nearest few */
 const nearest = (l: readonly Plan[], p: Plan, n: number): Plan[] => { const [x, z] = cent(p); return l.filter(q => q !== p).map(q => ({ q, d: Math.hypot(q.frame.ox - x, q.frame.oz - z) })).sort((a, b) => a.d - b.d).slice(0, n).map(e => e.q); };
 const m = (q: Mat | null | undefined): string => (q ? `${q.c.join(",")}/${q.layer}/${q.pat ?? 0}` : "-");
-const outside = (p: Plan): string => [p.look.style, p.look.high.col, p.look.high.layer, p.look.low.col, p.look.low.layer, p.look.edge, p.look.portal, p.look.balcony, p.high[p.front]!.spec, (p.seed * 5) % 7].join("|");
+const outside = (p: Plan): string => [p.look.style, p.look.high.col, p.look.high.layer, p.look.low.col, p.look.low.layer, p.look.edge, p.look.portal, p.look.balcony, p.high[p.front]!.spec].join("|");
 
 interface In { room: Room; f: Furnished; floor: string; walls: string; ceiling: string; set: string; colours: string }
 const inside = (p: Plan, st: Storey, room: Room): In | null => {
@@ -39,7 +39,8 @@ describe("the buildings of a street", () => {
       const t = [c, ...nearest(l, c, 29)];
       expect(kinds(t.map(p => String(p.look.style)))).toBeGreaterThanOrEqual(styles);
       expect(kinds(t.map(p => p.look.high.col))).toBeGreaterThanOrEqual(colours);
-      expect(kinds(t.map(outside))).toBeGreaterThanOrEqual(22);
+      // (21 at the least varied corner; how the shader dresses the windows by seed isn't counted)
+      expect(kinds(t.map(outside))).toBeGreaterThanOrEqual(20);
     }
   });
 
