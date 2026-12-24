@@ -9,6 +9,8 @@
 import * as THREE from "three";
 import { lit } from "../../env/shared";
 import { buildingTextures, SCALE_GLSL } from "../blocks/material";
+import { Layer } from "../blocks/textures";
+import { Pat } from "./mesher";
 
 const chunk = (): string => {
   let s = THREE.ShaderChunk.lights_fragment_begin;
@@ -27,6 +29,88 @@ const LIGHT = /* glsl */ `
   vec3 rDay = mix(vec3(1.0, 0.975, 0.93), uEnvSky / max(max(uEnvSky.r, max(uEnvSky.g, uEnvSky.b)), 0.02), 0.12) * (0.8 * (1.0 - uEnvNight) + 0.02);
   vec3 rIrr = 3.14159 * 2.008 * (vRLit.x * rDay + vRLit.y * rOn * vec3(0.74, 0.6, 0.43) + vRLit.z * vec3(0.72, 0.665, 0.58));`;
 
+/**
+ * What's laid over a surface (`Pat`, ./mesher.ts), worked out from its place in metres: no texture of its
+ * own, so a home's floors, papers and cloths differ for nothing. Every line fades out before it's thinner
+ * than a pixel. Phones have them too: a room's one draw, and few pixels of it have a pattern.
+ */
+const PATTERN = /* glsl */ `
+float rH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float rLine(float d, float w, float f) { return clamp((w - abs(d)) / max(f, 1e-4) + 0.5, 0.0, 1.0) * min(1.0, 2.0 * w / max(f, 1e-4)); }
+vec3 rPattern(int pt, vec2 p, vec2 dx, vec2 dy, vec3 c, inout float gloss) {
+  vec2 fw = abs(dx) + abs(dy) + 1e-5; float f = max(fw.x, fw.y);
+  if (pt == ${Pat.Terrazzo}) {
+    float far = clamp(1.4 - f * 90.0, 0.0, 1.0), k = 0.0;
+    for (int o = 0; o < 2; o++) {
+      float s = o == 0 ? 34.0 : 78.0; vec2 q = p * s + float(o) * 17.0, i = floor(q); float h = rH(i);
+      vec2 a = fract(q) - 0.5 - 0.25 * (vec2(h, fract(h * 57.0)) - 0.5); a = mat2(0.8, -0.6, 0.6, 0.8) * a;
+      float chip = smoothstep(0.42, 0.3, max(abs(a.x), abs(a.y) * 0.7) + 0.25 * abs(a.x + a.y)) * step(0.45, fract(h * 13.0));
+      c = mix(c, c * mix(vec3(0.42, 0.36, 0.32), vec3(1.25, 1.22, 1.16), fract(h * 91.0)), chip * far * 0.7);
+    }
+    vec2 g = (fract(p / 0.6 + 0.5) - 0.5) * 0.6;
+    return c * (1.0 - 0.3 * max(rLine(g.x, 0.002, f), rLine(g.y, 0.002, f)));
+  }
+  if (pt == ${Pat.Checker}) {
+    vec2 q = p / 0.4, s = sin(q * 3.14159), a = clamp(s / (f / 0.4 * 3.14159) , -1.0, 1.0);
+    return c * mix(vec3(1.0), vec3(0.2, 0.21, 0.23), 0.5 + 0.5 * a.x * a.y);
+  }
+  if (pt == ${Pat.Cabochon}) {
+    vec2 q = (fract(p / 0.6 + 0.5) - 0.5) * 0.6; float d = (abs(q.x) + abs(q.y)) * 0.7071 - 0.062, in1 = clamp(0.5 - d / f, 0.0, 1.0);
+    return mix(c, c * vec3(0.24, 0.2, 0.18), in1);
+  }
+  if (pt == ${Pat.Herringbone}) {
+    // blocks 9 × 36 cm, each across the end of the last
+    vec2 q = p / 0.09, i = floor(q); float n = 4.0, m = mod(i.x - i.y, 2.0 * n); bool lie = m < n;
+    vec2 id = lie ? vec2(i.x - m, i.y) : vec2(i.x, i.y - (2.0 * n - 1.0 - m)), l = lie ? vec2(q.x - id.x, q.y - i.y) : vec2(q.y - id.y, q.x - i.x);
+    float h = rH(id + 0.5), e = min(min(l.y, 1.0 - l.y), min(l.x, n - l.x)) * 0.09;
+    vec3 t = textureGrad(uSurf, vec3(vec2(l.y * 0.09 + h * 7.0, l.x * 0.09 + h * 3.0) * SURF[${Layer.Wood}], ${Layer.Wood}.0), dx * SURF[${Layer.Wood}], dy * SURF[${Layer.Wood}]).rgb * 1.4;
+    gloss *= 0.8 + 0.4 * h;
+    return c * t * (0.78 + 0.34 * h) * (1.0 - 0.5 * rLine(e, 0.0016, f));
+  }
+  if (pt == ${Pat.Slab}) {
+    vec2 s = vec2(1.2, 0.6), q = p / s; q.x += 0.5 * mod(floor(q.y), 2.0); vec2 i = floor(q), g = (0.5 - abs(fract(q) - 0.5)) * s;
+    float h = rH(i);
+    // (long soft veins across each slab, no two alike)
+    vec2 v = p * 1.7 + h * 40.0; float w = abs(sin(v.x + 1.8 * sin(v.y * 1.3 + 2.0 * sin(v.x * 0.7)) + 0.4 * sin(v.x * 5.0 + v.y * 3.0)));
+    c *= (0.95 + 0.08 * h) * (1.0 - 0.13 * smoothstep(0.16, 0.0, w) * clamp(1.3 - f * 16.0, 0.0, 1.0));
+    return c * (1.0 - 0.35 * max(rLine(g.x, 0.0014, f), rLine(g.y, 0.0014, f)));
+  }
+  if (pt == ${Pat.CarpetTile}) {
+    vec2 q = p / 0.5, i = floor(q), g = (0.5 - abs(fract(q) - 0.5)) * 0.5; float h = rH(i), t = mod(i.x + i.y, 2.0);
+    float rib = sin((t < 0.5 ? p.x : p.y) * 420.0) * clamp(1.0 - f * 160.0, 0.0, 1.0);
+    return c * (0.9 + 0.16 * h + 0.05 * rib) * (1.0 - 0.12 * max(rLine(g.x, 0.002, f), rLine(g.y, 0.002, f))) * (h > 0.86 ? vec3(0.72, 0.86, 0.98) : vec3(1.0));
+  }
+  if (pt == ${Pat.Damask}) {
+    // a flower in an ogee, every other row between
+    vec2 q = p / vec2(0.34, 0.52); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 a = fract(q) - 0.5; a.x = abs(a.x);
+    float r = length(a * vec2(1.0, 0.8)), th = atan(a.x, a.y), fl = smoothstep(0.02, -0.02, r - 0.2 - 0.07 * cos(th * 6.0)) - smoothstep(0.02, -0.02, r - 0.09 - 0.03 * cos(th * 5.0));
+    float og = smoothstep(0.03, 0.0, abs(a.x - 0.34 - 0.13 * cos(a.y * 6.2832)) - 0.012), v = clamp(fl + og, 0.0, 1.0) * clamp(1.5 - f * 14.0, 0.0, 1.0);
+    gloss += 0.25 * v; return c * mix(0.97, 1.2, v);
+  }
+  if (pt == ${Pat.Stripe}) { float t = clamp(sin(p.x / 0.24 * 6.2832) / (fw.x / 0.24 * 6.2832) , -1.0, 1.0); return c * (1.0 + 0.07 * t); }
+  if (pt == ${Pat.Wainscot}) {
+    // panels between a rail and the skirting: a raised edge, lit from over it
+    float w = 0.62; vec2 q = vec2((fract(p.x / w) - 0.5) * w, p.y - 0.5), h = vec2(0.24, 0.27), d = abs(q) - h; float e = max(d.x, d.y);
+    float up = d.y > d.x ? sign(q.y) : 0.35 * sign(q.x), b = smoothstep(0.024 + f, 0.024, abs(e));
+    return c * (1.0 + b * (abs(e) < 0.008 ? -0.32 : (e > 0.0 ? 0.12 : -0.14) * up)) * (1.0 - 0.03 * step(e, 0.0));
+  }
+  if (pt == ${Pat.Slats}) { float u = fract(p.x / 0.055), k = clamp(1.5 - fw.x * 40.0, 0.0, 1.0); return c * mix(0.62, (u < 0.62 ? 0.78 + 0.5 * u : 0.16), k); }
+  if (pt == ${Pat.Quilt}) {
+    vec2 q = vec2(p.x + p.y, p.x - p.y) / 0.2, g = 0.5 - abs(fract(q) - 0.5); float e = min(g.x, g.y) * 0.2, k = clamp(1.4 - f * 25.0, 0.0, 1.0);
+    return c * (1.0 - k * (0.4 * smoothstep(0.03, 0.0, e) + 0.35 * smoothstep(0.018, 0.0, length(g * 0.2))));
+  }
+  if (pt == ${Pat.CeilingTile}) {
+    vec2 q = p / 0.6, i = floor(q), g = (0.5 - abs(fract(q) - 0.5)) * 0.6; float e = min(g.x, g.y), h = rH(i), k = clamp(1.4 - f * 60.0, 0.0, 1.0);
+    float pits = step(0.86, rH(floor(p * 160.0))) * k * 0.16;
+    c *= 1.0 - pits; c *= 0.98 + 0.03 * h;
+    // (here and there a square grille the air comes out of)
+    if (h > 0.955) { float r = max(abs(fract(q.x) - 0.5), abs(fract(q.y) - 0.5)) * 0.6; c *= r < 0.25 ? 0.55 + 0.4 * smoothstep(0.2, 0.8, abs(fract(r / 0.05) - 0.5) * 2.0) : 0.95; }
+    c *= 1.0 - 0.35 * smoothstep(0.016, 0.012, e) * smoothstep(0.009, 0.013, e) * k;
+    return mix(c, c * 0.8, clamp(rLine(e, 0.0035, f), 0.0, 1.0) * (1.0 - k) + 0.0);
+  }
+  return c;
+}`;
+
 const rooms: THREE.MeshLambertMaterial[] = [];
 
 /** the material of the `slot`-th open building's rooms (`userData.on`: its lamps, 0 … 1) */
@@ -42,10 +126,12 @@ export function roomMaterial(slot: number): THREE.MeshLambertMaterial {
       .replace("#include <common>", "#include <common>\nattribute vec4 aSurf, aLit; attribute vec2 aUv;\nvarying vec2 vRUv; flat varying vec4 vRSurf; varying vec4 vRLit;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvRUv = aUv; vRSurf = aSurf; vRLit = aLit;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec2 vRUv; flat varying vec4 vRSurf; varying vec4 vRLit;\nuniform highp sampler2DArray uSurf; uniform float uIn;\n${SCALE_GLSL}`)
+      .replace("#include <common>", `#include <common>\nvarying vec2 vRUv; flat varying vec4 vRSurf; varying vec4 vRLit;\nuniform highp sampler2DArray uSurf; uniform float uIn;\n${SCALE_GLSL}\n${PATTERN}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec4 rTex = texture(uSurf, vec3(vRUv * SURF[int(vRSurf.x + 0.5)], vRSurf.x));
         diffuseColor.rgb *= rTex.rgb * 1.4;
+        float rGloss = vRSurf.y / 255.0; vec2 rDx = dFdx(vRUv), rDy = dFdy(vRUv);
+        if (vRSurf.w > 0.5) diffuseColor.rgb = rPattern(int(vRSurf.w + 0.5), vRUv, rDx, rDy, diffuseColor.rgb, rGloss);
         // (a pierced screen's holes)
         if (vRSurf.x > 28.5 && vRSurf.x < 29.5 && rTex.r < 0.34) discard;
         ${LIGHT}`)
@@ -57,12 +143,12 @@ export function roomMaterial(slot: number): THREE.MeshLambertMaterial {
           totalEmissiveRadiance += diffuseColor.rgb * k * step(0.01, g) * 1.7; }`)
       .replace("#include <opaque_fragment>", `
         { // polish: the room's light on a glossy surface seen at a slant
-          float gl = vRSurf.y / 255.0, sl = 1.0 - abs(dot(normalize(vViewPosition), normal));
+          float gl = rGloss, sl = 1.0 - abs(dot(normalize(vViewPosition), normal));
           float fr = gl * (0.05 + 0.6 * sl * sl * sl * sl);
           outgoingLight += (rIrr * 0.3183) * fr * (0.55 + 0.45 * fract(sin(dot(floor(vRUv * 1.7), vec2(12.98, 78.2))) * 43758.5)); }
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => "realRoom1";
+  m.customProgramCacheKey = () => "realRoom2";
   // (the scene's sky, clouds' shade and time, as every material has them)
   rooms[slot] = lit(m as unknown as THREE.MeshStandardMaterial) as unknown as THREE.MeshLambertMaterial;
   return rooms[slot]!;

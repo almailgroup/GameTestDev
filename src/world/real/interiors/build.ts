@@ -11,14 +11,14 @@
 import { Geo, type GeoArrays, type P2, type Paint, rgb, triangulate, ringArea } from "../blocks/mesh";
 import { ROOF_DROP, roofOf, TOWER_H, wallFaces, domeOf, minaretOf, type WallFace } from "../blocks/draw";
 import { balconies, edgeLength, floorY, frameYaw, fromFrame, fullLevels, LANDING, OUTER_T, toFrame, WALL_T, type Plan } from "../blocks/plan";
-import { Fill, SPECS, windowHash, type DoorName, type Opening } from "../blocks/specs";
+import { Fill, grilleOf, SPEC, SPECS, windowHash, type DoorName, type Opening } from "../blocks/specs";
 import { Layer } from "../blocks/textures";
 import { SHOP_TYPES } from "../blocks/signs";
 import { MOSQUES } from "../blocks/look";
 import { boundsOf, drawIn, splitPoly } from "./poly";
 import { flightOf, layoutStorey, type Doorway, type Room, type RoomKind, type Storey } from "./layout";
 import { furnish, homeOf, type Face, type Furnished, type Home, type Shape } from "./furnish";
-import { mat, Mesher, RoomLight, type InteriorArrays, type Mat, type Pane } from "./mesher";
+import { mat, Mesher, Pat, RoomLight, type InteriorArrays, type Mat, type Pane } from "./mesher";
 import { walkOf, type Walk } from "./walk";
 
 /** how a door that opens looks and moves */
@@ -258,6 +258,7 @@ const BLIND = mat("#d3c9b6", Layer.Curtain);
 const PANE: Mat = { c: [150, 0, 0], layer: 0, gloss: 1, glow: 0, own: false }, SHOP_PANE: Mat = { ...PANE, c: [58, 0, 0] };
 /** is it glass you see right in by? (a shop's front) */
 const isClear = (spec: number): boolean => { const f = SPECS[spec]!.fill; return f === Fill.ShopWindow || f === Fill.ShopRow; };
+const GRILLE = mat("#33363a", Layer.Plain, 0.3);
 const SILL = mat("#e6e0d4", Layer.Marble, 0.6);
 
 /** which way a room's door stands open: into which room, towards which end of the wall, flat against it if there's room */
@@ -291,6 +292,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
   if (!st) return null;
   const fr = p.frame, Y = p.f0 + st.y, yaw = frameYaw(fr), W = (x: number, z: number): P2 => { const [a, b] = fromFrame(fr, x, z); return [a + ox, b + oz]; };
   const g = new Geo(2048), m = new Mesher(fr.ox, fr.oz, fr.ux, fr.uz, Y, 16384), gl = new Mesher(fr.ox, fr.oz, fr.ux, fr.uz, Y, 1024);
+  m.lite = lite;
   const boxes: number[] = [], clear: number[] = [], tris: number[] = [], things: number[] = [], doors: BuiltDoor[] = [], spots: BuiltSpot[] = [], rooms: BuiltRoom[] = [], lampXYZ: number[] = [];
   const box = (to: number[], x: number, z: number, hw: number, hd: number, y0: number, y1: number, a: number) => { const [wx, wz] = W(x, z); to.push(wx, Y + (y0 + y1) / 2, wz, hw, (y1 - y0) / 2, hd, yaw + a); };
   const isHead = s === p.levels, big = p.kind === "warehouse" || p.kind === "hangar" || p.kind === "workshop" || p.kind === "shed";
@@ -415,6 +417,16 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
         pane(-W2 / 2, W2 / 2, o.y0, spring);
         if (o.arch) for (let q = 0; q < 10; q++) gl.quad([0, spring, z], [arc[q + 1]![0] - c, arc[q + 1]![1], z], [arc[q]![0] - c, arc[q]![1], z], [0, spring, z], PANE);
       }
+      if (!door && !o.balcony && !o.arch) {
+        // a shutter let down over it, a grille on a ground floor's: as the shader has them on the shut building
+        const h = windowHash(o.bay, s, p.seed, sp.shut), A = P(o.u0, 0, 0.05), B = P(o.u1, 0, 0.05), y1 = o.y1 - H * h.down;
+        if (h.down > 0) g.panel(A[0], A[2], B[0], B[2], Y + y1, Y + o.y1, SPEC.slats, { col: (h.lit * 7) % 1 < 0.6 ? [168, 166, 156] : [117, 102, 82] });
+        if (grilleOf(spec, s, p.seed)) {
+          const n = Math.round(W2 / 0.13);
+          for (let q = 1; q < n; q++) { const x = -W2 / 2 + q * W2 / n; m.quad([x - 0.008, o.y0, -0.03], [x + 0.008, o.y0, -0.03], [x + 0.008, y1, -0.03], [x - 0.008, y1, -0.03], GRILLE); }
+          for (const q of [1, 2]) { const y = o.y0 + q * H / 3; if (y < y1) m.quad([-W2 / 2, y - 0.011, -0.028], [W2 / 2, y - 0.011, -0.028], [W2 / 2, y + 0.011, -0.028], [-W2 / 2, y + 0.011, -0.028], GRILLE); }
+        }
+      }
       // a pierced screen before it, where there's one from outside
       if (sp.screen > 0 && windowHash(o.bay, s, p.seed).screen < sp.screen) { const sc = mat("#8a6644", Layer.Screen); for (const e of [0, 1]) { const q = [[-W2 / 2, o.y0], [W2 / 2, o.y0], [W2 / 2, spring], [-W2 / 2, spring]].map(([x, y]) => [x!, y!, -0.05 - e * 0.012]); const [A, B, C, D] = e ? [q[1]!, q[0]!, q[3]!, q[2]!] : [q[0]!, q[1]!, q[2]!, q[3]!]; m.quad(A!, B!, C!, D!, sc, [A![0]!, A![1]!, B![0]!, B![1]!, C![0]!, C![1]!, D![0]!, D![1]!]); } }
       // the reveal inside, and the sill
@@ -446,6 +458,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
     // (a mosque's carpet runs as it's prayed on: its niches point to Mecca, its rows' lines just behind the feet)
     const R = F.rows, back = R ? 1.82 - R.at[0] * R.to[0] - R.at[1] * R.to[1] : 0;
     for (const piece of floorPieces) tiles(piece, 0, true, F.floor, dark, R ? (x, z) => [x * R.to[1] - z * R.to[0], x * R.to[0] + z * R.to[1] + back] : undefined);
+    if (F.border && !isStair) band(sh.faces, F.border.in, F.border.m);
     const ceilings: P2[][] = isStair && st.up ? splitPoly(sh.pts, "z", zA).hi : tall && room.kind === "prayer" ? roundOpen(sh.pts, tall) : [sh.pts];
     for (const piece of ceilings) tiles(piece, st.ceil, false, F.ceil, dark);
     // (a wide one's pieces meet at hairlines: a plain sheet over them, so nothing shines through)
@@ -505,13 +518,32 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
       };
       // (on the stairs, the walls go down past the floor to the storey below)
       const v0 = foot !== null && Math.abs(f.nz) < 0.5 ? 0 : 0;
-      if (F.dado && F.dado.h < top) { grid(v0, F.dado.h, F.dado.m); grid(F.dado.h, top, F.wall); } else grid(v0, top, F.dado ? F.dado.m : F.wall);
+      const own = F.accent?.f === f ? F.accent.m : F.wall;
+      if (F.dado && F.dado.h < top) { grid(v0, F.dado.h, F.dado.m); grid(F.dado.h, top, own); } else grid(v0, top, F.dado ? F.dado.m : own);
+      // (a rail along the top of its panels; a moulding under the ceiling)
+      if (F.dado?.m.pat === Pat.Wainscot && L > 0.12) { const y = F.dado.h, hole = [...f.doors.map(d => [d.t0 - 0.07, d.t1 + 0.07] as const), ...f.windows.filter(w => w.y0 < y + 0.04).map(w => [w.t0, w.t1] as const), [L, L] as const].sort((q, w) => q[0] - w[0]); let t = 0; for (const [a, b] of hole) { if (a - t > 0.03) { const x1 = L - t, x0 = L - a; m.quad([x0, y - 0.03, 0.012], [x1, y - 0.03, 0.012], [x1, y + 0.02, 0.028], [x0, y + 0.02, 0.028], RAIL); m.quad([x0, y + 0.02, 0.028], [x1, y + 0.02, 0.028], [x1, y + 0.03, 0], [x0, y + 0.03, 0], RAIL); } t = Math.max(t, b); } }
+      if (F.crown && !F.cove && L > 0.5 && f.kind !== "end") { const y = st!.ceil; m.quad([0, y - 0.09, 0.004], [L, y - 0.09, 0.004], [L, y - 0.05, 0.022], [0, y - 0.05, 0.022], F.ceil); m.quad([0, y - 0.05, 0.022], [L, y - 0.05, 0.022], [L, y, 0.08], [0, y, 0.08], F.ceil); }
       // the corners over an arched window
       for (const w of f.windows) if (w.arch) { const hw = (w.t1 - w.t0) / 2, c = L - (w.t0 + w.t1) / 2, sp = w.y1 - hw; for (let q = 0; q < 6; q++) { const a0 = q / 6 * Math.PI / 2, a1 = (q + 1) / 6 * Math.PI / 2; for (const e of [-1, 1]) { const A = [c + e * Math.cos(a0) * hw, sp + Math.sin(a0) * hw, 0], B = [c + e * Math.cos(a1) * hw, sp + Math.sin(a1) * hw, 0], C = [c + e * hw, w.y1, 0]; if (e > 0) m.quad(A, C, B, A, F.wall, [0, 0, 0.1, 0, 0.1, 0.1, 0, 0]); else m.quad(A, B, C, A, F.wall, [0, 0, 0.1, 0, 0.1, 0.1, 0, 0]); } } }
       // the skirting between the doors
       if (F.skirting && L > 0.12) { let t = 0; for (const [a, b] of [...f.doors.map(d => [d.t0 - 0.07, d.t1 + 0.07] as const), ...f.windows.filter(w => w.y0 < 0.1).map(w => [w.t0, w.t1] as const), [L, L] as const].sort((x, y) => x[0] - y[0])) { if (a - t > 0.03) { const x1 = L - t, x0 = L - a; m.quad([x0, 0, 0.013], [x1, 0, 0.013], [x1, 0.09, 0.013], [x0, 0.09, 0.013], F.skirting); m.quad([x0, 0.09, 0.013], [x1, 0.09, 0.013], [x1, 0.09, 0], [x0, 0.09, 0], F.skirting); } t = Math.max(t, b); } }
       if (F.cove && L > 0.7 && f.kind !== "end") { const y = st!.ceil, d = 0.34, h = 0.13, a = 0, b = L; m.quad([a, y - h, d], [b, y - h, d], [b, y - 0.045, d], [a, y - 0.045, d], F.ceil); m.quad([a, y - 0.045, d], [b, y - 0.045, d], [b, y, d - 0.05], [a, y, d - 0.05], COVE); m.quad([a, y - h, 0], [b, y - h, 0], [b, y - h, d], [a, y - h, d], F.ceil); }
     });
+  }
+
+  /** a band let into a floor all round the room, two fingers wide and a hand's breadth inside it another */
+  function band(faces: readonly Face[], inn: number, mt: Mat): void {
+    const n = faces.length;
+    // (each side's strip meets the next at the line that halves their corner; a room too small or too crooked for it has none)
+    const at = (k: number, d: number): P2 | null => { const A = faces[(k + n - 1) % n]!, B = faces[k]!, cr = A.nx * B.nz - A.nz * B.nx; if (Math.abs(cr) < 0.05) return [B.a[0] + B.nx * d, B.a[1] + B.nz * d]; const a = A.nx * B.a[0] + A.nz * B.a[1] + d, b = B.nx * B.a[0] + B.nz * B.a[1] + d; return [(a * B.nz - b * A.nz) / cr, (b * A.nx - a * B.nx) / cr]; };
+    for (const [d0, d1] of [[inn, inn + 0.1], [inn + 0.15, inn + 0.18]] as const) {
+      const P = faces.map((_, k) => [at(k, d0), at(k, d1)] as const);
+      if (P.some(([a, b], k) => { const e = P[(k + 1) % n]!, f = faces[k]!; return !a || !b || !e[1] || (e[1][0] - b[0]) * f.ux + (e[1][1] - b[1]) * f.uz < 0; })) return;
+      for (let k = 0; k < n; k++) {
+        const [a, b] = P[k]!, [c, d] = P[(k + 1) % n]!, f = faces[k]!, parts = Math.max(1, Math.round(f.len / 3)), y = 0.005;
+        for (let q = 0; q < parts; q++) { const L = (u: P2, v: P2, t: number): number[] => [u[0] + (v[0] - u[0]) * t, y, u[1] + (v[1] - u[1]) * t], t0 = q / parts, t1 = (q + 1) / parts, A = L(a!, c!, t0), B = L(b!, d!, t0), C = L(b!, d!, t1), D = L(a!, c!, t1); const up = (B[2]! - A[2]!) * (D[0]! - A[0]!) - (B[0]! - A[0]!) * (D[2]! - A[2]!) > 0; if (up) m.quad(A, B, C, D, mt); else m.quad(D, C, B, A, mt); }
+      }
+    }
   }
 
   /** the soft dark under a thing */
@@ -690,6 +722,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
   };
 }
 
+const RAIL = mat("#f1ede3", Layer.Plain, 0.3);
 const COVE = mat("#ffd79a", Layer.Plain, 0, 0.8), BRASS = mat("#c9a24a", Layer.Plain, 0.85);
 const DOORS_GLASS = new Set<DoorName>(["lobby", "office", "shop", "balcony"]);
 
