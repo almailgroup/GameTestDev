@@ -1,9 +1,11 @@
 import * as THREE from "three";
+import { ENV } from "../../world/env/shared";
 import { newContact, type Vehicle } from "../../engine/vehicle/Vehicle";
 import type { Ground } from "../../engine/vehicle/tyres";
 import type { CrashCar } from "../../world/traffic/crash";
 import { newTrail, RUBBER, TRACK, TyreMarks, type Trail } from "../../world/traffic/tyreMarks";
 import { DUST, SMOKE, SPRAY, TyreDust } from "../../world/traffic/tyreDust";
+import { SMOKE_SIZE, TyreSmoke } from "../../world/traffic/tyreSmoke";
 
 /**
  * What the tyres of the cars being driven (and of any just crashed) do to the ground and the air, from
@@ -45,6 +47,8 @@ interface Wheels { trails: Trail[]; owe: Float32Array; hot: Float32Array }
 export class TyreFx {
   readonly marks: TyreMarks;
   readonly dust: TyreDust;
+  /** the smoke of the car being driven: a volume (a crashed one's is puffs) */
+  readonly smoke: TyreSmoke;
   readonly heard: Heard = { speed: 0, slide: 0, loose: 0, x: 0, z: 0 };
   /** 0 dry … 1 soaked, and the wind on the ground, m/s */
   wet = 0;
@@ -65,7 +69,8 @@ export class TyreFx {
 
   constructor(scene: THREE.Object3D, mobile: boolean) {
     this.marks = new TyreMarks(scene, mobile ? 700 : 2600);
-    this.dust = new TyreDust(scene, mobile ? 120 : 340);
+    this.dust = new TyreDust(scene, mobile ? 90 : 260);
+    this.smoke = new TyreSmoke(scene, SMOKE_SIZE[mobile ? "phone" : "computer"]);
     this.few = mobile ? 0.45 : 1;
   }
   private readonly few: number;
@@ -99,7 +104,9 @@ export class TyreFx {
       // (its body: no smoke's seen inside it)
       const s = live.spec;
       this.frame.compose(P.set(this.at.x, this.at.y, this.at.z), Q.set(q.x, q.y, q.z, q.w), ONE);
-      this.dust.round(this.frame, [0, (s.top + s.bottom) / 2, s.mid], [s.width * 0.48, (s.top - s.bottom) / 2, s.length * 0.485]);
+      const mid = [0, (s.top + s.bottom) / 2, s.mid] as const, half = [s.width * 0.48, (s.top - s.bottom) / 2, s.length * 0.485] as const;
+      this.dust.round(this.frame, mid, half);
+      this.smoke.round(this.frame, mid, half, live.braking ? 1 : ENV.night.value * 0.25);
     }
     for (let i = 0; i < n; i++) {
       live.contact(i, c);
@@ -149,13 +156,13 @@ export class TyreFx {
     } else if (slide > SLIDE_SMOKES) { rate = Math.min(34, (slide - SLIDE_SMOKES) * 4.2 + 5) * Math.min(1.2, press); kind = SMOKE; colour = 0xdfe0e3; size = 0.22 + Math.min(0.34, slide * 0.03) + 0.14 * hot; life = 1.3 + 1.3 * hot + this.rnd() * 1.5; up = 0.4; back = 0.15; rate *= 1 + 0.5 * hot; }
     // (braked as hard as they'll take, the anti-lock on and off: a wisp from each)
     else if (abs > ABS_SHOWS && sp > ABS_SMOKES) { rate = 7 * Math.min(1.2, press); kind = SMOKE; colour = 0xd9dadd; size = 0.16; life = 0.7 + this.rnd() * 0.6; up = 0.3; back = 0.1; }
-    w.owe[i] = rate > 0 ? Math.min(3, w.owe[i]! + rate * this.few * this.room * dt) : 0;
+    w.owe[i] = rate > 0 ? Math.min(kind === SMOKE && this.side ? 8 : 3, w.owe[i]! + rate * this.few * this.room * dt) : 0;
     // (from behind the tyre, clear of it)
     const bx = sp > 0.5 ? -vx / sp * (radius * 0.8 + size * 0.5) : 0, bz = sp > 0.5 ? -vz / sp * (radius * 0.8 + size * 0.5) : 0;
     while (w.owe[i]! >= 1) {
       w.owe[i]!--;
       const a = this.rnd() - 0.5, b = this.rnd() - 0.5, k = this.rnd();
-      if (kind === SMOKE && this.side) { this.curl(x, y, z, vx, vz, slide, width, radius, front, colour, size, life, a, b, k); continue; }
+      if (kind === SMOKE && this.side) { this.curl(x, y, z, vx, vz, slide, width, radius, front, size, life, a, b, k); continue; }
       this.dust.puff(kind, x + bx + a * width, y + radius * 0.25 * k + 0.04, z + bz + b * width, vx * (0.35 - back * k) + a * 1.4, up * (0.4 + 0.9 * k), vz * (0.35 - back * k) + b * 1.4, colour, size * (0.75 + 0.5 * k), life, this.now);
     }
   }
@@ -165,7 +172,7 @@ export class TyreFx {
    * wing, up the outside of it; the rest the tread throws back along the road, low, under the car
    * (from the front wheels, out from under its sill). Never up through the body.
    */
-  private curl(x: number, y: number, z: number, vx: number, vz: number, slide: number, width: number, radius: number, front: boolean, colour: number, size: number, life: number, a: number, b: number, k: number): void {
+  private curl(x: number, y: number, z: number, vx: number, vz: number, slide: number, width: number, radius: number, front: boolean, size: number, life: number, a: number, b: number, k: number): void {
     // (out of the car's side, and back)
     const { hx, hz, side } = this, ox = hz * side, oz = -hx * side, hard = Math.min(1, slide / 9);
     let out: number, back: number, high: number, vOut: number, vBack: number, vUp: number;
@@ -178,11 +185,11 @@ export class TyreFx {
       out = a * width; back = radius * 0.85; high = 0.08 + 0.12 * k;
       vOut = (front ? 1.5 : 0.35) + 0.8 * (b + 0.5); vBack = (1.2 + 3.4 * k) * (0.35 + 0.65 * hard); vUp = 0.12 + 0.2 * k;
     }
-    this.dust.puff(SMOKE, x + ox * out - hx * back, y + high, z + oz * out - hz * back, vx * 0.25 + ox * vOut - hx * vBack + a * 0.4, vUp, vz * 0.25 + oz * vOut - hz * vBack + b * 0.4, colour, size * (0.75 + 0.5 * k), life, this.now, high);
+    this.smoke.puff(x + ox * out - hx * back, y + high, z + oz * out - hz * back, vx * 0.25 + ox * vOut - hx * vBack + a * 0.4, vUp, vz * 0.25 + oz * vOut - hz * vBack + b * 0.4, size * (0.75 + 0.5 * k), life, this.now);
   }
 
   /** how much of what's asked for may still be thrown, 0 … 1 */
-  private get room(): number { return Math.min(1, Math.max(0, 1.05 - this.dust.full) * 3); }
+  private get room(): number { return Math.min(1, Math.max(0, 1.05 - Math.max(this.dust.full, this.smoke.full)) * 3); }
 
   /** A car of the traffic's going by at `v` m/s, its rear wheels `back` m behind (x, y, z) and `half` m to each side, facing (hx, hz): off the road, it raises dust. */
   passing(ground: Ground, x: number, y: number, z: number, hx: number, hz: number, back: number, half: number, v: number, dt: number): void {
@@ -199,10 +206,12 @@ export class TyreFx {
   end(): void {
     this.marks.update(this.now);
     this.dust.update(this.now, this.windX, this.windZ);
+    this.smoke.update(this.now, this.windX, this.windZ);
   }
 
   dispose(): void {
     this.marks.dispose();
     this.dust.dispose();
+    this.smoke.dispose();
   }
 }

@@ -61,7 +61,7 @@ describe("marks on the road", () => {
         run(w, car, 6, () => ({ throttle: 0, brake: 0.35, steer: 0, handbrake: false }), () => { step(); return car.forwardSpeed < 0.5; });
       });
       expect(fx.marks.laid, id).toBe(0);
-      expect(fx.dust.thrown, id).toBe(0);
+      expect(fx.dust.thrown + fx.smoke.thrown, id).toBe(0);
       // (at most a scrub too slight to see or hear)
       expect(heard, id).toBeLessThan(SLIDE_SHOWS);
     }
@@ -71,7 +71,7 @@ describe("marks on the road", () => {
     const go = (car: Vehicle, w: Awaited<ReturnType<typeof plain>>, step: () => void) => { run(w, car, 1, () => HOLD, step); run(w, car, 4, () => ({ throttle: 1, brake: 0, steer: 0, handbrake: false }), step); };
     const dry = await drive("charger-hellcat", "tarmac", 0, go), wet = await drive("charger-hellcat", "tarmac", 1, go);
     expect(dry.fx.marks.laid).toBeGreaterThan(40);
-    expect(dry.fx.dust.thrown).toBeGreaterThan(10);
+    expect(dry.fx.smoke.thrown).toBeGreaterThan(10);
     expect(dry.heard).toBeGreaterThan(3);
     expect(wet.fx.marks.laid).toBe(0);
     expect(wet.fx.dust.thrown).toBeGreaterThan(5);
@@ -126,8 +126,9 @@ describe("marks on the road", () => {
     const desk = new TyreFx(scene, false), phone = new TyreFx(scene, true);
     expect(phone.marks.max).toBeLessThan(desk.marks.max / 2);
     expect(phone.dust.max).toBeLessThan(desk.dust.max / 2);
-    // one mesh each, however many there are
-    expect(scene.children).toHaveLength(6);
+    expect(phone.smoke.max).toBeLessThan(desk.smoke.max / 2);
+    // one mesh each (marks, dust, smoke), however many there are
+    expect(scene.children).toHaveLength(8);
   });
 });
 
@@ -153,7 +154,7 @@ describe("in the air", () => {
   });
   it("braked to the edge of what they'll take at speed, a wisp of smoke; pottering, hardly any", async () => {
     const stop = (from: number) => drive("charger-hellcat", "tarmac", 0, (car, w, step) => { run(w, car, 1, () => HOLD); run(w, car, 14, () => ({ throttle: car.forwardSpeed < from ? 0.6 : 0, brake: 0, steer: 0, handbrake: false }), () => car.forwardSpeed > from - 0.5); run(w, car, 4, () => ({ throttle: 0, brake: 1, steer: 0, handbrake: false }), () => { step(); return car.forwardSpeed < 0.5; }); });
-    const fast = (await stop(30)).fx.dust.thrown, slow = (await stop(8)).fx.dust.thrown;
+    const fast = (await stop(30)).fx.smoke.thrown, slow = (await stop(8)).fx.smoke.thrown;
     expect(fast).toBeGreaterThan(12);
     expect(slow).toBeLessThan(fast / 3);
   }, 60_000);

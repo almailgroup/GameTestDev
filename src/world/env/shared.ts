@@ -22,6 +22,8 @@ export const ENV = {
   wet: { value: 0 },
   /** the clouds' coverage map (tileable; R: low, soft shapes), and how it lies over the ground */
   weatherTex: { value: null as THREE.Texture | null },
+  /** the clouds' shape (noise.ts): billows, and finer cells to fray their edges */
+  cloudNoise: { value: null as THREE.Data3DTexture | null },
   /** x, z: the map's scroll (in tiles); z: tiles per metre; w: how much of the map is cloud (0 … 1) */
   cloudMap: { value: new THREE.Vector4(0, 0, 1 / 6000, 0) },
   /** x, z: metres the shadow lies from under its cloud; z: how dark a full shadow is (0 … 1) */

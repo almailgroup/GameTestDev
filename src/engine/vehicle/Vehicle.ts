@@ -676,6 +676,9 @@ export class Vehicle {
     return this.world.velocity(this.body, out);
   }
 
+  /** Is its brake pedal down? */
+  get braking(): boolean { return this.last.brake > 0.05; }
+
   /** How fast it's turning round, rad/s (+ to its left). */
   get yawRate(): number { return this.world.spin(this.body, this.w).y; }
 

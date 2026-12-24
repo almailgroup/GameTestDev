@@ -230,7 +230,7 @@ export class Environment {
     // (a software renderer gets the cheapest clouds)
     const gl = renderer.getContext(), info = gl.getExtension("WEBGL_debug_renderer_info");
     const soft = /swiftshader|llvmpipe|software/i.test(String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ""));
-    this.clouds = new Clouds(makeCloudNoise(), quality ?? (soft ? CLOUD_QUALITY.low : CLOUD_QUALITY.medium));
+    this.clouds = new Clouds((ENV.cloudNoise.value = makeCloudNoise()), quality ?? (soft ? CLOUD_QUALITY.low : CLOUD_QUALITY.medium));
 
     this.fog = new THREE.FogExp2(0xc9d8e6, 0.0005);
     scene.fog = this.fog;

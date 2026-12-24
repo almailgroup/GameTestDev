@@ -61,7 +61,7 @@ describe("the car", () => {
         expect(Math.max(s[2 - spun]!, s[3 - spun]!), id).toBeLessThan(1);
       }
       expect(Math.hypot(r.at().x, r.at().z), id).toBeLessThan(0.6);
-      expect(r.fx.dust.thrown, id).toBeGreaterThan(100);
+      expect(r.fx.smoke.thrown, id).toBeGreaterThan(100);
       // (its engine heard to be doing it; an electric one's a long way from its most)
       expect(r.car.engine.rpm / r.car.spec.rpm, id).toBeGreaterThan(id === "hummer-ev" ? 0.25 : 0.45);
       r.go(2, wish(1, 0));
@@ -82,8 +82,8 @@ describe("the car", () => {
   }, 30_000);
 
   it("its smoke starts outside the body: in the arches past the wings, or low under the car", async () => {
-    const r = await burn("m4"), s = r.car.spec, seen: number[][] = [], puff = r.fx.dust.puff.bind(r.fx.dust);
-    r.fx.dust.puff = (...a) => { seen.push([a[1], a[2], a[3]]); puff(...a); };
+    const r = await burn("m4"), s = r.car.spec, seen: number[][] = [], puff = r.fx.smoke.puff.bind(r.fx.smoke);
+    r.fx.smoke.puff = (...a) => { seen.push([a[0], a[1], a[2]]); puff(...a); };
     r.go(3, wish(1, 1));
     const { x, z } = r.at();
     expect(seen.length).toBeGreaterThan(100);
