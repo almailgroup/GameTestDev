@@ -133,6 +133,41 @@ void hang() {
   hungFace = round_ * aFace.x + out_ * aFace.y + down_ * aFace.z;
 }
 `;
+/**
+ * A face that moves (A1's aMime, D's FaceState): lids that shut, a jaw that opens, the corners of a mouth, eyeballs
+ * that turn, each a turn or a shift of the resting points before the bones have them. Only in the close-up shader.
+ */
+const MIME = /* glsl */ `
+attribute vec4 aMime;
+uniform vec3 uMimeEyes[2];
+uniform vec2 uMimeHinge;
+uniform vec4 uFace;
+uniform vec2 uGaze;
+// (about a line across the face through 'about', y and z: more than 0 turns what's in front down)
+void nod(inout vec3 p, inout vec3 n, vec2 about, float a) {
+  float c = cos(a), s = sin(a);
+  vec2 d = p.yz - about;
+  p.yz = about + vec2(d.x * c - d.y * s, d.x * s + d.y * c);
+  n.yz = vec2(n.y * c - n.z * s, n.y * s + n.z * c);
+}
+void mime(inout vec3 p, inout vec3 n) {
+  // (uFace.w: this body's points say how they move; without, the fourth number reads 1 on every point)
+  if (uFace.w < 0.5 || aMime == vec4(0.0)) return;
+  vec3 eye = p.x > 0.0 ? uMimeEyes[0] : uMimeEyes[1];
+  if (aMime.w > 0.5) {
+    // an eyeball: to where they look, up and to their left
+    nod(p, n, eye.yz, -uGaze.y);
+    float c = cos(uGaze.x), s = sin(uGaze.x);
+    vec2 d = p.xz - eye.xz;
+    p.xz = eye.xz + vec2(d.x * c + d.y * s, d.y * c - d.x * s);
+    n.xz = vec2(n.x * c + n.z * s, n.z * c - n.x * s);
+    return;
+  }
+  nod(p, n, eye.yz, aMime.x * 1.2 * uFace.x);
+  nod(p, n, uMimeHinge, aMime.y * 0.5 * uFace.y);
+  p += vec3(sign(p.x) * 0.62, 0.62, -0.48) * (aMime.z * 0.012 * uFace.z);
+}
+`;
 const NET_FACE = /* glsl */ `#include <skinnormal_vertex>
 hang();
 if (hung > 0.0) objectNormal = mix(normalize(objectNormal), normalize(hungFace), hung);`;
@@ -197,6 +232,8 @@ const BUMPS = /* glsl */ `{
   float edge = 1.0 - saturate( dot( normal, eye ) );
   clothRim = hairy > 0.0 ? 0.0 : vFabric.y * edge * edge * edge;
   hairWay = normalize( tbn[ 1 ] );
+  // (short hairs on a shell run the way hair falls, the same all over a head: by its picture they'd turn at every triangle, and the shine with them)
+  if ( vWeave.y > 3.5 ) hairWay = normalize( nonPerturbedNormal * dot( viewMatrix[ 1 ].xyz, nonPerturbedNormal ) - viewMatrix[ 1 ].xyz + hairWay * 0.2 );
   skinFace = nonPerturbedNormal;
 }`;
 
@@ -380,7 +417,7 @@ ${near ? "uniform vec3 uIris2;" : ""}
 uniform vec3 uSclera;
 uniform vec3 uBrow;
 uniform float uDust;
-uniform vec2 uLens;
+${near ? "uniform vec2 uLens;" : ""}
 uniform vec4 uTiles;
 uniform vec4 uFaceTile;
 uniform vec4 uGrow;
@@ -548,7 +585,7 @@ if (abs(vKind.x - 2.0) < 0.5 || vKind.x > 13.5) {
   float far = length(e), front = smoothstep(0.52, 0.38, far);
   float shade = smoothstep(-0.56, 0.06, e.y) * (1.0 - 0.45 * smoothstep(0.30, 0.95, abs(e.x))) * (1.0 - 0.35 * smoothstep(0.30, 0.60, e.y));
   // the iris: their own colour, another round the pupil, darker in a ring at its edge${near ? ", fibres running out from the middle" : ""}
-  vec3 iris = ${near ? "mix(uIris2, uIris.rgb, smoothstep(0.15, 0.30, far))" : "uIris.rgb"} * (1.0 - 0.7 * uIris.a * smoothstep(0.30, 0.42, far));
+  vec3 iris = ${near ? "mix(uIris2, uIris.rgb, smoothstep(0.15, 0.30, far)) * (1.0 - 0.7 * uIris.a * smoothstep(0.30, 0.42, far))" : "uIris.rgb"};
 ${near ? "  { float round_ = atan(e.y, e.x); iris *= 0.82 + 0.36 * smoothstep(0.14, 0.26, far) * (0.5 + 0.5 * sin(round_ * 29.0 + 2.0 * sin(round_ * 7.0))); }" : ""}
   // (the whites aren't white: greyer, and warmer and darker into the corners)
   vec3 white = uSclera * mix(vec3(1.0), vec3(0.86, 0.74, 0.66), smoothstep(0.45, 1.0, abs(e.x)));
@@ -560,8 +597,8 @@ ${near ? "  { float round_ = atan(e.y, e.x); iris *= 0.82 + 0.36 * smoothstep(0.
   float k = mark;
   if (vKind.y > 6.5 && vKind.y < 7.5) k = shemagh(mark, vKind.w, clothAt * vWeave.x * 2e-5);
   else if (vKind.y > 0.5) k = max(k, weave(vKind.y, vKind.w, clothAt * vWeave.x * 2e-5));
-  // (a lens: darker at the top, where its second colour is, by where it is on the frame)
-  if (abs(vKind.x - 12.0) < 0.5) k = smoothstep(uLens.x, uLens.y, vRest.y);
+${near ? `  // (a lens: darker at the top, where its second colour is, by where it is on the frame)
+  if (abs(vKind.x - 12.0) < 0.5) k = smoothstep(uLens.x, uLens.y, vRest.y);` : ""}
   diffuseColor.rgb = pic.rgb * mix(vTintA.rgb, vTintB.rgb, k);
 }
 if (vKind.x > 0.5 && vKind.x < 1.5) {
@@ -678,12 +715,13 @@ const CLOUDS_EVERY = 200;
 export function personShader(vertex: string, fragment: string, near: boolean, merged = false): { vertex: string; fragment: string } {
   return {
     vertex: vertex
-      .replace("#include <common>", `#include <common>\n${inside(VERTEX_HEAD)}${NET}`)
+      .replace("#include <common>", `#include <common>\n${inside(VERTEX_HEAD)}${NET}${near ? MIME : ""}`)
       .replace("varying vec3 vViewPosition;", "centroid varying vec3 vViewPosition;")
       .replace("#include <uv_pars_vertex>", inside(THREE.ShaderChunk.uv_pars_vertex))
       .replace("#include <normal_pars_vertex>", inside(THREE.ShaderChunk.normal_pars_vertex))
-      .replace("#include <skinnormal_vertex>", NET_FACE)
+      .replace("#include <skinnormal_vertex>", near ? `vec3 mimed = position;\nmime(mimed, objectNormal);\n${NET_FACE}` : NET_FACE)
       .replace("#include <begin_vertex>", /* glsl */ `#include <begin_vertex>
+${near ? "transformed = mimed;" : ""}
 int slot = int(aMeta.x + 0.5);
 // (with the colours: how much of the sky a point sees, less in a crease; and how thin skin is there, or how deep a crease in cloth)
 vTintA = vec4(uTint[slot], 1.0);
@@ -745,7 +783,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>; uFabric: U<THREE.Vector4[]>; uYarn: U<THREE.Vector2[]>;
     uMask: U<THREE.Texture>; uClose: U<THREE.Texture>; uSkin: U<THREE.Texture>; uSkinBumps: U<THREE.Texture>; uSkinIs: U<THREE.Vector2>; uEye: U<THREE.Vector4>; uRobe: U<THREE.Texture>; uRobeIs: U<THREE.Vector4>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uGrey: U<THREE.Vector4>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
     uLegs: U<THREE.Vector4>; uHips: U<number>; uBrows: U<number>; uMiddle: U<number>; uSea: U<number>; uEyes: U<THREE.Vector3>; uNeck: U<THREE.Vector3>; uSun: U<number>;
-    uGloss: U<THREE.Vector4[]>; uSkinRound: U<THREE.Vector3>; uBlood: U<THREE.Vector4>; uIris: U<THREE.Vector4>; uIris2: U<THREE.Color>; uSclera: U<THREE.Color>; uBrow: U<THREE.Color>; uDust: U<number>; uLens: U<THREE.Vector2>;
+    uMimeEyes: U<THREE.Vector3[]>; uMimeHinge: U<THREE.Vector2>; uFace: U<THREE.Vector4>; uGaze: U<THREE.Vector2>; uGloss: U<THREE.Vector4[]>; uSkinRound: U<THREE.Vector3>; uBlood: U<THREE.Vector4>; uIris: U<THREE.Vector4>; uIris2: U<THREE.Color>; uSclera: U<THREE.Color>; uBrow: U<THREE.Color>; uDust: U<number>; uLens: U<THREE.Vector2>;
   } & Hanging;
   private own: THREE.MeshDepthMaterial | null = null;
   private readonly tiles: PeopleKit["header"]["tiles"];
@@ -759,6 +797,8 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
   private readonly merged: boolean;
   private readonly blooded: boolean;
   private nearAt = 0;
+  /** their face can move: what its moves turn about is known */
+  private about = false;
   private cloudsAt = -1e9;
 
   constructor(private readonly kit: PeopleKit) {
@@ -796,6 +836,10 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       uEyes: { value: new THREE.Vector3() },
       uNeck: { value: new THREE.Vector3() },
       uSun: { value: 1 },
+      uMimeEyes: { value: [new THREE.Vector3(), new THREE.Vector3()] },
+      uMimeHinge: { value: new THREE.Vector2() },
+      uFace: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uGaze: { value: new THREE.Vector2() },
       uGloss: { value: SLOTS.map(() => new THREE.Vector4()) },
       uSkinRound: { value: new THREE.Vector3(0.32, 0.13, 0.07) },
       uBlood: { value: new THREE.Vector4(1, 1, 1, 0) },
@@ -828,6 +872,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     const now = performance.now(), e = object.matrixWorld.elements, cam = camera as THREE.PerspectiveCamera;
     if (now - this.cloudsAt > CLOUDS_EVERY) { this.cloudsAt = now; this.u.uSun.value = cloudShadeAt(e[12]!, e[14]!); }
     if (this.shaded !== (geometry.attributes.aShade !== undefined)) { this.shaded = !this.shaded; this.kind(this.near, this.cards); }
+    this.u.uFace.value.w = this.about && geometry.attributes.aMime !== undefined ? 1 : 0;
     if (this.cards) {
       // (strands' edges by samples, where what they're drawn into has several a pixel)
       const into = renderer.getRenderTarget();
@@ -893,6 +938,24 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     if (!head) { this.u.uEyes.value.z = 0; return; }
     this.u.uEyes.value.set(head.first - 0.5, head.last + 0.5, 1);
     this.u.uNeck.value.copy(head.rest);
+  }
+
+  /**
+   * What this face's moves turn about (build.ts mimeOf(kit, figure): the eyes' middles, the jaw's hinge), when they're
+   * dressed; null: it can't move.
+   */
+  mime(about: { eyes: [THREE.Vector3, THREE.Vector3]; hinge: [number, number] } | null): void {
+    this.about = !!about;
+    if (!about) return;
+    this.u.uMimeEyes.value[0]!.copy(about.eyes[0]);
+    this.u.uMimeEyes.value[1]!.copy(about.eyes[1]);
+    this.u.uMimeHinge.value.set(about.hinge[0], about.hinge[1]);
+  }
+
+  /** How their face is just now (D's FaceState, each frame they're near): lids 0 open … 1 shut, jaw 0 … 1, smile 0 … 1, the eyes' turn in radians (+ to their left, + up). */
+  face(f: { blink: number; jaw: number; smile: number; gazeX: number; gazeY: number }): void {
+    this.u.uFace.value.set(f.blink, f.jaw, f.smile, this.u.uFace.value.w);
+    this.u.uGaze.value.set(f.gazeX, f.gazeY);
   }
 
   /** The sea they're in, by its level (m; null: on land). */

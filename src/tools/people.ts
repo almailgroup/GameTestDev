@@ -4,6 +4,7 @@ import "../world/env/fog3d";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Character } from "../engine/character/Character";
 import { PersonMaterial } from "../engine/character/people/material";
+import { mimeOf } from "../engine/character/people/build";
 import { contactShade } from "../playground/crowd/ContactShade";
 import { loadCharacters } from "../engine/character/assets";
 import { Bearing, covered, habitOf, PLAIN } from "../engine/animation/Bearing";
@@ -36,6 +37,7 @@ import { lit } from "../world/env/shared";
  *   &lod=0|1|2                     a level of detail (else by distance)
  *   &phone=1                       as a phone draws them: never with the close-up shader (with &lod=1, its finest level of detail)
  *   &feet=0                        without the shade under their feet
+ *   &face=blink,jaw,smile,gazeX,gazeY   their faces moved: lids 0 … 1 shut, jaw 0 … 1 open, smile 0 … 1, eyes turned (radians: + their left, + up)
  *   &az=30&el=8&dist=4&look=1.5    the camera: round, up, how far, what height it looks at (dist 0: fits them all)
  *   &sheet=6                       everyone's portrait instead, six in a row: each looked at by themselves, near (with az, el, dist
  *                                  and look as above; look 0: at the eyes)
@@ -136,6 +138,13 @@ const people = asked.map((p, i) => {
   const clip = q.get("clip") ?? "M_Relaxed_Stand_Idle_Loop", len = c.clipLength(clip) || 1;
   c.playAt(clip, (q.get("strip") ? i / asked.length : num("t", 0.1)) * len, 0);
   c.update(0.001);
+  // (a face that moves: what Character will do each frame from D's FaceState, here from the address)
+  const fig = p.look.wear?.figure, paint = (c as unknown as { person?: { paint: PersonMaterial } }).person?.paint;
+  if (fig && paint && q.get("face")) {
+    const [blink = 0, jaw = 0, smile = 0, gazeX = 0, gazeY = 0] = q.get("face")!.split(",").map(Number);
+    paint.mime(mimeOf(assets.people!.kit, { sex: p.sex === "female" ? "f" : "m", ways: fig.ways }));
+    paint.face({ blink, jaw, smile, gazeX, gazeY });
+  }
   scene.add(c.root);
   return c;
 });

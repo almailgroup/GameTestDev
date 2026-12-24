@@ -3,7 +3,8 @@ import * as THREE from "three";
 // (first, as the game has it: the haze and the street lamps' light go into three.js's own shaders)
 import "../src/world/env/fog3d";
 import { ENV } from "../src/world/env/shared";
-import { cloudShadeAt, FAR_OFF, personShader, PersonMaterial } from "../src/engine/character/people/material";
+import { cloudShadeAt, FAR_OFF, PATTERN, personShader, PersonMaterial, SLOT } from "../src/engine/character/people/material";
+import { FABRICS } from "../src/engine/character/people/fabric";
 import { hairTile, poreTile, strandTile } from "../src/engine/character/people/skin";
 
 /** a shader as it's compiled, less its comments and blank space: every `#include` put in */
@@ -95,6 +96,97 @@ describe("the people's two shaders", () => {
     a.kind(false, true);
     a.kind(true, true);
     expect(Object.keys(a.defines!)).toEqual(Object.keys(b.defines!));
+  });
+});
+
+describe("what a person's paint tells the shader", () => {
+  const kit = (extra: object = {}) => ({ header: { bones: ["pelvis", "thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r"], tiles: { face_m0: [0, 0, 1, 1], masks_m: [0, 0, 1, 1], second_m: [0, 0, 1, 1] }, neutral: 0.5, ...extra }, textures: { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture(), skin: new THREE.Texture() } });
+  const plain = { slots: { skin: { colour: "#8a5a3c", rough: 0.6 }, hair: { colour: "#1a1410", rough: 0.8 }, top: { colour: "#ffffff", rough: 0.8, cloth: "poplin" as const } }, hair: "#1a1410", brows: 1, scalp: 0, beard: 0.5, tache: 0.5 };
+  const uniforms = (m: PersonMaterial) => (m as unknown as { u: Record<string, { value: any }> }).u;
+
+  test("the slots and patterns the other packages name are there, each with its own number", () => {
+    // (A1 writes these numbers into every point's aMeta.x; C asks `name in PATTERN` before it uses one)
+    expect(SLOT).toMatchObject({ sole: 10, detail: 11, lens: 12, carry: 13, beard: 14 });
+    expect(new Set(Object.values(SLOT)).size).toBe(Object.keys(SLOT).length);
+    for (const n of ["pinstripe", "microcheck", "melange", "block", "chest"]) expect(n in PATTERN).toBe(true);
+    expect(new Set(Object.values(PATTERN)).size).toBe(Object.keys(PATTERN).length);
+  });
+
+  test("a dishdasha's poplin has a lustre, an abaya's crepe a wider one, wool none; and firm cloth lets less light round its folds", () => {
+    expect(FABRICS.poplin.sheen).toBeGreaterThan(0.05);
+    expect(FABRICS.crepe.sheen).toBeGreaterThan(FABRICS.poplin.sheen);
+    expect(FABRICS.crepe.wide).toBeGreaterThan(FABRICS.poplin.wide);
+    expect(FABRICS.wool.sheen).toBe(0);
+    expect(FABRICS.none.sheen).toBe(0);
+    expect(FABRICS.poplin.soft).toBeLessThanOrEqual(0.1);
+    for (const f of Object.values(FABRICS)) { expect(f.sheen).toBeLessThanOrEqual(0.4); expect(f.wide).toBeGreaterThan(0); expect(f.wide).toBeLessThanOrEqual(1); }
+  });
+
+  test("with nothing new asked for, people are as they were: brown eyes, no dust, no metal, a beard the hair's colour", () => {
+    const m = new PersonMaterial(kit() as never), u = uniforms(m);
+    m.dress(plain as never, "m", 0, false);
+    expect(u.uDust!.value).toBe(0);
+    expect(u.uGloss!.value[SLOT.top].x).toBe(FABRICS.poplin.sheen);
+    expect(u.uGloss!.value[SLOT.top].y).toBeCloseTo(1 / FABRICS.poplin.wide, 5);
+    for (const g of u.uGloss!.value) expect(g.z).toBe(0);
+    expect(u.uGloss!.value[SLOT.skin].x).toBe(0);
+    // (the beard's cards, and the painted one: the hair's own colour, none of it grey)
+    expect(u.uTint!.value[SLOT.beard].getHex()).toBe(u.uTint!.value[SLOT.hair].getHex());
+    expect(u.uTint2!.value[SLOT.hair].r).toBe(0);
+    expect(u.uGrey!.value.w).toBe(0);
+    expect(u.uBrow!.value.getHexString()).toBe("1a1410");
+    // (blood shows by the picture's fourth number: less in dark skin)
+    expect(u.uBlood!.value.w).toBeGreaterThan(0.2);
+    expect(u.uBlood!.value.w).toBeLessThan(0.5);
+    // (soles are the shoes' until they're given their own)
+    m.dress({ ...plain, slots: { ...plain.slots, shoe: { colour: "#402010", rough: 0.5 } } } as never, "m", 0, false);
+    expect(u.uTint!.value[SLOT.sole].getHex()).toBe(u.uTint!.value[SLOT.shoe].getHex());
+  });
+
+  test("and what C passes for one person reaches the shader: tone, blood, eyes, grey, dust, metal", () => {
+    const m = new PersonMaterial(kit() as never), u = uniforms(m);
+    const dark = { ...plain, melanin: 0.95, undertone: -0.5 }, light = { ...plain, melanin: 0.05, undertone: 0.6 };
+    m.dress(dark as never, "m", 0, false);
+    const round = u.uSkinRound!.value.clone();
+    m.dress(light as never, "m", 0, false);
+    // (light spreads further in light skin, and redder in pink skin than in golden)
+    expect(u.uSkinRound!.value.x).toBeGreaterThan(round.x * 1.5);
+    m.dress({ ...plain, iris: "#5a7a8c", iris2: "#8a6a30", limbal: 0.9, sclera: "#c8c0b0", brow: "#302010", beardHair: "#703018", greyHair: "#c0c0c0", grey: 0.3, beardGrey: 0.7, dust: 0.6, flush: 0.8, blood: "#a03030",
+      slots: { ...plain.slots, detail: { colour: "#c0a040", rough: 0.3, metal: 1 }, lens: { colour: "#101010", second: "#403020", rough: 0.05 } } } as never, "m", 0, false);
+    expect(u.uIris!.value.w).toBe(0.9);
+    expect(u.uIris2!.value.getHexString()).toBe("8a6a30");
+    expect(u.uSclera!.value.getHexString()).toBe("c8c0b0");
+    expect(u.uBrow!.value.getHexString()).toBe("302010");
+    expect(u.uDust!.value).toBe(0.6);
+    expect(u.uBlood!.value.w).toBe(0.8);
+    expect(u.uGloss!.value[SLOT.detail].z).toBe(1);
+    expect(u.uTint2!.value[SLOT.hair].r).toBeCloseTo(0.3, 5);
+    expect(u.uTint2!.value[SLOT.beard].r).toBeCloseTo(0.7, 5);
+    expect(u.uGrey!.value.w).toBeCloseTo(0.3, 5);
+    expect(u.uTint!.value[SLOT.beard].getHex()).not.toBe(u.uTint!.value[SLOT.hair].getHex());
+    expect(u.uCloth!.value[SLOT.lens].y).toBe(0.05);
+  });
+
+  test("a kit without the redness in its skin picture shows no blood, and a face can move only once it's told what about", () => {
+    const m = new PersonMaterial(kit({ redness: false }) as never), u = uniforms(m);
+    m.dress(plain as never, "m", 0, false);
+    expect(u.uBlood!.value.w).toBe(0);
+    m.face({ blink: 1, jaw: 0.4, smile: 0.2, gazeX: 0.1, gazeY: -0.1 });
+    expect(u.uFace!.value.toArray()).toEqual([1, 0.4, 0.2, 0]);
+    expect(u.uGaze!.value.toArray()).toEqual([0.1, -0.1]);
+    const about = { eyes: [new THREE.Vector3(0.03, 1.6, 0.08), new THREE.Vector3(-0.03, 1.6, 0.08)] as [THREE.Vector3, THREE.Vector3], hinge: [1.55, 0.01] as [number, number] };
+    m.mime(about);
+    expect(u.uMimeEyes!.value[1].x).toBe(-0.03);
+    expect(u.uMimeHinge!.value.toArray()).toEqual([1.55, 0.01]);
+  });
+
+  test("only the close-up shader has the lustre, metal, thin skin, a lens's grade and a face's moves", () => {
+    const lib = THREE.ShaderLib.standard, far = personShader(lib.vertexShader, lib.fragmentShader, false), near = personShader(lib.vertexShader, lib.fragmentShader, true);
+    for (const word of ["uGloss", "skinThin", "uLens", "uIris2", "lampSide"]) { expect(far.fragment.includes(word)).toBe(false); expect(near.fragment.includes(word)).toBe(true); }
+    for (const word of ["aMime", "uFace", "uGaze"]) { expect(far.vertex.includes(word)).toBe(false); expect(near.vertex.includes(word)).toBe(true); }
+    // (and both shade by how much sky a point sees, show blood and dust, and have every person's own eyes)
+    for (const word of ["shadeOpen", "uBlood", "uDust", "uIris", "uSclera", "uBrow"]) expect(far.fragment.includes(word)).toBe(true);
+    expect(far.fragment.includes("float metalnessFactor = 0.0;")).toBe(true);
   });
 });
 
