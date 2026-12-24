@@ -38,6 +38,10 @@ Sand: "Bright Desert Sand", Quixel Megascans.
 The sea's ripples, foam and light: textures from "ShoreLine – Stylized Water for URP" by HardArtcore.
 
 The number plates' lettering: Noto Naskh Arabic (© The Noto Project Authors) and Liberation Sans (© Red Hat, Inc.), SIL Open Font License 1.1.` },
+  { title: "The Earth as the game opens", text: `
+["Earth"](https://sketchfab.com/3d-models/earth-5f9c35be31a047928eace8b415a8ee3a) by [AirStudios](https://sketchfab.com/sebbe613), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: its pictures made smaller and the sea's colour deepened, drawn by the game's own shader.
+
+Nearer Kuwait: [Sentinel-2 cloudless 2016](https://cloudless.eox.at) by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: colours matched to the globe's.` },
   { title: "The picture", text: `
 FSR 1: [AMD FidelityFX Super Resolution 1.0](https://github.com/GPUOpen-Effects/FidelityFX-FSR), © 2021 Advanced Micro Devices, Inc., MIT. Changed: rewritten for WebGL.
 

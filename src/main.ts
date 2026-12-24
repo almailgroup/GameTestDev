@@ -2,6 +2,8 @@ import * as THREE from "three";
 // (first: the haze's shader chunks, in before any material's made)
 import "./world/env/fog3d";
 import "./styles.css";
+import { Arrival } from "./intro/arrival";
+import { opening } from "./intro/opening";
 import { loadCharacters } from "./engine/character/assets";
 import type { Threat } from "./engine/animation/Awareness";
 import type { GroundProbe } from "./engine/animation/FootIK";
@@ -98,10 +100,9 @@ const app = document.getElementById("app")!;
 const stage = document.createElement("div");
 stage.className = "stage";
 app.append(stage);
-const status = document.createElement("div");
-status.className = "loading";
+// (the Earth's over it all till the game's ready: intro/opening.ts)
+const status = opening.status;
 status.textContent = "Loading Nation 965…";
-stage.append(status);
 
 // a phone or tablet gets a lighter picture and the on-screen controls (?mobile=1 or 0 forces either)
 // (two starts running that never got to playing: the player's own picture is left out of this one)
@@ -188,12 +189,13 @@ new ResizeObserver(fit).observe(stage);
 async function start(): Promise<void> {
   // (the screen's refresh, timed over a few blank frames while nothing else runs: 120 on a fast phone)
   scaler.target = await measureRefresh();
+  opening.turn();
   // real-size Kuwait, streamed: what opens by default, built round the same sky and renderer.
   // The older quarter-size map is still there with ?world=small.
   // (players may ask for it too, so its option isn't a developer's)
   if (new URLSearchParams(location.search).get("world") !== "small") {
     const { startReal } = await import("./world/real/game");
-    return startReal({ app, stage, status, renderer, scene, camera, env, quality, scaler, pipeline, sight, graphics, onLook });
+    return startReal({ app, stage, status, opening, renderer, scene, camera, env, quality, scaler, pipeline, sight, graphics, onLook });
   }
   // (the small map's haze lies lower: its heights are less than life)
   env.hazeScale = 0.5;
@@ -595,7 +597,8 @@ async function start(): Promise<void> {
   /** where you last stood, to put you back if you fall out of the world (anything this far down is) */
   const WORLD_FLOOR = Math.min(kuwait?.info.sea ?? 0, cityGround?.info.sea ?? 0) - 80;
   const safe = { at: home.at.clone(), heading: home.heading };
-  void sight.settled().then(() => status.remove());
+  // (its heights aren't life's: no way down from space here, the Earth just fades)
+  void new Arrival(opening, sight, stage, true).begin();
 
   const viewFrustum = new THREE.Frustum(), viewMatrix = new THREE.Matrix4();
   let peopleInView = 0;
@@ -839,6 +842,5 @@ async function start(): Promise<void> {
 
 start().catch(err => {
   console.error(err);
-  status.textContent = `Couldn't start: ${(err as Error).message}`;
-  if (!status.isConnected) stage.append(status);
+  opening.trouble(`Couldn't start: ${(err as Error).message}`);
 });

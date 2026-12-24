@@ -394,6 +394,19 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   (`src/world/real/infra/parts.ts`). The Nuwaiseeb border post's canopies are where OSM maps them.
   - **Before release:** covered by the same "© OpenStreetMap contributors" credit.
 
+## The Earth as the game opens (`public/assets/earth/`)
+
+- **`day.webp`, `day-first.webp`, `clouds.webp`, `night.webp`:** the three pictures of **"Earth" by AirStudios**
+  (https://sketchfab.com/3d-models/earth-5f9c35be31a047928eace8b415a8ee3a), licence **CC BY 4.0**, given by the
+  project's owner as `earth.glb` (64 MB, not committed). Changed: turned the right way up, made smaller (8192 to 4096
+  and 2048 pixels), the sea's one flat blue deepened, the night's lights kept without its land. Its ball itself isn't
+  shipped: the opening's shader draws a perfectly round one (`src/intro/earth.ts`).
+- **`near1.webp`, `near2.webp`, `near3.webp`:** the Gulf, Kuwait and Kuwait City from **Sentinel-2 cloudless 2016** by
+  EOX IT Services GmbH (https://cloudless.eox.at), "Contains modified Copernicus Sentinel data 2016 & 2017", licence
+  **CC BY 4.0** (the 2016 and 2017 mosaics are; the later ones are non-commercial: don't use those). Changed: its
+  colours matched to the globe's.
+- Built by `tools/build-earth.py` (numpy and Pillow). Both are credited on the game's credits page.
+
 ## Sand texture (`public/assets/textures/sand/`)
 
 - **What:** `sand-color.jpg` and `sand-normal.jpg`, from Quixel Megascans' "Bright Desert Sand"

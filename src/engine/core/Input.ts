@@ -510,6 +510,14 @@ export class Input {
     return out;
   }
 
+  /** What's just been pressed is let go by, as if it hadn't been (while the game isn't yet the player's). */
+  hush(): void {
+    this.pressed.clear();
+    this.shifted.clear();
+    this.was = [...this.held];
+    this.punches = 0;
+  }
+
   /** Forget this frame's presses (call at the end of the frame). */
   endFrame(): void {
     this.pressed.clear();

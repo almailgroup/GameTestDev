@@ -90,6 +90,8 @@ import { airNow } from "../env/airNow";
 import { ENV } from "../env/shared";
 import { trimServiceRoads } from "./siteStreets";
 import { drawSitesMini, KIND_COLOUR, realMapScreen, type MapPlace } from "./realMap";
+import { Arrival } from "../../intro/arrival";
+import type { Opening } from "../../intro/opening";
 import { withheld } from "../kuwait/mapPad";
 import { areaName, buildPlaceNames, landmarkNames, loadMapData } from "./places";
 import { FlyLabels } from "../../playground/ui/FlyLabels";
@@ -111,6 +113,8 @@ export interface Shared {
   app: HTMLElement;
   stage: HTMLElement;
   status: HTMLElement;
+  /** the Earth in front of it all till the game's ready */
+  opening: Opening;
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -167,7 +171,7 @@ function nearestRoad(tiles: Iterable<RealTile>, x: number, z: number, within = 2
 }
 
 export async function startReal(s: Shared): Promise<void> {
-  const { app, stage, status, renderer, scene, camera, env, quality, scaler, pipeline, sight, graphics, onLook } = s;
+  const { app, stage, status, opening, renderer, scene, camera, env, quality, scaler, pipeline, sight, graphics, onLook } = s;
   const [assets, world, mapData] = await Promise.all([loadCharacters(), PhysicsWorld.create(), loadMapData()]);
   const settings = load();
   world.setGravity(settings.gravity);
@@ -587,7 +591,9 @@ export async function startReal(s: Shared): Promise<void> {
 
   const WORLD_FLOOR = -80;
   const safe = { at: home.at.clone(), heading: home.heading };
-  void sight.settled().then(() => status.remove());
+  // (down from space onto you, once it's all ready to be seen)
+  const arrival = new Arrival(opening, sight, stage);
+  void arrival.begin();
   const timer = new THREE.Timer();
   let acc = 0, frames = 0, fpsTime = 0, fps = 60, physicsMs = 0;
   const _focus = new THREE.Vector3(), _ahead = new THREE.Vector3(), _barge = new THREE.Vector3();
@@ -605,6 +611,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (the first frame's own time may lie a little before the timer was made)
     const real = Math.max(0, timer.getDelta()), raw = Math.min(snapStep(real, scaler.target), 0.1);
     input.poll();
+    if (arrival.busy) input.hush();
     acts.early(raw);
     const menuWas = hover.active || phone.out || !!mapScreen?.open;
     if (!phone.out && !acts.menu.open && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) { if (mapScreen?.open) mapScreen.toggle(); toggleHover(); }
@@ -647,7 +654,7 @@ export async function startReal(s: Shared): Promise<void> {
     if (pad("RS") && !drive.driving) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
     const ctl = input.read(raw);
-    if (mapScreen?.open) withheld(ctl);
+    if (mapScreen?.open || arrival.busy) withheld(ctl);
     if (photoOn) {
       acts.photo.update(raw, ctl);
       if (!drive.driving) player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
@@ -678,7 +685,7 @@ export async function startReal(s: Shared): Promise<void> {
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, world3d && options.get("gameplay.miniMap"));
     }
     touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, action: byDoor ? rooms!.prompt : null, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn });
-    if (!mapScreen?.open) scaler.update(real);
+    if (!mapScreen?.open && !arrival.busy) scaler.update(real);
 
     // the world streams round where you are (the car you drive, the hover camera, a teleport's
     // destination), and keeps the physics' ground under you and every moving vehicle
@@ -762,7 +769,9 @@ export async function startReal(s: Shared): Promise<void> {
     sound.indoors += ((rooms?.inside && !hovering ? 1 : 0) - sound.indoors) * Math.min(1, raw * 4);
     if (hovering) hover.apply(camera);
     acts.photo.apply(camera);
-    const alt = hovering ? Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z)) : 0;
+    arrival.pose(camera, p, player.params.height / 100);
+    const aloft = hovering || arrival.aloft;
+    const alt = aloft ? Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z)) : 0;
     // (behind a car nothing comes closer to it than half a metre, so what it can't see begins further out: near four times the depth to tell far things apart by)
     const near = THREE.MathUtils.clamp(alt * 0.02, drive.driving && camera.position.distanceToSquared(p) > 4 ? 0.3 : nearBase, 10);
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
@@ -812,9 +821,9 @@ export async function startReal(s: Shared): Promise<void> {
     Kit.sendSigns(renderer);
     phone.drawViewfinder(renderer, scene);
     // (under the map there's nothing to see: the game isn't drawn)
-    if (!mapScreen?.open) {
+    if (!mapScreen?.open && !arrival.hidden) {
       env.render(real);
-      lens.update({ dt: raw, camera, drive, traffic, heat: ENV.heat.value, night: ENV.night.value, photo: acts.photoOn ? acts.photo.blur : null, away: hovering });
+      lens.update({ dt: raw, camera, drive, traffic, heat: ENV.heat.value, night: ENV.night.value, photo: acts.photoOn ? acts.photo.blur : null, away: aloft });
       pipeline.render(scene, camera);
     }
     acts.photo.afterRender();
