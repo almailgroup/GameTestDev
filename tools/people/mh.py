@@ -3,7 +3,7 @@
 Everything is in MakeHuman's own space: decimetres, y up, z forward (the face looks to +z), +x is the
 person's left. The arms hang down and out (an "A" pose).
 """
-import gzip, json, os, re, functools
+import glob, gzip, json, os, re, functools
 import numpy as np
 
 
@@ -126,12 +126,41 @@ def rig_weights(base, name="game_engine"):
     return out
 
 
+def _kind(text):
+    """CC0 or CC BY, however it's spelled; None: anything else (share-alike, non-commercial, AGPL ...)"""
+    t = re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+    if re.search(r"\b(cc ?0|creative commons zero|public domain)\b", t):
+        return "CC0"
+    return "CC BY" if re.fullmatch(r"(cc|creative commons) (by|attribution)( \d( \d)?)?( international| unported)?", t) else None
+
+
+def licence(path):
+    """What a piece of a MakeHuman pack may be used under: (CC0 or CC BY, who made it, where it's from). It is said in
+    the pack's list, and often again in the piece's own files, and they don't always agree: a piece is only used if every
+    one of them allows it, and under the strictest"""
+    name, pack = os.path.basename(os.path.dirname(path)), os.path.dirname(os.path.dirname(os.path.dirname(path)))
+    entry = {}
+    for f in glob.glob(os.path.join(pack, "packs", "*.json")):
+        entry = json.load(open(f)).get(name) or entry
+    said = {"the pack's list": entry.get("license", "nothing")}
+    for f in glob.glob(os.path.join(os.path.dirname(path), "*")):
+        if f.endswith((".mhclo", ".mhmat", ".obj", ".txt")):
+            head = open(f, encoding="utf-8", errors="replace").read(6000)
+            for i, m in enumerate(re.findall(r"(?im)^[#/\s]*licen[cs]e\s*[:=]?\s+(.+)$", head)):
+                said[f"{os.path.basename(f)} {i}"] = m.strip()
+    kinds = {k: _kind(v) for k, v in said.items()}
+    if not all(kinds.values()):
+        raise PermissionError(f"{name} can't be used: {', '.join(f'{k} says {said[k]!r}' for k in kinds if not kinds[k])}")
+    return "CC BY" if "CC BY" in kinds.values() else "CC0", entry.get("author", "?"), entry.get("source", "")
+
+
 class Clothes:
     """One piece of clothing (or hair, eyes ...): a mesh whose every point is tied to three points of the base."""
 
     def __init__(self, path):
         self.path = path
         self.dir = os.path.dirname(path)
+        self.licence, self.author, self.source = licence(path)
         self.scale = {}
         self.delete = []
         self.meta = {}
