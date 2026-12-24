@@ -174,6 +174,8 @@ describe("what a person's paint tells the shader", () => {
     expect(u.uTint2!.value[SLOT.hair].r).toBeCloseTo(0.3, 5);
     expect(u.uTint2!.value[SLOT.beard].r).toBeCloseTo(0.7, 5);
     expect(u.uGrey!.value.w).toBeCloseTo(0.3, 5);
+    // (the grey as it's given: scaled up as the cloths' tints are, grey hairs were white sparks in the sun)
+    expect(new THREE.Color(u.uGrey!.value.x, u.uGrey!.value.y, u.uGrey!.value.z).getHexString()).toBe("c0c0c0");
     expect(u.uTint!.value[SLOT.beard].getHex()).not.toBe(u.uTint!.value[SLOT.hair].getHex());
     expect(u.uCloth!.value[SLOT.lens].y).toBe(0.05);
   });
@@ -198,6 +200,21 @@ describe("what a person's paint tells the shader", () => {
     // (and both shade by how much sky a point sees, show blood and dust, and have every person's own eyes)
     for (const word of ["shadeOpen", "uBlood", "uDust", "uIris", "uSclera", "uBrow"]) expect(far.fragment.includes(word)).toBe(true);
     expect(far.fragment.includes("float metalnessFactor = 0.0;")).toBe(true);
+  });
+
+  test("grey hairs: whole strands close up, an even share where a strand is finer than a pixel, never a pixel here and there", () => {
+    const lib = THREE.ShaderLib.standard, far = personShader(lib.vertexShader, lib.fragmentShader, false), near = personShader(lib.vertexShader, lib.fragmentShader, true);
+    expect(far.fragment.includes("float grey = vTintB.r;")).toBe(true);
+    expect(near.fragment.includes("vTintB.r, smoothstep(0.00025, 0.0008, fwidth(vMapUv.x))")).toBe(true);
+    // (what sparkled: a grey chosen by the fraction of a strand's shade times seven, which changes within a pixel)
+    for (const s of [far, near]) expect(s.fragment.includes("fract(pic.a * 7.0")).toBe(false);
+    // the palest strands first, and as many of them as the share: the strand pictures' shades run evenly from
+    // about 0.3 to 0.95, so the shade above which a share of them lies is 0.9 - 0.65 x share
+    for (const tile of [hairTile(), strandTile()]) for (const share of [0.2, 0.5, 0.8]) {
+      let n = 0, all = 0;
+      for (let i = 3; i < tile.length; i += 4, all++) if (tile[i]! / 255 > 0.9 - 0.65 * share) n++;
+      expect(Math.abs(n / all - share)).toBeLessThan(0.12);
+    }
   });
 });
 

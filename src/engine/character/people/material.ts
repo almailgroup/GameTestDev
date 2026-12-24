@@ -582,9 +582,13 @@ if (abs(vKind.x - 2.0) < 0.5 || vKind.x > 13.5) {
 #endif
   // (darker down at the roots, and between the locks; never so dark that no light shapes it)
   hairy = vFabric.y;
-  // (grey hairs among the rest, one by one: the head's share of them, or the beard's)
-  float grey = vTintB.r > 0.0 ? smoothstep(1.0 - vTintB.r - 0.06, 1.0 - vTintB.r + 0.06, fract(pic.a * 7.0 + pic.b * 0.15)) : 0.0;
-  diffuseColor.rgb = max(mix(vTintA.rgb, uGrey.rgb, grey) * (0.35 + 1.45 * pic.a) * (0.55 + 0.45 * hairy * hairy), vec3(0.012));
+${near ? `  // grey hairs among the rest, the head's share of them or the beard's: the palest strands first, whole strands
+  // (not a pixel here and there: that sparkled), and from where a strand is finer than a pixel just the share,
+  // evenly: a head going grey is one grey from across a room
+  float grey = vTintB.r > 0.0 ? mix(smoothstep(-0.05, 0.05, pic.a - 0.9 + 0.65 * vTintB.r), vTintB.r, smoothstep(0.00025, 0.0008, fwidth(vMapUv.x))) : 0.0;` : `  // (the share of it that's grey, evenly: no hair is told from the next from here)
+  float grey = vTintB.r;`}
+  // (a grey hair is lit less unevenly along itself than a dark one, or the palest of them were white sparks)
+  diffuseColor.rgb = max(mix(vTintA.rgb, uGrey.rgb, grey) * (0.35 + 1.45 * pic.a - grey * (pic.a - 0.3)) * (0.55 + 0.45 * hairy * hairy), vec3(0.012));
   clothHollow = 0.25 + 0.75 * hairy;
   hairTone = pic.a;
   rough = 0.75;
@@ -1046,7 +1050,8 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     u.uHair.value.set(p.beardHair ?? p.hair).lerp(hue.set(p.greyHair ?? "#b9b6b0"), 0.85 * grey.beard);
     u.uBrow.value.set(p.brow ?? p.hair);
     u.uScalp.value.set(p.scalpColour ?? p.hair).lerp(hue, p.scalpColour ? 0 : 0.85 * grey.hair);
-    u.uGrey.value.set(hue.r * up, hue.g * up, hue.b * up, grey.hair);
+    // (as it's given: a grey hair's shade along itself is about one, where a dyed cloth's picture is `neutral`)
+    u.uGrey.value.set(hue.r, hue.g, hue.b, grey.hair);
     const l = new THREE.Color(p.lips ?? "#a05548");
     u.uLips.value.set(l.r, l.g, l.b, p.lips ? (p.lipsBy ?? 0.5) : 0);
     if (cards !== this.cards) this.kind(this.near, cards);
