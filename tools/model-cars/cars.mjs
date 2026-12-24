@@ -704,7 +704,7 @@ const TWEAKS = {
   // name on the driver's door
   "0937e2b405964856a1aac96f54861274": {
     // (cut very fine: see `fine` in build.mjs)
-    fine: true, lod: 60000,
+    fine: true, lod: 34000,
     drop: /polySurface(424|469|1496|207|20[89]|21\d|22\d|230)_|polySurface(1[789]|2[01])_Chrome_|polySurface(1183|1191|1462)_/,
     paints: [
       { match: /\|(Screens|Buttons)$/, rect: [0.025, 0.79, 0.465, 0.975], art: "map" },

@@ -462,9 +462,9 @@
         "near.steer": 4943,
         "near.wheel": 6233,
         "near.caliper": 1200,
-        "lod.body": 60054,
-        "mid.body": 9982,
-        "far.body": 3194,
+        "lod.body": 33641,
+        "mid.body": 9999,
+        "far.body": 3193,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
@@ -478,7 +478,7 @@
       "bytes": {
         "near": 2667124,
         "phone": 1741280,
-        "lods": 655068
+        "lods": 504652
       },
       "sourceTriangles": 1101024,
       "meta": {
