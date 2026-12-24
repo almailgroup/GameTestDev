@@ -5,7 +5,8 @@ import clips from "./clips.json";
  * time something in it is wanted, decoded one after another at a modest rate (so they take little
  * memory on a phone), and its clips started from here. clips.json says where in its file each is.
  */
-export interface Clip { at: number; secs: number; loop?: number; rpm?: number }
+/** `rpm`: an engine's revs in a loop; `meets`: how much it has in common with the one it's crossed with (0 … 1); `catch`: how long a starter turns before the engine takes, s */
+export interface Clip { at: number; secs: number; loop?: number; rpm?: number; meets?: number; catch?: number }
 export const CLIPS = clips as Record<string, Record<string, Clip>>;
 
 /** the beds are kept at this rate, Hz; the rest at the other */

@@ -398,19 +398,20 @@ export class Drive {
   }
 
   /** Getting in or out (animated) right now: "approach" walking up to the door, "in", "out", or null. */
-  private readonly hear: CarHeard = { id: 0, x: 0, z: 0, kind: "", kw: 0, nm: 0, on: false, rpm: 0, idle: 0, redline: 1, load: 0, door: 0 };
+  private readonly hear: CarHeard = { id: 0, name: "", x: 0, z: 0, kind: "", kw: 0, nm: 0, on: false, rpm: 0, idle: 0, redline: 1, load: 0, gear: 0, speed: 0, inside: false, door: 0 };
   /** what's heard of the car the player's in (null: in none) */
   private engineHeard(): CarHeard | null {
     const c = this.driven, h = this.hear;
     if (!c) return null;
     const r = c.kind.model.specs, e = c.live?.engine;
-    h.id = c.id; h.x = c.pos.x; h.z = c.pos.z;
+    h.id = c.id; h.name = c.kind.name; h.x = c.pos.x; h.z = c.pos.z;
     h.kind = r.engine; h.kw = r.kw; h.nm = r.nm;
     // (it's started from the seat, and stopped as they turn to get out)
     h.on = this.engineOn(c); h.running = !!c.running;
     h.rpm = e?.rpm ?? 0; h.idle = c.spec.idle; h.redline = c.spec.rpm;
     // (the pedal, or in reverse the one that backs it up)
     h.load = e && e.gear < 0 ? Math.max(0, -this.lastIn.forward) : Math.max(0, this.lastIn.forward);
+    h.gear = e?.gear ?? 0; h.speed = Math.abs(c.live?.forwardSpeed ?? 0); h.inside = this.inSeat;
     h.door = this.board ? this.sample.door : 0;
     return h;
   }
