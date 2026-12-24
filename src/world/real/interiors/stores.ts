@@ -73,16 +73,17 @@ function aisles(f: Furnisher, l: readonly Layer[], r: () => number, most: number
   }
 }
 
+const hashOf = (q: number): number => { let h = Math.imul(q ^ (q >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return (h ^ (h >>> 15)) >>> 0; };
 export function shop(F: Fit): void {
   const { f, out, p, room, r, r2, P, A, short, long, longYaw, lite, away, bare, facing, home } = F, type = room.shop?.type ?? "baqala", bay = room.shop?.bay ?? 0;
   // (which of its trade's looks: each part of it chosen apart, so that a floor doesn't bring its walls with it)
-  const n = p.nth * 5 + bay * 3 + (room.shop?.seed ?? 0) % 7, L = LOOKS[type], of = <Q>(l: readonly Q[], m: number): Q => l[(Math.floor(n * m) + (room.shop?.seed ?? room.seed) % 11) % l.length]!, own = P.accent ?? P.wood, way = (n + (room.shop?.seed ?? 0) % 5) % 3;
+  const n = p.nth * 5 + bay * 3 + (room.shop?.seed ?? 0) % 7, L = LOOKS[type], of = <Q>(l: readonly Q[], m: number): Q => l[(m === 1 ? n : hashOf((room.shop?.seed ?? room.seed) * 31 + n + Math.round(m * 1000))) % l.length]!, own = P.accent ?? P.wood, way = (n + (room.shop?.seed ?? 0) % 5) % 3;
   out.floor = of(L.floor, 1); out.wall = of(L.wall, 2.7); out.ceil = of(L.ceil, 1.3); out.skirting = T("#9a958b", Pat.None, 0.2);
   { const d = L.dado && n % 4 !== 3 ? of(L.dado, 0.7) : null; out.dado = d ? { m: d[0] === "own" ? own : d[0], h: d[1] } : null; }
   const S0 = f.shape, door = f.grid.anchors[0] ?? f.mid, near = (q: Face, t: number): number => -Math.hypot(q.a[0] + q.ux * t - door[0], q.a[1] + q.uz * t - door[1]), at = (q: Face, t: number, o: number): [number, number] => [q.a[0] + q.ux * t + q.nx * o, q.a[1] + q.uz * t + q.nz * o];
   const faces = [...S0.faces].filter(q => q.kind !== "open" && q.kind !== "end").sort((a, b) => b.len - a.len), frame = of([T("#d5d8d9"), W("#a9845a"), T("#3a3d40"), WHITE, W("#6d4a30"), own], 1.9), k = room.seed % 97;
   const shelves = (l: readonly Layer[], h = 2.1, max = 2.4, c: Mat = frame) => { for (const q of faces) f.run(q, 0.46, 0.8, max, h, w => I.wallShelf(l[Math.floor(r() * l.length)]!, w, h, r, c)); };
-  const back = (it: Item): { f: Face; t: number } | null => f.wall(it, (q, t) => facing(q) * 4 + away(q) * 0.6 + bare(q) * 0.3 - Math.abs(t - q.len / 2) * 0.4), side = (it: Item): { f: Face; t: number } | null => f.wall(it, (q, t) => near(q, t) * 0.5 - Math.abs(facing(q)) * 4 + bare(q) * 0.2);
+  const back = (it: Item): { f: Face; t: number } | null => f.wall(it, (q, t) => facing(q) * 4 + away(q) * 0.6 + bare(q) * 0.3 - Math.abs(t - q.len / 2) * 0.4), side = (it: Item): { f: Face; t: number } | null => f.wall(it, (q, t) => near(q, t) * 0.5 - Math.abs(facing(q)) * 4 + bare(q) * 0.2) ?? back(it);
   // the wall you see as you come in, in the shop's own colour or its best stuff
   const seen = f.best(q => facing(q) * 4 + bare(q) * 0.3 - q.windows.length * 3), feature = (m: Mat): void => { if (seen) out.accent = { f: seen, m }; };
   let lamp = of(L.lamp, 1.6); const middle = (it: Item, u = 0, v = 0, gap = 0.3): boolean => { const c = Math.cos(longYaw), s = Math.sin(longYaw), x = f.mid[0] + u * c + v * s, z = f.mid[1] - u * s + v * c; return inside(x, z, S0.pts) && f.put(it, x - s * it.d / 2, z - c * it.d / 2, longYaw, gap); };
@@ -141,7 +142,8 @@ export function shop(F: Fit): void {
     case "barber": {
       const q0 = way === 2 && seen ? seen : f.best(e => bare(e)); feature(of([home.accent, own, T("#5a6f74", Pat.Brick, 0.5)], 1)); let c = 0;
       if (q0) c += f.run(q0, 1.95, 1.3, 1.3 + (k % 2) * 0.25, 2.05, () => I.barberChair(P)); if (way === 1) { const q1 = f.best(e => (e === q0 ? -99 : 0) + bare(e)); if (q1) c += f.run(q1, 1.95, 1.3, 1.5, 2.05, () => I.barberChair(P)); }
-      for (const e of faces) if (e !== q0) f.run(e, 0.94, 1.6, 2.4, 0.8, w => (way === 2 ? I.waitingSeats(Math.max(2, Math.floor(w / 0.56)), P.cloth) : I.sofa(P, Math.max(1, Math.floor((w - 0.5) / 0.72)), r))); f.wall(I.till(P, 1.2, own), near); f.corner(pole(own)); f.corner(way ? X.broad(k, 1.3) : I.plant(r)); if (way === 0) f.wall(I.cabinet(P, 1.2, 1.1), () => r()); void c;
+      f.wall(I.till(P, 1.2, own), near) || f.wall(I.till(P, 0.9, own), near);
+      for (const e of faces) if (e !== q0) f.run(e, 0.94, 1.6, 2.4, 0.8, w => (way === 2 ? I.waitingSeats(Math.max(2, Math.floor(w / 0.56)), P.cloth) : I.sofa(P, Math.max(1, Math.floor((w - 0.5) / 0.72)), r))); f.corner(pole(own)); f.corner(way ? X.broad(k, 1.3) : I.plant(r)); if (way === 0) f.wall(I.cabinet(P, 1.2, 1.1), () => r()); void c;
       f.hang(["stripes", "picture", "mirror", "calendar", "abstract"], 3, k, [PIC.tower, PIC.calligraphy, PIC.sea, PIC.tv]);
       break;
     }
@@ -210,6 +212,8 @@ export function shop(F: Fit): void {
       break;
     }
   }
+  // (wherever it went, there's somebody to pay)
+  if (type !== "coop" && !f.placed.some(q => q.item.spots?.some(e => e.kind === "till" || e.kind === "counter"))) for (const w of [1.4, 1.1, 0.9]) if (f.wall(I.till(P, w, own), near)) break;
   if (out.cove && lamp[0] === "panel") lamp = ["disc", 2.6, 1.2];
   f.light(...lamp, true);
   if (type !== "coop") f.cooled(A > 50 ? 2 : 1);

@@ -29,7 +29,9 @@ const COMMON: readonly Common[] = [
   { floor: M("#c9a98a", 0.7), wall: S("#ecdcc6"), dado: { m: T("#c08a6a", Pat.Brick, 0.4), h: 1.1 }, border: M("#7a3f2a"), lamp: "disc", high: 1.9 },
   { floor: T("#b9b5ad", Pat.Hex, 0.5), wall: S("#e9e4d8"), dado: { m: T("#d8d2c4", Pat.Brick, 0.6), h: 1.5 }, border: M("#6b6862"), lamp: "globe", high: 2.0 },
 ];
-export const common = (p: Plan): Common => at(COMMON, p.nth);
+const PAINTS = ["#e9e0cf", "#e6dcc0", "#e3e8e4", "#dfe0cd", "#ecdcc6", "#d9d6cf", "#efe6d0", "#d3dde0", "#e8d3c2", "#dcd3e0"].map(S);
+/** a block's own: its stone by its place in the row, its paint its own (a lining goes with any of them) */
+export const common = (p: Plan): Common => ({ ...at(COMMON, p.nth), wall: at(PAINTS, p.nth * 3 + p.seed % 7) });
 
 /** the corridor the flats open off */
 export function corridorOf({ f, out, p, st }: Fit): void {
@@ -78,7 +80,7 @@ const booth = (k: number, wood: Mat): Item => { const c = mat(at(["#7f8c93", "#8
 export function officeOf(F: Fit): void {
   const { f, out, p, st, room, P, r, r2, A, short, long, longYaw, lite, away, bare, facing, home } = F, k = p.nth + st.s * 3;
   const boards = k % 4 === 3, floor = at([T("#83898d", Pat.CarpetTile, 0), T("#7d8794", Pat.CarpetTile, 0), mat("#b99a72", Layer.Planks, 0.3), T("#8d877c", Pat.CarpetTile, 0), T("#b5b1a8", Pat.Terrazzo, 0.5), T("#6f7f78", Pat.CarpetTile, 0), mat("#a9a69f", Layer.Concrete, 0.4)], k);
-  out.ceil = boards ? S("#e9e7e1") : HUNG; out.floor = floor; out.wall = S(at(["#dedbd2", "#e6e4dd", "#d8dcd6", "#e3d9c4", "#dfe3e6"], k * 2 + 1));
+  out.ceil = boards ? S("#e9e7e1") : HUNG; out.floor = floor; out.wall = S(at(["#dedbd2", "#e6e4dd", "#d8dcd6", "#e3d9c4", "#dfe3e6", "#ddd3d8", "#d3dde0"], k * 2 + p.seed % 7));
   const lamp: LampKind = boards ? "track" : "panel";
   if (room.kind === "pantry") {
     out.floor = at([T("#cfcac0", Pat.Terrazzo, 0.45), T("#d9d2c0", Pat.Checker, 0.5), T("#b9c4c0", Pat.Hex, 0.4), T("#d3c4a0", Pat.Encaustic, 0.4)], k); out.accent = { f: f.best(q => bare(q)) ?? f.shape.faces[0]!, m: home.accent };
@@ -179,8 +181,8 @@ const forklift = (): Item => ({ w: 1.2, d: 2.6, h: 2.1, draw: m => { const c = T
 
 /** a warehouse's racks and pallets, a workshop's lifts and benches */
 export function shedOf(F: Fit): void {
-  const { f, out, p, room, r, P, long, short, lite, A } = F, k = p.nth, garage = room.kind === "garage", H = f.ceil, paint = at(["#2f6fb5", "#c8322b", "#3f8a52", "#e0862a", "#5d6468", "#c9a03f"], k);
-  out.floor = at([mat("#a9a59c", Layer.Concrete, 0.25), mat("#8f9a94", Layer.Concrete, 0.5), mat("#b5ab98", Layer.Concrete, 0.2), mat("#9a6a5a", Layer.Concrete, 0.45)], k); out.wall = garage ? at([S("#d9d5ca"), mat("#c9c4b8", Layer.Blocks, 0.05), S("#d3dad6"), S("#ddd0b4")], k) : mat(at(["#c3c6c7", "#b9c4cc", "#cfc9ba", "#bfc9bd"], k), Layer.Metal, 0.1); out.ceil = mat("#aeb3b5", Layer.Metal, 0.1); out.skirting = null; out.dado = garage || k % 2 ? { m: T(paint, Pat.None, 0.25), h: garage ? 1.2 : 0.8 } : null;
+  const { f, out, p, room, r, P, long, short, lite, A } = F, k = p.nth, garage = room.kind === "garage", H = f.ceil, paint = at(["#2f6fb5", "#c8322b", "#3f8a52", "#e0862a", "#5d6468", "#c9a03f", "#6a4f8a"], k + p.seed % 4);
+  out.floor = at([mat("#a9a59c", Layer.Concrete, 0.25), mat("#8f9a94", Layer.Concrete, 0.5), mat("#b5ab98", Layer.Concrete, 0.2), mat("#9a6a5a", Layer.Concrete, 0.45)], k); out.wall = garage ? at([S("#d9d5ca"), mat("#c9c4b8", Layer.Blocks, 0.05), S("#d3dad6"), S("#ddd0b4"), S("#c9d3da"), S("#d8c9bd")], k + p.seed % 5) : mat(at(["#c3c6c7", "#b9c4cc", "#cfc9ba", "#bfc9bd", "#d3cfc9"], k + p.seed % 3), Layer.Metal, 0.1); out.ceil = mat("#aeb3b5", Layer.Metal, 0.1); out.skirting = null; out.dado = garage || k % 2 ? { m: T(paint, Pat.None, 0.25), h: garage ? 1.2 : 0.8 } : null;
   if (garage) {
     const w = f.b.x1 - f.b.x0, deep = f.b.z1 - f.b.z0, n = lite ? 2 : Math.max(1, Math.min(4, Math.floor(w / 4.4))), rows = Math.max(1, Math.min(lite ? 1 : 3, Math.floor((deep - 1.5) / 8.6))), line = mat("#d8b32c", Layer.Concrete, 0.1);
     for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) { const x = f.b.x0 + (i + 0.5) * w / n, z = f.b.z0 + (j + 0.5) * deep / rows; if ((i + j * 2 + k) % 4 === 3) { f.put(hoist(), x - 0.6, z - 0.75, 0, 0.3); f.put(engine(), x + 0.8, z - 0.4, 0.3, 0.2); f.put(chest(paint), x + 0.2, z + 1.2, 0.2, 0.2); } else if (!f.put(I.carLift(r), x, z - 2.6, j % 2 ? Math.PI : 0) && deep > 6) f.put(I.carLift(r), x, f.b.z0 + 0.8, 0); if (i + 1 < n) f.put(chest(at(["#c8322b", "#2f6fb5", "#2b2d31"], i + j + k)), x + w / n / 2, z + 1.4, 1.2, 0.3); }
