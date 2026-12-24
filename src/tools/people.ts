@@ -39,6 +39,8 @@ import { lit } from "../world/env/shared";
  *                                  and look as above; look 0: at the eyes)
  *   &wears=hair_bun,beard_full      these pieces instead of what they have of that kind (before the _); &hair=%2333211a its colour
  *   &turn=180                      the people turned round; &heavy=1, &thin=1: their build; &tags=0; &aa=0: no smoothing of edges
+ *   &shape=belly:1,frame:-1        more of their build, and &way=nose:1.2,jaw:-0.5 their face, by name (build.ts); &each=nose,jaw one
+ *                                  person each, all alike but for that way (&by=1.2: how far), the first plain
  *
  * window.people: the characters; window.shown: true once drawn; window.programs(): the compiled shaders' sizes.
  */
@@ -113,12 +115,17 @@ const greet = q.get("greet") as "shake" | "nose" | "cheek" | null, holds = q.get
 /** standing as they do in the street (StandPose, and their own Bearing), not as the idle clip has them: knees bent, feet wide, ready to spring */
 const stood = q.get("pose") !== "clip" && !q.get("clip") && !q.get("strip") && !greet && !holds;
 
+if (q.get("each")) { const p = asked[0]!; asked.length = 0; for (let i = 0; i <= q.get("each")!.split(",").length; i++) asked.push(structuredClone(p)); }
 const perRow = num("row", asked.length), gap = num("gap", 0.95), turn = rad(num("turn", 0));
 const people = asked.map((p, i) => {
   for (const k of ["heavy", "thin"] as const) if (q.get(k)) p.weight = k === "heavy" ? num(k, 1) : -num(k, 1);
   const f = p.look.wear?.figure;
   for (const n of q.get("wears")?.split(",") ?? []) if (f) p.look.wear = { ...p.look.wear!, figure: { ...f, parts: p.look.wear!.figure.parts.filter(o => o.split("_")[0] !== n.split("_")[0]).concat(n) } };
   if (q.get("hair") && f) { const w = p.look.wear!; p.look.wear = { ...w, paint: { ...w.paint, hair: q.get("hair")!, slots: { ...w.paint.slots, hair: { colour: q.get("hair")!, rough: 0.8 } } } }; }
+  const named = (k: string) => Object.fromEntries((q.get(k) ?? "").split(",").filter(Boolean).map(x => [x.split(":")[0]!, Number(x.split(":")[1] ?? 1)]));
+  if (q.get("shape")) Object.assign(p.look.wear!.figure, named("shape"));
+  const all = assets.people!.kit.header.ways, one = q.get("each")?.split(",")[i - 1];
+  if (q.get("way") || q.get("each")) { const w = named("way"); p.look.wear!.figure.ways = all.map((k, j) => (k === one ? num("by", 1) : w[k] ?? (q.get("each") ? 0 : p.look.wear!.figure.ways[j] ?? 0))); }
   if (q.get("ways")) p.look.wear!.figure.ways = q.get("ways")!.split(",").map(Number);
   const c = new Character(assets, p);
   const row = Math.floor(i / perRow), col = i % perRow;

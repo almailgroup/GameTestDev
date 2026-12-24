@@ -34,7 +34,10 @@ interface PieceHeader {
   bone: Span;
   wgt: Span;
   flag?: Span;
-  moves?: Record<"heavy" | "thin" | "muscle", Moves>;
+  /** how much of the sky each point sees, how thin it is, how deep in a crease (255: all, thinnest, deepest) */
+  shade?: Span;
+  /** how it moves for each shape a body can take (Header.shapes), those that move it */
+  moves?: Record<string, Moves>;
   /** one per way a face can differ */
   faces?: Moves[];
   /** how much hair grows at each point: the scalp, the beard, the moustache */
@@ -57,7 +60,9 @@ interface Header {
   bones: string[];
   skeletons: Record<Sexed, { height: number; p: [number, number, number][] }>;
   tiles: Record<string, [number, number, number, number]>;
+  /** the ways a face can differ, and the shapes a body can take */
   ways: string[];
+  shapes: string[];
   /** dyed cloth, skin and hair are stored as this share of their colour */
   neutral: number;
   /**
@@ -85,7 +90,8 @@ export interface Piece {
   bone: Uint8Array;
   wgt: Uint8Array;
   flag: Uint8Array | null;
-  moves: { by: number; d: Int8Array }[] | null;
+  shade: Uint8Array | null;
+  moves: ({ by: number; d: Int8Array } | null)[] | null;
   faces: { by: number; d: Int8Array }[] | null;
   paint: Uint8Array | null;
   bind: Uint16Array | null;
@@ -171,7 +177,8 @@ export class PeopleKit {
       bone: this.vertices(h.bone, n, 4),
       wgt: this.vertices(h.wgt, n, 4),
       flag: h.flag ? this.vertices(h.flag, n, 4) : null,
-      moves: h.moves ? [moves(h.moves.heavy), moves(h.moves.thin), moves(h.moves.muscle)] : null,
+      shade: h.shade ? this.vertices(h.shade, n, 4) : null,
+      moves: h.moves ? this.header.shapes.map(k => (h.moves![k] ? moves(h.moves![k]!) : null)) : null,
       faces: h.faces ? h.faces.map(moves) : null,
       paint: h.paint ? this.vertices(h.paint, n, 4) : null,
       bind: h.bind ? new Uint16Array(this.vertices(h.bind, n, 8).buffer) : null,

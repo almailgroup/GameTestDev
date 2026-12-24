@@ -14,6 +14,7 @@ The layout of the .bin files is written out in src/engine/character/people/kit.t
 import copy
 import json
 import os
+import pickle
 import struct
 import numpy as np
 from scipy.spatial import cKDTree
@@ -22,13 +23,14 @@ from PIL import Image
 
 import bake
 import faces
+import figure
 import outfits
 import parts
 import tailor
 import wardrobe
 
 ATLAS = (4096, 2048)
-SKIN = (2048, 2464)
+SKIN = (2048, 2960)
 VERSION = 1
 
 
@@ -101,7 +103,7 @@ FAR = {"dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
 # and the near level, where one piece needn't be as fine as it was made
 NEAR = {"agal": 900, "ghutra": 3050, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1300, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
         "kameez_f": 3400, "dupatta_f": 1500, "saree_f": 1350, "sareeSkirt_f": 1650, "tshirt_f": 2000}
-MIDDLE = {"sandals_m": 330, "ghutra": 1120, "shades_m": 200, "shades_f": 200, "glasses_m": 200, "glasses_f": 200, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740, "hair_pony": 1000}
+MIDDLE = {"sandals_m": 330, "ghutra": 1120, "shades_m": 200, "shades_f": 200, "glasses_m": 200, "glasses_f": 200, "kameez_f": 1250, "dupatta_f": 560, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740}
 
 
 # far off, sleeves thinned by themselves (triangles for the pair): in a garment of many loose pieces they'd be the first to go
@@ -144,11 +146,14 @@ def on_skin(name):
     return name.startswith(("skin_", "eyes_"))
 
 
-def mesh_file(made, names, atlas, skin, skel, levels, say):
+def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
     out = bytearray()
     head = []
     skins = {}
     near = {s: None for s in "mf"}
+    kept = os.path.join(shades, "shade.pkl")
+    store = pickle.load(open(kept, "rb")) if os.path.exists(kept) else {}
+    solid = {s: parts.tree(made[f"skin_{s}"].part.pose, made[f"skin_{s}"].part.lods[1]) for s in "mf"}
     for name in names:
         P = copy.copy(made[name].part)
         if name.startswith("skin_"):
@@ -156,6 +161,8 @@ def mesh_file(made, names, atlas, skin, skel, levels, say):
             near[P.sex].lods = P.lods[levels[0]:]
         elif getattr(P, "bound", False):
             P = parts.bind_to(P, near[P.sex])
+        elif getattr(P, "fitted", False):
+            P = parts.bind_to(P, near[P.sex], bones)
         if name in FAR:
             if name in SLEEVES:
                 apart(P, 2, FAR[name], SLEEVES[name])
@@ -220,9 +227,15 @@ def mesh_file(made, names, atlas, skin, skel, levels, say):
             rec["flag"] = stream(out, b, 4)
         elif P.flags.any():
             rec["flag"] = stream(out, np.repeat(P.flags[:, None].astype(np.uint8), 4, 1), 4)
+        if not strands:
+            own_tree = solid[P.sex] if name.startswith("skin_") else parts.tree(P.pose, P.lods[0])
+            rec["shade"] = stream(out, parts.shading(P, own_tree, solid[P.sex], store), 4)
         if P.moves:
             rec["moves"] = {}
-            for k in ("heavy", "thin", "muscle"):
+            for k in figure.SHAPES:
+                # (a shape that leaves it where it is: nothing)
+                if np.abs(P.moves[k]).max() < 2e-4:
+                    continue
                 b, s = moves8(P.moves[k])
                 rec["moves"][k] = [round(s, 9), *stream(out, b, 4)]
         if getattr(P, "faces12", None):
@@ -244,6 +257,7 @@ def mesh_file(made, names, atlas, skin, skel, levels, say):
         rec["lods"] = [indices(out, l, n) for l in P.lods]
         head.append(rec)
         say("   ", name, n, "points,", [int(l[2] / 3) for l in rec["lods"]], "triangles")
+    pickle.dump(store, open(kept, "wb"))
     return head, out
 
 
@@ -355,25 +369,27 @@ def write(w, made, folder, say):
         A.put(m.tile, m.colour, m.normal, m.mask)
     # the skin's
     S = bake.Atlas(*SKIN)
-    tiles = {"eyes": (made["eyes_m"].colour, None)}
+    # (each with how red the blood makes it, kept in the picture's alpha)
+    tiles = {"eyes": (made["eyes_m"].colour, None, None)}
     for s in "mf":
         x = made[f"skin_{s}"].extra
-        tiles.update({f"face_{s}{i}": (c, n) for i, (c, n) in enumerate(zip(x["faces"], x["face_normals"]))})
-        tiles[f"masks_{s}"], tiles[f"second_{s}"] = ((bake.srgb(x[k]), None) for k in ("masks", "second"))
+        tiles.update({f"face_{s}{i}": (c, n, x["blood"]) for i, (c, n) in enumerate(zip(x["faces"], x["face_normals"]))})
+        tiles[f"masks_{s}"], tiles[f"second_{s}"] = ((bake.srgb(x[k]), None, None) for k in ("masks", "second"))
         tiles.update(x["rest"])
-    S.fit({n: c.shape[1::-1] for n, (c, _) in tiles.items()}, set(tiles))
+    S.fit({n: c.shape[1::-1] for n, (c, *_) in tiles.items()}, set(tiles))
     say(f"the skin's to {max(y + h for _, y, _, h in S.tiles.values()) / SKIN[1]:.0%}")
-    for n, (c, b) in tiles.items():
-        S.put(n, c, b)
+    for n, (c, b, red) in tiles.items():
+        S.put(n, c, b, red)
     bumps = lambda a: np.concatenate([np.clip(a, 0, 1), np.ones(a.shape[:2] + (1,), np.float32)], -1)
     # (what is one number is kept as a grey picture)
-    pics = {"colour": (A.colour[..., 0], 90, 84), "normal": (bumps(A.normal), 94, 88), "mask": (A.mask, 88, 82), "skin": (S.colour, 90, 86)}
+    pics = {"colour": (A.colour[..., 0], 90, 84), "normal": (bumps(A.normal), 94, 88), "mask": (A.mask, 88, 82), "skin": (np.concatenate([S.colour, S.mask[..., None]], -1), 90, 86)}
     half = lambda a: a.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2, -1).mean((1, 3)).squeeze()
     pics["skin-normal"] = (half(bumps(S.normal)), 92, 88)
     for k, (a, fine, small) in pics.items():
-        picture = lambda x: Image.fromarray((np.clip(x, 0, 1) * 255 + 0.5).astype(np.uint8)).convert("RGB")
-        picture(a).save(os.path.join(folder, f"{k}.webp"), quality=fine, method=6)
-        picture(half(a)).save(os.path.join(folder, f"{k}-half.webp"), quality=small, method=6)
+        picture = lambda x: Image.fromarray((np.clip(x, 0, 1) * 255 + 0.5).astype(np.uint8)).convert("RGBA" if a.shape[-1] == 4 else "RGB")
+        # (exact: what's under no alpha is a picture too)
+        picture(a).save(os.path.join(folder, f"{k}.webp"), quality=fine, method=6, exact=True, alpha_quality=70)
+        picture(half(a)).save(os.path.join(folder, f"{k}-half.webp"), quality=small, method=6, exact=True, alpha_quality=70)
     # the robe's own picture: three planes of one number each (the bumps across and down, the shade), one above
     # the other in one grey picture, since a webp keeps every pixel of its lightness and a quarter of its colour
     robe = own_picture(made["dishdasha"])
@@ -390,10 +406,10 @@ def write(w, made, folder, say):
     common = dict(
         version=VERSION, bones=w.figs["m"].skel.names, skeletons=skel,
         tiles={n: [round(float(x), 6) for x in S.rect(n)] for n in S.tiles if n.startswith(("face_", "masks_", "second_", "eyes"))}, skin=list(SKIN),
-        ways=[f[0] for f in faces.FACES], neutral=bake.NEUTRAL, covers=bits,
+        ways=[f[0] for f in faces.FACES], shapes=list(figure.SHAPES), neutral=bake.NEUTRAL, covers=bits,
         robe=dict(size=list(robe["size"]), bright=tailor.BRIGHT))
     for file, levels in (("people.bin", (0, 3)), ("people-lite.bin", (1, 3))):
-        head, body = mesh_file(made, names, A, S, skel, levels, say)
+        head, body = mesh_file(made, names, A, S, common["bones"], levels, w.cache, say)
         h = json.dumps(dict(common, parts=head), separators=(",", ":")).encode()
         while (len(h) + 12) % 4:
             h += b" "

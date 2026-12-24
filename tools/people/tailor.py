@@ -25,6 +25,7 @@ import cloth
 import drape
 import parts
 import robes
+from figure import SHAPES
 from parts import FLAG_SKIRT, TOP, Part
 
 MM = 0.0008                 # a texel, metres
@@ -1058,7 +1059,7 @@ def bones(fig, S, x):
     cut = robes.Cut(fig, girth=(0.25, 0.21), hem=HEM, ease=(0.016, 0.018), sleeve=(0.016, 0.013))
     A = np.zeros(cut.n)
     A[: cut.n0] = cut.shell.A
-    V = np.concatenate([cut.weights(), *[cut.coarse(fig.shape[k]["easy"]) - cut.ref for k in ("heavy", "thin", "muscle")]], 1)
+    V = np.concatenate([cut.weights(), *[cut.coarse(fig.shape[k]["easy"]) - cut.ref for k in SHAPES]], 1)
     tri = cloth.triangles(cut.faces)
     high = A[tri].max(1)
     out, m = np.zeros((S.n, V.shape[1])), np.zeros(S.n)
@@ -1260,7 +1261,7 @@ def robe(w):
     rest = fig.st.rest(P3, WW, fig.easy_mats)
     legs = WW[:, [i for i, n in enumerate(fig.skel.names) if n.startswith(("thigh", "calf"))]].sum(1)
     A = np.linalg.inv(np.einsum("nb,bij->nij", WW, fig.easy_mats[:, :3, :3]))
-    moves_ = {k: np.einsum("nij,nj->ni", A, MV[:, 3 * i: 3 * i + 3]) for i, k in enumerate(("heavy", "thin", "muscle"))}
+    moves_ = {k: np.einsum("nij,nj->ni", A, MV[:, 3 * i: 3 * i + 3]) for i, k in enumerate(SHAPES)}
     # one point per place, place in the picture and side of a sharp edge
     key, flat_at = {}, {}
     src, uv, side, tri = [], [], [], np.zeros_like(T)
@@ -1474,9 +1475,6 @@ def shares_of(tri, p, q):
     return k / k.sum()
 
 
-SHAPES = ("heavy", "thin", "muscle")
-
-
 def finish(fig, P, ghutra, skin, say):
     """The robe as it is worn, whatever was made first: its back inside the ghutra that hangs over it, moving
     with it from one body to another and from one step to the next; its cuffs clear of every body's hands; its
@@ -1609,7 +1607,7 @@ def finish(fig, P, ghutra, skin, say):
         X, rest = X + slide, rest + np.einsum("nij,nj->ni", inv, slide)
         d = (X - wrist) @ axis
         base = np.zeros((places, 3))
-        for shape in (None, "muscle", "heavy", "thin"):
+        for shape in (None, *SHAPES):
             q, _ = in_pose(fig, skin, shape)
             c = np.einsum("nij,nj->ni", R[:, :3, :3], rest + (moves[shape] if shape else 0)) + R[:, :3, 3]
             t = parts.tree(q, hand0[i].tolist())
