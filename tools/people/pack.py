@@ -16,6 +16,7 @@ import json
 import os
 import struct
 import numpy as np
+from scipy.spatial import cKDTree
 import meshoptimizer as mo
 from PIL import Image
 
@@ -282,6 +283,18 @@ def covers(w, made, say):
                     arm = P.W[one][:, [i for i, k in enumerate(names) if k.startswith("upperarm")]].sum(1)
                     hit |= (arm > 0.08) & (arm < 0.97) & (d[:, 1] < 0.35) & (q[:, 1] > 1.15) & (np.abs(q[:, 0]) < 0.27)
 
+                if g == "ghutra" and inner == "dishdasha":
+                    # (beside the armpits all but what's near the ghutra's edges: an arm held out at a steering wheel
+                    # pushes the robe through it there)
+                    G = made[g].part
+                    e = np.sort(G.place[G.lods[0]][:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
+                    e, n_ = np.unique(e, axis=0, return_counts=True)
+                    at = np.zeros((G.place.max() + 1, 3))
+                    at[G.place] = G.pose
+                    e = at[e[n_ == 1]]
+                    rim = np.concatenate([e[:, 0] + (e[:, 1] - e[:, 0]) * k for k in np.linspace(0, 1, 7)])
+                    pit = hit & (cKDTree(rim).query(q)[0] > 0.034) & (np.abs(np.abs(q[:, 0]) - 0.17) < 0.07) & (q[:, 2] > 0) & (np.abs(q[:, 1] - 1.31) < 0.12)
+
                 def ring(x, join):
                     y = x.copy()
                     for i in range(3):
@@ -295,6 +308,8 @@ def covers(w, made, say):
                 robe = inner == "dishdasha"
                 for join in [np.logical_or] * (1 if robe else 3) + [np.logical_and] * (6 if robe else 3):
                     hit = ring(hit, join)
+                if g == "ghutra" and robe:
+                    hit |= pit
                 bare = (made[g].extra or {}).get("throat")
                 if bare and inner.startswith("skin"):
                     hit &= ~((np.abs(q[:, 0]) < bare[0]) & (q[:, 1] > bare[1]) & (d[:, 2] > 0))
