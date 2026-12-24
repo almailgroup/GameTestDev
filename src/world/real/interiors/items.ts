@@ -243,7 +243,7 @@ export function plant(r: R, h = 1.2): Item {
   return { w: 0.5, d: 0.5, h, solid: [{ x: 0, z: 0.25, w: 0.34, d: 0.34, h: 0.5 }], draw: m => {
     const pot = hue(`${a0}`) % 3 ? CERAMIC : POT;
     m.cyl(0, 0, 0.25, 0.13, 0.19, 0.36, 12, pot, false); m.cyl(0, 0.33, 0.25, 0.175, 0.175, 0.005, 10, EARTH);
-    const n = m.lite ? 7 : 13;
+    const n = m.lite ? 7 : 11;
     for (let k = 0; k < n; k++) {
       // each leaf: up from the pot, out, and over at its tip; two strips folded along the middle
       const a = a0 + k * 2.4, c = Math.cos(a), s = Math.sin(a), up = 0.45 + 0.55 * ((k * 7) % n) / n, L = 0.13 + 0.12 * (1 - up) + (k % 3) * 0.02, H = (h - 0.45) * up, P: [number, number, number][] = [[0.02, 0.34, 0], [L * 0.4, 0.34 + H * 0.62, 0.035], [L * 0.85, 0.34 + H * 0.98, 0.05], [L * 1.2, 0.34 + H * 0.9, 0.004]];

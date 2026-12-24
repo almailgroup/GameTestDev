@@ -267,8 +267,8 @@ export class Furnisher {
     this.over.push(...at.map(([x, z]): [number, number, number] => [x, z, style === "fan" ? 0.75 : style === "track" || style === "tube" ? 0.75 : 0.45]));
     this.extras.push(m => {
       for (const [x, z] of at) {
-        if (style === "disc") { m.cyl(x, this.ceil - 0.07, z, 0.2, 0.22, 0.07, 12, rim, false); m.disc(x, this.ceil - 0.07, z, 0.2, 12, glow); }
-        else if (style === "spots") for (const q of [[-0.5, 0], [0.5, 0]] as const) { m.cyl(x + q[0], this.ceil - 0.015, z + q[1], 0.07, 0.07, 0.015, 8, rim, false); m.disc(x + q[0], this.ceil - 0.012, z + q[1], 0.055, 8, glow); }
+        if (style === "disc") { m.cyl(x, this.ceil - 0.07, z, 0.2, 0.22, 0.07, 10, rim, false); m.disc(x, this.ceil - 0.07, z, 0.2, 10, glow); }
+        else if (style === "spots") for (const q of [[-0.5, 0], [0.5, 0]] as const) { m.cyl(x + q[0], this.ceil - 0.015, z + q[1], 0.07, 0.07, 0.015, 7, rim, false); m.disc(x + q[0], this.ceil - 0.012, z + q[1], 0.055, 7, glow); }
         else if (style === "panel") for (const [e, y, c] of [[0.03, 0.012, rim], [0, 0.017, glow]] as const) m.quad([x - 0.3 - e, this.ceil - y, z - 0.6 - e], [x + 0.3 + e, this.ceil - y, z - 0.6 - e], [x + 0.3 + e, this.ceil - y, z + 0.6 + e], [x - 0.3 - e, this.ceil - y, z + 0.6 + e], c);
         else if (style === "bulb") { m.bar([x, this.ceil, z], [x, this.ceil - 0.35, z], 0.012, rim); m.ball(x, this.ceil - 0.4, z, 0.07, glow, 8); }
         else if (style === "highbay") { m.bar([x, this.ceil, z], [x, this.ceil - 0.7, z], 0.03, rim); m.cyl(x, this.ceil - 1.05, z, 0.28, 0.1, 0.32, 12, rim, false); m.disc(x, this.ceil - 1.04, z, 0.26, 12, glow); }
@@ -277,7 +277,7 @@ export class Furnisher {
         else if (style === "globe") { const h = this.ceil - hung * 0.75; m.bar([x, this.ceil, z], [x, h, z], 0.01, rim); m.ball(x, h - 0.1, z, 0.21, PAPERY, this.lite ? 7 : 10, 0.88); }
         else if (style === "tube") { m.box(x, this.ceil - 0.05, z, 1.25, 0.05, 0.1, rim); m.box(x, this.ceil - 0.085, z, 1.18, 0.035, 0.035, glow, { under: true }); }
         else if (style === "fan") { const h = this.ceil - Math.min(0.42, hung); m.bar([x, this.ceil, z], [x, h, z], 0.03, gold); m.cyl(x, h - 0.12, z, 0.1, 0.12, 0.13, 10, gold); m.ball(x, h - 0.14, z, 0.1, glow, 8, 0.7); for (let q = 0; q < 5; q++) { const a = q * 1.2566 + 0.3, c = Math.cos(a), t = Math.sin(a), y = h - 0.05, p = (r: number, w: number): number[] => [x + c * r - t * w, y, z + t * r + c * w]; m.quad(p(0.1, 0.03), p(0.62, 0.075), p(0.62, -0.075), p(0.1, -0.03), this.pal.wood); m.quad(p(0.1, -0.03), p(0.62, -0.075), p(0.62, 0.075), p(0.1, 0.03), this.pal.wood); } }
-        else if (style === "cluster") { m.cyl(x, this.ceil - 0.02, z, 0.16, 0.16, 0.02, 12, gold, false); m.disc(x, this.ceil - 0.02, z, 0.16, 12, gold); for (const [a, b, d] of [[-0.09, 0.03, 0.9], [0.09, 0.06, 0.6], [0.01, -0.1, 0.75]] as const) { const h = this.ceil - hung * d; m.bar([x + a, this.ceil, z + b], [x + a * 1.6, h, z + b * 1.6], 0.007, rim); m.cyl(x + a * 1.6, h - 0.13, z + b * 1.6, 0.085, 0.03, 0.14, 8, gold, false); m.ball(x + a * 1.6, h - 0.12, z + b * 1.6, 0.045, glow, 5); } }
+        else if (style === "cluster") { m.cyl(x, this.ceil - 0.02, z, 0.16, 0.16, 0.02, 10, gold, false); m.disc(x, this.ceil - 0.02, z, 0.16, 10, gold); for (const [a, b, d] of [[-0.09, 0.03, 0.9], [0.09, 0.06, 0.6], [0.01, -0.1, 0.75]] as const) { const h = this.ceil - hung * d; m.bar([x + a, this.ceil, z + b], [x + a * 1.6, h, z + b * 1.6], 0.007, rim); m.cyl(x + a * 1.6, h - 0.13, z + b * 1.6, 0.085, 0.03, 0.14, 8, gold, false); m.ball(x + a * 1.6, h - 0.12, z + b * 1.6, 0.045, glow, 5); } }
         else if (style === "track") { m.box(x, this.ceil - 0.03, z, 1.5, 0.03, 0.035, gold, { under: true }); for (let q = 0; q < 3; q++) { const X = x - 0.55 + q * 0.55, e = q % 2 ? 0.05 : -0.05; m.bar([X, this.ceil - 0.02, z], [X, this.ceil - 0.1, z], 0.015, gold); m.cyl(X + e * 0.4, this.ceil - 0.22, z + e, 0.04, 0.04, 0.12, 9, gold, false); m.disc(X + e * 0.4, this.ceil - 0.219, z + e, 0.037, 9, glow); } }
         else { const h = this.ceil - 0.75; m.bar([x, this.ceil, z], [x, h + 0.2, z], 0.02, gold); m.cyl(x, h + 0.05, z, 0.05, 0.08, 0.2, 8, gold); for (let q = 0; q < 6; q++) { const a = q * Math.PI / 3, c = Math.cos(a), s = Math.sin(a); m.bar([x, h + 0.1, z], [x + c * 0.36, h + 0.02, z + s * 0.36], 0.018, gold); m.cyl(x + c * 0.36, h + 0.02, z + s * 0.36, 0.05, 0.03, 0.03, 5, gold, false); m.cyl(x + c * 0.36, h + 0.05, z + s * 0.36, 0.022, 0.034, 0.11, 5, glow, false); } }
       }
@@ -461,7 +461,7 @@ export class Furnisher {
       this.extras.push(m => m.at(f.b[0], 0, f.b[1], yaw, () => {
         m.bar([x0, top, 0.1], [x1, top, 0.1], 0.03, rod);
         for (const [a, b] of [[x0, Math.min(e0 + d, (x0 + x1) / 2)], [Math.max(e1 - d, (x0 + x1) / 2), x1]] as const) {
-          const n = Math.max(3, Math.round((b - a) / 0.09)), u = (b - a) / n;
+          const n = Math.max(3, Math.round((b - a) / 0.115)), u = (b - a) / n;
           for (let k = 0; k < n; k++) { const z0 = k % 2 ? 0.13 : 0.06, z1 = k % 2 ? 0.06 : 0.13, p = a + k * u, q = p + u, h = [k / n * 0.8, low, (k + 1) / n * 0.8, low, (k + 1) / n * 0.8, top, k / n * 0.8, top]; m.quad([p, low, z0], [q, low, z1], [q, top, z1], [p, top, z0], c, h); m.quad([q, low, z1 - 0.004], [p, low, z0 - 0.004], [p, top, z0 - 0.004], [q, top, z1 - 0.004], c, h); }
         }
       }));

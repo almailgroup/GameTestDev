@@ -548,8 +548,10 @@ describe("people in the buildings, with you there", () => {
       // (while they're about it, you come and stand in the door)
       const x = T.d.x - T.d.nx * 0.15, z = T.d.z - T.d.nz * 0.15;
       T.stand(x, z);
+      // (the houses are up to 45 m from end to end: as long as what's left of their way takes at a stroll, and what you hold them up)
+      let far = 0; { let [ax, az] = [p.x, p.z]; for (const l of v.legs.slice((who.task as Task).leg ?? 0)) { far += Math.hypot(l.x - ax, l.z - az); [ax, az] = [l.x, l.z]; } }
       let most = 0, by = -1, waits = 0, was = 0;
-      const secs = T.run(140, () => {
+      const secs = T.run(240, () => {
         for (let k = 0; k < 3; k++) { T.s.crowd.syncBodies(H); B.step(H, 0, 0); T.world.step(H); }
         T.me.set(B.position.x, B.position.y, B.position.z);
         most = Math.max(most, Math.hypot(T.me.x - x, T.me.z - z));
@@ -558,8 +560,7 @@ describe("people in the buildings, with you there", () => {
         was = who.gave ?? 0;
         return !!who.away || (p.x - T.d.x) * T.d.nx + (p.z - T.d.z) * T.d.nz > 0.9;
       });
-      // (the biggest house here is 45 m from end to end, and their seat may be at the far one)
-      expect(secs, `villa ${nth}: out at all`).toBeLessThan(120);
+      expect(secs, `villa ${nth}: out at all`).toBeLessThan(35 + far / 0.8);
       expect(T.s.crowd.now - by, `villa ${nth}: held up by you, s`).toBeLessThan(16);
       expect(waits, `villa ${nth}: waits`).toBeLessThan(2);
       expect(most, `villa ${nth}: you were moved, m`).toBeLessThan(0.5);

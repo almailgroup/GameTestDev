@@ -411,6 +411,7 @@ function house(f: Floor, all: Room, r: () => number): Room {
     const b: Row[] = [{ d: 5.5, min: 3.4, kinds: ["living"] }, { d: 4, min: 3, kinds: ["kitchen"] }, { d: 4.2, min: 3, kinds: ["bedroom"] }];
     rows(f, L, flip ? b : a, 1); rows(f, R, flip ? a : b, -1);
     if (hall) hall.kind = "hall";
+    needs(f);
     return hall ?? all;
   }
   const m = middle(f, all), hall = m.hall!;
@@ -433,7 +434,15 @@ function behindStairs(f: Floor, q: Room | null, big: RoomKind): void {
   if (D < 4.6) { if (xspan(q) > 3.6 && D > 1.6) { const [lo, hi] = f.cut(q, "x", (b.x0 + b.x1) / 2, 0.5); if (lo) lo.kind = "bath"; if (hi) hi.kind = "store"; } return; }
   const [bk, fr] = f.cut(q, "z", b.z1 - 2.3, 0.4);
   if (bk) bk.kind = big;
-  if (fr) { fr.kind = "corridor"; if (xspan(fr) > 3.2) { const c = f.p.core!, fb = boundsOf(fr.poly), [lo, hi] = f.cut(fr, "x", c.side < 0 ? fb.x0 + 1.5 : fb.x1 - 1.5), side = c.side < 0 ? hi : lo; if (side) side.kind = "bath"; const way = c.side < 0 ? lo : hi, aisle = f.rooms.find(e => e.kind === "corridor" && e !== way); if (way && aisle) f.join(way, aisle); } }
+  let on = fr;
+  if (fr) { fr.kind = "corridor"; if (xspan(fr) > 3.2) { const c = f.p.core!, fb = boundsOf(fr.poly), [lo, hi] = f.cut(fr, "x", c.side < 0 ? fb.x0 + 1.5 : fb.x1 - 1.5), side = c.side < 0 ? hi : lo; if (side) side.kind = "bath"; const way = c.side < 0 ? lo : hi, aisle = f.rooms.find(e => e.kind === "corridor" && e !== way); if (way && aisle) f.join(way, aisle); on = way; } }
+  // (deep: the passage goes on down one side to the back, the rooms off it)
+  const deep = bk ? zspan(bk) : 0;
+  if (!bk || !on || deep < 8 || xspan(bk) < 3.8) return;
+  const low = f.p.core!.side < 0, k = boundsOf(bk.poly), [lo, hi] = f.cut(bk, "x", low ? k.x0 + 1.3 : k.x1 - 1.3), pass = low ? lo : hi, n = Math.round(deep / 4.6), kinds: readonly RoomKind[] = [big, f.s ? "study" : "store", "bedroom", "family"];
+  let rest = low ? hi : lo;
+  if (pass) { pass.kind = "corridor"; f.join(on, pass); }
+  for (let q = 0; q < n && rest; q++) { const [far, near]: [Room | null, Room | null] = q === n - 1 ? [null, rest] : f.cut(rest, "z", k.z1 - deep * (q + 1) / n); if (near) near.kind = kinds[q % 4]!; rest = far; }
 }
 
 /** a small house, a diwaniya: the majlis, a washroom and a tea kitchen behind */
