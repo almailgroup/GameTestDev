@@ -34,8 +34,17 @@ const PAINTS = ["#e9e0cf", "#e6dcc0", "#e3e8e4", "#dfe0cd", "#ecdcc6", "#d9d6cf"
 export const common = (p: Plan): Common => ({ ...at(COMMON, p.nth), wall: at(PAINTS, p.nth * 3 + p.seed % 7) });
 
 /** the corridor the flats open off */
-export function corridorOf({ f, out, p, st }: Fit): void {
+export function corridorOf({ f, out, p, P, st, long, short, bare }: Fit): void {
   const c = common(p); out.floor = c.floor; out.wall = c.wall; out.dado = c.dado; out.ceil = S("#f1eee6");
+  if (p.kind === "school") {
+    // (the classes' work up along it, somewhere to hang a bag)
+    out.dado = { m: T(at(["#8fb0c4", "#a9c08a", "#e0b872", "#c99a9a", "#9fa8c9", "#8fc0b4"], p.nth * 2 + st.s), Pat.None, 0.3), h: 1.2 };
+    f.hang(["drawings", "stripes", "drawings", "picture"], Math.min(10, Math.round(long / 3)), p.nth, [PIC.notice, PIC.map, PIC.calligraphy]); f.time();
+    if (short > 2.1) for (let i = 0; i < Math.min(5, Math.floor(long / 6)); i++) f.wall(i % 2 ? I.bench(P, 1.8) : I.lockers(1.52), q => bare(q));
+    f.light("panel", 3.6, 1.35, true);
+    return;
+  }
+  if (long > 5) f.hang(["picture", "abstract"], Math.min(4, Math.round(long / 5)), p.nth + st.s, [PIC.sea, PIC.desert, PIC.tower]);
   if (p.nth % 3 === 0) f.corner(X.broad(p.nth + st.s, 1.0));
   f.light(c.lamp === "chandelier" || c.lamp === "lantern" || c.lamp === "globe" ? "disc" : c.lamp, 3.4, 1.25, true);
 }
@@ -178,6 +187,9 @@ const hoist = (): Item => ({ w: 0.9, d: 1.5, h: 1.9, solid: [{ x: 0, z: 0.7, w: 
 const lengths = (k: number): Item => ({ w: 3.2, d: 0.8, h: 1.8, clear: 0.8, draw: m => { for (const x of [-1.2, 0, 1.2]) { m.box(x, 0, 0.08, 0.1, 1.8, 0.1, T("#2f5f9c")); for (const y of [0.3, 0.8, 1.3]) m.box(x, y, 0.4, 0.07, 0.07, 0.7, T("#2f5f9c"), { under: true }); } for (const [j, y] of [0.37, 0.87, 1.37].entries()) for (let i = 0; i < 4; i++) { if ((j + k) % 2) m.at(0, y + 0.055, 0.16 + i * 0.16, Math.PI / 2, () => m.roll(0, 0, -1.5 + i * 0.04, 1.5, 0.055, STEEL, 7)); else m.box(i * 0.04, y, 0.15 + i * 0.16, 3.0, 0.1, 0.14, mat(i % 2 ? "#c9a878" : "#b08a58", Layer.Wood, 0.1)); } } });
 /** a forklift */
 const forklift = (): Item => ({ w: 1.2, d: 2.6, h: 2.1, draw: m => { const c = T("#e3a51f", Pat.None, 0.5); m.box(0, 0.25, 0.85, 1.05, 0.6, 1.5, c, { under: true }); m.box(0, 0.85, 0.35, 1.0, 0.25, 0.5, c); m.soft(0, 0.85, 0.85, 0.5, 0.12, 0.5, BLACK); m.box(0, 0.95, 0.62, 0.48, 0.45, 0.1, BLACK); for (const s of [-1, 1]) { m.bar([s * 0.45, 0.85, 1.5], [s * 0.42, 2.0, 1.2], 0.05, BLACK); m.bar([s * 0.45, 1.05, 0.2], [s * 0.42, 2.0, 0.4], 0.05, BLACK); m.box(s * 0.3, 0.05, 1.72, 0.1, 2.0, 0.12, STEEL); m.box(s * 0.25, 0.08, 2.2, 0.12, 0.05, 0.85, BLACK, { under: true }); for (const z of [0.3, 1.4]) m.at(s * 0.5, 0.24, z, Math.PI / 2, () => m.roll(0, 0, -0.09, 0.09, 0.24, BLACK, 12)); } m.box(0, 2.0, 0.8, 0.95, 0.04, 0.95, BLACK, { under: true }); m.bar([0, 1.0, 1.4], [0, 1.15, 1.25], 0.03, BLACK); m.box(0, 0.85, 1.42, 0.7, 0.3, 0.1, c); } });
+/** a twenty-foot container, its doors to the front; goods in bulk, wrapped, on their pallets */
+const container = (k: number): Item => ({ w: 2.44, d: 6.06, h: 2.6, draw: m => { const c = { ...T(at(["#a8452f", "#2f5f8c", "#3f7a55", "#c98a2f", "#6d7478", "#8a3f5a"], k), Pat.None, 0.3), pat: Pat.Slats }, e = T("#3c4246", Pat.None, 0.3); m.box(0, 0.12, 3.03, 2.44, 2.48, 6.06, c); m.box(0, 0, 3.03, 2.3, 0.12, 5.9, e); for (const x of [-0.9, -0.35, 0.35, 0.9]) m.box(x, 0.2, 6.08, 0.05, 2.3, 0.04, STEEL); m.box(0, 0.14, 6.07, 0.03, 2.44, 0.02, e); } });
+const bulk = (k: number): Item => ({ w: 2.5, d: 2.5, h: 1.2 + (k % 3) * 0.55, draw: m => { const h = 1.2 + (k % 3) * 0.55, c = at([T("#b98f5e", Pat.Slab, 0.1), T("#cfd6da", Pat.None, 0.6), T("#a8805a", Pat.Slab, 0.1), T("#4f6f8a", Pat.None, 0.5)], k >> 1), b = mat("#a5794c", Layer.Planks, 0.1); for (const x of [-0.63, 0.63]) for (const z of [0.62, 1.88]) { m.box(x, 0, z, 1.18, 0.14, 1.18, b, { skip: "t" }); m.box(x, 0.14, z, 1.14, h - 0.14, 1.14, c); } } });
 
 /** a warehouse's racks and pallets, a workshop's lifts and benches */
 export function shedOf(F: Fit): void {
@@ -199,6 +211,8 @@ export function shedOf(F: Fit): void {
     if (short > 12 && way !== 1) { const lines = Math.floor((short - 8) / 5), each = Math.floor((long - 9) / 5.6); for (let i = 0; i < lines && left > 0; i++) for (let s = 0; s < each && left > 0; s++) { const u = -(each - 1) / 2 * 5.6 + s * 5.6, v = (i - (lines - 1) / 2) * 5; if (f.put(I.rack(r, 5.2, h), f.mid[0] + (along ? u : v), f.mid[1] + (along ? v : u), along ? 0 : Math.PI / 2, 0.5)) left--; } }
     else if (way === 1) { const nu = Math.floor((long - 5) / 4.2), nv = Math.max(1, Math.floor((short - 4.5) / 4.2)); let n = 0; for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) for (const [a, b] of [[-0.62, -0.6], [0.62, -0.6], [-0.62, 0.6], [0.62, 0.6]] as const) { if (n >= (lite ? 10 : 34)) break; const u = (i - (nu - 1) / 2) * 4.2 + a, v = (j - (nv - 1) / 2) * 4.2 + b; if (r() < 0.85 && f.put(I.pallet(r), f.mid[0] + (along ? u : v), f.mid[1] + (along ? v : u) - 0.55, 0)) n++; } }
     if (A > 120) f.put(forklift(), f.b.x0 + (f.b.x1 - f.b.x0) * 0.55, f.b.z0 + (f.b.z1 - f.b.z0) * 0.5, 0.5, 0.5); for (let i = 0; i < (lite ? 3 : 8); i++) f.put(I.pallet(r), f.b.x0 + (0.15 + r() * 0.7) * (f.b.x1 - f.b.x0), f.b.z0 + (0.15 + r() * 0.7) * (f.b.z1 - f.b.z0), r() * 0.3, 0.7);
+    // a big one's goods in bulk: containers just come in, whole pallets wrapped, the lanes painted between
+    if (A > 250) { const n = Math.min(lite ? 4 : 10, Math.floor(A / 110)), turn = along ? Math.PI / 2 : 0; for (let i = 0, tries = 0; i < n && tries < n * 4; tries++) { const u = (r() - 0.5) * (long - 8), v = (r() - 0.5) * (short - 6), box = (tries + k) % 3 === 0 ? container(k + tries) : bulk(k + tries); if (f.put(box, f.mid[0] + (along ? u - box.d / 2 : v), f.mid[1] + (along ? v : u - box.d / 2), turn, 1.2)) i++; } }
     f.wall(I.drums(), () => r()); f.wall(I.desk(P, 1.4), q => -Math.min(...f.grid.anchors.map(a => Math.hypot(a[0] - q.a[0], a[1] - q.a[1])), 50)); f.wall(I.files(0.92), () => r()); f.hang(["picture", "calendar"], 2, k, [PIC.notice]);
   }
   f.light("highbay", Math.max(6, long / 5), 3.4, true);

@@ -532,7 +532,7 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
       break;
     }
     case "hall": case "entry": case "corridor": case "passage": {
-      if (room.kind === "corridor" && room.unit === 0 && p.core?.cross) { corridorOf(F); break; }
+      if (room.kind === "corridor" && room.unit === 0 && (p.core?.cross || p.kind === "school")) { corridorOf(F); break; }
       if (room.kind === "hall" && A > 10) {
         // what stands across from the front door: a console and its glass, a chest, plants, a bench
         const show = [() => f.wall(I.console_(P), q => facing(q) * 3 + bare(q)), () => f.wall(who === "heritage" ? X.chest(P) : I.cabinet(P, 1.3), q => facing(q) * 3 + bare(q)), () => f.wall(home.plants ? X.plantStand(P) : I.console_(P), q => facing(q) * 3 + bare(q)), () => f.wall(I.bench(P, 1.5), q => facing(q) * 3 + bare(q))][home.seed % 4]!;
