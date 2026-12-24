@@ -263,7 +263,7 @@ describe("the people kit", () => {
     expect(existsSync(`${people}CREDITS.md`)).toBe(true);
     expect(assets).toContain("characters/people/");
     const by = new Set(kit.header.parts.map(p => p.by).filter((b): b is string => !!b));
-    expect(by.size).toBeGreaterThan(8);
+    expect(by.size).toBeGreaterThan(6); // (the cap, the helmet and the glasses are modelled here now: eight makers are left)
     for (const b of by) expect(text.toLowerCase(), b).toContain(b.toLowerCase());
     // the README names whoever has to be named, and each of their pieces has a link of its own
     const readme = readFileSync("README.md", "utf8"), rows = text.split("## CC BY")[1]!.split("\n").filter(l => /\| CC BY/.test(l));
