@@ -162,19 +162,57 @@ def strips(locks, r):
     return np.array(V), F, np.array(U), np.array(S), np.array(N)
 
 
-def shell(H, share, thick, way="crown", deep=0.55, level=0, keep=0.12, most=None):
-    """the body of short hair: the skin itself, standing off by as much as the hair is thick there"""
+def cut(P, N, T, share, at):
+    """a mesh cut off along the line where share comes down to `at`: places, normals, triangles, shares"""
+    V, M, S, F, new = [P], [N], [share], [], {}
+    n = len(P)
+
+    def between(i, j):
+        nonlocal n
+        i, j = min(i, j), max(i, j)
+        if (i, j) not in new:
+            k = np.clip((at - share[i]) / (share[j] - share[i]), 0.03, 0.97)
+            V.append((P[i] + (P[j] - P[i]) * k)[None])
+            M.append((N[i] + (N[j] - N[i]) * k)[None])
+            S.append([at])
+            new[i, j] = n
+            n += 1
+        return new[i, j]
+    for t in T:
+        on = share[t] >= at
+        if on.all():
+            F.append(list(t))
+        elif on.any():
+            q = []
+            for k in range(3):
+                i, j = int(t[k]), int(t[(k + 1) % 3])
+                if on[k]:
+                    q.append(i)
+                if on[k] != on[(k + 1) % 3]:
+                    q.append(between(i, j))
+            F += [[q[0], q[k], q[k + 1]] for k in range(1, len(q) - 1)]
+    return np.concatenate(V), np.concatenate(M), np.array(F, int).reshape(-1, 3), np.concatenate(S)
+
+
+def shell(H, share, thick, way="crown", deep=0.55, level=0, keep=0.12, most=None, edge=None, lip=None):
+    """the body of short hair: the skin itself, standing off by as much as the hair is thick there. edge: shaved off
+    in a line where so much of it grows. lip: how much a place is moustache, combed out to the sides"""
     P = H.skin
     T = P.lods[level]
     on = P.region == 0
     T = T[on[T].all(1) & (share[T].max(1) > keep)]
+    at, nn = P.pose, H.n
+    if edge is not None:
+        # (points at one place are one: a cut line runs on over the picture's seams)
+        _, first, same = np.unique(np.round(at, 5), axis=0, return_index=True, return_inverse=True)
+        at, nn, T, share = cut(at, nn, first[same.ravel()][T], np.clip(share, 0, 1), edge)
     if most and len(T) > most:
-        T = parts.simplify(P.pose, T, H.n, most, 0.3, None, (0.3, 0.3, 0.3))
+        T = parts.simplify(at, T, nn, most, 0.3, None, (0.3, 0.3, 0.3))
     ids, back = np.unique(T, return_inverse=True)
-    H.skin_ids = ids
     T = back.reshape(-1, 3)
-    p, n, s = P.pose[ids], H.n[ids], np.clip(share[ids], 0, 1)
-    high = np.array([thick(x) for x in p]) * ease(0.05, 0.75, s) - 0.0006
+    p, n, s = at[ids], nn[ids], np.clip(share[ids], 0, 1)
+    H.skin_ids, H.shell_at = ids, p
+    high = np.array([thick(x) for x in p]) * (ease(0.05, 0.75, s) if edge is None else 0.35 + 0.65 * ease(edge, 0.9, s)) - 0.0006
     v = p + n * high[:, None]
     if way == "crown":
         c = H.whorl
@@ -196,22 +234,29 @@ def shell(H, share, thick, way="crown", deep=0.55, level=0, keep=0.12, most=None
         an = np.arctan2(v[:, 0], v[:, 2] - H.middle[2])
         # (down the cheeks, and back along under the jaw)
         low = H.top - v[:, 1] + ease(-0.35, -0.85, n[:, 1]) * (H.front - 0.02 - v[:, 2]) * 0.8
-        uv = lambda q: _round(an[q], 0.085, low[q])
+        o = np.zeros(len(v)) if lip is None else np.array([lip(x) for x in p])
+        ax = np.abs(v[:, 0])
+
+        def uv(q):
+            u = _round(an[q], 0.085, low[q])
+            if o[q].mean() > 0.5:
+                u = np.stack([0.4 + (v[q, 1] - H.L["mouth"]) * 0.80 + ax[q] * 0.60, 0.05 + ax[q] * 0.80 + (H.top - v[q, 1]) * 0.60], 1)
+            return u
     U = [uv(q) for q in T]
-    S = np.stack([ease(0.1, 0.62, s), np.full(len(s), deep)], 1)
+    S = np.stack([ease(0.1, 0.62, s) if edge is None else 0.80 + 0.20 * ease(edge, edge + 0.25, s), np.full(len(s), deep)], 1)
     return v, T.tolist(), U, S, n
 
 
-def fur(H, share, thick, way="crown", layers=5, lean=0.6, full=0.96, few=0.14, root=0.30, out=None, turn=0.0, most=300):
+def fur(H, share, thick, way="crown", layers=5, lean=0.6, full=0.96, few=0.14, root=0.30, out=None, turn=0.0, most=300, edge=None, lip=None):
     """short hair as what it is, hairs standing in the skin: the same pattern of them drawn on shells one over another,
     fewer the further out, moved along the way they lean. (out: moves each shell's points, by its share of the way out)"""
     L = []
     for i in range(layers):
         k = (i + 0.35) / (layers - 0.65)
-        v, F, U, S, n = shell(H, share, lambda p: thick(p) * k, way, most=most)
+        v, F, U, S, n = shell(H, share, lambda p: thick(p) * k, way, most=most, edge=None if edge is None else edge + (0.95 - edge) * 0.5 * k ** 2, lip=lip)
         if out is not None:
             v = v + out(v, k)
-        by = np.array([thick(p) for p in H.skin.pose[H.skin_ids]]) * k * lean
+        by = np.array([thick(p) for p in H.shell_at]) * k * lean
         S[:, 0] = np.clip(S[:, 0], 0, 1) * (full + (few - full) * k ** 1.25)
         S[:, 1] = root + (1 - root) * k
         U = [u - np.stack([by[q] * turn, by[q]], 1) for u, q in zip(U, F)]
@@ -421,10 +466,10 @@ def parted(w, name, at=0.034):
     big = lambda H, p: np.exp(-(((p[0] - at + 0.030) / 0.024) ** 2)) * ease(H.front - 0.10, H.front - 0.035, p[2])
     return sculpted(w, name, lambda H, p: 0.0055 + above(H, p) * (0.0085 + 0.0095 * big(H, p)), lambda H, p: above(H, p) * (-SIDE * 0.010 * big(H, p) + FRONT * 0.004 * big(H, p)), way=at, seed=5, rough=0.13, size=0.022,
                     ridges=lambda H, p: 0.72 * line(H, p) * above(H, p) + 0.10 * (0.5 + 0.5 * np.sin(p[2] * 420 + p[0] * 60)) * above(H, p),
-                    wisps=26, wisp=lambda H, p: above(H, p) * ease(H.front - 0.055, H.front - 0.035, p[2]))
+                    wisps=0, wisp=lambda H, p: above(H, p) * ease(H.front - 0.055, H.front - 0.035, p[2]))
 
 
-def swept(w, name, up=0.027, back=0.018, over=0.010, seed=8, wisps=30, rough=0.12, sleek=0.10):
+def swept(w, name, up=0.027, back=0.018, over=0.010, seed=8, wisps=0, rough=0.12, sleek=0.10):
     """long on top, brushed up and back from the forehead"""
     fore = lambda H, p: ease(H.front - 0.085, H.front - 0.030, p[2])
     return sculpted(w, name, lambda H, p: 0.005 + above(H, p) * (over + up * fore(H, p)), lambda H, p: above(H, p) * fore(H, p) * (FRONT * 0.008 - FRONT * back * ease(H.eye + 0.085, H.eye + 0.105, p[1])), way="back", seed=seed, rough=rough, size=0.030,
@@ -435,7 +480,7 @@ def forward(w, name):
     """combed forward, a short fringe over the forehead"""
     fore = lambda H, p: ease(H.front - 0.060, H.front - 0.030, p[2]) * ease(0.062, 0.045, abs(p[0]))
     return sculpted(w, name, lambda H, p: 0.0055 + above(H, p) * 0.0085, lambda H, p: above(H, p, 0.055, 0.075) * fore(H, p) * (FRONT * 0.009 - UP * 0.024 * (1 + 0.30 * lumps(p, 0.014, 4))), seed=11, rough=0.14, size=0.020, fringe=lambda H, p: above(H, p, 0.055, 0.070) * fore(H, p),
-                    ridges=lambda H, p: 0.12 * (0.5 + 0.5 * np.sin(p[0] * 480 + 3 * np.sin(p[2] * 60))) * above(H, p), wisps=44, wisp=lambda H, p: above(H, p) * ease(H.front - 0.055, H.front - 0.035, p[2]))
+                    ridges=lambda H, p: 0.12 * (0.5 + 0.5 * np.sin(p[0] * 480 + 3 * np.sin(p[2] * 60))) * above(H, p), wisps=0, wisp=lambda H, p: above(H, p) * ease(H.front - 0.055, H.front - 0.035, p[2]))
 
 
 def curly(w, name, high=0.013, sides=0.5, size=0.020, rough=0.20, sex="m", seed=4, most=480, share=None, close=0.7):
@@ -730,9 +775,13 @@ def beard(w, name, seed, long, lift, gap, wide, share=None, steps=2, body=0.5, f
     chin = lambda p: ease(L["front"] - 0.055, L["front"] - 0.02, p[2]) * ease(L["mouth"] - 0.008, L["mouth"] - 0.026, p[1])
     jaw = lambda p: ease(L["mouth"] + 0.012, L["chin"] + 0.012, p[1] - 0.25 * (L["front"] - p[2] - 0.05))
     over = lambda p: ease(L["mouth"] - 0.004, L["mouth"] + 0.004, p[1]) * ease(L["front"] - 0.05, L["front"] - 0.03, p[2]) * ease(0.040, 0.032, abs(p[0]))
-    grows = np.maximum(paint[:, 1], paint[:, 2])
+    # (a moustache's top edge comes down towards its ends)
+    trim = np.array([1 - over(p) * ease(L["mouth"] + 0.0150 - 0.80 * max(0, abs(p[0]) - 0.010), L["mouth"] + 0.0185 - 0.80 * max(0, abs(p[0]) - 0.010), p[1]) for p in H.skin.pose])
+    grows = np.maximum(paint[:, 1], paint[:, 2] * trim) * np.where(paint[:, 2] > paint[:, 1], trim, 1)
+    # (a full one hangs from the chin and the front of the jaw, not from under the ears)
+    fore = lambda p: ease(L["front"] - 0.105, L["front"] - 0.06, p[2])
     if share is not None:
-        grows = grows * np.array([share(H, p, over(p)) if g > 0 else 0 for g, p in zip(grows, H.skin.pose)])
+        grows = grows * trim * np.array([share(H, p, over(p)) if g > 0 else 0 for g, p in zip(grows, H.skin.pose)])
     high = lambda p: lift(chin(p), jaw(p)) * (1 - over(p)) + over(p) * min(0.0050, lift(0, 0.6))
 
     def flow(x, t, p):
@@ -740,7 +789,7 @@ def beard(w, name, seed, long, lift, gap, wide, share=None, steps=2, body=0.5, f
         s = np.sign(p[0]) * ease(0.001, 0.006, abs(p[0]))
         return o * (SIDE * s * 0.95 + DOWN * 0.75) + (1 - o) * (DOWN + FRONT * (0.30 + 0.25 * c) - SIDE * p[0] * 5 * c)
     locks = []
-    longer = np.array([ease(0.017, 0.022, long(chin(p), jaw(p))) * (1 - over(p)) if g > 0 else 0 for g, p in zip(grows, H.skin.pose)])
+    longer = np.array([ease(0.017, 0.022, long(chin(p), jaw(p))) * (1 - over(p)) * fore(p) if g > 0 else 0 for g, p in zip(grows, H.skin.pose)])
     for p, n in H.roots(grows * longer, gap, seed) if longer.max() > 0.3 else []:
         o = over(p)
         L_ = (long(chin(p), jaw(p)) * (1 - o) + 0.0115 * o) * r.uniform(0.75, 1.2)
@@ -751,12 +800,12 @@ def beard(w, name, seed, long, lift, gap, wide, share=None, steps=2, body=0.5, f
 
     # (a full one is a body of its own below the chin, not the chin's shape again)
     def body_of(k, level, deep, by):
-        v, F, U, S, n = shell(H, grows, lambda p: high(p) * body * k * (1 if k == 1 else 1.4), "down", deep=deep, level=level, most=190 if level == 1 else None)
+        v, F, U, S, n = shell(H, grows, lambda p: high(p) * body * k * (1 if k == 1 else 1.4), "down", deep=deep, level=level, most=170 if level == 1 else None, edge=0.42, lip=over)
         if fall:
-            v = v + np.array([(DOWN * long(chin(p), jaw(p)) * 0.55 + FRONT * 0.006 * chin(p)) * (1 - over(p)) * jaw(p) ** 2 * by for p in v])
+            v = v + np.array([(DOWN * long(chin(p), jaw(p)) * 0.55 + FRONT * 0.006 * chin(p)) * (1 - over(p)) * jaw(p) ** 2 * fore(p) * by for p in v])
         return v, F, U, S, n
-    below = (lambda v, k: np.array([(DOWN * long(chin(p), jaw(p)) * 0.5 + FRONT * 0.006 * chin(p)) * (1 - over(p)) * jaw(p) ** 2 * k for p in v])) if fall else None
-    return assemble(w, H, name, [strips(locks, r), *fur(H, grows, lambda p: high(p) * 1.15, "down", layers, out=below, most=260)], [body_of(1.3, 1, 0.78, 1), strips(coarse(pick(locks, r, 0.16), 2.0), r)], [body_of(1.3, 2, 0.8, 1)] if far else [])
+    below = (lambda v, k: np.array([(DOWN * long(chin(p), jaw(p)) * 0.5 + FRONT * 0.006 * chin(p)) * (1 - over(p)) * jaw(p) ** 2 * fore(p) * k for p in v])) if fall else None
+    return assemble(w, H, name, [strips(locks, r), *fur(H, grows, lambda p: high(p) * 1.15, "down", layers, out=below, most=260, edge=0.42, lip=over, full=1.0, few=0.18)], [body_of(1.3, 1, 0.78, 1), strips(coarse(pick(locks, r, 0.16), 2.0), r)], [body_of(1.3, 2, 0.8, 1)] if far else [])
 
 
 def recipes(w):
@@ -776,7 +825,7 @@ def recipes(w):
         "hair_slick": lambda: swept(w, "hair_slick", up=0.004, back=0.004, over=0.0045, seed=9, wisps=0, rough=0.05, sleek=0.22),
         "hair_mop": lambda: curly(w, "hair_mop", high=0.024, sides=0.62, size=0.030, rough=0.17, seed=6, most=440, close=1.0),
         "hair_afro": lambda: curly(w, "hair_afro", high=0.040, sides=0.66, size=0.030, rough=0.05, seed=7, most=440, close=1.0),
-        "hair_pixie": lambda: sculpted(w, "hair_pixie", lambda H, p: 0.009 + 0.008 * above(H, p), lambda H, p: (above(H, p, 0.050, 0.070) * ease(H.front - 0.075, H.front - 0.04, p[2]) * (SIDE * -0.016 + FRONT * 0.008 - UP * 0.016) + ease(H.eye + 0.03, H.eye, p[1]) * -UP * 0.010), way=0.03, sex="f", seed=12, rough=0.12, size=0.026, fringe=lambda H, p: above(H, p, 0.050, 0.066) * ease(H.front - 0.06, H.front - 0.035, p[2]), close=1.0, wisps=40, wisp=lambda H, p: ease(H.front - 0.07, H.front - 0.045, p[2])),
+        "hair_pixie": lambda: sculpted(w, "hair_pixie", lambda H, p: 0.009 + 0.008 * above(H, p), lambda H, p: (above(H, p, 0.050, 0.070) * ease(H.front - 0.075, H.front - 0.04, p[2]) * (SIDE * -0.016 + FRONT * 0.008 - UP * 0.016) + ease(H.eye + 0.03, H.eye, p[1]) * -UP * 0.010), way=0.03, sex="f", seed=12, rough=0.12, size=0.026, fringe=lambda H, p: above(H, p, 0.050, 0.066) * ease(H.front - 0.06, H.front - 0.035, p[2]), close=1.0, wisps=0, wisp=lambda H, p: ease(H.front - 0.07, H.front - 0.045, p[2])),
         "hair_cloud": lambda: curly(w, "hair_cloud", high=0.050, sides=0.80, size=0.032, rough=0.06, sex="f", seed=13, most=460, close=1.0),
         "hair_long": lambda: loose(w, "hair_long", 21, 0.0, 1.27, volume=0.011),
         "hair_wave": lambda: loose(w, "hair_wave", 22, 0.030, 1.36, wave=0.0085, every=0.115, volume=0.016, steps=13, layers=0.25),
