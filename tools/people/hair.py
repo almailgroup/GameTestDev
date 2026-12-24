@@ -426,6 +426,10 @@ def sculpted(w, name, high, push=None, way="crown", share=None, sex="m", seed=1,
             out = np.array([fringe(H, p) for p in q[H.skin_ids]]) if fringe else 0
             v = v + over(v, k) * np.maximum(np.clip(grows[H.skin_ids] * 1.5, 0, 1), out)[:, None]
             S[:, 0] = np.maximum(S[:, 0], out * 0.62 * (grows[H.skin_ids] > 0.02))
+            # (combed over, it still lies outside the head)
+            for i in range(len(v)):
+                _, m, far = H.near(v[i])
+                v[i] += m * max(0, min(0.004, 0.6 * t(q[H.skin_ids[i]])) * k + 0.0012 - far) * np.clip(S[i, 0] * 3, 0, 1)
         by = np.array([t(p) for p in q[H.skin_ids]]) * k * lean
         S[:, 0] = np.clip(S[:, 0], 0, 1) * dense
         # (lit as its own shape is, not as the skull under it)
