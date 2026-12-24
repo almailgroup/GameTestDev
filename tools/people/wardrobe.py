@@ -668,6 +668,10 @@ class Wardrobe:
             w[:, fig.bone("Head")] = 1
             r = fig.st.rest(c.fit(fig.body_dm) * fig.st.scale + fig.st.shift, w)
         pose = rig.skin(r, w, fig.easy_mats)
+        if cards:
+            # (hair pulled tight lies in the scalp here and there once it's thinned out: a little off it)
+            clear = parts.push_out(pose, parts.tree(*self.surface("body_" + sex)), 0.0045, cloth.neighbours(len(pose), [[k[0] for k in q] for q in c.faces]), hold=pose[:, 1] < faces.landmarks(fig)["eye"] - 0.05, reach=0.02)
+            r, pose = r + clear - pose, clear
         F, U = [], []
         for q in c.faces:
             uv = c.vt[[k[1] for k in q]] * [1, -1] + [0, 1]
