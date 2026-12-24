@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { MODELS, catalogModel, type CatalogModel } from "../src/world/traffic/catalog";
 import { DRIVEABLE, driveSpec, handlingOf, lockFor } from "../src/engine/vehicle/specs";
-import { driverInput, steerLimit } from "../src/engine/vehicle/logic";
+import { driverInput, steerLimit, steerSmooth, type Hands } from "../src/engine/vehicle/logic";
 import { newContact, Vehicle } from "../src/engine/vehicle/Vehicle";
 import { forGame, handlingOf as tableOf, HANDLING, TYPICAL_HANDLING } from "../tools/model-cars/handling.mjs";
 import { readCatalog } from "../tools/model-cars/catalog.mjs";
@@ -241,7 +241,9 @@ describe("tyres roll; they don't skate", () => {
     const drift = () => { car.read(P, Q); car.velocity(V); const d = yawOf(Q) - Math.atan2(V.x, V.z); return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); };
     // (with the game's own steering held over, as on a keyboard)
     run(w, car, 3, () => ({ throttle: 1, brake: 0, steer: 1, handbrake: false }), () => { if (Math.hypot(V.x, V.z) > 3 || most === 0) most = Math.max(most, drift()); });
-    run(w, car, 2, () => ({ throttle: 0.2, brake: 0, steer: 0, handbrake: false }), () => { end = drift(); });
+    // (hands off it, the wheel finds its own way into the slide, as in the game)
+    const h: Hands = { at: 0, rate: 0 };
+    run(w, car, 2, () => ({ throttle: 0.2, brake: 0, steer: 0, handbrake: false }), () => { end = drift(); }, () => steerSmooth(h, 0, car.forwardSpeed, STEP, s, car.slide));
     expect((most * 180) / Math.PI).toBeGreaterThan(12);
     expect((most * 180) / Math.PI).toBeLessThan(75);
     expect((end * 180) / Math.PI).toBeLessThan(8);

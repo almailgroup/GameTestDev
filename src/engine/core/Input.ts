@@ -68,6 +68,8 @@ const TOUCH_RUN = 0.92;
 const STICK_LOOK = 3.0;
 /** held all the way over, the turn speeds up to this many times faster over `RAMP_TIME` */
 const RAMP = 1.7, RAMP_TIME = 0.45;
+/** at the wheel the stick's finer about the middle: half over is a good third of the way (a key's all the way still is) */
+const FINE = 1.4;
 /** the sticks' dead middle and the outer edge counted as all the way */
 const DEAD = 0.14, EDGE = 0.96;
 const TRIGGER = 0.35;
@@ -402,6 +404,17 @@ export class Input {
    * for `ms`. Nothing happens where the browser or controller can't.
    */
   rumble(strong: number, weak: number, ms: number): void {
+    this.jolted = performance.now() + ms;
+    this.shake(strong, weak, ms);
+  }
+
+  /** The same, for what's felt all the time (the road at the wheel): never over a rumble that's still going. */
+  hum(strong: number, weak: number, ms: number): void {
+    if (performance.now() >= this.jolted) this.shake(strong, weak, ms);
+  }
+  private jolted = 0;
+
+  private shake(strong: number, weak: number, ms: number): void {
     if (!this.rumbleOn || this.device !== "controller") return;
     const a = this.pad()?.vibrationActuator as (GamepadHapticActuator & { playEffect?: (t: string, p: object) => Promise<unknown> }) | null | undefined;
     if (!a?.playEffect) return;
@@ -500,7 +513,7 @@ export class Input {
     }
 
     // steering: the on-screen wheel, or the keys or the left stick, whichever is turned further
-    const steer = Math.abs(this.touchWheel) > Math.abs(mx) ? this.touchWheel : mx;
+    const steer = Math.abs(this.touchWheel) > Math.abs(mx) ? this.touchWheel : Math.sign(mx) * Math.abs(mx) ** FINE;
 
     const out: Controls = this.gameplay && this.phoneMode
       ? { moveX: mx, moveY: my, steer, sprint: false, dash: false, punch: false, jump: false, crouch: false, lookX, lookY, zoom: 0, aim: 0, device: this.device }

@@ -62,7 +62,7 @@ beforeAll(async () => {
   const input = {
     tapped: (k: string) => taps.has(k), keyHeld: (k: string) => keys.has(k),
     padTapped: (b: string) => down(b) && !((was[b] ?? 0) > 0.5), padHeld: down, padValue: (b: string) => pad[b] ?? 0,
-    lastDevice: "keyboard", rumble() {},
+    lastDevice: "keyboard", rumble() {}, hum() {},
   } as unknown as Input;
   scene = new THREE.Scene();
   scene.add(player.character.root);

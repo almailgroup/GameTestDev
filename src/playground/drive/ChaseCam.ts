@@ -61,6 +61,8 @@ const NEAREST = 0.7;
 const WIDEN = { by: 0.22, most: 14, free: 5.1 };
 /** how it swings round behind: its spring's pace (rad/s) at a crawl, and by how much a m/s that quickens; and the furthest behind the car's turn it's let get, rad */
 const SWING = { w: 3.3, by: 0.075, most: 0.62 };
+/** further off its way than this it's sliding, rad, and how much of the rest the view goes round by */
+const SLID = 0.09, INTO = 0.45;
 /** it looks at a point this far over what it goes round */
 const RAISE = 0.2;
 /** a deck higher than this over what it goes round is a bridge overhead, not the ground it must stay above, m */
@@ -104,6 +106,8 @@ export class ChaseCam {
   /** the drive as it's felt: of the car being driven, how much is on loose ground (0 … 1) is told each frame */
   readonly feel = new CamFeel();
   loose = 0;
+  /** how far the way it's going is off its nose, rad, + to its right */
+  slide = 0;
   /** who it's following getting in or out (eased), and whether the player's looked round since it began */
   private readonly who = new THREE.Vector3();
   private following = false;
@@ -201,7 +205,9 @@ export class ChaseCam {
     // in about a second, gathering way and easing in (all at once, it's a lurch of the whole picture)
     if (speed < AFT_AT) this.aftWant = true; else if (speed > AFT_OFF) this.aftWant = false;
     this.aft = this.placed ? THREE.MathUtils.clamp(this.aft + (this.aftWant ? dt : -dt) / AFT_SWING, 0, 1) : this.aftWant ? 1 : 0;
-    const target = chaseYaw(yaw, 0, 0);
+    // (in a slide, some of the way round to where it's going: you look where you'll be, not at the verge its nose is pointing at)
+    const off = Math.max(0, Math.min(1, Math.abs(this.slide)) - SLID) * Math.sign(this.slide) * INTO;
+    const target = chaseYaw(yaw - off, 0, 0);
     // swings round after it, as something with weight would: late into a corner, so the car shows its
     // side, and drifting back behind as it straightens up; quicker the faster it goes
     if (this.placed && dt > 0) {

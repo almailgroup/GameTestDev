@@ -396,6 +396,9 @@ export class Vehicle {
     // how far its nose is from the way it's going (+ nose to its left of it), going forward at some speed
     const q = this.q, lx = 1 - 2 * (q.y * q.y + q.z * q.z), lz = 2 * (q.x * q.z - q.w * q.y), side = u.x * lx + u.z * lz;
     const drift = v > 3 ? -Math.atan2(side, v) : 0;
+    this.driftV += (Math.max(-3, Math.min(3, (drift - this.driftWas) / dt)) - this.driftV) * 0.35;
+    this.driftWas = drift;
+    this.adrift = drift + this.driftV * LEAD * Math.min(1, Math.max(0, (Math.abs(drift) - 0.05) / 0.12));
     // brakes: each wheel's held to what its tyre can take along (its load, its grip here, less what
     // cornering's using): it stops as hard as it can without locking. The handbrake locks the back ones
     const hand = d.handBrake > 0 && fast > 0.5;
@@ -439,6 +442,12 @@ export class Vehicle {
       // (what braking one side's tyres would turn it by: straightening it, against its spin)
       const hold = Math.min(1, out * 5), yaw = Math.sign(-drift) * hold * 0.5 - turn.y * 0.35 * hold;
       this.dir.Set(0, Math.max(-0.5, Math.min(0.5, yaw)) * s.mass * G_YAW, 0);
+      this.body.AddTorque(this.dir);
+    }
+    // (its swing in and out of a bend dies away, as its dampers, its bushes and its tyres' sidewalls see to:
+    // held to the bend it settles into it once, and doesn't weave. Not with its driven wheels spinning: that's the tail out on the throttle)
+    if (!burn && d.handBrake === 0 && this.grounded > 2 && v > 6) {
+      this.dir.Set(0, Math.max(-0.8, Math.min(0.8, -this.driftV * SETTLE * Math.min(1, (v - 6) / 10) * Math.max(0, 1 - this.spin * 4))) * s.mass * G_YAW, 0);
       this.body.AddTorque(this.dir);
     }
     // the engine answers the pedal: at once letting off, in its own time building (a turbo's; a motor's at once)
@@ -509,6 +518,10 @@ export class Vehicle {
     this.body.AddTorque(this.dir);
   }
   private readonly w = { x: 0, y: 0, z: 0 };
+  /** how far its nose is off its way, rad, how fast that's changing, and what it'll be in a moment */
+  private driftWas = 0;
+  private driftV = 0;
+  private adrift = 0;
   /** the torque each axle's tyres can put down now, N·m (front, back) */
   private readonly hold: [number, number] = [0, 0];
 
@@ -679,6 +692,9 @@ export class Vehicle {
   /** Is its brake pedal down? */
   get braking(): boolean { return this.last.brake > 0.05; }
 
+  /** How far the way it's going is off its nose, rad (+ to its right), and where that'll be in a moment if it's sliding: a slide's caught by going with it early, and let go of early. */
+  get slide(): number { return this.grounded > 2 ? this.adrift : 0; }
+
   /** How fast it's turning round, rad/s (+ to its left). */
   get yawRate(): number { return this.world.spin(this.body, this.w).y; }
 
@@ -764,6 +780,10 @@ const TC_SLIP = 0.14;
 const STEP_GUESS = 1 / 60;
 /** how much of the way the front wheels are to true Ackermann angles (road cars about half: their tyres' slip does the rest) */
 const ACKERMANN = 0.6;
+/** how hard its nose's swinging about its way is damped, 1/s */
+const SETTLE = 5;
+/** a slide's steered into by where it'll be this much later, s */
+const LEAD = 0.22;
 /** in a burnout: what holds each held wheel, N·m for each kg of the car, and how fast the others' treads go round at most, m/s */
 const HELD = 3.2, BURN_SPEED = 17, WIND_UP = 26;
 /** stability control's hold on the yaw, N·m for each kg and rad/s² (about a car's radius of gyration, squared, and what a braked corner can give) */

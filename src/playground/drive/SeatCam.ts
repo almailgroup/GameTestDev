@@ -28,6 +28,9 @@ export function seatFov(aspect: number, setting: number = COMFORT.fov): number {
   return THREE.MathUtils.clamp(tall, TALL.least, TALL.most);
 }
 
+/** the most the head's thrown, m: sideways in a bend, forward braking, back pulling away */
+const THROWN = { side: 0.028, brake: 0.035, pull: 0.02 };
+
 export class SeatCam {
   private yaw = 0;
   private pitch = 0;
@@ -84,6 +87,9 @@ export class SeatCam {
     // the eyes, turning about the middle of the head
     E.set(0, 0, EYE.ahead).applyAxisAngle(Y, this.yaw);
     E.y += EYE.up;
+    // (thrown about a little, as a head on a neck is: out of the bend, forward under the brakes, back as it pulls)
+    const by = feel.thrown;
+    E.x -= by.side * THROWN.side * COMFORT.shake; E.z -= by.back * (by.back < 0 ? THROWN.brake : THROWN.pull) * COMFORT.shake;
     cam.position.copy(this.head).add(E).applyQuaternion(q).add(at);
     // the way it looks: with the car, a camera's −z along the car's +z
     cam.quaternion.copy(q).multiply(L.setFromEuler(EU.set(-(DOWN + this.pitch), this.yaw + Math.PI, 0)));
