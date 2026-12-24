@@ -129,7 +129,7 @@ const flat = (v: number) => (g: G, S: number): void => { g.fillStyle = grey(v); 
 put(Layer.Plain, 0.02, 0.01, flat(0.86));
 put(Layer.Render, 0.016, 0.06, flat(0.86));
 put(Layer.Stucco, 0.012, 0.035, flat(0.86));
-put(Layer.Blocks, 0.07, 0.07, (g, S) => pieces(g, S, 4, 4, S / 110, r => grey(0.8 + r() * 0.12), grey(0.62), 0.5, 3, S / 300));
+put(Layer.Blocks, 0.05, 0.07, (g, S) => pieces(g, S, 4, 4, S / 130, r => grey(0.82 + r() * 0.09), grey(0.64), 0.5, 3, S / 400));
 put(Layer.Panels, 0.05, 0.03, (g, S) => pieces(g, S, 2, 4, S / 170, r => grey(0.83 + r() * 0.07), grey(0.55), 0, 5, S / 400));
 put(Layer.Split, 0.16, 0.2, (g, S) => {
   // (rough-faced stone in courses, each stone its own length)
@@ -156,7 +156,7 @@ put(Layer.Metal, 0.05, 0.03, (g, S) => {
   }
   g.fillStyle = "rgba(0,0,0,0.18)"; g.fillRect(0, 0, S, 2);
 });
-put(Layer.Concrete, 0.13, 0.06, (g, S) => {
+put(Layer.Concrete, 0.045, 0.06, (g, S) => {
   flat(0.8)(g, S);
   g.fillStyle = "rgba(0,0,0,0.16)"; g.fillRect(0, 0, S, 1.5); g.fillRect(0, 0, 1.5, S);
 });

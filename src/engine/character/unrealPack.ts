@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { smooth } from "./smoothTurns";
 
 /**
  * Reads the packed animation files tools/import-ue.mjs writes (public/assets/characters/ue/<group>.bin):
@@ -48,7 +49,7 @@ export async function readUnrealPack(buffer: ArrayBuffer): Promise<THREE.Animati
       c.tracks.forEach((bi, k) => {
         const v = new Float32Array(n * 4);
         for (let i = 0; i < n * 4; i++) v[i] = q[k * n * 4 + i]! / 32767;
-        tracks.push(new THREE.QuaternionKeyframeTrack(`${header.bones[bi]}.quaternion`, times, v));
+        tracks.push(smooth(new THREE.QuaternionKeyframeTrack(`${header.bones[bi]}.quaternion`, times, v)));
       });
     }
     // the hips

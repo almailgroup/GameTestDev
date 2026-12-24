@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { hitClip } from "../animation/hitClips";
 import { PUNCH, Punch, type PunchSettings } from "../combat/Punch";
 import { ClipLayer, ClipPose } from "../animation/ClipLayer";
+import { Bearing, covered } from "../animation/Bearing";
 import { tiltHips, uprightFor } from "../animation/Posture";
 import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe, type StrideWarp } from "../animation/FootIK";
 import type { CharacterAssets } from "../character/assets";
@@ -118,6 +119,9 @@ const SHOVE_STOP = 3;
 export const STRIDE = { walk: 0.72, run: 0.9, shift: 0.06, maxShift: 0.12 };
 
 export const START = { phase: 0.3, floor: 0.4 };
+
+/** how they stand once they've stopped a while: which clip, and after how long (s) */
+const AT_EASE = { clip: "M_Relaxed_Stand_Idle_Loop", after: 1.3 };
 
 export class Player {
   readonly character: Character;
@@ -238,6 +242,12 @@ export class Player {
   /** leaning into a turn at a run or sprint: -1 (right) … 1 (left), eased */
   private lean = 0;
   private poseLayer: PoseLayer | null = null;
+  /** where they look, how they breathe, what their hands do standing about */
+  private bearing: Bearing | null = null;
+  /** seen from their own eyes: the head goes with the view, not after it, and the hands stay down */
+  fromEyes = false;
+  /** someone or something close by worth a look, while the view's straight ahead (world), or nothing */
+  notice: THREE.Vector3 | null = null;
   private aimLayer: AimOffset | null = null;
   /** a get-up that ends on the move: its clip's root motion carries the body */
   private getupMove: { clip: THREE.AnimationClip; t: number; rate: number; heading: number } | null = null;
@@ -906,15 +916,27 @@ export class Player {
     this.stillTime = quiet ? this.stillTime + dt : 0;
     if (this.idleBreak) {
       this.idleBreak.t += dt;
-      if (!quiet || this.idleBreak.t > this.idleBreak.end) this.idleBreak = null;
-    } else if (quiet && this.matching && this.stillTime > this.nextBreak) {
-      const pre = `M_${this.style}_`, kind = this.crouched ? "Crouch" : "Stand";
+      if (!quiet || (this.crouched && this.idleBreak.end === Infinity) || this.idleBreak.t > this.idleBreak.end) this.idleBreak = null;
+    }
+    // stopped for a moment: the weight comes off the front foot and they stand at ease, feet side by side
+    // (the sample's Neutral stand is a runner's, one foot forward and the arms held off, as if still mid-stride)
+    if (!this.idleBreak && quiet && !this.crouched && this.stillTime > AT_EASE.after && (this.matching || this.eased) && c.clipLength(AT_EASE.clip) > 0) this.idleBreak = { name: AT_EASE.clip, t: 0, end: Infinity };
+    this.eased = this.idleBreak !== null;
+    const still = quiet && (this.idleBreak ? this.idleBreak.end === Infinity : this.matching);
+    if (still && this.stillTime > this.nextBreak && !this.crouched && !this.fromEyes && this.bearing && !this.bearing.doing && Math.random() < 0.6) {
+      // (or something with the hands: the headdress put straight, a look at the watch, hands behind the back a while)
+      const straight = covered(c), all = this.bearing.habit.stand.filter(w => w !== "headdress" || straight), what = all[Math.floor(Math.random() * all.length)]!;
+      this.bearing.hands(what, what === "headdress" ? 2.6 : what === "watch" ? 2.4 : 6 + Math.random() * 8);
+      this.nextBreak = 8 + Math.random() * 12;
+      this.stillTime = AT_EASE.after;
+    } else if (still && this.stillTime > this.nextBreak && !this.bearing?.doing) {
+      const pre = this.idleBreak ? "M_Relaxed_" : `M_${this.style}_`, kind = this.crouched ? "Crouch" : "Stand";
       const n = 1 + Math.floor(Math.random() * (this.crouched ? 5 : 6));
       let name = `${pre}${kind}_Idle_Break_v0${n}`;
       if (c.clipLength(name) <= 0) name = `M_Neutral_${kind}_Idle_Break_v0${n}`;
       if (c.clipLength(name) > 0) this.idleBreak = { name, t: 0, end: c.clipLength(name) - 0.45 };
       this.nextBreak = 10 + Math.random() * 14;
-      this.stillTime = 0;
+      this.stillTime = AT_EASE.after;
     }
     const matching = !!mm && !!stanceDb && this.motionMatching && grounded && !this.punch.busy && !this.idleBreak
       && this.landTimer <= 0 && this.gettingUp <= 0 && this.jumpBuffer <= 0 && this.action !== "jump";
@@ -1238,6 +1260,18 @@ export class Player {
       if (this.lean > 0) pl.lay(base, left, this.lean);
       else pl.lay(base, right, -this.lean);
     }
+    // and their own bearing over all that: looking where you look
+    {
+      const v = Math.hypot(m.vx, m.vz), bear = (this.bearing ??= new Bearing(c));
+      const free = !this.intent.aim && !this.punch.busy && this.punch.guard <= 0 && !this.react && !this.sea && !this.traverse && !this.slide && this.action !== "getup" && b.ground !== "air";
+      const round = this.fromEyes || this.intent.aimYaw === undefined ? 0 : Math.atan2(Math.sin(this.intent.aimYaw - c.root.rotation.y), Math.cos(this.intent.aimYaw - c.root.rotation.y));
+      // (less the faster they go: a runner watches where they're running)
+      const much = this.fromEyes ? 0 : 1 - 0.75 * THREE.MathUtils.smoothstep(v / c.scale, 1, 5.5);
+      if (this.notice && !this.fromEyes && Math.abs(round) < 0.35) bear.look(this.notice, much * 0.8, c.root.rotation.y);
+      else bear.turnTo(round, this.aimPitch * 0.7, much * 0.9);
+      if (bear.doing && (v > 0.3 || !free || this.crouched || this.fromEyes)) bear.drop();
+      bear.apply(dt, { yaw: c.root.rotation.y, v, turn: this.matching ? this.turnRate : 0, on: free ? 1 : 0, arms: !free || !!this.override });
+    }
     // aiming: the sample's aim offsets turn the chest, head and arms to where you aim
     {
       const aimOn = !!this.intent.aim && this.intent.aimYaw !== undefined && !this.active && this.action !== "getup" && !this.traverse && !this.slide;
@@ -1458,6 +1492,8 @@ export class Player {
   /** one of the sample's idle fidgets playing (standing still a while), and when the next may come */
   private idleBreak: { name: string; t: number; end: number } | null = null;
   private stillTime = 0;
+  /** standing at ease, or fidgeting (last frame) */
+  private eased = false;
   private nextBreak = 12;
   /** the way the last jump went (aiming, it can be backwards or to a side); stepping off an edge, forward */
   private jumpWay: JumpWay = "F";

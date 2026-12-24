@@ -54,7 +54,7 @@ beforeAll(async () => {
   follow = new FollowCamera(camera);
   const input = {
     tapped: (k: string) => tapped.has(k), keyHeld: (k: string) => held.has(k), padTapped: () => false, padHeld: () => false, padValue: (b: string) => (b === "LT" ? worn : 0),
-    lastDevice: "keyboard", rumble() {},
+    lastDevice: "keyboard", rumble() {}, hum() {},
   } as unknown as Input;
   const scene = new THREE.Scene();
   scene.add(player.character.root);
@@ -142,7 +142,8 @@ describe("getting into a car and out, in the game", () => {
     expect(j.fov).toBeLessThan(0.15);
     // the body: no further in a frame than a person moves (6 m/s: 10 cm)
     expect(j.hips).toBeLessThan(kind === "lc300" ? 0.06 : 0.09);
-    expect(j.head).toBeLessThan(0.1);
+    // (nor the head: it dropped its walking carriage all at once at the door, 10 cm in a frame)
+    expect(j.head).toBeLessThan(0.075);
     expect(drive.driving).toBe(false);
   });
 

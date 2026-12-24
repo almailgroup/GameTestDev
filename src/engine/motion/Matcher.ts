@@ -182,6 +182,9 @@ const TURN_STANDING = 0.6;
 /** seconds a turn clip plays before the search may leave it for another */
 const TURN_COMMIT = 0.35;
 const turnSets = new WeakMap<MotionDatabase, Uint8Array>();
+/** the quickest a body's steered onto its way, beyond what its clip turns it (radians a second) */
+const STEER = 6;
+
 /** 1 for each of a database's clips that turns the body (a turn, pivot, reface or spin) */
 function turningClips(db: MotionDatabase): Uint8Array {
   let t = turnSets.get(db);
@@ -347,11 +350,12 @@ export class MotionMatcher {
     const clipV = Math.hypot(dx, dz) / dt, simV = Math.hypot(this.sim.vx, this.sim.vz);
     const kt = 1 - Math.exp((-Math.LN2 * dt) / t.turnPullHalflife);
     let turn: number;
-    if (clipV > 0.4 * scale && simV > 0.4 * scale) {
+    // (not coming to a stop: a few centimetres past the place, it lay behind them, and they spun round to it and back)
+    if (clipV > 0.4 * scale && simV > 0.4 * scale && Math.hypot(goal.vx, goal.vz) > 0.1 * scale) {
       // aim at where the simulation will be shortly (its heading, and the gap to it)
       const ax = this.sim.x + this.sim.vx * 0.5 - body.x, az = this.sim.z + this.sim.vz * 0.5 - body.z;
       const off = wrapAngle(Math.atan2(ax, az) - Math.atan2(dx, dz));
-      turn = off * kt * 2;
+      turn = Math.max(-STEER * dt, Math.min(STEER * dt, off * kt * 2));
       const tc = Math.cos(turn), ts = Math.sin(turn);
       const nx = dx * tc + dz * ts, nz = -dx * ts + dz * tc;
       dx = nx; dz = nz;

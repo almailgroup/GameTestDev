@@ -207,6 +207,19 @@ A car added after that change has no "before": its cells hold the one figure, as
 - **In the air** it's held gently towards level, as a driver does with the throttle (a game's kindness: before
   it, a long jump put a heavy truck on its nose).
 
+## What the driver feels
+
+- **A slide can be caught.** The front wheels turn into a slide of themselves, as castor makes a real car's do
+  (`intoSlide` in `logic.ts`), and what's steered is on top of that. The steering's limit with speed, set for ordinary bends,
+  had left nowhere near the lock a slide takes: thrown sideways at 60 km/h, a car went on round however it was steered.
+- **A fast bend is taken in one go.** The nose's swing about the way it's going is damped (`SETTLE` in `Vehicle.ts`), fading
+  out while the driven wheels spin. Turned in hard at 100 km/h, cars had bitten, slackened and bitten again; some ploughed on.
+- **The view.** It goes some of the way round to where a slide is taking the car, and nods a hair as a gear goes in. In
+  the driver's seat the head's thrown a couple of centimetres: out of a bend, forward under the brakes, back as it pulls.
+- **The controller.** The road's grain at speed, loose ground, tyres letting go, ABS, gears and kerbs come through the
+  motors (`padFeel.ts`), all far weaker than a crash; "Vibration" in the settings turns it off. The stick steers more
+  finely about its middle.
+
 ## Tyres on the ground
 
 The physics' ground used to be the bare ground under the road, and the asphalt is drawn 5 cm over it, a

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { UPRIGHT, uprightFor } from "../src/engine/animation/Posture";
+import { UPRIGHT, UPRIGHT_RUN, uprightFor } from "../src/engine/animation/Posture";
 import { locomotionClips } from "../src/engine/motion/Matcher";
 
 function files(dir: string): string[] {
@@ -35,10 +35,11 @@ describe("a character's heading", () => {
 });
 
 describe("walking upright", () => {
-  it("straightens a walk, not standing still or a run", () => {
+  it("straightens a walk, and a run more, not standing still", () => {
     expect(uprightFor(0)).toBe(0);
     expect(uprightFor(1.4)).toBeCloseTo(UPRIGHT, 5);
-    expect(uprightFor(4)).toBe(0);
+    // (the sample's run bends 25 degrees forward)
+    expect(uprightFor(4)).toBeCloseTo(UPRIGHT_RUN, 5);
     // a smaller body walks the same way at its own pace
     expect(uprightFor(1.4 * 0.9, 0.9)).toBeCloseTo(UPRIGHT, 5);
   });

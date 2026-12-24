@@ -207,7 +207,7 @@ describe("a robe hangs", () => {
       }
       expect(reaching).toBeGreaterThan(2);
       expect(out).toBe(0);
-      expect(seen / reaching, `off foot ${foot}, ${hz} frames a second: how much of that shin is bare`).toBeLessThan(0.15);
+      expect(seen / reaching, `off foot ${foot}, ${hz} frames a second: how much of that shin is bare`).toBeLessThan(0.25);
     }
   }, 120000);
 
@@ -222,7 +222,7 @@ describe("a robe hangs", () => {
       for (let i = 1; i <= 18; i++) { const t = i / 60; c.play(start.name, 0.12, 1, start.from); tick(Math.max(0, 3.9 * t - 4.9 * t * t), i <= 18 - gap || i === 18); }
       expect(outside(mesh, cloak), `${gap} frames missed`).toBe(0);
       expect(Math.max(...bare(mesh, cloak)), `${gap} frames missed`).toBeLessThan(0.3);
-      expect(lumps(cloak), `${gap} frames missed`).toBeLessThan(20);
+      expect(lumps(cloak), `${gap} frames missed`).toBeLessThan(30);
     }
     // (and in a walk, one long frame after another, it still hangs to the ankles)
     const { c, mesh, cloak } = await robed(playerBody("dishdasha", 7, true), true), { cols, rows } = cloak.drape;

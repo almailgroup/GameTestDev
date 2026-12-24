@@ -30,13 +30,11 @@ export function tiltHips(c: Character, angle: number): void {
 
 /** how far back (radians) a walk is straightened: the sample's walk stoops forward about 10°, a person walking about 4° */
 export const UPRIGHT = 0.1;
+/** and a jog or a sprint: the sample's run bends 25° from the hips, as if about to fall; a runner leans some 10° */
+export const UPRIGHT_RUN = 0.19;
 
-/**
- * How much to straighten the body walking at `v` m/s (body `scale`): all of UPRIGHT at a walk,
- * nothing standing still or running (a run leans on purpose).
- */
+/** How much to straighten the body going at `v` m/s (body `scale`): nothing standing still, UPRIGHT at a walk, UPRIGHT_RUN at a run. */
 export function uprightFor(v: number, scale = 1): number {
   const u = v / Math.max(0.1, scale);
-  const on = THREE.MathUtils.smoothstep(u, 0.3, 0.9), off = 1 - THREE.MathUtils.smoothstep(u, 1.9, 2.8);
-  return UPRIGHT * on * off;
+  return UPRIGHT * THREE.MathUtils.smoothstep(u, 0.3, 0.9) + (UPRIGHT_RUN - UPRIGHT) * THREE.MathUtils.smoothstep(u, 2, 3.4);
 }

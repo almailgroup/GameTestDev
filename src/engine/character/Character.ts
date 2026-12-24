@@ -18,6 +18,8 @@ const ARM = ["lowerarm_l", "lowerarm_r", "hand_l", "hand_r"];
 const SHOULDER = ["upperarm_l", "upperarm_r"];
 /** transitions: how fast the old pose's motion dies away (half-life 0.07 s) */
 const LAMBDA = Math.LN2 / 0.07;
+/** how far a knee goes (radians): a touch short of straight, to folded with the heel near the seat, easing up to either */
+const kneeStop = (bent: number) => (bent < 0.25 ? 0.03 + 0.22 * Math.exp((bent - 0.25) / 0.22) : bent > 2.2 ? 2.5 - 0.3 * Math.exp((2.2 - bent) / 0.3) : bent);
 /** about how much of a person's height is leg */
 const LEG_SHARE = 0.47;
 /** the kit's people: how far off each level of detail is used, m (on a screen seen at about 50°) */
@@ -106,6 +108,8 @@ export class Character {
    * snaps, nothing freezes, and the new clip is in charge at once (no crossfade of two clips).
    */
   private readonly inertia = { on: false, q: new Float64Array(0), w: new Float64Array(0), p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, dur: 0 };
+  /** which of `animBones` are the shins */
+  private knees = [-1, -1];
   /** the bones the animation drives, and their last two poses as shown (for how fast they move): four numbers a bone */
   private animBones: THREE.Bone[] = [];
   private shownQ: Float64Array = new Float64Array(0);
@@ -318,6 +322,7 @@ export class Character {
     this.prevQ = this.shownQ.slice();
     this.pureQ = this.shownQ.slice();
     this.shownDt = 0;
+    this.knees = [this.animBones.findIndex(b => b.name === "calf_l"), this.animBones.findIndex(b => b.name === "calf_r")];
     this.inertia.on = false;
     this.inertia.q = new Float64Array(n * 4);
     this.inertia.w = new Float64Array(n * 4);
@@ -964,6 +969,14 @@ export class Character {
         const sp = w[o + 3]!;
         EXT.set(q[o]!, q[o + 1]!, q[o + 2]!, q[o + 3]!);
         if (sp > 1e-6) EXT.premultiply(TURN.setFromAxisAngle(AXIS.set(w[o]!, w[o + 1]!, w[o + 2]!), sp * tau));
+        // (a knee stops where a knee stops: a shin still swinging out when the clip changed carried on through
+        // straight, and the leg came down bent forty degrees the wrong way)
+        if (sp > 1e-6 && (i === this.knees[0] || i === this.knees[1])) {
+          let bent = 2 * Math.atan2(EXT.w < 0 ? -EXT.x : EXT.x, Math.abs(EXT.w));
+          if (bent < -1.6) bent += 2 * Math.PI; // (folding on past the thigh, not bent back)
+          const over = bent - kneeStop(bent);
+          if (over) EXT.multiply(TURN.set(-Math.sin(over / 2), 0, 0, Math.cos(over / 2)));
+        }
         const b = bones[i]!.quaternion;
         b.copy(EXT.slerp(b, e));
       }

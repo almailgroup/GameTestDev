@@ -41,6 +41,7 @@ import type { Seen } from "../../world/traffic/Traffic";
 import { CrashCar, HIT, impactKind } from "../../world/traffic/crash";
 import type { Ground } from "../../engine/vehicle/tyres";
 import { TyreFx, type Heard } from "./TyreFx";
+import { LASTS, PadFeel, type Felt } from "./padFeel";
 import { CarShadows } from "../../world/traffic/carShadows";
 import { GroundShade } from "../../world/traffic/groundShade";
 import { blurRim, settle, type StandAt } from "../../world/traffic/stance";
@@ -398,19 +399,20 @@ export class Drive {
   }
 
   /** Getting in or out (animated) right now: "approach" walking up to the door, "in", "out", or null. */
-  private readonly hear: CarHeard = { id: 0, x: 0, z: 0, kind: "", kw: 0, nm: 0, on: false, rpm: 0, idle: 0, redline: 1, load: 0, door: 0 };
+  private readonly hear: CarHeard = { id: 0, name: "", x: 0, z: 0, kind: "", kw: 0, nm: 0, on: false, rpm: 0, idle: 0, redline: 1, load: 0, gear: 0, speed: 0, inside: false, door: 0 };
   /** what's heard of the car the player's in (null: in none) */
   private engineHeard(): CarHeard | null {
     const c = this.driven, h = this.hear;
     if (!c) return null;
     const r = c.kind.model.specs, e = c.live?.engine;
-    h.id = c.id; h.x = c.pos.x; h.z = c.pos.z;
+    h.id = c.id; h.name = c.kind.name; h.x = c.pos.x; h.z = c.pos.z;
     h.kind = r.engine; h.kw = r.kw; h.nm = r.nm;
     // (it's started from the seat, and stopped as they turn to get out)
     h.on = this.engineOn(c); h.running = !!c.running;
     h.rpm = e?.rpm ?? 0; h.idle = c.spec.idle; h.redline = c.spec.rpm;
     // (the pedal, or in reverse the one that backs it up)
     h.load = e && e.gear < 0 ? Math.max(0, -this.lastIn.forward) : Math.max(0, this.lastIn.forward);
+    h.gear = e?.gear ?? 0; h.speed = Math.abs(c.live?.forwardSpeed ?? 0); h.inside = this.inSeat;
     h.door = this.board ? this.sample.door : 0;
     return h;
   }
@@ -623,7 +625,7 @@ export class Drive {
         // (the wheel in hands: no start or stop in a step; put straight by getting in or out, it's there at once)
         const h = this.rack;
         if (h.at !== this.steerNow) { h.at = this.steerNow; h.rate = 0; }
-        this.steerNow = d.right = steerSmooth(h, wish.steer, live.forwardSpeed, dt, c.spec);
+        this.steerNow = d.right = steerSmooth(h, wish.steer, live.forwardSpeed, dt, c.spec, live.slide);
         this.stalk.step(dt, c.pos.x, c.pos.z, yawOf(c.rot), live.forwardSpeed, this.steerNow);
         live.input(d);
         this.lastIn = d;
@@ -756,12 +758,27 @@ export class Drive {
     }
   }
 
-  /** A landing, or a wheel over a kerb: the camera dips with it. */
+  /** what comes through the controller, and the gear it was in */
+  private readonly pad = new PadFeel();
+  private readonly felt: Felt = { speed: 0, slide: 0, loose: 0, abs: 0, bump: 0, gear: 0, burn: false };
+  private readonly tread = newContact();
+  private geared = 0;
+  /** A landing, a wheel over a kerb, a gear going in: the camera feels it, and the hands on the controller. */
   private feelRoad(dt: number): void {
     const live = this.driven?.live;
-    if (!live) { this.airborne = 0; return; }
+    if (!live) { this.airborne = 0; this.geared = 0; return; }
     let down = 0, hit = 0;
     for (let i = 0; i < live.spec.wheels.length; i++) { const s = live.suspension(i, this.spring); if (s.contact) { down++; hit = Math.max(hit, s.speed); } }
+    const f = this.felt, gear = live.engine.gear, h = this.fx.heard;
+    // (a gear going in, as hard as it was pulling: not the first one, nor into reverse)
+    f.gear = gear !== this.geared && gear > 1 && this.geared > 0 ? Math.max(0, this.lastIn.forward) : 0;
+    if (f.gear > 0) this.chase.feel.shift(f.gear);
+    this.geared = gear;
+    f.bump = this.airborne > 0.12 && down ? this.falling : hit > KERB ? hit - KERB * 0.6 : 0;
+    f.speed = live.forwardSpeed; f.slide = h.slide; f.loose = h.loose; f.burn = !!this.lastIn.burn;
+    f.abs = 0;
+    for (let i = 0; i < live.spec.wheels.length; i++) f.abs = Math.max(f.abs, live.contact(i, this.tread).abs);
+    if (this.pad.update(dt, f)) this.o.input.hum(this.pad.strong, this.pad.weak, LASTS * 1000);
     if (!down) { this.airborne += dt; this.falling = Math.max(0, -live.velocity(V2).y); return; }
     if (this.airborne > 0.12) { if (this.falling > 0.8) this.chase.feel.land(this.falling); }
     // (a kerb pushes its damper in at a metre or two a second, a road's own bumps don't)
@@ -930,6 +947,7 @@ export class Drive {
     if (!c?.live) return false;
     const m = c.mesh, cam = this.o.camera, s = c.spec;
     this.chase.loose = this.fx.heard.loose;
+    this.chase.slide = c.live.slide;
     this.chase.update(dt, m.position, yawOf(m.quaternion), c.live.forwardSpeed, s.chase.distance, s.chase.height,
       (from, dir, far) => this.probe.cast(from, dir, far), this.o.floorAt, s, this.boardingShot());
     this.fromSeat(dt, c);
@@ -1207,6 +1225,7 @@ export class Drive {
     const player = this.o.player, looked = this.approach?.looked ?? false;
     this.person = personOf(player.character);
     this.readyBody();
+    this.driverBody!.carry();
     const from = this.startOf(c), short = !this.roomAt(c);
     this.takeBody(c, looked, short ? 0.9 : 0.5);
     if (!c.parts) return;

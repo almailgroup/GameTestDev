@@ -7,7 +7,7 @@ import { decodeTile } from "../src/world/real/tiles";
 import { Traffic } from "../src/world/traffic/Traffic";
 import { BLEN, BMAX, bendSet } from "../src/world/traffic/glide";
 import { useModelCars } from "./helpers/modelCars";
-import { innerCars } from "./helpers/trafficLog";
+import { innerCars, type InnerCar } from "./helpers/trafficLog";
 
 /**
  * The traffic on the real map's own roads, where junctions are close together, pieces of road short
@@ -31,14 +31,27 @@ function place(lat: number, lon: number, seed: number) {
 
 beforeAll(async () => { await useModelCars(); }, 120_000);
 
+/** how far two cars are into each other, m (under 0: apart) */
+function into(a: InnerCar, b: InnerCar): number {
+  const dx = b.x - a.x, dz = b.z - a.z, la = a.kind.length / 2, lb = b.kind.length / 2, wa = a.kind.width / 2, wb = b.kind.width / 2;
+  const c = Math.abs(a.hx * b.hx + a.hz * b.hz), s = Math.abs(a.hx * b.hz - a.hz * b.hx);
+  return Math.min(la + lb * c + wb * s - Math.abs(dx * a.hx + dz * a.hz), wa + lb * s + wb * c - Math.abs(dx * a.hz - dz * a.hx),
+    lb + la * c + wa * s - Math.abs(dx * b.hx + dz * b.hz), wb + la * s + wa * c - Math.abs(dx * b.hz - dz * b.hx));
+}
+
 describe("traffic on the real map's roads", () => {
   for (const [name, [lat, lon]] of Object.entries(PLACES)) it(`${name}: keeps moving, with few emergencies and no turn crawled round or swung round`, () => {
     const { t, focus } = place(lat, lon, 11), HZ = 30, SECS = 120;
     type Seen = { v: number; hx: number; hz: number; braking: boolean; crawl: number };
     const was = new Map<number, Seen>();
     let emergencies = 0, dead = 0, spun = 0, crawled = 0, far = 0, secs = 0;
+    let through = 0;
     for (let i = 0; i < SECS * HZ; i++) {
       t.update(1 / HZ, focus);
+      if (i % 6 === 0) {
+        const all = innerCars(t).filter(c => c.alive && !c.wreck);
+        for (let m = 0; m < all.length; m++) for (let n = m + 1; n < all.length; n++) { const a = all[m]!, b = all[n]!; if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 < 60 && Math.abs(a.y - b.y) < 2.5 && into(a, b) > 0.3) through += 6 / HZ; }
+      }
       for (const c of innerCars(t)) {
         if (!c.alive || c.wreck) continue;
         let w = was.get(c.uid);
@@ -55,6 +68,7 @@ describe("traffic on the real map's roads", () => {
         w.v = c.v; w.hx = c.hx; w.hz = c.hz;
       }
     }
+    expect(through, `${name}: seconds two cars were well into each other`).toBeLessThan(6);
     const say = `${name}: ${emergencies} emergencies, ${dead} dead stops, ${spun} steps spun, ${crawled} crawled, ${(far / secs).toFixed(1)} m/s`;
     expect(dead, say).toBe(0);
     expect(spun, say).toBe(0);

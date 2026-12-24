@@ -8,14 +8,24 @@
 import { rgb, type P2 } from "../blocks/mesh";
 import { Layer, OWN } from "../blocks/textures";
 
-/** a surface: colour, texture, how glossy (0 … 1), how much light it gives (0 … 1), and when: 0 always, 1 with the lamps */
-export interface Mat { c: [number, number, number]; layer: number; gloss: number; glow: number; own: boolean }
+/** what the shader lays over a surface's texture (./material.ts): floors, then walls and cloth, then ceilings */
+export const enum Pat {
+  None = 0,
+  /** stone chips; two colours of tile; big tiles with a dark lozenge at the corners; parquet in a zigzag; one great slab after another; squares of carpet */
+  Terrazzo = 1, Checker = 2, Cabochon = 3, Herringbone = 4, Slab = 5, CarpetTile = 6,
+  /** a wallpaper's or a brocade's flowers; stripes; panels between mouldings; upright slats of timber; a quilted back */
+  Damask = 10, Stripe = 11, Wainscot = 12, Slats = 13, Quilt = 14,
+  /** an office's hung ceiling */
+  CeilingTile = 20,
+}
+/** a surface: colour, texture, how glossy (0 … 1), how much light it gives (0 … 1), and when: 0 always, 1 with the lamps; a pattern over it */
+export interface Mat { c: [number, number, number]; layer: number; gloss: number; glow: number; own: boolean; pat?: Pat }
 
 const MATS = new Map<string, Mat>();
-export function mat(col: string, layer: Layer = Layer.Plain, gloss = 0, glow = 0): Mat {
-  const key = `${col}|${layer}|${gloss}|${glow}`;
+export function mat(col: string, layer: Layer = Layer.Plain, gloss = 0, glow = 0, pat: Pat = Pat.None): Mat {
+  const key = `${col}|${layer}|${gloss}|${glow}|${pat}`;
   let m = MATS.get(key);
-  if (!m) MATS.set(key, m = { c: rgb(col), layer, gloss, glow, own: false });
+  if (!m) MATS.set(key, m = { c: rgb(col), layer, gloss, glow, own: false, pat });
   return m;
 }
 /** a picture in its own colours */
@@ -24,7 +34,7 @@ export const pic = (layer: Layer, gloss = 0, glow = 0): Mat => mat(OWN, layer, g
 /** the arrays a mesh is made from */
 export interface InteriorArrays {
   pos: Float32Array; nor: Int8Array; col: Uint8Array; uv: Float32Array;
-  /** the surface's layer, its gloss, its glow, (free) */
+  /** the surface's layer, its gloss, its glow, its pattern */
   surf: Uint8Array;
   /** the light on it: from the windows, from the lamps that are lit after dark, from the lamps that are always lit; 255 if the evening's lamps are on before anybody comes in */
   lit: Uint8Array;
@@ -80,6 +90,9 @@ export class Mesher {
   // the frame things are placed in: where its origin is and how it's turned (the building's own frame on top of that)
   private px = 0; private py = 0; private pz = 0; private pc = 1; private ps = 0;
 
+  /** a phone's: cushions are plain boxes with their edges off */
+  lite = false;
+
   /** the building's frame in the tile: where its origin is, its X axis (the mesh is in the tile's coordinates); `y0`: the ground floor's level */
   constructor(private readonly ox: number, private readonly oz: number, private readonly ux: number, private readonly uz: number, private readonly y0: number, cap = 8192) {
     this.pos = new Float32Array(cap * 3); this.nor = new Int8Array(cap * 3); this.col = new Uint8Array(cap * 3); this.uv = new Float32Array(cap * 2);
@@ -118,7 +131,7 @@ export class Mesher {
     this.nor[k3] = (NX * this.ux - NZ * this.uz) * 127; this.nor[k3 + 1] = ny * 127; this.nor[k3 + 2] = (NX * this.uz + NZ * this.ux) * 127;
     this.col[k3] = m.c[0]; this.col[k3 + 1] = m.c[1]; this.col[k3 + 2] = m.c[2];
     this.uv[k2] = u; this.uv[k2 + 1] = w;
-    this.surf[k4] = m.layer; this.surf[k4 + 1] = m.gloss * 255; this.surf[k4 + 2] = m.glow * 255;
+    this.surf[k4] = m.layer; this.surf[k4 + 1] = m.gloss * 255; this.surf[k4 + 2] = m.glow * 255; this.surf[k4 + 3] = m.pat ?? 0;
     this.light.at(X, Y, Z, NX, ny, NZ, L);
     const s = this.shade * ao * 127;
     this.lit[k4] = Math.min(255, L[0]! * s); this.lit[k4 + 1] = Math.min(255, L[1]! * s); this.lit[k4 + 2] = Math.min(255, L[2]! * s); this.lit[k4 + 3] = this.seen;
@@ -165,6 +178,38 @@ export class Mesher {
     this.quad([x0, yb, z1], [x1, yb, z1], [x1 - r, y1, z1 - r], [x0 + r, y1, z1 - r], m); this.quad([x1, yb, z0], [x0, yb, z0], [x0 + r, y1, z0 + r], [x1 - r, y1, z0 + r], m);
     this.quad([x1, yb, z1], [x1, yb, z0], [x1 - r, y1, z0 + r], [x1 - r, y1, z1 - r], m); this.quad([x0, yb, z0], [x0, yb, z1], [x0 + r, y1, z1 - r], [x0 + r, y1, z0 + r], m);
     this.quad([x0 + r, y1, z1 - r], [x1 - r, y1, z1 - r], [x1 - r, y1, z0 + r], [x0 + r, y1, z0 + r], m);
+  }
+
+  /** a stuffed thing (a cushion, a pillow, a bolster): rounded all over, `e` from 1 (an egg) down to 0 (a box); drawn smooth */
+  puff(x: number, y: number, z: number, w: number, h: number, d: number, m: Mat, e = 0.35): void {
+    if (this.lite) return this.soft(x, y, z, w, h, d, m, Math.min(w, h, d) * 0.3);
+    const seg = 12, rows = 4, b = this.nv, P = (v: number, q: number) => Math.sign(v) * Math.pow(Math.abs(v), q);
+    this.grow((rows + 1) * (seg + 1), rows * seg * 6);
+    for (let j = 0; j <= rows; j++) {
+      const t = (j / rows - 0.5) * Math.PI, ct = Math.max(0, Math.cos(t)), st = Math.sin(t), py = P(st, e), pr = P(ct, e);
+      for (let k = 0; k <= seg; k++) {
+        const a = (k + 0.5) / seg * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), X = pr * P(c, e), Z = pr * P(s, e);
+        let nx = P(ct, 2 - e) * P(c, 2 - e) / w, ny = P(st, 2 - e) / h, nz = P(ct, 2 - e) * P(s, 2 - e) / d;
+        const l = Math.hypot(nx, ny, nz) || 1;
+        nx /= l; ny /= l; nz /= l;
+        // (its cloth laid from above, and from the front on its upright sides)
+        const up = Math.abs(ny) > 0.6;
+        this.v(x + X * w / 2, y + h / 2 + py * h / 2, z + Z * d / 2, nx, ny, nz, Math.abs(nx) > 0.8 ? Z * d / 2 : X * w / 2, up ? Z * d / 2 : py * h / 2, m);
+      }
+    }
+    // (its underside's never seen: it lies on something)
+    for (let j = 1; j < rows; j++) for (let k = 0; k < seg; k++) { const i = b + j * (seg + 1) + k, n = i + seg + 1; this.tri(i, n, i + 1); if (j < rows - 1) this.tri(i + 1, n, n + 1); }
+  }
+
+  /** a roll lying along z, from z0 to z1 (a sofa's arm), its ends shut */
+  roll(x: number, y: number, z0: number, z1: number, r: number, m: Mat, seg = 10): void {
+    this.grow((seg + 1) * 2 + (seg + 1) * 2, seg * 12);
+    const b = this.nv;
+    for (let k = 0; k <= seg; k++) { const a = k / seg * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); this.v(x + c * r, y + s * r, z0, c, s, 0, a * r, z0, m); this.v(x + c * r, y + s * r, z1, c, s, 0, a * r, z1, m); }
+    for (let k = 0; k < seg; k++) { const i = b + k * 2; this.tri(i, i + 2, i + 3); this.tri(i, i + 3, i + 1); }
+    const o = this.v(x, y, z1, 0, 0, 1, 0, 0, m);
+    for (let k = 0; k <= seg; k++) { const a = k / seg * Math.PI * 2; this.v(x + Math.cos(a) * r, y + Math.sin(a) * r, z1, 0, 0, 1, Math.cos(a) * r, Math.sin(a) * r, m); }
+    for (let k = 0; k < seg; k++) this.tri(o, o + 1 + k, o + 2 + k);
   }
 
   /** an upright cylinder or cone on (x, y, z) */

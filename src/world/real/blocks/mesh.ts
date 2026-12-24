@@ -80,6 +80,10 @@ export class Geo {
   private wl = 0;
   /** a gate's leaf (its picture once over it): how far up it, 0 … 1 (−1: not one; −2: it's paving, `floor`) */
   private up = -1;
+  /** a plain wall's foot and top (the shader's weather on it: 0, 0 none), and a lot's wall's number (0: not one) */
+  private y0 = 0;
+  private y1 = 0;
+  private lot = 0;
 
   constructor(cap = 4096) {
     this.pos = new Float32Array(cap * 3);
@@ -130,7 +134,7 @@ export class Geo {
       win[k3] = 0; win[k3 + 1] = this.bay0; win[k3 + 2] = this.bay1;
       wal[k4 + 2] = 0; wal[k4 + 3] = 0; mat[k4 + 2] = 2; mat[k4 + 3] = NO_DOOR;
     } else {
-      win[k3] = this.sign; win[k3 + 1] = this.sign ? this.sy0 : 0; win[k3 + 2] = this.sign ? this.sy1 : 0;
+      win[k3] = this.lot ? -1 : this.sign; win[k3 + 1] = this.sign ? this.sy0 : this.y0; win[k3 + 2] = this.sign ? this.sy1 : this.y1;
       wal[k4 + 2] = this.up < 0 ? 340 : this.up * 100 + 0.5; wal[k4 + 3] = 0;
       mat[k4 + 2] = this.up < 0 ? 0 : 1; mat[k4 + 3] = NO_DOOR;
     }
@@ -145,11 +149,37 @@ export class Geo {
     const nx = -dz / L, nz = dx / L;
     this.grow(4, 6);
     this.wl = Math.min(L, 650);
-    this.wu = 0;
+    this.wu = 0; this.y0 = (b0 + b1) / 2; this.y1 = (t0 + t1) / 2;
     const a = this.v(x0, b0, z0, nx, 0, nz, p), d = this.v(x0, t0, z0, nx, 0, nz, p);
     this.wu = this.wl;
     const b = this.v(x1, b1, z1, nx, 0, nz, p), c = this.v(x1, t1, z1, nx, 0, nz, p);
+    this.y0 = this.y1 = 0;
     this.tri(a, b, c); this.tri(a, c, d);
+  }
+
+  /** a piece of a lot's wall, dressed by its paint's seed (material.ts) */
+  lotWall(x0: number, z0: number, x1: number, z1: number, b0: number, b1: number, t0: number, t1: number, p: Paint): void {
+    this.lot = 1; this.wall(x0, z0, x1, z1, b0, b1, t0, t1, p); this.lot = 0;
+  }
+
+  /** what hangs on a wall, drawn by the shader on one upright piece: `spec` one of railGlass … awning (specs.ts), the lowest `edge` m of it the plain edge of what it stands on */
+  panel(x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, spec: number, p: Paint, edge = 0): void {
+    this.fac = { spec, y0, y1, sh: edge, n: 0, door: NO_DOOR, doorKind: 0, balcony: false, up: 0 };
+    this.wall(x0, z0, x1, z1, y0, y0, y1, y1, p);
+    this.fac = null;
+  }
+
+  /** a sloping piece of the same (an awning): from a to b along its top, d to c along its foot */
+  slope(a: [number, number, number], b: [number, number, number], c: [number, number, number], d: [number, number, number], n: [number, number, number], spec: number, p: Paint): void {
+    const L = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    this.grow(4, 6);
+    this.fac = { spec, y0: d[1], y1: a[1], sh: 0, n: 0, door: NO_DOOR, doorKind: 0, balcony: false, up: 0 };
+    this.wl = Math.min(L, 650); this.wu = 0;
+    const i = this.v(a[0], a[1], a[2], n[0], n[1], n[2], p), l = this.v(d[0], d[1], d[2], n[0], n[1], n[2], p);
+    this.wu = this.wl;
+    const j = this.v(b[0], b[1], b[2], n[0], n[1], n[2], p), k = this.v(c[0], c[1], c[2], n[0], n[1], n[2], p);
+    this.fac = null; this.wu = this.wl = 0;
+    this.tri(i, l, k); this.tri(i, k, j);
   }
 
   /** a shut gate on the line from (x0, z0) to (x1, z1), as its real leaves look when it's opened (../interiors/doors.ts): one, or two that meet in the middle; its surface's picture once over each */

@@ -87,6 +87,38 @@ describe("two-bone leg IK", () => {
     expect(Math.abs(turns[0]!)).toBeLessThan(0.05);
   });
 
+  it("never spins the thigh round as a leg straightens, a clip's knee a little past straight included", () => {
+    const left = new THREE.Vector3(1, 0, 0), was = new THREE.Quaternion();
+    let most = 0;
+    for (let i = 0; i <= 60; i++) {
+      // a runner's leg pushing off behind: the shin comes up into line with a thigh turned a little out, and 3 degrees past it
+      const l = leg(), k = i / 60;
+      l.thigh.rotation.set(0.35 + 0.2 * k, 0.2, 0);
+      l.calf.rotation.x = 0.45 - 0.7 * k;
+      l.root.updateMatrixWorld(true);
+      solveTwoBone(l, world(l.foot).add(new THREE.Vector3(0, -0.01, -0.03)), left, KNEE_SPREAD);
+      if (i) most = Math.max(most, was.angleTo(l.thigh.quaternion));
+      was.copy(l.thigh.quaternion);
+      const hip = world(l.thigh), knee = world(l.calf), foot = world(l.foot);
+      // (nor does the knee ever bend backwards)
+      expect(knee.clone().sub(hip).cross(foot.clone().sub(knee)).x).toBeGreaterThan(-1e-3);
+    }
+    expect(most * 57.3).toBeLessThan(6);
+  });
+
+  it("turns a bent knee that points sideways, rather than opening it the wrong way", () => {
+    // side-stepping: the shin well folded, the thigh turned out past where the knee may point
+    const l = leg();
+    l.thigh.rotation.set(-0.5, 1.9, 0);
+    l.calf.rotation.x = 1.1;
+    l.root.updateMatrixWorld(true);
+    const foot = world(l.foot), wants = foot.clone().add(new THREE.Vector3(0, 0.01, 0.01)), angle = () => { const h = world(l.thigh), k = world(l.calf); return h.sub(k).angleTo(world(l.foot).sub(k)); }, was = angle();
+    solveTwoBone(l, wants, new THREE.Vector3(1, 0, 0), KNEE_SPREAD);
+    l.root.updateMatrixWorld(true);
+    expect(world(l.foot).distanceTo(wants)).toBeLessThan(0.01);
+    expect(Math.abs(angle() - was)).toBeLessThan(0.1);
+  });
+
   it("works on a scaled body", () => {
     const l = leg(1.2);
     const t = new THREE.Vector3(0.12, 0.3, 0.06);

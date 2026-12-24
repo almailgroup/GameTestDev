@@ -1,14 +1,13 @@
 import * as THREE from "three";
 import { options } from "../core/options";
 import { SOUND_SPOTS, type SoundKind } from "../../world/env/soundSpots";
-import { catalogModel } from "../../world/traffic/catalog";
 import { carEnergy, emptyHearing, emptyMix, mixAt, panOf, VOICES, type Hearing, type Mix, type Source } from "./mix";
 import { Density, nearestOf, SegmentIndex } from "./places";
 import { TyreSound, type TyreHeard } from "./TyreSound";
 import { Bank } from "./bank";
 import { PlaneSound, type PlaneNear } from "./PlaneSound";
 import { OwnCar, TrafficSound, type CarHeard, type Passing } from "./CarSounds";
-import { engineNote, type EngineNote } from "./engineNote";
+import { plain, soundOf, type CarSound } from "./engines";
 
 /**
  * Kuwait's soundscape, in Web Audio: wind over the city's concrete and the desert's sand (and its
@@ -16,7 +15,7 @@ import { engineNote, type EngineNote } from "./engineNote";
  * tyres (CarSounds.ts), the city's hum, people talking where there's a crowd of them (on foot), Souq Al-Mubarakiya's talk and its grill, waves
  * at the Gulf Road seawall and gulls over it, birds at first light, crickets after dark, and out at
  * the winter camps a diesel generator now and then and the fire pits crackling. Then the car you
- * drive (`car`: engineNote.ts, its door, its starter; `tyres`: TyreSound.ts; `horn`), your footsteps,
+ * drive (`car`: engines.ts says what each has, its door, its starter; `tyres`: TyreSound.ts; `horn`), your footsteps,
  * and now and then a crash (`play`).
  *
  * Nearly all of it is CC0 recordings (public/assets/audio, see its CREDITS.md), fetched as they're
@@ -89,7 +88,10 @@ export class Soundscape {
   private passing: TrafficSound | null = null;
   private jets: PlaneSound | null = null;
   private own: OwnCar | null = null;
-  private readonly notes = new Map<string, { note: EngineNote; big: number }>();
+  private readonly notes = new Map<string, { sound: CarSound; big: number }>();
+  /** the car you're in (null: in none), and what's between its cabin and the street: open from outside */
+  private mine: CarSound | null = null;
+  private street: { glass: BiquadFilterNode; gain: GainNode; shut: boolean } | null = null;
   private readonly near: Passing[] = [];
   private readonly fileExt: "ogg" | "m4a";
   private readonly highways: SegmentIndex;
@@ -207,6 +209,10 @@ export class Soundscape {
   car(dt: number, c: CarHeard | null): void {
     if (this.ctx?.state !== "running") return;
     const h = this.hearing;
+    const s = this.street, shut = !!c?.inside;
+    if (c) this.bank?.ready("parts");
+    this.mine = c ? soundOf(c.name, c) : null;
+    if (s && s.shut !== shut) { s.shut = shut; s.glass.frequency.setTargetAtTime(shut ? 1500 : 18000, this.ctx!.currentTime, 0.06); s.gain.gain.setTargetAtTime(shut ? 0.6 : 1, this.ctx!.currentTime, 0.06); }
     this.own?.update(dt, this.on ? c : null, c ? Math.hypot(c.x - h.lx, c.z - h.lz) : 0, c ? panOf(h, c.x, c.z) : 0);
   }
 
@@ -350,7 +356,8 @@ export class Soundscape {
       return;
     }
     const gain = ctx.createGain(), pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    const src = this.bank?.start("car", pitch < 400 ? "hornA" : pitch < 470 ? "hornB" : "hornC", gain);
+    // (its maker's own, where there's one recorded; a big one's a shade lower)
+    const own = this.mine?.horn, src = (own ? this.bank?.start("parts", own, gain, { rate: pitch < 400 ? 0.94 : 1 }) : null) ?? this.bank?.start("car", pitch < 400 ? "hornA" : pitch < 470 ? "hornB" : "hornC", gain);
     if (!src) return;
     gain.gain.setValueAtTime(0, t);
     gain.gain.setTargetAtTime(loud, t, 0.008);
@@ -363,7 +370,10 @@ export class Soundscape {
   tick(tock = false): void {
     const ctx = this.ctx, m = this.master;
     if (!ctx || !m || ctx.state !== "running") return;
-    const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+    const t = ctx.currentTime, g = ctx.createGain(), relay = this.bank?.start("parts", `${tock ? "tock" : "tick"}${this.mine?.body === "Big" ? "Big" : ""}`, g);
+    if (relay) { g.gain.value = 0.11; g.connect(m); relay.onended = () => g.disconnect(); return; }
+    // (its recording not here yet)
+    const o = ctx.createOscillator();
     o.type = "triangle";
     o.frequency.setValueAtTime(tock ? 1250 : 1800, t);
     o.frequency.exponentialRampToValueAtTime(tock ? 520 : 760, t + 0.03);
@@ -434,12 +444,9 @@ export class Soundscape {
     h.gen = Math.max(0, nearestOf(this.spots.generator, p.x, p.z, this.genOut));
   }
 
-  private noteOf(kind: { name: string; mass: number }): { note: EngineNote; big: number } {
+  private noteOf(kind: { name: string; mass: number }): { sound: CarSound; big: number } {
     let n = this.notes.get(kind.name);
-    if (!n) {
-      const e = catalogModel(kind.name)?.specs;
-      this.notes.set(kind.name, n = { note: e ? engineNote(e.engine, e.kw, e.nm) : "diesel", big: Math.min(1, Math.max(0, (kind.mass - 1200) / 1600)) });
-    }
+    if (!n) this.notes.set(kind.name, n = { sound: this.world.mobile ? plain(soundOf(kind.name)) : soundOf(kind.name), big: Math.min(1, Math.max(0, (kind.mass - 1200) / 1600)) });
     return n;
   }
 
@@ -537,9 +544,14 @@ export class Soundscape {
     bed("crickets", "crickets", { pan: false });
     bed("rain", "rain", { pan: false, tc: 0.8 });
     bed("roof", "rain", { pan: false, tc: 0.5, key: "roof" });
-    this.tyreSound = new TyreSound(ctx, this.bank, master, air);
+    // (from a car's seat the street's behind glass)
+    const glass = ctx.createBiquadFilter(), hushed = ctx.createGain();
+    glass.type = "lowpass"; glass.Q.value = 0.3; glass.frequency.value = 18000;
+    glass.connect(hushed).connect(master);
+    this.street = { glass, gain: hushed, shut: false };
+    this.tyreSound = new TyreSound(ctx, this.bank, glass, air);
     this.own = new OwnCar(ctx, this.bank, master);
-    this.passing = new TrafficSound(ctx, this.bank, master, this.world.mobile ? 3 : 6);
+    this.passing = new TrafficSound(ctx, this.bank, glass, this.world.mobile ? 3 : 6);
     this.jets = new PlaneSound(ctx, this.bank, master, this.world.mobile ? 2 : 4);
     this.settle();
   }

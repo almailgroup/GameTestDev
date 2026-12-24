@@ -314,7 +314,9 @@ Motion-capture animations from Epic Games' **Game Animation Sample** (Fab), expo
 project owner's copy with `tools/unreal/export_gasp.py` and moved onto the game's skeleton with
 `tools/import-ue.mjs`. Which clips go in which file is in `tools/unreal/groups.json`
 (`locomotion`, `crouch`, `jump`, `traversal`). Only the converted clips are committed; the
-Unreal project and its raw export (`unreal-sample/`) are git-ignored.
+Unreal project and its raw export (`unreal-sample/`) are git-ignored. The sample's retargeter left
+the feet behind the body by a twenty-fourth of the way gone; `tools/unreal/legs.mjs` put them back
+(in the files here, and in any clip imported again), and left out the last frame, that the export had twice.
 
 **Licence: to check before the game ships.** Fab content made by Epic comes under the Unreal Engine
 EULA / Fab licence, which is written for use in Unreal Engine projects. Whether these clips may be

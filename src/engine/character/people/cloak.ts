@@ -367,6 +367,8 @@ export class Cloak {
   private owed = 0;
   /** seconds left of a leap */
   private leapt = 0;
+  /** how much more room than usual the cloth keeps round the legs, m */
+  private room = 0;
   private beat = 1;
   private shown = 1;
 
@@ -430,9 +432,11 @@ export class Cloak {
         back(this.aimWas, this.aimed * this.drape.cols * 3, 3, bx, by, bz);
         back(this.legsWas, this.legsWas.length, 3, bx, by, bz);
         back(this.rowsWas, this.rowsWas.length, 9, bx, by, bz);
-        const quick = this.quick || !stirred(this.legs, this.legsWas, EASY), t = Math.min(gone, 0.1);
+        const brisk = stirred(this.legs, this.legsWas, EASY), quick = this.quick || !brisk, t = Math.min(gone, 0.1);
         this.leapt = Math.abs(uy) > LEAP ? AFTER : this.leapt - gone;
         const leap = gone > 0.02 && this.leapt > 0;
+        // (in a leap, or in someone else's run with half the steps, a shin crosses a hand's width of cloth in a move)
+        this.room += ((this.quick && brisk ? 0.03 : this.leapt > 0 ? 0.012 : 0) - this.room) * (this.leapt > 0 ? 1 : Math.min(1, gone * 15));
         const steps = Math.min(quick ? MOST_QUICK : leap ? MOST_LEAP : MOST_FINE, Math.max(1, Math.ceil(t / (quick ? STEP_QUICK : STEP_FINE) - 0.01))), h = t / steps;
         this.clock += t;
         for (let i = 1; i <= steps; i++) this.go(h, i / steps, size);
@@ -544,7 +548,7 @@ export class Cloak {
 
   /** keep the cloth (`p`; `q`: where it was a small step ago) off the legs, and off the ground */
   private clear(p: Float64Array, q: Float64Array | null, legs: Float64Array, ats: Float64Array, size: number, floor: number): void {
-    const { drape: D, threads } = this, { cols, rows, round, gap, thick } = D, knee = D.rods[4]!, K = RODS, last = STATIONS - 1;
+    const { drape: D, threads } = this, { cols, rows, round, gap, thick } = D, spare = this.room, knee = D.rods[4]!, K = RODS, last = STATIONS - 1;
     if (WAYS.length < 24 * cols) WAYS = new Float64Array(24 * cols);
     const T = WAYS, lx = ats[3]!, ly = ats[4]!, lz = ats[5]!;
     // each part's own left and front: a calf thrown up behind faces the sky, and cloth on the back of it lies on top
@@ -557,7 +561,7 @@ export class Cloak {
       // (a shin goes on down to the ground, with no rounded end to slip off: a hem that fell past the ankle
       // would go back under the foot)
       K[o + 7] = s % PARTS === 1 ? 1 + (0.115 * size) / Math.sqrt(len2 || 1e-9) : 1;
-      K[o + 8] = most * size + GAP;
+      K[o + 8] = most * size + GAP + spare;
       if (s % PARTS > 1) continue;
       const l = long(dx, dy, dz), ex = dx / l, ey = dy / l, ez = dz / l, by = lx * ex + ly * ey + lz * ez;
       let ax = lx - ex * by, ay = ly - ey * by, az = lz - ez * by;
@@ -575,7 +579,7 @@ export class Cloak {
       const mx = ats[o]!, my = ats[o + 1]!, mz = ats[o + 2]!, ax = ats[o + 3]!, ay = ats[o + 4]!, az = ats[o + 5]!, bx = ats[o + 6]!, bY = ats[o + 7]!, bz = ats[o + 8]!;
       for (let col = 0, i = r * cols, w = i * 3; col < cols; col++, i++, w += 3) {
         const cx = round[col * 2]!, cz = round[col * 2 + 1]!, nx = ax * cx + bx * cz, ny = ay * cx + bY * cz, nz = az * cx + bz * cz;
-        const wasX = p[w]!, wasY = p[w + 1]!, wasZ = p[w + 2]!, wide = threads[i * THREADS + 7]!, near = gap[i]!;
+        const wasX = p[w]!, wasY = p[w + 1]!, wasZ = p[w + 2]!, wide = threads[i * THREADS + 7]!, near = gap[i]! + spare;
         let x = wasX, yy = wasY, z = wasZ;
         // (front stays front and back stays back)
         const in_ = (x - mx) * nx + (yy - my) * ny + (z - mz) * nz - 0.02;
@@ -769,9 +773,9 @@ export class Cloak {
     }
 
     // the legs; then (up close, at the end of a move) round once more, for what they pushed aside draws the rest along,
-    // and the legs again
+    // and the legs again (in a leap, twice more)
     this.clear(p, q, legsNow, rowsNow, size, floor);
-    if (!this.quick && k === 1) {
+    if (!this.quick && k === 1) for (let i = this.leapt > 0 ? 3 : 1; i > 0; i--) {
       this.rings(rows >> 1, back);
       this.clear(p, q, legsNow, rowsNow, size, floor);
     }
