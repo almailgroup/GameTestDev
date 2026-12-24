@@ -46,7 +46,7 @@ def loops(faces):
 
 
 def subdivide(v, faces, uv=None, attrs=None, smooth=True):
-    """one step of Catmull-Clark (or plain midpoints) on quads: v (n,3); uv per face corner (list of (k,2));
+    """one step of Catmull-Clark (or plain midpoints) on quads: v (n, any number of columns); uv per face corner (list of (k,2));
     attrs (n, m) carried along by plain averaging. Returns the same, finer."""
     v = np.asarray(v, float)
     n = len(v)
@@ -71,18 +71,18 @@ def subdivide(v, faces, uv=None, attrs=None, smooth=True):
             else:
                 border[i] = True
         val = np.zeros(n)
-        F = np.zeros((n, 3))
+        F = np.zeros((n, v.shape[1]))
         nf = np.zeros(n)
         for fi, q in enumerate(faces):
             F[q] += fc[fi]
             nf[q] += 1
-        R = np.zeros((n, 3))
+        R = np.zeros((n, v.shape[1]))
         for i in range(2):
             np.add.at(R, E[:, i], mid)
             np.add.at(val, E[:, i], 1)
         on = np.zeros(n, bool)
         on[E[border].ravel()] = True
-        BR = np.zeros((n, 3))
+        BR = np.zeros((n, v.shape[1]))
         for i in range(2):
             np.add.at(BR, E[border][:, i], mid[border])
         inner = ~on & (val > 2)

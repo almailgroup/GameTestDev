@@ -18,8 +18,17 @@ SHAPES = {
     "thin": dict(weight=0.08),
     "muscle": dict(muscle=0.95),
 }
-# MakeHuman's neutral face frowns a little, and stares (its upper lids are clear of the iris): people out for a walk don't
-CALM = [("mouth/mouth-angles-up", 0.45), ("eyebrows/eyebrows-angle-up", 0.55), ("eyebrows/eyebrows-trans-up", 0.15), ("expression/units/caucasian/eye-left-closure", 0.14), ("expression/units/caucasian/eye-right-closure", 0.14)]
+# MakeHuman's neutral face frowns a little: people out for a walk don't
+both = lambda t, k: [(f"{t.split('/')[0]}/{s}-{t.split('/')[1]}", k) for s in "lr"]
+CALM = {
+    "m": [("mouth/mouth-angles-up", 0.45), ("eyebrows/eyebrows-angle-up", 0.45), ("eyebrows/eyebrows-trans-up", 0.25), *both("eyes/eye-scale-incr", 0.30),
+          *both("eyes/eye-bag-decr", 0.4), ("mouth/mouth-lowerlip-volume-incr", 0.2), ("mouth/mouth-cupidsbow-incr", 0.4)],
+    # (its women have a man's brow, nose and jaw till they're told otherwise)
+    "f": [("mouth/mouth-angles-up", 0.5), ("eyebrows/eyebrows-angle-up", 0.45), ("eyebrows/eyebrows-trans-up", 0.45), *both("eyes/eye-scale-incr", 0.55), *both("eyes/eye-corner2-up", 0.25),
+          *both("eyes/eye-bag-decr", 0.8), ("mouth/mouth-lowerlip-volume-incr", 0.55), ("mouth/mouth-upperlip-volume-incr", 0.55), ("mouth/mouth-upperlip-height-incr", 0.3),
+          ("mouth/mouth-cupidsbow-incr", 0.4), ("nose/nose-scale-horiz-decr", 0.35), ("nose/nose-width2-decr", 0.35), ("chin/chin-width-decr", 0.4), ("chin/chin-bones-decr", 0.4),
+          ("head/head-oval", 0.35), ("mouth/mouth-laugh-lines-out", 0.3)],
+}
 # metres per MakeHuman decimetre (None: as tall as puts the hips where the game's are)
 SCALE = {"m": None, "f": 0.109}
 
@@ -59,7 +68,7 @@ class Figure:
 
     def human(self, **more):
         k = {**self.sliders, **more}
-        k["extra"] = [*CALM, *k.get("extra", ())]
+        k["extra"] = [*CALM[self.sex], *k.get("extra", ())]
         return mh.human(self.base, k.pop("gender"), **k)
 
     def variant(self, dm):

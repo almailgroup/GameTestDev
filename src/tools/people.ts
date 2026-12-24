@@ -19,6 +19,8 @@ import type { BodyParams } from "../engine/character/params";
  *   &holds=bag|phone               something in the left hand
  *   &lod=0|1|2                     a level of detail (else by distance)
  *   &az=30&el=8&dist=4&look=1.5    the camera: round, up, how far, what height it looks at (dist 0: fits them all)
+ *   &sheet=6                       everyone's portrait instead, six in a row: each looked at by themselves, near (with az, el, dist
+ *                                  and look as above; look 0: at the eyes)
  *   &turn=180                      the people turned round; &heavy=1, &thin=1: their build; &tags=0
  *
  * window.people: the characters; window.shown: true once drawn.
@@ -107,7 +109,27 @@ Object.assign(sun.shadow.camera, { left: -wide / 2 - 2, right: wide / 2 + 2, top
 sun.shadow.normalBias = 0.02;
 sun.shadow.bias = -0.0005;
 
-const lod = q.get("lod");
+const lod = q.get("lod"), sheet = num("sheet", 0);
+/** a picture of each of them, side by side */
+function portraits(): void {
+  const rows = Math.ceil(people.length / sheet), w = innerWidth / sheet, h = innerHeight / rows, one = new THREE.PerspectiveCamera(fov, w / h, 0.05, 300);
+  renderer.setScissorTest(true);
+  people.forEach((c, i) => {
+    const eyes = new THREE.Vector3();
+    c.root.updateMatrixWorld(true);
+    c.root.traverse(b => { if (b.name === "Head") b.getWorldPosition(eyes); });
+    const at = new THREE.Vector3(c.root.position.x, num("look", 0) || eyes.y + 0.05, c.root.position.z), d = num("dist", 0) || 0.95;
+    one.position.set(at.x + Math.sin(az) * Math.cos(el) * d, at.y + Math.sin(el) * d, at.z + Math.cos(az) * Math.cos(el) * d);
+    one.lookAt(at);
+    for (const o of people) o.root.visible = o === c;
+    const x = (i % sheet) * w, y = innerHeight - (Math.floor(i / sheet) + 1) * h;
+    renderer.setViewport(x, y, w, h);
+    renderer.setScissor(x, y, w, h);
+    renderer.shadowMap.needsUpdate = true;
+    renderer.render(scene, one);
+  });
+  for (const o of people) o.root.visible = true;
+}
 let calls = 0, triangles = 0;
 function draw(): void {
   for (const c of people) {
@@ -117,7 +139,8 @@ function draw(): void {
   renderer.info.autoReset = false;
   renderer.info.reset();
   renderer.shadowMap.needsUpdate = true;
-  renderer.render(scene, camera);
+  if (sheet) portraits();
+  else renderer.render(scene, camera);
   calls = renderer.info.render.calls;
   triangles = renderer.info.render.triangles;
 }

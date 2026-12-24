@@ -1,6 +1,7 @@
 """What people are made of: every piece's recipe. Each makes a Part (parts.py) and its pictures."""
 import glob
 import os
+import types
 import numpy as np
 from scipy import ndimage
 from scipy.spatial import cKDTree
@@ -42,7 +43,7 @@ class Wardrobe:
         self.packs, self.sketchfab, self.cache, self.say = packs, sketchfab, cache, say
         self.figs, self.poses = figure.load(os.path.join(mpfb, "data"), rig_json)
         self.base = self.figs["m"].base
-        self.memo = {}
+        self.memo, self.fines = {}, {}
 
     def clothes(self, name):
         f = glob.glob(os.path.join(self.packs, "*", "*", name, "*.mhclo"))
@@ -55,10 +56,12 @@ class Wardrobe:
 
     # ---------------------------------------------------------------- skin
 
-    def skin(self, sex):
-        """head, neck, hands, feet and the rest of the body; what clothes cover is left out person by person"""
-        fig = self.figs[sex]
-        base = self.base
+    def fine(self, sex):
+        """the skin with every quad cut in four and rounded (Catmull and Clark's way, as MakeHuman's own pictures
+        of it are): the figure's points, as it stands and at rest, weights and moves, all carried along alike"""
+        if sex in self.fines:
+            return self.fines[sex]
+        fig, base = self.figs[sex], self.base
         keep, uvs, face = [], [], []
         for q in base.group_faces("body"):
             uv = base.vt[[c[1] for c in q]] * [1, -1] + [0, 1]
@@ -71,9 +74,27 @@ class Wardrobe:
             r = 0 if f else 3 if hi[1] < 0.862 else 1 if lo[0] > 0.355 else 2
             uvs.append((faces.face_uv(uv) if f else faces.area_uv(uv, REGIONS[r])) + [2 * r, 0])
             face.append(f)
-        n = len(fig.rest)
-        P = Part(f"skin_{sex}", sex, fig.rest, keep, uvs, fig.w, SKIN, "skin", pose=fig.easy,
-                 moves={k: fig.shape[k]["rest"] - fig.rest for k in fig.shape})
+        cols = dict(easy=fig.easy, stand=fig.st.v, w=fig.w, neck=fig.neck[:, None], hand=fig.hand[:, None], arm=fig.arm[:, None], leg=fig.leg[:, None],
+                    **{"move_" + k: fig.shape[k]["rest"] - fig.rest for k in fig.shape}, **{f"face_{i}": m for i, m in enumerate(faces.face_moves(fig))})
+        n = [c.shape[1] for c in cols.values()]
+        whole = keep, uvs
+        v, keep, uvs, _ = cloth.subdivide(np.concatenate(list(cols.values()), 1), keep, uvs)
+        o = types.SimpleNamespace(faces=[list(map(int, q)) for q in keep], uvs=uvs, whole=whole)
+        for k, c in zip(cols, np.split(v, np.cumsum(n)[:-1], 1)):
+            setattr(o, k, c[:, 0] if c.shape[1] == 1 else c)
+        o.w = np.clip(o.w, 0, None)
+        o.w /= np.maximum(1e-9, o.w.sum(1, keepdims=True))
+        o.rest = fig.st.rest(o.easy, o.w, fig.easy_mats)
+        o.moves = {k: getattr(o, "move_" + k) for k in fig.shape}
+        o.ways = faces.lips_shut(fig, o.stand, o.faces, [getattr(o, f"face_{i}") for i in range(len(faces.FACES))])
+        self.fines[sex] = o
+        return o
+
+    def skin(self, sex):
+        """head, neck, hands, feet and the rest of the body; what clothes cover is left out person by person"""
+        fig, o = self.figs[sex], self.fine(sex)
+        P = Part(f"skin_{sex}", sex, o.rest, o.faces, o.uvs, o.w, SKIN, "skin", pose=o.easy, moves=o.moves)
+        P.leg = o.leg[P.src]
         P.region = np.floor(P.uv[:, 0] / 2 + 0.25).astype(int)
         P.uv[:, 0] -= 2 * P.region
         on_face = P.region == 0
@@ -81,42 +102,52 @@ class Wardrobe:
         P.lid_rim = np.unique(folded[1])
         P.flags = np.where(on_face, FLAG_FACE, 0)
         # which part of the body each triangle is, thinned on its own (joined along unthinned edges)
-        hand, neck, y = fig.hand[P.src], fig.neck[P.src], fig.st.v[P.src, 1]
+        hand, neck, y = o.hand[P.src], o.neck[P.src], o.stand[P.src, 1]
         region = np.where(neck > 0.5, 0, np.where(hand > 0.5, 1, np.where(y < 0.13, 2, 3)))
         tr = region[P.tris].max(1)
         # the lids and what's round them keep nearly all theirs: it's there a face is looked at
-        at, eye = fig.st.v[P.src], faces.landmarks(fig)["eye"]
+        at, eye = o.stand[P.src], faces.landmarks(fig)["eye"]
         lids = (np.abs(at[:, 1] - eye) < 0.017) & (np.abs(np.abs(at[:, 0]) - 0.033) < 0.022) & (at[:, 2] > 0.08)
         tr[lids[P.tris].all(1) & (tr == 0)] = 4
         nrm = P.shade(P.tris)
         P.set_normals(nrm, fig.easy_mats)
+        # (further off, thinned from the quads as they were: the fine ones round the lids are too many knots to undo)
+        key = lambda i, u: (int(i), *np.round(np.asarray(u) * 16384).astype(int))
+        at_ = {key(i, u): k for k, (i, u) in enumerate(zip(P.src, P.uv + np.stack([2 * P.region, 0 * P.region], 1)))}
+        whole = np.array([[at_[key(q[j], u[j])] for j in (0, k, k + 1)] for q, u in zip(*o.whole) for k in range(1, len(q) - 1)])
+        tr_ = region[whole].max(1)
+        tr_[lids[whole].all(1) & (tr_ == 0)] = 4
         lods = [[], [], []]
-        goal = {0: (2350, 860, 175), 1: (1560, 350, 50), 2: (700, 200, 44), 3: (2200, 760, 215), 4: (780, 240, 16)}
+        goal = {0: (4600, 860, 175), 1: (3200, 350, 50), 2: (700, 200, 44), 3: (2200, 760, 215), 4: (1500, 240, 16)}
         for r in range(5):
             t = P.tris[tr == r]
             others = np.unique(P.place[P.tris[tr != r]])
             lock = np.isin(P.place, others)
-            idx = t
             for k in range(3):
+                if k < 2:
+                    idx = whole[tr_ == r] if k else t
+                    lock = np.isin(P.place, np.unique(P.place[whole[tr_ != r]])) if k else lock
+                if k == 2 and r == 4:
+                    idx = idx[~np.isin(idx, folded[0]).any(1)]  # (nobody sees the lids' own thickness from there)
                 idx = parts.simplify(P.pose, idx, nrm, goal[r][k], (0.01, 0.04, 0.2)[k], lock if k < 2 else None, (0.6, 0.6, 0.6))
                 lods[k].append(idx)
         P.lods = [np.concatenate(l) for l in lods]
         self.say("  skin", [len(l) for l in P.lods], [[len(x) for x in l] for l in lods])
-        P.faces12 = [m[P.src] for m in faces.face_moves(fig)]
+        P.faces12 = [m[P.src] for m in o.ways]
         for m in (*P.faces12, *P.moves.values()):
             m[folded[0]] = m[folded[1]]
         # the pictures
         return P, on_face
 
     def skin_made(self, sex):
-        fig = self.figs[sex]
+        fig, o = self.figs[sex], self.fine(sex)
         P, on_face = self.skin(sex)
         nrm = P.shade(P.tris)
         F = P.tris[on_face[P.tris].all(1)]
         half = lambda x: bake.Image.fromarray((np.clip(x, 0, 1) * 255 + 0.5).astype(np.uint8)).resize(MASK_SIZE, bake.Image.LANCZOS)
         B = P.tris[~on_face[P.tris].any(1)]
-        stand = fig.st.v[P.src]
-        body = parts.tree(fig.easy[:figure.BODY], fig.faces)
+        stand = o.stand[P.src]
+        body = parts.tree(o.easy, o.faces)
         ao = parts.occlusion(P.pose, nrm, [body], reach=0.10)
         pos, nor, sh, on = bake.raster(P.uv, F, FACE_SIZE, stand, nrm, ao[:, None])
         nor = bake.unit(nor)
@@ -179,7 +210,7 @@ class Wardrobe:
             size = faces.AREAS[n][1]
             here = (P.region == r) & ((stand[:, 0] < 0) | (n == "body"))
             T = P.tris[here[P.tris].all(1)]
-            at, uv2, ys, sh2, arm, on2 = bake.raster(P.uv, T, size, stand, own, stand[:, 1:2], ao[:, None], fig.arm[P.src][:, None])
+            at, uv2, ys, sh2, arm, on2 = bake.raster(P.uv, T, size, stand, own, stand[:, 1:2], ao[:, None], o.arm[P.src][:, None])
             ph = laid(whole[0], uv2, on2)
             lin = bake.linear(ph.astype(float))
             wide = 9 if n == "body" else 40
@@ -248,13 +279,10 @@ class Wardrobe:
 
     def lids(self, sex):
         """the skin's faces round the eyes (not the sockets' insides)"""
-        fig, y = self.figs[sex], faces.landmarks(self.figs[sex])["eye"]
-        for q in self.base.group_faces("body"):
-            i = [c[0] for c in q]
-            uv = self.base.vt[[c[1] for c in q]]
-            p = fig.st.v[i].mean(0)
-            if uv[:, 0].min() > 0.6 and abs(p[1] - y) < 0.03 and abs(abs(p[0]) - 0.033) < 0.035 and p[2] > 0.05:
-                yield i, p
+        o, y = self.fine(sex), faces.landmarks(self.figs[sex])["eye"]
+        p = np.array([o.stand[q].mean(0) for q in o.faces])
+        near = (np.abs(p[:, 1] - y) < 0.03) & (np.abs(np.abs(p[:, 0]) - 0.033) < 0.035) & (p[:, 2] > 0.05)
+        return [o.faces[i] for i in np.nonzero(near)[0]]
 
     def eyes(self, sex):
         fig = self.figs[sex]
@@ -271,7 +299,7 @@ class Wardrobe:
         P = Part(f"eyes_{sex}", sex, r, [[q[0] for q in f] for f in c.faces], [one(f) for f in c.faces],
                  w, RAW, "eyes", pose=rig.skin(r, w, fig.easy_mats), moves=mv)
         # kept inside the lids, which it would come through between one corner of its own and the next
-        skin = parts.tree(fig.easy[:figure.BODY], [q for q, _ in self.lids(sex)])
+        skin = parts.tree(self.fine(sex).easy, self.lids(sex))
         for i in (P.pose[:, 0] > 0, P.pose[:, 0] < 0):
             mid = (P.pose[i].min(0) + P.pose[i].max(0)) / 2
             d = P.pose[i] - mid

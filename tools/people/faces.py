@@ -5,7 +5,9 @@ import os
 import numpy as np
 from scipy import ndimage
 from scipy.interpolate import PchipInterpolator
+from scipy.spatial import cKDTree
 import bake
+import cloth
 import mh
 from parts import tree
 
@@ -17,6 +19,7 @@ AREAS = {"hand": ((0.358, 0.799, 0.558, 0.993), (392, 376), 1.12441), "foot": ((
 # the front of the face gets more of its picture than the back of the head, which is hair or cloth
 WARP = [([0, 0.38, 1], [0, 0.26, 1]), ([0, 0.31, 0.69, 1], [0, 0.20, 0.80, 1])]
 
+both = lambda t, k: [(f"{t.split('/')[0]}/{s}-{t.split('/')[1]}", k) for s in "lr"]
 # ways a face can differ, each used from -1 to 1 (see faceOf in src/engine/character/people/look.ts);
 # MakeHuman's own targets, or its sliders for age and origin
 FACES = [
@@ -32,6 +35,21 @@ FACES = [
     ("eyes", None, [("eyes/l-eye-scale-incr", 0.55), ("eyes/r-eye-scale-incr", 0.55), ("eyes/l-eye-corner2-up", 0.4), ("eyes/r-eye-corner2-up", 0.4)]),
     ("lips", None, [("mouth/mouth-lowerlip-volume-incr", 0.7), ("mouth/mouth-upperlip-volume-incr", 0.7), ("mouth/mouth-scale-horiz-incr", 0.3)]),
     ("chin", None, [("chin/chin-prominent-incr", 0.6), ("chin/chin-height-incr", 0.5), ("chin/chin-jaw-drop-incr", 0.3)]),
+    # (and what tells brothers apart)
+    ("apart", None, [*both("eyes/eye-trans-out", 0.7)]),
+    ("hooded", None, [*both("eyes/eye-eyefold-down", 0.7), *both("eyes/eye-eyefold-convex", 0.6), *both("eyes/eye-height2-decr", 0.35)]),
+    ("wideEyes", None, [*both("eyes/eye-height2-incr", 0.5), *both("eyes/eye-height1-incr", 0.4), *both("eyes/eye-height3-incr", 0.4)]),
+    ("bags", None, [*both("eyes/eye-bag-incr", 0.6), *both("eyes/eye-bag-out", 0.5), ("mouth/mouth-laugh-lines-in", 0.5)]),
+    ("brow", None, [("eyebrows/eyebrows-trans-forward", 0.6), ("forehead/forehead-trans-backward", 0.5), ("nose/nose-width1-incr", 0.4)]),
+    ("browLow", None, [("eyebrows/eyebrows-trans-down", 0.6), ("eyebrows/eyebrows-angle-down", 0.4)]),
+    ("noseTip", None, [("nose/nose-point-width-incr", 0.8), ("nose/nose-volume-incr", 0.6), ("nose/nose-width3-incr", 0.4)]),
+    ("noseUp", None, [("nose/nose-point-up", 0.7), ("nose/nose-curve-concave", 0.6), ("nose/nose-base-up", 0.4)]),
+    ("mouthWide", None, [("mouth/mouth-scale-horiz-incr", 0.7), ("mouth/mouth-dimples-in", 0.3)]),
+    ("mouthLow", None, [("mouth/mouth-trans-down", 0.5), ("mouth/mouth-philtrum-volume-incr", 0.4)]),
+    ("ears", None, [*both("ears/ear-scale-incr", 0.6), *both("ears/ear-wing-incr", 0.6), *both("ears/ear-lobe-incr", 0.5)]),
+    ("full", None, [("head/head-fat-incr", 0.8), ("neck/neck-double-incr", 0.5)]),
+    ("forehead", None, [("forehead/forehead-scale-vert-incr", 0.6), ("forehead/forehead-temple-decr", 0.5)]),
+    ("pointed", None, [("chin/chin-triangle", 0.7), ("head/head-invertedtriangular", 0.5)]),
 ]
 
 SKINS = {
@@ -90,6 +108,27 @@ def face_moves(fig):
     return out
 
 
+def lips_shut(fig, at, quads, ways):
+    """the ways with the lips still touching where they did: some would leave a dark slot between them"""
+    L = landmarks(fig)
+    n = cloth.normals(at, quads)
+    near = (np.abs(at[:, 1] - L["mouth"]) < 0.014) & (np.abs(at[:, 0]) < 0.032) & (at[:, 2] > L["front"] - 0.045)
+    near[np.setdiff1d(np.arange(len(at)), np.concatenate(quads))] = False
+    up, lo = np.nonzero(near & (n[:, 1] < -0.25))[0], np.nonzero(near & (n[:, 1] > 0.25))[0]
+    d, j = cKDTree(at[lo]).query(at[up])
+    ok = d < 0.0025
+    up, lo = up[ok], lo[j[ok]]
+    ends = np.concatenate([up, lo])
+    far, k = cKDTree(at[ends]).query(at)
+    k_ = np.exp(-(far / 0.005) ** 2)[:, None] * (far < 0.02)[:, None]
+    out = []
+    for m in ways:
+        half = (m[lo] - m[up]) / 2
+        out.append(m + np.concatenate([half, -half])[k] * k_)
+    print("    lips:", len(up), "pairs", [round(float(np.abs(m[lo] - m[up]).max()) * 1000, 1) for m in ways], "mm apart, now touching")
+    return out
+
+
 def landmarks(fig):
     """where the face is, metres, as the figure stands (measured on MakeHuman's average faces)"""
     J = lambda n: fig.base.joint(fig.body_dm, "joint-" + n) * fig.st.scale + fig.st.shift
@@ -105,7 +144,6 @@ def step(a, b, x):
 
 def lash_line(pos, on, rim, eye_y, upper, lower, width):
     """a dark line along the edges of the eyelids (rim: the points round the eyes' openings)"""
-    from scipy.spatial import cKDTree
     out = np.zeros(on.shape)
     near = on & (np.abs(pos[..., 1] - eye_y) < 0.03)
     d, i = cKDTree(rim).query(pos[near])

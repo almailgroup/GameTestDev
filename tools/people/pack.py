@@ -70,7 +70,7 @@ def order(P):
 
 
 def take(P, o, lods):
-    for k in ("p", "uv", "W", "slot", "flags", "pose", "n", "place", "src", "region"):
+    for k in ("p", "uv", "W", "slot", "flags", "pose", "n", "place", "src", "region", "leg"):
         v = getattr(P, k, None)
         if v is not None:
             setattr(P, k, v[o])
@@ -276,7 +276,7 @@ def covers(w, made, say):
                     hit |= np.array([t.ray_cast((x - k * deep).tolist(), k.tolist(), reach)[3] is not None for x, k in zip(q, o_)]) & (q[:, 1] < 1.12) & (np.abs(q[:, 0]) < 0.24)
                 if g in long:
                     # shins stay: the hem swings up off them
-                    hit &= ~((q[:, 1] < 0.30) & (w.figs[s].leg[P.src[one]] > 0.5) if inner.startswith("skin") else (q[:, 1] < 0.30))
+                    hit &= ~((q[:, 1] < 0.30) & (P.leg[one] > 0.5) if inner.startswith("skin") else (q[:, 1] < 0.30))
                 if inner.startswith("skin") and g.startswith(("tshirt", "polo", "shirt", "sweater", "tunic", "blouse", "coverall")):
                     # (an armpit's cloth is pinched between arm and chest, so rays miss it: always under a sleeve)
                     names = w.figs[s].skel.names
