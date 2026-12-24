@@ -40,7 +40,7 @@ beforeAll(async () => {
   const probe = new StaticProbe(world, true);
   drive = new Drive({
     scene, world, stage: { append() {} } as unknown as HTMLElement, camera, player, follow, toast() {},
-    input: { tapped: (k: string) => tapped.has(k), keyHeld: (k: string) => held.has(k), padTapped: () => false, padHeld: () => false, padValue: () => 0, lastDevice: "keyboard", rumble() {} } as unknown as Input,
+    input: { tapped: (k: string) => tapped.has(k), keyHeld: (k: string) => held.has(k), padTapped: () => false, padHeld: () => false, padValue: () => 0, lastDevice: "keyboard", rumble() {}, hum() {} } as unknown as Input,
     spots: [], roads: [], floorAt: () => 0, seaAt: () => -Infinity, cityAt: () => true, night: () => 0, standAt: (x, z, y) => Math.max(0, probe.groundY(x, y + 0.4, z, 0.8) ?? -Infinity),
     parked: { near: (x, z, r, into) => parked.near(x, z, r, into), take: s => parked.take(s) },
   });

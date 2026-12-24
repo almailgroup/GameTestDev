@@ -90,6 +90,8 @@ const STILL = 2, BRAKE = 3, HARD = 9;
 const EASED = 2.4;
 /** out of room, a vehicle stands on its brakes (m/s²) and may use up this much of the margin it keeps (m) before it's stopped dead */
 const PANIC = 14, SLACK = 0.25;
+/** a knot of cars is undone by taking one away when it's this far off, m, or out of the picture and this far */
+const KNOT_FAR = 140, KNOT_NEAR = 25;
 /**
  * The player's car going by: how much of the room told of round it (`Obstacle.r`) is only a margin, m; and the most a
  * driver brakes while it's still beside them, and for it cutting in ahead when it's no slower than they are, m/s²
@@ -1037,6 +1039,13 @@ function boxes(ax: number, az: number, ahx: number, ahz: number, la: number, wa:
   const rx = bx - ax, rz = bz - az, dot = Math.abs(ahx * bhx + ahz * bhz), cr = Math.abs(ahx * bhz - ahz * bhx);
   return Math.abs(rx * ahx + rz * ahz) < la + lb * dot + wb * cr && Math.abs(rx * ahz - rz * ahx) < wa + lb * cr + wb * dot
     && Math.abs(rx * bhx + rz * bhz) < lb + la * dot + wa * cr && Math.abs(rx * bhz - rz * bhx) < wb + la * cr + wa * dot;
+}
+
+/** how far two boxes are into each other, m (the least they'd have to be moved to come apart; under 0: they're apart) */
+function into(ax: number, az: number, ahx: number, ahz: number, la: number, wa: number, bx: number, bz: number, bhx: number, bhz: number, lb: number, wb: number): number {
+  const dot = Math.abs(ahx * bhx + ahz * bhz), cr = Math.abs(ahx * bhz - ahz * bhx), rx = bx - ax, rz = bz - az;
+  return Math.min(la + lb * dot + wb * cr - Math.abs(rx * ahx + rz * ahz), wa + lb * cr + wb * dot - Math.abs(rx * ahz - rz * ahx),
+    lb + la * dot + wa * cr - Math.abs(rx * bhx + rz * bhz), wb + la * cr + wa * dot - Math.abs(rx * bhz - rz * bhx));
 }
 
 function crosses(a: Fit, b: Fit): boolean {
@@ -2075,7 +2084,7 @@ export class Traffic {
         brake = Math.min(brake, pullUp(c, line));
         room = Math.min(room, line + 0.2);
         held = true;
-      }
+      } else if (wait && c.jn === null && c.v < 4 && toTurn > 0 && !pushing) { brake = Math.min(brake, -c.accel - (c.v > 1 ? EASY : 0.6)); held = true; } // (only its nose over the line, and barely moving: it stops there)
     }
 
     // the player standing in the way, or anything else told of: someone crossing, a car left there, the one the player drives
@@ -2168,7 +2177,8 @@ export class Traffic {
     {
       const look = 14 + c.v * c.v / 5, most = p.nodes === null || look > 80 ? 6400 : look * look, cars = this.cars, xs = this.xs, zs = this.zs, cx = c.x, cz = c.z;
       // (going round a turn it looks along its curve some twenty times a second: what it found is kept for the steps between)
-      const curving = c.turning || (c.jn !== null && c.left < 6 && c.fit!.way.length > 4), again = curving && (dt > 0.04 || (this.step + c.uid) % (dt < 0.02 ? 3 : 2) === 0);
+      // (and coming up to one it has its turn at, from as far off as it could still pull up)
+      const curving = c.turning || (c.jn !== null && c.left < look && c.fit!.way.length > 4), again = curving && (dt > 0.04 || (this.step + c.uid) % (dt < 0.02 ? 3 : 2) === 0);
       if (again || !curving) { c.curveB = 0; c.curveRoom = Infinity; c.curveHeld = false; }
       // (most are nowhere near: who might be is gone into now and then)
       const near = this.byMe, to = c.slot * this.max + this.byMeN[c.slot]!;
@@ -2202,8 +2212,11 @@ export class Traffic {
         if (c.jf !== null && o.jf !== null && c.jn === o.jn && c.jf !== o.jf && (o.path !== p || (c.turning && o.turning)) && intoOne(c.jf, o.jf) && !(pushing && o.v < 0.3)) {
           // (one's turn may come out further along than the other's: how far each has to go to the same place)
           const mine = toOut(c, c.jf), its = toOut(o, o.jf) + (c.jf.entry - o.jf.entry) * c.jf.dir, half = (L + o.kind.length) / 2;
-          if (mine > its || (mine === its && c.uid > o.uid)) { const g = mine - its - half, b = follow(c.v, g > 0.3 ? g : 0.3, o.v, c); brake = Math.min(brake, b > -BESIDE ? b : -BESIDE); held = true; }
-          if (mine - its < half) continue;
+          if (mine > its || (mine === its && c.uid > o.uid)) {
+            // (still beside it: it drops back in good time, before the two lanes are one)
+            const g = mine - its - half, dv = c.v - o.v + 0.8, need = dv > 0 ? dv * dv / (2 * Math.max(0.5, g)) : 0, b = Math.min(follow(c.v, g > 0.3 ? g : 0.3, o.v, c), g < 1 ? -Math.min(EASY, 1 + need) : -need);
+            brake = Math.min(brake, b > -BESIDE ? b : -BESIDE); held = true;
+          } else continue;
         }
         // (going round a turn, its nose doesn't point where it's going: it looks along the curve, for where they'll both be)
         if (curving && !o.wreck) {
@@ -2212,8 +2225,11 @@ export class Traffic {
           if (pushing && o.v < 0.3 && !behind) continue;
           const g = this.round(c, o, stop);
           if (g === Infinity) continue;
-          const b = follow(c.v, g, dot > 0.5 ? o.v * dot : 0, c, 0.4);
-          c.curveB = Math.min(c.curveB, THERE || b > -BESIDE ? b : -BESIDE);
+          const vl = dot > 0.5 ? o.v * dot : 0, dv = c.v > vl ? c.v - vl : 0, need = 0.6 * dv * c.v / Math.max(0.5, g - 1.2); // (`g` is how far on they'd meet, with the other moving too)
+          const b = Math.min(follow(c.v, g, vl, c, 0.4), need > 1.5 ? -need : 0);
+          // (firmly, not on the brakes with both feet; but as hard as it takes, if that wouldn't stop it short)
+          const least = Math.max(BESIDE, Math.min(HARD, need));
+          c.curveB = Math.min(c.curveB, THERE || b > -least ? b : -least);
           if (THERE && (o.v < 1 || dot < 0.5)) c.curveRoom = Math.min(c.curveRoom, g);
           if (!behind) c.curveHeld = true;
           continue;
@@ -2247,7 +2263,12 @@ export class Traffic {
     }
     if (held && c.v < 0.5) {
       c.wait += dt;
-      if (c.wait > c.patience) { c.wait = 0; c.push = 4; }
+      if (c.wait > c.patience) {
+        // (in a knot with others in the middle of a junction, where nobody can go without going through somebody: out of
+        // sight, it's simply gone, and the rest untangle)
+        if (c.turning && c.jn !== null && !c.held && c.solid < 0 && !c.wreck && !c.kerb && (d2 > KNOT_FAR * KNOT_FAR || (this.viewing && d2 > KNOT_NEAR * KNOT_NEAR && !this.inView(c)))) { this.remove(c); return; }
+        c.wait = 0; c.push = 4;
+      }
     } else if (c.wait > 0) c.wait = Math.max(0, c.wait - dt * 0.5);
 
     // a bus's stops
@@ -3084,16 +3105,26 @@ export class Traffic {
    */
   private round(c: Car, o: Car, stop: number): number {
     const rx = o.x - c.x, rz = o.z - c.z, least = c.v > 2.5 ? c.v : 2.5, far = Math.max(5, 4 + c.v * c.v / 5, stop + 3), la = c.kind.length / 2, wa = c.kind.width / 2 + 0.1, lb = o.kind.length / 2, wb = o.kind.width / 2 + 0.1;
+    // (it has its turn, and the other's only coming up to the line, or stood there: that one waits)
+    if (c.jn !== null && o.jn !== c.jn && !o.turning && o.link !== null && o.link.junction === c.jn && o.left > 0 && o.v * o.v < 6 * o.left) return Infinity;
     // (they can't meet, as far apart as they are)
     const long = la + lb + 1.4, reach = far * (1 + o.v / least) + long;
     if (rx * rx + rz * rz > reach * reach) return Infinity;
-    // (onto the same road: whoever's further along it goes first)
-    if (o.path === c.path && o.dir === c.dir) { const on = (o.s - c.s) * c.dir; if (on < 0 || (on === 0 && c.uid < o.uid)) return Infinity; }
     // (one's behind the other, and follows it; or each is before the other's nose, and the nearer to being through goes first)
     const before = rx * c.hx + rz * c.hz > 0, after = rx * o.hx + rz * o.hz < 0, mine = c.turning ? c.turnL - c.tg : c.left + 30, its = o.turning ? o.turnL - o.tg : o.left + 30;
     if (!before && after) return Infinity;
-    // (already touching: nothing's gained by standing there)
-    if (boxes(c.x, c.z, c.hx, c.hz, la, wa - 0.1, o.x, o.z, o.hx, o.hz, lb, wb - 0.1)) return Infinity;
+    // (onto the same road, with neither clearly in front: whoever's further along it goes first)
+    if (before === after && o.path === c.path && o.dir === c.dir) { const on = (o.s - c.s) * c.dir; if (on < 0 || (on === 0 && c.uid < o.uid)) return Infinity; }
+    // (already touching: whichever comes away from the other by going on goes, and the other stands till it has; if going on
+    // is no way out for either, or both, the one with less of its turn left)
+    if (boxes(c.x, c.z, c.hx, c.hz, la, wa - 0.1, o.x, o.z, o.hx, o.hz, lb, wb - 0.1)) {
+      const now = into(c.x, c.z, c.hx, c.hz, la, wa, o.x, o.z, o.hx, o.hz, lb, wb);
+      onward(c, 0.8); const me = into(FX, FZ, FHX, FHZ, la, wa, o.x, o.z, o.hx, o.hz, lb, wb) < now - 0.02;
+      onward(o, 0.8); const them = into(c.x, c.z, c.hx, c.hz, la, wa, FX, FZ, FHX, FHZ, lb, wb) < now - 0.02;
+      if (me !== them ? me : mine < its || (mine === its && c.uid < o.uid)) return Infinity;
+      THERE = true;
+      return 0;
+    }
     const first = (o.turning || o.jn !== null) && before === after && (mine < its || (mine === its && c.uid < o.uid)), stands = o.v * far < 0.3 * least;
     // (where it'll be itself is worked out once a step, whoever it's looked at against)
     if (MINE !== c || MINE_AT !== this.step) { MINE = c; MINE_AT = this.step; MANY = 0; }
