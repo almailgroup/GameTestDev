@@ -284,8 +284,8 @@ export async function startReal(s: Shared): Promise<void> {
   player.sea = { level: (x, z) => { const c = rw.coastAt(x, z); return c < 0.5 || (c < 15 && rw.heightAt(x, z) < SEA - 1) ? SEA : -Infinity; }, wave: seaRise, cast: (from, dir, far) => probe.cast(from, dir, far) };
   const splashes = new Splashes(SEA, swellHere);
   scene.add(splashes.mesh);
-  player.onSplash = (x, z, k) => splashes.splash(x, z, k, seaRise(x, z));
-  player.onStroke = (x, z) => splashes.stroke(x, z, seaRise(x, z));
+  player.onSplash = (x, z, k) => { splashes.splash(x, z, k, seaRise(x, z)); sound.play("splash", x, z, k); };
+  player.onStroke = (x, z) => { splashes.stroke(x, z, seaRise(x, z)); sound.play("stroke", x, z); };
   // (the camera keeps over the crests, not in them)
   const viewFloor = (x: number, z: number) => Math.max(rw.floorAt(x, z), SEA + 0.6 * Math.min(1, Math.max(0, -rw.coastAt(x, z) / 8)) * swellAt(x, z));
   const viewAt = new THREE.Vector3();
@@ -813,6 +813,8 @@ export async function startReal(s: Shared): Promise<void> {
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
     phone.pin(camera);
     env.update(paused ? 0 : raw * timeScale, p, clearDay, edge, focus);
+    sound.submerged = player.swimming && !hovering && !drive.driving ? Math.min(1, player.swim.strokes.under) : 0;
+    player.character.sea(player.waterDepth > 0 && !drive.driving ? SEA + seaRise(p.x, p.z) : null);
     lamps.indoors = sound.indoors;
     lamps.update(p, env.night, camera, pipeline.renderHeight, renderer);
     // the life about you: the traffic as busy as the hour, the people out as the hour wants, the parked cars

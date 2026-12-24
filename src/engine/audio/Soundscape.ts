@@ -73,6 +73,9 @@ export class Soundscape {
   private hush: GainNode | null = null;
   /** 0 out of doors … 1 well inside a building: how much of the street the walls keep out */
   indoors = 0;
+  /** how far under water you are, 0 … 1: the world above goes dull and far off, and the water's heard round you */
+  submerged = 0;
+  private deep: GainNode | null = null;
   private readonly chans = new Map<keyof Mix, Chan>();
   private bank: Bank | null = null;
   /** the beds not playing yet: each sent for, and started, the first time it's to be heard */
@@ -159,8 +162,15 @@ export class Soundscape {
     this.wait -= dt;
     if (this.wait > 0) return;
     this.wait = TICK;
-    this.wall?.frequency.setTargetAtTime(20000 * Math.pow(0.028, this.indoors), this.ctx.currentTime, 0.25);
-    this.hush?.gain.setTargetAtTime(1 - 0.55 * this.indoors, this.ctx.currentTime, 0.25);
+    const under = this.submerged;
+    this.wall?.frequency.setTargetAtTime(20000 * Math.pow(0.028, Math.max(this.indoors, under)), this.ctx.currentTime, under ? 0.08 : 0.25);
+    this.hush?.gain.setTargetAtTime((1 - 0.55 * this.indoors) * (1 - 0.6 * under), this.ctx.currentTime, under ? 0.08 : 0.25);
+    if (under > 0 && !this.deep && this.bank && this.master) {
+      const g = this.ctx.createGain();
+      g.gain.value = 0;
+      if (this.bank.start("water", "under", g)) { g.connect(this.master); this.deep = g; }
+    }
+    this.deep?.gain.setTargetAtTime(0.5 * under, this.ctx.currentTime, 0.12);
     this.listen(camera, sky);
     mixAt(this.hearing, this.mix);
     this.apply();

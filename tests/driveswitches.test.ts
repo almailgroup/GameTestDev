@@ -281,8 +281,9 @@ describe("at the wheel", () => {
       }
       expect(times, way).toBe(2);
       expect(dip, way).toBeLessThan(0.1);
-      expect(on, way).toBeGreaterThan(0.3);
-      expect(on, way).toBeLessThan(0.5);
+      // (quick: a tenth of a second or so each)
+      expect(on, way).toBeGreaterThan(0.13);
+      expect(on, way).toBeLessThan(0.25);
       expect(peak, way).toBeGreaterThan(0.95);
       expect(lamps.flash).toBe(0);
       expect(heard.map(h => h.what)).toEqual(["flash"]);

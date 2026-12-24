@@ -133,12 +133,16 @@ describe("the driveable rigs' lamps", () => {
       rig.lights.set({ head: 0, brake: 0, reverse: 0, drl: 1, flash: 1 }, 1);
       expect(halos()).toBe(lit);
       if (faces() > 0) expect(faces()).toBeCloseTo(1 + MAIN_BEAM, 5);
-      // and off again in a tenth of a second
-      rig.lights.set(day, 0.05);
+      // (and the beams light the road and what's ahead, by day too)
+      const spots = () => (scene.children.filter(o => (o as THREE.SpotLight).isSpotLight) as THREE.SpotLight[]).map(b => b.intensity);
+      expect(Math.min(...spots())).toBeGreaterThan(200);
+      // and off again in a twentieth of a second
+      rig.lights.set(day, 0.025);
       expect(now.flash).toBeGreaterThan(0);
       expect(now.flash).toBeLessThan(1);
       rig.lights.set(day, 0.05);
       expect(now.flash).toBe(0);
+      expect(Math.max(...spots())).toBe(0);
       expect(halos()).toBe(0);
       // after dark, dipped: the beams on the road; flashed, more than twice as bright and further up it
       ENV.night.value = 1;

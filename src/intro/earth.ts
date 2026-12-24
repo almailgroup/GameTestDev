@@ -33,7 +33,9 @@ vec3 stars(vec3 d, float n, float often, float big){
   vec2 c = floor(q * n), k = c + f * 157.; float r = hash(k); if (r > often) return vec3(0);
   vec2 w = (c + vec2(hash(k + 3.1), hash(k + 8.7)) * .7 + .15) / n;
   vec3 e = f < 3. ? vec3(f < 2. ? 1. : -1., w) : f < 5. ? vec3(w.x, f < 4. ? 1. : -1., w.y) : vec3(w, f < 6. ? 1. : -1.);
-  float b = pow(hash(k + 1.7), 7.), tint = hash(k + 5.3), g = length(d - normalize(e)) / (tall * size.y / 1000.) / (big * (.62 + .75 * b));
+  float b = pow(hash(k + 1.7), 7.), tint = hash(k + 5.3), z = size.y / 1000. * big * (.62 + .75 * b), g = length(d - normalize(e)) / tall / max(z, .5);
+  // (never under half a pixel: fainter instead, or it'd blink as the sky turns)
+  b *= min(1., z * z * 4.);
   return mix(vec3(1., .84, .68), vec3(.72, .84, 1.), tint) * (.16 + 2.4 * b) * (exp(-g * g) + b * .10 * exp(-g * .55)) * (.88 + .12 * sin(time * (.8 + 2. * tint) + r * 900.));
 }
 void near(inout vec3 c, sampler2D t, vec4 b, float k, vec2 d, vec2 gx, vec2 gy){
@@ -83,7 +85,7 @@ void main(){
     float face = clamp(-dot(n, d), 0., 1.), air = pow(1. - face, 3.2) * smoothstep(20., 2500., h), day1 = smoothstep(-.05, .45, l);
     col = mix(col, vec3(.16, .42, 1.) * day1 * 1.15, clamp(air * .9 + .035 * day1, 0., .92));
   } else {
-    vec3 w = world * d; col = (stars(w, 34., .075, 1.) * 1.5 + stars(w, 90., .075, .8) * .55 + stars(w, 170., .08, .7) * .28) * away;
+    vec3 w = world * d; col = (stars(w, 26., .05, .74) * 1.9 + stars(w, 60., .05, .56) * .8 + stars(w, 120., .045, .5) * .32 + stars(w, 200., .04, .5) * .14) * away;
   }
   // the glow round the edge
   if (b < 0.) { vec3 e = normalize(vec3(0, 0, R + h) + d * t0); float l = dot(e, sunHere), day1 = smoothstep(-.12, .5, l), m = max(miss, 0.);

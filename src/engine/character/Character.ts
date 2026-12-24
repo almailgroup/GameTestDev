@@ -386,6 +386,11 @@ export class Character {
     if (net) net.wet = k;
   }
 
+  /** The level of the sea they're in, m (null: on land): what's under it is seen through the water. */
+  sea(level: number | null): void {
+    this.person?.paint.sea(level);
+  }
+
   private undress(): void {
     this.material?.dispose();
     this.person?.cloak?.dispose();

@@ -181,6 +181,12 @@ if ( vFabric.z > 0.0 ) {
 reflectedLight.indirectDiffuse *= clothHollow * ( 1.0 + clothRim );
 reflectedLight.indirectSpecular *= clothHollow;`;
 
+/** Under the sea's surface less light gets to them, its red first (the sea's own colour is laid over that): or white cloth shines like a lamp in it. */
+const DROWNED = /* glsl */ `{
+  float under = uSea - cameraPosition.y + dot( vec3( viewMatrix[ 1 ] ), vViewPosition );
+  if ( under > 0.0 ) outgoingLight *= mix( vec3( 1.0 ), vec3( 0.52, 0.33, 0.29 ), smoothstep( 0.0, 0.05, under ) );
+}`;
+
 const FRAGMENT_HEAD = /* glsl */ `
 varying vec3 vRest;
 varying vec3 vTintA;
@@ -204,6 +210,7 @@ uniform vec3 uHair;
 uniform vec3 uScalp;
 uniform vec4 uLips;
 uniform float uBrows;
+uniform float uSea;
 float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise3(vec3 x) {
   vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -352,7 +359,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
   private readonly u: {
     uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>; uFabric: U<THREE.Vector4[]>; uYarn: U<THREE.Vector2[]>;
     uMask: U<THREE.Texture>; uThreads: U<THREE.Texture>; uRobe: U<THREE.Texture>; uRobeIs: U<THREE.Vector4>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
-    uLegs: U<THREE.Vector4>; uHips: U<number>; uBrows: U<number>;
+    uLegs: U<THREE.Vector4>; uHips: U<number>; uBrows: U<number>; uSea: U<number>;
   } & Hanging;
   private own: THREE.MeshDepthMaterial | null = null;
   private readonly tiles: PeopleKit["header"]["tiles"];
@@ -383,6 +390,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       ...legsOf(kit),
       ...notHanging(),
       uBrows: { value: 0 },
+      uSea: { value: -1e5 },
     };
     this.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, u);
@@ -418,6 +426,7 @@ if (vFabric.w > 0.0) { material.specularColor *= 0.55; material.specularColorBle
         .replace("#include <lights_fragment_begin>", SUNLIT)
         .replace("#include <aomap_fragment>", THROUGH)
         .replace("#include <map_fragment>", COLOUR)
+        .replace("#include <opaque_fragment>", `${DROWNED}\n#include <opaque_fragment>`)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = rough;");
     };
   }
@@ -428,6 +437,9 @@ if (vFabric.w > 0.0) { material.specularColor *= 0.55; material.specularColorBle
     if (net) { uNet.value = net.picture; uHung.value.set(net.drape.cols, net.drape.rows, much); }
     else uHung.value.z = 0;
   }
+
+  /** The sea they're in, by its level (m; null: on land). */
+  sea(level: number | null): void { this.u.uSea.value = level ?? -1e5; }
 
   /** what casts their shadow */
   get shadow(): THREE.MeshDepthMaterial {

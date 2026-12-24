@@ -183,6 +183,8 @@ function partsFor(kind: VehicleKind, variant: number): { made: Made; wheels: Whe
 
 // ---- the spot lights from the headlamps ----------------------------------------------------------
 
+/** how much a flash adds to the dipped beams' light on the road (theirs is 1) */
+const FLASHED = 4;
 interface Beam { light: THREE.SpotLight; user: object | null }
 const BEAMS = new WeakMap<THREE.Object3D, Beam[]>();
 
@@ -410,7 +412,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       now.indicator = s.indicator ?? 0;
       now.drl = s.drl ?? 0;
       // (a flash is quick on and quick off: a main beam's own switch)
-      flashT = stepLamp(flashT, s.flash ? 1 : 0, dt, 0.04, 0.09);
+      flashT = stepLamp(flashT, s.flash ? 1 : 0, dt, 0.03, 0.05);
       now.flash = lampLevel(flashT);
       // the headlamps' faces: dipped, or the main beam over them
       const lit = now.head + now.flash * (1 + MAIN_BEAM - now.head);
@@ -456,10 +458,10 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       // the beams on the road
       const scene = topOf(root);
       if (!scene || !root.visible || s.beams === false) { release(); return; }
-      const list = beamsIn(scene), k = now.head * (0.1 + 0.9 * dark);
+      const list = beamsIn(scene), k = now.head * (0.1 + 0.9 * dark) + FLASHED * now.flash;
       if (k < 0.01) { release(); return; }
-      // (flashed: the main beam, further up the road and brighter, where the lamps are lit at all)
-      const far = 11 + 14 * now.flash, more = 1 + 1.6 * now.flash;
+      // (flashed: the main beam, further up the road and several times brighter; by day too, so it's seen on the road and the car ahead)
+      const far = 11 + 11 * now.flash;
       root.updateWorldMatrix(true, false);
       const mw = root.matrixWorld, one = list.length === 1;
       list.forEach((b, i) => {
@@ -475,7 +477,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
         _w.set(from[0] + toward, 0, from[2] + far).applyMatrix4(mw);
         l.target.position.copy(_w);
         l.target.updateMatrixWorld();
-        l.intensity = (one ? 200 : 115) * k * more;
+        l.intensity = (one ? 200 : 115) * k;
         if (l.castShadow) l.shadow.needsUpdate = true;
       });
     },

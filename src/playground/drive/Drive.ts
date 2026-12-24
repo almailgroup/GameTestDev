@@ -214,7 +214,7 @@ const ROOM = 0.4;
 /** hold the right stick this long to bring a vehicle, s */
 const SUMMON_HOLD = 0.8;
 /** the main beam flashed: on this long, off between, and on again (s): two clear flashes for each press of its button */
-const FLASH_ON = 0.2, FLASH_OFF = 0.16, FLASHES = FLASH_ON * 2 + FLASH_OFF;
+const FLASH_ON = 0.09, FLASH_OFF = 0.08, FLASHES = FLASH_ON * 2 + FLASH_OFF;
 /** the road grid's square, m */
 const CELL = 64;
 /** parked vehicles this near the player are drawn as rigs (at most `RIG_MAX`, the nearest), and go back to plain beyond `RIG_OUT`, m */
@@ -719,8 +719,10 @@ export class Drive {
     }
     // the headlights' beam at night (a rigged car lights the road with its own lamps: this one's only for one without)
     const night = c.rig ? 0 : this.o.night();
-    this.lamp.intensity = night > 0.05 ? 260 * night * (this.beam ? 2.2 : 1) : 0;
-    if (night > 0.05) {
+    this.lamp.intensity = night > 0.05 ? 260 * night : 0;
+    // (flashed: brighter, and by day too)
+    if (!c.rig && this.beam) this.lamp.intensity += 800;
+    if (this.lamp.intensity > 0) {
       this.lamp.position.set(m.position.x + fx * (c.spec.length / 2 - 0.2), m.position.y + 0.9, m.position.z + fz * (c.spec.length / 2 - 0.2));
       this.lamp.target.position.set(m.position.x + fx * 24, m.position.y - 0.5, m.position.z + fz * 24);
       this.lamp.target.updateMatrixWorld();

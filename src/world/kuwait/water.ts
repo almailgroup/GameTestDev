@@ -119,6 +119,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
     float seaDepthAt(vec2 xz) { return depthFrom(xz, shoreHere(xz)); }`;
   const shader = {
     vertexShader: /* glsl */ `
+      invariant gl_Position;
       ${common}
       uniform vec4 waves[4];
       varying vec3 vWorld, vNormalW;
@@ -196,6 +197,10 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
         }
         vec3 here = shoreHere(vWorld.xz);
         if (overLand(vWorld.xz, here)) discard;
+        #ifdef DEPTH
+          gl_FragColor = vec4(0.0);
+          return;
+        #endif
         float depth = depthFrom(vWorld.xz, here);
         float offshore = offshoreFrom(vWorld.xz, here);
         // the kind of shore: surf on the beaches, a lap of foam at the walls
@@ -220,6 +225,9 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
         // the surface's mirror: the sky and a sharp sun glint (Schlick's Fresnel, with ShoreLine's
         // pale horizon colour at a slant)
         float fres = 0.02 + 0.98 * pow(1.0 - cosV, 5.0);
+        // (close by, a wave's face turned from the eye isn't one flat mirror of the horizon but a
+        // thousand small ones, most tilted up to the darker sky or showing the water)
+        fres = mix(0.5 * (1.0 - exp(-fres / 0.5)), fres, smoothstep(60.0, 260.0, dist));
         vec3 R = reflect(-V, N);
         vec3 sky = mix(skyHorizon, skyTop, pow(clamp(R.y, 0.0, 1.0), 0.45));
         sky = mix(sky, horizonColor, pow(1.0 - cosV, 4.0) * 0.3) * 0.75;
@@ -286,26 +294,34 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
   };
   const defs: Record<string, string> = shore ? { SHORE: "" } : {};
   const dim = new THREE.ShaderMaterial({
-    ...shader, uniforms, defines: { DIM: "", ...defs }, fog: true, transparent: true, depthWrite: false,
+    ...shader, uniforms, defines: { DIM: "", ...defs }, fog: true, transparent: true,
+    depthWrite: false,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor,
   });
   const add = new THREE.ShaderMaterial({
     ...shader, uniforms, defines: defs, fog: true, transparent: true, depthWrite: false,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
   });
+  // before both, the sea's depth alone: a wave behind another isn't seen through it (its light was laid
+  // on twice there, in hard white bands along the crests)
+  const depths = new THREE.ShaderMaterial({ ...shader, uniforms, defines: { DEPTH: "", ...defs }, fog: true, transparent: true, depthWrite: true, colorWrite: false });
   const rings = waterRings();
   const mesh = new THREE.Mesh(rings, dim);
   const glow = new THREE.Mesh(rings, add);
   glow.frustumCulled = false;
   glow.renderOrder = 2;
   glow.name = "sea light";
-  mesh.add(glow);
+  const first = new THREE.Mesh(rings, depths);
+  first.frustumCulled = false;
+  first.renderOrder = 0.5;
+  first.name = "sea depth";
+  mesh.add(glow, first);
   mesh.position.set(0, sea, 0);
   mesh.frustumCulled = false;
   mesh.name = "sea";
   mesh.renderOrder = 1;
   // the rings stay round the camera (snapped, so the waves don't swim)
-  mesh.onBeforeRender = (_r, _s, camera) => {
+  mesh.onBeforeRender = first.onBeforeRender = (_r, _s, camera) => {
     mesh.position.set(Math.round(camera.position.x * 2) / 2, sea, Math.round(camera.position.z * 2) / 2);
     mesh.updateMatrixWorld();
     // (only the slices of the rings in view, of those with any sea in them)

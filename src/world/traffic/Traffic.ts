@@ -689,7 +689,8 @@ function rock(c: Car, side: number, dt: number): void {
   c.dipV = (c.dipV + w2 * (b - c.dip) * dt) * k; c.dip += c.dipV * dt;
 }
 /** headlamps flashed at somebody: twice, quickly, over what's left of `t` seconds (0 … 1) */
-const flashing = (t: number): number => (t > 0.45 ? (0.7 - t) * 14 < 1 ? Math.max(0, (0.7 - t) * 14) : Math.min(1, (t - 0.45) * 14) : t > 0.25 ? 0 : t > 0 ? Math.min(1, t * 14, (0.25 - t) * 14) : 0);
+const FLASHED = 0.34, ONE = 0.13;
+const flashing = (t: number): number => (t > FLASHED - ONE ? Math.max(0, Math.min(1, (FLASHED - t) * 30, (t - FLASHED + ONE) * 30)) : t > ONE ? 0 : t > 0 ? Math.min(1, t * 30, (ONE - t) * 30) : 0);
 
 function seen(c: Car): Seen {
   return { id: 0, uid: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, kind: c.kind, variant: 0, slope: 0, steer: 0, spin: 0, head: 0, braking: false, ind: 0, held: false, roll: 0, dip: 0, flash: 0, wrecked: false, crashT: 0, q: { x: 0, y: 0, z: 0, w: 1 }, leave: false };
@@ -2545,7 +2546,7 @@ export class Traffic {
     if (c.ahead === 0 || c.v < 6 || gap > c.v * 0.6 || o.sig !== 2 || c.turning) return;
     const d = c.who;
     if (luck(d) < (0.15 + d.bold * 0.6) * (0.5 + this.haste * 0.5)) this.hoot(c, 0.25 + luck(d) * 0.5);
-    else if (luck(d) < d.bold) c.flash = 0.7;
+    else if (luck(d) < d.bold) c.flash = FLASHED;
   }
 
   /**
@@ -2572,7 +2573,7 @@ export class Traffic {
     if (!pressing) { if (c.press > 0) c.press -= dt; return; }
     c.press = c.press < 9 ? c.press + dt : 9;
     if (c.press < 3 - this.haste || this.clock < c.flashNext) return;
-    c.flash = 0.7;
+    c.flash = FLASHED;
     c.flashNext = this.clock + 3.5 + luck(d) * 4;
     // (whoever's in front moves over when there's room, unless they're of a mind not to; or, hooted at too, gets a move on)
     if (c.press > 6 && luck(d) < 0.4 * d.bold) this.hoot(c, 0.3 + luck(d) * 0.4);
@@ -2597,7 +2598,7 @@ export class Traffic {
   private tellYou(c: Car, secs: number): void {
     if (lampDark() <= 0.3) { this.hoot(c, secs); return; }
     if (this.clock < c.flashNext) return;
-    c.flash = 0.7;
+    c.flash = FLASHED;
     c.flashNext = this.clock + 2;
   }
 
