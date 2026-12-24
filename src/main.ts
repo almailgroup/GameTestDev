@@ -67,6 +67,7 @@ import { StaticProbe } from "./engine/vehicle/probe";
 import { fbm } from "./world/real/ground";
 import type { Ground } from "./engine/vehicle/tyres";
 import { airNow } from "./world/env/airNow";
+import { breeze } from "./world/env/breeze";
 import { ENV } from "./world/env/shared";
 import { devMode, devOption } from "./engine/core/dev";
 import { applyRows, options } from "./engine/core/options";
@@ -718,6 +719,7 @@ async function start(): Promise<void> {
       // (on a phone, the steering wheel has the corner while driving: the map sits above it)
       minimap.el.classList.toggle("above-wheel", drive.driving);
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_mmDir.x, _mmDir.z), sp, world3d && options.get("gameplay.miniMap"));
+      breeze(performance.now() / 1000);
     }
     touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, phone: phone.out, map: !!mapScreen?.open, hover: !!hover?.active, paused: pause.paused, photo: acts.photoOn });
     if (!mapScreen?.open) scaler.update(real);

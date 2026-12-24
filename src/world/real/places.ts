@@ -183,15 +183,21 @@ const ROUND: Partial<Record<Tier, number>> = { 1: 1500, 2: 3500, 3: 3000, 4: 900
 
 /** The area a point's in, by its English name: the place whose mark is nearest for its size; out of them all, the nearest town with "near"; "" far from anywhere. */
 export function areaName(names: readonly PlaceName[], x: number, z: number): string {
-  let best = "", at = 1, town = "", far = 25000;
+  const { in: best, town } = areaAt(names, x, z);
+  return best?.en || (town && `Near ${town}`);
+}
+
+/** The area a point's in (null: in none of them), and the nearest town's name. */
+export function areaAt(names: readonly PlaceName[], x: number, z: number): { in: PlaceName | null; town: string } {
+  let best: PlaceName | null = null, at = 1, town = "", far = 25000;
   for (const n of names) {
     const r = n.en && ROUND[n.tier];
     if (!r) continue;
     const d = Math.hypot(n.x - x, n.z - z);
-    if (d / r < at) { at = d / r; best = n.en; }
+    if (d / r < at) { at = d / r; best = n; }
     if (n.tier < 4 && d < far) { far = d; town = n.en; }
   }
-  return best || (town && `Near ${town}`);
+  return { in: best, town };
 }
 
 /** a name's box on the screen, pixels (x0, y0) to (x1, y1) */

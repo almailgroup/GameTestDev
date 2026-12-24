@@ -58,12 +58,16 @@ const PITCH = 0.16, LOOK = { min: -0.15, max: 0.9 };
 const NEAREST = 0.7;
 /** how much wider the view gets with speed, degrees: by this much a m/s, up to `most`; past `free` it comes in as it widens, so the car looks no smaller */
 const WIDEN = { by: 0.22, most: 14, free: 5.1 };
+/** how it swings round behind: its spring's pace (rad/s) at a crawl, and by how much a m/s that quickens; and the furthest behind the car's turn it's let get, rad */
+const SWING = { w: 3.3, by: 0.075, most: 0.62 };
 /** it looks at a point this far over what it goes round */
 const RAISE = 0.2;
 
 export class ChaseCam {
   /** radians: the way it looks (0 along +z) */
   private yaw = 0;
+  /** how fast that's swinging round after the vehicle, rad/s */
+  private yawV = 0;
   /** looking back over the tail (reversing fast): asked for, and how far round it's swung, 0 … 1 */
   private aftWant = false;
   private aft = 0;
@@ -186,8 +190,14 @@ export class ChaseCam {
     if (speed < AFT_AT) this.aftWant = true; else if (speed > AFT_OFF) this.aftWant = false;
     this.aft = this.placed ? THREE.MathUtils.clamp(this.aft + (this.aftWant ? dt : -dt) / AFT_SWING, 0, 1) : this.aftWant ? 1 : 0;
     const target = chaseYaw(yaw, 0, 0);
-    // swings round after it: faster the faster it goes
-    this.yaw = this.placed ? turnToward(this.yaw, target, 1 - Math.exp(-dt * (2.2 + fast * 0.08))) : target;
+    // swings round after it, as something with weight would: late into a corner, so the car shows its
+    // side, and drifting back behind as it straightens up; quicker the faster it goes
+    if (this.placed && dt > 0) {
+      const w = SWING.w + SWING.by * Math.min(fast, 45), n = Math.max(1, Math.ceil(dt * w * 4)), h = dt / n;
+      for (let i = 0; i < n; i++) { this.yawV += (wrap(target - this.yaw) * w - 2 * this.yawV) * w * h; this.yaw += this.yawV * h; }
+      const late = wrap(target - this.yaw);
+      if (Math.abs(late) > SWING.most) this.yaw += (late - Math.sign(late) * SWING.most) * (1 - Math.exp(-dt * 6));
+    } else if (!this.placed) { this.yaw = target; this.yawV = 0; }
     const yawNow = this.yaw + this.lookYaw + Math.PI * THREE.MathUtils.smoothstep(this.aft, 0, 1), pitch = PITCH + this.lookPitch;
     // what it goes round: the vehicle's middle; getting in or out, from over the shoulder of whoever's doing it to that
     const want = this.want.set(at.x, at.y + height * 0.62, at.z);

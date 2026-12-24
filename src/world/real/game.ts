@@ -32,7 +32,9 @@ import { maxSteps, snapStep } from "../../engine/core/pacing";
 import type { FramePipeline } from "../../engine/core/pipeline";
 import { Soundscape } from "../../engine/audio/Soundscape";
 import { load } from "../../playground/settings";
+import { AreaLabel } from "../../playground/ui/AreaLabel";
 import { Minimap } from "../../playground/ui/Minimap";
+import { breeze } from "../env/breeze";
 import { Notices } from "../../playground/ui/notices";
 import { Pause } from "../../playground/ui/pause";
 import { createSettings } from "../../playground/ui/settings";
@@ -93,7 +95,7 @@ import { drawSitesMini, KIND_COLOUR, realMapScreen, type MapPlace } from "./real
 import { Arrival } from "../../intro/arrival";
 import type { Opening } from "../../intro/opening";
 import { withheld } from "../kuwait/mapPad";
-import { areaName, buildPlaceNames, landmarkNames, loadMapData } from "./places";
+import { areaAt, areaName, buildPlaceNames, landmarkNames, loadMapData, type PlaceName } from "./places";
 import { FlyLabels } from "../../playground/ui/FlyLabels";
 import { realActivityWorld } from "./realActivities";
 import { Trees } from "../env/Trees";
@@ -391,7 +393,9 @@ export async function startReal(s: Shared): Promise<void> {
   follow.snapBehind(player.character.root.position, home.heading, player.params.height / 100);
   const hud = new Notices(stage), pause = new Pause();
   const roads = overviewRoads(rw.overview);
-  const minimap = new Minimap(stage, roads);
+  const minimap = new Minimap(stage, roads), areaLabel = new AreaLabel(stage);
+  /** the area you're in, asked a few times a second */
+  let inArea: PlaceName | null = null, askArea = 0;
   minimap.onArrive = d => hud.toast(`You've arrived: ${d.name}`);
   // the buildings' footprints, faint, under the roads (each tile's drawn once into a picture of its own, one new tile a draw at most)
   const footprints = new Map<string, { src: Float32Array; img: HTMLCanvasElement }>();
@@ -692,6 +696,9 @@ export async function startReal(s: Shared): Promise<void> {
       const sp = drive.driving ? Math.abs(drive.status?.speed ?? 0) : Math.hypot(player.move.vx, player.move.vz);
       minimap.el.classList.toggle("above-wheel", drive.driving);
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, world3d && options.get("gameplay.miniMap"));
+      breeze(performance.now() / 1000);
+      if ((askArea -= real) <= 0) { askArea = 0.3; inArea = areaAt(placeNames, car?.x ?? pp.x, car?.z ?? pp.z).in; }
+      if (!arrival.busy) areaLabel.update(real, inArea, options.get("gameplay.areaNames") && !paused && !hover.active && !mapScreen?.open);
     }
     touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, action: byDoor ? rooms!.prompt : null, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn });
     if (!mapScreen?.open && !arrival.busy) scaler.update(real);

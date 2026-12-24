@@ -140,15 +140,55 @@ const GLSL_SURFACE = /* glsl */ `
         rdPuddle = tr * smoothstep(0.42, 0.75, macro);
         // repairs: a rectangle here and there of fresher, darker asphalt, a tar seam round it
         float ci = floor(s / 11.0), h1 = roadHash(vec2(ci, lane + 0.5 * lanes)), h2 = roadHash(vec2(lane * 1.7 + 3.1, ci));
-        if (h1 < 0.035 && onLane > 0.5) {
+        if (h1 < 0.06 && onLane > 0.5) {
           float a0 = ci * 11.0 + 0.5 + h2 * 3.5, a1 = a0 + 2.0 + 5.0 * fract(h1 * 37.0);
           float b0 = 0.06 + 0.3 * fract(h2 * 13.0), b1 = 0.62 + 0.32 * fract(h2 * 71.0);
           float inside = min(min(s - a0, a1 - s), min(f - b0, b1 - f) * lw);
           float aa = max(fwB.x, fwB.y) + 0.004;
           float m = smoothstep(-aa, aa, inside);
-          col = mix(col, col * 0.87, m);
-          col *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.04 + aa, abs(inside))) * (1.0 - smoothstep(60.0, 160.0, far));
+          col = mix(col, col * (h2 < 0.3 ? 1.22 : 0.74), m);
+          col *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.04 + aa, abs(inside))) * (1.0 - smoothstep(60.0, 160.0, far));
           rdRough -= 0.05 * m;
+        }
+        // what years of traffic leave, near enough to be seen: cracks sealed with tar, wandering along
+        // between the lanes and now and then across them; tyre marks where somebody braked; and on
+        // streets (not the highways) a manhole's iron cover
+        float seen = 1.0 - smoothstep(35.0, 90.0, far);
+        if (seen > 0.0 && w > 5.0) {
+          // (its width as a whole number: carried from corner to corner it wavers in the last digit, and a hash of that is noise)
+          float aw = max(fwB.x, fwB.y), wn = floor(w * 4.0 + 0.5);
+          #ifndef ROAD_LITE
+            float wig = (texture2D(uRoadPack, vec2(s * 0.011, lane * 0.31)).b - 0.5) * 1.3 + (texture2D(uRoadPack, vec2(s * 0.043, lane * 0.31 + 0.5)).b - 0.5) * 0.3;
+            float has = smoothstep(0.52, 0.6, texture2D(uRoadPack, vec2(s * 0.0031, lane * 0.53 + 0.27)).b) * step(floor(lu) + 1.5, lanes);
+            float cr = abs((f - 0.94) * lw + wig), wide = 0.014 + 0.012 * macro;
+            float ck = floor(s / 17.0), hk = roadHash(vec2(ck, 5.0 + wn));
+            float cross = abs(s - (ck + 0.25 + 0.5 * fract(hk * 19.0)) * 17.0 + (texture2D(uRoadPack, vec2(u * 0.021, hk)).b - 0.5) * 3.0 + (texture2D(uRoadPack, vec2(u * 0.06, hk + 0.4)).b - 0.5) * 0.7);
+            float tar = max((1.0 - smoothstep(wide, wide + aw + 0.006, cr)) * has, (1.0 - smoothstep(wide, wide + aw + 0.006, cross)) * step(hk, 0.3));
+            // (thinner than a pixel, it's fainter instead)
+            tar *= seen * min(1.0, 3.0 * wide / (aw + 1e-4)) * onLane;
+            col = mix(col, TAR * 0.45, tar * 0.8);
+            rdRough -= 0.12 * tar; nStr *= 1.0 - 0.7 * tar;
+          #endif
+          float ck2 = floor(s / 43.0), h3 = roadHash(vec2(ck2, lane + 9.1)), from = (ck2 + 0.1 + 0.4 * fract(h3 * 31.0)) * 43.0, len = 7.0 + 12.0 * fract(h3 * 57.0);
+          if (h3 < 0.16 && onLane > 0.5) {
+            float al = (s - from) / len, bend = 0.25 * (fract(h3 * 83.0) - 0.5) * al * al * lw;
+            float skid = (1.0 - smoothstep(0.075, 0.11 + aw, abs(abs((f - 0.5) * lw - bend) - 0.78))) * smoothstep(0.0, 0.5, al) * (1.0 - smoothstep(0.97, 1.0, al));
+            col *= 1.0 - 0.42 * skid * seen * (0.7 + 0.3 * hgt);
+          }
+          if (w < 14.0) {
+            float cm = floor(s / 58.0), h4 = roadHash(vec2(cm, wn + 2.0));
+            vec2 q = vec2(s - (cm + 0.3 + 0.4 * fract(h4 * 23.0)) * 58.0, (f - 0.5) * lw);
+            float rr = length(q);
+            if (h4 < 0.42 && rr < 0.6 && floor(lu) == floor(fract(h4 * 41.0) * lanes)) {
+              float iron = 1.0 - smoothstep(0.33, 0.33 + aw + 0.004, rr), rim = 1.0 - smoothstep(0.012, 0.02 + aw, abs(rr - 0.34));
+              vec2 stud = abs(fract(q * 14.0) - 0.5);
+              float raised = 1.0 - smoothstep(0.2, 0.32, max(stud.x, stud.y));
+              // (set in a collar of newer asphalt)
+              col = mix(col, col * 0.72, (1.0 - smoothstep(0.5, 0.52 + aw, rr)) * seen);
+              col = mix(col, vec3(0.075, 0.066, 0.06) * (0.8 + 0.5 * raised * (1.0 - smoothstep(0.02, 0.06, aw))) * (1.0 - 0.6 * rim), iron * seen);
+              rdRough = mix(rdRough, 0.5, iron * seen); nStr *= 1.0 - iron;
+            }
+          }
         }
         // sand blown onto the edges, in drifts
         float e = min(u, w - u), dw = 0.25 + 1.0 * run * macro;

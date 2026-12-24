@@ -17,6 +17,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { inBreeze } from "../../env/breeze";
 import { lit } from "../../env/shared";
 import { sendFirst } from "../../traffic/upload";
 import { TILE } from "../geo";
@@ -153,7 +154,7 @@ export class RealFlora implements FloraLayer {
         mat.userData.floraReady = true;
         // (leaves are cut out of their pictures: alpha to coverage gives them soft edges; `twoFaced`: the model has its cards' backs)
         if (mat.alphaTest > 0) { mat.alphaToCoverage = true; mat.side = mat.userData.twoFaced ? THREE.FrontSide : THREE.DoubleSide; }
-        lit(mat);
+        inBreeze(lit(mat));
       }
       const box = levels[0]!.geo.boundingBox!;
       const w = Math.max(Math.abs(box.min.x), Math.abs(box.max.x), Math.abs(box.min.z), Math.abs(box.max.z), 0.1);

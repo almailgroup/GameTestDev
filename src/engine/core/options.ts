@@ -48,6 +48,7 @@ export interface OptionValues {
   "controls.hints": boolean;
   "gameplay.speed": SpeedUnit;
   "gameplay.miniMap": boolean;
+  "gameplay.areaNames": boolean;
   "gameplay.placeNames": boolean;
   /** a speed camera shows you the picture it took */
   "gameplay.cameraPictures": boolean;
@@ -95,6 +96,7 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "controls.hints": [true, bool],
   "gameplay.speed": ["kmh", one("kmh", "mph")],
   "gameplay.miniMap": [true, bool],
+  "gameplay.areaNames": [true, bool],
   "gameplay.placeNames": [true, bool],
   "gameplay.cameraPictures": [true, bool],
   "world.time": [null, num(0, 24)],

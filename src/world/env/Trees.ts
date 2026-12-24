@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { inBreeze } from "./breeze";
 import { lit } from "./shared";
 import { shrub } from "./shrub";
 import { sendFirst } from "../traffic/upload";
@@ -113,7 +114,7 @@ function blossom(from: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
         diffuseColor.rgb = mix(c, vec3(0.33, 0.17, 0.62) * (0.75 + 1.5 * c.g), leaf); }`);
   };
   m.customProgramCacheKey = () => "blossom";
-  return lit(m);
+  return inBreeze(lit(m));
 }
 
 export class Trees {
@@ -160,7 +161,7 @@ export class Trees {
       // (leaves are cut out of their pictures: alpha to coverage gives them soft edges)
       mat.alphaToCoverage = true;
       mat.side = THREE.DoubleSide;
-      lit(mat);
+      inBreeze(lit(mat));
       this.lods[i] = levels;
     });
     for (const [i, m] of MODELS.entries()) {

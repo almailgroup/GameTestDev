@@ -52,4 +52,27 @@ describe("the driving camera", () => {
     }
     expect(seen(60, -3).d).toBeLessThan(far * 0.75);
   });
+
+  it("swings round late into a corner, so the car shows its side, never past it, and is back behind soon after, at any frame rate", () => {
+    const run = (hz: number, speed: number): { most: number; after: number; over: number } => {
+      const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000), chase = new ChaseCam(cam), at = new THREE.Vector3(), dir = new THREE.Vector3();
+      chase.snap(0);
+      let yaw = 0, most = 0, over = 0, after = 0;
+      // (a right angle taken in 2.5 s, then straight on for 2 s)
+      for (let t = 0; t < 4.5; t += 1 / hz) {
+        if (t < 2.5) yaw += Math.PI / 5 / hz;
+        chase.update(1 / hz, at, yaw, speed, 5.86, 2.23, () => null, () => 0);
+        cam.getWorldDirection(dir);
+        after = yaw - Math.atan2(dir.x, dir.z);
+        most = Math.max(most, after); over = Math.min(over, after);
+      }
+      return { most, after, over };
+    };
+    const at60 = run(60, 9);
+    expect(at60.most).toBeGreaterThan(0.2);
+    expect(at60.most).toBeLessThan(0.62);
+    expect(Math.abs(at60.after)).toBeLessThan(0.05);
+    expect(at60.over).toBeGreaterThan(-0.03);
+    for (const hz of [24, 120]) expect(Math.abs(run(hz, 9).most - at60.most)).toBeLessThan(0.04);
+  });
 });

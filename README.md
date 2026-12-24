@@ -178,7 +178,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   wheels feeling for the ground, an engine, gears and differentials), so they take kerbs, dunes,
   highways and the causeway, bump into buildings, barriers and traffic, knock people over, and stop
   at the water's edge. The traffic brakes for you; headlights light the road at night; a chase
-  camera follows.
+  camera follows, swinging round late into a corner, so the car shows its side, and back behind it after.
 - **Kuwaiti number plates** (`src/world/traffic/plates.ts`) on every vehicle, front and back: the real
   ones' design, sizes and codes, each with a random number of its own that it keeps when it's taken,
   and a lamp over the back one at night. One draw call for a whole street's.
@@ -197,7 +197,7 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 | Display | Brightness, field of view, full screen, keeping the screen on |
 | Sound | On or off, volume |
 | Controls | Every control; sensitivity for the mouse, a finger and a stick, the stick's dead zone, inverted look, vibration, the hints |
-| Gameplay | km/h or mph, the mini map, the names over the map while flying |
+| Gameplay | km/h or mph, the mini map, each area's name (in English and Arabic) as you come into it, the names over the map while flying |
 | World | The hour, how long a day lasts, the weather |
 | Accessibility | How much the road, the corners and knocks move the camera (not at all where the device asks for less movement, nor is there motion blur then), the wider view at speed |
 
@@ -516,7 +516,7 @@ themselves. How they're made, and how to find a door or a counter from code, is 
 | `src/engine/character/` | Bodies, clips, seeded parameters and mass, clothes, `Character` |
 | `src/engine/core/` | Input (keyboard, mouse, gamepad) and the follow camera |
 | `src/engine/audio/` | The soundscape: what's heard where and when (`mix.ts`, `places.ts`, pure), played in Web Audio (`Soundscape.ts`); the builders write down where the fires, generators, grills and the souq's talk are (`src/world/env/soundSpots.ts`) |
-| `src/world/env/` | The clock, sun and moon, the sky's scattering, clouds, weather, night lights, the trees close by (`Trees.ts`, `treeSpots.ts`), the props close by (`Props.ts`, `propSpots.ts`) |
+| `src/world/env/` | The clock, sun and moon, the sky's scattering, clouds, weather, night lights, the trees close by (`Trees.ts`, `treeSpots.ts`) and the breeze in them (`breeze.ts`), the props close by (`Props.ts`, `propSpots.ts`) |
 | `src/world/kit/` | The building kit (`Kit.ts`) and the pieces made with it (`lib/`): homes, shops, landmarks, props, industry, desert |
 | `src/world/kuwait/` | The country map, the old town (`City.ts`), the ring-road city (`metro/`), the desert's places (`Outskirts.ts`) |
 | `src/world/traffic/` | Vehicles and the traffic that drives the roads |

@@ -104,6 +104,15 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 2p
 .maphelp { margin-top: 14px; font-size: 12px; line-height: 1.45; color: #9fb2c2; }
 .mapnote { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: rgba(20, 20, 20, 0.85); color: #fff; font-size: 14px; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 .mapnote.show { opacity: 1; }
+/* the area you've come into (playground/ui/AreaLabel.ts) */
+.area-name { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 164px); display: grid; gap: 1px; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif; line-height: 1.15; text-shadow: 0 0 2px rgb(0 0 0 / 0.7), 0 1px 6px rgb(0 0 0 / 0.55); opacity: 0; transform: translateX(-8px); transition: opacity 0.6s, transform 0.6s; pointer-events: none; z-index: 3; }
+.area-name.show { opacity: 1; transform: none; }
+.area-name b { font-size: 24px; font-weight: 650; letter-spacing: 0.01em; }
+.area-name span { font-size: 18px; font-weight: 500; opacity: 0.9; text-align: left; }
+.touch-ui .area-name { left: 50%; bottom: auto; top: 19%; transform: translate(-50%, -6px); justify-items: center; }
+.touch-ui .area-name.show { transform: translate(-50%, 0); }
+.touch-ui .area-name b { font-size: 20px; } .touch-ui .area-name span { font-size: 15px; }
+@media (prefers-reduced-motion: reduce) { .area-name { transition: opacity 0.6s; } }
 /* hover mode's place names (playground/ui/FlyLabels.ts): sizes as STYLE there */
 .flylabels { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; contain: strict; }
 .flylabel { --k: 1; position: absolute; left: 0; top: 0; will-change: transform, opacity; white-space: nowrap; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif; }
