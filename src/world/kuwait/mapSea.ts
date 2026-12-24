@@ -6,7 +6,7 @@
 import { seaLetters } from "./mapDraw";
 
 /** how big its letters are, metres of real Kuwait; its turn (a slight climb along the coast) */
-export const SEA_LETTER = 3000, SEA_TILT = -0.2;
+export const SEA_LETTER = 4200, SEA_TILT = -0.2;
 /** letters taller than this fade as you come closer still (px): gone by the second; and smaller than the third there's none */
 const FADES = 150, GONE = 300, LEAST = 5;
 

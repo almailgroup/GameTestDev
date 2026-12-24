@@ -114,7 +114,7 @@ export class Minimap {
     if (was.age >= 1 || !was.W) { was.W = this.canvas.clientWidth || 200; was.age = 0; }
     // (not at all while it would look just the same)
     const s = was.W / 2 / this.reach, turned = Math.abs(Math.atan2(Math.sin(heading - was.heading), Math.cos(heading - was.heading)));
-    if (Math.hypot(x - was.x, z - was.z) * s < 0.04 && turned < 0.0008 && Math.abs(this.reach / was.reach - 1) < 0.0008 && sheet.age < FRESH && sheet.x === sheet.x) return;
+    if (Math.hypot(x - was.x, z - was.z) * s < 0.012 && turned < 0.0002 && Math.abs(this.reach / was.reach - 1) < 0.0008 && sheet.age < FRESH && sheet.x === sheet.x) return;
     was.x = x; was.z = z; was.heading = heading; was.reach = this.reach;
     this.draw(x, z, heading);
   }
