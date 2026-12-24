@@ -546,7 +546,7 @@ class Fall:
             d = (np.sin((1 - t) * w) * d0 + np.sin(t * w) * d1) / np.sin(w)
             h = H.tree.ray_cast((self.C + d * 0.3).tolist(), (-d).tolist(), 0.3)
             r = 0.3 - h[3]
-            top.append(self.C + d * (r + self.volume * (0.25 + 0.75 * ease(0, 0.45, t)) + 0.001))
+            top.append(self.C + d * (r + self.volume * (0.40 + 0.60 * ease(0, 0.45, t)) + 0.0035))
         end, _ = self.at(self.C[1], a * side)
         top = np.array(top)
         top += (end - top[-1]) * (np.linspace(0, 1, 13) ** 2)[:, None]
@@ -564,8 +564,11 @@ class Fall:
         s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
         if long is None:
             long = float(np.interp(-self.end, -pts[12:, 1], s[12:]))
-        t = np.linspace(0, min(long, s[-1]), steps + 1)
-        p = np.stack([np.interp(t, s, ndimage.gaussian_filter1d(pts[:, i], 2.0, mode="nearest")) for i in range(3)], 1)
+        # (closer together over the head, which is round, than down the back)
+        t = min(long, s[-1]) * np.linspace(0, 1, steps + 1) ** (1.35 if long > 0.2 else 1.0)
+        # (rounded, its root staying where it is)
+        led = ndimage.gaussian_filter1d(np.concatenate([2 * pts[0] - pts[8:0:-1], pts]), 2.0, axis=0, mode="nearest")[8:]
+        p = np.stack([np.interp(t, s, led[:, i]) for i in range(3)], 1)
         d = np.gradient(p, axis=0)
         d /= np.maximum(1e-9, np.linalg.norm(d, axis=1, keepdims=True))
         o = p - np.array([self.C * (q[1] > self.C[1]) + self.mid(q[1]) * (q[1] <= self.C[1]) for q in p])
@@ -606,7 +609,7 @@ def loose(w, name, seed, part, down, wave=0.0, every=0.12, curl=0.0, volume=0.01
             N.append(o)
             U.append(np.stack([np.full(len(t), 0.5 + k * 0.30), t + 0.05], 1))
             end = np.clip((t[-1] + uneven(k) - t) / 0.05, 0, 1)
-            A.append(np.stack([0.25 + 0.75 * end, deep * np.interp(t, [0, 0.05, 0.3], [0.86, 1, 1])], 1))
+            A.append(np.stack([0.25 + 0.75 * end, deep * np.interp(t, [0, 0.02, 0.3], [0.50, 0.95, 1])], 1))
         n, m = len(lines), rows + 1
         F = []
         for i in range(n - 1):
@@ -630,7 +633,7 @@ def loose(w, name, seed, part, down, wave=0.0, every=0.12, curl=0.0, volume=0.01
         full = S.line(k, None, 2)[2][-1]
         long = max(0.08, full + uneven(k) + r.normal(0, 0.012) - layers * r.uniform(0, 1) ** 2 * full)
         p, o, t = S.line(k, long, steps, 0.0015 + 0.0045 * r.uniform(0, 1), sway=r.normal(0, 0.006))
-        locks.append(Lock(p, o, wide * r.uniform(0.7, 1.25), 0.35, deep=r.uniform(0.76, 1.0), root=0.8, arch=0.10, shape=lambda t: np.interp(t, [0, 0.12, 0.7, 1], [0.55, 1.0, 0.9, 0.35])))
+        locks.append(Lock(p, o, wide * r.uniform(0.7, 1.25), 0.35, deep=r.uniform(0.76, 1.0), root=0.6, arch=0.10, shape=lambda t: np.interp(t, [0, 0.12, 0.7, 1], [0.55, 1.0, 0.9, 0.35])))
     if fringe:
         grows = H.skin.paint[:, 0]
         for p, n in H.roots(grows * np.array([ease(H.front - 0.062, H.front - 0.05, q[2]) * ease(0.062, 0.055, abs(q[0])) for q in H.skin.pose]), 0.0105, seed):
