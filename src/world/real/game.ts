@@ -14,6 +14,7 @@ import { Planes } from "./airfield/Planes";
 import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
 import { loadCharacters } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
+import { residentsAt } from "./residents";
 import { peopleAt } from "./streetPeople";
 import type { GroundProbe } from "../../engine/animation/FootIK";
 import type { BodyParams } from "../../engine/character/params";
@@ -368,7 +369,8 @@ export async function startReal(s: Shared): Promise<void> {
   const LIMBS = ["Head", "foot_l", "foot_r"] as const, _limb = LIMBS.map(() => new THREE.Vector3());
   crowd.ground = peopleGround;
   crowd.reflexes = settings.reflexes;
-  crowd.whereAt = peopleAt(rw, sites, () => isCool(env.weather));
+  // (who's about goes by the neighbourhood and the hour too, and the people with names are at their places)
+  crowd.whereAt = residentsAt(peopleAt(rw, sites, () => isCool(env.weather)), { hour: () => env.timeOfDay, out: () => crowd.people.filter(w => !w.away).map(w => w.c.params) });
   crowd.fill(lifeOn ? quality.crowd : 0, 1);
   const life = new CityLife(crowd, {
     ground: peopleGround, sense: peopleSense, sight: peopleSight, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),

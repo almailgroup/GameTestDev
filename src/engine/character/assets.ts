@@ -5,6 +5,7 @@ import { devOption } from "../core/dev";
 import { touchFirst } from "../core/device";
 import { addBodyShapes } from "./bodyShapes";
 import type { Landmarks } from "./outfit";
+import { kitHas } from "./people/look";
 import { playerWears } from "./people/player";
 import { loadKit, type PeopleKit } from "./people/kit";
 import { tailorFor, type Tailor } from "./people/tailor";
@@ -181,6 +182,8 @@ export function loadCharacters(): Promise<CharacterAssets> {
     const assets: CharacterAssets = { bodies: { female: male, male }, mannequin, people: null, waiting: new Set(), clips, more };
     const come = people.then(kit => {
       if (!kit) return;
+      // (people wear the newer pieces where this kit has them)
+      kitHas(n => kit.has(n));
       assets.people = { kit, finest: small && dressed ? 1 : 0, m: standKit(kit, "m", male.scene), f: standKit(kit, "f", male.scene), tailor: tailorFor(kit) };
       for (const tell of [...assets.waiting]) tell();
       assets.waiting.clear();

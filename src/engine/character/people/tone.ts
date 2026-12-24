@@ -203,3 +203,19 @@ export function toneFor(r: () => number, o: ToneOf): Tone {
     moles: r() < 0.3 ? 1 + Math.floor(r() * r() * 3) : 0, marks: Math.floor(r() * 65536),
   };
 }
+
+/** Somebody's colours with what's said of them by hand put in: their skin, their eyes, their hair and how grey it is. */
+export function retone(t: Tone, fix: { skin?: readonly [number, number]; eyes?: EyeName; hairColour?: string; grey?: number }): Tone {
+  if (!fix.skin && !fix.eyes && !fix.hairColour && fix.grey === undefined) return t;
+  const o = { ...t };
+  if (fix.skin) {
+    const [m, u] = fix.skin;
+    Object.assign(o, { melanin: m, undertone: u, skin: skinHex(m, u), blood: bloodHex(m, u), lips: lipsHex(m, u), palm: palmHex(m, u), flush: Math.round(clamp(0.9 - 0.75 * m, 0.2, 0.95) * 100) / 100 });
+  }
+  if (fix.eyes) { o.eye = fix.eyes; o.iris = EYES[fix.eyes][0]; o.iris2 = EYES[fix.eyes][1]; }
+  if (fix.hairColour || fix.grey !== undefined) {
+    const own = rgb(fix.hairColour ?? t.natural), g = fix.grey ?? t.grey, greyHair = mix(rgb(GREY), rgb(WHITE), clamp(g * 1.3 - 0.15)), bg = clamp(g * 1.35 + (g > 0 ? 0.08 : 0));
+    Object.assign(o, { natural: hex(own), grey: g, beardGrey: Math.round(bg * 100) / 100, greyHair: hex(greyHair), hair: hex(mix(own, greyHair, clamp(g * 1.15))), brow: hex(mix(own, greyHair, clamp(g * 0.45))), beardHair: hex(mix(own, greyHair, clamp(bg * 1.1))) });
+  }
+  return o;
+}

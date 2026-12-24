@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { atMouth, buildFigure, FLAG, mouthOf } from "../src/engine/character/people/build";
 import { weaveTile } from "../src/engine/character/people/fabric";
 import { letGo, PeopleKit } from "../src/engine/character/people/kit";
-import { DRESSES, figureOf, FOLK, MIX, mixAt, modest, paintOf, personFor, wearFor, wearOf, womenShare, type DressName, type Place } from "../src/engine/character/people/look";
+import { DRESSES, figureOf, FOLK, kitHas, MIX, mixAt, modest, paintOf, partsOf, personFor, WAYS, wearFor, wearOf, womenShare, type DressName, type Place } from "../src/engine/character/people/look";
 import { hairTile, poreTile } from "../src/engine/character/people/skin";
 import { standKit } from "../src/engine/character/people/stand";
 import { PersonMaterial, shadowOf, SLOTS } from "../src/engine/character/people/material";
@@ -27,6 +27,8 @@ const buf = (f: string) => { const b = readFileSync(f); return b.buffer.slice(b.
 await MeshoptDecoder.ready;
 const kit = PeopleKit.read(buf(`${people}people.bin`), null);
 const lite = PeopleKit.read(buf(`${people}people-lite.bin`), null);
+// (as the game does once the kit is here: people wear the newer pieces where it has them)
+kitHas(n => kit.has(n));
 const PLACES = Object.keys(MIX) as Place[];
 const NAMES = Object.keys(DRESSES) as DressName[];
 
@@ -61,8 +63,8 @@ describe("who people are", () => {
     expect(share("street", gulf)).toBeLessThan(0.45);
     expect(share("souq", gulf)).toBeGreaterThan(share("street", gulf) + 0.15);
     expect(share("works", d => d === "coverall" || d === "hiVis")).toBeGreaterThan(0.4);
-    for (let s = 0; s < 100; s++) expect(["sport", "sportF"]).toContain(wearFor(s, { place: "corniche", jogging: true }).dress);
-    for (let s = 0; s < 400; s++) expect(["rider", "sport", "sportF"]).not.toContain(wearFor(s, { driving: true }).dress);
+    for (let s = 0; s < 100; s++) expect(["sport", "sportF", "sportHijab"]).toContain(wearFor(s, { place: "corniche", jogging: true }).dress);
+    for (let s = 0; s < 400; s++) expect(["rider", "sport", "sportF", "sportHijab"]).not.toContain(wearFor(s, { driving: true }).dress);
   });
 
   it("each car of the traffic has its own driver, the same one every time", () => {
@@ -127,8 +129,9 @@ describe("who people are", () => {
     let beards = 0, men = 0;
     for (let s = 0; s < 3000; s++) {
       const p = personFor(s), w = p.look.wear!;
-      expect(w.figure.ways).toHaveLength(kit.header.ways.length);
-      for (const v of w.figure.ways) expect(Math.abs(v)).toBeLessThanOrEqual(1.35);
+      // (every way there is to be told apart by, in the kit's order: those it hasn't yet read as nothing; one or two pushed far)
+      expect(w.figure.ways).toHaveLength(WAYS.length);
+      for (const v of w.figure.ways) expect(Math.abs(v)).toBeLessThanOrEqual(1.4);
       const [a, b] = FOLK[w.group].skin;
       expect(p.look.skin).toBeGreaterThanOrEqual(a);
       expect(p.look.skin).toBeLessThanOrEqual(b);
@@ -138,6 +141,7 @@ describe("who people are", () => {
     }
     expect(beards / men).toBeGreaterThan(0.2);
     expect(beards / men).toBeLessThan(0.5);
+    expect(kit.header.ways).toEqual(WAYS.slice(0, kit.header.ways.length));
   });
 
   it("someone made without clothes gets some, always the same", () => {
@@ -215,7 +219,8 @@ describe("the people kit", () => {
   it("has every piece people wear, in both files", () => {
     for (const d of Object.values(DRESSES)) {
       const names = [...d.parts, ...("oneOf" in d ? (d.oneOf as readonly (readonly (readonly [number, readonly string[]])[])[]).flat().flatMap(([, l]) => l) : [])];
-      for (const n of names) { expect(kit.has(n), n).toBe(true); expect(lite.has(n), n).toBe(true); }
+      // (a piece may name a newer one first, "new|old": the one worn is there, and a dress is never without a piece it's made of)
+      for (const n of names) { const [worn] = partsOf([n]); if (!n.includes("?")) expect(worn, n).toBeTruthy(); if (worn) { expect(kit.has(worn), n).toBe(true); expect(lite.has(worn), n).toBe(true); } }
     }
     for (const s of SLOTS) expect(s).toBeTruthy();
     for (let s = 0; s < 3000; s++) for (const n of wearFor(s, { winter: true }).figure.parts) expect(kit.has(n), n).toBe(true);

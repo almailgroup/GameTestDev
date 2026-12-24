@@ -1,0 +1,390 @@
+import { readFileSync } from "node:fs";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { describe, expect, it } from "vitest";
+import type { BodyParams } from "../src/engine/character/params";
+import { HEIGHT } from "../src/engine/character/params";
+import { personaOf } from "../src/engine/character/persona";
+import { buildFigure } from "../src/engine/character/people/build";
+import { CAST, castOut, castPerson, castSeed } from "../src/engine/character/people/cast";
+import { PeopleKit } from "../src/engine/character/people/kit";
+import {
+  AGES, ageOf, BANDS, dressedAs, DRESSES, facedAs, figureOf, FOLK, GROUPS, groupShares, kitHas, mixAt, partsOf, personaFor, personFor, personUnlike, POP, sameLook, WAYS, womenShare,
+  type Group, type Place,
+} from "../src/engine/character/people/look";
+
+const buf = (f: string) => { const b = readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
+await MeshoptDecoder.ready;
+const kit = PeopleKit.read(buf("public/assets/characters/people/people.bin"), null);
+kitHas(n => kit.has(n));
+
+const N = 2000;
+/** two thousand people off the street, the seeds the crowd would give them */
+const street = Array.from({ length: N }, (_, i) => personFor(i * 7919 + 1, { place: "street" }));
+const count = <T>(of: readonly T[], by: (t: T) => string): Map<string, number> => { const m = new Map<string, number>(); for (const t of of) m.set(by(t), (m.get(by(t)) ?? 0) + 1); return m; };
+const share = <T>(of: readonly T[], test: (t: T) => boolean) => of.filter(test).length / Math.max(1, of.length);
+const mean = (v: readonly number[]) => v.reduce((a, b) => a + b, 0) / Math.max(1, v.length);
+const about = (p: BodyParams) => p.look.wear!.about!;
+const way = (p: BodyParams, w: (typeof WAYS)[number]) => p.look.wear!.figure.ways[WAYS.indexOf(w)]!;
+
+describe("two thousand people off the street", () => {
+  it("are told apart by their builds: every kind of body, a real spread of heights, the heavy where they are", () => {
+    const kinds = count(street, p => about(p).build);
+    expect([...kinds.keys()].sort()).toEqual(["average", "heavy", "lean", "paunch", "slight", "solid"]);
+    for (const [k, n] of kinds) expect(n / N, k).toBeGreaterThan(0.06);
+    // (a build is a place in six numbers: in steps of a quarter there are hundreds of them)
+    const builds = count(street, p => [p.weight, p.belly, p.frame, p.muscle, p.aged].map(v => Math.round((v ?? 0) * 4)).join());
+    expect(builds.size).toBeGreaterThan(250);
+    const h = street.map(p => p.height).sort((a, b) => a - b), m = mean(h), sd = Math.sqrt(mean(h.map(v => (v - m) ** 2)));
+    expect(sd).toBeGreaterThan(7.5);
+    expect(h[Math.floor(N * 0.05)]).toBeLessThan(154);
+    expect(h[Math.floor(N * 0.95)]).toBeGreaterThan(179);
+    for (const v of h) { expect(v).toBeGreaterThanOrEqual(HEIGHT.min); expect(v).toBeLessThanOrEqual(HEIGHT.max); }
+    // about two in five Gulf and Arab adults over thirty carry real weight; those who work with their bodies, and South-East Asians, rarely
+    const big = (p: BodyParams) => Math.max(0, p.weight) + (p.belly ?? 0) >= 0.6;
+    const grown = street.filter(p => /gulf|arab/.test(p.look.wear!.group) && about(p).years > 30 && !/labour|rider|sport/.test(about(p).trade));
+    expect(share(grown, big)).toBeGreaterThan(0.33);
+    expect(share(grown, big)).toBeLessThan(0.6);
+    expect(share(street.filter(p => /labour|rider/.test(about(p).trade)), big)).toBeLessThan(0.12);
+    expect(share(street.filter(p => p.look.wear!.group === "seAsian"), big)).toBeLessThan(0.2);
+    // the body's shapes stay where the kit's are: heavy and belly together never past what one body holds
+    for (const p of street) {
+      const f = figureOf(p, p.look.wear!);
+      expect(f.heavy + f.belly).toBeLessThanOrEqual(1.3 + 1e-9);
+      expect(f.heavy * f.thin).toBe(0);
+      for (const v of [f.heavy, f.thin, f.muscle, f.belly, f.aged]) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); }
+      expect(Math.abs(f.frame)).toBeLessThanOrEqual(1);
+    }
+    // men are taller than women, and the tall are where they're from
+    const tall = (g: Group, sex: string) => mean(street.filter(p => p.look.wear!.group === g && p.sex === sex).map(p => p.height));
+    expect(tall("gulf", "male") - tall("gulf", "female")).toBeGreaterThan(9);
+    expect(tall("gulf", "male") - tall("southAsian", "male")).toBeGreaterThan(3);
+  });
+
+  it("are told apart by their faces: one or two features pushed far, not many small ones", () => {
+    const known = count(street, p => about(p).known);
+    expect(known.size).toBeGreaterThan(300);
+    expect((known.get("even") ?? 0) / N).toBeLessThan(0.16);
+    // no one feature is everybody's
+    for (const [k, n] of known) if (k !== "even") expect(n / N, k).toBeLessThan(0.04);
+    const single = new Set([...known.keys()].flatMap(k => k.split(" ")));
+    expect(single.size).toBeGreaterThanOrEqual(36);
+    for (const p of street) {
+      const ways = p.look.wear!.figure.ways, k = about(p).known === "even" ? 0 : about(p).known.split(" ").length;
+      expect(ways).toHaveLength(35);
+      for (const v of ways) expect(Math.abs(v)).toBeLessThanOrEqual(1.4);
+      // the features they're known by stand out from the rest
+      const named = about(p).known === "even" ? [] : about(p).known.split(" ").map(n => Math.abs(way(p, n.slice(0, -1) as (typeof WAYS)[number])));
+      expect(named).toHaveLength(k);
+      if (k) expect(Math.max(...named)).toBeGreaterThanOrEqual(0.85);
+    }
+    // faces aren't even from side to side, and rest in an expression of their own
+    const askew = street.map(p => Math.max(...(["askewBrow", "askewEye", "askewNose", "askewMouth", "askewJaw"] as const).map(w => Math.abs(way(p, w)))));
+    expect(mean(askew)).toBeGreaterThan(0.2);
+    expect(Math.max(...askew)).toBeLessThanOrEqual(0.62);
+    const resting = count(street, p => (["squint", "smile", "press", "frown"] as const).reduce((a, w) => (way(p, w) > way(p, a) ? w : a)));
+    for (const w of ["squint", "smile", "press", "frown"]) expect((resting.get(w) ?? 0) / N, w).toBeGreaterThan(0.08);
+  });
+
+  it("where they're from is bone structure that overlaps, never a mask", () => {
+    const of = (g: Group, w: (typeof WAYS)[number]) => street.filter(p => p.look.wear!.group === g).map(p => way(p, w));
+    const sd = (v: number[]) => { const m = mean(v); return Math.sqrt(mean(v.map(x => (x - m) ** 2))); };
+    for (const w of ["nose", "noseWide", "jaw", "round", "long", "cheeks", "eyes", "lips", "brow"] as const) {
+      const means = GROUPS.map(g => mean(of(g, w)));
+      // the groups' middles are nearer each other than the people of one group are to each other
+      expect(Math.max(...means) - Math.min(...means), w).toBeLessThan(2.2 * sd(of("arab", w)));
+    }
+    // and any face shape is found among at least four of the six
+    for (const w of ["nose", "noseWide", "jaw", "round", "cheeks", "lips"] as const) expect(GROUPS.filter(g => of(g, w).some(v => v > 0.9)).length, w).toBeGreaterThanOrEqual(4);
+  });
+
+  it("have skin from very fair to very dark, each within what their people have, overlapping", () => {
+    const tones = count(street, p => String(Math.floor(p.look.wear!.paint.melanin! * 20)));
+    expect(tones.size).toBeGreaterThanOrEqual(15);
+    expect(new Set(street.map(p => p.look.wear!.paint.slots.skin!.colour)).size).toBeGreaterThan(900);
+    for (const p of street) {
+      const w = p.look.wear!, [lo, hi] = FOLK[w.group].skin;
+      expect(w.paint.melanin).toBe(p.look.skin);
+      expect(p.look.skin).toBeGreaterThanOrEqual(lo);
+      expect(p.look.skin).toBeLessThanOrEqual(hi);
+      expect(Math.abs(w.paint.undertone!)).toBeLessThanOrEqual(1);
+    }
+    const order: Group[] = ["western", "arab", "gulf", "seAsian", "southAsian", "african"];
+    for (let i = 1; i < order.length; i++) expect(FOLK[order[i - 1]!].skin[1], order[i]).toBeGreaterThan(FOLK[order[i]!].skin[0] + 0.1);
+    // warm and cool: undertones on both sides
+    expect(Math.min(...street.map(p => p.look.wear!.paint.undertone!))).toBeLessThan(-0.3);
+    expect(share(street, p => p.look.wear!.paint.undertone! > 0.4)).toBeGreaterThan(0.3);
+  });
+
+  it("have hair, beards, brows and eyes of their own colours, greying as they age", () => {
+    expect(count(street, p => about(p).eye).size).toBeGreaterThanOrEqual(7);
+    expect(share(street, p => !/dark|brown/.test(about(p).eye))).toBeGreaterThan(0.08);
+    expect(new Set(street.map(p => p.look.wear!.paint.iris)).size).toBeGreaterThan(150);
+    expect(new Set(street.map(p => p.look.wear!.paint.hair)).size).toBeGreaterThan(400);
+    const grey = (from: number, to: number) => mean(street.filter(p => about(p).years >= from && about(p).years < to).map(p => p.look.wear!.paint.grey!));
+    expect(grey(18, 30)).toBeLessThan(0.03);
+    expect(grey(45, 60)).toBeGreaterThan(grey(30, 45) + 0.15);
+    expect(grey(60, 99)).toBeGreaterThan(0.5);
+    // a beard greys before the head does
+    const men = street.filter(p => p.sex === "male" && about(p).years > 40);
+    expect(mean(men.map(p => p.look.wear!.paint.beardGrey! - p.look.wear!.paint.grey!))).toBeGreaterThan(0.03);
+    const beards = count(street.filter(p => p.sex === "male"), p => about(p).beard);
+    expect([...beards.keys()].sort()).toEqual(["full", "goatee", "none", "strap", "stubble", "tache", "trimmed"]);
+    // freckles are few and on the fair; moles on a third or so
+    expect(share(street, p => p.look.wear!.paint.freckles! > 0)).toBeLessThan(0.1);
+    expect(share(street, p => p.look.wear!.paint.moles! > 0)).toBeGreaterThan(0.15);
+  });
+
+  it("wear many dresses in many sets of colours, more than one colour a garment", () => {
+    expect(count(street, p => p.look.wear!.dress).size).toBeGreaterThanOrEqual(36);
+    expect(count(street, p => `${p.look.wear!.dress} ${about(p).way}`).size).toBeGreaterThan(280);
+    expect(count(street, p => dressedAs(p.look.wear!)).size).toBeGreaterThan(600);
+    // a second colour (a collar, a stripe, a sole, a border) on a good half of the tops and shoes
+    const two = (slot: "top" | "shoe" | "over") => share(street.filter(p => p.look.wear!.paint.slots[slot]), p => !!p.look.wear!.paint.slots[slot]!.second);
+    expect(two("shoe")).toBeGreaterThan(0.3);
+    expect(share(street, p => Object.values(p.look.wear!.paint.slots).some(s => s!.pattern !== undefined))).toBeGreaterThan(0.12);
+    // every dress has at least four sets of colours, and nine or more on the average
+    for (const [n, d] of Object.entries(DRESSES)) expect(d.ways.length, n).toBeGreaterThanOrEqual(4);
+    expect(mean(Object.values(DRESSES).map(d => d.ways.length))).toBeGreaterThan(9);
+  });
+
+  it("men under a hat or a headcloth have the hair that shows below it; nobody has two heads of hair", () => {
+    for (const p of street) {
+      const parts = p.look.wear!.figure.parts, hair = parts.filter(n => n.startsWith("hair_")), d = DRESSES[p.look.wear!.dress];
+      expect(hair.length, parts.join()).toBeLessThanOrEqual(1);
+      expect(parts.filter(n => n.startsWith("beard_")).length).toBeLessThanOrEqual(1);
+      expect(new Set(parts).size).toBe(parts.length);
+      const paint = p.look.wear!.paint;
+      if (p.sex === "male" && d.hair !== "shown" && paint.scalp === 1) expect(hair, parts.join()).toEqual(["hair_sides"]);
+      // the painted hair and beard stay at full strength under every piece of them
+      if (hair.length) expect(paint.scalp).toBe(1);
+      if (parts.some(n => /^beard_(full|short|strap)/.test(n))) expect(paint.beard).toBe(1);
+      if (parts.some(n => n.startsWith("beard_"))) expect(Math.max(paint.beard, paint.tache)).toBe(1);
+      if (p.sex === "female") expect(parts.some(n => n.startsWith("beard_"))).toBe(false);
+    }
+  });
+
+  it("are who they look: the old look old and are old, the heavy-set are the ones weighed down", () => {
+    for (const p of street) {
+      const a = about(p), who = personaFor(p);
+      expect(p.years).toBe(a.years);
+      expect(who).toEqual(personaOf(p.seed!, { age: ageOf(a.years) }));
+      expect(who.kind).toBe(a.is);
+      // (the face ages with their years: some carry them a little better than others)
+      const old = Math.min(1, Math.max(0, (a.years - 32) / 40));
+      expect(way(p, "old")).toBeGreaterThanOrEqual(Math.round(old * 75) / 100 - 0.01);
+      expect(way(p, "old")).toBeLessThanOrEqual(old + 0.01);
+      if (a.years < 36) expect(p.aged ?? 0).toBe(0);
+      if (a.years > 72) expect(p.aged ?? 0).toBeGreaterThan(0.4);
+    }
+    const heavy = street.filter(p => /heavy|paunch/.test(about(p).build)).map(p => personaFor(p).heavy), light = street.filter(p => /slight|lean/.test(about(p).build)).map(p => personaFor(p).heavy);
+    expect(mean(heavy) - mean(light)).toBeGreaterThan(0.2);
+  });
+});
+
+describe("who is on the pavement", () => {
+  const PLACES = Object.keys(POP) as Place[];
+  it("comes out as the table says: where from, men and women, how old", () => {
+    const n = 4000;
+    for (const place of PLACES) {
+      const all = Array.from({ length: n }, (_, i) => personFor(i * 104729 + 13, { place })), want = groupShares({ place });
+      const tol = (p: number) => 4.5 * Math.sqrt((p * (1 - p)) / n) + 1e-9;
+      for (const g of GROUPS) expect(Math.abs(share(all, p => p.look.wear!.group === g) - want[g]), `${place} ${g}`).toBeLessThan(tol(want[g]));
+      const women = womenShare({ place });
+      expect(Math.abs(share(all, p => p.sex === "female") - women), place).toBeLessThan(tol(women));
+      // the table itself, without anything else on top
+      const sum = GROUPS.reduce((a, g) => a + POP[place][g][0] + POP[place][g][1], 0);
+      for (const g of GROUPS) expect(want[g]).toBeCloseTo((POP[place][g][0] + POP[place][g][1]) / sum, 9);
+    }
+    // ages, on the street (where the place adds nothing): each origin's own
+    const all = Array.from({ length: 12000 }, (_, i) => personFor(i * 104729 + 13, { place: "street" }));
+    for (const g of ["gulf", "arab", "southAsian"] as const) for (const sex of ["male", "female"] as const) {
+      const these = all.filter(p => p.look.wear!.group === g && p.sex === sex), sum = AGES[g][sex].reduce((a, b) => a + b, 0);
+      BANDS.forEach(([from, to], i) => {
+        const p = AGES[g][sex][i]! / sum, got = share(these, q => about(q).years >= from && about(q).years <= to);
+        expect(Math.abs(got - p), `${g} ${sex} ${from}-${to}: ${got} for ${p}`).toBeLessThan(4.5 * Math.sqrt((p * (1 - p)) / these.length));
+      });
+    }
+  });
+
+  it("the country's mix: most on the street came to work, a third or so are Gulf Arabs, more men than women", () => {
+    const s = groupShares({ place: "street" });
+    expect(s.gulf).toBeGreaterThan(0.25);
+    expect(s.gulf).toBeLessThan(0.4);
+    expect(s.southAsian).toBeGreaterThan(0.25);
+    expect(s.arab).toBeGreaterThan(0.18);
+    expect(s.seAsian + s.african + s.western).toBeGreaterThan(0.08);
+    for (const g of GROUPS) for (const place of PLACES) if (place !== "mosque" && place !== "works") expect(groupShares({ place })[g], `${place} ${g}`).toBeGreaterThan(0.008);
+    expect(womenShare({ place: "street" })).toBeGreaterThan(0.25);
+    expect(womenShare({ place: "street" })).toBeLessThan(0.45);
+    expect(groupShares({ place: "works" }).southAsian).toBeGreaterThan(0.6);
+    expect(groupShares({ place: "mosque" }).gulf).toBeGreaterThan(groupShares({ place: "street" }).gulf + 0.1);
+    // more women than men among those from South-East Asia; the other way among South Asians
+    expect(POP.street.seAsian[1]).toBeGreaterThan(POP.street.seAsian[0]);
+    expect(POP.street.southAsian[0]).toBeGreaterThan(3 * POP.street.southAsian[1]);
+  });
+
+  it("changes with the neighbourhood and the hour", () => {
+    expect(groupShares({ place: "homes", district: "kuwaiti" }).gulf).toBeGreaterThan(groupShares({ place: "homes" }).gulf + 0.08);
+    expect(groupShares({ place: "street", district: "asian" }).southAsian).toBeGreaterThan(groupShares({ place: "street" }).southAsian + 0.12);
+    expect(groupShares({ place: "street", district: "labour" }).gulf).toBeLessThan(0.08);
+    expect(groupShares({ place: "street", district: "arab" }).arab).toBeGreaterThan(groupShares({ place: "street" }).arab + 0.1);
+    expect(womenShare({ place: "street", hour: 2 })).toBeLessThan(womenShare({ place: "street", hour: 12 }) - 0.05);
+    expect(womenShare({ place: "mall", hour: 20 })).toBeGreaterThan(womenShare({ place: "mall", hour: 9 }));
+    const of = (hour: number, test: RegExp) => mixAt({ place: "street", hour }).filter(([, d]) => test.test(d)).reduce((a, [k]) => a + k, 0);
+    // offices by day, riders and guards at night, labour at dawn
+    expect(of(9, /^(office|suit|blouse)/)).toBeGreaterThan(2 * of(21, /^(office|suit|blouse)/));
+    expect(of(1, /^(rider|guard)$/)).toBeGreaterThan(1.5 * of(15, /^(rider|guard)$/));
+    expect(of(5.5, /^(coverall|hiVis|cleaner)$/)).toBeGreaterThan(1.4 * of(20, /^(coverall|hiVis|cleaner)$/));
+    // the young are out at night, the old at dawn
+    const years = (hour: number) => mean(Array.from({ length: 1500 }, (_, i) => about(personFor(i * 31 + 5, { place: "street", hour })).years));
+    expect(years(5.5)).toBeGreaterThan(years(1) + 3);
+    // the same seed at the same hour is the same person; any hour of one part of the day too
+    expect(personFor(77, { place: "souq", hour: 9.2 })).toEqual(personFor(77, { place: "souq", hour: 10.4 }));
+  });
+
+  it("a mix's shares add up, and somebody is always found, whoever is asked for", () => {
+    for (const place of PLACES) for (const g of GROUPS) for (const sex of ["male", "female"] as const) {
+      const p = personFor(31, { place, group: g, sex });
+      expect(p.sex).toBe(sex);
+      expect(p.look.wear!.group).toBe(g);
+      expect(mixAt({ place, group: g, sex }).reduce((a, [k]) => a + k, 0)).toBeCloseTo(1, 6);
+    }
+    for (const years of [18, 40, 79]) expect(about(personFor(4, { years })).years).toBe(years);
+    expect(about(personFor(4, { elder: true })).years).toBeGreaterThanOrEqual(58);
+    for (let s = 0; s < 300; s++) expect(about(personFor(s, { elder: false })).years).toBeLessThan(58);
+  });
+});
+
+describe("a crowd of twenty-four", () => {
+  it("has no two alike side by side, in face and dress", () => {
+    let redrawn = 0, alike = 0;
+    for (let c = 0; c < 150; c++) {
+      const place = (["street", "souq", "mall", "mosque", "works", "offices"] as const)[c % 6]!, where = { place, winter: c % 2 === 0 };
+      const row: BodyParams[] = [];
+      for (let i = 0; i < 24; i++) {
+        const seed = c * 100003 + i * 7919 + 1, own = personFor(seed, where), near = row.slice(-3);
+        if (near.some(o => sameLook(own, o))) alike++;
+        const p = personUnlike(seed, where, near);
+        if (p !== own && JSON.stringify(p) !== JSON.stringify(own)) redrawn++;
+        expect(personUnlike(seed, where, near)).toEqual(p);
+        row.push(p);
+      }
+      for (let i = 0; i < 24; i++) for (let j = Math.max(0, i - 3); j < i; j++) {
+        expect(sameLook(row[i]!, row[j]!), `${place} ${i} and ${j}: ${dressedAs(row[i]!.look.wear!)} / ${facedAs(row[i]!.look.wear!)}`).toBe(false);
+        // (and never the very same face-and-dress)
+        expect(dressedAs(row[i]!.look.wear!) + facedAs(row[i]!.look.wear!)).not.toBe(dressedAs(row[j]!.look.wear!) + facedAs(row[j]!.look.wear!));
+      }
+    }
+    // (it's needed now and then, not all the time)
+    expect(redrawn).toBe(alike);
+    expect(alike / (150 * 24)).toBeLessThan(0.08);
+  });
+
+  it("in white dishdashas they're still different men; in different clothes, different people", () => {
+    const a = personFor(3, { dress: "dishdasha", group: "gulf" });
+    expect(sameLook(a, a)).toBe(true);
+    const others = Array.from({ length: 300 }, (_, i) => personFor(1000 + i, { dress: "dishdasha", group: "gulf" }));
+    expect(share(others, o => sameLook(a, o))).toBeLessThan(0.1);
+    expect(sameLook(personFor(3, { dress: "polo" }), personFor(3, { dress: "shirt" }))).toBe(false);
+  });
+});
+
+describe("the pieces the kit hasn't yet", () => {
+  it("newer pieces are worn where the kit has them, the older ones until then", () => {
+    expect(partsOf(["ghutra_back|ghutra", "watch_m", "tunic_f?abaya_open", "hair_fade|hair_crop"])).toEqual(["ghutra", "hair_crop"]);
+    kitHas(n => kit.has(n) || n === "ghutra_back" || n === "watch_m" || n === "abaya_open");
+    expect(partsOf(["ghutra_back|ghutra", "watch_m", "tunic_f?abaya_open", "hair_fade|hair_crop"])).toEqual(["ghutra_back", "watch_m", "tunic_f", "hair_crop"]);
+    const some = Array.from({ length: 600 }, (_, i) => personFor(i, { place: "souq" }).look.wear!.figure.parts);
+    expect(some.some(p => p.includes("ghutra_back"))).toBe(true);
+    expect(some.some(p => p.includes("watch_m"))).toBe(true);
+    kitHas(null);
+    // (not told what the kit has: the older names, and everything asked for)
+    expect(partsOf(["ghutra_back|ghutra", "watch_m", "tunic_f?abaya_open"])).toEqual(["ghutra", "watch_m"]);
+    kitHas(n => kit.has(n));
+    for (const p of street) for (const n of p.look.wear!.figure.parts) expect(kit.has(n), n).toBe(true);
+  });
+
+  it("every way of a face is passed by the kit's own name, in its order", () => {
+    expect(WAYS).toHaveLength(35);
+    expect(kit.header.ways).toEqual(WAYS.slice(0, kit.header.ways.length));
+  });
+});
+
+describe("the people with names", () => {
+  const all = CAST.map(m => personFor(0, { cast: m.id })), W = CAST.filter(m => m.sex === "female").length;
+
+  it("are many, of every origin, age and trade, men and women", () => {
+    expect(CAST.length).toBeGreaterThanOrEqual(80);
+    expect(new Set(CAST.map(m => m.id)).size).toBe(CAST.length);
+    expect(new Set(CAST.map(m => m.name)).size).toBe(CAST.length);
+    expect(new Set(CAST.map(m => m.trade)).size).toBeGreaterThan(CAST.length - 4);
+    for (const g of GROUPS) expect(CAST.filter(m => m.group === g).length, g).toBeGreaterThanOrEqual(4);
+    expect(W).toBeGreaterThanOrEqual(25);
+    expect(CAST.filter(m => m.years >= 60).length).toBeGreaterThanOrEqual(12);
+    expect(CAST.filter(m => m.years < 30).length).toBeGreaterThanOrEqual(15);
+    expect(new Set(CAST.map(m => m.is)).size).toBe(8);
+    expect(new Set(CAST.map(m => m.dress)).size).toBeGreaterThanOrEqual(30);
+    for (const m of CAST) {
+      expect(m.about.length, m.id).toBeGreaterThan(20);
+      expect(m.at.length, m.id).toBeGreaterThan(0);
+      for (const [lat, lon, from, to, within] of m.at) {
+        // (in Kuwait)
+        expect(lat).toBeGreaterThan(28.5); expect(lat).toBeLessThan(30.1); expect(lon).toBeGreaterThan(46.5); expect(lon).toBeLessThan(48.5);
+        expect(from).toBeGreaterThanOrEqual(0); expect(from).toBeLessThan(24); expect(to).toBeLessThanOrEqual(30); expect(to).not.toBe(from);
+        expect(within ?? 120).toBeLessThanOrEqual(800);
+      }
+      expect(DRESSES[m.dress].sex, m.id).toBe(m.sex);
+    }
+  });
+
+  it("each is the person described, the same every time", () => {
+    CAST.forEach((m, i) => {
+      const p = all[i]!, w = p.look.wear!, a = w.about!;
+      expect(castPerson(m.id)).toEqual(p);
+      expect(w.cast).toBe(m.id);
+      expect([p.sex, w.group, a.years, w.dress], m.id).toEqual([m.sex, m.group, m.years, m.dress]);
+      // who they're said to be is who they are, to everything that asks (their walk, their stance, their driving)
+      expect(personaFor(p).kind, m.id).toBe(m.is);
+      expect(p.seed).toBe(castSeed(m));
+      if (m.height) expect(p.height).toBe(m.height);
+      if (m.skin) expect(p.look.skin).toBe(m.skin[0]);
+      if (m.eyes) expect(a.eye).toBe(m.eyes);
+      if (m.beard) expect(a.beard).toBe(m.beard);
+      for (const [name, v] of Object.entries(m.face ?? {})) expect(way(p, name as (typeof WAYS)[number]), `${m.id} ${name}`).toBe(v);
+      if (m.build?.belly) expect(p.belly).toBe(m.build.belly);
+      if (m.grey !== undefined) expect(w.paint.grey).toBe(m.grey);
+      if (m.sex === "female") expect(w.paint.beard + w.paint.tache).toBe(0);
+      // and can be built from the kit as it is
+      for (const n of w.figure.parts) expect(kit.has(n), `${m.id} ${n}`).toBe(true);
+      const f = figureOf(p, w);
+      expect(buildFigure(kit, f, 2).index!.count, m.id).toBeGreaterThan(300);
+      expect(p.height).toBeGreaterThanOrEqual(HEIGHT.min);
+      expect(p.height).toBeLessThanOrEqual(HEIGHT.max);
+    });
+    // in the cooler months those with winter clothes wear them
+    const elder = CAST.find(m => m.id === "elder")!;
+    expect(castPerson(elder.id, { winter: true })!.look.wear!.paint.slots.top!.colour).not.toBe(castPerson(elder.id)!.look.wear!.paint.slots.top!.colour);
+  });
+
+  it("no two of them could be taken for each other", () => {
+    for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) {
+      const a = all[i]!, b = all[j]!, x = a.look.wear!, y = b.look.wear!;
+      expect(sameLook(a, b), `${CAST[i]!.id} and ${CAST[j]!.id}`).toBe(false);
+      // at least three things you'd say of one and not the other
+      const differs = [a.sex !== b.sex, x.group !== y.group, Math.abs(a.height - b.height) >= 4, x.about!.build !== y.about!.build, x.dress !== y.dress, x.about!.beard !== y.about!.beard, x.about!.known !== y.about!.known,
+        Math.abs(x.paint.melanin! - y.paint.melanin!) >= 0.08, Math.abs(x.about!.years - y.about!.years) >= 10, x.paint.slots.top?.colour !== y.paint.slots.top?.colour, x.about!.eye !== y.about!.eye].filter(Boolean).length;
+      expect(differs, `${CAST[i]!.id} and ${CAST[j]!.id}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("are about at their hours, and nobody is two places at once", () => {
+    expect(castOut([0, 0, 9, 13], 10)).toBe(true);
+    expect(castOut([0, 0, 9, 13], 13.5)).toBe(false);
+    expect(castOut([0, 0, 18, 24.5], 0.2)).toBe(true);
+    expect(castOut([0, 0, 22, 4], 2)).toBe(true);
+    expect(castOut([0, 0, 22, 4], 12)).toBe(false);
+    for (const m of CAST) for (let h = 0; h < 24; h += 0.5) expect(m.at.filter(s => castOut(s, h)).length, `${m.id} at ${h}`).toBeLessThanOrEqual(1);
+    // at any hour of the day there are some of them out
+    for (let h = 0; h < 24; h++) expect(CAST.filter(m => m.at.some(s => castOut(s, h))).length, `at ${h}`).toBeGreaterThanOrEqual(h >= 6 && h <= 21 ? 20 : 3);
+  });
+});

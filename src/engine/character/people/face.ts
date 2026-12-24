@@ -129,6 +129,8 @@ export interface FaceOf {
   who?: Persona;
   /** out in the sun: eyes narrowed against it (0 … 1) */
   glare?: number;
+  /** without features of their own pushed far (they're given by hand) */
+  plain?: boolean;
 }
 
 /** what a face is known by: which of FEATURES, the strongest first (none: an even face) */
@@ -155,7 +157,7 @@ export function faceFor(r: () => number, o: FaceOf): Drawn {
     f[w] = clamp(f[w], -0.85, 0.85);
   }
   // ---- what they're known by: one feature or two, far out
-  const n = r() < 0.12 ? 0 : r() < 0.62 ? 1 : 2, known: number[] = [];
+  const count = r() < 0.12 ? 0 : r() < 0.62 ? 1 : 2, n = o.plain ? 0 : count, known: number[] = [];
   for (let k = 0; k < n; k++) {
     const list = FEATURES.map((ft, i) => [known.some(j => FEATURES[j]![0] === ft[0]) ? 0 : ft[2] * (ft[3]?.[o.kin] ?? 1) * (ft[3]?.[her ? "her" : "him"] ?? 1), i] as const);
     const i = choose(r, list), [way, sign] = FEATURES[i]!;
@@ -190,6 +192,12 @@ export function faceFor(r: () => number, o: FaceOf): Drawn {
   f.squint = rest.squint!;
   const ways = WAYS.map(w => Math.round(f[w] * 100) / 100);
   return { ways, known };
+}
+
+/** the features a face described by hand is known by: those pushed furthest (0.8 or more), as FEATURES has them */
+export function featuresOf(named: Partial<Face>): number[] {
+  return (Object.entries(named) as [Way, number][]).filter(([w, v]) => Math.abs(v) >= 0.8 && !WHOLE.includes(w)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+    .map(([w, v]) => FEATURES.findIndex(f => f[0] === w && f[1] === Math.sign(v))).filter(i => i >= 0).slice(0, 2);
 }
 
 /** what a face is known by, in words: "nose+", "jaw-" (for counting who looks like whom) */
