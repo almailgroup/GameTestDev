@@ -2031,7 +2031,7 @@ export class Traffic {
     }
 
     // the player standing in the way, or anything else told of: someone crossing, a car left there, the one the player drives
-    // (`foot`: the braking asked for by somebody on foot)
+    // (`foot`: the braking asked for by the player on foot)
     let dodge = 0, yours = Infinity, flank = false, foot = 0;
     {
       const you = this.you, rx = fx - c.x, rz = fz - c.z, f = rx * hx + rz * hz;
@@ -2083,9 +2083,7 @@ export class Traffic {
         if (off >= reach || Math.abs(o.y - c.y) >= 3) continue;
         const g = of - L / 2 - o.r, vl = mine ? Math.max(0, o.vx! * hx + o.vz! * hz) : 0;
         if (g < 9 + c.v * c.v / 10 || (vl > 1 && g < 8 + c.v * 2.2)) {
-          const b = follow(c.v, g, vl, c, mine && vl > 1 ? who.still : 1.5);
-          if (o.r < 0.5 && !mine) foot = Math.min(foot, b);
-          brake = Math.min(brake, b);
+          brake = Math.min(brake, follow(c.v, g, vl, c, mine && vl > 1 ? who.still : 1.5));
           wall = Math.min(wall, g - 0.9 + vl * dt * 0.9);
           if (mine && g < yours) yours = g;
         }
@@ -2227,7 +2225,7 @@ export class Traffic {
     // (the traffic's suddenly slowing: some put their hazard lights on, for those behind)
     if (c.hazard > 0) c.hazard -= dt;
     else if (want < -3.6 && c.v > 12 && who.hazards === 1 && leader) c.hazard = 3.5 + luck(who) * 3;
-    // (for somebody on foot the brakes come on as fast as a foot goes down, not all at once: its nose dips, it bites, and it eases off as it stops)
+    // (for the player on foot the brakes come on as fast as a foot goes down, not all at once: its nose dips, it bites, and it eases off as it stops)
     let acc = easeAcc(c.acc, want, c.v, dt, foot < 0 && foot <= brake ? STAMP : undefined);
     let v = c.halt === 2 ? 0 : Math.max(0, c.v + acc * dt), move = v * dt;
     // (out of room: it stands on the brakes, and stops dead only where even that would take it into the
