@@ -450,35 +450,35 @@
           "width": 2.176,
           "height": 1.889,
           "wheels": 4,
-          "profile": [0.94, 1, 1, 0.98, 0.98, 0.98, 0.98, 0.97, 0.97, 0.96, 0.88, 0.73, 0.7, 0.69, 0.68, 0.66]
+          "profile": [0.94, 1, 1, 0.98, 0.98, 0.98, 0.98, 0.97, 0.97, 0.96, 0.87, 0.73, 0.7, 0.69, 0.68, 0.66]
         }
       },
       "make": "Toyota",
       "model": "Land Cruiser 300 VXR Twin Turbo",
       "known": true,
       "triangles": {
-        "near.body": 199296,
+        "near.body": 199323,
         "near.door": 15995,
         "near.steer": 4943,
         "near.wheel": 6233,
         "near.caliper": 1200,
-        "lod.body": 30854,
-        "mid.body": 9975,
-        "far.body": 3200,
+        "lod.body": 60054,
+        "mid.body": 9982,
+        "far.body": 3194,
         "lod.wheel": 1680,
         "mid.wheel": 420,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 129407,
+        "near.body": 129428,
         "near.door": 11954,
         "near.steer": 4943,
         "near.wheel": 6233
       },
       "bytes": {
-        "near": 2666844,
-        "phone": 1741004,
-        "lods": 440380
+        "near": 2667124,
+        "phone": 1741280,
+        "lods": 655068
       },
       "sourceTriangles": 1101024,
       "meta": {

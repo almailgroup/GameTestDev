@@ -703,6 +703,8 @@ const TWEAKS = {
   // screens, the hi-fi's name on the console, the tyre maker's on the sidewalls and the engine's
   // name on the driver's door
   "0937e2b405964856a1aac96f54861274": {
+    // (cut very fine: see `fine` in build.mjs)
+    fine: true, lod: 60000,
     drop: /polySurface(424|469|1496|207|20[89]|21\d|22\d|230)_|polySurface(1[789]|2[01])_Chrome_|polySurface(1183|1191|1462)_/,
     paints: [
       { match: /\|(Screens|Buttons)$/, rect: [0.025, 0.79, 0.465, 0.975], art: "map" },
@@ -715,7 +717,7 @@ const TWEAKS = {
     covers: [
       { on: "wheel", r: 0.046, dome: 0.003 },
       // (the badge's bed in the tailgate)
-      { on: "rear", at: [0, 1.185], r: [0.17, 0.085], like: /\|CarPaint$/ },
+      { on: "rear", at: [0, 1.185], r: [0.17, 0.085], skirt: true, like: /\|CarPaint$/ },
       // (a dark sheet behind the grille and the lamps: the cabin isn't seen through their slots)
       { on: "front", at: [0, 0.8], size: [0.86, 0.29], w: [[-0.87, 1.93], [0.87, 1.93]], lift: 0, step: 0.1, over: /^$/, like: /BlackPlastic_Rough/ },
       { on: "rear", at: [0.768, 1.065], size: [0.108, 0.105], w: [[0.65, 1.98], [0.84, 1.98], [0.88, 1.8]], lift: 0, step: 0.1, over: /^$/, like: /BlackPlastic_Rough/ },

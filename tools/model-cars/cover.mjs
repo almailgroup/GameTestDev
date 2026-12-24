@@ -110,10 +110,12 @@ export function cover(prims, c, { spot = null, pieces, tagOf }) {
   };
   if (c.r) {
     const round = 28, dome = c.dome ?? 0, rings = [0.35, 0.7, 0.93, 1], hub = put(cu, cv, dome);
+    // (`skirt`: and on under what's round it, 4 mm down: made simpler, the two edges draw apart, and that shows between them)
+    if (c.skirt) rings.push(1.35);
     let last = null;
     for (const s of rings) {
       // (down to the surface at its rim, so no edge shows)
-      const row = Array.from({ length: round }, (_, i) => put(cu + Math.cos((i / round) * Math.PI * 2) * hu * s, cv + Math.sin((i / round) * Math.PI * 2) * hv * s, s === 1 ? -lift * 1.3 : dome * (1 - s * s)));
+      const row = Array.from({ length: round }, (_, i) => put(cu + Math.cos((i / round) * Math.PI * 2) * hu * s, cv + Math.sin((i / round) * Math.PI * 2) * hv * s, s > 1 ? -lift - 0.004 : s === 1 ? -lift * 1.3 : dome * (1 - s * s)));
       for (let i = 0; i < round; i++) { const j = (i + 1) % round; if (last) I.push(last[i], row[i], row[j], last[i], row[j], last[j]); else I.push(hub, row[i], row[j]); }
       last = row;
     }
@@ -155,6 +157,6 @@ export function cover(prims, c, { spot = null, pieces, tagOf }) {
     if (round.length > 6) { round.sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]); x = round[round.length >> 1]; }
   }
   const flat = like.flat ?? (x ? [0, 1, 2].map(a => lin(x[a]) * like.mat.base[a]) : !like.mat.baseTex && like.UV ? like.mat.base.slice(0, 3) : undefined);
-  const prim = { ...like, flat, node: `cover ${c.on}`, P: Float32Array.from(P), N: Float32Array.from(N), UV, I: Uint32Array.from(I), isDoor: false, onSteer: c.on === "steer" };
+  const prim = { ...like, flat, node: `cover ${c.on}`, skirt: !!c.skirt, P: Float32Array.from(P), N: Float32Array.from(N), UV, I: Uint32Array.from(I), isDoor: false, onSteer: c.on === "steer" };
   return { prim, gone };
 }

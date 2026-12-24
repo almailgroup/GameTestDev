@@ -399,7 +399,7 @@ export async function buildCar(cfg, file, log = console.log) {
   for (let i = 0; i < n; i++) if (seenNear[i]) some.push(i);
   const T9 = new Float32Array(some.length * 9), see = new Uint8Array(some.length), seenOut = new Uint8Array(n), shown = new Float32Array(n);
   some.forEach((i, k) => { T9.set(S.subarray(i * 9, i * 9 + 9), k * 9); see[k] = solid[i]; });
-  const second = visible(T9, some.length, { res: 0.016, see });
+  const second = visible(T9, some.length, { res: cfg.fine ? 0.009 : 0.016, see });
   some.forEach((i, k) => { seenOut[i] = second.seen[k]; shown[i] = second.area[k]; });
   // (a loose piece called the cabin's by its material (a black shared with the seats, say) is still the
   // outside's where the outside shows it: more than the little that's glimpsed through a gap)
@@ -460,6 +460,26 @@ export async function buildCar(cfg, file, log = console.log) {
     let more = 0;
     for (const i of small) if (on[ids[i * 3]] && on[ids[i * 3 + 1]] && on[ids[i * 3 + 2]]) { near[ref[i * 2]][ref[i * 2 + 1] / 3] = 1; more++; }
     log(`  ${more} little ones among what's seen`);
+    // (`fine`: a model cut into faces smaller than the lines of sight are apart. The traffic's skin has the ones round those it has too, a few faces out, piece by piece: speckled with holes, else)
+    if (cfg.fine) {
+      let ring = 0, put = 0; // (two faces out: further, and what lies hidden behind spends the budget)
+      for (; ring < 2; ring++) {
+        const has = new Set(), add = [];
+        const comp = i => tri[ref[i * 2]].comp[ref[i * 2 + 1] / 3];
+        for (let i = 0; i < n; i++) if (shell[ref[i * 2]][ref[i * 2 + 1] / 3]) for (let k = 0; k < 3; k++) has.add(comp(i) * 2 ** 24 + ids[i * 3 + k]);
+        for (let i = 0; i < n; i++) {
+          const pi = ref[i * 2], t = ref[i * 2 + 1] / 3;
+          if (shell[pi][t] || !near[pi][t] || !solid[i] || tri[pi].piece[t] === PIECE.STEER || LOOKS[tri[pi].role[t]]?.part === PART.INTERIOR) continue;
+          if ([0, 1, 2].some(k => has.has(comp(i) * 2 ** 24 + ids[i * 3 + k]))) add.push([pi, t]);
+        }
+        for (const [pi, t] of add) shell[pi][t] = 1;
+        put += add.length;
+        if (!add.length) break;
+      }
+      // (and the whole of a cover with a skirt)
+      for (let i = 0; i < n; i++) { const pi = ref[i * 2], t = ref[i * 2 + 1] / 3; if (kept[pi].skirt && !shell[pi][t]) { shell[pi][t] = 1; put++; } }
+      log(`  ${put} more in the traffic's skin, round what it had`);
+    }
   }
   // (every wheel face is seen; the front left's kept)
   kept.forEach((p, pi) => { for (let t = 0; t < p.I.length / 3; t++) if (tri[pi].piece[t] === PIECE.WHEEL || tri[pi].piece[t] === PIECE.CALIPER) near[pi][t] = 1; });
@@ -504,7 +524,7 @@ export async function buildCar(cfg, file, log = console.log) {
   // ---- the traffic's bodies: the outside, by corner, cheaper and cheaper
   const soupT = bakedTris(kept, tri, shell, cfg);
   const shapes = [...(nearOut.body ?? []), ...(nearOut.door ?? [])].map(g => ({ P: g.P, I: g.I, double: true }));
-  const lod = bakedLod(soupT, BUDGET.lod, cfg.name + " lod", [0.02, 0.035, 0.05, 0.08, 0.12], log, undefined, shapes);
+  const lod = bakedLod(soupT, cfg.lod ?? BUDGET.lod, cfg.name + " lod", [0.02, 0.035, 0.05, 0.08, 0.12], log, undefined, shapes);
   // (where it's still seen right through and the near one isn't: a dark square as far in as the near one has something)
   {
     const holes = plugs(shapes, [{ P: lod.P, I: lod.I }]);
