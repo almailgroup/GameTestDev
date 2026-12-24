@@ -239,6 +239,9 @@ def bind_to(part, skin, names=None):
             few = types.SimpleNamespace(pose=skin.pose, lods=[skin.lods[0][much[skin.lods[0]].max(1) > 0.12]])
             bit = types.SimpleNamespace(pose=part.pose[on])
             ids[on], w[on] = bind_to(bit, few).bind
+        # (where the picture's cut, and where a sleeve is sewn on, both edges go with the same skin)
+        _, one, back = np.unique(part.place, return_index=True, return_inverse=True)
+        ids, w = ids[one][back.ravel()], w[one][back.ravel()]
         part.bind = (ids, w)
         return part
     tr = tree(skin.pose, skin.lods[0])

@@ -111,13 +111,13 @@ else {
   for (const d of list) for (let i = 0; i < n; i++) { asked.push(wearing(d, from + i)); seeds.push(seedFor(d, from + i)); }
 }
 if (q.get("strip")) { const one = asked[0]!; asked.length = 0; for (let i = 0; i < num("strip", 8); i++) asked.push(one); }
+if (q.get("each")) { const p = asked[0]!; asked.length = 0; for (let i = 0; i <= q.get("each")!.split(",").length; i++) { asked.push(structuredClone(p)); seeds[i] = seeds[0]!; } }
 await assets.more;
 
 const greet = q.get("greet") as "shake" | "nose" | "cheek" | null, holds = q.get("holds") as "bag" | "phone" | null;
 /** standing as they do in the street (StandPose, and their own Bearing), not as the idle clip has them: knees bent, feet wide, ready to spring */
 const stood = q.get("pose") !== "clip" && !q.get("clip") && !q.get("strip") && !greet && !holds;
 
-if (q.get("each")) { const p = asked[0]!; asked.length = 0; for (let i = 0; i <= q.get("each")!.split(",").length; i++) asked.push(structuredClone(p)); }
 const perRow = num("row", asked.length), gap = num("gap", 0.95), turn = rad(num("turn", 0));
 const people = asked.map((p, i) => {
   for (const k of ["heavy", "thin"] as const) if (q.get(k)) p.weight = k === "heavy" ? num(k, 1) : -num(k, 1);

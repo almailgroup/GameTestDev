@@ -159,6 +159,36 @@ def heads(fig):
     return fig.heads
 
 
+# how far each goes when it's all the way, radians or metres (the shader's own numbers: material.ts)
+BLINK, JAW, SMILE = 1.2, 0.5, 0.012
+CORNER = np.array([0.62, 0.62, -0.48])
+MIMES = [[(LOOK + "eye-left-closure", 1.0), (LOOK + "eye-right-closure", 1.0)],
+         [(LOOK + "mouth-open", 1.0)], [(LOOK + "mouth-corner-puller", 1.0)]]
+
+
+def mime_moves(fig):
+    """how the points move, as the figure stands, when the eyes shut, the mouth opens, its corners go up"""
+    return [fig.variant(fig.human(extra=t))["st"].v - fig.st.v for t in MIMES]
+
+
+def mimes(at, moves, eyes, hinge):
+    """those three moves as one number each: the angle about the eye, the angle about the jaw's hinge, and how far along
+    a smile's own way (eyes: the middles of the left and the right; hinge: y, z)"""
+    def turn(d, c):
+        r, q = at[:, 1:] - c, at[:, 1:] + d[:, 1:] - c
+        # (round x: up goes to the front)
+        a = np.arctan2(r[:, 0], r[:, 1]) - np.arctan2(q[:, 0], q[:, 1])
+        return (a + np.pi) % (2 * np.pi) - np.pi
+    lid = turn(moves[0], np.where(at[:, :1] > 0, eyes[0][None, 1:], eyes[1][None, 1:]))
+    lid = lid * (np.linalg.norm(moves[0], axis=1) > 4e-4) * (np.linalg.norm(at - np.where(at[:, :1] > 0, eyes[0][None], eyes[1][None]), axis=1) < 0.035)
+    jaw = turn(moves[1], np.asarray(hinge)[None]) * (np.linalg.norm(moves[1], axis=1) > 4e-4)
+    way = CORNER / np.linalg.norm(CORNER)
+    s = (moves[2] * np.stack([np.sign(at[:, 0]) * way[0], np.full(len(at), way[1]), np.full(len(at), way[2])], 1)).sum(1)
+    out = np.stack([lid / BLINK, jaw / JAW, s / (SMILE * np.linalg.norm(CORNER)), np.zeros(len(at))], 1)
+    print("    mimes: the lids turn", np.degrees([lid.min(), lid.max()]).round(), "the jaw", np.degrees([jaw.min(), jaw.max()]).round(), "a smile", (np.abs(s).max() * 1000).round(1), "mm")
+    return np.clip(out, -1, 1)
+
+
 def lips_shut(fig, at, quads, ways):
     """the ways with the lips still touching where they did: some would leave a dark slot between them"""
     L = landmarks(fig)
@@ -234,7 +264,10 @@ def paint_masks(fig, pos, nor, on, skin_photo, brows, rim):
     # out unevenly: a straight edge with corners looks painted)
     fine = ndimage.gaussian_filter(r.standard_normal((h, w)), 3.0)
     ragged = blotch * 0.0009 + fine / fine.std() * 0.0009
-    over_ = y - (L["eye"] + 0.071 + 0.007 * np.exp(-(((x - 0.036) / 0.014) ** 2)))
+    # (a woman's lower and round, a man's square, and further back at the temples)
+    man = fig.sex == "m"
+    over_ = y - (L["eye"] + (0.071 + 0.007 * np.exp(-(((x - 0.036) / 0.014) ** 2)) if man else 0.076 - 5.0 * np.maximum(0, x - 0.014) ** 2))
+    edge = edge + (0 if man else 0.007 * step(L["eye"] + 0.005, L["eye"] + 0.03, y))
     back = np.where((y > e[1] - 0.012) & ((x > 0.050) | (y > L["eye"] + 0.055)), edge - z, -0.03)
     k = np.clip(0.5 + (over_ - back) / 0.044, 0, 1)
     line = back * (1 - k) + over_ * k + 0.022 * k * (1 - k) + ragged

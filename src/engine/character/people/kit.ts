@@ -23,6 +23,8 @@ interface PieceHeader {
   sex: Sexed | "*";
   /** whose work it's made from (CREDITS.md); none: made for this game */
   by?: string;
+  /** on what terms: CC0 or CC BY, nothing else ships */
+  licence?: string;
   /** how many points */
   n: number;
   lo: [number, number, number];
@@ -36,6 +38,8 @@ interface PieceHeader {
   flag?: Span;
   /** how much of the sky each point sees, how thin it is, how deep in a crease (255: all, thinnest, deepest) */
   shade?: Span;
+  /** how each point of a face goes as it blinks, talks and smiles: shares of the lids' turn, the jaw's, a smile's way; and 127 on an eyeball (faces.mimes) */
+  mime?: Span;
   /** how it moves for each shape a body can take (Header.shapes), those that move it */
   moves?: Record<string, Moves>;
   /** one per way a face can differ */
@@ -58,7 +62,7 @@ interface PieceHeader {
 interface Header {
   version: number;
   bones: string[];
-  skeletons: Record<Sexed, { height: number; p: [number, number, number][] }>;
+  skeletons: Record<Sexed, { height: number; mime?: { eyes: [number, number, number][]; hinge: [number, number] }; p: [number, number, number][] }>;
   tiles: Record<string, [number, number, number, number]>;
   /** the ways a face can differ, and the shapes a body can take */
   ways: string[];
@@ -91,6 +95,7 @@ export interface Piece {
   wgt: Uint8Array;
   flag: Uint8Array | null;
   shade: Uint8Array | null;
+  mime: Int8Array | null;
   moves: ({ by: number; d: Int8Array } | null)[] | null;
   faces: { by: number; d: Int8Array }[] | null;
   paint: Uint8Array | null;
@@ -178,6 +183,7 @@ export class PeopleKit {
       wgt: this.vertices(h.wgt, n, 4),
       flag: h.flag ? this.vertices(h.flag, n, 4) : null,
       shade: h.shade ? this.vertices(h.shade, n, 4) : null,
+      mime: h.mime ? new Int8Array(this.vertices(h.mime, n, 4).buffer) : null,
       moves: h.moves ? this.header.shapes.map(k => (h.moves![k] ? moves(h.moves![k]!) : null)) : null,
       faces: h.faces ? h.faces.map(moves) : null,
       paint: h.paint ? this.vertices(h.paint, n, 4) : null,
