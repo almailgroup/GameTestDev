@@ -15,11 +15,14 @@ from parts import tree
 FACE = (0.632, 0.176, 1.0, 0.86)
 # the rest of the skin: which piece of the layout, and how many texels it gets; the left hand and foot share the
 # right one's picture, turned over (where one becomes the other)
-AREAS = {"hand": ((0.358, 0.799, 0.558, 0.993), (392, 376), 1.12441), "foot": ((0.018, 0.826, 0.196, 0.994), (336, 312), 0.389), "body": ((0.0, 0.02, 0.76, 0.868), (336, 376), None)}
+AREAS = {"hand": ((0.358, 0.799, 0.558, 0.993), (784, 752), 1.12441), "foot": ((0.018, 0.826, 0.196, 0.994), (448, 416), 0.389), "body": ((0.0, 0.02, 0.76, 0.868), (336, 376), None)}
+# (a man's are the player's own, held up before the camera)
+SMALLER = {("hand", "f"): (520, 496), ("foot", "f"): (392, 368)}
 # the front of the face gets more of its picture than the back of the head, which is hair or cloth
 WARP = [([0, 0.38, 1], [0, 0.26, 1]), ([0, 0.31, 0.69, 1], [0, 0.20, 0.80, 1])]
 
 both = lambda t, k: [(f"{t.split('/')[0]}/{s}-{t.split('/')[1]}", k) for s in "lr"]
+LOOK = "expression/units/caucasian/"
 # ways a face can differ, each used from -1 to 1 (see faceOf in src/engine/character/people/look.ts);
 # MakeHuman's own targets, or its sliders for age and origin
 FACES = [
@@ -50,7 +53,22 @@ FACES = [
     ("full", None, [("head/head-fat-incr", 0.8), ("neck/neck-double-incr", 0.5)]),
     ("forehead", None, [("forehead/forehead-scale-vert-incr", 0.6), ("forehead/forehead-temple-decr", 0.5)]),
     ("pointed", None, [("chin/chin-triangle", 0.7), ("head/head-invertedtriangular", 0.5)]),
+    # (no face is the same on both sides: these lean one way or the other)
+    ("askewBrow", None, [("asym/asym-brown-1-l", 0.6), ("asym/asym-brown-2-l", 0.6)]),
+    ("askewEye", None, [("asym/asym-eye-1-l", 0.5), ("asym/asym-eye-4-l", 0.5), ("asym/asym-eye-7-l", 0.5)]),
+    ("askewNose", None, [("asym/asym-nose-1-l", 0.6), ("asym/asym-nose-3-l", 0.6)]),
+    ("askewMouth", None, [("asym/asym-mouth-1-l", 0.6), ("asym/asym-mouth-2-l", 0.6)]),
+    ("askewJaw", None, [("asym/asym-jaw-1-l", 0.6), ("asym/asym-jaw-3-l", 0.6), ("asym/asym-cheek-1-l", 0.4)]),
+    # and how it rests (from 0 up)
+    ("squint", None, [(LOOK + "eye-left-slit", 0.7), (LOOK + "eye-right-slit", 0.7), (LOOK + "eyebrows-left-down", 0.2), (LOOK + "eyebrows-right-down", 0.2)]),
+    ("smile", None, [(LOOK + "mouth-corner-puller", 0.6), (LOOK + "eye-left-slit", 0.15), (LOOK + "eye-right-slit", 0.15)]),
+    ("press", None, [(LOOK + "mouth-compression", 0.6)]),
+    ("frown", None, [(LOOK + "eyebrows-left-down", 0.7), (LOOK + "eyebrows-right-down", 0.7), (LOOK + "mouth-depression", 0.3)]),
 ]
+# (as sliders they are timid: how much further each goes than its targets above)
+FURTHER = dict(nose=1.15, noseWide=1.6, jaw=1.2, round=1.4, eyes=2.2, lips=1.5, apart=1.35, hooded=1.35, wideEyes=1.6, bags=1.7, noseTip=1.4, noseUp=1.3, mouthWide=1.5, mouthLow=1.2,
+               pointed=1.7, askewBrow=1.3, askewEye=1.8, askewNose=1.5, askewMouth=1.6, askewJaw=1.3)
+FACES = [(n, s, [(t, k * FURTHER.get(n, 1)) for t, k in x]) for n, s, x in FACES]
 
 SKINS = {
     "m": ["young_caucasian_male/young_lightskinned_male_diffuse.png", "middleage_caucasian_male/middleage_lightskinned_male_diffuse.png",
@@ -58,6 +76,30 @@ SKINS = {
     "f": ["young_caucasian_female/young_lightskinned_female_diffuse.png", "middleage_caucasian_female/middleage_lightskinned_female_diffuse.png",
           "young_asian_female/young_lightskinned_female_diffuse3.png", "young_caucasian_female2/young_lightskinned_female_diffuse2.png"],
 }
+
+
+# the finger nails in the hand's piece of the layout, shares of it: the middle of each, which way the finger points
+# there, half how wide and half how long it is (thumb, then on to the little finger)
+NAILS = [((0.898, 0.740), (0.49, 0.87), 0.0185, 0.0235), ((0.717, 0.941), (0.41, 0.91), 0.0170, 0.0240), ((0.441, 0.951), (-0.31, 0.95), 0.0170, 0.0240),
+         ((0.293, 0.795), (-0.845, 0.53), 0.0165, 0.0235), ((0.270, 0.615), (-0.96, 0.28), 0.0140, 0.0200)]
+
+
+def nails(size):
+    """for each texel of the hand's picture: how much it is of a nail, how far along it (-1 at the root, 1 at the tip)
+    and how far across, and how near its edge"""
+    w, h = size
+    x, y = np.meshgrid((np.arange(w) + 0.5) / w, (np.arange(h) + 0.5) / h)
+    on, along, rim = np.zeros((h, w)), np.zeros((h, w)), np.zeros((h, w))
+    for (cx, cy), d, half, long in NAILS:
+        d = np.array(d) / np.hypot(*d)
+        a = ((x - cx) * d[0] + (y - cy) * d[1]) / long
+        b = ((x - cx) * -d[1] + (y - cy) * d[0]) / half
+        # (straight sides, a round root and a rounder tip)
+        r = (np.abs(b) ** 3.2 + np.abs(a) ** 2.6) ** (1 / 2.8)
+        m = step(1.06, 0.94, r)
+        on, along = np.maximum(on, m), np.where(r < 1.6, a, along)
+        rim = np.maximum(rim, np.exp(-(((r - 1.05) / 0.10) ** 2)) * step(1.15, 0.2, a))
+    return on, along, rim
 
 
 def crop_uv(uv, box):
@@ -100,12 +142,51 @@ def face_moves(fig):
     y = fig.st.v[:, 1]
     low = fig.st.a["neck_01"][1]
     m = m * np.clip((y - low + 0.01) / 0.06, 0, 1)
-    out = []
-    for name, sliders, targets in FACES:
-        dm = fig.human(**(sliders or {}), extra=[(t, w) for t, w in targets])
-        d = fig.variant(dm)["rest"] - fig.rest
-        out.append(d * m[:, None])
-    return out
+    return [(v["rest"] - fig.rest) * m[:, None] for v in heads(fig)]
+
+
+def heads(fig):
+    """the figure with each way's face, its head where the figure's own is (age and origin make a body taller or
+    shorter, and the whole head higher or lower: that isn't the face's)"""
+    if not hasattr(fig, "heads"):
+        fig.heads = []
+        on = (fig.neck[:13380] > 0.95) & (fig.st.v[:13380, 1] > fig.st.a["neck_01"][1] + 0.06)
+        for _, sliders, targets in FACES:
+            v = fig.variant(fig.human(**(sliders or {}), extra=list(targets)))
+            v["by"] = (v["rest"] - fig.rest)[:13380][on].mean(0) if sliders else np.zeros(3)
+            v["rest"] = v["rest"] - v["by"]
+            fig.heads.append(v)
+    return fig.heads
+
+
+# how far each goes when it's all the way, radians or metres (the shader's own numbers: material.ts)
+BLINK, JAW, SMILE = 1.2, 0.5, 0.012
+CORNER = np.array([0.62, 0.62, -0.48])
+MIMES = [[(LOOK + "eye-left-closure", 1.0), (LOOK + "eye-right-closure", 1.0)],
+         [(LOOK + "mouth-open", 1.0)], [(LOOK + "mouth-corner-puller", 1.0)]]
+
+
+def mime_moves(fig):
+    """how the points move, as the figure stands, when the eyes shut, the mouth opens, its corners go up"""
+    return [fig.variant(fig.human(extra=t))["st"].v - fig.st.v for t in MIMES]
+
+
+def mimes(at, moves, eyes, hinge):
+    """those three moves as one number each: the angle about the eye, the angle about the jaw's hinge, and how far along
+    a smile's own way (eyes: the middles of the left and the right; hinge: y, z)"""
+    def turn(d, c):
+        r, q = at[:, 1:] - c, at[:, 1:] + d[:, 1:] - c
+        # (round x: up goes to the front)
+        a = np.arctan2(r[:, 0], r[:, 1]) - np.arctan2(q[:, 0], q[:, 1])
+        return (a + np.pi) % (2 * np.pi) - np.pi
+    lid = turn(moves[0], np.where(at[:, :1] > 0, eyes[0][None, 1:], eyes[1][None, 1:]))
+    lid = lid * (np.linalg.norm(moves[0], axis=1) > 4e-4) * (np.linalg.norm(at - np.where(at[:, :1] > 0, eyes[0][None], eyes[1][None]), axis=1) < 0.035)
+    jaw = turn(moves[1], np.asarray(hinge)[None]) * (np.linalg.norm(moves[1], axis=1) > 4e-4)
+    way = CORNER / np.linalg.norm(CORNER)
+    s = (moves[2] * np.stack([np.sign(at[:, 0]) * way[0], np.full(len(at), way[1]), np.full(len(at), way[2])], 1)).sum(1)
+    out = np.stack([lid / BLINK, jaw / JAW, s / (SMILE * np.linalg.norm(CORNER)), np.zeros(len(at))], 1)
+    print("    mimes: the lids turn", np.degrees([lid.min(), lid.max()]).round(), "the jaw", np.degrees([jaw.min(), jaw.max()]).round(), "a smile", (np.abs(s).max() * 1000).round(1), "mm")
+    return np.clip(out, -1, 1)
 
 
 def lips_shut(fig, at, quads, ways):
@@ -183,7 +264,10 @@ def paint_masks(fig, pos, nor, on, skin_photo, brows, rim):
     # out unevenly: a straight edge with corners looks painted)
     fine = ndimage.gaussian_filter(r.standard_normal((h, w)), 3.0)
     ragged = blotch * 0.0009 + fine / fine.std() * 0.0009
-    over_ = y - (L["eye"] + 0.071 + 0.007 * np.exp(-(((x - 0.036) / 0.014) ** 2)))
+    # (a woman's lower and round, a man's square, and further back at the temples)
+    man = fig.sex == "m"
+    over_ = y - (L["eye"] + (0.071 + 0.007 * np.exp(-(((x - 0.036) / 0.014) ** 2)) if man else 0.076 - 5.0 * np.maximum(0, x - 0.014) ** 2))
+    edge = edge + (0 if man else 0.007 * step(L["eye"] + 0.005, L["eye"] + 0.03, y))
     back = np.where((y > e[1] - 0.012) & ((x > 0.050) | (y > L["eye"] + 0.055)), edge - z, -0.03)
     k = np.clip(0.5 + (over_ - back) / 0.044, 0, 1)
     line = back * (1 - k) + over_ * k + 0.022 * k * (1 - k) + ragged

@@ -33,6 +33,7 @@ function puppet(seed: number) {
     root: new THREE.Group(), body: new THREE.Group(), params: { sex, height, weight: r() * 0.6 - 0.2, muscle: 0.2, look: {} as Look }, mass: 72, scale: height / 175, playing: "",
     pickables: [], boneMap: new Map(), bone: () => undefined, clip: () => undefined, clipLength: () => 0, speedOf: () => 1.95, strideOf: () => 0,
     wear(look: Look) { this.params.look = look; },
+    apply(p: { look: Look }) { Object.assign(this.params, structuredClone(p)); },
     play: nothing, playAt: nothing, playPaced: nothing, update: nothing, dispose: nothing, cullTo: () => true, footContact: (o: unknown) => o,
   };
 }

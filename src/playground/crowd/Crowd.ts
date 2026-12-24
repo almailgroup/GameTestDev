@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import { rng } from "../../engine/character/params";
-import { personFor, womenShare, type Place, type Where } from "../../engine/character/people/look";
+import { personFor, personUnlike, womenShare, type Place, type Where } from "../../engine/character/people/look";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
 import { FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
 import { StandPose } from "../../engine/animation/StandPose";
@@ -24,6 +24,7 @@ import { Sip } from "../../world/life/Sip";
 import { Manners } from "../../engine/animation/Manners";
 import { Bodies, Boxes, steer, Way, type Footing, type Goer, type Stride } from "./steer";
 import type { MotionDatabase } from "../../engine/motion/Database";
+import { contactShade } from "./ContactShade";
 
 /**
  * People walking around the plain south of the course: each made from a seed, wandering between
@@ -866,8 +867,11 @@ export class Crowd {
     const p = w.c.params;
     if (!this.whereAt || p.mannequin) return;
     const at = this.whereAt(x, z);
-    const n = personFor((this.fresh = Math.imul(this.fresh + 0x2f6e2b1, 0x5bd1e995) >>> 0), { ...at, place: as ?? at.place, sex: p.sex, elder: w.persona.elder, jogging: !as && w.persona.kind === "jogger" });
-    w.c.wear(n.look);
+    // (nobody like those they'll be seen beside; and the whole of them, their height and build with their face: they're out of sight)
+    const near = this.people.filter(o => o !== w && !o.away && Math.hypot(o.c.root.position.x - x, o.c.root.position.z - z) < 14).map(o => o.c.params);
+    const n = personUnlike((this.fresh = Math.imul(this.fresh + 0x2f6e2b1, 0x5bd1e995) >>> 0), { ...at, place: as ?? at.place, sex: p.sex, elder: w.persona.elder, jogging: !as && w.persona.kind === "jogger" }, near);
+    w.c.apply(n);
+    this.refit(w);
   }
 
   /** How many of those about at a place would be women, 0 … 1 (null: nobody's said what the place is). */
@@ -1546,6 +1550,8 @@ export class Crowd {
         if (holding || w.sip?.weight) (w.sip ??= new Sip(w.c)).apply(dt, holding, !!w.seat, w.heading);
       }
     }
+    // (the shade under everybody's feet)
+    contactShade(this.scene).update(this.people, cam);
   }
 
   /**
