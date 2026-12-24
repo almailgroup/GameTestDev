@@ -4,7 +4,7 @@ import { Character } from "../engine/character/Character";
 import { loadCharacters } from "../engine/character/assets";
 import { CAST } from "../engine/character/people/cast";
 import { personFor, personUnlike, type District, type DressName, type Group, type Place, type Where } from "../engine/character/people/look";
-import { PLAYER_SEED, PLAYER_WEARS, playerBody } from "../engine/character/people/player";
+import { PLAYER_SEED, PLAYER_WEARS, playerBody, type PlayerStyle } from "../engine/character/people/player";
 import type { BodyParams, Sex } from "../engine/character/params";
 
 /**
@@ -51,14 +51,19 @@ if (q.get("sex")) where.sex = q.get("sex") as Sex;
 if (q.get("years")) where.years = num("years", 30);
 
 const asked: BodyParams[] = [], names: string[] = [];
+const before = Object.values(import.meta.glob("../engine/character/people/zz_oldlook.ts"))[0];
 const n = num("n", 12), from = num("from", 0), seed = num("seed", 0);
 if (q.get("cast")) {
   const list = q.get("cast") === "all" ? CAST.slice(from, from + n) : q.get("cast")!.split(",").map(id => CAST.find(m => m.id === id)!);
   for (const m of list) { asked.push(personFor(0, { cast: m.id, winter: where.winter })); names.push(`${m.name}, ${m.trade}`); }
 } else if (q.get("me")) {
-  // (the player: player.ts)
-  asked.push(playerBody(q.get("me") === "1" ? PLAYER_WEARS : (q.get("me") as DressName), PLAYER_SEED, true));
-  names.push("you");
+  // (the player: player.ts; `&me=dishdasha,suit` several; `&style=head:shemagh,colour:navy,set:2` as the wardrobe would have him)
+  const style = Object.fromEntries((q.get("style") ?? "").split(",").filter(Boolean).map(e => e.split(":")).map(([k, v]) => [k, v === "true" ? true : v === "false" ? false : k === "set" ? Number(v) : v])) as PlayerStyle;
+  for (const wears of q.get("me")!.split(",")) { asked.push(playerBody(wears === "1" ? PLAYER_WEARS : (wears as DressName), PLAYER_SEED, true, style)); names.push(wears === "1" ? "you" : wears); }
+} else if (q.get("old") && before) {
+  // (the generator as it was, for pictures of before and after: a scratch copy of the old look.ts, where there is one)
+  const was = (await before()) as { personFor(seed: number, where: Where): BodyParams };
+  for (let i = 0; i < n; i++) { asked.push(was.personFor(seed + i * 7919 + 1, { place: where.place, winter: where.winter })); names.push("before"); }
 } else for (let i = 0; i < n; i++) {
   const s = seed + i * 7919 + 1, p = q.get("unlike") ? personUnlike(s, where, asked.slice(-3)) : personFor(s, where), a = p.look.wear!.about!;
   asked.push(p);
