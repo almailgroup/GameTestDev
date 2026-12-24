@@ -120,6 +120,9 @@ export const STRIDE = { walk: 0.72, run: 0.9, shift: 0.06, maxShift: 0.12 };
 
 export const START = { phase: 0.3, floor: 0.4 };
 
+/** how they stand once they've stopped a while: which clip, and after how long (s) */
+const AT_EASE = { clip: "M_Relaxed_Stand_Idle_Loop", after: 1.3 };
+
 export class Player {
   readonly character: Character;
   readonly body: CharacterBody;
@@ -913,21 +916,27 @@ export class Player {
     this.stillTime = quiet ? this.stillTime + dt : 0;
     if (this.idleBreak) {
       this.idleBreak.t += dt;
-      if (!quiet || this.idleBreak.t > this.idleBreak.end) this.idleBreak = null;
-    } else if (quiet && this.matching && this.stillTime > this.nextBreak && !this.crouched && !this.fromEyes && this.bearing && !this.bearing.doing && Math.random() < 0.6) {
+      if (!quiet || (this.crouched && this.idleBreak.end === Infinity) || this.idleBreak.t > this.idleBreak.end) this.idleBreak = null;
+    }
+    // stopped for a moment: the weight comes off the front foot and they stand at ease, feet side by side
+    // (the sample's Neutral stand is a runner's, one foot forward and the arms held off, as if still mid-stride)
+    if (!this.idleBreak && quiet && !this.crouched && this.stillTime > AT_EASE.after && (this.matching || this.eased) && c.clipLength(AT_EASE.clip) > 0) this.idleBreak = { name: AT_EASE.clip, t: 0, end: Infinity };
+    this.eased = this.idleBreak !== null;
+    const still = quiet && (this.idleBreak ? this.idleBreak.end === Infinity : this.matching);
+    if (still && this.stillTime > this.nextBreak && !this.crouched && !this.fromEyes && this.bearing && !this.bearing.doing && Math.random() < 0.6) {
       // (or something with the hands: the headdress put straight, a look at the watch, hands behind the back a while)
       const straight = covered(c), all = this.bearing.habit.stand.filter(w => w !== "headdress" || straight), what = all[Math.floor(Math.random() * all.length)]!;
       this.bearing.hands(what, what === "headdress" ? 2.6 : what === "watch" ? 2.4 : 6 + Math.random() * 8);
       this.nextBreak = 8 + Math.random() * 12;
-      this.stillTime = 0;
-    } else if (quiet && this.matching && this.stillTime > this.nextBreak && !this.bearing?.doing) {
-      const pre = `M_${this.style}_`, kind = this.crouched ? "Crouch" : "Stand";
+      this.stillTime = AT_EASE.after;
+    } else if (still && this.stillTime > this.nextBreak && !this.bearing?.doing) {
+      const pre = this.idleBreak ? "M_Relaxed_" : `M_${this.style}_`, kind = this.crouched ? "Crouch" : "Stand";
       const n = 1 + Math.floor(Math.random() * (this.crouched ? 5 : 6));
       let name = `${pre}${kind}_Idle_Break_v0${n}`;
       if (c.clipLength(name) <= 0) name = `M_Neutral_${kind}_Idle_Break_v0${n}`;
       if (c.clipLength(name) > 0) this.idleBreak = { name, t: 0, end: c.clipLength(name) - 0.45 };
       this.nextBreak = 10 + Math.random() * 14;
-      this.stillTime = 0;
+      this.stillTime = AT_EASE.after;
     }
     const matching = !!mm && !!stanceDb && this.motionMatching && grounded && !this.punch.busy && !this.idleBreak
       && this.landTimer <= 0 && this.gettingUp <= 0 && this.jumpBuffer <= 0 && this.action !== "jump";
@@ -1483,6 +1492,8 @@ export class Player {
   /** one of the sample's idle fidgets playing (standing still a while), and when the next may come */
   private idleBreak: { name: string; t: number; end: number } | null = null;
   private stillTime = 0;
+  /** standing at ease, or fidgeting (last frame) */
+  private eased = false;
   private nextBreak = 12;
   /** the way the last jump went (aiming, it can be backwards or to a side); stepping off an edge, forward */
   private jumpWay: JumpWay = "F";
