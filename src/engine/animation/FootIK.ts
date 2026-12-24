@@ -61,6 +61,11 @@ interface Plant {
   at: THREE.Vector3 | null;
   /** 0 … 1: how much it's held at `at` */
   hold: number;
+  /** how far off the animation holding it had it (x, z), m: let go, that's what fades */
+  offX: number;
+  offZ: number;
+  /** letting go: the foot goes with the animation again, that much off it */
+  loose: boolean;
   /** where the foot ended up last frame, for measuring slide */
   last: THREE.Vector3 | null;
   /** the lowest the animation puts the ball of this foot above the body's base (tracked), metres */
@@ -90,12 +95,16 @@ const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(),
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), axis = new THREE.Vector3();
 /** how far out a knee may point when its foot is placed (see solveTwoBone) */
 export const KNEE_SPREAD = 0.35;
-const u = new THREE.Vector3(), pole = new THREE.Vector3(), ahead = new THREE.Vector3();
+/** how much of its length a leg reaches before it starts to ease (see bend) */
+const SOFT = 0.985;
+const u = new THREE.Vector3(), pole = new THREE.Vector3(), ahead = new THREE.Vector3(), ahead0 = new THREE.Vector3();
 const q = new THREE.Quaternion(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
 const SIDE = new THREE.Vector3(), LEFT = new THREE.Vector3();
 /** a joint where it is now, as last worked out */
 const at = (o: THREE.Object3D, out: THREE.Vector3) => out.setFromMatrixPosition(o.matrixWorld);
+
+const ease = (t: number) => t * t * (3 - 2 * t);
 
 export class FootIK {
   /** the hips' drop being applied, metres (smoothed) */
@@ -120,7 +129,7 @@ export class FootIK {
   private readonly lastOn: ("heel" | "ball")[] = ["heel", "heel"];
   letGo = 0;
   private readonly plants: Plant[] = [0, 1].map((): Plant => ({
-    rest: 1, restBall: 1, on: "heel", atOn: "heel", down: false, armed: true, at: null, hold: 0, last: null, settle: 0,
+    rest: 1, restBall: 1, on: "heel", atOn: "heel", down: false, armed: true, at: null, hold: 0, offX: 0, offZ: 0, loose: false, last: null, settle: 0,
     anim: null, animBall: null, animSpeed: 0, ballSpeed: 0, ankleNow: new THREE.Vector3(), ballNow: new THREE.Vector3(), step: null,
   }));
 
@@ -258,7 +267,6 @@ export class FootIK {
       const speed = p.on === "ball" ? p.ballSpeed : p.animSpeed;
       const was = p.down;
       // down = low AND (nearly) still over the ground: a foot swinging low through a step isn't down
-      // down = low AND (nearly) still over the ground: a foot swinging low through a step isn't down
       // once held, a foot stays down until the animation lifts it (or it's out of reach, below): a
       // clip changing or speeding up under a planted foot mustn't drag it, as setting off from standing
       // the clip saying which feet are down is better than guessing from how low and still they are
@@ -305,6 +313,9 @@ export class FootIK {
         p.at.z = az - b.z;
         p.atOn = p.on;
       }
+      // down again before it had quite let go: held where it has got to
+      if (locking && p.loose && p.at) { p.at.x = contactNow.x + p.offX * ease(p.hold); p.at.z = contactNow.z + p.offZ * ease(p.hold); p.atOn = p.on; p.hold = 1; }
+      p.loose = !locking;
       p.hold = THREE.MathUtils.clamp(p.hold + (locking ? dt / 0.04 : -dt / 0.12), 0, 1);
       if (p.at && !p.step) {
         const far = Math.hypot(p.at.x - contactNow.x, p.at.z - contactNow.z);
@@ -360,8 +371,15 @@ export class FootIK {
       } else if (p.at) {
         const h = p.hold * s.lock;
         const a = toAnkle(p.atOn);
-        T.x += (p.at.x + a.x - T.x) * h;
-        T.z += (p.at.z + a.z - T.z) * h;
+        if (locking) {
+          p.offX = (p.at.x + a.x - T.x) * h; p.offZ = (p.at.z + a.z - T.z) * h;
+          T.x += p.offX; T.z += p.offZ;
+        } else {
+          // lifted: it goes with the animation's swing at once, what it was off by fading. (Fading from
+          // the spot on the ground instead held a sprinter's foot back until the leg was dead straight,
+          // then let it fly: the shin caught up 44 degrees in a frame)
+          T.x += p.offX * ease(p.hold); T.z += p.offZ * ease(p.hold);
+        }
         T.y += (p.at.y + (targetY - rootY - offs[i]!) - T.y) * h;
         if (p.hold <= 0) p.at = null;
       }
@@ -461,8 +479,15 @@ export function bend(leg: Limb, target: THREE.Vector3, left: THREE.Vector3, spre
   const off = pole.length() / Math.max(1e-6, la + lb);
   // (a limb clearly bent the other way, an elbow say, keeps its own bend)
   const own = pole.dot(ahead) > 0 ? THREE.MathUtils.smoothstep(off, 0.015, 0.06) : off > 0.06 ? 1 : 0;
-  if (own > 0) pole.normalize().multiplyScalar(own).addScaledVector(ahead, 1 - own).normalize();
-  else pole.copy(ahead);
+  // a straight leg still says which way its knee faces: square to the hinge, the thigh's own x. Going
+  // by "straight ahead" there instead spun the thigh about itself, 50 degrees in a frame, each time a
+  // sprinting leg pushed off straight or a step reached down a stair
+  if (own < 1 && spread < Math.PI / 2) {
+    v2.setFromMatrixColumn(leg.thigh.matrixWorld, 0).cross(u).negate();
+    if (v2.dot(ahead) > 0.2 * v2.length()) ahead0.copy(v2).normalize(); else ahead0.copy(ahead);
+  } else ahead0.copy(ahead);
+  if (own > 0) pole.normalize().multiplyScalar(own).addScaledVector(ahead0, 1 - own).normalize();
+  else pole.copy(ahead0);
   if (spread < Math.PI / 2) {
     // no further out (or in) than `spread` either side of ahead
     const fwd = pole.dot(ahead), most = Math.max(0, fwd) * Math.tan(spread);
@@ -471,11 +496,17 @@ export function bend(leg: Limb, target: THREE.Vector3, left: THREE.Vector3, spre
     if (fwd <= 0) pole.copy(ahead);
     else if (out > most) pole.copy(ahead).multiplyScalar(fwd).addScaledVector(v1, most / out).normalize();
   }
-  const dist = THREE.MathUtils.clamp(A.distanceTo(target), Math.abs(la - lb) + 1e-3, (la + lb) * 0.999);
+  const full = la + lb;
+  let far = A.distanceTo(target);
+  // a leg eases into its full reach rather than snapping straight at it (one the animation has straighter keeps that)
+  if (spread < Math.PI / 2 && far > full * SOFT) far = Math.max(Math.min(far, A.distanceTo(C)), full * (SOFT + (1 - SOFT) * (1 - Math.exp(-(far / full - SOFT) / (1 - SOFT)))));
+  const dist = THREE.MathUtils.clamp(far, Math.abs(la - lb) + 1e-3, full * 0.999);
   // 1. the knee: change its angle so hip-to-foot is the distance needed, bending in the knee's plane
   v1.subVectors(A, B).normalize();
   v2.subVectors(C, B).normalize();
-  const cur = Math.acos(THREE.MathUtils.clamp(v1.dot(v2), -1, 1));
+  // (a clip's leg pushed off a degree past straight counts from the other side: closed the wrong way, the
+  // whole thigh was spun half round for that frame to bring the knee back to the front)
+  const bent = Math.acos(THREE.MathUtils.clamp(v1.dot(v2), -1, 1)), cur = v1.add(v2).dot(pole) > 0 ? 2 * Math.PI - bent : bent;
   const want = Math.acos(THREE.MathUtils.clamp((la * la + lb * lb - dist * dist) / (2 * la * lb), -1, 1));
   // turning the shin around the knee's axis (pole × hip-to-foot: the body's left, for a knee bent
   // forward) by +d moves the foot towards the hip, closing the knee by d

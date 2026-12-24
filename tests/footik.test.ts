@@ -87,6 +87,25 @@ describe("two-bone leg IK", () => {
     expect(Math.abs(turns[0]!)).toBeLessThan(0.05);
   });
 
+  it("never spins the thigh round as a leg straightens, a clip's knee a little past straight included", () => {
+    const left = new THREE.Vector3(1, 0, 0), was = new THREE.Quaternion();
+    let most = 0;
+    for (let i = 0; i <= 60; i++) {
+      // a runner's leg pushing off behind: the shin comes up into line with a thigh turned a little out, and 3 degrees past it
+      const l = leg(), k = i / 60;
+      l.thigh.rotation.set(0.35 + 0.2 * k, 0.2, 0);
+      l.calf.rotation.x = 0.45 - 0.7 * k;
+      l.root.updateMatrixWorld(true);
+      solveTwoBone(l, world(l.foot).add(new THREE.Vector3(0, -0.01, -0.03)), left, KNEE_SPREAD);
+      if (i) most = Math.max(most, was.angleTo(l.thigh.quaternion));
+      was.copy(l.thigh.quaternion);
+      const hip = world(l.thigh), knee = world(l.calf), foot = world(l.foot);
+      // (nor does the knee ever bend backwards)
+      expect(knee.clone().sub(hip).cross(foot.clone().sub(knee)).x).toBeGreaterThan(-1e-3);
+    }
+    expect(most * 57.3).toBeLessThan(6);
+  });
+
   it("works on a scaled body", () => {
     const l = leg(1.2);
     const t = new THREE.Vector3(0.12, 0.3, 0.06);

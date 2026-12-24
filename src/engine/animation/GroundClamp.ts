@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { put } from "../character/bones";
 import type { Character } from "../character/Character";
-import { solveTwoBone, type GroundProbe } from "./FootIK";
+import { KNEE_SPREAD, solveTwoBone, type GroundProbe } from "./FootIK";
 
 /**
  * Keeps an animated body out of the ground. Clips made on another skeleton (Mixamo's) put a hand,
@@ -17,12 +17,12 @@ import { solveTwoBone, type GroundProbe } from "./FootIK";
  * Clearances are for a 1.75 m body and scale with height.
  */
 const TRUNK: [string, number][] = [["pelvis", 0.09], ["spine_03", 0.1], ["Head", 0.09], ["calf_l", 0.05], ["calf_r", 0.05], ["lowerarm_l", 0.035], ["lowerarm_r", 0.035]];
-interface Limb { a: string; b: string; end: string; points: [string, number][]; side: 1 | -1 }
+interface Limb { a: string; b: string; end: string; points: [string, number][]; /** which way the joint between bends: a knee ahead (1), an elbow behind (-1) */ way: 1 | -1 }
 const LIMBS: Limb[] = [
-  { a: "upperarm_l", b: "lowerarm_l", end: "hand_l", points: [["hand_l", 0.03], ["middle_02_l", 0.012], ["index_02_l", 0.012], ["thumb_02_l", 0.012]], side: 1 },
-  { a: "upperarm_r", b: "lowerarm_r", end: "hand_r", points: [["hand_r", 0.03], ["middle_02_r", 0.012], ["index_02_r", 0.012], ["thumb_02_r", 0.012]], side: -1 },
-  { a: "thigh_l", b: "calf_l", end: "foot_l", points: [["foot_l", 0.045], ["ball_l", 0]], side: 1 },
-  { a: "thigh_r", b: "calf_r", end: "foot_r", points: [["foot_r", 0.045], ["ball_r", 0]], side: -1 },
+  { a: "upperarm_l", b: "lowerarm_l", end: "hand_l", points: [["hand_l", 0.03], ["middle_02_l", 0.012], ["index_02_l", 0.012], ["thumb_02_l", 0.012]], way: -1 },
+  { a: "upperarm_r", b: "lowerarm_r", end: "hand_r", points: [["hand_r", 0.03], ["middle_02_r", 0.012], ["index_02_r", 0.012], ["thumb_02_r", 0.012]], way: -1 },
+  { a: "thigh_l", b: "calf_l", end: "foot_l", points: [["foot_l", 0.045], ["ball_l", 0]], way: 1 },
+  { a: "thigh_r", b: "calf_r", end: "foot_r", points: [["foot_r", 0.045], ["ball_r", 0]], way: 1 },
 ];
 
 /** joints, each after what it hangs from: the legs, then the trunk and the arms as far as the wrists (from the hips on) */
@@ -120,8 +120,8 @@ export class GroundClamp {
       if (up <= 1e-4) continue;
       end.getWorldQuaternion(QE);
       end.getWorldPosition(T).y += up;
-      L.set(limb.side, 0, 0).applyQuaternion(c.root.getWorldQuaternion(QP));
-      solveTwoBone({ thigh: a, calf: b, foot: end }, T, L);
+      L.set(limb.way, 0, 0).applyQuaternion(c.root.getWorldQuaternion(QP));
+      if (arm) solveTwoBone({ thigh: a, calf: b, foot: end }, T, L); else solveTwoBone({ thigh: a, calf: b, foot: end }, T, L, KNEE_SPREAD);
       // the hand or foot keeps its angle to the world
       end.parent!.getWorldQuaternion(QP);
       end.quaternion.copy(QP.invert().multiply(QE));

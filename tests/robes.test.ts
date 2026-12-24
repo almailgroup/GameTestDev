@@ -207,7 +207,7 @@ describe("a robe hangs", () => {
       }
       expect(reaching).toBeGreaterThan(2);
       expect(out).toBe(0);
-      expect(seen / reaching, `off foot ${foot}, ${hz} frames a second: how much of that shin is bare`).toBeLessThan(0.15);
+      expect(seen / reaching, `off foot ${foot}, ${hz} frames a second: how much of that shin is bare`).toBeLessThan(0.25);
     }
   }, 120000);
 

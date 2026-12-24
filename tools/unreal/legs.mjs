@@ -1,0 +1,235 @@
+// Puts the legs back under the body in clips exported from the Game Animation Sample.
+//
+//   node tools/unreal/legs.mjs [<group> ...]     (mends public/assets/characters/ue/<group>.bin; all of them by default)
+//
+// The sample's own retargeter (UEFN to UE4 mannequin) scales where each foot should go for the
+// smaller body, measured from where the clip began, but leaves the root's path as it was. So each
+// foot falls behind the body by a twenty-fourth of the way gone: nothing as a clip begins, 32 cm at the
+// end of the walk's loop, half a metre at the end of the sprint's. The leg trails, is pulled dead
+// straight, the foot leaves the ground, and it all jumps back where the clip comes round.
+//
+// The arms and the trunk aren't touched by it. For the legs: each foot is moved forward again by what
+// it had lost, and thigh and shin bent to it, the knee facing as it did and the foot turned as it was.
+// Where the leg had been pulled straight, how far off its goal lay is lost: it's worked out again as what
+// takes the foot most smoothly from the last frame that's known to the next, with the ball of it still
+// and the sole at its usual height while it's on the ground (the clip says when), and a loop closing.
+//
+// tools/import-ue.mjs does the same as it reads new clips. A mended file says so in its header.
+
+import { readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptEncoder, MeshoptDecoder } from "meshoptimizer";
+
+const chars = join(dirname(fileURLToPath(import.meta.url)), "../../public/assets/characters");
+/** how much of the way gone each foot lost (measured: where the loops' first and last poses differ) */
+const LOST = 0.0409;
+/** a leg this near its full length had been pulled straight */
+const STRAIGHT = 0.9982;
+const UP = new THREE.Vector3(0, 1, 0);
+const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
+const pos = b => V().setFromMatrixPosition(b.matrixWorld), rot = b => Q().setFromRotationMatrix(M.extractRotation(b.matrixWorld)), M = new THREE.Matrix4();
+const between = (a, b) => Q().setFromUnitVectors(a.clone().normalize(), b.clone().normalize());
+
+/** The game's skeleton in its T-pose, from animations.glb, and how high its feet stand. */
+export async function rig() {
+  const b = readFileSync(join(chars, "animations.glb"));
+  const gltf = await new Promise((res, rej) => new GLTFLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), "", res, rej));
+  const m = new THREE.AnimationMixer(gltf.scene);
+  m.clipAction(gltf.animations.find(c => c.name === "A_TPose")).play();
+  m.setTime(0);
+  gltf.scene.updateMatrixWorld(true);
+  const bone = n => gltf.scene.getObjectByName(n);
+  return { scene: gltf.scene, bone, ankle: pos(bone("foot_l")).y, ball: pos(bone("ball_l")).y };
+}
+
+/**
+ * Mend one clip: `turns` is each bone's rotations (x, y, z, w a frame), `hips` the pelvis's positions,
+ * `path` the root's (x, y, z a frame, from where it started) and `yaw` its turn; `down` the spans, in
+ * seconds, that [left, right] are on the ground; `loops`: it comes round to where it began. Changes the legs' `turns` where they are.
+ */
+export function mend(r, { n, fps, turns, hips, path, yaw, down, loops }) {
+  let gone = 0;
+  for (let f = 0; f < n; f++) gone = Math.max(gone, Math.hypot(path[f * 3], path[f * 3 + 1], path[f * 3 + 2]));
+  if (gone * LOST < 0.002) return false;
+  /** the ground's height by the root's path (a slope, stairs), from the root's own, at a place seen from the root at frame f */
+  const rises = Math.max(...Array.from({ length: n }, (_, f) => Math.abs(path[f * 3 + 1]))) > 0.02;
+  const groundAt = (f, at) => {
+    if (!rises) return 0;
+    const w = at.clone().applyAxisAngle(UP, yaw[f]);
+    const x = path[f * 3] + w.x, z = path[f * 3 + 2] + w.z;
+    let best = Infinity, y = 0;
+    for (let g = 0; g < n; g++) { const d = (path[g * 3] - x) ** 2 + (path[g * 3 + 2] - z) ** 2; if (d < best) { best = d; y = path[g * 3 + 1]; } }
+    return y - path[f * 3 + 1];
+  };
+  const pelvis = r.bone("pelvis"), bones = ["pelvis", "thigh_l", "calf_l", "foot_l", "ball_l", "thigh_r", "calf_r", "foot_r", "ball_r"].map(b => [r.bone(b), turns.get(b)]);
+  const seen = [[], []];
+  for (let f = 0; f < n; f++) {
+    for (const [b, t] of bones) if (t) b.quaternion.fromArray(t, f * 4);
+    pelvis.position.fromArray(hips, f * 3);
+    pelvis.updateMatrixWorld(true);
+    const lost = V().fromArray(path, f * 3).applyAxisAngle(UP, -yaw[f]).multiplyScalar(LOST);
+    ["l", "r"].forEach((s, i) => {
+      const thigh = r.bone(`thigh_${s}`), calf = r.bone(`calf_${s}`), foot = r.bone(`foot_${s}`), H = pos(thigh), K = pos(calf), A = pos(foot), B = pos(r.bone(`ball_${s}`));
+      const la = K.distanceTo(H), lb = A.distanceTo(K), t = f / fps;
+      const over = A.clone().add(lost), flat = Math.max(r.ankle, r.ball + A.y - B.y);
+      seen[i].push({
+        H, K, A, la, lb, lost, T: rot(thigh), C: rot(calf), F: rot(foot), hold: rot(thigh.parent), far: A.distanceTo(H) > STRAIGHT * (la + lb) ? 0 : 1,
+        toe: B.clone().sub(A), down: down[i]?.some(([a, b]) => t >= a && t <= b) ?? false, floor: groundAt(f, over) + flat, high: over.y,
+      });
+    });
+  }
+  ["l", "r"].forEach((s, i) => {
+    const legs = seen[i], out = [`thigh_${s}`, `calf_${s}`, `foot_${s}`].map(b => turns.get(b));
+    if (out.some(t => !t)) return;
+    reach(legs, { n, path, yaw, loops });
+    for (let f = 0; f < n; f++) {
+      const o = legs[f];
+      const { H, K, A, la, lb, T, C, F } = o, full = la + lb;
+      const G = o.goal ? o.goal.add(H) : A.clone().sub(H).multiplyScalar(o.far).add(H).add(o.lost);
+      const was = A.clone().sub(H).normalize(), u = G.clone().sub(H);
+      let d = u.length();
+      if (o.most) d = Math.min(d, o.most);
+      u.normalize();
+      // (easing into its full reach)
+      if (d > 0.985 * full) d = Math.min(d, full * (0.985 + 0.0135 * (1 - Math.exp(-(d / full - 0.985) / 0.0135))));
+      const swing = between(was, u);
+      // the knee faces as it did: by its bend, or by its hinge (the thigh's x) in a leg too straight to say
+      const bend = K.clone().sub(H).addScaledVector(was, -K.clone().sub(H).dot(was)), off = bend.length() / full;
+      const hinge = V().set(1, 0, 0).applyQuaternion(T).cross(was).negate().normalize();
+      const own = THREE.MathUtils.smoothstep(off, 0.03, 0.08);
+      const knee = bend.normalize().multiplyScalar(bend.dot(hinge) > 0 ? own : 0).addScaledVector(hinge, bend.dot(hinge) > 0 ? 1 - own : 1).applyQuaternion(swing);
+      knee.addScaledVector(u, -knee.dot(u)).normalize();
+      const along = (la * la - lb * lb + d * d) / (2 * d), K1 = H.clone().addScaledVector(u, along).addScaledVector(knee, Math.sqrt(Math.max(0, la * la - along * along)));
+      const A1 = H.clone().addScaledVector(u, d);
+      const T1 = between(K.clone().sub(H).applyQuaternion(swing), K1.clone().sub(H)).multiply(swing).multiply(T);
+      const C1 = between(A.clone().sub(K).applyQuaternion(swing), A1.clone().sub(K1)).multiply(swing).multiply(C);
+      o.hold.clone().invert().multiply(T1).normalize().toArray(out[0], f * 4);
+      T1.clone().invert().multiply(C1).normalize().toArray(out[1], f * 4);
+      C1.clone().invert().multiply(F).normalize().toArray(out[2], f * 4);
+    }
+    // (each on the same side as the one before)
+    for (const t of out) for (let f = 1; f < n; f++) {
+      let dot = 0;
+      for (let j = 0; j < 4; j++) dot += t[f * 4 + j] * t[f * 4 - 4 + j];
+      if (dot < 0) for (let j = 0; j < 4; j++) t[f * 4 + j] *= -1;
+    }
+  });
+  return true;
+}
+
+/** Whether a clip comes round to where it began (by the arms and trunk, which nothing was wrong with). */
+export function closes(turns, n) {
+  for (const [bone, t] of turns) {
+    if (/thigh|calf|foot|ball|twist/.test(bone)) continue;
+    let dot = 0;
+    for (let j = 0; j < 4; j++) dot += t[j] * t[(n - 1) * 4 + j];
+    if (Math.abs(dot) < 0.9996) return false;
+  }
+  return n > 20;
+}
+
+/** How far off each foot was meant to be, in the frames whose leg had been pulled straight (`far` 0): how many times the straight leg. */
+function reach(legs, { n, path, yaw, loops }) {
+  // how high this foot's ankle really is over the ground when it's down, by the frames that are known
+  const off = legs.filter(o => o.far && o.down).map(o => o.high - o.floor).sort((a, b) => a - b), sole = THREE.MathUtils.clamp(off[off.length >> 1] ?? 0, -0.03, 0.04);
+  const from = V(), at = f => V().fromArray(path, f * 3), end = at(n - 1);
+  // where each foot is in the world: c + far * d; past a loop's end, its beginning again
+  const leg = f => legs[loops && f >= n - 1 ? f - (n - 1) : f];
+  const c = f => { const g = loops && f >= n - 1 ? f - (n - 1) : f, o = legs[g]; return o.H.clone().add(o.lost).applyAxisAngle(UP, yaw[g]).add(at(g)).add(g === f ? from : end); };
+  const d = f => { const g = loops && f >= n - 1 ? f - (n - 1) : f, o = legs[g]; return o.A.clone().sub(o.H).applyAxisAngle(UP, yaw[g]); };
+  const toe = f => { const g = loops && f >= n - 1 ? f - (n - 1) : f; return legs[g].toe.clone().applyAxisAngle(UP, yaw[g]); };
+  const last = loops ? n - 2 : n - 1, most = loops ? n + 1 : n - 1;
+  const found = [];
+  for (let a = 0; a <= last; a++) {
+    if (legs[a].far) continue;
+    let b = a;
+    while (b < last && !legs[b + 1].far) b++;
+    // least squares over the frames a to b, a row at a time
+    const m = b - a + 1, N = Array.from({ length: m }, () => new Float64Array(m + 1));
+    const row = (terms, plus, w) => {
+      for (const axis of ["x", "y", "z"]) {
+        let rest = plus[axis];
+        const un = [];
+        for (const [f, k] of terms) { const dd = d(f)[axis] * k; rest += c(f)[axis] * k; if (f >= a && f <= b) un.push([f - a, dd]); else rest += (leg(f).far || 1) * dd; }
+        for (const [i, x] of un) { for (const [j, y] of un) N[i][j] += w * x * y; N[i][m] -= w * x * rest; }
+      }
+    };
+    for (let f = a - 1; f <= b + 1; f++) if (f >= 1 && f < most) row([[f - 1, 1], [f, -2], [f + 1, 1]], V(), 1);
+    for (let f = Math.max(1, a); f <= Math.min(b + 1, most); f++) if (leg(f).down && leg(f - 1).down) row([[f, 1], [f - 1, -1]], toe(f).sub(toe(f - 1)), 4);
+    for (let f = a; f <= b; f++) {
+      const o = legs[f], dy = o.A.y - o.H.y;
+      if (o.down) { N[f - a][f - a] += 2 * dy * dy; N[f - a][m] += 2 * dy * (o.floor + sole - o.H.y - o.lost.y); }
+      // (nothing else to say: as it was)
+      N[f - a][f - a] += 1e-3; N[f - a][m] += 1e-3;
+    }
+    for (let i = 0; i < m; i++) for (let j = i + 1; j < m; j++) { const k = N[j][i] / N[i][i]; if (k) for (let x = i; x <= m; x++) N[j][x] -= k * N[i][x]; }
+    const x = new Float64Array(m);
+    for (let i = m - 1; i >= 0; i--) { let v = N[i][m]; for (let j = i + 1; j < m; j++) v -= N[i][j] * x[j]; x[i] = v / N[i][i]; }
+    for (let f = a; f <= b; f++) { const o = legs[f]; found.push([o, THREE.MathUtils.clamp(x[f - a], 1, 1 + o.lost.length() / (o.la + o.lb))]); }
+    a = b;
+  }
+  for (const [o, far] of found) o.far = far;
+  // no leg reaches further than this one is seen to where it's known (a runner's never quite straightens)
+  const known = legs.filter(o => !found.some(([x]) => x === o)).map(o => o.A.clone().add(o.lost).sub(o.H).length());
+  const longest = Math.max(0.955 * (legs[0].la + legs[0].lb), ...known);
+  for (const [o] of found) o.most = longest;
+  // a loop's last frame is its first
+  if (loops) { const o = legs[n - 1], z = legs[0]; o.goal = z.A.clone().sub(z.H).multiplyScalar(z.far).add(z.lost); }
+  for (const o of legs) o.far ||= 1;
+}
+
+/** Mend a packed group where it is. */
+async function mendFile(r, group) {
+  const file = join(chars, "ue", `${group}.bin`), b = readFileSync(file);
+  const size = b.readUInt32LE(8), header = JSON.parse(b.toString("utf8", 12, 12 + size)), base = 12 + size + ((4 - ((12 + size) % 4)) % 4);
+  if (header.legs) return console.log(`${group}: already mended`);
+  const get = ([at, len]) => new Uint8Array(b.buffer, b.byteOffset + base + at, len);
+  const chunks = [];
+  let offset = 0, mended = 0;
+  const put = bytes => {
+    const at = offset, pad = (4 - (bytes.length % 4)) % 4;
+    chunks.push(Buffer.from(bytes), Buffer.alloc(pad));
+    offset += bytes.length + pad;
+    return [at, bytes.length];
+  };
+  for (const c of header.clips) {
+    const n = c.n, qn = c.tracks.length * n;
+    let q = get(c.q);
+    const p = new Uint8Array(n * 12), rr = new Uint8Array(n * 16);
+    MeshoptDecoder.decodeVertexBuffer(p, n, 12, get(c.p));
+    MeshoptDecoder.decodeVertexBuffer(rr, n, 16, get(c.r));
+    if (qn) {
+      const raw = new Uint8Array(qn * 8);
+      MeshoptDecoder.decodeVertexBuffer(raw, qn, 8, q, "QUATERNION");
+      const all = Float32Array.from(new Int16Array(raw.buffer), v => v / 32767);
+      const turns = new Map(c.tracks.map((bi, k) => [header.bones[bi], all.subarray(k * n * 4, (k + 1) * n * 4)]));
+      const root = new Float32Array(rr.buffer), path = [], yaw = [];
+      for (let f = 0; f < n; f++) { path.push(root[f * 4], root[f * 4 + 1], root[f * 4 + 2]); yaw.push(root[f * 4 + 3]); }
+      if (mend(r, { n, fps: c.fps, turns, hips: new Float32Array(p.buffer), path, yaw, down: [c.extras.contact_l, c.extras.contact_r], loops: closes(turns, n) })) {
+        mended++;
+        q = MeshoptEncoder.encodeVertexBuffer(MeshoptEncoder.encodeFilterQuat(all, qn, 8, 16), qn, 8);
+      }
+    }
+    c.q = put(q);
+    c.p = put(get(c.p));
+    c.r = put(get(c.r));
+  }
+  if (!mended) return console.log(`${group}: nothing to mend`);
+  const text = Buffer.from(JSON.stringify({ ...header, legs: 1 })), head = Buffer.alloc(12);
+  head.write("N965", 0);
+  head.writeUInt32LE(1, 4);
+  head.writeUInt32LE(text.length, 8);
+  const made = Buffer.concat([head, text, Buffer.alloc((4 - ((12 + text.length) % 4)) % 4), ...chunks]);
+  writeFileSync(file, made);
+  console.log(`${group}: ${mended} of ${header.clips.length} clips mended, ${(b.length / 1e6).toFixed(2)} -> ${(made.length / 1e6).toFixed(2)} MB`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  await MeshoptEncoder.ready;
+  await MeshoptDecoder.ready;
+  const r = await rig(), asked = process.argv.slice(2);
+  for (const g of asked.length ? asked : readdirSync(join(chars, "ue")).filter(f => f.endsWith(".bin")).map(f => f.slice(0, -4))) await mendFile(r, g);
+}

@@ -544,7 +544,8 @@ export class Cloak {
 
   /** keep the cloth (`p`; `q`: where it was a small step ago) off the legs, and off the ground */
   private clear(p: Float64Array, q: Float64Array | null, legs: Float64Array, ats: Float64Array, size: number, floor: number): void {
-    const { drape: D, threads } = this, { cols, rows, round, gap, thick } = D, knee = D.rods[4]!, K = RODS, last = STATIONS - 1;
+    // (in a leap a shin crosses a hand's width of cloth in a frame: a little more room there)
+    const { drape: D, threads } = this, { cols, rows, round, gap, thick } = D, spare = this.leapt > 0 ? 0.012 : 0, knee = D.rods[4]!, K = RODS, last = STATIONS - 1;
     if (WAYS.length < 24 * cols) WAYS = new Float64Array(24 * cols);
     const T = WAYS, lx = ats[3]!, ly = ats[4]!, lz = ats[5]!;
     // each part's own left and front: a calf thrown up behind faces the sky, and cloth on the back of it lies on top
@@ -557,7 +558,7 @@ export class Cloak {
       // (a shin goes on down to the ground, with no rounded end to slip off: a hem that fell past the ankle
       // would go back under the foot)
       K[o + 7] = s % PARTS === 1 ? 1 + (0.115 * size) / Math.sqrt(len2 || 1e-9) : 1;
-      K[o + 8] = most * size + GAP;
+      K[o + 8] = most * size + GAP + spare;
       if (s % PARTS > 1) continue;
       const l = long(dx, dy, dz), ex = dx / l, ey = dy / l, ez = dz / l, by = lx * ex + ly * ey + lz * ez;
       let ax = lx - ex * by, ay = ly - ey * by, az = lz - ez * by;
@@ -575,7 +576,7 @@ export class Cloak {
       const mx = ats[o]!, my = ats[o + 1]!, mz = ats[o + 2]!, ax = ats[o + 3]!, ay = ats[o + 4]!, az = ats[o + 5]!, bx = ats[o + 6]!, bY = ats[o + 7]!, bz = ats[o + 8]!;
       for (let col = 0, i = r * cols, w = i * 3; col < cols; col++, i++, w += 3) {
         const cx = round[col * 2]!, cz = round[col * 2 + 1]!, nx = ax * cx + bx * cz, ny = ay * cx + bY * cz, nz = az * cx + bz * cz;
-        const wasX = p[w]!, wasY = p[w + 1]!, wasZ = p[w + 2]!, wide = threads[i * THREADS + 7]!, near = gap[i]!;
+        const wasX = p[w]!, wasY = p[w + 1]!, wasZ = p[w + 2]!, wide = threads[i * THREADS + 7]!, near = gap[i]! + spare;
         let x = wasX, yy = wasY, z = wasZ;
         // (front stays front and back stays back)
         const in_ = (x - mx) * nx + (yy - my) * ny + (z - mz) * nz - 0.02;
@@ -769,9 +770,9 @@ export class Cloak {
     }
 
     // the legs; then (up close, at the end of a move) round once more, for what they pushed aside draws the rest along,
-    // and the legs again
+    // and the legs again (in a leap, twice more)
     this.clear(p, q, legsNow, rowsNow, size, floor);
-    if (!this.quick && k === 1) {
+    if (!this.quick && k === 1) for (let i = this.leapt > 0 ? 3 : 1; i > 0; i--) {
       this.rings(rows >> 1, back);
       this.clear(p, q, legsNow, rowsNow, size, floor);
     }

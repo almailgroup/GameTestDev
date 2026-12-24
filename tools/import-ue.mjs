@@ -34,6 +34,7 @@ import { NodeIO } from "@gltf-transform/core";
 import { prune, dedup, resample, meshopt } from "@gltf-transform/functions";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { MeshoptEncoder, MeshoptDecoder } from "meshoptimizer";
+import { closes, mend, rig } from "./unreal/legs.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const chars = join(here, "../public/assets/characters");
@@ -295,6 +296,7 @@ const still = (arr, size, rest) => {
 
 await MeshoptEncoder.ready;
 await MeshoptDecoder.ready;
+const legRig = await rig();
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
 // --glb: write glTF files (the old way) instead of the packed .bin
 const asGlb = argv.includes("--glb") ? (argv.splice(argv.indexOf("--glb"), 1), true) : false;
@@ -333,6 +335,9 @@ async function packGroup(outName, files) {
       continue;
     }
     const n = clip.times.length;
+    // (the export leaves the feet behind the body: see unreal/legs.mjs)
+    const meta = metaFor(file, clip.name);
+    mend(legRig, { n, fps: FPS, turns: clip.rot, hips: clip.pos, path: clip.traj.p, yaw: clip.traj.yaw, down: [meta.contact_l, meta.contact_r], loops: closes(clip.rot, n) });
     const tracks = PACK_BONES.map((b, i) => [b, i]).filter(([b]) => clip.rot.has(b) && !still(clip.rot.get(b), 4, bindLocal.get(b).q.toArray())).map(([, i]) => i);
     // track by track, frame after frame (each quaternion on the same side as the one before)
     const q = new Float32Array(Math.max(1, tracks.length * n) * 4);
@@ -356,11 +361,11 @@ async function packGroup(outName, files) {
     clips.push({
       name: clip.name, n, fps: FPS, duration: +clip.duration.toFixed(5), tracks,
       q: put(qEnc), p: put(pEnc), r: put(rEnc),
-      extras: { source: "ue-gasp", speed: +clip.speed.toFixed(4), loops: clip.loops, ...metaFor(file, clip.name) },
+      extras: { source: "ue-gasp", speed: +clip.speed.toFixed(4), loops: clip.loops, ...meta },
     });
     seconds += clip.duration;
   }
-  const header = new TextEncoder().encode(JSON.stringify({ bones: PACK_BONES, clips }));
+  const header = new TextEncoder().encode(JSON.stringify({ bones: PACK_BONES, clips, legs: 1 }));
   const head = new Uint8Array(12);
   head.set(new TextEncoder().encode("N965"), 0);
   new DataView(head.buffer).setUint32(4, 1, true);
