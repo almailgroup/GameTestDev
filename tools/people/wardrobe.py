@@ -384,11 +384,13 @@ class Wardrobe:
         c = mh.Clothes(self.system("eyes", "low-poly", "low-poly.mhclo"))
         t, bite, tooth = self.teeth(fig.body_dm)
         up = np.repeat(t.fit(fig.body_dm)[bite][:, 1].reshape(-1, 6).mean(1) > t.fit(fig.body_dm)[bite][:, 1].mean(), 6)
-        hole = []
+        hole, outside = [], []
         for q in base.group_faces("body"):
             uv = base.vt[[x[1] for x in q]] * [1, -1] + [0, 1]
             if uv[:, 0].min() > 0.75 and uv[:, 1].min() > 0.855 and np.abs(fig.body_dm[[x[0] for x in q], 0]).max() < 1:
                 hole.append([x[0] for x in q])
+            else:
+                outside.append([x[0] for x in q])
         ids = np.unique(np.concatenate(hole))
         hole = [np.searchsorted(ids, q) for q in hole]
         # its roof goes up behind the lip and its floor down, clear of the teeth, or thinned it would lie across them
@@ -409,10 +411,39 @@ class Wardrobe:
         ne = len(c.fit(fig.body_dm))
         nt = ne + len(bite)
         stand = fit(fig.body_dm, fig.st)
+        # behind the face, by more than another face's thinner lips and cheeks could bring it through
+        face = lambda dm, st: dm * st.scale + st.shift
+        at0 = face(fig.body_dm, fig.st)
+        outside = [q for q in outside if at0[q].min(0)[1] > stand[ne:].min(0)[1] - 0.06 and at0[q].max(0)[1] < stand[ne:].max(0)[1] + 0.05 and at0[q].mean(0)[2] > 0.02]
+        T = np.concatenate([[[q[0], q[k], q[k + 1]] for k in range(1, len(q) - 1)] for q in outside])
+        before = parts.tree(at0, T)
+        sunk = np.setdiff1d(np.arange(nt, len(stand)), nt + rim)
+        for _ in range(4):
+            for i in np.concatenate([np.arange(ne, nt), sunk]):
+                q, m, _k, far = before.find_nearest(stand[i].tolist())
+                q, m = np.array(q), np.array(m)
+                deep = -(stand[i] - q) @ m
+                want = 0.0028 if i < nt else 0.0050
+                if deep < want and far < 0.015:
+                    stand[i] -= (want - deep) * (m * 0.6 + np.array([0, 0, 0.4]))
+        # and it goes where the skin in front of it goes, whatever the face
+        skin_ = np.unique(T)
+        lie = np.zeros((len(stand) - ne, len(skin_)))
+        for i, q in enumerate(stand[ne:]):
+            d = np.linalg.norm(at0[skin_] - q, axis=1)
+            lie[i] = np.exp(-((d / max(0.006, d.min() * 1.1)) ** 2))
+        lie /= lie.sum(1, keepdims=True)
+        base_fit, own = fit(fig.body_dm, fig.st), nt + rim
+        def follow(dm, st):
+            v, to = fit(dm, st), stand.copy()
+            to[:ne] = v[:ne]
+            to[ne:] += lie @ (face(dm, st) - at0)[skin_]
+            to[own] = v[own]
+            return to
         w = np.zeros((len(stand), len(fig.skel.names)))
         w[:, fig.bone("Head")] = 1
         r = fig.st.rest(stand, w)
-        mv = {k: s["st"].rest(fit(s["dm"], s["st"]), w) - r for k, s in fig.shape.items()}
+        mv = {k: s["st"].rest(follow(s["dm"], s["st"]), w) - r for k, s in fig.shape.items()}
         mv.update({k: mv[k] * 0 for k in figure.BELOW_NECK})
         # (the photograph has two eyes, both alike: one picture for both, with the pupil in its middle)
         def one(f):
@@ -444,8 +475,8 @@ class Wardrobe:
         P.faces12 = []
         for h in faces.heads(fig):
             v = h["st"]
-            P.faces12.append((v.rest(fit(h["dm"], v), w) - h["by"] - r)[P.src])
-        go = [fit(v["dm"], v["st"]) - stand for v in (fig.variant(fig.human(extra=x)) for x in faces.MIMES)]
+            P.faces12.append((v.rest(follow(h["dm"], v), w) - h["by"] - r)[P.src])
+        go = [fit(v["dm"], v["st"]) - base_fit for v in (fig.variant(fig.human(extra=x)) for x in faces.MIMES)]
         P.mime = faces.mimes(stand, go, self.eye_middles(sex, True), self.hinge(sex))
         P.mime[:ne] = [0, 0, 0, 1]
         P.mime[ne:, [0, 2]] = 0

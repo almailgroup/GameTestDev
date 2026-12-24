@@ -34,6 +34,15 @@ SKIN = (2048, 2960)
 VERSION = 1
 
 
+def lit_by_itself(name, shade):
+    """cloth's folds are lit by the cloth round them too, white cloth's most: only a dark one is black inside"""
+    pale = 0.80 if name.startswith(("ghutra", "shemagh", "dishdasha")) else 0.0 if name.startswith(("skin_", "eyes_", "hair_", "beard_")) else 0.45
+    s = shade[:, 0] / 255
+    shade = shade.copy()
+    shade[:, 0] = np.round(s / (1 - pale * (1 - s)) * 255 if pale < 0.8 else np.maximum(0.16, s) / (1 - pale * (1 - np.maximum(0.16, s))) * 255)
+    return shade
+
+
 def stream(out, a, stride):
     """append an array of points' data, compressed; returns [offset, bytes]"""
     a = np.ascontiguousarray(a)
@@ -243,7 +252,7 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
             rec["flag"] = stream(out, np.repeat(P.flags[:, None].astype(np.uint8), 4, 1), 4)
         if not strands:
             own_tree = solid[P.sex] if name.startswith("skin_") else parts.tree(P.pose, P.lods[0])
-            rec["shade"] = stream(out, parts.shading(P, own_tree, solid[P.sex], store), 4)
+            rec["shade"] = stream(out, lit_by_itself(name, parts.shading(P, own_tree, solid[P.sex], store)), 4)
         if P.moves:
             rec["moves"] = {}
             for k in figure.SHAPES:

@@ -483,7 +483,31 @@ def recipes(w):
         V = np.array([[np.sin(a) * R[r, c], Y[r, c], 0.03 + np.cos(a) * R[r, c]] for r in range(rows) for c, a in enumerate(an)])
         F = [[r * cols + c, (r + 1) * cols + c, (r + 1) * cols + (c + 1) % cols, r * cols + (c + 1) % cols] for r in range(rows - 1) for c in range(cols)]
         X = [np.array([[(c + k) / cols, (r + j) / (rows - 1)] for k, j in ((0, 0), (0, 1), (1, 1), (1, 0))]) for r in range(rows - 1) for c in range(cols)]
-        return w.shaped("underscarf", "f", V, F, X, lying(f, "abaya", 1.60, 1.47)(V), HEAD, (32, 32), (330, 170, 60), ao=(0.75, 0.25))
+        # (the throat's in the picture's lower part) and, over the hairline, the band of the cap under it: a loose hijab sits further back than that
+        X = [x * [1, 0.6] for x in X]
+        E = faces.landmarks(f)["eye"]
+        C, top = np.array([0, E + 0.02, 0.03]), np.array([0, 0.97, -0.24])
+        across, up = 17, 6
+        B = []
+        for c in range(across):
+            a = np.deg2rad(np.linspace(-105, 105, across)[c])
+            low = np.interp(abs(np.rad2deg(a)), [0, 35, 60, 80, 105], [0.050, 0.046, 0.026, 0.004, -0.02]) - 0.02
+            e = np.array([np.sin(a) * 0.09, low, np.cos(a) * 0.09])
+            e /= np.linalg.norm(e)
+            for r in range(up):
+                k = np.arccos(np.clip(e @ top, -1, 1))
+                d = (np.sin((1 - r / (up - 1) * 0.8) * k) * e + np.sin(r / (up - 1) * 0.8 * k) * top) / np.sin(k)
+                h = t[0].ray_cast((C + d * 0.3).tolist(), (-d).tolist(), 0.3)
+                B.append(C + d * (0.3 - h[3] + (0.0012 if r == 0 else 0.0040)))
+        n = len(V)
+        V = np.concatenate([V, B])
+        band = [[n + c * up + r, n + (c + 1) * up + r, n + (c + 1) * up + r + 1, n + c * up + r + 1] for c in range(across - 1) for r in range(up - 1)]
+        q = V[band[len(band) // 2]]
+        if np.cross(q[1] - q[0], q[2] - q[0]) @ (q[0] - C) < 0:
+            band = [b[::-1] for b in band]
+        F += band
+        X += [np.array([[((i - n) // up) / (across - 1), 0.68 + 0.3 * ((i - n) % up) / (up - 1)] for i in b]) for b in band]
+        return w.shaped("underscarf", "f", V, F, X, lying(f, "abaya", 1.60, 1.47)(V), HEAD, (32, 48), (490, 230, 80), ao=(0.75, 0.25))
 
     add("underscarf", underscarf)
 
