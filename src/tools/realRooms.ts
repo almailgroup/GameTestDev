@@ -10,10 +10,11 @@ import type { RealTile } from "../world/real/types";
 import { facadeMaterial } from "../world/real/blocks/material";
 import { geometryOf } from "../world/real/blocks/mesh";
 import { DOOR, planTile, roadFinder } from "../world/real/blocks/draw";
-import type { Plan } from "../world/real/blocks/plan";
+import { fromFrame, type Plan } from "../world/real/blocks/plan";
 import { surfacesReady } from "../world/real/blocks/textures";
 import { buildShell, buildStorey, type BuiltStorey } from "../world/real/interiors/build";
 import { storeyMeshes } from "../world/real/interiors/finish";
+import { layoutStorey } from "../world/real/interiors/layout";
 import { roomMaterial } from "../world/real/interiors/material";
 import { Doors } from "../world/real/interiors/doors";
 import { Lift } from "../world/real/interiors/lift";
@@ -150,6 +151,23 @@ function room(s: number, kind: string, n = 0, corner = 0): string {
   return `${r.kind} ${c.map(p => p.map(v => v.toFixed(1)).join(",")).join(" ")}`;
 }
 
+/** what you see as you come into a room (the n-th of its kind): the eye inside its doorway, looking across it (`turn`: that much to a side, radians) */
+function enter(s: number, kind: string, n = 0, turn = 0): string {
+  const p = shown!.plan!, L = layoutStorey(p, s)!, r = L.rooms.filter(e => e.kind === kind)[n], b = bench.storeys.find(e => e.s === s);
+  if (!r || !b) return "no such room";
+  const l = L.doors.filter(d => d.a === r.id || d.b === r.id), d = l.find(e => e.leaf === "outer" && e.kind !== "balcony") ?? l.find(e => e.leaf === "arch") ?? l[0];
+  if (!d) return "no way in";
+  let x = 0, z = 0;
+  for (const q of r.poly) { x += q[0] / r.poly.length; z += q[1] / r.poly.length; }
+  const sd = d.a === r.id ? -1 : 1, nx = -d.uz * sd, nz = d.ux * sd, side = (x - d.x) * nx + (z - d.z) * nz < 0 ? -1 : 1, ex = d.x + nx * side * 0.55, ez = d.z + nz * side * 0.55;
+  const tx = (x + d.x + nx * side * 4) / 2 - ex, tz = (z + d.z + nz * side * 4) / 2 - ez, c = Math.cos(turn), q = Math.sin(turn), a = fromFrame(p.frame, ex, ez), t = fromFrame(p.frame, ex + tx * c - tz * q, ez + tx * q + tz * c), y = b.rooms[0]!.y0;
+  const [ox, oz] = [shown!.i * TILE, shown!.j * TILE], local = Math.hypot(a[0], a[1]) < TILE * 2 && Math.hypot(ox, oz) > TILE * 2;
+  camera.position.set(a[0] + (local ? ox : 0), y + 1.62, a[1] + (local ? oz : 0));
+  camera.lookAt(t[0] + (local ? ox : 0), y + 1.3, t[1] + (local ? oz : 0));
+  frame();
+  return `${r.kind} ${r.shop?.type ?? ""}`;
+}
+
 function frame(n = 1): void {
   for (let k = 0; k < n; k++) {
     env.update(0.016, focus, 9000, 5000);
@@ -163,7 +181,7 @@ const bench = {
   kind: (kind: string, n: number) => (l: RealBuilding[]) => { const m = l.map((b, k) => ({ b, k })).filter(o => o.b.kind === kind); return m[Math.min(n, m.length - 1)]!.k; },
   time: (t: number) => { env.timeOfDay = t; frame(2); },
   eye: (x: number, y: number, z: number, tx: number, ty: number, tz: number) => { camera.position.set(x, y, z); camera.lookAt(tx, ty, tz); frame(); },
-  get shown() { return shown; }, ready: false, open, room, storeys: [] as BuiltStorey[], doors: null as Doors | null,
+  get shown() { return shown; }, ready: false, open, room, enter, storeys: [] as BuiltStorey[], doors: null as Doors | null,
   /** the doors opened (1) or shut (0), at once */
   swing: (on: number) => { for (const d of bench.doors?.all ?? []) { d.locked = false; if (on) bench.doors!.open(d, null, 99); else d.want = 0; } for (let k = 0; k < 200; k++) bench.doors?.update(0.05, []); frame(); }, textures: surfacesReady,
 };

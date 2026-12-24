@@ -5,6 +5,7 @@
  */
 import { PIC, Layer } from "../blocks/textures";
 import { mat, Pat, pic, type Mat, type Mesher } from "./mesher";
+import { basinOf, bedOf, chairOf, coffeeOf, kitchenOf, robeOf, seatOf, sofaOf, tvOf } from "./pieces";
 
 export type SpotKind = "counter" | "till" | "table" | "seat" | "prayer" | "browse" | "desk" | "bed" | "work" | "tap";
 /** `high`: a cupboard up on a wall, that the camera mustn't go into */
@@ -29,14 +30,23 @@ const one = <T>(r: R, l: readonly T[]): T => l[Math.floor(r() * l.length) % l.le
 /** a number out of a colour: what goes with it, without a throw of the dice (every room after it would change) */
 const hue = (c: string): number => { let h = 7; for (const q of c) h = (h * 31 + q.charCodeAt(0)) >>> 0; return h >>> 3; };
 /** a home's (or a shop's) colours */
-export interface Palette { wood: Mat; dark: Mat; cloth: Mat; cloth2: Mat; pillow: Mat; metal: Mat; white: Mat; stone: Mat; curtain: Mat; rug: Mat | null; /** its best room's cloth, a brocade */ silk: Mat; /** how its sofas are made: with rolled arms, or square and low */ rolled: boolean }
+export interface Palette { wood: Mat; dark: Mat; cloth: Mat; cloth2: Mat; pillow: Mat; metal: Mat; white: Mat; stone: Mat; curtain: Mat; rug: Mat | null; /** its best room's cloth, a brocade */ silk: Mat; /** how its sofas are made: with rolled arms, or square and low */ rolled: boolean; /** its metal: gilt, brass, steel */ trim: Mat;
+  /** which make of each it has: here (0 … ) or in pieces.ts */
+  sofa: number; coffee: number; tv: number; bed: number; robe: number; seat: number; kit: number; vanity: number;
+  /** its kitchen's doors; the wall over the worktop */
+  face: Mat; splash: Mat;
+  /** a shop's own colour */
+  accent?: Mat;
+  /** what's on its television */
+  show: number }
 export function palette(r: R): Palette {
   const wood = one(r, ["#8a5a34", "#6b4026", "#b98a58", "#4a2f20", "#a3744a"]), cloth = one(r, ["#8d8378", "#b9a98e", "#5d6b73", "#7a3b34", "#3f5148", "#a58d72", "#c9bba4", "#6f6358"]);
   return {
     rolled: hue(cloth) % 2 === 0, silk: mat(["#7d2630", "#c9b27e", "#2f5560", "#4f6148", "#d8c8a6", "#6d3a52"][hue(cloth + wood) % 6]!, Layer.Weave, 0.3, 0, Pat.Damask),
     wood: mat(wood, Layer.Wood, 0.25), dark: mat("#3a2a20", Layer.Wood, 0.3), cloth: mat(cloth, Layer.Weave), cloth2: mat(one(r, ["#d8ccb6", "#c9b48f", "#9fae9f", "#b7a08c", "#e3dccd"]), Layer.Weave),
     pillow: mat(one(r, ["#b8863a", "#8e2f2a", "#2f5f6d", "#e8dfcc", "#57704f"]), Layer.Weave), metal: mat("#b9bcbf", Layer.Plain, 0.7), white: mat("#efeeea", Layer.Plain, 0.35), stone: mat(one(r, ["#e8e2d6", "#4a4845", "#d8cbb4"]), Layer.Marble, 0.7),
-    curtain: mat(one(r, ["#e3d9c6", "#e9e2d3", "#d8c9ae", "#d3d5cf", "#c9a88a", "#b7a48c", "#a9b0ac"]), Layer.Curtain), rug: null,
+    curtain: mat(one(r, ["#e3d9c6", "#e9e2d3", "#d8c9ae", "#d3d5cf", "#c9a88a", "#b7a48c", "#a9b0ac"]), Layer.Curtain), rug: null, trim: GOLD,
+    sofa: hue(cloth) % 2, coffee: 0, tv: 0, bed: 0, robe: 0, seat: 0, kit: 1, vanity: 0, show: hue(cloth + wood) % 7, face: WHITE, splash: mat("#e9e6de", Layer.WallTile, 0.6),
   };
 }
 const GLASSY = mat("#a9c4cc", Layer.Plain, 0.9), CHROME = mat("#cfd3d6", Layer.Plain, 0.95), BLACK = mat("#17181b", Layer.Plain, 0.5), WHITE = mat("#f1f0ec", Layer.Plain, 0.3), CERAMIC = mat("#fbfaf6", Layer.Plain, 0.85), GOLD = mat("#c9a24a", Layer.Plain, 0.85), STEEL = mat("#9ea3a7", Layer.Plain, 0.6), GREEN = mat("#4f7a3a", Layer.Weave), POT = mat("#a4623f", Layer.Plain, 0.2);
@@ -48,6 +58,15 @@ export function cellUV(k: number): number[] { const x = (k % 4) / 4, y = 1 - (Ma
 /** a picture on an upright face looking +z: its middle at the foot, w × h */
 export function picture(m: Mesher, k: number, x: number, y: number, z: number, w: number, h: number, glow = 0, gloss = 0.2): void {
   m.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], pic(Layer.Pictures, gloss, glow), cellUV(k));
+}
+/** what's on a television: the match, the news, somewhere far off, the sea; nothing */
+export function programme(m: Mesher, k: number, x: number, y: number, z: number, w: number, h: number): void {
+  const at = (x0: number, y0: number, x1: number, y1: number, c: string, d = 0.002): void => m.quad([x + (x0 - 0.5) * w, y + y0 * h, z + d], [x + (x1 - 0.5) * w, y + y0 * h, z + d], [x + (x1 - 0.5) * w, y + y1 * h, z + d], [x + (x0 - 0.5) * w, y + y1 * h, z + d], mat(c, Layer.Plain, 0.4, 0.4));
+  if (k % 7 === 6) { m.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], mat("#0c0d10", Layer.Plain, 0.9)); return; }
+  if (k % 7 === 2) { at(0, 0, 1, 1, "#1c3f78", 0); at(0.08, 0.3, 0.42, 0.86, "#5f93c4"); at(0.6, 0.22, 0.84, 0.56, "#e9e6df"); at(0.66, 0.54, 0.78, 0.8, "#c08e6a"); at(0.645, 0.74, 0.795, 0.86, "#f2f0ea", 0.003); at(0.7, 0.22, 0.74, 0.5, "#8a1f2b", 0.003); at(0, 0, 1, 0.2, "#c22b2b"); at(0.04, 0.05, 0.86, 0.13, "#f4f1ea", 0.004); return; }
+  const cell = [PIC.tv, PIC.desert, 0, PIC.sea, PIC.tv, PIC.tower][k % 7]!;
+  m.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], { ...pic(Layer.Pictures, 0.4, 0.42), pat: k % 7 === 4 ? Pat.Green : Pat.None }, cellUV(cell));
+  if (cell !== PIC.tv) at(0.04, 0.06, 0.4 + (k % 3) * 0.12, 0.13, "#f4f1ea");
 }
 /** a layer once over a w × h piece of itself (a shelf's goods), on an upright face looking +z */
 const goods = (m: Mesher, l: Layer, x: number, y: number, z: number, w: number, h: number, o = 0, v = 0, gloss = 0.15): void => m.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], pic(l, gloss), [o, v, o + w, v, o + w, v + h, o, v + h]);
@@ -63,8 +82,8 @@ function legs(m: Mesher, w: number, d: number, h: number, t: number, z0: number,
  * `best`: the salon's, in brocade, its frame carved and gilt.
  */
 export function sofa(p: Palette, seats: number, r: R, best = false): Item {
-  const w = seats * 0.72 + 0.4, d = 0.92, low = r() < 0.4;
-  return {
+  const w = seats * 0.72 + 0.4, d = 0.92, low = r() < 0.4, own = best ? null : sofaOf(p, seats);
+  return own ?? {
     w, d, h: 0.82, clear: 0.55, solid: [{ x: 0, z: d / 2, w, d, h: 0.62 }],
     spots: Array.from({ length: seats }, (_, k) => ({ kind: "seat" as const, x: (k - (seats - 1) / 2) * 0.72, z: 0.55, yaw: 0 })),
     draw: m => {
@@ -110,7 +129,7 @@ export function jalsa(p: Palette, w: number, sadu: boolean): Item {
 }
 export function armchair(p: Palette, best = false): Item {
   const c = best ? p.silk : p.cloth2;
-  return { w: 0.86, d: 0.86, h: 0.9, clear: 0.4, solid: [{ x: 0, z: 0.43, w: 0.86, d: 0.86, h: 0.6 }], spots: [{ kind: "seat", x: 0, z: 0.5, yaw: 0 }], draw: m => {
+  return (best ? null : chairOf(p)) ?? { w: 0.86, d: 0.86, h: 0.9, clear: 0.4, solid: [{ x: 0, z: 0.43, w: 0.86, d: 0.86, h: 0.6 }], spots: [{ kind: "seat", x: 0, z: 0.5, yaw: 0 }], draw: m => {
     for (const x of [-0.34, 0.34]) for (const z of [0.1, 0.76]) m.cyl(x, 0, z, 0.02, 0.035, 0.14, 6, best ? GOLD : p.dark, false);
     m.box(0, 0.14, 0.43, 0.76, 0.16, 0.76, c, { skip: "t" }); m.box(0, 0.3, 0.05, 0.74, 0.36, 0.04, c);
     for (const s of [-1, 1]) if (best || p.rolled) { m.box(s * 0.35, 0.14, 0.44, 0.13, 0.4, 0.74, c, { skip: "t" }); m.roll(s * 0.35, 0.54, 0.08, 0.83, 0.075, c, 8); if (best) m.roll(s * 0.35, 0.54, 0.83, 0.838, 0.035, GOLD, 8); } else m.puff(s * 0.35, 0.12, 0.43, 0.15, 0.46, 0.84, c, 0.18);
@@ -123,8 +142,9 @@ export const pouffe = (p: Palette): Item => ({ w: 0.56, d: 0.56, h: 0.42, clear:
 /** a lamp on a stand, its shade lit with the room's lamps */
 export const floorLamp = (): Item => ({ w: 0.42, d: 0.42, h: 1.62, lamp: [0, 1.5, 0.21, 0.7], solid: [{ x: 0, z: 0.21, w: 0.28, d: 0.28, h: 1.5 }], draw: m => { m.cyl(0, 0, 0.21, 0.14, 0.13, 0.025, 12, GOLD); m.cyl(0, 0.02, 0.21, 0.012, 0.012, 1.3, 6, GOLD, false); m.cyl(0, 1.3, 0.21, 0.2, 0.14, 0.3, 14, SHADE, false); } });
 /** a chair, drawn facing +z round its own middle */
-export function chairAt(m: Mesher, x: number, z: number, yaw: number, seat: Mat, frame: Mat, padded = true): void {
+export function chairAt(m: Mesher, x: number, z: number, yaw: number, seat: Mat, frame: Mat, padded = true, make = 0): void {
   m.at(x, 0, z, yaw, () => {
+    if (seatOf(m, make, seat, frame)) return;
     for (const a of [-0.19, 0.19]) { m.box(a, 0, 0.18, 0.035, 0.44, 0.035, frame, { skip: "tu" }); m.box(a, 0, -0.19, 0.035, 0.9, 0.035, frame, { skip: "u" }); }
     if (padded) { m.soft(0, 0.42, 0, 0.43, 0.07, 0.42, seat, 0.03); m.box(0, 0.62, -0.19, 0.36, 0.26, 0.03, seat); }
     else { m.box(0, 0.43, 0, 0.42, 0.035, 0.42, seat, { under: true }); m.box(0, 0.62, -0.19, 0.36, 0.22, 0.02, seat); }
@@ -143,15 +163,15 @@ export function table(p: Palette, w: number, d: number, seats: number, top: Mat 
       m.box(0, 0.71, zc, w, 0.045, d, top, { under: true });
       m.box(0, 0.63, zc, w - 0.16, 0.08, d - 0.16, p.dark);
       m.at(0, 0, zc - d / 2, 0, () => legs(m, w - 0.06, d - 0.06, 0.66, 0.07, 0.03, p.dark));
-      for (const [x, z, yaw] of chairs) chairAt(m, x, z, yaw, p.cloth2, p.dark);
-      m.cyl(0, 0.755, zc, 0.09, 0.14, 0.07, 12, GOLD, false); for (const [x, z, c] of [[-0.05, 0.02, "#c23b2c"], [0.05, -0.03, "#d99a2b"], [0.02, 0.06, "#d99a2b"], [0, 0, "#7d9a3f"]] as const) m.ball(x, 0.83 + (x === 0 ? 0.03 : 0), zc + z, 0.042, mat(c, Layer.Plain, 0.4), 6);
+      for (const [x, z, yaw] of chairs) chairAt(m, x, z, yaw, p.cloth2, p.seat === 3 ? p.wood : p.dark, true, p.seat);
+      m.cyl(0, 0.755, zc, 0.09, 0.14, 0.07, 12, GOLD, false); for (const [x, z, c] of [[-0.05, 0.02, "#c23b2c"], [0.05, -0.03, "#d99a2b"], [0.02, 0.06, "#d99a2b"], [0, 0, "#7d9a3f"]] as const) m.ball(x, 0.83 + (x === 0 ? 0.03 : 0), zc + z, 0.042, mat(c, Layer.Plain, 0.4), 5);
       // (a place laid at each chair of a big one)
-      if (seats > 4 && !m.lite) for (const [x, z] of chairs) { const X = Math.max(-w / 2 + 0.2, Math.min(w / 2 - 0.2, x)), Z = Math.max(zc - d / 2 + 0.18, Math.min(zc + d / 2 - 0.18, z)); m.cyl(X, 0.755, Z, 0.1, 0.13, 0.014, 10, CERAMIC); }
+      if (seats > 4 && !m.lite) for (const [x, z] of chairs) { const X = Math.max(-w / 2 + 0.2, Math.min(w / 2 - 0.2, x)), Z = Math.max(zc - d / 2 + 0.18, Math.min(zc + d / 2 - 0.18, z)); m.cyl(X, 0.755, Z, 0.1, 0.13, 0.014, 7, CERAMIC); }
     },
   };
 }
 export function coffeeTable(p: Palette, w = 1.1, d = 0.6): Item {
-  return { w, d, h: 0.42, draw: m => {
+  return coffeeOf(p, w, d) ?? { w, d, h: 0.42, draw: m => {
     const y = 0.39;
     m.box(0, 0.34, d / 2, w, 0.05, d, p.stone, { under: true }); m.at(0, 0, 0, 0, () => legs(m, w - 0.08, d - 0.08, 0.34, 0.032, 0.04, GOLD)); m.box(0, 0.12, d / 2, w - 0.2, 0.025, d - 0.18, p.wood);
     // a tray with the pot and its little cups; dates; the tissues that are on every table
@@ -199,17 +219,23 @@ export function sideTable(p: Palette, lamp = true): Item {
 }
 /** the television, on the wall over its long low cupboard; `panel`: the wall behind it lined with slats of timber, a line of light either side */
 export function tv(p: Palette, w = 1.9, panel = false): Item {
-  return { w, d: 0.42, h: 1.55, clear: 0.5, solid: [{ x: 0, z: 0.21, w, d: 0.42, h: 0.5 }], draw: m => {
+  return tvOf(p, w) ?? { w, d: 0.42, h: 1.55, clear: 0.5, solid: [{ x: 0, z: 0.21, w, d: 0.42, h: 0.5 }], draw: m => {
     m.box(0, 0.14, 0.21, w, 0.34, 0.4, p.wood, { under: true }); m.box(0, 0, 0.18, w - 0.2, 0.14, 0.26, BLACK, { skip: "t" });
     const n = Math.max(2, Math.round(w / 0.65)); for (let k = 0; k < n; k++) m.box((k - (n - 1) / 2) * w / n, 0.16, 0.415, w / n - 0.012, 0.3, 0.012, p.wood);
     const s = Math.min(1.5, w * 0.8), h = s * 0.57;
     if (panel) { m.quad([-w / 2, 0.48, 0.012], [w / 2, 0.48, 0.012], [w / 2, 2.35, 0.012], [-w / 2, 2.35, 0.012], { ...p.wood, pat: Pat.Slats }); for (const q of [-1, 1]) m.box(q * (w / 2 + 0.008), 0.48, 0.012, 0.016, 1.87, 0.02, LIT); }
-    m.box(0, 0.68, 0.06, s, h, 0.04, BLACK); picture(m, PIC.tv, 0, 0.69, 0.082, s - 0.03, h - 0.03, 0.42, 0.4);
+    m.box(0, 0.68, 0.06, s, h, 0.04, BLACK); programme(m, p.show, 0, 0.69, 0.082, s - 0.03, h - 0.03);
     m.box(0, 0.48, 0.26, 0.8, 0.055, 0.09, BLACK); vase(m, -w / 2 + 0.16, 0.48, 0.2, 0.24, p.pillow, false); if (!m.lite) { books(m, w / 2 - 0.2, 0.48, 0.2, 2, p); m.box(w / 2 - 0.45, 0.48, 0.24, 0.17, 0.04, 0.17, BLACK); }
   } };
 }
-export function rugAt(m: Mesher, x: number, z: number, w: number, d: number, yaw: number, layer: Layer = Layer.Rug): void {
-  m.at(x, 0.012, z, yaw, () => m.quad([-w / 2, 0, d / 2], [w / 2, 0, d / 2], [w / 2, 0, -d / 2], [-w / 2, 0, -d / 2], pic(layer), layer === Layer.Rug ? [0, 0, 1, 0, 1, 1, 0, 1] : null));
+/** a carpet on the floor: a patterned one; a plain or a striped one, bound at its edge */
+export function rugAt(m: Mesher, x: number, z: number, w: number, d: number, yaw: number, of: Layer | Mat = Layer.Rug, disc = false, edge: Mat = p0): void {
+  const c = typeof of === "number" ? pic(of) : of, flat = c.layer !== Layer.Rug && c.layer !== Layer.Sadu, e = flat ? 0.09 : 0;
+  m.at(x, 0.012, z, yaw, () => {
+    if (disc) { const n = m.lite ? 16 : 28; for (const [r, y, t] of flat ? [[w / 2, 0, edge], [w / 2 - e, 0.003, c]] as const : [[w / 2, 0, c]] as const) for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, b = (k + 1) / n * Math.PI * 2; m.quad([0, y, 0], [Math.cos(b) * r, y, Math.sin(b) * r], [Math.cos(a) * r, y, Math.sin(a) * r], [0, y, 0], t, t.layer === Layer.Rug ? [0.5, 0.5, 0.5 + Math.cos(b) * 0.5, 0.5 + Math.sin(b) * 0.5, 0.5 + Math.cos(a) * 0.5, 0.5 + Math.sin(a) * 0.5, 0.5, 0.5] : null); } return; }
+    const q = (W: number, D: number, y: number, t: Mat): void => m.quad([-W / 2, y, D / 2], [W / 2, y, D / 2], [W / 2, y, -D / 2], [-W / 2, y, -D / 2], t, t.layer === Layer.Rug ? [0, 0, 1, 0, 1, 1, 0, 1] : null);
+    if (flat && w > 1) { q(w, d, 0, edge); q(w - 2 * e, d - 2 * e, 0.003, c); } else q(w, d, 0, c);
+  });
 }
 /** a plant in a pot: a palm's long leaves arching over */
 export function plant(r: R, h = 1.2): Item {
@@ -247,14 +273,16 @@ export function shoeRack(p: Palette, w = 1.2): Item {
 
 /** a run of kitchen units: cupboards, a worktop, a sink, a hob and its hood, cupboards over */
 export function kitchen(p: Palette, w: number, r: R): Item {
-  const face = one(r, [mat("#f0eee8", Layer.Plain, 0.45), mat("#cfc4ae", Layer.Wood, 0.3), mat("#6d7a78", Layer.Plain, 0.4), p.wood]), hob = w > 2.4 ? w * 0.22 : 9, sink = -w * 0.2;
+  const own = kitchenOf(p, w);
+  if (own) return own;
+  const face = r() < 0.3 ? p.wood : p.face, hob = w > 2.4 ? w * 0.22 : 9, sink = -w * 0.2;
   return {
     w, d: 0.62, h: 2.2, clear: 0.7, solid: [{ x: 0, z: 0.31, w, d: 0.62, h: 0.92 }, { x: 0, z: 0.17, w, d: 0.34, y0: 1.48, h: 0.72, high: true }], spots: [{ kind: "work", x: sink, z: 1.0, yaw: Math.PI }],
     draw: m => {
       m.box(0, 0, 0.29, w, 0.1, 0.52, BLACK); m.box(0, 0.1, 0.3, w, 0.76, 0.58, face); m.box(0, 0.86, 0.31, w + 0.01, 0.04, 0.63, p.stone);
       const n = Math.max(2, Math.round(w / 0.6));
       for (let k = 0; k < n; k++) { const x = (k - (n - 1) / 2) * w / n; m.quad([x - w / n / 2 + 0.008, 0.11, 0.5925], [x - w / n / 2 + 0.016, 0.11, 0.5925], [x - w / n / 2 + 0.016, 0.85, 0.5925], [x - w / n / 2 + 0.008, 0.85, 0.5925], BLACK); m.box(x, 0.74, 0.6, 0.16, 0.018, 0.02, CHROME); }
-      m.quad([-w / 2, 0.9, 0.005], [w / 2, 0.9, 0.005], [w / 2, 1.45, 0.005], [-w / 2, 1.45, 0.005], mat("#e9e6de", Layer.WallTile, 0.6));
+      m.quad([-w / 2, 0.9, 0.005], [w / 2, 0.9, 0.005], [w / 2, 1.45, 0.005], [-w / 2, 1.45, 0.005], p.splash);
       m.box(sink, 0.885, 0.32, 0.6, 0.02, 0.42, CHROME); m.quad([sink - 0.26, 0.9065, 0.49], [sink + 0.26, 0.9065, 0.49], [sink + 0.26, 0.9065, 0.15], [sink - 0.26, 0.9065, 0.15], mat("#5d6265", Layer.Plain, 0.8));
       m.bar([sink, 0.9, 0.08], [sink, 1.18, 0.08], 0.025, CHROME); m.bar([sink, 1.18, 0.08], [sink, 1.16, 0.26], 0.022, CHROME);
       if (hob < 5) { m.box(hob, 0.9, 0.31, 0.6, 0.012, 0.5, BLACK); for (const a of [-0.15, 0.15]) for (const b of [0.2, 0.43]) m.cyl(hob + a, 0.912, b, 0.075, 0.075, 0.012, 8, STEEL); m.box(hob, 0.16, 0.6, 0.58, 0.56, 0.012, BLACK); m.box(hob, 1.55, 0.22, 0.6, 0.08, 0.44, CHROME); m.box(hob, 1.63, 0.12, 0.24, 0.6, 0.22, CHROME); m.cyl(hob - 0.15, 0.925, 0.2, 0.1, 0.1, 0.13, 10, CHROME); }
@@ -273,12 +301,14 @@ export const fridge = (steel: boolean): Item => ({ w: 0.8, d: 0.72, h: 1.85, cle
 export const washer = (): Item => ({ w: 0.62, d: 0.6, h: 0.86, clear: 0.6, draw: m => { m.box(0, 0, 0.3, 0.6, 0.86, 0.58, WHITE); picture(m, PIC.washer, 0, 0.0, 0.5925, 0.58, 0.86, 0, 0.4); } });
 export const toilet = (): Item => ({ w: 0.42, d: 0.7, h: 0.82, clear: 0.5, draw: m => { m.box(0, 0.38, 0.1, 0.38, 0.42, 0.18, CERAMIC); m.cyl(0, 0, 0.4, 0.13, 0.19, 0.38, 10, CERAMIC, false); m.cyl(0, 0.38, 0.42, 0.2, 0.2, 0.05, 12, CERAMIC); m.disc(0, 0.436, 0.42, 0, 3, CERAMIC); m.box(0, 0.79, 0.1, 0.4, 0.03, 0.2, CERAMIC); m.bar([0.3, 0.55, 0.03], [0.3, 0.75, 0.05], 0.03, CHROME); m.box(0, 0.822, 0.1, 0.1, 0.008, 0.05, CHROME); m.roll(-0.3, 0.68, 0.01, 0.11, 0.05, PAPER, 8); } });
 export function basin(p: Palette, w = 0.9): Item {
-  return { w, d: 0.5, h: 2, clear: 0.6, solid: [{ x: 0, z: 0.25, w, d: 0.5, h: 0.86 }], spots: [{ kind: "tap", x: 0, z: 0.85, yaw: Math.PI }], draw: m => { m.box(0, 0.25, 0.24, w, 0.52, 0.46, p.wood); m.box(0, 0.77, 0.25, w + 0.02, 0.06, 0.5, p.stone); m.cyl(0, 0.83, 0.26, 0.13, 0.2, 0.1, 12, CERAMIC, false); m.disc(0, 0.85, 0.26, 0, 3, CERAMIC); m.quad([-0.17, 0.89, 0.4], [0.17, 0.89, 0.4], [0.17, 0.89, 0.12], [-0.17, 0.89, 0.12], mat("#dfe6e8", Layer.Plain, 0.9)); m.bar([0, 0.83, 0.05], [0, 1.0, 0.05], 0.025, CHROME); m.bar([0, 1.0, 0.05], [0, 0.98, 0.18], 0.02, CHROME); m.box(0, 1.1, 0.012, w * 0.86, 0.86, 0.02, CHROME); m.quad([-w * 0.41, 1.12, 0.024], [w * 0.41, 1.12, 0.024], [w * 0.41, 1.94, 0.024], [-w * 0.41, 1.94, 0.024], mat("#b9c8ce", Layer.Plain, 1)); m.box(0, 1.98, 0.05, w * 0.6, 0.05, 0.07, LIT); for (const [x, h, c] of [[-w * 0.42, 0.14, p.pillow], [-w * 0.42 + 0.07, 0.1, GLASSY], [w * 0.4, 0.09, CERAMIC]] as const) m.cyl(x, 0.83, 0.12, 0.026, 0.024, h, 8, c); m.box(0, 0.32, 0.476, w * 0.6, 0.02, 0.012, CHROME); m.box(w * 0.1, 0.34, 0.484, 0.3, 0.32, 0.014, p.cloth2); } };
+  return basinOf(p, w) ?? { w, d: 0.5, h: 2, clear: 0.6, solid: [{ x: 0, z: 0.25, w, d: 0.5, h: 0.86 }], spots: [{ kind: "tap", x: 0, z: 0.85, yaw: Math.PI }], draw: m => { m.box(0, 0.25, 0.24, w, 0.52, 0.46, p.wood); m.box(0, 0.77, 0.25, w + 0.02, 0.06, 0.5, p.stone); m.cyl(0, 0.83, 0.26, 0.13, 0.2, 0.1, 12, CERAMIC, false); m.disc(0, 0.85, 0.26, 0, 3, CERAMIC); m.quad([-0.17, 0.89, 0.4], [0.17, 0.89, 0.4], [0.17, 0.89, 0.12], [-0.17, 0.89, 0.12], mat("#dfe6e8", Layer.Plain, 0.9)); m.bar([0, 0.83, 0.05], [0, 1.0, 0.05], 0.025, CHROME); m.bar([0, 1.0, 0.05], [0, 0.98, 0.18], 0.02, CHROME); m.box(0, 1.1, 0.012, w * 0.86, 0.86, 0.02, CHROME); m.quad([-w * 0.41, 1.12, 0.024], [w * 0.41, 1.12, 0.024], [w * 0.41, 1.94, 0.024], [-w * 0.41, 1.94, 0.024], mat("#b9c8ce", Layer.Plain, 1)); m.box(0, 1.98, 0.05, w * 0.6, 0.05, 0.07, LIT); for (const [x, h, c] of [[-w * 0.42, 0.14, p.pillow], [-w * 0.42 + 0.07, 0.1, GLASSY], [w * 0.4, 0.09, CERAMIC]] as const) m.cyl(x, 0.83, 0.12, 0.026, 0.024, h, 8, c); m.box(0, 0.32, 0.476, w * 0.6, 0.02, 0.012, CHROME); m.box(w * 0.1, 0.34, 0.484, 0.3, 0.32, 0.014, p.cloth2); } };
 }
 export const shower = (): Item => ({ w: 0.95, d: 0.95, h: 2.1, solid: [{ x: 0.46, z: 0.47, w: 0.03, d: 0.9, h: 2 }], draw: m => { m.box(0, 0, 0.47, 0.94, 0.07, 0.94, CERAMIC); m.quad([-0.47, 0.07, 0.006], [0.47, 0.07, 0.006], [0.47, 2.1, 0.006], [-0.47, 2.1, 0.006], mat("#9fb4b6", Layer.SmallTile, 0.5)); m.bar([0, 1.0, 0.05], [0, 2.02, 0.05], 0.025, CHROME); m.bar([0, 2.02, 0.05], [0, 2.02, 0.32], 0.022, CHROME); m.cyl(0, 1.98, 0.32, 0.09, 0.03, 0.04, 10, CHROME); m.box(0.465, 0.07, 0.47, 0.012, 1.9, 0.92, GLASSY); m.box(0.465, 1.96, 0.47, 0.03, 0.03, 0.94, CHROME); m.box(-0.3, 1.1, 0.06, 0.26, 0.015, 0.1, CHROME, { under: true }); for (const [x, c] of [[-0.37, "#2f6f8f"], [-0.3, "#e6dccb"], [-0.23, "#8e4a5a"]] as const) m.cyl(x, 1.115, 0.06, 0.028, 0.026, 0.17, 7, mat(c, Layer.Plain, 0.5)); m.cyl(0, 0.071, 0.47, 0.05, 0.05, 0.002, 10, CHROME); } });
 export const bath = (): Item => ({ w: 1.65, d: 0.76, h: 0.58, clear: 0.6, draw: m => { m.box(0, 0, 0.38, 1.65, 0.56, 0.76, CERAMIC, { skip: "t" }); m.quad([-0.82, 0.56, 0.76], [0.82, 0.56, 0.76], [0.72, 0.56, 0.66], [-0.72, 0.56, 0.66], CERAMIC); m.quad([0.82, 0.56, 0], [-0.82, 0.56, 0], [-0.72, 0.56, 0.1], [0.72, 0.56, 0.1], CERAMIC); m.quad([0.82, 0.56, 0.76], [0.82, 0.56, 0], [0.72, 0.56, 0.1], [0.72, 0.56, 0.66], CERAMIC); m.quad([-0.82, 0.56, 0], [-0.82, 0.56, 0.76], [-0.72, 0.56, 0.66], [-0.72, 0.56, 0.1], CERAMIC); m.quad([-0.72, 0.42, 0.66], [0.72, 0.42, 0.66], [0.72, 0.42, 0.1], [-0.72, 0.42, 0.1], mat("#cfe3e8", Layer.Plain, 0.95)); m.bar([0.74, 0.56, 0.38], [0.74, 0.78, 0.38], 0.03, CHROME); m.bar([0.74, 0.78, 0.38], [0.56, 0.74, 0.38], 0.025, CHROME); } });
 
 export function bed(p: Palette, w: number, r: R): Item {
+  const own = bedOf(p, w, r);
+  if (own) return own;
   const d = 2.12, cover = one(r, [p.cloth2, p.pillow, mat("#e9e4da", Layer.Weave), mat("#8c9aa0", Layer.Weave)]);
   return {
     w, d, h: 1.32, clear: 0.5, solid: [{ x: 0, z: d / 2, w, d, h: 0.55 }], spots: [{ kind: "bed", x: 0, z: 1.1, yaw: 0 }],
@@ -294,7 +324,7 @@ export function bed(p: Palette, w: number, r: R): Item {
 }
 export function wardrobe(p: Palette, w: number, r: R): Item {
   const a = one(r, [p.wood, WHITE, p.wood]), n = Math.max(2, Math.round(w / 0.55)), mirror = r() < 0.5;
-  return { w, d: 0.6, h: 2.25, clear: 0.6, draw: m => { m.box(0, 0, 0.29, w, 2.25, 0.58, a); for (let k = 0; k < n; k++) { const x = (k - (n - 1) / 2) * w / n; if (mirror && k === Math.floor(n / 2)) m.quad([x - w / n / 2 + 0.03, 0.12, 0.584], [x + w / n / 2 - 0.03, 0.12, 0.584], [x + w / n / 2 - 0.03, 2.18, 0.584], [x - w / n / 2 + 0.03, 2.18, 0.584], mat("#b9c8ce", Layer.Plain, 1)); m.quad([x - w / n / 2 + 0.002, 0.08, 0.583], [x - w / n / 2 + 0.01, 0.08, 0.583], [x - w / n / 2 + 0.01, 2.22, 0.583], [x - w / n / 2 + 0.002, 2.22, 0.583], BLACK); m.box(x + (k % 2 ? -1 : 1) * (w / n / 2 - 0.05), 1.0, 0.59, 0.018, 0.22, 0.02, CHROME); } } };
+  return robeOf(p, w) ?? { w, d: 0.6, h: 2.25, clear: 0.6, draw: m => { m.box(0, 0, 0.29, w, 2.25, 0.58, a); for (let k = 0; k < n; k++) { const x = (k - (n - 1) / 2) * w / n; if (mirror && k === Math.floor(n / 2)) m.quad([x - w / n / 2 + 0.03, 0.12, 0.584], [x + w / n / 2 - 0.03, 0.12, 0.584], [x + w / n / 2 - 0.03, 2.18, 0.584], [x - w / n / 2 + 0.03, 2.18, 0.584], mat("#b9c8ce", Layer.Plain, 1)); m.quad([x - w / n / 2 + 0.002, 0.08, 0.583], [x - w / n / 2 + 0.01, 0.08, 0.583], [x - w / n / 2 + 0.01, 2.22, 0.583], [x - w / n / 2 + 0.002, 2.22, 0.583], BLACK); m.box(x + (k % 2 ? -1 : 1) * (w / n / 2 - 0.05), 1.0, 0.59, 0.018, 0.22, 0.02, CHROME); } } };
 }
 export function desk(p: Palette, w = 1.3): Item {
   return { w, d: 1.25, h: 1.2, solid: [{ x: 0, z: 0.32, w, d: 0.62, h: 0.75 }, { x: 0, z: 0.85, w: 0.45, d: 0.45, h: 0.9 }], spots: [{ kind: "desk", x: 0, z: 0.85, yaw: Math.PI }], draw: m => { m.box(0, 0.71, 0.31, w, 0.035, 0.62, p.wood, { under: true }); m.box(-w / 2 + 0.2, 0, 0.31, 0.38, 0.71, 0.56, p.wood); m.box(w / 2 - 0.02, 0, 0.31, 0.03, 0.71, 0.56, p.wood); m.box(0.12, 0.745, 0.2, 0.2, 0.02, 0.16, BLACK); m.box(0.12, 0.76, 0.17, 0.04, 0.12, 0.03, BLACK); m.box(0.12, 0.85, 0.16, 0.56, 0.34, 0.03, BLACK); picture(m, PIC.screen, 0.12, 0.865, 0.178, 0.53, 0.31, 0.32, 0.3); m.box(0.12, 0.745, 0.46, 0.42, 0.015, 0.14, BLACK); m.cyl(-w / 2 + 0.16, 0.745, 0.18, 0.07, 0.07, 0.015, 10, BLACK); m.bar([-w / 2 + 0.16, 0.75, 0.18], [-w / 2 + 0.22, 1.1, 0.14], 0.015, STEEL); m.bar([-w / 2 + 0.22, 1.1, 0.14], [-w / 2 + 0.36, 1.12, 0.3], 0.03, STEEL); if (!m.lite) { m.at(-w / 2 + 0.3, 0.745, 0.42, 0.2, () => m.box(0, 0, 0, 0.21, 0.012, 0.29, PAPER)); m.cyl(w / 2 - 0.1, 0.745, 0.2, 0.035, 0.035, 0.09, 8, p.pillow); books(m, w / 2 - 0.16, 0.745, 0.42, 3, p); } officeChair(m, 0, 0.85, Math.PI); } };
@@ -305,7 +335,7 @@ export function officeChair(m: Mesher, x: number, z: number, yaw: number): void 
 export function bookcase(p: Palette, w = 1.2, h = 2.0, l: Layer = Layer.Books, kept = true): Item {
   return { w, d: 0.34, h, clear: 0.5, draw: m => { m.box(0, 0, 0.17, w, h, 0.34, p.wood, { skip: "f" }); m.quad([-w / 2, 0, 0.34], [w / 2, 0, 0.34], [w / 2, 0.08, 0.34], [-w / 2, 0.08, 0.34], p.wood); m.quad([-w / 2, h - 0.04, 0.34], [w / 2, h - 0.04, 0.34], [w / 2, h, 0.34], [-w / 2, h, 0.34], p.wood); for (const s of [-1, 1]) m.box(s * (w / 2 - 0.015), 0, 0.3, 0.03, h, 0.08, p.wood); goods(m, l, 0, 0.08, 0.27, w - 0.06, h - 0.12, w * 3.1); if (kept && l === Layer.Books && !m.lite) { m.box(0, h, 0.17, w + 0.04, 0.03, 0.37, p.wood); if (h < 1.7) { vase(m, -w / 4, h + 0.03, 0.17, 0.26, p.pillow); books(m, w / 4, h + 0.03, 0.17, 4, p); } } } };
 }
-export function cabinet(p: Palette, w = 1.6, h = 0.9): Item { return { w, d: 0.45, h, clear: 0.4, draw: m => { m.box(0, 0.06, 0.22, w, h - 0.1, 0.43, p.wood); m.box(0, h - 0.04, 0.22, w + 0.03, 0.04, 0.46, p.stone); const n = Math.round(w / 0.5); for (let k = 0; k < n; k++) m.box((k - (n - 1) / 2) * w / n, 0.12, 0.44, w / n - 0.04, h - 0.2, 0.012, p.dark); if (h < 1.3) { m.cyl(w / 2 - 0.35, h, 0.22, 0.17, 0.18, 0.015, 14, GOLD); dallah(m, w / 2 - 0.38, h + 0.015, 0.22); for (const z of [0.15, 0.28]) m.cyl(w / 2 - 0.27, h + 0.015, z, 0.02, 0.03, 0.042, 7, CERAMIC); vase(m, -w / 2 + 0.28, h, 0.22, 0.3, p.pillow); mabkhara(m, 0, h, 0.24); } for (let k = 0; k < n; k++) m.box((k - (n - 1) / 2) * w / n + (k % 2 ? -1 : 1) * (w / n / 2 - 0.06), h * 0.45, 0.452, 0.016, 0.14, 0.014, GOLD); } }; }
+export function cabinet(p: Palette, w = 1.6, h = 0.9): Item { return { w, d: 0.45, h, clear: 0.4, draw: m => { m.box(0, 0.06, 0.22, w, h - 0.1, 0.43, p.wood, { skip: "tb" }); m.box(0, h - 0.04, 0.22, w + 0.03, 0.04, 0.46, p.stone, { skip: "b" }); const n = Math.round(w / 0.5); for (let k = 0; k < n; k++) m.box((k - (n - 1) / 2) * w / n, 0.12, 0.44, w / n - 0.04, h - 0.2, 0.012, p.dark, { skip: "b" }); if (h < 1.3) { m.cyl(w / 2 - 0.35, h, 0.22, 0.17, 0.18, 0.015, 10, GOLD); dallah(m, w / 2 - 0.38, h + 0.015, 0.22); for (const z of [0.15, 0.28]) m.cyl(w / 2 - 0.27, h + 0.015, z, 0.02, 0.03, 0.042, 7, CERAMIC); vase(m, -w / 2 + 0.28, h, 0.22, 0.3, p.pillow); mabkhara(m, 0, h, 0.24); } for (let k = 0; k < n; k++) m.box((k - (n - 1) / 2) * w / n + (k % 2 ? -1 : 1) * (w / n / 2 - 0.06), h * 0.45, 0.452, 0.016, 0.14, 0.014, GOLD, { skip: "b" }); } }; }
 export function boxes(r: R, w = 1.4): Item { const l: [number, number, number, number, number, number][] = []; for (let k = 0; k < 6; k++) { const s = 0.3 + r() * 0.22; l.push([(r() - 0.5) * (w - s), k > 3 ? 0.4 : 0, 0.05 + s / 2 + r() * 0.1, s, 0.3 + r() * 0.16, (r() - 0.5) * 0.3]); } return { w, d: 0.7, h: 0.8, draw: m => { for (const [x, y, z, s, h, a] of l) m.at(x, y, z, a, () => m.box(0, 0, 0, s, h, s, mat("#b98f5e", Layer.Plain))); } }; }
 
 // ---- shops -----------------------------------------------------------------------------------------------
@@ -350,7 +380,7 @@ export function stool(m: Mesher, x: number, z: number, p: Palette): void { m.cyl
 export function cafeTable(p: Palette, seats: number, r: R): Item {
   const a0 = r() * 0.6, ch: [number, number, number][] = [];
   for (let k = 0; k < seats; k++) { const a = a0 + k * Math.PI * 2 / seats; ch.push([Math.cos(a) * 0.62, 0.85 + Math.sin(a) * 0.62, Math.atan2(-Math.cos(a), -Math.sin(a))]); }
-  return { w: 1.7, d: 1.7, h: 0.76, solid: [{ x: 0, z: 0.85, w: 0.56, d: 0.56, h: 0.76 }, ...ch.map(([x, z]) => ({ x, z, w: 0.36, d: 0.36, h: 0.5 }))], spots: ch.map(([x, z, yaw]) => ({ kind: "table" as const, x, z, yaw })), draw: m => { m.cyl(0, 0, 0.85, 0.22, 0.2, 0.03, 12, BLACK); m.cyl(0, 0.03, 0.85, 0.03, 0.03, 0.68, 7, BLACK, false); m.cyl(0, 0.71, 0.85, 0.36, 0.36, 0.035, 16, p.stone); m.disc(0, 0.71, 0.85, 0.36, 16, p.stone); for (const [x, z, yaw] of ch) chairAt(m, x, z, yaw, p.cloth, p.dark, false); m.cyl(0.1, 0.745, 0.9, 0.03, 0.04, 0.07, 8, CERAMIC); m.cyl(0, 0.745, 0.8, 0.03, 0.03, 0.1, 6, p.pillow); } };
+  return { w: 1.7, d: 1.7, h: 0.76, solid: [{ x: 0, z: 0.85, w: 0.56, d: 0.56, h: 0.76 }, ...ch.map(([x, z]) => ({ x, z, w: 0.36, d: 0.36, h: 0.5 }))], spots: ch.map(([x, z, yaw]) => ({ kind: "table" as const, x, z, yaw })), draw: m => { m.cyl(0, 0, 0.85, 0.22, 0.2, 0.03, 12, BLACK); m.cyl(0, 0.03, 0.85, 0.03, 0.03, 0.68, 7, BLACK, false); m.cyl(0, 0.71, 0.85, 0.36, 0.36, 0.035, 16, p.stone); m.disc(0, 0.71, 0.85, 0.36, 16, p.stone); for (const [x, z, yaw] of ch) chairAt(m, x, z, yaw, p.cloth, p.seat % 2 ? p.wood : p.dark, false, p.seat); m.cyl(0.1, 0.745, 0.9, 0.03, 0.04, 0.07, 8, CERAMIC); m.cyl(0, 0.745, 0.8, 0.03, 0.03, 0.1, 6, p.pillow); } };
 }
 export const clothesRail = (r: R, w = 1.6): Item => { const o = r() * 4; return { w, d: 0.7, h: 1.6, spots: [{ kind: "browse", x: 0, z: 1.15, yaw: Math.PI }], draw: m => { for (const s of [-1, 1]) { m.bar([s * w / 2, 0.02, 0.1], [s * w / 2, 0.02, 0.6], 0.04, CHROME); m.bar([s * w / 2, 0, 0.35], [s * w / 2, 1.52, 0.35], 0.03, CHROME); } m.bar([-w / 2, 1.52, 0.35], [w / 2, 1.52, 0.35], 0.03, CHROME); for (const [z, a] of [[0.5, 0], [0.2, Math.PI]] as const) m.at(0, 0, z, a, () => goods(m, Layer.Clothes, 0, 0.22, 0, w - 0.1, 1.32, o, 0.25)); for (const s of [-1, 1]) m.at(s * (w / 2 - 0.06), 0, 0.35, s * Math.PI / 2, () => goods(m, Layer.Clothes, 0, 0.22, 0, 0.3, 1.32, o + 0.3, 0.25)); } }; };
 export const clothesWall = (r: R, w: number): Item => { const o = r() * 4; return { w, d: 0.5, h: 2.2, clear: 0.7, spots: [{ kind: "browse", x: 0, z: 1.0, yaw: Math.PI }], draw: m => { m.box(0, 0, 0.25, w, 2.2, 0.5, mat("#cbbfae", Layer.Wood, 0.2), { skip: "f" }); goods(m, Layer.Clothes, 0, 0.35, 0.3, w - 0.06, 1.55, o, 0.05); m.box(0, 0.02, 0.25, w - 0.04, 0.3, 0.48, mat("#b8a58c", Layer.Wood, 0.2)); m.box(0, 1.92, 0.25, w - 0.04, 0.03, 0.48, mat("#b8a58c", Layer.Wood), { under: true }); for (let k = 0; k < Math.floor(w / 0.4); k++) m.soft(-w / 2 + 0.25 + k * 0.4, 1.95, 0.25, 0.32, 0.14, 0.3, [WHITE, BLACK, mat("#8c9aa6", Layer.Weave), mat("#b9a27c", Layer.Weave)][(k + Math.floor(o * 3)) % 4]!, 0.03); } }; };
@@ -457,7 +487,7 @@ export const carLift = (r: R): Item => {
 // ---- mosques ---------------------------------------------------------------------------------------------
 
 /** the mihrab: a niche in a tiled, arched surround, on the wall or on a pier of its own `pier` deep */
-export const mihrab = (h: number, col: Mat, pier = 0): Item => { const w = 3.0, H = Math.min(3.6, h - 0.5); return { w, d: pier + 0.4, h: H, solid: [{ x: 0, z: pier / 2 + 0.1, w, d: pier + 0.2, h: H }], draw: m0 => { if (pier) m0.box(0, 0, pier / 2, w + 0.12, H + 0.16, pier, col); m0.at(0, 0, pier, 0, () => { const m = m0; const tile = mat("#e9e2d0", Layer.SmallTile, 0.5), n = 10, R = 0.75, y0 = H - 1.35; m.box(0, 0, 0.09, w, H, 0.18, col); m.box(0, H, 0.12, w + 0.2, 0.16, 0.28, GOLD, { under: true }); for (const s of [-1, 1]) { m.cyl(s * 1.02, 0, 0.27, 0.11, 0.1, y0, 10, mat("#f3efe6", Layer.Marble, 0.7), false); m.box(s * 1.02, y0, 0.27, 0.28, 0.12, 0.28, GOLD, { under: true }); } for (let k = 0; k < n; k++) { const a0 = k / n * Math.PI, a1 = (k + 1) / n * Math.PI, p = (a: number, r: number): number[] => [Math.cos(a) * r, y0 + 0.12 + Math.sin(a) * r * 1.05, 0.2]; m.quad(p(a0, R + 0.35), p(a1, R + 0.35), p(a1, R), p(a0, R), tile); m.quad([0, y0 + 0.12, 0.186], [p(a0, R)[0]!, p(a0, R)[1]!, 0.186], [p(a1, R)[0]!, p(a1, R)[1]!, 0.186], [0, y0 + 0.12, 0.186], mat("#1f5a4a", Layer.SmallTile, 0.5)); } m.quad([-R, 0, 0.186], [R, 0, 0.186], [R, y0 + 0.12, 0.186], [-R, y0 + 0.12, 0.186], mat("#1f5a4a", Layer.SmallTile, 0.5)); m.quad([-0.5, H - 0.42, 0.184], [0.5, H - 0.42, 0.184], [0.5, H - 0.1, 0.184], [-0.5, H - 0.1, 0.184], GOLD); }); } }; };
+export const mihrab = (h: number, col: Mat, pier = 0, inner: Mat = mat("#1f5a4a", Layer.SmallTile, 0.5)): Item => { const w = 3.0, H = Math.min(3.6, h - 0.5); return { w, d: pier + 0.4, h: H, solid: [{ x: 0, z: pier / 2 + 0.1, w, d: pier + 0.2, h: H }], draw: m0 => { if (pier) m0.box(0, 0, pier / 2, w + 0.12, H + 0.16, pier, col); m0.at(0, 0, pier, 0, () => { const m = m0; const tile = mat("#e9e2d0", Layer.SmallTile, 0.5), n = 10, R = 0.75, y0 = H - 1.35; m.box(0, 0, 0.09, w, H, 0.18, col); m.box(0, H, 0.12, w + 0.2, 0.16, 0.28, GOLD, { under: true }); for (const s of [-1, 1]) { m.cyl(s * 1.02, 0, 0.27, 0.11, 0.1, y0, 10, mat("#f3efe6", Layer.Marble, 0.7), false); m.box(s * 1.02, y0, 0.27, 0.28, 0.12, 0.28, GOLD, { under: true }); } for (let k = 0; k < n; k++) { const a0 = k / n * Math.PI, a1 = (k + 1) / n * Math.PI, p = (a: number, r: number): number[] => [Math.cos(a) * r, y0 + 0.12 + Math.sin(a) * r * 1.05, 0.2]; m.quad(p(a0, R + 0.35), p(a1, R + 0.35), p(a1, R), p(a0, R), tile); m.quad([0, y0 + 0.12, 0.186], [p(a0, R)[0]!, p(a0, R)[1]!, 0.186], [p(a1, R)[0]!, p(a1, R)[1]!, 0.186], [0, y0 + 0.12, 0.186], inner); } m.quad([-R, 0, 0.186], [R, 0, 0.186], [R, y0 + 0.12, 0.186], [-R, y0 + 0.12, 0.186], inner); m.quad([-0.5, H - 0.42, 0.184], [0.5, H - 0.42, 0.184], [0.5, H - 0.1, 0.184], [-0.5, H - 0.1, 0.184], GOLD); }); } }; };
 /** the minbar: steps up to a seat under a small canopy, along the qibla wall */
 export const minbar = (p: Palette): Item => ({ w: 1.0, d: 3.2, h: 3.0, solid: [{ x: 0, z: 0.55, w: 1.0, d: 1.1, h: 1.35 }, { x: 0, z: 2.0, w: 1.0, d: 1.9, h: 0.75 }], draw: m => { m.box(0, 0, 0.5, 0.95, 1.25, 1.0, p.wood); for (let k = 0; k < 5; k++) m.box(0, 0, 1.2 + k * 0.38, 0.86, 1.05 - k * 0.21, 0.38, p.wood, { top: mat("#8e2f2a", Layer.Weave) }); for (const s of [-1, 1]) { m.bar([s * 0.45, 2.1, 1.0], [s * 0.45, 0.95, 3.05], 0.06, p.dark); m.box(s * 0.45, 0, 3.08, 0.08, 1.1, 0.08, p.dark); for (const z of [0.08, 0.95]) m.box(s * 0.43, 1.25, z, 0.07, 1.35, 0.07, p.dark); m.quad(s > 0 ? [0.45, 0.2, 3.0] : [-0.45, 1.25, 1.0], s > 0 ? [0.45, 1.25, 1.0] : [-0.45, 0.2, 3.0], s > 0 ? [0.45, 2.05, 1.0] : [-0.45, 0.92, 3.0], s > 0 ? [0.45, 0.92, 3.0] : [-0.45, 2.05, 1.0], mat("#8a6a45", Layer.Screen)); } m.box(0, 2.6, 0.51, 1.0, 0.1, 1.0, p.dark, { under: true }); m.cyl(0, 2.7, 0.51, 0.42, 0.02, 0.6, 8, p.wood); m.soft(0, 1.25, 0.3, 0.7, 0.12, 0.45, mat("#2f5f4a", Layer.Weave)); } });
 /** ablution: a run of taps over a trough, a stone seat before each */

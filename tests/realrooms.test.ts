@@ -11,7 +11,7 @@ import { TILE } from "../src/world/real/geo";
 import { buildShell, buildStorey, shapeOf } from "../src/world/real/interiors/build";
 import { Doors } from "../src/world/real/interiors/doors";
 import { RealInteriors } from "../src/world/real/interiors/RealInteriors";
-import { furnish, homeOf, type Furnished, type Shape } from "../src/world/real/interiors/furnish";
+import { furnish, homeFor, type Furnished, type Shape } from "../src/world/real/interiors/furnish";
 import { layoutStorey, THROUGH, type Room } from "../src/world/real/interiors/layout";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
 import { env, planned, WalkWorld } from "./helpers/rooms";
@@ -25,7 +25,7 @@ import { env, planned, WalkWorld } from "./helpers/rooms";
 function* rooms(p: Plan, s: number): Generator<{ r: Room; sh: Shape; f: Furnished }> {
   const st = layoutStorey(p, s);
   if (!st) return;
-  for (const r of st.rooms) if (r.kind !== "void" && r.kind !== "lift") { const sh = shapeOf(st, r, p.seed); yield { r, sh, f: furnish(p, st, r, sh, homeOf(p.b.seed + r.unit * 7717), false) }; }
+  for (const r of st.rooms) if (r.kind !== "void" && r.kind !== "lift") { const sh = shapeOf(st, r, p.seed); yield { r, sh, f: furnish(p, st, r, sh, homeFor(p, r.unit, s), false) }; }
 }
 /** a way in a building's frame, in the world's (x east, z south) */
 const turned = (p: Plan, [x, z]: P2): P2 => { const [a, b] = fromFrame(p.frame, x, z), [c, d] = fromFrame(p.frame, 0, 0); return [a - c, b - d]; };
@@ -126,11 +126,11 @@ describe("homes", () => {
     let n = 0;
     planned(9, 6).local.forEach(({ plan: p }, k) => {
       if (k % 25 || !p?.enter || p.kind !== "villa") return;
-      const has = [...rooms(p, 0)].some(q => q.r.kind === "kitchen" && q.f.placed.some(e => e.item.solid?.some(b => b.high)));
-      if (!has) return;
+      const high = [...rooms(p, 0)].filter(q => q.r.kind === "kitchen").flatMap(q => q.f.placed.flatMap(e => e.item.solid?.filter(b => b.high) ?? []))[0];
+      if (!high) return;
       n++;
       // (on the walls' layer, that the camera meets: the furniture's it looks past)
-      const B = buildStorey(p, 0, 0, 0, false)!.boxes, found = [...Array(B.length / 7).keys()].some(q => Math.abs(B[q * 7 + 1]! - B[q * 7 + 4]! - p.f0 - 1.48) < 0.01 && Math.abs(B[q * 7 + 4]! * 2 - 0.72) < 0.01);
+      const B = buildStorey(p, 0, 0, 0, false)!.boxes, found = [...Array(B.length / 7).keys()].some(q => Math.abs(B[q * 7 + 1]! - B[q * 7 + 4]! - p.f0 - high.y0!) < 0.01 && Math.abs(B[q * 7 + 4]! * 2 - high.h) < 0.01);
       expect(found, `villa ${k}`).toBe(true);
     });
     expect(n).toBeGreaterThan(8);

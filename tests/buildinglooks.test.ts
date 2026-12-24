@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { drawArrays } from "../src/world/real/blocks/draw";
-import { BADGE_CELL, SHOP_TYPES, SIGN_COLS, SIGN_ROWS } from "../src/world/real/blocks/signs";
+import { BADGE_CELL, SHOP_TYPES, SIGN_COLS, SIGN_PAGES, SIGN_ROWS } from "../src/world/real/blocks/signs";
 import { grilleOf, SPEC, SPECS, SPEC_NAMES, windowHash } from "../src/world/real/blocks/specs";
 import { TILE } from "../src/world/real/geo";
 import { buildStorey, shapeOf } from "../src/world/real/interiors/build";
-import { furnish, homeOf } from "../src/world/real/interiors/furnish";
+import { furnish, homeFor } from "../src/world/real/interiors/furnish";
 import { sofa, palette } from "../src/world/real/interiors/items";
 import { layoutStorey } from "../src/world/real/interiors/layout";
 import { Mesher } from "../src/world/real/interiors/mesher";
@@ -15,7 +15,7 @@ const verts = (i: number, j: number, lod: 0 | 1 | 2, mobile = false): number => 
 
 describe("a facade's dressing", () => {
   it("has every trade's badge in the signs' picture", () => {
-    expect(BADGE_CELL + SHOP_TYPES.length).toBeLessThanOrEqual(SIGN_COLS * SIGN_ROWS);
+    expect(BADGE_CELL + SHOP_TYPES.length).toBeLessThanOrEqual(SIGN_COLS * SIGN_ROWS * SIGN_PAGES);
   });
 
   it("lets some of the shutters down, and those windows show nothing else", () => {
@@ -62,7 +62,7 @@ describe("a room's dressing", () => {
       if (!st) continue;
       for (const room of st.rooms) {
         if (room.kind === "void" || room.kind === "lift") continue;
-        const f = furnish(p!, st, room, shapeOf(st, room, p!.seed), homeOf(p!.b.seed + room.unit * 7717), false), at = `${p!.kind} ${room.kind}`;
+        const f = furnish(p!, st, room, shapeOf(st, room, p!.seed), homeFor(p!, room.unit, s), false), at = `${p!.kind} ${room.kind}`;
         f.high.forEach((q, k) => {
           n++;
           expect(q.t - q.w / 2, at).toBeGreaterThan(-0.01);

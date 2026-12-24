@@ -16,7 +16,7 @@ import { Layer } from "../blocks/textures";
 import { SHOP_TYPES } from "../blocks/signs";
 import { boundsOf, drawIn, splitPoly } from "./poly";
 import { flightOf, layoutStorey, type Doorway, type Room, type RoomKind, type Storey } from "./layout";
-import { furnish, homeOf, type Face, type Furnished, type Home, type Shape } from "./furnish";
+import { furnish, homeFor, type Face, type Furnished, type Home, type Shape } from "./furnish";
 import { mat, Mesher, Pat, RoomLight, type InteriorArrays, type Mat, type Pane } from "./mesher";
 import { walkOf, type Walk } from "./walk";
 
@@ -304,7 +304,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
     const d = st.doors[id]!, f = shapes[w.room]!.faces.find(q => q.doors.some(e => e.id === id))!, e = f.doors.find(q => q.id === id)!, dir = f.ux * d.ux + f.uz * d.uz > 0 ? 1 : -1, on = w.side * dir > 0;
     f.leaves.push(on ? { t0: e.t1, t1: e.t1 + d.w + 0.03 } : { t0: e.t0 - d.w - 0.03, t1: e.t0 });
   });
-  const homes = new Map<number, Home>(), home = (u: number): Home => homes.get(u) ?? homes.set(u, homeOf(p.b.seed + u * 7717)).get(u)!;
+  const homes = new Map<number, Home>(), home = (u: number): Home => homes.get(u) ?? homes.set(u, homeFor(p, u, s)).get(u)!;
   const fur: (Furnished | null)[] = st.rooms.map((r, k) => { const sh = shapes[k]; return sh ? furnish(p, st, r, sh, home(r.unit), lite) : null; });
   // (rooms open to each other share their light)
   const panes: Pane[][] = shapes.map(sh => (sh ? sh.faces.flatMap(f => f.windows.map(w => ({ x: f.a[0] + f.ux * (w.t0 + w.t1) / 2, y: (w.y0 + w.y1) / 2, z: f.a[1] + f.uz * (w.t0 + w.t1) / 2, nx: f.nx, nz: f.nz, area: (w.t1 - w.t0) * (w.y1 - w.y0) }))) : []));

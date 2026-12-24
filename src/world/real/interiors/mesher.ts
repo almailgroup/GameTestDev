@@ -13,8 +13,12 @@ export const enum Pat {
   None = 0,
   /** stone chips; two colours of tile; big tiles with a dark lozenge at the corners; parquet in a zigzag; one great slab after another; squares of carpet */
   Terrazzo = 1, Checker = 2, Cabochon = 3, Herringbone = 4, Slab = 5, CarpetTile = 6,
-  /** a wallpaper's or a brocade's flowers; stripes; panels between mouldings; upright slats of timber; a quilted back */
-  Damask = 10, Stripe = 11, Wainscot = 12, Slats = 13, Quilt = 14,
+  /** tiles: eight-pointed stars and crosses; six-sided; patterned cement; bricks in courses; small squares */
+  Star = 7, Hex = 8, Encaustic = 9, Brick = 15, Mosaic = 16,
+  /** a picture layer (a carpet, a shelf of goods) dyed: its reds gone blue, green, teal, or all of it sand */
+  Blue = 18, Green = 19, Teal = 21, Sand = 22,
+  /** a wallpaper's leaves; its flowers, or a brocade's; stripes; panels between mouldings; upright slats of timber; a quilted back */
+  Leaf = 17, Damask = 10, Stripe = 11, Wainscot = 12, Slats = 13, Quilt = 14,
   /** an office's hung ceiling */
   CeilingTile = 20,
 }
@@ -183,7 +187,7 @@ export class Mesher {
   /** a stuffed thing (a cushion, a pillow, a bolster): rounded all over, `e` from 1 (an egg) down to 0 (a box); drawn smooth */
   puff(x: number, y: number, z: number, w: number, h: number, d: number, m: Mat, e = 0.35): void {
     if (this.lite) return this.soft(x, y, z, w, h, d, m, Math.min(w, h, d) * 0.3);
-    const seg = 12, rows = 4, b = this.nv, P = (v: number, q: number) => Math.sign(v) * Math.pow(Math.abs(v), q);
+    const seg = 10, rows = 4, b = this.nv, P = (v: number, q: number) => Math.sign(v) * Math.pow(Math.abs(v), q);
     this.grow((rows + 1) * (seg + 1), rows * seg * 6);
     for (let j = 0; j <= rows; j++) {
       const t = (j / rows - 0.5) * Math.PI, ct = Math.max(0, Math.cos(t)), st = Math.sin(t), py = P(st, e), pr = P(ct, e);
@@ -241,7 +245,7 @@ export class Mesher {
     const rows = Math.max(3, Math.round(seg * 0.6)), b0 = this.nv, t0 = Math.asin(Math.max(-1, lo)), dt = (Math.PI / 2 - t0) / rows;
     this.grow((rows + 1) * (seg + 1), rows * seg * 6);
     for (let j = 0; j <= rows; j++) { const t = t0 + dt * j, c = Math.cos(t), s = Math.sin(t); for (let k = 0; k <= seg; k++) { const a = k / seg * Math.PI * 2; this.v(x + Math.cos(a) * c * r, y + s * r * squash, z + Math.sin(a) * c * r, Math.cos(a) * c, s, Math.sin(a) * c, a * r, t * r, m); } }
-    for (let j = 0; j < rows; j++) for (let k = 0; k < seg; k++) { const i = b0 + j * (seg + 1) + k, n = i + seg + 1; this.tri(i, n, n + 1); this.tri(i, n + 1, i + 1); }
+    for (let j = 0; j < rows; j++) for (let k = 0; k < seg; k++) { const i = b0 + j * (seg + 1) + k, n = i + seg + 1; if (j < rows - 1) this.tri(i, n, n + 1); if (j || lo > -1) this.tri(i, n + 1, i + 1); }
   }
 
   /** a bar from one point to another, square, `t` thick */

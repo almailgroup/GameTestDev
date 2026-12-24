@@ -9,7 +9,7 @@ import { TILE } from "../src/world/real/geo";
 import { PhysicsStream } from "../src/world/real/physicsStream";
 import { FootMap } from "../src/playground/crowd/footmap";
 import { buildShell, buildStorey, round, shapeOf } from "../src/world/real/interiors/build";
-import { furnish, homeOf } from "../src/world/real/interiors/furnish";
+import { furnish, homeFor } from "../src/world/real/interiors/furnish";
 import { flightOf, layoutStorey, THROUGH, type Storey } from "../src/world/real/interiors/layout";
 import { drawIn, edgeDistance, splitPoly } from "../src/world/real/interiors/poly";
 import { buildStreets } from "../src/world/real/streets";
@@ -197,7 +197,7 @@ describe("every kind of building's inside, over real outlines", () => {
       expect(JSON.stringify(again!.rooms), what).toBe(JSON.stringify(st.rooms));
       for (const r of st.rooms) {
         if (r.kind === "void" || r.kind === "lift") continue;
-        const sh = shapeOf(st, r, p.seed), f = furnish(p, st, r, sh, homeOf(p.b.seed + r.unit * 7717), false), g = furnish(p, st, r, shapeOf(st, r, p.seed), homeOf(p.b.seed + r.unit * 7717), false);
+        const sh = shapeOf(st, r, p.seed), f = furnish(p, st, r, sh, homeFor(p, r.unit, s), false), g = furnish(p, st, r, shapeOf(st, r, p.seed), homeFor(p, r.unit, s), false);
         expect(g.placed.map(q => [q.x, q.z, q.yaw]), `${what} ${r.kind}`).toEqual(f.placed.map(q => [q.x, q.z, q.yaw]));
         if (!f.placed.length && !["stairs", "corridor", "passage"].includes(r.kind) && sh.area > 6) bare++;
         for (const q of f.placed) {
