@@ -1149,6 +1149,9 @@ export class Traffic {
    */
   readonly obstacles: Obstacle[] = [];
   /** the vehicle the player's driving, if they are (from `obstacles`: those with a velocity), as the traffic takes it: another on the road */
+  /** how hard the player's car is braking, m/s² (smoothed over a tenth of a second or so), and its speed when last looked at */
+  private yourStop = 0;
+  private yourV = 0;
   private readonly you = { on: false, x: 0.5, y: 0.5, z: 0.5, hx: 0.5, hz: 0.5, vx: 0.5, vz: 0.5, v: 0.5, half: 0.5, wide: 0.5 };
   /** the speed cameras drivers know of (none, until told): most of those going over the limit slow down for one, and speed up again past it */
   speedCameras: { near(x: number, z: number, r: number, out: KnownCamera[]): KnownCamera[] } | null = null;
@@ -1378,6 +1381,12 @@ export class Traffic {
     this.step++;
     this.haste = hurried(this.hour);
     this.lookForYou();
+    if (dt > 0) {
+      // (a car can't stop harder than its tyres: put somewhere else, that's not braking)
+      const y = this.you, a = y.on ? (this.yourV - y.v) / dt : 0;
+      this.yourStop += ((a > 0 && a < 14 ? a : 0) - this.yourStop) * (1 - Math.exp(-dt / 0.12));
+      this.yourV = y.on ? y.v : 0;
+    }
     if (this.speedCameras && this.step % 64 === 1) this.speedCameras.near(fx, fz, FAR + CAM_SEE, this.cameras);
     // (knocked off their way in the steps just gone: crashed)
     if (this.world && dt > 0) this.hits();
@@ -2124,6 +2133,11 @@ export class Traffic {
             // (still beside them, or already pulling away: they lift off and let the gap open)
             if (near && clear) b = b > -LET_IN ? b : -LET_IN;
             else if (vl >= c.v - 0.5) b = b > -MADE_WAY ? b : -MADE_WAY;
+            // (its brake lights hard on: they don't wait to see it close up, they brake for where it'll stop)
+            if (!clear && this.yourStop > 3) {
+              const left = g - 1.6 + vl * vl / (2 * this.yourStop), hard = c.v * c.v / (2 * (left > 0.5 ? left : 0.5));
+              if (hard > 2) b = Math.min(b, -(hard < 9 ? hard : 9));
+            }
             brake = Math.min(brake, b);
             // (right up behind it, and it's slower: down to its speed as fast as brakes go, not to nothing)
             if (!clear && g > -1.5 && g < 0.9) { wall = Math.min(wall, vl * dt); pace = vl * dt; }
