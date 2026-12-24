@@ -101,6 +101,9 @@ import { Props } from "../env/Props";
 import { Flags } from "../env/Flags";
 import { Jets } from "../env/Jets";
 import { SkyLights } from "../env/SkyLights";
+import { swellAt } from "./harbour";
+import { Splashes } from "../kuwait/splash";
+import { shoaled, waveAt } from "../kuwait/waves";
 import { Ferry } from "../../playground/world/ferry";
 import { createActivities } from "../../playground/photo/activities";
 import type { RealOverview } from "./tiles";
@@ -272,6 +275,18 @@ export async function startReal(s: Shared): Promise<void> {
   player.reflexes = settings.reflexes;
   player.stand.weight = 1;
   scene.add(player.character.root);
+  // the sea to swim in, with the waves it's drawn with: where the coast says it's water, or it's been dredged
+  // under a pier or along a quay (not a hollow inland that's under the sea's level)
+  const swellHere = (x: number, z: number) => swellAt(x, z) * shoaled(SEA - rw.heightAt(x, z));
+  const seaRise = (x: number, z: number) => waveAt(x, z, rw.seaTime, swellHere(x, z));
+  player.sea = { level: (x, z) => { const c = rw.coastAt(x, z); return c < 0.5 || (c < 15 && rw.heightAt(x, z) < SEA - 1) ? SEA : -Infinity; }, wave: seaRise, cast: (from, dir, far) => probe.cast(from, dir, far) };
+  const splashes = new Splashes(SEA, swellHere);
+  scene.add(splashes.mesh);
+  player.onSplash = (x, z, k) => splashes.splash(x, z, k, seaRise(x, z));
+  player.onStroke = (x, z) => splashes.stroke(x, z, seaRise(x, z));
+  // (the camera keeps over the crests, not in them)
+  const viewFloor = (x: number, z: number) => Math.max(rw.floorAt(x, z), SEA + 0.6 * Math.min(1, Math.max(0, -rw.coastAt(x, z) / 8)) * swellAt(x, z));
+  const viewAt = new THREE.Vector3();
 
   // the city's life (life/RealLife.ts hands each system a tile's share as it comes near): the
   // traffic, the people and the places they gather, the parked cars, the traffic lights, the street lamps
@@ -639,9 +654,9 @@ export async function startReal(s: Shared): Promise<void> {
       if (mapScreen.open) mapScreen.control(input);
     }
     const paused = pause.paused || !!mapScreen?.open;
-    if (!phone.out && !paused && !hover.active && !drive.driving && !player.active && player.gettingUp <= 0 && (input.tapped("KeyM") || input.padTapped("Up"))) phone.takeOut();
+    if (!phone.out && !paused && !hover.active && !drive.driving && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || input.padTapped("Up"))) phone.takeOut();
     else if (phone.out && input.tapped("KeyM")) phone.putAway();
-    if (player.active && (phone.out || phone.shown)) phone.drop();
+    if ((player.active || player.swimming) && (phone.out || phone.shown)) phone.drop();
     input.phoneMode = phone.out;
     stage.classList.toggle("phone-up", phone.shown);
     if (phone.out) { const nav = input.nav(raw); if (phone.ready) { if (nav.dx || nav.dy || nav.select) phone.ui.highlight = true; phone.ui.nav(nav); } }
@@ -754,6 +769,8 @@ export async function startReal(s: Shared): Promise<void> {
     drive.frame(animDt, alpha);
     crowd.draw(alpha);
     const p = player.character.root.position;
+    if (player.waterDepth > 0 && !paused && !drive.driving && !riding) splashes.trail(animDt, p.x, p.z, player.move.heading, player.swimming, player.swim.strokes.crawl);
+    splashes.update(paused ? 0 : animDt, rw.seaTime);
     if (drive.driving || hold || ferry?.riding) { /* (the vehicle, or the ferry, keeps itself on the map; a teleport's on its way) */ }
     else if (!player.active && player.body.ground === "ground" && p.y > WORLD_FLOOR + 20) { safe.at.copy(p); safe.heading = player.move.heading; }
     else if (p.y < WORLD_FLOOR || !Number.isFinite(p.y) || (grounded && p.y < rw.heightAt(p.x, p.z) - 3 && !player.active)) {
@@ -772,7 +789,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (indoors, and by an opened building, the camera keeps to the room: close in over the shoulder)
     follow.indoors = rooms?.inside && !drive.driving ? 1 : 0;
     follow.probe = rooms?.openNear(p.x, p.z, 4) && !drive.driving ? (from, dir, far) => probe.cast(from, dir, far) : null;
-    if (!drive.view(raw)) follow.update(raw, p, player.params.height / 100, [], follow.indoors ? undefined : floorAt);
+    if (!drive.view(raw)) follow.update(raw, viewAt.set(p.x, p.y + 0.3 * player.swim.shown, p.z), player.params.height / 100, [], follow.indoors ? undefined : viewFloor);
     // (the camera right behind their head in a tight room: they'd fill the view)
     if (!drive.driving && !drive.boarding) player.character.root.visible = !(follow.close > 0.5 && follow.focusK === 0) || hovering || photoOn;
     sound.indoors += ((rooms?.inside && !hovering ? 1 : 0) - sound.indoors) * Math.min(1, raw * 4);

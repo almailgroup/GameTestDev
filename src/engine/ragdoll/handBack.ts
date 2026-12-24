@@ -132,11 +132,12 @@ export function getUpFrom(c: Character, a: ActiveRagdoll, g: GetUpClip = GET_UPS
   return heading;
 }
 
-/** Still on its feet: stand the character where the body stands, playing `idle`. Returns the heading. */
-export function standFrom(c: Character, a: ActiveRagdoll, idle = "M_Neutral_Stand_Idle_Loop"): number {
+/** Still on its feet: stand the character where the body stands, playing `idle` (its feet at `feet`: afloat). Returns the heading. */
+export function standFrom(c: Character, a: ActiveRagdoll, idle = "M_Neutral_Stand_Idle_Loop", feet?: number): number {
   const heading = a.heading;
   const was = drawn(c);
   a.spot(c.root.position);
+  if (feet !== undefined) c.root.position.y = feet;
   c.root.rotation.set(0, heading, 0);
   c.body.rotation.set(0, 0, 0);
   c.body.position.set(0, 0, 0);

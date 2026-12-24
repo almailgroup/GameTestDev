@@ -70,3 +70,9 @@ export function basinWall(x0: number, z0: number, x1: number, z1: number): boole
 
 /** the sheltered water inside the breakwaters: its middle (world) and how far round it the sea's calm, m */
 export const SHELTER = (() => { const u = 5, v = -120; return [X + u * C + v * N, Z - u * N + v * C, 178] as const; })();
+
+/** how much of the open sea's swell gets to (x, z), 0 … 1 (as the water's shader has it: shore.ts's shoreSwell) */
+export function swellAt(x: number, z: number): number {
+  const k = Math.min(1, Math.max(0, (Math.hypot(x - SHELTER[0], z - SHELTER[1]) - SHELTER[2] + 12) / 30));
+  return 0.12 + 0.88 * k * k * (3 - 2 * k);
+}

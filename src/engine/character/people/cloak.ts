@@ -294,6 +294,8 @@ export function on(p: ArrayLike<number>, face: ArrayLike<number>, cols: number, 
 const STRIDE = 1.55;
 /** gravity; how much of the air's push a robe feels at the front and in the lee of the body; what a square metre of the cloth weighs, kg */
 const G = 9.81, AIR_FRONT = 0.3, AIR_LEE = 0.1, WEIGHT = 0.17;
+/** under water: how much more it's slowed (a second), and how much it goes with the legs' own bones, a step (wet cloth clings) */
+const SOAK = 5, HOLD = 0.012;
 /** how strongly it keeps from crumpling, round and down, a step */
 const STIFF_ROUND = 0.12, STIFF_DOWN = 0.1;
 /** how much further round a robe goes when it's pulled hard, before it pulls back as hard (a sprint's strides are longer than a robe is wide) */
@@ -354,6 +356,11 @@ export class Cloak {
   private readonly speed = new THREE.Vector3();
   private started = false;
   private seat = 0;
+  /**
+   * 0 … 1: under water. Cloth hardly weighs anything there, and the water it's in holds it back, however
+   * the body goes: it trails behind the legs and swings slowly after them. There's no ground under it.
+   */
+  wet = 0;
   private clock = 0;
   private turn = false;
   /** time gone by since the last move, how long that move was, and how far into it the drawing is, s */
@@ -442,7 +449,7 @@ export class Cloak {
     for (let i = 0; i < top; i++) drawn[i] = aim[i]!;
     for (let i = top; i < p.length; i++) drawn[i] = was[i]! + (p[i]! - was[i]!) * to;
     // (twice: pushed off one leg it may be on the other)
-    const floor = floorOf(this.legs, size);
+    const floor = this.wet > 0.3 ? -Infinity : floorOf(this.legs, size);
     this.clear(drawn, null, this.legs, this.rowsAt, size, floor);
     this.clear(drawn, null, this.legs, this.rowsAt, size, floor);
     this.lay(drawn, mesh.matrixWorld, sx, sy, sz);
@@ -490,8 +497,9 @@ export class Cloak {
       L[o + 2] = M[m + 2]! * x + M[m + 5]! * y + M[m + 8]! * z + M[m + 11]!;
     }
     // sitting (both thighs well forward): the seat isn't known here, so the robe lies as the legs do
-    this.seat = smooth(0.35, 0.65, Math.min(level(L, 0), level(L, ROD)));
-    const aimed = whole || this.seat > 0 ? D.rows : 2;
+    // (in the water level thighs are a swimmer's)
+    this.seat = smooth(0.35, 0.65, Math.min(level(L, 0), level(L, ROD))) * (1 - this.wet);
+    const aimed = whole || this.seat > 0 || this.wet > 0 ? D.rows : 2;
     for (let i = 0; i < aimed * cols; i++) {
       const x = rest[i * 3]!, y = rest[i * 3 + 1]!, z = rest[i * 3 + 2]!;
       let ax = 0, ay = 0, az = 0;
@@ -652,16 +660,17 @@ export class Cloak {
     const { cols, rows, n } = D, W = cols * 3;
     for (let i = 0; i < legs.length; i++) legsNow[i] = legsWas[i]! + (legs[i]! - legsWas[i]!) * k;
     for (let i = 0; i < rowsAt.length; i++) rowsNow[i] = rowsWas[i]! + (rowsAt[i]! - rowsWas[i]!) * k;
-    const floor = floorOf(legsNow, size);
+    const wet = this.wet, floor = wet > 0.3 ? -Infinity : floorOf(legsNow, size);
 
     // the air: a breeze that comes and goes
     const c = this.clock, gust = 0.75 + 0.45 * Math.sin(c * 0.9 + 1.3) * Math.sin(c * 0.37) + 0.2 * Math.sin(c * 2.3);
-    const wx = Cloak.air.x * gust, wz = Cloak.air.z * gust;
-    const slow = Math.exp(-0.9 * h), push = (0.5 * 1.2 * h) / WEIGHT, still = this.seat, weight = G * h * (1 - still);
+    const wx = Cloak.air.x * gust * (1 - wet), wz = Cloak.air.z * gust * (1 - wet);
+    // (water: the cloth all but floats, and moves through it a good deal more slowly than through air)
+    const slow = Math.exp(-(0.9 + SOAK * wet) * h), push = ((0.5 * 1.2 * h) / WEIGHT) * (1 + 8 * wet), still = this.seat, weight = G * h * (1 - still) * (1 - 0.94 * wet);
     q.set(p);
     for (let i = 0; i < W; i++) p[i] = aimWas[i]! + (aim[i]! - aimWas[i]!) * k;
     for (let r = 1; r < rows; r++) {
-      const pull = (r === 1 ? 0.35 : 0) + still * 0.12;
+      const pull = (r === 1 ? 0.35 : 0) + still * 0.12 + wet * HOLD;
       for (let i = r * W; i < (r + 1) * W; i += 3) {
         let vx = v[i]! * slow, vy = (v[i + 1]! - weight) * slow, vz = v[i + 2]! * slow;
         // the air presses on cloth it meets face on

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { WAVES } from "./waves";
 
 /** The sky's colours (the fog fades to the horizon's). */
 export const SKY = {
@@ -56,8 +57,8 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
     // little silt: red goes in a few metres, blue lasts longest)
     absorb: { value: new THREE.Vector3(0.36, 0.085, 0.07) },
     horizonColor: { value: srgb(0.7, 0.95, 1) }, foamColor: { value: srgb(1, 1, 1) },
-    // each wave: direction x, z, steepness 0-1, wavelength in metres (the Tropical preset)
-    waves: { value: [new THREE.Vector4(1, 0, 0.2, 12), new THREE.Vector4(0.6, 0.8, 0.15, 7), new THREE.Vector4(-0.4, 0.9, 0.1, 4), new THREE.Vector4(0.9, -0.3, 0.08, 2.5)] },
+    // (waves.ts: what floats goes by them too)
+    waves: { value: WAVES.map(w => new THREE.Vector4(...w)) },
   }]);
   // (the sky's colours are shared, so the sea changes with the hour)
   uniforms.sunDir!.value = SKY.sun; uniforms.sunColor!.value = SKY.sunColor;

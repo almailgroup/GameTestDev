@@ -18,6 +18,7 @@ import { GroundClamp } from "../animation/GroundClamp";
 import { CrouchPose } from "../animation/CrouchPose";
 import { findLedge, MANTLE, type MantleSettings, type RayProbe } from "./Mantle";
 import { pickTraversal, traversalClips, TraversalMove, type TraversalClip } from "./Traversal";
+import { Swimming, type Sea } from "./Swim";
 import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ragdoll/ActiveRagdoll";
 import { AimOffset } from "../animation/AimOffset";
 import { PoseLayer } from "../animation/PoseLayer";
@@ -54,7 +55,7 @@ export interface MoveIntent {
 }
 
 /** What the player is doing, for the readout and the animations. */
-export type Action = Gait | "jump" | "fall" | "land" | "slide" | "physical" | "getup" | "mantle" | "crouch";
+export type Action = Gait | "jump" | "fall" | "land" | "slide" | "physical" | "getup" | "mantle" | "crouch" | "swim";
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -97,6 +98,8 @@ const COYOTE = 0.12;
 const BUFFER = 0.12;
 /** landing harder than this (m/s) plays the landing and slows you for a moment */
 const HARD_LANDING = 5;
+/** into water, no faster than this (m/s) and the body goes in feet first; faster, it's tumbling */
+const FEET_FIRST = 15;
 /** how quickly a shove from a blow is soaked up, m/s² */
 const SHOVE_STOP = 3;
 
@@ -241,8 +244,24 @@ export class Player {
   mantle: MantleSettings = { ...MANTLE };
   /** a mantle, vault or hurdle under way */
   traverse: TraversalMove | null = null;
+  /** the sea, where there's one to swim in (null: none, and nothing of it costs anything) */
+  sea: Sea | null = null;
+  /** swimming, wading, and getting out again (Swim.ts) */
+  readonly swim = new Swimming(this);
+  /** told when the body goes through the water's surface: where, and how hard, 0 … 1 */
+  onSplash: ((x: number, z: number, strength: number) => void) | null = null;
+  /** told as each hand goes into the water, swimming: where */
+  onStroke: ((x: number, z: number) => void) | null = null;
+  /** in the water, out of their depth */
+  get swimming(): boolean { return this.swim.on; }
+  /** how much water's over the feet, m (0: none) */
+  get waterDepth(): number { return this.swim.depth; }
   private travClips: TraversalClip[] | null = null;
   private travStarted = false;
+  /** the climb under way began in the water */
+  private hauled = false;
+  /** how high the hips were a step ago, while the body's physics (NaN: it wasn't) */
+  private hipsWere = NaN;
   crouched = false;
   /** how far down into the crouch the body is (0 … 1) */
   private crouchK = 0;
@@ -368,6 +387,8 @@ export class Player {
   /** Crouch, or stand back up (if there's room). */
   toggleCrouch(): void {
     if (this.active || this.traverse || this.gettingUp > 0 || this.slide) return;
+    // in the water: down under it, and up again
+    if (this.swim.on) { this.swim.diving = !this.swim.diving && !this.swim.out; return; }
     // crouching at a run: a slide (the sample's), if its clips are here
     const m = this.move, c = this.character;
     if (!this.crouched && this.body.ground === "ground" && Math.hypot(m.vx, m.vz) > 0.85 * this.gaits.sprint && c.clipLength(SLIDE.loop) > 0) {
@@ -612,6 +633,7 @@ export class Player {
     this.matching = false;
     this.jumpBuffer = 0;
     this.shove.set(0, 0);
+    this.swim.leave();
     this.action = "physical";
   }
 
@@ -648,6 +670,43 @@ export class Player {
     this.action = lying ? "getup" : "idle";
   }
 
+  /** Fallen in: the water has the body, and it comes up swimming. */
+  private floatUp(vy: number): void {
+    const a = this.active!, c = this.character, m = this.move, hips = a.ragdoll.where("pelvis", FOOT_A);
+    m.heading = standFrom(c, a, this.clips.idle, hips.y - a.standHeight);
+    this.prevHeading = m.heading;
+    a.follow(0.6);
+    const at = c.root.position;
+    if (this.crouched) this.setCrouch(false);
+    this.body.teleport(at);
+    m.vx = m.vz = 0;
+    m.leanFwd = m.leanSide = 0;
+    this.prev.copy(at);
+    this.cur.copy(at);
+    this.smoothY = at.y;
+    this.airTime = 0;
+    this.ik.release();
+    this.ikWeight = 0;
+    this.gettingUp = 0;
+    this.balance = 0;
+    this.action = "swim";
+    this.swim.enter(this.sea!, vy);
+  }
+
+  /** the clips there are for climbing */
+  climbs(): readonly TraversalClip[] {
+    if (!this.travClips?.length) this.travClips = traversalClips(this.character, this.character.clipNames);
+    return this.travClips;
+  }
+
+  /** up out of the water by its hands: the climb has the body from here */
+  climbBy(move: TraversalMove): void {
+    this.traverse = move;
+    this.hauled = true;
+    this.travStarted = false;
+    this.action = "mantle";
+  }
+
   /** Back to where it started, standing still. */
   respawn(at: THREE.Vector3 = this.start, heading?: number): void {
     if (this.active) this.rag.follow(0);
@@ -672,6 +731,7 @@ export class Player {
     this.punch.cancel();
     this.punch.undo();
     this.aimPoint = null;
+    this.swim.leave();
     this.action = "idle";
     this.body.teleport(at);
     // (stood up where you arrive: there's room there, whatever was overhead where you were)
@@ -700,8 +760,10 @@ export class Player {
       this.rag.getsUpFaceDown = this.getsUpFaceDown;
       this.rag.step(dt);
       this.intent.jump = false;
+      if (this.sea) this.fallenIn(this.sea, dt);
       return;
     }
+    this.hipsWere = NaN;
     this.gettingUp = Math.max(0, this.gettingUp - dt);
     let rootVel: { x: number; z: number } | null = null;
     if (this.getupMove) {
@@ -737,6 +799,23 @@ export class Player {
       this.jumpBuffer = 0;
       this.stepBody(dt);
       return;
+    }
+    // out of their depth: the water has the body, or it's on its way out (Swim.ts)
+    if (this.sea) {
+      this.prev.set(b.position.x, b.position.y, b.position.z);
+      const wasIn = this.swim.on;
+      if (this.crouched && this.swim.depth > 0.4 * c.params.height / 100) this.setCrouch(false);
+      if (this.swim.step(dt, this.sea, this.intent, this.jumpBuffer > 0)) {
+        this.cur.set(b.position.x, b.position.y, b.position.z);
+        if (!wasIn) { this.slide = null; this.idleBreak = null; this.landing = this.landTimer = 0; this.landName = this.preLand = null; this.punch.cancel(); this.ik.release(); }
+        this.matching = false;
+        this.airTime = this.sinceGround = 0;
+        this.gettingUp = 0;
+        this.intent.jump = false;
+        this.jumpBuffer = 0;
+        this.stepBody(dt);
+        return;
+      }
     }
     this.gaits = gaitSpeeds(this.natural, this.tuning);
     // sliding: the slide moves the body (off an edge, it falls as anything would)
@@ -784,6 +863,12 @@ export class Player {
     if (this.crouched) speed = Math.min(speed, amount * this.crouchSpeed);
     if (grounded) speed *= this.climb > 0 ? 1 / (1 + 0.6 * this.climb) : 1 + Math.min(0.1, -this.climb * 0.2);
     if (this.landTimer > 0) speed *= 0.35;
+    // wading: no running once it's over the knees, and the legs dragged (the matcher's clips by `matchScale`)
+    const wade = this.sea ? this.swim.wade : 1;
+    if (wade < 0.99) {
+      speed = Math.min(speed, THREE.MathUtils.lerp(speed, this.gaits.walk * amount, THREE.MathUtils.smoothstep(1 - wade, 0.01, 0.14)));
+      if (!this.matching) speed *= wade * wade;
+    }
     // punching, you can only shuffle (both feet stay under you)
     if (this.punch.busy) speed = Math.min(speed, 0.6 * this.gaits.walk);
     this.wantSpeed = speed;
@@ -838,9 +923,11 @@ export class Player {
       const yaw = aiming ? this.intent.aimYaw! : asked > 0.05 ? Math.atan2(wx, wz) : m.heading;
       // the clips' own paces for a walk and a run (so a full walk or run is exactly the loop's speed)
       const k = asked > 1e-4 ? this.matchSpeed(asked) / asked : 0;
-      mm.step(dt, { x: b.position.x, z: b.position.z, yaw: m.heading }, { vx: wx * k, vz: wz * k, yaw }, this.matchScale, this.rootStep);
-      m.vx = this.rootStep.dx / dt;
-      m.vz = this.rootStep.dz / dt;
+      mm.step(dt * wade, { x: b.position.x, z: b.position.z, yaw: m.heading }, { vx: wx * k, vz: wz * k, yaw }, this.matchScale, this.rootStep);
+      // (running in, the water stops the run before the clips have)
+      const most = wade < 0.99 ? 0.5 + 6 * ((wade - 0.58) / 0.42) ** 2 : Infinity, k2 = Math.min(1, most / Math.max(1e-3, Math.hypot(this.rootStep.dx, this.rootStep.dz) / dt));
+      m.vx = (this.rootStep.dx / dt) * k2;
+      m.vz = (this.rootStep.dz / dt) * k2;
       m.heading = Math.atan2(Math.sin(m.heading + this.rootStep.dyaw), Math.cos(m.heading + this.rootStep.dyaw));
       // the clips lean as a body does: no extra lean on top (except the sample's lean poses into
       // turns, laid over the run and sprint loops: see animate)
@@ -928,9 +1015,26 @@ export class Player {
     this.intent.jump = false;
     if (jumped) this.jumpStarted();
     // falling too fast to land on your feet: the body takes over
-    if (b.ground === "air" && b.velocity.y < -this.reflexes.fallSpeed) { this.goPhysical("air"); return; }
+    // (unless there's deep water under it, and it isn't from so high that nobody could: then it's feet first)
+    if (b.ground === "air" && b.velocity.y < -this.reflexes.fallSpeed && !(b.velocity.y > -FEET_FIRST && this.overWater())) { this.goPhysical("air"); return; }
     // the body follows the animation; a big enough knock and its reflexes take over
     this.stepBody(dt);
+  }
+
+  /** is there water deep enough to drop into below? */
+  private overWater(): boolean {
+    const p = this.body.position;
+    return !!this.sea && this.swim.overDeep(this.sea, p);
+  }
+
+  /** The body's gone limp, or it's falling: into the water? */
+  private fallenIn(sea: Sea, dt: number): void {
+    const a = this.active;
+    if (!a) return;
+    const hips = a.ragdoll.where("pelvis", FOOT_A), level = sea.level(hips.x, hips.z), was = this.hipsWere, vy = was === was ? (hips.y - was) / dt : 0;
+    this.hipsWere = hips.y;
+    if (was > level && hips.y <= level && vy < -1.5) this.onSplash?.(hips.x, hips.z, THREE.MathUtils.clamp(-vy / 9, 0.2, 1));
+    if (this.swim.floats(sea, hips)) this.floatUp(THREE.MathUtils.clamp(vy, -9, 2));
   }
 
   /** how far the ground is below the feet (m; far when nothing's there) */
@@ -973,6 +1077,7 @@ export class Player {
     if (this.crouched && !this.setCrouch(false)) return false;
     // face the wall square on
     m.heading = Math.atan2(-ledge.normal.x, -ledge.normal.z);
+    this.hauled = false;
     this.traverse = new TraversalMove(clip, foot, m.heading, ledge, c.clipLength(clip.name));
     this.travStarted = false;
     this.action = "mantle";
@@ -1125,18 +1230,21 @@ export class Player {
     // something flying at you: look at it, and cover up if it's about to hit (not mid-punch)
     this.aware.see(this.punch.busy || this.action === "getup" ? [] : this.threats, this.world.gravity, dt);
     this.aware.apply(dt);
+    // in the water: the strokes, over all of it
+    if (this.sea) this.swim.draw(dt);
     // sudden changes in the layers above, smoothed; then the feet put on the ground (exactly)
     this.smooth.apply(dt);
     const wantIK = this.footIK && b.ground !== "air" && this.action !== "getup" && !this.traverse ? 1 : 0;
     this.ikWeight += (wantIK - this.ikWeight) * (1 - Math.exp(-dt / 0.08));
     // the clip's own foot contacts, and the stride warp the shorter root motion needs (see STRIDE)
     const st = this.stride, v = Math.hypot(m.vx, m.vz);
-    st.k = this.matching ? this.strideK : 1;
+    st.k = this.matching ? this.strideK * this.swim.wade : 1;
     st.shift = this.matching && st.k < 0.999 ? Math.min(STRIDE.shift * v, STRIDE.maxShift * c.scale) : 0;
     if (v > 0.05) { st.dx = m.vx / v; st.dz = m.vz / v; }
     this.ik.apply(ground, this.ikWeight, dt, this.feet, { contact: c.footContact(this.contact), stride: st });
     // nothing through the floor (a get-up's hands and knees, a foot on a slope)
-    this.clamp.apply(ground, dt);
+    // (hauled up out of the water: the wall's own top isn't a floor to lift it onto, its knees hang under it)
+    if (!this.swim.out && !(this.traverse && this.hauled)) this.clamp.apply(ground, dt);
     if (landed && this.onPunch) {
       const fist = this.punch.fist(c, new THREE.Vector3());
       const toward = this.aimPoint ? this.aimPoint.clone().sub(c.root.position).setY(0).normalize() : fwd;
@@ -1157,6 +1265,13 @@ export class Player {
 
   private animate(dt: number): void {
     const c = this.character, b = this.body, m = this.move;
+    // in the water: standing still, under the strokes (Swim.ts draws those); scrambling out, a crouched walk
+    if (this.swim.on) {
+      this.action = this.swim.out ? "mantle" : "swim";
+      if (this.swim.scrambling && c.clipLength(UE_CROUCH.walk) > 0) c.playPaced(UE_CROUCH.walk, 1, 0.25);
+      else c.play(this.clips.idle, 0.3);
+      return;
+    }
     if (this.traverse) {
       if (!this.travStarted) { c.play(this.traverse.clip.name, 0.15, 1, this.traverse.begin); this.travStarted = true; }
       return;
@@ -1343,7 +1458,7 @@ export class Player {
     void mm;
     const db = this.standDb!;
     this.matchPaces ??= { walk: paceIn(db, UE_CLIPS.walk!), run: paceIn(db, UE_CLIPS.sprint!), sprint: paceIn(db, SPRINT_LOOP) };
-    return this.character.scale * this.strideK;
+    return this.character.scale * this.strideK * this.swim.wade;
   }
 
   /** the clip the matcher starts from when it takes over: standing, or the loop at about this speed */
