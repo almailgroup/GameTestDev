@@ -392,13 +392,14 @@ describe("what people cost to draw", () => {
     // (with the generator before this one, on the kit before the wardrobe's pieces: 16,420 near, 4,828 in the middle, 1,082 far;
     // 4,840 and 1,082 on a phone; the most 20,217, 5,570, 1,376; 5,596 on a phone: a man in a dishdasha, ghutra and agal with a
     // beard and glasses. This generator without the wardrobe's pieces: 16,666, 4,818, 1,082; 4,828 and 1,082. With them, what
-    // people carry adds 324 near, 80 in the middle and 41 far a person: a watch is 418, 59 and 38, a crossbag 900, 260 and 83.)
-    expect(mean[0]).toBeLessThan(17150);
+    // people carry adds 324 near, 80 in the middle and 41 far a person: a watch is 418, 59 and 38, a crossbag 900, 260 and 83.
+    // Round fingertips and creased knuckles near by add 870 a person, bare hands or not, and nothing further off.)
+    expect(mean[0]).toBeLessThan(18000);
     expect(mean[1]).toBeLessThan(4920);
     expect(mean[2]).toBeLessThan(1140);
     expect(mean[3]).toBeLessThan(4930);
     expect(mean[4]).toBeLessThan(1140);
-    expect(most[0]).toBeLessThan(20800);
+    expect(most[0]).toBeLessThan(21700);
     expect(most[1]).toBeLessThan(5650);
     expect(most[3]).toBeLessThan(5650);
     expect(most[2]).toBeLessThan(1520);
