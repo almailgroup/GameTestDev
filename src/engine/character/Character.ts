@@ -5,7 +5,7 @@ import { SHAPES, shapeWeights } from "./bodyShapes";
 import { outfitMaterial } from "./outfit";
 import { massOf, type BodyParams, type Look } from "./params";
 import { buildFigure, drapeOf, type Figure } from "./people/build";
-import { Cloak } from "./people/cloak";
+import { Cloak, HUNG } from "./people/cloak";
 import { figureOf, paintOf, wearOf } from "./people/look";
 import { PersonMaterial, shadowOf } from "./people/material";
 import { unpack, type Tailor } from "./people/tailor";
@@ -95,6 +95,8 @@ export class Character {
   static robesOff = 0;
   /** the finest level of detail they're drawn at (null: as the rest of the crowd) */
   finest: number | null = null;
+  /** in a robe, that hangs well clear of the hips: their hands hang outside it */
+  robed = false;
   /** their robe is left as it's sewn, never hung and swung (sat in a car, seen through its glass): it takes none of the few robes that move */
   robeStill = false;
   /** The kit came late and the body changes for it: whoever drives this body does the change, if they keep hold of its bones. */
@@ -189,6 +191,7 @@ export class Character {
   private dress(): void {
     const me = this.person!, kit = this.assets.people!.kit, p = this.params, wear = wearOf(p);
     const f = figureOf(p, wear), key = JSON.stringify(f);
+    this.robed = f.parts.some(n => HUNG.has(n));
     me.paint.dress(paintOf(p.look, wear), f.sex, f.face, f.parts.some(n => n.startsWith("hair_")));
     if (key === me.key) return;
     me.key = key;

@@ -129,6 +129,12 @@ export function stanceFor(p: Persona, body: StanceBody = {}): Stance {
 /** the clips somebody's only standing about in: their stance goes over these, and no others */
 export const STANDS = /Stand_Idle_Loop/;
 
+/**
+ * In a robe the hands hang further out: it stands well off the hips, wider the lower down, and off the knee it hangs
+ * over (they sank into it and were gone). m from the hips' side and from the knee to its cloth beside the hand, and a
+ * hand's own thickness; and how far out the forearms, and the hands from the wrist, slope with it.
+ */
+const ROBE = { hip: 0.045, knee: 0.1, hand: 0.04, forearm: 1, slope: 0.1 };
 /** s the free foot's step takes */
 const STEP = 0.42;
 const F = new THREE.Vector3(), L = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3(), E = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), SIDE = new THREE.Vector3();
@@ -382,7 +388,7 @@ export class StanceLayer {
     // ---- the arms
     const k = w * this.arms;
     if (k < 0.004) return;
-    const p = pelvis.matrixWorld.elements;
+    const p = pelvis.matrixWorld.elements, robe = this.c.robed;
     for (let i = 0; i < 2; i++) {
       const [clav, upper, lower, hand] = this.limbs[i] as [THREE.Object3D, THREE.Object3D, THREE.Object3D, THREE.Object3D], out = i ? -1 : 1;
       put(clav); put(upper); put(lower); put(hand);
@@ -390,15 +396,17 @@ export class StanceLayer {
       A.setFromMatrixPosition(upper.matrixWorld); B.setFromMatrixPosition(lower.matrixWorld); C.setFromMatrixPosition(hand.matrixWorld);
       const la = A.distanceTo(B), lb = B.distanceTo(C), el = g.elbow[i as 0 | 1];
       // straight down from the shoulder, or as far out as it takes for the hand to clear the hip on that side
-      const wide = ((A.x - p[12]!) * L.x + (A.z - p[14]!) * L.z) * out, open = clamp(((g.hips + g.clear) * s - wide) / (la + lb), 0.045, 0.4), fwd = g.fore - 0.45 * el;
+      const k0 = this.legs[i]!.calf.matrixWorld.elements, knee = robe ? ((k0[12]! - p[12]!) * L.x + (k0[14]! - p[14]!) * L.z) * out / s : 0;
+      const off = g.clear + (robe ? Math.max(g.hips + ROBE.hip, knee + ROBE.knee) + ROBE.hand : g.hips);
+      const wide = ((A.x - p[12]!) * L.x + (A.z - p[14]!) * L.z) * out, open = clamp((off * s - wide) / (la + lb), 0.045, 0.4), fwd = g.fore - 0.45 * el;
       D.set(0, -1, 0).addScaledVector(L, out * (open * 1.25)).addScaledVector(F, Math.tan(fwd)).normalize();
       this.point(upper, X.subVectors(B, A), D);
       put(lower); put(hand);
       B.setFromMatrixPosition(lower.matrixWorld); C.setFromMatrixPosition(hand.matrixWorld);
-      D.set(0, -1, 0).addScaledVector(L, out * open * 0.7).addScaledVector(F, Math.tan(fwd + el)).normalize();
+      D.set(0, -1, 0).addScaledVector(L, out * open * (robe ? ROBE.forearm : 0.7)).addScaledVector(F, Math.tan(fwd + el)).normalize();
       this.point(lower, X.subVectors(C, B), D);
       // the hand in line with the forearm, dropped a little; the palm to the thigh, or turned to the back
-      E.set(0, -1, 0).addScaledVector(D, 0.8).addScaledVector(L, -out * 0.05).normalize();
+      E.set(0, -1, 0).addScaledVector(D, 0.8).addScaledVector(L, out * (robe ? ROBE.slope : -0.05)).normalize();
       X.copy(L).multiplyScalar(-out * (1 - 0.55 * g.palm)).addScaledVector(F, -0.75 * g.palm);
       X.addScaledVector(E, -X.dot(E)).normalize();
       if (i) X.negate();
