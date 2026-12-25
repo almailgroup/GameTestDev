@@ -146,7 +146,7 @@ export const FINE: Record<"near" | "phone" | "middle" | "far", Fineness> = {
   near: { gap: 1, steps: 4, across: 3, mass: 2.8, strays: 1, wide: 1, layers: [0.4, 0.75, 1] },
   phone: { gap: 1.2, steps: 3, across: 2, mass: 3.6, strays: 0, wide: 1.4, layers: [0.6, 1] },
   middle: { gap: 3.4, steps: 2, across: 2, mass: 5, strays: 0, wide: 2.8, layers: [1] },
-  far: { gap: 0, steps: 0, across: 2, mass: 9, strays: 0, wide: 1, layers: [] },
+  far: { gap: 0, steps: 0, across: 2, mass: 9.6, strays: 0, wide: 1, layers: [] },
 };
 
 /** hair as a mesh, its streams laid out as build.ts has a person's */
@@ -257,7 +257,7 @@ export class Crop {
       if (p.twin) return put(p.twin);
       if (p.id >= 0) return p.id;
       const S = this.three(this.head.at, p.a, p.b), N = unit(this.three(this.head.n, p.a, p.b)), T = this.one(this.thick, p.a, p.b), f = lone ? 0 : this.furrow(p.a, p.b);
-      const rim = ease(0, 0.006, p.e), h = T * (lone ? 0.97 : style.mass * mix(0.62, 1, ease(0.004, 0.013, T)) * (1 + 0.16 * f)) - (1 - rim) * 0.0012;
+      const rim = ease(0, 0.006, p.e), h = (lone ? T * 0.97 : Math.max(T * style.mass * mix(0.62, 1, ease(0.004, 0.013, T)) * (1 + 0.16 * f), Math.min(0.0024, T * 0.9))) - (1 - rim) * 0.0012;
       const x: V3 = [S[0] + N[0] * h, S[1] + N[1] * h, S[2] + N[2] * h], along = unit(this.three(this.flow, p.a, p.b));
       const X = this.three(this.head.m, p.a, p.b, CH, X0), lit = style.shine(X), [u, v] = style.uv(X), much = this.deepAt(p.a, p.b);
       for (let q = 0; q < 3; q++) along[q]! *= lit;

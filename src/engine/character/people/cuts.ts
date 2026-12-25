@@ -74,8 +74,8 @@ const fullBeard = (by: number, more: Partial<Style> = {}): Style => ({
   long: (p, t) => mix(0.009 + t * 1.7, 0.015, onLip(...p)),
   wide: p => mix(mix(0.0050, 0.0080, ease(1.61, 1.57, p[1])), 0.0042, onLip(...p)),
   gap: 0.0085, apart: p => mix(mix(0.75, 1, ease(1.62, 1.59, p[1])), 0.42, onLip(...p)),
-  // (the chin first, the moustache's middle and the sides last)
-  pale: p => 0.16 * ease(0.05, 0.02, Math.abs(p[0])) * ease(1.585, 1.57, p[1]) - 0.10 * ease(1.585, 1.60, p[1]),
+  // (the chin and the moustache first, the sides last)
+  pale: p => 0.16 * ease(0.05, 0.02, Math.abs(p[0])) * ease(1.585, 1.57, p[1]) + 0.06 * onLip(...p),
   // (short stiff hair, every one its own way: hardly any shine, least of all on the lip, where it would lie across a face like tape)
   shine: p => mix(0.7, 0.25, onLip(...p)),
   strays: 0.018, uv: p => { const l = onLip(...p), x = Math.abs(p[0]); return [mix(0.5 + Math.atan2(p[0], p[2] - 0.05) * 0.075, 2.1 - p[1] - x * 0.4, l), mix(1.8 - p[1], x, l)]; },
@@ -99,7 +99,9 @@ const sidePart = (high: number, more: Partial<Style> = {}): Style => ({
     t *= 1 - 0.72 * Math.exp(-(((p.x - PART) / 0.0042) ** 2)) * top * ease(-0.045, -0.015, p.z);
     out.thick = t * mix(0.45, 1, ease(0, 0.007, out.edge));
     const s: V3 = [0, -1, -0.5 * ease(-0.05, 0.03, p.z)];
-    const over: V3 = left > 0.5 ? [0.8, -0.3, -0.45] : [-1, 0.1, mix(mix(-0.42, -1.1, ease(0.014, 0.003, out.edge)), -0.62, ease(0.03, -0.04, p.z))];
+    // (up and back off the forehead, and only then across)
+    const quiff = ease(0.018, 0.004, out.edge) * ease(0.045, 0.07, p.z);
+    const over: V3 = left > 0.5 ? [0.8, -0.3, -0.45] : [mix(-1, -0.4, quiff), mix(0.1, 0.7, quiff), mix(mix(-0.42, -1.1, quiff), -0.62, ease(0.03, -0.04, p.z))];
     const k = top * (1 - 0.75 * back);
     out.way = [mix(s[0], over[0], k), mix(s[1], over[1], k), mix(s[2], over[2], k)];
   },
@@ -112,10 +114,10 @@ const sidePart = (high: number, more: Partial<Style> = {}): Style => ({
   strays: 0.026, // (round the head as it hangs; from front to back where it's combed across)
   // (each side of the parting its own way: one runs on into the other)
   uv: p => {
-    const k = ease(1.700, 1.728, p[1] + 0.10 * Math.max(0, p[2] - 0.06)) * (1 - 0.75 * ease(-0.02, -0.06, p[2])), way = p[0] > PART ? -1 : 1;
-    return [0.5 + mix(Math.atan2(p[0], p[2]) * 0.078, way * (p[2] * 1.04 - 0.1225), k), mix(2.2 - p[1], 0.43 - way * p[0], k)];
+    const k = ease(1.700, 1.728, p[1] + 0.10 * Math.max(0, p[2] - 0.06)) * (1 - 0.75 * ease(-0.02, -0.06, p[2])), way = p[0] > PART ? -1 : 1, off = ease(0.07, 0.083, p[2]) * k;
+    return [0.5 + mix(mix(Math.atan2(p[0], p[2]) * 0.078, way * (p[2] * 1.04 - 0.1225), k), p[0], off), mix(mix(2.2 - p[1], 0.43 - way * p[0], k), 0.6 - p[2], off)];
   },
-  coarse: 1, mass: 0.8, thin: 0.32, rim: 0.006, bunch: 55, loose: 0.26, stiff: 30, up: 1.2, over: () => 0.006,
+  coarse: 1, mass: 0.8, thin: 0.42, rim: 0.006, bunch: 55, loose: 0.26, stiff: 30, up: 1.2, over: p => mix(0.002, 0.006, ease(1.61, 1.64, p[1])),
   twist: 0.8, tip: 0.5, side: 0.36, end: 0.2, own: 0.3, ...more,
 });
 
