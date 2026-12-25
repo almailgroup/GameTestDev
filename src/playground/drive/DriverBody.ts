@@ -83,9 +83,9 @@ export interface CabinParts {
 /** the seated driver's leg from the hip's joint to the ankle, the knee bent as it is driving, m */
 const SEATED_LEG = 0.79;
 /** how quickly it turns there, s */
-const EASE_IN = 0.12;
+const EASE_IN = 0.1;
 /** how far round from the forearm's own way a hand turns into a door's pull, rad */
-const INTO = 0.37;
+const INTO = 0.27;
 /** how far a hand reaches from the shoulder to what it holds, the elbow a little bent, m */
 const REACH = 0.6;
 
