@@ -48,6 +48,8 @@ export interface LiveCar extends Spot {
 
 /** What's wrong with a car, as the winch sees it. */
 export interface CarState extends Spot {
+  /** which car it is, while it's in the world */
+  key: string;
   /** on its roof or side */
   over: boolean;
   /** in the water */
@@ -94,12 +96,18 @@ export interface ServicesWorld {
   ownCars(): readonly OwnCar[];
   /** The car the player's in, or was last in, whether or not it's theirs (the winch comes for any). */
   lastCar(): CarState | null;
+  /** ... and any of them by its key (null: it's gone) */
+  car(key: string): CarState | null;
   /** Set a car of theirs down (it's made if it isn't in the world). False: no room there. */
   putCar(id: string, look: CarLook, plate: { code: number; serial: number }, at: Spot & { yaw: number }): boolean;
   /** Take it out of the world (sold; or left out of sight). */
   takeCar(id: string): void;
-  /** Lift the car the player last drove off the ground and set it down: over `secs` seconds, behind the truck. */
-  liftCar(from: LiveCar | null, to: Spot & { yaw: number }, done: () => void): boolean;
+  /**
+   * Fetch a car with the recovery truck (`truck`, or none: nobody's there to see): it goes up to it
+   * over whatever ground there is, hooks it on, brings it to `to` and sets it on its wheels, facing
+   * `yaw`; then `done`. False: it can't now (somebody's in it; no such car).
+   */
+  liftCar(key: string, truck: LiveCar | null, to: Spot & { yaw: number }, done: () => void): boolean;
 
   /** Set the mark on the map (null: none). */
   mark(to: (Spot & { name: Text }) | null): void;

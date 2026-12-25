@@ -82,14 +82,18 @@ export class FakeWorld implements ServicesWorld {
   lastCar(): CarState | null { return this.last; }
   putCar(id: string, _look: CarLook, _plate: { code: number; serial: number }, at: Spot & { yaw: number }): boolean {
     if (!this.roomForCars) return false;
-    this.own.set(id, { id, x: at.x, z: at.z, yaw: at.yaw, over: false, sunk: false, bogged: false, wrecked: false, driven: false, upright: true, speed: 0 });
+    this.own.set(id, { id, key: id, x: at.x, z: at.z, yaw: at.yaw, over: false, sunk: false, bogged: false, wrecked: false, driven: false, upright: true, speed: 0 });
     return true;
   }
   takeCar(id: string): void { this.own.delete(id); }
-  liftCar(_from: LiveCar | null, to: Spot & { yaw: number }, done: () => void): boolean {
-    if (!this.last) return false;
-    Object.assign(this.last, { x: to.x, z: to.z, yaw: to.yaw, over: false, sunk: false, bogged: false, wrecked: false, upright: true });
-    done();
+  car(key: string): CarState | null { return this.own.get(key) ?? (this.last?.key === key ? this.last : null); }
+  /** how long the truck's work takes, s (Infinity: it never finishes) */
+  lifting = 8;
+  private lift: { left: number; done: () => void } | null = null;
+  liftCar(key: string, _truck: LiveCar | null, to: Spot & { yaw: number }, done: () => void): boolean {
+    const c = this.car(key);
+    if (!c || c.driven) return false;
+    this.lift = { left: this.lifting, done: () => { Object.assign(c, { x: to.x, z: to.z, yaw: to.yaw, over: false, sunk: false, bogged: false, wrecked: false, upright: true }); done(); } };
     return true;
   }
   mark(to: (Spot & { name: Text }) | null): void { this.marking = to && { x: to.x, z: to.z, name: to.name.en }; }
@@ -107,6 +111,7 @@ export class FakeWorld implements ServicesWorld {
   step(dt: number): void {
     if (this.runs) this.sky = (this.sky + dt / 120) % 24;
     for (const c of this.cars) c.step(dt);
+    if (this.lift && (this.lift.left -= dt) <= 0) { const { done } = this.lift; this.lift = null; done(); }
     if (this.aboardOf) { this.me.x = this.aboardOf.x; this.me.z = this.aboardOf.z; }
   }
 }
