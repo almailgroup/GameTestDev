@@ -18,9 +18,9 @@
 import * as THREE from "three";
 import { lit } from "../../env/shared";
 import { Kit } from "../../kit/Kit";
-import { DOOR_NAMES, DOORS, Dress, GRILLES, NO_DOOR, SHOP_MIX, SPEC, SPEC_TEXELS, SPECS, specTexels } from "./specs";
+import { DOOR_NAMES, DOOR_TINTS, DOORS, Dress, GRILLES, NO_DOOR, SHOP_MIX, SPEC, SPEC_TEXELS, SPECS, specTexels } from "./specs";
 import { Layer, LAYERS, SCALE, surfaceTexture } from "./textures";
-import { SIGN_BASE, SIGN_COLS, SIGN_ROWS, signTexture } from "./signs";
+import { INKS, SIGN_BASE, SIGN_COLS, SIGN_ROWS, signTexture } from "./signs";
 
 let facade: THREE.MeshStandardMaterial | null = null;
 let phone = false;
@@ -38,9 +38,11 @@ const SHOWN: Record<(typeof SHOP_MIX)[number], [number, number, [number, number,
   baqala: [Layer.Groceries, Layer.Cans, [0.85, 0.84, 0.8]], pharmacy: [Layer.Pharmacy, Layer.Pharmacy, [0.86, 0.9, 0.88]], bakery: [Layer.Planks, Layer.Produce, [0.8, 0.68, 0.5]],
   laundry: [Layer.Clothes, -1, [0.74, 0.82, 0.88]], barber: [-1, -1, [0.62, 0.62, 0.62]], phones: [Layer.Gadgets, Layer.Gadgets, [0.86, 0.87, 0.9]],
   restaurant: [Layer.SmallTile, -1, [0.78, 0.62, 0.42]], cafe: [-1, -1, [0.3, 0.38, 0.33]], clothes: [Layer.Clothes, Layer.Clothes, [0.84, 0.8, 0.74]],
-  electronics: [Layer.Gadgets, Layer.Gadgets, [0.8, 0.82, 0.86]], perfume: [Layer.Drinks, -1, [0.42, 0.3, 0.22]],
+  electronics: [Layer.Gadgets, Layer.Gadgets, [0.8, 0.82, 0.86]], perfume: [Layer.Drinks, -1, [0.42, 0.3, 0.22]], gold: [-1, -1, [0.72, 0.52, 0.22]], tailor: [Layer.Weave, -1, [0.6, 0.55, 0.48]],
 };
 const mix3 = SHOP_MIX.map(k => SHOWN[k]);
+/** colours as the shader reckons them */
+const cols = (l: readonly string[]): string => `vec3[](${l.map(h => { const c = new THREE.Color(h); return `vec3(${[c.r, c.g, c.b].map(v => f(+v.toFixed(4))).join(", ")})`; }).join(", ")})`;
 
 const PARS = /* glsl */ `
   varying vec3 vBWN; flat varying vec3 vWin; varying vec4 vWall; flat varying vec4 vMat;
@@ -51,6 +53,8 @@ const PARS = /* glsl */ `
   const float DOOR_L[${DOOR_NAMES.length}] = ${list(DOOR_NAMES.map(k => DOORS[k].look))};
   const vec2 SHOWN[${SHOP_MIX.length}] = vec2[](${mix3.map(([a, b]) => `vec2(${f(a)}, ${f(b)})`).join(", ")});
   const vec3 SHOWC[${SHOP_MIX.length}] = vec3[](${mix3.map(([, , c]) => `vec3(${c.map(f).join(", ")})`).join(", ")});
+  const vec3 DOORC[${DOOR_TINTS.length}] = ${cols(DOOR_TINTS)};
+  const vec3 INKS[${INKS.length}] = ${cols(INKS)};
   float bGlass; vec3 bGlow; int bShop; vec2 bRel; vec3 bRelT, bRelB;
   vec4 S0, S1, S2, S3, S4, S5, S6;
   float bN, bW, bSh, bL, bTop, bDoor, bBal, bUp, bDz; int bDk;
@@ -137,10 +141,12 @@ const FACADE = /* glsl */ `
     vec2 P = vec2(vWall.x, vEnvWP.y - vWin.y), fw = max(fwidth(P), vec2(1e-4));
     float bDist = length(vViewPosition);
     if (st > ${f(SIGN_BASE - 0.5)}) {
-      // a sign: its cell of the signs' picture
+      // a sign: its letters are one of the picture's three colours in its cell, over the board's own colour (signs.ts)
       float cell = st - ${f(SIGN_BASE)};
       vec2 q = clamp(vec2(vWall.x / vWall.y, P.y / (vWin.z - vWin.y)), 0.004, 0.996);
-      diffuseColor.rgb = texture2D(uSigns, vec2((mod(cell, ${f(SIGN_COLS)}) + q.x) / ${f(SIGN_COLS)}, 1.0 - (floor(cell / ${f(SIGN_COLS)}) + 1.0 - q.y) / ${f(SIGN_ROWS)})).rgb;
+      float page = floor(cell / ${f(SIGN_COLS * SIGN_ROWS)}); cell -= page * ${f(SIGN_COLS * SIGN_ROWS)};
+      vec3 ink = texture2D(uSigns, vec2((mod(cell, ${f(SIGN_COLS)}) + q.x) / ${f(SIGN_COLS)}, 1.0 - (floor(cell / ${f(SIGN_COLS)}) + 1.0 - q.y) / ${f(SIGN_ROWS)})).rgb;
+      diffuseColor.rgb = mix(diffuseColor.rgb * mix(0.8, 1.16, q.y), INKS[int(seed)], page < 0.5 ? ink.r : page < 1.5 ? ink.g : ink.b);
     } else if (st > ${f(SPEC.railGlass - 0.5)}) {
       // what hangs on a wall, on one flat piece: across it x of L, up it y of H
       float x = vWall.x, L = max(vWall.y, 0.05), foot = vWall.z < 1.0 ? vWall.z : 0.0, y = P.y - foot, H = vWin.z - vWin.y - foot, fx = fw.x, fy = fw.y;
@@ -253,6 +259,14 @@ const FACADE = /* glsl */ `
           float e = min(P.x, bL - P.x), row = floor(P.y / 0.42), w = mod(row, 2.0) > 0.5 ? 0.34 : 0.52, g = clamp((w - e) / fw.x + 0.5, 0.0, 1.0);
           c *= 1.0 + 0.09 * g - 0.3 * g * bBand(fract(P.y / 0.42) * 0.42 - 0.02, 0.014, fw.y) * step(bDist, 90.0) - 0.22 * bBand(e - w - 0.012, 0.012, fw.x);
         }
+        if (D == ${Dress.House} && way == 3) {
+          // courses of two stones, turn about
+          c *= mix(vec3(1.0), tint, mix(0.5, bBand(fract(P.y / 0.84) * 0.84 - 0.42, 0.21, fw.y), clamp(1.6 - fw.y * 3.0, 0.0, 1.0)));
+        } else if (D == ${Dress.House} && way == 4) {
+          // a frieze under the roof, a line at each floor
+          float t = max(bBand(P.y - bTop + 0.36, 0.17, fw.y), bBand(yl - 0.1, 0.05, fw.y) * step(0.5, floor(P.y / bSh)));
+          c *= mix(vec3(1.0), tint, t) * (1.0 - 0.25 * bBand(P.y - bTop + 0.56, 0.02, fw.y));
+        }
         if (kind > 0.5 && kind < 1.5 && D > 0 && D < 4 && !bal && S2.x < 0.01 && S1.x > 0.3) {
           // a sill, what runs off its ends, its shadow
           float t = bBand(ax, r.y + 0.09, fw.x);
@@ -321,7 +335,7 @@ const FACADE = /* glsl */ `
                 // a timber (or steel) door, in two leaves if it's wide
                 float two = r.y > 0.6 ? 1.0 : 0.0, lw = two > 0.5 ? r.y : 2.0 * r.y;
                 vec2 lq = vec2(two > 0.5 ? abs(q.x - r.x) / lw : (q.x - r.x + r.y) / lw, (q.y - r.z) / (r.w - r.z));
-                vec3 wood = look > 1.5 ? vec3(0.32, 0.35, 0.37) : fract(seed * 0.173) < 0.4 ? vec3(0.23, 0.11, 0.05) : fract(seed * 0.173) < 0.75 ? vec3(0.34, 0.19, 0.09) : vec3(0.09, 0.07, 0.06);
+                vec3 wood = look > 1.5 ? vec3(0.32, 0.35, 0.37) : DOORC[int(fract(seed * 0.173) * ${f(DOOR_TINTS.length)})];
                 dc = wood * texture(uSurf, vec3(lq, ${f(Layer.Door)})).rgb * 1.5;
                 dc *= 1.0 - 0.7 * step(edge, 0.03) - 0.6 * two * smoothstep(0.012, 0.0, abs(q.x - r.x));
                 float hx = two > 0.5 ? abs(q.x - r.x) - 0.09 : q.x - r.x + r.y - 0.1;

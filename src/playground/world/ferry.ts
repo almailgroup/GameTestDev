@@ -6,7 +6,7 @@ import { LAYER_FOLLOW, LAYER_GHOST, type PhysicsWorld } from "../../engine/physi
 import type { Input } from "../../engine/core/Input";
 import type { Player } from "../../engine/player/Player";
 import type { FollowCamera } from "../../engine/core/FollowCamera";
-import { padIcon } from "../ui/padIcons";
+import { handIcon, handKind } from "../ui/padIcons";
 
 /**
  * The Failaka ferry: two boats, one waiting at each end (the Ras Salmiya pier by the Scientific
@@ -378,7 +378,7 @@ export class Ferry {
   }
 
   private showPrompt(): void {
-    const device = this.o.input.lastDevice, pad = device === "controller";
+    const device = this.o.input.lastDevice === "controller" ? handKind() : this.o.input.lastDevice, pad = this.o.input.lastDevice === "controller";
     const what = this.ride ? (this.fast ? "slow" : "fast") : this.near >= 0 ? `board${this.near}` : "";
     const key = what ? `${what}|${device}` : "";
     if (key === this.promptKey) return;
@@ -387,6 +387,6 @@ export class Ferry {
     if (!what) return;
     const to = this.near >= 0 ? this.piers[1 - this.near].name : "";
     const act = this.ride ? (this.fast ? "cross at the ferry's pace" : "speed up the crossing") : `board the ferry to ${to}`;
-    this.prompt.innerHTML = pad ? `${padIcon("Y")} ${act}` : device === "touch" ? `Tap <b>Get in</b> to ${act}` : `Press <kbd>E</kbd> to ${act}`;
+    this.prompt.innerHTML = pad ? `${handIcon("Y")} ${act}` : device === "touch" ? `Tap <b>Get in</b> to ${act}` : `Press <kbd>E</kbd> to ${act}`;
   }
 }

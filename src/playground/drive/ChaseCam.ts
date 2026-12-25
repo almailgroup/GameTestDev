@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Handover, Picture, type View } from "../../engine/core/Handover";
-import { CAMERA, COMFORT } from "../../engine/core/FollowCamera";
+import { CAMERA, COMFORT, nextOf } from "../../engine/core/FollowCamera";
 import { chaseYaw, turnToward } from "../../engine/vehicle/logic";
 import { CamFeel } from "./camFeel";
 
@@ -171,6 +171,9 @@ export class ChaseCam {
     if (dv < 1.2) return;
     this.jolt = Math.max(this.jolt, Math.min(0.45, 0.025 * dv));
   }
+
+  /** The next of three distances, for a controller: near, between, as far as it goes, and round again. */
+  zoomNext(): void { this.zoom = nextOf([NEAREST, 0.85, 1], this.zoom); }
 
   /** The mouse or right stick (radians this frame), and the wheel (zoom steps). */
   turn(dx: number, dy: number, zoomSteps: number): void {
