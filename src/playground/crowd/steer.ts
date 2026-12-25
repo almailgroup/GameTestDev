@@ -260,8 +260,8 @@ export function steer(m: Goer, f: Footing, who: Bodies, cars: Boxes | null, out:
   // slower round a sharp turn, behind someone slow, and for the last steps
   const off = Math.min(1, Math.abs(wrap(yaw - m.yaw)) / 1.8);
   let v = m.pace * (1 - 0.5 * off * off) * (1 - 0.75 * Math.min(1, worst * 1.25));
-  // (nobody runs through a tight spot)
-  if (v > 1.2 && (best > 1.6 || far > 1)) v = Math.min(v, Math.max(1, 0.8 + 2.4 * Math.max(0, f.gap(m.x, m.z) - 0.2)));
+  // (nobody runs through a tight spot; with a metre clear on either side they run as they run)
+  if (v > 1.2 && (best > 1.6 || far > 1)) { const g = Math.max(0, f.gap(m.x, m.z) - 0.2); v = Math.min(v, Math.max(1, 0.8 + 2.4 * g + 4 * Math.max(0, g - 0.55))); }
   if (last && end < 3) v = Math.min(v, Math.max(0.55, Math.min(m.pace * (0.45 + 0.35 * end), 0.5 + 0.8 * end)));
   // (coming up to a kerb they may have to stop at: not at a run)
   if (w.k === w.gate) v = Math.min(v, Math.max(0.55, 0.5 + 0.9 * Math.hypot(w.x[w.k]! - m.x, w.z[w.k]! - m.z)));

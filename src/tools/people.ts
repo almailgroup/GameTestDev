@@ -16,7 +16,7 @@ import type { BodyParams } from "../engine/character/params";
  *   ?me=1                          the player (another seed, with `seed`; another dress, with `dress`)
  *   &clip=M_Neutral_Walk_Loop_F&t=0.4     in a clip, at a moment (0 … 1 of it); &strip=8: one person, eight moments
  *   &greet=shake|nose|cheek&s=1.6  in twos, greeting (as playground/crowd/social.ts has them), at that second of it
- *   &holds=bag|phone               something in the left hand
+ *   &holds=bag                     a shopping bag in the left hand
  *   &lod=0|1|2                     a level of detail (else by distance)
  *   &az=30&el=8&dist=4&look=1.5    the camera: round, up, how far, what height it looks at (dist 0: fits them all)
  *   &turn=180                      the people turned round; &heavy=1, &thin=1: their build; &tags=0
@@ -79,7 +79,7 @@ const people = asked.map((p, i) => {
 });
 
 // ---- greeting each other, or with something in hand: posed over the clip, as in the street
-const greet = q.get("greet") as "shake" | "nose" | "cheek" | null, holds = q.get("holds") as "bag" | "phone" | null;
+const greet = q.get("greet") as "shake" | "nose" | "cheek" | null, holds = q.get("holds") === "bag" ? "bag" as const : null;
 if (greet || holds) {
   const near = { shake: 0.84, nose: 0.67, cheek: 0.62 };
   const manners = people.map(c => new Manners(c));

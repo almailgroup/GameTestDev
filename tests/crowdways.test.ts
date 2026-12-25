@@ -556,7 +556,8 @@ describe("who goes in, and who comes out", () => {
     const others = new Set<string>();
     watch("street", 18.5, 260, 9, (w, k) => {
       const look = JSON.stringify(w.c.params.look);
-      if (w.away) { if (k?.stage === "inside" || k?.kind === "inside") { if (k.self && !went.has(w)) went.set(w, look); } else went.delete(w); return; }
+      // (inside as themselves; not whoever's body is next given to somebody new who'll come out with a friend)
+      if (w.away) { if ((k?.stage === "inside" || k?.kind === "inside") && k.self) { if (!went.has(w)) went.set(w, look); } else went.delete(w); return; }
       others.add(look);
       if (went.has(w)) { expect(look).toBe(went.get(w)); same++; went.delete(w); }
     });
@@ -606,4 +607,134 @@ describe("who goes in, and who comes out", () => {
     const q = quarter(4, 3, null), p = q.crowd.people[0]!;
     for (let s = 0; s < 400; s++) { q.crowd.park(p); expect(q.crowd.adopt(p.c, s * 7919 + 3).walker.persona.kind).not.toBe("jogger"); }
   });
+});
+
+describe("a friend across the street", () => {
+  it("gets a hand up and a look from too far off to stop for, and gives one back; neither stops", () => {
+    const q = quarter(40, 7, null), tally = q.life.tally as { hails: number };
+    let seen = 0, answered = 0;
+    const waving = new Map<Walker, { till: number; v: number }>();
+    for (let t = 0; t < 600; t += 0.05) {
+      const was = tally.hails, doing = new Map(q.crowd.people.map(w => [w, w.manners?.doing ?? null]));
+      q.step(0.05, 18);
+      for (const w of q.crowd.people) {
+        const d = w.manners?.doing ?? null;
+        if (d === doing.get(w) || (d !== "wave" && d !== "heart") || task(w)?.kind === "meet" || w.away) continue;
+        if (tally.hails > was && d === "wave") {
+          // whoever they've waved to is a way off: across the street, or along it
+          seen++;
+          expect(w.alert).toBeDefined();
+          const p = w.c.root.position, far = Math.hypot(w.alert!.x - p.x, w.alert!.z - p.z);
+          expect(far).toBeGreaterThan(8);
+          expect(far).toBeLessThan(28);
+          waving.set(w, { till: q.crowd.now + 1.5, v: w.v });
+        } else if (w.alert && Math.hypot(w.alert.x - w.c.root.position.x, w.alert.z - w.c.root.position.z) > 8) answered++;
+      }
+      // (and they go on as they were going)
+      for (const [w, o] of waving) if (q.crowd.now > o.till) { if (!w.away && !q.crowd.busy(w) && o.v > 0.6 && task(w)?.kind === "trip" && !task(w)!.thinking) expect(w.mode).toBe("walk"); waving.delete(w); }
+    }
+    expect(tally.hails).toBeGreaterThan(2);
+    expect(tally.hails).toBeLessThan(60);
+    expect(seen).toBeGreaterThan(1);
+    expect(answered).toBeGreaterThan(0);
+  }, 60_000);
+});
+
+describe("a shop's window", () => {
+  it("is looked in at on the way in by those who like to look and have the time: stood before it, facing it, then in at the door", () => {
+    const q = quarter(40, 7, null), tally = q.life.tally as { windows: number };
+    const at = new Map<Walker, { place: unknown; secs: number }>();
+    let wentIn = 0, stood = 0;
+    for (let t = 0; t < 900; t += 0.05) {
+      q.step(0.05, 18);
+      for (const w of q.crowd.people) {
+        const k = task(w) as (ReturnType<typeof task> & { window?: { face: number; at: boolean; door: { fx: number; fz: number; ix: number; iz: number } } }) | undefined;
+        if (k?.window) {
+          expect(w.persona.is.hurry).toBeLessThanOrEqual(0.55);
+          expect(w.party ?? 0).toBe(0);
+          if (k.window.at && w.mode === "stand" && !q.crowd.busy(w)) {
+            const o = at.get(w) ?? { place: k.goal!.place, secs: 0 };
+            o.secs += 0.05; at.set(w, o);
+            // before the front, a few steps from the door, and (once they've turned) facing in
+            const d = k.window.door, p = w.c.root.position, ox = d.ix - d.fx, oz = d.iz - d.fz, n = Math.hypot(ox, oz);
+            const along = Math.abs((p.x - d.fx) * oz / n - (p.z - d.fz) * ox / n), out = -((p.x - d.fx) * ox / n + (p.z - d.fz) * oz / n);
+            expect(along).toBeGreaterThan(1.1);
+            expect(along).toBeLessThan(3.6);
+            expect(Math.abs(out)).toBeLessThan(0.6);
+            if (o.secs > 2.5) { expect(Math.sin(w.heading) * ox / n + Math.cos(w.heading) * oz / n).toBeGreaterThan(0.75); stood++; }
+          }
+        } else if (at.has(w)) {
+          const o = at.get(w)!;
+          // (then to the door and in, unless something's called them away)
+          if (k?.kind === "door" && k.at === o.place) { wentIn++; expect(o.secs).toBeGreaterThan(2); expect(o.secs).toBeLessThan(20); at.delete(w); }
+          else if (k?.kind !== "trip" || k.goal?.place !== o.place) at.delete(w);
+        }
+      }
+    }
+    expect(tally.windows).toBeGreaterThan(2);
+    expect(stood).toBeGreaterThan(20);
+    expect(wentIn).toBeGreaterThan(1);
+  }, 60_000);
+});
+
+describe("when it comes on to rain", () => {
+  it("those who mind it give up their stall, their stroll and their talk and make for a door; the hardy stay out", () => {
+    const q = quarter(40, 7, null), life = q.life as unknown as { rain: number };
+    // (somewhere to be out of doors, all along the street: stalls, places to stroll, corners to stand and talk at)
+    const outdoors: Hangout[] = [];
+    for (let x = -54; x <= 54; x += 12) {
+      if (Math.abs(x) < 12) continue;
+      outdoors.push({ kind: "browse", x, y: 0, z: 10.5, heading: 0, r: 1.2, room: 3 }, { kind: "browse", x: x + 5, y: 0, z: -10.5, heading: Math.PI, r: 1.2, room: 3 });
+      outdoors.push({ kind: x % 24 ? "chat" : "stroll", what: "park", x: x - 4, y: 0, z: x % 24 ? 10.5 : 17, heading: 0, r: x % 24 ? 0.9 : 4, room: x % 24 ? 3 : 6 });
+    }
+    q.life.add([], outdoors);
+    const minds = (w: Walker) => w.persona.is.careful > 0.55 || w.persona.is.bold < 0.4;
+    const out = () => q.crowd.people.filter(w => { const k = task(w); return !w.away && !w.floored && !!k && !k.coming && ["stroll", "browse", "chat"].includes(k.kind); });
+    // how long, all told, those who mind and those who don't spend out at such places, s
+    const run = (secs: number) => { let m = 0, h = 0; for (let t = 0; t < secs; t += 0.05) { q.step(0.05, 20); if (Math.round(t * 20) % 20 === 0) { const o = out(), n = o.filter(minds).length; m += n; h += o.length - n; } } return { minders: m, hardy: h }; };
+    const dry = run(500);
+    life.rain = 1;
+    // (within a few seconds whoever minds is off)
+    for (let t = 0; t < 14; t += 0.05) q.step(0.05, 20);
+    for (const w of out()) if (minds(w)) expect(task(w)!.until - q.crowd.now).toBeLessThan(8.5);
+    const wet = run(500);
+    expect(dry.minders).toBeGreaterThan(60);
+    expect(wet.minders).toBeLessThan(dry.minders * 0.35);
+    expect(wet.hardy).toBeGreaterThan(wet.minders * 1.5);
+    expect(wet.hardy).toBeGreaterThan(dry.hardy * 0.5);
+    life.rain = 0;
+    const after = run(500);
+    expect(after.minders).toBeGreaterThan(wet.minders * 2 + 20);
+  }, 90_000);
+});
+
+describe("late for the bus", () => {
+  it("somebody in a hurry runs for it, as fast as they run; the old and the easygoing walk", () => {
+    const q = quarter(40, 7, null);
+    // (the hurried among them a trotter, a jogger and a sprinter by turns)
+    q.crowd.people.forEach((w, i) => { w.persona = { ...w.persona, elder: i % 4 === 0, is: { ...w.persona.is, hurry: i % 2 ? 0.95 : 0.2 }, gait: { ...w.persona.gait, run: (["trot", "jog", "dash"] as const)[i % 5 % 3]!, runPace: [2.75, 3.3, 4.1][i % 5 % 3]! } }; });
+    const ran = new Map<Walker, number>(), walked = new Map<Walker, number>();
+    for (let t = 0; t < 900; t += 0.05) {
+      q.step(0.05, 18);
+      for (const w of q.crowd.people) {
+        const k = task(w);
+        if (w.away || k?.kind !== "trip" || k.thinking || w.mode !== "walk" || w.fleeing) continue;
+        const to = (w.late ?? 0) > q.crowd.now ? ran : walked;
+        to.set(w, Math.max(to.get(w) ?? 0, w.v));
+      }
+    }
+    expect(ran.size).toBeGreaterThan(1);
+    expect(walked.size).toBeGreaterThan(8);
+    // (somebody who came out of a door since is whoever they are: in some hurry, if they ran)
+    for (const [w, v] of ran) { expect(w.persona.is.hurry).toBeGreaterThan(0.45); expect(w.persona.elder).toBe(false); expect(w.party ?? 0).toBe(0); expect(v).toBeGreaterThan(2.2); expect(v).toBeLessThan(w.persona.gait.runPace * 0.85 + 0.3); }
+    // (each at their own run, where the pavement leaves them room: a dash isn't held to a jog's pace)
+    for (const [w, v] of ran) expect(v, w.persona.gait.run).toBeGreaterThan(Math.max(2.3, w.persona.gait.runPace * 0.85) * 0.88);
+    const want = (w: Walker) => Math.max(2.3, w.persona.gait.runPace * 0.85);
+    for (const [a, va] of ran) for (const [b, vb] of ran) if (want(a) > want(b) + 0.4) expect(va).toBeGreaterThan(vb + 0.2);
+    expect(new Set([...ran.keys()].map(w => w.persona.gait.run)).size).toBeGreaterThan(1);
+    // (nobody else breaks into a run, unless a prayer's about to start without them)
+    for (const [w, v] of walked) if (!ran.has(w)) expect(v).toBeLessThan(2.1);
+    // (and once they're anywhere they stand like anybody)
+    for (const w of q.crowd.people) if (task(w)?.kind !== "trip") expect(w.late).toBe(undefined);
+  }, 60_000);
 });

@@ -4,9 +4,10 @@ import type { Walker } from "./Crowd";
 import { sendFirst } from "../../world/traffic/upload";
 
 /**
- * What people have in their hands: shopping bags hanging from the left, a phone held up to read, a
- * coffee or a glass of tea in the right (world/life/Sip.ts has the hand; its cup's drawn here). Three
- * instanced shapes, placed each frame in the hands of whoever's near enough for theirs to have been
+ * What people have in their hands: shopping bags hanging from the left, a phone held up to read or to
+ * the ear, a coffee or a glass of tea in the right (world/life/Sip.ts has the hand; its cup's drawn here),
+ * prayer beads run through the fingers (engine/animation/Bearing.ts has that hand, and the phone's). Five
+ * instanced shapes (a paper bag and a thin plastic one), placed each frame in the hands of whoever's near enough for theirs to have been
  * posed; none of them drawn when nobody has one.
  */
 
@@ -14,16 +15,18 @@ import { sendFirst } from "../../world/traffic/upload";
 const BAGS = ["#c9a676", "#e9ece4", "#2f8f52", "#1d1d20", "#efe4cc", "#c98a94", "#c8a24a", "#4d6f9a"].map(c => new THREE.Color(c));
 /** the plastic ones: white, a grocery's yellow and blue, black, clear green, pink */
 const THIN = ["#f2f2ee", "#e8d27a", "#3d6fb0", "#26262a", "#9fcf9b", "#e0a0b4"].map(c => new THREE.Color(c));
-/** a phone's face is its z and its long side its y; a left hand's palm faces its x, and its thumb's side is its z */
-const ACROSS = new THREE.Quaternion(0.5, 0.5, 0.5, 0.5);
 const COFFEE = new THREE.Color("#f1ede4"), TEA = new THREE.Color("#a8461c");
+/** the beads: amber, black, turquoise, sandalwood, bone, green jade */
+const BEADS = ["#c8872a", "#17171a", "#2f8c8a", "#7a4a2a", "#e6dcc4", "#3f7a4a"].map(c => new THREE.Color(c));
 
 export class Carried {
   readonly bags: THREE.InstancedMesh;
   readonly thin: THREE.InstancedMesh;
   readonly cups: THREE.InstancedMesh;
   readonly phones: THREE.InstancedMesh;
+  readonly beads: THREE.InstancedMesh;
   private readonly m = new THREE.Matrix4();
+  private readonly p = new THREE.Vector3();
   private readonly q = new THREE.Quaternion();
   private readonly e = new THREE.Euler();
   private readonly s = new THREE.Vector3();
@@ -35,6 +38,11 @@ export class Carried {
     this.cups = this.make(scene, cup, max, 0.45, "cups in hand");
     this.phones = this.make(scene, box(0.075, 0.155, 0.009, 0, 0, 0), max, 0.25, "phones");
     this.phones.setColorAt(0, new THREE.Color("#15161a"));
+    // (a string of beads hanging in a loop from the origin, 12 cm long, the big one and its tassel at the bottom)
+    const string: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 14; i++) { const a = (i + 0.5) / 14 * Math.PI * 2; string.push(new THREE.OctahedronGeometry(0.0062).translate(Math.sin(a) * 0.017 * (1 - 0.5 * Math.cos(a)), -0.052 + Math.cos(a) * 0.046, 0)); }
+    string.push(new THREE.OctahedronGeometry(0.009).translate(0, -0.108, 0), box(0.005, 0.04, 0.005, 0, -0.136, 0));
+    this.beads = this.make(scene, merge(string), max, 0.35, "prayer beads");
   }
 
   private make(scene: THREE.Scene, g: THREE.BufferGeometry, max: number, roughness: number, name: string): THREE.InstancedMesh {
@@ -50,7 +58,7 @@ export class Carried {
   }
 
   update(people: Iterable<Walker>): void {
-    let nb = 0, nt = 0, nc = 0, np = 0;
+    let nb = 0, nt = 0, nc = 0, np = 0, nk = 0;
     const most = this.bags.instanceMatrix.count;
     for (const w of people) {
       if (w.away) { if (w.sip) w.sip.live = false; continue; }
@@ -67,10 +75,25 @@ export class Carried {
           m.setMatrixAt(i, this.m.compose(h.hand, this.q, this.s.set((0.85 + 0.3 * ((own * 7) % 1)) * k, (0.88 + 0.22 * ((own * 13) % 1)) * k, full * k)));
           m.setColorAt(i, slack ? THIN[Math.floor(hue * THIN.length) % THIN.length]! : BAGS[Math.floor(hue * BAGS.length) % BAGS.length]!);
         }
-        if (h.phoneShown > 0.5 && np < most) {
-          // (across the hand, its back to the palm, whichever way that's turned)
-          this.phones.setMatrixAt(np, this.m.compose(h.hand, this.q.copy(h.turned).multiply(ACROSS), this.s.setScalar(1)));
+      }
+      const b = w.bearing;
+      if (b?.live) {
+        b.live = false;
+        if (b.phoneShown > 0.5 && np < most) {
+          const f = Math.sin(w.heading), g = Math.cos(w.heading), ear = b.atEar > 0.5, k = w.c.scale;
+          // (in the palm, tipped back to be read; or flat to the ear)
+          if (ear) this.e.set(0.2, w.heading + Math.PI / 2, 0, "YXZ"); else this.e.set(-0.75, w.heading + Math.PI, 0, "YXZ");
+          this.q.setFromEuler(this.e);
+          this.p.copy(b.phone).x += ear ? f * -0.012 - g * 0.03 : f * 0.035 - g * 0.045;
+          this.p.z += ear ? g * -0.012 + f * 0.03 : g * 0.035 + f * 0.045; this.p.y += (ear ? 0.07 : 0.085) * k;
+          this.phones.setMatrixAt(np, this.m.compose(this.p, this.q, this.s.setScalar(1)));
           this.phones.setColorAt(np++, BAGS[3]!);
+        }
+        if (b.beadsShown > 0.5 && nk < most) {
+          // (they hang straight down, and swing a little as the hand moves)
+          this.e.set(Math.sin(w.v * 2.6 + b.beads.x * 3 + b.beads.z * 3) * 0.12 * Math.min(1, w.v), w.heading, 0, "YXZ");
+          this.beads.setMatrixAt(nk, this.m.compose(b.beads, this.q.setFromEuler(this.e), this.s.setScalar(w.c.scale)));
+          this.beads.setColorAt(nk++, BEADS[(w.seed >>> 4) % BEADS.length]!);
         }
       }
       const s = w.sip;
@@ -84,7 +107,7 @@ export class Carried {
         }
       }
     }
-    for (const [m, n] of [[this.bags, nb], [this.thin, nt], [this.cups, nc], [this.phones, np]] as const) {
+    for (const [m, n] of [[this.bags, nb], [this.thin, nt], [this.cups, nc], [this.phones, np], [this.beads, nk]] as const) {
       m.count = n;
       m.visible = n > 0;
       if (!n) continue;

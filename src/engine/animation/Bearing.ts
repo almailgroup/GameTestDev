@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { put, turned } from "../character/bones";
 import type { Character } from "../character/Character";
+import type { Gait } from "../character/gait";
+import type { PersonaKind } from "../character/persona";
 import { face } from "./FootIK";
 import { handsOf, type Hands } from "./Hands";
 
@@ -8,7 +10,11 @@ import { handsOf, type Hands } from "./Hands";
  * How one person carries themselves, over whatever clip is playing: where they look (head first, then
  * neck and chest, as a neck can), breathing, a stoop or a straight back, how far their arms hang out and
  * how much they swing, leaning into a turn; and what their hands do when there's nothing to do (behind
- * the back, clasped in front, on the hips, at the chin, putting the headdress straight, a look at the watch).
+ * the back, clasped in front, on the hips, at the chin, arms folded, prayer beads run through the fingers,
+ * a phone read or held to the ear; and for a moment: putting the headdress straight, a look at the watch,
+ * a yawn behind the hand, the brow wiped in the heat, a rub at the back of the neck, a stretch with the
+ * hands joined over the head, the back eased with both hands on it; a hand over the mouth in blowing dust,
+ * an arm up over the head in rain). At a run the arms are carried as that person carries them.
  *
  * Everyone plays the same few clips: this is most of what tells one from the next. The clip's own pose is
  * put back each frame (Character.update), so nothing here is undone; call `apply` once after that, before
@@ -17,7 +23,9 @@ import { handsOf, type Hands } from "./Hands";
  */
 
 /** What the hands are at. */
-export type Rest = "behind" | "clasp" | "hips" | "chin" | "headdress" | "watch";
+export type Rest = "behind" | "clasp" | "hips" | "chin" | "headdress" | "watch" | "fold" | "beads" | "yawn" | "brow" | "neck" | "stretch" | "arch" | "shield" | "mouth" | "phone" | "call";
+/** the ones done in a moment and over, and how long each takes, s (the others are held as long as they're asked for) */
+export const BRIEF: Partial<Record<Rest, number>> = { headdress: 2.5, watch: 2.5, yawn: 3, brow: 2.6, neck: 3.4, stretch: 4.2, arch: 3.6 };
 
 export interface Habit {
   /** the back: + bent forward, − straighter, radians */
@@ -37,6 +45,15 @@ export interface Habit {
   /** what they do with their hands standing about, and walking (null: they just hang) */
   stand: readonly Rest[];
   walk: Rest | null;
+  /** at a run: + further forward than the clip (somebody pelting along), − more upright (a trot), radians */
+  runLean?: number;
+  /** at a run, the arms: how much of the clip's drive they keep (1: all), how much higher (+) or lower the forearms are carried and how far out the elbows, radians, and how tight the fists, 0 … 1 */
+  runSwing?: number;
+  runArms?: number;
+  runWide?: number;
+  runFist?: number;
+  /** what they're given to doing for a moment, standing (`BRIEF`); none said: only what's in `stand` */
+  acts?: readonly Rest[];
 }
 
 /** is there a headdress to put straight */
@@ -59,6 +76,43 @@ export function habitOf(r: () => number, o: { elder?: boolean; woman?: boolean; 
   };
 }
 
+/** how much each sort of person (persona.ts) is given to each thing, against 1: [poses held, then things done in a moment] */
+const GIVEN: Partial<Record<PersonaKind, Partial<Record<Rest, number>>>> = {
+  hurried: { fold: 1.6, hips: 1.5, watch: 4, behind: 0.4, yawn: 0.4 },
+  easygoing: { behind: 1.5, clasp: 1.2, yawn: 1.4, stretch: 1.3, arch: 1.2 },
+  lively: { hips: 1.6, stretch: 2.2, chin: 0.6, yawn: 0.4 },
+  careful: { chin: 2.2, clasp: 1.5, neck: 1.5, hips: 0.5 },
+  proud: { hips: 2, fold: 2.2, behind: 1.8, clasp: 0.4, neck: 0.4 },
+  shy: { clasp: 2.2, fold: 1.6, hips: 0.2, stretch: 0.2, neck: 1.6 },
+  tired: { hips: 1.4, yawn: 3.2, neck: 2.4, stretch: 1.2, arch: 2, watch: 1.4 },
+};
+
+/**
+ * Somebody's own way from how they walk (gait.ts) and what sort they are: the back, head, shoulders and arms
+ * as their gait has them; three of the poses their sort of person stands in, and two or three of the things
+ * they'd do for a moment, drawn by chance `r` so that no two of a sort have the same.
+ */
+export function habitFor(g: Gait, r: () => number, o: { kind?: PersonaKind; elder?: boolean; woman?: boolean; covered?: boolean; walk?: Rest | null } = {}): Habit {
+  const like = (o.kind && GIVEN[o.kind]) || {};
+  const draw = (pool: [Rest, number][], n: number): Rest[] => {
+    const out: Rest[] = [], left = pool.map(([w, k]) => [w, k * (like[w] ?? 1)] as [Rest, number]).filter(x => x[1] > 0);
+    while (out.length < n && left.length) {
+      let x = r() * left.reduce((t, e) => t + e[1], 0), i = 0;
+      while (i < left.length - 1 && x > left[i]![1]) { x -= left[i]![1]; i++; }
+      out.push(left.splice(i, 1)[0]![0]);
+    }
+    return out;
+  };
+  const stand = draw(o.woman ? [["clasp", 3], ["fold", 2], ["chin", 1], ["hips", 0.5], ["behind", 0.2]] : [["behind", o.elder ? 3.5 : 1], ["clasp", 1], ["hips", o.elder ? 0.4 : 1], ["chin", 1], ["fold", o.elder ? 0.5 : 1.2]], 3);
+  // (the hands joined over the head: not the old, nor over a headdress; they ease their backs)
+  const acts = draw([["watch", 1], ["yawn", 1], ["neck", 1], ["stretch", o.elder ? 0 : o.covered ? 0.12 : 0.45], ["arch", o.elder ? 0.9 : 0.4], ["headdress", o.covered && !o.woman ? 2.5 : 0]], 3);
+  return {
+    stoop: g.lean, chin: g.head, drop: g.shoulders, wide: g.armsOut, roll: g.sway, breath: g.breath, runLean: g.runLean - 0.07,
+    runSwing: g.runSwing, runArms: g.runArms, runWide: g.runWide, runFist: g.runFist,
+    swing: [Math.max(0.3, g.armSwing * (1 + g.uneven)), Math.max(0.3, g.armSwing * (1 - g.uneven))], stand, acts, walk: o.walk ?? null,
+  };
+}
+
 /** What `apply` is told of the moment. */
 export interface Now {
   /** which way the body faces, radians */
@@ -73,6 +127,8 @@ export interface Now {
   arms: boolean;
   /** too far off for a shoulder's rise or a finger's bend to be seen */
   far?: boolean;
+  /** sitting: how far forward (+) or back they lean from the seat's own clip, radians, in place of how they stand */
+  sit?: number;
 }
 
 /** a head turns this far from the way the body faces, and up and down, radians; past `BEHIND` it isn't tried */
@@ -82,6 +138,7 @@ const SHARE = [0.2, 0.3, 0.5] as const;
 const IN = 0.7, LET_GO = 0.6;
 
 const F = new THREE.Vector3(), L = new THREE.Vector3(), T = new THREE.Vector3(), P = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3(), E = new THREE.Vector3(), S = new THREE.Vector3();
+const HF = new THREE.Vector3(), HL = new THREE.Vector3(), HU = new THREE.Vector3();
 const FING = new THREE.Vector3(), PALM = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), Q = new THREE.Quaternion(), QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), M = new THREE.Matrix4();
 const WAS = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()] as const;
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -109,6 +166,20 @@ export class Bearing {
   private restK = 0;
   /** a wrist held up to be read, a hand put to the head: looked at, or the head bowed to it */
   private bow = 0;
+  /** the back arched (a yawn, a stretch), radians */
+  private arch = 0;
+  /** the shoulders drawn up (rain on the neck), and the head over to the left (a phone at that ear), radians */
+  private hunch = 0;
+  private cock = 0;
+  /** a phone in the left hand: where the hand is (world), how much it shows and how much of that is at the ear, 0 … 1 */
+  readonly phone = new THREE.Vector3();
+  phoneShown = 0;
+  atEar = 0;
+  /** prayer beads in the right hand: where they hang from (world) and how much they show, 0 … 1 */
+  readonly beads = new THREE.Vector3();
+  beadsShown = 0;
+  /** applied since what's in the hand was last drawn */
+  live = false;
   /** a start: how much is left of it, and where it came from (a unit, world) */
   private jump = 0;
   private jumpT = 1;
@@ -147,6 +218,8 @@ export class Bearing {
   }
 
   /** what the hands are at, if anything */
+  /** seen from far enough that fingers needn't be posed (see `Now.far`) */
+  private coarse = false;
   get doing(): Rest | null { return this.rest; }
   /** Put the hands to something for `secs` (again: for longer). */
   hands(what: Rest, secs: number): void {
@@ -160,7 +233,7 @@ export class Bearing {
   drop(): void { if (this.rest && this.restFor - this.restT > LET_GO) this.restFor = this.restT + LET_GO; }
   /** Nothing of it left (knocked down, or gone). */
   reset(): void {
-    this.lookYaw = this.lookPitch = this.yawV = this.pitchV = this.lean = this.shows = this.restK = this.bow = 0;
+    this.lookYaw = this.lookPitch = this.yawV = this.pitchV = this.lean = this.shows = this.restK = this.bow = this.arch = this.hunch = this.cock = this.beadsShown = this.phoneShown = this.atEar = 0;
     this.rest = null;
     this.jump = 0;
   }
@@ -183,6 +256,9 @@ export class Bearing {
 
   apply(dt: number, now: Now): void {
     if (!this.know()) return;
+    this.live = true;
+    this.coarse = !!now.far;
+    this.beadsShown = this.phoneShown = this.atEar = 0;
     const h = this.habit, s = this.c.scale, u = now.v / Math.max(0.3, s);
     // the eyes go first, and the head after them: a spring that never overshoots, the same at any frame rate
     // (made to jump: twice as fast)
@@ -218,7 +294,7 @@ export class Bearing {
     for (const a of this.arms) { put(a.clav); put(a.upper); put(a.lower); }
     const swayed = this.arms[0]!, other = this.arms[1]!;
     const fl = swingOf(swayed), fr = swingOf(other), step = walking * (1 - running) * h.roll * THREE.MathUtils.clamp((fl - fr) * 1.6, -1, 1);
-    const up = -this.lookPitch, stoop = h.stoop * (1 - 0.7 * running) + this.effort * 0.05 * (1 - running) - shock * 0.2 * this.fromX.dot(F);
+    const up = -this.lookPitch, stoop = (now.sit ?? h.stoop * (1 - 0.7 * running) + (h.runLean ?? 0) * running) + this.effort * 0.05 * (1 - running) - shock * 0.2 * this.fromX.dot(F) - this.arch;
     const yawS = this.lookYaw, tip = -this.lean + shock * 0.22 * this.fromX.dot(L);
     this.twist(low, stoop * 0.5 - swell * 0.4, 0, tip * 0.5 + step * 0.5, on);
     put(chest);
@@ -227,7 +303,7 @@ export class Bearing {
     put(neck);
     this.twist(neck, (swell - stoop) * 0.6 + up * 0.4 + h.chin * 0.5 + this.bow * 0.4, yawS * SHARE[1] + this.lean * 0.5, -(tip + step) * 0.5, on);
     put(head);
-    this.twist(head, (swell - stoop) * 0.4 + up * 0.6 + h.chin * 0.5 + this.bow * 0.6, yawS * SHARE[2] + this.lean * 0.7, -(tip + step) * 0.35, on);
+    this.twist(head, (swell - stoop) * 0.4 + up * 0.6 + h.chin * 0.5 + this.bow * 0.6, yawS * SHARE[2] + this.lean * 0.7, -(tip + step) * 0.35 - this.cock, on);
 
     // ---- the arms
     const free = on * this.armsOn;
@@ -236,23 +312,28 @@ export class Bearing {
       if (this.restT >= this.restFor) this.rest = null;
     }
     this.restK = this.rest ? ease(this.restT / IN) * ease((this.restFor - this.restT) / LET_GO) : 0;
-    const busy = this.restK * free;
-    this.bow = 0;
+    const busy = this.restK * free, hunch = this.hunch;
+    this.bow = this.arch = this.hunch = this.cock = 0;
     if (free < 0.004) return;
     for (let i = 0; i < 2; i++) {
       const a = this.arms[i]!, side = a.left ? 1 : -1, f = i ? fr : fl;
       put(a.clav);
       // (shoulders: up with a breath in, down with the years)
-      if (!now.far) face(a.clav, QA.setFromAxisAngle(F, side * (swell * 1.1 - h.drop + shock * 0.3) * free).multiply(turned(a.clav, QB)));
+      if (!now.far) face(a.clav, QA.setFromAxisAngle(F, side * (swell * 1.1 - h.drop + shock * 0.3 + hunch) * free).multiply(turned(a.clav, QB)));
       put(a.upper);
       if (now.far && busy < 0.004 && walking < 0.02) continue;
-      const more = (h.swing[i]! - 1) * walking * (1 - 0.75 * running) * THREE.MathUtils.clamp(f, -0.7, 0.7), out = h.wide * (1 - running) + shock * 0.35;
+      // (walking, their own swing; at a run, their own way of carrying them: driven hard or hardly, elbows in or out)
+      const more = ((h.swing[i]! - 1) * walking * (1 - running) + ((h.runSwing ?? 1) - 1) * running) * THREE.MathUtils.clamp(f, -0.7, 0.7), out = h.wide * (1 - running) + (h.runWide ?? 0) * running + shock * 0.35;
       QA.setFromAxisAngle(L, -more * free).premultiply(Q.setFromAxisAngle(F, side * out * free));
       face(a.upper, QA.multiply(turned(a.upper, QB)));
-      // hands hang a little closed, each finger more than the one before (Hands)
-      const loose = free * (1 - busy) * (1 - 0.8 * running);
+      const tuck = (h.runArms ?? 0) * running * free * (1 - busy);
+      if (tuck > 0.004 || tuck < -0.004) { put(a.lower); face(a.lower, QA.setFromAxisAngle(L, -tuck).multiply(turned(a.lower, QB))); }
+      // hands hang a little closed, each finger more than the one before (Hands); running, as loose or as tight as theirs are
+      // (nobody's said: the clip's own half fist)
+      const own = h.runFist !== undefined, loose = free * (1 - busy) * (1 - (own ? 1 : 0.8) * running), fist = own ? running * free * (1 - busy) : 0;
       if (busy > 0.004) this.hold(a, this.rest!, busy, s);
       if (loose > 0.01 && !now.far) this.fingers.pose(i as 0 | 1, "rest", loose, 0.25 * Math.sin(this.lung * 0.37 + i * 2.1));
+      if (fist > 0.01 && !now.far) this.fingers.pose(i as 0 | 1, "fist", fist, 0, 0.25 + 1.2 * h.runFist!);
     }
   }
 
@@ -325,6 +406,126 @@ export class Bearing {
         PALM.copy(UP).negate().addScaledVector(F, 0.45);
         this.bow = 0.38 * k;
         break;
+      case "fold":
+        // arms folded: each hand to the other elbow, the right arm over the left
+        T.setFromMatrixPosition(chest.matrixWorld).addScaledVector(F, (right ? 0.215 : 0.185) * s).addScaledVector(L, -side * (right ? 0.105 : 0.085) * s).y -= (right ? 0.115 : 0.15) * s;
+        P.copy(L).multiplyScalar(side).addScaledVector(F, 0.15).y = -0.75;
+        FING.copy(L).multiplyScalar(-side).addScaledVector(UP, right ? 0.3 : 0.1).addScaledVector(F, -0.25);
+        PALM.copy(F).negate().addScaledVector(UP, -0.2);
+        grip = 0.3;
+        break;
+      case "beads":
+        if (!right) return;
+        // prayer beads, run through the fingers of the right hand in front of the hip
+        T.setFromMatrixPosition(low.matrixWorld).addScaledVector(F, 0.2 * s).addScaledVector(L, -0.13 * s).y -= (0.07 - 0.005 * Math.sin(t * 2.6)) * s;
+        P.copy(L).multiplyScalar(-0.7).addScaledVector(F, -0.6).y = -0.5;
+        FING.copy(F).addScaledVector(L, 0.4).y = -0.1;
+        PALM.copy(UP).multiplyScalar(0.75).addScaledVector(L, 0.65);
+        grip = 0.5 + 0.08 * Math.sin(t * 2.6);
+        this.bow = 0.03 * k;
+        break;
+      case "yawn": {
+        if (!right) return;
+        // a yawn behind the back of the hand: the head back as it comes, the chest filling
+        const deep = ease((t - IN) / 0.5) * ease((this.restFor - LET_GO - t) / 0.6);
+        T.setFromMatrixPosition(head.matrixWorld).addScaledVector(F, 0.15 * s).addScaledVector(L, -0.06 * s).y -= (0.085 - 0.012 * deep) * s;
+        P.copy(F).multiplyScalar(0.25).addScaledVector(L, -0.35).y = -1;
+        FING.copy(UP).multiplyScalar(0.75).addScaledVector(L, 0.6).addScaledVector(F, -0.3);
+        PALM.copy(F).addScaledVector(L, -0.3);
+        grip = 0.12;
+        this.bow = -0.2 * deep * k;
+        this.arch = 0.05 * deep * k;
+        break;
+      }
+      case "brow": {
+        if (!right) return;
+        // the brow wiped with the back of the hand, across from the right
+        const u = ease((t - IN * 0.7) / 1.1);
+        T.setFromMatrixPosition(head.matrixWorld).addScaledVector(F, 0.14 * s).addScaledVector(L, (-0.1 + 0.15 * u) * s).y += 0.07 * s;
+        P.copy(L).multiplyScalar(-1).addScaledVector(F, 0.55).y = 0.05;
+        FING.copy(L).addScaledVector(UP, 0.3).addScaledVector(F, -0.1);
+        PALM.copy(F).addScaledVector(UP, -0.25);
+        grip = 0.2;
+        this.bow = 0.14 * k;
+        break;
+      }
+      case "shield":
+        if (!right) return;
+        // out in the rain: the forearm up and the hand flat over the head like a roof, clear of the hair, shoulders up and the head down under it
+        T.setFromMatrixPosition(head.matrixWorld).addScaledVector(F, 0.045 * s).addScaledVector(L, -0.07 * s).y += 0.215 * s;
+        P.copy(L).multiplyScalar(-1).addScaledVector(F, 0.35).y = 0.1;
+        FING.copy(L).addScaledVector(F, 0.1);
+        PALM.copy(UP).negate().addScaledVector(F, 0.2);
+        grip = 0.06;
+        this.bow = 0.2 * k;
+        this.hunch = 0.13 * k;
+        break;
+      case "mouth":
+        if (!right) return;
+        // in blowing dust: the palm over the nose and mouth, the fingers across to the far cheek (set by the face, whichever way it's turned)
+        this.facing(head);
+        FING.copy(HL).addScaledVector(HU, 0.2).normalize();
+        T.setFromMatrixPosition(head.matrixWorld).addScaledVector(HF, 0.128 * s).addScaledVector(HU, -0.052 * s).addScaledVector(FING, -0.08 * s);
+        P.copy(L).multiplyScalar(-0.7).addScaledVector(F, 0.3).y = -1;
+        PALM.copy(HF).negate();
+        grip = 0.16;
+        this.bow = 0.1 * k;
+        break;
+      case "phone":
+        if (right) return;
+        // a phone in the left hand, held up in front of the chest and read, the head down to it
+        T.setFromMatrixPosition(chest.matrixWorld).addScaledVector(F, 0.27 * s).addScaledVector(L, 0.06 * s).y -= 0.1 * s;
+        P.copy(L).multiplyScalar(0.5).addScaledVector(F, -0.2).y = -1;
+        FING.copy(F).multiplyScalar(0.35).addScaledVector(L, -0.35).addScaledVector(UP, 0.85);
+        PALM.copy(F).multiplyScalar(-0.9).addScaledVector(UP, 0.4);
+        grip = 0.8;
+        this.bow = 0.34 * k;
+        break;
+      case "call":
+        if (right) return;
+        // or at the left ear, the elbow down in front, the head a little over to it
+        this.facing(head);
+        T.setFromMatrixPosition(head.matrixWorld).addScaledVector(HL, 0.112 * s).addScaledVector(HF, 0.03 * s).addScaledVector(HU, -0.075 * s);
+        P.copy(L).multiplyScalar(0.45).addScaledVector(F, 0.35).y = -1;
+        FING.copy(HU).addScaledVector(HF, -0.25).addScaledVector(HL, -0.1);
+        PALM.copy(HL).negate().addScaledVector(HF, -0.2);
+        grip = 0.84;
+        this.cock = 0.09 * k;
+        break;
+      case "neck":
+        if (!right) return;
+        // a hand to the back of the neck, rubbing it, the head down
+        T.setFromMatrixPosition(head.matrixWorld).addScaledVector(F, -0.105 * s).addScaledVector(L, (-0.035 + 0.012 * Math.sin(t * 5.5)) * s).y -= (0.07 + 0.01 * Math.cos(t * 5.5)) * s;
+        P.copy(L).multiplyScalar(-1).addScaledVector(F, 0.5).y = 0.35;
+        FING.copy(L).multiplyScalar(0.8).addScaledVector(F, -0.25).y = -0.3;
+        PALM.copy(F).addScaledVector(UP, -0.2);
+        grip = 0.3;
+        this.bow = 0.2 * k;
+        break;
+      case "stretch": {
+        // the hands joined over the head and pushed up, palms to the sky, elbows out, the back arched and the head back: held a moment, and down
+        const up = ease((t - IN * 0.5) / 1) * ease((this.restFor - LET_GO * 0.6 - t) / 0.9);
+        T.setFromMatrixPosition(head.matrixWorld).addScaledVector(L, side * (0.11 - 0.08 * up) * s).addScaledVector(F, (0.14 - 0.15 * up) * s).y += (0.02 + 0.2 * up) * s;
+        P.copy(L).multiplyScalar(side).addScaledVector(F, 0.3).y = 0.15 - 0.1 * up;
+        FING.copy(L).multiplyScalar(-side).addScaledVector(UP, 0.3);
+        PALM.copy(UP).multiplyScalar(0.25 + 0.75 * up).addScaledVector(F, 0.7 * (1 - up));
+        grip = 0.2;
+        this.bow = -0.2 * up * k;
+        this.arch = 0.1 * up * k;
+        break;
+      }
+      case "arch": {
+        // both hands to the small of the back, and a lean back over them to ease it
+        const up = ease((t - IN * 0.6) / 0.8) * ease((this.restFor - LET_GO - t) / 0.7);
+        T.setFromMatrixPosition(low.matrixWorld).addScaledVector(F, -0.125 * s).addScaledVector(L, side * 0.075 * s).y -= 0.07 * s;
+        P.copy(L).multiplyScalar(side * 0.9).addScaledVector(F, -0.8).y = 0.05;
+        FING.copy(L).multiplyScalar(-side * 0.35).addScaledVector(F, -0.1).y = -1;
+        PALM.copy(F);
+        grip = 0.12;
+        this.bow = -0.2 * up * k;
+        this.arch = 0.15 * up * k;
+        break;
+      }
     }
     WAS[0].copy(a.upper.quaternion); WAS[1].copy(a.lower.quaternion); WAS[2].copy(a.hand.quaternion);
     // shoulder, elbow, wrist: the elbow out along P
@@ -354,17 +555,38 @@ export class Bearing {
     E.normalize();
     S.set(1, 0, 0).applyQuaternion(QB).addScaledVector(E, -S.dot(E));
     P.copy(PALM).addScaledVector(E, -PALM.dot(E));
-    if (P.lengthSq() > 0.05 && S.lengthSq() > 0.05) {
+    if (!this.coarse && P.lengthSq() > 0.05 && S.lengthSq() > 0.05) {
       const roll = Math.atan2(D.crossVectors(S, P).dot(E), S.dot(P));
       face(a.lower, QB.premultiply(Q.setFromAxisAngle(E, THREE.MathUtils.clamp(roll, -1.5, 1.5) * 0.7)));
     }
     face(a.hand, QA);
-    this.fingers.pose(a.left ? 0 : 1, "fist", k, 0, grip * 1.35);
+    // (from across the street nobody sees a finger, or the forearm rolled over)
+    if (!this.coarse) this.fingers.pose(a.left ? 0 : 1, "fist", k, 0, grip * 1.35);
     if (k < 0.999) {
       a.upper.quaternion.copy(WAS[0].slerp(a.upper.quaternion, k));
       a.lower.quaternion.copy(WAS[1].slerp(a.lower.quaternion, k));
       a.hand.quaternion.copy(WAS[2].slerp(a.hand.quaternion, k));
     }
+    if (what === "phone" || what === "call") {
+      put(a.upper); put(a.lower); put(a.hand);
+      this.phone.setFromMatrixPosition(a.hand.matrixWorld);
+      this.phoneShown = k;
+      this.atEar = what === "call" ? k : 0;
+    }
+    if (what === "beads") {
+      // (they hang from between the thumb and the first finger)
+      put(a.upper); put(a.lower); put(a.hand);
+      this.beads.setFromMatrixPosition(a.hand.matrixWorld).addScaledVector(FING, 0.075 * s);
+      this.beadsShown = k;
+    }
+  }
+
+  /** Which way the face looks, its left and its up (HF, HL, HU), from the head's bone: that one's own y leans 6° forward of the head's up. */
+  private facing(head: THREE.Object3D): void {
+    const e = head.matrixWorld.elements, n = 1 / Math.hypot(e[0]!, e[1]!, e[2]!);
+    HL.set(e[0]!, e[1]!, e[2]!).multiplyScalar(n);
+    HU.set(e[4]! * 0.994 - e[8]! * 0.11, e[5]! * 0.994 - e[9]! * 0.11, e[6]! * 0.994 - e[10]! * 0.11).multiplyScalar(n);
+    HF.set(e[4]! * 0.11 + e[8]! * 0.994, e[5]! * 0.11 + e[9]! * 0.994, e[6]! * 0.11 + e[10]! * 0.994).multiplyScalar(n);
   }
 
   /** Swing a bone so that what lay along `from` lies along `to`. */

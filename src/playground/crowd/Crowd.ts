@@ -3,16 +3,15 @@ import type { CharacterAssets } from "../../engine/character/assets";
 import { HUNG } from "../../engine/character/people/cloak";
 import { Character } from "../../engine/character/Character";
 import { rng, type BodyParams } from "../../engine/character/params";
-import { personFor, womenShare, type Place, type Where } from "../../engine/character/people/look";
+import { personFor, wearFor, womenShare, type Place, type Where } from "../../engine/character/people/look";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
 import { FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
 import { handsOf } from "../../engine/animation/Hands";
 import { STANDS, stanceFor, StanceLayer } from "../../engine/animation/Stance";
 import { FaceLife, faceHabitOf, type FaceNow } from "../../engine/character/faceLife";
-import { Bearing, covered, habitOf } from "../../engine/animation/Bearing";
-import { gaitFor, type Gait } from "../../engine/motion/gait";
+import { Bearing, BRIEF, covered, habitFor, type Habit, type Rest } from "../../engine/animation/Bearing";
+import { gaitFor, type Gait as Going } from "../../engine/motion/gait";
 import { GaitLayer, type GaitNow } from "../../engine/motion/GaitLayer";
-import { personaOf, type Persona as Who } from "../../engine/character/persona";
 import { tiltHips, uprightFor } from "../../engine/animation/Posture";
 import { Awareness, type Threat } from "../../engine/animation/Awareness";
 import { GroundClamp } from "../../engine/animation/GroundClamp";
@@ -30,6 +29,11 @@ import { Sip } from "../../world/life/Sip";
 import { Manners } from "../../engine/animation/Manners";
 import { Bodies, Boxes, steer, Way, type Footing, type Goer, type Stride } from "./steer";
 import type { MotionDatabase } from "../../engine/motion/Database";
+import { alike, gaitOf, OLD, type Gait } from "../../engine/character/gait";
+import { personaOf, type Persona as Who } from "../../engine/character/persona";
+import { mannerOf, roleOf, type Persona } from "./manner";
+
+export type { Persona } from "./manner";
 
 /**
  * People walking around the plain south of the course: each made from a seed, wandering between
@@ -55,57 +59,10 @@ const UNREAL: Record<string, string> = {
 const IDLE_BREAKS = [
   ...[1, 2, 3, 4, 5, 6].map(i => `M_Neutral_Stand_Idle_Break_v0${i}`),
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(i => `M_Relaxed_Stand_Idle_Break_v${String(i).padStart(2, "0")}`),
+  // (a look up the street and down it, one foot forward; and standing easy, the head going from side to side)
+  "LookAtPOI_test_patrol_idle_loop_V2", "LookAtPOI_test_relaxed_idle_loop",
 ];
 
-/**
- * Who someone is, which shapes how they go about: how fast they walk, how often and how long they
- * stop, how far they go, how much room they keep, whether they look at people passing, and what they
- * do when a fight starts near them.
- */
-export interface Persona {
-  kind: "stroller" | "commuter" | "loiterer" | "jogger" | "nervous";
-  /** chance of stopping a while on arriving somewhere */
-  stops: number;
-  /** how long a stop lasts, s */
-  stand: [number, number];
-  /** at least this far to the next place they head for, m */
-  far: number;
-  /** room they keep from others (centre to centre), m */
-  space: number;
-  /** 0 … 1: how much they look at someone passing close */
-  look: number;
-  /** a fight near them: run off, stop and watch, or carry on */
-  onFight: "flee" | "watch" | "ignore";
-  /** how fast they walk, m/s (a jogger: how fast they run) */
-  speed: number;
-  /** getting on: slower, and readier to sit */
-  elder: boolean;
-  /** 0 … 1: how readily they stop and talk */
-  social: number;
-  /** how far to the right of the middle of the pavement they like to keep, m */
-  side: number;
-}
-const PERSONAS: [number, Omit<Persona, "space" | "speed" | "elder" | "social" | "side"> & { pace: [number, number]; space: [number, number] }][] = [
-  [0.34, { kind: "stroller", stops: 0.55, stand: [3, 9], far: 4, look: 0.6, onFight: "watch", pace: [0.84, 0.98], space: [0.7, 0.85] }],
-  [0.24, { kind: "commuter", stops: 0.08, stand: [1.5, 3], far: 14, look: 0.15, onFight: "ignore", pace: [1.04, 1.16], space: [0.6, 0.7] }],
-  [0.15, { kind: "loiterer", stops: 0.85, stand: [7, 16], far: 3, look: 0.8, onFight: "watch", pace: [0.8, 0.92], space: [0.75, 0.9] }],
-  [0.11, { kind: "jogger", stops: 0.12, stand: [2, 4], far: 16, look: 0.1, onFight: "ignore", pace: [0.95, 1.05], space: [0.8, 0.95] }],
-  [0.16, { kind: "nervous", stops: 0.3, stand: [2, 5], far: 6, look: 0.9, onFight: "flee", pace: [0.95, 1.08], space: [0.95, 1.15] }],
-];
-function persona(r: () => number): { p: Persona; pace: number } {
-  let x = r(), i = 0;
-  while (i < PERSONAS.length - 1 && x > PERSONAS[i]![0]) { x -= PERSONAS[i]![0]; i++; }
-  const d = PERSONAS[i]![1];
-  const lerp = (a: [number, number]) => a[0] + r() * (a[1] - a[0]);
-  const space = lerp(d.space), pace = lerp(d.pace);
-  // (the strolls of an evening … somebody late for work; the old take their time)
-  const [a, b] = SPEED[d.kind], elder = d.kind !== "jogger" && r() < 0.14;
-  const speed = elder ? 0.9 + r() * 0.17 : a + r() * (b - a);
-  return { p: { kind: d.kind, stops: d.stops, stand: d.stand, far: d.far, look: d.look, onFight: d.onFight, space, speed, elder, social: Math.min(1, SOCIAL[d.kind] + r() * 0.3), side: 0.05 + r() * 0.5 }, pace };
-}
-/** how fast each sort walks, m/s (a jogger runs) */
-const SPEED: Record<Persona["kind"], [number, number]> = { stroller: [1.02, 1.32], commuter: [1.34, 1.6], loiterer: [0.94, 1.18], jogger: [2.4, 3], nervous: [1.2, 1.46] };
-const SOCIAL: Record<Persona["kind"], number> = { stroller: 0.6, commuter: 0.25, loiterer: 0.75, jogger: 0.1, nervous: 0.15 };
 /** where they wander, unless told otherwise (`Crowd.zone`) */
 const ZONE = { x0: -22, x1: 22, z0: 3, z1: 26 };
 
@@ -143,8 +100,8 @@ export interface Walker {
   stride?: StrideWarp;
   contact?: [boolean | null, boolean | null];
   /** their own way of walking and running, how it is when they run for it, and what lays it over the clips */
-  gait?: Gait;
-  gaitLate?: Gait;
+  gait?: Going;
+  gaitLate?: Going;
   own?: GaitLayer;
   /** how much straighter than the clip they walk (radians, eased) */
   upright?: number;
@@ -236,6 +193,40 @@ export interface Walker {
   manners?: Manners;
   /** what they carry */
   carry?: "bag" | "phone" | null;
+  /** their own phone, out just now: read, or at the ear; till when, and when it may next come out */
+  phone?: "read" | "call" | null;
+  phoneTill?: number;
+  phoneNext?: number;
+  /** looking about them: how far round and up, till when, and when next */
+  roveYaw?: number;
+  rovePitch?: number;
+  roveTill?: number;
+  roveNext?: number;
+  /** how many idle breaks they've had (they go through them in their own order) */
+  broke?: number;
+  /** what their hands were last at, standing about (not the same thing twice running) */
+  did?: Rest;
+  /** out of step with whoever's near: how much quicker (+) or slower their cadence is for it, a part of it; and when that's looked at next (crowd time, s) */
+  offbeat?: number;
+  beatAt?: number;
+  /** sitting down: when the seat's own clip takes over (crowd time, s); getting up: the clip for it, how long before they go it starts (s), and whether it has */
+  seatIn?: number;
+  seatOut?: string;
+  seatRise?: number;
+  seatUp?: boolean;
+  /**
+   * Walking the last step to a seat and getting up off it, by the clip's own path over the ground (so the feet
+   * stay where they're put): the seat, which way it faces, the path, when it was taken up (crowd time, s) and how
+   * far into the clip, how fast it's played, how far off the path they started ([to the seat's left, ahead of it,
+   * turned], m and rad) and how much of that's been made up; getting up, whether there's room to step forward.
+   */
+  seatWay?: { x: number; z: number; face: number; path: Float32Array | null; at: number; from: number; rate: number; off: [number, number, number]; done: number; room: boolean; up?: Float32Array | null };
+  /** late for something (a bus pulling in): till then (crowd time, s) they run for it */
+  late?: number;
+  /** somewhere to be by a time (the prayer): till then (crowd time, s) they step out, however slowly they'd stroll */
+  keen?: number;
+  /** kept waiting for something (a bus, their turn): as they wait (persona.waits) */
+  waiting?: boolean;
   /** what colour their bag is, 0 … 1 */
   bagHue?: number;
   /** who they're close up to on purpose (greeting them) */
@@ -266,25 +257,6 @@ export interface Walker {
   /** what their director has them doing (its own notes) */
   task?: unknown;
 }
-
-type Later<T> = Record<{ [K in keyof T]-?: object extends Pick<T, K> ? K : never }[keyof T], undefined>;
-/**
- * All a walker may come to have, not there yet. They're given the lot to begin with: got one at a time, each in its own
- * order, no two of them were alike to the engine, which gave up on ever compiling `update` for them (a fifth of its time).
- */
-const NOT_YET: Later<Walker> = {
-  relaxedReady: undefined, fidgetUntil: undefined, watch: undefined, bearing: undefined, faced: undefined, alert: undefined, alertTill: undefined,
-  calmAt: undefined, hurry: undefined, mm: undefined, matching: undefined, strideK: undefined, stride: undefined, contact: undefined, gait: undefined,
-  gaitLate: undefined, own: undefined, upright: undefined, flat: undefined, mmShown: undefined, matchedNow: undefined, slot: undefined, body: undefined,
-  active: undefined, dodge: undefined, dodged: undefined, aside: undefined, punch: undefined, ik: undefined, stance: undefined, face2: undefined, who:
-  undefined, aware: undefined, clamp: undefined, spring: undefined, way: undefined, halted: undefined, think: undefined, wantYaw: undefined, wantV:
-  undefined, hold: undefined, ghost: undefined, floored: undefined, gave: undefined, gaveAt: undefined, kept: undefined, keptAt: undefined, slip:
-  undefined, thin: undefined, onRoad: undefined, match: undefined, party: undefined, beside: undefined, skipped: undefined, owed: undefined, took:
-  undefined, rad: undefined, beat: undefined, manners: undefined, carry: undefined, bagHue: undefined, near2: undefined, glance: undefined, glanceTill:
-  undefined, near: undefined, ease: undefined, face: undefined, post: undefined, slack: undefined, gaze: undefined, eyes: undefined, fidget: undefined,
-  stepping: undefined, seat: undefined, cup: undefined, sip: undefined, away: undefined, task: undefined,
-};
-
 
 /**
  * Who decides where people go and what they do there (playground/crowd/CityLife), in place of
@@ -324,11 +296,18 @@ const WAITS = { you: 5, them: 2 }, SQUEEZE = 0.4, NUDGE = 0.35, AGAIN = 20, BY =
 const GOER: Goer = { x: 0, z: 0, yaw: 0, v: 0, pace: 0, r: 0, way: new Way(), near: 0, self: -1, party: 0, room: 0 };
 const NEXT: Stride = { yaw: 0, speed: 0, there: false, blocked: false };
 
+/** how fast somebody plays their walk where the clip isn't paced to the ground (lined up, wandering a square far off): 1 at an ordinary pace */
+const paceFor = (who: Persona): number => (who.kind === "jogger" ? 1 : THREE.MathUtils.clamp(who.speed / 1.36, 0.6, 1.3));
+
+/** (what somebody standing about might do next, and how likely each: used again for each) */
+const ACTS: Rest[] = [], ODDS: number[] = [];
 const ME = new THREE.Vector2(), TO = new THREE.Vector2(), PUSH = new THREE.Vector2(), FWD = new THREE.Vector3();
 /** frames longer than the first are long, shorter than the second aren't, ms */
 const LONG = [40, 30] as const;
 /** somebody out of sight this far from you isn't posed at all, m */
 const UNSEEN = 5;
+/** how often a second the path of somebody sitting down is kept; an angle brought within half a turn */
+const SEAT_HZ = 15, wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const LOOK = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
 /**
@@ -463,6 +442,11 @@ export class Crowd {
   fight: FightSettings = FIGHT;
   /** who they fight when hit (the player), if anyone */
   foe: Foe | null = null;
+  /** how hot it is out, 0 … 1 (the director says): brows are wiped */
+  heat = 0;
+  /** how hard it's raining, and how thick the blowing dust is, 0 … 1: those who mind hurry through it, a hand up against it */
+  rain = 0;
+  dust = 0;
   /** what happened in a fight lately, for the readout */
   lastFight = "";
   /** what kind of place a spot is, for who's about there and what they wear (nothing said: any street) */
@@ -504,6 +488,7 @@ export class Crowd {
   private readonly walkClips = new Map<string, THREE.AnimationClip>();
   private readonly runClips = new Map<string, THREE.AnimationClip>();
   private readonly keptOf = new Map<object, number>();
+  private readonly seatPaths = new Map<string, Float32Array | null>();
   private readonly step: RootStep = { dx: 0, dz: 0, dyaw: 0 };
   /** within this far of the camera people move by motion matching (everyone, however far) */
   static matchNear = Infinity;
@@ -522,10 +507,9 @@ export class Crowd {
    */
   private matchMove(w: Walker, vx: number, vz: number, yaw: number, dt: number): void {
     const c = w.c, p = c.root.position, s = c.scale;
-    // about two in five people walk in the Relaxed style, once its clips have loaded in the background
-    if (!w.relaxedReady && ((Math.imul(w.seed | 0, 2654435761) >>> 0) % 5) < 2) {
-      if (this.dbRelaxed) w.relaxedReady = true;
-    }
+    // about two in five people walk in the Relaxed style (the easygoing, the tired: gait.ts), once its clips have loaded in the background
+    const gait = w.persona.gait;
+    if (!w.relaxedReady && gait.loose && this.dbRelaxed) w.relaxedReady = true;
     const mm = (w.mm ??= Object.assign(new MotionMatcher(this.db!), { tuning: { ...MATCH, searchEvery: 0.15 } }));
     // (at a run, from the runs: from half way between a walk and one)
     const fast = Math.hypot(vx, vz) > 2.1 * s || (w.v > 2.1 * s && Math.hypot(vx, vz) > 0.3);
@@ -545,9 +529,10 @@ export class Crowd {
     const asked = Math.hypot(vx, vz) / s, running = asked > 2.1;
     // (and their own way with it: longer steps and fewer, or short quick ones)
     let wantK = w.strideK ?? STRIDE.walk, wantB = 1;
-    const gait = this.gaitOf(w), long = running ? gait.runStep : gait.step;
+    const going = this.gaitOf(w), long = running ? going.runStep : going.step;
     if (asked >= 0.05) {
       const native = running ? GAIT.run : w.relaxedReady && !fast ? GAIT.Relaxed : GAIT.Neutral, q = running ? asked / (GAIT.run * STRIDE.run) : asked / AMBLE;
+      // (and their own way of it: one takes short quick steps, another long slow ones, at the same pace)
       wantB = THREE.MathUtils.clamp(q ** 0.45, 0.8, 1.16) / long;
       const mate = w.beside;
       if (mate && !running && mate.v > 0.4 && mate.beat) {
@@ -560,7 +545,17 @@ export class Crowd {
           wantB *= 1 + THREE.MathUtils.clamp(d * 0.35, -0.08, 0.08);
         }
       }
+      else if (!running) {
+        // (and nobody else's: whoever's fallen in step with somebody near them takes theirs a little quicker or
+        // slower till they're out of it, the pace kept by the length of the step)
+        if (this.time >= (w.beatAt ?? 0)) this.outOfStep(w);
+        wantB = THREE.MathUtils.clamp(wantB * (1 + (w.offbeat ?? 0)), 0.62, 1.7);
+      }
       wantK = THREE.MathUtils.clamp(asked / (wantB * native), 0.38, 1);
+    } else {
+      // (stood still: each sways and breathes at their own rate, and not in time with whoever's by them)
+      if (this.time >= (w.beatAt ?? 0)) this.outOfStep(w);
+      wantB = 0.9 + 0.002 * (w.persona.is.seed % 97) + (w.offbeat ?? 0);
     }
     const settle = 1 - Math.exp(-dt / 0.3);
     const K = (w.strideK = (w.strideK ?? wantK) + (wantK - (w.strideK ?? wantK)) * settle);
@@ -632,16 +627,21 @@ export class Crowd {
     this.people.length = 0;
     const r = rng(seed);
     for (let i = 0; i < count; i++) {
-      const s = Math.floor(r() * 2 ** 31);
-      const pr = rng(s ^ 0x5bd1e995);
-      const spot = this.spot(pr);
-      const c = new Character(this.assets, personFor(s, this.whereAt?.(spot.x, spot.y)));
+      // (who they are first: somebody getting on looks it, somebody out for a run is dressed for one; and nobody who walks just as somebody already here does)
+      let s = 0, pr = r, spot = null as unknown as ReturnType<Crowd["spot"]>, body = null as ReturnType<typeof personFor> | null;
+      for (let k = 0; k < 8; k++) {
+        s = Math.floor(r() * 2 ** 31);
+        pr = rng(s ^ 0x5bd1e995);
+        spot = this.spot(pr);
+        const is = personaOf(s);
+        body = personFor(s, { ...this.whereAt?.(spot.x, spot.y), elder: is.age >= OLD, jogging: roleOf(is) === "jogger" });
+        if (!this.walksLike(gaitOf(is, { build: body.weight, woman: body.sex === "female" }))) break;
+      }
+      const c = new Character(this.assets, body!);
       // (on the ground there: the square's paving is a step above the ground it's laid on)
       c.root.position.set(spot.x, this.ground?.(spot.x, spot.y, 1.5, 4)?.y ?? 0, spot.y);
       const walker = this.walkerFor(c, s, pr);
       c.whenKitCame = () => { this.late.add(c); };
-      const { kind, elder } = walker.persona;
-      if (kind === "jogger" || elder) c.apply(personFor(s, { ...this.whereAt?.(spot.x, spot.y), sex: c.params.sex, elder, jogging: kind === "jogger" }));
       c.root.rotation.set(0, walker.heading, 0);
       c.play(walker.walk, 0, this.paceOf(walker, walker.walk));
       // start each at a different point of their walk
@@ -685,16 +685,15 @@ export class Crowd {
   private easeAt = 0;
 
   /** Someone new: `c`, made from seed `s` (who they are drawn from `pr`). */
-  private walkerFor(c: Character, s: number, pr: () => number): Walker {
-    const who = persona(pr);
+  private walkerFor(c: Character, s: number, pr: () => number, walking = false, age?: number): Walker {
+    const who = this.who(c, s, walking, age);
     return {
-      ...NOT_YET,
       c, seed: s, mode: "walk",
-      persona: who.p,
-      walk: this.unreal(who.p.kind === "jogger" ? "Jog_Fwd_Loop" : "Walk_Loop"),
+      persona: who,
+      walk: this.unreal(who.kind === "jogger" ? "Jog_Fwd_Loop" : "Walk_Loop"),
       // they all stand with the sample's idle (by motion matching); loiterers fidget now and then
       idle: this.unreal("Idle_Loop"),
-      pace: who.pace,
+      pace: paceFor(who),
       target: this.spot(pr),
       heading: pr() * Math.PI * 2,
       until: 0,
@@ -703,12 +702,41 @@ export class Crowd {
       from: new THREE.Vector3(),
       fleeing: false,
       bumped: 0,
-      // nervous people never fight back
-      temper: who.p.kind === "nervous" ? 1 : pr(),
+      // (the bold fight back; nervous people never do)
+      temper: who.temper,
       cooldown: 0,
       fightTime: 0,
       v: 0,
+      // Everything else a walker may come to have, named here so that they're all laid out alike from the first:
+      // gained one by one as each came to need it, no two people ended up with them in the same order, and the
+      // engine, finding every walker a different shape, looked each field up the slow way (the crowd cost nearly
+      // twice what it does).
+      relaxedReady: undefined, fidgetUntil: undefined, watch: undefined, bearing: undefined, faced: undefined, alert: undefined, alertTill: undefined,
+      calmAt: undefined, hurry: undefined, mm: undefined, matching: undefined, strideK: undefined, stride: undefined, contact: undefined, gait: undefined, gaitLate: undefined, own: undefined, upright:
+      undefined, flat: undefined, mmShown: undefined, matchedNow: undefined, slot: undefined, body: undefined, active: undefined, dodge: undefined,
+      dodged: undefined, aside: undefined, punch: undefined, ik: undefined, stance: undefined, face2: undefined, who: undefined, aware: undefined, clamp: undefined, spring: undefined,
+      way: undefined, halted: undefined, think: undefined, wantYaw: undefined, wantV: undefined, hold: undefined, ghost: undefined, floored:
+      undefined, gave: undefined, gaveAt: undefined, kept: undefined, keptAt: undefined, slip: undefined, thin: undefined, onRoad: undefined, match:
+      undefined, party: undefined, beside: undefined, skipped: undefined, owed: undefined, took: undefined, rad: undefined, beat: undefined, manners:
+      undefined, carry: undefined, phone: undefined, phoneTill: undefined, phoneNext: undefined, roveYaw: undefined, rovePitch: undefined, roveTill:
+      undefined, roveNext: undefined, broke: undefined, did: undefined, offbeat: undefined, beatAt: undefined, seatIn: undefined, seatOut: undefined,
+      seatRise: undefined, seatUp: undefined, seatWay: undefined, late: undefined, keen: undefined, waiting: undefined, bagHue: undefined, near2:
+      undefined, glance: undefined, glanceTill: undefined, near: undefined, ease: undefined, face: undefined, post: undefined, slack: undefined, gaze:
+      undefined, eyes: undefined, fidget: undefined, stepping: undefined, seat: undefined, cup: undefined, sip: undefined, away: undefined, task:
+      undefined,
     };
+  }
+
+  /** Who the person with seed `s` is, in the body `c`: how they go about, walk and run (manner.ts). */
+  private who(c: Character, s: number, walking = false, age?: number): Persona {
+    const q = c.params;
+    return mannerOf(s, { woman: q.sex === "female", build: q.weight, robed: covered(c), walking, age });
+  }
+
+  /** Is anybody out (but `but`) whose walk would be taken for this one? */
+  private walksLike(g: Gait, but?: Walker): boolean {
+    for (const o of this.people) if (o !== but && !o.away && alike(o.persona.gait, g)) return true;
+    return false;
   }
 
   /**
@@ -719,9 +747,11 @@ export class Crowd {
    * there. Someone taken in this way never fights back.
    */
   adopt(c: Character, seed: number, shove?: { j: THREE.Vector3; at: THREE.Vector3; stun: number }): { walker: Walker; spare: Character | null } {
-    let fresh = this.walkerFor(c, seed, rng(seed ^ 0x5bd1e995));
-    // (not somebody out for a run: they're dressed for the drive)
-    for (let k = 1; fresh.persona.kind === "jogger"; k++) fresh = this.walkerFor(c, seed, rng(seed ^ 0x5bd1e995 ^ (k * 0x9e3779b1)));
+    // (not somebody out for a run: they're dressed for the drive; and where they were dressed as somebody, as old
+    // as that made them look, which went by their seed alone: grey at the wheel, an old man's walk out of it)
+    const years = c.params.look.wear ? wearFor(seed, { place: "street", driving: true }).age : undefined;
+    const age = years === undefined ? undefined : years >= 58 ? OLD + (1 - OLD) * Math.min(1, (years - 58) / 20) : OLD * 0.98 * Math.max(0, (years - 18) / 40);
+    const fresh = this.walkerFor(c, seed, rng(seed ^ 0x5bd1e995), true, age);
     fresh.temper = 1;
     c.whenKitCame = () => { this.late.add(c); };
     const q = c.root.quaternion;
@@ -786,7 +816,7 @@ export class Crowd {
     w.floored = false;
     w.fleeing = false;
     w.watch = undefined;
-    w.seat = undefined;
+    w.seat = w.seatWay = undefined;
     w.gaze = undefined;
     w.face = undefined;
     w.post = undefined;
@@ -812,7 +842,7 @@ export class Crowd {
     w.mode = "stand";
     w.fleeing = false;
     w.hold = w.ghost = false;
-    w.seat = undefined;
+    w.seat = w.seatWay = undefined;
     w.face = face;
     w.post = post ? (w.post ?? new THREE.Vector2()).set(post[0], post[1]) : undefined;
     w.slack = slack;
@@ -821,17 +851,140 @@ export class Crowd {
     if (!w.matching) { w.v = 0; w.c.play(w.idle, 0.4); }
   }
 
-  /** Have someone sit where they are (on a seat there) for `secs`, facing `face`, holding `clip`. */
-  sit(w: Walker, secs: number, face: number, clip: string): boolean {
+  /** How much faster than their own pace the weather has them walking: through rain, the less they like it the faster; not the old, and nobody under a roof. */
+  private hasteOf(w: Walker): number {
+    return this.rain > 0.35 && !w.persona.elder && !w.floored ? 1 + 0.22 * this.rain * (1.2 - w.persona.is.bold) : 1;
+  }
+
+  /**
+   * Is `w` walking in step with anybody within ten metres (the same clip, the same moment of the stride to a
+   * quarter of a second)? Then which way out of it is shorter: `offbeat`, a part of their cadence, till looked
+   * at again in half a second.
+   */
+  private outOfStep(w: Walker): void {
+    const mm = w.mm, i = mm && mm.clip >= 0 ? mm.db.clips[mm.clip] : undefined, p = w.c.root.position;
+    w.beatAt = this.time + 0.35 + 0.003 * (w.persona.is.seed % 97);
+    w.offbeat = 0;
+    if (!mm || !i?.loops) return;
+    // (a walk's loop is two strides long: the same moment of either is in step)
+    const T = w.mode === "walk" ? i.duration / 2 : i.duration;
+    let push = 0;
+    for (const o of this.people) {
+      const a = o.mm;
+      if (o === w || o.away || o.mode !== w.mode || !a || a.clip !== mm.clip || a.db !== mm.db || o.beside === w) continue;
+      const q = o.c.root.position, dx = q.x - p.x, dz = q.z - p.z;
+      if (dx * dx + dz * dz > 100) continue;
+      const d = ((((mm.time - a.time) % T) + 1.5 * T) % T) - T / 2, m = Math.abs(d);
+      // (dead level: one of the two goes ahead, the same one whoever asks)
+      if (m < 0.3) push += (m < 0.02 ? (w.persona.is.seed > o.persona.is.seed ? 1 : -1) : Math.sign(d)) * Math.min(1, 2 * (1 - m / 0.3));
+    }
+    w.offbeat = THREE.MathUtils.clamp(push, -1, 1) * 0.13;
+  }
+
+  /**
+   * Have someone sit where they are (on a seat there) for `secs`, facing `face`, holding `clip`. With `into` (a
+   * clip of sitting down that ends as `clip` begins, taken up `from` seconds in) they lower themselves onto it,
+   * and with `out` (one of getting up, that begins as `clip` does, on their feet `rise` seconds in) they get up
+   * off it before they go: the old slower at both. With `onto` (where the seat is) and several `into` to choose
+   * from, they take the one that comes up to a seat as they've come up to this one, from where in it they are
+   * now, and walk its last step, turn and sit by its own path over the ground; with `room` in front of the seat
+   * they step forward off it as they get up (at a table they stand where they sat).
+   */
+  sit(w: Walker, secs: number, face: number, clip: string, into?: string | readonly (readonly [string, number])[], from = 0, out?: string, rise = 1.9, onto?: readonly [number, number], room = false): boolean {
     if (!(w.c.clipLength(clip) > 0)) return false;
-    this.stay(w, secs, face);
+    const slow = w.persona.elder ? 0.78 : 1, p = w.c.root.position;
+    let name = typeof into === "string" ? into : undefined, way: Walker["seatWay"];
+    if (onto) way = { x: onto[0], z: onto[1], face, path: null, at: this.time, from: 0, rate: slow, off: [0, 0, 0], done: 0, room };
+    // (already sat there: they stay as they are)
+    if (way && w.seat === clip && w.seatIn === undefined && !w.seatUp && Math.hypot(p.x - way.x, p.z - way.z) < 0.25) into = undefined;
+    if (way && into && typeof into !== "string") {
+      // where they are, and which way they face, as the seat sees it
+      const dx = p.x - way.x, dz = p.z - way.z, c = Math.cos(face), sn = Math.sin(face), k = w.c.scale;
+      const lx = (dx * c - dz * sn) / k, lz = (dx * sn + dz * c) / k, ly = wrap(w.heading - face);
+      let best = 0.9, n = 0;
+      for (const [one, lowers] of into) {
+        const path = this.seatPath(w, one);
+        if (!path) continue;
+        // (a taste of their own between two that'd do as well: the left foot first, or the right)
+        const own = 0.06 * (((Math.abs(Math.floor(w.persona.is.seed)) + n++ * 7) % 10) / 10);
+        // (from the last stride up to it till they're about to lower themselves)
+        for (let i = Math.max(0, Math.round((lowers - 1.9) * SEAT_HZ)), end = Math.min(path.length / 3 - 1, Math.round((lowers - 0.35) * SEAT_HZ)); i <= end; i++) {
+          const cost = Math.hypot(lx - path[i * 3]!, lz - path[i * 3 + 1]!) + 0.22 * Math.abs(wrap(ly - path[i * 3 + 2]!)) + own;
+          if (cost < best) { best = cost; name = one; way.path = path; way.from = i / SEAT_HZ; way.off = [lx - path[i * 3]!, lz - path[i * 3 + 1]!, wrap(ly - path[i * 3 + 2]!)]; }
+        }
+      }
+      // (none of them comes up to it from here: the nearest to the end of the first, and eased onto the seat)
+      if (!name && into.length) { const [one, lowers] = into[Math.abs(Math.floor(w.persona.is.seed)) % into.length]!; name = one; way.from = lowers - 0.75; way.off = [lx, lz, ly]; }
+      from = way.from;
+    }
+    const down = name ? (w.c.clipLength(name) - from) / slow : 0;
+    this.stay(w, secs + Math.max(0, down), face);
     w.seat = clip;
     w.matching = false;
     w.v = 0;
+    w.seatIn = w.seatUp = undefined;
+    w.seatOut = out && w.c.clipLength(out) > 0 ? out : undefined;
+    w.seatRise = rise / slow;
+    w.seatWay = way;
+    if (down > 0.5) {
+      w.c.play(name!, 0.35, slow, from);
+      w.seatIn = this.time + down - 0.45;
+      if (way) { this.seatStep(w, way); return true; }
+    } else w.c.play(clip, 0.7);
+    if (way) { p.x = way.x; p.z = way.z; way.done = 1; }
     w.heading = face;
     w.c.root.rotation.set(0, face, 0);
-    w.c.play(clip, 0.7);
     return true;
+  }
+
+  /**
+   * A sitting-down (or getting-up) clip's own path over the ground, as the seat sees it: [to the sitter's left,
+   * ahead of them, turned from how they'll sit] `SEAT_HZ` times a second, in metres for somebody of the rig's own
+   * height and radians. A sitting-down clip's is from where it ends; a getting-up clip's from where it begins.
+   */
+  private seatPath(w: Walker, name: string, up = false): Float32Array | null {
+    let path = this.seatPaths.get(name);
+    if (path !== undefined) return path;
+    const clip = w.c.clip(name), u = clip?.userData as { root?: { p: ArrayLike<number>; yaw: ArrayLike<number> }; fps?: number } | undefined;
+    path = null;
+    if (clip && u?.root && u.root.yaw.length > 1) {
+      const { p, yaw } = u.root, fps = u.fps ?? 30, last = yaw.length - 1, o = up ? 0 : last, n = Math.floor(clip.duration * SEAT_HZ) + 1;
+      const c = Math.cos(yaw[o]!), sn = Math.sin(yaw[o]!);
+      path = new Float32Array(n * 3);
+      let turn = 0;
+      // (from the end it's measured from, so the turn's counted on round and never jumps by a whole one)
+      for (let j = 0; j < n; j++) {
+        const i = up ? j : n - 1 - j, f = Math.min(last, Math.round(i / SEAT_HZ * fps)), x = p[f * 3]! - p[o * 3]!, z = p[f * 3 + 2]! - p[o * 3 + 2]!;
+        turn += wrap(yaw[f]! - yaw[o]! - turn);
+        path[i * 3] = x * c - z * sn; path[i * 3 + 1] = x * sn + z * c; path[i * 3 + 2] = turn;
+      }
+    }
+    this.seatPaths.set(name, path);
+    return path;
+  }
+
+  /** Where the clip of sitting down (or getting up) has them now: there, and turned as it turns them. */
+  private seatStep(w: Walker, way: NonNullable<Walker["seatWay"]>): void {
+    const path = w.seatUp ? way.up : way.path, p = w.c.root.position;
+    let x = 0, z = 0, turn = 0;
+    if (path) {
+      const f = Math.min(path.length / 3 - 1.001, Math.max(0, (way.from + (this.time - way.at) * way.rate) * SEAT_HZ)), i = Math.floor(f), k = f - i, a = i * 3;
+      x = path[a]! + (path[a + 3]! - path[a]!) * k; z = path[a + 1]! + (path[a + 4]! - path[a + 1]!) * k; turn = path[a + 2]! + (path[a + 5]! - path[a + 2]!) * k;
+    }
+    if (!w.seatUp) {
+      // what they were off its path by is made up as it brings them in: all of it by the time it has them at the seat
+      // (with no path: over the half second it takes to bend)
+      const o = way.off, far = path ? Math.hypot(path[Math.round(way.from * SEAT_HZ) * 3]!, path[Math.round(way.from * SEAT_HZ) * 3 + 1]!) + 0.3 * Math.abs(path[Math.round(way.from * SEAT_HZ) * 3 + 2]!) : 0;
+      const got = far > 0.05 ? 1 - (Math.hypot(x, z) + 0.3 * Math.abs(turn)) / far : (this.time - way.at) / 0.7;
+      way.done = Math.max(way.done, Math.min(1, Math.max(got, (this.time - way.at) * way.rate / 2.2)));
+      const left = 1 - way.done * way.done * (3 - 2 * way.done);
+      x += o[0] * left; z += o[1] * left; turn += o[2] * left;
+    }
+    const k = w.c.scale, c = Math.cos(way.face), sn = Math.sin(way.face);
+    p.x = way.x + (x * c + z * sn) * k;
+    p.z = way.z + (z * c - x * sn) * k;
+    w.heading = way.face + turn;
+    w.c.root.rotation.set(0, w.heading, 0);
   }
 
   /** Have someone standing play a clip once (a gesture), then stand as before. */
@@ -867,7 +1020,7 @@ export class Crowd {
     w.dodge = undefined;
     w.hold = w.ghost = w.onRoad = w.floored = false;
     w.gave = 0;
-    w.seat = undefined;
+    w.seat = w.seatWay = undefined;
     w.face = undefined;
     w.post = undefined;
     w.gaze = undefined;
@@ -878,6 +1031,10 @@ export class Crowd {
     w.bearing?.reset();
     w.own?.reset();
     w.stance?.reset();
+    w.phone = null;
+    w.phoneNext = w.roveNext = w.did = undefined;
+    w.waiting = false;
+    w.keen = w.late = undefined;
     w.faced = w.alertTill = undefined;
     w.matching = false;
     w.ik?.release();
@@ -897,20 +1054,42 @@ export class Crowd {
     w.fleeing = false;
     w.watch = undefined;
     w.hold = w.ghost = w.onRoad = w.floored = false;
-    w.seat = undefined;
+    w.seat = w.seatWay = undefined;
     w.manners?.reset();
     w.c.root.visible = false;
     w.c.root.position.y = -1000;
     if (w.body) { this.world?.remove(w.body); w.body = undefined; }
   }
 
-  /** Someone turning up at a place is someone from there: new clothes and a new face on the same body. */
+  /**
+   * Someone turning up at a place is someone from there, and somebody else: new clothes and a new face on the same
+   * body, and their own way of going about (the same sort of person, so that what they were sent there for holds:
+   * a jogger's still out for a run, an elder still one).
+   */
   private redress(w: Walker, x: number, z: number, as?: Place): void {
     const p = w.c.params;
     if (!this.whereAt || p.mannequin) return;
-    const at = this.whereAt(x, z);
-    const n = personFor((this.fresh = Math.imul(this.fresh + 0x2f6e2b1, 0x5bd1e995) >>> 0), { ...at, place: as ?? at.place, sex: p.sex, elder: w.persona.elder, jogging: !as && w.persona.kind === "jogger" });
+    const at = this.whereAt(x, z), was = w.persona;
+    // (somebody new of the same sort, so whatever they were sent out to do still suits them; and who walks like nobody here, if there's such a one)
+    let seed = 0, is = was.is, ok = 0;
+    for (let k = 0; k < 48; k++) {
+      const s = (this.fresh = Math.imul(this.fresh + 0x2f6e2b1, 0x5bd1e995) >>> 0), q = personaOf(s);
+      if (!ok) { seed = s; is = q; }
+      if (q.age >= OLD !== was.elder || roleOf(q) !== was.kind) continue;
+      seed = ok = s; is = q;
+      if (!this.walksLike(gaitOf(q, { build: p.weight, woman: p.sex === "female" }), w)) break;
+    }
+    const n = personFor(seed, { ...at, place: as ?? at.place, sex: p.sex, elder: was.elder, jogging: !as && was.kind === "jogger" });
     w.c.wear(n.look);
+    if (is.age >= OLD !== was.elder || roleOf(is) !== was.kind) return;
+    w.seed = seed;
+    w.persona = this.who(w.c, seed);
+    w.pace = paceFor(w.persona);
+    w.temper = w.persona.temper;
+    if (w.manners) w.manners.lively = w.persona.lively;
+    // (the same bearing, with the new person's habits)
+    if (w.bearing) { w.bearing.habit = this.habitOf(w, rng(w.seed ^ 0x5bd1)); w.bearing.reset(); }
+    w.relaxedReady = false;
   }
 
   /** How many of those about at a place would be women, 0 … 1 (null: nobody's said what the place is). */
@@ -1014,7 +1193,7 @@ export class Crowd {
       w.mode = "lineup";
       w.fleeing = false;
       w.hold = w.ghost = false;
-      w.seat = undefined;
+      w.seat = w.seatWay = undefined;
       w.watch = undefined;
       w.target.copy(w.slot);
       const clip = w.walk === UNREAL.Jog_Fwd_Loop ? UNREAL.Walk_Loop : w.walk;
@@ -1044,7 +1223,7 @@ export class Crowd {
     w.fleeing = false;
     w.watch = undefined;
     w.hold = w.ghost = false;
-    w.seat = undefined;
+    w.seat = w.seatWay = undefined;
     w.face = undefined;
     w.post = undefined;
     w.gaze = undefined;
@@ -1087,7 +1266,10 @@ export class Crowd {
 
   /** how somebody greets, talks and carries things (made the first time it's wanted) */
   mannersOf(w: Walker): Manners {
-    return (w.manners ??= new Manners(w.c));
+    if (w.manners) return w.manners;
+    const m = (w.manners = new Manners(w.c));
+    m.lively = w.persona.lively;
+    return m;
   }
 
   /** can they punch (the punches are made from the arm's bones: the sample has none) */
@@ -1095,10 +1277,23 @@ export class Crowd {
     return true;
   }
 
-  /** one of the sample's idle breaks that has loaded (they load in the background), or none yet */
+  /**
+   * One of the sample's idle breaks that has loaded (they load in the background), or none yet: each person goes
+   * through them in an order of their own, and never starts on one that somebody near is in the middle of.
+   */
   private idleBreak(w: Walker): string | null {
-    const ready = IDLE_BREAKS.filter(n => w.c.clipLength(n) > 0);
-    return ready.length ? ready[Math.floor(Math.random() * ready.length)]! : null;
+    const n = IDLE_BREAKS.length, p = w.c.root.position, from = (w.seed >>> 5) + (w.broke = (w.broke ?? 0) + 1 + Math.floor(Math.random() * 3)) * 7;
+    pick: for (let k = 0; k < n; k++) {
+      const name = IDLE_BREAKS[(from + k * 7) % n]!;
+      if (!(w.c.clipLength(name) > 0)) continue;
+      for (const o of this.people) {
+        if (o === w || o.away || o.c.playing !== name) continue;
+        const q = o.c.root.position;
+        if (Math.abs(q.x - p.x) < 9 && Math.abs(q.z - p.z) < 9) continue pick;
+      }
+      return name;
+    }
+    return null;
   }
 
   /** Taking a light blow standing: the reaction to a blow from that side, rocked back a little. */
@@ -1162,7 +1357,7 @@ export class Crowd {
    * the nearer you are), and in between on as they'd settled; their director told when they're there.
    */
   private walkOn(w: Walker, led: Director, at: number, dt: number, cam: THREE.Vector3): void {
-    const p = w.c.root.position, way = w.way!, running = w.fleeing || w.persona.kind === "jogger";
+    const p = w.c.root.position, way = w.way!, dash = this.time < (w.late ?? 0), running = w.fleeing || dash || w.persona.kind === "jogger";
     w.think = (w.think ?? 0) - dt;
     // (how long they've been held up, forgotten again as they get on)
     w.halted = w.v < 0.2 && !w.hold ? Math.min(3, (w.halted ?? 0) + dt) : Math.max(0, (w.halted ?? 0) - dt * 0.7);
@@ -1171,7 +1366,10 @@ export class Crowd {
       w.think = (d < 25 ? 0.1 : d < 60 ? 0.18 : 0.3) * (0.85 + 0.3 * Math.random());
       led.guide(w);
       if (w.mode !== "walk") { this.halt(w, cam, dt); return; }
-      const full = w.fleeing ? 3.6 : w.persona.speed * Math.sqrt(w.c.scale) * ((w.hurry ?? 0) > this.time ? 1.4 : 1), end = Math.hypot(way.endX - p.x, way.endZ - p.z);
+      // (nobody dawdles over a road, however slowly they stroll along beside it; nor with somewhere to be by a time)
+      const own = w.persona.speed * Math.sqrt(w.c.scale) * ((w.hurry ?? 0) > this.time ? 1.4 : w.phone === "read" ? 0.82 : 1) * this.hasteOf(w);
+      // (late: they run for it, each as they run: a trot, a jog, flat out)
+      const full = w.fleeing ? Math.max(3.2, w.persona.gait.runPace) : dash ? Math.max(2.3, w.persona.gait.runPace * 0.85) : w.onRoad || this.time < (w.keen ?? 0) ? Math.max(own, w.persona.elder ? 1.05 : 1.3) : own, end = Math.hypot(way.endX - p.x, way.endZ - p.z);
       if (w.ghost) {
         NEXT.yaw = Math.atan2(way.endX - p.x, way.endZ - p.z);
         NEXT.speed = Math.min(1, full);
@@ -1373,7 +1571,7 @@ export class Crowd {
       w.clamp?.undo();
       // a dodge is of someone standing about: hit, alarmed or sent off mid-step, it's over
       if (w.dodge && w.mode !== "stand") w.dodge = undefined;
-      if (w.seat && w.mode !== "stand") w.seat = undefined;
+      if (w.seat && w.mode !== "stand") w.seat = w.seatWay = undefined;
       // standing on the ground under them (kerbs, the paving), not at one height throughout
       if (w.mode !== "physical" && this.ground && !w.seat && (!w.ghost || w.floored)) {
         // (in a building: up a step, never up onto a shelf they've brushed against; and not down to the street's level when it's let go behind them, to stand knee-deep in the floor when it's opened again. The floor's looked for a storey down: let go with them on the stairs, they've kept their height, and opened again they may have walked on off the flight, to be brought down to what's under them now)
@@ -1419,10 +1617,26 @@ export class Crowd {
         // turn to face the camera
         this.turnTo(w, Math.atan2(camera.position.x - p.x, camera.position.z - p.z), dt, 3);
       } else if (w.mode === "stand" && w.seat) {
-        // sitting: they hold the seat's clip where they are
-        if (w.c.playing !== w.seat) w.c.play(w.seat, 0.7);
+        // sitting: down onto it, then they hold the seat's clip where they are, and up off it before they go
+        const left = w.until - this.time;
+        const way = w.seatWay;
+        if (w.seatUp) {
+          // (kept longer after all: back down, from wherever getting up had brought them)
+          if (left > w.seatRise! + 1) {
+            w.seatUp = false;
+            if (way) { const c = Math.cos(way.face), sn = Math.sin(way.face), dx = (p.x - way.x) / w.c.scale, dz = (p.z - way.z) / w.c.scale; way.path = null; way.at = this.time; way.done = 0; way.off = [dx * c - dz * sn, dx * sn + dz * c, wrap(w.heading - way.face)]; }
+          }
+        }
+        else if (w.seatOut && left < w.seatRise! && left > 0.4 && w.seatIn === undefined) {
+          w.seatUp = true;
+          w.c.play(w.seatOut, 0.3, w.persona.elder ? 0.78 : 1);
+          if (way) { way.up = way.room ? this.seatPath(w, w.seatOut, true) : null; way.at = this.time; way.from = 0; }
+        }
+        else if (w.seatIn !== undefined) { if (this.time >= w.seatIn) { w.seatIn = undefined; w.c.play(w.seat, 0.45); } }
+        else if (w.c.playing !== w.seat) w.c.play(w.seat, 0.7);
+        if (way && (w.seatUp ? way.up : (way.path && w.seatIn !== undefined) || way.done < 1)) this.seatStep(w, way);
         w.v = 0;
-        if (this.time > w.until) this.wander(w);
+        if (left < 0) this.wander(w);
       } else if (w.mode === "stand" && (w.dodge || this.startDodge(w))) {
         this.dodgeStep(w, dt);
       } else if (w.mode === "stand") {
@@ -1446,7 +1660,7 @@ export class Crowd {
         } else if (this.matchesIdle(w, cam)) {
           this.matchMove(w, vx, vz, face, dt);
           // now and then (loiterers often) a fidget, a stretch or a look round: the sample's idle breaks
-          const often = w.fidget ?? (w.persona.kind === "loiterer" ? 1 / 6 : 1 / 20);
+          const often = w.fidget ?? w.persona.fidget;
           const brk = !w.watch && !w.stepping && !w.eyes && Math.random() < dt * often ? this.idleBreak(w) : null;
           if (brk) {
             w.c.play(brk, 0.4);
@@ -1517,7 +1731,7 @@ export class Crowd {
           // slow down for the last steps to where they're going
           // (running away from a fight, they run)
           const clip = w.mode === "lineup" ? this.unreal("Walk_Loop") : w.fleeing ? this.unreal("Jog_Fwd_Loop") : w.walk;
-          const full = w.c.speedOf(clip) * this.paceOf(w, clip) * (clip === UNREAL.Jog_Fwd_Loop ? STRIDE.run : STRIDE.walk);
+          const full = w.c.speedOf(clip) * this.paceOf(w, clip) * (clip === UNREAL.Jog_Fwd_Loop ? STRIDE.run : STRIDE.walk * this.hasteOf(w));
           const want = w.fleeing ? full : Math.min(full, 0.3 + 1.2 * Math.max(0, dist - arrive));
           const yaw = Math.atan2(to.x, to.y);
           if (this.canMatch(w, cam)) {
@@ -1596,11 +1810,15 @@ export class Crowd {
         if (!far && !w.ghost) (w.clamp ??= new GroundClamp(w.c)).apply(this.ground, dt);
         // a cup in hand: held, and sipped now and then (standing about or sitting; not walking)
         // (how they greet and talk; what they carry)
-        // (whoever has something in their hand has it from when they come near, whether or not they've met anybody)
-        const m = w.manners ?? (w.carry && !far ? this.mannersOf(w) : undefined);
-        if (m && !far && w.mode !== "getup" && w.mode !== "hit" && w.mode !== "fight") {
+        const calm = !far && w.mode !== "getup" && w.mode !== "hit" && w.mode !== "fight";
+        if (calm) this.phoning(w, dt);
+        // (somebody with their hands full has them full from when they come near, whether or not they've ever greeted anybody)
+        // (a phone's held by their bearing, above: only a bag hangs from this hand)
+        const m = calm && w.carry === "bag" ? this.mannersOf(w) : w.manners;
+        if (m && calm) {
           m.load = ((w.bagHue ?? 0.3) * 31) % 1;
-          m.holds = w.fleeing || w.watch ? null : w.carry === "phone" && (w.mode !== "stand" || w.seat || w.gaze) ? null : w.carry ?? null;
+          m.holds = w.fleeing || w.watch || w.carry !== "bag" ? null : "bag";
+          m.leftFree = !w.carry && !w.cup && !w.phone && !w.bearing?.doing;
           m.apply(dt, w.heading);
         } else m?.reset();
         const holding = !far && !!w.cup && (w.mode === "stand" || w.mode === "walk") && !w.watch && !w.fleeing && !m?.busy;
@@ -1739,6 +1957,18 @@ export class Crowd {
         const o = this.passing(w);
         if (o) { const q = o.c.root.position; at = LOOK.set(q.x, q.y + 1.52 * o.c.scale, q.z); want = 0.7; }
       }
+      // nothing and nobody: they look about them, as much as they're given to (a shop front, the other side of the street, the sky)
+      if (want < 0.3 && !w.phone && !(w.seat && (w.seatIn !== undefined || w.seatUp))) {
+        const now = this.time, gap = 60 / w.persona.glances;
+        if (w.roveNext === undefined) w.roveNext = now + gap * Math.random();
+        else if (now > w.roveNext) {
+          w.roveNext = now + gap * (0.45 + 1.1 * Math.random());
+          w.roveTill = now + 0.8 + 1.7 * Math.random();
+          w.roveYaw = (Math.random() < 0.5 ? -1 : 1) * (0.4 + 0.7 * Math.random());
+          w.rovePitch = Math.random() < 0.18 ? 0.12 + 0.2 * Math.random() : -0.16 * Math.random();
+        }
+        if (now < (w.roveTill ?? 0)) { this.bearingOf(w).turnTo(w.roveYaw!, w.rovePitch!, 0.85); return; }
+      }
     }
     this.bearingOf(w).look(at, Math.min(1, want), w.heading);
   }
@@ -1771,7 +2001,7 @@ export class Crowd {
   }
 
   /** Their own way of going, from who they are and the body they're in; running for it, everybody's a mess. */
-  private gaitOf(w: Walker): Gait {
+  private gaitOf(w: Walker): Going {
     if (w.fleeing ? w.gaitLate : w.gait) return (w.fleeing ? w.gaitLate : w.gait)!;
     const { kind } = w.persona, q = w.c.params, parts = q.look?.wear?.figure.parts ?? [], who = this.whoOf(w);
     const body = { height: q.height, weight: q.weight, woman: q.sex === "female", robe: parts.some(n => HUNG.has(n)), shoes: parts.includes("sandals_m") ? "sandals" as const : "flat" as const };
@@ -1783,25 +2013,105 @@ export class Crowd {
   /** How they carry themselves: made up from their seed when they're first seen near. */
   private bearingOf(w: Walker): Bearing {
     if (w.bearing) return w.bearing;
-    const r = rng(w.seed ^ 0x5bd1), who = w.persona, q = w.c.params;
+    const r = rng(w.seed ^ 0x5bd1);
+    return (w.bearing = new Bearing(w.c, this.habitOf(w, r), r()));
+  }
+  private habitOf(w: Walker, r: () => number): Habit {
+    const who = w.persona;
     // (how their arms swing and their chest tips as they walk is their gait's: gaitOf)
-    return (w.bearing = new Bearing(w.c, { ...habitOf(r, { elder: who.elder, woman: q.sex === "female", brisk: who.kind === "commuter" || who.kind === "jogger", covered: covered(w.c) }), swing: [1, 1], roll: 0 }, r()));
+    return { ...habitFor(who.gait, r, { kind: who.is.kind, elder: who.elder, woman: w.c.params.sex === "female", covered: covered(w.c), walk: who.walks }), swing: [1, 1], roll: 0 };
   }
 
   /** Their bearing over the clip, near enough to see; standing about, now and then something for the hands to do. */
   private carry(w: Walker, dt: number, d2: number): void {
     const bear = this.bearingOf(w), m = w.manners, turn = w.faced === undefined || dt <= 0 ? 0 : Math.atan2(Math.sin(w.heading - w.faced), Math.cos(w.heading - w.faced)) / dt;
     w.faced = w.heading;
-    const upright = w.mode === "walk" || w.mode === "stand" || w.mode === "lineup", free = upright && !w.fleeing && !w.dodge && !w.seat && !w.cup && !w.carry && !w.watch && !m?.busy && (w.fidgetUntil ?? 0) <= this.time;
-    if (bear.doing && !free) bear.drop();
-    else if (free && w.v > 0.4) {
-      if (bear.habit.walk && w.v < 1.5 * w.c.scale) bear.hands(bear.habit.walk, 1.2);
+    const seated = !!w.seat && w.mode === "stand" && w.seatIn === undefined && !w.seatUp, upright = !w.seat && (w.mode === "walk" || w.mode === "stand" || w.mode === "lineup"), who = w.persona;
+    // (a phone: their own, out just now; or one they've been given to wait with, standing or sat)
+    const phone = w.phone ?? (w.carry === "phone" && w.mode === "stand" && !w.gaze ? "read" : null);
+    const held: Rest | null = phone && (upright || seated) && !w.fleeing && !w.dodge && !w.watch ? (phone === "call" ? "call" : "phone") : null;
+    const free = upright && !held && !w.fleeing && !w.dodge && !w.cup && !w.carry && !w.watch && !m?.busy && (w.fidgetUntil ?? 0) <= this.time;
+    if (held) { if (!bear.doing || bear.doing === held) bear.hands(held, 1.2); else bear.drop(); }
+    else if (bear.doing && !free) bear.drop();
+    else if (free && !w.floored && this.dust > 0.5 && who.is.bold < 0.72) {
+      // (a dust storm: a hand over the nose and mouth, all but the hardiest)
+      if (!bear.doing || bear.doing === "mouth") bear.hands("mouth", 1.2); else bear.drop();
+    } else if (free && !w.floored && this.rain > 0.35 && w.v > 0.4 && (who.is.careful > 0.55 || who.is.bold < 0.4)) {
+      // (rain: a hand up over the head, those who mind getting wet)
+      if (!bear.doing || bear.doing === "shield") bear.hands("shield", 1.2); else bear.drop();
+    } else if (free && w.v > 0.4) {
+      // walking: their beads through their fingers, or their hands as they like them (not at a brisk pace)
+      const what = who.own === "beads" ? "beads" : w.v < 1.5 * w.c.scale ? bear.habit.walk : null;
+      if (what && (!bear.doing || bear.doing === what)) bear.hands(what, 1.2);
       else bear.drop();
-    } else if (free && !bear.doing && w.mode === "stand" && w.v < 0.15 && Math.random() < dt / 7) {
-      const all = bear.habit.stand, what = all[Math.floor(Math.random() * all.length)]!;
-      bear.hands(what, what === "headdress" || what === "watch" ? 2.5 : 5 + Math.random() * 12);
+    } else if (free && !bear.doing && w.mode === "stand" && w.v < 0.15 && Math.random() < dt * who.busy) this.fiddle(w, bear);
+    // (sat down: the back as they sit, at their ease or on the edge of the seat; the head still looks about)
+    bear.apply(dt, { yaw: w.heading, v: w.v, turn, on: upright || seated ? 1 : 0, arms: !free && !bear.doing, far: d2 > 13 * 13, sit: seated ? who.sits : undefined });
+  }
+
+  /**
+   * Something for the hands of somebody standing about: one of the poses they stand in, one of the things they're
+   * given to doing for a moment, their beads if they've any, a look at the time if they're kept waiting, the brow
+   * wiped if it's hot; never what they did last, and never what somebody near them is doing just now.
+   */
+  private fiddle(w: Walker, bear: Bearing): void {
+    const who = w.persona, h = bear.habit, p = w.c.root.position;
+    let n = 0;
+    const add = (what: Rest, k: number) => { if (what !== w.did && k > 0) { ACTS[n] = what; ODDS[n++] = k; } };
+    for (const what of h.stand) add(what, 1);
+    if (h.acts) for (const what of h.acts) add(what, 0.8);
+    if (who.own === "beads") add("beads", 3);
+    if (w.waiting && who.waits === "clock") add("watch", 3);
+    if (this.heat > 0.3 && !w.floored) add("brow", 2.4 * this.heat);
+    for (const o of this.people) {
+      const what = o.bearing?.doing;
+      if (!what || o === w || o.away) continue;
+      const q = o.c.root.position;
+      if (Math.abs(q.x - p.x) < 9 && Math.abs(q.z - p.z) < 9) for (let i = 0; i < n; i++) if (ACTS[i] === what) ODDS[i] = 0;
     }
-    bear.apply(dt, { yaw: w.heading, v: w.v, turn, on: upright ? 1 : 0, arms: !free && !bear.doing, far: d2 > 13 * 13 });
+    let all = 0;
+    for (let i = 0; i < n; i++) all += ODDS[i]!;
+    if (all <= 0) return;
+    let x = Math.random() * all, i = 0;
+    while (i < n - 1 && x > ODDS[i]!) { x -= ODDS[i]!; i++; }
+    const what = (w.did = ACTS[i]!);
+    bear.hands(what, BRIEF[what] ?? 5 + Math.random() * 12);
+  }
+
+  /**
+   * Somebody with a phone of their own has it out now and then: read as they stand (and as they walk, some of
+   * them, slower for it), or at the ear, a hand talking with them; not while they've company, a cup or a bag in that hand.
+   */
+  private phoning(w: Walker, dt: number): void {
+    const who = w.persona;
+    if (who.own !== "phone") return;
+    const now = this.time, can = (w.mode === "walk" || w.mode === "stand") && !w.fleeing && now >= (w.late ?? 0) && !w.watch && !w.eyes && !w.near2 && !(w.seat && (w.seatIn !== undefined || w.seatUp)) && !w.carry && !w.cup;
+    if (w.phone) {
+      // (put away to cross a road, if it's being read; and when somebody they know turns up)
+      if (!can || now > (w.phoneTill ?? 0) || (w.phone === "read" && (w.onRoad || (w.mode === "walk" && !who.reads)))) { w.phone = null; w.phoneNext = now + 15 + 70 * Math.random(); }
+      else if (w.phone === "call" && !w.manners?.busy && Math.random() < dt * 0.12) this.mannersOf(w).start("talk", 1.5 + 2.5 * Math.random());
+      return;
+    }
+    if (w.phoneNext === undefined) w.phoneNext = now + 60 * Math.random();
+    if (!can || w.hold || w.onRoad || w.manners?.busy || now < w.phoneNext || Math.random() > dt * 2) return;
+    let call = who.calls && Math.random() < 0.6;
+    // (not as whoever's by them has theirs: one reading, another on a call; a third waits)
+    if (this.phoneBy(w, call ? "call" : "read")) { call = !call; if ((call && !who.calls) || this.phoneBy(w, call ? "call" : "read")) { w.phoneNext = now + 4 + 6 * Math.random(); return; } }
+    if (!call && w.mode === "walk" && !who.reads) { w.phoneNext = now + 5; return; }
+    w.phone = call ? "call" : "read";
+    w.phoneTill = now + (call ? 12 + 30 * Math.random() : 6 + 16 * Math.random());
+  }
+
+  /** Has anybody within nine metres of `w` a phone out that way (theirs, or one they wait with)? */
+  phoneBy(w: Walker, how: "read" | "call"): boolean {
+    const p = w.c.root.position;
+    for (const o of this.people) {
+      // (or is only now putting it away)
+      if (o === w || o.away || ((o.phone ?? (o.carry === "phone" ? "read" : null)) !== how && o.bearing?.doing !== (how === "call" ? "call" : "phone"))) continue;
+      const q = o.c.root.position;
+      if (Math.abs(q.x - p.x) < 9 && Math.abs(q.z - p.z) < 9) return true;
+    }
+    return false;
   }
 
   /**
@@ -1842,6 +2152,32 @@ export class Crowd {
     return m.at.set(p.x, p.y + 1.55 * m.who.c.scale, p.z);
   }
   private readonly meeting = { who: null as Walker | null, last: null as Walker | null, till: 0, next: 0, at: new THREE.Vector3() };
+
+  /**
+   * A crash at (x, z), a knock of `dv` m/s: everybody near starts and looks round at it; of those on the
+   * pavement with nowhere they must be, some stop and stand looking a while, the longer the worse it was; the
+   * nervous close by get away from it. (A touch is nothing to look at.)
+   */
+  crash(x: number, z: number, dv: number): void {
+    if (dv < 1.5) return;
+    const k = THREE.MathUtils.clamp((dv - 1.5) / 7, 0, 1), reach = 16 + 22 * k;
+    for (const w of this.people) {
+      if (w.away || w.fleeing || w.floored || (w.mode !== "walk" && w.mode !== "stand")) continue;
+      const p = w.c.root.position, d = Math.hypot(p.x - x, p.z - z), who = w.persona;
+      if (d > reach) continue;
+      this.alertTo(w, x, z, 1.6 + 3 * k + 2.5 * Math.random(), d < 10 ? 0.55 + 0.45 * k : 0.3);
+      if (w.seat || w.party || w.onRoad || this.busy(w) || this.time < (w.late ?? 0) || this.time < (w.keen ?? 0) || d > 6 + 12 * k) continue;
+      if (who.kind === "nervous" && d < 6) { w.from.set(x, p.y, z); this.flee(w); continue; }
+      // (the hurried look and go on; the rest as they're made: one in two or so stops)
+      if (who.onFight !== "watch" || Math.random() > 0.35 + 0.4 * k) continue;
+      w.mode = "stand";
+      w.watch = (w.watch ?? new THREE.Vector3()).set(x, p.y, z);
+      w.until = this.time + 2.5 + (3 + 5 * k) * Math.random();
+      w.v = 0;
+      w.hold = w.ghost = false;
+      w.c.play(this.idleBreak(w) ?? this.unreal("Idle_Loop"), 0.4);
+    }
+  }
 
   /** Something at (x, z) they can't help looking at for `secs`; `k`, how much it makes them jump. */
   alertTo(w: Walker, x: number, z: number, secs: number, k: number): void {
@@ -2108,7 +2444,7 @@ export class Crowd {
     w.fleeing = true;
     w.hold = w.ghost = false;
     w.match = undefined;
-    w.seat = undefined;
+    w.seat = w.seatWay = undefined;
     w.target.copy(to);
     (w.way ??= new Way()).clear(p.x, p.z).add(to.x, to.y);
     w.think = 0;

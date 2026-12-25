@@ -318,6 +318,9 @@ Unreal project and its raw export (`unreal-sample/`) are git-ignored. The sample
 the feet behind the body by a twenty-fourth of the way gone; `tools/unreal/legs.mjs` put them back
 (in the files here, and in any clip imported again), and left out the last frame, that the export had twice.
 
+Which of them people in the street use for sitting down, getting up and standing about, and which are left
+out and why, is in [`docs/people-gait.md`](docs/people-gait.md).
+
 **Licence: to check before the game ships.** Fab content made by Epic comes under the Unreal Engine
 EULA / Fab licence, which is written for use in Unreal Engine projects. Whether these clips may be
 used in a game made with another engine, and published in a public repository and website as they

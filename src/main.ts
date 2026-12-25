@@ -552,9 +552,9 @@ async function start(): Promise<void> {
   };
   // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
   player.onStep = (x, z, loud) => { const g = underWheel(x, player.character.root.position.y, z); sound.step(x, z, g !== "tarmac" && g !== "paving", loud); };
-  drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
+  drive.onImpact = (dv, at) => { sound.play("impact", at.x, at.z, dv); crowd.crash(at.x, at.z, dv); };
   if (traffic) {
-    traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);
+    traffic.onCrash = e => { sound.play("impact", e.x, e.z, e.knock); crowd.crash(e.x, e.z, e.knock); };
     traffic.onHorn = (x, z, secs) => sound.play("horn", x, z, 1, secs);
     // one that couldn't stop for you on foot: down you go
     traffic.onStruck = (vx, vz) => {
@@ -824,7 +824,7 @@ async function start(): Promise<void> {
     cabs?.update(animDt, camera);
     signalLamps?.update();
     // (a winter's day: no midday lull in the heat)
-    if (life) life.heat = isCool(env.weather) ? 0 : 1;
+    if (life) { life.heat = isCool(env.weather) ? 0 : 1; life.rain = env.now.rain; life.dust = env.now.dust; }
     if (inCity) life?.update(animDt, p, camera, env.timeOfDay); else life?.sleep();
     ambient.update(animDt, camera, p, env.timeOfDay, life?.heat ?? 1, crowd.people, !!inCity);
     carried.update(crowd.people);
