@@ -244,7 +244,7 @@ const parted = (at: number, thick: number, more: Partial<Style> = {}): Style => 
     out.thick = thick * mix(1.25, 1, k) * (1 - 0.7 * line);
     out.way = turn([0, -1, -0.12], [s, -0.35, -0.30 * ease(0.09, 0.04, p.z)], k);
   },
-  taper: p => [mix(0.6, 0.35, front(p)), 0.012], over: () => 0.012, ...more,
+  taper: p => [mix(0.6, 0.35, front(p)), 0.012], over: p => mix(0.012, 0.0035, front(p)), ...more,
 });
 
 /** where a ponytail is tied, a plait starts, a bun sits: on the kit's own (his) head, as everything here */
@@ -257,14 +257,14 @@ export const SCALPS: Record<string, Style> = {
   hair_slick: cutOf({ front: 0.014, crown: 0.012, back: 0.012, low: 0.006, high: 0.009, way: p => [p.x * 3, 0.25 * ease(0.03, 0.08, p.z), -1], top: 0.06, side: 0.034 }, { loose: 0.09, shine: () => 1, bunch: 44, past: 0.0014, strays: 0.045, taper: () => [0.2, 0.026], nap: 0.003 }),
   hair_crop: cutOf({ front: 0.013, crown: 0.011, back: 0.009, low: 0.0022, high: 0.0062, way: p => [0.35 * p.side * ease(0.01, 0.04, Math.abs(p.x)), -0.1, 1], top: 0.020, side: 0.012 }, { loose: 0.55, up: 1.5, nap: 0.0038, wide: p => mix(0.0056, 0.008, onTop(p[1], p[2])), gap: 0.0108 }),
   // (combed forward, it covers the top of the forehead as one: grown from the hairline and hung over it, one lock in ten
-  // got past the edge, and from a few steps off that was a black mark on the brow)
-  hair_fringe: down(0.013, cutOf({ front: 0.019, crown: 0.019, back: 0.016, low: 0.0055, high: 0.0125, way: p => [0.30 * ease(-0.02, 0.05, p.z), -0.3, 1], top: 0.055, side: 0.026 }, { loose: 0.22, shine: () => 0.95, over: p => mix(0.004, 0.007, front(p)), taper: p => [mix(0.3, 0.6, front(p)), 0.014], rim: p => [mix(0.2, 0.55, front(p)), 0.008], nap: 0.003, stiff: 26 })),
-  hair_mop: down(0.010, cutOf({ front: 0.030, crown: 0.027, back: 0.024, low: 0.010, high: 0.020, way: p => [-0.7 + 0.5 * ease(0, 0.05, p.x), -0.2, 0.6], top: 0.060, side: 0.036 }, { loose: 0.7, up: 1.6, curl: 0.0029, shine: () => 0.7, over: p => mix(0.010, 0.009, front(p)), taper: p => [mix(0.4, 0.6, front(p)), 0.012], nap: 0, past: 0.006, strays: 0.02 })),
+  // got past the edge, and from a few steps off that was a black mark on the brow; nor may a tip hang far past it)
+  hair_fringe: down(0.013, cutOf({ front: 0.019, crown: 0.019, back: 0.016, low: 0.0055, high: 0.0125, way: p => [0.30 * ease(-0.02, 0.05, p.z), -0.3, 1], top: 0.055, side: 0.026 }, { loose: 0.22, shine: () => 0.95, over: p => mix(0.004, 0.0035, front(p)), taper: p => [mix(0.3, 0.6, front(p)), 0.014], rim: p => [mix(0.2, 0.55, front(p)), 0.008], nap: 0.003, stiff: 26 })),
+  hair_mop: down(0.010, cutOf({ front: 0.030, crown: 0.027, back: 0.024, low: 0.010, high: 0.020, way: p => [-0.7 + 0.5 * ease(0, 0.05, p.x), -0.2, 0.6], top: 0.060, side: 0.036 }, { loose: 0.7, up: 1.6, curl: 0.0029, shine: () => 0.7, over: p => mix(0.010, 0.006, front(p)), taper: p => [mix(0.4, 0.6, front(p)), 0.012], nap: 0, past: 0.006, strays: 0.02 })),
   hair_fade: cutOf({ front: 0.015, crown: 0.012, back: 0.009, low: 0.0008, high: 0.0036, fade: 1.655, way: p => [-0.35, 0.15 * ease(0.05, 0.08, p.z), 0.55], top: 0.022, side: 0.009 }, { loose: 0.45, up: 1.6, nap: 0.0046, wide: () => 0.0075, gap: 0.0108, rim: p => [mix(0.02, 0.4, front(p)), mix(0.034, 0.007, front(p))], taper: p => [mix(0.05, 0.3, front(p)), mix(0.036, 0.012, front(p))] }),
   hair_sides: cutOf({ front: 0.007, crown: 0.006, back: 0.008, low: 0.003, high: 0.0085, way: () => [0, -0.2, -1], top: 0.02, side: 0.016 }, { nap: 0.0035 }),
   hair_bald: bald(),
   hair_tight: nap(0.0055), hair_curls: curly(1, 0.0042), hair_afro: cloud(0.034),
-  hair_pixie: down(0.012, cutOf({ front: 0.020, crown: 0.022, back: 0.015, low: 0.007, high: 0.014, way: p => [-0.9, -0.25, mix(-0.5, 0.7, ease(0.0, 0.05, p.z))], top: 0.055, side: 0.030 }, { shine: () => 0.95, loose: 0.24, over: p => mix(0.008, 0.008, front(p)), taper: p => [mix(0.4, 0.5, front(p)), 0.014], nap: 0, rim: () => [0.35, 0.008] })),
+  hair_pixie: down(0.012, cutOf({ front: 0.020, crown: 0.022, back: 0.015, low: 0.007, high: 0.014, way: p => [-0.9, -0.25, mix(-0.5, 0.7, ease(0.0, 0.05, p.z))], top: 0.055, side: 0.030 }, { shine: () => 0.95, loose: 0.24, over: p => mix(0.008, 0.004, front(p)), taper: p => [mix(0.4, 0.5, front(p)), 0.014], nap: 0, rim: () => [0.35, 0.008] })),
   hair_cloud: cloud(0.050),
   // (a woman's hairline lies lower than his, and round: over his own she had a man's brow)
   hair_pony: down(0.007, drawn([...TIES.pony], 0.0105)), hair_braid: down(0.007, drawn([...TIES.braid], 0.0105)), hair_bun: down(0.007, drawn([...TIES.bun], 0.0105)),

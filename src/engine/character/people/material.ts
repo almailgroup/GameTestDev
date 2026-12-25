@@ -881,9 +881,9 @@ shadeOpen = vTintA.w;
 // ground's light from below, and skin passes light along inside itself)
 clothHollow *= max( shadeOpen, 0.5 * skinny );
 if (uDust > 0.0 && vKind.x > 2.5) {
-  // dust: up from the ground on shoes and hems, and worked into the creases of what's worn to work
-  float dusty = min(uDust * max(1.0 - smoothstep(0.0, 0.55, vRest.y), 0.7 * vTintB.w), 0.8);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.34, 0.25), dusty);
+  // dust: up from the ground on shoes and hems, and worked into the creases of what's worn to work (not of a cap: that was a pale band round it)
+  float dusty = min(uDust * max(0.75 * pow(1.0 - smoothstep(0.0, 0.5, vRest.y), 1.7), 0.7 * vTintB.w * step(vRest.y, 1.55)), 0.8);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.26, 0.19), dusty);
   rough = mix(rough, 0.95, dusty);
 ${near ? "  gloss.xz *= 1.0 - dusty;" : ""}
 }

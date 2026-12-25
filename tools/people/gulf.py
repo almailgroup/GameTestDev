@@ -499,12 +499,15 @@ def recipes(w, add):
             x, y, z = p[..., 0], p[..., 1], p[..., 2]
             a = np.arctan2(x, z - 0.03)
             wob = noise(y.shape, 71, 17)
-            # (its windings one over another round the neck, a little aslant)
-            wound_ = ridge((y - 1.500 - 0.018 * np.sin(a + 0.6)) * 2 * np.pi / 0.026 + wob * 1.1) * step(1.625, 1.60, y) * step(1.43, 1.47, y) * 0.0046
+            # (its windings one over another round the neck, aslant: no two folds as deep, as long or as far apart, or it
+            # is a stack of rings)
+            far = noise(y.shape, 72, 34)
+            deep = np.clip(0.42 + 0.5 * noise(y.shape, 73, 22), 0.06, 1)
+            wound_ = ridge((y - 1.500 - 0.040 * np.sin(a + 0.6) - 0.016 * np.sin(2 * a - 0.8)) * 2 * np.pi / 0.037 + far * 2.6 + wob * 0.8) * deep * step(1.625, 1.60, y) * step(1.43, 1.47, y) * 0.0036
             crown = ridge((y - 1.70) * 38 + np.abs(a) * 3.1 + wob * 0.5) * step(0.7, 1.2, np.abs(a)) * step(1.61, 1.65, y) * step(1.79, 1.74, y) * 0.0028
             down = ridge(x * 80 + wob * 0.8) * step(1.42, 1.36, y) * (z > 0) * 0.0030
             h = wound_ + crown + down
-            return np.clip(0.10 - h * 36, 0, 0.26), h
+            return np.clip(0.08 - h * 26, 0, 0.20), h
         return painted(w, made, fn)
 
     add("hijab_a", wound)
