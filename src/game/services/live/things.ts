@@ -169,7 +169,8 @@ export class Things {
     }
     o.scene.add(kit.build());
     if (solids.length) thing.body = o.physics.addBoxes(solids.map(b => ({ size: { x: b.w, y: b.y1 - b.y0, z: b.d }, pos: { x: b.x, y: (b.y0 + b.y1) / 2, z: b.z }, yaw: b.yaw })));
-    if (lamps.length && o.lamps) { thing.lamps = `service ${key}`; o.lamps.addGroup(thing.lamps, lamps, () => y, "deck"); }
+    // (little bulbs on a wire are no floodlight; a fire or a stall has only itself to light the sand by)
+    if (lamps.length && o.lamps) { thing.lamps = `service ${key}`; o.lamps.addGroup(thing.lamps, lamps, () => y, what === "lights-on" ? "post" : "deck"); }
     if (sounds.length) { SOUND_SPOTS.list.push(...sounds); SOUND_SPOTS.version++; }
     this.all.set(key, thing);
   }
