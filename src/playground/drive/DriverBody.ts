@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { ceilingAt, type BoardSample, type Cabin, type Person, type V3, ease } from "../../engine/animation/Boarding";
 import { ClipLayer, ClipPose } from "../../engine/animation/ClipLayer";
 import { handsOf } from "../../engine/animation/Hands";
-import { follow, type Held, holdOf, shareTwist, WheelHand } from "../../engine/animation/HandHold";
+import { follow, type Held, holdOf, KNOB, shareTwist, WheelHand } from "../../engine/animation/HandHold";
 import { ANGLES, type HandAngles, type HandShape, shapesOf } from "../../engine/animation/HandShape";
 import { rimFrame } from "../../engine/animation/Grasp";
 import { rimOfWheel } from "../../world/traffic/rimShape";
@@ -584,7 +584,7 @@ export class DriverBody {
       const targets: Target[] = [], hand = this.shapes?.[i] ?? null, k = c.scale;
       const take = (held: Held, t: Aim) => targets.push(this.taken(hand, k, held, i === 0, t));
       // (the right hand's off the wheel for as much as it's on the horn or the lever)
-      const away = i === 1 && drive ? Math.min(1, (drive.horn ?? 0) + (drive.shift ?? 0)) : 0;
+      const shift = (rig.lever && drive?.shift) || 0, away = i === 1 && drive ? Math.min(1, (drive.horn ?? 0) + shift) : 0;
       const wOut = i === 0 ? hs.lOut : hs.rOut, wIn = i === 0 ? hs.lIn : 0, wWheel = (i === 0 ? hs.lWheel : hs.rWheel) * (1 - away);
       if (pivot && parts.handleOut && wOut > 0.001) take("pull", this.handle(parts.handleOut, pivot, rm, wOut, false));
       if (pivot && parts.gripIn && wIn > 0.001) take("pull", this.handle(parts.gripIn, pivot, rm, wIn, true));
@@ -596,7 +596,7 @@ export class DriverBody {
       if (i === 1) { if (near) targets.push(this.rim(dt, 2, rig, NEAR, rm, hs.rNear, hand, arm)); else this.wheel[2].forget(); }
       if (i === 1 && hs.rStart > 0.001) targets.push(this.taken(hand, k, "flat", false, this.starter(rig, rm, hs.rStart), POINT));
       if (away > 0.001 && drive!.horn) take("flat", this.hub(rig, rm, drive!.horn));
-      if (away > 0.001 && drive!.shift) take("knob", this.lever(cabin, rm, drive!.shift));
+      if (away > 0.001 && shift) take("knob", this.lever(rig.lever!, rm, shift));
       if (i === 1 && hs.rGrab > 0.001 && this.grabAt) take("cloth", this.collar(this.grabAt, arm.a, hs.rGrab, fwd));
       const wsum = targets.reduce((a, t) => a + t.w, 0);
       // (a free arm hangs, however the body's leaning)
@@ -819,10 +819,9 @@ export class DriverBody {
   }
 
   /** the right hand on the lever between the seats (the gears; the handbrake's beside it), as a hand target */
-  private lever(cabin: Cabin, rm: THREE.Matrix4, w: number) {
-    const h = cabin.hip;
-    const at = new THREE.Vector3(h[0] - Math.min(0.36, Math.abs(h[0]) - 0.03), h[1] + 0.15, h[2] + 0.3).applyMatrix4(rm);
-    const fingers = new THREE.Vector3(-0.15, -0.2, 1).transformDirection(rm), palm = new THREE.Vector3(0, -1, 0.1).transformDirection(rm);
+  private lever(knob: THREE.Vector3, rm: THREE.Matrix4, w: number) {
+    const at = knob.clone().addScaledVector(UP, -KNOB).applyMatrix4(rm);
+    const fingers = new THREE.Vector3(-0.3, -0.25, 1).transformDirection(rm), palm = new THREE.Vector3(0, -1, 0.1).transformDirection(rm);
     return { w, at, fingers, palm };
   }
 

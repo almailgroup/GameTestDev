@@ -8,6 +8,7 @@ import { handsOf } from "../src/engine/animation/Hands";
 import { newSample, seatedScript } from "../src/engine/animation/Boarding";
 import { SteeringHands } from "../src/engine/animation/Seated";
 import { cabinOf, DriverBody, personOf } from "../src/playground/drive/DriverBody";
+import { LEVERS } from "../src/world/traffic/levers";
 import { MODELS } from "../src/world/traffic/catalog";
 import { rimOfWheel } from "../src/world/traffic/rimShape";
 import { buildRig } from "../src/world/traffic/vehicleRig";
@@ -95,5 +96,25 @@ describe("hands steering", () => {
     expect(most.hand).toBeLessThan(0.07);
     expect(most.bend).toBeLessThan(50);
     expect(most.side).toBeLessThan(30);
+  });
+});
+
+describe("a hand on the gear lever", () => {
+  it.each(MODELS.filter(m => LEVERS[m.id]).map(m => m.id))("%s: the lever's where it's said to be, and in the driver's hand", id => {
+    const kind = vehicleKind(id), rig = buildRig(kind, 0), body = new DriverBody(me), knob = rig.lever!;
+    rig.root.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster(knob.clone().setY(knob.y + 0.1), new THREE.Vector3(0, -1, 0), 0, 0.3);
+    rig.root.traverse(o => { ray.layers.mask |= o.layers.mask; });
+    const under = ray.intersectObject(rig.root, true).find(h => h.object.visible);
+    expect(Math.abs(under!.point.y - knob.y), "the knob's top").toBeLessThan(0.025);
+    body.calibrate();
+    const parts = cabinOf(rig, kind.category), script = seatedScript(parts.cabin, personOf(me)), s = newSample(), steer = new SteeringHands(() => 0.5);
+    for (let n = 0; n < 40; n++) { script.sample(1, s); body.pose(1 / 60, rig, parts, s, { wheel: 0, hands: steer, throttle: 0, brake: 1, look: 0, nod: 0, shift: 1 }); }
+    me.root.updateMatrixWorld(true);
+    // (the middle of the palm's end of the fingers over it)
+    const p = me.bone("middle_01_r")!.getWorldPosition(new THREE.Vector3()), off = p.distanceTo(knob);
+    if (process.env.SAY) console.log(id, "knob", (under!.point.y - knob.y).toFixed(3), "hand", off.toFixed(3));
+    expect(off, "the hand").toBeLessThan(0.075);
+    expect(me.bone("middle_01_r")!.getWorldPosition(p).y).toBeGreaterThan(knob.y - 0.02);
   });
 });

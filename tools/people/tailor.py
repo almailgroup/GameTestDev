@@ -1189,6 +1189,8 @@ def robe(w):
     # the hem and the cuffs turned in: the cloth's edge has a thickness, and there's cloth behind it
     fine = cloth.normals(soft, S.tris)
 
+    cloth_tree = cKDTree(p)
+
     def lip(names, edge, y0, sign):
         made_ = {}
         for name in names:
@@ -1210,8 +1212,12 @@ def robe(w):
         for name in names:
             j, ids, q, wide = made_[name]
             rows = [np.array([np.mean(made_[r, int(z)], 0) for z in ids]) for r in range(2)]
+            # (what's turned in goes with the cloth it lies behind, not with the edge: a bent wrist pushed it out through the cuff)
+            far_, near_ = cloth_tree.query(rows[1], 4)
+            by = 1 / (far_ + 1e-4)[..., None]
+            behind = lambda v: (v[near_] * by).sum(1) / by.sum(1)
             uv = lambda y: to_sheet(sheet[name], wide(y))
-            strip(ids, rows, uv(y0), [uv(y0 - 0.0028), uv(y0 - LIP)], [nW[ids]] * 2, [nM[ids]] * 2, 1)
+            strip(ids, rows, uv(y0), [uv(y0 - 0.0028), uv(y0 - LIP)], [nW[ids], behind(nW)], [nM[ids], behind(nM)], 1)
 
     lip(("front", "back"), "hem", HEM, 1)
     lip(("cuff_l",), "end", -CUFF, 1)
