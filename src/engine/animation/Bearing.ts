@@ -136,6 +136,8 @@ export interface Now {
   sit?: number;
 }
 
+/** how soon somebody leans into a turn, 1/s (a lag of a fifth of a second) */
+const LEANS = 10;
 /** a head turns this far from the way the body faces, and up and down, radians; past `BEHIND` it isn't tried */
 const YAW = 1.25, UPWARD = 0.55, DOWNWARD = 0.6, BEHIND = 2.2;
 /** who does how much of it: chest, neck, head */
@@ -163,6 +165,7 @@ export class Bearing {
   effort = 0;
   private lung: number;
   private lean = 0;
+  private leanV = 0;
   private shows = 0;
   private armsOn = 1;
   private rest: Rest | null = null;
@@ -242,7 +245,7 @@ export class Bearing {
   drop(): void { if (this.rest && this.restFor - this.restT > LET_GO) this.restFor = this.restT + LET_GO; }
   /** Nothing of it left (knocked down, or gone). */
   reset(): void {
-    this.lookYaw = this.lookPitch = this.yawV = this.pitchV = this.lean = this.shows = this.restK = this.bow = this.arch = this.hunch = this.cock = this.beadsShown = this.phoneShown = this.atEar = this.yawning = 0;
+    this.lookYaw = this.lookPitch = this.yawV = this.pitchV = this.lean = this.leanV = this.shows = this.restK = this.bow = this.arch = this.hunch = this.cock = this.beadsShown = this.phoneShown = this.atEar = this.yawning = 0;
     this.rest = null;
     this.jump = 0;
   }
@@ -286,7 +289,9 @@ export class Bearing {
     this.lung += dt * 6.283 * h.breath * (1 + 1.5 * this.effort);
     // into a turn: what the speed and the turn ask for, as far as a person goes
     const want = THREE.MathUtils.clamp(now.v * now.turn / 9.8, -0.4, 0.4) * 0.55;
-    this.lean += (want - this.lean) * (1 - Math.exp(-dt / 0.2));
+    // (setting off from still, not at full speed: a head was going at hundreds of degrees a second from one frame to the next)
+    const lj = this.lean - want, lg = this.leanV + lj * LEANS, lk = Math.exp(-LEANS * dt);
+    this.lean = want + (lj + lg * dt) * lk; this.leanV = (this.leanV - lg * LEANS * dt) * lk;
     // up in a tenth of a second, and off it over most of one
     const shock = this.jump * ease(this.jumpT / 0.1) * Math.exp(-Math.max(0, this.jumpT - 0.12) / 0.32);
     if (this.jump && this.jumpT > 2) this.jump = 0;

@@ -291,6 +291,7 @@ export class Player {
   private turnRate = 0;
   /** leaning into a turn at a run or sprint: -1 (right) … 1 (left), eased */
   private lean = 0;
+  private leanV = 0;
   /** 0 … 1 how much of that is laid on as a sprinter does (the rest as a runner) */
   private sprintLean = 0;
   private poseLayer: PoseLayer | null = null;
@@ -1432,7 +1433,9 @@ export class Player {
       const moving = this.matching && !this.intent.aim && b.ground === "ground" && v > 0.6 * this.gaits.sprint;
       // sideways pull of the turn (speed × turn rate), as a share of what tips a runner fully over
       const want = moving ? THREE.MathUtils.clamp((v * this.turnRate) / (0.55 * this.world.gravity), -1, 1) : 0;
-      this.lean += (want - this.lean) * (1 - Math.exp(-dt / 0.15));
+      // (from still, as a body goes over: at full speed from the first frame, his head was kicked into every turn)
+      const w = 13, j = this.lean - want, g = this.leanV + j * w, k = Math.exp(-w * dt);
+      this.lean = want + (j + g * dt) * k; this.leanV = (this.leanV - g * w * dt) * k;
       const pl = (this.poseLayer ??= new PoseLayer(c));
       // (the run's poses, or the sprint's, are quite unlike: from the one to the other over a moment. Changed over
       // with the clip, that goes back and forth in a turn, head and hands went 20 cm between one frame and the next)

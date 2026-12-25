@@ -120,6 +120,17 @@ interface Plant {
   fall: number;
   /** how much (m) it's lifted to swing clear of the ground (eased) */
   clear: number;
+  /** the ground that was under it, and where; and how far (m) the foot still is off a step in the ground it came over, and how fast that's going */
+  groundY: number;
+  overX: number;
+  overZ: number;
+  hop: number;
+  hopV: number;
+  /** how long (s) before it starts down off the edge it's coming to */
+  wait: number;
+  /** how fast the animation has it going over the ground, m/s (smoothed) */
+  goX: number;
+  goZ: number;
   /** how far (m) it's drawn back out of a wall (eased) */
   backX: number;
   backZ: number;
@@ -151,6 +162,10 @@ const SOFT = 0.985;
 const CLEAR = 0.032;
 /** how far (m) off the ground a foot is kept while it's still going over it: it lands once it's (nearly) stopped */
 const SKIM = 0.02;
+/** how soon a foot is up on a step it came over the edge of (or down off it), 1/s */
+const HOP = 45;
+/** how far ahead (s) a foot that's swinging looks for the ground it'll be over */
+const LEAD = 0.05;
 /** how far round (radians) a foot that's down is turned back to go on facing the way it was put down */
 const KEEP = 0.6;
 const u = new THREE.Vector3(), pole = new THREE.Vector3(), ahead = new THREE.Vector3(), bow = new THREE.Vector3();
@@ -189,12 +204,12 @@ export class FootIK {
   letGo = 0;
   private readonly plants: Plant[] = [0, 1].map((): Plant => ({
     rest: 1, restBall: 1, on: "heel", atOn: "heel", down: false, armed: true, at: null, hold: 0, offX: 0, offZ: 0, loose: false, last: null, settle: 0,
-    anim: null, animBall: null, animSpeed: 0, ballSpeed: 0, animNow: 9, ballFast: 9, ankleNow: new THREE.Vector3(), ballNow: new THREE.Vector3(), step: null, flown: false, extra: 0, low: 0, sink: 0, fall: 0, clear: 0, backX: 0, backZ: 0, away: 0, least: Infinity, leastBall: Infinity, faced: 0, headed: 0, kept: false, base: 0, turn: 0,
+    anim: null, animBall: null, animSpeed: 0, ballSpeed: 0, animNow: 9, ballFast: 9, ankleNow: new THREE.Vector3(), ballNow: new THREE.Vector3(), step: null, flown: false, extra: 0, low: 0, sink: 0, fall: 0, clear: 0, groundY: NaN, overX: 0, overZ: 0, hop: 0, hopV: 0, wait: 0, goX: 0, goZ: 0, backX: 0, backZ: 0, away: 0, least: Infinity, leastBall: Infinity, faced: 0, headed: 0, kept: false, base: 0, turn: 0,
   }));
 
   /** Forget where the feet are planted (after a teleport). */
   release(): void {
-    for (const p of this.plants) { p.at = null; p.hold = 0; p.down = false; p.last = null; p.anim = null; p.animBall = null; p.animSpeed = 0; p.ballSpeed = 0; p.step = null; p.on = p.atOn = "heel"; p.flown = false; p.extra = p.sink = p.fall = p.clear = p.backX = p.backZ = p.turn = p.base = 0; p.kept = false; }
+    for (const p of this.plants) { p.at = null; p.hold = 0; p.down = false; p.last = null; p.anim = null; p.animBall = null; p.animSpeed = 0; p.ballSpeed = 0; p.step = null; p.on = p.atOn = "heel"; p.flown = false; p.extra = p.sink = p.fall = p.clear = p.hop = p.hopV = p.wait = p.goX = p.goZ = p.backX = p.backZ = p.turn = p.base = 0; p.groundY = NaN; p.kept = false; }
     this.rootPrev = null; this.rootSpeed = 0;
   }
 
@@ -289,8 +304,9 @@ export class FootIK {
       at(leg.foot, C);
       seen.foot.copy(C);
       if (p.anim && dt > 0) {
-        const v = flat(C.x - p.anim.x, C.z - p.anim.z) / dt;
+        const v = flat(C.x - p.anim.x, C.z - p.anim.z) / dt, soon = (1 - Math.exp(-dt / 0.02)) / dt;
         p.animNow = v;
+        p.goX += (C.x - p.anim.x - p.goX * dt) * soon; p.goZ += (C.z - p.anim.z - p.goZ * dt) * soon;
         p.animSpeed += (v - p.animSpeed) * (1 - Math.exp(-dt / 0.03));
       }
       p.anim = (p.anim ?? new THREE.Vector3()).copy(C);
@@ -305,13 +321,33 @@ export class FootIK {
       p.animBall = (p.animBall ?? new THREE.Vector3()).copy(p.ballNow);
       const from = rootY + s.maxLift + 0.1;
       // (kept back from a wall, or a bench: it's the ground this side of it that the foot's on, not the top of the bench)
-      let hit = w > 0.001 ? ground(C.x + p.backX, C.z + p.backZ, from, s.maxLift + s.maxDrop + 0.3) : null;
-      // (a toe in a wall: the look down began inside it, and said the ground was knee-high)
-      if (hit && hit.y > from - 1e-3) { this.level.y = rootY; hit = this.level; }
+      // (a foot swinging through looks where it's about to be: it's up by the time it comes to the edge of a step, not
+      // through the edge)
+      const fast = p.down ? 0 : Math.min(LEAD, 0.3 / Math.max(0.1, flat(p.goX, p.goZ))), aheadX = p.goX * fast, aheadZ = p.goZ * fast, x = C.x + p.backX + aheadX, z = C.z + p.backZ + aheadZ;
+      let hit = w > 0.001 ? ground(x, z, from, s.maxLift + s.maxDrop + 0.3) : null;
+      // (a toe in a wall: the look down began inside it, and said the ground was knee-high. Or
+      // it's two steps up it was looking, too high for this foot: what it was over is as near as any)
+      if (hit && hit.y > from - 1e-3) { this.level.y = fast && !Number.isNaN(p.groundY) ? p.groundY : rootY; hit = this.level; }
       found[i] = hit;
+      // over the edge of a step the ground is a hand's breadth higher (or lower) from one frame to the next: the foot
+      // gets there over a few. (More than the slope it's on says: up a ramp it's on the ground all the way)
+      if (hit) {
+        const by = hit.y - p.groundY + ((x - p.overX) * hit.normal.x + (z - p.overZ) * hit.normal.z) / Math.max(0.3, hit.normal.y);
+        // (off a step, once it's past the edge it saw coming)
+        if (Math.abs(by) > 0.02 && Math.abs(by) < 0.35) { p.hop = THREE.MathUtils.clamp(p.hop - by, -0.25, 0.25); p.wait = by < 0 ? fast : 0; }
+        p.groundY = hit.y; p.overX = x; p.overZ = z;
+      } else p.groundY = NaN;
+      if (p.wait > 0) p.wait -= dt;
+      else if (p.hop || p.hopV) {
+        const g = p.hopV + p.hop * HOP, k = Math.exp(-HOP * dt);
+        p.hop = (p.hop + g * dt) * k; p.hopV = (p.hopV - g * HOP * dt) * k;
+        if (Math.abs(p.hop) < 1e-4 && Math.abs(p.hopV) < 1e-3) p.hop = p.hopV = 0;
+      }
       seen.ground = hit ? (seen.ground ?? new THREE.Vector3()).set(C.x, hit.y, C.z) : null;
       // how far each foot's ground is above (+) or below (-) where the body stands
-      offs[i] = hit ? THREE.MathUtils.clamp(hit.y - rootY, -s.maxDrop, s.maxLift) : 0;
+      // (as high as that ground is where the foot is now, up a slope)
+      const back = hit ? (aheadX * hit.normal.x + aheadZ * hit.normal.z) / Math.max(0.3, hit.normal.y) : 0;
+      offs[i] = hit ? THREE.MathUtils.clamp(hit.y + back - rootY, -s.maxDrop, s.maxLift) : 0;
       lifts[i] = seen.foot.y - rootY;
       lowest = Math.min(lowest, lifts[i]!);
     }
@@ -538,6 +574,7 @@ export class FootIK {
         T.y += (p.at.y + (targetY - rootY - offs[i]!) - T.y) * h;
         if (p.hold <= 0) p.at = null;
       }
+      T.y += p.hop * w;
       seen.target = (seen.target ?? new THREE.Vector3()).copy(T);
       turned(leg.foot, qb);
       if (p.turn) qb.premultiply(qa.set(0, Math.sin(p.turn / 2), 0, Math.cos(p.turn / 2)));
