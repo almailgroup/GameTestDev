@@ -260,7 +260,9 @@ export class SteeringHands {
       du *= 1 - slide * slide;
       h.u += du;
       const loose = Math.min(1, Math.abs(rate) / 1.5) * slide;
-      h.grip += (1 - 0.35 * loose - h.grip) * (1 - Math.exp(-dt / 0.08));
+      // (and lying easy on it, going along with one hand: the wheel isn't clutched)
+      const easy = this.quiet > 0.8 && this.hands[1 - i]!.rest > 0.5 ? 0.13 : 0;
+      h.grip += (1 - 0.35 * loose - easy - h.grip) * (1 - Math.exp(-dt / (easy ? 0.4 : 0.08)));
     }
     if (this.bar) return;
     // a proper turn: both hands to it

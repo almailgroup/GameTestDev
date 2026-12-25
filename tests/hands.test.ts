@@ -4,6 +4,10 @@ import { type HandShape, LEAST, MOST, shapesOf } from "../src/engine/animation/H
 import { type Hold, holdRim, rimFrame, Touching } from "../src/engine/animation/Grasp";
 import { Character } from "../src/engine/character/Character";
 import { playerBody } from "../src/engine/character/people/player";
+import { handsOf } from "../src/engine/animation/Hands";
+import { newSample, seatedScript } from "../src/engine/animation/Boarding";
+import { SteeringHands } from "../src/engine/animation/Seated";
+import { cabinOf, DriverBody, personOf } from "../src/playground/drive/DriverBody";
 import { MODELS } from "../src/world/traffic/catalog";
 import { rimOfWheel } from "../src/world/traffic/rimShape";
 import { buildRig } from "../src/world/traffic/vehicleRig";
@@ -48,5 +52,48 @@ describe("a hand on a steering wheel", () => {
     expect(worst.deep).toBeLessThan(0.0015);
     // (the palm: flesh, it gives more)
     expect(worst.palm).toBeLessThan(0.004);
+  });
+});
+
+describe("hands steering", () => {
+  const DT = 1 / 60, FINGERS = ["index", "middle", "ring", "pinky", "thumb"], deg = 180 / Math.PI;
+  it.each(["camry", "mini-jcw", "lc300", "express-van", "cybertruck", "g63"].filter(id => MODELS.some(m => m.id === id)))("%s: hand over hand and back, nothing jumps, no wrist past what one can do, the left hand on the left", id => {
+    const kind = vehicleKind(id), rig = buildRig(kind, 0), body = new DriverBody(me);
+    body.calibrate();
+    const parts = cabinOf(rig, kind.category), script = seatedScript(parts.cabin, personOf(me)), s = newSample();
+    let k7 = 7;
+    const steer = new SteeringHands(() => ((k7 = (k7 * 16807) % 2147483647) / 2147483647));
+    const joints = [0, 1].map(i => FINGERS.flatMap(f => [1, 2, 3].map(j => me.bone(`${f}_0${j}_${i ? "r" : "l"}`)!)));
+    const was = joints.map(js => js.map(() => new THREE.Quaternion())), at = [new THREE.Vector3(), new THREE.Vector3()], now = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Vector3();
+    const most = { finger: 0, hand: 0, bend: 0, side: 0 }, sum = { bend: 0, n: 0 };
+    for (let n = 0; n < 60 * 13; n++) {
+      const t = n * DT, w = t < 1 ? 0 : t < 3 ? (t - 1) * 2.2 : t < 4 ? 4.4 : t < 7.5 ? 4.4 - (t - 4) * 2.4 : t < 9.2 ? -4 + (t - 7.5) * (4 / 1.7) : 0;
+      rig.steering.set(w); steer.update(w, DT, 8);
+      script.sample(1, s); s.tilt.set(0, 0); s.twist = 0;
+      body.pose(DT, rig, parts, s, { wheel: w, hands: steer, throttle: 0.2, brake: 0, look: 0, nod: 0, horn: 0, shift: 0, flash: 0 });
+      me.root.updateMatrixWorld(true);
+      for (const i of [0, 1] as const) {
+        const h = me.bone(`hand_${i ? "r" : "l"}`)!, f = me.bone(`lowerarm_${i ? "r" : "l"}`)!;
+        h.getWorldPosition(now);
+        joints[i]!.forEach((j, k) => { if (n > 5) most.finger = Math.max(most.finger, j.quaternion.angleTo(was[i]![k]!)); was[i]![k]!.copy(j.quaternion); });
+        if (n > 5) most.hand = Math.max(most.hand, now.distanceTo(at[i]!));
+        at[i]!.copy(now);
+        const d = now.clone().sub(f.getWorldPosition(e)).normalize().applyQuaternion(h.getWorldQuaternion(q).invert());
+        const bend = Math.abs(Math.atan2(d.x, d.y)) * deg, side = Math.abs(Math.atan2(d.z, d.y)) * deg;
+        if (n > 20) { if (process.env.SAY && (bend > 60 || side > 32)) console.log(id, i, t.toFixed(2), w.toFixed(1), bend.toFixed(0), side.toFixed(0), JSON.stringify(steer.hand(i))); most.bend = Math.max(most.bend, bend); most.side = Math.max(most.side, side); sum.bend += bend; sum.n++; }
+      }
+      // (straight ahead: each on its own side, its thumb up)
+      if (t < 1 && n > 5) {
+        const l = me.bone("hand_l")!, r = me.bone("hand_r")!, c = rig.steering.center.clone().applyMatrix4(rig.root.matrixWorld);
+        expect(l.getWorldPosition(now).x).toBeGreaterThan(c.x + 0.08); expect(r.getWorldPosition(now).x).toBeLessThan(c.x - 0.08);
+        for (const b of [l, r]) expect(now.set(0, 0, 1).applyQuaternion(b.getWorldQuaternion(q)).y).toBeGreaterThan(0.3);
+      }
+    }
+    if (process.env.SAY) console.log(id, JSON.stringify(most), "mean bend", (sum.bend / sum.n).toFixed(0));
+    expect(handsOf(me)).toBeDefined();
+    expect(most.finger).toBeLessThan(0.28);
+    expect(most.hand).toBeLessThan(0.07);
+    expect(most.bend).toBeLessThan(50);
+    expect(most.side).toBeLessThan(30);
   });
 });

@@ -573,7 +573,7 @@ export class DriverBody {
     this.shapes = c.nearLevel ? shapesOf(c) ?? this.shapes : null;
     // (both arms' reach first, leaning the body for whichever needs it; then both arms to their holds,
     // so that one arm's lean doesn't carry the other off what it holds)
-    const solve: { arm: Limb; side: "l" | "r"; wrist: THREE.Vector3; turn: THREE.Quaternion; w: number }[] = [];
+    const solve: { arm: Limb; side: "l" | "r"; wrist: THREE.Vector3; turn: THREE.Quaternion; w: number; free: number }[] = [];
     // (not posed for a while: whatever it was bowed for is long over)
     const wall = performance.now(), eased = Math.max(0, BOW_BACK * dt);
     if (wall - this.bowedAt > 500) for (const b of this.bowed) b.bend = 0;
@@ -613,9 +613,9 @@ export class DriverBody {
       // where the wrist goes, how the hand's turned and how its fingers are: between what it's leaving and what it's for
       const wrist = new THREE.Vector3(), turn = new THREE.Quaternion(), w = Math.min(1, wsum), now = this.fingers[i];
       const want = FINGERS_NOW.fill(0);
-      let so = 0;
+      let so = 0, free = 0;
       for (const t of targets) {
-        so += t.w;
+        so += t.w; free += ((t.free ?? 0) * t.w) / wsum;
         wrist.addScaledVector(t.wrist, t.w / wsum);
         if (so === t.w) turn.copy(t.turn); else turn.slerp(t.turn, t.w / so);
         for (let j = 0; j < ANGLES; j++) want[j]! += (t.angles[j]! * t.w) / wsum;
@@ -676,9 +676,9 @@ export class DriverBody {
           swing(clav, now, then, Math.min(0.4, short * 1.8, 0.34 / Math.max(1e-3, now.angleTo(then))) * w);
         }
       }
-      solve.push({ arm, side, wrist, turn, w });
+      solve.push({ arm, side, wrist, turn, w, free });
     }
-    for (const { arm, side, wrist, turn, w } of solve) {
+    for (const { arm, side, wrist, turn, w, free } of solve) {
       // (from where the hand is now, the body having leant for either)
       const goal = arm.c.getWorldPosition(new THREE.Vector3());
       // the elbow down and out (by degrees, from the way it's bent)
@@ -725,6 +725,12 @@ export class DriverBody {
       }
       reach(arm.a, arm.b, arm.c, goal, pole);
       if (w < 1) turn.slerp(arm.c.getWorldQuaternion(QB), 1 - w);
+      if (free > 0) {
+        // (crossing over in the air, nothing holds it at a wrist's limit sideways: it goes with the forearm)
+        V.copy(goal).sub(arm.b.getWorldPosition(W)).applyQuaternion(QB.copy(turn).invert());
+        const aside = Math.atan2(V.z, V.y), over = Math.abs(aside) - 0.4;
+        if (over > 0) turn.multiply(QB.setFromAxisAngle(V.set(1, 0, 0), Math.sign(aside) * over * 0.75 * free));
+      }
       setWorldQuaternion(arm.c, turn);
       this.elbows[side === "l" ? 0 : 1].copy(arm.b.getWorldPosition(V).applyMatrix4(M.copy(rm).invert()));
       this.bent[side === "l" ? 0 : 1] = w >= 1;
@@ -869,7 +875,7 @@ export class DriverBody {
     me.place(rim, angle, h.lift, wrist, turn);
     wrist.applyMatrix4(wheel);
     turn.premultiply(QB.setFromRotationMatrix(M.extractRotation(wheel)));
-    return { w, wrist, turn, angles: me.angles };
+    return { w, wrist, turn, angles: me.angles, free: Math.min(1, h.lift / 0.03) };
   }
 
   /** a hold on a quad's bar: the grip point (vehicle frame) as a hand target, over it from above and behind */
@@ -885,7 +891,7 @@ export class DriverBody {
 /** something for a hand to go to: how much, where, which way the fingers point and which the palm faces, in the world */
 interface Aim { w: number; at: THREE.Vector3; fingers: THREE.Vector3; palm: THREE.Vector3 }
 /** and what that makes of the hand: where the wrist goes, how it's turned, how its fingers are */
-interface Target { w: number; wrist: THREE.Vector3; turn: THREE.Quaternion; angles: HandAngles }
+interface Target { w: number; wrist: THREE.Vector3; turn: THREE.Quaternion; angles: HandAngles; /** 0 … 1: in the air, so the hand may go with its forearm */ free?: number }
 const FINGERS_NOW: HandAngles = new Float32Array(ANGLES);
 const RIM_M = new THREE.Matrix4(), GO = new THREE.Vector3(), OUT = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
 const NEAR: HandHold = { angle: NEAR_SIDE, lift: 0, grip: 1, rest: 0 };
