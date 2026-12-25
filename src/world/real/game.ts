@@ -632,7 +632,7 @@ export async function startReal(s: Shared): Promise<void> {
     services = m.startServices({
       scene, stage, camera, input, player, follow, physics: world, solids, drive, traffic, crowd, foot, lamps, cabs, floorAt, wheelAt: standOnFloor, groundKind: (x, z) => rw.groundKind(x, z),
       roads: function* () { for (const t of rw.nearTiles()) yield* t.roads; }, loaded: (x, z) => rw.isLoaded(x, z), cast: (from, dir, far) => probe.cast(from, dir, far),
-      indoors: () => !!rooms?.inside, aboardFerry: () => !!ferry?.riding, busy: () => drive.prompting || drive.driving && !!drive.boarding || !!ferry?.prompting || !!rooms?.prompt && !drive.driving,
+      indoors: () => !!rooms?.inside, aboardFerry: () => !!ferry?.riding, busy: () => drive.driving && !!drive.boarding || !!ferry?.prompting || !!rooms?.prompt && !drive.driving,
       sky: env, setWeather: w => options.set("world.weather", w as Parameters<typeof options.set<"world.weather">>[1]),
       mark: { get: () => minimap.destination, set: d => { minimap.setDestination(d); if (mapScreen) mapScreen.dest = d; } }, teleport: (x, z, name) => teleport(x, z, name),
       loud: () => sound, shake: () => options.get("access.shake"), mobile: quality.mobile, names: placeNames, sites, toast: t => hud.toast(t), onFine: speedCams,

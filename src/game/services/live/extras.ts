@@ -8,6 +8,8 @@ import type { Spot } from "../world";
  * task of ours be, as it does someone behind a counter), and given back as they're done with. The
  * city's own life may still take one back (you've gone a long way at once): they're simply gone then.
  */
+/** dressed as people are where? (without it, as they are about the place itself: hard hats, out by the works) */
+type Dress = Parameters<Crowd["place"]>[5];
 type Walker = Crowd["people"][number];
 /** the clip a seat's sat in with */
 const SEAT = "M_interaction_bench_idle_loop";
@@ -40,12 +42,12 @@ export class Extras {
   constructor(private readonly crowd: Crowd, private readonly floorAt: (x: number, z: number) => number) {}
 
   /** Somebody to stand at a place (null: everybody's out already; ask again). `men`: only a man will do. */
-  come(at: Spot, face: number, o: { carry?: "bag" | null; men?: boolean } = {}): Extra | null {
+  come(at: Spot, face: number, o: { carry?: "bag" | null; men?: boolean; as?: Dress } = {}): Extra | null {
     const { crowd } = this;
     const w = crowd.people.find(p => p.away && !p.task && p.mode !== "held" && p.mode !== "lineup" && p.persona.kind !== "jogger" && (!o.men || p.c.params.sex !== "female"));
     if (!w) return null;
     const floor = this.floorAt(at.x, at.z), y = crowd.ground?.(at.x, at.z, floor + 1.2, 2.5)?.y ?? floor;
-    crowd.place(w, at.x, at.z, face, y);
+    crowd.place(w, at.x, at.z, face, y, o.as);
     // (as somebody behind a counter's kept: at a place of no one's, which has them on its list so that nobody takes them for spare)
     const place = { h: { kind: "chat", x: at.x, y: 0, z: at.z, heading: face, r: 1, room: 1 }, what: "chat", who: [w], checked: true, ok: true, x: at.x, z: at.z, let: -99, inside: 0, turnAt: 0, failed: 0, later: 0 };
     const task = { kind: "serve", at: place, until: Infinity, slot: [at.x, at.z], face };

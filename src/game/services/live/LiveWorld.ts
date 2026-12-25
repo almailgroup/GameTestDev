@@ -7,10 +7,12 @@ import type { FootMap } from "../../../playground/crowd/footmap";
 import type { Drive, ServiceCar } from "../../../playground/drive/Drive";
 import { padIcon } from "../../../playground/ui/padIcons";
 import type { NightLights } from "../../../world/env/NightLights";
+import { Kit } from "../../../world/kit/Kit";
 import { SPEED_CAMERAS, type SpeedCamera } from "../../../world/real/roadside/cameras";
 import { modelsInPlay, wantModel } from "../../../world/traffic/carPool";
 import { modelReady } from "../../../world/traffic/modelCars";
 import type { Traffic } from "../../../world/traffic/Traffic";
+import { kindOrNull } from "../../../world/traffic/vehicles";
 import { STATIONS } from "../music";
 import { join, T, type Text } from "../text";
 import type { CarLook, CarState, LiveCar, OwnCar, Role, ServicesWorld, Spot, You } from "../world";
@@ -134,7 +136,35 @@ export class LiveWorld implements ServicesWorld {
 
   hire(role: Role, look: CarLook, near: Spot, within: number, aim: { x: number; z: number; stop: boolean }): LiveCar | null {
     const as = lookFor(role, look, this.luck(), { ready: modelReady, ask: wantModel, models: modelsInPlay() });
-    return as && this.hired.hire(as, near, within, aim);
+    const car = as && this.hired.hire(as, near, within, aim);
+    if (car && role === "taxi" && look.model !== "limo") this.sign(car, kindOrNull(as.model)?.height ?? 1.45);
+    return car;
+  }
+  /** The lit sign on a taxi's roof (the catalog's cars have none): how you tell which one's yours. */
+  private readonly signs: { car: HiredCar; g: THREE.Group; high: number }[] = [];
+  private sign(car: HiredCar, high: number): void {
+    const k = new Kit("taxi sign", () => {}, 1e9, [0, 0]);
+    k.box(0, 0, 0, 0.62, 0.035, 0.17, "#17181b");
+    k.box(0, 0.035, 0, 0.56, 0.15, 0.13, "#f3c52e", { always: 0.35, night: 1 });
+    for (const yaw of [0, Math.PI]) k.sign(0, 0.045, yaw ? -0.075 : 0.075, 0.5, 0.13, { en: "TAXI", ar: "تاكسي", bg: "#f3c52e", fg: "#17181b" }, { yaw, night: 1, thick: 0.01 });
+    const g = k.build();
+    this.o.scene.add(g);
+    this.signs.push({ car, g, high });
+  }
+  private follow(): void {
+    for (let i = this.signs.length - 1; i >= 0; i--) {
+      const { car, g, high } = this.signs[i]!;
+      // (gone with its car; one that's been let go drives off with it still on, till it's out of sight)
+      const at = this.o.cabs.rigOf(car.uid)?.rig.root ?? null, seen = this.o.traffic.find(car.uid);
+      if (!seen || seen.wrecked || (car.gone && Math.hypot(seen.x - this.me.x, seen.z - this.me.z) > 150)) {
+        g.removeFromParent();
+        g.traverse(m => { if ((m as THREE.Mesh).isMesh) (m as THREE.Mesh).geometry.dispose(); });
+        this.signs.splice(i, 1);
+        continue;
+      }
+      if (at) { g.position.set(0, high - 0.02, -0.15).applyQuaternion(at.quaternion).add(at.position); g.quaternion.copy(at.quaternion); }
+      else { g.position.set(seen.x - Math.sin(seen.yaw) * 0.15, seen.y + high - 0.02, seen.z - Math.cos(seen.yaw) * 0.15); g.rotation.set(0, seen.yaw, 0); }
+    }
   }
   loaded(at: Spot): boolean { return this.o.loaded(at.x, at.z); }
   street(at: Spot, within: number): (Spot & { yaw: number; off: number }) | null { return streetNear(this.o.roads(), at.x, at.z, within); }
@@ -299,13 +329,15 @@ export class LiveWorld implements ServicesWorld {
     }
     if (this.ride.on && extra && game) near = extra;
     // (at the wheel the button's the car's: a job's done by pulling up there)
-    this.first = near !== null && !this.ride.on && least < 3.4;
+    this.first = near !== null && !this.ride.on && least < (near === this.prompts.get("taxi") ? 5 : 3.4);
     if (you.driving) {
       const job = near !== null && near === this.prompts.get("job");
       this.stood = job && you.speed < 1 ? this.stood + dt : 0;
       if (!job) near = null; else if (near && this.stood > 1.4) { this.stood = -5; near.act(); near = null; }
     }
     this.near = near;
+    // (a car parked right there gave its own prompt this frame: it stands back from the next)
+    if (near && !this.ride.on && o.drive.prompting) near = this.near = null;
     if (near && !you.driving && (o.input.tapped("KeyE") || o.input.padTapped("Y"))) { this.near = null; near.act(); }
     this.showPrompt();
     // (in turn: none of them's wanted oftener than this, and nothing's done when there's nothing going on)
@@ -318,7 +350,7 @@ export class LiveWorld implements ServicesWorld {
       case 0: this.hired.update(); break;
       case 1:
         for (let i = this.hands.length - 1; i >= 0; i--) { this.hands[i]!.tick(every); if (this.hands[i]!.over) this.hands.splice(i, 1); }
-        for (const p of this.people.values()) if (!p.e?.here && Math.hypot(p.at.x - you.x, p.at.z - you.z) < 120) p.e = this.extras.come(p.at, p.at.yaw);
+        for (const p of this.people.values()) if (!p.e?.here && Math.hypot(p.at.x - you.x, p.at.z - you.z) < 120) p.e = this.extras.come(p.at, p.at.yaw, { as: "homes" });
         break;
       case 2: this.gathering.tick(every); this.radio.tick(dt <= 0); this.band.tick(dt <= 0); break;
       default:
@@ -343,6 +375,7 @@ export class LiveWorld implements ServicesWorld {
   late(dt: number): void {
     for (let i = this.cranes.length - 1; i >= 0; i--) { const c = this.cranes[i]!; c.crane.update(dt); if (c.crane.over) { this.cranes.splice(i, 1); this.spent.push({ id: c.truck, t: 0 }); } }
     this.things.update(dt);
+    if (this.signs.length) this.follow();
     if (this.ride.on) this.ride.pose(dt);
   }
 
