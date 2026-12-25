@@ -303,6 +303,7 @@ export class PhoneUI implements Shell {
       this.running.set(id, (r = new Running(this, e.card, got ?? this.loads.get(id)!)));
       r.given = given;
     } else if (given !== undefined) r.again(given);
+    else if (r !== this.now_) r.top?.def.shown?.(r.top);
     if (this.now_ && this.now_ !== r) this.shut(this.now_, 0);
     r.frame(place[0], place[1], place[2], place[2], !(r === this.now_ || (!r.w.still && r.w.x < W)));
     if (r !== this.now_) r.badge_.set(1);

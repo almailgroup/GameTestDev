@@ -61,6 +61,13 @@ describe("the phone, by a controller alone", () => {
     expect(b.state.balances.current).toBeLessThan(c);
     expect(b.state.balances.current + b.state.balances.savings).toBe(c + s);
   });
+  it("the camera sees again each time it's come back to, and nothing once it's left", async () => {
+    const h = await awake();
+    for (let i = 0; i < 3; i++) {
+      await h.reach("icon-camera"); expect(h.ui.camera.active).toBe(true);
+      h.ui.goHome(); await h.run(1); expect(h.ui.camera.active).toBe(false);
+    }
+  });
   it("takes pictures with every zoom and the front camera, and looks through them", async () => {
     const h = await awake(), taken = camera(h);
     await h.reach("icon-camera");
