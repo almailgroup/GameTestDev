@@ -186,4 +186,15 @@ describe("a face that can move", () => {
     for (const n of ["beard_short", "beard_strap", "beard_tache"]) { expect(faces(kit, n, 0), n).toBeGreaterThan(300); expect(faces(kit, n, 1), n).toBe(0); expect(faces(lite, n, 0), n).toBe(0); }
     for (const n of ["beard_full", "beard_goatee"]) { expect(faces(kit, n, 1), n).toBeGreaterThan(40); expect(faces(lite, n, 0), n).toBeGreaterThan(40); }
   });
+  it("a robe's shoulders go with the arms, on both sides, whatever headcloth it was made under", () => {
+    const p = kit.piece("dishdasha"), bones = kit.header.bones, held = { l: 0, r: 0 }, there = { l: 0, r: 0 };
+    for (let i = 0; i < p.n; i++) {
+      const x = p.pos[i * 3]!, y = p.pos[i * 3 + 1]!, s = x > 0 ? "l" : "r";
+      if (Math.abs(x) < 0.17 || y < 1.36 || y > 1.5) continue;
+      there[s]++;
+      for (let k = 0; k < 4; k++) if (bones[p.bone[i * 4 + k]!] === "spine_02" && p.wgt[i * 4 + k]! > 60) held[s]++;
+    }
+    expect(Math.min(there.l, there.r)).toBeGreaterThan(50);
+    expect(held).toEqual({ l: 0, r: 0 });
+  });
 });
