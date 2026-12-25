@@ -130,6 +130,8 @@ const HARD_LANDING = 5;
 const FEET_FIRST = 15;
 /** how quickly a shove from a blow is soaked up, m/s² */
 const SHOVE_STOP = 3;
+/** how long the body takes to turn square to what it climbs, s */
+const SQUARING = 0.25;
 
 /** how a walk or run starts from standing (tunable while testing) */
 
@@ -307,6 +309,9 @@ export class Player {
   private aimLayer: AimOffset | null = null;
   /** a get-up that ends on the move: its clip's root motion carries the body */
   private getupMove: { clip: THREE.AnimationClip; t: number; rate: number; heading: number } | null = null;
+  /** the turn still to be drawn as a climb sets off square to its wall (rad), and how long it's been at it (s) */
+  private squaring = 0;
+  private squared = 0;
   /** finds what's in front (for climbing); set by the world */
   sense: RayProbe | null = null;
   mantle: MantleSettings = { ...MANTLE };
@@ -813,6 +818,8 @@ export class Player {
     this.hauled = true;
     this.travStarted = false;
     this.action = "mantle";
+    this.wall.clear();
+    this.against.clear();
   }
 
   /** Put down somewhere else (or handed back by the physics): nothing's kept of where the feet were, what was walked into, or how they stood. */
@@ -823,6 +830,7 @@ export class Player {
     this.own.reset();
     this.stance?.reset();
     this.held = 1;
+    this.squaring = 0;
   }
 
   /** Back to where it started, standing still. */
@@ -1213,6 +1221,11 @@ export class Player {
     // the faster you're going, the further ahead a wall can be (the clip runs up to it)
     const speed = Math.hypot(m.vx, m.vz);
     let ledge = findLedge(this.sense, foot, fwd, H, b.size.radius, this.mantle, 0.5, 0.6 + Math.min(1.8, speed * 0.6));
+    // (asked for, stopped at something or going along it: he's turned the way he can go, not the way he's being sent,
+    // so what he's pushed at is what's meant. Looked for only where he faced, the button did nothing but a hop)
+    const at = this.against.face, want = Math.hypot(this.intent.x, this.intent.z);
+    if (!ledge && maxRise === Infinity && at && want > 0.3 && -(at.x * this.intent.x + at.z * this.intent.z) > 0.35 * want && -(at.x * fwd.x + at.z * fwd.z) < 0.985)
+      ledge = findLedge(this.sense, foot, fwd.set(-at.x, 0, -at.z), H, b.size.radius, this.mantle, 0.5, 0.6);
     if (!ledge || ledge.rise > maxRise) return false;
     // The climb goes square on to the wall, not the way you came at it: coming at an angle, look
     // again that way, so what's climbed is what was checked (not the corner beside it).
@@ -1224,8 +1237,13 @@ export class Player {
     const clip = pickTraversal(this.travClips, ledge, speed, this.gaits.walk, this.lowerFoot(), this.lastTraversal);
     if (!clip) return false;
     if (this.crouched && !this.setCrouch(false)) return false;
-    // face the wall square on
+    // face the wall square on (the body drawn turning to it as the move sets off: come at along the wall, it was a
+    // quarter turn between one frame and the next)
+    const was = m.heading;
     m.heading = Math.atan2(-ledge.normal.x, -ledge.normal.z);
+    this.squaring += Math.atan2(Math.sin(was - m.heading), Math.cos(was - m.heading));
+    this.squared = 0;
+    this.prevHeading = m.heading;
     this.hauled = false;
     this.traverse = new TraversalMove(clip, foot, m.heading, ledge, c.clipLength(clip.name));
     this.lastTraversal = clip.name;
@@ -1238,6 +1256,9 @@ export class Player {
     this.landName = null;
     this.idleBreak = null;
     this.punch.cancel();
+    // (over it, or on top of it, it isn't in his way: remembered, he stood at it again for eight frames where he landed)
+    this.wall.clear();
+    this.against.clear();
     return true;
   }
 
@@ -1320,7 +1341,12 @@ export class Player {
     this.drawnGround = b.ground === "ground";
     c.root.position.set(x, this.smoothY, z);
     const turn = Math.atan2(Math.sin(m.heading - this.prevHeading), Math.cos(m.heading - this.prevHeading));
-    c.root.rotation.set(0, this.prevHeading + turn * alpha, 0);
+    let square = 0;
+    if (this.squaring !== 0) {
+      const t = (this.squared += dt) / SQUARING;
+      if (t >= 1) this.squaring = 0; else square = this.squaring * (1 - t * t * (3 - 2 * t));
+    }
+    c.root.rotation.set(0, this.prevHeading + turn * alpha + square, 0);
     this.alpha = alpha;
     // leaning into a turn tips the whole body over the feet; leaning into speeding up or slowing
     // down bends at the hips (below, after the animation), so the feet stay where they are
@@ -1511,7 +1537,7 @@ export class Player {
       if (this.action === "jump" && this.airStart && c.playing === this.airStart && b.velocity.y > -2 && this.sinceJump < 0.8 && tHit >= PRE_LAND) return;
       // walking or running off an edge: into the fall as soon as the ground is clearly gone, so the
       // legs don't go on striding through the air
-      if (this.action === "jump" || (this.airTime > 0.22 && b.velocity.y < -1) || (this.airTime > 0.05 && this.dropBelow() > 0.45 * c.scale)) {
+      if (this.action === "jump" || (this.airTime > 0.22 && b.velocity.y < -1) || (this.airTime > 0.05 && (below < Infinity ? below : this.dropBelow()) > 0.45 * c.scale)) {
         if (this.action !== "jump") this.jumpWay = "F";
         this.action = this.action === "jump" ? "jump" : "fall";
         // (once the landing has started early, below, it plays on: not swapped back to the fall)
