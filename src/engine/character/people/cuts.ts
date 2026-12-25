@@ -109,7 +109,7 @@ const sidePart = (high: number, more: Partial<Style> = {}): Style => ({
   },
   long: (p, t) => 0.013 + t * 1.6 + 0.034 * ease(1.700, 1.728, p[1] + 0.10 * Math.max(0, p[2] - 0.06)),
   wide: p => mix(0.0058, 0.0125, ease(1.69, 1.725, p[1])),
-  gap: 0.0125, apart: p => mix(0.6, 1, ease(1.69, 1.72, p[1])),
+  gap: 0.0125, apart: p => mix(0.62, 0.86, ease(1.69, 1.72, p[1])),
   // (the temples first, the top last)
   pale: p => 0.14 * ease(1.70, 1.66, p[1]) - 0.14 * ease(1.70, 1.73, p[1]),
   shine: p => mix(0.6, 0.85, ease(1.69, 1.72, p[1])),

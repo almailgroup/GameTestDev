@@ -555,7 +555,8 @@ export function grow(kit: PeopleKit, f: Figure, skin: Piece, at: Float32Array, w
       const low = Math.max(skin.paint![i * 4 + 1]!, skin.paint![i * 4 + 2]!), c = crops[skin.paint![i * 4]! > low ? 0 : 1];
       if (!c) return 1;
       const [a, b] = c.over([at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!]);
-      return ease(-0.003, 0.007, c.one(c.bare, a, b));
+      // (on the forehead it stands up from its line, and what's painted there would show under it as a white rim)
+      return c === crops[0] ? 0.8 * ease(0.001, 0.012, c.one(c.bare, a, b)) : ease(-0.003, 0.007, c.one(c.bare, a, b));
     },
   };
 }

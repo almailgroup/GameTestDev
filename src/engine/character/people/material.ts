@@ -553,7 +553,8 @@ vec3 skinFace;
 float hairy = 0.0;
 vec3 hairWay;
 float hairShine = 1.0;
-${near ? "float hairTone = 0.5;" : ""}
+${near ? "float hairTone = 0.5;" : `// one number for every strand, 0 … 1, running into the next
+float hairAt( float x ) { float i = floor( x ), f = fract( x ); return mix( fract( sin( i * 12.9898 ) * 43758.5453 ), fract( sin( ( i + 1.0 ) * 12.9898 ) * 43758.5453 ), f * f * ( 3.0 - 2.0 * f ) ); }`}
 // the sun on this pixel: how far it's turned to it, how far off itself its shadow is asked for, and what nearer than that isn't asked about
 float sunFace = 0.0;
 vec3 sunLift;
@@ -680,9 +681,19 @@ clothAt = vMapUv * vec2(4096.0, 2048.0);
   if (vWeave.y > 2.5) {
 ${near ? /* glsl */ `    // (hair has no picture: its uv are metres, across the strands and along them)
     vec2 much = abs(vWeave.y - 4.0) < 0.5 ? vec2( ${(1 / HAIRS).toFixed(2)} ) : vec2( ${(1 / STRANDS[0]).toFixed(2)}, ${(1 / STRANDS[1]).toFixed(2)} );
-    pic = textureGrad( uClose, vec3( vMapUv * much, abs(vWeave.y - 4.0) < 0.5 ? float(${LAYER.hairs}) : float(${LAYER.strands}) ), sx * much, sy * much );
+    // (no hair is ruled with a ruler: each wanders a little on its way)
+    vec2 hairs = vMapUv;
+    if ( vWeave.y > 4.5 ) hairs.x += 0.0005 * sin( vMapUv.y * 170.0 + vMapUv.x * 330.0 ) + 0.00012 * sin( vMapUv.y * 520.0 - vMapUv.x * 900.0 );
+    pic = textureGrad( uClose, vec3( hairs * much, abs(vWeave.y - 4.0) < 0.5 ? float(${LAYER.hairs}) : float(${LAYER.strands}) ), sx * much, sy * much );
     clothBump = vec2( pic.x, 0.5 );` : /* glsl */ `    // (hair: no strand is told from the next from here)
     pic = vec4( 0.5, 0.5, 0.5, abs(vWeave.y - 4.0) < 0.5 ? ${FAR_OFF.hairs} : ${FAR_OFF.strands} );
+    // (hair with a shape, as a phone has it close by too: strands reckoned, not fetched, a millimetre wide and in
+    // bunches of four, each gone where it's finer than a pixel)
+    if ( vWeave.y > 4.5 ) {
+      float wide = fwidth( vMapUv.x ), strand = hairAt( vMapUv.x * 900.0 ), bunch = hairAt( vMapUv.x * 240.0 + 0.37 );
+      pic.b = mix( 0.5, bunch * 0.6 + strand * 0.4, smoothstep( 0.004, 0.0015, wide ) );
+      pic.a = mix( pic.a, 0.12 + 0.5 * strand + 0.3 * bunch, smoothstep( 0.0016, 0.0006, wide ) );
+    }
     clothBump = vec2( 0.5 );`}
     clothAt = vMapUv * 1000.0;
   } else if (vWeave.y > 1.5) {
@@ -759,7 +770,7 @@ ${near ? `  // grey hairs among the rest, the head's share of them or the beard'
     // (grown lock by lock: each its own shade, and as grey goes, whole locks and the palest strands of the others first,
     // among what's left of the colour they had, which is the brows' still)
     // (the darkest have some of it too)
-    grey = vTintB.r > 0.0 ? max(0.25 * vTintB.r, smoothstep(-0.1, 0.1, vFabric.z * 0.65 + pic.a * 0.5 - 1.0 + vTintB.r * 0.7)) : 0.0;
+    grey = vTintB.r > 0.0 ? max(0.3 * vTintB.r, smoothstep(-0.26, 0.2, vFabric.z * 0.8 + pic.a * 0.32 - 1.0 + vTintB.r * 0.72)) : 0.0;
     diffuseColor.rgb = max(mix(mix(vTintA.rgb, uBrow * 0.5, min(1.0, vTintB.r * 1.5)), uGrey.rgb, grey) * mix(0.75 + pic.a, 0.6 + 0.55 * pic.a, grey) * (0.86 + 0.28 * vFabric.z) * (0.4 + 0.6 * hairy), vec3(0.008));
     clothHollow = 0.4 + 0.6 * hairy;
   } else {
