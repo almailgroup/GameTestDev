@@ -16,7 +16,7 @@ const reads = (text: string) => (text.match(/\btexture(2D|Grad|Lod|2DLodEXT|Cube
 const varyings = (text: string) => (text.match(/\bvarying\s+\w+\s+\w+/g) ?? []).length;
 const measure = (s: { vertex: string; fragment: string }) => {
   const v = whole(s.vertex), f = whole(s.fragment);
-  return { vertex: v.length, fragment: f.length, reads: reads(f), varyings: varyings(v), v, f };
+  return { vertex: v.length, fragment: f.length, reads: reads(f), varyings: varyings(v), ifs: (f.match(/\bif\s*\(/g) ?? []).length, v, f };
 };
 
 /**
@@ -125,6 +125,11 @@ describe("the people's two shaders", () => {
     const a = new PersonMaterial(kit as never), b = new PersonMaterial(kit as never);
     // (as the game's first compile finds them, before anyone's drawn: the shader everybody far off uses)
     expect(a.customProgramCacheKey()).toBe("person");
+    // (and all of it from the start: somebody not yet near, with no strands of hair, was drawn without the shade of
+    // their hollows, in a second program under the same name)
+    expect(Object.keys(a.defines!)).toEqual(["STANDARD", "USE_SHADE"]);
+    b.kind(false, false);
+    expect(b.defines).toEqual(a.defines);
     b.kind(true, false);
     expect(b.customProgramCacheKey()).toBe("person-near");
     b.kind(true, true);
@@ -229,7 +234,8 @@ describe("what a person's paint tells the shader", () => {
 
   test("only the close-up shader has the lustre, metal, thin skin, a lens's grade and a face's moves", () => {
     const lib = THREE.ShaderLib.standard, far = personShader(lib.vertexShader, lib.fragmentShader, false), near = personShader(lib.vertexShader, lib.fragmentShader, true);
-    for (const word of ["uGloss", "skinThin", "uLens", "uIris2", "lampSide"]) { expect(far.fragment.includes(word)).toBe(false); expect(near.fragment.includes(word)).toBe(true); }
+    // (and the sky in a lens, bowed, and a catchlight in an eye)
+    for (const word of ["uGloss", "skinThin", "uLens", "uIris2", "lampSide", "bowed", "eyeGlint"]) { expect(far.fragment.includes(word)).toBe(false); expect(near.fragment.includes(word)).toBe(true); }
     for (const word of ["aMime", "uFace", "uGaze"]) { expect(far.vertex.includes(word)).toBe(false); expect(near.vertex.includes(word)).toBe(true); }
     // (and both shade by how much sky a point sees, show blood and dust, and have every person's own eyes)
     for (const word of ["shadeOpen", "uBlood", "uDust", "uIris", "uSclera", "uBrow"]) expect(far.fragment.includes(word)).toBe(true);

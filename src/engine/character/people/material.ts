@@ -357,7 +357,15 @@ const mirror = (near: boolean): string => /* glsl */ `#include <lights_fragment_
 // pores, for the same reason: the rest of what it could mirror is its own hollows, the next person, a wall)
 if ( vFabric.w <= 0.0 && hairy <= 0.0 ) radiance += mirrored( reflect( - geometryViewDir, mix( geometryNormal, nonPerturbedNormal, skinny ) ), material.roughness ) * ( 1.0 - 0.7 * skinny );
 ${near ? `// (cloth with a lustre: the sky along its edges)
-else if ( gloss.x > 0.0 ) { float glance = 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ); reflectedLight.indirectSpecular += mirrored( geometryNormal, 1.0 ) * ( gloss.x * glance * glance ); }` : ""}`;
+else if ( gloss.x > 0.0 ) { float glance = 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ); reflectedLight.indirectSpecular += mirrored( geometryNormal, 1.0 ) * ( gloss.x * glance * glance ); }
+if ( eyeGlint > 0.0 ) reflectedLight.indirectSpecular += mirrored( viewMatrix[ 1 ].xyz, 0.0 ) * ( 2.5 * eyeGlint );
+// a lens is glass over its tint, and bowed: the sky in its upper half, the street in its lower, more of both the
+// more it's glanced along (a dark lens was a flat black shape)
+if ( abs( vKind.x - 12.0 ) < 0.5 ) {
+  vec3 bowed = normalize( nonPerturbedNormal + viewMatrix[ 1 ].xyz * ( ( vRest.y - uLens.x ) / ( uLens.y - uLens.x ) - 0.5 ) * 0.6 );
+  float glance = 1.0 - saturate( dot( bowed, geometryViewDir ) );
+  reflectedLight.indirectSpecular += mirrored( reflect( - geometryViewDir, bowed ), 0.2 ) * ( 0.1 + 0.6 * glance * glance * glance );
+}` : ""}`;
 
 /**
  * The sun's shadow is asked for from a little further off the cloth where the light only grazes it: its
@@ -489,7 +497,7 @@ vec3 lampGlow = vec3( 0.0 );
 ${near ? "float lampSide = 0.0;" : ""}
 // how much of the sky this point sees (under a brim, in a collar: less)${near ? ", and how thin the skin is here" : ""}
 float shadeOpen = 1.0;
-${near ? "float skinThin = 0.0;" : ""}
+${near ? "float skinThin = 0.0;\n// (a catchlight in an eye: how much of one this pixel is)\nfloat eyeGlint = 0.0;" : ""}
 ${near ? `// its slot's lustre (how much, and one over how wide), and how much of a metal it is
 vec4 gloss;
 uniform vec4 uGloss[${N}];` : ""}
@@ -683,7 +691,10 @@ ${near ? `  // grey hairs among the rest, the head's share of them or the beard'
   vec2 e = ((vMapUv - uEye.xy) / uEye.zw - 0.5) * 2.0;
   float far = length(e), front = smoothstep(0.52, 0.38, far);
   float shade = smoothstep(-0.56, 0.06, e.y) * (1.0 - 0.45 * smoothstep(0.30, 0.95, abs(e.x))) * (1.0 - 0.35 * smoothstep(0.30, 0.60, e.y));
-${near ? "  // (teeth and the inside of a mouth are of this piece too: no lids over those)\n  if (vTintB.w < 0.5) shade = 1.0;" : ""}
+${near ? `  // (teeth and the inside of a mouth are of this piece too: no lids over those)
+  if (vTintB.w < 0.5) shade = 1.0;
+  // a catchlight: the brightest of the sky, small, on the clear front up and to one side of the pupil
+  else eyeGlint = 1.0 - smoothstep(0.03, 0.075, length(e - vec2(0.15, -0.2)));` : ""}
   // the iris: the picture's fibres and its dark pupil, in their own colour${near ? ", another round the pupil, darker in a ring at its edge" : ""}
   vec3 iris = dot(pic.rgb, vec3(4.0, 13.5, 1.4)) * ${near ? "mix(uIris2, uIris.rgb, smoothstep(0.15, 0.30, far)) * (1.0 - 0.45 * uIris.a * smoothstep(0.30, 0.42, far))" : "uIris.rgb"};
   // (the whites, by how theirs differ from the picture's)
@@ -1001,6 +1012,9 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     // (the skin's picture has where blood shows in its fourth number, unless the file says it hasn't)
     this.blooded = !!t.skin && (kit.header as { redness?: boolean }).redness !== false;
     this.merged = (kit.header as { merged?: boolean }).merged === true;
+    // (the far shader, said in full from the start. Left unsaid, whoever had no strands of hair and hadn't yet been
+    // near was drawn without the shade of their hollows, in a program of their own under the same name)
+    this.kind(false, false);
     this.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, u);
       const near = this.near, key = `${near}${this.merged}`;
