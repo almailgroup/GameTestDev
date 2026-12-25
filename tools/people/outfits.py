@@ -78,8 +78,9 @@ def recipes(w):
     add("dishdasha", lambda: tailor.robe(w))
 
     # ------------------------------------------------------------ the abaya
-    def abaya():
-        cut = robes.Cut(f, girth=(0.285, 0.235), hem=0.05, ease=(0.026, 0.030), sleeve=(0.026, 0.050), droop=0.035, neck_to=1.55, chest=1.40, loose=40)
+    def abaya(name="abaya", size=(704, 704), **more):
+        """the closed abaya; with `more`, the same in another cut (robes.Cut's own words)"""
+        cut = robes.Cut(f, **{**dict(girth=(0.285, 0.235), hem=0.05, ease=(0.026, 0.030), sleeve=(0.026, 0.050), droop=0.035, neck_to=1.55, chest=1.40, loose=40), **more})
 
         def paint(p, t, front):
             x, y = p[..., 0], p[..., 1]
@@ -99,9 +100,11 @@ def recipes(w):
             band = step(0.955, 0.962, t) + step(0.016, 0.013, np.abs(x - 0.004)) * (front > 0.5) * (t < 0.02)
             return np.clip(band, 0, 1) * n
 
-        return w.hung("abaya", "f", cut, OVER, (704, 704), pin=lambda v: np.clip((v[:, 1] - 1.47) / 0.03, 0, 1), paint=paint, mask=mask, bend=0.25, mass=0.3)
+        return w.hung(name, "f", cut, OVER, size, pin=lambda v: np.clip((v[:, 1] - 1.47) / 0.03, 0, 1), paint=paint, mask=mask, bend=0.25, mass=0.3)
 
     add("abaya", abaya)
+    # the wide abaya (a "butterfly" cut): fuller in the body, its sleeves deep and falling from the wrist
+    add("abaya_wide", lambda: abaya("abaya_wide", (512, 512), girth=(0.325, 0.29), ease=(0.026, 0.044), sleeve=(0.036, 0.095), droop=0.06, loose=70))   # (the shoulders as the plain one: headscarves lie on both)
 
     # ------------------------------------------------------------ clothes from the packs
     # (tops come fitted like a skin: ease.loose has them hang from the chest and stand off the arms)
