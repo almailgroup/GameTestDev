@@ -1010,7 +1010,8 @@ export class PhoneUI implements Shell {
     if (this.pad && this.pad !== "keys") {
       const w = this.where(), inApp = w === "app" || w === "tabs", own = inApp ? r?.top?.hints : null;
       // (a long page fades out behind them)
-      if (inApp && whole && !r!.top?.def.bare) { setTheme(!light, r!.card.accent); p.blend(0, H - 58, W, 22, 0, fade(theme.page, 0), theme.page, 0, 1); p.box(0, H - 36, W, 36, 0, theme.page); }
+      const k = inApp && r?.top?.under ? (whole ? 1 : Math.max(0, (this.filled - 0.9) * 10)) : 0;
+      if (k > 0) { setTheme(!light, r!.card.accent); p.blend(0, H - 66, W, 26, 0, fade(theme.page, 0), fade(theme.page, k), 0, 1); p.box(0, H - 40, W, 40, 0, fade(theme.page, k)); }
       drawHints(p, own ?? hintsFor(w), this.pad, ink, W, H);
       return;
     }

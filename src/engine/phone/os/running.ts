@@ -21,6 +21,7 @@ export class AppPage extends View implements Page {
     const d = this.def;
     if (d.bare) return new Line({ bg: d.dark ? 0x000000ff : "page", h: H }, [col({ grow: 1 }, d.build(this))], true);
     const deep = this.app.pages.indexOf(this) > 0, t = typeof d.title === "function" ? d.title() : d.title, ts = d.tabs?.(this), act = d.action?.(this), also = d.also?.(this);
+    this.under = !d.fixed && !act && !also;
     this.hints = also ? withExtra(also.label) : null;
     return col({ bg: "page", h: H },
       gap(TOP),
@@ -34,6 +35,8 @@ export class AppPage extends View implements Page {
         also && button(also.label, also.on, { kind: "soft", key: "also", grow: act ? undefined : 1 }),
         act && button(act.label, act.on, { off: act.off, kind: act.bad ? "bad" : "main", key: "action", grow: 1 })));
   }
+  /** its list runs down behind the controller's hints (there's no button of the page's own above them) */
+  under = false;
   /** what the controller's buttons do on it, if it's more than the usual */
   hints: readonly Hint[] | null = null;
   private seen = -1;

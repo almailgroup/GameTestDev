@@ -40,6 +40,17 @@ describe("the phone, by a controller alone", () => {
     await h.pad({ back: true }, 1);
     expect(h.ui.front).toBe(null);
   });
+  it("fades a long page out behind the buttons' names, but never the page's own button", async () => {
+    // (what's laid along the screen's foot, behind the names: how solid it is, frame by frame)
+    const h = await awake(), foot: number[] = [];
+    vi.spyOn(h.notes, "box").mockImplementation(((x: number, y: number, w: number, tall: number, _r: number, ink: number) => { if (x === 0 && w === 300 && y === 600 && tall === 40) foot.push(ink & 255); }) as never);
+    await h.reach("icon-settings"); await h.pad({ dx: 1 }, 1);
+    expect(foot[0]).toBeLessThan(255);
+    expect(foot.at(-1)).toBe(255);
+    await h.pad({ back: true }, 1); foot.length = 0;
+    await h.reach("icon-money"); await h.pad({ dy: 1 }, 1);
+    expect(foot).toEqual([]);
+  });
   it("moves money between accounts, both ways, and says why when it can't", async () => {
     const h = await awake(), b = h.ui.bank;
     await h.reach("icon-money");
