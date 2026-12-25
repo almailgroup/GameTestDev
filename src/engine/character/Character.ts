@@ -95,6 +95,8 @@ export class Character {
   static robesOff = 0;
   /** the finest level of detail they're drawn at (null: as the rest of the crowd) */
   finest: number | null = null;
+  /** their robe is left as it's sewn, never hung and swung (sat in a car, seen through its glass): it takes none of the few robes that move */
+  robeStill = false;
   /** The kit came late and the body changes for it: whoever drives this body does the change, if they keep hold of its bones. */
   whenKitCame: (() => void) | null = null;
   private readonly kitCame = () => {
@@ -399,7 +401,7 @@ export class Character {
       this.owed = 0;
       if (!me || !net) return;
       const now = performance.now();
-      let on = me.level < this.assets.people!.kit.levels - 1;
+      let on = !this.robeStill && me.level < this.assets.people!.kit.levels - 1;
       if (on && this.finest !== 0) {
         // the nearest few (one that hangs already keeps its place unless somebody is clearly nearer)
         let nearer = 0;

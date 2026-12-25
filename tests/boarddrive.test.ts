@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { FollowCamera } from "../src/engine/core/FollowCamera";
@@ -36,7 +37,7 @@ const tapped = new Set<string>(), held = new Set<string>();
 /** how long each frame takes, s (a whole number of the physics' steps): 60 a second unless a test says otherwise */
 let pace: () => number = () => STEP;
 
-interface Shot { dt: number; phase: string; pos: THREE.Vector3; dir: THREE.Vector3; fov: number; yaw: number; hips: THREE.Vector3; head: THREE.Vector3; balls: THREE.Vector3[] }
+interface Shot { dt: number; phase: string; pos: THREE.Vector3; dir: THREE.Vector3; fov: number; yaw: number; hips: THREE.Vector3; head: THREE.Vector3; balls: THREE.Vector3[]; feet: THREE.Vector3[] }
 
 beforeAll(async () => {
   await useModelCars(["lc300", "charger-hellcat", "rav4", "g63", "lx700h"]);
@@ -93,7 +94,7 @@ function frame(ctl: Partial<Controls> = {}, press?: string): Shot {
   camera.updateMatrixWorld();
   player.character.root.updateMatrixWorld(true);
   const dir = camera.getWorldDirection(new THREE.Vector3()), at = (b: string) => player.character.bone(b)!.getWorldPosition(new THREE.Vector3());
-  return { dt, phase: drive.boardDebug?.phase ?? "foot", pos: camera.position.clone(), dir, fov: camera.fov, yaw: Math.atan2(dir.x, dir.z), hips: at("pelvis"), head: at("Head"), balls: [at("ball_l"), at("ball_r")] };
+  return { dt, phase: drive.boardDebug?.phase ?? "foot", pos: camera.position.clone(), dir, fov: camera.fov, yaw: Math.atan2(dir.x, dir.z), hips: at("pelvis"), head: at("Head"), balls: [at("ball_l"), at("ball_r")], feet: [at("foot_l"), at("foot_r")] };
 }
 
 const run = (n: number, ctl: Partial<Controls> = {}): Shot[] => Array.from({ length: n }, () => frame(ctl));
@@ -145,6 +146,35 @@ describe("getting into a car and out, in the game", () => {
     // (nor the head: it dropped its walking carriage all at once at the door, 10 cm in a frame)
     expect(j.head).toBeLessThan(0.075);
     expect(drive.driving).toBe(false);
+  });
+
+  it.each(["lc300", "charger-hellcat"])("%s: caught in the middle of a stride at the door, the feet and the hips go on from where they are, and no foot's whipped through after", kind => {
+    beside(kind);
+    const shots = [...run(10), frame({}, "KeyE"), ...until(s => s.phase === "seated"), ...run(30), frame({}, "KeyE"), ...until(s => s.phase === "foot")];
+    // where the walk hands over to the timeline
+    const i = shots.findIndex((s, k) => k > 1 && shots[k - 1]!.phase === "approach" && s.phase !== "approach");
+    expect(i).toBeGreaterThan(2);
+    const parts = (s: Shot) => [s.hips, ...s.feet, ...s.balls], names = ["hips", "foot_l", "foot_r", "ball_l", "ball_r"];
+    const a = parts(shots[i - 2]!), b = parts(shots[i - 1]!), c = parts(shots[i]!);
+    // (the foot pushing off, its heel up, was put flat and its ankle came 7-16 cm across in the frame; the hips
+    // came up 4 cm with the car as it was woken onto its springs, and both feet with them)
+    names.forEach((n, k) => expect(c[k]!.distanceTo(b[k]!), `${n} at the door`).toBeLessThan(b[k]!.distanceTo(a[k]!) + (k ? 0.03 : 0.012)));
+    // a foot on the ground there stays on it: neither ball lifted or sunk by the hand-over
+    for (const k of [3, 4]) if (b[k]!.y < 0.06) expect(Math.abs(c[k]!.y - b[k]!.y), `${names[k]} up`).toBeLessThan(0.012);
+    // and through the whole of it no foot goes faster than one swung through walking (12-13 cm a frame, here)
+    let foot = 0, ball = 0, where = "";
+    for (let k = 1; k < shots.length; k++) {
+      const p = shots[k - 1]!, q = shots[k]!;
+      if (q.phase === "approach" || q.phase === "foot" || p.phase === "foot") continue;
+      for (const j of [0, 1]) {
+        const d = q.feet[j]!.distanceTo(p.feet[j]!), e = q.balls[j]!.distanceTo(p.balls[j]!);
+        if (d > foot) { foot = d; where = `${q.phase} ${k - i}`; }
+        ball = Math.max(ball, e);
+      }
+    }
+    if (process.env.SAY) appendFileSync(process.env.SAY, `${kind} hand-over ${names.map((n, k) => `${n} ${b[k]!.distanceTo(a[k]!).toFixed(3)}>${c[k]!.distanceTo(b[k]!).toFixed(3)}`).join(" ")} | fastest foot ${foot.toFixed(3)} (${where}) ball ${ball.toFixed(3)}\n`);
+    expect(foot, where).toBeLessThan(0.11);
+    expect(ball, where).toBeLessThan(0.12);
   });
 
   it("at 20 frames a second, and at an uneven rate, the camera's as smooth: no jump", () => {
@@ -420,6 +450,77 @@ describe("getting into a car and out, in the game", () => {
     // (and the brake held on purpose still reverses)
     held.add("KeyS"); run(200); held.delete("KeyS");
     expect(car().distanceTo(a)).toBeGreaterThan(1.5);
+    if (drive.driving) drive.exit();
+  });
+
+  it("at the wheel they sound the horn with a hand, pull the handbrake, go with the car as it brakes and turns, and look round to back up: all of it without a jump", () => {
+    beside("lc300");
+    drive.enterNearest(20, false);
+    until(s => s.phase === "seated");
+    run(40);
+    const d = drive as unknown as { driven: { mesh: THREE.Object3D; rig: { steering: { center: THREE.Vector3; radius: number } } }; driverBody: { headFwd: THREE.Vector3 } };
+    const inv = new THREE.Matrix4(), q = new THREE.Quaternion();
+    /** a bone in the car's own frame; and the way the head faces in it (+ left) */
+    const inCar = (bone: string) => { d.driven.mesh.updateMatrixWorld(true); return player.character.bone(bone)!.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv.copy(d.driven.mesh.matrixWorld).invert()); };
+    const facing = () => { const f = d.driverBody.headFwd.clone().applyQuaternion(player.character.bone("Head")!.getWorldQuaternion(q).premultiply(d.driven.mesh.getWorldQuaternion(new THREE.Quaternion()).invert())); return Math.atan2(f.x, f.z); };
+    const hub = d.driven.rig.steering.center, R = d.driven.rig.steering.radius;
+    const track: { head: THREE.Vector3; hand: THREE.Vector3; yaw: number }[] = [];
+    const go = (n: number, ctl: Partial<Controls> = {}) => { for (let i = 0; i < n; i++) { frame(ctl); track.push({ head: inCar("Head"), hand: inCar("hand_r"), yaw: facing() }); } return track.at(-1)!; };
+    /** how far the right wrist is from the wheel's middle, across the wheel */
+    const off = (t: { hand: THREE.Vector3 }) => Math.hypot(t.hand.x - hub.x, t.hand.y - hub.y);
+    // (on the rim: about its radius out)
+    expect(off(go(20))).toBeGreaterThan(R * 0.7);
+    // the horn: the right hand on the middle of the wheel while it sounds, back on the rim after
+    held.add("KeyB");
+    const hoot = go(20);
+    held.delete("KeyB");
+    // (the heel of the hand on it: the wrist a hand's length this side of it)
+    expect(off(hoot)).toBeLessThan(R * 0.4);
+    expect(hub.z - hoot.hand.z).toBeGreaterThan(0.03);
+    expect(hub.z - hoot.hand.z).toBeLessThan(0.16);
+    expect(off(go(50))).toBeGreaterThan(R * 0.7);
+    // the handbrake: the hand down between the seats while it's held
+    held.add("Space");
+    const pull = go(40);
+    held.delete("Space");
+    expect(pull.hand.x).toBeLessThan(hub.x - 0.2);
+    expect(pull.hand.y).toBeLessThan(hub.y - 0.1);
+    expect(off(go(60))).toBeGreaterThan(R * 0.7);
+    // going, then the brakes hard on: thrown forward a little (the head a few cm), and back as it stops
+    held.add("KeyW"); go(200); held.delete("KeyW");
+    const going = go(30).head.clone();
+    held.add("KeyS");
+    let fore = 0;
+    for (let i = 0; i < 45; i++) fore = Math.max(fore, go(1).head.z - going.z);
+    held.delete("KeyS");
+    expect(fore).toBeGreaterThan(0.008);
+    expect(fore).toBeLessThan(0.12);
+    // into a bend: the head turns into it, the body's thrown out of it
+    held.add("KeyW"); go(80);
+    const from = track.length;
+    go(100, { steer: 1 });
+    held.delete("KeyW");
+    // (over the last second of it, whichever way that was: a glance at a mirror may come in the middle)
+    const round = track.slice(from + 40), way = Math.sign(round.map(t => t.yaw).sort((a, b) => a - b)[round.length >> 1]!);
+    expect(Math.max(...round.map(t => t.yaw * way))).toBeGreaterThan(0.06);
+    expect(Math.min(...round.map(t => (t.head.x - going.x) * way))).toBeLessThan(-0.008);
+    // stopped, then backing up: round over the right shoulder
+    held.add("KeyS");
+    let back = 0;
+    for (let i = 0; i < 420; i++) back = Math.min(back, go(1).yaw);
+    held.delete("KeyS");
+    expect(back).toBeLessThan(-0.6);
+    go(120);
+    // (nothing about any of it sudden: the head never more than 2.5 cm in a frame in the car, nor turned faster than a head turns; the hand never more than 7 cm)
+    let head = 0, hand = 0, turn = 0;
+    for (let i = 1; i < track.length; i++) {
+      head = Math.max(head, track[i]!.head.distanceTo(track[i - 1]!.head));
+      hand = Math.max(hand, track[i]!.hand.distanceTo(track[i - 1]!.hand));
+      turn = Math.max(turn, Math.abs(track[i]!.yaw - track[i - 1]!.yaw) / STEP);
+    }
+    expect(head).toBeLessThan(0.025);
+    expect(hand).toBeLessThan(0.07);
+    expect(turn).toBeLessThan(4.5);
     if (drive.driving) drive.exit();
   });
 

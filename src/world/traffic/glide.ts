@@ -32,8 +32,10 @@ const SETTLE = 5;
  * doing `v` m/s. Ordinary changes come at `JERK`; braking firmer than `FIRM` comes on faster the
  * firmer it is, and an emergency stop at once. Coming to rest, the brakes are eased off with the
  * speed, so it stops without a nod. `most`: the quickest it may change (`STAMP`, for people), m/s³.
+ * `room`: the metres there are to stop in, where that's all there is (somebody stood in the way): the
+ * foot stays down for as long as stopping within them takes, and comes up the quicker for it.
  */
-export function easeAcc(acc: number, want: number, v: number, dt: number, most = 400): number {
+export function easeAcc(acc: number, want: number, v: number, dt: number, most = 400, room = Infinity): number {
   // (the firmer of what it has and what it wants: coming off hard braking is as quick as going onto it)
   const hard = want < acc ? want : acc;
   let jerk = JERK;
@@ -47,7 +49,10 @@ export function easeAcc(acc: number, want: number, v: number, dt: number, most =
   if (a < 0) {
     // (nor, below a walk, any quicker for having braked hard till then: that's the nod at the end)
     // (a foot stamped down comes up over the last couple of metres a second, not all at once at a walk)
-    const lift = v < 1 ? SETTLE : most < 400 ? SETTLE + (v - 1) * 11 : jerk;
+    let lift = v < 1 ? SETTLE : most < 400 ? SETTLE + (v - 1) * 11 : jerk;
+    // (eased off at a steady rate from here it runs on v^1.5 × √(2 / 9 rate) m: no slower than fits)
+    // (none left: as quick as it went down)
+    if (room < 4) { const need = room > 0.005 ? v * v * v / (4.5 * room * room) : most; if (need > lift) lift = need < most ? need : most; }
     const soft = -Math.sqrt(2 * (jerk > lift ? lift : jerk) * (v > 0 ? v : 0)) - 0.04;
     if (a < soft) a = soft;
   }

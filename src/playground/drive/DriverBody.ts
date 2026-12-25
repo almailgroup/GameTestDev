@@ -4,6 +4,7 @@ import { ClipLayer, ClipPose } from "../../engine/animation/ClipLayer";
 import { curlFingers, type HandHold, orientHand, reach, setWorldQuaternion, SteeringHands, swing, turnWorld } from "../../engine/animation/Seated";
 import type { Character } from "../../engine/character/Character";
 import { backEdge, meshesOf, surfacesAt } from "../../world/traffic/doorShape";
+import { seatsOf } from "../../world/traffic/cabinSeats";
 import type { VehicleRig } from "../../world/traffic/vehicleRig";
 
 /**
@@ -24,6 +25,8 @@ import type { VehicleRig } from "../../world/traffic/vehicleRig";
 export const SEAT_CLIP = "M_interaction_bench_idle_loop";
 export const STAND_CLIP = "M_Neutral_Stand_Idle_Loop";
 
+/** how fast a back that was bowed to reach something comes up again, radians a second */
+const BOW_BACK = 1.5;
 /** how far a seated driver leans back against the seat, radians */
 const RECLINE = 0.3;
 /** how far the toes come up resting on the floor or a pedal, radians */
@@ -37,7 +40,7 @@ const LEAN = [0.24, 0.24, 0.3, 0.22] as const, SEATED_HIPS = 0.4;
 const NEAR_SIDE = -0.75;
 
 /** a hand at 9 or 3, holding on */
-const HOME: HandHold = { angle: 0, lift: 0, grip: 1, rest: 0 };
+const HOME: HandHold = { angle: 0, lift: 0, grip: 1, rest: 0 }, LAP: HandHold = { angle: 0, lift: 0, grip: 0.3, rest: 1 };
 
 const V = new THREE.Vector3(), W = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -47,12 +50,21 @@ const M = new THREE.Matrix4();
 /** What the driving adds to the seated pose: the wheel's turn and the hands on it, the pedals, where the head looks. */
 export interface Driving {
   wheel: number;
-  hands: SteeringHands;
+  hands?: SteeringHands;
   /** 0 … 1 each, as pressed */
   throttle: number;
   brake: number;
   /** the head's turn into a corner, radians (+ left) */
   look: number;
+  /** the head tipped down by this, radians (reading something in the lap) */
+  nod?: number;
+  /** the right hand off the rim: on the wheel's middle sounding the horn, on the gear lever or the handbrake between the seats; 0 … 1 each */
+  horn?: number;
+  shift?: number;
+  /** the left hand's fingers out to the stalk, flashing the headlamps, 0 … 1 */
+  flash?: number;
+  /** somebody riding, not driving: nothing to hold, the hands in the lap, the back as the seat has it */
+  free?: boolean;
 }
 
 /** the parts of the vehicle the body is posed against, in its own frame, from its rig */
@@ -128,7 +140,7 @@ function measure(rig: VehicleRig, kind: string, solids: THREE.Object3D[]): Cabin
   for (let i = over.length - 2; i >= 0; i--) over[i] = Math.min(over[i]!, over[i + 1]! + dx * 0.6);
   const box = door ? new THREE.Box3().setFromObject(door.pivot) : null;
   const shared = {
-    side, hip, feet, roof: above(0, 0.76), over: over.length ? { x0: hip[0], dx, y: over } : undefined,
+    side, hip, feet, roof: above(0, 0.76), over: over.length ? { x0: hip[0], dx, y: over } : undefined, seats: seatsOf(root, solids, hip, feet, above(0, 0.76)),
     sill: Math.max(box ? box.min.y + 0.02 : 0, feet[1] + 0.05),
   };
   if (!door) {
@@ -206,11 +218,15 @@ export function personOf(c: Character): Person {
   // (the leg straight, and the head's top over the hips, from the bones' own lengths)
   const far = (a: string, b: string) => { const p = at(a)?.p, q = at(b)?.p; return p && q ? p.distanceTo(q) : 0; };
   const leg = far("thigh_l", "calf_l") + far("calf_l", "foot_l"), back = far("pelvis", "spine_03") + far("spine_03", "neck_01") + far("neck_01", "Head");
+  const arm = far("upperarm_l", "lowerarm_l") + far("lowerarm_l", "hand_l");
   return {
     pelvis: THREE.MathUtils.clamp(pelvis, 0.8 * k, 1.1 * k),
     ankle: THREE.MathUtils.clamp(ankle, 0.05 * k, 0.12 * k),
     stance: THREE.MathUtils.clamp(stance, 0.08 * k, 0.14 * k),
     leg: leg > 0.5 ? leg : undefined, head: back > 0.4 ? back + (HEAD.up + HEAD.r) * c.scale : undefined,
+    arm: arm > 0.3 ? arm : undefined,
+    // (a heavy body gets in and out more slowly: up to a sixth longer over it)
+    pace: 1 + 0.17 * THREE.MathUtils.clamp(c.params.weight, 0, 1),
   };
 }
 
@@ -236,9 +252,26 @@ export class DriverBody {
 
   /** how far the hips have sunk for the head to clear the roof, m (for tests) */
   sunk = 0;
+  /** how far the top of the head ended over where it was when the hips were sunk, the last time posed, m; and where it was then (the vehicle's frame) */
+  private rise = 0;
+  private topWas = NaN;
 
   /** the hands on the wheel getting in and out, as they were left at the wheel (null: at 9 and 3) */
   hands: SteeringHands | null = null;
+
+  /** how far the back's bowed for each arm's reach, and about what: let go of what it reached for, it comes back no faster than a back does */
+  private readonly bowed = [{ bend: 0, ax: new THREE.Vector3(1, 0, 0) }, { bend: 0, ax: new THREE.Vector3(1, 0, 0) }];
+  private bowedAt = 0;
+
+  /**
+   * How high the vehicle stood (its root, in the world) as they began getting in, or null: what's on the
+   * ground beside it (the feet, the hips over them) stays at the ground's height while the vehicle comes
+   * up and down on its springs (woken, a parked car's lifted 4 cm and settles).
+   */
+  restY: number | null = null;
+
+  /** where they're looking when nobody's driving (being pulled out: at who's doing it), radians round from ahead, + left */
+  glance = 0;
 
   /** where the right hand takes hold of someone (`hands.rGrab`: taking a car from its driver), in the world; set before `pose` */
   grabAt: THREE.Vector3 | null = null;
@@ -248,6 +281,10 @@ export class DriverBody {
   /** each foot flat on the ground, standing facing its root's way (its bone's turn in the root's frame), and the way its toes point then */
   private readonly flat: [THREE.Quaternion, THREE.Quaternion] = [new THREE.Quaternion(), new THREE.Quaternion()];
   private readonly toes: [number, number] = [0, 0];
+  /** how far below level the ball of each foot is from its ankle, standing flat, radians */
+  private readonly drop: [number, number] = [0, 0];
+  /** how high the ball of each foot is over the ground, standing, in the root's frame */
+  private readonly ballUp: [number, number] = [0, 0];
 
   /** what the walk (its upright back, its look, its arms) had each bone turned by over the clip below, as it handed the body over, and how long since */
   private readonly over: { bone: THREE.Bone; was: THREE.Quaternion; off: THREE.Quaternion }[] = [];
@@ -284,8 +321,42 @@ export class DriverBody {
       const f = at(`foot_${s}`), ball = this.c.bone(`ball_${s}`);
       if (!f) return;
       this.flat[i]!.copy(f.q);
-      if (ball) { V.copy(ball.position).applyQuaternion(f.q); this.toes[i] = Math.atan2(V.x, V.z); }
+      if (ball) { V.copy(ball.position).applyQuaternion(f.q); this.toes[i] = Math.atan2(V.x, V.z); this.drop[i] = Math.atan2(-V.y, Math.hypot(V.x, V.z)); }
+      this.ballUp[i] = at(`ball_${s}`)?.p.y ?? 0;
     });
+  }
+
+  /**
+   * Where each ankle would be with the foot flat, pointing as it does, and the ball of it where it is
+   * now, in the world: where the timeline starts a foot from that's up on its toes (`heel` > 0).
+   */
+  footFlats(): [THREE.Vector3, THREE.Vector3] {
+    const yaws = this.footYaws();
+    return (["l", "r"] as const).map((s, i) => {
+      const f = this.c.bone(`foot_${s}`), b = this.c.bone(`ball_${s}`);
+      if (!f) return this.c.root.position.clone();
+      if (!b) return f.getWorldPosition(new THREE.Vector3());
+      const flat = QA.setFromAxisAngle(UP, yaws[i]!).multiply(this.flat[i]!);
+      return b.getWorldPosition(new THREE.Vector3()).sub(V.copy(b.position).multiplyScalar(f.getWorldScale(W).x).applyQuaternion(flat));
+    }) as [THREE.Vector3, THREE.Vector3];
+  }
+
+  /** How far the ball of each foot is off the ground it stands on, as it is now, m (in the air, mid-stride: the timeline's `lift`). */
+  footLifts(): [number, number] {
+    const root = this.c.root;
+    return (["l", "r"] as const).map((s, i) => {
+      const b = this.c.bone(`ball_${s}`);
+      return b ? b.getWorldPosition(V).y - root.position.y - this.ballUp[i]! * root.scale.y : 0;
+    }) as [number, number];
+  }
+
+  /** How far each foot's heel is up as it stands now, radians (0: flat; the timeline's `heel`): one caught in a stride is up on its toes. */
+  footHeels(): [number, number] {
+    return (["l", "r"] as const).map((s, i) => {
+      const f = this.c.bone(`foot_${s}`), b = this.c.bone(`ball_${s}`);
+      if (!f || !b) return 0;
+      return this.footTurn(f, b, i)[1];
+    }) as [number, number];
   }
 
   /** The way each foot points as it stands now, in the world (as the timeline's `footYaw`: the body's way, had it been put down with it). */
@@ -293,10 +364,19 @@ export class DriverBody {
     return (["l", "r"] as const).map((s, i) => {
       const f = this.c.bone(`foot_${s}`), b = this.c.bone(`ball_${s}`);
       if (!f || !b) return this.c.root.rotation.y;
-      f.getWorldPosition(V);
-      b.getWorldPosition(W).sub(V);
-      return Math.atan2(W.x, W.z) - this.toes[i]!;
+      return this.footTurn(f, b, i)[0];
     }) as [number, number];
+  }
+
+  /**
+   * How a foot stands, as the pose below would put it: [the way it points, how far its heel's up about the
+   * ball], radians, from the line from its ankle to its ball: that line's bearing, and how much steeper it
+   * is than standing flat.
+   */
+  private footTurn(f: THREE.Bone, b: THREE.Bone, i: number): [number, number] {
+    f.getWorldPosition(V);
+    b.getWorldPosition(W).sub(V);
+    return [Math.atan2(W.x, W.z) - this.toes[i]!, Math.atan2(-W.y, Math.hypot(W.x, W.z)) - this.drop[i]!];
   }
 
   private limb(a: string, b: string, c: string): Limb | null {
@@ -326,8 +406,13 @@ export class DriverBody {
       QC.setFromAxisAngle(UP, yaw).premultiply(carQ);
       return out.slerpQuaternions(QB, QC, sit);
     };
+    // (how far the vehicle's up off where it stood; and how far out beside it something is, 0 in it … 1 on the ground)
+    const bounce = this.restY === null ? 0 : THREE.MathUtils.clamp(rig.root.position.y - this.restY, -0.08, 0.08);
+    const outside = (x: number) => bounce ? THREE.MathUtils.smoothstep(x, cabin.side - 0.05, cabin.side + 0.2) : 0;
+    const hipsOut = outside(s.hip.x) * (1 - sit);
     // the root: under the body, facing the timeline's way
     V.copy(s.body).applyMatrix4(rm);
+    V.y -= bounce * hipsOut;
     root.position.copy(V);
     facing(s.yaw, root.quaternion);
     c.body.position.set(0, 0, 0);
@@ -355,6 +440,7 @@ export class DriverBody {
     if (s.hipW > 0.001) {
       pelvis.getWorldPosition(W);
       V.copy(s.hip).applyMatrix4(rm);
+      V.y -= bounce * hipsOut;
       root.position.addScaledVector(V.sub(W), Math.min(1, s.hipW));
       root.updateMatrixWorld(true);
     }
@@ -391,12 +477,16 @@ export class DriverBody {
       neck.getWorldPosition(V);
       V.subVectors(W, V).normalize();
       W.addScaledVector(V, HEAD.up * k).applyMatrix4(M.copy(rm).invert());
-      const over = W.y + r + 0.025 - Math.min(ceilingAt(cabin, W.x - r * 0.6), ceilingAt(cabin, W.x), ceilingAt(cabin, W.x + r * 0.6));
+      // (and what the arms' reach and the look did to it after this last time: the head's turned level from a
+      // slouch on a longer neck, a tall driver's by 2 or 3 cm, which had it in the roof's lining)
+      this.topWas = W.y + r;
+      const over = W.y + r + this.rise + 0.025 - Math.min(ceilingAt(cabin, W.x - r * 0.6), ceilingAt(cabin, W.x), ceilingAt(cabin, W.x + r * 0.6));
       // (eased in from just under it: no jolt as it comes to matter)
       const soft = 0.05, sink = over <= -soft ? 0 : over >= soft ? over : (over + soft) ** 2 / (4 * soft);
       this.sunk = Math.min(0.2, sink) * (cabin.style === "step" ? THREE.MathUtils.smoothstep(sit, 0.8, 1) * (1 - THREE.MathUtils.smoothstep(lean, 0, 0.2)) : 1);
       root.position.addScaledVector(up, -this.sunk);
-    }
+      this.topWas -= this.sunk;
+    } else this.topWas = NaN;
     root.updateMatrixWorld(true);
     // the feet: each where it's put, flat, pointing the way it was put; the heel up stepping, or when the leg's stretched
     for (const [i, side] of [[0, "l"], [1, "r"]] as const) {
@@ -410,11 +500,13 @@ export class DriverBody {
         target.z += 0.02 * Math.max(drive.throttle, drive.brake);
       }
       target.applyMatrix4(rm);
+      target.y -= bounce * outside(s.foot[i].x) * (1 - rest);
       // (the way it points, and square to that: the way it pitches)
       const way = facing(s.footYaw[i], new THREE.Quaternion());
       const across = new THREE.Vector3(1, 0, 0).applyQuaternion(way), ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(way);
       const press = drive && i === 1 ? Math.max(drive.throttle, drive.brake) * 0.22 : 0;
-      let heel = s.heel[i] - (PEDAL_PITCH - press) * rest;
+      const heel = s.heel[i] - (PEDAL_PITCH - press) * rest, pivot = across.clone();
+      let tipped = 0;
       const flat = QA.copy(way).multiply(this.flat[i]!), ball = c.bone(`ball_${side}`);
       const planted = 1 - THREE.MathUtils.smoothstep(rest, 0, 0.25);
       if (ball && planted > 0) {
@@ -422,16 +514,22 @@ export class DriverBody {
         const hipAt = leg.a.getWorldPosition(new THREE.Vector3());
         const L = 0.985 * (hipAt.distanceTo(leg.b.getWorldPosition(W)) + W.distanceTo(leg.c.getWorldPosition(new THREE.Vector3())));
         const arm = W.copy(ball.position).multiplyScalar(leg.c.getWorldScale(new THREE.Vector3()).x).applyQuaternion(flat).clone(), toe = target.clone().add(arm);
+        // (about the line square to the foot's own, ankle to ball, which isn't quite the way it's said to point:
+        // tipped about that, a foot turned out couldn't come as far up as one caught pushing off is)
+        // (only while it's still coming down from that: a foot on the ground since tips as it always has)
+        const caught = Math.min(1, s.tip[i] / 0.2);
+        if (caught > 0 && Math.hypot(arm.x, arm.z) > 1e-4) pivot.lerp(X.set(arm.z, 0, -arm.x).normalize(), caught).normalize();
         let raise = 0;
         for (let q = 0; q < 6; q++) {
-          target.copy(arm).applyAxisAngle(across, raise).negate().add(toe);
+          target.copy(arm).applyAxisAngle(pivot, raise).negate().add(toe);
           const short = target.distanceTo(hipAt) - L;
           if (short < 5e-4 || raise >= 0.95) break;
           raise = Math.min(0.95, raise + short / 0.13);
         }
-        raise *= planted;
-        target.copy(arm).applyAxisAngle(across, raise).negate().add(toe);
-        heel += raise;
+        // (or caught pushing off, as far up on it as it was)
+        raise = Math.max(raise, Math.min(1.1, s.tip[i])) * planted;
+        target.copy(arm).applyAxisAngle(pivot, raise).negate().add(toe);
+        tipped = raise;
       }
       // the knee over the toes standing; up in front, the foot lifted high (over a sill); up, and out a little, sitting
       const high = THREE.MathUtils.smoothstep(target.y - leg.a.getWorldPosition(X).y, -0.6, -0.15);
@@ -441,12 +539,13 @@ export class DriverBody {
       const flatNow = QC.clone();
       reach(leg.a, leg.b, leg.c, target, pole);
       QB.setFromAxisAngle(across, heel);
+      if (tipped) QB.premultiply(QA.setFromAxisAngle(pivot, tipped));
       setWorldQuaternion(leg.c, QB.multiply(flatNow));
     }
     // the hands
     const door = rig.door;
     const hs = s.hands;
-    const holds = drive?.hands ?? this.hands, at = [holds?.hand(0) ?? HOME, holds?.hand(1) ?? HOME] as const;
+    const holds = drive?.hands ?? this.hands, at = drive?.free ? [LAP, LAP] as const : [holds?.hand(0) ?? HOME, holds?.hand(1) ?? HOME] as const;
     for (const i of [0, 1] as const) {
       rig.steering.grips(at[i].angle, this.tmp);
       // (lifted off the rim, toward the driver, on its way from one hold to another)
@@ -458,11 +557,17 @@ export class DriverBody {
     // (both arms' reach first, leaning the body for whichever needs it; then both arms to their holds,
     // so that one arm's lean doesn't carry the other off what it holds)
     const solve: { arm: Limb; side: "l" | "r"; wrist: THREE.Vector3; fingers: THREE.Vector3; palm: THREE.Vector3; w: number; curl: number }[] = [];
+    // (not posed for a while: whatever it was bowed for is long over)
+    const wall = performance.now(), eased = Math.max(0, BOW_BACK * dt);
+    if (wall - this.bowedAt > 500) for (const b of this.bowed) b.bend = 0;
+    this.bowedAt = wall;
     for (const [i, side] of [[0, "l"], [1, "r"]] as const) {
       const arm = this.limb(`upperarm_${side}`, `lowerarm_${side}`, `hand_${side}`);
       if (!arm) continue;
       const targets: { w: number; at: THREE.Vector3; fingers: THREE.Vector3; palm: THREE.Vector3 }[] = [];
-      const wOut = i === 0 ? hs.lOut : hs.rOut, wIn = i === 0 ? hs.lIn : 0, wWheel = i === 0 ? hs.lWheel : hs.rWheel;
+      // (the right hand's off the wheel for as much as it's on the horn or the lever)
+      const away = i === 1 && drive ? Math.min(1, (drive.horn ?? 0) + (drive.shift ?? 0)) : 0;
+      const wOut = i === 0 ? hs.lOut : hs.rOut, wIn = i === 0 ? hs.lIn : 0, wWheel = (i === 0 ? hs.lWheel : hs.rWheel) * (1 - away);
       if (pivot && parts.handleOut && wOut > 0.001) targets.push(this.handle(parts.handleOut, pivot, rm, wOut, false));
       if (pivot && parts.gripIn && wIn > 0.001) targets.push(this.handle(parts.gripIn, pivot, rm, wIn, true));
       const rest = cabin.style === "straddle" ? 0 : at[i].rest;
@@ -470,11 +575,20 @@ export class DriverBody {
       if (wWheel * rest > 0.001) { const lap = this.lap(side, up, left, wWheel * rest); if (lap) targets.push(lap); }
       if (i === 1 && near) targets.push(this.rim(rig, near, rm, hs.rNear, false));
       if (i === 1 && hs.rStart > 0.001) targets.push(this.starter(rig, rm, hs.rStart));
-      if (i === 1 && hs.rGrab > 0.001 && this.grabAt) targets.push(this.collar(this.grabAt, arm.a, hs.rGrab));
+      if (away > 0.001 && drive!.horn) targets.push(this.hub(rig, rm, drive!.horn));
+      if (away > 0.001 && drive!.shift) targets.push(this.lever(cabin, rm, drive!.shift));
+      if (i === 1 && hs.rGrab > 0.001 && this.grabAt) targets.push(this.collar(this.grabAt, arm.a, hs.rGrab, fwd));
       const wsum = targets.reduce((a, t) => a + t.w, 0);
       // (a free arm hangs, however the body's leaning)
       if (lean > 0.02 && wsum < 1) turnWorld(arm.a, axis, -lean * 0.7 * (1 - Math.min(1, wsum)) * (1 - sit));
-      if (wsum <= 0.001) { this.elbow[side] = null; this.behind[side] = 0; continue; }
+      const kept = this.bowed[i]!;
+      if (wsum <= 0.001) {
+        this.elbow[side] = null; this.behind[side] = 0;
+        // (nothing in the hand: the back comes up from what it was bowed to)
+        kept.bend = Math.max(0, kept.bend - eased);
+        if (kept.bend > 0) { turnWorld(s1, kept.ax, kept.bend * 0.55); turnWorld(s2, kept.ax, kept.bend * 0.45); }
+        continue;
+      }
       const to = new THREE.Vector3(), fingers = new THREE.Vector3(), palm = new THREE.Vector3();
       for (const t of targets) { to.addScaledVector(t.at, t.w / wsum); fingers.addScaledVector(t.fingers, t.w); palm.addScaledVector(t.palm, t.w); }
       fingers.normalize();
@@ -491,25 +605,38 @@ export class DriverBody {
         + arm.b.getWorldPosition(new THREE.Vector3()).distanceTo(hand.getWorldPosition(new THREE.Vector3()));
       // (at the wheel the back stays as it is with both hands at its sides, whichever they're doing:
       // the body doesn't rock as a hand comes and goes)
+      // (and for as much as a hand's still the wheel's getting in or out, the same: pulled out of the seat with a
+      // hand resting in their lap, a driver's back sprang straight in a frame, the head 19 cm with it)
       let set = wrist;
-      if (drive && cabin.style !== "straddle") {
+      const wheels = cabin.style === "straddle" || drive?.free ? 0 : drive ? 1 : Math.min(1, wWheel / wsum);
+      if (wheels > 0.001) {
         rig.steering.grips(0, this.tmp);
         const side9 = this.rim(rig, i === 0 ? this.tmp.left : this.tmp.right, rm, 1, false);
         set = side9.at.addScaledVector(side9.fingers, -0.82 * len).addScaledVector(side9.palm, -0.3 * len);
+        if (wheels < 1) set.lerpVectors(wrist, set, wheels);
       }
-      const bow = (to: THREE.Vector3, most: number) => {
+      const bow = (to: THREE.Vector3, most: number, keep?: { bend: number; ax: THREE.Vector3 }) => {
         const over = arm.a.getWorldPosition(W).distanceTo(to) - 0.93 * L;
-        if (over <= 0) return;
-        s1.getWorldPosition(V);
-        const ax = new THREE.Vector3().crossVectors(W.clone().sub(V), to.clone().sub(V));
-        if (ax.lengthSq() < 1e-8) return;
-        ax.normalize();
-        const bend = Math.min(most, over / Math.max(0.2, W.distanceTo(V))) * w;
+        let bend = 0;
+        const ax = new THREE.Vector3();
+        if (over > 0) {
+          s1.getWorldPosition(V);
+          ax.crossVectors(W.clone().sub(V), to.clone().sub(V));
+          if (ax.lengthSq() >= 1e-8) { ax.normalize(); bend = Math.min(most, over / Math.max(0.2, W.distanceTo(V))) * w; }
+        }
+        if (keep) {
+          // (less to reach for than a moment ago: up from it as a back comes up, not as the hand let go)
+          const left = keep.bend - eased;
+          if (bend < left) { if (bend > 0) ax.lerp(keep.ax, 1 - bend / left).normalize(); else ax.copy(keep.ax); bend = left; }
+          keep.bend = bend;
+          if (bend > 0) keep.ax.copy(ax);
+        }
+        if (bend <= 0) return;
         turnWorld(s1, ax, bend * 0.55);
         turnWorld(s2, ax, bend * 0.45);
       };
       const short0 = W.distanceTo(wrist) - 0.93 * L;
-      bow(set, 0.42);
+      bow(set, 0.42, kept);
       const short = set === wrist ? short0 : arm.a.getWorldPosition(W).distanceTo(wrist) - 0.93 * L;
       if (short > 0) {
         if (set !== wrist) bow(wrist, 0.06);
@@ -521,19 +648,26 @@ export class DriverBody {
           swing(clav, now, then, Math.min(0.4, short * 1.8, 0.34 / Math.max(1e-3, now.angleTo(then))) * w);
         }
       }
-      // (the wheel's part of what it's doing, as closed as that hold is)
-      solve.push({ arm, side, wrist, fingers, palm, w, curl: 1 - (1 - at[i].grip) * Math.min(1, wWheel / wsum) });
+      // (the wheel's part of what it's doing, as closed as that hold is; a finger or two out to the stalk, flashing)
+      solve.push({ arm, side, wrist, fingers, palm, w, curl: (1 - (1 - at[i].grip) * Math.min(1, wWheel / wsum)) * (i === 0 && drive?.flash ? 1 - 0.55 * drive.flash : 1) });
     }
     for (const { arm, side, wrist, fingers, palm, w, curl } of solve) {
       // (from where the hand is now, the body having leant for either)
       const goal = arm.c.getWorldPosition(new THREE.Vector3());
       // the elbow down and out (by degrees, from the way it's bent)
       const pole = new THREE.Vector3().copy(up).multiplyScalar(-0.85).addScaledVector(left, (side === "l" ? 1 : -1) * 0.6).addScaledVector(fwd, -0.15);
+      // (a hand held down and out, along that: the elbow behind it, more the nearer the arm's to pointing that way.
+      // A tall body's hand on a saloon's low handle is there, and the elbow swung round it as the door moved)
+      const along = W.subVectors(wrist, arm.a.getWorldPosition(V)).normalize().dot(V.copy(pole).normalize());
+      if (side === "l" && along > 0.6) pole.addScaledVector(fwd, -1.2 * THREE.MathUtils.smoothstep(along, 0.6, 0.95));
       const most = 9 * Math.max(dt, 1e-3);
       if (w < 1) {
         // (the bend it has, carried round with the arm to where the hand's going, then turned toward that)
         const from = arm.a.getWorldPosition(V), now = goal.clone().sub(from), bent = arm.b.getWorldPosition(new THREE.Vector3()).sub(from);
-        goal.lerp(wrist, w);
+        // (toward as much of it as the arm reaches: let go of something out of reach, the hand hung where it was
+        // till what it was after came within reach, and then went all at once)
+        const far = wrist.distanceTo(from), full = 0.999 * (arm.a.getWorldPosition(X).distanceTo(arm.b.getWorldPosition(W)) + W.distanceTo(arm.c.getWorldPosition(X)));
+        goal.lerp(far > full ? W.copy(wrist).sub(from).multiplyScalar(full / far).add(from) : wrist, w);
         const to = W.subVectors(goal, from).normalize(), len = now.length();
         if (len > 1e-6) {
           now.divideScalar(len);
@@ -572,8 +706,8 @@ export class DriverBody {
       const from = head.getWorldPosition(new THREE.Vector3()), want = new THREE.Vector3();
       let k = 0;
       const look = (at: THREE.Vector3, w: number) => { if (w > 1e-3) { want.addScaledVector(at.normalize(), w); k += w; } };
-      const ahead = new THREE.Vector3(0, 0, 1).applyAxisAngle(UP, drive?.look ?? 0).applyQuaternion(carQ);
-      ahead.y = 0;
+      const ahead = new THREE.Vector3(0, 0, 1).applyAxisAngle(UP, drive?.look ?? this.glance).applyQuaternion(carQ);
+      ahead.y = drive?.nod ? -Math.tan(drive.nod) : 0;
       look(ahead, 0.85 * (drive ? 1 : sit * (1 - 0.6 * hs.lIn)));
       if (this.grabAt) look(this.grabAt.clone().sub(from), 0.7 * hs.rGrab);
       if (pivot && parts.handleOut) look(this.handle(parts.handleOut, pivot, rm, 1, false).at.sub(from), 0.6 * Math.max(hs.lOut, hs.rOut) * (1 - sit));
@@ -585,12 +719,23 @@ export class DriverBody {
         const angle = now.angleTo(want);
         if (angle > 1e-3 && angle < Math.PI - 1e-3) {
           const ax = new THREE.Vector3().crossVectors(now, want).normalize();
-          const turn = Math.min(angle, 1.1) * Math.min(0.85, k);
+          // (somebody riding sits up off the clip's slouch: the neck takes that up too, and the head still gets where it's looking)
+          const turn = drive?.free ? Math.min(angle, 1.5) : Math.min(angle, 1.1) * Math.min(0.85, k);
           turnWorld(neck, ax, turn * 0.4);
           turnWorld(head, ax, turn * 0.6);
         }
       }
     }
+    // how much higher the top of the head's ended than it was when the hips were sunk for it: allowed for, the next time
+    if (head && neck && Number.isFinite(this.topWas)) {
+      head.getWorldPosition(W);
+      neck.getWorldPosition(V);
+      V.subVectors(W, V).normalize();
+      W.addScaledVector(V, HEAD.up * c.scale).applyMatrix4(M.copy(rm).invert());
+      const rise = Math.max(0, W.y + HEAD.r * c.scale - this.topWas);
+      // (eased toward: it's one frame behind what it corrects)
+      this.rise += (Math.min(0.06, rise) - this.rise) * (dt > 0 ? 1 - Math.exp(-dt * 20) : 1);
+    } else this.rise = 0;
   }
 
   /** a door handle (given in the door pivot's frame) as a hand target: where, and how the hand holds it */
@@ -606,9 +751,11 @@ export class DriverBody {
   }
 
   /** a fistful of someone's clothes at `at` (world), reached for from the shoulder: the fingers on in, the palm down */
-  private collar(at: THREE.Vector3, shoulder: THREE.Bone, w: number) {
+  private collar(at: THREE.Vector3, shoulder: THREE.Bone, w: number, ahead: THREE.Vector3) {
     const from = shoulder.getWorldPosition(new THREE.Vector3());
-    const fingers = at.clone().sub(from).setY(0);
+    // (the way from the shoulder to it, and a little of the way the body faces: hauled out past the shoulder they're
+    // beside it for a moment, no way at all, and the hand turned right round in a frame: 16 cm of the wrist)
+    const fingers = at.clone().sub(from).setY(0).addScaledVector(V.copy(ahead).setY(0), 0.25);
     if (fingers.lengthSq() < 1e-6) fingers.set(0, 0, 1);
     fingers.normalize().setY(-0.35).normalize();
     const palm = new THREE.Vector3(0, -1, 0).addScaledVector(fingers, 0.3).normalize();
@@ -621,6 +768,24 @@ export class DriverBody {
     const c = rig.steering.center;
     const at = new THREE.Vector3(c.x - rig.steering.radius - 0.09, c.y - 0.05, c.z + 0.06).applyMatrix4(rm);
     const fingers = new THREE.Vector3(-0.1, 0.05, 1).transformDirection(rm), palm = new THREE.Vector3(0.45, -0.9, 0.05).transformDirection(rm);
+    return { w, at, fingers, palm };
+  }
+
+  /** the right hand flat on the middle of the steering wheel (the horn), as a hand target */
+  private hub(rig: VehicleRig, rm: THREE.Matrix4, w: number) {
+    const st = rig.steering;
+    const at = st.center.clone().addScaledVector(st.axis, 0.035).applyMatrix4(rm);
+    // (the heel of the hand on it, the fingers up along the wheel's face)
+    const fingers = new THREE.Vector3(0.25, 1, 0).addScaledVector(st.axis, -st.axis.y).transformDirection(rm);
+    const palm = st.axis.clone().negate().transformDirection(rm);
+    return { w, at, fingers, palm };
+  }
+
+  /** the right hand on the lever between the seats (the gears; the handbrake's beside it), as a hand target */
+  private lever(cabin: Cabin, rm: THREE.Matrix4, w: number) {
+    const h = cabin.hip;
+    const at = new THREE.Vector3(h[0] - Math.min(0.36, Math.abs(h[0]) - 0.03), h[1] + 0.15, h[2] + 0.3).applyMatrix4(rm);
+    const fingers = new THREE.Vector3(-0.15, -0.2, 1).transformDirection(rm), palm = new THREE.Vector3(0, -1, 0.1).transformDirection(rm);
     return { w, at, fingers, palm };
   }
 

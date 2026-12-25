@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { appendFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   approachSpot, boardingScript, ceilingAt, jackScript, newSample, pulledOutScript, seatedScript, type BoardScript, type Person, type V3,
 } from "../src/engine/animation/Boarding";
@@ -8,7 +9,7 @@ import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts } from "../s
 import { MODELS } from "../src/world/traffic/catalog";
 import { buildRig, type VehicleRig } from "../src/world/traffic/vehicleRig";
 import { vehicleKind } from "../src/world/traffic/vehicles";
-import { player } from "./helpers/character";
+import { player, PLAYER } from "./helpers/character";
 import { eachTriangle, meshesOf } from "../src/world/traffic/doorShape";
 import { useModelCars } from "./helpers/modelCars";
 
@@ -234,5 +235,111 @@ describe("the doors", () => {
       expect(d.hinge[2] - d.handleOut[2], id).toBeLessThan(1.25);
       expect(rig.handle, id).toBeTruthy();
     }
+  });
+});
+
+/*
+ * Somebody else than the player: short, tall, heavy, thin, into and out of a car of every kind (a
+ * low sports car and a coupe, a saloon, a small hatchback, two tall SUVs, a pickup, a van). The
+ * timelines are laid out for someone 1.8 m; these hold them to every body: a short leg's off the
+ * ground before a tall cab's lifted it, a short arm lets the door go where it ends, a tall head's
+ * under the roof, nobody's toes are in the ground, and a heavy body takes longer over it.
+ */
+const KINDS = ["mustang-boss", "c63-507", "camry", "polo", "lc300", "g63", "raptor", "express-van"];
+const BODIES: [string, number, number][] = [["short and slight", 155, -0.4], ["short and heavy", 160, 1], ["tall and heavy", 195, 1], ["tall and thin", 195, -0.5]];
+
+function become(height: number, weight: number): void {
+  me.apply({ ...PLAYER, height, weight });
+  me.root.position.set(0, 0, 0);
+  me.root.quaternion.identity();
+  me.play(STAND_CLIP, 0);
+  me.update(DT);
+  me.root.updateMatrixWorld(true);
+  body = new DriverBody(me);
+  body.calibrate();
+  person = personOf(me);
+}
+
+describe("every body, in every kind of car", () => {
+  afterAll(() => become(PLAYER.height, PLAYER.weight));
+
+  for (const [who, height, weight] of BODIES) {
+    it(`${who} (${height} cm): feet stay put, the hand's on the handle, the head's under the roof, no toes in the ground, nothing jumps`, () => {
+      become(height, weight);
+      const k = me.scale, said: string[] = [];
+      let slid = 0, off = 0, roof = Infinity, low = Infinity, jolt = 0;
+      for (const id of KINDS) {
+        const cab = cars.get(id)!.parts.cabin;
+        for (const [name, sc] of timelines(id)) {
+          const f = play(id, sc), what = `${id}, ${name}`;
+          if (name === "pulled out") continue;
+          for (let i = 0; i < f.length; i++) {
+            const x = f[i]!, at = `${what} at ${x.t.toFixed(2)} s (${x.phase})`;
+            // the head's top (as big as they are) under the roof and its edge
+            const crown = x.crown.clone().sub(x.at.Head).multiplyScalar(k).add(x.at.Head);
+            if (crown.x <= cab.side && cab.over) {
+              expect(crown.y, at).toBeLessThan(ceilingAt(cab, crown.x) + 0.015);
+              roof = Math.min(roof, ceilingAt(cab, crown.x) - crown.y);
+            }
+            // a hand on the door while it moves
+            if (i > 0 && Math.abs(x.door - f[i - 1]!.door) > 1e-4) {
+              if (x.hands.lOut > 0.99) { expect(x.at.hand_l.distanceTo(x.handle!), `${at}: the handle`).toBeLessThan(0.14); off = Math.max(off, x.at.hand_l.distanceTo(x.handle!)); }
+              else if (x.hands.lIn > 0.99) expect(x.at.hand_l.distanceTo(x.grip!), `${at}: the inside pull`).toBeLessThan(0.22);
+            }
+            // outside, the ball of each foot on the ground or over it (it went 1.7 cm in, the heel coming up on a short step)
+            for (const b of ["l", "r"] as const) if (x.at[`foot_${b}`].x > cab.side + 0.15) { expect(x.at[`ball_${b}`].y, `${at}: ball_${b}`).toBeGreaterThan(-0.006); low = Math.min(low, x.at[`ball_${b}`].y); }
+            // no joint jumps
+            if (i >= 2) for (const b of BONES) {
+              const limb = !(b.startsWith("pelvis") || b.startsWith("spine"));
+              const v = x.at[b].distanceTo(f[i - 1]!.at[b]) / DT, a = x.at[b].clone().addScaledVector(f[i - 1]!.at[b], -2).add(f[i - 2]!.at[b]).length() / DT;
+              expect(v, `${at}: ${b}`).toBeLessThan(limb ? 10 : 4);
+              expect(a, `${at}: ${b}, change of speed`).toBeLessThan(limb ? 8.5 : 3.5);
+              jolt = Math.max(jolt, a);
+            }
+          }
+          // a foot put down stays where it's put (a short leg was dragged 2.9 cm, up into a pickup)
+          for (const i of [0, 1] as const) {
+            const ball = i ? "ball_r" : "ball_l";
+            let at: THREE.Vector3 | null = null;
+            for (const x of f) {
+              if (!x.planted[i] || x.t < 0.32 || x.t > sc.total - 0.4) { at = null; continue; }
+              at ??= x.at[ball];
+              const d = Math.hypot(x.at[ball].x - at.x, x.at[ball].z - at.z);
+              expect(d, `${what}, ${ball} at ${x.t.toFixed(2)}`).toBeLessThan(0.012);
+              slid = Math.max(slid, d);
+            }
+          }
+        }
+      }
+      said.push(`${who} ${height} cm: slid ${(slid * 100).toFixed(1)} cm, hand off the handle ${(off * 100).toFixed(1)} cm, head under the roof by ${(roof * 100).toFixed(1)} cm, ball of the foot ${(low * 100).toFixed(1)} cm, worst change of speed ${jolt.toFixed(1)} m/s a frame`);
+      if (process.env.SAY) appendFileSync(process.env.SAY, said.join("\n") + "\n");
+    });
+  }
+
+  it("a heavy body takes longer over it than a thin one the same height, and a short one moves differently from a tall one", () => {
+    const cab = cars.get("camry")!.parts.cabin;
+    become(175, -0.5);
+    const thin = { p: person, into: boardingScript(cab, "in", person, start("camry")), out: boardingScript(cab, "out", person) };
+    become(175, 1);
+    const heavy = { p: person, into: boardingScript(cab, "in", person, start("camry")), out: boardingScript(cab, "out", person) };
+    expect(thin.p.pace).toBeCloseTo(1, 5);
+    expect(heavy.p.pace).toBeGreaterThan(1.12);
+    expect(heavy.into.total).toBeGreaterThan(thin.into.total * 1.12); expect(heavy.into.total).toBeLessThan(4.7);
+    expect(heavy.out.total).toBeGreaterThan(thin.out.total * 1.12);
+    // (the engine's started as much later, and every phase with it)
+    expect(heavy.into.start! / heavy.into.total).toBeCloseTo(thin.into.start! / thin.into.total, 5);
+    expect(heavy.into.phases.map(ph => ph.name)).toEqual(thin.into.phases.map(ph => ph.name));
+    // taking a car's the same for anybody: it's timed to whoever's being pulled out
+    expect(jackScript(cab, heavy.p, start("camry")).total).toBeCloseTo(jackScript(cab, thin.p, start("camry")).total, 5);
+    // short and tall: a short arm lets a long door go sooner (the c63's), a short leg's off the ground sooner getting up into a pickup
+    const coupe = cars.get("c63-507")!.parts.cabin, s0 = newSample();
+    const letGo = (p: Person) => { const sc = boardingScript(coupe, "in", p, start("c63-507")), open = sc.phases.find(ph => ph.name === "open")!; let was = 1; for (let t = open.start; t < open.end; t += 1 / 120) { sc.sample(t, s0); if (s0.hands.lOut < 0.999 && was >= 0.999) return s0.door; was = s0.hands.lOut; } return 1; };
+    become(155, 0);
+    const short = person;
+    become(195, 0);
+    const tall = person;
+    expect(short.arm!).toBeLessThan(tall.arm! - 0.08);
+    expect(letGo(short)).toBeLessThan(letGo(tall) - 0.05);
+    expect(letGo(tall)).toBeGreaterThan(0.6);
   });
 });

@@ -42,6 +42,7 @@ import { CrashCar, HIT, impactKind } from "../../world/traffic/crash";
 import type { Ground } from "../../engine/vehicle/tyres";
 import { TyreFx, type Heard } from "./TyreFx";
 import { LASTS, PadFeel, type Felt } from "./padFeel";
+import { AtTheWheel } from "./AtTheWheel";
 import { CarShadows } from "../../world/traffic/carShadows";
 import { GroundShade } from "../../world/traffic/groundShade";
 import { blurRim, settle, type StandAt } from "../../world/traffic/stance";
@@ -306,7 +307,12 @@ export class Drive {
   private readonly wheelShown = new WheelTurn();
   private get wheelTurn(): number { return this.wheelShown.at; }
   private readonly hands = new SteeringHands();
-  private look = 0;
+  /** what they do at the wheel besides steer (where they look, how they go with the car, a hand to the horn and the lever); the car's speed and heading a frame ago, and its accelerations from them, m/s² */
+  private readonly mind = new AtTheWheel(1, 0.5);
+  private went = { fwd: 0, yaw: 0, acc: 0, side: 0 };
+  /** the handbrake's own button held */
+  private levered = false;
+  private readonly posed: Driving = { wheel: 0, throttle: 0, brake: 0, look: 0 };
   /** the pedals as the driver's feet have them (eased), and the last input sent to the vehicle */
   private readonly feet = { throttle: 0, brake: 0 };
   private lastIn: DriverInput = { forward: 0, right: 0, brake: 0, handBrake: 1 };
@@ -601,6 +607,7 @@ export class Drive {
       steer: paused ? 0 : ctl.steer,
       handbrake: !paused && (input.keyHeld("Space") || input.padHeld("A")),
     };
+    this.levered = this.wish.handbrake;
     // (getting in or out: foot off, handbrake on, wheel straight)
     if (this.board) this.wish = { throttle: 0, brake: 0, steer: 0, handbrake: true };
     // (brought to a stop for them, the menu or the map open or getting out: once it's stopped the brake
@@ -1178,7 +1185,8 @@ export class Drive {
     this.safe.yaw = yawOf(c.rot);
     this.safe.set = true;
     this.wet = this.onSide = 0;
-    this.wheelShown.set(0); this.look = 0;
+    this.wheelShown.set(0);
+    this.mind.reset(1, 0.5); this.went.fwd = this.went.acc = this.went.side = 0; this.went.yaw = yawOf(c.rot);
     this.hands.reset(0);
     this.power = c.running ? 1 : 0;
     this.sinceStart = 0;
@@ -1194,15 +1202,19 @@ export class Drive {
   /** Where the player stands now, in the vehicle's frame (the timeline starts from it). */
   private startOf(c: Car): Start {
     const { player } = this.o, ch = player.character, l = this.toLocal(c, ch.root.position), yaw = yawOf(c.rot);
-    const feet = (["l", "r"] as const).map(s => {
+    const toes = this.driverBody?.c === ch ? this.driverBody.footYaws() : null;
+    // (a foot up on its toes, caught in a stride: from where it'd be flat, the ball where it is; Boarding.ts `Start.heel`)
+    const heel = toes ? this.driverBody!.footHeels() : undefined, flats = toes ? this.driverBody!.footFlats() : null;
+    const feet = (["l", "r"] as const).map((s, i) => {
       const f = ch.bone(`foot_${s}`);
-      return f ? (this.toLocal(c, f.getWorldPosition(V2)).toArray() as V3) : null;
+      return f ? (this.toLocal(c, heel && flats && heel[i]! > 0 ? flats[i]! : f.getWorldPosition(V2)).toArray() as V3) : null;
     });
-    const ground = THREE.MathUtils.clamp(l.y, -0.35, 0.35), toes = this.driverBody?.c === ch ? this.driverBody.footYaws() : null;
+    const ground = THREE.MathUtils.clamp(l.y, -0.35, 0.35), hips = toes ? ch.bone("pelvis") : undefined;
     const v = V.set(player.move.vx, 0, player.move.vz).applyAxisAngle(UPV, -yaw);
     return {
       at: [l.x, ground, l.z], yaw: player.move.heading - yaw, vel: [v.x, v.z],
       feet: feet[0] && feet[1] ? [feet[0], feet[1]] : undefined, footYaw: toes ? [toes[0] - yaw, toes[1] - yaw] : undefined,
+      heel, lift: toes ? this.driverBody!.footLifts() : undefined, hip: hips ? (this.toLocal(c, hips.getWorldPosition(V2)).toArray() as V3) : undefined,
     };
   }
 
@@ -1227,6 +1239,9 @@ export class Drive {
     this.readyBody();
     this.driverBody!.carry();
     const from = this.startOf(c), short = !this.roomAt(c);
+    // (as it stands, before it's woken: it comes up 4 cm onto its springs and down again, and whoever's getting in
+    // doesn't go up and down with it while their feet are on the ground)
+    this.driverBody!.restY = c.rig ? c.rig.root.position.y : null;
     this.takeBody(c, looked, short ? 0.9 : 0.5);
     if (!c.parts) return;
     // (taking it from its driver: the door opened, they're pulled out, then in; no room, they're out at once)
@@ -1363,7 +1378,7 @@ export class Drive {
       body.grabAt = npc && now.hands.rGrab > 0.001 ? npc.collar(this.grabPoint) : null;
       // (getting out: from wherever they had the wheel, back to its sides and off it)
       this.hands.bar = parts.cabin.style === "straddle";
-      if (b.script.way === "out") this.hands.home(dt); else this.hands.reset(this.wheelTurn);
+      if (b.script.way === "out") { this.hands.home(dt); body.restY = null; } else this.hands.reset(this.wheelTurn);
       body.hands = this.hands;
       body.pose(dt, rig, parts, this.sample, null);
       if (done) {
@@ -1377,11 +1392,27 @@ export class Drive {
     rig.door?.open(0);
     this.hands.bar = parts.cabin.style === "straddle";
     this.hands.update(this.wheelTurn, dt, fwd);
-    // the head turns a little into the corners (by the wheel's turn, more at speed)
-    const lookWant = THREE.MathUtils.clamp(this.wheelTurn / Math.max(1, rig.steering.lockAngle), -1, 1) * (0.25 + Math.min(0.2, Math.abs(fwd) * 0.02));
-    this.look += (lookWant - this.look) * (1 - Math.exp(-dt * 3));
-    const drive: Driving = { wheel: this.wheelTurn, hands: this.hands, throttle: this.feet.throttle, brake: this.feet.brake, look: this.look };
-    body.pose(dt, rig, parts, this.seated.script.sample(1, this.sample), drive);
+    // the head into the corners, to the mirrors, round over the shoulder backing up; the body going with the car
+    // (its accelerations from how its speed and heading changed, evened over a few frames); a hand to the horn and the handbrake
+    const mind = this.mind, went = this.went, yaw = yawOf(c.rot);
+    if (dt > 0) {
+      const e = 1 - Math.exp(-dt * 9), turned = Math.atan2(Math.sin(yaw - went.yaw), Math.cos(yaw - went.yaw));
+      went.acc += (THREE.MathUtils.clamp((fwd - went.fwd) / dt, -12, 12) - went.acc) * e;
+      went.side += (THREE.MathUtils.clamp(fwd * turned / dt, -9, 9) - went.side) * e;
+    }
+    went.fwd = fwd; went.yaw = yaw;
+    const lamps = this.stalk.lamps;
+    mind.update(dt, {
+      steer: THREE.MathUtils.clamp(this.wheelTurn / Math.max(1, rig.steering.lockAngle), -1, 1), speed: Math.abs(fwd), reverse: fwd < -0.3 && !!live && live.engine.gear < 0,
+      accel: went.acc, side: went.side, indicator: lamps === 1 ? 1 : lamps === -1 ? -1 : 0, horn: this.horning, flash: this.beam, lever: this.levered,
+    });
+    const drive = this.posed;
+    drive.wheel = this.wheelTurn; drive.hands = this.hands; drive.throttle = this.feet.throttle; drive.brake = this.feet.brake;
+    drive.look = mind.look; drive.nod = mind.nod; drive.horn = mind.horn; drive.shift = mind.shift; drive.flash = mind.flash;
+    const now = this.seated.script.sample(1, this.sample);
+    now.tilt.set(mind.leanX, mind.leanY);
+    now.twist = mind.twist;
+    body.pose(dt, rig, parts, now, drive);
   }
 
   /** A point in a vehicle's own frame, in the world (as it's drawn now). */

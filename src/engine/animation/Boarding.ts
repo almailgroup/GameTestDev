@@ -33,6 +33,17 @@ export type BoardStyle = "door" | "step" | "climb" | "straddle";
 export type BoardWay = "in" | "out";
 export type V3 = [number, number, number];
 
+/**
+ * A seat other than the driver's: the hip point of whoever's in it and the floor their feet rest on
+ * (as `Cabin.hip` and `feet`), which row it's in (0 beside the driver, 1 behind, 2 the third row) and
+ * which side (1 the driver's, −1 the other, 0 the middle), and the roof over it, m. `back`: how far
+ * along the car (z) the front of its back is at the middle of somebody's back and at their head
+ * (`BACK_AT` over the hip), to sit against and not in.
+ */
+export interface Seat { hip: V3; feet: V3; row: number; side: number; roof: number; back?: [number, number] }
+/** how high over a seat's hip point its back is measured: the middle of the back, the head, m */
+export const BACK_AT = [0.22, 0.56] as const;
+
 /** where the parts of the vehicle that matter for getting in are (its own frame) */
 export interface Cabin {
   style: BoardStyle;
@@ -55,6 +66,8 @@ export interface Cabin {
   over?: { x0: number; dx: number; y: number[] };
   /** the footrests' half spread either side of `feet` (quad), m */
   rests?: number;
+  /** the seats it has besides the driver's, front to back (world/traffic/cabinSeats.ts: measured on its model); none known: nobody else rides in it */
+  seats?: Seat[];
   /** a car whose door doesn't open (`step`): its outside handle */
   handle?: V3;
   door?: {
@@ -86,6 +99,10 @@ export interface Person {
   /** the leg from the hip's joint to the ankle, straight, and the top of the head over the hips (from the hips' height, if not given) */
   leg?: number;
   head?: number;
+  /** the arm from the shoulder to the wrist, straight (from their height, if not given) */
+  arm?: number;
+  /** how much longer than most they take over getting in and out (1: as most do; a heavy body, more) */
+  pace?: number;
 }
 
 export interface BoardPhase { name: string; start: number; end: number }
@@ -104,6 +121,8 @@ export interface BoardSample {
   /** the way each foot points (as `yaw`: the body's way when it was put down), and how far its heel is up off the ground stepping, radians */
   footYaw: [number, number];
   heel: [number, number];
+  /** how far each foot's up on its toes about the ball of it (the ball where the foot's put, the heel up off the ground), radians: a foot caught pushing off */
+  tip: [number, number];
   /** how much the feet rest on the floor or a pedal seated (toes up), 0 … 1: both of them, and each */
   seatedFeet: number;
   rest: [number, number];
@@ -198,10 +217,26 @@ const Q3 = [0, 0, 0];
 /** up from 0 to 1 and back, smoothly, as u goes from 0 to 1 */
 const bump = (u: number) => u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2;
 
+/** how high a foot's lifted stepping on the flat from one place to another: a long step this high (m), a short one less */
+const STEP_LIFT = 0.085;
+const stepLift = (from: V3, to: V3) => 0.035 + (STEP_LIFT - 0.035) * Math.min(1, Math.hypot(to[0] - from[0], to[2] - from[2]) / 0.4);
+
 /** a foot's moves: where it starts (and the way it points: null, as the body does), then steps (lifted in an arc, over `peak` if given) */
 class FootTrack {
-  readonly steps: { t0: number; t1: number; to: V3; yaw: number | null; peak?: number; path?: Track }[] = [];
+  readonly steps: { t0: number; t1: number; to: V3; yaw: number | null; peak?: number; path?: Track; air?: boolean }[] = [];
+  /**
+   * how far its heel's up at the start (caught in a stride), radians: it comes down as the foot takes its
+   * first step. (Up, + : about the ball of the foot, and `start` is where the ankle would be with the foot flat
+   * and the ball where it is; down, the toes up: about the ankle, where it is.)
+   */
+  startHeel = 0;
   constructor(readonly start: V3, readonly startYaw: number | null = null) {}
+
+  /** A foot caught in the air comes down: on from where it is, at the pace it had, to `to`. */
+  land(t0: number, t1: number, to: V3, yaw: number | null = null): this {
+    this.steps.push({ t0, t1, to: [...to] as V3, yaw, air: true });
+    return this;
+  }
 
   step(t0: number, t1: number, to: V3, peak?: number, yaw: number | null = null): this {
     this.steps.push({ t0, t1, to: [...to] as V3, yaw, peak });
@@ -222,19 +257,25 @@ class FootTrack {
   }
 
   /** the way it points at `t` (`body`: the way the body does) and how far its heel's up */
-  turn(t: number, body: number): { yaw: number; heel: number } {
-    let from = this.startYaw;
+  turn(t: number, body: number): { yaw: number; heel: number; tip: number } {
+    let from = this.startYaw, was: V3 = this.start;
+    // (as it was in its stride, and flat by degrees from when it goes on: flat at once, the toes went 15 cm in a frame)
+    const kept = this.startHeel ? this.startHeel * (1 - ease(Math.max(0, t - (this.steps[0]?.t0 ?? 0)) / HEEL_DOWN)) : 0, tip = Math.max(0, kept), toes = Math.min(0, kept);
     for (const s of this.steps) {
       if (t < s.t0) break;
       if (t < s.t1) {
         const u = (t - s.t0) / Math.max(1e-6, s.t1 - s.t0);
         const a = from ?? body, b = s.yaw ?? body;
-        // (the heel up as it leaves the ground, the toes up a touch as it comes down)
-        return { yaw: a + (b - a) * ease((u - 0.1) / 0.8), heel: 0.5 * bump(u / 0.55) - 0.16 * bump((u - 0.6) / 0.4) };
+        if (s.air) return { yaw: a + (b - a) * ease(u), heel: toes - 0.12 * bump((u - 0.5) / 0.5) * (1 - Math.min(1, -toes / 0.12)), tip };
+        // (the heel up as it leaves the ground, the toes up a touch as it comes down; a short step on the flat is
+        // lifted less (`at`), and its heel comes up less with it: the toes were dipped into the ground by one that didn't)
+        const k = s.path || s.peak !== undefined ? 1 : stepLift(was, s.to) / STEP_LIFT;
+        return { yaw: a + (b - a) * ease((u - 0.1) / 0.8), heel: toes + Math.max(0, 0.5 * bump(u / 0.55) * k - tip) - 0.16 * bump((u - 0.6) / 0.4) * k, tip };
       }
       from = s.yaw;
+      was = s.to;
     }
-    return { yaw: from ?? body, heel: 0 };
+    return { yaw: from ?? body, heel: toes, tip };
   }
 
   at(t: number, out: THREE.Vector3): THREE.Vector3 {
@@ -244,6 +285,11 @@ class FootTrack {
       if (t < s.t1) {
         const u = (t - s.t0) / Math.max(1e-6, s.t1 - s.t0);
         if (s.path) { s.path.at(u, Q3); return out.set(Q3[0]!, Q3[1]!, Q3[2]!); }
+        if (s.air) {
+          // (already going: across at the pace of a stride, slowing as it comes down; down gently at first)
+          const across = 1 - (1 - u) * (1 - u), down = u * u * (3 - 2 * u);
+          return out.set(from[0] + (s.to[0] - from[0]) * across, from[1] + (s.to[1] - from[1]) * down, from[2] + (s.to[2] - from[2]) * across);
+        }
         if (s.peak !== undefined) {
           // over something (a sill, a seat): up as it goes across, over it at the top, then down
           const top = Math.max(s.peak, from[1] + 0.04, s.to[1] + 0.04);
@@ -252,8 +298,7 @@ class FootTrack {
           return out.set(from[0] + (s.to[0] - from[0]) * across, y, from[2] + (s.to[2] - from[2]) * across);
         }
         // a step: lifted a little in an arc, across, down (a short one lifted less)
-        const across = ease((u - 0.05) / 0.9), far = Math.hypot(s.to[0] - from[0], s.to[2] - from[2]);
-        const lift = 0.035 + 0.05 * Math.min(1, far / 0.4);
+        const across = ease((u - 0.05) / 0.9), lift = stepLift(from, s.to);
         return out.set(from[0] + (s.to[0] - from[0]) * across, from[1] + (s.to[1] - from[1]) * ease(u) + lift * bump(u), from[2] + (s.to[2] - from[2]) * across);
       }
       from = s.to;
@@ -261,6 +306,9 @@ class FootTrack {
     return out.set(from[0], from[1], from[2]);
   }
 }
+
+/** how long a heel that was up in a stride takes to come down, s */
+const HEEL_DOWN = 0.26;
 
 /** A whole getting-in or getting-out, ready to play: `sample` it at any time from 0 to `total`. */
 export interface BoardScript {
@@ -280,7 +328,7 @@ export interface BoardScript {
 export function newSample(): BoardSample {
   return {
     phase: "", body: new THREE.Vector3(), yaw: 0, hip: new THREE.Vector3(), hipW: 0,
-    foot: [new THREE.Vector3(), new THREE.Vector3()], footYaw: [0, 0], heel: [0, 0], seatedFeet: 0, rest: [0, 0],
+    foot: [new THREE.Vector3(), new THREE.Vector3()], footYaw: [0, 0], heel: [0, 0], tip: [0, 0], seatedFeet: 0, rest: [0, 0],
     tilt: new THREE.Vector2(), twist: 0, door: 0,
     hands: { lOut: 0, lIn: 0, lWheel: 0, rOut: 0, rWheel: 0, rNear: 0, rGrab: 0, rStart: 0 }, duck: 0, sit: 0,
   };
@@ -317,6 +365,7 @@ function script(way: BoardWay, style: BoardStyle, phases: BoardPhase[], tr: Trac
         f.at(time, s.foot[i]);
         s.footYaw[i] = q.yaw;
         s.heel[i] = q.heel;
+        s.tip[i] = q.tip;
         s.rest[i] = tr.rest[i].at(time, tmp)[0]!;
       }
       s.seatedFeet = Math.min(s.rest[0], s.rest[1]);
@@ -404,6 +453,11 @@ function railOf(cabin: Cabin): number {
 /** a person's leg, straight, from the hip's joint to the ankle; and how far the top of their head is over their hips */
 const legOf = (p: Person) => p.leg ?? (p.pelvis - p.ankle) * 1.01;
 const headOf = (p: Person) => p.head ?? p.pelvis * 0.83;
+/** their arm, shoulder to wrist; and that against the arm these timelines were laid out for (someone 1.8 m: 0.56 m) */
+const armOf = (p: Person) => p.arm ?? p.pelvis * 0.57;
+const reachOf = (p: Person) => armOf(p) / 0.56;
+/** how much less far open a door's held from the seat by an arm shorter than that (1: as far as anybody) */
+const shortArm = (p: Person) => THREE.MathUtils.clamp(1 - 1.3 * (1 - reachOf(p)), 0.7, 1);
 
 /** how far they bend down (m) to a handle lower than a hand comes to without: a saloon's */
 const stoop = (cabin: Cabin, ground: number) => THREE.MathUtils.clamp(1.05 - (cabin.door!.handleOut[1] - ground), 0, 0.4);
@@ -531,7 +585,14 @@ function standHip(p: Person, x: number, z: number): V3 {
 // ---- the timelines -------------------------------------------------------------------------------
 
 /** where someone starts from (getting in): the ground under them, facing, each ankle and the way each foot points (as `yaw`), and how fast they're still going (m/s along x and z) */
-export interface Start { at: V3; yaw: number; feet?: [V3, V3]; footYaw?: [number, number]; vel?: [number, number] }
+export interface Start {
+  at: V3; yaw: number; feet?: [V3, V3]; footYaw?: [number, number]; vel?: [number, number];
+  /** how far each foot's heel is up as it starts (caught in the middle of a stride), radians; and how far its ball's off the ground, m */
+  heel?: [number, number];
+  lift?: [number, number];
+  /** where the hips are as it starts (lower in the middle of a stride than standing: the legs reach from there) */
+  hip?: V3;
+}
 
 /**
  * The timeline for getting in (`way` "in", starting from `from`) or out of the vehicle whose parts
@@ -541,8 +602,10 @@ export interface Start { at: V3; yaw: number; feet?: [V3, V3]; footYaw?: [number
  */
 export function boardingScript(cabin: Cabin, way: BoardWay, p: Person, from?: Start, short = false, ground = 0): BoardScript {
   if (short) return shortScript(cabin, way, p, from);
-  if (cabin.style === "door" && cabin.door) return way === "in" ? doorIn(cabin, p, from!) : doorOut(cabin, p, ground);
-  if (cabin.style === "step") return way === "in" ? stepIn(cabin, p, from!) : stepOut(cabin, p, ground);
+  // (a heavy body takes that bit longer over it: the same moves, slower)
+  const pace = THREE.MathUtils.clamp(p.pace ?? 1, 1, 1.3), paced = (sc: BoardScript) => pace > 1.001 ? stretch(sc, pace) : sc;
+  if (cabin.style === "door" && cabin.door) return paced(way === "in" ? doorIn(cabin, p, from!) : doorOut(cabin, p, ground));
+  if (cabin.style === "step") return paced(way === "in" ? stepIn(cabin, p, from!) : stepOut(cabin, p, ground));
   if (cabin.style === "straddle") return stretch(way === "in" ? straddleIn(cabin, p, from!) : straddleOut(cabin, p), OVER_PACE);
   return stretch(way === "in" ? climbIn(cabin, p, from!) : climbOut(cabin, p), OVER_PACE);
 }
@@ -553,7 +616,10 @@ const OVER_PACE = 1.3;
 /** the same script played `k` times slower */
 function stretch(sc: BoardScript, k: number): BoardScript {
   const phases = sc.phases.map(ph => ({ name: ph.name, start: ph.start * k, end: ph.end * k }));
-  return { ...sc, total: sc.total * k, phases, sample: (t, out) => { const s = sc.sample(t / k, out); if (t >= sc.total * k) s.phase = "done"; return s; } };
+  return {
+    ...sc, total: sc.total * k, phases, pull: sc.pull && { at: sc.pull.at * k, dur: sc.pull.dur * k }, start: sc.start === undefined ? undefined : sc.start * k,
+    sample: (t, out) => { const s = sc.sample(t / k, out); if (t >= sc.total * k) s.phase = "done"; return s; },
+  };
 }
 
 function tracks(body: V3 | null, yaw: number, hip: V3, feet: [V3, V3], footYaw: [number, number] | null = null, ground = 0): Tracks {
@@ -638,14 +704,24 @@ function settle(tr: Tracks, p: Person, from: Start, at: [number, number], yaw: n
   const goal = [plant(p, ...at, yaw, 1, g), plant(p, ...at, yaw, -1, g)];
   const off = tr.feet.map((f, i) => Math.hypot(f.start[0] - goal[i]![0], f.start[2] - goal[i]![2]) + 0.35 * Math.abs((f.startYaw ?? y0) - yaw));
   const rounds = Math.abs(dy) > 2 || far > 0.8 ? 2 : 1;
-  const first = Math.abs(dy) > 0.3 ? (dy > 0 ? 0 : 1) : off[0]! > off[1]! ? 0 : 1;
-  let t = 0.02, end = 0;
+  // (a foot caught in the middle of a stride goes on first, and at once: in the air, it comes down; pushing
+  // off, its heel up, it takes its step. Left where it was while the other took one, it hung there a third of
+  // a second and then whipped through)
+  const up = from.lift ?? [0, 0], air = Math.max(up[0], up[1]) > 0.045 ? (up[0] > up[1] ? 0 : 1) : -1;
+  const heel = from.heel ?? [0, 0], off0 = air >= 0 ? air : Math.max(heel[0], heel[1]) > 0.3 ? (heel[0] > heel[1] ? 0 : 1) : -1;
+  const first = off0 >= 0 ? off0 : Math.abs(dy) > 0.3 ? (dy > 0 ? 0 : 1) : off[0]! > off[1]! ? 0 : 1;
+  let t = off0 >= 0 ? 0 : 0.02, end = 0;
   for (let r = 1; r <= rounds; r++) for (const i of [first, 1 - first]) {
-    if (rounds === 1 && off[i]! < 0.1) continue;
+    const flying = r === 1 && i === air;
+    if (rounds === 1 && off[i]! < 0.1 && !flying && !(r === 1 && i === off0 && off[i]! > 0.03)) continue;
     const u = r / rounds, x = from.at[0] + (at[0] - from.at[0]) * u, z = from.at[2] + (at[1] - from.at[2]) * u, w = y0 + dy * u;
-    tr.feet[i as 0 | 1].step(t, t + 0.28, r === rounds ? goal[i]! : plant(p, x, z, w, i ? -1 : 1, g), undefined, w);
-    end = t + 0.28;
-    t += 0.22;
+    const to = r === rounds ? goal[i]! : plant(p, x, z, w, i ? -1 : 1, g);
+    // (the one left behind in a stride has most of a metre to come: in the time of a short step, 7 m/s)
+    const foot = tr.feet[i as 0 | 1], takes = flying ? 0.24 : r === 1 && (i === off0 || heel[i]! > 0.3) ? THREE.MathUtils.clamp(0.14 + 0.27 * Math.hypot(to[0] - foot.start[0], to[2] - foot.start[2]), 0.28, 0.4) : 0.28;
+    if (flying) foot.land(t, t + takes, to, w); else foot.step(t, t + takes, to, undefined, w);
+    end = t + takes;
+    // (the one behind, pushing off, goes as the one in the air comes down: as in a stride)
+    t += flying ? (heel[1 - i]! > 0.3 ? 0.1 : 0.18) : 0.22;
   }
   const T = Math.max(0.16, end);
   tr.hip.v0 = from.vel ? [from.vel[0], 0, from.vel[1]] : null;
@@ -658,11 +734,38 @@ function settle(tr: Tracks, p: Person, from: Start, at: [number, number], yaw: n
 /** the tracks for getting into a car, from where someone's standing */
 function standing(p: Person, from: Start, yaw: number): Tracks {
   const y0 = unwrap(from.yaw, yaw), g = from.at[1], fy = from.footYaw;
-  return tracks(null, y0, [from.at[0], g + p.pelvis, from.at[2]], startFeet(p, from), fy ? [unwrap(fy[0], y0), unwrap(fy[1], y0)] : [y0, y0], g);
+  const tr = heels(tracks(null, y0, from.hip ?? [from.at[0], g + p.pelvis, from.at[2]], startFeet(p, from), fy ? [unwrap(fy[0], y0), unwrap(fy[1], y0)] : [y0, y0], g), from);
+  // (the hips from where they are, not from standing height over the feet: they came up 4 cm in a frame,
+  // and both feet with them, up onto their toes, their legs too short for the stride they were caught in)
+  if (from.hip) tr.hipW.keys[0]!.v[0] = 1;
+  return tr;
+}
+
+/** (each foot as far up on its toes as it starts) */
+function heels(tr: Tracks, from: Start): Tracks {
+  if (from.heel) tr.feet.forEach((f, i) => { f.startHeel = THREE.MathUtils.clamp(from.heel![i]!, -0.5, 1.2); });
+  return tr;
 }
 
 /** s after they're at the handle that the door, pulled well open, is let go of to swing on */
 const LET_GO = 0.74;
+
+/**
+ * How far open (0 … 1) the door's pulled before it's let go of, by someone whose hips are over `at`
+ * at height `hipY` by then: as far as most pull it, or less, to where the handle's no further from
+ * their shoulder than the arm goes with the body leant after it.
+ */
+function pulledTo(cabin: Cabin, p: Person, at: readonly [number, number], hipY: number): number {
+  const d = cabin.door!, h = new THREE.Vector3(), k = reachOf(p), sy = hipY + headOf(p) * 0.6;
+  // (the arm, the hand's own length, and what leaning and the shoulder give: 0.56 + 0.3 for someone 1.8 m)
+  const most = 0.86 * k;
+  let f = 0.62;
+  for (; f > 0.4; f -= 0.02) {
+    doorPoint(d, d.handleOut, f, h);
+    if (Math.hypot(h.x - at[0], h.z - at[1], (h.y - sy) * 0.7) <= most) break;
+  }
+  return f;
+}
 
 /**
  * In by the door. `pull`: someone's in the seat, to be got out first (taking their car): that long a
@@ -696,7 +799,8 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
   const off = pull > 0 ? U + 0.96 : leaves(tr, p, tr.feet[1].end, -1, U + 0.8, U + 0.97);
   tr.feet[1].swing(off, U + 1.66, firstFoot(cabin, p), -0.35, [0.36, [side + 0.24, Math.min(over - 0.1, g + 0.36), hip[2] - 0.04]], [0.58, [side + 0.07, over, hip[2] + 0.2]], [0.7, [side - 0.1, over, hip[2] + 0.3]])
     .step(U + 2.3, U + 2.6, seatR, undefined, 0);
-  const lift = leaves(tr, p, footL, 1, U + 1.5, U + 1.98);
+  // (up into a tall cab a short leg's left the ground before the hips are over the sill: looked for from as they start in)
+  const lift = leaves(tr, p, footL, 1, U + 1.34, U + 1.98);
   tr.feet[0].swing(lift, lift + 0.58, seatL, LEFT_OUT, [0.44, [side + 0.07, over, hip[2] + 0.32]], [0.58, [side - 0.1, over, hip[2] + 0.44]]);
   tr.rest[1].add(U + 1.5, 0).add(U + 1.72, 0.25).add(U + 2.3, 0.25).add(U + 2.6, 1);
   tr.rest[0].add(lift + 0.34, 0).add(lift + 0.62, 1);
@@ -710,15 +814,20 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
   tr.sit.add(U + 1.62, 0).add(U + 2.24, 1);
   // the door: out on the handle, all the way; the hand round to its inside as they step in, drawing it
   // after them as they sit (as far as they'll reach from the seat), and shut once the left leg's in
-  const drawn = Math.min(0.72, cabin.door!.reach ?? 0.7);
+  const drawn = Math.min(0.72, cabin.door!.reach ?? 0.7) * shortArm(p);
   if (held) tr.lOut.add(T - 0.16, 0).add(T + 0.22, 1).add(T + 1.12, 1).add(T + 1.42, 0);
   else tr.lOut.add(T - 0.16, 0).add(T + 0.22, 1).add(T + LET_GO, 1).add(T + LET_GO + 0.34, 0);
   // (a low one's a saloon's, lighter: open that bit sooner, the arm stretched down to it no longer than it need be)
   tr.door.add(T + 0.27, 0, true);
   // (pulled as far as the arm takes it easily, then let go of: it swings on to its stop by itself)
-  if (!held) tr.door.add(T + LET_GO, 0.62);
+  // (a short arm lets go sooner: at where the handle's as far from them as it reaches)
+  if (!held) tr.door.add(T + LET_GO, pulledTo(cabin, p, s.back, P - 0.04 - sink));
   tr.door.add(T + 1.1 - (held ? low * 0.15 : -0.06), 1, true).add(U + 1.6, 1, true).add(U + 2.13, drawn).add(U + 2.54, drawn * 0.7).add(U + 2.94, 0, true);
-  tr.lIn.add(U + 1.26, 0).add(U + 1.6, 1).add(U + 2.96, 1).add(U + 3.12, 0);
+  // (a short arm brings it with them from the first: going in, they're out of reach of it sooner)
+  if (reachOf(p) < 0.97) tr.door.add(U + 1.82, 1 - (1 - drawn) * Math.min(0.7, 0.3 + 2.2 * (1 - reachOf(p))));
+  // (and from it to the wheel in one move, the one hold let go as the other's taken: let go first, the body that
+  // had leant after the door fell back against the seat and was pulled forward again, the head a hand's length there and back)
+  tr.lIn.add(U + 1.26, 0).add(U + 1.6, 1).add(U + 2.96, 1).add(U + 3.32, 0);
   // the right hand to the wheel's near side to come in by, on to its own side once sat
   tr.rNear.add(U + 1.2, 0).add(U + 1.56, 1).add(U + 1.98, 1).add(U + 2.3, 0);
   tr.rWheel.add(U + 1.98, 0).add(U + 2.3, 1);
@@ -727,7 +836,7 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
     tr.rWheel.add(U + 2.46, 1).add(U + 2.82, 0).add(U + 2.94, 0).add(U + 3.28, 1);
     tr.rStart.add(U + 2.46, 0).add(U + 2.82, 1).add(U + 2.94, 1).add(U + 3.28, 0);
   }
-  tr.lWheel.add(U + 2.98, 0).add(U + 3.32, 1);
+  tr.lWheel.add(U + 2.96, 0).add(U + 3.32, 1);
   const phases = [
     { name: "reach", start: 0, end: T + 0.27 }, { name: "open", start: T + 0.27, end: T + 1.1 }, { name: "step", start: U + 1.1, end: U + 1.6 },
     { name: "sit", start: U + 1.6, end: U + 2.34 }, { name: "close", start: U + 2.34, end: U + 2.96 }, { name: "grip", start: U + 2.96, end: U + 3.34 },
@@ -775,7 +884,7 @@ function doorOut(cabin: Cabin, p: Person, g: number): BoardScript {
   // open it from inside: a push, and it swings on
   tr.lWheel.add(0, 1).add(0.28, 0);
   tr.lIn.add(0.06, 0).add(0.4, 1).add(0.86, 1).add(1.12, 0);
-  tr.door.add(0.42, 0, true).add(0.86, THREE.MathUtils.clamp((cabin.door!.reach ?? 0.7) - 0.14, 0.51, 0.6)).add(1.28, 1, true);
+  tr.door.add(0.42, 0, true).add(0.86, THREE.MathUtils.clamp((cabin.door!.reach ?? 0.7) - 0.14, 0.51, 0.6) * shortArm(p)).add(1.28, 1, true);
   // round to the opening (the right hand on the wheel to turn by), out over the left foot, up; then
   // round to the door, and back out of its way as it comes
   tr.yaw.add(0.55, 0, true).add(1.05, 0.5).add(1.45, 0.72).add(1.9, 0.5).add(2.6 + K, -0.45).add(3.15 + K, yawEnd, true);
@@ -787,7 +896,7 @@ function doorOut(cabin: Cabin, p: Person, g: number): BoardScript {
   const down = lands(tr, p, footL, 1, 1.44);
   tr.feet[0].swing(down - 0.6, down, footL, 0.5, [0.36, [side - 0.1, over, hip[2] + 0.46]], [0.52, [side + 0.07, over, hip[2] + 0.38]]).step(2.36 + K * 0.5, 2.68 + K * 0.8, plant(p, s.back[0], s.back[1] + 0.02, -0.5, 1, g), undefined, -0.5).step(2.86 + K, 3.14 + K, plant(p, ...s.open, yawEnd, 1, g), undefined, yawEnd);
   tr.feet[1].step(0.96, 1.26, [hip[0] + 0.06, cabin.feet[1] + p.ankle + 0.02, hip[2] + (cabin.feet[2] - hip[2]) * 0.66], undefined, 0.3)
-    .swing(1.46, 2.04, footR, 0, [0.34, [side - 0.1, over, hip[2] + 0.34]], [0.48, [side + 0.07, over, hip[2] + 0.26]], [0.72, [side + 0.3, Math.min(over - 0.1, g + 0.34), hip[2] + 0.02]]).step(2.12 + K * 0.4, 2.46 + K * 0.6, plant(p, s.back[0], s.back[1] - 0.02, -0.35, -1, g), undefined, -0.4).step(3.08 + K, 3.36 + K, plant(p, ...s.open, yawEnd, -1, g), undefined, yawEnd);
+    .swing(1.46, 2.04, footR, 0, [0.34, [side - 0.1, over, hip[2] + 0.34]], [0.48, [side + 0.07, over, hip[2] + 0.26]], [0.72, [side + 0.3, Math.min(over - 0.1, Math.max(g + 0.34, over - 0.22)), hip[2] + 0.02]]).step(2.12 + K * 0.4, 2.46 + K * 0.6, plant(p, s.back[0], s.back[1] - 0.02, -0.35, -1, g), undefined, -0.4).step(3.08 + K, 3.36 + K, plant(p, ...s.open, yawEnd, -1, g), undefined, yawEnd);
   tr.rest[0].add(0.8, 1).add(1.1, 0);
   tr.rest[1].add(0.92, 1).add(1.24, 0.25).add(1.58, 0.25).add(1.8, 0);
   const b = bow(cabin, p, mid);
@@ -856,7 +965,7 @@ function climbIn(cabin: Cabin, p: Person, from: Start): BoardScript {
   const hip = cabin.hip, side = cabin.side;
   const entry: [number, number] = [side + 0.32, hip[2] + 0.1], yawEntry = -0.55;
   const yaw0 = unwrap(from.yaw, yawEntry);
-  const tr = tracks(from.at, yaw0, standHip(p, from.at[0], from.at[2]), startFeet(p, from));
+  const tr = heels(tracks(from.at, yaw0, standHip(p, from.at[0], from.at[2]), startFeet(p, from)), from);
   const [seatL, seatR] = seatedFeet(cabin, p);
   const over = cabin.sill + p.ankle + 0.06;
   tr.body!.add(0.45, entry, true);
@@ -900,7 +1009,7 @@ function straddleIn(cabin: Cabin, p: Person, from: Start): BoardScript {
   const hip = cabin.hip, side = cabin.side;
   const mount: [number, number] = [side + 0.3, hip[2] + 0.05], yawMount = -0.18;
   const yaw0 = unwrap(from.yaw, yawMount);
-  const tr = tracks(from.at, yaw0, standHip(p, from.at[0], from.at[2]), startFeet(p, from));
+  const tr = heels(tracks(from.at, yaw0, standHip(p, from.at[0], from.at[2]), startFeet(p, from)), from);
   const [restL, restR] = seatedFeet(cabin, p);
   tr.body!.add(0.42, mount, true);
   tr.yaw.add(0.42, yawMount, true).add(1.2, 0);
