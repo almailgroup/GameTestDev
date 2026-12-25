@@ -350,7 +350,10 @@ export class Crop {
       for (let k = 0; k < 3; k++) { const e = edgeOf(v[k]!, v[(k + 1) % 3]!); if (!beside.has(e)) beside.set(e, []); beside.get(e)!.push(t); }
     }
     const patch = new Int32Array(many).fill(-1), taken = new Uint8Array(to.n);
-    for (let s = 0; s < many; s++) {
+    // (from all over, not row by row, and long: where two meet end to end there's a step, and a row of steps is a line across a head)
+    const order = Array.from({ length: many }, (_, t) => t);
+    for (let t = many - 1; t > 0; t--) { const o = Math.floor(r() * (t + 1)), was = order[t]!; order[t] = order[o]!; order[o] = was; }
+    for (const s of order) {
       if (patch[s] !== -1) continue;
       const f = way[s]!, n = face[s]!, c = mid[s]!, across = unit(cross(n, f)), mine = new Map<number, number>(), all = [s];
       patch[s] = s;
@@ -361,8 +364,7 @@ export class Crop {
           for (const o of beside.get(edgeOf(a, b))!) {
             if (patch[o] !== -1 || dot(way[o]!, f) < 0.95 || dot(face[o]!, n) < 0.8) continue;
             const d: V3 = [mid[o]![0] - c[0], mid[o]![1] - c[1], mid[o]![2] - c[2]];
-            // (ragged at its ends, or a row of them ending together is a line across a head)
-            if (Math.abs(dot(d, across)) < 0.016 && Math.abs(dot(d, f)) < 0.02 + 0.045 * r()) { patch[o] = s; all.push(o); }
+            if (Math.abs(dot(d, across)) < 0.016 && Math.abs(dot(d, f)) < 0.04 + 0.08 * r()) { patch[o] = s; all.push(o); }
           }
         }
       }
@@ -557,7 +559,7 @@ export function grow(kit: PeopleKit, f: Figure, skin: Piece, at: Float32Array, w
   const bones = kit.header.bones, head = new Head(skin, at, worn, [bones.indexOf("neck_01"), bones.indexOf("neck_02")], bones.map((b, i) => (b.startsWith("spine") ? i : -1)).filter(i => i >= 0));
   const to = new Mesh(), seed = seedOf(f), parts: [number, number, number] = [0, 0, 0], crops: (Crop | null)[] = [null, null];
   // (a head and a beard both: a little less of each)
-  if (has.scalp && has.beard && fine.layers.length > 1) fine = { ...fine, gap: fine.gap * 1.36, wide: fine.wide * 1.2, mass: fine.mass * 1.1, strays: fine.strays * 0.75 };
+  if (has.scalp && has.beard && fine.layers.length > 1) fine = { ...fine, gap: fine.gap * (fine.strays ? 1.28 : 1.36), wide: fine.wide * 1.2, mass: fine.mass * 1.1, strays: fine.strays * 0.75 };
   for (const k of [0, 1]) {
     const name = k ? has.beard : has.scalp, style: Style | undefined = name ? (k ? BEARDS : SCALPS)[name] : undefined, slot = k ? 14 : 2;
     if (!style) continue;

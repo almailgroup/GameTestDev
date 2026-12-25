@@ -92,6 +92,8 @@ const fullBeard = (by: number, more: Partial<Style> = {}): Style => ({
 /** how much a place is the forehead's hairline, 0 … 1, not a side's */
 const front = (p: V3): number => ease(0.035, 0.065, p[2]) * ease(1.665, 1.69, p[1]);
 
+const nape = (p: V3): number => ease(-0.01, -0.04, p[2]) * ease(1.67, 1.64, p[1]);
+
 /** the parting's place across the head, m to their left */
 const PART = 0.034;
 
@@ -123,8 +125,8 @@ const sidePart = (high: number, more: Partial<Style> = {}): Style => ({
   strays: 0.026, nap: 0.0048,
   coarse: 1, mass: 0.8,
   // (off the forehead it lies back close to the head for its first centimetres; over the ears and down the nape it's faded out to stubble)
-  rim: p => { const f = front(p); return [mix(0.2, 0.42, f), mix(0.011, 0.007, f)]; },
-  taper: p => { const f = front(p); return [mix(0.25, 0.1, f), mix(0.014, 0.036, f)]; },
+  rim: p => { const f = front(p), n = nape(p); return [mix(mix(0.2, 0.05, n), 0.42, f), mix(mix(0.011, 0.024, n), 0.007, f)]; },
+  taper: p => { const f = front(p); return [mix(0.25, 0.1, f), mix(mix(0.014, 0.024, nape(p)), 0.036, f)]; },
   bunch: 55, loose: 0.26, stiff: 30, up: 1.2, past: 0.0035, over: p => mix(0.002, 0.006, ease(1.61, 1.64, p[1])),
   twist: 0.8, tip: 0.5, side: 0.36, end: 0.2, own: 0.3, ...more,
 });
