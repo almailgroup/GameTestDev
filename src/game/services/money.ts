@@ -24,6 +24,8 @@ export class Money {
 
   constructor(readonly bank: Bank, private readonly save: ServiceSave, private readonly notices: Notices) {
     this.refs = save.part({ name: "money", fresh: () => ({ next: 1 }), mend: raw => ({ next: num(obj(raw).next, 1, 1) }) });
+    // (the other half of the save lost, and the bank's not: no reference it has seen is given out again)
+    for (const t of bank.state.txns) { const n = Number(t.ref?.split(":")[1]); if (n >= this.refs.next) this.refs.next = n + 1; }
   }
 
   /** fils in the current account, and in savings */

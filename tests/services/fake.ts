@@ -106,6 +106,8 @@ export class FakeWorld implements ServicesWorld {
   gather(key: string, at: Spot | null, o?: { people: number }): void { if (at) this.gathered.set(key, o?.people ?? 0); else this.gathered.delete(key); }
   prompt(key: string, o: { text: Text; at: () => Spot; r: number; act: () => void } | null): void { if (o) this.prompts.set(key, o); else this.prompts.delete(key); }
   cameraAhead(): { limit: number; metres: number; key: string } | null { return this.camera; }
+  radio: { file: string; at: number; volume: number; through: string } | null = null;
+  music(o: { file: string; at: number; volume: number; through: "hand" | "car" } | null): void { this.radio = o; }
   sound(name: string): void { this.sounds.push(name); }
   desert(): boolean { return !this.streets; }
 

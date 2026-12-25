@@ -134,7 +134,6 @@ export class Jobs extends Service {
     const find = luckOf("find", j.id) < 0.28 ? pickOf(FINDS, "f", j.id) : null;
     if (find) this.stuff.add(find);
     notices.post({ app: "jobs", title: so.done, text: find ? join(kd(j.fils), T(" and ", " و"), STUFF[find]) : kd(j.fils) });
-    world.sound("paid");
     world.mark(null);
     this.saved.done.push(j.id);
     this.clear();

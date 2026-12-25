@@ -219,7 +219,6 @@ export class Cars extends Service {
       Object.assign(c, { x: st.x, z: st.z, yaw: st.yaw });
       this.endRun(false);
       notices.post({ app: "cars", title: T("Your car's here", "وصلت سيارتك"), text: carName(c.model), about: c.id });
-      world.sound("notice");
     } else if ((run.tries += dt) > 25) {
       // (no room for it here at all: on the nearest street, and it's there when there's room)
       const at = roads.street(you, clock.hour) ?? st;

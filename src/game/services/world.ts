@@ -135,6 +135,9 @@ export interface ServicesWorld {
   /** the next speed camera ahead of the car the player's driving, if there's one within 600 m */
   cameraAhead(): { limit: number; metres: number; key: string } | null;
 
+  /** Play a piece (a file of public/assets/audio, without its ending) from `at` seconds in, out of the phone or the car's speakers; or nothing. */
+  music(o: { file: string; at: number; volume: number; through: "hand" | "car" } | null): void;
+
   /** a sound by its own name, near the player */
   sound(name: "notice" | "ring" | "paid" | "message"): void;
   /** Is this place off the streets (open desert)? */

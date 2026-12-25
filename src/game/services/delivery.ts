@@ -241,7 +241,6 @@ export class Delivery extends Service {
     if (!this.bag && !you.down && !you.afloat) {
       const mine = o.ref;
       notices.post({ app: this.app, title: T("Your order's here", "وصل طلبك"), text: you.driving ? T("Step out and take the bag", "انزل واخذ الجيس") : T("Take the bag from the rider", "اخذ الجيس من الدليفري") });
-      world.sound("notice");
       this.bag = world.handOver(r.car, this.title, taken => { if (this.saved.order?.ref === mine && taken) this.take(); });
     }
     if ((this.waited += dt) > WAITS) this.off(o.fils - o.fee, T("The rider had to go", "الدليفري اضطر يروح"));

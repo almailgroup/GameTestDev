@@ -130,7 +130,7 @@ export class Winch extends Service {
       const to = st && Math.hypot(st.x - at.x, st.z - at.z) < 2500 ? { x: st.x, z: st.z, yaw: "yaw" in st ? st.yaw : 0 } : { x: at.x, z: at.z, yaw: c.yaw };
       const mine = job;
       if (world.liftCar(job.key, run.car, to, () => { if (this.job === mine) this.done(to); })) { job.begun = true; job.t = 0; this.changed(); return; }
-      if (!this.asked) { this.asked = true; notices.post({ app: "winch", title: T("The recovery truck's here", "وصل الونش"), text: c.driven ? T("Step out and he'll hook it up", "انزل من السيارة عشان يشبكها") : T("He's having a look", "قاعد يشوفها") }); world.sound("notice"); }
+      if (!this.asked) { this.asked = true; notices.post({ app: "winch", title: T("The recovery truck's here", "وصل الونش"), text: c.driven ? T("Step out and he'll hook it up", "انزل من السيارة عشان يشبكها") : T("He's having a look", "قاعد يشوفها") }); }
       if (job.t > WAITS) this.stop(T("The recovery truck had to go", "الونش اضطر يروح"));
       return;
     }
@@ -143,7 +143,6 @@ export class Winch extends Service {
     this.finish();
     this.offered = null;
     notices.post({ app: "winch", title: T("Your car's ready", "سيارتك جاهزة"), text: near ? T("It's on its wheels, on the street", "واقفة على الشارع") : join(T("It's in ", "موجودة في "), places.nameOf(at)) });
-    world.sound("notice");
   }
 
   /** Stuck? It's said once; and again only after it's been got out and somewhere else since. */

@@ -104,13 +104,12 @@ export class Calls extends Service {
     return null;
   }
   private helpOn(dt: number): void {
-    const h = this.help!, { notices, world } = this.s;
+    const h = this.help!, { notices } = this.s;
     h.t += dt;
     if (h.r.state === "coming") {
       h.r.tick(dt);
       if ((h.r.state as string) === "there") {
         notices.post({ app: "calls", title: h.kind === "medic" ? T("The ambulance is here", "وصل الإسعاف") : T("The patrol's here", "وصلت الدورية"), text: h.kind === "medic" ? T("They've looked you over: you're all right", "فحصوك: الحمدلله انت بخير") : T("They're seeing to the road", "قاعدين ينظمون الطريج") });
-        world.sound("notice");
         if (h.kind === "medic") this.o.energy.have("drink");
         this.version++;
       }

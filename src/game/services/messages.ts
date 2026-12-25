@@ -154,7 +154,6 @@ export class Messages extends Service {
     this.line(c, l);
     c.unread++;
     this.s.notices.post({ app: "messages", title: c.id in GROUPS ? join(Messages.nameOf(l.who), " · ", Messages.nameOf(c.id)) : Messages.nameOf(l.who), text: l.text, about: c.id, loud: !quiet });
-    if (!quiet) this.s.world.sound("message");
   }
 
   /** Somebody begins a conversation (a screen, or a test, may ask for one by name). */
