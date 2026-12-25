@@ -6,7 +6,7 @@ import * as THREE from "three";
  * - `reach`: two-bone IK (shoulder–elbow–wrist, hip–knee–ankle) with the elbow or knee pointing
  *   where it's told (a hand on a steering wheel keeps its elbow down and out; a seated knee points
  *   up), so arms never flip or twist through themselves.
- * - `orientHand` / `curlFingers`: the hand turned to hold a rim, a bar or a handle, its fingers
+ * - `orientHand`: the hand turned to hold a rim, a bar or a handle (its fingers: Hands.ts), its fingers
  *   closed round it.
  * - `wheelAngle`: the steering wheel's turn from the road wheels', at a fixed ratio.
  * - `SteeringHands`: where each hand is as the wheel turns: going round with the rim, letting go and
@@ -102,31 +102,6 @@ export function orientHand(hand: THREE.Object3D, side: "l" | "r", fingers: THREE
     QW.copy(Q.slerp(QW, weight));
   }
   setWorldQuaternion(hand, QW);
-}
-
-const FINGERS = ["index", "middle", "ring", "pinky"] as const;
-/** how far each finger joint closes for a full grip, radians (knuckle, middle, tip) */
-const CURL = [1.05, 1.2, 0.75];
-
-/** Close the fingers (and thumb) by `amount` (0 open as animated … 1 a grip round a bar). */
-export function curlFingers(bone: (name: string) => THREE.Object3D | undefined, side: "l" | "r", amount: number): void {
-  if (amount <= 1e-3) return;
-  const X = U.set(1, 0, 0);
-  for (const f of FINGERS) {
-    for (let j = 0; j < 3; j++) {
-      const b = bone(`${f}_0${j + 1}_${side}`);
-      if (!b) continue;
-      // (a little less for the index: a hand on a wheel has it a touch more open)
-      Q.setFromAxisAngle(X, CURL[j]! * amount * (f === "index" ? 0.85 : f === "pinky" ? 1.08 : 1));
-      b.quaternion.multiply(Q);
-    }
-  }
-  for (let j = 0; j < 3; j++) {
-    const b = bone(`thumb_0${j + 1}_${side}`);
-    if (!b) continue;
-    Q.setFromAxisAngle(X, [0.25, 0.45, 0.4][j]! * amount);
-    b.quaternion.multiply(Q);
-  }
 }
 
 // ---- the steering wheel --------------------------------------------------------------------------

@@ -8,7 +8,7 @@ import { OLD, personaLooking, personaOf } from "../../engine/character/persona";
 import { BACK_AT, seatedScript, newSample, type BoardScript, type Cabin, type Person, type Seat } from "../../engine/animation/Boarding";
 import { handsOf } from "../../engine/animation/Hands";
 import { phoneIn, phoneShape, phoneStuff } from "../../engine/animation/phone";
-import { curlFingers, orientHand, reach } from "../../engine/animation/Seated";
+import { orientHand, reach } from "../../engine/animation/Seated";
 import type { Category } from "../../world/traffic/catalog";
 import { lookKey, partyOf, unalike, type PartyKind } from "../../world/traffic/occupants";
 import { sendFirst } from "../../world/traffic/upload";
@@ -413,7 +413,7 @@ export class Riders {
       FING.copy(U).addScaledVector(F, 0.25).addScaledVector(L, 0.1 * out);
       PALM.copy(F).addScaledVector(U, -0.15);
       orientHand(hand, side, FING, PALM, k);
-      curlFingers(n => c.bone(n), side, 0.12 * k);
+      handsOf(c).pose(side === "l" ? 0 : 1, "open", k);
     }
   }
 
@@ -456,13 +456,13 @@ export class Riders {
     const e = root.matrixWorld.elements;
     L.set(e[0]!, e[1]!, e[2]!).normalize(); U.set(e[4]!, e[5]!, e[6]!).normalize(); F.set(e[8]!, e[9]!, e[10]!).normalize();
     // (in front of the chest, low: over the lap)
-    chest.getWorldPosition(V).addScaledVector(F, 0.3 * s).addScaledVector(L, 0.05 * s).addScaledVector(U, -0.17 * s);
+    chest.getWorldPosition(V).addScaledVector(F, 0.23 * s).addScaledVector(L, 0.06 * s).addScaledVector(U, -0.2 * s);
     hl.getWorldPosition(W).lerp(V, k);
     POLE.copy(U).negate().addScaledVector(L, 0.5).addScaledVector(F, -0.2);
     reach(ul, ll, hl, W, POLE);
     // (held as everybody's is, on foot or here: Bearing, phone.ts)
-    FING.copy(F).multiplyScalar(0.42).addScaledVector(L, -0.75).addScaledVector(U, 0.42);
-    PALM.copy(F).multiplyScalar(-0.8).addScaledVector(U, 0.5).addScaledVector(L, -0.12);
+    FING.copy(F).multiplyScalar(0.85).addScaledVector(L, -0.45).addScaledVector(U, 0.29);
+    PALM.copy(F).multiplyScalar(-0.48).addScaledVector(U, 0.77).addScaledVector(L, -0.42);
     orientHand(hl, "l", FING, PALM, k);
     handsOf(c).pose(0, "phone", k);
     if (k > 0.5) this.phoneIn(r);

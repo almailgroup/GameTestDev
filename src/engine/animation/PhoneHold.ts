@@ -24,12 +24,17 @@ export function slab(s: Size, r = s.d * 0.42): Thing {
 
 const deg = Math.PI / 180;
 /** how far up across its back the fingers point, and how far round behind it the palm's turned, so that it lies on the fingers and not flat in the palm */
-const UP = 40 * deg, ROUND = 20 * deg;
+const UP = 50 * deg, ROUND = 28 * deg;
 /** the places over the screen the thumb's worked out for (across from the hand's side, and up), as shares of the phone's width and height */
-const ACROSS = [0.44, 0.24, 0.02, -0.2, -0.42], ALONG = [-0.42, -0.25, -0.08, 0.1, 0.28];
+const ACROSS = [0.56, 0.4, 0.2, 0, -0.2, -0.42], ALONG = [-0.42, -0.28, -0.14, -0.03, 0.08, 0.2, 0.32];
 /** how far off the glass it waits, m */
 const OFF = 0.011;
+/** how far into the glass its skin may be let, m (flesh gives) */
+const DIP = 0.0006;
 const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4(), P = new THREE.Vector3(), N = new THREE.Vector3();
+
+/** An ordinary right hand and a phone, where there's no hand to work it out from (seen from far off): the wrist and the hand's turn in the phone's frame. */
+export const IN_HAND_AT = new THREE.Vector3(0.0736, -0.1225, 0.0105), IN_HAND_TURN = new THREE.Quaternion(-0.3954, 0.5862, 0.0739, 0.7032).normalize();
 
 export class PhoneHold {
   /** the wrist and the hand in the phone's frame, and the phone in the hand's */
@@ -52,7 +57,7 @@ export class PhoneHold {
     if (!hand.left) X.negate();
     Z.crossVectors(X, Y);
     const how: Taking = {
-      turn: new THREE.Quaternion().setFromRotationMatrix(M.makeBasis(X, Y, Z)), on: new THREE.Vector3(o * 0.001, -0.03, 0), along: 0.97, across: 0,
+      turn: new THREE.Quaternion().setFromRotationMatrix(M.makeBasis(X, Y, Z)), on: new THREE.Vector3(o * -0.004, -0.03, 0), along: 0.97, across: 0,
       spread: [0.05, 0.01, -0.03, -0.12], open: [0, 0.4, 0.25, 0, 0.55, 0.35, 0, 0.6, 0.4, 0, 0.55, 0.35],
       thumb: { way: Y, still: true, from: [-0.35, 0.15, 0.1, 0.25, 0] }, press: 0.0004,
     };
@@ -68,8 +73,9 @@ export class PhoneHold {
     const all = ACROSS.length * ALONG.length * 2;
     if (this.made >= all) return true;
     const n = this.made++, on = n % 2, place = n >> 1, i = place % ACROSS.length, j = (place / ACROSS.length) | 0;
-    // (from the one beside it, or the one below)
-    const from = on ? this.table[n - 1]! : i ? this.table[n - 2]! : j ? this.table[n - ACROSS.length * 2]! : Float32Array.from([-0.2, 0.2, 0.2, 0.3, 0]);
+    // (from the ones beside and below: a thumb on its way from one to the next never swings about)
+    const beside = i ? this.table[n - 2] : undefined, below = j ? this.table[n - ACROSS.length * 2] : undefined;
+    const from = on ? this.table[n - 1]! : beside && below ? beside.map((v, k) => (v + below[k]!) / 2) : beside ?? below ?? Float32Array.from([-0.2, 0.2, 0.2, 0.3, 0]);
     this.table.push(this.reach(from, ACROSS[i]! * this.side * this.size.w, ALONG[j]! * this.size.h, on ? 0 : OFF));
     return this.made >= all;
   }
@@ -83,15 +89,16 @@ export class PhoneHold {
     const cost = (): number => {
       hand.pose(a, 4);
       const e = hand.posed[THUMB + 2]!;
-      // its pad: two thirds of the way along the last part, on the side it bends to
-      P.setFromMatrixPosition(e).addScaledVector(Y.setFromMatrixColumn(e, 1), out * 0.68).addScaledVector(Z.setFromMatrixColumn(e, 2), 0.0075).multiplyScalar(t.scale).applyQuaternion(t.turn).add(t.at);
+      // its pad: most of the way along the last part, on the side it bends to
+      P.setFromMatrixPosition(e).addScaledVector(Y.setFromMatrixColumn(e, 1), out * 0.85).addScaledVector(Z.setFromMatrixColumn(e, 2), 0.0075).multiplyScalar(t.scale).applyQuaternion(t.turn).add(t.at);
       Z.applyQuaternion(t.turn); Y.applyQuaternion(t.turn);
       const dx = (P.x - x) * 1000, dy = (P.y - y) * 1000;
-      let k = (dx * dx + dy * dy) * 0.12 + ((P.z - z) * 1000) ** 2 * 0.2;
+      let k = (dx * dx + dy * dy) * 0.25 + Math.max(0, z - P.z) * 1e6 * Math.max(0, z - P.z) * 0.3;
       // (the pad to the glass, coming down on it at a slant, not lying along it nor on its tip)
       k += (1 + Z.z) * 12 + Math.max(0, -0.2 - Y.z - 0.5) * 20 + Math.max(0, Y.z - 0.05) * 60;
-      for (let j = 0; j < 3; j++) { const d = (t.least(t.few[THUMB + j]!) + 0.0005) * 1000; if (d < 0) k += d * d * (j ? 6 : 1.5); }
-      for (let n = 0; n < 5; n++) k += ((a[on[n]!]! - [-0.1, 0.25, 0.35, 0.35, 0][n]!) / (MOST[on[n]!]! - LEAST[on[n]!]!)) ** 2 * 5;
+      // (its skin just touching, or that far off, whatever its thickness; nothing of it in the phone)
+      for (let j = 0; j < 3; j++) { const d = (t.least(t.few[THUMB + j]!) - (j ? Math.min(off, 0.004) : -0.002)) * 1000; if (d < 0) k += d * d * (j ? 6 : 3); else if (j === 2) k += (d - (off - Math.min(off, 0.004)) * 1000) ** 2 * 0.3; }
+      for (let n = 0; n < 5; n++) k += ((a[on[n]!]! - 0.25 * [-0.1, 0.25, 0.35, 0.35, 0][n]! - 0.75 * from[n]!) / (MOST[on[n]!]! - LEAST[on[n]!]!)) ** 2 * 60;
       return k;
     };
     const look = (first: number) => {
@@ -104,8 +111,14 @@ export class PhoneHold {
         a[i] = was;
       }
       hand.pose(a, 4);
+      return now;
     };
-    look(0.3);
+    // (from where it was for the place beside this one; and from high over the glass, for fear of the first way in being a dead end)
+    const one = look(0.3), kept = on.map(i => a[i]!);
+    if (off) {
+      on.forEach((k, n) => { a[k] = [0.35, 0.2, 0.15, 0.7, 0.5][n]!; });
+      if (look(0.3) > one * 0.6) { on.forEach((k, n) => { a[k] = kept[n]!; }); hand.pose(a, 4); }
+    }
     for (let again = 0; again < 4; again++) {
       let more = false;
       for (let j = 1; j < 3; j++) more = t.missed(THUMB + j, 0.0008) || more;
@@ -118,6 +131,20 @@ export class PhoneHold {
   /** The thumb's five angles for a place on the glass (the phone's frame, m), `press` 0 waiting over it … 1 on it: put into `a` (a whole hand's). */
   thumbAt(x: number, y: number, press: number, a: HandAngles): void {
     while (!this.more());
+    this.mix(x, y, press, a);
+    if (press < 0.05) return;
+    // (between two of the places it was worked out for, its end can dip into the glass: then not quite so far down)
+    let d0 = 0, p = press, d = this.off(a);
+    for (let n = 0; n < 6 && d < -DIP * 1.4; n++) {
+      if (!n) { this.mix(x, y, 0, a); d0 = Math.max(0.001, this.off(a)); }
+      p *= (d0 + DIP * 0.7) / (d0 - d);
+      this.mix(x, y, p, a);
+      d = this.off(a);
+    }
+  }
+  /** how far off the phone the thumb's last two parts are, m */
+  private off(a: HandAngles): number { this.hand.pose(a, 4); const t = this.touching, few = this.hand.all; return Math.min(t.least(few[THUMB + 1]!), t.least(few[THUMB + 2]!)); }
+  private mix(x: number, y: number, press: number, a: HandAngles): void {
     const u = spot(ACROSS, (x * this.side) / this.size.w), v = spot(ALONG, y / this.size.h), w = ACROSS.length;
     const i = Math.min(w - 2, Math.floor(u)), j = Math.min(ALONG.length - 2, Math.floor(v)), fu = u - i, fv = v - j;
     for (let n = 0; n < 5; n++) {

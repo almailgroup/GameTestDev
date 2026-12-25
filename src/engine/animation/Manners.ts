@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Character } from "../character/Character";
-import { gripAt, handsOf } from "./Hands";
-import { curlFingers, orientHand, reach } from "./Seated";
+import { type Grip, gripAt, handsOf } from "./Hands";
+import { orientHand, reach } from "./Seated";
 
 /**
  * How people greet, talk and carry themselves, over whatever the body is playing: a handshake (both
@@ -22,7 +22,7 @@ const IN: Record<ArmAct, number> = { shake: 0.4, heart: 0.4, wave: 0.35, point: 
 const OUT = 0.45;
 
 const F = new THREE.Vector3(), R = new THREE.Vector3(), T = new THREE.Vector3(), P = new THREE.Vector3(), POLE = new THREE.Vector3(), FING = new THREE.Vector3(), PALM = new THREE.Vector3(), D = new THREE.Vector3();
-const UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
+const UP = new THREE.Vector3(0, 1, 0);
 const Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), QB = new THREE.Quaternion();
 const FINGERS = ["index", "middle", "ring", "pinky", "thumb"];
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -206,7 +206,7 @@ export class Manners {
         FING.copy(F).addScaledVector(R, 0.35 - x * 0.35).addScaledVector(UP, 0.3 + y * 0.35);
         PALM.copy(UP).multiplyScalar(0.6).addScaledVector(R, 0.8);
         orientHand(hl, "l", FING, PALM);
-        curlFingers(n => c.bone(n), "l", 0.22 + 0.1 * x);
+        handsOf(c).pose(0, "open", 1, 0, 1.35 + 0.7 * x);
         this.blend(this.armK);
         ul.updateMatrixWorld(true);
       } else if (this.bagK > 0.02) {
@@ -246,7 +246,8 @@ export class Manners {
     for (const b of [up, lo, hand]) this.keep(b);
     for (const f of FINGERS) for (let j = 1; j <= 3; j++) { const b = c.bone(`${f}_0${j}_r`); if (b) this.keep(b); }
     POLE.set(0, -1, 0).addScaledVector(R, 0.6).addScaledVector(F, -0.25);
-    let curl = 0.15, index = true;
+    // (the hand open, `curl` × as closed as that; or a finger out)
+    let curl = 1, grip: Grip = "open";
     switch (a.act) {
       case "shake": {
         // the same spot for both: between the two, a little above the waist
@@ -263,7 +264,7 @@ export class Manners {
           FING.copy(D).addScaledVector(UP, 0.12);
           PALM.set(D.z, 0, -D.x);
         }
-        curl = 0.36;
+        curl = 2.2;
         break;
       }
       case "heart":
@@ -271,27 +272,27 @@ export class Manners {
         FING.copy(R).negate().addScaledVector(UP, 0.45);
         PALM.copy(F).negate();
         POLE.copy(R).addScaledVector(UP, -0.9);
-        curl = 0.08;
+        curl = 0.9;
         break;
       case "wave":
         up.getWorldPosition(T).addScaledVector(R, (0.2 + Math.sin(a.t * 13) * 0.055) * s).addScaledVector(F, 0.2 * s).y += 0.27 * s;
         FING.copy(UP).addScaledVector(R, 0.15 + Math.sin(a.t * 13) * 0.25);
         PALM.copy(F);
-        curl = 0.05;
+        curl = 0.5;
         break;
       case "point": {
         D.set(Math.sin(a.yaw), 0.02, Math.cos(a.yaw));
         up.getWorldPosition(T).addScaledVector(D, 0.5 * s);
         FING.copy(D);
         PALM.copy(UP).negate();
-        curl = 0.8; index = false;
+        grip = "point";
         break;
       }
       case "give":
         hips.getWorldPosition(T).addScaledVector(F, 0.46 * s).addScaledVector(R, 0.1 * s).y += 0.13 * s;
         FING.copy(F).addScaledVector(UP, 0.1);
         PALM.copy(UP).addScaledVector(R, -0.4);
-        curl = 0.3;
+        curl = 1.6;
         break;
       case "talk": {
         // the forearm up in front, moving with what's being said
@@ -301,14 +302,13 @@ export class Manners {
         hips.getWorldPosition(T).addScaledVector(F, (0.27 + 0.03 * g + 0.05 * Math.sin(u * 2.7)) * s).addScaledVector(R, (0.14 + x * 0.09) * s).y += (0.09 + 0.08 * g + y * 0.075) * s;
         FING.copy(F).addScaledVector(R, -0.35 + x * 0.35).addScaledVector(UP, 0.3 + y * 0.35);
         PALM.copy(UP).multiplyScalar(0.6).addScaledVector(R, -0.8);
-        curl = 0.22 + 0.1 * x;
+        curl = 1.35 + 0.7 * x;
         break;
       }
     }
     reach(up, lo, hand, T, POLE);
     orientHand(hand, "r", FING, PALM);
-    if (index) curlFingers(n => c.bone(n), "r", curl);
-    else for (const f of ["middle", "ring", "pinky"]) for (let j = 0; j < 3; j++) { const b = c.bone(`${f}_0${j + 1}_r`); if (b) b.quaternion.multiply(Q.setFromAxisAngle(X, [1.0, 1.25, 0.8][j]!)); }
+    handsOf(c).pose(1, grip, 1, 0, curl);
     this.blend(k, true);
     up.updateMatrixWorld(true);
   }

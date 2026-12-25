@@ -5,7 +5,7 @@ import type { Character } from "../character/Character";
 import { STOOD, type Gait } from "../character/gait";
 import type { PersonaKind } from "../character/persona";
 import { face } from "./FootIK";
-import { handsOf, type Hands } from "./Hands";
+import { gripAt, handsOf, type Hands } from "./Hands";
 
 /**
  * How one person carries themselves, over whatever clip is playing: where they look (head first, then
@@ -433,7 +433,6 @@ export class Bearing {
         P.copy(L).multiplyScalar(-0.7).addScaledVector(F, -0.6).y = -0.5;
         FING.copy(F).addScaledVector(L, 0.4).y = -0.1;
         PALM.copy(UP).multiplyScalar(0.75).addScaledVector(L, 0.65);
-        grip = 0.5 + 0.08 * Math.sin(t * 2.6);
         this.bow = 0.03 * k;
         break;
       case "yawn": {
@@ -488,20 +487,20 @@ export class Bearing {
         if (right) return;
         // a phone in the left hand, held up in front of the chest and read, the head down to it
         // (across the hand, which is held so that its top's up: phone.ts)
-        T.setFromMatrixPosition(chest.matrixWorld).addScaledVector(F, 0.3 * s).addScaledVector(L, 0.1 * s).y -= 0.08 * s;
+        T.setFromMatrixPosition(chest.matrixWorld).addScaledVector(F, 0.23 * s).addScaledVector(L, 0.11 * s).y -= 0.11 * s;
         P.copy(L).multiplyScalar(0.3).addScaledVector(F, -0.25).y = -1;
-        FING.copy(F).multiplyScalar(0.42).addScaledVector(L, -0.75).addScaledVector(UP, 0.42);
-        PALM.copy(F).multiplyScalar(-0.8).addScaledVector(UP, 0.5).addScaledVector(L, -0.12);
+        FING.copy(F).multiplyScalar(0.85).addScaledVector(L, -0.45).addScaledVector(UP, 0.29);
+        PALM.copy(F).multiplyScalar(-0.48).addScaledVector(UP, 0.77).addScaledVector(L, -0.42);
         this.bow = 0.34 * k;
         break;
       case "call":
         if (right) return;
         // or at the left ear, the elbow down in front, the head a little over to it
         this.facing(head);
-        T.setFromMatrixPosition(head.matrixWorld).addScaledVector(HL, 0.112 * s).addScaledVector(HF, 0.03 * s).addScaledVector(HU, -0.075 * s);
+        T.setFromMatrixPosition(head.matrixWorld).addScaledVector(HL, 0.076 * s).addScaledVector(HF, 0.08 * s).addScaledVector(HU, -0.125 * s);
         P.copy(L).multiplyScalar(0.45).addScaledVector(F, 0.35).y = -1;
-        FING.copy(HU).addScaledVector(HF, -0.25).addScaledVector(HL, -0.1);
-        PALM.copy(HL).negate().addScaledVector(HF, -0.2);
+        FING.copy(HU).multiplyScalar(0.83).addScaledVector(HF, -0.36).addScaledVector(HL, 0.42);
+        PALM.copy(HL).multiplyScalar(-0.88).addScaledVector(HU, 0.29).addScaledVector(HF, -0.37);
         this.cock = 0.09 * k;
         break;
       case "neck":
@@ -589,6 +588,8 @@ export class Bearing {
     // (a phone has its own hold: the thumb at work on it by fits and starts, reading)
     if (!this.coarse) {
       if (what === "phone" || what === "call") this.fingers.pose(0, "phone", k, what === "call" ? 0 : Math.max(0, Math.sin(this.restT * 0.9 + this.lung * 0.2)) * Math.sin(this.restT * 9));
+      // (the beads: from finger to finger by the thumb, one and then the next)
+      else if (what === "beads") this.fingers.pose(1, "beads", k, Math.sin(t * 2.6));
       else this.fingers.pose(a.left ? 0 : 1, "fist", k, 0, grip * 1.35);
     }
     roundOneWay(WAS[0], a.upper.quaternion, k, a.went[0]);
@@ -603,7 +604,7 @@ export class Bearing {
     if (what === "beads") {
       // (they hang from between the thumb and the first finger)
       put(a.upper); put(a.lower); put(a.hand);
-      this.beads.setFromMatrixPosition(a.hand.matrixWorld).addScaledVector(FING, 0.075 * s);
+      gripAt(a.hand, false, "beads", s, this.beads);
       this.beadsShown = k;
     }
   }

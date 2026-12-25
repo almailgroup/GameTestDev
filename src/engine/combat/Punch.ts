@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Character } from "../character/Character";
 import { solveTwoBone } from "../animation/FootIK";
-import { curlFingers } from "../animation/Seated";
+import { handsOf } from "../animation/Hands";
 import { ClipLayer, ClipPose, analyseStrike, type StrikeInfo } from "../animation/ClipLayer";
 
 /**
@@ -125,7 +125,6 @@ export class Punch {
   /** and how far up they were as this punch began */
   private raised = 1;
   private who: Character | null = null;
-  private readonly boneOf = (n: string) => this.who?.bone(n);
   /** the last moment the hit was checked (once per punch) */
   private checked = false;
   /** time since the last punch ended, for the one-two */
@@ -427,7 +426,7 @@ export class Punch {
       // by degrees, from where the animation had the arm (a punch from the hip goes from the hip)
       if (g < 0.999) for (const r of this.rig) if (r.bone === upper || r.bone === lower) { WQ.copy(r.bone.quaternion); r.bone.quaternion.copy(r.q).slerp(WQ, g); }
       upper.updateMatrixWorld(true);
-      curlFingers(this.boneOf, side, 0.95 * g);
+      if (this.who) handsOf(this.who).pose(side === "l" ? 0 : 1, "fist", g);
     }
   }
 
