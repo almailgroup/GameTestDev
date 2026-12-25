@@ -168,7 +168,7 @@ def recipes(w, add):
             on = (D.W[at] * near[..., None]).sum(1) / near.sum(1)[:, None]
             if arms < 1:
                 a = [i for i, b in enumerate(fig.skel.names) if b.startswith(("upperarm", "lowerarm", "hand"))]
-                keep = arms * step(0.82, 0.98, p[:, 1])   # (below the hands it goes with the legs alone)
+                keep = arms * step(0.80, 1.20, p[:, 1])   # (below the hands it goes with the legs alone)
                 off = on[:, a].sum(1) * (1 - keep)
                 on[:, a] *= keep[:, None]
                 low_ = step(1.05, 0.85, p[:, 1])
@@ -279,7 +279,7 @@ def recipes(w, add):
             y = Y[crown:].astype(float)[:, None]
             # (as it's cut here the arms are held out from the sides: below the hands it falls straight again)
             way = np.hypot(np.sin(A) * 0.33, np.cos(A) * 0.27)
-            R = R + (np.minimum(R, way) - R) * step(0.99, 0.84, y)
+            R = R + (np.minimum(R, way) - R) * step(1.14, 0.84, y)
             fall = step(1.45, 0.5, y)
             k = 9 * A + 1.3 * np.sin(2 * A + 0.6) + 0.35 * (1.4 - y)
             R = R + 0.011 + 0.012 * step(1.62, 1.45, y) + fall * (0.024 * np.cos(k) + 0.012 * np.cos(2.0 * k + 1.1) + 0.022)
@@ -348,7 +348,7 @@ def recipes(w, add):
                 R[r] = np.maximum(R[r], R[r - 1] * 0.992)
             y = Y[:, None]
             way = np.hypot(np.sin(A) * 0.315, np.cos(A) * 0.255)
-            R = R + (np.minimum(R, way) - R) * step(0.97, 0.82, y)
+            R = R + (np.minimum(R, way) - R) * step(1.12, 0.82, y)
             fall = step(1.35, 0.5, y)
             k = 8 * A + 1.1 * np.sin(2 * A + 0.9) + 0.3 * (1.4 - y)
             R = R + 0.0055 + 0.007 * step(1.42, 1.25, y) + fall * (0.018 * np.cos(k) + 0.009 * np.cos(2 * k + 0.7) + 0.018)
@@ -366,7 +366,7 @@ def recipes(w, add):
             far, at = cKDTree(D.pose).query(p, k=24)
             near = 1 / (far + 0.02) ** 2
             W = (D.W[at] * near[..., None]).sum(1) / near.sum(1)[:, None]
-            keep = np.where(p[:, 1] > 1.32, 1.0, 0.65) * step(0.82, 0.98, p[:, 1])
+            keep = (0.6 + 0.4 * step(1.22, 1.42, p[:, 1])) * step(0.80, 1.20, p[:, 1])
             off = W[:, arms_].sum(1) * (1 - keep)
             W[:, arms_] *= keep[:, None]
             low_ = step(1.05, 0.85, p[:, 1])
