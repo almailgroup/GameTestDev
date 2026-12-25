@@ -54,12 +54,9 @@ function best(f: (x: number) => number, lo: number, hi: number): number {
 
 /** The hand bone's world turn for fingers pointing `fingers` and the palm facing `palm` (both unit). */
 function handTurn(fingers: THREE.Vector3, palm: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
-  const thumbW = new THREE.Vector3().crossVectors(fingers, palm);
-  const thumbL = new THREE.Vector3().crossVectors(FINGER, PALM);
-  const world = new THREE.Matrix4().makeBasis(fingers, palm, thumbW);
-  const local = new THREE.Matrix4().makeBasis(FINGER, PALM, thumbL);
-  return out.setFromRotationMatrix(world.multiply(local.transpose()));
+  return out.setFromRotationMatrix(TURN.makeBasis(fingers, palm, THUMB.crossVectors(fingers, palm)).multiply(HAND));
 }
+const THUMB = new THREE.Vector3(), TURN = new THREE.Matrix4(), HAND = new THREE.Matrix4().makeBasis(FINGER, PALM, new THREE.Vector3().crossVectors(FINGER, PALM)).transpose();
 
 /**
  * How the right hand holds it, in the phone's own frame (x across to the right, y up, z out of the
@@ -338,9 +335,8 @@ export class Phone {
     if (this.t < REACH_T) {
       // reaching down to the pocket (the phone still in it)
       const u = ease(this.t / REACH_T);
-      const animP = hand.getWorldPosition(new THREE.Vector3()), animQ = hand.getWorldQuaternion(new THREE.Quaternion());
-      handAt.lerpVectors(animP, new THREE.Vector3().setFromMatrixPosition(pocketHand), u);
-      handQ.copy(animQ).slerp(new THREE.Quaternion().setFromRotationMatrix(pocketHand), u);
+      hand.getWorldPosition(handAt).lerp(A.setFromMatrixPosition(pocketHand), u);
+      hand.getWorldQuaternion(handQ).slerp(Q2.setFromRotationMatrix(pocketHand), u);
       // the fingers are round it near the end: it shows, coming out of the pocket
       g.visible = u > 0.8;
       g.position.copy(pp);
@@ -582,20 +578,15 @@ export class Phone {
   private poseHead(c: Character, k: number, at: THREE.Vector3): void {
     const head = c.bone("Head"), neck = c.bone("neck_01");
     if (!head) return;
-    const hp = head.getWorldPosition(new THREE.Vector3());
-    const h = c.root.rotation.y;
-    const fwd = new THREE.Vector3(Math.sin(h), 0, Math.cos(h));
-    const toward = new THREE.Vector3().subVectors(at, hp);
-    const down = Math.atan2(-toward.y, Math.max(0.05, toward.dot(fwd)));
+    const h = c.root.rotation.y, toward = head.getWorldPosition(A).negate().add(at);
+    const down = Math.atan2(-toward.y, Math.max(0.05, toward.x * Math.sin(h) + toward.z * Math.cos(h)));
     // the eyes do some of it: the head turns about 60% of the way
-    const pitch = THREE.MathUtils.clamp(down * 0.6, 0, 0.9) * k;
-    const side = new THREE.Vector3(Math.cos(h), 0, -Math.sin(h));
-    for (const [b, share] of [[neck, 0.4], [head, 0.6]] as const) {
+    const pitch = THREE.MathUtils.clamp(down * 0.6, 0, 0.9) * k, side = B.set(Math.cos(h), 0, -Math.sin(h));
+    for (let i = 0; i < 2; i++) {
+      const b = i ? head : neck;
       if (!b?.parent) continue;
-      b.parent.getWorldQuaternion(Q2);
-      b.getWorldQuaternion(Q);
-      Q.premultiply(new THREE.Quaternion().setFromAxisAngle(side, pitch * share));
-      b.quaternion.copy(Q2.invert().multiply(Q));
+      b.getWorldQuaternion(Q).premultiply(Q2.setFromAxisAngle(side, pitch * (i ? 0.6 : 0.4)));
+      b.quaternion.copy(b.parent.getWorldQuaternion(Q2).invert().multiply(Q));
       b.updateMatrixWorld(true);
     }
   }

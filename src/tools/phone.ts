@@ -25,7 +25,7 @@ ui.hour = () => hour;
 model.group.visible = true;
 scene.add(model.group);
 const table = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshStandardMaterial({ color: "#8f8576", roughness: 0.9 }));
-table.receiveShadow = true; table.position.z = -0.12;
+table.receiveShadow = true; table.position.z = -0.3;
 scene.add(table);
 const sun = new THREE.DirectionalLight("#fff3df", 3.4), hemi = new THREE.HemisphereLight("#cfe2f5", "#9a8a70", 1.5);
 sun.position.set(0.35, 0.6, 0.5); sun.castShadow = true;
