@@ -214,7 +214,26 @@ export function settled(ways: number[]): number[] {
   if (shut() > 0.5) set("squint", Math.max(0, get("squint") - (shut() - 0.5)));
   if (shut() > 0.5) set("smile", Math.max(0, get("smile") - (shut() - 0.5) / 0.3));
   if (shut() > 0.5) set("hooded", Math.max(0, get("hooded") - (shut() - 0.5) / 0.8));
+  // (and narrow eyes are still open eyes: what narrows them gives way, the passing things first, until three
+  // fifths of the plain face's opening is left)
+  for (const w of ["squint", "smile", "eyes", "wideEyes"] as const) {
+    const short = 0.6 - eyeOpen(ways), by = OPENS[w]!;
+    if (short > 0 && get(w) * by < 0) set(w, Math.abs(get(w) * by) > short ? get(w) + short / by : 0);
+  }
   return ways;
+}
+
+/**
+ * How far each way at 1 opens the eye, as a share of the plain face's opening: measured on the kit's lids
+ * (the women's and the men's heads agree within 0.06), and held to them by a test.
+ */
+export const OPENS: Partial<Record<Way, number>> = { wideEyes: 0.62, squint: -0.56, eyes: 0.23, long: 0.12, smile: -0.12, asian: -0.11, hooded: -0.1, old: -0.065 };
+
+/** how open a face's eyes are: 1 on the plain face, 0 shut */
+export function eyeOpen(ways: readonly number[]): number {
+  let open = 1;
+  for (const [w, by] of Object.entries(OPENS) as [Way, number][]) open += (ways[INDEX[w]] ?? 0) * by;
+  return open;
 }
 
 /** the features a face described by hand is known by: those pushed furthest (0.8 or more), as FEATURES has them */
