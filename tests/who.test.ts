@@ -79,13 +79,10 @@ describe("two thousand people off the street", () => {
       const named = about(p).known === "even" ? [] : about(p).known.split(" ").map(n => Math.abs(way(p, n.slice(0, -1) as (typeof WAYS)[number])));
       expect(named).toHaveLength(k);
       if (k) expect(Math.max(...named)).toBeGreaterThanOrEqual(0.45);
-      // no wider than a face gets, eyes open; and in a headscarf wound close, an outline its edge still clears
-      if (p.sex === "female" && DRESSES[p.look.wear!.dress].hair === "covered") {
-        const mm = { long: 25, forehead: 16, jaw: 15, asian: 14, chin: 12, round: 12, full: 11, pointed: 10, african: 10, ears: 7.5, askewJaw: 6.5, cheeks: 5.4, apart: 4.5 };
-        expect(Object.entries(mm).reduce((a, [w, r]) => a + Math.abs(way(p, w as (typeof WAYS)[number])) * r, 0)).toBeLessThanOrEqual(12.6);
-      }
+      // no wider than a face gets, eyes open
       expect(Math.max(0, way(p, "jaw")) + Math.max(0, way(p, "round")) + Math.max(0, way(p, "full"))).toBeLessThanOrEqual(1.23);
-      expect(Math.max(0, way(p, "hooded")) * 0.6 + way(p, "squint") + Math.max(0, way(p, "smile")) * 0.3).toBeLessThanOrEqual(0.52);
+      expect(way(p, "hooded")).toBeLessThanOrEqual(0.6);
+      expect(Math.max(0, way(p, "hooded")) * 0.8 + way(p, "squint") + Math.max(0, way(p, "smile")) * 0.3).toBeLessThanOrEqual(0.52);
     }
     // faces aren't even from side to side, and rest in an expression of their own
     const askew = street.map(p => Math.max(...(["askewBrow", "askewEye", "askewNose", "askewMouth", "askewJaw"] as const).map(w => Math.abs(way(p, w)))));

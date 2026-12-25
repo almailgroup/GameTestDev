@@ -611,12 +611,10 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   const body = rebuilt(buildFor(sub(seed, 0x51ed27), { kin: group, sex, years, who, labour: trade === "labour" || trade === "rider", jogging: where.jogging || trade === "sport" }), fix);
   const tone = retone(toneFor(sub(seed, 0x7f4a7c), { kin: group, sex, years, shown: d.hair === "shown" }), fix ?? {});
   const day = where.hour === undefined ? true : where.hour >= 7 && where.hour < 17.5;
-  // (a hijab is wound round the face, a ghutra hangs beside it: neither follows a jaw)
-  const wound = sex === "female" && d.hair === "covered";
-  const face = faceFor(sub(seed, 0x2545f4), { kin: group, sex, years, heavy: clamp(body.heavy + 0.5 * body.belly), thin: body.thin, who, glare: where.hour === undefined ? 0.5 : day && place !== "mall" ? 0.85 : 0.1, plain: !!fix?.face, wound });
+  const face = faceFor(sub(seed, 0x2545f4), { kin: group, sex, years, heavy: clamp(body.heavy + 0.5 * body.belly), thin: body.thin, who, glare: where.hour === undefined ? 0.5 : day && place !== "mall" ? 0.85 : 0.1, plain: !!fix?.face });
   if (fix?.face) {
     for (const [w, v] of Object.entries(fix.face) as [Way, number][]) face.ways[WAYS.indexOf(w)] = v;
-    settled(face.ways, wound);
+    settled(face.ways);
     face.known = featuresOf(fix.face);
   }
   // which photographed skin: young, middle-aged, old, and a second young one (men's fourth and women's third are East Asian faces)
