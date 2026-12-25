@@ -715,7 +715,7 @@ export async function startReal(s: Shared): Promise<void> {
     const riding = !!ferry?.riding || !!services?.riding;
     // (facing a door within reach, the button's the door's: turn to the car parked by it for the car)
     const atDoor = !!rooms?.prompt && !drive.driving && !drive.boarding;
-    drive.update(raw, game && !paused && !hold && !riding, phone.out || phone.shown, rooms?.inside && !drive.driving && !drive.boarding ? "inside" : atDoor ? "door" : null);
+    drive.update(raw, game && !paused && !hold && !riding, phone.out || phone.shown, rooms?.inside && !drive.driving && !drive.boarding ? "inside" : atDoor || services?.first ? "door" : null);
     ferry?.update(raw * (paused ? 0 : timeScale), game && !paused && !drive.driving && !hold, drive.prompting || drive.driving || phone.out || phone.shown);
     services?.early(raw * (paused ? 0 : timeScale), real, game && !paused && !hold);
     // the doors (and the lifts) to hand: E, Y or the button
@@ -848,7 +848,7 @@ export async function startReal(s: Shared): Promise<void> {
       const q = rooms.stuck(raw, p, (x, y, z) => probe.boxHits({ x, y, z }, 0.08, 0.5, 0.08, 0));
       if (q) player.respawn(new THREE.Vector3(q.x, q.y + 0.05, q.z), player.move.heading);
     }
-    phone.pose(player.character, animDt);
+    if (!services?.riding) phone.pose(player.character, animDt);
     follow.focus = phone.shot();
     follow.down = player.action === "physical" || player.action === "getup" ? 1 : 0;
     // (indoors, and by an opened building, the camera keeps to the room: close in over the shoulder)
@@ -902,7 +902,10 @@ export async function startReal(s: Shared): Promise<void> {
     cabs.update(animDt, camera);
     // (recovery trucks at work, fires; in the back of a taxi, the body in its seat and the picture from it, now the car's drawn where it is)
     services?.late(animDt);
-    if (services?.riding && !hovering && !photoOn && !arrival.busy) { services.view(raw); phone.pin(camera); }
+    if (services?.riding) {
+      phone.pose(player.character, animDt);
+      if (!hovering && !photoOn && !arrival.busy) { services.view(raw, phone.shot()); phone.pin(camera); }
+    }
     const tt = performance.now();
     life.heat = isCool(env.weather) ? 0 : 1;
     stoodCars.update(p, animDt);

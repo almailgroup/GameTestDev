@@ -11,6 +11,9 @@ import { SeatCam } from "../../../playground/drive/SeatCam";
 import type { VehicleRig } from "../../../world/traffic/vehicleRig";
 import type { HiredCar } from "./HiredCars";
 
+/** where the phone in their hand's looked at from */
+export interface PhoneShot { pos: THREE.Vector3; look: THREE.Vector3; fov: number }
+
 /**
  * The player in the back of a hired car: sat behind the seat beside the driver, their hands in their
  * lap, seen from their own eyes (looking about as they like) or from behind the car. The car's one of
@@ -91,6 +94,7 @@ export class Ride {
     this.car = null;
     this.body = null;
     this.eyes.leave();
+    this.onPhone = 0; this.shot = null;
     player.character.headless(false);
     player.character.root.visible = true;
     for (const part of player.rag.ragdoll.parts) physics.setLayer(part.body, LAYER_FOLLOW);
@@ -139,8 +143,8 @@ export class Ride {
     ch.root.updateMatrixWorld(true);
   }
 
-  /** The picture from the back seat, or from behind the car. */
-  view(dt: number): void {
+  /** The picture from the back seat, or from behind the car; over to the phone while it's out. */
+  view(dt: number, phone: PhoneShot | null = null): void {
     const c = this.car, { o } = this;
     if (!c || c.gone) return;
     const m = this.rig?.root, at = m ? P.copy(m.position) : P.set(c.x, c.y, c.z), q = m ? Q.copy(m.quaternion) : Q.setFromAxisAngle(UP, c.yaw), head = o.player.character.bone("Head");
@@ -151,7 +155,22 @@ export class Ride {
       head.getWorldPosition(V).add(U.set(0, 0.07 * o.player.character.scale, 0).applyQuaternion(q));
       this.eyes.update(dt, at, q, V, c.speed, this.feel);
     } else this.chase.update(dt, at, c.yaw, c.speed, 5.6, 1.5, o.cast, (x, z, y) => o.floorAt(x, z, y));
+    this.onPhone = Math.max(0, Math.min(1, this.onPhone + (phone ? dt : -dt) / 0.45));
+    if (phone) { const s = this.shot; if (s) { s.pos.copy(phone.pos); s.look.copy(phone.look); s.fov = phone.fov; } else this.shot = { pos: phone.pos.clone(), look: phone.look.clone(), fov: phone.fov }; }
+    if (this.onPhone > 0 && this.shot) {
+      const cam = o.camera, k = THREE.MathUtils.smoothstep(this.onPhone, 0, 1), { pos, look, fov } = this.shot;
+      o.player.character.headless(true);
+      Q.copy(cam.quaternion);
+      cam.position.lerp(pos, k);
+      cam.lookAt(look);
+      cam.quaternion.slerpQuaternions(Q, V4.copy(cam.quaternion), k);
+      cam.fov += (fov - cam.fov) * k;
+      cam.updateProjectionMatrix();
+    }
     o.camera.updateMatrixWorld();
   }
+  /** how far over to the phone the picture is, and where that was last seen from */
+  private onPhone = 0;
+  private shot: PhoneShot | null = null;
 }
-const U = new THREE.Vector3();
+const U = new THREE.Vector3(), V4 = new THREE.Quaternion();

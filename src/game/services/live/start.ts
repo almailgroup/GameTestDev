@@ -5,6 +5,7 @@ import { DriveGraph, unpackGraph } from "../driveGraph";
 import { createServices, type Services } from "../index";
 import { T, type Text } from "../text";
 import { type LiveOptions, LiveWorld } from "./LiveWorld";
+import type { PhoneShot } from "./ride";
 
 /**
  * The phone's services in the running game. game.ts starts them once it's under way (they're a piece
@@ -19,14 +20,16 @@ export interface LiveServices {
   readonly inCabin: boolean;
   readonly prompting: boolean;
   readonly action: string | null;
+  /** the action button's something of theirs, before a car parked close by */
+  readonly first: boolean;
   /** at the start of a frame: what the action button does here (`game`: the game has the controls), and the services' own turn */
   early(dt: number, real: number, game: boolean): void;
   /** riding: looking about */
   look(dx: number, dy: number, zoom: number): void;
   /** once the traffic's drawn where it is */
   late(dt: number): void;
-  /** riding: the picture from the back seat */
-  view(dt: number): void;
+  /** riding: the picture from the back seat, or of the phone they've got out (`phone`: where that's looked at from) */
+  view(dt: number, phone: PhoneShot | null): void;
   /** put somewhere else */
   abandon(): void;
 }
@@ -54,6 +57,7 @@ export function startServices(o: Omit<LiveOptions, "say"> & { names: readonly Pl
     get inCabin() { return world.ride.inCabin; },
     get prompting() { return world.prompting; },
     get action() { return world.action; },
+    get first() { return world.first; },
     early(dt, real, game) {
       if (world.ride.on && game && (o.input.tapped("KeyV") || o.input.padTapped("LB") || o.input.padTapped("Touchpad"))) world.ride.toggle();
       world.early(dt, real, game, skip);
@@ -61,7 +65,7 @@ export function startServices(o: Omit<LiveOptions, "say"> & { names: readonly Pl
     },
     look: (dx, dy, zoom) => world.ride.look(dx, dy, zoom),
     late: dt => world.late(dt),
-    view: dt => world.ride.view(dt),
+    view: (dt, phone) => world.ride.view(dt, phone),
     abandon: () => world.abandon(),
   };
 }

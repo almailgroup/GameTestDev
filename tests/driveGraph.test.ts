@@ -23,8 +23,8 @@ describe("the streets as they may be driven", () => {
     // (its other corners are only bends: joined up)
     expect(back.nodes).toEqual([2, 4]);
     expect(end.metres).toBeCloseTo(33, 0);
-    // (from the dead end to the block: only by way of its corner)
-    expect(go(g, [400, 0], [0, 100])!.nodes).toEqual([2]);
+    // (from the dead end to the block's far side: by its corner, and on round the way it runs)
+    expect(go(g, [400, 0], [0, 100])!.nodes).toEqual([2, 4]);
   });
 
   it("joins up what only a bend or a tile's edge parted, and keeps the way it runs", () => {

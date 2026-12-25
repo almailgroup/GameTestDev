@@ -12,7 +12,7 @@ import { modelsInPlay, wantModel } from "../../../world/traffic/carPool";
 import { modelReady } from "../../../world/traffic/modelCars";
 import type { Traffic } from "../../../world/traffic/Traffic";
 import { STATIONS } from "../music";
-import type { Text } from "../text";
+import { join, T, type Text } from "../text";
 import type { CarLook, CarState, LiveCar, OwnCar, Role, ServicesWorld, Spot, You } from "../world";
 import { Crane } from "./crane";
 import { Extras } from "./extras";
@@ -278,6 +278,10 @@ export class LiveWorld implements ServicesWorld {
 
   prompt(key: string, p: { text: Text; at: () => Spot; r: number; act: () => void } | null): void { if (p) this.prompts.set(key, p); else this.prompts.delete(key); }
   get prompting(): boolean { return this.near !== null; }
+  /** the action button's ours, on foot: a car parked by you waits till you turn to it, as it does by a door */
+  first = false;
+  /** how long the player's been pulled up at a job, s */
+  private stood = 0;
   /** what the touch screen's button says */
   get action(): string | null { return this.near && this.o.say(this.near.text); }
 
@@ -289,14 +293,20 @@ export class LiveWorld implements ServicesWorld {
   /** What's to be done here with the action button (`game`: the game has the controls), and the slower things in turn, one a frame. */
   early(dt: number, real: number, game: boolean, extra: { text: Text; act: () => void } | null): void {
     const { o } = this, you = this.me;
-    let near: { act: () => void; text: Text } | null = null;
+    let near: { act: () => void; text: Text } | null = null, least = Infinity;
     if (game && this.prompts.size && !o.busy() && !o.drive.boarding && !this.ride.on && !you.down) {
-      let least = Infinity;
       for (const p of this.prompts.values()) { const at = p.at(), d = Math.hypot(at.x - you.x, at.z - you.z); if (d < p.r && d < least) { least = d; near = p; } }
     }
     if (this.ride.on && extra && game) near = extra;
+    // (at the wheel the button's the car's: a job's done by pulling up there)
+    this.first = near !== null && !this.ride.on && least < 3.4;
+    if (you.driving) {
+      const job = near !== null && near === this.prompts.get("job");
+      this.stood = job && you.speed < 1 ? this.stood + dt : 0;
+      if (!job) near = null; else if (near && this.stood > 1.4) { this.stood = -5; near.act(); near = null; }
+    }
     this.near = near;
-    if (near && (o.input.tapped("KeyE") || o.input.padTapped("Y"))) { this.near = null; near.act(); }
+    if (near && !you.driving && (o.input.tapped("KeyE") || o.input.padTapped("Y"))) { this.near = null; near.act(); }
     this.showPrompt();
     // (in turn: none of them's wanted oftener than this, and nothing's done when there's nothing going on)
     this.slow += dt; this.seenAt += real;
@@ -340,11 +350,11 @@ export class LiveWorld implements ServicesWorld {
   abandon(): void { this.ride.leave(false); }
 
   private showPrompt(): void {
-    const device = this.o.input.lastDevice, what = this.action, key = what ? `${what}|${device}` : "";
+    const device = this.me.driving ? "wheel" : this.o.input.lastDevice, what = this.action, key = what ? `${what}|${device}` : "";
     if (key === this.promptSaid) return;
     this.promptSaid = key;
     this.promptEl.hidden = !what;
-    if (what) this.promptEl.innerHTML = device === "controller" ? `${padIcon("Y")} ${what}` : device === "touch" ? `Tap: ${what}` : `<kbd>E</kbd> ${what}`;
+    if (what) this.promptEl.innerHTML = device === "controller" ? `${padIcon("Y")} ${what}` : device === "touch" ? `Tap: ${what}` : device === "wheel" ? this.o.say(join(T("Stop here: ", "وقف هني: "), this.near!.text)) : `<kbd>E</kbd> ${what}`;
   }
 }
 const S = new THREE.Sphere(), C = new THREE.Vector3();
