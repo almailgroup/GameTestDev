@@ -515,7 +515,11 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
   const own = room.kind === "shop" ? shopTaste(room.shop?.type ?? "baqala") : TASTE[room.kind], n0 = p.nth + st.s * 3 + (room.shop?.bay ?? 0) * 2;
   if (own) home = homeOf((room.shop?.seed ?? p.b.seed) * 5 + st.s * 131 + n0 * 17 + 3, own[(n0 + (room.shop ? room.shop.seed : p.seed) % 2) % own.length]!);
   const P = home.pal;
-  if (room.shop) P.accent = mat(boardFor(room.shop.type, room.shop.board).col, Layer.Plain, 0.35);
+  if (room.shop) {
+    // (a black sign's colour on a whole wall reads as no wall at all: a dark grey of its hue)
+    const m = mat(boardFor(room.shop.type, room.shop.board).col, Layer.Plain, 0.35), up = Math.max(0, 16 - (0.3 * m.c[0]! + 0.59 * m.c[1]! + 0.11 * m.c[2]!));
+    P.accent = { ...m, c: m.c.map(v => Math.min(255, Math.round(v + up))) as typeof m.c };
+  }
   // (what's chosen for looks alone, thrown apart)
   const r = rng(room.seed), r2 = rng(room.seed * 7 + 3), f = new Furnisher(shape, st.y, st.ceil, r, P, lite), A = shape.area, homely = p.kind === "villa" || p.kind === "farm" || p.kind === "diwaniya" || (p.kind === "apartment" && room.unit !== 0);
   const out: Furnished = { home, placed: f.placed, lamps: f.lamps, floor: home.floor, wall: home.wall, dado: null, ceil: home.ceil, skirting: P.white, extras: f.extras, cove: false, high: f.high };
