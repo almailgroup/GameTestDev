@@ -337,60 +337,53 @@ export class Crop {
   }
 
   /**
-   * Which strands are drawn on the mass, and which way they run: it's parted into patches about as wide as a bunch, in
-   * each of which hair runs one way, and each has its strands straight along that. (Laid out in one piece over a whole
-   * head they bent at every triangle, like the lines of a maze.) From `start` on in the index.
+   * Which strands are drawn on the mass, and which way they run: it's parted into patches, in each of which hair is
+   * combed one way (a side of a head is one, a swept top several), and each has its strands along that, measured over
+   * the skin. (By one rule for a whole head they bent at every triangle, like the lines of a maze; laid out flat patch
+   * by patch they broke off along a line across the back.) From `start` on in the index.
    */
   private comb(to: Mesh, start: number): void {
     const { pos: P, index } = to, many = (index.length - start) / 3, r = rng(this.seed + 11);
-    const mid: V3[] = [], way: V3[] = [], face: V3[] = [], beside = new Map<number, number[]>(), edgeOf = (a: number, b: number) => (a < b ? a * 1048576 + b : b * 1048576 + a);
+    const way: V3[] = [], face: V3[] = [], beside = new Map<number, number[]>(), edgeOf = (a: number, b: number) => (a < b ? a * 1048576 + b : b * 1048576 + a);
     for (let t = 0; t < many; t++) {
       const v = [0, 1, 2].map(k => index[start + t * 3 + k]!), c = [0, 1, 2].map(q => (P[v[0]! * 3 + q]! + P[v[1]! * 3 + q]! + P[v[2]! * 3 + q]!) / 3) as V3, [i, j] = this.over(c);
-      mid.push(c); way.push(unit(this.three(this.flow, i, j))); face.push(unit(this.three(this.face, i, j)));
+      way.push(unit(this.three(this.flow, i, j))); face.push(unit(this.three(this.face, i, j)));
       for (let k = 0; k < 3; k++) { const e = edgeOf(v[k]!, v[(k + 1) % 3]!); if (!beside.has(e)) beside.set(e, []); beside.get(e)!.push(t); }
     }
     const patch = new Int32Array(many).fill(-1), taken = new Uint8Array(to.n);
-    // (from all over, not row by row, and long: where two meet end to end there's a step, and a row of steps is a line across a head)
+    // (from all over, not row by row)
     const order = Array.from({ length: many }, (_, t) => t);
     for (let t = many - 1; t > 0; t--) { const o = Math.floor(r() * (t + 1)), was = order[t]!; order[t] = order[o]!; order[o] = was; }
     for (const s of order) {
       if (patch[s] !== -1) continue;
-      const f = way[s]!, n = face[s]!, c = mid[s]!, across = unit(cross(n, f)), mine = new Map<number, number>(), all = [s];
+      // where each point lies in it: across its strands, along them (as they'd run on the skin there: over the crown and down is still one way)
+      const f = way[s]!, all = [s], put = new Map<number, [number, number]>([[index[start + s * 3]!, [0, 0]]]);
       patch[s] = s;
       for (let q = 0; q < all.length; q++) {
-        const t = all[q]!;
-        for (let k = 0; k < 3; k++) {
-          const a = index[start + t * 3 + k]!, b = index[start + t * 3 + (k + 1) % 3]!;
-          for (const o of beside.get(edgeOf(a, b))!) {
-            if (patch[o] !== -1 || dot(way[o]!, f) < 0.95 || dot(face[o]!, n) < 0.8) continue;
-            const d: V3 = [mid[o]![0] - c[0], mid[o]![1] - c[1], mid[o]![2] - c[2]];
-            if (Math.abs(dot(d, across)) < 0.016 && Math.abs(dot(d, f)) < 0.04 + 0.08 * r()) { patch[o] = s; all.push(o); }
+        const t = all[q]!, across = unit(cross(face[t]!, way[t]!)), on = cross(across, face[t]!), v = [0, 1, 2].map(k => index[start + t * 3 + k]!), had = v.filter(i => put.has(i));
+        for (const i of v) {
+          if (put.has(i)) continue;
+          let x = 0, y = 0;
+          for (const o of had) {
+            const d: V3 = [P[i * 3]! - P[o * 3]!, P[i * 3 + 1]! - P[o * 3 + 1]!, P[i * 3 + 2]! - P[o * 3 + 2]!], was = put.get(o)!;
+            x += was[0] + dot(d, across); y += was[1] + dot(d, on);
           }
+          put.set(i, [x / had.length, y / had.length]);
         }
+        for (let k = 0; k < 3; k++) for (const o of beside.get(edgeOf(v[k]!, v[(k + 1) % 3]!))!) if (patch[o] === -1 && Math.abs(dot(way[o]!, unit(cross(face[o]!, f)))) < 0.34 && dot(way[o]!, on) > 0.8) { patch[o] = s; all.push(o); }
       }
       // (on from the patches beside it: a strand that crosses a border goes on over it)
       let u0 = 0, v0 = 0, shared = 0;
-      for (const t of all) for (let k = 0; k < 3; k++) {
-        const i = index[start + t * 3 + k]!;
-        if (!taken[i]) continue;
-        const d: V3 = [P[i * 3]! - c[0], P[i * 3 + 1]! - c[1], P[i * 3 + 2]! - c[2]];
-        u0 += to.uv[i * 2]! / 65535 - dot(d, across); v0 += to.uv[i * 2 + 1]! / 65535 - dot(d, f); shared++;
-      }
+      for (const [i, [x, y]] of put) if (taken[i]) { u0 += to.uv[i * 2]! / 65535 - x; v0 += to.uv[i * 2 + 1]! / 65535 - y; shared++; }
       u0 = shared ? u0 / shared : 0.5; v0 = shared ? v0 / shared : 0.5;
-      if (Math.abs(u0 - 0.5) > 0.42) u0 = 0.35 + 0.3 * r();
-      if (Math.abs(v0 - 0.5) > 0.4) v0 = 0.35 + 0.3 * r();
-      for (const t of all) for (let k = 0; k < 3; k++) {
-        const at = start + t * 3 + k, i = index[at]!;
-        let mineI = mine.get(i);
-        if (mineI === undefined) {
-          // (a point two patches share is there twice)
-          mineI = taken[i] ? to.again(i) : i;
-          taken[i] = 1; mine.set(i, mineI);
-          const d: V3 = [P[i * 3]! - c[0], P[i * 3 + 1]! - c[1], P[i * 3 + 2]! - c[2]];
-          to.uv[mineI * 2] = Math.round((u0 + dot(d, across)) * 65535); to.uv[mineI * 2 + 1] = Math.round((v0 + dot(d, f)) * 65535);
-        }
-        index[at] = mineI;
+      const mine = new Map<number, number>();
+      for (const [i, [x, y]] of put) {
+        // (a point two patches share is there twice)
+        const at = taken[i] ? to.again(i) : i;
+        taken[i] = 1; mine.set(i, at);
+        to.uv[at * 2] = Math.round(Math.min(1, Math.max(0, u0 + x)) * 65535); to.uv[at * 2 + 1] = Math.round(Math.min(1, Math.max(0, v0 + y)) * 65535);
       }
+      for (const t of all) for (let k = 0; k < 3; k++) index[start + t * 3 + k] = mine.get(index[start + t * 3 + k]!)!;
     }
   }
 

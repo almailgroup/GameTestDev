@@ -96,6 +96,23 @@ describe("hair and beards grown on the head", () => {
     }
   });
 
+  it("strands run on down the back of a head: they don't break off along a line across it", () => {
+    let level = 0, torn = 0;
+    for (const seed of [0, 1, 2, 3]) {
+      const { g, pos, meta, tris } = grown(kit, man(["hair_b"], { ways: kit.header.ways.map((_, i) => 0.1 * seed * (i % 2)) }), 0), uv = g.getAttribute("uv").array;
+      const name = (i: number) => [0, 1, 2].map(k => pos[i * 3 + k]!.toFixed(5)).join(), edges = new Map<string, number[]>();
+      for (let t = 0; t < tris.length; t += 3) for (let k = 0; k < 3; k++) {
+        const [a, b] = [tris[t + k]!, tris[t + ((k + 1) % 3)]!].sort((x, y) => (name(x) < name(y) ? -1 : 1)) as [number, number], e = name(a) + name(b);
+        // (the mass's own: a lock's edge has one side)
+        if (meta[a * 4]! !== 2 || pos[a * 3 + 2]! > -0.04 || pos[a * 3 + 1]! < 1.625 || pos[a * 3 + 1]! > 1.675 || Math.abs(pos[a * 3 + 1]! - pos[b * 3 + 1]!) > 0.004 || Math.hypot(pos[a * 3]! - pos[b * 3]!, pos[a * 3 + 2]! - pos[b * 3 + 2]!) < 0.007) continue;
+        edges.set(e, [...(edges.get(e) ?? []), a]);
+      }
+      for (const [p, q, more] of edges.values()) if (q !== undefined && more === undefined) { level++; if (Math.abs(uv[p! * 2]! - uv[q * 2]!) / 65535 > 0.001) torn++; }
+    }
+    expect(level).toBeGreaterThan(100);
+    expect(torn / level).toBeLessThan(0.04);
+  });
+
   it("under what's on a head there's none of it: what shows below a cap does, and the beard", () => {
     const bare = grown(kit, man(["hair_b", "beard_short"]), 0);
     // (beside a face in a headcloth its temples are seen; below a cap or a helmet, the sides and the back)
