@@ -306,7 +306,7 @@ describe("a robe hangs", () => {
         go(clip, speed, Math.round(secs / dt), undefined, dt);
         go("M_Neutral_Stand_Idle_Loop", 0, Math.round(1.5 / dt), undefined, dt);
         let up = 0;
-        for (let i = cols; i < rows * cols; i++) if (cloak.p[i * 3 + 1]! > cloak.p[(i - cols) * 3 + 1]! + 0.001) up++; // (a millimetre isn't turned up)
+        for (let i = cols; i < rows * cols; i++) if (cloak.p[i * 3 + 1]! > cloak.p[(i - cols) * 3 + 1]!) up++;
         expect(up, `${clip} for ${secs} s, ${Math.round(1 / dt)} frames a second`).toBe(0);
       }
     }
