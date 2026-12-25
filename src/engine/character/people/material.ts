@@ -311,13 +311,14 @@ if (uEyes.z > 0.5) {
  */
 const inside = (chunk: string) => chunk.replace(/\bvarying\b/g, "centroid varying");
 /**
- * Cloth has two sides, but which one is seen is told by the way it faces, not by the triangle: just
- * past the edge of a fold the triangle is turned away while the cloth's smooth normal still isn't,
- * and turning that round would light it from behind (more dark specks).
+ * Cloth has two sides, but it's only seen from inside where both its triangle and the way it faces say so.
+ * Just past the edge of a fold the triangle is turned away while the cloth's smooth normal still isn't, and
+ * turning that round would light it from behind (more dark specks); and along a shoulder, or in the pinch of
+ * an armpit, a coarse triangle still faces you while its normals lean well away (dark patches with hard edges).
  */
 const FACING = THREE.ShaderChunk.normal_fragment_begin.replace(
   "float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;",
-  "float faceDirection = dot( normalize( vNormal ), normalize( vViewPosition ) ) < - 0.2 ? - 1.0 : 1.0;",
+  "float faceDirection = ! gl_FrontFacing && dot( normalize( vNormal ), normalize( vViewPosition ) ) < - 0.2 ? - 1.0 : 1.0;",
 // (across and down the picture in texels, not in shares of it: it's twice as wide as it is high, and
 // the bumps would lean half as much across as down)
 ).replace("vNormalMapUv", "clothAt");
