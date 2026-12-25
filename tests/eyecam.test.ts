@@ -73,6 +73,26 @@ describe("first person on foot", () => {
     for (let i = 101; i < 240; i++) expect(Math.abs(ys[i]! - ys[i - 1]!)).toBeLessThan(0.055);
   });
 
+  it("a running jump throws his head down and forward, and not the picture with it", () => {
+    const { camera, follow, eyes } = rig(), feet = new THREE.Vector3(), head = new THREE.Vector3(), dt = 1 / 60;
+    follow.snapBehind(feet, 0, 1.75);
+    // (as the sample's jump goes: his head a foot forward and down within seven frames of leaving the ground, up at 3 m/s)
+    const throwing = [0, 0, 0.17, 0.45, 0.73, 0.92, 1], seen: THREE.Vector3[] = [];
+    let y = 0, v = 0;
+    for (let i = 0; i < 170; i++) {
+      if (i === 100) v = 3;
+      y = Math.max(0, y + v * dt); v = y > 0 ? v - 9.8 * dt : 0;
+      const k = i < 100 ? 0 : throwing[Math.min(6, i - 100)]!;
+      feet.set(0, y, i * dt * 4.5); head.set(0, y + 1.6 - 0.35 * k, feet.z + 0.03 + 0.33 * k);
+      camera.position.set(0, 2, feet.z - 3);
+      eyes.update(dt, true, feet, head, 1, Math.PI, EYE_PITCH.level, 4.5);
+      if (i > 60) seen.push(camera.position.clone());
+    }
+    const jolt = Math.max(...seen.slice(2).map((q, i) => q.clone().addScaledVector(seen[i + 1]!, -2).add(seen[i]!).length() / dt / dt));
+    // (it was 110 m/s²)
+    expect(jolt).toBeLessThan(90);
+  });
+
   it("steps sideways and back facing the way you look, and simply goes on ahead", () => {
     expect(sidestep(0, 1, true)).toBe(false);
     expect(sidestep(1, 0, false)).toBe(true);
