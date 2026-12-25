@@ -147,6 +147,31 @@ describe("a face that can move", () => {
       expect(still, s).toBeGreaterThan(50);
     }
   });
+  it("an open mouth shows a whole row of teeth, with nothing dark across it, on every face", () => {
+    for (const s of ["m", "f"] as const) {
+      const p = kit.piece(`eyes_${s}`), ix = p.lods[0]!, inside = [...Array(p.n).keys()].filter(i => p.mime![i * 4 + 3]! < 64);
+      // (the dark of a mouth is one colour all over, and most of its points)
+      const key = (i: number) => `${p.uv[i * 2]},${p.uv[i * 2 + 1]}`, many = new Map<string, number>();
+      for (const i of inside) many.set(key(i), (many.get(key(i)) ?? 0) + 1);
+      const dark = [...many].sort((a, b) => b[1] - a[1])[0]![0], upper = inside.filter(i => key(i) !== dark && p.mime![i * 4 + 1]! < 3);
+      expect(upper.length, s).toBeGreaterThan(40);
+      for (let way = -1; way < p.faces!.length; way++) {
+        const m = p.faces![way], about = mimeOf(kit, plain(s))!;
+        const v = [...Array(p.n).keys()].map(i => turn(new THREE.Vector3(...([0, 1, 2].map(k => p.pos[i * 3 + k]! + (m ? m.d[i * 4 + k]! * m.by : 0)) as [number, number, number])), ...about.hinge, (p.mime![i * 4 + 1]! / 127) * 0.5 * 0.35));
+        const y = Math.min(...upper.map(i => v[i]!.y)) + 0.0025;
+        for (let x = -0.010; x < 0.0101; x += 0.0025) {
+          let near = -9, hit = -1;
+          for (let t = 0; t < ix.length; t += 3) {
+            const a = v[ix[t]!]!, b = v[ix[t + 1]!]!, c = v[ix[t + 2]!]!, d = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+            if (d <= 1e-12) continue; // (it looks the other way)
+            const u = ((x - a.x) * (c.y - a.y) - (c.x - a.x) * (y - a.y)) / d, w = ((b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)) / d, z = a.z + u * (b.z - a.z) + w * (c.z - a.z);
+            if (u >= 0 && w >= 0 && u + w <= 1 && z > near) { near = z; hit = ix[t]!; }
+          }
+          expect(hit >= 0 && key(hit) !== dark, `${s}, ${way < 0 ? "plain" : kit.header.ways[way]}, ${(x * 1000).toFixed(0)} mm across`).toBe(true);
+        }
+      }
+    }
+  });
   it("every point knows how much of the sky it sees, and a covered wrist is darker than a bare one", () => {
     for (const n of kit.names) if (!/^(hair|beard)_/.test(n)) expect(kit.piece(n).shade, n).toBeTruthy();
     const bare = buildFigure(kit, plain("m"), 0).getAttribute("aShade"), under = buildFigure(kit, plain("m", { parts: ["dishdasha"] }), 0).getAttribute("aShade");
@@ -177,8 +202,8 @@ describe("a face that can move", () => {
   it("far off, what's under a pixel isn't drawn and a bag is a few faces, on phones too", () => {
     const far = (k: PeopleKit, n: string) => { const p = k.piece(n), ix = p.lods[p.lods.length - 1]!; return ix[0] === ix[1] ? 0 : ix.length / 3; };
     for (const k of [kit, lite]) {
-      for (const n of ["watch_m", "watch_f", "ring_m", "ring_f", "phone_m", "phone_f", "lanyard_m", "lanyard_f", "misbaha_m"]) expect(far(k, n), n).toBe(0);
-      for (const n of ["handbag_f", "backpack_m", "backpack_f", "crossbag_m", "crossbag_f"]) { expect(far(k, n), n).toBeGreaterThan(8); expect(far(k, n), n).toBeLessThan(60); }
+      for (const n of ["watch_m", "watch_f", "ring_m", "ring_f", "pen_m", "lanyard_m", "lanyard_f", "misbaha_m"]) expect(far(k, n), n).toBe(0);
+      for (const n of ["shoulderbag_f", "shoulderbag_f2", "backpack_m", "backpack_f", "crossbag_m", "crossbag_f"]) { expect(far(k, n), n).toBeGreaterThan(8); expect(far(k, n), n).toBeLessThan(60); }
     }
   });
   it("past the near level a close beard is the painted one alone; one the paint hasn't got keeps its shape", () => {

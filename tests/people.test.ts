@@ -379,9 +379,10 @@ describe("the face", () => {
     // from the middle of each eye outwards: the skin is met further out than the eye is, or not at all (the opening)
     for (let seed = 0; seed < 24; seed++) {
       const p = personFor(seed), f = figureOf(p, wearOf(p)), g = buildFigure(kit, { ...f, parts: [] }, 0);
-      const pos = g.attributes.position!, meta = g.attributes.aMeta!, ix = g.index!, at = (i: number) => new THREE.Vector3().fromBufferAttribute(pos as THREE.BufferAttribute, i);
+      const pos = g.attributes.position!, meta = g.attributes.aMeta!, mime = g.attributes.aMime!, ix = g.index!, at = (i: number) => new THREE.Vector3().fromBufferAttribute(pos as THREE.BufferAttribute, i);
+      // (the same piece holds the teeth and the inside of the mouth: the eyeballs are what turns with a look)
       const eyes: THREE.Vector3[] = [];
-      for (let i = 0; i < pos.count; i++) if (meta.getX(i) === SLOTS.indexOf("raw")) eyes.push(at(i));
+      for (let i = 0; i < pos.count; i++) if (meta.getX(i) === SLOTS.indexOf("raw") && mime.getW(i) > 0.5) eyes.push(at(i));
       for (const side of [1, -1]) {
         const mine = eyes.filter(e => e.x * side > 0), mid = new THREE.Box3().setFromPoints(mine).getCenter(new THREE.Vector3());
         const skin: THREE.Triangle[] = [];
