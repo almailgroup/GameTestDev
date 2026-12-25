@@ -244,6 +244,23 @@ describe("what a person's paint tells the shader", () => {
     expect(u.uCloth!.value[SLOT.lens].y).toBe(0.05);
   });
 
+  test("freckles and moles: as many as they have, in the same places every time, on the face's picture, close up only", () => {
+    const m = new PersonMaterial(kit() as never), u = uniforms(m), at = () => u.uMoles!.value.map((v: THREE.Vector3) => v.toArray());
+    m.dress(plain as never, "m", 0, false);
+    expect(u.uFreckles!.value).toBe(0);
+    expect(at().every((v: number[]) => v[2] === 0)).toBe(true);
+    m.dress({ ...plain, freckles: 0.6, moles: 2, marks: 77 } as never, "m", 0, false);
+    const two = at();
+    expect(u.uFreckles!.value).toBe(0.6);
+    expect(two.map((v: number[]) => v[2]! > 0)).toEqual([true, true, false]);
+    m.dress({ ...plain, freckles: 0.6, moles: 2, marks: 78 } as never, "m", 0, false);
+    expect(at()).not.toEqual(two);
+    m.dress({ ...plain, freckles: 0.6, moles: 2, marks: 77 } as never, "m", 0, false);
+    expect(at()).toEqual(two);
+    const lib = THREE.ShaderLib.standard, far = personShader(lib.vertexShader, lib.fragmentShader, false).fragment, near = personShader(lib.vertexShader, lib.fragmentShader, true).fragment;
+    for (const name of ["uFreckles", "uMoles"]) { expect(near.includes(name)).toBe(true); expect(far.includes(name)).toBe(false); }
+  });
+
   test("a colour given is the colour seen at three in the afternoon, light skin to dark, hair black to white", () => {
     // three.js's ACES curve as it's written there, over what a white wall gives back then, at the game's exposure
     const seen = (c: THREE.Color) => {
