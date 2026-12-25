@@ -77,7 +77,7 @@ const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
 
-/** how much of the picture's height the phone takes (a small screen's needs more of it), over the shoulder and from your own eyes */
+/** how much of the picture's height the phone takes (a small screen's needs more of it), over the shoulder and from your own eyes (a small screen's the same either way) */
 const SHARE = { desk: 0.52, small: 0.72, eyes: 0.6 };
 /**
  * Where the camera stands to look at it, from the eyes, for someone 1.75 m tall (m: to the right, back, up):
@@ -618,7 +618,7 @@ export class Phone {
   private readonly aim: { pos: THREE.Vector3; look: THREE.Vector3; fov: number; via?: THREE.Vector3 } = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 30 };
   private share = SHARE.desk;
   /** (a picture that's taller than it's wide has it by its width: all of the phone's always there) */
-  private shareAt(aspect: number): number { return Math.min(this.eyes ? SHARE.eyes : this.small ? SHARE.small : SHARE.desk, (aspect * 0.8 * PHONE.h) / PHONE.w); }
+  private shareAt(aspect: number): number { return Math.min(this.small ? SHARE.small : this.eyes ? SHARE.eyes : SHARE.desk, (aspect * 0.8 * PHONE.h) / PHONE.w); }
 
   /** How the camera stands this frame (after it's moved): what a finger's ray is reckoned by. */
   see(camera: THREE.PerspectiveCamera): void {
