@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
-import { atMouth, buildFigure, FLAG, mouthOf } from "../src/engine/character/people/build";
+import { atMouth, buildFigure, faceTile, FLAG, HER_OLD, mouthOf } from "../src/engine/character/people/build";
 import { weaveTile } from "../src/engine/character/people/fabric";
 import { letGo, PeopleKit } from "../src/engine/character/people/kit";
 import { DRESSES, figureOf, FOLK, kitHas, MIX, mixAt, modest, paintOf, partsOf, personFor, WAYS, wearFor, wearOf, womenShare, type DressName, type Place } from "../src/engine/character/people/look";
@@ -137,7 +137,11 @@ describe("who people are", () => {
       expect(p.look.skin).toBeLessThanOrEqual(b);
       if (p.sex === "female") { expect(w.paint.beard + w.paint.tache).toBe(0); expect(w.figure.beard).toBe(0); }
       else { men++; if (w.paint.beard > 0.8) beards++; }
-      expect(kit.header.tiles).toHaveProperty(`face_${p.sex === "female" ? "f" : "m"}${w.figure.face}`);
+      // (a photographed face there is: an old woman's is the old man's till the kit has hers)
+      const sex = p.sex === "female" ? "f" : "m", tile = faceTile(kit.header.tiles, sex, w.figure.face);
+      expect(tile).toEqual(kit.header.tiles[`face_${sex}${w.figure.face}`] ?? kit.header.tiles.face_m2);
+      if (w.figure.face === HER_OLD) expect(sex === "f" && p.years! > 56).toBe(true);
+      else expect(kit.header.tiles).toHaveProperty(`face_${sex}${w.figure.face}`);
     }
     expect(beards / men).toBeGreaterThan(0.2);
     expect(beards / men).toBeLessThan(0.5);
@@ -504,6 +508,11 @@ describe("the player's own body", async () => {
   it("changes when the kit comes late, by way of whoever holds its bones", () => {
     const assets = world(false), c = new Character(assets, playerBody("dishdasha", 7, true)), other = new Character(assets, personFor(3));
     const was = c.bone("Head"), theirs = other.bone("Head");
+    // (and somebody dressed before anyone knew which pieces there are is dressed again from those there are)
+    kitHas(null);
+    const early = Array.from({ length: 40 }, (_, i) => new Character(assets, personFor(i * 7919 + 1, { place: "souq", hour: 17 })));
+    expect(early.every(o => o.params.look.wear!.early)).toBe(true);
+    kitHas(n => kit.has(n));
     let told = 0;
     c.whenKitCame = () => { told++; c.apply(c.params); };
     assets.people = world(true).people;
@@ -512,6 +521,7 @@ describe("the player's own body", async () => {
     expect(c.bone("Head")).not.toBe(was);
     expect(other.bone("Head")).not.toBe(theirs);
     expect(c.params.look.wear!.dress).toBe("dishdasha");
+    early.forEach((o, i) => expect(o.params.look).toEqual(personFor(i * 7919 + 1, { place: "souq", hour: 17 }).look));
   });
 });
 

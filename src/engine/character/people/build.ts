@@ -16,7 +16,7 @@ export interface Figure {
   sex: Sexed;
   /** the pieces they wear, by name */
   parts: readonly string[];
-  /** which photographed face */
+  /** which photographed face (`faceTile`) */
   face: number;
   /** how their face differs from the average, one number (-1 … 1) per way (PeopleKit header `ways`) */
   ways: readonly number[];
@@ -34,6 +34,18 @@ export interface Figure {
   hair: number;
   beard: number;
   tache: number;
+}
+
+/** the photographed face of an old woman */
+export const HER_OLD = 4;
+
+/**
+ * Where a face's photograph lies in the skin's picture. An old woman's is her own once the kit has one; till then
+ * the old man's: the two heads are laid out alike, and lines and age spots are nobody's sex (the lips' colour, the
+ * brows and any beard are painted apart from it).
+ */
+export function faceTile(tiles: Readonly<Record<string, readonly number[]>>, sex: Sexed, face: number): readonly number[] {
+  return tiles[`face_${sex}${face}`] ?? (sex === "f" && face === HER_OLD ? tiles.face_m2 : undefined) ?? tiles[`face_${sex}0`]!;
 }
 
 /** every point's place moved by a share of a set of moves */
@@ -328,7 +340,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   const hang = drape && new Uint16Array(total * 4), off = drape && new Int16Array(total * 4), face = drape && new Int8Array(total * 4);
   const a3 = new Float32Array(3), o3 = new Float32Array(3), f3 = new Float32Array(3);
   // which face: the face's part of the picture is moved to theirs
-  const t0 = kit.header.tiles[`face_${f.sex}0`]!, t1 = kit.header.tiles[`face_${f.sex}${f.face}`] ?? t0;
+  const t0 = kit.header.tiles[`face_${f.sex}0`]!, t1 = faceTile(kit.header.tiles, f.sex, f.face);
   const du = Math.round((t1[0] - t0[0]) * 65535), dv = Math.round((t1[1] - t0[1]) * 65535);
   const cloth = f.parts.some(q => q.startsWith("ghutra") || q === "niqab" || q.startsWith("hijab"));
   // (a scarf wrapped under the chin lies out in front of the lips, and hides none of them)

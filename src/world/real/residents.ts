@@ -56,9 +56,15 @@ export function homeOf(id: string, hour: number): { x: number; z: number; r: num
 export interface Residents {
   /** the hour of the day, 0 … 24 */
   hour(): number;
-  /** the looks of those who are out now */
+  /** the looks of those who are out now, or in somewhere and coming back out as themselves (`themselves`) */
   out(): Iterable<{ look: { wear?: { cast?: string } } }>;
 }
+
+/**
+ * Is somebody still who they are: out on the pavement, or gone in at a door to come back out as themselves
+ * (CityLife's `self`)? Somebody away for good is nobody yet: the next to turn up there may take their name.
+ */
+export const themselves = (w: { away?: boolean; task?: unknown }): boolean => !w.away || !!(w.task as { self?: boolean } | undefined)?.self;
 
 /** Where someone is, with who lives there: the neighbourhood, the hour, and whoever with a name is due there. */
 export function residentsAt(where: (x: number, z: number) => Where, live: Residents): (x: number, z: number) => Where {

@@ -3,7 +3,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { Character } from "../engine/character/Character";
 import { loadCharacters } from "../engine/character/assets";
 import { CAST } from "../engine/character/people/cast";
-import { personFor, personUnlike, type District, type DressName, type Group, type Place, type Where } from "../engine/character/people/look";
+import { personFor, personUnlike, WAYS, type District, type DressName, type Group, type Place, type Where } from "../engine/character/people/look";
 import { PLAYER_SEED, PLAYER_WEARS, playerBody, type PlayerStyle } from "../engine/character/people/player";
 import type { BodyParams, Sex } from "../engine/character/params";
 
@@ -16,7 +16,7 @@ import type { BodyParams, Sex } from "../engine/character/params";
  *   &unlike=1                          nobody beside somebody who looks like them, as the crowd has it
  *   ?me=dishdasha                      the player, in each thing they can wear (or the one named)
  *   &sheet=6                           portraits, six in a row (&dist=0.7); else a line-up (&dist=10, &look=1)
- *   &lod=0|1|2  &tags=0  &az=  &el=
+ *   &lod=0|1|2  &tags=0  &az=  &el=  &ways=ears:-0.5,round:-0.3 (to try a face)
  *
  * window.shown: true once drawn; window.who: what each of them is, in words.
  */
@@ -69,6 +69,9 @@ if (q.get("cast")) {
   asked.push(p);
   names.push(`${p.look.wear!.group} ${a.years} ${a.build} ${a.known}`);
 }
+
+// (to try a face: `&ways=ears:-0.5,round:-0.3` lays these over everybody's own)
+if (q.get("ways")) for (const p of asked) for (const e of q.get("ways")!.split(",")) { const [w, v] = e.split(":"), k = (WAYS as readonly string[]).indexOf(w!); if (k >= 0) (p.look.wear!.figure.ways as number[])[k] = Number(v); }
 
 const gap = num("gap", 0.95);
 const people = asked.map((p, i) => {
