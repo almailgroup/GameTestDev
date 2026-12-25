@@ -113,6 +113,8 @@ FAR = {"dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
 # (bags too much in pieces to thin: their body alone, as so many points with a skin drawn tight over them)
 BAGS = {"handbag_m": 12, "handbag_f": 12, "backpack_m": 24, "backpack_f": 24}
 # and what's under a pixel wide there isn't drawn at all (one triangle with no size, so that every piece has every level)
+# (a close beard, past the near level, is the one painted on the skin: a coarse shell over it cuts through it in patches)
+PAINTED = ("beard_short", "beard_strap", "beard_tache")  # (a goatee is hardly painted: the picture has whole beards only)
 SPECKS = ("watch_", "ring_", "phone_", "lanyard_", "misbaha_")
 
 
@@ -215,6 +217,8 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
                 apart(P, 2, FAR[name], SLEEVES[name])
             else:
                 thinner(P, 2, FAR[name])
+        if name in PAINTED:
+            P.lods = [P.lods[0], *[np.repeat(P.lods[1][:1, :1], 3, 1)] * 2]
         if name.startswith(SPECKS):
             P.lods = [*P.lods[:2], np.repeat(P.lods[1][:1, :1], 3, 1)]
         if name in NEAR:
@@ -284,7 +288,7 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
             rec["flag"] = stream(out, np.repeat(P.flags[:, None].astype(np.uint8), 4, 1), 4)
         if not strands:
             own_tree = solid[P.sex] if name.startswith("skin_") else parts.tree(P.pose, P.lods[0])
-            rec["shade"] = stream(out, lit_by_itself(name, parts.shading(P, own_tree, solid[P.sex], store)), 4)
+            rec["shade"] = stream(out, lit_by_itself(name, parts.shading(P, own_tree, solid[P.sex], store, name.startswith("ghutra"))), 4)
         if P.moves:
             rec["moves"] = {}
             for k in figure.SHAPES:
