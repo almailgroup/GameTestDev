@@ -30,6 +30,21 @@ describe("the home screen", () => {
   it("each app here asks for the place that's agreed", () => {
     for (const { card: c } of APPS) if (ALL[c.id]) expect([c.id, c.group, c.home, c.dock]).toEqual([c.id, ALL[c.id]![0], ALL[c.id]![1]?.home, ALL[c.id]![1]?.dock]);
   });
+  it("the shoulder buttons turn a whole page, there and back, in both languages", async () => {
+    for (const ar of [false, true]) {
+      const p = await Pocket.out(), h = p.hand;
+      if (ar) h.ui.settings.set("tongue", "ar");
+      const has = new Set(APPS.map(a => a.card.id));
+      for (const [id, [group, at]] of Object.entries(ALL)) if (!has.has(id)) h.ui.install({ card: card({ id, name: both(id, id), icon: "gear", group, accent: "#333333", ...at }), load: async () => { throw new Error("not here"); } });
+      await h.run(0.6);
+      const at = (): number => (h.ui as unknown as { pages(): { x: number } }).pages().x;
+      expect(at()).toBe(0);
+      await h.pad({ tab: 1 }, 1.2);
+      expect([at(), h.ui.page!.focused()!.key]).toEqual([300, "folder-food"]);
+      await h.pad({ tab: -1 }, 1.2);
+      expect([at(), h.ui.page!.focused()!.key]).toEqual([0, "icon-money"]);
+    }
+  });
   it("each opens from its icon with the controller, and B goes home", async () => {
     const p = await Pocket.out(), h = p.hand;
     for (const { card: c } of APPS) {
