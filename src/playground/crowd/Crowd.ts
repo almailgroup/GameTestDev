@@ -316,6 +316,8 @@ const ACTS: Rest[] = [], ODDS: number[] = [];
 const ME = new THREE.Vector2(), TO = new THREE.Vector2(), PUSH = new THREE.Vector2(), FWD = new THREE.Vector3();
 /** frames longer than the first are long, shorter than the second aren't, ms */
 const LONG = [40, 30] as const;
+/** how far off somebody's own gait can still be told, over how fast and how long they step, m */
+const GAIT_SEEN = 45;
 /** somebody out of sight this far from you isn't posed at all, m */
 const UNSEEN = 5;
 /** how often a second the path of somebody sitting down is kept; an angle brought within half a turn */
@@ -577,7 +579,8 @@ export class Crowd {
     p.z += st.dz;
     w.heading = Math.atan2(Math.sin(w.heading + st.dyaw), Math.cos(w.heading + st.dyaw));
     c.root.rotation.set(0, w.heading, 0);
-    w.v = Math.hypot(st.dx, st.dz) / Math.max(1e-4, dt);
+    // (paused, they've still the pace they had)
+    if (dt > 0) w.v = Math.hypot(st.dx, st.dz) / Math.max(1e-4, dt);
     const info = mm.db.clips[mm.clip]!;
     const jumped = mm.jumps !== w.mmShown;
     w.mmShown = mm.jumps;
@@ -1842,7 +1845,8 @@ export class Crowd {
           tiltHips(w.c, -w.upright);
           const own = (w.own ??= new GaitLayer(w.c)), hands = w.fleeing || (!w.cup && !w.carry && !w.manners?.busy && !w.bearing?.doing);
           own.gait = this.gaitOf(w);
-          GAIT_NOW.yaw = w.heading; GAIT_NOW.v = w.v; GAIT_NOW.on = w.matching && w.mode === "walk" ? 1 : 0; GAIT_NOW.arms = hands ? 1 : 0; GAIT_NOW.stride = w.strideK ?? 1; GAIT_NOW.stood = STOOD;
+          // (their own way of carrying themselves isn't made out from further off: their pace and the length of their step is)
+          GAIT_NOW.yaw = w.heading; GAIT_NOW.v = w.v; GAIT_NOW.on = w.matching && w.mode === "walk" && d2 < GAIT_SEEN * GAIT_SEEN ? 1 : 0; GAIT_NOW.arms = hands ? 1 : 0; GAIT_NOW.stride = w.strideK ?? 1; GAIT_NOW.stood = STOOD;
           own.pose(dt, GAIT_NOW);
           const st = (w.stride ??= { k: 1, shift: 0, dx: 0, dz: 1 });
           // (standing, the feet are where they're put: no stride to shorten)

@@ -36,6 +36,9 @@ const F = new THREE.Vector3(), L = new THREE.Vector3(), P = new THREE.Vector3(),
 const Q = new THREE.Quaternion();
 const clamp = THREE.MathUtils.clamp, smoothstep = THREE.MathUtils.smoothstep;
 
+/** radians further out the arms swing beside a robe, walking */
+const ROBED = 0.05;
+
 export class GaitLayer implements FootCarry {
   readonly feet: FootCarry["feet"] = [{ place: new THREE.Vector3(), turn: new THREE.Quaternion() }, { place: new THREE.Vector3(), turn: new THREE.Quaternion() }];
   up = 0;
@@ -174,13 +177,15 @@ export class GaitLayer implements FootCarry {
 
     // ---- the arms
     if (arms < 0.004) return;
+    // (a robe swings wide of the hips: the hands go by outside it, however near the body they'd be held)
+    const wide = this.c.robed ? g.wide + (Math.max(g.wide, 0) + ROBED - g.wide) * (1 - running) : g.wide;
     for (let i = 0; i < 2; i++) {
       const o = 13 + i * 3, upper = this.at[o + 1]!, fore2 = this.at[o + 2]!, side = i ? -1 : 1;
       put(this.at[o]!); put(upper); put(fore2);
       const a = upper.matrixWorld.elements, b = fore2.matrixWorld.elements, ax = b[12]! - a[12]!, az = b[14]! - a[14]!;
       // how far it's swung forward (+), and that much more of it or less
       const f = clamp(Math.atan2(ax * F.x + az * F.z, Math.max(0.05 * s, a[13]! - b[13]!)), -0.9, 0.9), swing = g.swing[i as 0 | 1] * (1 - running) + g.runSwing * running;
-      this.turn(upper, (BACK * (1 - running) - (swing - 1) * f) * arms, 0, side * g.wide * rest * arms);
+      this.turn(upper, (BACK * (1 - running) - (swing - 1) * f) * arms, 0, side * wide * rest * arms);
       const bend = ((g.elbow - LOOSE) * (1 - running) + g.runElbow * running) * (0.75 + 0.4 * f) * arms;
       if (Math.abs(bend) > 0.01) { put(fore2); this.fold(fore2, upper, this.at[19 + i]!, bend); }
     }

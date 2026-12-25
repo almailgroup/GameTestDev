@@ -64,6 +64,37 @@ describe("one gait a person", () => {
     function me(o: Walker & Inside): Gait { return o.own!.gait; }
   }, 120000);
 
+  it("isn't worked out for people too far off to see it by, only how fast and how long they step; and comes and goes by degrees", async () => {
+    const assets = await playerAssets(), crowd = new Crowd(new THREE.Scene(), assets), cam = new THREE.PerspectiveCamera(60, 1.7, 0.1, 500), at = new THREE.Vector3();
+    crowd.ground = () => ({ y: 0, normal: up });
+    crowd.zone = { x0: -400, x1: 400, z0: -5000, z1: 5000 };
+    crowd.avoid.set(0, 0, -3000);
+    crowd.fill(8, 5);
+    crowd.people.forEach((w, i) => { w.c.root.position.set((i - 3.5) * 1.6, 0, 0); Object.assign(w, { heading: 0, mode: "walk", v: 0, party: undefined, until: 0 }); w.persona = { ...w.persona, stops: 0 }; });
+    let was: THREE.Vector3[] | null = null, before: THREE.Vector3[] | null = null, jump = 0;
+    const step = (far: number) => {
+      const z = crowd.people.reduce((n, w) => n + w.c.root.position.z, 0) / 8;
+      crowd.people.forEach((w, i) => { w.mode = "walk"; w.target.set((i - 3.5) * 1.6, w.c.root.position.z + 60); });
+      cam.position.set(0, 2, z - far); cam.lookAt(0, 1, z); cam.updateMatrixWorld(true);
+      crowd.update(1 / 60, cam);
+      const now = crowd.people.map(w => w.c.bone("Head")!.getWorldPosition(at).clone().sub(w.c.root.position));
+      if (was && before) now.forEach((q, i) => { jump = Math.max(jump, q.distanceTo(was![i]!.clone().multiplyScalar(2).sub(before![i]!))); });
+      before = was; was = now;
+    };
+    const worn = () => crowd.people.filter(w => (w.own as unknown as { given: boolean } | undefined)?.given).length;
+    for (let i = 0; i < 150; i++) step(38);
+    expect(worn()).toBeGreaterThan(5);
+    jump = 0;
+    for (let i = 0; i < 90; i++) step(54);
+    expect(worn()).toBe(0);
+    // (walking on, all of them, their feet still placed)
+    for (const w of crowd.people) { expect(w.v).toBeGreaterThan(0.4); expect(w.ik).toBeDefined(); }
+    for (let i = 0; i < 90; i++) step(38);
+    expect(worn()).toBeGreaterThan(5);
+    // (a runner's head goes that much in the ordinary way)
+    expect(jump).toBeLessThan(0.055);
+  }, 120000);
+
   it("is the player's too: who he is, in the cycle made for him", async () => {
     const assets = await playerAssets(), world = await PhysicsWorld.create();
     world.addBox({ x: 60, y: 1, z: 60 }, { x: 0, y: -0.5, z: 0 });

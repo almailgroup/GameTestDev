@@ -3,7 +3,8 @@ import { faceOn, type FaceLife, type FaceNow } from "../character/faceLife";
 import { gaitOf, PLAYER_GAIT } from "../character/gait";
 import { GaitLayer, type GaitNow } from "../motion/GaitLayer";
 import { Against } from "../motion/Against";
-import { WallAhead } from "../motion/WallAhead";
+import { HeadRoom } from "../motion/HeadRoom";
+import { WallAhead, type Face } from "../motion/WallAhead";
 import { hitClip } from "../animation/hitClips";
 import { PUNCH, Punch, type PunchSettings } from "../combat/Punch";
 import { ClipLayer, ClipPose } from "../animation/ClipLayer";
@@ -27,7 +28,7 @@ import { PART_SHAPES } from "../ragdoll/Ragdoll";
 import { GroundClamp } from "../animation/GroundClamp";
 import { CrouchPose } from "../animation/CrouchPose";
 import { Idles } from "./idles";
-import { findLedge, MANTLE, type MantleSettings, type RayProbe } from "./Mantle";
+import { findLedge, MANTLE, type Ledge, type MantleSettings, type RayProbe } from "./Mantle";
 import { pickTraversal, traversalClips, TraversalMove, type TraversalClip } from "./Traversal";
 import { Swimming, type Sea } from "./Swim";
 import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ragdoll/ActiveRagdoll";
@@ -291,6 +292,9 @@ export class Player {
   private turnRate = 0;
   /** leaning into a turn at a run or sprint: -1 (right) … 1 (left), eased */
   private lean = 0;
+  private leanV = 0;
+  /** 0 … 1 how much of that is laid on as a sprinter does (the rest as a runner) */
+  private sprintLean = 0;
   private poseLayer: PoseLayer | null = null;
   /** where they look, how they breathe, what their hands do standing about */
   private bearing: Bearing | null = null;
@@ -317,6 +321,8 @@ export class Player {
   private squared = 0;
   /** finds what's in front (for climbing); set by the world */
   sense: RayProbe | null = null;
+  /** what he doesn't climb onto, nor come down on over a wall: is there one under (x, z), its top about `y`? Set by the world (a parked car's solid as a box, and on top of the box is in the air) */
+  unclimbed: ((x: number, z: number, y: number) => boolean) | null = null;
   mantle: MantleSettings = { ...MANTLE };
   /** a mantle, vault or hurdle under way */
   traverse: TraversalMove | null = null;
@@ -376,6 +382,8 @@ export class Player {
   private readonly against = new Against();
   /** and one they're about to walk up to, for the feet */
   private readonly wall: WallAhead;
+  /** and what keeps his face out of it */
+  private readonly headRoom: HeadRoom;
   private held = 1;
   /** 0 … 1 how much of the shortened stride is on (the matcher's clips have it) */
   private warped = 0;
@@ -400,6 +408,7 @@ export class Player {
     this.move = newMoveState(heading);
     this.ik = new FootIK(c);
     this.wall = new WallAhead(world);
+    this.headRoom = new HeadRoom(world, c);
     this.own = new GaitLayer(c, PLAYER_GAIT);
     this.useClips();
     c.play(this.clips.idle, 0);
@@ -817,6 +826,9 @@ export class Player {
     return this.travClips;
   }
 
+  /** the wall he's up to, as high as his eyes; null: none */
+  get facing(): Face | null { return this.headRoom.face; }
+
   /** up out of the water by its hands: the climb has the body from here */
   climbBy(move: TraversalMove): void {
     this.traverse = move;
@@ -831,6 +843,7 @@ export class Player {
   private moved(): void {
     this.ik.release();
     this.wall.clear();
+    this.headRoom.clear();
     this.against.clear();
     this.own.reset();
     this.stance?.reset();
@@ -1232,13 +1245,13 @@ export class Player {
     const at = this.against.face, want = Math.hypot(this.intent.x, this.intent.z);
     if (!ledge && maxRise === Infinity && at && want > 0.3 && -(at.x * this.intent.x + at.z * this.intent.z) > 0.35 * want && -(at.x * fwd.x + at.z * fwd.z) < 0.985)
       ledge = findLedge(this.sense, foot, fwd.set(-at.x, 0, -at.z), H, b.size.radius, this.mantle, 0.5, 0.6);
-    if (!ledge || ledge.rise > maxRise) return false;
+    if (!ledge || ledge.rise > maxRise || this.offLimits(ledge)) return false;
     // The climb goes square on to the wall, not the way you came at it: coming at an angle, look
     // again that way, so what's climbed is what was checked (not the corner beside it).
     if (ledge.normal.x * fwd.x + ledge.normal.z * fwd.z > -0.985) {
       const square = new THREE.Vector3(-ledge.normal.x, 0, -ledge.normal.z);
       ledge = findLedge(this.sense, foot, square, H, b.size.radius, this.mantle, 0.5, ledge.dist + 0.3);
-      if (!ledge || ledge.rise > maxRise) return false;
+      if (!ledge || ledge.rise > maxRise || this.offLimits(ledge)) return false;
     }
     const clip = pickTraversal(this.travClips, ledge, speed, this.gaits.walk, this.lowerFoot(), this.lastTraversal);
     if (!clip) return false;
@@ -1266,6 +1279,12 @@ export class Player {
     this.wall.clear();
     this.against.clear();
     return true;
+  }
+
+  /** Is that top, or where it'd set him down, something he doesn't climb? */
+  private offLimits(l: Ledge): boolean {
+    const no = this.unclimbed;
+    return !!no && (no(l.edge.x - l.normal.x * 0.12, l.edge.z - l.normal.z * 0.12, l.edge.y) || no(l.land.x, l.land.z, l.land.y));
   }
 
   private jumpStarted(): void {
@@ -1426,14 +1445,17 @@ export class Player {
       const moving = this.matching && !this.intent.aim && b.ground === "ground" && v > 0.6 * this.gaits.sprint;
       // sideways pull of the turn (speed × turn rate), as a share of what tips a runner fully over
       const want = moving ? THREE.MathUtils.clamp((v * this.turnRate) / (0.55 * this.world.gravity), -1, 1) : 0;
-      this.lean += (want - this.lean) * (1 - Math.exp(-dt / 0.15));
+      // (from still, as a body goes over: at full speed from the first frame, his head was kicked into every turn)
+      const w = 13, j = this.lean - want, g = this.leanV + j * w, k = Math.exp(-w * dt);
+      this.lean = want + (j + g * dt) * k; this.leanV = (this.leanV - g * w * dt) * k;
       const pl = (this.poseLayer ??= new PoseLayer(c));
-      const sprinting = /Sprint/.test(this.matcher?.clipName ?? "");
-      const [base, left, right] = sprinting
-        ? ["M_Neutral_Sprint_Pose_Lean_base", "M_Neutral_Sprint_Pose_Lean_L_hold", "M_Neutral_Sprint_Pose_Lean_R_hold"]
-        : ["M_Neutral_Run_Lean_Pose_Base", "M_Neutral_Run_Lean_Pose_Left", "M_Neutral_Run_Lean_Pose_Right"];
-      if (this.lean > 0) pl.lay(base, left, this.lean);
-      else pl.lay(base, right, -this.lean);
+      // (the run's poses, or the sprint's, are quite unlike: from the one to the other over a moment. Changed over
+      // with the clip, that goes back and forth in a turn, head and hands went 20 cm between one frame and the next)
+      const to = /Sprint/.test(this.matcher?.clipName ?? "") ? 1 : 0;
+      this.sprintLean = Math.abs(this.lean) < 0.01 ? to : this.sprintLean + (to - this.sprintLean) * (1 - Math.exp(-dt / 0.12));
+      const flat = this.sprintLean, left = this.lean > 0, much = Math.abs(this.lean);
+      if (flat < 0.995) pl.lay("M_Neutral_Run_Lean_Pose_Base", left ? "M_Neutral_Run_Lean_Pose_Left" : "M_Neutral_Run_Lean_Pose_Right", much * (1 - flat));
+      if (flat > 0.005) pl.lay("M_Neutral_Sprint_Pose_Lean_base", left ? "M_Neutral_Sprint_Pose_Lean_L_hold" : "M_Neutral_Sprint_Pose_Lean_R_hold", much * flat);
     }
     // and their own bearing over all that: looking where you look
     {
@@ -1506,6 +1528,8 @@ export class Player {
     const hanging = !!this.traverse?.hangs && c.root.position.y < this.traverse.top - 0.1 * c.scale;
     if (!this.swim.out && !(this.traverse && this.hauled)) this.clamp.apply(ground, dt, hanging ? 0.08 : 0.4);
     this.legs.apply(dt);
+    // (nor his face through the wall he's stopping at)
+    this.headRoom.apply(dt, this.wall.face);
     if (landed && this.onPunch) {
       const fist = this.punch.fist(c, new THREE.Vector3());
       const toward = this.aimPoint ? this.aimPoint.clone().sub(c.root.position).setY(0).normalize() : fwd;
@@ -1796,6 +1820,7 @@ export class Player {
     }
     this.rag.dispose();
     this.wall.dispose();
+    this.headRoom.dispose();
     this.body.dispose();
     this.character.dispose();
   }

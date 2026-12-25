@@ -23,6 +23,11 @@ const SOFT = { up: 6.5, across: 6 };
  * it is (a walk's or a run's bob is within it), and what's past it is given up, `soon` of it a second.
  */
 const LEFT = { over: 0.3, under: 0.1, aside: 0.15, behind: 0.07, ahead: 0.3, free: 0.6, soon: 18 };
+/**
+ * And never through the wall they've walked up to: this far off it, m (the picture's near edge is 8 cm ahead, and
+ * its corners half as far again), eased into within `soft`; one that comes or goes all at once is taken up over `over` s.
+ */
+const OFF = { least: 0.14, soft: 0.03, jump: 0.03, over: 0.12 };
 /** seconds from the one view to the other */
 const TIME = 0.42;
 
@@ -53,6 +58,11 @@ export class EyeCam {
   private placed = false;
   /** how fast they're going, eased (it widens a touch at a run) */
   private pace = 0;
+  /** how far they're held back by a wall, m, and what's still to come of a sudden change in it */
+  private held = 0;
+  private late = 0;
+  private nx = 0;
+  private nz = 0;
 
   constructor(private readonly camera: THREE.PerspectiveCamera) {}
 
@@ -60,18 +70,19 @@ export class EyeCam {
   get inside(): boolean { return this.share > 0.55; }
 
   /** Out of it at once (moved somewhere else, another camera). */
-  cut(): void { this.t = this.share = 0; this.placed = false; }
+  cut(): void { this.t = this.share = this.held = this.late = 0; this.placed = false; }
 
   /**
    * One frame, after the camera behind's: `on` whether they're to be seen from their eyes, `feet` where
    * they stand, `head` where the head's bone is (both in the world, as drawn), `size` their scale, `yaw`
-   * and `pitch` the camera behind's, `speed` theirs, m/s, `less` 0 … 1 another shot taking over from it.
+   * and `pitch` the camera behind's, `speed` theirs, m/s, `less` 0 … 1 another shot taking over from it,
+   * `wall` what they're stopped at or walking up to, as high as their head (what's in front of it has p · (x, z) over `at`).
    */
-  update(dt: number, on: boolean, feet: THREE.Vector3, head: THREE.Vector3, size: number, yaw: number, pitch: number, speed: number, less = 0): void {
+  update(dt: number, on: boolean, feet: THREE.Vector3, head: THREE.Vector3, size: number, yaw: number, pitch: number, speed: number, less = 0, wall: { x: number; z: number; at: number } | null = null): void {
     this.t = THREE.MathUtils.clamp(this.t + (on ? dt : -dt) / TIME, 0, 1);
     const t = this.t, k = t * t * t * (t * (t * 6 - 15) + 10) * (1 - less);
     this.share = k;
-    if (t <= 0) { this.placed = false; return; }
+    if (t <= 0) { this.placed = false; this.held = this.late = 0; return; }
     // the head over the feet, and the feet's own height, each followed softly: steps, stairs, breathing
     H.subVectors(head, feet);
     if (!this.placed || H.distanceToSquared(this.head) > 0.5 || Math.abs(feet.y - this.feet) > 1.2) { this.head.copy(H); this.half.copy(H); this.feet = feet.y; this.pace = speed; this.placed = true; }
@@ -104,6 +115,16 @@ export class EyeCam {
       this.half.x -= ox * give; this.half.y -= oy * give; this.half.z -= oz * give;
     }
     P.set(feet.x + this.head.x - Math.sin(yaw) * ahead, this.feet + this.head.y + EYE.up * size, feet.z + this.head.z - Math.cos(yaw) * ahead);
+    if (wall || this.late) {
+      const short = wall ? OFF.least - (P.x * wall.x + P.z * wall.z - wall.at) : -1;
+      const by = short <= -OFF.soft ? 0 : short >= OFF.soft ? short : (short + OFF.soft) ** 2 / (4 * OFF.soft);
+      if (Math.abs(by - this.held) > OFF.jump) this.late += this.held - by;
+      this.held = by;
+      this.late = Math.abs(this.late) < 1e-4 ? 0 : this.late * Math.exp(-dt / OFF.over);
+      if (wall) { this.nx = wall.x; this.nz = wall.z; }
+      const back = Math.max(0, by + this.late);
+      P.x += this.nx * back; P.z += this.nz * back;
+    } else this.held = 0;
     Q.setFromEuler(EU.set(-p, yaw, 0));
     const cam = this.camera, fov = eyeFov(cam.aspect) + (COMFORT.widen ? Math.min(4, Math.max(0, this.pace - 2) * 0.8) : 0);
     cam.position.lerp(P, k);

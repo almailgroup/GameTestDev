@@ -421,6 +421,8 @@ export async function startReal(s: Shared): Promise<void> {
   const planes = airfield && devOption("planes") !== "0" ? new Planes({ scene, physics: world, mobile: quality.mobile, compile: o => renderer.compileAsync(o, camera, scene), heightAt: (x, z) => source.grid.heightAt(x, z) }) : null;
   // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays
   const bayCars = new BayCars(sites, { sites: realSites, spots: infra, ground: rw, solids });
+  // (parked cars are solid as plain boxes: climbed, he stood on the box, in the air over the bonnet)
+  player.unclimbed = (x, z, y) => (realLife ? realLife.parking.under(x, z, y) !== null : false) || bayCars.under(x, z, y);
   // the camels, sheep and sea birds where the real ones are
   const wildlife = new RealWildlife({ scene, sites, world: rw, mobile: quality.mobile });
   const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile, winter: () => isCool(env.weather) });
@@ -868,7 +870,7 @@ export async function startReal(s: Shared): Promise<void> {
       const head = player.character.bone("Head");
       if (head && (follow.eyes || ownEyes.share > 0)) {
         player.character.root.updateMatrixWorld(true);
-        ownEyes.update(raw, follow.eyes, p, head.getWorldPosition(eyeAt), player.character.scale, follow.yaw, follow.pitch, Math.hypot(player.move.vx, player.move.vz), THREE.MathUtils.smoothstep(phone.eyes ? phone.look : follow.focusK, 0, phone.eyes ? 1 : 0.6));
+        ownEyes.update(raw, follow.eyes, p, head.getWorldPosition(eyeAt), player.character.scale, follow.yaw, follow.pitch, Math.hypot(player.move.vx, player.move.vz), THREE.MathUtils.smoothstep(phone.eyes ? phone.look : follow.focusK, 0, phone.eyes ? 1 : 0.6), player.facing);
       } else ownEyes.cut();
     }
     player.character.headless((ownEyes.inside || (phone.eyes && phone.look > 0)) && afoot);

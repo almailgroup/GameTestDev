@@ -6,6 +6,7 @@ import type { Character } from "../src/engine/character/Character";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
 import type { Player } from "../src/engine/player/Player";
 import { Carried } from "../src/playground/crowd/Carried";
+import { CityLife } from "../src/playground/crowd/CityLife";
 import { Crowd, type Walker } from "../src/playground/crowd/Crowd";
 import { actAssets, Bench } from "./helpers/bench";
 import { playerAssets } from "./helpers/character";
@@ -55,6 +56,14 @@ async function held(walk: boolean, carry: ("bag" | "phone" | "cup" | null)[], lo
 const near = (m: THREE.InstancedMesh, p: THREE.Vector3) => { let d = Infinity; const x = new THREE.Matrix4(), v = new THREE.Vector3(); for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, x); d = Math.min(d, v.setFromMatrixPosition(x).distanceTo(p)); } return d; };
 
 describe("holding things", () => {
+  it("a coffee to take away isn't for joggers: nobody runs with a paper cup", () => {
+    const give = (CityLife.prototype as unknown as { give(w: Walker, what: "coffee"): void }).give, who = (kind: string) => ({ persona: { kind } }) as unknown as Walker;
+    const runs = who("jogger"), walks = who("commuter");
+    give(runs, "coffee"); give(walks, "coffee");
+    expect(runs.cup).toBeUndefined();
+    expect(walks.cup).toBe("coffee");
+  });
+
   it("shows for whoever has one, met anybody or not, in the hook of the fingers", async () => {
     const { people, carried } = await held(false, ["bag", "phone", "cup", null]), p = new THREE.Vector3();
     expect(carried.bags.count + carried.thin.count).toBe(1);
