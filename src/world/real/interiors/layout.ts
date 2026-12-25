@@ -240,6 +240,16 @@ function reach(f: Floor, sh: Shared[], start: Room): void {
   const got = new Set<number>([start.id]), R = f.rooms;
   // (an open side's as wide as what's left between the walls at its ends: one too narrow to walk through is a wall after all)
   for (const s of sh) if (s.open && s.len - [s.p, s.q].reduce((a, e) => a + (edgeDistance(e[0], e[1], f.ring) < 0.02 ? OUTER_T : WALL_T / 2), 0) < THROUGH - 0.17) s.open = false;
+  // (and somewhere along it there's room to stand on both sides: where the outline's notched an outside wall runs just behind it)
+  for (const s of sh) if (s.open && s.len > THROUGH && !NO_WAY.has(R[s.a]!.kind) && !NO_WAY.has(R[s.b]!.kind)) {
+    const ux = (s.q[0] - s.p[0]) / s.len, uz = (s.q[1] - s.p[1]) / s.len, end = WALL_T / 2 + 0.28;
+    let fits = false;
+    for (let t = end; t <= s.len - end + 1e-6 && !fits; t += Math.max(0.02, Math.min(0.1, (s.len - 2 * end) / 4))) {
+      const x = s.p[0] + ux * t, z = s.p[1] + uz * t;
+      fits = [-0.4, 0, 0.4].every(d => { const X = x - uz * d, Z = z + ux * d; return (inside(X, Z, R[s.a]!.poly) || inside(X, Z, R[s.b]!.poly) || !d) && inside(X, Z, f.ring) && edgeDistance(X, Z, f.ring) > OUTER_T + 0.27; });
+    }
+    if (!fits) s.open = false;
+  }
   const spread = () => {
     for (let more = true; more;) {
       more = false;

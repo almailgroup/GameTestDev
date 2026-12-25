@@ -215,7 +215,7 @@ describe("the ways in", () => {
   }, 120000);
 
   it("lead to every room of a house: from its door (upstairs, from its stairs), walked with the storey's own walls and furniture in the way", () => {
-    // (a person 0.23 m round on a 0.1 m grid; the houses that once had a passage pinched by a notch of their outline or a door on a corner of it, and every seventh of two suburbs)
+    // (a person 0.23 m round on a 0.1 m grid; the houses that once had a passage pinched by a notch of their outline, a door on a corner of it or an open side shut by an outside wall behind it, a block's flat too, and every seventh of two suburbs)
     const C = 0.1, R = 0.23, SOLID = new Set(["void", "lift", "stairs"]), lost: string[] = [];
     let storeys = 0, rooms = 0;
     const walk = (p: Plan, s: number, name: string): void => {
@@ -253,7 +253,7 @@ describe("the ways in", () => {
         if (free > 20) { rooms++; if (!got) lost.push(`${name} storey ${s} ${r.kind} ${r.id}`); }
       }
     };
-    for (const [i, j, these] of [[8, 10, [141, 144, 235, 316, 92, 313, 82, 124]], [4, 5, [187]], [5, 6, [16]]] as const) {
+    for (const [i, j, these] of [[8, 10, [141, 144, 235, 316, 92, 313, 82, 124, 265]], [4, 5, [187]], [5, 6, [16]], [5, 4, [196]]] as const) {
       const l = planned(i, j).local, picked = new Set<number>(these);
       let n = 0;
       l.forEach((q, k) => { if (q.plan?.enter && q.plan.kind === "villa" && n++ % 7 === 0) picked.add(k); });
