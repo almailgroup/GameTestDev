@@ -21,6 +21,7 @@ import { CityLife } from "./playground/crowd/CityLife";
 import { Carried } from "./playground/crowd/Carried";
 import { FootMap } from "./playground/crowd/footmap";
 import { bodyZone, Crowd, strikeZone } from "./playground/crowd/Crowd";
+import { contactShade } from "./playground/crowd/ContactShade";
 import { load } from "./playground/settings";
 import { CarScreen } from "./playground/ui/CarScreen";
 import { runCarScreen } from "./playground/drive/carScreenView";
@@ -336,6 +337,11 @@ async function start(): Promise<void> {
   player.reflexes = settings.reflexes;
   player.stand.weight = 1;
   scene.add(player.character.root);
+  // (the shade they keep off the ground they stand on, among everybody's: it stays on the ground when they jump)
+  contactShade(scene).others.push({ get root() { return player.character.root; }, onFoot: () => !drive.driving && !drive.boarding && !player.active && !player.swimming, up: () => {
+    const { x, y, z } = player.character.root.position;
+    return player.body.ground === "ground" ? 0 : y - (groundAt(x, z, y + 0.3, 3)?.y ?? floorAt(x, z));
+  } });
 
   const crowd = new Crowd(scene, assets, world);
   crowd.ground = groundAt;

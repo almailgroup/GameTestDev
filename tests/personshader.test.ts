@@ -3,7 +3,8 @@ import * as THREE from "three";
 // (first, as the game has it: the haze and the street lamps' light go into three.js's own shaders)
 import "../src/world/env/fog3d";
 import { ENV } from "../src/world/env/shared";
-import { cloudShadeAt, EYE_PIC, FAR_OFF, PATTERN, personShader, PersonMaterial, SLOT } from "../src/engine/character/people/material";
+import { cloudShadeAt, EYE_PIC, FAR_OFF, paintFor, PATTERN, personShader, PersonMaterial, SLOT, UNUSED } from "../src/engine/character/people/material";
+import { skinHex } from "../src/engine/character/people/tone";
 import { FABRICS } from "../src/engine/character/people/fabric";
 import { hairTile, poreTile, strandTile } from "../src/engine/character/people/skin";
 
@@ -12,18 +13,24 @@ function whole(text: string): string {
   for (let i = 0; i < 8 && /#include\s+<\w+>/.test(text); i++) text = text.replace(/^[ \t]*#include\s+<(\w+)>/gm, (_, n: string) => (THREE.ShaderChunk as Record<string, string>)[n] ?? "");
   return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").replace(/\s+/g, " ");
 }
+/** a colour's lightness, how red and how yellow it is (CIE L*a*b*, daylight) */
+function lab(c: THREE.Color): number[] {
+  const f = (v: number) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116);
+  const x = f((0.4124 * c.r + 0.3576 * c.g + 0.1805 * c.b) / 0.9505), y = f(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b), z = f((0.0193 * c.r + 0.1192 * c.g + 0.9505 * c.b) / 1.089);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
 const reads = (text: string) => (text.match(/\btexture(2D|Grad|Lod|2DLodEXT|Cube)?\s*\(/g) ?? []).length;
 const varyings = (text: string) => (text.match(/\bvarying\s+\w+\s+\w+/g) ?? []).length;
 const measure = (s: { vertex: string; fragment: string }) => {
   const v = whole(s.vertex), f = whole(s.fragment);
-  return { vertex: v.length, fragment: f.length, reads: reads(f), varyings: varyings(v), v, f };
+  return { vertex: v.length, fragment: f.length, reads: reads(f), varyings: varyings(v), ifs: (f.match(/\bif\s*\(/g) ?? []).length, v, f };
 };
 
 /**
- * The one shader everybody had before there were two (commit b1e799a), by the same measure: what a phone and somebody
+ * The one shader everybody had before there were two (commit bad3759), by the same measure: what a phone and somebody
  * across the street were drawn with. The far shader may never be longer than this, nor read more pictures.
  */
-const BEFORE = { vertex: 22965, fragment: 95526, reads: 71, varyings: 48 };
+const BEFORE = { vertex: 22861, fragment: 93956, reads: 70, varyings: 48 };
 
 describe("the people's two shaders", () => {
   const lib = THREE.ShaderLib.standard;
@@ -36,12 +43,26 @@ describe("the people's two shaders", () => {
 
   test("far people's and phones' is no longer than the one shader was, and reads fewer pictures", () => {
     expect(far.fragment).toBeLessThanOrEqual(BEFORE.fragment);
-    // (the points' half is 180 characters longer, and that's all it may be: it reads how much of the sky each point
-    // sees, `aShade`, four bytes a point, which shades faces under brims and necks in collars on phones too)
-    expect(far.vertex).toBeLessThanOrEqual(BEFORE.vertex + 180);
+    expect(far.vertex).toBeLessThanOrEqual(BEFORE.vertex);
     // (threads and their streaks, pores and blotches, single hairs and their tufts, strands: seven pictures a pixel fewer)
     expect(far.reads).toBeLessThanOrEqual(BEFORE.reads - 7);
     expect(far.varyings).toBeLessThanOrEqual(BEFORE.varyings);
+  });
+
+  test("nothing in either calls what they leave out of three.js's own pieces", () => {
+    for (const s of [far, near]) for (const text of [s.v, s.f]) for (const name of [...UNUSED.common, ...UNUSED.lights_physical_pars_fragment]) {
+      // (three's own lines behind a switch no person has turned on may still name them: lights with a shape, lacquer, sheen)
+      const live = text.replace(/#if defined\( ?RE_Direct_RectArea ?\)/g, "");
+      expect(`${name} made: ${new RegExp(`(vec[234]|float|bool) ${name}\\(`).test(live)}`).toBe(`${name} made: false`);
+    }
+    // (what's left of each piece is whole: as many brackets left open as in three's own, whose switches open one twice)
+    const open = (text: string) => (text.match(/\{/g) ?? []).length - (text.match(/\}/g) ?? []).length;
+    for (const s of [far, near]) for (const [text, own] of [[s.v, lib.vertexShader], [s.f, lib.fragmentShader]] as const) {
+      expect(open(text)).toBe(open(whole(own)));
+      expect(text.includes("struct IncidentLight")).toBe(true);
+    }
+    expect(far.f.includes("vec3 BRDF_GGX(")).toBe(true);
+    expect(far.f.includes("void computeMultiscattering(")).toBe(true);
   });
 
   test("the far one doesn't know the close-up pictures at all", () => {
@@ -73,7 +94,12 @@ describe("the people's two shaders", () => {
   test("the sun's shadow, the clouds' and the lamps' light are found in three.js's own and changed", () => {
     for (const s of [far, near]) {
       // (the shadow asked for off the surface, and over a wider ring on skin)
-      expect(s.f.includes("directionalLightShadow.shadowRadius * ( 1.0 + skinny ), vDirectionalShadowCoord")).toBe(true);
+      expect(s.f.includes("vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4( sunLift, 0.0 )")).toBe(true);
+      // (skin and eyes ask it only about what's past their own head, towards the sun: a face's own shadows aren't the map's to draw)
+      expect(s.f.includes("sunLift = vKind.x < 1.5 ? inverseTransformDirection( directLight.direction, viewMatrix ) * 0.3 :")).toBe(true);
+      // (and what it answers is kept: where the sun reaches, the ground sends some of it back up onto skin)
+      expect(s.f.includes("directLight.color *= sunReach = ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]")).toBe(true);
+      expect(s.f.includes("uGround * sunReach")).toBe(true);
       // (nothing of this file's own templates left unfilled in what the graphics card is given)
       expect(s.f.includes("${")).toBe(false);
       expect(s.v.includes("${")).toBe(false);
@@ -86,11 +112,45 @@ describe("the people's two shaders", () => {
     }
   });
 
+  test("the sun isn't cut off a face along its pores: it ends by the skin's own roundness, and skin always knows whether it's in the sun", () => {
+    // (with the world's own light loop, which steps over the sun on what's turned from it: tests/personlight.test.ts)
+    for (const s of [far, near]) {
+      const edge = s.f.indexOf("sunFace = dot( nonPerturbedNormal, directLight.direction );"), ask = s.f.indexOf("directLight.color *= sunReach =");
+      // (the soft edge first, by the smooth surface, wider on skin; then the shadow)
+      expect(edge).toBeGreaterThan(0);
+      expect(ask).toBeGreaterThan(edge);
+      expect(s.f.includes("smoothstep( - 0.1 - 0.2 * skinny")).toBe(true);
+      // (and skin is never shut in by more than half, under a brim or in a hood)
+      expect(s.f.includes("clothHollow *= max( shadeOpen, 0.5 * skinny );")).toBe(true);
+    }
+  });
+
+  test("a brim's shadow, strands' soft edges and yarn of two colours are the close-up shader's alone", () => {
+    expect(far.v.includes("uBrim")).toBe(false);
+    expect(near.v.includes("uBrimBy")).toBe(true);
+    expect(far.f.includes("min( vFabric.z, 0.0 )")).toBe(false);
+    expect(near.f.includes("* ( 1.0 + min( vFabric.z, 0.0 ) )")).toBe(true);
+    expect(far.f.includes("COVERS")).toBe(false);
+    expect(near.f.includes("COVERS")).toBe(true);
+    // melange: flecks a tenth of its size wide, and how big a pixel is on them taken before each row is shifted
+    // (taken after, every row's edge was a jump: the moire and the seams down a chest)
+    const wide = near.f.indexOf("max(fwidth(u.x), fwidth(u.y))"), fleck = near.f.indexOf("float fleck = hash3(");
+    expect(near.f.includes("cloth / size * vec2(10.0, 1.25)")).toBe(true);
+    expect(wide).toBeGreaterThan(0);
+    expect(fleck).toBeGreaterThan(wide);
+    expect(far.f.includes("float fleck")).toBe(false);
+  });
+
   test("each kind of shader has its own name, so no person compiles one of their own", () => {
     const kit = { header: { bones: ["pelvis", "thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r"], tiles: {}, neutral: 0.5 }, textures: { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture() } };
     const a = new PersonMaterial(kit as never), b = new PersonMaterial(kit as never);
     // (as the game's first compile finds them, before anyone's drawn: the shader everybody far off uses)
     expect(a.customProgramCacheKey()).toBe("person");
+    // (and all of it from the start: somebody not yet near, with no strands of hair, was drawn without the shade of
+    // their hollows, in a second program under the same name)
+    expect(Object.keys(a.defines!)).toEqual(["STANDARD", "USE_SHADE"]);
+    b.kind(false, false);
+    expect(b.defines).toEqual(a.defines);
     b.kind(true, false);
     expect(b.customProgramCacheKey()).toBe("person-near");
     b.kind(true, true);
@@ -143,7 +203,7 @@ describe("what a person's paint tells the shader", () => {
     expect(u.uTint!.value[SLOT.beard].getHex()).toBe(u.uTint!.value[SLOT.hair].getHex());
     expect(u.uTint2!.value[SLOT.hair].r).toBe(0);
     expect(u.uGrey!.value.w).toBe(0);
-    expect(u.uBrow!.value.getHexString()).toBe("1a1410");
+    expect(u.uBrow!.value.getHex()).toBe(paintFor(new THREE.Color("#1a1410")).getHex());
     // (blood shows by the picture's fourth number: less in dark skin)
     expect(u.uBlood!.value.w).toBeGreaterThan(0.2);
     expect(u.uBlood!.value.w).toBeLessThan(0.5);
@@ -167,17 +227,66 @@ describe("what a person's paint tells the shader", () => {
     expect(u.uSclera!.value.r).toBeGreaterThan(1.05);
     expect(u.uSclera!.value.r).toBeLessThan(1.2);
     expect(u.uIris2!.value.getHexString()).toBe("8a6a30");
-    expect(u.uBrow!.value.getHexString()).toBe("302010");
+    expect(u.uBrow!.value.getHex()).toBe(paintFor(new THREE.Color("#302010")).getHex());
     expect(u.uDust!.value).toBe(0.6);
     expect(u.uBlood!.value.w).toBe(0.8);
     expect(u.uGloss!.value[SLOT.detail].z).toBe(1);
     expect(u.uTint2!.value[SLOT.hair].r).toBeCloseTo(0.3, 5);
     expect(u.uTint2!.value[SLOT.beard].r).toBeCloseTo(0.7, 5);
     expect(u.uGrey!.value.w).toBeCloseTo(0.3, 5);
-    // (the grey as it's given: scaled up as the cloths' tints are, grey hairs were white sparks in the sun)
-    expect(new THREE.Color(u.uGrey!.value.x, u.uGrey!.value.y, u.uGrey!.value.z).getHexString()).toBe("c0c0c0");
+    // (the grey as it's to be seen, and no lighter: scaled up as the cloths' tints are, grey hairs were white sparks in the sun)
+    const grey = new THREE.Color(u.uGrey!.value.x, u.uGrey!.value.y, u.uGrey!.value.z);
+    expect(grey.getHex()).toBe(paintFor(new THREE.Color("#c0c0c0")).getHex());
+    expect(Math.max(grey.r, grey.g, grey.b)).toBeLessThan(0.75);
+    // (and the hair, whose picture isn't dark as the cloths' is: scaled up for one, it came out twice as light as asked)
+    expect(u.uTint!.value[SLOT.hair].getHex()).toBe(paintFor(new THREE.Color(plain.slots.hair.colour)).getHex());
     expect(u.uTint!.value[SLOT.beard].getHex()).not.toBe(u.uTint!.value[SLOT.hair].getHex());
     expect(u.uCloth!.value[SLOT.lens].y).toBe(0.05);
+  });
+
+  test("freckles and moles: as many as they have, in the same places every time, on the face's picture, close up only", () => {
+    const m = new PersonMaterial(kit() as never), u = uniforms(m), at = () => u.uMoles!.value.map((v: THREE.Vector3) => v.toArray());
+    m.dress(plain as never, "m", 0, false);
+    expect(u.uFreckles!.value).toBe(0);
+    expect(at().every((v: number[]) => v[2] === 0)).toBe(true);
+    m.dress({ ...plain, freckles: 0.6, moles: 2, marks: 77 } as never, "m", 0, false);
+    const two = at();
+    expect(u.uFreckles!.value).toBe(0.6);
+    expect(two.map((v: number[]) => v[2]! > 0)).toEqual([true, true, false]);
+    m.dress({ ...plain, freckles: 0.6, moles: 2, marks: 78 } as never, "m", 0, false);
+    expect(at()).not.toEqual(two);
+    m.dress({ ...plain, freckles: 0.6, moles: 2, marks: 77 } as never, "m", 0, false);
+    expect(at()).toEqual(two);
+    const lib = THREE.ShaderLib.standard, far = personShader(lib.vertexShader, lib.fragmentShader, false).fragment, near = personShader(lib.vertexShader, lib.fragmentShader, true).fragment;
+    for (const name of ["uFreckles", "uMoles"]) { expect(near.includes(name)).toBe(true); expect(far.includes(name)).toBe(false); }
+  });
+
+  test("a colour given is the colour seen at three in the afternoon, light skin to dark, hair black to white", () => {
+    // three.js's ACES curve as it's written there, over what a white wall gives back then, at the game's exposure
+    const seen = (c: THREE.Color) => {
+      const [r, g, b] = [c.r * 0.93, c.g * 0.94, c.b * 0.87].map(v => (v * 1.05) / 0.6) as [number, number, number];
+      const [x, y, z] = [0.59719 * r + 0.35458 * g + 0.04823 * b, 0.076 * r + 0.90834 * g + 0.01566 * b, 0.0284 * r + 0.13383 * g + 0.83777 * b]
+        .map(v => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081)) as [number, number, number];
+      return new THREE.Color(1.60475 * x - 0.53108 * y - 0.07367 * z, -0.10208 * x + 1.10813 * y - 0.00605 * z, -0.00327 * x - 0.07276 * y + 1.07602 * z);
+    };
+    const skins = Array.from({ length: 21 }, (_, i) => [-0.8, 0, 0.8].map(u => skinHex(i / 20, u))).flat();
+    for (const hex of [...skins, "#17130f", "#3a2a1e", "#5d3b25", "#6e3a22", "#8e4a28", "#ae8c58", "#b8b6b2"]) {
+      const want = new THREE.Color(hex), got = seen(paintFor(new THREE.Color(hex))), a = lab(want), b = lab(got);
+      const why = `${hex}: asked L ${a[0]!.toFixed(1)} a ${a[1]!.toFixed(1)} b ${a[2]!.toFixed(1)}, seen L ${b[0]!.toFixed(1)} a ${b[1]!.toFixed(1)} b ${b[2]!.toFixed(1)}`;
+      // (nobody's needs a paint lighter than there is but the very fairest skin: that, a little dimmer in the same hue)
+      expect(Math.abs(a[0]! - b[0]!), why).toBeLessThan(a[0]! > 82 ? 6.5 : 0.5);
+      expect(Math.hypot(a[1]! - b[1]!, a[2]! - b[2]!), why).toBeLessThan(1);
+    }
+  });
+
+  test("skin is never yellow: its hue and how strong it is stay where people's are", () => {
+    for (let m = 0; m <= 1.001; m += 0.05) for (let u = -1; u <= 1.001; u += 0.25) {
+      const [l, a, b] = lab(new THREE.Color(skinHex(m, u))), hue = Math.atan2(b!, a!) * 180 / Math.PI;
+      const say = `melanin ${m.toFixed(2)}, undertone ${u}: L ${l!.toFixed(0)} a ${a!.toFixed(1)} b ${b!.toFixed(1)} hue ${hue.toFixed(0)}`;
+      expect(hue, say).toBeGreaterThan(38);
+      expect(hue, say).toBeLessThan(76);
+      expect(b!, say).toBeLessThan(25);
+    }
   });
 
   test("a kit without the redness in its skin picture shows no blood, and a face can move only once it's told what about", () => {
@@ -195,7 +304,8 @@ describe("what a person's paint tells the shader", () => {
 
   test("only the close-up shader has the lustre, metal, thin skin, a lens's grade and a face's moves", () => {
     const lib = THREE.ShaderLib.standard, far = personShader(lib.vertexShader, lib.fragmentShader, false), near = personShader(lib.vertexShader, lib.fragmentShader, true);
-    for (const word of ["uGloss", "skinThin", "uLens", "uIris2", "lampSide"]) { expect(far.fragment.includes(word)).toBe(false); expect(near.fragment.includes(word)).toBe(true); }
+    // (and the sky in a lens, bowed, and a catchlight in an eye)
+    for (const word of ["uGloss", "skinThin", "uLens", "uIris2", "lampSide", "bowed", "eyeGlint"]) { expect(far.fragment.includes(word)).toBe(false); expect(near.fragment.includes(word)).toBe(true); }
     for (const word of ["aMime", "uFace", "uGaze"]) { expect(far.vertex.includes(word)).toBe(false); expect(near.vertex.includes(word)).toBe(true); }
     // (and both shade by how much sky a point sees, show blood and dust, and have every person's own eyes)
     for (const word of ["shadeOpen", "uBlood", "uDust", "uIris", "uSclera", "uBrow"]) expect(far.fragment.includes(word)).toBe(true);
@@ -215,6 +325,54 @@ describe("what a person's paint tells the shader", () => {
       for (let i = 3; i < tile.length; i += 4, all++) if (tile[i]! / 255 > 0.9 - 0.65 * share) n++;
       expect(Math.abs(n / all - share)).toBeLessThan(0.12);
     }
+  });
+});
+
+describe("every kind of the shader made ready, for every state people are drawn in", () => {
+  const kit = { header: { bones: ["pelvis", "thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r"], tiles: {}, neutral: 0.5 }, textures: { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture() } };
+  const soon = () => new Promise(r => setTimeout(r, 5));
+
+  test("once for each state (the scene's lights, what's drawn into), and what was made isn't asked for again", async () => {
+    const drawnWith = new Map<object, { currentProgram: { id: number } }>(), asked: THREE.Object3D[] = [];
+    let next = 100;
+    const renderer = {
+      getRenderTarget: () => null, setRenderTarget: () => {},
+      properties: { get: (m: object) => drawnWith.get(m) ?? {} },
+      // (three.js gives every kind its program for the state it's in)
+      compileAsync: (probes: THREE.Object3D) => { asked.push(probes); for (const p of probes.children) drawnWith.set((p as THREE.Mesh).material as object, { currentProgram: { id: next++ } }); return Promise.resolve(probes); },
+    };
+    const camera = new THREE.PerspectiveCamera(), scene = new THREE.Scene(), geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("aShade", new THREE.BufferAttribute(new Uint8Array(4), 4, true));
+    const body = new THREE.SkinnedMesh(geometry, undefined);
+    body.skeleton = new THREE.Skeleton([]);
+    body.position.set(0, 0, -40);
+    body.updateMatrixWorld();
+    const a = new PersonMaterial(kit as never), b = new PersonMaterial(kit as never);
+    const draw = (m: PersonMaterial) => m.onBeforeRender(renderer as never, scene, camera, geometry, body);
+    // not drawn yet: nothing known of the state
+    draw(a);
+    await soon();
+    expect(asked.length).toBe(0);
+    // drawn with a program not met before: all four kinds made ready for that state, behind the frame
+    drawnWith.set(a, { currentProgram: { id: 7 } });
+    draw(a);
+    expect(asked.length).toBe(0);
+    await soon();
+    expect(asked.length).toBe(1);
+    expect(asked[0]!.children.map(p => ((p as THREE.Mesh).material as PersonMaterial).customProgramCacheKey()).sort()).toEqual(["person", "person-cards", "person-near", "person-near-cards"]);
+    // the same again, or somebody else in one of the kinds just made: nothing
+    draw(a);
+    drawnWith.set(b, { currentProgram: { id: 101 } });
+    draw(b);
+    await soon();
+    expect(asked.length).toBe(1);
+    // another state (a lamp more in the scene, a mirror): its own programs, so once more; with the same four materials
+    // kept, whose programs stay alive between people
+    drawnWith.set(a, { currentProgram: { id: 8 } });
+    draw(a);
+    await soon();
+    expect(asked.length).toBe(2);
+    expect(asked[1]!.children.map(p => (p as THREE.Mesh).material)).toEqual(asked[0]!.children.map(p => (p as THREE.Mesh).material));
   });
 });
 

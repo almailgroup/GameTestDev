@@ -177,6 +177,8 @@ export interface Task {
   goal?: Goal;
   stuck?: number;
   thinking?: boolean;
+  /** in a mosque: they were there for a prayer, and it's over */
+  prayed?: boolean;
   /** a door: going in, or coming out */
   out?: boolean;
   door?: Door;
@@ -487,9 +489,17 @@ export class CityLife implements Director {
     if (this.tickIn <= 0) {
       this.tickIn = 0.25;
       for (const p of this.live) this.tick(p);
-      // (in a mosque they stay through the prayer: and whoever's there early waits for it, rather than walk out again before the call)
-      const early = this.pull.go > 0 && !prayerPull(this.hour - 0.3).pray;
-      for (const w of people) { const t = w.away ? task(w) : undefined; if (t?.kind === "inside" && now >= t.until && !(t.at!.what === "mosque" && (this.pull.pray || early))) this.comeOut(w, t); }
+      // (in a mosque they stay through the prayer: and whoever's there early waits for it, rather than walk out again before
+      // the call. But not whoever's still in there from the last one, waiting their turn at the door: a full mosque takes
+      // longer to empty than the next call is off, and half of Maghrib's stood in there till Isha)
+      const early = this.pull.go > 0;
+      for (const w of people) {
+        const t = w.away ? task(w) : undefined;
+        if (t?.kind !== "inside") continue;
+        const mosque = t.at!.what === "mosque";
+        if (mosque && this.pull.pray) t.prayed = true;
+        if (now >= t.until && !(mosque && (this.pull.pray || (early && !t.prayed)))) this.comeOut(w, t);
+      }
       this.watchLights();
     }
   }

@@ -30,18 +30,19 @@ const choose = <T>(r: () => number, list: Weighted<T>): T => {
 const shade = (c: Rgb, by: number): Rgb => c.map(v => v * (1 + 0.14 * by)) as Rgb;
 
 /**
- * Skin with no undertone, from very fair to very dark: what the bleached photographs are multiplied by
- * (so these are lighter and greyer than skin itself). The dark end is a cool brown, not an orange.
+ * Skin with no undertone, from very fair to very dark, as it looks in good daylight (material.ts, paintFor, finds the
+ * paint that's seen so). Measured skin is duller than one thinks: its yellow (CIE b*) is 10 to 24 at every lightness,
+ * more than that reads as jaundice or a tan out of a bottle. The dark end is a cool brown, not an orange.
  */
-const RAMP: readonly Rgb[] = ["#f4dccd", "#eac6ab", "#d9aa86", "#c08c66", "#a06e4c", "#7f553b", "#5f3f2e", "#463026"].map(rgb);
+const RAMP: readonly Rgb[] = ["#f4dccd", "#e7c7ae", "#d3ac8d", "#b98e6f", "#997054", "#7a5640", "#5d4030", "#453027"].map(rgb);
 
 /** The skin's colour: melanin 0 … 1, undertone -1 (pink) … 1 (golden, olive). */
 export function skinHex(melanin: number, undertone = 0): string {
   const x = clamp(melanin) * (RAMP.length - 1), i = Math.min(RAMP.length - 2, Math.floor(x));
   let c = mix(RAMP[i]!, RAMP[i + 1]!, x - i);
-  // (an undertone shows most in the middle tones, least in the darkest)
-  const u = clamp(undertone, -1, 1) * (1 - 0.45 * melanin);
-  c = u > 0 ? [c[0] * (1 - 0.012 * u), c[1] * (1 + 0.035 * u), c[2] * (1 - 0.085 * u)] : [c[0] * (1 - 0.012 * u), c[1] * (1 + 0.04 * u), c[2] * (1 - 0.045 * u)];
+  // (an undertone shows most in the middle tones, less in the darkest; and in the fairest the same step is lilac one way, green the other)
+  const u = clamp(undertone, -1, 1) * (1 - 0.45 * melanin) * Math.min(1, 0.4 + 2 * melanin);
+  c = u > 0 ? [c[0] * (1 - 0.008 * u), c[1] * (1 + 0.014 * u), c[2] * (1 - 0.045 * u)] : [c[0] * (1 - 0.012 * u), c[1] * (1 + 0.04 * u), c[2] * (1 - 0.045 * u)];
   // olive: a strong golden undertone on middle skin greys a little
   const olive = Math.max(0, u - 0.5) * 2 * (1 - Math.abs(melanin - 0.4) * 2);
   if (olive > 0) { const g = grey(c); c = mix(c, [g, g * 1.02, g * 0.96], 0.12 * olive); }
