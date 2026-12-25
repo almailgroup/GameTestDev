@@ -11,9 +11,9 @@ export type Where = "home" | "homes" | "lock" | "shade" | "cards" | "over" | "ke
 const h = (button: Button, en: string, ar: string): Hint => ({ button, words: both(en, ar) });
 const OPEN = h("A", "Open", "فتح"), OK = h("A", "Select", "اختيار"), BACK = h("B", "Back", "رجوع");
 const HINTS: Record<Where, readonly Hint[]> = {
-  home: [OPEN, h("B", "Put away", "إغلاق")],
-  homes: [OPEN, h("LR", "Page", "الصفحة"), h("B", "Put away", "إغلاق")],
-  lock: [h("A", "Unlock", "فتح"), h("B", "Put away", "إغلاق")],
+  home: [OPEN, h("B", "Close", "إغلاق")],
+  homes: [OPEN, h("LR", "Page", "الصفحة"), h("B", "Close", "إغلاق")],
+  lock: [h("A", "Unlock", "فتح"), h("B", "Close", "إغلاق")],
   shade: [OK, BACK],
   cards: [OPEN, h("UD", "Close", "إنهاء"), BACK],
   over: [OPEN, BACK],
