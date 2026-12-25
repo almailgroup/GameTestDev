@@ -93,7 +93,7 @@ export const CAST: readonly Member[] = [
     at: [at(GRAND_MOSQUE, 4, 6.5), at(GRAND_MOSQUE, 11.5, 13), at(GRAND_MOSQUE, 15, 20.5)], about: "Soft-spoken, early for every prayer, with time for anyone who stops him.",
     height: 174, build: { heavy: 0.3, belly: 0.3 }, face: { nose: 0.9, brow: 0.5, bags: 0.6, long: 0.5 }, skin: [0.4, 0.7], eyes: "brown", beard: "full", grey: 0.45,
     // (a ghutra laid on without the cord)
-    way: "top #e9e8e5 ; head #ebeae7 ; shoe #3a2416 sandals_m", winterWay: "top #8a8d90 ; head #ebeae7 ; shoe #3a2416 sandals_m", not: ["agal", "ghutra"], wears: ["ghutra", "misbaha"], glasses: "glasses",
+    way: "top #e9e8e5 ; head #ebeae7 ; shoe #3a2416 sandals_m", winterWay: "top #8a8d90 ; head #ebeae7 ; shoe #3a2416 sandals_m", not: ["agal", "ghutra"], wears: ["gahfiya_rim", "ghutra", "misbaha"], glasses: "glasses",
   },
   {
     id: "street-cleaner", name: "Monir", trade: "the street cleaner", group: "southAsian", sex: "male", years: 31, dress: "cleaner", is: "steady",
@@ -142,7 +142,7 @@ export const CAST: readonly Member[] = [
     id: "accountant", name: "Vinod", trade: "the accountant", group: "southAsian", sex: "male", years: 39, dress: "office", is: "careful", place: "offices",
     at: [at(SHARQ, 7.5, 17, 200)], about: "Eats his lunch from a steel tiffin at the same bench every day at one.",
     height: 169, build: { belly: 0.5 }, face: { wideEyes: 0.9, noseTip: 0.7, chin: -0.5 }, skin: [0.62, 0.6], eyes: "dark", beard: "tache", hair: "hair_b",
-    way: "top #cfdbe8/#f6f6f4:stripes ; low #22252c ; shoe #15120f shoes_m", wears: ["lanyard", "backpack"], glasses: "glasses",
+    way: "top #cfdbe8/#f6f6f4:stripes ; low #22252c ; shoe #15120f shoes_m", wears: ["lanyard"], glasses: "glasses",
   },
   {
     id: "engineer-f", name: "Heba", trade: "a civil engineer", group: "arab", sex: "female", years: 32, dress: "tunicHijab", is: "hurried", place: "offices",
@@ -154,7 +154,7 @@ export const CAST: readonly Member[] = [
     id: "it-engineer", name: "Priya", trade: "a software engineer", group: "southAsian", sex: "female", years: 28, dress: "blouse", is: "shy", place: "offices",
     at: [at(MIRQAB, 8, 17.5, 180)], about: "Headphones in on the walk from the bus, a plait down to her waist.",
     height: 156, build: { thin: 0.4 }, face: { noseTip: 0.8, lips: 0.6, long: 0.5, eyes: 0.3 }, skin: [0.6, 0.6], eyes: "dark", hair: "hair_braid",
-    way: "top #c9d6cc ; low #2b2e36 ; shoe #2a1b12", wears: ["backpack", "lanyard"], glasses: "glasses",
+    way: "top #c9d6cc ; low #2b2e36 ; shoe #2a1b12", wears: ["lanyard"], glasses: "glasses",
   },
   {
     id: "receptionist", name: "Rana", trade: "a receptionist", group: "arab", sex: "female", years: 26, dress: "blouse", is: "lively", place: "offices",
@@ -190,13 +190,13 @@ export const CAST: readonly Member[] = [
     id: "photographer", name: "Ali", trade: "a photographer", group: "arab", sex: "male", years: 30, dress: "capTee", is: "lively", place: "corniche",
     at: [at(TOWERS, 15.5, 20)], about: "Waits every evening for the light on the Towers, and shows strangers the shot.",
     height: 180, build: { thin: 0.3 }, face: { long: 0.9, nose: 0.8, smile: 0.4 }, skin: [0.3, 0.3], eyes: "light", beard: "stubble",
-    way: "top #22252b ; low #33486b jeans_m ; head #54575c ; shoe #2a2b2e/#e6e6e4 sneakers_m", wears: ["backpack", "watch_m"],
+    way: "top #22252b ; low #33486b jeans_m ; head #54575c ; shoe #2a2b2e/#e6e6e4 sneakers_m", wears: ["crossbag", "watch_m"],
   },
   {
     id: "tourist", name: "Emma", trade: "a visitor", group: "western", sex: "female", years: 27, dress: "teeJeansF", is: "lively", place: "corniche",
     at: [at(TOWERS, 9, 12), at(MUBARAKIYA, 17, 20, 150)], about: "A map folded the wrong way, sunburnt already, delighted by everything.",
     height: 169, build: { thin: 0.2 }, face: { noseUp: 0.9, lips: -0.4, long: 0.4, mouthWide: 0.4 }, skin: [0.1, -0.4], eyes: "blue", hair: "hair_pony", hairColour: "#ae8c58",
-    way: "top #e9e7e1 ; low #5c7599 ; shoe #e6e6e4/#d5d2ca", wears: ["backpack"], glasses: "shades",
+    way: "top #e9e7e1 ; low #5c7599 ; shoe #e6e6e4/#d5d2ca", wears: ["crossbag"], glasses: "shades",
   },
   // ---- Salmiya, Hawalli, Jabriya
   {
@@ -233,7 +233,7 @@ export const CAST: readonly Member[] = [
     id: "rider", name: "Rahim", trade: "the delivery rider", group: "southAsian", sex: "male", years: 26, dress: "rider", is: "hurried",
     at: [at(SALEM_MUBARAK, 11, 15, 260), at(SALEM_MUBARAK, 18, 24.5, 260), at(HAWALLI, 15, 18, 260)], about: "Forty drops a shift, the phone strapped to his wrist, home to Sylhet next spring.",
     height: 169, build: { thin: 0.35 }, face: { long: 0.9, noseTip: 0.7, apart: 0.5 }, skin: [0.62, 0.5], eyes: "dark", beard: "trimmed",
-    way: "top #e2571f/#f4f4f2 ; low #1d1f24 jeans_m ; head #e2571f ; shoe #2a2b2e/#e6e6e4", wears: ["backpack"],
+    way: "top #e2571f/#f4f4f2 ; low #1d1f24 jeans_m ; head #e2571f ; shoe #2a2b2e/#e6e6e4", wears: ["crossbag"],
   },
   {
     id: "caretaker", name: "Am Sayed", trade: "the building's caretaker", group: "arab", sex: "male", years: 61, dress: "galabeya", is: "easygoing", place: "homes",
@@ -306,7 +306,7 @@ export const CAST: readonly Member[] = [
     id: "student-m", name: "Abdullah", trade: "a student", group: "gulf", sex: "male", years: 19, dress: "capTee", is: "shy", place: "mall",
     at: [at(MARINA, 17, 23), at(CAMPUS, 8, 14, 200)], about: "All elbows and trainers, and already taller than his father.",
     height: 186, build: { thin: 0.7, frame: -0.3 }, face: { long: 1, ears: 0.8, chin: -0.4 }, skin: [0.36, 0.7], eyes: "dark", beard: "stubble",
-    way: "top #e9e7e1 ; low #22293a jeans_m ; head #22252b ; shoe #e6e6e4/#2a2b2e sneakers_m", wears: ["backpack"], glasses: "none",
+    way: "top #e9e7e1 ; low #22293a jeans_m ; head #22252b ; shoe #e6e6e4/#2a2b2e sneakers_m", wears: ["crossbag"], glasses: "none",
   },
   {
     id: "student-f", name: "Fatima", trade: "a student", group: "gulf", sex: "female", years: 20, dress: "abayaColour", is: "hurried",
@@ -411,7 +411,7 @@ export const CAST: readonly Member[] = [
     id: "elder", name: "Abu Nasser", trade: "an elder, off to the diwaniya", group: "gulf", sex: "male", years: 71, dress: "dishdashaShemagh", is: "proud", place: "homes",
     at: [at(KAIFAN, 16.5, 23)], about: "Walks to the diwaniya at the same minute every evening; the neighbourhood sets its clocks by him.",
     height: 173, build: { belly: 0.6, aged: 0.8, frame: 0.2 }, face: { nose: 1.2, brow: 0.8, bags: 0.8, jaw: 0.5 }, skin: [0.42, 0.7], eyes: "brown", beard: "trimmed", grey: 1,
-    way: "top #d6d0c1 ; head #e8e5e0/#9a1b20:shemagh ; gear #1c1c1e ; shoe #2a1b12 oxford_m|shoes_m", winterWay: "top #23283a ; head #e8e5e0/#9a1b20:shemagh ; gear #1c1c1e ; shoe #2a1b12 oxford_m|shoes_m", wears: ["misbaha", "watch_m", "bisht"], glasses: "glasses",
+    way: "top #d6d0c1 ; head #e8e5e0/#9a1b20:shemagh ; gear #1c1c1e ; shoe #2a1b12 oxford_m|shoes_m", winterWay: "top #23283a ; head #e8e5e0/#9a1b20:shemagh ; gear #1c1c1e ; shoe #2a1b12 oxford_m|shoes_m", wears: ["ghutra_back|ghutra", "misbaha", "bisht"], not: ["ghutra"], glasses: "glasses",
   },
   {
     id: "nanny", name: "Marites", trade: "a nanny", group: "seAsian", sex: "female", years: 45, dress: "uniformF", is: "steady", place: "homes",
@@ -465,7 +465,7 @@ export const CAST: readonly Member[] = [
     id: "musician", name: "Rico", trade: "plays in a hotel band", group: "seAsian", sex: "male", years: 33, dress: "teeJeans", is: "easygoing",
     at: [at(SALEM_MUBARAK, 15, 19, 240)], about: "A guitar case on his back in the afternoon, a white jacket by nine.",
     height: 167, face: { asian: 0.6, lips: 0.5, mouthWide: 0.6, smile: 0.5 }, skin: [0.4, 0.8], eyes: "dark", beard: "stubble", hair: "hair_quiff", tile: 3,
-    way: "top #22252b ; low #22293a jeans_m ; shoe #e6e6e4/#2a2b2e sneakers_m", wears: ["backpack"],
+    way: "top #22252b ; low #22293a jeans_m ; shoe #e6e6e4/#2a2b2e sneakers_m", wears: ["crossbag"],
   },
   {
     id: "shop-worker", name: "Siti", trade: "works in a shop at the souq", group: "seAsian", sex: "female", years: 25, dress: "uniformHijab", is: "lively", place: "souq",

@@ -62,6 +62,9 @@ export class Character {
   /** how much bigger than the model as made (1 = as made) */
   scale = 1;
 
+  /** in a lit room (or out of it): said by whoever sends them there */
+  set indoors(on: boolean) { if (this.person) this.person.paint.indoors = on; }
+
   private model!: THREE.Object3D;
   private meshes: THREE.SkinnedMesh[] = [];
   private bones = new Map<string, THREE.Bone>();
@@ -293,6 +296,9 @@ export class Character {
     }
     this.showLevel(me.want);
   }
+
+  /** Are they at the level of detail they were last seen to need (it's made in the background)? */
+  get settled(): boolean { return !this.person || this.person.want === this.person.level; }
 
   /** Have this level of detail now, whatever the distance (0 the finest: a photograph, a line-up). */
   showDetail(level: number): void {

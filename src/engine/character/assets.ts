@@ -221,7 +221,7 @@ export function loadCharacters(): Promise<CharacterAssets> {
       const { kit } = got;
       phoneHair(small);
       // (people wear the newer pieces where this kit has them)
-      kitHas(n => kit.has(n));
+      kitHas(n => kit.wears(n));
       const come: PeopleBodies = { kit, own: got.own, finest: small && whole ? 1 : 0, m: standKit(kit, "m", male.scene), f: standKit(kit, "f", male.scene), tailor: tailorFor(kit) };
       if (got.own) await hisClothes(come, playerBody(wears, PLAYER_SEED, false, playerStyle()));
       assets.people = come;

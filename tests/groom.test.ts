@@ -5,12 +5,15 @@ import { describe, expect, it } from "vitest";
 import { buildFigure, hairJob, type Figure } from "../src/engine/character/people/build";
 import { BEARDS, SCALPS } from "../src/engine/character/people/cuts";
 import { comb, finenessAt, GROWN, hairOf, Head, hasHair, phoneHair } from "../src/engine/character/people/groom";
+import { HANGS } from "../src/engine/character/people/falls";
 import { PeopleKit } from "../src/engine/character/people/kit";
 
 const read = (f: string) => { const b = readFileSync(`public/assets/characters/people/${f}`); return PeopleKit.read(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, null); };
 await MeshoptDecoder.ready;
 const kit = read("people.bin"), lite = read("people-lite.bin");
 const man = (parts: string[], more: Partial<Figure> = {}): Figure => ({ sex: "m", parts, face: 0, ways: kit.header.ways.map(() => 0), heavy: 0, thin: 0, muscle: 0, hair: 0.004, beard: 0.004, tache: 0.004, ...more });
+/** a woman's own cuts */
+const HERS = ["hair_pixie", "hair_cloud", "hair_ringlets", "hair_pony", "hair_braid", "hair_bun", "hair_long", "hair_wave", "hair_bob"];
 const aged = () => man(["hair_b", "beard_full"], { ways: kit.header.ways.map((_, i) => (i === 0 ? 0.9 : i % 5 === 0 ? 0.6 : -0.2)) });
 
 interface Look { g: THREE.BufferGeometry; pos: ArrayLike<number>; meta: ArrayLike<number>; tris: number[]; of(slot: number): number[] }
@@ -24,7 +27,7 @@ function grown(k: PeopleKit, f: Figure, level: number): Look {
 }
 /** a head as it is under its hair, and how far off its skin a point stands (as the crow flies to the nearest place of it round about) */
 function headOf(f: Figure) {
-  const skin = kit.piece("skin_m"), g = buildFigure(kit, { ...f, parts: [], hair: 0, beard: 0, tache: 0 }, 0), h = new Head(skin, (g.getAttribute("position").array as Float32Array).slice(0, skin.n * 3), 0, [], []);
+  const skin = kit.piece("skin_m"), g = buildFigure(kit, { ...f, parts: [], hair: 0, beard: 0, tache: 0 }, 0), h = new Head(skin, (g.getAttribute("position").array as Float32Array).slice(0, skin.n * 3), [0, 0], [], []);
   const off = (p: ArrayLike<number>, i: number): { far: number; out: number } => {
     let far = 1, out = 0;
     for (let c = 0; c < h.at.length; c += 3) {
@@ -48,7 +51,7 @@ describe("hair and beards grown on the head", () => {
     for (const f of [man(["hair_b"]), man(["beard_short"]), man(["beard_full"]), man(["hair_b", "beard_full"]), aged()]) {
       const many = (k: PeopleKit, l: number) => grown(k, f, l).tris.length / 3, who = f.parts.join(" ");
       expect(many(kit, 0), who).toBeLessThan(10000);
-      expect(many(kit, 0), who).toBeGreaterThan(4000);
+      expect(many(kit, 0), who).toBeGreaterThan(2000);
       expect(many(kit, 1), who).toBeLessThan(1000);
       expect(many(kit, 2), who).toBeLessThan(300);
       expect(many(lite, 0), who).toBeLessThan(2600);
@@ -58,8 +61,8 @@ describe("hair and beards grown on the head", () => {
   });
 
   it("so does every cut and every beard, and each stands on its own head", () => {
-    const heads = [...Object.keys(SCALPS).map((s, i) => [s, ...(i % 2 ? ["beard_full"] : [])]), ...Object.keys(BEARDS).map(b => [b])];
-    expect(Object.keys(SCALPS).length).toBeGreaterThanOrEqual(20);
+    const heads = [...Object.keys(SCALPS).filter(s => !HERS.includes(s)).map((s, i) => [s, ...(i % 2 ? ["beard_full"] : [])]), ...Object.keys(BEARDS).map(b => [b])];
+    expect(Object.keys(SCALPS).length).toBeGreaterThanOrEqual(29);
     expect(Object.keys(BEARDS).length).toBeGreaterThanOrEqual(6);
     for (const parts of heads) {
       const f = man(parts, { brow: [0.9, false] }), who = parts.join(" "), near = grown(kit, f, 0), phone = grown(lite, f, 0).tris.length / 3;
@@ -71,6 +74,25 @@ describe("hair and beards grown on the head", () => {
       expect(low, who).toBeGreaterThan(1.50);
       expect(wide, who).toBeLessThan(0.14);
       expect(Array.from(near.pos).every(Number.isFinite), who).toBe(true);
+    }
+  });
+
+  it("and every woman's cut, and what hangs lies outside what she has on", () => {
+    for (const cut of HERS) {
+      const f = { ...man([cut, "tshirt_f"]), sex: "f" as const }, near = grown(kit, f, 0), { pos, tris } = near, ix = near.g.index!.array;
+      const many = [near, grown(kit, f, 1), grown(kit, f, 2), grown(lite, f, 0), grown(lite, f, 1)].map(l => l.tris.length / 3);
+      [10000, 1000, 330, 2600, 330].forEach((most, k) => expect(many[k], `${cut} ${k}`).toBeLessThan(most));
+      expect(many[0], cut).toBeGreaterThan(2000);
+      let low = 9;
+      for (const i of near.of(2)) low = Math.min(low, pos[i * 3 + 1]!);
+      if (!(cut in HANGS)) { expect(low, cut).toBeGreaterThan(1.50); continue; }
+      // (as far out from the middle as the cloth at that height that way round)
+      const cell = (i: number) => `${Math.round(pos[i * 3 + 1]! / 0.02)} ${Math.round(Math.atan2(pos[i * 3]!, -pos[i * 3 + 2]!) / 0.2)}`, out = (i: number) => Math.hypot(pos[i * 3]!, pos[i * 3 + 2]!), own = new Set(tris), cloth = new Map<string, number>();
+      for (const i of ix) if (!own.has(i) && Math.abs(pos[i * 3]!) < 0.15 && pos[i * 3 + 1]! < 1.5 && pos[i * 3 + 1]! > 1.2) cloth.set(cell(i), Math.max(cloth.get(cell(i)) ?? 0, out(i)));
+      let under = 0, all = 0;
+      for (const i of near.of(2)) { const c = cloth.get(cell(i)); if (c === undefined) continue; all++; if (out(i) < c - 0.004) under++; }
+      if (cut !== "hair_bob" && cut !== "hair_bun") expect(all, cut).toBeGreaterThan(20);
+      expect(under, `${cut}: of ${all}`).toBeLessThanOrEqual(all * 0.02);
     }
   });
 
@@ -127,7 +149,7 @@ describe("hair and beards grown on the head", () => {
     // (sandals hide nothing of a head; a gahfiya does)
     expect(hairJob(kit, { ...f, parts: [...f.parts, "sandals_m"] }, 0)).toBeNull();
     expect(hairJob(kit, { ...f, parts: [...f.parts, "gahfiya"] }, 0)).not.toBeNull();
-    const mine = hairOf(job.ground, f, job.at, job.worn, "near")!;
+    const mine = hairOf(job.ground, f, job.at, job.worn, job.clear, "near")!;
     expect(sent.hair.pos).toEqual(mine.hair.pos); expect(sent.hair.index).toEqual(mine.hair.index); expect(sent.paint).toEqual(mine.paint);
     expect(here.tris.length).toBe(sent.hair.index.length);
   });

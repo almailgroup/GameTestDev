@@ -225,6 +225,13 @@ class Wardrobe:
             c = c / np.maximum(0.4, lit / np.median(lit[cheeks]))[..., None] ** 0.75
             near = np.stack([ndimage.gaussian_filter(np.where(on, c[..., k], 0), 18) / np.maximum(1e-3, soft) for k in range(3)], -1)
             c = np.clip(c / (1 - by + by * near) * bake.NEUTRAL, 0, 1) * shade
+            # (the head they shaved is redder than their face, and speckled: a bald man's is his own skin all over, and so is
+            # a neck under cropped hair. What's left of it is its light and dark, faintly)
+            shaved = np.maximum(faces.step(L["ear"][2] + 0.004, L["ear"][2] - 0.012, pos[..., 2]) * (np.abs(pos[..., 0]) < L["ear"][0] - 0.006), faces.step(L["eye"] + 0.050, L["eye"] + 0.066, pos[..., 1]))
+            shaved = ndimage.gaussian_filter(np.where(on, shaved, 0), 9)[..., None] / np.maximum(1e-3, ndimage.gaussian_filter(on.astype(float), 9))[..., None]
+            grain = (c / np.maximum(1e-3, bake.NEUTRAL)) @ [0.3, 0.6, 0.1]
+            grain = np.clip(grain / np.maximum(1e-3, ndimage.gaussian_filter(np.where(on, grain, 1), 12)), 0.7, 1.3)
+            c = c * (1 - shaved) + bake.NEUTRAL * shade * (1 + 0.25 * (grain[..., None] - 1)) * shaved
             if sex == "m":
                 # (their lips a little less red than these young men's)
                 c = c * (1 - 0.6 * ndimage.gaussian_filter(M["lips"], 1.5)[..., None] * (1 - np.array([0.86, 1.02, 0.98])))
@@ -275,6 +282,11 @@ class Wardrobe:
                 by = np.exp(-(gap / 45.0) ** 2)
                 c = lin / np.median(lin[on2], 0)
                 c = c / (1 - by + by * np.stack([around(c[..., k]) for k in range(3)], -1))
+            if hand:
+                # (the blotches of one man's hands were on everybody's: what's left is how light it is, half of the wide patches out)
+                g_ = c @ [0.3, 0.6, 0.1]
+                soft_ = np.clip(around(g_) if wide < 20 else ndimage.gaussian_filter(np.where(on2, g_, 0), 10) / np.maximum(1e-3, ndimage.gaussian_filter(on2.astype(float), 10)), 0.5, 1.6)
+                c = (g_ / soft_ ** 0.6)[..., None] * (1 + 0.35 * (c / np.maximum(1e-3, g_)[..., None] - 1))
             meets = np.exp(-(gap / (9.0 if n == "body" else 22.0)) ** 2)
             c = c * (1 - meets) + meets
             c = np.clip(c, 0.3, 1.6) * bake.NEUTRAL
@@ -640,7 +652,14 @@ class Wardrobe:
             nm = bake.encode_normal(bake.decode_normal(bake.load(f, size, box), bump))
             nm = bake.fill(nm, on)
         mk = mask(photo, on) if mask else None
-        return Made(P, tile or name, size, bake.fill(pic, on), nm, None if mk is None else bake.fill(mk, on))
+        whole = bake.fill(pic, on)
+        if flat and colour is None:
+            # (between the pieces of its pattern a thinned garment's triangles run over the gaps, and what its darkest
+            # edges had been spread out there was a toothed grey patch on the shoulder: plain cloth, a few texels out)
+            from scipy import ndimage as nd
+            k = np.clip((nd.distance_transform_edt(~on) - 1) / 3, 0, 1)[..., None]
+            whole = whole * (1 - k) + np.median(pic[on], 0) * k
+        return Made(P, tile or name, size, whole, nm, None if mk is None else bake.fill(mk, on))
 
     def stand_collar(self, fig, high, o, v, T, W, mv, f, u, fell):
         """a band standing round the neck, `high` at the back, sewn to the edge the garment is cut to there"""
@@ -783,10 +802,11 @@ class Wardrobe:
                     o[L_, 1] += np.clip(waistband - v[L_, 1], -0.01, 0.02)
         if neckline:
             # the neck's opening, a round one: (where the neck's middle is, z; how far out from it, m)
-            z0, r0 = neckline
+            z0, r0, *most = neckline   # (and, if given, how high it may stand: what climbs the nape above that is cut off)
             top = (T[:, 0] < 0.02) & (o[:, 1] > 1.40)
             r_ = np.hypot(o[:, 0], o[:, 2] - z0)
-            keep_ = [k for k, q in enumerate(f) if not (top[q] & (r_[q] < r0 - 0.003)).any()]
+            gone = top & ((r_ < r0 - 0.003) | ((o[:, 1] > most[0]) & (np.abs(o[:, 0]) < 0.055) & (o[:, 2] < z0) if most else False))
+            keep_ = [k for k, q in enumerate(f) if not gone[q].any()]
             f, u = [f[k] for k in keep_], [u[k] for k in keep_]
             for loop_ in cloth.loops([list(q) for q in f]):
                 L_ = np.array(loop_)
@@ -794,6 +814,14 @@ class Wardrobe:
                     k_ = np.clip(r0 / np.maximum(r_[L_], 1e-3), 0.8, 1.2)
                     o[L_, 0] *= k_
                     o[L_, 2] = z0 + (o[L_, 2] - z0) * k_
+                    if most:
+                        # (and the line of it even)
+                        a_ = np.arctan2(o[L_, 0], o[L_, 2] - z0)
+                        g_ = np.linspace(-np.pi, np.pi, 73)
+                        i_ = np.argsort(a_)
+                        for c_ in (0, 1, 2):
+                            v_ = np.interp(g_, a_[i_], o[L_[i_], c_], period=2 * np.pi)
+                            o[L_, c_] = np.interp(a_, g_, ndimage.gaussian_filter1d(v_[:-1], 2.5, mode="wrap")[np.r_[0:72, 0]])
         M = cloth.neighbours(len(o), f)
         W = cloth.smooth(W, M, 6, 0.6)
         W /= W.sum(1, keepdims=True)
@@ -973,7 +1001,14 @@ class Wardrobe:
         if f and os.path.exists(f):
             nm = bake.encode_normal(bake.decode_normal(bake.load(f, size, box), 0.7))
         mk = alpha if cards else (mask(rgb, on) if mask else None)
-        return Made(P, tile or name, size, bake.fill(pic, on), nm, mk, dict(cards=cards))
+        whole = bake.fill(pic, on)
+        if flat and colour is None:
+            # (between the pieces of its pattern a thinned garment's triangles run over the gaps, and what its darkest
+            # edges had been spread out there was a toothed grey patch on the shoulder: plain cloth, a few texels out)
+            from scipy import ndimage as nd
+            k = np.clip((nd.distance_transform_edt(~on) - 1) / 3, 0, 1)[..., None]
+            whole = whole * (1 - k) + np.median(pic[on], 0) * k
+        return Made(P, tile or name, size, whole, nm, mk, dict(cards=cards))
 
     def model(self, name, sex, uid, fit, slot, size, lods, weights, pick=None, avoid=(), gap=0.006, colour=None, mask=None, slot_of=None,
               keep=None, ao=(0.3, 0.7), bumps=1.0, settle=None, flat=True, cut=None, layers=0.02):

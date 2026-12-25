@@ -24,11 +24,12 @@ BACK = (0.09, -0.22)           # where a thrown end is let go: how far to its ow
 
 # How each is worn. ends: where the wearer's left and right end are put ("front": brought forward and in over the
 # chest; "back": thrown back over its own shoulder; "across": carried under the chin and thrown over the other shoulder). peak: how far the fold stands off the forehead in a pressed
-# point, m (starched, and pinched between two fingers as it's put on). size: its picture.
+# point, m (starched, and pinched between two fingers as it's put on). size: its picture. seed: how it happens to fall
+# (chosen by eye out of several, from all round: in some an end folds over and shows its inside like a torn flap).
 DRAPES = {
-    "ghutra": dict(ends=("front", "front"), peak=0.004, size=(896, 448)),
-    "ghutra_back": dict(ends=("back", "back"), peak=0.006, size=(640, 320)),
-    "ghutra_over": dict(ends=("across", "front"), peak=0.004, size=(640, 320)),
+    "ghutra": dict(ends=("front", "front"), peak=0.004, size=(896, 448), seed=4),
+    "ghutra_back": dict(ends=("back", "back"), peak=0.006, size=(640, 320), seed=7),
+    "ghutra_over": dict(ends=("across", "front"), peak=0.004, size=(640, 320), seed=4),
     "ghutra_peak": dict(ends=("back", "back"), peak=0.026, size=(640, 320), seed=5),
 }
 
@@ -307,7 +308,7 @@ def oval(p, faces, up=(-0.005, 0, 0.005), lean=(0.0, 0.0)):
     far = np.interp(a, a[~np.isnan(far)], far[~np.isnan(far)], period=2 * np.pi)
     # (it's drawn tight: in on the bunches, where the cloth gives, rather than out round them)
     c = np.fft.rfft(np.minimum(far, np.median(far) + 0.012))
-    c[4:] = 0
+    c[3:] = 0
     return a, np.fft.irfft(c, 56)
 
 
@@ -411,10 +412,11 @@ def ghutra(w, name="ghutra"):
     x[:, [0, 2]] -= d * (np.maximum(0, r - room - 0.012) * much / np.maximum(r, 1e-6))[:, None]
     if how["peak"] > 0.01:
         # the pressed peak: the fold's edge drawn down over the middle of the forehead, and out to a point below the
-        # agal. What's under the cord stays under it (it grew out over it: the lower ring was gone in front)
-        k = 0.70 * how["peak"] * np.clip(1 - np.abs(st[:, 0]) / 0.045, 0, 1) ** 1.4 * step(0.030, 0.012, st[:, 1])
-        x[:, 1] -= k
-        x[:, 2] += k * step(-2.0 * THICK, -3.0 * THICK, cord_height(x))
+        # agal, far enough to be seen from the side. What's under the cord stays under it (it grew out over it: the
+        # lower ring was gone in front)
+        k = how["peak"] * np.clip(1 - np.abs(st[:, 0]) / 0.050, 0, 1) ** 1.25 * step(0.034, 0.010, st[:, 1])
+        x[:, 1] -= 0.65 * k
+        x[:, 2] += 1.25 * k * step(-2.0 * THICK, -3.0 * THICK, cord_height(x))
     # what it goes with: the head down to the jaw, and then what it lies on; hanging free of that, the chest
     far, at = cKDTree(lies).query(x, k=24)
     near = 1 / (far + 0.02) ** 2
@@ -506,9 +508,9 @@ def agal(w, name="agal"):
     c[:len(a) // 2 + 1] = np.fft.rfft(far) * ROUND / len(a)
     a, far = np.linspace(0, 2 * np.pi, ROUND, endpoint=False), np.fft.irfft(c, ROUND)
     V, F, X = [], [], []
-    for k, (up, r, turn) in enumerate(((-THICK * 0.95, THICK, 0.0), (THICK * 0.97, THICK * 0.98, 0.4))):
+    for k, (up, r, turn) in enumerate(((-THICK * 0.80, THICK, 0.0), (THICK * 0.82, THICK * 0.98, 0.4))):
         out_ = far + 0.0010 + r * 0.8
-        y = CORD[0] + CORD[1] * (0.155 - 0.06 - np.cos(a) * out_) + (lean[0] * np.cos(a) + lean[1] * np.sin(a)) * out_ + up + 0.0012 * np.sin(a + turn) * k
+        y = CORD[0] + CORD[1] * (0.155 - 0.06 - np.cos(a) * out_) + (lean[0] * np.cos(a) + lean[1] * np.sin(a)) * out_ + up + 0.0008 * np.sin(a + turn) * k
         mid = np.stack([np.sin(a) * out_, y, 0.06 + np.cos(a) * out_], 1)
         out = np.stack([np.sin(a), 0 * a, np.cos(a)], 1)
         n = k * ROUND * IN

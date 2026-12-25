@@ -2,6 +2,7 @@ import { rng } from "../params";
 import type { Figure } from "./build";
 import type { Piece } from "./kit";
 import { SCALPS, BEARDS, brows, type Lay, type Place, type Style, type Vary } from "./cuts";
+import { clearBy, fall, HANGS } from "./falls";
 
 /**
  * Hair and beards with a shape: grown on a person's own head when they're put together (build.ts), not fetched.
@@ -18,17 +19,17 @@ import { SCALPS, BEARDS, brows, type Lay, type Place, type Style, type Vary } fr
 
 const NA = 180, NB = 90, CELLS = NA * NB;
 /** the middle of the head the map is drawn from, as the body rests, m */
-const MID = [0, 1.62, 0.03] as const;
+const MIDDLE = [0, 1.62, 0.03] as const;
 const TAU = Math.PI * 2;
 /** what the map holds at each place: how far out the skin is; the same place on the kit's own head; how much grows (scalp, beard, moustache); whether something's worn over it; how much it goes with the neck and the chest; how it goes with the jaw and a smile */
 const X0 = 1, SCALP = 4, BEARD = 5, TACHE = 6, WORN = 7, NECK = 8, CHEST = 9, JAW = 10, SMILE = 11, CH = 12;
 
 export const ease = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
-type V3 = [number, number, number];
+export const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
+export type V3 = [number, number, number];
 const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
-const unit = (v: V3): V3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; v[0] /= l; v[1] /= l; v[2] /= l; return v; };
-const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const unit = (v: V3): V3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; v[0] /= l; v[1] /= l; v[2] /= l; return v; };
+export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 /** an even, smooth wander over a place, -1 … 1 (two octaves of value noise) */
 function wander(x: number, y: number, z: number, seed: number): number {
@@ -43,6 +44,24 @@ function wander(x: number, y: number, z: number, seed: number): number {
   return sum;
 }
 
+/**
+ * Her head as if it were his: haircuts are written for the kit's man, and her crown, her eyes and her chin are elsewhere.
+ * Place by place, m; and there and back for what hangs from it.
+ */
+const HER = { x: 0.8875, eye: 1.708, up: 0.867, y: 1.666, front: 0.069, z: 0.105, deep: 0.96 };
+export const asHis = (f: boolean, x: number, y: number, z: number): V3 => (f ? [x * HER.x, HER.y + (y - HER.eye) * (y > HER.eye ? HER.up : 1), HER.z + (z - HER.front) * HER.deep] : [x, y, z]);
+export const asHers = (f: boolean, p: readonly number[]): V3 => (f ? [p[0]! / HER.x, HER.eye + (p[1]! - HER.y) / (p[1]! > HER.y ? HER.up : 1), HER.front + (p[2]! - HER.z) / HER.deep] : [p[0]!, p[1]!, p[2]!]);
+/** every point of a skin as it would be on his head */
+const his = new WeakMap<object, Float32Array>();
+function hisPlaces(skin: Ground["skin"]): Float32Array {
+  let p = his.get(skin);
+  if (p) return p;
+  if (skin.sex !== "f") p = skin.pos;
+  else { p = new Float32Array(skin.pos.length); for (let i = 0; i < p.length; i += 3) p.set(asHis(true, skin.pos[i]!, skin.pos[i + 1]!, skin.pos[i + 2]!), i); }
+  his.set(skin, p);
+  return p;
+}
+
 /** where a way from the middle lies on the map: round the line through the ears, and out along it */
 const lon = (y: number, z: number): number => ((Math.atan2(y, z) + Math.PI) / TAU) * NA;
 const lat = (x: number): number => (Math.asin(Math.min(1, Math.max(-1, x))) / Math.PI + 0.5) * NB - 0.5;
@@ -53,9 +72,11 @@ export class Head {
   /** the skin's place and the way it faces, at each place of the map */
   readonly at = new Float32Array(CELLS * 3);
   readonly n = new Float32Array(CELLS * 3);
+  /** the middle it's laid out round; is it hers */
+  readonly mid: V3; readonly hers: boolean;
 
-  constructor(skin: Ground["skin"], v: Float32Array, worn: number, neck: readonly number[], chest: readonly number[]) {
-    const full = new Uint8Array(CELLS), m = this.m, p = skin.pos, ix = skin.lods[0]!;
+  constructor(skin: Ground["skin"], v: Float32Array, worn: Worn, neck: readonly number[], chest: readonly number[]) {
+    const full = new Uint8Array(CELLS), m = this.m, p = hisPlaces(skin), ix = skin.lods[0]!, hers = this.hers = skin.sex === "f", MID = this.mid = asHers(hers, MIDDLE);
     const d = [0, 0, 0], a = [0, 0, 0], b = [0, 0, 0];
     for (let t = 0; t < ix.length; t += 3) {
       const I = [ix[t]!, ix[t + 1]!, ix[t + 2]!];
@@ -80,7 +101,7 @@ export class Head {
         m[o] = r;
         for (let k = 0; k < 3; k++) m[o + X0 + k] = of(i => p[i * 3 + k]!);
         for (let k = 0; k < 3; k++) m[o + SCALP + k] = of(i => skin.paint![i * 4 + k]! / 255);
-        m[o + WORN] = of(i => (skin.cover && skin.cover[i]! & worn ? 1 : 0));
+        m[o + WORN] = of(i => ((skin.cover ? skin.cover[i]! & worn[0] : 0) || (skin.cover2 ? skin.cover2[i]! & worn[1] : 0) ? 1 : 0));
         const share = (bones: readonly number[]) => of(i => { let s = 0; for (let k = 0; k < 4; k++) if (bones.includes(skin.bone[i * 4 + k]!)) s += skin.wgt[i * 4 + k]! / 255; return s; });
         m[o + NECK] = share(neck); m[o + CHEST] = share(chest);
         if (skin.mime) { m[o + JAW] = of(i => skin.mime![i * 4 + 1]! / 127); m[o + SMILE] = of(i => skin.mime![i * 4 + 2]! / 127); }
@@ -167,7 +188,7 @@ export const GROWN = 5;
 /** how far a lock keeps off what it lies on, at the least, m (cropped hair's layers are nearer to each other than a picture can tell) */
 const CLEAR = 0.0006;
 
-class Mesh {
+export class Mesh {
   readonly pos: number[] = []; readonly nrm: number[] = []; readonly uv: number[] = []; readonly bw: number[] = []; readonly meta: number[] = []; readonly shade: number[] = []; readonly mime: number[] = [];
   readonly index: number[] = [];
   n = 0;
@@ -286,7 +307,7 @@ export class Crop {
   three(f: Float32Array, i: number, j: number, stride = 3, k = 0): V3 { return [this.one(f, i, j, stride, k), this.one(f, i, j, stride, k + 1), this.one(f, i, j, stride, k + 2)]; }
   /** where a point in space lies on the map */
   over(p: V3): [number, number] {
-    const x = p[0] - MID[0], y = p[1] - MID[1], z = p[2] - MID[2], r = Math.hypot(x, y, z);
+    const M = this.head.mid, x = p[0] - M[0], y = p[1] - M[1], z = p[2] - M[2], r = Math.hypot(x, y, z);
     return [lon(y / r, z / r), lat(x / r)];
   }
   /** how light it is at a place, 0 … 1: slowly from one part of a head to another, and where it goes grey first */
@@ -294,7 +315,7 @@ export class Crop {
   /** what share of its thickness the mass fills (less where it's short: there's little room over it for the locks) */
   massAt(T: number): number { return this.style.mass * mix(0.6, 1, ease(0.004, 0.016, T)); }
   /** how dark it gets down between the locks: cropped close there's no depth for the light to be lost in, 0 … 1 */
-  deepAt(i: number, j: number): number { return mix(0.3, 1, ease(0.003, 0.015, this.one(this.thick, i, j))); }
+  deepAt(i: number, j: number): number { return (this.style.shade ?? 1) * mix(0.3, 1, ease(0.003, 0.015, this.one(this.thick, i, j))); }
   /** what it goes with: the neck, the chest, the jaw, a smile */
   goes(i: number, j: number): number[] { return [NECK, CHEST, JAW, SMILE].map(k => this.one(this.head.m, i, j, CH, k)); }
   /** how it lies in furrows: high along the middle of a bunch, low between two, -1 … 1; long the way it's combed */
@@ -471,7 +492,7 @@ export class Crop {
       for (let i = 0; i < NA; i++) { const c = j * NA + i; if (edge[c]! <= 0 || this.inside[c]! > within) continue; const x = head.m[c * CH]!; all += (x * x * cos * TAU * Math.PI) / CELLS / Math.max(0.2, dot(way(i, j), [head.n[c * 3]!, head.n[c * 3 + 1]!, head.n[c * 3 + 2]!])); cells.push(c); sum.push(all); }
     }
     // (those there are already, by where in the space round the head they are: the last in each box, and the one before each)
-    const out: [number, number][] = [], SIDE = 0.012, BOX = 28, last = new Int32Array(BOX ** 3).fill(-1), before: number[] = [], P: number[] = [], box = (v: number, k: number) => Math.min(BOX - 1, Math.max(0, Math.floor((v - MID[k]!) / SIDE) + BOX / 2));
+    const out: [number, number][] = [], SIDE = 0.012, BOX = 28, last = new Int32Array(BOX ** 3).fill(-1), before: number[] = [], P: number[] = [], box = (v: number, k: number) => Math.min(BOX - 1, Math.max(0, Math.floor((v - this.head.mid[k]!) / SIDE) + BOX / 2));
     const tries = Math.min(30000, Math.round((all / (this.style.gap * by) ** 2) * 7));
     for (let t = 0; t < tries; t++) {
       const x = r() * all;
@@ -576,7 +597,7 @@ export class Crop {
         // (flat where it comes out of the skin)
         const low = k ? low_ : 0;
         const q: V3 = [p[0] + A[0] * w * x - O[0] * low, p[1] + A[1] * w * x - O[1] * low, p[2] + A[2] * w * x - O[2] * low];
-        const n = unit([F[0] * (1 - c) + (O[0] + A[0] * x * 0.8) * c, F[1] * (1 - c) + (O[1] + A[1] * x * 0.8) * c, F[2] * (1 - c) + (O[2] + A[2] * x * 0.8) * c]);
+        const n = unit([F[0] * (1 - c) + (O[0] + A[0] * x * 1.05) * c, F[1] * (1 - c) + (O[1] + A[1] * x * 1.05) * c, F[2] * (1 - c) + (O[2] + A[2] * x * 1.05) * c]);
         to.point(q, n, u0 + x * w, v0 + gone, g, this.slot, full, dep * dim, tone, sky, shine);
       };
       if (k === K || across === 1) { put(0, end, 0, 1); if (across === 1 && k < K) put(0.8, end, 0, 1); }
@@ -671,10 +692,13 @@ function varyOf(ways: readonly string[], f: Figure, seed: number): Vary {
 }
 
 /** the styles among what someone wears that are grown here */
-export const grownOf = (f: Pick<Figure, "parts" | "sex">): { scalp?: string; beard?: string } => f.sex !== "m" ? {} : { scalp: f.parts.find(n => n in SCALPS), beard: f.parts.find(n => n in BEARDS) };
+export const grownOf = (f: Pick<Figure, "parts" | "sex">): { scalp?: string; beard?: string } => ({ scalp: f.parts.find(n => n in SCALPS), beard: f.sex === "m" ? f.parts.find(n => n in BEARDS) : undefined });
+
+/** some of what's worn, by the bits of `cover` and of `cover2` */
+export type Worn = readonly [number, number];
 
 /** what a head's hair is grown on: its skin as the kit has it, as plain numbers (another thread is sent it) */
-export interface Ground { skin: Pick<Piece, "n" | "pos" | "nrm" | "paint" | "cover" | "mime" | "bone" | "wgt" | "lods">; bones: readonly string[]; ways: readonly string[] }
+export interface Ground { skin: Pick<Piece, "sex" | "n" | "pos" | "nrm" | "paint" | "cover" | "cover2" | "mime" | "bone" | "wgt" | "lods">; bones: readonly string[]; ways: readonly string[] }
 export interface Coiffure { hair: Grown; /** how much of the picture's painted hair shows on each point of the skin, and how much short hair there is on the scalp besides, two numbers a point, 0 … 255 */ paint: Uint8Array }
 
 /** on a phone the player, who's always near, has a phone's hair too, whatever his kit has */
@@ -684,17 +708,19 @@ export function phoneHair(yes: boolean): void { small = yes; }
 /** how fine someone's hair is at a level of detail of a kit that has so many */
 export const finenessAt = (levels: number, level: number): keyof typeof FINE => (level >= levels - 1 ? "far" : levels - level > 2 ? (small ? "phone" : "near") : levels > 2 && !small ? "middle" : "phone");
 
-/** which of what's worn covers any of a head (`cover`'s bits) */
-const onHeads = new WeakMap<object, number>();
-function onHead(skin: Ground["skin"]): number {
+/** which of what's worn covers any of a head */
+const onHeads = new WeakMap<object, [number, number]>();
+function onHead(skin: Ground["skin"], worn: Worn): Worn {
   let bits = onHeads.get(skin);
-  if (bits === undefined) { bits = 0; for (let i = 0; i < skin.n; i++) if (skin.pos[i * 3 + 1]! > 1.49) bits |= skin.cover?.[i] ?? 0; onHeads.set(skin, bits); }
-  return bits;
+  if (!bits) { bits = [0, 0]; for (let i = 0; i < skin.n; i++) if (hisPlaces(skin)[i * 3 + 1]! > 1.49) { bits[0] |= skin.cover?.[i] ?? 0; bits[1] |= skin.cover2?.[i] ?? 0; } onHeads.set(skin, bits); }
+  return [worn[0] & bits[0], worn[1] & bits[1]];
 }
+/** (what's worn under hair that hangs, in a number) */
+const sumOf = (c: Float32Array | null): number => { let h = 0; if (c) for (const x of c) h = (Math.imul(h, 31) + Math.round(x * 2000)) | 0; return h; };
 /** all that someone's hair depends on, or "" for who has none grown */
-export function hairKey(f: Figure, skin: Ground["skin"], worn: number, fine: keyof typeof FINE): string {
+export function hairKey(f: Figure, skin: Ground["skin"], worn: Worn, clear: Float32Array | null, fine: keyof typeof FINE): string {
   const has = grownOf(f), brow = fine === "near" && f.sex === "m" ? f.brow : undefined;
-  return has.scalp || has.beard || brow ? JSON.stringify([has, brow, f.sex, f.ways, f.face, f.heavy, f.thin, f.muscle, f.belly, f.frame, f.aged, worn & onHead(skin), fine]) : "";
+  return has.scalp || has.beard || brow ? JSON.stringify([has, brow, f.sex, f.ways, f.face, f.heavy, f.thin, f.muscle, f.belly, f.frame, f.aged, onHead(skin, worn), sumOf(clear), fine]) : "";
 }
 /** the last few heads of hair, by `hairKey`: another coat doesn't grow anybody's hair again */
 const kept = new Map<string, Coiffure>();
@@ -711,37 +737,42 @@ const farther = new WeakMap<object, Map<string, { c: Coiffure; by: Uint16Array }
  * Someone's hair as it's seen from far off: everybody's of that cut, moved with their own head. (It's made where
  * they turn up, not by the worker, a crowd's worth of times: it has to cost next to nothing.)
  */
-function farHair(g: Ground, f: Figure, at: Float32Array, worn: number): Coiffure | null {
+function farHair(g: Ground, f: Figure, at: Float32Array, worn: Worn, clear: Float32Array | null): Coiffure | null {
   const has = grownOf(f), { skin } = g;
   if (!has.scalp && !has.beard) return null;
-  const seed = seedOf(f), part = partSide(seed), old = (f.ways[g.ways.indexOf("old")] ?? 0) > 0.4, key = `${has.scalp} ${has.beard} ${part} ${old} ${worn & onHead(skin)}`;
+  const seed = seedOf(f), part = partSide(seed), old = (f.ways[g.ways.indexOf("old")] ?? 0) > 0.4, key = `${has.scalp} ${has.beard} ${part} ${old} ${onHead(skin, worn)}`;
   let all = farther.get(skin);
   if (!all) farther.set(skin, (all = new Map()));
   let it = all.get(key);
   if (!it) {
-    const c = grow(g, { ...f, ways: [], face: 0 }, skin.pos, worn, FINE.far, false, { long: 0, part, back: old ? 0.6 : 0.15, thin: old ? 0.4 : 0 }), by = new Uint16Array(c.hair.n), P = c.hair.pos, Q = skin.pos;
+    const c = grow(g, { ...f, ways: [], face: 0 }, skin.pos, worn, null, FINE.far, false, { long: 0, part, back: old ? 0.6 : 0.15, thin: old ? 0.4 : 0 }), by = new Uint16Array(c.hair.n), P = c.hair.pos, Q = skin.pos, neck = asHers(skin.sex === "f", [0, 1.49, 0])[1];
     for (let i = 0; i < by.length; i++) {
       let near = 1;
-      for (let j = 0; j < skin.n; j++) { const y = Q[j * 3 + 1]!; if (y < 1.49) continue; const d = (Q[j * 3]! - P[i * 3]!) ** 2 + (y - P[i * 3 + 1]!) ** 2 + (Q[j * 3 + 2]! - P[i * 3 + 2]!) ** 2; if (d < near) { near = d; by[i] = j; } }
+      for (let j = 0; j < skin.n; j++) { const y = Q[j * 3 + 1]!; if (y < neck) continue; const d = (Q[j * 3]! - P[i * 3]!) ** 2 + (y - P[i * 3 + 1]!) ** 2 + (Q[j * 3 + 2]! - P[i * 3 + 2]!) ** 2; if (d < near) { near = d; by[i] = j; } }
     }
     all.set(key, (it = { c, by }));
   }
   const { hair } = it.c, pos = hair.pos.slice();
   for (let i = 0; i < hair.n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k]! += at[it.by[i]! * 3 + k]! - skin.pos[it.by[i]! * 3 + k]!;
+  // (what hangs, out over what's worn)
+  if (clear) {
+    const off = clearBy(clear);
+    for (let i = 0; i < hair.n; i++) { const x = pos[i * 3]!, z = pos[i * 3 + 2]!, q = Math.hypot(x, z), by = off(Math.atan2(x, -z), pos[i * 3 + 1]!) + 0.012; if (q > 1e-4 && q < by) { pos[i * 3] = (x / q) * by; pos[i * 3 + 2] = (z / q) * by; } }
+  }
   return { hair: { ...hair, pos }, paint: it.c.paint };
 }
 /** someone's hair, as it was grown before or now */
-export function hairOf(g: Ground, f: Figure, at: Float32Array, worn: number, fine: keyof typeof FINE): Coiffure | null {
-  if (fine === "far") return farHair(g, f, at, worn);
-  const key = hairKey(f, g.skin, worn, fine);
-  return key ? kept.get(key) ?? keepHair(key, grow(g, f, at, worn, FINE[fine], fine === "near")) : null;
+export function hairOf(g: Ground, f: Figure, at: Float32Array, worn: Worn, clear: Float32Array | null, fine: keyof typeof FINE): Coiffure | null {
+  if (fine === "far") return farHair(g, f, at, worn, clear);
+  const key = hairKey(f, g.skin, worn, clear, fine);
+  return key ? kept.get(key) ?? keepHair(key, grow(g, f, at, worn, clear, FINE[fine], fine === "near")) : null;
 }
 
 /**
  * Someone's hair and beard, grown on `skin` as their face and build have it (`at`). `worn`: what they have on, by
- * the bits of `cover`: nothing grows out through it. `close`: near enough for eyebrows to have hairs.
+ * their bits: nothing grows out through it. `clear`: how far out it lies, for what hangs (falls.ts). `close`: near enough for eyebrows to have hairs.
  */
-export function grow({ skin, bones, ways }: Ground, f: Figure, at: Float32Array, worn: number, fine: Fineness, close = false, as?: Vary): Coiffure {
+export function grow({ skin, bones, ways }: Ground, f: Figure, at: Float32Array, worn: Worn, clear: Float32Array | null, fine: Fineness, close = false, as?: Vary): Coiffure {
   const has = grownOf(f), head = new Head(skin, at, worn, [bones.indexOf("neck_01"), bones.indexOf("neck_02")], bones.map((b, i) => (b.startsWith("spine") ? i : -1)).filter(i => i >= 0));
   const to = new Mesh(), seed = seedOf(f), vary = as ?? varyOf(ways, f, seed), parts: [number, number, number] = [0, 0, 0], crops: (Crop | null)[] = [null, null];
   for (const k of [0, 1]) {
@@ -749,8 +780,9 @@ export function grow({ skin, bones, ways }: Ground, f: Figure, at: Float32Array,
     if (style) crops[k] = new Crop(head, style, seed + k * 977, k ? 14 : 2);
   }
   // (a head and a beard both, or a great deal of curls: fewer locks, and wider)
-  const both = !!crops[0] && !!crops[1], less = Math.sqrt(Math.max(1, crops.reduce((a, c) => a + (c?.plan(fine) ?? 0), 0) / Math.max(1, both ? fine.most * 0.83 : fine.most)));
-  for (const c of crops) c?.fill(to, { ...fine, gap: fine.gap * less, wide: fine.wide * less ** (c!.curly ? 0.35 : 0.8), mass: fine.mass * (both && fine.layers.length > 1 ? 1.1 : 1), strays: fine.strays / less }).forEach((many, q) => { parts[q]! += many; });
+  const both = !!crops[0] && !!crops[1], hangs = HANGS[has.scalp ?? ""], less = Math.sqrt(Math.max(1, crops.reduce((a, c) => a + (c?.plan(fine) ?? 0), 0) / Math.max(1, fine.most * (both ? 0.83 : hangs ? hangs.head : 1))));
+  for (const c of crops) c?.fill(to, { ...fine, gap: fine.gap * less, wide: fine.wide * less ** (c!.curly ? 0.35 : 0.8), mass: fine.mass * ((both || hangs) && fine.layers.length > 1 ? 1.1 : 1), strays: fine.strays / less }).forEach((many, q) => { parts[q]! += many; });
+  if (hangs) { const t = to.index.length / 3; fall(to, crops[0]!, hangs, fine, fine.most * (fine.layers.length > 1 ? 1.1 : 0.75) * (1 - hangs.head), seed + 31, clear && clearBy(clear), vary.long * 0.5 + 0.5); parts[1] += to.index.length / 3 - t; }
   // (few enough hairs that each is one of them: the paint under them is their mass)
   if (close && f.brow && f.sex === "m") new Crop(head, brows(...f.brow, vary), seed + 31, 2).fill(to, { ...fine, across: 2, layers: [1], steps: 3 }).forEach((many, q) => { parts[q]! += many; });
   const n = to.n, H = bones.indexOf("Head"), N = bones.indexOf("neck_01"), C = Math.max(bones.indexOf("spine_05"), bones.indexOf("spine_03"));
@@ -761,9 +793,9 @@ export function grow({ skin, bones, ways }: Ground, f: Figure, at: Float32Array,
     if (a) { bone[i * 4 + 1] = N; wgt[i * 4 + 1] = a; }
     if (b) { bone[i * 4 + 2] = C; wgt[i * 4 + 2] = b; }
   }
-  const paint = new Uint8Array(skin.n * 2);
+  const paint = new Uint8Array(skin.n * 2), pos = hisPlaces(skin);
   for (let i = 0; i < skin.n; i++) {
-    const pos = skin.pos, y = pos[i * 3 + 1]!, scalp = skin.paint![i * 4]! / 255, beard = skin.paint![i * 4 + 1]! / 255, tache = skin.paint![i * 4 + 2]! / 255, [c, b] = crops, on = scalp > Math.max(beard, tache);
+    const y = pos[i * 3 + 1]!, scalp = skin.paint![i * 4]! / 255, beard = skin.paint![i * 4 + 1]! / 255, tache = skin.paint![i * 4 + 2]! / 255, [c, b] = crops, on = scalp > Math.max(beard, tache);
     paint[i * 2] = 255;
     if (y < 1.49) continue;
     let much = 1;
@@ -782,5 +814,5 @@ export function grow({ skin, bones, ways }: Ground, f: Figure, at: Float32Array,
 }
 
 /** somebody's hair to be grown on another thread: everything it takes, as plain numbers of its own */
-export interface HairJob { key: string; ground: Ground; figure: Figure; at: Float32Array; worn: number; fine: keyof typeof FINE }
-export const comb = (j: HairJob): Coiffure => grow(j.ground, j.figure, j.at, j.worn, FINE[j.fine], j.fine === "near");
+export interface HairJob { key: string; ground: Ground; figure: Figure; at: Float32Array; worn: Worn; clear: Float32Array | null; fine: keyof typeof FINE }
+export const comb = (j: HairJob): Coiffure => grow(j.ground, j.figure, j.at, j.worn, j.clear, FINE[j.fine], j.fine === "near");

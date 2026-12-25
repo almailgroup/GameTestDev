@@ -465,6 +465,8 @@ const sunlit = (near: boolean): string => THREE.ShaderChunk.lights_fragment_begi
  * the ground: pale paving and sand give back a third of it, half of that reaches a face (the rest goes the other way).
  */
 const GROUND = 0.15;
+/** the light at night from everything that's lit in a street but isn't a street lamp; and in a lit room */
+const DIM = 0.42, INDOORS = 2.4;
 
 /**
  * The sun behind a skirt of thin cloth comes through it a little. In its own shadow it always is, so the
@@ -499,6 +501,8 @@ if ( skinny > 0.0 ) {
   reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * ( 0.95 + 0.3 * sunFace ) + directionalLights[ 0 ].color * BRDF_Lambert( material.diffuseContribution ) * ( uGround * sunReach * ( 1.0 - dot( nonPerturbedNormal, viewMatrix[ 1 ].xyz ) ) );
 }
 #endif
+// at night: windows, signs, screens and headlamps all round, that no lamp of the world's stands for (or, in a shop, its own)
+reflectedLight.indirectDiffuse += BRDF_Lambert( material.diffuseContribution ) * vec3( 1.0, 0.87, 0.72 ) * ( uDim * ( 0.45 + 0.55 * skinny ) );
 reflectedLight.indirectDiffuse *= clothHollow * ( 1.0 + clothRim );
 reflectedLight.indirectSpecular *= clothHollow;`;
 
@@ -578,6 +582,7 @@ vec4 gloss;
 uniform vec4 uGloss[${N}];` : ""}
 uniform float uSun;
 uniform float uGround;
+uniform float uDim;
 uniform vec3 uSkinRound;
 uniform vec4 uBlood;
 uniform vec4 uIris;
@@ -814,6 +819,9 @@ ${near ? `  // (teeth and the inside of a mouth are of this piece too: no lids o
 ${near ? "  // (nor are they wet glass: the inside of a mouth mirrored the sky, blue)\n  if (vTintB.w < 0.5) rough = 0.6;" : ""}
 } else {
   float k = mark;
+${near ? `  // (sewn from two cloths, not sprayed: seen from close the edge between the colours is a line, however coarse its picture; embroidery on an abaya is all edges, and stays as it's drawn)
+  float soft = fwidth( mark );
+  k = mix( k, saturate( ( mark - 0.5 ) / max( soft * 1.3, 0.004 ) + 0.5 ), abs( vKind.x - 7.0 ) < 0.5 ? 0.0 : smoothstep( 0.004, 0.014, soft ) );` : ""}
   if (vKind.y > 6.5 && vKind.y < 7.5) k = shemagh(mark, vKind.w, clothAt * vWeave.x * 2e-5);
   else if (vKind.y > 0.5) k = max(k, weave(vKind.y, vKind.w, clothAt * vWeave.x * 2e-5));
 ${near ? `  // (a lens: darker at the top, where its second colour is, by where it is on the frame)
@@ -1065,7 +1073,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>; uFabric: U<THREE.Vector4[]>; uYarn: U<THREE.Vector2[]>;
     uMask: U<THREE.Texture>; uClose: U<THREE.Texture>; uSkin: U<THREE.Texture>; uSkinBumps: U<THREE.Texture>; uSkinIs: U<THREE.Vector2>; uEye: U<THREE.Vector4>; uRobe: U<THREE.Texture>; uRobeIs: U<THREE.Vector4>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uGrey: U<THREE.Vector4>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
     uLegs: U<THREE.Vector4>; uHips: U<number>; uBrows: U<number>; uMiddle: U<number>; uSea: U<number>; uEyes: U<THREE.Vector3>; uNeck: U<THREE.Vector3>; uSun: U<number>;
-    uMimeEyes: U<THREE.Vector3[]>; uMimeHinge: U<THREE.Vector2>; uFace: U<THREE.Vector4>; uGaze: U<THREE.Vector2>; uGloss: U<THREE.Vector4[]>; uSkinRound: U<THREE.Vector3>; uBlood: U<THREE.Vector4>; uIris: U<THREE.Vector4>; uIris2: U<THREE.Color>; uSclera: U<THREE.Color>; uBrow: U<THREE.Color>; uDust: U<number>; uLens: U<THREE.Vector2>; uFreckles: U<number>; uMoles: U<THREE.Vector3[]>; uBrim: U<THREE.Vector4>; uBrimBy: U<number>; uSunWay: U<THREE.Vector3>; uGround: U<number>;
+    uMimeEyes: U<THREE.Vector3[]>; uMimeHinge: U<THREE.Vector2>; uFace: U<THREE.Vector4>; uGaze: U<THREE.Vector2>; uGloss: U<THREE.Vector4[]>; uSkinRound: U<THREE.Vector3>; uBlood: U<THREE.Vector4>; uIris: U<THREE.Vector4>; uIris2: U<THREE.Color>; uSclera: U<THREE.Color>; uBrow: U<THREE.Color>; uDust: U<number>; uLens: U<THREE.Vector2>; uFreckles: U<number>; uMoles: U<THREE.Vector3[]>; uBrim: U<THREE.Vector4>; uBrimBy: U<number>; uSunWay: U<THREE.Vector3>; uGround: U<number>; uDim: U<number>;
   } & Hanging;
   private own: THREE.MeshDepthMaterial | null = null;
   private readonly tiles: PeopleKit["header"]["tiles"];
@@ -1082,6 +1090,8 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
   private covers = false;
   private readonly merged: boolean;
   private readonly blooded: boolean;
+  /** in a lit room (a shop they've gone into): its light is on them at night */
+  indoors = false;
   private nearAt = 0;
   /** their face can move: what its moves turn about is known */
   private about = false;
@@ -1123,6 +1133,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       uNeck: { value: new THREE.Vector3() },
       uSun: { value: 1 },
       uGround: { value: 0 },
+      uDim: { value: 0 },
       uMimeEyes: { value: [new THREE.Vector3(), new THREE.Vector3()] },
       uMimeHinge: { value: new THREE.Vector2() },
       uFace: { value: new THREE.Vector4(0, 0, 0, 0) },
@@ -1170,6 +1181,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       this.cloudsAt = now;
       this.u.uSun.value = cloudShadeAt(e[12]!, e[14]!);
       // (and what of it the ground sends back up: more the higher the sun)
+      this.u.uDim.value = ENV.night.value * (this.indoors ? INDOORS : DIM);
       this.u.uGround.value = this.u.uSun.value * GROUND * Math.max(ENV.lightDir.value.y, 0);
     }
     if (this.shaded !== (geometry.attributes.aShade !== undefined)) { this.shaded = !this.shaded; this.kind(this.near, this.cards); }
