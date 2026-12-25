@@ -374,6 +374,24 @@ describe("the second wave", () => {
     }
   });
 
+  it.skipIf(!now)("far off, trousers still have their legs and skirts their lower half", () => {
+    // (the thinning once dropped both legs of a pair of trousers, all but the waistband)
+    for (const k of [kit, lite]) for (const name of ["trousers_m", "joggers_m", "jeans_m_loose", "skirt_f", "dress_f_shirt", "abaya_open", "abaya_ras", "bisht", "cardigan_f", "blouse_f_long"]) {
+      const [low, high] = span(points(name), 1), mid = (low + high) / 2;
+      const p = k.piece(name), of = p.lods.map(l => {
+        let sum = 0;
+        for (let i = 0; i < l.length; i += 3) {
+          const [a, b, c] = [0, 1, 2].map(j => [0, 1, 2].map(x => p.pos[l[i + j]! * 3 + x]!)) as [number[], number[], number[]];
+          if ((a[1]! + b[1]! + c[1]!) / 3 > mid) continue;
+          const u = b.map((v, x) => v - a[x]!), w = c.map((v, x) => v - a[x]!);
+          sum += Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!) / 2;
+        }
+        return sum;
+      });
+      for (const [i, area] of of.entries()) expect(area / of[0]!, `${name} level ${i}`).toBeGreaterThan(0.7);
+    }
+  });
+
   it.skipIf(!now)("an open abaya is open from the chest to the hem; the bisht and the abaya worn from the head have the arms inside them", () => {
     for (const [name, wide] of [["abaya_open", 0.03], ["bisht", 0.03]] as const) {
       const front = points(name, 0).filter(p => p[2] > 0.02 && p[1] > 0.2 && p[1] < 1.3);
