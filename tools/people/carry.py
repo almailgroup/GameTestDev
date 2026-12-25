@@ -195,7 +195,7 @@ def hand_frame(fig, s):
 # where a watch is: how far from the elbow to the wrist's joint. Right at the wrist, clear of a dishdasha's, a kameez's and
 # an abaya's cuff (which end 1.2 to 1.6 cm short of the joint). A shirt's, a suit's and a coverall's cuffs come down over
 # it: with those none is worn (look.ts)
-WRIST = {"m": 0.985, "f": 0.99}
+WRIST = {"m": 1.0, "f": 1.0}
 
 
 def watch(w, sex):
@@ -219,17 +219,32 @@ def watch(w, sex):
         band(M, ring, dirs, 0.020 * big, 0.0024, True, "body", solid=lv == NEAR)
         # the case: a low drum on the back of the wrist, its glass a little sunk
         top = ring[0] + back * 0.0012
-        r, tall, m = 0.0195 * big, 0.0085, (10, 6)[lv]
+        # (no wider than fits between the cuff and the hand)
+        r, tall, m = 0.0172 * big, 0.0075, (22, 8)[lv]
         k = np.linspace(0, 2 * np.pi, m, endpoint=False)
-        rim = lambda rr, up: top + back * up + (np.cos(k)[:, None] * ax + np.sin(k)[:, None] * side) * rr
-        out = np.cos(k)[:, None] * ax + np.sin(k)[:, None] * side
+        way = lambda k: np.cos(k)[:, None] * ax + np.sin(k)[:, None] * side
+        rim = lambda rr, up: top + back * up + way(k) * rr
+        out = way(k)
+        dial, marks = ("screen", "light") if sex == "m" else ("light", "dark")
         if lv == NEAR:
-            M.strip(rim(r, -0.001), rim(r, tall * 0.7), out, True, UV["metal"])
-            M.strip(rim(r, tall * 0.7), rim(r * 0.86, tall), out + back, True, UV["metal"])
-            M.fan(rim(r * 0.86, tall), top + back * (tall - 0.0006), back, UV["screen" if sex == "m" else "light"])
+            M.strip(rim(r, -0.001), rim(r, tall * 0.75), out, True, UV["metal"])
+            M.strip(rim(r, tall * 0.75), rim(r * 0.84, tall), out + back, True, UV["metal"])
+            face = tall - 0.0008
+            M.fan(rim(r * 0.84, face), top + back * face, back, UV[dial])
+
+            # twelve hours and two hands, at ten past ten
+            def bar(angle, r0, r1, wide, up):
+                d, across = way(np.array([angle]))[0], way(np.array([angle + np.pi / 2]))[0] * wide * big / 2
+                o = top + back * (face + up)
+                i = M.add(np.array([o + d * r0 * r - across, o + d * r0 * r + across, o + d * r1 * r + across, o + d * r1 * r - across]))
+                M.face([i, i + 1, i + 2, i + 3], back, UV[marks])
+            for i in range(12):
+                bar(i * np.pi / 6, 0.60 if i % 3 == 0 else 0.67, 0.78, 0.0011 if i % 3 == 0 else 0.0007, 0.0002)
+            bar(np.radians(-55), -0.08, 0.42, 0.0013, 0.0003)
+            bar(np.radians(60), -0.08, 0.66, 0.0009, 0.0004)
         else:
             M.strip(rim(r, -0.001), rim(r, tall), out, True, UV["metal"])
-            M.fan(rim(r, tall), top + back * tall, back, UV["screen" if sex == "m" else "light"])
+            M.fan(rim(r, tall), top + back * tall, back, UV[dial])
         return M
     return finish(w, [shape(NEAR), shape(MID), None], "watch_" + sex, sex, rigid(fig, "lowerarm_l"), parts.GEAR)
 

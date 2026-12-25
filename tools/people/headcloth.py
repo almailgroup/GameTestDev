@@ -410,11 +410,11 @@ def ghutra(w, name="ghutra"):
     much = 0.55 * step(0.004, 0.02, below) * step(0.20, 0.03, below) * step(-0.05, 0.02, x[:, 2])
     x[:, [0, 2]] -= d * (np.maximum(0, r - room - 0.012) * much / np.maximum(r, 1e-6))[:, None]
     if how["peak"] > 0.01:
-        # the pressed peak: the fold's edge drawn down and out to a point over the middle of the forehead. Only the
-        # edge is moved: the cord lies on the cloth as it does on the others
-        k = np.clip(1 - np.abs(st[:, 0]) / 0.045, 0, 1) ** 1.4 * step(0.030, 0.012, st[:, 1])
-        x[:, 2] += 0.70 * how["peak"] * k
-        x[:, 1] -= 0.70 * how["peak"] * k
+        # the pressed peak: the fold's edge drawn down over the middle of the forehead, and out to a point below the
+        # agal. What's under the cord stays under it (it grew out over it: the lower ring was gone in front)
+        k = 0.70 * how["peak"] * np.clip(1 - np.abs(st[:, 0]) / 0.045, 0, 1) ** 1.4 * step(0.030, 0.012, st[:, 1])
+        x[:, 1] -= k
+        x[:, 2] += k * step(-2.0 * THICK, -3.0 * THICK, cord_height(x))
     # what it goes with: the head down to the jaw, and then what it lies on; hanging free of that, the chest
     far, at = cKDTree(lies).query(x, k=24)
     near = 1 / (far + 0.02) ** 2
@@ -500,7 +500,11 @@ def agal(w, name="agal"):
     G = w.finished("ghutra").part
     lean = AGALS[name]
     a, far = oval(G.pose, G.tris, lean=lean)
-    ROUND, IN = len(a), 8
+    # (finely, and thinned by leaving out whole places round it: thinned triangle by triangle, a cord had kinks)
+    ROUND, IN = 240, 8
+    c = np.zeros(ROUND // 2 + 1, complex)
+    c[:len(a) // 2 + 1] = np.fft.rfft(far) * ROUND / len(a)
+    a, far = np.linspace(0, 2 * np.pi, ROUND, endpoint=False), np.fft.irfft(c, ROUND)
     V, F, X = [], [], []
     for k, (up, r, turn) in enumerate(((-THICK * 0.95, THICK, 0.0), (THICK * 0.97, THICK * 0.98, 0.4))):
         out_ = far + 0.0010 + r * 0.8
@@ -514,14 +518,26 @@ def agal(w, name="agal"):
         for j in range(IN):
             for i in range(ROUND):
                 i2, j2 = (i + 1) % ROUND, (j + 1) % IN
-                F.append([n + j * ROUND + i, n + j2 * ROUND + i, n + j2 * ROUND + i2, n + j * ROUND + i2])
-                X.append(np.array([[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]]) / [ROUND, IN] * [1, 0.5] + [0, 0.5 * k])
+                F.append([n + j * ROUND + i, n + j * ROUND + i2, n + j2 * ROUND + i2, n + j2 * ROUND + i])  # (its outside out)
+                X.append(np.array([[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]) / [ROUND, IN] * [1, 0.5] + [0, 0.5 * k])
     V = np.concatenate(V)
     W = np.zeros((len(V), len(fig.skel.names)))
     W[:, fig.bone("Head")] = 1
     size = (512, 64)
     made = w.shaped(name, "m", V, F, X, W, parts.GEAR, size, (900, 380, 84), ao=(0.35, 0.65))
     made.tile = made.part.tile = "agal"  # (one picture for them all)
+    P = made.part
+    at = {(int(i), round(u * ROUND), round(v * 2 * IN)): n for n, (i, (u, v)) in enumerate(zip(P.src, P.uv))}
+    # (which way round the cord a level has faces, in eighths from straight out, upwards: not in where it lies on the cloth)
+    for lv, (n, sides) in enumerate(((24, ((6, 7), (7, 8), (0, 1), (1, 2), (2, 3))), (16, ((6, 8), (0, 2), (2, 4))), (10, ((6, 8), (0, 2))))):
+        T, step = [], ROUND // n
+        for k in range(2):
+            for i in range(0, ROUND, step):
+                for j, j2 in sides:
+                    q = [at[(k * ROUND * IN + y % IN * ROUND + x % ROUND, x, k * IN + y)] for x, y in ((i, j), (i, j2), (i + step, j2), (i + step, j))]
+                    T += [[q[0], q[2], q[1]], [q[0], q[3], q[2]]]
+        P.lods[lv] = np.array(T)
+    w.say("   ", name, [len(l) for l in P.lods], "triangles")
     # wound of black wool: strands running slantwise round each
     u, v = np.meshgrid((np.arange(size[0]) + 0.5) / size[0], (np.arange(size[1]) + 0.5) / size[1] * 2 % 1)
     turns = (u * 132 + v * 2) % 1

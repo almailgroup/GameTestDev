@@ -57,20 +57,24 @@ Who made what, with links and licences (all **CC0** or **CC BY**), is in
   shader) run with the threads into every fold.
 
 The files: `people.bin` (every mesh, three levels of detail) and `people-lite.bin` (phones: without
-the nearest), three pictures the clothes share, `colour` (light and dark only: they're dyed), `normal` and
+the nearest), `people-own.bin` and `people-own-more.bin` (phones: what the player comes in, whole, and the rest of the
+menu's wardrobe for when he changes), three pictures the clothes share, `colour` (light and dark only: they're dyed), `normal` and
 `mask` (`-half` for phones), two of the skin's, `skin` (faces, hands, feet, eyes, and where hair grows) and
 `skin-normal`, and `robe`, the dishdasha's own at 0.8 mm a texel (1.6 on a phone): one grey picture of three, one above the
 other, the bumps across, the bumps down and the shade. The weave, the fuzz and the sheen of each cloth
 are worked out as it's drawn (`fabric.ts`, `material.ts`), from no picture, and so are pores and single
 hairs (`skin.ts`).
+The numbers in the .bin files are no finer than can be seen (`squeeze.py`: places to a tenth of a millimetre or half that,
+facings in two bytes, places in a picture to a quarter of a texel) and stand in the order that packs best. What comes over
+the line for people is held by `tests/people.test.ts`: under 5.5 MB on a computer, 1.6 MB on a phone.
 `src/engine/character/people/` reads them (`kit.ts`), puts a person together (`build.ts`), colours them
 (`material.ts`) and decides who wears what (`look.ts`: the outfits, colours and the mix per kind of
 place are plain tables there). `people.html` (with `npm run dev`) is a line-up of all of them.
 
 The player's own body wears it too: the outfit `PLAYER_WEARS` in `src/engine/character/people/player.ts`
 names, a dishdasha. `?player=suit` (or `abaya` and so on, the names in `look.ts`; `mannequin` for the
-orange mannequin) tries another. A phone then fetches the whole
-`people.bin` rather than the lighter one, as the player is always seen close.
+orange mannequin) tries another. (A phone asked for one that isn't in the menu's wardrobe fetches the whole
+`people.bin` rather than the lighter one, as the player is always seen close.)
 
 ### Rebuilding them
 

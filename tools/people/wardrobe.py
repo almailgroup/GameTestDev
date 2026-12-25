@@ -66,6 +66,15 @@ class Wardrobe:
         self.figs, self.poses = figure.load(os.path.join(mpfb, "data"), rig_json)
         self.base = self.figs["m"].base
         self.memo, self.fines = {}, {}
+        self.allowed()
+
+    def allowed(self):
+        """what the pictures of skin and the models may be used under (the clothes are asked as each is opened: mh.Clothes)"""
+        for f in [self.system("skins", s) for of in faces.SKINS.values() for s in of] + [os.path.join(self.packs, "skins02_cc0", "skins", "mindfront_aksel_skin", "Aksel_Skin_NRM.png")]:
+            mh.licence(f)
+        import outfits
+        for uid in outfits.MODELS:
+            mh.model_licence(os.path.join(self.sketchfab, uid, "model.glb"))
 
     def clothes(self, name):
         f = glob.glob(os.path.join(self.packs, "*", "*", name, "*.mhclo"))
@@ -147,7 +156,7 @@ class Wardrobe:
         tr_ = region[whole].max(1)
         tr_[lids[whole].all(1) & (tr_ == 0)] = 4
         lods = [[], [], []]
-        goal = {0: (3400, 1100, 175), 1: (2700, 500, 50), 2: (1100, 200, 44), 3: (1300, 450, 215), 4: (1200, 210, 16)}
+        goal = {0: (3400, 1000, 175), 1: (2700, 500, 50), 2: (1100, 200, 44), 3: (1300, 450, 215), 4: (1200, 380, 16)}
         for r in range(5):
             t = P.tris[tr == r]
             others = np.unique(P.place[P.tris[tr != r]])

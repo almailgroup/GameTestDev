@@ -149,9 +149,13 @@ const SUITS = [
   "over #1e2636 ; low #1e2636 ; top #f0f1f3 ; trim #5b1f24 ; shoe #4a2f1c oxford_m|shoes_m",
   "over #1f2024 ; low #1f2024 ; top #f0f1f3 ; trim #1a1a1c ; shoe #15120f oxford_m|shoes_m",
   "over #3a332e ; low #3a332e ; top #ece6d8 ; trim #4a5236 ; shoe #4a2f1c oxford_m|shoes_m",
+  "over #23283a/#8a92a6:pinstripe ; low #23283a/#8a92a6:pinstripe ; top #f0f1f3 ; trim #5b1f24 ; shoe #15120f oxford_m|shoes_m",
+  "over #2e3035/#8d9096:pinstripe ; low #2e3035/#8d9096:pinstripe ; top #dfe6ee ; trim #23345a ; shoe #15120f monk_m|shoes_m",
+  "over #5c5f64/#83868b:microcheck ; low #5c5f64/#83868b:microcheck ; top #f0f1f3 ; trim #23345a ; shoe #2a1b12 oxford_m|shoes_m",
+  "over #4e4338/#75685a:microcheck ; low #4e4338/#75685a:microcheck ; top #ece6d8 ; trim #38483c ; shoe #4a2f1c oxford_m|shoes_m",
 ] as const;
 const SWEATERS = outfits(
-  ["#2b2f38", "#5d5a50", "#6b2a2c", "#38483c", "#8a8478", "#33486b", "#b7ad9a", "#4a3a30", "#7a5a3a", "#5a6a7a", "#3a3d42", "#9a8a6a", "#2e3f5c/#b7ad9a:hoops", "#8a8478/#2b2f38:hoops"],
+  ["#2b2f38", "#5d5a50", "#6b2a2c", "#38483c", "#8a8478", "#33486b", "#b7ad9a", "#4a3a30", "#7a5a3a", "#5a6a7a", "#3a3d42", "#9a8a6a", "#2e3f5c/#b7ad9a:hoops", "#8a8478/#2b2f38:hoops", "#6f7378/#a7abb0:melange", "#6a5a48/#97866e:melange", "#3b4a5c/#6d7d90:melange"],
   [...CHINOS_M, ...JEANS_M.slice(1, 6)], [...LEATHER_M, ...TRAINERS_M.slice(0, 4)],
 );
 // out for a run: one bright thing, the rest quiet; the shoes pick the bright up
@@ -164,6 +168,11 @@ const SPORT_M = [
   "top #d8c62e ; low #2b3448 ; shoe #e6e6e4/#3b4a63",
   "top #54575c ; low #1d1f24 ; shoe #d5d2ca/#d8682a",
   "top #e9e7e1/#1f5fa0:hoops ; low #2b3448 ; shoe #e6e6e4/#1f5fa0",
+  // (football shirts, of nobody's club: the sleeves another colour)
+  "top #1f4f8a/#d8c62e:block ; low #22252b ; shoe #2a2b2e/#d8c62e",
+  "top #e9e7e1/#7a1f2a:block ; low #7a1f2a ; shoe #e6e6e4/#2a2b2e",
+  "top #1f6a4e/#e9e7e1:block ; low #e9e7e1 ; shoe #2a2b2e/#e6e6e4",
+  "top #2a2c33/#d8682a:block ; low #22252b ; shoe #d5d2ca/#d8682a",
 ] as const;
 // a kameez and its shalwar: one cloth for both, or a white or cream shalwar under a coloured kameez
 const KAMEEZ = ["#cfc6b4", "#e4e1d8", "#7f8a94", "#5d5a50", "#9aa79b", "#3a3f47", "#a08f78", "#c9d2d8", "#4a5a6a", "#6a5a4a", "#b8b0a0", "#8a9aa8", "#5a6a5a", "#d8d0c0", "#70685c", "#2f3a4a", "#a8a090", "#8c7a6a", "#c0c8c0", "#4a4a52"]
@@ -192,7 +201,7 @@ const ATTENDANTS = [
 ] as const;
 const CLEANERS = ["top #d8a21a ; head #d8a21a ; shoe #2a1b12", "top #3f7f4f ; head #3f7f4f ; shoe #15120f", "top #d0601e ; head #2b3448 ; shoe #2a1b12", "top #4a6a8a ; head #4a6a8a ; shoe #15120f"] as const;
 const RETAIL = [
-  "top #22252b ; low #1d1f24 ; shoe #15120f shoes_m", "top #2e3f5c ; low #23262d ; shoe #2a2b2e/#2a2b2e sneakers_m", "top #5b1f24 ; low #1d1f24 ; shoe #15120f shoes_m",
+  "top #22252b ; low #1d1f24 ; shoe #15120f shoes_m", "top #2e3f5c/#e9e7e1:chest ; low #23262d ; shoe #2a2b2e/#2a2b2e sneakers_m", "top #5b1f24/#d8c9a0:chest ; low #1d1f24 ; shoe #15120f shoes_m",
   "top #e9e7e1 ; low #2b3448 ; shoe #2a1b12 shoes_m", "top #1f4d4a ; low #23262d ; shoe #2a2b2e/#e6e6e4 sneakers_m", "top #b89a62 ; low #3a3f47 ; shoe #4a2f1c shoes_m",
 ] as const;
 const SCRUBS = ["top #2f8a8a ; low #2f8a8a ; shoe #e6e6e4/#d5d2ca", "top #3f6fa8 ; low #3f6fa8 ; shoe #e6e6e4/#8b8f94", "top #6a9a7a ; low #6a9a7a ; shoe #e6e6e4/#d5d2ca", "top #2b3f6a ; low #2b3f6a ; shoe #2a2b2e/#e6e6e4", "top #b0606e ; low #b0606e ; shoe #e6e6e4/#d5d2ca"] as const;
@@ -270,7 +279,7 @@ const SAREES = [
   "over #b83a78/#e8c96a:print ; top #b83a78", "over #4c8a3a/#d8b04a ; top #c49a2a", "over #8a1f2c/#f0e2c0 ; top #8a1f2c", "over #c49a2a/#8a1f2c ; top #8a1f2c", "over #2f6a8a/#e8c96a:print ; top #2f6a8a",
   "over #d8cdbf/#a3263c ; top #a3263c", "over #6a4a8a/#d8b04a ; top #6a4a8a",
 ] as const;
-const SPORT_F = ["top #1f5fa0 ; low #17181b ; shoe #e6e6e4/#1f5fa0", "top #22252b ; low #23262d ; shoe #2a2b2e/#b83a78", "top #b83a78 ; low #17181b ; shoe #e6e6e4/#d5d2ca", "top #e9e7e1 ; low #23262d ; shoe #8b8f94/#2c7a6e", "top #2c7a6e ; low #17181b ; shoe #e6e6e4/#2a2b2e", "top #6a5a9a ; low #23262d ; shoe #d5d2ca/#6a5a9a"] as const;
+const SPORT_F = ["top #1f5fa0 ; low #17181b ; shoe #e6e6e4/#1f5fa0", "top #22252b ; low #23262d ; shoe #2a2b2e/#9c4a70", "top #9c4a70 ; low #17181b ; shoe #e6e6e4/#d5d2ca", "top #e9e7e1 ; low #23262d ; shoe #8b8f94/#2c7a6e", "top #2c7a6e ; low #17181b ; shoe #e6e6e4/#2a2b2e", "top #6a5a9a ; low #23262d ; shoe #d5d2ca/#6a5a9a"] as const;
 // (a household's or an agency's uniform: one soft colour, top and bottom)
 const UNIFORMS = ["top #9ab8c8 ; low #9ab8c8", "top #c8a8b0 ; low #c8a8b0", "top #a8c0a0 ; low #a8c0a0", "top #c8c0a0 ; low #c8c0a0", "top #a8a8c8 ; low #a8a8c8", "top #8aa0b0 ; low #2b3448", "top #c0b0a0 ; low #3a3f47"].map((w, i) => `${w} ; shoe ${["#e6e6e4/#d5d2ca sneakers_f", "#141416 flats_f", "#d5d2ca/#8b8f94 sneakers_f"][i % 3]!}`);
 // the long house dress of the Gulf, worn out to the shops near home: bright, printed
@@ -315,7 +324,7 @@ export const DRESSES = {
   office: { sex: "male", groups: { arab: 1, southAsian: 0.7, western: 1, seAsian: 0.5, african: 0.4, gulf: 0.05 }, ages: [0.6, 1.2, 1.2, 0.4], parts: ["shirt_m", "chinos_m"], hair: "shown", trade: "office", ways: OFFICE_M, cloth: { top: { rough: 0.8 }, low: { rough: 0.82 }, shoe: { rough: 0.5 } } },
   suit: { sex: "male", groups: { arab: 1, southAsian: 0.4, western: 1, gulf: 0.05, african: 0.3 }, ages: [0.3, 1, 1.4, 0.8], parts: ["suit_m"], hair: "shown", trade: "office", ways: SUITS, cloth: { top: { rough: 0.8 }, low: { rough: 0.8, cloth: "wool" }, over: { rough: 0.8, cloth: "wool" }, trim: { rough: 0.6 }, shoe: { rough: 0.45 } } },
   sweater: { sex: "male", groups: { arab: 1, southAsian: 0.6, seAsian: 0.6, western: 0.9, gulf: 0.3, african: 0.6 }, parts: ["sweater_m"], hair: "shown", ways: SWEATERS, cloth: { top: { rough: 0.95, cloth: "wool" } } },
-  sport: { sex: "male", groups: { arab: 0.8, gulf: 0.8, western: 1, seAsian: 0.6, southAsian: 0.35, african: 0.6 }, ages: [1.6, 1, 0.6, 0.2], parts: ["tshirt_m", "shorts_m", "sneakers_m"], hair: "shown", trade: "sport", ways: SPORT_M, cloth: { top: { rough: 0.7 }, low: { rough: 0.75 }, shoe: { rough: 0.7 } } },
+  sport: { sex: "male", groups: { arab: 0.8, gulf: 0.8, western: 1, seAsian: 0.6, southAsian: 0.35, african: 0.6 }, ages: [1.6, 1, 0.6, 0.2], parts: ["tshirt_m", "shorts_m", "sneakers_m"], hair: "shown", trade: "sport", ways: SPORT_M, cloth: { top: { rough: 0.7, cloth: "sport" }, low: { rough: 0.75, cloth: "sport" }, shoe: { rough: 0.7 } } },
   kameez: { sex: "male", groups: { southAsian: 1 }, ages: [0.5, 1, 1.4, 1.8], parts: ["kameez_m", "shalwar_m", "sandals_m"], oneOf: [[[3, []], [1, ["kufi|gahfiya"]]]], hair: "shown", ways: KAMEEZ, cloth: { top: { rough: 0.85 }, low: { rough: 0.85 }, head: { rough: 0.9 }, shoe: { rough: 0.6 } }, dust: [0, 0.25] },
   coverall: { sex: "male", groups: { southAsian: 1, arab: 0.25, african: 0.6, seAsian: 0.5 }, ages: [1, 1, 0.7, 0.1], parts: ["coverall_m", "boots_m|shoes_m"], oneOf: [HARD], hair: "cap", trade: "labour", ways: COVERALLS, cloth: { top: { rough: 0.92 }, ...SMOOTH, shoe: { rough: 0.6 } }, dust: [0.4, 0.9] },
   hiVis: { sex: "male", groups: { southAsian: 1, arab: 0.25, african: 0.6, seAsian: 0.6 }, ages: [1, 1, 0.7, 0.1], parts: ["shirt_m", "vest_m", "boots_m|shoes_m"], oneOf: [HARD], hair: "cap", trade: "labour", ways: HI_VIS, cloth: { top: { rough: 0.92 }, over: { rough: 0.6 }, ...SMOOTH, shoe: { rough: 0.6 } }, dust: [0.4, 0.9] },

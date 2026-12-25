@@ -77,12 +77,11 @@ export interface Folk {
 }
 
 // hair as it grows (single hairs are lighter than a head of them: these are heads)
-// (the strands' picture shows a colour nearly twice as light as it's given, so the light ones are given dark and
-// dull: a clear yellow or orange on a head is a wig's)
-const BLACK = "#1f1b19", SOFT = "#29231f", DARK = "#33261d", BROWN = "#48301f", CHESTNUT = "#4c3120", AUBURN = "#44302a", DARKBLOND = "#4e4030", BLOND = "#66573f", RED = "#4a3428";
+// (as they're seen in good daylight, as skin is)
+const BLACK = "#1f1b19", SOFT = "#29231f", DARK = "#33261d", BROWN = "#48301f", CHESTNUT = "#5d3b25", AUBURN = "#6e3a22", DARKBLOND = "#86653d", BLOND = "#ae8c58", RED = "#8e4a28";
 export const GREY = "#8c8984", WHITE = "#cfccc6";
 /** dyed: henna on a beard or a head, and the lighter browns and blonds out of a bottle */
-const HENNA = "#5a2c16", DYED = ["#4a3022", "#56402c", "#5e4a34", "#3a2a22", "#44302a"] as const;
+const HENNA = "#7a3a1c", DYED = ["#5a3a26", "#6b4a30", "#7c5a38", "#3a2a22", "#4a2f2a"] as const;
 
 const EYES = {
   dark: ["#2a1a11", "#2a1a11"], brown: ["#4a2c18", "#3d2414"], light: ["#6b4526", "#7a4c26"], amber: ["#86602c", "#93622a"],

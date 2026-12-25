@@ -36,6 +36,8 @@ MADE_FROM = {
 # on what terms: only these two may ship (mh.licence reads what each file says of itself and stops the build at anything else)
 CREDIT = ("Mindfront", "janexx", "punkduck", "lam_m_zack", "witmerad")
 LICENCE = {n: "CC BY" if by in CREDIT else "CC0" for n, by in MADE_FROM.items()}
+# the two headscarves' models, on Sketchfab: lam_m_zack's "Hijab", witmerad's "hijab 2.2"
+MODELS = ("ee50e01adc864ccc880caed9b5eb3bcb", "73d96cfb751d4ad9a8decae6082c1a07")
 
 
 def line(x, at, width):
@@ -387,7 +389,7 @@ def recipes(w):
     for n_ in headcloth.AGALS:
         add(n_, lambda n_=n_: headcloth.agal(w, n_))
 
-    HIJAB = "ee50e01adc864ccc880caed9b5eb3bcb"
+    HIJAB, HIJAB2 = MODELS
 
     def on_hijab(v):
         x, y, z = v[:, 0], v[:, 1], v[:, 2]
@@ -401,7 +403,6 @@ def recipes(w):
     # (thinned, a scarf's edge round the face is straight cuts with corners between: ease.fine_edge draws it as a curve)
     add("hijab_a", lambda: ease.fine_edge(w, w.model("hijab_a", "f", HIJAB, on_hijab, HEAD, (448, 448), (4200, 1190, 380), lying(f, "abaya", 1.60, 1.47),
                                                      pick=lambda uv, p, lab: lab == 1, avoid=("abaya", "body_f"), gap=0.006, ao=(0.3, 0.7)), round_the_face))
-    HIJAB2 = "73d96cfb751d4ad9a8decae6082c1a07"
 
     def on_hijab2(v):
         x, y, z = v[:, 0] - 0.010, v[:, 1], v[:, 2]

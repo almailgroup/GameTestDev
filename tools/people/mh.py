@@ -3,7 +3,7 @@
 Everything is in MakeHuman's own space: decimetres, y up, z forward (the face looks to +z), +x is the
 person's left. The arms hang down and out (an "A" pose).
 """
-import glob, gzip, json, os, re, functools
+import glob, gzip, json, os, re, struct, functools
 import numpy as np
 
 
@@ -152,6 +152,17 @@ def licence(path):
     if not all(kinds.values()):
         raise PermissionError(f"{name} can't be used: {', '.join(f'{k} says {said[k]!r}' for k in kinds if not kinds[k])}")
     return "CC BY" if "CC BY" in kinds.values() else "CC0", entry.get("author", "?"), entry.get("source", "")
+
+
+def model_licence(glb):
+    """the same of a Sketchfab model, from what's written in its file: CC0 or CC BY, or the build stops"""
+    with open(glb, "rb") as f:
+        n = struct.unpack("<4sIIII", f.read(20))[3]
+        said = json.loads(f.read(n)).get("asset", {}).get("extras", {}).get("license", "nothing")
+    kind = _kind(said.split("(")[0])
+    if not kind:
+        raise PermissionError(f"{glb} can't be used: it says {said!r}")
+    return kind
 
 
 class Clothes:

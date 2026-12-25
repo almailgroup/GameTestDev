@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -10,8 +11,8 @@ import { DRESSES, figureOf, FOLK, kitHas, MIX, mixAt, modest, paintOf, partsOf, 
 import { hairTile, poreTile } from "../src/engine/character/people/skin";
 import { standKit } from "../src/engine/character/people/stand";
 import { PersonMaterial, shadowOf, SLOTS } from "../src/engine/character/people/material";
-import { isDress, PLAYER_WEARS, playerBody, playerWears, PLAYER_SEED } from "../src/engine/character/people/player";
-import type { CharacterAssets } from "../src/engine/character/assets";
+import { isDress, PLAYER_WEARS, playerBody, playerStyle, playerWears, PLAYER_SEED } from "../src/engine/character/people/player";
+import { forPlayer, type CharacterAssets } from "../src/engine/character/assets";
 import { Character } from "../src/engine/character/Character";
 import { PART_SHAPES } from "../src/engine/ragdoll/Ragdoll";
 import { fromSeed, type BodyParams } from "../src/engine/character/params";
@@ -31,6 +32,8 @@ const lite = PeopleKit.read(buf(`${people}people-lite.bin`), null);
 kitHas(n => kit.has(n));
 const PLACES = Object.keys(MIX) as Place[];
 const NAMES = Object.keys(DRESSES) as DressName[];
+/** the menu's wardrobe as it comes */
+const STYLE = playerStyle();
 
 describe("who people are", () => {
   it("the same seed at the same place is always the same person", () => {
@@ -261,11 +264,58 @@ describe("the people kit", () => {
   });
 
   it("the files are small enough to download", () => {
-    const size = (f: string) => statSync(people + f).size;
-    const files = readdirSync(people).filter(f => /\.(bin|webp)$/.test(f));
-    const phone = files.filter(f => /-lite\.bin$|-half\.webp$/.test(f)), desk = files.filter(f => !phone.includes(f));
-    expect(desk.reduce((a, f) => a + size(f), 0)).toBeLessThan(8e6);
-    expect(phone.reduce((a, f) => a + size(f), 0)).toBeLessThan(4e6);
+    // as they come over the line: GitHub Pages packs the .bin files (gzip), the pictures are packed already
+    const size = (f: string) => { const b = readFileSync(people + f); return f.endsWith(".bin") ? gzipSync(b, { level: 6 }).length : b.length; };
+    const files = readdirSync(people).filter(f => /\.(bin|webp)$/.test(f)), sum = (l: string[]) => l.reduce((a, f) => a + size(f), 0);
+    const half = files.filter(f => /-half\.webp$/.test(f)), whole = files.filter(f => f.endsWith(".webp") && !half.includes(f));
+    expect(half).toHaveLength(6);
+    expect(whole).toHaveLength(6);
+    expect(sum(["people.bin", ...whole]), "a computer").toBeLessThan(5.5e6);
+    // (a phone also fetches the player's own clothes, since its kit has nothing for close by)
+    expect(sum(["people-lite.bin", "people-own.bin", ...half]), "a phone").toBeLessThan(1.6e6);
+    // (and once, if he changes into something else)
+    expect(sum(["people-own-more.bin"])).toBeLessThan(0.5e6);
+  });
+
+  it("a phone's own kit for the player has all the wardrobe can give him, whole, and what he comes in without waiting", () => {
+    const own = PeopleKit.read(buf(`${people}people-own.bin`), null), come = playerBody(playerWears(""), PLAYER_SEED, false, STYLE);
+    expect(figureOf(come, wearOf(come)).parts.filter(n => !own.has(n))).toEqual([]);
+    const few = own.names.length;
+    own.join(buf(`${people}people-own-more.bin`));
+    expect(own.names.length).toBeGreaterThan(few);
+    const asked = new Set<string>();
+    for (const wears of ["dishdasha", "dishdashaShemagh", "dishdashaCap", "dishdashaBare", "shirt", "polo", "teeJeans", "office", "suit", "sweater", "sport"] as const)
+      for (const drape of ["classic", "back", "over", "peak"] as const) for (const set of [0, 1, 2, 3, 4, 5]) for (const shoes of ["own", "sandals", "shoes", "trainers"] as const)
+        for (const [beard, eyewear] of [["trimmed", "none"], ["full", "glasses"], ["tache", "shades"], ["goatee", "none"], ["none", "none"]] as const) {
+          const p = playerBody(wears, PLAYER_SEED, false, { ...STYLE, drape, set, shoes, beard, eyewear });
+          for (const n of figureOf(p, wearOf(p)).parts) if (kit.has(n)) asked.add(n);
+        }
+    expect([...asked].filter(n => !own.has(n))).toEqual([]);
+    // the same as the whole kit has: every level of every piece, and the person they make
+    for (const n of own.names) expect(own.piece(n).lods.map(l => l.length), n).toEqual(kit.piece(n).lods.map(l => l.length));
+    const a = buildFigure(own, figureOf(come, wearOf(come)), 0), b = buildFigure(kit, figureOf(come, wearOf(come)), 0), box = (g: THREE.BufferGeometry) => new THREE.Box3().setFromBufferAttribute(g.getAttribute("position") as THREE.BufferAttribute);
+    expect(a.index!.count).toBe(b.index!.count);
+    expect(box(a).min.distanceTo(box(b).min)).toBeLessThan(1e-3);
+    expect(box(a).max.distanceTo(box(b).max)).toBeLessThan(1e-3);
+  });
+
+  it("on a phone the player is made of his own kit, at every distance the camera has, and everyone else of the light one", async () => {
+    const gltf = await new GLTFLoader().parseAsync(buf(`${dir}body-male.glb`), ""), blank = new THREE.Texture(), pictures = { colour: blank, normal: blank, mask: blank };
+    const light = PeopleKit.read(buf(`${people}people-lite.bin`), pictures), own = PeopleKit.read(buf(`${people}people-own.bin`), pictures);
+    const body = { sex: "male" as const, scene: gltf.scene, height: 1.8, marks: { neckY: 1.5, neckZ: 0, waistY: 1, kneeY: 0.5, ankleY: 0.1, armX: 0.2, elbowX: 0.45, wristX: 0.7 } };
+    const phone: CharacterAssets = {
+      bodies: { male: body, female: { ...body, sex: "female" } }, mannequin: null, clips: new Map(), more: Promise.resolve(), waiting: new Set(),
+      people: { kit: light, own, finest: 0, m: standKit(light, "m", gltf.scene), f: standKit(light, "f", gltf.scene) },
+    };
+    const triangles = (c: Character) => { let n = 0; c.root.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && m.visible && m.layers.isEnabled(0)) n = Math.max(n, (m.geometry.index?.count ?? 0) / 3); }); return n; };
+    const p = playerBody(playerWears(""), PLAYER_SEED, false, STYLE), me = new Character(forPlayer(phone), p), theirs = new Character(phone, p);
+    me.finest = 0;
+    for (const c of [me, theirs]) c.showDetail(0);
+    expect(forPlayer(phone).people!.kit).toBe(own);
+    expect(triangles(me)).toBeGreaterThan(12000);
+    expect(triangles(theirs)).toBeLessThan(5650);
+    phone.people!.own = null;
+    expect(forPlayer(phone).people!.kit).toBe(light);
   });
 
   it("everything made from someone's work is credited", () => {
@@ -532,7 +582,7 @@ describe("how they are drawn", () => {
     new PersonMaterial(full).onBeforeCompile(s as never, null as never);
     expect(s.vertexShader.match(/centroid varying vec3 (vViewPosition|vNormal|vRest)/g)).toHaveLength(3);
     expect(s.fragmentShader.match(/centroid varying vec3 (vViewPosition|vNormal|vRest)/g)).toHaveLength(3);
-    expect(s.fragmentShader).toContain("float faceDirection = dot(");
+    expect(s.fragmentShader).toContain("float faceDirection = ! gl_FrontFacing && dot(");
     expect(s.fragmentShader).toContain("vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ]");
     expect(s.fragmentShader).toMatch(/getDirectionalLightInfo\( directionalLight, directLight \);\s+sunFace = [^;]+;\s+directLight\.color \*= uSun \* \( 0\.67 \+ 0\.33 \* shadeOpen \) \* smoothstep/);
     expect(s.fragmentShader).not.toContain("#include <map_fragment>");
