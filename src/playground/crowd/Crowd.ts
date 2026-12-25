@@ -1018,7 +1018,7 @@ export class Crowd {
     const k = w.c.scale, c = Math.cos(way.face), sn = Math.sin(way.face);
     p.x = way.x + (x * c + z * sn) * k;
     p.z = way.z + (z * c - x * sn) * k;
-    w.heading = way.face + turn;
+    w.heading = wrap(way.face + turn);
     w.c.root.rotation.set(0, w.heading, 0);
   }
 
@@ -2600,7 +2600,8 @@ export class Crowd {
   private turnTo(w: Walker, want: number, dt: number, rate: number): void {
     let d = want - w.heading;
     d = Math.atan2(Math.sin(d), Math.cos(d));
-    w.heading += Math.sign(d) * Math.min(Math.abs(d), rate * dt);
+    // (kept within one turn: added up over a long walk, whoever steers by it takes every way for a sharp turn, circles, and stops for good)
+    w.heading = wrap(w.heading + Math.sign(d) * Math.min(Math.abs(d), rate * dt));
     w.c.root.rotation.set(0, w.heading, 0);
   }
 

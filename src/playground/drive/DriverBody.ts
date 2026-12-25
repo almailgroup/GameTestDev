@@ -261,7 +261,7 @@ export class DriverBody {
 
   /** how far the back's bowed for each arm's reach, and about what: let go of what it reached for, it comes back no faster than a back does */
   private readonly bowed = [{ bend: 0, ax: new THREE.Vector3(1, 0, 0) }, { bend: 0, ax: new THREE.Vector3(1, 0, 0) }];
-  private bowedAt = 0;
+  private bowedIn: VehicleRig | null = null;
 
   /**
    * How high the vehicle stood (its root, in the world) as they began getting in, or null: what's on the
@@ -557,10 +557,11 @@ export class DriverBody {
     // (both arms' reach first, leaning the body for whichever needs it; then both arms to their holds,
     // so that one arm's lean doesn't carry the other off what it holds)
     const solve: { arm: Limb; side: "l" | "r"; wrist: THREE.Vector3; fingers: THREE.Vector3; palm: THREE.Vector3; w: number; curl: number }[] = [];
-    // (not posed for a while: whatever it was bowed for is long over)
-    const wall = performance.now(), eased = Math.max(0, BOW_BACK * dt);
-    if (wall - this.bowedAt > 500) for (const b of this.bowed) b.bend = 0;
-    this.bowedAt = wall;
+    // (in another car, or not posed for a while: whatever it was bowed for is long over. By the game's time, not
+    // the clock on the wall: a stall in the middle of a reach would have the back straight in one frame)
+    const eased = Math.max(0, BOW_BACK * dt);
+    if (rig !== this.bowedIn || dt > 0.5) for (const b of this.bowed) b.bend = 0;
+    this.bowedIn = rig;
     for (const [i, side] of [[0, "l"], [1, "r"]] as const) {
       const arm = this.limb(`upperarm_${side}`, `lowerarm_${side}`, `hand_${side}`);
       if (!arm) continue;

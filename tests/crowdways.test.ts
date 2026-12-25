@@ -26,6 +26,27 @@ const box = (x: number, z: number, w: number, d: number, yaw = 0, y0 = 0, y1 = 3
 const task = (w: Walker) => w.task as Task | undefined;
 const hhmm = (h: number) => Math.floor(h) * 60 + (h % 1) * 60;
 
+describe("which way they face, after a long walk", () => {
+  const open: Footing = { gap: () => 1, road: () => false };
+  it("ten times round is the same as none: straight on at their own pace, not stopped, not off to one side", () => {
+    const stride = (yaw: number): Stride => {
+      const way = new Way().clear(0, 0).add(0, 20), who = new Bodies(), self = who.add(0, 0, 0, 0, 0.25);
+      return steer({ x: 0, z: 0, yaw, v: 1.2, pace: 1.3, r: 0.25, way, near: 0.4, self, party: 0, room: 0.1 }, open, who, null, { yaw: 0, speed: 0, there: false, blocked: false });
+    };
+    for (const turns of [0, 1, -1, 3, 10, -10, 40]) for (const off of [0, 0.4, -1.2]) {
+      const a = stride(off), b = stride(off + turns * 2 * Math.PI);
+      expect(b.blocked, `${turns} turns`).toBe(false);
+      expect(b.speed, `${turns} turns`).toBeCloseTo(a.speed, 4);
+      expect(b.yaw, `${turns} turns`).toBeCloseTo(a.yaw, 4);
+    }
+  });
+
+  it("walking round and round, their heading's kept within one turn", () => {
+    const s = street(4, {}), w = s.crowd.people[0]!, crowd = s.crowd as unknown as { turnTo(w: Walker, want: number, dt: number, rate: number): void };
+    for (let i = 0; i < 2000; i++) { crowd.turnTo(w, w.heading + 0.5, 1 / 20, 4); expect(Math.abs(w.heading)).toBeLessThan(Math.PI + 1e-6); }
+  });
+});
+
 describe("the prayers", () => {
   it("fall when the mosques in Kuwait call them, to a few minutes, in June and in December", () => {
     // (Kuwait City, local time: the published timetables' minutes)
