@@ -485,7 +485,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     if (p.shade) shade.set(p.shade.subarray(0, n * 4), at * 4);
     // (further off, where a triangle is a hand across, one shaded point in an armpit or at a nape made a black patch of it)
     if (p.shade && lod) for (let i = 0; i < n; i++) shade[(at + i) * 4] = 255 - (255 - shade[(at + i) * 4]!) * (lod === 1 ? 0.55 : 0.4);
-    else for (let i = 0; i < n; i++) shade[(at + i) * 4] = 255;
+    else if (!p.shade) for (let i = 0; i < n; i++) shade[(at + i) * 4] = 255;
     for (let i = 0; i < n; i++) {
       const flag = p.flag ? p.flag[i * 4]! : 0, m = (at + i) * 4;
       meta[m] = p.nrm[i * 4 + 3]!;

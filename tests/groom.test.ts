@@ -161,6 +161,13 @@ describe("hair and beards grown on the head", () => {
     try { expect([0, 1, 2].map(l => finenessAt(3, l))).toEqual(["phone", "phone", "far"]); } finally { phoneHair(false); }
   });
 
+  it("on a phone no lock hangs over the brow or the temple by itself", () => {
+    // (how far down hair comes, m, at each of twelve places across the front of a head)
+    const low = (cut: string) => { const h = grown(lite, man([cut]), 0), y = new Array<number>(12).fill(9); for (const i of h.of(2)) { const x = h.pos[i * 3]!, q = Math.floor((x + 0.066) / 0.011); if (q >= 0 && q < 12 && h.pos[i * 3 + 2]! > 0.045) y[q] = Math.min(y[q]!, h.pos[i * 3 + 1]!); } return y; };
+    const line = low("hair_slick");
+    for (const cut of ["hair_curls", "hair_curls_long", "hair_wavy", "hair_mop", "hair_b"]) low(cut).forEach((y, q) => expect(y, `${cut} ${q}`).toBeGreaterThan(line[q]! - 0.006));
+  });
+
   it("stands off the skin as real hair does: a crest on top, close at the sides, a beard deepest at the chin", () => {
     const f = man(["hair_b", "beard_full"]), { pos, of } = grown(kit, f, 0), { off } = headOf(f);
     const deepest = (slot: number, where: (x: number, y: number, z: number) => boolean) => {

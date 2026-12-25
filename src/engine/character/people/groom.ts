@@ -652,7 +652,10 @@ export class Crop {
           if (!l || (!style.curl.by && kinked(l.path))) continue;
           // (what hangs over the line comes from behind it: a lock from right at it would be a tuft by itself out on the skin)
           const tip = this.over(l.path[l.path.length - 1]!);
-          if (!this.curly && style.over(p0) > 0.0035 && this.one(this.edge, ...tip) < 0 && this.one(this.inside, i, j) < 0.014) continue;
+          const past = this.one(this.edge, ...tip);
+          if (!this.curly && style.over(p0) > 0.0035 && past < 0 && this.one(this.inside, i, j) < 0.014) continue;
+          // (few wide locks: one over the line is a black fleck on the brow or an ear)
+          if (fine.layers.length < 3 && past < 0.001 && p0[1] > 1.63 && !style.brow) continue;
           // (one lock hardly differs from the next: it's the strands in them that do)
           const lean = this.toneAt(p0) + (r() - 0.5) * style.mixed;
           this.strip(to, l, style.wide(p0) * fine.wide * (0.75 + 0.5 * r()) * mix(0.55, 1, ease(0, 0.008, e)), q < 1 ? 2 : fine.across, Math.min(1, Math.max(0, lean)), mix(0.75, 1, ease(0.2, 1, q)), r, mix(0.55, 1, ease(0, 0.009, e)));
