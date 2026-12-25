@@ -1,8 +1,11 @@
 """The ghutra as it is really worn: a square of thin cloth folded corner to corner, laid over the head with
 its fold on the forehead, held by the agal, its corner down the back, and its two ends where the man has put
-them (DRAPES): both forward over the chest, both thrown back over the shoulders, one of each. The cloth is hung here (points on springs that hardly stretch along the threads and give on the
-bias, as woven cloth does), so its picture is the flat cloth itself: checks stay square whatever it does."""
+them (DRAPES): both forward over the chest, both thrown back over the shoulders, one carried across under the
+chin to the other shoulder. The cloth is hung here (points on springs that hardly stretch along the threads and
+give on the bias, as woven cloth does), so its picture is the flat cloth itself: checks stay square whatever it
+does. Where an end is thrown back it shows its other side, and that side is made its outside (other_side)."""
 import hashlib
+import inspect
 import os
 import numpy as np
 from scipy import ndimage
@@ -16,16 +19,17 @@ from robes import smoothstep as step
 
 SIDE = 1.15                    # the square's side, m
 CORD = (1.680, -0.05)          # where the agal goes round: how high at the front, and how much it rises towards the back a metre
-SOLVER = 1                     # (goes up when hang() changes what it makes: everything is hung again)
+SOLVER = 2                     # (goes up when hang() changes what it makes: everything is hung again)
+BACK = (0.09, -0.22)           # where a thrown end is let go: how far to its own side of the spine, and how far behind
 
 # How each is worn. ends: where the wearer's left and right end are put ("front": brought forward and in over the
-# chest; "back": thrown back over its own shoulder). peak: how far the fold stands off the forehead in a pressed
+# chest; "back": thrown back over its own shoulder; "across": carried under the chin and thrown over the other shoulder). peak: how far the fold stands off the forehead in a pressed
 # point, m (starched, and pinched between two fingers as it's put on). size: its picture.
 DRAPES = {
     "ghutra": dict(ends=("front", "front"), peak=0.004, size=(896, 448)),
     "ghutra_back": dict(ends=("back", "back"), peak=0.006, size=(640, 320)),
-    "ghutra_over": dict(ends=("front", "back"), peak=0.004, size=(640, 320)),
-    "ghutra_peak": dict(ends=("back", "back"), peak=0.019, size=(640, 320), seed=5),
+    "ghutra_over": dict(ends=("across", "front"), peak=0.004, size=(640, 320)),
+    "ghutra_peak": dict(ends=("back", "back"), peak=0.026, size=(640, 320), seed=5),
 }
 
 
@@ -217,8 +221,13 @@ def hang(fig, solid, say, n=104, seed=3, peek=None, ends=("front", "front"), pea
                     f[:, 0] += on * (d * 0.135 - x[:, 0]) * 26
                     f[:, 2] += on * (0.23 - x[:, 2]) * 22
                 else:
-                    # thrown back: lifted out sideways clear of the shoulder, carried round behind it, let go there
-                    to, pull = ((d * 0.34, 1.95, 0.02), 60) if k < 500 else ((d * 0.22, 1.90, -0.34), 60) if k < 1100 else ((d * 0.10, None, -0.22), 26)
+                    if way == "back":
+                        # thrown back: lifted out sideways clear of the shoulder, carried round behind it, and laid in
+                        # on the back, where it's let go
+                        to, pull = ((d * 0.34, 1.95, 0.02), 60) if k < 500 else ((d * 0.22, 1.90, -0.34), 60) if k < 1100 else ((d * BACK[0], None, BACK[1]), 26)
+                    else:
+                        # across: lifted forward, carried under the chin to the other shoulder, and dropped behind it
+                        to, pull = ((d * 0.16, 1.62, 0.30), 60) if k < 450 else ((-d * 0.10, 1.60, 0.27), 60) if k < 800 else ((-d * 0.25, 1.68, 0.02), 60) if k < 1100 else ((-d * 0.21, 1.64, -0.22), 60) if k < 1400 else ((-d * 0.16, None, -0.23), 30)
                     for c in range(3):
                         if to[c] is not None:
                             f[:, c] += on * (to[c] - x[:, c]) * pull
@@ -302,6 +311,65 @@ def oval(p, faces, up=(-0.005, 0, 0.005), lean=(0.0, 0.0)):
     return a, np.fft.irfft(c, 56)
 
 
+def turned_over(x, faces, st, ends, solid=()):
+    """which points show their other side: those of an end thrown back where it looks in at the wearer.
+    solid: what it's worn on (trees): where one side of the cloth has plainly more open air than the other, that
+    settles it (an end rounding the shoulder looks neither in nor out)"""
+    if "back" not in ends:
+        return np.zeros(len(x), bool)
+    q = np.array([(list(f) + [f[-1]])[:4] for f in faces])
+    n = np.cross(x[q[:, 2]] - x[q[:, 0]], x[q[:, 3]] - x[q[:, 1]])
+    n /= np.maximum(1e-12, np.linalg.norm(n, axis=1, keepdims=True))
+    mid = x[q].mean(1)
+    # (out: from the head's middle up there, from the body's middle line below)
+    out = mid - np.where(mid[:, 1:2] > 1.52, [[0, 1.60, 0.04]], np.stack([0 * mid[:, 0], mid[:, 1], 0 * mid[:, 0] - 0.03], 1))
+    out /= np.maximum(1e-9, np.linalg.norm(out, axis=1, keepdims=True))
+    looks = np.zeros(len(x))
+    count = np.zeros(len(x))
+    for k in range(4):
+        np.add.at(looks, q[:, k], (n * out).sum(1))
+        np.add.at(count, q[:, k], 1)
+    # (a fold's inside looks in too: only where the cloth round about does)
+    looks = cloth.smooth(looks / np.maximum(1, count), cloth.neighbours(len(x), faces), 24, 0.5)
+    s = st[:, 0]
+    mine = np.zeros(len(x), bool)
+    for d, way in zip((1, -1), ends):
+        mine |= (way == "back") & (s * d > 0.16)
+    if solid and mine.any():
+        vn = np.zeros(x.shape)
+        for k in range(4):
+            np.add.at(vn, q[:, k], n)
+        vn /= np.maximum(1e-12, np.linalg.norm(vn, axis=1, keepdims=True))
+        ids = np.flatnonzero(mine)
+        trees = [parts.tree(x, faces), *solid]
+        air = np.zeros(len(x))
+        air[ids] = parts.occlusion(x[ids], vn[ids], trees, rays=16, reach=0.30) - parts.occlusion(x[ids], -vn[ids], trees, rays=16, reach=0.30)
+        air = cloth.smooth(air, cloth.neighbours(len(x), faces), 10, 0.5)
+        looks = np.where(np.abs(air) > 0.12, air, looks)
+    return (looks < -0.05) & mine
+
+
+def other_side(P, turned, n, mats):
+    """the piece again with the faces of its turned points looking the other way, on points of their own (the same
+    places, their normals turned): what's seen there is then an outside like any other. Its levels are kept as
+    they are: they are thinned before this, while the cloth is still one sheet"""
+    T = np.concatenate(P.lods)
+    turn = turned[T].sum(1) >= 2
+    used = np.unique(T[turn])
+    twin = np.full(len(P.p), -1)
+    twin[used] = len(P.p) + np.arange(len(used))
+    T = np.where(turn[:, None], twin[T][:, ::-1], T)
+    both = lambda a: np.concatenate([a, a[used]])
+    uv = both(P.uv)
+    Q = parts.Part(P.name, P.sex, both(P.p), T.tolist(), [uv[t] for t in T], both(P.W), parts.HEAD, P.tile, pose=both(P.pose))
+    cut = np.cumsum([0] + [len(l) for l in P.lods])
+    Q.lods = [Q.tris[a: b] for a, b in zip(cut, cut[1:])]
+    n = both(n)
+    n[len(P.p):] *= -1
+    Q.set_normals(n[Q.src], mats)
+    return Q
+
+
 def ghutra(w, name="ghutra"):
     """the whole of it as a piece (wardrobe.Made), worn one of the ways in DRAPES: hung, thinned, its folds and
     stitches in its pictures"""
@@ -314,7 +382,9 @@ def ghutra(w, name="ghutra"):
     body = rig.skin(fig.rest, fig.w, mats)[:13380]
     under = [(body, fig.faces), (lies, robe.lods[0].tolist())]
     key = os.path.join(w.cache, name + ".sim.npy")
-    sig = hashlib.md5(repr((SOLVER, how["ends"], how["peak"], how.get("seed", 3))).encode() + np.round(lies, 4).tobytes()).hexdigest()
+    # (hung again whenever how it's hung is changed, not only when SOLVER is remembered)
+    source = "".join(inspect.getsource(f) for f in (hang, gathered, links, sheet))
+    sig = hashlib.md5(repr((SOLVER, how["ends"], how["peak"], how.get("seed", 3), BACK)).encode() + source.encode() + np.round(lies, 4).tobytes()).hexdigest()
     done = np.load(key, allow_pickle=True).item() if os.path.exists(key) else None
     if done and done["sig"] == sig:
         x, faces, st = done["x"], done["faces"], done["st"]
@@ -342,9 +412,9 @@ def ghutra(w, name="ghutra"):
     if how["peak"] > 0.01:
         # the pressed peak: the fold's edge drawn down and out to a point over the middle of the forehead. Only the
         # edge is moved: the cord lies on the cloth as it does on the others
-        k = np.clip(1 - np.abs(st[:, 0]) / 0.06, 0, 1) ** 1.2 * step(0.030, 0.012, st[:, 1])
-        x[:, 2] += 0.65 * how["peak"] * k
-        x[:, 1] -= 0.85 * how["peak"] * k
+        k = np.clip(1 - np.abs(st[:, 0]) / 0.045, 0, 1) ** 1.4 * step(0.030, 0.012, st[:, 1])
+        x[:, 2] += 0.70 * how["peak"] * k
+        x[:, 1] -= 0.70 * how["peak"] * k
     # what it goes with: the head down to the jaw, and then what it lies on; hanging free of that, the chest
     far, at = cKDTree(lies).query(x, k=24)
     near = 1 / (far + 0.02) ** 2
@@ -368,21 +438,26 @@ def ghutra(w, name="ghutra"):
     rest = fig.st.rest(x, W, mats)
     uv = np.stack([st[:, 0] / LONG + 0.5, 1 - st[:, 1] / (LONG / 2)], 1) * [0.985, 0.97] + [0.0075, 0.015]
     P = parts.Part(name, "m", rest, faces, [uv[q] for q in faces], W, parts.HEAD, name, pose=x)
+    # An end that's thrown back shows its other side: there the light is reckoned on that side (here for its picture,
+    # and at the end its faces are turned to look that way: other_side)
+    turned = turned_over(x, faces, st, how["ends"], [parts.tree(body, [q for q in fig.faces if max(q) < 13380]), parts.tree(lies, robe.tris)])[P.src]
+    shade = P.shade
     PICTURE = how["size"]
-    fine = P.shade(P.tris)
+    fine = shade(P.tris)
     flat = st[P.src]
     # its open edges keep their line: they're what is seen against the robe. (The crown has a share of its own, being
     # smooth but seen against the sky; the two part under the agal.)
     top = (cord_height(P.pose) > 0)[P.tris].any(1)
     levels = []
-    for part, goal in ((P.tris[top], (600, 200, 44)), (P.tris[~top], (2900, 1010, 236))):
+    # (as many as the kit keeps of it, pack.py's NEAR, MIDDLE and FAR: thinned again there, turned faces would part)
+    for part, goal in ((P.tris[top], (400, 160, 40)), (P.tris[~top], (1790, 725, 180))):
         for k, (g, e) in enumerate(zip(goal, (0.02, 0.08, 0.4))):
             part = parts.simplify(P.pose, part, fine, g, e, None, (0.35, 0.35, 0.35))
             levels.append(part)
     P.lods = [np.concatenate([levels[k], levels[k + 3]]) for k in range(3)]
-    low = P.shade(P.lods[0])
+    low = shade(P.lods[0])
     P.set_normals(low, mats)
-    sky = parts.occlusion(P.pose, fine, [parts.tree(P.pose, P.tris), parts.tree(body, [q for q in fig.faces if max(q) < 13380])], reach=0.07, rays=24)
+    sky = parts.occlusion(P.pose, fine * np.where(turned, -1, 1)[:, None], [parts.tree(P.pose, P.tris), parts.tree(body, [q for q in fig.faces if max(q) < 13380])], reach=0.07, rays=24)
     xy, on_ = bake.normal_map(PICTURE, (P.pose, fine, P.uv, P.tris), (P.pose, low, P.uv, P.lods[0]))
     sh, at = bake.raster(P.uv, P.tris, PICTURE, sky[:, None], flat)[:2]
     # a hem down the two open sides, turned in and stitched; the fold on the forehead pressed to a crease
@@ -397,7 +472,9 @@ def ghutra(w, name="ghutra"):
     for a, b in ((0.029, 0.034), (0.041, 0.053), (0.060, 0.065)):
         red = np.maximum(red, band(a, b))
     red *= 1 - np.maximum.reduce([band(0.022, 0.029), band(0.034, 0.041), band(0.053, 0.060), band(0.065, 0.072)])
-    w.say("   ", name, len(P.tris), "->", [len(l) for l in P.lods])
+    w.say("   ", name, len(P.tris), "->", [len(l) for l in P.lods], "turned:", int(turned.sum()))
+    if turned.any():
+        P = other_side(P, turned, low, mats)
     P.bound = True
     P.pose = rig.skin(P.p, P.W, fig.easy_mats)
     return Made(P, name, PICTURE, bake.fill(bake.srgb(c)[..., None] * np.ones(3), on_), bake.fill(bake.encode_normal(xy), on_), bake.fill(red, on_), dict(ring=kept))

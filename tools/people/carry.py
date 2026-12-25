@@ -1,7 +1,13 @@
 """What people wear on them and carry: a watch, a ring, a lanyard with its card, a bag across the body, a backpack, a
-handbag by its handles, a phone, prayer beads (misbaha), a tool belt. Each is made on the wearer's own body: a strap
-is laid on the outside of whatever is worn under it (the body and the tops of that sex), a watch goes round the wrist it
-is on, what is held is made in the hand's own frame, at the places the animation closes the fingers on (HANDLE, PHONE).
+woman's bag on her shoulder, prayer beads (misbaha) wound round the hand, a tool belt. Each is made on the wearer's
+own body: a strap is laid on the outside of whatever is worn under it (the body and the tops of that sex), a watch
+goes round the wrist it is on, beads round the hand itself. Nothing is put loose in a hand here: what a hand takes
+up and puts away (a phone, a shopping bag, a cup) is drawn by the crowd (playground/crowd/Carried.ts), which knows
+what the hand is doing; a thing welded into it would be held through a handshake and at the wheel.
+
+Each is modelled three times over, once for each distance (the tuples of three in every maker: near, middle, far),
+because small hard things can't be thinned: near a few hundred triangles at most, in the middle distance (a phone's
+nearest) a few dozen, far off a bag's box or nothing (tests/wardrobe.test.ts holds them to it).
 
 One small picture does them all (TONES): the thing's own colour, its dark, its metal, a screen's black, a card's white."""
 import numpy as np
@@ -10,12 +16,16 @@ import bake
 import parts
 from specs import Mesh
 
+NEAR, MID, FAR = 0, 1, 2
+
 # the shared picture: five plain tones in a row; what is drawn with which (as a share of the slot's colour)
 TONES = dict(body=1.0, dark=0.32, metal=1.75, screen=0.07, light=1.8)
 SIZE = (80, 16)
 UV = {k: ((i + 0.5) / len(TONES), 0.5) for i, k in enumerate(TONES)}
 # the tops a strap may lie on (it is made to clear them all, so it is a little off the thinnest)
 UNDER = {"m": ("tshirt_m", "polo_m", "shirt_m", "sweater_m"), "f": ("tshirt_f", "blouse_f", "tunic_f")}
+# and what a tool belt goes round: a workman's shirt or his coverall (never a loose vest: it would hang over the belt)
+BELTED = ("tshirt_m", "polo_m", "shirt_m", "coverall_m")
 
 def joint(fig, name):
     i = fig.skel.names.index(name)
@@ -61,58 +71,102 @@ class Outside:
         return o + np.array([unit(d) for d in dirs]) * (r + off)[:, None]
 
 
-def band(M, path, out, wide, thick, closed, tone="body", tones=None, caps=True):
-    """a strap along path, lying flat: `out` is the way it faces at each point"""
+class Shape(Mesh):
+    """a thing at one distance: its faces, each of one tone; and which part of it each point is (`now` as it's added)"""
+
+    def __init__(self):
+        super().__init__()
+        self.tag, self.now = [], 0
+
+    def add(self, pts):
+        at = super().add(pts)
+        self.tag += [self.now] * (self.n - at)
+        return at
+
+
+def band(M, path, out, wide, thick, closed, tone="body", solid=True):
+    """a strap along path, lying flat: `out` is the way it faces at each point. solid: with its two edges (near);
+    else its face alone"""
     d = np.gradient(path, axis=0) if not closed else (np.roll(path, -1, 0) - np.roll(path, 1, 0))
     d /= np.maximum(1e-9, np.linalg.norm(d, axis=1, keepdims=True))
     out = out - (out * d).sum(1, keepdims=True) * d
     out /= np.maximum(1e-9, np.linalg.norm(out, axis=1, keepdims=True))
-    across = np.cross(d, out)
-    n0 = len(M.F)
-    M.sweep(path, across * (wide / 2), out * (thick / 2), closed, caps=caps)
-    M.tone += [tone] * (len(M.F) - n0)
+    across = np.cross(d, out) * (wide / 2)
+    up = out * thick
+    M.strip(path + across + up, path - across + up, out, closed, UV[tone])
+    if solid:
+        M.strip(path + across, path + across + up, across, closed, UV[tone])
+        M.strip(path - across + up, path - across, -across, closed, UV[tone])
 
 
 def pillow(M, c, ax, tone="body", n=(10, 7), square=0.45):
-    """a soft box: middle c, ax: its three half sizes as vectors (3, 3)"""
+    """a soft box: middle c, ax: its three half sizes as vectors (3, 3). n: faces round and from end to end (the
+    ends along the third); square: 1 a ball, towards 0 a box"""
     ax = np.asarray(ax, float)
-    u = np.linspace(-np.pi, np.pi, n[0] + 1)
+    u = np.linspace(-np.pi, np.pi, n[0] + 1)[:-1]
     v = np.linspace(-np.pi / 2, np.pi / 2, n[1] + 1)
     sq = lambda x: np.sign(x) * np.abs(x) ** square
-    P = np.array([[c + sq(np.cos(a) * np.cos(b)) * ax[0] + sq(np.sin(a) * np.cos(b)) * ax[1] + sq(np.sin(b)) * ax[2] for b in v] for a in u]).reshape(-1, 3)
-    at, m = M.n, n[1] + 1
-    F = [[at + i * m + j, at + (i + 1) * m + j, at + (i + 1) * m + j + 1, at + i * m + j + 1] for i in range(n[0]) for j in range(n[1])]
-    q = P[np.array(F[len(F) // 2]) - at]
-    if np.dot(np.cross(q[1] - q[0], q[2] - q[0]), q.mean(0) - c) < 0:
-        F = [f[::-1] for f in F]
-    M.V.append(P)
-    M.F += F
-    M.tone += [tone] * len(F)
-    M.n += len(P)
+    P = np.array([[c + sq(np.cos(a) * np.cos(b)) * ax[0] + sq(np.sin(a) * np.cos(b)) * ax[1] + sq(np.sin(b)) * ax[2] for b in v[1:-1]] for a in u]).reshape(-1, 3)
+    m = n[1] - 1
+    at = M.add(np.concatenate([P, [c - ax[2], c + ax[2]]]))
+    lo, hi = at + len(P), at + len(P) + 1
+    for i in range(n[0]):
+        j = (i + 1) % n[0]
+        for k in range(m - 1):
+            q = [at + i * m + k, at + j * m + k, at + j * m + k + 1, at + i * m + k + 1]
+            M.face(q, np.concatenate(M.V[-1:])[np.array(q) - at].mean(0) - c, UV[tone])
+        M.face([lo, at + j * m, at + i * m], -ax[2], UV[tone])
+        M.face([hi, at + i * m + m - 1, at + j * m + m - 1], ax[2], UV[tone])
 
 
-def finish(w, M, name, sex, W, slot, lods):
-    V = np.concatenate(M.V)
-    U = [np.tile(UV[t], (len(q), 1)) for q, t in zip(M.F, M.tone)]
-    made = w.shaped(name, sex, V, M.F, U, W, slot, SIZE, lods, ao=(1, 0))
-    made.tile = made.part.tile = "carry"
+def box(M, c, ax, tone="body"):
+    """a plain box (far off): twelve triangles"""
+    ax = np.asarray(ax, float)
+    k = np.array([[i, j, l] for i in (-1, 1) for j in (-1, 1) for l in (-1, 1)])
+    at = M.add(c + k @ ax)
+    for f, out in (((0, 1, 3, 2), -ax[0]), ((4, 6, 7, 5), ax[0]), ((0, 4, 5, 1), -ax[1]), ((2, 3, 7, 6), ax[1]), ((0, 2, 6, 4), -ax[2]), ((1, 5, 7, 3), ax[2])):
+        M.face([at + i for i in f], out, UV[tone])
+
+
+def finish(w, shapes, name, sex, weigh, slot):
+    """the piece, from its three shapes (one may be None: nothing drawn at that distance). weigh(points, tags): bones' weights"""
+    from wardrobe import Made
+    fig = w.figs[sex]
+    V, F, U, of, tag = [], [], [], [], []
+    for k, M in enumerate(shapes):
+        if M is None:
+            continue
+        v, f, u = M.done()
+        F += [[i + sum(map(len, V)) for i in q] for q in f]
+        V.append(v)
+        U += u
+        of += [k] * sum(len(q) - 2 for q in f)
+        tag += M.tag
+    V, of = np.concatenate(V), np.array(of)
+    W = weigh(V, np.array(tag))
+    P = parts.Part(name, sex, fig.st.rest(V, W, fig.easy_mats), F, U, W, slot, "carry", pose=V)
+    P.lods = [P.tris[of == k] for k in range(3)]
+    # (nothing drawn at a distance: one triangle of no size, so that the piece has every level)
+    P.lods = [l if len(l) else np.repeat(P.lods[1][:1, :1], 3, 1) for l in P.lods]
+    n = np.zeros_like(P.pose)
+    for l in P.lods:
+        on = np.unique(l)
+        n[on] = P.shade(l)[on]
+    P.set_normals(n, fig.easy_mats)
+    P.bound = True
+    w.say("   ", name, [len(l) if np.ptp(l) else 0 for l in P.lods], "triangles")
     c = np.zeros((SIZE[1], SIZE[0], 3))
     for i, k in enumerate(TONES.values()):
         c[:, i * 16: (i + 1) * 16] = float(bake.srgb(np.array(min(1.0, bake.NEUTRAL * k))))
-    made.colour = c
-    return made
+    return Made(P, "carry", SIZE, c)
 
 
-def new():
-    M = Mesh()
-    M.tone = []
-    return M
-
-
-def rigid(fig, n, bone):
-    W = np.zeros((n, len(fig.skel.names)))
-    W[:, fig.bone(bone)] = 1
-    return W
+def rigid(fig, bone):
+    def weigh(V, tag):
+        W = np.zeros((len(V), len(fig.skel.names)))
+        W[:, fig.bone(bone)] = 1
+        return W
+    return weigh
 
 
 def of_skin(fig, pts, k=6):
@@ -128,55 +182,56 @@ def of_skin(fig, pts, k=6):
     return W / W.sum(1, keepdims=True)
 
 
-# the places a hand closes on things, as the animation's Hands.ts has them (GRIPS there): in the hand bone's own frame,
-# x out of the palm on the left hand (into it on the right), y the way the fingers point, z towards the first finger; m
-HANDLE, PHONE = (0.026, 0.118, -0.002), (0.036, 0.095, -0.004)
-
-
-def hand_frame(fig, s, at=HANDLE):
-    """the hand as the body stands easy: the place `at` of it, the way the fingers point, out of the palm, towards the thumb"""
+def hand_frame(fig, s):
+    """the hand as the body stands easy: its wrist, the way the fingers point, out of the palm, towards the thumb"""
     i = fig.skel.names.index("hand" + s)
     M = fig.easy_mats[i][:3, :3] @ np.asarray(fig.skel.R[i])[:3, :3]
     k = 1 if s == "_l" else -1
-    return joint(fig, "hand" + s) + M @ (np.array(at) * [k, 1, 1]), M[:, 1], M[:, 0] * k, M[:, 2]
+    return joint(fig, "hand" + s), M[:, 1], M[:, 0] * k, M[:, 2]
 
 
 # ------------------------------------------------------------------------------------------- on the wrist, on a finger
 
+# where a watch is: how far from the elbow to the wrist's joint. Right at the wrist, clear of a dishdasha's, a kameez's and
+# an abaya's cuff (which end 1.2 to 1.6 cm short of the joint). A shirt's, a suit's and a coverall's cuffs come down over
+# it: with those none is worn (look.ts)
+WRIST = {"m": 0.985, "f": 0.99}
+
+
 def watch(w, sex):
-    """a wristwatch on the left wrist: its strap round the arm just above the hand, its case on the back of the wrist"""
+    """a wristwatch on the left wrist: its strap round the arm at the hand, its case on the back of the wrist"""
     fig = w.figs[sex]
     O = Outside(w, sex, ())
     e, h = joint(fig, "lowerarm_l"), joint(fig, "hand_l")
     ax = unit(h - e)
-    c = e + (h - e) * 0.91
-    grip, along, palm, thumb = hand_frame(fig, "_l")
+    c = e + (h - e) * WRIST[sex]
+    _, along, palm, thumb = hand_frame(fig, "_l")
     back = unit(-palm - np.dot(-palm, ax) * ax)
     side = np.cross(ax, back)
-    a = np.linspace(0, 2 * np.pi, 20, endpoint=False)
-    dirs = np.cos(a)[:, None] * back + np.sin(a)[:, None] * side
-    ring = np.array([c + d * ((O.far(c, d, 0.12, [O.whole]) or 0.028) + 0.0018) for d in dirs])
     big = 1.0 if sex == "m" else 0.72
-    M = new()
-    band(M, ring, dirs, 0.021 * big, 0.0026, True, "body")
-    # the case: a low drum on the back of the wrist, its glass a little sunk
-    top = ring[0] + back * 0.0015
-    r, tall = 0.0195 * big, 0.0085
-    k = np.linspace(0, 2 * np.pi, 14, endpoint=False)
-    rim = lambda rr, up: top + back * up + (np.cos(k)[:, None] * ax + np.sin(k)[:, None] * side) * rr
-    rows = [rim(r, -0.001), rim(r, tall * 0.7), rim(r * 0.9, tall), rim(r * 0.8, tall - 0.0008)]
-    at = M.n
-    M.V.append(np.concatenate(rows + [(top + back * (tall - 0.0008))[None]]))
-    F = [[at + j * 14 + i, at + j * 14 + (i + 1) % 14, at + (j + 1) * 14 + (i + 1) % 14, at + (j + 1) * 14 + i] for j in range(3) for i in range(14)]
-    F += [[at + 3 * 14 + i, at + 3 * 14 + (i + 1) % 14, at + 4 * 14] for i in range(14)]
-    q = M.V[-1][np.array(F[0][:3]) - at]
-    if np.dot(np.cross(q[1] - q[0], q[2] - q[0]), q.mean(0) - (top + back * tall / 2)) < 0:
-        F = [f[::-1] for f in F]
-    M.F += F
-    M.tone += ["metal"] * (3 * 14) + ["screen" if sex == "m" else "light"] * 14
-    M.n += 4 * 14 + 1
-    n = M.n
-    return finish(w, M, "watch_" + sex, sex, rigid(fig, n, "lowerarm_l"), parts.GEAR, (420, 180, 40))
+
+    def shape(lv):
+        n = (14, 6)[lv]
+        a = np.linspace(0, 2 * np.pi, n, endpoint=False)
+        dirs = np.cos(a)[:, None] * back + np.sin(a)[:, None] * side
+        ring = np.array([c + d * ((O.far(c, d, 0.12, [O.whole]) or 0.028) + 0.0012) for d in dirs])
+        M = Shape()
+        band(M, ring, dirs, 0.020 * big, 0.0024, True, "body", solid=lv == NEAR)
+        # the case: a low drum on the back of the wrist, its glass a little sunk
+        top = ring[0] + back * 0.0012
+        r, tall, m = 0.0195 * big, 0.0085, (10, 6)[lv]
+        k = np.linspace(0, 2 * np.pi, m, endpoint=False)
+        rim = lambda rr, up: top + back * up + (np.cos(k)[:, None] * ax + np.sin(k)[:, None] * side) * rr
+        out = np.cos(k)[:, None] * ax + np.sin(k)[:, None] * side
+        if lv == NEAR:
+            M.strip(rim(r, -0.001), rim(r, tall * 0.7), out, True, UV["metal"])
+            M.strip(rim(r, tall * 0.7), rim(r * 0.86, tall), out + back, True, UV["metal"])
+            M.fan(rim(r * 0.86, tall), top + back * (tall - 0.0006), back, UV["screen" if sex == "m" else "light"])
+        else:
+            M.strip(rim(r, -0.001), rim(r, tall), out, True, UV["metal"])
+            M.fan(rim(r, tall), top + back * tall, back, UV["screen" if sex == "m" else "light"])
+        return M
+    return finish(w, [shape(NEAR), shape(MID), None], "watch_" + sex, sex, rigid(fig, "lowerarm_l"), parts.GEAR)
 
 
 def ring(w, sex):
@@ -188,12 +243,15 @@ def ring(w, sex):
     c = a_ + (b_ - a_) * 0.45
     u = unit(np.cross(ax, [0, 1.0, 0]))
     v = np.cross(ax, u)
-    a = np.linspace(0, 2 * np.pi, 12, endpoint=False)
-    dirs = np.cos(a)[:, None] * u + np.sin(a)[:, None] * v
-    pts = np.array([c + d * (min(O.far(c, d, 0.05, [O.whole]) or 0.009, 0.012) + 0.0006) for d in dirs])
-    M = new()
-    band(M, pts, dirs, 0.0042, 0.0016, True, "metal")
-    return finish(w, M, "ring_" + sex, sex, rigid(fig, M.n, "ring_01_r"), parts.GEAR, (190, 90, 24))
+
+    def shape(lv):
+        a = np.linspace(0, 2 * np.pi, (10, 5)[lv], endpoint=False)
+        dirs = np.cos(a)[:, None] * u + np.sin(a)[:, None] * v
+        pts = np.array([c + d * (min(O.far(c, d, 0.05, [O.whole]) or 0.009, 0.012) + 0.0004) for d in dirs])
+        M = Shape()
+        band(M, pts, dirs, 0.0042, 0.0014, True, "metal", solid=lv == NEAR)
+        return M
+    return finish(w, [shape(NEAR), shape(MID), None], "ring_" + sex, sex, rigid(fig, "ring_01_r"), parts.GEAR)
 
 
 # ------------------------------------------------------------------------------------------- on the trunk
@@ -205,6 +263,10 @@ def heights(fig, O):
     return top, fork
 
 
+def skinned(fig):
+    return lambda V, tag: of_skin(fig, V)
+
+
 def lanyard(w, sex):
     """a card on a ribbon round the neck: the ribbon from the nape over the collar and down the chest, the card on the breastbone"""
     fig = w.figs[sex]
@@ -214,57 +276,84 @@ def lanyard(w, sex):
     cy = top - 0.275 if sex == "m" else top - 0.30
     mid = np.array([0.0, neck, joint(fig, "neck_01")[2] - 0.01])
     front = lambda x, y: (O.far([x, y, 0.0], [0, 0, 1.0]) or 0.1) + 0.004
-    # round the back of the neck, from one side to the other
-    a = np.radians(np.linspace(62, 298, 13))
-    back = O.lay(mid, np.stack([np.sin(a), 0 * a, np.cos(a)], 1), 0.003, closed=False)
-    # and down the chest to where the two meet over the card
-    t = np.linspace(0, 1, 9)[1:]
-    down = lambda p: np.array([[p[0] * (1 - k) ** 0.8, p[1] + (cy + 0.05 - p[1]) * k, 0] for k in t])
-    L, R = down(back[0]), down(back[-1])
-    for q in (L, R):
-        q[:, 2] = [front(x, y) for x, y, _ in q]
-    path = np.concatenate([L[::-1], back, R])
-    out = path - np.stack([0 * path[:, 0], path[:, 1], np.full(len(path), mid[2])], 1)
-    out[len(L): len(L) + len(back), 1] = 0.6
-    M = new()
-    band(M, path, out, 0.011, 0.0016, False, "dark")
-    z = front(0.0, cy) + 0.003
-    for c, half, tone in ((np.array([0, cy + 0.047, z]), (0.006, 0.006, 0.002), "metal"), (np.array([0, cy, z]), (0.029, 0.043, 0.0016), "light")):
-        pillow(M, c, np.diag(half), tone, n=(8, 4), square=0.25)
-    return finish(w, M, "lanyard_" + sex, sex, of_skin(fig, np.concatenate(M.V)), parts.TRIM, (360, 150, 40))
+
+    def shape(lv):
+        # round the back of the neck, from one side to the other
+        a = np.radians(np.linspace(62, 298, (11, 5)[lv]))
+        back = O.lay(mid, np.stack([np.sin(a), 0 * a, np.cos(a)], 1), 0.003, closed=False)
+        # and down the chest to where the two meet over the card
+        t = np.linspace(0, 1, (7, 4)[lv])[1:]
+        down = lambda p: np.array([[p[0] * (1 - k) ** 0.8, p[1] + (cy + 0.05 - p[1]) * k, 0] for k in t])
+        L, R = down(back[0]), down(back[-1])
+        for q in (L, R):
+            q[:, 2] = [front(x, y) for x, y, _ in q]
+        path = np.concatenate([L[::-1], back, R])
+        out = path - np.stack([0 * path[:, 0], path[:, 1], np.full(len(path), mid[2])], 1)
+        out[len(L): len(L) + len(back), 1] = 0.6
+        M = Shape()
+        band(M, path, out, 0.011 if lv == NEAR else 0.014, 0.0012, False, "dark", solid=False)
+        z = front(0.0, cy) + 0.003
+        Z = np.array([0, 0, 1.0])
+        card = np.array([[-0.029, 0.043, 0], [0.029, 0.043, 0], [0.029, -0.043, 0], [-0.029, -0.043, 0]]) + [0, cy, z]
+        if lv == NEAR:
+            pillow(M, np.array([0, cy + 0.047, z]), np.diag([0.006, 0.006, 0.002]), "metal", n=(6, 2), square=0.3)
+            box(M, np.array([0, cy, z]), np.diag([0.029, 0.043, 0.0012]), "light")
+        else:
+            a_ = M.add(card)
+            M.face([a_, a_ + 1, a_ + 2, a_ + 3], Z, UV["light"])
+        return M
+    return finish(w, [shape(NEAR), shape(MID), None], "lanyard_" + sex, sex, skinned(fig), parts.TRIM)
 
 
 def loop_round(O, c, u, v, n, off):
     a = np.linspace(0, 2 * np.pi, n, endpoint=False)
     dirs = np.cos(a)[:, None] * u + np.sin(a)[:, None] * v
-    return O.lay(c, dirs, off), dirs
+    return O.lay(c, dirs, off, smooth=1.2 * n / 44), dirs
 
 
 def crossbag(w, sex):
-    """a bag worn across the body: its strap from the right shoulder to the left hip and round the back, the bag on the hip"""
+    """a bag worn across the body: its strap from the right shoulder to the left hip and round the back, the bag in
+    front of the hip (not at its side, where the hand hangs)"""
     fig = w.figs[sex]
     O = Outside(w, sex)
     top, fork = heights(fig, O)
     S = np.array([-0.085, top - 0.005, -0.01])
-    H = np.array([0.15, fork + 0.13, 0.0])
+    H = np.array([0.15, fork + 0.15, 0.0])
     c = (S + H) / 2
     u = unit(S - H)
-    pts, dirs = loop_round(O, c, u, np.array([0, 0, 1.0]), 44, 0.004)
-    M = new()
-    band(M, pts, dirs, 0.034, 0.003, True, "dark")
-    # the bag: on the strap at the hip, a little to the front
-    i = int(np.argmin(np.linalg.norm(dirs - unit(-u * 0.92 + np.array([0, 0, 0.4])), axis=1)))
-    out = unit(dirs[i] * [1, 0, 1])
-    across = unit(np.cross([0, 1.0, 0], out))
-    bc = pts[i] + out * 0.034 - [0, 0.05, 0]
-    pillow(M, bc, np.array([across * 0.115, [0, 0.082, 0], out * 0.032]), "body")
-    pillow(M, bc + out * 0.030 + [0, 0.02, 0], np.array([across * 0.112, [0, 0.055, 0], out * 0.008]), "body", n=(8, 4))   # its flap
-    pillow(M, bc + out * 0.040 - [0, 0.03, 0], np.array([across * 0.012, [0, 0.008, 0], out * 0.003]), "metal", n=(6, 3))  # and the clasp
-    V = np.concatenate(M.V)
-    W = of_skin(fig, V)
-    n_strap = 44 * 8
-    W[n_strap:] = of_skin(fig, pts[i][None])[0]
-    return finish(w, M, "crossbag_" + sex, sex, W, parts.TRIM, (900, 380, 90))
+    Zf = np.array([0, 0, 1.0])
+
+    def shape(lv):
+        M = Shape()
+        if lv != FAR:
+            # (a coarser strap stands further off: its straight runs cut the corners of what it goes round)
+            pts, dirs = loop_round(O, c, u, Zf, (32, 16)[lv], (0.0075, 0.0115)[lv])
+            band(M, pts, dirs, (0.032, 0.038)[lv], 0.003, True, "dark", solid=lv == NEAR)
+        # the bag: on the strap where it comes down the belly towards the hip
+        fine, fd = loop_round(O, c, u, Zf, 44, 0.0075)
+        i = int(np.argmin(np.linalg.norm(fd - unit(-u * 0.55 + Zf * 0.85), axis=1)))
+        out = unit(fd[i] * [1, 0, 1])
+        across = unit(np.cross([0, 1.0, 0], out))
+        bc = fine[i] + out * 0.030 - [0, 0.045, 0]
+        M.now = 1
+        size = np.array([across * 0.095, [0, 0.070, 0], out * 0.027])
+        if lv == FAR:
+            box(M, bc, size * 0.92)
+            return M
+        pillow(M, bc, size[[0, 2, 1]] * [[1], [1], [-1]], "body", n=((12, 6), (6, 3))[lv], square=0.4)
+        if lv == NEAR:
+            # its flap, the flap's edge, the clasp
+            pillow(M, bc + out * 0.026 + [0, 0.024, 0], np.array([across * 0.093, out * 0.006, [0, -0.046, 0]]), "body", n=(8, 3), square=0.35)
+            pillow(M, bc + out * 0.033 - [0, 0.020, 0], np.array([across * 0.011, out * 0.003, [0, -0.008, 0]]), "metal", n=(6, 2))
+        return M
+
+    def weigh(V, tag):
+        W = of_skin(fig, V)
+        fine, fd = loop_round(O, c, u, Zf, 44, 0.0075)
+        i = int(np.argmin(np.linalg.norm(fd - unit(-u * 0.55 + Zf * 0.85), axis=1)))
+        W[tag == 1] = of_skin(fig, fine[i][None])[0]
+        return W
+    return finish(w, [shape(NEAR), shape(MID), shape(FAR)], "crossbag_" + sex, sex, weigh, parts.TRIM)
 
 
 def backpack(w, sex):
@@ -278,107 +367,205 @@ def backpack(w, sex):
     back = lambda x, y: -((O.far([x, y, 0.0], [0, 0, -1.0]) or 0.1) + 0.006)
     z = min(back(x, y) for x in (-0.08, 0, 0.08) for y in (cy - hy * 0.7, cy, cy + hy * 0.7)) - hd
     c = np.array([0, cy, z])
-    M = new()
-    pillow(M, c, np.diag([hw, hy, hd]), "body", n=(12, 8), square=0.5)
-    pillow(M, c + [0, -hy * 0.35, -hd * 0.9], np.diag([hw * 0.78, hy * 0.42, hd * 0.45]), "body", n=(8, 5), square=0.5)  # the front pocket
-    pillow(M, c + [0, hy + 0.012, hd * 0.4], np.diag([0.035, 0.012, 0.006]), "dark", n=(6, 3))                          # the grab handle
-    for s in (1, -1):
-        x = s * 0.105 * k
-        o = np.array([x, top - 0.10, 0.0])
-        a = np.radians(np.linspace(150, -62, 20))
-        dirs = np.stack([0 * a + 0.12 * s, np.sin(a), np.cos(a)], 1)
-        pts = O.lay(o, dirs, 0.005, closed=False)
-        # (from the pack's top, over the shoulder, down the chest; then back under the arm to the pack's foot)
-        start = np.array([x * 0.75, cy + hy * 0.9, z + hd])
-        end = np.array([s * hw * 0.92, cy - hy * 0.75, z + hd * 0.6])
-        keep = pts[(pts[:, 2] > start[2] + 0.01) | (pts[:, 1] > start[1])]
-        tail = keep[-1] + (end - keep[-1]) * np.linspace(0.25, 1, 4)[:, None]
-        tail[:-1, 0] += s * 0.018 * np.sin(np.linspace(0.25, 1, 4)[:-1] * np.pi)
-        path = np.concatenate([start[None], keep, tail])
-        out = path - np.array([x, top - 0.10, 0.0])
-        band(M, path, out, 0.045 * k, 0.006, False, "dark")
-    V = np.concatenate(M.V)
-    return finish(w, M, "backpack_" + sex, sex, rigid(fig, len(V), "spine_03"), parts.TRIM, (1100, 460, 110))
+    X, Y, Zf = np.eye(3)
+
+    def shape(lv):
+        M = Shape()
+        M.now = 1
+        if lv == FAR:
+            box(M, c, np.diag([hw, hy, hd]) * 0.93)
+            return M
+        pillow(M, c, np.array([X * hw, Zf * hd, Y * hy]), "body", n=((12, 7), (6, 3))[lv], square=0.42)
+        if lv == NEAR:
+            pillow(M, c + [0, -hy * 0.35, -hd * 0.9], np.array([X * hw * 0.78, Zf * hd * 0.45, Y * hy * 0.42]), "body", n=(8, 4), square=0.42)   # the front pocket
+            pillow(M, c + [0, hy + 0.012, hd * 0.4], np.array([X * 0.035, Zf * 0.006, Y * 0.012]), "dark", n=(6, 2))                              # the grab handle
+        M.now = 0
+        for s in (1, -1):
+            x = s * 0.105 * k
+            o = np.array([x, top - 0.10, 0.0])
+            a = np.radians(np.linspace(150, -62, (12, 6)[lv]))
+            dirs = np.stack([0 * a + 0.12 * s, np.sin(a), np.cos(a)], 1)
+            pts = O.lay(o, dirs, (0.009, 0.013)[lv], closed=False, smooth=(1.6, 0.8)[lv])
+            # (from the pack's top, over the shoulder, down the chest; then back under the arm to the pack's foot)
+            start = np.array([x * 0.75, cy + hy * 0.9, z + hd])
+            end = np.array([s * hw * 0.92, cy - hy * 0.75, z + hd * 0.6])
+            keep = pts[(pts[:, 2] > start[2] + 0.01) | (pts[:, 1] > start[1])]
+            t = np.linspace(0.25, 1, (4, 3)[lv])
+            tail = keep[-1] + (end - keep[-1]) * t[:, None]
+            tail[:-1, 0] += s * 0.018 * np.sin(t[:-1] * np.pi)
+            path = np.concatenate([start[None], keep, tail])
+            band(M, path, path - np.array([x, top - 0.10, 0.0]), 0.042 * k, 0.005, False, "dark", solid=lv == NEAR)
+        return M
+
+    def weigh(V, tag):
+        # (the straps go with the shoulders they lie on, as the shirt under them does; the pack with the back)
+        W = of_skin(fig, V)
+        W[tag == 1] = 0
+        W[tag == 1, fig.bone("spine_03")] = 1
+        return W
+    return finish(w, [shape(NEAR), shape(MID), shape(FAR)], "backpack_" + sex, sex, weigh, parts.TRIM)
 
 
 def toolbelt(w, sex="m"):
-    """a tradesman's belt over his shirt: a pouch on each hip, a tape on the front of one"""
+    """a tradesman's belt over his shirt or his coverall: a pouch behind each hip, a tape measure at the front"""
     fig = w.figs[sex]
-    O = Outside(w, sex)
+    O = Outside(w, sex, BELTED)
     top, fork = heights(fig, O)
     c = np.array([0, fork + 0.165, 0.0])
-    pts, dirs = loop_round(O, c, np.array([1.0, 0, 0]), np.array([0, 0, 1.0]), 40, 0.006)
-    M = new()
-    band(M, pts, dirs, 0.048, 0.005, True, "dark")
-    pillow(M, pts[10] + dirs[10] * 0.006, np.array([[0.022, 0, 0], [0, 0.017, 0], dirs[10] * 0.005]), "metal", n=(6, 3))  # the buckle
-    for i, (wd, hy, dp, tone) in ((2, (0.060, 0.072, 0.024, "body")), (18, (0.055, 0.066, 0.024, "body")), (25, (0.028, 0.028, 0.020, "metal"))):
-        out = unit(dirs[i] * [1, 0, 1])
-        across = unit(np.cross([0, 1.0, 0], out))
-        pillow(M, pts[i] + out * (dp + 0.002) - [0, hy * 0.75, 0], np.array([across * wd, [0, hy, 0], out * dp]), tone, n=(8, 5), square=0.4)
-    V = np.concatenate(M.V)
-    return finish(w, M, "toolbelt_" + sex, sex, rigid(fig, len(V), "pelvis"), parts.TRIM, (800, 340, 80))
+    X, Y, Zf = np.eye(3)
+
+    def shape(lv):
+        pts, dirs = loop_round(O, c, X, Zf, (32, 16)[lv], (0.006, 0.009)[lv])
+        M = Shape()
+        band(M, pts, dirs, 0.048, 0.005, True, "dark", solid=lv == NEAR)
+        fine, fd = loop_round(O, c, X, Zf, 40, 0.006)
+        if lv == NEAR:
+            pillow(M, fine[10] + fd[10] * 0.006, np.array([[0.022, 0, 0], fd[10] * 0.005, [0, 0.017, 0]]), "metal", n=(6, 2), square=0.4)  # the buckle
+        # (the pouches behind the hips, where no hand hangs; a tape measure clipped on in front of one)
+        for i, (wd, hy, dp, tone) in ((36, (0.060, 0.072, 0.024, "body")), (24, (0.055, 0.066, 0.024, "body")), (16, (0.022, 0.024, 0.013, "dark"))):
+            out = unit(fd[i] * [1, 0, 1])
+            across = unit(np.cross([0, 1.0, 0], out))
+            at = fine[i] + out * (dp + 0.002) - [0, hy * 0.75, 0]
+            if lv == NEAR:
+                pillow(M, at, np.array([across * wd, out * dp, [0, -hy, 0]]), tone, n=(8, 4), square=0.35)
+            elif tone == "body":
+                box(M, at, np.array([across * wd, [0, hy, 0], out * dp]) * 0.94, tone)
+        return M
+    return finish(w, [shape(NEAR), shape(MID), None], "toolbelt_" + sex, sex, rigid(fig, "pelvis"), parts.TRIM)
 
 
-# ------------------------------------------------------------------------------------------- in the hand
-
-def held(fig, at=HANDLE, s="_r"):
-    return hand_frame(fig, s, at)
-
-
-def handbag(w, sex="f"):
-    """a handbag carried by its two handles in the right hand: it hangs from the fingers, flat to the leg"""
+def shoulderbag(w, sex="f", tops=None, name=None):
+    """a woman's bag on her right shoulder: its strap over the shoulder, the bag at her side behind the arm.
+    tops: what it is worn over (left out: a blouse, a tunic, a T-shirt; an abaya has a bag fitted to it alone)"""
     fig = w.figs[sex]
-    grip, along, palm, thumb = held(fig)
-    M = new()
-    hw, hh, hd = 0.150, 0.105, 0.052
-    c = grip + along * (0.115 + hh)
-    pillow(M, c, np.array([thumb * hw, along * hh, palm * hd]), "body", n=(12, 7), square=0.5)
-    for side in (1, -1):
-        t = np.linspace(0, np.pi, 11)
-        path = np.array([c - along * hh * 0.96 + palm * (side * hd * 0.55) + thumb * (np.cos(k) * 0.062) - along * (np.sin(k) * 0.118) for k in t])
-        path += palm * (-side * hd * 0.5) * np.sin(t)[:, None] ** 2   # (the two come together in the hand)
-        band(M, path, np.tile(palm * side, (len(path), 1)), 0.011, 0.005, False, "dark")
-    pillow(M, c - along * hh * 0.55 + palm * (hd * 0.9), np.array([thumb * 0.013, along * 0.009, palm * 0.004]), "metal", n=(6, 3))   # the clasp
-    return finish(w, M, "handbag_" + sex, sex, rigid(fig, M.n, "hand_r"), parts.TRIM, (700, 300, 80))
+    O = Outside(w, sex, tops)
+    top, fork = heights(fig, O)
+    X, Y, Zf = np.eye(3)
+    by = fork + 0.185
+    hw, hh, hd = 0.125, 0.085, 0.036
+    side = max((O.far([0, y, -0.06], -X) or 0.15) for y in (by - 0.06, by, by + 0.06))
+    bc = np.array([-(side + hd + 0.006), by, -0.075])
+    sx = -0.118
+
+    def shape(lv):
+        M = Shape()
+        M.now = 1
+        if lv == FAR:
+            box(M, bc, np.diag([hd, hh, hw]) * 0.93)
+            return M
+        pillow(M, bc, np.array([Zf * hw, X * hd, Y * hh]), "body", n=((12, 6), (6, 3))[lv], square=0.38)
+        if lv == NEAR:
+            pillow(M, bc + [-hd * 0.95, hh * 0.25, 0], np.array([Zf * hw * 0.96, X * 0.005, Y * -hh * 0.6]), "body", n=(8, 3), square=0.35)  # the flap
+            pillow(M, bc + [-hd - 0.006, -hh * 0.2, 0], np.array([Zf * 0.012, X * 0.003, Y * -0.008]), "metal", n=(6, 2))                   # the clasp
+        M.now = 0
+        # the strap: up from the bag's front end, over the shoulder, down to its back end
+        o = np.array([sx, top - 0.10, 0.0])
+        a = np.radians(np.linspace(38, -38, (7, 3)[lv]))
+        over = O.lay(o, np.stack([0 * a - 0.10, np.cos(a), np.sin(a)], 1), 0.006, closed=False)
+        ends = [bc + [0, hh * 0.9, hw * 0.82], bc + [0, hh * 0.9, -hw * 0.82]]
+        t = np.linspace(0, 1, (5, 3)[lv])[:-1, None]
+        path = np.concatenate([ends[0] + (over[0] - ends[0]) * t, over, (ends[1] + (over[-1] - ends[1]) * t)[::-1]])
+        out = path - [sx + 0.05, top - 0.25, -0.02]
+        band(M, path, out, 0.022 if lv == NEAR else 0.028, 0.003, False, "dark", solid=lv == NEAR)
+        return M
+
+    def weigh(V, tag):
+        # the bag goes with the hip it lies on; the strap with what's under it, from the shoulder down to that
+        hip = of_skin(fig, np.array([[-side, by, -0.06]]))[0]
+        W = of_skin(fig, V)
+        k = np.clip((V[:, 1] - (by + hh)) / max(1e-6, top - 0.06 - by - hh), 0, 1)[:, None]
+        W = W * k + hip * (1 - k)
+        W[tag == 1] = hip
+        return W
+    return finish(w, [shape(NEAR), shape(MID), shape(FAR)], name or "shoulderbag_" + sex, sex, weigh, parts.TRIM)
 
 
-def phone(w, sex):
-    """a phone in the right hand: lying in the fingers, its glass out of the palm"""
-    fig = w.figs[sex]
-    c, along, palm, thumb = held(fig, PHONE)
-    M = new()
-    pillow(M, c, np.array([thumb * 0.0355, along * 0.0745, palm * 0.0042]), "dark", n=(12, 4), square=0.22)
-    pillow(M, c + palm * 0.0040, np.array([thumb * 0.0325, along * 0.0705, palm * 0.0006]), "screen", n=(8, 2), square=0.15)
-    return finish(w, M, "phone_" + sex, sex, rigid(fig, M.n, "hand_r"), parts.GEAR, (240, 110, 30))
-
+# ------------------------------------------------------------------------------------------- round the hand
 
 def misbaha(w, sex="m"):
-    """prayer beads in the right hand: thirty-three on a loop over the fingers, hanging from them, and the tassel"""
+    """prayer beads wound once round the right hand, as they're carried when they aren't being told: thirty-three
+    round the palm below the knuckles, the long bead and the tassel hanging from the back of the hand"""
     fig = w.figs[sex]
-    grip, along, palm, thumb = held(fig)
-    M = new()
-    top = grip + along * 0.012 + palm * 0.006
-    n = 33
-    for i in range(n):
-        t = (i + 0.5) / n * 2 * np.pi
-        # a long loop: over the fingers at its top, hanging the way the fingers point
-        p = top + along * (0.085 * (1 - np.cos(t))) + thumb * (0.020 * np.sin(t)) + palm * (0.004 * np.sin(2 * t))
-        r = 0.0042
-        at = M.n
-        M.V.append(p + np.array([along, -along, thumb, -thumb, palm, -palm]) * r)
-        M.F += [[at + a, at + b, at + c] for a, b, c in ((0, 2, 4), (0, 4, 3), (0, 3, 5), (0, 5, 2), (1, 4, 2), (1, 3, 4), (1, 5, 3), (1, 2, 5))]
-        M.tone += ["body"] * 8
-        M.n += 6
-    foot = top + along * 0.170
-    pillow(M, foot + along * 0.010, np.array([thumb * 0.0045, along * 0.010, palm * 0.0045]), "metal", n=(6, 3))
-    pillow(M, foot + along * 0.040, np.array([thumb * 0.006, along * 0.022, palm * 0.006]), "dark", n=(6, 3), square=0.8)
-    return finish(w, M, "misbaha_" + sex, sex, rigid(fig, M.n, "hand_r"), parts.GEAR, (330, 140, 40))
+    O = Outside(w, sex, ())
+    wrist, along, palm, thumb = hand_frame(fig, "_r")
+    c = wrist + along * 0.066
+    BEADS, r = 33, 0.0034
+
+    def round_hand(n):
+        a = (np.arange(n) + 0.5) / n * 2 * np.pi
+        dirs = np.cos(a)[:, None] * palm + np.sin(a)[:, None] * thumb
+        far = np.array([min(O.far(c, d, 0.09, [O.whole]) or 0.02, 0.056) for d in dirs])
+        return c + dirs * (far + r * 0.9)[:, None] + along * (0.004 * np.sin(2 * a))[:, None], dirs
+
+    def shape(lv):
+        M = Shape()
+        if lv == NEAR:
+            pts, dirs = round_hand(BEADS)
+            for p_, d in zip(pts, dirs):
+                t = unit(np.cross(along, d))
+                at = M.add(p_ + np.array([d, -d, t, -t, along, -along]) * r)
+                for f in ((0, 2, 4), (0, 4, 3), (0, 3, 5), (0, 5, 2), (1, 4, 2), (1, 3, 4), (1, 5, 3), (1, 2, 5)):
+                    q = [at + i for i in f]
+                    M.face(q, np.array([d, -d, t, -t, along, -along])[list(f)].sum(0), UV["body"])
+        else:
+            pts, dirs = round_hand(10)
+            band(M, pts, dirs, 2 * r, r, True, "body", solid=False)
+        # the long bead and the tassel, on the back of the hand's little-finger side
+        pts, dirs = round_hand(BEADS)
+        i = int(np.argmax(dirs @ unit(-palm - thumb * 0.6)))
+        foot = pts[i] + dirs[i] * r
+        if lv == NEAR:
+            pillow(M, foot + along * 0.010, np.array([thumb * 0.004, palm * 0.004, along * 0.009]), "metal", n=(5, 2), square=0.8)
+            pillow(M, foot + along * 0.036, np.array([thumb * 0.005, palm * 0.005, along * 0.018]), "dark", n=(5, 2), square=0.7)
+        else:
+            pillow(M, foot + along * 0.026, np.array([thumb * 0.005, palm * 0.005, along * 0.027]), "dark", n=(3, 2), square=0.9)
+        return M
+    return finish(w, [shape(NEAR), shape(MID), None], "misbaha_" + sex, sex, rigid(fig, "hand_r"), parts.GEAR)
+
+
+def pen(w, sex="m"):
+    """a pen clipped in the dishdasha's breast pocket: its cap stands above the pocket's edge, its clip lies down
+    the outside. (Fitted to the dishdasha only: another top has its pocket elsewhere, or none)"""
+    import tailor
+    fig = w.figs[sex]
+    O = Outside(w, sex, tops=("dishdasha",))
+    # (where the pocket's top edge has come to hang: from the robe's own drawing, by way of its sewn mesh)
+    pat, S, hangs = tailor.hung(fig, w.cache, w.say)
+    x0, x1, y0, y1 = tailor.pocket(pat)
+    a_, b_ = S.at["front"][2:]
+    drawn = S.flat.mean(1)[a_:b_]
+
+    def at(y):
+        p = hangs[S.tris[a_ + int(np.argmin(np.linalg.norm(drawn - [x0 + 0.026, y], axis=1)))]].mean(0)
+        return np.array([p[0], p[1], O.far([p[0], p[1], 0.0], [0, 0, 1.0])])
+    c = at(y1)
+    up = unit(at(y1 + 0.025) - at(y1 - 0.03))
+    side = unit(np.cross(up, [0, 0, 1.0]))
+    out = unit(np.cross(side, up))
+    ax = lambda a, b, d: np.stack([side * a, up * b, out * d])
+
+    def shape(lv):
+        M = Shape()
+        if lv == NEAR:
+            box(M, c + up * 0.009 + out * 0.0046, ax(0.0041, 0.0125, 0.0041), "dark")
+            box(M, c + up * 0.0215 + out * 0.0046, ax(0.0043, 0.0016, 0.0043), "metal")
+            box(M, c + up * 0.003 + out * 0.0098, ax(0.0016, 0.0165, 0.0009), "metal")
+        else:
+            # (on a phone: the cap and the clip, a face each)
+            for k, (a, lo, hi, tone) in enumerate(((0.0041, -0.003, 0.023, "dark"), (0.0017, -0.013, 0.019, "metal"))):
+                o = c + out * (0.0088 + 0.0012 * k)
+                i = M.add(np.array([o - side * a + up * lo, o + side * a + up * lo, o + side * a + up * hi, o - side * a + up * hi]))
+                M.face([i, i + 1, i + 2, i + 3], out, UV[tone])
+        return M
+    return finish(w, [shape(NEAR), shape(MID), None], "pen_" + sex, sex, skinned(fig), parts.TRIM)
 
 
 def recipes(w, add):
     for sex in "mf":
-        for name, make in (("watch", watch), ("ring", ring), ("lanyard", lanyard), ("crossbag", crossbag), ("backpack", backpack), ("phone", phone)):
+        for name, make in (("watch", watch), ("ring", ring), ("lanyard", lanyard), ("crossbag", crossbag), ("backpack", backpack)):
             add(f"{name}_{sex}", lambda make=make, sex=sex: make(w, sex))
     add("toolbelt_m", lambda: toolbelt(w))
-    add("handbag_f", lambda: handbag(w))
+    add("shoulderbag_f", lambda: shoulderbag(w))
+    add("shoulderbag_f2", lambda: shoulderbag(w, tops=("abaya",), name="shoulderbag_f2"))   # (over an abaya)
     add("misbaha_m", lambda: misbaha(w))
+    add("pen_m", lambda: pen(w))

@@ -187,3 +187,106 @@ def even_edge(w, made, where, times=14, off=0.0035, inward=2, open_=None):
     P.p = fig.st.rest(P.pose, P.W, fig.easy_mats)
     P.set_normals(P.shade(P.tris), fig.easy_mats)
     return made
+
+
+def fine_edge(w, made, where, longest=(0.006, 0.016), off=0.0035):
+    """An open edge drawn as a curve. Thinning leaves a headscarf's edge round the face in straight cuts as long as
+    a finger, with a corner between each two; here every stretch of it longer than `longest` (near, then in the
+    middle distance; m) is cut into shorter ones, the new points on a curve through its neighbours and never nearer
+    the skin than `off`. Only the triangle at the edge is divided, so it costs one triangle a new point.
+    where(p) -> is this point of an open edge one of those meant?"""
+    P = made.part
+    fig = w.figs[P.sex]
+    assert not P.moves, "fine_edge: for pieces that follow the head (no moves of their own)"
+    body = parts.tree(*w.surface("body_" + P.sex))
+    place = P.place
+    n = int(place.max()) + 1
+    at = np.zeros((n, 3))
+    at[place] = P.pose
+    rest_n = P.n
+    new = dict(pose=[], uv=[], W=[], n=[])
+    count = len(P.p)
+    levels = []
+    for k, tris in enumerate(P.lods):
+        tris = np.asarray(tris)
+        if k >= len(longest):
+            levels.append(tris)
+            continue
+        t = place[tris]
+        e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+        which = np.concatenate([np.arange(len(t))] * 3), np.repeat([0, 1, 2], len(t))
+        key = np.sort(e, axis=1)
+        _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+        rim = np.nonzero(cnt[inv.ravel()] == 1)[0]
+        beside = {}
+        for i in rim:
+            a, b = e[i]
+            beside.setdefault(a, []).append(b)
+            beside.setdefault(b, []).append(a)
+        other = lambda a, b: next((c for c in beside[a] if c != b), None) if len(beside[a]) == 2 else None
+        out, gone, cut = [], np.zeros(len(tris), bool), {}
+        for i in rim:
+            a, b = e[i]
+            far = np.linalg.norm(at[a] - at[b])
+            if far <= longest[k] or not (where(at[[a]])[0] and where(at[[b]])[0]):
+                continue
+            tri, c0 = which[0][i], which[1][i]
+            ia, ib = tris[tri][c0], tris[tri][(c0 + 1) % 3]
+            # a curve from a to b that leaves a along the line from the point before it to b, and so on
+            p0, p3 = other(a, b), other(b, a)
+            ta = (at[b] - at[p0]) * far / (far + np.linalg.norm(at[a] - at[p0])) if p0 is not None else at[b] - at[a]
+            tb = (at[p3] - at[a]) * far / (far + np.linalg.norm(at[p3] - at[b])) if p3 is not None else at[b] - at[a]
+            pieces = min(8, int(np.ceil(far / longest[k])))
+            seq = [ia]
+            for j in range(1, pieces):
+                s = j / pieces
+                q = (2 * s ** 3 - 3 * s ** 2 + 1) * at[a] + (s ** 3 - 2 * s ** 2 + s) * ta + (-2 * s ** 3 + 3 * s ** 2) * at[b] + (s ** 3 - s ** 2) * tb
+                hit, nn, _, d = body.find_nearest(q.tolist())
+                if hit is not None and d < 0.03:
+                    gap = np.dot(q - np.array(hit), np.array(nn))
+                    q = q + np.array(nn) * max(0.0, off - gap)
+                new["pose"].append(q)
+                new["uv"].append(P.uv[ia] * (1 - s) + P.uv[ib] * s)
+                new["W"].append(P.W[ia] * (1 - s) + P.W[ib] * s)
+                new["n"].append(rest_n[ia] * (1 - s) + rest_n[ib] * s)
+                seq.append(count)
+                count += 1
+            seq.append(ib)
+            cut.setdefault(tri, {})[c0] = seq
+        for tri, sides in cut.items():
+            if len(sides) == 3:
+                continue  # (a scrap by itself)
+            gone[tri] = True
+            v = tris[tri]
+            if len(sides) == 1:
+                (c0, seq), = sides.items()
+                out += [(x, y, v[(c0 + 2) % 3]) for x, y in zip(seq, seq[1:])]
+                continue
+            # a corner of the edge: both its sides are cut, and the strip between them is laced from the corner out
+            c0 = next(c for c in sides if (c + 1) % 3 in sides)
+            A, B = sides[c0][::-1], sides[(c0 + 1) % 3]
+            i = j = 0
+            while i < len(A) - 1 or j < len(B) - 1:
+                if j == len(B) - 1 or (i < len(A) - 1 and (i + 1) * (len(B) - 1) <= (j + 1) * (len(A) - 1)):
+                    t3 = (A[i + 1], A[i], B[j])
+                    i += 1
+                else:
+                    t3 = (A[i], B[j], B[j + 1])
+                    j += 1
+                if len(set(t3)) == 3:
+                    out.append(t3)
+        levels.append(np.concatenate([tris[~gone], np.array(out, int).reshape(-1, 3)]))
+    if not new["pose"]:
+        return made
+    pose, W = np.concatenate([P.pose, new["pose"]]), np.concatenate([P.W, new["W"]])
+    uv, nr = np.concatenate([P.uv, new["uv"]]), np.concatenate([rest_n, new["n"]])
+    rest = np.concatenate([P.p, fig.st.rest(np.array(new["pose"]), np.array(new["W"]), fig.easy_mats)])
+    T = np.concatenate(levels)
+    Q = parts.Part(P.name, P.sex, rest, T.tolist(), [uv[t] for t in T], W, np.concatenate([P.slot, np.full(len(new["pose"]), P.slot[0])]), P.tile, pose=pose)
+    cut = np.cumsum([0] + [len(l) for l in levels])
+    Q.lods = [Q.tris[a: b] for a, b in zip(cut, cut[1:])]
+    Q.n = nr[Q.src] / np.maximum(1e-9, np.linalg.norm(nr[Q.src], axis=1, keepdims=True))
+    Q.bound = getattr(P, "bound", None)
+    w.say("   ", P.name, "edge:", len(new["pose"]), "points more,", [len(l) for l in Q.lods], "triangles")
+    made.part = Q
+    return made
