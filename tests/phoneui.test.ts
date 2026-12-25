@@ -163,6 +163,8 @@ describe("the phone, by touch", () => {
     h.ui.up(1, 40, 230, h.t); await h.run(1.5);
     expect(s().x).toBeGreaterThan(at + 30);
     expect(h.ui.front).toBe("settings");
+    // (what's scrolled stays in its window: not over the title, nor the button below)
+    expect(h.ui.page!.scroller()!.look.clip).toBe(true);
   });
   it("back from the edge; a press that slides off does nothing; two fingers don't break it", async () => {
     const h = await awake(); await h.press("icon-money"); await h.press("action");

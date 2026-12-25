@@ -72,7 +72,7 @@ export function homeView(p: Parts): Node {
     for (let r = 0; r < cells.length; r += 3) lines.push(row({ align: "start" }, ...[0, 1, 2].map(c => (cells[r + c] ? col({ grow: 1, align: "fill" }, cells[r + c]) : col({ grow: 1 })))));
     return col({ key: `page-${i}`, pad: [12, 8], gap: 14 }, i === 0 && col({ pad: [4, 4, 6, 4] }, weather(p)), ...lines);
   });
-  const find: Node = row({ key: "search", h: 38, r: 19, bg: GLASS, pad: [16, 0], gap: 8, spread: "center", on: () => p.search(find), name: both("Search", "بحث") }, icon("search", 0xffffffff, 18), text(both("Search", "بحث"), { size: 16, weight: 600, ink: 0xffffffff }));
+  const find: Node = row({ key: "search", h: 38, r: 19, bg: 0x0c1b2f78, pad: [16, 0], gap: 8, spread: "center", on: () => p.search(find), name: both("Search", "بحث") }, icon("search", 0xffffffff, 18), text(both("Search", "بحث"), { size: 16, weight: 600, ink: 0xffffffff }));
   return col({ h: H }, gap(TOP),
     scroll({ key: "pages", sideways: true, pages: true, grow: 1 }, ...pages),
     row({ spread: "center", gap: 14, h: 46 }, find, pages.length > 1 && p.ui.dots(pages.length)),

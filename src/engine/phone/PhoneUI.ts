@@ -925,15 +925,15 @@ export class PhoneUI implements Shell {
     const w = r.w.x, h = r.h.x, x = r.x.x, y = r.y.x, k = Math.max(0, Math.min(1, (w - 60) / (W - 60)));
     if (w <= 1 || h <= 1) return;
     // (its corners: the icon's when it's that small, the screen's when it's whole)
-    const icon = r.badge_.x, round = 60 * 0.27 + (44 - 60 * 0.27) * Math.min(1, k * 1.5), seen = icon >= 0.999 && !this.moving(r) ? 0 : 1;
+    const last = k < 0.12 && r.badge_.to === 1, icon = last ? 1 : r.badge_.x, round = 60 * 0.27 + (44 - 60 * 0.27) * Math.min(1, k * 1.5), seen = r.badge_.x >= 0.999 && !this.moving(r) ? 0 : 1;
     if (!seen) return;
     p.save();
     // (its last moments into the icon: the icon itself takes over)
-    if (k < 0.12 && r.badge_.to === 1) p.dim(Math.max(0, k / 0.12));
+    if (last) p.dim(Math.max(0, k / 0.12));
     if (k > 0.03) p.shadow(x, y + 8 * k, w, h, round, 26, fade(0x000000ff, 0.34 * Math.min(1, (1 - k) * 6 + this.cards.x * 0.6)));
     const v = Math.min(1, (h / w) * (W / H));
     p.clip(x, y, w, h, round);
-    p.patch(r.pic, x, y, w, h, 0, 0, 1, v);
+    if (!last) p.patch(r.pic, x, y, w, h, 0, 0, 1, v);
     if (icon > 0.003) {
       const g = ART[r.card.icon], from = tint(g.ground[0], icon), to = tint(g.ground[1], icon);
       p.blend(x, y, w, h, 0, from, to, 0.25, 1);
