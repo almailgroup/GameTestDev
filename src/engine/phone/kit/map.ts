@@ -145,7 +145,8 @@ export class MapView extends Node {
       const on: MapName[] = [], at: number[] = [];
       for (const n of names) {
         if (across > n.far || across < (n.near ?? 0)) continue;
-        const w = lineOf(say(n.text), SMALL, 650).w / 2 + 8, x = n.x / k1, y = n.z / k1;
+        // (about how wide it is: hundreds of them measured to the point would hold a frame up)
+        const w = say(n.text).length * 4.5 + 8, x = n.x / k1, y = n.z / k1;
         let free = true;
         for (let i = 0; i < at.length && free; i += 3) if (Math.abs(at[i]! - x) < at[i + 2]! + w && Math.abs(at[i + 1]! - y) < 30) free = false;
         if (free) { on.push(n); at.push(x, y, w); }

@@ -57,7 +57,7 @@ export function formatKwd(fils: number): string {
   const sign = fils < 0 ? "−" : "";
   const a = Math.abs(fils);
   const whole = Math.floor(a / 1000), part = a % 1000;
-  return `${sign}${whole.toLocaleString("en-US")}.${String(part).padStart(3, "0")}`;
+  return `${sign}${String(whole).replace(/\B(?=(\d{3})+$)/g, ",")}.${String(part).padStart(3, "0")}`;
 }
 
 /** Typed digits ("12.5") to fils, or null if not an amount (at most 3 decimals). */

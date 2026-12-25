@@ -13,6 +13,10 @@ type Own = Record<string, [number, number, number]>;
 /** the colours the models come in themselves, as what's to be made of white */
 let own: Promise<Own> | null = null;
 
+/** (one at a time, with a breath between: a page of cars never holds a frame up) */
+let line: Promise<unknown> = Promise.resolve();
+const inLine = (run: () => Promise<void>): Promise<void> => { const p = line.then(() => new Promise(r => setTimeout(r, 0))).then(run); line = p.catch(() => {}); return p; };
+
 async function load(pic: Pic, model: string, variant: number): Promise<void> {
   const img = new Image();
   img.src = `${BASE}${model}.webp`;
@@ -51,7 +55,7 @@ export function carPicture(view: View, model: string, variant: number, look: Loo
   else {
     made.set(k, (pic = new Pic()));
     if (made.size > KEEP) { const [old, p] = made.entries().next().value!; p.dispose(); made.delete(old); }
-    if (typeof Image !== "undefined") { const mine = pic; void load(mine, model, variant).then(() => { if (made.get(k) === mine) view.refresh(); else mine.dispose(); }, () => { made.delete(k); }); }
+    if (typeof Image !== "undefined") { const mine = pic; void inLine(() => load(mine, model, variant)).then(() => { if (made.get(k) === mine) view.refresh(); else mine.dispose(); }, () => { made.delete(k); }); }
   }
   const p = pic;
   if (!p.ready) return col({ align: "center", spread: "center", ...look }, icon("car", "faint", Math.min(56, look.h * 0.6)));
