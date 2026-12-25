@@ -3,7 +3,7 @@ import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import type { BodyParams } from "../../engine/character/params";
 import { personFor } from "../../engine/character/people/look";
-import { personaOf } from "../../engine/character/persona";
+import { OLD, personaLooking, personaOf } from "../../engine/character/persona";
 import { BACK_AT, seatedScript, newSample, type BoardScript, type Cabin, type Person, type Seat } from "../../engine/animation/Boarding";
 import { curlFingers, orientHand, reach } from "../../engine/animation/Seated";
 import type { Category } from "../../world/traffic/catalog";
@@ -73,8 +73,8 @@ export class Rider {
   readonly chatty: number;
   readonly phoney: number;
   readonly gazer: number;
-  constructor(readonly seat: Seat, readonly seed: number, readonly params: BodyParams, readonly parts: CabinParts, manner: number, elder: boolean) {
-    const p = personaOf(seed);
+  constructor(readonly seat: Seat, readonly seed: number, readonly params: BodyParams, readonly parts: CabinParts, manner: number, readonly elder: boolean) {
+    const p = personaLooking(seed, elder);
     this.dice = seed | 1;
     this.chatty = 0.25 + 1.1 * p.sociable;
     // (the young, and those who'd sooner not talk; hardly ever the old)
@@ -176,13 +176,14 @@ export class Riders {
     const who = (seed: number, i: number): BodyParams => {
       if (i === 0) return driver.params;
       let b = made.get(seed);
-      if (!b) made.set(seed, b = personFor(seed, where[i - 1]));
+      // (nothing said of their years: as old as whoever has that seed is)
+      if (!b) made.set(seed, b = personFor(seed, { ...where[i - 1], elder: where[i - 1]!.elder ?? personaOf(seed).age >= OLD }));
       return b;
     };
     const seeds = unalike([driver.seed, ...p.riders.map(r => r.seed)], (s, i) => lookKey(who(s, i)));
     const riders = p.riders.map((r, i) => {
       const seat = seats[r.seat]!, params = who(seeds[i + 1]!, i + 1);
-      const rider = new Rider(seat, seeds[i + 1]!, params, seatParts(cabin, seat), r.manner, r.elder === true);
+      const rider = new Rider(seat, seeds[i + 1]!, params, seatParts(cabin, seat), r.manner, r.elder ?? personaOf(seeds[i + 1]!).age >= OLD);
       // (a head that wouldn't go under that roof however they sat)
       rider.unfit = sittingHeight(params.height) - (seat.roof - seat.hip[1]) > 0.19;
       return rider;
@@ -219,7 +220,7 @@ export class Riders {
    * open again (its own shadow, its robe moving, as fine as anybody) and given to `each` with who
    * they are and the seat they were in. Only when nobody's looking: there's no door for them.
    */
-  handOver(party: Party, each: (c: Character, seed: number, seat: Seat) => void): void {
+  handOver(party: Party, each: (c: Character, seed: number, seat: Seat, elder: boolean) => void): void {
     for (const r of party.riders) {
       const b = r.body;
       if (!b) continue;
@@ -229,7 +230,7 @@ export class Riders {
       b.c.robeStill = false;
       b.c.whenKitCame = null;
       b.c.root.traverse(o => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) o.castShadow = true; });
-      each(b.c, r.seed, r.seat);
+      each(b.c, r.seed, r.seat, r.elder);
     }
     party.shown = false;
   }

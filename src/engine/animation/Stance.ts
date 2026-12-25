@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { put, turned } from "../character/bones";
 import type { Character } from "../character/Character";
-import type { Persona } from "../character/persona";
+import { OLD, type Persona } from "../character/persona";
 import { rng } from "../character/params";
 import { bend, face, KNEE_SPREAD, putLegs, type Leg } from "./FootIK";
 
@@ -89,8 +89,6 @@ export interface StanceBody {
   robe?: boolean;
 }
 
-/** from this age (0 … 1) on, the years say more than the temper does (as in gait.ts) */
-const OLD = 0.72;
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
 const LONE = ["rest", "width", "ahead", "knee", "shift", "drop", "twist", "tip", "back", "stoop", "chin", "tilt", "clear", "fore", "palm", "curl", "stay"] as const;

@@ -29,7 +29,7 @@ import { Manners } from "../../engine/animation/Manners";
 import { Bodies, Boxes, steer, Way, type Footing, type Goer, type Stride } from "./steer";
 import type { MotionDatabase } from "../../engine/motion/Database";
 import { alike, gaitOf, OLD, STOOD, type Gait, type GaitBody } from "../../engine/character/gait";
-import { personaOf } from "../../engine/character/persona";
+import { personaLooking, personaOf } from "../../engine/character/persona";
 import { mannerOf, roleOf, type Persona } from "./manner";
 
 export type { Persona } from "./manner";
@@ -756,13 +756,12 @@ export class Crowd {
    * `seed`, standing where they are now. They take the place of someone who's away (that one's
    * body is handed back, `spare`, to be someone else), or join the crowd if nobody is. `shove`: a
    * push at once, from `at` (world, N·s): they stagger, maybe go down, get up and run off away from
-   * there. Someone taken in this way never fights back.
+   * there. `elder`: whether their body was made an old one. Someone taken in this way never fights back.
    */
-  adopt(c: Character, seed: number, shove?: { j: THREE.Vector3; at: THREE.Vector3; stun: number }): { walker: Walker; spare: Character | null } {
-    // (not somebody out for a run: they're dressed for the drive; and where they were dressed as somebody, as old
-    // as that made them look, which went by their seed alone: grey at the wheel, an old man's walk out of it)
-    const years = c.params.look.wear ? wearFor(seed, { place: "street", driving: true }).age : undefined;
-    const age = years === undefined ? undefined : years >= 58 ? OLD + (1 - OLD) * Math.min(1, (years - 58) / 20) : OLD * 0.98 * Math.max(0, (years - 18) / 40);
+  adopt(c: Character, seed: number, shove?: { j: THREE.Vector3; at: THREE.Vector3; stun: number } | null, elder?: boolean): { walker: Walker; spare: Character | null } {
+    // (not somebody out for a run: they're dressed for the drive; and as old as whoever made their body made them
+    // look, `elder`. Not said, by how they'd have been dressed for the road: grey at the wheel, an old man's walk out of it)
+    const old = elder ?? (c.params.look.wear ? wearFor(seed, { place: "street", driving: true }).age >= 58 : undefined), age = personaLooking(seed, old).age;
     const fresh = this.walkerFor(c, seed, rng(seed ^ 0x5bd1e995), true, age);
     fresh.temper = 1;
     c.whenKitCame = () => { this.late.add(c); };

@@ -17,7 +17,7 @@ import { CarShadows } from "../../world/traffic/carShadows";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
 import { nearIn, soonNear } from "../../world/traffic/modelCars";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Driving } from "./DriverBody";
-import { personaOf } from "../../engine/character/persona";
+import { OLD, personaOf } from "../../engine/character/persona";
 import { whoDrives } from "../../world/traffic/drivers";
 import { AtTheWheel } from "./AtTheWheel";
 import { Riders, type Party } from "./Riders";
@@ -87,8 +87,8 @@ export function pickRigs(cands: readonly RigPick[], have: ReadonlySet<number>, m
  * and the one it's driven as (drivers.ts `whoDrives`): as old as that person is.
  */
 export function driverOf(uid: number, winter: boolean): { seed: number; params: BodyParams } {
-  const seed = whoDrives(uid), age = personaOf(seed).age;
-  return { seed, params: personFor(seed, { place: "street", driving: true, winter, elder: age > 0.72 ? true : age < 0.45 ? false : undefined }) };
+  const seed = whoDrives(uid);
+  return { seed, params: personFor(seed, { place: "street", driving: true, winter, elder: personaOf(seed).age >= OLD }) };
 }
 
 /** someone at the wheel */
@@ -178,7 +178,7 @@ export interface TrafficCabsOptions {
   assets: CharacterAssets;
   /** where pulled-out drivers go (they run off as people do); without one they're simply gone */
   crowd?: {
-    adopt(c: Character, seed: number, shove?: { j: THREE.Vector3; at: THREE.Vector3; stun: number }): { walker: unknown; spare: Character | null };
+    adopt(c: Character, seed: number, shove?: { j: THREE.Vector3; at: THREE.Vector3; stun: number } | null, elder?: boolean): { walker: unknown; spare: Character | null };
     /** have someone stand a while (a driver by their wreck): facing `face`, kept near `post` */
     stay?(w: never, secs: number, face?: number, post?: [number, number], slack?: number): void;
     /** send someone hurrying off to (x, z), away from (fromX, fromZ) */
@@ -423,7 +423,7 @@ export class TrafficCabs implements Jacker {
     if (!crowd) { this.riders.leave(party); return; }
     rig.root.updateMatrixWorld(true);
     const rm = rig.root.matrixWorld, e = rm.elements, yaw = Math.atan2(e[8]!, e[10]!);
-    this.riders.handOver(party, (c, seed, seat) => {
+    this.riders.handOver(party, (c, seed, seat, elder) => {
       // (the middle of a row gets out on the kerb's side: the right)
       const side = seat.side !== 0 ? seat.side : -1, x = side * (half + 0.55), z = seat.hip[2] + 0.15;
       c.root.position.set(x, 0, z).applyMatrix4(rm);
@@ -432,7 +432,7 @@ export class TrafficCabs implements Jacker {
       c.body.quaternion.identity();
       c.play(STAND_CLIP, 0);
       c.update(1 / 60);
-      const { walker, spare } = crowd.adopt(c, seed);
+      const { walker, spare } = crowd.adopt(c, seed, null, elder);
       if (spare) this.spares.push(spare);
       // (off, away from the car: a few doors down)
       const far = 9 + ((seed >>> 3) % 7);
@@ -516,7 +516,7 @@ export class TrafficCabs implements Jacker {
     if (!crowd) { this.retire(d); return; }
     if (e.calm) {
       // (out of their wreck: standing by it, looking it over, a while)
-      const { walker, spare } = crowd.adopt(c, d.seed);
+      const { walker, spare } = crowd.adopt(c, d.seed, null, personaOf(d.seed).age >= OLD);
       if (spare) this.spares.push(spare);
       rig.door?.open(0);
       const p = c.root.position, mid = V.setFromMatrixPosition(rm);
@@ -529,7 +529,7 @@ export class TrafficCabs implements Jacker {
     const dir = side.clone().addScaledVector(fwd, -0.15).normalize();
     const j = dir.multiplyScalar(c.mass * (now ? 0.8 : 2.4)).setY(c.mass * 0.15);
     const at = V.set(e.parts.cabin.side + 0.4, 1.1, e.parts.cabin.hip[2]).applyMatrix4(rm).clone();
-    const { walker, spare } = crowd.adopt(c, d.seed, { j, at, stun: now ? 0.35 : 1.05 });
+    const { walker, spare } = crowd.adopt(c, d.seed, { j, at, stun: now ? 0.35 : 1.05 }, personaOf(d.seed).age >= OLD);
     if (spare) this.spares.push(spare);
     if (walker && typeof walker === "object") this.robbed.push({ w: walker as Afoot, c, rig, seed: d.seed, t: 0, did: 0, until: 0 });
   }

@@ -1,5 +1,7 @@
 import { rng } from "./params";
-import type { Persona } from "./persona";
+import { OLD, type Persona } from "./persona";
+
+export { OLD };
 
 /**
  * How one person walks and runs, as plain numbers over the clips everybody shares: an elder's short careful
@@ -136,8 +138,6 @@ export interface GaitBody {
 }
 
 const KIND_STYLE = { hurried: "brisk", easygoing: "stroll", lively: "springy", careful: "measured", proud: "confident", shy: "shy", tired: "shuffle", steady: "steady" } as const;
-/** from this age (persona `age`, 0 … 1) on, the years say more than the temper does: somebody walks as the old do */
-export const OLD = 0.72;
 /**
  * × how much of their lean, their chin and the set of their arms somebody has standing still too. That much is
  * their bearing's, there all the time (`habitFor`); the rest comes on as they walk (`GaitLayer`, told so by

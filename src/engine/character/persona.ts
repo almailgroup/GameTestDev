@@ -32,10 +32,15 @@ const clamp = (x: number): number => Math.min(1, Math.max(0, x));
 /** two dice: bunched round the middle, the ends rare */
 const bell = (r: () => number): number => (r() + r()) / 2;
 
-/** The person with this seed; `age` (0 … 1) where it's known from how they look. */
+/** from this age (0 … 1) on somebody is old: they look it (look.ts `elder`), walk, stand and drive as the old do */
+export const OLD = 0.72;
+
+/** The person with this seed; `age` (0 … 1) where it's known from how they look (all else about them is the same, but for what the years do to it). */
 export function personaOf(seed: number, o: { age?: number } = {}): Persona {
   const r = rng((Math.imul(seed | 0, 0x9e3779b1) ^ 0x5bd1e995) >>> 0);
-  const age = clamp(o.age ?? r() ** 1.6);
+  // (drawn whether or not it's wanted: left out, everything after it was drawn one early, and a driver whose looks
+  // said how old they are got out of their car somebody else)
+  const drawn = r() ** 1.6, age = clamp(o.age ?? drawn);
   // (the young have more go and less care; the rest is their own)
   const energy = clamp(bell(r) * 1.15 + 0.12 - 0.42 * age);
   const hurry = clamp(bell(r) * 1.3 - 0.15 + 0.2 * (energy - 0.5) - 0.2 * age);
@@ -51,4 +56,14 @@ export function personaOf(seed: number, o: { age?: number } = {}): Persona {
   let kind: PersonaKind = "steady", most = -Infinity;
   for (const [k, v] of marks) if (v > most) { most = v; kind = k; }
   return { seed, age, energy, hurry, sociable, careful, bold, heavy, kind };
+}
+
+/**
+ * The person with this seed whose body was made old, or not (`elder`), whatever their seed says: as old as they look.
+ * Nothing said: as old as they are, and the body's to be made to that (`elder: age >= OLD`).
+ */
+export function personaLooking(seed: number, elder?: boolean): Persona {
+  const p = personaOf(seed);
+  if (elder === undefined || elder === p.age >= OLD) return p;
+  return personaOf(seed, { age: elder ? OLD + (1 - OLD) * p.age : p.age * 0.7 });
 }

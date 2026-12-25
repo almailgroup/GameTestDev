@@ -9,6 +9,7 @@ import type { Threat } from "./engine/animation/Awareness";
 import type { GroundProbe } from "./engine/animation/FootIK";
 import { Character } from "./engine/character/Character";
 import type { BodyParams } from "./engine/character/params";
+import { personaOf } from "./engine/character/persona";
 import { playerBody, playerWears, PLAYER_SEED } from "./engine/character/people/player";
 import { FollowCamera } from "./engine/core/FollowCamera";
 import { Input, padName } from "./engine/core/Input";
@@ -328,6 +329,7 @@ async function start(): Promise<void> {
   const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin);
   const player = new Player(assets, world, playerParams(PLAYER_SEED), home.at, home.heading);
   player.tuning = settings.move;
+  player.persona = personaOf(PLAYER_SEED);
   // what's in front, for climbing
   player.sense = senseAt;
   player.feet = settings.feet;

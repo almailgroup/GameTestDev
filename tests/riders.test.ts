@@ -287,10 +287,10 @@ describe("the people riding in the traffic's cars", () => {
     expect(party.alarm).toBeGreaterThan(0.49);
     taken.rig.root.position.z -= along * 6 * 4;
     // nobody looking at the car (the camera turned right away from it): out they get, each on their own side of it, and the crowd has them
-    const got: { c: { root: THREE.Object3D; finest: number | null; robeStill: boolean }; seed: number }[] = [], sent: number[][] = [];
+    const got: { c: { root: THREE.Object3D; finest: number | null; robeStill: boolean }; seed: number; elder?: boolean }[] = [], sent: number[][] = [];
     const o = (cabs as unknown as { o: { crowd: unknown } }).o;
     o.crowd = {
-      adopt: (c: { root: THREE.Object3D; finest: number | null; robeStill: boolean }, seed: number) => { got.push({ c, seed }); return { walker: got.length - 1, spare: null }; },
+      adopt: (c: { root: THREE.Object3D; finest: number | null; robeStill: boolean }, seed: number, _shove: unknown, elder?: boolean) => { got.push({ c, seed, elder }); return { walker: got.length - 1, spare: null }; },
       scare: (w: number, x: number, z: number, fx: number, fz: number) => { sent[w] = [x, z, fx, fz]; },
     };
     const before = cabs.count.riders, look = home;
@@ -309,6 +309,8 @@ describe("the people riding in the traffic's cars", () => {
     got.forEach((g, k) => {
       const [seed, side, z] = seats.find(x => x[0] === g.seed)!, at = taken.rig.root.worldToLocal(g.c.root.position.clone());
       expect(seed).toBe(g.seed);
+      // (as old on their feet as they looked in the seat)
+      expect(g.elder).toBe(party.riders.find(r => r.seed === g.seed)!.elder);
       // (clear of the body on the side they sat, by their own seat, on the ground; fit to be seen in the open)
       expect(at.x * (side || -1)).toBeGreaterThan(half + 0.3); expect(at.x * (side || -1)).toBeLessThan(half + 0.9);
       expect(Math.abs(at.z - z)).toBeLessThan(0.4);
