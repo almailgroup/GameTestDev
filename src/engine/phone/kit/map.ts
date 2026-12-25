@@ -19,6 +19,8 @@ export interface MapLook extends Look {
   middle: Spot; across: number;
   /** the closest and furthest it goes, metres across */
   near?: number; far?: number;
+  /** how far its middle can be moved: least x and z, most x and z (not said: as far as you like) */
+  within?: readonly [number, number, number, number];
   /** things on it: a node (a face, a spot; with `on`, it can be pressed, and the highlight goes from one to the next) at a place that may move; `foot`: its foot is at the place, not its middle */
   pins?: readonly { at: Spot | (() => Spot); node: Node; foot?: boolean }[];
   /** you, and the way you face (radians, 0 north) */
@@ -93,6 +95,8 @@ export class MapView extends Node {
     if (!k.map) {
       const free = () => { const s = new Scroller(); s.min = -1e9; s.max = 1e9; s.size = 1e9; return s; };
       k.map = { x: free(), z: free(), zoom: new Spring(Math.log2(this.m.across), FEEL.slide, 0.002), tiles: Tiles.of(this.m.ground, theme.dark) };
+      const e = this.m.within;
+      if (e) { k.map.x.min = e[0]; k.map.z.min = e[1]; k.map.x.max = e[2]; k.map.z.max = e[3]; }
       k.map.x.jump(this.m.middle[0]); k.map.z.jump(this.m.middle[1]);
     }
     k.map.tiles = Tiles.of(this.m.ground, theme.dark);

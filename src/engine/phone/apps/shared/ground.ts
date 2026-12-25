@@ -89,7 +89,7 @@ export function groundOf(c: Country, streets?: () => Streets | null): Ground {
 /** from how near a place's name is there, metres across the screen, by its tier */
 const FROM = [0, 130_000, 60_000, 14_000, 5_000, 0] as const;
 export function namesOf(c: Country): MapName[] {
-  const out: MapName[] = [{ x: 52000, z: 13000, text: both("Persian Gulf", "الخليج الفارسي"), far: 1e9, near: 14_000, sea: true }, { x: -24000, z: 26000, text: both("Kuwait", "الكويت"), far: 1e9, near: 130_000 }];
+  const out: MapName[] = [{ x: 43500, z: 9000, text: both("Persian Gulf", "الخليج الفارسي"), far: 1e9, near: 14_000, sea: true }, { x: -24000, z: 26000, text: both("Kuwait", "الكويت"), far: 1e9, near: 130_000 }];
   // (two neighbourhoods down the coast are called after the gulf by another name than the map's: not written)
   for (const n of c.names) { if (/arabian gulf/i.test(n.en)) continue; const far = FROM[n.tier] ?? 0; if (far && (n.en || n.ar) && n.kind !== "landmark") out.push({ x: n.x, z: n.z, text: both(n.en || n.ar, n.ar || n.en), far }); }
   return out;

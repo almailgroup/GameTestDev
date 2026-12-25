@@ -81,7 +81,7 @@ export class OnWay {
     const f = this.fit(268, 240), way = o.way?.();
     const pin = col({ w: 44, h: 44, r: 14, bg: 0xffffffff, shadow: true, align: "center", spread: "center" }, appIcon(o.icon ?? "taxi", 36));
     return (this.view = map({
-      r: 20, key: "way", ...look, ground: c.ground, names: o.names ? [...o.names(), ...c.names] : c.names, middle: [f.x, f.z], across: f.across, near: 200,
+      r: 20, key: "way", ...look, ground: c.ground, names: o.names ? [...o.names(), ...c.names] : c.names, middle: [f.x, f.z], across: f.across, near: 200, within: [-90000, -90000, 80000, 110000],
       you: o.aboard?.() ? undefined : youOn(this.s), way: way ?? undefined,
       pins: [...(o.to ? [{ at: (): Spot => { const g = this.goal(); return [g.x, g.z]; }, node: icon("pin", "bad", 40), foot: true }] : []), ...(o.pins?.() ?? []), ...(o.icon && o.it() ? [{ at: (): Spot => [this.x, this.z], node: pin }] : [])],
     }));

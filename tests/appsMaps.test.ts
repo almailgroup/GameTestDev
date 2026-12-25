@@ -59,6 +59,11 @@ describe("the maps, by a controller alone", () => {
     for (let i = 0; i < 20; i++) await h.pad({ pan: 1 }, 0.02);
     await h.run(1);
     expect(m().x).toBeGreaterThan(was.x + 20);
+    // (as far as the country goes, and no further into the sea)
+    for (let i = 0; i < 120; i++) await h.pad({ zoom: -1 }, 0.02);
+    for (let i = 0; i < 300; i++) await h.pad({ pan: 1 }, 0.02);
+    await h.run(1.5);
+    expect(m().x).toBeLessThanOrEqual(80_000);
   });
   it("in Arabic, by touch; opened with a place", async () => {
     const p = await Pocket.out(), h = p.hand, to = p.s.maps.landmarks(3)[1]!.place;
