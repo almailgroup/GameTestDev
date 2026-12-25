@@ -94,7 +94,7 @@ export class Ride {
     this.car = null;
     this.body = null;
     this.eyes.leave();
-    this.onPhone = 0; this.shot = null;
+    this.onPhone = 0;
     player.character.headless(false);
     player.character.root.visible = true;
     for (const part of player.rag.ragdoll.parts) physics.setLayer(part.body, LAYER_FOLLOW);
@@ -157,21 +157,23 @@ export class Ride {
     } else this.chase.update(dt, at, c.yaw, c.speed, 5.6, 1.5, o.cast, (x, z, y) => o.floorAt(x, z, y));
     // (from outside it's simply there and back: the way in would be through the car and their head)
     this.onPhone = inside ? Math.max(0, Math.min(1, this.onPhone + (phone ? dt : -dt) / 0.45)) : phone ? 1 : 0;
-    if (phone) { const s = this.shot; if (s) { s.pos.copy(phone.pos); s.look.copy(phone.look); s.fov = phone.fov; } else this.shot = { pos: phone.pos.clone(), look: phone.look.clone(), fov: phone.fov }; }
-    if (this.onPhone > 0 && this.shot) {
-      const cam = o.camera, k = THREE.MathUtils.smoothstep(this.onPhone, 0, 1), { pos, look, fov } = this.shot;
+    // (kept from the car, not from the street: it drives on while they look up again)
+    const s = this.shot;
+    if (phone) { const back = Q2.copy(q).invert(); s.pos.copy(phone.pos).sub(at).applyQuaternion(back); s.look.copy(phone.look).sub(at).applyQuaternion(back); s.fov = phone.fov; }
+    if (this.onPhone > 0) {
+      const cam = o.camera, k = THREE.MathUtils.smoothstep(this.onPhone, 0, 1), pos = U.copy(s.pos).applyQuaternion(q).add(at), look = V.copy(s.look).applyQuaternion(q).add(at), { fov } = s;
       o.player.character.headless(true);
-      Q.copy(cam.quaternion);
+      Q2.copy(cam.quaternion);
       cam.position.lerp(pos, k);
       cam.lookAt(look);
-      cam.quaternion.slerpQuaternions(Q, V4.copy(cam.quaternion), k);
+      cam.quaternion.slerpQuaternions(Q2, V4.copy(cam.quaternion), k);
       cam.fov += (fov - cam.fov) * k;
       cam.updateProjectionMatrix();
     }
     o.camera.updateMatrixWorld();
   }
-  /** how far over to the phone the picture is, and where that was last seen from */
+  /** how far over to the phone the picture is, and where that was last seen from (in the car's own terms) */
   private onPhone = 0;
-  private shot: PhoneShot | null = null;
+  private readonly shot = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 60 };
 }
-const U = new THREE.Vector3(), V4 = new THREE.Quaternion();
+const U = new THREE.Vector3(), V4 = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
