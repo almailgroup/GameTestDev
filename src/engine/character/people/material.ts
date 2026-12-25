@@ -334,7 +334,8 @@ const BUMPS = /* glsl */ `{
   hairWay = normalize( tbn[ 1 ] );
   // (short hairs on a shell run the way hair falls, the same all over a head: by its picture they'd turn at every triangle, and the shine with them)
   if ( vWeave.y > 4.5 ) { hairShine = min( 1.0, length( vWeave.xzw ) ); hairWay = normalize( vWeave.xzw ); }
-  else if ( abs( vWeave.y - 3.0 ) > 0.5 ) hairWay = normalize( nonPerturbedNormal * dot( viewMatrix[ 1 ].xyz, nonPerturbedNormal ) - viewMatrix[ 1 ].xyz + hairWay * 0.2 );
+  // (hair cut close to the skin has hardly any)
+  else if ( abs( vWeave.y - 3.0 ) > 0.5 ) hairShine = abs( vWeave.y - 2.0 ) < 0.5 ? 0.4 : 1.0, hairWay = normalize( nonPerturbedNormal * dot( viewMatrix[ 1 ].xyz, nonPerturbedNormal ) - viewMatrix[ 1 ].xyz + hairWay * 0.2 );
   skinFace = nonPerturbedNormal;
 }`;
 
@@ -696,7 +697,8 @@ clothAt = vMapUv * vec2(4096.0, 2048.0);
 ${near ? /* glsl */ `    // (hair has no picture: its uv are metres, across the strands and along them)
     vec2 much = abs(vWeave.y - 4.0) < 0.5 ? vec2( ${(1 / HAIRS).toFixed(2)} ) : vec2( ${(1 / STRANDS[0]).toFixed(2)}, ${(1 / STRANDS[1]).toFixed(2)} );
     pic = textureGrad( uClose, vec3( hairLies * much, abs(vWeave.y - 4.0) < 0.5 ? float(${LAYER.hairs}) : float(${LAYER.strands}) ), sx * much, sy * much );
-    clothBump = vec2( pic.x, 0.5 );` : /* glsl */ `    // (hair: no strand is told from the next from here)
+    // (none where it's combed too many ways at once: groom.ts)
+    clothBump = vec2( vWeave.y > 4.5 ? mix( 0.5, pic.x, smoothstep( 0.03, 0.2, length( vWeave.xzw ) ) ) : pic.x, 0.5 );` : /* glsl */ `    // (hair: no strand is told from the next from here)
     pic = vec4( 0.5, 0.5, 0.5, abs(vWeave.y - 4.0) < 0.5 ? ${FAR_OFF.hairs} : ${FAR_OFF.strands} );
     // (hair with a shape, as a phone has it close by too: strands reckoned, not fetched, a millimetre wide and in
     // bunches of four, each gone where it's finer than a pixel)
@@ -755,7 +757,7 @@ ${near ? `  // (where strands are finer than a pixel they're cut by the lock, a 
   // where hair covers half: strand by strand the edge of a head was a row of dots against the sky)
   vec2 most = hairLies * ( abs(vWeave.y - 4.0) < 0.5 ? vec2( 11.0 ) : vec2( 13.0, 2.4 ) ), mx = dFdx( most ), my = dFdy( most );
   float wide = fwidth( hairLies.x ), locks = textureGrad( uClose, vec3( most, abs(vWeave.y - 4.0) < 0.5 ? float(${LAYER.hairs}) : float(${LAYER.strands}) ), mx, my ).b;
-  locks = mix( mix( pic.b, locks, smoothstep( 0.0002, 0.0007, wide ) ), 0.5, smoothstep( 0.0012, 0.003, wide ) );
+  locks = mix( mix( pic.b, locks, ( vWeave.y > 4.5 ? smoothstep( 0.0004, 0.0011, wide ) : smoothstep( 0.0002, 0.0007, wide ) ) ), 0.5, smoothstep( 0.0012, 0.003, wide ) );
 ` : ""}  // strands over what share of it hair covers are left out: where it thins out they end one by one
   float kept = ${near ? "locks" : "pic.b"} - (1.02 - 1.04 * vFabric.x);
 ${near ? `  #ifdef COVERS

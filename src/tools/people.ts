@@ -4,6 +4,7 @@ import "../world/env/fog3d";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Character } from "../engine/character/Character";
 import { PATTERN, PersonMaterial } from "../engine/character/people/material";
+import { phoneHair } from "../engine/character/people/groom";
 import { mimeOf } from "../engine/character/people/build";
 import { contactShade } from "../playground/crowd/ContactShade";
 import { loadCharacters } from "../engine/character/assets";
@@ -49,6 +50,7 @@ import { lit } from "../world/env/shared";
  *                                  and look as above; look 0: at the eyes)
  *   &wears=hair_bun,beard_full      these pieces instead of what they have of that kind (before the _); &hair=%2333211a its colour
  *   &turn=180                      the people turned round; &heavy=1, &thin=1: their build; &tags=0; &aa=0: no smoothing of edges
+ *   &cuts=hair_b,hair_crop          the first person once with each of these haircuts or beards (with &sheet)
  *   &shape=belly:1,frame:-1        more of their build, and &way=nose:1.2,jaw:-0.5 their face, by name (build.ts); &each=nose,jaw one
  *                                  person each, all alike but for that way (&by=1.2: how far), the first plain
  *
@@ -104,6 +106,7 @@ if (studio) {
 const placed = (x: number, y: number, z: number, out = new THREE.Vector3()) => out.set(x, y, z).applyAxisAngle(UP, round);
 
 const assets = await loadCharacters();
+if (q.get("phone") === "1") phoneHair(true);
 const where: Where = { place: (q.get("place") as Place | null) ?? "street", winter: q.get("winter") === "1" };
 
 /** the seed of the nth person in this dress */

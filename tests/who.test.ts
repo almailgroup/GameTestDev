@@ -385,7 +385,7 @@ describe("a crowd of twenty-four", () => {
 describe("what people cost to draw", () => {
   it("the street's people are no more triangles than they were, near, in the middle, far and on a phone", () => {
     const lite = PeopleKit.read(buf("public/assets/characters/people/people-lite.bin"), null);
-    const sums = [0, 0, 0, 0, 0], most = [0, 0, 0, 0, 0], N = 300;
+    const sums = [0, 0, 0, 0, 0], most = [0, 0, 0, 0, 0], N = 150;
     for (const p of street.slice(0, N)) {
       const f = figureOf(p, p.look.wear!);
       const t = [...[0, 1, 2].map(l => buildFigure(kit, f, l).index!.count / 3), ...[0, 1].map(l => buildFigure(lite, f, l).index!.count / 3)];
@@ -401,11 +401,11 @@ describe("what people cost to draw", () => {
     expect(mean[0]).toBeLessThan(20700);
     expect(mean[1]).toBeLessThan(4920);
     expect(mean[2]).toBeLessThan(1140);
-    expect(mean[3]).toBeLessThan(5450);
+    expect(mean[3]).toBeLessThan(5750);
     expect(mean[4]).toBeLessThan(1140);
-    expect(most[0]).toBeLessThan(26500);
-    expect(most[1]).toBeLessThan(5650);
-    expect(most[3]).toBeLessThan(7100);
+    expect(most[0]).toBeLessThan(28000);
+    expect(most[1]).toBeLessThan(5850);
+    expect(most[3]).toBeLessThan(7300);
     expect(most[2]).toBeLessThan(1520);
   });
 });

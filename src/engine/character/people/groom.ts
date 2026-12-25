@@ -134,12 +134,13 @@ function facingOf(at: Float32Array, out: Float32Array): void {
   for (let j = 0; j < NB; j++) for (let i = 0; i < NA; i++) {
     const c = (j * NA + i) * 3, e = (j * NA + ((i + 1) % NA)) * 3, w = (j * NA + ((i + NA - 1) % NA)) * 3, s = (Math.max(0, j - 1) * NA + i) * 3, n = (Math.min(NB - 1, j + 1) * NA + i) * 3;
     const ux = at[e]! - at[w]!, uy = at[e + 1]! - at[w + 1]!, uz = at[e + 2]! - at[w + 2]!, vx = at[n]! - at[s]!, vy = at[n + 1]! - at[s + 1]!, vz = at[n + 2]! - at[s + 2]!;
-    const x = vy * uz - vz * uy, y = vz * ux - vx * uz, z = vx * uy - vy * ux, up = WAYS, k = (x * up[c]! + y * up[c + 1]! + z * up[c + 2]! < 0 ? -1 : 1) / (Math.hypot(x, y, z) || 1);
+    // (east then north turn the same way round everywhere on the map: a beard that juts out over a chin faces up on top)
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, k = OUT / (Math.hypot(x, y, z) || 1);
     out[c] = x * k; out[c + 1] = y * k; out[c + 2] = z * k;
   }
 }
-/** `way` at every place */
-const WAYS = (() => { const w = new Float32Array(CELLS * 3); for (let j = 0; j < NB; j++) for (let i = 0; i < NA; i++) w.set(way(i, j), (j * NA + i) * 3); return w; })();
+/** which way round that is, seen from outside: 1 or -1 */
+const OUT = (() => { const j = NB >> 1, a = way(1, j), b = way(NA - 1, j), c = way(0, j + 1), d = way(0, j - 1); return dot(cross([a[0] - b[0], a[1] - b[1], a[2] - b[2]], [c[0] - d[0], c[1] - d[1], c[2] - d[2]]), way(0, j)) < 0 ? -1 : 1; })();
 
 /** how much of it there is: how far apart the locks are, how many points they have, how coarse the mass is */
 // (`most`: about how many triangles of locks one head may have, its beard and all: what would have more has them wider and further apart)
@@ -147,7 +148,7 @@ const WAYS = (() => { const w = new Float32Array(CELLS * 3); for (let j = 0; j <
 export interface Fineness { gap: number; steps: number; across: 2 | 3; mass: number; strays: number; wide: number; layers: readonly number[]; most: number }
 export const FINE: Record<"near" | "phone" | "middle" | "far", Fineness> = {
   near: { gap: 1, steps: 4, across: 3, mass: 2.4, strays: 1, wide: 1, layers: [0.4, 0.75, 1], most: 5900 },
-  phone: { gap: 1.2, steps: 3, across: 2, mass: 3.6, strays: 0, wide: 1.4, layers: [0.6, 1], most: 1850 },
+  phone: { gap: 1.2, steps: 3, across: 2, mass: 3.6, strays: 0, wide: 1.4, layers: [0.6, 1], most: 1700 },
   middle: { gap: 3.4, steps: 2, across: 2, mass: 5, strays: 0, wide: 2.8, layers: [1], most: 900 },
   far: { gap: 0, steps: 0, across: 2, mass: 9.6, strays: 0, wide: 1, layers: [], most: 0 },
 };

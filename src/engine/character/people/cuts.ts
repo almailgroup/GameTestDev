@@ -247,7 +247,7 @@ const curls = (v: Vary, o: { side: number; top: number; fade: readonly [number, 
   way: p => { const d = fromWhorl(p, v.part, 1.4); return [d[0] + 0.5 * Math.sin(p.z * 90), d[1], d[2] + 0.5 * Math.sin(p.x * 80 + p.y * 60)]; },
   style: {
     curl: o.curl, even: 1, loose: 1.3, up: o.curl === COILED ? 0.5 : 0.8, past: 0.0035, mass: o.curl === COILED ? 0.80 : 0.72, coarse: 0.86, furrow: o.curl === COILED ? 0.26 : 0.4, bunch: o.curl === COILED ? 105 : 75, twist: 2.2, shine: () => (o.curl === COILED ? 0.12 : 0.5),
-    long: (_, t) => (o.curl === COILED ? 0.009 + t * 0.7 : 0.020 + t * 1.3), wide: () => (o.curl === COILED ? 0.0066 : 0.0075), apart: () => (o.curl === COILED ? 0.62 : 0.92), strays: o.curl === COILED ? 0.02 : 0.03, own: 0.7,
+    long: (_, t) => (o.curl === COILED ? 0.009 + t * 0.7 : 0.020 + t * 1.3), wide: () => (o.curl === COILED ? 0.0066 : 0.0075), apart: p => (o.curl === COILED ? 0.62 : mix(1.05, 0.72, ease(1.70, 1.725, p[1] + 0.2 * Math.max(0, p[2] - 0.04)))), strays: o.curl === COILED ? 0.02 : 0.03, own: o.curl === COILED ? 0.35 : 0.7,
     taper: p => { const f = front(p); return [mix(0.12, 0.2, f), mix(0.018, 0.026, f)]; }, over: p => mix(0.002, o.curl === COILED ? 0.003 : 0.006, front(p)), wisps: 0.0044,
   },
 });
