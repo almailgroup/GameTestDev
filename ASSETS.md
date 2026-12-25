@@ -280,6 +280,9 @@ concrete pier (for the Gulf Road seawall) and a small fire crackling (the camps'
 is mono, 14–29 s, as Opus in Ogg (36 kbps) and AAC in MP4 (48 kbps, for Safari): 870 KB in all.
 Everything else the soundscape plays (wind, traffic, the city's hum, generators) is synthesised.
 
+The phone's radio (`radio-*.mp3`, 13 MB in all, each fetched only while it's played) is ten pieces from
+OpenGameArt, all **CC0 1.0**, credited one by one in the same CREDITS.md.
+
 ### Rebuilding them
 
 1. Download each recording's preview (`https://cdn.freesound.org/previews/<first 3 digits of the
@@ -357,6 +360,9 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   (no elevation data is used). The tiles are a database derived from OSM: under ODbL they stay
   available under ODbL (they're in this repository), and the game's credits must show
   "© OpenStreetMap contributors".
+- **The streets as a net for finding the way (`public/assets/real/drive.bin`):** derived from those
+  same tiles (so from **OpenStreetMap** data, © OpenStreetMap contributors, **ODbL 1.0**, as above) by
+  `tools/build-drive-graph.mjs`; run it again whenever the tiles are rebuilt.
 - **Real-size Kuwait's land cover (`public/assets/real/cover/`):** from **ESA WorldCover 2021 v200**
   (10 m), "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed
   by ESA WorldCover consortium", licence **CC BY 4.0** (https://esa-worldcover.org/en/data-access),

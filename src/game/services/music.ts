@@ -16,13 +16,13 @@ export interface Station { id: string; name: Text; line: Text; accent: string; t
 const K = (file: string, secs: number, en: string, ar: string, by: string): Track => ({ file, secs, title: T(en, ar), by });
 export const STATIONS: readonly Station[] = [
   { id: "sea", name: T("Hawa Al-Bahar", "هوا البحر"), line: T("Easy, by the water", "رايقة، على البحر"), accent: "#2F9BC1", tracks: [
-    K("radio-fire", 0, "A Small Fire Will Do", "نار صغيرة تكفي", "Trex0n"), K("radio-barque", 0, "Boat on the Lake", "قارب بالبحيرة", "Komiku"), K("radio-cider", 0, "Apple Cider", "عصير تفاح", "Zane Little Music"),
+    K("radio-fire", 64.0, "A Small Fire Will Do", "نار صغيرة تكفي", "Trex0n"), K("radio-barque", 168.0, "Boat on the Lake", "قارب بالبحيرة", "Komiku"), K("radio-cider", 168.0, "Apple Cider", "عصير تفاح", "Zane Little Music"),
   ] },
   { id: "desert", name: T("Darb Al-Barr", "درب البر"), line: T("For the long road out", "للطريج الطويل"), accent: "#D08A3A", tracks: [
-    K("radio-darbuka", 0, "Darbuka Delight", "طبلة", "Adiutorium"), K("radio-desert", 0, "A Desert", "صحراء", "Komiku"), K("radio-plains", 0, "Caught in the Desert Plains", "بوسط البر", "Tozan"), K("radio-loop", 0, "Desert Loop", "لفة بالبر", "iamoneabe"),
+    K("radio-darbuka", 168.0, "Darbuka Delight", "طبلة", "Adiutorium"), K("radio-desert", 168.0, "A Desert", "صحراء", "Komiku"), K("radio-plains", 168.0, "Caught in the Desert Plains", "بوسط البر", "Tozan"), K("radio-loop", 64.0, "Desert Loop", "لفة بالبر", "iamoneabe"),
   ] },
   { id: "night", name: T("Layl Al-Deera", "ليل الديرة"), line: T("Late, with the lights on", "آخر الليل والأنوار مفتوحة"), accent: "#7A6BD8", tracks: [
-    K("radio-lofi", 0, "Lofi Again", "لوفاي", "omfgdude"), K("radio-lights", 0, "Lights at Night", "أنوار الليل", "Tsorthan Grove"), K("radio-chill", 0, "Chill", "رواق", "omfgdude"),
+    K("radio-lofi", 86.9, "Lofi Again", "لوفاي", "omfgdude"), K("radio-lights", 168.0, "Lights at Night", "أنوار الليل", "Tsorthan Grove"), K("radio-chill", 125.0, "Chill", "رواق", "omfgdude"),
   ] },
 ];
 /** a game minute's this many real seconds (a day's 48 real minutes) */
