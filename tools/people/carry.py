@@ -146,13 +146,15 @@ def finish(w, shapes, name, sex, weigh, slot):
     W = weigh(V, np.array(tag))
     P = parts.Part(name, sex, fig.st.rest(V, W, fig.easy_mats), F, U, W, slot, "carry", pose=V)
     P.lods = [P.tris[of == k] for k in range(3)]
+    # (nothing drawn at a distance: one triangle of no size, so that the piece has every level)
+    P.lods = [l if len(l) else np.repeat(P.lods[1][:1, :1], 3, 1) for l in P.lods]
     n = np.zeros_like(P.pose)
     for l in P.lods:
         on = np.unique(l)
         n[on] = P.shade(l)[on]
     P.set_normals(n, fig.easy_mats)
     P.bound = True
-    w.say("   ", name, [len(l) for l in P.lods], "triangles")
+    w.say("   ", name, [len(l) if np.ptp(l) else 0 for l in P.lods], "triangles")
     c = np.zeros((SIZE[1], SIZE[0], 3))
     for i, k in enumerate(TONES.values()):
         c[:, i * 16: (i + 1) * 16] = float(bake.srgb(np.array(min(1.0, bake.NEUTRAL * k))))

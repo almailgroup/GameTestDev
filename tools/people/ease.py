@@ -224,14 +224,14 @@ def fine_edge(w, made, where, longest=(0.006, 0.016), off=0.0035):
             beside.setdefault(a, []).append(b)
             beside.setdefault(b, []).append(a)
         other = lambda a, b: next((c for c in beside[a] if c != b), None) if len(beside[a]) == 2 else None
-        out, gone = [], np.zeros(len(tris), bool)
+        out, gone, cut = [], np.zeros(len(tris), bool), {}
         for i in rim:
             a, b = e[i]
             far = np.linalg.norm(at[a] - at[b])
             if far <= longest[k] or not (where(at[[a]])[0] and where(at[[b]])[0]):
                 continue
             tri, c0 = which[0][i], which[1][i]
-            ia, ib, ic = tris[tri][c0], tris[tri][(c0 + 1) % 3], tris[tri][(c0 + 2) % 3]
+            ia, ib = tris[tri][c0], tris[tri][(c0 + 1) % 3]
             # a curve from a to b that leaves a along the line from the point before it to b, and so on
             p0, p3 = other(a, b), other(b, a)
             ta = (at[b] - at[p0]) * far / (far + np.linalg.norm(at[a] - at[p0])) if p0 is not None else at[b] - at[a]
@@ -252,8 +252,29 @@ def fine_edge(w, made, where, longest=(0.006, 0.016), off=0.0035):
                 seq.append(count)
                 count += 1
             seq.append(ib)
-            out += [(x, y, ic) for x, y in zip(seq, seq[1:])]
+            cut.setdefault(tri, {})[c0] = seq
+        for tri, sides in cut.items():
+            if len(sides) == 3:
+                continue  # (a scrap by itself)
             gone[tri] = True
+            v = tris[tri]
+            if len(sides) == 1:
+                (c0, seq), = sides.items()
+                out += [(x, y, v[(c0 + 2) % 3]) for x, y in zip(seq, seq[1:])]
+                continue
+            # a corner of the edge: both its sides are cut, and the strip between them is laced from the corner out
+            c0 = next(c for c in sides if (c + 1) % 3 in sides)
+            A, B = sides[c0][::-1], sides[(c0 + 1) % 3]
+            i = j = 0
+            while i < len(A) - 1 or j < len(B) - 1:
+                if j == len(B) - 1 or (i < len(A) - 1 and (i + 1) * (len(B) - 1) <= (j + 1) * (len(A) - 1)):
+                    t3 = (A[i + 1], A[i], B[j])
+                    i += 1
+                else:
+                    t3 = (A[i], B[j], B[j + 1])
+                    j += 1
+                if len(set(t3)) == 3:
+                    out.append(t3)
         levels.append(np.concatenate([tris[~gone], np.array(out, int).reshape(-1, 3)]))
     if not new["pose"]:
         return made
