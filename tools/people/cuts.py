@@ -64,6 +64,7 @@ def clear(w, P, over, gap=0.004, on=None, most=0.03):
         else:
             trees.append((parts.tree(*w.surface(n)), np.ones(len(P.pose), bool)))
     q = P.pose.copy()
+    want = gap(q) if callable(gap) else np.full(len(q), gap)
     for t, mine in trees:
         d = np.zeros_like(q)
         for i in range(len(q)):
@@ -74,8 +75,8 @@ def clear(w, P, over, gap=0.004, on=None, most=0.03):
                 continue
             at, n = np.array(h[0]), np.array(h[1])
             s = float(np.dot(q[i] - at, n))
-            if -most < s < gap:
-                d[i] = n * (gap - s)
+            if -most < s < want[i]:
+                d[i] = n * (want[i] - s)
         q += together(P, d)
     return settle(w, P, q)
 
@@ -686,6 +687,25 @@ def refit(w, made, seed, near=2300, middle=760, far=240, folds=0.008):
     return turned(w, made, where=lambda p: p[:, 1] < 0.2)
 
 
+def like(w, name, of, size, fn, mask=None, plain=0.0):
+    """a garment cut like another, point for point, with a picture of its own: it costs the picture and no more.
+    plain: how far what was drawn on the other (its laces, its seams) is taken out first"""
+    base = w.finished(of)
+    small = lambda a: None if a is None else np.stack([np.asarray(Image.fromarray(a[..., k].astype(np.float32), "F").resize(size, Image.BICUBIC)) for k in range(a.shape[2])], -1).clip(0, 1)
+    colour, normal = small(base.colour), small(base.normal)
+    if plain:
+        soft = ndimage.gaussian_filter(colour, (size[1] / 14, size[0] / 14, 0), mode="nearest")
+        colour = colour + (soft - colour) * plain
+        flat = np.zeros_like(normal) + np.array([0.5, 0.5, 1.0])[: normal.shape[2]]
+        normal = normal + (flat - normal) * plain
+    made = painted(w, Made(base.part, None, size, colour, normal, None, dict(same=of)), fn, mask)
+    if made.mask is not None:
+        # (an edge as wide as a pixel, not a stair)
+        made.mask = ndimage.gaussian_filter(made.mask, (0.7, 0.7) + (0,) * (made.mask.ndim - 2))
+    made.tile = name
+    return made
+
+
 def recipes(w, add):
     m, f = w.figs["m"], w.figs["f"]
 
@@ -718,7 +738,7 @@ def recipes(w, add):
 
     def jeans_loose():
         """loose jeans, long on the shoe"""
-        made = fresh("jeans_m_loose", "m", "punkduck_male_classic_jeans", LOW, (384, 384), flat=0.0, bump=0.8, clean=PLAIN_POCKETS)
+        made = fresh("jeans_m_loose", "m", "punkduck_male_classic_jeans", LOW, (352, 352), flat=0.0, bump=0.8, clean=PLAIN_POCKETS)
         P = made.part
         broken(w, P, seed=5, folds=0.010)
         lit(w, made)
@@ -791,7 +811,7 @@ def recipes(w, add):
 
     def jacket():
         """a light field jacket worn open over a shirt"""
-        made = fresh("jacket_m", "m", "male_casualsuit05", OVER, (448, 400), pick=lambda uv, p, lo, hi: hi[1] > 1.13, bump=0.9, flat=0.55)
+        made = fresh("jacket_m", "m", "male_casualsuit05", OVER, (384, 352), pick=lambda uv, p, lo, hi: hi[1] > 1.13, bump=0.9, flat=0.55)
         P = made.part
         lab, box = pieces(P)
         shirt = [k for k, (lo, hi) in box.items() if hi[0] - lo[0] < 0.4 and lo[1] < 1.1]
@@ -827,19 +847,8 @@ def recipes(w, add):
 
     add("shirt_m_open", shirt_open)
 
-    def like(of, size, fn, mask=None, clean=False):
-        """a garment cut like another, point for point, with a picture of its own: it costs the picture and no more"""
-        base = w.finished(of)
-        P = base.part
-        small = lambda a: None if a is None else np.stack([np.asarray(Image.fromarray(a[..., k].astype(np.float32), "F").resize(size, Image.BICUBIC)) for k in range(a.shape[2])], -1).clip(0, 1)
-        return painted(w, Made(P, None, size, small(base.colour), small(base.normal), None, dict(same=of)), fn, mask)
-
     def alike(name, *a, **k):
-        def make():
-            made = like(*a, **k)
-            made.tile = name
-            return made
-        add(name, make)
+        add(name, lambda: like(w, name, *a, **k))
 
     def zip_(p, arm, low=0.0, high=1.6):
         x, y = p[..., 0], p[..., 1]
@@ -870,18 +879,14 @@ def recipes(w, add):
     # a tracksuit's top: a zip up the front, a band down each sleeve
     alike("track_m", "sweatshirt_m", (320, 208), zip_, band)
 
-    def joggers():
-        """a tracksuit's trousers: gathered at the ankle, a band down each side"""
-        made = fresh("joggers_m", "m", "toigo_wool_pants", LOW, (288, 352))
-        P = made.part
-        eased(w, P, crotch, 40)
-        clear(w, P, ("body_m",), 0.008)
-        lit(w, made)
-        painted(w, made, lambda p, arm: leg_folds(p, 15, 1.1), lambda p, arm: step(0.0165, 0.015, np.abs(p[..., 2] - 0.012 + 0.05 * (0.9 - p[..., 1]))) * (np.abs(p[..., 0]) > 0.10))
-        P.thin((2000, 700, 210))
-        return turned(w, made, where=lambda p: p[:, 1] < 0.2)
+    # its trousers: cut like the pressed ones, their crease taken out, a band down each side and a zip at the ankle
+    side_band = lambda p, arm: step(0.0165, 0.015, np.abs(p[..., 2] - 0.012 + 0.05 * (0.9 - p[..., 1]))) * (np.abs(p[..., 0]) > 0.10)
 
-    add("joggers_m", joggers)
+    def running(p, arm):
+        d, h = leg_folds(p, 15, 1.1)
+        x, y = np.abs(p[..., 0]), p[..., 1]
+        return d + 0.30 * line(p[..., 2] - 0.012 + 0.05 * (0.9 - y), 0.030, 0.0016) * (x > 0.10) * (y < 0.27), h
+    alike("joggers_m", "trousers_m", (240, 288), running, side_band, plain=1.0)
 
     # ------------------------------------------------------------ women's
     NECK = lambda p: (p[:, 1] > 1.40) & (np.abs(p[:, 0]) < 0.13)
@@ -900,7 +905,7 @@ def recipes(w, add):
             y = p[..., 1]
             band = step(1.040, 1.042, y)
             return 1 - 0.28 * line(y, 1.041, 0.0016) - 0.13 * line(y, 0.095, 0.0016), 0.0010 * band + 0.0007 * step(0.096, 0.093, y)
-        made = w.hung("skirt_f", "f", cut, LOW, (320, 320), frames=50, pin=lambda v: np.clip((v[:, 1] - 1.04) / 0.02, 0, 1), paint=paint, bend=0.25, lods=(2300, 520, 160), waistband=1.075)
+        made = w.hung("skirt_f", "f", cut, LOW, (256, 256), frames=50, pin=lambda v: np.clip((v[:, 1] - 1.04) / 0.02, 0, 1), paint=paint, bend=0.25, lods=(2300, 520, 160), waistband=1.075)
         # (it goes out and in with the skin it hangs from, as the blouse worn over it does)
         made.part.fitted, made.part.moves = True, {}
         return turned(w, made)
@@ -927,7 +932,7 @@ def recipes(w, add):
 
     def cardigan():
         """a long open cardigan, to below the knee"""
-        made = fresh("cardigan_f", "f", "mindfront_cardigan_long_open_front", OVER, (320, 384), flat=0.5, bump=0.9, pick=whole)
+        made = fresh("cardigan_f", "f", "mindfront_cardigan_long_open_front", OVER, (288, 352), flat=0.5, bump=0.9, pick=whole)
         P = made.part
         clear(w, P, ("tshirt_f", "body_f"), 0.008)
         lit(w, made, (0.45, 0.55))
