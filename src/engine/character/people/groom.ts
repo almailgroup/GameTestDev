@@ -160,6 +160,8 @@ export interface Grown {
 
 /** (a hair point's kind, in aMeta.w: from this up, with how light its lock is) */
 export const GROWN = 5;
+/** how far a lock keeps off what it lies on, at the least, m (cropped hair's layers are nearer to each other than a picture can tell) */
+const CLEAR = 0.0006;
 
 class Mesh {
   readonly pos: number[] = []; readonly nrm: number[] = []; readonly uv: number[] = []; readonly bw: number[] = []; readonly meta: number[] = []; readonly shade: number[] = []; readonly mime: number[] = [];
@@ -255,7 +257,7 @@ export class Crop {
       if (p.twin) return put(p.twin);
       if (p.id >= 0) return p.id;
       const S = this.three(this.head.at, p.a, p.b), N = unit(this.three(this.head.n, p.a, p.b)), T = this.one(this.thick, p.a, p.b), f = lone ? 0 : this.furrow(p.a, p.b);
-      const rim = ease(0, 0.006, p.e), h = T * (lone ? 0.97 : style.mass * (1 + 0.16 * f)) - (1 - rim) * 0.0012;
+      const rim = ease(0, 0.006, p.e), h = T * (lone ? 0.97 : style.mass * mix(0.62, 1, ease(0.004, 0.013, T)) * (1 + 0.16 * f)) - (1 - rim) * 0.0012;
       const x: V3 = [S[0] + N[0] * h, S[1] + N[1] * h, S[2] + N[2] * h], along = unit(this.three(this.flow, p.a, p.b));
       const X = this.three(this.head.m, p.a, p.b, CH, X0), lit = style.shine(X), [u, v] = style.uv(X), much = this.deepAt(p.a, p.b);
       for (let q = 0; q < 3; q++) along[q]! *= lit;
@@ -347,12 +349,12 @@ export class Crop {
     let p: V3 = [S[0] - N[0] * 0.001, S[1] - N[1] * 0.001, S[2] - N[2] * 0.001], d: V3 | null = null;
     const path: V3[] = [p], out: V3[] = [N], high: number[] = [0];
     for (let s = 1; s <= small; s++) {
-      const f = unit(this.three(this.flow, a, b)), side = cross(N, f), T = this.one(this.thick, a, b), H = layer * T, run = 0.002 + up * H, u = Math.min(1, (s * ds) / run);
+      const f = unit(this.three(this.flow, a, b)), side = cross(N, f), T = this.one(this.thick, a, b), H = layer * T + CLEAR, run = 0.002 + up * H, u = Math.min(1, (s * ds) / run);
       // on along the skin, less while it's still climbing; and as high over that as it is by now
       const go = ds / Math.hypot(1, (2 * H * (1 - u)) / run), t: V3 = [S[0] + (f[0] * ct + side[0] * st) * go, S[1] + (f[1] * ct + side[1] * st) * go, S[2] + (f[2] * ct + side[2] * st) * go];
       [a, b] = this.over(t);
       N = unit(this.three(this.head.n, a, b)); S = this.three(this.head.at, a, b);
-      let T2 = this.one(this.thick, a, b), h2 = layer * T2 * (1 - (1 - u) ** 2), q: V3 = [S[0] + N[0] * h2, S[1] + N[1] * h2, S[2] + N[2] * h2];
+      let T2 = this.one(this.thick, a, b), h2 = (layer * T2 + CLEAR) * (1 - (1 - u) ** 2), q: V3 = [S[0] + N[0] * h2, S[1] + N[1] * h2, S[2] + N[2] * h2];
       const to = unit([q[0] - p[0], q[1] - p[1], q[2] - p[2]]);
       if (d && u >= 1) {
         // (over the edge of a jaw it goes on, it doesn't fold under: it turns in only so much)
@@ -431,7 +433,7 @@ export class Crop {
           if (T < 0.007 && q < 1 && q !== fine.layers[1]) continue;
           // (short hair lies straighter)
           const bend = (0.32 * wander(p0[0] * 38, p0[1] * 38, p0[2] * 38, this.seed + 7) + (r() - 0.5) * style.loose) * mix(0.55, 1, ease(0.004, 0.010, T));
-          const l = this.lock(i, j, layer * (0.93 + 0.14 * r()), style.long(p0, T) * (0.78 + 0.44 * r()) * mix(0.72, 1, ease(0, 0.012, e)), fine.steps + (fine.steps > 3 ? (T > 0.014 ? 2 : T > 0.009 ? 1 : 0) : 0), 0.0035, bend, style.up);
+          const l = this.lock(i, j, layer * (0.93 + 0.14 * r()), style.long(p0, T) * (0.78 + 0.44 * r()) * mix(0.72, 1, ease(0, 0.012, e)), fine.steps + (fine.steps > 3 ? (T > 0.014 ? 2 : T > 0.009 ? 1 : 0) : 0), 0.0035, bend, style.up * mix(0.4, 1, q));
           if (!l) continue;
           const lean = 0.5 + style.pale(p0) + (r() - 0.5) * 0.5 + 0.25 * wander(p0[0] * 60, p0[1] * 60, p0[2] * 60, this.seed + 3);
           this.strip(to, l, style.wide(p0) * fine.wide * (0.75 + 0.5 * r()) * mix(0.55, 1, ease(0, 0.008, e)), q < 1 ? 2 : fine.across, Math.min(1, Math.max(0, lean)), mix(0.75, 1, ease(0.2, 1, q)), r);
