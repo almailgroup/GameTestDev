@@ -54,7 +54,7 @@ export default serviceApp((app: App, s: Services) => {
         near() && camp.burning && button(both("Make tea", "حضّر الشاي"), () => { const no = camp.tea(); if (no) act(no, true); else page.sheet({ build: (_v, close) => col({ gap: 14 }, row({ gap: 12, pad: [2, 4] }, icon("check", "good", 28), text(both("Tea's ready. You feel better", "الشاي جاهز. بالعافية"), { size: 20, weight: 650, grow: 1 })), button(both("OK", "حسناً"), close, { first: true })) }); }, { kind: "soft", key: "tea" }),
         near() && button(both("Pack up", "فكّ المخيم"), () => page.ask({ title: both("Pack up the camp?", "تفكّ المخيم؟"), yes: both("Pack up", "فكّه"), on: () => act(camp.packUp()) }), { kind: "soft", key: "pack" })),
       mine.length > 0 && note(both(`You have: ${mine.map(x => `${x.name.en}${x.n > 1 ? ` ×${x.n}` : ""}`).join(", ")}`, `لديك: ${mine.map(x => `${x.name.ar}${x.n > 1 ? ` ×${x.n}` : ""}`).join("، ")}`), { pad: [6, 0] }),
-      group(...all.map((g, i) => cell(g.name, { key: `gear-${g.id}`, first: i === 0 && !at && !all.some(x => x.owned), end: g.owned ? icon("check", "good", 24) : dinars(g.fils), on: () => page.push(gear(g)) }))));
+      group(...all.map((g, i) => cell(g.name, { key: `gear-${g.id}`, first: i === 0 && !at && !all.some(x => x.owned), end: g.owned ? icon("check", "good", 24) : text(dinars(g.fils), { size: "note", weight: 600, ink: "soft", lines: 1 }), on: () => page.push(gear(g)) }))));
   };
 
   // ---- swaps ----------------------------------------------------------------------------------------------
@@ -62,7 +62,7 @@ export default serviceApp((app: App, s: Services) => {
     const l = camp.swaps(), mine = stuff.list().filter(x => FINDS.includes(x.id));
     return col({ gap: 12 },
       ...(l.length ? l.map((o, i) => card({ gap: 10 },
-        row({ gap: 8 }, col({ grow: 1, gap: 0 }, note(both("They want", "يريدون")), text(STUFF[o.want], { weight: 700, lines: 2 })), icon("swap", "soft", 24), col({ grow: 1, align: "end", gap: 0 }, note(both("You get", "لك")), o.give && text(STUFF[o.give], { weight: 700, lines: 3, side: "end" }), o.fils > 0 && text(o.give ? both(`and ${dinars(o.fils)}`, `و ${dinars(o.fils)}`) : dinars(o.fils), { weight: 700, lines: 1, side: "end" }))),
+        row({ gap: 8 }, col({ grow: 1, gap: 0 }, note(both("They want", "يريدون")), text(STUFF[o.want], { weight: 700, lines: 2 })), icon("swap", "soft", 24), col({ grow: 1, align: "end", gap: 0 }, note(both("You get", "لك")), o.give && text(STUFF[o.give], { weight: 700, lines: 3, side: "end" }), o.fils > 0 && text(o.give ? both(`+ ${dinars(o.fils)}`, `+ ${dinars(o.fils)}`) : dinars(o.fils), { weight: 700, size: o.give ? "note" : undefined, lines: 1, side: "end" }))),
         o.can ? button(both("Swap", "بدّل"), () => page.ask({ title: both(`Give ${STUFF[o.want].en}?`, `تعطيهم ${STUFF[o.want].ar}؟`), yes: both("Swap", "بدّل"), on: () => { did(page, camp.swap(o.id)); page.refresh(); } }), { key: `swap-${i}`, first: o === l.find(x => x.can) }) : text(both("You don't have one", "ليس لديك"), { size: "note", ink: "soft" }))) : [empty("swap", both("No swaps left today", "انتهت مبادلات اليوم"))]),
       heading(both("Yours to swap", "ما لديك")),
       mine.length ? group(...mine.map(x => cell(x.name, { lead: "star", end: x.n > 1 ? `×${x.n}` : undefined }))) : note(both("Nothing yet. Some jobs come with a find", "لا شيء بعد. بعض المهام معها هدية"), { pad: [6, 0] }), gap(2));

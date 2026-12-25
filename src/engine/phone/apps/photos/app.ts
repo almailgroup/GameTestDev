@@ -29,7 +29,7 @@ export default serviceApp((app: App, s: Services) => {
           !x.mine && group(cell(x.liked ? both("You like it", "أعجبتك") : both("Like", "أعجبني"), { lead: icon("heart", x.liked ? "bad" : "ink"), end: String(x.likes), key: "like", first: true, on: () => { p.like(id); page.refresh(); } })),
           x.comments.length > 0 && card({ gap: 12, pad: 14 }, ...x.comments.map(c => row({ gap: 10, align: "start" }, face(c.name, 36), col({ grow: 1, gap: 0 }, text(c.name, { size: 16, weight: 650, ink: "soft" }), text(c.text, { size: "note" }))))),
           x.mine && !x.comments.length && note(both("Nobody's said anything yet", "لا تعليقات بعد"), { pad: [4, 0] }),
-          x.mine ? group(cell(both("Delete", "احذف"), { lead: "trash", key: "delete", on: () => page.ask({ title: both("Delete this picture?", "تحذف الصورة؟"), yes: both("Delete", "احذف"), bad: true, on: () => { page.pop(); p.remove(id); } }) }))
+          x.mine ? group(cell(both("Delete", "احذف"), { lead: "trash", key: "delete", on: () => page.sheet({ title: both("Delete this picture?", "تحذف الصورة؟"), build: (_v, close) => col({ gap: 10 }, button(both("Keep it", "أبقِها"), close, { first: true }), button(both("Delete", "احذف"), () => { close(); page.pop(); p.remove(id); }, { kind: "bad", key: "sure" })) }) }))
             : null);
       },
       action: page => { const x = it(); return x && !x.mine ? { label: both("Go there", "اذهب إلى هناك"), on: () => { s.world.mark({ ...x.spot, name: x.place as { en: string; ar: string } }); done(app, page, x.place); } } : null; },

@@ -32,7 +32,9 @@ describe("a picture, by a controller alone", () => {
     expect(h.ui.photos.find(p => p.thumb === mine.thumb)).toBe(h.ui.photos[0]);
     h.s.clock.skip(600); h.ui.page!.refresh(); await h.run(0.3);
     await h.reach(`post-${mine.id}`); expect(h.said()[0]).toBe("You"); expect(h.s.photos.feed().find(p => p.mine)!.likes).toBeGreaterThan(50);
-    await h.reach("delete"); await h.pad({ press: true }, 0.8); expect(h.s.photos.feed().some(p => p.mine)).toBe(false);
+    // (one press too many keeps it)
+    await h.reach("delete"); await h.pad({ press: true }, 0.8); expect(h.s.photos.feed().some(p => p.mine)).toBe(true);
+    await h.reach("delete"); await h.reach("sure"); await h.pad({}, 0.5); expect(h.s.photos.feed().some(p => p.mine)).toBe(false);
     await h.back(); expect(h.ui.front).toBe(null);
   });
   it("somebody else's: liked, and the way there; a story leads there too", async () => {
