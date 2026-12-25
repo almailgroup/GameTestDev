@@ -4,6 +4,7 @@ import type { Plan } from "../src/world/real/blocks/plan";
 import type { ShopType } from "../src/world/real/blocks/signs";
 import { shapeOf } from "../src/world/real/interiors/build";
 import { furnish, homeFor, type Furnished } from "../src/world/real/interiors/furnish";
+import { homeOf, TASTES, type Who } from "../src/world/real/interiors/homes";
 import { layoutStorey, type Room, type Storey } from "../src/world/real/interiors/layout";
 import type { Mat } from "../src/world/real/interiors/mesher";
 import { env, planned } from "./helpers/rooms";
@@ -82,6 +83,16 @@ describe("the insides", () => {
     expect(kinds(homes.map(h => h.set))).toBeGreaterThanOrEqual(38);
     expect(kinds(homes.map(look))).toBe(40);
   }, 60000);
+
+  it("of every kind of home are painted colours, and two homes of a kind other ones", () => {
+    // (light as it is, 0 to 255: a dark slate is 12)
+    const rich = (m: { c: readonly number[] }): number => 0.3 * m.c[0]! + 0.59 * m.c[1]! + 0.11 * m.c[2]!;
+    for (const who of Object.keys(TASTES) as Who[]) {
+      const l = Array.from({ length: 12 }, (_, k) => homeOf(k * 7919 + 5, who, k));
+      for (const h of l) for (const m of [h.accent, h.wall, h.wall2, h.paper, h.rug, h.rugs]) { expect(rich(m), who).toBeGreaterThan(6); for (const c of m.c) expect(c >= 0 && c <= 255 && Number.isInteger(c), who).toBe(true); }
+      expect(new Set(l.map(h => h.accent.c.join())).size, who).toBeGreaterThan(6);
+    }
+  });
 
   it("of the flats of one block, and of the houses side by side, are different people's", () => {
     for (const p of all(9, 4).filter(q => q.enter && q.kind === "apartment" && q.levels >= 5).slice(0, 25)) {

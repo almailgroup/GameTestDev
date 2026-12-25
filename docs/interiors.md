@@ -14,7 +14,7 @@ This is how it's made, and how anything else in the game (the people, say) finds
    number (`nth`, 0 to 23) least seen among those within 95 m. `nth` then picks whatever else should differ from
    next door's: who lives there, a lobby's stone, a shop's floor. It costs nothing to draw: the same mesh and shader.
    Shops are named there too, each by the name of its trade least used within 450 m. A neighbouring tile isn't read:
-   within 45 m of an edge the tiles on its two sides take from different halves of the list of styles.
+   within 45 m of an edge the tiles on its two sides lean to different halves of the list of styles.
    Sheds have roofs of their own (pitched, a lantern, a saw's teeth: `shedRoof` in `draw.ts`) and lots' walls (`LOTS`); a
    house's balcony is one of five shapes (`Look.balconyAs`). Phones draw the same shapes from fewer pieces.
 2. **The outside** (`blocks/draw.ts`, `blocks/material.ts`). All of a tile's buildings are one mesh. Its windows,

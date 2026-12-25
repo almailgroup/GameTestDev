@@ -69,7 +69,7 @@ const BASE: Taste = {
 };
 const taste = (o: Partial<Taste>): Taste => ({ ...BASE, ...o });
 
-const TASTES: Record<Who, Taste> = {
+export const TASTES: Record<Who, Taste> = {
   // the old house's ways: cushions on the floor, Sadu, a hearth for the coffee, beams overhead
   heritage: taste({ wood: ["#6b4026", "#5a3a22", "#7d5230"], cloth: ["#7a3b34", "#6d2f28", "#5b4a3a", "#8a6a48"], cloth2: ["#c9b48f", "#b89a70", "#d8c49a"], pillow: ["#171412", "#8e2f2a", "#b8863a"], curtain: ["#c9a88a", "#b89468", "#8a5a48"], silk: ["#7d2630", "#6b4a2f"], trim: BRASS,
     sofa: [2, 0], coffee: [4, 6], tv: [2, 0], bed: [2, 0], robe: [1, 3], seat: [1, 4], face: [mat("#8a6242", T.Wood, 0.3), mat("#a97c50", T.Wood, 0.3)], kit: [1, 2], splash: [P("#d8c08a", 0.4, Pat.Encaustic), P("#b9c7b0", 0.5, Pat.Star)], vanity: [0, 2],
@@ -158,11 +158,11 @@ export function homeOf(seed: number, who: Who = "plain", turn = 0): Home {
   const own = t.hang.map((_, k) => t.hang[(seed + k) % t.hang.length]!), n0 = who === "labourers" ? own.length : Math.min(3, own.length), hang = own.slice(0, n0);
   if (who !== "labourers") for (let k = 0, at = seed >>> 3; k < POOL.length && hang.length < n0 + 2; k++) { const q = POOL[(at + k * 4) % POOL.length]!; if (!hang.includes(q)) hang.splice(1 + (hang.length - n0) * 2, 0, q); }
   const s0 = (seed >>> 5) % t.settings.length, settings = [...t.settings.slice(s0), ...t.settings.slice(0, s0)];
-  const shade = (m: Mat): Mat => { const q = (n: number): number => 0.9 + ((seed >>> n) % 9) * 0.025; return { ...m, c: [Math.min(1, m.c[0]! * q(1)), Math.min(1, m.c[1]! * q(4)), Math.min(1, m.c[2]! * q(7))] as typeof m.c }; };
+  const shade = (m: Mat): Mat => { const q = (n: number): number => 0.9 + ((seed >>> n) % 9) * 0.025; return { ...m, c: [Math.min(255, Math.round(m.c[0]! * q(1))), Math.min(255, Math.round(m.c[1]! * q(4))), Math.min(255, Math.round(m.c[2]! * q(7)))] as typeof m.c }; };
   return {
     seed, who, pal, wall: wash(wall), wall2: wash(one(t.wall)), paper: one(t.paper), accent: shade(t.accent[(one([0, 2, 4]) + turn) % t.accent.length]!), floor: one(t.floor), soft: one(t.soft), hard: one(t.hard), band: mat(one(["#5a3a2a", "#3c3a38", "#8a6a45", "#54604f"]), T.Marble, 0.7),
     tile: one(t.tile), tiled: one(t.tiled), wet: one(t.wet), ceil: mat(t.ceil ?? "#f3f1ea", T.Stucco), best: one(t.best), rest: one(t.rest), lamp: one(t.lamp), lamp2: one(t.lamp2), settings,
-    rug: one(t.rug), rugs: one(t.rugs), round: r() < (t.round ?? 0), dress: (seed >>> 2) % 5, panelled: r() < (t.panelled ?? 0), plants: t.plants, toys: t.toys ?? 0, books: t.books, hang,
+    rug: shade(one(t.rug)), rugs: shade(one([...t.rugs, ...t.rug])), round: r() < (t.round ?? 0), dress: (seed >>> 2) % 5, panelled: r() < (t.panelled ?? 0), plants: t.plants, toys: t.toys ?? 0, books: t.books, hang,
   };
 }
 

@@ -10,7 +10,7 @@ import { PhysicsStream } from "../src/world/real/physicsStream";
 import { FootMap } from "../src/playground/crowd/footmap";
 import { buildShell, buildStorey, round, shapeOf } from "../src/world/real/interiors/build";
 import { furnish, homeFor } from "../src/world/real/interiors/furnish";
-import { flightOf, layoutStorey, THROUGH, type Storey } from "../src/world/real/interiors/layout";
+import { flightOf, layoutStorey, PARADE, THROUGH, type Storey } from "../src/world/real/interiors/layout";
 import { drawIn, edgeDistance, splitPoly } from "../src/world/real/interiors/poly";
 import { buildStreets } from "../src/world/real/streets";
 import { Decks } from "../src/world/real/decks";
@@ -234,7 +234,9 @@ describe("every kind of building's inside, over real outlines", () => {
       const drawn = wallFaces(p).reduce((a, w) => a + (w.y1 - w.y0) * Math.hypot(w.ring[w.edge]![0] - w.ring[(w.edge + 1) % w.ring.length]![0], w.ring[w.edge]![1] - w.ring[(w.edge + 1) % w.ring.length]![1]), 0);
       expect(drawn).toBeGreaterThan(0);
       for (const s of storeysOf(p).slice(0, 2)) {
-        const a = buildStorey(p, s, i * TILE, j * TILE, false), b = buildStorey(p, s, i * TILE, j * TILE, false);
+        // (a long parade's shops as the game builds them: the ones about the door somebody's at; RealInteriors openUp)
+        const last = Math.max(0, ...p.shops.map(q => q.bay)), focus = s === 0 && last > 2 * PARADE ? last >> 1 : -1;
+        const a = buildStorey(p, s, i * TILE, j * TILE, false, focus), b = buildStorey(p, s, i * TILE, j * TILE, false, focus);
         if (!a) continue;
         ms.push(b!.ms); n++;
         const t = (a.inner?.idx.length ?? 0) / 3;
@@ -244,7 +246,7 @@ describe("every kind of building's inside, over real outlines", () => {
         for (const v of a.inner!.pos) if (!Number.isFinite(v)) throw new Error(`${what}: not a number`);
         for (const l of [a.boxes, a.things]) for (let k = 0; k < l.length; k += 7) expect(l[k + 3]! > 0 && l[k + 4]! > 0 && l[k + 5]! > 0, what).toBe(true);
         // the wall's holes: the area drawn is the wall less its openings
-        expect(a.doors.filter(d => d.outer).length).toBe(layoutStorey(p, s)!.doors.filter(d => d.b < 0).length);
+        expect(a.doors.filter(d => d.outer).length).toBe(layoutStorey(p, s, focus)!.doors.filter(d => d.b < 0).length);
       }
     }
     ms.sort((x, y) => x - y);
