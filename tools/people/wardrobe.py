@@ -774,10 +774,11 @@ class Wardrobe:
                     o[L_, 1] += np.clip(waistband - v[L_, 1], -0.01, 0.02)
         if neckline:
             # the neck's opening, a round one: (where the neck's middle is, z; how far out from it, m)
-            z0, r0 = neckline
+            z0, r0, *most = neckline   # (and, if given, how high it may stand: what climbs the nape above that is cut off)
             top = (T[:, 0] < 0.02) & (o[:, 1] > 1.40)
             r_ = np.hypot(o[:, 0], o[:, 2] - z0)
-            keep_ = [k for k, q in enumerate(f) if not (top[q] & (r_[q] < r0 - 0.003)).any()]
+            gone = top & ((r_ < r0 - 0.003) | ((o[:, 1] > most[0]) & (np.abs(o[:, 0]) < 0.055) & (o[:, 2] < z0) if most else False))
+            keep_ = [k for k, q in enumerate(f) if not gone[q].any()]
             f, u = [f[k] for k in keep_], [u[k] for k in keep_]
             for loop_ in cloth.loops([list(q) for q in f]):
                 L_ = np.array(loop_)
@@ -785,6 +786,14 @@ class Wardrobe:
                     k_ = np.clip(r0 / np.maximum(r_[L_], 1e-3), 0.8, 1.2)
                     o[L_, 0] *= k_
                     o[L_, 2] = z0 + (o[L_, 2] - z0) * k_
+                    if most:
+                        # (and the line of it even)
+                        a_ = np.arctan2(o[L_, 0], o[L_, 2] - z0)
+                        g_ = np.linspace(-np.pi, np.pi, 73)
+                        i_ = np.argsort(a_)
+                        for c_ in (0, 1, 2):
+                            v_ = np.interp(g_, a_[i_], o[L_[i_], c_], period=2 * np.pi)
+                            o[L_, c_] = np.interp(a_, g_, ndimage.gaussian_filter1d(v_[:-1], 2.5, mode="wrap")[np.r_[0:72, 0]])
         M = cloth.neighbours(len(o), f)
         W = cloth.smooth(W, M, 6, 0.6)
         W /= W.sum(1, keepdims=True)

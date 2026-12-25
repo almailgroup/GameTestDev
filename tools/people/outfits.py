@@ -6,6 +6,7 @@ from scipy import ndimage
 import bake
 import carry
 import cloth
+import cuts
 import ease
 import faces
 import hair
@@ -30,11 +31,14 @@ MADE_FROM = {
     **{n: "the MakeHuman team" for n in (
         "skin_m", "skin_f", "eyes_m", "eyes_f", "jeans_m", "jeans_f", "tshirt_m", "tshirt_f", "shirt_m", "blouse_f", "coverall_m", "shoes_m", "shirt_m_short", "tshirt_m_fit")},
     "polo_m": "Namuhekam", "sweater_m": "Margaret Toigo", "suit_m": "Margaret Toigo", "flats_f": "Margaret Toigo",
+    **{n: "the MakeHuman team" for n in ("sweatshirt_m", "collar_m", "track_m", "jacket_m")},
+    **{n: "Elvaerwyn" for n in ("trousers_m", "shirt_m_tucked", "shirt_m_open", "tie_m")},
+    "jeans_m_loose": "punkduck", "polo_m_tucked": "Namuhekam", "joggers_m": "Margaret Toigo", "cardigan_f": "Mindfront",
     "chinos_m": "Mindfront", "tunic_f": "janexx", "sneakers_m": "punkduck", "sneakers_f": "punkduck",
     "hijab_a": "lam_m_zack", "hijab_b": "witmerad",
 }
 # on what terms: only these two may ship (mh.licence reads what each file says of itself and stops the build at anything else)
-CREDIT = ("Mindfront", "janexx", "punkduck", "lam_m_zack", "witmerad")
+CREDIT = ("Elvaerwyn", "Mindfront", "janexx", "punkduck", "lam_m_zack", "witmerad")
 LICENCE = {n: "CC BY" if by in CREDIT else "CC0" for n, by in MADE_FROM.items()}
 
 
@@ -132,7 +136,7 @@ def recipes(w):
     add("shirt_m_short", lambda: ease.loose(w, w.worn("shirt_m_short", "m", "male_casualsuit03", TOP, (448, 448), (2600, 900, 280), pick=short, flat=1.0, tile="shirt_m", ao=(1.0, 0.0)), amount=0.85, cuff=0.012))
     add("tshirt_m_fit", lambda: ease.loose(w, w.worn("tshirt_m_fit", "m", "male_casualsuit06", TOP, (512, 288), (2600, 900, 280), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0, tile="tshirt_m", ao=(1.0, 0.0)), amount=0.3, ease=0.003, arm=0.002, cuff=0.0))
     add("sweater_m", lambda: ease.loose(w, w.worn("sweater_m", "m", "toigo_fisherman_sweater", TOP, (400, 400), (3000, 1000, 300), flat=0.2, bump=0.8, ao=(1.0, 0.0)), amount=0.85, ease=0.009, arm=0.007))
-    add("chinos_m", lambda: w.worn("chinos_m", "m", "mindfront_male_trousers_2", LOW, (400, 400), (3000, 1000, 280), flat=0.5))
+    add("chinos_m", lambda: cuts.refit(w, w.worn("chinos_m", "m", "mindfront_male_trousers_2", LOW, (400, 400), (20000, 1000, 280), flat=0.5), 7))
     add("coverall_m", lambda: ease.loose(w, w.worn("coverall_m", "m", "male_casualsuit01", TOP, (448, 448), (4600, 1600, 440), flat=0.8, ao=(1.0, 0.0)), amount=0.6))
     add("shoes_m", lambda: w.worn("shoes_m", "m", "shoes03", SHOE, (192, 192), (1300, 420, 110), flat=0.3, wash=0.6))
     add("tunic_f", lambda: w.sewn(ease.loose(w, w.worn("tunic_f", "f", "janexx_old_female_sweater", TOP, (400, 400), (3000, 1000, 300), flat=1.0, ao=(1.0, 0.0)), amount=0.85, ease=0.008), neck=0, folds=0.6, seed=5))
@@ -578,6 +582,7 @@ def recipes(w):
     add("niqab", niqab)
     specs.recipes(w, add)   # glasses and sunglasses, made to each face
     carry.recipes(w, add)   # what is worn on the wrist and carried
+    cuts.recipes(w, add)    # everyday clothes in real cuts, and what goes with them
     for n_, make in hair.recipes(w).items():
         add(n_, make)
     return out

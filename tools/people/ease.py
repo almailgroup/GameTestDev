@@ -100,7 +100,7 @@ def sleeves(fig, q, W, ease=0.006, cuff=0.0, bones=("upperarm", "lowerarm")):
     return out
 
 
-def loose(w, made, top=None, amount=0.8, ease=0.006, sides=0.6, taper=0.0, held=None, arm=0.005, cuff=0.006, ao=(0.45, 0.55), reach=0.10):
+def loose(w, made, top=None, amount=0.8, ease=0.006, sides=0.6, taper=0.0, held=None, arm=0.005, cuff=0.006, ao=(0.45, 0.55), reach=0.10, wide=None):
     """A fitted garment (wardrobe.Made, as `worn(..., ao=(1, 0))` gives it: its picture without shading) made to hang:
     its trunk falls from the chest (`fall`), its sleeves stand off the arms; then the shading of its folds and
     of what it shades of itself is put in its picture for the shape it now has."""
@@ -112,6 +112,8 @@ def loose(w, made, top=None, amount=0.8, ease=0.006, sides=0.6, taper=0.0, held=
     if top is None:
         top = float(P.pose[armw > 0.5, 1].max()) - 0.11  # (the chest: a hand below the shoulder seam)
     on = 1 - step(0.25, 0.7, armw)
+    if wide is not None:
+        on = on * (np.abs(P.pose[:, 0]) < wide)  # (a cuff's button isn't the trunk's, whatever it is weighted to)
     q = fall(P.pose, on, top, amount, ease, sides, taper, held)
     if arm or cuff:
         q = sleeves(fig, q, P.W, arm, cuff)
