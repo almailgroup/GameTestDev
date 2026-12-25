@@ -744,8 +744,9 @@ int slot = int(aMeta.x + 0.5);
 vTintA = vec4(uTint[slot], 1.0);
 vTintB = vec4(uTint2[slot], 0.0);
 #ifdef USE_SHADE
-// (an eyeball is inside a head: the shade of its lids is drawn, not this. Teeth, in the same piece, keep theirs)
-vTintA.w = ${near ? "slot == 0 && aMime.w > 0.5 ? 1.0 : aShade.x * (1.0 - 0.4 * aShade.z)" : "slot == 0 ? 1.0 : aShade.x"};
+// (an eyeball is inside a head: the shade of its lids is drawn, not this. Teeth, in the same piece, were measured
+// behind shut lips: nearly none of the sky. They take a mouth's shade instead, less of it the wider it opens)
+vTintA.w = ${near ? "slot == 0 ? ( aMime.w > 0.5 ? 1.0 : 0.45 + 0.35 * uFace.y ) : aShade.x * (1.0 - 0.4 * aShade.z)" : "slot == 0 ? 1.0 : aShade.x"};
 // (skin's picture has a soft shade of its own already: half of this one)
 if (slot == 1) vTintA.w = 0.5 + 0.5 * vTintA.w;
 vTintB.w = ${near ? "slot == 1 ? aShade.y : slot == 0 ? aMime.w : aShade.z" : "aShade.z"};
