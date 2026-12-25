@@ -582,8 +582,9 @@ export function grow(kit: PeopleKit, f: Figure, skin: Piece, at: Float32Array, w
       if (!c) return 1;
       const [a, b] = c.over([at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!]);
       if (c !== crops[0]) return ease(-0.003, 0.007, c.one(c.bare, a, b));
+      if (ear(skin.pos, i)) return 0;
       // (over the ears and down the nape the stubble a fade goes over into; on the forehead it stands up from its line, and what's painted there would show under it as a white rim)
-      return 0.85 * mix(1, ease(0.001, 0.012, c.one(c.bare, a, b)), ease(0.02, 0.045, skin.pos[i * 3 + 2]!));
+      return 0.85 * mix(ease(-0.011, -0.004, c.one(c.bare, a, b)), ease(0.001, 0.012, c.one(c.bare, a, b)), ease(0.02, 0.045, skin.pos[i * 3 + 2]!));
     },
   };
 }
