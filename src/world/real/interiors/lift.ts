@@ -135,6 +135,8 @@ export class Lift {
     const k = this.before(p, null);
     if (k >= 0) this.call(k);
   }
+  /** a floor up or down from the one picked (a controller's D-pad) */
+  step(by: 1 | -1): void { if (this.target === null) this.choose(Math.max(0, Math.min(this.floors.length - 1, (this.pick ?? this.at) + by))); }
   choose(k: number): void { this.pick = k; this.wait = 1.4; }
   private call(k: number): void { this.called = k; if (this.target === null && k !== this.at) this.go(k); }
   private go(k: number): void { this.target = k; this.pick = null; }

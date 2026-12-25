@@ -13,6 +13,10 @@
 .cs-panel button:hover, .cs-panel button:focus-visible { background: rgb(255 255 255 / 0.28); }
 .cs-list { display: flex; flex-direction: column; gap: 4px; }
 .cs-list button { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.cs-panel button.at { background: #fff; color: #15171b; }
+.cs-panel.pad .cs-row { display: none; }
+.cs-hint { font-size: 13px; opacity: 0.85; display: flex; gap: 8px; align-items: center; } .cs-hint[hidden] { display: none; }
+.cs-key .pad-icon { vertical-align: middle; }
 .cs-note { margin: 0; color: #ffd9a0; font-size: 13px; }
 .menu-open .carscreen, .menu-open .cs-panel { display: none; }
 /* a phone: no keys to name; and with something playing, held wide, what's under it moves beside the pedals */

@@ -29,7 +29,7 @@ import { ENV } from "../../world/env/shared";
 import { loadNear, modelReady, modelsPending } from "../../world/traffic/modelCars";
 import { inPlay, modelsInPlay, wantModel } from "../../world/traffic/carPool";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Driving } from "./DriverBody";
-import { padIcon } from "../ui/padIcons";
+import { handIcon, handKind } from "../ui/padIcons";
 import { speedText, type SpeedUnit } from "../../engine/core/options";
 import type { Gauged } from "../ui/Speedometer";
 import type { Kept } from "../../engine/core/lens";
@@ -606,6 +606,7 @@ export class Drive {
     // (brought to a stop for them, the menu or the map open or getting out: once it's stopped the brake
     // pedal is reverse, and it would back away by itself for as long as that lasted. The handbrake holds it)
     if (stopping && this.driven.live && Math.abs(this.driven.live.forwardSpeed) < CREEP + 0.3) { this.wish.brake = 0; this.wish.handbrake = true; this.foot.brake = this.foot.lt = 0; }
+    if (!paused && !this.inSeat && !this.board && input.padTapped("RB")) this.chase.zoomNext();
     if (this.inSeat) this.seatCam.turn(ctl.lookX, ctl.lookY); else this.chase.turn(ctl.lookX, ctl.lookY, ctl.zoom);
     // (getting in or out, it's between the two cameras' framing: a zoom is both's)
     if (this.board) this.o.follow.zoomBy(ctl.zoom);
@@ -1843,7 +1844,7 @@ export class Drive {
   // ---- what's shown ----------------------------------------------------------------------------
 
   private showPrompt(c: Car | null, take: Seen | null = null, parked: CarSpot | null = null): void {
-    const device = this.o.input.lastDevice, pad = device === "controller";
+    const device = this.o.input.lastDevice === "controller" ? handKind() : this.o.input.lastDevice, pad = this.o.input.lastDevice === "controller";
     const key = c ? `${c.id}|${device}` : take ? `t${take.uid}|${device}` : parked ? `p${parked.x}|${parked.z}|${device}` : "";
     if (key === this.promptKey) return;
     this.promptKey = key;
@@ -1852,11 +1853,11 @@ export class Drive {
     if (take) {
       // (one of the traffic's: taken from its driver)
       const what = driveSpec(take.kind.name, take.variant).label;
-      this.prompt.innerHTML = pad ? `${padIcon("Y")} take the ${what}` : device === "touch" ? `Tap <b>Get in</b> to take the ${what}` : `Press <kbd>E</kbd> to take the ${what}`;
+      this.prompt.innerHTML = pad ? `${handIcon("Y")} take the ${what}` : device === "touch" ? `Tap <b>Get in</b> to take the ${what}` : `Press <kbd>E</kbd> to take the ${what}`;
       return;
     }
     const what = c ? c.spec.label : driveSpec(parked!.kind, parked!.variant).label;
-    this.prompt.innerHTML = pad ? `${padIcon("Y")} get in the ${what}` : device === "touch" ? `Tap <b>Get in</b> to drive the ${what}` : `Press <kbd>E</kbd> to get in the ${what}`;
+    this.prompt.innerHTML = pad ? `${handIcon("Y")} get in the ${what}` : device === "touch" ? `Tap <b>Get in</b> to drive the ${what}` : `Press <kbd>E</kbd> to get in the ${what}`;
   }
 
   /** the speed as the player reads it: km/h, or mph */
