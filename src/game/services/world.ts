@@ -121,6 +121,11 @@ export interface ServicesWorld {
   /** A small crowd, lights and music about a place (an event, a gathering), or none. */
   gather(key: string, at: Spot | null, o?: { people: number; kind: string }): void;
 
+  /** Something to do at a place, shown with the game's own prompt while the player's within `r` metres of it (null: no more). */
+  prompt(key: string, o: { text: Text; at: () => Spot; r: number; act: () => void } | null): void;
+  /** the next speed camera ahead of the car the player's driving, if there's one within 600 m */
+  cameraAhead(): { limit: number; metres: number; key: string } | null;
+
   /** a sound by its own name, near the player */
   sound(name: "notice" | "ring" | "paid" | "message"): void;
   /** Is this place off the streets (open desert)? */

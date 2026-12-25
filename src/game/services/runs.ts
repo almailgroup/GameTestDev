@@ -58,6 +58,7 @@ export class Run {
   private live = 0;
   private tries = 0;
   private look = 0;
+  private waited = 0;
 
   constructor(readonly order: RunOrder, private readonly world: ServicesWorld, private readonly roads: Roads, private readonly clock: ServiceClock) {
     this.x = order.from.x; this.z = order.from.z;
@@ -65,7 +66,12 @@ export class Run {
     this.aim = { x: to.x, z: to.z };
     this.way = roads.way(order.from, this.aim, clock.hour);
     this.secs = this.way?.secs ?? 60;
-    if (order.most && this.secs > order.most) { this.haste = this.secs / order.most; this.secs = order.most; }
+    this.hurry();
+  }
+
+  private hurry(): void {
+    const secs = this.way?.secs ?? 0, { most } = this.order;
+    if (most && secs > most) { this.haste = secs / most; this.secs = most; }
   }
 
   /** On with it, `dt` real seconds (a few times a second). */
@@ -78,9 +84,13 @@ export class Run {
   private reckon(dt: number, to: Spot): void {
     if (Math.hypot(to.x - this.aim.x, to.z - this.aim.z) > MOVED && (this.look -= dt) <= 0) { this.look = 3; this.route(to); }
     const w = this.way;
+    // (the streets aren't in yet: on its way all the same; if they never come, it's there in the end)
+    if (!w && !this.roads.ready && (this.waited += dt) < 40) { this.secs = Math.max(20, this.secs - dt); if ((this.look -= dt) <= 0) { this.look = 1; this.route(to); if (this.way) this.hurry(); } return; }
     const pace = w ? w.metres / Math.max(1, w.secs) * this.haste : 12;
     const left = w ? w.metres - this.done : 0;
-    const near = Math.hypot(this.x - to.x, this.z - to.z);
+    let near = Math.hypot(this.x - to.x, this.z - to.z);
+    // (no way there that anybody knows of: it's come from somewhere round there, then)
+    if (!w && near > REACH) { const k = REACH * 0.8 / near; this.x = to.x + (this.x - to.x) * k; this.z = to.z + (this.z - to.z) * k; near = REACH * 0.8; }
     this.secs = left / pace;
     // (as near as it can be told without being seen: the real thing, from here)
     if ((near < REACH && left < REACH * 3) || left <= 0) {
