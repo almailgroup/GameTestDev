@@ -1471,6 +1471,8 @@ export class CityLife implements Director {
       this.crowd.go(w, straight ? [[x, z]] : [[d.fx, d.fz], [x, z]], 0.25, 0.8);
       return;
     }
+    // (standing about, and no room beside it: where they are, as long as they'd have stood)
+    if (t.kind === "idle" && !t.for) return;
     if ((t.stuck = (t.stuck ?? 0) + 1) < 4) this.crowd.stay(w, 1.5);
     else if (t.kind === "with") this.leaveParty(w, true);
     else this.think(w);
@@ -1918,7 +1920,7 @@ export class CityLife implements Director {
         { const lead = t.out ? this.leads(w) : null, d = lead && this.doorstep(lead); t.out = undefined; if (d) this.byDoor(w, t, d); else this.crowd.stay(w, 2.5); }
         return;
       case "meet": this.social.arrived(w); return;
-      case "idle": case "inside": if (t.for) this.crowd.stay(w, 1); else this.think(w); return;
+      case "idle": case "inside": if (t.for) this.crowd.stay(w, 1); else if (t.kind === "idle" && now < t.until) this.crowd.stay(w, t.until - now); else this.think(w); return;
       case "serve": this.crowd.stay(w, 20, t.face, t.slot); return;
     }
     if (t.kind === "stroll" && !t.coming) {

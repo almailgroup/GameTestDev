@@ -267,16 +267,16 @@ export const plantStand = (p: Palette): Item => ({ w: 0.95, d: 0.5, h: 1.25, sol
   for (const [y, z, d] of [[0.28, 0.36, 0.26], [0.62, 0.14, 0.26]] as const) { m.box(0, y, z, 0.92, 0.03, d, p.wood, { under: true }); for (const s of [-1, 1]) m.box(s * 0.43, 0, z, 0.03, y, d - 0.04, p.wood, { skip: "t" }); }
   for (let k = 0; k < 5; k++) { const up = k > 2, x = up ? (k - 3.5) * 0.46 : (k - 1) * 0.31, y = up ? 0.65 : 0.31, z = up ? 0.14 : 0.36, h = up ? 0.42 : 0.22 + (k % 2) * 0.1; m.cyl(x, y, z, 0.055, 0.08, 0.13, 9, [CLAY, CERAMIC, p.pillow][k % 3]!, false); m.cyl(x, y + 0.115, z, 0.072, 0.072, 0.004, 8, EARTH); leaves(m, x, y + 0.12, z, h, m.lite ? 5 : 8, k); }
 } });
-/** broad leaves springing from a pot */
-export function leaves(m: Mesher, x: number, y: number, z: number, h: number, n: number, k: number): void {
-  for (let q = 0; q < n; q++) { const a = q * 2.4 + k, c = Math.cos(a), s = Math.sin(a), L = h * (0.5 + 0.35 * (q % 3) / 2), t = h * (0.55 + 0.45 * ((q * 5) % n) / n), wd = h * 0.16, A = [x, y, z], M = [x + c * L * 0.5, y + t * 0.75, z + s * L * 0.5], E = [x + c * L, y + t * 0.85, z + s * L], l = [M[0]! - s * wd, M[1]! + 0.01, M[2]! + c * wd], r = [M[0]! + s * wd, M[1]! + 0.01, M[2]! - c * wd], g = (q + k) % 3 ? LEAF : LEAF2; m.quad(A, r, E, l, g); m.quad(A, l, E, r, g); }
+/** broad leaves springing from a pot (`spread`: how far out, of their own height's worth) */
+export function leaves(m: Mesher, x: number, y: number, z: number, h: number, n: number, k: number, spread = 1): void {
+  for (let q = 0; q < n; q++) { const a = q * 2.4 + k, c = Math.cos(a), s = Math.sin(a), L = spread * h * (0.5 + 0.35 * (q % 3) / 2), t = h * (0.55 + 0.45 * ((q * 5) % n) / n), wd = h * 0.16, A = [x, y, z], M = [x + c * L * 0.5, y + t * 0.75, z + s * L * 0.5], E = [x + c * L, y + t * 0.85, z + s * L], l = [M[0]! - s * wd, M[1]! + 0.01, M[2]! + c * wd], r = [M[0]! + s * wd, M[1]! + 0.01, M[2]! - c * wd], g = (q + k) % 3 ? LEAF : LEAF2; m.quad(A, r, E, l, g); m.quad(A, l, E, r, g); }
 }
 /** a big plant in a basket: broad leaves up a stem, or tall blades; `k`: which */
 export function broad(k: number, h = 1.5): Item {
-  return { w: 0.55, d: 0.55, h, solid: [{ x: 0, z: 0.27, w: 0.34, d: 0.34, h: 0.5 }], draw: m => {
-    m.cyl(0, 0, 0.27, 0.15, 0.19, 0.32, 12, [W("#c9a873"), CERAMIC, P("#3a3c3e", 0.3), CLAY][k % 4]!, false); m.cyl(0, 0.3, 0.27, 0.175, 0.175, 0.005, 10, EARTH);
-    if (k % 3 === 1) { const n = m.lite ? 6 : 11; for (let q = 0; q < n; q++) { const a = q * 2.4, c = Math.cos(a), s = Math.sin(a), r0 = 0.03 + (q % 3) * 0.03, H = (h - 0.32) * (0.55 + 0.45 * ((q * 7) % n) / n), b = [c * r0, 0.3, 0.27 + s * r0], t = [c * (r0 + 0.12), 0.3 + H, 0.27 + s * (r0 + 0.12)], e = [-s * 0.035, 0, c * 0.035], M = [(b[0]! + t[0]!) / 2, 0.3 + H * 0.5, (b[2]! + t[2]!) / 2]; m.quad(b, [M[0]! + e[0]!, M[1]!, M[2]! + e[2]!], t, [M[0]! - e[0]!, M[1]!, M[2]! - e[2]!], q % 2 ? LEAF : LEAF2); m.quad(b, [M[0]! - e[0]!, M[1]!, M[2]! - e[2]!], t, [M[0]! + e[0]!, M[1]!, M[2]! + e[2]!], q % 2 ? LEAF : LEAF2); } }
-    else { m.bar([0, 0.3, 0.27], [0.04, h * 0.75, 0.25], 0.025, P("#6b5138", 0.1)); for (let j = 0; j < 3; j++) leaves(m, 0.02 + j * 0.01, 0.35 + j * (h - 0.75) / 2, 0.265, 0.42 + (j % 2) * 0.06, m.lite ? 4 : 6, j * 2 + k); }
+  return { w: 0.6, d: 0.6, h, solid: [{ x: 0, z: 0.3, w: 0.34, d: 0.34, h: 0.5 }], draw: m => {
+    m.cyl(0, 0, 0.3, 0.15, 0.19, 0.32, 12, [W("#c9a873"), CERAMIC, P("#3a3c3e", 0.3), CLAY][k % 4]!, false); m.cyl(0, 0.3, 0.3, 0.175, 0.175, 0.005, 10, EARTH);
+    if (k % 3 === 1) { const n = m.lite ? 6 : 11; for (let q = 0; q < n; q++) { const a = q * 2.4, c = Math.cos(a), s = Math.sin(a), r0 = 0.03 + (q % 3) * 0.03, H = (h - 0.32) * (0.55 + 0.45 * ((q * 7) % n) / n), b = [c * r0, 0.3, 0.3 + s * r0], t = [c * (r0 + 0.12), 0.3 + H, 0.3 + s * (r0 + 0.12)], e = [-s * 0.035, 0, c * 0.035], M = [(b[0]! + t[0]!) / 2, 0.3 + H * 0.5, (b[2]! + t[2]!) / 2]; m.quad(b, [M[0]! + e[0]!, M[1]!, M[2]! + e[2]!], t, [M[0]! - e[0]!, M[1]!, M[2]! - e[2]!], q % 2 ? LEAF : LEAF2); m.quad(b, [M[0]! - e[0]!, M[1]!, M[2]! - e[2]!], t, [M[0]! + e[0]!, M[1]!, M[2]! + e[2]!], q % 2 ? LEAF : LEAF2); } }
+    else { m.bar([0, 0.3, 0.3], [0.04, h * 0.75, 0.28], 0.025, P("#6b5138", 0.1)); for (let j = 0; j < 3; j++) leaves(m, 0.02 + j * 0.01, 0.35 + j * (h - 0.75) / 2, 0.295, 0.42 + (j % 2) * 0.06, m.lite ? 4 : 6, j * 2 + k, 0.72); }
   } };
 }
 /** weights on a stand, a mat rolled up */

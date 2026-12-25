@@ -420,21 +420,30 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   const hmax = Math.max(st.gh, levels > 1 ? st.sh : 0);
   const house = b.kind === "villa" || b.kind === "diwaniya" || b.kind === "farm";
   if (enter && levels > 1) {
-    if (b.kind === "villa") core = houseCore(ringF, doorAt, hmax, r);
+    if (b.kind === "villa") {
+      core = houseCore(ringF, doorAt, hmax, r);
+      // (no room for them behind this door, where the outline's notched: the door in the nearest bay that has)
+      if (!core && fw.n > 1 && fw.door !== NO_DOOR) for (const i of [...Array(Math.min(fw.n, NO_DOOR)).keys()].sort((p, q) => Math.abs(p - fw.door) - Math.abs(q - fw.door))) {
+        core = houseCore(ringF, bayAt(fw.L, fw.n, fw.spec, i).c - fw.L / 2, hmax, r);
+        if (core) { fw.door = i; if (fw.balcony) high[front]!.door = i; break; }
+      }
+    }
     else if (b.kind === "apartment" || b.kind === "commercial" || b.kind === "tower" || b.kind === "civic" || b.kind === "hospital") {
       shopDepth = shops.length ? Math.min(9, Math.max(4.6, 6 + r() * 2.5)) : 0;
       core = blockCore(ringF, doorAt, hmax, shopDepth || 3.4, shops.length > 0, levels > 2, clash(ringF, [low, high], st.sh));
-      // (a tall block whose stairs don't fit behind the middle of its front, where its outline's notched: behind another of its bays, the nearest that has room; or behind shallower shops)
-      if (!core && levels > 3 && fw.n > 1) {
+      // (a block whose stairs don't fit behind the middle of its front, where its outline's notched: behind another of its bays, the nearest that has room; or behind shallower shops)
+      if (!core && fw.n > 1) {
         const hits = clash(ringF, [low, high], st.sh), bays = [...Array(Math.min(fw.n, NO_DOOR)).keys()].map(i => bayAt(fw.L, fw.n, fw.spec, i).c - fw.L / 2).sort((p, q) => Math.abs(p - doorAt) - Math.abs(q - doorAt));
-        search: for (const fz of shops.length ? [shopDepth, 4.6] : [3.4]) for (const x of bays) { core = blockCore(ringF, x, hmax, fz, shops.length > 0, true, hits); if (core) { if (shops.length) shopDepth = fz; break search; } }
+        search: for (const fz of shops.length ? [shopDepth, 4.6] : [3.4]) for (const x of bays) { core = blockCore(ringF, x, hmax, fz, shops.length > 0, levels > 2, hits); if (core) { if (shops.length) shopDepth = fz; break search; } }
       }
       // (the street door opens on the hall before the stairs: in a narrow building, where they're to one side, it goes there too)
       if (core && !shops.length && fw.n) {
         const c = core, dw = DOORS[fw.doorKind].w / 2, in0 = (i: number) => { const x = bayAt(fw.L, fw.n, fw.spec, i).c - fw.L / 2; return Math.min(x - dw - c.x0, c.x1 - x - dw); };
         if (fw.door === NO_DOOR || in0(fw.door) < 0.25) { let at = -1; for (let i = 0; i < Math.min(fw.n, NO_DOOR); i++) if (at < 0 || in0(i) > in0(at)) at = i; if (at >= 0 && (fw.door === NO_DOOR || in0(at) > in0(fw.door))) fw.door = at; }
         // (the stairs only fit off to one side of every door there could be: no way up from the street)
-        if (in0(fw.door) < 0) core = null;
+        // (a wide lobby's doors that don't fit before them: a plain one)
+        if (in0(fw.door) < 0 && in0(fw.door) + dw - DOORS.side.w / 2 >= 0) fw.doorKind = "side";
+        else if (in0(fw.door) < 0) core = null;
       }
       if (core && shops.length) {
         // (between shops the way up is the bay before the stairs, wherever they've had to go: its lobby opens on the corridor across; none that does, or it's all one shop: no way up)

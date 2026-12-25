@@ -626,7 +626,7 @@ function drawBalconies(c: Ctx, p: Plan): void {
     const cut = as === 1 ? Math.min(0.5, D * 0.4, (b.u1 - b.u0) * 0.25) : 0;
     if (as === 3) {
       // (a box of turned wood out from the wall, as the old houses' upper windows had: boards to the waist, a screen over them, a roof of its own)
-      const t = Math.min(y + 2.5, p.top + p.para), wood = paint(p.look.accent, { layer: Layer.Planks }), lattice = paint(p.look.accent, { layer: Layer.Screen });
+      const t = Math.min(y + 2.5, p.top + p.para), wood = paint(p.look.accent, { layer: Layer.Planks }), lattice = paint("#a98560", { layer: Layer.Screen });
       for (const [P, Q] of [[A, B], [B, C], [C, E]] as const) { g.wall(P[0], P[1], Q[0], Q[1], y0, y0, h, h, wood); g.wall(P[0], P[1], Q[0], Q[1], h, h, t, t, lattice); }
       wallBox(g, w, b.u0 - 0.08, b.u1 + 0.08, 0, D + 0.08, t, t + 0.12, slab);
     } else if (cut) {
