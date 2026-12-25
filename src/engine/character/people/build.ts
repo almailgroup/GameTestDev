@@ -438,7 +438,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     at += h.n;
   };
   // what's worn on a strap, and what that lies on (an arm goes in and out of the way)
-  const straps: { at: number; n: number; left: ArrayLike<number> }[] = [], on: number[] = [], veil: number[] = [];
+  const straps: { at: number; n: number; left: ArrayLike<number>; under?: Uint8Array }[] = [], on: number[] = [], veil: number[] = [];
   const arms = new Set(kit.header.bones.map((b, i) => (/^(upperarm|lowerarm|hand)/.test(b) ? i : -1)));
   const onArm = (i: number) => { let w = 0; for (let c = 0; c < 4; c++) if (arms.has(bone[i * 4 + c]!)) w += wgt[i * 4 + c]!; return w > 150; };
   pieces.forEach((p, k) => {
@@ -516,8 +516,19 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   if (pieces.length < 3) comb();
   for (const w of straps) {
     // (what of a strap goes under a scarf isn't drawn: sunk under it, it came out through its folds)
-    const under = seat(pos, w.at, w.n, w.left, on, veil);
-    for (let t = 0; t < w.left.length; t += 3) if (!(under[w.left[t]!] && under[w.left[t + 1]!] && under[w.left[t + 2]!])) index.push(w.at + w.left[t]!, w.at + w.left[t + 1]!, w.at + w.left[t + 2]!);
+    const under = (w.under = seat(pos, w.at, w.n, w.left, on, veil));
+    for (let t = 0; t < w.left.length; t += 3) if (!(under[w.left[t]!] === 1 && under[w.left[t + 1]!] === 1 && under[w.left[t + 2]!] === 1)) index.push(w.at + w.left[t]!, w.at + w.left[t + 1]!, w.at + w.left[t + 2]!);
+  }
+  // (a strap goes where the cloth under it goes: by the shoulder's bones of its own it sank into the chest once the arm hung down)
+  if (straps.length) {
+    const cloth = [...new Set(on)];
+    for (const w of straps) for (let i = 0; i < w.n; i++) {
+      if (w.under![i] !== 2) continue;
+      const p = (w.at + i) * 3;
+      let best = Infinity, by = 0;
+      for (const c of cloth) { const d = (pos[c * 3]! - pos[p]!) ** 2 + (pos[c * 3 + 1]! - pos[p + 1]!) ** 2 + (pos[c * 3 + 2]! - pos[p + 2]!) ** 2; if (d < best) { best = d; by = c; } }
+      for (let c = 0; c < 4; c++) { bone[(w.at + i) * 4 + c] = bone[by * 4 + c]!; wgt[(w.at + i) * 4 + c] = wgt[by * 4 + c]!; }
+    }
   }
   const g = new THREE.BufferGeometry();
   const streams: [string, Stream, number, boolean][] = [["position", pos, 3, false], ["normal", nrm, 4, true], ["uv", uv, 2, true], ["skinIndex", bone, 4, false], ["skinWeight", wgt, 4, true], ["aMeta", meta, 4, false], ["aShade", shade, 4, true]];

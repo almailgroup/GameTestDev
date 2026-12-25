@@ -53,8 +53,8 @@ const HIJABS: Weighted<readonly string[]> = [[1, ["hijab_a", "underscarf"]], [WR
 /** with an abaya: the shayla first */
 const SHAYLAS: Weighted<readonly string[]> = [[1.4, ["shayla|hijab_a", "underscarf"]], [1, ["hijab_a", "underscarf"]], [WRAPPED, ["hijab_b"]], [0.8, ["hijab_c|hijab_b"]]];
 const BUNS: Weighted<readonly string[]> = [[3, ["hair_bun"]], [2, ["hair_pony"]], [1, ["hair_braid"]]];
-const LONG: Weighted<readonly string[]> = [[2.4, ["hair_pony"]], [2, ["hair_long"]], [3, ["hair_wave"]], [1.4, ["hair_braid"]], [1.6, ["hair_bob"]], [1.2, ["hair_bun"]], [0.7, ["hair_pixie|hair_bob"]], [0.4, ["hair_cloud|hair_wave"]]];
-const PLAITS: Weighted<readonly string[]> = [[2, ["hair_pony"]], [1, ["hair_long"]], [2.4, ["hair_braid"]], [1.4, ["hair_bun"]]];
+const LONG: Weighted<readonly string[]> = [[1.6, ["hair_pony"]], [2.8, ["hair_long"]], [3.4, ["hair_wave"]], [1, ["hair_braid"]], [2.2, ["hair_bob"]], [0.8, ["hair_bun"]], [0.4, ["hair_pixie|hair_bob"]], [0.4, ["hair_cloud|hair_wave"]]];
+const PLAITS: Weighted<readonly string[]> = [[1.5, ["hair_pony"]], [2, ["hair_long"]], [2.2, ["hair_braid"]], [1.2, ["hair_bun"]], [1, ["hair_wave"]]];
 /** a ghutra is laid on four ways: its ends forward over the chest, back behind the shoulders, one thrown across, or pressed to a peak */
 const DRAPES: Weighted<readonly string[]> = [[4.5, ["ghutra"]], [2.5, ["ghutra_back|ghutra"]], [1.5, ["ghutra_over|ghutra"]], [1.5, ["ghutra_peak|ghutra"]]];
 /** the agal level, pushed back off the forehead, or tilted */

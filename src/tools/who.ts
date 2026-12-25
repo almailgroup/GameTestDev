@@ -16,7 +16,7 @@ import type { BodyParams, Sex } from "../engine/character/params";
  *   &unlike=1                          nobody beside somebody who looks like them, as the crowd has it
  *   ?me=dishdasha                      the player, in each thing they can wear (or the one named)
  *   &sheet=6                           portraits, six in a row (&dist=0.7); else a line-up (&dist=10, &look=1)
- *   &lod=0|1|2  &tags=0  &az=  &el=  &ways=ears:-0.5,round:-0.3 (to try a face)
+ *   &lod=0|1|2  &tags=0  &px=2 (pixels to a pixel)  &az=  &el=  &ways=ears:-0.5,round:-0.3 (to try a face)
  *
  * window.shown: true once drawn; window.who: what each of them is, in words.
  */
@@ -24,6 +24,7 @@ const q = new URLSearchParams(location.search);
 const num = (k: string, d: number) => Number(q.get(k) ?? d);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(num("px", 1));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -128,7 +129,8 @@ function draw(): void {
   triangles = renderer.info.render.triangles;
 }
 // (drawn until everyone has the level of detail they want: one person's is made at a time)
-for (let i = 0; i < 4 + people.length * 2; i++) { if (i < 2 || i % 6 === 0 || i > 2 + people.length * 2) draw(); else for (const c of people) c.update(0); await new Promise(r => setTimeout(r, 14)); }
+const there = () => lod !== null || people.every(c => c.settled);
+for (let i = 0, t = performance.now(); i < 4 + people.length * 2 || (!there() && performance.now() - t < 30000); i++) { if (i < 2 || i % 6 === 0 || i > 2 + people.length * 2) draw(); else for (const c of people) c.update(0); await new Promise(r => setTimeout(r, 14)); }
 document.getElementById("info")!.textContent = `${people.length} people, ${calls} draws, ${Math.round(triangles / 1000)}k triangles (shadows included)`;
 if (q.get("tags") !== "0") people.forEach((c, i) => {
   const t = document.createElement("div");

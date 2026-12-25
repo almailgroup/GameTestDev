@@ -62,7 +62,7 @@ function offOf(pos: Float32Array, on: ArrayLike<number>, out: number[]): (x: num
 
 /**
  * `pos`: everybody's points; the piece's own are `n` from `at`, joined by `tris` (by its own numbers). `on`: the triangles
- * (three numbers each, by `pos`) that it can lie on. `over`: a scarf's, that hangs over it. Gives which of its points are under that.
+ * (three numbers each, by `pos`) that it can lie on. `over`: a scarf's, that hangs over it. Gives which of its points are under that (1), and which lie on the cloth (2).
  */
 export function seat(pos: Float32Array, at: number, n: number, tris: ArrayLike<number>, on: ArrayLike<number>, over: ArrayLike<number> = []): Uint8Array {
   const out = [0, 0, 0], off = offOf(pos, on, out), veil = over.length ? offOf(pos, over, [0, 0, 0]) : null;
@@ -176,5 +176,7 @@ export function seat(pos: Float32Array, at: number, n: number, tris: ArrayLike<n
     const i = tris[t + a]!, j = tris[t + b]!;
     if (free.has(i) && free.has(j) && (P(i, 0) - P(j, 0)) ** 2 + (P(i, 1) - P(j, 1)) ** 2 + (P(i, 2) - P(j, 2)) ** 2 > 0.0004) for (const k of [0.35, 0.65]) clear(P(i, 0) * (1 - k) + P(j, 0) * k, P(i, 1) * (1 - k) + P(j, 1) * k, P(i, 2) * (1 - k) + P(j, 2) * k, [i, j]);
   }
+  // (2: it lies on the cloth, and goes with it)
+  for (const i of free) if (rests[i]) under[i] = 2;
   return under;
 }

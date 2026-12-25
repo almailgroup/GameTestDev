@@ -264,9 +264,10 @@ export const SCALPS: Record<string, Style> = {
   hair_sides: cutOf({ front: 0.007, crown: 0.006, back: 0.008, low: 0.003, high: 0.0085, way: () => [0, -0.2, -1], top: 0.02, side: 0.016 }, { nap: 0.0035 }),
   hair_bald: bald(),
   hair_tight: nap(0.0055), hair_curls: curly(1, 0.0042), hair_afro: cloud(0.034),
-  hair_pixie: cutOf({ front: 0.020, crown: 0.022, back: 0.015, low: 0.007, high: 0.014, way: p => [-0.9, -0.25, mix(-0.5, 0.7, ease(0.0, 0.05, p.z))], top: 0.055, side: 0.030 }, { shine: () => 0.95, loose: 0.24, over: p => mix(0.008, 0.024, front(p)), taper: p => [mix(0.4, 0.5, front(p)), 0.014], nap: 0, rim: () => [0.35, 0.008] }),
+  hair_pixie: down(0.012, cutOf({ front: 0.020, crown: 0.022, back: 0.015, low: 0.007, high: 0.014, way: p => [-0.9, -0.25, mix(-0.5, 0.7, ease(0.0, 0.05, p.z))], top: 0.055, side: 0.030 }, { shine: () => 0.95, loose: 0.24, over: p => mix(0.008, 0.008, front(p)), taper: p => [mix(0.4, 0.5, front(p)), 0.014], nap: 0, rim: () => [0.35, 0.008] })),
   hair_cloud: cloud(0.050),
-  hair_pony: drawn([...TIES.pony], 0.0085), hair_braid: drawn([...TIES.braid], 0.0085), hair_bun: drawn([...TIES.bun], 0.0090),
+  // (a woman's hairline lies lower than his, and round: over his own she had a man's brow)
+  hair_pony: down(0.007, drawn([...TIES.pony], 0.0105)), hair_braid: down(0.007, drawn([...TIES.braid], 0.0105)), hair_bun: down(0.007, drawn([...TIES.bun], 0.0105)),
   hair_long: parted(0.0, 0.0115), hair_wave: parted(0.022, 0.0140, { curl: 0.0028, loose: 0.2 }), hair_bob: parted(0.018, 0.0140),
 };
 export const BEARDS: Record<string, Style> = {
