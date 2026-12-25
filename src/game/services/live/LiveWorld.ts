@@ -351,7 +351,7 @@ export class LiveWorld implements ServicesWorld {
       case 0: this.hired.update(); break;
       case 1:
         for (let i = this.hands.length - 1; i >= 0; i--) { this.hands[i]!.tick(every); if (this.hands[i]!.over) this.hands.splice(i, 1); }
-        for (const p of this.people.values()) if (!p.e?.here && Math.hypot(p.at.x - you.x, p.at.z - you.z) < 120) p.e = this.extras.come(p.at, p.at.yaw, { as: "homes" });
+        for (const p of this.people.values()) if (!p.e?.here && Math.hypot(p.at.x - you.x, p.at.z - you.z) < 120) p.e = this.extras.come(p.at, p.at.yaw, { as: "corniche" });
         break;
       case 2: this.gathering.tick(every); this.radio.tick(dt <= 0); this.band.tick(dt <= 0); break;
       default:
