@@ -1,6 +1,6 @@
 import { STUFF, type StuffId } from "../../../../game/services/stuff";
 import { both, button, card, cell, col, dinars, empty, flag, gap, group, icon, note, row, spot, steps, text, type App, type IconName, type Node, type Page, type PageDef } from "../../kit/index";
-import { did, done, fact, farText, heading, line2, serviceApp, type Services } from "../shared/going";
+import { did, away, done, fact, farText, heading, line2, serviceApp, type Services } from "../shared/going";
 import { distanceText, type Text } from "../../../../game/services/text";
 
 type Job = ReturnType<Services["jobs"]["board"]>[number];
@@ -29,7 +29,7 @@ export default serviceApp((app: App, s: Services) => {
   const jobsTab = (page: Page): Node => {
     const c = jobs.current;
     if (c) return col({ gap: 12 },
-      card({ gap: 12 }, row({ gap: 13 }, spot(JOB[c.row.kind], "accent"), col({ grow: 1, gap: 1 }, text(c.row.name, { size: 20, weight: 700, lines: 1 }), note(farText(s, c.next)))),
+      card({ gap: 12 }, row({ gap: 13 }, spot(JOB[c.row.kind], "accent"), col({ grow: 1, gap: 1 }, text(c.row.name, { size: 20, weight: 700, lines: 1 }), note(away(s, c.next)))),
         steps([both(`At ${c.row.from.en}`, `في ${c.row.from.ar}`), both(`At ${c.row.to.en}`, `في ${c.row.to.ar}`)], c.step), text(c.doing, { weight: 650 }), fact(both("Pays", "الأجر"), dinars(c.row.fils))),
       group(cell(both("Drop this job", "اترك المهمة"), { lead: "close", key: "drop", on: () => page.ask({ title: both("Drop this job?", "تترك المهمة؟"), note: both("You owe nothing. It just won't pay", "لا شيء عليك، لكن بلا أجر"), yes: both("Drop it", "اتركها"), bad: true, on: () => { jobs.drop(); page.refresh(); } }) })));
     const l = jobs.board();
@@ -62,7 +62,7 @@ export default serviceApp((app: App, s: Services) => {
     const l = camp.swaps(), mine = stuff.list().filter(x => FINDS.includes(x.id));
     return col({ gap: 12 },
       ...(l.length ? l.map((o, i) => card({ gap: 10 },
-        row({ gap: 8 }, col({ grow: 1, gap: 0 }, note(both("They want", "يريدون")), text(STUFF[o.want], { weight: 700, lines: 2 })), icon("swap", "soft", 24), col({ grow: 1, align: "end", gap: 0 }, note(both("You get", "لك")), text(o.give ? (o.fils ? both(`${STUFF[o.give].en} and ${dinars(o.fils)}`, `${STUFF[o.give].ar} و${dinars(o.fils)}`) : STUFF[o.give]) : dinars(o.fils), { weight: 700, lines: 4, side: "end" }))),
+        row({ gap: 8 }, col({ grow: 1, gap: 0 }, note(both("They want", "يريدون")), text(STUFF[o.want], { weight: 700, lines: 2 })), icon("swap", "soft", 24), col({ grow: 1, align: "end", gap: 0 }, note(both("You get", "لك")), o.give && text(STUFF[o.give], { weight: 700, lines: 3, side: "end" }), o.fils > 0 && text(o.give ? both(`and ${dinars(o.fils)}`, `و ${dinars(o.fils)}`) : dinars(o.fils), { weight: 700, lines: 1, side: "end" }))),
         o.can ? button(both("Swap", "بدّل"), () => page.ask({ title: both(`Give ${STUFF[o.want].en}?`, `تعطيهم ${STUFF[o.want].ar}؟`), yes: both("Swap", "بدّل"), on: () => { did(page, camp.swap(o.id)); page.refresh(); } }), { key: `swap-${i}`, first: o === l.find(x => x.can) }) : text(both("You don't have one", "ليس لديك"), { size: "note", ink: "soft" }))) : [empty("swap", both("No swaps left today", "انتهت مبادلات اليوم"))]),
       heading(both("Yours to swap", "ما لديك")),
       mine.length ? group(...mine.map(x => cell(x.name, { lead: "star", end: x.n > 1 ? `×${x.n}` : undefined }))) : note(both("Nothing yet. Some jobs come with a find", "لا شيء بعد. بعض المهام معها هدية"), { pad: [6, 0] }), gap(2));

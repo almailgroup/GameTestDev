@@ -23,10 +23,11 @@ export default serviceApp((app: App, s: Services) => {
       return col({ grow: 1, bg: 0x0a0c0eff, pad: [50, 16, 62, 16] },
         col({ grow: 1, r: 26, bg: LOOK[k][0], bg2: LOOK[k][1], pad: 22, gap: 12, clip: true },
           row({ gap: 10 }, col({ grow: 1, gap: 2 }, text(both("Dirwaza", "دروازة"), { size: "note", weight: 600, ink: QUIET }), text(c.title, { size: 24, weight: 700, ink: WHITE, lines: 2 })), gate(54)),
-          row({ gap: 16 }, k === "car" ? spot("car", WHITE, 84, 0xffffff2e) : portrait(84), col({ grow: 1, gap: 3 }, text(c.name, { size: 20, weight: 700, ink: WHITE, lines: 2 }), text(c.number, { size: "note", weight: 600, ink: WHITE, lines: 1 }))),
+          row({ gap: 16 }, k === "car" ? spot("car", WHITE, 72, 0xffffff2e) : portrait(72), col({ grow: 1, gap: 3 }, text(c.name, { size: 20, weight: 700, ink: WHITE, lines: 2 }), text(c.number, { size: "note", weight: 600, ink: WHITE, lines: 1 }))),
           col({ gap: 7 }, ...c.lines.map(l => row({ spread: "between", gap: 12 }, text(l.label, { size: "note", ink: QUIET, lines: 1 }), text(l.value, { size: "note", weight: 700, ink: WHITE, lines: 1 })))),
-          spring(), col({ align: "center" }, code(c.id + c.number, 150)), spring(),
-          text(both("For the game only", "للعبة فقط"), { size: 16, ink: QUIET, side: "center" })),
+          spring(), col({ align: "center" }, code(c.id + c.number, 118)), spring(),
+          // (the first says so in its own lines)
+          c.id !== "civil" && text(both("For the game only", "للعبة فقط"), { size: 16, ink: QUIET, side: "center" })),
         gap(12), row({ spread: "center" }, iconButton("close", both("Close", "إغلاق"), () => page.pop(), { w: 54, bg: 0xffffff2e, ink: WHITE, key: "back" })));
     },
   });

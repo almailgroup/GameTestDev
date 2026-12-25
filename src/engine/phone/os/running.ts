@@ -25,7 +25,7 @@ export class AppPage extends View implements Page {
     this.hints = also ? withExtra(also.label) : null;
     return col({ bg: "page", h: H },
       gap(TOP),
-      t !== undefined && row({ pad: [deep ? 4 : 10, deep ? 8 : 20, 8, 20], gap: 2 },
+      t !== undefined && row({ pad: [deep ? 4 : 10, deep ? 8 : 20, 8, 20], gap: deep ? 8 : 2 },
         deep && iconButton("back", both("Back", "رجوع"), () => this.app.shell.back(), { w: 44, icon: 26, ink: "accent", key: "back" }),
         text(t, { size: deep ? 24 : "title", weight: 700, grow: 1, lines: 1 })),
       ts && col({ pad: [2, 16, 8, 16] }, tabs(ts.names, ts.at, ts.go)),

@@ -62,9 +62,9 @@ describe("the papers", () => {
   it("the ID is the whole screen in two presses, and B closes it; a fine to pay leads to the fines", async () => {
     const h = new Live(); car(h); flash(h); await h.open("gov");
     expect(h.says("One fine to pay")).toBe(true);
-    await h.pad({ press: true }, 0.8); expect(h.says("Civil ID")).toBe(true); expect(h.says("For the game only")).toBe(true); expect(h.says(h.s.gov.civil)).toBe(true);
+    await h.pad({ press: true }, 0.8); expect(h.says("Civil ID")).toBe(true); expect(h.said().some(w => /game/.test(w))).toBe(true); expect(h.says(h.s.gov.civil)).toBe(true);
     await h.back(); expect(h.said()[0]).toBe("Dirwaza");
-    await h.reach("Driving licence"); await h.back(); await h.reach("Vehicle papers"); expect(h.says("Good for")).toBe(true); await h.back();
+    await h.reach("Driving licence"); expect(h.says("For the game only")).toBe(true); await h.back(); await h.reach("Vehicle papers"); expect(h.says("Good for")).toBe(true); await h.back();
     await h.reach("One fine to pay"); expect(h.ui.front).toBe("fines");
   });
   it("in Arabic, by touch", async () => {

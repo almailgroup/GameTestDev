@@ -125,7 +125,7 @@ export class Fines extends Service {
   renew(car: string): Text | null {
     const c = this.cars.car(car);
     if (!c || c.until) return T("It isn't yours", "مو سيارتك");
-    if (this.saved.tickets.some(t => !t.paid)) return T("Pay the fines first", "ادفع المخالفات أول");
+    if (this.saved.tickets.some(t => !t.paid)) return T("Pay the fines first", "ادفع المخالفات أولاً");
     if (c.registered - this.s.clock.now > YEAR * DAY * 0.5) return T("It's good for a long while yet", "بعده الدفتر صالح");
     const no = this.s.money.pay(this.s.money.ref("reg"), T("Registration renewed", "تجديد الدفتر"), RENEWAL);
     if (no) return no;

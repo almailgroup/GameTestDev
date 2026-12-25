@@ -3,7 +3,7 @@ import { DAY } from "./clock";
 import type { Fines } from "./fines";
 import { num, obj } from "./save";
 import { luckOf, Service, type Shared } from "./service";
-import { join, T, type Text } from "./text";
+import { daysText, join, T, type Text } from "./text";
 
 /**
  * Your papers: an ID card, a driving licence, each car's papers, and what's waiting to be done.
@@ -28,7 +28,7 @@ export class Gov extends Service {
   private get you(): Text { return T("Resident of Nation 965", "من أهل نيشن ٩٦٥"); }
 
   cards(): Card[] {
-    const until = (days: number): Text => (days > 0 ? T(`${days} days`, `${days} يوم`) : T("Run out", "منتهي"));
+    const until = (days: number): Text => (days > 0 ? daysText(days) : T("Run out", "منتهي"));
     const out: Card[] = [
       { id: "civil", title: T("Civil ID", "البطاقة المدنية"), name: this.you, number: this.civil, lines: [{ label: T("Lives in", "السكن"), value: T("Salmiya", "السالمية") }, { label: T("Blood group", "فصيلة الدم"), value: T("O+", "O+") }, { label: T("Card", "البطاقة"), value: T("A game's card, not a real one", "بطاقة لعبة، مو حقيقية") }] },
       { id: "licence", title: T("Driving licence", "رخصة القيادة"), name: this.you, number: `X${this.digits(6, "l")}`, lines: [{ label: T("For", "النوع"), value: T("Private cars", "خصوصي") }, { label: T("Unpaid fines", "مخالفات غير مدفوعة"), value: T(String(this.fines.tickets().filter(t => !t.paid).length), String(this.fines.tickets().filter(t => !t.paid).length)) }] },

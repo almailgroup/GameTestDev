@@ -47,6 +47,9 @@ export function done(app: App, page: Page, name: Words): void {
 /** How far off a place is, by the streets. */
 export const farText = (s: Services, at: { x: number; z: number }): Words => distanceText(s.roads.far(s.world.you(), at, s.clock.hour).metres);
 
+/** "12 km away" */
+export function away(s: Services, at: { x: number; z: number }): Words { const f = farText(s, at); return typeof f === "string" ? f : both(`${f.en} away`, `يبعد ${f.ar}`); }
+
 /** When a thing was, or will be: "3:05 pm" today, else its day (`now`, `at`: the services' game minutes) */
 export function when(at: number, now: number): Words {
   const d = Math.floor(at / DAY) - Math.floor(now / DAY);

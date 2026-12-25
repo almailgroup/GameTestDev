@@ -17,7 +17,7 @@ export interface Contact { id: string; name: Text; line: Text; service: boolean 
 interface Choice { say: Text; answer: Text; act: () => Text | null | void }
 
 export const SERVICES: readonly Contact[] = [
-  { id: "112", name: T("112 Emergency", "١١٢ الطوارئ"), line: T("Ambulance and patrol", "إسعاف ودورية"), service: true },
+  { id: "112", name: T("112 Emergency", "112 الطوارئ"), line: T("Ambulance and patrol", "إسعاف ودورية"), service: true },
   { id: "taxi", name: T("Yammak taxis", "تاكسي يمّك"), line: T("A taxi to where you are", "تاكسي لمكانك"), service: true },
   { id: "winch", name: T("Shilni recovery", "ونش شيلني"), line: T("For a car that's stuck", "للسيارة الغارزة"), service: true },
 ];
@@ -70,7 +70,7 @@ export class Calls extends Service {
     this.state = "talking"; this.secs = 0;
     const bye: Choice = { say: T("Just saying hello", "بس حبيت أسلم"), answer: T("You've made my day. Take care!", "يومي صار أحلى. دير بالك على نفسك!"), act: () => undefined };
     if (id === "112") {
-      this.says = T("112, what's happened?", "الطوارئ ١١٢، شنو صار؟");
+      this.says = T("112, what's happened?", "الطوارئ 112، شنو صار؟");
       this.choices = [
         { say: T("Someone's hurt", "في إصابة"), answer: T("An ambulance is on its way. Stay where you are", "الإسعاف بالطريج. خلك مكانك"), act: () => this.send("medic") },
         { say: T("There's been a crash", "صار حادث"), answer: T("A patrol's on its way. Stand clear of the road", "الدورية بالطريج. ابتعد عن الشارع"), act: () => this.send("patrol") },
