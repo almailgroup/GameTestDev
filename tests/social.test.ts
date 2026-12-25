@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Manners } from "../src/engine/animation/Manners";
@@ -41,6 +42,11 @@ describe("a street of people", () => {
     for (let i = 0; i < 8 * 30; i++) crowd.update(1 / 30, cam);
     expect(all.some(w => w.phone !== undefined || w.did !== undefined)).toBe(true);
     expect([...keys()]).toEqual([first]);
+    // (and every field there is, there from the start: one added to the type and not to `walkerFor`, that comes along
+    // later, has whoever has it laid out unlike the rest)
+    const src = readFileSync("src/playground/crowd/Crowd.ts", "utf8"), from = src.indexOf("export interface Walker {"), fields = [...src.slice(from, src.indexOf("\n}", from)).matchAll(/^ {2}(\w+)\??:/gm)].map(m => m[1]!);
+    expect(fields.length).toBeGreaterThan(90);
+    expect(new Set(first.split(","))).toEqual(new Set(fields));
   }, 120_000);
 
   it("has nobody who walks as somebody else there does, and paces from a dawdle to a march", async () => {

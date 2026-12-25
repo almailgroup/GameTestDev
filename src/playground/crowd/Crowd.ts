@@ -65,6 +65,9 @@ const IDLE_BREAKS = [
 /** where they wander, unless told otherwise (`Crowd.zone`) */
 const ZONE = { x0: -22, x1: 22, z0: 3, z1: 26 };
 
+/** all of it named, whether or not there's anything in it yet: a field added to `Walker` and left out of `walkerFor` doesn't compile */
+type Whole<T> = { [K in keyof Required<T>]: T[K] };
+
 export interface Walker {
   c: Character;
   seed: number;
@@ -693,7 +696,7 @@ export class Crowd {
   private easeAt = 0;
 
   /** Someone new: `c`, made from seed `s` (who they are drawn from `pr`). */
-  private walkerFor(c: Character, s: number, pr: () => number, walking = false, age?: number): Walker {
+  private walkerFor(c: Character, s: number, pr: () => number, walking = false, age?: number): Whole<Walker> {
     const who = this.who(c, s, walking, age);
     return {
       c, seed: s, mode: "walk",
