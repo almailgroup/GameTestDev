@@ -40,7 +40,9 @@ Who made what, with links and licences (all **CC0** or **CC BY**), is in
   MPFB extension, and the MakeHuman Community's asset packs. MakeHuman's asset licence is CC0; the
   single pieces from the CC BY packs are credited one by one. (The Debian/Ubuntu package of the same
   data is marked AGPL, so it isn't used.)
-- **All hair and beards** are grown here (`hair.py`): short hair is its own hairs drawn on layers one over another,
+- **All hair and beards** are grown here. A side parting and the full and trimmed beards are grown in the game itself, lock by
+  lock on each man's own head, from a page of numbers (`src/engine/character/people/cuts.ts`, `groom.ts`): nothing of them is
+  downloaded. The others come from `hair.py`: short hair is its own hairs drawn on layers one over another,
   long hair one surface laid over the head and shoulders with locks on it. What each is made of must say CC0 or CC BY
   in every file that says anything (`mh.licence`), or the build stops.
 - **The two hijabs** are Sketchfab models under CC BY 4.0, by lam_m_zack and witmerad.
