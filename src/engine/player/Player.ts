@@ -291,6 +291,8 @@ export class Player {
   private turnRate = 0;
   /** leaning into a turn at a run or sprint: -1 (right) … 1 (left), eased */
   private lean = 0;
+  /** 0 … 1 how much of that is laid on as a sprinter does (the rest as a runner) */
+  private sprintLean = 0;
   private poseLayer: PoseLayer | null = null;
   /** where they look, how they breathe, what their hands do standing about */
   private bearing: Bearing | null = null;
@@ -1432,12 +1434,13 @@ export class Player {
       const want = moving ? THREE.MathUtils.clamp((v * this.turnRate) / (0.55 * this.world.gravity), -1, 1) : 0;
       this.lean += (want - this.lean) * (1 - Math.exp(-dt / 0.15));
       const pl = (this.poseLayer ??= new PoseLayer(c));
-      const sprinting = /Sprint/.test(this.matcher?.clipName ?? "");
-      const [base, left, right] = sprinting
-        ? ["M_Neutral_Sprint_Pose_Lean_base", "M_Neutral_Sprint_Pose_Lean_L_hold", "M_Neutral_Sprint_Pose_Lean_R_hold"]
-        : ["M_Neutral_Run_Lean_Pose_Base", "M_Neutral_Run_Lean_Pose_Left", "M_Neutral_Run_Lean_Pose_Right"];
-      if (this.lean > 0) pl.lay(base, left, this.lean);
-      else pl.lay(base, right, -this.lean);
+      // (the run's poses, or the sprint's, are quite unlike: from the one to the other over a moment. Changed over
+      // with the clip, that goes back and forth in a turn, head and hands went 20 cm between one frame and the next)
+      const to = /Sprint/.test(this.matcher?.clipName ?? "") ? 1 : 0;
+      this.sprintLean = Math.abs(this.lean) < 0.01 ? to : this.sprintLean + (to - this.sprintLean) * (1 - Math.exp(-dt / 0.12));
+      const flat = this.sprintLean, left = this.lean > 0, much = Math.abs(this.lean);
+      if (flat < 0.995) pl.lay("M_Neutral_Run_Lean_Pose_Base", left ? "M_Neutral_Run_Lean_Pose_Left" : "M_Neutral_Run_Lean_Pose_Right", much * (1 - flat));
+      if (flat > 0.005) pl.lay("M_Neutral_Sprint_Pose_Lean_base", left ? "M_Neutral_Sprint_Pose_Lean_L_hold" : "M_Neutral_Sprint_Pose_Lean_R_hold", much * flat);
     }
     // and their own bearing over all that: looking where you look
     {
