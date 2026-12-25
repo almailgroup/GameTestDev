@@ -355,7 +355,7 @@ describe("the second wave", () => {
   const covers = kit.header.covers ?? {};
   /** the share of a piece's points, of those `where` picks, that `over` hides */
   const hidden = (under: string, over: string, where: (p: V) => boolean) => {
-    const p = kit.piece(under), bit = covers[over]!, word = bit < 31 ? p.cover! : p.cover2!, mask = 1 << (bit < 31 ? bit : bit - 31);
+    const p = kit.piece(under), bit = covers[over]!, word = bit < 31 ? p.cover! : (p as { cover2?: typeof p.cover }).cover2!, mask = 1 << (bit < 31 ? bit : bit - 31);
     const of = points(under).map((q, i) => [q, i] as const).filter(([q]) => where(q));
     return of.filter(([, i]) => word[i]! & mask).length / of.length;
   };
