@@ -37,14 +37,14 @@ export class Extra {
 }
 
 export class Extras {
-  constructor(private readonly crowd: Crowd) {}
+  constructor(private readonly crowd: Crowd, private readonly floorAt: (x: number, z: number) => number) {}
 
   /** Somebody to stand at a place (null: everybody's out already; ask again). `men`: only a man will do. */
-  come(at: Spot, face: number, o: { carry?: "bag" | null; men?: boolean; y?: number } = {}): Extra | null {
+  come(at: Spot, face: number, o: { carry?: "bag" | null; men?: boolean } = {}): Extra | null {
     const { crowd } = this;
     const w = crowd.people.find(p => p.away && !p.task && p.mode !== "held" && p.mode !== "lineup" && p.persona.kind !== "jogger" && (!o.men || p.c.params.sex !== "female"));
     if (!w) return null;
-    const y = o.y ?? crowd.ground?.(at.x, at.z, 1.5, 4)?.y;
+    const floor = this.floorAt(at.x, at.z), y = crowd.ground?.(at.x, at.z, floor + 1.2, 2.5)?.y ?? floor;
     crowd.place(w, at.x, at.z, face, y);
     // (as somebody behind a counter's kept: at a place of no one's, which has them on its list so that nobody takes them for spare)
     const place = { h: { kind: "chat", x: at.x, y: 0, z: at.z, heading: face, r: 1, room: 1 }, what: "chat", who: [w], checked: true, ok: true, x: at.x, z: at.z, let: -99, inside: 0, turnAt: 0, failed: 0, later: 0 };

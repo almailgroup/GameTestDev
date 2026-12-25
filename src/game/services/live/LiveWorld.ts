@@ -94,7 +94,7 @@ export class LiveWorld implements ServicesWorld {
 
   constructor(private readonly o: LiveOptions) {
     this.hired = new HiredCars(o.traffic);
-    this.extras = new Extras(o.crowd);
+    this.extras = new Extras(o.crowd, (x, z) => o.floorAt(x, z));
     this.things = new Things({ scene: o.scene, physics: o.solids, lamps: o.lamps, floorAt: o.floorAt, car: () => lookFor("valet", { model: "", variant: 0 }, this.luck(), { ready: modelReady, ask: () => {}, models: modelsInPlay() }) });
     this.ride = new Ride({ camera: o.camera, player: o.player, follow: o.follow, physics: o.physics, rigOf: uid => o.cabs.rigOf(uid), floorAt: o.floorAt, gap: (x, z) => o.foot.gap(x, z), cast: o.cast, shake: o.shake });
     const base = import.meta.env.BASE_URL;
