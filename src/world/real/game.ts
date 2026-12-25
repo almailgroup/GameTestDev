@@ -482,12 +482,13 @@ export async function startReal(s: Shared): Promise<void> {
   const fog = new FogSetting(env), sky = new SkySetting(env);
   graphics.onChange = () => scaler.hold(graphics.place);
   if (touch) sound.button(touch.addTop("", "Sound", () => sound.toggle()));
-  const phone = new Phone(scene, stage);
+  const phone = new Phone(scene, stage, quality.mobile);
   phone.renderer = renderer;
   phone.ui.hour = () => env.timeOfDay;
   // (the lights there will be, before any shader's made: they're in all of them)
   beamsIn(scene);
   phone.warm(scene, camera, player.character);
+  phone.probe = (from, dir, far) => probe.cast(from, dir, far);
   camera.layers.enable(PHONE_LAYER);
 
   let timeScale = 1, stepOnce = false;
@@ -689,7 +690,7 @@ export async function startReal(s: Shared): Promise<void> {
     if ((player.active || player.swimming) && (phone.out || phone.shown)) phone.drop();
     input.phoneMode = phone.out;
     stage.classList.toggle("phone-up", phone.shown);
-    if (phone.out) { const nav = input.nav(raw); if (phone.ready) { if (nav.dx || nav.dy || nav.select) phone.ui.highlight = true; phone.ui.nav(nav); } }
+    phone.control(input, real);
     const hovering = hover.active;
     const photoOn = acts.photoOn;
     const game = input.gameplay && !phone.out && !hovering && !menuWas && !photoOn;
@@ -719,7 +720,8 @@ export async function startReal(s: Shared): Promise<void> {
       hover.update(raw, ctl, input);
       player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
     } else if (!drive.steer(ctl, paused || !game)) {
-      follow.turn(ctl.lookX, ctl.lookY);
+      // (the phone out: the view's the phone's, and comes round behind you as you go; a right stick scrolls what's on it)
+      if (phone.out) follow.trail(raw, player.move.heading, !!(ctl.moveX || ctl.moveY)); else follow.turn(ctl.lookX, ctl.lookY);
       follow.zoomBy(ctl.zoom);
       follow.aim = ctl.aim;
       const { fx, fz, rx, rz } = follow.basis();
@@ -827,8 +829,11 @@ export async function startReal(s: Shared): Promise<void> {
       const q = rooms.stuck(raw, p, (x, y, z) => probe.boxHits({ x, y, z }, 0.08, 0.5, 0.08, 0));
       if (q) player.respawn(new THREE.Vector3(q.x, q.y + 0.05, q.z), player.move.heading);
     }
+    phone.eyes = follow.eyes || (phone.eyes && phone.look > 0);
     phone.pose(player.character, animDt);
     follow.focus = phone.shot();
+    // (from their own eyes it's a look down at it: those eyes ease over, the camera behind is simply there)
+    if (phone.eyes) follow.focusK = follow.focus ? 1 : 0;
     follow.down = player.action === "physical" || player.action === "getup" ? 1 : 0;
     // (indoors, and by an opened building, the camera keeps to the room: close in over the shoulder)
     follow.indoors = rooms?.inside && !drive.driving ? 1 : 0;
@@ -844,10 +849,10 @@ export async function startReal(s: Shared): Promise<void> {
       const head = player.character.bone("Head");
       if (head && (follow.eyes || ownEyes.share > 0)) {
         player.character.root.updateMatrixWorld(true);
-        ownEyes.update(raw, follow.eyes, p, head.getWorldPosition(eyeAt), player.character.scale, follow.yaw, follow.pitch, Math.hypot(player.move.vx, player.move.vz), THREE.MathUtils.smoothstep(follow.focusK, 0, 0.6));
+        ownEyes.update(raw, follow.eyes, p, head.getWorldPosition(eyeAt), player.character.scale, follow.yaw, follow.pitch, Math.hypot(player.move.vx, player.move.vz), THREE.MathUtils.smoothstep(phone.eyes ? phone.look : follow.focusK, 0, phone.eyes ? 1 : 0.6));
       } else ownEyes.cut();
     }
-    player.character.headless(ownEyes.inside && afoot);
+    player.character.headless((ownEyes.inside || (phone.eyes && phone.look > 0)) && afoot);
     sound.indoors += ((rooms?.inside && !hovering ? 1 : 0) - sound.indoors) * Math.min(1, raw * 4);
     if (hovering) hover.apply(camera);
     acts.photo.apply(camera);
@@ -857,7 +862,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (behind a car nothing comes closer to it than half a metre, so what it can't see begins further out: near four times the depth to tell far things apart by)
     const near = THREE.MathUtils.clamp(alt * 0.02, drive.driving && camera.position.distanceToSquared(p) > 4 ? 0.3 : nearBase, 10);
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
-    phone.pin(camera);
+    phone.see(camera);
     env.update(paused ? 0 : raw * timeScale, p, clearDay, edge, focus);
     env.gentle = options.get("access.gentleFlash");
     rain.under(raw, camera.position, drive.inCabin, !!rooms?.inside && !hovering);
@@ -909,7 +914,7 @@ export async function startReal(s: Shared): Promise<void> {
     sound.update(real, camera, env, paused);
     dev?.frame({ dt: animDt, real, fps, physicsMs, paused, driving: drive.driving, device: ctl.device, people: crowd.people.length, capsules: crowd.capsules, bodies: [player.rag, ...crowd.bodies], drawn: { people: 0, ground: { chunks: rw.stats.near, of: rw.stats.near + rw.stats.far, triangles: rw.stats.triangles } } });
     Kit.sendSigns(renderer);
-    phone.drawViewfinder(renderer, scene);
+    phone.drawScreen(renderer, scene);
     // (under the map there's nothing to see: the game isn't drawn)
     if (!mapScreen?.open && !arrival.hidden) {
       env.render(real);
