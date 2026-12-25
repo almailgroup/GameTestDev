@@ -667,6 +667,17 @@ export class CityLife implements Director {
     this.drop(w);
     this.putAway(w);
   }
+  /** Everybody's out, and one's wanted for a part of somebody else's (game/services: a rider with your dinner): whoever `fits`, is out of sight and furthest off comes home early. */
+  lend(fits: (w: Walker) => boolean): Walker | null {
+    let best: Walker | null = null, most = 18;
+    for (const w of this.crowd.people) {
+      const p = w.c.root.position, d = Math.hypot(p.x - this.px, p.z - this.pz);
+      if (w.away || d <= most || w.party || w.mode === "held" || w.mode === "lineup" || this.crowd.busy(w) || task(w)?.kind === "serve" || !fits(w) || (d < 90 && seen(this.view, p.x, p.z))) continue;
+      best = w; most = d;
+    }
+    if (best) this.retire(best);
+    return best;
+  }
   private putAway(w: Walker): void {
     if (!w.away) this.out--;
     this.crowd.park(w);

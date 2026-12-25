@@ -630,7 +630,7 @@ export async function startReal(s: Shared): Promise<void> {
   let services: LiveServices | null = null;
   if (!source.fixture) void import("../../game/services/live/start").then(m => {
     services = m.startServices({
-      scene, stage, camera, input, player, follow, physics: world, solids, drive, traffic, crowd, foot, lamps, cabs, floorAt, wheelAt: standOnFloor, groundKind: (x, z) => rw.groundKind(x, z),
+      scene, stage, camera, input, player, follow, physics: world, solids, drive, traffic, crowd, life, foot, lamps, cabs, floorAt, wheelAt: standOnFloor, groundKind: (x, z) => rw.groundKind(x, z),
       roads: function* () { for (const t of rw.nearTiles()) yield* t.roads; }, loaded: (x, z) => rw.isLoaded(x, z), cast: (from, dir, far) => probe.cast(from, dir, far),
       indoors: () => !!rooms?.inside, aboardFerry: () => !!ferry?.riding, busy: () => drive.driving && !!drive.boarding || !!ferry?.prompting || !!rooms?.prompt && !drive.driving,
       sky: env, setWeather: w => options.set("world.weather", w as Parameters<typeof options.set<"world.weather">>[1]),

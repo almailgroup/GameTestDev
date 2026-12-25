@@ -213,7 +213,7 @@ export class Taxi extends Service {
         }
         if (was !== "there") {
           notices.post({ app: "taxi", title: T("Your taxi is here", "وصل التاكسي"), text: T("It's by the kerb. Get in the back", "عند الرصيف. اركب ورا") });
-          world.prompt("taxi", { text: T("Get in", "اركب"), at: () => car, r: 6, act: () => void this.board() });
+          world.prompt("taxi", { text: T("Get in", "اركب"), at: () => car, r: 9, act: () => void this.board() });
           this.changed();
         }
         this.waited += dt;

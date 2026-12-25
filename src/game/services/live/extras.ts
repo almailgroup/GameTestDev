@@ -1,3 +1,4 @@
+import type { CityLife } from "../../../playground/crowd/CityLife";
 import type { Crowd } from "../../../playground/crowd/Crowd";
 import type { FootMap } from "../../../playground/crowd/footmap";
 import type { Spot } from "../world";
@@ -39,12 +40,14 @@ export class Extra {
 }
 
 export class Extras {
-  constructor(private readonly crowd: Crowd, private readonly floorAt: (x: number, z: number) => number) {}
+  constructor(private readonly crowd: Crowd, private readonly floorAt: (x: number, z: number) => number, private readonly lend: CityLife["lend"] = () => null) {}
 
-  /** Somebody to stand at a place (null: everybody's out already; ask again). `men`: only a man will do. */
+  /** Somebody to stand at a place (null: there's nobody to be had; ask again). `men`: only a man will do. */
   come(at: Spot, face: number, o: { carry?: "bag" | null; men?: boolean; as?: Dress } = {}): Extra | null {
     const { crowd } = this;
-    const w = crowd.people.find(p => p.away && !p.task && p.mode !== "held" && p.mode !== "lineup" && p.persona.kind !== "jogger" && (!o.men || p.c.params.sex !== "female"));
+    const fits = (p: Walker) => p.persona.kind !== "jogger" && (!o.men || p.c.params.sex !== "female");
+    // (of those at home; in a busy street nobody is: then somebody from round the corner)
+    const w = crowd.people.find(p => p.away && !p.task && p.mode !== "held" && p.mode !== "lineup" && fits(p)) ?? this.lend(fits);
     if (!w) return null;
     const floor = this.floorAt(at.x, at.z), y = crowd.ground?.(at.x, at.z, floor + 1.2, 2.5)?.y ?? floor;
     crowd.place(w, at.x, at.z, face, y, o.as);

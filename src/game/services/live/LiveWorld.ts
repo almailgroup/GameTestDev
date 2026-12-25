@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Input } from "../../../engine/core/Input";
 import type { Player } from "../../../engine/player/Player";
 import { SWIM } from "../../../engine/player/Swim";
+import type { CityLife } from "../../../playground/crowd/CityLife";
 import type { Crowd } from "../../../playground/crowd/Crowd";
 import type { FootMap } from "../../../playground/crowd/footmap";
 import type { Drive, ServiceCar } from "../../../playground/drive/Drive";
@@ -31,7 +32,7 @@ import { Things, type ThingsWorld } from "./things";
 /** What the services' side of the game is made from: the real world's own parts (game.ts hands them over). */
 export interface LiveOptions {
   scene: THREE.Scene; stage: HTMLElement; camera: THREE.PerspectiveCamera; input: Input; player: Player; follow: RideWorld["follow"];
-  physics: RideWorld["physics"]; solids: ThingsWorld["physics"]; drive: Drive; traffic: Traffic; crowd: Crowd; foot: FootMap; lamps: NightLights | null;
+  physics: RideWorld["physics"]; solids: ThingsWorld["physics"]; drive: Drive; traffic: Traffic; crowd: Crowd; life: CityLife; foot: FootMap; lamps: NightLights | null;
   cabs: { rigOf: RideWorld["rigOf"] };
   /** the drawn ground's top (a deck's, under `fromY`), what a wheel stands on, and what it's made of */
   floorAt: (x: number, z: number, fromY?: number) => number;
@@ -96,7 +97,7 @@ export class LiveWorld implements ServicesWorld {
 
   constructor(private readonly o: LiveOptions) {
     this.hired = new HiredCars(o.traffic);
-    this.extras = new Extras(o.crowd, (x, z) => o.floorAt(x, z));
+    this.extras = new Extras(o.crowd, (x, z) => o.floorAt(x, z), fits => o.life.lend(fits));
     this.things = new Things({ scene: o.scene, physics: o.solids, lamps: o.lamps, floorAt: o.floorAt, car: () => lookFor("valet", { model: "", variant: 0 }, this.luck(), { ready: modelReady, ask: () => {}, models: modelsInPlay() }) });
     this.ride = new Ride({ camera: o.camera, player: o.player, follow: o.follow, physics: o.physics, rigOf: uid => o.cabs.rigOf(uid), floorAt: o.floorAt, gap: (x, z) => o.foot.gap(x, z), cast: o.cast, shake: o.shake });
     const base = import.meta.env.BASE_URL;
