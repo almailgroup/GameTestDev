@@ -177,6 +177,9 @@ const cutOf = (c: Cut, more: Partial<Style> = {}): Style => ({
 });
 
 /** a man gone bald on top: what's left of it round the back and over the ears, cut close */
+/** a cut whose front lies this far down over the forehead, m */
+const down = (by: number, s: Style): Style => ({ ...s, lay(p, out) { s.lay(p, out); out.edge += by * front([p.x, p.y, p.z]) * ease(-by * 1.3, 0, out.edge); } });
+
 const bald = (): Style => {
   const s = cutOf({ front: 0.003, crown: 0.003, back: 0.005, low: 0.0025, high: 0.0055, way: () => [0, -1, -0.4], top: 0.012, side: 0.014 });
   return { ...s, lay(p, out) { s.lay(p, out); out.edge = Math.min(out.edge, 1.692 + 0.012 * ease(0, -0.07, p.z) - p.y, mix(1, -0.02, ease(0.022, 0.034, p.z))); if (p.z < -0.02) out.edge = Math.max(out.edge, Math.min((p.y - 1.624) * 0.9, 1.704 - p.y, 0.055 - Math.abs(p.x))); out.thick = 0.0052 * ease(1.62, 1.65, p.y) + 0.0008; }, nap: 0.0035, rim: () => [0.03, 0.016], taper: () => [0.1, 0.018] };
@@ -253,8 +256,10 @@ export const SCALPS: Record<string, Style> = {
   hair_quiff: cutOf({ front: 0.036, crown: 0.020, back: 0.012, low: 0.0018, high: 0.0085, way: (p, e) => { const q = ease(0.022, 0.004, e) * ease(0.045, 0.07, p.z); return [-0.25 * (1 - q), mix(0.05, 0.9, q), -1]; }, top: 0.055, side: 0.016 }, { shine: () => 0.8, taper: p => [mix(0.25, 0.1, front(p)), mix(0.018, 0.034, front(p))] }),
   hair_slick: cutOf({ front: 0.014, crown: 0.012, back: 0.012, low: 0.006, high: 0.009, way: p => [p.x * 3, 0.25 * ease(0.03, 0.08, p.z), -1], top: 0.06, side: 0.034 }, { loose: 0.09, shine: () => 1, bunch: 44, past: 0.0014, strays: 0.045, taper: () => [0.2, 0.026], nap: 0.003 }),
   hair_crop: cutOf({ front: 0.013, crown: 0.011, back: 0.009, low: 0.0022, high: 0.0062, way: p => [0.35 * p.side * ease(0.01, 0.04, Math.abs(p.x)), -0.1, 1], top: 0.020, side: 0.012 }, { loose: 0.55, up: 1.5, nap: 0.0038, wide: p => mix(0.0056, 0.008, onTop(p[1], p[2])), gap: 0.0108 }),
-  hair_fringe: cutOf({ front: 0.019, crown: 0.019, back: 0.016, low: 0.0055, high: 0.0125, way: p => [0.30 * ease(-0.02, 0.05, p.z), -0.3, 1], top: 0.055, side: 0.026 }, { loose: 0.22, shine: () => 0.95, over: p => mix(0.004, 0.026, front(p)), taper: p => [mix(0.3, 0.7, front(p)), 0.014], rim: p => [mix(0.2, 0.55, front(p)), 0.008], nap: 0.003, stiff: 26 }),
-  hair_mop: cutOf({ front: 0.030, crown: 0.027, back: 0.024, low: 0.010, high: 0.020, way: p => [-0.7 + 0.5 * ease(0, 0.05, p.x), -0.2, 0.6], top: 0.060, side: 0.036 }, { loose: 0.7, up: 1.6, curl: 0.0029, shine: () => 0.7, over: p => mix(0.010, 0.022, front(p)), taper: p => [mix(0.4, 0.6, front(p)), 0.012], nap: 0, past: 0.006, strays: 0.02 }),
+  // (combed forward, it covers the top of the forehead as one: grown from the hairline and hung over it, one lock in ten
+  // got past the edge, and from a few steps off that was a black mark on the brow)
+  hair_fringe: down(0.013, cutOf({ front: 0.019, crown: 0.019, back: 0.016, low: 0.0055, high: 0.0125, way: p => [0.30 * ease(-0.02, 0.05, p.z), -0.3, 1], top: 0.055, side: 0.026 }, { loose: 0.22, shine: () => 0.95, over: p => mix(0.004, 0.007, front(p)), taper: p => [mix(0.3, 0.6, front(p)), 0.014], rim: p => [mix(0.2, 0.55, front(p)), 0.008], nap: 0.003, stiff: 26 })),
+  hair_mop: down(0.010, cutOf({ front: 0.030, crown: 0.027, back: 0.024, low: 0.010, high: 0.020, way: p => [-0.7 + 0.5 * ease(0, 0.05, p.x), -0.2, 0.6], top: 0.060, side: 0.036 }, { loose: 0.7, up: 1.6, curl: 0.0029, shine: () => 0.7, over: p => mix(0.010, 0.009, front(p)), taper: p => [mix(0.4, 0.6, front(p)), 0.012], nap: 0, past: 0.006, strays: 0.02 })),
   hair_fade: cutOf({ front: 0.015, crown: 0.012, back: 0.009, low: 0.0008, high: 0.0036, fade: 1.655, way: p => [-0.35, 0.15 * ease(0.05, 0.08, p.z), 0.55], top: 0.022, side: 0.009 }, { loose: 0.45, up: 1.6, nap: 0.0046, wide: () => 0.0075, gap: 0.0108, rim: p => [mix(0.02, 0.4, front(p)), mix(0.034, 0.007, front(p))], taper: p => [mix(0.05, 0.3, front(p)), mix(0.036, 0.012, front(p))] }),
   hair_sides: cutOf({ front: 0.007, crown: 0.006, back: 0.008, low: 0.003, high: 0.0085, way: () => [0, -0.2, -1], top: 0.02, side: 0.016 }, { nap: 0.0035 }),
   hair_bald: bald(),

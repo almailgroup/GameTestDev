@@ -259,6 +259,9 @@ export class Character {
     this.showLevel(me.want);
   }
 
+  /** Are they at the level of detail they were last seen to need (it's made in the background)? */
+  get settled(): boolean { return !this.person || this.person.want === this.person.level; }
+
   /** Have this level of detail now, whatever the distance (0 the finest: a photograph, a line-up). */
   showDetail(level: number): void {
     const me = this.person;

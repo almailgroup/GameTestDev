@@ -562,6 +562,19 @@ def plain_between(m):
     return np.maximum(m.colour, m.colour * (1 - k) + np.median(m.colour[on], 0) * k)
 
 
+def soft_under(colour, normal, least=0.8):
+    """The shade a polo's collar throws on its back, without the teeth its edge had been baked with: never as deep, and
+    spread as a shade is, the bumps of it with it."""
+    mid = np.median(colour)
+    deep = np.clip((0.9 - colour.mean(-1) / mid) / 0.12, 0, 1)
+    near = np.clip(ndimage.gaussian_filter(ndimage.maximum_filter(deep, 9), 3), 0, 1)[..., None]
+    calm = ndimage.gaussian_filter(np.maximum(colour, least * mid), (7, 7, 0))
+    out = colour * (1 - near) + calm * near
+    if normal is not None:
+        normal = normal * (1 - near) + ndimage.gaussian_filter(normal, (6, 6, 0)) * near
+    return out, normal
+
+
 def write(w, made, folder, say):
     os.makedirs(folder, exist_ok=True)
     tailor.finish(w.figs["m"], made["dishdasha"].part, made["ghutra"].part, made["skin_m"].part, say)
@@ -586,7 +599,10 @@ def write(w, made, folder, say):
             continue
         done.add(m.tile)
         assert np.ptp(m.colour, axis=2).max() < 0.01, f"{name}'s picture has a colour of its own"
-        A.put(m.tile, m.colour if (m.extra or {}).get("cards") else plain_between(m), m.normal, m.mask)
+        shade, bumps_ = m.colour if (m.extra or {}).get("cards") else plain_between(m), m.normal
+        if m.tile == "polo_m":
+            shade, bumps_ = soft_under(shade, bumps_)
+        A.put(m.tile, shade, bumps_, m.mask)
     # the skin's
     S = bake.Atlas(*SKIN)
     # (each with how red the blood makes it, kept in the picture's alpha)

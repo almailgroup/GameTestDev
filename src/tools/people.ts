@@ -284,7 +284,8 @@ function draw(): void {
   triangles = renderer.info.render.triangles;
 }
 // (drawn until everyone has the level of detail they want: one person's is made at a time)
-for (let i = 0; i < 4 + people.length * 2; i++) { if (i < 2 || i % 6 === 0 || i > 2 + people.length * 2) draw(); else if (!greet && !holds) pose(0); await new Promise(r => setTimeout(r, 14)); }
+const there = () => lod !== null || people.every(c => c.settled);
+for (let i = 0, t = performance.now(); i < 4 + people.length * 2 || (!there() && performance.now() - t < 30000); i++) { if (i < 2 || i % 6 === 0 || i > 2 + people.length * 2) draw(); else if (!greet && !holds) pose(0); await new Promise(r => setTimeout(r, 14)); }
 document.getElementById("info")!.textContent = `${people.length} people, ${calls} draws, ${Math.round(triangles / 1000)}k triangles (shadows included)${env ? `, ${env.clock}${q.get("shade") === "1" ? " in shade" : ""}` : ", studio light"}`;
 if (q.get("tags") !== "0") {
   people.forEach((c, i) => {
