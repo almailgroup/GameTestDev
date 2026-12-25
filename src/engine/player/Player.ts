@@ -12,6 +12,7 @@ import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe, type StrideWarp
 import type { CharacterAssets } from "../character/assets";
 import { Character } from "../character/Character";
 import type { BodyParams } from "../character/params";
+import type { Persona } from "../character/persona";
 import { CharacterBody, capsuleFor } from "../physics/CharacterBody";
 import type { PhysicsWorld } from "../physics/PhysicsWorld";
 import { StandPose } from "../animation/StandPose";
@@ -22,6 +23,7 @@ import { PoseBlender } from "../animation/PoseBlender";
 import { PART_SHAPES } from "../ragdoll/Ragdoll";
 import { GroundClamp } from "../animation/GroundClamp";
 import { CrouchPose } from "../animation/CrouchPose";
+import { Idles } from "./idles";
 import { findLedge, MANTLE, type MantleSettings, type RayProbe } from "./Mantle";
 import { pickTraversal, traversalClips, TraversalMove, type TraversalClip } from "./Traversal";
 import { Swimming, type Sea } from "./Swim";
@@ -80,16 +82,34 @@ const HEAVY_LANDING = 5.5;
 /** landing faster than this (m/s) while moving: the sample's roll (running) or stumble (walking) */
 const ROLL_LANDING = 6.6;
 const FOOT_A = new THREE.Vector3(), FOOT_B = new THREE.Vector3();
-/** the sample's slide: going into it (from either foot), holding it, and getting up into each gait */
-const SLIDE = {
-  intoL: "M_Neutral_Slide_KneesOut_Into_Lfoot",
-  intoR: "M_Neutral_Slide_KneesOut_Into_Rfoot",
-  loop: "M_Neutral_Slide_KneesOut_Loop",
-  outStand: "M_Neutral_Slide_KneesOut_Out_Idle_Stand",
-  outWalk: "M_Neutral_Slide_KneesOut_Out_Moving_Walk",
-  outRun: "M_Neutral_Slide_KneesOut_Out_Moving_Run",
-  outCrouch: "M_Neutral_Slide_KneesOut_Out_Moving_Crouch",
-};
+/**
+ * The sample's slides: going into each (from either foot) and getting up into each gait. Going into one
+ * is six seconds long and holds the slide itself from a second in. (The sample's loops aren't played: on
+ * our bodies their knees sink a hand's breadth into the ground over the first second, and the whole man
+ * was lifted off the ground by as much to clear them, in the middle of every long slide.)
+ *
+ * There are two, and he takes them turn about: sat back with both knees up, and laid back on one hand
+ * with a leg out ahead. `from`: where its getting-up clips start (s: the second's lie a quarter of a
+ * second longer first). `up…`: how long getting up takes before he stands, and before his legs are a
+ * run's or a walk's again (s; each from where the hand-over snapped least, hips already up).
+ */
+const slideSet = (kind: string, from: number, upStill: number, upRun: number, upWalk: number) => ({
+  intoL: `M_Neutral_Slide_${kind}_Into_Lfoot`,
+  intoR: `M_Neutral_Slide_${kind}_Into_Rfoot`,
+  outStand: `M_Neutral_Slide_${kind}_Out_Idle_Stand`,
+  outWalk: `M_Neutral_Slide_${kind}_Out_Moving_Walk`,
+  outRun: `M_Neutral_Slide_${kind}_Out_Moving_Run`,
+  outCrouch: `M_Neutral_Slide_${kind}_Out_Moving_Crouch`,
+  from, upStill, upRun, upWalk,
+});
+const SLIDES = [slideSet("KneesOut", 0, 0.9, 0.55, 0.65), slideSet("FootOut", 0.25, 0.9, 0.65, 0.65)];
+/**
+ * Where going into a slide starts (s into the clip), and the blend into it (s). The clip opens with a
+ * whole stride of running, 0.6 s, before he goes down: played from near its start, the button was half a
+ * second ahead of the slide. From here he's on his way down at once, off the foot the clip pushes off
+ * with at this point (the other one from its name).
+ */
+const SLIDE_FROM = 0.66, SLIDE_BLEND = 0.2;
 /** how hard the ground drags at a slide (× gravity: jeans on concrete) */
 const SLIDE_FRICTION = 0.35;
 /** the sample's flat-out sprint (its pace is the sprint's speed) */
@@ -127,6 +147,12 @@ export const START = { phase: 0.3, floor: 0.4 };
 
 /** how they stand once they've stopped a while: which clip, and after how long (s) */
 const AT_EASE = { clip: "M_Relaxed_Stand_Idle_Loop", after: 1.3 };
+
+/**
+ * How long before he lands the landing starts, s. (It was 0.16, and only once he was falling at 2 m/s: a hop
+ * on the spot is all but down by then, and his legs came out of their tuck, half a metre, in a tenth of a second.)
+ */
+const PRE_LAND = 0.22;
 
 export class Player {
   readonly character: Character;
@@ -235,6 +261,17 @@ export class Player {
     }
     return this.blender;
   }
+  /** the legs as last drawn, feet placed: off the ground they go on from there into the jump, not from the clip under the placing */
+  private legBlend: PoseBlender | null = null;
+  private legBlendFor: THREE.Bone | undefined;
+  private get legs(): PoseBlender {
+    const c = this.character, thigh = c.bone("thigh_l");
+    if (!this.legBlend || this.legBlendFor !== thigh) {
+      this.legBlend = new PoseBlender(["thigh_l", "calf_l", "foot_l", "thigh_r", "calf_r", "foot_r"].map(n => c.bone(n)).filter((b): b is THREE.Bone => !!b));
+      this.legBlendFor = thigh;
+    }
+    return this.legBlend;
+  }
   /** while the body is physics (a big fall, a trip, a big knock) */
   get active(): ActiveRagdoll | null {
     return this.rag.state === "animated" ? null : this.rag;
@@ -254,6 +291,11 @@ export class Player {
   private bearing: Bearing | null = null;
   /** seen from their own eyes: the head goes with the view, not after it, and the hands stay down */
   fromEyes = false;
+  /** who they are (engine/character/persona): how restless standing about, how often on their phone */
+  set persona(p: Persona | null) { this.idles.persona = p; }
+  get persona(): Persona | null { return this.idles.persona; }
+  /** their phone's out, to read */
+  get onPhone(): boolean { return this.phoneFor > 0; }
   /** someone or something close by worth a look, while the view's straight ahead (world), or nothing */
   notice: THREE.Vector3 | null = null;
   private aimLayer: AimOffset | null = null;
@@ -278,6 +320,8 @@ export class Player {
   get waterDepth(): number { return this.swim.depth; }
   private travClips: TraversalClip[] | null = null;
   private travStarted = false;
+  /** the clip of the last climb or vault: the next one like it takes the sample's other way over, where it has one */
+  private lastTraversal = "";
   /** the climb under way began in the water */
   private hauled = false;
   /** how high the hips were a step ago, while the body's physics (NaN: it wasn't) */
@@ -293,6 +337,7 @@ export class Player {
   private smoothY = 0;
   /** was the body on the ground when last drawn */
   private drawnGround = true;
+  private drawnAir = false;
   private ikWeight = 1;
   private readonly start: THREE.Vector3;
   /**
@@ -442,11 +487,14 @@ export class Player {
     if (this.swim.on) { this.swim.diving = !this.swim.diving && !this.swim.out; return; }
     // crouching at a run: a slide (the sample's), if its clips are here
     const m = this.move, c = this.character;
-    if (!this.crouched && this.body.ground === "ground" && Math.hypot(m.vx, m.vz) > 0.85 * this.gaits.sprint && c.clipLength(SLIDE.loop) > 0) {
+    if (!this.crouched && this.body.ground === "ground" && Math.hypot(m.vx, m.vz) > 0.85 * this.gaits.sprint && c.clipLength(SLIDES[0]!.intoL) > 0) {
       if (!this.setCrouch(true)) return;
-      this.slide = { t: 0, v: Math.hypot(m.vx, m.vz), out: null, into: this.lowerFoot() ? SLIDE.intoR : SLIDE.intoL };
+      // (the other slide from last time's, if its clips are here)
+      const next = SLIDES[(this.slides + 1) % SLIDES.length]!, set = c.clipLength(next.intoL) > 0 ? next : SLIDES[0]!;
+      this.slides = SLIDES.indexOf(set);
+      this.slide = { t: 0, v: Math.hypot(m.vx, m.vz), out: null, set, into: this.lowerFoot() ? set.intoL : set.intoR };
       this.action = "slide";
-      c.play(this.slide.into, 0.15, 1, 0.25);
+      c.play(this.slide.into, SLIDE_BLEND, 1, SLIDE_FROM);
       return;
     }
     this.setCrouch(!this.crouched);
@@ -468,20 +516,19 @@ export class Player {
         const want = Math.atan2(this.intent.x, this.intent.z);
         m.heading += THREE.MathUtils.clamp(Math.atan2(Math.sin(want - m.heading), Math.cos(want - m.heading)), -1, 1) * 0.9 * dt;
       }
-      if (sl.t > 0.9 && c.playing === sl.into) c.play(SLIDE.loop, 0.35);
       // slow enough (or long enough): get up
       if (sl.v < 2.4 * c.scale || sl.t > 1.6) {
         const running = dir > 0.5 && this.intent.mode !== "walk";
         const room = this.setCrouch(false);
-        sl.out = !room ? SLIDE.outCrouch : running ? SLIDE.outRun : dir > 0.3 ? SLIDE.outWalk : SLIDE.outStand;
+        sl.out = !room ? sl.set.outCrouch : running ? sl.set.outRun : dir > 0.3 ? sl.set.outWalk : sl.set.outStand;
         sl.outAt = sl.t;
-        c.play(sl.out, 0.25);
+        c.play(sl.out, 0.25, 1, sl.set.from);
       }
     } else {
       // getting up: from the slide's speed to the clip's (still, a walk, a run or a crouch-walk)
-      const to = sl.out === SLIDE.outStand ? 0 : c.speedOf(sl.out) || 2;
+      const to = sl.out === sl.set.outStand ? 0 : c.speedOf(sl.out) || 2;
       sl.v += (to - sl.v) * (1 - Math.exp(-dt / 0.25));
-      if (sl.t - (sl.outAt ?? sl.t) > (sl.out === SLIDE.outStand ? 0.9 : 0.55)) {
+      if (sl.t - (sl.outAt ?? sl.t) > (sl.out === sl.set.outStand ? sl.set.upStill : sl.out === sl.set.outWalk ? sl.set.upWalk : sl.set.upRun)) {
         this.slide = null;
         this.action = this.crouched ? "crouch" : "idle";
       }
@@ -673,6 +720,7 @@ export class Player {
     this.punch.cancel();
     this.punch.undo();
     this.blender?.reset();
+    this.legBlend?.reset();
     this.aimPoint = null;
     // whatever move was under way is over: it mustn't carry on when the body gets back up
     this.traverse = null;
@@ -685,6 +733,9 @@ export class Player {
     this.jumpBuffer = 0;
     this.shove.set(0, 0);
     this.swim.leave();
+    // (and nothing of what he was at with his hands: his phone isn't left out, hung in the air where his hand was)
+    this.putAway();
+    this.bearing?.reset();
     this.action = "physical";
   }
 
@@ -844,11 +895,13 @@ export class Player {
       const at = new THREE.Vector3();
       this.prev.set(b.position.x, b.position.y, b.position.z);
       const going = this.traverse.step(dt, at);
+      // carry on at the speed it finished at (a run over a wall keeps running), and through what's left
+      // of this step: the move ends part of the way into one, and a runner all but stood still for it
+      const v = going ? null : this.traverse.exitVelocity(new THREE.Vector3());
+      if (v) at.addScaledVector(v, this.traverse.spare);
       b.teleport(at);
       this.cur.copy(at);
-      if (!going) {
-        // carry on at the speed it finished at (a run over a wall keeps running)
-        const v = this.traverse.exitVelocity(new THREE.Vector3());
+      if (v) {
         m.vx = v.x;
         m.vz = v.z;
         this.traverse = null;
@@ -948,30 +1001,29 @@ export class Player {
     const landDb = this.landing > 0 && this.jumps && this.landName ? this.jumps.db : null;
     // standing still a while: now and then one of the sample's idle fidgets (weight shifts, a look
     // round, a stretch), till the controls move you again
-    const quiet = grounded && !aiming && !landDb && Math.hypot(wx, wz) < 0.05 && Math.hypot(m.vx, m.vz) < 0.15 * c.scale && !this.punch.busy && this.gettingUp <= 0;
+    const standing = grounded && !aiming && !landDb && Math.hypot(wx, wz) < 0.05 && Math.hypot(m.vx, m.vz) < 0.15 * c.scale && this.gettingUp <= 0;
+    const quiet = standing && !this.punch.busy;
     this.stillTime = quiet ? this.stillTime + dt : 0;
     if (this.idleBreak) {
       this.idleBreak.t += dt;
-      if (!quiet || (this.crouched && this.idleBreak.end === Infinity) || this.idleBreak.t > this.idleBreak.end) this.idleBreak = null;
+      // (a punch thrown standing at ease is thrown from there: the feet don't glide apart into the runner's stand under it)
+      if ((!quiet && !(standing && this.idleBreak.end === Infinity)) || (this.crouched && this.idleBreak.end === Infinity) || this.idleBreak.t > this.idleBreak.end) this.idleBreak = null;
     }
     // stopped for a moment: the weight comes off the front foot and they stand at ease, feet side by side
     // (the sample's Neutral stand is a runner's, one foot forward and the arms held off, as if still mid-stride)
     if (!this.idleBreak && quiet && !this.crouched && this.stillTime > AT_EASE.after && (this.matching || this.eased) && c.clipLength(AT_EASE.clip) > 0) this.idleBreak = { name: AT_EASE.clip, t: 0, end: Infinity };
     this.eased = this.idleBreak !== null;
     const still = quiet && (this.idleBreak ? this.idleBreak.end === Infinity : this.matching);
-    if (still && this.stillTime > this.nextBreak && !this.crouched && !this.fromEyes && this.bearing && !this.bearing.doing && Math.random() < 0.6) {
-      // (or something with the hands: the headdress put straight, a look at the watch, hands behind the back a while)
-      const straight = covered(c), all = this.bearing.habit.stand.filter(w => w !== "headdress" || straight), what = all[Math.floor(Math.random() * all.length)]!;
-      this.bearing.hands(what, what === "headdress" ? 2.6 : what === "watch" ? 2.4 : 6 + Math.random() * 8);
-      this.nextBreak = 8 + Math.random() * 12;
-      this.stillTime = AT_EASE.after;
-    } else if (still && this.stillTime > this.nextBreak && !this.bearing?.doing) {
-      const pre = this.idleBreak ? "M_Relaxed_" : `M_${this.style}_`, kind = this.crouched ? "Crouch" : "Stand";
-      const n = 1 + Math.floor(Math.random() * (this.crouched ? 5 : 6));
-      let name = `${pre}${kind}_Idle_Break_v0${n}`;
-      if (c.clipLength(name) <= 0) name = `M_Neutral_${kind}_Idle_Break_v0${n}`;
-      if (c.clipLength(name) > 0) this.idleBreak = { name, t: 0, end: c.clipLength(name) - 0.45 };
-      this.nextBreak = 10 + Math.random() * 14;
+    if (still && this.stillTime > this.nextBreak && !this.bearing?.doing && this.phoneFor <= 0) {
+      // (a fidget, something with the hands, their phone: which and how soon is who they are)
+      const act = this.idles.next({ has: n => c.clipLength(n) > 0, easy: !!this.idleBreak, crouched: this.crouched, hands: !!this.bearing && !this.fromEyes && !this.inWater, phone: !this.fromEyes && !this.inWater });
+      if (act?.kind === "hands" && this.bearing) {
+        // (the headdress put straight, a look at the watch, hands behind the back a while)
+        const straight = covered(c), all = this.bearing.habit.stand.filter(w => w !== "headdress" || straight), what = all[Math.floor(Math.random() * all.length)]!;
+        this.bearing.hands(what, what === "headdress" ? 2.6 : what === "watch" ? 2.4 : 6 + Math.random() * 8);
+      } else if (act?.kind === "phone") this.phoneFor = act.secs;
+      else if (act?.kind === "clip") this.idleBreak = { name: act.name, t: 0, end: c.clipLength(act.name) - 0.45 };
+      this.nextBreak = this.idles.wait() + (act?.kind === "phone" ? act.secs : 0);
       this.stillTime = AT_EASE.after;
     }
     const matching = !!mm && !!stanceDb && this.motionMatching && grounded && !this.punch.busy && !this.idleBreak
@@ -1041,9 +1093,12 @@ export class Player {
     const auto = this.mantle.auto && !this.crouched && this.autoLook <= 0 && Math.hypot(this.intent.x, this.intent.z) > 0.5 && Math.hypot(m.vx, m.vz) > 2 * c.scale;
     if (auto) this.autoLook = 0.07;
     if (grounded && this.gettingUp <= 0 && (this.jumpBuffer > 0 || auto) && this.tryTraverse(this.jumpBuffer > 0 ? Infinity : 1.3 * c.scale)) {
-      // (the climb starts from here: nothing of this step's move is left to draw)
+      // the climb starts from here, and with this step: left standing for it, a man running at a wall
+      // stopped dead for a frame and went on (his hips checked and thrown on again, 5 m/s each way)
       this.prev.set(b.position.x, b.position.y, b.position.z);
-      this.cur.copy(this.prev);
+      this.traverse!.step(dt, this.cur);
+      b.teleport(this.cur);
+      m.vx = m.vz = 0;
       this.intent.jump = false;
       this.stepBody(dt);
       return;
@@ -1160,13 +1215,14 @@ export class Player {
       ledge = findLedge(this.sense, foot, square, H, b.size.radius, this.mantle, 0.5, ledge.dist + 0.3);
       if (!ledge || ledge.rise > maxRise) return false;
     }
-    const clip = pickTraversal(this.travClips, ledge, speed, this.gaits.walk);
+    const clip = pickTraversal(this.travClips, ledge, speed, this.gaits.walk, this.lowerFoot(), this.lastTraversal);
     if (!clip) return false;
     if (this.crouched && !this.setCrouch(false)) return false;
     // face the wall square on
     m.heading = Math.atan2(-ledge.normal.x, -ledge.normal.z);
     this.hauled = false;
     this.traverse = new TraversalMove(clip, foot, m.heading, ledge, c.clipLength(clip.name));
+    this.lastTraversal = clip.name;
     this.travStarted = false;
     this.action = "mantle";
     this.jumpBuffer = 0;
@@ -1198,6 +1254,17 @@ export class Player {
     }
   }
 
+  /**
+   * The feet let go of the ground at once: held to it as the body left (or dropped for the first one
+   * past an edge), the legs were pulled out straight after it and a thigh spun half round in a frame.
+   * They go on from how they were drawn, into the clip, over `secs`.
+   */
+  private letGo(secs: number): void {
+    this.legs.start(secs);
+    this.ik.release();
+    this.ikWeight = 0;
+  }
+
   /** the foot that's lower now (0 left, 1 right) */
   private lowerFoot(): 0 | 1 {
     const l = this.character.bone("foot_l"), r = this.character.bone("foot_r");
@@ -1224,6 +1291,8 @@ export class Player {
       c.root.position.y = Math.max(c.root.position.y, pelvisY - a.standHeight);
       c.root.updateMatrixWorld(true);
       a.pose(alpha);
+      // (his robe falls with him)
+      c.elapse(dt);
       this.action = "physical";
       if (a.recovered) this.handBack(false);
       else if (a.resting || a.age > 12) this.handBack(true);
@@ -1239,6 +1308,9 @@ export class Player {
     if (stepping) this.smoothY += b.carried * dt;
     if (stepping) this.smoothY += (y - this.smoothY) * (1 - Math.exp(-dt / (y < this.smoothY ? 0.045 : 0.07)));
     else this.smoothY = y;
+    // off the ground (a jump, a step off an edge): the feet let go of it at once
+    if (!this.drawnAir && b.ground === "air") this.letGo(this.action === "jump" ? 0.16 : 0.22);
+    this.drawnAir = b.ground === "air";
     this.drawnGround = b.ground === "ground";
     c.root.position.set(x, this.smoothY, z);
     const turn = Math.atan2(Math.sin(m.heading - this.prevHeading), Math.cos(m.heading - this.prevHeading));
@@ -1282,6 +1354,7 @@ export class Player {
     if (this.punch.busy || this.punch.guard > 0) {
       this.aimPoint = this.punch.busy && this.aim ? this.aim(c.root.position, fwd, this.punch.reach(c)) : null;
     }
+    this.punch.eyes = this.fromEyes;
     const landed = this.punch.update(dt);
     // a punch starting (or the next in a combo) blends in from wherever the arms are going
     if (this.punch.starts !== this.punchStarts) { this.punchStarts = this.punch.starts; this.smooth.start(0.16); }
@@ -1317,7 +1390,7 @@ export class Player {
     // and their own bearing over all that: looking where you look
     {
       const v = Math.hypot(m.vx, m.vz), bear = (this.bearing ??= new Bearing(c));
-      const free = !this.intent.aim && !this.punch.busy && this.punch.guard <= 0 && !this.react && !this.sea && !this.traverse && !this.slide && this.action !== "getup" && b.ground !== "air";
+      const free = !this.intent.aim && !this.punch.busy && this.punch.guard <= 0 && !this.react && !this.inWater && !this.traverse && !this.slide && this.action !== "getup" && b.ground !== "air";
       const round = this.fromEyes || this.intent.aimYaw === undefined ? 0 : Math.atan2(Math.sin(this.intent.aimYaw - c.root.rotation.y), Math.cos(this.intent.aimYaw - c.root.rotation.y));
       // (less the faster they go: a runner watches where they're running)
       const much = this.fromEyes ? 0 : 1 - 0.75 * THREE.MathUtils.smoothstep(v / c.scale, 1, 5.5);
@@ -1327,8 +1400,14 @@ export class Player {
       this.own.pose(dt, now);
       if (this.notice && !this.fromEyes && Math.abs(round) < 0.35) bear.look(this.notice, much * 0.8, c.root.rotation.y);
       else bear.turnTo(round, this.aimPitch * 0.7, much * 0.9);
+      // their phone out to read, standing about: put away the moment they move or anything happens
+      // (held as everybody's is: the hand's the bearing's)
+      if (this.phoneFor > 0 && (v > 0.3 || !free || this.crouched || this.fromEyes || this.active || (this.phoneFor -= dt) <= 0)) this.phoneFor = 0;
+      if (this.phoneFor > 0) { if (!bear.doing || bear.doing === "phone") bear.hands("phone", 0.8); else bear.drop(); }
+      else if (bear.doing === "phone") bear.drop();
       if (bear.doing && (v > 0.3 || !free || this.crouched || this.fromEyes)) bear.drop();
       bear.apply(dt, { yaw: c.root.rotation.y, v, turn: this.matching ? this.turnRate : 0, on: free ? 1 : 0, arms: !free || !!this.override });
+      this.showPhone(bear);
     }
     // aiming: the sample's aim offsets turn the chest, head and arms to where you aim
     {
@@ -1344,7 +1423,9 @@ export class Player {
     if (this.sea) this.swim.draw(dt);
     // sudden changes in the layers above, smoothed; then the feet put on the ground (exactly)
     this.smooth.apply(dt);
-    const wantIK = this.footIK && b.ground !== "air" && this.action !== "getup" && !this.traverse ? 1 : 0;
+    // (not sliding: he isn't on his feet, and a leg laid out ahead of him along the ground was stood up on
+    // its foot, knee in the air)
+    const wantIK = this.footIK && b.ground !== "air" && this.action !== "getup" && !this.traverse && !this.slide ? 1 : 0;
     this.ikWeight += (wantIK - this.ikWeight) * (1 - Math.exp(-dt / 0.08));
     // the clip's own foot contacts, and the stride warp the shorter root motion needs (see STRIDE)
     const st = this.stride, v = Math.hypot(m.vx, m.vz);
@@ -1364,11 +1445,18 @@ export class Player {
       const met = this.wall.face ? null : this.against.face;
       if (met) this.wall.touch(c.root.position.x, c.root.position.z, met);
     } else this.wall.clear();
-    this.ik.apply(ground, this.ikWeight, dt, this.feet, { contact, stride: st, carry: this.own, wall: this.wall.face });
+    // (the feet aren't put on the bottom while the body's still lying in the water: finding its feet, the
+    // shins were turned 50 degrees in one frame to reach it)
+    const afloat = this.sea ? this.swim.shown : 0;
+    this.ik.apply(ground, this.ikWeight * (1 - afloat) * (1 - afloat), dt, this.feet, { contact, stride: st, carry: this.own, wall: this.wall.face });
     this.footfalls(dt, b.landed && b.landingSpeed > 1.5 ? b.landingSpeed : 0, v, b.ground !== "air");
     // nothing through the floor (a get-up's hands and knees, a foot on a slope)
     // (hauled up out of the water: the wall's own top isn't a floor to lift it onto, its knees hang under it)
-    if (!this.swim.out && !(this.traverse && this.hauled)) this.clamp.apply(ground, dt);
+    // (nor is the top of a wall a floor to a body still hanging under it by its hands: it was lifted a
+    // third of a metre in one frame, and its legs folded up onto the top, as it came within reach)
+    const hanging = !!this.traverse?.hangs && c.root.position.y < this.traverse.top - 0.1 * c.scale;
+    if (!this.swim.out && !(this.traverse && this.hauled)) this.clamp.apply(ground, dt, hanging ? 0.08 : 0.4);
+    this.legs.apply(dt);
     if (landed && this.onPunch) {
       const fist = this.punch.fist(c, new THREE.Vector3());
       const toward = this.aimPoint ? this.aimPoint.clone().sub(c.root.position).setY(0).normalize() : fwd;
@@ -1411,7 +1499,10 @@ export class Player {
     if (b.ground === "air" && this.jumps) {
       // the take-off plays on while the body rises; then (or walking off an edge) the fall loop
       this.sinceJump += dt;
-      if (this.action === "jump" && this.airStart && c.playing === this.airStart && b.velocity.y > -2 && this.sinceJump < 0.8) return;
+      // (unless he's all but down again: a hop on the spot is over before it's falling that fast)
+      const vDown = -b.velocity.y, g = this.world.gravity, below = vDown > 0.8 ? this.dropBelow() : Infinity;
+      const tHit = vDown > 0.8 ? (-vDown + Math.sqrt(vDown * vDown + 2 * g * below)) / g : Infinity;
+      if (this.action === "jump" && this.airStart && c.playing === this.airStart && b.velocity.y > -2 && this.sinceJump < 0.8 && tHit >= PRE_LAND) return;
       // walking or running off an edge: into the fall as soon as the ground is clearly gone, so the
       // legs don't go on striding through the air
       if (this.action === "jump" || (this.airTime > 0.22 && b.velocity.y < -1) || (this.airTime > 0.05 && this.dropBelow() > 0.45 * c.scale)) {
@@ -1422,14 +1513,11 @@ export class Player {
       }
       // about to touch down: the landing starts early, timed so its feet meet the ground as the body does
       // (the legs reach down for it, instead of hanging tucked up until the moment of impact)
-      const vDown = -b.velocity.y, g = this.world.gravity;
       if ((this.action === "fall" || this.action === "jump") && vDown > 0.8) {
-        const d = this.dropBelow();
-        const tHit = (-vDown + Math.sqrt(vDown * vDown + 2 * g * d)) / g;
-        if (tHit < 0.16) {
+        if (tHit < PRE_LAND) {
           const vHit = vDown + g * tHit;
           const name = (this.preLand ??= landingClip(this.jumps, speed / Math.max(0.1, c.scale), vHit > HEAVY_LANDING, this.lowerFoot(), this.jumpWay, vHit > ROLL_LANDING));
-          c.playAt(name, Math.max(0, (this.jumps.touchdown.get(name) ?? 0) - tHit), 0.1);
+          c.playAt(name, Math.max(0, (this.jumps.touchdown.get(name) ?? 0) - tHit), Math.max(0.1, tHit * 0.8));
         }
       }
       return;
@@ -1477,6 +1565,12 @@ export class Player {
       const jumped = mm.jumps !== this.matchShown;
       this.matchShown = mm.jumps;
       c.playAt(info.name, t, MATCH.blend, jumped);
+      return;
+    }
+    // touched down this step (the matcher has it from the next): the landing goes on, with no moment of walking between
+    if (this.landName && this.landing > 0 && this.jumps) {
+      this.action = "land";
+      c.playAt(this.landName, this.jumps.touchdown.get(this.landName) ?? 0, 0.1);
       return;
     }
     const wasStepping = this.action === "walk" || this.action === "sprint";
@@ -1559,13 +1653,20 @@ export class Player {
   private landing = 0;
   private landName: string | null = null;
   /** a slide under way: how long, at what speed, the clip it went in with and the one it gets up with */
-  private slide: { t: number; v: number; into: string; out: string | null; outAt?: number } | null = null;
+  private slide: { t: number; v: number; set: typeof SLIDES[number]; into: string; out: string | null; outAt?: number } | null = null;
+  /** which of the slides the last one was (he takes them turn about) */
+  private slides = SLIDES.length - 1;
   /** one of the sample's idle fidgets playing (standing still a while), and when the next may come */
   private idleBreak: { name: string; t: number; end: number } | null = null;
   private stillTime = 0;
   /** standing at ease, or fidgeting (last frame) */
   private eased = false;
   private nextBreak = 12;
+  /** what they do left standing about, by who they are (`persona`, given by the game) */
+  private readonly idles = new Idles();
+  /** seconds more with their phone out; the arm and the head for it; and the phone */
+  private phoneFor = 0;
+  private phone: THREE.Mesh | null = null;
   /** the way the last jump went (aiming, it can be backwards or to a side); stepping off an edge, forward */
   private jumpWay: JumpWay = "F";
   /** the landing already started in the air, just before touching down */
@@ -1595,7 +1696,51 @@ export class Player {
     return v < 3 ? "M_Neutral_Walk_Loop_F" : "M_Neutral_Run_Loop_F";
   }
 
+  /**
+   * In the water: swimming, on the way out of it, or wading with it over the feet. (A sea somewhere in
+   * the world isn't that: the real country has one everywhere, and standing in a street he had none of
+   * his bearing, and no phone or habits, for it.)
+   */
+  private get inWater(): boolean {
+    return !!this.sea && (this.swim.on || !!this.swim.out || this.swim.depth > 0 || this.swim.shown > 0.004);
+  }
+
+  /**
+   * The phone in their hand: in the palm, tipped back to be read (as the crowd's are: playground/crowd/Carried),
+   * its screen lit. It hangs from the body's own root, so it's hidden with the body (the camera close) and
+   * gone with it.
+   */
+  private showPhone(mn: Bearing): void {
+    const on = mn.phoneShown > 0.5, root = this.character.root, yaw = root.rotation.y;
+    if (!on) { if (this.phone) this.phone.visible = false; return; }
+    let ph = this.phone;
+    if (!ph) {
+      ph = this.phone = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.155, 0.009), new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.25 }));
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.067, 0.143), new THREE.MeshBasicMaterial({ color: 0x8ea3c4 }));
+      screen.position.z = 0.0048;
+      ph.add(screen);
+      ph.castShadow = true;
+    }
+    if (ph.parent !== root) root.add(ph);
+    const f = Math.sin(yaw), g = Math.cos(yaw);
+    ph.visible = true;
+    ph.rotation.set(-0.75, Math.PI, 0, "YXZ");
+    root.updateWorldMatrix(true, false);
+    root.worldToLocal(ph.position.set(mn.phone.x + f * 0.035 - g * 0.045, mn.phone.y + 0.085 * this.character.scale, mn.phone.z + g * 0.035 + f * 0.045));
+  }
+
+  /** The phone away at once, and the arm that held it let go (knocked down: it isn't put away, it's gone). */
+  private putAway(): void {
+    this.phoneFor = 0;
+    this.bearing?.reset();
+    if (this.phone) this.phone.visible = false;
+  }
+
   dispose(): void {
+    if (this.phone) {
+      this.phone.removeFromParent();
+      for (const m of [this.phone, ...this.phone.children] as THREE.Mesh[]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+    }
     this.rag.dispose();
     this.wall.dispose();
     this.body.dispose();

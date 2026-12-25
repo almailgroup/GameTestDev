@@ -281,7 +281,9 @@ export class Bearing {
     const shock = this.jump * ease(this.jumpT / 0.1) * Math.exp(-Math.max(0, this.jumpT - 0.12) / 0.32);
     if (this.jump && this.jumpT > 2) this.jump = 0;
     const on = this.shows;
-    if (on < 0.004) return;
+    // (none of it showing: whatever the hands were at is over too. Left on, it never ran out, and nothing
+    // else was begun while it was "going")
+    if (on < 0.004) { this.rest = null; return; }
 
     const [low, chest, neck, head] = this.back as [THREE.Object3D, THREE.Object3D, THREE.Object3D, THREE.Object3D];
     F.set(Math.sin(now.yaw), 0, Math.cos(now.yaw));

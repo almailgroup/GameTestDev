@@ -117,7 +117,7 @@ export class Character {
    * moving the way it was moving, slowing to a stop, and the new clip blends in over it. Nothing
    * snaps, nothing freezes, and the new clip is in charge at once (no crossfade of two clips).
    */
-  private readonly inertia = { on: false, q: new Float64Array(0), w: new Float64Array(0), p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, dur: 0 };
+  private readonly inertia = { on: false, q: new Float64Array(0), w: new Float64Array(0), side: new Int8Array(0), p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, dur: 0 };
   /** which of `animBones` are the shins */
   private knees = [-1, -1];
   /** the bones the animation drives, and their last two poses as shown (for how fast they move): four numbers a bone */
@@ -336,6 +336,7 @@ export class Character {
     this.inertia.on = false;
     this.inertia.q = new Float64Array(n * 4);
     this.inertia.w = new Float64Array(n * 4);
+    this.inertia.side = new Int8Array(n);
     this.pureSet = false;
     this.sexBuilt = sex;
     this.speeds.clear();
@@ -888,6 +889,7 @@ export class Character {
       w[o + 3] = Math.min((2 * Math.atan2(sinH, k * (aw * bw - ax * bx - ay * by - az * bz))) / dt, 25);
     }
     tr.q.set(a);
+    tr.side.fill(0);
     tr.p.copy(this.shownP);
     if (dt > 0) tr.v.copy(this.shownP).sub(this.prevP).divideScalar(dt).clampLength(0, 6); else tr.v.set(0, 0, 0);
     tr.t = 0;
@@ -920,8 +922,21 @@ export class Character {
     this.update(0);
   }
 
+  /**
+   * Time gone by with their bones posed by something other than `update` (a body that's physics, knocked
+   * down): their robe goes on hanging from them as they are. (Without it the skirt stayed standing where
+   * they'd stood, and they lay beside it with bare legs.)
+   */
+  elapse(dt: number): void {
+    this.owed += dt;
+    const net = this.person?.cloak;
+    if (net) net.thrown = 1;
+  }
+
   update(dt: number): void {
     this.owed += dt;
+    const net = this.person?.cloak;
+    if (net?.thrown) net.thrown = Math.max(0, net.thrown - dt * 2);
     if (this.rests) { this.late += dt; return; }
     dt += this.late;
     this.late = 0;
@@ -987,7 +1002,13 @@ export class Character {
           if (over) EXT.multiply(TURN.set(-Math.sin(over / 2), 0, 0, Math.cos(over / 2)));
         }
         const b = bones[i]!.quaternion;
-        b.copy(EXT.slerp(b, e));
+        // (round the way it set out: a shin laid along the ground in a slide and the same shin getting up
+        // are half a turn apart, the shorter way round changed sides mid-blend, and the leg flew over and back)
+        const d = EXT.x * b.x + EXT.y * b.y + EXT.z * b.z + EXT.w * b.w, side = tr.side[i] || (tr.side[i] = d < 0 ? -1 : 1);
+        if (d * side < -1e-9 && d * side > -0.98) {
+          const th = Math.acos(d * side), s = 1 / Math.sin(th), ka = Math.sin((1 - e) * th) * s, kb = Math.sin(e * th) * s * side;
+          b.set(ka * EXT.x + kb * b.x, ka * EXT.y + kb * b.y, ka * EXT.z + kb * b.z, ka * EXT.w + kb * b.w);
+        } else b.copy(EXT.slerp(b, e));
       }
       if (pelvis) pelvis.position.copy(AXIS.copy(tr.p).addScaledVector(tr.v, tau).lerp(pelvis.position, e));
       if (x >= 1) tr.on = false;

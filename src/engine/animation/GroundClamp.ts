@@ -32,7 +32,11 @@ const JOINTS = ["thigh_l", "calf_l", "foot_l", "ball_l", "thigh_r", "calf_r", "f
 const FINGERS = 0.24;
 
 const P = new THREE.Vector3(), T = new THREE.Vector3(), L = new THREE.Vector3();
-const QE = new THREE.Quaternion(), QP = new THREE.Quaternion();
+const QE = new THREE.Quaternion(), QP = new THREE.Quaternion(), QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), QC = new THREE.Quaternion();
+/** a limb this far into the ground (m, on a 1.75 m body) is bent all the way out of it; less far, by as much */
+const SOFT = 0.03;
+/** hips lower than this over where he stands (m, a 1.75 m body) are a sitting man's, not a standing or crouching one's */
+const SEATED = 0.4;
 
 export class GroundClamp {
   /** how far the body is lifted now, m (eases back down) */
@@ -67,20 +71,26 @@ export class GroundClamp {
     for (const b of this.joints) put(b);
   }
 
-  /** Lift and bend so nothing is under the ground. `dt` eases the lift back down. */
-  apply(ground: GroundProbe, dt: number): void {
+  /**
+   * Lift and bend so nothing is under the ground. `dt` eases the lift back down. `near`: how far above
+   * where the body stands a floor still counts as its own (m, a 1.75 m body).
+   */
+  apply(ground: GroundProbe, dt: number, near = 0.4): void {
     const c = this.c;
     const k = c.params.height / 175;
     // the floor under a point, looking from a little above it (not from high up, where it would
     // find the top of whatever the point is beside). Only floor near the feet's level counts: a
     // hand beside a post or over a table isn't on the ground
-    const floorTop = c.root.position.y + 0.4 * k;
+    const floorTop = c.root.position.y + near * k;
     /** how far a point (P) is under the ground, allowing for `clr`: 0 or less if it isn't (one well above any floor that counts isn't looked at) */
+    // (a point deep under it is still looked for from above the floor: looked for from under, there was
+    // no floor to find, and a foot a quarter of a metre down was let go to hang there)
     const under = (clr: number) => {
       if (P.y - clr * k >= floorTop) return 0;
-      const g = ground(P.x, P.z, P.y + 0.25 * k, 0.6 * k)?.y;
+      const from = Math.max(P.y + 0.25 * k, c.root.position.y + 0.3 * k);
+      const g = ground(P.x, P.z, from, from - P.y + 0.35 * k)?.y;
       // (begun inside a wall, the look down says nothing about the floor)
-      if (g === undefined || g > P.y + 0.25 * k - 1e-3) return 0;
+      if (g === undefined || g > from - 1e-3) return 0;
       return g < floorTop ? g + clr * k - P.y : 0;
     };
     this.find();
@@ -99,6 +109,14 @@ export class GroundClamp {
       this.applied += this.lift;
       this.find();
     }
+    // somebody lying down or on the way up bends their legs any way at all: the knee keeps its own way
+    // out. (Kept to the front, as a standing leg's is, a leg lying flat was folded knee-up into the air.)
+    const head = c.bone("Head"), hips = this.hips;
+    const upright = head && hips ? (head.matrixWorld.elements[13]! - hips.matrixWorld.elements[13]!) / Math.max(1e-3, P.setFromMatrixPosition(head.matrixWorld).distanceTo(T.setFromMatrixPosition(hips.matrixWorld))) : 1;
+    // (nor is somebody sitting on the ground standing on his legs, upright as he sits: sliding, or getting
+    // up out of it, a leg folded under him has to fold further to bring its foot up out of the ground)
+    const seated = hips ? hips.matrixWorld.elements[13]! - c.root.position.y < SEATED * k : false;
+    const spread = upright > 0.8 && !seated ? KNEE_SPREAD : Infinity;
     // hands and feet: bend the limb so they rest on the ground
     for (let li = 0; li < LIMBS.length; li++) {
       const limb = LIMBS[li]!;
@@ -126,7 +144,17 @@ export class GroundClamp {
       const other = arm ? null : c.bone(limb.a === "thigh_l" ? "thigh_r" : "thigh_l");
       if (other) L.setFromMatrixPosition(a.matrixWorld).sub(P.setFromMatrixPosition(other.matrixWorld)).multiplyScalar(limb.a === "thigh_l" ? 1 : -1).setY(0).normalize();
       else L.set(limb.way, 0, 0).applyQuaternion(c.root.getWorldQuaternion(QP));
-      if (arm) solveTwoBone({ thigh: a, calf: b, foot: end }, T, L); else solveTwoBone({ thigh: a, calf: b, foot: end }, T, L, KNEE_SPREAD);
+      QA.copy(a.quaternion); QB.copy(b.quaternion);
+      if (arm) solveTwoBone({ thigh: a, calf: b, foot: end }, T, L); else solveTwoBone({ thigh: a, calf: b, foot: end }, T, L, spread);
+      // the first centimetres in by degrees: the bend isn't in proportion to the lift (the knee is turned
+      // to where it may point as well), so a foot a hair under the floor moved the whole leg, and moved
+      // it back in one frame when it came clear
+      if (up < SOFT * k) {
+        const w = up / (SOFT * k);
+        QC.copy(a.quaternion); a.quaternion.copy(QA).slerp(QC, w);
+        QC.copy(b.quaternion); b.quaternion.copy(QB).slerp(QC, w);
+        a.updateMatrixWorld(true);
+      }
       // the hand or foot keeps its angle to the world
       end.parent!.getWorldQuaternion(QP);
       end.quaternion.copy(QP.invert().multiply(QE));

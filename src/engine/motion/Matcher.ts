@@ -84,6 +84,9 @@ export function locomotionClips(clips: Iterable<THREE.AnimationClip>, style: Mov
     const folder = (c.userData as { folder?: string }).folder ?? "";
     const rest = c.name.slice(pre.length);
     if (!/^(Idle|Walk|Run|Sprint)/.test(folder) && !/^(Stand|Walk|Run|Sprint|Transition)_/.test(rest)) continue;
+    // (the lean poses, loaded later than the rest, are named like walks and runs: a third of a second of
+    // standing still at a lean, which a set made after they'd loaded matched to a body coming to a stop)
+    if (folder === "Poses") continue;
     // standing only (crouching is its own set, but getting up from it starts here), and no idle
     // fidgets (they'd be picked at random)
     if ((/Crouch/.test(c.name) && !/Transition_Crouch_to_Stand/.test(c.name)) || /Idle_Break|Idle_turn/.test(c.name)) continue;

@@ -526,6 +526,15 @@ export class FootIK {
       qa.setFromUnitVectors(UP, hit.normal);
       q.identity().slerp(qa, s.tilt * w);
       face(leg.foot, q.multiply(qb));
+      // fading out or in (leaving the ground, landing, a get-up): the animation's own leg by as much. The
+      // solve is all or nothing (a knee kept from flaring, a straight leg eased): at a hundredth of its
+      // weight it still turned a thigh twenty degrees, which jumped as the last of it went
+      // (only the last third of the way out: till then a foot is still held off the edge it stepped from)
+      if (w < 0.333) {
+        const back = 1 - w * 3;
+        leg.thigh.quaternion.slerp(this.kept[i * 3]!, back); leg.calf.quaternion.slerp(this.kept[i * 3 + 1]!, back); leg.foot.quaternion.slerp(this.kept[i * 3 + 2]!, back);
+        put(leg.thigh); put(leg.calf); put(leg.foot);
+      }
       if (leg.ball) put(leg.ball);
       // measure how fast a foot that's down moves over the ground (the part of it that's down)
       if (p.on === "ball" && leg.ball) at(leg.ball, C); else at(leg.foot, C);

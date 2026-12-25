@@ -1582,6 +1582,8 @@ export class Crowd {
         // the physics moves the body (see physicsStep); here the bones follow it
         const a = w.active!;
         a.spot(p);
+        // (their robe falls with them: it stayed standing where they'd stood)
+        w.c.elapse(dt);
         if (a.recovered) this.standUp(w);
         else if (a.resting || a.age > 9) this.getUp(w);
         continue;
@@ -1780,6 +1782,10 @@ export class Crowd {
             DOWN[0] = !!w.ik?.standing(0); DOWN[1] = !!w.ik?.standing(1);
             this.stanceOf(w).apply(dt, still, w.aware?.covering || w.balance > 0.05 ? 0 : 1, w.heading, DOWN);
           }
+          // a fight just over: the fists come down from the guard by degrees (they dropped in one frame)
+          // (not while it's on: fightStep has moved the punch on and posed it this frame already, and done
+          // again here every punch went at twice its speed and most were never checked for a hit)
+          if (w.punch && w.punch.guard > 0 && w.mode !== "getup" && w.mode !== "fight") { w.punch.ready = false; w.punch.update(dt); w.punch.apply(w.c, null, w.v < 0.3 && !w.seat ? 1 - THREE.MathUtils.clamp(w.v / 0.3, 0, 1) : 0); }
         }
         if (w.mode !== "getup" && !w.seat) {
           // walking a little straighter than the sample's walk (as the player)
@@ -1868,6 +1874,8 @@ export class Crowd {
     const head = foe.head(new THREE.Vector3());
     const reach = punch.reach(c);
     const aim = head.distanceTo(reach.shoulder) <= reach.length ? head : head.clone().setY(head.y - 0.3 * k);
+    // (squared up: the fists stay up between punches, as long as the fight's on)
+    punch.ready = true;
     const landed = punch.update(dt);
     punch.apply(c, aim, 1);
     if (landed) {

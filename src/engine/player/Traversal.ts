@@ -36,8 +36,19 @@ export function traversalClips(c: Character, names: Iterable<string>): Traversal
   return out;
 }
 
-/** The best clip for a ledge, coming at it at `speed` (m/s), or null if none suits. */
-export function pickTraversal(clips: TraversalClip[], ledge: Ledge, speed: number, walk: number): TraversalClip | null {
+/**
+ * Clips that, fitted to a wall and on our bodies, trail a toe through its top (by 16 cm at a run, 4 at
+ * a walk): not chosen while another will do.
+ */
+const DRAGS = /_Hurdle_1_0_(run|walk)_F_Rfoot$/;
+
+/**
+ * The best clip for a ledge, coming at it at `speed` (m/s), or null if none suits. Of clips as good as
+ * each other (the sample has each from either foot, and two ways over a hurdle): not the one he did
+ * last time (`last`), and then the one that starts off the foot he's on (`foot`: 0 left, 1 right).
+ */
+
+export function pickTraversal(clips: TraversalClip[], ledge: Ledge, speed: number, walk: number, foot?: 0 | 1, last?: string): TraversalClip | null {
   // over something thin: a hurdle lands level, a vault (the sample's) drops down the far side
   const drop = ledge.edge.y - ledge.rise - ledge.land.y;
   const kind = ledge.kind === "vault" ? (drop > 0.4 ? ["vault", "hurdle"] : ["hurdle", "vault"]) : ["mantle"];
@@ -48,7 +59,8 @@ export function pickTraversal(clips: TraversalClip[], ledge: Ledge, speed: numbe
     // nearest in height (and not wildly off: a warp can stretch it so far), then in how you come at it
     const dh = Math.abs(c.height - ledge.rise);
     if (dh > 0.8) continue;
-    const s = dh * 4 + (c.from === from ? 0 : c.from === "stand" || from === "stand" ? 1.5 : 0.6) + kind.indexOf(c.kind) * 2;
+    const off = foot === undefined || !/_[LR]foot$/i.test(c.name) || /_Lfoot$/i.test(c.name) === (foot === 0) ? 0 : 0.02;
+    const s = dh * 4 + (c.from === from ? 0 : c.from === "stand" || from === "stand" ? 1.5 : 0.6) + kind.indexOf(c.kind) * 2 + off + (c.name === last ? 0.03 : 0) + (DRAGS.test(c.name) ? 0.05 : 0);
     if (s < score) { score = s; best = c; }
   }
   return best;
@@ -56,6 +68,15 @@ export function pickTraversal(clips: TraversalClip[], ledge: Ledge, speed: numbe
 
 /** a stretch of the move that ends at a target: the clip's root between `from` and `end`, scaled to reach `to` */
 interface Segment { from: number; end: number; a: THREE.Vector3; to: THREE.Vector3; rawA: THREE.Vector3; scale: THREE.Vector3; add: THREE.Vector3 }
+
+/** how long after a standing climb's body has stopped moving the controls are his again, s */
+const STOOD = 0.3;
+
+/** how far short of the edge a hanging body's root is as its hands catch it, m */
+const HANG_BACK = 0.26;
+
+/** a body lower than this (× how high the clip's goes) as its first warp ends is still on its way up to the top */
+const LOW = 0.7;
 
 /** One traversal move under way: where the body is, each step, until it's done. */
 export class TraversalMove {
@@ -72,6 +93,10 @@ export class TraversalMove {
   /** the furthest forward the body may go, and the lowest (in the move's own frame): the room there is */
   private maxZ = Infinity;
   private minY = -Infinity;
+  /** a climb that hangs by the hands before it's up */
+  hangs = false;
+  /** how high the top of what's climbed is (world) */
+  readonly top: number;
 
   /**
    * `foot`: where the feet are now; `heading` the way the body faces (the clip's forward), and
@@ -94,6 +119,14 @@ export class TraversalMove {
       lastWarp = Math.max(lastWarp, at);
     }
     this.duration = clip.from === "stand" || !lastWarp ? length : Math.min(length, lastWarp + 0.45);
+    // From standing, the clip ends with a second and more of standing there, settling: his from the
+    // moment he's up and where the clip leaves him (the stand he's handed to settles him as well).
+    if (clip.from === "stand") {
+      const n = this.p.length / 3 - 1;
+      let last = 0;
+      for (let i = 0; i <= n; i++) if (Math.hypot(this.p[i * 3]! - this.p[n * 3]!, this.p[i * 3 + 1]! - this.p[n * 3 + 1]!, this.p[i * 3 + 2]! - this.p[n * 3 + 2]!) > 0.02) last = i;
+      this.duration = Math.min(length, last / this.fps + STOOD);
+    }
     // the targets, in the move's own frame (forward +z from where the feet start, up +y)
     const fwd = new THREE.Vector3(Math.sin(heading), 0, Math.cos(heading));
     const local = (w: THREE.Vector3) => {
@@ -101,6 +134,7 @@ export class TraversalMove {
       return new THREE.Vector3(0, d.y, d.x * fwd.x + d.z * fwd.z);
     };
     const front = local(ledge.edge);
+    this.top = ledge.edge.y;
     const targets: Record<string, THREE.Vector3> = {
       FrontLedge: front,
       // a vault's far side: the top's far edge, and the floor where it lands
@@ -122,7 +156,27 @@ export class TraversalMove {
     for (let i = 0; i < this.p.length / 3; i++) if (this.p[i * 3 + 1]! > clipTop + 1e-3) { clipTop = this.p[i * 3 + 1]!; topTime = i / this.fps; }
     const mantle = clip.kind === "mantle" && clipTop > 0.3;
     const front0 = byTarget.get("FrontLedge");
-    if (mantle && front0) targets.FrontLedge = new THREE.Vector3(0, this.raw(front0.end).y * (front.y / clipTop), front.z);
+    if (mantle && front0) {
+      // Hanging by its hands (its feet off the ground when the window ends), the body is as far below
+      // this top as the clip's is below its own: the hands are on the edge, and the knees come up onto
+      // it when the body's high enough for them to. (In proportion, on a wall lower than the clip's
+      // the hands were held in the air above the top and the legs went up through the wall.)
+      // And as far out from the wall as the clip's is from its own: the clips' roots are a quarter of a
+      // metre short of the edge when the hands catch it (the sample's "distance from ledge", which
+      // didn't come with them). Put at the edge itself, the knees and feet were inside the wall.
+      const hang = this.raw(front0.end).y, hung = hang > 0.2 && clipTop - hang > 1.1;
+      this.hangs = hung;
+      targets.FrontLedge = new THREE.Vector3(0, hung ? Math.max(0, hang - (clipTop - front.y)) : hang * (front.y / clipTop), front.z - (hung ? HANG_BACK : 0));
+    }
+    // Over something thin the same holds: a hurdle's FrontLedge window can end with the body still on its
+    // way up (the sample's second hurdle at a run, not half way: put at the top by then, its hips went
+    // up a metre in five frames and stopped dead, half a metre higher than the clip has them). It's as
+    // far below the top then, in proportion, and as far short of the edge as the clip's is of where it
+    // gets as high as the top.
+    if (!mantle && ledge.kind === "vault" && front0 && clipTop > 0.3) {
+      const at = this.raw(front0.end);
+      if (at.y < LOW * clipTop) targets.FrontLedge = new THREE.Vector3(0, at.y * (front.y / clipTop), front.z - Math.max(0, this.raw(topTime).z - at.z));
+    }
     // no warp windows: line the clip's top up with the ledge's over its first half
     if (!list.length) list.push(["FrontLedge", { start: 0, end: this.duration * 0.45 }]);
     // Closer to the wall than the clip's run-up: start the clip that much further in, so its run-up
@@ -222,8 +276,12 @@ export class TraversalMove {
   /** start it this far in (the body's been brought to where it is by then some other way) */
   from(t: number): void { this.begin = this.t = Math.min(t, this.duration - 0.1); }
 
+  /** how much of the last step's time was left over when the move ended (s): the body goes on through it at the speed it left with */
+  spare = 0;
+
   /** move on by dt; true while it's still going */
   step(dt: number, out: THREE.Vector3): boolean {
+    this.spare = Math.max(0, this.t + dt - this.duration);
     this.t = Math.min(this.duration, this.t + dt);
     this.at(this.t, out);
     return this.t < this.duration;
