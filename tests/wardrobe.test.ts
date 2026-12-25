@@ -239,6 +239,27 @@ describe("what is worn and carried", () => {
     }
   });
 
+  it.skipIf(!now)("where a thrown headcloth lies in layers the layers go by the same bones, so one doesn't come through the other", () => {
+    // (each layer went by the bones of its own stretch of the sheet: as the man stood, the edge of the one under came
+    // through the one over it as a grey patch on the shoulder blade, on the player's back too)
+    for (const g of ["ghutra_back", "ghutra_peak", "ghutra_over"]) {
+      const p = kit.piece(g), nb = kit.header.bones.length;
+      const W = Array.from({ length: p.n }, (_, i) => { const v = new Float32Array(nb); for (let k = 0; k < 4; k++) v[p.bone[i * 4 + k]!] += p.wgt[i * 4 + k]! / 255; return v; });
+      let pairs = 0, sum = 0;
+      for (let i = 0; i < p.n; i++) for (let j = i + 1; j < p.n; j++) {
+        if (p.pos[i * 3 + 1]! > 1.45 || p.pos[j * 3 + 1]! > 1.45) continue;
+        const d = Math.hypot(p.pos[i * 3]! - p.pos[j * 3]!, p.pos[i * 3 + 1]! - p.pos[j * 3 + 1]!, p.pos[i * 3 + 2]! - p.pos[j * 3 + 2]!);
+        if (d > 0.02 || d < 1e-5) continue;
+        let e = 0;
+        for (let b = 0; b < nb; b++) e += Math.abs(W[i]![b]! - W[j]![b]!);
+        pairs++; sum += e / 2;
+      }
+      expect(pairs, g).toBeGreaterThan(200);
+      // (how far the shares of two points within 2 cm of each other differ, on average: 0.042 to 0.057 before)
+      expect(sum / pairs, g).toBeLessThan(0.039);
+    }
+  });
+
   it.skipIf(!now)("a pen stands in the dishdasha's breast pocket: on the wearer's left, its cap above the pocket, lying on the cloth", () => {
     const pen = points("pen_m"), robe = points("dishdasha");
     const [x0, x1] = span(pen, 0), [y0, y1] = span(pen, 1), [z0, z1] = span(pen, 2);
@@ -252,6 +273,16 @@ describe("what is worn and carried", () => {
     expect(z1, "not sunk in the robe").toBeGreaterThan(Math.max(...cloth) + 0.003);
     expect(z0, "nor hanging off it").toBeLessThan(Math.max(...cloth) + 0.012);
     expect(triangles(kit, "pen_m")).toEqual([36, 4, 0]);
+    // and it goes with that cloth all of a piece, by the bones of the robe's points beside it (bound point by point
+    // to the skin its two ends went by different shares)
+    const P = kit.piece("pen_m"), R = kit.piece("dishdasha");
+    const share = (q: typeof P, i: number) => { const m = new Map<number, number>(); for (let k = 0; k < 4; k++) if (q.wgt[i * 4 + k]) m.set(q.bone[i * 4 + k]!, (m.get(q.bone[i * 4 + k]!) ?? 0) + q.wgt[i * 4 + k]! / 255); return m; };
+    const mine = share(P, 0);
+    for (let i = 1; i < P.n; i++) for (const [b, v] of share(P, i)) expect(Math.abs(v - (mine.get(b) ?? 0)), `point ${i}, bone ${kit.header.bones[b]}`).toBeLessThan(0.02);
+    let near = 0, d = 9;
+    for (let i = 0; i < R.n; i++) { const e = Math.hypot(R.pos[i * 3]! - (x0 + x1) / 2, R.pos[i * 3 + 1]! - y0, R.pos[i * 3 + 2]! - z0); if (e < d) { d = e; near = i; } }
+    const cloths = share(R, near);
+    for (const [b, v] of mine) expect(Math.abs(v - (cloths.get(b) ?? 0)), `${kit.header.bones[b]}: the pen ${v.toFixed(2)}, the robe beside it ${(cloths.get(b) ?? 0).toFixed(2)}`).toBeLessThan(0.25);
   });
 
   it.skipIf(!now)("nothing is welded into a hand but prayer beads wound round it: phones and bags in a hand are the animation's", () => {

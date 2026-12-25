@@ -557,7 +557,11 @@ def pen(w, sex="m"):
                 i = M.add(np.array([o - side * a + up * lo, o + side * a + up * lo, o + side * a + up * hi, o - side * a + up * hi]))
                 M.face([i, i + 1, i + 2, i + 3], out, UV[tone])
         return M
-    return finish(w, [shape(NEAR), shape(MID), None], "pen_" + sex, sex, skinned(fig), parts.TRIM)
+    # it goes with the cloth it is clipped to, all of a piece: by the bones of the robe's points beside it (bound
+    # point by point to the skin, its two ends went by different shares and it leant as the chest turned)
+    robe = w.finished("dishdasha").part
+    W = robe.W[np.argsort(np.linalg.norm(robe.pose - c, axis=1))[:4]].mean(0)
+    return finish(w, [shape(NEAR), shape(MID), None], "pen_" + sex, sex, lambda V, tag: np.repeat(W[None] / W.sum(), len(V), 0), parts.TRIM)
 
 
 def recipes(w, add):
