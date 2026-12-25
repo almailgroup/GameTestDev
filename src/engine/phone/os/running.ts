@@ -24,13 +24,13 @@ export class AppPage extends View implements Page {
     this.hints = also ? withExtra(also.label) : null;
     return col({ bg: "page", h: H },
       gap(TOP),
-      t !== undefined && row({ pad: [deep ? 8 : 20, deep ? 4 : 8, 20, 8], gap: 2 },
+      t !== undefined && row({ pad: [deep ? 4 : 10, deep ? 8 : 20, 8, 20], gap: 2 },
         deep && iconButton("back", both("Back", "رجوع"), () => this.app.shell.back(), { w: 44, icon: 26, ink: "accent", key: "back" }),
         text(t, { size: deep ? 24 : "title", weight: 700, grow: 1, lines: 1 })),
-      ts && col({ pad: [16, 2, 16, 8] }, tabs(ts.names, ts.at, ts.go)),
-      d.fixed ? col({ grow: 1, pad: [16, 4, act ? 12 : BOTTOM + 8, 16] }, d.build(this))
+      ts && col({ pad: [2, 16, 8, 16] }, tabs(ts.names, ts.at, ts.go)),
+      d.fixed ? col({ grow: 1, pad: [4, 16, act ? 12 : BOTTOM + 8, 16] }, d.build(this))
         : scroll({ grow: 1, key: "page", pad: [4, 16, act ? 16 : BOTTOM + 20, 16] }, d.build(this)),
-      (act || also) && row({ pad: [16, 4, BOTTOM + 10, 16], gap: 10 },
+      (act || also) && row({ pad: [4, 16, BOTTOM + 10, 16], gap: 10 },
         also && button(also.label, also.on, { kind: "soft", key: "also", grow: act ? undefined : 1 }),
         act && button(act.label, act.on, { off: act.off, kind: act.bad ? "bad" : "main", key: "action", grow: 1 })));
   }
@@ -59,8 +59,8 @@ export class AppPage extends View implements Page {
 export class Sheet extends View {
   readonly up = new Spring(0, FEEL.slide, 0.001);
   constructor(app: Running, readonly def: SheetDef, readonly close: () => void) {
-    super(() => col({ bg: "page", r: 28, pad: [18, 10, 18, BOTTOM + 14] },
-      col({ align: "center", pad: [0, 0, 0, 10] }, col({ w: 40, h: 5, r: 2.5, bg: "faint" })),
+    super(() => col({ bg: "page", r: 28, pad: [10, 18, BOTTOM + 14, 18] },
+      col({ align: "center", pad: [0, 0, 10, 0] }, col({ w: 40, h: 5, r: 2.5, bg: "faint" })),
       def.title !== undefined && text(def.title, { size: "head", weight: 700, pad: [0, 2, 10, 2] }),
       def.build(this, close)), W, 0, () => app.stir());
     this.dress = () => setTheme(app.shell.dark, app.card.accent);

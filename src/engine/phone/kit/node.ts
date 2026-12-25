@@ -351,7 +351,8 @@ export class Scroll extends Node {
   /** how long what's in it is */
   long = 0;
   readonly sideways: boolean;
-  constructor(override readonly look: ScrollLook, kids: Node[]) { super({ clip: true, ...look }, kids); this.sideways = !!look.sideways; }
+  declare readonly look: ScrollLook;
+  constructor(look: ScrollLook, kids: Node[]) { super({ clip: true, ...look }, kids); this.sideways = !!look.sideways; }
   protected override get needsKept(): boolean { return true; }
   protected override settle(): void { this.kept!.scroll ??= new Scroller(); this.ends(); }
   override get scrolls(): boolean { return true; }

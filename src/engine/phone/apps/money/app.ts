@@ -39,7 +39,7 @@ export default app((app: App) => {
         card({ bg: "accent", pad: [18, 16], gap: 4 },
           text(both("Total balance", "إجمالي الرصيد"), { ink: white, size: "note", weight: 600 }), text(dinars(bank.total), { ink: white, size: 33, weight: 700, lines: 1 }), gap(6),
           ...(["current", "savings"] as const).map(a => row({ spread: "between" }, text(ACCOUNTS[a], { ink: white, size: "note" }), text(money(s.balances[a]), { ink: white, size: "note", weight: 700 })))),
-        group(cell(both("Between my accounts", "بين حساباتي"), { lead: "swap", more: true, on: () => page.push(move()) })),
+        group(cell(both("My accounts", "بين حساباتي"), { lead: "swap", more: true, on: () => page.push(move()) })),
         text(both("Recent", "آخر العمليات"), { weight: 700, size: 20, pad: [4, 4, 0, 4] }),
         group(...s.txns.slice(0, 12).map(t => cell(label(t), {
           lead: spot(t.kind === "in" ? "plus" : t.kind === "transfer" ? "swap" : "minus", t.kind === "in" ? "good" : "soft", 38), note: day(t.at),

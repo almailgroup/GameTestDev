@@ -42,6 +42,11 @@ interface Finger {
   px: Pace; py: Pace;
   held: number;
 }
+/** the skies that aren't clear: how the phone says them, and how much cooler they are */
+const SKIES: Record<string, readonly [Words, IconName, number]> = {
+  partly: [both("Partly cloudy", "غائم جزئيًا"), "cloud", 1], cloudy: [both("Cloudy", "غائم"), "cloud", 2], overcast: [both("Cloudy", "غائم"), "cloud", 4], winter: [both("Rain", "مطر"), "rain", 5], storm: [both("Thunder", "رعد"), "rain", 5],
+  mist: [both("Fog", "ضباب"), "cloud", 4], haze: [both("Hazy", "ضباب خفيف"), "wind", 0], toz: [both("Dust", "غبار"), "wind", 0],
+};
 const SLOP = 7;
 /** a card's size in the row of running apps, and from one to the next */
 const CARD = 0.68, STEP = W * CARD + 16, CARD_Y = 92;
@@ -121,7 +126,7 @@ export class PhoneUI implements Shell {
   private dirty = true;
   private fingers: Finger[] = [];
   private pinch = 0;
-  private minute = -1;
+  private minute = -1; private wasSky = ""; private wasWarm = 0;
   /** the controller or the keys are in use: the highlight shows (and with a controller, what its buttons do) */
   private pad: PadKind | "keys" | null = null;
   private pressed: { node: Node; view: View } | null = null;
@@ -164,11 +169,13 @@ export class PhoneUI implements Shell {
     void loadFonts().then(() => { forgetLines(); this.renew(); });
   }
 
-  /** the weather, till the game says otherwise: a Kuwaiti afternoon of this month */
-  weather: () => { c: number; icon: IconName; words: Words } = () => {
-    const h = this.hour(), night = h < 5.5 || h > 18.5, c = [19, 22, 27, 33, 40, 45, 46, 46, 43, 37, 28, 21][new Date().getMonth()]!;
-    return { c: Math.round(c - 5 * (1 - Math.cos(((h - 15) / 12) * Math.PI))), icon: night ? "moon" : "sun", words: night ? both("Clear night", "ليلة صافية") : both("Sunny", "مشمس") };
-  };
+  /** what the sky's doing, as the game calls it */
+  sky: () => string = () => "clear";
+  /** the weather: that, and how warm it is about this hour of this month in Kuwait */
+  weather(): { c: number; icon: IconName; words: Words } {
+    const h = this.hour(), night = h < 5.5 || h > 18.5, c = [19, 22, 27, 33, 40, 45, 46, 46, 43, 37, 28, 21][new Date().getMonth()]!, now = SKIES[this.sky()];
+    return { c: Math.round(c - 5 * (1 - Math.cos(((h - 15) / 12) * Math.PI)) - (now?.[2] ?? 0)), icon: now?.[1] ?? (night ? "moon" : "sun"), words: now?.[0] ?? (night ? both("Clear night", "ليلة صافية") : both("Sunny", "مشمس")) };
+  }
   /** how light it is about the phone, 0 … 1: what the screen's brightness follows if it isn't set */
   around = 0.7;
   /** a finger was the last to touch it (not the mouse or a controller): the lock screen says "swipe" */
@@ -822,7 +829,9 @@ export class PhoneUI implements Shell {
       const before = this.lastHour;
       this.minute = minute; this.lastHour = hour;
       this.battery = 0.96 - ((hour + 17) % 24) * 0.026;
-      this.lock.refresh(); this.home.refresh();
+      if (this.locked.x > 0) this.lock.refresh();
+      const sky = this.sky(), w = this.weather();
+      if (sky !== this.wasSky || w.c !== this.wasWarm || Math.floor(hour) !== Math.floor(before)) { this.wasSky = sky; this.wasWarm = w.c; this.home.refresh(); }
       if ((before >= 18 || before < 6) !== (hour >= 18 || hour < 6) && this.settings.get("look") === "auto") this.renew();
       on = true;
     }
@@ -916,15 +925,15 @@ export class PhoneUI implements Shell {
     const w = r.w.x, h = r.h.x, x = r.x.x, y = r.y.x, k = Math.max(0, Math.min(1, (w - 60) / (W - 60)));
     if (w <= 1 || h <= 1) return;
     // (its corners: the icon's when it's that small, the screen's when it's whole)
-    const icon = r.badge_.x, round = 60 * 0.27 + (44 - 60 * 0.27) * Math.min(1, k * 1.5), seen = icon >= 0.999 && !this.moving(r) ? 0 : 1;
+    const last = k < 0.12 && r.badge_.to === 1, icon = last ? 1 : r.badge_.x, round = 60 * 0.27 + (44 - 60 * 0.27) * Math.min(1, k * 1.5), seen = r.badge_.x >= 0.999 && !this.moving(r) ? 0 : 1;
     if (!seen) return;
     p.save();
     // (its last moments into the icon: the icon itself takes over)
-    if (k < 0.12 && r.badge_.to === 1) p.dim(Math.max(0, k / 0.12));
+    if (last) p.dim(Math.max(0, k / 0.12));
     if (k > 0.03) p.shadow(x, y + 8 * k, w, h, round, 26, fade(0x000000ff, 0.34 * Math.min(1, (1 - k) * 6 + this.cards.x * 0.6)));
     const v = Math.min(1, (h / w) * (W / H));
     p.clip(x, y, w, h, round);
-    p.patch(r.pic, x, y, w, h, 0, 0, 1, v);
+    if (!last) p.patch(r.pic, x, y, w, h, 0, 0, 1, v);
     if (icon > 0.003) {
       const g = ART[r.card.icon], from = tint(g.ground[0], icon), to = tint(g.ground[1], icon);
       p.blend(x, y, w, h, 0, from, to, 0.25, 1);
@@ -993,7 +1002,7 @@ export class PhoneUI implements Shell {
 
   private drawFoot(p: Brush, whole: boolean): void {
     const r = this.now_, light = !(r?.top?.def.dark || this.dark), onApp = whole || (r && this.filled > 0.9);
-    const ink: Ink = (this.shaded.x > 0.5 ? !this.dark : onApp && light && this.locked.x < 0.5) ? 0x12151aff : 0xffffffff;
+    const ink: Ink = (this.shaded.x > 0.5 || this.keysUp.x > 0.5 ? !this.dark : onApp && light && this.locked.x < 0.5) ? 0x12151aff : 0xffffffff;
     if (this.pad && this.pad !== "keys") { const w = this.where(), own = w === "app" || w === "tabs" ? this.now_?.top?.hints : null; drawHints(p, own ?? hintsFor(w), this.pad, ink, W, H); return; }
     if (this.keysUp.x > 0.5) return;
     if (r || this.locked.x > 0.5 || this.shaded.x > 0.5) p.box((W - 108) / 2, H - 13, 108, 4.500, 2.250, fade(ink, 0.92));

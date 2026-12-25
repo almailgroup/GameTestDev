@@ -79,7 +79,7 @@ function palm(g: G, x: number, y: number, h: number, c: string, d: () => number)
 function towersFar(g: G, m: Mood): void {
   fall(g, SKY[m]);
   const sea = H * 0.755;
-  if (m === "night") { stars(g, 210, H * 0.62); glow(g, 226, 86, 90, "#cfe0ff", 0.28); g.fillStyle = "#f3efe2"; g.beginPath(); g.arc(226, 86, 11, 0, 7); g.fill(); g.fillStyle = "#091328"; g.globalAlpha = 0.93; g.beginPath(); g.arc(221.500, 83, 10.200, 0, 7); g.fill(); g.globalAlpha = 1; }
+  if (m === "night") { stars(g, 210, H * 0.62); glow(g, 266, 208, 90, "#cfe0ff", 0.28); g.fillStyle = "#f3efe2"; g.beginPath(); g.arc(266, 208, 11, 0, 7); g.fill(); g.fillStyle = "#091328"; g.globalAlpha = 0.93; g.beginPath(); g.arc(261.500, 205, 10.200, 0, 7); g.fill(); g.globalAlpha = 1; }
   else if (m === "dusk") { glow(g, 70, sea - 10, 240, "#ffdf9f", 0.75); g.fillStyle = "#fff0cf"; g.beginPath(); g.arc(70, sea - 20, 15, 0, 7); g.fill(); }
   else glow(g, 240, 60, 260, "#ffffff", 0.45);
   // the city along the bay, far off

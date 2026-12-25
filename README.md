@@ -723,7 +723,8 @@ and Fry1989 (public domain). Modified: drawn into one strip of pictures; and the
 (`sign-fields.webp`). The credit line for each file is in
 [`public/assets/signs/CREDITS.md`](public/assets/signs/CREDITS.md). The real-size world's road signs are
 lettered in **Almarai** (© 2019 Almarai) and **Overpass** (© 2021 The Overpass Project Authors), both under
-the SIL Open Font License 1.1.
+the SIL Open Font License 1.1. The phone's screen is lettered in **Figtree** (© 2022 The Figtree Project Authors)
+and **Readex Pro** (© 2019 The Readex Pro Project Authors), under the same licence.
 
 The sounds (`public/assets/audio/`) are cut from field recordings on [Freesound](https://freesound.org),
 all released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (no attribution needed; given

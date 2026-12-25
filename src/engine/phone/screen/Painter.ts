@@ -9,6 +9,8 @@ const ROOM = 420;
 const PAGE_W = 1024, PAGE_H = 2048;
 /** how long a frame may spend on new stencils, ms (at least one is always done): the rest come the next frame */
 const BUDGET = 1.4;
+/** (a few are always drawn, however slow the clock says it's going) */
+const LEAST = 4;
 
 /** One draw call: up to `ROOM` pieces, and the pictures they use. */
 class Batch {
@@ -127,7 +129,7 @@ export class Painter implements Brush {
   private fresh = true;
 
   /** A new frame: time again for new stencils. */
-  frame(): void { this.owing = false; this.spent = 0; this.stats.pieces = this.stats.draws = this.stats.marks = 0; this.clock++; }
+  frame(): void { this.owing = false; this.spent = 0; this.made = 0; this.stats.pieces = this.stats.draws = this.stats.marks = 0; this.clock++; }
 
   end(): void { this.flush(true); this.target = null; }
 
@@ -270,12 +272,13 @@ export class Painter implements Brush {
   /** the frame each page was last drawn from */
   private readonly drawn = new Array<number>(GLYPH_PAGES).fill(-1);
   private clock = 0;
-  private spent = 0;
+  private spent = 0; private made = 0;
+  private get full(): boolean { return this.spent > BUDGET && this.made >= LEAST; }
 
   mark(m: Mark, x: number, y: number, ink: Ink, k = 1, turn = 0): boolean {
     if (!this.seen(x - m.over, y - m.over, m.w * k + m.over * 2, m.h * k + m.over * 2)) return true;
     if (!this.has(m)) {
-      if (this.spent > BUDGET) { this.owing = true; return false; }
+      if (this.full) { this.owing = true; return false; }
       this.make(m);
     }
     const s = this.k * k, grown = s / m.at, over = Math.round(m.over * m.at);
@@ -291,7 +294,7 @@ export class Painter implements Brush {
   /** Draw a stencil ahead of its being needed; false when this frame's time is up. */
   ahead(m: Mark): boolean {
     if (this.has(m)) return true;
-    if (this.spent > BUDGET) return false;
+    if (this.full) return false;
     this.make(m);
     return true;
   }
@@ -328,7 +331,7 @@ export class Painter implements Brush {
     this.stats.marks++;
     const ms = performance.now() - t0;
     this.stats.ms += ms;
-    this.spent += ms;
+    this.spent += ms; this.made++;
   }
 
   /** The next page of stencils, wiped: what was on it is drawn again if it's still wanted. */
