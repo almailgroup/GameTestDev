@@ -10,7 +10,6 @@ import { handsOf } from "../../engine/animation/Hands";
 import { STANDS, stanceFor, StanceLayer } from "../../engine/animation/Stance";
 import { FaceLife, faceHabitOf, type FaceNow } from "../../engine/character/faceLife";
 import { Bearing, BRIEF, covered, habitFor, type Habit, type Rest } from "../../engine/animation/Bearing";
-import { gaitFor, type Gait as Going } from "../../engine/motion/gait";
 import { GaitLayer, type GaitNow } from "../../engine/motion/GaitLayer";
 import { tiltHips, uprightFor } from "../../engine/animation/Posture";
 import { Awareness, type Threat } from "../../engine/animation/Awareness";
@@ -29,8 +28,8 @@ import { Sip } from "../../world/life/Sip";
 import { Manners } from "../../engine/animation/Manners";
 import { Bodies, Boxes, steer, Way, type Footing, type Goer, type Stride } from "./steer";
 import type { MotionDatabase } from "../../engine/motion/Database";
-import { alike, gaitOf, OLD, type Gait } from "../../engine/character/gait";
-import { personaOf, type Persona as Who } from "../../engine/character/persona";
+import { alike, gaitOf, OLD, STOOD, type Gait, type GaitBody } from "../../engine/character/gait";
+import { personaOf } from "../../engine/character/persona";
 import { mannerOf, roleOf, type Persona } from "./manner";
 
 export type { Persona } from "./manner";
@@ -100,8 +99,7 @@ export interface Walker {
   stride?: StrideWarp;
   contact?: [boolean | null, boolean | null];
   /** their own way of walking and running, how it is when they run for it, and what lays it over the clips */
-  gait?: Going;
-  gaitLate?: Going;
+  gaitLate?: Gait;
   own?: GaitLayer;
   /** how much straighter than the clip they walk (radians, eased) */
   upright?: number;
@@ -145,7 +143,6 @@ export interface Walker {
   ik?: FootIK;
   stance?: StanceLayer;
   face2?: FaceLife;
-  who?: Who;
   aware?: Awareness;
   clamp?: GroundClamp;
   /** a blow rocking the upper body */
@@ -295,6 +292,17 @@ const WAITS = { you: 5, them: 2 }, SQUEEZE = 0.4, NUDGE = 0.35, AGAIN = 20, BY =
 /** (the steering's own, used again for each) */
 const GOER: Goer = { x: 0, z: 0, yaw: 0, v: 0, pace: 0, r: 0, way: new Way(), near: 0, self: -1, party: 0, room: 0 };
 const NEXT: Stride = { yaw: 0, speed: 0, there: false, blocked: false };
+
+/** (whoever's about, the same clip playing: how far in time each is behind, s, and how quick; used again for each) */
+const LEVEL = new Float64Array(48), PACED = new Float64Array(48);
+/** in step: within this of each other in the stride (s); and how far ahead it's looked for */
+const IN_STEP = 0.2, AHEAD = 3;
+
+/** The body a walk is made in (gait.ts), from how somebody's built and dressed. */
+function bodyOf(q: BodyParams): GaitBody {
+  const parts = q.look?.wear?.figure.parts ?? [];
+  return { height: q.height, weight: q.weight, woman: q.sex === "female", robe: parts.some(n => HUNG.has(n)), shoes: parts.includes("sandals_m") ? "sandals" : "flat" };
+}
 
 /** how fast somebody plays their walk where the clip isn't paced to the ground (lined up, wandering a square far off): 1 at an ordinary pace */
 const paceFor = (who: Persona): number => (who.kind === "jogger" ? 1 : THREE.MathUtils.clamp(who.speed / 1.36, 0.6, 1.3));
@@ -508,8 +516,7 @@ export class Crowd {
   private matchMove(w: Walker, vx: number, vz: number, yaw: number, dt: number): void {
     const c = w.c, p = c.root.position, s = c.scale;
     // about two in five people walk in the Relaxed style (the easygoing, the tired: gait.ts), once its clips have loaded in the background
-    const gait = w.persona.gait;
-    if (!w.relaxedReady && gait.loose && this.dbRelaxed) w.relaxedReady = true;
+    if (!w.relaxedReady && w.persona.gait.loose && this.dbRelaxed) w.relaxedReady = true;
     const mm = (w.mm ??= Object.assign(new MotionMatcher(this.db!), { tuning: { ...MATCH, searchEvery: 0.15 } }));
     // (at a run, from the runs: from half way between a walk and one)
     const fast = Math.hypot(vx, vz) > 2.1 * s || (w.v > 2.1 * s && Math.hypot(vx, vz) > 0.3);
@@ -519,7 +526,7 @@ export class Crowd {
       const vx0 = Math.sin(w.heading) * w.v, vz0 = Math.cos(w.heading) * w.v;
       const start = w.v < 0.5 * s ? undefined : w.v < 2.8 * s ? UNREAL.Walk_Loop : UNREAL.Jog_Fwd_Loop;
       // (each at a point of the stride of their own: no two who set off together march in step)
-      mm.reset(p.x, p.z, w.heading, vx0, vz0, start, start ? ((w.seed >>> 3) % 97) / 97 * 4 : 0);
+      mm.reset(p.x, p.z, w.heading, vx0, vz0, start, start ? w.persona.gait.phase * w.c.clipLength(start) : 0);
       w.matching = true;
     }
     // How fast they go is how long a step and how quick: both a little more or less than the clip's own
@@ -545,17 +552,18 @@ export class Crowd {
           wantB *= 1 + THREE.MathUtils.clamp(d * 0.35, -0.08, 0.08);
         }
       }
-      else if (!running) {
+      else {
         // (and nobody else's: whoever's fallen in step with somebody near them takes theirs a little quicker or
         // slower till they're out of it, the pace kept by the length of the step)
-        if (this.time >= (w.beatAt ?? 0)) this.outOfStep(w);
+        if (this.time >= (w.beatAt ?? 0)) this.outOfStep(w, wantB, running ? 0.04 : 0.065, AHEAD);
         wantB = THREE.MathUtils.clamp(wantB * (1 + (w.offbeat ?? 0)), 0.62, 1.7);
       }
       wantK = THREE.MathUtils.clamp(asked / (wantB * native), 0.38, 1);
     } else {
       // (stood still: each sways and breathes at their own rate, and not in time with whoever's by them)
-      if (this.time >= (w.beatAt ?? 0)) this.outOfStep(w);
-      wantB = 0.9 + 0.002 * (w.persona.is.seed % 97) + (w.offbeat ?? 0);
+      wantB = 0.9 + 0.002 * (w.persona.is.seed % 97);
+      if (this.time >= (w.beatAt ?? 0)) this.outOfStep(w, wantB, 0.065, 3 * AHEAD);
+      wantB *= 1 + (w.offbeat ?? 0);
     }
     const settle = 1 - Math.exp(-dt / 0.3);
     const K = (w.strideK = (w.strideK ?? wantK) + (wantK - (w.strideK ?? wantK)) * settle);
@@ -635,7 +643,7 @@ export class Crowd {
         spot = this.spot(pr);
         const is = personaOf(s);
         body = personFor(s, { ...this.whereAt?.(spot.x, spot.y), elder: is.age >= OLD, jogging: roleOf(is) === "jogger" });
-        if (!this.walksLike(gaitOf(is, { build: body.weight, woman: body.sex === "female" }))) break;
+        if (!this.walksLike(gaitOf(is, { ...bodyOf(body), doing: roleOf(is) === "jogger" ? "jog" : undefined }))) break;
       }
       const c = new Character(this.assets, body!);
       // (on the ground there: the square's paving is a step above the ground it's laid on)
@@ -712,9 +720,9 @@ export class Crowd {
       // engine, finding every walker a different shape, looked each field up the slow way (the crowd cost nearly
       // twice what it does).
       relaxedReady: undefined, fidgetUntil: undefined, watch: undefined, bearing: undefined, faced: undefined, alert: undefined, alertTill: undefined,
-      calmAt: undefined, hurry: undefined, mm: undefined, matching: undefined, strideK: undefined, stride: undefined, contact: undefined, gait: undefined, gaitLate: undefined, own: undefined, upright:
+      calmAt: undefined, hurry: undefined, mm: undefined, matching: undefined, strideK: undefined, stride: undefined, contact: undefined, gaitLate: undefined, own: undefined, upright:
       undefined, flat: undefined, mmShown: undefined, matchedNow: undefined, slot: undefined, body: undefined, active: undefined, dodge: undefined,
-      dodged: undefined, aside: undefined, punch: undefined, ik: undefined, stance: undefined, face2: undefined, who: undefined, aware: undefined, clamp: undefined, spring: undefined,
+      dodged: undefined, aside: undefined, punch: undefined, ik: undefined, stance: undefined, face2: undefined, aware: undefined, clamp: undefined, spring: undefined,
       way: undefined, halted: undefined, think: undefined, wantYaw: undefined, wantV: undefined, hold: undefined, ghost: undefined, floored:
       undefined, gave: undefined, gaveAt: undefined, kept: undefined, keptAt: undefined, slip: undefined, thin: undefined, onRoad: undefined, match:
       undefined, party: undefined, beside: undefined, skipped: undefined, owed: undefined, took: undefined, rad: undefined, beat: undefined, manners:
@@ -730,7 +738,8 @@ export class Crowd {
   /** Who the person with seed `s` is, in the body `c`: how they go about, walk and run (manner.ts). */
   private who(c: Character, s: number, walking = false, age?: number): Persona {
     const q = c.params;
-    return mannerOf(s, { woman: q.sex === "female", build: q.weight, robed: covered(c), walking, age });
+    const b = bodyOf(q);
+    return mannerOf(s, { woman: b.woman, build: b.weight, height: b.height, robe: b.robe, shoes: b.shoes, robed: covered(c), walking, age });
   }
 
   /** Is anybody out (but `but`) whose walk would be taken for this one? */
@@ -857,28 +866,49 @@ export class Crowd {
   }
 
   /**
-   * Is `w` walking in step with anybody within ten metres (the same clip, the same moment of the stride to a
-   * quarter of a second)? Then which way out of it is shorter: `offbeat`, a part of their cadence, till looked
-   * at again in half a second.
+   * In step with somebody within ten metres (the same clip, the same moment of the stride to a fifth of a second), or
+   * soon to be? Of a cadence a little slower, their own (`beat`) or a little quicker, the one that has them in step
+   * with the fewest, the least long, over the next few seconds (`ahead`; the steps between them `by`): `offbeat`, a
+   * part of their cadence, till looked at again in half a second. (Not simply away from whoever's nearest in time: with two such on either side that was
+   * neither way, and two who both slowed for a third stayed together for as long as nine seconds.)
    */
-  private outOfStep(w: Walker): void {
-    const mm = w.mm, i = mm && mm.clip >= 0 ? mm.db.clips[mm.clip] : undefined, p = w.c.root.position;
+  private outOfStep(w: Walker, beat: number, by: number, ahead: number): void {
+    const mm = w.mm, i = mm && mm.clip >= 0 ? mm.db.clips[mm.clip] : undefined, p = w.c.root.position, was = w.offbeat ?? 0;
     w.beatAt = this.time + 0.35 + 0.003 * (w.persona.is.seed % 97);
     w.offbeat = 0;
     if (!mm || !i?.loops) return;
     // (a walk's loop is two strides long: the same moment of either is in step)
     const T = w.mode === "walk" ? i.duration / 2 : i.duration;
-    let push = 0;
+    let n = 0;
     for (const o of this.people) {
       const a = o.mm;
       if (o === w || o.away || o.mode !== w.mode || !a || a.clip !== mm.clip || a.db !== mm.db || o.beside === w) continue;
       const q = o.c.root.position, dx = q.x - p.x, dz = q.z - p.z;
-      if (dx * dx + dz * dz > 100) continue;
-      const d = ((((mm.time - a.time) % T) + 1.5 * T) % T) - T / 2, m = Math.abs(d);
+      if (dx * dx + dz * dz > 100 || n >= LEVEL.length) continue;
       // (dead level: one of the two goes ahead, the same one whoever asks)
-      if (m < 0.3) push += (m < 0.02 ? (w.persona.is.seed > o.persona.is.seed ? 1 : -1) : Math.sign(d)) * Math.min(1, 2 * (1 - m / 0.3));
+      const d = ((((mm.time - a.time) % T) + 1.5 * T) % T) - T / 2;
+      LEVEL[n] = Math.abs(d) < 0.02 ? (w.persona.is.seed > o.persona.is.seed ? 0.02 : -0.02) : d;
+      PACED[n++] = o.beat ?? 1;
     }
-    w.offbeat = THREE.MathUtils.clamp(push, -1, 1) * 0.13;
+    if (!n) return;
+    let least = Infinity;
+    for (let c = -2; c <= 2; c++) {
+      const off = c * by, mine = beat * (1 + off);
+      let cost = 0.12 * Math.abs(c) + (Math.abs(off - was) > by / 2 ? 0.15 : 0);
+      for (let k = 0; k < n; k++) {
+        // how long, of the next few seconds, the two are within a fifth of a second of each other (squared: one long spell's worse than two short ones)
+        const v = mine - PACED[k]!;
+        let secs = 0;
+        for (let turn = -1; turn <= 1; turn++) {
+          const d = LEVEL[k]! + turn * T;
+          if (Math.abs(v) < 1e-3) { if (Math.abs(d) < IN_STEP) secs += ahead; continue; }
+          const a = (-IN_STEP - d) / v, b = (IN_STEP - d) / v;
+          secs += Math.max(0, Math.min(ahead, Math.max(a, b)) - Math.max(0, Math.min(a, b)));
+        }
+        cost += secs * secs;
+      }
+      if (cost < least) { least = cost; w.offbeat = off; }
+    }
   }
 
   /**
@@ -1077,13 +1107,14 @@ export class Crowd {
       if (!ok) { seed = s; is = q; }
       if (q.age >= OLD !== was.elder || roleOf(q) !== was.kind) continue;
       seed = ok = s; is = q;
-      if (!this.walksLike(gaitOf(q, { build: p.weight, woman: p.sex === "female" }), w)) break;
+      if (!this.walksLike(gaitOf(q, { ...bodyOf(p), doing: was.kind === "jogger" ? "jog" : undefined }), w)) break;
     }
     const n = personFor(seed, { ...at, place: as ?? at.place, sex: p.sex, elder: was.elder, jogging: !as && was.kind === "jogger" });
     w.c.wear(n.look);
     if (is.age >= OLD !== was.elder || roleOf(is) !== was.kind) return;
     w.seed = seed;
     w.persona = this.who(w.c, seed);
+    w.gaitLate = undefined;
     w.pace = paceFor(w.persona);
     w.temper = w.persona.temper;
     if (w.manners) w.manners.lively = w.persona.lively;
@@ -1117,7 +1148,7 @@ export class Crowd {
     w.ik?.undo();
     w.clamp?.undo();
     make();
-    w.ik = undefined; w.stance = undefined; w.face2 = undefined; w.who = undefined; w.clamp = undefined; w.spring = undefined; w.sip = undefined; w.manners = undefined; w.bearing = undefined; w.own = undefined; w.gait = w.gaitLate = undefined;
+    w.ik = undefined; w.stance = undefined; w.face2 = undefined; w.clamp = undefined; w.spring = undefined; w.sip = undefined; w.manners = undefined; w.bearing = undefined; w.own = undefined; w.gaitLate = undefined;
     if (w.punch) { w.punch.undo(); w.punch.useClips(w.c, true); }
     w.matching = false;
     w.c.update(0);
@@ -1369,7 +1400,7 @@ export class Crowd {
       // (nobody dawdles over a road, however slowly they stroll along beside it; nor with somewhere to be by a time)
       const own = w.persona.speed * Math.sqrt(w.c.scale) * ((w.hurry ?? 0) > this.time ? 1.4 : w.phone === "read" ? 0.82 : 1) * this.hasteOf(w);
       // (late: they run for it, each as they run: a trot, a jog, flat out)
-      const full = w.fleeing ? Math.max(3.2, w.persona.gait.runPace) : dash ? Math.max(2.3, w.persona.gait.runPace * 0.85) : w.onRoad || this.time < (w.keen ?? 0) ? Math.max(own, w.persona.elder ? 1.05 : 1.3) : own, end = Math.hypot(way.endX - p.x, way.endZ - p.z);
+      const full = w.fleeing ? Math.max(3.2, w.persona.gait.run) : dash ? Math.max(2.3, w.persona.gait.run * 0.85) : w.onRoad || this.time < (w.keen ?? 0) ? Math.max(own, w.persona.elder ? 1.05 : 1.3) : own, end = Math.hypot(way.endX - p.x, way.endZ - p.z);
       if (w.ghost) {
         NEXT.yaw = Math.atan2(way.endX - p.x, way.endZ - p.z);
         NEXT.speed = Math.min(1, full);
@@ -1766,12 +1797,12 @@ export class Crowd {
           a.apply(dt);
         }
         // (unseen: only what they're in the middle of doing with somebody goes on)
-        if (w.c.resting) { w.ik?.release(); if (w.manners?.busy) w.manners.apply(dt, w.heading); continue; }
+        if (w.c.resting) { w.ik?.leave(dt); if (w.manners?.busy) w.manners.apply(dt, w.heading); continue; }
         const d2 = w.c.root.position.distanceToSquared(cam);
         // further off, only someone walking needs their feet placed (on level ground at their feet:
         // cheap), so the feet keep pace with the ground on the shorter stride; further still, nothing
         const far = d2 > 30 * 30;
-        if (far && (d2 > 90 * 90 || !w.matching || w.v < 0.2 || w.seat || w.mode === "getup")) { w.ik?.release(); continue; }
+        if (far && (d2 > 90 * 90 || !w.matching || w.v < 0.2 || w.seat || w.mode === "getup")) { w.ik?.leave(dt); continue; }
         if (!far) {
           // looking at what interests them: a fight they're watching, or you passing close
           this.lookAround(w);
@@ -1794,7 +1825,7 @@ export class Crowd {
           tiltHips(w.c, -w.upright);
           const own = (w.own ??= new GaitLayer(w.c)), hands = w.fleeing || (!w.cup && !w.carry && !w.manners?.busy && !w.bearing?.doing);
           own.gait = this.gaitOf(w);
-          GAIT_NOW.yaw = w.heading; GAIT_NOW.v = w.v; GAIT_NOW.on = w.matching && w.mode === "walk" ? 1 : 0; GAIT_NOW.arms = hands ? 1 : 0; GAIT_NOW.stride = w.strideK ?? 1;
+          GAIT_NOW.yaw = w.heading; GAIT_NOW.v = w.v; GAIT_NOW.on = w.matching && w.mode === "walk" ? 1 : 0; GAIT_NOW.arms = hands ? 1 : 0; GAIT_NOW.stride = w.strideK ?? 1; GAIT_NOW.stood = STOOD;
           own.pose(dt, GAIT_NOW);
           const st = (w.stride ??= { k: 1, shift: 0, dx: 0, dz: 1 });
           // (standing, the feet are where they're put: no stride to shorten)
@@ -1809,7 +1840,7 @@ export class Crowd {
           const contact = w.c.footContact(w.contact ??= [null, null]), step = w.stance?.stepping ?? -1;
           if (step >= 0) contact[step as 0 | 1] = false;
           (w.ik ??= new FootIK(w.c)).apply(ground, 1, dt, FOOT_IK, { contact, stride: st, carry: own });
-        } else w.ik?.release();
+        } else w.ik?.leave(dt);
         if (!far) this.carry(w, dt, d2);
         if (d2 < 12 * 12) this.faceOf(w, dt);
         // and nothing through the floor
@@ -1981,20 +2012,11 @@ export class Crowd {
     this.bearingOf(w).look(at, Math.min(1, want), w.heading);
   }
 
-  /** Who they are: their gait, their stance and their face all go by this one person. */
-  private whoOf(w: Walker): Who {
-    if (w.who) return w.who;
-    const { kind, elder } = w.persona, who = personaOf(w.seed, { age: elder ? 0.8 + ((w.seed >>> 7) % 20) / 100 : ((w.seed >>> 7) % 60) / 100 });
-    // (what they're about here goes before what their seed alone would have them be)
-    if (kind === "commuter") who.kind = "hurried"; else if (kind === "nervous") who.kind = "shy"; else if (who.kind === "hurried") who.kind = (w.seed >>> 11) & 1 ? "easygoing" : "proud";
-    return (w.who = who);
-  }
-
   /** How they stand about, and how their hands hang. */
   private stanceOf(w: Walker): StanceLayer {
     if (w.stance) return w.stance;
     const q = w.c.params as BodyParams & { belly?: number }, f = q.look?.wear?.figure as { parts: readonly string[]; belly?: number } | undefined;
-    const s = stanceFor(this.whoOf(w), { weight: q.weight, muscle: q.muscle, woman: q.sex === "female", belly: q.belly ?? f?.belly, robe: !!f?.parts.some(n => HUNG.has(n)) });
+    const s = stanceFor(w.persona.is, { weight: q.weight, muscle: q.muscle, woman: q.sex === "female", belly: q.belly ?? f?.belly, robe: !!f?.parts.some(n => HUNG.has(n)) });
     handsOf(w.c).belongTo(s.curl, w.seed);
     return (w.stance = new StanceLayer(w.c, s, w.seed));
   }
@@ -2005,17 +2027,16 @@ export class Crowd {
     if (!b) return;
     const now = FACE_NOW;
     now.lookYaw = b.wantYaw; now.lookPitch = b.wantPitch; now.headYaw = b.lookYaw; now.headPitch = b.lookPitch; now.talking = m?.doing === "talk"; now.laugh = m?.laughs ?? 0;
-    (w.face2 ??= new FaceLife(faceHabitOf(this.whoOf(w)), w.seed, w.c.face)).update(dt, now);
+    (w.face2 ??= new FaceLife(faceHabitOf(w.persona.is), w.seed, w.c.face)).update(dt, now);
   }
 
-  /** Their own way of going, from who they are and the body they're in; running for it, everybody's a mess. */
-  private gaitOf(w: Walker): Going {
-    if (w.fleeing ? w.gaitLate : w.gait) return (w.fleeing ? w.gaitLate : w.gait)!;
-    const { kind } = w.persona, q = w.c.params, parts = q.look?.wear?.figure.parts ?? [], who = this.whoOf(w);
-    const body = { height: q.height, weight: q.weight, woman: q.sex === "female", robe: parts.some(n => HUNG.has(n)), shoes: parts.includes("sandals_m") ? "sandals" as const : "flat" as const };
-    w.gait = gaitFor(who, { ...body, doing: kind === "jogger" ? "jog" : undefined });
-    w.gaitLate = gaitFor(who, { ...body, doing: "late" });
-    return w.fleeing ? w.gaitLate : w.gait;
+  /**
+   * Their own way of going: the one record made of who they are in the body they have (manner.ts), that their pace,
+   * their bearing and their walk are all read from. Running for it (from a fight, for a bus), the same person in a hurry.
+   */
+  private gaitOf(w: Walker): Gait {
+    if (!w.fleeing && this.time >= (w.late ?? 0)) return w.persona.gait;
+    return (w.gaitLate ??= gaitOf(w.persona.is, { ...bodyOf(w.c.params), doing: "late" }));
   }
 
   /** How they carry themselves: made up from their seed when they're first seen near. */
@@ -2026,8 +2047,7 @@ export class Crowd {
   }
   private habitOf(w: Walker, r: () => number): Habit {
     const who = w.persona;
-    // (how their arms swing and their chest tips as they walk is their gait's: gaitOf)
-    return { ...habitFor(who.gait, r, { kind: who.is.kind, elder: who.elder, woman: w.c.params.sex === "female", covered: covered(w.c), walk: who.walks }), swing: [1, 1], roll: 0 };
+    return habitFor(who.gait, r, { kind: who.is.kind, elder: who.elder, woman: w.c.params.sex === "female", covered: covered(w.c), walk: who.walks });
   }
 
   /** Their bearing over the clip, near enough to see; standing about, now and then something for the hands to do. */

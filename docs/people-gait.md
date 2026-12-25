@@ -6,7 +6,7 @@ so, that they're old. Everything a body does because of who they are is read fro
 
 | step | where | what it gives |
 |---|---|---|
-| `gaitOf(persona, { build, woman })` | `src/engine/character/gait.ts` | the `Gait` record: the numbers a walk or a run takes |
+| `gaitOf(persona, { height, weight, woman, robe, shoes, doing })` | `src/engine/character/gait.ts` | the `Gait` record: the numbers a walk or a run takes, in the body they have. The one way to it, for the crowd and the player (`hero`) |
 | `mannerOf(…)` | `src/playground/crowd/manner.ts` | the crowd's `Persona`: role (commuter, stroller, loiterer, jogger, nervous), how they wait, what they own (beads, a phone they read or call on), how often they look about and fidget, how lively and talkative they are in company |
 | `habitFor(gait, rng, …)` | `src/engine/animation/Bearing.ts` | the `Habit` Bearing lays on the bones: posture, arm swing, the three ways they stand, the things they do with a spare moment |
 
@@ -15,37 +15,42 @@ crowd won't put two such people out together (`Crowd.fill`, `Crowd.redress`).
 
 ## The `Gait` record
 
-Every number is for a body 1.75 m tall on level ground; speeds scale with √(height / 1.75).
+Lengths and speeds are for a body of ordinary size (scaled with it), angles in radians, and "×" is a share of what
+the clip itself does. It's made of `STYLES` (what each named way of going changes, all the way), the person's own
+temper having more or less of theirs, the years mixed in from 0.4 up, then their spread (`SPREAD`), then the body.
+The walking layer (`src/engine/motion/GaitLayer.ts`) lays it over whatever clip plays, reads nothing else about the
+person, and never moves a foot that's down.
 
-| field | unit | range | meaning | applied today by |
+| field | unit | range | meaning | applied by |
 |---|---|---|---|---|
-| `style` | word | careful (the old), brisk, stroll, springy, measured, stride, quiet, shuffle, steady | what you'd call the walk | tests and tools only |
-| `pace` | m/s | 0.72 … 1.8 | usual walking speed | crowd (`Persona.speed`) |
-| `stride` | ratio | 0.76 … 1.18 | a step's length against the usual at that speed | crowd, as the walk clip's rate (`matchMove`) |
-| `cadence` | ratio | 1 / stride | steps a second against the usual | the same |
-| `bounce` | ratio | 0.65 … 1.35 | rise and fall of the body with each step against the clip's own | **nothing yet**: for the walk and run cycles as they come to be made per person |
-| `sway` | rad each way | 0.005 … 0.055 | the chest tipping over the foot that's down | Bearing (`Habit.roll`) |
-| `lean` | rad | −0.1 … 0.24 | the back: + bent forward, − chest out | Bearing (`stoop`) |
-| `head` | rad | −0.11 … 0.2 | + chin down, − chin up | Bearing (`chin`) |
-| `shoulders` | rad | −0.05 … 0.12 | + drooping, − squared | Bearing (`drop`) |
-| `armSwing` | ratio | 0.45 … 1.45 | how much of the clip's arm swing they keep | Bearing (`swing`) |
-| `uneven` | ratio | −0.28 … 0.28 | + the left arm swings more, − the right | Bearing (`swing`, one number an arm) |
-| `armsOut` | rad | −0.05 … 0.12 | arms held out from the sides (+) or close in | Bearing (`wide`) |
-| `breath` | 1/s | 0.2 … 0.31 | breaths a second at rest | Bearing |
+| `style` | word | elder, brisk, stroll, springy, measured, confident, shy, shuffle, steady; out for a run `jogger`, running for it `late`; `player`, `plain` | what you'd call it | tests and tools only |
+| `walk` | m/s | 0.7 … 1.82 | usual walking speed | crowd (`Persona.speed`) |
+| `runs` | word | trot, jog, dash | how they run when they must | tests; the run's arms below follow it |
+| `run` | m/s | 2.1 … 4.6 | flat out (a trot 2.1 … 2.8, a jog 2.5 … 3.3, a dash 3.5 … 4.6) | crowd: fleeing at it, late for a bus at 0.85 of it |
+| `jog` | m/s | 2.3 … 3.6 | the pace kept up by somebody out for a run | crowd (a jogger's `Persona.speed`) |
 | `loose` | yes/no | | walks in the sample's Relaxed style, not Neutral | crowd (which clip set is searched) |
-| `run` | word | trot, jog, dash | how they run when they must | tests; the arm numbers below follow it |
-| `runPace` | m/s | 2.1 … 4.6 | flat out (a trot 2.1 … 2.8, a jog 2.5 … 3.3, a dash 3.5 … 4.6) | crowd: fleeing at it, late for a bus at 0.85 of it |
-| `jogPace` | m/s | 2.3 … 3.6 | the pace kept up by somebody out for a run | crowd (a jogger's `Persona.speed`) |
-| `runStride` | ratio | 0.85 … 1.12 | a running stride's length against the usual at that speed | crowd, as the run clip's rate |
-| `runLean` | rad | 0.02 … 0.14 | how far forward of upright they lean at a run | Bearing |
-| `runSwing` | ratio | 0.55 … 1.45 | how much of the clip's arm drive they keep | Bearing |
-| `runArms` | rad | −0.32 … 0.38 | forearms carried higher (+, fists by the chest) or lower and looser | Bearing |
-| `runWide` | rad | −0.05 … 0.16 | elbows out from the sides (+) or tucked in | Bearing |
-| `runFist` | 0…1 | 0.08 … 0.62 | hands open and loose … fists | Bearing (within 13 m) |
+| `step`, `runStep` | × | 0.7 … 1.2, 0.75 … 1.15 | how long a step is for the pace (the cadence is one over it) | crowd, as the clip's rate (`matchMove`) |
+| `bounce` | × | 0.3 … 2 | rise and fall of the hips with each step | walking layer |
+| `soft` | m | 0 … 0.035 | ridden lower: knees that never quite straighten | walking layer |
+| `sway`, `hipDrop`, `hipTurn` | m, rad, rad | 0 … 0.035, 0.07, 0.08 | the hips over the standing foot, down on the other side, round with the leg going forward | walking layer |
+| `shoulders` | rad | −0.03 … 0.16 | the shoulders' turn against the hips | walking layer |
+| `lean`, `runLean` | rad | −0.08 … 0.2, … 0.14 | from the waist: + forward, − chest out | half of `lean` is there standing too (`STOOD`): Bearing (`stoop`); the rest, walking and running: walking layer |
+| `drive` | rad per m/s² | 0.002 … 0.016 | leaning into speeding up, back from slowing down | walking layer |
+| `swing` | ×, left and right | 0.2 … 1.8 | how far the arms swing, never quite alike | walking layer |
+| `runSwing` | × | 0.5 … 1.6 | the arms' drive at a run | walking layer |
+| `elbow`, `runElbow` | rad | −0.05 … 0.6, −0.35 … 0.5 | how much more the elbows bend (+ forearms high, fists by the chest) | walking layer |
+| `wide` | rad | −0.08 … 0.2 | arms out from the sides (+) or close in | as `lean`: Bearing and the walking layer |
+| `chin` | rad | −0.14 … 0.24 | + chin down, − up | as `lean` |
+| `droop` | rad | −0.05 … 0.12 | shoulders + drooping, − squared | Bearing (`drop`) |
+| `runWide`, `runFist` | rad, 0…1 | −0.05 … 0.16, 0.08 … 0.62 | elbows out at a run; hands loose … fists | Bearing |
+| `breath` | 1/s | 0.2 … 0.31 | breaths a second at rest | Bearing |
+| `toeOut`, `width`, `lift`, `runLift` | rad, m, ×, × | −0.08 … 0.34, −0.014 … 0.07, 0.35 … 1.2, 0.4 … 1.12 | how the feet are carried and set down | walking layer |
+| `limp`, `limpSide`, `heavy` | 0…1 | | a bad leg, and which; how heavily each foot lands | walking layer |
+| `phase` | 0…1 | | where in the stride they are when somebody else is at its start | crowd (taking up the walk) |
 
-Whatever makes the walk and run cycles should read this record and nothing else about the person; the crowd's
-part is small (`Crowd.matchMove`: the clip's rate from `stride` / `runStride`, and the shift that keeps two
-neighbours from walking in step).
+Nobody keeps step with whoever's near: two side by side share a cadence, at different points of the stride
+(`Crowd.matchMove`), and anybody else who falls in step with somebody takes theirs a little quicker or slower till
+they're out of it (`Crowd.outOfStep`).
 
 ## What they do, and when
 

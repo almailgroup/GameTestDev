@@ -2,10 +2,13 @@ import * as THREE from "three";
 import { Crowd, type Walker } from "../../src/playground/crowd/Crowd";
 import { STRIDE } from "../../src/engine/player/Player";
 import type { CharacterAssets } from "../../src/engine/character/assets";
-import type { Gait } from "../../src/engine/motion/gait";
+import type { Gait } from "../../src/engine/character/gait";
 
-/** People walking (or running) straight ahead side by side, 3 m apart, each with the gait and at the pace given. */
-export function abreast(assets: CharacterAssets, who: { gait: Gait; v: number }[], scene = new THREE.Scene()) {
+/**
+ * People walking (or running) straight ahead side by side, 3 m apart, each with the gait and at the pace given.
+ * `alone`: each as if nobody else were by (nobody's steps hurried or held to keep out of time with a neighbour's).
+ */
+export function abreast(assets: CharacterAssets, who: { gait: Gait; v: number }[], scene = new THREE.Scene(), alone = false) {
   const cam = new THREE.PerspectiveCamera(60, 1.7, 0.1, 500), crowd = new Crowd(scene, assets), up = new THREE.Vector3(0, 1, 0);
   crowd.ground = () => ({ y: 0, normal: up });
   crowd.zone = { x0: -200, x1: 200, z0: -500, z1: 500 };
@@ -18,8 +21,9 @@ export function abreast(assets: CharacterAssets, who: { gait: Gait; v: number }[
     const run = who[i]!.v > 2.1, p = w.c.root.position;
     w.c.apply({ ...w.c.params, height: 175, weight: 0, muscle: 0 });
     p.set((i - (who.length - 1) / 2) * 3, 0, 0);
-    Object.assign(w, { heading: 0, mode: "walk", gait: who[i]!.gait, relaxedReady: false, v: 0, carry: undefined, cup: undefined, party: undefined, until: 0 });
-    w.persona = { ...w.persona, kind: run ? "jogger" : "stroller", stops: 0 };
+    Object.assign(w, { heading: 0, mode: "walk", relaxedReady: false, v: 0, carry: undefined, cup: undefined, party: undefined, until: 0 });
+    // (their walk is the one record on who they are; and nothing in their hands, nor any way of carrying them, to hide it)
+    w.persona = { ...w.persona, kind: run ? "jogger" : "stroller", stops: 0, gait: who[i]!.gait, walks: null, own: null, reads: false, calls: false, fidget: 0, busy: 0 };
     w.walk = run ? "M_Neutral_Run_Loop_F" : "M_Neutral_Walk_Loop_F";
     pace.set(w, who[i]!.v);
     // (a clip of theirs is only faster or slower by this)
@@ -27,7 +31,7 @@ export function abreast(assets: CharacterAssets, who: { gait: Gait; v: number }[
   });
   const step = (dt: number, after?: () => void) => {
     let z = 0;
-    crowd.people.forEach((w, i) => { const p = w.c.root.position; w.target.set((i - (who.length - 1) / 2) * 3, p.z + 60); w.mode = "walk"; z += p.z / who.length; });
+    crowd.people.forEach((w, i) => { const p = w.c.root.position; w.target.set((i - (who.length - 1) / 2) * 3, p.z + 60); w.mode = "walk"; z += p.z / who.length; if (alone) { w.beatAt = Infinity; w.offbeat = 0; } });
     cam.position.set(0, 2, z - 9); cam.lookAt(0, 1, z); cam.updateMatrixWorld(true);
     crowd.update(dt, cam);
     after?.();
@@ -39,7 +43,7 @@ export interface Seen { v: number; cadence: number; stride: number; bounce: numb
 
 /** What a gait looks like from outside: `secs` of it at `fps`, measured on the bones. */
 export function measure(assets: CharacterAssets, who: { gait: Gait; v: number }[], secs = 5, fps = 60): Seen[] {
-  const { crowd, step } = abreast(assets, who), dt = 1 / fps;
+  const { crowd, step } = abreast(assets, who, undefined, true), dt = 1 / fps;
   for (let i = 0; i < 4 * fps; i++) step(dt);
   const P = (w: Walker, n: string) => w.c.bone(n)!.getWorldPosition(new THREE.Vector3());
   const rows = crowd.people.map(() => ({ z0: 0, y: [] as number[], yaw: [] as number[], arm: [] as number[], elbow: [] as number[], toe: [] as number[], ankle: [] as number[], wide: [] as number[], lean: [] as number[], fore: [] as number[], slide: [] as number[], knee: 180, pass: Infinity, was: [null, null] as (THREE.Vector3 | null)[] }));

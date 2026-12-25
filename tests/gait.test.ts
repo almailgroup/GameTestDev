@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { habitFor } from "../src/engine/animation/Bearing";
-import { alike, GAIT_STYLES, gaitOf, OLD, RUN_STYLES, type Gait } from "../src/engine/character/gait";
+import { alike, gaitOf, OLD, RUN_STYLES, STOOD, WALK_STYLES, type Gait } from "../src/engine/character/gait";
 import { rng } from "../src/engine/character/params";
 import { personaOf } from "../src/engine/character/persona";
 import { mannerOf, ROLES, WAITS } from "../src/playground/crowd/manner";
@@ -10,53 +10,57 @@ const N = 4000, who = Array.from({ length: N }, (_, i) => personaOf(i * 7919 + 1
 const mean = (v: number[]) => v.reduce((s, x) => s + x, 0) / Math.max(1, v.length);
 const at = (v: number[], k: number) => [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(k * v.length))]!;
 const share = <T,>(v: T[], f: (x: T) => boolean) => v.filter(f).length / v.length;
+const arms = (g: Gait) => (g.swing[0] + g.swing[1]) / 2;
 
 describe("how somebody walks and runs", () => {
   it("is the same from the same person, and keeps every number where it's said to be", () => {
     expect(gaitOf(personaOf(99))).toEqual(gaitOf(personaOf(99)));
+    // (the paces, the breath, the shoulders' droop and the run's elbows and fists as they were; the cycle's own
+    // numbers as far as the walking layer has been shown to take them: gaitlayer.test.ts)
     const within: [keyof Gait, number, number][] = [
-      ["pace", 0.7, 1.82], ["stride", 0.76, 1.18], ["bounce", 0.65, 1.35], ["sway", 0.005, 0.055], ["lean", -0.1, 0.24], ["head", -0.11, 0.2], ["shoulders", -0.05, 0.12],
-      ["armSwing", 0.45, 1.45], ["uneven", -0.28, 0.28], ["armsOut", -0.05, 0.12], ["breath", 0.2, 0.31], ["runPace", 2.1, 4.6], ["runStride", 0.85, 1.12], ["runLean", 0.02, 0.14],
-      ["jogPace", 2.3, 3.6], ["runSwing", 0.55, 1.45], ["runArms", -0.32, 0.38], ["runWide", -0.05, 0.16], ["runFist", 0.08, 0.62],
+      ["walk", 0.7, 1.82], ["step", 0.7, 1.2], ["bounce", 0.3, 2], ["sway", 0, 0.035], ["lean", -0.08, 0.2], ["chin", -0.14, 0.24], ["droop", -0.05, 0.12], ["shoulders", -0.03, 0.16],
+      ["wide", -0.08, 0.2], ["breath", 0.2, 0.31], ["run", 2.1, 4.6], ["runStep", 0.75, 1.15], ["runLean", -0.08, 0.14],
+      ["jog", 2.3, 3.6], ["runSwing", 0.5, 1.6], ["runElbow", -0.35, 0.5], ["runWide", -0.05, 0.16], ["runFist", 0.08, 0.62],
     ];
     for (const g of gaits) {
       for (const [k, a, b] of within) { expect(g[k] as number, k).toBeGreaterThanOrEqual(a - 1e-9); expect(g[k] as number, k).toBeLessThanOrEqual(b + 1e-9); }
-      expect(g.cadence * g.stride).toBeCloseTo(1, 9);
+      for (const x of g.swing) { expect(x).toBeGreaterThanOrEqual(0.2); expect(x).toBeLessThanOrEqual(1.8); }
     }
   });
 
   it("spreads the pace for real: elders slow, the hurried fast, twice as fast from one end of a street to the other", () => {
-    const pace = gaits.map(g => g.pace);
+    const pace = gaits.map(g => g.walk);
     expect(at(pace, 0.05)).toBeLessThan(0.85);
     expect(at(pace, 0.95)).toBeGreaterThan(1.6);
     expect(at(pace, 0.95) / at(pace, 0.05)).toBeGreaterThan(1.95);
     const old = gaits.filter((_, i) => who[i]!.age >= OLD), late = gaits.filter((_, i) => who[i]!.kind === "hurried");
-    expect(mean(old.map(g => g.pace))).toBeLessThan(1);
-    expect(Math.max(...old.map(g => g.pace))).toBeLessThan(1.45);
-    expect(mean(late.map(g => g.pace))).toBeGreaterThan(1.5);
-    expect(old.every(g => g.style === "careful" && g.run === "trot")).toBe(true);
+    expect(mean(old.map(g => g.walk))).toBeLessThan(1);
+    expect(Math.max(...old.map(g => g.walk))).toBeLessThan(1.45);
+    expect(mean(late.map(g => g.walk))).toBeGreaterThan(1.5);
+    expect(old.every(g => g.style === "elder" && g.runs === "trot")).toBe(true);
   });
 
   it("adds up: the old take short steps bent forward, the proud long ones chest out, the tired barely swing their arms", () => {
     const of = (f: (i: number) => boolean) => gaits.filter((_, i) => f(i));
     const old = of(i => who[i]!.age >= OLD), young = of(i => who[i]!.age < 0.3), proud = of(i => who[i]!.kind === "proud"), shy = of(i => who[i]!.kind === "shy");
     const tired = of(i => who[i]!.kind === "tired"), lively = of(i => who[i]!.kind === "lively");
-    expect(mean(old.map(g => g.stride))).toBeLessThan(mean(young.map(g => g.stride)) - 0.08);
+    expect(mean(old.map(g => g.step))).toBeLessThan(mean(young.map(g => g.step)) - 0.08);
     expect(mean(old.map(g => g.lean))).toBeGreaterThan(mean(young.map(g => g.lean)) + 0.08);
-    expect(mean(proud.map(g => g.stride))).toBeGreaterThan(mean(shy.map(g => g.stride)) + 0.1);
+    expect(mean(proud.map(g => g.step))).toBeGreaterThan(mean(shy.map(g => g.step)) + 0.1);
     expect(mean(proud.map(g => g.lean))).toBeLessThan(-0.02);
-    expect(mean(shy.map(g => g.head))).toBeGreaterThan(mean(proud.map(g => g.head)) + 0.06);
-    expect(mean(tired.map(g => g.armSwing))).toBeLessThan(mean(lively.map(g => g.armSwing)) - 0.3);
+    expect(mean(shy.map(g => g.chin))).toBeGreaterThan(mean(proud.map(g => g.chin)) + 0.06);
+    expect(mean(tired.map(arms))).toBeLessThan(mean(lively.map(arms)) - 0.3);
     expect(mean(tired.map(g => g.bounce))).toBeLessThan(mean(lively.map(g => g.bounce)) - 0.2);
     // (a heavy body goes slower and wider; a woman's arms hang closer in)
     const p = personaOf(4242);
-    expect(gaitOf(p, { build: 1 }).pace).toBeLessThan(gaitOf(p, { build: 0 }).pace);
-    expect(gaitOf(p, { woman: true }).armsOut).toBeLessThan(gaitOf(p).armsOut);
+    expect(gaitOf(p, { weight: 1 }).walk).toBeLessThan(gaitOf(p, { weight: 0 }).walk);
+    expect(gaitOf(p, { weight: 1 }).width).toBeGreaterThan(gaitOf(p, { weight: 0 }).width);
+    expect(gaitOf(p, { woman: true }).wide).toBeLessThan(gaitOf(p).wide);
   });
 
   it("has every walk and every run, none of them most of the street", () => {
-    for (const s of GAIT_STYLES) { const n = share(gaits, g => g.style === s); expect(n, s).toBeGreaterThan(0.03); expect(n, s).toBeLessThan(0.3); }
-    for (const s of RUN_STYLES) { const n = share(gaits, g => g.run === s); expect(n, s).toBeGreaterThan(0.12); expect(n, s).toBeLessThan(0.55); }
+    for (const s of WALK_STYLES) { const n = share(gaits, g => g.style === s); expect(n, s).toBeGreaterThan(0.03); expect(n, s).toBeLessThan(0.3); }
+    for (const s of RUN_STYLES) { const n = share(gaits, g => g.runs === s); expect(n, s).toBeGreaterThan(0.12); expect(n, s).toBeLessThan(0.55); }
     expect(share(gaits, g => g.loose)).toBeGreaterThan(0.25);
     expect(share(gaits, g => g.loose)).toBeLessThan(0.6);
   });
@@ -68,24 +72,25 @@ describe("how somebody walks and runs", () => {
     expect(twins / (400 * 399 / 2)).toBeLessThan(0.014);
     // (alike means near in everything: one thing well apart is enough to tell two by)
     const a = gaits[0]!;
-    for (const [k, d] of [["pace", 0.1], ["stride", 0.05], ["lean", 0.035], ["head", 0.035], ["armSwing", 0.15]] as const) expect(alike(a, { ...a, [k]: a[k] + d }), k).toBe(false);
-    expect(alike(a, { ...a, pace: a.pace + 0.05, stride: a.stride + 0.02, lean: a.lean + 0.015, head: a.head - 0.015, armSwing: a.armSwing + 0.07 })).toBe(true);
+    for (const [k, d] of [["walk", 0.1], ["step", 0.05], ["lean", 0.035], ["chin", 0.035]] as const) expect(alike(a, { ...a, [k]: a[k] + d }), k).toBe(false);
+    expect(alike(a, { ...a, swing: [a.swing[0] + 0.15, a.swing[1] + 0.15] })).toBe(false);
+    expect(alike(a, { ...a, walk: a.walk + 0.05, step: a.step + 0.02, lean: a.lean + 0.015, chin: a.chin - 0.015, swing: [a.swing[0] + 0.07, a.swing[1] + 0.07] })).toBe(true);
     expect(alike(gaits[0]!, gaits[0]!)).toBe(true);
     // (told apart from across the street: a tenth of a metre a second, a step a twentieth longer, two degrees of the back, a fifth of the swing)
-    const seen = new Set(gaits.slice(0, 400).map(g => [Math.round(g.pace / 0.1), Math.round(g.stride / 0.05), Math.round(g.lean / 0.035), Math.round(g.armSwing / 0.2), g.loose].join()));
+    const seen = new Set(gaits.slice(0, 400).map(g => [Math.round(g.walk / 0.1), Math.round(g.step / 0.05), Math.round(g.lean / 0.035), Math.round(arms(g) / 0.2), g.loose].join()));
     expect(seen.size).toBeGreaterThan(200);
   });
 
   it("runs each their own way: a trot with the arms low and loose, a dash driven hard with tight fists; and no two joggers at one pace", () => {
-    const of = (r: string) => gaits.filter(g => g.run === r);
+    const of = (r: string) => gaits.filter(g => g.runs === r);
     const trot = of("trot"), jog = of("jog"), dash = of("dash");
-    for (const k of ["runSwing", "runArms", "runFist", "runPace"] as const) {
+    for (const k of ["runSwing", "runElbow", "runFist", "run"] as const) {
       expect(mean(trot.map(g => g[k])), k).toBeLessThan(mean(jog.map(g => g[k])) - 0.1);
       expect(mean(jog.map(g => g[k])), k).toBeLessThan(mean(dash.map(g => g[k])) - 0.1);
     }
     expect(mean(trot.map(g => g.runWide))).toBeGreaterThan(mean(dash.map(g => g.runWide)) + 0.06);
     // (and within a style they still differ: the forearms a good ten degrees from one to the next)
-    for (const set of [trot, jog, dash]) expect(at(set.map(g => g.runArms), 0.9) - at(set.map(g => g.runArms), 0.1)).toBeGreaterThan(0.12);
+    for (const set of [trot, jog, dash]) expect(at(set.map(g => g.runElbow), 0.9) - at(set.map(g => g.runElbow), 0.1)).toBeGreaterThan(0.12);
     // those out for a run: from an easy jog to a fast one, spread all the way, none of them piled up at one speed
     const out = Array.from({ length: 3000 }, (_, i) => mannerOf(i * 7919 + 13)).filter(m => m.kind === "jogger").map(m => m.speed);
     expect(out.length).toBeGreaterThan(200);
@@ -104,7 +109,7 @@ describe("how somebody goes about", () => {
 
   it("is who they are: the same from the same seed, with their own walk", () => {
     expect(mannerOf(77)).toEqual(mannerOf(77));
-    for (let i = 0; i < 200; i++) { expect(all[i]!.is).toEqual(who[i]); expect(all[i]!.speed).toBeCloseTo(all[i]!.kind === "jogger" ? all[i]!.gait.jogPace : all[i]!.gait.pace, 9); }
+    for (let i = 0; i < 200; i++) { expect(all[i]!.is).toEqual(who[i]); expect(all[i]!.speed).toBeCloseTo(all[i]!.kind === "jogger" ? all[i]!.gait.jog : all[i]!.gait.walk, 9); expect(all[i]!.gait.style === "jogger").toBe(all[i]!.kind === "jogger"); }
   });
 
   it("has every sort of person, every way of waiting, things of their own to hold", () => {
@@ -151,7 +156,10 @@ describe("how somebody goes about", () => {
       expect(new Set(h.stand).size).toBe(3);
       expect(new Set(h.acts).size).toBe(h.acts!.length);
       expect(h.acts!.length).toBeGreaterThanOrEqual(2);
-      expect(h.stoop).toBe(m.gait.lean);
+      // (standing, a share of their gait's lean: the rest comes on as they walk, from the same record)
+      expect(h.stoop).toBe(STOOD * m.gait.lean);
+      expect(h.breath).toBe(m.gait.breath);
+      expect(h.runFist).toBe(m.gait.runFist);
       expect(h.walk).toBe(m.walks);
       for (const x of [...h.stand, ...h.acts!]) seen.add(x);
       sets.add([...h.stand].sort().join() + "|" + [...h.acts!].sort().join() + "|" + m.own + "|" + m.walks + "|" + m.waits);

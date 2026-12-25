@@ -196,6 +196,17 @@ export class FootIK {
     this.rootPrev = null; this.rootSpeed = 0;
   }
 
+  /**
+   * Nothing to place while they sit, or are too far off to see it: the feet let go, and what the hips were raised or
+   * lowered by for them goes with it. (Left where it was, whoever sat down straight from a walk sat 5 cm over the seat.)
+   */
+  leave(dt: number): void {
+    this.release();
+    const y = this.c.body.position.y;
+    this.drop = this.c.body.position.y = Math.abs(y) < 1e-4 ? 0 : y * Math.exp(-dt / 0.15);
+    this.rise = this.slow = 0;
+  }
+
   /** Is foot `i` (0 left, 1 right) standing on the ground, as of the last frame? (Not one that's stepping.) */
   standing(i: number): boolean { const p = this.plants[i]!; return p.down && !p.step; }
 

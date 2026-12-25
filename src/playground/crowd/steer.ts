@@ -209,6 +209,11 @@ export function steer(m: Goer, f: Footing, who: Bodies, cars: Boxes | null, out:
   let want = Math.atan2(LX - m.x, LZ - m.z);
   if (Math.hypot(LX - m.x, LZ - m.z) < 0.05) want = m.yaw;
   const crossing = LROAD || w.road[w.k]! > 0 || f.road(m.x, m.z), tight = m.squeeze ? 0.15 : TIGHT;
+  // the strip they're crossing on: along it (ex, ez) from (w.px(), w.pz())
+  const over = w.road[w.k]! > 0, ox = w.px(), oz = w.pz();
+  let ex = w.x[w.k]! - ox, ez = w.z[w.k]! - oz;
+  const strip = Math.hypot(ex, ez);
+  if (strip > 1e-3) { ex /= strip; ez /= strip; }
   // (running, they look further ahead)
   const far = Math.max(1, m.v / 1.5);
   // who's near enough to matter (and coming nearer)
@@ -233,6 +238,8 @@ export function steer(m: Goer, f: Footing, who: Bodies, cars: Boxes | null, out:
     }
     // (not out onto the road to get round somebody)
     if (turn && !crossing && f.road(m.x + sx * 1.1, m.z + sz * 1.1)) cost += m.squeeze ? 0.6 : 2.2;
+    // (nor off the crossing, on it: a metre to either side is room to pass, and past that is the junction, with cars turning through it)
+    if (turn && over) { const out = Math.abs((m.x + sx * 1.1 - ox) * ez - (m.z + sz * 1.1 - oz) * ex) - 0.9; if (out > 0) cost += 0.6 + 4 * out; }
     // who they'd come up against, going that way
     let hit = 0;
     const vx = sx * Math.max(0.7, m.v), vz = sz * Math.max(0.7, m.v);

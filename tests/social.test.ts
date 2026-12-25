@@ -146,9 +146,9 @@ describe("a street of people", () => {
       c.params = personFor(seed, { place: "street", driving: true });
       const { walker: w } = crowd.adopt(c, seed);
       expect(w.persona.elder, `${seed}: ${years} years`).toBe(years >= 58);
-      expect(w.persona.gait.style === "careful").toBe(years >= 58);
+      expect(w.persona.gait.style === "elder").toBe(years >= 58);
       // (slower than the same person would go at thirty)
-      if (years >= 58) expect(w.persona.gait.pace).toBeLessThan(gaitOf(personaOf(seed, { age: 0.3 })).pace - 0.08);
+      if (years >= 58) expect(w.persona.gait.walk).toBeLessThan(gaitOf(personaOf(seed, { age: 0.3 })).walk - 0.08);
     }
     expect(old).toBeGreaterThan(5);
     expect(young).toBeGreaterThan(5);
@@ -305,7 +305,7 @@ describe("a street of people", () => {
 
   it("nobody walks or stands in time with whoever's near them for long", async () => {
     const { crowd, cam } = await square(24, 5, 10), all = crowd.people, spell = new Map<number, number>();
-    let pairs = 0, level = 0, longest = 0, long = 0;
+    let same = 0, pairs = 0, level = 0, longest = 0, long = 0;
     for (let i = 0; i < 45 * 30; i++) {
       crowd.update(1 / 30, cam);
       if (i % 3) continue;
@@ -316,6 +316,7 @@ describe("a street of people", () => {
         const clip = ma.clip >= 0 ? ma.db.clips[ma.clip] : undefined;
         let hit = false;
         if (clip?.loops && ma.clip === mb.clip && ma.db === mb.db) {
+          same++;
           const T = A.mode === "walk" ? clip.duration / 2 : clip.duration, d = Math.abs(((((ma.time - mb.time) % T) + 1.5 * T) % T) - T / 2);
           hit = d < 0.2;
         }
@@ -328,9 +329,12 @@ describe("a street of people", () => {
       }
     }
     expect(pairs).toBeGreaterThan(20000);
-    // (they pass through being in step, as people do, and don't stay in it: before, 6.8% of the time, 8 spells of
-    // three seconds and more, the longest 4.6 s; now 4.8%, 2, 3.5 s)
-    expect(level / pairs).toBeLessThan(0.06);
+    // (they pass through being in step, as people do, and don't stay in it: of any two who walk to the same clip, a
+    // sixth of the time, where left to chance it'd be over a third; nothing for as long as 3 s. Everybody walks to the
+    // one loop now, steered round bends (Matcher: the clips for bends slid), where a pair used to share it only a
+    // quarter of the time: of all pairs that's 6.3%, not 4.8)
+    expect(level / same).toBeLessThan(0.18);
+    expect(level / pairs).toBeLessThan(0.07);
     expect(long).toBeLessThanOrEqual(4);
     expect(longest).toBeLessThan(5);
   }, 120_000);
@@ -341,7 +345,8 @@ describe("a street of people", () => {
     crowd.place(o, 4, 4, 0, 0); crowd.stay(o, 999);
     crowd.place(w, 0, 0, Math.PI, 0);
     w.persona = { ...w.persona, elder: false };
-    for (let i = 0; i < 30; i++) crowd.update(1 / 30, cam);
+    crowd.stay(w, 99, Math.PI);
+    for (let i = 0; i < 60; i++) crowd.update(1 / 30, cam);
     const stood = hips();
     expect(crowd.sit(w, 6, Math.PI, SEAT, INTO, 3.4 - 0.75, OUT, 1.9)).toBe(true);
     const h: number[] = [], clips: string[] = [];
@@ -350,6 +355,8 @@ describe("a street of people", () => {
       crowd.update(1 / 30, cam);
       const y = hips();
       fastest = Math.max(fastest, Math.abs(y - was) * 30); was = y;
+      // (on the seat, not over it: the clip's own height, whatever the feet had raised the hips by before)
+      if (w.seat && h.length > 60) expect(w.c.body.position.y).toBeCloseTo(0, 3);
       h.push(y);
       if (clips[clips.length - 1] !== w.c.playing) clips.push(w.c.playing);
       expect(h.length).toBeLessThan(30 * 30);

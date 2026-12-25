@@ -198,6 +198,20 @@ describe("how people get by each other", () => {
     for (const g of all) expect(Math.hypot(g.x - g.way.endX, g.z - g.way.endZ)).toBeLessThan(1.2);
   });
 
+  it("running over a crossing round people coming the other way, they keep to it: a metre and a half off it is the junction, and cars", () => {
+    const carriageway: Footing = { gap: () => 1, road: (_x, z) => z > 2 && z < 14 };
+    let off = 0;
+    for (const spread of [-0.5, -0.2, 0.1, 0.4]) {
+      const r = goer(0, 0, 0, 1.5, 3.2);
+      r.way.add(0, 14.5, 1).add(0, 22);
+      const others = [0, 1, 2, 3].map(k => goer(spread + 0.7 * (k - 1.5), 13 + (k % 2) * 0.6, spread, -6, 1.3));
+      for (const o of others) { o.way.clear(o.x, o.z).add(o.x, 1.5, 1).add(o.x, -8); }
+      walkThem([r, ...others], carriageway, null, 9, () => { if (r.z > 2 && r.z < 14) off = Math.max(off, Math.abs(r.x)); });
+      expect(r.z).toBeGreaterThan(14);
+    }
+    expect(off).toBeLessThan(1.2);
+  });
+
   it("keep off the walls, go round a car that's stopped across the pavement, and take a corner in a curve", () => {
     const foot = new FootMap(() => 0);
     foot.add([box(1.6, 15, 0.3, 40), box(-1.6, 15, 0.3, 30)]);
@@ -712,7 +726,7 @@ describe("late for the bus", () => {
   it("somebody in a hurry runs for it, as fast as they run; the old and the easygoing walk", () => {
     const q = quarter(40, 7, null);
     // (the hurried among them a trotter, a jogger and a sprinter by turns)
-    q.crowd.people.forEach((w, i) => { w.persona = { ...w.persona, elder: i % 4 === 0, is: { ...w.persona.is, hurry: i % 2 ? 0.95 : 0.2 }, gait: { ...w.persona.gait, run: (["trot", "jog", "dash"] as const)[i % 5 % 3]!, runPace: [2.75, 3.3, 4.1][i % 5 % 3]! } }; });
+    q.crowd.people.forEach((w, i) => { w.persona = { ...w.persona, elder: i % 4 === 0, is: { ...w.persona.is, hurry: i % 2 ? 0.95 : 0.2 }, gait: { ...w.persona.gait, runs: (["trot", "jog", "dash"] as const)[i % 5 % 3]!, run: [2.75, 3.3, 4.1][i % 5 % 3]! } }; });
     const ran = new Map<Walker, number>(), walked = new Map<Walker, number>();
     for (let t = 0; t < 900; t += 0.05) {
       q.step(0.05, 18);
@@ -726,12 +740,12 @@ describe("late for the bus", () => {
     expect(ran.size).toBeGreaterThan(1);
     expect(walked.size).toBeGreaterThan(8);
     // (somebody who came out of a door since is whoever they are: in some hurry, if they ran)
-    for (const [w, v] of ran) { expect(w.persona.is.hurry).toBeGreaterThan(0.45); expect(w.persona.elder).toBe(false); expect(w.party ?? 0).toBe(0); expect(v).toBeGreaterThan(2.2); expect(v).toBeLessThan(w.persona.gait.runPace * 0.85 + 0.3); }
+    for (const [w, v] of ran) { expect(w.persona.is.hurry).toBeGreaterThan(0.45); expect(w.persona.elder).toBe(false); expect(w.party ?? 0).toBe(0); expect(v).toBeGreaterThan(2.2); expect(v).toBeLessThan(w.persona.gait.run * 0.85 + 0.3); }
     // (each at their own run, where the pavement leaves them room: a dash isn't held to a jog's pace)
-    for (const [w, v] of ran) expect(v, w.persona.gait.run).toBeGreaterThan(Math.max(2.3, w.persona.gait.runPace * 0.85) * 0.88);
-    const want = (w: Walker) => Math.max(2.3, w.persona.gait.runPace * 0.85);
+    for (const [w, v] of ran) expect(v, w.persona.gait.runs).toBeGreaterThan(Math.max(2.3, w.persona.gait.run * 0.85) * 0.88);
+    const want = (w: Walker) => Math.max(2.3, w.persona.gait.run * 0.85);
     for (const [a, va] of ran) for (const [b, vb] of ran) if (want(a) > want(b) + 0.4) expect(va).toBeGreaterThan(vb + 0.2);
-    expect(new Set([...ran.keys()].map(w => w.persona.gait.run)).size).toBeGreaterThan(1);
+    expect(new Set([...ran.keys()].map(w => w.persona.gait.runs)).size).toBeGreaterThan(1);
     // (nobody else breaks into a run, unless a prayer's about to start without them)
     for (const [w, v] of walked) if (!ran.has(w)) expect(v).toBeLessThan(2.1);
     // (and once they're anywhere they stand like anybody)

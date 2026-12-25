@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { put, turned } from "../character/bones";
 import type { Character } from "../character/Character";
-import type { Gait } from "../character/gait";
+import { STOOD, type Gait } from "../character/gait";
 import type { PersonaKind } from "../character/persona";
 import { face } from "./FootIK";
 import { handsOf, type Hands } from "./Hands";
@@ -89,7 +89,7 @@ const GIVEN: Partial<Record<PersonaKind, Partial<Record<Rest, number>>>> = {
 
 /**
  * Somebody's own way from how they walk (gait.ts) and what sort they are: the back, head, shoulders and arms
- * as their gait has them; three of the poses their sort of person stands in, and two or three of the things
+ * as their gait has them standing; three of the poses their sort of person stands in, and two or three of the things
  * they'd do for a moment, drawn by chance `r` so that no two of a sort have the same.
  */
 export function habitFor(g: Gait, r: () => number, o: { kind?: PersonaKind; elder?: boolean; woman?: boolean; covered?: boolean; walk?: Rest | null } = {}): Habit {
@@ -106,10 +106,12 @@ export function habitFor(g: Gait, r: () => number, o: { kind?: PersonaKind; elde
   const stand = draw(o.woman ? [["clasp", 3], ["fold", 2], ["chin", 1], ["hips", 0.5], ["behind", 0.2]] : [["behind", o.elder ? 3.5 : 1], ["clasp", 1], ["hips", o.elder ? 0.4 : 1], ["chin", 1], ["fold", o.elder ? 0.5 : 1.2]], 3);
   // (the hands joined over the head: not the old, nor over a headdress; they ease their backs)
   const acts = draw([["watch", 1], ["yawn", 1], ["neck", 1], ["stretch", o.elder ? 0 : o.covered ? 0.12 : 0.45], ["arch", o.elder ? 0.9 : 0.4], ["headdress", o.covered && !o.woman ? 2.5 : 0]], 3);
+  // (what of their gait they have standing still too. Walking and running, the rest of the lean, the arms' swing
+  // and drive, the forearms' height and the chest's tip from foot to foot are the walking layer's, from the same
+  // record: GaitLayer. Here as well, they'd be there twice)
   return {
-    stoop: g.lean, chin: g.head, drop: g.shoulders, wide: g.armsOut, roll: g.sway, breath: g.breath, runLean: g.runLean - 0.07,
-    runSwing: g.runSwing, runArms: g.runArms, runWide: g.runWide, runFist: g.runFist,
-    swing: [Math.max(0.3, g.armSwing * (1 + g.uneven)), Math.max(0.3, g.armSwing * (1 - g.uneven))], stand, acts, walk: o.walk ?? null,
+    stoop: STOOD * g.lean, chin: STOOD * g.chin, drop: g.droop, wide: STOOD * g.wide, roll: 0, breath: g.breath, runWide: g.runWide, runFist: g.runFist,
+    swing: [1, 1], stand, acts, walk: o.walk ?? null,
   };
 }
 

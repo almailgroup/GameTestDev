@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { put, turned } from "../character/bones";
 import type { Character } from "../character/Character";
 import type { FootCarry } from "../animation/FootIK";
-import { PLAIN_GAIT, type Gait } from "./gait";
+import { PLAIN_GAIT, type Gait } from "../character/gait";
 
 /**
  * Somebody's own gait, laid over whatever clip is playing: the hips' bounce, sway, drop and turn, the
@@ -28,6 +28,8 @@ export interface GaitNow {
   arms: number;
   /** × how much of the clip's stride the feet take (`StrideWarp.k`) */
   stride: number;
+  /** × how much of their lean, chin and arms' set is there standing too, their bearing's (gait.ts `STOOD`): only the rest is put on here. None said: none */
+  stood?: number;
 }
 
 const F = new THREE.Vector3(), L = new THREE.Vector3(), P = new THREE.Vector3(), D = new THREE.Vector3(), X = new THREE.Vector3();
@@ -92,7 +94,7 @@ export class GaitLayer implements FootCarry {
       this.push += (a - this.push) * (1 - Math.exp(-dt / 0.16));
       this.wasV = now.v;
     }
-    const walking = smoothstep(u, 0.15, 0.75) * this.shows, running = smoothstep(u, 2, 3.2), lean = clamp(this.push * g.drive, -0.09, 0.12) * this.shows;
+    const walking = smoothstep(u, 0.15, 0.75) * this.shows, running = smoothstep(u, 2, 3.2), lean = clamp(this.push * g.drive, -0.09, 0.12) * this.shows, rest = 1 - (now.stood ?? 0);
     if (walking < 0.004 && Math.abs(lean) < 0.002) return;
 
     const [pelvis, waist, neck] = this.at as [THREE.Object3D, THREE.Object3D, THREE.Object3D], body = this.c.body.position.y + this.c.root.position.y;
@@ -162,13 +164,13 @@ export class GaitLayer implements FootCarry {
 
     // ---- the back: the hips' turn and drop undone, the shoulders against them, and the lean
     put(waist);
-    const pitch = (g.lean * (1 - running) + g.runLean * running) * walking + lean;
+    const pitch = (g.lean * rest * (1 - running) + g.runLean * running) * walking + lean;
     const round = -turn + g.shoulders * fore * walking * (1 - 0.35 * running), tip = -drop * 0.85 + (g.limpSide ? 1 : -1) * bad * 0.07 * walking;
     this.turn(waist, pitch, round, tip);
     const arms = this.arms * walking;
     // (the head stays level, and faces the way they go)
     put(this.at[11]!); put(this.at[12]!); put(neck);
-    this.turn(neck, g.chin * walking - pitch * 0.55, -round * 0.8, -tip * 0.7);
+    this.turn(neck, g.chin * rest * walking - pitch * 0.55, -round * 0.8, -tip * 0.7);
 
     // ---- the arms
     if (arms < 0.004) return;
@@ -178,7 +180,7 @@ export class GaitLayer implements FootCarry {
       const a = upper.matrixWorld.elements, b = fore2.matrixWorld.elements, ax = b[12]! - a[12]!, az = b[14]! - a[14]!;
       // how far it's swung forward (+), and that much more of it or less
       const f = clamp(Math.atan2(ax * F.x + az * F.z, Math.max(0.05 * s, a[13]! - b[13]!)), -0.9, 0.9), swing = g.swing[i as 0 | 1] * (1 - running) + g.runSwing * running;
-      this.turn(upper, (BACK * (1 - running) - (swing - 1) * f) * arms, 0, side * g.wide * arms);
+      this.turn(upper, (BACK * (1 - running) - (swing - 1) * f) * arms, 0, side * g.wide * rest * arms);
       const bend = ((g.elbow - LOOSE) * (1 - running) + g.runElbow * running) * (0.75 + 0.4 * f) * arms;
       if (Math.abs(bend) > 0.01) { put(fore2); this.fold(fore2, upper, this.at[19 + i]!, bend); }
     }

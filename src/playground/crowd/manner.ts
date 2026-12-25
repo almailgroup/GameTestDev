@@ -1,4 +1,4 @@
-import { gaitOf, OLD, type Gait } from "../../engine/character/gait";
+import { gaitOf, OLD, type Gait, type GaitBody } from "../../engine/character/gait";
 import { rng } from "../../engine/character/params";
 import { personaOf, type Persona as Self } from "../../engine/character/persona";
 
@@ -77,11 +77,14 @@ export function roleOf(p: Self, walking = false): Role {
 
 /**
  * The person with this seed, as they go about. What's known of their body makes it fit: `woman`, `build`
- * (−1 thin … 1 heavy), `robed` (a dishdasha and headdress: the men who carry prayer beads); `walking`: not out
+ * (−1 thin … 1 heavy), `height` (cm), `robe` (anything long that hangs to the feet), `shoes`: what their walk's
+ * made in (gait.ts); `robed` (a dishdasha and headdress: the men who carry prayer beads); `walking`: not out
  * for a run; `age` (0 … 1, old from gait.ts's OLD up) where the body was made by somebody else and looks it.
  */
-export function mannerOf(seed: number, o: { woman?: boolean; build?: number; robed?: boolean; walking?: boolean; age?: number } = {}): Persona {
-  const is = personaOf(seed, o.age === undefined ? {} : { age: o.age }), gait = gaitOf(is, o), kind = roleOf(is, o.walking);
+export function mannerOf(seed: number, o: { woman?: boolean; build?: number; robed?: boolean; walking?: boolean; age?: number; height?: number; robe?: boolean; shoes?: GaitBody["shoes"] } = {}): Persona {
+  const is = personaOf(seed, o.age === undefined ? {} : { age: o.age }), kind = roleOf(is, o.walking);
+  // (their one walk and run, in the body they have: out for a run, a runner's)
+  const gait = gaitOf(is, { height: o.height, weight: o.build, woman: o.woman, robe: o.robe, shoes: o.shoes, doing: kind === "jogger" ? "jog" : undefined });
   const r = rng((Math.imul(seed | 0, 0x27d4eb2f) ^ 0x3c6e) >>> 0);
   const H = is.hurry - 0.5, S = is.sociable - 0.5, elder = is.age >= OLD, jog = kind === "jogger";
   // (how much time they have for standing about)
@@ -99,7 +102,7 @@ export function mannerOf(seed: number, o: { woman?: boolean; build?: number; rob
     space: clamp(0.56 + 0.34 * (1 - is.bold) + 0.2 * is.careful - 0.12 * is.sociable + (kind === "nervous" ? 0.2 : 0), 0.58, 1.15),
     look: clamp(0.12 + 0.8 * is.sociable - 0.35 * H + (kind === "nervous" ? 0.25 : 0), 0.05, 0.95),
     onFight: kind === "nervous" ? "flee" : jog || is.hurry > 0.62 ? "ignore" : is.bold > 0.38 ? "watch" : "flee",
-    speed: jog ? gait.jogPace : gait.pace,
+    speed: jog ? gait.jog : gait.walk,
     elder,
     social: clamp((0.08 + 0.85 * is.sociable - 0.35 * Math.max(0, H)) * (jog ? 0.2 : 1)),
     side: 0.05 + r() * 0.5,

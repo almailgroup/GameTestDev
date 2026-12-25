@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { PLAYER_GAIT } from "../motion/gait";
+import { gaitOf, PLAYER_GAIT } from "../character/gait";
 import { GaitLayer, type GaitNow } from "../motion/GaitLayer";
 import { Against } from "../motion/Against";
 import { WallAhead } from "../motion/WallAhead";
@@ -292,7 +292,13 @@ export class Player {
   /** seen from their own eyes: the head goes with the view, not after it, and the hands stay down */
   fromEyes = false;
   /** who they are (engine/character/persona): how restless standing about, how often on their phone */
-  set persona(p: Persona | null) { this.idles.persona = p; }
+  set persona(p: Persona | null) {
+    this.idles.persona = p;
+    // (and their walk: the one made for the player, with what else is theirs, from the same person)
+    const q = this.character.params;
+    this.own.gait = p ? gaitOf(p, { hero: true, height: q.height, weight: q.weight, woman: q.sex === "female" }) : PLAYER_GAIT;
+    if (this.bearing) this.bearing.habit = { ...this.bearing.habit, breath: this.own.gait.breath };
+  }
   get persona(): Persona | null { return this.idles.persona; }
   /** their phone's out, to read */
   get onPhone(): boolean { return this.phoneFor > 0; }

@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { fromSeed } from "../src/engine/character/params";
 import { personaOf } from "../src/engine/character/persona";
-import { GAIT_STYLES, gaitFor, PLAIN_GAIT, STYLES, styleOf, type Gait } from "../src/engine/motion/gait";
+import { GAIT_STYLES, gaitOf, PLAIN_GAIT, STYLES, styleOf, type Gait } from "../src/engine/character/gait";
 import { playerAssets } from "./helpers/character";
 import { abreast, measure } from "./helpers/gaits";
 import { seeded } from "./helpers/puppets";
@@ -10,14 +10,14 @@ import { seeded } from "./helpers/puppets";
 beforeEach(() => { vi.spyOn(Math, "random").mockImplementation(seeded(9)); });
 afterEach(() => { vi.restoreAllMocks(); });
 
-const crowd = Array.from({ length: 300 }, (_, i) => { const s = Math.imul(i + 1, 0x9e3779b1) >>> 0, b = fromSeed(s); return gaitFor(personaOf(s), { height: b.height, weight: b.weight, woman: b.sex === "female", robe: i % 3 === 0 }); });
+const crowd = Array.from({ length: 300 }, (_, i) => { const s = Math.imul(i + 1, 0x9e3779b1) >>> 0, b = fromSeed(s); return gaitOf(personaOf(s), { height: b.height, weight: b.weight, woman: b.sex === "female", robe: i % 3 === 0 }); });
 const distinct = (f: (g: Gait) => number, by: number) => new Set(crowd.map(g => Math.round(f(g) / by))).size;
 const spread = (f: (g: Gait) => number) => { const a = crowd.map(f).sort((x, y) => x - y); return a[285]! - a[15]!; };
 
 describe("everybody's own gait", () => {
   it("is the same person every time, and hardly ever anybody else", () => {
     const p = personaOf(4711);
-    expect(gaitFor(p, { height: 170 })).toEqual(gaitFor(p, { height: 170 }));
+    expect(gaitOf(p, { height: 170 })).toEqual(gaitOf(p, { height: 170 }));
     const key = (g: Gait) => [g.step.toFixed(2), g.bounce.toFixed(1), g.swing[0].toFixed(1), g.lean.toFixed(2), g.toeOut.toFixed(2), g.walk.toFixed(1)].join();
     expect(new Set(crowd.map(key)).size).toBeGreaterThan(290);
   });
@@ -45,12 +45,18 @@ describe("everybody's own gait", () => {
   it("goes by who they are and what they're in", () => {
     const p = personaOf(12), old = { ...p, age: 0.95 }, young = { ...p, age: 0.1, kind: "proud" as const };
     expect(styleOf(old)).toBe("elder");
-    const a = gaitFor(old), b = gaitFor(young);
+    const a = gaitOf(old), b = gaitOf(young);
     expect(a.step).toBeLessThan(b.step - 0.15);
-    expect(a.walk).toBeLessThan(b.walk - 0.3);
-    expect(gaitFor(young, { robe: true }).step).toBeLessThan(b.step);
-    expect(gaitFor(young, { shoes: "heels" }).step).toBeLessThan(b.step - 0.08);
-    expect(gaitFor(young, { doing: "late" }).run).toBeGreaterThan(gaitFor(young, { doing: "jog" }).run);
+    // (the years take a quarter off anybody's pace, whatever their temper: 0.3 m/s off somebody of no great hurry
+    // either way; less off this one, who's slow at any age, and nobody's slower than 0.7)
+    expect(a.walk).toBeLessThan(b.walk - 0.12);
+    const mid = { ...p, hurry: 0.5, energy: 0.5, heavy: 0.5, careful: 0.5 };
+    expect(gaitOf({ ...mid, age: 0.95 }).walk).toBeLessThan(gaitOf({ ...mid, age: 0.1, kind: "proud" }).walk - 0.3);
+    expect(gaitOf(young, { robe: true }).step).toBeLessThan(b.step);
+    expect(gaitOf(young, { shoes: "heels" }).step).toBeLessThan(b.step - 0.08);
+    // (running for it, faster than out for a run: the one flat out, the other the pace they keep up)
+    expect(gaitOf(young, { doing: "late" }).run).toBeGreaterThan(gaitOf(young, { doing: "jog" }).jog);
+    expect(gaitOf(young, { doing: "late" }).runSwing).toBeGreaterThan(gaitOf(young, { doing: "jog" }).runSwing);
   });
 
   it("shows in the bones, and the feet stay where they're put", async () => {
