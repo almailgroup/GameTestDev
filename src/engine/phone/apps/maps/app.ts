@@ -4,7 +4,7 @@ import { distanceText, join, minutesText, T, type Text } from "../../../../game/
 import { app, both, cell, col, flag, group, icon, note, row, toggle, type App, type MapName, type Page, type PageDef, type Spot, type Tint } from "../../kit/index";
 import { countryMap, streetsIn } from "../shared/country";
 import { OnWay } from "../shared/onway";
-import { placeIcon } from "../shared/places";
+import { placeIcon, shortName } from "../shared/places";
 import { withServices } from "../shared/ready";
 import { big } from "../shared/say";
 
@@ -64,7 +64,7 @@ function pages(a: App, s: Services): PageDef {
     watch: () => [maps],
     build: page => {
       const list = tab === 0 ? maps.landmarks(24) : tab === 1 ? maps.areas(30) : maps.saved();
-      const rows = list.map((r, i) => cell(r.place.name, { key: `to-${r.place.id}`, first: !i && tab < 2, lead: placeIcon(r.place), ink: "ink", note: distanceText(r.metres * 1.3), more: true, on: () => page.push(place(r.place)) }));
+      const rows = list.map((r, i) => cell(shortName(r.place.name), { key: `to-${r.place.id}`, first: !i && tab < 2, lead: icon(placeIcon(r.place), "accent"), note: distanceText(r.metres * 1.3), more: true, on: () => page.push(place(r.place)) }));
       return tab < 2 ? group(...rows) : col({ gap: 14 }, group(cell(both("Save where I am", "احفظ مكاني الآن"), { lead: "plus", key: "keep", first: true, on: () => { maps.keep(); } })), rows.length ? group(...rows) : note(both("The places you save are kept here", "الأماكن التي تحفظها تكون هنا"), { side: "center", pad: [20, 10] }));
     },
   };

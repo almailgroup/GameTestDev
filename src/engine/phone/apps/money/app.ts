@@ -19,13 +19,12 @@ function label(t: Txn): Words {
 }
 /** which app a payment was made in, by its reference ("food:12") */
 const FROM: Record<string, ArtName> = { food: "pot", coffee: "glass", grocery: "basket", taxi: "taxi", winch: "hook", car: "jeep", rent: "jeep", sold: "jeep", bring: "jeep", fine: "park", park: "park", reg: "park", ticket: "ticket", job: "hand", gear: "hand", swap: "hand", gift: "chat", debt: "chat" };
-/** (its words may take two lines: what came back, and for what) */
+/** (its name has the whole line: the amount is under it, by the day) */
 function movement(t: Txn): Node {
   const from = FROM[t.ref?.split(":")[0] ?? ""], sent = /^Sent to (.+)$/.exec(t.label), who = sent && PEOPLE.find(p => p.name.en === sent[1]);
-  return cell(label(t), {
-    lead: from ? appIcon(from, 40) : who ? face(who.name, 40) : spot(t.kind === "in" ? "plus" : t.kind === "transfer" ? "swap" : "minus", t.kind === "in" ? "good" : "soft", 40), note: day(t.at),
-    end: text(`${t.fils > 0 ? "+" : ""}${money(t.fils)}`, { weight: 650, ink: t.fils > 0 ? "good" : "ink", size: 18 }),
-  });
+  const w = label(t), lead = from ? appIcon(from, 40) : who ? face(who.name, 40) : spot(t.kind === "in" ? "plus" : t.kind === "transfer" ? "swap" : "minus", t.kind === "in" ? "good" : "soft", 40);
+  return row({ pad: [14, 10], gap: 13, h: 72, name: w }, lead, col({ grow: 1, gap: 1 }, text(w, { weight: 600, lines: 1 }),
+    row({ gap: 8, spread: "between" }, note(day(t.at), { lines: 1 }), text(`${t.fils > 0 ? "+" : ""}${money(t.fils)}`, { weight: 650, ink: t.fils > 0 ? "good" : "ink", size: 18, lines: 1 }))));
 }
 const say2 = (w: Words): string => (typeof w === "string" ? w : w.ar);
 function day(t: number): Words {

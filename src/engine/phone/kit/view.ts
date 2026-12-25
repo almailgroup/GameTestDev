@@ -165,11 +165,16 @@ export class View implements Host {
     const n = this.focused();
     if (!n) return;
     n.place(R);
+    // (never over what's above and below a list it's in: the page's name, its button)
+    let list: Node | null = n.parent;
+    while (list && !(list instanceof Scroll && !list.sideways)) list = list.parent;
+    if (list) { list.place(Q); if (R[1]! + R[3]! < Q[1]! || R[1]! > Q[1]! + Q[3]!) return; b.save(); b.clip(0, Q[1]! - 7, this.w, Q[3]! + 14); }
     const g = 4, x = R[0]! + this.gx.x - g, y = R[1]! + this.gy.x - g, w = R[2]! + this.gw.x + g * 2, h = R[3]! + this.gh.x + g * 2;
     const own = n.look.halo ?? n.look.r ?? 12, r = own < 0 ? own - g : Math.min(own + g, h / 2);
     // (a dark line, a wide bright one, and a faint light over it: seen on any background)
     b.edge(x - 1.5, y - 1.5, w + 3, h + 3, r < 0 ? r - 1.5 : r + 1.5, 6.5, theme.dark ? 0x000000aa : 0xffffffd0);
     b.edge(x, y, w, h, r, 3.5, theme.dark ? 0xffffffff : theme.accent);
     b.box(x, y, w, h, r, fade(theme.dark ? 0xffffffff : theme.accent, 0.08));
+    if (list) b.restore();
   }
 }

@@ -1,11 +1,11 @@
 import type { CabClass } from "../../../../game/services/taxi";
 import type { Services } from "../../../../game/services/index";
 import { distanceText, join, minutesText, T, type Text } from "../../../../game/services/text";
-import { app, both, cell, col, dinars, gap, group, note, spot, spring, text, type App, type IconName, type Page, type PageDef } from "../../kit/index";
+import { app, both, cell, col, dinars, gap, group, icon, note, spring, text, type App, type IconName, type Page, type PageDef } from "../../kit/index";
 import { carPicture } from "../shared/carPicture";
 import { streetsIn } from "../shared/country";
 import { OnWay } from "../shared/onway";
-import { placeIcon } from "../shared/places";
+import { placeIcon, shortName } from "../shared/places";
 import { withServices } from "../shared/ready";
 import { big, fromNow, lately, wont } from "../shared/say";
 
@@ -31,7 +31,7 @@ function pages(a: App, s: Services): PageDef {
   /** `on`: a place that's chosen */
   function places(on: (p: To) => void): ReturnType<typeof col> {
     let any = false;
-    const you = s.world.you(), row = (p: To, i: IconName) => { const first = !any, m = Math.hypot(p.x - you.x, p.z - you.z); any = true; return cell(p.name, { key: `to-${p.id ?? i}`, first, lead: spot(i, "accent"), note: distanceText(m * 1.3), more: true, on: () => on(p) }); };
+    const you = s.world.you(), row = (p: To, i: IconName) => { const first = !any, m = Math.hypot(p.x - you.x, p.z - you.z); any = true; return cell(shortName(p.name), { key: `to-${p.id ?? i}`, first, lead: icon(i, "accent"), note: distanceText(m * 1.3), more: true, on: () => on(p) }); };
     if (tab) return group(...maps.areas(24).map(r => row(r.place, "home")));
     const m = maps.going, id = a.load<string>("last", ""), last = id ? s.places.get(id) : null, far = (p: To) => Math.hypot(p.x - you.x, p.z - you.z) > 150, saved = maps.saved().filter(r => far(r.place) && r.place.id !== id);
     const mine = [last && far(last) ? row(last, "clock") : null, m && far({ ...m, name: T("", "") }) ? row({ x: m.x, z: m.z, name: T(m.name, m.name), id: "mark" }, "pin") : null, ...saved.map(r => row(r.place, "star"))].filter(Boolean);

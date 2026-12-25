@@ -2,7 +2,7 @@ import type { Services } from "../../../../game/services/index";
 import type { Delivery, Line } from "../../../../game/services/delivery";
 import type { ShopDef } from "../../../../game/services/shops";
 import { distanceText, join, minutesText } from "../../../../game/services/text";
-import { app, both, button, card, cell, col, dinars, gap, group, icon, money, note, row, spot, stepper, text, theme, type App, type Node, type Page, type PageDef, type Words } from "../../kit/index";
+import { app, both, button, card, cell, col, dinars, gap, group, icon, money, note, row, stepper, text, theme, type App, type Node, type Page, type PageDef, type Words } from "../../kit/index";
 import { streetsIn } from "./country";
 import { OnWay } from "./onway";
 import { withServices } from "./ready";
@@ -44,7 +44,7 @@ function pages(a: App, s: Services, d: Delivery, k: Kind): PageDef {
         text(u.text, { size: "head", weight: 700, lines: 2 }), note(u.shop.name, { lines: 1 }), gap(6),
         button(both(`Order · ${dinars(u.fils)}`, `اطلب · ${dinars(u.fils)}`), () => order(page, d.orderUsual()), { key: "usual", name: both("Order the usual", "اطلب المعتاد"), first: true })),
       text(k.shops, { weight: 700, size: 20, pad: [4, 4, 0, 4] }),
-      group(...near.map(b => cell(b.shop.name, { key: `shop-${b.shop.id}`, lead: spot("bag", "accent"), note: join(distanceText(b.metres), " · ", minutesText(minutes(b.metres))), more: true, on: () => page.push(menu(b.shop)) }))));
+      group(...near.map(b => cell(b.shop.name, { key: `shop-${b.shop.id}`, lead: icon("bag", "accent"), note: join(distanceText(b.metres), " · ", minutesText(minutes(b.metres))), more: true, on: () => page.push(menu(b.shop)) }))));
   }
   /** (as the service reckons it) */
   const minutes = (m: number) => 1 + Math.min(100, m * 1.3 / 11) / 60;
