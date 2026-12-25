@@ -605,6 +605,7 @@ ${near ? "  // (teeth and the inside of a mouth are of this piece too: no lids o
   clothHollow = mix(0.35, 1.0, shade);
   clothBump += e * front * 0.5;
   rough = mix(0.22, 0.04, front);
+${near ? "  // (nor are they wet glass: the inside of a mouth mirrored the sky, blue)\n  if (vTintB.w < 0.5) rough = 0.6;" : ""}
 } else {
   float k = mark;
   if (vKind.y > 6.5 && vKind.y < 7.5) k = shemagh(mark, vKind.w, clothAt * vWeave.x * 2e-5);
