@@ -98,7 +98,8 @@ export class WheelHand {
       }
       while (this.job) {
         const r = this.job.steps.next();
-        if (r.done) { this.hold = r.value; this.key = this.job.key; this.job = null; } else if (!this.fresh && this.hold) break;
+        // (a bit of it a frame: till the first is done the hand's laid there by rule, and eases into it)
+        if (r.done) { this.hold = r.value; this.key = this.job.key; this.job = null; } else break;
       }
     }
     const h = this.hold;
@@ -143,7 +144,7 @@ function held(what: Held, o: 1 | -1): [Thing, Omit<Taking, "turn" | "on">] {
     // (a quad's grip: the thumb round under it)
     case "bar": return [rod(0.0165, 0.18), { along: 0.86, across: 0, thumb: { way: new THREE.Vector3(o * 0.8, 0.25, 0.55), from: [0.1, 0.2, 0.3, 0.6, 0] } }];
     // (a door's handle: hooked over the fingers, the palm off it, the thumb easy)
-    case "pull": return [rod(0.0095, 0.05), { along: 1.06, across: 0, off: 0.016, open: [0.25, 0.7, 0.35, 0.25, 0.75, 0.35, 0.3, 0.75, 0.35, 0.35, 0.7, 0.35], thumb: { way: new THREE.Vector3(o * 0.3, 0.8, 0.4), still: true, from: [0.15, 0.2, 0.25, 0.15, 0] } }];
+    case "pull": return [rod(0.0095, 0.05), { along: 0.99, across: 0, off: 0.016, open: [0.25, 0.7, 0.35, 0.25, 0.75, 0.35, 0.3, 0.75, 0.35, 0.35, 0.7, 0.35], thumb: { way: new THREE.Vector3(o * 0.3, 0.8, 0.4), still: true, from: [0.15, 0.2, 0.25, 0.15, 0] } }];
     case "knob": return [{ distance: (x, y, z) => Math.hypot(x, y, z) - 0.026 }, { along: 0.86, across: 0.004, thumb: { way: new THREE.Vector3(o * 0.75, 0.4, 0.45), from: [0, 0.2, 0.3, 0.4, 0] } }];
     // (the middle of a wheel, pressed with the heel of the hand)
     case "flat": return [{ distance: x => -x * o }, { along: 0.5, across: 0, spread: [-0.01, 0, 0.01, 0.02], thumb: { way: new THREE.Vector3(0, 0.7, 0.7) } }];

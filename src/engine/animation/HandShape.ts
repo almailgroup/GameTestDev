@@ -94,7 +94,12 @@ export class HandShape {
     FINGERS.forEach((f, i) => { const leaf = index.get(`${f}_04_leaf_${side}`); if (leaf !== undefined) joint.set(leaf, i * 3 + 3); });
     const put: number[] = [], who: number[] = [], share: number[] = [], main: number[] = [], here = new Map<number, number>();
     const toHand = M.copy(mesh.skeleton.boneInverses[hand]!).multiply(mesh.bindMatrix);
+    const ofHand = new Uint8Array(256), bones = bone.array, each = bone.itemSize;
+    for (const id of joint.keys()) ofHand[id] = 1;
+    // (most of a body's points are nowhere near its hands: passed over quickly, it's thousands)
+    const quick = !(bone as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute && each === 4;
     for (let i = 0; i < pos.count; i++) {
+      if (quick && !(ofHand[bones[i * 4]!] || ofHand[bones[i * 4 + 1]!] || ofHand[bones[i * 4 + 2]!] || ofHand[bones[i * 4 + 3]!])) continue;
       // (skin: what everybody's own is, not a ring or a sleeve; material.ts's slot 1)
       if (kind && kind.getX(i) !== 1) continue;
       let all = 0, best = 0, bestAt = 0;
@@ -115,9 +120,8 @@ export class HandShape {
     // how each point faces: toward the palm's side or the back
     const n = new Float32Array(put.length), sides = new Set<number>(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
     for (let t = 0; t < ix.count; t += 3) {
-      const k = [0, 1, 2].map(o => here.get(ix.getX(t + o)));
-      if (k.some(v => v === undefined)) continue;
-      const [i, j, l] = k as number[];
+      const i = here.get(ix.getX(t)), j = i === undefined ? undefined : here.get(ix.getX(t + 1)), l = j === undefined ? undefined : here.get(ix.getX(t + 2));
+      if (l === undefined) continue;
       this.faces.push(i!, j!, l!);
       a.fromArray(this.skin, i! * 3); b.fromArray(this.skin, j! * 3).sub(a); c.fromArray(this.skin, l! * 3).sub(a);
       b.cross(c);

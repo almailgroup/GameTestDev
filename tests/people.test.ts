@@ -250,7 +250,7 @@ describe("the people kit", () => {
     for (const d of NAMES) for (const p of wearing(d, 3)) {
       const f = figureOf(p, p.look.wear!);
       const t = [0, 1, 2].map(l => buildFigure(kit, f, l).index!.count / 3);
-      expect(t[0], `${d} near`).toBeLessThan(20500); // (a dishdasha's skirt has to bend: 1400 of them are its net; and lids and a ghutra's folds take some)
+      expect(t[0], `${d} near`).toBeLessThan(21250); // (a dishdasha's skirt has to bend: 1400 of them are its net; and lids, fingers and a ghutra's folds take some)
       // (a man in a dishdasha, ghutra, agal and sandals is 5,250; his beard 150 to 220 more, his glasses 130)
       expect(t[1], `${d} middle`).toBeLessThan(5650);
       expect(t[2], `${d} far`).toBeLessThan(1520);
@@ -789,7 +789,7 @@ describe("long clothes on real moves", async () => {
       for (const s of ["l", "r"] as const) {
         line.set(pose.bone(`calf_${s}`), pose.bone(`foot_${s}`));
         const pos = legs.attributes.position!, b = legs.attributes.skinIndex!, w = legs.attributes.skinWeight!;
-        for (let i = 0; i < pos.count; i += 2) {
+        for (let i = 0; i < pos.count; i++) {
           if (b.getX(i) !== calf[s] || w.getX(i) < 0.7 || pos.getY(i) > 0.32 || pos.getY(i) < 0.14) continue;
           pose.point(legs, i, q);
           line.closestPointToPoint(q, true, near);

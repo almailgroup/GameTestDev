@@ -85,11 +85,14 @@ class Wardrobe:
             return self.fines[sex]
         fig, base = self.figs[sex], self.base
         keep, uvs, face = [], [], []
-        for q in base.group_faces("body"):
+        shut = lambda q, lo, hi: (hi[0] < 0.16 and lo[1] > 0.35 and hi[1] < 0.47) or (lo[0] > 0.75 and lo[1] > 0.855)
+        pad = lambda q: fig.hand[[c[0] for c in q]].max() >= 0.01
+        # (that pad last: a thinned face depends on the order it's gone through in)
+        for q in sorted(base.group_faces("body"), key=lambda q: bool(shut(q, *(f(base.vt[[c[1] for c in q]] * [1, -1] + [0, 1], 0) for f in (np.min, np.max))) and pad(q))):
             uv = base.vt[[c[1] for c in q]] * [1, -1] + [0, 1]
             lo, hi = uv.min(0), uv.max(0)
             # (inside the eye sockets and the mouth; not the pad of the left middle finger, which lies beside the mouth's)
-            if ((hi[0] < 0.16 and lo[1] > 0.35 and hi[1] < 0.47) or (lo[0] > 0.75 and lo[1] > 0.855)) and fig.hand[[c[0] for c in q]].max() < 0.01:
+            if shut(q, lo, hi) and not pad(q):
                 continue
             # (the left arm's piece reaches in beside it)
             f = lo[0] > 0.634 and hi[1] < 0.862 and fig.neck[[c[0] for c in q]].mean() > 0.3
