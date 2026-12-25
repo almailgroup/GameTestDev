@@ -29,6 +29,8 @@ beforeAll(async () => {
 interface Seen {
   /** the most the upper arms', the head's and the chest's turning changed between two frames (degrees a second, per sixtieth) */
   arm: number; head: number; chest: number;
+  /** and the head's in a fidget, a clip of its own */
+  fidget: number;
   /** the furthest the hips moved against the body in a sixtieth (m) */
   hip: number;
   /** the furthest the ball of a foot went over the ground while that foot stood on it, in the half second after `from` (m) */
@@ -42,7 +44,7 @@ function go(fps: number, secs: number, from: number, ask: (t: number) => Partial
   const p = new Player(assets, world, PLAYER, new THREE.Vector3(0, 0, 0), 0), c = p.character, dt = 1 / fps, k60 = STEP / dt;
   p.sense = (o, dir, far) => { const d = probe.cast(o, dir, far); return d === null ? null : { point: o.clone().addScaledVector(dir, d), normal: Math.abs(dir.y) > 0.7 ? UP.clone() : dir.clone().negate(), distance: d }; };
   const feet = (p as unknown as { ik: { standing(i: number): boolean } }).ik;
-  const r: Seen = { arm: 0, head: 0, chest: 0, hip: 0, swivel: 0, late: Infinity };
+  const r: Seen = { arm: 0, head: 0, chest: 0, fidget: 0, hip: 0, swivel: 0, late: Infinity };
   const bones = ["upperarm_l", "upperarm_r", "Head", "spine_03"].map(n => ({ b: c.bone(n)!, q: new THREE.Quaternion(), w: new THREE.Vector3(), n: 0 }));
   const balls = ["ball_l", "ball_r"].map(n => ({ b: c.bone(n)!, at: new THREE.Vector3(), went: 0, on: false }));
   const hips = c.bone("pelvis")!, hipWas = new THREE.Vector3(), hip = new THREE.Vector3(), q = new THREE.Quaternion(), rq = new THREE.Quaternion(), w = new THREE.Vector3(), v = new THREE.Vector3();
@@ -62,7 +64,7 @@ function go(fps: number, secs: number, from: number, ask: (t: number) => Partial
         const d = q.clone().multiply(o.q.clone().invert()); if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w);
         const sn = Math.hypot(d.x, d.y, d.z);
         w.set(d.x, d.y, d.z).multiplyScalar(sn < 1e-9 ? 0 : 2 * Math.atan2(sn, d.w) / sn / dt * DEG);
-        if (o.n > 1 && count) { const a = w.distanceTo(o.w) * k60; if (i < 2) r.arm = Math.max(r.arm, a); else if (i === 2) r.head = Math.max(r.head, a); else r.chest = Math.max(r.chest, a); }
+        if (o.n > 1 && count) { const a = w.distanceTo(o.w) * k60; if (i < 2) r.arm = Math.max(r.arm, a); else if (i === 2) { if (/Break/.test(c.playing)) r.fidget = Math.max(r.fidget, a); else r.head = Math.max(r.head, a); } else r.chest = Math.max(r.chest, a); }
         o.w.copy(w);
       }
       o.q.copy(q); o.n++;
@@ -100,6 +102,8 @@ describe("standing, and setting off", () => {
       expect(r.chest).toBeLessThan(30);
       // (60 with the hips' start. What's left, 35 in one frame of the idle itself, was there before the stance was)
       expect(r.head).toBeLessThan(45);
+      // (one of the fidgets has him look quickly over his shoulder: 62, as it was filmed, up and down over a tenth of a second)
+      expect(r.fidget).toBeLessThan(70);
       expect(r.arm).toBeLessThan(150);
     });
   }
