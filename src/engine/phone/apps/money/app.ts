@@ -6,6 +6,8 @@ import { app, both, card, cell, clock, col, date, dinars, face, FEEL, gap, group
  * accounts. The money itself is `Bank` (engine/phone/bank.ts), the same the rest of the game pays with.
  */
 const ACCOUNTS: Record<AccountId, Words> = { current: both("Current account", "الحساب الجاري"), savings: both("Savings account", "حساب التوفير") };
+/** (where there's an amount beside it) */
+const SHORT: Record<AccountId, Words> = { current: both("Current", "الجاري"), savings: both("Savings", "التوفير") };
 const PEOPLE: Record<string, string> = {
   "Fatima Al-Sabah": "فاطمة الصباح", "Yousef Al-Mutairi": "يوسف المطيري", "Noura Al-Kandari": "نورة الكندري", "Abdullah Al-Ajmi": "عبدالله العجمي", "Mariam Al-Rashidi": "مريم الرشيدي", "Khaled Al-Enezi": "خالد العنزي",
 };
@@ -60,7 +62,7 @@ export default app((app: App) => {
     return {
       title: both("My accounts", "حساباتي"),
       tabs: page => ({ names: [both("To savings", "إلى التوفير"), both("To current", "إلى الجاري")], at: from === "current" ? 0 : 1, go: i => { from = i ? "savings" : "current"; page.refresh(); } }),
-      build: () => col({}, group(cell(ACCOUNTS[from], { note: both("From", "من"), end: money(bank.state.balances[from]) }), cell(ACCOUNTS[other()], { note: both("To", "إلى"), end: money(bank.state.balances[other()]) }))),
+      build: () => col({}, group(cell(SHORT[from], { note: both("From", "من"), end: money(bank.state.balances[from]) }), cell(SHORT[other()], { note: both("To", "إلى"), end: money(bank.state.balances[other()]) }))),
       action: page => ({ label: both("Choose amount", "اختر المبلغ"), on: () => { const f = from, to = ACCOUNT_NAMES[other()]; page.push(amount({ from: f, to: ACCOUNTS[other()], title: both(`To ${to.split(" ")[0]!.toLowerCase()}`, `إلى ${say2(ACCOUNTS[other()]).split(" ")[1]}`), yes: both("Transfer", "تحويل"), act: x => bank.transfer(f, x), done: both("Transferred", "تم التحويل") })); } }),
     };
   }

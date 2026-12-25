@@ -92,12 +92,12 @@ export class View implements Host {
     this.tree().walk(n => (n.presses && n.key === key ? ((f = n), true) : false));
     return f;
   }
-  /** what's highlighted: what was last, or where the page says to start, or the first thing there is */
+  /** what's highlighted: what was last, or where the page says to start, or the first thing there is (not the way back) */
   focused(): Node | null {
     const f = this.find(this.focus);
     if (f) return f;
     let first: Node | null = null, any: Node | null = null;
-    this.tree().walk(n => { if (n.presses) { any ??= n; if (n.look.first) { first = n; return true; } } return false; });
+    this.tree().walk(n => { if (n.presses) { if (!any || any.key === "back") any = n; if (n.look.first) { first = n; return true; } } return false; });
     const n = (first ?? any) as Node | null;
     this.focus = n?.key ?? null;
     return n;

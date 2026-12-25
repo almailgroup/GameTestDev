@@ -45,7 +45,7 @@ describe("the phone, by a controller alone", () => {
     await h.reach("icon-money");
     await h.reach("My accounts");
     await h.pad({ tab: 1 });
-    expect(h.said().indexOf("Savings account")).toBeLessThan(h.said().indexOf("Current account"));
+    expect(h.said().indexOf("Savings")).toBeLessThan(h.said().indexOf("Current"));
     await h.pad({ tab: -1 });
     await h.reach("action");
     const c = b.state.balances.current, s = b.state.balances.savings;
