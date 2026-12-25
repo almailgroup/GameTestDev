@@ -845,7 +845,7 @@ export async function startReal(s: Shared): Promise<void> {
       const head = player.character.bone("Head");
       if (head && (follow.eyes || ownEyes.share > 0)) {
         player.character.root.updateMatrixWorld(true);
-        ownEyes.update(raw, follow.eyes, p, head.getWorldPosition(eyeAt), player.character.scale, follow.yaw, follow.pitch, Math.hypot(player.move.vx, player.move.vz), THREE.MathUtils.smoothstep(follow.focusK, 0, 0.6));
+        ownEyes.update(raw, follow.eyes, p, head.getWorldPosition(eyeAt), player.character.scale, follow.yaw, follow.pitch, Math.hypot(player.move.vx, player.move.vz), THREE.MathUtils.smoothstep(follow.focusK, 0, 0.6), player.facing);
       } else ownEyes.cut();
     }
     player.character.headless(ownEyes.inside && afoot);

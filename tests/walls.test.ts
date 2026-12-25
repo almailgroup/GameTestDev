@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { CharacterAssets } from "../src/engine/character/assets";
 import { readUnrealPack } from "../src/engine/character/unrealPack";
+import { EyeCam } from "../src/engine/core/EyeCam";
 import { WallAhead } from "../src/engine/motion/WallAhead";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
 import { Player, type MoveIntent } from "../src/engine/player/Player";
@@ -143,6 +144,37 @@ describe("walking into things", () => {
     expect(r.clip).toMatch(/Idle/);
     r.player.dispose();
   }, 60000);
+
+  it("straight at a wall, his face stays out of it, and from his own eyes the picture does: walking, jogging, flat out", () => {
+    const at = new THREE.Vector3(), seen = [];
+    for (const mode of ["walk", "run", "sprint"] as const) for (const from of [0, -0.13, -0.26, -0.39, -0.52]) {
+      const eyes = new EyeCam(new THREE.PerspectiveCamera(60, 1.7, 0.08, 100)), cam = (eyes as unknown as { camera: THREE.PerspectiveCamera }).camera;
+      let head = -9, eye = -9, jolt = 0, near = 0, a = NaN, b = NaN;
+      const g = go(LANE.wall, 0.1, () => ({}), from), c = g.player.character;
+      g.more(4, () => {
+        c.root.updateMatrixWorld(true);
+        const z = c.bone("Head")!.getWorldPosition(at).z - FACE;
+        if (z > -0.6) near++;
+        head = Math.max(head, z);
+        cam.position.set(LANE.wall, 2, -3);
+        eyes.update(STEP, true, c.root.position, at, c.scale, Math.PI, 0.12, 0, 0, g.player.facing);
+        eye = Math.max(eye, cam.position.z - FACE);
+        // (and it's no jolt: the back's straightened over many frames)
+        if (a === a) jolt = Math.max(jolt, Math.abs(z - 2 * b + a) / STEP / STEP);
+        a = b; b = z;
+        return { z: 1, mode };
+      });
+      expect(near).toBeGreaterThan(60);
+      const what = `${mode} from ${from}`;
+      // (the bone's in the middle of it; it was 15 cm past the wall's face)
+      expect(head, what).toBeLessThan(-0.145);
+      // (it was up to 21 cm past)
+      expect(eye, what).toBeLessThan(-0.12);
+      expect(jolt, what).toBeLessThan(330);
+      seen.push(head);
+    }
+    expect(seen.length).toBe(15);
+  });
 
   it("stairs and a steep ramp aren't walls: gone up, never stood at, no foot kept back", () => {
     const stairs = go(LANE.stairs, 6, ahead("walk")), ramp = go(LANE.ramp, 6, ahead("walk"));

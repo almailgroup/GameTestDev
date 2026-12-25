@@ -3,7 +3,8 @@ import { faceOn, type FaceLife, type FaceNow } from "../character/faceLife";
 import { gaitOf, PLAYER_GAIT } from "../character/gait";
 import { GaitLayer, type GaitNow } from "../motion/GaitLayer";
 import { Against } from "../motion/Against";
-import { WallAhead } from "../motion/WallAhead";
+import { HeadRoom } from "../motion/HeadRoom";
+import { WallAhead, type Face } from "../motion/WallAhead";
 import { hitClip } from "../animation/hitClips";
 import { PUNCH, Punch, type PunchSettings } from "../combat/Punch";
 import { ClipLayer, ClipPose } from "../animation/ClipLayer";
@@ -375,6 +376,8 @@ export class Player {
   private readonly against = new Against();
   /** and one they're about to walk up to, for the feet */
   private readonly wall: WallAhead;
+  /** and what keeps his face out of it */
+  private readonly headRoom: HeadRoom;
   private held = 1;
   /** 0 … 1 how much of the shortened stride is on (the matcher's clips have it) */
   private warped = 0;
@@ -399,6 +402,7 @@ export class Player {
     this.move = newMoveState(heading);
     this.ik = new FootIK(c);
     this.wall = new WallAhead(world);
+    this.headRoom = new HeadRoom(world, c);
     this.own = new GaitLayer(c, PLAYER_GAIT);
     this.useClips();
     c.play(this.clips.idle, 0);
@@ -816,6 +820,9 @@ export class Player {
     return this.travClips;
   }
 
+  /** the wall he's up to, as high as his eyes; null: none */
+  get facing(): Face | null { return this.headRoom.face; }
+
   /** up out of the water by its hands: the climb has the body from here */
   climbBy(move: TraversalMove): void {
     this.traverse = move;
@@ -830,6 +837,7 @@ export class Player {
   private moved(): void {
     this.ik.release();
     this.wall.clear();
+    this.headRoom.clear();
     this.against.clear();
     this.own.reset();
     this.stance?.reset();
@@ -1502,6 +1510,8 @@ export class Player {
     const hanging = !!this.traverse?.hangs && c.root.position.y < this.traverse.top - 0.1 * c.scale;
     if (!this.swim.out && !(this.traverse && this.hauled)) this.clamp.apply(ground, dt, hanging ? 0.08 : 0.4);
     this.legs.apply(dt);
+    // (nor his face through the wall he's stopping at)
+    this.headRoom.apply(dt, this.wall.face);
     if (landed && this.onPunch) {
       const fist = this.punch.fist(c, new THREE.Vector3());
       const toward = this.aimPoint ? this.aimPoint.clone().sub(c.root.position).setY(0).normalize() : fwd;
@@ -1792,6 +1802,7 @@ export class Player {
     }
     this.rag.dispose();
     this.wall.dispose();
+    this.headRoom.dispose();
     this.body.dispose();
     this.character.dispose();
   }
