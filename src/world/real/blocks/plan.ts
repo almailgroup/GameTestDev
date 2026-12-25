@@ -554,7 +554,14 @@ export function balconies(p: Plan): Balcony[] {
   return out;
 }
 
-/** a lot's gates: along its gate edge (0 … 1), the vehicles' and the people's (null: none, or no room) */
+/** a gate's post: how thick it is, and how far outside its opening its middle stands, m (its leaf shuts a little into it) */
+export const POST = 0.55, POST_OUT = 0.24;
+/** the people's gate, clear between its posts, m: as wide as the house's own front door */
+export const PEOPLE_GATE = 1.5;
+/** wall between the two gates' openings (a post each, and a little wall), and from a gate's to the lot's corner, m */
+const GATES_APART = 1.3, GATE_END = 0.6;
+
+/** a lot's gates: the openings along its gate edge (0 … 1), clear between their posts: the vehicles' and the people's (null: none, or no room) */
 export interface Gates { edge: number; car: [number, number] | null; door: [number, number] | null }
 export function gatesOf(p: Plan): Gates | null {
   const lot = p.lot;
@@ -562,19 +569,19 @@ export function gatesOf(p: Plan): Gates | null {
   const a = lot[p.gate]!, b = lot[(p.gate + 1) % lot.length]!, L = hyp(b[0] - a[0], b[1] - a[1]);
   if (L < 4) return null;
   // (the people's gate before the house's door, where there's room; the vehicles' on the longer side of it)
-  const dw = 1.15, ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+  const dw = PEOPLE_GATE, ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
   const d = outerDoors(p)[0], at = d ? (d.x - a[0]) * ux + (d.z - a[1]) * uz : L / 2;
   // (a house right on the street has its own door for a gate)
   const yard = d ? yardAt(p, d) : 20;
   if (yard < 0.6) return null;
-  const c = Math.max(0.7 + dw / 2, Math.min(L - 0.7 - dw / 2, at)), left = c - dw / 2 - 1.5, right = L - c - dw / 2 - 1.5;
-  const gw = Math.min(4.6, Math.max(left, right));
+  const c = Math.max(0.7 + dw / 2, Math.min(L - 0.7 - dw / 2, at)), spare = GATES_APART + GATE_END, left = c - dw / 2 - spare, right = L - c - dw / 2 - spare;
+  const gw = Math.min(4.2, Math.max(left, right));
   let car: [number, number] | null = null;
-  if (gw >= 2.9 && yard > 3.2) { const s = left > right ? Math.max(0.75, left * 0.5 - gw / 2) : c + dw / 2 + 0.75 + Math.max(0, right * 0.5 - gw / 2); car = [s / L, (s + gw) / L]; }
+  if (gw >= 2.4 && yard > 3.2) { const s = left > right ? Math.max(GATE_END, left * 0.5 - gw / 2) : c + dw / 2 + GATES_APART + Math.max(0, right * 0.5 - gw / 2); car = [s / L, (s + gw) / L]; }
   if (car && p.guest >= 0) {
-    // (1.5 m of the wall left for the diwaniya's own way in)
-    const g0 = p.guest - 1.5 / L, g1 = p.guest + 1.5 / L;
-    if (car[1] > g0 && car[0] < g1) { car = p.guest > (car[0] + car[1]) / 2 ? [car[0], g0] : [g1, car[1]]; if ((car[1] - car[0]) * L < 2.7) car = null; }
+    // (room left in the wall for the diwaniya's own way in, and the gate's post beside it)
+    const g0 = p.guest - (1.5 + POST_OUT) / L, g1 = p.guest + (1.5 + POST_OUT) / L;
+    if (car[1] > g0 && car[0] < g1) { car = p.guest > (car[0] + car[1]) / 2 ? [car[0], g0] : [g1, car[1]]; if ((car[1] - car[0]) * L < 2.3) car = null; }
   }
   return { edge: p.gate, car, door: [(c - dw / 2) / L, (c + dw / 2) / L] };
 }
