@@ -6,6 +6,9 @@ import { setTongue } from "../src/engine/phone/kit/words";
 beforeEach(() => { vi.stubGlobal("document", fakePage()); vi.stubGlobal("Path2D", class {}); const m = new Map<string, string>(); vi.stubGlobal("localStorage", { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }); });
 afterEach(() => { setTongue("en"); vi.unstubAllGlobals(); });
 
+import { readFileSync } from "node:fs";
+import { groundOf, namesOf, type Country } from "../src/engine/phone/apps/shared/ground";
+import { buildPlaceNames } from "../src/world/real/places";
 import { realGraph, REAL } from "./services/streets";
 
 describe("the maps, by a controller alone", () => {
@@ -72,5 +75,17 @@ describe("the maps, by a controller alone", () => {
     let way = 0;
     h.ui.page!.tree().walk(n => { const w = (n as unknown as { m?: { way?: unknown[] } }).m?.way; if (w) way = w.length; return false; });
     expect(way).toBeGreaterThan(2);
+  });
+  it("the ground: drawn in short pieces to its end, and the gulf by its name", () => {
+    const map = JSON.parse(readFileSync(new URL("../public/assets/real/map.json", import.meta.url), "utf8")) as Country & { places: Parameters<typeof buildPlaceNames>[0] };
+    const names = namesOf({ ...map, names: buildPlaceNames(map.places, {}) }), all = names.map(n => (typeof n.text === "string" ? n.text : `${n.text.en} ${n.text.ar}`)).join("|");
+    expect(all).toContain("Persian Gulf الخليج الفارسي");
+    expect(all).not.toMatch(/Arabian Gulf|الخليج العربي/);
+    let fills = 0;
+    const g = new Proxy({}, { get: (_, k) => (k === "fill" ? () => { fills++; } : () => {}), set: () => true }) as unknown as CanvasRenderingContext2D;
+    const it = groundOf({ ...map, roads: map.roads ?? [], names: [] })(g, -32768, -32768, 32768, 32768, 512, false) as Iterator<unknown>;
+    let pieces = 0;
+    while (!it.next().done) pieces++;
+    expect(pieces).toBeGreaterThan(4); expect(fills).toBe(4);
   });
 });
