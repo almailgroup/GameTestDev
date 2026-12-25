@@ -21,7 +21,7 @@ import { FLAG, KINDS, type BlockEnv, type BuildingTile, type RealBuilding } from
 import { ruin } from "./ruin";
 import { gateDoor, hangoutsAt, kerbCars, lotCars, park as parkCar, prunePeople, Stood, type CarPlace } from "./life";
 import { centroidOf, Geo, type Facade, type GeoArrays, inset, inside, minRect, rectAt, rectYaw, rgb, ringArea, rng, shoelace, triangulate, type P2, type Paint, type Rect } from "./mesh";
-import { balconies, edgeLength, edgeNormal, floorY, frameYaw, fromFrame, fullLevels, gatesOf, outerDoors, planOf, yardAt, type OuterDoor, type Plan } from "./plan";
+import { balconies, edgeLength, edgeNormal, floorY, frameYaw, fromFrame, fullLevels, gatesOf, outerDoors, planOf, POST, POST_OUT, yardAt, type OuterDoor, type Plan } from "./plan";
 import { Edge, M, Portal, type Finish } from "./look";
 import { castTile } from "./styles";
 import { front, Kerbs, setBack, sit } from "./parking";
@@ -131,7 +131,7 @@ export const DOOR = { home: 0, kind: 1, x: 2, y: 3, z: 4, nx: 5, nz: 6, w: 7, h:
 /** a diwaniya's way in through its lot's wall is this wide, m */
 const GUEST = 2.1;
 /** a gate wider than this has two leaves, m */
-export const GATE_PAIR = 2;
+export const GATE_PAIR = 1.4;
 
 // ---- the tile ---------------------------------------------------------------------------------------------
 
@@ -382,7 +382,7 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
         if (d.lot !== lot) continue;
         const ex = bb[0] - a[0], ez = bb[1] - a[1], den = d.nx * ez - d.nz * ex;
         if (Math.abs(den) < L * 0.5) continue;
-        const out = ((a[0] - d.x) * ez - (a[1] - d.z) * ex) / den, t = ((a[0] - d.x) * d.nz - (a[1] - d.z) * d.nx) / den, w = GUEST / 2 / L, by = 0.45 / L;
+        const out = ((a[0] - d.x) * ez - (a[1] - d.z) * ex) / den, t = ((a[0] - d.x) * d.nz - (a[1] - d.z) * d.nx) / den, w = GUEST / 2 / L, by = (0.45 + POST_OUT) / L;
         if (out < -0.4 || out > 9 || t < w || t > 1 - w || parts.some(q => q[2] !== 0 && q[0] < t && q[1] > t)) continue;
         // (clear of a gate's pillar beside it)
         let t0 = t - w, t1 = t + w;
@@ -417,7 +417,7 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
     // the lamps: one on each of a gate's pillars, one under the lintel of a diwaniya's way in
     for (const [t0, t1, kind] of lit) {
       if (kind === 0 || (kind !== 3 && !look.pillars)) continue;
-      const p0 = at(t0), p1 = at(t1);
+      const o = kind === 3 ? 0 : POST_OUT / L, p0 = at(t0 - o), p1 = at(t1 + o);
       if (kind === 3) c.spots.lamps.push([(p0[0] + p1[0]) / 2 + ox, Math.max(p0[1], p1[1]) + 2.6, (p0[2] + p1[2]) / 2 + oz]);
       else for (const q of [p0, p1]) c.spots.lamps.push([q[0] + ox, q[1] + look.h + 0.6, q[2] + oz]);
     }
@@ -470,9 +470,10 @@ function lotWalls(c: Ctx, p: { lot: P2[] | null; ring: P2[]; gate: number; plan?
           }
         }
         if (look.pillars && c.lod === 0) {
-          for (const p of [p0, p1]) {
+          // (outside the opening: what's between them is the gate's whole width)
+          for (const p of [at(t0 - POST_OUT / L), at(t1 + POST_OUT / L)]) {
             const yaw = Math.atan2(-(p1[2] - p0[2]), p1[0] - p0[0]);
-            g.box(p[0], p[1] - 0.3, p[2], 0.55, look.h + 0.75, 0.55, yaw, tp);
+            g.box(p[0], p[1] - 0.3, p[2], POST, look.h + 0.75, POST, yaw, tp);
             if (kind === 2 || !c.env.mobile) g.box(p[0], p[1] + look.h + 0.45, p[2], 0.26, 0.28, 0.26, yaw, paint(LAMP, { glow: 0.5 }), !c.env.mobile);
           }
         }
