@@ -19,6 +19,7 @@ import os
 import pickle
 import struct
 import numpy as np
+from scipy import ndimage
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import ConvexHull, cKDTree
@@ -396,6 +397,9 @@ def covers(w, made, say):
                     # (beside the armpits all but what's near the ghutra's edges: an arm held out at a steering wheel
                     # pushes the robe through it there)
                     pit = hit & (cKDTree(rim(made[g].part)).query(q)[0] > 0.034) & (np.abs(np.abs(q[:, 0]) - 0.17) < 0.07) & (q[:, 2] > 0) & (np.abs(q[:, 1] - 1.31) < 0.12)
+                    # (but not the armpit's own underside: from behind and below it's seen between arm and body)
+                    armpit = (np.abs(q[:, 0]) > 0.10) & (np.abs(q[:, 0]) < 0.32) & (q[:, 1] < 1.42) & ((d[:, 1] < -0.2) | (d[:, 2] < 0.1))
+                    pit &= ~armpit
 
                 def ring(x, join):
                     y = x.copy()
@@ -411,7 +415,7 @@ def covers(w, made, say):
                 for join in [np.logical_or] * (1 if robe else 3) + [np.logical_and] * (6 if robe else 3):
                     hit = ring(hit, join)
                 if g.startswith("ghutra") and robe:
-                    hit |= pit
+                    hit = (hit | pit) & ~armpit
                 bare = (made[g].extra or {}).get("throat")
                 if bare and inner.startswith("skin"):
                     hit &= ~((np.abs(q[:, 0]) < bare[0]) & (q[:, 1] > bare[1]) & (d[:, 2] > 0))
@@ -473,6 +477,10 @@ def write(w, made, folder, say):
     # the other in one grey picture, since a webp keeps every pixel of its lightness and a quarter of its colour
     robe = own_picture(made["dishdasha"])
     planes = np.clip(robe["planes"], 0, 1)
+    # (worked out with the arms held out; hung down, an armpit's deepest cloth is turned out and seen, and black on a
+    # white robe reads as a hole in it: the hollows' own shade stops at a grey, lines and stitches keep theirs)
+    wide = ndimage.gaussian_filter(planes[2], 10)
+    planes = np.stack([planes[0], planes[1], np.clip(planes[2] + np.maximum(0, 0.66 - wide) * 0.7, 0, 1)])
     half = planes.reshape(3, planes.shape[1] // 2, 2, planes.shape[2] // 2, 2).mean((2, 4))
     for f, a, q_ in (("robe", planes, 90), ("robe-half", half, 86)):
         Image.fromarray((np.concatenate(list(a)) * 255 + 0.5).astype(np.uint8)).convert("RGB").save(os.path.join(folder, f"{f}.webp"), quality=q_, method=6)

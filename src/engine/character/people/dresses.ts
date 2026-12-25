@@ -279,7 +279,7 @@ const SAREES = [
   "over #b83a78/#e8c96a:print ; top #b83a78", "over #4c8a3a/#d8b04a ; top #c49a2a", "over #8a1f2c/#f0e2c0 ; top #8a1f2c", "over #c49a2a/#8a1f2c ; top #8a1f2c", "over #2f6a8a/#e8c96a:print ; top #2f6a8a",
   "over #d8cdbf/#a3263c ; top #a3263c", "over #6a4a8a/#d8b04a ; top #6a4a8a",
 ] as const;
-const SPORT_F = ["top #1f5fa0 ; low #17181b ; shoe #e6e6e4/#1f5fa0", "top #22252b ; low #23262d ; shoe #2a2b2e/#b83a78", "top #b83a78 ; low #17181b ; shoe #e6e6e4/#d5d2ca", "top #e9e7e1 ; low #23262d ; shoe #8b8f94/#2c7a6e", "top #2c7a6e ; low #17181b ; shoe #e6e6e4/#2a2b2e", "top #6a5a9a ; low #23262d ; shoe #d5d2ca/#6a5a9a"] as const;
+const SPORT_F = ["top #1f5fa0 ; low #17181b ; shoe #e6e6e4/#1f5fa0", "top #22252b ; low #23262d ; shoe #2a2b2e/#9c4a70", "top #9c4a70 ; low #17181b ; shoe #e6e6e4/#d5d2ca", "top #e9e7e1 ; low #23262d ; shoe #8b8f94/#2c7a6e", "top #2c7a6e ; low #17181b ; shoe #e6e6e4/#2a2b2e", "top #6a5a9a ; low #23262d ; shoe #d5d2ca/#6a5a9a"] as const;
 // (a household's or an agency's uniform: one soft colour, top and bottom)
 const UNIFORMS = ["top #9ab8c8 ; low #9ab8c8", "top #c8a8b0 ; low #c8a8b0", "top #a8c0a0 ; low #a8c0a0", "top #c8c0a0 ; low #c8c0a0", "top #a8a8c8 ; low #a8a8c8", "top #8aa0b0 ; low #2b3448", "top #c0b0a0 ; low #3a3f47"].map((w, i) => `${w} ; shoe ${["#e6e6e4/#d5d2ca sneakers_f", "#141416 flats_f", "#d5d2ca/#8b8f94 sneakers_f"][i % 3]!}`);
 // the long house dress of the Gulf, worn out to the shops near home: bright, printed
