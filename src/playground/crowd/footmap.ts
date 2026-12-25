@@ -183,6 +183,8 @@ export class FootMap {
   /** Can someone of radius `r` walk straight from a to b? */
   way(ax: number, az: number, bx: number, bz: number, r = 0.27): boolean {
     const l = Math.hypot(bx - ax, bz - az);
+    // (from nowhere, or to nowhere, there's no way: looked for, it was never found and never given up)
+    if (!Number.isFinite(l)) return false;
     for (let d = 0; ;) {
       const t = l > 0 ? d / l : 0, g = this.gap(ax + (bx - ax) * t, az + (bz - az) * t);
       if (g < r) return false;
@@ -266,7 +268,7 @@ export class FootMap {
     if (this.way(ax, az, bx, bz, r) && !cost) return [[bx, bz]];
     const x0 = Math.min(ax, bx) - reach, z0 = Math.min(az, bz) - reach;
     const w = Math.ceil((Math.abs(bx - ax) + 2 * reach) / S) + 1, h = Math.ceil((Math.abs(bz - az) + 2 * reach) / S) + 1, n = w * h;
-    if (n > 60000) return null;
+    if (!(n <= 60000)) return null;
     const gs = scratch(n);
     const { g, from, done, dear } = gs;
     g.fill(Infinity, 0, n); done.fill(0, 0, n);

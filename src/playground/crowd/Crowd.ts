@@ -576,7 +576,8 @@ export class Crowd {
     p.z += st.dz;
     w.heading = Math.atan2(Math.sin(w.heading + st.dyaw), Math.cos(w.heading + st.dyaw));
     c.root.rotation.set(0, w.heading, 0);
-    w.v = Math.hypot(st.dx, st.dz) / Math.max(1e-4, dt);
+    // (paused, they've still the pace they had)
+    if (dt > 0) w.v = Math.hypot(st.dx, st.dz) / Math.max(1e-4, dt);
     const info = mm.db.clips[mm.clip]!;
     const jumped = mm.jumps !== w.mmShown;
     w.mmShown = mm.jumps;

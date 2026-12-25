@@ -335,6 +335,13 @@ export class MotionMatcher {
    * already pulled toward the simulation.
    */
   step(dt: number, body: { x: number; z: number; yaw: number }, goal: { vx: number; vz: number; yaw: number }, scale: number, out: RootStep): RootStep {
+    // (no time gone by, the game paused or the ground not in yet: nobody moves, and nothing's chosen that would have to
+    // be blended into over no time at all. A clip taken in such a frame left them at no pace and no place, for good)
+    if (!(dt > 0) && this.clip >= 0) {
+      this.jumped = false; this.prevTime = this.time;
+      out.dx = out.dz = out.dyaw = 0;
+      return out;
+    }
     const t = this.tuning, db = this.db;
     // the simulation: where the controls would take a body that obeyed them perfectly
     const hl = this.halflife(goal, scale);
@@ -383,7 +390,7 @@ export class MotionMatcher {
     // own path is turned onto the simulation's heading (a recorded walk rarely goes exactly where its
     // root faces), which costs the feet far less than sliding the body sideways. Then a little of any
     // gap left, by moving.
-    const clipV = flat(dx, dz) / dt, simV = flat(this.sim.vx, this.sim.vz);
+    const clipV = dt > 0 ? flat(dx, dz) / dt : 0, simV = flat(this.sim.vx, this.sim.vz);
     const kt = 1 - Math.exp((-Math.LN2 * dt) / t.turnPullHalflife);
     let turn: number;
     // (not coming to a stop: a few centimetres past the place, it lay behind them, and they spun round to it and back)
@@ -420,10 +427,12 @@ export class MotionMatcher {
     // into another clip the pose is blended, and the pace with it: a body has weight, and doesn't go from standing to
     // a walk (or stop dead) between one frame and the next
     const o = this.over;
-    if (this.jumped && Number.isFinite(o.vx)) { o.x = o.vx - dx / dt; o.z = o.vz - dz / dt; }
-    else { const less = Math.exp(-dt / t.carry); o.x *= less; o.z *= less; }
-    dx += o.x * dt; dz += o.z * dt;
-    o.vx = dx / dt; o.vz = dz / dt;
+    if (dt > 0) {
+      if (this.jumped && Number.isFinite(o.vx)) { o.x = o.vx - dx / dt; o.z = o.vz - dz / dt; }
+      else { const less = Math.exp(-dt / t.carry); o.x *= less; o.z *= less; }
+      dx += o.x * dt; dz += o.z * dt;
+      o.vx = dx / dt; o.vz = dz / dt;
+    }
     out.dx = dx;
     out.dz = dz;
     out.dyaw = dyaw;
