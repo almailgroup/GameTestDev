@@ -145,6 +145,26 @@ describe("walking into things", () => {
     r.player.dispose();
   }, 60000);
 
+  it("straightening up at a wall doesn't kick his back: running up to it, and turning from it", () => {
+    const q = new THREE.Quaternion(), was = new THREE.Quaternion(), d = new THREE.Quaternion(), w = new THREE.Vector3(), v = new THREE.Vector3();
+    for (const mode of ["walk", "run", "sprint"] as const) {
+      let worst = 0, t = 0;
+      const g = go(LANE.wall, 0.1, () => ({})), c = g.player.character;
+      g.more(4.5, () => {
+        c.root.updateMatrixWorld(true);
+        // (over his own feet: how he turns on them is another thing)
+        c.bone("spine_03")!.getWorldQuaternion(q).premultiply(d.copy(c.root.quaternion).invert());
+        d.copy(q).multiply(was.invert()); if (d.w < 0) d.set(-d.x, -d.y, -d.z, -d.w);
+        w.set(d.x, d.y, d.z).normalize().multiplyScalar((2 * Math.acos(Math.min(1, d.w)) * 180) / Math.PI / STEP);
+        if (t > 0.1) worst = Math.max(worst, w.distanceTo(v));
+        v.copy(w); was.copy(q); t += STEP;
+        return t < 3 ? { z: 1, mode } : { x: 1, mode: "walk" };
+      });
+      // (degrees a second, from one frame to the next: it was 193, turning along it from a walk)
+      expect(worst, mode).toBeLessThan(150);
+    }
+  });
+
   it("straight at a wall, his face stays out of it, and from his own eyes the picture does: walking, jogging, flat out", () => {
     const at = new THREE.Vector3(), seen = [];
     for (const mode of ["walk", "run", "sprint"] as const) for (const from of [0, -0.13, -0.26, -0.39, -0.52]) {
