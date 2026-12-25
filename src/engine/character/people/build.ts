@@ -399,9 +399,10 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!;
       // a triangle goes when all of it is hidden; far off, where everything is cut coarser, when most of it is
+      // (not a cloak's or a skirt's, whose triangles run from the shoulders to the hips or on to the feet: with half under a headcloth or a blouse, half its back was gone)
       // (but not an ankle, seen between a hem and a sandal, each hiding one end of it: that has to be all under one thing)
       const ankle = p === skin && Math.min(p.pos[a * 3 + 1]!, p.pos[b * 3 + 1]!, p.pos[c * 3 + 1]!) < 0.2;
-      if (hide && (ankle ? all(p, a, b, c) : (hide[a]! >> 1) + (hide[b]! >> 1) + (hide[c]! >> 1) > (last ? 1 : 2))) continue;
+      if (hide && (ankle ? all(p, a, b, c) : (hide[a]! >> 1) + (hide[b]! >> 1) + (hide[c]! >> 1) > (last && !ROBES.includes(p.name) ? 1 : 2))) continue;
       left.push(a, b, c);
     }
     return { hide, left };
@@ -466,6 +467,12 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
         }
       }
       if (cloth && /^(glasses|shades)_/.test(p.name)) underCloth(v, n);
+      // (further off, a cloak and the robe under it have a few triangles each across a chest, and the white of one came
+      // through the black of the other: all of it but what's seen down the cloak's open front is drawn in)
+      if (lod && f.parts.includes("bisht") && /^(dishdasha|shirt)/.test(p.name)) for (let i = 0; i < n; i++) {
+        const x = Math.abs(v[i * 3]!), y = v[i * 3 + 1]!, by = (lod === 1 ? 0.022 : 0.04) * (v[i * 3 + 2]! < 0 ? 1 : Math.min(1, Math.max(0, (x - 0.045) / 0.045))) * Math.min(1, Math.max(0, (1.52 - y) / 0.03));
+        for (let c = 0; c < 3; c++) v[i * 3 + c] = v[i * 3 + c]! - (p.nrm[i * 4 + c]! / 127) * by;
+      }
       if (p.name === "ghutra_back") overCloak(v, n, f.parts.includes("bisht") ? 0.026 : 0.011);
       pos.set(v, at * 3);
       // (hair keeps its own: it is lit as the head under it is)
