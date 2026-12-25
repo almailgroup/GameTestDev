@@ -509,6 +509,7 @@ const ALSO: Record<string, string> = { misbaha: "misbaha_m", handbag: "handbag_f
 const UNDER_BAG = /^(tshirt_[mf]|polo_m|shirt_m|sweater_m|tunic_f|blouse_f)/, NOT_UNDER_BAG = /^(abaya|saree|dupatta|kameez|suit|vest|dishdasha|coverall)/;
 /** a string of prayer beads: amber, black, olive wood, turquoise, ivory, dark red */
 const BEADS = ["#b0661c", "#17130f", "#5a4326", "#2f8f8a", "#d8cdb4", "#6e1c1c"] as const;
+const SNUG = /^(tshirt_[mf]|polo_m|sweater_m)/;
 /** a lanyard's ribbon */
 const RIBBONS = ["#1c2438", "#8a1c22", "#1f4a36", "#15120f", "#2a4a7a"] as const;
 
@@ -677,10 +678,13 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   const on = fix?.glasses ?? (name === "rider" ? "none" : sees ? "glasses" : name !== "niqab" && day && sun ? "shades" : "none");
   if (on === "glasses") { parts.push(glasses); frame = wired(partsOf([glasses])[0] ?? glasses) ? wire : acetate; }
   else if (on === "shades") { parts.push(shades); frame = wired(partsOf([shades])[0] ?? shades) ? wire : acetate; lens = dark; }
-  for (const [piece, share] of EXTRAS) if (x() < share(sort)) parts.push(sexed(piece));
+  // (someone described by hand carries what the description says: by chance, no more than a watch or a ring)
+  for (const [piece, share] of EXTRAS) if (x() < share(sort) && (!fix || piece === "watch" || piece === "ring")) parts.push(sexed(piece));
   for (const n of fix?.not ?? []) drop(n);
   if (fix?.wears) parts.push(...fix.wears.map(sexed));
   if (!sort.over) for (let i = parts.length - 1; i >= 0; i--) if (HUNG.test(parts[i]!)) parts.splice(i, 1);
+  // (a backpack's two straps lie flat on a T-shirt, a polo or a sweater; a loose shirt or blouse comes through them)
+  if (!parts.some(n => SNUG.test(n))) for (let i = parts.length - 1; i >= 0; i--) if (/^backpack_/.test(parts[i]!)) parts.splice(i, 1);
   // (one thing in the hand, one bag on the shoulders: the last said)
   for (const one of [HELD, HUNG]) { let seen = false; for (let i = parts.length - 1; i >= 0; i--) if (one.test(parts[i]!)) { if (seen) parts.splice(i, 1); seen = true; } }
   // (a bag in her hand: none on her shoulder as well; a strap across the chest: no ribbon under it)

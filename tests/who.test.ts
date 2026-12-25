@@ -530,6 +530,12 @@ describe("a lanyard", () => {
 
 describe("what people carry", () => {
   const has = (p: BodyParams, re: RegExp) => p.look.wear!.figure.parts.some(n => re.test(n));
+  it("on someone described by hand is what the description says, and by chance no more than a watch or a ring", () => {
+    const said = (m: (typeof CAST)[number], n: string) => (m.wears ?? []).some(w => w.split("|").some(x => x === n || x === n.replace(/_[mf]$/, "") || (x === "shoulderbag_f" && n === "handbag_f"))) || DRESSES[m.dress].parts.some(x => x.split("?")[0] === n);
+    for (const m of CAST) for (const n of castPerson(m.id)!.look.wear!.figure.parts) if (/^(phone|misbaha|handbag|lanyard|backpack|crossbag|toolbelt)_/.test(n)) expect(said(m, n), `${m.id} ${n}`).toBe(true);
+    for (const wears of OUTFITS) expect(playerBody(wears, PLAYER_SEED, true).look.wear!.figure.parts.filter(n => /^(phone|misbaha|handbag|lanyard|backpack|crossbag|toolbelt|ring)_/.test(n))).toEqual([]);
+  });
+
   it("is one thing in the hand and one bag, on those who'd have it, in its own colours", () => {
     for (const p of street) {
       const parts = p.look.wear!.figure.parts, slots = p.look.wear!.paint.slots;
@@ -538,6 +544,7 @@ describe("what people carry", () => {
       if (has(p, /^crossbag_/)) expect(has(p, /^lanyard_/)).toBe(false);
       // a bag on the shoulders is fitted over a shirt, never a robe, a suit or a kameez
       if (has(p, /^(crossbag|backpack)_/)) expect(has(p, /^(abaya|saree|dupatta|kameez|suit|vest|dishdasha|coverall)/)).toBe(false);
+      if (has(p, /^backpack_/)) expect(has(p, /^(tshirt_[mf]|polo_m|sweater_m)/)).toBe(true);
       if (has(p, /^misbaha_/)) { expect(p.sex).toBe("male"); expect(about(p).years).toBeGreaterThan(32); expect(["#b0661c", "#17130f", "#5a4326", "#2f8f8a", "#d8cdb4", "#6e1c1c"]).toContain(slots.carry?.colour); }
       if (has(p, /^handbag_/)) expect(p.sex).toBe("female");
       if (has(p, /^toolbelt_/)) expect(p.look.wear!.dress).toMatch(/coverall|hiVis/);
