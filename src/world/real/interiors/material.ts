@@ -225,22 +225,26 @@ export function paneMaterial(): THREE.MeshBasicMaterial {
 }
 
 let leaf: THREE.MeshLambertMaterial | null = null;
-/** the doors that open, instanced: lit as anything out of doors is on the street's side, by the room's light inside (`iIn`: how much, 0 … 1) */
+/** the doors that open, instanced: lit as anything out of doors is on the street's side, by the room's light inside (`iTint.a`: how much, 0 … 1; an outside door's two faces apart, at night) */
 export function leafMaterial(): THREE.MeshLambertMaterial {
   if (leaf) return leaf;
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), tex = buildingTextures();
   m.onBeforeCompile = sh => {
     sh.uniforms.uSurf = { value: tex.surf };
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 aSurf; attribute vec2 aUv; attribute vec4 iTint;\nvarying vec2 vRUv; flat varying vec4 vRSurf; varying vec4 vRTint;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvRUv = aUv; vRSurf = aSurf; vRTint = iTint;");
+      .replace("#include <common>", "#include <common>\nattribute vec4 aSurf; attribute vec2 aUv; attribute vec4 iTint;\nvarying vec2 vRUv; flat varying vec4 vRSurf; varying vec4 vRTint; varying float vRFace;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvRUv = aUv; vRSurf = aSurf; vRTint = iTint; vRFace = position.z;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec2 vRUv; flat varying vec4 vRSurf; varying vec4 vRTint;\nuniform highp sampler2DArray uSurf;\n${SCALE_GLSL}`)
+      .replace("#include <common>", `#include <common>\nvarying vec2 vRUv; flat varying vec4 vRSurf; varying vec4 vRTint; varying float vRFace;\nuniform highp sampler2DArray uSurf;\n${SCALE_GLSL}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         diffuseColor.rgb *= mix(vRTint.rgb, vec3(1.0), step(0.5, vRSurf.w)) * texture(uSurf, vec3(vRUv * SURF[int(vRSurf.x + 0.5)], vRSurf.x)).rgb * 1.4;`)
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vRTint.a * vec3(0.42, 0.39, 0.33);");
+      // (an inside door: 0 … 1 of the room's light. An outside door: 2 + 16 a + b, sixteenths of it on the face at +z and on the one at −z, and only by night: by day the sky's is brighter)
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        { float rw = vRTint.a;
+          if (rw > 1.5) { float re = rw - 2.0, rhi = floor(re / 16.0 + 0.01); rw = (vRFace > 0.0 ? rhi : re - rhi * 16.0) / 15.0 * uEnvNight; }
+          totalEmissiveRadiance += diffuseColor.rgb * rw * vec3(0.42, 0.39, 0.33); }`);
   };
-  m.customProgramCacheKey = () => "realLeaf1";
+  m.customProgramCacheKey = () => "realLeaf2";
   leaf = lit(m as unknown as THREE.MeshStandardMaterial) as unknown as THREE.MeshLambertMaterial;
   return leaf;
 }

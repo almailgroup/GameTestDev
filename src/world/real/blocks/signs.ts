@@ -68,7 +68,7 @@ const SAYS: Partial<Record<ShopType, readonly (readonly [string, string])[]>> = 
   tailor: [["خياط #", "# Tailor"], ["أقمشة #", "# Textiles"]],
 };
 /** how many of each trade are named so (over the ones named by hand) */
-const MORE: Partial<Record<ShopType, number>> = { baqala: 10, pharmacy: 8, bakery: 9, laundry: 8, barber: 8, phones: 8, restaurant: 12, cafe: 11, clothes: 10, electronics: 8, perfume: 9, gold: 11, tailor: 10 };
+const MORE: Partial<Record<ShopType, number>> = { baqala: 22, pharmacy: 8, bakery: 9, laundry: 8, barber: 8, phones: 8, restaurant: 12, cafe: 11, clothes: 10, electronics: 8, perfume: 9, gold: 13, tailor: 13 };
 
 export const SIGNS: readonly Sign[] = [
   S("baqala", "بقالة النخيل", "Al Nakheel Baqala"), S("baqala", "بقالة أم سالم", "Um Salem Grocery"), S("baqala", "بقالة الديرة", "Al Deera Mini Market"), S("baqala", "بقالة نجمة الحي", "Star of the Block"),
@@ -85,7 +85,7 @@ export const SIGNS: readonly Sign[] = [
   S("electronics", "إلكترونيات الأفق", "Horizon Electronics"), S("electronics", "بيت الأجهزة", "Appliance House"), S("electronics", "تقنية بلس", "Taqniya Plus"), S("electronics", "كهرباء الخليج الحديثة", "Modern Gulf Electric"), S("electronics", "شاشات وصوتيات", "Screens & Sound"),
   S("perfume", "عطور المسك", "Musk Perfumes"), S("perfume", "بخور الدار", "Dar Bukhoor"), S("perfume", "دكان الطيب والمبخر", "The Mabkhar Shop"), S("perfume", "نفحات", "Nafahat"),
   S("gold", "سوار", "Siwar"), S("gold", "ميزان الذهب", "The Gold Scales"), S("tailor", "خياط أبو إبرة", "Bu Ibra Tailor"), S("tailor", "خيط وإبرة", "Needle & Thread"),
-  S("coop", "الجمعية التعاونية", "Co-operative Society"), S("coop", "السوق المركزي", "Central Market"),
+  S("coop", "الجمعية التعاونية", "Co-operative Society"), S("coop", "السوق المركزي", "Central Market"), S("coop", "جمعية الفريج", "Al Freej Co-op"), S("coop", "سوق الأهالي", "Al Ahali Market"), S("coop", "تعاونية الدار", "Al Dar Co-operative"), S("coop", "السوق الكبير", "The Big Market"),
   ...(Object.keys(MORE) as ShopType[]).flatMap((type, t) => Array.from({ length: MORE[type]! }, (_, k) => { const w = WORDS[(t * 11 + k) % WORDS.length]!, says = SAYS[type]!, q = says[k % says.length]!; return S(type, q[0].replace("#", w[0]), q[1].replace("#", w[1])); })),
 ];
 /** what an apartment building's entrance says */
@@ -131,6 +131,8 @@ function markOf(g: CanvasRenderingContext2D, type: ShopType, fg: string, bg: str
 
 const BY = new Map<ShopType, number[]>();
 SIGNS.forEach((s, k) => (BY.get(s.type) ?? BY.set(s.type, []).get(s.type)!).push(k));
+/** how many names a kind of shop has */
+export const signCount = (type: ShopType): number => BY.get(type)!.length;
 /** a sign for a kind of shop, by a number (the numbers after it: other names, as long as there are any) */
 export function signFor(type: ShopType, seed: number): number {
   const l = BY.get(type)!;

@@ -94,8 +94,10 @@ export class Mesher {
   // the frame things are placed in: where its origin is and how it's turned (the building's own frame on top of that)
   private px = 0; private py = 0; private pz = 0; private pc = 1; private ps = 0;
 
-  /** a phone's: cushions are plain boxes with their edges off */
+  /** a phone's: cushions are plain boxes with their edges off, and what's round has fewer sides (a 12-sided leg has 7, a thin bar three faces) */
   lite = false;
+  /** how many sides something round is drawn with */
+  private sides(seg: number): number { return !this.lite ? seg : seg >= 10 ? Math.round(seg * 0.6) : seg >= 7 ? seg - 2 : seg; }
 
   /** the building's frame in the tile: where its origin is, its X axis (the mesh is in the tile's coordinates); `y0`: the ground floor's level */
   constructor(private readonly ox: number, private readonly oz: number, private readonly ux: number, private readonly uz: number, private readonly y0: number, cap = 8192) {
@@ -211,6 +213,7 @@ export class Mesher {
 
   /** a roll lying along z, from z0 to z1 (a sofa's arm), its ends shut */
   roll(x: number, y: number, z0: number, z1: number, r: number, m: Mat, seg = 10): void {
+    seg = this.sides(seg);
     this.grow((seg + 1) * 2 + (seg + 1) * 2, seg * 12);
     const b = this.nv;
     for (let k = 0; k <= seg; k++) { const a = k / seg * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); this.v(x + c * r, y + s * r, z0, c, s, 0, a * r, z0, m); this.v(x + c * r, y + s * r, z1, c, s, 0, a * r, z1, m); }
@@ -222,6 +225,7 @@ export class Mesher {
 
   /** an upright cylinder or cone on (x, y, z) */
   cyl(x: number, y: number, z: number, r0: number, r1: number, h: number, seg: number, m: Mat, cap = true): void {
+    seg = this.sides(seg);
     this.grow(seg * 2 + 2 + (cap ? seg + 1 : 0), seg * 6 + (cap ? seg * 3 : 0));
     const b = this.nv, sl = (r0 - r1) / Math.max(h, 1e-3), nl = Math.hypot(1, sl);
     for (let k = 0; k <= seg; k++) {
@@ -238,6 +242,7 @@ export class Mesher {
 
   /** a disc looking down (a lamp's face) */
   disc(x: number, y: number, z: number, r: number, seg: number, m: Mat): void {
+    seg = this.sides(seg);
     this.grow(seg + 1, seg * 3);
     const c0 = this.v(x, y, z, 0, -1, 0, 0, 0, m);
     for (let k = 0; k < seg; k++) { const a = k / seg * Math.PI * 2; this.v(x + Math.cos(a) * r, y, z + Math.sin(a) * r, 0, -1, 0, 0, 0, m); }
@@ -246,6 +251,7 @@ export class Mesher {
 
   /** a ball (or, `lo` over −1, the part of it over that height) */
   ball(x: number, y: number, z: number, r: number, m: Mat, seg = 8, squash = 1, lo = -1): void {
+    seg = this.sides(seg);
     const rows = Math.max(3, Math.round(seg * 0.6)), b0 = this.nv, t0 = Math.asin(Math.max(-1, lo)), dt = (Math.PI / 2 - t0) / rows;
     this.grow((rows + 1) * (seg + 1), rows * seg * 6);
     for (let j = 0; j <= rows; j++) { const t = t0 + dt * j, c = Math.cos(t), s = Math.sin(t); for (let k = 0; k <= seg; k++) { const a = k / seg * Math.PI * 2; this.v(x + Math.cos(a) * c * r, y + s * r * squash, z + Math.sin(a) * c * r, Math.cos(a) * c, s, Math.sin(a) * c, a * r, t * r, m); } }
@@ -260,6 +266,8 @@ export class Mesher {
     s = sl < 1e-3 ? [1, 0, 0] : [s[0] / sl, 0, s[2] / sl];
     const w = [u[1] * s[2] - u[2] * s[1], u[2] * s[0] - u[0] * s[2], u[0] * s[1] - u[1] * s[0]] as const, h = t / 2;
     const p = (q: readonly number[], i: number, j: number) => [q[0]! + s[0] * h * i + w[0] * h * j, q[1]! + s[1] * h * i + w[1] * h * j, q[2]! + s[2] * h * i + w[2] * h * j];
+    // (a phone's thin ones have three faces: one up or out, two meeting behind it)
+    if (this.lite && t < 0.05) { this.quad(p(a, -1, 1), p(b, -1, 1), p(b, 1, 1), p(a, 1, 1), m); this.quad(p(a, 1, 1), p(b, 1, 1), p(b, 0, -1), p(a, 0, -1), m); this.quad(p(a, 0, -1), p(b, 0, -1), p(b, -1, 1), p(a, -1, 1), m); return; }
     this.quad(p(a, -1, 1), p(b, -1, 1), p(b, 1, 1), p(a, 1, 1), m); this.quad(p(a, 1, -1), p(b, 1, -1), p(b, -1, -1), p(a, -1, -1), m);
     this.quad(p(a, 1, 1), p(b, 1, 1), p(b, 1, -1), p(a, 1, -1), m); this.quad(p(a, -1, -1), p(b, -1, -1), p(b, -1, 1), p(a, -1, 1), m);
   }

@@ -25,7 +25,7 @@ const inside = (p: Plan, st: Storey, room: Room): In | null => {
   const sh = shapeOf(st, room, p.seed);
   if (!sh) return null;
   const h = homeFor(p, room.unit, st.s), f = furnish(p, st, room, sh, h, false);
-  return { room, f, floor: m(f.floor), walls: `${m(f.wall)}|${m(f.dado?.m)}`, ceiling: `${m(f.ceil)}|${f.cove}|${f.over ?? 0}`, set: [...new Set(f.placed.map(q => `${q.item.w.toFixed(1)}:${q.item.h.toFixed(2)}:${q.item.d.toFixed(2)}`))].sort().join(" "), colours: `${m(h.pal.cloth)}|${m(h.pal.wood)}` };
+  return { room, f, floor: m(f.floor), walls: `${m(f.wall)}|${m(f.dado?.m)}`, ceiling: `${m(f.ceil)}|${f.cove}|${f.over ?? 0}`, set: [...new Set(f.placed.map(q => `${q.item.w.toFixed(1)}:${q.item.h.toFixed(2)}:${q.item.d.toFixed(2)}`))].sort().join(" "), colours: `${m(f.home.pal.cloth)}|${m(f.home.pal.wood)}` };
 };
 const look = (r: In): string => [r.floor, r.walls, r.ceiling, r.set].join("§");
 /** a home's rooms and which lead to which */
@@ -110,10 +110,22 @@ describe("the insides", () => {
       expect(kinds(l.map(r => r.walls)), `${t}: walls`).toBeGreaterThanOrEqual(6);
       expect(kinds(l.map(r => r.set)), `${t}: what's in them`).toBeGreaterThanOrEqual(5);
       expect(kinds(l.map(look)), t).toBe(10);
+      expect(kinds(l.map(r => r.ceiling)), `${t}: ceilings`).toBeGreaterThanOrEqual(4);
+      expect(kinds(l.map(r => r.colours)), `${t}: colours`).toBeGreaterThanOrEqual(6);
       // (somebody to serve you in each, wherever they stand)
       for (const r of l) expect(r.f.placed.some(q => q.item.spots?.some(e => e.kind === "till" || e.kind === "counter")), `${t}: a till`).toBe(true);
     }
     expect(trades).toBeGreaterThanOrEqual(11);
+  }, 120000);
+
+  it("of a barber's has a barber's chair, however small the shop", () => {
+    let n = 0; const none: string[] = [];
+    for (const [i, j] of [[5, 4], [9, 4], [4, 5]] as const) for (const p of all(i, j).filter(q => q.enter && q.shops.some(e => e.type === "barber"))) for (const e of p.shops.filter(e => e.type === "barber")) {
+      const st = layoutStorey(p, 0, e.bay);
+      for (const room of st?.rooms ?? []) if (room.kind === "shop" && room.shop?.type === "barber" && room.shop.bay === e.bay) { const r = inside(p, st!, room); if (!r) continue; n++; if (!r.f.placed.some(q => q.item.d === 1.9 && q.item.h === 2.05 && q.item.spots?.some(o => o.kind === "seat"))) none.push(`${i}_${j} #${p.nth} bay ${e.bay}`); }
+    }
+    expect(n).toBeGreaterThan(40);
+    expect(none).toEqual([]);
   }, 120000);
 
   it("of the same kind of room differ from one building to the next", () => {

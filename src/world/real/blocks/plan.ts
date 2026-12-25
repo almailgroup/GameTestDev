@@ -13,7 +13,7 @@ import { centroidOf, inside, minRect, rng, ringArea, type P2 } from "./mesh";
 import { bayAt, bayCount, DOORS, NO_DOOR, SHOP_MIX, shopMixAt, openingsOf, SPEC, type DoorName, type SpecName, type WallBays } from "./specs";
 import { signFor, type ShopType } from "./signs";
 import { lookOf, type Look } from "./look";
-import { castAlone, type Cast, type Style } from "./styles";
+import { castAlone, mightTrade, type Cast, type Style } from "./styles";
 
 export interface Frame { ox: number; oz: number; ux: number; uz: number }
 /** a point of the tile in the building's frame, and back */
@@ -150,8 +150,6 @@ export function groundUnder(r: P2[], ground: (x: number, z: number) => number, s
   return Number.isFinite(lo) ? { lo, hi } : { lo: 0, hi: 0 };
 }
 
-/** would it have shops along its ground floor, if there's a street before it: most commercial blocks that the map doesn't say it of (it does of some: FLAG.SHOPS) */
-const mightTrade = (b: RealBuilding): boolean => b.kind === "commercial" && (b.levels < 3 || (b.seed >>> 3) % 10 < 7);
 /** how far out from a wall a street is still its street, m */
 const BEFORE = 25;
 /** what stands with its front to a street, wherever that is about it */
@@ -405,7 +403,7 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   let shopDepth = 0;
   const shopIn = (i: number): void => {
     const s2 = rng(b.seed * 40503 + i * 131 + 7), type: ShopType = SHOP_MIX[shopMixAt(seed, i)]!;
-    shops.push({ edge: front, bay: i, type, sign: signFor(type, cast.nth + i * 7), board: cast.nth + i * 3, seed: Math.floor(s2() * 4294967296) >>> 0 });
+    shops.push({ edge: front, bay: i, type, sign: signFor(type, cast.names && i < cast.names.length ? cast.names[i]! : cast.nth + i * 7), board: cast.nth + i * 3, seed: Math.floor(s2() * 4294967296) >>> 0 });
   };
   if (shopFront && enter && fw.n === 1 && levels > 1 && b.kind !== "baqala" && b.kind !== "coop") {
     // (one bay wide, with storeys above: a small shop beside the way up; no room for both: the way up, or in a low one the shop)
@@ -415,7 +413,7 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   if (shopFront && enter) {
     if (fw.n < 2 || levels < 2) fw.door = NO_DOOR;
     if (fw.spec === SPEC.shopRow) for (let i = 0; i < fw.n; i++) if (i !== fw.door) shopIn(i);
-  } else if (b.kind === "baqala" || b.kind === "coop") shops.push({ edge: front, bay: fw.door, type: b.kind, sign: signFor(b.kind, cast.nth), board: cast.nth, seed: b.seed });
+  } else if (b.kind === "baqala" || b.kind === "coop") shops.push({ edge: front, bay: fw.door, type: b.kind, sign: signFor(b.kind, cast.name), board: cast.nth, seed: b.seed });
   const doorAt = fw.door !== NO_DOOR && fw.n ? bayAt(fw.L, fw.n, fw.spec, fw.door).c - fw.L / 2 : 0;
   // the stairs
   let core: Core | null = null, ann: Plan["ann"] = null, tower: P2[] | null = null;
@@ -426,6 +424,11 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
     else if (b.kind === "apartment" || b.kind === "commercial" || b.kind === "tower" || b.kind === "civic" || b.kind === "hospital") {
       shopDepth = shops.length ? Math.min(9, Math.max(4.6, 6 + r() * 2.5)) : 0;
       core = blockCore(ringF, doorAt, hmax, shopDepth || 3.4, shops.length > 0, levels > 2, clash(ringF, [low, high], st.sh));
+      // (a tall block whose stairs don't fit behind the middle of its front, where its outline's notched: behind another of its bays, the nearest that has room; or behind shallower shops)
+      if (!core && levels > 3 && fw.n > 1) {
+        const hits = clash(ringF, [low, high], st.sh), bays = [...Array(Math.min(fw.n, NO_DOOR)).keys()].map(i => bayAt(fw.L, fw.n, fw.spec, i).c - fw.L / 2).sort((p, q) => Math.abs(p - doorAt) - Math.abs(q - doorAt));
+        search: for (const fz of shops.length ? [shopDepth, 4.6] : [3.4]) for (const x of bays) { core = blockCore(ringF, x, hmax, fz, shops.length > 0, true, hits); if (core) { if (shops.length) shopDepth = fz; break search; } }
+      }
       // (the street door opens on the hall before the stairs: in a narrow building, where they're to one side, it goes there too)
       if (core && !shops.length && fw.n) {
         const c = core, dw = DOORS[fw.doorKind].w / 2, in0 = (i: number) => { const x = bayAt(fw.L, fw.n, fw.spec, i).c - fw.L / 2; return Math.min(x - dw - c.x0, c.x1 - x - dw); };

@@ -3,7 +3,7 @@
  * drawn, what's solid of it, and where somebody could stand or sit at it (`spots`). A thing's own frame: X
  * across it, +Z its front, its origin on the floor in the middle of its back edge (z runs 0 … d).
  */
-import { PIC, Layer } from "../blocks/textures";
+import { PIC, PIC_ROWS, Layer } from "../blocks/textures";
 import { mat, Pat, pic, type Mat, type Mesher } from "./mesher";
 import { basinOf, bedOf, chairOf, coffeeOf, kitchenOf, robeOf, seatOf, sofaOf, tvOf } from "./pieces";
 
@@ -46,7 +46,7 @@ export function palette(r: R): Palette {
     wood: mat(wood, Layer.Wood, 0.25), dark: mat("#3a2a20", Layer.Wood, 0.3), cloth: mat(cloth, Layer.Weave), cloth2: mat(one(r, ["#d8ccb6", "#c9b48f", "#9fae9f", "#b7a08c", "#e3dccd"]), Layer.Weave),
     pillow: mat(one(r, ["#b8863a", "#8e2f2a", "#2f5f6d", "#e8dfcc", "#57704f"]), Layer.Weave), metal: mat("#b9bcbf", Layer.Plain, 0.7), white: mat("#efeeea", Layer.Plain, 0.35), stone: mat(one(r, ["#e8e2d6", "#4a4845", "#d8cbb4"]), Layer.Marble, 0.7),
     curtain: mat(one(r, ["#e3d9c6", "#e9e2d3", "#d8c9ae", "#d3d5cf", "#c9a88a", "#b7a48c", "#a9b0ac"]), Layer.Curtain), rug: null, trim: GOLD,
-    sofa: hue(cloth) % 2, coffee: 0, tv: 0, bed: 0, robe: 0, seat: 0, kit: 1, vanity: 0, show: hue(cloth + wood) % 7, face: WHITE, splash: mat("#e9e6de", Layer.WallTile, 0.6),
+    sofa: hue(cloth) % 2, coffee: 0, tv: 0, bed: 0, robe: 0, seat: 0, kit: 1, vanity: 0, show: hue(cloth + wood) % SHOWS, face: WHITE, splash: mat("#e9e6de", Layer.WallTile, 0.6),
   };
 }
 const GLASSY = mat("#a9c4cc", Layer.Plain, 0.9), CHROME = mat("#cfd3d6", Layer.Plain, 0.95), BLACK = mat("#17181b", Layer.Plain, 0.5), WHITE = mat("#f1f0ec", Layer.Plain, 0.3), CERAMIC = mat("#fbfaf6", Layer.Plain, 0.85), GOLD = mat("#c9a24a", Layer.Plain, 0.85), STEEL = mat("#9ea3a7", Layer.Plain, 0.6), GREEN = mat("#4f7a3a", Layer.Weave), POT = mat("#a4623f", Layer.Plain, 0.2);
@@ -54,19 +54,22 @@ export const LIT = mat("#fff3da", Layer.Plain, 0, 1);
 const SHADE = mat("#f6e6c4", Layer.Weave, 0, 0.99), PAPER = mat("#f4f2ec", Layer.Plain, 0.1);
 
 /** a picture's cell: its corners on the pictures' layer */
-export function cellUV(k: number): number[] { const x = (k % 4) / 4, y = 1 - (Math.floor(k / 4) + 1) / 4, e = 0.004; return [x + e, y + e, x + 0.25 - e, y + e, x + 0.25 - e, y + 0.25 - e, x + e, y + 0.25 - e]; }
+export function cellUV(k: number): number[] { const x = (k % 4) / 4, h = 1 / PIC_ROWS, y = 1 - (Math.floor(k / 4) + 1) * h, e = 0.004; return [x + e, y + e, x + 0.25 - e, y + e, x + 0.25 - e, y + h - e, x + e, y + h - e]; }
 /** a picture on an upright face looking +z: its middle at the foot, w × h */
-export function picture(m: Mesher, k: number, x: number, y: number, z: number, w: number, h: number, glow = 0, gloss = 0.2): void {
-  m.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], pic(Layer.Pictures, gloss, glow), cellUV(k));
+export function picture(m: Mesher, k: number, x: number, y: number, z: number, w: number, h: number, glow = 0, gloss = 0.2, dye: Pat = Pat.None): void {
+  m.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], dye ? { ...pic(Layer.Pictures, gloss, glow), pat: dye } : pic(Layer.Pictures, gloss, glow), cellUV(k));
 }
-/** what's on a television: the match, the news, somewhere far off, the sea; nothing */
+/** what's on a television, of `SHOWS` (a home's `show`): the match, the news, the weather, a cartoon for the children, somewhere far off; nothing */
+const NEWS = -1, OFF = -2, SHOW: readonly number[] = [PIC.tv, PIC.desert, NEWS, PIC.sea, PIC.tv, PIC.tower, OFF, PIC.weather, PIC.cartoon, PIC.peaks, PIC.dhow, PIC.falcon, PIC.palms];
+export const SHOWS = SHOW.length;
 export function programme(m: Mesher, k: number, x: number, y: number, z: number, w: number, h: number): void {
   const at = (x0: number, y0: number, x1: number, y1: number, c: string, d = 0.002): void => m.quad([x + (x0 - 0.5) * w, y + y0 * h, z + d], [x + (x1 - 0.5) * w, y + y0 * h, z + d], [x + (x1 - 0.5) * w, y + y1 * h, z + d], [x + (x0 - 0.5) * w, y + y1 * h, z + d], mat(c, Layer.Plain, 0.4, 0.4));
-  if (k % 7 === 6) { m.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], mat("#0c0d10", Layer.Plain, 0.9)); return; }
-  if (k % 7 === 2) { at(0, 0, 1, 1, "#1c3f78", 0); at(0.08, 0.3, 0.42, 0.86, "#5f93c4"); at(0.6, 0.22, 0.84, 0.56, "#e9e6df"); at(0.66, 0.54, 0.78, 0.8, "#c08e6a"); at(0.645, 0.74, 0.795, 0.86, "#f2f0ea", 0.003); at(0.7, 0.22, 0.74, 0.5, "#8a1f2b", 0.003); at(0, 0, 1, 0.2, "#c22b2b"); at(0.04, 0.05, 0.86, 0.13, "#f4f1ea", 0.004); return; }
-  const cell = [PIC.tv, PIC.desert, 0, PIC.sea, PIC.tv, PIC.tower][k % 7]!;
-  m.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], { ...pic(Layer.Pictures, 0.4, 0.42), pat: k % 7 === 4 ? Pat.Green : Pat.None }, cellUV(cell));
-  if (cell !== PIC.tv) at(0.04, 0.06, 0.4 + (k % 3) * 0.12, 0.13, "#f4f1ea");
+  const n = k % SHOWS, cell = SHOW[n]!;
+  if (cell === OFF) { m.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], mat("#0c0d10", Layer.Plain, 0.9)); return; }
+  if (cell === NEWS) { at(0, 0, 1, 1, "#1c3f78", 0); at(0.08, 0.3, 0.42, 0.86, "#5f93c4"); at(0.6, 0.22, 0.84, 0.56, "#e9e6df"); at(0.66, 0.54, 0.78, 0.8, "#c08e6a"); at(0.645, 0.74, 0.795, 0.86, "#f2f0ea", 0.003); at(0.7, 0.22, 0.74, 0.5, "#8a1f2b", 0.003); at(0, 0, 1, 0.2, "#c22b2b"); at(0.04, 0.05, 0.86, 0.13, "#f4f1ea", 0.004); return; }
+  m.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], { ...pic(Layer.Pictures, 0.4, 0.42), pat: n === 4 ? Pat.Green : Pat.None }, cellUV(cell));
+  // (a line of words under what's being shown, but on the match, the weather and the cartoon)
+  if (cell !== PIC.tv && cell !== PIC.weather && cell !== PIC.cartoon) at(0.04, 0.06, 0.4 + (k % 3) * 0.12, 0.13, "#f4f1ea");
 }
 /** a layer once over a w × h piece of itself (a shelf's goods), on an upright face looking +z */
 const goods = (m: Mesher, l: Layer, x: number, y: number, z: number, w: number, h: number, o = 0, v = 0, gloss = 0.15): void => m.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], pic(l, gloss), [o, v, o + w, v, o + w, v + h, o, v + h]);
@@ -266,7 +269,7 @@ export function console_(p: Palette): Item {
   } };
 }
 export function shoeRack(p: Palette, w = 1.2): Item {
-  return { w, d: 0.34, h: 0.95, clear: 0.7, draw: m => { m.box(0, 0, 0.17, w, 0.95, 0.34, p.wood, { skip: "f" }); for (let j = 0; j < 4; j++) { m.box(0, 0.04 + j * 0.23, 0.17, w - 0.04, 0.02, 0.32, p.wood); const n = Math.floor(w / 0.26); for (let k = 0; k < n; k++) if ((k * 7 + j * 3) % 4) { const x = -w / 2 + 0.15 + k * 0.26, c = [BLACK, p.dark, WHITE, mat("#7a4a2a")][(k + j) % 4]!; for (const s of [-0.05, 0.05]) m.soft(x + s, 0.06 + j * 0.23, 0.19, 0.085, 0.075, 0.25, c, 0.03); } } } };
+  return { w, d: 0.34, h: 0.95, clear: 0.7, draw: m => { m.box(0, 0, 0.17, w, 0.95, 0.34, p.wood, { skip: "f" }); for (let j = 0; j < 4; j++) { m.box(0, 0.04 + j * 0.23, 0.17, w - 0.04, 0.02, 0.32, p.wood); const n = Math.floor(w / 0.26); for (let k = 0; k < n; k++) if ((k * 7 + j * 3) % 4) { const x = -w / 2 + 0.15 + k * 0.26, c = [BLACK, p.dark, WHITE, mat("#7a4a2a")][(k + j) % 4]!; if (m.lite) m.box(x, 0.06 + j * 0.23, 0.19, 0.18, 0.075, 0.25, c, { skip: "b" }); else for (const s of [-0.05, 0.05]) m.soft(x + s, 0.06 + j * 0.23, 0.19, 0.085, 0.075, 0.25, c, 0.03); } } } };
 }
 
 // ---- kitchens, bathrooms, bedrooms ----------------------------------------------------------------------
@@ -441,7 +444,7 @@ export const offer = (r: R, k: number): Item => { const l = [Layer.Groceries, La
 } }; };
 /** an office's copier; its row of steel drawers */
 export const copier = (): Item => ({ w: 0.7, d: 0.68, h: 1.12, clear: 0.6, spots: [{ kind: "work", x: 0, z: 1.1, yaw: Math.PI }], draw: m => { const g = mat("#cfd3d5", Layer.Plain, 0.3); m.box(0, 0.04, 0.34, 0.62, 0.86, 0.62, g); for (let k = 0; k < 3; k++) { m.box(0, 0.1 + k * 0.2, 0.655, 0.58, 0.18, 0.012, WHITE); m.box(0, 0.22 + k * 0.2, 0.664, 0.18, 0.02, 0.014, BLACK); } m.box(0, 0.9, 0.34, 0.66, 0.05, 0.64, BLACK); m.box(-0.03, 0.95, 0.32, 0.58, 0.13, 0.54, g); m.at(0.2, 0.96, 0.64, 0, () => m.quad([-0.12, 0, 0.03], [0.12, 0, 0.03], [0.12, 0.09, -0.03], [-0.12, 0.09, -0.03], mat("#5fa9d8", Layer.Plain, 0.4, 0.4))); m.box(0.36, 0.55, 0.34, 0.06, 0.02, 0.42, PAPER, { under: true }); } });
-export const files = (w = 1.4): Item => ({ w, d: 0.48, h: 1.32, clear: 0.6, draw: m => { const g = mat("#a9afb2", Layer.Plain, 0.35), n = Math.max(1, Math.round(w / 0.46)); m.box(0, 0, 0.23, w, 1.32, 0.45, g); for (let k = 0; k < n; k++) for (let j = 0; j < 4; j++) { const x = (k - (n - 1) / 2) * w / n; m.quad([x - w / n / 2 + 0.008, 0.02 + j * 0.32, 0.457], [x + w / n / 2 - 0.008, 0.02 + j * 0.32, 0.457], [x + w / n / 2 - 0.008, 0.032 + j * 0.32, 0.457], [x - w / n / 2 + 0.008, 0.032 + j * 0.32, 0.457], BLACK); m.box(x, 0.24 + j * 0.32, 0.465, 0.13, 0.02, 0.02, CHROME, { skip: "b" }); m.quad([x - 0.04, 0.17 + j * 0.32, 0.458], [x + 0.04, 0.17 + j * 0.32, 0.458], [x + 0.04, 0.21 + j * 0.32, 0.458], [x - 0.04, 0.21 + j * 0.32, 0.458], PAPER); } } });
+export const files = (w = 1.4): Item => ({ w, d: 0.48, h: 1.32, clear: 0.6, draw: m => { const g = mat("#a9afb2", Layer.Plain, 0.35), n = Math.max(1, Math.round(w / 0.46)); m.box(0, 0, 0.23, w, 1.32, 0.45, g); for (let k = 0; k < n; k++) for (let j = 0; j < 4; j++) { const x = (k - (n - 1) / 2) * w / n; m.quad([x - w / n / 2 + 0.008, 0.02 + j * 0.32, 0.457], [x + w / n / 2 - 0.008, 0.02 + j * 0.32, 0.457], [x + w / n / 2 - 0.008, 0.032 + j * 0.32, 0.457], [x - w / n / 2 + 0.008, 0.032 + j * 0.32, 0.457], BLACK); if (m.lite) continue; m.box(x, 0.24 + j * 0.32, 0.465, 0.13, 0.02, 0.02, CHROME, { skip: "b" }); m.quad([x - 0.04, 0.17 + j * 0.32, 0.458], [x + 0.04, 0.17 + j * 0.32, 0.458], [x + 0.04, 0.21 + j * 0.32, 0.458], [x - 0.04, 0.21 + j * 0.32, 0.458], PAPER); } } });
 /** a long bench along a wall */
 export const bench = (p: Palette, w = 1.8): Item => ({ w, d: 0.45, h: 0.46, clear: 0.5, spots: [{ kind: "seat", x: -w / 4, z: 0.28, yaw: 0 }, { kind: "seat", x: w / 4, z: 0.28, yaw: 0 }], draw: m => { for (let k = 0; k < 3; k++) m.box(0, 0.42, 0.09 + k * 0.14, w, 0.04, 0.12, p.wood, { under: true }); for (const s of [-1, 1]) m.box(s * (w / 2 - 0.2), 0, 0.23, 0.05, 0.42, 0.4, STEEL, { skip: "t" }); } });
 /** a stack of shopping baskets */

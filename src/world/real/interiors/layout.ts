@@ -93,6 +93,8 @@ class Floor {
   shut: ReadonlySet<number> = new Set();
   /** the usual way of laying out a flat: where another left one without a room it needs */
   plain = false;
+  /** rooms too narrow to be on the way to another (a strip left beside the stairs) */
+  readonly dead = new Set<number>();
   constructor(readonly p: Plan, readonly s: number, readonly ring: P2[], readonly walls: WallBays[], readonly zone: number, readonly focus = -1) {}
 
   room(kind: RoomKind, poly: P2[], unit = 0): Room {
@@ -208,6 +210,11 @@ class Floor {
           const x = best!.p[0] + ux * (c + e * w / 2) - uz * d * sd, z = best!.p[1] + uz * (c + e * w / 2) + ux * d * sd;
           if (!inside(x, z, poly) || edgeDistance(x, z, this.ring) < OUTER_T + 0.02) return false;
         }
+        // (and where you'd stand in front of it isn't a slot between this wall and an outside one's inner face: a person's 0.3 m to each side)
+        for (const e of [-0.25, 0, 0.25]) {
+          const x = best!.p[0] + ux * (c + e) - uz * 0.45 * sd, z = best!.p[1] + uz * (c + e) + ux * 0.45 * sd;
+          if (!inside(x, z, poly) || edgeDistance(x, z, this.ring) < OUTER_T + 0.3) return false;
+        }
       }
       return true;
     };
@@ -231,6 +238,8 @@ const WAY: Partial<Record<RoomKind, number>> = { hall: 10, corridor: 10, landing
 /** reach every room: from where you come in, a door at a time to a room not yet reached, by the gladdest way */
 function reach(f: Floor, sh: Shared[], start: Room): void {
   const got = new Set<number>([start.id]), R = f.rooms;
+  // (an open side's as wide as what's left between the walls at its ends: one too narrow to walk through is a wall after all)
+  for (const s of sh) if (s.open && s.len - [s.p, s.q].reduce((a, e) => a + (edgeDistance(e[0], e[1], f.ring) < 0.02 ? OUTER_T : WALL_T / 2), 0) < THROUGH - 0.17) s.open = false;
   const spread = () => {
     for (let more = true; more;) {
       more = false;
@@ -246,7 +255,7 @@ function reach(f: Floor, sh: Shared[], start: Room): void {
     for (const s of sh) {
       if (s.open || got.has(s.a) === got.has(s.b) || no.has(`${s.a}_${s.b}`)) continue;
       const from = R[got.has(s.a) ? s.a : s.b]!, to = R[got.has(s.a) ? s.b : s.a]!;
-      if (NO_WAY.has(from.kind) || NO_WAY.has(to.kind)) continue;
+      if (NO_WAY.has(from.kind) || NO_WAY.has(to.kind) || f.dead.has(from.id)) continue;
       // (a home's rooms only from inside it)
       if (from.unit !== to.unit) continue;
       if (s.len < 1.33) continue;
@@ -262,10 +271,13 @@ function reach(f: Floor, sh: Shared[], start: Room): void {
     const wide = (to.kind === "living" || to.kind === "dining" || to.kind === "majlis" || to.kind === "family") && from.kind !== "bedroom";
     const small = to.kind === "bath" || to.kind === "store" || to.kind === "dressing";
     if (!f.door(sh, from, to, wide ? 1.5 : small ? 0.88 : 0.95, wide ? "arch" : "ajar", "near", wide ? 2.3 : 2.15) && !f.door(sh, from, to, 0.88)) no.add(`${best.a}_${best.b}`);
+    // (a house's store that turns out to be the only way on is a passage)
+    else if ((from.kind === "store" || from.kind === "laundry") && !LEAF.has(to.kind) && (f.p.kind === "villa" || f.p.kind === "farm")) from.kind = "corridor";
     spread();
   }
   // (what still can't be reached is walled up)
   for (const r of R) if (!got.has(r.id) && r.kind !== "stairs" && r.kind !== "lift") { r.kind = "void"; }
+  for (const s of sh) if (s.open && (R[s.a]!.kind === "void" || R[s.b]!.kind === "void")) s.open = false;
   f.doors.splice(0, f.doors.length, ...f.doors.filter(d => R[d.a]!.kind !== "void" && (d.b < 0 || R[d.b]!.kind !== "void")));
 }
 
@@ -312,8 +324,8 @@ function rows(f: Floor, col: Room | null, list: Row[], inner: -1 | 1, more: read
   let sum = 0;
   for (const r of list) { if (sum + r.min > D + 0.05) break; use.push(r); sum += r.min; }
   if (!use.length) use.push(list[0]!);
-  // (a house deeper than its rooms want to be has more rooms, not longer ones)
-  for (const k of more) if (use.length === list.length && D - use.reduce((a, r) => a + r.d, 0) > 5) use.push(one(k, k === "store" ? 3 : 4.4, 2.6));
+  // (a house much deeper than its rooms want to be has another room; past that they're longer: a great house has great rooms, not a dozen little ones)
+  for (const k of more.slice(0, 1)) if (use.length === list.length && D - use.reduce((a, r) => a + r.d, 0) > 6.5) use.push(one(k, k === "store" ? 3 : 4.8, 2.6));
   // the room there is, shared out: up to each row's best, then the rest by size
   let extra = D - use.reduce((a, r) => a + r.min, 0);
   const d = use.map(r => r.min), want = use.reduce((a, r) => a + (r.d - r.min), 0);
@@ -419,29 +431,67 @@ function house(f: Floor, all: Room, r: () => number): Room {
   f.join(hall, m.stair); f.join(hall, real(m.aisle));
   const flip = r() < 0.5, A = flip ? m.R : m.L, B = flip ? m.L : m.R, inA: -1 | 1 = flip ? -1 : 1, inB: -1 | 1 = flip ? 1 : -1;
   const n = p.nth + (p.b.seed >>> 5) % 3, L = s === 0 ? GROUND[n % GROUND.length]! : s < top ? UPPER[(n + s - 1) % UPPER.length]! : TOPS[n % TOPS.length]!;
-  rows(f, real(A), L.a, inA, L.more); rows(f, real(B), L.b, inB, L.more);
-  behindStairs(f, real(m.back), L.back);
+  // (a side under two metres wide is no place for rooms: stores, that lead nowhere)
+  for (const [col, list, inn] of [[real(A), L.a, inA], [real(B), L.b, inB]] as const) {
+    if (col && xspan(col) < 2) for (const q of rows(f, col, [one("store", 3.6, 2.4), one("store", 3.6, 2.4), one("store", 3.6, 2.4), one("store", 3.6, 2.4)], inn)) f.dead.add(q.id);
+    else rows(f, col, list, inn, L.more);
+  }
+  behindStairs(f, real(m.back), L.back, !!real(A) && !!real(B) && Math.min(xspan(A!), xspan(B!)) > 5.5);
   roomy(f);
   if (s === 0) needs(f);
+  varied(f);
   return hall;
 }
 
-/** what's behind a house's stairs: a bathroom; if it's deep, a passage's end with a bathroom and a proper room */
-function behindStairs(f: Floor, q: Room | null, big: RoomKind): void {
+/** how often a house has each kind of room on a storey, at the most: on the ground floor, upstairs */
+const MOST: readonly Partial<Record<RoomKind, number>>[] = [
+  { majlis: 2, living: 2, dining: 2, kitchen: 2, maid: 2, family: 1, study: 1, laundry: 1 },
+  { family: 1, study: 1, laundry: 1, master: 1, living: 1, dining: 1, kitchen: 1, maid: 1, majlis: 1 },
+];
+/** a big house hasn't five studies: what there's too many of (the smaller ones) is a second sitting room downstairs, a bedroom for guests, a store */
+function varied(f: Floor): void {
+  const most = MOST[f.s ? 1 : 0]!, n = new Map<RoomKind, number>(), R = f.rooms.filter(q => q.kind !== "void" && q.unit === 0), size = (q: Room): number => Math.min(xspan(q), zspan(q));
+  for (const q of R) n.set(q.kind, (n.get(q.kind) ?? 0) + 1);
+  for (const k of Object.keys(most) as RoomKind[]) {
+    const mine = R.filter(q => q.kind === k).sort((a, b) => areaOf(b.poly) - areaOf(a.poly) || a.id - b.id);
+    for (const q of mine.slice(most[k]!)) {
+      const A = areaOf(q.poly), free = (o: RoomKind): boolean => (n.get(o) ?? 0) < (most[o] ?? 9);
+      const to: RoomKind = !f.s && A > 20 && size(q) > 3.4 && free("majlis") ? "majlis" : !f.s && A > 16 && size(q) > 3.2 && free("living") ? "living" : A > 8.5 && size(q) > 2.5 && (f.s > 0 || (n.get("bedroom") ?? 0) < 3) ? "bedroom" : "store";
+      n.set(k, n.get(k)! - 1); n.set(to, (n.get(to) ?? 0) + 1); q.kind = to;
+      // (what was open to the room beside it has its wall)
+      for (const j of [...f.opens]) if (j.split("_").includes(String(q.id))) f.opens.delete(j);
+    }
+  }
+}
+
+/** what's behind a house's stairs: a bathroom; if it's deep, a bathroom, a passage on down one side to the back and rooms off it; behind a `wide` house's, a second hall first, that both its sides open off */
+function behindStairs(f: Floor, q: Room | null, big: RoomKind, wide = false): void {
   if (!q) return;
   q.kind = "bath";
   const D = zspan(q), b = boundsOf(q.poly);
   if (D < 4.6) { if (xspan(q) > 3.6 && D > 1.6) { const [lo, hi] = f.cut(q, "x", (b.x0 + b.x1) / 2, 0.5); if (lo) lo.kind = "bath"; if (hi) hi.kind = "store"; } return; }
-  const [bk, fr] = f.cut(q, "z", b.z1 - 2.3, 0.4);
+  let [bk, fr] = f.cut(q, "z", b.z1 - 2.3, 0.4);
   if (bk) bk.kind = big;
   let on = fr;
   if (fr) { fr.kind = "corridor"; if (xspan(fr) > 3.2) { const c = f.p.core!, fb = boundsOf(fr.poly), [lo, hi] = f.cut(fr, "x", c.side < 0 ? fb.x0 + 1.5 : fb.x1 - 1.5), side = c.side < 0 ? hi : lo; if (side) side.kind = "bath"; const way = c.side < 0 ? lo : hi, aisle = f.rooms.find(e => e.kind === "corridor" && e !== way); if (way && aisle) f.join(way, aisle); on = way; } }
-  // (deep: the passage goes on down one side to the back, the rooms off it)
-  const deep = bk ? zspan(bk) : 0;
-  if (!bk || !on || deep < 8 || xspan(bk) < 3.8) return;
-  const low = f.p.core!.side < 0, k = boundsOf(bk.poly), [lo, hi] = f.cut(bk, "x", low ? k.x0 + 1.3 : k.x1 - 1.3), pass = low ? lo : hi, n = Math.round(deep / 4.6), kinds: readonly RoomKind[] = [big, f.s ? "study" : "store", "bedroom", "family"];
-  let rest = low ? hi : lo;
-  if (pass) { pass.kind = "corridor"; f.join(on, pass); }
+  if (!bk || !on || zspan(bk) < 8 || xspan(bk) < 3.8) return;
+  const kinds: RoomKind[] = [big, f.s ? "study" : "store", "bedroom", "family"];
+  // (wide and deep: the first of it's a hall of its own, open to the way round the stairs, so the back of either side is a door away)
+  if (wide && zspan(bk) > 11.5) {
+    const [far, hall]: [Room | null, Room | null] = f.cut(bk, "z", boundsOf(bk.poly).z1 - 4.4, 0.4);
+    if (far && hall) { hall.kind = "corridor"; f.join(on, hall); on = hall; bk = far; bk.kind = big; }
+  }
+  const low = f.p.core!.side < 0, k = boundsOf(bk.poly), deep = k.z1 - k.z0, n = Math.min(3, Math.round(deep / 5.6)), x0 = low ? k.x0 : k.x1 - 1.3;
+  // (the passage only where it's its whole width all the way down: an outline that steps in there would pinch it shut)
+  let clear = deep >= 8;
+  for (let z = k.z0 + 0.9; clear && z < k.z1; z += 0.3) for (const x of [x0 + 0.05, x0 + 0.65, x0 + 1.25]) if (!inside(x, z, bk.poly) || edgeDistance(x, z, f.ring) < 0.04) clear = false;
+  let rest: Room | null = bk;
+  if (clear) {
+    const [lo, hi] = f.cut(bk, "x", low ? k.x0 + 1.3 : k.x1 - 1.3), pass = low ? lo : hi;
+    rest = low ? hi : lo;
+    if (pass) { pass.kind = "corridor"; f.join(on, pass); }
+  }
+  // (with no passage they're one behind the other, a door between)
   for (let q = 0; q < n && rest; q++) { const [far, near]: [Room | null, Room | null] = q === n - 1 ? [null, rest] : f.cut(rest, "z", k.z1 - deep * (q + 1) / n); if (near) near.kind = kinds[q % 4]!; rest = far; }
 }
 

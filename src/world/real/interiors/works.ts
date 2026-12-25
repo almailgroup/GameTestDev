@@ -62,7 +62,7 @@ export function lobbyOf(F: Fit): void {
   for (let i = 0; i < 1 + k % 2; i++) f.corner(k % 3 ? X.broad(k + i, 1.4) : I.plant(r, 1.4));
   if (short > 3 && long > 4) f.rug(f.mid[0], f.mid[1], Math.min(2.8, long - 1.6), Math.min(1.8, short - 1.4), longYaw, home.rug, k % 3 === 2);
   if (A > 60) { f.pillars(); f.group(f.mid[0], f.mid[1], longYaw, false, home.rug); }
-  f.hang(k % 2 ? ["mirror", "abstract", "star"] : ["picture", "abstract", "gallery", "sun"], 2, k, [PIC.sea, PIC.desert, PIC.tower, PIC.notice]);
+  f.hang(k % 2 ? ["mirror", "abstract", "star"] : ["picture", "abstract", "gallery", "sun"], 2, k, [PIC.sea, PIC.desert, PIC.tower, PIC.notice, PIC.peaks, PIC.dhow, PIC.palms, PIC.falcon]);
   f.light(c.lamp, c.lamp === "spots" ? 2.2 : 3, c.lamp === "spots" ? 0.9 : 1.3, true); if (c.lamp === "lantern" || k % 5 === 3) f.beams(P.wood); else if (short > 2.2 && k % 2 === 0) out.cove = true;
 }
 
@@ -78,7 +78,7 @@ export function receptionOf(F: Fit): void {
   // (a great hall: pillars, and places to wait down the middle of it)
   if (A > 90) { f.pillars(); const n = Math.min(lite ? 1 : 3, Math.floor(A / 60)), m = Math.max(1, Math.round(n * short / long)), q = Math.ceil(n / m); for (let i = 0; i < q; i++) for (let j = 0; j < m; j++) { const u = ((i + 0.5) / q - 0.5) * (long - 2), v = ((j + 0.5) / m - 0.5) * (short - 1), c = Math.cos(longYaw), s = Math.sin(longYaw); f.group(f.mid[0] + u * c + v * s, f.mid[1] - u * s + v * c, longYaw + (k % 2 ? Math.PI / 2 : 0), false, home.rug, k % 3 === 0); } }
   for (let i = 0; i < 3; i++) f.wall(i === k % 3 ? I.armchair(P) : I.sofa(P, 2 + (i % 2), r), q => bare(q) + r() * 3); if (A > 30) { f.rug(f.mid[0], f.mid[1], 2.8, 2, longYaw, home.rug, k % 2 > 0); f.centre(I.coffeeTable(P), longYaw); }
-  for (let i = 0; i < 3; i++) f.corner(i % 2 === k % 2 ? X.broad(k + i, 1.6) : I.plant(r, 1.5)); if (k % 3 === 1) f.wall(X.plantStand(P), q => q.windows.length); f.wall(I.waterCooler(), () => r()); f.hang(k % 2 ? ["abstract", "picture", "stripes"] : ["star", "picture", "gallery", "mirror"], 4, k, [PIC.sea, PIC.desert, PIC.tower, PIC.map]);
+  for (let i = 0; i < 3; i++) f.corner(i % 2 === k % 2 ? X.broad(k + i, 1.6) : I.plant(r, 1.5)); if (k % 3 === 1) f.wall(X.plantStand(P), q => q.windows.length); f.wall(I.waterCooler(), () => r()); f.hang(k % 2 ? ["abstract", "picture", "stripes"] : ["star", "picture", "gallery", "mirror"], 4, k, [PIC.sea, PIC.desert, PIC.tower, PIC.map, PIC.peaks, PIC.dhow, PIC.stars, PIC.door]);
   const l: LampKind = at(["spots", "ring", "cluster", "globe", "track"], k); f.light(l, l === "spots" ? 2.6 : 3.8, l === "spots" ? 1.0 : 1.7, true); if (k % 3 === 2) out.ceil = { ...P.wood, pat: Pat.Slats }; else out.cove = true;
 }
 
@@ -100,7 +100,7 @@ export function officeOf(F: Fit): void {
   if (room.kind === "meeting") {
     const w = f.best(q => facing(q) * 3 + bare(q)) ?? f.shape.faces[0]!; out.accent = { f: w, m: at([{ ...P.wood, pat: Pat.Slats }, home.accent, T("#5f6f74", Pat.Mosaic, 0.4), home.paper], k) };
     const X0 = Math.min(5.4, long - 2.6); if (X0 > 1.4 && short > 3.2 && k % 4 !== 2) f.centre(I.meetingTable(P, X0), longYaw); else f.centre(X.roundTable(P, short > 3.4 ? 6 : 4), longYaw) || f.centre(I.table(P, 1.0, 0.8, 4), longYaw);
-    k % 2 ? f.wall(I.tv(P, Math.min(1.8, short - 1)), q => facing(q) * 3 + bare(q)) : f.wall(I.board(Math.min(2.4, short - 0.6)), q => facing(q) * 3 + bare(q)); f.corner(X.broad(k, 1.4)); f.wall(I.cabinet(P, 1.4), q => bare(q)); f.hang(["abstract", "stripes", "picture"], 2, k, [PIC.map, PIC.tower]); f.light(k % 3 ? lamp : "ring", 3.2, 1.5, true);
+    k % 2 ? f.wall(I.tv(P, Math.min(1.8, short - 1)), q => facing(q) * 3 + bare(q)) : f.wall(I.board(Math.min(2.4, short - 0.6)), q => facing(q) * 3 + bare(q)); f.corner(X.broad(k, 1.4)); f.wall(I.cabinet(P, 1.4), q => bare(q)); f.hang(["abstract", "stripes", "picture"], 2, k, [PIC.map, PIC.tower, PIC.peaks, PIC.palms]); f.light(k % 3 ? lamp : "ring", 3.2, 1.5, true);
     return;
   }
   if (A > 110) f.pillars();
@@ -135,7 +135,7 @@ export function clinicOf(F: Fit): void {
     f.wall(X.playTable(k), () => r()); f.wall(X.toys(k), () => r()); f.wall(I.wallShelf(Layer.Pharmacy, 2.0, 2.1, r, WHITE), e => bare(e)); f.wall(X.plantStand(P), e => e.windows.length);
   } else f.wall(I.couch(), q => away(q) + r());
   for (let i = 0; i < (A > 60 ? 6 : 3); i++) f.wall(row(3 + i % 2), q => bare(q) + r() * 2); f.wall(I.desk(P, 1.3), q => away(q) + r()); f.wall(I.basin(P, 0.6), () => r()); f.wall(I.files(0.92), () => r()); f.wall(I.waterCooler(), () => r());
-  f.corner(X.broad(k, 1.4)); f.corner(I.plant(r2, 1.4)); f.posters(1); f.time(); f.cooled(); f.hang(["abstract", "picture", "stripes"], 3, k, [PIC.notice, PIC.sea, PIC.notice]); f.light("panel", 3, 1.4, true);
+  f.corner(X.broad(k, 1.4)); f.corner(I.plant(r2, 1.4)); f.posters(1); f.time(); f.cooled(); f.hang(["abstract", "picture", "stripes"], 3, k, [PIC.notice, PIC.sea, PIC.notice, PIC.palms, PIC.peaks]); f.light("panel", 3, 1.4, true);
 }
 
 /** a classroom, a school's hall: desks in rows, in pairs, or in tables of four */
@@ -145,7 +145,7 @@ export function classOf(F: Fit): void {
   if (room.kind === "schoolhall") {
     out.floor = at([T("#b9ad98", Pat.Terrazzo, 0.6), T("#c9bfa4", Pat.Slab, 0.6), T("#b5bdb8", Pat.Encaustic, 0.4)], p.nth); out.border = { m: T(at(["#5f86a8", "#7a9a5f", "#b8803f", "#a85f5f"], p.nth), Pat.None, 0.5), in: 0.5 }; if (A > 90) f.pillars();
     f.wall(I.cabinet(P, 2.2, 1.2), q => bare(q) + F.facing(q) * 3); for (let i = 0; i < 4; i++) f.wall(I.bench(P, 2.0), q => bare(q) + r2() * 4); for (let i = 0; i < 3; i++) f.wall(I.lockers(2.6), q => bare(q) + r()); if (A > 70) { const n = Math.min(4, Math.floor(long / 5)); for (let i = 0; i < n; i++) { const t = ((i + 0.5) / n - 0.5) * (long - 3); f.put(i % 2 ? X.roundTable(P, 5, 0.6) : I.table(P, 1.6, 0.8, 6), f.mid[0] + Math.cos(longYaw) * t - Math.sin(longYaw), f.mid[1] - Math.sin(longYaw) * t - Math.cos(longYaw), longYaw, 0.6); } }
-    f.corner(I.plant(r, 1.4)); f.corner(X.broad(k, 1.4)); f.posters(3); f.time(); f.hang(["drawings", "picture", "stripes"], 5, k, [PIC.notice, PIC.map, PIC.calligraphy, PIC.tower]); f.light("panel", 3.2, 1.4, true);
+    f.corner(I.plant(r, 1.4)); f.corner(X.broad(k, 1.4)); f.posters(3); f.time(); f.hang(["drawings", "picture", "stripes"], 5, k, [PIC.notice, PIC.map, PIC.calligraphy, PIC.tower, PIC.falcon, PIC.palms]); f.light("panel", 3.2, 1.4, true);
     return;
   }
   const b = f.best(q => bare(q) - q.windows.length * 3 + (q.len < long - 0.5 ? 2 : 0));

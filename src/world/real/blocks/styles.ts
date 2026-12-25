@@ -6,9 +6,10 @@
  * list, the style and the colours least seen round it. Only the buildings' records go into it, so it's the
  * same wherever and however often it's worked out. No three.js: a worker reads it too.
  */
-import type { RealBuilding } from "./decode";
+import { FLAG, type RealBuilding } from "./decode";
 import { minRect, rng, type P2 } from "./mesh";
-import type { SpecName } from "./specs";
+import { signCount, type ShopType } from "./signs";
+import { SHOP_MIX, shopMixAt, type SpecName } from "./specs";
 import { Layer } from "./textures";
 
 /** the way in: a slab over the door; columns and an entablature; a tall frame; a porch on piers; an arch in a block of its own; a glass canopy on rods; a tiled hood on brackets; columns two storeys high */
@@ -256,7 +257,10 @@ export function stylesFor(b: Pick<RealBuilding, "kind" | "levels">): readonly St
 export const ALL_STYLES = { VILLAS, HUTS, FLATS, LOWS, OFFICES, TOWERS, CIVICS, HOSPITALS, SCHOOLS, MALLS, MOSQUES, SHEDS, COOPS, KIOSKS } as const;
 
 /** what a building's been given: its style, its colours, its number for the shader (0 … 255), and one no neighbour has, for its signs */
-export interface Cast { style: Style; tone: Tone; seed: number; nth: number }
+/** `name`: for a building that's one shop (a baqala, a co-op): which of its trade's names (signFor), the one least used by its like for some streets round;
+ *  `names`: the same for the shops in a row along its front, by bay (a block of flats, a commercial one; no more than SHOP_BAYS of them) */
+export interface Cast { style: Style; tone: Tone; seed: number; nth: number; name: number; names?: Uint8Array }
+const SHOP_BAYS = 20;
 
 /** the shader's numbers, by how they dress a wall and in which tint (material.ts `way` and `hue`) */
 const SEEDS: number[][] = Array.from({ length: 35 }, () => []);
@@ -267,23 +271,29 @@ const seedOf = (way: number, hue: number, n: number): number => { const l = SEED
 /** a building's cast by itself, nobody round it known */
 export function castAlone(b: RealBuilding): Cast {
   const r = rng(b.seed * 48271 + 11), l = stylesFor(b), style = l[Math.floor(r() * l.length)]!, tone = style.tones[Math.floor(r() * style.tones.length)]!, H = style.hues ?? ALL_HUES;
-  return { style, tone, seed: seedOf(style.ways[Math.floor(r() * style.ways.length)]!, H[Math.floor(r() * H.length)]!, Math.floor(r() * 8)), nth: b.seed % 24 };
+  return { style, tone, seed: seedOf(style.ways[Math.floor(r() * style.ways.length)]!, H[Math.floor(r() * H.length)]!, Math.floor(r() * 8)), nth: b.seed % 24, name: b.seed };
 }
 
 const rgbOf = (c: string): [number, number, number] => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
-const NEAR = new Map<string, number>();
-/** how alike two colours look: 1 the same … 0 nothing alike */
-function alike(a: string, b: string): number {
-  if (a === b) return 1;
-  const k = a < b ? a + b : b + a;
-  let v = NEAR.get(k);
-  if (v === undefined) { const p = rgbOf(a), q = rgbOf(b), d = Math.hypot((p[0] - q[0]) * 0.8, p[1] - q[1], (p[2] - q[2]) * 0.7); NEAR.set(k, v = Math.max(0, 0.8 - d / 45)); }
-  return v;
+/** each wall colour's number, and how alike every two of them look: 1 the same … 0 nothing alike */
+const BODY = new Map<string, number>(), STYLE = new Map<Style, number>();
+for (const l of Object.values(ALL_STYLES)) for (const s of l as readonly Style[]) { if (!STYLE.has(s)) STYLE.set(s, STYLE.size); for (const o of s.tones) if (!BODY.has(o.body)) BODY.set(o.body, BODY.size); }
+let ALIKE: Float32Array | null = null;
+function alikes(): Float32Array {
+  const c = [...BODY.keys()].map(rgbOf), n = c.length, m = new Float32Array(n * n);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const p = c[i]!, q = c[j]!; m[i * n + j] = i === j ? 1 : Math.max(0, 0.8 - Math.hypot((p[0] - q[0]) * 0.8, p[1] - q[1], (p[2] - q[2]) * 0.7) / 45); }
+  return m;
 }
+/** would it have shops along its ground floor, if there's a street before it: most commercial blocks that the map doesn't say it of (it does of some: FLAG.SHOPS) */
+export const mightTrade = (b: RealBuilding): boolean => b.kind === "commercial" && (b.levels < 3 || (b.seed >>> 3) % 10 < 7);
 
 /** how far off a building still counts as one you'd see with it, m between their walls */
 const SEEN = 95;
 const CELL = 64;
+/** a tile's side, and how near its edge a building may have neighbours it isn't told of, m */
+const TILE = 1000, EDGE = 45;
+/** how many kinds of household houses go round (homes.ts HOUSES) */
+const HOUSEHOLDS = 11;
 /** how old a quarter is, 0 … 1 (smooth, a patch every half a kilometre or so) */
 function eraAt(x: number, z: number): number {
   const h = (i: number, j: number): number => { let q = Math.imul(i, 374761393) ^ Math.imul(j, 668265263); q = Math.imul(q ^ (q >>> 13), 1274126177); return ((q ^ (q >>> 16)) >>> 0) / 4294967296; };
@@ -296,38 +306,75 @@ const DONE = new WeakMap<object, Cast[]>();
 export function castTile(buildings: readonly RealBuilding[]): Cast[] {
   const had = DONE.get(buildings);
   if (had) return had;
-  interface At { x: number; z: number; r: number; c: Cast }
-  const cells = new Map<number, At[]>(), out: Cast[] = [];
+  interface At { x: number; z: number; r: number; style: Style; is: number; body: number; seed: number; nth: number }
+  interface Name { x: number; z: number; name: number }
+  const cells = new Map<number, At[]>(), out: Cast[] = [], nS = STYLE.size, nB = BODY.size, near2 = ALIKE ??= alikes();
+  // what's round a building, added up: how much of each style, wall colour and number is seen from it, and which stand right beside it
+  const wS = new Float64Array(nS), wB = new Float64Array(nB), wN = new Float64Array(256), wM = new Float64Array(35), wT = new Float64Array(24), wK = new Float64Array(HOUSEHOLDS), nearS = new Float64Array(nS), nearB = new Float64Array(nB), styles: Style[] = [];
+  // the shops' names so far, by trade and by squares of a hundred and fifty metres
+  const named = new Map<ShopType, Map<number, Name[]>>();
+  const NC = 150;
+  /** the name fewest of its trade have for 450 m round (the nearer, the more it counts), its own choice (`from`) among those; `own`: the ones its own building has */
+  const nameFor = (kind: ShopType, x: number, z: number, from: number, own: Set<number>): number => {
+    const N = signCount(kind), used = new Float64Array(N), sq = named.get(kind) ?? named.set(kind, new Map()).get(kind)!, i0 = Math.floor(x / NC), j0 = Math.floor(z / NC);
+    for (let i = i0 - 3; i <= i0 + 3; i++) for (let j = j0 - 3; j <= j0 + 3; j++) for (const o of sq.get(i * 100003 + j) ?? []) { const d = Math.sqrt((o.x - x) ** 2 + (o.z - z) ** 2); if (d < 450) used[o.name]! += 1 / (1 + (d / 90) ** 2); }
+    let least = Infinity, at = 0;
+    for (let k = 0; k < N; k++) { const n = (from + k) % N, v = used[n]! + (own.has(n) ? 9 : 0); if (v < least - 1e-9) { least = v; at = n; } }
+    own.add(at);
+    (sq.get(i0 * 100003 + j0) ?? sq.set(i0 * 100003 + j0, []).get(i0 * 100003 + j0)!).push({ x, z, name: at });
+    return at;
+  };
   for (const b of buildings) {
     const ring = b.ring as readonly P2[];
     if (ring.length < 3) { out.push(castAlone(b)); continue; }
     const q = minRect(ring as P2[]), R = Math.sqrt(q.a * q.b), r = rng(b.seed * 48271 + 11), l = stylesFor(b), era = eraAt(q.x, q.z);
-    const i0 = Math.floor(q.x / CELL), j0 = Math.floor(q.z / CELL), about: { c: Cast; w: number; near: boolean }[] = [];
+    const i0 = Math.floor(q.x / CELL), j0 = Math.floor(q.z / CELL);
+    wS.fill(0); wB.fill(0); wN.fill(0); wM.fill(0); wT.fill(0); wK.fill(0); nearS.fill(0); nearB.fill(0); styles.length = 0;
     for (let i = i0 - 2; i <= i0 + 2; i++) for (let j = j0 - 2; j <= j0 + 2; j++) for (const o of cells.get(i * 100003 + j) ?? []) {
-      const d = Math.max(3, Math.hypot(o.x - q.x, o.z - q.z) - o.r - R);
-      if (d < SEEN) about.push({ c: o.c, w: 1 / (1 + (d / 14) ** 2), near: d < 22 });
+      const d = Math.max(3, Math.sqrt((o.x - q.x) ** 2 + (o.z - q.z) ** 2) - o.r - R);
+      if (d >= SEEN) continue;
+      const w = 1 / (1 + (d / 14) ** 2);
+      if (!wS[o.is]) styles.push(o.style);
+      wS[o.is]! += w; wB[o.body]! += w; wN[o.seed]! += w; wM[o.seed % 35]! += w; wT[o.nth]! += w; wK[o.nth % HOUSEHOLDS]! += w;
+      if (d < 22) { nearS[o.is]! += 1; nearB[o.body]! += 1; }
     }
+    // (close to the edge of its tile, where what's across it isn't known: the odd ones of its list on one side of the edge, the even ones on the other)
+    const ti = Math.floor(q.x / TILE), tj = Math.floor(q.z / TILE), ex = q.x - ti * TILE, ez = q.z - tj * TILE, side = (ti + tj) & 1, edgy = Math.max(0, 1 - Math.min(ex, ez, TILE - ex, TILE - ez) / EDGE);
     // the style least seen round it, of its own time if there's a choice
     let style = l[0]!, best = Infinity;
-    for (const s of l) {
-      let v = r() * 0.12 + Math.abs(s.era - era) * 0.22;
-      for (const o of about) if (o.c.style === s) v += o.w * 3 + (o.near ? 4 : 0); else if (o.c.style.high === s.high || o.c.style.edge === s.edge) v += o.w * 0.35;
+    for (let k = 0; k < l.length; k++) {
+      const s = l[k]!, n = STYLE.get(s)!;
+      let v = r() * 0.12 + Math.abs(s.era - era) * 0.22 + wS[n]! * 3 + nearS[n]! * 4 + ((k & 1) !== side ? edgy : 0);
+      for (const o of styles) if (o !== s && (o.high === s.high || o.edge === s.edge)) v += wS[STYLE.get(o)!]! * 0.35;
       if (v < best) { best = v; style = s; }
     }
     let tone = style.tones[0]!;
     best = Infinity;
-    for (const s of style.tones) { let v = r() * 0.1; for (const o of about) v += o.w * alike(o.c.tone.body, s.body) * 2 + (o.c.tone.body === s.body ? (o.near ? 4 : 0.6) : 0); if (v < best) { best = v; tone = s; } }
+    for (const s of style.tones) {
+      const n = BODY.get(s.body)!;
+      let v = r() * 0.1 + nearB[n]! * 4 + (wB[n] ? 0.6 : 0);
+      for (let k = 0; k < nB; k++) if (wB[k]) v += wB[k]! * near2[n * nB + k]! * 2;
+      if (v < best) { best = v; tone = s; }
+    }
     // (the way it's dressed, its shutters', shops' and curtains' number: none that's just been used beside it)
     let seed = 0;
     best = Infinity;
     const H = style.hues ?? ALL_HUES;
-    for (let k = 0; k < 6; k++) { const s = seedOf(style.ways[Math.floor(r() * style.ways.length)]!, H[Math.floor(r() * H.length)]!, Math.floor(r() * 8)); let v = 0; for (const o of about) v += (o.c.seed === s ? 6 : o.c.seed % 35 === s % 35 ? 1 : 0) * o.w; if (v < best) { best = v; seed = s; } }
+    for (let k = 0; k < 6; k++) { const s = seedOf(style.ways[Math.floor(r() * style.ways.length)]!, H[Math.floor(r() * H.length)]!, Math.floor(r() * 8)), v = wN[s]! * 5 + wM[s % 35]!; if (v < best) { best = v; seed = s; } }
+    // (its own number: none's that's seen from it, nor one that would put the same kind of household next door: homes.ts goes round eleven of them)
     let nth = 0;
-    const off = Math.floor(r() * 24), took = new Set(about.map(o => o.c.nth));
-    for (let k = 0; k < 24; k++) if (!took.has((off + k) % 24)) { nth = (off + k) % 24; break; }
-    const c = { style, tone, seed, nth };
-    out.push(c);
-    (cells.get(i0 * 100003 + j0) ?? cells.set(i0 * 100003 + j0, []).get(i0 * 100003 + j0)!).push({ x: q.x, z: q.z, r: R, c });
+    const off = Math.floor(r() * 24);
+    best = Infinity;
+    for (let k = 0; k < 24; k++) { const n = (off + k) % 24, v = (wT[n] ? 1 : 0) + wT[n]! + wK[n % HOUSEHOLDS]! * 2; if (v < best - 1e-9) { best = v; nth = n; } }
+    // (its shop's name, or the names along its row: as many bays as its longer side could hold)
+    let name = b.seed, names: Uint8Array | undefined;
+    if (b.kind === "baqala" || b.kind === "coop") name = nameFor(b.kind, q.x, q.z, b.seed, new Set());
+    else if ((b.kind === "apartment" || b.kind === "commercial") && ((b.flags & FLAG.SHOPS) !== 0 || mightTrade(b))) {
+      const own = new Map<ShopType, Set<number>>();
+      names = Uint8Array.from({ length: Math.min(SHOP_BAYS, Math.ceil(Math.max(q.a, q.b) / 4.4) + 1) }, (_, i) => { const kind: ShopType = SHOP_MIX[shopMixAt(seed, i)]!; return nameFor(kind, q.x, q.z, b.seed + i * 7, own.get(kind) ?? own.set(kind, new Set()).get(kind)!); });
+    }
+    out.push({ style, tone, seed, nth, name, names });
+    (cells.get(i0 * 100003 + j0) ?? cells.set(i0 * 100003 + j0, []).get(i0 * 100003 + j0)!).push({ x: q.x, z: q.z, r: R, style, is: STYLE.get(style)!, body: BODY.get(tone.body)!, seed, nth });
   }
   DONE.set(buildings, out);
   return out;

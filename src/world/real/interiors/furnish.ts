@@ -37,6 +37,8 @@ export interface Shape { pts: P2[]; faces: Face[]; area: number }
 export interface Placed { item: Item; x: number; z: number; yaw: number }
 export interface Spot { kind: SpotKind; x: number; y: number; z: number; yaw: number }
 export interface Furnished {
+  /** whose taste it's furnished in: the home's, or a shop's or an office's own */
+  home: Home;
   placed: Placed[];
   lamps: Lamp[];
   floor: Mat;
@@ -65,6 +67,8 @@ export interface Furnished {
 }
 
 const RAD = 0.37;
+/** a gap between two things from … to … wide: neither shut nor a way */
+const PINCH = [0.47, 0.67] as const;
 
 /** a room's floor plan as a grid: where a person can stand, and what's been put where */
 class Grid {
@@ -72,6 +76,8 @@ class Grid {
   /** 0 free; 1 a wall's too near; 2 something's there */
   readonly cell: Uint8Array;
   readonly rects: { x: number; z: number; hw: number; hd: number; yaw: number }[] = [];
+  /** what's solid of what's been put down, below a person's head */
+  readonly solids: { x: number; z: number; hw: number; hd: number; yaw: number }[] = [];
   private readonly mark: Int32Array;
   private stamp = 0;
   constructor(readonly shape: Shape, readonly anchors: P2[]) {
@@ -195,8 +201,12 @@ export class Furnisher {
     const s = Math.sin(yaw), c = Math.cos(yaw), g = this.grid;
     if (!g.fits(x + s * item.d / 2, z + c * item.d / 2, item.w / 2, item.d / 2, yaw, gap)) return false;
     const solids = item.solid === undefined ? [{ x: 0, z: item.d / 2, w: item.w, d: item.d, h: item.h }] : item.solid ?? [], took: number[] = [];
-    for (const q of solids) if ((q.y0 ?? 0) < 1.7) took.push(...g.block(x + q.x * c + q.z * s, z - q.x * s + q.z * c, q.w / 2, q.d / 2, yaw));
+    const low = solids.filter(q => (q.y0 ?? 0) < 1.7).map(q => ({ x: x + q.x * c + q.z * s, z: z - q.x * s + q.z * c, hw: q.w / 2, hd: q.d / 2, yaw }));
+    // (no gap left between two things that looks like a way through and isn't one: wide enough for the map of where you can walk, too tight for shoulders)
+    for (const q of low) for (const r of g.solids) if (overlap(q.x, q.z, q.hw + PINCH[1], q.hd + PINCH[1], yaw, r.x, r.z, r.hw, r.hd, r.yaw) && !overlap(q.x, q.z, q.hw + PINCH[0], q.hd + PINCH[0], yaw, r.x, r.z, r.hw, r.hd, r.yaw)) return false;
+    for (const q of low) took.push(...g.block(q.x, q.z, q.hw, q.hd, yaw));
     if (took.length && !g.connected()) { for (const k of took) g.cell[k] = 0; return false; }
+    g.solids.push(...low);
     g.rects.push({ x: x + s * item.d / 2, z: z + c * item.d / 2, hw: item.w / 2, hd: item.d / 2, yaw });
     this.placed.push({ item, x, z, yaw });
     if (item.lamp) this.lamps.push({ x: x + item.lamp[0] * c + item.lamp[2] * s, y: this.y + item.lamp[1], z: z - item.lamp[0] * s + item.lamp[2] * c, i: item.lamp[3], always: false });
@@ -267,9 +277,10 @@ export class Furnisher {
     this.over.push(...at.map(([x, z]): [number, number, number] => [x, z, style === "fan" ? 0.75 : style === "track" || style === "tube" ? 0.75 : 0.45]));
     this.extras.push(m => {
       for (const [x, z] of at) {
-        if (style === "disc") { m.cyl(x, this.ceil - 0.07, z, 0.2, 0.22, 0.07, 10, rim, false); m.disc(x, this.ceil - 0.07, z, 0.2, 10, glow); }
-        else if (style === "spots") for (const q of [[-0.5, 0], [0.5, 0]] as const) { m.cyl(x + q[0], this.ceil - 0.015, z + q[1], 0.07, 0.07, 0.015, 7, rim, false); m.disc(x + q[0], this.ceil - 0.012, z + q[1], 0.055, 7, glow); }
-        else if (style === "panel") for (const [e, y, c] of [[0.03, 0.012, rim], [0, 0.017, glow]] as const) m.quad([x - 0.3 - e, this.ceil - y, z - 0.6 - e], [x + 0.3 + e, this.ceil - y, z - 0.6 - e], [x + 0.3 + e, this.ceil - y, z + 0.6 + e], [x - 0.3 - e, this.ceil - y, z + 0.6 + e], c);
+        // (on a phone the lamps let into a ceiling are their lit faces, flush with it)
+        if (style === "disc") { if (m.lite) m.disc(x, this.ceil - 0.012, z, 0.2, 10, glow); else { m.cyl(x, this.ceil - 0.07, z, 0.2, 0.22, 0.07, 10, rim, false); m.disc(x, this.ceil - 0.07, z, 0.2, 10, glow); } }
+        else if (style === "spots") for (const q of [[-0.5, 0], [0.5, 0]] as const) { if (!m.lite) m.cyl(x + q[0], this.ceil - 0.015, z + q[1], 0.07, 0.07, 0.015, 7, rim, false); m.disc(x + q[0], this.ceil - 0.012, z + q[1], 0.055, 7, glow); }
+        else if (style === "panel") for (const [e, y, c] of [[0.03, 0.012, rim], [0, 0.017, glow]] as const) { if (!m.lite || !e) m.quad([x - 0.3 - e, this.ceil - y, z - 0.6 - e], [x + 0.3 + e, this.ceil - y, z - 0.6 - e], [x + 0.3 + e, this.ceil - y, z + 0.6 + e], [x - 0.3 - e, this.ceil - y, z + 0.6 + e], c); }
         else if (style === "bulb") { m.bar([x, this.ceil, z], [x, this.ceil - 0.35, z], 0.012, rim); m.ball(x, this.ceil - 0.4, z, 0.07, glow, 8); }
         else if (style === "highbay") { m.bar([x, this.ceil, z], [x, this.ceil - 0.7, z], 0.03, rim); m.cyl(x, this.ceil - 1.05, z, 0.28, 0.1, 0.32, 12, rim, false); m.disc(x, this.ceil - 1.04, z, 0.26, 12, glow); }
         else if (style === "ring") { const h = this.ceil - hung, r = 0.42; for (let q = 0; q < 3; q++) { const a = q * 2.094; m.bar([x, this.ceil, z], [x + Math.cos(a) * r, h + 0.03, z + Math.sin(a) * r], 0.006, gold); } for (const [R, y, H, c] of [[r + 0.02, h, 0.05, gold], [r - 0.02, h, 0.05, glow]] as const) m.cyl(x, y, z, R, R, H, n + 4, c, false); for (let q = 0; q < n + 4; q++) { const a = q / (n + 4) * Math.PI * 2, b = (q + 1) / (n + 4) * Math.PI * 2; m.quad([x + Math.cos(a) * (r - 0.02), h, z + Math.sin(a) * (r - 0.02)], [x + Math.cos(b) * (r - 0.02), h, z + Math.sin(b) * (r - 0.02)], [x + Math.cos(b) * (r + 0.02), h, z + Math.sin(b) * (r + 0.02)], [x + Math.cos(a) * (r + 0.02), h, z + Math.sin(a) * (r + 0.02)], glow); } }
@@ -322,8 +333,8 @@ export class Furnisher {
         const px = f.a[0] + f.ux * t, pz = f.a[1] + f.uz * t;
         if (this.high.some(q => q.f === f && q.y1 > y0 - 0.05 && q.y0 < y0 + h + 0.05 && Math.abs(q.t - t) < (q.w + w) / 2 + 0.1)) continue;
         if (this.placed.some(p => p.item.h > y0 - 0.1 && Math.hypot(p.x - px, p.z - pz) < p.item.w / 2 + w / 2 + 0.1)) continue;
-        const k = cells[Math.floor(this.r() * cells.length)]!, yaw = Math.atan2(f.nx, f.nz), frame = this.r() < 0.5 ? mat("#c9a24a", Layer.Plain, 0.7) : mat("#2a211b", Layer.Wood, 0.3);
-        this.extras.push(m => m.at(px + f.nx * 0.004, 0, pz + f.nz * 0.004, yaw, () => { m.box(0, y0 - 0.04, 0.015, w + 0.08, h + 0.08, 0.03, frame, { under: true }); I.picture(m, k, 0, y0, 0.032, w, h, 0, 0.3); }));
+        const k = cells[Math.floor(this.r() * cells.length)]!, yaw = Math.atan2(f.nx, f.nz), frame = this.r() < 0.5 ? mat("#c9a24a", Layer.Plain, 0.7) : mat("#2a211b", Layer.Wood, 0.3), dye = k === PIC.calligraphy || k === PIC.map || k === PIC.stars ? Pat.None : PRINT[Math.floor(w * 977 + k) % PRINT.length]!;
+        this.extras.push(m => m.at(px + f.nx * 0.004, 0, pz + f.nz * 0.004, yaw, () => { m.box(0, y0 - 0.04, 0.015, w + 0.08, h + 0.08, 0.03, frame, { under: true }); I.picture(m, k, 0, y0, 0.032, w, h, 0, 0.3, dye); }));
         this.high.push({ f, t, w: w + 0.08, y0: y0 - 0.04, y1: y0 + h + 0.04 });
         left--;
         break;
@@ -495,7 +506,9 @@ const TASTE: Partial<Record<Room["kind"], readonly Home["who"][]>> = {
   open: ["modern", "plain", "student", "coast", "green", "hotel", "scholar"], meeting: ["hotel", "modern", "scholar", "green", "plain", "coast"], pantry: ["student", "modern", "green", "coast", "family", "plain"],
   clinic: ["coast", "green", "plain", "modern", "family"], classroom: ["family", "student", "coast", "green", "plain"], schoolhall: ["coast", "family", "green", "plain"], teachers: ["plain", "scholar", "student", "green"], prayer: ["heritage", "plain", "salon", "scholar"],
 };
-const ART = [PIC.calligraphy, PIC.desert, PIC.tower, PIC.sea, PIC.dallah, PIC.map] as const;
+const ART = [PIC.calligraphy, PIC.desert, PIC.tower, PIC.sea, PIC.dallah, PIC.map, PIC.dhow, PIC.palms, PIC.falcon, PIC.stars, PIC.door, PIC.peaks] as const;
+/** a print of one of them: as it is, or in sepia, or in blues (one in three) */
+const PRINT = [Pat.None, Pat.Sand, Pat.None, Pat.None, Pat.Teal, Pat.None, Pat.Sand, Pat.None, Pat.Blue] as const;
 
 /** what's in a room */
 export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Home, lite: boolean): Furnished {
@@ -505,7 +518,7 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
   if (room.shop) P.accent = mat(boardFor(room.shop.type, room.shop.board).col, Layer.Plain, 0.35);
   // (what's chosen for looks alone, thrown apart)
   const r = rng(room.seed), r2 = rng(room.seed * 7 + 3), f = new Furnisher(shape, st.y, st.ceil, r, P, lite), A = shape.area, homely = p.kind === "villa" || p.kind === "farm" || p.kind === "diwaniya" || (p.kind === "apartment" && room.unit !== 0);
-  const out: Furnished = { placed: f.placed, lamps: f.lamps, floor: home.floor, wall: home.wall, dado: null, ceil: home.ceil, skirting: P.white, extras: f.extras, cove: false, high: f.high };
+  const out: Furnished = { home, placed: f.placed, lamps: f.lamps, floor: home.floor, wall: home.wall, dado: null, ceil: home.ceil, skirting: P.white, extras: f.extras, cove: false, high: f.high };
   const away = (q: Face): number => { const c: P2 = [(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2]; return Math.min(...f.grid.anchors.map(a => Math.hypot(a[0] - c[0], a[1] - c[1])), 9); };
   const bare = (q: Face): number => q.len - q.windows.reduce((s, w) => s + (w.t1 - w.t0), 0) * 0.7 - q.doors.reduce((s, d) => s + d.t1 - d.t0, 0);
   const longYaw = f.b.x1 - f.b.x0 > f.b.z1 - f.b.z0 ? 0 : Math.PI / 2, long = Math.max(f.b.x1 - f.b.x0, f.b.z1 - f.b.z0), short = Math.min(f.b.x1 - f.b.x0, f.b.z1 - f.b.z0);
@@ -535,8 +548,9 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
       if (room.kind === "corridor" && room.unit === 0 && (p.core?.cross || p.kind === "school")) { corridorOf(F); break; }
       if (room.kind === "hall" && A > 10) {
         // what stands across from the front door: a console and its glass, a chest, plants, a bench
-        const show = [() => f.wall(I.console_(P), q => facing(q) * 3 + bare(q)), () => f.wall(who === "heritage" ? X.chest(P) : I.cabinet(P, 1.3), q => facing(q) * 3 + bare(q)), () => f.wall(home.plants ? X.plantStand(P) : I.console_(P), q => facing(q) * 3 + bare(q)), () => f.wall(I.bench(P, 1.5), q => facing(q) * 3 + bare(q))][home.seed % 4]!;
-        show(); f.wall(I.shoeRack(P), q => -away(q)); f.corner(home.seed % 2 ? X.broad(home.seed, 1.5) : I.plant(r, 1.3)); if (A > 16) { f.wall(I.bench(P, 1.3), q => bare(q) + r2()); f.corner(X.broad(home.seed + 1, 1.3)); } if (who === "family") f.wall(X.toys(home.seed), q => away(q));
+        const show = [() => f.wall(I.console_(P), q => facing(q) * 3 + bare(q)), () => f.wall(who === "heritage" ? X.chest(P) : I.cabinet(P, 1.3), q => facing(q) * 3 + bare(q)), () => f.wall(home.plants ? X.plantStand(P) : I.console_(P), q => facing(q) * 3 + bare(q)), () => f.wall(I.bench(P, 1.5), q => facing(q) * 3 + bare(q)),
+          () => f.wall(X.tallMirror(P), q => facing(q) * 3 + bare(q)), () => f.wall(home.books ? I.bookcase(P, 1.2, 1.6) : I.cabinet(P, 1.1, 1.2), q => facing(q) * 3 + bare(q)), () => f.wall(X.records(P), q => facing(q) * 3 + bare(q)), () => f.wall(I.sideTable(P), q => facing(q) * 3 + bare(q))][home.seed % 8]!;
+        show(); f.wall(I.shoeRack(P), q => -away(q)); f.corner(home.seed % 2 ? X.broad(home.seed, 1.5) : I.plant(r, 1.3)); if (A > 16) { f.wall(I.bench(P, 1.3), q => bare(q) + r2()); f.corner(X.broad(home.seed + 1, 1.3)); } if (who === "family" && home.seed % 3) f.wall(home.seed % 3 === 1 ? X.toys(home.seed) : X.playTable(home.seed), q => away(q));
         hang(4); out.border = short > 2.2 && stony(home.floor) ? { m: home.band, in: 0.3 } : undefined; f.sconces(2); if (home.panelled) out.dado = panels(home); else { const q = f.best(e => bare(e) + facing(e)); if (q) out.accent = { f: q, m: home.accent }; } if (short > 1.9 && long > 3.4) f.rug(f.mid[0], f.mid[1], Math.min(long - 1.6, 3.6), Math.min(1.3, short - 1), longYaw, home.rugs, home.round);
         f.light(home.lamp, 3.6, 1.2, dark); overhead(F, home.best);
         break;
@@ -733,7 +747,8 @@ function living(F: Fit): void {
   }
   // whose it is
   const corner = (n: number): void => { for (let k = 0; k < n; k++) f.corner(k % 2 === home.seed % 2 ? X.broad(home.seed + k, 1.3 + (k % 3) * 0.2) : I.plant(r, 1.2 + (k % 2) * 0.3)); };
-  if (who === "family") { f.wall(X.toys(home.seed), q => away(q) + r()); if (A > 18) f.wall(X.tent(home.seed), q => away(q) + r()); if (A > 14) f.wall(X.playTable(home.seed), () => r()); }
+  // (what the children have out in the living room: one home's isn't the next's)
+  if (who === "family") { const k = home.seed >>> 2; if (k % 4) f.wall(X.toys(home.seed), q => away(q) + r()); if (A > 18 && k % 3 === 0) f.wall(X.tent(home.seed), q => away(q) + r()); if (A > 14 && k % 3 === 1) f.wall(X.playTable(home.seed), () => r()); if (A > 16 && k % 3 === 2) f.wall(X.cot(P), () => r()); }
   if (who === "bachelor") { f.wall(X.records(P), q => bare(q)); if (A > 17) f.wall(X.weights(), () => r()); if (A > 22) f.wall(X.gaming(), q => away(q)); }
   if (who === "student") { f.wall(X.gaming(), q => away(q)); f.wall(X.records(P), () => r()); }
   if (who === "heritage") f.wall(X.chest(P), q => bare(q));

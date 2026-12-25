@@ -214,6 +214,56 @@ describe("the ways in", () => {
     expect(slits).toEqual([]);
   }, 120000);
 
+  it("lead to every room of a house: from its door (upstairs, from its stairs), walked with the storey's own walls and furniture in the way", () => {
+    // (a person 0.23 m round on a 0.1 m grid; the houses that once had a passage pinched by a notch of their outline or a door on a corner of it, and every seventh of two suburbs)
+    const C = 0.1, R = 0.23, SOLID = new Set(["void", "lift", "stairs"]), lost: string[] = [];
+    let storeys = 0, rooms = 0;
+    const walk = (p: Plan, s: number, name: string): void => {
+      const st = layoutStorey(p, s), B = st ? buildStorey(p, s, 0, 0, false) : null;
+      if (!st || !B) return;
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (const q of st.ring) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
+      x0 -= 1.5; z0 -= 1.5;
+      const W = Math.ceil((x1 + 1.5 - x0) / C), H = Math.ceil((z1 + 1.5 - z0) / C), G = new Uint8Array(W * H), Y = p.f0 + st.y, fr = p.frame;
+      const toF = (wx: number, wz: number): P2 => [(wx - fr.ox) * fr.ux + (wz - fr.oz) * fr.uz, -(wx - fr.ox) * fr.uz + (wz - fr.oz) * fr.ux];
+      for (const A of [B.boxes, B.things, B.clear]) for (let q = 0; q + 6 < A.length; q += 7) {
+        const cy = A[q + 1]!, hy = A[q + 4]!;
+        if (cy + hy < Y + 0.4 || cy - hy > Y + 1.5) continue;
+        const [fx, fz] = toF(A[q]!, A[q + 2]!), hx = A[q + 3]! + R, hz = A[q + 5]! + R, yaw = A[q + 6]!, ax = toF(fr.ox + Math.cos(yaw), fr.oz - Math.sin(yaw)), az = toF(fr.ox + Math.sin(yaw), fr.oz + Math.cos(yaw));
+        const ex = Math.abs(ax[0]) * hx + Math.abs(az[0]) * hz, ez = Math.abs(ax[1]) * hx + Math.abs(az[1]) * hz;
+        for (let gx = Math.max(0, Math.floor((fx - ex - x0) / C)); gx <= Math.min(W - 1, Math.ceil((fx + ex - x0) / C)); gx++) for (let gz = Math.max(0, Math.floor((fz - ez - z0) / C)); gz <= Math.min(H - 1, Math.ceil((fz + ez - z0) / C)); gz++) {
+          const px = x0 + (gx + 0.5) * C - fx, pz = z0 + (gz + 0.5) * C - fz;
+          if (Math.abs(px * ax[0] + pz * ax[1]) <= hx && Math.abs(px * az[0] + pz * az[1]) <= hz) G[gz * W + gx] = 1;
+        }
+      }
+      const starts: P2[] = [], stairs = st.rooms.find(r => r.kind === "stairs");
+      if (s === 0) { for (const d of st.doors) if (d.b < 0 && d.leaf === "outer") for (const o of [0.6, -0.6, 0.9, -0.9]) { const x = d.x + d.uz * o, z = d.z - d.ux * o; if (inside(x, z, st.ring)) { starts.push([x, z]); break; } } }
+      else if (stairs) for (const q of st.shared) if (q.open && (q.a === stairs.id || q.b === stairs.id)) { const o = st.rooms[q.a === stairs.id ? q.b : q.a]!, ux = (q.q[0] - q.p[0]) / q.len, uz = (q.q[1] - q.p[1]) / q.len; for (const sd of [0.5, -0.5]) { const x = (q.p[0] + q.q[0]) / 2 - uz * sd, z = (q.p[1] + q.q[1]) / 2 + ux * sd; if (inside(x, z, o.poly)) { starts.push([x, z]); break; } } }
+      if (!starts.length) return;
+      const seen = new Uint8Array(W * H), Q: number[] = [];
+      for (const [x, z] of starts) { let best = -1, bd = 1e9; const g0 = Math.floor((x - x0) / C), h0 = Math.floor((z - z0) / C); for (let a = -6; a <= 6; a++) for (let c = -6; c <= 6; c++) { const gx = g0 + a, gz = h0 + c; if (gx < 0 || gz < 0 || gx >= W || gz >= H || G[gz * W + gx] || a * a + c * c >= bd) continue; bd = a * a + c * c; best = gz * W + gx; } if (best >= 0 && !seen[best]) { seen[best] = 1; Q.push(best); } }
+      while (Q.length) { const c = Q.pop()!, gx = c % W, gz = (c - gx) / W; for (const [a, e] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) { const nx = gx + a, nz = gz + e, m = nz * W + nx; if (nx < 0 || nz < 0 || nx >= W || nz >= H || G[m] || seen[m] || !inside(x0 + (nx + 0.5) * C, z0 + (nz + 0.5) * C, st.ring)) continue; seen[m] = 1; Q.push(m); } }
+      storeys++;
+      for (const r of st.rooms) {
+        if (SOLID.has(r.kind)) continue;
+        let free = 0, got = 0, bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9;
+        for (const q of r.poly) { bx0 = Math.min(bx0, q[0]); bx1 = Math.max(bx1, q[0]); bz0 = Math.min(bz0, q[1]); bz1 = Math.max(bz1, q[1]); }
+        for (let gx = Math.max(0, Math.floor((bx0 - x0) / C)); gx <= Math.min(W - 1, Math.floor((bx1 - x0) / C)); gx++) for (let gz = Math.max(0, Math.floor((bz0 - z0) / C)); gz <= Math.min(H - 1, Math.floor((bz1 - z0) / C)); gz++) { const m = gz * W + gx; if (G[m] || !inside(x0 + (gx + 0.5) * C, z0 + (gz + 0.5) * C, r.poly)) continue; free++; if (seen[m]) got++; }
+        // (a fifth of a square metre to stand on in it, and none of it come to)
+        if (free > 20) { rooms++; if (!got) lost.push(`${name} storey ${s} ${r.kind} ${r.id}`); }
+      }
+    };
+    for (const [i, j, these] of [[8, 10, [141, 144, 235, 316, 92, 313, 82, 124]], [4, 5, [187]], [5, 6, [16]]] as const) {
+      const l = planned(i, j).local, picked = new Set<number>(these);
+      let n = 0;
+      l.forEach((q, k) => { if (q.plan?.enter && q.plan.kind === "villa" && n++ % 7 === 0) picked.add(k); });
+      for (const k of picked) { const p = l[k]?.plan; if (p?.enter) for (let s = 0; s < Math.min(3, p.core ? p.levels : 1); s++) walk(p, s, `${i}_${j} #${k}`); }
+    }
+    expect(storeys).toBeGreaterThan(150);
+    expect(rooms).toBeGreaterThan(2000);
+    expect(lost, "rooms nobody can walk into").toEqual([]);
+  }, 240_000);
+
   it("have a rail at the top of the stairs, across the half of the well with no way down", () => {
     let n = 0;
     for (const [i, j] of [[9, 6], [4, 3]] as const) planned(i, j).local.forEach(({ plan: p }, k) => {

@@ -393,21 +393,22 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
     // the frame, in the wall's own frame looking out (X along the wall, Z out)
     const wy = Math.atan2(-dF[1], dF[0]), F = frameMat(spec), W2 = o.u1 - o.u0, H = o.y1 - o.y0, t = 0.055, z = -(dp + 0.03);
     m.at(aF[0] + dF[0] * c, 0, aF[1] + dF[1] * c, wy, () => gl.at(aF[0] + dF[0] * c, 0, aF[1] + dF[1] * c, wy, () => {
-      const bar = (x: number, y: number, w: number, h: number) => m.box(x, y, z, w, h, 0.06, F, { under: true });
-      if (!o.arch) bar(0, o.y1 - t, W2 + 0.02, t + 0.01); else for (let q = 0; q < 10; q++) m.bar([arc[q]![0] - c, arc[q]![1] - 0.02, z], [arc[q + 1]![0] - c, arc[q + 1]![1] - 0.02, z], t, F);
+      // (each piece of it without the faces that lie against the wall or against another piece)
+      const bar = (x: number, y: number, w: number, h: number, skip: string, under = false) => m.box(x, y, z, w, h, 0.06, F, { skip, under });
+      if (!o.arch) bar(0, o.y1 - t, W2 + 0.02, t + 0.01, "tlr", true); else for (let q = 0; q < 10; q++) m.bar([arc[q]![0] - c, arc[q]![1] - 0.02, z], [arc[q + 1]![0] - c, arc[q + 1]![1] - 0.02, z], t, F);
       const top = o.arch ? spring - o.y0 : H;
-      for (const e of [-1, 1]) bar(e * (W2 / 2 - t / 2 + 0.005), o.y0, t + 0.01, top);
+      for (const e of [-1, 1]) bar(e * (W2 / 2 - t / 2 + 0.005), o.y0, t + 0.01, top, e < 0 ? "tl" : "tr");
       if (o.glass) {
         // a shop's front: the posts, the transom, the plinth, the door's jambs
         const n = sp.mull + 1;
-        for (let q = 1; q < n; q++) { const x = -W2 / 2 + q * W2 / n; if (Math.abs(x) < 0.95) bar(x, 2.44, 0.045, H - 2.44); else bar(x, 0, 0.045, H); }
-        for (const e of [-1, 1]) { bar(e * 0.875, 0, 0.05, 2.44); const w0 = W2 / 2 - 0.9; if (w0 > 0.05) bar(e * (0.9 + w0 / 2), 0, w0, 0.16); }
-        bar(0, 2.41, W2, 0.06);
+        for (let q = 1; q < n; q++) { const x = -W2 / 2 + q * W2 / n; if (Math.abs(x) < 0.95) bar(x, 2.44, 0.045, H - 2.44, "t"); else bar(x, 0, 0.045, H, "t"); }
+        for (const e of [-1, 1]) { bar(e * 0.875, 0, 0.05, 2.44, "t"); const w0 = W2 / 2 - 0.9; if (w0 > 0.05) bar(e * (0.9 + w0 / 2), 0, w0, 0.16, e < 0 ? "l" : "r"); }
+        bar(0, 2.41, W2, 0.06, "lr", true);
       } else {
-        bar(0, o.y0, W2, t);
+        bar(0, o.y0, W2, t, "lr");
         const n = Math.round(sp.mull) + 1;
-        for (let q = 1; q < n; q++) { const x = -W2 / 2 + q * W2 / n; bar(x, o.y0, 0.04, o.arch ? top + Math.sqrt(Math.max(0, hw * hw - x * x)) : H); }
-        for (let q = 1; q <= sp.bars; q++) bar(0, o.y0 + q * H / (sp.bars + 1) - 0.018, W2, 0.036);
+        for (let q = 1; q < n; q++) { const x = -W2 / 2 + q * W2 / n; bar(x, o.y0, 0.04, o.arch ? top + Math.sqrt(Math.max(0, hw * hw - x * x)) : H, "t"); }
+        for (let q = 1; q <= sp.bars; q++) bar(0, o.y0 + q * H / (sp.bars + 1) - 0.018, W2, 0.036, "lr", true);
       }
       // the glass (a shop's is clear, wherever it is on its front)
       const glassy = o.glass || isClear(spec), pane = (x0: number, x1: number, y0: number, y1: number) => { if (x1 - x0 > 0.02 && y1 - y0 > 0.02) gl.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], glassy ? SHOP_PANE : PANE); };

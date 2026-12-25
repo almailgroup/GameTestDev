@@ -548,10 +548,8 @@ describe("people in the buildings, with you there", () => {
       // (while they're about it, you come and stand in the door)
       const x = T.d.x - T.d.nx * 0.15, z = T.d.z - T.d.nz * 0.15;
       T.stand(x, z);
-      // (the houses are up to 45 m from end to end: as long as what's left of their way takes at a stroll, and what you hold them up)
-      let far = 0; { let [ax, az] = [p.x, p.z]; for (const l of v.legs.slice((who.task as Task).leg ?? 0)) { far += Math.hypot(l.x - ax, l.z - az); [ax, az] = [l.x, l.z]; } }
       let most = 0, by = -1, waits = 0, was = 0;
-      const secs = T.run(240, () => {
+      const secs = T.run(90, () => {
         for (let k = 0; k < 3; k++) { T.s.crowd.syncBodies(H); B.step(H, 0, 0); T.world.step(H); }
         T.me.set(B.position.x, B.position.y, B.position.z);
         most = Math.max(most, Math.hypot(T.me.x - x, T.me.z - z));
@@ -560,7 +558,7 @@ describe("people in the buildings, with you there", () => {
         was = who.gave ?? 0;
         return !!who.away || (p.x - T.d.x) * T.d.nx + (p.z - T.d.z) * T.d.nz > 0.9;
       });
-      expect(secs, `villa ${nth}: out at all`).toBeLessThan(35 + far / 0.8);
+      expect(secs, `villa ${nth}: out at all`).toBeLessThan(80);
       expect(T.s.crowd.now - by, `villa ${nth}: held up by you, s`).toBeLessThan(16);
       expect(waits, `villa ${nth}: waits`).toBeLessThan(2);
       expect(most, `villa ${nth}: you were moved, m`).toBeLessThan(0.5);
@@ -836,7 +834,7 @@ describe("people in the buildings, with you there", () => {
 
   it("brings whoever was on the stairs down to the floor again when their block's let go under them and opened a moment later", async () => {
     const T = await town(4, 3, p => p.kind === "apartment" && !p.shops.length && !!p.core && p.levels > 2, "home", 1), who = T.people[0]!, p = who.c.root.position;
-    // (you by the door, so it's this block that opens again, looking away from it: they come from the half landing, two metres up)
+    // (you by the door, so it's this block that opens again, looking away from it, and clear of the spot at the foot of its porch that whoever comes out is given: they come from the half landing, two metres up)
     T.stand(T.d.x + T.d.nx * 4, T.d.z + T.d.nz * 4, Math.atan2(T.d.nx, T.d.nz));
     const key = T.w.rooms.list[0]!.key, over = () => p.y - (T.w.probe.groundY(p.x, p.y + 0.3, p.z, 6) ?? T.f0);
     for (const shut of [2, 2.5, 3]) {

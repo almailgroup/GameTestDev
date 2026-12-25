@@ -577,13 +577,13 @@ export function outline(r: P2[], out: number[]): P2[] {
   });
 }
 
-/** the top of a parapet and what leans out from it, in two faces a wall: from `lo` (its outer line, at y0) out to `hi` (at y1), then in over the wall */
-function brow(g: Geo, r: P2[], lo: P2[], hi: P2[], y0: number, y1: number, p: Paint, under = false, deep = 0.28): void {
+/** the top of a parapet and what leans out from it, in two faces a wall: from `lo` (its outer line, at y0) out to `hi` (at y1), then in over the wall (`top`: left out where nobody looks down on it) */
+function brow(g: Geo, r: P2[], lo: P2[], hi: P2[], y0: number, y1: number, p: Paint, under = false, top = true, deep = 0.28): void {
   const q = inset(r, deep);
   for (let k = 0, n = r.length; k < n; k++) {
     const m = (k + 1) % n, a = lo[k]!, b = lo[m]!, c = hi[m]!, d = hi[k]!, e = q[m]!, f = q[k]!, [nx, nz] = edgeNormal(r, k), t = (hyp(d[0] - r[k]![0], d[1] - r[k]![1]) - hyp(a[0] - r[k]![0], a[1] - r[k]![1])) / Math.max(0.05, y1 - y0), l = hyp(1, t);
     g.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [c[0], y1, c[1]], [d[0], y1, d[1]], [nx / l, -t / l, nz / l], p);
-    g.quad([d[0], y1, d[1]], [c[0], y1, c[1]], [e[0], y1, e[1]], [f[0], y1, f[1]], [0, 1, 0], p);
+    if (top) g.quad([d[0], y1, d[1]], [c[0], y1, c[1]], [e[0], y1, e[1]], [f[0], y1, f[1]], [0, 1, 0], p);
     if (under) { const u = r[k]!, v = r[m]!; g.quad([u[0], y0, u[1]], [v[0], y0, v[1]], [b[0], y0, b[1]], [a[0], y0, a[1]], [0, -1, 0], p); }
   }
 }
@@ -696,10 +696,12 @@ function crown(c: Ctx, p: Plan, r: P2[], y: number, main = true): void {
   const g = c.g, P = p.look, phone = c.env.mobile, trim = paint(P.trim, { layer: Layer.Render }), n = r.length, E = P.edge;
   /** how far out it may stand over each edge: not into the building next door */
   const out = (d: number): P2[] => (main ? outline(r, r.map((_, k) => (p.clear[k] ? d : 0.03))) : inset(r, -d));
+  // (its upper face only where somebody could look down on it: a house's, from its own terrace; on a phone, and five storeys up, the face that's seen from the street does)
+  const top = p.kind === "villa" || p.kind === "diwaniya" || p.kind === "farm" || (!phone && p.levels < 5);
   switch (E) {
-    case Edge.Line: brow(g, r, out(0.03), out(0.13), y - 0.34, y + 0.02, trim); break;
-    case Edge.Eaves: { const q = out(main ? 0.55 : 0.35); brow(g, r, q, q, y, y + 0.16, trim, true); break; }
-    case Edge.Cornice: case Edge.Gable: brow(g, r, out(0.04), out(0.3), y - 0.4, y + 0.05, trim); break;
+    case Edge.Line: brow(g, r, out(0.03), out(0.13), y - 0.34, y + 0.02, trim, false, top); break;
+    case Edge.Eaves: { const q = out(main ? 0.55 : 0.35); brow(g, r, q, q, y, y + 0.16, trim, true, top); break; }
+    case Edge.Cornice: case Edge.Gable: brow(g, r, out(0.04), out(0.3), y - 0.4, y + 0.05, trim, false, top); break;
     case Edge.Tiles: {
       // a skirt of tiles, its ribs down the slope
       const q = out(main ? 0.6 : 0.4), tile = paint(["#a5542f", "#b5633a", "#8c4a34", "#9c5a44"][p.b.seed % 4]!, { layer: Layer.Metal }), hi = inset(r, 0.1);
@@ -710,9 +712,9 @@ function crown(c: Ctx, p: Plan, r: P2[], y: number, main = true): void {
       }
       break;
     }
-    case Edge.Rail: coping(g, r, y, trim, main ? 0.28 : 0.22); for (let k = 0; k < n; k++) { const a = r[k]!, b = r[(k + 1) % n]!; g.panel(a[0], a[1], b[0], b[1], y, y + 0.55, SPEC.railBars, trim); } break;
+    case Edge.Rail: if (top) coping(g, r, y, trim, main ? 0.28 : 0.22); for (let k = 0; k < n; k++) { const a = r[k]!, b = r[(k + 1) % n]!; g.panel(a[0], a[1], b[0], b[1], y, y + 0.55, SPEC.railBars, trim); } break;
     case Edge.Merlons: case Edge.Beams: {
-      coping(g, r, y, trim, main ? 0.28 : 0.22);
+      if (top) coping(g, r, y, trim, main ? 0.28 : 0.22);
       const body = finish(P.high, p.seed), wood = paint("#5b3d26", { layer: Layer.Wood });
       for (let k = 0; k < n; k++) {
         if (!seen(p, r, k) || (phone && k !== p.front) || (main && !p.clear[k])) continue;
@@ -722,7 +724,7 @@ function crown(c: Ctx, p: Plan, r: P2[], y: number, main = true): void {
           const u = w.L * (i + 0.5) / m, hw = E === Edge.Merlons ? 0.38 : 0.075, o = E === Edge.Merlons ? 0 : 0.36, A = w.at(u - hw, o), B = w.at(u + hw, o);
           if (E === Edge.Merlons) {
             g.wall(A[0], A[1], B[0], B[1], y, y, y + 0.52, y + 0.52, body);
-            if (here && p.levels < 4) { const C = w.at(u + hw, -0.24), D = w.at(u - hw, -0.24); g.wall(B[0], B[1], C[0], C[1], y, y, y + 0.52, y + 0.52, body); g.wall(D[0], D[1], A[0], A[1], y, y, y + 0.52, y + 0.52, body); }
+            if (here && p.levels < 4 && !phone) { const C = w.at(u + hw, -0.24), D = w.at(u - hw, -0.24); g.wall(B[0], B[1], C[0], C[1], y, y, y + 0.52, y + 0.52, body); g.wall(D[0], D[1], A[0], A[1], y, y, y + 0.52, y + 0.52, body); }
           } else {
             const C = w.at(u + hw, 0), D = w.at(u - hw, 0), t = w.at(u, o), q = w.at(u, 0);
             g.quad([A[0], yb, A[1]], [t[0], yb - 0.14, t[1]], [q[0], yb - 0.14, q[1]], [D[0], yb, D[1]], [-nn[1] * -0.7, -0.7, nn[0] * -0.7], wood); g.quad([B[0], yb, B[1]], [t[0], yb - 0.14, t[1]], [q[0], yb - 0.14, q[1]], [C[0], yb, C[1]], [-nn[1] * 0.7, -0.7, nn[0] * 0.7], wood);
@@ -733,9 +735,10 @@ function crown(c: Ctx, p: Plan, r: P2[], y: number, main = true): void {
       break;
     }
     case Edge.Corners: {
-      brow(g, r, out(0.02), out(0.09), y - 0.22, y, trim);
+      brow(g, r, out(0.02), out(0.09), y - 0.22, y, trim, false, top);
       const q = inset(r, 0.38);
-      for (let k = 0, left = 4; k < n && left > 0; k++) { if (!seen(p, r, k) && !seen(p, r, (k + n - 1) % n)) continue; const a = edgeNormal(r, (k + n - 1) % n), b = edgeNormal(r, k); if (Math.abs(a[0] * b[0] + a[1] * b[1]) < 0.5 && inside(q[k]![0], q[k]![1], r)) { g.box(q[k]![0], y, q[k]![1], 0.8, 0.6, 0.8, Math.atan2(b[0], b[1]), trim); left--; } }
+      // (on a phone, the two at the ends of the front)
+      for (let i = 0, left = phone ? 2 : 4; i < n && left > 0; i++) { const k = (p.front + (i % 2 ? n - (i >> 1) : (i >> 1) + 1)) % n; if (phone ? i > 1 : !seen(p, r, k) && !seen(p, r, (k + n - 1) % n)) continue; const a = edgeNormal(r, (k + n - 1) % n), b = edgeNormal(r, k); if (Math.abs(a[0] * b[0] + a[1] * b[1]) < 0.5 && inside(q[k]![0], q[k]![1], r)) { g.box(q[k]![0], y, q[k]![1], 0.8, 0.6, 0.8, Math.atan2(b[0], b[1]), trim, top); left--; } }
       break;
     }
     default: if (!phone || p.kind === "villa") coping(g, r, y, trim, main ? 0.28 : 0.22);
@@ -779,11 +782,11 @@ function portal(c: Ctx, p: Plan, d: OuterDoor, wide: number, deep: number, bal: 
     for (const s of [-1, 1]) {
       const q = w.at(u + s * hw, deep - 0.28), foot = footing(c, q[0], q[1], 0.25);
       g.cyl(q[0], floor + 0.3, q[1], R, R * 0.85, top - floor - 0.62, phone ? 6 : 8, stone, false);
-      g.box(q[0], foot, q[1], R * 2.7, floor + 0.32 - foot, R * 2.7, w.yaw, stone);
-      g.box(q[0], top - 0.34, q[1], R * 2.6, 0.16, R * 2.6, w.yaw, stone, false);
+      g.box(q[0], foot, q[1], R * 2.7, floor + 0.32 - foot, R * 2.7, w.yaw, stone, !phone);
+      if (!phone) g.box(q[0], top - 0.34, q[1], R * 2.6, 0.16, R * 2.6, w.yaw, stone, false);
       c.box(q[0], foot, q[1], 0.2, 0.2, Math.min(top, floor + 3.2), w.yaw);
     }
-    if (!bal) { wallBox(g, w, u - wide / 2, u + wide / 2, 0, deep, top - 0.2, top + 0.28, stone); wallBox(g, w, u - wide / 2 - 0.1, u + wide / 2 + 0.1, 0, deep + 0.1, top + 0.28, top + 0.4, stone); overhead(c, w, u - wide / 2, u + wide / 2, deep, top - 0.2); }
+    if (!bal) { wallBox(g, w, u - wide / 2, u + wide / 2, 0, deep, top - 0.2, top + 0.28, stone); if (!phone) wallBox(g, w, u - wide / 2 - 0.1, u + wide / 2 + 0.1, 0, deep + 0.1, top + 0.28, top + 0.4, stone); overhead(c, w, u - wide / 2, u + wide / 2, deep, top - 0.2); }
   } else if (kind === Portal.Frame && deep > 0.5) {
     // a tall frame standing out round the door and what's over it
     const o = Math.min(deep, 0.9), hw = wide / 2, top = bal ? floor + Math.min(p.gh - 0.54, 3.1) : p.levels < 2 || p.levels > 3 || p.shops.length ? floor + Math.min(p.gh - 0.24, 3.4) : p.top - 0.3, m = paint(P.accent, { layer: p.b.seed % 2 ? Layer.Planks : Layer.Panels });
@@ -813,7 +816,7 @@ function portal(c: Ctx, p: Plan, d: OuterDoor, wide: number, deep: number, bal: 
     // a sheet of glass on two steel arms
     const o = Math.min(1.5, Math.max(0.6, deep)), y = floor + d.h + 0.32, steel = paint("#3b3f43"), hw = wide / 2;
     wallBox(g, w, u - hw, u + hw, 0, o, y, y + 0.05, paint("#9fbdb8", { gloss: 0.7 }));
-    for (const s of [-1, 1]) wallBox(g, w, u + s * (hw - 0.35) - 0.03, u + s * (hw - 0.35) + 0.03, 0, o - 0.05, y - 0.12, y, steel);
+    if (!phone) for (const s of [-1, 1]) wallBox(g, w, u + s * (hw - 0.35) - 0.03, u + s * (hw - 0.35) + 0.03, 0, o - 0.05, y - 0.12, y, steel);
     overhead(c, w, u - hw, u + hw, o, y - 0.12);
   } else if (kind === Portal.Hood && !bal) {
     // a little roof of tiles on brackets
@@ -1215,10 +1218,12 @@ function roofPlant(c: Ctx, p: Plan, rect: Rect, r: () => number): number {
     for (let i = 0; i < cols && put < most; i++) {
       const u = (-0.76 + (way === 2 && !shed && cols > 3 ? 1.0 : 1.52) * i / (cols - 1)) * (way === 2 ? end : 1), q = free(u, v, 2.6), big = r();
       if (!q || big < 0.18) { last = null; continue; }
-      if (shed && i % 2) { g.box(q[0], y, q[1], 1.6, 0.16, Math.min(B * (wide ? 0.42 : 0.7), wide ? 15 : 9), yaw, paint("#d9e6e6", { gloss: 0.5, glow: 0.12 })); put++; last = null; continue; }
+      // (a strip of skylight, a hand high: its top's all that's seen of it)
+      if (shed && i % 2) { g.box(q[0], y, q[1], 1.6, 0.16, Math.min(B * (wide ? 0.42 : 0.7), wide ? 15 : 9), yaw, paint("#d9e6e6", { gloss: 0.5, glow: 0.12 }), true, false); put++; last = null; continue; }
       const w = 2 + big, h = 1.1 + big * 0.5;
       g.box(q[0], y, q[1], w, h + 0.25, 1.7, yaw, unit); g.flat(fan.map(([s, t]): P2 => [q[0] + rect.ux * s * w * 0.31 - rect.uz * t * 0.58, q[1] + rect.uz * s * w * 0.31 + rect.ux * t * 0.58]), [0, 1, 2, 0, 2, 3], y + h + 0.27, dark);
-      if (last) { const L = hyp(q[0] - last[0], q[1] - last[1]); g.box((q[0] + last[0]) / 2, y + 0.45, (q[1] + last[1]) / 2, L - w, 0.42, 0.55, yaw, duct); }
+      // (the duct between two: not on a phone, nor behind the parapet of a roof five floors up)
+      if (last && !c.env.mobile && p.levels < 5) { const L = hyp(q[0] - last[0], q[1] - last[1]); g.box((q[0] + last[0]) / 2, y + 0.45, (q[1] + last[1]) / 2, L - w, 0.42, 0.55, yaw, duct); }
       put++; last = q;
     }
   }
