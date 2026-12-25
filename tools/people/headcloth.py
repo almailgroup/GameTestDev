@@ -435,6 +435,15 @@ def ghutra(w, name="ghutra"):
     W[:, names.index("neck_01")] += n
     W = cloth.smooth(W, cloth.neighbours(len(x), faces), 12, 0.6)
     W /= W.sum(1, keepdims=True)
+    if any(e != "front" for e in how["ends"]):
+        # An end thrown back lies on the tail, and each went by the bones of its own stretch of the sheet: as soon
+        # as the man stood otherwise than he was hung, the edge under came through the cloth over it (a grey patch
+        # on the shoulder blade). Below the neck what lies together goes together, whichever layer it is.
+        near = cKDTree(x).query_ball_point(x, 0.05)
+        k = step(1.58, 1.50, x[:, 1])[:, None]
+        for _ in range(6):
+            W = W * (1 - k) + np.array([W[j].mean(0) for j in near]) * k
+        W /= W.sum(1, keepdims=True)
     rest = fig.st.rest(x, W, mats)
     uv = np.stack([st[:, 0] / LONG + 0.5, 1 - st[:, 1] / (LONG / 2)], 1) * [0.985, 0.97] + [0.0075, 0.015]
     P = parts.Part(name, "m", rest, faces, [uv[q] for q in faces], W, parts.HEAD, name, pose=x)
