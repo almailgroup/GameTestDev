@@ -545,7 +545,7 @@ export function balconies(p: Plan): Balcony[] {
     if (!w.balcony) continue;
     for (let s = 1; s < fullLevels(p); s++) for (const o of openingsOf(w, s, p.sh)) {
       if (!o.balcony) continue;
-      const b = bayAt(w.L, w.n, w.spec, o.bay), hw = Math.min(b.w / 2 - 0.12, (o.u1 - o.u0) / 2 + 1.1);
+      const b = bayAt(w.L, w.n, w.spec, o.bay), hw = p.kind === "villa" && p.look.balconyAs === 4 ? b.w / 2 + 0.9 : Math.min(b.w / 2 - 0.12, (o.u1 - o.u0) / 2 + 1.1);
       out.push({ edge: k, bay: o.bay, storey: s, u0: Math.max(0.05, b.c - hw), u1: Math.min(w.L - 0.05, b.c + hw), y: floorY(p, s) - 0.02, depth });
     }
   }

@@ -14,12 +14,12 @@ import { Layer } from "./textures";
 
 /** the way in: a slab over the door; columns and an entablature; a tall frame; a porch on piers; an arch in a block of its own; a glass canopy on rods; a tiled hood on brackets; columns two storeys high */
 export const enum Portal { Slab, Columns, Frame, Piers, Arch, Glass, Hood, Giant }
-/** the roof's edge: nothing but its coping; a line; a cornice; merlons; a slab's overhang; a skirt of tiles; a raised middle; beams' ends; a low wall with rails; a frame of beams over the terrace; raised corners */
-export const enum Edge { Plain, Line, Cornice, Merlons, Eaves, Tiles, Gable, Beams, Rail, Frame, Corners }
+/** the roof's edge: nothing but its coping; a line; a cornice; merlons; a slab's overhang; a skirt of tiles; a raised middle; beams' ends; a low wall with rails; a frame of beams over the terrace; raised corners; and a shed's own: a pitched roof, a lantern along its middle, a saw's teeth */
+export const enum Edge { Plain, Line, Cornice, Merlons, Eaves, Tiles, Gable, Beams, Rail, Frame, Corners, Ridge, Lantern, Teeth }
 /** a balcony's front */
 export const enum Rail { Solid, Glass, Bars, Blocks }
 /** what stands out from the walls, added up */
-export const M = { slab: 1, fins: 2, eyebrow: 4, course: 8, pilasters: 16, hoods: 32, grid: 64, drum: 128, frame: 256, shelves: 512, tower: 1024 } as const;
+export const M = { slab: 1, fins: 2, eyebrow: 4, course: 8, pilasters: 16, hoods: 32, grid: 64, drum: 128, frame: 256, shelves: 512, tower: 1024, band: 2048 } as const;
 
 /** a style's colours: the walls, what's trimmed, what stands out, the stone below, the lot's wall */
 export interface Tone { body: string; trim: string; accent: string; shade: string; wall: string }
@@ -219,6 +219,12 @@ const SHEDS: readonly Style[] = [
   { name: "concrete frame", era: 0.1, high: "none", layer: Concrete, edge: Edge.Line, mass: M.pilasters, ways: [2, 5], tones: [t("#c4beb1", "#9a9488", "#4a4e52", "#8d877b"), t("#b3aea4", "#d5d0c5", "#5a3b26", "#7f7a70")] },
   { name: "block and render", era: 0.2, high: "none", layer: Render, edge: Edge.Corners, mass: M.pilasters, ways: [3, 6], tones: [t("#e3dccb", "#b9b19c", "#3a5a4a", "#a9a08a"), t("#dbc6a2", "#efe4cc", "#6a4a30", "#a58f68"), t("#d0d6d2", "#efefe8", "#3f5f7a", "#959e98")] },
   { name: "high parapet", era: 0.7, high: "none", layer: Panels, edge: Edge.Gable, para: 1.3, mass: M.eyebrow, ways: [5, 6], tones: [t("#d9d6cd", "#3a3d40", "#2a2c2e", "#98958c"), t("#c9b79a", "#efe5d0", "#7a4a2c", "#94835f")] },
+  { name: "pitched roof", era: 0.5, high: "none", layer: Metal, edge: Edge.Ridge, para: 0.2, ways: [0, 5], tones: [t("#d9d8d0", "#8f8d86", "#8a3f34", "#98968e"), t("#b9c4c8", "#e0e2e0", "#3f6480", "#7f898d"), t("#cfc3a6", "#8f8468", "#6f7f6a", "#93886d"), t("#e2dccb", "#a9a08a", "#5b6469", "#a29a86")] },
+  { name: "lantern roof", era: 0.25, high: "none", layer: Blocks, edge: Edge.Lantern, mass: M.pilasters, ways: [1, 5], tones: [t("#d3c4a3", "#efe6d0", "#7a8084", "#968a6e"), t("#c4c2ba", "#9c9a92", "#4f6f63", "#87857d"), t("#d8b896", "#f0e4d0", "#8a5a42", "#9c8266")] },
+  { name: "saw teeth", era: 0.15, high: "none", layer: Render, edge: Edge.Teeth, para: 0.25, ways: [2, 6], tones: [t("#e6e2d6", "#b5b0a2", "#7f8a90", "#a5a196"), t("#d0b48c", "#efe2c6", "#94725a", "#927d5f"), t("#bcc8c2", "#e6eae4", "#5f7a70", "#838d87")] },
+  { name: "banded sheeting", era: 0.8, high: "none", layer: Metal, edge: Edge.Plain, mass: M.band, ways: [0, 6], tones: [t("#e6e7e3", "#a9acac", "#2f6a8f", "#a1a3a0"), t("#dedfd8", "#8f9290", "#b5502e", "#9b9c96"), t("#aeb4b6", "#d8dad8", "#d9a53a", "#7a8082"), t("#e3ddcd", "#a39c8a", "#3f7a54", "#a09a8b")] },
+  { name: "painted blockwork", era: 0.3, high: "none", layer: Blocks, edge: Edge.Cornice, para: 0.8, ways: [3, 4], tones: [t("#b9745a", "#e8d9c0", "#5a3b2c", "#80503e"), t("#8fa6a0", "#e6eae4", "#3f5a56", "#637370"), t("#d9b56a", "#f2e8d0", "#6a5230", "#977e4a")] },
+  { name: "smooth panels", era: 0.95, high: "none", layer: Panels, edge: Edge.Line, para: 0.9, mass: M.band, ways: [5, 6], tones: [t("#e9e9e6", "#3a3d40", "#3a4650", "#a3a3a1"), t("#5f686d", "#c9cdce", "#c98a3a", "#42494c"), t("#d5cdbf", "#6b5f50", "#7a2f38", "#958f85")] },
 ];
 
 const COOPS: readonly Style[] = [

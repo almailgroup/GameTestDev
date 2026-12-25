@@ -609,18 +609,50 @@ function drawBalconies(c: Ctx, p: Plan): void {
   const g = c.g, slab = paint(p.look.trim, { layer: Layer.Render }), solid = finish(p.look.high, p.seed), home = p.kind === "villa", phone = c.env.mobile;
   const front = [0, SPEC.railGlass, SPEC.railBars, SPEC.railBlocks][p.look.balcony]!, guard = paint(front && front !== SPEC.railBlocks ? p.look.trim : p.look.high.col, { layer: p.look.high.layer, seed: p.seed });
   const glazed = home || phone ? 0 : p.seed % 3 === 0 ? 0.34 : 0.07, top = fullLevels(p) - 1;
+  const as = home || (!phone && p.look.balconyAs === 1) ? p.look.balconyAs : 0, all = balconies(p);
   let last = -1, w = onWall(p.ring, 0);
-  for (const b of balconies(p)) {
+  // (a house without one: a rail and a sill for pots at the window over its door, on some)
+  if (home && !all.length && p.look.balconyAs > 2 && fullLevels(p) > 1 && !(p.look.mass & M.grid)) {
+    const f = onWall(p.ring, p.front), d = outerDoors(p)[0], wb = p.high[p.front]!, u = d && d.edge === p.front ? bayAt(p.low[d.edge]!.L, p.low[d.edge]!.n, p.low[d.edge]!.spec, d.bay).c : f.L / 2;
+    const o = openingsOf(wb, 1, p.sh).filter(q => !q.door).sort((a, b) => Math.abs((a.u0 + a.u1) / 2 - u) - Math.abs((b.u0 + b.u1) / 2 - u))[0];
+    if (o) { const y = floorY(p, 1) + o.y0 - 0.06, P = f.at(o.u0 - 0.15, 0.3), Q = f.at(o.u1 + 0.15, 0.3); if (!phone) wallBox(g, f, o.u0 - 0.2, o.u1 + 0.2, 0, 0.34, y - 0.12, y, slab); g.panel(P[0], P[1], Q[0], Q[1], y, y + 0.72, front || SPEC.railBars, front ? guard : slab, 0.2); }
+  }
+  for (const b of all) {
     if (b.edge !== last) { w = onWall(p.ring, b.edge); last = b.edge; }
     const D = b.depth, y = b.y, h = y + 1.02, A = w.at(b.u0, 0), B = w.at(b.u0, D), C = w.at(b.u1, D), E = w.at(b.u1, 0);
     // (the parapet and the slab's edge are one face; its floor's drawn where you could see it from the street or a house across it)
     // (a phone's: no ends to them high up)
     const y0 = y - 0.2, ends = !phone || y - p.f0 < 13, side = (P: P2, Q: P2, lo: number, hi: number, spec: number, pt: Paint): void => { if (spec) g.panel(P[0], P[1], Q[0], Q[1], lo, hi, spec, pt, 0.2); else g.wall(P[0], P[1], Q[0], Q[1], lo, lo, hi, hi, pt); };
-    if (ends) { side(A, B, y0, h, front, guard); side(C, E, y0, h, front, guard); }
-    side(B, C, y0, h, front, guard);
+    const cut = as === 1 ? Math.min(0.5, D * 0.4, (b.u1 - b.u0) * 0.25) : 0;
+    if (as === 3) {
+      // (a box of turned wood out from the wall, as the old houses' upper windows had: boards to the waist, a screen over them, a roof of its own)
+      const t = Math.min(y + 2.5, p.top + p.para), wood = paint(p.look.accent, { layer: Layer.Planks }), lattice = paint(p.look.accent, { layer: Layer.Screen });
+      for (const [P, Q] of [[A, B], [B, C], [C, E]] as const) { g.wall(P[0], P[1], Q[0], Q[1], y0, y0, h, h, wood); g.wall(P[0], P[1], Q[0], Q[1], h, h, t, t, lattice); }
+      wallBox(g, w, b.u0 - 0.08, b.u1 + 0.08, 0, D + 0.08, t, t + 0.12, slab);
+    } else if (cut) {
+      // (its corners cut off)
+      const B1 = w.at(b.u0, D - cut), B2 = w.at(b.u0 + cut, D), C2 = w.at(b.u1 - cut, D), C1 = w.at(b.u1, D - cut);
+      if (ends) { side(A, B1, y0, h, front, guard); side(C1, E, y0, h, front, guard); }
+      side(B1, B2, y0, h, front, guard); side(B2, C2, y0, h, front, guard); side(C2, C1, y0, h, front, guard);
+      g.quad([A[0], y0, A[1]], [E[0], y0, E[1]], [C1[0], y0, C1[1]], [B1[0], y0, B1[1]], [0, -1, 0], slab); g.quad([B1[0], y0, B1[1]], [C1[0], y0, C1[1]], [C2[0], y0, C2[1]], [B2[0], y0, B2[1]], [0, -1, 0], slab);
+      if (y - p.f0 < (phone ? 4.5 : 8)) { g.quad([A[0], y, A[1]], [B1[0], y, B1[1]], [C1[0], y, C1[1]], [E[0], y, E[1]], [0, 1, 0], slab); g.quad([B1[0], y, B1[1]], [B2[0], y, B2[1]], [C2[0], y, C2[1]], [C1[0], y, C1[1]], [0, 1, 0], slab); }
+      if (b.storey === 1) overhead(c, w, b.u0, b.u1, D, y0);
+      continue;
+    } else {
+      if (ends) { side(A, B, y0, h, front, guard); side(C, E, y0, h, front, guard); }
+      side(B, C, y0, h, front, guard);
+    }
     g.quad([A[0], y0, A[1]], [E[0], y0, E[1]], [C[0], y0, C[1]], [B[0], y0, B[1]], [0, -1, 0], slab);
+    if (as === 2) {
+      // (a roof over it on two posts)
+      const t = Math.min(y + 2.62, p.top + p.para - 0.1);
+      wallBox(g, w, b.u0 - 0.12, b.u1 + 0.12, 0, D + 0.12, t, t + 0.16, slab);
+      // (a phone's posts: the face that's seen)
+      if (t > h + 0.5) for (const u of [b.u0 + 0.09, b.u1 - 0.09]) if (phone) { const P = w.at(u - 0.07, D - 0.04), Q = w.at(u + 0.07, D - 0.04); g.wall(P[0], P[1], Q[0], Q[1], h, h, t, t, slab); } else wallBox(g, w, u - 0.07, u + 0.07, D - 0.18, D - 0.04, h, t, slab, false);
+    }
     // (the lowest ones: over the pavement, and the door)
     if (b.storey === 1) overhead(c, w, b.u0, b.u1, D, y0);
+    if (as === 3) continue;
     if (glazed && ((p.seed + 1) * 0.6180339 + b.storey * 0.7548776 + b.bay * 0.5698402) % 1 < glazed) {
       const t = y + p.sh - 0.2;
       side(A, B, h, t, SPEC.glazed, solid); side(C, E, h, t, SPEC.glazed, solid); side(B, C, h, t, SPEC.glazed, solid);
@@ -930,8 +962,8 @@ function relief(c: Ctx, p: Plan): void {
       if (q1 - q0 < 0.5 || (q1 > du - 1.0 && q0 < du + 1.0)) continue;
       const u = q0 < 0.05 ? 0.2 : q1 > w.L - 0.05 ? w.L - 0.2 : (q0 + q1) / 2, hw = 0.2;
       const q = w.at(u, 0.06), foot = shops ? y1 : footing(c, q[0], q[1], 0.2);
+      // (nothing solid of its own: twelve centimetres, and your shoulder's stopped by the wall before that)
       post(u, hw, 0.12, foot, high - 0.38, trim);
-      if (!shops) c.box(q[0], foot, q[1], hw, 0.06, p.f0 + 3, w.yaw);
       if (!shops && full < 4) post(u, hw + 0.06, 0.18, high - 0.6, high - 0.38, trim);
     }
   }
@@ -1202,7 +1234,7 @@ function flats(c: Ctx, p: Plan): void {
  */
 function roofPlant(c: Ctx, p: Plan, rect: Rect, r: () => number): number {
   const g = c.g, A = rect.a, B = rect.b, yaw = rectYaw(rect), y = p.top - ROOF_DROP, shed = p.kind === "warehouse" || p.kind === "workshop" || p.kind === "hangar";
-  const off = [...(p.tower ? [p.tower] : []), ...(p.ann ? [p.ann.ring] : [])], free = (u: number, v: number, m: number): P2 | null => {
+  const lantern = shed && p.look.edge === Edge.Lantern, off = [...(p.tower ? [p.tower] : []), ...(p.ann ? [p.ann.ring] : [])], free = (u: number, v: number, m: number): P2 | null => {
     const q = rectAt(rect, u, v);
     return inside(q[0], q[1], p.ring) && distToRing(q[0], q[1], p.ring) > m && !off.some(o => inside(q[0], q[1], o) || distToRing(q[0], q[1], o) < m) ? q : null;
   };
@@ -1219,7 +1251,7 @@ function roofPlant(c: Ctx, p: Plan, rect: Rect, r: () => number): number {
       const u = (-0.76 + (way === 2 && !shed && cols > 3 ? 1.0 : 1.52) * i / (cols - 1)) * (way === 2 ? end : 1), q = free(u, v, 2.6), big = r();
       if (!q || big < 0.18) { last = null; continue; }
       // (a strip of skylight, a hand high: its top's all that's seen of it)
-      if (shed && i % 2) { g.box(q[0], y, q[1], 1.6, 0.16, Math.min(B * (wide ? 0.42 : 0.7), wide ? 15 : 9), yaw, paint("#d9e6e6", { gloss: 0.5, glow: 0.12 }), true, false); put++; last = null; continue; }
+      if (shed && (i % 2 || lantern)) { if (lantern) continue; g.box(q[0], y, q[1], 1.6, 0.16, Math.min(B * (wide ? 0.42 : 0.7), wide ? 15 : 9), yaw, paint("#d9e6e6", { gloss: 0.5, glow: 0.12 }), true, false); put++; last = null; continue; }
       const w = 2 + big, h = 1.1 + big * 0.5;
       g.box(q[0], y, q[1], w, h + 0.25, 1.7, yaw, unit); g.flat(fan.map(([s, t]): P2 => [q[0] + rect.ux * s * w * 0.31 - rect.uz * t * 0.58, q[1] + rect.uz * s * w * 0.31 + rect.ux * t * 0.58]), [0, 1, 2, 0, 2, 3], y + h + 0.27, dark);
       // (the duct between two: not on a phone, nor behind the parapet of a roof five floors up)
@@ -1235,11 +1267,53 @@ function roofPlant(c: Ctx, p: Plan, rect: Rect, r: () => number): number {
   return put;
 }
 
+/** does a shed's outline fill its rectangle, so that one roof goes over it all? */
+const square = (p: Plan, q: Rect): boolean => { let a = 0; p.ring.forEach(([x, z], k) => { const [u, v] = p.ring[(k + 1) % p.ring.length]!; a += x * v - u * z; }); return Math.abs(a) / 2 > q.a * q.b * 4 * 0.94 && q.b > 3; };
+/** a shed's roof that isn't flat: pitched from side to side; with a lantern along its middle; in teeth, their glass one way. True: it's the whole of its roof */
+function shedRoof(c: Ctx, p: Plan, q: Rect): boolean {
+  const E = p.look.edge, g = c.g;
+  if ((E !== Edge.Ridge && E !== Edge.Lantern && E !== Edge.Teeth) || !square(p, q)) return false;
+  // (further off, only the pitched ones: the others hardly change how a shed stands against the sky)
+  if (c.lod !== 0 && E !== Edge.Ridge) return false;
+  const y = p.top + p.para, sheet = paint(p.look.accent, { layer: Layer.Metal }), body = finish(p.look.high, p.seed), glass = paint("#c9d8da", { gloss: 0.5, glow: 0.1 }), at = (s: number, t: number, h: number): [number, number, number] => { const [x, z] = rectAt(q, s, t); return [x, h, z]; };
+  // (which way the long side's right hand is, and the far end's: the rectangle's axes)
+  const n: P2 = [-q.uz, q.ux], f: P2 = [q.ux, q.uz];
+  if (E === Edge.Ridge) {
+    const h = Math.min(q.b * 0.26, 2.8), l = 1 / Math.hypot(1, h / q.b), o = 0.02;
+    for (const s of [-1, 1] as const) {
+      g.quad(at(-s, s, y - o), at(s, s, y - o), at(s, 0, y + h), at(-s, 0, y + h), [n[0] * s * h / q.b * l, l, n[1] * s * h / q.b * l], sheet);
+      g.quad(at(s, s, y - o), at(s, -s, y - o), at(s, 0, y + h), at(s, 0, y + h), [f[0] * s, 0, f[1] * s], body);
+    }
+    return true;
+  }
+  if (E === Edge.Teeth) {
+    const k = Math.max(2, Math.min(6, Math.round(q.a * 2 / 7))), h = Math.min(2, q.a * 2 / k * 0.32), w = 2 / k, L = q.a * w, l = 1 / Math.hypot(1, h / L);
+    for (let i = 0; i < k; i++) {
+      const s0 = -1 + i * w, s1 = s0 + w;
+      g.quad(at(s0, 1, y), at(s1, 1, y + h), at(s1, -1, y + h), at(s0, -1, y), [-f[0] * h / L * l, l, -f[1] * h / L * l], sheet);
+      g.quad(at(s1, 1, y), at(s1, -1, y), at(s1, -1, y + h), at(s1, 1, y + h), [f[0], 0, f[1]], glass);
+      for (const t of [-1, 1] as const) g.quad(at(s0, t, y), at(s1, t, y), at(s1, t, y + h), at(s1, t, y + h), [n[0] * t, 0, n[1] * t], body);
+    }
+    return true;
+  }
+  const hw = Math.min(1.8, q.b * 0.3), yaw = rectYaw(q), L = q.a * 1.5;
+  g.box(q.x, p.top - ROOF_DROP, q.z, L, p.para + 1.35, hw * 2, yaw, glass, false); g.box(q.x, y + 1.3, q.z, L + 0.7, 0.16, hw * 2 + 0.8, yaw, sheet);
+  return false;
+}
+/** what an industrial lot's wall is built of, by its building's own number: its height, its finish, its pattern, its colour (null: the lot's), rails along the top of it */
+const LOTS: readonly { h: number; layer: Layer; way: number; col: string | null; rails?: boolean }[] = [
+  { h: 2.4, layer: Layer.Render, way: 4, col: null }, { h: 2.0, layer: Layer.Blocks, way: 0, col: "#b9b4a8" }, { h: 2.6, layer: Layer.Metal, way: 0, col: "#a9b6bd" }, { h: 2.3, layer: Layer.Concrete, way: 1, col: "#b8b3a8" },
+  { h: 2.2, layer: Layer.Render, way: 2, col: "#e0ddd2" }, { h: 2.1, layer: Layer.Blocks, way: 1, col: "#cdb890", rails: true }, { h: 2.6, layer: Layer.Metal, way: 0, col: "#8fa39a" }, { h: 2.4, layer: Layer.Split, way: 0, col: "#c4b08e" },
+  { h: 2.3, layer: Layer.Render, way: 3, col: "#c9a47e" }, { h: 2.2, layer: Layer.Concrete, way: 2, col: "#a5a39c", rails: true }, { h: 2.5, layer: Layer.Metal, way: 0, col: "#d0c6ac" },
+];
+
 /** offices, towers, public buildings, schools, malls, the co-op, the corner baqala, sheds: their walls, and what's on them */
 function block(c: Ctx, p: Plan): void {
   const r = rng(p.b.seed * 3266489917 + 11), g = c.g, lod = c.lod, b = p.b, h = p.top - p.f0, kind = p.kind;
   const low = kind === "coop" || kind === "baqala" || kind === "warehouse" || kind === "workshop" || kind === "hangar" || kind === "shed";
+  const yard = LOTS[p.nth % LOTS.length]!;
   const walls = (): WallLook | null => !p.lot || !(b.flags & 32 || kind === "coop") ? null
+    : low && kind !== "coop" && kind !== "baqala" ? { h: yard.h, col: yard.col ?? p.look.wall, layer: yard.layer, trim: p.look.trim, gate: p.look.gate, pillars: false, way: yard.way, rails: yard.rails }
     : kind === "coop" ? { h: 0.9, col: p.look.wall, layer: Layer.Render, trim: p.look.trim, gate: null, pillars: false } : { h: low ? 2.4 : 2.2, col: p.look.wall, layer: Layer.Render, trim: p.look.trim, gate: p.look.gate, pillars: false };
   // (the skyline has neither its shops nor its walls, but their lamps are lit)
   if (lod === 2) { if (p.shops.length) shopFronts(c, p, false); const w = walls(); if (w) lotWalls(c, p, w, false); }
@@ -1263,8 +1337,14 @@ function block(c: Ctx, p: Plan): void {
   }
   const w = walls();
   if (w) lotWalls(c, p, w);
+  const roofed = shedRoof(c, p, rect);
   if (lod !== 0) return;
-  crown(c, p, p.ring, p.top + p.para);
+  if (!roofed) crown(c, p, p.ring, p.top + p.para);
+  if (p.look.mass & M.band) {
+    // (a deep band of colour along the top of its sheeting, clear of the signs over a workshop's doors)
+    const y1 = p.top + p.para - 0.02, y0 = kind === "workshop" ? p.top - 0.1 : Math.max(p.f0 + 4.2, p.top - 1), o = inset(p.ring, -0.03), m = paint(p.look.accent, { layer: Layer.Metal });
+    for (let k = 0, n = o.length; k < n; k++) if (p.clear[k]) { const a = o[k]!, e = o[(k + 1) % n]!; g.wall(a[0], a[1], e[0], e[1], y0, y0, y1, y1, m); }
+  }
   if (kind !== "coop") relief(c, p);
   if (p.look.plinth && !c.env.mobile) plinth(g, p, p.look.plinth, paint(p.look.shade, { layer: Layer.Split }));
   entrances(c, p, kind !== "warehouse" && kind !== "workshop" && kind !== "hangar");
@@ -1276,6 +1356,7 @@ function block(c: Ctx, p: Plan): void {
   }
   if (kind === "coop" || kind === "baqala") c.spots.sounds.push({ kind: "chatter", x: cx + c.ox, y: p.f0 + 1.5, z: cz + c.oz });
   if (kind === "baqala") { const q = rectAt(rect, 0.4, 0.3); c.put("ac", q[0], p.top, q[1], rectYaw(rect), 1); }
+  if (roofed) return;
   if (kind === "warehouse") for (let k = 0; k < 2; k++) { const q = rectAt(rect, r() * 1.4 - 0.7, r() * 1.4 - 0.7); if (inside(q[0], q[1], p.ring)) c.put("ac", q[0], p.top, q[1], rectYaw(rect), 1.6); }
   if (h >= 11 && !low && rect.a > 5 && rect.b > 4) {
     const q = rectAt(rect, 0.3, 0.1);

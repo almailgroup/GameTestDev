@@ -551,7 +551,11 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
         const show = [() => f.wall(I.console_(P), q => facing(q) * 3 + bare(q)), () => f.wall(who === "heritage" ? X.chest(P) : I.cabinet(P, 1.3), q => facing(q) * 3 + bare(q)), () => f.wall(home.plants ? X.plantStand(P) : I.console_(P), q => facing(q) * 3 + bare(q)), () => f.wall(I.bench(P, 1.5), q => facing(q) * 3 + bare(q)),
           () => f.wall(X.tallMirror(P), q => facing(q) * 3 + bare(q)), () => f.wall(home.books ? I.bookcase(P, 1.2, 1.6) : I.cabinet(P, 1.1, 1.2), q => facing(q) * 3 + bare(q)), () => f.wall(X.records(P), q => facing(q) * 3 + bare(q)), () => f.wall(I.sideTable(P), q => facing(q) * 3 + bare(q))][home.seed % 8]!;
         show(); f.wall(I.shoeRack(P), q => -away(q)); f.corner(home.seed % 2 ? X.broad(home.seed, 1.5) : I.plant(r, 1.3)); if (A > 16) { f.wall(I.bench(P, 1.3), q => bare(q) + r2()); f.corner(X.broad(home.seed + 1, 1.3)); } if (who === "family" && home.seed % 3) f.wall(home.seed % 3 === 1 ? X.toys(home.seed) : X.playTable(home.seed), q => away(q));
-        hang(4); out.border = short > 2.2 && stony(home.floor) ? { m: home.band, in: 0.3 } : undefined; f.sconces(2); if (home.panelled) out.dado = panels(home); else { const q = f.best(e => bare(e) + facing(e)); if (q) out.accent = { f: q, m: home.accent }; } if (short > 1.9 && long > 3.4) f.rug(f.mid[0], f.mid[1], Math.min(long - 1.6, 3.6), Math.min(1.3, short - 1), longYaw, home.rugs, home.round);
+        hang(4); out.border = short > 2.2 && stony(home.floor) ? { m: home.band, in: 0.3 } : undefined; f.sconces(2); if (home.panelled) out.dado = panels(home);
+        else if (home.dress === 2) out.dado = { m: home.accent, h: 1.15 };
+        else { const q = f.best(e => bare(e) + facing(e) * (home.dress === 1 ? -2 : 1)); if (home.dress === 3) out.wall = home.paper; if (q) out.accent = { f: q, m: home.dress === 4 ? home.paper : home.accent }; }
+        // (a runner down it, a square one before the stairs, a round one, or the bare floor)
+        if (short > 1.9 && long > 3.4 && home.seed % 5) { const run = home.seed % 5 < 3; f.rug(f.mid[0], f.mid[1], run ? Math.min(long - 1.6, 3.6) : Math.min(short - 0.9, 2), run ? Math.min(1.3, short - 1) : Math.min(short - 0.9, 2), longYaw, home.seed % 5 === 2 ? home.rug : home.rugs, home.round || home.seed % 5 === 4); }
         f.light(home.lamp, 3.6, 1.2, dark); overhead(F, home.best);
         break;
       }

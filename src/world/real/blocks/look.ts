@@ -36,6 +36,8 @@ export interface Look {
   /** what stands out from the walls (styles.ts M) */
   mass: number;
   balcony: Rail;
+  /** the balconies' shape: 0 square; 1 its corners cut; a house's: 2 roofed, 3 a box of wooden screens, 4 wide */
+  balconyAs: number;
   gate: string;
 }
 
@@ -61,8 +63,8 @@ export function lookOf(b: RealBuilding, cast: Cast, r: ReturnType<typeof Rng>): 
     style: s.name, low, high: body, trim: t.trim, accent: t.accent, shade: t.shade,
     wall: shed ? pick(r, ["#c9c0ad", "#b8b4aa", "#d2c4a4", "#a9a59b"]) : house ? t.wall : darker(t.wall, 0.94), wallLayer: s.yard?.layer ?? Layer.Render, yard: s.yard?.way ?? b.seed % 5, rails: !!s.yard?.rails,
     paving: pick(r, PAVING), roof: shed && s.layer === Layer.Metal ? pick(r, ["#b7bcbf", "#a9b0b2", "#c9c3b5"]) : pick(r, ROOFS),
-    edge: s.edge, plinth: s.plinth ?? 0, portal: s.portal ?? Portal.Slab, mass: s.mass ?? 0, balcony: s.rail ?? Rail.Solid,
-    gate: shed ? pick(r, ["#2f5d8a", "#4a4e52", "#6a4a30", "#2f6a4a", "#8a2f28"]) : pick(r, GATES),
+    edge: s.edge, plinth: s.plinth ?? 0, portal: s.portal ?? Portal.Slab, mass: s.mass ?? 0, balcony: s.rail ?? Rail.Solid, balconyAs: house ? cast.nth % 5 : cast.nth % 4 === 1 ? 1 : 0,
+    gate: shed ? pick(r, ["#2f5d8a", "#4a4e52", "#6a4a30", "#2f6a4a", "#8a2f28", "#8f9aa0", "#c9a24a", "#d8d5ca", "#3f7f8a", "#5a3f5c"]) : pick(r, GATES),
   };
 }
 export { Edge, M, Portal, Rail };

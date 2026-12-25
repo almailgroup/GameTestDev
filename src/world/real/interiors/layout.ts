@@ -440,6 +440,11 @@ function house(f: Floor, all: Room, r: () => number): Room {
   roomy(f);
   if (s === 0) needs(f);
   varied(f);
+  // (one house in three has no wall between its hall and the room where the family sits or eats, if that's beside it: you come in on both)
+  if (s === 0 && (p.nth + (p.b.seed >>> 6)) % 3 === 1) {
+    const by = f.shared().filter(e => (e.a === hall.id || e.b === hall.id) && e.len > 2.4).map(e => ({ q: f.rooms[e.a === hall.id ? e.b : e.a]!, len: e.len })).filter(e => ["living", "dining", "family"].includes(e.q.kind)).sort((a, b) => b.len - a.len)[0];
+    if (by) f.join(hall, by.q);
+  }
   return hall;
 }
 

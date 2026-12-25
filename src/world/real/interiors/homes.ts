@@ -34,6 +34,8 @@ export interface Home {
   settings: readonly Setting[];
   /** its carpets: what they're of */
   rug: Mat; rugs: Mat; round: boolean;
+  /** how its hall's walls are done: one that stands out, across from the door or beside it (0, 1); painted to the waist in that colour; papered round; plain, the paper on one (4) */
+  dress: number;
   /** panels on its walls; how many plants, toys, books there are about (0 … 3) */
   panelled: boolean; plants: number; toys: number; books: number;
   /** what hangs on its walls (furnish.ts) */
@@ -143,7 +145,8 @@ const FLATS: readonly Who[] = ["family", "labourers", "modern", "oldflat", "bach
 /** what one home's walls may borrow from another kind's */
 const POOL: readonly Hang[] = ["picture", "gallery", "abstract", "mirror", "shelf", "plates", "sun", "stripes", "star"];
 
-export function homeOf(seed: number, who: Who = "plain"): Home {
+/** `turn`: 0, 1 …: two of a kind that stand near one another have others (their walls that stand out are other colours) */
+export function homeOf(seed: number, who: Who = "plain", turn = 0): Home {
   const r = rng(seed * 48271 + 11), t = TASTES[who], one = <Q>(l: readonly Q[]): Q => l[Math.floor(r() * l.length) % l.length]!;
   const wood = one(t.wood), stoneC = one(t.stone), sofa = one(t.sofa), cloth = one(t.cloth), wall = one(t.wall);
   const pal: Palette = {
@@ -151,20 +154,21 @@ export function homeOf(seed: number, who: Who = "plain"): Home {
     show: seed % SHOWS, curtain: mat(one(t.curtain), T.Curtain), rug: null, silk: mat(one(t.silk), T.Weave, 0.3, 0, Pat.Damask), rolled: sofa === 0 || sofa === 3, trim: t.trim,
     sofa, coffee: one(t.coffee), tv: one(t.tv), bed: one(t.bed), robe: one(t.robe), seat: one(t.seat), kit: one(t.kit), face: one(t.face), splash: one(t.splash), vanity: one(t.vanity),
   };
-  // (two homes of a kind aren't one home: one more thing on its walls from somebody else's, its seats set another way first, its feature wall a shade of its own)
-  const more = POOL[(seed >>> 3) % POOL.length]!, h0 = seed % t.hang.length, turned = [...t.hang.slice(h0), ...t.hang.slice(0, h0)], hang = who === "labourers" || who === "plain" || turned.includes(more) ? turned : [...turned.slice(0, 1), more, ...turned.slice(1)];
+  // (two homes of a kind aren't one home: three of what its kind hangs up, its own first, two things from somebody else's; its seats set another way first, its feature wall a shade of its own)
+  const own = t.hang.map((_, k) => t.hang[(seed + k) % t.hang.length]!), n0 = who === "labourers" ? own.length : Math.min(3, own.length), hang = own.slice(0, n0);
+  if (who !== "labourers") for (let k = 0, at = seed >>> 3; k < POOL.length && hang.length < n0 + 2; k++) { const q = POOL[(at + k * 4) % POOL.length]!; if (!hang.includes(q)) hang.splice(1 + (hang.length - n0) * 2, 0, q); }
   const s0 = (seed >>> 5) % t.settings.length, settings = [...t.settings.slice(s0), ...t.settings.slice(0, s0)];
   const shade = (m: Mat): Mat => { const q = (n: number): number => 0.9 + ((seed >>> n) % 9) * 0.025; return { ...m, c: [Math.min(1, m.c[0]! * q(1)), Math.min(1, m.c[1]! * q(4)), Math.min(1, m.c[2]! * q(7))] as typeof m.c }; };
   return {
-    seed, who, pal, wall: wash(wall), wall2: wash(one(t.wall)), paper: one(t.paper), accent: shade(one(t.accent)), floor: one(t.floor), soft: one(t.soft), hard: one(t.hard), band: mat(one(["#5a3a2a", "#3c3a38", "#8a6a45", "#54604f"]), T.Marble, 0.7),
+    seed, who, pal, wall: wash(wall), wall2: wash(one(t.wall)), paper: one(t.paper), accent: shade(t.accent[(one([0, 2, 4]) + turn) % t.accent.length]!), floor: one(t.floor), soft: one(t.soft), hard: one(t.hard), band: mat(one(["#5a3a2a", "#3c3a38", "#8a6a45", "#54604f"]), T.Marble, 0.7),
     tile: one(t.tile), tiled: one(t.tiled), wet: one(t.wet), ceil: mat(t.ceil ?? "#f3f1ea", T.Stucco), best: one(t.best), rest: one(t.rest), lamp: one(t.lamp), lamp2: one(t.lamp2), settings,
-    rug: one(t.rug), rugs: one(t.rugs), round: r() < (t.round ?? 0), panelled: r() < (t.panelled ?? 0), plants: t.plants, toys: t.toys ?? 0, books: t.books, hang,
+    rug: one(t.rug), rugs: one(t.rugs), round: r() < (t.round ?? 0), dress: (seed >>> 2) % 5, panelled: r() < (t.panelled ?? 0), plants: t.plants, toys: t.toys ?? 0, books: t.books, hang,
   };
 }
 
 /** the home behind a door: a house's is the same on every floor; each flat's its own, no two in a block alike till the list runs out, nor two houses side by side */
 export function homeFor(p: Plan, unit: number, s: number): Home {
   if (p.kind === "apartment" && unit > 0 && unit < 10) { const k = Math.max(0, s) * 2 + unit; return homeOf(p.b.seed + k * 7717 + p.nth * 131, FLATS[(p.nth * 5 + k * 3) % FLATS.length]!); }
-  if (p.kind === "villa" || p.kind === "farm" || p.kind === "diwaniya") return homeOf(p.b.seed + unit * 7717, HOUSES[(p.nth + (p.kind === "diwaniya" ? 4 : 0)) % HOUSES.length]!);
+  if (p.kind === "villa" || p.kind === "farm" || p.kind === "diwaniya") return homeOf(p.b.seed + unit * 7717, HOUSES[(p.nth + (p.kind === "diwaniya" ? 4 : 0)) % HOUSES.length]!, Math.floor(p.nth / HOUSES.length));
   return homeOf(p.b.seed + unit * 7717 + p.nth * 131, "plain");
 }
