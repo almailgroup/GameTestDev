@@ -88,8 +88,9 @@ class Wardrobe:
         for q in base.group_faces("body"):
             uv = base.vt[[c[1] for c in q]] * [1, -1] + [0, 1]
             lo, hi = uv.min(0), uv.max(0)
-            if (hi[0] < 0.16 and lo[1] > 0.35 and hi[1] < 0.47) or (lo[0] > 0.75 and lo[1] > 0.855):
-                continue  # inside the eye sockets and the mouth
+            # (inside the eye sockets and the mouth; not the pad of the left middle finger, which lies beside the mouth's)
+            if ((hi[0] < 0.16 and lo[1] > 0.35 and hi[1] < 0.47) or (lo[0] > 0.75 and lo[1] > 0.855)) and fig.hand[[c[0] for c in q]].max() < 0.01:
+                continue
             # (the left arm's piece reaches in beside it)
             f = lo[0] > 0.634 and hi[1] < 0.862 and fig.neck[[c[0] for c in q]].mean() > 0.3
             keep.append([c[0] for c in q])
@@ -146,13 +147,16 @@ class Wardrobe:
         P.uv = np.clip(P.uv, 0.001, 0.999)
         tr_ = region[whole].max(1)
         tr_[lids[whole].all(1) & (tr_ == 0)] = 4
+        # (near, the fingers' ends and the thumb are thinned on their own: round where they're seen edge on, and held up close)
+        tips = o.w[P.src][:, [i for i, n in enumerate(fig.skel.names) if n.startswith(("thumb", "index", "middle", "ring", "pinky")) and "_03_" in n]].sum(1)
+        tr[(tr == 1) & (tips[P.tris].min(1) > 0.5)] = 5
         lods = [[], [], []]
-        goal = {0: (3400, 1100, 175), 1: (2700, 500, 50), 2: (1100, 200, 44), 3: (1300, 450, 215), 4: (1200, 210, 16)}
-        for r in range(5):
+        goal = {0: (3400, 1100, 175), 1: (2350, 500, 50), 2: (1100, 200, 44), 3: (1300, 450, 215), 4: (1200, 210, 16), 5: (1250, 0, 0)}
+        for r in range(6):
             t = P.tris[tr == r]
             others = np.unique(P.place[P.tris[tr != r]])
             lock = np.isin(P.place, others)
-            for k in range(3):
+            for k in range(3 if r < 5 else 1):
                 if k < 2:
                     idx = whole[tr_ == r] if k else t
                     lock = np.isin(P.place, np.unique(P.place[whole[tr_ != r]])) if k else lock
