@@ -18,7 +18,7 @@ const DARK: Record<Mood, readonly [far: string, near: string, sea: string, sand:
 
 const poly = (g: G, c: string, ...p: number[]): void => { g.fillStyle = c; g.beginPath(); g.moveTo(p[0]!, p[1]!); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i]!, p[i + 1]!); g.fill(); };
 const disc = (g: G, c: string, x: number, y: number, r: number): void => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
-function dune(g: G, c: string, y: number, high: number, at: number): void { g.fillStyle = c; g.beginPath(); g.moveTo(0, H); g.lineTo(0, y); for (let x = 0; x <= W; x += 6) g.lineTo(x, y - high * (0.5 + 0.5 * Math.sin(x / 46 + at)) * (0.6 + 0.4 * Math.sin(x / 19 + at * 3))); g.lineTo(W, H); g.fill(); }
+function dune(g: G, c: string, y: number, high: number, at: number): void { g.fillStyle = c; g.beginPath(); g.moveTo(0, H); g.lineTo(0, y); for (let x = 0; x < W + 6; x += 6) g.lineTo(x, y - high * (0.5 + 0.5 * Math.sin(x / 46 + at)) * (0.6 + 0.4 * Math.sin(x / 19 + at * 3))); g.lineTo(W, H); g.fill(); }
 function palm(g: G, c: string, x: number, y: number, h: number): void {
   g.strokeStyle = c; g.lineWidth = h * 0.05; g.lineCap = "round";
   g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + h * 0.06, y - h * 0.5, x + h * 0.02, y - h); g.stroke();

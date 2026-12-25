@@ -1,7 +1,7 @@
 import { Messages } from "../../../../game/services/messages";
 import type { Text } from "../../../../game/services/text";
-import { badge, both, button, cell, col, empty, face, gap, group, note, scroll, spot, talk, type App, type Node, type PageDef, type Say, type Words } from "../../kit/index";
-import { did, farText, givenOnce, goThere, when, serviceApp, type Services } from "../shared/going";
+import { badge, both, button, col, empty, face, group, note, scroll, spot, talk, type App, type Node, type PageDef, type Say, type Words } from "../../kit/index";
+import { did, farText, givenOnce, goThere, line2, when, serviceApp, type Services } from "../shared/going";
 
 type Chat = ReturnType<Services["messages"]["chats"]>[number];
 
@@ -33,7 +33,7 @@ export default serviceApp((app: App, s: Services) => {
       }
       return col({ grow: 1 },
         scroll({ grow: 1, key: "chat", end: true, pad: [0, 4] }, said.length ? talk(said) : empty("chat", both("Nothing said yet", "لا كلام بعد")), c.typing && note(both("Writing…", "يكتب…"), { pad: [6, 6] })),
-        c.replies.length > 0 && col({ gap: 8, pad: [0, 10, 0, 0] }, ...c.replies.slice(0, 3).map((r, i) => button(r, () => { did(page, m.reply(id, i)); page.refresh(); }, { kind: i ? "soft" : "main", first: i === 0, key: `say-${i}-${r.en.length}`, size: "body", h: 50 }))));
+        c.replies.length > 0 && col({ gap: 8, pad: [10, 0, 0, 0] }, ...c.replies.slice(0, 3).map((r, i) => button(r, () => { did(page, m.reply(id, i)); page.refresh(); }, { kind: i ? "soft" : "main", first: i === 0, key: `say-${i}-${r.en.length}`, size: "body", h: 50 }))));
     },
   });
 
@@ -43,10 +43,8 @@ export default serviceApp((app: App, s: Services) => {
     build: page => {
       const l = m.chats();
       if (!l.length) return empty("chat", both("No messages yet. Somebody will write to you soon", "لا رسائل بعد. سيكتبون لك قريباً"));
-      return group(...l.map(c => cell(c.name, {
-        key: `chat-${c.id}`, h: 78, lead: picture(c, 48), note: lastOf(c), on: () => page.push(chat(c.id)),
-        end: col({ align: "end", gap: 5 }, note(when(c.lines.at(-1)!.at, s.clock.now), { size: 16, lines: 1 }), c.unread > 0 ? badge(c.unread) : gap(22)),
-      })));
+      // (who and when; under them what they said, and how many are unread)
+      return group(...l.map(c => line2(picture(c, 48), c.name, note(when(c.lines.at(-1)!.at, s.clock.now), { size: 15, lines: 1 }), lastOf(c), c.unread > 0 && badge(c.unread), { key: `chat-${c.id}`, on: () => page.push(chat(c.id)) })));
     },
   };
 });

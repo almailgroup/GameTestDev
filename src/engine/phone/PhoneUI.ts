@@ -323,6 +323,7 @@ export class PhoneUI implements Shell {
     r.seen = ++this.count;
     this.trim();
     this.counts.delete(id);
+    if (this.banner?.app === id) this.bannerUp.to = 0;
     // (what it had told is seen now)
     if (this.notes.some(n => n.app === id)) { for (let i = this.notes.length - 1; i >= 0; i--) if (this.notes[i]!.app === id) this.notes.splice(i, 1); this.lock.refresh(); this.shade.refresh(); }
     this.home.refresh();

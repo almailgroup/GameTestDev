@@ -4,7 +4,7 @@ import { distanceText, type Text } from "../../../../game/services/text";
 import { WEEKDAYS } from "../../../../game/services/weather";
 import { withServices } from "./ready";
 import { wont } from "./say";
-import { both, button, clock, col, gap, icon, note, row, text, type App, type AppCode, type Node, type Page, type PageDef, type Words } from "../../kit/index";
+import { both, button, clock, col, gap, icon, note, row, text, type App, type AppCode, type Look, type Node, type Page, type PageDef, type Words } from "../../kit/index";
 
 /**
  * What the apps that show the services (game/services) have in common: what's said when something
@@ -55,6 +55,9 @@ export function when(at: number, now: number): Words {
 /** the same, with its hour whatever the day */
 export function dayAnd(at: number, now: number): Words { const h = clock((at % DAY) / 60), d = when(at, now); return typeof d === "string" ? d : both(`${d.en} ${h}`, `${d.ar} ${h}`); }
 
+/** A line of a list with room for all of it: what and something small beside it; under them, along the whole line, a quieter one. */
+export const line2 = (lead: Node, w: Words, end: Node | null, under: Words, last: Node | false, look: Look): Node => row({ name: w, h: 78, pad: [14, 10], gap: 12, feel: "shade", ...look }, lead,
+  col({ grow: 1, gap: 2 }, row({ gap: 8 }, text(w, { weight: 650, lines: 1, grow: 1 }), end), row({ gap: 8 }, note(under, { lines: 1, grow: 1 }), last)));
 /** a small line of a label and what it is */
 export const fact = (label: Words, value: Words): Node => row({ spread: "between", gap: 14, pad: [0, 5] }, note(label), text(value, { weight: 650, lines: 2, side: "end", grow: 1 }));
 /** a heading over part of a page */

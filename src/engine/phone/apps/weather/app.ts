@@ -18,15 +18,15 @@ export default serviceApp((_app: App, s: Services) => {
     shown: page => { was = key(); looking(page, 1, () => { const k = key(); if (k !== was) { was = k; page.refresh(); } }); },
     build: page => {
       const n = w.now, h = s.clock.hour, days = w.days(5), bad = w.warning;
-      return col({ gap: 10 },
+      return col({ gap: 8 },
         col({ align: "center", gap: 0 },
           note(s.places.nameOf(s.world.you()), { lines: 1, side: "center" }),
-          row({ gap: 12 }, sky(n.sky, h, 60), text(`${n.temp}°`, { size: 72, weight: 650 })),
+          row({ gap: 12 }, sky(n.sky, h, 56), text(`${n.temp}°`, { size: 64, weight: 650 })),
           text(skyName(n.sky, h), { size: 20, weight: 650, side: "center", lines: 1 }),
           note(both(`Wind ${n.wind} km/h`, `الرياح ${n.wind} كم/س`), { lines: 1 })),
         bad && row({ gap: 12, r: 20, pad: [14, 12], bg: "warn" }, icon("bell", "page", 28), col({ grow: 1, gap: 1 }, text(bad.title, { weight: 700, ink: "page" }), text(bad.text, { size: "note", ink: "page" }))),
         card({ pad: [6, 11] }, row({}, ...w.hours(5, 2).map(x => { const at = Math.floor(x.at / 60) % 24; return col({ grow: 1, align: "center", gap: 5 }, text(hourOf(at), { size: 16, ink: "soft", lines: 1 }), sky(x.sky, at, 28), text(`${x.temp}°`, { weight: 700, lines: 1 })); }))),
-        card({ pad: [16, 6], gap: 0 }, ...days.map(d => row({ h: 37, gap: 10 }, text(d.name, { weight: 600, grow: 1, lines: 1 }), sky(d.sky, 12, 26), row({ w: 92, spread: "end", gap: 10 }, text(`${d.low}°`, { ink: "soft" }), text(`${d.high}°`, { weight: 700 }))))),
+        card({ pad: [15, 5], gap: 0 }, ...days.map(d => row({ h: 35, gap: 8 }, text(d.name, { weight: 600, grow: 1, lines: 1 }), sky(d.sky, 12, 26), row({ w: 80, spread: "end", gap: 10 }, text(`${d.low}°`, { ink: "soft" }), text(`${d.high}°`, { weight: 700 }))))),
         group(toggle(both("Changing weather", "طقس متغيّر"), w.auto, on => { w.auto = on; page.refresh(); }, { key: "auto" })));
     },
   };

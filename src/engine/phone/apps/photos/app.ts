@@ -26,17 +26,18 @@ export default serviceApp((app: App, s: Services) => {
         return col({ gap: 12 },
           picture(image(x), { h: x.mine && x.thumb ? 300 : 200, r: 20 }),
           row({ gap: 10, pad: [4, 0] }, col({ grow: 1, gap: 1 }, text(x.mine ? x.place : x.caption, { weight: 650 }), note(x.mine ? when(x.at, s.clock.now) : x.place, { lines: 2 })), x.mine ? likes(x) : null),
+          !x.mine && group(cell(x.liked ? both("You like it", "أعجبتك") : both("Like", "أعجبني"), { lead: icon("heart", x.liked ? "bad" : "ink"), end: String(x.likes), key: "like", first: true, on: () => { p.like(id); page.refresh(); } })),
           x.comments.length > 0 && card({ gap: 12, pad: 14 }, ...x.comments.map(c => row({ gap: 10, align: "start" }, face(c.name, 36), col({ grow: 1, gap: 0 }, text(c.name, { size: 16, weight: 650, ink: "soft" }), text(c.text, { size: "note" }))))),
           x.mine && !x.comments.length && note(both("Nobody's said anything yet", "لا تعليقات بعد"), { pad: [4, 0] }),
           x.mine ? group(cell(both("Delete", "احذف"), { lead: "trash", key: "delete", on: () => page.ask({ title: both("Delete this picture?", "تحذف الصورة؟"), yes: both("Delete", "احذف"), bad: true, on: () => { page.pop(); p.remove(id); } }) }))
-            : group(cell(x.liked ? both("You like it", "أعجبتك") : both("Like", "أعجبني"), { lead: icon("heart", x.liked ? "bad" : "ink"), end: String(x.likes), key: "like", first: true, on: () => { p.like(id); page.refresh(); } })));
+            : null);
       },
       action: page => { const x = it(); return x && !x.mine ? { label: both("Go there", "اذهب إلى هناك"), on: () => { s.world.mark({ ...x.spot, name: x.place as { en: string; ar: string } }); done(app, page, x.place); } } : null; },
     };
   };
 
   const post = (page: Page, x: Post): Node => col({ key: `post-${x.id}`, name: x.mine ? both("Your picture", "صورتك") : x.caption, on: () => page.push(one(x.id)), r: 20, bg: "card", clip: true, feel: "shade" },
-    row({ gap: 10, pad: [12, 10] }, face(x.name, 38), col({ grow: 1, gap: 0 }, text(x.name, { weight: 700, size: "note", lines: 1 }), note(x.place, { size: 16, lines: 1 })), note(when(x.at, s.clock.now), { size: 16, lines: 1 })),
+    row({ gap: 10, pad: [12, 10] }, face(x.name, 38), col({ grow: 1, gap: 0 }, row({ gap: 8 }, text(x.name, { weight: 700, size: "note", lines: 1, grow: 1 }), note(when(x.at, s.clock.now), { size: 15, lines: 1 })), note(x.place, { size: 16, lines: 1 }))),
     picture(image(x), { h: 180 }),
     row({ gap: 12, pad: [14, 9] }, text(x.mine ? (x.comments[0]?.text ?? both("Shared", "نُشرت")) : x.caption, { size: "note", lines: 1, grow: 1 }), likes(x)));
   /** a ring round a face: what's going on there now */

@@ -21,11 +21,11 @@ export default serviceApp((app: App, s: Services) => {
       build: page => {
         const w = c.who, ringing = c.state === "ringing", on = c.state === "talking", t = Math.floor(c.secs);
         if (!w) return col({ grow: 1, bg: 0x0d1512ff });
-        return col({ grow: 1, bg: 0x17251fff, bg2: 0x090d0cff, align: "center", pad: [16, 70, 16, 46] },
-          picture(w.id, w.name, 104), gap(14),
-          text(w.name, { size: "title", weight: 700, side: "center", lines: 1 }),
+        return col({ grow: 1, bg: 0x17251fff, bg2: 0x090d0cff, align: "center", pad: [58, 16, 62, 16] },
+          picture(w.id, w.name, 88), gap(12),
+          text(w.name, { size: 27, weight: 700, side: "center", lines: 1 }),
           text(ringing ? both("Ringing…", "يدق…") : on ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}` : both("Call ended", "انتهت المكالمة"), { ink: "soft", size: 20, side: "center" }),
-          gap(22),
+          gap(18),
           !ringing && col({ w: 268, pad: [18, 16], r: 22, bg: 0xffffff1c }, text(c.says, { size: 22, weight: 600, side: "center" })),
           spring(),
           ...c.options.map((o, i) => col({ w: 268, pad: [0, 0, 10, 0] }, button(o, () => { c.say(i); page.refresh(); }, { kind: "main", first: i === 0, key: `option-${i}`, h: 58 }))),
@@ -46,7 +46,7 @@ export default serviceApp((app: App, s: Services) => {
     shown: page => { if (c.state !== "idle") page.push(calling()); },
     build: page => {
       const all = c.contacts(), h = c.helper;
-      const line = (x: (typeof all)[number], first = false): Node => cell(x.name, { key: `call-${x.id}`, lead: picture(x.id, x.name, 46), note: x.line, first, end: icon("phone", "accent", 22), on: () => ring(page, x.id) });
+      const line = (x: (typeof all)[number], first = false): Node => cell(x.name, { key: `call-${x.id}`, lead: picture(x.id, x.name, 46), note: x.line, first, on: () => ring(page, x.id) });
       return col({ gap: 14 },
         h && row({ gap: 12, r: 20, pad: [16, 14], bg: "accent" }, icon(h.kind === "medic" ? "heart" : "car", 0xffffffff, 28), text(h.kind === "medic" ? both(`Ambulance, ${h.minutes} min away`, `الإسعاف بعد ${h.minutes} د`) : both(`Patrol, ${h.minutes} min away`, `الدورية بعد ${h.minutes} د`), { weight: 700, ink: 0xffffffff, grow: 1 })),
         group(line(all[0]!)), group(...all.slice(1).map((x, i) => line(x, i === 0))));
