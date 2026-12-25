@@ -105,7 +105,7 @@ const fullBeard = (by: number, more: Partial<Style> = {}): Style => ({
   cover: p => ease(0.25, 0.6, Math.max(p.beard, p.tache)),
   coarse: 0.75, mass: 0.62, // (the cheek's line fades in from the skin; the lip's and the jaw's are solid)
   rim: p => { const c = cheek(p); return [mix(0.4, 0, c), mix(0.006, 0.010, c)]; }, taper: p => { const c = cheek(p); return [mix(1, 0.12, c), mix(0.010, 0.017, c)]; }, bunch: 95, loose: 0.18, stiff: 70, up: 1.3, past: 0.0004, over: p => mix(0.0012, 0.001, ease(0.095, 0.105, p[2]) * ease(1.562, 1.572, p[1])),
-  twist: 0.9, tip: 0.55, side: 0.36, end: 0.2, own: 0.28, ...more,
+  twist: 0.9, tip: 0.22, side: 0.36, end: 0.2, own: 0.28, ...more,
 });
 
 

@@ -585,14 +585,14 @@ export class Crop {
       const [i, j] = this.over(p), F = unit(this.three(this.face, i, j)), by = dot(l.out[k]!, d);
       const o = unit([l.out[k]![0] - d[0] * by, l.out[k]![1] - d[1] * by, l.out[k]![2] - d[2] * by]), s = cross(d, o);
       const an = twist * (t - 0.3), ca = Math.cos(an), sa = Math.sin(an), A: V3 = [s[0] * ca + o[0] * sa, s[1] * ca + o[1] * sa, s[2] * ca + o[2] * sa], O = cross(A, d);
-      const w = (wide / 2) * (t < 0.3 ? mix(0.62, 1, t / 0.3) : mix(1, this.style.tip, ((t - 0.3) / 0.7) ** 1.5));
+      const w = (wide / 2) * (t < 0.3 ? mix(0.4, 1, t / 0.3) : mix(1, this.style.tip, ((t - 0.3) / 0.7) ** 1.5));
       const g = this.goes(i, j), hi = l.high[k]!, much = this.deepAt(i, j), sky = 1 - much * (1 - mix(0.6, 1, ease(0.2, 1, hi)) * mix(0.85, 1, deep)), dep = 1 - much * (1 - mix(0.55, 1, ease(0.3, 1, hi * mix(0.9, 1, t))) * deep);
       const c = this.style.own * mix(0.7, 1, much), here = this.one(this.full, i, j), low = this.massAt(this.one(this.thick, i, j));
       // (the light runs along it as along the hair round it: by its own bend alone every lock would have a bright spot on its knee)
       const w0 = unit(this.three(this.flow, i, j)), shine = unit([mix(w0[0], d[0], 0.3), mix(w0[1], d[1], 0.3), mix(w0[2], d[2], 0.3)]), lit = this.style.shine(this.three(this.head.m, i, j, CH, X0));
       for (let q = 0; q < 3; q++) shine[q]! *= lit;
       // (it comes out of the mass strand by strand, and ends so)
-      const end = full * here * mix(1, this.style.end, ease(0.45, 1, t)) * mix(0.3, 1, ease(low * 0.7, low * 0.7 + 0.25, hi) * ease(0, 0.4, t));
+      const end = full * here * mix(1, this.style.end, ease(0.45, 1, t)) * mix(0.1, 1, ease(low * 0.8, low * 0.8 + 0.3, hi) * ease(0, 0.45, t));
       const put = (x: number, full: number, low_: number, dim: number) => {
         // (flat where it comes out of the skin)
         const low = k ? low_ : 0;
