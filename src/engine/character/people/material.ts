@@ -5,6 +5,7 @@ import { OFFSET, type Cloak } from "./cloak";
 import { FABRICS, THREADS, type Fabric, type FabricName } from "./fabric";
 import type { PeopleKit } from "./kit";
 import type { Paint, SlotPaint } from "./look";
+import { rng } from "../params";
 import { closeUp, HAIRS, LAYER, PORES, STRANDS } from "./skin";
 
 /**
@@ -57,7 +58,14 @@ export interface Tones {
   beardGrey?: number;
   /** how dusty their clothes are, from the ground up, 0 … 1 */
   dust?: number;
+  /** how freckled they are, 0 … 1; how many moles their face has (0 … 3), and the number that places them. Close up only */
+  freckles?: number;
+  moles?: number;
+  marks?: number;
 }
+
+/** where a face has moles, on its picture (which lies on its side: from the crown down, then out from the middle; shares of it): cheeks, by the mouth, the jaw, a temple, the neck */
+const MOLES = [[0.5, 0.62, 0.11, 0.24], [0.5, 0.62, 0.11, 0.24], [0.62, 0.7, 0.08, 0.15], [0.7, 0.77, 0.05, 0.2], [0.31, 0.38, 0.06, 0.24], [0.84, 0.92, 0.03, 0.18]] as const;
 
 /**
  * The eye as the skin picture has it (tile "eyes" of skin.webp, measured; linear): the iris's colour, taken over its
@@ -65,6 +73,40 @@ export interface Tones {
  * 4.0, 13.5, 1.4 are the weights of red, green and blue over that iris's brightness, 0.053), their whites by the second.
  */
 export const EYE_PIC = { iris: new THREE.Color().setRGB(0.095, 0.044, 0.018), white: new THREE.Color().setRGB(0.52, 0.44, 0.4) };
+
+/**
+ * The paint that is seen as this colour (linear; changed in place). Who somebody is says how their skin, lips and hair
+ * look; but between paint and picture are the day's light and the game's tone curve (three.js's ACES at the game's
+ * exposure), and that curve isn't kind to skin: it pales and yellows a fair face, turns an olive one mustard, a brown one
+ * orange, and makes the darkest nearly black. So the curve is gone through backwards, for something facing the light at
+ * three in the afternoon. (A colour no paint is light enough for comes out as near it as paint can be, in the same hue.)
+ */
+export function paintFor(c: THREE.Color): THREE.Color {
+  const { r, g, b } = c;
+  for (let dim = 1; dim > 0.3; dim *= 0.96) {
+    // the curve's last matrix, its curve, its first: each undone
+    const back = (v: number) => {
+      const a = 0.983729 * v - 1, h = 0.432951 * v - 0.0245786, k = 0.238081 * v + 0.000090537;
+      return (-h - Math.sqrt(Math.max(h * h - 4 * a * k, 0))) / (2 * a);
+    };
+    ACES_OUT.setRGB(r * dim, g * dim, b * dim);
+    unmix(ACES_OUT, OUT_BACK);
+    ACES_OUT.setRGB(back(Math.max(ACES_OUT.r, 0)), back(Math.max(ACES_OUT.g, 0)), back(Math.max(ACES_OUT.b, 0)));
+    unmix(ACES_OUT, IN_BACK);
+    c.setRGB(Math.max(ACES_OUT.r, 0) / DAY.r, Math.max(ACES_OUT.g, 0) / DAY.g, Math.max(ACES_OUT.b, 0) / DAY.b);
+    if (Math.max(c.r, c.g, c.b) <= LIGHTEST) break;
+  }
+  return c;
+}
+const ACES_OUT = new THREE.Color();
+const unmix = (c: THREE.Color, m: THREE.Matrix3) => { const { r, g, b } = c, e = m.elements; c.setRGB(e[0]! * r + e[3]! * g + e[6]! * b, e[1]! * r + e[4]! * g + e[7]! * b, e[2]! * r + e[5]! * g + e[8]! * b); };
+/** three.js's two matrices either side of its ACES curve (tonemapping_pars_fragment), turned round */
+const IN_BACK = new THREE.Matrix3().set(0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777).invert();
+const OUT_BACK = new THREE.Matrix3().set(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602).invert();
+/** what a white wall facing the sun gives back at three in the afternoon (measured), times the game's exposure over the curve's own 0.6 */
+const DAY = { r: (0.93 * 1.05) / 0.6, g: (0.94 * 1.05) / 0.6, b: (0.87 * 1.05) / 0.6 };
+/** no paint gives back more than this of any colour */
+const LIGHTEST = 1.05;
 
 /** how high the eyes are as a body rests, m: a lens is graded by it */
 const eyesAt = new WeakMap<PeopleKit, Record<string, number>>();
@@ -286,7 +328,7 @@ const BUMPS = /* glsl */ `{
   clothRim = hairy > 0.0 ? 0.0 : vFabric.y * edge * edge * edge;
   hairWay = normalize( tbn[ 1 ] );
   // (short hairs on a shell run the way hair falls, the same all over a head: by its picture they'd turn at every triangle, and the shine with them)
-  if ( vWeave.y > 3.5 ) hairWay = normalize( nonPerturbedNormal * dot( viewMatrix[ 1 ].xyz, nonPerturbedNormal ) - viewMatrix[ 1 ].xyz + hairWay * 0.2 );
+  if ( abs( vWeave.y - 3.0 ) > 0.5 ) hairWay = normalize( nonPerturbedNormal * dot( viewMatrix[ 1 ].xyz, nonPerturbedNormal ) - viewMatrix[ 1 ].xyz + hairWay * 0.2 );
   skinFace = nonPerturbedNormal;
 }`;
 
@@ -295,7 +337,7 @@ const BUMPS = /* glsl */ `{
  * the side (a soft surface has always some of itself turned to it), and at the edges, where the fuzz
  * stands up into it.
  */
-const clothLight = (near: boolean): string => /* glsl */ `#include <lights_physical_pars_fragment>
+const clothLight = (near: boolean): string => /* glsl */ `${without("lights_physical_pars_fragment")}
 void RE_Direct_Cloth( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
   RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   float lies = saturate( dot( geometryNormal, directLight.direction ) );
@@ -308,19 +350,19 @@ void RE_Direct_Cloth( const in IncidentLight directLight, const in vec3 geometry
 ${near ? `    // (thin skin with the light behind it, an ear, a nostril's wing, the web of a hand, glows with the blood in it)
     // (the light reaches round further where it's thin: see the sun's own lines; what comes through is the skin's colour, redder)
     reflectedLight.directDiffuse += directLight.color * BRDF_Lambert( material.diffuseContribution ) * vec3( 1.0, 0.3, 0.14 ) * ( 0.7 * skinThin * saturate( 0.2 - dot( skinFace, directLight.direction ) ) );` : ""}
-    return;
+    if ( hairy <= 0.0 ) return;
   }
   if ( hairy > 0.0 ) {
     // hair shines along a band across its strands${near ? ", twice: a pale one, and nearer the tips one of its own colour" : " (from far off the one of its own colour, nearer the tips)"}
-    vec3 way = normalize( hairWay + geometryNormal * ( hairTone - 0.5 ) * 0.5 ), mid = normalize( directLight.direction + geometryViewDir );
+    vec3 way = ${near ? "normalize( hairWay + geometryNormal * ( hairTone - 0.5 ) * 0.5 )" : "hairWay"}, mid = normalize( directLight.direction + geometryViewDir );
     float b = dot( normalize( way - geometryNormal * 0.16 ), mid );
     float over = smoothstep( - 0.15, 0.35, dot( skinFace, directLight.direction ) ) * hairy * hairy;
-    vec3 shine = ( 0.02 + 0.55 * material.diffuseContribution ) * pow( max( 0.0, 1.0 - b * b ), 14.0 );
-${near ? "    float a = dot( normalize( way + geometryNormal * 0.10 ), mid ); shine += vec3( 0.045 ) * pow( max( 0.0, 1.0 - a * a ), 70.0 );" : ""}
+    vec3 shine = ( 0.01 + 0.5 * material.diffuseContribution ) * pow( max( 0.0, 1.0 - b * b ), 20.0 );
+${near ? "    float a = dot( normalize( way + geometryNormal * 0.10 ), mid ); shine += vec3( 0.035 ) * pow( max( 0.0, 1.0 - a * a ), 80.0 );" : ""}
     reflectedLight.directSpecular += shine * over * directLight.color;
     // (and light goes some way in round the side)
     float round_ = saturate( ( dot( skinFace, directLight.direction ) + 0.35 ) / 1.35 );
-    reflectedLight.directDiffuse += ( max( lies * 0.6 + round_ * 0.5, lies * 0.8 ) - lies ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
+    reflectedLight.directDiffuse += ( max( lies * 0.6 + round_ * 0.5, lies * 0.8 ) - lies ) * min( 1.0, hairy * 2.0 ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
     return;
   }
   reflectedLight.directDiffuse += lies * ( vFabric.x * ( 1.0 - lies ) + clothRim ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
@@ -337,13 +379,13 @@ ${near ? `  if ( gloss.x > 0.0 ) {
 uniform mat4 directionalShadowMatrix[ NUM_DIR_LIGHT_SHADOWS ];
 #endif
 // What shows in a smooth surface looking along r (as the eye has it). There's no picture of the surroundings to look up:
-// it's the sky, paler low down in its haze, over the ground, as the sky's own lamp has them; at night, the road under the
+// it's the sky${near ? ", paler low down in its haze," : ""} over the ground, as the sky's own lamp has them; at night, the road under the
 // street lamps. The rougher the surface, the more they run together.
 vec3 mirrored( vec3 r, float rough ) {
   float up = dot( r, viewMatrix[ 1 ].xyz ), soft = 0.05 + 0.95 * rough, high = smoothstep( - soft, soft, up );
   vec3 seen = lampGlow * mix( 0.13, 0.04, high );
   #if NUM_HEMI_LIGHTS > 0
-  seen += mix( hemisphereLights[ 0 ].groundColor, hemisphereLights[ 0 ].skyColor * ( 1.0 + ( 1.0 - rough ) * ( 1.0 - smoothstep( 0.0, 0.6, up ) ) ), high ) * RECIPROCAL_PI;
+  seen += mix( hemisphereLights[ 0 ].groundColor, hemisphereLights[ 0 ].skyColor${near ? " * ( 1.0 + ( 1.0 - rough ) * ( 1.0 - smoothstep( 0.0, 0.6, up ) ) )" : ""}, high ) * RECIPROCAL_PI;
   #endif
   return seen;
 }`;
@@ -355,7 +397,7 @@ vec3 mirrored( vec3 r, float rough ) {
 const mirror = (near: boolean): string => /* glsl */ `#include <lights_fragment_maps>
 // (hair none: every strand leans its own way, and would glitter with it. Skin a third, and by its shape without its
 // pores, for the same reason: the rest of what it could mirror is its own hollows, the next person, a wall)
-if ( vFabric.w <= 0.0 && hairy <= 0.0 ) radiance += mirrored( reflect( - geometryViewDir, mix( geometryNormal, nonPerturbedNormal, skinny ) ), material.roughness ) * ( 1.0 - 0.7 * skinny );
+if ( vFabric.w <= 0.0 ) radiance += mirrored( reflect( - geometryViewDir, mix( geometryNormal, nonPerturbedNormal, skinny ) ), material.roughness ) * ( 1.0 - 0.7 * skinny ) * ( 1.0 - hairy );
 ${near ? `// (cloth with a lustre: the sky along its edges)
 else if ( gloss.x > 0.0 ) { float glance = 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ); reflectedLight.indirectSpecular += mirrored( geometryNormal, 1.0 ) * ( gloss.x * glance * glance ); }
 if ( eyeGlint > 0.0 ) reflectedLight.indirectSpecular += mirrored( viewMatrix[ 1 ].xyz, 0.0 ) * ( 2.5 * eyeGlint );
@@ -459,6 +501,28 @@ const DROWNED = /* glsl */ `{
   if ( under > 0.0 ) outgoingLight *= mix( vec3( 1.0 ), vec3( 0.52, 0.33, 0.29 ), smoothstep( 0.0, 0.05, under ) );
 }`;
 
+/**
+ * What three.js brings along that nobody made of cloth and skin calls: lights with a shape, sheen, helpers for other
+ * materials. Its own `#if`s leave these standing, so every program of people carried them; and the pieces for what no
+ * person has (morph targets, displacement, batches, glass, lacquer, soap film), which come to nothing but are read.
+ * (A test holds that nothing left calls what's gone.)
+ */
+export const UNUSED = {
+  common: ["rand", "average", "isPerspectiveMatrix", "equirectUv", "transformDirection"],
+  lights_physical_pars_fragment: ["LTC_Uv", "LTC_ClippedSphereFormFactor", "LTC_EdgeVectorFormFactor", "LTC_Evaluate", "IBLSheenBRDF", "EnvironmentBRDF"],
+  whole: ["batching_pars_vertex", "displacementmap_pars_vertex", "morphtarget_pars_vertex", "morphinstance_vertex", "morphcolor_vertex", "batching_vertex", "morphnormal_vertex", "morphtarget_vertex", "displacementmap_vertex",
+    "transmission_pars_fragment", "transmission_fragment", "iridescence_pars_fragment", "clearcoat_pars_fragment", "clearcoat_normal_fragment_begin", "clearcoat_normal_fragment_maps", "bumpmap_pars_fragment"],
+} as const;
+/** one of three.js's pieces without the functions named */
+const without = (chunk: "common" | "lights_physical_pars_fragment"): string => UNUSED[chunk].reduce((text: string, name) => {
+  const from = text.search(new RegExp(`^(highp )?(vec[234]|float|bool) ${name}\\(`, "m"));
+  if (from < 0) return text;
+  let to = text.indexOf("{", from);
+  for (let deep = 1; deep > 0;) { const c = text[++to]; deep += c === "{" ? 1 : c === "}" ? -1 : 0; }
+  return text.slice(0, from) + text.slice(to + 1);
+}, THREE.ShaderChunk[chunk]);
+const lean = (text: string): string => UNUSED.whole.reduce((t: string, name) => t.replace(`#include <${name}>`, ""), text);
+
 /** (`near`: the shader for people close by, which reads the pictures of what's only seen there) */
 const fragmentHead = (near: boolean, merged: boolean): string => /* glsl */ `
 varying vec3 vRest;
@@ -483,10 +547,10 @@ float clothRim = 0.0;
 // how much it is bare skin, which light goes into, and how that faces without its pores
 float skinny = 0.0;
 vec3 skinFace;
-// how far out in the hair it is (0: not hair), which way its strands run, and how light this one is
+// how far out in the hair it is (0: not hair), which way its strands run${near ? ", and how light this one is" : ""}
 float hairy = 0.0;
 vec3 hairWay;
-float hairTone = 0.5;
+${near ? "float hairTone = 0.5;" : ""}
 // the sun on this pixel: how far it's turned to it, how far off itself its shadow is asked for, and what nearer than that isn't asked about
 float sunFace = 0.0;
 vec3 sunLift;
@@ -510,7 +574,7 @@ ${near ? "uniform vec3 uIris2;" : ""}
 uniform vec3 uSclera;
 uniform vec3 uBrow;
 uniform float uDust;
-${near ? "uniform vec2 uLens;" : ""}
+${near ? "uniform vec2 uLens;\nuniform float uFreckles;\nuniform vec3 uMoles[3];" : ""}
 uniform vec4 uTiles;
 uniform vec4 uFaceTile;
 uniform vec4 uGrow;
@@ -531,8 +595,7 @@ vec4 hairs(float much, vec2 cloth, vec2 dx, vec2 dy) {
   // (and there, tufts of them)
   float tuft = textureGrad(uClose, vec3(cloth * vec2(0.31, 0.17), float(${LAYER.hairs})), dx * vec2(0.31, 0.17), dy * vec2(0.31, 0.17)).b;
   return vec4(mix(clamp(much * (0.80 + 0.40 * tuft), 0.0, 1.0), smoothstep(1.0 - much - w, 1.0 - much + w, h.b) * smoothstep(0.0, 0.06, much), near), mix(0.2 + 0.6 * tuft, h.a, near), (h.xy * 2.0 - 1.0) * near);
-}` : /* glsl */ `// hairs, where a share 'much' of the skin is covered, from too far off to tell one from the next: the share itself
-vec4 hairs(float much) { return vec4(smoothstep(0.0, 1.0, much * 1.08), 0.5, 0.0, 0.0); }`}
+}` : ""}
 `;
 
 /** (the patterns: the same near and far) */
@@ -663,12 +726,17 @@ ${near ? /* glsl */ `{
 float rough = vKind.z;
 if (abs(vKind.x - 2.0) < 0.5 || vKind.x > 13.5) {
 #ifdef HAIR_CARDS
-  // strands over what share of it hair covers are left out: where it thins out they end one by one
-  float kept = pic.b - (1.02 - 1.04 * vFabric.x);
+${near ? `  // (where strands are finer than a pixel they're cut by the lock, a millimetre or two wide, and locks finer than one
+  // where hair covers half: strand by strand the edge of a head was a row of dots against the sky)
+  vec2 most = vMapUv * ( vWeave.y > 3.5 ? vec2( 11.0 ) : vec2( 13.0, 2.4 ) ), mx = dFdx( most ), my = dFdy( most );
+  float wide = fwidth( vMapUv.x ), locks = textureGrad( uClose, vec3( most, vWeave.y > 3.5 ? float(${LAYER.hairs}) : float(${LAYER.strands}) ), mx, my ).b;
+  locks = mix( mix( pic.b, locks, smoothstep( 0.0002, 0.0007, wide ) ), 0.5, smoothstep( 0.0012, 0.003, wide ) );
+` : ""}  // strands over what share of it hair covers are left out: where it thins out they end one by one
+  float kept = ${near ? "locks" : "pic.b"} - (1.02 - 1.04 * vFabric.x);
 ${near ? `  #ifdef COVERS
   // (where the picture is drawn with several samples a pixel, a strand's edge takes its share of them: no steps, and nothing to sort)
   // (no softer than the share left out allows: hair that's all there is solid. Close up only: from far off a strand is under a pixel)
-  diffuseColor.a = saturate(kept / clamp(fwidth(pic.b), 1e-4, 1.04 - 1.04 * vFabric.x) + 0.5);
+  diffuseColor.a = saturate(kept / clamp(fwidth(locks), 1e-4, 1.04 - 1.04 * vFabric.x) + 0.5);
   if (diffuseColor.a <= 0.0) discard;
   #else
   if (kept < 0.0) discard;
@@ -684,8 +752,7 @@ ${near ? `  // grey hairs among the rest, the head's share of them or the beard'
   // (a grey hair is lit less unevenly along itself than a dark one, or the palest of them were white sparks)
   diffuseColor.rgb = max(mix(vTintA.rgb, uGrey.rgb, grey) * (0.35 + 1.45 * pic.a - grey * (pic.a - 0.3)) * (0.55 + 0.45 * hairy * hairy), vec3(0.012));
   clothHollow = 0.25 + 0.75 * hairy;
-  hairTone = pic.a;
-  rough = 0.75;
+${near ? "  hairTone = pic.a;\n" : ""}  rough = 0.75;
 } else if (vKind.x < 0.5) {
   // an eye: in the shade of its lids, the upper one most; its clear front, over the iris, bulges and shines
   vec2 e = ((vMapUv - uEye.xy) / uEye.zw - 0.5) * 2.0;
@@ -734,7 +801,16 @@ if (vRest.z < -90.0) {
   // the face: brows, a shaved scalp or close-cut hair, a beard, a moustache, lips
   vec2 at = (vMapUv - uFaceTile.xy) * uFaceTile.zw, ax = dFdx(vMapUv) * uFaceTile.zw, ay = dFdy(vMapUv) * uFaceTile.zw;
   vec3 a = textureGrad( uSkin, at + uTiles.xy, ax, ay ).rgb, b = textureGrad( uSkin, at + uTiles.zw, ax, ay ).rgb;
-  float lips = clamp(b.g * uLips.a, 0.0, 1.0);
+${near ? `  if (uFreckles > 0.0) {
+    // freckles: thickest where the sun and the blood are, over the nose and the cheeks, few on the brow, none on the lips
+    vec2 u = vMapUv * uSkinIs * vec2(0.5, 0.37), c = floor(u);
+    float h = hash3(vec3(c, 3.0)), h2 = hash3(vec3(c, 9.0)), o = length(fract(u) - 0.5 - (vec2(h, fract(h2 * 17.0)) - 0.5) * 0.7), px = fwidth(u.x) + fwidth(u.y);
+    float much = uFreckles * clamp(0.03 + 1.1 * pic.a, 0.0, 0.55) * (1.0 - b.g), size = 0.06 + 0.3 * fract(h * 7.0) * fract(h * 7.0);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.55, 0.42), mix(step(h2, much) * smoothstep(size + 0.12 + px * 0.5, size - 0.06, o), much * 0.12, clamp(px - 0.5, 0.0, 1.0)) * (0.3 + 0.6 * h));
+  }
+  // moles, where they have them: small, dark, soft at the edge
+  for (int i = 0; i < 3; i++) if (uMoles[i].z > 0.0) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.34, 0.24, 0.2), 0.85 * smoothstep(1.35, 0.6, length((vMapUv - uMoles[i].xy) * uSkinIs * vec2(0.63, 0.4)) / uMoles[i].z));
+` : ""}  float lips = clamp(b.g * uLips.a, 0.0, 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, uLips.rgb, lips);
   rough = mix(rough, 0.34, b.g);
   float low = max(a.b * uGrow.z, b.b * uGrow.w), brow = mix(a.r, b.r, uBrows) * uGrow.x;
@@ -742,15 +818,18 @@ if (vRest.z < -90.0) {
 ${near ? /* glsl */ `  // (hair grows down the face, which is along the picture; brows, outwards from the middle)
   vec2 down = m.yx / ${HAIRS}, dnx = dx.yx / ${HAIRS}, dny = dy.yx / ${HAIRS};
   float side = at.y + uTiles.y > uMiddle ? 1.0 : -1.0;
-  vec4 h = low + a.g * uGrow.y > brow ? hairs(clamp(max(low, a.g * uGrow.y), 0.0, 1.0), down, dnx, dny) : hairs(clamp(brow, 0.0, 1.0), vec2(m.x + m.y * side * 0.35, m.y * side) / ${HAIRS}, vec2(dx.x + dx.y * side * 0.35, dx.y * side) / ${HAIRS}, vec2(dy.x + dy.y * side * 0.35, dy.y * side) / ${HAIRS});` : /* glsl */ `  vec4 h = hairs(thick);`}
+  vec4 h = low + a.g * uGrow.y > brow ? hairs(clamp(max(low, a.g * uGrow.y), 0.0, 1.0), down, dnx, dny) : hairs(clamp(brow, 0.0, 1.0), vec2(m.x + m.y * side * 0.35, m.y * side) / ${HAIRS}, vec2(dx.x + dx.y * side * 0.35, dx.y * side) / ${HAIRS}, vec2(dy.x + dy.y * side * 0.35, dy.y * side) / ${HAIRS});` : /* glsl */ `  // (from too far off to tell one hair from the next: the share of the skin they cover)
+  float h = smoothstep(0.0, 1.0, thick * 1.08);`}
   vec3 tint = low > max(brow, a.g * uGrow.y) ? uHair : brow > a.g * uGrow.y ? uBrow : uScalp;
   // (the skin between them is in their shade)
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.36, 0.34), thick * thick);
   // (as dark under hair with a shape of its own as without: the paint is the mass of it, the shape its edge and depth)
-  diffuseColor.rgb = mix(diffuseColor.rgb, tint * (0.15 + 1.7 * h.y), h.x);
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${near ? "tint * (0.15 + 1.7 * h.y), h.x" : "tint, h"});
 ${near ? `  clothBump = mix(clothBump, clothBump * 0.3 + h.wz * 0.9, h.x);
   rough = mix(rough, 0.55, h.x);
-` : ""}  skinny *= 1.0 - h.x;
+` : ""}  skinny *= 1.0 - ${near ? "h.x" : "h"};
+  // (and lit as hair is: beside a fade's own hairs the paint was a flat slate patch)
+  hairy = ${near ? "h.x;\n  hairTone = h.y" : "h"};
 }
 }
 shadeOpen = vTintA.w;
@@ -833,8 +912,8 @@ const CLOUDS_EVERY = 200;
  */
 export function personShader(vertex: string, fragment: string, near: boolean, merged = false): { vertex: string; fragment: string } {
   return {
-    vertex: vertex
-      .replace("#include <common>", `#include <common>\n${inside(vertexHead(near))}${NET}${near ? MIME : ""}`)
+    vertex: lean(vertex)
+      .replace("#include <common>", `${without("common")}\n${inside(vertexHead(near))}${NET}${near ? MIME : ""}`)
       .replace("varying vec3 vViewPosition;", "centroid varying vec3 vViewPosition;")
       .replace("#include <uv_pars_vertex>", inside(THREE.ShaderChunk.uv_pars_vertex))
       .replace("#include <normal_pars_vertex>", inside(THREE.ShaderChunk.normal_pars_vertex))
@@ -872,19 +951,19 @@ if (aMeta.y > 1.5 && aMeta.w < 2.5) vRest.z = -100.0;
 // hair: how much there is here, and how deep in it lies
 if (aMeta.w > 2.5) vFabric = vec4((aMeta.y - 4.0) / 251.0, aMeta.z / 255.0, 0.0, 0.0);`)
       .replace("#include <skinning_vertex>", SKIRT + HEADLESS),
-    fragment: fragment
-      .replace("#include <common>", `#include <common>\n${inside(fragmentHead(near, merged) + patterns(near))}`)
+    fragment: lean(fragment)
+      .replace("#include <common>", `${without("common")}\n${inside(fragmentHead(near, merged) + patterns(near))}`)
       .replace("varying vec3 vViewPosition;", "centroid varying vec3 vViewPosition;")
       .replace("#include <uv_pars_fragment>", inside(THREE.ShaderChunk.uv_pars_fragment))
       .replace("#include <normal_pars_fragment>", inside(THREE.ShaderChunk.normal_pars_fragment))
       .replace("#include <normal_fragment_begin>", FACING)
       .replace("#include <normal_fragment_maps>", BUMPS)
-      .replace("#include <lights_physical_pars_fragment>", clothLight(near))
+      .replace("#include <lights_physical_pars_fragment>", () => clothLight(near))
       // (cloth is no mirror: half of what a smooth surface gives back, and less towards its edges)
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
 if (vFabric.w > 0.0) { material.specularColor *= 0.55; material.specularColorBlended *= 0.55; material.specularF90 = 0.45; }
 if (skinny > 0.0) { material.specularColor *= 0.72; material.specularColorBlended *= 0.72; }
-if (hairy > 0.0) { material.specularColor *= 0.35; material.specularColorBlended *= 0.35; material.specularF90 = 0.3; }`)
+if (hairy > 0.0) { material.specularColor *= 1.0 - 0.65 * hairy; material.specularColorBlended *= 1.0 - 0.65 * hairy; material.specularF90 = 0.3; }`)
       .replace("#include <lights_fragment_begin>", sunlit(near))
       .replace("#include <lights_fragment_maps>", mirror(near))
       .replace("#include <aomap_fragment>", through(near))
@@ -933,7 +1012,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>; uFabric: U<THREE.Vector4[]>; uYarn: U<THREE.Vector2[]>;
     uMask: U<THREE.Texture>; uClose: U<THREE.Texture>; uSkin: U<THREE.Texture>; uSkinBumps: U<THREE.Texture>; uSkinIs: U<THREE.Vector2>; uEye: U<THREE.Vector4>; uRobe: U<THREE.Texture>; uRobeIs: U<THREE.Vector4>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uGrey: U<THREE.Vector4>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
     uLegs: U<THREE.Vector4>; uHips: U<number>; uBrows: U<number>; uMiddle: U<number>; uSea: U<number>; uEyes: U<THREE.Vector3>; uNeck: U<THREE.Vector3>; uSun: U<number>;
-    uMimeEyes: U<THREE.Vector3[]>; uMimeHinge: U<THREE.Vector2>; uFace: U<THREE.Vector4>; uGaze: U<THREE.Vector2>; uGloss: U<THREE.Vector4[]>; uSkinRound: U<THREE.Vector3>; uBlood: U<THREE.Vector4>; uIris: U<THREE.Vector4>; uIris2: U<THREE.Color>; uSclera: U<THREE.Color>; uBrow: U<THREE.Color>; uDust: U<number>; uLens: U<THREE.Vector2>; uBrim: U<THREE.Vector4>; uBrimBy: U<number>; uSunWay: U<THREE.Vector3>; uGround: U<number>;
+    uMimeEyes: U<THREE.Vector3[]>; uMimeHinge: U<THREE.Vector2>; uFace: U<THREE.Vector4>; uGaze: U<THREE.Vector2>; uGloss: U<THREE.Vector4[]>; uSkinRound: U<THREE.Vector3>; uBlood: U<THREE.Vector4>; uIris: U<THREE.Vector4>; uIris2: U<THREE.Color>; uSclera: U<THREE.Color>; uBrow: U<THREE.Color>; uDust: U<number>; uLens: U<THREE.Vector2>; uFreckles: U<number>; uMoles: U<THREE.Vector3[]>; uBrim: U<THREE.Vector4>; uBrimBy: U<number>; uSunWay: U<THREE.Vector3>; uGround: U<number>;
   } & Hanging;
   private own: THREE.MeshDepthMaterial | null = null;
   private readonly tiles: PeopleKit["header"]["tiles"];
@@ -1004,6 +1083,8 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       uBrow: { value: new THREE.Color() },
       uDust: { value: 0 },
       uLens: { value: new THREE.Vector2(1.58, 1.62) },
+      uFreckles: { value: 0 },
+      uMoles: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
       uBrim: { value: new THREE.Vector4(2, 0, 10, 10) },
       uBrimBy: { value: 0 },
       // (the way to the sun, or the moon: the world's own, the same for everybody)
@@ -1169,8 +1250,10 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     SLOTS.forEach((s, i) => {
       // (a beard is hair of its own colour, and soles, buttons and what's carried are the shoe's, the trim's, the gear's until they're given theirs)
       const c: (SlotPaint & { metal?: number }) | undefined = p.slots[s] ?? (s === "beard" ? { ...p.slots.hair, colour: p.beardHair ?? p.slots.hair?.colour ?? p.hair } : BEFORE[s] && p.slots[BEFORE[s]]);
-      const k = s === "raw" ? 1 : up;
-      u.uTint.value[i]!.set(c?.colour ?? (s === "raw" ? "#ffffff" : "#808080")).multiplyScalar(k);
+      const k = s === "raw" ? 1 : up, tint = u.uTint.value[i]!.set(c?.colour ?? (s === "raw" ? "#ffffff" : "#808080"));
+      // (skin and hair are given as they look; a strand's own light and dark come to about one, where a picture's is `neutral`)
+      if (s === "skin") paintFor(tint);
+      if (s === "hair" || s === "beard") paintFor(tint); else tint.multiplyScalar(k);
       u.uTint2.value[i]!.set(c?.second ?? c?.colour ?? "#808080").multiplyScalar(k);
       // (hair has no second colour: what share of it is grey goes there)
       if (s === "hair" || s === "beard") u.uTint2.value[i]!.setRGB(grey[s], 0, 0);
@@ -1183,7 +1266,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     // skin: light spreads in it less the darker it is, a little redder in pink skin and yellower in golden; and blood shows where the picture says
     const dark = p.melanin ?? 0.4, warm = p.undertone ?? 0, deep = 1 - 0.5 * dark;
     u.uSkinRound.value.set(0.32 - 0.02 * warm, 0.13 + 0.02 * warm, 0.07 - 0.015 * warm).multiplyScalar(deep);
-    hue.set(p.blood ?? "#b4463c").multiplyScalar(up);
+    paintFor(hue.set(p.blood ?? "#b4463c")).multiplyScalar(up);
     u.uBlood.value.set(hue.r, hue.g, hue.b, this.blooded ? p.flush ?? 0.45 * deep : 0);
     // eyes (the iris was the "raw" slot's colour, and is unless they bring one)
     if (p.iris) hue.set(p.iris); else hue.set(p.slots.raw?.colour ?? "#ffffff").multiply(EYE_PIC.iris);
@@ -1199,15 +1282,25 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     u.uTiles.value.set(m[0], m[1], s[0], s[1]);
     u.uMiddle.value = m[1] + m[3] / 2;
     u.uFaceTile.value.set(f[0], f[1], m[2] / f[2], m[3] / f[3]);
+    u.uFreckles.value = p.freckles ?? 0;
+    u.uMoles.value.forEach((at, i) => {
+      if (i >= (p.moles ?? 0)) { at.set(0, 0, 0); return; }
+      // (one of the places people have them, somewhere in it, on one side of the face or the other; and its half width, mm)
+      const r = rng((p.marks ?? 0) * 3 + i + 1), [down, to, near, out] = MOLES[Math.floor(r() * MOLES.length)]!;
+      at.set(f[0] + f[2] * (down + r() * (to - down)), f[1] + f[3] * (0.5 + (r() < 0.5 ? -1 : 1) * (near + r() * (out - near))), 0.7 + r() * 0.8);
+    });
     u.uGrow.value.set(p.brows, p.scalp, p.beard, p.tache);
     u.uBrows.value = p.otherBrows ? 1 : 0;
     // (the painted beard and moustache: their own colour, greyer by the share of them that's grey; the brows keep theirs longest)
-    u.uHair.value.set(p.beardHair ?? p.hair).lerp(hue.set(p.greyHair ?? "#b9b6b0"), 0.85 * grey.beard);
-    u.uBrow.value.set(p.brow ?? p.hair);
-    u.uScalp.value.set(p.scalpColour ?? p.hair).lerp(hue, p.scalpColour ? 0 : 0.85 * grey.hair);
+    paintFor(hue.set(p.greyHair ?? "#b9b6b0"));
+    paintFor(u.uHair.value.set(p.beardHair ?? p.hair)).lerp(hue, 0.85 * grey.beard);
+    paintFor(u.uBrow.value.set(p.brow ?? p.hair));
+    // (a scarf's own colour, where that's painted for a head under one, is cloth's)
+    u.uScalp.value.set(p.scalpColour ?? p.hair);
+    if (!p.scalpColour) paintFor(u.uScalp.value).lerp(hue, 0.85 * grey.hair);
     // (as it's given: a grey hair's shade along itself is about one, where a dyed cloth's picture is `neutral`)
     u.uGrey.value.set(hue.r, hue.g, hue.b, grey.hair);
-    const l = new THREE.Color(p.lips ?? "#a05548");
+    const l = paintFor(new THREE.Color(p.lips ?? "#a05548"));
     u.uLips.value.set(l.r, l.g, l.b, p.lips ? (p.lipsBy ?? 0.5) : 0);
     if (cards !== this.cards) this.kind(this.near, cards);
   }

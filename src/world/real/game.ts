@@ -59,6 +59,7 @@ import { beamsIn } from "../traffic/vehicleRig";
 import { SPEED_CAMERAS } from "./roadside/cameras";
 import { drawCamerasMini, SpeedCameras } from "./roadside/speedCameras";
 import { Crowd } from "../../playground/crowd/Crowd";
+import { contactShade } from "../../playground/crowd/ContactShade";
 import { CityLife } from "../../playground/crowd/CityLife";
 import { FootMap } from "../../playground/crowd/footmap";
 import { Carried } from "../../playground/crowd/Carried";
@@ -292,6 +293,11 @@ export async function startReal(s: Shared): Promise<void> {
   player.reflexes = settings.reflexes;
   player.stand.weight = 1;
   scene.add(player.character.root);
+  // (the shade they keep off the ground they stand on, among everybody's: it stays on the ground when they jump)
+  contactShade(scene).others.push({ get root() { return player.character.root; }, onFoot: () => !drive.driving && !drive.boarding && !player.active && !player.swimming, up: () => {
+    const { x, y, z } = player.character.root.position;
+    return player.body.ground === "ground" ? 0 : y - (rw.floorAt(x, z, y + 0.3));
+  } });
   // the sea to swim in, with the waves it's drawn with: where the coast says it's water, or it's been dredged
   // under a pier or along a quay (not a hollow inland that's under the sea's level)
   const swellHere = (x: number, z: number) => swellAt(x, z) * shoaled(SEA - rw.heightAt(x, z));

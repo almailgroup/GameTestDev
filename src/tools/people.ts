@@ -132,14 +132,15 @@ const people = asked.map((p, i) => {
   for (const n of q.get("wears")?.split(",") ?? []) if (f) p.look.wear = { ...p.look.wear!, figure: { ...f, parts: p.look.wear!.figure.parts.filter(o => o.split("_")[0] !== n.split("_")[0]).concat(n) } };
   if (q.get("hair") && f) { const w = p.look.wear!; p.look.wear = { ...w, paint: { ...w.paint, hair: q.get("hair")!, slots: { ...w.paint.slots, hair: { colour: q.get("hair")!, rough: 0.8 } } } }; }
   const named = (k: string) => Object.fromEntries((q.get(k) ?? "").split(",").filter(Boolean).map(x => [x.split(":")[0]!, Number(x.split(":")[1] ?? 1)]));
-  if (q.get("shape")) Object.assign(p.look.wear!.figure, named("shape"));
+  // (their build, by the body's own numbers: figureOf reads those and nothing else. heavy and thin are the two ends of one, less what a paunch takes)
+  if (q.get("shape")) { const { heavy = 0, thin = 0, ...rest } = named("shape"); Object.assign(p, { weight: heavy ? Math.min(1, heavy + 0.55 * Math.max(0, (rest.belly ?? p.belly ?? 0) - 0.2)) : thin ? -thin : p.weight }, rest); }
   const all = assets.people!.kit.header.ways, one = q.get("each")?.split(",")[i - 1];
   if (q.get("way") || q.get("each")) { const w = named("way"); p.look.wear!.figure.ways = all.map((k, j) => (k === one ? num("by", 1) : w[k] ?? (q.get("each") ? 0 : p.look.wear!.figure.ways[j] ?? 0))); }
   if (q.get("ways")) p.look.wear!.figure.ways = q.get("ways")!.split(",").map(Number);
   // (what the shader can do before anybody's given it: C's numbers, from the address)
   if (p.look.wear) {
     const w = p.look.wear, paint = w.paint as unknown as Record<string, unknown>;
-    for (const k of ["dust", "grey", "beardGrey", "limbal", "flush", "melanin", "undertone"]) if (q.get(k)) paint[k] = num(k, 0);
+    for (const k of ["dust", "grey", "beardGrey", "limbal", "flush", "melanin", "undertone", "freckles", "moles", "marks"]) if (q.get(k)) paint[k] = num(k, 0);
     for (const k of ["iris", "iris2", "sclera", "blood", "brow", "beardHair", "greyHair"]) if (q.get(k)) paint[k] = `#${q.get(k)}`;
     const pattern = q.get("pattern") as keyof typeof PATTERN | null;
     if (pattern && pattern in PATTERN) for (const slot of ["top", "over", "low"] as const) { const c = w.paint.slots[slot]; if (c) w.paint.slots[slot] = { ...c, pattern: pattern as never, second: q.get("second") ? `#${q.get("second")}` : c.second ?? "#20242c", size: q.get("size") ? num("size", 0.05) : c.size }; }
