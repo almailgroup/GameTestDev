@@ -404,7 +404,7 @@ describe("what people cost to draw", () => {
     expect(most[1]).toBeLessThan(5850);
     expect(most[3]).toBeLessThan(7300);
     expect(most[2]).toBeLessThan(1520);
-  });
+  }, 300000); // (750 people built, each with their hair: a minute, and several on a busy machine)
 });
 
 /** the wardrobe's pieces, which came after the generator asked for them by name */

@@ -261,7 +261,7 @@ describe("the people kit", () => {
       expect(far[0], `${d} on a phone`).toBeLessThan(7100); // (hair and a beard on a phone: to 2,600)
       expect(far[1], `${d} far on a phone`).toBeLessThan(1520);
     }
-  });
+  }, 300000);
 
   it("the files are small enough to download", () => {
     // as they come over the line: GitHub Pages packs the .bin files (gzip), the pictures are packed already
