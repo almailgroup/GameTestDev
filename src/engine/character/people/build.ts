@@ -176,7 +176,7 @@ const COVERED = 0.35;
  * stride came out through the back of it.
  */
 const IN_ROBE = 0.024;
-const ROBES = ["dishdasha", "abaya", "abaya_open", "dress_f", "saree_f", "kameez_m", "kameez_f"];
+const ROBES = ["dishdasha", "abaya", "abaya_wide", "abaya_open", "dress_f", "saree_f", "kameez_m", "kameez_f"];
 
 /**
  * Which points of a piece can't be seen for what's worn over it: hidden by any of it, and `rings` rings

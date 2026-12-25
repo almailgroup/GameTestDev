@@ -111,11 +111,11 @@ FAR = {"dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
        "vest_m": 150, "agal": 80, "sandals_m": 170, "ghutra": 222, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 640, "cap_m": 130, "tshirt_f": 220,
        "crossbag_m": 40, "crossbag_f": 40}
 # (bags too much in pieces to thin: their body alone, as so many points with a skin drawn tight over them)
-BAGS = {"handbag_m": 12, "handbag_f": 12, "backpack_m": 24, "backpack_f": 24}
+BAGS = {}  # (the wardrobe makes each bag's far level itself now: a box of twelve triangles)
 # and what's under a pixel wide there isn't drawn at all (one triangle with no size, so that every piece has every level)
 # (a close beard, past the near level, is the one painted on the skin: a coarse shell over it cuts through it in patches)
 PAINTED = ("beard_short", "beard_strap", "beard_tache")  # (a goatee is hardly painted: the picture has whole beards only)
-SPECKS = ("watch_", "ring_", "phone_", "lanyard_", "misbaha_")
+SPECKS = ()  # (the wardrobe leaves these out far off itself: carry.finish)
 
 
 # and the near level, where one piece needn't be as fine as it was made
@@ -126,7 +126,7 @@ MIDDLE = {"watch_m": 60, "watch_f": 60, "ring_m": 24, "ring_f": 24, "phone_m": 4
 DETAIL, LENS, CARRY, BEARD = 11, 12, 13, 14
 # (the pieces that are cut like one already here: thinned as that is)
 ALIKE = {"ghutra_back": "ghutra", "ghutra_over": "ghutra", "ghutra_peak": "ghutra", "agal_back": "agal", "agal_askew": "agal"}
-ALIKE.update({"shirt_m_short": "shirt_m", "tshirt_m_fit": "tshirt_m"})
+ALIKE.update({"shirt_m_short": "shirt_m", "tshirt_m_fit": "tshirt_m", "abaya_wide": "abaya"})
 ALIKE.update({f"{k}_{s}{i}": k + "_m" for k in ("glasses", "shades") for s in "mf" for i in (2, 3, 4, 5)})
 for table in (FAR, NEAR, MIDDLE):
     table.update({n: table[o] for n, o in ALIKE.items() if o in table})
@@ -227,7 +227,7 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
             thinner(P, 1, MIDDLE[name])
         P.lods = P.lods[levels[0]: levels[1]]
         # (what has a colour of its own: a beard, lenses, a bag, a watch)
-        slot = BEARD if name.startswith("beard_") else CARRY if name.startswith(("crossbag_", "backpack_", "handbag_", "toolbelt_", "misbaha_")) else DETAIL if name.startswith(("watch_", "ring_")) else None
+        slot = BEARD if name.startswith("beard_") else CARRY if name.startswith(("crossbag_", "backpack_", "handbag_", "shoulderbag_", "toolbelt_", "misbaha_")) else DETAIL if name.startswith(("watch_", "ring_")) else None
         if slot is not None:
             P.slot = np.full(len(P.p), slot)
         elif name.startswith(("glasses_", "shades_")):
@@ -335,7 +335,7 @@ def rim(P):
 # what each garment hides, as bits: those that hide something
 def covers(w, made, say):
     """for every point of the skin (and of clothes worn under others) which garments it can't be seen through"""
-    outer = [n for n, m in made.items() if not n.startswith(("skin_", "eyes_", "hair_", "beard_", "lashes_", "glasses", "shades", "agal", "watch_", "ring_", "lanyard_", "crossbag_", "backpack_", "phone_", "toolbelt_", "handbag_", "misbaha_"))]
+    outer = [n for n, m in made.items() if not n.startswith(("skin_", "eyes_", "hair_", "beard_", "lashes_", "glasses", "shades", "agal", "watch_", "ring_", "lanyard_", "crossbag_", "backpack_", "phone_", "pen_", "toolbelt_", "handbag_", "shoulderbag_", "misbaha_"))]
     bits = {}
     for s in "mf":
         for i, n in enumerate(sorted(n for n in outer if made[n].part.sex == s)):
@@ -343,11 +343,11 @@ def covers(w, made, say):
             bits[n] = i
     # what lies over what: a piece hides only what is below it
     layer = lambda n: (0 if n.startswith("skin") else 1 if n == "blouse_f" or n.startswith(("sneakers", "shoes", "flats", "sandals")) else 2 if n.startswith(("jeans", "chinos", "shalwar", "trousers", "shorts")) else
-                       4 if n in ("vest_m", "saree_f", "sareeSkirt_f", "dupatta_f") else 5 if n == "abaya" else 5.5 if n == "underscarf" else 6 if n.startswith("ghutra_") or n in ("ghutra", "hijab_a", "hijab_b", "niqab", "cap_m", "gahfiya", "hardhat_m", "helmet_m") else 3) + (1 if n == "niqab" else 0)
+                       4 if n in ("vest_m", "saree_f", "sareeSkirt_f", "dupatta_f") else 5 if n.startswith("abaya") else 5.5 if n == "underscarf" else 6 if n.startswith("ghutra_") or n in ("ghutra", "hijab_a", "hijab_b", "niqab", "cap_m", "gahfiya", "hardhat_m", "helmet_m") else 3) + (1 if n == "niqab" else 0)
     under = {s: sorted((n for n, m in made.items() if m.part.sex == s and (n in outer or n.startswith("skin_")) and (layer(n) < 5 or n == "hijab_b")), key=layer) for s in "mf"}
     # (pairs nobody wears together, which needn't be worked out: everything else is)
     never = {(a, b) for a in outer for b in ("dishdasha", "dress_f", "kameez_m") if a != b and not a.startswith("shalwar")}
-    long = ("dishdasha", "abaya", "abaya_open", "dress_f", "saree", "kameez_m", "kameez_f")
+    long = ("dishdasha", "abaya", "abaya_wide", "abaya_open", "dress_f", "saree", "kameez_m", "kameez_f")
     for s in "mf":
         trees = {n: parts.tree(made[n].part.pose, made[n].part.lods[0]) for n in bits if made[n].part.sex == s}
         for inner in under[s]:
@@ -365,7 +365,8 @@ def covers(w, made, say):
                     continue
                 # (from a little inside: tight clothes dip under the skin here and there)
                 deep = (0.035 if g in long else 0.018) if inner.startswith("skin") else 0.075 if inner == "blouse_f" else 0.028
-                reach = deep + (0.30 if g in long else 0.07)
+                # (a ghutra's thrown end hangs open off the back and is looked in under: only what it lies on is hidden)
+                reach = deep + (0.30 if g in long else 0.022 if g in ("ghutra_back", "ghutra_peak", "ghutra_over") and inner == "dishdasha" else 0.07)
                 hit = np.array([t.ray_cast((x - k * deep).tolist(), k.tolist(), reach)[3] is not None for x, k in zip(q, d)])
                 if not inner.startswith("skin"):
                     # (or straight out from the body's middle: a tail turned under looks the wrong way)
