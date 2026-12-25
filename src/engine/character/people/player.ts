@@ -60,7 +60,7 @@ export function playerStyle(o: Options = options): PlayerStyle {
  * olive skin, dark brown eyes, black hair and a trimmed beard.
  */
 export const HERO: Fixed = {
-  face: { jaw: 0.9, brow: 0.55, chin: 0.45, nose: 0.4, eyes: 0.2, cheeks: 0.3, askewBrow: 0.18, askewMouth: -0.12, squint: 0.15, press: 0.2 },
+  face: { jaw: 0.9, round: 0, full: 0, long: 0, forehead: 0, pointed: 0, browLow: 0.1, brow: 0.55, chin: 0.45, nose: 0.4, eyes: 0.2, cheeks: 0.3, hooded: 0.1, askewBrow: 0.18, askewMouth: -0.12, squint: 0.15, smile: 0.1, press: 0.2 },
   tile: 0, skin: [0.4, 0.7], eyes: "brown", hairColour: "#1f1b19", grey: 0, hair: "hair_fade|hair_crop", beard: "trimmed", glasses: "none",
 };
 const HERO_YEARS = 31;

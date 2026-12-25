@@ -13,7 +13,7 @@ import type { PeopleKit, Sexed } from "./kit";
  */
 
 /** the pieces that hang (a saree is wrapped, with more cloth lying over it: it bends with the legs) */
-export const HUNG: ReadonlySet<string> = new Set(["dishdasha", "abaya", "dress_f", "kameez_m", "kameez_f"]);
+export const HUNG: ReadonlySet<string> = new Set(["dishdasha", "abaya", "abaya_wide", "dress_f", "kameez_m", "kameez_f"]);
 
 /**
  * The parts of the legs that push, left then right: thigh, shin, sole and instep. The first two are rods

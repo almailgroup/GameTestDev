@@ -131,7 +131,7 @@ describe("who people are", () => {
       const p = personFor(s), w = p.look.wear!;
       // (every way there is to be told apart by, in the kit's order: those it hasn't yet read as nothing; one or two pushed far)
       expect(w.figure.ways).toHaveLength(WAYS.length);
-      for (const v of w.figure.ways) expect(Math.abs(v)).toBeLessThanOrEqual(1.4);
+      for (const v of w.figure.ways) expect(Math.abs(v)).toBeLessThanOrEqual(1);
       const [a, b] = FOLK[w.group].skin;
       expect(p.look.skin).toBeGreaterThanOrEqual(a);
       expect(p.look.skin).toBeLessThanOrEqual(b);
@@ -281,7 +281,7 @@ describe("the people kit", () => {
     }
     // the pieces nobody is named for are the ones made here
     const own = kit.header.parts.filter(p => !p.by).map(p => p.name);
-    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|underscarf|gahfiya|vest|hardhat|ghutra|agal|sandals|hair_|beard_|helmet|cap_|glasses|shades|watch|ring_|lanyard|crossbag|backpack|toolbelt|phone|handbag|misbaha/);
+    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|underscarf|gahfiya|vest|hardhat|ghutra|agal|sandals|hair_|beard_|helmet|cap_|glasses|shades|watch|ring_|lanyard|crossbag|backpack|toolbelt|phone|handbag|shoulderbag|misbaha|pen_/);
     // and nothing but CC0 and CC BY ships, each under its own heading
     const [free, named] = text.split("## CC BY");
     for (const p of kit.header.parts) if (p.by) {
@@ -379,9 +379,10 @@ describe("the face", () => {
     // from the middle of each eye outwards: the skin is met further out than the eye is, or not at all (the opening)
     for (let seed = 0; seed < 24; seed++) {
       const p = personFor(seed), f = figureOf(p, wearOf(p)), g = buildFigure(kit, { ...f, parts: [] }, 0);
-      const pos = g.attributes.position!, meta = g.attributes.aMeta!, ix = g.index!, at = (i: number) => new THREE.Vector3().fromBufferAttribute(pos as THREE.BufferAttribute, i);
+      const pos = g.attributes.position!, meta = g.attributes.aMeta!, mime = g.attributes.aMime!, ix = g.index!, at = (i: number) => new THREE.Vector3().fromBufferAttribute(pos as THREE.BufferAttribute, i);
+      // (the same piece holds the teeth and the inside of the mouth: the eyeballs are what turns with a look)
       const eyes: THREE.Vector3[] = [];
-      for (let i = 0; i < pos.count; i++) if (meta.getX(i) === SLOTS.indexOf("raw")) eyes.push(at(i));
+      for (let i = 0; i < pos.count; i++) if (meta.getX(i) === SLOTS.indexOf("raw") && mime.getW(i) > 0.5) eyes.push(at(i));
       for (const side of [1, -1]) {
         const mine = eyes.filter(e => e.x * side > 0), mid = new THREE.Box3().setFromPoints(mine).getCenter(new THREE.Vector3());
         const skin: THREE.Triangle[] = [];

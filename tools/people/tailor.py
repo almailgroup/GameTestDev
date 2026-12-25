@@ -1533,8 +1533,10 @@ def finish(fig, P, ghutra, skin, say):
                     move[s][i] = k @ gmove[s][tri]
                 under[i] = 1
     on = under > 0
-    # (as the ghutra moves, so what's under it does, and what's near that partly)
-    k = spread(under, M, 0.9)[:, None]
+    # (as the ghutra moves, so what's under it does, and what's near that partly; but cloth on the arm stays with the
+    # arm: held by the back as the ghutra is there, it stood off a lowered shoulder as a flap, on whoever wears a robe)
+    mine = P.W[one][:, [i for i, b in enumerate(fig.skel.names) if b.startswith(("upperarm", "lowerarm"))]].sum(1)
+    k = (spread(under, M, 0.9) * (1 - robes.smoothstep(0.10, 0.35, mine)))[:, None]
     def carried(v):
         """what the ghutra does there, and further out what it does at its edge"""
         v = np.where(on[:, None], v, 0)

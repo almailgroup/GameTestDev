@@ -78,8 +78,9 @@ def recipes(w):
     add("dishdasha", lambda: tailor.robe(w))
 
     # ------------------------------------------------------------ the abaya
-    def abaya():
-        cut = robes.Cut(f, girth=(0.285, 0.235), hem=0.05, ease=(0.026, 0.030), sleeve=(0.026, 0.050), droop=0.035, neck_to=1.55, chest=1.40, loose=40)
+    def abaya(name="abaya", size=(704, 704), **more):
+        """the closed abaya; with `more`, the same in another cut (robes.Cut's own words)"""
+        cut = robes.Cut(f, **{**dict(girth=(0.285, 0.235), hem=0.05, ease=(0.026, 0.030), sleeve=(0.026, 0.050), droop=0.035, neck_to=1.55, chest=1.40, loose=40), **more})
 
         def paint(p, t, front):
             x, y = p[..., 0], p[..., 1]
@@ -99,9 +100,11 @@ def recipes(w):
             band = step(0.955, 0.962, t) + step(0.016, 0.013, np.abs(x - 0.004)) * (front > 0.5) * (t < 0.02)
             return np.clip(band, 0, 1) * n
 
-        return w.hung("abaya", "f", cut, OVER, (704, 704), pin=lambda v: np.clip((v[:, 1] - 1.47) / 0.03, 0, 1), paint=paint, mask=mask, bend=0.25, mass=0.3)
+        return w.hung(name, "f", cut, OVER, size, pin=lambda v: np.clip((v[:, 1] - 1.47) / 0.03, 0, 1), paint=paint, mask=mask, bend=0.25, mass=0.3)
 
     add("abaya", abaya)
+    # the wide abaya (a "butterfly" cut): fuller in the body, its sleeves deep and falling from the wrist
+    add("abaya_wide", lambda: abaya("abaya_wide", (512, 512), girth=(0.36, 0.33), ease=(0.026, 0.050), sleeve=(0.036, 0.125), droop=0.075, loose=90))   # (the shoulders as the plain one: headscarves lie on both)
 
     # ------------------------------------------------------------ clothes from the packs
     # (tops come fitted like a skin: ease.loose has them hang from the chest and stand off the arms)
@@ -390,22 +393,23 @@ def recipes(w):
         x, y, z = v[:, 0], v[:, 1], v[:, 2]
         return np.stack([x * 0.090, (y - 1.933) * 0.128 + 1.783, (z + 0.55) * 0.094 + 0.041], 1)
 
-    add("hijab_a", lambda: w.model("hijab_a", "f", HIJAB, on_hijab, HEAD, (448, 448), (4200, 1400, 380), lying(f, "abaya", 1.60, 1.47),
-                                   pick=lambda uv, p, lab: lab == 1, avoid=("abaya", "body_f"), gap=0.006, ao=(0.3, 0.7)))
+    def round_the_face(p):
+        """the edge of a headscarf that frames the face (not its hem on the chest)"""
+        L = faces.landmarks(f)
+        return (p[:, 2] > L["ear"][2] + 0.01) & (p[:, 1] > L["chin"] - 0.05)
+
+    # (thinned, a scarf's edge round the face is straight cuts with corners between: ease.fine_edge draws it as a curve)
+    add("hijab_a", lambda: ease.fine_edge(w, w.model("hijab_a", "f", HIJAB, on_hijab, HEAD, (448, 448), (4200, 1190, 380), lying(f, "abaya", 1.60, 1.47),
+                                                     pick=lambda uv, p, lab: lab == 1, avoid=("abaya", "body_f"), gap=0.006, ao=(0.3, 0.7)), round_the_face))
     HIJAB2 = "73d96cfb751d4ad9a8decae6082c1a07"
 
     def on_hijab2(v):
         x, y, z = v[:, 0] - 0.010, v[:, 1], v[:, 2]
         return np.stack([x * 0.98, y * 1.0 + 1.532, z * 1.0 - 0.002], 1)
 
-    def round_the_face(p):
-        """the edge of a headscarf that frames the face (not its hem on the chest)"""
-        L = faces.landmarks(f)
-        return (p[:, 2] > L["ear"][2] + 0.01) & (p[:, 1] > L["chin"] - 0.05)
-
     # (laid as a grid, it ended in steps round the face: ease.even_edge draws that edge into one line, off the cheeks)
-    add("hijab_b", lambda: ease.even_edge(w, w.resurfaced("hijab_b", "f", HIJAB2, on_hijab2, HEAD, (448, 448), (3600, 1200, 340), lying(f, "abaya", 1.60, 1.47), (1.632, 0.04), (1.22, 0.02),
-                                                          avoid=("abaya", "body_f"), gap=0.006), round_the_face))
+    add("hijab_b", lambda: ease.fine_edge(w, ease.even_edge(w, w.resurfaced("hijab_b", "f", HIJAB2, on_hijab2, HEAD, (448, 448), (3600, 1200, 340), lying(f, "abaya", 1.60, 1.47), (1.632, 0.04), (1.22, 0.02),
+                                                                             avoid=("abaya", "body_f"), gap=0.006), round_the_face, inward=4, open_=(faces.landmarks(f)["eye"] - 0.010, 0.008)), round_the_face))
     def dome(fig, name, slot, size, y0, tilt, radius, rows=14, cols=40, lods=(1000, 420, 140), brim=None, **k):
         """a cap: rings from its edge up over the crown. radius(angle, height 0..1) -> how far off the head, m"""
         t = parts.tree(*w.surface("body_" + fig.sex))
@@ -512,49 +516,64 @@ def recipes(w):
     add("underscarf", underscarf)
 
     def niqab():
-        """a veil from the bridge of the nose down over the chest, and a band across the forehead"""
+        """A veil from the bridge of the nose down over the chest, and a band across the forehead; between them the
+        opening for the eyes, its corners round, closed at the temples. It is tied on before the scarf is wrapped:
+        band and corners go in under the scarf's edge, and from the cheeks down the veil hangs free over it. Made
+        once for each distance (thinned, the opening's edge broke into blocks)."""
         t = [parts.tree(*w.surface(n)) for n in ("body_f", "hijab_b", "abaya")]
-        cols, rows = 30, 18
-        an = np.radians(np.linspace(-88, 88, cols))
+        half = np.array([8, 16, 24, 31, 37, 42, 46, 50, 54, 58, 62, 66.0])
+        an = np.radians(np.concatenate([-half[::-1], [0], half]))
+        cols, rows = len(an), 14
         mid = np.array([0, 0, 0.03])
-        R = np.zeros((rows, cols))
+        R, B_ = np.zeros((rows, cols)), np.zeros((rows, cols))
         # (beside the eyes it goes up to the band: only a slit is left)
-        Ys = np.stack([np.linspace(1.650 + 0.056 * step(np.radians(38), np.radians(56), abs(a)), 1.36, rows) for a in an], 1)
+        top = 1.650 + 0.056 * step(np.radians(36), np.radians(50), np.abs(an))   # (closed a finger past the eye's corner: the temple beyond is cut in steps by the scarf)
+        Ys = top[None] + (1.36 - top[None]) * (np.linspace(0, 1, rows) ** 1.25)[:, None]
         for r in range(rows):
             for c, a in enumerate(an):
-                y = Ys[r, c]
                 d = np.array([np.sin(a), 0, np.cos(a)])
-                o_ = np.array([mid[0], y, mid[2]])
-                for k in t:
+                o_ = np.array([mid[0], Ys[r, c], mid[2]])
+                for i, k in enumerate(t):
                     h = k.ray_cast((o_ + d * 0.5).tolist(), (-d).tolist(), 0.5)
                     if h[3] is not None:
                         R[r, c] = max(R[r, c], 0.5 - h[3])
+                        B_[r, c] = max(B_[r, c], 0.5 - h[3]) if i == 0 else B_[r, c]
         # taut across the nose, then hanging: never nearer than higher up, a little fuller lower down
         for r in range(rows):
-            R[r] = np.maximum(R[r], ndimage.gaussian_filter1d(R[r], 2, mode="nearest"))
+            R[r] = np.maximum(R[r], ndimage.gaussian_filter1d(R[r], 1.6, mode="nearest"))
         for r in range(1, rows):
             R[r] = np.maximum(R[r], R[r - 1] * 0.997)
         # (evened out, but never through the bridge of the nose; people's noses differ, so with room to spare there)
-        R = np.maximum(R, ndimage.gaussian_filter(R, (0.8, 1.2), mode="nearest"))
+        R = np.maximum(R, ndimage.gaussian_filter(R, (0.8, 1.0), mode="nearest"))
         R += 0.007 * np.exp(-(an / 0.25) ** 2)[None] * np.linspace(1, 0, rows)[:, None]
-        R += 0.006 + 0.004 * np.linspace(0, 1, rows)[:, None] * np.sin(an * 9)[None]
-        V = np.array([[mid[0] + np.sin(a) * R[r, c], Ys[r, c], mid[2] + np.cos(a) * R[r, c]] for r in range(rows) for c, a in enumerate(an)])
-        X = np.array([[c / (cols - 1), r / (rows - 1) * 0.78] for r in range(rows) for c in range(cols)])
-        F = [[r * cols + c, (r + 1) * cols + c, (r + 1) * cols + c + 1, r * cols + c + 1] for r in range(rows - 1) for c in range(cols - 1)]
+        R += 0.006 + np.linspace(0, 1, rows)[:, None] * (0.007 + 0.004 * np.sin(an * 9)[None])
+        # its upper corners lie on the temples, under the scarf
+        under = step(np.radians(36), np.radians(56), np.abs(an))[None] * step(1.585, 1.635, Ys)
+        R = R * (1 - under) + (np.maximum(B_, ndimage.gaussian_filter(B_, (0.8, 1.0), mode="nearest")) + 0.0045) * under
+        V = np.stack([mid[0] + np.sin(an)[None] * R, Ys, mid[2] + np.cos(an)[None] * R], -1)
+        X = np.stack([np.linspace(0, 1, cols)[None] * np.ones((rows, 1)), np.linspace(0, 0.78, rows)[:, None] * np.ones((1, cols))], -1)
         # the band: close on the forehead, from just over the brows up under the scarf's edge
-        n, high = len(V), 7
-        yb, ab = np.linspace(1.752, 1.698, high), np.radians(np.linspace(-84, 84, cols))
-        B = np.zeros((high, cols))
+        wide, high = 28, 4
+        yb, ab = np.linspace(1.752, 1.698, high), np.radians(np.linspace(-84, 84, wide))
+        B = np.zeros((high, wide))
         for r, y in enumerate(yb):
             for c, a in enumerate(ab):
                 d = np.array([np.sin(a), 0, np.cos(a)])
                 h = t[0].ray_cast((np.array([0, y, mid[2]]) + d * 0.4).tolist(), (-d).tolist(), 0.4)
                 B[r, c] = 0.4 - h[3] if h[3] is not None else 0.1
         B = np.maximum(B, ndimage.gaussian_filter(B, (0.8, 1.2), mode="nearest")) + 0.0032
-        V = np.concatenate([V, [[np.sin(a) * B[r, c], yb[r], mid[2] + np.cos(a) * B[r, c]] for r in range(high) for c, a in enumerate(ab)]])
-        X = np.concatenate([X, [[c / (cols - 1), 0.83 + 0.17 * r / (high - 1)] for r in range(high) for c in range(cols)]])
-        F += [[n + r * cols + c, n + (r + 1) * cols + c, n + (r + 1) * cols + c + 1, n + r * cols + c + 1] for r in range(high - 1) for c in range(cols - 1)]
-        return w.shaped("niqab", "f", V, F, [X[q] for q in F], lying(f, "abaya", 1.60, 1.47)(V), HEAD, (128, 128), (1200, 520, 150), ao=(0.6, 0.4))
+        Vb = np.stack([np.sin(ab)[None] * B, yb[:, None] * np.ones((1, wide)), mid[2] + np.cos(ab)[None] * B], -1)
+        Xb = np.stack([np.linspace(0, 1, wide)[None] * np.ones((high, 1)), np.linspace(0.83, 1.0, high)[:, None] * np.ones((1, wide))], -1)
+
+        def level(rows_, cols_, high_, wide_):
+            S = hats.Sheets()
+            S.add(V[np.ix_(rows_, cols_)], None, [0, 1.6, 0], uv=X[np.ix_(rows_, cols_)])
+            S.add(Vb[np.ix_(high_, wide_)], None, [0, 1.7, 0], uv=Xb[np.ix_(high_, wide_)])
+            return S
+        every = lambda n, k: list(range(0, n, k))
+        # (786 triangles near, 162 in the middle distance, 42 far off)
+        return hats.build(w, "niqab", f, HEAD, (128, 128), [level(every(rows, 1), every(cols, 1), every(high, 1), every(wide, 1)), level([0, 1, 3, 5, 7, 10, 13], every(cols, 2), [0, 3], every(wide, 3)),
+                                                            level([0, 3, 8, 13], every(cols, 4), [0, 3], [0, 9, 18, 27])], ao=(0.6, 0.4), weigh=lying(f, "abaya", 1.60, 1.47))
 
     add("niqab", niqab)
     specs.recipes(w, add)   # glasses and sunglasses, made to each face

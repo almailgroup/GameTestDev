@@ -38,6 +38,28 @@ class Made:
         self.extra = extra or {}
 
 
+def lips_edge(hole, at):
+    """the points round the opening of the mouth's inside, in order: the free edge of its faces that's furthest forward"""
+    e, n = np.unique(np.sort(np.array([[q[k], q[k - 1]] for q in hole for k in range(len(q))]), 1), axis=0, return_counts=True)
+    to = {}
+    for a, b in e[n == 1].tolist():
+        to.setdefault(a, []).append(b)
+        to.setdefault(b, []).append(a)
+    loops, left = [], set(to)
+    while left:
+        a = min(left)
+        loop = [a]
+        left.discard(a)
+        while True:
+            go = [b for b in to[loop[-1]] if b in left]
+            if not go:
+                break
+            loop.append(go[0])
+            left.discard(go[0])
+        loops.append(loop)
+    return np.array(max(loops, key=lambda l: at[l][:, 2].mean()))
+
+
 class Wardrobe:
     def __init__(self, mpfb, packs, sketchfab, rig_json, cache, say):
         self.packs, self.sketchfab, self.cache, self.say = packs, sketchfab, cache, say
@@ -348,98 +370,128 @@ class Wardrobe:
         near = (np.abs(p[:, 1] - y) < 0.03) & (np.abs(np.abs(p[:, 0]) - 0.033) < 0.035) & (p[:, 2] > 0.05)
         return [o.faces[i] for i in np.nonzero(near)[0]]
 
-    def teeth(self, dm):
-        """the teeth that show, each as a face and the edge it bites with: which of MakeHuman's points they are, and the faces"""
-        t = mh.Clothes(self.system("teeth", "teeth_base", "teeth_base.mhclo"))
-        v = t.fit(dm)
-        lab = components(len(v), [[q[0] for q in f] for f in t.faces])
-        ids, F = [], []
-        sets = [np.nonzero(lab == k)[0] for k in np.unique(lab)]
-        sets = [q for q in sets if len(q) < 100]  # (the rest is gums and a tongue)
-        bite = np.median(np.concatenate([v[q] for q in sets])[:, 1])
-        front = max(v[q].mean(0)[2] for q in sets)
-        for q in sets:
-            p, mid = v[q], v[q].mean(0)
-            if mid[2] < front - 0.17:
-                continue  # (molars)
-            up = 1 if mid[1] > bite else -1
-            out = mid * [1, 0, 1] - [0, 0, front - 0.36]
-            out /= np.linalg.norm(out)
-            along = np.cross([0, 1, 0], out)
-            size = lambda k: (p - mid) @ k / np.abs((p - mid) @ k).max()
-            o, a, y = size(out), size(along), size(np.array([0, up, 0.0]))
-            n = len(ids)
-            ids += [q[np.argmax(o * io + a * ia + y * iy)] for io, ia, iy in ((0.7, -1, 1), (0.7, 1, 1), (0.9, 1, -1), (0.9, -1, -1), (-0.8, 1, -1), (-0.8, -1, -1))]
-            F += [[n + k for k in (g if up > 0 else g[::-1])] for g in ((0, 3, 2, 1), (3, 5, 4, 2))]
-        # (outward: turned over if they came out the other way)
-        w = v[ids]
-        n = np.cross(w[F[0][1]] - w[F[0][0]], w[F[0][3]] - w[F[0][0]])
-        if n[2] < 0:
-            F = [q[::-1] for q in F]
-        return t, np.array(ids), F
-
     def eyes(self, sex):
         """the eyeballs; and, for whoever is near enough to be seen talking, the dark inside of the mouth and the teeth"""
         fig, base = self.figs[sex], self.base
         c = mh.Clothes(self.system("eyes", "low-poly", "low-poly.mhclo"))
-        t, bite, tooth = self.teeth(fig.body_dm)
-        up = np.repeat(t.fit(fig.body_dm)[bite][:, 1].reshape(-1, 6).mean(1) > t.fit(fig.body_dm)[bite][:, 1].mean(), 6)
-        hole, outside = [], []
+        # ---- the mouth: two rows of teeth, each a band bent to the jaw and moved as one thing (as so many loose teeth, each
+        # carried by the skin in front of it, they sheared into splinters), inside a bag that starts at the lips' own edge
+        hole = []
+        outside = []
         for q in base.group_faces("body"):
             uv = base.vt[[x[1] for x in q]] * [1, -1] + [0, 1]
             if uv[:, 0].min() > 0.75 and uv[:, 1].min() > 0.855 and np.abs(fig.body_dm[[x[0] for x in q], 0]).max() < 1:
                 hole.append([x[0] for x in q])
             else:
                 outside.append([x[0] for x in q])
-        ids = np.unique(np.concatenate(hole))
-        hole = [np.searchsorted(ids, q) for q in hole]
-        # its roof goes up behind the lip and its floor down, clear of the teeth, or thinned it would lie across them
-        v = fig.body_dm[ids] * fig.st.scale + fig.st.shift
-        ends, n_ = np.unique(np.sort(np.array([[q[k], q[k - 1]] for q in hole for k in range(len(q))]), 1), axis=0, return_counts=True)
-        rim = np.unique(ends[n_ == 1])
-        lip = v[rim][:, 1].mean()
-        clear = np.stack([0 * v[:, 0], np.where(v[:, 1] > lip, 0.010, -0.004), 0 * v[:, 0]], 1) * (v[:, 2] > v[:, 2].max() - 0.035)[:, None]
-        clear[rim] = 0
-        def fit(dm, st):
-            # (the teeth a little back from the lips and slighter, or they come through a shut mouth's corners)
-            v = [x * st.scale + st.shift for x in (c.fit(dm), t.fit(dm)[bite], dm[ids])]
-            mid = v[1].mean(0)
-            v[1] = mid + (v[1] - mid) * [0.82, 0.94, 0.92] - [0, 0.0042, 0.0050]
-            v[1][up, 1] -= 0.0028  # (the upper row shows a little under its lip, and closes in front of the lower)
-            v[2] = v[2] + clear
-            return np.concatenate(v)
-        ne = len(c.fit(fig.body_dm))
-        nt = ne + len(bite)
-        stand = fit(fig.body_dm, fig.st)
-        # behind the face, by more than another face's thinner lips and cheeks could bring it through
         face = lambda dm, st: dm * st.scale + st.shift
         at0 = face(fig.body_dm, fig.st)
-        outside = [q for q in outside if at0[q].min(0)[1] > stand[ne:].min(0)[1] - 0.06 and at0[q].max(0)[1] < stand[ne:].max(0)[1] + 0.05 and at0[q].mean(0)[2] > 0.02]
+        near_ = at0[np.unique(np.concatenate(hole))]
+        rim = lips_edge(hole, at0)
+        outside = [q for q in outside if at0[q].min(0)[1] > near_[:, 1].min() - 0.06 and at0[q].max(0)[1] < near_[:, 1].max() + 0.05 and at0[q].mean(0)[2] > 0.02]
         T = np.concatenate([[[q[0], q[k], q[k + 1]] for k in range(1, len(q) - 1)] for q in outside])
-        before = parts.tree(at0, T)
-        sunk = np.setdiff1d(np.arange(nt, len(stand)), nt + rim)
-        for _ in range(4):
-            for i in np.concatenate([np.arange(ne, nt), sunk]):
-                q, m, _k, far = before.find_nearest(stand[i].tolist())
-                q, m = np.array(q), np.array(m)
-                deep = -(stand[i] - q) @ m
-                want = 0.0028 if i < nt else 0.0050
-                if deep < want and far < 0.015:
-                    stand[i] -= (want - deep) * (m * 0.6 + np.array([0, 0, 0.4]))
-        # and it goes where the skin in front of it goes, whatever the face
-        skin_ = np.unique(T)
-        lie = np.zeros((len(stand) - ne, len(skin_)))
-        for i, q in enumerate(stand[ne:]):
-            d = np.linalg.norm(at0[skin_] - q, axis=1)
-            lie[i] = np.exp(-((d / max(0.006, d.min() * 1.1)) ** 2))
-        lie /= lie.sum(1, keepdims=True)
-        base_fit, own = fit(fig.body_dm, fig.st), nt + rim
+        mimed = [fig.variant(fig.human(extra=x)) for x in faces.MIMES]
+        # (which half of the edge is the lower lip's: what the jaw takes down)
+        falls = (at0 - face(mimed[1]["dm"], mimed[1]["st"]))[rim][:, 1]
+        nr, ends = len(rim), sorted([int(np.argmax(at0[rim][:, 0])), int(np.argmin(at0[rim][:, 0]))])
+        one, two = np.arange(ends[0], ends[1] + 1), np.append(np.arange(ends[1], nr), np.arange(0, ends[0] + 1))
+        lower, upper = (one, two) if falls[one].mean() > falls[two].mean() else (two, one)
+        lower = lower[1:-1]
+        half = np.abs(at0[rim][:, 0]).max()
+        lip = np.median(at0[rim][upper][np.abs(at0[rim][upper][:, 0]) < 0.4 * half][:, 1])
+        # the rows: how wide each tooth is, from the middle out; the row's bend, off MakeHuman's own teeth
+        wide = np.cumsum([0, 0.0042, 0.0042, 0.0033, 0.0033, 0.0037, 0.0037, 0.0033, 0.0033]) * (half / 0.0250)
+        arch = 11.0
+        x_ = np.concatenate([-wide[:0:-1], wide])
+        x_ = np.sign(x_) * (np.abs(x_) - 3.2 * np.abs(x_) ** 2)  # (along the bend, not straight across)
+        gap = np.abs(np.arange(len(x_)) - len(wide) + 1) % 2 == 0
+        seat = np.interp(0.0, *zip(*sorted((float(q[0]), float(q[2])) for q in at0[rim][upper])))
+        def row(up):
+            """(its gum, its edge, and that edge turned in, or it would be as thin as paper from below)"""
+            g = 1 if up else -1
+            z = seat - 0.0050 - (0 if up else 0.0016) - arch * (x_ * (1 if up else 1.03)) ** 2
+            bite = lip - 0.0038 if up else lip - 0.0016
+            bite = bite + g * (0.0003 + np.where(gap, 0.0004, 0) + 3.4 * x_ ** 2)
+            return np.concatenate([np.stack([x_, bite + g * (0.0085 if up else 0.0060), z - 0.0016], 1), np.stack([x_, bite, z], 1), np.stack([x_ * 0.94, bite + g * 0.0004, z - 0.0042], 1)])
+        rows = np.concatenate([row(True), row(False)])
+        nx = len(x_)
+        def band(o, up):
+            q = [[o + r * nx + i, o + (r + 1) * nx + i, o + (r + 1) * nx + i + 1, o + r * nx + i + 1] for r in range(2) for i in range(nx - 1)]
+            return q if up else [k[::-1] for k in q]
+        tooth = band(0, True) + band(3 * nx, False)
+        # behind the face by enough, smiling or not
+        smiles = face(mimed[2]["dm"], mimed[2]["st"])
+        def back(v, tree, want):
+            """how much further back these must go to lie that deep behind the skin, looked at from the front"""
+            by = np.zeros(len(v))
+            for i, p in enumerate(v):
+                h = tree.ray_cast((p + [0, 0, 0.06]).tolist(), (0, 0, -1), 0.12)
+                if h[0] is not None:
+                    # (the skin turns away towards the cheeks: deeper there for the same clearance)
+                    by[i] = max(0, p[2] - h[0][2] + want / max(0.5, h[1][2]))
+            return by
+        skin_tree = parts.tree(at0, T)
+        for tree in (skin_tree, parts.tree(smiles, T)):
+            for o in (0, 3 * nx):  # (each point as its column needs, both sides alike)
+                k = np.maximum.reduce([back(rows[o + r * nx: o + (r + 1) * nx], tree, 0.0030) for r in range(2)])
+                k = np.maximum(k, k[::-1])
+                k = np.maximum(k, ndimage.gaussian_filter1d(k, 1.5, mode="nearest"))
+                rows[o: o + 3 * nx, 2] -= np.tile(k, 3)
+        nt, small = len(rows), np.arange(0, nr, 2)
+        side_ = np.where(np.isin(small, lower), -1.0, 1.0)
+        def bag(edge, tree):
+            """the dark of it: from the lips' edge up (or down) between them and the teeth, over the teeth, and shut behind"""
+            e = edge[small]
+            g = side_ * np.clip((half - np.abs(at0[rim][small][:, 0])) / (0.3 * half), 0.15, 1)
+            a = np.stack([e[:, 0] * 1.05, e[:, 1] + g * np.where(g > 0, 0.0070, 0.0085), e[:, 2] - 0.0010], 1)
+            a[:, 2] -= back(a, tree, 0.0014)
+            mid = edge.mean(0)
+            b = np.stack([e[:, 0] * 0.8, e[:, 1] + g * 0.0135, np.minimum(a[:, 2], mid[2] + 0.004) - 0.030], 1)
+            return np.concatenate([edge, a, b, [mid - [0, 0, 0.045]]])
+        def before(v, b, up):
+            """how much further back a row's points must go to be behind the front of the bag there, edge to fold"""
+            by = np.zeros(len(v))
+            a = b[nr: nr + len(small)]
+            for k in (b[rim_of(up)], a[side_ > 0 if up else side_ < 0]):
+                k = k[np.argsort(k[:, 0])]
+                by = np.maximum(by, v[:, 2] + 0.0013 - np.interp(v[:, 0], k[:, 0], k[:, 2]))
+            return by
+        rim_of = lambda up: upper if up else lower
+        first = bag(at0[rim], skin_tree)
+        for o, up in ((0, True), (3 * nx, False)):
+            k = np.maximum.reduce([before(rows[o + r * nx: o + (r + 1) * nx], first, up) for r in range(2)])
+            k = np.maximum(k, k[::-1])
+            rows[o: o + 3 * nx, 2] -= np.tile(np.maximum(k, ndimage.gaussian_filter1d(k, 1.5, mode="nearest")), 3)
+        ne = len(c.fit(fig.body_dm))
+        fit = lambda dm, st: np.concatenate([face(c.fit(dm), st), rows, bag(face(dm, st)[rim], parts.tree(face(dm, st), T))])
+        stand = fit(fig.body_dm, fig.st)
+        nt += ne
         def follow(dm, st):
-            v, to = fit(dm, st), stand.copy()
-            to[:ne] = v[:ne]
-            to[ne:] += lie @ (face(dm, st) - at0)[skin_]
-            to[own] = v[own]
-            return to
+            """on another face: the bag from its own lips; the rows whole, by as much as the lips' edge, and clear of the skin"""
+            v = fit(dm, st)
+            by = v[nt: nt + nr] - stand[nt: nt + nr]
+            by = by[np.abs(stand[nt: nt + nr, 0]) < 0.6 * half].mean(0)
+            tree = parts.tree(face(dm, st), T)
+            for o, up in ((ne, True), (ne + 3 * nx, False)):
+                v[o: o + 3 * nx] = rows[o - ne: o - ne + 3 * nx] + by
+                q = v[o: o + 2 * nx]
+                v[o: o + 3 * nx, 2] -= max(back(q, tree, 0.0022).max(), before(q, v[nt:], up).max())
+            return v
+        ns = len(small)
+        ring = lambda o, n: [(o + i, o + (i + 1) % n) for i in range(n)]
+        hole = []
+        for i in range(nr):  # (its edge has twice the points of the rest)
+            j = (i + 1) % nr
+            a, b = nt + nr + (i // 2) % ns, nt + nr + ((i + 1) // 2 if i % 2 else i // 2) % ns
+            hole += [[nt + i, nt + j, b, a]] if a != b else [[nt + i, nt + j, a]]
+        hole += [[a, b, b + ns, a + ns] for a, b in ring(nt + nr, ns)] + [[a, b, len(stand) - 1] for a, b in ring(nt + nr + ns, ns)]
+        q = hole[nr + ns // 4]  # (turned to be seen from inside)
+        n_ = np.cross(stand[q[1]] - stand[q[0]], stand[q[2]] - stand[q[0]])
+        if n_ @ (stand[nt: nt + nr].mean(0) - [0, 0, 0.015] - stand[q].mean(0)) < 0:
+            hole = [q[::-1] for q in hole]
+        q = tooth[nx // 2]
+        flip = np.cross(rows[q[1]] - rows[q[0]], rows[q[2]] - rows[q[0]])[2] < 0
+        tooth = [q[::-1] for q in tooth] if flip else tooth
         w = np.zeros((len(stand), len(fig.skel.names)))
         w[:, fig.bone("Head")] = 1
         r = fig.st.rest(stand, w)
@@ -449,9 +501,10 @@ class Wardrobe:
         def one(f):
             uv = c.vt[[q[1] for q in f]] * [1, -1] + [0, 1]
             return (uv - EYES[0 if uv[:, 0].mean() > 0.5 else 1]) / (2 * EYE) + 0.5
-        F = [[q[0] for q in f] for f in c.faces] + [[q + ne for q in f] for f in tooth] + [[int(i) + nt for i in q] for q in hole]
-        # (teeth are as white as the eyes, the mouth as dark as their pupils)
-        U = [one(f) for f in c.faces] + [np.tile([[0.95, 0.5]], (4, 1)) for f in tooth] + [np.tile([[0.5, 0.5]], (len(q), 1)) for q in hole]
+        F = [[q[0] for q in f] for f in c.faces] + [[q + ne for q in f] for f in tooth] + hole
+        # (teeth are as white as the eyes, duller between one and the next, and the mouth as dark as their pupils)
+        shade_ = np.tile(np.where(gap, 0.980, 0.845), 6)
+        U = [one(f) for f in c.faces] + [np.stack([shade_[f], np.full(4, 0.5)], 1) for f in tooth] + [np.tile([[0.5, 0.5]], (len(q), 1)) for q in hole]
         P = Part(f"eyes_{sex}", sex, r, F, U, w, RAW, "eyes", pose=rig.skin(r, w, fig.easy_mats), moves=mv)
         ball, teeth = P.src < ne, (P.src >= ne) & (P.src < nt)
         # kept inside the lids, which it would come through between one corner of its own and the next
@@ -466,7 +519,7 @@ class Wardrobe:
         P.set_normals(P.shade(P.tris), fig.easy_mats)
         whole = P.tris
         P.tris = whole[(P.src >= nt)[whole[:, 0]]]
-        near = [whole[teeth[whole[:, 0]]], parts.simplify(P.pose, P.tris, P.shade(P.tris), 90, 1.0, None, (0.1, 0.1, 0.1))]
+        near = [whole[teeth[whole[:, 0]]], P.tris]
         self.say("    teeth and mouth:", [len(x) for x in near])
         P.tris = whole[ball[whole[:, 0]]]
         P.thin((260, 100, 24), errors=(0.01, 0.2, 0.9))
@@ -476,14 +529,18 @@ class Wardrobe:
         for h in faces.heads(fig):
             v = h["st"]
             P.faces12.append((v.rest(follow(h["dm"], v), w) - h["by"] - r)[P.src])
-        go = [fit(v["dm"], v["st"]) - base_fit for v in (fig.variant(fig.human(extra=x)) for x in faces.MIMES)]
-        P.mime = faces.mimes(stand, go, self.eye_middles(sex, True), self.hinge(sex))
-        P.mime[:ne] = [0, 0, 0, 1]
-        P.mime[ne:, [0, 2]] = 0
-        # (each row of teeth is of a piece: the upper one stays, the lower goes with the jaw)
-        low = np.zeros(len(P.mime), bool)
-        low[ne:nt] = P.mime[ne:nt, 1] > 0.3
-        P.mime[ne:nt, 1] = np.where(low[ne:nt], P.mime[low, 1].mean(), 0)
+        # the bag's edge moves as the lips do, being theirs; the lower row with the jaw, and the floor with it
+        lips = faces.mimes(at0[rim], [(face(v["dm"], v["st"]) - at0)[rim] for v in mimed], self.eye_middles(sex, True), self.hinge(sex))
+        lips[:, 0] = 0
+        jaw = lips[lower][:, 1].max()
+        P.mime = np.zeros((len(stand), 4))
+        P.mime[:ne, 3] = 1
+        P.mime[ne + 3 * nx: nt, 1] = jaw
+        P.mime[nt: nt + nr] = lips
+        for k in (0, 1):
+            in_ = np.clip((half - np.abs(at0[rim][small][:, 0])) / (0.3 * half), 0, 1)
+            P.mime[nt + nr + k * ns: nt + nr + (k + 1) * ns, 1] = np.where(np.isin(small, lower), lips[small, 1] * (1 - in_) + jaw * in_, lips[small, 1])
+        P.mime[-1, 1] = jaw * 0.5
         P.mime = P.mime[P.src]
         im = bake.load(self.system("eyes", "materials", "brown_eye.png"))
         n, (u, v) = im.shape[0], EYES[0]

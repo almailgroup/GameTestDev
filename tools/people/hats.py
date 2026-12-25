@@ -1,7 +1,10 @@
 """Hats made here, each sitting where such a thing sits: a rider's open helmet down over the ears with its strap
 under the chin, a site worker's hard hat level on its headband a finger above the brows, a cloth cap pulled down to
 the top of the ears. Each is rings of points round the head, laid in strips of its own picture (PARTS), so what is
-shell, lining, peak and strap can be painted apart."""
+shell, lining, peak and strap can be painted apart.
+
+Each is made three times, once for each distance (fewer rings, and less of what's under its rim): a peak is two
+sheets a finger's breadth apart, and thinning that from the near one folds one through the other."""
 import numpy as np
 from scipy import ndimage
 
@@ -31,13 +34,14 @@ class Sheets:
     def __init__(self):
         self.V, self.F, self.U, self.n = [], [], [], 0
 
-    def add(self, grid, box, inside, ring=False):
-        """box: (u0, v0, u1, v1), u along the grid's first way; inside: a point it faces away from;
-        ring: its last row is its first again (it goes all the way round)"""
+    def add(self, grid, box, inside, ring=False, uv=None):
+        """box: (u0, v0, u1, v1), u along the grid's first way (or uv: each point's own); inside: a point it faces
+        away from; ring: its last row is its first again (it goes all the way round)"""
         n, m = grid.shape[:2]
-        u = np.linspace(box[0], box[2], n)[:, None] * np.ones(m)
-        v = np.ones(n)[:, None] * np.linspace(box[1], box[3], m)
-        uv = np.stack([u, v], -1)
+        if uv is None:
+            u = np.linspace(box[0], box[2], n)[:, None] * np.ones(m)
+            v = np.ones(n)[:, None] * np.linspace(box[1], box[3], m)
+            uv = np.stack([u, v], -1)
         i, j = n // 2, m // 2
         q = grid[i, j]
         way = np.cross(grid[min(i + 1, n - 1), j] - grid[i - 1, j], grid[i, min(j + 1, m - 1)] - grid[i, j - 1])
@@ -52,13 +56,40 @@ class Sheets:
                 self.U.append(np.array([uv[x, y] for x, y in c]))
         self.n += n * m
 
-    def made(self, w, name, fig, slot, size, lods, **k):
+    def joined(self):
+        """points and faces, a ring's two ends one row of points (or light would break along the back)"""
         V = np.concatenate(self.V)
-        # (a ring's two ends are one row of points: joined, or light would break along the back)
         key = {}
         ids = np.array([key.setdefault(tuple(np.round(p / 1e-5).astype(np.int64)), i) for i, p in enumerate(V)])
-        F = [[int(ids[i]) for i in q] for q in self.F]
-        return w.shaped(name, fig.sex, V, F, self.U, head_only(fig, len(V)), slot, size, lods, **k)
+        return V, [[int(ids[i]) for i in q] for q in self.F]
+
+
+def build(w, name, fig, slot, size, levels, ao, weigh=None):
+    """a hat from its three levels of detail (Sheets, the finest first), all on one picture; the picture's light and
+    shade are the finest's. weigh(points) -> what each goes with (left out: the head alone)"""
+    from wardrobe import Made
+    V, F, U, of = [], [], [], []
+    for k, S in enumerate(levels):
+        v, f = S.joined()
+        F += [[i + sum(map(len, V)) for i in q] for q in f]
+        V.append(v)
+        U += S.U
+        of += [k] * sum(len(q) - 2 for q in f)
+    V, of = np.concatenate(V), np.array(of)
+    W = head_only(fig, len(V)) if weigh is None else weigh(V)
+    P = parts.Part(name, fig.sex, fig.st.rest(V, W, fig.easy_mats), F, U, W, slot, name, pose=V)
+    P.lods = [P.tris[of == k] for k in range(len(levels))]
+    n = np.zeros_like(P.pose)
+    for l in P.lods:
+        on = np.unique(l)
+        n[on] = P.shade(l)[on]
+    P.set_normals(n, fig.easy_mats)
+    P.bound = True
+    w.say("   ", name, [len(l) for l in P.lods], "triangles")
+    sky = parts.occlusion(P.pose, n, [parts.tree(P.pose, P.lods[0])], reach=0.06, rays=16)
+    sh, at, on = bake.raster(P.uv, P.lods[0], size, sky[:, None], P.pose)
+    c = bake.srgb(np.clip(bake.NEUTRAL * np.clip(ao[0] + ao[1] * sh[..., 0], 0, 1), 0, 1))[..., None] * np.ones(3)
+    return Made(P, name, size, bake.fill(c, on))
 
 
 def egg(c, radii, a, el, square=0.75):
@@ -165,24 +196,33 @@ def helmet(w, name="helmet_m", sex="m"):
     # the edge: over the brows, down in front of the ears, level round the nape
     rim = lambda a: low + (brow - low) * step(np.radians(64), np.radians(36), np.abs(a))
     radii = (0.112, 0.118, 0.128, 0.124)
-    cols, rows = 56, 12
-    G, a = crown(c, radii, rim, cols, rows)
-    S = Sheets()
-    S.add(G, HELMET["shell"], c)
-    S.add(lined(tree, c, G, 0.034)[:, ::-1], HELMET["lining"], c + [0, 0.5, 0])
-    # the peak, on the shell just over the opening
-    on = np.abs(a) < np.radians(50)
-    base = egg(c, radii, a[on], np.arcsin((brow + 0.012 - c[1]) / radii[1]))
-    way = np.stack([0.45 * np.sin(a[on]), -0.20 + 0 * a[on], np.cos(a[on])], 1)
-    way /= np.linalg.norm(way, axis=1, keepdims=True)
-    long = 0.046 * np.cos(a[on] / np.radians(50) * np.pi / 2) ** 0.55
-    S.add(peak(base, way, long, lambda x, far: 0.004 * (far / 0.046) ** 2), HELMET["peak"], c + [0, 0.02, 0.1])
-    # the strap: from inside the shell under each ear, under the chin
     o = np.array([0, L["eye"] - 0.035, c[2] + 0.025])
     side = lambda s: [[s * 0.09, L["eye"] - 0.040, c[2] + 0.012], [s * 0.08, L["chin"] + 0.030, L["front"] - 0.085], [s * 0.05, L["chin"] - 0.005, L["front"] - 0.060]]
-    S.add(strap(tree, o, side(1) + [[0, L["chin"] - 0.03, L["front"] - 0.045]] + side(-1)[::-1]), HELMET["strap"], c)
+
+    def level(cols, rows, lining, peak_rows, strap_n):
+        """the helmet at one distance: rings round and up; which rows of what's under the rim (None: none); the
+        peak's rows out; points along the strap (0: none)"""
+        G, a = crown(c, radii, rim, cols, rows)
+        S = Sheets()
+        S.add(G, HELMET["shell"], c)
+        if lining:
+            S.add(lined(tree, c, G, 0.034)[:, lining][:, ::-1], HELMET["lining"], c + [0, 0.5, 0])
+        # the peak, on the shell just over the opening
+        on = np.abs(a) < np.radians(50)
+        base = egg(c, radii, a[on], np.arcsin((brow + 0.012 - c[1]) / radii[1]))
+        way = np.stack([0.45 * np.sin(a[on]), -0.20 + 0 * a[on], np.cos(a[on])], 1)
+        way /= np.linalg.norm(way, axis=1, keepdims=True)
+        long = 0.046 * np.cos(a[on] / np.radians(50) * np.pi / 2) ** 0.55
+        S.add(peak(base, way, long, lambda x, far: 0.004 * (far / 0.046) ** 2, rows=peak_rows), HELMET["peak"], c + [0, 0.02, 0.1])
+        # the strap: from inside the shell under each ear, under the chin
+        if strap_n:
+            # (laid on the face once, finely; further off, every third of its points and no round to its edges)
+            st_ = strap(tree, o, side(1) + [[0, L["chin"] - 0.03, L["front"] - 0.045]] + side(-1)[::-1], n=25)
+            S.add(st_ if strap_n == 25 else st_[::3][:, [0, 2, 4]], HELMET["strap"], c)
+        return S
     size = (256, 256)
-    made = S.made(w, name, fig, parts.HEAD, size, (1900, 800, 210), ao=(0.55, 0.45))
+    # (1,496 triangles near, 360 in the middle distance, 72 far off)
+    made = build(w, name, fig, parts.HEAD, size, [level(40, 9, [0, 1, 2, 3, 4, 5], 4, 25), level(20, 5, [0, 3, 5], 2, 9), level(10, 3, None, 1, 0)], ao=(0.55, 0.45))
     u, v = np.meshgrid((np.arange(size[0]) + 0.5) / size[0], (np.arange(size[1]) + 0.5) / size[1])
     shell = (v < 0.59) | ((v > 0.75) & (v < 0.83))  # (and the peak's top; its underside is dark)
     lin = bake.linear(made.colour[..., 0])
@@ -217,28 +257,33 @@ def hardhat(w, name="hardhat_m", sex="m"):
     radii = (0.099, 0.106, 0.121, 0.117)
     # three ridges from front to back, the middle one the widest
     ridge = lambda a, el: sum(h_ * np.exp(-(((np.cos(el) * np.sin(a) - x_) / w_) ** 2)) for x_, w_, h_ in ((0.0, 0.19, 0.0038), (0.45, 0.07, 0.0022), (-0.45, 0.07, 0.0022))) * step(0.12, 0.45, el)
-    cols, rows = 48, 11
-    G, a = crown(c, radii, rim, cols, rows, ridge)
-    S = Sheets()
-    S.add(G, HARDHAT["shell"], c)
-    # the brim: out and a little down from the rim, wider at the front; over its edge and back under to the shell
-    r0 = G[:, 0]
-    out = (r0 - [0, 0, c[2]]) * [1, 0, 1]
-    out /= np.linalg.norm(out, axis=1, keepdims=True)
-    front = np.clip(np.cos(a), 0, 1) ** 2.5
-    wide = 0.011 + 0.034 * front
-    tip = r0 + out * wide[:, None] - np.outer(0.004 + 0.008 * front, [0, 1, 0])
-    brim = np.stack([r0, (r0 + tip) / 2 - [0, 0.0006, 0], tip, tip - [0, 0.003, 0], (r0 + tip) / 2 - [0, 0.0042, 0], r0 - out * 0.004 - [0, 0.004, 0]], 1)
-    S.add(brim[:, ::-1], HARDHAT["brim"], c - [0, 0.3, 0])
-    # the headband: close round the head, and the dark under the shell from it out to the rim
-    d = out
-    low, high = r0[:, 1] - 0.012, r0[:, 1] + 0.016
-    near = lambda y: ndimage.gaussian_filter1d(np.array([skin_at(tree, [0, y_, c[2]], k) or 0.07 for y_, k in zip(y, d)]), 1.2, mode="wrap") + 0.0035
-    at = lambda y, r: np.stack([d[:, 0] * r, y, c[2] + d[:, 2] * r], 1)
-    band = np.stack([r0 - out * 0.004 - [0, 0.004, 0], at(high, near(high) + 0.004), at(high - 0.004, near(high)), at(low, near(low)), at(low, near(low) - 0.003)], 1)
-    S.add(band, HARDHAT["band"], c)
+
+    def level(cols, rows, brim_rows, band_rows):
+        """the hat at one distance: rings round and up; which rows of the brim and of the headband"""
+        G, a = crown(c, radii, rim, cols, rows, ridge)
+        S = Sheets()
+        S.add(G, HARDHAT["shell"], c)
+        # the brim: out and a little down from the rim, wider at the front; over its edge and back under to the shell
+        r0 = G[:, 0]
+        out = (r0 - [0, 0, c[2]]) * [1, 0, 1]
+        out /= np.linalg.norm(out, axis=1, keepdims=True)
+        front = np.clip(np.cos(a), 0, 1) ** 2.5
+        wide = 0.011 + 0.034 * front
+        tip = r0 + out * wide[:, None] - np.outer(0.004 + 0.008 * front, [0, 1, 0])
+        brim = np.stack([r0, (r0 + tip) / 2 - [0, 0.0006, 0], tip, tip - [0, 0.003, 0], (r0 + tip) / 2 - [0, 0.0042, 0], r0 - out * 0.004 - [0, 0.004, 0]], 1)
+        S.add(brim[:, brim_rows][:, ::-1], HARDHAT["brim"], c - [0, 0.3, 0])
+        if band_rows:
+            # the headband: close round the head, and the dark under the shell from it out to the rim
+            d = out
+            low, high = r0[:, 1] - 0.012, r0[:, 1] + 0.016
+            near = lambda y: ndimage.gaussian_filter1d(np.array([skin_at(tree, [0, y_, c[2]], k) or 0.07 for y_, k in zip(y, d)]), 1.2 * cols / 48, mode="wrap") + 0.0035
+            at = lambda y, r: np.stack([d[:, 0] * r, y, c[2] + d[:, 2] * r], 1)
+            band = np.stack([r0 - out * 0.004 - [0, 0.004, 0], at(high, near(high) + 0.004), at(high - 0.004, near(high)), at(low, near(low)), at(low, near(low) - 0.003)], 1)
+            S.add(band[:, band_rows], HARDHAT["band"], c)
+        return S
     size = (192, 192)
-    made = S.made(w, name, fig, parts.HEAD, size, (1500, 600, 170), ao=(0.6, 0.4))
+    # (1,440 triangles near, 360 in the middle distance, 100 far off)
+    made = build(w, name, fig, parts.HEAD, size, [level(40, 9, [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4]), level(20, 4, [0, 2, 3, 5], [0, 1, 3]), level(10, 3, [0, 2, 5], None)], ao=(0.6, 0.4))
     u, v = np.meshgrid((np.arange(size[0]) + 0.5) / size[0], (np.arange(size[1]) + 0.5) / size[1])
     lin = bake.linear(made.colour[..., 0])
     dark = v > 0.73
@@ -254,50 +299,55 @@ CAP = dict(crown=(0.0, 0.0, 1.0, 0.60), band=(0.0, 0.61, 1.0, 0.67), peak=(0.0, 
 
 
 def cap(w, name="cap_m", sex="m"):
-    """A baseball cap of six panels: close on the head, pulled down to a finger over the brows and the tops of the ears,
+    """A baseball cap of six panels: close on the head, worn two fingers over the brows (lower, its peak hides the eyes of whoever's met face to face) and the tops of the ears,
     its two front panels stiffened, a curved peak, a button on top and an eyelet in each panel."""
     fig = w.figs[sex]
     L = faces.landmarks(fig)
     c = middle(fig)
     tree = parts.tree(*w.surface("body_" + sex))
-    front, back = L["eye"] + 0.044, L["eye"] + 0.004
-    cols, rows = 48, 12
-    a = np.linspace(-np.pi, np.pi, cols + 1)
-    rim = back + (front - back) * (0.5 + 0.5 * np.cos(a)) ** 0.8
-    h = np.linspace(0, 1, rows + 1)
-    G = np.zeros((cols + 1, rows + 1, 3))
-    for i in range(cols + 1):
-        o = np.array([0, rim[i], c[2]])
-        stiff = step(np.radians(62), np.radians(30), abs(a[i]))
-        for j in range(rows + 1):
-            el = h[j] ** 0.9 * np.pi / 2
-            d = np.array([np.sin(a[i]) * np.cos(el), np.sin(el), np.cos(a[i]) * np.cos(el)])
-            far = skin_at(tree, o, d) or 0.085
-            # (the front panels stand up off the forehead; the rest lies on the hair)
-            G[i, j] = o + d * (far + 0.0055 + 0.013 * stiff * np.sin(np.pi * min(1.0, h[j] * 1.25)) ** 0.8 + 0.004 * np.sin(np.pi * h[j]))
-    # (ears and all evened out, round and up)
-    R = G - np.stack([0 * rim, rim, 0 * rim + c[2]], 1)[:, None]
-    far = np.linalg.norm(R, axis=-1)
-    R /= far[..., None]
-    far[:-1] = np.maximum(far[:-1], ndimage.gaussian_filter(far[:-1], (1.6, 1.0), mode=("wrap", "nearest")))
-    far[-1] = far[0]
-    G = np.stack([0 * rim, rim, 0 * rim + c[2]], 1)[:, None] + R * far[..., None]
-    S = Sheets()
-    S.add(G, CAP["crown"], c)
-    # the sweatband: the edge turned in
-    r0, up = G[:, 0], G[:, 1] - G[:, 0]
-    out = (r0 - [0, 0, c[2]]) * [1, 0, 1]
-    out /= np.linalg.norm(out, axis=1, keepdims=True)
-    S.add(np.stack([r0, r0 - out * 0.0035 - [0, 0.0015, 0], r0 - out * 0.0045 + up * 0.8], 1)[:, ::-1], CAP["band"], c + [0, 0.4, 0])
-    # the peak: sewn on round the front, reaching forward, curved down to either side
-    on = np.abs(a) < np.radians(63)
-    base = r0[on] + [0, 0.0015, 0]
-    way = np.stack([0.30 * np.sin(a[on]), -0.26 + 0 * a[on], np.cos(a[on])], 1)
-    way /= np.linalg.norm(way, axis=1, keepdims=True)
-    long = 0.074 * np.cos(a[on] / np.radians(63) * np.pi / 2) ** 0.5
-    S.add(peak(base, way, long, lambda x, far: 0.020 * (x / 0.08) ** 2 * (far / 0.074) + 0.004 * (far / 0.074) ** 2, rows=5), CAP["peak"], c + [0, 0.05, 0.1])
+    front, back = L["eye"] + 0.055, L["eye"] + 0.006
+
+    def level(cols, rows, band, peak_rows):
+        """the cap at one distance: rings round and up; whether its sweatband is made; the peak's rows out"""
+        a = np.linspace(-np.pi, np.pi, cols + 1)
+        rim = back + (front - back) * (0.5 + 0.5 * np.cos(a)) ** 0.8
+        h = np.linspace(0, 1, rows + 1)
+        G = np.zeros((cols + 1, rows + 1, 3))
+        for i in range(cols + 1):
+            o = np.array([0, rim[i], c[2]])
+            stiff = step(np.radians(62), np.radians(30), abs(a[i]))
+            for j in range(rows + 1):
+                el = h[j] ** 0.9 * np.pi / 2
+                d = np.array([np.sin(a[i]) * np.cos(el), np.sin(el), np.cos(a[i]) * np.cos(el)])
+                far = skin_at(tree, o, d) or 0.085
+                # (the front panels stand up off the forehead; the rest lies on the hair)
+                G[i, j] = o + d * (far + 0.0055 + 0.013 * stiff * np.sin(np.pi * min(1.0, h[j] * 1.25)) ** 0.8 + 0.004 * np.sin(np.pi * h[j]))
+        # (ears and all evened out, round and up)
+        R = G - np.stack([0 * rim, rim, 0 * rim + c[2]], 1)[:, None]
+        far = np.linalg.norm(R, axis=-1)
+        R /= far[..., None]
+        far[:-1] = np.maximum(far[:-1], ndimage.gaussian_filter(far[:-1], (1.6 * cols / 48, 1.0 * rows / 12), mode=("wrap", "nearest")))
+        far[-1] = far[0]
+        G = np.stack([0 * rim, rim, 0 * rim + c[2]], 1)[:, None] + R * far[..., None]
+        S = Sheets()
+        S.add(G, CAP["crown"], c)
+        r0, up = G[:, 0], (G[:, 1] - G[:, 0]) * rows / 12
+        out = (r0 - [0, 0, c[2]]) * [1, 0, 1]
+        out /= np.linalg.norm(out, axis=1, keepdims=True)
+        if band:
+            # the sweatband: the edge turned in
+            S.add(np.stack([r0, r0 - out * 0.0035 - [0, 0.0015, 0], r0 - out * 0.0045 + up * 0.8], 1)[:, ::-1], CAP["band"], c + [0, 0.4, 0])
+        # the peak: sewn on round the front, reaching forward, curved down to either side
+        on = np.abs(a) < np.radians(63)
+        base = r0[on] + [0, 0.0015, 0]
+        way = np.stack([0.30 * np.sin(a[on]), -0.10 + 0 * a[on], np.cos(a[on])], 1)
+        way /= np.linalg.norm(way, axis=1, keepdims=True)
+        long = 0.074 * np.cos(a[on] / np.radians(63) * np.pi / 2) ** 0.5
+        S.add(peak(base, way, long, lambda x, far: 0.015 * (x / 0.08) ** 2 * (far / 0.074) + 0.004 * (far / 0.074) ** 2, rows=peak_rows), CAP["peak"], c + [0, 0.05, 0.1])
+        return S
     size = (224, 224)
-    made = S.made(w, name, fig, parts.HEAD, size, (1500, 560, 170), ao=(0.5, 0.5))
+    # (1,246 triangles near, 260 in the middle distance, 72 far off)
+    made = build(w, name, fig, parts.HEAD, size, [level(40, 10, True, 5), level(20, 5, False, 2), level(10, 3, False, 1)], ao=(0.5, 0.5))
     u, v = np.meshgrid((np.arange(size[0]) + 0.5) / size[0], (np.arange(size[1]) + 0.5) / size[1])
     line = lambda x, at, wide: np.exp(-(((x - at) / wide) ** 2))
     ht, dark = np.zeros(u.shape), np.zeros(u.shape)

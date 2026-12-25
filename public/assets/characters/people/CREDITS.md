@@ -33,7 +33,7 @@ https://creativecommons.org/licenses/by/3.0/
 
 The dishdasha, the abaya, the shalwar kameez and its dupatta, the saree, the long dress, loose
 trousers and shorts, the niqab, the under-scarf, the gahfiya, the ghutra and its agal, the sandals, the hi-vis vest,
-the hats, caps and helmets, the glasses, and what people wear and carry (watches, bags, phones, beads): cut in `tools/people/` and hung on the bodies by Blender's cloth simulation (the
+the hats, caps and helmets, the glasses, and what people wear and carry (watches, bags, pens, beads): cut in `tools/people/` and hung on the bodies by Blender's cloth simulation (the
 dishdasha and the ghutra by our own), the dishdasha's picture `robe.webp` and the weave of every cloth worked out by code, traced from nothing; all the hair and the beards,
 grown by `tools/people/hair.py`; the stubble,
 scalps and lips are painted there too, and the pores and single hairs drawn by the game.
