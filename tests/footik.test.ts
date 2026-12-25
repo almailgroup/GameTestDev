@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { KNEE_SPREAD, solveTwoBone } from "../src/engine/animation/FootIK";
+import { FootIK, KNEE_SPREAD, solveTwoBone } from "../src/engine/animation/FootIK";
+import { Character } from "../src/engine/character/Character";
+import { actAssets } from "./helpers/bench";
+import { PLAYER } from "./helpers/character";
 
 /** a leg like the model's: hip at 0.9 m, knee a little forward, foot on the ground; facing +z */
 function leg(scale = 1, turn = 0) {
@@ -126,4 +129,27 @@ describe("two-bone leg IK", () => {
     l.root.updateMatrixWorld(true);
     expect(world(l.foot).distanceTo(t)).toBeLessThan(0.01);
   });
+});
+
+describe("the feet let go, or taken up", () => {
+  it("a leg goes back to the clip's own by degrees: at the last of it, a hundredth, there's next to nothing left to jump", async () => {
+    const c = new Character(await actAssets(), PLAYER), ground = () => ({ y: 0, normal: new THREE.Vector3(0, 1, 0) });
+    let seen = 0, most = 0;
+    for (const name of [...c.clipNames].filter(n => /Slide|Vault|Hurdle|Mantle|Jump|Get_?up/i.test(n)).slice(0, 40)) {
+      c.play(name, 0);
+      const len = c.clipLength(name);
+      for (let k = 1; k < 8; k++) {
+        c.update(len / 8);
+        c.root.updateMatrixWorld(true);
+        const legs = ["thigh_l", "calf_l", "thigh_r", "calf_r"].map(n => c.bone(n)!), was = legs.map(b => b.quaternion.clone());
+        const ik = new FootIK(c);
+        ik.apply(ground, 0.01, 1 / 60);
+        legs.forEach((b, i) => { most = Math.max(most, b.quaternion.angleTo(was[i]!)); });
+        ik.undo();
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(50);
+    expect(most * 180 / Math.PI).toBeLessThan(2);
+  }, 60000);
 });

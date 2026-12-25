@@ -19,6 +19,8 @@ import type { GroundProbe } from "../../engine/animation/FootIK";
 import type { BodyParams } from "../../engine/character/params";
 import { playerBody, playerWears, PLAYER_SEED } from "../../engine/character/people/player";
 import { EyeCam, sidestep } from "../../engine/core/EyeCam";
+import { staticSense } from "../../engine/player/senseStatic";
+import { personaOf } from "../../engine/character/persona";
 import { FollowCamera } from "../../engine/core/FollowCamera";
 import { Input, padName } from "../../engine/core/Input";
 import { LAYER_FURNITURE, LAYER_GLASS, PhysicsWorld } from "../../engine/physics/PhysicsWorld";
@@ -246,13 +248,9 @@ export async function startReal(s: Shared): Promise<void> {
     return fromY >= y && fromY - down <= y ? { y, normal: rw.normalAt(x, z) } : null;
   };
   const UP = new THREE.Vector3(0, 1, 0);
-  const senseAt: RayProbe = (from, dir, far) => {
-    if (dir.y < -0.9 && rooms?.openNear(from.x, from.z, 2)) { const d = probe.cast(from, dir, far); return d === null ? null : { point: from.clone().addScaledVector(dir, d), normal: UP.clone(), distance: d }; }
-    const y = rw.floorAt(from.x, from.z, from.y);
-    if (dir.y > -1e-6 || from.y < y) return null;
-    const t = (y - from.y) / dir.y;
-    return t <= far ? { point: from.clone().addScaledVector(dir, t), normal: UP.clone(), distance: t } : null;
-  };
+  // (what's solid, and the ground and the decks, which are heights and not shapes: walls to climb and vault,
+  // which till now it never told of, so nothing in the country could be climbed)
+  const senseAt: RayProbe = staticSense((from, dir, far) => probe.cast(from, dir, far), (x, z, fromY) => rw.floorAt(x, z, fromY));
 
   /** stream round (x, z) until it's in (rendering as it comes, so the page shows something) */
   const streamIn = async (x: number, z: number, what: string) => {
@@ -287,6 +285,7 @@ export async function startReal(s: Shared): Promise<void> {
   const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin);
   const player = new Player(assets, world, playerParams(playerSeed), home.at, home.heading);
   player.tuning = settings.move;
+  player.persona = personaOf(playerSeed);
   player.sense = senseAt;
   player.feet = settings.feet;
   player.reflexes = settings.reflexes;
@@ -414,6 +413,8 @@ export async function startReal(s: Shared): Promise<void> {
   const planes = airfield && devOption("planes") !== "0" ? new Planes({ scene, physics: world, mobile: quality.mobile, compile: o => renderer.compileAsync(o, camera, scene), heightAt: (x, z) => source.grid.heightAt(x, z) }) : null;
   // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays
   const bayCars = new BayCars(sites, { sites: realSites, spots: infra, ground: rw, solids });
+  // (parked cars are solid as plain boxes: climbed, he stood on the box, in the air over the bonnet)
+  player.unclimbed = (x, z, y) => (realLife ? realLife.parking.under(x, z, y) !== null : false) || bayCars.under(x, z, y);
   // the camels, sheep and sea birds where the real ones are
   const wildlife = new RealWildlife({ scene, sites, world: rw, mobile: quality.mobile });
   const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile, winter: () => isCool(env.weather) });
@@ -492,6 +493,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (the lights there will be, before any shader's made: they're in all of them)
   beamsIn(scene);
   phone.warm(scene, camera, player.character);
+  player.showsPhone = (hand, s) => phone.reading(hand, s);
   phone.probe = (from, dir, far) => probe.cast(from, dir, far);
   camera.layers.enable(PHONE_LAYER);
 
@@ -554,8 +556,8 @@ export async function startReal(s: Shared): Promise<void> {
   const stoodCars = new StoodCars(foot, (q, r) => drive.near(q, r));
   player.onStep = (x, z, loud) => { const g = underWheel(x, player.character.root.position.y, z); sound.step(x, z, g !== "tarmac" && g !== "paving" && !rooms?.inside, loud); };
   // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
-  drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
-  traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);
+  drive.onImpact = (dv, at) => { sound.play("impact", at.x, at.z, dv); crowd.crash(at.x, at.z, dv); };
+  traffic.onCrash = e => { sound.play("impact", e.x, e.z, e.knock); crowd.crash(e.x, e.z, e.knock); };
   traffic.onHorn = (x, z, secs) => sound.play("horn", x, z, 1, secs);
   // one that couldn't stop for you on foot: down you go
   traffic.onStruck = (vx, vz) => {
@@ -843,6 +845,7 @@ export async function startReal(s: Shared): Promise<void> {
     ferry?.pose(animDt);
     if (!drive.driving && !riding && !services?.riding) {
       player.fromEyes = ownEyes.share > 0;
+      player.phoneOut = phone.out || phone.shown;
       player.notice = crowd.met(player.character.root.position, player.move.heading);
       player.frame(animDt, alpha, groundAt);
     }
@@ -885,7 +888,7 @@ export async function startReal(s: Shared): Promise<void> {
       const head = player.character.bone("Head");
       if (head && (follow.eyes || ownEyes.share > 0)) {
         player.character.root.updateMatrixWorld(true);
-        ownEyes.update(raw, follow.eyes, p, head.getWorldPosition(eyeAt), player.character.scale, follow.yaw, follow.pitch, Math.hypot(player.move.vx, player.move.vz), THREE.MathUtils.smoothstep(phone.eyes ? phone.look : follow.focusK, 0, phone.eyes ? 1 : 0.6));
+        ownEyes.update(raw, follow.eyes, p, head.getWorldPosition(eyeAt), player.character.scale, follow.yaw, follow.pitch, Math.hypot(player.move.vx, player.move.vz), THREE.MathUtils.smoothstep(phone.eyes ? phone.look : follow.focusK, 0, phone.eyes ? 1 : 0.6), player.facing);
       } else ownEyes.cut();
     }
     player.character.headless((ownEyes.inside || (phone.eyes && phone.look > 0)) && afoot);
@@ -898,7 +901,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (behind a car nothing comes closer to it than half a metre, so what it can't see begins further out: near four times the depth to tell far things apart by)
     const near = THREE.MathUtils.clamp(alt * 0.02, drive.driving && camera.position.distanceToSquared(p) > 4 ? 0.3 : nearBase, 10);
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
-    phone.see(camera);
+    phone.see(camera, player.character.root.visible);
     env.update(paused ? 0 : raw * timeScale, p, clearDay, edge, focus);
     env.gentle = options.get("access.gentleFlash");
     rain.under(raw, camera.position, drive.inCabin || !!services?.inCabin, !!rooms?.inside && !hovering);
@@ -928,6 +931,7 @@ export async function startReal(s: Shared): Promise<void> {
     }
     const tt = performance.now();
     life.heat = isCool(env.weather) ? 0 : 1;
+    life.rain = env.now.rain; life.dust = env.now.dust;
     stoodCars.update(p, animDt);
     if (hold) life.sleep(); else life.update(animDt, p, camera, env.timeOfDay);
     carried.update(crowd.people);

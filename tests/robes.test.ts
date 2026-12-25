@@ -12,6 +12,8 @@ import { playerBody } from "../src/engine/character/people/player";
 import { standKit } from "../src/engine/character/people/stand";
 import { readUnrealPack } from "../src/engine/character/unrealPack";
 import { jumpSet, takeOff } from "../src/engine/motion/Jumps";
+import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
+import { Player } from "../src/engine/player/Player";
 import { playerAssets } from "./helpers/character";
 
 const buf = (f: string) => { const b = readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
@@ -369,6 +371,59 @@ describe("a robe hangs", () => {
     let near = Infinity;
     for (let q = 0; q < cols; q++) near = Math.min(near, new THREE.Vector3().fromArray(px, (r * (cols + 1) + q) * 4).distanceTo(knee));
     expect(near).toBeLessThan(0.16);
+  }, 60000);
+
+  it("falls with somebody knocked down, and lies with them: it isn't left standing where they stood", async () => {
+    // (a body that's physics isn't `update`d: no time went by for its robe, which stayed up like a pillar beside it)
+    const world = await PhysicsWorld.create();
+    world.addBox({ x: 60, y: 1, z: 60 }, { x: 0, y: -0.5, z: 0 });
+    const all = await load();
+    for (const c of await readUnrealPack(buf("public/assets/characters/ue/ragdoll.bin"))) all.clips.set(c.name, c);
+    const p = new Player(all, world, playerBody("dishdasha", 7, true), new THREE.Vector3(0, 0.02, 0), 0), c = p.character, inside = c as unknown as Inside;
+    c.finest = 0;
+    c.showDetail(0);
+    inside.person.far = 2;
+    const mesh = inside.meshes[0]!, cloak = inside.person.cloak, { cols, rows } = cloak.drape, px = cloak.picture.image.data as Float32Array;
+    const ground = () => ({ y: 0, normal: new THREE.Vector3(0, 1, 0) }), hips = c.bone("pelvis")!, H = new THREE.Vector3(), V = new THREE.Vector3();
+    /** the net's top row's middle from the hips, and how high its highest point is over the ground, m */
+    const robe = () => {
+      H.setFromMatrixPosition(hips.matrixWorld);
+      const mid = new THREE.Vector3();
+      let high = -Infinity;
+      for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
+        V.fromArray(px, (r * (cols + 1) + q) * 4).applyMatrix4(mesh.matrixWorld);
+        if (r === 0) mid.addScaledVector(V, 1 / cols);
+        high = Math.max(high, V.y);
+      }
+      // (and the hem's middle from between his ankles)
+      const hem = new THREE.Vector3(), feet = c.bone("foot_l")!.getWorldPosition(new THREE.Vector3()).add(c.bone("foot_r")!.getWorldPosition(V)).multiplyScalar(0.5);
+      for (let q = 0; q < cols; q++) hem.addScaledVector(V.fromArray(px, ((rows - 1) * (cols + 1) + q) * 4).applyMatrix4(mesh.matrixWorld), 1 / cols);
+      return { off: mid.distanceTo(H), high, hem: hem.distanceTo(feet) };
+    };
+    const tick = () => { p.control({ x: 0, z: 0, mode: "walk", jump: false }); p.fixedStep(1 / 60); world.step(1 / 60); p.frame(1 / 60, 1, ground); c.root.updateMatrixWorld(true); mesh.skeleton.update(); };
+    for (let i = 0; i < 90; i++) tick();
+    expect(robe().off).toBeLessThan(0.2);
+    expect(robe().high).toBeGreaterThan(0.8);
+    p.takeHit(new THREE.Vector3(0, 20, -260), c.bone("Head")!.getWorldPosition(new THREE.Vector3()), "head");
+    let off = 0, down = 0, low = Infinity, hem = 0;
+    for (let i = 0; i < 400 && p.action !== "getup"; i++) {
+      tick();
+      if (!p.active) continue;
+      down++;
+      const now = robe();
+      off = Math.max(off, now.off);
+      hem = Math.max(hem, now.hem);
+      if (H.y < 0.35) low = Math.min(low, now.high);
+    }
+    expect(down).toBeGreaterThan(40);
+    // hung from his hips all the way down (it was left a metre from them)
+    expect(off).toBeLessThan(0.25);
+    // and round his legs wherever they're thrown: its hem at his ankles (hung straight down from him as he
+    // went over, it stood on the ground with his legs out of it in the air, up to 0.36 m from them)
+    expect(hem).toBeLessThan(0.2);
+    // and lying with him (its top was at his waist's standing height still)
+    expect(low).toBeLessThan(0.6);
+    p.dispose();
   }, 60000);
 
   it("starts afresh when they're put somewhere else, instead of being dragged there", async () => {
