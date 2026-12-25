@@ -51,7 +51,7 @@ export default app((app: App) => {
 
   const people: PageDef = {
     title: both("Send to", "تحويل إلى"),
-    build: page => group(...CONTACTS.map((n, i) => cell(person(n), { lead: face(person(n)), note: number(i), more: true, on: () => page.push(amount({ from: "current", to: person(n), title: both(`To ${n.split(" ")[0]}`, `إلى ${say2(person(n)).split(" ")[0]}`), yes: both("Send", "إرسال"), act: f => bank.send(n, f), done: both(`Sent to ${n}`, `أُرسلت إلى ${say2(person(n))}`) })) }))),
+    build: page => group(...CONTACTS.map((n, i) => cell(person(n), { lead: face(person(n)), note: number(i), on: () => page.push(amount({ from: "current", to: person(n), title: both(`To ${n.split(" ")[0]}`, `إلى ${say2(person(n)).split(" ")[0]}`), yes: both("Send", "إرسال"), act: f => bank.send(n, f), done: both(`Sent to ${n}`, `أُرسلت إلى ${say2(person(n))}`) })) }))),
   };
 
   function move(): PageDef {

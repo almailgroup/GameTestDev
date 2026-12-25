@@ -36,12 +36,9 @@ const ease = (u: number) => { const k = THREE.MathUtils.clamp(u, 0, 1); return k
 const FINGER = new THREE.Vector3(0, 1, 0), PALM = new THREE.Vector3(-1, 0, 0);
 /** The hand bone's world turn for fingers pointing `fingers` and the palm facing `palm` (both unit). */
 function handTurn(fingers: THREE.Vector3, palm: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
-  const thumbW = new THREE.Vector3().crossVectors(fingers, palm);
-  const thumbL = new THREE.Vector3().crossVectors(FINGER, PALM);
-  const world = new THREE.Matrix4().makeBasis(fingers, palm, thumbW);
-  const local = new THREE.Matrix4().makeBasis(FINGER, PALM, thumbL);
-  return out.setFromRotationMatrix(world.multiply(local.transpose()));
+  return out.setFromRotationMatrix(TURN.makeBasis(fingers, palm, THUMB.crossVectors(fingers, palm)).multiply(HAND));
 }
+const THUMB = new THREE.Vector3(), TURN = new THREE.Matrix4(), HAND = new THREE.Matrix4().makeBasis(FINGER, PALM, new THREE.Vector3().crossVectors(FINGER, PALM)).transpose();
 
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0), POLE = new THREE.Vector3();
@@ -51,9 +48,14 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quater
 const SHARE = { desk: 0.52, small: 0.72, eyes: 0.6 };
 /**
  * Where the camera stands to look at it, from the eyes, for someone 1.75 m tall (m: to the right, back, up):
- * over the right shoulder; if a wall's there, over the left; and close by the ear, where there's hardly room.
+ * behind the right shoulder and level with it, so the street's past the phone; if a wall's there, the left;
+ * and close by the ear, where there's hardly room.
  */
-const STANDS = [[0.29, 0.34, 0.15], [-0.33, 0.32, 0.17], [0.16, 0.1, 0.12]] as const;
+const STANDS = [[0.38, 0.45, -0.07], [-0.42, 0.44, -0.04], [0.2, 0.12, 0.02]] as const;
+/** how far the phone's off the picture's middle, of its height: to the right and down, for the shoulder at the left and the street past them */
+const OFF = { side: 0.15, up: 0.1 };
+/** where it's held up, from the eyes of someone 1.75 m tall, m */
+const HELD = { fwd: 0.32, down: 0.24 };
 
 export class Phone {
   readonly model: PhoneModel;
@@ -80,11 +82,8 @@ export class Phone {
   private readonly view = { pos: new THREE.Vector3(), via: new THREE.Vector3(), eye: new THREE.Vector3() };
   /** the camera's place from the eyes now (right, back, up), on its way to the stand there's room for */
   private readonly stand = new THREE.Vector3(...STANDS[0]);
-  /** (the stands, and how far off the picture's middle the phone is, of its height: for trying others) */
+  /** (the stands: for trying others) */
   stands: readonly (readonly [number, number, number])[] = STANDS;
-  readonly frame = { side: 0.13, up: 0.1 };
-  /** where it is held, from the eyes, m */
-  readonly at = { fwd: 0.32, down: 0.24 };
   private placed = false;
   private camera: THREE.PerspectiveCamera | null = null;
   private canvas: HTMLCanvasElement | null = null;
@@ -296,7 +295,7 @@ export class Phone {
 
     // held up: in front of the chest and a little to the right (one hand), a forearm from the eyes, facing them
     head.getWorldPosition(eye).addScaledVector(UP, 0.07 * s).addScaledVector(fwd, 0.07 * s);
-    const p = this.held.p.copy(eye).addScaledVector(fwd, this.at.fwd * s).addScaledVector(UP, -this.at.down * s).addScaledVector(right, 0.03 * s);
+    const p = this.held.p.copy(eye).addScaledVector(fwd, HELD.fwd * s).addScaledVector(UP, -HELD.down * s).addScaledVector(right, 0.03 * s);
     this.view.eye.copy(eye);
     this.standAt(eye, fwd, right, s, dt);
     this.view.via.copy(eye).addScaledVector(right, (this.stand.x < 0 ? -1.1 : 1.1) * s).addScaledVector(fwd, -0.9 * s).addScaledVector(UP, 0.4 * s);
@@ -322,9 +321,8 @@ export class Phone {
     if (this.t < REACH_T) {
       // reaching down to the pocket (the phone still in it)
       const u = ease(this.t / REACH_T);
-      const animP = hand.getWorldPosition(new THREE.Vector3()), animQ = hand.getWorldQuaternion(new THREE.Quaternion());
-      handAt.lerpVectors(animP, new THREE.Vector3().setFromMatrixPosition(pocketHand), u);
-      handQ.copy(animQ).slerp(new THREE.Quaternion().setFromRotationMatrix(pocketHand), u);
+      hand.getWorldPosition(handAt).lerp(A.setFromMatrixPosition(pocketHand), u);
+      hand.getWorldQuaternion(handQ).slerp(Q2.setFromRotationMatrix(pocketHand), u);
       // the fingers are round it near the end: it shows, coming out of the pocket
       g.visible = u > 0.8;
       g.position.copy(pp);
@@ -381,11 +379,12 @@ export class Phone {
     if (k <= 0.001) { if (b.user === this) { b.user = null; l.intensity = 0; Object.assign(l, this.lent ?? {}); this.lent = null; } return; }
     if (!this.lent) { this.lent = { angle: l.angle, penumbra: l.penumbra, distance: l.distance, decay: l.decay }; b.user = this; }
     const g = this.model.group;
-    l.angle = 1.35; l.penumbra = 1; l.distance = 1.6; l.decay = 2;
+    l.angle = 1.35; l.penumbra = 1; l.distance = 1.6; l.decay = 1;
     l.color.setRGB(0.8, 0.9, 1);
     l.intensity = k;
-    // (from a little behind the glass, so the thumb over it is lit too)
-    l.position.copy(g.position).addScaledVector(A.set(0, 0, 1).applyQuaternion(g.quaternion), -0.035);
+    // (from just under the glass, not from behind it, where the fingers are; and it falls off slowly close to, as
+    // a lit sheet's light does, so a thumb over it isn't burnt out)
+    l.position.copy(g.position).addScaledVector(A.set(0, 0, 1).applyQuaternion(g.quaternion), -0.002);
     l.target.position.copy(l.position).add(A);
     l.updateMatrixWorld(); l.target.updateMatrixWorld();
   }
@@ -410,20 +409,15 @@ export class Phone {
   private poseHead(c: Character, k: number, at: THREE.Vector3): void {
     const head = c.bone("Head"), neck = c.bone("neck_01");
     if (!head) return;
-    const hp = head.getWorldPosition(new THREE.Vector3());
-    const h = c.root.rotation.y;
-    const fwd = new THREE.Vector3(Math.sin(h), 0, Math.cos(h));
-    const toward = new THREE.Vector3().subVectors(at, hp);
-    const down = Math.atan2(-toward.y, Math.max(0.05, toward.dot(fwd)));
+    const h = c.root.rotation.y, toward = head.getWorldPosition(A).negate().add(at);
+    const down = Math.atan2(-toward.y, Math.max(0.05, toward.x * Math.sin(h) + toward.z * Math.cos(h)));
     // the eyes do some of it: the head turns about 60% of the way
-    const pitch = THREE.MathUtils.clamp(down * 0.6, 0, 0.9) * k;
-    const side = new THREE.Vector3(Math.cos(h), 0, -Math.sin(h));
-    for (const [b, share] of [[neck, 0.4], [head, 0.6]] as const) {
+    const pitch = THREE.MathUtils.clamp(down * 0.6, 0, 0.9) * k, side = B.set(Math.cos(h), 0, -Math.sin(h));
+    for (let i = 0; i < 2; i++) {
+      const b = i ? head : neck;
       if (!b?.parent) continue;
-      b.parent.getWorldQuaternion(Q2);
-      b.getWorldQuaternion(Q);
-      Q.premultiply(new THREE.Quaternion().setFromAxisAngle(side, pitch * share));
-      b.quaternion.copy(Q2.invert().multiply(Q));
+      b.getWorldQuaternion(Q).premultiply(Q2.setFromAxisAngle(side, pitch * (i ? 0.6 : 0.4)));
+      b.quaternion.copy(b.parent.getWorldQuaternion(Q2).invert().multiply(Q));
       b.updateMatrixWorld(true);
     }
   }
@@ -443,8 +437,8 @@ export class Phone {
     o.look.copy(this.held.p);
     if (!this.eyes) {
       const high = PHONE.h / share, to = A.subVectors(o.look, o.pos), right = B.crossVectors(to, UP).normalize(), up = C.crossVectors(right, to).normalize();
-      if (aspect > 1.2) o.look.addScaledVector(right, -this.frame.side * high * Math.sign(this.stand.x || 1));
-      o.look.addScaledVector(up, this.frame.up * high * (this.small ? 0.5 : 1));
+      if (aspect > 1.2) o.look.addScaledVector(right, -OFF.side * high * Math.sign(this.stand.x || 1));
+      o.look.addScaledVector(up, OFF.up * high * (this.small ? 0.5 : 1));
     }
     o.via = this.eyes ? undefined : v.via;
     return o;
@@ -487,7 +481,7 @@ export class Phone {
     this.model.show(this.lit > 0 ? ui.target?.texture ?? null : null, bright);
     const air = (scene.fog as THREE.FogExp2 | null)?.color;
     if (air) LIGHT.uAir.value.copy(air);
-    this.glow(bright * night * (ui.dark ? 0.012 : 0.028));
+    this.glow(bright * night * (ui.dark ? 0.045 : 0.1));
   }
 
   /** its picture's height: as many pixels as it's seen with, and a third more (it's seen at a slant, and never quite pixel on pixel) */

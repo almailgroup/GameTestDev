@@ -173,7 +173,7 @@ export class PhoneUI implements Shell {
   sky: () => string = () => "clear";
   /** the weather: that, and how warm it is about this hour of this month in Kuwait */
   weather(): { c: number; icon: IconName; words: Words } {
-    const h = this.hour(), night = h < 5.5 || h > 18.5, c = [19, 22, 27, 33, 40, 45, 46, 46, 43, 37, 28, 21][new Date().getMonth()]!, now = SKIES[this.sky()];
+    const h = this.hour(), night = h < 5.8 || h >= 17.8, c = [19, 22, 27, 33, 40, 45, 46, 46, 43, 37, 28, 21][new Date().getMonth()]!, now = SKIES[this.sky()];
     return { c: Math.round(c - 5 * (1 - Math.cos(((h - 15) / 12) * Math.PI)) - (now?.[2] ?? 0)), icon: now?.[1] ?? (night ? "moon" : "sun"), words: now?.[0] ?? (night ? both("Clear night", "ليلة صافية") : both("Sunny", "مشمس")) };
   }
   /** how light it is about the phone, 0 … 1: what the screen's brightness follows if it isn't set */
