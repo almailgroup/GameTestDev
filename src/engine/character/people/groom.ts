@@ -336,7 +336,8 @@ export class Crop {
           for (const o of beside.get(edgeOf(a, b))!) {
             if (patch[o] !== -1 || dot(way[o]!, f) < 0.95 || dot(face[o]!, n) < 0.8) continue;
             const d: V3 = [mid[o]![0] - c[0], mid[o]![1] - c[1], mid[o]![2] - c[2]];
-            if (Math.abs(dot(d, across)) < 0.016 && Math.abs(dot(d, f)) < 0.05) { patch[o] = s; all.push(o); }
+            // (ragged at its ends, or a row of them ending together is a line across a head)
+            if (Math.abs(dot(d, across)) < 0.016 && Math.abs(dot(d, f)) < 0.02 + 0.045 * r()) { patch[o] = s; all.push(o); }
           }
         }
       }
