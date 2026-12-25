@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { padIconFor, padKind } from "../ui/padIcons";
 import "./photo.css";
 import type { Controls, Input } from "../../engine/core/Input";
 import { applyLook, cssFilter, LOOKS } from "./filters";
@@ -60,6 +61,7 @@ export class PhotoMode {
   private readonly catcher = document.createElement("div");
   private readonly flash = document.createElement("div");
   private readonly fovIn: HTMLInputElement;
+  private readonly blurIn: HTMLInputElement;
   private readonly timeIn: HTMLInputElement;
   private readonly timeOut = document.createElement("output");
   private readonly looksEl = document.createElement("div");
@@ -79,7 +81,7 @@ export class PhotoMode {
     const range = (min: number, max: number, step: number) => { const i = document.createElement("input"); i.type = "range"; i.min = String(min); i.max = String(max); i.step = String(step); return i; };
     this.fovIn = range(FOV_MIN, FOV_MAX, 1);
     this.fovIn.addEventListener("input", () => { this.fov = Number(this.fovIn.value); });
-    const blurIn = range(0, 1, 0.05);
+    const blurIn = this.blurIn = range(0, 1, 0.05);
     blurIn.value = "0";
     blurIn.addEventListener("input", () => { this.blur = Number(blurIn.value); });
     this.timeIn = range(0, 24, 0.05);
@@ -195,12 +197,20 @@ export class PhotoMode {
     this.catcher.hidden = !on || !document.body.classList.contains("touch-ui");
   }
 
+  private said = "";
   private help(): void {
     const d = this.h.input.lastDevice;
     const el = this.panel.querySelector(".ph-help")!;
-    el.textContent = d === "controller" ? "LS fly · RS look · RT/LT up/down · LB/RB zoom · D-pad ←→ hour, ↑↓ look · A save · Y hide · X reset · B exit"
-      : d === "touch" ? "Stick to fly · drag to look · Up and Down buttons · tap the screen to bring this back"
-      : "WASD fly · Space/C up/down · Shift faster · drag to look · wheel or [ ] zoom · Z X hour · F look · Enter save · H hide · R reset · Esc exit";
+    const say = d + this.h.input.padId;
+    if (say === this.said) return;
+    this.said = say;
+    if (d === "controller") {
+      const list: [string[], string][] = [[["LS"], "fly"], [["RS"], "look round"], [["RT", "LT"], "up, down"], [["LB", "RB"], "zoom"], [["← →"], "hour"], [["↑↓"], "look"], [["R3"], "blur"], [["A"], "save"], [["Y"], "hide"], [["X"], "reset"], [["B"], "exit"]];
+      el.innerHTML = list.map(([k, what]) => `<span>${k.map(b => padIconFor(b, padKind(this.h.input.padId))).join("")} ${what}</span>`).join(" ");
+      return;
+    }
+    el.textContent = d === "touch" ? "Stick to fly · drag to look · Up and Down buttons · tap the screen to bring this back"
+      : "WASD fly · Space/C up/down · Shift faster · drag to look · wheel or [ ] zoom · Z X hour · F look · B blur · Enter save · H hide · R reset · Esc exit";
   }
 
   /** Once a frame while it's on: the controls (already read for the frame). */
@@ -214,6 +224,8 @@ export class PhotoMode {
     if (input.tapped("KeyR") || pad("X")) this.reset();
     if (input.tapped("KeyF") || pad("Up")) this.setLook(this.look + 1);
     if (pad("Down")) this.setLook(this.look - 1);
+    // the blur, a quarter at a time and round to none
+    if (input.tapped("KeyB") || pad("RS")) { this.blur = this.blur > 0.95 ? 0 : Math.min(1, this.blur + 0.25); this.blurIn.value = String(this.blur); }
     // the hour: Z / X or the D-pad held, two hours a second
     const hour = (input.keyHeld("KeyX") || input.padHeld("Right") ? 1 : 0) - (input.keyHeld("KeyZ") || input.padHeld("Left") ? 1 : 0);
     if (hour) this.h.env.timeOfDay = ((this.h.env.timeOfDay + hour * dt * 2) % 24 + 24) % 24;

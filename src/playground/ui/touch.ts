@@ -257,9 +257,11 @@ export class TouchControls {
     noPageZoom(this.el);
     // (a page that goes to the background mid-press never sees the thumb come up)
     document.addEventListener("visibilitychange", () => { if (document.hidden) this.release(); });
+    window.addEventListener("pointerdown", e => { if (this.away && e.pointerType === "touch") this.input.touchFirst(); }, true);
     this.update(this.state);
   }
 
+  private away = false;
   private readonly topBar: HTMLElement;
 
   /** Another button for the end of the top bar, shown always; `f` runs on the press itself. */
@@ -272,6 +274,9 @@ export class TouchControls {
   /** show the buttons for what the game is doing now (call once a frame) */
   update(s: TouchState): void {
     this.state = s;
+    // (a controller in hand: the thumbs' controls are out of the way till the screen's touched)
+    const away = this.input.controller && this.input.lastDevice === "controller";
+    if (away !== this.away) { this.away = away; this.visible = !away; }
     const mode = modeOf(s);
     if (mode !== this.mode) {
       // (a thumb looking round goes on looking round: getting into a car, or out)
