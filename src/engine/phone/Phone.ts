@@ -84,8 +84,8 @@ const SHARE = { desk: 0.52, small: 0.72, eyes: 0.6 };
  * behind the right shoulder and level with it, so the street's past the phone; if a wall's there, the left;
  * and close by the ear, where there's hardly room.
  */
-const STANDS = [[0.38, 0.45, -0.07], [-0.42, 0.44, -0.04], [0.2, 0.12, 0.02]] as const;
-/** how far the phone's off the picture's middle, of its height: to the right and down, for the shoulder at the left and the street past them */
+const STANDS = [[0.4, 0.43, -0.05], [-0.42, 0.44, -0.04], [0.2, 0.12, 0.02]] as const;
+/** how far the phone's off the picture's middle, of its height: to the right and down, for the shoulder at the left and the street past them (less on a small screen: the shoulder would fill it) */
 const OFF = { side: 0.15, up: 0.1 };
 /** where it's held up, from the eyes of someone 1.75 m tall, m */
 const HELD = { fwd: 0.32, down: 0.24 };
@@ -393,7 +393,7 @@ export class Phone {
     if (k <= 0.001) { if (b.user === this) { b.user = null; l.intensity = 0; Object.assign(l, this.lent ?? {}); this.lent = null; } return; }
     if (!this.lent) { this.lent = { angle: l.angle, penumbra: l.penumbra, distance: l.distance, decay: l.decay }; b.user = this; }
     const g = this.model.group;
-    l.angle = 1.35; l.penumbra = 1; l.distance = 1.6; l.decay = 1;
+    l.angle = 1.5; l.penumbra = 0.9; l.distance = 1.6; l.decay = 1;
     l.color.setRGB(0.8, 0.9, 1);
     l.intensity = k;
     // (from just under the glass, not from behind it, where the fingers are; and it falls off slowly close to, as
@@ -606,7 +606,7 @@ export class Phone {
     o.look.copy(this.held.p);
     if (!this.eyes) {
       const high = PHONE.h / share, to = A.subVectors(o.look, o.pos), right = B.crossVectors(to, UP).normalize(), up = C.crossVectors(right, to).normalize();
-      if (aspect > 1.2) o.look.addScaledVector(right, -OFF.side * high * Math.sign(this.stand.x || 1));
+      if (aspect > 1.2) o.look.addScaledVector(right, -OFF.side * high * (this.small ? 0.3 : 1) * Math.sign(this.stand.x || 1));
       o.look.addScaledVector(up, OFF.up * high * (this.small ? 0.5 : 1));
     }
     o.via = this.eyes ? undefined : v.via;
@@ -650,7 +650,7 @@ export class Phone {
     this.model.show(this.lit > 0 ? ui.target?.texture ?? null : null, bright);
     const air = (scene.fog as THREE.FogExp2 | null)?.color;
     if (air) LIGHT.uAir.value.copy(air);
-    this.glow(bright * night * (ui.dark ? 0.045 : 0.1));
+    this.glow(bright * night * (ui.dark ? 0.13 : 0.26));
   }
 
   /** its picture's height: as many pixels as it's seen with, and a third more (it's seen at a slant, and never quite pixel on pixel) */

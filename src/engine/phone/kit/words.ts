@@ -17,10 +17,15 @@ export const say = (w: Words): string => (typeof w === "string" ? w : w[tongue])
 /** both at once */
 export const both = (en: string, ar: string): Words => ({ en, ar });
 
+/** 12,500 (the browser's own way is several milliseconds the first time it's asked) */
+export const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
+export const MONTHS = [both("January", "يناير"), both("February", "فبراير"), both("March", "مارس"), both("April", "أبريل"), both("May", "مايو"), both("June", "يونيو"), both("July", "يوليو"), both("August", "أغسطس"), both("September", "سبتمبر"), both("October", "أكتوبر"), both("November", "نوفمبر"), both("December", "ديسمبر")];
+/** 25 Dec */
+export const date = (d: Date): Words => { const m = MONTHS[d.getMonth()] as { en: string; ar: string }; return both(`${d.getDate()} ${m.en.slice(0, 3)}`, `${d.getDate()} ${m.ar}`); };
 /** 1,250.500 */
 export function money(fils: number): string {
   const a = Math.abs(fils), part = String(Math.round(a % 1000)).padStart(3, "0");
-  return `${fils < 0 ? "−" : ""}${Math.floor(a / 1000).toLocaleString("en-US")}.${part}`;
+  return `${fils < 0 ? "−" : ""}${grouped(Math.floor(a / 1000))}.${part}`;
 }
 /** "KD 1,250.500", or with the Arabic for dinars after it */
 export const dinars = (fils: number): string => (tongue === "ar" ? `${money(fils)} د.ك` : `KD ${money(fils)}`);
@@ -59,6 +64,9 @@ export function widthOf(text: string, size: number, weight: number): number {
   }
   return w * size;
 }
+
+/** Every weight of both alphabets asked for once, as the game loads: the first time takes a browser a few milliseconds each. */
+export function tryFonts(): void { if (typeof document !== "undefined") for (let w = 400; w <= 800; w += 100) { widthOf("Aa 5", 100, w); widthOf("سلام", 100, w); } }
 
 const ARABIC = /[\u0590-\u08ff\ufb1d-\ufefc]/;
 /** how high a line stands for its lettering's size, and where in it the letters stand */

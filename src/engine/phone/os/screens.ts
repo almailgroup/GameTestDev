@@ -2,7 +2,7 @@ import type { AppCard } from "../kit/app";
 import type { Node } from "../kit/node";
 import { theme } from "../kit/theme";
 import { appIcon, badge, col, gap, icon, Ltr, note, row, scroll, slider, spring, text } from "../kit/widgets";
-import { both, clock, say, speaking, type Words } from "../kit/words";
+import { both, clock, MONTHS, say, speaking, type Words } from "../kit/words";
 import { GROUPS } from "../apps/index";
 import type { PhoneUI } from "../PhoneUI";
 import type { HomeItem } from "./arrange";
@@ -36,7 +36,6 @@ export const ICON = 62;
 const GLASS = 0x0c1b2f47;
 
 const DAYS = [both("Sunday", "الأحد"), both("Monday", "الاثنين"), both("Tuesday", "الثلاثاء"), both("Wednesday", "الأربعاء"), both("Thursday", "الخميس"), both("Friday", "الجمعة"), both("Saturday", "السبت")];
-const MONTHS = [both("January", "يناير"), both("February", "فبراير"), both("March", "مارس"), both("April", "أبريل"), both("May", "مايو"), both("June", "يونيو"), both("July", "يوليو"), both("August", "أغسطس"), both("September", "سبتمبر"), both("October", "أكتوبر"), both("November", "نوفمبر"), both("December", "ديسمبر")];
 /** the date; `short`: "Fri 25 Dec" (in Arabic it's short as it is) */
 export const today = (short = false, d = new Date()): Words => both(`${say2(DAYS[d.getDay()]!, 0).slice(0, short ? 3 : 9)} ${d.getDate()} ${say2(MONTHS[d.getMonth()]!, 0).slice(0, short ? 3 : 9)}`, `${say2(DAYS[d.getDay()]!, 1)} ${d.getDate()} ${say2(MONTHS[d.getMonth()]!, 1)}`);
 const say2 = (w: Words, i: 0 | 1): string => (typeof w === "string" ? w : i ? w.ar : w.en);
