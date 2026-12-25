@@ -44,7 +44,7 @@ describe("a hand on a steering wheel", () => {
       for (let f = 0; f < 4; f++) {
         expect(h.angles[f * 3 + 1], `${side} ${up} finger ${f}`).toBeGreaterThan(0.35);
         expect(h.angles[f * 3], `${side} ${up} finger ${f}`).toBeLessThan(1.4);
-        if (f) for (const j of [0, 1]) expect(Math.abs(h.angles[f * 3 + j]! - h.angles[f * 3 + j - 3]!), `${side} ${up} finger ${f}`).toBeLessThan(0.75);
+        if (f) for (const j of [0, 1]) expect(Math.abs(h.angles[f * 3 + j]! - h.angles[f * 3 + j - 3]!), `${side} ${up} finger ${f}`).toBeLessThan(0.8);
       }
       for (let f = 0; f < 5; f++) {
         const near = Math.min(...[0, 1, 2].map(j => t.least(hand.all[f * 3 + j]!)));

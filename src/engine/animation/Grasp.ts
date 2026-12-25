@@ -162,6 +162,8 @@ export function* taking(hand: HandShape, scale: number, thing: Thing, how: Takin
   // (how unlike the finger beside it, and whether it's as no finger lies: straight out, or hooked at the middle)
   const beside = (f: number) => (f && !how.leave?.includes(f - 1) ? Math.max(Math.abs(a[f * 3]! - a[f * 3 - 3]!), Math.abs(a[f * 3 + 1]! - a[f * 3 - 2]!)) : 0);
   const odd = (f: number) => a[f * 3 + 1]! < 0.5 || a[f * 3]! > 1.15 || a[f * 3 + 1]! > a[f * 3]! + 0.7 || beside(f) > 0.5;
+  /** nothing of it on what's held: it stopped at something the few places thought was there */
+  const off = (f: number) => Math.min(t.least(t.few[f * 3]!), t.least(t.few[f * 3 + 1]!), t.least(t.few[f * 3 + 2]!)) > 0.0012;
   const choose = (f: number) => {
     let least = Infinity;
     const look = (bent: number, knuckle: number) => {
@@ -197,7 +199,7 @@ export function* taking(hand: HandShape, scale: number, thing: Thing, how: Takin
     for (let f = 0; f < 4; f++) {
       if (how.leave?.includes(f)) continue;
       // (come out wrong now that the palm's where it is: chosen again)
-      if (!how.open && round > 1) { shut(f, from[f]!, stop[f]!); if (odd(f)) choose(f); }
+      if (!how.open && round > 1) { shut(f, from[f]!, stop[f]!); if (odd(f) || off(f)) choose(f); }
       for (let again = round < 5 ? 5 : 0; again < 6; again++) {
         shut(f, from[f]!, stop[f]!);
         let more = false;
@@ -205,7 +207,7 @@ export function* taking(hand: HandShape, scale: number, thing: Thing, how: Takin
         if (!more) break;
       }
       // (stopped at its root, the rest of it hooked round: the hand's too far onto it)
-      if (!how.open && a[f * 3 + 1]! > a[f * 3]! + 0.7) caught = true;
+      if (!how.open && (a[f * 3 + 1]! > a[f * 3]! + 0.6 || (beside(f) > 0.65 && a[f * 3]! < 0.7))) caught = true;
     }
     if (caught && round < 6) ease = Math.min(EASE, ease + EASE / 2);
   }

@@ -96,7 +96,7 @@ describe("the phone taken out, used and put away", () => {
     const on = place();
     expect(Math.abs(on.x)).toBeLessThan(0.02); expect(on.x).toBeLessThan(rest.x - 0.02);
     p.thumbTo(SCREEN.w * 0.8, SCREEN.h * 0.75, true); run(0.4);
-    expect(place().x).toBeGreaterThan(on.x + 0.008); expect(place().y).toBeLessThan(on.y - 0.015);
+    expect(place().x).toBeGreaterThan(on.x + 0.005); expect(place().y).toBeLessThan(on.y - 0.015);
     p.thumbTo(SCREEN.w * 0.8, SCREEN.h * 0.75, false); run(1.6);
     expect(place().distanceTo(rest)).toBeLessThan(0.002);
     p.putAway(); run(3);

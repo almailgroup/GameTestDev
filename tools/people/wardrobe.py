@@ -171,8 +171,13 @@ class Wardrobe:
         tr_[lids[whole].all(1) & (tr_ == 0)] = 4
         # (near, the fingers' ends and the thumb are thinned on their own: round where they're seen edge on, and held up close)
         tr[(tr == 1) & (tips[P.tris].min(1) > 0.5)] = 5
+        # (and what a wide sleeve shows of the forearm is thinned with the hand: with the body's, it had five flat sides)
+        names = fig.skel.names
+        fore = o.w[P.src][:, [i for i, n in enumerate(names) if n.startswith("lowerarm")]].sum(1) > 0.5
+        wrist = np.min([np.linalg.norm(P.pose - np.median(P.pose[(np.abs(o.w[P.src][:, names.index(f"hand_{x}")] - 0.5) < 0.2)], 0), axis=1) for x in "lr"], 0)
+        tr[(tr == 3) & (fore & (wrist < 0.12))[P.tris].all(1)] = 1
         lods = [[], [], []]
-        goal = {0: (3400, 1000, 175), 1: (2250, 500, 50), 2: (1100, 200, 44), 3: (1300, 450, 215), 4: (1200, 380, 16), 5: (1350, 0, 0)}
+        goal = {0: (3400, 1000, 175), 1: (2225, 500, 50), 2: (1100, 200, 44), 3: (1325, 450, 215), 4: (1200, 380, 16), 5: (1350, 0, 0)}
         for r in range(6):
             t = P.tris[tr == r]
             others = np.unique(P.place[P.tris[tr != r]])
