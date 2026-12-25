@@ -76,6 +76,23 @@ describe("on foot", () => {
     expect(r.under).toBeLessThan(0.02);
   }, 60000);
 
+  it.each([20, 60])("stands on the ground from the first picture, at %i a second", fps => {
+    const p = new Player(assets, world, PLAYER, new THREE.Vector3(0, 0, 0), 0), c = p.character, dt = 1 / fps, ball = new THREE.Vector3();
+    p.control({ x: 0, z: 0, mode: "walk", jump: false });
+    let low = 9, high = -9;
+    for (let i = 0, acc = 0; i < fps; i++) {
+      for (acc += dt; acc >= STEP; acc -= STEP) { p.fixedStep(STEP); world.step(STEP); }
+      p.frame(dt, acc / STEP, (x, z, y, down) => { const g = probe.groundY(x, y, z, down); return g === null ? null : { y: g, normal: UP }; });
+      c.root.updateMatrixWorld(true);
+      // (the lower of the two: he may shift a foot as he settles)
+      const y = Math.min(...["ball_l", "ball_r"].map(n => ball.setFromMatrixPosition(c.bone(n)!.matrixWorld).y));
+      low = Math.min(low, y); high = Math.max(high, y);
+    }
+    p.dispose?.();
+    // (it came up out of the ground from its hips at its feet, and then hung 35 cm over it for the first second)
+    expect(low).toBeGreaterThan(0); expect(high).toBeLessThan(0.05);
+  }, 60000);
+
   it("a sharp turn: no thigh spun about itself, and it isn't slid round", () => {
     const r = go(4.5, 60, t => (t < 2 ? { x: 0, z: 1, mode: "walk" } : { x: 1, z: 0, mode: "walk" }));
     expect(r.spin).toBeLessThan(900); // (2300 before)

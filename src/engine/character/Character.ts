@@ -877,7 +877,9 @@ export class Character {
   /** Start a transition: from the pose as shown, moving as it moves, into whatever plays next. */
   transition(dur: number): void {
     const tr = this.inertia, dt = this.shownDt, a = this.shownQ, b = this.prevQ, w = tr.w;
-    if (!a.length) return;
+    // (a body that's never been posed has nothing to carry on from: it came up out of the ground over its first few
+    // frames, from its hips at its feet, and hung in the air after for as long as the ground clamp took to let it down)
+    if (!a.length || !this.pureSet) return;
     // how each bone turns (its own axis, and how fast), from the last two poses shown
     for (let o = 0; o < a.length; o += 4) {
       w[o + 3] = 0;
@@ -973,6 +975,7 @@ export class Character {
       pelvis.position.multiplyScalar(this.legK);
     }
     this.turnsNow(this.pureQ);
+    const first = !this.pureSet;
     this.pureSet = true;
     const r = this.recovering;
     if (r) {
@@ -1018,8 +1021,9 @@ export class Character {
       if (pelvis) pelvis.position.copy(AXIS.copy(tr.p).addScaledVector(tr.v, tau).lerp(pelvis.position, e));
       if (x >= 1) tr.on = false;
     }
-    // the pose as shown, for the next transition's start
-    if (dt > 0) {
+    // the pose as shown, for the next transition's start (its first ever isn't a movement: a blend in the frame after
+    // took the hips' leap up from the ground for one, and carried it on half a metre into the air)
+    if (dt > 0 && !first) {
       const was = this.prevQ;
       this.prevQ = this.shownQ;
       this.shownQ = this.turnsNow(was);
