@@ -73,7 +73,12 @@ describe("the people's two shaders", () => {
   test("the sun's shadow, the clouds' and the lamps' light are found in three.js's own and changed", () => {
     for (const s of [far, near]) {
       // (the shadow asked for off the surface, and over a wider ring on skin)
-      expect(s.f.includes("directionalLightShadow.shadowRadius * ( 1.0 + skinny ), vDirectionalShadowCoord")).toBe(true);
+      expect(s.f.includes("vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4( sunLift, 0.0 )")).toBe(true);
+      // (skin and eyes ask it only about what's past their own head, towards the sun: a face's own shadows aren't the map's to draw)
+      expect(s.f.includes("sunLift = vKind.x < 1.5 ? inverseTransformDirection( directLight.direction, viewMatrix ) * 0.3 :")).toBe(true);
+      // (and what it answers is kept: where the sun reaches, the ground sends some of it back up onto skin)
+      expect(s.f.includes("directLight.color *= sunReach = ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ]")).toBe(true);
+      expect(s.f.includes("uGround * sunReach")).toBe(true);
       // (nothing of this file's own templates left unfilled in what the graphics card is given)
       expect(s.f.includes("${")).toBe(false);
       expect(s.v.includes("${")).toBe(false);
@@ -84,6 +89,35 @@ describe("the people's two shaders", () => {
       // (and the sky and the street mirrored in what isn't cloth)
       expect(s.f.includes("radiance += mirrored(")).toBe(true);
     }
+  });
+
+  test("the sun isn't cut off a face along its pores: it ends by the skin's own roundness, and skin always knows whether it's in the sun", () => {
+    // (with the world's own light loop, which steps over the sun on what's turned from it: tests/personlight.test.ts)
+    for (const s of [far, near]) {
+      const edge = s.f.indexOf("sunFace = dot( nonPerturbedNormal, directLight.direction );"), ask = s.f.indexOf("directLight.color *= sunReach =");
+      // (the soft edge first, by the smooth surface, wider on skin; then the shadow)
+      expect(edge).toBeGreaterThan(0);
+      expect(ask).toBeGreaterThan(edge);
+      expect(s.f.includes("smoothstep( - 0.1 - 0.2 * skinny")).toBe(true);
+      // (and skin is never shut in by more than half, under a brim or in a hood)
+      expect(s.f.includes("clothHollow *= max( shadeOpen, 0.5 * skinny );")).toBe(true);
+    }
+  });
+
+  test("a brim's shadow, strands' soft edges and yarn of two colours are the close-up shader's alone", () => {
+    expect(far.v.includes("uBrim")).toBe(false);
+    expect(near.v.includes("uBrimBy")).toBe(true);
+    expect(far.f.includes("min( vFabric.z, 0.0 )")).toBe(false);
+    expect(near.f.includes("* ( 1.0 + min( vFabric.z, 0.0 ) )")).toBe(true);
+    expect(far.f.includes("COVERS")).toBe(false);
+    expect(near.f.includes("COVERS")).toBe(true);
+    // melange: flecks a tenth of its size wide, and how big a pixel is on them taken before each row is shifted
+    // (taken after, every row's edge was a jump: the moire and the seams down a chest)
+    const wide = near.f.indexOf("max(fwidth(u.x), fwidth(u.y))"), fleck = near.f.indexOf("float fleck = hash3(");
+    expect(near.f.includes("cloth / size * vec2(10.0, 1.25)")).toBe(true);
+    expect(wide).toBeGreaterThan(0);
+    expect(fleck).toBeGreaterThan(wide);
+    expect(far.f.includes("float fleck")).toBe(false);
   });
 
   test("each kind of shader has its own name, so no person compiles one of their own", () => {
@@ -215,6 +249,54 @@ describe("what a person's paint tells the shader", () => {
       for (let i = 3; i < tile.length; i += 4, all++) if (tile[i]! / 255 > 0.9 - 0.65 * share) n++;
       expect(Math.abs(n / all - share)).toBeLessThan(0.12);
     }
+  });
+});
+
+describe("every kind of the shader made ready, for every state people are drawn in", () => {
+  const kit = { header: { bones: ["pelvis", "thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r"], tiles: {}, neutral: 0.5 }, textures: { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture() } };
+  const soon = () => new Promise(r => setTimeout(r, 5));
+
+  test("once for each state (the scene's lights, what's drawn into), and what was made isn't asked for again", async () => {
+    const drawnWith = new Map<object, { currentProgram: { id: number } }>(), asked: THREE.Object3D[] = [];
+    let next = 100;
+    const renderer = {
+      getRenderTarget: () => null, setRenderTarget: () => {},
+      properties: { get: (m: object) => drawnWith.get(m) ?? {} },
+      // (three.js gives every kind its program for the state it's in)
+      compileAsync: (probes: THREE.Object3D) => { asked.push(probes); for (const p of probes.children) drawnWith.set((p as THREE.Mesh).material as object, { currentProgram: { id: next++ } }); return Promise.resolve(probes); },
+    };
+    const camera = new THREE.PerspectiveCamera(), scene = new THREE.Scene(), geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("aShade", new THREE.BufferAttribute(new Uint8Array(4), 4, true));
+    const body = new THREE.SkinnedMesh(geometry, undefined);
+    body.skeleton = new THREE.Skeleton([]);
+    body.position.set(0, 0, -40);
+    body.updateMatrixWorld();
+    const a = new PersonMaterial(kit as never), b = new PersonMaterial(kit as never);
+    const draw = (m: PersonMaterial) => m.onBeforeRender(renderer as never, scene, camera, geometry, body);
+    // not drawn yet: nothing known of the state
+    draw(a);
+    await soon();
+    expect(asked.length).toBe(0);
+    // drawn with a program not met before: all four kinds made ready for that state, behind the frame
+    drawnWith.set(a, { currentProgram: { id: 7 } });
+    draw(a);
+    expect(asked.length).toBe(0);
+    await soon();
+    expect(asked.length).toBe(1);
+    expect(asked[0]!.children.map(p => ((p as THREE.Mesh).material as PersonMaterial).customProgramCacheKey()).sort()).toEqual(["person", "person-cards", "person-near", "person-near-cards"]);
+    // the same again, or somebody else in one of the kinds just made: nothing
+    draw(a);
+    drawnWith.set(b, { currentProgram: { id: 101 } });
+    draw(b);
+    await soon();
+    expect(asked.length).toBe(1);
+    // another state (a lamp more in the scene, a mirror): its own programs, so once more; with the same four materials
+    // kept, whose programs stay alive between people
+    drawnWith.set(a, { currentProgram: { id: 8 } });
+    draw(a);
+    await soon();
+    expect(asked.length).toBe(2);
+    expect(asked[1]!.children.map(p => (p as THREE.Mesh).material)).toEqual(asked[0]!.children.map(p => (p as THREE.Mesh).material));
   });
 });
 
