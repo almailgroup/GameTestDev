@@ -131,7 +131,7 @@ describe("who people are", () => {
       const p = personFor(s), w = p.look.wear!;
       // (every way there is to be told apart by, in the kit's order: those it hasn't yet read as nothing; one or two pushed far)
       expect(w.figure.ways).toHaveLength(WAYS.length);
-      for (const v of w.figure.ways) expect(Math.abs(v)).toBeLessThanOrEqual(1.4);
+      for (const v of w.figure.ways) expect(Math.abs(v)).toBeLessThanOrEqual(1);
       const [a, b] = FOLK[w.group].skin;
       expect(p.look.skin).toBeGreaterThanOrEqual(a);
       expect(p.look.skin).toBeLessThanOrEqual(b);

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import "../world/env/fog3d";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Character } from "../engine/character/Character";
-import { PersonMaterial } from "../engine/character/people/material";
+import { PATTERN, PersonMaterial } from "../engine/character/people/material";
 import { mimeOf } from "../engine/character/people/build";
 import { contactShade } from "../playground/crowd/ContactShade";
 import { loadCharacters } from "../engine/character/assets";
@@ -37,6 +37,9 @@ import { lit } from "../world/env/shared";
  *   &lod=0|1|2                     a level of detail (else by distance)
  *   &phone=1                       as a phone draws them: never with the close-up shader (with &lod=1, its finest level of detail)
  *   &feet=0                        without the shade under their feet
+ *   &dust=0.7 &grey=0.4 &beardGrey=0.8 &limbal= &flush= &melanin= &undertone=   numbers the shader takes for a person (material.ts Tones)
+ *   &iris=5a7a8c &iris2= &sclera= &blood= &brow= &beardHair= &greyHair=          colours it takes (hex, no #)
+ *   &pattern=pinstripe[&second=20242c][&size=0.02]                              a pattern on their top, robe and trousers
  *   &edges=1                       hair's strands' edges by a share of a pixel's samples (off in the game: see PersonMaterial.softEdges)
  *   &face=blink,jaw,smile,gazeX,gazeY   their faces moved: lids 0 … 1 shut, jaw 0 … 1 open, smile 0 … 1, eyes turned (radians: + their left, + up)
  *   &az=30&el=8&dist=4&look=1.5    the camera: round, up, how far, what height it looks at (dist 0: fits them all)
@@ -133,6 +136,14 @@ const people = asked.map((p, i) => {
   const all = assets.people!.kit.header.ways, one = q.get("each")?.split(",")[i - 1];
   if (q.get("way") || q.get("each")) { const w = named("way"); p.look.wear!.figure.ways = all.map((k, j) => (k === one ? num("by", 1) : w[k] ?? (q.get("each") ? 0 : p.look.wear!.figure.ways[j] ?? 0))); }
   if (q.get("ways")) p.look.wear!.figure.ways = q.get("ways")!.split(",").map(Number);
+  // (what the shader can do before anybody's given it: C's numbers, from the address)
+  if (p.look.wear) {
+    const w = p.look.wear, paint = w.paint as unknown as Record<string, unknown>;
+    for (const k of ["dust", "grey", "beardGrey", "limbal", "flush", "melanin", "undertone"]) if (q.get(k)) paint[k] = num(k, 0);
+    for (const k of ["iris", "iris2", "sclera", "blood", "brow", "beardHair", "greyHair"]) if (q.get(k)) paint[k] = `#${q.get(k)}`;
+    const pattern = q.get("pattern") as keyof typeof PATTERN | null;
+    if (pattern && pattern in PATTERN) for (const slot of ["top", "over", "low"] as const) { const c = w.paint.slots[slot]; if (c) w.paint.slots[slot] = { ...c, pattern: pattern as never, second: q.get("second") ? `#${q.get("second")}` : c.second ?? "#20242c", size: q.get("size") ? num("size", 0.05) : c.size }; }
+  }
   const c = new Character(assets, p);
   const row = Math.floor(i / perRow), col = i % perRow;
   placed((col - (Math.min(perRow, asked.length) - 1) / 2) * gap, 0, -row * num("depth", 1.6), c.root.position);

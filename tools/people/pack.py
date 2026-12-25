@@ -17,7 +17,9 @@ import os
 import pickle
 import struct
 import numpy as np
-from scipy.spatial import cKDTree
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import ConvexHull, cKDTree
 import meshoptimizer as mo
 from PIL import Image
 
@@ -106,7 +108,14 @@ def moves8(d):
 WOVEN = ()
 # the far level, thinner still, where a dress is made of many pieces (triangles)
 FAR = {"dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
-       "vest_m": 150, "agal": 80, "sandals_m": 170, "ghutra": 222, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 640, "cap_m": 130, "tshirt_f": 220}
+       "vest_m": 150, "agal": 80, "sandals_m": 170, "ghutra": 222, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 640, "cap_m": 130, "tshirt_f": 220,
+       "crossbag_m": 40, "crossbag_f": 40}
+# (bags too much in pieces to thin: their body alone, as so many points with a skin drawn tight over them)
+BAGS = {"handbag_m": 12, "handbag_f": 12, "backpack_m": 24, "backpack_f": 24}
+# and what's under a pixel wide there isn't drawn at all (one triangle with no size, so that every piece has every level)
+# (a close beard, past the near level, is the one painted on the skin: a coarse shell over it cuts through it in patches)
+PAINTED = ("beard_short", "beard_strap", "beard_tache")  # (a goatee is hardly painted: the picture has whole beards only)
+SPECKS = ("watch_", "ring_", "phone_", "lanyard_", "misbaha_")
 
 
 # and the near level, where one piece needn't be as fine as it was made
@@ -149,6 +158,27 @@ def thinner(P, k, target):
     P.lods = [idx if i == k else l for i, l in enumerate(P.lods)]
 
 
+def bagged(P, points):
+    """the largest part of a piece, as the hull of a few of its points spread as far apart as they'll go"""
+    t = P.place[P.lods[1]]
+    n = int(P.place.max()) + 1
+    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]]])
+    lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)), directed=False)[1][P.place]
+    used = np.unique(P.lods[1])
+    parts_ = [used[lab[used] == k] for k in np.unique(lab[used])]
+    ids = max(parts_, key=lambda i: np.prod(np.ptp(P.pose[i], axis=0) + 0.01))
+    v = P.pose[ids]
+    pick = [int(np.argmax(((v - v.mean(0)) ** 2).sum(1)))]
+    for _ in range(points - 1):
+        pick.append(int(np.argmin(-np.min(((v[:, None] - v[pick][None]) ** 2).sum(-1), axis=1))))
+    hull = ConvexHull(v[pick])
+    out = []
+    for f, eq in zip(hull.simplices, hull.equations):
+        a, b, c = v[pick][f]
+        out.append(f if np.cross(b - a, c - a) @ eq[:3] > 0 else f[::-1])
+    P.lods = [*P.lods[:2], ids[np.array(pick)[np.array(out)]]]
+
+
 def own_picture(m):
     """a garment's own picture, where it has one (tailor.py), rather than a place on everybody's"""
     return (m.extra or {}).get("own") if isinstance(m.extra, dict) else None
@@ -180,11 +210,17 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
             P = parts.bind_to(P, near[P.sex])
         elif getattr(P, "fitted", False):
             P = parts.bind_to(P, near[P.sex], bones)
+        if name in BAGS:
+            bagged(P, BAGS[name])
         if name in FAR:
             if name in SLEEVES:
                 apart(P, 2, FAR[name], SLEEVES[name])
             else:
                 thinner(P, 2, FAR[name])
+        if name in PAINTED:
+            P.lods = [P.lods[0], *[np.repeat(P.lods[1][:1, :1], 3, 1)] * 2]
+        if name.startswith(SPECKS):
+            P.lods = [*P.lods[:2], np.repeat(P.lods[1][:1, :1], 3, 1)]
         if name in NEAR:
             thinner(P, 0, NEAR[name])
         if name in MIDDLE:
@@ -252,7 +288,7 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
             rec["flag"] = stream(out, np.repeat(P.flags[:, None].astype(np.uint8), 4, 1), 4)
         if not strands:
             own_tree = solid[P.sex] if name.startswith("skin_") else parts.tree(P.pose, P.lods[0])
-            rec["shade"] = stream(out, lit_by_itself(name, parts.shading(P, own_tree, solid[P.sex], store)), 4)
+            rec["shade"] = stream(out, lit_by_itself(name, parts.shading(P, own_tree, solid[P.sex], store, name.startswith("ghutra"))), 4)
         if P.moves:
             rec["moves"] = {}
             for k in figure.SHAPES:

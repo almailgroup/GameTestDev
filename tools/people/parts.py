@@ -137,17 +137,20 @@ def tree(v, faces):
     return BVHTree.FromPolygons([tuple(map(float, x)) for x in v], [tuple(map(int, f)) for f in faces], all_triangles=False)
 
 
-def shading(P, own, skin, store):
+def shading(P, own, skin, store, open_=False):
     """what the light can't work out by itself, four bytes a point: how much of the sky it sees (255: all), how thin
-    it is there (skin: an ear, a nostril's wing, a finger's side), how deep in a crease, and one to spare"""
+    it is there (skin: an ear, a nostril's wing, a finger's side), how deep in a crease, and one to spare.
+    open_: a cloth that hangs free and is seen from either side: lit as its more open side is"""
     n = P.n
-    key = hashlib.sha1(np.round(P.pose, 5).tobytes() + P.lods[0].tobytes()).hexdigest()
+    key = hashlib.sha1(np.round(P.pose, 5).tobytes() + P.lods[0].tobytes() + b"open" * open_).hexdigest()
     if key not in store:
         # (each place once)
         _, one, back = np.unique(P.place, return_index=True, return_inverse=True)
         at, d = P.pose[one], n[one]
         trees = [own] if own is skin else [own, skin]
         sky = occlusion(at, d, trees, rays=30, reach=0.16, lift=0.003)
+        if open_:
+            sky = np.maximum(sky, occlusion(at, -d, trees, rays=30, reach=0.16, lift=0.003))
         fold = 1 - occlusion(at, d, [own], rays=24, reach=0.014, lift=0.0012)
         thin = np.zeros(len(one))
         if own is skin:

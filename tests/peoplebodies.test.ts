@@ -174,4 +174,16 @@ describe("a face that can move", () => {
       expect(at({}, { heavy: 1 }), `${n}, heavy: cm2`).toBeLessThan(was + 0.8);
     }
   });
+  it("far off, what's under a pixel isn't drawn and a bag is a few faces, on phones too", () => {
+    const far = (k: PeopleKit, n: string) => { const p = k.piece(n), ix = p.lods[p.lods.length - 1]!; return ix[0] === ix[1] ? 0 : ix.length / 3; };
+    for (const k of [kit, lite]) {
+      for (const n of ["watch_m", "watch_f", "ring_m", "ring_f", "phone_m", "phone_f", "lanyard_m", "lanyard_f", "misbaha_m"]) expect(far(k, n), n).toBe(0);
+      for (const n of ["handbag_f", "backpack_m", "backpack_f", "crossbag_m", "crossbag_f"]) { expect(far(k, n), n).toBeGreaterThan(8); expect(far(k, n), n).toBeLessThan(60); }
+    }
+  });
+  it("past the near level a close beard is the painted one alone; one the paint hasn't got keeps its shape", () => {
+    const faces = (k: PeopleKit, n: string, l: number) => { const ix = k.piece(n).lods[l]!; return ix[0] === ix[1] ? 0 : ix.length / 3; };
+    for (const n of ["beard_short", "beard_strap", "beard_tache"]) { expect(faces(kit, n, 0), n).toBeGreaterThan(300); expect(faces(kit, n, 1), n).toBe(0); expect(faces(lite, n, 0), n).toBe(0); }
+    for (const n of ["beard_full", "beard_goatee"]) { expect(faces(kit, n, 1), n).toBeGreaterThan(40); expect(faces(lite, n, 0), n).toBeGreaterThan(40); }
+  });
 });

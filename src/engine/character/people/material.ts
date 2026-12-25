@@ -317,14 +317,11 @@ else if ( gloss.x > 0.0 ) { float glance = 1.0 - saturate( dot( geometryNormal, 
  * The sun's shadow is asked for from a little further off the cloth where the light only grazes it: its
  * map's texels are four centimetres, and their steps would show as bands across a white robe. Only there,
  * or what lies close over the cloth (a ghutra's edge on the chest) would throw no shadow on it; and only on
- * cloth: skin, hair and eyes ask from under a centimetre off, or a face under a cap's brim would reach out of
- * the brim's shadow and have patches of sun in it. Skin the sun only grazes can't tell its own cheek from a wall in
- * a map that coarse (the error is a texel over how far it's turned to the sun), and takes light from a little way
- * round besides (it goes in and comes out again): there it asks only about what stands further off than that error,
- * up to as far as a head is deep, and the light's own falling off makes the edge (it's gone where skin is turned from
- * the sun at all: the map's steps would show in whatever were left). Only skin turned to the sun, though:
- * what's turned away has its own head between it and the sun, and asked past that the far side of a nose was lit
- * with the sun behind. (Thin skin, an ear, asks past itself: four centimetres.)
+ * cloth: skin, hair and eyes ask from a centimetre off, or a face under a cap's brim would reach out of
+ * the brim's shadow and have patches of sun in it. On skin the shadow is asked over twice as wide a ring: a
+ * nose's or a brim's edge across a face is three texels of that map, and at the usual width showed its teeth.
+ * (Tried and left, with pictures: asking past the head itself where the sun grazes skin. Its edge is a depth's,
+ * not a shape's, and is as hard as a knife.) Thin skin, an ear, asks past itself by four centimetres, close up.
  * And what is turned away from the sun gets none of it, whatever way a fold in the picture leans. The clouds'
  * shadow, where they stand, takes its share (`uSun`).
  *
@@ -336,12 +333,11 @@ const SUN_INFO = "getDirectionalLightInfo( directionalLight, directLight );";
 const LAMP_BOUNCE = "reflectedLight.indirectDiffuse += uLampColor * LAMP_ALBEDO * ( lampE * ( 0.04 + lampRound * RECIPROCAL_PI ) );";
 const sunlit = (near: boolean): string => THREE.ShaderChunk.lights_fragment_begin.replace(
   SHADOW_ARGS,
-  "directionalLightShadow.shadowBias - sunSkip * length( vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z ) ), directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4( sunLift, 0.0 )",
+  `directionalLightShadow.shadowBias${near ? " - 0.04 * skinThin * length( vec3( directionalShadowMatrix[ i ][ 0 ].z, directionalShadowMatrix[ i ][ 1 ].z, directionalShadowMatrix[ i ][ 2 ].z ) )" : ""}, directionalLightShadow.shadowRadius * ( 1.0 + skinny ), vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4( sunLift, 0.0 )`,
 ).replace(SUN_INFO, `${SUN_INFO}
 		sunFace = dot( nonPerturbedNormal, directLight.direction );
 		directLight.color *= uSun * ( 0.67 + 0.33 * shadeOpen ) * smoothstep( - 0.1 + 0.08 * skinny${near ? " - 0.6 * skinThin" : ""}, 0.06 + 0.06 * skinny, sunFace );
-		sunLift = transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix ) * ( vFabric.w > 0.0 ? 0.07 * ( 1.0 - smoothstep( 0.15, 0.4, sunFace ) ) : 0.012 );
-		sunSkip = skinny * ( min( 0.3, 0.02 / max( sunFace, 0.02 ) ) * step( 0.0, sunFace ) * smoothstep( 0.55, 0.4, sunFace )${near ? " + 0.04 * skinThin" : ""} );`,
+		sunLift = transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix ) * ( vFabric.w > 0.0 ? 0.07 * ( 1.0 - smoothstep( 0.15, 0.4, sunFace ) ) : 0.012 );`,
 ).replace(LAMP_BOUNCE, `${LAMP_BOUNCE}
       lampGlow = uLampColor * lampE;${near ? " lampSide = lampRound;" : ""}`);
 
@@ -411,7 +407,6 @@ float hairTone = 0.5;
 // the sun on this pixel: how far it's turned to it, how far off itself its shadow is asked for, and what nearer than that isn't asked about
 float sunFace = 0.0;
 vec3 sunLift;
-float sunSkip = 0.0;
 // the street lamps' light here at night${near ? ", and how much of it comes from the sides" : ""}
 vec3 lampGlow = vec3( 0.0 );
 ${near ? "float lampSide = 0.0;" : ""}
@@ -482,8 +477,9 @@ ${near ? `    // a pinstripe: a thread's width, a finger apart
     if (kind < 8.5) return stripe(across / size, 0.07);
     // a check too small to count
     if (kind < 9.5) return abs(stripe(down / size, 0.5) - stripe(across / size, 0.5)) * 0.6;
-    // yarn of two colours spun together: flecks, each a few threads long
-    if (kind < 10.5) { vec2 u = cloth / size * vec2(1.0, 0.35); float w = fwidth(u.x) + fwidth(u.y); return mix(step(0.5, hash3(vec3(floor(u), 5.0))), 0.5, clamp(w * 1.5 - 0.3, 0.0, 1.0)) * 0.7; }` : `    // (a pinstripe, a check too small to count, yarn of two colours: from here, what each comes to)
+    // yarn of two colours spun together: flecks along the thread, eight times as long as wide, each its own shade
+    // and no two rows starting together (squares of two shades in a grid read as a screen's pixels)
+    if (kind < 10.5) { vec2 u = cloth / size * vec2(1.0, 0.12); u.y += hash3(vec3(floor(u.x), 2.0, 7.0)) * 9.0; float w = fwidth(u.x) + fwidth(u.y); return mix(hash3(vec3(floor(u), 5.0)), 0.5, clamp(w * 1.5 - 0.3, 0.0, 1.0)) * 0.7; }` : `    // (a pinstripe, a check too small to count, yarn of two colours: from here, what each comes to)
     if (kind < 10.5) return kind < 8.5 ? 0.07 : kind < 9.5 ? 0.3 : 0.35;`}
     // the sleeves and the yoke in the other colour (the body rests with its arms straight out)
     if (kind < 11.5) return max(step(0.212, abs(vRest.x)) * step(1.25, vRest.y), smoothstep(1.455, 1.465, vRest.y));
@@ -586,9 +582,13 @@ if (abs(vKind.x - 2.0) < 0.5 || vKind.x > 13.5) {
 #endif
   // (darker down at the roots, and between the locks; never so dark that no light shapes it)
   hairy = vFabric.y;
-  // (grey hairs among the rest, one by one: the head's share of them, or the beard's)
-  float grey = vTintB.r > 0.0 ? smoothstep(1.0 - vTintB.r - 0.06, 1.0 - vTintB.r + 0.06, fract(pic.a * 7.0 + pic.b * 0.15)) : 0.0;
-  diffuseColor.rgb = max(mix(vTintA.rgb, uGrey.rgb, grey) * (0.35 + 1.45 * pic.a) * (0.55 + 0.45 * hairy * hairy), vec3(0.012));
+${near ? `  // grey hairs among the rest, the head's share of them or the beard's: the palest strands first, whole strands
+  // (not a pixel here and there: that sparkled), and from where a strand is finer than a pixel just the share,
+  // evenly: a head going grey is one grey from across a room
+  float grey = vTintB.r > 0.0 ? mix(smoothstep(-0.05, 0.05, pic.a - 0.9 + 0.65 * vTintB.r), vTintB.r, smoothstep(0.00025, 0.0008, fwidth(vMapUv.x))) : 0.0;` : `  // (the share of it that's grey, evenly: no hair is told from the next from here)
+  float grey = vTintB.r;`}
+  // (a grey hair is lit less unevenly along itself than a dark one, or the palest of them were white sparks)
+  diffuseColor.rgb = max(mix(vTintA.rgb, uGrey.rgb, grey) * (0.35 + 1.45 * pic.a - grey * (pic.a - 0.3)) * (0.55 + 0.45 * hairy * hairy), vec3(0.012));
   clothHollow = 0.25 + 0.75 * hairy;
   hairTone = pic.a;
   rough = 0.75;
@@ -1050,7 +1050,8 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     u.uHair.value.set(p.beardHair ?? p.hair).lerp(hue.set(p.greyHair ?? "#b9b6b0"), 0.85 * grey.beard);
     u.uBrow.value.set(p.brow ?? p.hair);
     u.uScalp.value.set(p.scalpColour ?? p.hair).lerp(hue, p.scalpColour ? 0 : 0.85 * grey.hair);
-    u.uGrey.value.set(hue.r * up, hue.g * up, hue.b * up, grey.hair);
+    // (as it's given: a grey hair's shade along itself is about one, where a dyed cloth's picture is `neutral`)
+    u.uGrey.value.set(hue.r, hue.g, hue.b, grey.hair);
     const l = new THREE.Color(p.lips ?? "#a05548");
     u.uLips.value.set(l.r, l.g, l.b, p.lips ? (p.lipsBy ?? 0.5) : 0);
     if (cards !== this.cards) this.kind(this.near, cards);
