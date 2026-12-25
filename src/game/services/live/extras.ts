@@ -56,7 +56,8 @@ export class Extras {
     const task = { kind: "serve", at: place, until: Infinity, slot: [at.x, at.z], face };
     w.task = task as never;
     w.carry = o.carry ?? null;
-    if (o.carry) w.bagHue = 0.1;
+    // (what they carry is their manners' to hold: a stranger who has greeted nobody yet has none)
+    if (o.carry) { w.bagHue = 0.1; crowd.mannersOf(w); }
     const e = new Extra(w, task, crowd);
     e.stand(face);
     return e;
