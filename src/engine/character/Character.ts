@@ -4,8 +4,9 @@ import type { CharacterAssets, UnrealClipData } from "./assets";
 import { SHAPES, shapeWeights } from "./bodyShapes";
 import { outfitMaterial } from "./outfit";
 import { massOf, type BodyParams, type Look } from "./params";
-import { buildFigure, drapeOf, type Figure } from "./people/build";
+import { buildFigure, drapeOf, hairJob, type Figure } from "./people/build";
 import { Cloak } from "./people/cloak";
+import { keepHair, type Coiffure } from "./people/groom";
 import { afresh, figureOf, paintOf, wearOf } from "./people/look";
 import { PersonMaterial, shadowOf } from "./people/material";
 import { unpack, type Tailor } from "./people/tailor";
@@ -35,6 +36,8 @@ const NET_FINE = [32, 19] as const, NET_PLAIN = [20, 12] as const, NET_SHORT = [
 /** everyone whose robe hangs now: how far off they are, and when they were last drawn, ms */
 const HUNG_NOW = new Set<{ far: number; drawn: number }>();
 const EXT = new THREE.Quaternion(), TURN = new THREE.Quaternion(), AXIS = new THREE.Vector3();
+/** how long the player waits for his hair to be grown elsewhere before it's grown on the spot, ms */
+const HAIR_WAIT = 1500;
 /** building a person's mesh takes a few milliseconds: no more than one this often, ms */
 const BUILD_EVERY = 12;
 
@@ -77,6 +80,8 @@ export class Character {
     cloak: Cloak | null | undefined; hangs: number; far: number; drawn: number;
     /** a finer mesh of theirs is being made (people/tailor.ts); the one they'll want next */
     asked: boolean; next: number;
+    /** the player's: `key` as it was when hair was last sent for */
+    hair: string;
   } | null = null;
   /** time since the robe last moved, s */
   private owed = 0;
@@ -177,11 +182,44 @@ export class Character {
 
   /** the kit's person: the colours now, the mesh again if the body or what they wear has changed */
   private dress(): void {
-    const me = this.person!, kit = this.assets.people!.kit, p = this.params, wear = wearOf(p);
-    const f = figureOf(p, wear), key = JSON.stringify(f);
-    me.paint.dress(paintOf(p.look, wear), f.sex, f.face, f.parts.some(n => /^(hair|beard|lashes)_/.test(n)));
-    if (key === me.key) return;
+    const me = this.person!, p = this.params, f = figureOf(p, wearOf(p)), key = JSON.stringify(f);
+    if (key === me.key) { if (!me.hair) this.colours(f); return; }
     me.key = key;
+    // (the player's head of hair is grown elsewhere first: a tenth of a second or two he'd see. He keeps what he has on till then)
+    if (this.finest === 0 && me.shapes[me.level] && this.sendForHair(f, key)) return;
+    me.hair = "";
+    this.redress(f);
+  }
+
+  private colours(f: Figure): void {
+    const p = this.params;
+    this.person!.paint.dress(paintOf(p.look, wearOf(p)), f.sex, f.face, !!f.brow || f.parts.some(n => /^(hair|beard|lashes)_/.test(n)));
+  }
+
+  /** The player's hair, to be grown by a worker; false if there's none to grow, or nobody to do it. */
+  private sendForHair(f: Figure, key: string): boolean {
+    const me = this.person!, people = this.assets.people!, barber = people.barber ?? people.tailor, job = barber && !barber.lost ? hairJob(people.kit, f, 0) : null;
+    if (!barber || !job) return false;
+    me.hair = key;
+    const come = (c: Coiffure | null) => {
+      if (c) keepHair(job.key, c);
+      // (he's changed again since, or gone)
+      if (me !== this.person || me.hair !== key) return;
+      me.hair = "";
+      const level = me.level;
+      this.redress(f);
+      this.showLevel(me.want = level);
+    };
+    barber.comb(job, come);
+    // (never long without his new clothes: his hair's grown here if nobody answers)
+    setTimeout(() => come(null), HAIR_WAIT);
+    return true;
+  }
+
+  /** other clothes, or another body: their meshes made again */
+  private redress(f: Figure): void {
+    const me = this.person!, kit = this.assets.people!.kit;
+    this.colours(f);
     for (const g of me.shapes) g?.dispose();
     me.cloak?.dispose();
     me.cloak = undefined;
@@ -295,7 +333,7 @@ export class Character {
     const kit = sex === "m" || sex === "f" ? this.assets.people!.kit : null;
     if (kit) {
       this.material = null;
-      this.person = { paint: new PersonMaterial(kit), key: "", shapes: [], level: kit.levels - 1, want: kit.levels - 1, cloak: undefined, hangs: 0, far: Infinity, drawn: 0, asked: false, next: kit.levels - 1 };
+      this.person = { paint: new PersonMaterial(kit), key: "", shapes: [], level: kit.levels - 1, want: kit.levels - 1, cloak: undefined, hangs: 0, far: Infinity, drawn: 0, asked: false, next: kit.levels - 1, hair: "" };
     } else this.material = this.materialFor(sex);
     this.model.traverse(o => {
       const m = o as THREE.SkinnedMesh;

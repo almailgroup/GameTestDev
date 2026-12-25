@@ -17,6 +17,7 @@ import { Character } from "../src/engine/character/Character";
 import { PART_SHAPES } from "../src/engine/ragdoll/Ragdoll";
 import { fromSeed, type BodyParams } from "../src/engine/character/params";
 import { readUnrealPack } from "../src/engine/character/unrealPack";
+import { BEARDS, SCALPS } from "../src/engine/character/people/cuts";
 import { driverOf } from "../src/playground/drive/TrafficCabs";
 import { decodeBuildings } from "../src/world/real/blocks/decode";
 import { landUse, USE, useAt } from "../src/world/real/blocks/landUse";
@@ -30,6 +31,8 @@ const kit = PeopleKit.read(buf(`${people}people.bin`), null);
 const lite = PeopleKit.read(buf(`${people}people-lite.bin`), null);
 // (as the game does once the kit is here: people wear the newer pieces where it has them)
 kitHas(n => kit.has(n));
+/** a piece of the kit's, or a cut or a beard that's grown in the game */
+const there = (n: string) => kit.has(n) || n in SCALPS || n in BEARDS;
 const PLACES = Object.keys(MIX) as Place[];
 const NAMES = Object.keys(DRESSES) as DressName[];
 /** the menu's wardrobe as it comes */
@@ -227,10 +230,10 @@ describe("the people kit", () => {
     for (const d of Object.values(DRESSES)) {
       const names = [...d.parts, ...("oneOf" in d ? (d.oneOf as readonly (readonly (readonly [number, readonly string[]])[])[]).flat().flatMap(([, l]) => l) : [])];
       // (a piece may name a newer one first, "new|old": the one worn is there, and a dress is never without a piece it's made of)
-      for (const n of names) { const [worn] = partsOf([n]); if (!n.includes("?")) expect(worn, n).toBeTruthy(); if (worn) { expect(kit.has(worn), n).toBe(true); expect(lite.has(worn), n).toBe(true); } }
+      for (const n of names) { const [worn] = partsOf([n]); if (!n.includes("?")) expect(worn, n).toBeTruthy(); if (worn) { expect(there(worn), n).toBe(true); expect(lite.has(worn) || worn in SCALPS, n).toBe(true); } }
     }
     for (const s of SLOTS) expect(s).toBeTruthy();
-    for (let s = 0; s < 3000; s++) for (const n of wearFor(s, { winter: true }).figure.parts) expect(kit.has(n), n).toBe(true);
+    for (let s = 0; s < 3000; s++) for (const n of wearFor(s, { winter: true }).figure.parts) expect(there(n), n).toBe(true);
   });
 
   it("every piece is skinned to the game's bones, its weights adding up to 1", async () => {
@@ -253,7 +256,7 @@ describe("the people kit", () => {
     for (const d of NAMES) for (const p of wearing(d, 3)) {
       const f = figureOf(p, p.look.wear!);
       const t = [0, 1, 2].map(l => buildFigure(kit, f, l).index!.count / 3);
-      expect(t[0], `${d} near`).toBeLessThan(26500); // (hair and a beard grown lock by lock are 6,000 to 10,000 of them: groom.test.ts; a dishdasha's skirt has to bend: 1400 of them are its net; and lids and a ghutra's folds take some)
+      expect(t[0], `${d} near`).toBeLessThan(28000); // (hair, a beard and eyebrows grown lock by lock are 6,000 to 10,000 of them: groom.test.ts; a dishdasha's skirt has to bend: 1400 of them are its net; and lids and a ghutra's folds take some)
       // (a man in a dishdasha, ghutra, agal and sandals is 5,250; his beard 150 to 220 more, his glasses 130)
       expect(t[1], `${d} middle`).toBeLessThan(5650);
       expect(t[2], `${d} far`).toBeLessThan(1520);
@@ -313,7 +316,7 @@ describe("the people kit", () => {
     for (const c of [me, theirs]) c.showDetail(0);
     expect(forPlayer(phone).people!.kit).toBe(own);
     expect(triangles(me)).toBeGreaterThan(12000);
-    expect(triangles(theirs)).toBeLessThan(5650);
+    expect(triangles(theirs)).toBeLessThan(7100); // (his beard's locks: the most a phone draws of anybody)
     phone.people!.own = null;
     expect(forPlayer(phone).people!.kit).toBe(light);
   });

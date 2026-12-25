@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Drape, HUNG, OFFSET } from "./cloak";
-import { FINE, grow, grownOf } from "./groom";
+import { finenessAt, grownOf, hairKey, hairOf, hasHair, type HairJob } from "./groom";
 import type { PeopleKit, Piece, Sexed } from "./kit";
 
 /**
@@ -35,6 +35,8 @@ export interface Figure {
   hair: number;
   beard: number;
   tache: number;
+  /** a man's eyebrows, close by: how strong they are, 0 … 1, and which of the two shapes */
+  brow?: readonly [much: number, second: boolean];
 }
 
 /** the photographed face of an old woman */
@@ -305,25 +307,37 @@ function finer(streams: [string, Stream, number, boolean][], index: number[], to
   return n;
 }
 
+/** the pieces somebody is made of, what of them covers skin, and their skin as their face and build have it */
+function bodyOf(kit: PeopleKit, f: Figure): { skin: Piece; pieces: Piece[]; worn: number; skinAt: Float32Array } {
+  // (the haircuts and beards that are grown on their own head: not the kit's pieces of that name)
+  const skin = kit.piece(`skin_${f.sex}`), own = grownOf(f), pieces = [skin, kit.piece(`eyes_${f.sex}`), ...f.parts.filter(n => kit.has(n) && n !== own.scalp && n !== own.beard).map(n => kit.piece(n))];
+  let worn = 0;
+  for (const p of pieces) { const bit = kit.header.covers?.[p.name]; if (bit !== undefined) worn |= 1 << bit; }
+  // the skin whole (hats and hair are tied to points of the nearest level)
+  return { skin, pieces, worn, skinAt: moved(skin, f, skin.n, kit.header.shapes) };
+}
+
+/** what it takes to grow somebody's hair at a level on another thread first (null: nothing to grow, or it's here already) */
+export function hairJob(kit: PeopleKit, f: Figure, level: number): HairJob | null {
+  const { skin, worn, skinAt } = bodyOf(kit, f), fine = finenessAt(kit.levels, Math.min(level, kit.levels - 1)), key = hairKey(f, skin, worn, fine);
+  if (fine === "far" || !skin.paint || hasHair(key)) return null;
+  const { n, pos, nrm, paint, cover, mime, bone, wgt, lods } = skin;
+  // (copies: they're sent, and the kit's own are views of its whole file)
+  return { key, figure: f, at: skinAt, worn, fine, ground: { bones: kit.header.bones, ways: kit.header.ways, skin: { n, pos: pos.slice(), nrm: nrm.slice(), paint: paint.slice(), cover: cover?.slice() ?? null, mime: mime?.slice() ?? null, bone: bone.slice(), wgt: wgt.slice(), lods: [lods[0]!.slice()] } } };
+}
+
 /**
  * One person's mesh at a level of detail (0 the nearest the file has), its robe hung on `drape` if given. The geometry's userData.loose
  * marks points that hang away from the body (skirts), for whoever measures the body by its skin.
  */
 export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Drape | null = null, slim = IN_ROBE): THREE.BufferGeometry {
   const lod = Math.min(level, kit.levels - 1), last = lod === kit.levels - 1, near = kit.levels - lod > 2;
-  const skin = kit.piece(`skin_${f.sex}`);
-  // (the haircuts and beards that are grown on their own head: not the kit's pieces of that name)
-  const own = grownOf(f);
-  const pieces = [skin, kit.piece(`eyes_${f.sex}`), ...f.parts.filter(n => kit.has(n) && n !== own.scalp && n !== own.beard).map(n => kit.piece(n))];
-  let worn = 0;
-  for (const p of pieces) { const bit = kit.header.covers?.[p.name]; if (bit !== undefined) worn |= 1 << bit; }
-  // the skin whole (hats and hair are tied to points of the nearest level)
-  const skinAt = moved(skin, f, skin.n, kit.header.shapes);
+  const { skin, pieces, worn, skinAt } = bodyOf(kit, f), own = grownOf(f);
   const skinMove = new Float32Array(skinAt.length);
   for (let i = 0; i < skinMove.length; i++) skinMove[i] = skinAt[i]! - skin.pos[i]!;
   // (painted hair standing off the skin is all of it far off; nearer, a hair or beard piece lies over that, which only fills it)
   const under = (kind: string, high: number) => (!last && f.parts.some(n => n.startsWith(kind)) ? Math.min(high, 0.0014) : high);
-  const grown = grow(kit, f, skin, skinAt, worn, FINE[last ? "far" : near ? "near" : kit.levels > 2 ? "middle" : "phone"]);
+  const grown = skin.paint ? hairOf({ skin, bones: kit.header.bones, ways: kit.header.ways }, f, skinAt, worn, finenessAt(kit.levels, lod)) : null;
   const hair = own.scalp ? 0 : under("hair_", f.hair), beard = own.beard ? 0 : under("beard_", f.beard), tache = own.beard ? 0 : under("beard_", f.tache);
   if (skin.paint) {
     for (let i = 0; i < skin.n; i++) {
@@ -392,14 +406,14 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     if (mime && p.mime) mime.set(p.mime.subarray(0, n * 4), at * 4);
     if (p.shade) shade.set(p.shade.subarray(0, n * 4), at * 4);
     else for (let i = 0; i < n; i++) shade[(at + i) * 4] = 255;
-    // (how much of the painted hair shows: where hair is grown, under it and just round it)
-    if (p === skin) for (let i = 0; i < n; i++) shade[(at + i) * 4 + 3] = grown ? Math.round(grown.paint(i) * 255) : 255;
     for (let i = 0; i < n; i++) {
       const flag = p.flag ? p.flag[i * 4]! : 0, m = (at + i) * 4;
       meta[m] = p.nrm[i * 4 + 3]!;
       meta[m + 1] = flag;
       meta[m + 2] = p.own === 3 ? p.flag![i * 4 + 1]! : p.weave;
       meta[m + 3] = p.own === 3 ? p.flag![i * 4 + 2]! : p.own;
+      // (how much of the painted hair shows: where hair is grown, what its cut leaves)
+      if (p === skin) { shade[m + 3] = grown ? grown.paint[i * 2]! : 255; meta[m + 2] = grown ? grown.paint[i * 2 + 1]! : 0; }
       if (p === skin && flag & FLAG.face) { uv[(at + i) * 2] = uv[(at + i) * 2]! + du; uv[(at + i) * 2 + 1] = uv[(at + i) * 2 + 1]! + dv; }
     }
     const ix = p.lods[lod]!, bit = kit.header.covers?.[p.name];

@@ -120,6 +120,8 @@ else {
   for (const d of list) for (let i = 0; i < n; i++) { asked.push(wearing(d, from + i)); seeds.push(seedFor(d, from + i)); }
 }
 if (q.get("strip")) { const one = asked[0]!; asked.length = 0; for (let i = 0; i < num("strip", 8); i++) asked.push(one); }
+// (the same person with each of these: &cuts=hair_b,hair_crop&sheet=2)
+if (q.get("cuts")) { const p = asked[0]!; asked.length = 0; for (const n of q.get("cuts")!.split(",")) { const c = structuredClone(p), f = c.look.wear!.figure; c.look.wear = { ...c.look.wear!, figure: { ...f, parts: f.parts.filter(o => o.split("_")[0] !== n.split("_")[0]).concat(n) } }; asked.push(c); } }
 if (q.get("each")) { const p = asked[0]!; asked.length = 0; for (let i = 0; i <= q.get("each")!.split(",").length; i++) { asked.push(structuredClone(p)); seeds[i] = seeds[0]!; } }
 await assets.more;
 

@@ -7,6 +7,7 @@ import { addBodyShapes } from "./bodyShapes";
 import type { Landmarks } from "./outfit";
 import { figureOf, kitHas, wearOf } from "./people/look";
 import { inWardrobe, playerBody, playerStyle, playerWears, PLAYER_SEED } from "./people/player";
+import { phoneHair } from "./people/groom";
 import { loadKit, meshes, type PeopleKit } from "./people/kit";
 import { tailorFor, type Tailor } from "./people/tailor";
 import { standKit, type KitBody } from "./people/stand";
@@ -56,6 +57,8 @@ export interface PeopleBodies {
   f: KitBody;
   /** who makes their meshes, out of the game's way (none: made as they're needed) */
   tailor?: Tailor | null;
+  /** who grows the player's hair out of the game's way, where that's not the crowd's tailor */
+  barber?: Tailor | null;
 }
 
 /** how long the start waits for the people kit once everything else is here, ms */
@@ -167,7 +170,7 @@ export function forPlayer(assets: CharacterAssets): CharacterAssets {
       get: () => {
         const p = assets.people;
         if (!p?.own) return p;
-        if (had !== p || his?.kit !== p.own) { had = p; his = { ...p, kit: p.own, finest: 0, tailor: null }; }
+        if (had !== p || his?.kit !== p.own) { had = p; his = { ...p, kit: p.own, finest: 0, tailor: null, barber: p.tailor }; }
         return his;
       },
     },
@@ -216,6 +219,7 @@ export function loadCharacters(): Promise<CharacterAssets> {
     const come = people.then(async got => {
       if (!got) return;
       const { kit } = got;
+      phoneHair(small);
       // (people wear the newer pieces where this kit has them)
       kitHas(n => kit.has(n));
       const come: PeopleBodies = { kit, own: got.own, finest: small && whole ? 1 : 0, m: standKit(kit, "m", male.scene), f: standKit(kit, "f", male.scene), tailor: tailorFor(kit) };

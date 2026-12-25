@@ -1,3 +1,4 @@
+import { BEARDS as BEARDS_GROWN, SCALPS } from "./cuts";
 import { fromSeed, rng, type BodyParams, type Look, type Sex } from "../params";
 import { personaOf, type Persona, type PersonaKind } from "../persona";
 import { buildFor, type Build, type BuildKind } from "./body";
@@ -406,8 +407,10 @@ export function partsOf(parts: readonly string[]): string[] {
   for (const part of parts) {
     const [chain, need] = part.split("?");
     if (need !== undefined && !has?.(need)) continue;
-    const names = chain!.split("|"), n = names.find(x => has?.(x)) ?? names[names.length - 1]!;
-    if (n && !(has && !has(n)) && !out.includes(n)) out.push(n);
+    // (men's hair and beards are grown in the game: they're there whatever the kit has)
+    const there = (x: string) => !!has?.(x) || x in SCALPS || x in BEARDS_GROWN;
+    const names = chain!.split("|"), n = names.find(there) ?? names[names.length - 1]!;
+    if (n && !(has && !there(n)) && !out.includes(n)) out.push(n);
   }
   return out;
 }
@@ -432,22 +435,22 @@ const BEARDS: Record<BeardKind, { beard: number; tache: number; thick: number; l
   tache: { beard: 0.1, tache: 1, thick: 0, lip: 0.0035, piece: "beard_tache" },
   // (cheeks all but bare: the painted beard is all of the jaw, the goatee only the chin)
   goatee: { beard: 0.14, tache: 1, thick: 0, lip: 0.0035, piece: "beard_goatee" },
-  strap: { beard: 1, tache: 0.08, thick: 0.003, lip: 0, piece: "beard_strap|beard_short" },
+  strap: { beard: 1, tache: 0.08, thick: 0.003, lip: 0, piece: "beard_strap" },
   stubble: { beard: 0.36, tache: 0.34, thick: 0, lip: 0 },
   none: { beard: 0.06, tache: 0.06, thick: 0, lip: 0 },
 };
 
 /** men's haircuts: the piece, and how far the painted hair under it stands off the scalp, m */
 type Cut = readonly [piece: string, thick: number];
-const CROP: Cut = ["hair_crop", 0.004], TIGHT: Cut = ["hair_tight|hair_curls", 0.005], FADE: Cut = ["hair_fade|hair_crop", 0.004], PART: Cut = ["hair_b", 0.008];
-const QUIFF: Cut = ["hair_quiff", 0.008], FRINGE: Cut = ["hair_fringe", 0.008], CURLS: Cut = ["hair_curls", 0.008];
-const SLICK: Cut = ["hair_slick|hair_b", 0.006], MOP: Cut = ["hair_mop|hair_fringe", 0.01], AFRO: Cut = ["hair_afro|hair_curls", 0.012];
+const CROP: Cut = ["hair_crop", 0.004], TIGHT: Cut = ["hair_tight", 0.005], FADE: Cut = ["hair_fade", 0.004], PART: Cut = ["hair_b", 0.008], BUZZ: Cut = ["hair_buzz", 0.003];
+const QUIFF: Cut = ["hair_quiff", 0.008], FRINGE: Cut = ["hair_fringe", 0.008], CURLS: Cut = ["hair_curls", 0.008], CURLY: Cut = ["hair_curls_long", 0.012], WAVY: Cut = ["hair_wavy", 0.008];
+const SLICK: Cut = ["hair_slick", 0.006], MOP: Cut = ["hair_mop", 0.01], AFRO: Cut = ["hair_afro", 0.012], TOP: Cut = ["hair_top", 0.008], THIN: Cut = ["hair_thin", 0.005], LONG: Cut = ["hair_long_m", 0.012], MIDDLE: Cut = ["hair_middle", 0.012];
 const CUTS: Record<"tight" | "young" | "older" | "straight", Weighted<Cut>> = {
-  tight: [[5, TIGHT], [2, CROP], [1.6, CURLS], [1.5, FADE], [1.3, AFRO]],
-  young: [[2.5, FADE], [2, CROP], [2, PART], [2, QUIFF], [1.6, FRINGE], [1.2, SLICK], [1, CURLS], [1, MOP]],
-  older: [[4, CROP], [3.5, PART], [2, SLICK], [0.8, FRINGE], [0.6, QUIFF]],
+  tight: [[5, TIGHT], [1.6, BUZZ], [1.6, CURLS], [1.5, FADE], [1.3, AFRO], [1.8, TOP], [0.5, CURLY]],
+  young: [[2.5, FADE], [2, CROP], [2, PART], [2, QUIFF], [1.4, FRINGE], [1.1, SLICK], [1.6, WAVY], [1, CURLS], [0.8, MOP], [0.8, BUZZ], [0.4, CURLY], [0.35, LONG], [0.45, MIDDLE]],
+  older: [[3.2, CROP], [3.2, PART], [2, SLICK], [2.4, THIN], [0.9, WAVY], [0.8, BUZZ], [0.5, FRINGE], [0.5, QUIFF], [0.4, CURLS]],
   // (South-East Asian hair: straight, a fringe or a parting more than a quiff)
-  straight: [[3, FRINGE], [2.5, PART], [2, CROP], [1.5, FADE], [1.2, MOP], [1, QUIFF]],
+  straight: [[3, FRINGE], [2.5, PART], [2, CROP], [1.5, FADE], [1.2, MOP], [1, QUIFF], [0.9, MIDDLE], [0.6, BUZZ]],
 };
 /** which of a woman's hairstyles suit whom less or more */
 const HERS: Partial<Record<Group | "old", Partial<Record<string, number>>>> = {
@@ -646,8 +649,9 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   let bald = man && h() < clamp((years - 28) / 100, 0, 0.4) * (group === "seAsian" ? 0.5 : 1), shaved = man && !bald && h() < (group === "african" ? 0.1 : 0.04);
   const cut = choose(h, group === "african" || h() < (group === "southAsian" ? 0.15 : group === "arab" || group === "gulf" ? 0.08 : 0) ? CUTS.tight : group === "seAsian" && years < 45 ? CUTS.straight : years < 40 ? CUTS.young : CUTS.older);
   if (fix?.hair) { bald = fix.hair === "bald"; shaved = fix.hair === "shaved"; }
-  if (man && bald) { scalp = Math.round((0.3 + h() * 0.22) * 100) / 100; if (d.hair === "shown") parts.push("hair_bald?hair_bald"); }
-  else if (man && shaved) scalp = Math.round((0.55 + h() * 0.2) * 100) / 100;
+  if (man && bald) { scalp = Math.round((0.3 + h() * 0.22) * 100) / 100; if (d.hair === "shown") parts.push("hair_bald"); }
+  // (shaved: grown as a cut too, all shadow; under a hat just painted)
+  else if (man && shaved) { scalp = Math.round((0.55 + h() * 0.2) * 100) / 100; if (d.hair === "shown") { parts.push("hair_shaved"); scalp = 1; } }
   else if (man && d.hair === "shown") {
     const [piece, thick] = fix?.hair ? ([fix.hair, /crop|tight|fade/.test(fix.hair) ? 0.004 : 0.008] as const) : cut;
     parts.push(piece);
@@ -667,7 +671,8 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
     [Math.max(0.06, 1 - b.trimmed - b.full - b.tache - b.goatee - b.stubble), "none"],
   ] as const);
   const kind = man ? (fix?.beard ?? grown) : "none", bd = BEARDS[kind];
-  if (bd.piece) parts.push(bd.piece);
+  // (some old men let it grow)
+  if (bd.piece) parts.push(kind === "full" && years > 55 && sub(seed, 0x3b1c)() < 0.35 ? "beard_long" : bd.piece);
   // ---- a second cut of the same garment: short sleeves in the heat, a close-fitting T-shirt on the young and lean
   const cutOf = (piece: string, cut: string, share: number) => { const i = parts.indexOf(piece); if (i >= 0 && h() < share) parts[i] = `${cut}|${piece}`; };
   if (man) {
@@ -910,5 +915,6 @@ export function figureOf(p: BodyParams, w: Wear): Figure & { belly: number; fram
   return {
     ...w.figure, parts: partsOf(w.figure.parts), sex: p.sex === "female" ? "f" : "m",
     heavy, thin: clamp(-p.weight), muscle: p.muscle, belly: Math.min(belly, 1.3 - heavy), frame: clamp(p.frame ?? 0, -1, 1), aged: clamp(p.aged ?? 0),
+    ...(p.sex === "female" ? {} : { brow: [w.paint.brows, !!w.paint.otherBrows] as const }),
   };
 }

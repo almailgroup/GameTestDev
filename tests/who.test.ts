@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { BEARDS as GROWN_BEARDS, SCALPS } from "../src/engine/character/people/cuts";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
 import type { BodyParams } from "../src/engine/character/params";
@@ -21,6 +22,8 @@ const buf = (f: string) => { const b = readFileSync(f); return b.buffer.slice(b.
 await MeshoptDecoder.ready;
 const kit = PeopleKit.read(buf("public/assets/characters/people/people.bin"), null);
 kitHas(n => kit.has(n));
+/** a piece of the kit's, or a cut or a beard that's grown in the game */
+const there = (n: string) => kit.has(n) || n in SCALPS || n in GROWN_BEARDS;
 
 const N = 2000;
 /** two thousand people off the street, the seeds the crowd would give them */
@@ -393,9 +396,9 @@ describe("what people cost to draw", () => {
     // 4,840 and 1,082 on a phone; the most 20,217, 5,570, 1,376; 5,596 on a phone: a man in a dishdasha, ghutra and agal with a
     // beard and glasses. This generator without the wardrobe's pieces: 16,666, 4,818, 1,082; 4,828 and 1,082. With them, what
     // people carry adds 324 near, 80 in the middle and 41 far a person: a watch is 418, 59 and 38, a crossbag 900, 260 and 83.)
-    // (Hair and beards grown lock by lock, one haircut and two beards so far, add 1,600 near and 480 on a phone a person; the
-    // most a man has of them is 9,700 and 2,500.)
-    expect(mean[0]).toBeLessThan(18900);
+    // (Men's hair, beards and eyebrows grown lock by lock add 2,800 near and 700 on a phone a person; the most a man has of
+    // them is 10,000 and 2,600.)
+    expect(mean[0]).toBeLessThan(20700);
     expect(mean[1]).toBeLessThan(4920);
     expect(mean[2]).toBeLessThan(1140);
     expect(mean[3]).toBeLessThan(5450);
@@ -425,7 +428,7 @@ describe("the pieces the kit hasn't yet", () => {
     // (not told what the kit has: the older names, and everything asked for)
     expect(partsOf(["ghutra_back|ghutra", "watch_m", "tunic_f?abaya_open"])).toEqual(["ghutra", "watch_m"]);
     kitHas(n => kit.has(n));
-    for (const p of street) for (const n of p.look.wear!.figure.parts) expect(kit.has(n), n).toBe(true);
+    for (const p of street) for (const n of p.look.wear!.figure.parts) expect(there(n), n).toBe(true);
   });
 
   it("every way of a face is passed by the kit's own name, in its order", () => {
@@ -484,7 +487,7 @@ describe("the people with names", () => {
       if (m.grey !== undefined) expect(w.paint.grey).toBe(m.grey);
       if (m.sex === "female") expect(w.paint.beard + w.paint.tache).toBe(0);
       // and can be built from the kit as it is
-      for (const n of w.figure.parts) expect(kit.has(n), `${m.id} ${n}`).toBe(true);
+      for (const n of w.figure.parts) expect(there(n), `${m.id} ${n}`).toBe(true);
       const f = figureOf(p, w);
       expect(buildFigure(kit, f, 2).index!.count, m.id).toBeGreaterThan(300);
       expect(p.height).toBeGreaterThanOrEqual(HEIGHT.min);
