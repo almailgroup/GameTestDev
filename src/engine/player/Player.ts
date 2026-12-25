@@ -26,7 +26,7 @@ import { PART_SHAPES } from "../ragdoll/Ragdoll";
 import { GroundClamp } from "../animation/GroundClamp";
 import { CrouchPose } from "../animation/CrouchPose";
 import { Idles } from "./idles";
-import { findLedge, MANTLE, type MantleSettings, type RayProbe } from "./Mantle";
+import { findLedge, MANTLE, type Ledge, type MantleSettings, type RayProbe } from "./Mantle";
 import { pickTraversal, traversalClips, TraversalMove, type TraversalClip } from "./Traversal";
 import { Swimming, type Sea } from "./Swim";
 import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ragdoll/ActiveRagdoll";
@@ -316,6 +316,8 @@ export class Player {
   private squared = 0;
   /** finds what's in front (for climbing); set by the world */
   sense: RayProbe | null = null;
+  /** what he doesn't climb onto, nor come down on over a wall: is there one under (x, z), its top about `y`? Set by the world (a parked car's solid as a box, and on top of the box is in the air) */
+  unclimbed: ((x: number, z: number, y: number) => boolean) | null = null;
   mantle: MantleSettings = { ...MANTLE };
   /** a mantle, vault or hurdle under way */
   traverse: TraversalMove | null = null;
@@ -1229,13 +1231,13 @@ export class Player {
     const at = this.against.face, want = Math.hypot(this.intent.x, this.intent.z);
     if (!ledge && maxRise === Infinity && at && want > 0.3 && -(at.x * this.intent.x + at.z * this.intent.z) > 0.35 * want && -(at.x * fwd.x + at.z * fwd.z) < 0.985)
       ledge = findLedge(this.sense, foot, fwd.set(-at.x, 0, -at.z), H, b.size.radius, this.mantle, 0.5, 0.6);
-    if (!ledge || ledge.rise > maxRise) return false;
+    if (!ledge || ledge.rise > maxRise || this.offLimits(ledge)) return false;
     // The climb goes square on to the wall, not the way you came at it: coming at an angle, look
     // again that way, so what's climbed is what was checked (not the corner beside it).
     if (ledge.normal.x * fwd.x + ledge.normal.z * fwd.z > -0.985) {
       const square = new THREE.Vector3(-ledge.normal.x, 0, -ledge.normal.z);
       ledge = findLedge(this.sense, foot, square, H, b.size.radius, this.mantle, 0.5, ledge.dist + 0.3);
-      if (!ledge || ledge.rise > maxRise) return false;
+      if (!ledge || ledge.rise > maxRise || this.offLimits(ledge)) return false;
     }
     const clip = pickTraversal(this.travClips, ledge, speed, this.gaits.walk, this.lowerFoot(), this.lastTraversal);
     if (!clip) return false;
@@ -1263,6 +1265,12 @@ export class Player {
     this.wall.clear();
     this.against.clear();
     return true;
+  }
+
+  /** Is that top, or where it'd set him down, something he doesn't climb? */
+  private offLimits(l: Ledge): boolean {
+    const no = this.unclimbed;
+    return !!no && (no(l.edge.x - l.normal.x * 0.12, l.edge.z - l.normal.z * 0.12, l.edge.y) || no(l.land.x, l.land.z, l.land.y));
   }
 
   private jumpStarted(): void {

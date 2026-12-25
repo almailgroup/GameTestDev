@@ -36,6 +36,12 @@ export function carAt(c: Pick<CarPlace, "x" | "y" | "z" | "yaw" | "where"> & Par
   return null;
 }
 
+/** is a top at height `y` over (x, z) that parked car's? */
+export function onCar(s: CarSpot, x: number, z: number, y: number): boolean {
+  const k = kindOrNull(s.kind), c = Math.cos(s.yaw), n = Math.sin(s.yaw), dx = x - s.x, dz = z - s.z;
+  return !!k && Math.abs(dx * n + dz * c) < k.length / 2 && Math.abs(dx * c - dz * n) < k.width / 2 && y > s.y + 0.25 && y < s.y + k.height + 0.3;
+}
+
 interface Entry { at: CarPlace; spot: CarSpot | null; /** its car's been picked; it's there now; it's been driven off for good */ picked: boolean; here: boolean; gone: boolean; cell: Cell }
 interface Cell { x: number; z: number; entries: Entry[]; body: unknown; stale: boolean }
 interface Tile { entries: Entry[]; owner: THREE.Object3D | null; next: number; in: boolean }
@@ -207,10 +213,7 @@ export class ParkedPlaces {
 
   /** what a parked car over (x, z), its top about `y`, stands on; null if none's there: nobody walks on a car */
   under(x: number, z: number, y: number): number | null {
-    for (const s of this.near(x, z, 3.4, UNDER)) {
-      const k = kindOrNull(s.kind), c = Math.cos(s.yaw), n = Math.sin(s.yaw), dx = x - s.x, dz = z - s.z;
-      if (k && Math.abs(dx * n + dz * c) < k.length / 2 && Math.abs(dx * c - dz * n) < k.width / 2 && y > s.y + 0.25 && y < s.y + k.height + 0.3) return s.y;
-    }
+    for (const s of this.near(x, z, 3.4, UNDER)) if (onCar(s, x, z, y)) return s.y;
     return null;
   }
   /** the parked cars whose middles are within `r` of (x, z), into `into` */

@@ -3,6 +3,7 @@ import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { parkCar, unparkCars, type CarSpot } from "../env/carSpots";
 import { parkedKind, vehicleKind } from "../traffic/vehicles";
 import type { Want } from "../traffic/catalog";
+import { onCar } from "./life/parked";
 import { stationBays } from "./roadside/stations";
 import type { Site } from "./sites";
 
@@ -152,6 +153,12 @@ export class BayCars {
   near(x: number, z: number, r: number, into: CarSpot[]): CarSpot[] {
     for (const l of this.parked.values()) for (const s of l) if ((s.x - x) ** 2 + (s.z - z) ** 2 < r * r) into.push(s);
     return into;
+  }
+
+  /** is a top at height `y` over (x, z) one of its cars'? */
+  under(x: number, z: number, y: number): boolean {
+    for (const l of this.parked.values()) for (const s of l) if (onCar(s, x, z, y)) return true;
+    return false;
   }
 
   /** One's being driven off (false: it isn't one of these): it's gone, and its bay stays empty. */
