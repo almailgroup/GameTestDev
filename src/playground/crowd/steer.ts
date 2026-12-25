@@ -209,6 +209,11 @@ export function steer(m: Goer, f: Footing, who: Bodies, cars: Boxes | null, out:
   let want = Math.atan2(LX - m.x, LZ - m.z);
   if (Math.hypot(LX - m.x, LZ - m.z) < 0.05) want = m.yaw;
   const crossing = LROAD || w.road[w.k]! > 0 || f.road(m.x, m.z), tight = m.squeeze ? 0.15 : TIGHT;
+  // the strip they're crossing on: along it (ex, ez) from (w.px(), w.pz())
+  const over = w.road[w.k]! > 0, ox = w.px(), oz = w.pz();
+  let ex = w.x[w.k]! - ox, ez = w.z[w.k]! - oz;
+  const strip = Math.hypot(ex, ez);
+  if (strip > 1e-3) { ex /= strip; ez /= strip; }
   // (running, they look further ahead)
   const far = Math.max(1, m.v / 1.5);
   // who's near enough to matter (and coming nearer)
@@ -233,6 +238,8 @@ export function steer(m: Goer, f: Footing, who: Bodies, cars: Boxes | null, out:
     }
     // (not out onto the road to get round somebody)
     if (turn && !crossing && f.road(m.x + sx * 1.1, m.z + sz * 1.1)) cost += m.squeeze ? 0.6 : 2.2;
+    // (nor off the crossing, on it: a metre to either side is room to pass, and past that is the junction, with cars turning through it)
+    if (turn && over) { const out = Math.abs((m.x + sx * 1.1 - ox) * ez - (m.z + sz * 1.1 - oz) * ex) - 0.9; if (out > 0) cost += 0.6 + 4 * out; }
     // who they'd come up against, going that way
     let hit = 0;
     const vx = sx * Math.max(0.7, m.v), vz = sz * Math.max(0.7, m.v);
@@ -260,8 +267,8 @@ export function steer(m: Goer, f: Footing, who: Bodies, cars: Boxes | null, out:
   // slower round a sharp turn, behind someone slow, and for the last steps
   const off = Math.min(1, Math.abs(wrap(yaw - m.yaw)) / 1.8);
   let v = m.pace * (1 - 0.5 * off * off) * (1 - 0.75 * Math.min(1, worst * 1.25));
-  // (nobody runs through a tight spot)
-  if (v > 1.2 && (best > 1.6 || far > 1)) v = Math.min(v, Math.max(1, 0.8 + 2.4 * Math.max(0, f.gap(m.x, m.z) - 0.2)));
+  // (nobody runs through a tight spot; with a metre clear on either side they run as they run)
+  if (v > 1.2 && (best > 1.6 || far > 1)) { const g = Math.max(0, f.gap(m.x, m.z) - 0.2); v = Math.min(v, Math.max(1, 0.8 + 2.4 * g + 4 * Math.max(0, g - 0.55))); }
   if (last && end < 3) v = Math.min(v, Math.max(0.55, Math.min(m.pace * (0.45 + 0.35 * end), 0.5 + 0.8 * end)));
   // (coming up to a kerb they may have to stop at: not at a run)
   if (w.k === w.gate) v = Math.min(v, Math.max(0.55, 0.5 + 0.9 * Math.hypot(w.x[w.k]! - m.x, w.z[w.k]! - m.z)));

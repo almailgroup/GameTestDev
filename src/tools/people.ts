@@ -34,7 +34,7 @@ import { lit } from "../world/env/shared";
  *   &pose=clip                     the bare idle clip instead of the game's stance (it's the clip anyway with clip, strip, greet, holds)
  *   &clip=M_Neutral_Walk_Loop_F&t=0.4     in a clip, at a moment (0 … 1 of it); &strip=8: one person, eight moments
  *   &greet=shake|nose|cheek&s=1.6  in twos, greeting (as playground/crowd/social.ts has them), at that second of it
- *   &holds=bag|phone               something in the left hand
+ *   &holds=bag                     a shopping bag in the left hand
  *   &lod=0|1|2                     a level of detail (else by distance)
  *   &phone=1                       as a phone draws them: never with the close-up shader (with &lod=1, its finest level of detail)
  *   &feet=0                        without the shade under their feet
@@ -122,7 +122,7 @@ if (q.get("strip")) { const one = asked[0]!; asked.length = 0; for (let i = 0; i
 if (q.get("each")) { const p = asked[0]!; asked.length = 0; for (let i = 0; i <= q.get("each")!.split(",").length; i++) { asked.push(structuredClone(p)); seeds[i] = seeds[0]!; } }
 await assets.more;
 
-const greet = q.get("greet") as "shake" | "nose" | "cheek" | null, holds = q.get("holds") as "bag" | "phone" | null;
+const greet = q.get("greet") as "shake" | "nose" | "cheek" | null, holds = q.get("holds") === "bag" ? "bag" as const : null;
 /** standing as they do in the street (StandPose, and their own Bearing), not as the idle clip has them: knees bent, feet wide, ready to spring */
 const stood = q.get("pose") !== "clip" && !q.get("clip") && !q.get("strip") && !greet && !holds;
 

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { Bearing, habitOf, PLAIN, type Now, type Rest } from "../src/engine/animation/Bearing";
+import { Bearing, BRIEF, habitOf, PLAIN, type Now, type Rest } from "../src/engine/animation/Bearing";
 import { rng } from "../src/engine/character/params";
 import type { Character } from "../src/engine/character/Character";
 import { player } from "./helpers/character";
@@ -68,6 +68,58 @@ describe("how somebody carries themselves", () => {
       expect(fastest, what).toBeLessThan(4.5);
       expect(b.doing).toBe(null);
       expect(was.l.distanceTo(hung), what).toBeLessThan(0.03);
+    }
+  });
+
+  it("and the things a moment's for: arms folded, beads, a yawn, the brow wiped, the neck rubbed, a stretch, the back eased, a hand over the mouth, an arm over the head; each over when it should be", async () => {
+    const c = await player(), s = c.scale;
+    c.root.updateMatrixWorld(true);
+    const hung = { l: at(c, "hand_l"), r: at(c, "hand_r") };
+    const face = () => new THREE.Vector3(0, 0.11, 0.994).transformDirection(c.bone("Head")!.matrixWorld);
+    const level = face().y;
+    for (const what of ["fold", "beads", "yawn", "brow", "neck", "stretch", "arch", "mouth", "shield"] as Rest[]) {
+      const b = new Bearing(c, PLAIN), was = { l: hung.l.clone(), r: hung.r.clone() }, secs = BRIEF[what] ?? 3;
+      b.hands(what, secs);
+      let fastest = 0, shown = 0;
+      for (let i = 0; i < (secs + 1.5) * 60; i++) {
+        c.update(0);
+        b.apply(1 / 60, NOW);
+        const l = at(c, "hand_l"), r = at(c, "hand_r");
+        if (i) fastest = Math.max(fastest, l.distanceTo(was.l) * 60, r.distanceTo(was.r) * 60);
+        was.l.copy(l); was.r.copy(r);
+        shown = Math.max(shown, b.beadsShown);
+        if (i !== Math.round(secs * 30)) continue;
+        const hips = at(c, "spine_02"), head = at(c, "Head"), chest = at(c, "spine_03");
+        if (what === "fold") { expect(l.z).toBeGreaterThan(chest.z + 0.1 * s); expect(r.z).toBeGreaterThan(chest.z + 0.1 * s); expect(l.x - r.x).toBeLessThan(0.02 * s); expect(Math.abs(l.y - chest.y)).toBeLessThan(0.25 * s); }
+        else if (what === "beads") { expect(r.z).toBeGreaterThan(hips.z + 0.1 * s); expect(r.y).toBeLessThan(chest.y); expect(l.distanceTo(hung.l)).toBeLessThan(0.05); expect(b.beads.distanceTo(r)).toBeLessThan(0.2 * s); }
+        else if (what === "yawn" || what === "brow") { expect(r.distanceTo(head)).toBeLessThan(0.27 * s); expect(r.z).toBeGreaterThan(head.z + 0.05 * s); expect(l.distanceTo(hung.l)).toBeLessThan(0.08); }
+        else if (what === "neck") { expect(r.distanceTo(head)).toBeLessThan(0.27 * s); expect(r.z).toBeLessThan(head.z); }
+        // (a stretch: the hands together over the head, not flung up and apart; the elbows out and bent)
+        else if (what === "stretch") {
+          expect(l.y).toBeGreaterThan(head.y + 0.14 * s); expect(r.y).toBeGreaterThan(head.y + 0.14 * s); expect(l.distanceTo(r)).toBeLessThan(0.13 * s);
+          const el = at(c, "lowerarm_l"), er = at(c, "lowerarm_r");
+          expect(el.x - er.x).toBeGreaterThan(0.3 * s);
+          expect(el.y).toBeLessThan(l.y - 0.05 * s);
+        }
+        // (the back eased: both hands behind the hips, the head gone back)
+        else if (what === "arch") { expect(l.z).toBeLessThan(hips.z - 0.06 * s); expect(r.z).toBeLessThan(hips.z - 0.06 * s); expect(Math.abs(l.y - hips.y)).toBeLessThan(0.2 * s); expect(l.x - r.x).toBeLessThan(0.25 * s); expect(face().y).toBeGreaterThan(level + 0.15); }
+        // (dust: the palm in front of the mouth, below the eyes, whichever way the head's turned)
+        else if (what === "mouth") {
+          const f = face(), palm = r.clone().add(new THREE.Vector3(1, 0.2, 0).normalize().multiplyScalar(0.08 * s)), d = palm.sub(head);
+          const u = new THREE.Vector3(0, 0.994, -0.11).transformDirection(c.bone("Head")!.matrixWorld);
+          expect(d.dot(f)).toBeGreaterThan(0.09 * s); expect(d.dot(f)).toBeLessThan(0.17 * s);
+          expect(d.dot(u)).toBeLessThan(-0.02 * s); expect(d.dot(u)).toBeGreaterThan(-0.09 * s);
+          expect(l.distanceTo(hung.l)).toBeLessThan(0.08);
+        }
+        // (rain: the hand over the top of the head and clear of it, not at the brow)
+        else { expect(r.y).toBeGreaterThan(head.y + 0.17 * s); expect(Math.hypot(r.x - head.x, r.z - head.z)).toBeLessThan(0.13 * s); expect(l.distanceTo(hung.l)).toBeLessThan(0.08); }
+      }
+      expect(fastest, what).toBeLessThan(4.5);
+      expect(b.doing, what).toBe(null);
+      expect(was.l.distanceTo(hung.l), what).toBeLessThan(0.03);
+      expect(was.r.distanceTo(hung.r), what).toBeLessThan(0.03);
+      // (only the beads show beads)
+      expect(shown > 0.5, what).toBe(what === "beads");
     }
   });
 

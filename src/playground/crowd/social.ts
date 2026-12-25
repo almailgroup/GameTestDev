@@ -79,6 +79,7 @@ export class Social {
   clear(): void {
     for (const m of this.meets) { this.letGo(m.a); this.letGo(m.b); }
     this.meets.length = 0;
+    this.hails.length = 0;
   }
   private letGo(w: Walker): void {
     w.eyes = undefined;
@@ -112,6 +113,7 @@ export class Social {
   update(): void {
     const now = this.crowd.now;
     for (let i = this.meets.length - 1; i >= 0; i--) this.on(this.meets[i]!, now);
+    for (let i = this.hails.length - 1; i >= 0; i--) if (now >= this.hails[i]!.at) this.answer(this.hails.splice(i, 1)[0]!);
     if (now >= this.scanIn) { this.scanIn = now + 0.3; this.scan(now); }
   }
 
@@ -140,8 +142,10 @@ export class Social {
       for (const b of people) {
         if (b === a || b.away) continue;
         const pb = b.c.root.position, dx = pb.x - pa.x, dz = pb.z - pa.z, d = Math.hypot(dx, dz);
-        if (d > 8.5 || d < 2.6 || dx * fx + dz * fz < d * 0.55) continue;
+        if (d > 26 || d < 2.6 || dx * fx + dz * fz < d * (d > 8.5 ? 0.25 : 0.55)) continue;
         const k = bond(a.seed, b.seed);
+        // (a friend across the street, or too far along it to stop for)
+        if (d > 8.5) { if (d > 10 && k < 0.07 * (a.persona.social + b.persona.social) && this.hail(a, b, now)) break; continue; }
         if (this.free4(b, now)) {
           // (coming towards each other, and friends)
           if (dx * Math.sin(b.heading) + dz * Math.cos(b.heading) > -d * 0.3 || k > 0.5 * (a.persona.social + b.persona.social) * 0.85 || (a.party && a.party === b.party)) continue;
@@ -155,6 +159,34 @@ export class Social {
       }
     }
   }
+
+  /**
+   * Somebody they know, seen from too far off to stop for (across the street, along it): a hand up and a look,
+   * and the other's back in a moment, each as they are: a wave, a hand on the heart, a nod. False if they don't.
+   */
+  private hail(a: Walker, b: Walker, now: number): boolean {
+    if (b.away || b.fleeing || b.seat || (b.mode !== "walk" && b.mode !== "stand") || this.crowd.busy(b) || a.carry || a.cup || a.phone || b.phone) return false;
+    if (now - (this.hailed.get(a) ?? -999) < 200 || now - (this.hailed.get(b) ?? -999) < 60) return false;
+    const pb = b.c.root.position;
+    this.hailed.set(a, now);
+    this.hailed.set(b, now);
+    this.crowd.alertTo(a, pb.x, pb.z, 2.4, 0);
+    this.crowd.mannersOf(a).start("wave", 1.5);
+    this.hails.push({ w: b, to: a, at: now + 0.6 + this.rnd() * 0.7 });
+    this.life.tally.hails++;
+    return true;
+  }
+  private answer(h: { w: Walker; to: Walker }): void {
+    const b = h.w, a = h.to;
+    if (b.away || a.away || b.fleeing || this.crowd.busy(b)) return;
+    const pa = a.c.root.position, m = this.crowd.mannersOf(b), r = this.rnd();
+    this.crowd.alertTo(b, pa.x, pa.z, 2.2, 0);
+    if (b.carry || b.cup || b.persona.social < 0.3) m.nod(1);
+    else if (b.c.params.sex !== "female" && r < 0.35) m.start("heart", 1.4);
+    else m.start("wave", 1.1 + 0.5 * b.persona.lively * r);
+  }
+  private readonly hails: { w: Walker; to: Walker; at: number }[] = [];
+  private readonly hailed = new WeakMap<Walker, number>();
 
   private meet(a: Walker, b: Walker, how: How, now: number): boolean {
     const pa = a.c.root.position, pb = b.c.root.position, still = how === "ask";
@@ -293,15 +325,16 @@ export class Social {
       for (const w of ring) if (w !== talk.speaker && ok(w) && rnd() < 0.045) crowd.mannersOf(w).nod(0.8 + rnd() * 0.5);
       return;
     }
+    // (whose turn: the talkers more often than the quiet, and they go on longer)
     let n = 0;
-    for (const w of ring) if (ok(w) && w !== talk.speaker) n++;
+    for (const w of ring) if (ok(w) && w !== talk.speaker) n += 0.15 + w.persona.talkative;
     if (!n) return;
-    let k = Math.floor(rnd() * n), speaker: Walker | null = null;
-    for (const w of ring) if (ok(w) && w !== talk.speaker && k-- === 0) { speaker = w; break; }
+    let k = rnd() * n, speaker: Walker | null = null;
+    for (const w of ring) if (ok(w) && w !== talk.speaker && (k -= 0.15 + w.persona.talkative) <= 0) { speaker = w; break; }
     if (!speaker) return;
     const was = talk.speaker;
     talk.speaker = speaker;
-    talk.turnAt = now + 2.2 + rnd() * 4.5;
+    talk.turnAt = now + (2.2 + rnd() * 4.5) * (0.55 + 0.9 * speaker.persona.talkative);
     // they look at somebody (whoever spoke last, most likely); everyone at them
     let to: Walker | null = was && ok(was) ? was : null;
     if (!to || rnd() < 0.25) for (const w of ring) if (w !== speaker && ok(w) && (!to || rnd() < 0.5)) to = w;
@@ -311,7 +344,9 @@ export class Social {
     const r = rnd();
     if (r < 0.12) for (const w of ring) { if (ok(w) && (w === speaker || rnd() < 0.8)) crowd.mannersOf(w).laugh(1.2 + rnd() * 0.9); }
     else if (r < 0.2 && !pair && !speaker.cup && speaker.carry !== "bag" && crowd.gesture(speaker, GESTURES[Math.floor(rnd() * GESTURES.length)]!)) { /* (the sample's own) */ }
-    else if (r < 0.88) m.start("talk", talk.turnAt - now + 0.2);
+    // (with their hands, as much as they're given to; or only the head going with the words)
+    else if (r < 0.2 + 0.72 * Math.min(1, Math.max(0.2, speaker.persona.lively - 0.25))) m.start("talk", talk.turnAt - now + 0.2);
+    else m.speak(talk.turnAt - now);
   }
 
   /** Out walking together: a word now and then, a look at whoever's speaking. */
@@ -331,7 +366,8 @@ export class Social {
     const look = (w: Walker, at: Walker, secs: number) => { w.glance = at; w.glanceTill = now + secs; };
     look(s, near, 1 + rnd() * 1.6);
     for (const w of p.who) if (w !== s) look(w, s, 0.8 + rnd() * 1.4);
-    if (rnd() < 0.55) this.crowd.mannersOf(s).start("talk", 1.6 + rnd() * 2);
+    if (rnd() < 0.2 + 0.45 * Math.min(1, s.persona.lively - 0.25)) this.crowd.mannersOf(s).start("talk", 1.6 + rnd() * 2);
+    else if (rnd() < 0.5) this.crowd.mannersOf(s).speak(1.4 + rnd() * 2);
     else if (rnd() < 0.2) for (const w of p.who) this.crowd.mannersOf(w).laugh(1.2);
   }
 }

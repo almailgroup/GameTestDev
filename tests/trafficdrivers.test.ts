@@ -157,7 +157,7 @@ describe("how they drive", () => {
     t.dispose();
   }, 240_000);
 
-  it("some of those first at a red light creep up to the line while they wait, never over it, as gently as anything else they do", () => {
+  it("some of those first at a red light creep up to the line while they wait, none over it by more than a nose, as gently as anything else they do", () => {
     const t = new Traffic(new THREE.Scene(), splitAtJunctions([way([[-500, 0], [500, 0]], 2, "main", 16), way([[0, -500], [0, 500]], 2, "main", 16)]), { seed: 4, max: 60, signals: [{ x: 0, z: 0 }] });
     const me = new THREE.Vector3(30, 0, 30), stood = new Map<number, number>();
     let crept = 0, kept = 0;
@@ -168,7 +168,8 @@ describe("how they drive", () => {
         if (!st || q > 4 || q < -1 || lightAt(st.signal.cycle, st.phase, (t as unknown as { clock: number }).clock) !== "red") { stood.delete(c.uid); continue; }
         const was = stood.get(c.uid);
         if (was === undefined) { if (c.v < 0.01 && q > 0) stood.set(c.uid, q); continue; }
-        expect(q).toBeGreaterThan(-0.05); expect(c.v).toBeLessThan(1.5);
+        // (never over it by more than their nose: the few who stop so, drivers.ts `line`)
+        expect(q).toBeGreaterThan(-0.05 + Math.min(0, c.who.line)); expect(c.v).toBeLessThan(1.5);
         if (c.v < 0.01 && was - q > 0.8) { crept++; stood.set(c.uid, q); } else if (c.v < 0.01) kept++;
       }
     }

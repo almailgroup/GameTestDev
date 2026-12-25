@@ -42,9 +42,9 @@ export class CharacterBody {
   landed = false;
   /**
    * Walls touched in the last step: their horizontal direction (pointing out of the wall). Only
-   * things too steep to stand on and higher than a step count (stair risers and kerbs don't).
+   * things too steep to stand on and higher than a step count (stair risers and kerbs don't). `loose`: it can be pushed.
    */
-  readonly walls: { x: number; z: number }[] = [];
+  readonly walls: { x: number; z: number; at: number; loose?: boolean }[] = [];
   size: CapsuleSize;
 
   private readonly J;
@@ -153,7 +153,7 @@ export class CharacterBody {
     this.velocity.y = c.GetLinearVelocity().GetY();
     this.landed = wasAir && this.ground === "ground" && !jumped;
     if (this.landed) this.landingSpeed = Math.max(0, -vy);
-    this.findWalls();
+    this.findWalls(wantX, wantZ);
     return jumped;
   }
 
@@ -179,20 +179,39 @@ export class CharacterBody {
     return floor;
   }
 
-  private findWalls(): void {
+  /** how many steps running it has been stopped by something touched low down */
+  private stuck = 0;
+  private readonly spare: { x: number; z: number; at: number; loose?: boolean }[] = [];
+
+  /** (`wantX`, `wantZ`: how it was asked to go, for telling a low thing that stops it from a step it goes up) */
+  private findWalls(wantX = 0, wantZ = 0): void {
+    for (const w of this.walls) this.spare.push(w);
     this.walls.length = 0;
     const contacts = this.character.GetActiveContacts();
     const minUp = Math.cos(MAX_SLOPE);
+    let low = false;
     for (let i = 0, n = contacts.size(); i < n; i++) {
       const c = contacts.at(i);
       if (!c.mHadCollision || c.mIsSensorB) continue;
       const nrm = c.mContactNormal;
       if (nrm.GetY() >= minUp) continue;
-      if (c.mPosition.GetY() - this.position.y < STEP_UP + 0.02) continue;
       const len = Math.hypot(nrm.GetX(), nrm.GetZ());
       if (len < 1e-3) continue;
-      this.walls.push({ x: nrm.GetX() / len, z: nrm.GetZ() / len });
+      const x = nrm.GetX() / len, z = nrm.GetZ() / len;
+      if (c.mPosition.GetY() - this.position.y < STEP_UP + 0.02) {
+        // No higher than a step: a stair or a kerb, that it goes up. Unless it's upright where the body's widest and
+        // the body has been stopped by it (a bench, a planter: a hand's breadth too high to step onto)
+        // (once it has, for as long as it's leaned on at all)
+        const into = -(wantX * x + wantZ * z);
+        if (Math.abs(nrm.GetY()) > 0.15 || into < (this.stuck >= 2 ? 0.05 : 0.3) || -(this.velocity.x * x + this.velocity.z * z) > 0.2 * into) continue;
+        low = true;
+        if (this.stuck < 2) continue;
+      }
+      const w = this.spare.pop() ?? { x: 0, z: 0, at: 0, loose: false };
+      w.x = x; w.z = z; w.at = c.mPosition.GetX() * x + c.mPosition.GetZ() * z; w.loose = c.mMotionTypeB === this.J.EMotionType_Dynamic;
+      this.walls.push(w);
     }
+    this.stuck = low ? this.stuck + 1 : 0;
   }
 
   private read(): void {

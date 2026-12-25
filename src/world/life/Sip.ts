@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Character } from "../../engine/character/Character";
-import { curlFingers, orientHand, reach } from "../../engine/animation/Seated";
+import { handsOf } from "../../engine/animation/Hands";
+import { orientHand, reach } from "../../engine/animation/Seated";
 import { sendFirst } from "../traffic/upload";
 
 /**
@@ -90,7 +91,7 @@ export class Sip {
     FING.copy(F).multiplyScalar(0.8).addScaledVector(R, -0.6).normalize();
     PALM.copy(R).negate().addScaledVector(F, 0.3);
     orientHand(hand, "r", FING.addScaledVector(THREE.Object3D.DEFAULT_UP, 0.25 * k), PALM);
-    curlFingers(n => c.bone(n), "r", 0.72);
+    handsOf(c).pose(1, "cup", 1);
     // and all of it by the weight
     const w = smooth(Math.min(1, this.weight));
     if (w < 0.999) for (const [b, q] of this.saved) b.quaternion.slerpQuaternions(q, QS.copy(b.quaternion), w);

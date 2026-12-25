@@ -89,6 +89,8 @@ export class Swimming {
   wade = 1;
   /** how much of the swimming's drawn, 0 … 1 */
   shown = 0;
+  /** where `shown` is headed on the way out (it follows this, so it starts gently) */
+  private going = 0;
   /** how far under it wants to be, m */
   diving = false;
   out: Out | null = null;
@@ -131,7 +133,7 @@ export class Swimming {
     this.on = false;
     this.out = null;
     this.diving = false;
-    this.shown = 0;
+    this.shown = this.going = 0;
     this.depth = 0;
     this.wade = 1;
     this.was = 0;
@@ -426,9 +428,12 @@ export class Swimming {
   /** Draw it over the pose, `dt` on. */
   draw(dt: number): void {
     const c = this.who.character, want = this.on && !this.scrambling ? 1 : 0;
-    if (!want && this.shown < 0.004) { if (this.drawn) { this.drawn = this.shown = 0; c.soak(0); } return; }
+    if (!want && this.shown < 0.004) { if (this.drawn) { this.drawn = this.shown = this.going = 0; c.soak(0); } return; }
     // (in quickly; out as the feet take the weight)
-    this.shown += (want - this.shown) * ease(dt, want ? 0.14 : 0.13);
+    // Out, it gathers way first: a body lying in the water doesn't swing upright from the first frame at
+    // its fastest (the shins turned 40 degrees in one, as the feet found the bottom)
+    this.going += (want - this.going) * ease(dt, 0.1);
+    this.shown += ((want ? want : this.going) - this.shown) * ease(dt, want ? 0.14 : 0.1);
     this.drawn = this.shown;
     c.soak(clamp(this.depth / (0.6 * this.H), 0, 1));
     this.pose.apply(c, this.shown > 0.995 ? 1 : this.shown, this.strokes);

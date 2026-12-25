@@ -20,6 +20,8 @@ import type { GroundProbe } from "../../engine/animation/FootIK";
 import type { BodyParams } from "../../engine/character/params";
 import { playerBody, playerStyle, playerWears, PLAYER_SEED } from "../../engine/character/people/player";
 import { EyeCam, sidestep } from "../../engine/core/EyeCam";
+import { staticSense } from "../../engine/player/senseStatic";
+import { personaOf } from "../../engine/character/persona";
 import { FollowCamera } from "../../engine/core/FollowCamera";
 import { Input, padName } from "../../engine/core/Input";
 import { LAYER_FURNITURE, LAYER_GLASS, PhysicsWorld } from "../../engine/physics/PhysicsWorld";
@@ -245,13 +247,9 @@ export async function startReal(s: Shared): Promise<void> {
     return fromY >= y && fromY - down <= y ? { y, normal: rw.normalAt(x, z) } : null;
   };
   const UP = new THREE.Vector3(0, 1, 0);
-  const senseAt: RayProbe = (from, dir, far) => {
-    if (dir.y < -0.9 && rooms?.openNear(from.x, from.z, 2)) { const d = probe.cast(from, dir, far); return d === null ? null : { point: from.clone().addScaledVector(dir, d), normal: UP.clone(), distance: d }; }
-    const y = rw.floorAt(from.x, from.z, from.y);
-    if (dir.y > -1e-6 || from.y < y) return null;
-    const t = (y - from.y) / dir.y;
-    return t <= far ? { point: from.clone().addScaledVector(dir, t), normal: UP.clone(), distance: t } : null;
-  };
+  // (what's solid, and the ground and the decks, which are heights and not shapes: walls to climb and vault,
+  // which till now it never told of, so nothing in the country could be climbed)
+  const senseAt: RayProbe = staticSense((from, dir, far) => probe.cast(from, dir, far), (x, z, fromY) => rw.floorAt(x, z, fromY));
 
   /** stream round (x, z) until it's in (rendering as it comes, so the page shows something) */
   const streamIn = async (x: number, z: number, what: string) => {
@@ -288,6 +286,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (the wardrobe in the menu: changed as it's picked)
   options.on("you", () => player.apply(playerParams(playerSeed)));
   player.tuning = settings.move;
+  player.persona = personaOf(playerSeed);
   player.sense = senseAt;
   player.feet = settings.feet;
   player.reflexes = settings.reflexes;
@@ -556,8 +555,8 @@ export async function startReal(s: Shared): Promise<void> {
   const stoodCars = new StoodCars(foot, (q, r) => drive.near(q, r));
   player.onStep = (x, z, loud) => { const g = underWheel(x, player.character.root.position.y, z); sound.step(x, z, g !== "tarmac" && g !== "paving" && !rooms?.inside, loud); };
   // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
-  drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
-  traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);
+  drive.onImpact = (dv, at) => { sound.play("impact", at.x, at.z, dv); crowd.crash(at.x, at.z, dv); };
+  traffic.onCrash = e => { sound.play("impact", e.x, e.z, e.knock); crowd.crash(e.x, e.z, e.knock); };
   traffic.onHorn = (x, z, secs) => sound.play("horn", x, z, 1, secs);
   // one that couldn't stop for you on foot: down you go
   traffic.onStruck = (vx, vz) => {
@@ -891,6 +890,7 @@ export async function startReal(s: Shared): Promise<void> {
     cabs.update(animDt, camera);
     const tt = performance.now();
     life.heat = isCool(env.weather) ? 0 : 1;
+    life.rain = env.now.rain; life.dust = env.now.dust;
     stoodCars.update(p, animDt);
     if (hold) life.sleep(); else life.update(animDt, p, camera, env.timeOfDay);
     carried.update(crowd.people);

@@ -11,6 +11,7 @@ import { PersonMaterial, shadowOf } from "./people/material";
 import { unpack, type Tailor } from "./people/tailor";
 import { partSegment, type PartDef } from "../ragdoll/Ragdoll";
 import { quicken, sleep } from "./bones";
+import { stillFace, type FaceState } from "./faceLife";
 
 /** Bones whose distance from their parent sets a proportion (lengthening the bone, not fattening it). */
 const LEG = ["calf_l", "calf_r", "foot_l", "foot_r"];
@@ -41,6 +42,13 @@ const BUILD_EVERY = 12;
 const NECK = new THREE.Vector3(), BACK = new THREE.Matrix4();
 const under = (o: THREE.Object3D | null, top: THREE.Object3D): boolean => { while (o && o !== top) o = o.parent; return o === top; };
 
+/** is `t` in one of these spans? (null: there are none to go by) */
+function within(spans: readonly [number, number][] | undefined, t: number): boolean | null {
+  if (!spans) return null;
+  for (let i = 0; i < spans.length; i++) if (t >= spans[i]![0] && t <= spans[i]![1]) return true;
+  return false;
+}
+
 /**
  * One person: the shared body, made into someone by their BodyParams (height, build, proportions,
  * clothes), playing animations. The same class is the player and every NPC.
@@ -53,6 +61,8 @@ export class Character {
    * down to lower the hips (foot placement). Its forward is +z.
    */
   readonly body = new THREE.Group();
+  /** what the face is doing (FaceLife writes it, near enough to be seen; the material reads it) */
+  readonly face: FaceState = stillFace();
   params!: BodyParams;
   /** kg, from height and build */
   mass = 70;
@@ -85,6 +95,8 @@ export class Character {
   static robesOff = 0;
   /** the finest level of detail they're drawn at (null: as the rest of the crowd) */
   finest: number | null = null;
+  /** their robe is left as it's sewn, never hung and swung (sat in a car, seen through its glass): it takes none of the few robes that move */
+  robeStill = false;
   /** The kit came late and the body changes for it: whoever drives this body does the change, if they keep hold of its bones. */
   whenKitCame: (() => void) | null = null;
   private readonly kitCame = () => {
@@ -109,7 +121,7 @@ export class Character {
    * moving the way it was moving, slowing to a stop, and the new clip blends in over it. Nothing
    * snaps, nothing freezes, and the new clip is in charge at once (no crossfade of two clips).
    */
-  private readonly inertia = { on: false, q: new Float64Array(0), w: new Float64Array(0), p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, dur: 0 };
+  private readonly inertia = { on: false, q: new Float64Array(0), w: new Float64Array(0), side: new Int8Array(0), p: new THREE.Vector3(), v: new THREE.Vector3(), t: 0, dur: 0 };
   /** which of `animBones` are the shins */
   private knees = [-1, -1];
   /** the bones the animation drives, and their last two poses as shown (for how fast they move): four numbers a bone */
@@ -149,9 +161,9 @@ export class Character {
       }
     }
     // proportions
-    this.legK = 1 + 0.05 * p.legs;
-    this.armK = 1 + 0.05 * p.arms;
-    this.shoulderK = 1 + 0.12 * p.shoulders;
+    this.legK = 1 + 0.09 * p.legs;
+    this.armK = 1 + 0.09 * p.arms;
+    this.shoulderK = 1 + 0.2 * p.shoulders;
     this.bones.get("Head")?.scale.setScalar(1 + 0.07 * p.head);
     this.proportions();
     // height: the whole body scales, allowing for the legs already being longer or shorter
@@ -328,6 +340,7 @@ export class Character {
     this.inertia.on = false;
     this.inertia.q = new Float64Array(n * 4);
     this.inertia.w = new Float64Array(n * 4);
+    this.inertia.side = new Int8Array(n);
     this.pureSet = false;
     this.sexBuilt = sex;
     this.speeds.clear();
@@ -390,7 +403,7 @@ export class Character {
       this.owed = 0;
       if (!me || !net) return;
       const now = performance.now();
-      let on = me.level < this.assets.people!.kit.levels - 1;
+      let on = !this.robeStill && me.level < this.assets.people!.kit.levels - 1;
       if (on && this.finest !== 0) {
         // the nearest few (one that hangs already keeps its place unless somebody is clearly nearer)
         let nearer = 0;
@@ -844,9 +857,8 @@ export class Character {
     if (!action) return out;
     const u = action.getClip().userData as Partial<UnrealClipData>;
     const dur = action.getClip().duration, t = Math.min(Math.max(0, action.time), dur);
-    const on = (spans?: [number, number][]) => (spans ? spans.some(([a, b]) => t >= a && t <= b) : null);
-    out[0] = on(u.contact_l);
-    out[1] = on(u.contact_r);
+    out[0] = within(u.contact_l, t);
+    out[1] = within(u.contact_r, t);
     return out;
   }
 
@@ -881,6 +893,7 @@ export class Character {
       w[o + 3] = Math.min((2 * Math.atan2(sinH, k * (aw * bw - ax * bx - ay * by - az * bz))) / dt, 25);
     }
     tr.q.set(a);
+    tr.side.fill(0);
     tr.p.copy(this.shownP);
     if (dt > 0) tr.v.copy(this.shownP).sub(this.prevP).divideScalar(dt).clampLength(0, 6); else tr.v.set(0, 0, 0);
     tr.t = 0;
@@ -913,8 +926,24 @@ export class Character {
     this.update(0);
   }
 
+  /**
+   * Time gone by with their bones posed by something other than `update` (a body that's physics, knocked
+   * down): their robe goes on hanging from them as they are. (Without it the skirt stayed standing where
+   * they'd stood, and they lay beside it with bare legs.)
+   */
+  elapse(dt: number): void {
+    this.owed += dt;
+    // (and a clip they were half way into as they were knocked down is behind them: kept, it went on from there as
+    // they got up, and somebody lying on the ground stood upright for a frame and sank back into it)
+    this.inertia.on = false;
+    const net = this.person?.cloak;
+    if (net) net.thrown = 1;
+  }
+
   update(dt: number): void {
     this.owed += dt;
+    const net = this.person?.cloak;
+    if (net?.thrown) net.thrown = Math.max(0, net.thrown - dt * 2);
     if (this.rests) { this.late += dt; return; }
     dt += this.late;
     this.late = 0;
@@ -980,7 +1009,13 @@ export class Character {
           if (over) EXT.multiply(TURN.set(-Math.sin(over / 2), 0, 0, Math.cos(over / 2)));
         }
         const b = bones[i]!.quaternion;
-        b.copy(EXT.slerp(b, e));
+        // (round the way it set out: a shin laid along the ground in a slide and the same shin getting up
+        // are half a turn apart, the shorter way round changed sides mid-blend, and the leg flew over and back)
+        const d = EXT.x * b.x + EXT.y * b.y + EXT.z * b.z + EXT.w * b.w, side = tr.side[i] || (tr.side[i] = d < 0 ? -1 : 1);
+        if (d * side < -1e-9 && d * side > -0.98) {
+          const th = Math.acos(d * side), s = 1 / Math.sin(th), ka = Math.sin((1 - e) * th) * s, kb = Math.sin(e * th) * s * side;
+          b.set(ka * EXT.x + kb * b.x, ka * EXT.y + kb * b.y, ka * EXT.z + kb * b.z, ka * EXT.w + kb * b.w);
+        } else b.copy(EXT.slerp(b, e));
       }
       if (pelvis) pelvis.position.copy(AXIS.copy(tr.p).addScaledVector(tr.v, tau).lerp(pelvis.position, e));
       if (x >= 1) tr.on = false;

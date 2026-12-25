@@ -361,6 +361,11 @@ export class Cloak {
    * the body goes: it trails behind the legs and swings slowly after them. There's no ground under it.
    */
   wet = 0;
+  /**
+   * 0 … 1: thrown about, a body that's physics (knocked down). The robe goes with the legs as it does on
+   * somebody sitting: hung from the hips it stood on its hem beside them, and their legs came out of it bare.
+   */
+  thrown = 0;
   private clock = 0;
   private turn = false;
   /** time gone by since the last move, how long that move was, and how far into it the drawing is, s */
@@ -502,7 +507,7 @@ export class Cloak {
     }
     // sitting (both thighs well forward): the seat isn't known here, so the robe lies as the legs do
     // (in the water level thighs are a swimmer's)
-    this.seat = smooth(0.35, 0.65, Math.min(level(L, 0), level(L, ROD))) * (1 - this.wet);
+    this.seat = Math.max(this.thrown, smooth(0.35, 0.65, Math.min(level(L, 0), level(L, ROD)))) * (1 - this.wet);
     const aimed = whole || this.seat > 0 || this.wet > 0 ? D.rows : 2;
     for (let i = 0; i < aimed * cols; i++) {
       const x = rest[i * 3]!, y = rest[i * 3 + 1]!, z = rest[i * 3 + 2]!;
