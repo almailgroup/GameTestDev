@@ -22,14 +22,12 @@ const SOFT = { up: 6.5, across: 6 };
  * (his collar and chest are there), to a side, behind (his neck) and ahead; up to `free` of that it's left as
  * it is (a walk's or a run's bob is within it), and what's past it is given up, `soon` of it a second.
  */
-const LEFT = { over: 0.3, under: 0.1, aside: 0.15, behind: 0.1, ahead: 0.3, free: 0.6, soon: 11 };
+const LEFT = { over: 0.3, under: 0.1, aside: 0.15, behind: 0.07, ahead: 0.3, free: 0.6, soon: 18 };
 /**
  * And never through the wall they've walked up to: this far off it, m (the picture's near edge is 8 cm ahead, and
  * its corners half as far again), eased into within `soft`; one that comes or goes all at once is taken up over `over` s.
  */
 const OFF = { least: 0.14, soft: 0.03, jump: 0.03, over: 0.12 };
-/** how soon the eyes go up and down with the ground he's on, 1/s */
-const STEPS = 28;
 /** seconds from the one view to the other */
 const TIME = 0.42;
 
@@ -57,7 +55,6 @@ export class EyeCam {
   private readonly head = new THREE.Vector3();
   private readonly half = new THREE.Vector3();
   private feet = 0;
-  private feetV = 0;
   private placed = false;
   /** how fast they're going, eased (it widens a touch at a run) */
   private pace = 0;
@@ -88,22 +85,19 @@ export class EyeCam {
     if (t <= 0) { this.placed = false; this.held = this.late = 0; return; }
     // the head over the feet, and the feet's own height, each followed softly: steps, stairs, breathing
     H.subVectors(head, feet);
-    if (!this.placed || H.distanceToSquared(this.head) > 0.5 || Math.abs(feet.y - this.feet) > 1.2) { this.head.copy(H); this.half.copy(H); this.feet = feet.y; this.feetV = 0; this.pace = speed; this.placed = true; }
+    if (!this.placed || H.distanceToSquared(this.head) > 0.5 || Math.abs(feet.y - this.feet) > 1.2) { this.head.copy(H); this.half.copy(H); this.feet = feet.y; this.pace = speed; this.placed = true; }
     else if (dt > 0) {
       // up and down, and from side to side across the view, twice over: a walking head goes 11 cm up and
       // down and 7 from side to side, twice a second, and half of that was left in the picture. Along
-      // the view it's followed closely: leaning into a run mustn't leave the eyes in the chest. (Twice over too: a
-      // jump throws his head forward a foot in a tenth of a second, and the picture was thrown after it)
-      const a = 1 - Math.exp(-dt * 16), v = 1 - Math.exp(-dt * SOFT.up), w = 1 - Math.exp(-dt * SOFT.across);
+      // the view it's followed closely, as it was: leaning into a run mustn't leave the eyes in the chest
+      const a = 1 - Math.exp(-dt * 11), v = 1 - Math.exp(-dt * SOFT.up), w = 1 - Math.exp(-dt * SOFT.across);
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
       for (let i = 0; i < 2; i++) {
         const to = i ? this.half : H, it = i ? this.head : this.half, dx = to.x - it.x, dz = to.z - it.z;
-        const along = dx * fx + dz * fz, across = dx * fz - dz * fx, ka = a;
+        const along = dx * fx + dz * fz, across = dx * fz - dz * fx, ka = i ? a : 1;
         it.x += fx * along * ka + fz * across * w; it.z += fz * along * ka - fx * across * w; it.y += (to.y - it.y) * v;
       }
-      // (his feet leave the ground, and stop dead on it: his eyes go with them from still, and slow down with his knees)
-      const j = this.feet - feet.y, g = this.feetV + j * STEPS, e = Math.exp(-STEPS * dt);
-      this.feet = feet.y + (j + g * dt) * e; this.feetV = (this.feetV - g * STEPS * dt) * e;
+      this.feet += (feet.y - this.feet) * (1 - Math.exp(-dt * 18));
       this.pace += (speed - this.pace) * (1 - Math.exp(-dt * 3));
     }
     const p = THREE.MathUtils.clamp(pitch - EYE_PITCH.level, -1.45, 1.45), down = THREE.MathUtils.smoothstep(p, 0.15, 1.3);
