@@ -9,7 +9,7 @@ import { ANGLES, type HandAngles, type HandShape, SIDE, THUMB, THUMB_OUT, THUMB_
  */
 
 /** a hand closed round a wheel, as most are: for hands too far off to be worked out */
-const STOCK = angles([0.7, 0.95, 0.5, 0.85, 0.95, 0.5, 0.95, 0.85, 0.5, 1, 0.75, 0.45], [-0.45, 0.15, 0], 0.15);
+const STOCK = angles([0.7, 0.95, 0.5, 0.85, 0.95, 0.5, 0.95, 0.85, 0.5, 1, 0.75, 0.45], [-0.5, 0.2, 0.18], 0.2);
 /** and one let go of it, on its way somewhere: open, but not stiff */
 const LOOSE = angles([0.28, 0.42, 0.22, 0.32, 0.48, 0.25, 0.38, 0.5, 0.25, 0.42, 0.46, 0.22], [-0.2, 0.15, 0.12], 0.1);
 function angles(fingers: readonly number[], thumb: readonly number[], out: number, roll = 0): HandAngles {
@@ -29,7 +29,7 @@ const deg = Math.PI / 180;
 /** the ways a hand may be laid on a rim: how far round it (`turnOnRim`), and how slanted */
 const ROLL = [5, 20, 35, 50, 65, 80, 95, 110].map(d => d * deg), TILT = [-14, 0, 14, 28, 40].map(d => d * deg);
 /** how far round the wheel one hold does for */
-const EVERY = 3 * deg;
+const EVERY = 3 * deg, WAYS = ROLL.length * TILT.length * 2;
 const F = new THREE.Vector3(), P = new THREE.Vector3(), QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), QR = new THREE.Quaternion();
 
 /** How uncomfortable a wrist is: `fore`, the way the forearm points, in the hand's own frame. */
@@ -64,9 +64,9 @@ export class WheelHand {
 
   /**
    * `dt` on. The rim at `angle` (the wheel's own frame); `fore`, the way the forearm points there now (the rim's frame);
-   * `grip` 0 … 1 how closed; `hand` null: too far off to be worked out, only laid there.
+   * `grip` 0 … 1 how closed, `loose` with the thumb open along it; `hand` null: too far off to be worked out, only laid there.
    */
-  update(dt: number, hand: HandShape | null, scale: number, rim: RimShape, angle: number, fore: THREE.Vector3, grip: number): void {
+  update(dt: number, hand: HandShape | null, scale: number, rim: RimShape, angle: number, fore: THREE.Vector3, grip: number, loose = false): void {
     // how it's best laid on: the wrist as straight as may be, and no change for a little better
     {
       let least = Infinity, r = 0, t = 0;
@@ -80,9 +80,9 @@ export class WheelHand {
     }
     if (hand && (this.fresh || grip > 0.3 || !this.hold)) {
       // (the place it's at, till it's well out of it)
-      const every = Math.round((Math.PI * 2) / EVERY), at = (((Math.round(angle / EVERY) % every) + every) % every), key = (at * ROLL.length + this.roll) * TILT.length + this.tilt;
-      const was = this.key < 0 ? -1 : Math.floor(this.key / (ROLL.length * TILT.length)), off = was < 0 ? Infinity : Math.abs((((angle / EVERY - was + every * 1.5) % every) + every) % every - every / 2);
-      const same = this.hand === hand && this.rim === rim && this.key % (ROLL.length * TILT.length) === key % (ROLL.length * TILT.length) && off < 0.8;
+      const every = Math.round((Math.PI * 2) / EVERY), at = (((Math.round(angle / EVERY) % every) + every) % every), key = ((at * ROLL.length + this.roll) * TILT.length + this.tilt) * 2 + (loose ? 1 : 0);
+      const was = this.key < 0 ? -1 : Math.floor(this.key / WAYS), off = was < 0 ? Infinity : Math.abs((((angle / EVERY - was + every * 1.5) % every) + every) % every - every / 2);
+      const same = this.hand === hand && this.rim === rim && this.key % WAYS === key % WAYS && off < 0.8;
       if (!same && this.job?.key !== key) {
         let of = DONE.get(hand);
         if (!of) DONE.set(hand, (of = new WeakMap()));
@@ -91,7 +91,7 @@ export class WheelHand {
         const had = done.get(key);
         if (had) { this.hold = had; this.key = key; this.hand = hand; this.rim = rim; this.job = null; }
         else if (!this.job || this.hand !== hand || this.rim !== rim) {
-          const [thing, how] = onRim(hand, rim, at * EVERY, ROLL[this.roll]!, TILT[this.tilt]!), kept = done;
+          const [thing, how] = onRim(hand, rim, at * EVERY, ROLL[this.roll]!, TILT[this.tilt]!, loose), kept = done;
           this.job = { key, steps: (function* () { const h = yield* taking(hand, scale, thing, how); if (kept.size > 400) kept.clear(); kept.set(key, h); return h; })() };
           this.hand = hand; this.rim = rim;
         }
@@ -108,7 +108,7 @@ export class WheelHand {
     if (hand && h) P.copy(h.at).applyQuaternion(QB.copy(h.turn).invert()).applyQuaternion(QA);
     else {
       // (laid there by rule: the wrist back from it along the fingers, and off the palm)
-      P.set((this.left ? -1 : 1) * 0.034 * scale, -0.09 * scale, 0).applyQuaternion(QA);
+      P.set((this.left ? -1 : 1) * 0.034 * scale, -0.08 * scale, 0).applyQuaternion(QA);
     }
     const now = this.fresh ? 1 : 1 - Math.exp(-dt / 0.07), full = (hand && h ? h.angles : STOCK), g = THREE.MathUtils.clamp((grip - 0.25) / 0.75, 0, 1);
     this.at.lerp(P, now);

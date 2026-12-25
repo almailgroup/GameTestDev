@@ -883,7 +883,7 @@ export class DriverBody {
     }
     // (in the rim's own frame there)
     fore.normalize().transformDirection(M.copy(wheel).invert()).applyQuaternion(QA.invert());
-    me.update(dt, hand, k, rim, angle, fore, h.grip);
+    me.update(dt, hand, k, rim, angle, fore, h.grip, h.loose);
     const wrist = new THREE.Vector3(), turn = new THREE.Quaternion();
     me.place(rim, angle, h.lift, wrist, turn);
     wrist.applyMatrix4(wheel);

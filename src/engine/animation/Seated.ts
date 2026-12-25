@@ -125,17 +125,19 @@ export interface HandHold {
   grip: number;
   /** 0 on the wheel … 1 resting on the thigh */
   rest: number;
+  /** an easy hold: the thumb open along the rim, not closed over it */
+  loose?: boolean;
 }
 
-/** A way of holding the wheel while there's little to do: how far up from 9 and 3 each hand is, radians (− down; null: resting on the thigh). */
-interface Hold { l: number | null; r: number | null; often: number; fast: number }
+/** A way of holding the wheel while there's little to do: how far up from 9 and 3 each hand is, radians (− down; null: resting on the thigh), and whether the thumb's left open. */
+interface Hold { l: number | null; r: number | null; often: number; fast: number; loose?: true }
 const HOLDS: readonly Hold[] = [
   { l: 0.05, r: 0.05, often: 2.4, fast: 3 },     // 9 and 3
   { l: 0.5, r: 0.45, often: 2, fast: 2.4 },      // 10 and 2
-  { l: -0.6, r: -0.55, often: 1.8, fast: 1 },    // low, 8 and 4
+  { l: -0.6, r: -0.55, often: 1.8, fast: 1, loose: true }, // low, 8 and 4
   { l: 0.2, r: -0.85, often: 1.4, fast: 1 },     // one up, one down
   { l: 0.4, r: null, often: 2.6, fast: 0.8 },    // the left alone, at 10
-  { l: 1.25, r: null, often: 1.3, fast: 0.3 },   // the left alone, over the top
+  { l: 1.25, r: null, often: 1.3, fast: 0.3, loose: true }, // the left alone, over the top
   { l: null, r: 0.5, often: 1.8, fast: 0.6 },    // the right alone, at 2
 ];
 
@@ -207,7 +209,7 @@ export class SteeringHands {
     const h = this.hands[i], sign = i === 0 ? -1 : 1, m = h.move;
     if (this.bar) return { angle: this.wheel, lift: 0, grip: 1, rest: 0 };
     const off = m ? Math.sin(Math.PI * smoother(m.t)) : 0;
-    return { angle: sign * h.u, lift: m ? m.lift * off : 0, grip: h.grip, rest: h.rest };
+    return { angle: sign * h.u, lift: m ? m.lift * off : 0, grip: h.grip, rest: h.rest, loose: !!this.want.loose && this.quiet > 0.35 };
   }
 
   /** how far up hand `i` can go, for the other one */

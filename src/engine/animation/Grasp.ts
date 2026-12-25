@@ -31,8 +31,8 @@ export interface Taking {
   /** the furthest each knuckle, middle and tip joint may close (12 numbers), and how far each has at the start */
   most?: readonly number[];
   open?: readonly number[];
-  /** the thumb: the way it should lie (the thing's frame), how it starts, and whether it has to touch */
-  thumb?: { way: THREE.Vector3; from?: readonly number[]; touch?: number; still?: boolean };
+  /** the thumb: the way it should lie (the thing's frame), how it starts, whether it has to touch, and, for one closed over what's held and a little bent, how far round from where its pad belongs a place is (radians) */
+  thumb?: { way: THREE.Vector3; from?: readonly number[]; touch?: number; still?: boolean; face?: (at: THREE.Vector3) => number };
   /** how far in the skin gives where it's pressed, m */
   press?: number;
   /** the palm needn't touch: how far off it's held, m */
@@ -212,7 +212,7 @@ export function* taking(hand: HandShape, scale: number, thing: Thing, how: Takin
     if (caught && round < 6) ease = Math.min(EASE, ease + EASE / 2);
   }
   if (how.thumb && !how.thumb.still) { yield; hand.pose(a); }
-  if (how.thumb && !how.thumb.still) thumb(t, a, how.thumb.way, how.thumb.touch ?? 1, press);
+  if (how.thumb && !how.thumb.still) yield* thumb(t, a, how.thumb.way, how.thumb.touch ?? 1, press, how.thumb.face);
   return { at: t.at.clone(), turn: t.turn.clone(), angles: a };
 }
 
@@ -228,7 +228,7 @@ function apart(a0: THREE.Vector3, a1: THREE.Vector3, b0: THREE.Vector3, b1: THRE
 
 const TIP = new THREE.Vector3(), F0 = new THREE.Vector3(), F1 = new THREE.Vector3();
 /** The thumb to where it touches, lying as near `way` as it can, out of the fingers' way: searched for from how it is. */
-function thumb(t: Touching, a: HandAngles, way: THREE.Vector3, touch: number, press: number): void {
+function* thumb(t: Touching, a: HandAngles, way: THREE.Vector3, touch: number, press: number, face?: (at: THREE.Vector3) => number): Generator<undefined, void> {
   const { hand } = t, on = [THUMB, THUMB + 1, THUMB + 2, THUMB_OUT, THUMB_ROLL], ease = [-0.1, 0.2, 0.25, 0.1, 0];
   const lie = E.copy(way).applyQuaternion(t.turn.clone().invert()).normalize().clone();
   const tip = hand.at[THUMB + 2]!.length() * 0.9;
@@ -238,13 +238,22 @@ function thumb(t: Touching, a: HandAngles, way: THREE.Vector3, touch: number, pr
     // each part of it on the thing: the end's what matters most
     for (const [j, w] of [[1, 0.35], [2, 1]] as const) {
       const d = t.least(t.few[THUMB + j]!) + press;
-      k += d < 0 ? (d * 1000) ** 2 * 3 : w * touch * Math.min(400, (d * 1000) ** 2 * 0.25);
+      k += d < 0 ? (d * 1000) ** 2 * (face ? 14 : 3) : w * touch * Math.min(400, (d * 1000) ** 2 * 0.25);
     }
     const root = t.least(t.few[THUMB]!) + press * 2;
     if (root < 0) k += (root * 1000) ** 2;
     const p1 = A.setFromMatrixPosition(hand.posed[THUMB + 1]!), p2 = B.setFromMatrixPosition(hand.posed[THUMB + 2]!);
     const y = Y.setFromMatrixColumn(hand.posed[THUMB + 2]!, 1);
-    k += (1 - y.dot(lie)) * 45;
+    k += (1 - y.dot(lie)) * (face ? 130 : 45);
+    if (face) {
+      for (const j of [1, 2]) k += Math.max(0, 0.22 - a[THUMB + j]!) ** 2 * 260;
+      // (laid down along it as far as the pad, not hung out past its edge, and the pad turned to it, not the thumb's side)
+      TIP.copy(p2).addScaledVector(y, tip * 0.7).multiplyScalar(t.scale).applyQuaternion(t.turn).add(t.at);
+      const d = t.thing.distance(TIP.x, TIP.y, TIP.z);
+      k += Math.max(0, Math.abs(face(TIP)) - 0.2) ** 2 * 120;
+      TIP.addScaledVector(F0.setFromMatrixColumn(hand.posed[THUMB + 2]!, 2).applyQuaternion(t.turn), 0.002);
+      k += (Math.max(0, d - 0.0095 * t.scale) * 1000) ** 2 * 1.5 + Math.max(0, 1 - (d - t.thing.distance(TIP.x, TIP.y, TIP.z)) / 0.002) * 45;
+    }
     TIP.copy(p2).addScaledVector(y, tip);
     // not into the fingers
     for (let f = 0; f < 2; f++) for (let j = 0; j < 3; j++) {
@@ -257,7 +266,7 @@ function thumb(t: Touching, a: HandAngles, way: THREE.Vector3, touch: number, pr
     on.forEach((i, n) => { const span = MOST[i]! - LEAST[i]!; k += ((a[i]! - ease[n]!) / span) ** 2 * 9; });
     return k;
   };
-  let best = Infinity, now = 0;
+  let now = 0;
   const look = (from: number) => {
     now = cost();
     for (let step = from; step > 0.012; step /= 1.9) for (const i of on) for (const s of [1, -1]) {
@@ -268,21 +277,29 @@ function thumb(t: Touching, a: HandAngles, way: THREE.Vector3, touch: number, pr
       a[i] = was;
     }
   };
-  const keep = a.slice();
-  for (const [x, y, z, o, r] of [[0.1, 0.2, 0.25, 0.1, 0], [-0.5, 0.1, 0.1, 0, 0]] as const) {
-    a[THUMB] = x; a[THUMB + 1] = y; a[THUMB + 2] = z; a[THUMB_OUT] = o; a[THUMB_ROLL] = r;
+  // from each way it might start, to the end of it (what's found to be further in than the few places looked at is looked at from then on), and the best of them
+  const starts = [[0.1, 0.2, 0.25, 0.1, 0], [-0.5, 0.1, 0.1, 0, 0], ...(face ? [[-0.5, 0.25, 0.25, 0.05, -0.35]] : [])], ends: HandAngles[] = [];
+  for (const start of starts) {
+    on.forEach((i, n) => { a[i] = start[n]!; });
     look(0.24);
-    if (now < best) { best = now; keep.set(a); }
+    yield;
+    // (all of it: something else may have posed the hand meanwhile)
+    hand.pose(a);
+    for (let again = 0; again < 6; again++) {
+      let more = false;
+      for (let j = 0; j < 3; j++) more = t.missed(THUMB + j, press + 0.0004) || more;
+      if (!more) break;
+      look(0.06);
+      hand.pose(a, 4);
+    }
+    ends.push(a.slice());
+    yield;
+    hand.pose(a);
   }
-  a.set(keep);
+  let best = Infinity, least = ends[0]!;
+  for (const e of ends) { a.set(e); const c = cost(); if (c < best) { best = c; least = e; } }
+  a.set(least);
   hand.pose(a, 4);
-  for (let again = 0; again < 6; again++) {
-    let more = false;
-    for (let j = 0; j < 3; j++) more = t.missed(THUMB + j, press + 0.0004) || more;
-    if (!more) break;
-    look(0.06);
-    hand.pose(a, 4);
-  }
 }
 
 // ---- a rim -------------------------------------------------------------------------------------
@@ -311,17 +328,19 @@ export function turnOnRim(left: boolean, roll: number, tilt: number, out: THREE.
 }
 
 /** A hand round the rim at `angle` (the wheel's own frame), rolled and tilted so: the hold in the rim's frame there. */
-export function holdRim(hand: HandShape, scale: number, rim: RimShape, angle: number, roll: number, tilt: number): Hold {
-  return take(hand, scale, ...onRim(hand, rim, angle, roll, tilt));
+export function holdRim(hand: HandShape, scale: number, rim: RimShape, angle: number, roll: number, tilt: number, loose = false): Hold {
+  return take(hand, scale, ...onRim(hand, rim, angle, roll, tilt, loose));
 }
 
-/** The rim at `angle` as something to take, and how. */
-export function onRim(hand: HandShape, rim: RimShape, angle: number, roll: number, tilt: number): [Thing, Taking] {
+/** The rim at `angle` as something to take, and how: the palm's heel on it and the thumb closed over its face; or `loose`, the thumb open along it. */
+export function onRim(hand: HandShape, rim: RimShape, angle: number, roll: number, tilt: number, loose = false): [Thing, Taking] {
   const at = new THREE.Vector3(), turn = new THREE.Quaternion(), back = new THREE.Quaternion(), p = new THREE.Vector3();
   rimFrame(rim, angle, at, turn);
   const thing: Thing = { distance(x, y, z) { p.set(x, y, z).applyQuaternion(turn).add(at); return rim.distance(p.x, p.y, p.z); } };
   turnOnRim(hand.left, roll, tilt, back);
-  // (the thumb: on along the rim, lying over its face and its inside)
-  const way = new THREE.Vector3(-0.45 * Math.cos(roll) - 0.15, hand.left ? -1 : 1, 0.15).normalize();
-  return [thing, { turn: back, on: new THREE.Vector3(), along: 0.88 - 0.26 * tilt, across: 0.002, thumb: { way } }];
+  const on = new THREE.Vector3(), y = hand.left ? -1 : 1;
+  if (loose) return [thing, { turn: back, on, along: 0.88 - 0.26 * tilt, across: 0.002, thumb: { way: new THREE.Vector3(-0.45 * Math.cos(roll) - 0.15, y, 0.15).normalize() } }];
+  // (the thumb: on up the rim and in across its face, its end over the inside)
+  const face = (v: THREE.Vector3): number => { p.copy(v).applyQuaternion(turn).add(at); rim.middle(Math.atan2(p.y, p.x), M2); return Math.atan2(Math.hypot(p.x, p.y) - M2.r, p.z - M2.z); };
+  return [thing, { turn: back, on, along: 0.75 - 0.2 * tilt, across: 0.002, thumb: { way: new THREE.Vector3(-0.8, 0.6 * y, -0.3).normalize(), face } }];
 }

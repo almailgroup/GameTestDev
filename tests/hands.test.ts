@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { type HandShape, LEAST, MOST, shapesOf } from "../src/engine/animation/HandShape";
+import { type HandShape, LEAST, MOST, shapesOf, THUMB } from "../src/engine/animation/HandShape";
 import { type Hold, holdRim, rimFrame, Touching } from "../src/engine/animation/Grasp";
 import { Character } from "../src/engine/character/Character";
 import { playerBody } from "../src/engine/character/people/player";
@@ -59,6 +59,54 @@ describe("a hand on a steering wheel", () => {
     expect(worst.deep).toBeLessThan(0.0015);
     // (the palm: flesh, it gives more; and it eases off a little for a finger to get round)
     expect(worst.palm).toBeLessThan(0.0042);
+  });
+});
+
+describe("the thumb on a steering wheel", () => {
+  /** the thumb's end in the rim's own frame (x in toward the hub, y on up the rim, z toward the driver), its pad from the rim, and how squarely the pad faces it */
+  const thumb = (side: 0 | 1, rim: ReturnType<typeof rimOfWheel>, up: number, loose = false) => {
+    const hand = hands[side], angle = side ? Math.PI + up : -up, h = holdRim(hand, me.scale, rim, angle, 1.1, 0.35, loose);
+    within(h);
+    hand.pose(h.angles);
+    const at = new THREE.Vector3(), turn = new THREE.Quaternion(), end = hand.posed[THUMB + 2]!;
+    rimFrame(rim, angle, at, turn);
+    const own = (v: THREE.Vector3) => { v.x *= -1; v.y *= side ? 1 : -1; return v; };
+    // (its pad: a few places along it, as where a spoke comes in the measured rim has a step)
+    const z = new THREE.Vector3().setFromMatrixColumn(end, 2).normalize().applyQuaternion(h.turn).multiplyScalar(0.002);
+    const off = (v: THREE.Vector3) => { const w = v.clone().applyQuaternion(turn).add(at); return rim.distance(w.x, w.y, w.z); };
+    const pads = [0.013, 0.017, 0.021].map(y => new THREE.Vector3(0, y, 0).applyMatrix4(end).multiplyScalar(me.scale).applyQuaternion(h.turn).add(h.at));
+    // (where on the rim's own section it is: the rim's middle there, x in toward the hub, z toward the driver)
+    const w = pads[1]!.clone().applyQuaternion(turn).add(at), there = { r: 0, z: 0 };
+    rim.middle(Math.atan2(w.y, w.x), there);
+    const round = { x: there.r - Math.hypot(w.x, w.y), z: w.z - there.z };
+    const offs = pads.map(off), face = Math.max(...pads.map((p, i) => (offs[i]! - off(p.clone().add(z))) / 0.002));
+    const way = own(new THREE.Vector3().setFromMatrixColumn(end, 1).normalize().applyQuaternion(h.turn));
+    return { off: Math.min(...offs), face, way, pad: round, bent: h.angles[THUMB + 1]! + h.angles[THUMB + 2]!, r: rim.thick(angle) };
+  };
+  it.each(MODELS.map(m => m.id))("%s: over the rim's face, a little bent, up and in along it, its pad on it", id => {
+    const rig = buildRig(vehicleKind(id), 0), rim = rimOfWheel(rig.steering.pivot.children[0]!, rig.steering.radius);
+    for (const side of [0, 1] as const) for (const up of [-0.3, 0.05, 0.5, 1.2]) {
+      const t = thumb(side, rim, up), say = `${side ? "right" : "left"} ${up}`;
+      if (process.env.SAY) console.log("THUMB", id, say, (t.off * 1000).toFixed(1), t.face.toFixed(2), t.way.toArray().map(x => x.toFixed(2)).join("/"), [t.pad.x, 0, t.pad.z].map(x => (x * 1000).toFixed(0)).join("/"), "AT", (Math.atan2(t.pad.z, t.pad.x) * 57.3).toFixed(0), (t.bent * 57.3).toFixed(0), (t.r * 1000).toFixed(0));
+      expect(t.off, say).toBeLessThan(0.0135);          // (the pad's middle: a thumb's half as thick as this)
+      expect(t.face, say).toBeGreaterThan(0.45);
+      expect(t.way.x, say).toBeGreaterThan(0.08);
+      expect(t.way.y, say).toBeGreaterThan(0.3);
+      // (on the rim's face, not up its outside or over behind it: within 45° of straight toward the driver, on its own section there)
+      expect(Math.abs(Math.atan2(t.pad.x, t.pad.z)), say).toBeLessThan(Math.PI / 4);
+      expect(t.bent, say).toBeGreaterThan(0.05);
+    }
+  });
+  it("is left open along the outside in an easy hold, and only then", () => {
+    const rig = buildRig(vehicleKind("camry"), 0), rim = rimOfWheel(rig.steering.pivot.children[0]!, rig.steering.radius);
+    // (from the outside of the rim, a hand's thumb left open goes up along it, and closed goes in over it)
+    for (const side of [0, 1] as const) expect(thumb(side, rim, -0.3, true).way.x).toBeLessThan(thumb(side, rim, -0.3).way.x - 0.05);
+    let k = 3, loose = 0, quiet = 0;
+    const steer = new SteeringHands(() => ((k = (k * 16807) % 2147483647) / 2147483647));
+    for (let t = 0; t < 600; t += 0.05) { steer.update(0, 0.05, 10); quiet++; if (steer.hand(0).loose) loose++; }
+    expect(loose / quiet).toBeGreaterThan(0.05); expect(loose / quiet).toBeLessThan(0.4);
+    for (let t = 0; t < 1; t += 0.02) steer.update(t * 2, 0.02, 10);
+    expect(steer.hand(0).loose).toBe(false);
   });
 });
 

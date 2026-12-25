@@ -94,6 +94,9 @@ function measure(spin: THREE.Object3D, round: number): RimShape {
     if (width) wide.push(width);
     return { out, z, half: best / 2, width };
   });
+  // (and what's away from the rim either side of it isn't the rim: the column's cover showing past it)
+  const zs = found.filter(f => !!f).map(f => f!.z).sort((a, b) => a - b), level = zs[zs.length >> 1] ?? 0;
+  found.forEach((f, k) => { if (f && Math.abs(f.z - level) > 0.034) found[k] = null; });
   wide.sort((a, b) => a - b);
   const usual = wide.length ? wide[wide.length >> 1]! : 0.032;
   const halves = found.filter(f => !!f).map(f => f!.half).sort((a, b) => a - b), half = halves.length ? halves[halves.length >> 1]! : 0.016;
