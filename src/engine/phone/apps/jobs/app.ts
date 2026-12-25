@@ -34,7 +34,7 @@ export default serviceApp((app: App, s: Services) => {
       group(cell(both("Drop this job", "اترك المهمة"), { lead: "close", key: "drop", on: () => page.ask({ title: both("Drop this job?", "تترك المهمة؟"), note: both("You owe nothing. It just won't pay", "لا شيء عليك، لكن بلا أجر"), yes: both("Drop it", "اتركها"), bad: true, on: () => { jobs.drop(); page.refresh(); } }) })));
     const l = jobs.board();
     if (!l.length) return empty("clock", both("No more jobs today. New ones come in the morning", "انتهت مهام اليوم. غداً صباحاً مهام جديدة"));
-    return group(...l.map((r, i) => line2(spot(JOB[r.kind], "accent"), r.name, null, both(`From ${r.from.en}`, `من ${r.from.ar}`), text(dinars(r.fils), { weight: 700, lines: 1 }), { key: `job-${r.id}`, first: i === 0, on: () => page.push(job(r)) })));
+    return group(...l.map((r, i) => line2(spot(JOB[r.kind], "accent"), r.name, null, r.from, text(dinars(r.fils), { weight: 700, lines: 1 }), { key: `job-${r.id}`, first: i === 0, on: () => page.push(job(r)) })));
   };
 
   // ---- the camp ------------------------------------------------------------------------------------------

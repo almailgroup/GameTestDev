@@ -44,7 +44,7 @@ export default serviceApp((app: App, s: Services) => {
       const l = m.chats();
       if (!l.length) return empty("chat", both("No messages yet. Somebody will write to you soon", "لا رسائل بعد. سيكتبون لك قريباً"));
       // (who and when; under them what they said, and how many are unread)
-      return group(...l.map(c => line2(picture(c, 48), c.name, note(when(c.lines.at(-1)!.at, s.clock.now), { size: 15, lines: 1 }), lastOf(c), c.unread > 0 && badge(c.unread), { key: `chat-${c.id}`, on: () => page.push(chat(c.id)) })));
+      return group(...l.map(c => line2(picture(c, 44), c.name, note(when(c.lines.at(-1)!.at, s.clock.now), { size: 15, lines: 1 }), lastOf(c), c.unread > 0 && badge(c.unread), { key: `chat-${c.id}`, on: () => page.push(chat(c.id)) })));
     },
   };
 });
