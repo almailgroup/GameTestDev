@@ -154,7 +154,8 @@ class Ctx {
   owner = 0;
   /** what else stands in houses' yards (diwaniyas) */
   inYards: P2[][] = [];
-  /** the diwaniyas' doors that look at the wall of the lot they're in */
+  /** the round stair on the front of the building being drawn (relief), which its yard keeps clear of */
+  drum: { x: number; z: number; R: number } | null = null;
   /** what stands about, and where nobody parks: before those ways in, on the houses' ramps */
   readonly stood = new Stood();
   /** the houses' parking strips and ramps, as what wheels and feet stand on (world, 9 numbers a triangle) */
@@ -923,8 +924,10 @@ function relief(c: Ctx, p: Plan): void {
   let a: [number, number] | undefined = clear[0];
   if (a && is(M.drum)) {
     // a round stair, half in the wall
-    const b = clear.reduce((q, v) => (v[1] - v[0] > q[1] - q[0] ? v : q)), m = b[0] < 0.05 ? Math.max(b[0] + 1.0, b[1] - 1.1) : b[1] > w.L - 0.05 ? Math.min(b[1] - 1.0, b[0] + 1.1) : (b[0] + b[1]) / 2, R = Math.min(1.25, yard - 0.6, m - b[0] - 0.08, b[1] - m - 0.08), q = w.at(m, 0);
-    if (R > 0.45) { const foot = footing(c, q[0], q[1], R); g.cyl(q[0], foot, q[1], R, R, high + 0.9 - foot, phone ? 8 : 14, side); g.cyl(q[0], high + 0.9, q[1], R + 0.12, R + 0.12, 0.18, phone ? 8 : 14, trim); c.box(q[0], foot, q[1], R * 0.8, R * 0.8, p.f0 + 3, w.yaw); if (b === a) a = clear[1]; }
+    const b = clear.reduce((q, v) => (v[1] - v[0] > q[1] - q[0] ? v : q)), m = b[0] < 0.05 ? Math.max(b[0] + 1.0, b[1] - 1.1) : b[1] > w.L - 0.05 ? Math.min(b[1] - 1.0, b[0] + 1.1) : (b[0] + b[1]) / 2, q = w.at(m, 0), lot = p.lot ?? p.host;
+    // (room for it where it stands, which may be less than there is before the door: it stays inside the lot's wall)
+    const room = !lot ? yard : inside(q[0], q[1], lot) ? distToRing(q[0], q[1], lot) : 0, R = Math.min(1.25, yard - 0.6, room - 0.6, m - b[0] - 0.08, b[1] - m - 0.08);
+    if (R > 0.45) { c.drum = { x: q[0], z: q[1], R }; const foot = footing(c, q[0], q[1], R); g.cyl(q[0], foot, q[1], R, R, high + 0.9 - foot, phone ? 8 : 14, side); g.cyl(q[0], high + 0.9, q[1], R + 0.12, R + 0.12, 0.18, phone ? 8 : 14, trim); c.box(q[0], foot, q[1], R * 0.8, R * 0.8, p.f0 + 3, w.yaw); if (b === a) a = clear[1]; }
   }
   if (a && (is(M.slab) || is(M.tower))) {
     // a slab of another stone, past the parapet, by the way in; a flats' stair tower, wider and higher
@@ -1010,6 +1013,7 @@ function villa(c: Ctx, p: Plan): void {
   if (c.lod !== 0 && p.lot) lotWalls(c, p, villaWalls(p), false);
   if (c.lod === 2) return;
   const r = rng(p.b.seed * 2654435761 + 7);
+  c.drum = null;
   body(c, p);
   if (c.lod === 1) return;
   if (p.ann) crown(c, p, p.ann.ring, p.ann.top + p.para, false);
@@ -1026,8 +1030,10 @@ function villa(c: Ctx, p: Plan): void {
   if (p.lot) villaLot(c, p, r);
 }
 
-/** would a car stand at q, along v, clear of the house and in the lot? */
+/** would a car stand at q, along v, clear of the house (and of the round stair on it) and in the lot? */
 function carFits(c: Ctx, q: P2, v: P2, ring: P2[], lot: P2[]): boolean {
+  const o = c.drum;
+  if (o) { const x = o.x - q[0], z = o.z - q[1]; if (hyp(Math.max(0, Math.abs(x * v[0] + z * v[1]) - 2.75), Math.max(0, Math.abs(z * v[0] - x * v[1]) - 1.15)) < o.R + 0.3) return false; }
   for (const a of [-2.75, 0, 2.75]) for (const b of [-1.15, 0, 1.15]) { const x = q[0] + v[0] * a - v[1] * b, z = q[1] + v[1] * a + v[0] * b; if (!inside(x, z, lot) || inside(x, z, ring) || distToRing(x, z, lot) < 0.2 || distToRing(x, z, ring) < 0.2) return false; if (c.inYards.some(o => o !== ring && (inside(x, z, o) || distToRing(x, z, o) < 0.3))) return false; }
   return true;
 }
@@ -1056,6 +1062,8 @@ function villaLot(c: Ctx, p: Plan, r: () => number): void {
   const cw = 5.2, d0 = outerDoors(p)[0], porch = d0 ? porchOf(p, d0) : null;
   let v1 = Math.min(set - 0.4, 7);
   if (d0 && porch && porch.deep > 0) { const du = (d0.x - f.o[0]) * f.u[0] + (d0.z - f.o[1]) * f.u[1], dv = (d0.x - f.o[0]) * f.v[0] + (d0.z - f.o[1]) * f.v[1]; if (Math.abs(du - cu) < (cw + porch.wide) / 2 + 0.4) v1 = Math.min(v1, dv - porch.deep - 0.25); }
+  // (and short of a round stair)
+  if (c.drum) { const x = c.drum.x - f.o[0], z = c.drum.z - f.o[1]; if (Math.abs(x * f.u[0] + z * f.u[1] - cu) < cw / 2 + c.drum.R + 0.3) v1 = Math.min(v1, x * f.v[0] + z * f.v[1] - c.drum.R - 0.3); }
   /** a car in the yard, before the car gate */
   const inYard = (v: number): void => {
     const k = sit(r, 0.6), q = W(cu + k.along, v), yaw = Math.atan2(f.v[0], f.v[1]) + (k.back ? Math.PI : 0) + k.yaw;
@@ -1085,6 +1093,7 @@ function villaLot(c: Ctx, p: Plan, r: () => number): void {
       const u = f.len * (0.08 + r() * 0.84), q = W(u, Math.max(1.3, Math.min(set * 0.5, 4)));
       if (G?.car && Math.abs(u - cu) < 3.4 || G?.door && Math.abs(u - (G.door[0] + G.door[1]) / 2 * f.len) < 1.7) continue;
       if (!inside(q[0], q[1], lot) || inside(q[0], q[1], ring) || distToRing(q[0], q[1], ring) < 1.2) continue;
+      if (c.drum && hyp(q[0] - c.drum.x, q[1] - c.drum.z) < c.drum.R + 0.8) continue;
       if (c.env.trees !== false) {
         if (r() < 0.55) c.put("palm", q[0], c.env.ground(q[0] + c.ox, q[1] + c.oz), q[1], r() * 6, 7 + r() * 3);
         else c.put("tree", q[0], c.env.ground(q[0] + c.ox, q[1] + c.oz), q[1], r() * 6, 5 + r() * 1.5);

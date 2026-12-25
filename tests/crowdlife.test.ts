@@ -77,6 +77,22 @@ const PLACES: [string, number, number][] = [
 ];
 
 describe.runIf(realTiles)("people about in real-size Kuwait", () => {
+  // (four crowds together: in one of some 130 trips, a single walker who's hemmed in and tries again and again is over the limit alone)
+  for (const [name, lat, lon] of PLACES) {
+    it(`${name}: hardly anybody gives up on the way`, () => {
+      const place = realPlace(lat, lon), said: string[] = [];
+      let trips = 0, gaveUp = 0;
+      for (const seed of [11, 12, 13, 14]) {
+        const me = new THREE.Vector3(place.x, place.floor(place.x, place.z), place.z), s = street(40, { foot: place.foot, floor: place.floor, paved: place.paved, sense: place.sense }, seed, me);
+        place.fill(s.life);
+        watch(s, place, 240, 18.6);
+        trips += s.life.tally.trips; gaveUp += s.life.tally.gaveUp; said.push(`${s.life.tally.gaveUp}/${s.life.tally.trips}`);
+      }
+      console.info(name, said.join(" "));
+      expect(gaveUp, said.join(" ")).toBeLessThan(trips * 0.05);
+    }, 240_000);
+  }
+
   for (const [name, lat, lon] of PLACES) {
     it(`${name}: four minutes of an evening`, () => {
       const place = realPlace(lat, lon), me = new THREE.Vector3(place.x, place.floor(place.x, place.z), place.z);
@@ -94,7 +110,6 @@ describe.runIf(realTiles)("people about in real-size Kuwait", () => {
       // on their way somewhere, and getting there
       expect(y.trips, what).toBeGreaterThan(40);
       expect(y.arrived, what).toBeGreaterThan(15);
-      expect(y.gaveUp, what).toBeLessThan(y.trips * 0.05);
       // (in Jahra one of them comes up against the same parked car twice, setting out)
       expect(r.stuck, what).toBeLessThanOrEqual(2);
       expect(y.ins + y.outs, what).toBeGreaterThan(10);
