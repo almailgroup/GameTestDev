@@ -554,7 +554,7 @@ describe("the player", () => {
   const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); } }; };
   const parts = (p: BodyParams) => p.look.wear!.figure.parts;
 
-  it("is the man described, in a white dishdasha with his ghutra and agal, a watch and a pen on him", () => {
+  it("is the man described, in a white dishdasha with his ghutra and agal and a watch on him", () => {
     kitHas(n => kit.has(n) && !NEWER.test(n));
     const p = playerBody("dishdasha", PLAYER_SEED, true), w = p.look.wear!;
     expect([p.sex, w.group, w.about!.years, w.dress, w.about!.beard, w.about!.eye]).toEqual(["male", "gulf", 31, "dishdasha", "trimmed", "brown"]);
@@ -565,9 +565,11 @@ describe("the player", () => {
     expect(w.paint.slots.top!.colour).toMatch(/^#e[b-f]e[a-f]e[6-f]$/);
     // Epic's own shape, whatever anyone else has: climbing and cars were tuned on it
     expect([p.height, p.weight, p.belly, p.frame, p.aged, p.shoulders, p.legs]).toEqual([180, 0, 0, 0, 0, 0, 0]);
-    // once the kit has them: a watch, a pen in his pocket; the cloth pushed back if he asks for it
+    // once the kit has them: a watch; the cloth pushed back if he asks for it, and then the pen in his pocket is seen
     kitHas(n => kit.has(n) || /^(ghutra_back|watch_m|pen_m)$/.test(n));
-    expect(parts(playerBody("dishdasha", PLAYER_SEED, true))).toEqual(expect.arrayContaining(["ghutra", "agal", "watch_m", "pen_m"]));
+    expect(parts(playerBody("dishdasha", PLAYER_SEED, true))).toEqual(expect.arrayContaining(["ghutra", "agal", "watch_m"]));
+    expect(parts(playerBody("dishdasha", PLAYER_SEED, true))).not.toContain("pen_m"); // (one side of it lies on the pocket)
+    expect(parts(playerBody("dishdasha", PLAYER_SEED, true, { drape: "back" }))).toEqual(expect.arrayContaining(["ghutra_back", "agal", "watch_m", "pen_m"]));
     expect(playerBody("dishdasha", PLAYER_SEED, true).look.wear!.paint.slots.gear!.colour).toMatch(/^#1[b-d]1[b-d]1[d-f]$/);
     expect(parts(playerBody("dishdasha", PLAYER_SEED, true))).not.toContain("ghutra_back");
     expect(parts(playerBody("dishdasha", PLAYER_SEED, true, { drape: "back" }))).toContain("ghutra_back");

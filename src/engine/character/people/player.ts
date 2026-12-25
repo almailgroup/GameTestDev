@@ -7,7 +7,7 @@ import { personFor, personWith, type BeardKind, type DressName, type Fixed } fro
 /**
  * What the player's own body is: a person of Kuwait in any of the kit's dresses (look.ts), or Epic's
  * orange mannequin. A Kuwaiti man of about thirty in a white dishdasha, ghutra and agal, described by
- * hand as the people with names are (HERO), with a steel watch and a pen in his pocket; the wardrobe in the menu (the `you.` options) changes what he wears, `?player=suit` (or any other
+ * hand as the people with names are (HERO), with a steel watch (and a pen in his pocket, seen when his ghutra is thrown back); the wardrobe in the menu (the `you.` options) changes what he wears, `?player=suit` (or any other
  * dress's name, or `mannequin`) tries another, and `player.apply(playerBody(...))` changes it while playing.
  * Another seed is somebody else altogether.
  */

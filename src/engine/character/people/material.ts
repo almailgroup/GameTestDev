@@ -782,7 +782,11 @@ ${near ? `  // (a lens: darker at the top, where its second colour is, by where 
 if (vKind.x > 0.5 && vKind.x < 1.5) {
   skinny = 1.0;
   // (where blood shows through: cheeks, a nose, ears, knuckles, fingertips; the picture's fourth number says how much)
-  diffuseColor.rgb = pic.rgb * mix(vTintA.rgb, uBlood.rgb, pic.a * uBlood.a * step(1.5, vWeave.y));
+  // (hands and feet are drier than a face and more evenly coloured: with a face's share of both they looked wet and blotched)
+  float dry = step(-90.0, vRest.z) * step(1.5, vWeave.y);
+  pic.rgb = mix(pic.rgb, vec3(dot(pic.rgb, vec3(0.3, 0.6, 0.1))), 0.5 * dry);
+  rough = mix(rough, 1.0, 0.35 * dry);
+  diffuseColor.rgb = pic.rgb * mix(vTintA.rgb, uBlood.rgb, pic.a * uBlood.a * (1.0 - 0.5 * dry) * step(1.5, vWeave.y));
 ${near ? "  skinThin = vTintB.w;" : ""}
 ${near ? /* glsl */ `  // skin: its pores and fine lines, a little lighter and darker in blotches, shinier here and there
   vec2 m = clothAt * 0.0009, dx = dFdx(m), dy = dFdy(m);
