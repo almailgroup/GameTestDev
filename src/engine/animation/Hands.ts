@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Character } from "../character/Character";
+import { ANGLES, type HandAngles, jointTurn } from "./HandShape";
 
 /**
  * Fingers, one hand at a time, each joint by its own angle from the hand laid flat: a hand at rest (every finger
@@ -11,26 +12,25 @@ import type { Character } from "../character/Character";
 /** What a hand has in it: nothing, a bag's handle, a phone to read, a cup, a string of beads, a strap at the shoulder. */
 export type Grip = "rest" | "fist" | "handle" | "phone" | "cup" | "beads" | "strap";
 
-/**
- * Knuckle, middle and tip joint of the index, middle, ring and little finger, and the thumb's three; radians more
- * closed than where the skin was fitted, which has the middle joints bent by some 0.6 already (so less than nothing
- * is a straighter finger).
- */
-const SHAPES: Record<Grip, readonly number[]> = {
-  rest: [0.3, 0.42, 0.14, 0.36, 0.48, 0.16, 0.41, 0.51, 0.17, 0.44, 0.48, 0.17, 0.12, 0.16, 0.2],
-  fist: [1.15, 1.6, 0.95, 1.22, 1.65, 1.0, 1.27, 1.65, 1.0, 1.25, 1.6, 0.95, 0.42, 0.55, 0.7],
+/** A hand by its angles (HandShape.ts), said in degrees: knuckle, middle and tip of the four fingers, the thumb's three, how the fingers are spread, and the thumb's swing out of the palm and roll. */
+const hand = (index: number[], middle: number[], ring: number[], pinky: number[], thumb: number[], spread: number[], out: number, roll: number): HandAngles =>
+  Float32Array.from([...index, ...middle, ...ring, ...pinky, ...thumb, ...spread, out, roll], d => (d * Math.PI) / 180);
+
+export const SHAPES: Record<Grip, HandAngles> = {
+  rest: hand([12, 24, 9], [18, 30, 12], [24, 33, 14], [29, 33, 14], [-12, 17, 14], [-3, 0, 2, 5], -2, 12),
+  fist: hand([80, 96, 58], [84, 100, 60], [87, 100, 60], [88, 96, 58], [28, 40, 46], [0, 0, 2, 5], 34, 30),
   // (hooked over the fingers, not squeezed; the thumb resting on the first)
-  handle: [0.8, 1.45, 0.85, 0.88, 1.5, 0.88, 0.95, 1.5, 0.88, 0.98, 1.45, 0.85, 0.34, 0.45, 0.6],
+  handle: hand([48, 88, 42], [54, 92, 44], [58, 92, 44], [60, 88, 42], [20, 34, 40], [0, 0, 1, 3], 26, 24),
   // (upright across the hand: the fingers come round its far edge, the thumb's over the screen)
-  phone: [0.34, 0.62, 0.5, 0.42, 0.66, 0.5, 0.5, 0.66, 0.5, 0.6, 0.55, 0.45, 0.12, 0.2, 0.3],
-  cup: [0.5, 0.28, 0.42, 0.56, 0.32, 0.44, 0.62, 0.36, 0.46, 0.7, 0.38, 0.46, 0.28, 0.2, 0.25],
-  beads: [0.45, 0.5, 0.5, 0.58, 0.6, 0.55, 0.8, 0.7, 0.6, 0.9, 0.7, 0.6, 0.22, 0.25, 0.3],
-  strap: [0.75, 0.7, 0.6, 0.8, 0.75, 0.65, 0.86, 0.75, 0.65, 0.9, 0.7, 0.6, 0.28, 0.4, 0.45],
+  phone: hand([20, 36, 26], [24, 38, 28], [30, 38, 28], [36, 34, 26], [2, 14, 18], [4, 1, -2, -6], 14, 10),
+  cup: hand([30, 38, 26], [33, 40, 28], [36, 42, 28], [40, 42, 28], [4, 14, 16], [3, 1, -1, -3], 40, 20),
+  beads: hand([26, 40, 24], [33, 46, 28], [48, 58, 32], [54, 58, 32], [14, 20, 22], [2, 0, 0, 0], 22, 20),
+  strap: hand([44, 52, 34], [48, 56, 36], [52, 56, 36], [54, 52, 34], [16, 26, 28], [1, 0, 0, 1], 24, 20),
 };
 /** a little more or less of the rest's curl in each finger, for one person's hand */
 const OWN = 0.1;
-/** what's counted as straight when a hand at rest is more or less closed */
-const BENT = 0.05;
+/** the left hand's a little more open than the right, and its first finger straighter: nobody's two hang alike */
+const LEFT = [0.8, 0.94, 0.9, 1.04, 1.1];
 const FINGERS = ["index", "middle", "ring", "pinky", "thumb"] as const;
 const M = new THREE.Matrix4(), I = new THREE.Matrix4(), P = new THREE.Vector3(), S = new THREE.Vector3();
 
@@ -92,16 +92,25 @@ export class Hands {
   /** Have the left (0) or the right (1) hand so, `k` of the way there from how it is. `busy`: a little working of the fingers (−1 … 1); `much` × how closed that is. */
   pose(side: 0 | 1, grip: Grip, k: number, busy = 0, much = 1): void {
     if (k < 0.004 || !this.know()) return;
-    const joints = this.joints[side]!, flat = this.flat[side]!, shape = SHAPES[grip], rest = grip === "rest";
+    const shape = SHAPES[grip], rest = grip === "rest", a = NOW;
+    a.set(shape);
+    for (let i = 0; i < 15; i++) {
+      const f = i < 12 ? (i / 3) | 0 : 4;
+      a[i] = shape[i]! * (rest ? this.loose * this.own[side * 5 + f]! * (side ? 1 : LEFT[f]!) : much) + busy * (f === 0 ? 0.16 : f === 4 ? 0.12 : 0.05);
+    }
+    this.set(side, a, k);
+  }
+
+  /** The hand by its angles, `k` of the way there from how it is. */
+  set(side: 0 | 1, a: ArrayLike<number>, k = 1): void {
+    if (k < 0.004 || !this.know()) return;
+    const joints = this.joints[side]!, flat = this.flat[side]!;
     for (let i = 0; i < 15; i++) {
       const b = joints[i];
       if (!b) continue;
-      const f = i < 12 ? (i / 3) | 0 : 4, x = ((rest ? (shape[i]! + BENT) * this.loose * this.own[side * 5 + f]! - BENT : shape[i]! * much) + busy * (f === 0 ? 0.16 : f === 4 ? 0.12 : 0.05)) / 2;
-      // flat × a turn about its own x, and that far toward it
-      const s = Math.sin(x), c = Math.cos(x), q = flat[i]!, a = q.x * c + q.w * s, d = q.y * c + q.z * s, e = q.z * c - q.y * s, w = q.w * c - q.x * s, o = b.quaternion;
-      if (k >= 0.999) { o.set(a, d, e, w); continue; }
-      const m = (o.x * a + o.y * d + o.z * e + o.w * w < 0 ? -k : k), l = 1 - k, nx = o.x * l + a * m, ny = o.y * l + d * m, nz = o.z * l + e * m, nw = o.w * l + w * m, n = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz + nw * nw);
-      o.set(nx * n, ny * n, nz * n, nw * n);
+      jointTurn(Q, flat[i]!, i, a, side === 0);
+      if (k >= 0.999) b.quaternion.copy(Q); else b.quaternion.slerp(Q, k);
     }
   }
 }
+const Q = new THREE.Quaternion(), NOW: HandAngles = new Float32Array(ANGLES);

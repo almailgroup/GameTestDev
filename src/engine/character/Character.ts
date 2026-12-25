@@ -268,6 +268,12 @@ export class Character {
     this.showLevel(me.want);
   }
 
+  /** what they're drawn with now */
+  get drawnAs(): THREE.SkinnedMesh | undefined { return this.meshes[0]; }
+
+  /** Drawn as fine as they ever are here (or not one of the kit's people): near enough for how a finger lies to be seen. */
+  get nearLevel(): boolean { return !this.person || this.person.level <= Math.max(this.finest ?? 0, this.assets.people?.finest ?? 0); }
+
   /** Have this level of detail now, whatever the distance (0 the finest: a photograph, a line-up). */
   showDetail(level: number): void {
     const me = this.person;
