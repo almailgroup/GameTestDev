@@ -82,6 +82,8 @@ export interface CabinParts {
 
 /** the seated driver's leg from the hip's joint to the ankle, the knee bent as it is driving, m */
 const SEATED_LEG = 0.79;
+/** how far round from the forearm's own way a hand turns into a door's pull, rad */
+const INTO = 0.37;
 /** how far a hand reaches from the shoulder to what it holds, the elbow a little bent, m */
 const REACH = 0.6;
 
@@ -587,7 +589,7 @@ export class DriverBody {
       const shift = (rig.lever && drive?.shift) || 0, away = i === 1 && drive ? Math.min(1, (drive.horn ?? 0) + shift) : 0;
       const wOut = i === 0 ? hs.lOut : hs.rOut, wIn = i === 0 ? hs.lIn : 0, wWheel = (i === 0 ? hs.lWheel : hs.rWheel) * (1 - away);
       if (pivot && parts.handleOut && wOut > 0.001) take("pull", this.handle(parts.handleOut, pivot, rm, wOut, false));
-      if (pivot && parts.gripIn && wIn > 0.001) take("pull", this.handle(parts.gripIn, pivot, rm, wIn, true));
+      if (pivot && parts.gripIn && wIn > 0.001) take("pull", this.handle(parts.gripIn, pivot, rm, wIn, true, this.had[0] ? W.copy(this.elbows[0]).applyMatrix4(rm) : arm.a.getWorldPosition(W)));
       const rest = cabin.style === "straddle" ? 0 : at[i].rest;
       const bar = cabin.style === "straddle";
       if (wWheel * (1 - rest) > 0.001) { if (bar) take("bar", this.bar(rig, this.grip[i]!, rm, wWheel)); else targets.push(this.rim(dt, i, rig, at[i], rm, wWheel * (1 - rest), hand, arm)); }
@@ -776,14 +778,19 @@ export class DriverBody {
   }
 
   /** a door handle (given in the door pivot's frame) as a hand target: where, and how the hand holds it */
-  private handle(local: THREE.Vector3, pivot: THREE.Object3D, rm: THREE.Matrix4, w: number, inside: boolean) {
+  private handle(local: THREE.Vector3, pivot: THREE.Object3D, rm: THREE.Matrix4, w: number, inside: boolean, elbow?: THREE.Vector3) {
     const at = local.clone().applyMatrix4(pivot.matrixWorld);
     // the door's outward face, turned with it
     const n = new THREE.Vector3(1, 0, 0).transformDirection(pivot.matrixWorld);
     const up = new THREE.Vector3(0, 1, 0).transformDirection(rm);
     // fingers into the door's pull (from outside, toward the door; from inside, toward it as well), palm up
     const fingers = n.clone().multiplyScalar(inside ? 1 : -1).addScaledVector(up, -0.25).normalize();
-    const palm = up.clone().multiplyScalar(inside ? -0.2 : 1).addScaledVector(n, inside ? -1 : 0.25).normalize();
+    if (elbow) {
+      // (as straight into it as the wrist allows: the door pulled nearly shut is beside them, and the arm comes at it from behind)
+      const way = V.copy(at).sub(elbow).normalize(), off = way.angleTo(fingers);
+      if (off > INTO) fingers.multiplyScalar(Math.sin(INTO)).addScaledVector(way, Math.sin(off - INTO)).normalize();
+    }
+    const palm = up.clone().multiplyScalar(inside ? -0.2 : 1).addScaledVector(inside ? fingers : n, inside ? -0.3 : 0.25).normalize();
     return { w, at, fingers, palm };
   }
 

@@ -118,3 +118,29 @@ describe("a hand on the gear lever", () => {
     expect(me.bone("middle_01_r")!.getWorldPosition(p).y).toBeGreaterThan(knob.y - 0.02);
   });
 });
+
+/** how far a wrist is bent (up or down) and sideways, degrees */
+const wristOf = (side: "l" | "r"): { bend: number; side: number } => {
+  const h = me.bone(`hand_${side}`)!, f = me.bone(`lowerarm_${side}`)!, d = h.getWorldPosition(new THREE.Vector3()).sub(f.getWorldPosition(new THREE.Vector3())).normalize().applyQuaternion(h.getWorldQuaternion(new THREE.Quaternion()).invert());
+  return { bend: Math.abs(Math.atan2(d.x, d.y)) * 180 / Math.PI, side: Math.abs(Math.atan2(d.z, d.y)) * 180 / Math.PI };
+};
+
+describe("a hand on the door's pull", () => {
+  it.each(MODELS.filter(m => m.format === "model").map(m => m.id))("%s: the door pulled to from the seat, the wrist no further round than one goes", id => {
+    const kind = vehicleKind(id), rig = buildRig(kind, 0), parts = cabinOf(rig, kind.category);
+    if (!rig.door || !parts.gripIn) return;
+    const body = new DriverBody(me); body.calibrate();
+    const script = seatedScript(parts.cabin, personOf(me)), s = newSample(), steer = new SteeringHands(() => 0.5), most = { bend: 0, side: 0 };
+    for (let n = 0; n <= 40; n++) {
+      rig.door.open(0.5 * (1 - n / 40)); rig.root.updateMatrixWorld(true);
+      script.sample(1, s); s.hands.lIn = 1; s.hands.lWheel = 0;
+      body.pose(1 / 60, rig, parts, s, { wheel: 0, hands: steer, throttle: 0, brake: 1, look: 0, nod: 0 });
+      me.root.updateMatrixWorld(true);
+      const w = wristOf("l");
+      if (n > 2) { most.bend = Math.max(most.bend, w.bend); most.side = Math.max(most.side, w.side); }
+      if (process.env.SAY && n % 10 === 0) console.log(id, "pull", n, w.bend.toFixed(0), w.side.toFixed(0));
+    }
+    expect(most.bend).toBeLessThan(45);
+    expect(most.side).toBeLessThan(36);
+  });
+});

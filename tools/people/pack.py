@@ -388,6 +388,10 @@ def covers(w, made, say):
                 if g in long:
                     # shins stay: the hem swings up off them
                     hit &= ~((q[:, 1] < 0.30) & (P.leg[one] > 0.5) if inner.startswith("skin") else (q[:, 1] < 0.30))
+                if g in long and g != "dishdasha" and inner.startswith("skin"):
+                    # (a wide sleeve's looked into: the forearm stays, as far up as is seen)
+                    fore = P.W[one][:, [i for i, k in enumerate(w.figs[s].skel.names) if k.startswith(("lowerarm", "hand"))]].sum(1)
+                    hem = (fore > 0.5) & (cKDTree(rim(made[g].part)).query(q)[0] < 0.17)
                 if inner.startswith("skin") and g.startswith(("tshirt", "polo", "shirt", "sweater", "tunic", "blouse", "coverall")):
                     # (an armpit's cloth is pinched between arm and chest, so rays miss it: always under a sleeve)
                     names = w.figs[s].skel.names
