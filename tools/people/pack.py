@@ -3,6 +3,8 @@
   people.bin       every mesh (desktop): positions, shading, weights and moves as small integers,
                    compressed with meshoptimizer; three index lists a piece (near, middle, far)
   people-lite.bin  the same without the near lists and the points only they use (phones)
+  people-own.bin   for the player on a phone, who is always seen close: what he comes in, whole
+  people-own-more.bin  the rest of what the menu's wardrobe has for him (fetched when he picks it)
   colour, normal, mask .webp, and the same at half size for phones: clothes, hair and shoes (dyed in the game, so
                    their colour is one number, light or dark)
   skin, skin-normal .webp  faces, hands and the rest of the skin, the masks for hair on it, and eyes; the bumps at half
@@ -28,12 +30,13 @@ import faces
 import figure
 import outfits
 import parts
+import squeeze
 import tailor
 import wardrobe
 
 ATLAS = (4096, 2048)
 SKIN = (2048, 2960)
-VERSION = 1
+VERSION = 2
 
 
 def lit_by_itself(name, shade):
@@ -45,6 +48,20 @@ def lit_by_itself(name, shade):
     return shade
 
 
+# (what a file holds already, and where: each file starts with none)
+SAID = {}
+
+
+def put(out, b):
+    """append bytes, unless the same are in there already; returns [offset, bytes]"""
+    if b not in SAID:
+        SAID[b] = len(out)
+        out += b
+        while len(out) % 4:
+            out.append(0)
+    return [SAID[b], len(b)]
+
+
 def stream(out, a, stride):
     """append an array of points' data, compressed; returns [offset, bytes]"""
     a = np.ascontiguousarray(a)
@@ -52,34 +69,12 @@ def stream(out, a, stride):
     if raw.shape[1] < stride:
         raw = np.concatenate([raw, np.zeros((len(raw), stride - raw.shape[1]), np.uint8)], 1)
     b = mo.encode_vertex_buffer(np.ascontiguousarray(raw), len(raw), stride)
-    b = bytes(b)
-    at = len(out)
-    out += b
-    while len(out) % 4:
-        out.append(0)
-    return [at, len(b)]
+    return put(out, bytes(b))
 
 
 def indices(out, tris, n):
     t = np.ascontiguousarray(tris.astype(np.uint32)).ravel()
-    b = bytes(mo.encode_index_buffer(t, len(t), n))
-    at = len(out)
-    out += b
-    while len(out) % 4:
-        out.append(0)
-    return [at, len(b), int(len(t))]
-
-
-def order(P):
-    """points and triangles in the order the graphics card likes, far level's points first"""
-    n = len(P.p)
-    level = np.full(n, 9)
-    for k in range(len(P.lods) - 1, -1, -1):
-        level[np.unique(P.lods[k])] = np.minimum(level[np.unique(P.lods[k])], len(P.lods) - 1 - k)
-    o = np.argsort(level, kind="stable")
-    m = np.empty(n, int)
-    m[o] = np.arange(n)
-    return o, [m[l] for l in P.lods]
+    return [*put(out, bytes(mo.encode_index_buffer(t, len(t), n))), int(len(t))]
 
 
 def take(P, o, lods):
@@ -99,9 +94,9 @@ def take(P, o, lods):
     P.lods = lods
 
 
-def moves8(d):
-    """small moves as bytes, with the metres one step stands for"""
-    s = max(1e-6, float(np.abs(d).max())) / 127
+def moves8(d, least=1e-4):
+    """small moves as bytes, with the metres one step stands for (never finer than can be seen)"""
+    s = max(least, float(np.abs(d).max()) / 127)
     return np.round(d / s).astype(np.int8), s
 
 
@@ -193,15 +188,30 @@ def on_skin(name):
     return name.startswith(("skin_", "eyes_"))
 
 
-def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
+# what the player comes in (src/engine/character/people/player.ts), and what else the wardrobe has: tests/people.test.ts
+# holds these to it
+OWN = ("skin_m", "eyes_m", "agal", "beard_short", "dishdasha", "ghutra", "pen_m", "sandals_m", "watch_m")
+OWN_MORE = ("beard_full", "beard_goatee", "beard_tache", "chinos_m", "gahfiya", "ghutra_back", "ghutra_over", "ghutra_peak", "glasses_m4",
+            "hair_fade", "hair_sides", "jeans_m", "polo_m", "shades_m", "shirt_m", "shirt_m_short", "shoes_m", "shorts_m", "sneakers_m",
+            "suit_m", "sweater_m", "tshirt_m")
+
+
+def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, more=()):
+    """a file's pieces, as (what's said of them, their bytes); `more`: those that go in a second file, tied to the first's skin"""
     out = bytearray()
+    SAID.clear()
     head = []
+    files = [(head, out)]
     skins = {}
     near = {s: None for s in "mf"}
     kept = os.path.join(shades, "shade.pkl")
     store = pickle.load(open(kept, "rb")) if os.path.exists(kept) else {}
     solid = {s: parts.tree(made[f"skin_{s}"].part.pose, made[f"skin_{s}"].part.lods[1]) for s in "mf"}
-    for name in names:
+    for name in (*names, *more):
+        if more and name == more[0]:
+            head, out = [], bytearray()
+            files.append((head, out))
+            SAID.clear()
         P = copy.copy(made[name].part)
         if name.startswith("skin_"):
             near[P.sex] = copy.copy(P)
@@ -238,14 +248,15 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
         P.lods = [remap[l] for l in P.lods]
         lods = P.lods
         take(P, used, lods)
-        o, lods = order(P)
+        # (a robe's back before the front that hides it: tailor.py)
+        o, lods = squeeze.ordered(P.lods, len(P.p), (lambda t: P.pose[t][:, :, 2].mean(1) < 0.026) if own_picture(made[name]) else None)
         take(P, o, lods)
         if name.startswith("skin_"):
             back = np.full(len(remap), -1)
             m2 = np.empty(len(o), int)
             m2[o] = np.arange(len(o))
             back[used] = m2
-            skins[P.sex] = back
+            skins[P.sex] = back, P.lods[0]
         n = len(P.p)
         own = own_picture(made[name])
         strands = is_hair(made[name])
@@ -255,11 +266,11 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
             for r, t in enumerate((f"face_{P.sex}0", *(f"{n}_{P.sex}" for n in wardrobe.REGIONS[1:]))):
                 at = skin.rect(t)
                 uv[P.region == r] = P.uv[P.region == r] * at[2:] + at[:2]
-        lo, hi = P.p.min(0), P.p.max(0)
-        q = np.round((P.p - lo) / np.maximum(1e-9, hi - lo) * 65535).astype(np.uint16)
-        ix, wt = parts.top4(P.W)
-        nn = np.round(P.n * 127).astype(np.int8)
-        rec = dict(name=name, sex=P.sex, n=n, lo=[round(float(x), 6) for x in lo], size=[round(float(x), 6) for x in hi - lo])
+        lo, step, q = squeeze.places(P.p, on_skin(name) or strands or np.ptp(P.p, axis=0).max() < 0.4)
+        ix, wt = squeeze.bones(*parts.top4(P.W))
+        # (its places in a picture are counted in quarters of a texel: of the half-size pictures' in a phone's files)
+        grid = [squeeze.HAIR] * 2 if strands else [int(x) * squeeze.QUARTER // (2 if half else 1) for x in (own["size"] if own else SKIN if on_skin(name) else ATLAS)]
+        rec = dict(name=name, sex=P.sex, n=n, lo=[round(float(x), 6) for x in lo], step=step, grid=grid)
         if name in outfits.MADE_FROM:
             rec["by"], rec["licence"] = outfits.MADE_FROM[name], outfits.LICENCE[name]
         if own or on_skin(name):
@@ -267,8 +278,8 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
         if strands:
             rec["own"] = 3
         rec["pos"] = stream(out, q, 8)
-        rec["nrm"] = stream(out, np.concatenate([nn, P.slot[:, None].astype(np.int8)], 1), 4)
-        rec["uv"] = stream(out, np.round(np.clip(uv, 0, 1) * 65535).astype(np.uint16), 4)
+        rec["nrm"] = stream(out, squeeze.normals(P.n, P.slot), 4)
+        rec["uv"] = stream(out, np.minimum(65535, np.round(np.clip(uv, 0, 1) * grid)).astype(np.uint16), 4)
         rec["bone"] = stream(out, ix, 4)
         rec["wgt"] = stream(out, wt, 4)
         if name in WOVEN or P.slot.max() >= parts.TOP:
@@ -288,38 +299,38 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
             rec["flag"] = stream(out, np.repeat(P.flags[:, None].astype(np.uint8), 4, 1), 4)
         if not strands:
             own_tree = solid[P.sex] if name.startswith("skin_") else parts.tree(P.pose, P.lods[0])
-            rec["shade"] = stream(out, lit_by_itself(name, parts.shading(P, own_tree, solid[P.sex], store, name.startswith("ghutra"))), 4)
+            # (in 63rds)
+            rec["shade"] = stream(out, np.round(lit_by_itself(name, parts.shading(P, own_tree, solid[P.sex], store, name.startswith("ghutra"))) / 255 * 63).astype(np.uint8), 4)
         if P.moves:
             rec["moves"] = {}
             for k in figure.SHAPES:
                 # (a shape that leaves it where it is: nothing)
                 if np.abs(P.moves[k]).max() < 2e-4:
                     continue
-                b, s = moves8(P.moves[k])
+                b, s = moves8(P.moves[k], 1e-4 if levels[0] == 0 else 2e-4)
                 rec["moves"][k] = [round(s, 9), *stream(out, b, 4)]
         if getattr(P, "faces12", None):
             rec["faces"] = []
             # only the points that move
             for d in P.faces12:
-                b, s = moves8(d)
+                b, s = moves8(d, 1e-4 if levels[0] == 0 else 2e-4)
                 rec["faces"].append([round(s, 9), *stream(out, b, 4)])
         if getattr(P, "paint", None) is not None:
             rec["paint"] = stream(out, np.round(np.clip(P.paint, 0, 1) * 255).astype(np.uint8), 4)
         if getattr(P, "mime", None) is not None and levels[0] == 0:
             rec["mime"] = stream(out, np.round(P.mime * 127).astype(np.int8), 4)
         if P.bind is not None:
-            ids = skins[P.sex][P.bind[0]]
+            back, tris = skins[P.sex]
+            ids = back[P.bind[0]]
             assert (ids >= 0).all(), name
-            w3 = np.round(P.bind[1] * 255).astype(np.uint8)
-            rec["bind"] = stream(out, np.concatenate([ids.astype(np.uint16), np.zeros((n, 1), np.uint16)], 1), 8)
-            rec["bindw"] = stream(out, w3, 4)
+            rec["bind"] = stream(out, squeeze.ties(ids, P.bind[1], tris), 4)
         if getattr(P, "covered", None) is not None:
             rec["cover"] = stream(out, P.covered.astype(np.uint32)[:, None], 4)
         rec["lods"] = [indices(out, l, n) for l in P.lods]
         head.append(rec)
         say("   ", name, n, "points,", [int(l[2] / 3) for l in rec["lods"]], "triangles")
     pickle.dump(store, open(kept, "wb"))
-    return head, out
+    return files
 
 
 def rim(P):
@@ -365,8 +376,7 @@ def covers(w, made, say):
                     continue
                 # (from a little inside: tight clothes dip under the skin here and there)
                 deep = (0.035 if g in long else 0.018) if inner.startswith("skin") else 0.075 if inner == "blouse_f" else 0.028
-                # (a ghutra's thrown end hangs open off the back and is looked in under: only what it lies on is hidden)
-                reach = deep + (0.30 if g in long else 0.022 if g in ("ghutra_back", "ghutra_peak", "ghutra_over") and inner == "dishdasha" else 0.07)
+                reach = deep + (0.30 if g in long else 0.07)
                 hit = np.array([t.ray_cast((x - k * deep).tolist(), k.tolist(), reach)[3] is not None for x, k in zip(q, d)])
                 if not inner.startswith("skin"):
                     # (or straight out from the body's middle: a tail turned under looks the wrong way)
@@ -451,7 +461,7 @@ def write(w, made, folder, say):
         S.put(n, c, b, red)
     bumps = lambda a: np.concatenate([np.clip(a, 0, 1), np.ones(a.shape[:2] + (1,), np.float32)], -1)
     # (what is one number is kept as a grey picture)
-    pics = {"colour": (A.colour[..., 0], 90, 84), "normal": (bumps(A.normal), 94, 88), "mask": (A.mask, 88, 82), "skin": (np.concatenate([S.colour, S.mask[..., None]], -1), 90, 86)}
+    pics = {"colour": (A.colour[..., 0], 90, 84), "normal": (bumps(A.normal), 94, 85), "mask": (A.mask, 88, 82), "skin": (np.concatenate([S.colour, S.mask[..., None]], -1), 90, 86)}
     half = lambda a: a.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2, -1).mean((1, 3)).squeeze()
     pics["skin-normal"] = (half(bumps(S.normal)), 92, 88)
     for k, (a, fine, small) in pics.items():
@@ -464,7 +474,7 @@ def write(w, made, folder, say):
     robe = own_picture(made["dishdasha"])
     planes = np.clip(robe["planes"], 0, 1)
     half = planes.reshape(3, planes.shape[1] // 2, 2, planes.shape[2] // 2, 2).mean((2, 4))
-    for f, a, q_ in (("robe", planes, 90), ("robe-half", half, 90)):
+    for f, a, q_ in (("robe", planes, 90), ("robe-half", half, 86)):
         Image.fromarray((np.concatenate(list(a)) * 255 + 0.5).astype(np.uint8)).convert("RGB").save(os.path.join(folder, f"{f}.webp"), quality=q_, method=6)
     # the meshes: the skins first (others are tied to them)
     names = sorted(made, key=lambda n: (not n.startswith("skin_"), n))
@@ -477,12 +487,17 @@ def write(w, made, folder, say):
         tiles={n: [round(float(x), 6) for x in S.rect(n)] for n in S.tiles if n.startswith(("face_", "masks_", "second_", "eyes"))}, skin=list(SKIN),
         ways=[f[0] for f in faces.FACES], shapes=list(figure.SHAPES), neutral=bake.NEUTRAL, covers=bits,
         robe=dict(size=list(robe["size"]), bright=tailor.BRIGHT))
-    for file, levels in (("people.bin", (0, 3)), ("people-lite.bin", (1, 3))):
-        head, body = mesh_file(made, names, A, S, common["bones"], levels, w.cache, say)
-        h = json.dumps(dict(common, parts=head), separators=(",", ":")).encode()
+    def file(name, about, head, body):
+        h = json.dumps(dict(about, parts=head), separators=(",", ":")).encode()
         while (len(h) + 12) % 4:
             h += b" "
-        with open(os.path.join(folder, file), "wb") as o:
+        with open(os.path.join(folder, name), "wb") as o:
             o.write(b"N9PP" + struct.pack("<II", VERSION, len(h)) + h + bytes(body))
+
+    for name, levels in (("people.bin", (0, 3)), ("people-lite.bin", (1, 3))):
+        file(name, common, *mesh_file(made, names, A, S, common["bones"], levels, w.cache, say, levels[0] > 0)[0])
+    own, more = mesh_file(made, OWN, A, S, common["bones"], (0, 3), w.cache, say, True, OWN_MORE)
+    file("people-own.bin", common, *own)
+    file("people-own-more.bin", dict(version=VERSION), *more)
     for n in sorted(os.listdir(folder)):
         say(f"  {n}: {os.path.getsize(os.path.join(folder, n)) / 1e6:.2f} MB")

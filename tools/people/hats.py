@@ -64,9 +64,10 @@ class Sheets:
         return V, [[int(ids[i]) for i in q] for q in self.F]
 
 
-def build(w, name, fig, slot, size, levels, ao, weigh=None):
+def build(w, name, fig, slot, size, levels, ao, weigh=None, least=None):
     """a hat from its three levels of detail (Sheets, the finest first), all on one picture; the picture's light and
-    shade are the finest's. weigh(points) -> what each goes with (left out: the head alone)"""
+    shade are the finest's. weigh(points) -> what each goes with (left out: the head alone). least(uv) -> the least of
+    the sky a point is said to see"""
     from wardrobe import Made
     V, F, U, of = [], [], [], []
     for k, S in enumerate(levels):
@@ -87,6 +88,8 @@ def build(w, name, fig, slot, size, levels, ao, weigh=None):
     P.bound = True
     w.say("   ", name, [len(l) for l in P.lods], "triangles")
     sky = parts.occlusion(P.pose, n, [parts.tree(P.pose, P.lods[0])], reach=0.06, rays=16)
+    if least is not None:
+        sky = np.maximum(sky, least(P.uv))
     sh, at, on = bake.raster(P.uv, P.lods[0], size, sky[:, None], P.pose)
     c = bake.srgb(np.clip(bake.NEUTRAL * np.clip(ao[0] + ao[1] * sh[..., 0], 0, 1), 0, 1))[..., None] * np.ones(3)
     return Made(P, name, size, bake.fill(c, on))
@@ -347,7 +350,10 @@ def cap(w, name="cap_m", sex="m"):
         return S
     size = (224, 224)
     # (1,246 triangles near, 260 in the middle distance, 72 far off)
-    made = build(w, name, fig, parts.HEAD, size, [level(40, 10, True, 5), level(20, 5, False, 2), level(10, 3, False, 1)], ao=(0.5, 0.5))
+    made = build(w, name, fig, parts.HEAD, size, [level(40, 10, True, 5), level(20, 5, False, 2), level(10, 3, False, 1)], ao=(0.5, 0.5),
+                 # (where the peak is sewn on, the crown's few points stand in its corner: their shade spread up the
+                 # front as two dark blocks)
+                 least=lambda uv: np.where(uv[:, 1] < CAP["band"][3] + 0.01, 0.84, 0.0))
     u, v = np.meshgrid((np.arange(size[0]) + 0.5) / size[0], (np.arange(size[1]) + 0.5) / size[1])
     line = lambda x, at, wide: np.exp(-(((x - at) / wide) ** 2))
     ht, dark = np.zeros(u.shape), np.zeros(u.shape)

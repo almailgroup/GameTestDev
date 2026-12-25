@@ -4,7 +4,7 @@ import "./world/env/fog3d";
 import "./styles.css";
 import { Arrival } from "./intro/arrival";
 import { opening } from "./intro/opening";
-import { loadCharacters } from "./engine/character/assets";
+import { hisClothes, loadCharacters } from "./engine/character/assets";
 import type { Threat } from "./engine/animation/Awareness";
 import type { GroundProbe } from "./engine/animation/FootIK";
 import { Character } from "./engine/character/Character";
@@ -329,7 +329,7 @@ async function start(): Promise<void> {
   const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin, playerStyle());
   const player = new Player(assets, world, playerParams(PLAYER_SEED), home.at, home.heading);
   // (the wardrobe in the menu: changed as it's picked)
-  options.on("you", () => player.apply(playerParams(PLAYER_SEED)));
+  options.on("you", () => { void hisClothes(assets.people, playerParams(PLAYER_SEED)).then(() => player.apply(playerParams(PLAYER_SEED))); });
   player.tuning = settings.move;
   // what's in front, for climbing
   player.sense = senseAt;

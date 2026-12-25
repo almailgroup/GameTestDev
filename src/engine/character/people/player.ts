@@ -50,6 +50,8 @@ export function playerWears(search = typeof location === "undefined" ? "" : loca
   const wears = o.get("you.wears");
   return wears === "dishdasha" ? ({ ghutra: "dishdasha", shemagh: "dishdashaShemagh", cap: "dishdashaCap", bare: "dishdashaBare" } as const)[o.get("you.head")] : wears;
 }
+/** is this one the wardrobe has (and none that only the address can ask for)? */
+export const inWardrobe = (w: PlayerWears): boolean => /^dishdasha/.test(w) || (OUTFITS as readonly string[]).includes(w);
 /** what the wardrobe says besides */
 export function playerStyle(o: Options = options): PlayerStyle {
   return { head: o.get("you.head"), drape: o.get("you.drape"), colour: o.get("you.colour"), set: Number(o.get("you.set")) - 1, shoes: o.get("you.shoes"), watch: o.get("you.watch"), beard: o.get("you.beard"), eyewear: o.get("you.eyewear") };

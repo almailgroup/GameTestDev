@@ -5,12 +5,12 @@ import { devOption } from "../core/dev";
 import { touchFirst } from "../core/device";
 import { addBodyShapes } from "./bodyShapes";
 import type { Landmarks } from "./outfit";
-import { kitHas } from "./people/look";
-import { playerWears } from "./people/player";
-import { loadKit, type PeopleKit } from "./people/kit";
+import { figureOf, kitHas, wearOf } from "./people/look";
+import { inWardrobe, playerBody, playerStyle, playerWears, PLAYER_SEED } from "./people/player";
+import { loadKit, meshes, type PeopleKit } from "./people/kit";
 import { tailorFor, type Tailor } from "./people/tailor";
 import { standKit, type KitBody } from "./people/stand";
-import type { Sex } from "./params";
+import type { BodyParams, Sex } from "./params";
 import { readUnrealPack } from "./unrealPack";
 
 /**
@@ -50,6 +50,8 @@ export interface PeopleBodies {
   kit: PeopleKit;
   /** the finest level of detail the crowd is worth here (a phone with the whole kit: the middle one) */
   finest: number;
+  /** a phone's: the player's own clothes, whole (the rest of its kit has no near level). `forPlayer` sees to it */
+  own?: PeopleKit | null;
   m: KitBody;
   f: KitBody;
   /** who makes their meshes, out of the game's way (none: made as they're needed) */
@@ -157,6 +159,35 @@ export interface UnrealClipData {
   warps?: { target: string; start: number; end: number; ignoreZ: boolean; kind: string }[];
 }
 
+/** The same, as the player's body is to see them: on a phone their kit is his own, once it's here. */
+export function forPlayer(assets: CharacterAssets): CharacterAssets {
+  let had: PeopleBodies | null = null, his: PeopleBodies | null = null;
+  return Object.create(assets, {
+    people: {
+      get: () => {
+        const p = assets.people;
+        if (!p?.own) return p;
+        if (had !== p || his?.kit !== p.own) { had = p; his = { ...p, kit: p.own, finest: 0, tailor: null }; }
+        return his;
+      },
+    },
+  }) as CharacterAssets;
+}
+
+/**
+ * What the player is about to put on is here: on a phone the clothes he doesn't come in are fetched the first time
+ * one of them is asked for. (If they can't be had he wears them as the crowd does.)
+ */
+export async function hisClothes(people: PeopleBodies | null, p: BodyParams): Promise<void> {
+  const own = people?.own;
+  if (!people || !own || p.mannequin) return;
+  const wants = figureOf(p, wearOf(p)).parts.filter(n => people.kit.has(n)), short = () => wants.some(n => !own.has(n));
+  if (!short()) return;
+  try { own.join(await (more ??= meshes(url("people/people-own-more.bin")))); } catch (e) { more = null; console.warn("the player's clothes:", e); }
+  if (short()) people.own = null;
+}
+let more: Promise<ArrayBuffer> | null = null;
+
 let loading: Promise<CharacterAssets> | null = null;
 
 export function loadCharacters(): Promise<CharacterAssets> {
@@ -165,10 +196,12 @@ export function loadCharacters(): Promise<CharacterAssets> {
     // the Unreal clips are meshopt-compressed (tools/import-ue.mjs)
     loader.setMeshoptDecoder(MeshoptDecoder);
     // (?people=0: without it, to compare)
-    // (a phone gets the whole kit only if the player's own body is made of it: they're always close)
-    const small = typeof location !== "undefined" && touchFirst(), dressed = playerWears() !== "mannequin";
+    // (a phone's kit has no near level, and the player is always close: his own clothes come whole besides. In a dress
+    // that isn't in the menu's wardrobe, `?player=`, the whole kit does)
+    const small = typeof location !== "undefined" && touchFirst(), wears = playerWears(), dressed = wears !== "mannequin";
+    const own = small && inWardrobe(wears), whole = !small || (dressed && !own);
     const off = typeof location !== "undefined" && devOption("people") === "0";
-    const people = off ? Promise.resolve(null) : loadKit(f => url(`people/${f}`), small && !dressed, small).catch((e: unknown) => { console.warn("people kit:", e); return null; });
+    const people = off ? Promise.resolve(null) : loadKit(f => url(`people/${f}`), !whole, small, own).catch((e: unknown) => { console.warn("people kit:", e); return null; });
     const [male, mannequin] = await Promise.all([
       body(loader, "male", "body-male.glb"),
       // made by tools/build-mannequin.mjs (optional: the game runs without it)
@@ -180,11 +213,14 @@ export function loadCharacters(): Promise<CharacterAssets> {
     // the rest (other styles, interactions, poses ...) while the game runs
     const more = loadUnrealClips(loader, true).then(list => { for (const c of list) if (!clips.has(c.name)) clips.set(c.name, c); });
     const assets: CharacterAssets = { bodies: { female: male, male }, mannequin, people: null, waiting: new Set(), clips, more };
-    const come = people.then(kit => {
-      if (!kit) return;
+    const come = people.then(async got => {
+      if (!got) return;
+      const { kit } = got;
       // (people wear the newer pieces where this kit has them)
       kitHas(n => kit.has(n));
-      assets.people = { kit, finest: small && dressed ? 1 : 0, m: standKit(kit, "m", male.scene), f: standKit(kit, "f", male.scene), tailor: tailorFor(kit) };
+      const come: PeopleBodies = { kit, own: got.own, finest: small && whole ? 1 : 0, m: standKit(kit, "m", male.scene), f: standKit(kit, "f", male.scene), tailor: tailorFor(kit) };
+      if (got.own) await hisClothes(come, playerBody(wears, PLAYER_SEED, false, playerStyle()));
+      assets.people = come;
       for (const tell of [...assets.waiting]) tell();
       assets.waiting.clear();
     });

@@ -66,6 +66,15 @@ class Wardrobe:
         self.figs, self.poses = figure.load(os.path.join(mpfb, "data"), rig_json)
         self.base = self.figs["m"].base
         self.memo, self.fines = {}, {}
+        self.allowed()
+
+    def allowed(self):
+        """what the pictures of skin and the models may be used under (the clothes are asked as each is opened: mh.Clothes)"""
+        for f in [self.system("skins", s) for of in faces.SKINS.values() for s in of] + [os.path.join(self.packs, "skins02_cc0", "skins", "mindfront_aksel_skin", "Aksel_Skin_NRM.png")]:
+            mh.licence(f)
+        import outfits
+        for uid in outfits.MODELS:
+            mh.model_licence(os.path.join(self.sketchfab, uid, "model.glb"))
 
     def clothes(self, name):
         f = glob.glob(os.path.join(self.packs, "*", "*", name, "*.mhclo"))

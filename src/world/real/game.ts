@@ -12,7 +12,7 @@ import * as THREE from "three";
 import { Airfield } from "./airfield/Airfield";
 import { Planes } from "./airfield/Planes";
 import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
-import { loadCharacters } from "../../engine/character/assets";
+import { hisClothes, loadCharacters } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import { residentsAt, themselves } from "./residents";
 import { peopleAt } from "./streetPeople";
@@ -286,7 +286,7 @@ export async function startReal(s: Shared): Promise<void> {
   const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin, playerStyle());
   const player = new Player(assets, world, playerParams(playerSeed), home.at, home.heading);
   // (the wardrobe in the menu: changed as it's picked)
-  options.on("you", () => player.apply(playerParams(playerSeed)));
+  options.on("you", () => { void hisClothes(assets.people, playerParams(playerSeed)).then(() => player.apply(playerParams(playerSeed))); });
   player.tuning = settings.move;
   player.sense = senseAt;
   player.feet = settings.feet;
