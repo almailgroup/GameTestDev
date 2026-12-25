@@ -2,7 +2,7 @@ import { num, obj, str } from "./save";
 import { Service, type Shared } from "./service";
 import { Run, Trip } from "./runs";
 import { join, kd, T, type Text } from "./text";
-import type { CarLook, Spot } from "./world";
+import type { Spot } from "./world";
 
 /**
  * A taxi, or a limousine: it's paid for when it's called, drives to the street nearest you, waits a
@@ -31,9 +31,6 @@ export class Taxi extends Service {
   private run: Run | null = null;
   private trip: Trip | null = null;
   private waited = 0;
-
-  /** what the cars look like: the game has them drive real models of its own */
-  look: (cls: CabClass) => CarLook = () => ({ model: "", variant: 0 });
 
   constructor(s: Shared) {
     super(s);
@@ -85,7 +82,7 @@ export class Taxi extends Service {
     this.saved.ride = { ref, refs: [ref], kept: 0, cls, x: to.x, z: to.z, en: to.name.en, ar: to.name.ar, fils: q.fils, metres: q.metres, begun: false };
     if (to.id) this.saved.last = to.id;
     const a = random() * Math.PI * 2;
-    this.run = new Run({ role: "taxi", look: this.look(cls), from: { x: you.x + Math.sin(a) * FROM, z: you.z + Math.cos(a) * FROM }, to: () => world.you(), most: MOST }, world, roads, clock);
+    this.run = new Run({ role: "taxi", look: { model: cls === "limo" ? "limo" : "", variant: 0 }, from: { x: you.x + Math.sin(a) * FROM, z: you.z + Math.cos(a) * FROM }, to: () => world.you(), most: MOST }, world, roads, clock);
     this.waited = 0;
     this.changed();
     return null;

@@ -24,6 +24,7 @@ export interface You extends Spot {
 
 export type Role = "taxi" | "rider" | "winch" | "valet" | "medic" | "patrol";
 
+/** a model of the traffic's and which of its paints; "": whatever suits the role ("limo": a big dark saloon) */
 export interface CarLook { model: string; variant: number }
 
 /** A vehicle that's really there, on its errand. */
