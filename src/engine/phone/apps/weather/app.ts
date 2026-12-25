@@ -1,13 +1,13 @@
 import { skyIcon, skyName } from "../../os/sky";
 import { both, card, col, group, icon, note, row, text, toggle, type App, type IconName, type Ink, type Tint } from "../../kit/index";
-import { looking, withServices, type Services } from "../shared";
+import { looking, serviceApp, type Services } from "../shared/going";
 
 const INK: Partial<Record<IconName, Ink | Tint>> = { sun: "#e8940c", moon: "#7f93bd", cloud: "soft", rain: "#3a86d8", flash: "#8a63e8", wind: "accent" };
 /** 3 pm, 15 of a day's hours */
 const hourOf = (h: number) => both(`${h % 12 || 12} ${h < 12 ? "am" : "pm"}`, `${h % 12 || 12} ${h < 12 ? "ص" : "م"}`);
 
 /** The weather: now, the hours ahead, five days, and what to look out for. Only to be looked at. */
-export default withServices((_app: App, s: Services) => {
+export default serviceApp((_app: App, s: Services) => {
   const w = s.weather;
   const sky = (k: string, hour: number, size: number) => { const i = skyIcon(k, hour); return icon(i, INK[i] ?? "ink", size); };
   /** what it all hangs on: the sky, the hour, the forecast's own word */
@@ -27,7 +27,7 @@ export default withServices((_app: App, s: Services) => {
         bad && row({ gap: 12, r: 20, pad: [14, 12], bg: "warn" }, icon("bell", "page", 28), col({ grow: 1, gap: 1 }, text(bad.title, { weight: 700, ink: "page" }), text(bad.text, { size: "note", ink: "page" }))),
         card({ pad: [6, 11] }, row({}, ...w.hours(5, 2).map(x => { const at = Math.floor(x.at / 60) % 24; return col({ grow: 1, align: "center", gap: 5 }, text(hourOf(at), { size: 16, ink: "soft", lines: 1 }), sky(x.sky, at, 28), text(`${x.temp}°`, { weight: 700, lines: 1 })); }))),
         card({ pad: [16, 6], gap: 0 }, ...days.map(d => row({ h: 37, gap: 10 }, text(d.name, { weight: 600, grow: 1, lines: 1 }), sky(d.sky, 12, 26), row({ w: 92, spread: "end", gap: 10 }, text(`${d.low}°`, { ink: "soft" }), text(`${d.high}°`, { weight: 700 }))))),
-        group(toggle(both("Changing weather", "الجو يتغير"), w.auto, on => { w.auto = on; page.refresh(); }, { key: "auto" })));
+        group(toggle(both("Changing weather", "طقس متغيّر"), w.auto, on => { w.auto = on; page.refresh(); }, { key: "auto" })));
     },
   };
 });

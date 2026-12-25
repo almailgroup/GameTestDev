@@ -77,7 +77,7 @@ describe("music", () => {
   });
   it("says it when the sound's off; in Arabic, by touch", async () => {
     const h = new Live(); h.ui.settings.set("tongue", "ar"); h.ui.settings.sound = false; await h.open("music");
-    expect(h.says("الصوت مطفي")).toBe(true); await h.press("sound"); expect(h.ui.settings.sound).toBe(true);
+    expect(h.says("الصوت مغلق")).toBe(true); await h.press("sound"); expect(h.ui.settings.sound).toBe(true);
     await h.press("Layl Al-Deera"); expect(h.s.music.station.id).toBe("night"); for (const s of h.said()) expect(s).not.toMatch(/[A-Za-z]{3}/);
   });
 });

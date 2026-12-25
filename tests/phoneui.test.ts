@@ -43,6 +43,8 @@ describe("the phone, by a controller alone", () => {
   it("fades a long page out behind the buttons' names, but never the page's own button", async () => {
     // (what's laid along the screen's foot, behind the names: how solid it is, frame by frame)
     const h = await awake(), foot: number[] = [];
+    // (the apps' code in already, as in the game: else a busy machine's late with it, and the page comes to a window that's done opening)
+    await h.ui.fetchAll();
     vi.spyOn(h.notes, "box").mockImplementation(((x: number, y: number, w: number, tall: number, _r: number, ink: number) => { if (x === 0 && w === 300 && y === 600 && tall === 40) foot.push(ink & 255); }) as never);
     await h.reach("icon-settings"); await h.pad({ dx: 1 }, 1);
     expect(foot[0]).toBeLessThan(255);

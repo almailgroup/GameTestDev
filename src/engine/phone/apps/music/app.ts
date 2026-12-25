@@ -1,7 +1,7 @@
 import { STATIONS } from "../../../../game/services/music";
 import type { Settings } from "../../os/settings";
 import { art, both, card, cell, col, fade, group, icon, progress, row, slider, spot, text, tint, type App, type Node } from "../../kit/index";
-import { looking, withServices, type Services } from "../shared";
+import { looking, serviceApp, type Services } from "../shared/going";
 
 const mins = (t: number): string => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 /** a station's sign: a few bars in its colour (none of them moves: a page that's only listened to costs nothing) */
@@ -13,7 +13,7 @@ const sign = (accent: string, size: number, seed: number): Node => art({ w: size
 });
 
 /** Music: three stations. A plays one, or stops it; what's on; how loud. */
-export default withServices((app: App, s: Services) => {
+export default serviceApp((app: App, s: Services) => {
   const m = s.music, set = app.use<Settings>("settings");
   return {
     title: app.card.name, watch: () => [m],
@@ -28,7 +28,7 @@ export default withServices((app: App, s: Services) => {
             row({ gap: 13 }, sign(x.accent, 60, i), col({ grow: 1, gap: 1 }, text(x.name, { weight: 700, size: 20, lines: 1 }), text(on ? track.title : x.line, { size: "note", ink: on ? "ink" : "soft", lines: 1 })), icon(on ? "pause" : "play", on ? "ink" : "soft", 30)),
             on && row({ gap: 10 }, col({ grow: 1 }, progress(at / track.secs, { h: 6, key: "along", ink: tint(x.accent as `#${string}`) })), text(mins(track.secs - at), { size: 16, ink: "soft" })));
         }),
-        quiet ? group(cell(both("The sound's off", "الصوت مطفي"), { lead: spot("mute"), note: both("Press to turn it on", "اضغط لتشغيله"), key: "sound", on: () => { set.sound = true; if (set.volume <= 0) set.volume = 0.6; page.refresh(); } }))
+        quiet ? group(cell(both("The sound's off", "الصوت مغلق"), { lead: spot("mute"), note: both("Press to turn it on", "اضغط لتشغيله"), key: "sound", on: () => { set.sound = true; if (set.volume <= 0) set.volume = 0.6; page.refresh(); } }))
           : slider(set.volume, v => { set.volume = v; page.refresh(); }, { icon: "volume", name: both("Volume", "مستوى الصوت"), key: "volume" }));
     },
   };

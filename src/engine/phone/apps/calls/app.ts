@@ -1,8 +1,8 @@
 import { both, button, cell, col, face, gap, group, icon, row, spot, spring, text, type App, type Node, type Page, type PageDef, type Words } from "../../kit/index";
-import { looking, sorry, withServices, type Services } from "../shared";
+import { did, looking, serviceApp, type Services } from "../shared/going";
 
 /** The phone: 112 on top, the services, everybody; and the call itself. */
-export default withServices((app: App, s: Services) => {
+export default serviceApp((app: App, s: Services) => {
   const c = s.calls;
   const picture = (id: string, name: Words, size: number): Node =>
     id === "112" ? col({ w: size, h: size, r: size / 2, bg: 0xd9303aff, align: "center", spread: "center" }, text("112", { size: size * 0.36, weight: 800, ink: 0xffffffff }))
@@ -35,8 +35,7 @@ export default withServices((app: App, s: Services) => {
     };
   };
   const ring = (page: Page, id: string): void => {
-    const no = c.call(id);
-    if (no) { sorry(page, no); return; }
+    if (!did(page, c.call(id))) return;
     s.world.sound("ring");
     page.push(calling());
   };

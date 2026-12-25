@@ -51,7 +51,7 @@ describe("fines, by a controller alone", () => {
   });
   it("nothing owed, nothing parked, no car; in Arabic, by touch", async () => {
     const h = new Live(); h.ui.settings.set("tongue", "ar"); await h.open("fines");
-    expect(h.says("ما عليك مخالفات")).toBe(true); await h.press("Parking"); expect(h.says("ما عندك سيارة بموقف مدفوع")).toBe(true); await h.press("Papers"); expect(h.says("ما عندك سيارة بعد")).toBe(true);
+    expect(h.says("لا مخالفات عليك")).toBe(true); await h.press("Parking"); expect(h.says("لا سيارة لك في موقف مدفوع")).toBe(true); await h.press("Papers"); expect(h.says("لا تملك سيارة بعد")).toBe(true);
     flash(h); await h.press("Fines"); await h.press(`ticket-${h.s.fines.tickets()[0]!.id}`); expect(h.says("سرعتك")).toBe(true);
     for (const s of h.said()) expect(s).not.toMatch(/[A-Za-z]{3}/);
     await h.press("action"); expect(h.s.fines.total).toBe(0);

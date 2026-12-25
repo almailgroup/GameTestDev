@@ -1,6 +1,6 @@
 import { artMark } from "../../kit/icons";
 import { both, card, cell, code, col, art, gap, group, icon, iconButton, note, row, spot, spring, text, type App, type Node, type PageDef } from "../../kit/index";
-import { withServices, type Services } from "../shared";
+import { serviceApp, type Services } from "../shared/going";
 
 type Card = ReturnType<Services["gov"]["cards"]>[number];
 const WHITE = 0xffffffff, QUIET = 0xffffffcc;
@@ -9,7 +9,7 @@ const LOOK = { civil: [0x1f8a8aff, 0x0f4d57ff], licence: [0x6a55c9ff, 0x33266fff
 const kindOf = (id: string) => (id === "civil" || id === "licence" ? id : "car");
 
 /** Your papers, one card each, and one of them the whole screen to be shown; what's waiting to be done over them. */
-export default withServices((app: App, s: Services) => {
+export default serviceApp((app: App, s: Services) => {
   const g = s.gov;
   /** somebody, nobody: a head and shoulders */
   const portrait = (size: number): Node => art({ w: size, h: size * 1.2, r: 14, clip: true }, (b, w, h) => { b.box(0, 0, w, h, 14, 0xffffff30); b.box(w * 0.32, h * 0.18, w * 0.36, w * 0.36, w * 0.18, 0xffffffd0); b.box(w * 0.14, h * 0.6, w * 0.72, h * 0.6, w * 0.34, 0xffffffd0); });
@@ -44,7 +44,7 @@ export default withServices((app: App, s: Services) => {
       return col({ gap: 12 },
         n.length > 0 && group(...n.map((x, i) => cell(x.text, { key: `notice-${i}`, lead: spot("bell", "bad"), more: true, on: () => app.open("fines", x.about) }))),
         ...g.cards().map((c, i) => small(c, i === 0, () => page.push(whole(c.id)))),
-        g.owned === 0 && card({}, note(both("Your cars' papers come here once you've bought one", "دفاتر سياراتك تطلع هني لما تشتري"), { side: "center" })));
+        g.owned === 0 && card({}, note(both("Your cars' papers come here once you've bought one", "دفاتر سياراتك تظهر هنا بعد الشراء"), { side: "center" })));
     },
   };
 });
