@@ -31,6 +31,10 @@ export interface PageDef {
   build: (page: Page) => Node;
   /** the one main thing to do, a button always there at the bottom */
   action?: (page: Page) => { label: Words; on: () => void; off?: boolean; bad?: boolean } | null;
+  /** a second thing to do, a quieter button beside the main one, X on the controller: only where it's truly wanted */
+  also?: (page: Page) => { label: Words; on: () => void } | null;
+  /** what it shows the state of: anything whose `version` grows as it changes. The page is built again by itself when one does, while it's in front */
+  watch?: (page: Page) => readonly { readonly version: number }[];
   /** tabs under the title: the shoulder buttons change them */
   tabs?: (page: Page) => { names: readonly Words[]; at: number; go: (i: number) => void };
   /** the page lays itself out to fill the screen under the title, instead of scrolling */

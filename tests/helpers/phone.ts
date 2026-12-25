@@ -14,7 +14,13 @@ export class Notes implements Brush {
   seen(): boolean { return true; }
 }
 
-export const NO_PAD: PadNews = { dx: 0, dy: 0, press: false, pressUp: false, back: false, home: false, tab: 0, recents: false, quick: false, scroll: 0, pan: 0, zoom: 0, kind: "xbox" };
+export const NO_PAD: PadNews = { dx: 0, dy: 0, press: false, pressUp: false, extra: false, back: false, home: false, tab: 0, recents: false, quick: false, scroll: 0, pan: 0, zoom: 0, kind: "xbox" };
+
+/** Enough of a page for what's painted on canvases (nothing is). */
+export const fakePage = (): unknown => {
+  const any: (t: object) => unknown = t => new Proxy(t, { get: (o, k) => (k in o ? (o as never)[k] : k === "then" || typeof k === "symbol" ? undefined : k === "measureText" ? () => ({ width: 10 }) : () => any({})), set: (o, k, v) => { (o as never as Record<PropertyKey, unknown>)[k] = v; return true; } });
+  return { createElement: () => any({ width: 1, height: 1, getContext: () => any({}), toBlob: (f: (b: null) => void) => f(null) }) };
+};
 
 /** The phone's system, run by hand: frames, a finger, a controller. */
 export class Hand {

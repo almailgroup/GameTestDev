@@ -8,6 +8,7 @@ import { setTheme, theme } from "../kit/theme";
 import { View } from "../kit/view";
 import { appIcon, button, col, gap, iconButton, note, row, scroll, tabs, text } from "../kit/widgets";
 import { both, rtl } from "../kit/words";
+import { withExtra, type Hint } from "./hints";
 import { BOTTOM, H, TOP, W, type Shell } from "./shell";
 
 /** A page of an app: its own part of the screen, framed (title, tabs, the main button) the same way in every app. */
@@ -19,7 +20,8 @@ export class AppPage extends View implements Page {
   private frame(): Node {
     const d = this.def;
     if (d.bare) return new Line({ bg: d.dark ? 0x000000ff : "page", h: H }, [col({ grow: 1 }, d.build(this))], true);
-    const deep = this.app.pages.indexOf(this) > 0, t = typeof d.title === "function" ? d.title() : d.title, ts = d.tabs?.(this), act = d.action?.(this);
+    const deep = this.app.pages.indexOf(this) > 0, t = typeof d.title === "function" ? d.title() : d.title, ts = d.tabs?.(this), act = d.action?.(this), also = d.also?.(this);
+    this.hints = also ? withExtra(also.label) : null;
     return col({ bg: "page", h: H },
       gap(TOP),
       t !== undefined && row({ pad: [deep ? 8 : 20, deep ? 4 : 8, 20, 8], gap: 2 },
@@ -28,8 +30,21 @@ export class AppPage extends View implements Page {
       ts && col({ pad: [16, 2, 16, 8] }, tabs(ts.names, ts.at, ts.go)),
       d.fixed ? col({ grow: 1, pad: [16, 4, act ? 12 : BOTTOM + 8, 16] }, d.build(this))
         : scroll({ grow: 1, key: "page", pad: [4, 16, act ? 16 : BOTTOM + 20, 16] }, d.build(this)),
-      act && col({ pad: [16, 4, BOTTOM + 10, 16] }, button(act.label, act.on, { off: act.off, kind: act.bad ? "bad" : "main", key: "action" })));
+      (act || also) && row({ pad: [16, 4, BOTTOM + 10, 16], gap: 10 },
+        also && button(also.label, also.on, { kind: "soft", key: "also", grow: act ? undefined : 1 }),
+        act && button(act.label, act.on, { off: act.off, kind: act.bad ? "bad" : "main", key: "action", grow: 1 })));
   }
+  /** what the controller's buttons do on it, if it's more than the usual */
+  hints: readonly Hint[] | null = null;
+  private seen = -1;
+  override step(dt: number): boolean {
+    const w = this.watched ??= this.def.watch?.(this) ?? [];
+    let v = 0;
+    for (let i = 0; i < w.length; i++) v += w[i]!.version;
+    if (v !== this.seen) { if (this.seen >= 0) this.refresh(); this.seen = v; }
+    return super.step(dt);
+  }
+  private watched: readonly { readonly version: number }[] | null = null;
   push(p: PageDef): void { this.app.push(p); }
   pop(): void { this.app.pop(); }
   first(): void { this.app.rewind(); }

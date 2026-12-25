@@ -6,7 +6,10 @@ export class Photo {
   readonly small = new Pic();
   readonly whole = new Pic();
   private packed: Blob | null = null;
-  constructor(private canvas: HTMLCanvasElement) {
+  /** as it was taken, till it's packed */
+  private canvas: HTMLCanvasElement | null;
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
     this.small.ratio = this.whole.ratio = canvas.width / canvas.height;
     const c = document.createElement("canvas"), k = Math.min(1, 240 / canvas.width);
     c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k);
@@ -14,19 +17,22 @@ export class Photo {
     g.imageSmoothingQuality = "high";
     g.drawImage(canvas, 0, 0, c.width, c.height);
     dress(this.small, c);
-    canvas.toBlob?.(b => { this.packed = b; }, "image/jpeg", 0.9);
+    canvas.toBlob?.(b => { if (b) { this.packed = b; this.canvas = null; } }, "image/jpeg", 0.9);
   }
   /** It's looked at: unpacked if it has to be; `then`: it's ready. */
   open(then: () => void): void {
     if (this.whole.ready) return;
-    if (!this.packed) { dress(this.whole, this.canvas); then(); return; }
-    void createImageBitmap(this.packed, { imageOrientation: "flipY" }).then(m => { dress(this.whole, m); then(); });
+    if (!this.packed) { if (this.canvas) { dress(this.whole, this.canvas); then(); } return; }
+    this.wanted = true;
+    void createImageBitmap(this.packed, { imageOrientation: "flipY" }).then(m => { if (!this.wanted || this.whole.ready) { m.close(); return; } dress(this.whole, m); then(); }, () => {});
   }
   /** Not looked at any more. */
-  close(): void { this.whole.dispose(); }
+  close(): void { this.wanted = false; this.whole.dispose(); }
+  /** still looked at (it may be turned past before it's unpacked) */
+  private wanted = false;
   /** the picture as a file, for whoever keeps it */
   get file(): Blob | null { return this.packed; }
-  dispose(): void { this.small.dispose(); this.whole.dispose(); this.packed = null; }
+  dispose(): void { this.small.dispose(); this.whole.dispose(); this.packed = this.canvas = null; }
 }
 function dress(p: Pic, from: HTMLCanvasElement | ImageBitmap): void {
   const t = new THREE.Texture(from as HTMLCanvasElement);

@@ -4,7 +4,7 @@ import { words } from "../kit/widgets";
 
 /** What the controller's buttons do just now, along the foot of the screen while one's in use. */
 export type PadKind = "xbox" | "playstation";
-type Button = "A" | "B" | "Y" | "LR" | "LRT" | "RS" | "UD" | "SIDE";
+type Button = "A" | "B" | "X" | "Y" | "LR" | "LRT" | "RS" | "UD" | "SIDE";
 export interface Hint { button: Button; words: Words }
 export type Where = "home" | "homes" | "lock" | "shade" | "cards" | "over" | "keys" | "app" | "tabs" | "map" | "set";
 
@@ -24,6 +24,8 @@ const HINTS: Record<Where, readonly Hint[]> = {
   set: [h("SIDE", "Change", "تغيير"), BACK],
 };
 export const hintsFor = (w: Where): readonly Hint[] => HINTS[w];
+/** and with the page's own second thing on X */
+export const withExtra = (words: Words): readonly Hint[] => [OK, { button: "X", words }, BACK];
 
 const S = 23;
 const sign = (d: (g: CanvasRenderingContext2D) => void, w = S): Mark => new Mark(w, S, g => { g.lineCap = g.lineJoin = "round"; g.lineWidth = 2.2; d(g); }, 1);
@@ -34,8 +36,8 @@ const bumper = (s: string, tall = 17) => sign(g => { g.beginPath(); g.roundRect(
 const cross = (up: boolean) => sign(g => { g.lineWidth = 5; g.globalAlpha = 0.45; g.stroke(new Path2D("M11.5 3.500v16M3.500 11.500h16")); g.globalAlpha = 1; g.stroke(new Path2D(up ? "M11.500 3.500v3" : "M3.500 11.500h3M19.500 11.500h-3")); });
 
 const SIGNS: Record<PadKind, Record<Button, readonly Mark[]>> = {
-  xbox: { A: [letter("A")], B: [letter("B")], Y: [letter("Y")], LR: [bumper("LB"), bumper("RB")], LRT: [bumper("LT", 21), bumper("RT", 21)], RS: [letter("R")], UD: [cross(true)], SIDE: [cross(false)] },
-  playstation: { A: [line("M7.500 7.500l8 8M15.500 7.500l-8 8")], B: [line("M11.500 6.500a5 5 0 1 1 0 10 5 5 0 0 1 0-10")], Y: [line("M11.500 6 17 15.500H6z")], LR: [bumper("L1"), bumper("R1")], LRT: [bumper("L2", 21), bumper("R2", 21)], RS: [letter("R")], UD: [cross(true)], SIDE: [cross(false)] },
+  xbox: { A: [letter("A")], B: [letter("B")], X: [letter("X")], Y: [letter("Y")], LR: [bumper("LB"), bumper("RB")], LRT: [bumper("LT", 21), bumper("RT", 21)], RS: [letter("R")], UD: [cross(true)], SIDE: [cross(false)] },
+  playstation: { A: [line("M7.500 7.500l8 8M15.500 7.500l-8 8")], B: [line("M11.500 6.500a5 5 0 1 1 0 10 5 5 0 0 1 0-10")], X: [line("M7.500 7.500h8v8h-8z")], Y: [line("M11.500 6 17 15.500H6z")], LR: [bumper("L1"), bumper("R1")], LRT: [bumper("L2", 21), bumper("R2", 21)], RS: [letter("R")], UD: [cross(true)], SIDE: [cross(false)] },
 };
 
 export function drawHints(b: Brush, list: readonly Hint[], pad: PadKind, ink: Ink, W: number, H: number): void {

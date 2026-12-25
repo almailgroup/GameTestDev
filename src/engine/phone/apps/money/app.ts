@@ -1,5 +1,5 @@
 import { ACCOUNT_NAMES, CONTACTS, parseKwd, type AccountId, type Bank, type Txn } from "../../bank";
-import { app, both, card, cell, clock, col, dinars, face, FEEL, gap, group, iconButton, money, Moving, note, numberPad, row, spot, spring, steady, tabs, text, theme, words, type App, type Page, type PageDef, type Words } from "../../kit/index";
+import { app, both, card, cell, clock, col, dinars, face, FEEL, gap, group, iconButton, money, Moving, note, numberPad, row, spot, spring, steady, text, theme, words, type App, type Page, type PageDef, type Words } from "../../kit/index";
 
 /**
  * Mandoos, the bank: what there is, what's come and gone, send to a person, move between one's own two
@@ -59,9 +59,8 @@ export default app((app: App) => {
     const other = () => (from === "current" ? "savings" : "current") as AccountId;
     return {
       title: both("My accounts", "حساباتي"),
-      build: page => col({ gap: 14 },
-        tabs([both("To savings", "إلى التوفير"), both("To current", "إلى الجاري")], from === "current" ? 0 : 1, i => { from = i ? "savings" : "current"; page.refresh(); }),
-        group(cell(ACCOUNTS[from], { note: both("From", "من"), end: money(bank.state.balances[from]) }), cell(ACCOUNTS[other()], { note: both("To", "إلى"), end: money(bank.state.balances[other()]) }))),
+      tabs: page => ({ names: [both("To savings", "إلى التوفير"), both("To current", "إلى الجاري")], at: from === "current" ? 0 : 1, go: i => { from = i ? "savings" : "current"; page.refresh(); } }),
+      build: () => col({}, group(cell(ACCOUNTS[from], { note: both("From", "من"), end: money(bank.state.balances[from]) }), cell(ACCOUNTS[other()], { note: both("To", "إلى"), end: money(bank.state.balances[other()]) }))),
       action: page => ({ label: both("Choose amount", "اختر المبلغ"), on: () => { const f = from, to = ACCOUNT_NAMES[other()]; page.push(amount({ from: f, to: ACCOUNTS[other()], title: both(`To ${to.split(" ")[0]!.toLowerCase()}`, `إلى ${say2(ACCOUNTS[other()]).split(" ")[1]}`), yes: both("Transfer", "تحويل"), act: x => bank.transfer(f, x), done: both("Transferred", "تم التحويل") })); } }),
     };
   }

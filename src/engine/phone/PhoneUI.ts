@@ -27,7 +27,7 @@ import { loadFonts } from "./os/fonts";
 export const SCREEN = { w: W, h: H };
 
 /** what a controller (or the keys) says this frame */
-export interface PadNews { dx: number; dy: number; press: boolean; pressUp: boolean; back: boolean; home: boolean; tab: number; recents: boolean; quick: boolean; scroll: number; pan: number; zoom: number; kind: PadKind | null }
+export interface PadNews { dx: number; dy: number; press: boolean; pressUp: boolean; /** X, or a PlayStation's square: the page's second thing to do */ extra: boolean; back: boolean; home: boolean; tab: number; recents: boolean; quick: boolean; scroll: number; pan: number; zoom: number; kind: PadKind | null }
 
 /** a finger (or the mouse) on the screen, from its coming down to its lifting */
 interface Finger {
@@ -544,7 +544,7 @@ export class PhoneUI implements Shell {
 
   /** The controller and the keys, once a frame. */
   control(n: PadNews, dt: number): void {
-    const used = n.dx || n.dy || n.press || n.back || n.home || n.tab || n.recents || n.quick || n.scroll || n.pan || n.zoom;
+    const used = n.dx || n.dy || n.press || n.extra || n.back || n.home || n.tab || n.recents || n.quick || n.scroll || n.pan || n.zoom;
     if (used) this.use(n.kind ?? "keys");
     else if (this.pad && this.pad !== "keys" && n.kind && n.kind !== this.pad) this.use(n.kind);
     if (this.pressed && (n.pressUp || !n.press)) { if (n.pressUp) { this.pressed.node.kept && (this.pressed.node.kept.press.to = 0); this.pressed = null; this.lastTouch.pressed = false; this.stir(); } }
@@ -585,6 +585,7 @@ export class PhoneUI implements Shell {
       const f = v.focused();
       if (f?.key.startsWith("icon-")) this.fetch(f.key.slice(5));
     }
+    if (n.extra && v === app) { const a = app.def.also?.(app); if (a) { a.on(); this.buzz(6); } }
     if (n.press) {
       const f = v.focused();
       if (f?.look.on) {
@@ -993,7 +994,7 @@ export class PhoneUI implements Shell {
   private drawFoot(p: Brush, whole: boolean): void {
     const r = this.now_, light = !(r?.top?.def.dark || this.dark), onApp = whole || (r && this.filled > 0.9);
     const ink: Ink = (this.shaded.x > 0.5 ? !this.dark : onApp && light && this.locked.x < 0.5) ? 0x12151aff : 0xffffffff;
-    if (this.pad && this.pad !== "keys") { drawHints(p, hintsFor(this.where()), this.pad, ink, W, H); return; }
+    if (this.pad && this.pad !== "keys") { const w = this.where(), own = w === "app" || w === "tabs" ? this.now_?.top?.hints : null; drawHints(p, own ?? hintsFor(w), this.pad, ink, W, H); return; }
     if (this.keysUp.x > 0.5) return;
     if (r || this.locked.x > 0.5 || this.shaded.x > 0.5) p.box((W - 108) / 2, H - 13, 108, 4.500, 2.250, fade(ink, 0.92));
   }

@@ -143,14 +143,8 @@ const GROUPS: Record<Mode, ButtonSpec[]> = {
     { label: "Brake", key: "KeyS", hold: true, cls: "pedal brake" },
     { label: "Gas", key: "KeyW", hold: true, cls: "pedal gas" },
   ],
-  phone: [
-    { label: "▲", key: "ArrowUp", cls: "pad up" },
-    { label: "◀", key: "ArrowLeft", cls: "pad left" },
-    { label: "OK", key: "Enter", cls: "pad mid" },
-    { label: "▶", key: "ArrowRight", cls: "pad right" },
-    { label: "▼", key: "ArrowDown", cls: "pad down" },
-    { label: "Back", key: "Escape", cls: "pad back" },
-  ],
+  // (its own screen's touched: the stick on the left still walks)
+  phone: [],
   hover: [
     { label: "Up", key: "Space", hold: true },
     { label: "Down", key: "KeyC", hold: true },

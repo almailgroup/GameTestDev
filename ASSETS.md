@@ -270,6 +270,14 @@ Overpass Bold (Latin), both SIL Open Font License 1.1 (credited in the same CRED
 beside them). The overhead signs, plates and cameras themselves are built by the game
 (`signParts.ts`), from looking at photographs of Kuwait's; no photograph is in them.
 
+## The phone's lettering (`public/assets/phone/`)
+
+`figtree-latin.woff2` (English and numbers) and `readex-pro-arabic.woff2` (Arabic): Figtree, © The Figtree
+Project Authors, and Readex Pro, © The Readex Project Authors, both variable fonts under the
+**SIL Open Font License 1.1** (<https://openfontlicense.org>), as packed by Fontsource, unchanged; the
+licences are beside them. The phone itself, its icons, its wallpapers and everything else on its screen are
+drawn by the game (`src/engine/phone/`); it's no maker's phone.
+
 ## Sound loops (`public/assets/audio/`)
 
 Four short loops cut from field recordings on Freesound, each released under **CC0 1.0**

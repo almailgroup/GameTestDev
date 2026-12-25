@@ -186,12 +186,12 @@ export class Phone {
   }
 
   // ---- the controller, and the keys ------------------------------------------------------------------
-  private readonly news: PadNews = { dx: 0, dy: 0, press: false, pressUp: false, back: false, home: false, tab: 0, recents: false, quick: false, scroll: 0, pan: 0, zoom: 0, kind: null };
+  private readonly news: PadNews = { dx: 0, dy: 0, press: false, pressUp: false, extra: false, back: false, home: false, tab: 0, recents: false, quick: false, scroll: 0, pan: 0, zoom: 0, kind: null };
   private readonly rep = { dx: 0, dy: 0, next: 0, a: false, b: 0 };
   /**
    * What the controller and the keys say this frame, `dt` real seconds: the D-pad and the arrows go from
    * one thing to the next (again and again while they're held), A, Enter and Space press, B, Esc and
-   * Backspace go back (B held: home), LB and RB (Q, E) turn tabs and pages, the right stick scrolls, the triggers
+   * Backspace go back (B held: home), X does the page's second thing, LB and RB (Q, E) turn tabs and pages, the right stick scrolls, the triggers
    * (− and +) zoom, View (R) shows the apps that are open, Menu (T) quick settings. The left stick and WASD walk.
    */
   control(input: Input, dt: number): void {
@@ -206,6 +206,7 @@ export class Phone {
     const a = input.keyHeld("Enter") || input.keyHeld("Space") || input.padHeld("A");
     n.press = input.tapped("Enter") || input.tapped("Space") || input.padTapped("A");
     n.pressUp = r.a && !a; r.a = a || n.press;
+    n.extra = input.tapped("KeyX") || input.padTapped("X");
     // B: back as it's let go of quickly, home if it's held
     n.back = input.tapped("Escape") || input.tapped("Backspace"); n.home = false;
     if (input.padHeld("B") || input.padTapped("B")) { if (r.b >= 0 && (r.b += dt) > 0.5) { n.home = true; r.b = -1; } }

@@ -68,7 +68,8 @@ export class Painter implements Brush {
   readonly stats = { pieces: 0, draws: 0, marks: 0, ms: 0 };
 
   private readonly square = new THREE.BufferAttribute(new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]), 2);
-  private readonly index = new THREE.BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1);
+  // (round the other way: y runs down the screen, up the graphics card's)
+  private readonly index = new THREE.BufferAttribute(new Uint16Array([0, 2, 1, 0, 3, 2]), 1);
   private readonly size = new THREE.Vector2(1, 1);
   private readonly pages: THREE.DataTexture[] = [];
   private readonly shared: Record<string, THREE.IUniform>;

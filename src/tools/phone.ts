@@ -12,7 +12,7 @@ import { loadFonts } from "../engine/phone/os/fonts";
  * right button turns the phone; the arrows, Enter, Esc, Q and E, R (cards) and T (quick settings) do what the controller does.
  */
 const q = new URLSearchParams(location.search), flat = q.get("view") === "screen";
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: q.has("still") });
 renderer.setPixelRatio(devicePixelRatio);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
@@ -70,7 +70,7 @@ function draw(): void {
   model.show(ui.target!.texture, 1);
   renderer.render(scene, camera);
 }
-const none: PadNews = { dx: 0, dy: 0, press: false, pressUp: false, back: false, home: false, tab: 0, recents: false, quick: false, scroll: 0, pan: 0, zoom: 0, kind: null };
+const none: PadNews = { dx: 0, dy: 0, press: false, pressUp: false, extra: false, back: false, home: false, tab: 0, recents: false, quick: false, scroll: 0, pan: 0, zoom: 0, kind: null };
 const news = { ...none };
 addEventListener("keydown", e => {
   if (e.repeat && !e.key.startsWith("Arrow")) return;
