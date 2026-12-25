@@ -1007,7 +1007,13 @@ export class PhoneUI implements Shell {
   private drawFoot(p: Brush, whole: boolean): void {
     const r = this.now_, light = !(r?.top?.def.dark || this.dark), onApp = whole || (r && this.filled > 0.9);
     const ink: Ink = (this.shaded.x > 0.5 || this.keysUp.x > 0.5 ? !this.dark : onApp && light && this.locked.x < 0.5) ? 0x12151aff : 0xffffffff;
-    if (this.pad && this.pad !== "keys") { const w = this.where(), own = w === "app" || w === "tabs" ? this.now_?.top?.hints : null; drawHints(p, own ?? hintsFor(w), this.pad, ink, W, H); return; }
+    if (this.pad && this.pad !== "keys") {
+      const w = this.where(), inApp = w === "app" || w === "tabs", own = inApp ? r?.top?.hints : null;
+      // (a long page fades out behind them)
+      if (inApp && whole && !r!.top?.def.bare) { setTheme(!light, r!.card.accent); p.blend(0, H - 58, W, 22, 0, fade(theme.page, 0), theme.page, 0, 1); p.box(0, H - 36, W, 36, 0, theme.page); }
+      drawHints(p, own ?? hintsFor(w), this.pad, ink, W, H);
+      return;
+    }
     if (this.keysUp.x > 0.5) return;
     if (r || this.locked.x > 0.5 || this.shaded.x > 0.5) p.box((W - 108) / 2, H - 13, 108, 4.500, 2.250, fade(ink, 0.92));
   }

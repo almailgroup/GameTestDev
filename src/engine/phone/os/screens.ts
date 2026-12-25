@@ -1,7 +1,7 @@
 import type { AppCard } from "../kit/app";
 import type { Node } from "../kit/node";
 import { theme } from "../kit/theme";
-import { appIcon, badge, col, gap, icon, Ltr, note, row, scroll, slider, spring, text } from "../kit/widgets";
+import { appIcon, art, badge, col, gap, icon, Ltr, note, row, scroll, slider, spring, text, words } from "../kit/widgets";
 import { both, clock, MONTHS, say, speaking, type Words } from "../kit/words";
 import { GROUPS } from "../apps/index";
 import type { PhoneUI } from "../PhoneUI";
@@ -136,8 +136,9 @@ const KEYS = {
 };
 /** the phone's own keyboard: for the mouse and the controller (a touch screen brings up its own) */
 export function keyboardView(p: Parts): Node {
-  const k = p.ui.keyboard, set = k.numbers ? KEYS.numbers : k.ar ? KEYS.ar : KEYS.en, sp = 4, one = (W - 10 - sp * 10) / (k.ar && !k.numbers ? 11 : 10);
-  const key = (s: string, first = false): Node => col({ key: `key-${s}`, w: one, h: 44, r: 8, bg: "card", align: "center", spread: "center", on: () => p.key(s), name: s, first }, text(k.shift && !k.ar ? s.toUpperCase() : s, { size: 21, weight: 550 }));
+  const ink = theme.ink, k = p.ui.keyboard, set = k.numbers ? KEYS.numbers : k.ar ? KEYS.ar : KEYS.en, sp = 4, one = (W - 10 - sp * 10) / (k.ar && !k.numbers ? 11 : 10);
+  // (the letter's put in the middle, not fitted in: some of the Arabic ones are a little wider than their key)
+  const key = (s: string, first = false): Node => col({ key: `key-${s}`, w: one, h: 44, r: 8, bg: "card", align: "center", spread: "center", on: () => p.key(s), name: s, first }, art({ w: one, h: 44 }, (b, w, h) => words(b, k.shift && !k.ar ? s.toUpperCase() : s, w / 2, (h - 27) / 2, k.ar ? 20 : 21, 550, ink, "center")));
   const big = (id: string, w: number | undefined, inside: Node, name: Words, on = false): Node => col({ key: `key-${id}`, w, grow: w ? undefined : 1, h: 44, r: 8, bg: on ? "accent" : "well", align: "center", spread: "center", on: () => p.key(id), name }, inside);
   const said = p.typed();
   return col({ bg: "page", pad: [8, 5, BOTTOM + 5, 5], gap: 7 },
