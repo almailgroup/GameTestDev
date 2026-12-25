@@ -189,6 +189,8 @@ class Mesh {
 export class Crop {
   /** at each place of the map: how far in from the edge of what grows, how thick it stands, which way it's combed; the outside of it, and how that faces */
   readonly edge = new Float32Array(CELLS); /** (the edge as it is with nothing on the head) */ readonly bare = new Float32Array(CELLS); readonly thick = new Float32Array(CELLS); readonly flow = new Float32Array(CELLS * 3);
+  /** how far in from where the hair starts it really is, over the skin, m (to 5 cm) */
+  readonly inside = new Float32Array(CELLS);
   readonly out = new Float32Array(CELLS * 3); readonly face = new Float32Array(CELLS * 3);
 
   constructor(readonly head: Head, readonly style: Style, readonly seed: number, readonly slot: number) {
@@ -208,12 +210,35 @@ export class Crop {
       f[0] -= N[0] * by; f[1] -= N[1] * by; f[2] -= N[2] * by; unit(f);
       this.flow.set(f, c * 3);
     }
+    this.measure();
+    // (it starts thin at its line and stands up from there)
+    for (let c = 0; c < CELLS; c++) {
+      if (this.inside[c]! >= 0.05) continue;
+      const o = c * CH + X0, [from, over] = style.taper([m[o]!, m[o + 1]!, m[o + 2]!]);
+      this.thick[c]! *= mix(from, 1, ease(0, over, this.inside[c]!));
+    }
     // (it fills a fold in the skin, as under a lower lip: hair doesn't lie down into it)
     let even = Float32Array.from({ length: CELLS }, (_, c) => m[c * CH]! + this.thick[c]!);
     for (let t = 0; t < 4; t++) even = evened(even);
     for (let c = 0; c < CELLS; c++) this.thick[c]! += Math.max(0, even[c]! - m[c * CH]! - this.thick[c]!) * ease(0.0015, 0.005, this.edge[c]!);
     for (let c = 0; c < CELLS * 3; c++) this.out[c] = at[c]! + n[c]! * this.thick[(c / 3) | 0]!;
     facingOf(this.out, this.face);
+  }
+
+  /** how far in from its line each place is: on from what's outside, over the skin, there and back over the map */
+  private measure(): void {
+    const { inside: d, bare, head: { at } } = this;
+    for (let c = 0; c < CELLS; c++) d[c] = bare[c]! > 0 ? 0.05 : 0;
+    const from = (c: number, q: number) => { if (d[q]! + 0.0005 < d[c]!) d[c] = Math.min(d[c]!, d[q]! + Math.hypot(at[c * 3]! - at[q * 3]!, at[c * 3 + 1]! - at[q * 3 + 1]!, at[c * 3 + 2]! - at[q * 3 + 2]!)); };
+    for (let t = 0; t < 4; t++) {
+      const s = t % 2 ? -1 : 1;
+      for (let y = 0; y < NB; y++) for (let x = 0; x < NA; x++) {
+        const j = s > 0 ? y : NB - 1 - y, i = s > 0 ? x : NA - 1 - x, c = j * NA + i, back = j - s >= 0 && j - s < NB ? j - s : j;
+        if (!d[c]) continue;
+        from(c, j * NA + ((i - s + NA) % NA));
+        for (const k of [-1, 0, 1]) from(c, back * NA + ((i + k + NA) % NA));
+      }
+    }
   }
 
   /** a number, or three, of the map between its places */
@@ -264,9 +289,9 @@ export class Crop {
       const S = this.three(this.head.at, p.a, p.b), N = unit(this.three(this.head.n, p.a, p.b)), T = this.one(this.thick, p.a, p.b), f = lone ? 0 : this.furrow(p.a, p.b);
       const rim = ease(0, 0.006, p.e), h = (lone ? T * 0.97 : Math.max(T * style.mass * mix(0.62, 1, ease(0.004, 0.013, T)) * (1 + 0.16 * f), Math.min(0.0024, T * 0.9))) - (1 - rim) * 0.0012;
       const x: V3 = [S[0] + N[0] * h, S[1] + N[1] * h, S[2] + N[2] * h], along = unit(this.three(this.flow, p.a, p.b));
-      const lit = style.shine(this.three(this.head.m, p.a, p.b, CH, X0)), much = this.deepAt(p.a, p.b);
+      const X = this.three(this.head.m, p.a, p.b, CH, X0), lit = style.shine(X), [thin, rimBy] = style.rim(X), much = this.deepAt(p.a, p.b);
       for (let q = 0; q < 3; q++) along[q]! *= lit;
-      return p.id = to.point(x, unit(this.three(this.face, p.a, p.b)), 0.5, 0.5, this.goes(p.a, p.b), this.slot, lone ? 1 : mix(style.thin, 1, ease(0, style.rim, p.e)), lone ? 0.85 : 1 - much * (0.4 - 0.16 * f), 0.5 + 0.1 * f, lone ? 0.95 : 1 - much * (0.28 - 0.2 * f), along);
+      return p.id = to.point(x, unit(this.three(this.face, p.a, p.b)), 0.5, 0.5, this.goes(p.a, p.b), this.slot, lone ? 1 : mix(thin, 1, ease(0, rimBy, this.one(this.inside, p.a, p.b))), lone ? 0.85 : 1 - much * (0.4 - 0.16 * f), 0.5 + 0.1 * f, lone ? 0.95 : 1 - much * (0.28 - 0.2 * f), along);
     };
     const cut = new Map<string, P>();
     const tri = (a: P, b: P, c: P): void => {
@@ -491,8 +516,8 @@ export class Crop {
         const layer = mix(style.mass, 1, q), roots = this.roots(fine.gap * mix(1.15, 0.95, ease(0.3, 1, q)), r);
         for (const [i, j] of roots) {
           const p0 = this.three(this.head.m, i, j, CH, X0), e = this.one(this.edge, i, j), T = this.one(this.thick, i, j);
-          // (where it's cut close there's room for one layer, and closer still it's an even nap)
-          if (T < style.nap || (T < 0.007 && q < 1 && q !== fine.layers[1])) continue;
+          // (where it's cut close there's room for one layer, and closer still it's an even nap; one goes over into the other lock by lock)
+          if (T < style.nap * (0.6 + 1.1 * r()) || (T < 0.007 && q < 1 && q !== fine.layers[1])) continue;
           // (short hair lies straighter)
           const bend = (0.32 * wander(p0[0] * 38, p0[1] * 38, p0[2] * 38, this.seed + 7) + (r() - 0.5) * style.loose) * mix(0.55, 1, ease(0.004, 0.010, T));
           const l = this.lock(i, j, layer * (0.93 + 0.14 * r()), style.long(p0, T) * (0.78 + 0.44 * r()) * mix(0.72, 1, ease(0, 0.012, e)), fine.steps + (fine.steps > 3 ? (T > 0.014 ? 2 : T > 0.009 ? 1 : 0) : 0), style.past, bend, style.up * mix(0.4, 1, q));
@@ -506,7 +531,7 @@ export class Crop {
     if (fine.strays) {
       for (const [i, j] of this.roots(style.strays / style.gap / fine.strays, r)) {
         const p0 = this.three(this.head.m, i, j, CH, X0), T = this.one(this.thick, i, j);
-        const l = this.lock(i, j, 1.05 + 0.18 * r(), style.long(p0, T) * (0.8 + 0.5 * r()), 6, style.past + 0.001, (r() - 0.5) * 1.1, style.up);
+        const l = this.lock(i, j, 1 + (14 + 51 * r()) * style.past, style.long(p0, T) * (0.8 + 0.5 * r()), 6, style.past * 1.3, (r() - 0.5) * 1.1, style.up);
         if (l && !kinked(l.path)) this.strip(to, l, 0.0011 + 0.0008 * r(), 1, 0.3 + 0.6 * r(), 1, r, 1);
       }
     }
@@ -556,8 +581,9 @@ export function grow(kit: PeopleKit, f: Figure, skin: Piece, at: Float32Array, w
       const low = Math.max(skin.paint![i * 4 + 1]!, skin.paint![i * 4 + 2]!), c = crops[skin.paint![i * 4]! > low ? 0 : 1];
       if (!c) return 1;
       const [a, b] = c.over([at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!]);
-      // (on the forehead it stands up from its line, and what's painted there would show under it as a white rim)
-      return c === crops[0] ? 0.8 * ease(0.001, 0.012, c.one(c.bare, a, b)) : ease(-0.003, 0.007, c.one(c.bare, a, b));
+      if (c !== crops[0]) return ease(-0.003, 0.007, c.one(c.bare, a, b));
+      // (over the ears and down the nape the stubble a fade goes over into; on the forehead it stands up from its line, and what's painted there would show under it as a white rim)
+      return 0.85 * mix(1, ease(0.001, 0.012, c.one(c.bare, a, b)), ease(0.02, 0.045, skin.pos[i * 3 + 2]!));
     },
   };
 }

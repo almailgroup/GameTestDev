@@ -25,8 +25,12 @@ export interface Style {
   nap: number;
   /** how coarse the mass is, times what the distance asks for */
   coarse: number;
-  /** what share of the thickness the mass fills; how full of strands it is at the very edge, and how far in till it's solid, m */
-  mass: number; thin: number; rim: number;
+  /** what share of the thickness the mass fills */
+  mass: number;
+  /** how full of strands it is at the very edge, and how far in till it's solid, m */
+  rim(p: V3): readonly [number, number];
+  /** what share of its thickness it has at the very edge, and how far in till it has it all, m */
+  taper(p: V3): readonly [number, number];
   /** bunches a metre; how far a lock strays from the combing by itself, radians; how much it turns in by at the most, radians a metre; how far along it's up at its layer (times the thickness there) */
   bunch: number; loose: number; stiff: number; up: number;
   /** how far out of the shape a lock may stand before it's cut, m: a trim's neatness */
@@ -57,7 +61,7 @@ const fullBeard = (by: number, more: Partial<Style> = {}): Style => ({
   lay(p, out) {
     const ax = Math.abs(p.x), front = ease(0.07, 0.118, p.z), lip = onLip(p.x, p.y, p.z);
     // (outside the lips, below the cheek line, and as far down the neck as it grows: round the mouth the skin's paint is too coarse to say)
-    const mouth = (Math.hypot(ax / 0.0275, (p.y - 1.5895) / 0.0086) - 1) * 0.0086, round = ease(0.092, 0.102, p.z) * ease(1.548, 1.556, p.y);
+    const k = Math.hypot(ax / 0.0262, (p.y - 1.5895) / 0.0086), mouth = ((k - 1) * k) / Math.max(1, Math.hypot(ax / 0.0262 ** 2, (p.y - 1.5895) / 0.0086 ** 2)), round = ease(0.092, 0.102, p.z) * ease(1.548, 1.556, p.y);
     const beard = Math.min(mix((p.beard - 0.3) * 0.014, 0.012, round), (along(CHEEK, p.z) - p.y) * 0.85, p.z > 0.09 ? mouth : 1);
     // the lip's own: from its border up to the nose, out to where it joins the beard
     const tache = p.z < 0.09 ? -1 : Math.min(p.y - 1.5970 + 0.0025 * Math.min(1, ax / 0.028) ** 2, 1.6095 + 0.0015 * ease(0.016, 0.022, ax) - 0.42 * Math.max(0, ax - 0.022) - p.y, (0.041 - ax) * 0.7) * 1.25;
@@ -68,22 +72,25 @@ const fullBeard = (by: number, more: Partial<Style> = {}): Style => ({
     let t = mix(0.0045, 0.0125, low) + 0.0065 * chin * low - 0.004 * under * (1 - chin);
     // (it slopes up from its edge, slowest under the lower lip, or it would stand over the mouth like a shelf)
     t *= mix(0.3, 1, ease(0, 0.010, out.edge)) * mix(1, mix(0.3, 1, ease(0, 0.022, mouth)), round * (1 - lip));
-    out.thick = mix(t, 0.0068 * mix(0.5, 1, ease(0, 0.004, out.edge)), lip) * by;
+    out.thick = mix(t, 0.0068 * mix(1, 0.5, ease(0.014, 0.032, ax)) * mix(0.5, 1, ease(0, 0.004, out.edge)), lip) * by;
     // down the cheeks and a little forward, off the chin; the moustache out from its middle and down
     out.way = [p.side * 0.10 * front, -1, mix(0.18, 0.30, front)];
-    if (lip > 0) { const m = ease(0, 0.005, ax) * p.side; out.way = [mix(out.way[0], m * 1.0, lip), mix(-1, -mix(1, 0.55, ease(0, 0.010, ax)), lip), mix(out.way[2], 0, lip)]; }
+    if (lip > 0) { const m = ease(0, 0.005, ax) * p.side; const end = ease(0.018, 0.032, ax); out.way = [mix(out.way[0], m * mix(1, 0.45, end), lip), mix(-1, -mix(mix(1, 0.55, ease(0, 0.010, ax)), 1, end), lip), mix(out.way[2], 0, lip)]; }
   },
-  long: (p, t) => mix(0.009 + t * 1.7, 0.015, onLip(...p)),
+  long: (p, t) => mix(0.009 + t * 1.35, 0.013, onLip(...p)),
   wide: p => mix(mix(0.0050, 0.0080, ease(1.61, 1.57, p[1])), 0.0042, onLip(...p)),
   gap: 0.0085, apart: p => mix(mix(0.75, 1, ease(1.62, 1.59, p[1])), 0.42, onLip(...p)),
   // (the chin and the moustache first, the sides last)
   pale: p => 0.16 * ease(0.05, 0.02, Math.abs(p[0])) * ease(1.585, 1.57, p[1]) + 0.06 * onLip(...p),
   // (short stiff hair, every one its own way: hardly any shine, least of all on the lip, where it would lie across a face like tape)
   shine: p => mix(0.7, 0.25, onLip(...p)),
-  strays: 0.022, nap: 0,
-  coarse: 0.75, mass: 0.55, thin: 0.4, rim: 0.005, bunch: 95, loose: 0.3, stiff: 28, up: 1.3, past: 0.002, over: p => mix(0.004, 0.0015, ease(0.095, 0.105, p[2]) * ease(1.562, 1.572, p[1])),
+  strays: 0.032, nap: 0,
+  coarse: 0.75, mass: 0.55, rim: () => [0.4, 0.006], taper: () => [1, 0.01], bunch: 95, loose: 0.24, stiff: 70, up: 1.3, past: 0.0006, over: p => mix(0.002, 0.001, ease(0.095, 0.105, p[2]) * ease(1.562, 1.572, p[1])),
   twist: 0.9, tip: 0.55, side: 0.36, end: 0.2, own: 0.28, ...more,
 });
+
+/** how much a place is the forehead's hairline, 0 … 1, not a side's */
+const front = (p: V3): number => ease(0.035, 0.065, p[2]) * ease(1.665, 1.69, p[1]);
 
 /** the parting's place across the head, m to their left */
 const PART = 0.034;
@@ -93,13 +100,13 @@ const sidePart = (high: number, more: Partial<Style> = {}): Style => ({
   lay(p, out) {
     const top = ease(1.700, 1.728, p.y + 0.10 * Math.max(0, p.z - 0.06)), back = ease(-0.02, -0.06, p.z), left = ease(PART - 0.004, PART + 0.006, p.x);
     // (not in the ear)
-    out.edge = Math.min((p.scalp - 0.42) * 0.022, Math.abs(p.x) > 0.05 ? (Math.hypot((p.y - 1.629) / 0.023, (p.z - 0.004 - (p.y - 1.629) * 0.15) / 0.0145) - 1) * 0.0145 : 1, p.y < 1.642 && p.z > 0 ? p.z - 0.029 : 1);
+    out.edge = Math.min((p.scalp - 0.42) * 0.022, Math.abs(p.x) > 0.05 ? (Math.hypot((p.y - 1.629) / 0.019, (p.z - 0.004 - (p.y - 1.629) * 0.15) / 0.011) - 1) * 0.011 : 1, p.y < 1.642 && p.z > 0 ? p.z - 0.029 : 1);
     const sides = mix(0.0022, 0.0095, ease(1.635, 1.700, p.y));
     const crest = mix(0.016, 0.030, ease(-0.05, 0.065, p.z)) * high;
     let t = mix(sides, mix(crest, 0.012, left), top);
     // (down to the skin's own line at the parting)
     t *= 1 - 0.72 * Math.exp(-(((p.x - PART) / 0.0042) ** 2)) * top * ease(-0.045, -0.015, p.z);
-    out.thick = t * mix(0.45, 1, ease(0, 0.007, out.edge));
+    out.thick = t;
     const s: V3 = [0, -1, -0.5 * ease(-0.05, 0.03, p.z)];
     // (up and back off the forehead, and only then across)
     const quiff = ease(0.018, 0.004, out.edge) * ease(0.045, 0.07, p.z);
@@ -114,7 +121,11 @@ const sidePart = (high: number, more: Partial<Style> = {}): Style => ({
   pale: p => 0.08 * ease(1.70, 1.66, p[1]) - 0.06 * ease(1.70, 1.73, p[1]),
   shine: p => mix(0.6, 0.85, ease(1.69, 1.72, p[1])),
   strays: 0.026, nap: 0.0048,
-  coarse: 1, mass: 0.8, thin: 0.42, rim: 0.006, bunch: 55, loose: 0.26, stiff: 30, up: 1.2, past: 0.0035, over: p => mix(0.002, 0.006, ease(1.61, 1.64, p[1])),
+  coarse: 1, mass: 0.8,
+  // (off the forehead it lies back close to the head for its first centimetres; over the ears and down the nape it's faded out to stubble)
+  rim: p => { const f = front(p); return [mix(0.2, 0.42, f), mix(0.011, 0.007, f)]; },
+  taper: p => { const f = front(p); return [mix(0.25, 0.1, f), mix(0.014, 0.036, f)]; },
+  bunch: 55, loose: 0.26, stiff: 30, up: 1.2, past: 0.0035, over: p => mix(0.002, 0.006, ease(1.61, 1.64, p[1])),
   twist: 0.8, tip: 0.5, side: 0.36, end: 0.2, own: 0.3, ...more,
 });
 
