@@ -270,7 +270,17 @@ function clash(ring: P2[], kinds: WallBays[][], sh: number): (a: number, b: numb
     if (Math.abs(ux) < 0.94) continue;
     kinds.forEach((w, s) => { for (const o of openingsOf(w[k]!, s, sh)) { const e = p[0] + ux * o.u0, g = p[0] + ux * o.u1; at.push([Math.min(e, g), Math.max(e, g), o.door ? 4 : 1]); } });
   }
-  const one = (v: number): number => { let c = 0; for (const [a, b, w] of at) { const over = Math.min(v - a, b - v) + 0.16; if (over > 0) c += w + over; } return c; };
+  // (flat, and each place asked about once: a block's stairs are tried in sixty places a bay)
+  const N = at.length, lo = new Float64Array(N), hi = new Float64Array(N), ws = new Float64Array(N), had = new Map<number, number>();
+  at.forEach(([a, b, w], i) => { lo[i] = a; hi[i] = b; ws[i] = w; });
+  const one = (v: number): number => {
+    const got = had.get(v);
+    if (got !== undefined) return got;
+    let c = 0;
+    for (let i = 0; i < N; i++) if (v > lo[i]! - 0.16 && v < hi[i]! + 0.16) c += ws[i]! + Math.min(v - lo[i]!, hi[i]! - v) + 0.16;
+    had.set(v, c);
+    return c;
+  };
   return (a, b) => one(a) + one(b);
 }
 
@@ -299,8 +309,8 @@ function blockCore(ring: P2[], doorX: number, hmax: number, frontZone: number, s
     for (const v of Math.abs(l + cw0 / 2 - doorX) < Math.abs(r + cw0 / 2 - doorX) ? [l, r] : [r, l]) { const c = fit(v, 0) ?? fit(v + (v === l ? 0.25 : -0.25), 0); if (c) return c; }
   } else {
     // (its walls between the windows, if a little to one side or a wider lift does it; the door's in it)
-    const at: [number, number, number][] = [];
-    for (let o = -1.4; o <= 1.41; o += 0.2) for (const wide of [0, 0.25, 0.5, 0.75]) { const x0 = doorX + o - (cw0 + wide) / 2; at.push([hits(x0, x0 + cw0 + wide) + Math.abs(o) * 0.12 + wide * 0.1, x0, wide]); }
+    const at: [number, number, number][] = [], r1 = (v: number): number => Math.round(v * 1e6) / 1e6;
+    for (let o = -1.4; o <= 1.41; o += 0.2) for (const wide of [0, 0.25, 0.5, 0.75]) { const x0 = doorX + o - (cw0 + wide) / 2; at.push([hits(r1(x0), r1(x0 + cw0 + wide)) + Math.abs(o) * 0.12 + wide * 0.1, x0, wide]); }
     at.sort((a, b) => a[0] - b[0]);
     for (const [, x0, wide] of at.slice(0, 12)) { const c = fit(x0, wide); if (c) return c; }
   }
@@ -430,10 +440,11 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
     }
     else if (b.kind === "apartment" || b.kind === "commercial" || b.kind === "tower" || b.kind === "civic" || b.kind === "hospital") {
       shopDepth = shops.length ? Math.min(9, Math.max(4.6, 6 + r() * 2.5)) : 0;
-      core = blockCore(ringF, doorAt, hmax, shopDepth || 3.4, shops.length > 0, levels > 2, clash(ringF, [low, high], st.sh));
+      const hits = clash(ringF, [low, high], st.sh);
+      core = blockCore(ringF, doorAt, hmax, shopDepth || 3.4, shops.length > 0, levels > 2, hits);
       // (a block whose stairs don't fit behind the middle of its front, where its outline's notched: behind another of its bays, the nearest that has room; or behind shallower shops)
       if (!core && fw.n > 1) {
-        const hits = clash(ringF, [low, high], st.sh), bays = [...Array(Math.min(fw.n, NO_DOOR)).keys()].map(i => bayAt(fw.L, fw.n, fw.spec, i).c - fw.L / 2).sort((p, q) => Math.abs(p - doorAt) - Math.abs(q - doorAt));
+        const bays = [...Array(Math.min(fw.n, NO_DOOR)).keys()].map(i => bayAt(fw.L, fw.n, fw.spec, i).c - fw.L / 2).sort((p, q) => Math.abs(p - doorAt) - Math.abs(q - doorAt));
         search: for (const fz of shops.length ? [shopDepth, 4.6] : [3.4]) for (const x of bays) { core = blockCore(ringF, x, hmax, fz, shops.length > 0, levels > 2, hits); if (core) { if (shops.length) shopDepth = fz; break search; } }
       }
       // (the street door opens on the hall before the stairs: in a narrow building, where they're to one side, it goes there too)
