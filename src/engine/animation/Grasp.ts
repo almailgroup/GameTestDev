@@ -83,6 +83,11 @@ export class Touching {
 /** how a finger is before it closes, and how much more bent it may be to start with, by its joints; what each part's touching is worth */
 const OPEN = [0.02, 0.12, 0.08], BENT = [0, 0.45, 0.9, 1.3], PART = [0, 1, 0.45], WORTH = [1, 1, 1.2];
 
+/** the furthest a palm's eased off what it holds, m */
+const EASE = 0.0032;
+/** a finger come out straight behind something (a spoke): the knuckle stopped sooner than that, for the middle joint to do the wrapping */
+const STOPS = [0.75, 0.9, 1.05], AGAIN = [0.45, 1.3];
+
 /** Close joint `j` of finger `f` till something of it from there on touches. */
 function close(t: Touching, a: HandAngles, f: number, j: number, press: number, limit = Infinity): void {
   const { hand, scale } = t, i = f * 3 + j, most = Math.min(MOST[i]!, limit, j === 2 ? 0.3 + 0.75 * a[i - 1]! : Infinity);
@@ -129,59 +134,80 @@ export function* taking(hand: HandShape, scale: number, thing: Thing, how: Takin
   t.at.set(0, how.along * hand.palmLength * scale, how.across * scale).applyQuaternion(t.turn).negate().add(how.on).addScaledVector(palm, -0.1 * scale);
   const flat = [...hand.palmFew, ...hand.few[THUMB]!], whole = [...hand.palm, ...hand.all[THUMB]!];
   const was = new THREE.Vector3();
+  /** how far the palm's eased off it for the fingers to get round, m */
+  let ease = 0;
   const seat = (all: number) => {
     was.copy(t.at);
     for (let again = 0; again < 5; again++) {
       for (let k = 0; k < 30; k++) {
-        const d = t.least(flat) - (how.off ?? -press);
+        const d = t.least(flat) - (how.off ?? ease - press);
         t.at.addScaledVector(palm, d < 0 ? d * 1.3 : d);
         if (Math.abs(d) < 1e-4) break;
       }
-      if (how.off !== undefined || !t.furthest(whole, flat, press + 0.0003)) break;
+      if (how.off !== undefined || !t.furthest(whole, flat, press - ease + 0.0003)) break;
     }
     t.at.lerp(was, 1 - all);
   };
   seat(1);
   // the fingers: each closed from the knuckle on, joint by joint, from a little more bent and a little less, and the
   // way that has most of it on what's held
-  const from = [0, 0, 0, 0];
-  const shut = (f: number, bent: number) => {
+  const from = [0, 0, 0, 0], stop = [Infinity, Infinity, Infinity, Infinity];
+  const shut = (f: number, bent: number, knuckle: number) => {
     for (let j = 0; j < 3; j++) a[f * 3 + j] = (how.open?.[f * 3 + j] ?? OPEN[j]!) + bent * PART[j]!;
-    for (let j = 0; j < 3; j++) close(t, a, f, j, press, how.most?.[f * 3 + j]);
+    for (let j = 0; j < 3; j++) close(t, a, f, j, press, Math.min(how.most?.[f * 3 + j] ?? Infinity, j ? Infinity : knuckle));
     // (still in it, straight as it is: the knuckle opens till it's not)
     const mine = [0, 1, 2].map(j => t.few[f * 3 + j]!);
     while (a[f * 3]! > LEAST[f * 3]! && mine.some(l => t.least(l) < -press - 0.0004)) { a[f * 3] = Math.max(LEAST[f * 3]!, a[f * 3]! - 0.05); hand.pose(a, f); }
+  };
+  // (how unlike the finger beside it, and whether it's as no finger lies: straight out, or hooked at the middle)
+  const beside = (f: number) => (f && !how.leave?.includes(f - 1) ? Math.max(Math.abs(a[f * 3]! - a[f * 3 - 3]!), Math.abs(a[f * 3 + 1]! - a[f * 3 - 2]!)) : 0);
+  const odd = (f: number) => a[f * 3 + 1]! < 0.5 || a[f * 3]! > 1.15 || a[f * 3 + 1]! > a[f * 3]! + 0.7 || beside(f) > 0.5;
+  const choose = (f: number) => {
+    let least = Infinity;
+    const look = (bent: number, knuckle: number) => {
+      shut(f, bent, knuckle);
+      let k = 0, near = 12;
+      for (let j = 0; j < 3; j++) { const d = Math.min(12, Math.abs(t.least(t.few[f * 3 + j]!) + press) * 1000); k += d * WORTH[j]!; near = Math.min(near, d); }
+      // (some of it's on it, whatever else)
+      k += Math.max(0, near - 1) * 20;
+      // (wrapped round it sooner than laid across it straight; none folded much more than the one beside it)
+      const knuckled = a[f * 3]!, middle = a[f * 3 + 1]!;
+      k += Math.max(0, 0.9 - middle) * 5 + Math.max(0, 0.5 - middle) * 25 + Math.max(0, knuckled - 1.1) * 15 + Math.max(0, middle - knuckled - 0.6) * 15;
+      if (f && !how.leave?.includes(f - 1)) for (let j = 0; j < 2; j++) { const d = Math.abs(a[f * 3 + j]! - a[f * 3 + j - 3]!); k += d * 8 + Math.max(0, d - 0.5) * 25; }
+      if (k < least) { least = k; from[f] = bent; stop[f] = knuckle; }
+      return odd(f);
+    };
+    let bad = true;
+    for (const bent of how.open ? [0] : BENT) { const o = look(bent, how.open ? Infinity : 1.3); if (from[f] === bent) bad = o; }
+    if (bad && !how.open) for (const knuckle of STOPS) for (const bent of AGAIN) look(bent, knuckle);
+    shut(f, from[f]!, stop[f]!);
   };
   for (let f = 0; f < 4; f++) {
     if (how.leave?.includes(f)) continue;
     yield;
     hand.pose(a);
-    let least = Infinity;
-    for (const bent of how.open ? [0] : BENT) {
-      shut(f, bent);
-      let k = 0;
-      for (let j = 0; j < 3; j++) k += Math.min(12, Math.abs(t.least(t.few[f * 3 + j]!) + press) * 1000) * WORTH[j]!;
-      // (wrapped round it sooner than laid across it straight; none folded much more than the one beside it)
-      k += Math.max(0, 0.9 - a[f * 3 + 1]!) * 5;
-      if (f && !how.leave?.includes(f - 1)) for (let j = 0; j < 2; j++) k += Math.abs(a[f * 3 + j]! - a[f * 3 + j - 3]!) * 5;
-      if (k < least) { least = k; from[f] = bent; }
-    }
-    shut(f, from[f]!);
+    choose(f);
   }
   // the palm's skin has gone with the knuckles: down to it again, and the fingers from there, minding what the few places looked at missed
   for (let round = 0; round < 7; round++) {
     yield;
     hand.pose(a);
     if (how.off === undefined) seat(round < 3 ? 0.55 : 0.35);
+    let caught = false;
     for (let f = 0; f < 4; f++) {
       if (how.leave?.includes(f)) continue;
+      // (come out wrong now that the palm's where it is: chosen again)
+      if (!how.open && round > 1) { shut(f, from[f]!, stop[f]!); if (odd(f)) choose(f); }
       for (let again = round < 5 ? 5 : 0; again < 6; again++) {
-        shut(f, from[f]!);
+        shut(f, from[f]!, stop[f]!);
         let more = false;
         for (let j = 0; j < 3; j++) more = t.missed(f * 3 + j, press + 0.0003) || more;
         if (!more) break;
       }
+      // (stopped at its root, the rest of it hooked round: the hand's too far onto it)
+      if (!how.open && a[f * 3 + 1]! > a[f * 3]! + 0.7) caught = true;
     }
+    if (caught && round < 6) ease = Math.min(EASE, ease + EASE / 2);
   }
   if (how.thumb && !how.thumb.still) { yield; hand.pose(a); }
   if (how.thumb && !how.thumb.still) thumb(t, a, how.thumb.way, how.thumb.touch ?? 1, press);
