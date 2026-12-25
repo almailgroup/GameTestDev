@@ -34,13 +34,14 @@ class Sheets:
     def __init__(self):
         self.V, self.F, self.U, self.n = [], [], [], 0
 
-    def add(self, grid, box, inside, ring=False):
-        """box: (u0, v0, u1, v1), u along the grid's first way; inside: a point it faces away from;
-        ring: its last row is its first again (it goes all the way round)"""
+    def add(self, grid, box, inside, ring=False, uv=None):
+        """box: (u0, v0, u1, v1), u along the grid's first way (or uv: each point's own); inside: a point it faces
+        away from; ring: its last row is its first again (it goes all the way round)"""
         n, m = grid.shape[:2]
-        u = np.linspace(box[0], box[2], n)[:, None] * np.ones(m)
-        v = np.ones(n)[:, None] * np.linspace(box[1], box[3], m)
-        uv = np.stack([u, v], -1)
+        if uv is None:
+            u = np.linspace(box[0], box[2], n)[:, None] * np.ones(m)
+            v = np.ones(n)[:, None] * np.linspace(box[1], box[3], m)
+            uv = np.stack([u, v], -1)
         i, j = n // 2, m // 2
         q = grid[i, j]
         way = np.cross(grid[min(i + 1, n - 1), j] - grid[i - 1, j], grid[i, min(j + 1, m - 1)] - grid[i, j - 1])
@@ -63,9 +64,9 @@ class Sheets:
         return V, [[int(ids[i]) for i in q] for q in self.F]
 
 
-def build(w, name, fig, slot, size, levels, ao):
+def build(w, name, fig, slot, size, levels, ao, weigh=None):
     """a hat from its three levels of detail (Sheets, the finest first), all on one picture; the picture's light and
-    shade are the finest's"""
+    shade are the finest's. weigh(points) -> what each goes with (left out: the head alone)"""
     from wardrobe import Made
     V, F, U, of = [], [], [], []
     for k, S in enumerate(levels):
@@ -75,7 +76,7 @@ def build(w, name, fig, slot, size, levels, ao):
         U += S.U
         of += [k] * sum(len(q) - 2 for q in f)
     V, of = np.concatenate(V), np.array(of)
-    W = head_only(fig, len(V))
+    W = head_only(fig, len(V)) if weigh is None else weigh(V)
     P = parts.Part(name, fig.sex, fig.st.rest(V, W, fig.easy_mats), F, U, W, slot, name, pose=V)
     P.lods = [P.tris[of == k] for k in range(len(levels))]
     n = np.zeros_like(P.pose)
@@ -215,8 +216,9 @@ def helmet(w, name="helmet_m", sex="m"):
         S.add(peak(base, way, long, lambda x, far: 0.004 * (far / 0.046) ** 2, rows=peak_rows), HELMET["peak"], c + [0, 0.02, 0.1])
         # the strap: from inside the shell under each ear, under the chin
         if strap_n:
-            st_ = strap(tree, o, side(1) + [[0, L["chin"] - 0.03, L["front"] - 0.045]] + side(-1)[::-1], n=strap_n)
-            S.add(st_ if strap_n > 12 else st_[:, [0, 2, 4]], HELMET["strap"], c)
+            # (laid on the face once, finely; further off, every third of its points and no round to its edges)
+            st_ = strap(tree, o, side(1) + [[0, L["chin"] - 0.03, L["front"] - 0.045]] + side(-1)[::-1], n=25)
+            S.add(st_ if strap_n == 25 else st_[::3][:, [0, 2, 4]], HELMET["strap"], c)
         return S
     size = (256, 256)
     # (1,496 triangles near, 360 in the middle distance, 72 far off)
