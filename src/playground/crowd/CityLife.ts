@@ -1196,7 +1196,8 @@ export class CityLife implements Director {
   /** Something in their hands from now on. */
   private give(w: Walker, what: "bag" | "coffee" | null): void {
     if (what === "bag") { w.carry = "bag"; w.bagHue = this.rnd(); }
-    else if (what === "coffee") w.cup = "coffee";
+    // (nobody runs with a paper cup: a jogger drinks it there)
+    else if (what === "coffee" && w.persona.kind !== "jogger") w.cup = "coffee";
   }
 
   /** A place with people at it, four times a second: a queue's front is served, people talking take turns. */

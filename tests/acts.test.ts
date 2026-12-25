@@ -774,6 +774,8 @@ describe("sliding", () => {
     // and up into his run again
     b.hold(1.5, { ...F, mode: "dash" }, "on");
     expect(b.p.action).toBe("sprint");
+    // (the leg that pushes off first was held out behind him dead straight, and its knee gave 44 degrees at once)
+    expect(b.worst("on").snap, said(b.worst("on"))).toBeLessThan(35);
   });
 
   it("the next slide is the sample's other one, laid back on a hand with a leg out ahead; then the first again", () => {

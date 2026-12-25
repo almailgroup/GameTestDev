@@ -569,7 +569,17 @@ export class FootIK {
           // lifted: it goes with the animation's swing at once, what it was off by fading. (Fading from
           // the spot on the ground instead held a sprinter's foot back until the leg was dead straight,
           // then let it fly: the shin caught up 44 degrees in a frame)
-          T.x += p.offX * ease(p.hold); T.z += p.offZ * ease(p.hold);
+          at(leg.thigh, v2);
+          const was = T.distanceTo(v2), e = ease(p.hold);
+          T.x += p.offX * e; T.z += p.offZ * e;
+          // (behind him at first, but the leg no longer than the animation has it for long: it was held out dead
+          // straight while the clip's knee was folding, and folded 45 degrees in the frame it caught up)
+          const long = T.distanceTo(v2);
+          if (long > was) {
+            at(leg.calf, v1);
+            const whole = v1.distanceTo(v2) + v1.distanceTo(at(leg.foot, C));
+            T.sub(v2).multiplyScalar((was + (Math.min(long, Math.max(was, whole)) - was) * e * e) / long).add(v2);
+          }
         }
         T.y += (p.at.y + (targetY - rootY - offs[i]!) - T.y) * h;
         if (p.hold <= 0) p.at = null;
