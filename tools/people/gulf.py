@@ -137,7 +137,8 @@ class Wrap:
             half = np.interp(f, np.linspace(0, 1, len(wide)), wide) / 2
             for j, g in enumerate(np.linspace(-1, 1, m)):
                 o = np.array([c[0] + g * half * (-s), c[1] - (0.012 * abs(g) + slant * g) * f, 0.0])
-                h = max([0.6 - x[3] for x in (q.ray_cast([o[0], o[1], 0.6 * s], [0, 0, -s], 0.6) for q in t) if x[3] is not None] or [0.10])
+                # (and between it and the next: an edge there would come up through it)
+                h = max([0.6 - x[3] for x in (q.ray_cast([o[0] + e * half / (m - 1), o[1], 0.6 * s], [0, 0, -s], 0.6) for q in t for e in (-1, -0.5, 0, 0.5, 1)) if x[3] is not None] or [0.10])
                 o[2] = s * h
                 G[i, j] = o
         z = G[..., 2] * s
@@ -331,6 +332,7 @@ def recipes(w, add):
         """The bisht: a wide thin cloak over the shoulders of a dishdasha, open down the front, a band of gold thread (zari)
         round the neck and down both edges. The ghutra lies over it; his arms are inside it."""
         over = [parts.tree(*w.surface(n)) for n in ("body_m", "dishdasha")]
+        back = [parts.tree(*w.surface("ghutra_back"))]
         hem = 0.10
         ys, half = np.array([(1.60, 0.052), (1.50, 0.058), (1.40, 0.050), (1.25, 0.052), (1.0, 0.066), (0.5, 0.090), (0.0, 0.105)])[::-1].T   # (how far off the middle each edge hangs)
 
@@ -344,6 +346,8 @@ def recipes(w, add):
                 A[r] = a0 + us * (2 * np.pi - 2 * a0)
                 for c, a in enumerate(A[r]):
                     R[r, c] = hit_from_outside(over, np.array([0, y, c0[r]]), np.array([np.sin(a), 0, np.cos(a)]))
+            lies = np.array([[max(hit_from_outside(back, np.array([0, y + d, c0[r]]), np.array([np.sin(a), 0, np.cos(a)])) for d in (-0.012, 0, 0.012)) if 1.33 < y < 1.515 and np.cos(a) > 0.05 else 0 for a in A[r]] for r, y in enumerate(Y)])
+            lies = ndimage.maximum_filter(lies, (1, 3 if cols > 30 else 1))
             raw = R.copy()
             for r in range(rows - 2, -1, -1):
                 R[r] = np.maximum(R[r], R[r + 1] - 2.6 * (Y[r] - Y[r + 1]))
@@ -355,6 +359,8 @@ def recipes(w, add):
             R = R + (np.minimum(R, way) - R) * step(1.46, 1.39, y)
             fall = step(1.35, 0.5, y)
             k = 8 * A + 1.1 * np.sin(2 * A + 0.9) + 0.3 * (1.4 - y)
+            # (in front of the shoulders over the thrown-back ghutra's sides, which it's put on after)
+            R = np.where((np.cos(A) > 0.05) & (y > 1.33) & (y < 1.515) & (lies < R + 0.035), np.maximum(R, lies + 0.002), R)
             R = R + 0.0055 + 0.007 * step(1.42, 1.25, y) + fall * (0.018 * np.cos(k) + 0.009 * np.cos(2 * k + 0.7) + 0.018)
             return np.stack([np.sin(A) * R, y * np.ones_like(A), c0[:, None] + np.cos(A) * R], -1)
 
