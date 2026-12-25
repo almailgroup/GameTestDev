@@ -260,6 +260,7 @@ def recipes(w):
     add("dress_f", dress)
 
     # ------------------------------------------------------------ a hi-vis vest
+    # (cut low and wide at the neck, as they are: the shirt's collar lies inside it, and doesn't come through it in shards)
     def vest():
         cut = robes.Cut(m, waist=1.05, hem=0.93, rows=5, ease=(0.022, 0.030), sleeve=(0.018, 0.018), sleeve_to=0.09, neck_to=1.475, girth=(0.20, 0.17), hip_ease=0.035)
         band = lambda y, a, b: step(a - 0.002, a + 0.002, y) * step(b + 0.002, b - 0.002, y)
@@ -273,7 +274,7 @@ def recipes(w):
             x, y = np.abs(p[..., 0]), p[..., 1]
             return np.clip(band(y, 1.04, 1.09) + band(y, 1.17, 1.22) + band(x, 0.085, 0.13) * (y > 1.22) * (t < 0.12), 0, 1)
 
-        return w.hung("vest_m", "m", cut, OVER, (320, 320), frames=20, pin=lambda v: np.clip((v[:, 1] - 1.38) / 0.04, 0, 1), paint=paint, mask=mask, bend=2.0, lods=(1800, 700, 220), over=("shirt_m",), neckline=(-0.004, 0.092, 1.520))
+        return w.hung("vest_m", "m", cut, OVER, (320, 320), frames=20, pin=lambda v: np.clip((v[:, 1] - 1.38) / 0.04, 0, 1), paint=paint, mask=mask, bend=2.0, lods=(1800, 700, 220), over=("shirt_m",), neckline=(0.018, 0.133, 1.520))
 
     add("vest_m", vest)
 

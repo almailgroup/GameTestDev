@@ -407,7 +407,7 @@ def both(*fns):
     return fn
 
 
-def raised(w, made, high=0.045, lean=0.004, thick=0.0025, where=None, rows=3, level=0):
+def raised(w, made, high=0.045, lean=0.004, thick=0.0025, where=None, rows=3, level=0, clear=0.0075):
     """A stand collar grown from a garment's neck edge: up along the neck, over, and a little down inside."""
     P = made.part
     fig = w.figs[P.sex]
@@ -422,7 +422,7 @@ def raised(w, made, high=0.045, lean=0.004, thick=0.0025, where=None, rows=3, le
     layers = []
     for k in range(1, rows + 3):
         s = min(k / rows, 1.0)
-        off = 0.0075 + lean * s
+        off = clear + lean * s
         if k == rows + 1:
             off -= thick
             s = 0.97
@@ -866,7 +866,8 @@ def recipes(w, add):
         """a stand collar, for what is cut like the sweatshirt: a tracksuit's top, a chef's jacket, a rider's"""
         made = sweat_cut()
         n = len(made.part.p)
-        raised(w, made, 0.047)
+        # (well clear of the neck: a few big faces round it, and it showed through between two of them in front)
+        raised(w, made, 0.047, clear=0.0160)
         P = made.part
         P.tris = P.tris[(P.tris >= n).any(1)]
         a = np.arctan2(P.pose[:, 0], P.pose[:, 2])
