@@ -70,7 +70,7 @@ export function homeView(p: Parts): Node {
     const cells = items.map((it, j) => (it.app ? appCell(p, it.app, true, i === 0 && j === 0) : folderCell(p, it)));
     const lines: Node[] = [];
     for (let r = 0; r < cells.length; r += 3) lines.push(row({ align: "start" }, ...[0, 1, 2].map(c => (cells[r + c] ? col({ grow: 1, align: "fill" }, cells[r + c]) : col({ grow: 1 })))));
-    return col({ key: `page-${i}`, pad: [12, 8], gap: 14 }, i === 0 && col({ pad: [4, 0, 6, 4] }, weather(p)), ...lines);
+    return col({ key: `page-${i}`, pad: [12, 8], gap: 14 }, i === 0 && col({ pad: [4, 4, 6, 4] }, weather(p)), ...lines);
   });
   const find: Node = row({ key: "search", h: 38, r: 19, bg: GLASS, pad: [16, 0], gap: 8, spread: "center", on: () => p.search(find), name: both("Search", "بحث") }, icon("search", 0xffffffff, 18), text(both("Search", "بحث"), { size: 16, weight: 600, ink: 0xffffffff }));
   return col({ h: H }, gap(TOP),
@@ -128,7 +128,7 @@ export function shadeView(p: Parts): Node {
     row({ gap: 10 }, tile("buzz", "phone", both("Vibrate", "الاهتزاز"), s.buzz, () => { s.buzz = !s.buzz; }), tile("tongue", "globe", speaking() === "ar" ? "English" : "العربية", false, () => s.set("tongue", speaking() === "ar" ? "en" : "ar"))),
     slider(b, x => { s.set("bright", x); p.ui.shadeAgain(); }, { icon: "sun", key: "bright", name: both("Brightness", "السطوع"), h: 56 }),
     slider(v, x => { s.volume = x; p.ui.shadeAgain(); }, { icon: "volume", key: "volume", name: both("Volume", "مستوى الصوت"), h: 56 }),
-    row({ pad: [6, 10, 0, 6], spread: "between" }, text(both("Notifications", "الإشعارات"), { weight: 700, size: 20 }), p.notes.length > 0 && row({ on: p.forget, key: "clear", h: 36, r: 18, pad: [14, 0], bg: "card", name: both("Clear", "مسح") }, text(both("Clear", "مسح"), { size: "note", weight: 650 }))),
+    row({ pad: [6, 6, 0, 8], spread: "between" }, text(both("Notifications", "الإشعارات"), { weight: 700, size: 20 }), p.notes.length > 0 && row({ on: p.forget, key: "clear", h: 36, r: 18, pad: [14, 0], bg: "card", name: both("Clear", "مسح") }, text(both("Clear", "مسح"), { size: "note", weight: 650 }))),
     ...(p.notes.length ? p.notes.map((n, i) => noteCard(p, n, i, false)) : [note(both("Nothing new", "لا جديد"), { pad: [6, 4] })])));
 }
 
@@ -141,7 +141,7 @@ export function keyboardView(p: Parts): Node {
   const key = (s: string, first = false): Node => col({ key: `key-${s}`, w: one, h: 44, r: 8, bg: "card", align: "center", spread: "center", on: () => p.key(s), name: s, first }, text(k.shift && !k.ar ? s.toUpperCase() : s, { size: 21, weight: 550 }));
   const big = (id: string, w: number | undefined, inside: Node, name: Words, on = false): Node => col({ key: `key-${id}`, w, grow: w ? undefined : 1, h: 44, r: 8, bg: on ? "accent" : "well", align: "center", spread: "center", on: () => p.key(id), name }, inside);
   const said = p.typed();
-  return col({ bg: "page", pad: [5, 8, 5 + BOTTOM, 5], gap: 7 },
+  return col({ bg: "page", pad: [8, 5, BOTTOM + 5, 5], gap: 7 },
     row({ gap: 8, pad: [5, 0] }, text(said || " ", { grow: 1, lines: 1, size: 20, weight: 600 }), row({ key: "key-done", h: 38, r: 19, pad: [16, 0], bg: "accent", on: () => p.key("done"), name: both("Done", "تم") }, text(both("Done", "تم"), { size: "note", weight: 700, ink: theme.on }))),
     ...set.map((l, i) => new Ltr({ gap: sp, spread: "center" }, [
       ...(i === 2 && !k.ar && !k.numbers ? [big("shift", 40, icon("shift", k.shift ? theme.on : "ink", 22), both("Capitals", "أحرف كبيرة"), k.shift)] : []),

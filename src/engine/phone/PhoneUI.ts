@@ -1002,7 +1002,7 @@ export class PhoneUI implements Shell {
 
   private drawFoot(p: Brush, whole: boolean): void {
     const r = this.now_, light = !(r?.top?.def.dark || this.dark), onApp = whole || (r && this.filled > 0.9);
-    const ink: Ink = (this.shaded.x > 0.5 ? !this.dark : onApp && light && this.locked.x < 0.5) ? 0x12151aff : 0xffffffff;
+    const ink: Ink = (this.shaded.x > 0.5 || this.keysUp.x > 0.5 ? !this.dark : onApp && light && this.locked.x < 0.5) ? 0x12151aff : 0xffffffff;
     if (this.pad && this.pad !== "keys") { const w = this.where(), own = w === "app" || w === "tabs" ? this.now_?.top?.hints : null; drawHints(p, own ?? hintsFor(w), this.pad, ink, W, H); return; }
     if (this.keysUp.x > 0.5) return;
     if (r || this.locked.x > 0.5 || this.shaded.x > 0.5) p.box((W - 108) / 2, H - 13, 108, 4.500, 2.250, fade(ink, 0.92));

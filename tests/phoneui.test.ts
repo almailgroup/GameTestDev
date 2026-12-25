@@ -43,7 +43,7 @@ describe("the phone, by a controller alone", () => {
   it("moves money between accounts, both ways, and says why when it can't", async () => {
     const h = await awake(), b = h.ui.bank;
     await h.reach("icon-money");
-    await h.reach("Between my accounts");
+    await h.reach("My accounts");
     await h.pad({ tab: 1 });
     expect(h.said().indexOf("Savings account")).toBeLessThan(h.said().indexOf("Current account"));
     await h.pad({ tab: -1 });

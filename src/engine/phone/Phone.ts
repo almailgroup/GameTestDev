@@ -111,8 +111,11 @@ export class Phone {
   private readonly view = { pos: new THREE.Vector3(), via: new THREE.Vector3(), eye: new THREE.Vector3() };
   /** the camera's place from the eyes now (right, back, up), on its way to the stand there's room for */
   private readonly stand = new THREE.Vector3(...STANDS[0]);
-  /** (the stands, for trying others) */
+  /** (the stands, and how far off the picture's middle the phone is, of its height: for trying others) */
   stands: readonly (readonly [number, number, number])[] = STANDS;
+  readonly frame = { side: 0.13, up: 0.1 };
+  /** where it is held, from the eyes, m */
+  readonly at = { fwd: 0.32, down: 0.24 };
   private placed = false;
   private camera: THREE.PerspectiveCamera | null = null;
   private canvas: HTMLCanvasElement | null = null;
@@ -307,7 +310,7 @@ export class Phone {
 
     // held up: in front of the chest and a little to the right (one hand), a forearm from the eyes, facing them
     head.getWorldPosition(eye).addScaledVector(UP, 0.07 * s).addScaledVector(fwd, 0.07 * s);
-    const p = this.held.p.copy(eye).addScaledVector(fwd, 0.27 * s).addScaledVector(UP, -0.3 * s).addScaledVector(right, 0.03 * s);
+    const p = this.held.p.copy(eye).addScaledVector(fwd, this.at.fwd * s).addScaledVector(UP, -this.at.down * s).addScaledVector(right, 0.03 * s);
     this.view.eye.copy(eye);
     this.standAt(eye, fwd, right, s, dt);
     this.view.via.copy(eye).addScaledVector(right, (this.stand.x < 0 ? -1.1 : 1.1) * s).addScaledVector(fwd, -0.9 * s).addScaledVector(UP, 0.4 * s);
@@ -605,9 +608,13 @@ export class Phone {
     o.pos.copy(v.pos);
     // held up, a hand moves a little with the breath
     const t = this.clockAt; o.pos.y += Math.sin(t * 1.3) * 0.0012; o.pos.x += Math.sin(t * 0.83) * 0.0009;
-    // the phone a little right of the middle, so the shoulder's in at the left and the street round them
+    // the phone a little right of the middle and below it, so the shoulder's in at the left and the street past them
     o.look.copy(this.held.p);
-    if (!this.eyes && aspect > 1.2) { const right = A.subVectors(o.look, o.pos).cross(UP).normalize(); o.look.addScaledVector(right, -0.035 * Math.sign(this.stand.x || 1)); }
+    if (!this.eyes) {
+      const high = PHONE.h / share, to = A.subVectors(o.look, o.pos), right = B.crossVectors(to, UP).normalize(), up = C.crossVectors(right, to).normalize();
+      if (aspect > 1.2) o.look.addScaledVector(right, -this.frame.side * high * Math.sign(this.stand.x || 1));
+      o.look.addScaledVector(up, this.frame.up * high * (this.small ? 0.5 : 1));
+    }
     o.via = this.eyes ? undefined : v.via;
     return o;
   }

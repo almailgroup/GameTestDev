@@ -116,15 +116,17 @@ export const BLUR_FRAG = /* glsl */ `
 precision highp float;
 uniform sampler2D uSrc; uniform vec2 uStep; uniform float uWide;
 in vec2 vUv; out vec4 outColor;
+// (only its full size: the smaller copies are still the last frame's)
+vec4 look(vec2 at) { return textureLod(uSrc, at, 0.0); }
 void main() {
   if (uWide < 0.5) {
-    outColor = 0.25 * (texture(uSrc, vUv + uStep * vec2(-1.0, -1.0)) + texture(uSrc, vUv + uStep * vec2(1.0, -1.0)) + texture(uSrc, vUv + uStep * vec2(-1.0, 1.0)) + texture(uSrc, vUv + uStep));
+    outColor = 0.25 * (look(vUv + uStep * vec2(-1.0, -1.0)) + look(vUv + uStep * vec2(1.0, -1.0)) + look(vUv + uStep * vec2(-1.0, 1.0)) + look(vUv + uStep));
     return;
   }
-  vec4 c = texture(uSrc, vUv) * 0.1329;
-  c += (texture(uSrc, vUv + uStep * 1.46) + texture(uSrc, vUv - uStep * 1.46)) * 0.2323;
-  c += (texture(uSrc, vUv + uStep * 3.40) + texture(uSrc, vUv - uStep * 3.40)) * 0.1353;
-  c += (texture(uSrc, vUv + uStep * 5.35) + texture(uSrc, vUv - uStep * 5.35)) * 0.0512;
-  c += (texture(uSrc, vUv + uStep * 7.30) + texture(uSrc, vUv - uStep * 7.30)) * 0.0148;
+  vec4 c = look(vUv) * 0.1329;
+  c += (look(vUv + uStep * 1.46) + look(vUv - uStep * 1.46)) * 0.2323;
+  c += (look(vUv + uStep * 3.40) + look(vUv - uStep * 3.40)) * 0.1353;
+  c += (look(vUv + uStep * 5.35) + look(vUv - uStep * 5.35)) * 0.0512;
+  c += (look(vUv + uStep * 7.30) + look(vUv - uStep * 7.30)) * 0.0148;
   outColor = c / (0.1329 + 2.0 * (0.2323 + 0.1353 + 0.0512 + 0.0148));
 }`;
