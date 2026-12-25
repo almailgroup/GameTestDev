@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { Crane } from "../src/game/services/live/crane";
+import { HiredCars } from "../src/game/services/live/HiredCars";
 import { HandOver } from "../src/game/services/live/handOver";
 import { setOut } from "../src/game/services/live/gather";
 import { lookFor } from "../src/game/services/live/look";
@@ -112,7 +113,8 @@ describe("the services' side of the world", () => {
   it("a bag's brought over from the car, handed to you once, and they go back", () => {
     const p = people(), me = you({ x: 12, z: 3 });
     let got = 0;
-    const h = new HandOver({ extras: p.extras, foot, you: () => me, door: () => me }, { x: 0, z: 0 }, () => { got++; });
+    // (the order's done with as it's taken, which calls the bearer off: they still walk back, not vanish at your elbow)
+    const h: HandOver = new HandOver({ extras: p.extras, foot, you: () => me, door: () => me }, { x: 0, z: 0 }, () => { got++; h.cancel(); });
     let t = 0, when = 0;
     for (; t < 60 && !h.over; t += 0.2) { h.tick(0.2); p.step(0.2); if (got && !when) when = t; if (t > 3 && t < 5) me.z += 0.2; }
     const e = p.made[0]!;
@@ -136,8 +138,25 @@ describe("the services' side of the world", () => {
     expect([got, h.over]).toEqual([1, true]);
     // (called off: nobody left standing, and nothing handed over)
     const q = people(), g = new HandOver({ extras: q.extras, foot, you: () => you({ x: 20 }), door: () => me }, { x: 0, z: 0 }, () => { got++; });
-    g.tick(0.2); g.cancel(); g.tick(0.2);
-    expect([got, q.made[0]!.gone]).toEqual([1, true]);
+    for (let i = 0; i < 30; i++) { g.tick(0.2); q.step(0.2); }
+    const was = q.made[0]!.x;
+    g.cancel(); g.tick(0.2);
+    expect([was > 3, g.over]).toEqual([true, false]);
+    for (let i = 0; i < 90 && !g.over; i++) { g.tick(0.2); q.step(0.2); }
+    expect([got, g.over, q.made[0]!.gone, q.made[0]!.x < 2.5]).toEqual([1, true, true, true]);
+  });
+
+  it("the car waits for whoever got out of it before it drives off", () => {
+    let left = 0;
+    const car = { uid: 7, x: 0, y: 0, z: 0, yaw: 0, speed: 0, wrecked: false };
+    const traffic = { hire: () => 7, find: () => car, errand: () => null, dismiss: () => { left++; } } as never;
+    const cars = new HiredCars(traffic), c = cars.hire({ model: "", variant: 0 }, { x: 0, z: 0 }, 10, { x: 0, z: 0, stop: true })!;
+    let back = false;
+    c.keep = () => back;
+    c.dismiss(); cars.update(); cars.update();
+    expect([left, c.gone, cars.cars.length]).toEqual([0, false, 1]);
+    back = true; cars.update(); cars.update();
+    expect([left, c.gone, cars.cars.length]).toEqual([1, true, 0]);
   });
 
   it("everything that's set down is taken away again, and leaves nothing behind it", () => {
