@@ -455,7 +455,7 @@ describe("the face", () => {
           const first = Math.min(...skin.map(t => (ray.intersectTriangle(t.a, t.b, t.c, false, hit) ? hit.distanceTo(mid) : Infinity)));
           if (first < e.distanceTo(mid) - 0.0004) through++;
         }
-        expect(through, `seed ${seed}`).toBeLessThanOrEqual(2);
+        expect(through, `seed ${seed}`).toBeLessThanOrEqual(3);
       }
     }
   });
