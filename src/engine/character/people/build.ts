@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Drape, HUNG, OFFSET } from "./cloak";
+import { FINE, grow, grownOf } from "./groom";
 import type { PeopleKit, Piece, Sexed } from "./kit";
 
 /**
@@ -311,7 +312,9 @@ function finer(streams: [string, Stream, number, boolean][], index: number[], to
 export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Drape | null = null, slim = IN_ROBE): THREE.BufferGeometry {
   const lod = Math.min(level, kit.levels - 1), last = lod === kit.levels - 1, near = kit.levels - lod > 2;
   const skin = kit.piece(`skin_${f.sex}`);
-  const pieces = [skin, kit.piece(`eyes_${f.sex}`), ...f.parts.filter(n => kit.has(n)).map(n => kit.piece(n))];
+  // (the haircuts and beards that are grown on their own head: not the kit's pieces of that name)
+  const own = grownOf(f);
+  const pieces = [skin, kit.piece(`eyes_${f.sex}`), ...f.parts.filter(n => kit.has(n) && n !== own.scalp && n !== own.beard).map(n => kit.piece(n))];
   let worn = 0;
   for (const p of pieces) { const bit = kit.header.covers?.[p.name]; if (bit !== undefined) worn |= 1 << bit; }
   // the skin whole (hats and hair are tied to points of the nearest level)
@@ -320,7 +323,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   for (let i = 0; i < skinMove.length; i++) skinMove[i] = skinAt[i]! - skin.pos[i]!;
   // (painted hair standing off the skin is all of it far off; nearer, a hair or beard piece lies over that, which only fills it)
   const under = (kind: string, high: number) => (!last && f.parts.some(n => n.startsWith(kind)) ? Math.min(high, 0.0014) : high);
-  const hair = under("hair_", f.hair), beard = under("beard_", f.beard), tache = under("beard_", f.tache);
+  const grown = grow(kit, f, skin, skinAt, worn, FINE[last ? "far" : near ? "near" : kit.levels > 2 ? "middle" : "phone"]);
+  const hair = own.scalp ? 0 : under("hair_", f.hair), beard = own.beard ? 0 : under("beard_", f.beard), tache = own.beard ? 0 : under("beard_", f.tache);
   if (skin.paint) {
     for (let i = 0; i < skin.n; i++) {
       const out = Math.max((skin.paint[i * 4]! / 255) * hair, (skin.paint[i * 4 + 1]! / 255) * beard, (skin.paint[i * 4 + 2]! / 255) * tache);
@@ -329,7 +333,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     }
   }
   const counts = pieces.map(p => pointsOf(p.lods[lod]!));
-  let total = counts.reduce((a, b) => a + b, 0);
+  let total = counts.reduce((a, b) => a + b, 0) + (grown?.hair.n ?? 0);
   const pos = new Float32Array(total * 3), nrm = new Int8Array(total * 4), uv = new Uint16Array(total * 2);
   const bone = new Uint8Array(total * 4), wgt = new Uint8Array(total * 4), meta = new Uint8Array(total * 4);
   const shade = new Uint8Array(total * 4);
@@ -378,6 +382,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     if (mime && p.mime) mime.set(p.mime.subarray(0, n * 4), at * 4);
     if (p.shade) shade.set(p.shade.subarray(0, n * 4), at * 4);
     else for (let i = 0; i < n; i++) shade[(at + i) * 4] = 255;
+    // (how much of the painted hair shows: where hair is grown, under it and just round it)
+    if (p === skin) for (let i = 0; i < n; i++) shade[(at + i) * 4 + 3] = grown ? Math.round(grown.paint(i) * 255) : 255;
     for (let i = 0; i < n; i++) {
       const flag = p.flag ? p.flag[i * 4]! : 0, m = (at + i) * 4;
       meta[m] = p.nrm[i * 4 + 3]!;
@@ -386,9 +392,9 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       meta[m + 3] = p.own === 3 ? p.flag![i * 4 + 2]! : p.own;
       if (p === skin && flag & FLAG.face) { uv[(at + i) * 2] = uv[(at + i) * 2]! + du; uv[(at + i) * 2 + 1] = uv[(at + i) * 2 + 1]! + dv; }
     }
-    const ix = p.lods[lod]!, own = kit.header.covers?.[p.name];
+    const ix = p.lods[lod]!, bit = kit.header.covers?.[p.name];
     // (further off the points are far apart as it is: a ring there is half an arm)
-    const hide = hiddenBy(p, ix, own === undefined ? worn : worn & ~(1 << own), near ? 1 : 0, p === skin ? scarves : 0, mouth);
+    const hide = hiddenBy(p, ix, bit === undefined ? worn : worn & ~(1 << bit), near ? 1 : 0, p === skin ? scarves : 0, mouth);
     // (what's covered but drawn, inside a sleeve or under a hem, is drawn in a little: close-fitting cloth is thinner than its folds)
     // (and dark: it's where a wrist goes into its cuff, a neck into its collar)
     if (hide) for (let i = 0; i < n; i++) if (hide[i]) shade[(at + i) * 4] = shade[(at + i) * 4]! * COVERED;
@@ -419,6 +425,12 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     }
     at += n;
   });
+  if (grown) {
+    const h = grown.hair;
+    pos.set(h.pos, at * 3); nrm.set(h.nrm, at * 4); uv.set(h.uv, at * 2); bone.set(h.bone, at * 4); wgt.set(h.wgt, at * 4); meta.set(h.meta, at * 4); shade.set(h.shade, at * 4);
+    mime?.set(h.mime, at * 4);
+    for (const i of h.index) index.push(at + i);
+  }
   const g = new THREE.BufferGeometry();
   const streams: [string, Stream, number, boolean][] = [["position", pos, 3, false], ["normal", nrm, 4, true], ["uv", uv, 2, true], ["skinIndex", bone, 4, false], ["skinWeight", wgt, 4, true], ["aMeta", meta, 4, false], ["aShade", shade, 4, true]];
   if (mime) streams.push(["aMime", mime, 4, true]);
@@ -428,6 +440,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   }
   for (const [name, a, size, norm] of streams) g.setAttribute(name, new THREE.BufferAttribute(a, size, norm));
   g.setIndex(new THREE.BufferAttribute(total < 65536 ? new Uint16Array(index) : new Uint32Array(index), 1));
+  if (grown) g.userData = { grown: grown.hair.n, mass: (grown.hair as any).massN };
   // (they're never culled by their box: the Character looks after that)
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2);
   return g;

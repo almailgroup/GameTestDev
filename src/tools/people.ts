@@ -41,6 +41,7 @@ import { lit } from "../world/env/shared";
  *   &iris=5a7a8c &iris2= &sclera= &blood= &brow= &beardHair= &greyHair=          colours it takes (hex, no #)
  *   &pattern=pinstripe[&second=20242c][&size=0.02]                              a pattern on their top, robe and trousers
  *   &edges=1                       hair's strands' edges by a share of a pixel's samples (off in the game: see PersonMaterial.softEdges)
+ *   &clay=1                        in plain grey, lit but not coloured: the shape alone
  *   &face=blink,jaw,smile,gazeX,gazeY   their faces moved: lids 0 … 1 shut, jaw 0 … 1 open, smile 0 … 1, eyes turned (radians: + their left, + up)
  *   &az=30&el=8&dist=4&look=1.5    the camera: round, up, how far, what height it looks at (dist 0: fits them all)
  *   &sheet=6                       everyone's portrait instead, six in a row: each looked at by themselves, near (with az, el, dist
@@ -158,6 +159,11 @@ const people = asked.map((p, i) => {
     const [blink = 0, jaw = 0, smile = 0, gazeX = 0, gazeY = 0] = q.get("face")!.split(",").map(Number);
     paint.mime(mimeOf(assets.people!.kit, { sex: p.sex === "female" ? "f" : "m", ways: fig.ways }));
     paint.face({ blink, jaw, smile, gazeX, gazeY });
+  }
+  if (q.get("clay") === "1" && (c as unknown as { person?: { paint: PersonMaterial } }).person) {
+    const m = (c as unknown as { person: { paint: PersonMaterial } }).person.paint, made = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m);
+    m.onBeforeCompile = (shader, r) => { made(shader, r); shader.fragmentShader = shader.fragmentShader.replace("shadeOpen = vTintA.w;", "shadeOpen = vTintA.w; diffuseColor.rgb = vec3(0.32); rough = 0.9; skinny = 0.0; if (hairy > 0.0) { hairy = 0.001; clothBump = vec2(0.0); clothHollow = 1.0; shadeOpen = 1.0; }"); };
+    m.customProgramCacheKey = () => `${key()}-clay`;
   }
   scene.add(c.root);
   return c;

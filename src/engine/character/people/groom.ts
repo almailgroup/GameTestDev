@@ -1,0 +1,476 @@
+import { rng } from "../params";
+import type { Figure } from "./build";
+import type { PeopleKit, Piece } from "./kit";
+import { SCALPS, BEARDS_, type Lay, type Place, type Style } from "./cuts";
+
+/**
+ * Hair and beards with a shape: grown on a person's own head when they're put together (build.ts), not fetched.
+ *
+ * The head is laid out as a map first (`Head`): from a point in the middle of it, how far out the skin is each way,
+ * and what grows there. On that lies a volume, the haircut or the beard as a barber leaves it (cuts.ts says how thick
+ * it stands at each place and which way it's combed). Then three things fill the volume:
+ *   the mass    one closed dark surface a little under the outside of it, furrowed along the combing: no skin shows
+ *   the locks   strips of strands, each from its root in the skin up through the volume and along it, in layers from
+ *               deep to top, bent, tapered, twisted, and cut off where they'd grow out of the shape
+ *   the strays  thin single wisps that go past it, for the outline
+ * All of it follows from the figure alone, so the same person has the same hair every time.
+ */
+
+const NA = 180, NB = 90, CELLS = NA * NB;
+/** the middle of the head the map is drawn from, as the body rests, m */
+const MID = [0, 1.62, 0.03] as const;
+const TAU = Math.PI * 2;
+/** what the map holds at each place: how far out the skin is; the same place on the kit's own head; how much grows (scalp, beard, moustache); whether something's worn over it; how much it goes with the neck and the chest; how it goes with the jaw and a smile */
+const X0 = 1, SCALP = 4, BEARD = 5, TACHE = 6, WORN = 7, NECK = 8, CHEST = 9, JAW = 10, SMILE = 11, CH = 12;
+
+export const ease = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const mix = (a: number, b: number, k: number): number => a + (b - a) * k;
+type V3 = [number, number, number];
+const dot = (a: readonly number[], b: readonly number[]): number => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+const unit = (v: V3): V3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; v[0] /= l; v[1] /= l; v[2] /= l; return v; };
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+/** an even, smooth wander over a place, -1 … 1 (two octaves of value noise) */
+function wander(x: number, y: number, z: number, seed: number): number {
+  const at = (i: number, j: number, k: number) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 1440662683) ^ seed; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 2147483648 - 1; };
+  let sum = 0;
+  for (let o = 0, s = 1, w = 0.67; o < 2; o++, s *= 2.1, w *= 0.5) {
+    const X = x * s, Y = y * s, Z = z * s, i = Math.floor(X), j = Math.floor(Y), k = Math.floor(Z);
+    const f = X - i, g = Y - j, h = Z - k, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), t = h * h * (3 - 2 * h);
+    const e = (c: number) => mix(mix(at(i, j, c), at(i + 1, j, c), u), mix(at(i, j + 1, c), at(i + 1, j + 1, c), u), v);
+    sum += w * mix(e(k), e(k + 1), t);
+  }
+  return sum;
+}
+
+/** where a way from the middle lies on the map: round the line through the ears, and out along it */
+const lon = (y: number, z: number): number => ((Math.atan2(y, z) + Math.PI) / TAU) * NA;
+const lat = (x: number): number => (Math.asin(Math.min(1, Math.max(-1, x))) / Math.PI + 0.5) * NB - 0.5;
+
+/** a head as a map (see above) */
+export class Head {
+  readonly m = new Float32Array(CELLS * CH);
+  /** the skin's place and the way it faces, at each place of the map */
+  readonly at = new Float32Array(CELLS * 3);
+  readonly n = new Float32Array(CELLS * 3);
+
+  constructor(skin: Piece, v: Float32Array, worn: number, neck: readonly number[], chest: readonly number[]) {
+    const full = new Uint8Array(CELLS), m = this.m, p = skin.pos, ix = skin.lods[0]!;
+    const d = [0, 0, 0], a = [0, 0, 0], b = [0, 0, 0];
+    for (let t = 0; t < ix.length; t += 3) {
+      const I = [ix[t]!, ix[t + 1]!, ix[t + 2]!];
+      if (I.some(i => p[i * 3 + 1]! < 1.49 || ear(p, i) || nose(p, i))) continue;
+      for (let k = 0; k < 3; k++) {
+        const x = v[I[k]! * 3]! - MID[0], y = v[I[k]! * 3 + 1]! - MID[1], z = v[I[k]! * 3 + 2]! - MID[2];
+        d[k] = Math.hypot(x, y, z); a[k] = lon(y / d[k]!, z / d[k]!); b[k] = lat(x / d[k]!);
+      }
+      for (const k of [1, 2]) { if (a[k]! - a[0]! > NA / 2) a[k]! -= NA; else if (a[k]! - a[0]! < -NA / 2) a[k]! += NA; }
+      const area = (a[1]! - a[0]!) * (b[2]! - b[0]!) - (a[2]! - a[0]!) * (b[1]! - b[0]!);
+      // (what faces in: the back of a lip, the lining of a nostril)
+      if (area > -1e-6) continue;
+      const lo = Math.ceil(Math.min(a[0]!, a[1]!, a[2]!)), hi = Math.floor(Math.max(a[0]!, a[1]!, a[2]!));
+      if (hi - lo > NA / 3) continue;
+      for (let j = Math.max(0, Math.ceil(Math.min(b[0]!, b[1]!, b[2]!))); j <= Math.min(NB - 1, Math.floor(Math.max(b[0]!, b[1]!, b[2]!))); j++) for (let i = lo; i <= hi; i++) {
+        const w1 = ((i - a[0]!) * (b[2]! - b[0]!) - (a[2]! - a[0]!) * (j - b[0]!)) / area, w2 = ((a[1]! - a[0]!) * (j - b[0]!) - (i - a[0]!) * (b[1]! - b[0]!)) / area, w0 = 1 - w1 - w2;
+        if (w0 < -1e-4 || w1 < -1e-4 || w2 < -1e-4) continue;
+        const c = j * NA + ((i % NA) + NA) % NA, o = c * CH, r = d[0]! * w0 + d[1]! * w1 + d[2]! * w2;
+        if (full[c] && m[o]! >= r) continue;
+        full[c] = 1;
+        const of = (f: (i: number) => number) => f(I[0]!) * w0 + f(I[1]!) * w1 + f(I[2]!) * w2;
+        m[o] = r;
+        for (let k = 0; k < 3; k++) m[o + X0 + k] = of(i => p[i * 3 + k]!);
+        for (let k = 0; k < 3; k++) m[o + SCALP + k] = of(i => skin.paint![i * 4 + k]! / 255);
+        m[o + WORN] = of(i => (skin.cover && skin.cover[i]! & worn ? 1 : 0));
+        const share = (bones: readonly number[]) => of(i => { let s = 0; for (let k = 0; k < 4; k++) if (bones.includes(skin.bone[i * 4 + k]!)) s += skin.wgt[i * 4 + k]! / 255; return s; });
+        m[o + NECK] = share(neck); m[o + CHEST] = share(chest);
+        if (skin.mime) { m[o + JAW] = of(i => skin.mime![i * 4 + 1]! / 127); m[o + SMILE] = of(i => skin.mime![i * 4 + 2]! / 127); }
+      }
+    }
+    // where nothing was drawn (the ears, the nose, down in the neck): on from what's round it, a ring at a time, with nothing growing there
+    let ring: number[] = [];
+    const round = (c: number): number[] => { const i = c % NA, j = (c - i) / NA; return [j * NA + ((i + 1) % NA), j * NA + ((i + NA - 1) % NA), ...(j > 0 ? [c - NA] : []), ...(j < NB - 1 ? [c + NA] : [])]; };
+    for (let c = 0; c < CELLS; c++) if (!full[c] && round(c).some(q => full[q])) ring.push(c);
+    while (ring.length) {
+      const next = new Set<number>();
+      for (const c of ring) {
+        const from = round(c).filter(q => full[q] === 1);
+        for (let k = 0; k < CH; k++) { let s = 0; for (const q of from) s += m[q * CH + k]!; m[c * CH + k] = k === SCALP || k === BEARD || k === TACHE ? 0 : s / from.length; }
+      }
+      for (const c of ring) full[c] = 1;
+      for (const c of ring) for (const q of round(c)) if (!full[q]) next.add(q);
+      ring = [...next];
+    }
+    this.soften(0, 3); this.soften(SCALP, 1); this.soften(BEARD, 1); this.soften(TACHE, 1); this.soften(WORN, 1);
+    for (let j = 0; j < NB; j++) for (let i = 0; i < NA; i++) {
+      const c = j * NA + i, r = m[c * CH]!, w = way(i, j);
+      for (let k = 0; k < 3; k++) this.at[c * 3 + k] = MID[k]! + w[k]! * r;
+    }
+    facingOf(this.at, this.n);
+  }
+
+  private soften(k: number, times: number): void {
+    const m = this.m, t = new Float32Array(CELLS);
+    for (; times > 0; times--) {
+      for (let j = 0; j < NB; j++) for (let i = 0; i < NA; i++) {
+        const c = j * NA + i, e = j * NA + ((i + 1) % NA), w = j * NA + ((i + NA - 1) % NA), n = Math.max(0, j - 1) * NA + i, s = Math.min(NB - 1, j + 1) * NA + i;
+        t[c] = m[c * CH + k]! * 0.4 + 0.15 * (m[e * CH + k]! + m[w * CH + k]! + m[n * CH + k]! + m[s * CH + k]!);
+      }
+      for (let c = 0; c < CELLS; c++) m[c * CH + k] = t[c]!;
+    }
+  }
+}
+/** the ear, and the nose down to where the lip starts: they stand out of what hair grows on (by the kit's own head) */
+const ear = (p: Float32Array, i: number): boolean => Math.abs(p[i * 3]!) > 0.0715 && p[i * 3 + 1]! > 1.592 && p[i * 3 + 1]! < 1.668 && p[i * 3 + 2]! > -0.03 && p[i * 3 + 2]! < 0.022;
+const nose = (p: Float32Array, i: number): boolean => Math.abs(p[i * 3]!) < 0.021 && p[i * 3 + 1]! > 1.6125 && p[i * 3 + 1]! < 1.655 && p[i * 3 + 2]! > 0.118;
+
+function way(i: number, j: number): V3 {
+  const a = (i / NA) * TAU - Math.PI, b = ((j + 0.5) / NB - 0.5) * Math.PI, c = Math.cos(b);
+  return [Math.sin(b), Math.sin(a) * c, Math.cos(a) * c];
+}
+/** which way a surface over the map faces, at each place */
+function facingOf(at: Float32Array, out: Float32Array): void {
+  for (let j = 0; j < NB; j++) for (let i = 0; i < NA; i++) {
+    const c = (j * NA + i) * 3, e = (j * NA + ((i + 1) % NA)) * 3, w = (j * NA + ((i + NA - 1) % NA)) * 3, s = (Math.max(0, j - 1) * NA + i) * 3, n = (Math.min(NB - 1, j + 1) * NA + i) * 3;
+    const u: V3 = [at[e]! - at[w]!, at[e + 1]! - at[w + 1]!, at[e + 2]! - at[w + 2]!], v: V3 = [at[n]! - at[s]!, at[n + 1]! - at[s + 1]!, at[n + 2]! - at[s + 2]!];
+    const x = unit(cross(v, u)), up = way(i, j);
+    const k = dot(x, up) < 0 ? -1 : 1;
+    for (let q = 0; q < 3; q++) out[c + q] = x[q]! * k;
+  }
+}
+
+/** how much of it there is: how far apart the locks are, how many points they have, how coarse the mass is */
+export interface Fineness { gap: number; steps: number; across: 2 | 3; mass: number; strays: number; wide: number; layers: readonly number[] }
+export const FINE: Record<"near" | "phone" | "middle" | "far", Fineness> = {
+  near: { gap: 1, steps: 4, across: 3, mass: 2.8, strays: 1, wide: 1, layers: [0.78, 0.9, 1] },
+  phone: { gap: 1.55, steps: 3, across: 2, mass: 3.6, strays: 0, wide: 1.6, layers: [0.8, 1] },
+  middle: { gap: 3.4, steps: 2, across: 2, mass: 5, strays: 0, wide: 2.8, layers: [1] },
+  far: { gap: 0, steps: 0, across: 2, mass: 9, strays: 0, wide: 1, layers: [] },
+};
+
+/** hair as a mesh, its streams laid out as build.ts has a person's */
+export interface Grown {
+  n: number;
+  pos: Float32Array; nrm: Int8Array; uv: Uint16Array; bone: Uint8Array; wgt: Uint8Array; meta: Uint8Array; shade: Uint8Array; mime: Int8Array;
+  index: number[];
+  /** how many triangles are the mass, the locks, the strays */
+  parts: [number, number, number];
+}
+
+/** (a hair point's kind, in aMeta.w: from this up, with how light its lock is) */
+export const GROWN = 5;
+
+class Mesh {
+  readonly pos: number[] = []; readonly nrm: number[] = []; readonly uv: number[] = []; readonly bw: number[] = []; readonly meta: number[] = []; readonly shade: number[] = []; readonly mime: number[] = [];
+  readonly index: number[] = [];
+  n = 0;
+  point(p: V3, n: V3, u: number, v: number, w: readonly number[], slot: number, much: number, deep: number, tone: number, sky: number, along: V3): number {
+    const b = (x: number, k = 255) => Math.round(Math.min(1, Math.max(0, x)) * k);
+    this.pos.push(p[0], p[1], p[2]);
+    this.nrm.push(Math.round(n[0] * 127), Math.round(n[1] * 127), Math.round(n[2] * 127), slot);
+    this.uv.push(b(u, 65535), b(v, 65535));
+    this.bw.push(w[0]!, w[1]!); this.mime.push(0, Math.round(w[2]! * 127), Math.round(w[3]! * 127), 0);
+    this.meta.push(slot, 4 + b(much, 251), b(deep), GROWN + b(tone, 250));
+    this.shade.push(b(sky), b(along[0] * 0.5 + 0.5), b(along[1] * 0.5 + 0.5), b(along[2] * 0.5 + 0.5));
+    return this.n++;
+  }
+}
+
+/** One head's growth of one kind (the scalp's, or the face's): the volume, and what fills it. */
+export class Crop {
+  /** at each place of the map: how far in from the edge of what grows, how thick it stands, which way it's combed; the outside of it, and how that faces */
+  readonly edge = new Float32Array(CELLS); readonly thick = new Float32Array(CELLS); readonly flow = new Float32Array(CELLS * 3);
+  readonly out = new Float32Array(CELLS * 3); readonly face = new Float32Array(CELLS * 3);
+
+  constructor(readonly head: Head, readonly style: Style, readonly seed: number, readonly slot: number) {
+    const { m, at, n } = head, lay: Lay = { edge: 0, thick: 0, way: [0, -1, 0] };
+    for (let c = 0; c < CELLS; c++) {
+      const o = c * CH, N: V3 = [n[c * 3]!, n[c * 3 + 1]!, n[c * 3 + 2]!];
+      const p: Place = { x: m[o + X0]!, y: m[o + X0 + 1]!, z: m[o + X0 + 2]!, side: m[o + X0]! < 0 ? -1 : 1, n: N, scalp: m[o + SCALP]!, beard: m[o + BEARD]!, tache: m[o + TACHE]! };
+      style.lay(p, lay);
+      // (under a hat it's pressed flat, and then not there)
+      const free = 1 - m[o + WORN]!;
+      this.edge[c] = Math.min(lay.edge, (free - 0.5) * 0.03);
+      // (a tip may hang over the edge a little way: there's room for it there)
+      this.thick[c] = lay.edge > -0.012 ? lay.thick * ease(0.1, 0.9, free) : 0;
+      // (along the skin)
+      const f: V3 = [lay.way[0], lay.way[1], lay.way[2]], by = dot(f, N);
+      f[0] -= N[0] * by; f[1] -= N[1] * by; f[2] -= N[2] * by; unit(f);
+      this.flow.set(f, c * 3);
+    }
+    for (let c = 0; c < CELLS * 3; c++) this.out[c] = at[c]! + n[c]! * this.thick[(c / 3) | 0]!;
+    facingOf(this.out, this.face);
+  }
+
+  /** a number, or three, of the map between its places */
+  one(f: Float32Array, i: number, j: number, stride = 1, k = 0): number {
+    const J = Math.min(NB - 1.001, Math.max(0, j)), a = Math.floor(i), b = Math.floor(J), u = i - a, v = J - b, i0 = ((a % NA) + NA) % NA, i1 = (i0 + 1) % NA;
+    return mix(mix(f[(b * NA + i0) * stride + k]!, f[(b * NA + i1) * stride + k]!, u), mix(f[((b + 1) * NA + i0) * stride + k]!, f[((b + 1) * NA + i1) * stride + k]!, u), v);
+  }
+  three(f: Float32Array, i: number, j: number, stride = 3, k = 0): V3 { return [this.one(f, i, j, stride, k), this.one(f, i, j, stride, k + 1), this.one(f, i, j, stride, k + 2)]; }
+  /** where a point in space lies on the map */
+  over(p: V3): [number, number] {
+    const x = p[0] - MID[0], y = p[1] - MID[1], z = p[2] - MID[2], r = Math.hypot(x, y, z);
+    return [lon(y / r, z / r), lat(x / r)];
+  }
+  /** what it goes with: the neck, the chest, the jaw, a smile */
+  goes(i: number, j: number): number[] { return [NECK, CHEST, JAW, SMILE].map(k => this.one(this.head.m, i, j, CH, k)); }
+  /** how it lies in furrows: high along the middle of a bunch, low between two, -1 … 1; long the way it's combed */
+  furrow(i: number, j: number): number {
+    let p = this.three(this.head.at, i, j), sum = 0, w = 0;
+    const from = this.over(p);
+    let [a, b] = from;
+    for (let s = 0; s < 6; s++) {
+      const k = 1 - s / 7;
+      sum += k * wander(p[0] * this.style.bunch, p[1] * this.style.bunch, p[2] * this.style.bunch, this.seed); w += k;
+      const f = this.three(this.flow, a, b);
+      p = [p[0] - f[0] * 0.006, p[1] - f[1] * 0.006, p[2] - f[2] * 0.006];
+      [a, b] = this.over(p);
+      p = this.three(this.head.at, a, b);
+    }
+    return Math.min(1, Math.max(-1, (sum / w) * 2.2));
+  }
+
+  /** the mass: the volume's own surface, drawn in a little, furrowed, down to the skin at its edge */
+  mass(to: Mesh, fine: Fineness): void {
+    const { style } = this, step = fine.mass * style.coarse, nb = Math.ceil(NB / step), lone = !fine.layers.length;
+    interface P { a: number; b: number; e: number; id: number; /** (the same place, where the map's two sides meet) */ twin?: P }
+    const grid: P[][] = [];
+    for (let j = 0; j <= nb; j++) {
+      const b = (j / nb) * (NB - 1), many = Math.max(6, Math.round((NA / step) * Math.max(0.12, Math.cos(((b + 0.5) / NB - 0.5) * Math.PI))));
+      grid.push(Array.from({ length: many + 1 }, (_, i) => { const a = (i / many) * NA; return { a, b, e: this.one(this.edge, a, b), id: -1 }; }));
+      grid[j]![many]!.twin = grid[j]![0]!;
+    }
+    const first = to.n;
+    const put = (p: P): number => {
+      if (p.twin) return put(p.twin);
+      if (p.id >= 0) return p.id;
+      const S = this.three(this.head.at, p.a, p.b), N = unit(this.three(this.head.n, p.a, p.b)), T = this.one(this.thick, p.a, p.b), f = lone ? 0 : this.furrow(p.a, p.b);
+      const rim = ease(0, 0.006, p.e), h = T * (lone ? 0.97 : style.mass * (1 + 0.16 * f)) - (1 - rim) * 0.0012;
+      const x: V3 = [S[0] + N[0] * h, S[1] + N[1] * h, S[2] + N[2] * h], along = unit(this.three(this.flow, p.a, p.b));
+      const [u, v] = style.uv(this.three(this.head.m, p.a, p.b, CH, X0));
+      return p.id = to.point(x, unit(this.three(this.face, p.a, p.b)), u, v, this.goes(p.a, p.b), this.slot, lone ? 1 : mix(style.thin, 1, ease(0, style.rim, p.e)), lone ? 0.85 : 0.6 + 0.16 * f, 0.5 + 0.2 * f, lone ? 0.95 : 0.72 + 0.2 * f, along);
+    };
+    const cut = new Map<string, P>();
+    const tri = (a: P, b: P, c: P): void => {
+      const q = [a, b, c], on = q.map(p => p.e > 0);
+      if (!on.some(Boolean)) return;
+      const poly: P[] = [];
+      for (let k = 0; k < 3; k++) {
+        const p = q[k]!, r = q[(k + 1) % 3]!;
+        if (on[k]) poly.push(p);
+        if (on[k] !== on[(k + 1) % 3]) {
+          const [s, t] = on[k] ? [p, r] : [r, p], key = `${s.a},${s.b},${t.a},${t.b}`;
+          let x = cut.get(key);
+          if (!x) { const w = s.e / (s.e - t.e); cut.set(key, x = { a: mix(s.a, t.a, w), b: mix(s.b, t.b, w), e: 0, id: -1 }); }
+          poly.push(x);
+        }
+      }
+      for (let k = 1; k + 1 < poly.length; k++) to.index.push(put(poly[0]!), put(poly[k]!), put(poly[k + 1]!));
+    };
+    // (rows have as many places as they're long: stitched like the lanes of a race)
+    for (let j = 0; j < nb; j++) {
+      const lo = grid[j]!, hi = grid[j + 1]!;
+      let i = 0, k = 0;
+      while (i < lo.length - 1 || k < hi.length - 1) {
+        if (k >= hi.length - 1 || (i < lo.length - 1 && lo[i + 1]!.a <= hi[k + 1]!.a)) { tri(lo[i]!, hi[k]!, lo[i + 1]!); i++; } else { tri(lo[i]!, hi[k]!, hi[k + 1]!); k++; }
+      }
+    }
+    if (lone) return;
+    // its furrows shade it: half the volume's own facing, half the surface's
+    const g = new Float32Array((to.n - first) * 3);
+    const P = to.pos;
+    for (let t = 0; t < to.index.length; t += 3) {
+      const [a, b, c] = [to.index[t]!, to.index[t + 1]!, to.index[t + 2]!];
+      if (a < first) continue;
+      const w = cross([P[b * 3]! - P[a * 3]!, P[b * 3 + 1]! - P[a * 3 + 1]!, P[b * 3 + 2]! - P[a * 3 + 2]!], [P[c * 3]! - P[a * 3]!, P[c * 3 + 1]! - P[a * 3 + 1]!, P[c * 3 + 2]! - P[a * 3 + 2]!]);
+      for (const i of [a, b, c]) for (let q = 0; q < 3; q++) g[(i - first) * 3 + q]! += w[q]!;
+    }
+    for (let i = first; i < to.n; i++) {
+      const o = (i - first) * 3, s = unit([g[o]!, g[o + 1]!, g[o + 2]!]), was: V3 = [to.nrm[i * 4]! / 127, to.nrm[i * 4 + 1]! / 127, to.nrm[i * 4 + 2]! / 127], k = dot(s, was) < 0 ? -0.5 : 0.5;
+      const x = unit([was[0] * 0.5 + s[0] * k, was[1] * 0.5 + s[1] * k, was[2] * 0.5 + s[2] * k]);
+      for (let q = 0; q < 3; q++) to.nrm[i * 4 + q] = Math.round(x[q]! * 127);
+    }
+  }
+
+  /** where locks start: spread evenly over what grows, no two nearer than the style has them (`by`: times that) */
+  roots(by: number, r: () => number): [number, number][] {
+    const cells: number[] = [], sum: number[] = [];
+    let all = 0;
+    const { edge, head } = this;
+    for (let j = 0; j < NB; j++) {
+      const cos = Math.cos(((j + 0.5) / NB - 0.5) * Math.PI);
+      for (let i = 0; i < NA; i++) { const c = j * NA + i; if (edge[c]! <= 0) continue; const x = head.m[c * CH]!; all += (x * x * cos * TAU * Math.PI) / CELLS / Math.max(0.2, dot(way(i, j), [head.n[c * 3]!, head.n[c * 3 + 1]!, head.n[c * 3 + 2]!])); cells.push(c); sum.push(all); }
+    }
+    const near = new Map<number, [V3, number][]>(), out: [number, number][] = [], SIDE = 0.012;
+    const cell = (x: number, y: number, z: number) => (Math.floor(x / SIDE) + 512) * 1048576 + (Math.floor(y / SIDE) + 512) * 1024 + Math.floor(z / SIDE) + 512;
+    const tries = Math.min(40000, Math.round((all / (this.style.gap * by) ** 2) * 9));
+    for (let t = 0; t < tries; t++) {
+      const x = r() * all;
+      let lo = 0, hi = sum.length - 1;
+      while (lo < hi) { const k = (lo + hi) >> 1; if (sum[k]! < x) lo = k + 1; else hi = k; }
+      const c = cells[lo]!, i = (c % NA) + r() - 0.5, j = Math.floor(c / NA) + r() - 0.5;
+      if (this.one(edge, i, j) <= 0) continue;
+      const p = this.three(head.at, i, j), gap = this.style.gap * by * this.style.apart(this.three(head.m, i, j, CH, X0));
+      let clear = true;
+      const reach = Math.ceil(gap / SIDE);
+      for (let a = -reach; a <= reach && clear; a++) for (let b = -reach; b <= reach && clear; b++) for (let d = -reach; d <= reach && clear; d++) {
+        for (const [q] of near.get(cell(p[0] + a * SIDE, p[1] + b * SIDE, p[2] + d * SIDE)) ?? []) if (Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < gap) { clear = false; break; }
+      }
+      if (!clear) continue;
+      const k = cell(p[0], p[1], p[2]);
+      if (!near.has(k)) near.set(k, []);
+      near.get(k)!.push([p, gap]);
+      out.push([i, j]);
+    }
+    return out;
+  }
+
+  /**
+   * One lock from its root: out of the skin, up to its layer (`layer`: the share of the volume's thickness it lies at),
+   * then the way it's combed, holding its own course a little; where the head curves away under it, it goes on, and is
+   * cut where it would leave the shape by more than `past`.
+   */
+  lock(i: number, j: number, layer: number, long: number, steps: number, past: number, turn: number, up: number): { path: V3[]; out: V3[]; high: number[]; long: number } | null {
+    const small = Math.max(steps * 2, Math.ceil(long / 0.004)), ds = long / small, most = Math.tan(this.style.stiff * ds), ct = Math.cos(turn), st = Math.sin(turn);
+    let a = i, b = j, N = unit(this.three(this.head.n, a, b)), S = this.three(this.head.at, a, b);
+    let p: V3 = [S[0] - N[0] * 0.001, S[1] - N[1] * 0.001, S[2] - N[2] * 0.001], d: V3 | null = null;
+    const path: V3[] = [p], out: V3[] = [N], high: number[] = [0];
+    for (let s = 1; s <= small; s++) {
+      const f = unit(this.three(this.flow, a, b)), side = cross(N, f), T = this.one(this.thick, a, b), H = layer * T, run = 0.002 + up * H, u = Math.min(1, (s * ds) / run);
+      // on along the skin, less while it's still climbing; and as high over that as it is by now
+      const go = ds / Math.hypot(1, (2 * H * (1 - u)) / run), t: V3 = [S[0] + (f[0] * ct + side[0] * st) * go, S[1] + (f[1] * ct + side[1] * st) * go, S[2] + (f[2] * ct + side[2] * st) * go];
+      [a, b] = this.over(t);
+      N = unit(this.three(this.head.n, a, b)); S = this.three(this.head.at, a, b);
+      let T2 = this.one(this.thick, a, b), h2 = layer * T2 * (1 - (1 - u) ** 2), q: V3 = [S[0] + N[0] * h2, S[1] + N[1] * h2, S[2] + N[2] * h2];
+      const to = unit([q[0] - p[0], q[1] - p[1], q[2] - p[2]]);
+      if (d && u >= 1) {
+        // (over the edge of a jaw it goes on, it doesn't fold under: it turns in only so much)
+        const by = dot(to, d), x: V3 = [to[0] - d[0] * by, to[1] - d[1] * by, to[2] - d[2] * by], l = Math.hypot(x[0], x[1], x[2]);
+        if (dot(x, N) < 0 && l > most * Math.max(by, 0.01)) {
+          const e = unit([d[0] + (x[0] / l) * most, d[1] + (x[1] / l) * most, d[2] + (x[2] / l) * most]);
+          q = [p[0] + e[0] * ds, p[1] + e[1] * ds, p[2] + e[2] * ds];
+          [a, b] = this.over(q);
+          N = unit(this.three(this.head.n, a, b)); S = this.three(this.head.at, a, b); T2 = this.one(this.thick, a, b);
+          h2 = dot([q[0] - S[0], q[1] - S[1], q[2] - S[2]], N);
+        }
+      }
+      d = unit([q[0] - p[0], q[1] - p[1], q[2] - p[2]]);
+      // never in the head
+      const least = Math.min(0.0012, T2 * 0.3 + 0.0006) * Math.min(1, s / 2);
+      if (h2 < least) { for (let c = 0; c < 3; c++) q[c]! += N[c]! * (least - h2); h2 = least; }
+      // (out of the shape: cut here, as a barber would)
+      const E = this.one(this.edge, a, b);
+      if (h2 > T2 + past || E < -this.style.over) { if (s < 3) return null; break; }
+      p = q; path.push(p); out.push(N); high.push(T2 > 0.0005 ? Math.min(1.2, h2 / T2) : 1);
+    }
+    const many = path.length - 1;
+    if (many < 2) return null;
+    // as few points as were asked for
+    const pick = <T>(of: T[]) => Array.from({ length: steps + 1 }, (_, k) => of[Math.round((k / steps) * many)]!);
+    return { path: pick(path), out: pick(out), high: pick(high), long: many * ds };
+  }
+
+  /** a lock as a strip: bowed across, twisted a little, its middle full of strands and its sides and end thinning out to single ones */
+  strip(to: Mesh, l: { path: V3[]; out: V3[]; high: number[]; long: number }, wide: number, across: 2 | 3 | 1, tone: number, deep: number, r: () => number, full = 1): void {
+    const K = l.path.length - 1, twist = (r() - 0.5) * this.style.twist, u0 = 0.05 + r() * 0.85, v0 = 0.05 + r() * 0.5, first = to.n;
+    let gone = 0;
+    for (let k = 0; k <= K; k++) {
+      const p = l.path[k]!, a = l.path[Math.max(0, k - 1)]!, b = l.path[Math.min(K, k + 1)]!, d = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), t = k / K;
+      if (k) gone += Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]);
+      const [i, j] = this.over(p), F = unit(this.three(this.face, i, j)), by = dot(l.out[k]!, d);
+      const o = unit([l.out[k]![0] - d[0] * by, l.out[k]![1] - d[1] * by, l.out[k]![2] - d[2] * by]), s = cross(d, o);
+      const an = twist * (t - 0.3), ca = Math.cos(an), sa = Math.sin(an), A: V3 = [s[0] * ca + o[0] * sa, s[1] * ca + o[1] * sa, s[2] * ca + o[2] * sa], O = cross(A, d);
+      const w = (wide / 2) * (t < 0.3 ? mix(0.62, 1, t / 0.3) : mix(1, this.style.tip, ((t - 0.3) / 0.7) ** 1.5));
+      const g = this.goes(i, j), hi = l.high[k]!, sky = mix(0.6, 1, ease(0.2, 1, hi)) * mix(0.85, 1, deep), dep = mix(0.55, 1, ease(0.3, 1, hi * mix(0.9, 1, t))) * deep;
+      // (it comes out of the mass strand by strand, and ends so)
+      const end = full * mix(1, this.style.end, ease(0.45, 1, t)) * mix(0.3, 1, ease(this.style.mass * 0.8, this.style.mass * 0.8 + 0.3, hi));
+      const put = (x: number, much: number, low: number, dim: number) => {
+        const q: V3 = [p[0] + A[0] * w * x - O[0] * low, p[1] + A[1] * w * x - O[1] * low, p[2] + A[2] * w * x - O[2] * low], c = this.style.own;
+        const n = unit([F[0] * (1 - c) + (O[0] + A[0] * x * 0.8) * c, F[1] * (1 - c) + (O[1] + A[1] * x * 0.8) * c, F[2] * (1 - c) + (O[2] + A[2] * x * 0.8) * c]);
+        to.point(q, n, u0 + x * w, v0 + gone, g, this.slot, much, dep * dim, tone, sky, d);
+      };
+      if (k === K || across === 1) { put(0, end, 0, 1); if (across === 1 && k < K) put(0.8, end, 0, 1); }
+      else if (across === 2) { put(-1, end * this.style.side, w * 0.3, 0.9); put(1, end * this.style.side, w * 0.3, 0.9); }
+      else { put(-1, end * this.style.side, w * 0.55, 0.8); put(0, end, 0, 1); put(1, end * this.style.side, w * 0.55, 0.8); }
+    }
+    const row = across === 1 ? 2 : across;
+    for (let k = 0; k < K; k++) for (let x = 0; x + 1 < row; x++) {
+      const a = first + k * row + x, b = a + row;
+      if (k === K - 1) to.index.push(a, first + K * row, a + 1); else to.index.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+
+  fill(to: Mesh, fine: Fineness): [number, number, number] {
+    const { style } = this, r = rng(this.seed), at = () => to.index.length / 3, t0 = at();
+    this.mass(to, fine);
+    const t1 = at(); (to as any).massN = to.n;
+    if (fine.layers.length) {
+      for (const layer of fine.layers) {
+        const roots = this.roots(fine.gap * mix(1.15, 0.95, ease(0.7, 1, layer)), r);
+        for (const [i, j] of roots) {
+          const p0 = this.three(this.head.m, i, j, CH, X0), e = this.one(this.edge, i, j), T = this.one(this.thick, i, j);
+          // (where it's cut close there's room for one layer)
+          if (T < 0.007 && layer < 0.95 && layer !== fine.layers[1]) continue;
+          const bend = 0.32 * wander(p0[0] * 38, p0[1] * 38, p0[2] * 38, this.seed + 7) + (r() - 0.5) * style.loose;
+          const l = this.lock(i, j, layer * (0.93 + 0.14 * r()), style.long(p0, T) * (0.78 + 0.44 * r()) * mix(0.72, 1, ease(0, 0.012, e)), fine.steps, 0.0035, bend, style.up);
+          if (!l) continue;
+          const lean = 0.5 + (r() - 0.5) * 0.5 + 0.25 * wander(p0[0] * 60, p0[1] * 60, p0[2] * 60, this.seed + 3);
+          this.strip(to, l, style.wide(p0) * fine.wide * (0.75 + 0.5 * r()) * mix(0.55, 1, ease(0, 0.008, e)), layer < 0.95 ? 2 : fine.across, Math.min(1, Math.max(0, lean)), mix(0.75, 1, ease(0.7, 1, layer)), r);
+        }
+      }
+    }
+    const t2 = at();
+    if (fine.strays) {
+      for (const [i, j] of this.roots(style.strays / style.gap / fine.strays, r)) {
+        const p0 = this.three(this.head.m, i, j, CH, X0), T = this.one(this.thick, i, j);
+        const l = this.lock(i, j, 1.05 + 0.18 * r(), style.long(p0, T) * (0.8 + 0.5 * r()), 4, 0.0045, (r() - 0.5) * 1.1, style.up);
+        if (l) this.strip(to, l, 0.0011 + 0.0008 * r(), 1, 0.3 + 0.6 * r(), 1, r, 1);
+      }
+    }
+    return [t1 - t0, t2 - t1, at() - t2];
+  }
+}
+
+const seedOf = (f: Figure): number => { let h = 0x2f6b1d + f.face; for (const w of f.ways) h = Math.imul(h ^ Math.round(w * 1000), 0x5bd1e995) + 0x3c6ef; return h >>> 0; };
+
+/** the styles among what someone wears that are grown here */
+export const grownOf = (f: Pick<Figure, "parts" | "sex">): { scalp?: string; beard?: string } => f.sex !== "m" ? {} : { scalp: f.parts.find(n => n in SCALPS), beard: f.parts.find(n => n in BEARDS_) };
+
+/**
+ * Someone's hair and beard, grown on `skin` as their face and build have it (`at`). `worn`: what they have on, by
+ * the bits of `cover`: nothing grows out through it. null: they've none of the styles made here.
+ */
+export function grow(kit: PeopleKit, f: Figure, skin: Piece, at: Float32Array, worn: number, fine: Fineness): { hair: Grown; paint: (i: number) => number } | null {
+  const has = grownOf(f);
+  if (!has.scalp && !has.beard || !skin.paint) return null;
+  const bones = kit.header.bones, head = new Head(skin, at, worn, [bones.indexOf("neck_01"), bones.indexOf("neck_02")], bones.map((b, i) => (b.startsWith("spine") ? i : -1)).filter(i => i >= 0));
+  const to = new Mesh(), seed = seedOf(f), parts: [number, number, number] = [0, 0, 0], crops: (Crop | null)[] = [null, null];
+  // (a head and a beard both: a little less of each)
+  if (has.scalp && has.beard && fine.layers.length > 1) fine = { ...fine, gap: fine.gap * 1.2, wide: fine.wide * 1.12, strays: fine.strays * 0.8 };
+  for (const k of [0, 1]) {
+    const name = k ? has.beard : has.scalp, style: Style | undefined = name ? (k ? BEARDS_ : SCALPS)[name] : undefined, slot = k ? 14 : 2;
+    if (!style) continue;
+    const c = new Crop(head, style, seed + k * 977, slot);
+    crops[k] = c;
+    c.fill(to, fine).forEach((many, q) => { parts[q]! += many; });
+  }
+  const n = to.n, H = bones.indexOf("Head"), N = bones.indexOf("neck_01"), C = Math.max(bones.indexOf("spine_05"), bones.indexOf("spine_03"));
+  const bone = new Uint8Array(n * 4), wgt = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const a = Math.round(to.bw[i * 2]! * 255), b = Math.min(255 - a, Math.round(to.bw[i * 2 + 1]! * 255));
+    bone[i * 4] = H; wgt[i * 4] = 255 - a - b;
+    if (a) { bone[i * 4 + 1] = N; wgt[i * 4 + 1] = a; }
+    if (b) { bone[i * 4 + 2] = C; wgt[i * 4 + 2] = b; }
+  }
+  return {
+    hair: { n, pos: new Float32Array(to.pos), nrm: new Int8Array(to.nrm), uv: new Uint16Array(to.uv), bone, wgt, meta: new Uint8Array(to.meta), shade: new Uint8Array(to.shade), mime: new Int8Array(to.mime), index: to.index, parts, massN: (to as any).massN } as any,
+    // how much of the painted hair there is on a point of the skin: under what's grown, and a few millimetres out from it
+    paint: i => {
+      if (skin.pos[i * 3 + 1]! < 1.49) return 1;
+      const low = Math.max(skin.paint![i * 4 + 1]!, skin.paint![i * 4 + 2]!), c = crops[skin.paint![i * 4]! > low ? 0 : 1];
+      if (!c) return 1;
+      const [a, b] = c.over([at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!]);
+      return ease(-0.007, 0.002, c.one(c.edge, a, b));
+    },
+  };
+}
