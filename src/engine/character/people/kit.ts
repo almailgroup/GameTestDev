@@ -60,8 +60,14 @@ interface PieceHeader {
   own?: number;
   /** which garments hide each point (one bit each) */
   cover?: Span;
+  /** and those past the 31 there's room for in it */
+  cover2?: Span;
   /** triangles for near, middle and far: offset, bytes, how many corners */
   lods: [number, number, number][];
+  /** it is cut like another piece, point for point (which holds all the rest), and has only a picture of its own:
+   * `at` takes a place in the other's to one in it (times the first two, plus the last two) */
+  like?: string;
+  at?: [number, number, number, number];
 }
 
 interface Header {
@@ -82,7 +88,7 @@ interface Header {
   robe?: { size: [number, number]; bright: number };
   /** how big the skin's picture is, texels */
   skin: [number, number];
-  /** the garments' bits in `cover` */
+  /** the garments' bits: the first 31 in `cover`, then those in `cover2` */
   covers?: Record<string, number>;
   parts: PieceHeader[];
 }
@@ -108,6 +114,7 @@ export interface Piece {
   bind: Uint16Array | null;
   bindw: Uint8Array | null;
   cover: Uint32Array | null;
+  cover2: Uint32Array | null;
   /** how much cloth a texel of its picture is, in fiftieths of a millimetre */
   weave: number;
   /** whose picture its uv are places in: 0 the clothes', 1 the robe's own, 2 the skin's, 3 none (hair) */
@@ -219,6 +226,16 @@ export class PeopleKit {
     const its = this.at.get(name);
     if (!its) throw new Error(`no piece ${name} in the people file`);
     const { h, data } = its, n = h.n;
+    if (h.like) {
+      const of = this.piece(h.like), [ku, kv, u, v] = h.at!, uv = new Uint16Array(of.uv.length);
+      for (let i = 0; i < uv.length; i += 2) {
+        uv[i] = Math.round(of.uv[i]! * ku + u * 65535);
+        uv[i + 1] = Math.round(of.uv[i + 1]! * kv + v * 65535);
+      }
+      const p: Piece = { ...of, name, uv, weave: h.weave ?? of.weave };
+      this.pieces.set(name, p);
+      return p;
+    }
     const vertices = ([at, len]: Span, stride: number): Uint8Array => {
       const out = new Uint8Array(n * stride);
       MeshoptDecoder.decodeVertexBuffer(out, n, stride, data.subarray(at, at + len));
@@ -250,6 +267,7 @@ export class PeopleKit {
       paint: h.paint ? vertices(h.paint, 4) : null,
       ...(h.bind ? tied(vertices(h.bind, 4), this.piece(`skin_${h.sex as Sexed}`).lods[0]!) : { bind: null, bindw: null }),
       cover: h.cover ? new Uint32Array(vertices(h.cover, 4).buffer) : null,
+      cover2: h.cover2 ? new Uint32Array(vertices(h.cover2, 4).buffer) : null,
       weave: h.weave ?? 0,
       own: h.own ?? 0,
       lods,

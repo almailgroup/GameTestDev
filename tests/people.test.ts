@@ -272,9 +272,9 @@ describe("the people kit", () => {
     expect(whole).toHaveLength(6);
     expect(sum(["people.bin", ...whole]), "a computer").toBeLessThan(5.5e6);
     // (a phone also fetches the player's own clothes, since its kit has nothing for close by)
-    expect(sum(["people-lite.bin", "people-own.bin", ...half]), "a phone").toBeLessThan(1.6e6);
+    expect(sum(["people-lite.bin", "people-own.bin", ...half]), "a phone").toBeLessThan(1.8e6); // (1.6 before the wardrobe's second wave)
     // (and once, if he changes into something else)
-    expect(sum(["people-own-more.bin"])).toBeLessThan(0.5e6);
+    expect(sum(["people-own-more.bin"])).toBeLessThan(0.6e6);
   });
 
   it("a phone's own kit for the player has all the wardrobe can give him, whole, and what he comes in without waiting", () => {

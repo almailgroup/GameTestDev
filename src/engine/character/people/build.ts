@@ -188,18 +188,42 @@ const COVERED = 0.35;
  * stride came out through the back of it.
  */
 const IN_ROBE = 0.024;
-const ROBES = ["dishdasha", "abaya", "abaya_wide", "abaya_open", "dress_f", "saree_f", "kameez_m", "kameez_f"];
+const smooth = (from: number, to: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - from) / (to - from))); return t * t * (3 - 2 * t); };
+/** What's thrown back over the shoulders lies on them, and on a cloak as thick as the bisht, not in them: out from the back and the shoulders (an arm let down brought a shoulder out through it). */
+function overCloak(v: Float32Array, n: number, much: number): void {
+  for (let i = 0; i < n; i++) {
+    const x = v[i * 3]!, y = v[i * 3 + 1]!, z = v[i * 3 + 2]!, by = much * (1 - smooth(1.50, 1.62, y)) * (1 - smooth(0, 0.05, z)), r = Math.hypot(x, z - 0.04) || 1;
+    v[i * 3] = x + (x / r) * by;
+    v[i * 3 + 1] = y + by * 0.5 * smooth(0.10, 0.2, Math.abs(x)) * smooth(1.3, 1.42, y);
+    v[i * 3 + 2] = z + ((z - 0.04) / r) * by;
+  }
+}
+
+/** how much further in than a cloak's own folds go what's worn under it hangs, m */
+const UNDER_CLOAK = 0.012;
+const ROBES = ["dishdasha", "abaya", "abaya_wide", "abaya_open", "abaya_ras", "bisht", "dress_f", "dress_f_shirt", "skirt_f", "saree_f", "kameez_m", "kameez_f", "kurta_m", "lungi_m"];
+
+/** some of the garments, by their bits in the kit's `covers`: 31 in the first number, those after them in the second */
+type Garments = [number, number];
+const addTo = (g: Garments, bit: number | undefined): void => { if (bit !== undefined) g[bit < 31 ? 0 : 1] |= 1 << (bit < 31 ? bit : bit - 31); };
+const without = (a: Garments, b: Garments): Garments => [a[0] & ~b[0], a[1] & ~b[1]];
+/** those of `g` that hide a point */
+const over = (p: Piece, i: number, g: Garments): Garments => [p.cover ? p.cover[i]! & g[0] : 0, p.cover2 ? p.cover2[i]! & g[1] : 0];
 
 /**
  * Which points of a piece can't be seen for what's worn over it: hidden by any of it, and `rings` rings
  * of points in from where that ends (a cuff needs an arm under its edge). 2: hidden; 1: covered, but
  * near enough to an edge to be drawn.
  */
-function hiddenBy(p: Piece, ix: Uint32Array, worn: number, rings: number, scarves = 0, mouth = 0): Uint8Array | null {
-  if (!p.cover || !worn) return null;
+function hiddenBy(p: Piece, ix: Uint32Array, worn: Garments, rings: number, scarves: Garments = [0, 0], mouth = 0): Uint8Array | null {
+  if (!(p.cover && worn[0]) && !(p.cover2 && worn[1])) return null;
   const at = placesOf(p), hide = new Uint8Array(p.n);
+  const shown = scarves[0] || scarves[1] ? without(worn, scarves) : null;
   let any = false;
-  for (let i = 0; i < p.n; i++) if (p.cover[i]! & (scarves && atMouth(p, i, mouth) ? worn & ~scarves : worn)) { hide[at[i]!] = 1; any = true; }
+  for (let i = 0; i < p.n; i++) {
+    const by = over(p, i, shown && atMouth(p, i, mouth) ? shown : worn);
+    if (by[0] || by[1]) { hide[at[i]!] = 1; any = true; }
+  }
   if (!any) return null;
   const under = hide.slice();
   for (let r = 0; r < rings; r++) {
@@ -312,8 +336,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   const lod = Math.min(level, kit.levels - 1), last = lod === kit.levels - 1, near = kit.levels - lod > 2;
   const skin = kit.piece(`skin_${f.sex}`);
   const pieces = [skin, kit.piece(`eyes_${f.sex}`), ...f.parts.filter(n => kit.has(n)).map(n => kit.piece(n))];
-  let worn = 0;
-  for (const p of pieces) { const bit = kit.header.covers?.[p.name]; if (bit !== undefined) worn |= 1 << bit; }
+  const worn: Garments = [0, 0];
+  for (const p of pieces) addTo(worn, kit.header.covers?.[p.name]);
   // the skin whole (hats and hair are tied to points of the nearest level)
   const skinAt = moved(skin, f, skin.n, kit.header.shapes);
   const skinMove = new Float32Array(skinAt.length);
@@ -345,9 +369,10 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   const cloth = f.parts.some(q => q.startsWith("ghutra") || q === "niqab" || q.startsWith("hijab"));
   // (a scarf wrapped under the chin lies out in front of the lips, and hides none of them)
   const mouth = mouthOf(pieces[1]!);
-  let scarves = 0;
-  for (const q of f.parts) if (q.startsWith("ghutra") || q.startsWith("hijab") || q === "underscarf" || q === "shayla") scarves |= 1 << (kit.header.covers?.[q] ?? 31);
+  const scarves: Garments = [0, 0];
+  for (const q of f.parts) if (q.startsWith("ghutra") || q.startsWith("hijab") || q === "underscarf" || q === "shayla") addTo(scarves, kit.header.covers?.[q]);
   const robed = f.parts.some(q => ROBES.includes(q));
+  const first = f.parts.find(n => HUNG.has(n) && kit.has(n)), cloaked = first && /^abaya_(open|ras)$/.test(first) ? first : null;
   let at = 0;
   pieces.forEach((p, k) => {
     const n = counts[k]!;
@@ -368,6 +393,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
         }
       }
       if (cloth && /^(glasses|shades)_/.test(p.name)) underCloth(v, n);
+      if (p.name === "ghutra_back") overCloak(v, n, f.parts.includes("bisht") ? 0.026 : 0.011);
       pos.set(v, at * 3);
       // (hair keeps its own: it is lit as the head under it is)
       if (!last && p.own !== 3) turned(p, p.lods[lod]!, v, n, nrm, at);
@@ -386,9 +412,10 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       meta[m + 3] = p.own === 3 ? p.flag![i * 4 + 2]! : p.own;
       if (p === skin && flag & FLAG.face) { uv[(at + i) * 2] = uv[(at + i) * 2]! + du; uv[(at + i) * 2 + 1] = uv[(at + i) * 2 + 1]! + dv; }
     }
-    const ix = p.lods[lod]!, own = kit.header.covers?.[p.name];
+    const ix = p.lods[lod]!, own: Garments = [0, 0];
+    addTo(own, kit.header.covers?.[p.name]);
     // (further off the points are far apart as it is: a ring there is half an arm)
-    const hide = hiddenBy(p, ix, own === undefined ? worn : worn & ~(1 << own), near ? 1 : 0, p === skin ? scarves : 0, mouth);
+    const hide = hiddenBy(p, ix, without(worn, own), near ? 1 : 0, p === skin ? scarves : undefined, mouth);
     // (what's covered but drawn, inside a sleeve or under a hem, is drawn in a little: close-fitting cloth is thinner than its folds)
     // (and dark: it's where a wrist goes into its cuff, a neck into its collar)
     if (hide) for (let i = 0; i < n; i++) if (hide[i]) shade[(at + i) * 4] = shade[(at + i) * 4]! * COVERED;
@@ -402,6 +429,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     if (drape && HUNG.has(p.name)) for (let i = 0; i < n; i++) {
       const q = (at + i) * 3, m = (at + i) * 4;
       if (!drape.hang(pos[q]!, pos[q + 1]!, pos[q + 2]!, nrm[m]! / 127, nrm[m + 1]! / 127, nrm[m + 2]! / 127, a3, o3, f3)) continue;
+      // (what's under a cloak that the net is made from stays under it: as deep as the net lets it, its folds came out through the cloak's)
+      if (cloaked && p.name !== cloaked) o3[1] = Math.min(o3[1]!, -0.006) - UNDER_CLOAK;
       for (let c = 0; c < 3; c++) {
         hang![m + c] = Math.round(a3[c]! * 65535);
         off![m + c] = Math.round(Math.min(1, Math.max(-1, o3[c]! / OFFSET)) * 32767);
@@ -409,12 +438,14 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
         face![m + c] = Math.round(Math.min(1, Math.max(-1, f3[c]!)) * 127);
       }
     }
+    // (all three under one and the same thing)
+    const all = (a: number, b: number, c: number) => { const [x, y] = over(p, a, over(p, b, over(p, c, worn))); return x || y; };
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!;
       // a triangle goes when all of it is hidden; far off, where everything is cut coarser, when most of it is
       // (but not an ankle, seen between a hem and a sandal, each hiding one end of it: that has to be all under one thing)
       const ankle = p === skin && Math.min(p.pos[a * 3 + 1]!, p.pos[b * 3 + 1]!, p.pos[c * 3 + 1]!) < 0.2;
-      if (hide && (ankle ? p.cover![a]! & p.cover![b]! & p.cover![c]! & worn : (hide[a]! >> 1) + (hide[b]! >> 1) + (hide[c]! >> 1) > (last ? 1 : 2))) continue;
+      if (hide && (ankle ? all(a, b, c) : (hide[a]! >> 1) + (hide[b]! >> 1) + (hide[c]! >> 1) > (last ? 1 : 2))) continue;
       index.push(at + a, at + b, at + c);
     }
     at += n;

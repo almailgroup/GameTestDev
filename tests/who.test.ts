@@ -606,8 +606,9 @@ describe("the player", () => {
     expect(parts(playerBody("dishdashaBare", PLAYER_SEED, true)).some(n => /ghutra|agal|gahfiya/.test(n))).toBe(false);
     expect(parts(playerBody("dishdashaBare", PLAYER_SEED, true)).filter(n => n.startsWith("hair_"))).toEqual(["hair_fade"]);
     for (const [shoes, piece] of [["sandals", "sandals_m"], ["shoes", "shoes_m"], ["trainers", "sneakers_m"]] as const) for (const wears of ["dishdasha", "suit", "sport"] as const) {
-      const feet = parts(playerBody(wears, PLAYER_SEED, true, { shoes })).filter(n => /sandals|shoes|sneakers/.test(n));
-      expect(feet, `${wears} ${shoes}`).toEqual([piece]);
+      const feet = parts(playerBody(wears, PLAYER_SEED, true, { shoes })).filter(n => /sandals|shoes|sneakers|oxford|loafers|monk/.test(n));
+      // (his shoes are laced, buckled or slipped on, where the kit has those)
+      expect(feet.map(n => n.replace(/^(oxford|loafers|monk)_m$/, "shoes_m")), `${wears} ${shoes}`).toEqual([piece]);
     }
     for (const beard of BEARDS) expect(playerBody("dishdasha", PLAYER_SEED, true, { beard }).look.wear!.about!.beard).toBe(beard);
     expect(parts(playerBody("polo", PLAYER_SEED, true, { eyewear: "glasses" })).filter(n => /^glasses_m\d?$/.test(n))).toHaveLength(1);
@@ -662,11 +663,12 @@ describe("what people carry", () => {
     const lost: string[] = [];
     for (const m of CAST) {
       const parts = castPerson(m.id)!.look.wear!.figure.parts;
-      for (const w of m.wears ?? []) if (!w.split("|").some(x => parts.some(n => n === x || n.replace(/_[mf]\d?$/, "") === x || n.startsWith(`${x}_`)))) lost.push(`${m.id} ${w}`);
+      // (in a bisht both his hands are inside it, beads, watch and all)
+      for (const w of m.wears ?? []) if (!(/^(misbaha|watch)/.test(w) && parts.includes("bisht")) && !w.split("|").some(x => parts.some(n => n === x || n.replace(/_[mf]\d?$/, "") === x || n.startsWith(`${x}_`)))) lost.push(`${m.id} ${w}`);
       // (and nobody's described with a thing that's gone: a phone or a bag in the hand is the animation's to give)
       for (const w of m.wears ?? []) expect(w, m.id).not.toMatch(/^(phone|handbag)/);
     }
-    // (a cloak and a walking stick: asked of the wardrobe, not made yet)
+    // (a cloak, in a kit from before the second wave, and a walking stick: not made yet)
     for (const l of lost) expect(l).toMatch(/ (bisht|cane)$/);
     expect(lost.length).toBeLessThanOrEqual(4);
   });
