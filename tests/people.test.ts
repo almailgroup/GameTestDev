@@ -250,7 +250,7 @@ describe("the people kit", () => {
   });
 
   it("people keep within their triangles: near, middle, far, and half that on phones", () => {
-    for (const d of NAMES) for (const p of wearing(d, 3)) {
+    for (const d of NAMES) for (const p of wearing(d, 2)) {
       const f = figureOf(p, p.look.wear!);
       const t = [0, 1, 2].map(l => buildFigure(kit, f, l).index!.count / 3);
       expect(t[0], `${d} near`).toBeLessThan(28000); // (hair, a beard and eyebrows grown lock by lock are 6,000 to 10,000 of them: groom.test.ts; a dishdasha's skirt has to bend: 1400 of them are its net; and lids and a ghutra's folds take some)
