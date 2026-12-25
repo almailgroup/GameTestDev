@@ -1,0 +1,67 @@
+import { Bank } from "../../../engine/phone/bank";
+import type { PlaceName } from "../../../world/real/places";
+import type { Site } from "../../../world/real/sites";
+import { DriveGraph, unpackGraph } from "../driveGraph";
+import { createServices, type Services } from "../index";
+import { T, type Text } from "../text";
+import { type LiveOptions, LiveWorld } from "./LiveWorld";
+
+/**
+ * The phone's services in the running game. game.ts starts them once it's under way (they're a piece
+ * of the game fetched by itself), and calls these few things from its frame.
+ */
+export interface LiveServices {
+  /** everything the apps show and do (services/index.ts) */
+  readonly services: Services;
+  readonly world: LiveWorld;
+  /** the player's in the back of a car: it has their body, and the camera */
+  readonly riding: boolean;
+  readonly inCabin: boolean;
+  readonly prompting: boolean;
+  readonly action: string | null;
+  /** at the start of a frame: what the action button does here (`game`: the game has the controls), and the services' own turn */
+  early(dt: number, real: number, game: boolean): void;
+  /** riding: looking about */
+  look(dx: number, dy: number, zoom: number): void;
+  /** once the traffic's drawn where it is */
+  late(dt: number): void;
+  /** riding: the picture from the back seat */
+  view(dt: number): void;
+  /** put somewhere else */
+  abandon(): void;
+}
+
+const SKIP = T("Skip the ride", "وصّلني على طول");
+
+export function startServices(o: Omit<LiveOptions, "say"> & { names: readonly PlaceName[]; sites: readonly Site[]; toast: (t: string) => void; onFine?: { onFine: ((f: { speed: number; limit: number; kwd: number; road: Text; plate: string; id: number }) => void) | null } | null }): LiveServices {
+  let services: Services | null = null;
+  const world = new LiveWorld({ ...o, say: t => services?.settings.pick(t) ?? t.en });
+  const store = typeof localStorage === "undefined" ? null : localStorage;
+  const s = services = createServices({
+    world, store, bank: new Bank(), names: o.names, sites: o.sites,
+    streets: () => fetch(`${import.meta.env.BASE_URL}assets/real/drive.bin`).then(async r => (r.ok ? new DriveGraph(unpackGraph(new Uint8Array(await r.arrayBuffer()))) : null)),
+  });
+  if (o.onFine) o.onFine.onFine = f => s.fines.flashed(f);
+  // (till the phone shows them itself: said on the screen, as everything else the game has to say is)
+  s.notices.on(n => { if (n.loud && s.settings.state.banners) o.toast(`${s.settings.pick(n.title)}${n.text.en ? `: ${s.settings.pick(n.text)}` : ""}`); });
+  const leave = () => s.leave();
+  addEventListener("pagehide", leave);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) leave(); });
+  const skip = { text: SKIP, act: () => void s.taxi.skip() };
+  return {
+    services: s, world,
+    get riding() { return world.ride.on; },
+    get inCabin() { return world.ride.inCabin; },
+    get prompting() { return world.prompting; },
+    get action() { return world.action; },
+    early(dt, real, game) {
+      if (world.ride.on && game && (o.input.tapped("KeyV") || o.input.padTapped("LB") || o.input.padTapped("Touchpad"))) world.ride.toggle();
+      world.early(dt, real, game, skip);
+      s.tick(dt);
+    },
+    look: (dx, dy, zoom) => world.ride.look(dx, dy, zoom),
+    late: dt => world.late(dt),
+    view: dt => world.ride.view(dt),
+    abandon: () => world.abandon(),
+  };
+}

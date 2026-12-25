@@ -305,12 +305,16 @@ export class TrafficCabs implements Jacker {
     for (const [name] of [...by].sort((a, b) => a[1] - b[1]).slice(0, A.models)) soonNear(name);
   }
 
+  /** A traffic vehicle's rig, if it's drawn as one now (for whoever's sitting in the back of it). */
+  rigOf(uid: number): { rig: VehicleRig; parts: CabinParts } | null { return this.cabs.get(uid) ?? null; }
+
   // ---- taking one ------------------------------------------------------------------------------
 
   near(p: THREE.Vector3, heading: number): Seen | null {
     const list: VehicleSpot[] = [], cars: Seen[] = [];
     for (const s of this.o.traffic.near(p.x, p.z, 12)) {
-      if (!rigged(s.kind)) continue;
+      // (one that's been sent for, by whoever: not for the taking)
+      if (!rigged(s.kind) || this.o.traffic.errand(s.uid)) continue;
       list.push({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, length: s.kind.length, width: s.kind.width, speed: s.speed });
       cars.push(s);
     }
