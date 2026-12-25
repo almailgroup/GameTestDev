@@ -440,7 +440,6 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   }
   for (const [name, a, size, norm] of streams) g.setAttribute(name, new THREE.BufferAttribute(a, size, norm));
   g.setIndex(new THREE.BufferAttribute(total < 65536 ? new Uint16Array(index) : new Uint32Array(index), 1));
-  if (grown) g.userData = { grown: grown.hair.n, mass: (grown.hair as any).massN };
   // (they're never culled by their box: the Character looks after that)
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2);
   return g;

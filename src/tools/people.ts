@@ -40,7 +40,7 @@ import { lit } from "../world/env/shared";
  *   &dust=0.7 &grey=0.4 &beardGrey=0.8 &limbal= &flush= &melanin= &undertone=   numbers the shader takes for a person (material.ts Tones)
  *   &iris=5a7a8c &iris2= &sclera= &blood= &brow= &beardHair= &greyHair=          colours it takes (hex, no #)
  *   &pattern=pinstripe[&second=20242c][&size=0.02]                              a pattern on their top, robe and trousers
- *   &edges=1                       hair's strands' edges by a share of a pixel's samples (off in the game: see PersonMaterial.softEdges)
+ *   &edges=0                       hair's strands' edges cut hard, not by a share of a pixel's samples (see PersonMaterial.softEdges)
  *   &head=0.06                     looked at: the first one's head, so far above its joint, m (or `look`, a height)
  *   &clay=1                        in plain grey, lit but not coloured: the shape alone
  *   &face=blink,jaw,smile,gazeX,gazeY   their faces moved: lids 0 … 1 shut, jaw 0 … 1 open, smile 0 … 1, eyes turned (radians: + their left, + up)
@@ -59,7 +59,7 @@ const num = (k: string, d: number) => Number(q.get(k) ?? d);
 const rad = THREE.MathUtils.degToRad, UP = new THREE.Vector3(0, 1, 0);
 const studio = q.get("light") === "studio";
 if (q.get("phone") === "1") PersonMaterial.closeUps = false;
-if (q.get("edges") === "1") PersonMaterial.softEdges = true;
+if (q.get("edges") === "0") PersonMaterial.softEdges = false;
 
 const renderer = new THREE.WebGLRenderer({ antialias: q.get("aa") !== "0", preserveDrawingBuffer: true });
 renderer.setPixelRatio(num("px", 1));

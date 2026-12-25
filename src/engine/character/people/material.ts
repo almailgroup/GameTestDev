@@ -329,7 +329,7 @@ const BUMPS = /* glsl */ `{
   clothRim = hairy > 0.0 ? 0.0 : vFabric.y * edge * edge * edge;
   hairWay = normalize( tbn[ 1 ] );
   // (short hairs on a shell run the way hair falls, the same all over a head: by its picture they'd turn at every triangle, and the shine with them)
-  if ( vWeave.y > 4.5 ) hairWay = normalize( vWeave.xzw );
+  if ( vWeave.y > 4.5 ) { hairShine = min( 1.0, length( vWeave.xzw ) ); hairWay = normalize( vWeave.xzw ); }
   else if ( abs( vWeave.y - 3.0 ) > 0.5 ) hairWay = normalize( nonPerturbedNormal * dot( viewMatrix[ 1 ].xyz, nonPerturbedNormal ) - viewMatrix[ 1 ].xyz + hairWay * 0.2 );
   skinFace = nonPerturbedNormal;
 }`;
@@ -358,7 +358,7 @@ ${near ? `    // (thin skin with the light behind it, an ear, a nostril's wing, 
     // hair shines along a band across its strands${near ? ", twice: a pale one, and nearer the tips one of its own colour" : " (from far off the one of its own colour, nearer the tips)"}
     vec3 way = ${near ? "normalize( hairWay + geometryNormal * ( hairTone - 0.5 ) * 0.5 )" : "hairWay"}, mid = normalize( directLight.direction + geometryViewDir );
     float b = dot( normalize( way - geometryNormal * 0.16 ), mid );
-    float over = smoothstep( - 0.15, 0.35, dot( skinFace, directLight.direction ) ) * hairy * hairy;
+    float over = smoothstep( - 0.15, 0.35, dot( skinFace, directLight.direction ) ) * hairy * hairy * hairShine;
     vec3 shine = ( 0.01 + 0.5 * material.diffuseContribution ) * pow( max( 0.0, 1.0 - b * b ), 20.0 );
 ${near ? "    float a = dot( normalize( way + geometryNormal * 0.10 ), mid ); shine += vec3( 0.035 ) * pow( max( 0.0, 1.0 - a * a ), 80.0 );" : ""}
     reflectedLight.directSpecular += shine * over * directLight.color;
@@ -552,6 +552,7 @@ vec3 skinFace;
 // how far out in the hair it is (0: not hair), which way its strands run${near ? ", and how light this one is" : ""}
 float hairy = 0.0;
 vec3 hairWay;
+float hairShine = 1.0;
 ${near ? "float hairTone = 0.5;" : ""}
 // the sun on this pixel: how far it's turned to it, how far off itself its shadow is asked for, and what nearer than that isn't asked about
 float sunFace = 0.0;
@@ -738,7 +739,9 @@ ${near ? `  // (where strands are finer than a pixel they're cut by the lock, a 
 ${near ? `  #ifdef COVERS
   // (where the picture is drawn with several samples a pixel, a strand's edge takes its share of them: no steps, and nothing to sort)
   // (no softer than the share left out allows: hair that's all there is solid. Close up only: from far off a strand is under a pixel)
-  diffuseColor.a = saturate(kept / clamp(fwidth(locks), 1e-4, 1.04 - 1.04 * vFabric.x) + 0.5);
+  // (only hair grown lock by lock: in shells one over another, with the same strands in each, one that's half there is
+  // half there in all of them, and the scalp shows through as a pale dash)
+  diffuseColor.a = vWeave.y > 4.5 ? saturate(kept / clamp(fwidth(locks), 1e-4, 1.04 - 1.04 * vFabric.x) + 0.5) : step(0.0, kept);
   if (diffuseColor.a <= 0.0) discard;
   #else
   if (kept < 0.0) discard;
@@ -756,7 +759,7 @@ ${near ? `  // grey hairs among the rest, the head's share of them or the beard'
     // (grown lock by lock: each its own shade, and as grey goes, whole locks and the palest strands of the others first,
     // among what's left of the colour they had, which is the brows' still)
     grey = vTintB.r > 0.0 ? smoothstep(-0.12, 0.12, vFabric.z * 0.65 + pic.a * 0.5 - 1.08 + vTintB.r * 1.05) : 0.0;
-    diffuseColor.rgb = max(mix(mix(vTintA.rgb, uBrow * 0.5, min(1.0, vTintB.r * 1.5)), uGrey.rgb, grey) * (0.6 + 0.8 * pic.a) * (0.86 + 0.28 * vFabric.z) * (0.35 + 0.65 * hairy), vec3(0.008));
+    diffuseColor.rgb = max(mix(mix(vTintA.rgb, uBrow * 0.5, min(1.0, vTintB.r * 1.5)), uGrey.rgb, grey) * (0.75 + 1.0 * pic.a) * (0.86 + 0.28 * vFabric.z) * (0.4 + 0.6 * hairy), vec3(0.008));
     clothHollow = 0.4 + 0.6 * hairy;
   } else {
     diffuseColor.rgb = max(mix(vTintA.rgb, uGrey.rgb, grey) * (0.35 + 1.45 * pic.a - grey * (pic.a - 0.3)) * (0.55 + 0.45 * hairy * hairy), vec3(0.012));
@@ -1019,12 +1022,10 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
   /** are people close by drawn with the close-up shader (not on a phone: nobody's ever near enough there for what it adds) */
   static closeUps = typeof location === "undefined" || !touchFirst();
   /**
-   * Strands' edges by a share of a pixel's samples, where the picture is drawn with several a pixel. Off: cut hard.
-   * It's off because it looks worse as the hair is made now: short hair is shells one over another with the same
-   * strands in each, so a strand that's half there is half there in all of them and the scalp shows through as a
-   * pale dash (seen at 0.7 m: a head of dark hair speckled grey). For hair whose layers differ.
+   * Strands' edges by a share of a pixel's samples, where the picture is drawn with several a pixel (hair that's
+   * grown, groom.ts; the rest is cut hard). Off: all cut hard.
    */
-  static softEdges = false;
+  static softEdges = true;
 
   private readonly u: {
     uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>; uFabric: U<THREE.Vector4[]>; uYarn: U<THREE.Vector2[]>;

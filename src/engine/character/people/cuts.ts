@@ -17,6 +17,8 @@ export interface Style {
   apart(p: V3): number;
   /** where it goes grey first (more than 0) and last (less) */
   pale(p: V3): number;
+  /** how much of a shine it has, 0 … 1 */
+  shine(p: V3): number;
   /** how far apart the strays are, m */
   strays: number;
   /** where the mass's strands lie in their picture, m: across them, along them */
@@ -56,7 +58,7 @@ const fullBeard = (by: number, more: Partial<Style> = {}): Style => ({
     const mouth = (Math.hypot(ax / 0.0275, (p.y - 1.5895) / 0.0086) - 1) * 0.0086, round = ease(0.092, 0.102, p.z) * ease(1.548, 1.556, p.y);
     const beard = Math.min(mix((p.beard - 0.3) * 0.014, 0.012, round), (along(CHEEK, p.z) - p.y) * 0.85, p.z > 0.09 ? mouth : 1);
     // the lip's own: from its border up to the nose, out to where it joins the beard
-    const tache = p.z < 0.09 ? -1 : Math.min(p.y - 1.5970 + 0.004 * (ax / 0.025) ** 2, 1.6095 + 0.0015 * ease(0.016, 0.022, ax) - 0.42 * Math.max(0, ax - 0.022) - p.y, (0.041 - ax) * 0.7) * 1.25;
+    const tache = p.z < 0.09 ? -1 : Math.min(p.y - 1.5970 + 0.0025 * Math.min(1, ax / 0.028) ** 2, 1.6095 + 0.0015 * ease(0.016, 0.022, ax) - 0.42 * Math.max(0, ax - 0.022) - p.y, (0.041 - ax) * 0.7) * 1.25;
     // (one runs into the other, with no gap between; and it stops short of the ear)
     const both = Math.max(0, 0.009 - Math.abs(beard - tache));
     out.edge = Math.min(Math.max(beard, tache) + both * both * 28, p.y > 1.596 ? p.z - 0.0245 : 1);
@@ -74,6 +76,8 @@ const fullBeard = (by: number, more: Partial<Style> = {}): Style => ({
   gap: 0.0085, apart: p => mix(mix(0.75, 1, ease(1.62, 1.59, p[1])), 0.42, onLip(...p)),
   // (the chin first, the moustache's middle and the sides last)
   pale: p => 0.16 * ease(0.05, 0.02, Math.abs(p[0])) * ease(1.585, 1.57, p[1]) - 0.10 * ease(1.585, 1.60, p[1]),
+  // (short stiff hair, every one its own way: hardly any shine, least of all on the lip, where it would lie across a face like tape)
+  shine: p => mix(0.7, 0.25, onLip(...p)),
   strays: 0.018, uv: p => { const l = onLip(...p), x = Math.abs(p[0]); return [mix(0.5 + Math.atan2(p[0], p[2] - 0.05) * 0.075, 2.1 - p[1] - x * 0.4, l), mix(1.8 - p[1], x, l)]; },
   coarse: 0.75, mass: 0.55, thin: 0.4, rim: 0.005, bunch: 95, loose: 0.3, stiff: 28, up: 1.3, over: p => mix(0.004, 0.0015, ease(0.095, 0.105, p[2]) * ease(1.562, 1.572, p[1])),
   twist: 0.9, tip: 0.55, side: 0.36, end: 0.2, own: 0.28, ...more,
@@ -87,7 +91,7 @@ const sidePart = (high: number, more: Partial<Style> = {}): Style => ({
   lay(p, out) {
     const top = ease(1.700, 1.728, p.y + 0.10 * Math.max(0, p.z - 0.06)), back = ease(-0.02, -0.06, p.z), left = ease(PART - 0.004, PART + 0.006, p.x);
     // (not in the ear)
-    out.edge = Math.min((p.scalp - 0.42) * 0.022, Math.abs(p.x) > 0.05 ? (Math.hypot((p.y - 1.629) / 0.023, (p.z - 0.004 - (p.y - 1.629) * 0.15) / 0.0145) - 1) * 0.0145 : 1);
+    out.edge = Math.min((p.scalp - 0.42) * 0.022, Math.abs(p.x) > 0.05 ? (Math.hypot((p.y - 1.629) / 0.023, (p.z - 0.004 - (p.y - 1.629) * 0.15) / 0.0145) - 1) * 0.0145 : 1, p.y < 1.642 && p.z > 0 ? p.z - 0.029 : 1);
     const sides = mix(0.0022, 0.0095, ease(1.635, 1.700, p.y));
     const crest = mix(0.016, 0.030, ease(-0.05, 0.065, p.z)) * high;
     let t = mix(sides, mix(crest, 0.012, left), top);
@@ -104,9 +108,10 @@ const sidePart = (high: number, more: Partial<Style> = {}): Style => ({
   gap: 0.0125, apart: p => mix(0.8, 1, ease(1.69, 1.72, p[1])),
   // (the temples first, the top last)
   pale: p => 0.14 * ease(1.70, 1.66, p[1]) - 0.14 * ease(1.70, 1.73, p[1]),
+  shine: () => 0.95,
   strays: 0.026, // (round the head as it hangs; from front to back where it's combed across)
   uv: p => { const k = ease(1.700, 1.728, p[1] + 0.10 * Math.max(0, p[2] - 0.06)); return [0.5 + mix(Math.atan2(p[0], p[2]) * 0.078, p[2] * 0.9 - 0.2, k), mix(2.2 - p[1], 0.7 - p[0], k)]; },
-  coarse: 1, mass: 0.7, thin: 0.2, rim: 0.007, bunch: 55, loose: 0.26, stiff: 30, up: 1.2, over: () => 0.006,
+  coarse: 1, mass: 0.8, thin: 0.32, rim: 0.006, bunch: 55, loose: 0.26, stiff: 30, up: 1.2, over: () => 0.006,
   twist: 0.8, tip: 0.5, side: 0.36, end: 0.2, own: 0.3, ...more,
 });
 
