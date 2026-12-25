@@ -485,6 +485,7 @@ export async function startReal(s: Shared): Promise<void> {
   const phone = new Phone(scene, stage, quality.mobile);
   phone.renderer = renderer;
   phone.ui.hour = () => env.timeOfDay;
+  phone.ui.sky = () => env.weather;
   // (the lights there will be, before any shader's made: they're in all of them)
   beamsIn(scene);
   phone.warm(scene, camera, player.character);

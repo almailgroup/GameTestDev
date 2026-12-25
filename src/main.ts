@@ -404,6 +404,7 @@ async function start(): Promise<void> {
   phone.renderer = renderer;
   // (the phone keeps the world's time, not the player's)
   phone.ui.hour = () => env.timeOfDay;
+  phone.ui.sky = () => env.weather;
   // (the lights there will be, before any shader's made: they're in all of them)
   beamsIn(scene);
   phone.warm(scene, camera, player.character);

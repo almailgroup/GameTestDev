@@ -111,6 +111,8 @@ export class Phone {
   private readonly view = { pos: new THREE.Vector3(), via: new THREE.Vector3(), eye: new THREE.Vector3() };
   /** the camera's place from the eyes now (right, back, up), on its way to the stand there's room for */
   private readonly stand = new THREE.Vector3(...STANDS[0]);
+  /** (the stands, for trying others) */
+  stands: readonly (readonly [number, number, number])[] = STANDS;
   private placed = false;
   private camera: THREE.PerspectiveCamera | null = null;
   private canvas: HTMLCanvasElement | null = null;
@@ -365,8 +367,8 @@ export class Phone {
   private standAt(eye: THREE.Vector3, fwd: THREE.Vector3, right: THREE.Vector3, s: number, dt: number): void {
     const out = this.view.pos;
     if (this.eyes) { out.copy(eye).addScaledVector(fwd, 0.02 * s); return; }
-    let want: readonly [number, number, number] = STANDS[2], room = 0;
-    for (const w of STANDS) {
+    let want = this.stands[this.stands.length - 1]!, room = 0;
+    for (const w of this.stands) {
       const k = this.clear(eye, fwd, right, w, s);
       if (k > room + 0.02) { want = w; room = k; }
       if (k >= 1) break;

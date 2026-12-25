@@ -15,6 +15,12 @@ const AROUND = /* glsl */ `
   uniform float uNight, uGlow;
   float pHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
   float pNoise(vec2 p) { vec2 i = floor(p), u = fract(p); u = u * u * (3.0 - 2.0 * u); return mix(mix(pHash(i), pHash(i + vec2(1, 0)), u.x), mix(pHash(i + vec2(0, 1)), pHash(i + vec2(1, 1)), u.x), u.y); }
+  /** the same, very blurred and with nothing standing in it: what a curved lens shows */
+  vec3 calm(vec3 d) {
+    vec3 ground = (uSkyLight + uSunCol * max(uSunDir.y, 0.0)) * vec3(0.3, 0.28, 0.25) + vec3(0.03, 0.022, 0.012) * uNight;
+    float s = max(dot(d, uSunDir), 0.0); s *= s; s *= s; s *= s; s *= s;
+    return mix(ground, mix(uAir, uSky, clamp(d.y * 1.2, 0.0, 1.0)), smoothstep(-0.35, 0.4, d.y)) + uSunCol * (s * 0.35 + s * s * s * s * 2.0) * step(0.0, uSunDir.y);
+  }
   /** what comes from the way d, blurred as a surface this rough blurs it */
   vec3 around(vec3 d, float rough) {
     float soft = 0.03 + rough * rough * 1.4, up = smoothstep(-soft, soft, d.y);
@@ -64,10 +70,12 @@ export function bodyMaterial(): THREE.MeshStandardMaterial {
         vec3 p = vAt;
         if (part == ${PART.frame} || part == ${PART.button}) {
           // satin: brushed along the edge
-          float along = abs(vOut.x) > abs(vOut.y) ? p.y : p.x, streak = pNoise(vec2(p.z * 52000.0, along * 260.0)) - 0.5;
+          float along = abs(vOut.x) > abs(vOut.y) ? p.y : p.x, streak = pNoise(vec2(p.z * 70000.0, along * 110.0)) - 0.5;
           float seen = 1.0 - smoothstep(0.00002, 0.00012, fwidth(p.z));
-          pRough = 0.3 + 0.1 * streak * seen; pBump = vec3(0.0, 0.0, streak * 0.05 * seen);
-          pCol *= 1.0 + 0.05 * streak * seen;
+          pRough = 0.3 + 0.06 * streak * seen; pBump = vec3(0.0, 0.0, streak * 0.022 * seen);
+          pCol *= 1.0 + 0.03 * streak * seen;
+          // (the hair of a gap between it and the glass)
+          float gap = smoothstep(0.0, 0.08, max(-vOut.x * sign(p.x), -vOut.y * sign(p.y))) * step(vPart, 0.5); pCol *= 1.0 - 0.96 * gap; pMirror *= 1.0 - 0.96 * gap;
           if (part == ${PART.frame}) {
             // the aerials' seams: across the sides near the ends, and across the ends
             float side = step(abs(vOut.y), abs(vOut.x)), sy = abs(abs(p.y) - ${f(PHONE.h / 2 - 0.0225)}), sx = abs(abs(p.x) - ${f(PHONE.w / 2 - 0.0132)});
@@ -100,7 +108,7 @@ export function bodyMaterial(): THREE.MeshStandardMaterial {
           }
         } else if (part == ${PART.back}) {
           // matt glass over a deep blue-green, a shade lighter towards the top; a hair's shadow at its rim
-          pMetal = 0.0; pRough = 0.36; pCol = ${BACK_COL} * (1.0 + 0.35 * smoothstep(-0.07, 0.07, p.y));
+          pMetal = 0.0; pRough = 0.4; pMirror = 2.1; pCol = ${BACK_COL} * (1.0 + 0.35 * smoothstep(-0.07, 0.07, p.y));
           pBump = (vec3(pHash(floor(p.xy * 9000.0)), pHash(floor(p.yx * 9000.0)), 0.5) - 0.5) * 0.02 * (1.0 - smoothstep(0.00003, 0.0001, fwidth(p.x)));
           float mic = length(p.xy - vec2(${f(ISLAND.x - 0.0164)}, ${f(ISLAND.y + 0.0004)})) - 0.00042; pCol *= 1.0 - 0.95 * inkIn(mic); pMirror *= 1.0 - inkIn(mic);
         } else if (part == ${PART.island}) { pMetal = 0.0; pRough = 0.13; pCol = ${BACK_COL} * 1.15; }
@@ -109,7 +117,7 @@ export function bodyMaterial(): THREE.MeshStandardMaterial {
           // a yellow lamp under a moulded glass
           pMetal = 0.0; pRough = 0.12; float r = length(vSpot); vec2 q = vSpot + view.xy / max(view.z, 0.3) * 0.3;
           float grid = max(smoothstep(0.75, 1.0, abs(fract(q.x * 3.5) - 0.5) * 2.0), smoothstep(0.75, 1.0, abs(fract(q.y * 3.5) - 0.5) * 2.0));
-          pCol = mix(vec3(0.72, 0.68, 0.55), vec3(0.86, 0.68, 0.22), smoothstep(0.62, 0.5, max(abs(q.x), abs(q.y)))); pCol *= 1.0 - 0.3 * grid;
+          pCol = mix(vec3(0.72, 0.68, 0.55), vec3(0.86, 0.68, 0.22), smoothstep(0.6, 0.2, length(q))); pCol *= 1.0 - 0.3 * grid;
           pCol = mix(pCol, vec3(0.5), smoothstep(0.8, 0.86, r)); pMetal = smoothstep(0.8, 0.86, r); pRough = mix(pRough, 0.25, pMetal);
         } else if (part == ${PART.sensor}) { pMetal = 0.0; pRough = 0.08; pCol = vec3(0.012, 0.01, 0.014); }
         else {
@@ -131,12 +139,13 @@ export function bodyMaterial(): THREE.MeshStandardMaterial {
       /** what the curved glasses inside a lens throw back: a small bright picture of what's about it, coloured by their coatings */
       vec3 coatings(vec3 view, mat3 toWorld) {
         vec2 slant = view.xy / max(view.z, 0.28); vec3 sum = vec3(0.0);
-        for (int i = 0; i < 3; i++) {
-          float k = float(i), size = i == 0 ? 0.9 : i == 1 ? 0.5 : 0.34, bend = i == 0 ? 0.55 : i == 1 ? -0.95 : 0.8;
-          vec2 q = (vSpot + slant * (0.04 + 0.32 * k)) / size; float r2 = dot(q, q); if (r2 > 1.0) continue;
-          vec3 n = normalize(vec3(q * bend, -1.0)), rd = toWorld * reflect(view, n);
-          vec3 tint = i == 0 ? vec3(0.03, 0.034, 0.045) : i == 1 ? vec3(0.16, 0.05, 0.24) : vec3(0.05, 0.2, 0.13);
-          sum += around(rd, 0.12) * tint * smoothstep(1.0, 0.86, r2);
+        for (int i = 0; i < 4; i++) {
+          float k = float(i), size = i == 0 ? 0.92 : i == 1 ? 0.62 : i == 2 ? 0.5 : 0.36, bend = i == 0 ? 0.55 : i == 1 ? -0.9 : i == 2 ? 0.75 : -0.6;
+          vec2 q = (vSpot + slant * (0.04 + 0.2 * k)) / size; float r2 = dot(q, q); if (r2 > 1.0) continue;
+          vec3 rd = toWorld * reflect(view, normalize(vec3(q * bend, -1.0)));
+          // (a coating's colour turns as it's looked at more aslant, so its rim isn't its middle's)
+          vec3 tint = i == 0 ? vec3(0.03, 0.034, 0.045) : i == 1 ? mix(vec3(0.05, 0.05, 0.2), vec3(0.17, 0.05, 0.16), r2) : i == 2 ? mix(vec3(0.03, 0.1, 0.12), vec3(0.03, 0.05, 0.19), r2) : vec3(0.1, 0.06, 0.05);
+          sum += calm(rd) * tint * (i == 0 ? smoothstep(1.0, 0.9, r2) : smoothstep(1.0, 0.25, r2));
         }
         return sum;
       }
