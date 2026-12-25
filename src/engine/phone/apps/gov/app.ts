@@ -28,7 +28,7 @@ export default serviceApp((app: App, s: Services) => {
           spring(), col({ align: "center" }, code(c.id + c.number, 118)), spring(),
           // (the first says so in its own lines)
           c.id !== "civil" && text(both("For the game only", "للعبة فقط"), { size: 16, ink: QUIET, side: "center" })),
-        gap(12), row({ spread: "center" }, iconButton("close", both("Close", "إغلاق"), () => page.pop(), { w: 54, bg: 0xffffff2e, ink: WHITE, key: "back" })));
+        gap(12), row({ spread: "center" }, iconButton("close", both("Close", "إغلاق"), () => page.pop(), { w: 54, bg: 0xffffff2e, ink: WHITE, key: "close" })));
     },
   });
   const small = (c: Card, first: boolean, push: () => void): Node => {

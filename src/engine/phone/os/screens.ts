@@ -2,7 +2,7 @@ import type { AppCard } from "../kit/app";
 import type { Node } from "../kit/node";
 import { theme } from "../kit/theme";
 import { appIcon, art, badge, col, gap, icon, Ltr, note, row, scroll, slider, spring, text, words } from "../kit/widgets";
-import { both, clock, MONTHS, say, speaking, type Words } from "../kit/words";
+import { both, clock, MONTHS, say, speaking, widthOf, type Words } from "../kit/words";
 import { GROUPS } from "../apps/index";
 import type { PhoneUI } from "../PhoneUI";
 import type { HomeItem } from "./arrange";
@@ -32,7 +32,7 @@ export interface Parts {
 }
 
 /** an app's icon on the home screen, across, and the glass things stand on */
-export const ICON = 62;
+export const ICON = 62, DOCKED = 58;
 const GLASS = 0x0c1b2f47;
 
 const DAYS = [both("Sunday", "الأحد"), both("Monday", "الاثنين"), both("Tuesday", "الثلاثاء"), both("Wednesday", "الأربعاء"), both("Thursday", "الخميس"), both("Friday", "الجمعة"), both("Saturday", "السبت")];
@@ -40,11 +40,16 @@ const DAYS = [both("Sunday", "الأحد"), both("Monday", "الاثنين"), bo
 export const today = (short = false, d = new Date()): Words => both(`${say2(DAYS[d.getDay()]!, 0).slice(0, short ? 3 : 9)} ${d.getDate()} ${say2(MONTHS[d.getMonth()]!, 0).slice(0, short ? 3 : 9)}`, `${say2(DAYS[d.getDay()]!, 1)} ${d.getDate()} ${say2(MONTHS[d.getMonth()]!, 1)}`);
 const say2 = (w: Words, i: 0 | 1): string => (typeof w === "string" ? w : i ? w.ar : w.en);
 
-function appCell(p: Parts, a: AppCard, label = true, first = false): Node {
+/** a name on the wallpaper, a soft shade behind it: it reads over whatever's painted there */
+const label = (w: Words): Node => col({ align: "fill" },
+  art({ h: 21, at: { top: 0, start: 0, end: 0 } }, (b, W) => { const w_ = Math.min(W, widthOf(say(w), 16, 600)); b.shadow((W - w_) / 2 - 1, 5, w_ + 2, 12, 6, 13, 0x0a1a2cc0); }),
+  text(w, { size: 16, weight: 600, lines: 1, side: "center", ink: 0xffffffff }));
+
+function appCell(p: Parts, a: AppCard, named = true, first = false, size = ICON): Node {
   const n = p.counts.get(a.id) ?? 0;
-  const me: Node = col({ key: `icon-${a.id}`, align: "center", gap: 5, on: () => p.openFrom(a.id, me), name: a.name, halo: 20, first, pad: label ? [0, 2] : 0 },
-    appIcon(a.icon, ICON), label && text(a.name, { size: 16, weight: 600, lines: 1, side: "center", ink: 0xffffffff }),
-    n > 0 && badge(n, { at: { top: -5, end: label ? 6 : -7 } }));
+  const me: Node = col({ key: `icon-${a.id}`, align: "center", gap: 5, on: () => p.openFrom(a.id, me), name: a.name, halo: 20, first, pad: named ? [0, 2] : 0 },
+    appIcon(a.icon, size), named && label(a.name),
+    n > 0 && badge(n, { at: { top: -5, end: named ? 6 : -7 } }));
   return me;
 }
 function folderCell(p: Parts, it: HomeItem): Node {
@@ -52,7 +57,7 @@ function folderCell(p: Parts, it: HomeItem): Node {
   const mini = (i: number) => (four[i] ? appIcon(four[i]!.icon, 23) : col({ w: 23, h: 23 }));
   const me: Node = col({ key: `folder-${it.folder!}`, align: "center", gap: 5, on: () => p.folder(it, me), name: GROUPS[it.folder!], halo: 20, pad: [0, 2] },
     col({ w: ICON, h: ICON, r: -15, bg: GLASS, pad: 5.5, gap: 5 }, row({ gap: 5 }, mini(0), mini(1)), row({ gap: 5 }, mini(2), mini(3))),
-    text(GROUPS[it.folder!], { size: 16, weight: 600, lines: 1, side: "center", ink: 0xffffffff }),
+    label(GROUPS[it.folder!]),
     n > 0 && badge(n, { at: { top: -5, end: 6 } }));
   return me;
 }
@@ -75,8 +80,8 @@ export function homeView(p: Parts): Node {
   return col({ h: H }, gap(TOP),
     scroll({ key: "pages", sideways: true, pages: true, grow: 1 }, ...pages),
     row({ spread: "center", gap: 14, h: 46 }, find, pages.length > 1 && p.ui.dots(pages.length)),
-    row({ pad: [16, 11], h: ICON + 22, r: 30, bg: 0xffffff3d, spread: p.dock.length > 3 ? "between" : "center", gap: p.dock.length > 3 ? 0 : 22, at: { bottom: BOTTOM + 2, start: 8, end: 8 } }, ...p.dock.map(a => appCell(p, a, false, !p.items.length))),
-    gap(ICON + 26 + BOTTOM));
+    row({ pad: [14, 12], h: DOCKED + 24, r: 30, bg: 0xffffff3d, spread: p.dock.length > 3 ? "between" : "center", gap: p.dock.length > 3 ? 0 : 22, at: { bottom: BOTTOM + 2, start: 8, end: 8 } }, ...p.dock.map(a => appCell(p, a, false, !p.items.length, DOCKED))),
+    gap(DOCKED + 28 + BOTTOM));
 }
 
 export function folderView(p: Parts, it: HomeItem): Node {

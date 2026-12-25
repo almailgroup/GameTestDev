@@ -29,7 +29,7 @@ export default serviceApp((app: App, s: Services) => {
   const jobsTab = (page: Page): Node => {
     const c = jobs.current;
     if (c) return col({ gap: 12 },
-      card({ gap: 12 }, row({ gap: 13 }, spot(JOB[c.row.kind], "accent"), col({ grow: 1, gap: 1 }, text(c.row.name, { size: 20, weight: 700, lines: 1 }), note(away(s, c.next)))),
+      card({ gap: 12 }, row({ gap: 13 }, spot(JOB[c.row.kind], "accent"), col({ grow: 1, gap: 1 }, text(c.row.name, { size: 20, weight: 700, lines: 2 }), note(away(s, c.next)))),
         steps([both(`At ${c.row.from.en}`, `في ${c.row.from.ar}`), both(`At ${c.row.to.en}`, `في ${c.row.to.ar}`)], c.step), text(c.doing, { weight: 650 }), fact(both("Pays", "الأجر"), dinars(c.row.fils))),
       group(cell(both("Drop this job", "اترك المهمة"), { lead: "close", key: "drop", on: () => page.ask({ title: both("Drop this job?", "تترك المهمة؟"), note: both("You owe nothing. It just won't pay", "لا شيء عليك، لكن بلا أجر"), yes: both("Drop it", "اتركها"), bad: true, on: () => { jobs.drop(); page.refresh(); } }) })));
     const l = jobs.board();
@@ -41,7 +41,7 @@ export default serviceApp((app: App, s: Services) => {
   const gear = (g: Gear): PageDef => ({
     title: g.name, go: true, watch: () => [stuff, camp],
     build: () => { const mine = camp.gear().find(x => x.id === g.id)!.owned > 0; return col({ gap: 14, align: "center", pad: [0, 14] }, spot(GEAR[g.id], "accent", 96), text(g.line, { side: "center" }), text(dinars(g.fils), { size: "large", weight: 700 }), mine && flag(both("Yours", "لديك"), "good")); },
-    action: page => (camp.gear().find(x => x.id === g.id)!.owned ? null : { label: both("Buy", "اشترِ"), on: () => { did(page, camp.buy(g.id)); page.refresh(); } }),
+    action: page => (camp.gear().find(x => x.id === g.id)!.owned ? { label: both("Done", "تم"), on: () => page.pop() } : { label: both("Buy", "اشترِ"), on: () => { did(page, camp.buy(g.id)); page.refresh(); } }),
   });
   const near = (): boolean => { const a = camp.at, y = s.world.you(); return !!a && Math.hypot(a.x - y.x, a.z - y.z) < 40; };
   const campTab = (page: Page): Node => {

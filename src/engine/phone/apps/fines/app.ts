@@ -20,7 +20,8 @@ export default serviceApp((app: App, s: Services) => {
   const speeds = (t: Ticket): Node => row({ spread: "center", gap: 34, pad: [0, 10] },
     col({ align: "center", gap: 2 }, text(String(t.speed), { size: 64, weight: 700, ink: "bad" }), note(both("your speed", "سرعتك"))),
     col({ align: "center", gap: 6 }, art({ w: 76, h: 76 }, (b, w) => { b.box(0, 0, w, w, w / 2, 0xffffffff); b.edge(0, 0, w, w, w / 2, 9, 0xd42a35ff); words(b, String(t.limit), w / 2, w / 2 - 20, 31, 700, 0x12151aff, "center"); }), note(both("the limit", "الحد"))));
-  const ticket = (id: number): PageDef => {
+  const ticket = (first: number): PageDef => {
+    let id = first;
     const it = () => f.tickets().find(t => t.id === id)!;
     return {
       title: () => it().title, go: true, watch: () => [f],
@@ -31,7 +32,12 @@ export default serviceApp((app: App, s: Services) => {
           t.paid ? row({ gap: 10, spread: "center", pad: [0, 8] }, icon("check", "good", 28), text(both("Paid", "مدفوعة"), { weight: 700, size: 22, ink: "good" }))
             : t.early > 0 && note(t.early === 1 ? both("A quarter off if you pay today", "خصم ربع المبلغ إن دفعت اليوم") : both(`A quarter off for ${daysText(t.early).en}`, `خصم ربع المبلغ لمدة ${daysText(t.early).ar}`), { side: "center" }));
       },
-      action: page => { const t = it(); return t.paid ? null : { label: both(`Pay ${say(dinars(t.due))}`, `ادفع ${say(dinars(t.due))}`), on: () => { did(page, f.pay(id)); page.refresh(); } }; },
+      // (paid: the next one to pay, or done)
+      action: page => {
+        const t = it(), next = f.tickets().find(x => !x.paid);
+        if (t.paid) return next ? { label: both("Next fine", "المخالفة التالية"), on: () => { id = next.id; page.top(); page.refresh(); } } : { label: both("Done", "تم"), on: () => page.pop() };
+        return { label: both(`Pay ${say(dinars(t.due))}`, `ادفع ${say(dinars(t.due))}`), on: () => { did(page, f.pay(id)); page.refresh(); } };
+      },
     };
   };
 

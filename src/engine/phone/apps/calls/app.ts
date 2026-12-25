@@ -23,7 +23,7 @@ export default serviceApp((app: App, s: Services) => {
         if (!w) return col({ grow: 1, bg: 0x0d1512ff });
         return col({ grow: 1, bg: 0x17251fff, bg2: 0x090d0cff, align: "center", pad: [58, 16, 62, 16] },
           picture(w.id, w.name, 88), gap(12),
-          text(w.name, { size: 27, weight: 700, side: "center", lines: 1 }),
+          text(w.name, { size: 27, weight: 700, side: "center", lines: 2 }),
           text(ringing ? both("Ringing…", "يدق…") : on ? `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}` : both("Call ended", "انتهت المكالمة"), { ink: "soft", size: 20, side: "center" }),
           gap(18),
           !ringing && col({ w: 268, pad: [18, 16], r: 22, bg: 0xffffff1c }, text(c.says, { size: 22, weight: 600, side: "center" })),

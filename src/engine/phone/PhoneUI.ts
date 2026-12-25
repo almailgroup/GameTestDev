@@ -920,6 +920,8 @@ export class PhoneUI implements Shell {
     if (see > 0.004) {
       p.save();
       p.dim(see);
+      // (the picture goes quieter where the apps stand on it: their names are what's read here; on the lock screen it's whole)
+      p.blend(0, 0, W, 210, 0, 0x0c223a00, 0x0c223a70, 0, 1); p.box(0, 210, W, 250, 0, 0x0c223a70); p.blend(0, 460, W, 100, 0, 0x0c223a70, 0x0c223a00, 0, 1);
       p.zoom((1 - 0.09 * f) * (1.16 - 0.16 * up) * (1 - 0.06 * back), W / 2, H / 2);
       this.home.draw(p, lit);
       p.restore();

@@ -1,6 +1,6 @@
 import { WEEKDAYS } from "../../../../game/services/weather";
 import { both, card, cell, clock, code, col, dinars, empty, group, icon, note, row, say, text, type App, type IconName, type Ink, type Node, type Page, type PageDef, type Words } from "../../kit/index";
-import { dayAnd, did, done, fact, farText, givenOnce, heading, serviceApp, type Services } from "../shared/going";
+import { dayAnd, did, done, fact, farText, givenOnce, heading, line2, serviceApp, type Services } from "../shared/going";
 
 type Row = ReturnType<Services["events"]["on"]>[number];
 const LOOK: Record<Row["kind"], readonly [IconName, Ink, Ink]> = { film: ["play", 0x7a3fc0ff, 0x35185fff], concert: ["star", 0xc2417fff, 0x5e1a45ff], market: ["bag", 0x2f8f68ff, 0x124a3aff], match: ["flash", 0x2f70c8ff, 0x143468ff], talk: ["people", 0xb87a2cff, 0x5b3710ff] };
@@ -35,11 +35,10 @@ export default serviceApp((app: App, s: Services) => {
   });
   /** when and where, short (which of its branches is on the event's own page) */
   const at = (r: Row, w: Words): Words => both(`${en(w)} · ${r.place.name.en.replace(/ \(.*/, "")}`, `${ar(w)} · ${r.place.name.ar.replace(/ \(.*/, "")}`);
-  const line = (page: Page, r: Row, dated = false, first = false): Node => cell(r.name, {
-    key: `${dated ? "ticket" : "event"}-${r.id}`, h: 74, gap: 12, first, on: () => page.push(one(r.id)),
-    lead: col({ w: 46, h: 46, r: 14, bg: LOOK[r.kind][1], bg2: LOOK[r.kind][2], align: "center", spread: "center" }, icon(LOOK[r.kind][0], 0xffffffff, 26)),
-    note: at(r, r.state === "on" ? both("On now", "الآن") : dated ? dayAnd(r.from, s.clock.now) : clock((r.from % 1440) / 60)),
-  });
+  const line = (page: Page, r: Row, dated = false, first = false): Node => line2(
+    col({ w: 46, h: 46, r: 14, bg: LOOK[r.kind][1], bg2: LOOK[r.kind][2], align: "center", spread: "center" }, icon(LOOK[r.kind][0], 0xffffffff, 26)),
+    r.name, null, at(r, r.state === "on" ? both("On now", "الآن") : dated ? dayAnd(r.from, s.clock.now) : clock((r.from % 1440) / 60)), false,
+    { key: `${dated ? "ticket" : "event"}-${r.id}`, first, on: () => page.push(one(r.id)) });
 
   return {
     title: app.card.name, watch: () => [e],
@@ -48,7 +47,7 @@ export default serviceApp((app: App, s: Services) => {
     build: page => {
       const mine = e.tickets(), here = e.here, l = e.on(s.clock.day + day).filter(r => r.state !== "over" && !(day === 0 && r.ticket)), tickets = day === 0 && mine.length > 0;
       return col({ gap: 12 },
-        here && card({ on: () => goIn(page), name: both("Go in", "ادخل"), key: "in", first: true, bg: "accent" }, row({ gap: 12 }, icon("ticket", 0xffffffff, 30), col({ grow: 1 }, text(both("Go in", "ادخل"), { size: 20, weight: 700, ink: 0xffffffff }), text(here.name, { size: "note", ink: 0xffffffd8, lines: 1 })))),
+        here && card({ on: () => goIn(page), name: both("Go in", "ادخل"), key: "in", first: true, bg: "accent" }, row({ gap: 12 }, icon("ticket", 0xffffffff, 30), col({ grow: 1 }, text(both("Go in", "ادخل"), { size: 20, weight: 700, ink: 0xffffffff }), text(here.name, { size: "note", ink: 0xffffffd8, lines: 2 })))),
         tickets && heading(both("Your tickets", "تذاكرك")),
         tickets && group(...mine.map((r, i) => line(page, r, true, i === 0 && !here))),
         tickets && l.length > 0 && heading(both("Also today", "أيضاً اليوم")),

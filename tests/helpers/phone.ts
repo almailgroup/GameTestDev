@@ -73,7 +73,10 @@ export class Hand {
   }
   /** Moved to with the controller, by the shortest way there is, and pressed: throws if it can't be reached. */
   async reach(what: string, press = true): Promise<void> {
-    const goal = this.find(what).key, v = this.ui.page!, start = v.focused()!.key, seen = new Map<string, [number, number][]>([[start, []]]), queue = [start];
+    const goal = this.find(what).key, v = this.ui.page!;
+    // (nothing's highlighted on a page with only the way back: a push shows it)
+    if (!v.focused()) await this.pad({ dy: -1 }, 0.3);
+    const start = v.focused()!.key, seen = new Map<string, [number, number][]>([[start, []]]), queue = [start];
     while (queue.length && !seen.has(goal)) {
       const at = queue.shift()!;
       for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {

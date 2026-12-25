@@ -37,13 +37,13 @@ export default serviceApp((app: App, s: Services) => {
   };
 
   const post = (page: Page, x: Post): Node => col({ key: `post-${x.id}`, name: x.mine ? both("Your picture", "صورتك") : x.caption, on: () => page.push(one(x.id)), r: 20, bg: "card", clip: true, feel: "shade" },
-    row({ gap: 10, pad: [12, 10] }, face(x.name, 38), col({ grow: 1, gap: 0 }, row({ gap: 8 }, text(x.name, { weight: 700, size: "note", lines: 1, grow: 1 }), note(when(x.at, s.clock.now), { size: 15, lines: 1 })), note(x.place, { size: 16, lines: 1 }))),
+    row({ gap: 10, pad: [12, 10] }, face(x.name, 38), col({ grow: 1, gap: 0 }, row({ gap: 8 }, text(x.name, { weight: 700, size: "note", lines: 1, grow: 1 }), note(when(x.at, s.clock.now), { size: 15, lines: 1 })), note(x.place, { size: 16, lines: 2 }))),
     picture(image(x), { h: 180 }),
-    row({ gap: 12, pad: [14, 9] }, text(x.mine ? (x.comments[0]?.text ?? both("Shared", "نُشرت")) : x.caption, { size: "note", lines: 1, grow: 1 }), likes(x)));
+    row({ gap: 12, pad: [14, 9] }, text(x.mine ? (x.comments[0]?.text ?? both("Shared", "نُشرت")) : x.caption, { size: "note", lines: 2, grow: 1 }), likes(x)));
   /** a ring round a face: what's going on there now */
   const story = (page: Page, x: { name: Words; place: Words & object; spot: { x: number; z: number }; now: boolean }, i: number): Node => col({ w: 70, align: "center", gap: 4, key: `story-${i}`, name: x.place, halo: 18, on: () => goThere(app, page, x.place, both(`${x.now ? "On now, " : ""}${en(farText(s, x.spot))} away`, `${x.now ? "الآن، " : ""}يبعد ${ar(farText(s, x.spot))}`), () => s.world.mark({ ...x.spot, name: x.place as { en: string; ar: string } })) },
     col({ w: 60, h: 60, r: 30, align: "center", spread: "center" }, art({ at: { top: 0, start: 0 }, w: 60, h: 60 }, (b, w) => b.arc(0, 0, w, 3.4, 0, 6.283, x.now ? theme.bad : theme.accent)), x.now ? col({ w: 48, h: 48, r: 24, bg: fade(theme.bad, 0.16), align: "center", spread: "center" }, icon("pin", "bad", 26)) : face(x.name, 48)),
-    text(x.now ? x.name : x.place, { size: 16, weight: 550, lines: 1, side: "center" }));
+    text(x.now ? x.name : x.place, { size: 15, weight: 550, lines: 2, side: "center" }));
 
   return {
     title: app.card.name, watch: () => [p],

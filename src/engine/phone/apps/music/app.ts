@@ -25,7 +25,7 @@ export default serviceApp((app: App, s: Services) => {
         ...STATIONS.map((x, i) => {
           const on = m.on && m.station.id === x.id, { track, at } = m.playing(x.id);
           return card({ key: `station-${x.id}`, name: x.name, first: x.id === m.station.id, on: () => { m.toggle(x.id); page.refresh(); }, gap: 10, pad: [13, 13], edge: on ? tint(x.accent as `#${string}`) : undefined },
-            row({ gap: 11 }, sign(x.accent, 52, i), col({ grow: 1, gap: 1 }, text(x.name, { weight: 700, lines: 1 }), text(on ? track.title : x.line, { size: "note", ink: on ? "ink" : "soft", lines: 1 })), icon(on ? "pause" : "play", on ? "ink" : "soft", 26)),
+            row({ gap: 11 }, sign(x.accent, 52, i), col({ grow: 1, gap: 1 }, text(x.name, { weight: 700, lines: 1 }), text(on ? track.title : x.line, { size: "note", ink: on ? "ink" : "soft", lines: 2 })), icon(on ? "pause" : "play", on ? "ink" : "soft", 26)),
             on && row({ gap: 10 }, col({ grow: 1 }, progress(at / track.secs, { h: 6, key: "along", ink: tint(x.accent as `#${string}`) })), text(mins(track.secs - at), { size: 16, ink: "soft" })));
         }),
         quiet ? group(cell(both("The sound's off", "الصوت مغلق"), { lead: spot("mute"), note: both("Press to turn it on", "اضغط لتشغيله"), key: "sound", on: () => { set.sound = true; if (set.volume <= 0) set.volume = 0.6; page.refresh(); } }))
