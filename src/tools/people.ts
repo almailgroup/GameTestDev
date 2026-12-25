@@ -10,6 +10,7 @@ import { loadCharacters } from "../engine/character/assets";
 import { Bearing, covered, habitOf, PLAIN } from "../engine/animation/Bearing";
 import { Manners } from "../engine/animation/Manners";
 import { StandPose } from "../engine/animation/StandPose";
+import { handsOf, type Grip } from "../engine/animation/Hands";
 import { DRESSES, personFor, type DressName, type Place, type Where } from "../engine/character/people/look";
 import { PLAYER_SEED, playerBody } from "../engine/character/people/player";
 import { rng, type BodyParams } from "../engine/character/params";
@@ -178,6 +179,7 @@ function pose(dt: number): void {
     c.root.updateMatrixWorld(true);
     s.stand.apply(1, dt);
     s.bearing.apply(dt, { yaw: c.root.rotation.y, v: 0, turn: 0, on: 1, arms: false });
+    if (q.get("fingers")) { handsOf(c).belongTo(num("curl", 1), i + 3); for (const h of [0, 1] as const) handsOf(c).pose(h, q.get("fingers") as Grip, 1); }
   });
 }
 // (settled: the stance eases in over a third of a second)
