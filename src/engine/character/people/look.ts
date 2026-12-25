@@ -1,7 +1,7 @@
 import { fromSeed, rng, type BodyParams, type Look, type Sex } from "../params";
 import { personaOf, type Persona, type PersonaKind } from "../persona";
 import { buildFor, type Build, type BuildKind } from "./body";
-import type { Figure } from "./build";
+import { HER_OLD, type Figure } from "./build";
 import { castPerson } from "./cast";
 import { DRESSES, type Dress, type DressName, type Slot, type Trade } from "./dresses";
 import { faceFor, featuresOf, knownAs, settled, WAYS, type Face, type Kin, type Way } from "./face";
@@ -127,6 +127,8 @@ export interface Wear {
   about?: About;
   /** one of the people with names (cast.ts), by theirs */
   cast?: string;
+  /** made before the kit was here: what they were made from (`afresh`) */
+  early?: { seed: number; where: Where; fix?: Fixed };
 }
 
 // ---- who is about ----------------------------------------------------------------------------------
@@ -543,7 +545,7 @@ function readWay(text: string): { slots: Partial<Record<Slot, { colour: string; 
 /** a colour a hair lighter or darker, warmer or cooler: no two shirts are quite one dye (white stays under its ceiling, black over its floor) */
 function dyed(hex: string, r: () => number): string {
   const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255], light = (c[0]! * 0.3 + c[1]! * 0.59 + c[2]! * 0.11) / 255;
-  const by = 1 + (r() - 0.5) * 0.12 * (light > 0.82 ? 0.25 : light < 0.2 ? 0.6 : 1), warm = (r() - 0.5) * 0.05 * (light > 0.82 ? 0.3 : 1);
+  const by = 1 + (r() - 0.5) * 0.24 * (light > 0.78 ? 0.125 : light < 0.2 ? 0.4 : 1), warm = (r() - 0.5) * 0.1 * (light > 0.78 ? 0.15 : 1);
   const out = [c[0]! * by * (1 + warm), c[1]! * by, c[2]! * by * (1 - warm)].map(v => Math.round(clamp(v, light < 0.2 ? 20 : 0, light > 0.82 ? 236 : 255)));
   return `#${out.map(v => v.toString(16).padStart(2, "0")).join("")}`;
 }
@@ -621,9 +623,9 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
     settled(face.ways, sex);
     face.known = featuresOf(fix.face);
   }
-  // which photographed skin: young, middle-aged, old, and a second young one (men's fourth and women's third are East Asian faces)
+  // which photographed skin: young, middle-aged, old, and a second young one (men's fourth and women's third are East Asian faces, women's old one the fifth)
   const q = sub(seed, 0x68e31d), east = q() < (group === "seAsian" ? 0.85 : group === "southAsian" ? 0.2 : 0.1);
-  const tile = fix?.tile ?? (man ? (years > 54 ? 2 : years > 36 ? 1 : east ? 3 : 0) : years > 42 ? 1 : east ? 2 : q() < 0.5 ? 0 : 3);
+  const tile = fix?.tile ?? (man ? (years > 54 ? 2 : years > 36 ? 1 : east ? 3 : 0) : years > 56 ? HER_OLD : years > 42 ? 1 : east ? 2 : q() < 0.5 ? 0 : 3);
   // ---- clothes: the set of colours, and the pieces that go with it
   const c = sub(seed, 0x1b873f);
   const wintry = !!where.winter && !!d.winter && c() < (d.winterShare ?? 0.5), ways = wintry ? d.winter! : d.ways;
@@ -805,7 +807,19 @@ export function personWith(seed: number, where: Where = {}, fix?: Fixed): BodyPa
     bottom: { ...p.look.bottom, color: s.low?.colour ?? p.look.bottom.color },
     shoes: s.shoe?.colour ?? p.look.shoes,
   };
+  // (dressed before anybody could say what the kit has: how to dress them again once it's here)
+  if (!has) wear.early = structuredClone({ seed, where, fix });
   return p;
+}
+
+/** Somebody who was dressed before the kit came, in what it turned out to have (anybody else: as they are). */
+export function afresh(p: BodyParams): BodyParams {
+  const e = p.look.wear?.early;
+  if (!e || !has) return p;
+  const n = personWith(e.seed, e.where, e.fix);
+  if (n.sex !== p.sex) return p;
+  if (p.look.wear!.cast) n.look.wear!.cast = p.look.wear!.cast;
+  return n;
 }
 
 /** Who somebody is (persona.ts), by the seed and the age they were made with: the one to ask, for anybody made here. */

@@ -217,26 +217,25 @@ export function faceFor(r: () => number, o: FaceOf): Drawn {
 }
 
 /**
- * What years do to a woman's face beyond the kit's `old`. A man's photographed skin is an old man's from his
- * mid-fifties, lines and all; hers stays a woman of forty's, so her age has to be in the shape or it's nowhere:
- * all of `old` there is, the lips thinned and drawn in, pouches under the eyes, the lids and the tip of the
- * nose come down, the upper lip longer, the cheeks fallen in under the bone and gone to the jaw.
+ * What years do to a woman's face beyond the kit's `old` and the lines and spots of an old skin (look.ts gives her
+ * one from her late fifties): the lips thinned and drawn in, the lids and the tip of the nose come down a little,
+ * the upper lip longer, the cheeks fallen in under the bone. Her brow stays where it was: brought down as well,
+ * on this skin, it's her husband's face.
  */
 export function aged(f: Face, sex: Sex, years: number): void {
   const far = clamp((years - 52) / 18, 0, 1);
   if (sex !== "female" || !far) return;
   const to = (w: Way, v: number, by = far) => { f[w] = clamp(f[w] + (v - f[w]) * by, -1, 1); };
   f.old = Math.round(Math.max(f.old, 0.7 + 0.3 * far) * 100) / 100;
-  to("bags", 1, 0.8 * far);
-  to("lips", -0.8, 0.8 * far);
-  to("mouthLow", 0.6, 0.6 * far);
-  to("hooded", 0.6, 0.7 * far);
-  to("noseTip", 0.6, 0.5 * far);
-  to("cheeks", -0.5, 0.5 * far);
-  to("full", 0.35, 0.4 * far);
-  to("wideEyes", -0.2, 0.6 * far);
-  to("eyes", -0.3, 0.6 * far);
-  to("browLow", 0.3, 0.4 * far);
+  to("brow", -0.45, 0.8 * far);
+  to("browLow", -0.4, 0.8 * far);
+  to("jaw", -0.15, 0.5 * far);
+  to("bags", 0.5, 0.6 * far);
+  to("lips", -0.5, 0.6 * far);
+  to("mouthLow", 0.45, 0.5 * far);
+  to("hooded", 0.3, 0.5 * far);
+  to("noseTip", 0.5, 0.4 * far);
+  to("cheeks", -0.2, 0.4 * far);
   f.smile *= 1 - 0.5 * far;
 }
 

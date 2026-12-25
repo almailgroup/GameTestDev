@@ -3,6 +3,7 @@ import { touchFirst } from "../../core/device";
 import { ENV } from "../../../world/env/shared";
 import { OFFSET, type Cloak } from "./cloak";
 import { FABRICS, THREADS, type Fabric, type FabricName } from "./fabric";
+import { faceTile } from "./build";
 import type { PeopleKit } from "./kit";
 import type { Paint, SlotPaint } from "./look";
 import { closeUp, HAIRS, LAYER, PORES, STRANDS } from "./skin";
@@ -1041,7 +1042,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     u.uDust.value = p.dust ?? 0;
     const eyes = eyeLine(this.kit, sex);
     u.uLens.value.set(eyes - 0.02, eyes + 0.022);
-    const f = this.tiles[`face_${sex}${face}`]!, m = this.tiles[`masks_${sex}`]!, s = this.tiles[`second_${sex}`]!;
+    const f = faceTile(this.tiles, sex, face), m = this.tiles[`masks_${sex}`]!, s = this.tiles[`second_${sex}`]!;
     // (the painted masks are the same layout as the face, smaller)
     u.uTiles.value.set(m[0], m[1], s[0], s[1]);
     u.uMiddle.value = m[1] + m[3] / 2;

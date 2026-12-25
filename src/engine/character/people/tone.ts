@@ -181,9 +181,10 @@ export function toneFor(r: () => number, o: ToneOf): Tone {
   const undyed = greyShare;
   let hairNow = rgb(natural), dyed = false;
   // (some never let it show: black again for men, any brown for women whose hair is seen; henna on a few older beards and heads)
-  const hides = r(), light = r();
-  if (greyShare > 0.25 && hides < (o.sex === "female" ? (o.shown ? 0.6 : 0.2) : o.kin === "arab" || o.kin === "gulf" ? 0.22 : 0.1)) { greyShare *= 0.12; dyed = true; }
-  if (o.sex === "female" && o.shown && light < (o.kin === "western" ? 0.3 : o.kin === "arab" || o.kin === "gulf" ? 0.24 : o.kin === "seAsian" ? 0.14 : 0.04)) { hairNow = rgb(DYED[Math.floor(r() * DYED.length) % DYED.length]!); dyed = true; }
+  // (fewer the older they are: at seventy most have let it go white)
+  const hides = r(), light = r(), still = 1 - 0.65 * clamp((o.years - 56) / 14);
+  if (greyShare > 0.25 && hides < (o.sex === "female" ? (o.shown ? 0.6 : 0.2) * still : o.kin === "arab" || o.kin === "gulf" ? 0.22 : 0.1)) { greyShare *= 0.12; dyed = true; }
+  if (o.sex === "female" && o.shown && light < still * (o.kin === "western" ? 0.3 : o.kin === "arab" || o.kin === "gulf" ? 0.24 : o.kin === "seAsian" ? 0.14 : 0.04)) { hairNow = rgb(DYED[Math.floor(r() * DYED.length) % DYED.length]!); dyed = true; }
   const henna = o.kin === "southAsian" && o.years > 48 && r() < 0.07;
   if (henna) { hairNow = mix(rgb(HENNA), rgb(natural), 0.35); greyShare *= 0.3; dyed = true; }
   hairNow = shade(hairNow, tint * 0.7);

@@ -64,6 +64,9 @@ const HARD: Weighted<readonly string[]> = [[2.2, ["hardhat_m"]], [1.2, ["cap_m"]
 // room left above it for a fold, a seam or a thread to be seen; black cloth still gives back two or three hundredths)
 const WHITES = ["#e7e6e3", "#e9e8e5", "#e4e1da", "#e6e4de", "#e2e1de"] as const;
 const CREAMS = ["#dcd7c9", "#d6d0c1", "#e0dccf"] as const;
+// (summer's others, all pale: sand, grey, blue, stone, sage; still most men are in white)
+const PALE = ["#dacfba", "#ccd0d4", "#c6d0da", "#d2cec5", "#cdd1c6"] as const;
+const SUMMER = [...WHITES, ...CREAMS.slice(0, 2), ...PALE] as const;
 const WINTER = ["#6f7378", "#8a8d90", "#23283a", "#2d3440", "#5a4636", "#7b6a55", "#a89879", "#3d3a38", "#474c42"] as const;
 const AGAL = "gear #1c1c1e";
 /** what a robe is worn with on the feet: sandals mostly, shoes in the cold */
@@ -203,11 +206,21 @@ const ABAYAS = BLACKS.flatMap((b, i) => [`over ${b} ; head ${BLACKS[(i + 1) % 4]
 const SCARVES = ["#28282c", "#c3b2a2", "#54484a", "#d8cdbf", "#394a5c", "#8f7d72", "#6d5160", "#8a8f8e", "#4b5a4c", "#2a2b33", "#7a4a4a", "#b8a898", "#3a3540", "#9a8a94", "#5a6a70", "#c8b8b0"] as const;
 /** a scarf that goes with a top: not its colour, and quiet where the top is strong */
 const scarfFor = (top: string, k: number): string => { for (let n = 0; n < SCARVES.length; n++) { const sc = SCARVES[(k + n) % SCARVES.length]!; if (apart(sc, top) > 60 && !(strong(top) > 70 && strong(sc) > 50)) return sc; } return SCARVES[0]; };
+/** a black abaya as most wear it: all in black, or its cuffs and front edged, or under a scarf with a colour of its own */
+const EDGES = ["#b8a06a", "#8a8f8e", "#c8bfae", "#5a3a46", "#394a5c", "#6f6459"] as const;
+const ABAYAS_WORN = [
+  ...ABAYAS,
+  ...SCARVES.filter(sc => apart(sc, BLACKS[0]) > 40).flatMap((sc, i) => [
+    `over ${BLACKS[i % 4]!} ; head ${sc} ; shoe ${["#141416 flats_f", "#4a3a30 flats_f", "#e6e6e4/#d5d2ca sneakers_f"][i % 3]!}`,
+    ...(i % 2 ? [`over ${BLACKS[(i + 1) % 4]!}/${EDGES[(i >> 1) % EDGES.length]!} ; head ${BLACKS[i % 4]!} ; shoe #141416 flats_f`] : []),
+  ]),
+];
 // (coloured abayas are quiet colours: charcoal, navy, olive, taupe, mocha, plum, sand; each with a trim, under a scarf
 // of its own colour, a black one, or one that goes)
 const ABAYA_CLOTHS = [
   "#3b3638/#c9b48a", "#5e534c/#d8d2c6", "#2c3340/#8a7f74", "#6f6459/#d8d2c6", "#46403c/#c9b48a", "#7d6a62/#d8d2c6", "#8d8073/#8a7f74", "#3d4a44/#c9b48a", "#4a3a44/#d8d2c6", "#2c3340/#c9b48a",
   "#5a6068/#d8d2c6", "#3a4452/#b8c0c8", "#6a5a4a/#c9b48a", "#a09080/#6f6459", "#544a5c/#c9b48a", "#2f3a36/#8a7f74",
+  "#9a7f7c/#d8d2c6", "#7a8474/#c9b48a", "#b3a48f/#6f6459", "#54657a/#b8c0c8", "#4d2a32/#c9b48a", "#9a9c9e/#5a6068", "#8f744f/#d8d2c6", "#2f4a50/#b8c0c8",
 ] as const;
 const ABAYAS_COLOUR = ABAYA_CLOTHS.flatMap((cloth, i) => {
   const own = cloth.slice(0, 7), shoe = ["#141416 flats_f", "#4a3a30 flats_f", "#8d7b68 flats_f", "#2a1b16 flats_f", "#e6e6e4/#d5d2ca sneakers_f"];
@@ -275,7 +288,7 @@ export const DRESSES = {
   // ---- Kuwaiti men
   dishdasha: {
     sex: "male", groups: { gulf: 1, arab: 0.04 }, ages: [0.6, 1, 1.3, 1.5], parts: ["dishdasha"], oneOf: [DRAPES, AGALS], hair: "covered", cloth: ROBE, dust: [0, 0.1],
-    ways: robes(WHITES, WHITE_GHUTRA, UNDER_ROBE, ` ; ${AGAL}`), winter: robes(WINTER, WHITE_GHUTRA, IN_COLD, ` ; ${AGAL}`), winterShare: 0.4,
+    ways: [...robes(WHITES, WHITE_GHUTRA, UNDER_ROBE, ` ; ${AGAL}`), ...robes(SUMMER, WHITE_GHUTRA, UNDER_ROBE.slice(2), ` ; ${AGAL}`)], winter: robes(WINTER, WHITE_GHUTRA, IN_COLD, ` ; ${AGAL}`), winterShare: 0.4,
   },
   dishdashaShemagh: {
     sex: "male", groups: { gulf: 1, arab: 0.05 }, ages: [0.5, 1, 1.4, 1.7], parts: ["dishdasha"], oneOf: [DRAPES, AGALS], hair: "covered", cloth: ROBE, dust: [0, 0.1],
@@ -284,11 +297,11 @@ export const DRESSES = {
   },
   dishdashaCap: {
     sex: "male", groups: { gulf: 0.8, arab: 0.05, southAsian: 0.03 }, ages: [0.8, 1, 1.2, 1.3], parts: ["dishdasha", "gahfiya"], hair: "cap", cloth: { ...ROBE, head: { rough: 0.9 } }, dust: [0, 0.1],
-    ways: robes(WHITES, ["head #e9e7e2", "head #e4e0d7"], UNDER_ROBE.slice(0, 4)), winter: robes(WINTER, ["head #e9e7e2", "head #e4e0d7"], IN_COLD), winterShare: 0.35,
+    ways: robes(SUMMER, ["head #e9e7e2", "head #e4e0d7"], UNDER_ROBE.slice(0, 4)), winter: robes(WINTER, ["head #e9e7e2", "head #e4e0d7"], IN_COLD), winterShare: 0.35,
   },
   dishdashaBare: {
     sex: "male", groups: { gulf: 1, arab: 0.05 }, ages: [1.5, 1, 0.5, 0.3], parts: ["dishdasha"], hair: "shown", cloth: ROBE, dust: [0, 0.1],
-    ways: robes(WHITES, [""], UNDER_ROBE), winter: robes(WINTER, [""], IN_COLD), winterShare: 0.4,
+    ways: robes(SUMMER, [""], UNDER_ROBE), winter: robes(WINTER, [""], IN_COLD), winterShare: 0.4,
   },
   // a long plain robe with a skullcap or nothing: the men from the Nile who keep the buildings
   galabeya: {
@@ -316,11 +329,11 @@ export const DRESSES = {
   scrubsM: { sex: "male", groups: { southAsian: 1, seAsian: 0.8, arab: 0.6 }, ages: [0.9, 1.2, 0.8, 0.1], parts: ["tshirt_m", "chinos_m", "sneakers_m", "lanyard_m?lanyard_m"], hair: "shown", trade: "care", ways: SCRUBS, cloth: { top: { rough: 0.85 }, low: { rough: 0.85, cloth: "cotton" }, shoe: { rough: 0.7 } } },
   kitchen: { sex: "male", groups: { southAsian: 1, arab: 0.9, seAsian: 0.6 }, ages: [1, 1.1, 0.8, 0.2], parts: ["tshirt_m", "chinos_m", "cap_m", "sneakers_m|shoes_m"], hair: "cap", trade: "kitchen", ways: KITCHEN, cloth: { top: { rough: 0.9 }, low: { rough: 0.88, cloth: "cotton" }, head: { rough: 0.9 }, shoe: { rough: 0.6 } } },
   // ---- women
-  abaya: { sex: "female", groups: { gulf: 1, arab: 0.14 }, ages: [0.8, 1, 1.2, 1.4], parts: ["abaya"], hair: "covered", oneOf: [HIJABS], ways: ABAYAS, cloth: { over: { rough: 0.86 }, head: { rough: 0.86 }, shoe: { rough: 0.5 } } },
+  abaya: { sex: "female", groups: { gulf: 1, arab: 0.14 }, ages: [0.8, 1, 1.2, 1.4], parts: ["abaya"], hair: "covered", oneOf: [HIJABS], ways: ABAYAS_WORN, cloth: { over: { rough: 0.86 }, head: { rough: 0.86 }, shoe: { rough: 0.5 } } },
   niqab: { sex: "female", groups: { gulf: 1, arab: 0.1 }, ages: [0.6, 1, 1.3, 1.6], parts: ["abaya", "niqab", "hijab_b"], hair: "covered", ways: ABAYAS.filter(w => w.includes("flats")), cloth: { over: { rough: 0.86 }, head: { rough: 0.86 }, shoe: { rough: 0.5 } } },
   abayaColour: { sex: "female", groups: { gulf: 1, arab: 0.25 }, ages: [1.3, 1.1, 0.7, 0.4], parts: ["abaya_wide|abaya"], hair: "covered", oneOf: [HIJABS], ways: ABAYAS_COLOUR, cloth: { over: { rough: 0.72 }, head: { rough: 0.8 }, shoe: { rough: 0.5 } } },
   // worn open over her clothes (until the kit has it: closed, as the others)
-  abayaOpen: { sex: "female", groups: { gulf: 1, arab: 0.15 }, ages: [1.6, 1.1, 0.5, 0.2], parts: ["abaya_open|abaya", "tunic_f?abaya_open", "jeans_f?abaya_open"], hair: "covered", oneOf: [HIJABS], ways: ABAYAS.map((w, i) => `${w} ; top ${["#e9e7e1", "#c7bfae", "#8a5a50", "#2b3550"][i % 4]!} ; low ${["#48618a", "#22293a", "#5c7599"][i % 3]!}`), cloth: { over: { rough: 0.8 }, head: { rough: 0.86 }, shoe: { rough: 0.5 } } },
+  abayaOpen: { sex: "female", groups: { gulf: 1, arab: 0.15 }, ages: [1.6, 1.1, 0.5, 0.2], parts: ["abaya_open|abaya", "tunic_f?abaya_open", "jeans_f?abaya_open"], hair: "covered", oneOf: [HIJABS], ways: ABAYAS_WORN.map((w, i) => `${w} ; top ${["#e9e7e1", "#c7bfae", "#8a5a50", "#2b3550"][i % 4]!} ; low ${["#48618a", "#22293a", "#5c7599"][i % 3]!}`), cloth: { over: { rough: 0.8 }, head: { rough: 0.86 }, shoe: { rough: 0.5 } } },
   dressHijab: { sex: "female", groups: { arab: 1, gulf: 0.3, southAsian: 0.2, seAsian: 0.2, african: 0.5 }, parts: ["dress_f", "flats_f"], hair: "covered", oneOf: [HIJABS], ways: DRESSES_HIJAB, cloth: { top: { rough: 0.85 }, head: { rough: 0.8 }, shoe: { rough: 0.5 } } },
   tunicHijab: { sex: "female", groups: { arab: 1, gulf: 0.35, seAsian: 0.25, southAsian: 0.12, african: 0.4 }, ages: [1.4, 1, 0.7, 0.4], parts: ["tunic_f"], hair: "covered", oneOf: [HIJABS], ways: TUNICS_HIJAB, cloth: { top: { rough: 0.88 }, low: { rough: 0.9 }, head: { rough: 0.8 }, shoe: { rough: 0.55 } } },
   dress: { sex: "female", groups: { arab: 0.4, gulf: 0.15, seAsian: 0.5, western: 1, african: 0.4, southAsian: 0.1 }, ages: [1.2, 1, 0.8, 0.6], parts: ["dress_f"], hair: "shown", oneOf: [LONG], ways: FROCKS, cloth: { top: { rough: 0.85 }, shoe: { rough: 0.55 } } },

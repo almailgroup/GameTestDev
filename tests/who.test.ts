@@ -10,6 +10,7 @@ import { eyeOpen, FAR, NARROWEST, OPENS, WIDEST } from "../src/engine/character/
 import { PeopleKit } from "../src/engine/character/people/kit";
 import { BEARDS, HERO, OUTFITS, PLAYER_SEED, playerBody, playerStyle, playerWears, ROBES } from "../src/engine/character/people/player";
 import { Options } from "../src/engine/core/options";
+import { HER_OLD } from "../src/engine/character/people/build";
 import { homeOf, residentsAt, themselves } from "../src/world/real/residents";
 import {
   AGES, ageOf, BANDS, dressedAs, DRESSES, facedAs, figureOf, FOLK, GROUPS, groupShares, kitHas, mixAt, partsOf, personaFor, personFor, personUnlike, POP, runs, sameColours, alike as uniform, sameLook, WAYS, womenShare,
@@ -215,12 +216,12 @@ describe("two thousand people off the street", () => {
       // (the face ages with their years: some carry them a little better than others)
       const old = Math.min(1, Math.max(0, (a.years - 32) / 40));
       expect(way(p, "old")).toBeGreaterThanOrEqual(Math.round(old * 75) / 100 - 0.01);
-      // (a woman's photographed skin doesn't age as a man's does, so from her fifties her years are in the shape, all of them)
+      // (a woman's years are in her shape from her fifties, all of them, and in an old skin from fifty-seven)
       const far = p.sex === "female" ? Math.min(1, Math.max(0, (a.years - 52) / 18)) : 0;
       if (!far) expect(way(p, "old")).toBeLessThanOrEqual(old + 0.01);
       else {
         expect(way(p, "old")).toBeGreaterThanOrEqual(0.7 + 0.3 * far - 0.01);
-        if (far > 0.75) { expect(way(p, "bags")).toBeGreaterThan(0.5); expect(way(p, "lips")).toBeLessThan(-0.2); expect(way(p, "cheeks")).toBeLessThan(0.3); expect(way(p, "smile")).toBeLessThanOrEqual(0.3); }
+        if (far > 0.75) { expect(p.look.wear!.figure.face).toBe(HER_OLD); expect(way(p, "bags")).toBeGreaterThan(0.15); expect(way(p, "lips")).toBeLessThan(0.1); expect(way(p, "browLow")).toBeLessThan(0.2); expect(way(p, "smile")).toBeLessThanOrEqual(0.3); }
       }
       if (a.years < 36) expect(p.aged ?? 0).toBe(0);
       if (a.years > 72) expect(p.aged ?? 0).toBeGreaterThan(0.4);
@@ -334,7 +335,7 @@ describe("a crowd of twenty-four", () => {
     // which are alike by nature, left out: a rule stricter than the eye, which sees a face, a build and hair too)
     const plain = (p: BodyParams) => !uniform(p.look.wear!.dress);
     const alike = (a: BodyParams, b: BodyParams) => a.sex === b.sex && plain(a) && plain(b) && sameColours(a.look.wear!, b.look.wear!);
-    for (const [place, most, crowds] of [["street", 0.3, 26], ["mall", 0.3, 26], ["souq", 0.3, 26], ["mosque", 0.4, 34]] as const) {
+    for (const [place, most, crowds] of [["street", 0.215, 18], ["mall", 0.255, 21], ["souq", 0.22, 17], ["mosque", 0.4, 30]] as const) {
       let pairs = 0, withOne = 0, beside = 0;
       for (let c = 0; c < 100; c++) {
         const row = Array.from({ length: 24 }, (_, i) => personFor(c * 100003 + i * 7919 + 1, { place, hour: place === "mosque" ? 12 : 17 }));
@@ -347,11 +348,16 @@ describe("a crowd of twenty-four", () => {
         for (let i = 0; i < 24; i++) made.push(personUnlike(c * 100003 + i * 7919 + 1, { place, hour: place === "mosque" ? 12 : 17 }, made.slice(-3)));
         for (let i = 0; i < 24; i++) for (let j = Math.max(0, i - 3); j < i; j++) if (alike(made[i]!, made[j]!)) beside++;
       }
-      // (it was 0.27 pairs a crowd of 24 and 24 crowds in 100 with the lists of clothes before this generator, and 1.13 and 68 with its first)
+      // (no more than with the lists of clothes before this generator: 0.215 pairs a crowd of 24 on the street and 18 crowds in 100,
+      // 0.255 and 21 in the mall, 0.22 and 17 in the souq, 0.67 and 43 at the mosque, over 400 crowds)
       expect(pairs / 100, place).toBeLessThan(most);
       expect(withOne, place).toBeLessThan(crowds);
       expect(beside, place).toBe(0);
     }
+    // of two thousand off the street (before: 2.2 pairs in a thousand of everyday clothes, 28.7 of everybody's, robes and all)
+    const same = (all: readonly BodyParams[]) => { let n = 0; for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) if (all[i]!.sex === all[j]!.sex && sameColours(all[i]!.look.wear!, all[j]!.look.wear!)) n++; return (n / (all.length * (all.length - 1) / 2)) * 1000; };
+    expect(same(street.filter(plain))).toBeLessThan(1.3);
+    expect(same(street)).toBeLessThan(11);
     // no one pairing is everybody's: under one man in eight not in a robe wears any one top over any one bottom
     const men = street.filter(p => p.sex === "male" && plain(p)), tone = (c?: string) => (c ? [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) / 52)).join("") : "-");
     const combos = count(men, p => `${tone(p.look.wear!.paint.slots.top?.colour)}/${tone(p.look.wear!.paint.slots.low?.colour)}`);
