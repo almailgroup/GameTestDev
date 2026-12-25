@@ -1,4 +1,5 @@
 import { Bank } from "../../src/engine/phone/bank";
+import { allSites } from "../../src/world/real/sites";
 import { ServiceClock } from "../../src/game/services/clock";
 import type { DriveWay } from "../../src/game/services/driveGraph";
 import { Money } from "../../src/game/services/money";
@@ -126,11 +127,11 @@ export function straightRoads(ready = true): Roads {
 }
 
 /** Everything a service is given, made up; and a way to let time go by. */
-export function bench(from: Record<string, string> = {}, o: { ready?: boolean } = {}) {
+export function bench(from: Record<string, string> = {}, o: { ready?: boolean; real?: boolean } = {}) {
   const store = memory(from), world = new FakeWorld(), save = new ServiceSave(store), clock = new ServiceClock(9 * 60), notices = new Notices(save, () => clock.now);
   const places = new Places([
     { en: "Salmiya", ar: "السالمية", x: 0, z: 0, tier: 1, kind: "city", pop: 0 }, { en: "Hawally", ar: "حولي", x: -4000, z: 300, tier: 1, kind: "city", pop: 0 }, { en: "Jahra", ar: "الجهراء", x: -38000, z: 0, tier: 1, kind: "city", pop: 0 },
-  ], [{ id: "towers", name: "Kuwait Towers", kind: "landmark", listed: true, x: -5000, z: -5000 }, { id: "souq", name: "Souq Al-Mubarakiya", kind: "heritage", listed: true, x: -9000, z: -3000 }, { id: "camp-1", name: "Camp", kind: "desert", listed: true, x: -30000, z: -12000 }]);
+  ], [{ id: "towers", name: "Kuwait Towers", kind: "landmark", listed: true, x: -5000, z: -5000 }, { id: "souq", name: "Souq Al-Mubarakiya", kind: "heritage", listed: true, x: -9000, z: -3000 }, { id: "camp1", name: "Camp", kind: "desert", listed: true, x: -30000, z: -12000 }, ...(o.real ? allSites().filter(s => s.id !== "towers" && s.id !== "souq" && s.id !== "camp1") : [])]);
   let seed = 7;
   const shared: Shared = { world, clock, save, notices, places, roads: straightRoads(o.ready ?? true), money: new Money(new Bank(store), save, notices), random: () => (seed = (seed * 16807) % 2147483647) / 2147483647 };
   const run = (secs: number, tick: (dt: number) => void, each = 0.25, stop?: () => boolean) => {

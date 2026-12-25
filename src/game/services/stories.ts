@@ -123,7 +123,7 @@ export const STORIES: readonly Story[] = [
   {
     id: "gig", chat: "musician", from: 13, to: 20, opens: [rico("We play by the water tonight. Old songs, small stage, big heart", "الليلة نعزف عند البحر. أغاني قديمة ومسرح صغير وقلب كبير")],
     replies: [
-      { say: T("I'll clap the loudest", "بصفق أكثر واحد"), then: [rico("Then I'll play the one you like", "عيل بعزف اللي تحبها")], invite: { kind: "concert", at: ["marina-crescent", "kout", "fountain"], hour: 20, inDays: 0, lasts: 180, people: 14, name: T("Rico's band by the sea", "فرقة ريكو على البحر"), hello: T("This one's for the friend at the back!", "هذي للي واقف ورا!") } },
+      { say: T("I'll clap the loudest", "بصفق أكثر واحد"), then: [rico("Then I'll play the one you like", "عيل بعزف اللي تحبها")], invite: { kind: "concert", at: ["shaab", "kout", "fountain"], hour: 20, inDays: 0, lasts: 180, people: 14, name: T("Rico's band by the sea", "فرقة ريكو على البحر"), hello: T("This one's for the friend at the back!", "هذي للي واقف ورا!") } },
       { say: T("Send me a recording", "دز لي تسجيل"), then: [rico("The recording has my neighbour's cat in it. Best part, honestly", "بالتسجيل صوت قطوة جارنا. أحلى شي فيه")] },
     ],
   },
