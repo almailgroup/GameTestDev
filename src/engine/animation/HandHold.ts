@@ -35,7 +35,8 @@ const F = new THREE.Vector3(), P = new THREE.Vector3(), QA = new THREE.Quaternio
 /** How uncomfortable a wrist is: `fore`, the way the forearm points, in the hand's own frame. */
 function strain(fore: THREE.Vector3, left: boolean): number {
   const y = Math.max(0.05, fore.y), bend = Math.atan2(fore.x * (left ? 1 : -1), y) / (42 * deg), side = Math.atan2(fore.z, y) / (17 * deg);
-  return bend * bend + side * side + (fore.y < 0.2 ? 20 : 0);
+  // (up to 35° is nothing much; past that, more and more)
+  return bend * bend + Math.max(0, Math.abs(bend) - 0.83) ** 2 * 14 + side * side + (fore.y < 0.2 ? 20 : 0);
 }
 
 /** what's been worked out for a hand on a rim, by where and how */
@@ -72,7 +73,7 @@ export class WheelHand {
       for (let i = 0; i < ROLL.length; i++) for (let j = 0; j < TILT.length; j++) {
         const roll = ROLL[i]!, tilt = TILT[j]!;
         F.copy(fore).applyQuaternion(turnOnRim(this.left, roll, tilt, QA).invert());
-        const k = strain(F, this.left) + ((roll - 0.9) / 0.95) ** 2 + ((tilt - 0.26) / 0.42) ** 2 - (!this.fresh && i === this.roll && j === this.tilt ? 0.3 : 0);
+        const k = strain(F, this.left) + ((roll - 0.8) / 0.55) ** 2 + ((tilt - 0.26) / 0.36) ** 2 - (!this.fresh && i === this.roll && j === this.tilt ? 0.3 : 0);
         if (k < least) { least = k; r = i; t = j; }
       }
       this.roll = r; this.tilt = t;
@@ -142,7 +143,7 @@ function held(what: Held, o: 1 | -1): [Thing, Omit<Taking, "turn" | "on">] {
     // (a quad's grip: the thumb round under it)
     case "bar": return [rod(0.0165, 0.18), { along: 0.86, across: 0, thumb: { way: new THREE.Vector3(o * 0.8, 0.25, 0.55), from: [0.1, 0.2, 0.3, 0.6, 0] } }];
     // (a door's handle: hooked over the fingers, the palm off it, the thumb easy)
-    case "pull": return [rod(0.0095, 0.05), { along: 1.16, across: 0, off: 0.016, open: [0.25, 0.7, 0.35, 0.25, 0.75, 0.35, 0.3, 0.75, 0.35, 0.35, 0.7, 0.35], thumb: { way: new THREE.Vector3(o * 0.3, 0.8, 0.4), still: true, from: [0.15, 0.2, 0.25, 0.15, 0] } }];
+    case "pull": return [rod(0.0095, 0.05), { along: 1.06, across: 0, off: 0.016, open: [0.25, 0.7, 0.35, 0.25, 0.75, 0.35, 0.3, 0.75, 0.35, 0.35, 0.7, 0.35], thumb: { way: new THREE.Vector3(o * 0.3, 0.8, 0.4), still: true, from: [0.15, 0.2, 0.25, 0.15, 0] } }];
     case "knob": return [{ distance: (x, y, z) => Math.hypot(x, y, z) - 0.026 }, { along: 0.86, across: 0.004, thumb: { way: new THREE.Vector3(o * 0.75, 0.4, 0.45), from: [0, 0.2, 0.3, 0.4, 0] } }];
     // (the middle of a wheel, pressed with the heel of the hand)
     case "flat": return [{ distance: x => -x * o }, { along: 0.5, across: 0, spread: [-0.01, 0, 0.01, 0.02], thumb: { way: new THREE.Vector3(0, 0.7, 0.7) } }];

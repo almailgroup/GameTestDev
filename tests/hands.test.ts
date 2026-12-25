@@ -80,7 +80,7 @@ describe("hands steering", () => {
         at[i]!.copy(now);
         const d = now.clone().sub(f.getWorldPosition(e)).normalize().applyQuaternion(h.getWorldQuaternion(q).invert());
         const bend = Math.abs(Math.atan2(d.x, d.y)) * deg, side = Math.abs(Math.atan2(d.z, d.y)) * deg;
-        if (n > 20) { if (process.env.SAY && (bend > 60 || side > 32)) console.log(id, i, t.toFixed(2), w.toFixed(1), bend.toFixed(0), side.toFixed(0), JSON.stringify(steer.hand(i))); most.bend = Math.max(most.bend, bend); most.side = Math.max(most.side, side); sum.bend += bend; sum.n++; }
+        if (n > 20) { if (process.env.SAY && (bend > 48 || side > 32) && n % 4 === 0) console.log(id, i, t.toFixed(2), w.toFixed(1), bend.toFixed(0), side.toFixed(0), JSON.stringify(steer.hand(i))); most.bend = Math.max(most.bend, bend); most.side = Math.max(most.side, side); sum.bend += bend; sum.n++; }
       }
       // (straight ahead: each on its own side, its thumb up)
       if (t < 1 && n > 5) {

@@ -8,6 +8,7 @@ import { hitClip } from "../animation/hitClips";
 import { PUNCH, Punch, type PunchSettings } from "../combat/Punch";
 import { ClipLayer, ClipPose } from "../animation/ClipLayer";
 import { Bearing, covered } from "../animation/Bearing";
+import { handsOf } from "../animation/Hands";
 import { IN_HAND, phoneIn, phoneShape, phoneStuff } from "../animation/phone";
 import { tiltHips, uprightFor } from "../animation/Posture";
 import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe, type StrideWarp } from "../animation/FootIK";
@@ -351,6 +352,8 @@ export class Player {
   /** was the body on the ground when last drawn */
   private drawnGround = true;
   private drawnAir = false;
+  /** how far their hands are opened: in the air, on the way over something */
+  private handsOpen = 0;
   private ikWeight = 1;
   private readonly start: THREE.Vector3;
   /**
@@ -1383,6 +1386,15 @@ export class Player {
     if (atRest || this.stance?.showing) {
       this.grounded[0] = this.ik.standing(0); this.grounded[1] = this.ik.standing(1);
       (this.stance ??= new StanceLayer(c, PLAYER_STANCE)).apply(dt, atRest, this.override || this.spring?.active ? 0 : 1, c.root.rotation.y, this.grounded);
+    }
+
+    // the hands, under whatever else has them (a fist, a phone, their bearing's own): easy, open in the air and
+    // climbing, flat to swim with; never the clips' own, a stiff half fist
+    {
+      const dry = this.sea ? 1 - this.swim.shown : 1, out = b.ground === "air" || this.traverse || this.slide ? 1 : 0;
+      this.handsOpen += (out - this.handsOpen) * (1 - Math.exp(-dt / 0.12));
+      const hands = handsOf(c);
+      for (const i of [0, 1] as const) { hands.pose(i, "rest", 1); hands.pose(i, "open", this.handsOpen, 0, 1.6); hands.pose(i, "paddle", 1 - dry); }
     }
 
     // the punch: arms over the animation; at full stretch, see what the fist hit

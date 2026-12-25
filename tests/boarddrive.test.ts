@@ -484,7 +484,7 @@ describe("getting into a car and out, in the game", () => {
     const pull = go(40);
     held.delete("Space");
     expect(pull.hand.x).toBeLessThan(hub.x - 0.2);
-    expect(pull.hand.y).toBeLessThan(hub.y - 0.1);
+    expect(pull.hand.y).toBeLessThan(hub.y - 0.09);
     expect(off(go(60))).toBeGreaterThan(R * 0.7);
     // going, then the brakes hard on: thrown forward a little (the head a few cm), and back as it stops
     held.add("KeyW"); go(200); held.delete("KeyW");

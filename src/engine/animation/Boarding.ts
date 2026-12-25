@@ -829,7 +829,7 @@ function doorIn(cabin: Cabin, p: Person, from: Start, pull = 0): BoardScript {
   // had leant after the door fell back against the seat and was pulled forward again, the head a hand's length there and back)
   tr.lIn.add(U + 1.26, 0).add(U + 1.6, 1).add(U + 2.96, 1).add(U + 3.32, 0);
   // the right hand to the wheel's near side to come in by, on to its own side once sat
-  tr.rNear.add(U + 1.2, 0).add(U + 1.56, 1).add(U + 1.98, 1).add(U + 2.3, 0);
+  tr.rNear.add(U + 1.13, 0).add(U + 1.56, 1).add(U + 1.98, 1).add(U + 2.3, 0);
   tr.rWheel.add(U + 1.98, 0).add(U + 2.3, 1);
   // (the door as good as shut, over to the start button and back; a car that's been taken is running)
   if (pull <= 0) {

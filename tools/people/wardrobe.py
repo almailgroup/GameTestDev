@@ -139,6 +139,16 @@ class Wardrobe:
         lids = (np.abs(at[:, 1] - eye) < 0.017) & (np.abs(np.abs(at[:, 0]) - 0.033) < 0.022) & (at[:, 2] > 0.08)
         tr[lids[P.tris].all(1) & (tr == 0)] = 4
         nrm = P.shade(P.tris)
+        # (a nail's cut edge is the picture's: thinned, the body's own left dents of light across the plate)
+        tips = o.w[P.src][:, [i for i, n in enumerate(fig.skel.names) if n.startswith(("thumb", "index", "middle", "ring", "pinky")) and "_03_" in n]].sum(1)
+        ends = np.nonzero(tips > 0.5)[0]
+        near = cKDTree(P.pose[ends]).query_ball_point(P.pose[ends], 0.005)
+        was = nrm[ends]
+        for i, js in zip(ends, near):
+            k = np.exp(-(np.linalg.norm(P.pose[ends[js]] - P.pose[i], axis=1) / 0.0022) ** 2) * np.maximum(0, was[js] @ nrm[i])
+            to = k @ was[js]
+            to = nrm[i] + (to / np.linalg.norm(to) - nrm[i]) * min(1, (tips[i] - 0.5) / 0.35)
+            nrm[i] = to / np.linalg.norm(to)
         P.set_normals(nrm, fig.easy_mats)
         # (further off, thinned from the quads as they were: the fine ones round the lids are too many knots to undo)
         key = lambda i, u: (int(i), *np.round(np.asarray(u) * 16384).astype(int))
@@ -148,10 +158,9 @@ class Wardrobe:
         tr_ = region[whole].max(1)
         tr_[lids[whole].all(1) & (tr_ == 0)] = 4
         # (near, the fingers' ends and the thumb are thinned on their own: round where they're seen edge on, and held up close)
-        tips = o.w[P.src][:, [i for i, n in enumerate(fig.skel.names) if n.startswith(("thumb", "index", "middle", "ring", "pinky")) and "_03_" in n]].sum(1)
         tr[(tr == 1) & (tips[P.tris].min(1) > 0.5)] = 5
         lods = [[], [], []]
-        goal = {0: (3400, 1100, 175), 1: (2350, 500, 50), 2: (1100, 200, 44), 3: (1300, 450, 215), 4: (1200, 210, 16), 5: (1250, 0, 0)}
+        goal = {0: (3400, 1100, 175), 1: (2250, 500, 50), 2: (1100, 200, 44), 3: (1300, 450, 215), 4: (1200, 210, 16), 5: (1350, 0, 0)}
         for r in range(6):
             t = P.tris[tr == r]
             others = np.unique(P.place[P.tris[tr != r]])
@@ -305,7 +314,7 @@ class Wardrobe:
                 c = c * (1 - nail[..., None]) + plate * nail[..., None]
                 red = red * (1 - nail) + nail * 0.34 * (1 - pale[..., 0])
             red = bake.fill(ndimage.gaussian_filter(np.where(on2, red, 0.04), 1.5), on2) * (1 - meets[..., 0]) + 0.04 * meets[..., 0]
-            flat = 0.5 * plain + (1 - plain) * bumps(ph, at, on2, 0.0060 if n == "hand" else 0.0030)
+            flat = 0.5 * plain + (1 - plain) * bumps(ph, at, on2, 0.0014 if n == "hand" else 0.0030)
             if cut:
                 n3 = laid(bake.load(os.path.join(sculpt, "Aksel_Skin_NRM.png")), uv2, on2)
                 lean = bake.decode_normal(n3, {"m": 0.85, "f": 0.42}[sex])
@@ -313,9 +322,10 @@ class Wardrobe:
                     # (dry skin: the creases as deep as they were cut, the grain between them, which glinted all over as if
                     # it were wet, a third of that)
                     soft_ = np.stack([level(lean[..., k], 2.2) for k in range(2)], -1)
-                    lean = (soft_ + 0.3 * (lean - soft_)) * {"m": 0.72, "f": 0.8}[sex]
+                    lean = (soft_ + 0.3 * (lean - soft_)) * {"m": 0.95, "f": 1.0}[sex]
                 if hand:  # (a nail's plate is smooth, and curved from side to side by the hand's own shape)
-                    lean = lean * (1 - 0.8 * nail[..., None])
+                    flesh = 1 - np.clip(ndimage.gaussian_filter(np.where(on2, nail, 0), 1.5) * 1.6, 0, 1)[..., None]
+                    lean, flat = lean * flesh, 0.5 + (flat - 0.5) * flesh
                     lean = lean + bake.slope(np.where(on2, nail * 0.00022 - rim * 0.00012, 0), 0.30, size) * 0.9
                 lean = lean * (1 - meets) + (flat * 2 - 1)
                 flat = bake.fill(bake.encode_normal(np.clip(lean, -1.2, 1.2)), on2)

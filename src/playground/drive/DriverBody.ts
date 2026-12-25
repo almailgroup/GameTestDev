@@ -734,7 +734,7 @@ export class DriverBody {
       setWorldQuaternion(arm.c, turn);
       this.elbows[side === "l" ? 0 : 1].copy(arm.b.getWorldPosition(V).applyMatrix4(M.copy(rm).invert()));
       this.bent[side === "l" ? 0 : 1] = w >= 1;
-      if (this.shapes) shareTwist(arm.b, arm.c, this.shapes[side === "l" ? 0 : 1].wrist);
+      if (this.shapes) shareTwist(arm.b, arm.c, this.shapes[side === "l" ? 0 : 1].wrist, 0.55 * w);
       handsOf(c).set(side === "l" ? 0 : 1, this.fingers[side === "l" ? 0 : 1], w);
     }
     // the head: at the handle reaching for it, at whoever's being pulled out, in past the wheel getting

@@ -294,6 +294,6 @@ export function onRim(hand: HandShape, rim: RimShape, angle: number, roll: numbe
   const thing: Thing = { distance(x, y, z) { p.set(x, y, z).applyQuaternion(turn).add(at); return rim.distance(p.x, p.y, p.z); } };
   turnOnRim(hand.left, roll, tilt, back);
   // (the thumb: on along the rim, lying over its face and its inside)
-  const way = new THREE.Vector3(-0.3 * Math.cos(roll) - 0.1, hand.left ? -1 : 1, 0.15).normalize();
-  return [thing, { turn: back, on: new THREE.Vector3(), along: 0.84, across: 0.002, thumb: { way } }];
+  const way = new THREE.Vector3(-0.45 * Math.cos(roll) - 0.15, hand.left ? -1 : 1, 0.15).normalize();
+  return [thing, { turn: back, on: new THREE.Vector3(), along: 0.88 - 0.26 * tilt, across: 0.002, thumb: { way } }];
 }
