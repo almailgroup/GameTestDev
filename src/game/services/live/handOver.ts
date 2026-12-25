@@ -82,5 +82,6 @@ export class HandOver {
     this.done(true);
   }
 
-  cancel(): void { if (this.over) return; this.over = true; this.who?.leave(); }
+  /** It's off, or done with: whoever's out goes back to the car, not into thin air. */
+  cancel(): void { if (this.over || this.handed >= 0) return; if (this.who) { this.handed = 0; this.aim = null; } else this.over = true; }
 }

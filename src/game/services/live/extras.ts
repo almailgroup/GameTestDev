@@ -23,12 +23,12 @@ export class Extra {
   get x(): number { return this.w.c.root.position.x; }
   get z(): number { return this.w.c.root.position.z; }
 
-  /** Walk there, round what's in the way; false: there's no way. They stand there after, facing `face`. */
+  /** Walk there, round what's in the way; false: there's no way. They stand there after, facing `face`. (Briskly: somebody's waiting.) */
   walk(to: Spot, foot: Pick<FootMap, "path">, face = this.w.heading): boolean {
     const way = foot.path(this.x, this.z, to.x, to.z, { r: 0.27, reach: 12 });
     Object.assign(this.task, { slot: [to.x, to.z], face });
     if (!way) return false;
-    this.crowd.go(this.w, way, 0.5);
+    this.crowd.go(this.w, way, 0.5, 1.25);
     return true;
   }
   stand(face?: number): void { this.crowd.stay(this.w, 1e8, face, [this.x, this.z], 0.6); }
@@ -56,7 +56,8 @@ export class Extras {
     const task = { kind: "serve", at: place, until: Infinity, slot: [at.x, at.z], face };
     w.task = task as never;
     w.carry = o.carry ?? null;
-    if (o.carry) w.bagHue = 0.1;
+    // (what they carry is their manners' to hold: a stranger who has greeted nobody yet has none)
+    if (o.carry) { w.bagHue = 0.1; crowd.mannersOf(w); }
     const e = new Extra(w, task, crowd);
     e.stand(face);
     return e;

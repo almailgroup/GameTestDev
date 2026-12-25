@@ -21,7 +21,11 @@ export class HiredCar implements LiveCar {
   left(): number { return this.traffic.errandLeft(this.uid); }
   lost(): boolean { return this.traffic.errand(this.uid)?.lost ?? true; }
   send(aim: { x: number; z: number; via?: readonly number[]; stop: boolean }): void { if (!this.gone) this.traffic.sendTo(this.uid, aim); }
-  dismiss(): void { if (!this.gone) { this.traffic.dismiss(this.uid); this.gone = true; } }
+  /** what it stands and waits for before it drives off, let go or not (its rider, coming back to it) */
+  keep: (() => boolean) | null = null;
+  /** let go, but waiting */
+  due = false;
+  dismiss(): void { if (!this.gone && !(this.due = this.keep !== null && !this.keep())) { this.traffic.dismiss(this.uid); this.gone = true; } }
   remove(): void { if (!this.gone) { this.traffic.release(this.uid); this.gone = true; } }
 }
 
@@ -39,6 +43,6 @@ export class HiredCars {
   }
 
   update(): void {
-    for (let i = this.cars.length - 1; i >= 0; i--) { this.cars[i]!.read(); if (this.cars[i]!.gone) this.cars.splice(i, 1); }
+    for (let i = this.cars.length - 1; i >= 0; i--) { this.cars[i]!.read(); if (this.cars[i]!.due) this.cars[i]!.dismiss(); if (this.cars[i]!.gone) this.cars.splice(i, 1); }
   }
 }

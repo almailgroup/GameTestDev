@@ -22,7 +22,7 @@ import { Extras } from "./extras";
 import { Fade } from "./fade";
 import { Gather } from "./gather";
 import { HandOver } from "./handOver";
-import { type HiredCar, HiredCars } from "./HiredCars";
+import { HiredCar, HiredCars } from "./HiredCars";
 import { lookFor } from "./look";
 import { type Loudness, Radio } from "./radio";
 import { Ride, type RideWorld } from "./ride";
@@ -173,6 +173,7 @@ export class LiveWorld implements ServicesWorld {
 
   handOver(from: Spot | null, _what: Text, done: (taken: boolean) => void): { cancel(): void } {
     const h = new HandOver({ extras: this.extras, foot: this.o.foot, you: () => this.you(), door: () => this.out }, from, done);
+    if (from instanceof HiredCar) from.keep = () => h.over;
     this.hands.push(h);
     return h;
   }
@@ -352,7 +353,7 @@ export class LiveWorld implements ServicesWorld {
       case 0: this.hired.update(); break;
       case 1:
         for (let i = this.hands.length - 1; i >= 0; i--) { this.hands[i]!.tick(every); if (this.hands[i]!.over) this.hands.splice(i, 1); }
-        for (const p of this.people.values()) if (!p.e?.here && Math.hypot(p.at.x - you.x, p.at.z - you.z) < 120) p.e = this.extras.come(p.at, p.at.yaw, { as: "homes" });
+        for (const p of this.people.values()) if (!p.e?.here && Math.hypot(p.at.x - you.x, p.at.z - you.z) < 120) p.e = this.extras.come(p.at, p.at.yaw, { as: "corniche" });
         break;
       case 2: this.gathering.tick(every); this.radio.tick(); this.band.tick(); break;
       default:
