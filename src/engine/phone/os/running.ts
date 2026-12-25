@@ -90,6 +90,8 @@ export class Running implements App {
   given: unknown = undefined;
   private changed = true;
   private code: AppCode | null = null;
+  /** its first page has been laid out once */
+  private laid = false;
   /** the last it was in front, for the order of the cards */
   seen = 0;
 
@@ -203,6 +205,8 @@ export class Running implements App {
 
   /** Its picture brought up to date, if it's going to be seen as one. */
   take(p: Painter, w: number, h: number, scale: number, lit: boolean): void {
+    // (its first frame it's all icon: its page is laid out then, and drawn from the next)
+    if (!this.laid && this.pages.length && this.badge_.x > 0.5) { this.laid = true; this.top!.tree(); return; }
     if (this.shot && (this.shot.width !== w || this.shot.height !== h)) { this.shot.setSize(w, h); this.old = true; }
     if (!this.shot) {
       this.shot = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });

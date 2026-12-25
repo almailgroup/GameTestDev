@@ -316,8 +316,10 @@ export class Painter implements Brush {
     g.clearRect(0, 0, w, h);
     g.setTransform(s, 0, 0, s, over, over);
     g.fillStyle = g.strokeStyle = "#fff";
-    g.globalAlpha = 1;
+    // (whatever it's drawn with is put back: the next one starts afresh)
+    g.save();
     m.draw(g);
+    g.restore();
     const gl = this.renderer.getContext() as WebGL2RenderingContext, st = this.renderer.state as unknown as { activeTexture(u?: number): void; bindTexture(t: number, x: unknown): void; pixelStorei?(n: number, v: number | boolean): void };
     const store = (n: number, v: number | boolean) => { if (st.pixelStorei) st.pixelStorei(n, v); else gl.pixelStorei(n, v as number); };
     st.activeTexture(gl.TEXTURE0);
