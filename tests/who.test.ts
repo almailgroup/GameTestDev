@@ -6,6 +6,7 @@ import { HEIGHT } from "../src/engine/character/params";
 import { personaOf } from "../src/engine/character/persona";
 import { buildFigure } from "../src/engine/character/people/build";
 import { CAST, castOut, castPerson, castSeed } from "../src/engine/character/people/cast";
+import { eyeOpen, OPENS } from "../src/engine/character/people/face";
 import { PeopleKit } from "../src/engine/character/people/kit";
 import { BEARDS, HERO, OUTFITS, PLAYER_SEED, playerBody, playerStyle, playerWears, ROBES } from "../src/engine/character/people/player";
 import { Options } from "../src/engine/core/options";
@@ -83,6 +84,7 @@ describe("two thousand people off the street", () => {
       expect(Math.max(0, way(p, "jaw")) + Math.max(0, way(p, "round")) + Math.max(0, way(p, "full"))).toBeLessThanOrEqual(1.23);
       expect(way(p, "hooded")).toBeLessThanOrEqual(0.6);
       expect(Math.max(0, way(p, "hooded")) * 0.8 + way(p, "squint") + Math.max(0, way(p, "smile")) * 0.3).toBeLessThanOrEqual(0.52);
+      expect(eyeOpen(ways)).toBeGreaterThanOrEqual(0.57);
     }
     // faces aren't even from side to side, and rest in an expression of their own
     const askew = street.map(p => Math.max(...(["askewBrow", "askewEye", "askewNose", "askewMouth", "askewJaw"] as const).map(w => Math.abs(way(p, w)))));
@@ -90,6 +92,23 @@ describe("two thousand people off the street", () => {
     expect(Math.max(...askew)).toBeLessThanOrEqual(0.62);
     const resting = count(street, p => (["squint", "smile", "press", "frown"] as const).reduce((a, w) => (way(p, w) > way(p, a) ? w : a)));
     for (const w of ["squint", "smile", "press", "frown"]) expect((resting.get(w) ?? 0) / N, w).toBeGreaterThan(0.08);
+  });
+
+  it("narrow eyes are open eyes, by the kit's own lids", () => {
+    // the lids: the points a squint moves most, the upper ones down and the lower ones up
+    for (const name of ["skin_f", "skin_m"]) {
+      const p = kit.piece(name), sq = p.faces![WAYS.indexOf("squint")]!, dy = (m: { by: number; d: Int8Array }, i: number) => m.d[i * 4 + 1]! * m.by;
+      const all = Array.from({ length: p.n }, (_, i) => i), far = (sign: number) => all.filter(i => dy(sq, i) * sign > 0).sort((a, b) => (dy(sq, b) - dy(sq, a)) * sign).slice(0, 24);
+      const up = far(-1), lo = far(1), gap = (f: (i: number) => number) => mean(up.map(f)) - mean(lo.map(f)), open = gap(i => p.pos[i * 3 + 1]!);
+      expect(open, name).toBeGreaterThan(0.005);
+      // what the generator reckons with is what the kit does (a way it leaves out moves the lids by under a twentieth)
+      WAYS.forEach((w, k) => expect(gap(i => dy(p.faces![k]!, i)) / open, `${name} ${w}`).toBeCloseTo(OPENS[w] ?? 0, 0.9));
+      // and nobody's eyes are less than half open: not the narrowest-eyed of 2,000, not one of the cast
+      const share = (ways: readonly number[]) => 1 + ways.reduce((a, v, k) => a + (v * gap(i => dy(p.faces![k]!, i))) / open, 0);
+      const sex = name === "skin_f" ? "female" : "male";
+      for (const q of street) if (q.sex === sex) expect(share(q.look.wear!.figure.ways)).toBeGreaterThan(0.5);
+      for (const m of CAST) { const q = castPerson(m.id, {})!; if (q.sex === sex) expect(share(q.look.wear!.figure.ways), m.id).toBeGreaterThan(0.5); }
+    }
   });
 
   it("where they're from is bone structure that overlaps, never a mask", () => {
