@@ -379,6 +379,7 @@ def covers(w, made, say):
                 deep = (0.035 if g in long else 0.018) if inner.startswith("skin") else 0.075 if inner == "blouse_f" else 0.028
                 reach = deep + (0.30 if g in long else 0.07)
                 hit = np.array([t.ray_cast((x - k * deep).tolist(), k.tolist(), reach)[3] is not None for x, k in zip(q, d)])
+                hem = np.zeros(len(q), bool)
                 if not inner.startswith("skin"):
                     # (or straight out from the body's middle: a tail turned under looks the wrong way)
                     o_ = q * [1, 0, 1] - [0, 0, 0.02]
@@ -391,7 +392,11 @@ def covers(w, made, say):
                     # (an armpit's cloth is pinched between arm and chest, so rays miss it: always under a sleeve)
                     names = w.figs[s].skel.names
                     arm = P.W[one][:, [i for i, k in enumerate(names) if k.startswith("upperarm")]].sum(1)
-                    hit |= (arm > 0.08) & (arm < 0.97) & (d[:, 1] < 0.35) & (q[:, 1] > 1.15) & (np.abs(q[:, 0]) < 0.27)
+                    # (but by a short sleeve's hem, which ends right there: with the arm gone the sleeve was looked into)
+                    hem = cKDTree(rim(made[g].part)).query(q)[0] < 0.035
+                    pinched = (arm > 0.08) & (arm < 0.97) & (d[:, 1] < 0.35) & (q[:, 1] > 1.15) & (np.abs(q[:, 0]) < 0.27)
+                    hem &= pinched & ~hit
+                    hit |= pinched & ~hem
 
                 if g.startswith("ghutra") and inner == "dishdasha":
                     # (beside the armpits all but what's near the ghutra's edges: an arm held out at a steering wheel
@@ -416,6 +421,7 @@ def covers(w, made, say):
                     hit = ring(hit, join)
                 if g.startswith("ghutra") and robe:
                     hit = (hit | pit) & ~armpit
+                hit &= ~hem
                 bare = (made[g].extra or {}).get("throat")
                 if bare and inner.startswith("skin"):
                     hit &= ~((np.abs(q[:, 0]) < bare[0]) & (q[:, 1] > bare[1]) & (d[:, 2] > 0))
