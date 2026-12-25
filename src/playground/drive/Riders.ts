@@ -5,6 +5,8 @@ import type { BodyParams } from "../../engine/character/params";
 import { personFor } from "../../engine/character/people/look";
 import { OLD, personaLooking, personaOf } from "../../engine/character/persona";
 import { BACK_AT, seatedScript, newSample, type BoardScript, type Cabin, type Person, type Seat } from "../../engine/animation/Boarding";
+import { handsOf } from "../../engine/animation/Hands";
+import { phoneIn, phoneShape, phoneStuff } from "../../engine/animation/phone";
 import { curlFingers, orientHand, reach } from "../../engine/animation/Seated";
 import type { Category } from "../../world/traffic/catalog";
 import { lookKey, partyOf, unalike, type PartyKind } from "../../world/traffic/occupants";
@@ -119,8 +121,8 @@ export interface RidersOptions {
 }
 
 const V = new THREE.Vector3(), W = new THREE.Vector3(), F = new THREE.Vector3(), L = new THREE.Vector3(), U = new THREE.Vector3();
-const FING = new THREE.Vector3(), PALM = new THREE.Vector3(), POLE = new THREE.Vector3(), X = new THREE.Vector3();
-const M = new THREE.Matrix4(), MI = new THREE.Matrix4(), MB = new THREE.Matrix4(), MS = new THREE.Matrix4(), Q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1);
+const FING = new THREE.Vector3(), PALM = new THREE.Vector3(), POLE = new THREE.Vector3();
+const M = new THREE.Matrix4(), MI = new THREE.Matrix4(), MS = new THREE.Matrix4(), Q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1);
 
 /** the seat as a cabin of its own for the seated pose: its hip point, its floor, its roof; no door, no wheel */
 function seatParts(cabin: Cabin, seat: Seat): CabinParts {
@@ -144,12 +146,7 @@ export class Riders {
 
   constructor(private readonly o: RidersOptions) {
     this.limits = { ...(o.phone ? RIDERS.phone : RIDERS.desktop) };
-    // (a phone: a dark slab 7.5 by 15.5 cm, its face the grey-blue of a lit screen)
-    const g = new THREE.BoxGeometry(0.075, 0.155, 0.009).toNonIndexed(), n = g.attributes.position!.count, col = new Float32Array(n * 3);
-    const body = new THREE.Color("#15161a"), screen = new THREE.Color("#7f93b8"), nor = g.attributes.normal!;
-    for (let i = 0; i < n; i++) (nor.getZ(i) > 0.5 ? screen : body).toArray(col, i * 3);
-    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    this.phones = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0, vertexColors: true }), this.limits.max);
+    this.phones = new THREE.InstancedMesh(phoneShape(), phoneStuff(), this.limits.max);
     this.phones.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.phones.frustumCulled = false;
     this.phones.count = 0;
@@ -285,7 +282,7 @@ export class Riders {
       if (carried && !due) {
         c.root.applyMatrix4(M);
         c.root.updateMatrixWorld(true);
-        if (r.phone > 0.5) this.phoneIn(r, root);
+        if (r.phone > 0.5) this.phoneIn(r);
         continue;
       }
       this.pose(party, r, rig, roll, dip);
@@ -451,28 +448,19 @@ export class Riders {
     hl.getWorldPosition(W).lerp(V, k);
     POLE.copy(U).negate().addScaledVector(L, 0.5).addScaledVector(F, -0.2);
     reach(ul, ll, hl, W, POLE);
-    FING.copy(F).multiplyScalar(0.3).addScaledVector(L, -0.3).addScaledVector(U, 0.9);
-    PALM.copy(F).multiplyScalar(-0.85).addScaledVector(U, 0.5);
+    // (held as everybody's is, on foot or here: Bearing, phone.ts)
+    FING.copy(F).multiplyScalar(0.42).addScaledVector(L, -0.75).addScaledVector(U, 0.42);
+    PALM.copy(F).multiplyScalar(-0.8).addScaledVector(U, 0.5).addScaledVector(L, -0.12);
     orientHand(hl, "l", FING, PALM, k);
-    curlFingers(n => c.bone(n), "l", 0.25 * k);
-    if (k > 0.5) this.phoneIn(r, root);
+    handsOf(c).pose(0, "phone", k);
+    if (k > 0.5) this.phoneIn(r);
   }
 
   /** the phone drawn in their hand, where the hand is now */
-  private phoneIn(r: Rider, root: THREE.Object3D): void {
-    if (this.nPhones >= this.phones.instanceMatrix.count) return;
+  private phoneIn(r: Rider): void {
     const hl = r.body!.c.bone("hand_l");
-    if (!hl) return;
-    hl.updateWorldMatrix(true, false);
-    const e = root.matrixWorld.elements;
-    L.set(e[0]!, e[1]!, e[2]!).normalize(); U.set(e[4]!, e[5]!, e[6]!).normalize(); F.set(e[8]!, e[9]!, e[10]!).normalize();
-    // (along the fingers, its back in the palm, its face to theirs)
-    FING.copy(F).multiplyScalar(0.3).addScaledVector(L, -0.3).addScaledVector(U, 0.9).normalize();
-    PALM.copy(F).multiplyScalar(-0.85).addScaledVector(U, 0.5);
-    PALM.addScaledVector(FING, -PALM.dot(FING)).normalize();
-    X.crossVectors(FING, PALM);
-    Q.setFromRotationMatrix(MB.makeBasis(X, FING, PALM));
-    V.setFromMatrixPosition(hl.matrixWorld).addScaledVector(FING, 0.085).addScaledVector(PALM, 0.022);
+    if (!hl || this.nPhones >= this.phones.instanceMatrix.count) return;
+    phoneIn(hl, r.body!.c.scale, V, Q);
     this.phones.setMatrixAt(this.nPhones++, MI.compose(V, Q, ONE));
   }
 

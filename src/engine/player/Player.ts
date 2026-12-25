@@ -7,6 +7,7 @@ import { hitClip } from "../animation/hitClips";
 import { PUNCH, Punch, type PunchSettings } from "../combat/Punch";
 import { ClipLayer, ClipPose } from "../animation/ClipLayer";
 import { Bearing, covered } from "../animation/Bearing";
+import { IN_HAND, phoneIn, phoneShape, phoneStuff } from "../animation/phone";
 import { tiltHips, uprightFor } from "../animation/Posture";
 import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe, type StrideWarp } from "../animation/FootIK";
 import type { CharacterAssets } from "../character/assets";
@@ -1739,27 +1740,21 @@ export class Player {
   }
 
   /**
-   * The phone in their hand: in the palm, tipped back to be read (as the crowd's are: playground/crowd/Carried),
-   * its screen lit. It hangs from the body's own root, so it's hidden with the body (the camera close) and
-   * gone with it.
+   * The phone in their hand, the same as everybody's (engine/animation/phone), its screen lit. It's hung on the
+   * hand itself: it goes where that goes, is hidden with the body (the camera close) and gone with it.
    */
   private showPhone(mn: Bearing): void {
-    const on = mn.phoneShown > 0.5, root = this.character.root, yaw = root.rotation.y;
-    if (!on) { if (this.phone) this.phone.visible = false; return; }
-    let ph = this.phone;
-    if (!ph) {
-      ph = this.phone = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.155, 0.009), new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.25 }));
-      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.067, 0.143), new THREE.MeshBasicMaterial({ color: 0x8ea3c4 }));
-      screen.position.z = 0.0048;
-      ph.add(screen);
-      ph.castShadow = true;
-    }
-    if (ph.parent !== root) root.add(ph);
-    const f = Math.sin(yaw), g = Math.cos(yaw);
-    ph.visible = true;
-    ph.rotation.set(-0.75, Math.PI, 0, "YXZ");
-    root.updateWorldMatrix(true, false);
-    root.worldToLocal(ph.position.set(mn.phone.x + f * 0.035 - g * 0.045, mn.phone.y + 0.085 * this.character.scale, mn.phone.z + g * 0.035 + f * 0.045));
+    if (mn.phoneShown <= 0.5) { if (this.phone) this.phone.visible = false; return; }
+    const hand = this.character.bone("hand_l");
+    if (!hand) return;
+    const ph = (this.phone ??= new THREE.Mesh(phoneShape(), phoneStuff()));
+    ph.castShadow = ph.visible = true;
+    if (ph.parent !== hand) hand.add(ph);
+    // (its own size and place in the world, whatever size the bone's drawn at)
+    phoneIn(hand, this.character.scale, ph.position, ph.quaternion);
+    hand.worldToLocal(ph.position);
+    ph.quaternion.copy(IN_HAND);
+    ph.scale.setScalar(1 / (hand.matrixWorld.getMaxScaleOnAxis() || 1));
   }
 
   /** The phone away at once, and the arm that held it let go (knocked down: it isn't put away, it's gone). */
@@ -1772,7 +1767,8 @@ export class Player {
   dispose(): void {
     if (this.phone) {
       this.phone.removeFromParent();
-      for (const m of [this.phone, ...this.phone.children] as THREE.Mesh[]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+      this.phone.geometry.dispose();
+      (this.phone.material as THREE.Material).dispose();
     }
     this.rag.dispose();
     this.wall.dispose();

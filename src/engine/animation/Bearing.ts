@@ -484,11 +484,11 @@ export class Bearing {
       case "phone":
         if (right) return;
         // a phone in the left hand, held up in front of the chest and read, the head down to it
-        T.setFromMatrixPosition(chest.matrixWorld).addScaledVector(F, 0.27 * s).addScaledVector(L, 0.06 * s).y -= 0.1 * s;
-        P.copy(L).multiplyScalar(0.5).addScaledVector(F, -0.2).y = -1;
-        FING.copy(F).multiplyScalar(0.35).addScaledVector(L, -0.35).addScaledVector(UP, 0.85);
-        PALM.copy(F).multiplyScalar(-0.9).addScaledVector(UP, 0.4);
-        grip = 0.8;
+        // (across the hand, which is held so that its top's up: phone.ts)
+        T.setFromMatrixPosition(chest.matrixWorld).addScaledVector(F, 0.3 * s).addScaledVector(L, 0.1 * s).y -= 0.08 * s;
+        P.copy(L).multiplyScalar(0.3).addScaledVector(F, -0.25).y = -1;
+        FING.copy(F).multiplyScalar(0.42).addScaledVector(L, -0.75).addScaledVector(UP, 0.42);
+        PALM.copy(F).multiplyScalar(-0.8).addScaledVector(UP, 0.5).addScaledVector(L, -0.12);
         this.bow = 0.34 * k;
         break;
       case "call":
@@ -499,7 +499,6 @@ export class Bearing {
         P.copy(L).multiplyScalar(0.45).addScaledVector(F, 0.35).y = -1;
         FING.copy(HU).addScaledVector(HF, -0.25).addScaledVector(HL, -0.1);
         PALM.copy(HL).negate().addScaledVector(HF, -0.2);
-        grip = 0.84;
         this.cock = 0.09 * k;
         break;
       case "neck":
@@ -584,7 +583,11 @@ export class Bearing {
     }
     face(a.hand, QA);
     // (from across the street nobody sees a finger, or the forearm rolled over)
-    if (!this.coarse) this.fingers.pose(a.left ? 0 : 1, "fist", k, 0, grip * 1.35);
+    // (a phone has its own hold: the thumb at work on it by fits and starts, reading)
+    if (!this.coarse) {
+      if (what === "phone" || what === "call") this.fingers.pose(0, "phone", k, what === "call" ? 0 : Math.max(0, Math.sin(this.restT * 0.9 + this.lung * 0.2)) * Math.sin(this.restT * 9));
+      else this.fingers.pose(a.left ? 0 : 1, "fist", k, 0, grip * 1.35);
+    }
     roundOneWay(WAS[0], a.upper.quaternion, k, a.went[0]);
     roundOneWay(WAS[1], a.lower.quaternion, k, a.went[1]);
     roundOneWay(WAS[2], a.hand.quaternion, k, a.went[2]);

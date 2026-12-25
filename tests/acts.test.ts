@@ -419,7 +419,8 @@ describe("left standing about", () => {
       if (/Idle_Break/.test(f.clip)) clips.add(f.clip);
       if (b.p.onPhone) phone++;
       if (me.phone?.visible) drawn++;
-      const doing = me.bearing?.doing ?? null;
+      // (the hand with the phone in it is the bearing's too: that's counted above)
+      const at = me.bearing?.doing ?? null, doing = at === "phone" ? null : at;
       if (doing) hands++;
       if (doing && !was) habits++;
       was = doing;
@@ -464,7 +465,7 @@ describe("left standing about", () => {
     expect(ph.visible).toBe(true);
     // in his hand, its lit side up towards his face
     expect(ph.getWorldPosition(P).distanceTo(hand.getWorldPosition(Q))).toBeLessThan(0.16);
-    expect(ph.children[0]!.getWorldPosition(Q).sub(P).normalize().y).toBeGreaterThan(0.5);
+    expect(Q.set(0, 0, 1).transformDirection(ph.matrixWorld).y).toBeGreaterThan(0.3);
     // part of him: hidden with the body (the camera close in on him)
     let up: THREE.Object3D | null = ph;
     while (up && up !== c.root) up = up.parent;

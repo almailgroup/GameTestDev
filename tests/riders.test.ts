@@ -7,6 +7,7 @@ import { whoDrives } from "../src/world/traffic/drivers";
 import { personaOf } from "../src/engine/character/persona";
 import { Traffic } from "../src/world/traffic/Traffic";
 import type { VehicleRig } from "../src/world/traffic/vehicleRig";
+import { phoneIn } from "../src/engine/animation/phone";
 import { playerAssets } from "./helpers/character";
 import { useModelCars } from "./helpers/modelCars";
 
@@ -153,13 +154,21 @@ describe("the people riding in the traffic's cars", () => {
 
   it("their heads turn to the window, to each other, down to a phone, and back, no faster than a head does", () => {
     const was = new Map<Rider, number[]>(), acts = new Set<string>();
-    let fastest = 0, meant = 0, widest = 0, phones = 0, apart = 0;
+    const drawn = scene.getObjectByName("riders' phones") as THREE.InstancedMesh, TURN = new THREE.Quaternion(), AS = new THREE.Quaternion(), AT = new THREE.Vector3(), SIZE = new THREE.Vector3();
+    let fastest = 0, meant = 0, widest = 0, phones = 0, apart = 0, apartFrom = 0;
     for (let i = 0; i < 30 * 60; i++) {
       frame();
       for (const cab of all()) for (const r of cab.party?.riders ?? []) {
         if (!r.body || !r.body.c.root.visible) { was.delete(r); continue; }
         acts.add(r.act);
-        if (r.phone > 0.9) phones++;
+        if (r.phone > 0.9) {
+          phones++;
+          // (one drawn for each, and lying in that hand as the player's and the walkers' do)
+          phoneIn(r.body.c.bone("hand_l")!, r.body.c.scale, V, TURN);
+          let off = Infinity;
+          for (let k = 0; k < drawn.count; k++) { drawn.getMatrixAt(k, M); M.decompose(AT, AS, SIZE); off = Math.min(off, AT.distanceTo(V) + AS.angleTo(TURN)); }
+          apartFrom = Math.max(apartFrom, off);
+        }
         const yaw = headYaw(cab.rig, r), p = was.get(r) ?? [];
         widest = Math.max(widest, Math.abs(yaw));
         // (the head as it's drawn, over a fifth of a second: further off it's only posed every second or third frame)
@@ -174,6 +183,7 @@ describe("the people riding in the traffic's cars", () => {
     }
     expect([...acts].sort()).toEqual(["ahead", "phone", "talk", "window"]);
     expect(phones).toBeGreaterThan(30);
+    expect(apartFrom).toBeLessThan(0.02);
     // (round to the side window is a good 40°; led at 2.4 rad/s, never a whip of the neck)
     expect(widest).toBeGreaterThan(0.7);
     expect(meant).toBeLessThan(2.5);

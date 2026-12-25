@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Walker } from "./Crowd";
+import { phoneIn, phoneShape, phoneStuff } from "../../engine/animation/phone";
 import { sendFirst } from "../../world/traffic/upload";
 
 /**
@@ -36,8 +37,7 @@ export class Carried {
     this.bags = this.make(scene, tote(), max, 0.8, "bags");
     this.thin = this.make(scene, plastic(), max, 0.42, "thin bags");
     this.cups = this.make(scene, cup, max, 0.45, "cups in hand");
-    this.phones = this.make(scene, box(0.075, 0.155, 0.009, 0, 0, 0), max, 0.25, "phones");
-    this.phones.setColorAt(0, new THREE.Color("#15161a"));
+    this.phones = this.make(scene, phoneShape(), max, phoneStuff(), "phones");
     // (a string of beads hanging in a loop from the origin, 12 cm long, the big one and its tassel at the bottom)
     const string: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 14; i++) { const a = (i + 0.5) / 14 * Math.PI * 2; string.push(new THREE.OctahedronGeometry(0.0062).translate(Math.sin(a) * 0.017 * (1 - 0.5 * Math.cos(a)), -0.052 + Math.cos(a) * 0.046, 0)); }
@@ -45,10 +45,11 @@ export class Carried {
     this.beads = this.make(scene, merge(string), max, 0.35, "prayer beads");
   }
 
-  private make(scene: THREE.Scene, g: THREE.BufferGeometry, max: number, roughness: number, name: string): THREE.InstancedMesh {
-    const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness, metalness: 0 }), Math.max(1, max));
+  private make(scene: THREE.Scene, g: THREE.BufferGeometry, max: number, stuff: number | THREE.Material, name: string): THREE.InstancedMesh {
+    // (how rough it is, each then with a colour of its own; or a material whole)
+    const m = new THREE.InstancedMesh(g, typeof stuff === "number" ? new THREE.MeshStandardMaterial({ roughness: stuff, metalness: 0 }) : stuff, Math.max(1, max));
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.setColorAt(0, COFFEE);
+    if (typeof stuff === "number") m.setColorAt(0, COFFEE);
     m.frustumCulled = false;
     m.count = 0;
     m.visible = false;
@@ -80,14 +81,9 @@ export class Carried {
       if (b?.live) {
         b.live = false;
         if (b.phoneShown > 0.5 && np < most) {
-          const f = Math.sin(w.heading), g = Math.cos(w.heading), ear = b.atEar > 0.5, k = w.c.scale;
-          // (in the palm, tipped back to be read; or flat to the ear)
-          if (ear) this.e.set(0.2, w.heading + Math.PI / 2, 0, "YXZ"); else this.e.set(-0.75, w.heading + Math.PI, 0, "YXZ");
-          this.q.setFromEuler(this.e);
-          this.p.copy(b.phone).x += ear ? f * -0.012 - g * 0.03 : f * 0.035 - g * 0.045;
-          this.p.z += ear ? g * -0.012 + f * 0.03 : g * 0.035 + f * 0.045; this.p.y += (ear ? 0.07 : 0.085) * k;
-          this.phones.setMatrixAt(np, this.m.compose(this.p, this.q, this.s.setScalar(1)));
-          this.phones.setColorAt(np++, BAGS[3]!);
+          // (in the hand as it ended up, read or at the ear)
+          const hand = w.c.bone("hand_l");
+          if (hand) { phoneIn(hand, w.c.scale, this.p, this.q); this.phones.setMatrixAt(np++, this.m.compose(this.p, this.q, this.s.setScalar(1))); }
         }
         if (b.beadsShown > 0.5 && nk < most) {
           // (they hang straight down, and swing a little as the hand moves)

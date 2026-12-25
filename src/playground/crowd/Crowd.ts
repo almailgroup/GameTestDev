@@ -1788,7 +1788,7 @@ export class Crowd {
     if (this.ground) {
       for (const w of this.people) {
         if (w.away || w.skipped) continue;
-        if (w.active || w.mode === "physical") { w.ik?.release(); w.manners?.reset(); w.bearing?.reset(); continue; }
+        if (w.active || w.mode === "physical") { w.ik?.release(); w.manners?.reset(); w.bearing?.reset(); this.phoneGone(w); continue; }
         dt = w.took ?? whole;
         // a blow still rocking them
         w.spring?.apply(dt);
@@ -2058,6 +2058,7 @@ export class Crowd {
     w.faced = w.heading;
     const seated = !!w.seat && w.mode === "stand" && w.seatIn === undefined && !w.seatUp, upright = !w.seat && (w.mode === "walk" || w.mode === "stand" || w.mode === "lineup"), who = w.persona;
     // (a phone: their own, out just now; or one they've been given to wait with, standing or sat)
+    if (w.mode === "hit" || w.mode === "getup" || w.mode === "fight") this.phoneGone(w);
     const phone = w.phone ?? (w.carry === "phone" && w.mode === "stand" && !w.gaze ? "read" : null);
     const held: Rest | null = phone && (upright || seated) && !w.fleeing && !w.dodge && !w.watch ? (phone === "call" ? "call" : "phone") : null;
     const free = upright && !held && !w.fleeing && !w.dodge && !w.cup && !w.carry && !w.watch && !m?.busy && (w.fidgetUntil ?? 0) <= this.time;
@@ -2130,6 +2131,14 @@ export class Crowd {
     if (!call && w.mode === "walk" && !who.reads) { w.phoneNext = now + 5; return; }
     w.phone = call ? "call" : "read";
     w.phoneTill = now + (call ? 12 + 30 * Math.random() : 6 + 16 * Math.random());
+  }
+
+  /** Knocked about: their phone's gone, and not back in their hand the moment they're up. */
+  private phoneGone(w: Walker): void {
+    if (w.carry === "phone") w.carry = null;
+    if (!w.phone) return;
+    w.phone = null;
+    w.phoneNext = this.time + 15 + 70 * Math.random();
   }
 
   /** Has anybody within nine metres of `w` a phone out that way (theirs, or one they wait with)? */

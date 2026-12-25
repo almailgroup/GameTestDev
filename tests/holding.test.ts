@@ -1,9 +1,13 @@
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gripAt } from "../src/engine/animation/Hands";
+import { phoneIn } from "../src/engine/animation/phone";
 import type { Character } from "../src/engine/character/Character";
+import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
+import type { Player } from "../src/engine/player/Player";
 import { Carried } from "../src/playground/crowd/Carried";
 import { Crowd, type Walker } from "../src/playground/crowd/Crowd";
+import { actAssets, Bench } from "./helpers/bench";
 import { playerAssets } from "./helpers/character";
 import { seeded } from "./helpers/puppets";
 
@@ -15,16 +19,29 @@ const at = (c: Character, n: string) => c.bone(n)!.getWorldPosition(new THREE.Ve
 /** how closed the left (or right) hand is: a fingertip to its own knuckle, over how long that finger is */
 const closed = (c: Character, s: "l" | "r") => { let k = 0; for (const f of ["index", "middle", "ring", "pinky"]) { const a = at(c, `${f}_01_${s}`), b = at(c, `${f}_02_${s}`), d = at(c, `${f}_03_${s}`); k += b.clone().sub(a).normalize().dot(d.clone().sub(b).normalize()) / 4; } return Math.acos(k); };
 
-async function held(walk: boolean, carry: ("bag" | "phone" | "cup" | null)[], load = 0.9) {
-  const scene = new THREE.Scene(), crowd = new Crowd(scene, await playerAssets()), up = new THREE.Vector3(0, 1, 0), cam = new THREE.PerspectiveCamera(60, 1.7, 0.1, 500);
+/** the crowd each walker's in */
+const whose = new WeakMap<Walker, Crowd>();
+/** the player, standing, his phone out */
+async function stood(): Promise<Player> {
+  const b = await Bench.make(await actAssets()), p = b.start(0, 0);
+  b.hold(2, {});
+  (p as unknown as { phoneFor: number }).phoneFor = 12;
+  b.hold(2.5, {});
+  return p;
+}
+
+async function held(walk: boolean, carry: ("bag" | "phone" | "cup" | null)[], load = 0.9, world?: PhysicsWorld) {
+  const scene = new THREE.Scene(), crowd = new Crowd(scene, await playerAssets(), world), up = new THREE.Vector3(0, 1, 0), cam = new THREE.PerspectiveCamera(60, 1.7, 0.1, 500);
   crowd.ground = () => ({ y: 0, normal: up }) as never;
   crowd.zone = { x0: -300, x1: 300, z0: -300, z1: 300 };
   crowd.avoid.set(0, 0, -200);
   crowd.fill(carry.length, 3);
+  for (const w of crowd.people) whose.set(w, crowd);
   const carried = new Carried(scene, 8);
   crowd.people.forEach((w: Walker, i) => {
     w.c.root.position.set(i * 1.6, 0, 0); w.heading = 0; w.party = undefined; w.mode = walk ? "walk" : "stand"; w.until = 1e9; w.fidget = 0;
-    w.persona = { ...w.persona, stops: 0 };
+    // (their arms their own: nobody walking with their hands behind them, or their own phone out)
+    w.persona = { ...w.persona, stops: 0, walks: null, own: null };
     if (walk) w.target.set(i * 1.6, 250);
     if (carry[i] === "cup") w.cup = "coffee"; else if (carry[i]) w.carry = carry[i] as "bag" | "phone";
     // (the same heavy bag for whoever has one)
@@ -69,4 +86,54 @@ describe("holding things", () => {
     expect(bag.r).toBeGreaterThan(bag.l * 1.5);
     expect(bag.low).toBeGreaterThan(free.low + 0.015);
   }, 60000);
+
+  it("one phone, held one way: the player's and a walker's, read upright before the eyes and at the ear to the mouth", async () => {
+    const { people, carried, step } = await held(false, ["phone", null]), [reader, caller] = people as [Walker, Walker], m = new THREE.Matrix4(), AT = new THREE.Vector3(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), TURN = new THREE.Quaternion(), S = new THREE.Vector3();
+    const player = await stood();
+    const mine = (player as unknown as { phone: THREE.Mesh }).phone;
+    expect(mine.visible).toBe(true);
+    // (the same thing)
+    const shape = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); return [g.getAttribute("position").count, ...g.boundingBox!.getSize(new THREE.Vector3()).toArray()]; };
+    expect(shape(carried.phones.geometry)).toEqual(shape(mine.geometry));
+    // (lying in the hand the same way, and reading, its top up and its face to theirs)
+    const read = (c: Character) => {
+      phoneIn(c.bone("hand_l")!, c.scale, P, Q);
+      expect(AT.distanceTo(P)).toBeLessThan(0.005);
+      expect(TURN.angleTo(Q)).toBeLessThan(0.02);
+      expect(new THREE.Vector3(0, 1, 0).applyQuaternion(TURN).y).toBeGreaterThan(0.75);
+      const face = new THREE.Vector3(0, 0, 1).applyQuaternion(TURN), eyes = at(c, "Head").sub(AT).normalize();
+      expect(face.dot(eyes)).toBeGreaterThan(0.75);
+    };
+    mine.updateWorldMatrix(true, false); mine.matrixWorld.decompose(AT, TURN, S);
+    expect(S.x).toBeCloseTo(1, 3);
+    read(player.character);
+    expect(carried.phones.count).toBe(1);
+    carried.phones.getMatrixAt(0, m); m.decompose(AT, TURN, S);
+    read(reader.c);
+    // on a call: against that ear, its foot toward the mouth
+    reader.carry = null; caller.phone = "call"; caller.phoneTill = 1e9; caller.persona = { ...caller.persona, own: "phone" };
+    for (let i = 0; i < 150; i++) step();
+    expect(carried.phones.count).toBe(1);
+    carried.phones.getMatrixAt(0, m); m.decompose(AT, TURN, S);
+    phoneIn(caller.c.bone("hand_l")!, caller.c.scale, P, Q);
+    expect(AT.distanceTo(P)).toBeLessThan(0.005);
+    expect(TURN.angleTo(Q)).toBeLessThan(0.02);
+    expect(AT.distanceTo(at(caller.c, "Head"))).toBeLessThan(0.17);
+    expect(new THREE.Vector3(0, 1, 0).applyQuaternion(TURN).y).toBeGreaterThan(0.5);
+  }, 90000);
+
+  it("is gone when they're knocked down, and not back in their hand the moment they're up", async () => {
+    const world = await PhysicsWorld.create(), { people, carried, step } = await held(false, [null], 0.9, world), w = people[0]!, crowd = whose.get(w)!;
+    world.addBox({ x: 200, y: 1, z: 200 }, { x: 0, y: -0.5, z: 0 });
+    w.persona = { ...w.persona, own: "phone" }; w.phone = "read"; w.phoneTill = 1e9;
+    for (let i = 0; i < 120; i++) step();
+    expect(carried.phones.count).toBe(1);
+    const at0 = at(w.c, "spine_03");
+    crowd.struckBy(at0.clone().add(new THREE.Vector3(0, 0, 0.2)), 0.2, new THREE.Vector3(0, 30, -420));
+    let shown = 0, down = 0;
+    for (let i = 0; i < 60 * 12; i++) { world.step(1 / 60); crowd.physicsStep(1 / 60); step(); if (w.mode === "physical") down++; if (carried.phones.count) shown++; }
+    expect(down).toBeGreaterThan(20);
+    expect(w.mode).not.toBe("physical");
+    expect(shown).toBe(0);
+  }, 90000);
 });
