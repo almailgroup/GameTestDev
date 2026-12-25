@@ -15,6 +15,8 @@ export interface Style {
   /** how far apart locks of a layer start, m, and how much more or less at a place */
   gap: number;
   apart(p: V3): number;
+  /** where it goes grey first (more than 0) and last (less) */
+  pale(p: V3): number;
   /** how far apart the strays are, m */
   strays: number;
   /** where the mass's strands lie in their picture, m: across them, along them */
@@ -25,8 +27,8 @@ export interface Style {
   mass: number; thin: number; rim: number;
   /** bunches a metre; how far a lock strays from the combing by itself, radians; how much it turns in by at the most, radians a metre; how far along it's up at its layer (times the thickness there) */
   bunch: number; loose: number; stiff: number; up: number;
-  /** how far past the edge a tip may hang, m */
-  over: number;
+  /** how far past the edge a tip may hang at a place, m */
+  over(p: V3): number;
   /** a lock's twist from root to tip, radians; its width at the tip; how full of strands its sides and its end are; how much of its light is by its own shape */
   twist: number; tip: number; side: number; end: number; own: number;
 }
@@ -51,16 +53,17 @@ const fullBeard = (by: number, more: Partial<Style> = {}): Style => ({
   lay(p, out) {
     const ax = Math.abs(p.x), front = ease(0.07, 0.118, p.z), lip = onLip(p.x, p.y, p.z);
     // (outside the lips, below the cheek line, and as far down the neck as it grows: round the mouth the skin's paint is too coarse to say)
-    const mouth = (Math.hypot(ax / 0.0275, (p.y - 1.589) / 0.0088) - 1) * 0.0088, round = ease(0.092, 0.102, p.z) * ease(1.548, 1.556, p.y);
+    const mouth = (Math.hypot(ax / 0.0275, (p.y - 1.5895) / 0.0086) - 1) * 0.0086, round = ease(0.092, 0.102, p.z) * ease(1.548, 1.556, p.y);
     const beard = Math.min(mix((p.beard - 0.3) * 0.014, 0.012, round), (along(CHEEK, p.z) - p.y) * 0.85, p.z > 0.09 ? mouth : 1);
     // the lip's own: from its border up to the nose, out to where it joins the beard
-    const tache = p.z < 0.09 ? -1 : Math.min(p.y - 1.5985 + 0.004 * (ax / 0.025) ** 2, 1.6125 - 0.42 * Math.max(0, ax - 0.018) - p.y, (0.041 - ax) * 0.7) * 1.25;
-    out.edge = Math.max(beard, tache);
+    const tache = p.z < 0.09 ? -1 : Math.min(p.y - 1.5970 + 0.004 * (ax / 0.025) ** 2, 1.6095 + 0.0015 * ease(0.016, 0.022, ax) - 0.42 * Math.max(0, ax - 0.022) - p.y, (0.041 - ax) * 0.7) * 1.25;
+    // (one runs into the other, with no gap between; and it stops short of the ear)
+    const both = Math.max(0, 0.009 - Math.abs(beard - tache));
+    out.edge = Math.min(Math.max(beard, tache) + both * both * 28, p.y > 1.596 ? p.z - 0.0245 : 1);
     const low = ease(1.606, 1.574, p.y), chin = ease(0.045, 0.012, ax) * ease(0.095, 0.12, p.z), under = ease(-0.45, -0.85, p.n[1]);
     let t = mix(0.0045, 0.0125, low) + 0.0065 * chin * low - 0.004 * under * (1 - chin);
-    t *= mix(0.3, 1, ease(0, 0.010, out.edge));
-    // (short under the lower lip, or it would stand over the mouth)
-    t *= mix(1, 0.5, ease(0.028, 0.018, ax) * ease(1.571, 1.581, p.y) * (1 - lip));
+    // (it slopes up from its edge, slowest under the lower lip, or it would stand over the mouth like a shelf)
+    t *= mix(0.3, 1, ease(0, 0.010, out.edge)) * mix(1, mix(0.3, 1, ease(0, 0.022, mouth)), round * (1 - lip));
     out.thick = mix(t, 0.0068 * mix(0.5, 1, ease(0, 0.004, out.edge)), lip) * by;
     // down the cheeks and a little forward, off the chin; the moustache out from its middle and down
     out.way = [p.side * 0.10 * front, -1, mix(0.18, 0.30, front)];
@@ -69,8 +72,10 @@ const fullBeard = (by: number, more: Partial<Style> = {}): Style => ({
   long: (p, t) => mix(0.009 + t * 1.7, 0.015, onLip(...p)),
   wide: p => mix(mix(0.0050, 0.0080, ease(1.61, 1.57, p[1])), 0.0042, onLip(...p)),
   gap: 0.0085, apart: p => mix(mix(0.75, 1, ease(1.62, 1.59, p[1])), 0.42, onLip(...p)),
-  strays: 0.018, uv: p => [0.4 + p[0] * 0.6 + p[2], 1.8 - p[1]],
-  coarse: 0.75, mass: 0.55, thin: 0.4, rim: 0.005, bunch: 95, loose: 0.3, stiff: 28, up: 1.3, over: 0.004,
+  // (the chin first, the moustache's middle and the sides last)
+  pale: p => 0.16 * ease(0.05, 0.02, Math.abs(p[0])) * ease(1.585, 1.57, p[1]) - 0.10 * ease(1.585, 1.60, p[1]),
+  strays: 0.018, uv: p => { const l = onLip(...p), x = Math.abs(p[0]); return [mix(0.5 + Math.atan2(p[0], p[2] - 0.05) * 0.075, 2.1 - p[1] - x * 0.4, l), mix(1.8 - p[1], x, l)]; },
+  coarse: 0.75, mass: 0.55, thin: 0.4, rim: 0.005, bunch: 95, loose: 0.3, stiff: 28, up: 1.3, over: p => mix(0.004, 0.0015, ease(0.095, 0.105, p[2]) * ease(1.562, 1.572, p[1])),
   twist: 0.9, tip: 0.55, side: 0.36, end: 0.2, own: 0.28, ...more,
 });
 
@@ -82,7 +87,7 @@ const sidePart = (high: number, more: Partial<Style> = {}): Style => ({
   lay(p, out) {
     const top = ease(1.700, 1.728, p.y + 0.10 * Math.max(0, p.z - 0.06)), back = ease(-0.02, -0.06, p.z), left = ease(PART - 0.004, PART + 0.006, p.x);
     // (not in the ear)
-    out.edge = Math.abs(p.x) > 0.064 && p.y > 1.59 && p.y < 1.632 && p.z > -0.008 && p.z < 0.020 ? -0.02 : (p.scalp - 0.42) * 0.022;
+    out.edge = Math.min((p.scalp - 0.42) * 0.022, Math.abs(p.x) > 0.05 ? (Math.hypot((p.y - 1.629) / 0.023, (p.z - 0.004 - (p.y - 1.629) * 0.15) / 0.0145) - 1) * 0.0145 : 1);
     const sides = mix(0.0022, 0.0095, ease(1.635, 1.700, p.y));
     const crest = mix(0.016, 0.030, ease(-0.05, 0.065, p.z)) * high;
     let t = mix(sides, mix(crest, 0.012, left), top);
@@ -97,8 +102,11 @@ const sidePart = (high: number, more: Partial<Style> = {}): Style => ({
   long: (p, t) => 0.013 + t * 1.6 + 0.034 * ease(1.700, 1.728, p[1] + 0.10 * Math.max(0, p[2] - 0.06)),
   wide: p => mix(0.0058, 0.0125, ease(1.69, 1.725, p[1])),
   gap: 0.0125, apart: p => mix(0.8, 1, ease(1.69, 1.72, p[1])),
-  strays: 0.026, uv: p => [0.4 + p[2] - p[0] * 0.8, 1.9 - p[1] - p[0] * 0.6 - p[2] * 0.5],
-  coarse: 1, mass: 0.7, thin: 0.2, rim: 0.007, bunch: 55, loose: 0.26, stiff: 30, up: 1.2, over: 0.006,
+  // (the temples first, the top last)
+  pale: p => 0.14 * ease(1.70, 1.66, p[1]) - 0.14 * ease(1.70, 1.73, p[1]),
+  strays: 0.026, // (round the head as it hangs; from front to back where it's combed across)
+  uv: p => { const k = ease(1.700, 1.728, p[1] + 0.10 * Math.max(0, p[2] - 0.06)); return [0.5 + mix(Math.atan2(p[0], p[2]) * 0.078, p[2] * 0.9 - 0.2, k), mix(2.2 - p[1], 0.7 - p[0], k)]; },
+  coarse: 1, mass: 0.7, thin: 0.2, rim: 0.007, bunch: 55, loose: 0.26, stiff: 30, up: 1.2, over: () => 0.006,
   twist: 0.8, tip: 0.5, side: 0.36, end: 0.2, own: 0.3, ...more,
 });
 

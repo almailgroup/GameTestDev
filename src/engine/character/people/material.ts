@@ -756,7 +756,7 @@ ${near ? `  // grey hairs among the rest, the head's share of them or the beard'
     // (grown lock by lock: each its own shade, and as grey goes, whole locks and the palest strands of the others first,
     // among what's left of the colour they had, which is the brows' still)
     grey = vTintB.r > 0.0 ? smoothstep(-0.12, 0.12, vFabric.z * 0.65 + pic.a * 0.5 - 1.08 + vTintB.r * 1.05) : 0.0;
-    diffuseColor.rgb = max(mix(mix(vTintA.rgb, uBrow, min(1.0, vTintB.r * 1.5)), uGrey.rgb, grey) * (0.6 + 0.8 * pic.a) * (0.86 + 0.28 * vFabric.z) * (0.35 + 0.65 * hairy), vec3(0.008));
+    diffuseColor.rgb = max(mix(mix(vTintA.rgb, uBrow * 0.5, min(1.0, vTintB.r * 1.5)), uGrey.rgb, grey) * (0.6 + 0.8 * pic.a) * (0.86 + 0.28 * vFabric.z) * (0.35 + 0.65 * hairy), vec3(0.008));
     clothHollow = 0.4 + 0.6 * hairy;
   } else {
     diffuseColor.rgb = max(mix(vTintA.rgb, uGrey.rgb, grey) * (0.35 + 1.45 * pic.a - grey * (pic.a - 0.3)) * (0.55 + 0.45 * hairy * hairy), vec3(0.012));

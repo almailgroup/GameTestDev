@@ -41,6 +41,7 @@ import { lit } from "../world/env/shared";
  *   &iris=5a7a8c &iris2= &sclera= &blood= &brow= &beardHair= &greyHair=          colours it takes (hex, no #)
  *   &pattern=pinstripe[&second=20242c][&size=0.02]                              a pattern on their top, robe and trousers
  *   &edges=1                       hair's strands' edges by a share of a pixel's samples (off in the game: see PersonMaterial.softEdges)
+ *   &head=0.06                     looked at: the first one's head, so far above its joint, m (or `look`, a height)
  *   &clay=1                        in plain grey, lit but not coloured: the shape alone
  *   &face=blink,jaw,smile,gazeX,gazeY   their faces moved: lids 0 … 1 shut, jaw 0 … 1 open, smile 0 … 1, eyes turned (radians: + their left, + up)
  *   &az=30&el=8&dist=4&look=1.5    the camera: round, up, how far, what height it looks at (dist 0: fits them all)
@@ -207,6 +208,11 @@ const wide = Math.min(perRow, asked.length) * gap;
 const need = Math.max((wide / 2 / Math.tan(rad(fov / 2)) / camera.aspect), 1.15 / Math.tan(rad(fov / 2)));
 const dist = num("dist", 0) || need + 0.4;
 const look = placed(num("x", 0), num("look", 0.92), 0);
+if (q.get("head")) {
+  people[0]!.root.updateMatrixWorld(true);
+  people[0]!.root.traverse(b => { if (b.name === "Head") b.getWorldPosition(look); });
+  look.y += num("head", 0);
+}
 /** from where a place is looked at, `d` off */
 const eyeFor = (at: THREE.Vector3, d: number, out: THREE.Vector3) => out.set(at.x + Math.sin(az + round) * Math.cos(el) * d, at.y + Math.sin(el) * d, at.z + Math.cos(az + round) * Math.cos(el) * d);
 eyeFor(look, dist, camera.position);
