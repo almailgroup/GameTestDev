@@ -1,5 +1,5 @@
 import { ACCOUNT_NAMES, CONTACTS, parseKwd, type AccountId, type Bank, type Txn } from "../../bank";
-import { app, both, card, cell, clock, col, dinars, face, FEEL, gap, group, iconButton, money, Moving, note, numberPad, row, spot, spring, steady, text, theme, words, type App, type Page, type PageDef, type Words } from "../../kit/index";
+import { app, both, card, cell, clock, col, date, dinars, face, FEEL, gap, group, grouped, iconButton, money, Moving, note, numberPad, row, spot, spring, steady, text, theme, words, type App, type Page, type PageDef, type Words } from "../../kit/index";
 
 /**
  * Mandoos, the bank: what there is, what's come and gone, send to a person, move between one's own two
@@ -21,7 +21,7 @@ function day(t: number): Words {
   const d = new Date(t), now = new Date();
   if (d.toDateString() === now.toDateString()) return both("Today", "اليوم");
   if (new Date(now.getTime() - 86400000).toDateString() === d.toDateString()) return both("Yesterday", "أمس");
-  return both(d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }), d.toLocaleDateString("ar-KW-u-nu-latn", { day: "numeric", month: "long" }));
+  return date(d);
 }
 const ERRORS: Record<string, string> = { "Enter an amount": "أدخل المبلغ", "Not enough in your current account": "الرصيد غير كافٍ في الحساب الجاري", "Not enough in your savings account": "الرصيد غير كافٍ في حساب التوفير" };
 /** +965 numbers, one for each person */
@@ -75,7 +75,7 @@ export default app((app: App) => {
     return {
       title: o.title, fixed: true,
       build: page => {
-        const [w = "0", f] = typed.split("."), whole = Number(w || 0).toLocaleString("en-US") + (f !== undefined ? `.${f}` : ""), ghost = f === undefined ? ".000" : "0".repeat(3 - f.length);
+        const [w = "0", f] = typed.split("."), whole = grouped(Number(w || 0)) + (f !== undefined ? `.${f}` : ""), ghost = f === undefined ? ".000" : "0".repeat(3 - f.length);
         return col({ grow: 1 },
           note(both(`${say2en(ACCOUNTS[o.from])}: ${money(bank.state.balances[o.from])}`, `${say2(ACCOUNTS[o.from])}: ${money(bank.state.balances[o.from])}`), { side: "center" }),
           row({ gap: 6, h: 74 }, iconButton("minus", both("One less", "أقل بدينار"), () => step(-1, page), { bg: "well", off: !fils(), key: "less" }),

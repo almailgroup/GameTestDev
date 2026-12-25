@@ -11,7 +11,7 @@ import { Node, Scroll } from "./kit/node";
 import { setTheme, theme, tint } from "./kit/theme";
 import { View } from "./kit/view";
 import { art, setTypist, Slider, words, type Typing } from "./kit/widgets";
-import { both, clock, forgetLines, rtl, say, setTongue, speaking, type Tongue, type Words } from "./kit/words";
+import { both, clock, forgetLines, rtl, say, setTongue, speaking, tryFonts, type Tongue, type Words } from "./kit/words";
 import { APPS, type Entry } from "./apps/index";
 import { homeView, ICON, lockView, shadeView, searchView, folderView, keyboardView, type Note, type Parts } from "./os/screens";
 import { arrange, type HomeItem } from "./os/arrange";
@@ -163,10 +163,10 @@ export class PhoneUI implements Shell {
         then();
       }),
     });
-    this.give("phone", { hour: () => this.hour(), around: () => this.around, wallpapers: WALLPAPERS, small: (i: number) => (this.smallWalls[i] ??= smallWallpaper(i)) });
+    this.give("phone", { hour: () => this.hour(), around: () => this.around, wallpapers: WALLPAPERS, small: (i: number) => this.smallWall(i) });
     this.file();
     if (this.aloud) { this.aloud.setAttribute("aria-live", "polite"); this.aloud.className = "phone-aloud"; }
-    void loadFonts().then(() => { forgetLines(); this.renew(); });
+    void loadFonts().then(() => { forgetLines(); tryFonts(); this.renew(); });
   }
 
   /** what the sky's doing, as the game calls it */
@@ -239,8 +239,11 @@ export class PhoneUI implements Shell {
     this.painter!.compile();
     this.wall.want(this.settings.get("wallpaper"), moodAt(this.hour()));
     while (!this.wall.paint());
+    // (the little ones too, for Settings: they'd hold up a frame as it opens)
+    WALLPAPERS.forEach((_, i) => renderer.initTexture(this.smallWall(i).texture!));
     this.draw(this.target!, this.painter!);
   }
+  private smallWall(i: number): Pic { return (this.smallWalls[i] ??= smallWallpaper(i)); }
   /** The graphics card lost everything it had. */
   lost(): void { this.painter?.lost(); this.wall.lost(); for (const r of this.running.values()) r.forget(); this.stir(); }
 
@@ -303,6 +306,7 @@ export class PhoneUI implements Shell {
       this.running.set(id, (r = new Running(this, e.card, got ?? this.loads.get(id)!)));
       r.given = given;
     } else if (given !== undefined) r.again(given);
+    else if (r !== this.now_) r.top?.def.shown?.(r.top);
     if (this.now_ && this.now_ !== r) this.shut(this.now_, 0);
     r.frame(place[0], place[1], place[2], place[2], !(r === this.now_ || (!r.w.still && r.w.x < W)));
     if (r !== this.now_) r.badge_.set(1);
