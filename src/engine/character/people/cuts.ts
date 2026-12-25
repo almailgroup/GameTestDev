@@ -21,14 +21,16 @@ export interface Style {
   shine(p: V3): number;
   /** how far apart the strays are, m */
   strays: number;
-  /** where the mass's strands lie in their picture, m: across them, along them */
-  uv(p: V3): [number, number];
+  /** m: thinner than this it's cropped to an even nap, with no locks */
+  nap: number;
   /** how coarse the mass is, times what the distance asks for */
   coarse: number;
   /** what share of the thickness the mass fills; how full of strands it is at the very edge, and how far in till it's solid, m */
   mass: number; thin: number; rim: number;
   /** bunches a metre; how far a lock strays from the combing by itself, radians; how much it turns in by at the most, radians a metre; how far along it's up at its layer (times the thickness there) */
   bunch: number; loose: number; stiff: number; up: number;
+  /** how far out of the shape a lock may stand before it's cut, m: a trim's neatness */
+  past: number;
   /** how far past the edge a tip may hang at a place, m */
   over(p: V3): number;
   /** a lock's twist from root to tip, radians; its width at the tip; how full of strands its sides and its end are; how much of its light is by its own shape */
@@ -78,8 +80,8 @@ const fullBeard = (by: number, more: Partial<Style> = {}): Style => ({
   pale: p => 0.16 * ease(0.05, 0.02, Math.abs(p[0])) * ease(1.585, 1.57, p[1]) + 0.06 * onLip(...p),
   // (short stiff hair, every one its own way: hardly any shine, least of all on the lip, where it would lie across a face like tape)
   shine: p => mix(0.7, 0.25, onLip(...p)),
-  strays: 0.018, uv: p => { const l = onLip(...p), x = Math.abs(p[0]); return [mix(0.5 + Math.atan2(p[0], p[2] - 0.05) * 0.075, 2.1 - p[1] - x * 0.4, l), mix(1.8 - p[1], x, l)]; },
-  coarse: 0.75, mass: 0.55, thin: 0.4, rim: 0.005, bunch: 95, loose: 0.3, stiff: 28, up: 1.3, over: p => mix(0.004, 0.0015, ease(0.095, 0.105, p[2]) * ease(1.562, 1.572, p[1])),
+  strays: 0.022, nap: 0,
+  coarse: 0.75, mass: 0.55, thin: 0.4, rim: 0.005, bunch: 95, loose: 0.3, stiff: 28, up: 1.3, past: 0.002, over: p => mix(0.004, 0.0015, ease(0.095, 0.105, p[2]) * ease(1.562, 1.572, p[1])),
   twist: 0.9, tip: 0.55, side: 0.36, end: 0.2, own: 0.28, ...more,
 });
 
@@ -107,17 +109,12 @@ const sidePart = (high: number, more: Partial<Style> = {}): Style => ({
   },
   long: (p, t) => 0.013 + t * 1.6 + 0.034 * ease(1.700, 1.728, p[1] + 0.10 * Math.max(0, p[2] - 0.06)),
   wide: p => mix(0.0058, 0.0125, ease(1.69, 1.725, p[1])),
-  gap: 0.0125, apart: p => mix(0.8, 1, ease(1.69, 1.72, p[1])),
+  gap: 0.0125, apart: p => mix(0.6, 1, ease(1.69, 1.72, p[1])),
   // (the temples first, the top last)
   pale: p => 0.14 * ease(1.70, 1.66, p[1]) - 0.14 * ease(1.70, 1.73, p[1]),
-  shine: () => 0.95,
-  strays: 0.026, // (round the head as it hangs; from front to back where it's combed across)
-  // (each side of the parting its own way: one runs on into the other)
-  uv: p => {
-    const k = ease(1.700, 1.728, p[1] + 0.10 * Math.max(0, p[2] - 0.06)) * (1 - 0.75 * ease(-0.02, -0.06, p[2])), way = p[0] > PART ? -1 : 1, off = ease(0.07, 0.083, p[2]) * k;
-    return [0.5 + mix(mix(Math.atan2(p[0], p[2]) * 0.078, way * (p[2] * 1.04 - 0.1225), k), p[0], off), mix(mix(2.2 - p[1], 0.43 - way * p[0], k), 0.6 - p[2], off)];
-  },
-  coarse: 1, mass: 0.8, thin: 0.42, rim: 0.006, bunch: 55, loose: 0.26, stiff: 30, up: 1.2, over: p => mix(0.002, 0.006, ease(1.61, 1.64, p[1])),
+  shine: p => mix(0.6, 0.85, ease(1.69, 1.72, p[1])),
+  strays: 0.026, nap: 0.0048,
+  coarse: 1, mass: 0.8, thin: 0.42, rim: 0.006, bunch: 55, loose: 0.26, stiff: 30, up: 1.2, past: 0.0035, over: p => mix(0.002, 0.006, ease(1.61, 1.64, p[1])),
   twist: 0.8, tip: 0.5, side: 0.36, end: 0.2, own: 0.3, ...more,
 });
 
