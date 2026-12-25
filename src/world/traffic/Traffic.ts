@@ -4,6 +4,7 @@ import { CrashCar, HIT, headingRot, reaction, type CarBody, type Reaction } from
 import { rng } from "../kit/Kit";
 import { DRIFT_MOST, Drift, Driver, NEVER_SIGNALS, SIGNALS, drawDriver, hurried, laneLiked, speedLiked, luck } from "./drivers";
 import type { Road } from "./roads";
+import { Errand, wayTo, type Aim, type Hire } from "./hire";
 import { STOP_LINE, cycleFor, cycleLength, lightAt, phasesOf, type Cycle, type Light, type SignalPoint } from "./signals";
 import { VEHICLES, carLods, pickVariant, pickVehicle, wheelbase, type CarLods, type VehicleKind } from "./vehicles";
 import { addCarInstances, carMaterial, syncCarSky } from "./carMaterial";
@@ -80,6 +81,8 @@ const SHOWN = 300;
 
 /** vehicles appear this far from the focus, and are gone beyond `GONE`, m */
 const NEAR = 160, FAR = 420, GONE = 480;
+/** a hired one (hire.ts) may be this far off, going round by where the roads go, m */
+const HIRED = 900;
 /** a road's end joins a road passing this near, m */
 const JOIN = 14;
 /** the ground is kept in squares of this size to find the roads near a point, m */
@@ -496,6 +499,8 @@ class Car {
   struck = -9;
   /** pulled up at the side for a moment, its hazard lights on (a shop, a fare) */
   errand = false;
+  /** hired: where it's to go (hire.ts) */
+  job: Errand<Path> | null = null;
   /** how its body leans out of a turn and dips as it brakes (rise per metre across, + its left side up, and along, + its nose up), and how fast that's changing */
   roll = 0; rollV = 0; dip = 0; dipV = 0;
   /** speed, m/s, and how the driver is: keenness (× the road's speed), pull-away (m/s²) */
@@ -1571,6 +1576,111 @@ export class Traffic {
     return out;
   }
 
+  // ---- vehicles for hire (hire.ts) ----------------------------------------------------------------
+
+  /** the ways on from a road's end (1) or start (0) */
+  private readonly turnsAt = (p: Path, e: number): Link[] => p.links[e] ?? (p.links[e] = this.linksFrom(p, e));
+
+  /**
+   * Put a vehicle on the streets with an errand: near the point asked for, on whichever street there
+   * and going whichever way gets it to its aim soonest; out of the camera's sight unless it's said not
+   * to matter. Returns its uid, or null if there's no street there with room and a way (ask again).
+   */
+  hire(h: Hire): number | null {
+    const kind = VEHICLES.find(k => k.name === h.kind);
+    if (!kind) return null;
+    const spots: { path: Path; dir: number; s: number; cost: number }[] = [];
+    for (const p of this.paths) {
+      if (p.gone || p.len < 62 || p.road.ring) continue;
+      // (anywhere along it that's near enough, and that nobody will see it come from)
+      let n = 0, s = 0, far = 0;
+      for (let at = 32; at <= p.len - 32 || at === 32; at += 16) {
+        along(p, at, 0);
+        const d = Math.hypot(PX - h.x, PZ - h.z), d2 = (PX - this.lastX) ** 2 + (PZ - this.lastZ) ** 2;
+        if (d > h.within || d2 > FAR * FAR * 0.95) continue;
+        if (!h.seen && (d2 < NEAR * NEAR * 0.6 || (this.viewing && d2 < SHOWN * SHOWN && this.frustum.containsPoint(_pt.set(PX, PY + 1, PZ))))) continue;
+        if (this.random() * ++n < 1) { s = at; far = d; }
+      }
+      if (!n) continue;
+      for (const dir of p.twoWay ? [1, -1] : [1]) spots.push({ path: p, dir, s: dir > 0 ? Math.min(s, p.len - 31) : Math.max(s, 31), cost: far * 0.04 });
+    }
+    if (!spots.length) return null;
+    // (whichever gets there soonest: from the wrong side of a divided road it's all the way round)
+    const r = wayTo(spots, h.aim, this.paths, this.turnsAt), on = r.from as (typeof spots)[number];
+    if (!r.goal) return null;
+    // (every place taken: one far off, that nobody's looking at, makes room)
+    if (this.alive >= this.max) {
+      let out: Car | null = null, far = THIN_NEAR * THIN_NEAR;
+      for (const c of this.cars) {
+        const d2 = (c.x - this.lastX) ** 2 + (c.z - this.lastZ) ** 2;
+        if (c.alive && c.shown && !c.held && !c.job && c.solid < 0 && !c.wreck && d2 > far && !(this.viewing && this.frustum.containsPoint(_pt.set(c.x, c.y + 1, c.z)))) { far = d2; out = c; }
+      }
+      if (!out) return null;
+      this.remove(out);
+    }
+    if (!this.spawn(this.lastX, this.lastZ, h.seen ? 0 : NEAR * 0.7, { ...on, kind, variant: h.variant % kind.variants, seen: !!h.seen })) return null;
+    const c = this.cars[this.indexOf(this.serial)]!;
+    c.job = new Errand<Path>(c.uid, h.aim);
+    // (it chose its way on as anybody: it chooses again)
+    if (c.plan && !c.turning) { c.plan = 0; c.link = null; c.next = null; c.cap = Infinity; }
+    return c.uid;
+  }
+
+  /** A hired vehicle's errand (null: it's gone, or was let go). */
+  errand(uid: number): Errand | null { const i = this.indexOf(uid); return i < 0 ? null : this.cars[i]!.job; }
+
+  /** How far a hired vehicle still has to go by the streets to its aim, m. */
+  errandLeft(uid: number): number { const i = this.indexOf(uid), c = this.cars[i]; return c?.job ? c.job.left(c.path!, c.dir, c.s) : 0; }
+
+  /** Send a hired vehicle on somewhere else: it pulls out again if it's stopped. */
+  sendTo(uid: number, aim: Aim): void {
+    const c = this.cars[this.indexOf(uid)];
+    if (!c?.job) return;
+    c.job.send(aim);
+    this.pullOut(c);
+  }
+
+  /** Let a hired vehicle go: it's one of the traffic again. */
+  dismiss(uid: number): void {
+    const c = this.cars[this.indexOf(uid)];
+    if (!c?.job) return;
+    c.job = null;
+    this.pullOut(c);
+  }
+
+  private pullOut(c: Car): void {
+    if (c.halt === 2) c.dwell = 1.4; else if (c.halt === 1) { c.halt = 0; c.errand = false; }
+    if (c.plan && !c.turning && !c.jn) { c.plan = 0; c.link = null; c.next = null; c.cap = Infinity; }
+  }
+
+  /** Is where it's to stop further along the road it's on (so it needn't choose a way on)? */
+  private stopsOn(c: Car): boolean { return c.job!.toStop(c.path!, c.dir, c.s, this.paths, this.turnsAt) !== Infinity; }
+
+  /** A hired vehicle's step: over to the kerb's lane, and down gently to a stop where it's to be. */
+  private onErrand(c: Car): void {
+    const j = c.job!, p = c.path!;
+    if (c.turning) return;
+    if (c.halt === 2) {
+      if (j.state === "stopping") j.state = "there";
+      if (j.state === "there") c.dwell = Infinity;
+      return;
+    }
+    const d = j.toStop(p, c.dir, c.s, this.paths, this.turnsAt);
+    // (its turn's from the lane on that side: over to it in good time, a road or two before)
+    if (d === Infinity && c.need < 0 && c.sig === 0 && c.su >= 1 && p.lanes > 1 && ((this.step + c.uid) & 15) === 0) {
+      const side = j.sideSoon(p, c.dir, c.s, 420 + c.v * 12, this.turnsAt);
+      if (side && (c.link === null || (c.link.straight > 0.75 && c.link.fork === 0))) { const to = side > 0 ? p.lanes - 1 : 0; if (to !== c.lane) c.need = to; }
+    }
+    if (d === Infinity || (c.halt === 1 && d > 12 && c.v < 0.1)) {
+      if (c.halt === 1 && c.errand) { c.halt = 0; c.errand = false; }
+      j.state = "going";
+      return;
+    }
+    if (p.lanes > 1 && !c.link) c.need = p.lanes - 1;
+    if (c.halt === 0 && d < c.v * c.v / 3.2 + 1.5) { c.errand = true; c.halt = 1; c.dwell = Infinity; j.state = "stopping"; }
+    if (c.halt === 1) j.brake = -Math.max(0.5, Math.min(4, c.v * c.v / (2 * Math.max(0.4, d))));
+  }
+
   /** Is a vehicle of this model on the roads (carPool.ts: a model that's left play keeps its shapes while one is)? */
   uses(id: string): boolean {
     for (const c of this.cars) if (c.alive && c.kind.name === id) return true;
@@ -1821,16 +1931,16 @@ export class Traffic {
   private drive(c: Car, dt: number, fx: number, fy: number, fz: number): void {
     const p = c.path!, kind = c.kind, L = kind.length, W = kind.width, slim = W < 1;
     const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
-    if (d2 > GONE * GONE) { this.remove(c); return; }
+    if (d2 > (c.job ? HIRED * HIRED : GONE * GONE)) { this.remove(c); return; }
     if (c.wreck) { this.wrecked(c, dt, d2); return; }
     const who = c.who;
     if ((c.think -= dt) <= 0) this.ponder(c);
-    const opens = c.turning || c.u ? null : p.opens[c.dir > 0 ? 1 : 0];
+    const opens = c.turning || c.u || c.job ? null : p.opens[c.dir > 0 ? 1 : 0];
     if (opens) this.offer(c, p, opens); else if (c.want && !c.turning) c.want = null;
     // where its road ends for it: at the opening it's turning back through, or at the road's own end
     const end = c.u ? c.u.s : c.dir > 0 ? p.len : 0, toEnd = (end - c.s) * c.dir;
     // (it chooses its way on early enough to come down to a turn's speed gently, and to see what's on the road after)
-    if (c.plan === 0 && toEnd < Math.max(50, c.v * 6, c.v * c.v / SLOW + 20)) this.decide(c);
+    if (c.plan === 0 && toEnd < Math.max(50, c.v * 6, c.v * c.v / SLOW + 20) && !(c.job && !c.turning && this.stopsOn(c))) this.decide(c);
     const link = c.turning ? null : c.link;
     c.pri = p.road.ring ? RING : RANK[p.road.kind] * 2 + (c.turning || (link && toEnd < 50 && link.straight <= 0.75) ? 0 : 1);
     let toTurn = c.turning ? Infinity : toEnd - (link ? c.lead : 0);
@@ -2266,11 +2376,12 @@ export class Traffic {
       if (c.wait > c.patience) {
         // (in a knot with others in the middle of a junction, where nobody can go without going through somebody: out of
         // sight, it's simply gone, and the rest untangle)
-        if (c.turning && c.jn !== null && !c.held && c.solid < 0 && !c.wreck && !c.kerb && (d2 > KNOT_FAR * KNOT_FAR || (this.viewing && d2 > KNOT_NEAR * KNOT_NEAR && !this.inView(c)))) { this.remove(c); return; }
+        if (c.turning && c.jn !== null && !c.held && !c.job && c.solid < 0 && !c.wreck && !c.kerb && (d2 > KNOT_FAR * KNOT_FAR || (this.viewing && d2 > KNOT_NEAR * KNOT_NEAR && !this.inView(c)))) { this.remove(c); return; }
         c.wait = 0; c.push = 4;
       }
     } else if (c.wait > 0) c.wait = Math.max(0, c.wait - dt * 0.5);
 
+    if (c.job) this.onErrand(c);
     // a bus's stops
     if (c.kerb || c.errand) {
       if (c.halt === 0 && c.kerb && p.road.kind === "main" && !c.turning) {
@@ -2294,7 +2405,7 @@ export class Traffic {
     // unless it's far too fast for what it's only now found is coming)
     const floor = r > 1.3 ? -FIRM : -EASE;
     let want = (free < floor ? floor : free) + brake;
-    if (c.halt === 1) want = Math.min(want, -1.5);
+    if (c.halt === 1) want = Math.min(want, c.job ? c.job.brake : -1.5);
     // (held: pulling up firmly where it is, and staying)
     if (c.held) want = Math.min(want, -c.accel - Math.min(6, 2.5 + c.v));
     want = want < -HARD ? -HARD : want;
@@ -2629,7 +2740,7 @@ export class Traffic {
     }
     // a moment at the side, hazard lights on: a shop, a fare. On a straight stretch in the kerb lane, away from
     // junctions and lights; and on a road of one lane, only with nobody behind them
-    if (kind !== "highway" && kind !== "track" && c.lane === p.lanes - 1 && c.v > 6 && p.bends === null && luck(d) < (c.kind.category === "taxi" ? 0.015 : 0.005) * each) {
+    if (!c.job && kind !== "highway" && kind !== "track" && c.lane === p.lanes - 1 && c.v > 6 && p.bends === null && luck(d) < (c.kind.category === "taxi" ? 0.015 : 0.005) * each) {
       const to = c.dir > 0 ? p.len - c.s : c.s, from = p.len - to;
       if (to < 40 + c.v * c.v / 2.4 || from < 25 || this.redIn(c) < 90 || p.stops[c.dir > 0 ? 1 : 0] !== null) return;
       if (p.lanes < 2) for (const o of p.cars) if (o !== c && o.dir === c.dir) { const b = (c.s - o.s) * c.dir; if (b > 0 && b < 80) return; }
@@ -2767,7 +2878,8 @@ export class Traffic {
   private goOn(c: Car): void {
     const p = c.path!, e = c.dir > 0 ? 1 : 0, links = p.links[e];
     c.need = -1;
-    if (!links || c.u) return;
+    // (hired, and only getting over early for a turn further on: its way on from here's as it was)
+    if (!links || c.u || (c.job && c.link && c.link.straight > 0.75 && c.link.fork === 0)) return;
     for (const l of links) {
       if (l.straight <= 0.75 || l.fork !== 0) continue;
       // (its turn at the junction was for the way it's giving up: it asks again)
@@ -2801,10 +2913,13 @@ export class Traffic {
     // (heading for an opening further on, it takes the road that leads there)
     const via = c.want ? p.opens[e]?.find(a => a.u === c.want)?.via : null;
     const on = via ? links.find(l => l.path === via) : undefined;
+    // (hired, it knows its way)
+    const own = c.job ? c.job.pick(p, c.dir, c.s, links, this.paths, this.turnsAt) : null;
     if (c.want && !on) c.want = null;
     if (total > 0) {
       let at = this.random() * total;
       if (on) c.link = on;
+      else if (own) c.link = own;
       else if (next && links.includes(next)) c.link = next;
       else for (const l of links) { at -= this.weigh(p, c.dir, l, c.lane, other, c.v, far); if (at < 0 || l === links[links.length - 1]) { c.link = l; break; } }
       const l = c.link!;
@@ -2847,6 +2962,7 @@ export class Traffic {
     if (total <= 0) return;
     let at = this.random() * total;
     for (const k of links) { at -= this.weigh(q, l.dir, k, lane, 0.04, c.v, far); if (at < 0 || k === links[links.length - 1]) { c.next = k; break; } }
+    if (c.job) c.next = c.job.after(q, l.dir, links) ?? c.next;
     c.cap = Math.min(c.cap, this.paceInto(q, e, lane, c.next!, 0));
   }
 
@@ -3388,7 +3504,7 @@ export class Traffic {
     const list = c.path!.cars;
     list.splice(list.indexOf(c), 1);
     this.leave(c);
-    c.alive = false;
+    c.alive = false; c.job = null;
     c.path = null; c.link = null; c.fit = null; c.next = null; c.want = null; c.u = null; c.through = null; c.offered = null; c.ran = null; c.lets = null;
     this.alive--;
   }
@@ -3401,7 +3517,7 @@ export class Traffic {
     if (this.alive <= this.wanted + 1) return;
     let pick: Car | null = null, best = 0;
     for (const c of this.cars) {
-      if (!c.alive || !c.shown || c.held || c.solid >= 0 || c.wreck) continue;
+      if (!c.alive || !c.shown || c.held || c.job || c.solid >= 0 || c.wreck) continue;
       const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
       if (d2 < THIN_NEAR * THIN_NEAR) continue;
       if (d2 < THIN_FAR * THIN_FAR && (!this.viewing || this.frustum.containsPoint(_pt.set(c.x, c.y + 1, c.z)))) continue;
@@ -3439,17 +3555,20 @@ export class Traffic {
   }
 
   /** Try to put one more vehicle on a road, no nearer the focus than `nearest`. */
-  private spawn(fx: number, fz: number, nearest: number): boolean {
+  private spawn(fx: number, fz: number, nearest: number, as: { path: Path; s: number; dir: number; kind: VehicleKind; variant: number; seen: boolean } | null = null): boolean {
     const rnd = this.random;
-    let at = rnd() * this.aroundW, cell = this.around[0]!;
-    for (let i = 0; i < this.aroundN; i++) { cell = this.around[i]!; at -= cell.bw; if (at < 0) break; }
-    at = rnd() * cell.bw;
-    let piece = cell.pieces[0]!;
-    for (const q of cell.pieces) { piece = q; at -= q.w * this.bias[q.cls]!; if (at < 0) break; }
+    let piece: Piece | null = null;
+    if (!as) {
+      let at = rnd() * this.aroundW, cell = this.around[0]!;
+      for (let i = 0; i < this.aroundN; i++) { cell = this.around[i]!; at -= cell.bw; if (at < 0) break; }
+      at = rnd() * cell.bw;
+      piece = cell.pieces[0]!;
+      for (const q of cell.pieces) { piece = q; at -= q.w * this.bias[q.cls]!; if (at < 0) break; }
+    }
     // (what drives on each kind of road: catalog.ts's MIX, from the models loaded so far)
-    const p = piece.path, kind = pickVehicle(rnd(), p.road.kind);
+    const p = as ? as.path : piece!.path, kind = as ? as.kind : pickVehicle(rnd(), p.road.kind);
     if (!kind) return false;
-    const variant = pickVariant(kind, rnd()), s = piece.s0 + rnd() * (piece.s1 - piece.s0);
+    const variant = as ? as.variant : pickVariant(kind, rnd()), s = as ? as.s : piece!.s0 + rnd() * (piece!.s1 - piece!.s0);
     const slow = kind.speed < 0.82 || kind.width < 1;
     // (who's driving it: the bold out in the fast lane, the careful and the slow to the right)
     const uid = this.serial + 1, who = drawDriver(this.draft, this.seed, uid, kind.category);
@@ -3459,6 +3578,7 @@ export class Traffic {
     const seg = pose(p, s, 0, 0);
     // (mostly heading the player's way, so the roads near them stay busy)
     if (p.twoWay && toss < 0.5 && (OTX * (fx - OX) + OTZ * (fz - OZ)) * dir < 0) dir = -dir;
+    if (as) dir = as.dir;
     // (not so near its road's end that it would be into a turn before it could set itself up for one)
     if ((dir > 0 ? p.len - s : s) < 30) return false;
     const lat = p.offset(dir, lane);
@@ -3466,7 +3586,7 @@ export class Traffic {
     const d2 = (OX - fx) ** 2 + (OZ - fz) ** 2;
     if (d2 < nearest * nearest || d2 > FAR * FAR) return false;
     // (not out of nothing in front of the camera)
-    if (this.viewing && nearest >= NEAR && d2 < SHOWN * SHOWN && this.frustum.containsPoint(_pt.set(OX, OY + 1, OZ))) return false;
+    if (this.viewing && (as ? !as.seen : nearest >= NEAR) && d2 < SHOWN * SHOWN && this.frustum.containsPoint(_pt.set(OX, OY + 1, OZ))) return false;
     // room in the lane: clear ahead, and far enough in front of whoever's coming up behind
     let ahead = Infinity, aheadV = 0;
     for (const o of p.cars) {
@@ -3522,7 +3642,7 @@ export class Traffic {
     c.wait = 0; c.patience = patience; c.push = 0; c.stuck = 0;
     c.phase = phase; c.sway = 0.5 + keen * 0.35; c.filter = false;
     c.kerb = kind.category === "bus"; c.stopIn = stopIn; c.halt = 0; c.dwell = 0;
-    c.solid = -1;
+    c.solid = -1; c.job = null;
     c.wreck = null; c.react = null; c.crashT = 0; c.knock = 0;
     this.takeWheel(c, p);
     const v1 = c.v;
