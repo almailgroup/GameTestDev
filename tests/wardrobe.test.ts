@@ -183,7 +183,7 @@ describe("glasses and sunglasses", () => {
 describe("what is worn and carried", () => {
   it.skipIf(!now)("is cheap: under 400 triangles near, 60 on a phone, a box or nothing far off", () => {
     const carried = kit.names.filter(n => /^(watch|ring|lanyard|crossbag|backpack|toolbelt|shoulderbag|misbaha)_/.test(n));
-    expect(carried.length).toBe(13);
+    expect(carried.length).toBe(14);
     for (const n of carried) {
       const t = triangles(kit, n);
       expect(t[0], n).toBeLessThanOrEqual(400);

@@ -434,10 +434,11 @@ def toolbelt(w, sex="m"):
     return finish(w, [shape(NEAR), shape(MID), None], "toolbelt_" + sex, sex, rigid(fig, "pelvis"), parts.TRIM)
 
 
-def shoulderbag(w, sex="f"):
-    """a woman's bag on her right shoulder: its strap over the shoulder, the bag at her side behind the arm"""
+def shoulderbag(w, sex="f", tops=None, name=None):
+    """a woman's bag on her right shoulder: its strap over the shoulder, the bag at her side behind the arm.
+    tops: what it is worn over (left out: a blouse, a tunic, a T-shirt; an abaya has a bag fitted to it alone)"""
     fig = w.figs[sex]
-    O = Outside(w, sex)
+    O = Outside(w, sex, tops)
     top, fork = heights(fig, O)
     X, Y, Zf = np.eye(3)
     by = fork + 0.185
@@ -476,7 +477,7 @@ def shoulderbag(w, sex="f"):
         W = W * k + hip * (1 - k)
         W[tag == 1] = hip
         return W
-    return finish(w, [shape(NEAR), shape(MID), shape(FAR)], "shoulderbag_" + sex, sex, weigh, parts.TRIM)
+    return finish(w, [shape(NEAR), shape(MID), shape(FAR)], name or "shoulderbag_" + sex, sex, weigh, parts.TRIM)
 
 
 # ------------------------------------------------------------------------------------------- round the hand
@@ -528,4 +529,5 @@ def recipes(w, add):
             add(f"{name}_{sex}", lambda make=make, sex=sex: make(w, sex))
     add("toolbelt_m", lambda: toolbelt(w))
     add("shoulderbag_f", lambda: shoulderbag(w))
+    add("shoulderbag_f2", lambda: shoulderbag(w, tops=("abaya",), name="shoulderbag_f2"))   # (over an abaya)
     add("misbaha_m", lambda: misbaha(w))
