@@ -8,7 +8,7 @@ export const T = (en: string, ar: string): Text => ({ en, ar });
 /** "1.750": dinars with their three decimals; a comma every thousand. (The amount only: what stands beside it is `KD`.) */
 export function dinars(fils: number): string {
   const a = Math.abs(Math.round(fils));
-  return `${fils < 0 ? "-" : ""}${Math.floor(a / 1000).toLocaleString("en-US")}.${String(a % 1000).padStart(3, "0")}`;
+  return `${fils < 0 ? "-" : ""}${String(Math.floor(a / 1000)).replace(/\B(?=(\d{3})+$)/g, ",")}.${String(a % 1000).padStart(3, "0")}`;
 }
 
 /** "1.750 KD" / "1.750 د.ك" (numbers stay in Western digits in both, as on Kuwait's price tags) */

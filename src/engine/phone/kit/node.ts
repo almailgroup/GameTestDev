@@ -195,11 +195,13 @@ export class Node {
       const p: Node | null = n.parent;
       x += n.x; y += n.y;
       if (p instanceof Scroll && p.kept?.scroll) {
-        const s = p.kept.scroll, at = p.sideways ? x : y, long = p.sideways ? this.w : this.h, size = p.sideways ? p.w : p.h;
+        const s = p.kept.scroll, long = p.sideways ? this.w : this.h, size = p.sideways ? p.w : p.h;
+        // (across, Arabic goes from the right)
+        const at = !p.sideways ? y : rtl() ? size - x - long : x;
         const space = Math.min(room, Math.max(0, (size - long) / 2)), was = s.goal;
-        const to = at - space < was ? at - space : at + long + space > was + size ? at + long + space - size : was;
+        const to = s.page ? Math.floor((at + long / 2) / size) * size : at - space < was ? at - space : at + long + space > was + size ? at + long + space - size : was;
         if (now) s.jump(to); else if (Math.abs(s.fit(to) - was) > 0.5) s.glide(to);
-        if (p.sideways) x -= s.fit(to); else y -= s.fit(to);
+        if (p.sideways) x += rtl() ? s.fit(to) : -s.fit(to); else y -= s.fit(to);
       }
     }
   }

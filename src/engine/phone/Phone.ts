@@ -77,6 +77,8 @@ const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0), AIM = new THREE.Vector3();
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
 
+/** which way a body faces, however it's been turned (in a car's seat it leans and tips with the car: its `rotation.y` alone isn't it) */
+export const facing = (o: THREE.Object3D): number => { const { x, y, z, w } = o.quaternion; return Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)); };
 /** how much of the picture's height the phone takes (a small screen's needs more of it), over the shoulder and from your own eyes (a small screen's the same either way) */
 const SHARE = { desk: 0.52, small: 0.72, eyes: 0.6 };
 /**
@@ -299,7 +301,7 @@ export class Phone {
     if (!this.wasOut) { this.wasOut = true; this.ui.wake(); void this.ui.fetchAll(); }
     c.root.updateMatrixWorld(true);
     const s = c.params.height / 175;
-    const h = c.root.rotation.y;
+    const h = facing(c.root);
     const { fwd, right, eye, fingers, palm, pocketHand, pocketPhone, pp, pq, handAt, handQ, hm } = this.tmp;
     fwd.set(Math.sin(h), 0, Math.cos(h));
     // (the character's right, on screen)
@@ -560,7 +562,7 @@ export class Phone {
 
   /** The right arm to put the hand at `at`, turned to `q` (world); `k` blends it in. */
   private armTo(c: Character, upper: THREE.Bone, lower: THREE.Bone, hand: THREE.Bone, at: THREE.Vector3, q: THREE.Quaternion, k: number): void {
-    const h = c.root.rotation.y;
+    const h = facing(c.root);
     // the elbow bends down and out
     const bend = new THREE.Vector3(Math.cos(h), 0, -Math.sin(h)).negate();
     const u0 = upper.quaternion.clone(), l0 = lower.quaternion.clone();
@@ -581,7 +583,7 @@ export class Phone {
   private poseHead(c: Character, k: number, at: THREE.Vector3): void {
     const head = c.bone("Head"), neck = c.bone("neck_01");
     if (!head) return;
-    const h = c.root.rotation.y, toward = head.getWorldPosition(A).negate().add(at);
+    const h = facing(c.root), toward = head.getWorldPosition(A).negate().add(at);
     const down = Math.atan2(-toward.y, Math.max(0.05, toward.x * Math.sin(h) + toward.z * Math.cos(h)));
     // the eyes do some of it: the head turns about 60% of the way
     const pitch = THREE.MathUtils.clamp(down * 0.6, 0, 0.9) * k, side = B.set(Math.cos(h), 0, -Math.sin(h));

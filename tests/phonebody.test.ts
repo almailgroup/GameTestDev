@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { LIT, PHONE } from "../src/engine/phone/body";
-import { hitScreen } from "../src/engine/phone/Phone";
+import { facing, hitScreen } from "../src/engine/phone/Phone";
 import { PhoneModel } from "../src/engine/phone/PhoneModel";
 import { SCREEN } from "../src/engine/phone/PhoneUI";
 
@@ -41,5 +41,18 @@ describe("the phone's body", () => {
     expect(small.triangles).toBeLessThanOrEqual(4_000);
     big.closely = false;
     expect(big.triangles).toBeLessThan(1_000);
+  });
+});
+
+describe("which way a body faces", () => {
+  it("is so for every heading, standing or tipped with a car's seat", () => {
+    const o = new THREE.Object3D();
+    for (let h = -3.1; h < 3.14; h += 0.1) {
+      o.rotation.set(0, h, 0);
+      expect(facing(o)).toBeCloseTo(h, 5);
+      // (as a car's body is: turned whole, its nose up a little and leaning)
+      o.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), h).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, 0, 0.06)));
+      expect(Math.abs(Math.atan2(Math.sin(facing(o) - h), Math.cos(facing(o) - h)))).toBeLessThan(0.02);
+    }
   });
 });

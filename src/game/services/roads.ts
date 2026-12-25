@@ -31,6 +31,9 @@ export class Roads {
 
   get ready(): boolean { return this.graph !== null; }
 
+  /** The streets themselves, for a map to draw; null while they're not in. */
+  get streets(): Pick<DriveGraph, "within"> | null { return this.graph; }
+
   /** Have the streets fetched (once): by whatever first needs a way. */
   load(): Promise<boolean> {
     return (this.asked ??= this.fetch().then(g => { this.graph = g; return !!g; }, () => { this.asked = null; return false; }));
