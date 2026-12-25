@@ -88,6 +88,9 @@ export class Hands {
       // (how it's turned against the joint before it where the skin was fitted: a hand held out flat)
       const q = (this.flat[s]![k] ??= new THREE.Quaternion());
       if (me >= 0 && it >= 0) M.copy(boneInverses[it]!).multiply(I.copy(boneInverses[me]!).invert()).decompose(P, q, S);
+      // (a body made with its fingers part closed has them opened out first)
+      const bent = f < 4 && j ? 2 * Math.atan2(q.x, q.w) : 0;
+      if (bent > 0.3) q.multiply(Q.setFromAxisAngle(AXIS, -bent));
     }
     this.from = hand;
     return true;
@@ -117,4 +120,4 @@ export class Hands {
     }
   }
 }
-const Q = new THREE.Quaternion(), NOW: HandAngles = new Float32Array(ANGLES);
+const Q = new THREE.Quaternion(), AXIS = new THREE.Vector3(1, 0, 0), NOW: HandAngles = new Float32Array(ANGLES);
