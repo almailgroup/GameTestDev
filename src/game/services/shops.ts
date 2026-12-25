@@ -128,7 +128,7 @@ export const SHOPS: readonly ShopDef[] = [
     id: "baqala", app: "grocery", name: T("Al Freej Market", "بقالة الفريج"), line: T("The shop round the corner", "البقالة القريبة"), areas: ["Hawally", "Salmiya", "Farwaniya", "Mahboula", "Jabriya", "Sharq", "Fahaheel", "Jileeb Al-Shiyukh"],
     items: [
       drink("water-cold", "Cold water", "ماي بارد", 100), drink("energy-cola", "Cold drink", "بارد", 200), snack("sandwich", "Cheese sandwich", "سندويش جبن", 350), snack("biscuits", "Biscuits", "بسكوت", 150),
-      keep("water-6", "Water, 6 bottles", "ماي، ٦ غراش", 350, "water", 6), keep("ice", "A bag of ice", "كيس ثلج", 500, "ice", 1), keep("charcoal-s", "Charcoal", "فحم", 1_000, "charcoal", 1),
+      keep("water-6", "Water, 6 bottles", "ماي، 6 غراش", 350, "water", 6), keep("ice", "A bag of ice", "كيس ثلج", 500, "ice", 1), keep("charcoal-s", "Charcoal", "فحم", 1_000, "charcoal", 1),
     ],
   },
   {

@@ -19,7 +19,7 @@ export interface Kind { which: "food" | "coffee" | "grocery"; title: Words; shop
 export const orderApp = (k: Kind) => app((a: App) => withServices(a, s => pages(a, s, s[k.which], k)));
 
 function pages(a: App, s: Services, d: Delivery, k: Kind): PageDef {
-  let news = fromNow(s);
+  let news = fromNow(s), was = d.state === "idle";
   const map = new OnWay(a, s, { icon: "rider", it: () => d.rider ?? (d.now ? d.now.from : null) });
   const order = (page: Page, no: ReturnType<Delivery["order"]>) => { if (no) { wont(page, no); return; } news = fromNow(s); page.first(); page.refresh(); };
 
@@ -28,7 +28,7 @@ function pages(a: App, s: Services, d: Delivery, k: Kind): PageDef {
     get fixed() { return d.state !== "idle"; },
     watch: () => [d, streetsIn(s)],
     shown: page => { s.notices.seen(k.which); map.start(page); },
-    build: page => (d.state === "idle" ? choose(page) : onWay()),
+    build: page => { const idle = d.state === "idle"; if (idle !== was) { was = idle; page.top(); } return idle ? choose(page) : onWay(); },
     action: page => (d.state === "making" || d.state === "coming" ? { label: both("Cancel order", "إلغاء الطلب"), bad: true, on: () => {
       const o = d.now!, back = d.state === "making" ? o.fils : null;
       page.ask({ title: both("Cancel this order?", "إلغاء هذا الطلب؟"), note: back === null ? both("It's on the road: the delivery is still paid", "صار بالطريج: التوصيل ما يرجع") : both(`You get back ${dinars(back)}`, `يرجع لك ${money(back)} د.ك`), yes: both("Cancel order", "إلغاء الطلب"), bad: true, on: () => { const no = d.cancel(); if (no) wont(page, no); } });
@@ -56,7 +56,7 @@ function pages(a: App, s: Services, d: Delivery, k: Kind): PageDef {
       progressOf(d.state === "making" ? 0 : here ? 2 : 1),
       row({ gap: 10, spread: "between" }, note(say(o.lines), { grow: 1, lines: 2 }), text(dinars(o.fils), { weight: 700, lines: 1 })), here ? gap(2) : null);
   }
-  const say = (l: Line[]) => (l.length ? join(...l.flatMap((x, i) => [i ? "، " : "", x.n > 1 ? `${x.n} × ` : "", x.item.name])) : both("Your order", "طلبك"));
+  const say = (l: Line[]) => (l.length ? join(...l.flatMap((x, i) => [i ? both(", ", "، ") : "", x.n > 1 ? `${x.n} × ` : "", x.item.name])) : both("Your order", "طلبك"));
 
   function menu(shop: ShopDef): PageDef {
     return {

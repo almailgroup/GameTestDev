@@ -115,6 +115,8 @@ export class View implements Host {
     this.stirred = true;
     this.wake();
   }
+  /** The page is another one now (what it follows has moved on): from its top, the highlight where it says to start. */
+  top(): void { this.focus = null; for (const k of this.list) k.scroll?.jump(0); }
   /** The nearest thing that way; false if there's none (the page's edge). */
   go(dx: number, dy: number): boolean {
     const cur = this.focused();

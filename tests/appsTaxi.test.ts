@@ -46,7 +46,7 @@ describe("the taxi, by a controller alone", () => {
   });
   it("on the way: somewhere else, then out; and another, skipped", async () => {
     const p = await Pocket.out(), h = p.hand, [, to, other] = p.s.maps.landmarks(6).map(r => r.place);
-    const ride = async () => { await h.reach(`to-${to!.id}`); await h.reach("action"); await p.time(300, () => p.s.taxi.state === "here"); await h.reach("action"); expect(p.s.taxi.state).toBe("riding"); };
+    const ride = async () => { await h.reach(`to-${p.s.maps.landmarks(12)[10]!.place.id}`, false); await h.reach(`to-${to!.id}`); await h.reach("action"); await p.time(300, () => p.s.taxi.state === "here"); await h.reach("action"); expect(p.s.taxi.state).toBe("riding"); };
     await p.launch("taxi"); await ride();
     await h.reach("Go somewhere else");
     await h.reach(`to-${other!.id}`);
@@ -60,6 +60,9 @@ describe("the taxi, by a controller alone", () => {
     await ride();
     await h.reach("action");
     expect(p.s.taxi.state).toBe("idle");
+    // (back at the list from its top: what's happened is seen, and so is what's highlighted)
+    const at = new Float64Array(4); h.ui.page!.focused()!.place(at);
+    expect(at[1]).toBeGreaterThan(100); expect(h.ui.page!.scroller()!.kept!.scroll!.x).toBe(0);
     expect(Math.hypot(p.world.me.x - to!.x, p.world.me.z - to!.z)).toBeLessThan(5);
   });
   it("somewhere you've been: straight there", async () => {

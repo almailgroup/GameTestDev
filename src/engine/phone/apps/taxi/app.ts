@@ -49,7 +49,7 @@ function pages(a: App, s: Services): PageDef {
     shown: page => { s.notices.seen("taxi"); (taxi.state === "riding" ? trip : map).start(page); was = taxi.state; },
     build: page => {
       // (got in, or out: the other map from here)
-      if (taxi.state !== was) { was = taxi.state; (was === "riding" ? trip : map).start(page); }
+      if (taxi.state !== was) { if (taxi.state === "idle") page.top(); was = taxi.state; (was === "riding" ? trip : map).start(page); }
       return idle() ? col({ gap: 14 }, lately(a, s, news, "car"), places(p => page.push(call(p)))) : taxi.state === "riding" ? riding(page) : coming();
     },
     action: page => {
