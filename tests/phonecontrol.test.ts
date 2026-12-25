@@ -65,3 +65,31 @@ describe("the controller on the phone", () => {
     expect(phone.shot()).toBe(null);
   });
 });
+
+describe("where the camera stands", () => {
+  const V = THREE.Vector3;
+  interface Stand { standAt(eye: THREE.Vector3, fwd: THREE.Vector3, right: THREE.Vector3, s: number, dt: number): void; view: { pos: THREE.Vector3 }; probe: Phone["probe"] }
+  /** its place from the eyes, right and back, after `s` seconds with the walls so */
+  const at = (p: Stand, wall: Phone["probe"], s = 2): [number, number] => {
+    p.probe = wall;
+    for (let i = 0; i < Math.max(1, s * 60); i++) p.standAt(new V(), new V(0, 0, 1), new V(1, 0, 0), 1, 1 / 60);
+    return [p.view.pos.x, -p.view.pos.z];
+  };
+  it("over the right shoulder; over the left with a wall at the right; before the eyes with no room for either", () => {
+    const p = new Phone(new THREE.Scene(), { append() {} } as never) as unknown as Stand;
+    const open = at(p, () => null);
+    expect(open[0]).toBeGreaterThan(0.3); expect(open[1]).toBeGreaterThan(0.3);
+    const left = at(p, (_f, d) => (d.x > 0.1 ? 0.2 : null));
+    expect(left[0]).toBeLessThan(-0.3); expect(left[1]).toBeGreaterThan(0.2);
+    // (never part of the way out: that'd be inside the head)
+    const tight = at(p, () => 0.25, 0);
+    expect(Math.abs(tight[0])).toBeLessThan(0.05); expect(tight[1]).toBeLessThan(0);
+    expect(at(p, () => null)[0]).toBeGreaterThan(0.3);
+  });
+  it("stays where it is for a wall that's only just near enough", () => {
+    const p = new Phone(new THREE.Scene(), { append() {} } as never) as unknown as Stand;
+    at(p, () => null);
+    const far = Math.hypot(0.41, 0.42), was = at(p, (_f, d) => (d.x > 0.1 ? 0.2 + far * 0.78 : null));
+    expect(was[0]).toBeGreaterThan(0.25);
+  });
+});

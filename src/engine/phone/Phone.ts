@@ -81,10 +81,10 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quater
 const SHARE = { desk: 0.52, small: 0.72, eyes: 0.6 };
 /**
  * Where the camera stands to look at it, from the eyes, for someone 1.75 m tall (m: to the right, back, up):
- * behind the right shoulder and level with it, so the street's past the phone; if a wall's there, the left;
- * and close by the ear, where there's hardly room.
+ * behind the right shoulder, just high enough to see over the forearm, the street past the phone; if a wall's
+ * there, the left; and where there's no room for either, before the eyes, as they see it.
  */
-const STANDS = [[0.4, 0.43, -0.05], [-0.42, 0.44, -0.04], [0.2, 0.12, 0.02]] as const;
+const STANDS = [[0.41, 0.42, 0.01], [-0.5, 0.36, 0.01], [0.02, -0.07, 0.02]] as const;
 /** how far the phone's off the picture's middle, of its height: to the right and down, for the shoulder at the left and the street past them (less on a small screen: the shoulder would fill it) */
 const OFF = { side: 0.15, up: 0.1 };
 /** where it's held up, from the eyes of someone 1.75 m tall, m */
@@ -368,22 +368,25 @@ export class Phone {
   private standAt(eye: THREE.Vector3, fwd: THREE.Vector3, right: THREE.Vector3, s: number, dt: number): void {
     const out = this.view.pos;
     if (this.eyes) { out.copy(eye).addScaledVector(fwd, 0.02 * s); return; }
-    let want = this.stands[this.stands.length - 1]!, room = 0;
-    for (const w of this.stands) {
-      const k = this.clear(eye, fwd, right, w, s);
-      if (k > room + 0.02) { want = w; room = k; }
-      if (k >= 1) break;
-    }
-    const k = this.placed && dt > 0 ? 1 - Math.exp(-dt * 5) : this.placed ? 0 : 1;
+    const last = this.stands[this.stands.length - 1]!;
+    let want = last, room = 1;
+    for (const w of this.stands) { const k = w === last ? 1 : this.clear(eye, fwd, right, w, s); if (k >= (w === this.at ? 0.7 : 0.82)) { want = w; room = k; break; } }
+    this.at = want;
+    // (round to the other shoulder it glides; to the eyes and back it's there at once, or it'd go through the head)
+    const near = want === last && this.stands.length > 1, k = !this.placed || near !== this.near ? 1 : dt > 0 ? 1 - Math.exp(-dt * 5) : 0;
+    this.near = near;
     this.stand.x += (want[0] * room - this.stand.x) * k; this.stand.y += (want[1] * room - this.stand.y) * k; this.stand.z += (want[2] - this.stand.z) * k;
     this.placed = true;
     out.copy(eye).addScaledVector(right, this.stand.x * s).addScaledVector(fwd, -this.stand.y * s).addScaledVector(UP, this.stand.z * s);
   }
+  private near = false;
+  /** the stand it's at (it isn't left for want of a few centimetres) */
+  private at: readonly [number, number, number] | null = null;
   /** 0 … 1: how much of the way out to a stand is clear */
   private clear(eye: THREE.Vector3, fwd: THREE.Vector3, right: THREE.Vector3, w: readonly [number, number, number], s: number): number {
     if (!this.probe) return 1;
     const to = A.set(0, 0, 0).addScaledVector(right, w[0] * s).addScaledVector(fwd, -w[1] * s).addScaledVector(UP, w[2] * s), far = to.length(), hit = this.probe(eye, to.divideScalar(far), far + 0.2);
-    return hit === null ? 1 : THREE.MathUtils.clamp((hit - 0.2) / far, 0.3, 1);
+    return hit === null ? 1 : THREE.MathUtils.clamp((hit - 0.2) / far, 0, 1);
   }
 
   /** The screen's light on the hand and the face, at night: one of the scene's two headlamp beams, while no car has it (a light of its own would have every shader made again). */
@@ -606,7 +609,7 @@ export class Phone {
     o.look.copy(this.held.p);
     if (!this.eyes) {
       const high = PHONE.h / share, to = A.subVectors(o.look, o.pos), right = B.crossVectors(to, UP).normalize(), up = C.crossVectors(right, to).normalize();
-      if (aspect > 1.2) o.look.addScaledVector(right, -OFF.side * high * (this.small ? 0.3 : 1) * Math.sign(this.stand.x || 1));
+      if (aspect > 1.2 && !this.near) o.look.addScaledVector(right, -OFF.side * high * (this.small ? 0.3 : 1) * Math.sign(this.stand.x || 1));
       o.look.addScaledVector(up, OFF.up * high * (this.small ? 0.5 : 1));
     }
     o.via = this.eyes ? undefined : v.via;
