@@ -345,10 +345,6 @@ export interface ScrollLook extends Look {
   sideways?: boolean;
   /** stop only at whole pages of its own width */
   pages?: boolean;
-  /** told where it is, in its own widths, when it comes to rest on a page */
-  onPage?: (i: number) => void;
-  /** a faint line at the top once there's something under it */
-  under?: boolean;
 }
 /** A window on something longer than it: thrown with a finger, the wheel, the right stick, or by the highlight moving. */
 export class Scroll extends Node {

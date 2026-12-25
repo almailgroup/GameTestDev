@@ -258,6 +258,11 @@ export class Phone {
     return this.out && this.t >= 1 && this.lit > 0.9;
   }
 
+  /** (used again each frame) */
+  private readonly tmp = {
+    fwd: new THREE.Vector3(), right: new THREE.Vector3(), eye: new THREE.Vector3(), at: new THREE.Vector3(), fingers: new THREE.Vector3(), palm: new THREE.Vector3(), pp: new THREE.Vector3(), handAt: new THREE.Vector3(),
+    pq: new THREE.Quaternion(), handQ: new THREE.Quaternion(), pocketHand: new THREE.Matrix4(), pocketPhone: new THREE.Matrix4(), hm: new THREE.Matrix4(),
+  };
   /** it has been out since it was last put away (so its screen wants resetting) */
   private wasOut = false;
   /** the clock on the wall at the last `pose`, s */
@@ -291,14 +296,15 @@ export class Phone {
     c.root.updateMatrixWorld(true);
     const s = c.params.height / 175;
     const h = c.root.rotation.y;
-    const fwd = new THREE.Vector3(Math.sin(h), 0, Math.cos(h));
+    const { fwd, right, eye, fingers, palm, pocketHand, pocketPhone, pp, pq, handAt, handQ, hm } = this.tmp;
+    fwd.set(Math.sin(h), 0, Math.cos(h));
     // (the character's right, on screen)
-    const right = new THREE.Vector3(-Math.cos(h), 0, Math.sin(h));
+    right.set(-Math.cos(h), 0, Math.sin(h));
     const head = c.bone("Head"), hand = c.bone("hand_r"), upper = c.bone("upperarm_r"), lower = c.bone("lowerarm_r"), thigh = c.bone("thigh_r");
     if (!head || !hand || !upper || !lower || !thigh) return;
 
     // held up: in front of the chest and a little to the right (one hand), a forearm from the eyes, facing them
-    const eye = head.getWorldPosition(new THREE.Vector3()).addScaledVector(UP, 0.07 * s).addScaledVector(fwd, 0.07 * s);
+    head.getWorldPosition(eye).addScaledVector(UP, 0.07 * s).addScaledVector(fwd, 0.07 * s);
     const p = this.held.p.copy(eye).addScaledVector(fwd, 0.27 * s).addScaledVector(UP, -0.3 * s).addScaledVector(right, 0.03 * s);
     this.view.eye.copy(eye);
     this.standAt(eye, fwd, right, s, dt);
@@ -311,20 +317,17 @@ export class Phone {
     this.held.q.setFromRotationMatrix(M.makeBasis(x, y, n));
 
     // the hand in the pocket: at the front of the right thigh, fingers down into it, palm to the leg
-    const pocketHand = new THREE.Matrix4();
     {
-      const at = thigh.getWorldPosition(new THREE.Vector3())
+      const at = thigh.getWorldPosition(this.tmp.at)
         .addScaledVector(UP, -0.08 * s).addScaledVector(fwd, 0.06 * s).addScaledVector(right, 0.055 * s);
-      const fingers = new THREE.Vector3().copy(UP).negate().addScaledVector(fwd, 0.3).addScaledVector(right, -0.15).normalize();
-      const palm = new THREE.Vector3().copy(right).negate().addScaledVector(fingers, -fingers.dot(right.clone().negate())).normalize();
-      pocketHand.compose(at, handTurn(fingers, palm, new THREE.Quaternion()), ONE);
+      fingers.copy(UP).negate().addScaledVector(fwd, 0.3).addScaledVector(right, -0.15).normalize();
+      palm.copy(right).negate().addScaledVector(fingers, fingers.dot(right)).normalize();
+      pocketHand.compose(at, handTurn(fingers, palm, handQ), ONE);
     }
     // the phone in that hand, as it's gripped
-    const pocketPhone = new THREE.Matrix4().multiplyMatrices(pocketHand, GRIP_INV);
-    const pp = new THREE.Vector3(), pq = new THREE.Quaternion();
-    pocketPhone.decompose(pp, pq, new THREE.Vector3());
+    pocketPhone.multiplyMatrices(pocketHand, GRIP_INV);
+    pocketPhone.decompose(pp, pq, A);
 
-    const handAt = new THREE.Vector3(), handQ = new THREE.Quaternion();
     if (this.t < REACH_T) {
       // reaching down to the pocket (the phone still in it)
       const u = ease(this.t / REACH_T);
@@ -347,8 +350,8 @@ export class Phone {
       // (it turns mostly in the second half, once it's clear of the pocket)
       g.quaternion.copy(pq).slerp(this.held.q, ease(Math.min(1, Math.max(0, (v - 0.15) / 0.75))));
       g.updateMatrixWorld(true);
-      const hm = new THREE.Matrix4().multiplyMatrices(g.matrixWorld, GRIP);
-      hm.decompose(handAt, handQ, new THREE.Vector3());
+      hm.multiplyMatrices(g.matrixWorld, GRIP);
+      hm.decompose(handAt, handQ, A);
       this.armTo(c, upper, lower, hand, handAt, handQ, 1);
       this.poseHead(c, 0.35 + 0.65 * v, p);
     }
@@ -595,9 +598,7 @@ export class Phone {
     const on = this.out && this.t >= REACH_T + 0.05;
     if (!on && !(this.eyes && this.look > 0)) return null;
     const v = this.view, o = this.aim, d = v.pos.distanceTo(this.held.p), aspect = this.camera?.aspect ?? 1.8;
-    // (a picture that's taller than it's wide has it by its width: all of the phone's always there)
-    const share = Math.min(this.eyes ? SHARE.eyes : this.small ? SHARE.small : SHARE.desk, (aspect * 0.8 * PHONE.h) / PHONE.w);
-    this.share = share;
+    const share = (this.share = this.shareAt(aspect));
     o.fov = THREE.MathUtils.radToDeg(2 * Math.atan((PHONE.h * 0.5) / share / d));
     o.pos.copy(v.pos);
     // held up, a hand moves a little with the breath
@@ -610,6 +611,8 @@ export class Phone {
   }
   private readonly aim: { pos: THREE.Vector3; look: THREE.Vector3; fov: number; via?: THREE.Vector3 } = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 30 };
   private share = SHARE.desk;
+  /** (a picture that's taller than it's wide has it by its width: all of the phone's always there) */
+  private shareAt(aspect: number): number { return Math.min(this.eyes ? SHARE.eyes : this.small ? SHARE.small : SHARE.desk, (aspect * 0.8 * PHONE.h) / PHONE.w); }
 
   /** How the camera stands this frame (after it's moved): what a finger's ray is reckoned by. */
   see(camera: THREE.PerspectiveCamera): void {
@@ -623,11 +626,7 @@ export class Phone {
   drawScreen(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
     if (!this.model.group.visible) return;
     const ui = this.ui, cam = ui.camera, night = ENV.night.value;
-    if (this.camera) {
-      // as many pixels as it's seen with, and a third more (it's seen at a slant, and never quite pixel on pixel)
-      const seen = this.canvas!.height * this.share * 1.35, high = THREE.MathUtils.clamp(Math.ceil(seen / 160) * 160, 640, 2720);
-      ui.size(renderer, high);
-    }
+    ui.size(renderer, this.high);
     if (cam.active) {
       this.placeLens();
       const was = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate;
@@ -642,13 +641,17 @@ export class Phone {
     // the screen as light as it is about: read by day, easy on the eyes at night
     ui.around = 1 - 0.55 * night;
     const e = this.lit * this.lit * (3 - 2 * this.lit), bright = (0.42 + 0.58 * (ui.settings.get("bright") ?? ui.around)) * e;
-    if (this.lit > 0) ui.step(this.due);
+    // (still dark, on its way up, it's already drawing what'll be on it: its lettering, a little each frame)
+    ui.step(this.due);
     this.due = 0;
     this.model.show(this.lit > 0 ? ui.target?.texture ?? null : null, bright);
     const air = (scene.fog as THREE.FogExp2 | null)?.color;
     if (air) LIGHT.uAir.value.copy(air);
     this.glow(bright * night * (ui.dark ? 0.012 : 0.028));
   }
+
+  /** its picture's height: as many pixels as it's seen with, and a third more (it's seen at a slant, and never quite pixel on pixel) */
+  private get high(): number { return THREE.MathUtils.clamp(Math.ceil(((this.canvas?.height ?? 1080) * this.share * 1.35) / 160) * 160, 640, 2720); }
 
   private placeLens(): void {
     const g = this.model.group, cam = this.ui.camera;
@@ -693,7 +696,8 @@ export class Phone {
     if (!r) return;
     this.canvas = r.domElement;
     this.canvas.addEventListener?.("webglcontextrestored", () => this.ui.lost());
-    this.ui.warm(r);
+    this.share = this.shareAt((camera as THREE.PerspectiveCamera).aspect || 1.8);
+    this.ui.warm(r, this.high);
     const g = this.model.group, was = g.visible;
     g.visible = true;
     g.position.copy(camera.position).add(new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion));

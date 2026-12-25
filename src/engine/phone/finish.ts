@@ -70,7 +70,7 @@ export function bodyMaterial(): THREE.MeshStandardMaterial {
           pCol *= 1.0 + 0.05 * streak * seen;
           if (part == ${PART.frame}) {
             // the aerials' seams: across the sides near the ends, and across the ends
-            float side = step(abs(vOut.y), abs(vOut.x)), sy = abs(abs(p.y) - ${f(PHONE.h / 2 - 0.0225)}), sx = abs(abs(p.x) - ${f(PHONE.w / 2 - 0.0195)});
+            float side = step(abs(vOut.y), abs(vOut.x)), sy = abs(abs(p.y) - ${f(PHONE.h / 2 - 0.0225)}), sx = abs(abs(p.x) - ${f(PHONE.w / 2 - 0.0132)});
             float seam = inkIn(mix(sx, sy, side) - 0.00042);
             pMetal = 1.0 - seam; pCol = mix(pCol, vec3(0.27, 0.275, 0.27), seam); pRough = mix(pRough, 0.5, seam);
             // the slots the buttons stand in

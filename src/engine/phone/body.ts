@@ -30,7 +30,7 @@ export const PART = { frame: 0, back: 1, island: 2, ring: 3, lens: 4, flash: 5, 
 
 export interface Detail { /** along a corner */ corner: number; /** over a rounded edge */ round: number; /** round a lens */ lens: number; /** buttons, the lenses' rings, the island's own rounding */ small: boolean }
 export const DETAIL = {
-  close: { corner: 16, round: 6, lens: 48, small: true },
+  close: { corner: 22, round: 6, lens: 48, small: true },
   phone: { corner: 9, round: 4, lens: 26, small: true },
   /** in a pocket, or across the street */
   far: { corner: 3, round: 1, lens: 8, small: false },

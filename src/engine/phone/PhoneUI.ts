@@ -226,8 +226,8 @@ export class PhoneUI implements Shell {
     this.stir();
   }
   /** Shaders, stencils' pages, the wallpaper: made as the game loads. */
-  warm(renderer: THREE.WebGLRenderer): void {
-    this.size(renderer, 960);
+  warm(renderer: THREE.WebGLRenderer, high = 960): void {
+    this.size(renderer, high);
     renderer.initRenderTarget(this.target!);
     this.painter!.compile();
     this.wall.want(this.settings.get("wallpaper"), moodAt(this.hour()));

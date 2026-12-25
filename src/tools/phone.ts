@@ -101,10 +101,9 @@ const tool = {
 };
 (window as unknown as { phone: typeof tool }).phone = tool;
 void loadFonts().then(async () => {
-  ui.size(renderer, Number(q.get("high") ?? (flat ? innerHeight * devicePixelRatio : 1280)));
   ui.attach(document.body);
   if (q.has("ar")) ui.settings.set("tongue", "ar");
-  ui.warm(renderer); ui.wake();
+  ui.warm(renderer, Number(q.get("high") ?? (flat ? innerHeight * devicePixelRatio : 1280))); ui.wake();
   await ui.fetchAll();
   if (!q.has("lock")) ui.unlock();
   if (q.get("app")) ui.open(q.get("app")!);

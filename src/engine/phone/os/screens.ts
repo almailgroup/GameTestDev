@@ -33,11 +33,12 @@ export interface Parts {
 
 /** an app's icon on the home screen, across, and the glass things stand on */
 export const ICON = 62;
-const GLASS = 0xffffff2e;
+const GLASS = 0x0c1b2f47;
 
 const DAYS = [both("Sunday", "الأحد"), both("Monday", "الاثنين"), both("Tuesday", "الثلاثاء"), both("Wednesday", "الأربعاء"), both("Thursday", "الخميس"), both("Friday", "الجمعة"), both("Saturday", "السبت")];
 const MONTHS = [both("January", "يناير"), both("February", "فبراير"), both("March", "مارس"), both("April", "أبريل"), both("May", "مايو"), both("June", "يونيو"), both("July", "يوليو"), both("August", "أغسطس"), both("September", "سبتمبر"), both("October", "أكتوبر"), both("November", "نوفمبر"), both("December", "ديسمبر")];
-export const today = (d = new Date()): Words => both(`${say2(DAYS[d.getDay()]!, 0)} ${d.getDate()} ${say2(MONTHS[d.getMonth()]!, 0)}`, `${say2(DAYS[d.getDay()]!, 1)} ${d.getDate()} ${say2(MONTHS[d.getMonth()]!, 1)}`);
+/** the date; `short`: "Fri 25 Dec" (in Arabic it's short as it is) */
+export const today = (short = false, d = new Date()): Words => both(`${say2(DAYS[d.getDay()]!, 0).slice(0, short ? 3 : 9)} ${d.getDate()} ${say2(MONTHS[d.getMonth()]!, 0).slice(0, short ? 3 : 9)}`, `${say2(DAYS[d.getDay()]!, 1)} ${d.getDate()} ${say2(MONTHS[d.getMonth()]!, 1)}`);
 const say2 = (w: Words, i: 0 | 1): string => (typeof w === "string" ? w : i ? w.ar : w.en);
 
 function appCell(p: Parts, a: AppCard, label = true, first = false): Node {
@@ -61,7 +62,7 @@ function folderCell(p: Parts, it: HomeItem): Node {
 function weather(p: Parts): Node {
   const { c, icon: i, words: w } = p.ui.weather();
   return row({ h: 74, r: 22, bg: GLASS, pad: [18, 0], gap: 12 },
-    icon(i, 0xffffffff, 36), col({ grow: 1 }, text(w, { weight: 650, ink: 0xffffffff, lines: 1 }), text(today(), { size: 16, ink: 0xffffffe0, lines: 1 })), text(`${c}°`, { size: "large", weight: 600, ink: 0xffffffff }));
+    icon(i, 0xffffffff, 36), col({ grow: 1 }, text(w, { weight: 650, ink: 0xffffffff, lines: 1 }), text(today(true), { size: 16, ink: 0xffffffe0, lines: 1 })), text(`${c}°`, { size: "large", weight: 600, ink: 0xffffffff }));
 }
 
 export function homeView(p: Parts): Node {
@@ -75,7 +76,7 @@ export function homeView(p: Parts): Node {
   return col({ h: H }, gap(TOP),
     scroll({ key: "pages", sideways: true, pages: true, grow: 1 }, ...pages),
     row({ spread: "center", gap: 14, h: 46 }, find, pages.length > 1 && p.ui.dots(pages.length)),
-    row({ pad: [16, 11], h: ICON + 22, r: 30, bg: 0xffffff33, spread: p.dock.length > 3 ? "between" : "center", gap: p.dock.length > 3 ? 0 : 22, at: { bottom: BOTTOM + 2, start: 8, end: 8 } }, ...p.dock.map(a => appCell(p, a, false, !p.items.length))),
+    row({ pad: [16, 11], h: ICON + 22, r: 30, bg: 0xffffff3d, spread: p.dock.length > 3 ? "between" : "center", gap: p.dock.length > 3 ? 0 : 22, at: { bottom: BOTTOM + 2, start: 8, end: 8 } }, ...p.dock.map(a => appCell(p, a, false, !p.items.length))),
     gap(ICON + 26 + BOTTOM));
 }
 

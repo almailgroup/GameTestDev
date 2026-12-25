@@ -102,8 +102,8 @@ function towersNear(g: G, m: Mood): void {
   shine(178, 34, 0.35); shine(112, 20, 0.25);
   if (m === "night") { glow(g, 178, 396, 70, "#6fb8e6", 0.3); glow(g, 112, 440, 46, "#6fb8e6", 0.24); }
   spire(g, 60, foot, 352, 5.500, m);
-  spire(g, 112, foot, 316, 8, m); globe(g, 112, 440, 17.500, m);
-  spire(g, 178, foot, 236, 10.500, m); globe(g, 178, 398, 28, m); globe(g, 178, 336, 13, m);
+  spire(g, 112, foot, 330, 8, m); globe(g, 112, 440, 17.500, m);
+  spire(g, 178, foot, 270, 10.500, m); globe(g, 178, 398, 28, m); globe(g, 178, 336, 13, m);
   // the point they stand on
   const c = { day: ["#5f7a52", "#2f4a38"], dusk: ["#3a2c44", "#161228"], night: ["#0c1626", "#03070f"] }[m], f = g.createLinearGradient(0, foot - 14, 0, foot + 26);
   f.addColorStop(0, c[0]!); f.addColorStop(1, c[1]!); g.fillStyle = f;
