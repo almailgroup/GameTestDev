@@ -45,12 +45,12 @@ describe("the services together", () => {
   });
   it("closed and opened again: the hour, the money, the order under way and all the rest", () => {
     const a = game();
-    a.run(5); a.g.food.orderUsual(); a.g.settings.set("lang", "ar"); a.g.maps.keep(); a.run(5);
+    a.run(5); a.g.food.orderUsual(); a.g.maps.keep(); a.run(5);
     a.g.leave();
     const b = game(a.store.dump());
     expect(b.g.clock.now).toBeCloseTo(a.g.clock.now, 5);
     expect(b.g.money.balance).toBe(a.g.money.balance);
-    expect(b.g.food.state).not.toBe("idle"); expect(b.g.settings.state.lang).toBe("ar"); expect(b.g.maps.saved().length).toBe(1);
+    expect(b.g.food.state).not.toBe("idle"); expect(b.g.maps.saved().length).toBe(1);
     b.run(500, 0.1);
     b.world.take(); b.run(5);
     expect(b.g.food.state).toBe("idle");

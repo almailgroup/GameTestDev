@@ -62,11 +62,23 @@ export class Radio {
   /** nearer to it, or further off */
   louder(volume: number): void { if (this.want) this.want.volume = volume; }
 
+  private stopped = false;
+  private hush = 0;
+  /** The game's paused (every sound of it is quiet then): it fades, and stands where it was till they're back. */
+  pause(on: boolean): void {
+    if (on === this.stopped) return;
+    this.stopped = on;
+    clearTimeout(this.hush);
+    this.tick();
+    if (on) this.hush = setTimeout(() => this.el?.pause(), 600) as unknown as number;
+    else if (this.want && this.el) void this.el.play().catch(() => {});
+  }
+
   /** A few times a second: the player's own volume, and quiet when the page or the sound's off. */
-  tick(paused = false): void {
+  tick(): void {
     const w = this.want, { on, volume } = this.loud();
     if (!w || !this.gain || !this.ctx) return;
-    const level = on && !paused && !document.hidden ? volume * w.volume * (w.through === "car" ? CAR : HAND).gain : 0;
+    const level = on && !this.stopped && !document.hidden ? volume * w.volume * (w.through === "car" ? CAR : HAND).gain : 0;
     if (Math.abs(level - this.level) > 1e-3) { this.level = level; this.gain.gain.setTargetAtTime(level, this.ctx.currentTime, 0.12); }
   }
 

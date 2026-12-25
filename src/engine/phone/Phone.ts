@@ -74,7 +74,7 @@ const GRIP = (() => {
 const GRIP_INV = GRIP.clone().invert();
 
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
-const UP = new THREE.Vector3(0, 1, 0);
+const UP = new THREE.Vector3(0, 1, 0), AIM = new THREE.Vector3();
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
 
 /** how much of the picture's height the phone takes (a small screen's needs more of it), over the shoulder and from your own eyes (a small screen's the same either way) */
@@ -659,6 +659,8 @@ export class Phone {
   /** its picture's height: as many pixels as it's seen with, and a third more (it's seen at a slant, and never quite pixel on pixel) */
   private get high(): number { return THREE.MathUtils.clamp(Math.ceil(((this.canvas?.height ?? 1080) * this.share * 1.35) / 160) * 160, 640, 2720); }
 
+  /** which way its camera looks over the ground, radians (0: +z) */
+  get facing(): number { this.lens.getWorldDirection(AIM); return Math.atan2(AIM.x, AIM.z); }
   private placeLens(): void {
     const g = this.model.group, cam = this.ui.camera;
     this.lens.position.copy(cam.selfie ? this.model.frontLens : this.model.rearLens).applyMatrix4(g.matrixWorld);

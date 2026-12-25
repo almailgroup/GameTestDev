@@ -1,4 +1,3 @@
-import type { Settings } from "./settings";
 import { obj, str } from "./save";
 import { Service, type Shared } from "./service";
 import { T, type Text } from "./text";
@@ -27,14 +26,14 @@ export const STATIONS: readonly Station[] = [
 ];
 /** a game minute's this many real seconds (a day's 48 real minutes) */
 const REAL = 2;
-/** a break between pieces, s; and how loud it is while somebody's talking */
+/** a break between pieces, s; and how loud it is while somebody's talking (of the phone's own volume, which is the game's) */
 const GAP = 2, UNDER = 0.22;
 
 export class Music extends Service {
   private readonly saved: { station: string; on: boolean };
   private told = "";
 
-  constructor(s: Shared, private readonly settings: Settings, /** is somebody talking to them? */ private readonly talking: () => boolean) {
+  constructor(s: Shared, /** is somebody talking to them? */ private readonly talking: () => boolean) {
     super(s);
     // (a new visit begins quiet, on the station last heard)
     this.saved = s.save.part({ name: "music", fresh: () => ({ station: STATIONS[0]!.id, on: false }), mend: raw => { const o = obj(raw); const id = str(o.station, ""); return { station: STATIONS.some(x => x.id === id) ? id : STATIONS[0]!.id, on: false }; } });
@@ -60,7 +59,7 @@ export class Music extends Service {
     const { world } = this.s;
     if (!this.saved.on) { if (this.told) { this.told = ""; world.music(null); } return; }
     const { track, at } = this.playing(), through = world.you().driving || world.aboard ? "car" as const : "hand" as const;
-    const volume = Math.round(this.settings.state.volume * (this.talking() ? UNDER : 1) * 100) / 100, say = `${track.file}|${through}|${volume}`;
+    const volume = this.talking() ? UNDER : 1, say = `${track.file}|${through}|${volume}`;
     if (say === this.told) return;
     this.told = say;
     world.music({ file: track.file, at, volume, through });

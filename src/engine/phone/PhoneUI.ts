@@ -21,6 +21,7 @@ import { Photo } from "./photos";
 import { Bank } from "./bank";
 import { Settings } from "./os/settings";
 import { H, W, type Shell } from "./os/shell";
+import { aboutHow, skyIcon, skyName } from "./os/sky";
 import { moodAt, smallWallpaper, Wallpaper, WALLPAPERS } from "./os/wallpaper";
 import { loadFonts } from "./os/fonts";
 
@@ -42,11 +43,6 @@ interface Finger {
   px: Pace; py: Pace;
   held: number;
 }
-/** the skies that aren't clear: how the phone says them, and how much cooler they are */
-const SKIES: Record<string, readonly [Words, IconName, number]> = {
-  partly: [both("Partly cloudy", "غائم جزئيًا"), "cloud", 1], cloudy: [both("Cloudy", "غائم"), "cloud", 2], overcast: [both("Cloudy", "غائم"), "cloud", 4], winter: [both("Rain", "مطر"), "rain", 5], storm: [both("Thunder", "رعد"), "rain", 5],
-  mist: [both("Fog", "ضباب"), "cloud", 4], haze: [both("Hazy", "ضباب خفيف"), "wind", 0], toz: [both("Dust", "غبار"), "wind", 0],
-};
 const SLOP = 7;
 /** a card's size in the row of running apps, and from one to the next */
 const CARD = 0.68, STEP = W * CARD + 16, CARD_Y = 92;
@@ -155,10 +151,12 @@ export class PhoneUI implements Shell {
     this.give("bank", this.bank);
     this.give("settings", this.settings);
     this.give("camera", {
-      state: this.camera, finder: this.finder, photos: this.photos,
+      state: this.camera, finder: this.finder, photos: this.photos, seen: () => this.landmark(),
       take: (then: () => void) => void this.onShutter?.().then(c => {
         if (!c) return;
-        this.photos.unshift(new Photo(c));
+        const p = new Photo(c);
+        this.photos.unshift(p);
+        this.onPhoto?.(p);
         if (this.photos.length > 24) this.photos.pop()!.dispose();
         then();
       }),
@@ -171,10 +169,17 @@ export class PhoneUI implements Shell {
 
   /** what the sky's doing, as the game calls it */
   sky: () => string = () => "clear";
-  /** the weather: that, and how warm it is about this hour of this month in Kuwait */
+  /** how warm it is, and what day: the game's own forecast and calendar, once it has them */
+  degrees: (() => number) | null = null;
+  day: () => Date = () => new Date();
+  /** the landmark the camera's lens is on, if the game knows one there */
+  landmark: () => Words | null = () => null;
+  /** a photo's just been taken */
+  onPhoto: ((p: Photo) => void) | null = null;
+  /** the weather, for the home and lock screens */
   weather(): { c: number; icon: IconName; words: Words } {
-    const h = this.hour(), night = h < 5.8 || h >= 17.8, c = [19, 22, 27, 33, 40, 45, 46, 46, 43, 37, 28, 21][new Date().getMonth()]!, now = SKIES[this.sky()];
-    return { c: Math.round(c - 5 * (1 - Math.cos(((h - 15) / 12) * Math.PI)) - (now?.[2] ?? 0)), icon: now?.[1] ?? (night ? "moon" : "sun"), words: now?.[0] ?? (night ? both("Clear night", "ليلة صافية") : both("Sunny", "مشمس")) };
+    const h = this.hour(), sky = this.sky();
+    return { c: this.degrees?.() ?? aboutHow(h, sky, this.day().getMonth()), icon: skyIcon(sky, h), words: skyName(sky, h) };
   }
   /** how light it is about the phone, 0 … 1: what the screen's brightness follows if it isn't set */
   around = 0.7;
@@ -316,6 +321,8 @@ export class PhoneUI implements Shell {
     r.seen = ++this.count;
     this.trim();
     this.counts.delete(id);
+    // (what it had told is seen now)
+    if (this.notes.some(n => n.app === id)) { for (let i = this.notes.length - 1; i >= 0; i--) if (this.notes[i]!.app === id) this.notes.splice(i, 1); this.lock.refresh(); this.shade.refresh(); }
     this.home.refresh();
     this.stir();
   }
@@ -459,10 +466,12 @@ export class PhoneUI implements Shell {
     if (this.notes.length > 20) this.notes.pop();
     if (this.front !== n.app) this.counts.set(n.app, (this.counts.get(n.app) ?? 0) + 1);
     this.home.refresh(); this.lock.refresh(); this.shade.refresh();
-    if (!this.isLocked && this.shaded.to === 0) { this.banner = n; this.bannerLeft = 4; this.bannerUp.to = 1; }
+    if (!this.isLocked && this.shaded.to === 0 && this.settings.get("banners")) { this.banner = n; this.bannerLeft = 4; this.bannerUp.to = 1; }
     this.buzz(30);
     this.stir();
   }
+  /** the count on an app's icon */
+  count_(app: string): number { return this.counts.get(app) ?? 0; }
   badge(app: string, n: number): void { if (n > 0) this.counts.set(app, n); else this.counts.delete(app); this.home.refresh(); }
   private answer(n: Note): void {
     const i = this.notes.indexOf(n);

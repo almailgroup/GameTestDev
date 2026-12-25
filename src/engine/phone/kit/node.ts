@@ -345,6 +345,8 @@ export interface ScrollLook extends Look {
   sideways?: boolean;
   /** stop only at whole pages of its own width */
   pages?: boolean;
+  /** it's read from its end (a chat): opens there, and stays there as it grows */
+  end?: boolean;
 }
 /** A window on something longer than it: thrown with a finger, the wheel, the right stick, or by the highlight moving. */
 export class Scroll extends Node {
@@ -390,7 +392,9 @@ export class Scroll extends Node {
     const s = this.kept?.scroll;
     if (!s || !this.h) return;
     s.page = this.look.pages ? this.w : 0;
+    const was = s.max, new_ = s.size === 1, low = s.goal >= was - 2;
     s.ends(0, (this.sideways ? this.long - this.w : this.long - this.h), this.sideways ? this.w : this.h);
+    if (this.look.end && s.max !== was && !s.held) { if (new_) s.jump(s.max); else if (low) s.glide(s.max); }
   }
   protected override inside(b: Brush, host: Host): void {
     const s = this.kept?.scroll, dx = this.shiftX(), dy = this.shiftY();

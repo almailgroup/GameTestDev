@@ -61,7 +61,7 @@ function folderCell(p: Parts, it: HomeItem): Node {
 function weather(p: Parts): Node {
   const { c, icon: i, words: w } = p.ui.weather();
   return row({ h: 74, r: 22, bg: GLASS, pad: [18, 0], gap: 12 },
-    icon(i, 0xffffffff, 36), col({ grow: 1 }, text(w, { weight: 650, ink: 0xffffffff, lines: 1 }), text(today(true), { size: 16, ink: 0xffffffe0, lines: 1 })), text(`${c}°`, { size: "large", weight: 600, ink: 0xffffffff }));
+    icon(i, 0xffffffff, 36), col({ grow: 1 }, text(w, { weight: 650, ink: 0xffffffff, lines: 1 }), text(today(true, p.ui.day()), { size: 16, ink: 0xffffffe0, lines: 1 })), text(`${c}°`, { size: "large", weight: 600, ink: 0xffffffff }));
 }
 
 export function homeView(p: Parts): Node {
@@ -108,7 +108,7 @@ export function lockView(p: Parts): Node {
   const { c, icon: i } = p.ui.weather(), n = p.notes.slice(0, 2);
   return col({ h: H, align: "center" }, gap(58),
     icon("lock", 0xffffffff, 22), gap(12),
-    text(today(), { size: 20, weight: 600, ink: 0xffffffff }),
+    text(today(false, p.ui.day()), { size: 20, weight: 600, ink: 0xffffffff }),
     text(clock(p.ui.hour(), false), { size: 88, weight: 650, ink: 0xffffffff }),
     row({ gap: 7 }, icon(i, 0xffffffff, 24), text(`${c}°`, { size: 20, weight: 600, ink: 0xffffffff })),
     gap(18), n.length > 0 && col({ w: W - 24, gap: 9 }, ...n.map((q, k) => noteCard(p, q, k, true))),

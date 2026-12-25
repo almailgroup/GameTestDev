@@ -342,6 +342,7 @@ export class LiveWorld implements ServicesWorld {
     if (near && !you.driving && (o.input.tapped("KeyE") || o.input.padTapped("Y"))) { this.near = null; near.act(); }
     this.showPrompt();
     // (in turn: none of them's wanted oftener than this, and nothing's done when there's nothing going on)
+    this.radio.pause(dt <= 0); this.band.pause(dt <= 0);
     this.slow += dt; this.seenAt += real;
     if (this.slow < 0.05) return;
     const every = this.slow * 4;
@@ -353,7 +354,7 @@ export class LiveWorld implements ServicesWorld {
         for (let i = this.hands.length - 1; i >= 0; i--) { this.hands[i]!.tick(every); if (this.hands[i]!.over) this.hands.splice(i, 1); }
         for (const p of this.people.values()) if (!p.e?.here && Math.hypot(p.at.x - you.x, p.at.z - you.z) < 120) p.e = this.extras.come(p.at, p.at.yaw, { as: "homes" });
         break;
-      case 2: this.gathering.tick(every); this.radio.tick(dt <= 0); this.band.tick(dt <= 0); break;
+      case 2: this.gathering.tick(every); this.radio.tick(); this.band.tick(); break;
       default:
         if (you.driving) o.drive.services.dig(every);
         for (let i = this.spent.length - 1; i >= 0; i--) this.away(this.spent[i]!, every, i);

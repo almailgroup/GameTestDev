@@ -24,7 +24,7 @@ import { Places } from "./places";
 import { Roads } from "./roads";
 import { num, obj, ServiceSave } from "./save";
 import type { Service, Shared } from "./service";
-import { Settings } from "./settings";
+import { type PhoneSet, Settings } from "./settings";
 import { Stuff } from "./stuff";
 import { Taxi } from "./taxi";
 import { Weather } from "./weather";
@@ -47,6 +47,8 @@ export interface ServicesOptions {
   /** the streets as a net, fetched when a way is first wanted */
   streets: () => Promise<DriveGraph | null>;
   random?: () => number;
+  /** how the phone's set */
+  phone?: PhoneSet;
 }
 export type Services = ReturnType<typeof createServices>;
 
@@ -62,13 +64,13 @@ export function createServices(o: ServicesOptions) {
   const notices = new Notices(save, () => clock.now), money = new Money(o.bank, save, notices);
   const s: Shared = { world: o.world, clock, save, notices, money, roads: new Roads(o.streets), places: new Places(o.names, o.sites), random: o.random ?? Math.random };
 
-  const energy = new Energy(s), stuff = new Stuff(s), settings = new Settings(s), camera = new Camera(s), gatherings = new Gatherings(s);
+  const energy = new Energy(s), stuff = new Stuff(s), settings = new Settings(o.phone), camera = new Camera(s), gatherings = new Gatherings(s);
   const maps = new Maps(s), weather = new Weather(s), taxi = new Taxi(s), winch = new Winch(s), cars = new Cars(s), fines = new Fines(s, cars), gov = new Gov(s, cars, fines);
   const food = new Delivery(s, "food", energy, stuff), coffee = new Delivery(s, "coffee", energy, stuff), grocery = new Delivery(s, "grocery", energy, stuff);
   const messages = new Messages(s, gatherings, energy, stuff);
   const calls = new Calls(s, { taxi, winch, energy, write: id => messages.begin(id), goHome: () => { const p = maps.saved()[0]?.place ?? s.places.get("towers"); return p && { x: p.x, z: p.z, name: p.name }; } });
   const photos = new Photos(s, camera, gatherings), events = new Events(s, gatherings), jobs = new Jobs(s, stuff), camp = new Camp(s, stuff, energy);
-  const music = new Music(s, settings, () => calls.state === "talking");
+  const music = new Music(s, () => calls.state === "talking");
   money.onSent = (id, fils) => messages.thank(id, fils);
   notices.on(n => { if (n.loud && settings.state.sounds) o.world.sound(n.app === "messages" ? "message" : n.app === "jobs" ? "paid" : "notice"); });
 

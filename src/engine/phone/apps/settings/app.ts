@@ -19,6 +19,8 @@ export default app((app: App) => {
           picture(phone.small(i), { h: 168, r: 16, edge: s.get("wallpaper") === i ? theme.accent : "line" }), text(w, { size: 16, weight: s.get("wallpaper") === i ? 700 : 500, side: "center", lines: 1 })))),
         head(both("Brightness", "السطوع")), slider(s.get("bright") ?? phone.around(), v => { s.set("bright", v); p.refresh(); }, { icon: "sun", name: both("Brightness", "السطوع"), bg: undefined }),
         group(toggle(both("By itself", "تلقائي"), auto, on => set(() => s.set("bright", on ? null : phone.around()))())),
+        head(both("Notifications", "الإشعارات")),
+        group(toggle(both("Show them", "أظهرها"), s.get("banners"), on => set(() => s.set("banners", on))()), toggle(both("Their sound", "صوتها"), s.get("sounds"), on => set(() => s.set("sounds", on))())),
         head(both("Sound", "الصوت")), slider(s.volume, v => { s.volume = v; p.refresh(); }, { icon: "volume", name: both("Volume", "مستوى الصوت") }),
         group(toggle(both("Sound", "الصوت"), s.sound, on => set(() => { s.sound = on; })()), toggle(both("Vibrate", "الاهتزاز"), s.buzz, on => set(() => { s.buzz = on; })())));
     },

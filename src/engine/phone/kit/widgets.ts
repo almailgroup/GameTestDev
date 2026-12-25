@@ -206,7 +206,7 @@ export const search = (get: () => string, set: (s: string) => void, look: Look =
 
 // ---- a conversation ---------------------------------------------------------------------------------------------------
 export interface Say { mine?: boolean; text?: Words; when?: string; who?: Words; /** a place sent: its name; pressed, `on` */ place?: Words; on?: () => void }
-/** What's been said, as bubbles, the newest at the bottom; a place that's sent is a card to press. */
+/** What's been said, as bubbles (`who`: over it, in a group), the newest at the bottom; a place that's sent is a card to press. */
 export function talk(list: readonly Say[]): Node {
   return col({ gap: 8, align: "start" }, ...list.map((s, i) => {
     const bg: Tint = s.mine ? "accent" : "card", ink: Ink = s.mine ? theme.on : theme.ink, next = list[i + 1], last = !next || next.mine !== s.mine;
@@ -218,7 +218,7 @@ export function talk(list: readonly Say[]): Node {
           b.mark(iconMark("pin", 40), w / 2 - 20, 6, theme.bad);
         }), row({ pad: [12, 9], gap: 6 }, text(s.place, { grow: 1, size: "note", weight: 650, lines: 2 }), icon("next", "faint", 18)))
       : col({ bg, r: 19, pad: [14, 9] }, text(s.text ?? "", { ink, size: "body" }));
-    return row({ w: 268, spread: s.mine ? "end" : "start", pad: [0, 0, last ? 6 : 0, 0] }, new Shrink(body, 214));
+    return row({ w: 268, spread: s.mine ? "end" : "start", pad: [0, 0, last ? 6 : 0, 0] }, new Shrink(s.who !== undefined ? col({ gap: 3, align: "start" }, text(s.who, { size: 16, weight: 650, ink: "soft", pad: [8, 0] }), body) : body, 214));
   }));
 }
 /** as wide as it needs, `most` at most */
