@@ -9,11 +9,13 @@ import cloth
 import cuts
 import ease
 import faces
+import gulf
 import hair
 import hats
 import figure
 import headcloth
 import sandals
+import shoes
 import specs
 import parts
 from scipy.spatial import cKDTree
@@ -21,6 +23,7 @@ from scipy.spatial import cKDTree
 import rig
 import robes
 import tailor
+import work
 from parts import FLAG_SKIRT, GEAR, HAIR, HEAD, LOW, OVER, Part, RAW, SHOE, TOP, TRIM
 
 step = robes.smoothstep
@@ -32,8 +35,10 @@ MADE_FROM = {
         "skin_m", "skin_f", "eyes_m", "eyes_f", "jeans_m", "jeans_f", "tshirt_m", "tshirt_f", "shirt_m", "blouse_f", "coverall_m", "shoes_m", "shirt_m_short", "tshirt_m_fit")},
     "polo_m": "Namuhekam", "sweater_m": "Margaret Toigo", "suit_m": "Margaret Toigo", "flats_f": "Margaret Toigo",
     **{n: "the MakeHuman team" for n in ("sweatshirt_m", "collar_m", "track_m", "jacket_m")},
-    **{n: "Elvaerwyn" for n in ("trousers_m", "shirt_m_tucked", "shirt_m_open", "tie_m")},
-    "jeans_m_loose": "punkduck", "polo_m_tucked": "Namuhekam", "joggers_m": "Margaret Toigo", "cardigan_f": "Mindfront",
+    **{n: "Elvaerwyn" for n in ("trousers_m", "joggers_m", "shirt_m_tucked", "shirt_m_open", "tie_m")},
+    "oxford_m": "Mindfront", "loafers_m": "Mindfront", "monk_m": "Mindfront", "loafers_f": "Mindfront", "flats_f_strap": "Margaret Toigo", "sneakers_m_slip": "punkduck",
+    "coverall_m_tape": "the MakeHuman team", "rider_m": "the MakeHuman team", "chef_m": "the MakeHuman team", "scrubs_m": "the MakeHuman team", "station_m": "Namuhekam", "guard_m": "Elvaerwyn", "scrubs_f": "janexx",
+    "jeans_m_loose": "punkduck", "polo_m_tucked": "Namuhekam", "cardigan_f": "Mindfront",
     "chinos_m": "Mindfront", "tunic_f": "janexx", "sneakers_m": "punkduck", "sneakers_f": "punkduck",
     "hijab_a": "lam_m_zack", "hijab_b": "witmerad",
 }
@@ -524,14 +529,14 @@ def recipes(w):
         opening for the eyes, its corners round, closed at the temples. It is tied on before the scarf is wrapped:
         band and corners go in under the scarf's edge, and from the cheeks down the veil hangs free over it. Made
         once for each distance (thinned, the opening's edge broke into blocks)."""
-        t = [parts.tree(*w.surface(n)) for n in ("body_f", "hijab_b", "abaya")]
+        t = [parts.tree(*w.surface(n)) for n in ("body_f", "hijab_c", "abaya")]
         half = np.array([8, 16, 24, 31, 37, 42, 46, 50, 54, 58, 62, 66.0])
         an = np.radians(np.concatenate([-half[::-1], [0], half]))
         cols, rows = len(an), 14
         mid = np.array([0, 0, 0.03])
         R, B_ = np.zeros((rows, cols)), np.zeros((rows, cols))
         # (beside the eyes it goes up to the band: only a slit is left)
-        top = 1.650 + 0.056 * step(np.radians(36), np.radians(50), np.abs(an))   # (closed a finger past the eye's corner: the temple beyond is cut in steps by the scarf)
+        top = 1.650 + 0.007 * np.exp(-(an / 0.30) ** 2) + 0.056 * step(np.radians(33), np.radians(46), np.abs(an))   # (closed a finger past the eye's corner: the temple beyond is cut in steps by the scarf)
         Ys = top[None] + (1.36 - top[None]) * (np.linspace(0, 1, rows) ** 1.25)[:, None]
         for r in range(rows):
             for c, a in enumerate(an):
@@ -579,10 +584,13 @@ def recipes(w):
         return hats.build(w, "niqab", f, HEAD, (128, 128), [level(every(rows, 1), every(cols, 1), every(high, 1), every(wide, 1)), level([0, 1, 3, 5, 7, 10, 13], every(cols, 2), [0, 3], every(wide, 3)),
                                                             level([0, 3, 8, 13], every(cols, 4), [0, 3], [0, 9, 18, 27])], ao=(0.6, 0.4), weigh=lying(f, "abaya", 1.60, 1.47))
 
-    add("niqab", niqab)
     specs.recipes(w, add)   # glasses and sunglasses, made to each face
     carry.recipes(w, add)   # what is worn on the wrist and carried
     cuts.recipes(w, add)    # everyday clothes in real cuts, and what goes with them
+    gulf.recipes(w, add)    # Kuwaiti dress past the closed abaya; the bisht
+    add("niqab", niqab)     # (after the pinned scarf it goes in under)
+    shoes.recipes(w, add)
+    work.recipes(w, add)    # work clothes; a kurta, a lungi
     for n_, make in hair.recipes(w).items():
         add(n_, make)
     return out

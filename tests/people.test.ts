@@ -58,7 +58,7 @@ describe("who people are", () => {
 
   it("a street has Kuwaiti dress and everyone else's; the works, workers; joggers are dressed for it", () => {
     const share = (place: Place, test: (d: string) => boolean) => { let k = 0; for (let s = 0; s < 2000; s++) if (test(wearFor(s, { place }).dress)) k++; return k / 2000; };
-    const gulf = (d: string) => /dishdasha|abaya|niqab/.test(d);
+    const gulf = (d: string) => /dishdasha|bisht|abaya|niqab/.test(d);
     expect(share("street", gulf)).toBeGreaterThan(0.25);
     expect(share("street", gulf)).toBeLessThan(0.45);
     expect(share("souq", gulf)).toBeGreaterThan(share("street", gulf) + 0.15);
@@ -273,7 +273,7 @@ describe("the people kit", () => {
     for (const b of by) expect(text.toLowerCase(), b).toContain(b.toLowerCase());
     // the README names whoever has to be named, and each of their pieces has a link of its own
     const readme = readFileSync("README.md", "utf8"), rows = text.split("## CC BY")[1]!.split("\n").filter(l => /\| CC BY/.test(l));
-    expect(rows).toHaveLength(10);
+    expect(rows).toHaveLength(13);
     for (const l of rows) {
       const [, , who, , where] = l.split("|").map(c => c.trim());
       expect(readme, who).toContain(who);
@@ -281,7 +281,7 @@ describe("the people kit", () => {
     }
     // the pieces nobody is named for are the ones made here
     const own = kit.header.parts.filter(p => !p.by).map(p => p.name);
-    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|underscarf|gahfiya|vest|hardhat|ghutra|agal|sandals|hair_|beard_|helmet|cap_|glasses|shades|watch|ring_|lanyard|crossbag|backpack|toolbelt|phone|handbag|shoulderbag|misbaha|pen_|hood_|belt_|blouse_f_long|skirt_/);
+    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|underscarf|gahfiya|vest|hardhat|ghutra|agal|sandals|hair_|beard_|helmet|cap_|glasses|shades|watch|ring_|lanyard|crossbag|backpack|toolbelt|phone|handbag|shoulderbag|misbaha|pen_|hood_|belt_|blouse_f_long|skirt_|bisht|shayla|hijab_c|kurta_/);
     // and nothing but CC0 and CC BY ships, each under its own heading
     const [free, named] = text.split("## CC BY");
     for (const p of kit.header.parts) if (p.by) {

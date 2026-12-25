@@ -412,9 +412,9 @@ def ghutra(w, name="ghutra"):
     if how["peak"] > 0.01:
         # the pressed peak: the fold's edge drawn down and out to a point over the middle of the forehead. Only the
         # edge is moved: the cord lies on the cloth as it does on the others
-        k = np.clip(1 - np.abs(st[:, 0]) / 0.045, 0, 1) ** 1.4 * step(0.030, 0.012, st[:, 1])
-        x[:, 2] += 0.70 * how["peak"] * k
-        x[:, 1] -= 0.70 * how["peak"] * k
+        k = np.clip(1 - np.abs(st[:, 0]) / 0.050, 0, 1) ** 1.25 * step(0.034, 0.010, st[:, 1])
+        x[:, 2] += 1.25 * how["peak"] * k
+        x[:, 1] -= 0.55 * how["peak"] * k
     # what it goes with: the head down to the jaw, and then what it lies on; hanging free of that, the chest
     far, at = cKDTree(lies).query(x, k=24)
     near = 1 / (far + 0.02) ** 2

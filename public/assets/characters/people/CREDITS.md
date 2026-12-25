@@ -13,9 +13,8 @@ packed together. Links to makehumancommunity.org/node pages are the packs' own r
 | The hands' and feet's creases, tendons and nails, from "Aksel skin" | Mindfront | pack "Skins 02", https://static.makehumancommunity.org/assets/assetpacks/skins02.html |
 | Polo shirt | Namuhekam | pack "Shirts 01", https://static.makehumancommunity.org/assets/assetpacks/shirts01.html |
 | Knitted sweater | Margaret Toigo | pack "Shirts 01" |
-| Tracksuit trousers, from "wool pants" | Margaret Toigo | pack "Pants 01", https://static.makehumancommunity.org/assets/assetpacks/pants01.html |
 | Suit | Margaret Toigo | pack "Suits 01", https://static.makehumancommunity.org/assets/assetpacks/suits01.html |
-| Women's flats | Margaret Toigo | pack "Shoes 01", https://static.makehumancommunity.org/assets/assetpacks/shoes01.html |
+| Women's flats, and a pair with a strap | Margaret Toigo | pack "Shoes 01", https://static.makehumancommunity.org/assets/assetpacks/shoes01.html |
 
 ## CC BY: credit required
 
@@ -24,10 +23,13 @@ packed together. Links to makehumancommunity.org/node pages are the packs' own r
 | Hijab with a long end, from "Hijab" | lam_m_zack | CC BY 4.0 | https://sketchfab.com/3d-models/hijab-ee50e01adc864ccc880caed9b5eb3bcb |
 | Wrapped hijab, from "hijab 2.2" | JMUHIST (witmerad) | CC BY 4.0 | https://sketchfab.com/3d-models/hijab-22-73d96cfb751d4ad9a8decae6082c1a07 |
 | Trousers, "M Trousers 02" | Mindfront | CC BY 4.0 | http://www.makehumancommunity.org/node/1497 ; pack "Pants 02", https://static.makehumancommunity.org/assets/assetpacks/pants02.html |
-| Pressed trousers, from "Elvs Male Trouser" | Elvaerwyn | CC BY | http://www.makehumancommunity.org/node/1796 ; pack "Pants 02", https://static.makehumancommunity.org/assets/assetpacks/pants02.html |
+| Pressed trousers, from "Elvs Male Trouser"; cut like them, a tracksuit's | Elvaerwyn | CC BY | http://www.makehumancommunity.org/node/1796 ; pack "Pants 02", https://static.makehumancommunity.org/assets/assetpacks/pants02.html |
 | Loose jeans, from "Male Classic Jeans" (without the pockets' stitched curve) | punkduck | CC BY 4.0 | http://www.makehumancommunity.org/node/1655 ; pack "Pants 02", https://static.makehumancommunity.org/assets/assetpacks/pants02.html |
 | Shirt worn tucked, and a tie, from "Elvs Male Shirt Tie Tucked" | Elvaerwyn | CC BY | http://www.makehumancommunity.org/node/1799 ; pack "Shirts 02", https://static.makehumancommunity.org/assets/assetpacks/shirts02.html |
 | Shirt worn open, from "Elvs Male Shirt Untucked" | Elvaerwyn | CC BY | http://www.makehumancommunity.org/node/1800 ; pack "Shirts 02", https://static.makehumancommunity.org/assets/assetpacks/shirts02.html |
+| Laced dress shoe, from "Shoes Oxford Male"; cut like it, a loafer and a buckled shoe | Mindfront | CC BY | http://www.makehumancommunity.org/node/620 ; pack "Shoes 02", https://static.makehumancommunity.org/assets/assetpacks/shoes02.html |
+| Woman's loafer, from "Shoes Oxford Female" | Mindfront | CC BY | http://www.makehumancommunity.org/node/619 ; pack "Shoes 02", https://static.makehumancommunity.org/assets/assetpacks/shoes02.html |
+| Slip-on trainers, from "Comfortable Sneakers" | punkduck | CC BY | http://www.makehumancommunity.org/node/438 ; pack "Shoes 02", https://static.makehumancommunity.org/assets/assetpacks/shoes02.html |
 | Long cardigan, from "Cardigan Long Open Front" | Mindfront | CC BY 4.0 | http://www.makehumancommunity.org/node/1528 ; pack "Shirts 02", https://static.makehumancommunity.org/assets/assetpacks/shirts02.html |
 | Long tunic, from "Old female sweater" | janexx | CC BY | http://www.makehumancommunity.org/node/2767 ; pack "Shirts 02", https://static.makehumancommunity.org/assets/assetpacks/shirts02.html |
 | Running shoes | punkduck | CC BY 3.0 | http://www.makehumancommunity.org/node/570 ; pack "Shoes 02", https://static.makehumancommunity.org/assets/assetpacks/shoes02.html |
