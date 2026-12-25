@@ -764,12 +764,16 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   const dust = d.dust ? Math.round((d.dust[0] + x() * (d.dust[1] - d.dust[0])) * 100) / 100 : 0;
   // (cloth that hangs over the ears holds them to the head: one that stood out came through it)
   if (parts.some(n => /^(ghutra|hijab|niqab)/.test(n))) face.ways[EARS] = Math.min(face.ways[EARS]!, fix?.face?.ears === undefined ? -0.7 : 0);
+  // (shaved a few days ago, white stubble is a frost on the skin; painted on as thick as black it was a white mask)
+  const frost = kind === "stubble" || kind === "none" ? 1 - 0.75 * tone.beardGrey : 1;
+  // (no two pairs of shoes have been worn and polished the same: each its own shade of the colour it was sold in)
+  if (slots.shoe && !fix) { const r = sub(seed, 0x3c6ef372), k = 0.72 + 0.62 * r(), warm = (r() - 0.5) * 0.14, by = [k * (1 + warm), k, k * (1 - warm)]; slots.shoe = { ...slots.shoe, colour: "#" + by.map((q, i) => Math.round(Math.min(238, Math.max(14, parseInt(slots.shoe!.colour.slice(1 + i * 2, 3 + i * 2), 16) * q))).toString(16).padStart(2, "0")).join("") }; }
   const wear: Wear = {
     dress: name, group,
     figure: { parts: partsOf(parts), face: tile, ways: face.ways, hair: cap, beard: bd.thick, tache: bd.lip },
     paint: {
       // (an old woman's brows have thinned)
-      slots, hair: tone.hair, brows: Math.round((man ? 0.72 + x() * 0.28 : (0.6 + x() * 0.3) * (1 - 0.4 * clamp((years - 55) / 15))) * 100) / 100, otherBrows: x() < 0.4, scalp: wrapped ? 0 : scalp, beard: man ? bd.beard : 0, tache: man ? bd.tache : 0,
+      slots, hair: tone.hair, brows: Math.round((man ? 0.72 + x() * 0.28 : (0.6 + x() * 0.3) * (1 - 0.4 * clamp((years - 55) / 15))) * 100) / 100, otherBrows: x() < 0.4, scalp: wrapped ? 0 : scalp, beard: man ? bd.beard * frost : 0, tache: man ? bd.tache * frost : 0,
       // (under a hijab laid over an underscarf, a band the colour of it; the wrapped one lies on the skin and leaves her
       // temples bare: no hair is painted there, or it shows inside the scarf's opening as shards of its colour)
       ...(d.hair === "covered" && !man && slots.head && !wrapped ? { scalpColour: slots.head.colour } : {}),

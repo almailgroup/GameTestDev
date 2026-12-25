@@ -552,6 +552,16 @@ def covers(w, made, say):
     return bits
 
 
+def plain_between(m):
+    """A garment's shade, with plain cloth between the pieces of its pattern: triangles of a thinned one, and of another cut
+    that shares the picture, run over the gaps, and what a dark edge had been spread out to there was a dark patch on a sleeve."""
+    _, on = bake.raster(m.part.uv, m.part.tris, m.colour.shape[1::-1], np.ones((len(m.part.uv), 1)))
+    if on.all() or not on.any():
+        return m.colour
+    k = np.clip((ndimage.distance_transform_edt(~on) - 1) / 3, 0, 1)[..., None]
+    return np.maximum(m.colour, m.colour * (1 - k) + np.median(m.colour[on], 0) * k)
+
+
 def write(w, made, folder, say):
     os.makedirs(folder, exist_ok=True)
     tailor.finish(w.figs["m"], made["dishdasha"].part, made["ghutra"].part, made["skin_m"].part, say)
@@ -559,8 +569,10 @@ def write(w, made, folder, say):
         if not same(m) and not n.startswith(("skin_", "eyes_", "dishdasha", "ghutra", "hijab", "shayla", "underscarf", "niqab", "bisht", "abaya_ras", "gahfiya", "agal")):
             fig = w.figs[m.part.sex]
             cloth.armpits(fig, m.part)
-            if n.startswith(("shirt_m", "coverall", "station", "guard")):
+            if n.startswith(("shirt_m", "coverall", "station", "guard", "polo_m_tucked")):
                 cloth.layers(fig, m.part)
+            if n.startswith("coverall"):
+                cloth.plain_front(fig, m.part)
     bits = covers(w, made, say)
     # the pictures
     A = bake.Atlas(*ATLAS)
@@ -574,7 +586,7 @@ def write(w, made, folder, say):
             continue
         done.add(m.tile)
         assert np.ptp(m.colour, axis=2).max() < 0.01, f"{name}'s picture has a colour of its own"
-        A.put(m.tile, m.colour, m.normal, m.mask)
+        A.put(m.tile, m.colour if (m.extra or {}).get("cards") else plain_between(m), m.normal, m.mask)
     # the skin's
     S = bake.Atlas(*SKIN)
     # (each with how red the blood makes it, kept in the picture's alpha)

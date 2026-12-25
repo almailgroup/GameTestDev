@@ -418,8 +418,8 @@ def recipes(w):
         return np.stack([x * 0.98, y * 1.0 + 1.532, z * 1.0 - 0.002], 1)
 
     # (laid as a grid, it ended in steps round the face: ease.even_edge draws that edge into one line, off the cheeks)
-    add("hijab_b", lambda: ease.fine_edge(w, ease.even_edge(w, w.resurfaced("hijab_b", "f", HIJAB2, on_hijab2, HEAD, (448, 448), (3600, 1200, 340), lying(f, "abaya", 1.60, 1.47), (1.632, 0.04), (1.22, 0.02),
-                                                                             avoid=("abaya", "body_f"), gap=0.006), round_the_face, inward=4, open_=(faces.landmarks(f)["eye"] - 0.010, 0.008)), round_the_face))
+    add("hijab_b", lambda: ease.fine_edge(w, ease.even_edge(w, ease.close_edge(w, w.resurfaced("hijab_b", "f", HIJAB2, on_hijab2, HEAD, (448, 448), (3600, 1200, 340), lying(f, "abaya", 1.60, 1.47), (1.632, 0.04), (1.22, 0.02),
+                                                                             avoid=("abaya", "body_f"), gap=0.006), round_the_face), round_the_face, inward=4, open_=(faces.landmarks(f)["eye"] - 0.010, 0.008)), round_the_face))
     def dome(fig, name, slot, size, y0, tilt, radius, rows=14, cols=40, lods=(1000, 420, 140), brim=None, **k):
         """a cap: rings from its edge up over the crown. radius(angle, height 0..1) -> how far off the head, m"""
         t = parts.tree(*w.surface("body_" + fig.sex))

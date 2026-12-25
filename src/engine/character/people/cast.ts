@@ -93,7 +93,7 @@ export const CAST: readonly Member[] = [
     at: [at(GRAND_MOSQUE, 4, 6.5), at(GRAND_MOSQUE, 11.5, 13), at(GRAND_MOSQUE, 15, 20.5)], about: "Soft-spoken, early for every prayer, with time for anyone who stops him.",
     height: 174, build: { heavy: 0.3, belly: 0.3 }, face: { nose: 0.9, brow: 0.5, bags: 0.6, long: 0.5 }, skin: [0.4, 0.7], eyes: "brown", beard: "full", grey: 0.45,
     // (a ghutra laid on without the cord)
-    way: "top #e9e8e5 ; head #ebeae7 ; shoe #3a2416 sandals_m", winterWay: "top #8a8d90 ; head #ebeae7 ; shoe #3a2416 sandals_m", not: ["agal", "ghutra"], wears: ["ghutra", "misbaha"], glasses: "glasses",
+    way: "top #e9e8e5 ; head #ebeae7 ; shoe #3a2416 sandals_m", winterWay: "top #8a8d90 ; head #ebeae7 ; shoe #3a2416 sandals_m", not: ["agal", "ghutra"], wears: ["gahfiya_rim", "ghutra", "misbaha"], glasses: "glasses",
   },
   {
     id: "street-cleaner", name: "Monir", trade: "the street cleaner", group: "southAsian", sex: "male", years: 31, dress: "cleaner", is: "steady",
@@ -411,7 +411,7 @@ export const CAST: readonly Member[] = [
     id: "elder", name: "Abu Nasser", trade: "an elder, off to the diwaniya", group: "gulf", sex: "male", years: 71, dress: "dishdashaShemagh", is: "proud", place: "homes",
     at: [at(KAIFAN, 16.5, 23)], about: "Walks to the diwaniya at the same minute every evening; the neighbourhood sets its clocks by him.",
     height: 173, build: { belly: 0.6, aged: 0.8, frame: 0.2 }, face: { nose: 1.2, brow: 0.8, bags: 0.8, jaw: 0.5 }, skin: [0.42, 0.7], eyes: "brown", beard: "trimmed", grey: 1,
-    way: "top #d6d0c1 ; head #e8e5e0/#9a1b20:shemagh ; gear #1c1c1e ; shoe #2a1b12 oxford_m|shoes_m", winterWay: "top #23283a ; head #e8e5e0/#9a1b20:shemagh ; gear #1c1c1e ; shoe #2a1b12 oxford_m|shoes_m", wears: ["misbaha", "watch_m", "bisht"], glasses: "glasses",
+    way: "top #d6d0c1 ; head #e8e5e0/#9a1b20:shemagh ; gear #1c1c1e ; shoe #2a1b12 oxford_m|shoes_m", winterWay: "top #23283a ; head #e8e5e0/#9a1b20:shemagh ; gear #1c1c1e ; shoe #2a1b12 oxford_m|shoes_m", wears: ["ghutra_back|ghutra", "misbaha", "bisht"], not: ["ghutra"], glasses: "glasses",
   },
   {
     id: "nanny", name: "Marites", trade: "a nanny", group: "seAsian", sex: "female", years: 45, dress: "uniformF", is: "steady", place: "homes",

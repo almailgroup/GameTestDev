@@ -263,6 +263,22 @@ def armpits(fig, P, down=(34.0, 14.0), most=0.0015):
     P.n /= np.maximum(1e-9, np.linalg.norm(P.n, axis=1, keepdims=True))
 
 
+def plain_front(fig, P, wide=0.10, low=0.80, high=1.00, times=40):
+    """A coverall's front below the waist hangs plain, whatever its pattern was drawn round."""
+    n = int(P.place.max()) + 1
+    M = neighbours(n, P.place[P.lods[0]].tolist())
+    once = np.zeros(n, int)
+    once[P.place] = np.arange(len(P.place))
+    q = P.pose[once].copy()
+    t = lambda a, b, x: (lambda k: k * k * (3 - 2 * k))(np.clip((x - a) / (b - a), 0, 1))
+    k = t(wide, wide * 0.6, np.abs(q[:, 0])) * t(low - 0.03, low + 0.02, q[:, 1]) * t(high, high - 0.05, q[:, 1]) * t(-0.02, 0.03, q[:, 2])
+    for _ in range(times):
+        q += (M @ q - q) * k[:, None] * 0.6
+    P.pose = q[P.place]
+    P.p = fig.st.rest(P.pose, P.W, fig.easy_mats)
+    P.set_normals(P.shade(P.lods[0]), fig.easy_mats)
+
+
 def layers(fig, P, low=1.40, wide=0.17, least=0.0022):
     """A collar folded over lies on itself, its lining under it: thinned, the lining came up through the cloth in dark
     slivers. Each is moved off what lies too close over it or under it."""

@@ -39,6 +39,12 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
   const goes = (p: V3): number[] => { const y = asHis(hers, p[0], p[1], p[2])[1], chest = ease(1.555, 1.475, y); return [ease(1.605, 1.555, y) * (1 - chest) * 0.7, chest, 0, 0]; };
   /** how far in front of the body's middle line, or behind it, what's worn comes, at a height: never nearer than that */
   const off = (a: number, y: number): number => (clear ? clear(a, y) : 0);
+  /** how far behind the middle line the hair on her own head comes at a height, whatever its shape: where a tie or a knot sits */
+  const behind = (y: number): number => {
+    let aim = y, p: V3 = [0, y, 0];
+    for (let k = 0; k < 6; k++) { const [i, j] = crop.over([0, aim, head.mid[2] - 0.12]); p = crop.three(crop.out, i, j); aim += y - p[1]; }
+    return -p[2];
+  };
   const level = fine.strays ? 0 : fine.layers.length > 1 ? 1 : fine.layers.length ? 2 : 3;
   const tone = () => Math.min(1, Math.max(0, 0.5 + (r() - 0.5) * 0.7));
   const lit = style.shine([0, 1.7, -0.06]);
@@ -115,6 +121,8 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
 
   if (h.kind === "knot") {
     const c = real(TIES.bun[0], TIES.bun[1] + 0.006 * (long - 0.5) * 3, TIES.bun[2] - 0.016), R = 0.036 * h.full * (0.9 + 0.25 * long), cols = [10, 7, 6, 5][level]!, rows = [6, 4, 3, 3][level]!;
+    // (on her own head, whatever its shape: against the hair, a little into it)
+    c[2] = -behind(c[1]) - R * 0.5;
     // (wound round the line it stands out along: from the head outward)
     const X: V3 = [1, 0, 0], Z = unit([0, 0.18, -1]), Y = cross(Z, X), put = (a: number, b: number, k: number): V3 => { const s = Math.sin(b) * R * k * (1 + 0.05 * Math.sin(a * 3 + b * 4)), d = Math.cos(b) * R * 0.78 * k; return [c[0] + X[0] * Math.cos(a) * s + Y[0] * Math.sin(a) * s + Z[0] * d, c[1] + X[1] * Math.cos(a) * s + Y[1] * Math.sin(a) * s + Z[1] * d, c[2] + X[2] * Math.cos(a) * s + Y[2] * Math.sin(a) * s + Z[2] * d]; };
     const grid = Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: cols + 1 }, (_, j) => put((j / cols) * TAU, (1 - i / rows) * Math.PI * 0.97, 0.96)));
@@ -134,7 +142,7 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
     ? [[0, T[1] + 0.012, T[2] + 0.006], [0, T[1] - 0.02, T[2] - 0.012], [0, 1.56, -0.095], [0, 1.50, -0.10], [0, 1.43, -0.10], [0, 1.37, -0.10], [0, low, -0.10]]
     : [[0, T[1], T[2] + 0.004], [0, T[1] + 0.012, T[2] - 0.026], [0, T[1] - 0.020, T[2] - 0.052], [0, 1.61, T[2] - 0.055], [0, 1.55, T[2] - 0.050], [0, 1.49, T[2] - 0.045], [0, low, T[2] - 0.040]];
   const girth = (plait ? [0.012, 0.017, 0.019, 0.018, 0.016, 0.013, 0.006] : [0.010, 0.017, 0.025, 0.028, 0.026, 0.020, 0.007]).map(g => g * h.full * (0.88 + 0.26 * long));
-  const side = (r() - 0.5) * 0.05, path = line.map((p, k) => { const q = real(p[0] + side * ease(1.60, 1.40, p[1]) + (plait ? 0 : h.wave * Math.sin(k * 1.9 + seed)), p[1], p[2]); q[2] = Math.min(q[2], -off(0, q[1]) - girth[k]! * 0.75 - 0.002); return q; });
+  const side = (r() - 0.5) * 0.05, path = line.map((p, k) => { const q = real(p[0] + side * ease(1.60, 1.40, p[1]) + (plait ? 0 : h.wave * Math.sin(k * 1.9 + seed)), p[1], p[2]); const by = -off(0, q[1]) - girth[k]! * 0.75 - 0.002; q[2] = k < 2 ? 0.004 - behind(q[1]) - k * 0.026 : Math.min(q[2], by); return q; });
   const along = (t: number): [V3, number] => {
     // (a smooth line through them)
     const x = t * (path.length - 1), k = Math.min(path.length - 2, Math.floor(x)), f = x - k, p = (i: number) => path[Math.min(path.length - 1, Math.max(0, i))]!, a = p(k - 1), b = p(k), c = p(k + 1), d = p(k + 2);

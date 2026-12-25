@@ -687,7 +687,7 @@ def refit(w, made, seed, near=2300, middle=760, far=240, folds=0.008):
     return turned(w, made, where=lambda p: p[:, 1] < 0.2)
 
 
-def like(w, name, of, size, fn, mask=None, plain=0.0):
+def like(w, name, of, size, fn, mask=None, plain=0.0, blur=1.2):
     """a garment cut like another, point for point, with a picture of its own: it costs the picture and no more.
     plain: how far what was drawn on the other (its laces, its seams) is taken out first"""
     base = w.finished(of)
@@ -700,8 +700,8 @@ def like(w, name, of, size, fn, mask=None, plain=0.0):
         normal = normal + (flat - normal) * plain
     made = painted(w, Made(base.part, None, size, colour, normal, None, dict(same=of)), fn, mask)
     if made.mask is not None:
-        # (an edge as wide as a pixel, not a stair)
-        made.mask = ndimage.gaussian_filter(made.mask, (0.7, 0.7) + (0,) * (made.mask.ndim - 2))
+        # (an edge over two or three pixels, not a stair: up close the game draws the line through its middle, and that's straight)
+        made.mask = ndimage.gaussian_filter(made.mask, (blur, blur) + (0,) * (made.mask.ndim - 2))
     made.tile = name
     return made
 
@@ -784,10 +784,11 @@ def recipes(w, add):
         import os
         made = w.worn("polo_m_tucked", "m", "namuhekam_male_polo_shirt", TOP, (400, 400), (20000, 1000, 300), flat=0.6, tile="polo_m", tuck=1.030, pick=lambda uv, p, lo, hi: p[1] > 1.008,
                       normal=os.path.join(w.clothes("namuhekam_male_polo_shirt").dir, "Polo_Normal_OpenGL.png"), ao=(1.0, 0.0))
-        hang(made, amount=0.85, held=1.045, ease=0.007)
+        # (from below its collar: hung from higher, the back came out through the collar folded down over it)
+        hang(made, amount=0.85, held=1.045, ease=0.007, top=1.32)
         bloused(w, made.part, 1.045, 0.014)
         made.part.thin((1900, 740, 220))
-        return turned(w, made, where=lambda p: (np.abs(p[:, 0]) > 0.2))
+        return turned(w, made, where=lambda p: (np.abs(p[:, 0]) > 0.3))
 
     add("polo_m_tucked", polo_tucked)
 

@@ -102,13 +102,17 @@ class Wrap:
 
     def sheets(self, S, cols, rows_up, rows_down, pull=0.45):
         """its two sheets, closer together round the face: `pull` of its columns there"""
-        u = np.linspace(-1, 1, cols + 1)
-        an = np.sign(u) * (np.abs(u) * (1 - pull) + pull * np.abs(u) ** 2.2) * np.pi
-        # (a column at each corner of the opening, and between them an even step along its edge, which is steep at its sides:
-        # evenly round the head they cut it there in straight pieces)
-        ends = [int(np.argmin(np.abs(an - s * self.wide))) for s in (-1, 1)]
-        t = np.linspace(-1, 1, ends[1] - ends[0] + 1) * np.pi / 2
-        an[ends[0]: ends[1] + 1] = np.sign(t) * np.abs(np.sin(t)) ** (1 / 1.2) * self.wide
+        # (seven in ten of them round the opening, an even step along its edge, which is steep at its sides: evenly round the
+        # head they cut it there in straight pieces. The rest closer together near it)
+        fine = np.linspace(-self.wide, self.wide, 2001)
+        y = np.array([[self.edge(a, up) for a in fine] for up in (True, False)])
+        far = np.r_[0, np.cumsum(np.hypot(np.diff(fine) * 0.085, np.abs(np.diff(y, axis=1)).max(0)))]
+        many = 2 * round(cols * 0.36)
+        face = np.interp(np.linspace(0, far[-1], many + 1), far, fine)
+        half = (cols - many) // 2
+        u = np.linspace(0, 1, half + 1)[1:]
+        rest = self.wide + (np.pi - self.wide) * (u * (1 - pull) + pull * u ** 1.8)
+        an = np.r_[-rest[::-1], face, rest]
         low = self.lower(an, rows_down)
         rim = low[0].copy()
         for c, a in enumerate(an):
@@ -453,7 +457,7 @@ def recipes(w, add):
         def level(cols, up, down):
             return W_.sheets(hats.Sheets(), cols, up, down)[0]
         size = (288, 208)
-        made = hats.build(w, "hijab_c", f, HEAD, size, [level(48, 11, 10), level(20, 5, 6), level(11, 3, 4)], ao=(0.45, 0.55), weigh=lying(f, "abaya", 1.60, 1.47))
+        made = hats.build(w, "hijab_c", f, HEAD, size, [level(52, 10, 9), level(22, 5, 5), level(12, 3, 3)], ao=(0.45, 0.55), weigh=lying(f, "abaya", 1.60, 1.47))
         flat(made, size)
 
         def fn(p, arm):
@@ -488,7 +492,7 @@ def recipes(w, add):
             W_.tail(S, [parts.tree(q, np.array(tri))], [(0.060, 1.505), (0.088, 1.42), (0.100, 1.30), (0.098, 1.14)], (0.09, 0.12, 0.15, 0.17), False, (0.02, 0.79, 0.98, 0.99), n, m_)
             return S
         size = (288, 240)
-        made = hats.build(w, "hijab_a", f, HEAD, size, [level(64, 9, 10, 9, 6), level(26, 4, 5, 5, 3), level(12, 3, 4, 3, 2)], ao=(0.45, 0.55), weigh=lying(f, "abaya", 1.60, 1.47))
+        made = hats.build(w, "hijab_a", f, HEAD, size, [level(64, 9, 10, 9, 6), level(28, 4, 5, 5, 3), level(12, 3, 4, 3, 2)], ao=(0.45, 0.55), weigh=lying(f, "abaya", 1.60, 1.47))
         flat(made, size)
 
         def fn(p, arm):

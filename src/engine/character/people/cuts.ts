@@ -179,7 +179,7 @@ const cutOf = (c: Cut, more: Partial<Style> = {}): Style => ({
 /** a man gone bald on top: what's left of it round the back and over the ears, cut close */
 const bald = (): Style => {
   const s = cutOf({ front: 0.003, crown: 0.003, back: 0.005, low: 0.0025, high: 0.0055, way: () => [0, -1, -0.4], top: 0.012, side: 0.014 });
-  return { ...s, lay(p, out) { s.lay(p, out); out.edge = Math.min(out.edge, 1.692 + 0.012 * ease(0, -0.07, p.z) - p.y, mix(1, -0.02, ease(0.022, 0.034, p.z))); out.thick = 0.0052 * ease(1.62, 1.65, p.y) + 0.0008; }, nap: 0.0035, rim: () => [0.03, 0.016], taper: () => [0.1, 0.018] };
+  return { ...s, lay(p, out) { s.lay(p, out); out.edge = Math.min(out.edge, 1.692 + 0.012 * ease(0, -0.07, p.z) - p.y, mix(1, -0.02, ease(0.022, 0.034, p.z))); if (p.z < -0.02) out.edge = Math.max(out.edge, Math.min((p.y - 1.624) * 0.9, 1.704 - p.y, 0.055 - Math.abs(p.x))); out.thick = 0.0052 * ease(1.62, 1.65, p.y) + 0.0008; }, nap: 0.0035, rim: () => [0.03, 0.016], taper: () => [0.1, 0.018] };
 };
 
 /** in small curls: the locks wind as they go, and stand off every way */
@@ -223,7 +223,10 @@ const drawn = (to: V3, thick: number, more: Partial<Style> = {}): Style => cutOf
     const d: V3 = [to[0] - p.x, to[1] - p.y, to[2] - p.z], far = Math.hypot(d[0], d[1], d[2]);
     out.way = [d[0] / far, d[1] / far, d[2] / far];
     // (a little fuller over the crown than at the temples, and gathered in at the tie)
-    out.thick = thick * mix(0.7, 1.15, onTop(p.y, p.z)) * mix(0.8, 1, ease(0.01, 0.04, far));
+    // (drawn back loosely: it stands up over the crown behind the line, from a parting, and full at the temples, where a tight
+    // one would leave a man's crop to be seen from the front)
+    const up = onTop(p.y, p.z), line = Math.exp(-(((p.x - 0.014) / 0.004) ** 2)) * up * ease(-0.02, 0.03, p.z);
+    out.thick = thick * mix(1.05, 1.75, up * ease(0.105, 0.06, p.z)) * mix(0.8, 1, ease(0.01, 0.04, far)) * (1 - 0.6 * line);
   },
   loose: 0.10, bunch: 48, wide: () => 0.012, gap: 0.016, apart: () => 1, shine: () => 0.95, nap: 0, past: 0.0016, strays: 0.036, mass: 0.82, up: 1, own: 0.35,
   taper: () => [0.25, 0.022], rim: () => [0.35, 0.009], over: () => 0.004, shade: 0.55, ...more,

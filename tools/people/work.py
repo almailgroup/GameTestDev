@@ -21,8 +21,8 @@ def recipes(w, add):
     S = (176, 176)
     fronts = lambda p, arm: (p[..., 2] > 0.02) & (arm < 0.3)
 
-    def alike(name, of, size, fn, mask=None):
-        add(name, lambda: cuts.like(w, name, of, size, fn, mask))
+    def alike(name, of, size, fn, mask=None, **k):
+        add(name, lambda: cuts.like(w, name, of, size, fn, mask, **k))
 
     def button(x, y, cx, ys, r=0.0055):
         d = np.min([np.hypot(x - cx, y - q) for q in ys], 0)
@@ -121,7 +121,7 @@ def recipes(w, add):
     def studs(p, arm):
         ys = [1.36, 1.285, 1.21, 1.135, 1.06]
         return np.clip(sum(button(p[..., 0], p[..., 1], c, ys, 0.0075)[0] for c in (-0.052, 0.052)), 0, 1) * fronts(p, arm)
-    alike("chef_m", "sweatshirt_m", S, chef, studs)
+    alike("chef_m", "sweatshirt_m", S, chef, studs, blur=0.7)
 
     # ---- a nurse's scrubs: a V-shaped neck, faced; a pocket on the chest and two below
     def scrubs(fig, low):

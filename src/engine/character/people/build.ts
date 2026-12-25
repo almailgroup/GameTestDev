@@ -510,11 +510,15 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     if (ON_STRAPS.test(p.name)) straps.push({ at, n, left });
     else if (/^(ghutra|hijab|shayla|niqab)/.test(p.name)) for (const i of left) veil.push(at + i);
     else if (!/^(skin|glasses|shades|watch|ring)/.test(p.name)) for (let t = 0; t < left.length; t += 3) if (!onArm(at + left[t]!) && !onArm(at + left[t + 1]!)) on.push(at + left[t]!, at + left[t + 1]!, at + left[t + 2]!);
-    for (const i of left) index.push(at + i);
+    if (!ON_STRAPS.test(p.name)) for (const i of left) index.push(at + i);
     at += n;
   });
   if (pieces.length < 3) comb();
-  for (const w of straps) seat(pos, w.at, w.n, w.left, on, veil);
+  for (const w of straps) {
+    // (what of a strap goes under a scarf isn't drawn: sunk under it, it came out through its folds)
+    const under = seat(pos, w.at, w.n, w.left, on, veil);
+    for (let t = 0; t < w.left.length; t += 3) if (!(under[w.left[t]!] && under[w.left[t + 1]!] && under[w.left[t + 2]!])) index.push(w.at + w.left[t]!, w.at + w.left[t + 1]!, w.at + w.left[t + 2]!);
+  }
   const g = new THREE.BufferGeometry();
   const streams: [string, Stream, number, boolean][] = [["position", pos, 3, false], ["normal", nrm, 4, true], ["uv", uv, 2, true], ["skinIndex", bone, 4, false], ["skinWeight", wgt, 4, true], ["aMeta", meta, 4, false], ["aShade", shade, 4, true]];
   if (mime) streams.push(["aMime", mime, 4, true]);

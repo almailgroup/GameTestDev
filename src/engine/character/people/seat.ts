@@ -62,9 +62,9 @@ function offOf(pos: Float32Array, on: ArrayLike<number>, out: number[]): (x: num
 
 /**
  * `pos`: everybody's points; the piece's own are `n` from `at`, joined by `tris` (by its own numbers). `on`: the triangles
- * (three numbers each, by `pos`) that it can lie on. `over`: a scarf's, that hangs over it.
+ * (three numbers each, by `pos`) that it can lie on. `over`: a scarf's, that hangs over it. Gives which of its points are under that.
  */
-export function seat(pos: Float32Array, at: number, n: number, tris: ArrayLike<number>, on: ArrayLike<number>, over: ArrayLike<number> = []): void {
+export function seat(pos: Float32Array, at: number, n: number, tris: ArrayLike<number>, on: ArrayLike<number>, over: ArrayLike<number> = []): Uint8Array {
   const out = [0, 0, 0], off = offOf(pos, on, out), veil = over.length ? offOf(pos, over, [0, 0, 0]) : null;
 
   // ---- its pieces, each joined up
@@ -76,12 +76,12 @@ export function seat(pos: Float32Array, at: number, n: number, tris: ArrayLike<n
   for (let t = 0; t < tris.length; t += 3) { of[top(tris[t + 1]!)] = top(tris[t]!); of[top(tris[t + 2]!)] = top(tris[t]!); }
   const parts = new Map<number, number[]>();
   for (const i of used) { const p = parts.get(top(i)); if (p) p.push(i); else parts.set(top(i), [i]); }
-  /** a bag, a buckle, a card; or a strap: long, and nothing of it over its own middle on one side or another */
+  /** a bag, a buckle, a card; or a strap: long, and nothing of it anywhere near its own middle */
   const lump = (p: number[], lo: number[], hi: number[]): boolean => {
     const c = lo.map((v, k) => (v + hi[k]!) / 2), far = Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!) / 2;
     if (far < 0.12 || p.length <= 24) return true;
-    for (let q = 0; q < 3; q++) for (const s of [1, -1]) if (!p.some(i => (P(i, q) - c[q]!) * s > 0.008 && Math.hypot(P(i, (q + 1) % 3) - c[(q + 1) % 3]!, P(i, (q + 2) % 3) - c[(q + 2) % 3]!) < far * 0.75)) return false;
-    return true;
+    const near = Math.min(...p.map(i => Math.hypot(P(i, 0) - c[0]!, P(i, 1) - c[1]!, P(i, 2) - c[2]!))) / far;
+    return near < 0.2 || (near < 0.3 && Math.max(...lo.map((v, k) => hi[k]! - v)) < 0.38);
   };
   const strap: number[] = [], bags: { p: number[]; lo: number[]; hi: number[] }[] = [];
   for (const p of parts.values()) {
@@ -135,9 +135,46 @@ export function seat(pos: Float32Array, at: number, n: number, tris: ArrayLike<n
   for (const i of strap) { const s = to.get(i); if (s) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! += s[c]!; }
   for (const b of bags) for (const i of b.p) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! += by[i * 3 + c]!;
   // (and where the evening-out left it under the cloth, out again; but under a scarf, well in under it)
+  const under = new Uint8Array(n), hem = new Map<number, number>(), way = (x: number, z: number) => Math.floor(((Math.atan2(x, z) / Math.PI + 1) / 2) * 24) % 24;
+  // (how low the scarf hangs, all round: from there up a strap is under it, however it lies)
+  for (let t = 0; t < over.length; t++) { const p = over[t]! * 3, k = way(pos[p]!, pos[p + 2]!); hem.set(k, Math.min(hem.get(k) ?? 9, pos[p + 1]!)); }
   for (const i of strap) {
-    const d = off(P(i, 0), P(i, 1), P(i, 2)), v = veil ? veil(P(i, 0), P(i, 1), P(i, 2)) : -1;
-    if (veil && v > -0.012 && v < 0.05) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= out[c]! * 0.022;
+    const d = off(P(i, 0), P(i, 1), P(i, 2)), v = veil ? veil(P(i, 0), P(i, 1), P(i, 2)) : Infinity;
+    if (v > -0.012 && v < 0.05) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= out[c]! * 0.022;
     else if (d < 0.002) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! += out[c]! * (0.003 - d);
   }
+  // (then exactly, by the cloth's own triangles: how far out along `out` its outermost face is from here, to 4 cm)
+  for (const i of used) if (P(i, 1) > (hem.get(way(P(i, 0), P(i, 2))) ?? 9) + 0.012) under[i] = 1;
+  const free = new Set(strap.filter(i => !under[i])), lo = [9, 9, 9], hi = [-9, -9, -9], by_: number[] = [];
+  for (const i of free) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c]!, P(i, c) - 0.04); hi[c] = Math.max(hi[c]!, P(i, c) + 0.04); }
+  for (let t = 0; t < on.length; t += 3) if ([0, 1, 2].every(c => { const a = pos[on[t]! * 3 + c]!, b = pos[on[t + 1]! * 3 + c]!, d = pos[on[t + 2]! * 3 + c]!; return Math.max(a, b, d) > lo[c]! && Math.min(a, b, d) < hi[c]!; })) by_.push(on[t]! * 3, on[t + 1]! * 3, on[t + 2]! * 3);
+  const outermost = (x: number, y: number, z: number): number => {
+    const [dx, dy, dz] = out as [number, number, number];
+    let most = -Infinity;
+    for (let t = 0; t < by_.length; t += 3) {
+      const a = by_[t]!, b = by_[t + 1]!, c = by_[t + 2]!, ax = pos[a]! - x, ay = pos[a + 1]! - y, az = pos[a + 2]! - z;
+      if (ax * ax + ay * ay + az * az > 0.0225) continue;
+      const ux = pos[b]! - pos[a]!, uy = pos[b + 1]! - pos[a + 1]!, uz = pos[b + 2]! - pos[a + 2]!, vx = pos[c]! - pos[a]!, vy = pos[c + 1]! - pos[a + 1]!, vz = pos[c + 2]! - pos[a + 2]!;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, det = nx * dx + ny * dy + nz * dz;
+      if (det < 1e-10) continue;
+      const far = (nx * ax + ny * ay + nz * az) / det;
+      if (far > 0.04 || far < most) continue;
+      const px = far * dx - ax, py = far * dy - ay, pz = far * dz - az, qx = py * dz - pz * dy, qy = pz * dx - px * dz, qz = px * dy - py * dx;
+      const v = (ux * qx + uy * qy + uz * qz) / det, u = -(vx * qx + vy * qy + vz * qz) / det;
+      if (u > -0.01 && v > -0.01 && u + v < 1.01) most = far;
+    }
+    return most;
+  };
+  const clear = (x: number, y: number, z: number, all: readonly number[]): void => {
+    if (!(off(x, y, z) < 0.05)) return;
+    const most = outermost(x, y, z) + 0.0035;
+    if (most > 0.0005) for (const q of all) for (let c = 0; c < 3; c++) pos[(at + q) * 3 + c]! += out[c]! * most;
+  };
+  for (const i of free) clear(P(i, 0), P(i, 1), P(i, 2), [i]);
+  // (between two of its points the chest comes further forward than a straight ribbon: both out by what's missing there)
+  for (let again = 0; again < 2; again++) for (let t = 0; t < tris.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]] as const) {
+    const i = tris[t + a]!, j = tris[t + b]!;
+    if (free.has(i) && free.has(j) && (P(i, 0) - P(j, 0)) ** 2 + (P(i, 1) - P(j, 1)) ** 2 + (P(i, 2) - P(j, 2)) ** 2 > 0.0004) for (const k of [0.35, 0.65]) clear(P(i, 0) * (1 - k) + P(j, 0) * k, P(i, 1) * (1 - k) + P(j, 1) * k, P(i, 2) * (1 - k) + P(j, 2) * k, [i, j]);
+  }
+  return under;
 }

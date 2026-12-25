@@ -295,7 +295,8 @@ def lanyard(w, sex):
     def shape(lv):
         # round the back of the neck, from one side to the other
         a = np.radians(np.linspace(62, 298, (11, 5)[lv]))
-        back = O.lay(mid, np.stack([np.sin(a), 0 * a, np.cos(a)], 1), 0.003, closed=False)
+        # (over the shoulders' slope beside the neck, and lower behind: on the collar where it folds over, not in the air above it)
+        back = np.array([O.lay(mid - [0, 0.045 * max(0.0, -np.cos(q)) ** 1.5, 0], np.array([[np.sin(q), 0, np.cos(q)]]), 0.003, closed=False)[0] for q in a])
         # and down the chest to where the two meet over the card
         t = np.linspace(0, 1, (7, 4)[lv])[1:]
         down = lambda p: np.array([[p[0] * (1 - k) ** 0.8, p[1] + (cy + 0.05 - p[1]) * k, 0] for k in t])

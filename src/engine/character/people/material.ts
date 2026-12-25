@@ -808,6 +808,9 @@ ${near ? `  // (teeth and the inside of a mouth are of this piece too: no lids o
 ${near ? "  // (nor are they wet glass: the inside of a mouth mirrored the sky, blue)\n  if (vTintB.w < 0.5) rough = 0.6;" : ""}
 } else {
   float k = mark;
+${near ? `  // (sewn from two cloths, not sprayed: seen from close the edge between the colours is a line, however coarse its picture; embroidery on an abaya is all edges, and stays as it's drawn)
+  float soft = fwidth( mark );
+  k = mix( k, saturate( ( mark - 0.5 ) / max( soft * 1.3, 0.004 ) + 0.5 ), abs( vKind.x - 7.0 ) < 0.5 ? 0.0 : smoothstep( 0.004, 0.014, soft ) );` : ""}
   if (vKind.y > 6.5 && vKind.y < 7.5) k = shemagh(mark, vKind.w, clothAt * vWeave.x * 2e-5);
   else if (vKind.y > 0.5) k = max(k, weave(vKind.y, vKind.w, clothAt * vWeave.x * 2e-5));
 ${near ? `  // (a lens: darker at the top, where its second colour is, by where it is on the frame)

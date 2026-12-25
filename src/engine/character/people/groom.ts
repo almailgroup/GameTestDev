@@ -98,10 +98,12 @@ export class Head {
         const c = j * NA + ((i % NA) + NA) % NA, o = c * CH, r = d[0]! * w0 + d[1]! * w1 + d[2]! * w2;
         if (full[c] && m[o]! >= r) continue;
         full[c] = 1;
-        const of = (f: (i: number) => number) => f(I[0]!) * w0 + f(I[1]!) * w1 + f(I[2]!) * w2;
+        const of = (f: (i: number) => number) => f(I[0]!) * w0 + f(I[1]!) * w1 + f(I[2]!) * w2, [p0, p1, p2] = I as [number, number, number], ink = skin.paint!;
         m[o] = r;
-        for (let k = 0; k < 3; k++) m[o + X0 + k] = of(i => p[i * 3 + k]!);
-        for (let k = 0; k < 3; k++) m[o + SCALP + k] = of(i => skin.paint![i * 4 + k]! / 255);
+        for (let k = 0; k < 3; k++) {
+          m[o + X0 + k] = p[p0 * 3 + k]! * w0 + p[p1 * 3 + k]! * w1 + p[p2 * 3 + k]! * w2;
+          m[o + SCALP + k] = (ink[p0 * 4 + k]! * w0 + ink[p1 * 4 + k]! * w1 + ink[p2 * 4 + k]! * w2) / 255;
+        }
         m[o + WORN] = of(i => ((skin.cover ? skin.cover[i]! & worn[0] : 0) || (skin.cover2 ? skin.cover2[i]! & worn[1] : 0) ? 1 : 0));
         const share = (bones: readonly number[]) => of(i => { let s = 0; for (let k = 0; k < 4; k++) if (bones.includes(skin.bone[i * 4 + k]!)) s += skin.wgt[i * 4 + k]! / 255; return s; });
         m[o + NECK] = share(neck); m[o + CHEST] = share(chest);
@@ -603,6 +605,17 @@ const seedOf = (f: Figure): number => { let h = 0x2f6b1d + f.face; for (const w 
 /** the styles among what someone wears that are grown here */
 export const grownOf = (f: Pick<Figure, "parts" | "sex">): { scalp?: string; beard?: string } => ({ scalp: f.parts.find(n => n in SCALPS), beard: f.sex === "m" ? f.parts.find(n => n in BEARDS) : undefined });
 
+/** the last few heads mapped, with what's cut on them: a person's near, middle and far shape come one after the other, on the same head */
+const maps = new Map<string, { head: Head; cuts: (Crop | null)[] }>();
+function mapOf(f: Figure, skin: Piece, at: Float32Array, worn: readonly number[], make: () => Head): { head: Head; cuts: (Crop | null)[] } {
+  let sum = 0;
+  for (let i = 0; i < at.length; i++) sum = (Math.imul(sum, 31) + Math.round(at[i]! * 1e5)) | 0;
+  const key = `${skin.name} ${skin.n} ${seedOf(f)} ${sum} ${worn.join()} ${f.parts.join()}`;
+  let m = maps.get(key);
+  if (!m) { maps.set(key, m = { head: make(), cuts: [null, null] }); if (maps.size > 4) maps.delete(maps.keys().next().value!); }
+  return m;
+}
+
 /**
  * Someone's hair and beard, grown on `skin` as their face and build have it (`at`). `worn`: what they have on, by
  * the bits of `cover`: nothing grows out through it. `room`: how many triangles there are for it. `clear`: what hair that hangs keeps off. null: they've none of the styles made here.
@@ -610,7 +623,7 @@ export const grownOf = (f: Pick<Figure, "parts" | "sex">): { scalp?: string; bea
 export function grow(kit: PeopleKit, f: Figure, skin: Piece, at: Float32Array, worn: readonly number[], fine: Fineness, room = Infinity, clear: Clear | null = null): { hair: Grown; paint: (i: number) => number } | null {
   const has = grownOf(f);
   if (!has.scalp && !has.beard || !skin.paint) return null;
-  const bones = kit.header.bones, head = new Head(skin, at, worn, [bones.indexOf("neck_01"), bones.indexOf("neck_02")], bones.map((b, i) => (b.startsWith("spine") ? i : -1)).filter(i => i >= 0));
+  const bones = kit.header.bones, { head, cuts } = mapOf(f, skin, at, worn, () => new Head(skin, at, worn, [bones.indexOf("neck_01"), bones.indexOf("neck_02")], bones.map((b, i) => (b.startsWith("spine") ? i : -1)).filter(i => i >= 0)));
   const to = new Mesh(), seed = seedOf(f), parts: [number, number, number] = [0, 0, 0], crops: (Crop | null)[] = [null, null];
   // (a little less of each, where there isn't room for all of both)
   const wants = (has.scalp ? fine.hair : 0) + (has.beard ? fine.beard : 0), share = Math.min(1, Math.max(fine.layers.length === 1 ? 0.12 : 0.25, room / wants));
@@ -621,7 +634,7 @@ export function grow(kit: PeopleKit, f: Figure, skin: Piece, at: Float32Array, w
   for (const k of [0, 1]) {
     const name = k ? has.beard : has.scalp, made: Style | undefined = name ? (k ? BEARDS : SCALPS)[name] : undefined, slot = k ? 14 : 2;
     if (!made) continue;
-    const c = new Crop(head, theirs(made, !k && flip, mine[k * 2]!, mine[1 + k * 2]!), seed + k * 977, slot), hangs = k ? undefined : HANGS[name!], t0 = to.index.length / 3, all = k ? Math.min(fine.beard, Math.max(fine.beard * share, room - to.index.length / 3)) : fine.hair * (has.beard && under ? Math.min(share, 0.35) : share);
+    const c = cuts[k] ??= new Crop(head, theirs(made, !k && flip, mine[k * 2]!, mine[1 + k * 2]!), seed + k * 977, slot), hangs = k ? undefined : HANGS[name!], t0 = to.index.length / 3, all = k ? Math.min(fine.beard, Math.max(fine.beard * share, room - to.index.length / 3)) : fine.hair * (has.beard && under ? Math.min(share, 0.35) : share);
     crops[k] = c;
     c.fill(to, fine, hangs ? all * hangs.head : all).forEach((many, q) => { parts[q]! += many; });
     if (hangs) { const t = to.index.length / 3; fall(to, c, hangs, fine, all - (t - t0), seed + 31, clear, mine[0]); parts[1] += to.index.length / 3 - t; }
