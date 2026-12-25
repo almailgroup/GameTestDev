@@ -53,6 +53,12 @@ Who made what, with links and licences (all **CC0** or **CC BY**), is in
   (`tailor.finish`). The ghutra is a square folded corner to corner, laid over the head, held where the agal
   sits and let fall (`headcloth.py`); its picture is the cloth laid flat, so a shemagh's checks (drawn by the
   shader) run with the threads into every fold.
+- **The second wave's clothes**: made here are the bisht, the open abaya, the abaya worn from the head, the shayla, the
+  pinned hijab (`gulf.py`), the long skirt, blouse and hood, the belt, the ghutra's pressed peak and the gahfiya's worked
+  rim. The trousers, loose jeans, tucked and open shirts, cardigan, laced shoes, loafers and slip-ons are MakeHuman
+  Community pieces, CC BY, each credited in `CREDITS.md`, re-cut, thinned and given new pictures (`cuts.py`, `shoes.py`).
+  Work clothes, the tracksuit and the kurta (`work.py`) are cut like another piece, point for point, and have only a small picture of
+  their own: the kit writes them as `like` and a place in the pictures. No maker's marks and no real company's colours.
 
 The files: `people.bin` (every mesh, three levels of detail) and `people-lite.bin` (phones: without
 the nearest), `people-own.bin` and `people-own-more.bin` (phones: what the player comes in, whole, and the rest of the
