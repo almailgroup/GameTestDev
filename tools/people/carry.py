@@ -313,6 +313,18 @@ def lanyard(w, sex):
         if lv == NEAR:
             pillow(M, np.array([0, cy + 0.047, z]), np.diag([0.006, 0.006, 0.002]), "metal", n=(6, 2), square=0.3)
             box(M, np.array([0, cy, z]), np.diag([0.029, 0.043, 0.0012]), "light")
+
+            # what's on it: a band across the top, a picture of a head and shoulders, a name and two lines
+            def print_(x0, x1, y0, y1, tone, up=0.0004):
+                a_ = M.add(np.array([[x0, y1, 0], [x1, y1, 0], [x1, y0, 0], [x0, y0, 0]]) + [0, cy, z + 0.0012 + up])
+                M.face([a_, a_ + 1, a_ + 2, a_ + 3], Z, UV[tone])
+            print_(-0.029, 0.029, 0.028, 0.043, "body")
+            print_(-0.013, 0.013, -0.008, 0.023, "metal")
+            print_(-0.005, 0.005, 0.005, 0.018, "dark", 0.0007)
+            print_(-0.010, 0.010, -0.008, 0.002, "dark", 0.0007)
+            print_(-0.020, 0.020, -0.019, -0.014, "dark")
+            print_(-0.014, 0.014, -0.027, -0.0245, "body")
+            print_(-0.017, 0.017, -0.034, -0.0315, "body")
         else:
             a_ = M.add(card)
             M.face([a_, a_ + 1, a_ + 2, a_ + 3], Z, UV["light"])

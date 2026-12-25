@@ -20,7 +20,7 @@ import {
 const buf = (f: string) => { const b = readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
 await MeshoptDecoder.ready;
 const kit = PeopleKit.read(buf("public/assets/characters/people/people.bin"), null);
-kitHas(n => kit.has(n));
+kitHas(n => kit.wears(n));
 
 const N = 2000;
 /** two thousand people off the street, the seeds the crowd would give them */
@@ -393,16 +393,15 @@ describe("what people cost to draw", () => {
     // 4,840 and 1,082 on a phone; the most 20,217, 5,570, 1,376; 5,596 on a phone: a man in a dishdasha, ghutra and agal with a
     // beard and glasses. This generator without the wardrobe's pieces: 16,666, 4,818, 1,082; 4,828 and 1,082. With them, what
     // people carry adds 324 near, 80 in the middle and 41 far a person: a watch is 418, 59 and 38, a crossbag 900, 260 and 83.)
-    // (Hair and beards grown lock by lock, one haircut and two beards so far, add 1,600 near and 480 on a phone a person; the
-    // most a man has of them is 9,700 and 2,500.)
-    expect(mean[0]).toBeLessThan(18900);
+    // (hair and beards grown lock by lock take what a person's clothes leave of that: build.ts, MOST)
+    expect(mean[0]).toBeLessThan(17150);
     expect(mean[1]).toBeLessThan(4920);
     expect(mean[2]).toBeLessThan(1140);
-    expect(mean[3]).toBeLessThan(5450);
+    expect(mean[3]).toBeLessThan(4930);
     expect(mean[4]).toBeLessThan(1140);
-    expect(most[0]).toBeLessThan(26500);
-    expect(most[1]).toBeLessThan(5650);
-    expect(most[3]).toBeLessThan(7100);
+    expect(most[0]).toBeLessThan(20800);
+    expect(most[1]).toBeLessThan(5500);
+    expect(most[3]).toBeLessThan(5650);
     expect(most[2]).toBeLessThan(1520);
   });
 });
@@ -413,10 +412,10 @@ const NEWER = /^(ghutra_|agal_|watch_|ring_|phone_|misbaha_|handbag_|lanyard_|ba
 describe("the pieces the kit hasn't yet", () => {
   it("newer pieces are worn where the kit has them, the older ones until then", () => {
     // (a kit from before the wardrobe's pieces, and one with them: the packed one is somewhere between)
-    kitHas(n => kit.has(n) && !NEWER.test(n));
+    kitHas(n => kit.wears(n) && !NEWER.test(n));
     expect(partsOf(["ghutra_back|ghutra", "watch_m", "tunic_f?abaya_open", "kufi|gahfiya"])).toEqual(["ghutra", "gahfiya"]);
     for (let i = 0; i < 300; i++) for (const n of personFor(i, { place: "souq" }).look.wear!.figure.parts) expect(NEWER.test(n), n).toBe(false);
-    kitHas(n => kit.has(n) || n === "ghutra_back" || n === "watch_m" || n === "abaya_open");
+    kitHas(n => kit.wears(n) || n === "ghutra_back" || n === "watch_m" || n === "abaya_open");
     expect(partsOf(["ghutra_back|ghutra", "watch_m", "tunic_f?abaya_open", "kufi|gahfiya"])).toEqual(["ghutra_back", "watch_m", "tunic_f", "gahfiya"]);
     const some = Array.from({ length: 600 }, (_, i) => personFor(i, { place: "souq" }).look.wear!.figure.parts);
     expect(some.some(p => p.includes("ghutra_back"))).toBe(true);
@@ -424,8 +423,8 @@ describe("the pieces the kit hasn't yet", () => {
     kitHas(null);
     // (not told what the kit has: the older names, and everything asked for)
     expect(partsOf(["ghutra_back|ghutra", "watch_m", "tunic_f?abaya_open"])).toEqual(["ghutra", "watch_m"]);
-    kitHas(n => kit.has(n));
-    for (const p of street) for (const n of p.look.wear!.figure.parts) expect(kit.has(n), n).toBe(true);
+    kitHas(n => kit.wears(n));
+    for (const p of street) for (const n of p.look.wear!.figure.parts) expect(kit.wears(n), n).toBe(true);
   });
 
   it("every way of a face is passed by the kit's own name, in its order", () => {
@@ -484,7 +483,7 @@ describe("the people with names", () => {
       if (m.grey !== undefined) expect(w.paint.grey).toBe(m.grey);
       if (m.sex === "female") expect(w.paint.beard + w.paint.tache).toBe(0);
       // and can be built from the kit as it is
-      for (const n of w.figure.parts) expect(kit.has(n), `${m.id} ${n}`).toBe(true);
+      for (const n of w.figure.parts) expect(kit.wears(n), `${m.id} ${n}`).toBe(true);
       const f = figureOf(p, w);
       expect(buildFigure(kit, f, 2).index!.count, m.id).toBeGreaterThan(300);
       expect(p.height).toBeGreaterThanOrEqual(HEIGHT.min);
@@ -557,7 +556,7 @@ describe("the player", () => {
   const parts = (p: BodyParams) => p.look.wear!.figure.parts;
 
   it("is the man described, in a white dishdasha with his ghutra and agal and a watch on him", () => {
-    kitHas(n => kit.has(n) && !NEWER.test(n));
+    kitHas(n => kit.wears(n) && !NEWER.test(n));
     const p = playerBody("dishdasha", PLAYER_SEED, true), w = p.look.wear!;
     expect([p.sex, w.group, w.about!.years, w.dress, w.about!.beard, w.about!.eye]).toEqual(["male", "gulf", 31, "dishdasha", "trimmed", "brown"]);
     expect(playerBody("dishdasha", PLAYER_SEED, true)).toEqual(p);
@@ -568,7 +567,7 @@ describe("the player", () => {
     // Epic's own shape, whatever anyone else has: climbing and cars were tuned on it
     expect([p.height, p.weight, p.belly, p.frame, p.aged, p.shoulders, p.legs]).toEqual([180, 0, 0, 0, 0, 0, 0]);
     // once the kit has them: a watch; the cloth pushed back if he asks for it, and then the pen in his pocket is seen
-    kitHas(n => kit.has(n) || /^(ghutra_back|watch_m|pen_m)$/.test(n));
+    kitHas(n => kit.wears(n) || /^(ghutra_back|watch_m|pen_m)$/.test(n));
     expect(parts(playerBody("dishdasha", PLAYER_SEED, true))).toEqual(expect.arrayContaining(["ghutra", "agal", "watch_m"]));
     expect(parts(playerBody("dishdasha", PLAYER_SEED, true))).not.toContain("pen_m"); // (one side of it lies on the pocket)
     expect(parts(playerBody("dishdasha", PLAYER_SEED, true, { drape: "back" }))).toEqual(expect.arrayContaining(["ghutra_back", "agal", "watch_m", "pen_m"]));
@@ -581,7 +580,7 @@ describe("the player", () => {
     // (nothing asked for by a name no kit has: the pen is the kit's `pen_m`, in a dishdasha's pocket only)
     for (const wears of OUTFITS) for (const n of parts(playerBody(wears, PLAYER_SEED, true))) expect(n).not.toMatch(/^(pen|phone.*|handbag.*)$/);
     expect(parts(playerBody("suit", PLAYER_SEED, true))).not.toContain("pen_m");
-    kitHas(n => kit.has(n));
+    kitHas(n => kit.wears(n));
     // another seed is somebody else; the mannequin is the mannequin
     expect(playerBody("dishdasha", 7, true).look.wear!.figure.ways).not.toEqual(w.figure.ways);
     expect(playerBody("mannequin", PLAYER_SEED, true).mannequin).toBe(true);
@@ -594,7 +593,7 @@ describe("the player", () => {
       const p = playerBody(wears, PLAYER_SEED, true, { set }), w = p.look.wear!;
       expect(w.dress).toBe(wears);
       expect(w.about!.known).toBe(playerBody("dishdasha", PLAYER_SEED, true).look.wear!.about!.known);
-      for (const n of parts(p)) expect(kit.has(n), `${wears} ${n}`).toBe(true);
+      for (const n of parts(p)) expect(kit.wears(n), `${wears} ${n}`).toBe(true);
       expect(buildFigure(kit, figureOf(p, w), 2).index!.count).toBeGreaterThan(300);
       if (wears !== "dishdasha") seen.add(`${wears} ${JSON.stringify(w.paint.slots.top ?? w.paint.slots.over)}`);
     }
@@ -608,8 +607,9 @@ describe("the player", () => {
     expect(parts(playerBody("dishdashaBare", PLAYER_SEED, true)).some(n => /ghutra|agal|gahfiya/.test(n))).toBe(false);
     expect(parts(playerBody("dishdashaBare", PLAYER_SEED, true)).filter(n => n.startsWith("hair_"))).toEqual(["hair_fade"]);
     for (const [shoes, piece] of [["sandals", "sandals_m"], ["shoes", "shoes_m"], ["trainers", "sneakers_m"]] as const) for (const wears of ["dishdasha", "suit", "sport"] as const) {
-      const feet = parts(playerBody(wears, PLAYER_SEED, true, { shoes })).filter(n => /sandals|shoes|sneakers/.test(n));
-      expect(feet, `${wears} ${shoes}`).toEqual([piece]);
+      const feet = parts(playerBody(wears, PLAYER_SEED, true, { shoes })).filter(n => /sandals|shoes|sneakers|oxford|loafers|monk/.test(n));
+      // (his shoes are laced, buckled or slipped on, where the kit has those)
+      expect(feet.map(n => n.replace(/^(oxford|loafers|monk)_m$/, "shoes_m")), `${wears} ${shoes}`).toEqual([piece]);
     }
     for (const beard of BEARDS) expect(playerBody("dishdasha", PLAYER_SEED, true, { beard }).look.wear!.about!.beard).toBe(beard);
     expect(parts(playerBody("polo", PLAYER_SEED, true, { eyewear: "glasses" })).filter(n => /^glasses_m\d?$/.test(n))).toHaveLength(1);
@@ -664,11 +664,12 @@ describe("what people carry", () => {
     const lost: string[] = [];
     for (const m of CAST) {
       const parts = castPerson(m.id)!.look.wear!.figure.parts;
-      for (const w of m.wears ?? []) if (!w.split("|").some(x => parts.some(n => n === x || n.replace(/_[mf]\d?$/, "") === x || n.startsWith(`${x}_`)))) lost.push(`${m.id} ${w}`);
+      // (in a bisht both his hands are inside it, beads, watch and all)
+      for (const w of m.wears ?? []) if (!(/^(misbaha|watch)/.test(w) && parts.includes("bisht")) && !w.split("|").some(x => parts.some(n => n === x || n.replace(/_[mf]\d?$/, "") === x || n.startsWith(`${x}_`)))) lost.push(`${m.id} ${w}`);
       // (and nobody's described with a thing that's gone: a phone or a bag in the hand is the animation's to give)
       for (const w of m.wears ?? []) expect(w, m.id).not.toMatch(/^(phone|handbag)/);
     }
-    // (a cloak and a walking stick: asked of the wardrobe, not made yet)
+    // (a cloak, in a kit from before the second wave, and a walking stick: not made yet)
     for (const l of lost) expect(l).toMatch(/ (bisht|cane)$/);
     expect(lost.length).toBeLessThanOrEqual(4);
   });

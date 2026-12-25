@@ -5,7 +5,7 @@
   people-lite.bin  the same without the near lists and the points only they use (phones)
   people-own.bin   for the player on a phone, who is always seen close: what he comes in, whole
   people-own-more.bin  the rest of what the menu's wardrobe has for him (fetched when he picks it)
-  colour, normal, mask .webp, and the same at half size for phones: clothes, hair and shoes (dyed in the game, so
+  colour, normal, mask .webp, and the same at half size for phones: clothes and shoes (dyed in the game, so
                    their colour is one number, light or dark)
   skin, skin-normal .webp  faces, hands and the rest of the skin, the masks for hair on it, and eyes; the bumps at half
                    the size
@@ -27,6 +27,7 @@ import meshoptimizer as mo
 from PIL import Image
 
 import bake
+import cloth
 import faces
 import figure
 import outfits
@@ -42,7 +43,11 @@ VERSION = 2
 
 def lit_by_itself(name, shade):
     """cloth's folds are lit by the cloth round them too, white cloth's most: only a dark one is black inside"""
-    pale = 0.80 if name.startswith(("ghutra", "shemagh", "dishdasha")) else 0.0 if name.startswith(("skin_", "eyes_", "hair_", "beard_")) else 0.45
+    if name in ("cap_m", "hardhat_m", "gahfiya", "helmet_m", "vest_m"):
+        # (a hat's few points in the corner its peak makes spread their shade up its front in dark blocks: its picture has it)
+        shade = shade.copy()
+        shade[:, 0] = 255 - (255 - shade[:, 0].astype(float)) * 0.3
+    pale = 0.80 if name.startswith(("ghutra", "shemagh", "dishdasha")) else 0.0 if name.startswith(("skin_", "eyes_")) else 0.45
     s = shade[:, 0] / 255
     shade = shade.copy()
     shade[:, 0] = np.round(s / (1 - pale * (1 - s)) * 255 if pale < 0.8 else np.maximum(0.16, s) / (1 - pale * (1 - np.maximum(0.16, s))) * 255)
@@ -109,33 +114,45 @@ FAR = {"dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
 # (bags too much in pieces to thin: their body alone, as so many points with a skin drawn tight over them)
 BAGS = {}  # (the wardrobe makes each bag's far level itself now: a box of twelve triangles)
 # and what's under a pixel wide there isn't drawn at all (one triangle with no size, so that every piece has every level)
-# (a close beard, past the near level, is the one painted on the skin: a coarse shell over it cuts through it in patches)
-PAINTED = ("beard_short", "beard_strap", "beard_tache")  # (a goatee is hardly painted: the picture has whole beards only)
 SPECKS = ()  # (the wardrobe leaves these out far off itself: carry.finish)
 
 
 # and the near level, where one piece needn't be as fine as it was made
 NEAR = {"helmet_m": 1500, "agal": 480, "ghutra": 2200, "glasses_m": 480, "glasses_f": 480, "shades_m": 480, "shades_f": 480, "abaya": 4600, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1000, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
         "kameez_f": 3400, "dupatta_f": 1500, "saree_f": 1350, "sareeSkirt_f": 1650, "tshirt_f": 2000}
-MIDDLE = {"watch_m": 60, "watch_f": 60, "ring_m": 24, "ring_f": 24, "phone_m": 48, "phone_f": 48, "handbag_m": 190, "handbag_f": 190, "lanyard_m": 120, "lanyard_f": 120, "blouse_f": 840, "abaya": 1580, "hijab_a": 1280, "hair_wave": 700, "misbaha_m": 80, "hardhat_m": 400, "cap_m": 400, "helmet_m": 520, "backpack_m": 320, "backpack_f": 320, "crossbag_m": 260, "crossbag_f": 260, "toolbelt_m": 240, "vest_m": 620, "sandals_m": 210, "ghutra": 890, "agal": 200, "shades_m": 180, "shades_f": 180, "glasses_m": 180, "glasses_f": 180, "kameez_f": 1130, "dupatta_f": 500, "hair_long": 660, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740}
+MIDDLE = {"watch_m": 60, "watch_f": 60, "ring_m": 24, "ring_f": 24, "phone_m": 48, "phone_f": 48, "handbag_m": 190, "handbag_f": 190, "lanyard_m": 120, "lanyard_f": 120, "blouse_f": 840, "abaya": 1580, "hijab_a": 1280, "misbaha_m": 80, "hardhat_m": 400, "cap_m": 400, "helmet_m": 520, "backpack_m": 320, "backpack_f": 320, "crossbag_m": 260, "crossbag_f": 260, "toolbelt_m": 240, "vest_m": 620, "sandals_m": 210, "ghutra": 890, "agal": 200, "shades_m": 180, "shades_f": 180, "glasses_m": 180, "glasses_f": 180, "kameez_f": 1130, "dupatta_f": 500, "hair_long": 660, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740}
 # slots the shader has besides those in parts.py (material.ts SLOT)
-DETAIL, LENS, CARRY, BEARD = 11, 12, 13, 14
+DETAIL, LENS, CARRY = 11, 12, 13
 # (the pieces that are cut like one already here: thinned as that is)
 ALIKE = {"ghutra_back": "ghutra", "ghutra_over": "ghutra", "ghutra_peak": "ghutra", "agal_back": "agal", "agal_askew": "agal"}
 ALIKE.update({"shirt_m_short": "shirt_m", "tshirt_m_fit": "tshirt_m", "abaya_wide": "abaya"})
 ALIKE.update({f"{k}_{s}{i}": k + "_m" for k in ("glasses", "shades") for s in "mf" for i in (2, 3, 4, 5)})
+# (the everyday cuts, cuts.py: a street of them costs a phone less than the shirts and jeans they're worn in place of)
+CUTS = ("trousers_m", "jeans_m_loose", "shirt_m_tucked", "polo_m_tucked", "sweatshirt_m", "jacket_m", "shirt_m_open", "blouse_f_long", "cardigan_f", "dress_f_shirt")
+NEAR.update({**{n: 2000 for n in CUTS}, "jacket_m": 2300, "shirt_m_open": 2300, "polo_m_tucked": 1800, "skirt_f": 2200, "dress_f_shirt": 2600})
+MIDDLE.update({**{n: 540 for n in CUTS}, "jacket_m": 560, "polo_m_tucked": 500, "shirt_m_open": 540, "dress_f_shirt": 540, "trousers_m": 480, "jeans_m_loose": 500, "skirt_f": 420})
+FAR.update({**{n: 170 for n in CUTS}, "jacket_m": 200, "shirt_m_open": 190, "skirt_f": 130})
+# (Kuwaiti women's dress past the closed abaya: none dearer than the abaya or the scarf it stands in for)
+NEAR.update({"abaya_open": 3000, "sandals_f": 1000})
+MIDDLE.update({"abaya_open": 540, "sandals_f": 400})
+FAR.update({"abaya_open": 190, "sandals_f": 130, "oxford_m": 90, "flats_f_strap": 90})
+SECOND = {*CUTS, "track_m", "joggers_m", "skirt_f", "abaya_open", "abaya_ras", "hijab_c", "shayla", "bisht", "oxford_m", "loafers_m", "monk_m", "sneakers_m_slip", "loafers_f",
+          "coverall_m_tape", "station_m", "rider_m", "guard_m", "chef_m", "scrubs_m", "scrubs_f", "kurta_m"} - {"polo_m_tucked"}
 for table in (FAR, NEAR, MIDDLE):
     table.update({n: table[o] for n, o in ALIKE.items() if o in table})
 
 
 # far off, sleeves thinned by themselves (triangles for the pair): in a garment of many loose pieces they'd be the first to go
 SLEEVES = {"suit_m": 130}
+# (and trouser legs, below a height, at the middle level and far off: a waistband's lips and loops took nearly all there was)
+LEGS = {"trousers_m": (0.95, 350, 120)}
 
 
-def apart(P, k, target, sleeves):
-    """a level made from the one before it, its sleeves and the rest each brought down to their own share"""
+def apart(P, k, target, sleeves, below=None, above=9):
+    """a level made from the one before it, its sleeves (or what's below a height) and the rest each brought down to their own share"""
     src = P.lods[k - 1]
-    arm = (np.abs(P.pose[src][:, :, 0]) > 0.25).all(1)
+    src = src[P.pose[src][:, :, 1].min(1) < above]
+    arm = (np.abs(P.pose[src][:, :, 0]) > 0.25).all(1) if below is None else (P.pose[src][:, :, 1] < below).all(1)
     seam = np.zeros(len(P.p), bool)
     seam[np.intersect1d(P.place[src[arm]], P.place[src[~arm]])] = True
     lock = seam[P.place]
@@ -150,7 +167,13 @@ def apart(P, k, target, sleeves):
 def thinner(P, k, target):
     idx = parts.simplify(P.pose, P.lods[k], P.shade(P.tris), target, 1.0, None, (0.2, 0.2, 0.2))
     if k and len(idx) > target * 1.2:
-        idx = parts.simplify(P.pose, idx, P.shade(P.tris), target, 0.5, None, (0.2, 0.2, 0.2), prune=True)
+        less = parts.simplify(P.pose, idx, P.shade(P.tris), target, 0.5, None, (0.2, 0.2, 0.2), prune=True)
+        # (it drops what's loose: small things, but once a pair of trousers' two legs, and far off they were gone. Then rather a few too many)
+        area = lambda t: np.linalg.norm(np.cross(P.pose[t[:, 1]] - P.pose[t[:, 0]], P.pose[t[:, 2]] - P.pose[t[:, 0]]), axis=1).sum()
+        if area(less) > 0.9 * area(idx):
+            idx = less
+        else:
+            print("     kept whole at level", k, P.name, len(idx), "for", target, flush=True)
     P.lods = [idx if i == k else l for i, l in enumerate(P.lods)]
 
 
@@ -180,9 +203,9 @@ def own_picture(m):
     return (m.extra or {}).get("own") if isinstance(m.extra, dict) else None
 
 
-def is_hair(m):
-    """hair and beards need no picture: their strands are drawn as they're seen (hair.py)"""
-    return isinstance(m.extra, dict) and bool(m.extra.get("hair"))
+def same(m):
+    """the garment a piece is cut like, point for point, where only its picture is its own (cuts.like)"""
+    return m.extra.get("same") if isinstance(m.extra, dict) else None
 
 
 def on_skin(name):
@@ -191,10 +214,11 @@ def on_skin(name):
 
 # what the player comes in (src/engine/character/people/player.ts), and what else the wardrobe has: tests/people.test.ts
 # holds these to it
-OWN = ("skin_m", "eyes_m", "agal", "beard_short", "dishdasha", "ghutra", "pen_m", "sandals_m", "watch_m")
-OWN_MORE = ("beard_full", "beard_goatee", "beard_tache", "chinos_m", "gahfiya", "ghutra_back", "ghutra_over", "ghutra_peak", "glasses_m4",
-            "hair_fade", "hair_sides", "jeans_m", "polo_m", "shades_m", "shirt_m", "shirt_m_short", "shoes_m", "shorts_m", "sneakers_m",
-            "suit_m", "sweater_m", "tshirt_m")
+OWN = ("skin_m", "eyes_m", "agal", "dishdasha", "ghutra", "pen_m", "sandals_m", "watch_m")
+OWN_MORE = ("chinos_m", "gahfiya", "ghutra_back", "ghutra_over", "ghutra_peak", "glasses_m4",
+            "jeans_m", "polo_m", "shades_m", "shirt_m", "shirt_m_short", "shoes_m", "shorts_m", "sneakers_m",
+            "suit_m", "sweater_m", "tshirt_m",
+            "belt_m", "jeans_m_loose", "oxford_m", "shirt_m_tucked", "trousers_m", "loafers_m", "monk_m")
 
 
 def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, more=()):
@@ -208,11 +232,25 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, 
     kept = os.path.join(shades, "shade.pkl")
     store = pickle.load(open(kept, "rb")) if os.path.exists(kept) else {}
     solid = {s: parts.tree(made[f"skin_{s}"].part.pose, made[f"skin_{s}"].part.lods[1]) for s in "mf"}
+    recs = {}
     for name in (*names, *more):
         if more and name == more[0]:
             head, out = [], bytearray()
             files.append((head, out))
             SAID.clear()
+        of = same(made[name])
+        if of:
+            # (cut like another: its points, looked up in a picture of its own; under a kilobyte)
+            r0, r1 = atlas.rect(made[of].tile), atlas.rect(made[name].tile)
+            k = r1[2:] / r0[2:]
+            o = made[of].part
+            rec = dict(name=name, sex=o.sex, n=0, like=of, at=[round(float(x), 7) for x in (*k, *(r1[:2] - r0[:2] * k))])
+            rec["weave"] = int(np.clip(round(recs[of]["weave"] / np.sqrt(k[0] * k[1])), 1, 255))
+            if of in outfits.MADE_FROM:
+                rec["by"], rec["licence"] = outfits.MADE_FROM[of], outfits.LICENCE[of]
+            head.append(rec)
+            say("   ", name, "cut like", of)
+            continue
         P = copy.copy(made[name].part)
         if name.startswith("skin_"):
             near[P.sex] = copy.copy(P)
@@ -220,25 +258,35 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, 
         elif getattr(P, "bound", False):
             P = parts.bind_to(P, near[P.sex])
         elif getattr(P, "fitted", False):
-            P = parts.bind_to(P, near[P.sex], bones)
+            if name in FALLS:
+                # (what hangs from the hips goes out and in with the hips, not with the crease under a paunch: tied to the skin as
+                # far down as they go)
+                Q = copy.copy(P)
+                y = P.pose[:, 1]
+                Q.pose = np.where((y < 1.04)[:, None] & (P.W[:, [i for i, b in enumerate(bones) if "arm" in b or "hand" in b]].sum(1) < 0.3)[:, None], np.stack([P.pose[:, 0], 1.04 - (1.04 - y) * FALLS[name], P.pose[:, 2]], 1), P.pose)
+                P.bind = parts.bind_to(Q, near[P.sex], bones).bind
+            else:
+                P = parts.bind_to(P, near[P.sex], bones)
         if name in BAGS:
             bagged(P, BAGS[name])
         if name in FAR:
             if name in SLEEVES:
                 apart(P, 2, FAR[name], SLEEVES[name])
+            elif name in LEGS:
+                apart(P, 2, FAR[name], LEGS[name][2], LEGS[name][0], 1.0)   # (far off without the band: a shirt or a belt is there)
             else:
                 thinner(P, 2, FAR[name])
-        if name in PAINTED:
-            P.lods = [P.lods[0], *[np.repeat(P.lods[1][:1, :1], 3, 1)] * 2]
         if name.startswith(SPECKS):
             P.lods = [*P.lods[:2], np.repeat(P.lods[1][:1, :1], 3, 1)]
         if name in NEAR:
             thinner(P, 0, NEAR[name])
-        if name in MIDDLE:
+        if name in LEGS:
+            apart(P, 1, MIDDLE[name], LEGS[name][1], LEGS[name][0])
+        elif name in MIDDLE:
             thinner(P, 1, MIDDLE[name])
         P.lods = P.lods[levels[0]: levels[1]]
         # (what has a colour of its own: a beard, lenses, a bag, a watch)
-        slot = BEARD if name.startswith("beard_") else CARRY if name.startswith(("crossbag_", "backpack_", "handbag_", "shoulderbag_", "toolbelt_", "misbaha_")) else DETAIL if name.startswith(("watch_", "ring_")) else None
+        slot = CARRY if name.startswith(("crossbag_", "backpack_", "handbag_", "shoulderbag_", "toolbelt_", "misbaha_")) else DETAIL if name.startswith(("watch_", "ring_")) else None
         if slot is not None:
             P.slot = np.full(len(P.p), slot)
         elif name.startswith(("glasses_", "shades_")):
@@ -260,24 +308,21 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, 
             skins[P.sex] = back, P.lods[0]
         n = len(P.p)
         own = own_picture(made[name])
-        strands = is_hair(made[name])
-        rect = np.array([0, 0, 1, 1]) if own or strands or name.startswith("skin_") else (skin if on_skin(name) else atlas).rect(made[name].tile)
+        rect = np.array([0, 0, 1, 1]) if own or name.startswith("skin_") else (skin if on_skin(name) else atlas).rect(made[name].tile)
         uv = P.uv * rect[2:] + rect[:2]
         if name.startswith("skin_"):
             for r, t in enumerate((f"face_{P.sex}0", *(f"{n}_{P.sex}" for n in wardrobe.REGIONS[1:]))):
                 at = skin.rect(t)
                 uv[P.region == r] = P.uv[P.region == r] * at[2:] + at[:2]
-        lo, step, q = squeeze.places(P.p, on_skin(name) or strands or np.ptp(P.p, axis=0).max() < 0.4)
+        lo, step, q = squeeze.places(P.p, on_skin(name) or np.ptp(P.p, axis=0).max() < 0.4)
         ix, wt = squeeze.bones(*parts.top4(P.W))
         # (its places in a picture are counted in quarters of a texel: of the half-size pictures' in a phone's files)
-        grid = [squeeze.HAIR] * 2 if strands else [int(x) * squeeze.QUARTER // (2 if half else 1) for x in (own["size"] if own else SKIN if on_skin(name) else ATLAS)]
+        grid = [int(x) * squeeze.QUARTER // (2 if half else 1) for x in (own["size"] if own else SKIN if on_skin(name) else ATLAS)]
         rec = dict(name=name, sex=P.sex, n=n, lo=[round(float(x), 6) for x in lo], step=step, grid=grid)
         if name in outfits.MADE_FROM:
             rec["by"], rec["licence"] = outfits.MADE_FROM[name], outfits.LICENCE[name]
         if own or on_skin(name):
             rec["own"] = 1 if own else 2
-        if strands:
-            rec["own"] = 3
         rec["pos"] = stream(out, q, 8)
         rec["nrm"] = stream(out, squeeze.normals(P.n, P.slot), 4)
         rec["uv"] = stream(out, np.minimum(65535, np.round(np.clip(uv, 0, 1) * grid)).astype(np.uint16), 4)
@@ -291,17 +336,11 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, 
             d1, d2 = u1 - u0, u2 - u0
             texels = np.abs(d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]).sum()
             rec["weave"] = int(np.clip(round(np.sqrt(cloth_ / max(texels, 1e-9)) / 2e-5), 1, 255))
-        if strands:
-            # how much hair there is at each point, and how deep in it lies (0 to 3 are flags of other things), and
-            # whether it's long strands (3) or short hairs (4)
-            b = np.round(P.strand[:, [0, 1, 2, 2]] * [251, 255, 1, 0] + [4, 0, 3, 0]).astype(np.uint8)
-            rec["flag"] = stream(out, b, 4)
-        elif P.flags.any():
+        if P.flags.any():
             rec["flag"] = stream(out, np.repeat(P.flags[:, None].astype(np.uint8), 4, 1), 4)
-        if not strands:
-            own_tree = solid[P.sex] if name.startswith("skin_") else parts.tree(P.pose, P.lods[0])
-            # (in 63rds)
-            rec["shade"] = stream(out, np.round(lit_by_itself(name, parts.shading(P, own_tree, solid[P.sex], store, name.startswith("ghutra"))) / 255 * 63).astype(np.uint8), 4)
+        own_tree = solid[P.sex] if name.startswith("skin_") else parts.tree(P.pose, P.lods[0])
+        # (in 63rds)
+        rec["shade"] = stream(out, np.round(lit_by_itself(name, parts.shading(P, own_tree, solid[P.sex], store, name.startswith("ghutra"))) / 255 * 63).astype(np.uint8), 4)
         if P.moves:
             rec["moves"] = {}
             for k in figure.SHAPES:
@@ -326,9 +365,14 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, 
             assert (ids >= 0).all(), name
             rec["bind"] = stream(out, squeeze.ties(ids, P.bind[1], tris), 4)
         if getattr(P, "covered", None) is not None:
-            rec["cover"] = stream(out, P.covered.astype(np.uint32)[:, None], 4)
+            # (31 garments to a word: a piece nothing of a word hides goes without it)
+            for k, key in ((0, "cover"), (31, "cover2")):
+                b = ((P.covered >> np.uint64(k)) & np.uint64(0x7FFFFFFF)).astype(np.uint32)
+                if b.any() or (k == 0 and name.startswith("skin_")):
+                    rec[key] = stream(out, b[:, None], 4)
         rec["lods"] = [indices(out, l, n) for l in P.lods]
         head.append(rec)
+        recs[name] = rec
         say("   ", name, n, "points,", [int(l[2] / 3) for l in rec["lods"]], "triangles")
     pickle.dump(store, open(kept, "wb"))
     return files
@@ -344,22 +388,38 @@ def rim(P):
     return np.concatenate([e[:, 0] + (e[:, 1] - e[:, 0]) * k for k in np.linspace(0, 1, 7)])
 
 
+# tops worn inside the waistband
+TUCKED = ("blouse_f", "shirt_m_tucked", "polo_m_tucked")
+
+
+# what hangs free from the hips though it goes with the skin: how much of its length below them is
+FALLS = {"abaya_open": 0.15, "blouse_f_long": 0.25, "skirt_f": 0.15, "cardigan_f": 0.2}
+
+SCARVES = ("hijab_a", "hijab_b", "hijab_c", "shayla")
+
+# what closes in all that's under it but between its two edges: how far past those what's under it is still there, m
+CLOSES = {"abaya_open": 0.03, "abaya_ras": 0.04, "bisht": 0.015, "cardigan_f": 0.04}
+
+# what's worn open down the front, with what's under it seen
+OPEN = ("cardigan_f", "shirt_m_open", "abaya_open", "abaya_ras", "bisht")
+
+
 # what each garment hides, as bits: those that hide something
 def covers(w, made, say):
     """for every point of the skin (and of clothes worn under others) which garments it can't be seen through"""
-    outer = [n for n, m in made.items() if not n.startswith(("skin_", "eyes_", "hair_", "beard_", "lashes_", "glasses", "shades", "agal", "watch_", "ring_", "lanyard_", "crossbag_", "backpack_", "phone_", "pen_", "toolbelt_", "handbag_", "shoulderbag_", "misbaha_"))]
+    outer = [n for n, m in made.items() if not n.startswith(("skin_", "eyes_", "lashes_", "glasses", "shades", "agal", "watch_", "ring_", "lanyard_", "crossbag_", "backpack_", "phone_", "pen_", "toolbelt_", "handbag_", "shoulderbag_", "misbaha_", "belt_", "tie_", "hood_", "collar_", "gahfiya_rim")) and not same(m)]
     bits = {}
     for s in "mf":
         for i, n in enumerate(sorted(n for n in outer if made[n].part.sex == s)):
-            assert i < 31, "too many garments for 31 bits"
+            assert i < 62, "too many garments for two words of 31 bits"
             bits[n] = i
     # what lies over what: a piece hides only what is below it
-    layer = lambda n: (0 if n.startswith("skin") else 1 if n == "blouse_f" or n.startswith(("sneakers", "shoes", "flats", "sandals")) else 2 if n.startswith(("jeans", "chinos", "shalwar", "trousers", "shorts")) else
-                       4 if n in ("vest_m", "saree_f", "sareeSkirt_f", "dupatta_f") else 5 if n.startswith("abaya") else 5.5 if n == "underscarf" else 6 if n.startswith("ghutra_") or n in ("ghutra", "hijab_a", "hijab_b", "niqab", "cap_m", "gahfiya", "hardhat_m", "helmet_m") else 3) + (1 if n == "niqab" else 0)
-    under = {s: sorted((n for n, m in made.items() if m.part.sex == s and (n in outer or n.startswith("skin_")) and (layer(n) < 5 or n == "hijab_b")), key=layer) for s in "mf"}
+    layer = lambda n: (0 if n.startswith("skin") else 1 if n in TUCKED or n.startswith(("sneakers", "shoes", "flats", "sandals", "oxford", "boots", "slides", "loafers")) else 2 if n.startswith(("jeans", "chinos", "shalwar", "trousers", "shorts", "joggers", "skirt", "lungi")) else
+                       4 if n in ("vest_m", "saree_f", "sareeSkirt_f", "dupatta_f", "jacket_m", "shirt_m_open", "cardigan_f") else 7 if n == "abaya_ras" else 5 if n.startswith("abaya") or n == "bisht" else 5.5 if n == "underscarf" else 6 if n.startswith("ghutra_") or n in ("ghutra", *SCARVES, "niqab", "cap_m", "gahfiya", "hardhat_m", "helmet_m") else 3) + (1 if n == "niqab" else 0)
+    under = {s: sorted((n for n, m in made.items() if m.part.sex == s and (n in outer or n.startswith("skin_")) and (layer(n) < 5 or n in SCARVES or n in ("bisht", "ghutra_back", "abaya", "abaya_wide", "abaya_open"))), key=layer) for s in "mf"}
     # (pairs nobody wears together, which needn't be worked out: everything else is)
-    never = {(a, b) for a in outer for b in ("dishdasha", "dress_f", "kameez_m") if a != b and not a.startswith("shalwar")}
-    long = ("dishdasha", "abaya", "abaya_wide", "abaya_open", "dress_f", "saree", "kameez_m", "kameez_f")
+    never = {(a, b) for a in outer for b in ("dishdasha", "dress_f", "dress_f_shirt", "kameez_m") if a != b and not a.startswith("shalwar")}
+    long = ("dishdasha", "abaya", "abaya_wide", "abaya_open", "abaya_ras", "bisht", "dress_f", "dress_f_shirt", "skirt_f", "lungi_m", "saree", "kameez_m", "kameez_f")
     for s in "mf":
         trees = {n: parts.tree(made[n].part.pose, made[n].part.lods[0]) for n in bits if made[n].part.sex == s}
         for inner in under[s]:
@@ -370,15 +430,34 @@ def covers(w, made, say):
             # each place once
             _, one, back = np.unique(P.place, return_index=True, return_inverse=True)
             q, d = P.pose[one], n[one]
-            out = np.zeros(len(one), np.uint32)
+            out = np.zeros(len(one), np.uint64)
             a, b = back.ravel()[P.tris[:, [0, 1, 2]]], back.ravel()[P.tris[:, [1, 2, 0]]]
             for g, t in trees.items():
-                if layer(g) <= layer(inner) or (inner, g) in never:
+                if inner == "ghutra_back" and g == "bisht":
+                    # (a bisht's collar lies over the thrown-back ghutra's front, but where that stands out past it)
+                    o_ = q * [1, 0, 1] - [0, 0, 0.02]
+                    o_ /= np.maximum(1e-6, np.linalg.norm(o_, axis=1, keepdims=True))
+                    hit = np.array([t.ray_cast((x - k * 0.004).tolist(), k.tolist(), 0.07)[3] is not None for x, k in zip(q, o_)])
+                    gone = (q[:, 2] > 0) & (hit & (q[:, 1] < 1.50) | (q[:, 1] < 1.48) & (np.abs(q[:, 0]) < 0.21))
+                    # (and those next to them: the ring that's still drawn round what's hidden came out through its shoulders)
+                    more = gone.copy()
+                    for i in range(3):
+                        np.logical_or.at(more, a[:, i], gone[b[:, i]])
+                        np.logical_or.at(more, b[:, i], gone[a[:, i]])
+                    out |= (more & (q[:, 2] > 0.01) & (q[:, 1] < 1.53)).astype(np.uint64) << np.uint64(bits[g])
+                    continue
+                if layer(g) <= layer(inner) or (inner, g) in never or inner.startswith("ghutra") or (inner.startswith("abaya") and g not in SCARVES) or (g == "abaya_ras" and inner in SCARVES):
                     continue
                 # (from a little inside: tight clothes dip under the skin here and there)
-                deep = (0.035 if g in long else 0.018) if inner.startswith("skin") else 0.075 if inner == "blouse_f" else 0.028
+                deep = (0.035 if g in long else 0.018) if inner.startswith("skin") else 0.075 if inner in TUCKED else 0.028
                 reach = deep + (0.30 if g in long else 0.07)
                 hit = np.array([t.ray_cast((x - k * deep).tolist(), k.tolist(), reach)[3] is not None for x, k in zip(q, d)])
+                if inner == "bisht":
+                    # (over the back the ghutra lies on it, and close under it here and there; in front only what's really under it goes)
+                    o_ = q * [1, 0, 1] - [0, 0, 0.02]
+                    o_ /= np.maximum(1e-6, np.linalg.norm(o_, axis=1, keepdims=True))
+                    far = np.where(q[:, 2] > 0, -0.004, 0.05)
+                    hit = np.array([t.ray_cast((x - k * f).tolist(), k.tolist(), 0.07 + f)[3] is not None for x, k, f in zip(q, o_, far)])
                 hem = np.zeros(len(q), bool)
                 if not inner.startswith("skin"):
                     # (or straight out from the body's middle: a tail turned under looks the wrong way)
@@ -388,7 +467,7 @@ def covers(w, made, say):
                 if g in long:
                     # shins stay: the hem swings up off them
                     hit &= ~((q[:, 1] < 0.30) & (P.leg[one] > 0.5) if inner.startswith("skin") else (q[:, 1] < 0.30))
-                if inner.startswith("skin") and g.startswith(("tshirt", "polo", "shirt", "sweater", "tunic", "blouse", "coverall")):
+                if inner.startswith("skin") and g.startswith(("tshirt", "polo", "shirt", "sweater", "tunic", "blouse", "coverall", "sweatshirt", "track", "jacket", "cardigan")):
                     # (an armpit's cloth is pinched between arm and chest, so rays miss it: always under a sleeve)
                     names = w.figs[s].skel.names
                     arm = P.W[one][:, [i for i, k in enumerate(names) if k.startswith("upperarm")]].sum(1)
@@ -398,6 +477,10 @@ def covers(w, made, say):
                     hem &= pinched & ~hit
                     hit |= pinched & ~hem
 
+                if g in ("abaya_ras", "bisht"):
+                    # (the hands are inside it, holding it closed: an arm that swings mustn't come out through it)
+                    names = w.figs[s].skel.names
+                    hit |= P.W[one][:, [i for i, k in enumerate(names) if k.startswith(("upperarm", "lowerarm", "hand", "index", "middle", "ring", "pinky", "thumb"))]].sum(1) > 0.3
                 if g.startswith("ghutra") and inner == "dishdasha":
                     # (beside the armpits all but what's near the ghutra's edges: an arm held out at a steering wheel
                     # pushes the robe through it there)
@@ -417,19 +500,40 @@ def covers(w, made, say):
                 # (the dishdasha's points are close together: one ring only, or the gap between a ghutra's two ends is
                 # taken for hidden; and then five back, for a ghutra's edge stands off the chest and is seen under)
                 robe = inner == "dishdasha"
-                for join in [np.logical_or] * (1 if robe else 3) + [np.logical_and] * (6 if robe else 3):
+                # (and what's worn open would be closed by it)
+                for join in [np.logical_or] * (0 if g in OPEN else 1 if robe or inner == "bisht" else 3) + [np.logical_and] * (6 if robe else 1 if g in OPEN or inner == "bisht" else 3):
                     hit = ring(hit, join)
                 if g.startswith("ghutra") and robe:
                     hit = (hit | pit) & ~armpit
                 hit &= ~hem
+                if g in CLOSES and (not inner.startswith("skin") or g == "abaya_open"):
+                    # (all round but between its two edges it closes in what's under it, however that's folded)
+                    e = rim(made[g].part)
+                    e = e[(e[:, 2] > 0.02) & (np.abs(e[:, 0]) < 0.2)]
+                    ys = np.linspace(0.1, 1.45, 28)
+                    edge = np.array([np.abs(e[np.abs(e[:, 1] - y) < 0.05][:, 0]).max(initial=0.05) for y in ys])
+                    names = w.figs[s].skel.names
+                    arm = P.W[one][:, [i for i, k in enumerate(names) if k.startswith(("upperarm", "lowerarm", "hand"))]].sum(1)
+                    # (down to its hem, but for the legs, which it swings clear of; a trouser leg is further round than what hangs)
+                    low = 0.30 if inner.startswith("skin") else made[g].part.pose[:, 1].min() + 0.05 if g == "cardigan_f" else -1
+                    # (a cloak's sleeves too, where it has none)
+                    hit |= ((arm < 0.3) | (g in ("abaya_ras", "bisht"))) & (q[:, 1] > low) & (q[:, 1] < (1.505 if g == "bisht" else 1.40)) & ((q[:, 2] < 0) | (np.abs(q[:, 0]) > np.interp(q[:, 1], ys, edge) + CLOSES[g] + (0 if layer(inner) != 2 else 0.09 if g == "abaya_open" else 0.03)))
+                if g == "abaya_open" and layer(inner) == 2:
+                    # (a stride opens it wider than it hangs: the trouser legs stay whole in front)
+                    hit &= ~((q[:, 2] > 0) & (q[:, 1] < 0.95) & (np.abs(q[:, 0]) < np.interp(q[:, 1], ys, edge) + CLOSES[g] + 0.09))
+                if inner == "bisht" and g.startswith("ghutra"):
+                    hit &= ~((q[:, 2] > -0.01) & (q[:, 1] < 1.54) & (np.abs(q[:, 0]) < 0.24))
                 bare = (made[g].extra or {}).get("throat")
                 if bare and inner.startswith("skin"):
                     hit &= ~((np.abs(q[:, 0]) < bare[0]) & (q[:, 1] > bare[1]) & (d[:, 2] > 0))
-                if g in ("hijab_a", "hijab_b") and inner.startswith("skin"):
+                if g in SCARVES and inner.startswith("skin"):
                     # (round the face it stands off the jaw and the cheeks, and is looked in under)
                     off = np.array([(lambda h: 0 if h is None else h - deep)(t.ray_cast((x - k * deep).tolist(), k.tolist(), reach)[3]) for x, k in zip(q, d)])
                     hit &= ~((cKDTree(rim(made[g].part)).query(q)[0] < 0.024) & (off > 0.0035) & (q[:, 2] > 0.0) & (q[:, 1] > faces.landmarks(w.figs[s])["chin"] - 0.03))
-                if g == "sandals_m":
+                if g == "niqab" and inner.startswith("skin"):
+                    # (beside the ears, between its hood and its veil, a strip of cheek could be seen on a heavy woman)
+                    hit |= (q[:, 2] < 0.055) & (np.abs(q[:, 0]) > 0.045) & (q[:, 1] > 1.47) & (q[:, 1] < 1.70)
+                if g in ("sandals_m", "sandals_f", "slides_m"):
                     # (they leave the foot bare but for the sole it stands on)
                     hit &= (d[:, 1] < -0.4) & (q[:, 1] < 0.034)
                 if g.startswith("ghutra") and inner.startswith("skin"):
@@ -440,23 +544,33 @@ def covers(w, made, say):
                     say("    ", g, "hides of the ears", int((through & (q[:, 2] > 0.025) & (q[:, 1] > 1.50) & (q[:, 1] < 1.655)).sum()))
                     hit |= through & (q[:, 1] > 1.55)
                     hit &= ~((q[:, 2] > 0.025) & (q[:, 1] > 1.50) & (q[:, 1] < 1.655) & ~through)
-                out |= hit.astype(np.uint32) << np.uint32(bits[g])
+                out |= hit.astype(np.uint64) << np.uint64(bits[g])
             P.covered = out[back.ravel()]
         say("  hidden under clothes:", s, len(trees), "garments")
+    # (cut alike, they hide alike)
+    bits.update({n: bits[same(m)] for n, m in made.items() if same(m)})
     return bits
 
 
 def write(w, made, folder, say):
     os.makedirs(folder, exist_ok=True)
     tailor.finish(w.figs["m"], made["dishdasha"].part, made["ghutra"].part, made["skin_m"].part, say)
+    for n, m in made.items():
+        if not same(m) and not n.startswith(("skin_", "eyes_", "dishdasha", "ghutra", "hijab", "shayla", "underscarf", "niqab", "bisht", "abaya_ras", "gahfiya", "agal")):
+            fig = w.figs[m.part.sex]
+            cloth.armpits(fig, m.part)
+            if n.startswith(("shirt_m", "coverall", "station", "guard")):
+                cloth.layers(fig, m.part)
     bits = covers(w, made, say)
     # the pictures
     A = bake.Atlas(*ATLAS)
-    A.fit({m.tile: m.size for n, m in made.items() if not own_picture(m) and not on_skin(n) and not is_hair(m)})
+    # (the second wave's pictures a fifth smaller each way than they're made: what was there before keeps nearly all of its own)
+    smaller = lambda n, m: tuple(max(8, int(round(v * 0.8 / 8)) * 8) if v > 64 else v for v in m.size) if n in SECOND else m.size
+    A.fit({m.tile: smaller(n, m) for n, m in made.items() if not own_picture(m) and not on_skin(n)})
     say(f"the clothes' picture is filled to {max(y + h for _, y, _, h in A.tiles.values()) / ATLAS[1]:.0%}")
     done = set()
     for name, m in made.items():
-        if m.tile in done or own_picture(m) or on_skin(name) or is_hair(m):
+        if m.tile in done or own_picture(m) or on_skin(name):
             continue
         done.add(m.tile)
         assert np.ptp(m.colour, axis=2).max() < 0.01, f"{name}'s picture has a colour of its own"
@@ -496,7 +610,7 @@ def write(w, made, folder, say):
     for f, a, q_ in (("robe", planes, 90), ("robe-half", half, 86)):
         Image.fromarray((np.concatenate(list(a)) * 255 + 0.5).astype(np.uint8)).convert("RGB").save(os.path.join(folder, f"{f}.webp"), quality=q_, method=6)
     # the meshes: the skins first (others are tied to them)
-    names = sorted(made, key=lambda n: (not n.startswith("skin_"), n))
+    names = sorted(made, key=lambda n: (not n.startswith("skin_"), bool(same(made[n])), n))   # (and last what's cut like another)
     skel = {}
     for s, fig in w.figs.items():
         sk = fig.skel

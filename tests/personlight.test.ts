@@ -14,7 +14,7 @@ import { brimOf, eyeLine, personShader } from "../src/engine/character/people/ma
 const buf = (p: string) => { const b = readFileSync(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
 await MeshoptDecoder.ready;
 const kit = PeopleKit.read(buf("public/assets/characters/people/people.bin"), null);
-kitHas(n => kit.has(n));
+kitHas(n => kit.wears(n));
 const figure = (dress: DressName, seed = 17) => { const p = personFor(seed, { place: "street", winter: false, dress }); return figureOf(p, wearOf(p)); };
 /** how high the eyes of a body are as it rests: the top three centimetres of what's in the eyes' slot (the teeth are in it too, lower) */
 function eyesOf(g: THREE.BufferGeometry): number {

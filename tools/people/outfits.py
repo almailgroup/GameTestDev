@@ -1,4 +1,4 @@
-"""Every piece of clothing, hair and headwear, and how it is cut, fitted, coloured and painted."""
+"""Every piece of clothing and headwear, and how it is cut, fitted, coloured and painted."""
 import os
 import numpy as np
 from scipy import ndimage
@@ -6,13 +6,15 @@ from scipy import ndimage
 import bake
 import carry
 import cloth
+import cuts
 import ease
 import faces
-import hair
+import gulf
 import hats
 import figure
 import headcloth
 import sandals
+import shoes
 import specs
 import parts
 from scipy.spatial import cKDTree
@@ -20,6 +22,7 @@ from scipy.spatial import cKDTree
 import rig
 import robes
 import tailor
+import work
 from parts import FLAG_SKIRT, GEAR, HAIR, HEAD, LOW, OVER, Part, RAW, SHOE, TOP, TRIM
 
 step = robes.smoothstep
@@ -30,14 +33,19 @@ MADE_FROM = {
     **{n: "the MakeHuman team" for n in (
         "skin_m", "skin_f", "eyes_m", "eyes_f", "jeans_m", "jeans_f", "tshirt_m", "tshirt_f", "shirt_m", "blouse_f", "coverall_m", "shoes_m", "shirt_m_short", "tshirt_m_fit")},
     "polo_m": "Namuhekam", "sweater_m": "Margaret Toigo", "suit_m": "Margaret Toigo", "flats_f": "Margaret Toigo",
+    **{n: "the MakeHuman team" for n in ("sweatshirt_m", "collar_m", "track_m", "jacket_m")},
+    **{n: "Elvaerwyn" for n in ("trousers_m", "joggers_m", "shirt_m_tucked", "shirt_m_open", "tie_m")},
+    "oxford_m": "Mindfront", "loafers_m": "Mindfront", "monk_m": "Mindfront", "loafers_f": "Mindfront", "flats_f_strap": "Margaret Toigo", "sneakers_m_slip": "punkduck",
+    "coverall_m_tape": "the MakeHuman team", "rider_m": "the MakeHuman team", "chef_m": "the MakeHuman team", "scrubs_m": "the MakeHuman team", "station_m": "Namuhekam", "guard_m": "Elvaerwyn", "scrubs_f": "janexx",
+    "jeans_m_loose": "punkduck", "polo_m_tucked": "Namuhekam", "cardigan_f": "Mindfront",
     "chinos_m": "Mindfront", "tunic_f": "janexx", "sneakers_m": "punkduck", "sneakers_f": "punkduck",
-    "hijab_a": "lam_m_zack", "hijab_b": "witmerad",
+    "hijab_b": "witmerad",
 }
 # on what terms: only these two may ship (mh.licence reads what each file says of itself and stops the build at anything else)
-CREDIT = ("Mindfront", "janexx", "punkduck", "lam_m_zack", "witmerad")
+CREDIT = ("Elvaerwyn", "Mindfront", "janexx", "punkduck", "witmerad")
 LICENCE = {n: "CC BY" if by in CREDIT else "CC0" for n, by in MADE_FROM.items()}
-# the two headscarves' models, on Sketchfab: lam_m_zack's "Hijab", witmerad's "hijab 2.2"
-MODELS = ("ee50e01adc864ccc880caed9b5eb3bcb", "73d96cfb751d4ad9a8decae6082c1a07")
+# a headscarf's model, on Sketchfab: witmerad's "hijab 2.2"
+MODELS = ("73d96cfb751d4ad9a8decae6082c1a07",)
 
 
 def line(x, at, width):
@@ -134,7 +142,7 @@ def recipes(w):
     add("shirt_m_short", lambda: ease.loose(w, w.worn("shirt_m_short", "m", "male_casualsuit03", TOP, (448, 448), (2600, 900, 280), pick=short, flat=1.0, tile="shirt_m", ao=(1.0, 0.0)), amount=0.85, cuff=0.012))
     add("tshirt_m_fit", lambda: ease.loose(w, w.worn("tshirt_m_fit", "m", "male_casualsuit06", TOP, (512, 288), (2600, 900, 280), pick=lambda uv, p, lo, hi: hi[1] > 1.13, flat=1.0, tile="tshirt_m", ao=(1.0, 0.0)), amount=0.3, ease=0.003, arm=0.002, cuff=0.0))
     add("sweater_m", lambda: ease.loose(w, w.worn("sweater_m", "m", "toigo_fisherman_sweater", TOP, (400, 400), (3000, 1000, 300), flat=0.2, bump=0.8, ao=(1.0, 0.0)), amount=0.85, ease=0.009, arm=0.007))
-    add("chinos_m", lambda: w.worn("chinos_m", "m", "mindfront_male_trousers_2", LOW, (400, 400), (3000, 1000, 280), flat=0.5))
+    add("chinos_m", lambda: cuts.refit(w, w.worn("chinos_m", "m", "mindfront_male_trousers_2", LOW, (400, 400), (20000, 1000, 280), flat=0.5), 7))
     add("coverall_m", lambda: ease.loose(w, w.worn("coverall_m", "m", "male_casualsuit01", TOP, (448, 448), (4600, 1600, 440), flat=0.8, ao=(1.0, 0.0)), amount=0.6))
     add("shoes_m", lambda: w.worn("shoes_m", "m", "shoes03", SHOE, (192, 192), (1300, 420, 110), flat=0.3, wash=0.6))
     add("tunic_f", lambda: w.sewn(ease.loose(w, w.worn("tunic_f", "f", "janexx_old_female_sweater", TOP, (400, 400), (3000, 1000, 300), flat=1.0, ao=(1.0, 0.0)), amount=0.85, ease=0.008), neck=0, folds=0.6, seed=5))
@@ -153,7 +161,15 @@ def recipes(w):
         big = ndimage.median_filter(g, 41)
         return bake.srgb(np.clip(bake.NEUTRAL * np.clip(g / np.maximum(big, 0.004), 0.6, 1.5) ** 0.6, 0, 1))[..., None] * np.ones(3)
 
-    add("suit_m", lambda: w.worn("suit_m", "m", "toigo_male_suit_3", OVER, (512, 512), (5200, 1800, 480), slots=suit_slot, colour=evened))
+    def suit():
+        made = w.worn("suit_m", "m", "toigo_male_suit_3", OVER, (512, 512), (5200, 1800, 480), slots=suit_slot, colour=evened)
+        P = made.part
+        # (the model's pocket square was a flat white bar across the chest: without it)
+        P.slot[(P.slot == TOP) & (np.abs(P.pose[:, 0]) > 0.062) & (P.pose[:, 1] > 1.15) & (P.pose[:, 1] < 1.42)] = OVER
+        # (and the jacket's edge came up through the tie in dark specks: the tie lies over the shirt, not in it)
+        return cuts.settle(w, P, P.pose + np.outer((P.slot == TRIM) * 0.0045 * step(1.45, 1.38, P.pose[:, 1]), [0, 0, 1])) and made
+
+    add("suit_m", suit)
 
     def beside(sex, name, file):
         return os.path.join(w.clothes(name).dir, file)
@@ -257,7 +273,7 @@ def recipes(w):
             x, y = np.abs(p[..., 0]), p[..., 1]
             return np.clip(band(y, 1.04, 1.09) + band(y, 1.17, 1.22) + band(x, 0.085, 0.13) * (y > 1.22) * (t < 0.12), 0, 1)
 
-        return w.hung("vest_m", "m", cut, OVER, (320, 320), frames=20, pin=lambda v: np.clip((v[:, 1] - 1.38) / 0.04, 0, 1), paint=paint, mask=mask, bend=2.0, lods=(1800, 700, 220), over=("shirt_m",))
+        return w.hung("vest_m", "m", cut, OVER, (320, 320), frames=20, pin=lambda v: np.clip((v[:, 1] - 1.38) / 0.04, 0, 1), paint=paint, mask=mask, bend=2.0, lods=(1800, 700, 220), over=("shirt_m",), neckline=(-0.004, 0.092, 1.520))
 
     add("vest_m", vest)
 
@@ -389,11 +405,7 @@ def recipes(w):
     for n_ in headcloth.AGALS:
         add(n_, lambda n_=n_: headcloth.agal(w, n_))
 
-    HIJAB, HIJAB2 = MODELS
-
-    def on_hijab(v):
-        x, y, z = v[:, 0], v[:, 1], v[:, 2]
-        return np.stack([x * 0.090, (y - 1.933) * 0.128 + 1.783, (z + 0.55) * 0.094 + 0.041], 1)
+    HIJAB2, = MODELS
 
     def round_the_face(p):
         """the edge of a headscarf that frames the face (not its hem on the chest)"""
@@ -401,9 +413,6 @@ def recipes(w):
         return (p[:, 2] > L["ear"][2] + 0.01) & (p[:, 1] > L["chin"] - 0.05)
 
     # (thinned, a scarf's edge round the face is straight cuts with corners between: ease.fine_edge draws it as a curve)
-    add("hijab_a", lambda: ease.fine_edge(w, w.model("hijab_a", "f", HIJAB, on_hijab, HEAD, (448, 448), (4200, 1190, 380), lying(f, "abaya", 1.60, 1.47),
-                                                     pick=lambda uv, p, lab: lab == 1, avoid=("abaya", "body_f"), gap=0.006, ao=(0.3, 0.7)), round_the_face))
-
     def on_hijab2(v):
         x, y, z = v[:, 0] - 0.010, v[:, 1], v[:, 2]
         return np.stack([x * 0.98, y * 1.0 + 1.532, z * 1.0 - 0.002], 1)
@@ -521,17 +530,19 @@ def recipes(w):
         opening for the eyes, its corners round, closed at the temples. It is tied on before the scarf is wrapped:
         band and corners go in under the scarf's edge, and from the cheeks down the veil hangs free over it. Made
         once for each distance (thinned, the opening's edge broke into blocks)."""
-        t = [parts.tree(*w.surface(n)) for n in ("body_f", "hijab_b", "abaya")]
-        half = np.array([8, 16, 24, 31, 37, 42, 46, 50, 54, 58, 62, 66.0])
+        t = [parts.tree(*w.surface(n)) for n in ("body_f", "hijab_c", "abaya")]
+        half = np.array([8, 16, 24, 32, 39, 45, 50, 55, 60, 66, 72, 79.0])
         an = np.radians(np.concatenate([-half[::-1], [0], half]))
         cols, rows = len(an), 14
         mid = np.array([0, 0, 0.03])
         R, B_ = np.zeros((rows, cols)), np.zeros((rows, cols))
         # (beside the eyes it goes up to the band: only a slit is left)
-        top = 1.650 + 0.056 * step(np.radians(36), np.radians(50), np.abs(an))   # (closed a finger past the eye's corner: the temple beyond is cut in steps by the scarf)
+        top = 1.650 + 0.007 * np.exp(-(an / 0.30) ** 2) + 0.056 * step(np.radians(33), np.radians(46), np.abs(an))   # (closed a finger past the eye's corner: the temple beyond is cut in steps by the scarf)
         Ys = top[None] + (1.36 - top[None]) * (np.linspace(0, 1, rows) ** 1.25)[:, None]
+        # (at the eyes as far round as the temples go under the scarf; from the cheeks down no wider than the scarf)
+        An = an[None] * (1 - 0.21 * step(1.625, 1.555, Ys))
         for r in range(rows):
-            for c, a in enumerate(an):
+            for c, a in enumerate(An[r]):
                 d = np.array([np.sin(a), 0, np.cos(a)])
                 o_ = np.array([mid[0], Ys[r, c], mid[2]])
                 for i, k in enumerate(t):
@@ -551,7 +562,7 @@ def recipes(w):
         # its upper corners lie on the temples, under the scarf
         under = step(np.radians(36), np.radians(56), np.abs(an))[None] * step(1.585, 1.635, Ys)
         R = R * (1 - under) + (np.maximum(B_, ndimage.gaussian_filter(B_, (0.8, 1.0), mode="nearest")) + 0.0045) * under
-        V = np.stack([mid[0] + np.sin(an)[None] * R, Ys, mid[2] + np.cos(an)[None] * R], -1)
+        V = np.stack([mid[0] + np.sin(An) * R, Ys, mid[2] + np.cos(An) * R], -1)
         X = np.stack([np.linspace(0, 1, cols)[None] * np.ones((rows, 1)), np.linspace(0, 0.78, rows)[:, None] * np.ones((1, cols))], -1)
         # the band: close on the forehead, from just over the brows up under the scarf's edge
         wide, high = 28, 4
@@ -576,9 +587,12 @@ def recipes(w):
         return hats.build(w, "niqab", f, HEAD, (128, 128), [level(every(rows, 1), every(cols, 1), every(high, 1), every(wide, 1)), level([0, 1, 3, 5, 7, 10, 13], every(cols, 2), [0, 3], every(wide, 3)),
                                                             level([0, 3, 8, 13], every(cols, 4), [0, 3], [0, 9, 18, 27])], ao=(0.6, 0.4), weigh=lying(f, "abaya", 1.60, 1.47))
 
-    add("niqab", niqab)
     specs.recipes(w, add)   # glasses and sunglasses, made to each face
     carry.recipes(w, add)   # what is worn on the wrist and carried
-    for n_, make in hair.recipes(w).items():
-        add(n_, make)
+    cuts.recipes(w, add)    # everyday clothes in real cuts, and what goes with them
+    gulf.recipes(w, add)    # Kuwaiti dress past the closed abaya; the bisht
+    add("niqab", niqab)     # (after the pinned scarf it goes in under)
+    shoes.recipes(w, add)
+    work.recipes(w, add)    # work clothes; a kurta, a lungi
+    # (hair and beards aren't made here: the game grows them, person by person: src/engine/character/people/groom.ts)
     return out

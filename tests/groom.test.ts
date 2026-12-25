@@ -23,7 +23,7 @@ function grown(k: PeopleKit, f: Figure, level: number): Look {
 }
 /** a head as it is under its hair, and how far off its skin a point stands (as the crow flies to the nearest place of it round about) */
 function headOf(f: Figure) {
-  const skin = kit.piece("skin_m"), g = buildFigure(kit, { ...f, parts: [], hair: 0, beard: 0, tache: 0 }, 0), h = new Head(skin, (g.getAttribute("position").array as Float32Array).slice(0, skin.n * 3), 0, [], []);
+  const skin = kit.piece("skin_m"), g = buildFigure(kit, { ...f, parts: [], hair: 0, beard: 0, tache: 0 }, 0), h = new Head(skin, (g.getAttribute("position").array as Float32Array).slice(0, skin.n * 3), [0, 0], [], []);
   const off = (p: ArrayLike<number>, i: number): { far: number; out: number } => {
     let far = 1, out = 0;
     for (let c = 0; c < h.at.length; c += 3) {
@@ -47,7 +47,7 @@ describe("hair and beards grown on the head", () => {
     for (const f of [man(["hair_b"]), man(["beard_short"]), man(["beard_full"]), man(["hair_b", "beard_full"]), aged()]) {
       const many = (k: PeopleKit, l: number) => grown(k, f, l).tris.length / 3, who = f.parts.join(" ");
       expect(many(kit, 0), who).toBeLessThan(10000);
-      expect(many(kit, 0), who).toBeGreaterThan(4000);
+      expect(many(kit, 0), who).toBeGreaterThan(2000);
       expect(many(kit, 1), who).toBeLessThan(1000);
       expect(many(kit, 2), who).toBeLessThan(300);
       expect(many(lite, 0), who).toBeLessThan(2600);
@@ -99,7 +99,7 @@ describe("hair and beards grown on the head", () => {
   it("under what's on a head there's none of it: what shows below a cap does, and the beard", () => {
     const bare = grown(kit, man(["hair_b", "beard_short"]), 0);
     // (beside a face in a headcloth its temples are seen; below a cap or a helmet, the sides and the back)
-    for (const [worn, most, up] of [["ghutra", 0.2, 1.70], ["gahfiya", 0.6, 1.72], ["cap_m", 0.6, 1.72], ["hardhat_m", 0.6, 1.72]] as const) {
+    for (const [worn, most, up] of [["ghutra", 0.2, 1.70], ["gahfiya", 0.6, 1.725], ["cap_m", 0.6, 1.72], ["hardhat_m", 0.6, 1.72]] as const) {
       expect(kit.has(worn), worn).toBe(true);
       const { pos, of } = grown(kit, man(["hair_b", "beard_short", worn]), 0);
       expect(of(2).length, worn).toBeLessThan(bare.of(2).length * most);

@@ -1348,6 +1348,7 @@ export class Crowd {
       // a dodge is of someone standing about: hit, alarmed or sent off mid-step, it's over
       if (w.dodge && w.mode !== "stand") w.dodge = undefined;
       if (w.seat && w.mode !== "stand") w.seat = undefined;
+      w.c.indoors = !!w.floored;
       // standing on the ground under them (kerbs, the paving), not at one height throughout
       if (w.mode !== "physical" && this.ground && !w.seat && (!w.ghost || w.floored)) {
         // (in a building: up a step, never up onto a shelf they've brushed against; and not down to the street's level when it's let go behind them, to stand knee-deep in the floor when it's opened again. The floor's looked for a storey down: let go with them on the stairs, they've kept their height, and opened again they may have walked on off the flight, to be brought down to what's under them now)
