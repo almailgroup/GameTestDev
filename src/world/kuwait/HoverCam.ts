@@ -41,6 +41,8 @@ export class HoverCam {
   update(dt: number, ctl: Controls, input: Input): void {
     this.yaw -= ctl.lookX;
     this.pitch = THREE.MathUtils.clamp(this.pitch - ctl.lookY, -1.5, 1.2);
+    const quicker = (input.padTapped("RB") ? 1 : 0) - (input.padTapped("LB") ? 1 : 0);
+    if (quicker) this.speed = THREE.MathUtils.clamp(this.speed * (quicker > 0 ? 1.6 : 1 / 1.6), 5, 400);
     if (ctl.zoom) this.speed = THREE.MathUtils.clamp(this.speed * Math.exp(-ctl.zoom * 0.25), 5, 400);
     const fast = input.keyHeld("ShiftLeft") || input.keyHeld("ShiftRight") || input.padHeld("LS") ? 4 : 1;
     const up = (input.keyHeld("Space") || input.keyHeld("KeyE") ? 1 : 0) - (input.keyHeld("KeyC") || input.keyHeld("KeyQ") ? 1 : 0)

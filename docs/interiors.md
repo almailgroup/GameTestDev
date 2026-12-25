@@ -9,6 +9,14 @@ This is how it's made, and how anything else in the game (the people, say) finds
    seed) and the ground it stands on give its *plan*: its floors' levels, which side is its front, where its
    doors, shops, stairs and lift are, which walls have which windows (`blocks/specs.ts`), what it's finished in
    (`blocks/look.ts`). Everything after goes by the plan, so the outside and the inside agree.
+   *No two alike*: `blocks/styles.ts` has about a hundred styles by kind and age (walls, windows, roof edge, balconies,
+   way in, tones). `castTile` goes through a tile's buildings in order and gives each the style, the colour and the
+   number (`nth`, 0 to 23) least seen among those within 95 m. `nth` then picks whatever else should differ from
+   next door's: who lives there, a lobby's stone, a shop's floor. It costs nothing to draw: the same mesh and shader.
+   Shops are named there too, each by the name of its trade least used within 450 m. A neighbouring tile isn't read:
+   within 45 m of an edge the tiles on its two sides lean to different halves of the list of styles.
+   Sheds have roofs of their own (pitched, a lantern, a saw's teeth: `shedRoof` in `draw.ts`) and lots' walls (`LOTS`); a
+   house's balcony is one of five shapes (`Look.balconyAs`). Phones draw the same shapes from fewer pieces.
 2. **The outside** (`blocks/draw.ts`, `blocks/material.ts`). All of a tile's buildings are one mesh. Its windows,
    doors and shop fronts are drawn by the shader from the same table of specs, set back in the wall, with a
    room behind the glass worked out along the eye's ray. Cornices, porches, balconies, steps and signs are
@@ -29,8 +37,17 @@ This is how it's made, and how anything else in the game (the people, say) finds
 4. **What's in them** (`interiors/furnish.ts`, `items.ts`). Each thing is tried on a grid of where a person can
    walk, and left out if it would cut a door off. A mosque's rows, carpet and mihrab face Mecca: along the wall
    that looks that way if it's within 8° (a mosque's built to it), else across the hall, the mihrab on a pier of
-   its own; the minbar's on its right. A home has a style (`homeOf`): its floor and the border round it, one
-   wall in a colour or a paper, a wainscot, a crown. Floors, papers and quilting are patterns the rooms' shader
+   its own; the minbar's on its right. A home is somebody's (`homes.ts`): one of fourteen kinds of household (a
+   traditional one, a formal one, a modern one, a family with children, a bachelor, labourers sharing, …), which
+   says what its floors, walls, ceilings, lamps, furniture's makes (`pieces.ts`), what's on its walls and how a room's set out may be;
+   `homeFor` gives every flat of a block, and every house by its place in the row, another. Houses are laid out one of
+   six ways and flats one of twelve (`GROUND`, `UPPER`, `TOPS`, `flat` in `layout.ts`). A shop (`stores.ts`) picks its floor, walls, ceiling
+   and lamps apart from its trade's, carries its sign's colour in, and is set out one of three or four ways; workplaces,
+   lobbies, schools, clinics and mosques are in `works.ts`. `tests/variety.test.ts` counts how alike it all is.
+   A hall's dressed by its home's number too (`Home.dress`: a wall of colour, a dado, paper), and in a third of the houses it's
+   open to the room beside it. No storey of a house has a kind of room more than twice. `tests/realrooms.test.ts` floods
+   whole tiles' storeys from their front doors, a body's width wide: every room is reached.
+   Carpets and pictures are dyed by a pattern too (`Pat.Blue` …). Floors, papers and quilting are patterns the rooms' shader
    works out (`Pat`, `mesher.ts`; `material.ts`): no textures. What hangs on a wall says so in `high`, so
    nothing's hung over it, a window or a door. A phone's things are plainer (`Mesher.lite`).
 5. **The build** (`interiors/build.ts`), in the buildings' worker: the walls again with real holes, frames,

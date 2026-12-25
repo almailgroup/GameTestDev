@@ -13,8 +13,12 @@ export const enum Pat {
   None = 0,
   /** stone chips; two colours of tile; big tiles with a dark lozenge at the corners; parquet in a zigzag; one great slab after another; squares of carpet */
   Terrazzo = 1, Checker = 2, Cabochon = 3, Herringbone = 4, Slab = 5, CarpetTile = 6,
-  /** a wallpaper's or a brocade's flowers; stripes; panels between mouldings; upright slats of timber; a quilted back */
-  Damask = 10, Stripe = 11, Wainscot = 12, Slats = 13, Quilt = 14,
+  /** tiles: eight-pointed stars and crosses; six-sided; patterned cement; bricks in courses; small squares */
+  Star = 7, Hex = 8, Encaustic = 9, Brick = 15, Mosaic = 16,
+  /** a picture layer (a carpet, a shelf of goods) dyed: its reds gone blue, green, teal, or all of it sand */
+  Blue = 18, Green = 19, Teal = 21, Sand = 22,
+  /** a wallpaper's leaves; its flowers, or a brocade's; stripes; panels between mouldings; upright slats of timber; a quilted back */
+  Leaf = 17, Damask = 10, Stripe = 11, Wainscot = 12, Slats = 13, Quilt = 14,
   /** an office's hung ceiling */
   CeilingTile = 20,
 }
@@ -90,8 +94,10 @@ export class Mesher {
   // the frame things are placed in: where its origin is and how it's turned (the building's own frame on top of that)
   private px = 0; private py = 0; private pz = 0; private pc = 1; private ps = 0;
 
-  /** a phone's: cushions are plain boxes with their edges off */
+  /** a phone's: cushions are plain boxes with their edges off, and what's round has fewer sides (a 12-sided leg has 7, a thin bar three faces) */
   lite = false;
+  /** how many sides something round is drawn with */
+  private sides(seg: number): number { return !this.lite ? seg : seg >= 10 ? Math.round(seg * 0.6) : seg >= 7 ? seg - 2 : seg; }
 
   /** the building's frame in the tile: where its origin is, its X axis (the mesh is in the tile's coordinates); `y0`: the ground floor's level */
   constructor(private readonly ox: number, private readonly oz: number, private readonly ux: number, private readonly uz: number, private readonly y0: number, cap = 8192) {
@@ -149,7 +155,11 @@ export class Mesher {
     nx /= l; ny /= l; nz /= l;
     let t = uv;
     if (!t) { const w = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!), h = Math.hypot(d[0]! - a[0]!, d[1]! - a[1]!, d[2]! - a[2]!); t = [0, 0, w, 0, w, h, 0, h]; }
+    // (two of its corners in one place: a triangle)
+    const same = (p: readonly number[], q: readonly number[]): boolean => p[0] === q[0] && p[1] === q[1] && p[2] === q[2];
     this.grow(4, 6);
+    if (same(a, b)) { const i = this.v(a[0]!, a[1]!, a[2]!, nx, ny, nz, t[0]!, t[1]!, m, ao); this.v(c[0]!, c[1]!, c[2]!, nx, ny, nz, t[4]!, t[5]!, m, ao); this.v(d[0]!, d[1]!, d[2]!, nx, ny, nz, t[6]!, t[7]!, m, ao); this.tri(i, i + 1, i + 2); return; }
+    if (same(a, d) || same(c, d) || same(b, c)) { const e = same(b, c) ? d : c, k = e === d ? 6 : 4, i = this.v(a[0]!, a[1]!, a[2]!, nx, ny, nz, t[0]!, t[1]!, m, ao); this.v(b[0]!, b[1]!, b[2]!, nx, ny, nz, t[2]!, t[3]!, m, ao); this.v(e[0]!, e[1]!, e[2]!, nx, ny, nz, t[k]!, t[k + 1]!, m, ao); this.tri(i, i + 1, i + 2); return; }
     const i = this.v(a[0]!, a[1]!, a[2]!, nx, ny, nz, t[0]!, t[1]!, m, ao);
     this.v(b[0]!, b[1]!, b[2]!, nx, ny, nz, t[2]!, t[3]!, m, ao); this.v(c[0]!, c[1]!, c[2]!, nx, ny, nz, t[4]!, t[5]!, m, ao); this.v(d[0]!, d[1]!, d[2]!, nx, ny, nz, t[6]!, t[7]!, m, ao);
     this.tri(i, i + 1, i + 2); this.tri(i, i + 2, i + 3);
@@ -183,7 +193,7 @@ export class Mesher {
   /** a stuffed thing (a cushion, a pillow, a bolster): rounded all over, `e` from 1 (an egg) down to 0 (a box); drawn smooth */
   puff(x: number, y: number, z: number, w: number, h: number, d: number, m: Mat, e = 0.35): void {
     if (this.lite) return this.soft(x, y, z, w, h, d, m, Math.min(w, h, d) * 0.3);
-    const seg = 12, rows = 4, b = this.nv, P = (v: number, q: number) => Math.sign(v) * Math.pow(Math.abs(v), q);
+    const seg = 10, rows = 4, b = this.nv, P = (v: number, q: number) => Math.sign(v) * Math.pow(Math.abs(v), q);
     this.grow((rows + 1) * (seg + 1), rows * seg * 6);
     for (let j = 0; j <= rows; j++) {
       const t = (j / rows - 0.5) * Math.PI, ct = Math.max(0, Math.cos(t)), st = Math.sin(t), py = P(st, e), pr = P(ct, e);
@@ -203,6 +213,7 @@ export class Mesher {
 
   /** a roll lying along z, from z0 to z1 (a sofa's arm), its ends shut */
   roll(x: number, y: number, z0: number, z1: number, r: number, m: Mat, seg = 10): void {
+    seg = this.sides(seg);
     this.grow((seg + 1) * 2 + (seg + 1) * 2, seg * 12);
     const b = this.nv;
     for (let k = 0; k <= seg; k++) { const a = k / seg * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); this.v(x + c * r, y + s * r, z0, c, s, 0, a * r, z0, m); this.v(x + c * r, y + s * r, z1, c, s, 0, a * r, z1, m); }
@@ -214,6 +225,7 @@ export class Mesher {
 
   /** an upright cylinder or cone on (x, y, z) */
   cyl(x: number, y: number, z: number, r0: number, r1: number, h: number, seg: number, m: Mat, cap = true): void {
+    seg = this.sides(seg);
     this.grow(seg * 2 + 2 + (cap ? seg + 1 : 0), seg * 6 + (cap ? seg * 3 : 0));
     const b = this.nv, sl = (r0 - r1) / Math.max(h, 1e-3), nl = Math.hypot(1, sl);
     for (let k = 0; k <= seg; k++) {
@@ -230,6 +242,7 @@ export class Mesher {
 
   /** a disc looking down (a lamp's face) */
   disc(x: number, y: number, z: number, r: number, seg: number, m: Mat): void {
+    seg = this.sides(seg);
     this.grow(seg + 1, seg * 3);
     const c0 = this.v(x, y, z, 0, -1, 0, 0, 0, m);
     for (let k = 0; k < seg; k++) { const a = k / seg * Math.PI * 2; this.v(x + Math.cos(a) * r, y, z + Math.sin(a) * r, 0, -1, 0, 0, 0, m); }
@@ -238,10 +251,11 @@ export class Mesher {
 
   /** a ball (or, `lo` over −1, the part of it over that height) */
   ball(x: number, y: number, z: number, r: number, m: Mat, seg = 8, squash = 1, lo = -1): void {
+    seg = this.sides(seg);
     const rows = Math.max(3, Math.round(seg * 0.6)), b0 = this.nv, t0 = Math.asin(Math.max(-1, lo)), dt = (Math.PI / 2 - t0) / rows;
     this.grow((rows + 1) * (seg + 1), rows * seg * 6);
     for (let j = 0; j <= rows; j++) { const t = t0 + dt * j, c = Math.cos(t), s = Math.sin(t); for (let k = 0; k <= seg; k++) { const a = k / seg * Math.PI * 2; this.v(x + Math.cos(a) * c * r, y + s * r * squash, z + Math.sin(a) * c * r, Math.cos(a) * c, s, Math.sin(a) * c, a * r, t * r, m); } }
-    for (let j = 0; j < rows; j++) for (let k = 0; k < seg; k++) { const i = b0 + j * (seg + 1) + k, n = i + seg + 1; this.tri(i, n, n + 1); this.tri(i, n + 1, i + 1); }
+    for (let j = 0; j < rows; j++) for (let k = 0; k < seg; k++) { const i = b0 + j * (seg + 1) + k, n = i + seg + 1; if (j < rows - 1) this.tri(i, n, n + 1); if (j || lo > -1) this.tri(i, n + 1, i + 1); }
   }
 
   /** a bar from one point to another, square, `t` thick */
@@ -252,6 +266,8 @@ export class Mesher {
     s = sl < 1e-3 ? [1, 0, 0] : [s[0] / sl, 0, s[2] / sl];
     const w = [u[1] * s[2] - u[2] * s[1], u[2] * s[0] - u[0] * s[2], u[0] * s[1] - u[1] * s[0]] as const, h = t / 2;
     const p = (q: readonly number[], i: number, j: number) => [q[0]! + s[0] * h * i + w[0] * h * j, q[1]! + s[1] * h * i + w[1] * h * j, q[2]! + s[2] * h * i + w[2] * h * j];
+    // (a phone's thin ones have three faces: one up or out, two meeting behind it)
+    if (this.lite && t < 0.05) { this.quad(p(a, -1, 1), p(b, -1, 1), p(b, 1, 1), p(a, 1, 1), m); this.quad(p(a, 1, 1), p(b, 1, 1), p(b, 0, -1), p(a, 0, -1), m); this.quad(p(a, 0, -1), p(b, 0, -1), p(b, -1, 1), p(a, -1, 1), m); return; }
     this.quad(p(a, -1, 1), p(b, -1, 1), p(b, 1, 1), p(a, 1, 1), m); this.quad(p(a, 1, -1), p(b, 1, -1), p(b, -1, -1), p(a, -1, -1), m);
     this.quad(p(a, 1, 1), p(b, 1, 1), p(b, 1, -1), p(a, 1, -1), m); this.quad(p(a, -1, -1), p(b, -1, -1), p(b, -1, 1), p(a, -1, 1), m);
   }

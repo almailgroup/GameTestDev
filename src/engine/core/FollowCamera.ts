@@ -103,6 +103,9 @@ export class FollowCamera {
     this.zoom = THREE.MathUtils.clamp(this.zoom * Math.pow(1.15, steps), 0.45, 4);
   }
 
+  /** The next of three distances, for a controller: near, as it is, far, and round again. */
+  zoomNext(): void { this.zoom = nextOf([0.7, 1, 1.6], this.zoom); }
+
   /** Jolt the camera (0 … 1): a punch landing, a hard fall. */
   shake(amount: number): void {
     this.trauma = Math.min(1, this.trauma + amount);
@@ -287,3 +290,6 @@ export class FollowCamera {
 /** offsets (right, up) of the rays that keep the view out of walls */
 const RING: [number, number][] = [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.16], [0, -0.16]];
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3(), E = new THREE.Vector3();
+
+/** the first of `steps` (small to large) over `v`, or the first of them again */
+export function nextOf(steps: readonly number[], v: number): number { return steps.find(s => s > v * 1.04) ?? steps[0]!; }

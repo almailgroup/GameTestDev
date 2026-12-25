@@ -40,6 +40,7 @@ import { AreaLabel } from "../../playground/ui/AreaLabel";
 import { Minimap } from "../../playground/ui/Minimap";
 import { breeze } from "../env/breeze";
 import { CarScreen } from "../../playground/ui/CarScreen";
+import { handWord, holdPad } from "../../playground/ui/padIcons";
 import { runCarScreen } from "../../playground/drive/carScreenView";
 import { Notices } from "../../playground/ui/notices";
 import { Pause } from "../../playground/ui/pause";
@@ -521,7 +522,7 @@ export async function startReal(s: Shared): Promise<void> {
     if (hover.active) { hover.stop(); hud.toast("Back on the ground"); return; }
     if (phone.out || phone.shown) phone.drop();
     hover.start(camera);
-    hud.toast(input.lastDevice === "controller" ? "Flying: left stick fly · right stick look · RT up · LT down · A land here · B back"
+    hud.toast(input.lastDevice === "controller" ? `Flying: left stick fly · right stick look · ${handWord("RT")} up · ${handWord("LT")} down · ${handWord("A")} land here · ${handWord("B")} back`
       : input.lastDevice === "touch" ? "Flying: the stick to fly · drag to look · Land to set down here"
       : "Flying: WASD fly · Space up · C down · Shift faster · Enter land here · O back");
   };
@@ -640,7 +641,11 @@ export async function startReal(s: Shared): Promise<void> {
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
   if (import.meta.env.DEV || dev) Object.assign(window, { playground: { planes, flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools: dev?.tools ?? pause, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, carPool: pool, slowMo: (v: number) => { timeScale = v; } } });
-  input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
+  input.onPad = (name, on, using) => {
+    hud.toast(!on ? `${name} disconnected` : input.known ? `${name} connected` : `${name}: this browser doesn't know its buttons. Try Chrome, Edge or Safari`, on && !input.known ? 7 : undefined);
+    // (its batteries gone at the wheel: the game waits)
+    if (using && !pause.paused && !(mapScreen?.open || hover.active || phone.out || acts.photoOn || arrival.busy)) pause.setPaused(true);
+  };
   for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) hud.toast(`${padName(p.id)} found: press any button`);
   if (note) hud.toast(note);
 
@@ -666,11 +671,12 @@ export async function startReal(s: Shared): Promise<void> {
     // (the first frame's own time may lie a little before the timer was made)
     const real = Math.max(0, timer.getDelta()), raw = Math.min(snapStep(real, scaler.target), 0.1);
     input.poll();
+    holdPad(input.padId);
     if (arrival.busy) input.hush();
     acts.early(raw);
     const menuWas = hover.active || phone.out || !!mapScreen?.open;
     if (!phone.out && !acts.menu.open && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) { if (mapScreen?.open) mapScreen.toggle(); toggleHover(); }
-    if (hover.active && input.tapped("KeyL")) { options.set("gameplay.placeNames", !flyLabels.enabled); hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
+    if (hover.active && (input.tapped("KeyL") || input.padTapped("X"))) { options.set("gameplay.placeNames", !flyLabels.enabled); hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
     if (hover.active && (input.tapped("Enter") || input.tapped("NumpadEnter") || input.padTapped("A"))) {
       const at = hover.landing();
       if (at) { hover.stop(); void teleport(at.x, at.z, "here"); hud.toast("Landing"); }
@@ -685,7 +691,7 @@ export async function startReal(s: Shared): Promise<void> {
       if (mapScreen.open) mapScreen.control(input);
     }
     const paused = pause.paused || !!mapScreen?.open;
-    if (!phone.out && !paused && !hover.active && !drive.driving && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || input.padTapped("Up"))) phone.takeOut();
+    if (!phone.out && !paused && !hover.active && !drive.driving && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || (input.padTapped("Up") && !rooms?.inLift(player.character.root.position)))) phone.takeOut();
     else if (phone.out && input.tapped("KeyM")) phone.putAway();
     if ((player.active || player.swimming) && (phone.out || phone.shown)) phone.drop();
     input.phoneMode = phone.out;
@@ -704,6 +710,9 @@ export async function startReal(s: Shared): Promise<void> {
     // the doors (and the lifts) to hand: E, Y or the button
     const byDoor = atDoor && !drive.prompting && !riding && !ferry?.prompting && game && !paused && !hold;
     if (byDoor && (input.tapped("KeyE") || input.padTapped("Y"))) rooms!.act(player.character.root.position);
+    // (in a lift, up and down on the D-pad pick the floor; anywhere else, down is the camera's distance)
+    const floor = !paused && !hold && !drive.driving ? (pad("Up") ? 1 : 0) - (pad("Down") ? 1 : 0) : 0;
+    if (floor && !rooms?.inLift(player.character.root.position, floor as 1 | -1) && floor < 0 && !drive.boarding) follow.zoomNext();
     if (world3d && (input.tapped("KeyP") || (game && input.tapped("Escape")) || pad("Menu"))) pause.setPaused(!pause.paused);
     dev?.keys({ world: world3d, pad, paused, driving: drive.driving, riding });
     // on foot, seen from behind or from their own eyes

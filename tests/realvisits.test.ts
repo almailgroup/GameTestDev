@@ -834,8 +834,8 @@ describe("people in the buildings, with you there", () => {
 
   it("brings whoever was on the stairs down to the floor again when their block's let go under them and opened a moment later", async () => {
     const T = await town(4, 3, p => p.kind === "apartment" && !p.shops.length && !!p.core && p.levels > 2, "home", 1), who = T.people[0]!, p = who.c.root.position;
-    // (you by the door, so it's this block that opens again, looking away from it: they come from the half landing, two metres up)
-    T.stand(T.d.x + T.d.nx * 3, T.d.z + T.d.nz * 3, Math.atan2(T.d.nx, T.d.nz));
+    // (you by the door, so it's this block that opens again, looking away from it, and clear of the spot at the foot of its porch that whoever comes out is given: they come from the half landing, two metres up)
+    T.stand(T.d.x + T.d.nx * 4, T.d.z + T.d.nz * 4, Math.atan2(T.d.nx, T.d.nz));
     const key = T.w.rooms.list[0]!.key, over = () => p.y - (T.w.probe.groundY(p.x, p.y + 0.3, p.z, 6) ?? T.f0);
     for (const shut of [2, 2.5, 3]) {
       T.s.crowd.park(who); who.task = { kind: "inside", at: T.place, door: T.door, until: 0, self: true }; T.place.inside = 1; T.place.let = -99;

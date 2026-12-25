@@ -11,13 +11,12 @@
 import { Geo, type GeoArrays, type P2, type Paint, rgb, triangulate, ringArea } from "../blocks/mesh";
 import { ROOF_DROP, roofOf, TOWER_H, wallFaces, domeOf, minaretOf, type WallFace } from "../blocks/draw";
 import { balconies, edgeLength, floorY, frameYaw, fromFrame, fullLevels, LANDING, OUTER_T, toFrame, WALL_T, type Plan } from "../blocks/plan";
-import { Fill, grilleOf, SPEC, SPECS, windowHash, type DoorName, type Opening } from "../blocks/specs";
+import { doorTint, Fill, grilleOf, SPEC, SPECS, windowHash, type DoorName, type Opening } from "../blocks/specs";
 import { Layer } from "../blocks/textures";
 import { SHOP_TYPES } from "../blocks/signs";
-import { MOSQUES } from "../blocks/look";
 import { boundsOf, drawIn, splitPoly } from "./poly";
 import { flightOf, layoutStorey, type Doorway, type Room, type RoomKind, type Storey } from "./layout";
-import { furnish, homeOf, type Face, type Furnished, type Home, type Shape } from "./furnish";
+import { furnish, homeFor, type Face, type Furnished, type Home, type Shape } from "./furnish";
 import { mat, Mesher, Pat, RoomLight, type InteriorArrays, type Mat, type Pane } from "./mesher";
 import { walkOf, type Walk } from "./walk";
 
@@ -283,7 +282,7 @@ function swingOf(st: Storey, d: Doorway, shapes: (Shape | null)[], id: number): 
 }
 
 /** the leaf's timber (or steel), by its own number: the same the shader shows from outside */
-export function doorTint(seed: number): string { const f = (seed * 0.173) % 1; return f < 0.4 ? "#825c3f" : f < 0.75 ? "#9d785a" : "#6f635b"; }
+export { doorTint };
 
 /** one storey of an opened building */
 export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: boolean, focus = -1): BuiltStorey | null {
@@ -305,7 +304,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
     const d = st.doors[id]!, f = shapes[w.room]!.faces.find(q => q.doors.some(e => e.id === id))!, e = f.doors.find(q => q.id === id)!, dir = f.ux * d.ux + f.uz * d.uz > 0 ? 1 : -1, on = w.side * dir > 0;
     f.leaves.push(on ? { t0: e.t1, t1: e.t1 + d.w + 0.03 } : { t0: e.t0 - d.w - 0.03, t1: e.t0 });
   });
-  const homes = new Map<number, Home>(), home = (u: number): Home => homes.get(u) ?? homes.set(u, homeOf(p.b.seed + u * 7717)).get(u)!;
+  const homes = new Map<number, Home>(), home = (u: number): Home => homes.get(u) ?? homes.set(u, homeFor(p, u, s)).get(u)!;
   const fur: (Furnished | null)[] = st.rooms.map((r, k) => { const sh = shapes[k]; return sh ? furnish(p, st, r, sh, home(r.unit), lite) : null; });
   // (rooms open to each other share their light)
   const panes: Pane[][] = shapes.map(sh => (sh ? sh.faces.flatMap(f => f.windows.map(w => ({ x: f.a[0] + f.ux * (w.t0 + w.t1) / 2, y: (w.y0 + w.y1) / 2, z: f.a[1] + f.uz * (w.t0 + w.t1) / 2, nx: f.nx, nz: f.nz, area: (w.t1 - w.t0) * (w.y1 - w.y0) }))) : []));
@@ -394,21 +393,22 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
     // the frame, in the wall's own frame looking out (X along the wall, Z out)
     const wy = Math.atan2(-dF[1], dF[0]), F = frameMat(spec), W2 = o.u1 - o.u0, H = o.y1 - o.y0, t = 0.055, z = -(dp + 0.03);
     m.at(aF[0] + dF[0] * c, 0, aF[1] + dF[1] * c, wy, () => gl.at(aF[0] + dF[0] * c, 0, aF[1] + dF[1] * c, wy, () => {
-      const bar = (x: number, y: number, w: number, h: number) => m.box(x, y, z, w, h, 0.06, F, { under: true });
-      if (!o.arch) bar(0, o.y1 - t, W2 + 0.02, t + 0.01); else for (let q = 0; q < 10; q++) m.bar([arc[q]![0] - c, arc[q]![1] - 0.02, z], [arc[q + 1]![0] - c, arc[q + 1]![1] - 0.02, z], t, F);
+      // (each piece of it without the faces that lie against the wall or against another piece)
+      const bar = (x: number, y: number, w: number, h: number, skip: string, under = false) => m.box(x, y, z, w, h, 0.06, F, { skip, under });
+      if (!o.arch) bar(0, o.y1 - t, W2 + 0.02, t + 0.01, "tlr", true); else for (let q = 0; q < 10; q++) m.bar([arc[q]![0] - c, arc[q]![1] - 0.02, z], [arc[q + 1]![0] - c, arc[q + 1]![1] - 0.02, z], t, F);
       const top = o.arch ? spring - o.y0 : H;
-      for (const e of [-1, 1]) bar(e * (W2 / 2 - t / 2 + 0.005), o.y0, t + 0.01, top);
+      for (const e of [-1, 1]) bar(e * (W2 / 2 - t / 2 + 0.005), o.y0, t + 0.01, top, e < 0 ? "tl" : "tr");
       if (o.glass) {
         // a shop's front: the posts, the transom, the plinth, the door's jambs
         const n = sp.mull + 1;
-        for (let q = 1; q < n; q++) { const x = -W2 / 2 + q * W2 / n; if (Math.abs(x) < 0.95) bar(x, 2.44, 0.045, H - 2.44); else bar(x, 0, 0.045, H); }
-        for (const e of [-1, 1]) { bar(e * 0.875, 0, 0.05, 2.44); const w0 = W2 / 2 - 0.9; if (w0 > 0.05) bar(e * (0.9 + w0 / 2), 0, w0, 0.16); }
-        bar(0, 2.41, W2, 0.06);
+        for (let q = 1; q < n; q++) { const x = -W2 / 2 + q * W2 / n; if (Math.abs(x) < 0.95) bar(x, 2.44, 0.045, H - 2.44, "t"); else bar(x, 0, 0.045, H, "t"); }
+        for (const e of [-1, 1]) { bar(e * 0.875, 0, 0.05, 2.44, "t"); const w0 = W2 / 2 - 0.9; if (w0 > 0.05) bar(e * (0.9 + w0 / 2), 0, w0, 0.16, e < 0 ? "l" : "r"); }
+        bar(0, 2.41, W2, 0.06, "lr", true);
       } else {
-        bar(0, o.y0, W2, t);
+        bar(0, o.y0, W2, t, "lr");
         const n = Math.round(sp.mull) + 1;
-        for (let q = 1; q < n; q++) { const x = -W2 / 2 + q * W2 / n; bar(x, o.y0, 0.04, o.arch ? top + Math.sqrt(Math.max(0, hw * hw - x * x)) : H); }
-        for (let q = 1; q <= sp.bars; q++) bar(0, o.y0 + q * H / (sp.bars + 1) - 0.018, W2, 0.036);
+        for (let q = 1; q < n; q++) { const x = -W2 / 2 + q * W2 / n; bar(x, o.y0, 0.04, o.arch ? top + Math.sqrt(Math.max(0, hw * hw - x * x)) : H, "t"); }
+        for (let q = 1; q <= sp.bars; q++) bar(0, o.y0 + q * H / (sp.bars + 1) - 0.018, W2, 0.036, "lr", true);
       }
       // the glass (a shop's is clear, wherever it is on its front)
       const glassy = o.glass || isClear(spec), pane = (x0: number, x1: number, y0: number, y1: number) => { if (x1 - x0 > 0.02 && y1 - y0 > 0.02) gl.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], glassy ? SHOP_PANE : PANE); };
@@ -486,7 +486,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
 
   /** a level surface in pieces small enough to be lit well */
   function tiles(poly: P2[], y: number, isUp: boolean, mt: Mat, dark: (x: number, z: number) => number, uv?: (x: number, z: number) => P2): void {
-    const b = boundsOf(poly), w = b.x1 - b.x0, d = b.z1 - b.z0, step = Math.max(1.15, Math.max(w, d) / 15), cuts = (lo: number, hi: number): number[] => { const o: number[] = [], n = Math.max(1, Math.round((hi - lo - 0.6) / step)); if (hi - lo < 1.1) return o; for (let k = 0; k <= n; k++) o.push(lo + 0.3 + (hi - lo - 0.6) * k / n); return o; };
+    const b = boundsOf(poly), w = b.x1 - b.x0, d = b.z1 - b.z0, step = Math.max(isUp ? 1.3 : 1.6, Math.max(w, d) / 14), cuts = (lo: number, hi: number): number[] => { const o: number[] = [], n = Math.max(1, Math.round((hi - lo - 0.6) / step)); if (hi - lo < 1.1) return o; for (let k = 0; k <= n; k++) o.push(lo + 0.3 + (hi - lo - 0.6) * k / n); return o; };
     let rowsP = [poly];
     for (const x of cuts(b.x0, b.x1)) rowsP = rowsP.flatMap(r => { const q = splitPoly(r, "x", x); return [...q.lo, ...q.hi]; });
     for (const z of cuts(b.z0, b.z1)) rowsP = rowsP.flatMap(r => { const q = splitPoly(r, "z", z); return [...q.lo, ...q.hi]; });
@@ -562,7 +562,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
   function roundOpen(poly: P2[], d: { x: number; z: number; R: number }): P2[][] { const [x, z] = toFrame(fr, d.x, d.z); return round(poly, x, z, d.R * 0.94); }
   /** the dome from inside: its drum, a ring of small lit windows, the bowl */
   function innerDome(d: { x: number; z: number; R: number }): void {
-    const [x, z] = toFrame(fr, d.x, d.z), R = d.R * 0.94, y0 = st!.ceil, y1 = p.top + 1.4 - Y, n = 24, w = mat("#f1e9d8", Layer.Stucco), t = mat((MOSQUES.find(q => q.dome === p.look.accent) ?? MOSQUES[0]).trim, Layer.SmallTile, 0.4), glow = mat("#fff0cf", Layer.Plain, 0, 0.7);
+    const [x, z] = toFrame(fr, d.x, d.z), R = d.R * 0.94, y0 = st!.ceil, y1 = p.top + 1.4 - Y, n = 24, w = mat("#f1e9d8", Layer.Stucco), t = mat(p.look.trim, Layer.SmallTile, 0.4), glow = mat("#fff0cf", Layer.Plain, 0, 0.7);
     for (let k = 0; k < n; k++) {
       const a0 = k / n * Math.PI * 2, a1 = (k + 1) / n * Math.PI * 2, P = (a: number, r: number, y: number) => [x + Math.cos(a) * r, y, z + Math.sin(a) * r];
       const am = (a0 + a1) / 2, da = (a1 - a0) * 0.27;
@@ -589,9 +589,9 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
         const wm = fur[A]?.wall ?? SILL;
         m.quad([-hw, 0, z1], [-hw, 0, z0], [-hw, H, z0], [-hw, H, z1], wm, null, 0.85); m.quad([hw, 0, z0], [hw, 0, z1], [hw, H, z1], [hw, H, z0], wm, null, 0.85); m.quad([-hw, H, z1], [-hw, H, z0], [hw, H, z0], [hw, H, z1], wm, null, 0.8);
       } else {
-        for (const e of [-1, 1]) m.box(e * (hw - 0.012), 0, zc, 0.03, H, dz + 0.012, wood);
-        m.box(0, H - 0.03, zc, d.w, 0.03, dz + 0.012, wood, { under: true });
-        for (const [z, out] of outF ? [[z0 - 0.008, -1]] as const : [[z0 - 0.008, -1], [z1 + 0.008, 1]] as const) { void out; for (const e of [-1, 1]) m.box(e * (hw + 0.035), 0, z, 0.075, H + 0.07, 0.018, wood); m.box(0, H, z, d.w, 0.07, 0.018, wood, { under: true }); }
+        for (const e of [-1, 1]) m.box(e * (hw - 0.012), 0, zc, 0.03, H, dz + 0.012, wood, { skip: e < 0 ? "tl" : "tr" });
+        m.box(0, H - 0.03, zc, d.w, 0.03, dz + 0.012, wood, { under: true, skip: "tlr" });
+        for (const [z, out] of outF ? [[z0 - 0.008, -1]] as const : [[z0 - 0.008, -1], [z1 + 0.008, 1]] as const) { const hid = out < 0 ? "tf" : "tb"; for (const e of [-1, 1]) m.box(e * (hw + 0.035), 0, z, 0.075, H + 0.07, 0.018, wood, { skip: hid }); m.box(0, H, z, d.w, 0.07, 0.018, wood, { under: true, skip: hid + "lr" }); }
       }
       m.quad([-hw, 0.004, z1], [hw, 0.004, z1], [hw, 0.004, z0], [-hw, 0.004, z0], SILL);
       const w = swings[id];

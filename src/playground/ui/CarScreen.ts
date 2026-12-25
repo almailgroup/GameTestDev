@@ -76,11 +76,28 @@ export type TubeMaker = (mount: HTMLElement, first: Pick, on: TubeEvents) => Pro
 
 const KEEP = "nation965.carscreen", MOST = 8;
 
+/** Something to play without a link to paste (a controller, or a phone, has none to hand): each from its artists' or makers' own channel. */
+export const STARTERS: readonly Kept[] = [
+  { video: "KDhKmbhVT9o", list: null, start: 0, title: "Nabeel Shuail: Tabaan Gheir" },
+  { video: "4RUBx_A5Ea8", list: null, start: 0, title: "Abdullah Al Rowaished: Lumni Bishawk" },
+  { video: "o4ZKXgq6I30", list: null, start: 0, title: "Miami Band: Mako Mithl Al Kuwait" },
+  { video: "N5SGVjodSkw", list: null, start: 0, title: "Ali Abdullah: Fazzait Min Noumi (live)" },
+  { video: "Pj0vtBTR0Ks", list: null, start: 0, title: "Abdullah Al Rowaished: Tameny" },
+  { video: "YqWLD2QUUvA", list: null, start: 0, title: "Nabeel Shuail: Ma Arwaak" },
+  { video: "rFZHOHl-L8A", list: null, start: 0, title: "Lofi radio, live" },
+  { video: "NeOSg6zhDPI", list: null, start: 0, title: "A drive through Kuwait City" },
+];
+
+/** the panel's moves with a controller, this frame */
+export interface PanelNav { dx: number; dy: number; select: boolean; back: boolean }
+
 export interface ScreenState {
   /** at the wheel, and the game going (not paused, no map or phone over it) */
   driving: boolean; going: boolean;
   dash: Dash | null;
   phone: boolean;
+  /** played with a controller: draws a button of the one in hand */
+  pad?: ((name: string) => string) | null;
   /** switched on in the settings */
   on: boolean;
 }
@@ -96,6 +113,14 @@ export class CarScreen {
   private readonly link = document.createElement("input");
   private readonly list = document.createElement("div");
   private readonly note = document.createElement("p");
+  private readonly key = document.createElement("span");
+  private readonly bar = document.createElement("div");
+  private readonly hint = document.createElement("div");
+  /** where a controller is on the panel: the row (0: the buttons along the top), and along it */
+  private row = 1;
+  private col = 0;
+  private lit: Element | null = null;
+  private padKey = "";
   private tube: Tube | null = null;
   private making = false;
   private now: Pick | null = null;
@@ -110,14 +135,15 @@ export class CarScreen {
     this.el.hidden = true;
     this.mount.className = "cs-player"; this.face.className = "cs-face"; this.panel.className = "cs-panel";
     this.face.textContent = "YouTube";
-    const key = document.createElement("span"); key.className = "cs-key"; key.textContent = "press U"; this.face.append(key);
+    this.key.className = "cs-key"; this.key.textContent = "press U"; this.face.append(this.key);
     this.link.className = "cs-link"; this.link.type = "url"; this.link.placeholder = "Paste a YouTube link"; this.link.setAttribute("aria-label", "A YouTube link");
     this.note.className = "cs-note"; this.list.className = "cs-list";
-    const bar = document.createElement("div"), row = document.createElement("div"), h = document.createElement("strong");
+    const bar = this.bar, row = document.createElement("div"), h = document.createElement("strong");
     bar.className = "cs-bar"; row.className = "cs-row"; h.textContent = "YouTube";
     bar.append(h, this.button("Previous", () => this.tube?.step(-1)), this.button("Next", () => this.tube?.step(1)), this.button("Turn off", () => this.off()), this.button("Close", () => this.toggle(false)));
     row.append(this.link, this.button("Play", () => this.submit()), this.button("Find on YouTube", () => { window.open("https://www.youtube.com/", "_blank", "noopener"); }));
-    this.panel.append(bar, row, this.note, this.list);
+    this.hint.className = "cs-hint"; this.hint.hidden = true;
+    this.panel.append(bar, row, this.note, this.list, this.hint);
     this.panel.hidden = true; this.mount.hidden = true;
     this.link.addEventListener("keydown", e => { if (e.key === "Enter") this.submit(); else if (e.key === "Escape") this.toggle(false); });
     // (pasted: played at once)
@@ -145,8 +171,8 @@ export class CarScreen {
     if (on && (!this.last.driving || !this.last.on)) return;
     this.open = on;
     this.panel.hidden = !on;
-    if (on) { this.say(""); this.show(); this.o.free?.(); if (!this.last.phone) this.link.focus(); }
-    else this.link.blur();
+    if (on) { this.say(""); this.row = 1; this.col = 0; this.show(); this.o.free?.(); if (!this.last.phone && !this.last.pad) this.link.focus(); }
+    else { this.link.blur(); this.mark(); }
   }
 
   private submit(): void {
@@ -191,7 +217,42 @@ export class CarScreen {
   }
 
   private show(): void {
-    this.list.replaceChildren(...this.kept.map(k => this.button(k.title, () => this.play(k))));
+    const all = [...this.kept, ...STARTERS.filter(s => !this.kept.some(k => k.video === s.video))];
+    this.list.replaceChildren(...all.map(k => this.button(k.title, () => this.play(k))));
+    this.mark();
+  }
+
+  /** With a controller: up and down the panel, along its top row, choose, close. */
+  nav(n: PanelNav): void {
+    if (!this.open) return;
+    if (n.back) { this.toggle(false); return; }
+    if (n.dy) this.row = Math.max(0, Math.min(this.list.children.length, this.row + n.dy));
+    if (n.dx) { if (this.row) this.row = 0; else this.col = Math.max(0, Math.min(this.bar.children.length - 2, this.col + n.dx)); }
+    this.mark();
+    if (n.select) (this.lit as HTMLButtonElement | null)?.click();
+  }
+
+  /** the one the controller's on, lit and in view */
+  private mark(): void {
+    this.row = Math.min(this.row, this.list.children.length);
+    // (the top row's first child is its name)
+    const at = !this.last.pad || !this.open ? null : this.row ? this.list.children[this.row - 1] ?? null : this.bar.children[this.col + 1] ?? null;
+    if (at === this.lit) return;
+    this.lit?.classList.remove("at");
+    this.lit = at;
+    at?.classList.add("at");
+    at?.scrollIntoView?.({ block: "nearest" });
+  }
+
+  /** `icon` draws a button of the controller in hand */
+  private showPad(s: ScreenState): void {
+    const k = s.pad ? s.pad("↑") : "";
+    if (k === this.padKey) return;
+    this.padKey = k;
+    this.panel.classList.toggle("pad", !!s.pad);
+    this.hint.hidden = !s.pad;
+    if (s.pad) { this.key.innerHTML = k; this.hint.innerHTML = `${s.pad("↑↓")} Move ${s.pad("A")} Play ${s.pad("B")} Close`; } else this.key.textContent = "press U";
+    this.mark();
   }
 
   private say(t: string): void { this.note.textContent = t; this.note.hidden = !t; }
@@ -202,6 +263,7 @@ export class CarScreen {
   /** Each frame. */
   update(s: ScreenState): void {
     this.last = s;
+    this.showPad(s);
     const here = s.driving && s.on;
     if (!here && this.open) this.toggle(false);
     // playing while they're at the wheel and the game's going (or they're choosing)

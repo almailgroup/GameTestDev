@@ -65,8 +65,8 @@ function leafShape(kind: LeafKind): THREE.BufferGeometry {
     for (const s of [-1, 1]) m.box(0.86, 0.36, s * 0.05, 0.03, 0.2, 0.03, chrome, { under: true });
   }
   const a = m.arrays()!;
-  // (what keeps its own colour whatever the door's tint: the handles, the frames)
-  for (let k = 0; k < a.surf.length; k += 4) a.surf[k + 3] = a.surf[k] === Layer.Door || a.surf[k] === Layer.Wood || a.surf[k] === Layer.Gate ? 0 : 1;
+  // (what keeps its own colour whatever the door's tint: the handles, the frames; a gate's all its own paint, its edges too)
+  for (let k = 0; k < a.surf.length; k += 4) a.surf[k + 3] = kind === "gate" || a.surf[k] === Layer.Door || a.surf[k] === Layer.Wood || a.surf[k] === Layer.Gate ? 0 : 1;
   return roomGeometry(a);
 }
 
@@ -196,7 +196,10 @@ export class Doors {
       this.q.setFromEuler(this.e.set(0, a, 0));
       this.s.set(lw - 0.004, h, 1);
       k.mesh.setMatrixAt(at, this.m.compose(this.p, this.q, this.s));
-      k.tint.setXYZW(at, d.tint.x, d.tint.y, d.tint.z, d.tint.w);
+      // (an outside door's two faces: the one that looks in is in the room's light at night, and so is the other once it's swung into the room; `leafMaterial`)
+      let w = d.tint.w;
+      if (d.outer && d.leaf !== "gate") { const hinged = d.leaf !== "slide" && d.leaf !== "lift" && d.leaf !== "shutter", qa = Math.round((hinged && d.side > 0 ? 1 - t : 1) * 15), qb = Math.round((hinged && d.side < 0 ? t : 0) * 15); w = 2 + 16 * (i ? qa : qb) + (i ? qb : qa); }
+      k.tint.setXYZW(at, d.tint.x, d.tint.y, d.tint.z, w);
     }
     k.mesh.count = Math.max(k.mesh.count, d.slot * 2 + 2);
     k.mesh.instanceMatrix.needsUpdate = true;

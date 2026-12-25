@@ -213,6 +213,14 @@ export class RealInteriors {
   /** a fixed step of the physics is coming: the lifts move with it */
   fixedStep(dt: number): void { for (const p of this.opens.values()) p.lift?.fixedStep(dt, s => !p.shut.has(s)); }
 
+  /** standing in a lift that's waiting to be told a floor: up and down are its own (`by`: one floor that way) */
+  inLift(at: V3, by: 1 | -1 | 0 = 0): boolean {
+    const l = this.lift;
+    if (!l || l.target !== null || !l.holds(at)) return false;
+    if (by) l.step(by);
+    return true;
+  }
+
   /** the action key: opens or shuts the door to hand, calls or sends the lift (false: nothing here) */
   act(at: V3): boolean {
     if (this.lift) { this.lift.act(at); return true; }
