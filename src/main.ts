@@ -410,7 +410,7 @@ async function start(): Promise<void> {
   graphics.onChange = () => scaler.hold(graphics.place);
   if (touch) sound.button(touch.addTop("", "Sound", () => sound.toggle()));
   // the phone (D-pad up, or M): the camera sees the layer it's drawn on
-  const phone = new Phone(scene, stage);
+  const phone = new Phone(scene, stage, quality.mobile);
   phone.renderer = renderer;
   // (the phone keeps the world's time, not the player's)
   phone.ui.hour = () => env.timeOfDay;
@@ -677,13 +677,7 @@ async function start(): Promise<void> {
     // with it out you can still walk (only walk), the phone in your hand
     input.phoneMode = phone.out;
     stage.classList.toggle("phone-up", phone.shown);
-    if (phone.out && !mapScreen?.open) {
-      const nav = input.nav(raw);
-      if (phone.ready) {
-        if (nav.dx || nav.dy || nav.select) phone.ui.highlight = true;
-        phone.ui.nav(nav);
-      }
-    }
+    if (!mapScreen?.open) phone.control(input, raw);
     const hovering = !!hover?.active;
     const game = input.gameplay && !phone.out && !mapScreen?.open && !hovering && !menuWas && !acts.photoOn;
     const pad = (b: Parameters<typeof input.padTapped>[0]) => game && input.padTapped(b);
@@ -707,7 +701,7 @@ async function start(): Promise<void> {
       hover!.update(raw, ctl, input);
       player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
     } else if (!drive.steer(ctl, paused || !game)) {
-      follow.turn(ctl.lookX, ctl.lookY);
+      if (phone.out) follow.trail(raw, player.move.heading, !!(ctl.moveX || ctl.moveY)); else follow.turn(ctl.lookX, ctl.lookY);
       follow.zoomBy(ctl.zoom);
       follow.aim = ctl.aim;
       const { fx, fz, rx, rz } = follow.basis();
@@ -813,7 +807,7 @@ async function start(): Promise<void> {
     const near = THREE.MathUtils.clamp(alt * 0.02, nearBase, 10);
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
     const reach = (fogBase.far + alt * 2) * 1.6;
-    phone.pin(camera);
+    phone.see(camera);
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
     env.update(paused ? 0 : raw * timeScale, p, reach, camera.far * 0.97);
     env.gentle = options.get("access.gentleFlash");
@@ -843,7 +837,7 @@ async function start(): Promise<void> {
     // (the phone's camera sees its own way: everyone is there for its picture, whoever the game's
     // camera had in view last frame)
     if (phone.ui.camera.active) for (const w of crowd.people) w.c.cullTo(null);
-    phone.drawViewfinder(renderer, scene);
+    phone.drawScreen(renderer, scene);
     kuwait?.update(timer.getElapsed(), camera);
     cityGround?.update(timer.getElapsed(), camera);
     // only what the camera sees is drawn: the ground's chunks (above) and the people in view

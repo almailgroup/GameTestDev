@@ -69,7 +69,10 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["WASD"], "Move the camera"], [["Drag"], "Look round"], [["Space", "E"], "Up"], [["C", "Q"], "Down"], [["Shift"], "Faster"], [["Scroll", "[", "]"], "Zoom"],
       [["Z", "X"], "The hour, back or on"], [["F"], "Next look"], [["Enter"], "Save the photo"], [["H"], "Hide the panel"], [["R"], "Start again"], [["K", "Esc"], "Back to the game"],
     ] },
-    { title: "Phone", controls: [[["Arrows"], "Move about"], [["Enter"], "Choose"], [["Esc", "Backspace"], "Back"], [["M"], "Put it away"], [["WASD"], "Walk with it in your hand"]] },
+    { title: "Phone", controls: [
+      [["Click", "Drag"], "Press, scroll and swipe on its screen"], [["Arrows"], "Move about"], [["Enter"], "Choose"], [["Esc", "Backspace"], "Back"], [["X"], "The page's second button"], [["Q", "E"], "Tabs, and the home screen's pages"],
+      [["R"], "Apps that are open"], [["T"], "Quick settings"], [["+", "−"], "Zoom a map or the camera"], [["M"], "Put it away"], [["WASD"], "Walk with it in your hand"],
+    ] },
   ],
   controller: [
     { title: "On foot", controls: [
@@ -115,7 +118,10 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["LS"], "Move the camera"], [["RS"], "Look round"], [["RT"], "Up"], [["LT"], "Down"], [["L3"], "Faster (hold)"], [["LB", "RB"], "Zoom"], [["← →"], "The hour, back or on"],
       [["↑", "↓"], "Look"], [["A"], "Save the photo"], [["Y"], "Hide the panel"], [["X"], "Start again"], [["B"], "Back to the game"],
     ] },
-    { title: "Phone", controls: [[["↑", "↓", "← →"], "Move about"], [["A"], "Choose"], [["B"], "Back"], [["LS"], "Walk with it in your hand"]] },
+    { title: "Phone", controls: [
+      [["↑", "↓", "← →"], "Move about"], [["A"], "Choose"], [["B"], "Back; held, the home screen"], [["X"], "The page's second button"], [["LB", "RB"], "Tabs, and the home screen's pages"], [["RS"], "Scroll, or move a map"],
+      [["LT", "RT"], "Zoom a map or the camera"], [["View"], "Apps that are open"], [["Menu"], "Quick settings"], [["LS"], "Walk with it in your hand"],
+    ] },
   ],
   touch: [
     { title: "On foot", controls: [
@@ -142,7 +148,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
     ] },
     { title: "Along the top", controls: [
       [["Map"], "Drag to move, pinch to zoom; tap a place to make it your destination"],
-      [["Phone"], "Your phone: the arrows, OK and Back move about it"],
+      [["Phone"], "Your phone: use its screen as your own; Phone again puts it away"],
       [["Car"], "Bring a vehicle"],
       [["View"], "First person, or from behind (walking and driving)"],
       [["Fly"], "Fly over the map: the stick, Up, Down, Fast, Land"],

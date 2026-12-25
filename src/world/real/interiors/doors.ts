@@ -65,8 +65,8 @@ function leafShape(kind: LeafKind): THREE.BufferGeometry {
     for (const s of [-1, 1]) m.box(0.86, 0.36, s * 0.05, 0.03, 0.2, 0.03, chrome, { under: true });
   }
   const a = m.arrays()!;
-  // (what keeps its own colour whatever the door's tint: the handles, the frames)
-  for (let k = 0; k < a.surf.length; k += 4) a.surf[k + 3] = a.surf[k] === Layer.Door || a.surf[k] === Layer.Wood || a.surf[k] === Layer.Gate ? 0 : 1;
+  // (what keeps its own colour whatever the door's tint: the handles, the frames; a gate's all its own paint, its edges too)
+  for (let k = 0; k < a.surf.length; k += 4) a.surf[k + 3] = kind === "gate" || a.surf[k] === Layer.Door || a.surf[k] === Layer.Wood || a.surf[k] === Layer.Gate ? 0 : 1;
   return roomGeometry(a);
 }
 
