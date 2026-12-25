@@ -210,10 +210,24 @@ describe("glasses and sunglasses", () => {
   });
 });
 
+describe("the abaya's cuts", () => {
+  it.skipIf(!now)("the wide abaya is fuller than the plain one at the hem and deep in the sleeve, as long, and no heavier", () => {
+    const a = points("abaya"), b = points("abaya_wide");
+    const at = (v: V[], lo: number, hi: number, k: 0 | 2) => { const s = span(v.filter(p => p[1] > lo && p[1] < hi), k); return s[1] - s[0]; };
+    expect(at(b, 0.1, 0.2, 2), "front to back above the hem").toBeGreaterThan(at(a, 0.1, 0.2, 2) + 0.02);
+    // the sleeve's mouth: how far the cloth at the wrist goes up and down
+    const mouth = (v: V[]) => { const x = Math.max(...v.map(p => p[0])); const s = span(v.filter(p => p[0] > x - 0.04), 1); return s[1] - s[0]; };
+    expect(mouth(b), "sleeve's mouth").toBeGreaterThan(mouth(a) + 0.08);
+    expect(Math.abs(span(b, 1)[0] - span(a, 1)[0]), "hem").toBeLessThan(0.03);
+    for (const k of [0, 1, 2]) expect(triangles(kit, "abaya_wide")[k]!, `level ${k}`).toBeLessThanOrEqual(triangles(kit, "abaya")[k]! + 2);
+    expect(triangles(lite, "abaya_wide")[0]).toBe(triangles(kit, "abaya_wide")[1]);
+  });
+});
+
 describe("what is worn and carried", () => {
   it.skipIf(!now)("is cheap: under 400 triangles near, 60 on a phone, a box or nothing far off", () => {
-    const carried = kit.names.filter(n => /^(watch|ring|lanyard|crossbag|backpack|toolbelt|shoulderbag|misbaha)_/.test(n));
-    expect(carried.length).toBe(14);
+    const carried = kit.names.filter(n => /^(watch|ring|lanyard|crossbag|backpack|toolbelt|shoulderbag|misbaha|pen)_/.test(n));
+    expect(carried.length).toBe(15);
     for (const n of carried) {
       const t = triangles(kit, n);
       expect(t[0], n).toBeLessThanOrEqual(400);
@@ -223,6 +237,21 @@ describe("what is worn and carried", () => {
       // (it hides no skin: it has no bit among the garments, which are 31 a sex at most)
       expect(kit.header.covers?.[n], n).toBeUndefined();
     }
+  });
+
+  it.skipIf(!now)("a pen stands in the dishdasha's breast pocket: on the wearer's left, its cap above the pocket, lying on the cloth", () => {
+    const pen = points("pen_m"), robe = points("dishdasha");
+    const [x0, x1] = span(pen, 0), [y0, y1] = span(pen, 1), [z0, z1] = span(pen, 2);
+    expect(x0).toBeGreaterThan(0.04);
+    expect(x1).toBeLessThan(0.12);
+    expect(y1 - y0).toBeGreaterThan(0.025);
+    expect(y1 - y0).toBeLessThan(0.05);
+    // the cloth it is clipped to: the robe's front, round about it
+    const cloth = robe.filter(p => p[2] > 0 && Math.abs(p[0] - (x0 + x1) / 2) < 0.03 && Math.abs(p[1] - (y0 + y1) / 2) < 0.03).map(p => p[2]);
+    expect(cloth.length).toBeGreaterThan(3);
+    expect(z1, "not sunk in the robe").toBeGreaterThan(Math.max(...cloth) + 0.003);
+    expect(z0, "nor hanging off it").toBeLessThan(Math.max(...cloth) + 0.012);
+    expect(triangles(kit, "pen_m")).toEqual([36, 4, 0]);
   });
 
   it.skipIf(!now)("nothing is welded into a hand but prayer beads wound round it: phones and bags in a hand are the animation's", () => {

@@ -104,7 +104,7 @@ def recipes(w):
 
     add("abaya", abaya)
     # the wide abaya (a "butterfly" cut): fuller in the body, its sleeves deep and falling from the wrist
-    add("abaya_wide", lambda: abaya("abaya_wide", (512, 512), girth=(0.325, 0.29), ease=(0.026, 0.044), sleeve=(0.036, 0.095), droop=0.06, loose=70))   # (the shoulders as the plain one: headscarves lie on both)
+    add("abaya_wide", lambda: abaya("abaya_wide", (512, 512), girth=(0.36, 0.33), ease=(0.026, 0.050), sleeve=(0.036, 0.125), droop=0.075, loose=90))   # (the shoulders as the plain one: headscarves lie on both)
 
     # ------------------------------------------------------------ clothes from the packs
     # (tops come fitted like a skin: ease.loose has them hang from the chest and stand off the arms)
@@ -527,7 +527,7 @@ def recipes(w):
         mid = np.array([0, 0, 0.03])
         R, B_ = np.zeros((rows, cols)), np.zeros((rows, cols))
         # (beside the eyes it goes up to the band: only a slit is left)
-        top = 1.650 + 0.056 * step(np.radians(40), np.radians(60), np.abs(an))
+        top = 1.650 + 0.056 * step(np.radians(36), np.radians(50), np.abs(an))   # (closed a finger past the eye's corner: the temple beyond is cut in steps by the scarf)
         Ys = top[None] + (1.36 - top[None]) * (np.linspace(0, 1, rows) ** 1.25)[:, None]
         for r in range(rows):
             for c, a in enumerate(an):

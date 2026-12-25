@@ -523,6 +523,43 @@ def misbaha(w, sex="m"):
     return finish(w, [shape(NEAR), shape(MID), None], "misbaha_" + sex, sex, rigid(fig, "hand_r"), parts.GEAR)
 
 
+def pen(w, sex="m"):
+    """a pen clipped in the dishdasha's breast pocket: its cap stands above the pocket's edge, its clip lies down
+    the outside. (Fitted to the dishdasha only: another top has its pocket elsewhere, or none)"""
+    import tailor
+    fig = w.figs[sex]
+    O = Outside(w, sex, tops=("dishdasha",))
+    # (where the pocket's top edge has come to hang: from the robe's own drawing, by way of its sewn mesh)
+    pat, S, hangs = tailor.hung(fig, w.cache, w.say)
+    x0, x1, y0, y1 = tailor.pocket(pat)
+    a_, b_ = S.at["front"][2:]
+    drawn = S.flat.mean(1)[a_:b_]
+
+    def at(y):
+        p = hangs[S.tris[a_ + int(np.argmin(np.linalg.norm(drawn - [x0 + 0.026, y], axis=1)))]].mean(0)
+        return np.array([p[0], p[1], O.far([p[0], p[1], 0.0], [0, 0, 1.0])])
+    c = at(y1)
+    up = unit(at(y1 + 0.025) - at(y1 - 0.03))
+    side = unit(np.cross(up, [0, 0, 1.0]))
+    out = unit(np.cross(side, up))
+    ax = lambda a, b, d: np.stack([side * a, up * b, out * d])
+
+    def shape(lv):
+        M = Shape()
+        if lv == NEAR:
+            box(M, c + up * 0.009 + out * 0.0046, ax(0.0041, 0.0125, 0.0041), "dark")
+            box(M, c + up * 0.0215 + out * 0.0046, ax(0.0043, 0.0016, 0.0043), "metal")
+            box(M, c + up * 0.003 + out * 0.0098, ax(0.0016, 0.0165, 0.0009), "metal")
+        else:
+            # (on a phone: the cap and the clip, a face each)
+            for k, (a, lo, hi, tone) in enumerate(((0.0041, -0.003, 0.023, "dark"), (0.0017, -0.013, 0.019, "metal"))):
+                o = c + out * (0.0088 + 0.0012 * k)
+                i = M.add(np.array([o - side * a + up * lo, o + side * a + up * lo, o + side * a + up * hi, o - side * a + up * hi]))
+                M.face([i, i + 1, i + 2, i + 3], out, UV[tone])
+        return M
+    return finish(w, [shape(NEAR), shape(MID), None], "pen_" + sex, sex, skinned(fig), parts.TRIM)
+
+
 def recipes(w, add):
     for sex in "mf":
         for name, make in (("watch", watch), ("ring", ring), ("lanyard", lanyard), ("crossbag", crossbag), ("backpack", backpack)):
@@ -531,3 +568,4 @@ def recipes(w, add):
     add("shoulderbag_f", lambda: shoulderbag(w))
     add("shoulderbag_f2", lambda: shoulderbag(w, tops=("abaya",), name="shoulderbag_f2"))   # (over an abaya)
     add("misbaha_m", lambda: misbaha(w))
+    add("pen_m", lambda: pen(w))
