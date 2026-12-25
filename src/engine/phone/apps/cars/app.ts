@@ -27,7 +27,7 @@ function pages(a: App, s: Services): PageDef {
   const left = (due: number) => { const n = Math.max(0, Math.ceil((due - s.clock.now) / DAY)); return n <= 1 ? both("Due back today", "ترجع اليوم") : both(`${n} days left`, n === 2 ? "باقي يومان" : n <= 10 ? `باقي ${n} أيام` : `باقي ${n} يوماً`); };
 
   const tile = (page: Page, c: CarCard, end: Node | null, under: Words | null, first: boolean, on: () => void) => col({ first, bg: "card", r: 20, pad: [10, 14, 14, 14], gap: 2, on, name: c.name, key: `car-${c.id}` },
-    carPicture(page, c.model, c.variant, { h: 118 }), row({ gap: 10, spread: "between", align: "end" }, text(c.name, { weight: 650, grow: 1, lines: 2 }), end), under !== null && note(under, { lines: 1 }));
+    carPicture(page, c.model, c.variant, { h: 118 }), text(c.name, { weight: 650, lines: 1 }), end, under !== null && note(under, { lines: 1 }));
 
   const home: PageDef = {
     title: both("Cars", "السيارات"),

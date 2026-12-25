@@ -32,7 +32,7 @@ function home(a: App, s: Services): PageDef {
         winch.state === "coming" ? big(minutesText(winch.minutes), both("The recovery truck", "ونش السحب")) : big(both("Nearly done", "شارفنا"), both("It's being put on its wheels, on the street", "ننزلها على الشارع")));
       if (!c) return empty("car", both("You haven't driven a car yet", "ما سقت أي سيارة بعد"));
       const mine = s.cars.mine().find(m => m.id === c.state.key), pick = chosen();
-      return col({ gap: 14 }, lately(a, s, news),
+      return col({ gap: 14 }, /* (what's wrong is said on the car's own card) */ c.stuck ? null : lately(a, s, news),
         card({ gap: 4, align: "center" }, mine ? carPicture(page, mine.model, mine.variant, { h: 116, w: 232 }) : appIcon("tow", 84, { r: -20 }),
           text(mine?.name ?? both("The car you drove last", "آخر سيارة سقتها"), { ink: "soft", size: "note", side: "center", lines: 1 }),
           text(c.trouble, { size: "head", weight: 700, side: "center", ink: c.stuck ? "bad" : "ink" }),

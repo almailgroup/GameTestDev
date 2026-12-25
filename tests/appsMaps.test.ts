@@ -43,7 +43,7 @@ describe("the maps, by a controller alone", () => {
     const p = await Pocket.out(), h = p.hand;
     await p.launch("maps"); await h.reach("The roads now");
     expect(p.says("Gulf Road")).toBe(true);
-    await h.reach("Tell me of cameras");
+    await h.reach("Camera alerts");
     expect(p.s.maps.warnings).toBe(false);
   });
   it("the sticks and the triggers move the map", async () => {

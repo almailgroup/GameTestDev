@@ -91,7 +91,7 @@ function pages(a: App, s: Services): PageDef {
     title: both("The roads now", "حالة الطرق"), watch: () => [maps],
     build: page => col({ gap: 14 },
       group(...maps.roadsNow().map(r => row({ pad: [14, 0], gap: 10, h: 66 }, note(r.name, { ink: "ink", weight: 600, grow: 1, lines: 2 }), flag(r.text, (r.busy > 0.6 ? "bad" : r.busy > 0.3 ? "warn" : "good") as Tint)))),
-      group(toggle(both("Tell me of cameras", "نبهني للكاميرات"), maps.warnings, on => { maps.warnings = on; page.refresh(); }, { lead: "camera" })),
+      group(toggle(both("Camera alerts", "نبهني للكاميرات"), maps.warnings, on => { maps.warnings = on; page.refresh(); }, { lead: "camera" })),
       note("© OpenStreetMap contributors", { side: "center" })),
   };
 
