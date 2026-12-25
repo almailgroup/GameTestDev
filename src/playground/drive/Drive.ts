@@ -1413,6 +1413,7 @@ export class Drive {
     now.tilt.set(mind.leanX, mind.leanY);
     now.twist = mind.twist;
     body.pose(dt, rig, parts, now, drive);
+    this.o.player.faceIt(dt, null);
   }
 
   /** A point in a vehicle's own frame, in the world (as it's drawn now). */

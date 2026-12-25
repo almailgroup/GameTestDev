@@ -8,7 +8,7 @@ import { capsuleFor } from "../../engine/physics/CharacterBody";
 import { FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
 import { handsOf } from "../../engine/animation/Hands";
 import { STANDS, stanceFor, StanceLayer } from "../../engine/animation/Stance";
-import { FaceLife, faceHabitOf, type FaceNow } from "../../engine/character/faceLife";
+import { FACE_SEEN, FaceLife, faceHabitOf, type FaceNow } from "../../engine/character/faceLife";
 import { Bearing, BRIEF, covered, habitFor, type Habit, type Rest } from "../../engine/animation/Bearing";
 import { GaitLayer, type GaitNow } from "../../engine/motion/GaitLayer";
 import { tiltHips, uprightFor } from "../../engine/animation/Posture";
@@ -429,7 +429,7 @@ export type Outcome = "stagger" | "fall" | "knockout";
 const DOWN = [false, false];
 /** (what a gait and a face are told each frame: one record of each, filled in again for everybody) */
 const GAIT_NOW: GaitNow = { yaw: 0, v: 0, on: 0, arms: 0, stride: 1 };
-const FACE_NOW: FaceNow = { lookYaw: 0, lookPitch: 0, headYaw: 0, headPitch: 0, talking: false, laugh: 0 };
+const FACE_NOW: FaceNow = { lookYaw: 0, lookPitch: 0, headYaw: 0, headPitch: 0, talking: false, laugh: 0, yawn: 0 };
 
 export class Crowd {
   readonly people: Walker[] = [];
@@ -1150,6 +1150,7 @@ export class Crowd {
     w.ik?.undo();
     w.clamp?.undo();
     make();
+    w.face2?.rest();
     w.ik = undefined; w.stance = undefined; w.face2 = undefined; w.clamp = undefined; w.spring = undefined; w.sip = undefined; w.manners = undefined; w.bearing = undefined; w.own = undefined; w.gaitLate = undefined;
     if (w.punch) { w.punch.undo(); w.punch.useClips(w.c, true); }
     w.matching = false;
@@ -1788,7 +1789,7 @@ export class Crowd {
     if (this.ground) {
       for (const w of this.people) {
         if (w.away || w.skipped) continue;
-        if (w.active || w.mode === "physical") { w.ik?.release(); w.manners?.reset(); w.bearing?.reset(); this.phoneGone(w); continue; }
+        if (w.active || w.mode === "physical") { w.ik?.release(); w.manners?.reset(); w.bearing?.reset(); this.phoneGone(w); w.face2?.rest(); continue; }
         dt = w.took ?? whole;
         // a blow still rocking them
         w.spring?.apply(dt);
@@ -1800,7 +1801,8 @@ export class Crowd {
         }
         // (unseen: only what they're in the middle of doing with somebody goes on)
         if (w.c.resting) { w.ik?.leave(dt); if (w.manners?.busy) w.manners.apply(dt, w.heading); continue; }
-        const d2 = w.c.root.position.distanceToSquared(cam);
+        const d2 = w.c.root.position.distanceToSquared(cam), seen = d2 < FACE_SEEN * FACE_SEEN;
+        if (!seen) w.face2?.rest();
         // further off, only someone walking needs their feet placed (on level ground at their feet:
         // cheap), so the feet keep pace with the ground on the shorter stride; further still, nothing
         const far = d2 > 30 * 30;
@@ -1844,7 +1846,7 @@ export class Crowd {
           (w.ik ??= new FootIK(w.c)).apply(ground, 1, dt, FOOT_IK, { contact, stride: st, carry: own });
         } else w.ik?.leave(dt);
         if (!far) this.carry(w, dt, d2);
-        if (d2 < 12 * 12) this.faceOf(w, dt);
+        if (seen) this.faceOf(w, dt);
         // and nothing through the floor
         if (!far && !w.ghost) (w.clamp ??= new GroundClamp(w.c)).apply(this.ground, dt);
         // a cup in hand: held, and sipped now and then (standing about or sitting; not walking)
@@ -2028,7 +2030,7 @@ export class Crowd {
     const b = w.bearing, m = w.manners;
     if (!b) return;
     const now = FACE_NOW;
-    now.lookYaw = b.wantYaw; now.lookPitch = b.wantPitch; now.headYaw = b.lookYaw; now.headPitch = b.lookPitch; now.talking = m?.doing === "talk"; now.laugh = m?.laughs ?? 0;
+    now.lookYaw = b.wantYaw; now.lookPitch = b.wantPitch; now.headYaw = b.lookYaw; now.headPitch = b.lookPitch; now.talking = m?.doing === "talk"; now.laugh = m?.laughs ?? 0; now.yawn = b.yawning;
     (w.face2 ??= new FaceLife(faceHabitOf(w.persona.is), w.seed, w.c.face)).update(dt, now);
   }
 

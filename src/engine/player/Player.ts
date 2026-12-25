@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { faceOn, type FaceLife, type FaceNow } from "../character/faceLife";
 import { gaitOf, PLAYER_GAIT } from "../character/gait";
 import { GaitLayer, type GaitNow } from "../motion/GaitLayer";
 import { Against } from "../motion/Against";
@@ -13,7 +14,7 @@ import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe, type StrideWarp
 import type { CharacterAssets } from "../character/assets";
 import { Character } from "../character/Character";
 import type { BodyParams } from "../character/params";
-import type { Persona } from "../character/persona";
+import { personaOf, type Persona } from "../character/persona";
 import { CharacterBody, capsuleFor } from "../physics/CharacterBody";
 import type { PhysicsWorld } from "../physics/PhysicsWorld";
 import { StandPose } from "../animation/StandPose";
@@ -1315,6 +1316,7 @@ export class Player {
       // the root (which the camera follows) where the feet would be under the hips: the floor when
       // lying there, under the body while it's in the air. First, so the bones are posed from it.
       // Both are drawn between the last two physics steps, so the fall moves smoothly on screen.
+      this.faces?.rest();
       const pelvisY = a.ragdoll.drawnAt("pelvis", alpha, new THREE.Vector3()).y;
       a.spot(c.root.position, alpha);
       c.root.position.y = Math.max(c.root.position.y, pelvisY - a.standHeight);
@@ -1453,6 +1455,7 @@ export class Player {
     // something flying at you: look at it, and cover up if it's about to hit (not mid-punch)
     this.aware.see(this.punch.busy || this.action === "getup" ? [] : this.threats, this.world.gravity, dt);
     this.aware.apply(dt);
+    this.faceIt(dt, this.bearing, b.ground !== "air");
     // in the water: the strokes, over all of it
     if (this.sea) this.swim.draw(dt);
     // sudden changes in the layers above, smoothed; then the feet put on the ground (exactly)
@@ -1755,6 +1758,15 @@ export class Player {
     hand.worldToLocal(ph.position);
     ph.quaternion.copy(IN_HAND);
     ph.scale.setScalar(1 / (hand.matrixWorld.getMaxScaleOnAxis() || 1));
+  }
+
+  private readonly faceNow: FaceNow = { lookYaw: 0, lookPitch: 0, headYaw: 0, headPitch: 0, talking: false, laugh: 0, yawn: 0 };
+  private faces: FaceLife | null = null;
+  /** His face, once a frame (faceLife.ts): the eyes where he looks, ahead of the head (`at`, his bearing; or at the wheel, where the head's turned). */
+  faceIt(dt: number, at: { wantYaw: number; wantPitch: number; lookYaw: number; lookPitch: number; yawning: number } | null, own = true): void {
+    const now = this.faceNow, on = own && at;
+    now.lookYaw = on ? at.wantYaw : 0; now.lookPitch = on ? at.wantPitch : 0; now.headYaw = on ? at.lookYaw : 0; now.headPitch = on ? at.lookPitch : 0; now.yawn = on ? at.yawning : 0;
+    (this.faces = faceOn(this.faces, this.character.face, this.persona?.seed ?? 1, () => this.persona ?? personaOf(1))).update(dt, now);
   }
 
   /** The phone away at once, and the arm that held it let go (knocked down: it isn't put away, it's gone). */

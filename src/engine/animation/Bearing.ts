@@ -181,6 +181,8 @@ export class Bearing {
   readonly phone = new THREE.Vector3();
   phoneShown = 0;
   atEar = 0;
+  /** how deep in a yawn, 0 … 1: the face's to show (faceLife.ts) */
+  yawning = 0;
   /** prayer beads in the right hand: where they hang from (world) and how much they show, 0 … 1 */
   readonly beads = new THREE.Vector3();
   beadsShown = 0;
@@ -240,7 +242,7 @@ export class Bearing {
   drop(): void { if (this.rest && this.restFor - this.restT > LET_GO) this.restFor = this.restT + LET_GO; }
   /** Nothing of it left (knocked down, or gone). */
   reset(): void {
-    this.lookYaw = this.lookPitch = this.yawV = this.pitchV = this.lean = this.shows = this.restK = this.bow = this.arch = this.hunch = this.cock = this.beadsShown = this.phoneShown = this.atEar = 0;
+    this.lookYaw = this.lookPitch = this.yawV = this.pitchV = this.lean = this.shows = this.restK = this.bow = this.arch = this.hunch = this.cock = this.beadsShown = this.phoneShown = this.atEar = this.yawning = 0;
     this.rest = null;
     this.jump = 0;
   }
@@ -266,7 +268,7 @@ export class Bearing {
     this.live = true;
     this.coarse = !!now.far;
     this.step = dt;
-    this.beadsShown = this.phoneShown = this.atEar = 0;
+    this.beadsShown = this.phoneShown = this.atEar = this.yawning = 0;
     const h = this.habit, s = this.c.scale, u = now.v / Math.max(0.3, s);
     // the eyes go first, and the head after them: a spring that never overshoots, the same at any frame rate
     // (made to jump: twice as fast)
@@ -445,6 +447,7 @@ export class Bearing {
         grip = 0.12;
         this.bow = -0.2 * deep * k;
         this.arch = 0.05 * deep * k;
+        this.yawning = deep * k;
         break;
       }
       case "brow": {

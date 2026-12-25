@@ -3,6 +3,7 @@ import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import type { BodyParams } from "../../engine/character/params";
 import { personFor } from "../../engine/character/people/look";
+import { FACE_SEEN, faceOn, type FaceLife, type FaceNow } from "../../engine/character/faceLife";
 import { OLD, personaLooking, personaOf } from "../../engine/character/persona";
 import { BACK_AT, seatedScript, newSample, type BoardScript, type Cabin, type Person, type Seat } from "../../engine/animation/Boarding";
 import { handsOf } from "../../engine/animation/Hands";
@@ -49,6 +50,7 @@ type Act = "ahead" | "window" | "talk" | "phone";
 /** One of a car's riders: who, in which seat, and what they're doing just now. */
 export class Rider {
   body: Body | null = null;
+  faces: FaceLife | null = null;
   seated: BoardScript | null = null;
   /** too tall for the seat's roof: never seated */
   unfit = false;
@@ -122,6 +124,7 @@ export interface RidersOptions {
 
 const V = new THREE.Vector3(), W = new THREE.Vector3(), F = new THREE.Vector3(), L = new THREE.Vector3(), U = new THREE.Vector3();
 const FING = new THREE.Vector3(), PALM = new THREE.Vector3(), POLE = new THREE.Vector3();
+const FACE_NOW: FaceNow = { lookYaw: 0, lookPitch: 0, headYaw: 0, headPitch: 0, talking: false, laugh: 0, yawn: 0 };
 const M = new THREE.Matrix4(), MI = new THREE.Matrix4(), MS = new THREE.Matrix4(), Q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1);
 
 /** the seat as a cabin of its own for the seated pose: its hip point, its floor, its roof; no door, no wheel */
@@ -221,7 +224,7 @@ export class Riders {
     for (const r of party.riders) {
       const b = r.body;
       if (!b) continue;
-      r.body = null; r.seated = null;
+      r.faces?.rest(); r.body = null; r.seated = null;
       this.seatedNow--;
       b.c.finest = null;
       b.c.robeStill = false;
@@ -275,6 +278,7 @@ export class Riders {
       r.owed += dt;
       this.mind(party, i, dt);
       if (!visible) continue;
+      this.faceIt(r, i, dt, far);
       // (in full while something about them is changing, at the pace their distance is worth; else a few times a second)
       const moving = Math.abs(r.fearV) > 0.02 || (r.hands > 0.02 && r.hands < 0.98) || Math.abs(r.yawV) > 0.03 || Math.abs(r.yawTo - r.yaw) > 0.015 || Math.abs(r.pitchV) > 0.03 || Math.abs(r.pitchTo - r.pitch) > 0.015
         || (r.phone > 0.02 && r.phone < 0.98) || (r.act === "talk" && far < 12) || Math.abs(roll * 1.5 + r.leanX) + Math.abs(dip * 1.9 + r.leanY) > 0.004;
@@ -288,6 +292,14 @@ export class Riders {
       this.pose(party, r, rig, roll, dip);
     }
     return made;
+  }
+
+  /** Their face, near enough to be seen through the glass: the eyes there before the head, and speaking by turns. */
+  private faceIt(r: Rider, i: number, dt: number, far: number): void {
+    if (far > FACE_SEEN) { r.faces?.rest(); return; }
+    FACE_NOW.lookYaw = r.yawTo; FACE_NOW.lookPitch = -r.pitchTo; FACE_NOW.headYaw = r.yaw; FACE_NOW.headPitch = -r.pitch;
+    FACE_NOW.talking = r.act === "talk" && Math.floor(r.left / 1.9 + i) % 2 === 0;
+    (r.faces = faceOn(r.faces, r.body!.c.face, r.seed, () => personaLooking(r.seed, r.elder))).update(dt, FACE_NOW);
   }
 
   /** What each is doing, `dt` on: the same whether they're drawn or not. */
@@ -525,7 +537,7 @@ export class Riders {
     for (const r of party.riders) {
       if (!r.body) continue;
       const b = r.body;
-      r.body = null; r.seated = null;
+      r.faces?.rest(); r.body = null; r.seated = null;
       b.c.root.removeFromParent();
       b.c.root.visible = false;
       this.seatedNow--;

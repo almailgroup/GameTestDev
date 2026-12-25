@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { FaceLife, faceHabitOf, type FaceNow } from "../src/engine/character/faceLife";
+import * as THREE from "three";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FACE_SEEN, FaceLife, faceHabitOf, type FaceNow } from "../src/engine/character/faceLife";
 import { personaOf } from "../src/engine/character/persona";
+import type { Bearing } from "../src/engine/animation/Bearing";
+import { Crowd, type Walker } from "../src/playground/crowd/Crowd";
+import { actAssets, Bench } from "./helpers/bench";
+import { playerAssets } from "./helpers/character";
+import { seeded } from "./helpers/puppets";
 
 const AHEAD: FaceNow = { lookYaw: 0, lookPitch: 0, headYaw: 0, headPitch: 0, talking: false };
 /** when each blink of `secs` began, s, and how long each took */
@@ -64,4 +70,57 @@ describe("a face that lives", () => {
     for (let i = 0; i < 60; i++) f.update(1 / 60, { ...AHEAD, yawn: 1 });
     expect(f.state.jaw).toBeGreaterThan(0.8); expect(f.state.blink).toBeGreaterThan(0.8);
   });
+});
+
+describe("whose face it is", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("in the street: each one's once a frame near you, a yawn on it when they yawn; none further off, and left still", async () => {
+    vi.spyOn(Math, "random").mockImplementation(seeded(7));
+    const crowd = new Crowd(new THREE.Scene(), await playerAssets()), cam = new THREE.PerspectiveCamera(60, 1.7, 0.1, 500), up = new THREE.Vector3(0, 1, 0);
+    crowd.ground = () => ({ y: 0, normal: up });
+    crowd.zone = { x0: -9, x1: 9, z0: -9, z1: 9 };
+    crowd.avoid.set(0, 0, -300);
+    crowd.fill(10, 21);
+    const told = new Map<object, number>(), real = FaceLife.prototype.update;
+    vi.spyOn(FaceLife.prototype, "update").mockImplementation(function (this: FaceLife, dt: number, now: FaceNow) { told.set(this.state, (told.get(this.state) ?? 0) + 1); real.call(this, dt, now); });
+    const go = (z: number, n: number, each?: () => void) => { cam.position.set(0, 3, z); cam.lookAt(0, 1, 0); cam.updateMatrixWorld(true); for (let i = 0; i < n; i++) { told.clear(); crowd.update(1 / 60, cam); each?.(); } };
+    let near = 0;
+    go(-12, 180, () => {
+      for (const w of crowd.people) {
+        const d = w.c.root.position.distanceTo(cam.position), n = told.get(w.c.face) ?? 0;
+        expect(n).toBeLessThanOrEqual(1);
+        if (d < FACE_SEEN - 0.5 && !w.away && !w.c.resting) { expect(n).toBe(1); near++; }
+        if (d > FACE_SEEN + 0.5) expect(n).toBe(0);
+      }
+    });
+    expect(near).toBeGreaterThan(200);
+    // a yawn: the jaw down and the eyes shut, and then not
+    const w = crowd.people.filter(o => !o.away && (o as { bearing?: Bearing }).bearing).sort((a, b) => a.c.root.position.distanceTo(cam.position) - b.c.root.position.distanceTo(cam.position))[0]! as Walker & { bearing: Bearing };
+    w.mode = "stand"; w.until = 1e9; w.phoneNext = 1e9; w.carry = w.cup = null as never;
+    let jaw = 0, lids = 0;
+    go(-12, 60);
+    w.bearing.drop(); go(-12, 60); w.bearing.reset(); w.bearing.hands("yawn", 3);
+    go(-12, 240, () => { jaw = Math.max(jaw, w.c.face.jaw); if (w.bearing.yawning > 0.9) lids = Math.max(lids, w.c.face.blink); });
+    expect(jaw).toBeGreaterThan(0.6);
+    expect(lids).toBeGreaterThan(0.8);
+    // you're gone from there: nothing worked out for any of them, and no mouth left open
+    go(-60, 30, () => expect(told.size).toBe(0));
+    for (const o of crowd.people) expect(o.c.face).toEqual({ blink: 0, gazeX: 0, gazeY: 0, jaw: 0, smile: 0 });
+  }, 90000);
+
+  it("the player's too, once a frame; still when he's knocked out", async () => {
+    const b = await Bench.make(await actAssets()), p = b.start(0, 0);
+    let n = 0;
+    const real = FaceLife.prototype.update;
+    vi.spyOn(FaceLife.prototype, "update").mockImplementation(function (this: FaceLife, dt: number, now: FaceNow) { if (this.state === p.character.face) n++; real.call(this, dt, now); });
+    let shut = 0;
+    b.hold(20, {}, "stand", () => { shut = Math.max(shut, p.character.face.blink); return false; });
+    expect(n).toBe(Math.round(20 * 60));
+    expect(shut).toBeGreaterThan(0.8);
+    p.takeHit(new THREE.Vector3(0, 20, -260), p.character.bone("Head")!.getWorldPosition(new THREE.Vector3()), "head");
+    b.hold(1, {}, "down");
+    expect(p.active).not.toBeNull();
+    expect(p.character.face.jaw + p.character.face.blink + Math.abs(p.character.face.gazeX)).toBe(0);
+  }, 60000);
 });
