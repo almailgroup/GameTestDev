@@ -2,6 +2,9 @@ import * as THREE from "three";
 import { put, turned } from "../character/bones";
 import type { Character } from "../character/Character";
 
+/** (√(x² + z²): Math.hypot minds overflow, and leaves a boxed number behind it every time) */
+const flat = (x: number, z: number): number => Math.sqrt(x * x + z * z);
+
 /**
  * Feet on the ground: after the animation has posed the body, each foot looks for the ground under
  * it. The hips lower to reach the lower foot, then each leg bends (two-bone IK: thigh and shin) so
@@ -46,9 +49,25 @@ export interface FootHints {
   /** [left, right]: the clip has this foot on the ground (true) or off it (false); null: it doesn't say */
   contact?: readonly (boolean | null)[];
   stride?: StrideWarp | null;
+  /** how somebody carries their feet (their own gait): in place of where the posed legs have them */
+  carry?: FootCarry;
+  /** a wall before them, that no toe goes into (see motion/WallAhead) */
+  wall?: { x: number; z: number; at: number } | null;
 }
+export interface FootCarry {
+  /** is there anything in it this frame */
+  given: boolean;
+  /** each foot (left, right): where its ankle goes, in the world (the body's own drop left out), and how it's turned */
+  readonly feet: readonly [{ place: THREE.Vector3; turn: THREE.Quaternion }, { place: THREE.Vector3; turn: THREE.Quaternion }];
+  /** how much higher (m) than the clip the hips are meant to be, as far as the legs reach */
+  up: number;
+}
+const AS_IS: StrideWarp = { k: 1, shift: 0, dx: 0, dz: 1 };
 
 export const FOOT_IK: FootIKSettings = { weight: 1, maxDrop: 0.35, maxLift: 0.45, tilt: 0.8, lock: 1, lockReach: 0.3, lockSpeed: 0.8, stepTime: 0.25 };
+
+/** the end of a shoe past the ball of the foot, m */
+const TIP = 0.075;
 
 /** One foot's contact with the ground: down or not, and where it's locked. */
 interface Plant {
@@ -80,6 +99,9 @@ interface Plant {
   /** how fast the animation moves the ankle and the ball over the ground, m/s (smoothed) */
   animSpeed: number;
   ballSpeed: number;
+  /** and just this frame */
+  animNow: number;
+  ballFast: number;
   /** the ankle and the ball as the animation has them this frame */
   ankleNow: THREE.Vector3;
   ballNow: THREE.Vector3;
@@ -87,6 +109,32 @@ interface Plant {
   step: { from: THREE.Vector3; t: number } | null;
   /** seconds a held foot has been a little off where the animation wants it, standing */
   settle: number;
+  /** it has been well off the ground since it was last down: the next touch is a landing */
+  flown: boolean;
+  /** seconds it's been held down before the clip's marks say so, or after they stop */
+  extra: number;
+  /** how far (m) the animation has it above the ground, and how much of that is taken away while it's down (0 … 1) */
+  low: number;
+  sink: number;
+  /** is it on its way down to the ground (0 … 1, eased) */
+  fall: number;
+  /** how much (m) it's lifted to swing clear of the ground (eased) */
+  clear: number;
+  /** how far (m) it's drawn back out of a wall (eased) */
+  backX: number;
+  backZ: number;
+  /** seconds since it was last near its lowest, and the lowest it (and its ball) has been since */
+  away: number;
+  least: number;
+  leastBall: number;
+  /** which way its toes pointed over the ground when it was put down (radians, and whether that's being kept), and
+   * how far round (about upright) it's turned back to point there still: `base` is what it was turned by when it
+   * was put down */
+  faced: number;
+  headed: number;
+  kept: boolean;
+  base: number;
+  turn: number;
 }
 
 export interface Leg { thigh: THREE.Bone; calf: THREE.Bone; foot: THREE.Bone; ball?: THREE.Bone }
@@ -99,7 +147,13 @@ export const KNEE_SPREAD = 0.35;
 const KNEE_MOST = 2.5;
 /** how much of its length a leg reaches before it starts to ease (see bend) */
 const SOFT = 0.985;
-const u = new THREE.Vector3(), pole = new THREE.Vector3(), ahead = new THREE.Vector3(), ahead0 = new THREE.Vector3();
+/** how far over the ground a foot swings through, m */
+const CLEAR = 0.032;
+/** how far (m) off the ground a foot is kept while it's still going over it: it lands once it's (nearly) stopped */
+const SKIM = 0.02;
+/** how far round (radians) a foot that's down is turned back to go on facing the way it was put down */
+const KEEP = 0.6;
+const u = new THREE.Vector3(), pole = new THREE.Vector3(), ahead = new THREE.Vector3(), bow = new THREE.Vector3();
 const q = new THREE.Quaternion(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
 const SIDE = new THREE.Vector3(), LEFT = new THREE.Vector3();
@@ -113,6 +167,7 @@ export class FootIK {
   drop = 0;
   /** and how far they've come up over a shortened stride, m (smoothed) */
   rise = 0;
+  private slow = 0;
   /** what the feet found last frame, for the physics view */
   readonly contacts: { foot: THREE.Vector3; ground: THREE.Vector3 | null; target: THREE.Vector3 | null }[] = [
     { foot: new THREE.Vector3(), ground: null, target: null }, { foot: new THREE.Vector3(), ground: null, target: null },
@@ -132,14 +187,17 @@ export class FootIK {
   letGo = 0;
   private readonly plants: Plant[] = [0, 1].map((): Plant => ({
     rest: 1, restBall: 1, on: "heel", atOn: "heel", down: false, armed: true, at: null, hold: 0, offX: 0, offZ: 0, loose: false, last: null, settle: 0,
-    anim: null, animBall: null, animSpeed: 0, ballSpeed: 0, ankleNow: new THREE.Vector3(), ballNow: new THREE.Vector3(), step: null,
+    anim: null, animBall: null, animSpeed: 0, ballSpeed: 0, animNow: 9, ballFast: 9, ankleNow: new THREE.Vector3(), ballNow: new THREE.Vector3(), step: null, flown: false, extra: 0, low: 0, sink: 0, fall: 0, clear: 0, backX: 0, backZ: 0, away: 0, least: Infinity, leastBall: Infinity, faced: 0, headed: 0, kept: false, base: 0, turn: 0,
   }));
 
   /** Forget where the feet are planted (after a teleport). */
   release(): void {
-    for (const p of this.plants) { p.at = null; p.hold = 0; p.down = false; p.last = null; p.anim = null; p.animBall = null; p.animSpeed = 0; p.ballSpeed = 0; p.step = null; p.on = p.atOn = "heel"; }
+    for (const p of this.plants) { p.at = null; p.hold = 0; p.down = false; p.last = null; p.anim = null; p.animBall = null; p.animSpeed = 0; p.ballSpeed = 0; p.step = null; p.on = p.atOn = "heel"; p.flown = false; p.extra = p.sink = p.fall = p.clear = p.backX = p.backZ = p.turn = p.base = 0; p.kept = false; }
     this.rootPrev = null; this.rootSpeed = 0;
   }
+
+  /** Is foot `i` (0 left, 1 right) standing on the ground, as of the last frame? (Not one that's stepping.) */
+  standing(i: number): boolean { const p = this.plants[i]!; return p.down && !p.step; }
 
   /** where the body was last frame, and how fast it moves over the ground (m/s, smoothed) */
   private rootPrev: THREE.Vector3 | null = null;
@@ -152,6 +210,7 @@ export class FootIK {
   private held = false;
   private known: Leg[] | null = null;
   /** for each foot this frame: the ground under it, how far that is off where the body stands, how high the foot is and how much it's down */
+  private readonly level = { y: 0, normal: UP };
   private readonly found: ReturnType<GroundProbe>[] = [null, null];
   private readonly offs = [0, 0];
   private readonly lifts = [0, 0];
@@ -202,10 +261,11 @@ export class FootIK {
     body.position.y = 0;
     putLegs(legs);
     // a shorter stride, under the hips: from here on that's "the animation"
-    if (hints?.stride && w > 0.001) this.warp(legs, hints.stride, w);
+    const carry = hints?.carry?.given ? hints.carry : null;
+    if ((hints?.stride || carry) && w > 0.001) this.warp(legs, hints?.stride ?? AS_IS, w, carry);
     const rootY = root.position.y;
     if (this.rootPrev && dt > 0) {
-      const v = Math.hypot(root.position.x - this.rootPrev.x, root.position.z - this.rootPrev.z) / dt;
+      const v = flat(root.position.x - this.rootPrev.x, root.position.z - this.rootPrev.z) / dt;
       this.rootSpeed += (v - this.rootSpeed) * (1 - Math.exp(-dt / 0.1));
     }
     this.rootPrev = (this.rootPrev ?? new THREE.Vector3()).copy(root.position);
@@ -216,7 +276,8 @@ export class FootIK {
       at(leg.foot, C);
       seen.foot.copy(C);
       if (p.anim && dt > 0) {
-        const v = Math.hypot(C.x - p.anim.x, C.z - p.anim.z) / dt;
+        const v = flat(C.x - p.anim.x, C.z - p.anim.z) / dt;
+        p.animNow = v;
         p.animSpeed += (v - p.animSpeed) * (1 - Math.exp(-dt / 0.03));
       }
       p.anim = (p.anim ?? new THREE.Vector3()).copy(C);
@@ -224,11 +285,17 @@ export class FootIK {
       // the ball of the foot (where a sprint lands); without that bone, the ankle stands in
       if (leg.ball) at(leg.ball, p.ballNow); else p.ballNow.copy(C);
       if (p.animBall && dt > 0) {
-        const v = Math.hypot(p.ballNow.x - p.animBall.x, p.ballNow.z - p.animBall.z) / dt;
+        const v = flat(p.ballNow.x - p.animBall.x, p.ballNow.z - p.animBall.z) / dt;
+        p.ballFast = v;
         p.ballSpeed += (v - p.ballSpeed) * (1 - Math.exp(-dt / 0.03));
       }
       p.animBall = (p.animBall ?? new THREE.Vector3()).copy(p.ballNow);
-      const hit = (found[i] = w > 0.001 ? ground(C.x, C.z, rootY + s.maxLift + 0.1, s.maxLift + s.maxDrop + 0.3) : null);
+      const from = rootY + s.maxLift + 0.1;
+      // (kept back from a wall, or a bench: it's the ground this side of it that the foot's on, not the top of the bench)
+      let hit = w > 0.001 ? ground(C.x + p.backX, C.z + p.backZ, from, s.maxLift + s.maxDrop + 0.3) : null;
+      // (a toe in a wall: the look down began inside it, and said the ground was knee-high)
+      if (hit && hit.y > from - 1e-3) { this.level.y = rootY; hit = this.level; }
+      found[i] = hit;
       seen.ground = hit ? (seen.ground ?? new THREE.Vector3()).set(C.x, hit.y, C.z) : null;
       // how far each foot's ground is above (+) or below (-) where the body stands
       offs[i] = hit ? THREE.MathUtils.clamp(hit.y - rootY, -s.maxDrop, s.maxLift) : 0;
@@ -243,8 +310,11 @@ export class FootIK {
     }
     wantDrop *= w;
     this.drop += (wantDrop - this.drop) * (1 - Math.exp(-dt / 0.06));
-    const wantRise = hints?.stride?.rise && wantDrop > -0.02 ? this.room(legs, hints.stride.rise, planted, this.rootSpeed < 0.25) * w : 0;
-    this.rise += (wantRise - this.rise) * (1 - Math.exp(-dt / (wantRise < this.rise ? 0.05 : 0.08)));
+    const ask = carry?.up ?? 0, most = carry ? ask : hints?.stride?.rise ?? 0, room = most > 0 ? this.room(legs, most, planted, this.rootSpeed < 0.25) : 0;
+    // (what their own gait asks for goes with the stride, at once; without one, up for the shorter step, slowly)
+    const up = Math.min(ask, room), wantRise = !carry && wantDrop > -0.02 ? room * w : 0;
+    this.slow += (wantRise - this.slow) * (1 - Math.exp(-dt / (wantRise < this.slow ? 0.05 : 0.08)));
+    this.rise = up * w + this.slow;
     body.position.y = this.drop + this.rise;
     // is each foot down? (near the lowest the animation puts it, with a little hysteresis)
     const k = this.c.scale;
@@ -260,6 +330,18 @@ export class FootIK {
       if (w > 0.5) {
         p.rest = Math.min(p.rest + 0.03 * dt, l);
         p.restBall = Math.min(p.restBall + 0.03 * dt, lb);
+        // A lowest the foot never comes back to isn't the ground: the lowest since is. (A body is made with its hips
+        // at its feet, for a frame; on a slow first frame that was taken for where the feet stand, and for the next
+        // half minute no foot was low enough to be held down)
+        if (Math.min(l - p.rest, lb - p.restBall) < 0.05 * k) { p.away = 0; p.least = p.leastBall = Infinity; }
+        else {
+          p.away += dt; p.least = Math.min(p.least, l); p.leastBall = Math.min(p.leastBall, lb);
+          if (p.away > 0.8) {
+            // (well above it, that is: a runner's heel never comes down to where it stands)
+            if (Math.min(p.least - p.rest, p.leastBall - p.restBall) > 0.15 * k) { p.rest = p.least; p.restBall = p.leastBall; }
+            p.away = 0; p.least = p.leastBall = Infinity;
+          }
+        }
       }
       // the heel or the ball: whichever is nearer its lowest (a sprint runs on the balls of the feet,
       // a walk lands on the heel and rolls onto the ball)
@@ -274,34 +356,80 @@ export class FootIK {
       // the clip saying which feet are down is better than guessing from how low and still they are
       // (it's how the recording was marked up): a foot it has down is down unless it's well off the ground
       const hint = hints?.contact?.[i] ?? null;
-      if (hint !== null) p.down = w > 0.5 && hint && low < 0.12 * k;
+      if (hint !== null) {
+        // (the marks come a few hundredths late at a run and stop as early: a foot that touches down is held from
+        // there, and one that's pushing off till its toes leave the ground, or it skids in and out of every step)
+        // (one that skims the ground swinging through goes far faster than the body)
+        const lands = !was && p.flown && low < 0.014 * k && Math.min(p.animNow, p.ballFast) < 0.3 + 0.25 * this.rootSpeed, lingers = was && low < 0.016 * k;
+        p.extra = hint || !was ? 0 : p.extra + dt;
+        p.down = w > 0.5 && (hint ? low < 0.12 * k : (lands || lingers) && p.extra < 0.1);
+        // (flat on it: held by whichever end is the stiller)
+        if (p.down && !was && Math.abs(heel - ball) < 0.02 * k) p.on = p.ballFast < p.animNow ? "ball" : "heel";
+        if (p.down) p.flown = false; else if (low > 0.04 * k) p.flown = true;
+      }
       else p.down = w > 0.5 && (was ? low < 0.06 * k && (p.at !== null || speed < 2 * still) : low < 0.03 * k && speed < still);
+      // while it's down it's down on the ground, also half way from one clip to another or leaning into a bend,
+      // when the animation has it a few centimetres over it
+      p.sink = THREE.MathUtils.clamp(p.sink + (p.down && p.armed && hint !== null ? dt / 0.05 : -dt / 0.1), 0, 1);
+      // and swinging through it clears the ground: half way from one clip to another it was dragged along it.
+      // (so does one let go because the body's gone too far from it: it's picked up, not dragged after)
+      // (the nearer the ground the more, from well above it: lifted only once it was within that much of the ground, a
+      // foot coming down to land was put up nearly two centimetres in its last frame, and a sprinter's knee gave 13 degrees
+      // at every footfall)
+      // (and it isn't on the ground while it's still going over it: coming in to land it's kept just off, and set
+      // down once it's caught and still. The clip, played slower than it was recorded and its stride shortened, has
+      // the heel down to the ground a few frames before it's stopped: it skimmed in along it, 7 cm at a walk.
+      // Only on its way down: pushing off, it leaves the ground as the clip has it, and a low step stays low)
+      p.fall = THREE.MathUtils.clamp(p.fall + (low < p.low ? dt : low > p.low ? -dt : 0) / 0.05, 0, 1);
+      p.low = low;
+      const room = CLEAR * k, going = Math.min(p.animNow, p.ballFast), skim = SKIM * k;
+      const over = p.down && p.armed ? 0 : Math.max((low < 0 ? room - low : room * Math.exp(-low / room)) * THREE.MathUtils.smoothstep(going, 1.6, 3.6), (low < 0 ? skim - low : low < 2 * skim ? skim * (1 - low / (2 * skim)) ** 2 : 0) * p.fall * THREE.MathUtils.smoothstep(going, 0.3, 0.9));
+      p.clear = over > p.clear ? over : p.clear + (over - p.clear) * (1 - Math.exp(-dt / 0.04));
       // ready to lock again once it's lifted, or has fully let go and the animation holds it still
       if (!p.down || (p.hold <= 0 && speed < 0.5 * s.lockSpeed)) p.armed = true;
     }
     this.slideNow = 0;
     if (w <= 0.001) { this.release(); return; }
     putLegs(legs);
-    const left = LEFT.set(1, 0, 0).applyQuaternion(root.quaternion);
+    const left = across(legs, LEFT);
 
     for (let i = 0; i < 2; i++) {
       const leg = legs[i]!, hit = found[i], seen = this.contacts[i]!;
       if (!hit) { seen.target = null; continue; }
       // keep the foot's height above the ground from the animation (a step's lift), over the new ground
       at(leg.foot, C);
-      const lift = C.y - this.drop - this.rise - rootY;
+      const p = this.plants[i]!;
+      const lift = C.y - this.drop - this.rise - rootY - Math.max(0, p.low) * ease(p.sink) + p.clear;
       const targetY = rootY + offs[i]! + lift;
       T.set(C.x, C.y + (targetY - C.y) * w, C.z);
+      if (hints?.wall || p.backX || p.backZ) this.shy(p, hints?.wall ?? null, k, dt);
       // foot locking: a foot that's down stays where it touched down until the animation lifts it.
       // It only locks once the animation has the foot (nearly) still over the ground, so a fast foot
       // isn't caught mid-swing.
-      const p = this.plants[i]!;
       const reach = s.lockReach * k;
       // from the part of the foot that's down to the ankle, as the animation has it (rolls with the foot)
-      const toAnkle = (on: "heel" | "ball") => (on === "ball" ? v1.subVectors(p.ankleNow, p.ballNow) : v1.set(0, 0, 0));
+      const toAnkle = (on: "heel" | "ball") => (on === "ball" ? spun(v1.subVectors(p.ankleNow, p.ballNow), p.turn) : v1.set(0, 0, 0));
       const contactNow = p.on === "ball" ? p.ballNow : p.ankleNow;
       const speed = p.on === "ball" ? p.ballSpeed : p.animSpeed;
-      const locking = p.down && p.armed && s.lock > 0 && (p.at !== null || speed < this.still || (hints?.contact?.[i] ?? null) !== null);
+      const locking = p.down && p.armed && s.lock > 0 && (p.at !== null || p.low * (1 - ease(p.sink)) < 0.03 * k) && (p.at !== null || speed < this.still || (hints?.contact?.[i] ?? null) !== null);
+      // A foot that's down goes on facing the way it was put down, and the body turns over it. Turning with the
+      // body it swivelled on the ground: held by its toes the heel swept round them, held by the heel the toes
+      // did (20 cm/s, walking in a circle). Let go, or lifted for a step, it comes round to the animation's.
+      if (locking && !p.step && leg.ball) {
+        // (by where the toes point from the ankle: up on them, the heel right over, that says nothing, and it's left)
+        const fx = p.ballNow.x - p.ankleNow.x, fz = p.ballNow.z - p.ankleNow.z, fy = p.ballNow.y - p.ankleNow.y;
+        if (fx * fx + fz * fz > 0.2 * fy * fy) {
+          const way = Math.atan2(fx, fz), head = root.rotation.y;
+          if (!p.kept) { p.faced = way; p.headed = head; p.base = p.turn; p.kept = true; }
+          // (only as far as the body's turned since: what the clip turns it by on its own, rolling off it or
+          // pivoting on it, is the clip's to turn. Kept from all of that, a jogger's thigh was twisted at every push-off)
+          const round = wrap(way - p.faced), gone = wrap(head - p.headed);
+          p.turn = THREE.MathUtils.clamp(p.base - (round * gone > 0 ? Math.sign(round) * Math.min(Math.abs(round), Math.abs(gone)) : 0), -KEEP, KEEP);
+        }
+      } else {
+        p.kept = false;
+        p.turn = Math.abs(p.turn) < 1e-4 ? 0 : p.turn * Math.exp(-dt / 0.06);
+      }
       if (locking && !p.at) { p.at = new THREE.Vector3(contactNow.x, hit.y, contactNow.z); p.atOn = p.on; }
       // a held foot stays where it is across the ground, but always on the ground under it now (a
       // lock taken while the body was still settling, e.g. at a spawn, must not hold the foot up)
@@ -320,7 +448,7 @@ export class FootIK {
       p.loose = !locking;
       p.hold = THREE.MathUtils.clamp(p.hold + (locking ? dt / 0.04 : -dt / 0.12), 0, 1);
       if (p.at && !p.step) {
-        const far = Math.hypot(p.at.x - contactNow.x, p.at.z - contactNow.z);
+        const far = flat(p.at.x - contactNow.x, p.at.z - contactNow.z);
         // the other foot is stepping: hold on a little longer, so only one foot is off at a time
         const other = this.plants[1 - i]!;
         // standing, a held foot a little way off where the animation (or the stance) wants it: after
@@ -352,7 +480,9 @@ export class FootIK {
         p.step = null;
         p.armed = false;
         p.down = false;
-        p.hold = Math.min(p.hold, 0.999);
+        // (what it's off the animation by, from here: not what it was off by before the step began)
+        p.offX = (st.from.x - T.x) * (1 - e0); p.offZ = (st.from.z - T.z) * (1 - e0);
+        p.hold = 0.999;
       }
       if (p.step) {
         // a quick step: the foot rises and swings from where it was to where the animation has it
@@ -369,6 +499,9 @@ export class FootIK {
           p.atOn = p.on;
           p.hold = 1;
           p.step = null;
+          // (it's where the animation has it: left as it was from before the step, a foot lifted straight after
+          // was thrown that far back in one frame)
+          p.offX = p.offZ = 0;
         }
       } else if (p.at) {
         const h = p.hold * s.lock;
@@ -387,6 +520,7 @@ export class FootIK {
       }
       seen.target = (seen.target ?? new THREE.Vector3()).copy(T);
       turned(leg.foot, qb);
+      if (p.turn) qb.premultiply(qa.set(0, Math.sin(p.turn / 2), 0, Math.cos(p.turn / 2)));
       bend(leg, T, left, KNEE_SPREAD);
       // the foot keeps its animated turn, tilted to match the slope
       qa.setFromUnitVectors(UP, hit.normal);
@@ -400,13 +534,28 @@ export class FootIK {
       if (this.lastOn[i] !== p.on) p.last = null;
       this.lastOn[i] = p.on;
       if (still && p.last && dt > 0) {
-        const v = Math.hypot(C.x - p.last.x, C.z - p.last.z) / dt;
+        const v = flat(C.x - p.last.x, C.z - p.last.z) / dt;
         this.slideFeet[i] = v;
         this.slideNow = Math.max(this.slideNow, v);
       }
       p.last = still ? (p.last ?? new THREE.Vector3()).copy(C) : null;
     }
     this.slide += (this.slideNow - this.slide) * (1 - Math.exp(-dt / 0.5));
+  }
+
+  /** Keep a foot this side of a wall: where the clip has it going is drawn back by as much as the shoe would be in it. */
+  private shy(p: Plant, wall: { x: number; z: number; at: number } | null, k: number, dt: number): void {
+    let x = 0, z = 0;
+    if (wall) {
+      const a = p.ankleNow, b = p.ballNow, fx = b.x - a.x, fz = b.z - a.z, l = flat(fx, fz) || 1, tip = TIP * k / l;
+      const toe = (b.x + fx * tip) * wall.x + (b.z + fz * tip) * wall.z, heel = a.x * wall.x + a.z * wall.z - 0.05 * k, by = Math.min(0.4 * k, wall.at - Math.min(toe, heel));
+      if (by > 0) { x = wall.x * by; z = wall.z * by; }
+    }
+    const e = 1 - Math.exp(-dt / (x * x + z * z > p.backX * p.backX + p.backZ * p.backZ ? 0.02 : 0.08));
+    p.backX += (x - p.backX) * e; p.backZ += (z - p.backZ) * e;
+    if (Math.abs(p.backX) + Math.abs(p.backZ) < 1e-4) p.backX = p.backZ = 0;
+    T.x += p.backX; T.z += p.backZ;
+    p.ballNow.x += p.backX; p.ballNow.z += p.backZ; p.ankleNow.x += p.backX; p.ankleNow.z += p.backZ;
   }
 
   /** How far the hips can come up (m, up to `most`) with each foot still in easy reach: the one that's down with its knee a touch bent (standing, hardly). */
@@ -421,24 +570,30 @@ export class FootIK {
   }
 
   /** Stride warping: each foot moved along the way the body goes (see StrideWarp), its turn kept. */
-  private warp(legs: Leg[], st: StrideWarp, w: number): void {
+  private warp(legs: Leg[], st: StrideWarp, w: number, carry: FootCarry | null): void {
     const k = 1 + (st.k - 1) * w, shift = st.shift * w;
-    if (Math.abs(k - 1) < 1e-3 && Math.abs(shift) < 1e-4) return;
-    const root = this.c.root;
+    if (!carry && Math.abs(k - 1) < 1e-3 && Math.abs(shift) < 1e-4) return;
     at(legs[0]!.thigh, A);
     at(legs[1]!.thigh, B);
     const hx = (A.x + B.x) / 2, hz = (A.z + B.z) / 2;
-    SIDE.set(1, 0, 0).applyQuaternion(root.quaternion);
-    for (const leg of legs) {
-      at(leg.foot, C);
+    across(legs, SIDE);
+    for (let i = 0; i < 2; i++) {
+      const leg = legs[i]!, to = carry?.feet[i];
+      at(leg.foot, C); turned(leg.foot, qb);
+      if (to) { C.lerp(to.place, w); qb.slerp(to.turn, w); }
       const d = (k - 1) * ((C.x - hx) * st.dx + (C.z - hz) * st.dz) + shift;
       T.set(C.x + st.dx * d, C.y, C.z + st.dz * d);
-      turned(leg.foot, qb);
       bend(leg, T, SIDE, KNEE_SPREAD);
       face(leg.foot, qb);
       if (leg.ball) put(leg.ball);
     }
   }
+}
+
+/** To the left of the hips, level. (Not of the body as it's going: half way round a turn, the hips and the knees are up to 90 degrees behind it.) */
+function across(legs: readonly Leg[], out: THREE.Vector3): THREE.Vector3 {
+  out.setFromMatrixPosition(legs[0]!.thigh.matrixWorld).sub(axis.setFromMatrixPosition(legs[1]!.thigh.matrixWorld)).y = 0;
+  return out.normalize();
 }
 
 /** Where the legs are, from the pose they're in: the hips and what those hang from, then each joint down to the ball of the foot. */
@@ -452,9 +607,10 @@ export function putLegs(legs: readonly Leg[]): void {
  * the world.
  *
  * The knee keeps pointing where the animation had it (a little ahead of the hip-to-foot line, the
- * way a knee bends), and straight ahead when the animated leg is straight. Without that, a nearly
+ * way a knee bends), by its hinge when the animated leg is straight. Without that, a nearly
  * straight leg has no bend of its own to go by: the knee's way out came from rounding noise and
- * the shortest swing of the hip, so it splayed sideways and flicked from frame to frame.
+ * the shortest swing of the hip, so it splayed sideways and flicked from frame to frame. (An elbow
+ * goes straight ahead then.)
  *
  * `spread` (radians) is how far to either side of straight ahead the knee may point: a leg's swing in
  * the clips has its knee nearly straight and turned well out, and bent further (to place the foot)
@@ -478,43 +634,57 @@ export function bend(leg: Limb, target: THREE.Vector3, left: THREE.Vector3, spre
   pole.addScaledVector(u, -pole.dot(u));
   ahead.crossVectors(left, u).negate();
   ahead.addScaledVector(u, -ahead.dot(u)).normalize();
-  const off = pole.length() / Math.max(1e-6, la + lb);
-  // (a limb clearly bent the other way, an elbow say, keeps its own bend)
-  const own = pole.dot(ahead) > 0 ? THREE.MathUtils.smoothstep(off, 0.015, 0.06) : off > 0.06 ? 1 : 0;
-  // a straight leg still says which way its knee faces: square to the hinge, the thigh's own x. Going
-  // by "straight ahead" there instead spun the thigh about itself, 50 degrees in a frame, each time a
-  // sprinting leg pushed off straight or a step reached down a stair
-  if (own < 1 && spread < Math.PI / 2) {
-    v2.setFromMatrixColumn(leg.thigh.matrixWorld, 0).cross(u).negate();
-    if (v2.dot(ahead) > 0.2 * v2.length()) ahead0.copy(v2).normalize(); else ahead0.copy(ahead);
-  } else ahead0.copy(ahead);
-  if (own > 0) pole.normalize().multiplyScalar(own).addScaledVector(ahead0, 1 - own).normalize();
-  else pole.copy(ahead0);
-  if (spread < Math.PI / 2) {
-    // no further out (or in) than `spread` either side of ahead
-    const fwd = pole.dot(ahead), most = Math.max(0, fwd) * Math.tan(spread);
-    v1.copy(pole).addScaledVector(ahead, -fwd);
-    const out = v1.length();
-    if (fwd <= 0) pole.copy(ahead);
-    else if (out > most) pole.copy(ahead).multiplyScalar(fwd).addScaledVector(v1, most / out).normalize();
+  const off = pole.length() / Math.max(1e-6, la + lb), knee = spread < Math.PI / 2;
+  bow.copy(pole);
+  // which way a knee faces: by the hinge itself, the thigh's own x. A leg has that however straight it is; going by
+  // the bend alone, or by "straight ahead", a nearly straight one was spun about itself, 40 degrees in a frame
+  let round = 0;
+  if (knee) {
+    round = facing(leg, off);
+  } else {
+    // (a limb clearly bent the other way, an elbow say, keeps its own bend)
+    const own = pole.dot(ahead) > 0 ? THREE.MathUtils.smoothstep(off, 0.015, 0.06) : off > 0.06 ? 1 : 0;
+    if (own > 0) pole.normalize().multiplyScalar(own).addScaledVector(ahead, 1 - own).normalize();
+    else pole.copy(ahead);
   }
   const full = la + lb;
   let far = A.distanceTo(target);
   // a leg eases into its full reach rather than snapping straight at it (one the animation has straighter keeps that)
-  if (spread < Math.PI / 2 && far > full * SOFT) far = Math.max(Math.min(far, A.distanceTo(C)), full * (SOFT + (1 - SOFT) * (1 - Math.exp(-(far / full - SOFT) / (1 - SOFT)))));
+  if (knee && far > full * SOFT) far = Math.max(Math.min(far, A.distanceTo(C)), full * (SOFT + (1 - SOFT) * (1 - Math.exp(-(far / full - SOFT) / (1 - SOFT)))));
   // (nor does it fold flat: a heel goes no nearer than the seat)
-  const least = spread < Math.PI / 2 ? Math.sqrt(la * la + lb * lb - 2 * la * lb * Math.cos(Math.PI - KNEE_MOST)) : Math.abs(la - lb) + 1e-3;
+  const least = knee ? Math.sqrt(la * la + lb * lb - 2 * la * lb * Math.cos(Math.PI - KNEE_MOST)) : Math.abs(la - lb) + 1e-3;
   const dist = THREE.MathUtils.clamp(far, least, full * 0.999);
+  // A foot wanted right by the hip (a sprinter's heel coming through under the seat, the knee folded as far as it
+  // goes) can't be put just there, and which way it lies from the hip means little: a few centimetres' change swings
+  // that line right round, and the thigh, aimed along it and its knee turned to the front of it, went with it (28
+  // degrees in a frame, 86 changing from a run to a sprint). The nearer it's wanted, the more the thigh stays where
+  // the animation has it, and only the knee opens. (That's while the foot's wanted about where the animation has it.
+  // One drawn well away from there, a runner's back foot brought in from a wall, has a thigh that's no guide to
+  // where it's wanted, and left to it the foot was thrown 13 centimetres up and 19 back down as the fold was met.)
+  const aim = knee && far < least ? 1 - (1 - THREE.MathUtils.smoothstep(far, 0.6 * least, least)) * (1 - THREE.MathUtils.smoothstep(target.distanceTo(C), 0.1 * full, 0.2 * full)) : 1;
+  const want = Math.acos(THREE.MathUtils.clamp((la * la + lb * lb - dist * dist) / (2 * la * lb), -1, 1));
+  if (knee) {
+    // no further out (or in) than `spread` either side of ahead, as far as it's bent enough to show
+    const most = THREE.MathUtils.clamp(round, -spread, spread);
+    // (nor a leg folded right up: there's no telling its front from the line to a foot that's by the hip)
+    round += (most - round) * THREE.MathUtils.smoothstep(Math.PI - want, 0.15, 0.7) * (1 - THREE.MathUtils.smoothstep(Math.abs(round), 1.9, 2.7)) * THREE.MathUtils.smoothstep(far, least, 2 * least);
+    pole.copy(ahead).applyAxisAngle(u, round);
+  }
   // 1. the knee: change its angle so hip-to-foot is the distance needed, bending in the knee's plane
   v1.subVectors(A, B).normalize();
   v2.subVectors(C, B).normalize();
   // (a clip's leg pushed off a degree past straight counts from the other side: closed the wrong way, the
   // whole thigh was spun half round for that frame to bring the knee back to the front)
   const bent = Math.acos(THREE.MathUtils.clamp(v1.dot(v2), -1, 1)), cur = bent > 2.8 && v1.add(v2).dot(pole) > 0 ? 2 * Math.PI - bent : bent;
-  const want = Math.acos(THREE.MathUtils.clamp((la * la + lb * lb - dist * dist) / (2 * la * lb), -1, 1));
   // turning the shin around the knee's axis (pole × hip-to-foot: the body's left, for a knee bent
   // forward) by +d moves the foot towards the hip, closing the knee by d
   axis.crossVectors(pole, u).normalize();
+  // (a knee that's bent folds and opens the way it's bent, not the way it's to point: about that, one whose bend and
+  // hinge disagree had its bend swung round as it straightened, and the thigh turned a quarter round to bring it back)
+  if (knee && cur === bent && off > 0.015) {
+    v2.crossVectors(bow, u).normalize();
+    axis.lerp(v2, THREE.MathUtils.smoothstep(off, 0.015, 0.06) * THREE.MathUtils.smoothstep(v2.dot(axis), 0, 0.5)).normalize();
+  }
   face(leg.calf, qa.setFromAxisAngle(axis, -(want - cur)).multiply(turned(leg.calf, q)));
   put(leg.foot);
   // 2. the hip: swing the leg so the foot points at the target
@@ -522,6 +692,7 @@ export function bend(leg: Limb, target: THREE.Vector3, left: THREE.Vector3, spre
   v1.subVectors(C, A).normalize();
   v2.subVectors(target, A).normalize();
   q.setFromUnitVectors(v1, v2);
+  if (aim < 1) q.slerp(STILL, 1 - aim);
   face(leg.thigh, q.multiply(turned(leg.thigh, qa)));
   put(leg.calf); put(leg.foot);
   // 3. and turn it about the hip-to-foot line (the foot stays put) so the knee points as it should
@@ -531,11 +702,38 @@ export function bend(leg: Limb, target: THREE.Vector3, left: THREE.Vector3, spre
   v1.addScaledVector(u, -v1.dot(u));
   v2.copy(pole).addScaledVector(u, -pole.dot(u));
   if (v1.lengthSq() < 1e-10 || v2.lengthSq() < 1e-10) return;
-  v1.normalize(); v2.normalize();
-  const twist = Math.atan2(axis.crossVectors(v1, v2).dot(u), v1.dot(v2));
+  let twist: number;
+  // (as much by the bend as it was going in: a leg straightened has less of a bend to go by, and going more by its
+  // hinge coming out than going in, one whose two disagree was turned about itself by the difference, a quarter turn)
+  if (knee) { pole.copy(v1); twist = wrap(round - facing(leg, off)) * aim; }
+  else { v1.normalize(); v2.normalize(); twist = Math.atan2(axis.crossVectors(v1, v2).dot(u), v1.dot(v2)); }
   if (Math.abs(twist) <= 1e-4) return;
   face(leg.thigh, qa.setFromAxisAngle(u, twist).multiply(turned(leg.thigh, q)));
   put(leg.calf); put(leg.foot);
+}
+
+const STILL = new THREE.Quaternion();
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+/** `v` turned `by` radians about upright. */
+function spun(v: THREE.Vector3, by: number): THREE.Vector3 {
+  if (!by) return v;
+  const c = Math.cos(by), n = Math.sin(by), x = v.x;
+  v.x = x * c + v.z * n; v.z = v.z * c - x * n;
+  return v;
+}
+/** how far round the hip-to-foot line (u) from `a` to `b`, radians */
+const about = (a: THREE.Vector3, b: THREE.Vector3) => Math.atan2(axis.crossVectors(a, b).dot(u), a.dot(b) - a.dot(u) * b.dot(u));
+
+/** Which way a knee faces, round the hip-to-foot line (u) from `ahead`: by its hinge, and the more it's bent (`off`: how far it's off that line, along `pole`) by the bend. */
+function facing(leg: Limb, off: number): number {
+  v2.setFromMatrixColumn(leg.thigh.matrixWorld, 0).cross(u).negate();
+  const hinge = v2.lengthSq() > 1e-8 ? about(ahead, v2) : 0;
+  if (off < 0.015) return hinge;
+  // (unless it's past straight: then the bend says the opposite. The further round from the hinge the bend is, the
+  // less it's believed: believed up to a quarter turn and not at all beyond, a knee bent just about square to its
+  // hinge, leaning into a bend at a run, pointed a quarter turn one way and the other on alternate frames)
+  const bends = wrap(about(ahead, pole) - hinge);
+  return hinge + bends * THREE.MathUtils.smoothstep(off, 0.015, 0.06) * (1 - THREE.MathUtils.smoothstep(Math.abs(bends), 1.0, 2.2));
 }
 
 const HELD_BY = new THREE.Quaternion();

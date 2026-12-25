@@ -252,6 +252,9 @@ export class DriverBody {
   /** what the walk (its upright back, its look, its arms) had each bone turned by over the clip below, as it handed the body over, and how long since */
   private readonly over: { bone: THREE.Bone; was: THREE.Quaternion; off: THREE.Quaternion }[] = [];
   private since = Infinity;
+  /** and where its hips were (someone waiting has them over one foot), in the world, and how far that is from where the clip has them */
+  private readonly hipsAt = new THREE.Vector3();
+  private hipsOff: THREE.Vector3 | null = null;
 
   /** The body's this one's to pose from here, out of whatever it's doing as it's drawn now: that's eased out of, not dropped. */
   carry(): void {
@@ -260,6 +263,8 @@ export class DriverBody {
       for (const n of CARRIED) { const bone = this.c.bone(n); if (bone) this.over.push({ bone, was: new THREE.Quaternion(), off: new THREE.Quaternion() }); }
     }
     for (const o of this.over) o.was.copy(o.bone.quaternion);
+    this.c.bone("pelvis")?.getWorldPosition(this.hipsAt);
+    this.hipsOff = null;
     this.since = -1;
   }
 
@@ -339,6 +344,13 @@ export class DriverBody {
     const neck = c.bone("neck_01"), head = c.bone("Head");
     if (!pelvis || !s1 || !s2 || !s3) return;
     root.updateMatrixWorld(true);
+    // the hips from where the walk left them
+    if (this.since <= CARRY) {
+      const off = (this.hipsOff ??= this.hipsAt.clone().sub(pelvis.getWorldPosition(W)));
+      pelvis.parent!.worldToLocal(pelvis.getWorldPosition(W).addScaledVector(off, 1 - ease(this.since / CARRY)));
+      pelvis.position.copy(W);
+      root.updateMatrixWorld(true);
+    }
     // the hips to where the timeline has them (over the feet, into the seat)
     if (s.hipW > 0.001) {
       pelvis.getWorldPosition(W);

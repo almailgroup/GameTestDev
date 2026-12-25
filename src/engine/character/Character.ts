@@ -11,6 +11,7 @@ import { PersonMaterial, shadowOf } from "./people/material";
 import { unpack, type Tailor } from "./people/tailor";
 import { partSegment, type PartDef } from "../ragdoll/Ragdoll";
 import { quicken, sleep } from "./bones";
+import { stillFace, type FaceState } from "./faceLife";
 
 /** Bones whose distance from their parent sets a proportion (lengthening the bone, not fattening it). */
 const LEG = ["calf_l", "calf_r", "foot_l", "foot_r"];
@@ -41,6 +42,13 @@ const BUILD_EVERY = 12;
 const NECK = new THREE.Vector3(), BACK = new THREE.Matrix4();
 const under = (o: THREE.Object3D | null, top: THREE.Object3D): boolean => { while (o && o !== top) o = o.parent; return o === top; };
 
+/** is `t` in one of these spans? (null: there are none to go by) */
+function within(spans: readonly [number, number][] | undefined, t: number): boolean | null {
+  if (!spans) return null;
+  for (let i = 0; i < spans.length; i++) if (t >= spans[i]![0] && t <= spans[i]![1]) return true;
+  return false;
+}
+
 /**
  * One person: the shared body, made into someone by their BodyParams (height, build, proportions,
  * clothes), playing animations. The same class is the player and every NPC.
@@ -53,6 +61,8 @@ export class Character {
    * down to lower the hips (foot placement). Its forward is +z.
    */
   readonly body = new THREE.Group();
+  /** what the face is doing (FaceLife writes it, near enough to be seen; the material reads it) */
+  readonly face: FaceState = stillFace();
   params!: BodyParams;
   /** kg, from height and build */
   mass = 70;
@@ -147,9 +157,9 @@ export class Character {
       }
     }
     // proportions
-    this.legK = 1 + 0.05 * p.legs;
-    this.armK = 1 + 0.05 * p.arms;
-    this.shoulderK = 1 + 0.12 * p.shoulders;
+    this.legK = 1 + 0.09 * p.legs;
+    this.armK = 1 + 0.09 * p.arms;
+    this.shoulderK = 1 + 0.2 * p.shoulders;
     this.bones.get("Head")?.scale.setScalar(1 + 0.07 * p.head);
     this.proportions();
     // height: the whole body scales, allowing for the legs already being longer or shorter
@@ -842,9 +852,8 @@ export class Character {
     if (!action) return out;
     const u = action.getClip().userData as Partial<UnrealClipData>;
     const dur = action.getClip().duration, t = Math.min(Math.max(0, action.time), dur);
-    const on = (spans?: [number, number][]) => (spans ? spans.some(([a, b]) => t >= a && t <= b) : null);
-    out[0] = on(u.contact_l);
-    out[1] = on(u.contact_r);
+    out[0] = within(u.contact_l, t);
+    out[1] = within(u.contact_r, t);
     return out;
   }
 

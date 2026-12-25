@@ -1,4 +1,8 @@
 import * as THREE from "three";
+import { PLAYER_GAIT } from "../motion/gait";
+import { GaitLayer, type GaitNow } from "../motion/GaitLayer";
+import { Against } from "../motion/Against";
+import { WallAhead } from "../motion/WallAhead";
 import { hitClip } from "../animation/hitClips";
 import { PUNCH, Punch, type PunchSettings } from "../combat/Punch";
 import { ClipLayer, ClipPose } from "../animation/ClipLayer";
@@ -11,6 +15,7 @@ import type { BodyParams } from "../character/params";
 import { CharacterBody, capsuleFor } from "../physics/CharacterBody";
 import type { PhysicsWorld } from "../physics/PhysicsWorld";
 import { StandPose } from "../animation/StandPose";
+import { PLAYER_STANCE, STANDS, StanceLayer } from "../animation/Stance";
 import { HitSpring } from "../animation/HitSpring";
 import { Awareness, type Threat } from "../animation/Awareness";
 import { PoseBlender } from "../animation/PoseBlender";
@@ -214,6 +219,9 @@ export class Player {
     return this.clamper;
   }
   private standPose?: StandPose;
+  private stance?: StanceLayer;
+  /** which feet were on the ground last frame (for the stance: one that's down isn't turned under them) */
+  private readonly grounded: boolean[] = [false, false];
   /** the relaxed standing posture over the idle */
   get stand(): StandPose {
     return (this.standPose ??= new StandPose(this.character));
@@ -300,6 +308,19 @@ export class Player {
   private readonly rootStep: RootStep = { dx: 0, dz: 0, dyaw: 0 };
   /** how much of the clips' stride the body takes (see STRIDE), eased */
   private strideK = STRIDE.walk;
+  private readonly own: GaitLayer;
+  /** (what it's told each frame: the one record, filled in again) */
+  private readonly gaitNow: GaitNow = { yaw: 0, v: 0, on: 0, arms: 0, stride: 1 };
+  /** walls in the way, and how much of its own way the body makes against them (0..1) */
+  private readonly against = new Against();
+  /** and one they're about to walk up to, for the feet */
+  private readonly wall: WallAhead;
+  private held = 1;
+  /** 0 … 1 how much of the shortened stride is on (the matcher's clips have it) */
+  private warped = 0;
+  /** the way the stride goes (a unit vector on the ground) */
+  private wayX = 0;
+  private wayZ = 1;
   /** how much straighter than the clip the body walks (radians, eased: see uprightFor) */
   private upright = 0;
   private readonly stride: StrideWarp = { k: 1, shift: 0, dx: 0, dz: 1 };
@@ -317,6 +338,8 @@ export class Player {
     this.body = new CharacterBody(world, capsuleFor(c.params.height / 100, c.params.weight, c.params.muscle, c.mass), start);
     this.move = newMoveState(heading);
     this.ik = new FootIK(c);
+    this.wall = new WallAhead(world);
+    this.own = new GaitLayer(c, PLAYER_GAIT);
     this.useClips();
     c.play(this.clips.idle, 0);
     this.prev.copy(start);
@@ -692,7 +715,7 @@ export class Player {
     this.cur.copy(at);
     this.smoothY = at.y;
     this.airTime = 0;
-    this.ik.release();
+    this.moved();
     this.ikWeight = 0;
     this.gettingUp = lying ? upTime : 0.2;
     this.action = lying ? "getup" : "idle";
@@ -713,7 +736,7 @@ export class Player {
     this.cur.copy(at);
     this.smoothY = at.y;
     this.airTime = 0;
-    this.ik.release();
+    this.moved();
     this.ikWeight = 0;
     this.gettingUp = 0;
     this.balance = 0;
@@ -733,6 +756,16 @@ export class Player {
     this.hauled = true;
     this.travStarted = false;
     this.action = "mantle";
+  }
+
+  /** Put down somewhere else (or handed back by the physics): nothing's kept of where the feet were, what was walked into, or how they stood. */
+  private moved(): void {
+    this.ik.release();
+    this.wall.clear();
+    this.against.clear();
+    this.own.reset();
+    this.stance?.reset();
+    this.held = 1;
   }
 
   /** Back to where it started, standing still. */
@@ -773,7 +806,7 @@ export class Player {
     this.cur.copy(at);
     this.smoothY = at.y;
     this.airTime = 0;
-    this.ik.release();
+    this.moved();
     // arrive standing at ease (not shuffling the feet in from the idle's wide stance)
     this.stand.weight = 1;
   }
@@ -900,8 +933,11 @@ export class Player {
     // punching, you can only shuffle (both feet stay under you)
     if (this.punch.busy) speed = Math.min(speed, 0.6 * this.gaits.walk);
     this.wantSpeed = speed;
-    const wx = amount > 0 ? (this.intent.x / amount) * speed : 0;
-    const wz = amount > 0 ? (this.intent.z / amount) * speed : 0;
+    let wx = amount > 0 ? (this.intent.x / amount) * speed : 0;
+    let wz = amount > 0 ? (this.intent.z / amount) * speed : 0;
+    // a wall in the way: stop at it, or go along it, rather than walk on the spot against it
+    const at = this.against;
+    if (grounded) { at.steer(wx, wz); wx = at.x; wz = at.z; } else at.clear();
 
     // on the ground with nothing else going on, the matcher moves the body (by its clips' own motion)
     const mm = this.matcher;
@@ -1019,17 +1055,29 @@ export class Player {
     this.prev.set(b.position.x, b.position.y, b.position.z);
     // coyote time: a jump just after running off an edge still counts
     // a blow's shove carries the body on top of where you're going, dying away (the legs absorb it)
-    const jumped = b.step(dt, m.vx + this.shove.x, m.vz + this.shove.y, jump, this.sinceGround > 0);
+    const askX = m.vx + this.shove.x + at.feelX, askZ = m.vz + this.shove.y + at.feelZ;
+    const jumped = b.step(dt, askX, askZ, jump, this.sinceGround > 0);
+    at.touched(b.walls, askX, askZ, dt);
+    // (what stops the body stops where the controls would have taken it: see Matcher.blocked)
+    if (matching && mm) for (let i = 0; i < b.walls.length; i++) { const w = b.walls[i]!; if (!w.loose) mm.blocked(b.position.x, b.position.z, w.x, w.z); }
     const sv = this.shove.length();
     if (sv > 0) this.shove.multiplyScalar(Math.max(0, sv - SHOVE_STOP * dt) / sv);
     if (jumped) { this.jumpBuffer = 0; this.jumpTimer = 0.25; this.sinceGround = COYOTE; }
     this.cur.set(b.position.x, b.position.y, b.position.z);
 
     // running into a wall or a person takes away the speed going into them (you slide along)
+    const going = Math.hypot(m.vx, m.vz);
+    // (which way the stride goes: the way they'd be going, wall or no wall. Read off what's left of the pace once a
+    // wall has stopped them, it was the wall's own direction, and the legs, no longer shortened along their stride,
+    // were thrown back out to the clip's full reach)
+    if (going > 0.05) { this.wayX = m.vx / going; this.wayZ = m.vz / going; }
     for (const w of b.walls) {
       const into = m.vx * w.x + m.vz * w.z;
       if (into < 0) { m.vx -= into * w.x; m.vz -= into * w.z; }
     }
+    // (and the steps are only as long as the way made, not the clip's: feet that stride against a wall skid)
+    const made = going > 0.3 ? Math.min(1, Math.hypot(m.vx, m.vz) / going) : 1;
+    this.held += (made - this.held) * (1 - Math.exp(-dt / (made < this.held ? 0.09 : 0.15)));
     // how steeply we're climbing (rise over run, smoothed): stairs and slopes alike
     const run = Math.hypot(this.cur.x - this.prev.x, this.cur.z - this.prev.z);
     if (b.ground === "ground" && run > 1e-3) {
@@ -1222,6 +1270,12 @@ export class Player {
     const standing = this.action === "idle" && !this.usingUnreal && b.ground === "ground" && !this.punch.busy && this.punch.guard <= 0 && !this.react
       ? 1 - THREE.MathUtils.clamp(Math.hypot(m.vx, m.vz) / 0.3, 0, 1) : 0;
     this.stand.apply(standing, dt);
+    // (and over the sample's, his own way of standing: on one leg, the arms hanging)
+    const atRest = this.stillTime > 0.2 && !this.crouched && !this.react && STANDS.test(c.playing) ? 1 : 0;
+    if (atRest || this.stance?.showing) {
+      this.grounded[0] = this.ik.standing(0); this.grounded[1] = this.ik.standing(1);
+      (this.stance ??= new StanceLayer(c, PLAYER_STANCE)).apply(dt, atRest, this.override || this.spring?.active ? 0 : 1, c.root.rotation.y, this.grounded);
+    }
 
     // the punch: arms over the animation; at full stretch, see what the fist hit
     const fwd = new THREE.Vector3(Math.sin(m.heading), 0, Math.cos(m.heading));
@@ -1267,6 +1321,10 @@ export class Player {
       const round = this.fromEyes || this.intent.aimYaw === undefined ? 0 : Math.atan2(Math.sin(this.intent.aimYaw - c.root.rotation.y), Math.cos(this.intent.aimYaw - c.root.rotation.y));
       // (less the faster they go: a runner watches where they're running)
       const much = this.fromEyes ? 0 : 1 - 0.75 * THREE.MathUtils.smoothstep(v / c.scale, 1, 5.5);
+      // (his own way of walking and running, first)
+      const now = this.gaitNow;
+      now.yaw = c.root.rotation.y; now.v = v; now.on = free && this.matching && !this.crouched ? 1 : 0; now.arms = this.override || bear.doing ? 0 : 1; now.stride = this.strideK;
+      this.own.pose(dt, now);
       if (this.notice && !this.fromEyes && Math.abs(round) < 0.35) bear.look(this.notice, much * 0.8, c.root.rotation.y);
       else bear.turnTo(round, this.aimPitch * 0.7, much * 0.9);
       if (bear.doing && (v > 0.3 || !free || this.crouched || this.fromEyes)) bear.drop();
@@ -1290,10 +1348,23 @@ export class Player {
     this.ikWeight += (wantIK - this.ikWeight) * (1 - Math.exp(-dt / 0.08));
     // the clip's own foot contacts, and the stride warp the shorter root motion needs (see STRIDE)
     const st = this.stride, v = Math.hypot(m.vx, m.vz);
-    st.k = this.matching ? this.strideK * this.swim.wade : 1;
-    st.shift = this.matching && st.k < 0.999 ? Math.min(STRIDE.shift * v, STRIDE.maxShift * c.scale) : 0;
-    if (v > 0.05) { st.dx = m.vx / v; st.dz = m.vz / v; }
-    this.ik.apply(ground, this.ikWeight, dt, this.feet, { contact: c.footContact(this.contact), stride: st });
+    // (out of the matcher's hands, the clip it was in fades out over a moment, and its stride comes back as slowly:
+    // all of it at once threw a foot a hand's breadth forward in a frame, stopping at a wall)
+    this.warped = this.matching ? 1 : this.warped * Math.exp(-dt / 0.12);
+    st.k = 1 + (this.strideK * this.swim.wade * this.held - 1) * (1 - (this.stance?.rooted ?? 0)) * this.warped;
+    // (eased: stopped dead by a wall, the pace is gone between one frame and the next, and the feet mustn't go with it)
+    const shift = this.matching && st.k < 0.999 ? Math.min(STRIDE.shift * v, STRIDE.maxShift * c.scale) : 0;
+    st.shift += (shift - st.shift) * (1 - Math.exp(-dt / 0.06));
+    st.dx = this.wayX; st.dz = this.wayZ;
+    const contact = c.footContact(this.contact), off = this.stance?.stepping ?? -1;
+    if (off >= 0) contact[off as 0 | 1] = false;
+    if (wantIK) {
+      this.wall.look(c.root.position.x, c.root.position.y, c.root.position.z, m.vx, m.vz, c.scale);
+      // (a post, that the looks ahead went either side of: known by the touch)
+      const met = this.wall.face ? null : this.against.face;
+      if (met) this.wall.touch(c.root.position.x, c.root.position.z, met);
+    } else this.wall.clear();
+    this.ik.apply(ground, this.ikWeight, dt, this.feet, { contact, stride: st, carry: this.own, wall: this.wall.face });
     this.footfalls(dt, b.landed && b.landingSpeed > 1.5 ? b.landingSpeed : 0, v, b.ground !== "air");
     // nothing through the floor (a get-up's hands and knees, a foot on a slope)
     // (hauled up out of the water: the wall's own top isn't a floor to lift it onto, its knees hang under it)
@@ -1526,6 +1597,7 @@ export class Player {
 
   dispose(): void {
     this.rag.dispose();
+    this.wall.dispose();
     this.body.dispose();
     this.character.dispose();
   }

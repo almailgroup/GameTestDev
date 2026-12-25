@@ -79,7 +79,9 @@ export class GroundClamp {
     const under = (clr: number) => {
       if (P.y - clr * k >= floorTop) return 0;
       const g = ground(P.x, P.z, P.y + 0.25 * k, 0.6 * k)?.y;
-      return g !== undefined && g < floorTop ? g + clr * k - P.y : 0;
+      // (begun inside a wall, the look down says nothing about the floor)
+      if (g === undefined || g > P.y + 0.25 * k - 1e-3) return 0;
+      return g < floorTop ? g + clr * k - P.y : 0;
     };
     this.find();
     // the trunk: how far under the ground the deepest part is
@@ -120,7 +122,10 @@ export class GroundClamp {
       if (up <= 1e-4) continue;
       end.getWorldQuaternion(QE);
       end.getWorldPosition(T).y += up;
-      L.set(limb.way, 0, 0).applyQuaternion(c.root.getWorldQuaternion(QP));
+      // (a knee faces the way the hips do, an elbow the other way from the body)
+      const other = arm ? null : c.bone(limb.a === "thigh_l" ? "thigh_r" : "thigh_l");
+      if (other) L.setFromMatrixPosition(a.matrixWorld).sub(P.setFromMatrixPosition(other.matrixWorld)).multiplyScalar(limb.a === "thigh_l" ? 1 : -1).setY(0).normalize();
+      else L.set(limb.way, 0, 0).applyQuaternion(c.root.getWorldQuaternion(QP));
       if (arm) solveTwoBone({ thigh: a, calf: b, foot: end }, T, L); else solveTwoBone({ thigh: a, calf: b, foot: end }, T, L, KNEE_SPREAD);
       // the hand or foot keeps its angle to the world
       end.parent!.getWorldQuaternion(QP);

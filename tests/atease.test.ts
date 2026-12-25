@@ -34,11 +34,15 @@ const apart = () => Math.abs(at("foot_l").z - at("foot_r").z);
 
 it("stops, and after a moment stands at ease, feet side by side; and is off again at once", () => {
   run(2, 1);
-  run(1.2, 0);
+  // (where the stop leaves the feet: one ahead of the other. They're brought together inside the second after it
+  // now, so that's read as the stop ends, not after)
+  run(0.6, 0);
   const stopped = apart();
+  run(0.6, 0);
   let was = at("Head"), quickest = 0;
   run(4, 0, () => { const h = at("Head"); quickest = Math.max(quickest, h.distanceTo(was) / STEP); was = h; });
   expect(p.character.playing).toBe("M_Relaxed_Stand_Idle_Loop");
+  expect(stopped).toBeGreaterThan(0.2);
   expect(apart()).toBeLessThan(Math.min(0.12, stopped));
   // (settling, not hopping)
   expect(quickest).toBeLessThan(0.5);

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { put, turned } from "../character/bones";
 import type { Character } from "../character/Character";
 import { face } from "./FootIK";
+import { handsOf, type Hands } from "./Hands";
 
 /**
  * How one person carries themselves, over whatever clip is playing: where they look (head first, then
@@ -85,7 +86,7 @@ const FING = new THREE.Vector3(), PALM = new THREE.Vector3(), UP = new THREE.Vec
 const WAS = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()] as const;
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
-interface Arm { clav: THREE.Object3D; upper: THREE.Object3D; lower: THREE.Object3D; hand: THREE.Object3D; fingers: THREE.Object3D[]; left: boolean }
+interface Arm { clav: THREE.Object3D; upper: THREE.Object3D; lower: THREE.Object3D; hand: THREE.Object3D; left: boolean }
 
 export class Bearing {
   /** where they're looking just now, against the way they face (eased): + left, + up */
@@ -93,8 +94,9 @@ export class Bearing {
   lookPitch = 0;
   private yawV = 0;
   private pitchV = 0;
-  private wantYaw = 0;
-  private wantPitch = 0;
+  /** and where they'd look (the eyes are there first: FaceLife) */
+  wantYaw = 0;
+  wantPitch = 0;
   /** 0 … 1: out of breath */
   effort = 0;
   private lung: number;
@@ -115,7 +117,9 @@ export class Bearing {
   private back: THREE.Object3D[] = [];
   private arms: Arm[] = [];
 
-  constructor(private readonly c: Character, public habit: Habit = PLAIN, phase = 0) { this.lung = phase * 6.28; }
+  private readonly fingers: Hands;
+
+  constructor(private readonly c: Character, public habit: Habit = PLAIN, phase = 0) { this.lung = phase * 6.28; this.fingers = handsOf(c); }
 
   /** Look at a place in the world (`k` 0 … 1, how much), or (null) straight ahead. Say so every frame. */
   look(at: THREE.Vector3 | null, k: number, yaw: number): void {
@@ -171,9 +175,7 @@ export class Bearing {
     for (const s of ["l", "r"] as const) {
       const [clav, upper, lower, hand] = ["clavicle", "upperarm", "lowerarm", "hand"].map(n => c.bone(`${n}_${s}`));
       if (!clav || !upper || !lower || !hand) return false;
-      const fingers: THREE.Object3D[] = [];
-      for (const f of ["index", "middle", "ring", "pinky", "thumb"]) for (let j = 1; j <= 3; j++) { const b = c.bone(`${f}_0${j}_${s}`); if (b) fingers.push(b); }
-      this.arms.push({ clav, upper, lower, hand, fingers, left: s === "l" });
+      this.arms.push({ clav, upper, lower, hand, left: s === "l" });
     }
     this.from = chest;
     return true;
@@ -247,10 +249,10 @@ export class Bearing {
       const more = (h.swing[i]! - 1) * walking * (1 - 0.75 * running) * THREE.MathUtils.clamp(f, -0.7, 0.7), out = h.wide * (1 - running) + shock * 0.35;
       QA.setFromAxisAngle(L, -more * free).premultiply(Q.setFromAxisAngle(F, side * out * free));
       face(a.upper, QA.multiply(turned(a.upper, QB)));
-      // hands hang half closed, not flat
-      const loose = 0.16 * free * (1 - busy) * (1 - running);
+      // hands hang a little closed, each finger more than the one before (Hands)
+      const loose = free * (1 - busy) * (1 - 0.8 * running);
       if (busy > 0.004) this.hold(a, this.rest!, busy, s);
-      else if (loose > 0.01 && !now.far) curl(a.fingers, loose);
+      if (loose > 0.01 && !now.far) this.fingers.pose(i as 0 | 1, "rest", loose, 0.25 * Math.sin(this.lung * 0.37 + i * 2.1));
     }
   }
 
@@ -357,7 +359,7 @@ export class Bearing {
       face(a.lower, QB.premultiply(Q.setFromAxisAngle(E, THREE.MathUtils.clamp(roll, -1.5, 1.5) * 0.7)));
     }
     face(a.hand, QA);
-    curl(a.fingers, grip * k);
+    this.fingers.pose(a.left ? 0 : 1, "fist", k, 0, grip * 1.35);
     if (k < 0.999) {
       a.upper.quaternion.copy(WAS[0].slerp(a.upper.quaternion, k));
       a.lower.quaternion.copy(WAS[1].slerp(a.lower.quaternion, k));
@@ -377,14 +379,4 @@ const P0 = new THREE.Vector3();
 function swingOf(a: Arm): number {
   const u = a.upper.matrixWorld.elements, l = a.lower.matrixWorld.elements, x = l[12]! - u[12]!, y = l[13]! - u[13]!, z = l[14]! - u[14]!;
   return Math.atan2(x * F.x + z * F.z, Math.max(0.02, -y));
-}
-
-/** Close the fingers (three joints each, the thumb last) by `amount`: 0 as the clip has them … 1 a fist. */
-function curl(fingers: readonly THREE.Object3D[], amount: number): void {
-  for (let i = 0; i < fingers.length; i++) {
-    const j = i % 3, far = (i >= 12 ? 0.35 : j === 0 ? 0.9 : j === 1 ? 1.2 : 0.75) * amount * (i < 3 ? 0.75 : 1) * 0.5;
-    const q = fingers[i]!.quaternion, x = far, w = 1 - far * far / 2, { x: a, y: b, z: c, w: d } = q;
-    // (q × a turn about its own x)
-    q.set(a * w + d * x, b * w + c * x, c * w - b * x, d * w - a * x).normalize();
-  }
 }

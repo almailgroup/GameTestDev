@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Character } from "../character/Character";
+import { gripAt, handsOf } from "./Hands";
 import { curlFingers, orientHand, reach } from "./Seated";
 
 /**
@@ -37,6 +38,8 @@ export class Manners {
   private laughFor = 1;
   /** in the left hand (each eased in and out) */
   holds: "phone" | "bag" | null = null;
+  /** 0 … 1 how heavy the bag is */
+  load = 0.4;
   private phoneK = 0;
   private bagK = 0;
   private armK = 0;
@@ -45,6 +48,8 @@ export class Manners {
   private t = 0;
   /** where the things in the left hand are this frame (world), whichever way the body faces, and how much they show */
   readonly hand = new THREE.Vector3();
+  /** and which way the hand's turned */
+  readonly turned = new THREE.Quaternion();
   yaw = 0;
   /** applied since what's carried was last drawn */
   live = false;
@@ -57,6 +62,8 @@ export class Manners {
   get busy(): boolean { return !!this.arm || !!this.lean; }
   get doing(): ArmAct | null { return this.arm?.act ?? null; }
   get leaning(): LeanAct | null { return this.lean?.act ?? null; }
+  /** 0 … 1: laughing, just now */
+  get laughs(): number { return this.laughing > 0 ? ease((this.laughFor - this.laughing) / 0.25) * ease(this.laughing / 0.5) : 0; }
   get phoneShown(): number { return this.phoneK; }
   get bagShown(): number { return this.bagK; }
 
@@ -177,29 +184,34 @@ export class Manners {
         for (const b of [ul, ll, hl]) this.keep(b);
         for (const f of FINGERS) for (let j = 1; j <= 3; j++) { const b = c.bone(`${f}_0${j}_l`); if (b) this.keep(b); }
         if (this.phoneK >= this.bagK) {
-          chest.getWorldPosition(T).addScaledVector(F, 0.27 * s).addScaledVector(R, -0.06 * s).y -= 0.1 * s;
-          POLE.set(0, -1, 0).addScaledVector(R, -0.5).addScaledVector(F, -0.2);
+          // (out before the breastbone, the elbow down by the ribs)
+          chest.getWorldPosition(T).addScaledVector(F, 0.31 * s).addScaledVector(R, -0.1 * s).y -= 0.17 * s;
+          POLE.set(0, -1, 0).addScaledVector(R, -0.22).addScaledVector(F, -0.3);
           reach(ul, ll, hl, T, POLE);
-          FING.copy(F).multiplyScalar(0.35).addScaledVector(R, 0.35).addScaledVector(UP, 0.85);
-          PALM.copy(F).multiplyScalar(-0.9).addScaledVector(UP, 0.4);
+          FING.copy(F).multiplyScalar(0.42).addScaledVector(R, 0.75).addScaledVector(UP, 0.42);
+          PALM.copy(F).multiplyScalar(-0.8).addScaledVector(UP, 0.5).addScaledVector(R, 0.12);
           orientHand(hl, "l", FING, PALM);
-          curlFingers(n => c.bone(n), "l", 0.4);
+          // (the thumb at work on it, by fits and starts)
+          handsOf(c).pose(0, "phone", 1, Math.max(0, Math.sin(this.t * 0.9 + this.ph)) * Math.sin(this.t * 9));
         } else {
-          // (hanging, with half the swing it would have)
+          // (the weight of it: that shoulder down, the back over the other way; hanging, with a third of the swing it would have, less the heavier it is)
+          this.turn("spine_01", F, 0.02 * this.load * k);
+          this.turn("clavicle_l", F, -(0.04 + 0.13 * this.load));
           ul.getWorldPosition(P); hl.getWorldPosition(T);
           const fwd = (T.x - P.x) * F.x + (T.z - P.z) * F.z;
-          T.copy(P).addScaledVector(R, -0.07 * s).addScaledVector(F, fwd * 0.45).y -= 0.545 * s;
+          T.copy(P).addScaledVector(R, -0.07 * s).addScaledVector(F, fwd * (0.4 - 0.22 * this.load)).y -= 0.55 * s;
           POLE.copy(F).negate().addScaledVector(R, -0.3);
           reach(ul, ll, hl, T, POLE);
           FING.set(0, -1, 0).addScaledVector(F, 0.1);
           PALM.copy(R);
           orientHand(hl, "l", FING, PALM);
-          curlFingers(n => c.bone(n), "l", 0.95);
+          handsOf(c).pose(0, "handle", 1);
         }
         this.blend(k);
         ul.updateMatrixWorld(true);
       }
-      hl.getWorldPosition(this.hand);
+      hl.getWorldQuaternion(this.turned);
+      gripAt(hl, true, this.phoneK >= this.bagK ? "phone" : "handle", s, this.hand);
     }
   }
   private side = 0;

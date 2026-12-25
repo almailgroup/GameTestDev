@@ -1,12 +1,18 @@
 import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
+import { HUNG } from "../../engine/character/people/cloak";
 import { Character } from "../../engine/character/Character";
-import { rng } from "../../engine/character/params";
+import { rng, type BodyParams } from "../../engine/character/params";
 import { personFor, womenShare, type Place, type Where } from "../../engine/character/people/look";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
 import { FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
-import { StandPose } from "../../engine/animation/StandPose";
+import { handsOf } from "../../engine/animation/Hands";
+import { STANDS, stanceFor, StanceLayer } from "../../engine/animation/Stance";
+import { FaceLife, faceHabitOf, type FaceNow } from "../../engine/character/faceLife";
 import { Bearing, covered, habitOf } from "../../engine/animation/Bearing";
+import { gaitFor, type Gait } from "../../engine/motion/gait";
+import { GaitLayer, type GaitNow } from "../../engine/motion/GaitLayer";
+import { personaOf, type Persona as Who } from "../../engine/character/persona";
 import { tiltHips, uprightFor } from "../../engine/animation/Posture";
 import { Awareness, type Threat } from "../../engine/animation/Awareness";
 import { GroundClamp } from "../../engine/animation/GroundClamp";
@@ -136,6 +142,10 @@ export interface Walker {
   strideK?: number;
   stride?: StrideWarp;
   contact?: [boolean | null, boolean | null];
+  /** their own way of walking and running, how it is when they run for it, and what lays it over the clips */
+  gait?: Gait;
+  gaitLate?: Gait;
+  own?: GaitLayer;
   /** how much straighter than the clip they walk (radians, eased) */
   upright?: number;
   /** level ground at their feet: what the feet stand on out where the real ground isn't looked up */
@@ -176,7 +186,9 @@ export interface Walker {
   v: number;
   /** their feet on the ground (near the camera) */
   ik?: FootIK;
-  stand?: StandPose;
+  stance?: StanceLayer;
+  face2?: FaceLife;
+  who?: Who;
   aware?: Awareness;
   clamp?: GroundClamp;
   /** a blow rocking the upper body */
@@ -254,6 +266,25 @@ export interface Walker {
   /** what their director has them doing (its own notes) */
   task?: unknown;
 }
+
+type Later<T> = Record<{ [K in keyof T]-?: object extends Pick<T, K> ? K : never }[keyof T], undefined>;
+/**
+ * All a walker may come to have, not there yet. They're given the lot to begin with: got one at a time, each in its own
+ * order, no two of them were alike to the engine, which gave up on ever compiling `update` for them (a fifth of its time).
+ */
+const NOT_YET: Later<Walker> = {
+  relaxedReady: undefined, fidgetUntil: undefined, watch: undefined, bearing: undefined, faced: undefined, alert: undefined, alertTill: undefined,
+  calmAt: undefined, hurry: undefined, mm: undefined, matching: undefined, strideK: undefined, stride: undefined, contact: undefined, gait: undefined,
+  gaitLate: undefined, own: undefined, upright: undefined, flat: undefined, mmShown: undefined, matchedNow: undefined, slot: undefined, body: undefined,
+  active: undefined, dodge: undefined, dodged: undefined, aside: undefined, punch: undefined, ik: undefined, stance: undefined, face2: undefined, who:
+  undefined, aware: undefined, clamp: undefined, spring: undefined, way: undefined, halted: undefined, think: undefined, wantYaw: undefined, wantV:
+  undefined, hold: undefined, ghost: undefined, floored: undefined, gave: undefined, gaveAt: undefined, kept: undefined, keptAt: undefined, slip:
+  undefined, thin: undefined, onRoad: undefined, match: undefined, party: undefined, beside: undefined, skipped: undefined, owed: undefined, took:
+  undefined, rad: undefined, beat: undefined, manners: undefined, carry: undefined, bagHue: undefined, near2: undefined, glance: undefined, glanceTill:
+  undefined, near: undefined, ease: undefined, face: undefined, post: undefined, slack: undefined, gaze: undefined, eyes: undefined, fidget: undefined,
+  stepping: undefined, seat: undefined, cup: undefined, sip: undefined, away: undefined, task: undefined,
+};
+
 
 /**
  * Who decides where people go and what they do there (playground/crowd/CityLife), in place of
@@ -404,6 +435,12 @@ export function bodyZone(c: Character, p: THREE.Vector3, r: number, slack = 0.08
 /** What a blow did to them. */
 export type Outcome = "stagger" | "fall" | "knockout";
 
+/** which of somebody's feet are on the ground (one list for everybody, filled as it's asked for) */
+const DOWN = [false, false];
+/** (what a gait and a face are told each frame: one record of each, filled in again for everybody) */
+const GAIT_NOW: GaitNow = { yaw: 0, v: 0, on: 0, arms: 0, stride: 1 };
+const FACE_NOW: FaceNow = { lookYaw: 0, lookPitch: 0, headYaw: 0, headPitch: 0, talking: false, laugh: 0 };
+
 export class Crowd {
   readonly people: Walker[] = [];
   private time = 0;
@@ -506,26 +543,29 @@ export class Crowd {
     // asked for just the pace it was recorded at, and the feet, warped to match (see the foot placement
     // below), stay where they're put.
     const asked = Math.hypot(vx, vz) / s, running = asked > 2.1;
+    // (and their own way with it: longer steps and fewer, or short quick ones)
     let wantK = w.strideK ?? STRIDE.walk, wantB = 1;
+    const gait = this.gaitOf(w), long = running ? gait.runStep : gait.step;
     if (asked >= 0.05) {
       const native = running ? GAIT.run : w.relaxedReady && !fast ? GAIT.Relaxed : GAIT.Neutral, q = running ? asked / (GAIT.run * STRIDE.run) : asked / AMBLE;
-      wantB = THREE.MathUtils.clamp(q ** 0.45, 0.8, 1.16);
+      wantB = THREE.MathUtils.clamp(q ** 0.45, 0.8, 1.16) / long;
       const mate = w.beside;
       if (mate && !running && mate.v > 0.4 && mate.beat) {
-        // (side by side: in step)
+        // (side by side: the same steps, or one's forever catching the other up; but each at their own point of
+        // the stride, never foot for foot)
         wantB = mate.beat;
         const a = mate.mm, i = mm.clip >= 0 ? mm.db.clips[mm.clip] : undefined;
         if (a && i && a.clip >= 0 && a.db.clips[a.clip]?.name === i.name && i.loops) {
-          const T = i.duration / 4, d = ((((a.time - mm.time) % T) + 1.5 * T) % T) - T / 2;
+          const T = i.duration / 4, apart = 0.22 + 0.56 * (((w.seed ^ mate.seed) >>> 5) % 89) / 88, d = ((((a.time - mm.time - apart * T) % T) + 2.5 * T) % T) - T / 2;
           wantB *= 1 + THREE.MathUtils.clamp(d * 0.35, -0.08, 0.08);
         }
       }
-      wantK = THREE.MathUtils.clamp(asked / (wantB * native), 0.45, 1);
+      wantK = THREE.MathUtils.clamp(asked / (wantB * native), 0.38, 1);
     }
     const settle = 1 - Math.exp(-dt / 0.3);
     const K = (w.strideK = (w.strideK ?? wantK) + (wantK - (w.strideK ?? wantK)) * settle);
     const beat = (w.beat = (w.beat ?? wantB) + (wantB - (w.beat ?? wantB)) * settle);
-    const st = mm.step(dt * beat, { x: p.x, z: p.z, yaw: w.heading }, { vx: vx / beat, vz: vz / beat, yaw }, s * K, this.step);
+    const st = mm.step(dt * beat * (w.own?.beat ?? 1), { x: p.x, z: p.z, yaw: w.heading }, { vx: vx / beat, vz: vz / beat, yaw }, s * K, this.step);
     p.x += st.dx;
     p.z += st.dz;
     w.heading = Math.atan2(Math.sin(w.heading + st.dyaw), Math.cos(w.heading + st.dyaw));
@@ -648,6 +688,7 @@ export class Crowd {
   private walkerFor(c: Character, s: number, pr: () => number): Walker {
     const who = persona(pr);
     return {
+      ...NOT_YET,
       c, seed: s, mode: "walk",
       persona: who.p,
       walk: this.unreal(who.p.kind === "jogger" ? "Jog_Fwd_Loop" : "Walk_Loop"),
@@ -835,6 +876,8 @@ export class Crowd {
     w.skipped = w.owed = 0;
     w.manners?.reset();
     w.bearing?.reset();
+    w.own?.reset();
+    w.stance?.reset();
     w.faced = w.alertTill = undefined;
     w.matching = false;
     w.ik?.release();
@@ -895,7 +938,7 @@ export class Crowd {
     w.ik?.undo();
     w.clamp?.undo();
     make();
-    w.ik = undefined; w.stand = undefined; w.clamp = undefined; w.spring = undefined; w.sip = undefined; w.manners = undefined; w.bearing = undefined;
+    w.ik = undefined; w.stance = undefined; w.face2 = undefined; w.who = undefined; w.clamp = undefined; w.spring = undefined; w.sip = undefined; w.manners = undefined; w.bearing = undefined; w.own = undefined; w.gait = w.gaitLate = undefined;
     if (w.punch) { w.punch.undo(); w.punch.useClips(w.c, true); }
     w.matching = false;
     w.c.update(0);
@@ -1449,10 +1492,15 @@ export class Crowd {
           // steer: towards the target, away from anyone close, and out of the middle
           to.normalize();
           push.set(0, 0);
-          for (const o of this.people) {
+          const all = this.people, room = 0.6 + w.persona.space;
+          for (let i = 0; i < all.length; i++) {
+            const o = all[i]!;
             if (o === w || o.away) continue;
-            const q = o.c.root.position, dx = me.x - q.x, dz = me.y - q.z, d = Math.hypot(dx, dz), room = 0.6 + w.persona.space;
-            if (d < room && d > 1e-3) { push.x += dx * (room - d) / d; push.y += dz * (room - d) / d; }
+            // (most of a crowd's nowhere near)
+            const q = o.c.root.position, dx = me.x - q.x, dz = me.y - q.z, d2 = dx * dx + dz * dz;
+            if (d2 >= room * room) continue;
+            const d = Math.sqrt(d2);
+            if (d > 1e-3) { push.x += dx * (room - d) / d; push.y += dz * (room - d) / d; }
           }
           // step around the player, and keep to their own part of the plain
           const pd = Math.hypot(me.x - this.avoid.x, me.y - this.avoid.z);
@@ -1511,34 +1559,47 @@ export class Crowd {
         if (!far) {
           // looking at what interests them: a fight they're watching, or you passing close
           this.lookAround(w);
-          // standing about: a relaxed stance over the idle (feet together, legs straight)
-          // (not over the sample's own idle: it stands naturally already)
-          const still = !w.matching && !w.seat && (w.mode === "walk" || w.mode === "stand" || w.mode === "lineup") ? 1 - THREE.MathUtils.clamp(w.v / 0.3, 0, 1) : 0;
-          (w.stand ??= new StandPose(w.c)).apply(still, dt);
+          // standing about: in their own way over the idle, whose stance is a runner's (not over anything they're doing with their whole body)
+          const still = w.v < 0.3 && !w.seat && !w.fleeing && !w.dodge && (w.mode === "walk" || w.mode === "stand" || w.mode === "lineup") && STANDS.test(w.c.playing) ? 1 - THREE.MathUtils.clamp(w.v / 0.3, 0, 1) : 0;
+          if (still || w.stance?.showing) {
+            // (a foot that's down stays turned as it stood till it's lifted)
+            DOWN[0] = !!w.ik?.standing(0); DOWN[1] = !!w.ik?.standing(1);
+            this.stanceOf(w).apply(dt, still, w.aware?.covering || w.balance > 0.05 ? 0 : 1, w.heading, DOWN);
+          }
         }
         if (w.mode !== "getup" && !w.seat) {
           // walking a little straighter than the sample's walk (as the player)
           const up = w.matching ? uprightFor(w.v, w.c.scale) : 0;
           w.upright = (w.upright ?? 0) + (up - (w.upright ?? 0)) * (1 - Math.exp(-dt / 0.25));
           tiltHips(w.c, -w.upright);
+          const own = (w.own ??= new GaitLayer(w.c)), hands = w.fleeing || (!w.cup && !w.carry && !w.manners?.busy && !w.bearing?.doing);
+          own.gait = this.gaitOf(w);
+          GAIT_NOW.yaw = w.heading; GAIT_NOW.v = w.v; GAIT_NOW.on = w.matching && w.mode === "walk" ? 1 : 0; GAIT_NOW.arms = hands ? 1 : 0; GAIT_NOW.stride = w.strideK ?? 1;
+          own.pose(dt, GAIT_NOW);
           const st = (w.stride ??= { k: 1, shift: 0, dx: 0, dz: 1 });
-          st.k = w.matching ? w.strideK ?? 1 : 1;
+          // (standing, the feet are where they're put: no stride to shorten)
+          st.k = w.matching ? 1 + ((w.strideK ?? 1) - 1) * (1 - (w.stance?.rooted ?? 0)) : 1;
           st.shift = st.k < 0.999 ? Math.min(STRIDE.shift * w.v, STRIDE.maxShift * w.c.scale) : 0;
           // (and the knees no more bent for the shorter step; nor standing about, where the sample's idle has them ready to spring)
-          st.rise = (w.v > 0.25 ? st.k < 0.999 && w.v < 2.2 * w.c.scale : !far && (w.mode === "stand" || w.mode === "walk")) ? 0.15 * w.c.scale : 0;
+          st.rise = !w.stance?.rooted && (w.v > 0.25 ? st.k < 0.999 && w.v < 2.2 * w.c.scale : !far && (w.mode === "stand" || w.mode === "walk")) ? 0.15 * w.c.scale : 0;
           st.dx = Math.sin(w.heading);
           st.dz = Math.cos(w.heading);
           const at = w.c.root.position;
           const ground = far || w.ghost ? (w.flat ??= () => ({ y: at.y, normal: UP })) : this.ground;
-          (w.ik ??= new FootIK(w.c)).apply(ground, 1, dt, FOOT_IK, { contact: w.c.footContact(w.contact ??= [null, null]), stride: st });
+          const contact = w.c.footContact(w.contact ??= [null, null]), step = w.stance?.stepping ?? -1;
+          if (step >= 0) contact[step as 0 | 1] = false;
+          (w.ik ??= new FootIK(w.c)).apply(ground, 1, dt, FOOT_IK, { contact, stride: st, carry: own });
         } else w.ik?.release();
         if (!far) this.carry(w, dt, d2);
+        if (d2 < 12 * 12) this.faceOf(w, dt);
         // and nothing through the floor
         if (!far && !w.ghost) (w.clamp ??= new GroundClamp(w.c)).apply(this.ground, dt);
         // a cup in hand: held, and sipped now and then (standing about or sitting; not walking)
         // (how they greet and talk; what they carry)
-        const m = w.manners;
+        // (whoever has something in their hand has it from when they come near, whether or not they've met anybody)
+        const m = w.manners ?? (w.carry && !far ? this.mannersOf(w) : undefined);
         if (m && !far && w.mode !== "getup" && w.mode !== "hit" && w.mode !== "fight") {
+          m.load = ((w.bagHue ?? 0.3) * 31) % 1;
           m.holds = w.fleeing || w.watch ? null : w.carry === "phone" && (w.mode !== "stand" || w.seat || w.gaze) ? null : w.carry ?? null;
           m.apply(dt, w.heading);
         } else m?.reset();
@@ -1616,11 +1677,11 @@ export class Crowd {
       for (let j = i + 1; j < people.length; j++) {
         const b = people[j]!;
         if (b.away || b.active || b.mode === "physical" || b.ghost) continue;
-        const pb = b.c.root.position, dx = pb.x - pa.x, dz = pb.z - pa.z;
+        const pb = b.c.root.position, dx = pb.x - pa.x, dz = pb.z - pa.z, d2 = dx * dx + dz * dz;
+        if (d2 > 9) continue;
         // (greeting: as near as that takes)
         let want = ra + this.radius(b) + 0.05;
         if (a.near2 === b || b.near2 === a) want *= 0.8;
-        const d2 = dx * dx + dz * dz;
         // (nor for somebody on the floor above)
         if (d2 >= want * want || Math.abs(pa.y - pb.y) > 1.2) continue;
         const d = Math.sqrt(d2) || 1e-3;
@@ -1682,11 +1743,49 @@ export class Crowd {
     this.bearingOf(w).look(at, Math.min(1, want), w.heading);
   }
 
+  /** Who they are: their gait, their stance and their face all go by this one person. */
+  private whoOf(w: Walker): Who {
+    if (w.who) return w.who;
+    const { kind, elder } = w.persona, who = personaOf(w.seed, { age: elder ? 0.8 + ((w.seed >>> 7) % 20) / 100 : ((w.seed >>> 7) % 60) / 100 });
+    // (what they're about here goes before what their seed alone would have them be)
+    if (kind === "commuter") who.kind = "hurried"; else if (kind === "nervous") who.kind = "shy"; else if (who.kind === "hurried") who.kind = (w.seed >>> 11) & 1 ? "easygoing" : "proud";
+    return (w.who = who);
+  }
+
+  /** How they stand about, and how their hands hang. */
+  private stanceOf(w: Walker): StanceLayer {
+    if (w.stance) return w.stance;
+    const q = w.c.params as BodyParams & { belly?: number }, f = q.look?.wear?.figure as { parts: readonly string[]; belly?: number } | undefined;
+    const s = stanceFor(this.whoOf(w), { weight: q.weight, muscle: q.muscle, woman: q.sex === "female", belly: q.belly ?? f?.belly, robe: !!f?.parts.some(n => HUNG.has(n)) });
+    handsOf(w.c).belongTo(s.curl, w.seed);
+    return (w.stance = new StanceLayer(w.c, s, w.seed));
+  }
+
+  /** Their face, near enough to be seen: blinking, the eyes going to a thing before the head does, talking. */
+  private faceOf(w: Walker, dt: number): void {
+    const b = w.bearing, m = w.manners;
+    if (!b) return;
+    const now = FACE_NOW;
+    now.lookYaw = b.wantYaw; now.lookPitch = b.wantPitch; now.headYaw = b.lookYaw; now.headPitch = b.lookPitch; now.talking = m?.doing === "talk"; now.laugh = m?.laughs ?? 0;
+    (w.face2 ??= new FaceLife(faceHabitOf(this.whoOf(w)), w.seed, w.c.face)).update(dt, now);
+  }
+
+  /** Their own way of going, from who they are and the body they're in; running for it, everybody's a mess. */
+  private gaitOf(w: Walker): Gait {
+    if (w.fleeing ? w.gaitLate : w.gait) return (w.fleeing ? w.gaitLate : w.gait)!;
+    const { kind } = w.persona, q = w.c.params, parts = q.look?.wear?.figure.parts ?? [], who = this.whoOf(w);
+    const body = { height: q.height, weight: q.weight, woman: q.sex === "female", robe: parts.some(n => HUNG.has(n)), shoes: parts.includes("sandals_m") ? "sandals" as const : "flat" as const };
+    w.gait = gaitFor(who, { ...body, doing: kind === "jogger" ? "jog" : undefined });
+    w.gaitLate = gaitFor(who, { ...body, doing: "late" });
+    return w.fleeing ? w.gaitLate : w.gait;
+  }
+
   /** How they carry themselves: made up from their seed when they're first seen near. */
   private bearingOf(w: Walker): Bearing {
     if (w.bearing) return w.bearing;
     const r = rng(w.seed ^ 0x5bd1), who = w.persona, q = w.c.params;
-    return (w.bearing = new Bearing(w.c, habitOf(r, { elder: who.elder, woman: q.sex === "female", brisk: who.kind === "commuter" || who.kind === "jogger", covered: covered(w.c) }), r()));
+    // (how their arms swing and their chest tips as they walk is their gait's: gaitOf)
+    return (w.bearing = new Bearing(w.c, { ...habitOf(r, { elder: who.elder, woman: q.sex === "female", brisk: who.kind === "commuter" || who.kind === "jogger", covered: covered(w.c) }), swing: [1, 1], roll: 0 }, r()));
   }
 
   /** Their bearing over the clip, near enough to see; standing about, now and then something for the hands to do. */

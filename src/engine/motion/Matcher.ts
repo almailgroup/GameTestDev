@@ -2,6 +2,9 @@ import * as THREE from "three";
 import { DIMS, MotionDatabase, rigOf, rootAt, FUTURE } from "./Database";
 import { moveSpring, turnSpring, wrapAngle, type Mover, type Turner } from "./Spring";
 
+/** (√(x² + z²): Math.hypot minds overflow, and leaves a boxed number behind it every time) */
+const flat = (x: number, z: number): number => Math.sqrt(x * x + z * z);
+
 /**
  * Motion matching, as Unreal's Game Animation Sample moves its characters: there's no state machine
  * picking "start", "loop", "stop" or "turn". Instead a simple simulation says where the controls
@@ -37,6 +40,8 @@ export interface MatchTuning {
   maxGap: number;
   /** blend time when the search jumps to another frame (s) */
   blend: number;
+  /** and how long the pace of the frame before lasts into it (s, to a third) */
+  carry: number;
 }
 
 export const MATCH: MatchTuning = {
@@ -51,7 +56,11 @@ export const MATCH: MatchTuning = {
   loopBias: -1.5,
   maxGap: 0.45,
   blend: 0.25,
+  carry: 0.08,
 };
+
+/** the clips somebody only stands in */
+const IDLE = /(Stand|Crouch)_Idle_Loop/;
 
 /** the sample's two styles of moving */
 export type MoveStyle = "Neutral" | "Relaxed";
@@ -81,15 +90,26 @@ export function locomotionClips(clips: Iterable<THREE.AnimationClip>, style: Mov
     // walking up or down a slope (the Relaxed set has them): leaning into a hill that isn't there,
     // the planted foot sinking below the ground. Nothing here tells flat ground from a slope.
     if (/_Slope_/.test(c.name)) continue;
+    // nor the poses filed with the runs (a lean held still): picked for somebody turning on the spot, they froze them in it
+    if (/_Poses?_/.test(c.name)) continue;
     // sprinting faces where it goes (the sample has no sideways or backwards sprint)
     if (/Sprint/.test(c.name) && mode === "strafe") continue;
     if (mode === "orient") {
       // facing where it goes (no strafing: walking sideways or backwards, facing one way)
       if (STRAFE_SETS.test(c.name)) continue;
       if (NOT_FORWARD.test(c.name) && !/Reface/.test(c.name)) continue;
+      // Round a bend the plain loop is steered, and leant (see Player and Crowd). The sample's arcs, and its loops
+      // with the head 20 degrees round, each go round one bend only: on any other the search flicked between them and
+      // the loop four times a second, and the legs, forever part way from one stride to another, came down short of
+      // the ground and slid
+      if (/_Arc_|_Loop_F_[LR]_20/.test(c.name)) continue;
     } else {
       // strafing: every direction, facing one way (turning on the spot to follow the aim is kept)
       if (/_(Arc|Spin|Reface)_/.test(c.name) || /_(Walk|Run)_Turn_/.test(c.name)) continue;
+      // nor going round somebody in a ring: a pace or two a second sideways with the feet never still, it was the
+      // nearest thing there was to "hardly moving", and whoever stopped walking backwards or sideways went on drifting
+      // round in it for a second and a half instead of stopping
+      if (/_Circle_Strafe_/.test(c.name)) continue;
     }
     out.push(c);
   }
@@ -215,6 +235,8 @@ export class MotionMatcher {
   /** seconds since the search last moved to another clip */
   private inClip = 0;
   private readonly query = new Float32Array(DIMS);
+  /** the pace of the last step (m/s, world), and what's left of the one before the last change of clip */
+  private readonly over = { vx: NaN, vz: NaN, x: 0, z: 0 };
   private lastGoal = { vx: 0, vz: 0, yaw: 0 };
 
   constructor(public db: MotionDatabase) {}
@@ -256,6 +278,16 @@ export class MotionMatcher {
     this.firm = true;
   }
 
+  /**
+   * The body at (x, z) has been stopped by something that faces (nx, nz): the simulation doesn't go on through it
+   * either. Left ahead of the body, inside the wall, it went on asking for a walk towards it, and they walked on the
+   * spot. (Its pace is left to die away as it does at any stop, for the search to find the stop that goes with it.)
+   */
+  blocked(x: number, z: number, nx: number, nz: number): void {
+    const s = this.sim, off = (s.x - x) * nx + (s.z - z) * nz;
+    if (off < 0) { s.x -= off * nx; s.z -= off * nz; }
+  }
+
   /** a clip by name, or the same move in this set's other style (Neutral ↔ Relaxed) */
   private find(name: string): number | undefined {
     const db = this.db;
@@ -273,6 +305,7 @@ export class MotionMatcher {
   reset(x: number, z: number, yaw: number, vx = 0, vz = 0, clip?: string, at = 0): void {
     Object.assign(this.sim, { x, z, vx, vz, ax: 0, az: 0 });
     Object.assign(this.face, { yaw, w: 0 });
+    Object.assign(this.over, { vx, vz, x: 0, z: 0 });
     const idle = clip ?? this.db.clips.find(c => /(Stand|Crouch)_Idle_Loop/.test(c.name))?.name ?? this.db.clips[0]!.name;
     this.clip = this.find(idle) ?? this.find("M_Neutral_Stand_Idle_Loop") ?? 0;
     this.time = this.prevTime = Math.min(at, this.db.clips[this.clip]!.duration);
@@ -290,7 +323,7 @@ export class MotionMatcher {
     if (i === undefined) return 0;
     const c = this.db.clips[i]!;
     const a = rootAt(c, 0), b = rootAt(c, c.n - 1);
-    return Math.hypot(b.x - a.x, b.z - a.z) / Math.max(1e-3, (c.n - 1) / c.fps);
+    return flat(b.x - a.x, b.z - a.z) / Math.max(1e-3, (c.n - 1) / c.fps);
   }
 
   /**
@@ -305,7 +338,7 @@ export class MotionMatcher {
     moveSpring(this.sim, goal.vx, goal.vz, hl, dt, this.sim);
     turnSpring(this.face, goal.yaw, t.turnHalflife, dt, this.face);
     // ...but never far from where the body really is (a wall stops the body, not the simulation)
-    const gx = this.sim.x - body.x, gz = this.sim.z - body.z, gap = Math.hypot(gx, gz), most = t.maxGap * scale;
+    const gx = this.sim.x - body.x, gz = this.sim.z - body.z, gap = flat(gx, gz), most = t.maxGap * scale;
     if (gap > most) { this.sim.x = body.x + (gx / gap) * most; this.sim.z = body.z + (gz / gap) * most; }
 
     // search: every so often, at once when the controls change sharply, and before a clip runs out
@@ -313,11 +346,11 @@ export class MotionMatcher {
     this.inClip += dt;
     const info = this.clip >= 0 ? db.clips[this.clip]! : null;
     const ending = info && !info.loops && this.time > info.duration - 0.25;
-    const changed = Math.hypot(goal.vx - this.lastGoal.vx, goal.vz - this.lastGoal.vz) > 0.5 * scale
+    const changed = flat(goal.vx - this.lastGoal.vx, goal.vz - this.lastGoal.vz) > 0.5 * scale
       || Math.abs(wrapAngle(goal.yaw - this.lastGoal.yaw)) > 0.6;
     this.jumped = false;
     this.hold = Math.max(0, this.hold - dt);
-    if (this.hold > 0 && !this.firm && (changed || Math.hypot(goal.vx, goal.vz) > 0.3 * scale)) this.hold = 0;
+    if (this.hold > 0 && !this.firm && (changed || flat(goal.vx, goal.vz) > 0.3 * scale)) this.hold = 0;
     if (this.hold <= 0) this.firm = false;
     if (this.clip < 0 || (this.hold <= 0 && (this.since >= t.searchEvery || ending || (changed && this.since > 0.03)))) {
       this.since = 0;
@@ -347,11 +380,11 @@ export class MotionMatcher {
     // own path is turned onto the simulation's heading (a recorded walk rarely goes exactly where its
     // root faces), which costs the feet far less than sliding the body sideways. Then a little of any
     // gap left, by moving.
-    const clipV = Math.hypot(dx, dz) / dt, simV = Math.hypot(this.sim.vx, this.sim.vz);
+    const clipV = flat(dx, dz) / dt, simV = flat(this.sim.vx, this.sim.vz);
     const kt = 1 - Math.exp((-Math.LN2 * dt) / t.turnPullHalflife);
     let turn: number;
     // (not coming to a stop: a few centimetres past the place, it lay behind them, and they spun round to it and back)
-    if (clipV > 0.4 * scale && simV > 0.4 * scale && Math.hypot(goal.vx, goal.vz) > 0.1 * scale) {
+    if (clipV > 0.4 * scale && simV > 0.4 * scale && flat(goal.vx, goal.vz) > 0.1 * scale) {
       // aim at where the simulation will be shortly (its heading, and the gap to it)
       const ax = this.sim.x + this.sim.vx * 0.5 - body.x, az = this.sim.z + this.sim.vz * 0.5 - body.z;
       const off = wrapAngle(Math.atan2(ax, az) - Math.atan2(dx, dz));
@@ -381,6 +414,13 @@ export class MotionMatcher {
     const kk = Math.min(1, k * (1.6 - 1.2 * foot.w));
     dx += (this.sim.x - (body.x + dx)) * kk;
     dz += (this.sim.z - (body.z + dz)) * kk;
+    // into another clip the pose is blended, and the pace with it: a body has weight, and doesn't go from standing to
+    // a walk (or stop dead) between one frame and the next
+    const o = this.over;
+    if (this.jumped && Number.isFinite(o.vx)) { o.x = o.vx - dx / dt; o.z = o.vz - dz / dt; }
+    else { const less = Math.exp(-dt / t.carry); o.x *= less; o.z *= less; }
+    dx += o.x * dt; dz += o.z * dt;
+    o.vx = dx / dt; o.vz = dz / dt;
     out.dx = dx;
     out.dz = dz;
     out.dyaw = dyaw;
@@ -390,7 +430,7 @@ export class MotionMatcher {
   /** the velocity spring's half-life for a goal: quicker to a walk, slower to a run */
   private halflife(goal: { vx: number; vz: number }, scale: number): number {
     const t = this.tuning;
-    const v = Math.max(Math.hypot(goal.vx, goal.vz), Math.hypot(this.sim.vx, this.sim.vz)) / scale;
+    const v = Math.max(flat(goal.vx, goal.vz), flat(this.sim.vx, this.sim.vz)) / scale;
     const k = Math.min(1, Math.max(0, (v - (t.runFrom - 1)) / 1));
     return t.moveHalflife + (t.runHalflife - t.moveHalflife) * k;
   }
@@ -426,7 +466,7 @@ export class MotionMatcher {
     // for a moment before another can take over (it isn't swapped every search for the next)
     const turns = turningClips(db);
     if (!force && this.clip >= 0 && turns[this.clip] === 1 && this.inClip < TURN_COMMIT) return;
-    const moving = Math.hypot(goal.vx, goal.vz) > 0.15 * scale;
+    const moving = flat(goal.vx, goal.vz) > 0.15 * scale;
     const noTurns = Math.abs(wrapAngle(goal.yaw - body.yaw)) < (moving ? TURN_MOVING : TURN_STANDING);
     // a clip running out must be left: not for its own last moments (they'd hold its final pose)
     const r = db.search(q, force ? -1 : current, force || noTurns ? c => (force && c === this.clip) || (noTurns && turns[c] === 1) : undefined);
@@ -436,7 +476,10 @@ export class MotionMatcher {
     const ct = (r.row - db.clips[ci]!.start) / db.clips[ci]!.fps;
     // already there (the same clip, a moment away): carry on
     if (ci === this.clip && Math.abs(ct - this.time) < 0.2) return;
-    if (!force && r.cost > r.currentCost - this.tuning.stickiness) return;
+    // (standing, and asked to go: nothing holds them in the idle. By a hair's breadth it did, and they stood a tenth
+    // of a second longer before setting off)
+    const rooted = moving && this.clip >= 0 && IDLE.test(db.clips[this.clip]!.name);
+    if (!force && r.cost > r.currentCost - (rooted ? 0 : this.tuning.stickiness)) return;
     this.cost = r.cost;
     if (ci !== this.clip) this.inClip = 0;
     this.clip = ci;
