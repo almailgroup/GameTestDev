@@ -270,6 +270,12 @@ class Wardrobe:
                 by = np.exp(-(gap / 45.0) ** 2)
                 c = lin / np.median(lin[on2], 0)
                 c = c / (1 - by + by * np.stack([around(c[..., k]) for k in range(3)], -1))
+            if hand:
+                # (one even skin: what's left of the photograph's own blotches and studio light mostly out again, the
+                # palm still a little the lighter, and nothing bluer than the rest)
+                mid = np.stack([ndimage.gaussian_filter(np.where(on2, c[..., k], 0), 7) / np.maximum(1e-3, ndimage.gaussian_filter(on2.astype(float), 7)) for k in range(3)], -1)
+                grey = (mid @ [0.3, 0.6, 0.1])[..., None]
+                c = c / mid * (0.25 * (mid / grey - 1) + 1) * (1 + 0.42 * (np.clip(grey, 0.5, 1.5) - 1))
             meets = np.exp(-(gap / (9.0 if n == "body" else 22.0)) ** 2)
             c = c * (1 - meets) + meets
             c = np.clip(c, 0.3, 1.6) * bake.NEUTRAL
@@ -281,7 +287,7 @@ class Wardrobe:
                 deep = np.clip(laid(bake.load(os.path.join(sculpt, "Aksel_Skin_SPEC.png")), uv2, on2)[..., 0], 0, 1)
                 level = lambda x, s: ndimage.gaussian_filter(np.where(on2, x, 0), s) / np.maximum(1e-3, ndimage.gaussian_filter(on2.astype(float), s))
                 crease = np.clip(1 - deep / np.maximum(0.02, level(deep, 7)), 0, 0.6) * (1 - meets[..., 0])
-                c = c * (1 - (1.1 if sex == "m" else 0.75) * crease[..., None] * [0.75, 1.0, 1.0])
+                c = c * (1 - ((0.6 if sex == "m" else 0.42) if hand else 1.1 if sex == "m" else 0.75) * crease[..., None] * [0.75, 1.0, 1.0])
                 # (blood nearer the outside where it's bent and pressed: fingertips, knuckles, the heel of the hand)
                 tips = np.zeros(on2.shape)
                 for b_ in [k for k, x in enumerate(fig.skel.names) if x.endswith(("_03_r", "_02_r", "ball_r"))]:
@@ -291,11 +297,11 @@ class Wardrobe:
             if hand:
                 nail, along, rim = faces.nails(size)
                 own_ = bake.NEUTRAL * np.array([1.16, 1.04, 1.02])
-                pale = faces.step(0.62, 0.74, along)[..., None]
-                moon = np.exp(-(((along + 0.95) / 0.30) ** 2))[..., None] * 0.35
-                plate = own_ * (1 - pale) + bake.NEUTRAL * np.array([1.46, 1.56, 1.62]) * pale
+                pale = faces.step(0.70, 0.86, along)[..., None]
+                moon = np.exp(-(((along + 0.95) / 0.30) ** 2))[..., None] * 0.22
+                plate = own_ * (1 - pale) + bake.NEUTRAL * np.array([1.26, 1.28, 1.27]) * pale
                 plate = plate * (1 - moon) + bake.NEUTRAL * np.array([1.34, 1.32, 1.32]) * moon
-                c = c * (1 - 0.30 * rim[..., None] * [0.7, 1, 1])
+                c = c * (1 - 0.13 * rim[..., None] * [0.6, 1, 1])
                 c = c * (1 - nail[..., None]) + plate * nail[..., None]
                 red = red * (1 - nail) + nail * 0.34 * (1 - pale[..., 0])
             red = bake.fill(ndimage.gaussian_filter(np.where(on2, red, 0.04), 1.5), on2) * (1 - meets[..., 0]) + 0.04 * meets[..., 0]
@@ -303,6 +309,11 @@ class Wardrobe:
             if cut:
                 n3 = laid(bake.load(os.path.join(sculpt, "Aksel_Skin_NRM.png")), uv2, on2)
                 lean = bake.decode_normal(n3, {"m": 0.85, "f": 0.42}[sex])
+                if hand:
+                    # (dry skin: the creases as deep as they were cut, the grain between them, which glinted all over as if
+                    # it were wet, a third of that)
+                    soft_ = np.stack([level(lean[..., k], 2.2) for k in range(2)], -1)
+                    lean = (soft_ + 0.3 * (lean - soft_)) * {"m": 0.72, "f": 0.8}[sex]
                 if hand:  # (a nail's plate is smooth, and curved from side to side by the hand's own shape)
                     lean = lean * (1 - 0.8 * nail[..., None])
                     lean = lean + bake.slope(np.where(on2, nail * 0.00022 - rim * 0.00012, 0), 0.30, size) * 0.9

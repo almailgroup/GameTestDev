@@ -96,7 +96,7 @@ def nails(size):
         b = ((x - cx) * -d[1] + (y - cy) * d[0]) / half
         # (straight sides, a round root and a rounder tip)
         r = (np.abs(b) ** 3.2 + np.abs(a) ** 2.6) ** (1 / 2.8)
-        m = step(1.06, 0.94, r)
+        m = step(1.09, 0.90, r)
         on, along = np.maximum(on, m), np.where(r < 1.6, a, along)
         rim = np.maximum(rim, np.exp(-(((r - 1.05) / 0.10) ** 2)) * step(1.15, 0.2, a))
     return on, along, rim
