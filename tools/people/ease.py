@@ -127,10 +127,11 @@ def loose(w, made, top=None, amount=0.8, ease=0.006, sides=0.6, taper=0.0, held=
     return made
 
 
-def even_edge(w, made, where, times=14, off=0.0035, inward=2):
+def even_edge(w, made, where, times=14, off=0.0035, inward=2, open_=None):
     """An open edge made even. A headscarf laid as a grid on a model ends in steps round the face, and the steps dip
     into the cheeks; here the edge's points are drawn into one smooth line, the cloth just behind them follows, and none
-    is left nearer the skin than `off`. where(p) -> is this point of an open edge one of those meant?"""
+    is left nearer the skin than `off`. where(p) -> is this point of an open edge one of those meant?
+    open_: (height, how far to either side): the opening made wider there, for faces broader than this one"""
     P = made.part
     fig = w.figs[P.sex]
     n = int(P.place.max()) + 1
@@ -170,6 +171,9 @@ def even_edge(w, made, where, times=14, off=0.0035, inward=2):
         for k, r in enumerate(rings[1:]):
             mean, has = cloth_(at)
             at[r] += (mean[r] - at[r]) * (0.5 / (k + 1))
+    if open_:
+        for k, r in enumerate(rings):
+            at[r, 0] += np.sign(at[r, 0]) * open_[1] * (1 - k / len(rings)) * np.exp(-(((at[r, 1] - open_[0]) / 0.045) ** 2)) * np.clip(np.abs(at[r, 0]) / 0.03, 0, 1)
     for i in np.nonzero(np.logical_or.reduce(rings))[0]:
         q, nn, _, far = body.find_nearest(at[i].tolist())
         if q is None:

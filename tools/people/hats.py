@@ -254,13 +254,13 @@ CAP = dict(crown=(0.0, 0.0, 1.0, 0.60), band=(0.0, 0.61, 1.0, 0.67), peak=(0.0, 
 
 
 def cap(w, name="cap_m", sex="m"):
-    """A baseball cap of six panels: close on the head, pulled down to a finger over the brows and the tops of the ears,
+    """A baseball cap of six panels: close on the head, worn two fingers over the brows (lower, its peak hides the eyes of whoever's met face to face) and the tops of the ears,
     its two front panels stiffened, a curved peak, a button on top and an eyelet in each panel."""
     fig = w.figs[sex]
     L = faces.landmarks(fig)
     c = middle(fig)
     tree = parts.tree(*w.surface("body_" + sex))
-    front, back = L["eye"] + 0.044, L["eye"] + 0.004
+    front, back = L["eye"] + 0.055, L["eye"] + 0.006
     cols, rows = 48, 12
     a = np.linspace(-np.pi, np.pi, cols + 1)
     rim = back + (front - back) * (0.5 + 0.5 * np.cos(a)) ** 0.8
@@ -292,10 +292,10 @@ def cap(w, name="cap_m", sex="m"):
     # the peak: sewn on round the front, reaching forward, curved down to either side
     on = np.abs(a) < np.radians(63)
     base = r0[on] + [0, 0.0015, 0]
-    way = np.stack([0.30 * np.sin(a[on]), -0.26 + 0 * a[on], np.cos(a[on])], 1)
+    way = np.stack([0.30 * np.sin(a[on]), -0.10 + 0 * a[on], np.cos(a[on])], 1)
     way /= np.linalg.norm(way, axis=1, keepdims=True)
     long = 0.074 * np.cos(a[on] / np.radians(63) * np.pi / 2) ** 0.5
-    S.add(peak(base, way, long, lambda x, far: 0.020 * (x / 0.08) ** 2 * (far / 0.074) + 0.004 * (far / 0.074) ** 2, rows=5), CAP["peak"], c + [0, 0.05, 0.1])
+    S.add(peak(base, way, long, lambda x, far: 0.015 * (x / 0.08) ** 2 * (far / 0.074) + 0.004 * (far / 0.074) ** 2, rows=5), CAP["peak"], c + [0, 0.05, 0.1])
     size = (224, 224)
     made = S.made(w, name, fig, parts.HEAD, size, (1500, 560, 170), ao=(0.5, 0.5))
     u, v = np.meshgrid((np.arange(size[0]) + 0.5) / size[0], (np.arange(size[1]) + 0.5) / size[1])

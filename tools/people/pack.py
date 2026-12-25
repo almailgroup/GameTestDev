@@ -106,7 +106,10 @@ def moves8(d):
 WOVEN = ()
 # the far level, thinner still, where a dress is made of many pieces (triangles)
 FAR = {"dupatta_f": 130, "saree_f": 100, "sareeSkirt_f": 170,
-       "vest_m": 150, "agal": 80, "sandals_m": 170, "ghutra": 222, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 640, "cap_m": 130, "tshirt_f": 220}
+       "vest_m": 150, "agal": 80, "sandals_m": 170, "ghutra": 222, "glasses_m": 40, "glasses_f": 40, "shades_m": 44, "shades_f": 44, "kameez_f": 340, "kameez_m": 340, "suit_m": 640, "cap_m": 130, "tshirt_f": 220,
+       "handbag_m": 20, "handbag_f": 20, "crossbag_m": 30, "crossbag_f": 30, "backpack_m": 46, "backpack_f": 46}
+# and what's under a pixel wide there isn't drawn at all (one triangle with no size, so that every piece has every level)
+SPECKS = ("watch_", "ring_", "phone_", "lanyard_", "misbaha_")
 
 
 # and the near level, where one piece needn't be as fine as it was made
@@ -185,6 +188,8 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say):
                 apart(P, 2, FAR[name], SLEEVES[name])
             else:
                 thinner(P, 2, FAR[name])
+        if name.startswith(SPECKS):
+            P.lods = [*P.lods[:2], np.repeat(P.lods[1][:1, :1], 3, 1)]
         if name in NEAR:
             thinner(P, 0, NEAR[name])
         if name in MIDDLE:
