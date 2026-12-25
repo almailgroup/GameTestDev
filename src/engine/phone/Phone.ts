@@ -358,7 +358,6 @@ export class Phone {
       this.armTo(c, upper, lower, hand, handAt, handQ, 1);
       this.poseHead(c, 0.35 + 0.65 * v, p);
     }
-    hand.getWorldPosition(this.arm.wrist).sub(eye); lower.getWorldPosition(this.arm.elbow).sub(eye);
     g.updateMatrixWorld(true);
   }
 
@@ -376,28 +375,9 @@ export class Phone {
     // (round to the other shoulder it glides; to the eyes and back it's there at once, or it'd go through the head)
     const near = want === last && this.stands.length > 1, k = !this.placed || near !== this.near ? 1 : dt > 0 ? 1 - Math.exp(-dt * 5) : 0;
     this.near = near;
-    this.stand.x += (want[0] * room - this.stand.x) * k; this.stand.y += (want[1] * room - this.stand.y) * k; this.stand.z += (want[2] + (near ? 0 : this.over(eye, fwd, right, s)) - this.stand.z) * k;
+    this.stand.x += (want[0] * room - this.stand.x) * k; this.stand.y += (want[1] * room - this.stand.y) * k; this.stand.z += (want[2] - this.stand.z) * k;
     this.placed = true;
     out.copy(eye).addScaledVector(right, this.stand.x * s).addScaledVector(fwd, -this.stand.y * s).addScaledVector(UP, this.stand.z * s);
-  }
-  /** the arm as it was a frame ago, from the eyes */
-  private readonly arm = { wrist: new THREE.Vector3(), elbow: new THREE.Vector3() };
-  /** How much higher the camera has to stand to see the phone's bottom edge over the sleeve, m (walking, the forearm swings up in front of it). */
-  private over(eye: THREE.Vector3, fwd: THREE.Vector3, right: THREE.Vector3, s: number): number {
-    const { wrist, elbow } = this.arm, long = wrist.distanceTo(elbow), most = 0.14;
-    if (long < 0.05) return 0;
-    const foot = B.set(0, -PHONE.h / 2, 0).applyQuaternion(this.held.q).add(this.held.p).sub(eye), thick = 0.05 * s;
-    for (let up = 0; up < most; up += 0.02) {
-      const from = A.set(0, 0, 0).addScaledVector(right, this.stand.x * s).addScaledVector(fwd, -this.stand.y * s).addScaledVector(UP, (this.stands[0]![2] + up) * s), far = from.distanceTo(foot);
-      let clear = true;
-      for (let d = 0.05; d < 0.2 && clear; d += 0.05) {
-        // (a place along the forearm; and where the way to the phone's foot passes it)
-        const at = C.lerpVectors(wrist, elbow, (d * s) / long), u = ((at.x - from.x) * (foot.x - from.x) + (at.y - from.y) * (foot.y - from.y) + (at.z - from.z) * (foot.z - from.z)) / (far * far);
-        if (u > 0 && u < 1) clear = at.y + thick <= from.y + (foot.y - from.y) * u;
-      }
-      if (clear) return up;
-    }
-    return most;
   }
   private near = false;
   /** the stand it's at (it isn't left for want of a few centimetres) */
