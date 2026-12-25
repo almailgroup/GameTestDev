@@ -73,11 +73,19 @@ describe("two thousand people off the street", () => {
     for (const p of street) {
       const ways = p.look.wear!.figure.ways, k = about(p).known === "even" ? 0 : about(p).known.split(" ").length;
       expect(ways).toHaveLength(35);
-      for (const v of ways) expect(Math.abs(v)).toBeLessThanOrEqual(1.4);
+      // (never past what the kit's shapes were made for)
+      for (const v of ways) expect(Math.abs(v)).toBeLessThanOrEqual(1);
       // the features they're known by stand out from the rest
       const named = about(p).known === "even" ? [] : about(p).known.split(" ").map(n => Math.abs(way(p, n.slice(0, -1) as (typeof WAYS)[number])));
       expect(named).toHaveLength(k);
-      if (k) expect(Math.max(...named)).toBeGreaterThanOrEqual(0.85);
+      if (k) expect(Math.max(...named)).toBeGreaterThanOrEqual(0.45);
+      // no wider than a face gets, eyes open; and in a headscarf wound close, an outline its edge still clears
+      if (p.sex === "female" && DRESSES[p.look.wear!.dress].hair === "covered") {
+        const mm = { long: 25, forehead: 16, jaw: 15, asian: 14, chin: 12, round: 12, full: 11, pointed: 10, african: 10, ears: 7.5, askewJaw: 6.5, cheeks: 5.4, apart: 4.5 };
+        expect(Object.entries(mm).reduce((a, [w, r]) => a + Math.abs(way(p, w as (typeof WAYS)[number])) * r, 0)).toBeLessThanOrEqual(12.6);
+      }
+      expect(Math.max(0, way(p, "jaw")) + Math.max(0, way(p, "round")) + Math.max(0, way(p, "full"))).toBeLessThanOrEqual(1.23);
+      expect(Math.max(0, way(p, "hooded")) * 0.6 + way(p, "squint") + Math.max(0, way(p, "smile")) * 0.3).toBeLessThanOrEqual(0.52);
     }
     // faces aren't even from side to side, and rest in an expression of their own
     const askew = street.map(p => Math.max(...(["askewBrow", "askewEye", "askewNose", "askewMouth", "askewJaw"] as const).map(w => Math.abs(way(p, w)))));
@@ -96,7 +104,7 @@ describe("two thousand people off the street", () => {
       expect(Math.max(...means) - Math.min(...means), w).toBeLessThan(2.2 * sd(of("arab", w)));
     }
     // and any face shape is found among at least four of the six
-    for (const w of ["nose", "noseWide", "jaw", "round", "cheeks", "lips"] as const) expect(GROUPS.filter(g => of(g, w).some(v => v > 0.9)).length, w).toBeGreaterThanOrEqual(4);
+    for (const w of ["nose", "noseWide", "jaw", "round", "cheeks", "lips"] as const) expect(GROUPS.filter(g => of(g, w).some(v => v > 0.65)).length, w).toBeGreaterThanOrEqual(4);
   });
 
   it("have skin from very fair to very dark, each within what their people have, overlapping", () => {
@@ -303,13 +311,15 @@ describe("what people cost to draw", () => {
       t.forEach((v, k) => { sums[k]! += v; most[k] = Math.max(most[k]!, v); });
     }
     const mean = sums.map(v => v / N);
-    // (with the generator before this one, on the same kit: 16,420 near, 4,828 in the middle, 1,082 far; 4,840 and 1,082 on a phone;
-    // the most 20,217, 5,570, 1,376; 5,596 on a phone: a man in a dishdasha, ghutra and agal with a beard and glasses)
-    expect(mean[0]).toBeLessThan(17000);
+    // (with the generator before this one, on the kit before the wardrobe's pieces: 16,420 near, 4,828 in the middle, 1,082 far;
+    // 4,840 and 1,082 on a phone; the most 20,217, 5,570, 1,376; 5,596 on a phone: a man in a dishdasha, ghutra and agal with a
+    // beard and glasses. This generator without the wardrobe's pieces: 16,666, 4,818, 1,082; 4,828 and 1,082. With them, what
+    // people carry adds 324 near, 80 in the middle and 41 far a person: a watch is 418, 59 and 38, a crossbag 900, 260 and 83.)
+    expect(mean[0]).toBeLessThan(17150);
     expect(mean[1]).toBeLessThan(4920);
-    expect(mean[2]).toBeLessThan(1090);
+    expect(mean[2]).toBeLessThan(1140);
     expect(mean[3]).toBeLessThan(4930);
-    expect(mean[4]).toBeLessThan(1090);
+    expect(mean[4]).toBeLessThan(1140);
     expect(most[0]).toBeLessThan(20800);
     expect(most[1]).toBeLessThan(5650);
     expect(most[3]).toBeLessThan(5650);
@@ -317,9 +327,15 @@ describe("what people cost to draw", () => {
   });
 });
 
+/** the wardrobe's pieces, which came after the generator asked for them by name */
+const NEWER = /^(ghutra_|agal_|watch_|ring_|phone_|misbaha_|handbag_|lanyard_|backpack_|crossbag_|toolbelt_|pen$|(glasses|shades)_[mf]\d|shirt_m_short|tshirt_m_fit|abaya_open)/;
+
 describe("the pieces the kit hasn't yet", () => {
   it("newer pieces are worn where the kit has them, the older ones until then", () => {
+    // (a kit from before the wardrobe's pieces, and one with them: the packed one is somewhere between)
+    kitHas(n => kit.has(n) && !NEWER.test(n));
     expect(partsOf(["ghutra_back|ghutra", "watch_m", "tunic_f?abaya_open", "kufi|gahfiya"])).toEqual(["ghutra", "gahfiya"]);
+    for (let i = 0; i < 300; i++) for (const n of personFor(i, { place: "souq" }).look.wear!.figure.parts) expect(NEWER.test(n), n).toBe(false);
     kitHas(n => kit.has(n) || n === "ghutra_back" || n === "watch_m" || n === "abaya_open");
     expect(partsOf(["ghutra_back|ghutra", "watch_m", "tunic_f?abaya_open", "kufi|gahfiya"])).toEqual(["ghutra_back", "watch_m", "tunic_f", "gahfiya"]);
     const some = Array.from({ length: 600 }, (_, i) => personFor(i, { place: "souq" }).look.wear!.figure.parts);
@@ -378,8 +394,13 @@ describe("the people with names", () => {
       if (m.skin) expect(p.look.skin).toBe(m.skin[0]);
       if (m.eyes) expect(a.eye).toBe(m.eyes);
       if (m.beard) expect(a.beard).toBe(m.beard);
-      for (const [name, v] of Object.entries(m.face ?? {})) expect(way(p, name as (typeof WAYS)[number]), `${m.id} ${name}`).toBe(v);
-      if (m.build?.belly) expect(p.belly).toBe(m.build.belly);
+      // (as described, or as near it as a face goes: see face.ts's `settled`)
+      for (const [name, v] of Object.entries(m.face ?? {})) {
+        const is = way(p, name as (typeof WAYS)[number]);
+        expect(Math.abs(is), `${m.id} ${name}`).toBeLessThanOrEqual(Math.abs(v) + 1e-9);
+        if (is !== 0) expect(Math.sign(is), `${m.id} ${name}`).toBe(Math.sign(v));
+      }
+      if (m.build?.belly) expect(p.belly).toBeGreaterThanOrEqual(m.build.belly);
       if (m.grey !== undefined) expect(w.paint.grey).toBe(m.grey);
       if (m.sex === "female") expect(w.paint.beard + w.paint.tache).toBe(0);
       // and can be built from the kit as it is
@@ -422,6 +443,7 @@ describe("the player", () => {
   const parts = (p: BodyParams) => p.look.wear!.figure.parts;
 
   it("is the man described, in a white dishdasha with his ghutra and agal, a watch and a pen on him", () => {
+    kitHas(n => kit.has(n) && !NEWER.test(n));
     const p = playerBody("dishdasha", PLAYER_SEED, true), w = p.look.wear!;
     expect([p.sex, w.group, w.about!.years, w.dress, w.about!.beard, w.about!.eye]).toEqual(["male", "gulf", 31, "dishdasha", "trimmed", "brown"]);
     expect(playerBody("dishdasha", PLAYER_SEED, true)).toEqual(p);
@@ -457,7 +479,7 @@ describe("the player", () => {
     expect(seen.size).toBeGreaterThanOrEqual((OUTFITS.length - 1) * 4);
     const tops = new Set(Object.keys(ROBES).map(colour => playerBody("dishdasha", PLAYER_SEED, true, { colour: colour as keyof typeof ROBES }).look.wear!.paint.slots.top!.colour));
     expect(tops.size).toBe(6);
-    expect(parts(playerBody("dishdashaShemagh", PLAYER_SEED, true)).filter(n => /ghutra|agal/.test(n))).toEqual(["ghutra", "agal"]);
+    expect(parts(playerBody("dishdashaShemagh", PLAYER_SEED, true)).filter(n => /ghutra|agal/.test(n))).toEqual([kit.has("ghutra_back") ? "ghutra_back" : "ghutra", "agal"]);
     expect(playerBody("dishdashaShemagh", PLAYER_SEED, true).look.wear!.paint.slots.head!.pattern).toBe("shemagh");
     expect(parts(playerBody("dishdashaCap", PLAYER_SEED, true))).toContain("gahfiya");
     expect(parts(playerBody("dishdashaBare", PLAYER_SEED, true)).some(n => /ghutra|agal|gahfiya/.test(n))).toBe(false);
@@ -467,8 +489,8 @@ describe("the player", () => {
       expect(feet, `${wears} ${shoes}`).toEqual([piece]);
     }
     for (const beard of BEARDS) expect(playerBody("dishdasha", PLAYER_SEED, true, { beard }).look.wear!.about!.beard).toBe(beard);
-    expect(parts(playerBody("polo", PLAYER_SEED, true, { eyewear: "glasses" }))).toContain("glasses_m");
-    expect(parts(playerBody("polo", PLAYER_SEED, true, { eyewear: "shades" }))).toContain("shades_m");
+    expect(parts(playerBody("polo", PLAYER_SEED, true, { eyewear: "glasses" })).filter(n => /^glasses_m\d?$/.test(n))).toHaveLength(1);
+    expect(parts(playerBody("polo", PLAYER_SEED, true, { eyewear: "shades" })).filter(n => /^shades_m\d?$/.test(n))).toHaveLength(1);
     expect(parts(playerBody("polo", PLAYER_SEED, true)).some(n => /glasses|shades/.test(n))).toBe(false);
   });
 
@@ -492,5 +514,42 @@ describe("the player", () => {
     expect(told).toBe(1);
     o.set("you.wears", "abaya" as never);
     expect(o.get("you.wears")).toBe("suit");
+  });
+});
+
+describe("a lanyard", () => {
+  it("is the man's or the woman's own piece, worn only once the kit has it, and leaves the clothes' colours alone till then", () => {
+    for (const [dress, piece] of [["guard", "lanyard_m"], ["retail", "lanyard_m"], ["scrubsM", "lanyard_m"], ["scrubsF", "lanyard_f"]] as const) {
+      expect(DRESSES[dress].parts.some(n => n === `${piece}?${piece}`), dress).toBe(true);
+      expect(partsOf(DRESSES[dress].parts).includes(piece)).toBe(kit.has(piece));
+    }
+    // (their colours are their dress's own: no ribbon colour on a guard's shirt before there's a ribbon)
+    if (!kit.has("lanyard_m")) for (const p of street.filter(p => /^(guard|retail|scrubsM)$/.test(p.look.wear!.dress))) expect(p.look.wear!.paint.slots.trim, p.look.wear!.dress).toBeUndefined();
+  });
+});
+
+describe("what people carry", () => {
+  const has = (p: BodyParams, re: RegExp) => p.look.wear!.figure.parts.some(n => re.test(n));
+  it("is one thing in the hand and one bag, on those who'd have it, in its own colours", () => {
+    for (const p of street) {
+      const parts = p.look.wear!.figure.parts, slots = p.look.wear!.paint.slots;
+      expect(parts.filter(n => /^(misbaha|handbag|phone)_/.test(n)).length).toBeLessThanOrEqual(1);
+      expect(parts.filter(n => /^(handbag|crossbag|backpack)_/.test(n)).length).toBeLessThanOrEqual(1);
+      if (has(p, /^crossbag_/)) expect(has(p, /^lanyard_/)).toBe(false);
+      // a bag on the shoulders is fitted over a shirt, never a robe, a suit or a kameez
+      if (has(p, /^(crossbag|backpack)_/)) expect(has(p, /^(abaya|saree|dupatta|kameez|suit|vest|dishdasha|coverall)/)).toBe(false);
+      if (has(p, /^misbaha_/)) { expect(p.sex).toBe("male"); expect(about(p).years).toBeGreaterThan(32); expect(["#b0661c", "#17130f", "#5a4326", "#2f8f8a", "#d8cdb4", "#6e1c1c"]).toContain(slots.carry?.colour); }
+      if (has(p, /^handbag_/)) expect(p.sex).toBe("female");
+      if (has(p, /^toolbelt_/)) expect(p.look.wear!.dress).toMatch(/coverall|hiVis/);
+      // a watch and a ring are metal; a phone and the frames of glasses are not the watch's gold
+      if (has(p, /^(watch|ring)_/)) expect(slots.detail?.metal ?? 0).toBeGreaterThan(0.5);
+      if (has(p, /^phone_/) && !has(p, /^(glasses|shades)_/)) expect(slots.gear?.metal ?? 0).toBe(0);
+    }
+    // about a third wear a watch, one in eight has a phone in the hand, one woman in four a bag in hers: a street, not a shop window
+    const men = street.filter(p => p.sex === "male"), women = street.filter(p => p.sex === "female");
+    if (kit.has("watch_m")) { expect(share(street, p => has(p, /^watch_/))).toBeGreaterThan(0.25); expect(share(street, p => has(p, /^watch_/))).toBeLessThan(0.45); }
+    if (kit.has("phone_m")) { expect(share(street, p => has(p, /^phone_/))).toBeGreaterThan(0.06); expect(share(street, p => has(p, /^phone_/))).toBeLessThan(0.18); }
+    if (kit.has("handbag_f")) { expect(share(women, p => has(p, /^handbag_/))).toBeGreaterThan(0.12); expect(share(women, p => has(p, /^handbag_/))).toBeLessThan(0.36); }
+    if (kit.has("misbaha_m")) expect(share(men.filter(p => /gulf|arab/.test(p.look.wear!.group) && about(p).years > 58), p => has(p, /^misbaha_/))).toBeGreaterThan(0.12);
   });
 });

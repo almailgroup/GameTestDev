@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import { rng } from "../../engine/character/params";
-import { personFor, personUnlike, womenShare, type Place, type Where } from "../../engine/character/people/look";
+import { personUnlike, womenShare, type Place, type Where } from "../../engine/character/people/look";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
 import { FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
 import { StandPose } from "../../engine/animation/StandPose";
@@ -596,13 +596,15 @@ export class Crowd {
       const s = Math.floor(r() * 2 ** 31);
       const pr = rng(s ^ 0x5bd1e995);
       const spot = this.spot(pr);
-      const c = new Character(this.assets, personFor(s, this.whereAt?.(spot.x, spot.y)));
+      // (nobody like those already standing round there)
+      const near = this.people.filter(o => Math.hypot(o.c.root.position.x - spot.x, o.c.root.position.z - spot.y) < 14).map(o => o.c.params);
+      const c = new Character(this.assets, personUnlike(s, this.whereAt?.(spot.x, spot.y) ?? {}, near));
       // (on the ground there: the square's paving is a step above the ground it's laid on)
       c.root.position.set(spot.x, this.ground?.(spot.x, spot.y, 1.5, 4)?.y ?? 0, spot.y);
       const walker = this.walkerFor(c, s, pr);
       c.whenKitCame = () => { this.late.add(c); };
       const { kind, elder } = walker.persona;
-      if (kind === "jogger" || elder) c.apply(personFor(s, { ...this.whereAt?.(spot.x, spot.y), sex: c.params.sex, elder, jogging: kind === "jogger" }));
+      if (kind === "jogger" || elder) c.apply(personUnlike(s, { ...this.whereAt?.(spot.x, spot.y), sex: c.params.sex, elder, jogging: kind === "jogger" }, near));
       c.root.rotation.set(0, walker.heading, 0);
       c.play(walker.walk, 0, this.paceOf(walker, walker.walk));
       // start each at a different point of their walk
