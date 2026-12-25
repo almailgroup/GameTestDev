@@ -45,7 +45,7 @@ export class Music extends Service {
   /** What a station's playing now, and how far into it, s. */
   playing(id = this.saved.station): { track: Track; at: number } {
     const { tracks } = STATIONS.find(x => x.id === id)!, all = tracks.reduce((n, t) => n + t.secs + GAP, 0);
-    let t = (this.s.clock.now * REAL) % all;
+    let t = (((this.s.clock.now * REAL + this.drift) % all) + all) % all;
     for (const k of tracks) { if (t < k.secs + GAP) return { track: k, at: Math.min(t, k.secs) }; t -= k.secs + GAP; }
     return { track: tracks[0]!, at: 0 };
   }
@@ -55,7 +55,13 @@ export class Music extends Service {
   toggle(id: string = this.saved.station): void { if (this.saved.on && id === this.saved.station) this.stop(); else this.play(id); }
   next(by: 1 | -1 = 1): void { const i = STATIONS.indexOf(this.station); this.play(STATIONS[(i + by + STATIONS.length) % STATIONS.length]!.id); }
 
-  override tick(): void {
+  /** A song's as long as it is, however long a day of the game's is set to last, and whatever hour is chosen meanwhile. */
+  private drift = 0;
+  private last = NaN;
+  override tick(dt = 0): void {
+    const c = this.s.clock.now * REAL;
+    if (dt > 0 && this.last === this.last) this.drift += dt - (c - this.last);
+    if (dt > 0) this.last = c;
     const { world } = this.s;
     if (!this.saved.on) { if (this.told) { this.told = ""; world.music(null); } return; }
     const { track, at } = this.playing(), through = world.you().driving || world.aboard ? "car" as const : "hand" as const;

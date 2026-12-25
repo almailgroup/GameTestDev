@@ -66,6 +66,11 @@ describe("jobs, the camp and swaps", () => {
 });
 
 describe("music", () => {
+  it("plays each song through, however long a day is and whatever hour's chosen", async () => {
+    const h = new Live(), m = h.s.music; m.play("sea"); await h.pass(1);
+    const a = m.playing(); h.s.clock.now += 300; await h.pass(5); const b = m.playing();
+    if (a.track === b.track) expect(b.at - a.at).toBeCloseTo(5, 0); else expect(b.at).toBeLessThan(6);
+  });
   it("A plays the station last heard, and stops it; it plays on with the phone away; the volume's the phone's own", async () => {
     const h = new Live(); await h.open("music");
     await h.pad({ press: true }); expect(h.world.radio?.file).toBe(h.s.music.playing().track.file); expect(h.says(h.s.music.playing().track.title.en)).toBe(true);
