@@ -128,7 +128,7 @@ export class Input {
   /** the sticks' dead middle, 0 … 1 of their reach */
   deadZone = DEAD;
   /** a controller came or went: its name, and whether it's now connected */
-  onPad: ((name: string, connected: boolean) => void) | null = null;
+  onPad: ((name: string, connected: boolean, using: boolean) => void) | null = null;
 
   /** when Shift last went down (ms), and whether it's been tapped twice and held: sprinting */
   private lastShift = -1e9;
@@ -175,10 +175,15 @@ export class Input {
       this.touchRelease();
     });
     document.addEventListener("pointerlockchange", () => { if (document.pointerLockElement !== surface) { this.rightHeld = false; this.buttons = 0; } });
-    window.addEventListener("gamepadconnected", e => this.onPad?.(padName(e.gamepad.id), true));
+    window.addEventListener("gamepadconnected", e => {
+      // (one the browser has no layout for: its buttons would come out in any order)
+      this.known = e.gamepad.mapping === "standard" || e.gamepad.mapping === "xr-standard";
+      this.onPad?.(padName(e.gamepad.id), true, false);
+    });
     window.addEventListener("gamepaddisconnected", e => {
+      const using = e.gamepad.index === this.padIndex && this.device === "controller";
       if (e.gamepad.index === this.padIndex) { this.padIndex = -1; this.held = []; this.was = []; this.device = "keyboard"; }
-      this.onPad?.(padName(e.gamepad.id), false);
+      this.onPad?.(padName(e.gamepad.id), false, using);
     });
 
     surface.addEventListener("pointerdown", e => {
@@ -362,13 +367,28 @@ export class Input {
   /** a key held down now (KeyboardEvent.code) */
   keyHeld(code: string): boolean { return this.keys.has(code); }
 
+  /** the controller that came last has buttons the browser knows the places of */
+  known = true;
+
+  /** a panel over the game that's got these buttons to itself: they're nobody else's while it has */
+  private kept: readonly PadButton[] = [];
+  /** Keep these buttons (none: give them back; one still held then is nobody's till it's let go). */
+  keep(buttons: readonly PadButton[]): void {
+    if (this.kept.length && !buttons.length) this.spend([], []);
+    this.kept = buttons;
+  }
+  /** Was this button pressed this frame, for the panel that keeps it? */
+  keptTapped(b: PadButton): boolean { const i = PAD[b]; return this.kept.includes(b) && (this.held[i] ?? 0) > 0.5 && (this.was[i] ?? 0) <= 0.5; }
+
   padHeld(b: PadButton): boolean {
     const i = PAD[b];
+    if (this.kept.includes(b)) return false;
     return (this.held[i] ?? 0) > (i === PAD.LT || i === PAD.RT ? TRIGGER : 0.5);
   }
 
   /** Was this controller button pressed this frame? */
   padTapped(b: PadButton): boolean {
+    if (this.kept.includes(b)) return false;
     const i = PAD[b], t = i === PAD.LT || i === PAD.RT ? TRIGGER : 0.5;
     return (this.held[i] ?? 0) > t && (this.was[i] ?? 0) <= t;
   }

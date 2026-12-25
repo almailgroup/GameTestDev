@@ -159,7 +159,7 @@ export const CAST: readonly Member[] = [
   {
     id: "receptionist", name: "Rana", trade: "a receptionist", group: "arab", sex: "female", years: 26, dress: "blouse", is: "lively", place: "offices",
     at: [at(BOURSA, 7.5, 16, 160)], about: "Knows who is in, who is out and who is pretending to be out.",
-    height: 163, face: { noseUp: 0.8, mouthWide: 0.7, cheeks: 0.4, smile: 0.5 }, skin: [0.22, 0.2], eyes: "green", hair: "hair_wave", hairColour: "#56402c",
+    height: 163, face: { noseUp: 0.8, mouthWide: 0.7, cheeks: 0.4, smile: 0.5 }, skin: [0.22, 0.2], eyes: "green", hair: "hair_wave", hairColour: "#6b4a30",
     way: "top #f0eee8/#8a5a50:print ; low #3b3e44 ; shoe #4a2f1c", wears: ["shoulderbag"], madeUp: true,
   },
   {
@@ -195,7 +195,7 @@ export const CAST: readonly Member[] = [
   {
     id: "tourist", name: "Emma", trade: "a visitor", group: "western", sex: "female", years: 27, dress: "teeJeansF", is: "lively", place: "corniche",
     at: [at(TOWERS, 9, 12), at(MUBARAKIYA, 17, 20, 150)], about: "A map folded the wrong way, sunburnt already, delighted by everything.",
-    height: 169, build: { thin: 0.2 }, face: { noseUp: 0.9, lips: -0.4, long: 0.4, mouthWide: 0.4 }, skin: [0.1, -0.4], eyes: "blue", hair: "hair_pony", hairColour: "#66573f",
+    height: 169, build: { thin: 0.2 }, face: { noseUp: 0.9, lips: -0.4, long: 0.4, mouthWide: 0.4 }, skin: [0.1, -0.4], eyes: "blue", hair: "hair_pony", hairColour: "#ae8c58",
     way: "top #e9e7e1 ; low #5c7599 ; shoe #e6e6e4/#d5d2ca", wears: ["backpack"], glasses: "shades",
   },
   // ---- Salmiya, Hawalli, Jabriya
@@ -250,7 +250,7 @@ export const CAST: readonly Member[] = [
   {
     id: "jogger", name: "Tom", trade: "a teacher out for a run", group: "western", sex: "male", years: 29, dress: "sport", is: "lively", place: "corniche",
     at: [at(SCIENTIFIC, 5, 7.5), at(SCIENTIFIC, 17, 19.5)], about: "Red in the face by the second kilometre, waves at every other runner.",
-    height: 184, build: { thin: 0.3, muscle: 0.4 }, face: { long: 0.8, noseUp: 0.6, ears: 0.7 }, skin: [0.1, -0.5], eyes: "blue", beard: "stubble", hair: "hair_fringe", hairColour: "#4a3428",
+    height: 184, build: { thin: 0.3, muscle: 0.4 }, face: { long: 0.8, noseUp: 0.6, ears: 0.7 }, skin: [0.1, -0.5], eyes: "blue", beard: "stubble", hair: "hair_fringe", hairColour: "#8e4a28",
     way: "top #1f5fa0 ; low #1d1f24 ; shoe #e6e6e4/#1f5fa0", glasses: "none",
   },
   {
@@ -440,7 +440,7 @@ export const CAST: readonly Member[] = [
   {
     id: "school-teacher-w", name: "Sarah", trade: "a teacher at the English school", group: "western", sex: "female", years: 35, dress: "dress", is: "hurried", place: "homes",
     at: [at(SALWA, 6.5, 15)], about: "A tote bag of exercise books, a lanyard of keys, and always running for the bell.",
-    height: 170, build: { thin: 0.2 }, face: { long: 0.8, noseUp: 0.6, lips: -0.5, chin: 0.4 }, skin: [0.1, -0.6], eyes: "grey", hair: "hair_bob", hairColour: "#4e4030",
+    height: 170, build: { thin: 0.2 }, face: { long: 0.8, noseUp: 0.6, lips: -0.5, chin: 0.4 }, skin: [0.1, -0.6], eyes: "grey", hair: "hair_bob", hairColour: "#86653d",
     way: "top #2f5a60 ; shoe #2a1b12 flats_f", wears: ["lanyard"], glasses: "glasses",
   },
   {
@@ -489,7 +489,7 @@ export const CAST: readonly Member[] = [
   {
     id: "oil-engineer", name: "James", trade: "a drilling engineer", group: "western", sex: "male", years: 48, dress: "hiVis", is: "steady", place: "works",
     at: [at(AHMADI, 5.5, 16)], about: "Twenty years in the oilfields of four countries; drinks his tea the local way now.",
-    height: 182, build: { heavy: 0.4, belly: 0.4, frame: 0.5 }, face: { nose: 0.7, jaw: 0.7, squint: 0.6 }, skin: [0.14, -0.5], eyes: "blue", beard: "trimmed", hairColour: "#4e4030", grey: 0.5,
+    height: 182, build: { heavy: 0.4, belly: 0.4, frame: 0.5 }, face: { nose: 0.7, jaw: 0.7, squint: 0.6 }, skin: [0.14, -0.5], eyes: "blue", beard: "trimmed", hairColour: "#86653d", grey: 0.5,
     way: "top #5c6166 ; low #6f6250 chinos_m ; over #ff6a1a/#d9dcde ; head #f0f0ee ; shoe #2a1b12", not: ["cap_m"], wears: ["hardhat_m"], glasses: "shades",
   },
   {

@@ -510,6 +510,7 @@ const EXTRAS: readonly (readonly [string, (o: Sort) => number])[] = [
 const HELD = /^(misbaha)_/, HUNG = /^(backpack|crossbag|shoulderbag)_/, STRAPPED = /^(backpack|crossbag|lanyard|toolbelt|shoulderbag)_/;
 const SEXED = new Set(["watch", "ring", "lanyard", "backpack", "crossbag"]);
 const ALSO: Record<string, string> = { misbaha: "misbaha_m", handbag: "shoulderbag_f", handbag_f: "shoulderbag_f", shoulderbag: "shoulderbag_f", toolbelt: "toolbelt_m", pen: "pen_m" };
+const EARS = WAYS.indexOf("ears");
 /** sleeves whose cuffs come down over a watch */
 const CUFFED = /^(shirt_m$|suit_m|coverall_m|sweater_m|blouse_f|tunic_f|dress_f)/;
 /** what can have a bag fitted over it */
@@ -692,7 +693,8 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
     else if (HUNG.test(parts[i]!) && !sort.over) parts.splice(i, 1);
   }
   // (a pen is fitted to the dishdasha's pocket, a tool belt to a coverall; a watch isn't seen under a long cuff)
-  if (!parts.includes("dishdasha")) drop("pen_");
+  // (and under a ghutra that hangs in front, one side of it lies on the pocket: all that showed of the pen was a speck)
+  if (!parts.includes("dishdasha") || parts.includes("ghutra")) drop("pen_");
   if (!parts.includes("coverall_m")) drop("toolbelt_");
   if (sort.cuff) drop("watch_");
   // (one thing in the hand, one bag on the shoulders: the last said)
@@ -734,6 +736,8 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   const wrapped = !man && parts.includes("hijab_b");
   const madeUp = fix?.madeUp ?? (!man && x() < (years > 66 ? 0.1 : years > 60 ? 0.25 : group === "southAsian" || trade === "care" ? 0.3 : 0.55));
   const dust = d.dust ? Math.round((d.dust[0] + x() * (d.dust[1] - d.dust[0])) * 100) / 100 : 0;
+  // (cloth that hangs over the ears holds them to the head: one that stood out came through it)
+  if (parts.some(n => /^(ghutra|hijab|niqab)/.test(n))) face.ways[EARS] = Math.min(face.ways[EARS]!, fix?.face?.ears === undefined ? -0.7 : 0);
   const wear: Wear = {
     dress: name, group,
     figure: { parts: partsOf(parts), face: tile, ways: face.ways, hair: cap, beard: bd.thick, tache: bd.lip },

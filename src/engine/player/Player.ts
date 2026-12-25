@@ -12,7 +12,7 @@ import { handsOf } from "../animation/Hands";
 import { IN_HAND, phoneIn, phoneShape, phoneStuff } from "../animation/phone";
 import { tiltHips, uprightFor } from "../animation/Posture";
 import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe, type StrideWarp } from "../animation/FootIK";
-import type { CharacterAssets } from "../character/assets";
+import { forPlayer, type CharacterAssets } from "../character/assets";
 import { Character } from "../character/Character";
 import type { BodyParams } from "../character/params";
 import { personaOf, type Persona } from "../character/persona";
@@ -390,7 +390,7 @@ export class Player {
   private alpha = 1;
 
   constructor(assets: CharacterAssets, private readonly world: PhysicsWorld, params: BodyParams, start: THREE.Vector3, heading = 0) {
-    this.character = new Character(assets, params);
+    this.character = new Character(forPlayer(assets), params);
     // (dressed as a person: always close to the camera, and its bones held by the physics body)
     this.character.finest = 0;
     this.character.whenKitCame = () => this.apply(this.character.params);
