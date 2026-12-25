@@ -23,6 +23,32 @@ const points = (name: string, level = -1, k = kit): V[] => {
 const span = (v: V[], k: 0 | 1 | 2) => [Math.min(...v.map(p => p[k])), Math.max(...v.map(p => p[k]))] as const;
 /** triangles drawn at each level (a level of one triangle with no size draws nothing) */
 const triangles = (k: PeopleKit, name: string) => k.piece(name).lods.map(l => (l.length === 3 && l[0] === l[1] ? 0 : l.length / 3));
+/** A piece looked at from behind (the near level, each pixel its nearest face): the share of what is seen that is a
+ * face's unlit side, and the largest single such face's share */
+function insideSeenFromBehind(name: string, px = 240): { share: number; most: number } {
+  const p = kit.piece(name), ix = p.lods[0]!, lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+  for (let i = 0; i < p.n; i++) for (const k of [0, 1]) { lo[k] = Math.min(lo[k]!, p.pos[i * 3 + k]!); hi[k] = Math.max(hi[k]!, p.pos[i * 3 + k]!); }
+  const s = (px - 1) / Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!), depth = new Float32Array(px * px).fill(Infinity), face = new Int32Array(px * px).fill(-1);
+  const inside: boolean[] = [];
+  for (let t = 0; t < ix.length / 3; t++) {
+    const [a, b, c] = [0, 1, 2].map(k => { const i = ix[t * 3 + k]!; return [(p.pos[i * 3]! - lo[0]!) * s, (p.pos[i * 3 + 1]! - lo[1]!) * s, p.pos[i * 3 + 2]!] as const; }) as [V, V, V];
+    const d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    // (the eye looks along +z: a face wound to look that way shows its back)
+    inside.push((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0);
+    if (Math.abs(d) < 1e-9) continue;
+    for (let y = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))); y <= Math.min(px - 1, Math.ceil(Math.max(a[1], b[1], c[1]))); y++)
+      for (let x = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))); x <= Math.min(px - 1, Math.ceil(Math.max(a[0], b[0], c[0]))); x++) {
+        const u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d, v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d, w = 1 - u - v;
+        if (u < 0 || v < 0 || w < 0) continue;
+        const z = u * a[2] + v * b[2] + w * c[2];
+        if (z < depth[y * px + x]!) { depth[y * px + x] = z; face[y * px + x] = t; }
+      }
+  }
+  const by = new Map<number, number>();
+  let all = 0, bad = 0;
+  for (const t of face) if (t >= 0) { all++; if (inside[t]) { bad++; by.set(t, (by.get(t) ?? 0) + 1); } }
+  return { share: bad / all, most: Math.max(0, ...by.values()) / all };
+}
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
 const FRAMES = (s: string) => ["glasses", "glasses2", "glasses3", "glasses4", "glasses5", "shades", "shades2", "shades3"].map(n => (/\d$/.test(n) ? `${n.slice(0, -1)}_${s}${n.slice(-1)}` : `${n}_${s}`));
 const DRAPES = ["ghutra", "ghutra_back", "ghutra_over", "ghutra_peak"];
@@ -63,6 +89,10 @@ describe("the ghutra and the agal", () => {
       const behind = v.map((_, i) => i).filter(i => v[i]![2] < -0.07 && v[i]![1] < 1.5 && Math.abs(v[i]![0]) > 0.08);
       expect(behind.length, n).toBeGreaterThan(100);
       expect(mean(behind.map(i => p.nrm[i * 4 + 2]!)), `${n} faces back`).toBeLessThan(-35);
+      // (and seen from behind hardly any of it shows its unlit side: one face left that way is a dark wedge on the shoulder blade)
+      const seen = insideSeenFromBehind(n);
+      expect(seen.share, `${n}: share showing its inside`).toBeLessThan(0.02);
+      expect(seen.most, `${n}: the largest face showing its inside`).toBeLessThan(0.0018);
       expect(mean(behind.map(i => p.shade![i * 4]!)), `${n} is lit`).toBeGreaterThan(0.9 * mean(v.map((_, i) => p.shade![i * 4]!)));
     }
     // across: one side has its end high on the chest and shoulder (above the breast), the other hangs down the front

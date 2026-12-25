@@ -311,8 +311,10 @@ def oval(p, faces, up=(-0.005, 0, 0.005), lean=(0.0, 0.0)):
     return a, np.fft.irfft(c, 56)
 
 
-def turned_over(x, faces, st, ends):
-    """which points show their other side: those of an end thrown back where it looks in at the wearer"""
+def turned_over(x, faces, st, ends, solid=()):
+    """which points show their other side: those of an end thrown back where it looks in at the wearer.
+    solid: what it's worn on (trees): where one side of the cloth has plainly more open air than the other, that
+    settles it (an end rounding the shoulder looks neither in nor out)"""
     if "back" not in ends:
         return np.zeros(len(x), bool)
     q = np.array([(list(f) + [f[-1]])[:4] for f in faces])
@@ -333,6 +335,17 @@ def turned_over(x, faces, st, ends):
     mine = np.zeros(len(x), bool)
     for d, way in zip((1, -1), ends):
         mine |= (way == "back") & (s * d > 0.16)
+    if solid and mine.any():
+        vn = np.zeros(x.shape)
+        for k in range(4):
+            np.add.at(vn, q[:, k], n)
+        vn /= np.maximum(1e-12, np.linalg.norm(vn, axis=1, keepdims=True))
+        ids = np.flatnonzero(mine)
+        trees = [parts.tree(x, faces), *solid]
+        air = np.zeros(len(x))
+        air[ids] = parts.occlusion(x[ids], vn[ids], trees, rays=16, reach=0.30) - parts.occlusion(x[ids], -vn[ids], trees, rays=16, reach=0.30)
+        air = cloth.smooth(air, cloth.neighbours(len(x), faces), 10, 0.5)
+        looks = np.where(np.abs(air) > 0.12, air, looks)
     return (looks < -0.05) & mine
 
 
@@ -427,7 +440,7 @@ def ghutra(w, name="ghutra"):
     P = parts.Part(name, "m", rest, faces, [uv[q] for q in faces], W, parts.HEAD, name, pose=x)
     # An end that's thrown back shows its other side: there the light is reckoned on that side (here for its picture,
     # and at the end its faces are turned to look that way: other_side)
-    turned = turned_over(x, faces, st, how["ends"])[P.src]
+    turned = turned_over(x, faces, st, how["ends"], [parts.tree(body, [q for q in fig.faces if max(q) < 13380]), parts.tree(lies, robe.tris)])[P.src]
     shade = P.shade
     PICTURE = how["size"]
     fine = shade(P.tris)
