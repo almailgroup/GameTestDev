@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import { rng } from "../../engine/character/params";
-import { personUnlike, womenShare, type Place, type Where } from "../../engine/character/people/look";
+import { personUnlike, womenShare, type Place, type Where, runs } from "../../engine/character/people/look";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
 import { FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
 import { StandPose } from "../../engine/animation/StandPose";
@@ -604,7 +604,9 @@ export class Crowd {
       const walker = this.walkerFor(c, s, pr);
       c.whenKitCame = () => { this.late.add(c); };
       const { kind, elder } = walker.persona;
-      if (kind === "jogger" || elder) c.apply(personUnlike(s, { ...this.whereAt?.(spot.x, spot.y), sex: c.params.sex, elder, jogging: kind === "jogger" }, near));
+      // (a runner is dressed to run; and nobody's older or younger than their legs: the old walk slowly)
+      if (kind === "jogger" || elder !== (c.params.years ?? 30) >= 58) c.apply(personUnlike(s, { ...this.whereAt?.(spot.x, spot.y), sex: c.params.sex, elder, jogging: kind === "jogger" }, near));
+      this.asTheyAre(walker);
       c.root.rotation.set(0, walker.heading, 0);
       c.play(walker.walk, 0, this.paceOf(walker, walker.walk));
       // start each at a different point of their walk
@@ -873,7 +875,16 @@ export class Crowd {
     const near = this.people.filter(o => o !== w && !o.away && Math.hypot(o.c.root.position.x - x, o.c.root.position.z - z) < 14).map(o => o.c.params);
     const n = personUnlike((this.fresh = Math.imul(this.fresh + 0x2f6e2b1, 0x5bd1e995) >>> 0), { ...at, place: as ?? at.place, sex: p.sex, elder: w.persona.elder, jogging: !as && w.persona.kind === "jogger" }, near);
     w.c.apply(n);
+    this.asTheyAre(w);
     this.refit(w);
+  }
+
+  /** One of the people with names walks as their own years have them, whoever's legs they were given, and runs only if they're out for a run. */
+  private asTheyAre(w: Walker): void {
+    const p = w.c.params, elder = (p.years ?? 30) >= 58, who = w.persona, kind = who.kind === "jogger" && !runs(p) ? "stroller" : who.kind;
+    if (!p.look.wear?.cast || (elder === who.elder && kind === who.kind)) return;
+    const [a, b] = SPEED[kind], t = ((w.seed >>> 7) % 100) / 100;
+    w.persona = { ...who, kind, elder, speed: elder ? 0.9 + t * 0.17 : a + t * (b - a) };
   }
 
   /** How many of those about at a place would be women, 0 … 1 (null: nobody's said what the place is). */

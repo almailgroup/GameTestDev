@@ -481,35 +481,39 @@ const LENS_TINTS = ["#1a1b1e", "#3a2a1e", "#27332a", "#2a3038", "#4a4a52"] as co
 const LEATHERS = ["#15120f", "#2a1b12", "#4a2f1c", "#6b4a2e", "#5b1f24", "#1c2438", "#c9bda6", "#8a6a4a"] as const;
 const METALS: readonly SlotPaint[] = [{ colour: "#b8bcc2", rough: 0.3, metal: 1 }, { colour: "#c9a24a", rough: 0.3, metal: 1 }, { colour: "#2a2b2e", rough: 0.45, metal: 0.6 }, { colour: "#c88a6a", rough: 0.3, metal: 1 }];
 
-interface Sort { sex: Sex; group: Group; years: number; dress: DressName; d: Dress; day: boolean; place: Place; over: boolean }
+interface Sort { sex: Sex; group: Group; years: number; dress: DressName; d: Dress; day: boolean; place: Place; over: boolean; cuff: boolean; robed: boolean }
 /**
  * What people have on them besides their clothes (tools/people/carry.py): each a piece, and how many of whom
  * have it. They're asked for whether or not the kit has them yet (partsOf leaves out what it hasn't).
  */
 const EXTRAS: readonly (readonly [string, (o: Sort) => number])[] = [
-  ["watch", o => (o.sex === "female" ? (o.d.trade === "care" ? 0.15 : 0.3) : o.d.trade === "labour" ? 0.12 : o.group === "gulf" || o.d.trade === "office" ? 0.55 : 0.38)],
+  // (a watch shows at the wrist below a dishdasha's, a kameez's or an abaya's cuff and on bare arms; a shirt's, a jacket's or a sweater's cuff comes down over it)
+  ["watch", o => (o.cuff ? 0 : o.sex === "female" ? (o.d.trade === "care" ? 0.15 : 0.3) : o.d.trade === "labour" ? 0.12 : o.group === "gulf" || o.d.trade === "office" ? 0.55 : 0.38)],
   ["ring", o => (o.years > 26 ? 0.24 : 0.06)],
-  ["pen", o => (o.sex !== "male" ? 0 : /^dishdasha/.test(o.dress) ? 0.3 : o.d.trade === "office" ? 0.15 : 0)],
-  // (in the right hand, one thing at a time: his beads, her bag, a phone)
+  // (in the breast pocket of a dishdasha: the kit's pen is fitted there and nowhere else)
+  ["pen", o => (o.sex === "male" && /^dishdasha/.test(o.dress) ? 0.3 : 0)],
+  // (nothing is held in a hand but his beads, wound round it: a phone or a bag in a hand is the animation's to give)
   ["misbaha", o => (o.sex === "male" && (o.group === "gulf" || o.group === "arab") && o.years > 32 ? (o.years > 58 ? 0.3 : o.years > 40 ? 0.14 : 0.05) * (o.place === "mosque" || o.place === "souq" ? 1.6 : 1) : 0)],
-  ["handbag", o => (o.sex !== "female" || o.d.trade === "sport" || o.d.trade === "care" ? 0 : o.years > 24 ? 0.36 : 0.2)],
-  ["phone", o => (o.d.trade === "sport" ? 0.25 : o.d.trade === "labour" ? 0.06 : o.years < 35 ? 0.16 : 0.08)],
+  // (her bag hangs on her shoulder: one is fitted over a blouse, a tunic or a T-shirt, the other over an abaya)
+  ["shoulderbag", o => (o.sex !== "female" || !(o.over || o.robed) || o.d.trade === "sport" || o.d.trade === "care" ? 0 : o.years > 24 ? 0.36 : 0.2)],
   ["lanyard", o => (o.d.trade === "office" ? 0.3 : 0)],
   // (fitted over a shirt, a tunic or a sweater only: never on a robe, a suit or a kameez)
   ["backpack", o => (!o.over ? 0 : o.dress === "rider" ? 0.5 : o.years < 27 && o.d.trade !== "sport" ? 0.16 : 0.03)],
   ["crossbag", o => (!o.over || o.d.trade === "sport" || o.d.trade === "labour" ? 0 : o.sex === "female" ? 0.18 : 0.07)],
-  ["toolbelt", o => (o.dress === "coverall" || o.dress === "hiVis" ? 0.3 : 0)],
+  // (round a coverall; a hi-vis vest hangs over a belt and hides it)
+  ["toolbelt", o => (o.dress === "coverall" ? 0.3 : 0)],
   ["shades_up", o => (o.day && o.d.hair === "shown" && o.years < 45 ? 0.05 : 0)],
 ];
 /** what's held in the right hand, and what hangs on the shoulders; the pieces that come as a man's and a woman's; other names they've gone by */
-const HELD = /^(misbaha|handbag|phone)_/, HUNG = /^(backpack|crossbag)_/, STRAPPED = /^(backpack|crossbag|lanyard|toolbelt|handbag)_/;
-const SEXED = new Set(["watch", "ring", "phone", "lanyard", "backpack", "crossbag"]);
-const ALSO: Record<string, string> = { misbaha: "misbaha_m", handbag: "handbag_f", shoulderbag_f: "handbag_f", toolbelt: "toolbelt_m" };
+const HELD = /^(misbaha)_/, HUNG = /^(backpack|crossbag|shoulderbag)_/, STRAPPED = /^(backpack|crossbag|lanyard|toolbelt|shoulderbag)_/;
+const SEXED = new Set(["watch", "ring", "lanyard", "backpack", "crossbag"]);
+const ALSO: Record<string, string> = { misbaha: "misbaha_m", handbag: "shoulderbag_f", handbag_f: "shoulderbag_f", shoulderbag: "shoulderbag_f", toolbelt: "toolbelt_m", pen: "pen_m" };
+/** sleeves whose cuffs come down over a watch */
+const CUFFED = /^(shirt_m$|suit_m|coverall_m|sweater_m|blouse_f|tunic_f|dress_f)/;
 /** what can have a bag fitted over it */
 const UNDER_BAG = /^(tshirt_[mf]|polo_m|shirt_m|sweater_m|tunic_f|blouse_f)/, NOT_UNDER_BAG = /^(abaya|saree|dupatta|kameez|suit|vest|dishdasha|coverall)/;
 /** a string of prayer beads: amber, black, olive wood, turquoise, ivory, dark red */
 const BEADS = ["#b0661c", "#17130f", "#5a4326", "#2f8f8a", "#d8cdb4", "#6e1c1c"] as const;
-const SNUG = /^(tshirt_[mf]|polo_m|sweater_m)/;
 /** a lanyard's ribbon */
 const RIBBONS = ["#1c2438", "#8a1c22", "#1f4a36", "#15120f", "#2a4a7a"] as const;
 
@@ -563,7 +567,7 @@ export interface Fixed {
   /** cm */
   height?: number;
   build?: Partial<Pick<Build, "heavy" | "thin" | "belly" | "frame" | "muscle" | "aged">>;
-  /** the features their face is known by, by name (face.ts WAYS), -1.4 … 1.4 */
+  /** the features their face is known by, by name (face.ts WAYS), -1 … 1 (held to what a face can be: face.ts `settled`) */
   face?: Partial<Face>;
   /** which photographed skin */
   tile?: number;
@@ -614,7 +618,7 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   const face = faceFor(sub(seed, 0x2545f4), { kin: group, sex, years, heavy: clamp(body.heavy + 0.5 * body.belly), thin: body.thin, who, glare: where.hour === undefined ? 0.5 : day && place !== "mall" ? 0.85 : 0.1, plain: !!fix?.face });
   if (fix?.face) {
     for (const [w, v] of Object.entries(fix.face) as [Way, number][]) face.ways[WAYS.indexOf(w)] = v;
-    settled(face.ways);
+    settled(face.ways, sex);
     face.known = featuresOf(fix.face);
   }
   // which photographed skin: young, middle-aged, old, and a second young one (men's fourth and women's third are East Asian faces)
@@ -668,7 +672,7 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
     cutOf("tshirt_m", "tshirt_m_fit", years < 38 && body.weight < 0.25 ? (body.muscle > 0.45 ? 0.6 : 0.3) : 0.05);
   }
   // ---- glasses, and what's carried
-  const x = sub(seed, 0x45d9f3), sort: Sort = { sex, group, years, dress: name, d, day, place, over: parts.some(n => UNDER_BAG.test(n)) && !parts.some(n => NOT_UNDER_BAG.test(n)) };
+  const x = sub(seed, 0x45d9f3), sort: Sort = { sex, group, years, dress: name, d, day, place, over: parts.some(n => UNDER_BAG.test(n)) && !parts.some(n => NOT_UNDER_BAG.test(n)), cuff: parts.some(n => CUFFED.test(n)), robed: parts.some(n => /^abaya/.test(n.split("|")[0]!)) };
   const sexed = (n: string) => ALSO[n] ?? (SEXED.has(n) ? `${n}_${man ? "m" : "f"}` : n);
   let frame: SlotPaint | null = null, lens: string | null = null;
   const sees = x() < (years > 45 ? 0.3 : trade === "office" ? 0.18 : 0.11), sun = x() < (where.hour === undefined ? 0.11 : place === "mall" ? 0.04 : 0.15);
@@ -680,15 +684,19 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   for (const [piece, share] of EXTRAS) if (x() < share(sort) && (!fix || piece === "watch" || piece === "ring")) parts.push(sexed(piece));
   for (const n of fix?.not ?? []) drop(n);
   if (fix?.wears) parts.push(...fix.wears.map(sexed));
-  if (!sort.over) for (let i = parts.length - 1; i >= 0; i--) if (HUNG.test(parts[i]!)) parts.splice(i, 1);
-  // (a backpack's two straps lie flat on a T-shirt, a polo or a sweater; a loose shirt or blouse comes through them)
-  if (!parts.some(n => SNUG.test(n))) for (let i = parts.length - 1; i >= 0; i--) if (/^backpack_/.test(parts[i]!)) parts.splice(i, 1);
+  // (a bag over an abaya is the one fitted to it; over anything else that takes a bag, the other; over nothing else at all)
+  for (let i = parts.length - 1; i >= 0; i--) {
+    if (/^shoulderbag_/.test(parts[i]!) && (sort.robed || sort.over)) parts[i] = sort.robed ? "shoulderbag_f2" : "shoulderbag_f";
+    else if (HUNG.test(parts[i]!) && !sort.over) parts.splice(i, 1);
+  }
+  // (a pen is fitted to the dishdasha's pocket, a tool belt to a coverall; a watch isn't seen under a long cuff)
+  if (!parts.includes("dishdasha")) drop("pen_");
+  if (!parts.includes("coverall_m")) drop("toolbelt_");
+  if (sort.cuff) drop("watch_");
   // (one thing in the hand, one bag on the shoulders: the last said)
   for (const one of [HELD, HUNG]) { let seen = false; for (let i = parts.length - 1; i >= 0; i--) if (one.test(parts[i]!)) { if (seen) parts.splice(i, 1); seen = true; } }
-  // (a bag in her hand: none on her shoulder as well; a strap across the chest: no ribbon under it)
-  const without = (some: RegExp, then: RegExp) => { if (parts.some(n => some.test(n))) for (let i = parts.length - 1; i >= 0; i--) if (then.test(parts[i]!)) parts.splice(i, 1); };
-  without(/^handbag_/, HUNG);
-  without(/^crossbag_/, /^lanyard_/);
+  // (a strap across the chest: no ribbon under it)
+  if (parts.some(n => /^crossbag_/.test(n))) drop("lanyard_");
   // ---- colours
   const slots: Paint["slots"] = {};
   for (const [slot, s] of Object.entries(way.slots) as [Slot, { colour: string; second?: string; pattern?: string }][]) {
@@ -717,20 +725,23 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   const slotted = "carry" in SLOT, trimmed = slotted ? /^lanyard_/ : STRAPPED;
   const strapped = parts.some(n => trimmed.test(n) && kitKnows(n.split("?")[0]!)), leather = pickOf(x, LEATHERS), ribbon = pickOf(x, RIBBONS), beads = pickOf(x, BEADS);
   if (strapped && slots.trim) for (let i = parts.length - 1; i >= 0; i--) { if (trimmed.test(parts[i]!)) parts.splice(i, 1); }
-  else if (strapped) slots.trim = { colour: parts.some(n => /^(backpack|crossbag|toolbelt|handbag)_/.test(n)) ? leather : ribbon, rough: 0.6 };
+  else if (strapped) slots.trim = { colour: parts.some(n => /^(backpack|crossbag|toolbelt|shoulderbag)_/.test(n)) ? leather : ribbon, rough: 0.6 };
   if ("lens" in SLOT && lens) slots.lens = { colour: lens, rough: 0.04 };
   if (slotted) slots.carry = parts.some(n => n.startsWith("misbaha")) ? { colour: beads, rough: 0.35 } : { colour: leather, rough: 0.55 };
   if ("detail" in SLOT) slots.detail = { ...metal };
-  const madeUp = fix?.madeUp ?? (!man && x() < (years > 60 ? 0.25 : group === "southAsian" || trade === "care" ? 0.3 : 0.55));
+  const wrapped = !man && parts.includes("hijab_b");
+  const madeUp = fix?.madeUp ?? (!man && x() < (years > 66 ? 0.1 : years > 60 ? 0.25 : group === "southAsian" || trade === "care" ? 0.3 : 0.55));
   const dust = d.dust ? Math.round((d.dust[0] + x() * (d.dust[1] - d.dust[0])) * 100) / 100 : 0;
   const wear: Wear = {
     dress: name, group,
     figure: { parts: partsOf(parts), face: tile, ways: face.ways, hair: cap, beard: bd.thick, tache: bd.lip },
     paint: {
-      slots, hair: tone.hair, brows: Math.round((man ? 0.72 + x() * 0.28 : 0.6 + x() * 0.3) * 100) / 100, otherBrows: x() < 0.4, scalp, beard: man ? bd.beard : 0, tache: man ? bd.tache : 0,
-      // (under a hijab, a band the colour of it)
-      ...(d.hair === "covered" && !man && slots.head ? { scalpColour: slots.head.colour } : {}),
-      ...(madeUp && !man ? { lips: pickOf(x, ["#8a2f35", "#a8484a", "#7a2a3a", "#b0605a", "#9a4a52"]), lipsBy: Math.round((0.5 + x() * 0.3) * 100) / 100 } : { lips: tone.lips, lipsBy: Math.round((0.25 + x() * 0.2) * 100) / 100 }),
+      // (an old woman's brows have thinned)
+      slots, hair: tone.hair, brows: Math.round((man ? 0.72 + x() * 0.28 : (0.6 + x() * 0.3) * (1 - 0.4 * clamp((years - 55) / 15))) * 100) / 100, otherBrows: x() < 0.4, scalp: wrapped ? 0 : scalp, beard: man ? bd.beard : 0, tache: man ? bd.tache : 0,
+      // (under a hijab laid over an underscarf, a band the colour of it; the wrapped one lies on the skin and leaves her
+      // temples bare: no hair is painted there, or it shows inside the scarf's opening as shards of its colour)
+      ...(d.hair === "covered" && !man && slots.head && !wrapped ? { scalpColour: slots.head.colour } : {}),
+      ...(madeUp && !man ? { lips: pickOf(x, ["#8a2f35", "#a8484a", "#7a2a3a", "#b0605a", "#9a4a52"]), lipsBy: Math.round((0.5 + x() * 0.3) * 100) / 100 } : { lips: tone.lips, lipsBy: Math.round((0.25 + x() * 0.2) * (man ? 1 : 1 - 0.6 * clamp((years - 55) / 15)) * 100) / 100 }),
       melanin: tone.melanin, undertone: tone.undertone, blood: tone.blood, flush: tone.flush, palm: tone.palm,
       iris: tone.iris, iris2: tone.iris2, limbal: tone.limbal, sclera: tone.sclera,
       brow: tone.brow, beardHair: tone.beardHair, greyHair: tone.greyHair, grey: tone.grey, beardGrey: tone.beardGrey,
@@ -772,12 +783,16 @@ export function wearFor(seed: number, where: Where = {}): Wear & { sex: Sex; ski
 /** Someone out at a place in Kuwait, from a seed: their body, face and clothes. */
 export function personFor(seed: number, where: Where = {}): BodyParams {
   if (where.cast) {
-    // (one of the people with names: themselves, unless a woman's wanted and he's a man)
+    // (one of the people with names: themselves, unless a woman's wanted and he's a man, or a runner's wanted
+    // and they aren't out for a run: nobody of sixty in a dishdasha is sent jogging)
     const one = castPerson(where.cast, where);
-    if (one && (!where.sex || one.sex === where.sex)) return one;
+    if (one && (!where.sex || one.sex === where.sex) && (!where.jogging || runs(one))) return one;
   }
   return personWith(seed, where);
 }
+
+/** Is somebody dressed to run, and young enough to (a runner's legs suit them)? */
+export const runs = (p: BodyParams): boolean => !!p.look.wear && (DRESSES[p.look.wear.dress] as Dress).trade === "sport" && (p.years ?? 30) < 58;
 
 /** Somebody from a seed with what's said of them by hand put in (`fix`). */
 export function personWith(seed: number, where: Where = {}, fix?: Fixed): BodyParams {
@@ -803,8 +818,20 @@ export const dressedAs = (w: Wear): string => `${w.dress} ${w.about?.way ?? ""} 
 /** and their face: where they're from, what it's known by, how dark their skin (in fifths), their beard, which skin, glasses */
 export const facedAs = (w: Wear): string => `${w.group} ${w.about?.known ?? ""} ${Math.floor((w.paint.melanin ?? 0) * 5)} ${w.about?.beard ?? ""} ${w.figure.face} ${spectacled(w) ? "g" : ""}`;
 const spectacled = (w: Wear) => w.figure.parts.some(n => /^(glasses|shades|aviator)/.test(n));
+/** two colours a glance doesn't tell apart (within `by` of 255 in red, green and blue) */
+const close = (a: string | undefined, b: string | undefined, by = 14): boolean => {
+  if (!a || !b) return a === b;
+  const m = parseInt(a.slice(1), 16), n = parseInt(b.slice(1), 16);
+  return Math.abs((m >> 16) - (n >> 16)) <= by && Math.abs(((m >> 8) & 255) - ((n >> 8) & 255)) <= by && Math.abs((m & 255) - (n & 255)) <= by;
+};
+/** Are two people in the same colours: what's outermost, the top, the bottoms and what's on the head, pattern and all? */
+export function sameColours(x: Wear, y: Wear): boolean {
+  const a = x.paint.slots, b = y.paint.slots;
+  return close((a.over ?? a.top)?.colour, (b.over ?? b.top)?.colour) && close(a.top?.colour, b.top?.colour) && close(a.low?.colour, b.low?.colour) && (a.top?.pattern ?? "") === (b.top?.pattern ?? "")
+    && !a.head === !b.head && close(a.head?.colour, b.head?.colour, 30) && (a.head?.pattern ?? "") === (b.head?.pattern ?? "");
+}
 /** the dresses that are the same on everybody by their nature: a uniform, a white dishdasha, a black abaya */
-const alike = (d: DressName) => { const t = (DRESSES[d] as Dress).trade; return (t !== undefined && t !== "none" && t !== "office" && t !== "sport") || /^(dishdasha|galabeya|abaya$|niqab)/.test(d); };
+export const alike = (d: DressName): boolean => { const t = (DRESSES[d] as Dress).trade; return (t !== undefined && t !== "none" && t !== "office" && t !== "sport") || /^(dishdasha|galabeya|abaya$|abayaOpen$|niqab)/.test(d); };
 
 /**
  * Do two people look alike at a glance? The same clothes in the same colours do, unless it's a uniform or
@@ -813,7 +840,10 @@ const alike = (d: DressName) => { const t = (DRESSES[d] as Dress).trade; return 
  */
 export function sameLook(a: BodyParams, b: BodyParams): boolean {
   const x = a.look.wear, y = b.look.wear;
-  if (!x?.about || !y?.about || a.sex !== b.sex || dressedAs(x) !== dressedAs(y)) return false;
+  if (!x?.about || !y?.about || a.sex !== b.sex) return false;
+  // (two different garments in the same colours, top and bottom, are the same outfit from across the street)
+  // (but two uniforms, or two of the country's robes, are told apart as below or not at all)
+  if (dressedAs(x) !== dressedAs(y)) return !(alike(x.dress) && alike(y.dress)) && sameColours(x, y);
   if (!alike(x.dress)) return true;
   return facedAs(x) === facedAs(y) || (x.about.beard === y.about.beard && x.about.build === y.about.build && spectacled(x) === spectacled(y) && Math.abs(a.height - b.height) < 4);
 }

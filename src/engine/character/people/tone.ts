@@ -76,10 +76,12 @@ export interface Folk {
 }
 
 // hair as it grows (single hairs are lighter than a head of them: these are heads)
-const BLACK = "#1f1b19", SOFT = "#29231f", DARK = "#33261d", BROWN = "#48301f", CHESTNUT = "#5d3b25", AUBURN = "#6e3a22", DARKBLOND = "#86653d", BLOND = "#ae8c58", RED = "#8e4a28";
+// (the strands' picture shows a colour nearly twice as light as it's given, so the light ones are given dark and
+// dull: a clear yellow or orange on a head is a wig's)
+const BLACK = "#1f1b19", SOFT = "#29231f", DARK = "#33261d", BROWN = "#48301f", CHESTNUT = "#4c3120", AUBURN = "#44302a", DARKBLOND = "#4e4030", BLOND = "#66573f", RED = "#4a3428";
 export const GREY = "#8c8984", WHITE = "#cfccc6";
 /** dyed: henna on a beard or a head, and the lighter browns and blonds out of a bottle */
-const HENNA = "#7a3a1c", DYED = ["#5a3a26", "#6b4a30", "#7c5a38", "#3a2a22", "#4a2f2a"] as const;
+const HENNA = "#5a2c16", DYED = ["#4a3022", "#56402c", "#5e4a34", "#3a2a22", "#44302a"] as const;
 
 const EYES = {
   dark: ["#2a1a11", "#2a1a11"], brown: ["#4a2c18", "#3d2414"], light: ["#6b4526", "#7a4c26"], amber: ["#86602c", "#93622a"],
@@ -114,7 +116,7 @@ export const FOLK: Record<Kin, Folk> = {
     beards: { trimmed: 0.2, full: 0.05, tache: 0.08, goatee: 0.1, stubble: 0.2 },
   },
   western: {
-    skin: [0.02, 0.34, 0.35], under: [-1, 0.5], hair: [[1, SOFT], [2, DARK], [3, BROWN], [2, CHESTNUT], [2, DARKBLOND], [1.4, BLOND], [0.5, AUBURN], [0.35, RED]],
+    skin: [0.05, 0.34, 0.35], under: [-0.6, 0.5], hair: [[1, SOFT], [2, DARK], [3, BROWN], [2, CHESTNUT], [2, DARKBLOND], [1.4, BLOND], [0.5, AUBURN], [0.35, RED]],
     eyes: [[4, "dark"], [22, "brown"], [9, "light"], [2, "amber"], [14, "hazel"], [11, "green"], [8, "grey"], [30, "blue"]], freckled: 0.14,
     beards: { trimmed: 0.16, full: 0.06, tache: 0.03, goatee: 0.05, stubble: 0.24 },
   },
@@ -176,6 +178,7 @@ export function toneFor(r: () => number, o: ToneOf): Tone {
   const natural = choose(r, folk.hair), tint = r() * 2 - 1;
   const onset = 30 + r() * 22, all = onset + 16 + r() * 16;
   let greyShare = clamp((o.years - onset) / (all - onset));
+  const undyed = greyShare;
   let hairNow = rgb(natural), dyed = false;
   // (some never let it show: black again for men, any brown for women whose hair is seen; henna on a few older beards and heads)
   const hides = r(), light = r();
@@ -188,7 +191,8 @@ export function toneFor(r: () => number, o: ToneOf): Tone {
   // (from a few steps off grey hairs are a lighter head: the darker the hair, the sooner it shows)
   const seen = (share: number): string => hex(mix(hairNow, greyHair, clamp(share * 1.15)));
   const beardGrey = henna ? greyShare : clamp(greyShare * 1.35 + (greyShare > 0 ? 0.08 : 0));
-  const browGrey = greyShare * 0.45;
+  // (brows grey last and nobody dyes them: on a woman who colours her hair they're where her years show)
+  const browGrey = Math.max(greyShare * 0.45, o.sex === "female" ? undyed * 0.55 : 0);
   // a beard is often a shade lighter or redder than the head
   const beardOwn = mix(hairNow, rgb(AUBURN), o.kin === "western" || o.kin === "arab" ? r() * 0.25 : r() * 0.08);
   return {

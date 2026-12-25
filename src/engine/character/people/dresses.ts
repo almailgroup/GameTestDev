@@ -45,7 +45,10 @@ export interface Dress {
 
 // ---- pieces that come in kinds ---------------------------------------------------------------------
 
-const HIJABS: Weighted<readonly string[]> = [[1, ["hijab_a", "underscarf"]], [1, ["hijab_b"]], [0.5, ["shayla|hijab_a", "underscarf"]]];
+// (the wrapped one, `hijab_b`, is dealt to few until its edge lies clean on every face: on a broad jaw or a full
+// cheek it cuts across the eye's corner in steps; the one laid over an underscarf doesn't)
+const WRAPPED = 0.2;
+const HIJABS: Weighted<readonly string[]> = [[1, ["hijab_a", "underscarf"]], [WRAPPED, ["hijab_b"]], [0.5, ["shayla|hijab_a", "underscarf"]]];
 const BUNS: Weighted<readonly string[]> = [[3, ["hair_bun"]], [2, ["hair_pony"]], [1, ["hair_braid"]]];
 const LONG: Weighted<readonly string[]> = [[2.4, ["hair_pony"]], [2, ["hair_long"]], [3, ["hair_wave"]], [1.4, ["hair_braid"]], [1.6, ["hair_bob"]], [1.2, ["hair_bun"]], [0.7, ["hair_pixie|hair_bob"]], [0.4, ["hair_cloud|hair_wave"]]];
 const PLAITS: Weighted<readonly string[]> = [[2, ["hair_pony"]], [1, ["hair_long"]], [2.4, ["hair_braid"]], [1.4, ["hair_bun"]]];
@@ -72,69 +75,68 @@ const robes = (colours: readonly string[], head: readonly string[], feet: readon
 const WHITE_GHUTRA = ["head #ebeae7", "head #e8e6e0"] as const;
 const SHEMAGH = ["head #e8e5e0/#98161e:shemagh", "head #e8e5e0/#a02026:shemagh", "head #e8e5e0/#8c141b:shemagh", "head #e8e5e0/#9a1b20:shemagh", "head #e8e5e0/#861820:shemagh", "head #e8e5e0/#24232a:shemagh"] as const;
 
-// men's everyday clothes: a top, bottoms and shoes that go
-const CASUAL_M = [
-  "top #e9e7e1 ; low #48618a jeans_m ; shoe #e6e6e4/#d5d2ca sneakers_m",
-  "top #22252b ; low #22293a jeans_m ; shoe #2a2b2e/#e6e6e4 sneakers_m",
-  "top #2e3f5c ; low #b3a283 chinos_m ; shoe #e6e6e4/#8b8f94 sneakers_m",
-  "top #5b1f24 ; low #1d1f26 jeans_m ; shoe #8b8f94/#e6e6e4 sneakers_m",
-  "top #39523e ; low #8c7a5e chinos_m ; shoe #6b4a2e/#d5d2ca shoes_m",
-  "top #7d8288 ; low #33486b jeans_m ; shoe #3b4a63/#e6e6e4 sneakers_m",
-  "top #c7bfae ; low #5d5a50 chinos_m ; shoe #e6e6e4/#d5d2ca sneakers_m",
-  "top #1f4d4a ; low #1d1f26 jeans_m ; shoe #e6e6e4/#2a2b2e sneakers_m",
-  "top #3f6480 ; low #b3a283 chinos_m ; shoe #3b4a63/#d5d2ca sneakers_m",
-  "top #a23c2e ; low #2a3a58 jeans_m ; shoe #d5d2ca/#8b8f94 sneakers_m",
-  "top #b89a62 ; low #2b3448 chinos_m ; shoe #e6e6e4/#d5d2ca sneakers_m",
-  "top #54575c ; low #5c7599 jeans_m ; shoe #2a2b2e/#2a2b2e sneakers_m",
-  "top #e9e7e1/#2e3f5c:hoops ; low #2a3a58 jeans_m ; shoe #e6e6e4/#3b4a63 sneakers_m",
-  "top #22252b/#7d8288:hoops ; low #3a3f47 chinos_m ; shoe #2a2b2e/#e6e6e4 sneakers_m",
-  "top #39523e/#e9e7e1:hoops ; low #6f6250 chinos_m ; shoe #3a2416 sandals_m",
-  "top #7d8288 ; low #23262d chinos_m ; shoe #1c1613 slides_m|sandals_m",
-  "top #2e3f5c ; low #5c7599 jeans_m ; shoe #6a4526 sandals_m",
+// ---- everyday clothes: tops, bottoms and shoes, and which go together ----------------------------------
+//
+// Nobody buys an outfit: they own some tops and fewer bottoms, and put on a pair that goes. So everyday
+// clothes are written as what's in the wardrobe (tops, bottoms, shoes), and the sets of colours are every
+// pair that goes together: bottoms are quiet (denim, khaki, grey, navy, black), a top is never the colour of
+// its bottoms, and a strong colour is worn over a quiet one.
+
+const rgbOf = (hex: string): [number, number, number] => { const n = parseInt(hex.slice(1, 7), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+/** how far apart two colours are (0 the same … 441 black and white), and how strong a colour is (0 grey … 255) */
+const apart = (a: string, b: string): number => { const x = rgbOf(a), y = rgbOf(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+const strong = (hex: string): number => { const c = rgbOf(hex); return Math.max(...c) - Math.min(...c); };
+
+/**
+ * Every set of colours a wardrobe makes: each top ("#colour", "#colour/#second:pattern") with each of the
+ * bottoms ("#colour piece") it goes with, and a pair of the shoes ("#colour[/#sole] piece") that go with those.
+ * In an order that walks through all the tops before it comes back to one, so the first few differ in everything.
+ */
+function outfits(tops: readonly string[], lows: readonly string[], shoes: readonly string[], more: (i: number, j: number, top: string) => string = () => ""): string[] {
+  const all: string[] = [];
+  tops.forEach((top, i) => lows.forEach((low, j) => {
+    const t = top.slice(0, 7), l = low.slice(0, 7);
+    // (not one colour head to foot; not two strong colours at once)
+    if (apart(t, l) < 70 || (strong(t) > 70 && strong(l) > 70 && apart(t, l) > 120)) return;
+    all.push(`top ${top} ; low ${low} ; shoe ${shoes[(i * 5 + j * 3) % shoes.length]!}${more(i, j, t)}`);
+  }));
+  // (a stride through the list that has no factor in common with its length)
+  const n = all.length, step = [97, 89, 83, 79, 73, 71, 67, 61, 59, 53].find(k => n % k !== 0 && k < n) ?? 1;
+  return all.map((_, k) => all[(k * step) % n]!);
+}
+
+const JEANS_M = ["#5c7599 jeans_m", "#48618a jeans_m", "#33486b jeans_m", "#2a3a58 jeans_m", "#22293a jeans_m", "#1d1f26 jeans_m", "#54575c jeans_m", "#8a9bb0 jeans_m"] as const;
+const CHINOS_M = ["#b3a283 chinos_m", "#c7bfae chinos_m", "#8c7a5e chinos_m", "#6f6250 chinos_m", "#5d5a50 chinos_m", "#2b3448 chinos_m", "#3a3f47 chinos_m", "#23262d chinos_m", "#7d8288 chinos_m", "#4a5236 chinos_m"] as const;
+const TRAINERS_M = ["#e6e6e4/#d5d2ca sneakers_m", "#2a2b2e/#e6e6e4 sneakers_m", "#e6e6e4/#8b8f94 sneakers_m", "#8b8f94/#e6e6e4 sneakers_m", "#3b4a63/#e6e6e4 sneakers_m", "#d5d2ca/#8b8f94 sneakers_m", "#2a2b2e/#2a2b2e sneakers_m", "#e6e6e4/#2a2b2e sneakers_m"] as const;
+const LEATHER_M = ["#6b4a2e shoes_m", "#4a2f1c shoes_m", "#2a1b12 shoes_m", "#15120f shoes_m"] as const;
+const OPEN_M = ["#3a2416 sandals_m", "#6a4526 sandals_m", "#1c1613 slides_m|sandals_m"] as const;
+// men's everyday clothes: a T-shirt, plain or hooped
+const TEES_M = [
+  "#e9e7e1", "#22252b", "#2e3f5c", "#5b1f24", "#39523e", "#7d8288", "#c7bfae", "#1f4d4a", "#3f6480", "#a23c2e", "#b89a62", "#54575c",
+  "#d9d2c2", "#8fa3b5", "#6b5a7a", "#4a5236", "#b56a3a", "#3a3d42", "#9c4a4a", "#c9b458", "#2c5a7a", "#7a8a6a", "#f0eee8", "#31343c",
+  "#e9e7e1/#2e3f5c:hoops", "#22252b/#7d8288:hoops", "#39523e/#e9e7e1:hoops", "#c7bfae/#5b1f24:hoops", "#2e3f5c/#b89a62:hoops", "#7d8288/#22252b:hoops",
 ] as const;
+const CASUAL_M = outfits(TEES_M, [...JEANS_M, ...CHINOS_M.slice(0, 7)], [...TRAINERS_M, ...TRAINERS_M.slice(0, 4), ...OPEN_M, LEATHER_M[0]]);
 // a shirt with a collar: plain, striped, checked
-const SHIRTS_M = [
-  "top #e8ebf0 ; low #2b3448 chinos_m ; shoe #2a1b12 oxford_m|shoes_m",
-  "top #cfdbe8 ; low #3a3f47 chinos_m ; shoe #15120f oxford_m|shoes_m",
-  "top #aebfd2 ; low #8c7a5e chinos_m ; shoe #4a2f1c shoes_m",
-  "top #f0eee8 ; low #33486b jeans_m ; shoe #4a2f1c shoes_m",
-  "top #5a7192 ; low #b3a283 chinos_m ; shoe #6b4a2e shoes_m",
-  "top #d9cfc0 ; low #5d5a50 chinos_m ; shoe #2a1b12 shoes_m",
-  "top #8593a3 ; low #23262d chinos_m ; shoe #15120f shoes_m",
-  "top #c9d6cc ; low #2a3a58 jeans_m ; shoe #e6e6e4/#d5d2ca sneakers_m",
-  "top #e8ebf0/#33486b:stripes ; low #2b3448 chinos_m ; shoe #2a1b12 shoes_m",
-  "top #cfdbe8/#f2f2ef:stripes ; low #3a3f47 chinos_m ; shoe #15120f shoes_m",
-  "top #f0eee8/#5b1f24:stripes ; low #22293a jeans_m ; shoe #4a2f1c shoes_m",
-  "top #5a7192/#f2f2ef:plaid ; low #1d1f26 jeans_m ; shoe #2a2b2e/#e6e6e4 sneakers_m",
-  "top #8a3a34/#22252b:plaid ; low #33486b jeans_m ; shoe #6b4a2e shoes_m",
-  "top #d9cfc0/#2f3b34:plaid ; low #5d5a50 chinos_m ; shoe #3a2416 sandals_m",
-  "top #aebfd2/#f2f2ef:check ; low #2b3448 chinos_m ; shoe #2a1b12 shoes_m",
-  "top #e8ebf0/#54575c:check ; low #6f6250 chinos_m ; shoe #4a2f1c shoes_m",
+const SHIRT_TOPS = [
+  "#e8ebf0", "#cfdbe8", "#aebfd2", "#f0eee8", "#5a7192", "#d9cfc0", "#8593a3", "#c9d6cc", "#e6d3d0", "#d8d0e0", "#2e3f5c", "#6f7f6a", "#b9a98a", "#4a4f58", "#93a8bf", "#e9dfc8",
+  "#e8ebf0/#33486b:stripes", "#cfdbe8/#f2f2ef:stripes", "#f0eee8/#5b1f24:stripes", "#d9cfc0/#6f6250:stripes", "#f0eee8/#39523e:stripes",
+  "#5a7192/#f2f2ef:plaid", "#8a3a34/#22252b:plaid", "#d9cfc0/#2f3b34:plaid", "#39523e/#c7bfae:plaid", "#2e3f5c/#a23c2e:plaid",
+  "#aebfd2/#f2f2ef:check", "#e8ebf0/#54575c:check", "#e6d3d0/#f2f2ef:check",
 ] as const;
-const POLOS = [
-  "top #2e3f5c ; low #b3a283 chinos_m ; shoe #e6e6e4/#d5d2ca sneakers_m",
-  "top #e9e7e1 ; low #2b3448 chinos_m ; shoe #3b4a63/#e6e6e4 sneakers_m",
-  "top #5b1f24 ; low #8c7a5e chinos_m ; shoe #4a2f1c shoes_m",
-  "top #39523e ; low #5d5a50 chinos_m ; shoe #6b4a2e shoes_m",
-  "top #22252b ; low #33486b jeans_m ; shoe #2a2b2e/#e6e6e4 sneakers_m",
-  "top #3f6480 ; low #23262d chinos_m ; shoe #e6e6e4/#8b8f94 sneakers_m",
-  "top #c7bfae ; low #2a3a58 jeans_m ; shoe #6b4a2e shoes_m",
-  "top #1f4d4a ; low #b3a283 chinos_m ; shoe #d5d2ca/#8b8f94 sneakers_m",
-  "top #e9e7e1/#2e3f5c:hoops ; low #2b3448 chinos_m ; shoe #e6e6e4/#3b4a63 sneakers_m",
-  "top #2e3f5c/#c7bfae:hoops ; low #6f6250 chinos_m ; shoe #3a2416 sandals_m",
-  "top #a23c2e ; low #3a3f47 chinos_m ; shoe #2a2b2e/#2a2b2e sneakers_m",
-  "top #7d8288 ; low #22293a jeans_m ; shoe #1c1613 sandals_m",
+const SHIRTS_M = outfits(SHIRT_TOPS, [...CHINOS_M, ...JEANS_M.slice(1, 6)], [...LEATHER_M, ...LEATHER_M, ...TRAINERS_M.slice(0, 3), OPEN_M[0]]);
+const POLO_TOPS = [
+  "#2e3f5c", "#e9e7e1", "#5b1f24", "#39523e", "#22252b", "#3f6480", "#c7bfae", "#1f4d4a", "#a23c2e", "#7d8288", "#b89a62", "#8fa3b5", "#4a5236", "#d9d2c2", "#6b5a7a", "#c9b458", "#3a3d42", "#b56a3a",
+  "#e9e7e1/#2e3f5c:hoops", "#2e3f5c/#c7bfae:hoops", "#5b1f24/#e9e7e1:hoops", "#7d8288/#2e3f5c:hoops",
 ] as const;
-const OFFICE_M = [
-  "top #e8ebf0 ; low #22252c ; shoe #15120f oxford_m|shoes_m",
-  "top #cfdbe8 ; low #1e2636 ; shoe #2a1b12 oxford_m|shoes_m",
-  "top #f0eee8 ; low #3b3e44 ; shoe #15120f monk_m|shoes_m",
-  "top #aebfd2 ; low #2b2e36 ; shoe #1a1a1c oxford_m|shoes_m",
-  "top #e8ebf0/#aebfd2:stripes ; low #1e2636 ; shoe #2a1b12 oxford_m|shoes_m",
-  "top #cfdbe8/#f6f6f4:stripes ; low #22252c ; shoe #15120f oxford_m|shoes_m",
-  "top #d9cfc0 ; low #4a4a4c ; shoe #4a2f1c oxford_m|shoes_m",
-  "top #c9d6cc ; low #2b2e36 ; shoe #2a1b12 monk_m|shoes_m",
-] as const;
+const POLOS = outfits(POLO_TOPS, [...CHINOS_M, ...JEANS_M.slice(1, 6)], [...TRAINERS_M, ...LEATHER_M.slice(0, 3), ...OPEN_M.slice(0, 2)]);
+// the office: a pale shirt, dark or sand trousers (they come with the dress), leather shoes
+const TROUSERS_M = ["#22252c", "#1e2636", "#3b3e44", "#2b2e36", "#4a4a4c", "#5e5a52", "#8c7f68", "#3a332e", "#6a6e74"] as const;
+const DRESS_SHOES = ["#15120f oxford_m|shoes_m", "#2a1b12 oxford_m|shoes_m", "#15120f monk_m|shoes_m", "#1a1a1c oxford_m|shoes_m", "#4a2f1c oxford_m|shoes_m", "#2a1b12 monk_m|shoes_m"] as const;
+const OFFICE_M = outfits(
+  ["#e8ebf0", "#cfdbe8", "#f0eee8", "#aebfd2", "#d9cfc0", "#c9d6cc", "#e6d3d0", "#d8d0e0", "#e9dfc8", "#93a8bf", "#b8c0c8", "#e8ebf0/#aebfd2:stripes", "#cfdbe8/#f6f6f4:stripes", "#f0eee8/#8593a3:stripes", "#e6d3d0/#f6f6f4:stripes", "#aebfd2/#f2f2ef:check"],
+  TROUSERS_M, DRESS_SHOES,
+);
 const SUITS = [
   "over #22252c ; low #22252c ; top #f0f1f3 ; trim #5b1f24 ; shoe #15120f oxford_m|shoes_m",
   "over #1e2636 ; low #1e2636 ; top #dfe6ee ; trim #6a5a2a ; shoe #4a2f1c oxford_m|shoes_m",
@@ -145,15 +147,10 @@ const SUITS = [
   "over #1f2024 ; low #1f2024 ; top #f0f1f3 ; trim #1a1a1c ; shoe #15120f oxford_m|shoes_m",
   "over #3a332e ; low #3a332e ; top #ece6d8 ; trim #4a5236 ; shoe #4a2f1c oxford_m|shoes_m",
 ] as const;
-const SWEATERS = [
-  "top #2b2f38 ; low #8c7a5e chinos_m ; shoe #4a2f1c shoes_m",
-  "top #5d5a50 ; low #33486b jeans_m ; shoe #2a2b2e/#e6e6e4 sneakers_m",
-  "top #6b2a2c ; low #23262d chinos_m ; shoe #15120f shoes_m",
-  "top #38483c ; low #b3a283 chinos_m ; shoe #6b4a2e shoes_m",
-  "top #8a8478 ; low #2a3a58 jeans_m ; shoe #e6e6e4/#d5d2ca sneakers_m",
-  "top #33486b ; low #5d5a50 chinos_m ; shoe #4a2f1c shoes_m",
-  "top #b7ad9a ; low #22293a jeans_m ; shoe #6b4a2e shoes_m",
-] as const;
+const SWEATERS = outfits(
+  ["#2b2f38", "#5d5a50", "#6b2a2c", "#38483c", "#8a8478", "#33486b", "#b7ad9a", "#4a3a30", "#7a5a3a", "#5a6a7a", "#3a3d42", "#9a8a6a", "#2e3f5c/#b7ad9a:hoops", "#8a8478/#2b2f38:hoops"],
+  [...CHINOS_M, ...JEANS_M.slice(1, 6)], [...LEATHER_M, ...TRAINERS_M.slice(0, 4)],
+);
 // out for a run: one bright thing, the rest quiet; the shoes pick the bright up
 const SPORT_M = [
   "top #1f5fa0 ; low #1d1f24 ; shoe #e6e6e4/#1f5fa0",
@@ -165,11 +162,10 @@ const SPORT_M = [
   "top #54575c ; low #1d1f24 ; shoe #d5d2ca/#d8682a",
   "top #e9e7e1/#1f5fa0:hoops ; low #2b3448 ; shoe #e6e6e4/#1f5fa0",
 ] as const;
-const KAMEEZ = [
-  "top #cfc6b4 ; low #cfc6b4 ; shoe #3a2416", "top #e4e1d8 ; low #e4e1d8 ; shoe #6a4526", "top #7f8a94 ; low #7f8a94 ; shoe #1c1613",
-  "top #5d5a50 ; low #5d5a50 ; shoe #3a2416", "top #9aa79b ; low #e4e1d8 ; shoe #6a4526", "top #3a3f47 ; low #3a3f47 ; shoe #1c1613",
-  "top #a08f78 ; low #a08f78 ; shoe #8a6238", "top #c9d2d8 ; low #e4e1d8 ; shoe #3a2416", "top #4a5a6a ; low #4a5a6a ; shoe #1c1613", "top #6a5a4a ; low #e4e1d8 ; shoe #6a4526",
-] as const;
+// a kameez and its shalwar: one cloth for both, or a white or cream shalwar under a coloured kameez
+const KAMEEZ = ["#cfc6b4", "#e4e1d8", "#7f8a94", "#5d5a50", "#9aa79b", "#3a3f47", "#a08f78", "#c9d2d8", "#4a5a6a", "#6a5a4a", "#b8b0a0", "#8a9aa8", "#5a6a5a", "#d8d0c0", "#70685c", "#2f3a4a", "#a8a090", "#8c7a6a", "#c0c8c0", "#4a4a52"]
+  .flatMap((c, i) => { const pale = i % 2 ? "#e4e1d8" : "#d8d2c2"; return apart(c, pale) > 70 ? [`top ${c} ; low ${c}`, `top ${c} ; low ${pale}`] : [`top ${c} ; low ${c}`]; })
+  .map((w, i) => `${w} ; shoe ${["#3a2416", "#6a4526", "#1c1613", "#8a6238"][i % 4]!}`);
 const COVERALLS = ["top #2b4a78 ; head #e8c22a ; shoe #15120f", "top #3a4f63 ; head #f0f0ee ; shoe #2a1b12", "top #b5562a ; head #f0f0ee ; shoe #15120f", "top #5c6166 ; head #2f62b0 ; shoe #2a1b12", "top #2f5a50 ; head #e8c22a ; shoe #15120f", "top #2b4a78 ; head #d8682a ; shoe #1a1a1c"] as const;
 const HI_VIS = [
   "top #3a4f63 ; low #6f6250 chinos_m ; over #c6e01c/#d9dcde ; head #e8c22a ; shoe #15120f", "top #5c6166 ; low #22293a jeans_m ; over #ff6a1a/#d9dcde ; head #f0f0ee ; shoe #2a1b12",
@@ -204,44 +200,51 @@ const GALABEYAS = ["#8a8478", "#6f7378", "#a89879", "#5d6a78", "#cfc6b4", "#7b6a
 // women's
 const BLACKS = ["#26262a", "#29292d", "#2c2c31", "#242426"] as const;
 const ABAYAS = BLACKS.flatMap((b, i) => [`over ${b} ; head ${BLACKS[(i + 1) % 4]!} ; shoe #141416 flats_f`, `over ${b} ; head ${b} ; shoe #2a1b16 flats_f`, `over ${b} ; head ${BLACKS[(i + 2) % 4]!} ; shoe #e6e6e4/#d5d2ca sneakers_f`]);
-const ABAYAS_COLOUR = [
-  "over #3b3638/#c9b48a ; head #54484a ; shoe #141416 flats_f", "over #5e534c/#d8d2c6 ; head #8f7d72 ; shoe #4a3a30 flats_f", "over #2c3340/#8a7f74 ; head #394a5c ; shoe #141416 flats_f",
-  "over #6f6459/#d8d2c6 ; head #c3b2a2 ; shoe #8d7b68 flats_f", "over #46403c/#c9b48a ; head #28282c ; shoe #141416 flats_f", "over #7d6a62/#d8d2c6 ; head #d8cdbf ; shoe #8d7b68 flats_f",
-  "over #8d8073/#8a7f74 ; head #c3b2a2 ; shoe #4a3a30 flats_f", "over #3d4a44/#c9b48a ; head #4b5a4c ; shoe #141416 flats_f", "over #4a3a44/#d8d2c6 ; head #6d5160 ; shoe #2a1b16 flats_f",
-  "over #2c3340/#c9b48a ; head #8a8f8e ; shoe #e6e6e4/#d5d2ca sneakers_f",
+const SCARVES = ["#28282c", "#c3b2a2", "#54484a", "#d8cdbf", "#394a5c", "#8f7d72", "#6d5160", "#8a8f8e", "#4b5a4c", "#2a2b33", "#7a4a4a", "#b8a898", "#3a3540", "#9a8a94", "#5a6a70", "#c8b8b0"] as const;
+/** a scarf that goes with a top: not its colour, and quiet where the top is strong */
+const scarfFor = (top: string, k: number): string => { for (let n = 0; n < SCARVES.length; n++) { const sc = SCARVES[(k + n) % SCARVES.length]!; if (apart(sc, top) > 60 && !(strong(top) > 70 && strong(sc) > 50)) return sc; } return SCARVES[0]; };
+// (coloured abayas are quiet colours: charcoal, navy, olive, taupe, mocha, plum, sand; each with a trim, under a scarf
+// of its own colour, a black one, or one that goes)
+const ABAYA_CLOTHS = [
+  "#3b3638/#c9b48a", "#5e534c/#d8d2c6", "#2c3340/#8a7f74", "#6f6459/#d8d2c6", "#46403c/#c9b48a", "#7d6a62/#d8d2c6", "#8d8073/#8a7f74", "#3d4a44/#c9b48a", "#4a3a44/#d8d2c6", "#2c3340/#c9b48a",
+  "#5a6068/#d8d2c6", "#3a4452/#b8c0c8", "#6a5a4a/#c9b48a", "#a09080/#6f6459", "#544a5c/#c9b48a", "#2f3a36/#8a7f74",
 ] as const;
-const DRESSES_HIJAB = [
-  "top #2b3550 ; head #c3b2a2 ; shoe #2a1b12", "top #5a3a46 ; head #d8cdbf ; shoe #4a2f1c", "top #46584a ; head #8f7d72 ; shoe #2a1b12", "top #7b6b5c ; head #28282c ; shoe #15120f",
-  "top #8a5a50 ; head #d8cdbf ; shoe #6b4a2e", "top #3c3c44 ; head #6d5160 ; shoe #15120f", "top #66587a ; head #c3b2a2 ; shoe #2a1b12", "top #9c8a76 ; head #54484a ; shoe #4a2f1c",
-  "top #2f5a60 ; head #d8cdbf ; shoe #15120f", "top #2b3550/#d9cfc0:print ; head #394a5c ; shoe #2a1b12", "top #5a3a46/#b89a62:print ; head #7a4a4a ; shoe #4a2f1c",
-  "top #46584a/#d9cfc0:dots ; head #4b5a4c ; shoe #2a1b12", "top #3c3c44/#8d8073:print ; head #8a8f8e ; shoe #15120f",
+const ABAYAS_COLOUR = ABAYA_CLOTHS.flatMap((cloth, i) => {
+  const own = cloth.slice(0, 7), shoe = ["#141416 flats_f", "#4a3a30 flats_f", "#8d7b68 flats_f", "#2a1b16 flats_f", "#e6e6e4/#d5d2ca sneakers_f"];
+  return [own, BLACKS[i % 4]!, scarfFor(own, i * 5 + 1), scarfFor(own, i * 5 + 9)].filter((h, k, all) => all.indexOf(h) === k).map((head, k) => `over ${cloth} ; head ${head} ; shoe ${shoe[(i + k * 2) % 5]!}`);
+});
+const FROCK_TOPS = [
+  "#2b3550", "#5a3a46", "#46584a", "#7b6b5c", "#8a5a50", "#3c3c44", "#66587a", "#9c8a76", "#2f5a60", "#4a3a52", "#6a7a8a", "#a8988a", "#3a4a3a", "#8a6a7a", "#525a6a", "#b0a090",
+  "#2b3550/#d9cfc0:print", "#5a3a46/#b89a62:print", "#46584a/#d9cfc0:dots", "#3c3c44/#8d8073:print", "#9c8a76/#1f2026:print", "#66587a/#d9cfc0:dots", "#2f5a60/#d8cdbf:print", "#7b6b5c/#28282c:stripes",
 ] as const;
-const TUNICS_HIJAB = [
-  "top #2b3550 ; low #5c7599 jeans_f ; head #c3b2a2 ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #5a3a46 ; low #1c1d21 trousers_f ; head #d8cdbf ; shoe #141416 flats_f",
-  "top #46584a ; low #22293a jeans_f ; head #8f7d72 ; shoe #4a3a30 flats_f", "top #c7bfae ; low #33486b jeans_f ; head #54484a ; shoe #e6e6e4/#8b8f94 sneakers_f",
-  "top #22252b ; low #3a3f47 trousers_f ; head #8a8f8e ; shoe #141416 flats_f", "top #8a5a50 ; low #2a3a58 jeans_f ; head #d8cdbf ; shoe #e6e6e4/#d5d2ca sneakers_f",
-  "top #66587a ; low #1c1d21 trousers_f ; head #c3b2a2 ; shoe #2a1b16 flats_f", "top #2f5a60 ; low #48618a jeans_f ; head #28282c ; shoe #e6e6e4/#2a2b2e sneakers_f",
-  "top #9c8a76/#1f2026:stripes ; low #1d1f26 jeans_f ; head #54484a ; shoe #141416 flats_f", "top #2b3550/#d9cfc0:print ; low #3a3f47 trousers_f ; head #394a5c ; shoe #4a3a30 flats_f",
-  "top #7b6b5c ; low #22293a jeans_f ; head #d8cdbf ; shoe #8b8f94/#e6e6e4 sneakers_f", "top #3c3c44/#d9cfc0:stripes ; low #5c7599 jeans_f ; head #6d5160 ; shoe #e6e6e4/#d5d2ca sneakers_f",
-] as const;
-const FROCKS = [
-  "top #2b3550 ; shoe #2a1b12 flats_f", "top #5a3a46 ; shoe #141416 flats_f", "top #46584a ; shoe #4a2f1c flats_f", "top #8a5a50 ; shoe #e6e6e4/#d5d2ca sneakers_f",
-  "top #2f5a60 ; shoe #141416 flats_f", "top #66587a ; shoe #2a1b12 flats_f", "top #2b3550/#d9cfc0:print ; shoe #141416 flats_f", "top #5a3a46/#b89a62:print ; shoe #4a2f1c flats_f",
-  "top #3c3c44/#d9cfc0:dots ; shoe #e6e6e4/#8b8f94 sneakers_f", "top #9c8a76/#1f2026:print ; shoe #2a1b12 flats_f", "top #7b6b5c ; shoe #e6e6e4/#d5d2ca sneakers_f",
-] as const;
-const CASUAL_F = [
-  "top #e9e7e1 ; low #48618a ; shoe #e6e6e4/#d5d2ca", "top #22252b ; low #22293a ; shoe #2a2b2e/#e6e6e4", "top #2e3f5c ; low #5c7599 ; shoe #e6e6e4/#8b8f94", "top #5b1f24 ; low #1d1f26 ; shoe #d5d2ca/#8b8f94",
-  "top #c7bfae ; low #33486b ; shoe #e6e6e4/#d5d2ca", "top #1f4d4a ; low #2a3a58 ; shoe #e6e6e4/#2a2b2e", "top #7d8288 ; low #1d1f26 ; shoe #571f22/#e6e6e4", "top #b89a62 ; low #22293a ; shoe #e6e6e4/#d5d2ca",
-  "top #e9e7e1/#2e3f5c:hoops ; low #48618a ; shoe #e6e6e4/#3b4a63", "top #a23c2e ; low #33486b ; shoe #d5d2ca/#8b8f94", "top #39523e ; low #5c7599 ; shoe #e6e6e4/#d5d2ca", "top #22252b/#c7bfae:hoops ; low #1d1f26 ; shoe #2a2b2e/#e6e6e4",
-] as const;
-const BLOUSES = [
-  "top #e8ebf0 ; low #22252c ; shoe #141416", "top #cfdbe8 ; low #1e2636 ; shoe #2a1b12", "top #f0eee8 ; low #3b3e44 ; shoe #4a2f1c", "top #d9cfc0 ; low #2b2e36 ; shoe #2a1b12",
-  "top #c9d6cc ; low #22252c ; shoe #141416", "top #e8ebf0/#5a7192:stripes ; low #1e2636 ; shoe #141416", "top #f0eee8/#8a5a50:print ; low #3b3e44 ; shoe #4a2f1c", "top #aebfd2 ; low #4a4a4c ; shoe #2a1b12",
-  "top #8593a3 ; low #22252c ; shoe #141416",
-] as const;
+const FLATS = ["#2a1b12", "#4a2f1c", "#15120f", "#6b4a2e", "#141416", "#8d7b68"] as const;
+const DRESSES_HIJAB = FROCK_TOPS.flatMap((t, i) => [0, 5, 9].map(k => `top ${t} ; head ${scarfFor(t.slice(0, 7), i * 3 + k)} ; shoe ${FLATS[(i + k) % FLATS.length]!}`));
+const JEANS_F = ["#5c7599 jeans_f", "#48618a jeans_f", "#33486b jeans_f", "#22293a jeans_f", "#1d1f26 jeans_f", "#8a9bb0 jeans_f"] as const;
+const TROUSERS_F = ["#1c1d21 trousers_f", "#3a3f47 trousers_f", "#2b2e36 trousers_f", "#5e5a52 trousers_f", "#8c7f68 trousers_f", "#2b3448 trousers_f"] as const;
+const SHOES_F = ["#e6e6e4/#d5d2ca sneakers_f", "#141416 flats_f", "#4a3a30 flats_f", "#e6e6e4/#8b8f94 sneakers_f", "#2a1b16 flats_f", "#8b8f94/#e6e6e4 sneakers_f", "#e6e6e4/#2a2b2e sneakers_f", "#8d7b68 flats_f"] as const;
+const TUNICS_HIJAB = outfits(
+  ["#2b3550", "#5a3a46", "#46584a", "#c7bfae", "#22252b", "#8a5a50", "#66587a", "#2f5a60", "#7b6b5c", "#a8988a", "#525a6a", "#d8d0c0", "#6a4a5a", "#3a4a3a", "#9c8a76/#1f2026:stripes", "#2b3550/#d9cfc0:print", "#3c3c44/#d9cfc0:stripes", "#5a3a46/#d8cdbf:print"],
+  [...JEANS_F, ...TROUSERS_F], SHOES_F, (i, j, top) => ` ; head ${scarfFor(top, i * 3 + j)}`,
+);
+const FROCKS = FROCK_TOPS.flatMap((t, i) => [0, 1].map(k => `top ${t} ; shoe ${["#2a1b12 flats_f", "#141416 flats_f", "#4a2f1c flats_f", "#e6e6e4/#d5d2ca sneakers_f", "#e6e6e4/#8b8f94 sneakers_f", "#8d7b68 flats_f"][(i * 2 + k * 3) % 6]!}`));
+// (a T-shirt and the dress's own jeans and trainers)
+const CASUAL_F = outfits(
+  ["#e9e7e1", "#22252b", "#2e3f5c", "#5b1f24", "#c7bfae", "#1f4d4a", "#7d8288", "#b89a62", "#a23c2e", "#39523e", "#d8c0c0", "#8fa3b5", "#6b5a7a", "#d9d2c2", "#b56a3a", "#3a3d42", "#c9b458", "#9aa890", "#e9e7e1/#2e3f5c:hoops", "#22252b/#c7bfae:hoops", "#c7bfae/#5b1f24:hoops", "#2e3f5c/#e9e7e1:hoops"],
+  ["#5c7599", "#48618a", "#33486b", "#2a3a58", "#22293a", "#1d1f26", "#8a9bb0", "#54575c"],
+  ["#e6e6e4/#d5d2ca", "#2a2b2e/#e6e6e4", "#e6e6e4/#8b8f94", "#d5d2ca/#8b8f94", "#e6e6e4/#2a2b2e", "#571f22/#e6e6e4", "#e6e6e4/#3b4a63", "#8b8f94/#e6e6e4"],
+);
+// (a blouse and the dress's own trousers and flats)
+const BLOUSES = outfits(
+  ["#e8ebf0", "#cfdbe8", "#f0eee8", "#d9cfc0", "#c9d6cc", "#aebfd2", "#8593a3", "#e6d3d0", "#d8d0e0", "#2b3550", "#5a3a46", "#b8a898", "#46584a", "#e9dfc8", "#e8ebf0/#5a7192:stripes", "#f0eee8/#8a5a50:print", "#cfdbe8/#f6f6f4:stripes", "#d9cfc0/#3c3c44:dots"],
+  ["#22252c", "#1e2636", "#3b3e44", "#2b2e36", "#4a4a4c", "#5e5a52", "#8c7f68", "#3a332e"], ["#141416", "#2a1b12", "#4a2f1c", "#8d7b68", "#1a1a1c"],
+);
 /** the same, with a scarf that goes */
-const scarved = (ways: readonly string[], scarves: readonly string[]): string[] => ways.map((w, i) => `${w} ; head ${scarves[i % scarves.length]!}`);
-const SCARVES = ["#28282c", "#c3b2a2", "#54484a", "#d8cdbf", "#394a5c", "#8f7d72", "#6d5160", "#8a8f8e", "#4b5a4c", "#2a2b33", "#7a4a4a"] as const;
+const scarved = (ways: readonly string[], scarves: readonly string[]): string[] => ways.map((w, i) => {
+  const top = /top (#[0-9a-f]{6})/.exec(w)?.[1] ?? "#808080";
+  let k = 0;
+  while (k < scarves.length - 1 && apart(scarves[(i + k) % scarves.length]!, top) <= 60) k++;
+  return `${w} ; head ${scarves[(i + k) % scarves.length]!}`;
+});
 // a kameez, its shalwar (the same, or cream) and a dupatta that sets it off; a saree, its border and its blouse
 const SALWARS = [
   "top #a3263c/#e8d9a8:print ; low #a3263c ; over #c49a2a/#f0e6d8", "top #2c7a6e ; low #efe8d8 ; over #c0602a/#e8d9a8", "top #5b2a78/#e8d9a8:dots ; low #5b2a78 ; over #b83a78/#f0e6d8",
@@ -328,12 +331,12 @@ export const DRESSES = {
   saree: { sex: "female", groups: { southAsian: 0.55 }, ages: [0.5, 1, 1.4, 1.6], parts: ["saree_f", "sareeSkirt_f", "tshirt_f", "flats_f"], hair: "shown", oneOf: [PLAITS], ways: SAREES.map((w, i) => `${w} ; shoe ${["#2a1b12", "#4a2f1c", "#15120f"][i % 3]!}`), cloth: { over: { rough: 0.7 }, top: { rough: 0.8 }, shoe: { rough: 0.5 } } },
   sportF: { sex: "female", groups: { arab: 0.5, gulf: 0.2, western: 1, seAsian: 0.8, african: 0.4 }, ages: [1.5, 1, 0.6, 0.2], parts: ["tshirt_f", "jeans_f", "sneakers_f"], hair: "shown", oneOf: [[[1, ["hair_pony"]], [0.4, ["hair_bun"]], [0.3, ["hair_braid"]]]], trade: "sport", ways: SPORT_F, cloth: { top: { rough: 0.7 }, low: { rough: 0.75 }, shoe: { rough: 0.7 } } },
   // out to walk by the sea, covered
-  sportHijab: { sex: "female", groups: { gulf: 1, arab: 1, seAsian: 0.2, african: 0.3 }, ages: [1.2, 1.2, 0.9, 0.4], parts: ["tunic_f", "trousers_f", "sneakers_f"], hair: "covered", oneOf: [[[1, ["hijab_b"]], [0.6, ["hijab_a", "underscarf"]]]], trade: "sport", ways: scarved(SPORT_F, ["#22252b", "#2a2b33", "#54575c", "#394a5c", "#28282c", "#4b5a4c"]), cloth: { top: { rough: 0.75 }, low: { rough: 0.78, cloth: "cotton" }, head: { rough: 0.8 }, shoe: { rough: 0.7 } } },
+  sportHijab: { sex: "female", groups: { gulf: 1, arab: 1, seAsian: 0.2, african: 0.3 }, ages: [1.2, 1.2, 0.9, 0.4], parts: ["tunic_f", "trousers_f", "sneakers_f"], hair: "covered", oneOf: [[[WRAPPED, ["hijab_b"]], [1, ["hijab_a", "underscarf"]]]], trade: "sport", ways: scarved(SPORT_F, ["#22252b", "#2a2b33", "#54575c", "#394a5c", "#28282c", "#4b5a4c"]), cloth: { top: { rough: 0.75 }, low: { rough: 0.78, cloth: "cotton" }, head: { rough: 0.8 }, shoe: { rough: 0.7 } } },
   // ---- women at their work
   uniformF: { sex: "female", groups: { seAsian: 1, southAsian: 0.45, african: 0.7 }, ages: [1.2, 1.2, 0.6, 0.05], parts: ["tunic_f", "trousers_f"], hair: "shown", oneOf: [BUNS], trade: "care", ways: UNIFORMS, cloth: { top: { rough: 0.88 }, low: { rough: 0.88, cloth: "cotton" }, shoe: { rough: 0.65 } } },
-  uniformHijab: { sex: "female", groups: { seAsian: 0.45, southAsian: 0.15, african: 0.8, arab: 0.06 }, ages: [1.2, 1.2, 0.6, 0.05], parts: ["tunic_f", "trousers_f"], hair: "covered", oneOf: [[[1, ["hijab_b"]], [1, ["hijab_a", "underscarf"]]]], trade: "care", ways: scarved(UNIFORMS, ["#28282c", "#d8cdbf", "#54484a", "#c3b2a2", "#394a5c"]), cloth: { top: { rough: 0.88 }, low: { rough: 0.88, cloth: "cotton" }, head: { rough: 0.8 }, shoe: { rough: 0.65 } } },
+  uniformHijab: { sex: "female", groups: { seAsian: 0.45, southAsian: 0.15, african: 0.8, arab: 0.06 }, ages: [1.2, 1.2, 0.6, 0.05], parts: ["tunic_f", "trousers_f"], hair: "covered", oneOf: [[[WRAPPED, ["hijab_b"]], [1, ["hijab_a", "underscarf"]]]], trade: "care", ways: scarved(UNIFORMS, ["#28282c", "#d8cdbf", "#54484a", "#c3b2a2", "#394a5c"]), cloth: { top: { rough: 0.88 }, low: { rough: 0.88, cloth: "cotton" }, head: { rough: 0.8 }, shoe: { rough: 0.65 } } },
   scrubsF: { sex: "female", groups: { southAsian: 1, seAsian: 1, arab: 0.4, african: 0.3 }, ages: [1, 1.2, 0.8, 0.1], parts: ["tunic_f", "trousers_f", "sneakers_f", "lanyard_f?lanyard_f"], hair: "shown", oneOf: [BUNS], trade: "care", ways: SCRUBS, cloth: { top: { rough: 0.85 }, low: { rough: 0.85, cloth: "cotton" }, shoe: { rough: 0.7 } } },
-  daraa: { sex: "female", groups: { gulf: 0.5, arab: 0.15 }, ages: [0.15, 0.6, 1.4, 2], parts: ["dress_f", "flats_f", "hijab_b"], hair: "covered", ways: DARAAS, cloth: { top: { rough: 0.8 }, head: { rough: 0.85 }, shoe: { rough: 0.5 } } },
+  daraa: { sex: "female", groups: { gulf: 0.5, arab: 0.15 }, ages: [0.15, 0.6, 1.4, 2], parts: ["dress_f", "flats_f"], oneOf: [HIJABS], hair: "covered", ways: DARAAS, cloth: { top: { rough: 0.8 }, head: { rough: 0.85 }, shoe: { rough: 0.5 } } },
 } as const satisfies Record<string, Dress>;
 
 export type DressName = keyof typeof DRESSES;

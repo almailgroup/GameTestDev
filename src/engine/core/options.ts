@@ -121,7 +121,7 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "gameplay.cameraPictures": [true, bool],
   "you.wears": ["dishdasha", one("dishdasha", "shirt", "polo", "teeJeans", "office", "suit", "sweater", "sport")],
   "you.head": ["ghutra", one("ghutra", "shemagh", "cap", "bare")],
-  "you.drape": ["back", one("classic", "back", "over", "peak")],
+  "you.drape": ["classic", one("classic", "back", "over", "peak")],
   "you.colour": ["white", one("white", "cream", "grey", "navy", "brown", "olive")],
   "you.set": ["1", one("1", "2", "3", "4", "5", "6")],
   "you.shoes": ["own", one("own", "sandals", "shoes", "trainers")],

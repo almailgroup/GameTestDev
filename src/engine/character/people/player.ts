@@ -80,9 +80,10 @@ function dressed(wears: DressName, s: PlayerStyle): Fixed {
     const feet = FEET[shoes === "own" ? "sandals" : shoes];
     out.way = [`top ${ROBES[s.colour ?? "white"]}`, CLOTHS[head], feet[0]].filter(Boolean).join(" ; ");
     out.wears.push(feet[1]);
-    // (the dress's own headcloth off, his on: pushed back off the forehead, unless he says)
+    // (the dress's own headcloth off, his on: its ends forward over the chest, which is clean from behind, where
+    // he's seen from most; thrown back, across or pressed to a peak if he says)
     out.not.push("ghutra", "agal", "gahfiya");
-    if (head === "ghutra" || head === "shemagh") out.wears.push(DRAPED[s.drape ?? "back"], "agal");
+    if (head === "ghutra" || head === "shemagh") out.wears.push(DRAPED[s.drape ?? "classic"], "agal");
     else if (head === "cap") out.wears.push("gahfiya");
     out.wears.push("pen");
   } else {

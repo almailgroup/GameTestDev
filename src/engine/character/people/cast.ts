@@ -61,8 +61,8 @@ export const CAST: readonly Member[] = [
   {
     id: "grandmother-mubarakiya", name: "Umm Khalid", trade: "a grandmother, shopping", group: "gulf", sex: "female", years: 68, dress: "abaya", is: "steady", place: "souq",
     at: [at(MUBARAKIYA, 16.5, 21)], about: "Buys her own fish and her own cardamom, and will not be hurried by anyone.",
-    height: 152, build: { heavy: 0.7, belly: 0.4, aged: 0.7, frame: 0.2 }, face: { round: 1.1, bags: 0.9, nose: 0.6, lips: -0.4 }, skin: [0.38, 0.6], eyes: "dark",
-    way: "over #26262a ; head #26262a ; shoe #141416 flats_f", wears: ["hijab_b", "handbag_f"], not: ["hijab_a", "underscarf", "shayla", "shoulderbag", "crossbag"], glasses: "glasses", madeUp: false,
+    height: 152, build: { heavy: 0.7, belly: 0.4, aged: 0.7, frame: 0.2 }, face: { nose: 0.7, bags: 0.9, full: 0.5, mouthLow: 0.6, lips: -0.6, browLow: 0.4 }, skin: [0.38, 0.6], eyes: "dark",
+    way: "over #26262a ; head #26262a ; shoe #141416 flats_f", wears: ["hijab_a", "underscarf", "shoulderbag"], not: ["hijab", "underscarf", "shayla"], glasses: "glasses", madeUp: false,
   },
   {
     id: "date-seller", name: "Abu Jassim", trade: "the date seller", group: "gulf", sex: "male", years: 66, dress: "dishdashaShemagh", is: "easygoing", place: "souq",
@@ -74,12 +74,12 @@ export const CAST: readonly Member[] = [
     id: "jeweller", name: "Suresh", trade: "the jeweller in the gold souq", group: "southAsian", sex: "male", years: 50, dress: "office", is: "careful", place: "souq",
     at: [at(MUBARAKIYA, 9.5, 13, 160), at(MUBARAKIYA, 16.5, 21.5, 160)], about: "Weighs a bangle twice and remembers which daughter it was for.",
     height: 166, build: { belly: 0.7, heavy: 0.15 }, face: { noseTip: 1.1, wideEyes: 0.8, jaw: -0.5, press: 0.4 }, skin: [0.58, 0.7], eyes: "dark", beard: "tache", hair: "hair_b", grey: 0.35,
-    way: "top #f0eee8 ; low #3b3e44 ; shoe #15120f shoes_m", glasses: "glasses", wears: ["watch_m", "ring"],
+    way: "top #f0eee8 ; low #3b3e44 ; shoe #15120f shoes_m", glasses: "glasses", wears: ["ring"],
   },
   {
     id: "tea-boy", name: "Babu", trade: "the tea boy", group: "southAsian", sex: "male", years: 22, dress: "retail", is: "lively", place: "souq",
     at: [at(MUBARAKIYA, 7, 13), at(MUBARAKIYA, 16, 23)], about: "Runs glasses of tea across the souq on a tray and never spills one.",
-    height: 163, build: { thin: 0.8, frame: -0.5 }, face: { eyes: 1.1, smile: 0.6, chin: -0.5, ears: 0.6 }, skin: [0.66, 0.5], eyes: "dark", beard: "none", hair: "hair_fringe",
+    height: 163, build: { thin: 0.8, frame: -0.5 }, face: { eyes: 1.1, smile: 0.5, chin: -0.5, ears: 0.6 }, skin: [0.66, 0.5], eyes: "dark", beard: "none", hair: "hair_fringe",
     way: "top #5b1f24 ; low #1d1f24 ; shoe #1c1613 sandals_m", not: ["lanyard"], glasses: "none",
   },
   {
@@ -111,7 +111,7 @@ export const CAST: readonly Member[] = [
     id: "lawyer", name: "Tarek", trade: "the lawyer", group: "arab", sex: "male", years: 46, dress: "suit", is: "proud",
     at: [at(COURTS, 8, 14.5)], about: "Always on the phone on the court steps, always with a file under his arm.",
     height: 177, build: { heavy: 0.35, belly: 0.35, frame: 0.3 }, face: { jaw: 1.1, noseWide: 0.5, browLow: 0.6, press: 0.4 }, skin: [0.36, 0.5], eyes: "brown", beard: "none", hair: "hair_b", grey: 0.3,
-    way: "over #1e2636 ; low #1e2636 ; top #f0f1f3 ; trim #5b1f24 ; shoe #15120f oxford_m|shoes_m", wears: ["watch_m", "phone"], glasses: "glasses",
+    way: "over #1e2636 ; low #1e2636 ; top #f0f1f3 ; trim #5b1f24 ; shoe #15120f oxford_m|shoes_m", glasses: "glasses",
   },
   // ---- Sharq: the towers, the harbour
   {
@@ -129,14 +129,14 @@ export const CAST: readonly Member[] = [
   {
     id: "businesswoman", name: "Latifa", trade: "a company director", group: "gulf", sex: "female", years: 44, dress: "abayaColour", is: "proud", place: "offices",
     at: [at(SHARQ, 8.5, 16.5, 160)], about: "Runs the family firm her father started, and the meeting starts when she sits.",
-    height: 164, build: { heavy: 0.15 }, face: { cheeks: 0.9, eyes: 0.6, chin: 0.4 }, skin: [0.3, 0.5], eyes: "brown",
-    way: "over #2c3340/#c9b48a ; head #c3b2a2 ; shoe #141416 flats_f", wears: ["handbag_f", "watch_f"], not: ["shoulderbag", "crossbag"], madeUp: true, glasses: "none",
+    height: 164, build: { heavy: 0.15 }, face: { cheeks: 0.9, chin: 0.5, brow: 0.3, press: 0.3 }, skin: [0.3, 0.5], eyes: "brown",
+    way: "over #2c3340/#c9b48a ; head #c3b2a2 ; shoe #141416 flats_f", wears: ["shoulderbag", "watch_f"], madeUp: true, glasses: "none",
   },
   {
     id: "young-professional", name: "Reem", trade: "an analyst", group: "gulf", sex: "female", years: 28, dress: "blouse", is: "hurried", place: "offices",
     at: [at(BOURSA, 7.5, 15.5)], about: "Coffee in one hand, the market open on her phone in the other.",
-    height: 166, build: { thin: 0.3 }, face: { eyes: 1, pointed: 0.7, lips: 0.5 }, skin: [0.28, 0.4], eyes: "light", hair: "hair_long", hairColour: "#3a2a22",
-    way: "top #e8ebf0 ; low #22252c ; shoe #141416", wears: ["shoulderbag_f", "phone"], not: ["handbag", "crossbag"], madeUp: true,
+    height: 166, build: { thin: 0.3 }, face: { pointed: 0.8, lips: 0.5, apart: 0.4, eyes: 0.4 }, skin: [0.28, 0.4], eyes: "light", hair: "hair_long", hairColour: "#3a2a22",
+    way: "top #e8ebf0 ; low #22252c ; shoe #141416", wears: ["shoulderbag_f"], madeUp: true,
   },
   {
     id: "accountant", name: "Vinod", trade: "the accountant", group: "southAsian", sex: "male", years: 39, dress: "office", is: "careful", place: "offices",
@@ -147,20 +147,20 @@ export const CAST: readonly Member[] = [
   {
     id: "engineer-f", name: "Heba", trade: "a civil engineer", group: "arab", sex: "female", years: 32, dress: "tunicHijab", is: "hurried", place: "offices",
     at: [at(SHARQ, 7, 15.5, 220)], about: "Rolled drawings under her arm, late for a site visit, laughing about it.",
-    height: 161, build: { heavy: 0.2 }, face: { round: 0.9, lips: 0.6, noseWide: 0.4, smile: 0.5 }, skin: [0.32, 0.6], eyes: "hazel",
-    way: "top #2b3550 ; low #3a3f47 trousers_f ; head #c3b2a2 ; shoe #e6e6e4/#d5d2ca sneakers_f", wears: ["crossbag"], not: ["handbag", "shoulderbag"],
+    height: 161, build: { heavy: 0.2 }, face: { noseWide: 0.6, lips: 0.6, jaw: 0.5, smile: 0.4 }, skin: [0.32, 0.6], eyes: "hazel",
+    way: "top #2b3550 ; low #3a3f47 trousers_f ; head #c3b2a2 ; shoe #e6e6e4/#d5d2ca sneakers_f", wears: ["crossbag"],
   },
   {
     id: "it-engineer", name: "Priya", trade: "a software engineer", group: "southAsian", sex: "female", years: 28, dress: "blouse", is: "shy", place: "offices",
     at: [at(MIRQAB, 8, 17.5, 180)], about: "Headphones in on the walk from the bus, a plait down to her waist.",
-    height: 156, build: { thin: 0.4 }, face: { wideEyes: 1, lips: 0.6, jaw: -0.6 }, skin: [0.6, 0.6], eyes: "dark", hair: "hair_braid",
-    way: "top #c9d6cc ; low #2b2e36 ; shoe #2a1b12", wears: ["backpack", "lanyard"], not: ["handbag", "shoulderbag", "crossbag"], glasses: "glasses",
+    height: 156, build: { thin: 0.4 }, face: { noseTip: 0.8, lips: 0.6, long: 0.5, eyes: 0.3 }, skin: [0.6, 0.6], eyes: "dark", hair: "hair_braid",
+    way: "top #c9d6cc ; low #2b2e36 ; shoe #2a1b12", wears: ["backpack", "lanyard"], glasses: "glasses",
   },
   {
     id: "receptionist", name: "Rana", trade: "a receptionist", group: "arab", sex: "female", years: 26, dress: "blouse", is: "lively", place: "offices",
     at: [at(BOURSA, 7.5, 16, 160)], about: "Knows who is in, who is out and who is pretending to be out.",
-    height: 163, face: { eyes: 0.9, noseUp: 0.7, mouthWide: 0.6, smile: 0.6 }, skin: [0.22, 0.2], eyes: "green", hair: "hair_wave", hairColour: "#6b4a30",
-    way: "top #f0eee8/#8a5a50:print ; low #3b3e44 ; shoe #4a2f1c", wears: ["handbag_f"], not: ["shoulderbag", "crossbag"], madeUp: true,
+    height: 163, face: { noseUp: 0.8, mouthWide: 0.7, cheeks: 0.4, smile: 0.5 }, skin: [0.22, 0.2], eyes: "green", hair: "hair_wave", hairColour: "#56402c",
+    way: "top #f0eee8/#8a5a50:print ; low #3b3e44 ; shoe #4a2f1c", wears: ["shoulderbag"], madeUp: true,
   },
   {
     id: "bank-guard", name: "Bishnu", trade: "the guard at the bank", group: "southAsian", sex: "male", years: 29, dress: "guard", is: "steady", place: "offices",
@@ -195,20 +195,20 @@ export const CAST: readonly Member[] = [
   {
     id: "tourist", name: "Emma", trade: "a visitor", group: "western", sex: "female", years: 27, dress: "teeJeansF", is: "lively", place: "corniche",
     at: [at(TOWERS, 9, 12), at(MUBARAKIYA, 17, 20, 150)], about: "A map folded the wrong way, sunburnt already, delighted by everything.",
-    height: 169, build: { thin: 0.2 }, face: { noseUp: 1, lips: -0.4, forehead: 0.5 }, skin: [0.08, -0.7], eyes: "blue", hair: "hair_pony", hairColour: "#ae8c58",
-    way: "top #e9e7e1 ; low #5c7599 ; shoe #e6e6e4/#d5d2ca", wears: ["backpack"], not: ["handbag", "shoulderbag", "crossbag"], glasses: "shades",
+    height: 169, build: { thin: 0.2 }, face: { noseUp: 0.9, lips: -0.4, long: 0.4, mouthWide: 0.4 }, skin: [0.1, -0.4], eyes: "blue", hair: "hair_pony", hairColour: "#66573f",
+    way: "top #e9e7e1 ; low #5c7599 ; shoe #e6e6e4/#d5d2ca", wears: ["backpack"], glasses: "shades",
   },
   // ---- Salmiya, Hawalli, Jabriya
   {
     id: "baker", name: "Hassan", trade: "the baker", group: "arab", sex: "male", years: 47, dress: "kitchen", is: "easygoing",
     at: [at(HAWALLI, 4.5, 14)], about: "Flour to the elbows by five; hands you bread too hot to hold and laughs.",
-    height: 170, build: { heavy: 0.4, belly: 0.75, frame: 0.4 }, face: { round: 1.1, noseWide: 0.8, full: 0.6, smile: 0.6 }, skin: [0.42, 0.6], eyes: "brown", beard: "tache",
+    height: 170, build: { heavy: 0.4, belly: 0.75, frame: 0.4 }, face: { round: 1.1, noseWide: 0.8, full: 0.6, smile: 0.5 }, skin: [0.42, 0.6], eyes: "brown", beard: "tache",
     way: "top #e9e7e1 ; low #5d5a50 ; head #e9e7e1 ; shoe #2a2b2e/#2a2b2e", glasses: "none",
   },
   {
     id: "pharmacist", name: "Nour", trade: "the pharmacist", group: "arab", sex: "female", years: 29, dress: "blouseHijab", is: "careful",
     at: [at(TUNIS, 9, 22)], about: "Half the street asks her before they ask a doctor.",
-    height: 160, face: { eyes: 0.9, apart: 0.6, chin: -0.4 }, skin: [0.26, 0.4], eyes: "brown",
+    height: 160, face: { apart: 0.8, chin: 0.4, noseWide: -0.5 }, skin: [0.26, 0.4], eyes: "brown",
     way: "top #e8ebf0 ; low #22252c ; head #d8cdbf ; shoe #141416", wears: ["lanyard"], glasses: "glasses",
   },
   {
@@ -227,13 +227,13 @@ export const CAST: readonly Member[] = [
     id: "restaurateur", name: "Georges", trade: "the restaurant owner", group: "arab", sex: "male", years: 56, dress: "shirt", is: "proud",
     at: [at(SALEM_MUBARAK, 12, 16, 160), at(SALEM_MUBARAK, 19, 24, 160)], about: "Greets regulars at the door by name and sends over something they didn't order.",
     height: 173, build: { heavy: 0.5, belly: 0.5 }, face: { nose: 0.9, brow: 0.6, mouthWide: 0.6, smile: 0.5 }, skin: [0.24, 0.3], eyes: "green", beard: "none", hair: "hair_quiff", grey: 0.8,
-    way: "top #e8ebf0 ; low #2b3448 chinos_m ; shoe #4a2f1c shoes_m", wears: ["watch_m"],
+    way: "top #c3d2e2/#f6f6f4:stripes ; low #2b3448 chinos_m ; shoe #4a2f1c shoes_m",
   },
   {
     id: "rider", name: "Rahim", trade: "the delivery rider", group: "southAsian", sex: "male", years: 26, dress: "rider", is: "hurried",
     at: [at(SALEM_MUBARAK, 11, 15, 260), at(SALEM_MUBARAK, 18, 24.5, 260), at(HAWALLI, 15, 18, 260)], about: "Forty drops a shift, the phone strapped to his wrist, home to Sylhet next spring.",
     height: 169, build: { thin: 0.35 }, face: { long: 0.9, noseTip: 0.7, apart: 0.5 }, skin: [0.62, 0.5], eyes: "dark", beard: "trimmed",
-    way: "top #e2571f/#f4f4f2 ; low #1d1f24 jeans_m ; head #e2571f ; shoe #2a2b2e/#e6e6e4", wears: ["backpack", "phone"],
+    way: "top #e2571f/#f4f4f2 ; low #1d1f24 jeans_m ; head #e2571f ; shoe #2a2b2e/#e6e6e4", wears: ["backpack"],
   },
   {
     id: "caretaker", name: "Am Sayed", trade: "the building's caretaker", group: "arab", sex: "male", years: 61, dress: "galabeya", is: "easygoing", place: "homes",
@@ -245,36 +245,36 @@ export const CAST: readonly Member[] = [
     id: "trainer", name: "Ziad", trade: "a gym trainer", group: "arab", sex: "male", years: 30, dress: "sport", is: "proud", place: "corniche",
     at: [at(MARINA, 6, 9), at(MARINA, 17, 21)], about: "Runs the seafront before work and counts everyone else's repetitions after.",
     height: 183, build: { muscle: 1, frame: 0.9 }, face: { jaw: 1.2, chin: 0.6 }, skin: [0.3, 0.5], eyes: "brown", beard: "stubble", hair: "hair_fade|hair_crop",
-    way: "top #22252b ; low #2b3448 ; shoe #2a2b2e/#c8402c", wears: ["watch_m"], glasses: "none",
+    way: "top #a23c2e ; low #22252b ; shoe #2a2b2e/#c8402c", wears: ["watch_m"], glasses: "none",
   },
   {
     id: "jogger", name: "Tom", trade: "a teacher out for a run", group: "western", sex: "male", years: 29, dress: "sport", is: "lively", place: "corniche",
     at: [at(SCIENTIFIC, 5, 7.5), at(SCIENTIFIC, 17, 19.5)], about: "Red in the face by the second kilometre, waves at every other runner.",
-    height: 184, build: { thin: 0.3, muscle: 0.4 }, face: { long: 0.8, noseUp: 0.6, ears: 0.7 }, skin: [0.06, -0.8], eyes: "blue", beard: "stubble", hair: "hair_fringe", hairColour: "#8e4a28",
+    height: 184, build: { thin: 0.3, muscle: 0.4 }, face: { long: 0.8, noseUp: 0.6, ears: 0.7 }, skin: [0.1, -0.5], eyes: "blue", beard: "stubble", hair: "hair_fringe", hairColour: "#4a3428",
     way: "top #1f5fa0 ; low #1d1f24 ; shoe #e6e6e4/#1f5fa0", glasses: "none",
   },
   {
     id: "walker", name: "Noura", trade: "out for her evening walk", group: "gulf", sex: "female", years: 31, dress: "sportHijab", is: "lively", place: "corniche",
     at: [at(SHAAB, 17, 21), at(GREEN_ISLAND, 6, 8)], about: "Ten thousand steps along the Gulf Road, her sister on the phone the whole way.",
-    height: 162, build: { heavy: 0.25 }, face: { cheeks: 0.8, eyes: 0.7, smile: 0.5 }, skin: [0.32, 0.6], eyes: "brown",
-    way: "top #2c7a6e ; low #17181b ; head #22252b ; shoe #e6e6e4/#2a2b2e", wears: ["phone"],
+    height: 162, build: { heavy: 0.25 }, face: { cheeks: 0.8, long: 0.5, nose: 0.4, smile: 0.4 }, skin: [0.32, 0.6], eyes: "brown",
+    way: "top #2c7a6e ; low #17181b ; head #22252b ; shoe #e6e6e4/#2a2b2e",
   },
   {
     id: "teacher", name: "Maryam", trade: "the schoolteacher", group: "arab", sex: "female", years: 38, dress: "blouseHijab", is: "careful", place: "homes",
     at: [at(JABRIYA, 6.5, 14.5)], about: "Marks books on the bench at the gate, and knows three generations of some families.",
-    height: 159, build: { heavy: 0.3 }, face: { round: 0.8, wideEyes: 0.7, mouthWide: 0.5, smile: 0.4 }, skin: [0.3, 0.5], eyes: "brown",
-    way: "top #cfdbe8 ; low #1e2636 ; head #394a5c ; shoe #2a1b12", wears: ["shoulderbag_f", "lanyard"], not: ["handbag", "crossbag"], glasses: "glasses",
+    height: 159, build: { heavy: 0.3 }, face: { mouthWide: 0.8, full: 0.4, browLow: -0.5, smile: 0.4 }, skin: [0.3, 0.5], eyes: "brown",
+    way: "top #cfdbe8 ; low #1e2636 ; head #394a5c ; shoe #2a1b12", wears: ["shoulderbag_f", "lanyard"], glasses: "glasses",
   },
   {
     id: "nurse", name: "Liza", trade: "a nurse", group: "seAsian", sex: "female", years: 34, dress: "scrubsF", is: "lively", place: "offices",
     at: [at(JABRIYA, 6, 8, 260), at(JABRIYA, 18.5, 20.5, 260)], about: "Twelve-hour shifts, and still the one who organises everybody's birthday.",
-    height: 153, face: { round: 0.8, noseUp: 0.6, smile: 0.7 }, skin: [0.36, 0.7], eyes: "dark", hair: "hair_bun",
-    way: "top #2f8a8a ; low #2f8a8a ; shoe #e6e6e4/#d5d2ca", wears: ["lanyard", "watch_f"],
+    height: 153, face: { asian: 0.5, noseUp: 0.6, cheeks: 0.6, mouthWide: 0.5, smile: 0.45 }, skin: [0.36, 0.7], eyes: "dark", hair: "hair_bun",
+    way: "top #2f8a8a ; low #2f8a8a ; shoe #e6e6e4/#d5d2ca", wears: ["lanyard"],
   },
   {
     id: "nurse-2", name: "Anitha", trade: "a head nurse", group: "southAsian", sex: "female", years: 43, dress: "scrubsF", is: "steady", place: "offices",
     at: [at(FARWANIYA, 6, 8.5, 260), at(FARWANIYA, 14, 16, 260)], about: "Twenty years on the wards; the young doctors ask her first.",
-    height: 157, build: { heavy: 0.4, belly: 0.2 }, face: { wideEyes: 0.9, noseTip: 0.6, lips: 0.5 }, skin: [0.64, 0.6], eyes: "dark", hair: "hair_bun", grey: 0.15,
+    height: 157, build: { heavy: 0.4, belly: 0.2 }, face: { noseTip: 0.8, lips: 0.5, bags: 0.5, jaw: 0.3 }, skin: [0.64, 0.6], eyes: "dark", hair: "hair_bun", grey: 0.15,
     way: "top #3f6fa8 ; low #3f6fa8 ; shoe #e6e6e4/#8b8f94", wears: ["lanyard"], glasses: "glasses",
   },
   // ---- the malls
@@ -287,20 +287,20 @@ export const CAST: readonly Member[] = [
   {
     id: "barista", name: "Jun", trade: "the barista", group: "seAsian", sex: "male", years: 24, dress: "retail", is: "lively", place: "mall",
     at: [at(AVENUES, 8, 17, 200)], about: "Remembers your order from last month and draws a leaf in the foam.",
-    height: 165, build: { thin: 0.4 }, face: { asian: 0.8, mouthWide: 0.8, smile: 0.7 }, skin: [0.34, 0.8], eyes: "dark", beard: "none", hair: "hair_fringe", tile: 3,
+    height: 165, build: { thin: 0.4 }, face: { asian: 0.6, mouthWide: 0.8, cheeks: 0.5, smile: 0.45 }, skin: [0.34, 0.8], eyes: "dark", beard: "none", hair: "hair_fringe", tile: 3,
     way: "top #22252b ; low #1d1f24 ; shoe #2a2b2e/#e6e6e4 sneakers_m", glasses: "none",
   },
   {
     id: "shop-assistant", name: "Grace", trade: "a shop assistant", group: "seAsian", sex: "female", years: 30, dress: "blouse", is: "shy", place: "mall",
     at: [at(MARINA, 10, 22)], about: "Folds the same shelf of shirts all day and sings under her breath.",
-    height: 152, face: { asian: 0.7, cheeks: 0.8, lips: 0.4 }, skin: [0.38, 0.8], eyes: "dark", hair: "hair_pony", tile: 2,
-    way: "top #22252b ; low #22252c ; shoe #141416", wears: ["lanyard"], not: ["handbag", "shoulderbag", "crossbag"],
+    height: 152, face: { asian: 0.5, cheeks: 0.8, lips: 0.4, chin: 0.4 }, skin: [0.38, 0.8], eyes: "dark", hair: "hair_pony", tile: 2,
+    way: "top #22252b ; low #22252c ; shoe #141416", wears: ["lanyard"],
   },
   {
     id: "shopper", name: "Dana", trade: "out with her friends", group: "gulf", sex: "female", years: 23, dress: "abayaOpen", is: "lively", place: "mall",
     at: [at(AVENUES, 17, 23.5), at(MARINA, 13.5, 16.5, 160)], about: "Never without an iced coffee and three shopping bags.",
-    height: 165, build: { thin: 0.3 }, face: { eyes: 1.1, lips: 0.7, pointed: 0.6 }, skin: [0.26, 0.4], eyes: "hazel",
-    way: "over #29292d ; head #54484a ; top #e9e7e1 ; low #48618a ; shoe #e6e6e4/#d5d2ca sneakers_f", wears: ["handbag_f", "phone"], not: ["shoulderbag", "crossbag"], madeUp: true,
+    height: 165, build: { thin: 0.3 }, face: { lips: 0.8, pointed: 0.6, eyes: 0.5, brow: -0.3 }, skin: [0.26, 0.4], eyes: "hazel",
+    way: "over #29292d ; head #54484a ; top #e9e7e1 ; low #48618a ; shoe #e6e6e4/#d5d2ca sneakers_f", wears: ["shoulderbag"], madeUp: true,
   },
   {
     id: "student-m", name: "Abdullah", trade: "a student", group: "gulf", sex: "male", years: 19, dress: "capTee", is: "shy", place: "mall",
@@ -311,14 +311,14 @@ export const CAST: readonly Member[] = [
   {
     id: "student-f", name: "Fatima", trade: "a student", group: "gulf", sex: "female", years: 20, dress: "abayaColour", is: "hurried",
     at: [at(CAMPUS, 7.5, 15)], about: "Runs between lectures with her notes in her arms and her bag sliding off her shoulder.",
-    height: 158, face: { wideEyes: 0.9, round: 0.6, smile: 0.4 }, skin: [0.34, 0.6], eyes: "brown",
-    way: "over #3d4a44/#c9b48a ; head #c3b2a2 ; shoe #e6e6e4/#d5d2ca sneakers_f", wears: ["backpack"], not: ["handbag", "shoulderbag", "crossbag"], glasses: "glasses",
+    height: 158, face: { apart: 0.7, noseUp: 0.5, chin: 0.3, smile: 0.4 }, skin: [0.34, 0.6], eyes: "brown",
+    way: "over #3d4a44/#c9b48a ; head #c3b2a2 ; shoe #e6e6e4/#d5d2ca sneakers_f", wears: ["shoulderbag"], glasses: "glasses",
   },
   {
     id: "professor", name: "Dr Nabil", trade: "the professor", group: "arab", sex: "male", years: 58, dress: "suit", is: "easygoing",
     at: [at(CAMPUS, 8, 15, 180)], about: "Chalk on his sleeve, a paper in every pocket, and no idea where he parked.",
     height: 171, build: { belly: 0.5, aged: 0.4 }, face: { forehead: 1.1, nose: 0.6, bags: 0.6, smile: 0.4 }, skin: [0.22, 0.2], eyes: "grey", beard: "goatee", hair: "hair_b", grey: 0.85,
-    way: "over #3a332e ; low #3a332e ; top #ece6d8 ; trim #4a5236 ; shoe #4a2f1c oxford_m|shoes_m", wears: ["pen"], glasses: "glasses",
+    way: "over #3a332e ; low #3a332e ; top #ece6d8 ; trim #4a5236 ; shoe #4a2f1c oxford_m|shoes_m", glasses: "glasses",
   },
   // ---- the works: Shuwaikh, the port, the Friday market
   {
@@ -330,7 +330,7 @@ export const CAST: readonly Member[] = [
   {
     id: "car-washer", name: "Dawit", trade: "at the car wash", group: "african", sex: "male", years: 25, dress: "attendant", is: "lively", place: "works",
     at: [at(SHUWAIKH, 8, 21, 240)], about: "Sings while he works and leaves every windscreen without a streak.",
-    height: 178, build: { thin: 0.6 }, face: { african: 0.6, long: 0.9, cheeks: 0.7, forehead: 0.6, smile: 0.6 }, skin: [0.78, 0.2], eyes: "dark", beard: "none",
+    height: 178, build: { thin: 0.6 }, face: { african: 0.6, long: 0.9, cheeks: 0.7, forehead: 0.6, smile: 0.5 }, skin: [0.78, 0.2], eyes: "dark", beard: "none",
     way: "top #1f5fa0/#f0f0ee ; low #2b3448 ; head #1f5fa0 ; shoe #15120f", glasses: "none",
   },
   {
@@ -361,7 +361,7 @@ export const CAST: readonly Member[] = [
     id: "market-woman", name: "Umm Mishal", trade: "selling at the Friday market", group: "gulf", sex: "female", years: 63, dress: "niqab", is: "proud", place: "souq",
     at: [at(FRIDAY_MARKET, 8, 12.5, 160), at(FRIDAY_MARKET, 16, 21, 160)], about: "Sits behind her baskets of dried yoghurt and ghee, and wins every argument about the price.",
     height: 154, build: { heavy: 0.5, belly: 0.3, aged: 0.6 }, skin: [0.5, 0.8], eyes: "dark",
-    way: "over #242426 ; head #242426 ; shoe #141416 flats_f", not: ["handbag", "shoulderbag", "crossbag"],
+    way: "over #242426 ; head #242426 ; shoe #141416 flats_f",
   },
   {
     id: "bird-seller", name: "Naseer", trade: "the bird seller", group: "southAsian", sex: "male", years: 37, dress: "kameez", is: "shy", place: "souq",
@@ -374,7 +374,7 @@ export const CAST: readonly Member[] = [
     id: "barber", name: "Murat", trade: "the barber", group: "arab", sex: "male", years: 34, dress: "shirt", is: "proud",
     at: [at(FARWANIYA, 10, 23)], about: "His own hair is his shop sign; smokes in the doorway between customers.",
     height: 176, build: { muscle: 0.4 }, face: { jaw: 0.9, brow: 0.6, noseUp: -0.6 }, skin: [0.26, 0.3], eyes: "hazel", beard: "trimmed", hair: "hair_quiff",
-    way: "top #22252b ; low #1d1f26 jeans_m ; shoe #2a2b2e/#e6e6e4 sneakers_m", wears: ["watch_m"], glasses: "none",
+    way: "top #7d8288 ; low #1d1f26 jeans_m ; shoe #2a2b2e/#e6e6e4 sneakers_m", glasses: "none",
   },
   {
     id: "grocer", name: "Kareem", trade: "the grocer", group: "southAsian", sex: "male", years: 42, dress: "shirt", is: "easygoing",
@@ -385,7 +385,7 @@ export const CAST: readonly Member[] = [
   {
     id: "mother", name: "Sana", trade: "a mother, with the shopping", group: "southAsian", sex: "female", years: 33, dress: "salwar", is: "hurried",
     at: [at(FARWANIYA, 16, 21, 220), at(KHAITAN, 9, 12)], about: "Two bags in each hand, home before the school bus.",
-    height: 158, build: { heavy: 0.3 }, face: { nose: 0.7, wideEyes: 0.8, long: 0.5 }, skin: [0.46, 0.6], eyes: "brown", hair: "hair_braid",
+    height: 158, build: { heavy: 0.3 }, face: { nose: 0.8, long: 0.6, brow: 0.3 }, skin: [0.46, 0.6], eyes: "brown", hair: "hair_braid",
     way: "top #2c7a6e ; low #efe8d8 ; over #c0602a/#e8d9a8 ; shoe #2a1b12", madeUp: false,
   },
   {
@@ -403,8 +403,8 @@ export const CAST: readonly Member[] = [
   {
     id: "traveller", name: "Hessa", trade: "seeing her son off", group: "gulf", sex: "female", years: 49, dress: "abaya", is: "tired",
     at: [at(AIRPORT, 5, 9, 260), at(AIRPORT, 19, 23, 260)], about: "At departures an hour early with a bag of food he will not be allowed to carry on.",
-    height: 160, build: { heavy: 0.5, belly: 0.3 }, face: { bags: 0.8, round: 0.6, frown: 0.3 }, skin: [0.4, 0.6], eyes: "dark",
-    way: "over #2c2c31 ; head #26262a ; shoe #141416 flats_f", wears: ["handbag_f"], not: ["shoulderbag", "crossbag"],
+    height: 160, build: { heavy: 0.5, belly: 0.3 }, face: { bags: 0.8, jaw: 0.5, mouthLow: 0.5, frown: 0.3 }, skin: [0.4, 0.6], eyes: "dark",
+    way: "over #2c2c31 ; head #26262a ; shoe #141416 flats_f", wears: ["shoulderbag"],
   },
   // ---- the suburbs
   {
@@ -416,14 +416,14 @@ export const CAST: readonly Member[] = [
   {
     id: "nanny", name: "Marites", trade: "a nanny", group: "seAsian", sex: "female", years: 45, dress: "uniformF", is: "steady", place: "homes",
     at: [at(MISHREF, 16, 19.5), at(MISHREF, 7, 8.5)], about: "Has raised three of the family's children and is halfway through the fourth.",
-    height: 151, build: { heavy: 0.35, belly: 0.2 }, face: { asian: 0.7, round: 0.9, noseWide: 0.5, smile: 0.5 }, skin: [0.4, 0.8], eyes: "dark", hair: "hair_bun", grey: 0.2, tile: 1,
-    way: "top #9ab8c8 ; low #9ab8c8 ; shoe #e6e6e4/#d5d2ca sneakers_f", not: ["handbag", "shoulderbag", "crossbag"],
+    height: 151, build: { heavy: 0.35, belly: 0.2 }, face: { asian: 0.5, noseWide: 0.7, full: 0.4, cheeks: 0.4, smile: 0.45 }, skin: [0.4, 0.8], eyes: "dark", hair: "hair_bun", grey: 0.2, tile: 1,
+    way: "top #9ab8c8 ; low #9ab8c8 ; shoe #e6e6e4/#d5d2ca sneakers_f",
   },
   {
     id: "housekeeper", name: "Tigist", trade: "a housekeeper", group: "african", sex: "female", years: 27, dress: "uniformHijab", is: "shy", place: "homes",
     at: [at(SURRA, 7, 11), at(SURRA, 16, 18)], about: "Walks to the co-op with the list in her hand and her eyes on the pavement.",
-    height: 163, build: { thin: 0.5 }, face: { african: 0.55, long: 0.9, cheeks: 0.9, eyes: 0.6 }, skin: [0.72, 0.3], eyes: "dark",
-    way: "top #c8a8b0 ; low #c8a8b0 ; head #d8cdbf ; shoe #141416 flats_f", not: ["handbag", "shoulderbag", "crossbag"],
+    height: 163, build: { thin: 0.5 }, face: { african: 0.55, long: 0.9, cheeks: 0.9, eyes: 0.4 }, skin: [0.72, 0.3], eyes: "dark",
+    way: "top #c8a8b0 ; low #c8a8b0 ; head #d8cdbf ; shoe #141416 flats_f",
   },
   {
     id: "driver", name: "Rajan", trade: "the family's driver", group: "southAsian", sex: "male", years: 49, dress: "shirt", is: "careful", place: "homes",
@@ -440,13 +440,13 @@ export const CAST: readonly Member[] = [
   {
     id: "school-teacher-w", name: "Sarah", trade: "a teacher at the English school", group: "western", sex: "female", years: 35, dress: "dress", is: "hurried", place: "homes",
     at: [at(SALWA, 6.5, 15)], about: "A tote bag of exercise books, a lanyard of keys, and always running for the bell.",
-    height: 170, build: { thin: 0.2 }, face: { long: 0.7, noseUp: 0.6, lips: -0.5, forehead: 0.4 }, skin: [0.1, -0.6], eyes: "grey", hair: "hair_bob", hairColour: "#86653d",
-    way: "top #2f5a60 ; shoe #2a1b12 flats_f", wears: ["shoulderbag_f", "lanyard"], not: ["handbag", "crossbag"], glasses: "glasses",
+    height: 170, build: { thin: 0.2 }, face: { long: 0.8, noseUp: 0.6, lips: -0.5, chin: 0.4 }, skin: [0.1, -0.6], eyes: "grey", hair: "hair_bob", hairColour: "#4e4030",
+    way: "top #2f5a60 ; shoe #2a1b12 flats_f", wears: ["lanyard"], glasses: "glasses",
   },
   {
     id: "grandmother-saree", name: "Lakshmi", trade: "a grandmother, visiting", group: "southAsian", sex: "female", years: 65, dress: "saree", is: "easygoing",
     at: [at(SALEM_MUBARAK, 9.5, 12, 320), at(MAHBOULA, 17, 20, 240)], about: "Here for the winter to see the grandchildren; feeds the cats in the car park.",
-    height: 150, build: { heavy: 0.4, belly: 0.4, aged: 0.6 }, face: { round: 0.8, noseTip: 0.8, bags: 0.6, smile: 0.5 }, skin: [0.62, 0.6], eyes: "dark", hair: "hair_bun", grey: 0.8,
+    height: 150, build: { heavy: 0.4, belly: 0.4, aged: 0.6 }, face: { noseTip: 0.9, bags: 0.8, lips: -0.3, mouthLow: 0.5, cheeks: -0.4, smile: 0.35 }, skin: [0.62, 0.6], eyes: "dark", hair: "hair_bun", grey: 0.8,
     way: "over #2f6a8a/#e8c96a ; top #2f6a8a ; shoe #2a1b12", glasses: "glasses", madeUp: false,
   },
   {
@@ -470,7 +470,7 @@ export const CAST: readonly Member[] = [
   {
     id: "shop-worker", name: "Siti", trade: "works in a shop at the souq", group: "seAsian", sex: "female", years: 25, dress: "uniformHijab", is: "lively", place: "souq",
     at: [at(SOUQ_SHARQ, 10, 22, 160)], about: "Sends a voice message home in every break, laughing through all of it.",
-    height: 158, build: { thin: 0.35 }, face: { asian: 0.6, cheeks: 0.9, wideEyes: 0.5, smile: 0.7 }, skin: [0.5, 0.8], eyes: "dark", tile: 2,
+    height: 158, build: { thin: 0.35 }, face: { asian: 0.45, cheeks: 0.9, mouthWide: 0.5, smile: 0.5 }, skin: [0.5, 0.8], eyes: "dark", tile: 2,
     way: "top #a8a8c8 ; low #a8a8c8 ; head #d8cdbf ; shoe #141416 flats_f",
   },
   // ---- the south: Fahaheel, Ahmadi, Mahboula
@@ -478,7 +478,7 @@ export const CAST: readonly Member[] = [
     id: "grandmother-fahaheel", name: "Umm Saad", trade: "a grandmother, at the souq", group: "gulf", sex: "female", years: 72, dress: "niqab", is: "careful", place: "souq",
     at: [at(FAHAHEEL, 8, 11.5), at(FAHAHEEL, 16.5, 20)], about: "Presses every melon before she buys one, with her grandson carrying the bags.",
     height: 150, build: { thin: 0.3, aged: 0.9 }, skin: [0.48, 0.8], eyes: "dark",
-    way: "over #26262a ; head #26262a ; shoe #141416 flats_f", wears: ["cane"], not: ["handbag", "shoulderbag", "crossbag"],
+    way: "over #26262a ; head #26262a ; shoe #141416 flats_f", wears: ["cane"],
   },
   {
     id: "fishmonger", name: "Ibrahim", trade: "the fishmonger", group: "arab", sex: "male", years: 45, dress: "teeJeans", is: "lively", place: "souq",
@@ -489,7 +489,7 @@ export const CAST: readonly Member[] = [
   {
     id: "oil-engineer", name: "James", trade: "a drilling engineer", group: "western", sex: "male", years: 48, dress: "hiVis", is: "steady", place: "works",
     at: [at(AHMADI, 5.5, 16)], about: "Twenty years in the oilfields of four countries; drinks his tea the local way now.",
-    height: 182, build: { heavy: 0.4, belly: 0.4, frame: 0.5 }, face: { nose: 0.7, jaw: 0.7, squint: 0.6 }, skin: [0.14, -0.5], eyes: "blue", beard: "trimmed", hairColour: "#86653d", grey: 0.5,
+    height: 182, build: { heavy: 0.4, belly: 0.4, frame: 0.5 }, face: { nose: 0.7, jaw: 0.7, squint: 0.6 }, skin: [0.14, -0.5], eyes: "blue", beard: "trimmed", hairColour: "#4e4030", grey: 0.5,
     way: "top #5c6166 ; low #6f6250 chinos_m ; over #ff6a1a/#d9dcde ; head #f0f0ee ; shoe #2a1b12", not: ["cap_m"], wears: ["hardhat_m"], glasses: "shades",
   },
   {
@@ -501,13 +501,13 @@ export const CAST: readonly Member[] = [
   {
     id: "fuel-attendant", name: "Arif", trade: "at the fuel station", group: "southAsian", sex: "male", years: 27, dress: "attendant", is: "easygoing", place: "works",
     at: [at(MAHBOULA, 0, 24, 280)], about: "Cleans your windscreen whether you ask or not, and salutes when you leave.",
-    height: 168, build: { thin: 0.4 }, face: { mouthWide: 0.8, eyes: 0.6, smile: 0.6 }, skin: [0.6, 0.5], eyes: "dark", beard: "trimmed",
+    height: 168, build: { thin: 0.4 }, face: { mouthWide: 0.8, eyes: 0.6, smile: 0.5 }, skin: [0.6, 0.5], eyes: "dark", beard: "trimmed",
     way: "top #1f7a4a/#e8c22a:hoops ; low #23262d ; head #1f7a4a ; shoe #2a2b2e/#2a2b2e", glasses: "none",
   },
   {
     id: "kout-family-man", name: "Khaled", trade: "out with the family", group: "gulf", sex: "male", years: 37, dress: "dishdashaBare", is: "easygoing", place: "mall",
     at: [at(KOUT, 17, 23)], about: "A child on his shoulders and another holding his sleeve, in no hurry at all.",
-    height: 176, build: { heavy: 0.45, belly: 0.5, frame: 0.4 }, face: { round: 0.8, eyes: 0.6, smile: 0.6 }, skin: [0.38, 0.7], eyes: "brown", beard: "trimmed", hair: "hair_crop",
+    height: 176, build: { heavy: 0.45, belly: 0.5, frame: 0.4 }, face: { round: 0.8, eyes: 0.6, smile: 0.5 }, skin: [0.38, 0.7], eyes: "brown", beard: "trimmed", hair: "hair_crop",
     way: "top #e7e6e3 ; shoe #3a2416 sandals_m", winterWay: "top #2d3440 ; shoe #3a2416 sandals_m", wears: ["watch_m"],
   },
   // ---- the desert and the farms
@@ -545,8 +545,8 @@ export const CAST: readonly Member[] = [
   {
     id: "jahra-baker-w", name: "Umm Ahmad", trade: "bakes flatbread to sell", group: "arab", sex: "female", years: 52, dress: "daraa", is: "lively", place: "souq",
     at: [at(JAHRA, 6, 12, 200)], about: "Slaps dough on the hot dome and talks to four customers at once.",
-    height: 156, build: { heavy: 0.6, belly: 0.4, frame: 0.4 }, face: { round: 0.9, mouthWide: 0.7, smile: 0.6 }, skin: [0.36, 0.6], eyes: "brown",
-    way: "top #8a4a2a/#e8c96a:print ; head #54484a ; shoe #2a1b16", not: ["handbag", "shoulderbag", "crossbag"],
+    height: 156, build: { heavy: 0.6, belly: 0.4, frame: 0.4 }, face: { mouthWide: 0.8, full: 0.6, noseWide: 0.5, smile: 0.5 }, skin: [0.36, 0.6], eyes: "brown",
+    way: "top #8a4a2a/#e8c96a:print ; head #54484a ; shoe #2a1b16",
   },
   // ---- Dasma, the park
   {
