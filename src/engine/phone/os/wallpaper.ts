@@ -7,7 +7,7 @@ import { both, type Words } from "../kit/words";
  * Gulf, the dunes, and sadu, the Bedouin weaving. Each is painted for the hour (day, dusk, night) in
  * two layers, what's far and what's near, which slide a little against each other as the pages turn.
  */
-export const WALLPAPERS: readonly Words[] = [both("The Towers", "الأبراج"), both("Dunes", "الكثبان"), both("Sadu", "السدو")];
+export const WALLPAPERS: readonly Words[] = [both("Towers", "الأبراج"), both("Dunes", "الكثبان"), both("Sadu", "السدو")];
 export type Mood = "day" | "dusk" | "night";
 export const moodAt = (hour: number): Mood => (hour >= 7 && hour < 16.3 ? "day" : (hour >= 16.3 && hour < 18.8) || (hour >= 5 && hour < 7) ? "dusk" : "night");
 
