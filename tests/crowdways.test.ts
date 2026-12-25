@@ -602,6 +602,25 @@ describe("who goes in, and who comes out", () => {
     expect(p.crowd.people.filter(w => !w.away).length).toBeGreaterThan(8);
   }, 60_000);
 
+  it("somebody with a name never turns up on a runner's legs, and walks as their own years have them", () => {
+    const q = quarter(40, 5, null);
+    // (everywhere is the spice seller's stand: he's 58, in a dishdasha; whoever turns up there who could be him, is)
+    q.crowd.whereAt = () => ({ place: "souq", cast: "spice-seller" });
+    // (and every third pair of legs waiting to turn up is a runner's)
+    q.crowd.people.forEach((w, i) => { if (i % 3 === 0) w.persona = { ...w.persona, kind: "jogger", elder: false, speed: 2.9 }; });
+    let named = 0, joggers = 0;
+    for (let t = 0; t < 90; t += 0.05) {
+      q.step(0.05, 17 + t / 120);
+      for (const w of q.crowd.people) {
+        if (w.away) continue;
+        if (w.persona.kind === "jogger") { joggers++; expect(w.c.params.look.wear?.cast).toBeUndefined(); }
+        if (w.c.params.look.wear?.cast) { named++; expect(w.persona.elder).toBe(true); expect(w.persona.speed).toBeLessThanOrEqual(1.08); }
+      }
+    }
+    expect(named).toBeGreaterThan(100);
+    expect(joggers).toBeGreaterThan(100);
+  }, 60_000);
+
   it("a driver put out of their car doesn't go for a run", () => {
     const q = quarter(4, 3, null), p = q.crowd.people[0]!;
     for (let s = 0; s < 400; s++) { q.crowd.park(p); expect(q.crowd.adopt(p.c, s * 7919 + 3).walker.persona.kind).not.toBe("jogger"); }

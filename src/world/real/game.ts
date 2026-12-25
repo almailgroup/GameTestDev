@@ -12,9 +12,9 @@ import * as THREE from "three";
 import { Airfield } from "./airfield/Airfield";
 import { Planes } from "./airfield/Planes";
 import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
-import { loadCharacters } from "../../engine/character/assets";
+import { hisClothes, loadCharacters } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
-import { residentsAt } from "./residents";
+import { residentsAt, themselves } from "./residents";
 import { peopleAt } from "./streetPeople";
 import type { GroundProbe } from "../../engine/animation/FootIK";
 import type { BodyParams } from "../../engine/character/params";
@@ -39,6 +39,7 @@ import { AreaLabel } from "../../playground/ui/AreaLabel";
 import { Minimap } from "../../playground/ui/Minimap";
 import { breeze } from "../env/breeze";
 import { CarScreen } from "../../playground/ui/CarScreen";
+import { handWord, holdPad } from "../../playground/ui/padIcons";
 import { runCarScreen } from "../../playground/drive/carScreenView";
 import { Notices } from "../../playground/ui/notices";
 import { Pause } from "../../playground/ui/pause";
@@ -59,6 +60,7 @@ import { beamsIn } from "../traffic/vehicleRig";
 import { SPEED_CAMERAS } from "./roadside/cameras";
 import { drawCamerasMini, SpeedCameras } from "./roadside/speedCameras";
 import { Crowd } from "../../playground/crowd/Crowd";
+import { contactShade } from "../../playground/crowd/ContactShade";
 import { CityLife } from "../../playground/crowd/CityLife";
 import { FootMap } from "../../playground/crowd/footmap";
 import { Carried } from "../../playground/crowd/Carried";
@@ -285,13 +287,18 @@ export async function startReal(s: Shared): Promise<void> {
   const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin, playerStyle());
   const player = new Player(assets, world, playerParams(playerSeed), home.at, home.heading);
   // (the wardrobe in the menu: changed as it's picked)
-  options.on("you", () => player.apply(playerParams(playerSeed)));
+  options.on("you", () => { void hisClothes(assets.people, playerParams(playerSeed)).then(() => player.apply(playerParams(playerSeed))); });
   player.tuning = settings.move;
   player.sense = senseAt;
   player.feet = settings.feet;
   player.reflexes = settings.reflexes;
   player.stand.weight = 1;
   scene.add(player.character.root);
+  // (the shade they keep off the ground they stand on, among everybody's: it stays on the ground when they jump)
+  contactShade(scene).others.push({ get root() { return player.character.root; }, onFoot: () => !drive.driving && !drive.boarding && !player.active && !player.swimming, up: () => {
+    const { x, y, z } = player.character.root.position;
+    return player.body.ground === "ground" ? 0 : y - (rw.floorAt(x, z, y + 0.3));
+  } });
   // the sea to swim in, with the waves it's drawn with: where the coast says it's water, or it's been dredged
   // under a pier or along a quay (not a hollow inland that's under the sea's level)
   const swellHere = (x: number, z: number) => swellAt(x, z) * shoaled(SEA - rw.heightAt(x, z));
@@ -372,7 +379,7 @@ export async function startReal(s: Shared): Promise<void> {
   crowd.ground = peopleGround;
   crowd.reflexes = settings.reflexes;
   // (who's about goes by the neighbourhood and the hour too, and the people with names are at their places)
-  crowd.whereAt = residentsAt(peopleAt(rw, sites, () => isCool(env.weather)), { hour: () => env.timeOfDay, out: () => crowd.people.filter(w => !w.away).map(w => w.c.params) });
+  crowd.whereAt = residentsAt(peopleAt(rw, sites, () => isCool(env.weather)), { hour: () => env.timeOfDay, out: () => crowd.people.filter(themselves).map(w => w.c.params) });
   crowd.fill(lifeOn ? quality.crowd : 0, 1);
   const life = new CityLife(crowd, {
     ground: peopleGround, sense: peopleSense, sight: peopleSight, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),
@@ -524,7 +531,7 @@ export async function startReal(s: Shared): Promise<void> {
     if (hover.active) { hover.stop(); hud.toast("Back on the ground"); return; }
     if (phone.out || phone.shown) phone.drop();
     hover.start(camera);
-    hud.toast(input.lastDevice === "controller" ? "Flying: left stick fly · right stick look · RT up · LT down · A land here · B back"
+    hud.toast(input.lastDevice === "controller" ? `Flying: left stick fly · right stick look · ${handWord("RT")} up · ${handWord("LT")} down · ${handWord("A")} land here · ${handWord("B")} back`
       : input.lastDevice === "touch" ? "Flying: the stick to fly · drag to look · Land to set down here"
       : "Flying: WASD fly · Space up · C down · Shift faster · Enter land here · O back");
   };
@@ -643,7 +650,11 @@ export async function startReal(s: Shared): Promise<void> {
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
   if (import.meta.env.DEV || dev) Object.assign(window, { playground: { planes, flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools: dev?.tools ?? pause, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, carPool: pool, slowMo: (v: number) => { timeScale = v; } } });
-  input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
+  input.onPad = (name, on, using) => {
+    hud.toast(!on ? `${name} disconnected` : input.known ? `${name} connected` : `${name}: this browser doesn't know its buttons. Try Chrome, Edge or Safari`, on && !input.known ? 7 : undefined);
+    // (its batteries gone at the wheel: the game waits)
+    if (using && !pause.paused && !(mapScreen?.open || hover.active || phone.out || acts.photoOn || arrival.busy)) pause.setPaused(true);
+  };
   for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) hud.toast(`${padName(p.id)} found: press any button`);
   if (note) hud.toast(note);
 
@@ -669,11 +680,12 @@ export async function startReal(s: Shared): Promise<void> {
     // (the first frame's own time may lie a little before the timer was made)
     const real = Math.max(0, timer.getDelta()), raw = Math.min(snapStep(real, scaler.target), 0.1);
     input.poll();
+    holdPad(input.padId);
     if (arrival.busy) input.hush();
     acts.early(raw);
     const menuWas = hover.active || phone.out || !!mapScreen?.open;
     if (!phone.out && !acts.menu.open && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) { if (mapScreen?.open) mapScreen.toggle(); toggleHover(); }
-    if (hover.active && input.tapped("KeyL")) { options.set("gameplay.placeNames", !flyLabels.enabled); hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
+    if (hover.active && (input.tapped("KeyL") || input.padTapped("X"))) { options.set("gameplay.placeNames", !flyLabels.enabled); hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
     if (hover.active && (input.tapped("Enter") || input.tapped("NumpadEnter") || input.padTapped("A"))) {
       const at = hover.landing();
       if (at) { hover.stop(); void teleport(at.x, at.z, "here"); hud.toast("Landing"); }
@@ -688,7 +700,7 @@ export async function startReal(s: Shared): Promise<void> {
       if (mapScreen.open) mapScreen.control(input);
     }
     const paused = pause.paused || !!mapScreen?.open;
-    if (!phone.out && !paused && !hover.active && !drive.driving && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || input.padTapped("Up"))) phone.takeOut();
+    if (!phone.out && !paused && !hover.active && !drive.driving && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || (input.padTapped("Up") && !rooms?.inLift(player.character.root.position)))) phone.takeOut();
     else if (phone.out && input.tapped("KeyM")) phone.putAway();
     if ((player.active || player.swimming) && (phone.out || phone.shown)) phone.drop();
     input.phoneMode = phone.out;
@@ -707,6 +719,9 @@ export async function startReal(s: Shared): Promise<void> {
     // the doors (and the lifts) to hand: E, Y or the button
     const byDoor = atDoor && !drive.prompting && !riding && !ferry?.prompting && game && !paused && !hold;
     if (byDoor && (input.tapped("KeyE") || input.padTapped("Y"))) rooms!.act(player.character.root.position);
+    // (in a lift, up and down on the D-pad pick the floor; anywhere else, down is the camera's distance)
+    const floor = !paused && !hold && !drive.driving ? (pad("Up") ? 1 : 0) - (pad("Down") ? 1 : 0) : 0;
+    if (floor && !rooms?.inLift(player.character.root.position, floor as 1 | -1) && floor < 0 && !drive.boarding) follow.zoomNext();
     if (world3d && (input.tapped("KeyP") || (game && input.tapped("Escape")) || pad("Menu"))) pause.setPaused(!pause.paused);
     dev?.keys({ world: world3d, pad, paused, driving: drive.driving, riding });
     // on foot, seen from behind or from their own eyes

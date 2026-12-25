@@ -122,3 +122,13 @@ export function padIconFor(name: string, kind: PadKind): string {
   if (name === "Menu") return menu().replace("Menu button", "Options button");
   return padIcon(name);
 }
+
+let inHand = "", kind: PadKind = "xbox";
+/** The controller in hand (its id, each frame): the prompts over the game draw its own buttons. */
+export function holdPad(id: string): void { if (id && id !== inHand) { inHand = id; kind = padKind(id); } }
+export const handKind = (): PadKind => kind;
+/** A button of the controller in hand, drawn, by its Xbox name. */
+export const handIcon = (name: string): string => padIconFor(name, kind);
+const WORDS: Record<string, string> = { A: "Cross", B: "Circle", X: "Square", Y: "Triangle", LB: "L1", RB: "R1", LT: "L2", RT: "R2", LS: "L3", RS: "R3", View: "Create", Menu: "Options" };
+/** The same in words, for a notice that can't have a picture in it. */
+export const handWord = (name: string): string => (kind === "playstation" ? WORDS[name] ?? name : name);

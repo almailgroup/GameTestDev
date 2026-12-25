@@ -94,7 +94,7 @@ export function mountDev(d: DevDeps) {
     keys(k: DevKeys): void {
       if (k.world && input.tapped("KeyR")) d.goTo(0);
       if (k.world) d.spots.forEach((s, i) => { if (s.key && input.tapped(`Digit${s.key}`)) d.goTo(i); });
-      if (!k.driving && (input.tapped("Semicolon") || k.pad("Down"))) tools.togglePhysicsView();
+      if (!k.driving && (input.tapped("Semicolon"))) tools.togglePhysicsView();
       if (k.world && input.tapped("Period")) { pause.setPaused(true); d.step(); }
       if (input.tapped("KeyH")) hud.toggleHelp();
       if (input.tapped("KeyJ")) d.notices.toast(d.fog.toggle() ? "Haze on" : "Haze off");

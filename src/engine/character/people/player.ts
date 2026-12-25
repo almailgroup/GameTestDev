@@ -7,7 +7,7 @@ import { personFor, personWith, type BeardKind, type DressName, type Fixed } fro
 /**
  * What the player's own body is: a person of Kuwait in any of the kit's dresses (look.ts), or Epic's
  * orange mannequin. A Kuwaiti man of about thirty in a white dishdasha, ghutra and agal, described by
- * hand as the people with names are (HERO), with a steel watch and a pen in his pocket; the wardrobe in the menu (the `you.` options) changes what he wears, `?player=suit` (or any other
+ * hand as the people with names are (HERO), with a steel watch (and a pen in his pocket, seen when his ghutra is thrown back); the wardrobe in the menu (the `you.` options) changes what he wears, `?player=suit` (or any other
  * dress's name, or `mannequin`) tries another, and `player.apply(playerBody(...))` changes it while playing.
  * Another seed is somebody else altogether.
  */
@@ -50,6 +50,8 @@ export function playerWears(search = typeof location === "undefined" ? "" : loca
   const wears = o.get("you.wears");
   return wears === "dishdasha" ? ({ ghutra: "dishdasha", shemagh: "dishdashaShemagh", cap: "dishdashaCap", bare: "dishdashaBare" } as const)[o.get("you.head")] : wears;
 }
+/** is this one the wardrobe has (and none that only the address can ask for)? */
+export const inWardrobe = (w: PlayerWears): boolean => /^dishdasha/.test(w) || (OUTFITS as readonly string[]).includes(w);
 /** what the wardrobe says besides */
 export function playerStyle(o: Options = options): PlayerStyle {
   return { head: o.get("you.head"), drape: o.get("you.drape"), colour: o.get("you.colour"), set: Number(o.get("you.set")) - 1, shoes: o.get("you.shoes"), watch: o.get("you.watch"), beard: o.get("you.beard"), eyewear: o.get("you.eyewear") };
@@ -80,9 +82,10 @@ function dressed(wears: DressName, s: PlayerStyle): Fixed {
     const feet = FEET[shoes === "own" ? "sandals" : shoes];
     out.way = [`top ${ROBES[s.colour ?? "white"]}`, CLOTHS[head], feet[0]].filter(Boolean).join(" ; ");
     out.wears.push(feet[1]);
-    // (the dress's own headcloth off, his on: pushed back off the forehead, unless he says)
+    // (the dress's own headcloth off, his on: its ends forward over the chest, which is clean from behind, where
+    // he's seen from most; thrown back, across or pressed to a peak if he says)
     out.not.push("ghutra", "agal", "gahfiya");
-    if (head === "ghutra" || head === "shemagh") out.wears.push(DRAPED[s.drape ?? "back"], "agal");
+    if (head === "ghutra" || head === "shemagh") out.wears.push(DRAPED[s.drape ?? "classic"], "agal");
     else if (head === "cap") out.wears.push("gahfiya");
     out.wears.push("pen");
   } else {

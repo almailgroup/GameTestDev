@@ -4,7 +4,7 @@ import "./world/env/fog3d";
 import "./styles.css";
 import { Arrival } from "./intro/arrival";
 import { opening } from "./intro/opening";
-import { loadCharacters } from "./engine/character/assets";
+import { hisClothes, loadCharacters } from "./engine/character/assets";
 import type { Threat } from "./engine/animation/Awareness";
 import type { GroundProbe } from "./engine/animation/FootIK";
 import { Character } from "./engine/character/Character";
@@ -21,8 +21,10 @@ import { CityLife } from "./playground/crowd/CityLife";
 import { Carried } from "./playground/crowd/Carried";
 import { FootMap } from "./playground/crowd/footmap";
 import { bodyZone, Crowd, strikeZone } from "./playground/crowd/Crowd";
+import { contactShade } from "./playground/crowd/ContactShade";
 import { load } from "./playground/settings";
 import { CarScreen } from "./playground/ui/CarScreen";
+import { handWord, holdPad } from "./playground/ui/padIcons";
 import { runCarScreen } from "./playground/drive/carScreenView";
 import { Notices } from "./playground/ui/notices";
 import { Pause } from "./playground/ui/pause";
@@ -328,7 +330,7 @@ async function start(): Promise<void> {
   const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin, playerStyle());
   const player = new Player(assets, world, playerParams(PLAYER_SEED), home.at, home.heading);
   // (the wardrobe in the menu: changed as it's picked)
-  options.on("you", () => player.apply(playerParams(PLAYER_SEED)));
+  options.on("you", () => { void hisClothes(assets.people, playerParams(PLAYER_SEED)).then(() => player.apply(playerParams(PLAYER_SEED))); });
   player.tuning = settings.move;
   // what's in front, for climbing
   player.sense = senseAt;
@@ -336,6 +338,11 @@ async function start(): Promise<void> {
   player.reflexes = settings.reflexes;
   player.stand.weight = 1;
   scene.add(player.character.root);
+  // (the shade they keep off the ground they stand on, among everybody's: it stays on the ground when they jump)
+  contactShade(scene).others.push({ get root() { return player.character.root; }, onFoot: () => !drive.driving && !drive.boarding && !player.active && !player.swimming, up: () => {
+    const { x, y, z } = player.character.root.position;
+    return player.body.ground === "ground" ? 0 : y - (groundAt(x, z, y + 0.3, 3)?.y ?? floorAt(x, z));
+  } });
 
   const crowd = new Crowd(scene, assets, world);
   crowd.ground = groundAt;
@@ -483,7 +490,11 @@ async function start(): Promise<void> {
   };
 
   // a controller coming or going
-  input.onPad = (name, on) => hud.toast(on ? `${name} connected` : `${name} disconnected`);
+  input.onPad = (name, on, using) => {
+    hud.toast(!on ? `${name} disconnected` : input.known ? `${name} connected` : `${name}: this browser doesn't know its buttons. Try Chrome, Edge or Safari`, on && !input.known ? 7 : undefined);
+    // (its batteries gone at the wheel: the game waits)
+    if (using && !pause.paused && !(mapScreen?.open || hover?.active || phone.out || acts.photoOn)) pause.setPaused(true);
+  };
   for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) hud.toast(`${padName(p.id)} found: press any button`);
   let lastLanding = player.lastLanding;
 
@@ -584,7 +595,7 @@ async function start(): Promise<void> {
     if (phone.out || phone.shown) phone.drop();
     hover.start(camera);
     hud.toast(input.lastDevice === "controller"
-      ? "Flying: left stick fly · right stick look · RT up · LT down · A land here · B back"
+      ? `Flying: left stick fly · right stick look · ${handWord("RT")} up · ${handWord("LT")} down · ${handWord("A")} land here · ${handWord("B")} back`
       : input.lastDevice === "touch" ? "Flying: the stick to fly · drag to look · Land to set down here"
       : "Flying: WASD fly · Space up · C down · Shift faster · Enter land here · O back");
   };
@@ -635,13 +646,14 @@ async function start(): Promise<void> {
     const real = Math.max(0, timer.getDelta());
     const raw = Math.min(snapStep(real, scaler.target), 0.1);
     input.poll();
+    holdPad(input.padId);
     acts.early(raw);
     // a button that closes a menu (A picks a place on the map or lands from hover mode, B backs out
     // of them or the phone) isn't also the game's this frame: no jump, no stumble on the way out
     const menuWas = !!mapScreen?.open || !!hover?.active || phone.out;
     // the map screen: open and close it; while it's open the game waits and the controls are the map's
     if (hover && !phone.out && !acts.menu.open && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) toggleHover();
-    if (hover?.active && flyLabels && input.tapped("KeyL")) { options.set("gameplay.placeNames", !flyLabels.enabled); hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
+    if (hover?.active && flyLabels && (input.tapped("KeyL") || input.padTapped("X"))) { options.set("gameplay.placeNames", !flyLabels.enabled); hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
     if (hover?.active && (input.tapped("Enter") || input.tapped("NumpadEnter") || input.padTapped("A"))) {
       const at = hover.landing();
       // (onto whatever is under the camera: a roof, not the inside of the building below it)
@@ -686,6 +698,7 @@ async function start(): Promise<void> {
     drive.update(raw, game && !paused && !riding, phone.out || phone.shown);
     ferry?.update(raw * (paused ? 0 : timeScale), game && !paused && !drive.driving, drive.prompting || drive.driving || phone.out || phone.shown);
     if (world3d && (input.tapped("KeyP") || (game && input.tapped("Escape")) || pad("Menu"))) pause.setPaused(!pause.paused);
+    if (pad("Down") && !paused && !drive.driving && !drive.boarding) follow.zoomNext();
     if (pad("RS") && !drive.driving) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
     // the controls, turned into a direction relative to the camera

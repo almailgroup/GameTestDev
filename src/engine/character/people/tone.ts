@@ -30,18 +30,19 @@ const choose = <T>(r: () => number, list: Weighted<T>): T => {
 const shade = (c: Rgb, by: number): Rgb => c.map(v => v * (1 + 0.14 * by)) as Rgb;
 
 /**
- * Skin with no undertone, from very fair to very dark: what the bleached photographs are multiplied by
- * (so these are lighter and greyer than skin itself). The dark end is a cool brown, not an orange.
+ * Skin with no undertone, from very fair to very dark, as it looks in good daylight (material.ts, paintFor, finds the
+ * paint that's seen so). Measured skin is duller than one thinks: its yellow (CIE b*) is 10 to 24 at every lightness,
+ * more than that reads as jaundice or a tan out of a bottle. The dark end is a cool brown, not an orange.
  */
-const RAMP: readonly Rgb[] = ["#f4dccd", "#eac6ab", "#d9aa86", "#c08c66", "#a06e4c", "#7f553b", "#5f3f2e", "#463026"].map(rgb);
+const RAMP: readonly Rgb[] = ["#f4dccd", "#e7c7ae", "#d3ac8d", "#b98e6f", "#997054", "#7a5640", "#5d4030", "#453027"].map(rgb);
 
 /** The skin's colour: melanin 0 … 1, undertone -1 (pink) … 1 (golden, olive). */
 export function skinHex(melanin: number, undertone = 0): string {
   const x = clamp(melanin) * (RAMP.length - 1), i = Math.min(RAMP.length - 2, Math.floor(x));
   let c = mix(RAMP[i]!, RAMP[i + 1]!, x - i);
-  // (an undertone shows most in the middle tones, least in the darkest)
-  const u = clamp(undertone, -1, 1) * (1 - 0.45 * melanin);
-  c = u > 0 ? [c[0] * (1 - 0.012 * u), c[1] * (1 + 0.035 * u), c[2] * (1 - 0.085 * u)] : [c[0] * (1 - 0.012 * u), c[1] * (1 + 0.04 * u), c[2] * (1 - 0.045 * u)];
+  // (an undertone shows most in the middle tones, less in the darkest; and in the fairest the same step is lilac one way, green the other)
+  const u = clamp(undertone, -1, 1) * (1 - 0.45 * melanin) * Math.min(1, 0.4 + 2 * melanin);
+  c = u > 0 ? [c[0] * (1 - 0.008 * u), c[1] * (1 + 0.014 * u), c[2] * (1 - 0.045 * u)] : [c[0] * (1 - 0.012 * u), c[1] * (1 + 0.04 * u), c[2] * (1 - 0.045 * u)];
   // olive: a strong golden undertone on middle skin greys a little
   const olive = Math.max(0, u - 0.5) * 2 * (1 - Math.abs(melanin - 0.4) * 2);
   if (olive > 0) { const g = grey(c); c = mix(c, [g, g * 1.02, g * 0.96], 0.12 * olive); }
@@ -76,6 +77,7 @@ export interface Folk {
 }
 
 // hair as it grows (single hairs are lighter than a head of them: these are heads)
+// (as they're seen in good daylight, as skin is)
 const BLACK = "#1f1b19", SOFT = "#29231f", DARK = "#33261d", BROWN = "#48301f", CHESTNUT = "#5d3b25", AUBURN = "#6e3a22", DARKBLOND = "#86653d", BLOND = "#ae8c58", RED = "#8e4a28";
 export const GREY = "#8c8984", WHITE = "#cfccc6";
 /** dyed: henna on a beard or a head, and the lighter browns and blonds out of a bottle */
@@ -114,7 +116,7 @@ export const FOLK: Record<Kin, Folk> = {
     beards: { trimmed: 0.2, full: 0.05, tache: 0.08, goatee: 0.1, stubble: 0.2 },
   },
   western: {
-    skin: [0.02, 0.34, 0.35], under: [-1, 0.5], hair: [[1, SOFT], [2, DARK], [3, BROWN], [2, CHESTNUT], [2, DARKBLOND], [1.4, BLOND], [0.5, AUBURN], [0.35, RED]],
+    skin: [0.05, 0.34, 0.35], under: [-0.6, 0.5], hair: [[1, SOFT], [2, DARK], [3, BROWN], [2, CHESTNUT], [2, DARKBLOND], [1.4, BLOND], [0.5, AUBURN], [0.35, RED]],
     eyes: [[4, "dark"], [22, "brown"], [9, "light"], [2, "amber"], [14, "hazel"], [11, "green"], [8, "grey"], [30, "blue"]], freckled: 0.14,
     beards: { trimmed: 0.16, full: 0.06, tache: 0.03, goatee: 0.05, stubble: 0.24 },
   },
@@ -176,11 +178,13 @@ export function toneFor(r: () => number, o: ToneOf): Tone {
   const natural = choose(r, folk.hair), tint = r() * 2 - 1;
   const onset = 30 + r() * 22, all = onset + 16 + r() * 16;
   let greyShare = clamp((o.years - onset) / (all - onset));
+  const undyed = greyShare;
   let hairNow = rgb(natural), dyed = false;
   // (some never let it show: black again for men, any brown for women whose hair is seen; henna on a few older beards and heads)
-  const hides = r(), light = r();
-  if (greyShare > 0.25 && hides < (o.sex === "female" ? (o.shown ? 0.6 : 0.2) : o.kin === "arab" || o.kin === "gulf" ? 0.22 : 0.1)) { greyShare *= 0.12; dyed = true; }
-  if (o.sex === "female" && o.shown && light < (o.kin === "western" ? 0.3 : o.kin === "arab" || o.kin === "gulf" ? 0.24 : o.kin === "seAsian" ? 0.14 : 0.04)) { hairNow = rgb(DYED[Math.floor(r() * DYED.length) % DYED.length]!); dyed = true; }
+  // (fewer the older they are: at seventy most have let it go white)
+  const hides = r(), light = r(), still = 1 - 0.65 * clamp((o.years - 56) / 14);
+  if (greyShare > 0.25 && hides < (o.sex === "female" ? (o.shown ? 0.6 : 0.2) * still : o.kin === "arab" || o.kin === "gulf" ? 0.22 : 0.1)) { greyShare *= 0.12; dyed = true; }
+  if (o.sex === "female" && o.shown && light < still * (o.kin === "western" ? 0.3 : o.kin === "arab" || o.kin === "gulf" ? 0.24 : o.kin === "seAsian" ? 0.14 : 0.04)) { hairNow = rgb(DYED[Math.floor(r() * DYED.length) % DYED.length]!); dyed = true; }
   const henna = o.kin === "southAsian" && o.years > 48 && r() < 0.07;
   if (henna) { hairNow = mix(rgb(HENNA), rgb(natural), 0.35); greyShare *= 0.3; dyed = true; }
   hairNow = shade(hairNow, tint * 0.7);
@@ -188,7 +192,8 @@ export function toneFor(r: () => number, o: ToneOf): Tone {
   // (from a few steps off grey hairs are a lighter head: the darker the hair, the sooner it shows)
   const seen = (share: number): string => hex(mix(hairNow, greyHair, clamp(share * 1.15)));
   const beardGrey = henna ? greyShare : clamp(greyShare * 1.35 + (greyShare > 0 ? 0.08 : 0));
-  const browGrey = greyShare * 0.45;
+  // (brows grey last and nobody dyes them: on a woman who colours her hair they're where her years show)
+  const browGrey = Math.max(greyShare * 0.45, o.sex === "female" ? undyed * 0.55 : 0);
   // a beard is often a shade lighter or redder than the head
   const beardOwn = mix(hairNow, rgb(AUBURN), o.kin === "western" || o.kin === "arab" ? r() * 0.25 : r() * 0.08);
   return {

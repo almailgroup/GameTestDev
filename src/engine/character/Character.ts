@@ -6,7 +6,7 @@ import { outfitMaterial } from "./outfit";
 import { massOf, type BodyParams, type Look } from "./params";
 import { buildFigure, drapeOf, type Figure } from "./people/build";
 import { Cloak } from "./people/cloak";
-import { figureOf, paintOf, wearOf } from "./people/look";
+import { afresh, figureOf, paintOf, wearOf } from "./people/look";
 import { PersonMaterial, shadowOf } from "./people/material";
 import { unpack, type Tailor } from "./people/tailor";
 import { partSegment, type PartDef } from "../ragdoll/Ragdoll";
@@ -88,6 +88,8 @@ export class Character {
   /** The kit came late and the body changes for it: whoever drives this body does the change, if they keep hold of its bones. */
   whenKitCame: (() => void) | null = null;
   private readonly kitCame = () => {
+    // (what they wear was picked before anybody knew which pieces there are)
+    this.params = afresh(this.params);
     if (this.whenKitCame) { this.whenKitCame(); return; }
     this.apply(this.params);
     // (in the pose they were in, not the arms-out one the body is made in)

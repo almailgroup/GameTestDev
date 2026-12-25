@@ -34,7 +34,7 @@ export class Opening {
     name.append(logo);
     this.status.setAttribute("role", "status");
     this.status.textContent = "Loading…";
-    skip.textContent = matchMedia("(pointer: coarse)").matches ? "Tap to skip" : "Press any key to skip";
+    skip.textContent = matchMedia("(pointer: coarse)").matches ? "Tap to skip" : "Press any key or button to skip";
     words.append(name, line, this.status);
     this.el.append(this.canvas, words, skip);
     document.body.append(this.el);

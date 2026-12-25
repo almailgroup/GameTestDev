@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DOOR, drawArrays, GATE_PAIR, HOME, liftRoom, porchOf, roadFinder } from "../src/world/real/blocks/draw";
 import { distToRing, rectsMeet } from "../src/world/real/blocks/life";
 import { inside, type P2 } from "../src/world/real/blocks/mesh";
-import { edgeLength, edgeNormal, floorY, fromFrame, gatesOf, LANDING, outerDoors, yardAt, type Plan } from "../src/world/real/blocks/plan";
+import { edgeLength, edgeNormal, floorY, fromFrame, gatesOf, LANDING, outerDoors, POST, POST_OUT, yardAt, type Plan } from "../src/world/real/blocks/plan";
 import { SIGNS } from "../src/world/real/blocks/signs";
 import { NO_DOOR } from "../src/world/real/blocks/specs";
 import { Layer } from "../src/world/real/blocks/textures";
@@ -426,6 +426,30 @@ describe("the outsides", () => {
     }
     expect(clash.length, clash.slice(0, 8).join("; ")).toBe(0);
   }, 120000);
+
+  it("have gates in their walls you'd walk through without turning sideways: as wide as the front door, clear between the posts", () => {
+    let seen = 0;
+    for (const { t, i, j, a } of drawn.slice(0, 2)) t.local.forEach(({ plan: p }, k) => {
+      const G = p?.enter && p.kind === "villa" ? gatesOf(p) : null;
+      if (!p || !G?.door) return;
+      const A = p.lot![p.gate]!, B = p.lot![(p.gate + 1) % p.lot!.length]!, L = Math.hypot(B[0] - A[0], B[1] - A[1]), what = `villa ${k} of ${i}_${j}`;
+      const u: P2 = [(B[0] - A[0]) / L, (B[1] - A[1]) / L];
+      expect((G.door[1] - G.door[0]) * L, what).toBeGreaterThan(1.45);
+      if (G.car) {
+        expect((G.car[1] - G.car[0]) * L, `${what}: its cars'`).toBeGreaterThan(2.25);
+        // (a post each between them)
+        expect(Math.max(G.car[0] - G.door[1], G.door[0] - G.car[1]) * L, `${what}: between its gates`).toBeGreaterThan(2 * (POST_OUT + POST / 2));
+      }
+      // its lamps stand on its posts: none over an opening
+      for (const [lx, , lz] of a.spots.lamps) {
+        const x = lx - i * TILE - A[0], z = lz - j * TILE - A[1], s = (x * u[0] + z * u[1]) / L;
+        if (Math.abs(x * u[1] - z * u[0]) > 0.05) continue;
+        for (const g of [G.door, G.car]) if (g) expect(s > g[0] + 0.1 / L && s < g[1] - 0.1 / L, `${what}: a lamp in its gateway`).toBe(false);
+      }
+      seen++;
+    });
+    expect(seen).toBeGreaterThan(200);
+  }, 60000);
 
   it("have the same gates shut and opened: each leaf's colour written down with it, its picture once over it", () => {
     let gates = 0;

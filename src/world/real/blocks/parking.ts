@@ -19,7 +19,7 @@ import type { RoadClass } from "../types";
 import { FLAG, type RealBuilding } from "./decode";
 import { park, type LifeCtx, Stood } from "./life";
 import { type Geo, inside, type P2, type Paint, rgb, rng } from "./mesh";
-import { edgeNormal, gatesOf, type Plan } from "./plan";
+import { edgeNormal, gatesOf, PEOPLE_GATE, POST_OUT, type Plan } from "./plan";
 import { Layer } from "./textures";
 
 const DEG = Math.PI / 180;
@@ -274,7 +274,7 @@ export function front(c: ParkCtx, p: Plan, kerbs: Kerbs): Front | null {
   // the bays along it: evenly pitched, and slid along till as many as can be are clear of the gates
   const pitch = 2.8 + r() * 0.3, keep: [number, number][] = [];
   if (car) keep.push([car[0] - 0.15, car[1] + 0.15]);
-  if (door !== null) keep.push([door - 0.95, door + 0.95]);
+  if (door !== null) keep.push([door - PEOPLE_GATE / 2 - 0.2, door + PEOPLE_GATE / 2 + 0.2]);
   for (const d of c.guests) if (d.lot === lot) { const t = (d.x - a[0]) * u[0] + (d.z - a[1]) * u[1]; keep.push([t - 1.3, t + 1.3]); }
   if (kind === "deep") keep.push([way[0] - 0.1, way[1] + 0.1]);
   const clear = (s: number): boolean => s - 1.12 >= from + 0.05 && s + 1.12 <= to - 0.05 && !keep.some(q => s + 1.12 > q[0] && s - 1.12 < q[1]);
@@ -454,7 +454,7 @@ function trimmings(c: ParkCtx, o: { W: (s: number, m: number) => P2; yaw: number
   const { W, r, y, yaw } = o, g = c.g, under = (q: P2): number => c.env.ground(q[0] + c.ox, q[1] + c.oz) - 0.3;
   if (o.door !== null && r() < 0.3) {
     const pot = paint(["#b9714d", "#d9d3c4", "#6b6f72", "#c9b48b"][Math.floor(r() * 4)]!, Layer.Concrete), leaf = paint("#5f7440");
-    for (const s of [o.door - 0.98, o.door + 0.98]) {
+    for (const s of [o.door - PEOPLE_GATE / 2 - POST_OUT, o.door + PEOPLE_GATE / 2 + POST_OUT]) {
       const q = W(s, 0.42), b = y(s, 0.42) - 0.02;
       if (s < o.from + 0.3 || s > o.to - 0.3 || !c.stood.free(q[0], q[1], 0.2, 0.2, yaw, 0.03)) continue;
       g.box(q[0], b, q[1], 0.38, 0.42, 0.38, yaw, pot);
@@ -465,7 +465,7 @@ function trimmings(c: ParkCtx, o: { W: (s: number, m: number) => P2; yaw: number
   } else if (o.door !== null && r() < 0.24) {
     // (a pair of posts and a chain at the street's end of the door's way in: nobody parks across it)
     const steel = paint("#d8b22c", Layer.Plain, 0, 0.2), chain = paint("#6d7072", Layer.Plain, 0, 0.3), m = o.D - 0.62, P: [number, number, number][] = [];
-    for (const s of [o.door - 0.8, o.door + 0.8]) {
+    for (const s of [o.door - PEOPLE_GATE / 2, o.door + PEOPLE_GATE / 2]) {
       const q = W(s, m), b = y(s, m) - 0.03;
       if (s < o.from + 0.2 || s > o.to - 0.2 || !c.stood.free(q[0], q[1], 0.08, 0.08, yaw, 0.04)) return;
       P.push([q[0], b, q[1]]);

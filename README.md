@@ -297,6 +297,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `Scroll`, `[`, `]` | Zoom |
 | `Z`, `X` | The hour, back or on |
 | `F` | Next look |
+| `B` | Blur |
 | `Enter` | Save the photo |
 | `H` | Hide the panel |
 | `R` | Start again |
@@ -326,7 +327,8 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | LT | Aim (hold) |
 | Touchpad, LB | First person, or from behind |
 | Y | Open a door, use a lift, get in a vehicle, board the ferry |
-| D-pad up | Phone |
+| D-pad up | Phone; in a lift, a floor up |
+| D-pad down | Camera nearer or further; in a lift, a floor down |
 
 | In the water | |
 | --- | --- |
@@ -351,11 +353,12 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | D-pad right | Right turn signal |
 | D-pad down | Hazard lights |
 | Touchpad, LB | View from the driver's seat, or behind the car |
-| D-pad up | YouTube on the car's screen |
+| D-pad up | YouTube on the car's screen; with it up, the D-pad moves about it, A plays, B closes |
+| RB | Camera nearer or further |
 
 | Anywhere | |
 | --- | --- |
-| Menu | Menu: settings, viewpoints, controls |
+| Menu | Menu: settings, viewpoints, controls, photo mode, flying |
 | View | Map |
 
 | Map | |
@@ -378,6 +381,8 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | RT | Up |
 | LT | Down |
 | Left stick pressed | Faster (hold) |
+| LB, RB | Speed |
+| X | Place names on or off |
 | A | Land here |
 | B | Back to where you were |
 
@@ -391,6 +396,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | LB, RB | Zoom |
 | D-pad left, right | The hour, back or on |
 | D-pad up, D-pad down | Look |
+| Right stick pressed | Blur |
 | A | Save the photo |
 | Y | Hide the panel |
 | X | Start again |

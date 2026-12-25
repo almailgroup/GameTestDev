@@ -14,6 +14,7 @@
 .ph-looks button.on, .ph-btns .ph-save { background: rgb(63 224 255 / 0.3); border-color: rgb(63 224 255 / 0.75); }
 .ph-btns { display: flex; flex-wrap: wrap; gap: 5px; }
 .ph-help { margin-top: 8px; font-size: 11px; line-height: 1.45; opacity: 0.65; }
+.ph-help span { white-space: nowrap; margin-right: 6px; } .ph-help .pad-icon { vertical-align: middle; }
 .ph-vignette { position: absolute; inset: 0; pointer-events: none; z-index: 2; background: radial-gradient(ellipse at center, transparent 0 45%, rgb(0 0 0 / calc(var(--v, 0) * 0.55)) 78%, rgb(0 0 0 / var(--v, 0)) 100%); }
 .ph-vignette[hidden], .ph-catch[hidden] { display: none; }
 .ph-catch { position: absolute; inset: 0; z-index: 1001; }
