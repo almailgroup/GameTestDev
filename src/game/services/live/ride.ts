@@ -155,7 +155,8 @@ export class Ride {
       head.getWorldPosition(V).add(U.set(0, 0.07 * o.player.character.scale, 0).applyQuaternion(q));
       this.eyes.update(dt, at, q, V, c.speed, this.feel);
     } else this.chase.update(dt, at, c.yaw, c.speed, 5.6, 1.5, o.cast, (x, z, y) => o.floorAt(x, z, y));
-    this.onPhone = Math.max(0, Math.min(1, this.onPhone + (phone ? dt : -dt) / 0.45));
+    // (from outside it's simply there and back: the way in would be through the car and their head)
+    this.onPhone = inside ? Math.max(0, Math.min(1, this.onPhone + (phone ? dt : -dt) / 0.45)) : phone ? 1 : 0;
     if (phone) { const s = this.shot; if (s) { s.pos.copy(phone.pos); s.look.copy(phone.look); s.fov = phone.fov; } else this.shot = { pos: phone.pos.clone(), look: phone.look.clone(), fov: phone.fov }; }
     if (this.onPhone > 0 && this.shot) {
       const cam = o.camera, k = THREE.MathUtils.smoothstep(this.onPhone, 0, 1), { pos, look, fov } = this.shot;

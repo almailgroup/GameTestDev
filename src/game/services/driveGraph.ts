@@ -216,6 +216,17 @@ export class DriveGraph {
     return out;
   }
 
+  /** Every street that comes through a box, as a line (x and z in turn; the same array each time): for a map. */
+  within(x0: number, z0: number, x1: number, z1: number, f: (line: readonly number[], small: boolean) => void): void {
+    const had = new Set<number>(), line: number[] = [];
+    for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) for (const e of this.cells.get(i * 65536 + j) ?? []) {
+      if (had.has(e)) continue;
+      had.add(e); line.length = 0;
+      this.each(e, (ax, az, bx, bz) => { if (!line.length) line.push(ax, az); line.push(bx, bz); });
+      f(line, KINDS[this.g.kind[e]!] === "street" || KINDS[this.g.kind[e]!] === "track");
+    }
+  }
+
   kind(e: number): { kind: Road["kind"]; cls: RoadClass; speed: number } { return { kind: KINDS[this.g.kind[e]!]!, cls: CLASSES[this.g.cls[e]!]!, speed: this.g.speed[e]! }; }
 
   /**

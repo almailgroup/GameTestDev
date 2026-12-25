@@ -33,7 +33,7 @@ export class AppPage extends View implements Page {
         : scroll({ grow: 1, key: "page", pad: [4, 16, act ? 16 : BOTTOM + 20, 16] }, d.build(this)),
       (act || also) && row({ pad: [4, 16, BOTTOM + 10, 16], gap: 10 },
         also && button(also.label, also.on, { kind: "soft", key: "also", grow: act ? undefined : 1 }),
-        act && button(act.label, act.on, { off: act.off, kind: act.bad ? "bad" : "main", key: "action", grow: 1 })));
+        act && button(act.label, act.on, { off: act.off, kind: act.bad ? "bad" : "main", key: "action", grow: 1, first: d.go })));
   }
   /** its list runs down behind the controller's hints (there's no button of the page's own above them) */
   under = false;

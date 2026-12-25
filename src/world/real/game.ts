@@ -57,6 +57,7 @@ import { ParkedRigs } from "../../playground/drive/ParkedRigs";
 import { TrafficCabs } from "../../playground/drive/TrafficCabs";
 import { beamsIn } from "../traffic/vehicleRig";
 import { SPEED_CAMERAS } from "./roadside/cameras";
+import type { Country } from "../../engine/phone/apps/shared/ground";
 import { drawCamerasMini, SpeedCameras } from "./roadside/speedCameras";
 import { Crowd } from "../../playground/crowd/Crowd";
 import { CityLife } from "../../playground/crowd/CityLife";
@@ -531,6 +532,8 @@ export async function startReal(s: Shared): Promise<void> {
   };
   // the place names floating over the map while you fly (L hides them): the cities, towns, suburbs, islands and landmarks
   const placeNames = mapData && !source.fixture ? buildPlaceNames(mapData.places, { abroadAt: (x, z) => rw.abroadAt(x, z) }) : [];
+  // (the same map for the phone's apps, drawn their own way: engine/phone/apps/shared/ground.ts)
+  if (mapData && !source.fixture) phone.ui.give("map", { ...mapData, roads: rw.overview?.roads ?? [], names: placeNames, cameras: (x, z, r) => SPEED_CAMERAS.near(x, z, r) } satisfies Country);
   const names = [...placeNames, ...landmarkNames(sites, KIND_COLOUR, placeNames)];
   const terrainAt = (x: number, z: number) => Math.max(SEA, source!.grid.heightAt(x, z));
   const flyLabels = new FlyLabels(stage, names, terrainAt, { mobile: quality.mobile });
@@ -630,7 +633,7 @@ export async function startReal(s: Shared): Promise<void> {
   onLook(q => { lens.level = q.lens; });
 
   // what the phone's apps do in the world (game/services): fetched once there's a game to do it in; the taxi's back seat has your body as the ferry's deck does
-  let services: LiveServices | null = null;
+  let services: LiveServices | null = null, rode = false;
   if (!source.fixture) void import("../../game/services/live/start").then(m => {
     services = m.startServices({
       scene, stage, camera, input, player, follow, physics: world, solids, drive, traffic, crowd, life, foot, lamps, cabs, floorAt, wheelAt: standOnFloor, groundKind: (x, z) => rw.groundKind(x, z),
@@ -860,7 +863,9 @@ export async function startReal(s: Shared): Promise<void> {
       const q = rooms.stuck(raw, p, (x, y, z) => probe.boxHits({ x, y, z }, 0.08, 0.5, 0.08, 0));
       if (q) player.respawn(new THREE.Vector3(q.x, q.y + 0.05, q.z), player.move.heading);
     }
-    phone.eyes = follow.eyes || (phone.eyes && phone.look > 0);
+    // (in the back of a taxi they look at it with their own eyes: over the shoulder there's only the seat and the glass; out of it, over the shoulder at once)
+    phone.eyes = follow.eyes || !!services?.riding || (phone.eyes && phone.look > 0 && !rode);
+    rode = !!services?.riding;
     if (!services?.riding) phone.pose(player.character, animDt);
     follow.focus = phone.shot();
     // (from their own eyes it's a look down at it: those eyes ease over, the camera behind is simply there)
