@@ -8,7 +8,7 @@ import { lineOf, say, type Words } from "./words";
 /** a place in the world, m: x east, z south */
 export type Spot = readonly [number, number];
 /** Draw the ground from (x0, z0) to (x1, z1) on a canvas `px` square. */
-export type Ground = (g: CanvasRenderingContext2D, x0: number, z0: number, x1: number, z1: number, px: number, dark: boolean) => void;
+export type Ground = (g: CanvasRenderingContext2D, x0: number, z0: number, x1: number, z1: number, px: number, dark: boolean) => void | Iterator<unknown>;
 
 /** a place's name on it: shown from `far` metres across the map, no nearer than `near`; the ones first in the list win */
 export interface MapName { x: number; z: number; text: Words; far: number; near?: number; sea?: boolean }
@@ -42,11 +42,19 @@ class Tiles {
     let t = this.all.get(k);
     if (!t) {
       if (!make || this.made || typeof document === "undefined") return null;
-      this.made = true;
-      const c = document.createElement("canvas"), s = 2 ** level;
-      c.width = c.height = TILE;
-      this.ground(c.getContext("2d")!, i * s, j * s, (i + 1) * s, (j + 1) * s, TILE, this.dark);
-      const pic = new Pic(), x = new THREE.CanvasTexture(c);
+      // (one at a time, a few milliseconds of it a frame; one that's gone out of the picture is let go of)
+      let m = this.making;
+      if (m && m.k !== k) { if (m.asked >= this.frame - 1) return null; m = null; }
+      if (!m) {
+        const c = document.createElement("canvas"), s = 2 ** level;
+        c.width = c.height = TILE;
+        m = { k, c, asked: 0, it: this.ground(c.getContext("2d")!, i * s, j * s, (i + 1) * s, (j + 1) * s, TILE, this.dark) ?? null };
+        this.making = m;
+      }
+      m.asked = this.frame; this.made = true;
+      if (m.it) for (const t0 = performance.now(); ;) { if (m.it.next().done) break; if (performance.now() - t0 > 3) return null; }
+      this.making = null;
+      const pic = new Pic(), x = new THREE.CanvasTexture(m.c);
       x.colorSpace = THREE.NoColorSpace;
       x.generateMipmaps = true; x.minFilter = THREE.LinearMipmapLinearFilter;
       pic.texture = x; pic.ready = true;
@@ -56,6 +64,7 @@ class Tiles {
     t.used = this.frame;
     return t.pic;
   }
+  private making: { k: string; c: HTMLCanvasElement; it: Iterator<unknown> | null; asked: number } | null = null;
   dispose(): void { for (const t of this.all.values()) t.pic.dispose(); this.all.clear(); }
 
   /** one lot for all the maps of a ground: what one page has drawn another needn't; and the last ground's let go of */

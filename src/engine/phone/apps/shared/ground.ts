@@ -38,13 +38,16 @@ const shape = (p: readonly number[]): Shape => {
 
 export function groundOf(c: Country, streets?: () => Streets | null): Ground {
   let made: { land: Shape[]; holes: Shape[]; parks: Shape[]; farms: Shape[]; roads: Map<string, Shape[]> } | null = null;
-  const make = () => {
+  const make = function* (): Generator<undefined, NonNullable<typeof made>> {
     const all = (r?: readonly (readonly number[])[]) => (r ?? []).map(shape), roads = new Map<string, Shape[]>(ORDER.map(k => [k, []]));
-    for (const r of c.roads) if (r.pts.length > 1) roads.get(r.cls)?.push(shape(r.pts.flat()));
-    return { land: all(withCoasts(c.land)), holes: all(c.holes), parks: all(c.parks), farms: all(c.farms), roads };
+    let n = 0;
+    for (const r of c.roads) if (r.pts.length > 1) { roads.get(r.cls)?.push(shape(r.pts.flat())); if (++n % 60 === 0) yield; }
+    const land = all(withCoasts(c.land)); yield;
+    return { land, holes: all(c.holes), parks: all(c.parks), farms: all(c.farms), roads };
   };
-  return (g, x0, z0, x1, z1, px, dark) => {
-    const m = (made ??= make()), size = x1 - x0, k = px / size, d = dark ? 1 : 0, by = 40 / k;
+  // (in short pieces, so that no frame waits for a whole tile: kit/map.ts)
+  return function* (g, x0, z0, x1, z1, px, dark) {
+    const m = (made ??= yield* make()), size = x1 - x0, k = px / size, d = dark ? 1 : 0, by = 40 / k;
     const seen = (s: Shape) => s.x1 > x0 - by && s.x0 < x1 + by && s.z1 > z0 - by && s.z0 < z1 + by;
     /** a line in the tile's own pixels, without the points too near each other to be told apart */
     const trace = (p: readonly number[], least: number) => {
@@ -52,13 +55,14 @@ export function groundOf(c: Country, streets?: () => Streets | null): Ground {
       g.moveTo(a, b);
       for (let i = 2; i < p.length; i += 2) { const x = (p[i]! - x0) * k, y = (p[i + 1]! - z0) * k; if (i < p.length - 2 && Math.abs(x - a) + Math.abs(y - b) < least) continue; g.lineTo(x, y); a = x; b = y; }
     };
-    const fill = (list: Shape[], ink: string, least = 0) => {
+    const fill = function* (list: Shape[], ink: string, least = 0) {
       g.fillStyle = ink; g.beginPath();
-      for (const s of list) if (seen(s) && (s.x1 - s.x0) * k >= least) { trace(s.p, 0.7); g.closePath(); }
-      g.fill();
+      let n = 0;
+      for (const s of list) if (seen(s) && (s.x1 - s.x0) * k >= least) { trace(s.p, 0.7); g.closePath(); if (++n % 12 === 0) yield; }
+      g.fill(); yield;
     };
     g.fillStyle = SEA[d]!; g.fillRect(0, 0, px, px);
-    fill(m.land, LAND[d]!); fill(m.holes, SEA[d]!); fill(m.farms, FARM[d]!, 3); fill(m.parks, PARK[d]!, 3);
+    yield* fill(m.land, LAND[d]!); yield* fill(m.holes, SEA[d]!); yield* fill(m.farms, FARM[d]!, 3); yield* fill(m.parks, PARK[d]!, 3);
     g.lineJoin = g.lineCap = "round";
     // (close in: every street, under the bigger ones)
     const all = size <= 4200 ? streets?.() : null;
@@ -67,16 +71,17 @@ export function groundOf(c: Country, streets?: () => Streets | null): Ground {
       g.beginPath();
       all(x0 - by, z0 - by, x1 + by, z1 + by, (line, s) => { if (s === small) trace(line, 1); });
       if (w > 3) { g.strokeStyle = EDGE[d]!; g.lineWidth = w + 2; g.stroke(); }
-      g.strokeStyle = STREET[d]!; g.lineWidth = w; g.stroke();
+      g.strokeStyle = STREET[d]!; g.lineWidth = w; g.stroke(); yield;
     }
     const shown = ORDER.filter(n => size <= ROADS[n]![2]).map(n => ({ n, list: m.roads.get(n)!.filter(seen) })).filter(o => o.list.length);
     for (const edge of [true, false]) for (const { n, list } of shown) {
       const [wide, least, , light, night] = ROADS[n]!, w = Math.max(least * (size > 40000 ? 0.7 : 1), wide * k);
       if (edge && w < 2.4) continue;
       g.beginPath();
-      for (const s of list) trace(s.p, 1.2);
+      let i = 0;
+      for (const s of list) { trace(s.p, 1.2); if (++i % 40 === 0) yield; }
       g.strokeStyle = edge ? EDGE[d]! : dark ? night : light; g.lineWidth = edge ? w + 2 : w;
-      g.stroke();
+      g.stroke(); yield;
     }
   };
 }
