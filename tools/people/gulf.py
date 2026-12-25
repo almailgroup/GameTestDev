@@ -151,6 +151,10 @@ class Wrap:
         return S
 
 
+# how wide a cloak falls at each height, from the middle to the side, over arms that hang inside it
+BELL = [0.10, 0.84, 1.08, 1.25, 1.40], [0.335, 0.325, 0.310, 0.285, 0.245]
+
+
 def recipes(w, add):
     f, m = w.figs["f"], w.figs["m"]
     L = faces.landmarks(f)
@@ -168,7 +172,7 @@ def recipes(w, add):
             on = (D.W[at] * near[..., None]).sum(1) / near.sum(1)[:, None]
             if arms < 1:
                 a = [i for i, b in enumerate(fig.skel.names) if b.startswith(("upperarm", "lowerarm", "hand"))]
-                keep = arms * step(0.80, 1.20, p[:, 1])   # (below the hands it goes with the legs alone)
+                keep = arms * step(1.30, 1.46, p[:, 1])   # (below the hands it goes with the legs alone)
                 off = on[:, a].sum(1) * (1 - keep)
                 on[:, a] *= keep[:, None]
                 low_ = step(1.05, 0.85, p[:, 1])
@@ -277,9 +281,9 @@ def recipes(w, add):
             for r in range(1, rows):
                 R[r] = np.maximum(R[r], R[r - 1] * 0.992)
             y = Y[crown:].astype(float)[:, None]
-            # (as it's cut here the arms are held out from the sides: below the hands it falls straight again)
-            way = np.hypot(np.sin(A) * 0.33, np.cos(A) * 0.27)
-            R = R + (np.minimum(R, way) - R) * step(1.14, 0.84, y)
+            # (as it's cut here the arms are held out from the sides; worn, they hang inside it: from the shoulders it falls past them)
+            way = np.hypot(np.sin(A) * np.interp(y, *BELL), np.cos(A) * 0.27)
+            R = R + (np.minimum(R, way) - R) * step(1.46, 1.39, y)
             fall = step(1.45, 0.5, y)
             k = 9 * A + 1.3 * np.sin(2 * A + 0.6) + 0.35 * (1.4 - y)
             R = R + 0.011 + 0.012 * step(1.62, 1.45, y) + fall * (0.024 * np.cos(k) + 0.012 * np.cos(2.0 * k + 1.1) + 0.022)
@@ -347,8 +351,8 @@ def recipes(w, add):
             for r in range(1, rows):
                 R[r] = np.maximum(R[r], R[r - 1] * 0.992)
             y = Y[:, None]
-            way = np.hypot(np.sin(A) * 0.315, np.cos(A) * 0.255)
-            R = R + (np.minimum(R, way) - R) * step(1.12, 0.82, y)
+            way = np.hypot(np.sin(A) * np.interp(y, *BELL), np.cos(A) * 0.255)
+            R = R + (np.minimum(R, way) - R) * step(1.46, 1.39, y)
             fall = step(1.35, 0.5, y)
             k = 8 * A + 1.1 * np.sin(2 * A + 0.9) + 0.3 * (1.4 - y)
             R = R + 0.0055 + 0.007 * step(1.42, 1.25, y) + fall * (0.018 * np.cos(k) + 0.009 * np.cos(2 * k + 0.7) + 0.018)
@@ -366,7 +370,7 @@ def recipes(w, add):
             far, at = cKDTree(D.pose).query(p, k=24)
             near = 1 / (far + 0.02) ** 2
             W = (D.W[at] * near[..., None]).sum(1) / near.sum(1)[:, None]
-            keep = (0.6 + 0.4 * step(1.22, 1.42, p[:, 1])) * step(0.80, 1.20, p[:, 1])
+            keep = step(1.30, 1.44, p[:, 1])
             off = W[:, arms_].sum(1) * (1 - keep)
             W[:, arms_] *= keep[:, None]
             low_ = step(1.05, 0.85, p[:, 1])
@@ -436,7 +440,7 @@ def recipes(w, add):
         together at a pin by the right cheek, its end a short point over the chest."""
         hem = lambda a: 1.462 - 0.098 * np.exp(-(a / 0.62) ** 2) - 0.045 * np.exp(-((abs(a) - np.pi) / 0.8) ** 2)
         pad = lambda a, y: 0.0050 + 0.0045 * step(1.60, 1.50, y) + 0.0035 * step(0.9, 2.2, abs(a)) * step(1.60, 1.70, y)
-        W_ = Wrap(w, f, ("body_f", "abaya"), (62, 1.648, 0.092, 0.085), hem, pad, slack=0.75)
+        W_ = Wrap(w, f, ("body_f", "abaya", "abaya_open"), (62, 1.648, 0.092, 0.085), hem, pad, slack=0.75)
 
         def level(cols, up, down):
             return W_.sheets(hats.Sheets(), cols, up, down)[0]
@@ -465,7 +469,7 @@ def recipes(w, add):
         its two ends let fall, one down the front and one behind."""
         hem = lambda a: 1.440 - 0.055 * np.exp(-(a / 0.8) ** 2) - 0.05 * np.exp(-((abs(a) - np.pi) / 0.9) ** 2) + 0.012 * np.sin(3 * a)
         pad = lambda a, y: 0.0075 + 0.013 * step(1.63, 1.56, y) + 0.004 * step(1.62, 1.72, y) * step(0.6, 1.4, abs(a))
-        W_ = Wrap(w, f, ("body_f", "abaya"), (70, 1.652, 0.118, 0.094), hem, pad, slack=0.55)
+        W_ = Wrap(w, f, ("body_f", "abaya", "abaya_open"), (70, 1.652, 0.118, 0.094), hem, pad, slack=0.55)
         W_.tails = 2
 
         def level(cols, up, down, n, m_):

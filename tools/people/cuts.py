@@ -953,7 +953,7 @@ def recipes(w, add):
             b = at_waist(p, t)
             c = 1 - d * (1 - b) - 0.18 * line(t, 0.93, 0.004) - 0.12 * line(y, 0.11, 0.0016) * (t < 0.02) - 0.22 * (line(y, 1.064, 0.0018) + line(y, 1.106, 0.0018)) * (t < 0.02)
             return c, h * (1 - b) + 0.0022 * b
-        made = w.hung("dress_f_shirt", "f", cut, TOP, (384, 384), frames=50, pin=lambda v: np.clip((v[:, 1] - 1.47) / 0.03, 0, 1), paint=paint, mask=lambda p, t, front: ndimage.gaussian_filter(at_waist(p, t).astype(float), 0.8), bend=0.25, lods=(20000, 800, 240), neckline=(0.004, 0.068, 1.505))
+        made = w.hung("dress_f_shirt", "f", cut, TOP, (384, 384), frames=50, pin=lambda v: np.clip((v[:, 1] - 1.47) / 0.03, 0, 1), paint=paint, mask=lambda p, t, front: ndimage.gaussian_filter(at_waist(p, t).astype(float), 0.8), bend=0.8, lods=(20000, 800, 240), neckline=(0.004, 0.068, 1.505))
         made.part.thin((2300, 700, 220), weights=(0.35, 0.35, 0.35), errors=(0.01, 0.03, 0.12))
         evened(w, made, NECK)
         return turned(w, made)
