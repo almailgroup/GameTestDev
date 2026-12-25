@@ -1,8 +1,13 @@
+import { readFileSync } from "node:fs";
 import * as THREE from "three";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Bearing, PLAIN, type Rest } from "../src/engine/animation/Bearing";
 import type { CharacterAssets } from "../src/engine/character/assets";
 import { Character } from "../src/engine/character/Character";
+import { PeopleKit } from "../src/engine/character/people/kit";
+import { playerBody } from "../src/engine/character/people/player";
+import { standKit } from "../src/engine/character/people/stand";
 import { personaOf } from "../src/engine/character/persona";
 import type { Player } from "../src/engine/player/Player";
 import { Crowd } from "../src/playground/crowd/Crowd";
@@ -66,6 +71,29 @@ describe("one body, standing about", () => {
       expect(quick, `${name} ${when}: a foot on the ground, m/s`).toBeLessThan(0.75);
     }
   }, 240000);
+
+  it("stands on the floor, not a little way into it", async () => {
+    // (the game's own body for him, whose soles are its shoes')
+    await MeshoptDecoder.ready;
+    const f = readFileSync("public/assets/characters/people/people.bin"), blank = new THREE.Texture(), male = assets.bodies.male.scene;
+    const kit = PeopleKit.read(f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer, { colour: blank, normal: blank, mask: blank } as never);
+    const people = { kit, finest: 0, m: standKit(kit, "m", male), f: standKit(kit, "f", male) };
+    const b = await Bench.make({ ...assets, people } as unknown as CharacterAssets, playerBody("dishdasha", 1459, true)), v = new THREE.Vector3();
+    for (const seed of [1, 2, 3]) {
+      const p = b.start(0, 0);
+      p.persona = personaOf(seed);
+      b.hold(0.75, {}, "wait", () => { me(p).nextBreak = 1e9; return false; });
+      // (just stood there, both feet as the clip has them)
+      let under = 0, over = 0;
+      b.hold(0.35, {}, "stand", () => {
+        me(p).nextBreak = 1e9;
+        for (const s of ["l", "r"]) { const y = v.setFromMatrixPosition(p.character.bone(`ball_${s}`)!.matrixWorld).y - p.character.root.position.y; under = Math.max(under, -y); over = Math.max(over, y); }
+        return false;
+      });
+      expect(under, `${seed}: the sole in the floor, m`).toBeLessThan(0.004);
+      expect(over, `${seed}: and off it`).toBeLessThan(0.004);
+    }
+  }, 60000);
 
   it("can set off in the middle of a foot being put right", async () => {
     const b = await Bench.make(assets);

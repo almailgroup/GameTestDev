@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { MoveIntent } from "../src/engine/player/Player";
+import { findLedge } from "../src/engine/player/Mantle";
 import { staticSense } from "../src/engine/player/senseStatic";
 import { StaticProbe } from "../src/engine/vehicle/probe";
 import { actAssets, Bench } from "./helpers/bench";
@@ -90,4 +91,21 @@ describe("stood at a wall", () => {
       }
     } finally { P.cast = real; }
   }, 120000);
+
+  it("steep steps aren't a low wall to go over: run at, he goes up them", () => {
+    // 19 cm up for every 25 along, nothing but their faces, as the country's are
+    const v: number[] = [], quad = (z0: number, y0: number, z1: number, y1: number) => v.push(86, y0, z0, 86, y1, z1, 94, y1, z1, 86, y0, z0, 94, y1, z1, 94, y0, z0);
+    let y = 0, z = 5;
+    for (let i = 0; i < 12; i++) { quad(z, y, z + 0.001, y + 0.19); quad(z + 0.001, y + 0.19, z + 0.25, y + 0.19); y += 0.19; z += 0.25; }
+    quad(z, y, z + 10, y);
+    b.world.addMesh(v);
+    b.world.step(1 / 60);
+    const probe = new StaticProbe(b.world, true), sense = staticSense((from, dir, far) => probe.cast(from, dir, far), () => 0);
+    let seen = 0;
+    for (let back = 0.05; back < 1.5; back += 0.05) {
+      if (sense(new THREE.Vector3(90, 0.3, 5 - back), new THREE.Vector3(0, 0, 1), 2)) seen++;
+      expect(findLedge(sense, new THREE.Vector3(90, 0, 5 - back), new THREE.Vector3(0, 0, 1), 1.8, 0.3, undefined, undefined, 1.2)?.kind, `from ${back.toFixed(2)} m`).not.toBe("vault");
+    }
+    expect(seen).toBeGreaterThan(25);
+  });
 });

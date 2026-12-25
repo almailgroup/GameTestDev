@@ -34,7 +34,7 @@ const FINGERS = 0.24;
 const P = new THREE.Vector3(), T = new THREE.Vector3(), L = new THREE.Vector3();
 const QE = new THREE.Quaternion(), QP = new THREE.Quaternion(), QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), QC = new THREE.Quaternion();
 /** a limb this far into the ground (m, on a 1.75 m body) is bent all the way out of it; less far, by as much */
-const SOFT = 0.03;
+const SOFT = 0.015;
 /** hips lower than this over where he stands (m, a 1.75 m body) are a sitting man's, not a standing or crouching one's */
 const SEATED = 0.4;
 
@@ -44,6 +44,8 @@ export class GroundClamp {
   private applied = 0;
   /** how far each limb is being lifted now: eases in (a limb doesn't jump out of the floor in one frame) */
   private limbUp = LIMBS.map(() => 0);
+  /** how settled each limb is in the ground, 0 … 1: one that's in it to stay is brought all the way out, however little it's in */
+  private stays = LIMBS.map(() => 0);
 
   constructor(private readonly c: Character) {}
 
@@ -135,8 +137,11 @@ export class GroundClamp {
       // ease towards it (about 50 ms): a hand that slips under the floor comes out over a few frames
       // instead of the arm snapping, and eases back once it's clear
       const was = this.limbUp[li]!;
-      // (the quicker the further it's behind: getting up, a foot going down through the floor was 7 cm under before it was caught)
-      this.limbUp[li] = was + (up - was) * Math.min(1, (dt / 0.05) * THREE.MathUtils.clamp((up - was) / (0.03 * k), 1, 2));
+      // (getting up, the quicker the further it's behind: a foot going down through the floor was 7 cm under before it was caught)
+      // (stood there: his soles were most of a centimetre into the floor. On its way out, or slipped out of it: not)
+      const stays = this.stays[li]! + (Math.abs(up - was) < 0.002 * k && up > 3e-4 * k ? dt : -dt) / 0.3;
+      this.stays[li] = THREE.MathUtils.clamp(stays, 0, 1);
+      this.limbUp[li] = was + (up - was) * Math.min(1, (dt / 0.05) * THREE.MathUtils.clamp((up - was) / (0.03 * k), 1, spread === Infinity ? 2 : 1));
       up = this.limbUp[li]!;
       if (up <= 1e-4) continue;
       end.getWorldQuaternion(QE);
@@ -151,7 +156,7 @@ export class GroundClamp {
       // to where it may point as well), so a foot a hair under the floor moved the whole leg, and moved
       // it back in one frame when it came clear
       if (up < SOFT * k) {
-        const w = up / (SOFT * k);
+        const w = Math.max(up / (SOFT * k), THREE.MathUtils.smoothstep(this.stays[li]!, 0, 1));
         QC.copy(a.quaternion); a.quaternion.copy(QA).slerp(QC, w);
         QC.copy(b.quaternion); b.quaternion.copy(QB).slerp(QC, w);
         a.updateMatrixWorld(true);

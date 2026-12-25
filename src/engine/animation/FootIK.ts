@@ -343,7 +343,7 @@ export class FootIK {
       if (w > 0.5) {
         p.rest = Math.min(p.rest + 0.03 * dt, l);
         // (a toe pointed down through the ground, coming out of a swim, says nothing of where it stands)
-        p.restBall = Math.min(p.restBall + 0.03 * dt, Math.max(lb, 0));
+        p.restBall = Math.min(p.restBall + 0.03 * dt, Math.max(lb, -0.01 * k));
         // A lowest the foot never comes back to isn't the ground: the lowest since is. (A body is made with its hips
         // at its feet, for a frame; on a slow first frame that was taken for where the feet stand, and for the next
         // half minute no foot was low enough to be held down)
@@ -361,10 +361,10 @@ export class FootIK {
       // a walk lands on the heel and rolls onto the ball)
       const heel = l - p.rest, ball = lb - p.restBall;
       p.on = p.on === "heel" ? (ball < heel - 0.015 * k ? "ball" : "heel") : (heel < ball - 0.015 * k ? "heel" : "ball");
-      // (never under its lowest: where that is isn't known yet, or is from before a fall, while the feet are only just
+      // (never far under its lowest: where that is isn't known yet, or is from before a fall, while the feet are only just
       // coming to be placed. Taken as it was, whoever stood up out of the water had a foot lifted half a metre clear of
       // the bottom it was coming down to)
-      const low = Math.max(0, Math.min(heel, ball));
+      const low = Math.max(-0.01 * k, Math.min(heel, ball));
       const speed = p.on === "ball" ? p.ballSpeed : p.animSpeed;
       const was = p.down;
       // down = low AND (nearly) still over the ground: a foot swinging low through a step isn't down

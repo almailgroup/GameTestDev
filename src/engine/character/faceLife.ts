@@ -67,6 +67,14 @@ export interface FaceNow {
   yawn?: number;
 }
 
+/** further off than this (m) nobody sees what a face is doing: it's left still, and nothing's worked out for it */
+export const FACE_SEEN = 12;
+
+/** The face of whoever `seed` is, on the body whose face is `state`: the one had already, or a new one if that was another's. */
+export function faceOn(had: FaceLife | null | undefined, state: FaceState, seed: number, who: () => Persona): FaceLife {
+  return had?.state === state ? had : new FaceLife(faceHabitOf(who()), seed, state);
+}
+
 /** eyes go this far round in the head, and up and down, radians */
 const ROUND = 0.5, TILT = 0.32;
 
@@ -97,7 +105,12 @@ export class FaceLife {
     this.hold = this.r() * habit.dwell;
   }
 
+  /** doing anything since it was last still */
+  live = false;
+
+  /** Once a frame. */
   update(dt: number, now: FaceNow): void {
+    this.live = true;
     const h = this.habit, s = this.state, r = this.r;
     // ---- the eyes: on what's looked at, at once; the head comes after and they come back to the middle of it
     if ((this.hold -= dt) <= 0) {
@@ -140,6 +153,12 @@ export class FaceLife {
     s.smile += (Math.max(h.rest, laugh, now.talking ? 0.35 * h.warm : 0) - s.smile) * (1 - Math.exp(-dt / 0.25));
   }
 
-  /** Still again (gone from near, or knocked out). */
-  rest(): void { Object.assign(this.state, stillFace()); this.lid = 9; }
+  /** Still again (gone from near, or knocked out): asked as often as you like, done the once. */
+  rest(): void {
+    if (!this.live) return;
+    this.live = false;
+    const s = this.state;
+    s.blink = s.gazeX = s.gazeY = s.jaw = s.smile = 0;
+    this.lid = 9;
+  }
 }

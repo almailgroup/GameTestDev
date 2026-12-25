@@ -75,6 +75,24 @@ they're out of it (`Crowd.outOfStep`).
 - **Shop windows** (`CityLife.window`): those who like to look stop a few metres along a shop's front and look
   in before going to the door.
 
+## Who has the body, standing about
+
+Several things pose the same bones. They go over one another in one order, for the player (`Player.frame`) and the
+crowd (`Crowd.update`) alike, each fading itself in and out:
+
+1. the clip: an idle, or a fidget, which has the whole body (the stance lets go for as long as it plays);
+2. the stance (`src/engine/animation/Stance.ts`): which leg has the weight, the back and arms that go with it. No
+   fidget and nothing for the hands begins while a foot's being moved to its new place;
+3. the gait (`GaitLayer`), walking and running only;
+4. the bearing (`Bearing`): how they hold themselves, the head's look, and one thing at a time for the hands. The
+   stoop, chin and arms-out that the stance already has aren't added again;
+5. the feet put on the ground (`FootIK`, `GroundClamp`), the talking arm and the bag (`Manners`), a cup (`Sip`).
+
+A phone is one shape held one way by everybody (`src/engine/animation/phone.ts`): the bearing has it out, and it's
+drawn in the left hand's fingers. A face (`src/engine/character/faceLife.ts`: blinks, eyes ahead of the head, a jaw
+that talks and yawns) is worked out once a frame for whoever's within 12 m, on foot or behind glass, and left still
+further off; no body shows it yet.
+
 ## The sample's clips in use for this, and those left
 
 In use: `M_interaction_bench_into_{F,L_090,R_090,BL,BR}_{Lfoot,Rfoot}`, `M_interaction_bench_out_to_stand`,

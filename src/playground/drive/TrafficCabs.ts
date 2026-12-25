@@ -17,6 +17,7 @@ import { CarShadows } from "../../world/traffic/carShadows";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
 import { nearIn, soonNear } from "../../world/traffic/modelCars";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Driving } from "./DriverBody";
+import { FACE_SEEN, faceOn, type FaceLife, type FaceNow } from "../../engine/character/faceLife";
 import { OLD, personaOf } from "../../engine/character/persona";
 import { whoDrives } from "../../world/traffic/drivers";
 import { AtTheWheel } from "./AtTheWheel";
@@ -102,6 +103,7 @@ interface Driver {
   mind: AtTheWheel;
   /** their seated pose in the rig they're in */
   seated: BoardScript | null;
+  faces?: FaceLife;
 }
 
 /** a traffic vehicle drawn as a rig */
@@ -191,6 +193,8 @@ export interface TrafficCabsOptions {
   seed?: number;
 }
 
+/** (their eyes go with the head: the way AtTheWheel has it) */
+const FACE_NOW: FaceNow = { lookYaw: 0, lookPitch: 0, headYaw: 0, headPitch: 0, talking: false };
 const M = new THREE.Matrix4(), MI = new THREE.Matrix4(), BX = new THREE.Vector3(), BY = new THREE.Vector3(), BZ = new THREE.Vector3(), B0 = new THREE.Vector3();
 const V = new THREE.Vector3();
 const SPHERE = new THREE.Sphere();
@@ -670,6 +674,8 @@ export class TrafficCabs implements Jacker {
     d.c.root.visible = visible;
     cab.owed += dt;
     if (!visible) { cab.posed = false; return; }
+    // (their face, near enough to be seen through the glass)
+    if (far < FACE_SEEN) { (d.faces = faceOn(d.faces, d.c.face, d.seed, () => personaOf(d.seed))).update(dt, FACE_NOW); } else d.faces?.rest();
     const accel = dt > 0 ? (s.speed - cab.speed) / dt : 0;
     cab.speed = s.speed;
     cab.pedal += ((s.braking ? -1 : THREE.MathUtils.clamp(accel / 2, 0, 1)) - cab.pedal) * (dt > 0 ? 1 - Math.exp(-dt * 6) : 1);
@@ -763,6 +769,7 @@ export class TrafficCabs implements Jacker {
   /** A driver put by (out of the scene) for another car. */
   private retire(d: Driver): void {
     d.c.root.removeFromParent();
+    d.faces?.rest();
     d.c.root.visible = false;
     d.seated = null;
     this.drivers.push(d);
