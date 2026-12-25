@@ -100,7 +100,7 @@ export class Head {
       for (const c of ring) for (const q of round(c)) if (!full[q]) next.add(q);
       ring = [...next];
     }
-    this.soften(0, 3); this.soften(SCALP, 1); this.soften(BEARD, 1); this.soften(TACHE, 1); this.soften(WORN, 1);
+    this.soften(0, 3); this.soften(SCALP, 1); this.soften(BEARD, 1); this.soften(TACHE, 1); this.soften(WORN, 3);
     for (let j = 0; j < NB; j++) for (let i = 0; i < NA; i++) {
       const c = j * NA + i, r = m[c * CH]!, w = way(i, j);
       for (let k = 0; k < 3; k++) this.at[c * 3 + k] = MID[k]! + w[k]! * r;
@@ -181,7 +181,7 @@ class Mesh {
 /** One head's growth of one kind (the scalp's, or the face's): the volume, and what fills it. */
 export class Crop {
   /** at each place of the map: how far in from the edge of what grows, how thick it stands, which way it's combed; the outside of it, and how that faces */
-  readonly edge = new Float32Array(CELLS); readonly thick = new Float32Array(CELLS); readonly flow = new Float32Array(CELLS * 3);
+  readonly edge = new Float32Array(CELLS); /** (the edge as it is with nothing on the head) */ readonly bare = new Float32Array(CELLS); readonly thick = new Float32Array(CELLS); readonly flow = new Float32Array(CELLS * 3);
   readonly out = new Float32Array(CELLS * 3); readonly face = new Float32Array(CELLS * 3);
 
   constructor(readonly head: Head, readonly style: Style, readonly seed: number, readonly slot: number) {
@@ -190,11 +190,12 @@ export class Crop {
       const o = c * CH, N: V3 = [n[c * 3]!, n[c * 3 + 1]!, n[c * 3 + 2]!];
       const p: Place = { x: m[o + X0]!, y: m[o + X0 + 1]!, z: m[o + X0 + 2]!, side: m[o + X0]! < 0 ? -1 : 1, n: N, scalp: m[o + SCALP]!, beard: m[o + BEARD]!, tache: m[o + TACHE]! };
       style.lay(p, lay);
-      // (under a hat it's pressed flat, and then not there)
+      // (under a hat it's pressed flat, and a finger's breadth in from its rim not there)
       const free = 1 - m[o + WORN]!;
-      this.edge[c] = Math.min(lay.edge, (free - 0.5) * 0.03);
+      this.bare[c] = lay.edge;
+      this.edge[c] = Math.min(lay.edge, (free - 0.25) * 0.03);
       // (a tip may hang over the edge a little way: there's room for it there)
-      this.thick[c] = lay.edge > -0.012 ? lay.thick * ease(0.1, 0.9, free) : 0;
+      this.thick[c] = lay.edge > -0.012 ? mix(Math.min(0.0012, lay.thick), lay.thick, ease(0.4, 1, free)) : 0;
       // (along the skin)
       const f: V3 = [lay.way[0], lay.way[1], lay.way[2]], by = dot(f, N);
       f[0] -= N[0] * by; f[1] -= N[1] * by; f[2] -= N[2] * by; unit(f);
@@ -370,7 +371,7 @@ export class Crop {
       if (h2 < least) { for (let c = 0; c < 3; c++) q[c]! += N[c]! * (least - h2); h2 = least; }
       // (out of the shape: cut here, as a barber would)
       const E = this.one(this.edge, a, b);
-      if (h2 > T2 + past || E < -this.style.over(this.three(this.head.m, a, b, CH, X0))) { if (s < 3) return null; break; }
+      if (h2 > T2 + past * Math.min(1, T2 / 0.0025) || E < -this.style.over(this.three(this.head.m, a, b, CH, X0))) { if (s < 3) return null; break; }
       p = q; path.push(p); out.push(N); high.push(T2 > 0.0005 ? Math.min(1.2, h2 / T2) : 1);
     }
     const many = path.length - 1;
@@ -399,7 +400,9 @@ export class Crop {
       for (let q = 0; q < 3; q++) shine[q]! *= lit;
       // (it comes out of the mass strand by strand, and ends so)
       const end = full * mix(1, this.style.end, ease(0.45, 1, t)) * mix(0.3, 1, ease(this.style.mass * 0.8, this.style.mass * 0.8 + 0.3, hi) * ease(0, 0.4, t));
-      const put = (x: number, full: number, low: number, dim: number) => {
+      const put = (x: number, full: number, low_: number, dim: number) => {
+        // (flat where it comes out of the skin)
+        const low = k ? low_ : 0;
         const q: V3 = [p[0] + A[0] * w * x - O[0] * low, p[1] + A[1] * w * x - O[1] * low, p[2] + A[2] * w * x - O[2] * low];
         const n = unit([F[0] * (1 - c) + (O[0] + A[0] * x * 0.8) * c, F[1] * (1 - c) + (O[1] + A[1] * x * 0.8) * c, F[2] * (1 - c) + (O[2] + A[2] * x * 0.8) * c]);
         to.point(q, n, u0 + x * w, v0 + gone, g, this.slot, full, dep * dim, tone, sky, shine);
@@ -428,7 +431,7 @@ export class Crop {
           if (T < 0.007 && q < 1 && q !== fine.layers[1]) continue;
           // (short hair lies straighter)
           const bend = (0.32 * wander(p0[0] * 38, p0[1] * 38, p0[2] * 38, this.seed + 7) + (r() - 0.5) * style.loose) * mix(0.55, 1, ease(0.004, 0.010, T));
-          const l = this.lock(i, j, layer * (0.93 + 0.14 * r()), style.long(p0, T) * (0.78 + 0.44 * r()) * mix(0.72, 1, ease(0, 0.012, e)), fine.steps + (fine.steps > 3 && T > 0.010 ? 1 : 0), 0.0035, bend, style.up);
+          const l = this.lock(i, j, layer * (0.93 + 0.14 * r()), style.long(p0, T) * (0.78 + 0.44 * r()) * mix(0.72, 1, ease(0, 0.012, e)), fine.steps + (fine.steps > 3 ? (T > 0.014 ? 2 : T > 0.009 ? 1 : 0) : 0), 0.0035, bend, style.up);
           if (!l) continue;
           const lean = 0.5 + style.pale(p0) + (r() - 0.5) * 0.5 + 0.25 * wander(p0[0] * 60, p0[1] * 60, p0[2] * 60, this.seed + 3);
           this.strip(to, l, style.wide(p0) * fine.wide * (0.75 + 0.5 * r()) * mix(0.55, 1, ease(0, 0.008, e)), q < 1 ? 2 : fine.across, Math.min(1, Math.max(0, lean)), mix(0.75, 1, ease(0.2, 1, q)), r);
@@ -462,7 +465,7 @@ export function grow(kit: PeopleKit, f: Figure, skin: Piece, at: Float32Array, w
   const bones = kit.header.bones, head = new Head(skin, at, worn, [bones.indexOf("neck_01"), bones.indexOf("neck_02")], bones.map((b, i) => (b.startsWith("spine") ? i : -1)).filter(i => i >= 0));
   const to = new Mesh(), seed = seedOf(f), parts: [number, number, number] = [0, 0, 0], crops: (Crop | null)[] = [null, null];
   // (a head and a beard both: a little less of each)
-  if (has.scalp && has.beard && fine.layers.length > 1) fine = { ...fine, gap: fine.gap * 1.33, wide: fine.wide * 1.2, mass: fine.mass * 1.1, strays: fine.strays * 0.75 };
+  if (has.scalp && has.beard && fine.layers.length > 1) fine = { ...fine, gap: fine.gap * 1.36, wide: fine.wide * 1.2, mass: fine.mass * 1.1, strays: fine.strays * 0.75 };
   for (const k of [0, 1]) {
     const name = k ? has.beard : has.scalp, style: Style | undefined = name ? (k ? BEARDS_ : SCALPS)[name] : undefined, slot = k ? 14 : 2;
     if (!style) continue;
@@ -486,7 +489,7 @@ export function grow(kit: PeopleKit, f: Figure, skin: Piece, at: Float32Array, w
       const low = Math.max(skin.paint![i * 4 + 1]!, skin.paint![i * 4 + 2]!), c = crops[skin.paint![i * 4]! > low ? 0 : 1];
       if (!c) return 1;
       const [a, b] = c.over([at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!]);
-      return ease(-0.007, 0.002, c.one(c.edge, a, b));
+      return ease(-0.007, 0.002, c.one(c.bare, a, b));
     },
   };
 }

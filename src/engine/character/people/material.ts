@@ -1209,6 +1209,9 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     const covers = cards && near && this.covers;
     this.defines = { STANDARD: "", ...(cards ? { HAIR_CARDS: "" } : {}), ...(near ? { NEAR: "" } : {}), ...(this.shaded ? { USE_SHADE: "" } : {}), ...(this.merged ? { MERGED: "" } : {}), ...(covers ? { COVERS: "" } : {}) };
     this.alphaToCoverage = covers;
+    // (a strand's share is of the samples alone: the picture itself stays opaque, or the page would show through every edge)
+    this.blending = covers ? THREE.CustomBlending : THREE.NormalBlending;
+    this.blendSrc = THREE.OneFactor; this.blendDst = THREE.ZeroFactor; this.blendSrcAlpha = THREE.ZeroFactor; this.blendDstAlpha = THREE.OneFactor;
     this.needsUpdate = true;
   }
 

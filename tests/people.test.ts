@@ -250,12 +250,12 @@ describe("the people kit", () => {
     for (const d of NAMES) for (const p of wearing(d, 3)) {
       const f = figureOf(p, p.look.wear!);
       const t = [0, 1, 2].map(l => buildFigure(kit, f, l).index!.count / 3);
-      expect(t[0], `${d} near`).toBeLessThan(20500); // (a dishdasha's skirt has to bend: 1400 of them are its net; and lids and a ghutra's folds take some)
+      expect(t[0], `${d} near`).toBeLessThan(26000); // (hair and a beard grown lock by lock are 6,000 to 10,000 of them: groom.test.ts; a dishdasha's skirt has to bend: 1400 of them are its net; and lids and a ghutra's folds take some)
       // (a man in a dishdasha, ghutra, agal and sandals is 5,250; his beard 150 to 220 more, his glasses 130)
       expect(t[1], `${d} middle`).toBeLessThan(5650);
       expect(t[2], `${d} far`).toBeLessThan(1520);
       const far = [0, 1].map(l => buildFigure(lite, f, l).index!.count / 3);
-      expect(far[0], `${d} on a phone`).toBeLessThan(5650);
+      expect(far[0], `${d} on a phone`).toBeLessThan(7100); // (up to 2,500 of them his hair and beard)
       expect(far[1], `${d} far on a phone`).toBeLessThan(1520);
     }
   });

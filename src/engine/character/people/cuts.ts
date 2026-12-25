@@ -110,7 +110,11 @@ const sidePart = (high: number, more: Partial<Style> = {}): Style => ({
   pale: p => 0.14 * ease(1.70, 1.66, p[1]) - 0.14 * ease(1.70, 1.73, p[1]),
   shine: () => 0.95,
   strays: 0.026, // (round the head as it hangs; from front to back where it's combed across)
-  uv: p => { const k = ease(1.700, 1.728, p[1] + 0.10 * Math.max(0, p[2] - 0.06)); return [0.5 + mix(Math.atan2(p[0], p[2]) * 0.078, p[2] * 0.9 - 0.2, k), mix(2.2 - p[1], 0.7 - p[0], k)]; },
+  // (each side of the parting its own way: one runs on into the other)
+  uv: p => {
+    const k = ease(1.700, 1.728, p[1] + 0.10 * Math.max(0, p[2] - 0.06)) * (1 - 0.75 * ease(-0.02, -0.06, p[2])), way = p[0] > PART ? -1 : 1;
+    return [0.5 + mix(Math.atan2(p[0], p[2]) * 0.078, way * (p[2] * 1.04 - 0.1225), k), mix(2.2 - p[1], 0.43 - way * p[0], k)];
+  },
   coarse: 1, mass: 0.8, thin: 0.32, rim: 0.006, bunch: 55, loose: 0.26, stiff: 30, up: 1.2, over: () => 0.006,
   twist: 0.8, tip: 0.5, side: 0.36, end: 0.2, own: 0.3, ...more,
 });

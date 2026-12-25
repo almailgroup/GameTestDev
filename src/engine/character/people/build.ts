@@ -353,7 +353,17 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   for (const q of f.parts) if (q.startsWith("ghutra") || q.startsWith("hijab") || q === "underscarf" || q === "shayla") scarves |= 1 << (kit.header.covers?.[q] ?? 31);
   const robed = f.parts.some(q => ROBES.includes(q));
   let at = 0;
+  // (the hair grown on them next after the body: pieces are looked for from the end)
+  const comb = (): void => {
+    if (!grown) return;
+    const h = grown.hair;
+    pos.set(h.pos, at * 3); nrm.set(h.nrm, at * 4); uv.set(h.uv, at * 2); bone.set(h.bone, at * 4); wgt.set(h.wgt, at * 4); meta.set(h.meta, at * 4); shade.set(h.shade, at * 4);
+    mime?.set(h.mime, at * 4);
+    for (const i of h.index) index.push(at + i);
+    at += h.n;
+  };
   pieces.forEach((p, k) => {
+    if (k === 2) comb();
     const n = counts[k]!;
     nrm.set(p.nrm.subarray(0, n * 4), at * 4);
     if (p === skin) {
@@ -425,12 +435,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     }
     at += n;
   });
-  if (grown) {
-    const h = grown.hair;
-    pos.set(h.pos, at * 3); nrm.set(h.nrm, at * 4); uv.set(h.uv, at * 2); bone.set(h.bone, at * 4); wgt.set(h.wgt, at * 4); meta.set(h.meta, at * 4); shade.set(h.shade, at * 4);
-    mime?.set(h.mime, at * 4);
-    for (const i of h.index) index.push(at + i);
-  }
+  if (pieces.length < 3) comb();
   const g = new THREE.BufferGeometry();
   const streams: [string, Stream, number, boolean][] = [["position", pos, 3, false], ["normal", nrm, 4, true], ["uv", uv, 2, true], ["skinIndex", bone, 4, false], ["skinWeight", wgt, 4, true], ["aMeta", meta, 4, false], ["aShade", shade, 4, true]];
   if (mime) streams.push(["aMime", mime, 4, true]);
