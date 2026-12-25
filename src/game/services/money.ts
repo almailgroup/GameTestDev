@@ -67,11 +67,15 @@ export class Money {
     return true;
   }
 
-  /** An instant transfer to someone. Null when it's gone. */
-  send(to: Text, fils: number): Text | null {
+  /** An instant transfer to someone (`id`: who they are in people.ts, if they're there). Null when it's gone. */
+  send(to: Text, fils: number, id?: string): Text | null {
     if (!(fils > 0)) return T("Choose an amount", "اختر المبلغ");
-    return this.pay(this.ref("send"), T(`Sent to ${to.en}`, `تحويل إلى ${to.ar}`), fils);
+    const no = this.pay(this.ref("send"), T(`Sent to ${to.en}`, `تحويل إلى ${to.ar}`), fils);
+    if (!no && id) this.onSent?.(id, fils);
+    return no;
   }
+  /** somebody in the phone's been sent money (they'll say thank you: messages.ts) */
+  onSent: ((id: string, fils: number) => void) | null = null;
 
   /** Between your own accounts. */
   move(from: "current" | "savings", fils: number): Text | null {
