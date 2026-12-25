@@ -487,7 +487,9 @@ export class CityLife implements Director {
     if (this.tickIn <= 0) {
       this.tickIn = 0.25;
       for (const p of this.live) this.tick(p);
-      for (const w of people) { const t = w.away ? task(w) : undefined; if (t?.kind === "inside" && now >= t.until && !(t.at!.what === "mosque" && this.pull.pray)) this.comeOut(w, t); }
+      // (in a mosque they stay through the prayer: and whoever's there early waits for it, rather than walk out again before the call)
+      const early = this.pull.go > 0 && !prayerPull(this.hour - 0.3).pray;
+      for (const w of people) { const t = w.away ? task(w) : undefined; if (t?.kind === "inside" && now >= t.until && !(t.at!.what === "mosque" && (this.pull.pray || early))) this.comeOut(w, t); }
       this.watchLights();
     }
   }
