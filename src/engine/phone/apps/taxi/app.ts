@@ -1,7 +1,8 @@
 import type { CabClass } from "../../../../game/services/taxi";
 import type { Services } from "../../../../game/services/index";
 import { distanceText, join, minutesText, T, type Text } from "../../../../game/services/text";
-import { app, appIcon, both, cell, col, dinars, gap, group, note, spot, spring, text, type App, type IconName, type Page, type PageDef } from "../../kit/index";
+import { app, both, cell, col, dinars, gap, group, note, spot, spring, text, type App, type IconName, type Page, type PageDef } from "../../kit/index";
+import { carPicture } from "../shared/carPicture";
 import { streetsIn } from "../shared/country";
 import { OnWay } from "../shared/onway";
 import { placeIcon } from "../shared/places";
@@ -14,6 +15,9 @@ import { big, fromNow, lately, wont } from "../shared/say";
  *  2  a taxi or a limousine (the shoulder buttons), what it costs, call. Somewhere you've been: straight there.
  */
 interface To { id?: string; name: Text; x: number; z: number }
+
+/** (what comes: a plain white saloon; a big dark one: services/live/look.ts) */
+const LOOK: Record<CabClass, [model: string, variant: number]> = { taxi: ["camry", 1], limo: ["maybach", 6] };
 
 export default app((a: App) => withServices(a, s => pages(a, s)));
 
@@ -88,9 +92,9 @@ function pages(a: App, s: Services): PageDef {
     return {
       title: p.name, fixed: true, go: true, watch: () => [streetsIn(s)],
       tabs: page => ({ names: [both("Taxi", "تاكسي"), both("Limousine", "ليموزين")], at: cls === "taxi" ? 0 : 1, go: i => { cls = i ? "limo" : "taxi"; page.refresh(); } }),
-      build: () => {
+      build: page => {
         const q = quote();
-        return col({ grow: 1, align: "center", gap: 6 }, spring(), appIcon(cls === "taxi" ? "taxi" : "jeep", 104), gap(12),
+        return col({ grow: 1, align: "center", gap: 6 }, spring(), carPicture(page, ...LOOK[cls], { h: 130, w: 260 }), gap(12),
           text(dinars(q.fils), { size: "large", weight: 700, side: "center" }), text(join(distanceText(q.metres), " · ", minutesText(q.minutes)), { ink: "soft", side: "center" }),
           spring(), been ? note(both("You've been there before: go straight away, without the ride", "زرته من قبل: توصل على طول بدون المشوار"), { side: "center" }) : note(both("Paid when you call. Cancel any time before you get in", "تدفع عند الطلب. تقدر تلغي قبل ما تركب"), { side: "center" }));
       },

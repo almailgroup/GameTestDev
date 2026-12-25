@@ -185,6 +185,10 @@ others); their Sketchfab licence is what we rely on.
   longest), so the catalog can grow without the game's start, its memory or its draw calls growing
   with it; `?cars=all` on the game's address holds every model at once, to compare.
 
+The small pictures in the phone's car app (`public/assets/phone/cars/<id>.webp`, a few KB each, and
+`own.json`, the makers' own colours) are taken of these same models by `tools/build-car-pictures.mjs`,
+so each has its model's author and licence, as in `CREDITS.md`. A car without one shows a drawn icon.
+
 The Cybertruck (`cybertruck.glb`, CC BY 4.0, by Lexyc16) is built by its own tool,
 `tools/build-vehicles.mjs`: it has no cabin, so the game cuts its door out and builds one inside it
 (`src/world/traffic/cybertruck.ts`).
