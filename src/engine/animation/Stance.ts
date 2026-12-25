@@ -318,6 +318,9 @@ export class StanceLayer {
     this.side = this.from + (this.to * this.much - this.from) * ease(this.t);
     const side = this.side * g.rest;
     // (the weight off it, the free foot's put where it's wanted, in a small step; the one that's stood on stays where it is)
+    // (none begun once something else has the body, a fidget: taken then, the foot was dragged low over the ground to
+    // where the fidget has it. Who begins one waits for a step half taken: `stepping`)
+    if (on <= 0) this.due = false;
     if (this.due && this.t > 0.6) { this.due = false; this.step(this.to > 0 ? 1 : 0); }
     if (this.stepping >= 0 && (this.stepT += dt / STEP) >= 1) this.stepping = -1;
 

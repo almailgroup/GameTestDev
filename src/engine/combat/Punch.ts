@@ -122,6 +122,8 @@ export class Punch {
   private readonly legs: { thigh: THREE.Object3D; calf: THREE.Object3D; foot: THREE.Object3D; at: THREE.Vector3; way: THREE.Quaternion }[] = [];
   /** the hands' way up into the guard, 0 … 1 (`guard` is this, eased at both ends) */
   private up = 0;
+  /** and how far up they were as this punch began */
+  private raised = 1;
   private who: Character | null = null;
   private readonly boneOf = (n: string) => this.who?.bone(n);
   /** the last moment the hit was checked (once per punch) */
@@ -211,6 +213,7 @@ export class Punch {
       return;
     }
     if (this.busy) { this.queued = true; return; }
+    this.raised = this.up;
     // a quick follow-up switches hands (jab, cross, then a hook with the lead hand); after a pause it starts again with the jab
     const on = this.since < 0.6;
     this.kind = !on ? "Jab" : this.kind === "Jab" ? "Cross" : this.kind === "Cross" ? "Hook" : "Cross";
@@ -413,8 +416,9 @@ export class Punch {
           // (the elbow comes up and out behind the fist as it goes)
           POLE.lerp(D2.copy(LEFT).multiplyScalar(o * 0.7).addScaledVector(UP, -0.7), out);
         }
-        // pulled back to load it
-        GOAL.addScaledVector(FWD, -0.06 * pull * s).addScaledVector(LEFT, o * 0.03 * pull * s);
+        // pulled back to load it (from the guard: thrown with the arms hanging, the way up is that already, and drawn
+        // back as well the forearm was folded so tight it had to stop dead and turn round, 27 degrees in a frame)
+        GOAL.addScaledVector(FWD, -0.06 * pull * this.raised * s).addScaledVector(LEFT, o * 0.03 * pull * this.raised * s);
       } else if (busy) {
         // the other hand: tight to the jaw while this one's out
         GOAL.addScaledVector(FWD, -0.04 * out * s).addScaledVector(UP, 0.02 * out * s);

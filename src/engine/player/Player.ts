@@ -1028,7 +1028,8 @@ export class Player {
     if (!this.idleBreak && quiet && !this.crouched && this.stillTime > AT_EASE.after && (this.matching || this.eased) && c.clipLength(AT_EASE.clip) > 0) this.idleBreak = { name: AT_EASE.clip, t: 0, end: Infinity };
     this.eased = this.idleBreak !== null;
     const still = quiet && (this.idleBreak ? this.idleBreak.end === Infinity : this.matching);
-    if (still && this.stillTime > this.nextBreak && !this.bearing?.doing && this.phoneFor <= 0) {
+    // (not with a foot in the air: it's put down first)
+    if (still && this.stillTime > this.nextBreak && !this.bearing?.doing && this.phoneFor <= 0 && (this.stance?.stepping ?? -1) < 0) {
       // (a fidget, something with the hands, their phone: which and how soon is who they are)
       const act = this.idles.next({ has: n => c.clipLength(n) > 0, easy: !!this.idleBreak, crouched: this.crouched, hands: !!this.bearing && !this.fromEyes && !this.inWater, phone: !this.fromEyes && !this.inWater });
       if (act?.kind === "hands" && this.bearing) {
@@ -1438,7 +1439,7 @@ export class Player {
       if (this.phoneFor > 0) { if (!bear.doing || bear.doing === "phone") bear.hands("phone", 0.8); else bear.drop(); }
       else if (bear.doing === "phone") bear.drop();
       if (bear.doing && (v > 0.3 || !free || this.crouched || this.fromEyes)) bear.drop();
-      bear.apply(dt, { yaw: c.root.rotation.y, v, turn: this.matching ? this.turnRate : 0, on: free ? 1 : 0, arms: !free || !!this.override });
+      bear.apply(dt, { yaw: c.root.rotation.y, v, turn: this.matching ? this.turnRate : 0, on: free ? 1 : 0, arms: !free || !!this.override, stood: this.stance?.weight ?? 0 });
       this.showPhone(bear);
     }
     // aiming: the sample's aim offsets turn the chest, head and arms to where you aim

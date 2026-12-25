@@ -161,6 +161,8 @@ const SIDE = new THREE.Vector3(), LEFT = new THREE.Vector3();
 const at = (o: THREE.Object3D, out: THREE.Vector3) => out.setFromMatrixPosition(o.matrixWorld);
 
 const ease = (t: number) => t * t * (3 - 2 * t);
+/** how high a catching-up step has the foot, `t` through it: up gently and down gently (off at a metre a second at once, the knee gave 12 degrees in a frame) */
+const stepUp = (t: number) => 0.08 * Math.sin(Math.PI * t) ** 2;
 
 export class FootIK {
   /** the hips' drop being applied, metres (smoothed) */
@@ -340,7 +342,8 @@ export class FootIK {
       const lb = p.ballNow.y - rootY;
       if (w > 0.5) {
         p.rest = Math.min(p.rest + 0.03 * dt, l);
-        p.restBall = Math.min(p.restBall + 0.03 * dt, lb);
+        // (a toe pointed down through the ground, coming out of a swim, says nothing of where it stands)
+        p.restBall = Math.min(p.restBall + 0.03 * dt, Math.max(lb, 0));
         // A lowest the foot never comes back to isn't the ground: the lowest since is. (A body is made with its hips
         // at its feet, for a frame; on a slow first frame that was taken for where the feet stand, and for the next
         // half minute no foot was low enough to be held down)
@@ -358,7 +361,10 @@ export class FootIK {
       // a walk lands on the heel and rolls onto the ball)
       const heel = l - p.rest, ball = lb - p.restBall;
       p.on = p.on === "heel" ? (ball < heel - 0.015 * k ? "ball" : "heel") : (heel < ball - 0.015 * k ? "heel" : "ball");
-      const low = Math.min(heel, ball);
+      // (never under its lowest: where that is isn't known yet, or is from before a fall, while the feet are only just
+      // coming to be placed. Taken as it was, whoever stood up out of the water had a foot lifted half a metre clear of
+      // the bottom it was coming down to)
+      const low = Math.max(0, Math.min(heel, ball));
       const speed = p.on === "ball" ? p.ballSpeed : p.animSpeed;
       const was = p.down;
       // down = low AND (nearly) still over the ground: a foot swinging low through a step isn't down
@@ -411,7 +417,7 @@ export class FootIK {
       at(leg.foot, C);
       const p = this.plants[i]!;
       const lift = C.y - this.drop - this.rise - rootY - Math.max(0, p.low) * ease(p.sink) + p.clear;
-      const targetY = rootY + offs[i]! + lift;
+      let targetY = rootY + offs[i]! + lift;
       T.set(C.x, C.y + (targetY - C.y) * w, C.z);
       if (hints?.wall || p.backX || p.backZ) this.shy(p, hints?.wall ?? null, k, dt);
       // foot locking: a foot that's down stays where it touched down until the animation lifts it.
@@ -494,6 +500,9 @@ export class FootIK {
         // (what it's off the animation by, from here: not what it was off by before the step began)
         p.offX = (st.from.x - T.x) * (1 - e0); p.offZ = (st.from.z - T.z) * (1 - e0);
         p.hold = 0.999;
+        // (and it comes down from as high as the step had it: put on the ground at once, the shin turned 20 degrees in a frame)
+        const up = stepUp(st.t) * k;
+        if (up > p.clear) { targetY += up - p.clear; T.y += (up - p.clear) * w; p.clear = up; }
       }
       if (p.step) {
         // a quick step: the foot rises and swings from where it was to where the animation has it
@@ -502,7 +511,7 @@ export class FootIK {
         const e = st.t * st.t * (3 - 2 * st.t);
         T.x = st.from.x + (T.x - st.from.x) * e;
         T.z = st.from.z + (T.z - st.from.z) * e;
-        T.y = st.from.y + (hit.y - st.from.y) * e + (targetY - rootY - offs[i]!) + Math.sin(Math.PI * st.t) * 0.08 * k;
+        T.y = st.from.y + (hit.y - st.from.y) * e + (targetY - rootY - offs[i]!) + stepUp(st.t) * k;
         if (st.t >= 1) {
           // put it down: locked again where it landed
           const a = toAnkle(p.on);

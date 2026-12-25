@@ -135,7 +135,8 @@ export class GroundClamp {
       // ease towards it (about 50 ms): a hand that slips under the floor comes out over a few frames
       // instead of the arm snapping, and eases back once it's clear
       const was = this.limbUp[li]!;
-      this.limbUp[li] = was + (up - was) * Math.min(1, dt / 0.05);
+      // (the quicker the further it's behind: getting up, a foot going down through the floor was 7 cm under before it was caught)
+      this.limbUp[li] = was + (up - was) * Math.min(1, (dt / 0.05) * THREE.MathUtils.clamp((up - was) / (0.03 * k), 1, 2));
       up = this.limbUp[li]!;
       if (up <= 1e-4) continue;
       end.getWorldQuaternion(QE);

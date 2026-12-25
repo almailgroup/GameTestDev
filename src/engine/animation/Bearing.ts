@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { roundOneWay } from "./roundOneWay";
 import { put, turned } from "../character/bones";
 import type { Character } from "../character/Character";
 import { STOOD, type Gait } from "../character/gait";
@@ -129,6 +130,8 @@ export interface Now {
   arms: boolean;
   /** too far off for a shoulder's rise or a finger's bend to be seen */
   far?: boolean;
+  /** 0 … 1: how much of the way they stand is said by their stance (Stance.ts): the stoop, the chin and the arms' hang are its then, not here as well */
+  stood?: number;
   /** sitting: how far forward (+) or back they lean from the seat's own clip, radians, in place of how they stand */
   sit?: number;
 }
@@ -145,7 +148,7 @@ const FING = new THREE.Vector3(), PALM = new THREE.Vector3(), UP = new THREE.Vec
 const WAS = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()] as const;
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
-interface Arm { clav: THREE.Object3D; upper: THREE.Object3D; lower: THREE.Object3D; hand: THREE.Object3D; left: boolean }
+interface Arm { clav: THREE.Object3D; upper: THREE.Object3D; lower: THREE.Object3D; hand: THREE.Object3D; left: boolean; /** which way round each of the three is going to its rest (roundOneWay) */ went: [THREE.Quaternion, THREE.Quaternion, THREE.Quaternion]; /** and its forearm, rolling over (radians), or null */ rolled: number | null }
 
 export class Bearing {
   /** where they're looking just now, against the way they face (eased): + left, + up */
@@ -164,6 +167,7 @@ export class Bearing {
   private armsOn = 1;
   private rest: Rest | null = null;
   private restT = 0;
+  private step = 0;
   private restFor = 0;
   private restK = 0;
   /** a wrist held up to be read, a hand put to the head: looked at, or the head bowed to it */
@@ -229,6 +233,7 @@ export class Bearing {
     if (this.rest) { this.drop(); return; }
     this.rest = what;
     this.restT = 0;
+    for (const a of this.arms) { for (const q of a.went) q.set(0, 0, 0, 0); a.rolled = null; }
     this.restFor = Math.max(secs, IN + LET_GO + 0.2);
   }
   /** Let the hands go, from wherever they've got to. */
@@ -250,7 +255,7 @@ export class Bearing {
     for (const s of ["l", "r"] as const) {
       const [clav, upper, lower, hand] = ["clavicle", "upperarm", "lowerarm", "hand"].map(n => c.bone(`${n}_${s}`));
       if (!clav || !upper || !lower || !hand) return false;
-      this.arms.push({ clav, upper, lower, hand, left: s === "l" });
+      this.arms.push({ clav, upper, lower, hand, left: s === "l", went: [new THREE.Quaternion(0, 0, 0, 0), new THREE.Quaternion(0, 0, 0, 0), new THREE.Quaternion(0, 0, 0, 0)], rolled: null });
     }
     this.from = chest;
     return true;
@@ -260,6 +265,7 @@ export class Bearing {
     if (!this.know()) return;
     this.live = true;
     this.coarse = !!now.far;
+    this.step = dt;
     this.beadsShown = this.phoneShown = this.atEar = 0;
     const h = this.habit, s = this.c.scale, u = now.v / Math.max(0.3, s);
     // the eyes go first, and the head after them: a spring that never overshoots, the same at any frame rate
@@ -298,16 +304,16 @@ export class Bearing {
     for (const a of this.arms) { put(a.clav); put(a.upper); put(a.lower); }
     const swayed = this.arms[0]!, other = this.arms[1]!;
     const fl = swingOf(swayed), fr = swingOf(other), step = walking * (1 - running) * h.roll * THREE.MathUtils.clamp((fl - fr) * 1.6, -1, 1);
-    const up = -this.lookPitch, stoop = (now.sit ?? h.stoop * (1 - 0.7 * running) + (h.runLean ?? 0) * running) + this.effort * 0.05 * (1 - running) - shock * 0.2 * this.fromX.dot(F) - this.arch;
+    const own = 1 - (now.stood ?? 0), chin = h.chin * own, up = -this.lookPitch, stoop = (now.sit ?? h.stoop * own * (1 - 0.7 * running) + (h.runLean ?? 0) * running) + this.effort * 0.05 * (1 - running) - shock * 0.2 * this.fromX.dot(F) - this.arch;
     const yawS = this.lookYaw, tip = -this.lean + shock * 0.22 * this.fromX.dot(L);
     this.twist(low, stoop * 0.5 - swell * 0.4, 0, tip * 0.5 + step * 0.5, on);
     put(chest);
     this.twist(chest, stoop * 0.5 - swell, yawS * SHARE[0], tip * 0.5 + step * 0.5, on);
     // (the head stays level over a back that leans, and turns into a bend ahead of the body)
     put(neck);
-    this.twist(neck, (swell - stoop) * 0.6 + up * 0.4 + h.chin * 0.5 + this.bow * 0.4, yawS * SHARE[1] + this.lean * 0.5, -(tip + step) * 0.5, on);
+    this.twist(neck, (swell - stoop) * 0.6 + up * 0.4 + chin * 0.5 + this.bow * 0.4, yawS * SHARE[1] + this.lean * 0.5, -(tip + step) * 0.5, on);
     put(head);
-    this.twist(head, (swell - stoop) * 0.4 + up * 0.6 + h.chin * 0.5 + this.bow * 0.6, yawS * SHARE[2] + this.lean * 0.7, -(tip + step) * 0.35 - this.cock, on);
+    this.twist(head, (swell - stoop) * 0.4 + up * 0.6 + chin * 0.5 + this.bow * 0.6, yawS * SHARE[2] + this.lean * 0.7, -(tip + step) * 0.35 - this.cock, on);
 
     // ---- the arms
     const free = on * this.armsOn;
@@ -327,14 +333,14 @@ export class Bearing {
       put(a.upper);
       if (now.far && busy < 0.004 && walking < 0.02) continue;
       // (walking, their own swing; at a run, their own way of carrying them: driven hard or hardly, elbows in or out)
-      const more = ((h.swing[i]! - 1) * walking * (1 - running) + ((h.runSwing ?? 1) - 1) * running) * THREE.MathUtils.clamp(f, -0.7, 0.7), out = h.wide * (1 - running) + (h.runWide ?? 0) * running + shock * 0.35;
+      const more = ((h.swing[i]! - 1) * walking * (1 - running) + ((h.runSwing ?? 1) - 1) * running) * THREE.MathUtils.clamp(f, -0.7, 0.7), out = h.wide * own * (1 - running) + (h.runWide ?? 0) * running + shock * 0.35;
       QA.setFromAxisAngle(L, -more * free).premultiply(Q.setFromAxisAngle(F, side * out * free));
       face(a.upper, QA.multiply(turned(a.upper, QB)));
       const tuck = (h.runArms ?? 0) * running * free * (1 - busy);
       if (tuck > 0.004 || tuck < -0.004) { put(a.lower); face(a.lower, QA.setFromAxisAngle(L, -tuck).multiply(turned(a.lower, QB))); }
       // hands hang a little closed, each finger more than the one before (Hands); running, as loose or as tight as theirs are
       // (nobody's said: the clip's own half fist)
-      const own = h.runFist !== undefined, loose = free * (1 - busy) * (1 - (own ? 1 : 0.8) * running), fist = own ? running * free * (1 - busy) : 0;
+      const said = h.runFist !== undefined, loose = free * (1 - busy) * (1 - (said ? 1 : 0.8) * running), fist = said ? running * free * (1 - busy) : 0;
       if (busy > 0.004) this.hold(a, this.rest!, busy, s);
       if (loose > 0.01 && !now.far) this.fingers.pose(i as 0 | 1, "rest", loose, 0.25 * Math.sin(this.lung * 0.37 + i * 2.1));
       if (fist > 0.01 && !now.far) this.fingers.pose(i as 0 | 1, "fist", fist, 0, 0.25 + 1.2 * h.runFist!);
@@ -544,11 +550,16 @@ export class Bearing {
     P.addScaledVector(D, -P.dot(D)).normalize();
     const along = (la * la + d * d - lb * lb) / (2 * d);
     E.copy(A).addScaledVector(D, along).addScaledVector(P, Math.sqrt(Math.max(0, la * la - along * along)));
-    this.point(a.upper, S.subVectors(B, A), E.sub(A));
+    // (by way of the arm held out to the side, and the forearm by way of the arm being straight. From wherever the clip
+    // has it straight there, an arm the other way about can go round either side: a hair's difference, and it flew
+    // round the other)
+    this.point(a.upper, S.subVectors(B, A), VIA.copy(L).multiplyScalar(side).addScaledVector(F, 0.6).addScaledVector(UP, -0.5));
+    this.point(a.upper, S.copy(VIA), E.sub(A)); VIA.copy(E);
     put(a.lower); put(a.hand);
     B.setFromMatrixPosition(a.lower.matrixWorld);
     C.setFromMatrixPosition(a.hand.matrixWorld);
-    this.point(a.lower, S.subVectors(C, B), E.copy(A).addScaledVector(D, d).sub(B));
+    this.point(a.lower, S.subVectors(C, B), VIA);
+    this.point(a.lower, S.copy(VIA), E.copy(A).addScaledVector(D, d).sub(B));
     // the hand: fingers (its y) that way, the palm (the left's x, the right's −x) that
     FING.normalize();
     PALM.addScaledVector(FING, -PALM.dot(FING)).normalize();
@@ -559,18 +570,24 @@ export class Bearing {
     E.normalize();
     S.set(1, 0, 0).applyQuaternion(QB).addScaledVector(E, -S.dot(E));
     P.copy(PALM).addScaledVector(E, -PALM.dot(E));
-    if (!this.coarse && P.lengthSq() > 0.05 && S.lengthSq() > 0.05) {
-      const roll = Math.atan2(D.crossVectors(S, P).dot(E), S.dot(P));
+    if (!this.coarse) {
+      let roll = Math.atan2(D.crossVectors(S, P).dot(E), S.dot(P));
+      // (over the way it's been going: as much as half a turn, a hair's difference had it roll the other way. And
+      // with the palm facing along the forearm there's no saying how far, so as it was; and never over in a frame)
+      const sure = THREE.MathUtils.smoothstep(Math.min(P.lengthSq(), S.lengthSq()), 0.03, 0.12);
+      if (a.rolled !== null) {
+        const by = (roll - a.rolled + 2 * Math.PI * Math.round((a.rolled - roll) / (2 * Math.PI))) * sure, most = 4 * this.step;
+        roll = a.rolled + THREE.MathUtils.clamp(by, -most, most);
+      }
+      a.rolled = THREE.MathUtils.clamp(roll, -4.5, 4.5);
       face(a.lower, QB.premultiply(Q.setFromAxisAngle(E, THREE.MathUtils.clamp(roll, -1.5, 1.5) * 0.7)));
     }
     face(a.hand, QA);
     // (from across the street nobody sees a finger, or the forearm rolled over)
     if (!this.coarse) this.fingers.pose(a.left ? 0 : 1, "fist", k, 0, grip * 1.35);
-    if (k < 0.999) {
-      a.upper.quaternion.copy(WAS[0].slerp(a.upper.quaternion, k));
-      a.lower.quaternion.copy(WAS[1].slerp(a.lower.quaternion, k));
-      a.hand.quaternion.copy(WAS[2].slerp(a.hand.quaternion, k));
-    }
+    roundOneWay(WAS[0], a.upper.quaternion, k, a.went[0]);
+    roundOneWay(WAS[1], a.lower.quaternion, k, a.went[1]);
+    roundOneWay(WAS[2], a.hand.quaternion, k, a.went[2]);
     if (what === "phone" || what === "call") {
       put(a.upper); put(a.lower); put(a.hand);
       this.phone.setFromMatrixPosition(a.hand.matrixWorld);
@@ -599,7 +616,7 @@ export class Bearing {
     face(o, Q.multiply(turned(o, QB)));
   }
 }
-const P0 = new THREE.Vector3();
+const P0 = new THREE.Vector3(), VIA = new THREE.Vector3();
 
 /** how far an arm is swung forward (+) or back of hanging straight, radians */
 function swingOf(a: Arm): number {

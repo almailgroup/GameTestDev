@@ -271,6 +271,20 @@ describe("knocked down and getting up", () => {
     expect(b.p.action).toBe("idle");
   });
 
+  it("knocked down half way from one clip into another, he gets up from the ground, not from where he stood", () => {
+    // (hit just as he settled to stand at ease, he was back upright for a frame as he began to get up: 163 degrees)
+    for (const after of [1.39, 1.52, 1.65]) {
+      b.start(0, 0);
+      b.hold(after, {}, "settle");
+      b.p.takeHit(new THREE.Vector3(0, 20, -260), b.p.character.bone("Head")!.getWorldPosition(new THREE.Vector3()), "head");
+      b.hold(12, {}, "down", () => b.p.action === "getup");
+      const low = b.of("down").at(-1)!.hipY;
+      b.hold(0.25, {}, "getup");
+      expect(Math.max(...b.of("getup").slice(0, 4).map(f => f.hipY)), `${after}`).toBeLessThan(low + 0.08);
+      expect(b.worst("getup").snap, `${after} ${said(b.worst("getup"))}`).toBeLessThan(24);
+    }
+  });
+
   it("hit from behind: the same", () => {
     knock(260, "chest");
     expect(b.of("getup").length).toBeGreaterThan(60);

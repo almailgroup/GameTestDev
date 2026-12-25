@@ -1021,7 +1021,7 @@ export class Crowd {
 
   /** Have someone standing play a clip once (a gesture), then stand as before. */
   gesture(w: Walker, clip: string): boolean {
-    if (w.mode !== "stand" || w.seat || w.dodge || (w.fidgetUntil ?? 0) > this.time || !(w.c.clipLength(clip) > 0)) return false;
+    if (w.mode !== "stand" || w.seat || w.dodge || (w.stance?.stepping ?? -1) >= 0 || (w.fidgetUntil ?? 0) > this.time || !(w.c.clipLength(clip) > 0)) return false;
     w.c.play(clip, 0.4);
     w.matching = false;
     w.v = 0;
@@ -1696,7 +1696,7 @@ export class Crowd {
           this.matchMove(w, vx, vz, face, dt);
           // now and then (loiterers often) a fidget, a stretch or a look round: the sample's idle breaks
           const often = w.fidget ?? w.persona.fidget;
-          const brk = !w.watch && !w.stepping && !w.eyes && Math.random() < dt * often ? this.idleBreak(w) : null;
+          const brk = !w.watch && !w.stepping && !w.eyes && (w.stance?.stepping ?? -1) < 0 && Math.random() < dt * often ? this.idleBreak(w) : null;
           if (brk) {
             w.c.play(brk, 0.4);
             w.matching = false;
@@ -2076,7 +2076,7 @@ export class Crowd {
       else bear.drop();
     } else if (free && !bear.doing && w.mode === "stand" && w.v < 0.15 && Math.random() < dt * who.busy) this.fiddle(w, bear);
     // (sat down: the back as they sit, at their ease or on the edge of the seat; the head still looks about)
-    bear.apply(dt, { yaw: w.heading, v: w.v, turn, on: upright || seated ? 1 : 0, arms: !free && !bear.doing, far: d2 > 13 * 13, sit: seated ? who.sits : undefined });
+    bear.apply(dt, { yaw: w.heading, v: w.v, turn, on: upright || seated ? 1 : 0, arms: !free && !bear.doing, far: d2 > 13 * 13, sit: seated ? who.sits : undefined, stood: w.stance?.weight ?? 0 });
   }
 
   /**

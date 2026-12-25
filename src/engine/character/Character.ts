@@ -931,6 +931,9 @@ export class Character {
    */
   elapse(dt: number): void {
     this.owed += dt;
+    // (and a clip they were half way into as they were knocked down is behind them: kept, it went on from there as
+    // they got up, and somebody lying on the ground stood upright for a frame and sank back into it)
+    this.inertia.on = false;
     const net = this.person?.cloak;
     if (net) net.thrown = 1;
   }
