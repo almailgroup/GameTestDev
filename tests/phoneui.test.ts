@@ -40,6 +40,13 @@ describe("the phone, by a controller alone", () => {
     await h.pad({ back: true }, 1);
     expect(h.ui.front).toBe(null);
   });
+  it("fades a long page out behind the buttons' names, but never the page's own button", async () => {
+    const h = await awake(), under = () => (h.ui as unknown as { now_: { top: { under: boolean } } }).now_.top.under;
+    await h.reach("icon-settings");
+    expect(under()).toBe(true);
+    await h.pad({ back: true }, 1); await h.reach("icon-money");
+    expect(under()).toBe(false);
+  });
   it("moves money between accounts, both ways, and says why when it can't", async () => {
     const h = await awake(), b = h.ui.bank;
     await h.reach("icon-money");
