@@ -1,7 +1,7 @@
 import { rng } from "../params";
 import type { Figure } from "./build";
 import type { PeopleKit, Piece } from "./kit";
-import { SCALPS, BEARDS_, type Lay, type Place, type Style } from "./cuts";
+import { SCALPS, BEARDS, type Lay, type Place, type Style } from "./cuts";
 
 /**
  * Hair and beards with a shape: grown on a person's own head when they're put together (build.ts), not fetched.
@@ -455,7 +455,7 @@ export class Crop {
 const seedOf = (f: Figure): number => { let h = 0x2f6b1d + f.face; for (const w of f.ways) h = Math.imul(h ^ Math.round(w * 1000), 0x5bd1e995) + 0x3c6ef; return h >>> 0; };
 
 /** the styles among what someone wears that are grown here */
-export const grownOf = (f: Pick<Figure, "parts" | "sex">): { scalp?: string; beard?: string } => f.sex !== "m" ? {} : { scalp: f.parts.find(n => n in SCALPS), beard: f.parts.find(n => n in BEARDS_) };
+export const grownOf = (f: Pick<Figure, "parts" | "sex">): { scalp?: string; beard?: string } => f.sex !== "m" ? {} : { scalp: f.parts.find(n => n in SCALPS), beard: f.parts.find(n => n in BEARDS) };
 
 /**
  * Someone's hair and beard, grown on `skin` as their face and build have it (`at`). `worn`: what they have on, by
@@ -469,7 +469,7 @@ export function grow(kit: PeopleKit, f: Figure, skin: Piece, at: Float32Array, w
   // (a head and a beard both: a little less of each)
   if (has.scalp && has.beard && fine.layers.length > 1) fine = { ...fine, gap: fine.gap * 1.36, wide: fine.wide * 1.2, mass: fine.mass * 1.1, strays: fine.strays * 0.75 };
   for (const k of [0, 1]) {
-    const name = k ? has.beard : has.scalp, style: Style | undefined = name ? (k ? BEARDS_ : SCALPS)[name] : undefined, slot = k ? 14 : 2;
+    const name = k ? has.beard : has.scalp, style: Style | undefined = name ? (k ? BEARDS : SCALPS)[name] : undefined, slot = k ? 14 : 2;
     if (!style) continue;
     const c = new Crop(head, style, seed + k * 977, slot);
     crops[k] = c;

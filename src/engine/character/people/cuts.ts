@@ -123,4 +123,4 @@ const sidePart = (high: number, more: Partial<Style> = {}): Style => ({
 
 /** by the names the pieces had (look.ts gives them out) */
 export const SCALPS: Record<string, Style> = { hair_b: sidePart(1) };
-export const BEARDS_: Record<string, Style> = { beard_full: fullBeard(1.05), beard_short: fullBeard(0.8) };
+export const BEARDS: Record<string, Style> = { beard_full: fullBeard(1.05), beard_short: fullBeard(0.8) };
