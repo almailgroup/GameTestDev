@@ -57,8 +57,8 @@ describe("a hand on a steering wheel", () => {
     if (process.env.SAY) console.log(id, Object.entries(worst).map(([k, v]) => `${k} ${(v * 1000).toFixed(1)}`).join(" "));
     expect(worst.off).toBeLessThan(0.002);
     expect(worst.deep).toBeLessThan(0.0015);
-    // (the palm: flesh, it gives more)
-    expect(worst.palm).toBeLessThan(0.004);
+    // (the palm: flesh, it gives more; and it eases off a little for a finger to get round)
+    expect(worst.palm).toBeLessThan(0.0042);
   });
 });
 

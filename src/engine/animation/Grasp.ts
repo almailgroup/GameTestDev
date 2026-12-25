@@ -84,7 +84,7 @@ export class Touching {
 const OPEN = [0.02, 0.12, 0.08], BENT = [0, 0.45, 0.9, 1.3], PART = [0, 1, 0.45], WORTH = [1, 1, 1.2];
 
 /** the furthest a palm's eased off what it holds, m */
-const EASE = 0.0032;
+const EASE = 0.0034;
 /** a finger come out straight behind something (a spoke): the knuckle stopped sooner than that, for the middle joint to do the wrapping */
 const STOPS = [0.75, 0.9, 1.05], AGAIN = [0.45, 1.3];
 
