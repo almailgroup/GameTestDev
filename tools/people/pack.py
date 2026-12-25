@@ -428,7 +428,12 @@ def covers(w, made, say):
                     hit &= (d[:, 1] < -0.4) & (q[:, 1] < 0.034)
                 if g.startswith("ghutra") and inner.startswith("skin"):
                     # (it stands off the cheeks: what's in front of the ears, and the ears, can be looked in at)
-                    hit &= ~((q[:, 2] > 0.025) & (q[:, 1] > 1.50) & (q[:, 1] < 1.655))
+                    # (but an ear's tip that touches the cloth, away from its edges, would come through it: that goes)
+                    off = np.array([(lambda h: 1 if h is None else h - deep)(t.ray_cast((x - k * deep).tolist(), k.tolist(), reach)[3]) for x, k in zip(q, d)])
+                    through = (off < 0.005) & (np.abs(q[:, 0]) > 0.065) & (cKDTree(rim(made[g].part)).query(q)[0] > 0.02)
+                    say("    ", g, "hides of the ears", int((through & (q[:, 2] > 0.025) & (q[:, 1] > 1.50) & (q[:, 1] < 1.655)).sum()))
+                    hit |= through & (q[:, 1] > 1.55)
+                    hit &= ~((q[:, 2] > 0.025) & (q[:, 1] > 1.50) & (q[:, 1] < 1.655) & ~through)
                 out |= hit.astype(np.uint32) << np.uint32(bits[g])
             P.covered = out[back.ravel()]
         say("  hidden under clothes:", s, len(trees), "garments")
