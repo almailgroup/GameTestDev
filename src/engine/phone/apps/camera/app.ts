@@ -1,11 +1,13 @@
 import type { Photo } from "../../photos";
-import { app, both, col, empty, grid, iconButton, Moving, picture, row, spring, text, wholePicture, fade, art, type App, type Page, type PageDef, type Pic } from "../../kit/index";
+import { app, both, col, empty, grid, icon, iconButton, Moving, picture, row, spring, text, wholePicture, fade, art, type App, type Page, type PageDef, type Pic, type Words } from "../../kit/index";
 
 /** What the camera is to its app: the lens (which way, how close), what it sees, and the photos taken. */
 export interface CameraService {
   state: { active: boolean; selfie: boolean; zoom: number };
   finder: Pic;
   photos: readonly Photo[];
+  /** the landmark the lens is on, if there's one */
+  seen(): Words | null;
   /** take one: `then` once it's among the photos */
   take(then: () => void): void;
 }
@@ -14,7 +16,7 @@ const ZOOMS = [0.5, 1, 2, 5];
 /** The camera: what the lens sees, a button to take it, four zooms, the front one, and the photos taken. */
 export default app((app: App) => {
   const cam = app.use<CameraService>("camera"), s = cam.state;
-  let shots = 0, now: Page | null = null;
+  let shots = 0, now: Page | null = null, seen: Words | null = null, looking = false;
   const nearest = () => ZOOMS.reduce((a, z, i) => (Math.abs(Math.log(z / s.zoom)) < Math.abs(Math.log(ZOOMS[a]! / s.zoom)) ? i : a), 0);
   const zoom = (z: number) => { if (!s.selfie) { s.zoom = Math.max(0.5, Math.min(5, z)); now?.refresh(); } };
   const shoot = () => { shots++; now?.refresh(); cam.take(() => now?.refresh()); };
@@ -22,14 +24,14 @@ export default app((app: App) => {
   const finder: PageDef = {
     bare: true, dark: true,
     // (it starts on the main camera, not zoomed)
-    shown: p => { now = p; if (!s.active) { s.active = true; s.selfie = false; s.zoom = 1; } p.refresh(); },
+    shown: p => { now = p; if (!s.active) { s.active = true; s.selfie = false; s.zoom = 1; } seen = cam.seen(); if (!looking) { looking = true; p.every(0.5, () => { const w = cam.seen(); if (nameIn(w) !== nameIn(seen)) { seen = w; p.refresh(); } }); } p.refresh(); },
     hidden: () => { s.active = false; },
     tabs: () => ({ names: ZOOMS.map(String), at: nearest(), go: i => zoom(ZOOMS[i]!) }),
     zoom: d => zoom(s.zoom * Math.exp(d)),
     build: page => {
       const n = cam.photos.length, last = cam.photos[0];
       return col({ grow: 1, bg: 0x000000ff },
-        row({ h: 40, pad: [18, 0], spread: "center", at: { top: 44, start: 0, end: 0 } }, text(n ? both(`${n} photo${n === 1 ? "" : "s"}`, n === 1 ? "صورة" : n === 2 ? "صورتان" : `${n} صور`) : both("Photo", "صورة"), { weight: 700, ink: 0xffffffff })),
+        row({ h: 40, pad: [18, 0], spread: "center", at: { top: 44, start: 0, end: 0 } }, seen ? row({ gap: 6 }, icon("pin", 0xffd34dff, 22), text(seen, { weight: 700, ink: 0xffffffff, lines: 1 })) : text(n ? both(`${n} photo${n === 1 ? "" : "s"}`, n === 1 ? "صورة" : n === 2 ? "صورتان" : `${n} صور`) : both("Photo", "صورة"), { weight: 700, ink: 0xffffffff })),
         art({ at: { top: 88, start: 0, end: 0 }, h: 400 }, (b, w, h) => {
           if (cam.finder.ready) b.picture(cam.finder, 0, 0, w, h, 0, 1); else b.box(0, 0, w, h, 0, 0x111318ff);
           for (let i = 1; i < 3; i++) { b.box((w * i) / 3 - 0.5, 0, 1, h, 0, 0xffffff46); b.box(0, (h * i) / 3 - 0.5, w, 1, 0, 0xffffff46); }
@@ -58,9 +60,11 @@ export default app((app: App) => {
         const q = cam.photos[at]!, arrow = (n: number, side: "start" | "end") => n >= 0 && n < cam.photos.length && iconButton(side === "start" ? "back" : "next", side === "start" ? both("Before", "السابقة") : both("After", "التالية"), () => go(n), { bg: 0xffffff2e, ink: 0xffffffff, w: 48, at: { bottom: 50, [side]: 20 }, key: side });
         return col({ grow: 1, bg: 0x000000ff }, wholePicture(q.whole.ready ? q.whole : q.small, { at: { top: 100, start: 0, end: 0 }, h: 400 }),
           iconButton("back", both("Back", "رجوع"), () => p.pop(), { bg: 0xffffff2e, ink: 0xffffffff, at: { top: 48, start: 12 }, key: "back" }), arrow(at - 1, "start"), arrow(at + 1, "end"),
+          q.place !== null && text(q.place, { ink: 0xffffffff, weight: 700, side: "center", lines: 1, at: { top: 58, start: 60, end: 60 } }),
           text(`${at + 1} / ${cam.photos.length}`, { ink: 0xffffffff, weight: 650, at: { bottom: 62 } }), spring());
       },
     };
   }
   return finder;
 });
+const nameIn = (w: Words | null): string => (w === null ? "" : typeof w === "string" ? w : w.en);

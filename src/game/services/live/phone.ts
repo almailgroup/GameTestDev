@@ -10,10 +10,12 @@ const THUMB = 24_000;
  * Where the services and the phone meet: what's told goes to the phone (a quiet thing only marks its
  * app's icon), the messages' count is how many aren't read, the weather and the date on the home
  * screen are the forecast's, and a photo taken is the picture there is to share. Returns what keeps
- * the counts right, once a frame. `aim`: which way the phone's camera looks, radians.
+ * the counts right, once a frame. `aim`: which way the phone's camera looks, radians; `out`: is it in the hand?
  */
-export function joinPhone(ui: PhoneUI, s: Services, aim: () => number): () => void {
+export function joinPhone(ui: PhoneUI, s: Services, aim: () => number, out: () => boolean): () => void {
   s.notices.on(n => {
+    // (a chat that's open in the hand: it's there to be read already)
+    if (out() && n.about !== undefined && ui.front === n.app && ui.about === n.about) return;
     if (n.loud) ui.notify(n.app, { title: n.title, text: n.text, on: () => ui.open(n.app, n.about) });
     else if (ui.front !== n.app) ui.badge(n.app, ui.count_(n.app) + 1);
   });

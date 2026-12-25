@@ -1,0 +1,82 @@
+import { STUFF, type StuffId } from "../../../../game/services/stuff";
+import { both, button, card, cell, col, dinars, empty, flag, gap, group, icon, note, row, spot, steps, text, type App, type IconName, type Node, type Page, type PageDef, type Words } from "../../kit/index";
+import { did, done, fact, farText, heading, withServices, type Services } from "../shared";
+import { distanceText } from "../../../../game/services/text";
+
+type Job = ReturnType<Services["jobs"]["board"]>[number];
+type Gear = ReturnType<Services["camp"]["gear"]>[number];
+const JOB: Record<Job["kind"], IconName> = { parcel: "bag", order: "bag", drive: "user", generator: "flash", cat: "heart", tow: "car" };
+const GEAR: Record<Gear["id"], IconName> = { tent: "home", fire: "sun", chairs: "people", rug: "star", lights: "torch", generator: "flash", tank: "battery" };
+/** what a camp uses up, and what's worth swapping */
+const BURNT: readonly StuffId[] = ["firewood", "charcoal", "fuel", "water", "tea"], FINDS: readonly StuffId[] = ["pearl", "dallah", "radio", "stamps", "chest", "shell", "kite"];
+const NEEDS_CAR = new Set<Job["kind"]>(["drive", "generator", "tow"]);
+
+/** Small jobs that pay, your camp, and swaps: a tab each. */
+export default withServices((app: App, s: Services) => {
+  const { jobs, camp, stuff } = s;
+  let tab = 0;
+  const coop = { label: both("Open the co-op", "افتح الجمعية"), on: () => app.open("grocery") };
+
+  // ---- jobs --------------------------------------------------------------------------------------------
+  const job = (r: Job): PageDef => ({
+    title: r.name, watch: () => [jobs],
+    build: () => col({ gap: 12 },
+      col({ align: "center", gap: 10, pad: [0, 6] }, spot(JOB[r.kind], "accent", 76), text(dinars(r.fils), { size: "large", weight: 700 })),
+      card({}, text(r.line, { side: "center" })),
+      card({ gap: 0, pad: [16, 10] }, fact(both("From", "من"), r.from), fact(both("To", "إلى"), r.to), fact(both("Distance", "المسافة"), distanceText(r.metres)), NEEDS_CAR.has(r.kind) && fact(both("You need", "تحتاج"), both("A car", "سيارة")))),
+    action: page => ({ label: both("Take this job", "خذ الشغلة"), first: true, on: () => { if (did(app, page, jobs.take(r.id))) page.first(); } }),
+  });
+  const jobsTab = (page: Page): Node => {
+    const c = jobs.current;
+    if (c) return col({ gap: 12 },
+      card({ gap: 12 }, row({ gap: 13 }, spot(JOB[c.row.kind], "accent"), col({ grow: 1, gap: 1 }, text(c.row.name, { size: 20, weight: 700, lines: 1 }), note(farText(s, c.next)))),
+        steps([both(`At ${c.row.from.en}`, `في ${c.row.from.ar}`), both(`At ${c.row.to.en}`, `في ${c.row.to.ar}`)], c.step), text(c.doing, { weight: 650 }), fact(both("Pays", "الأجر"), dinars(c.row.fils))),
+      group(cell(both("Drop this job", "اترك الشغلة"), { lead: "close", key: "drop", on: () => page.ask({ title: both("Drop this job?", "تترك الشغلة؟"), note: both("You owe nothing. It just won't pay", "ما عليك شي، بس ما فيها أجر"), yes: both("Drop it", "اتركها"), bad: true, on: () => { jobs.drop(); page.refresh(); } }) })));
+    const l = jobs.board();
+    if (!l.length) return empty("clock", both("No more jobs today. New ones come in the morning", "خلصت شغلات اليوم. باجر الصبح في يديدة"));
+    return group(...l.map(r => cell(r.name, { key: `job-${r.id}`, h: 78, lead: spot(JOB[r.kind], "accent"), note: both(`${r.from.en} to ${r.to.en}`, `${r.from.ar} إلى ${r.to.ar}`), end: dinars(r.fils), on: () => page.push(job(r)) })));
+  };
+
+  // ---- the camp ------------------------------------------------------------------------------------------
+  const gear = (g: Gear): PageDef => ({
+    title: g.name, watch: () => [stuff, camp],
+    build: () => { const mine = camp.gear().find(x => x.id === g.id)!.owned > 0; return col({ gap: 14, align: "center", pad: [0, 14] }, spot(GEAR[g.id], "accent", 96), text(g.line, { side: "center" }), text(dinars(g.fils), { size: "large", weight: 700 }), mine && flag(both("Yours", "عندك"), "good")); },
+    action: page => (camp.gear().find(x => x.id === g.id)!.owned ? null : { label: both("Buy", "اشتر"), first: true, on: () => { did(app, page, camp.buy(g.id)); page.refresh(); } }),
+  });
+  const near = (): boolean => { const a = camp.at, y = s.world.you(); return !!a && Math.hypot(a.x - y.x, a.z - y.z) < 40; };
+  const campTab = (page: Page): Node => {
+    const all = camp.gear(), at = camp.at, act = (no: Words | null, shop = false) => { did(app, page, no, no && shop ? coop : undefined); page.refresh(); };
+    const mine = stuff.list().filter(x => BURNT.includes(x.id));
+    return col({ gap: 12 },
+      at && card({ gap: 10 }, row({ gap: 13 }, spot("home", "good"), col({ grow: 1, gap: 1 }, text(both("Your camp is up", "مخيمك منصوب"), { weight: 700, size: 20 }), note(near() ? both("You're there", "انت فيه") : farText(s, at)))),
+        near() && camp.up.includes("fire") && (camp.burning ? row({ gap: 8 }, icon("check", "good", 22), text(both("The fire's lit", "النار شابة"), { weight: 600, grow: 1 })) : button(both("Light the fire", "شب النار"), () => act(camp.light(), true), { kind: "soft", key: "light" })),
+        near() && camp.up.includes("generator") && (camp.powered ? row({ gap: 8 }, icon("check", "good", 22), text(both("The power's on", "الكهرباء شغالة"), { weight: 600, grow: 1 })) : button(both("Start the generator", "شغل المولد"), () => act(camp.start(), true), { kind: "soft", key: "power" })),
+        near() && camp.burning && button(both("Make tea", "سو جاي"), () => { const no = camp.tea(); if (no) act(no, true); else page.sheet({ build: (_v, close) => col({ gap: 14 }, row({ gap: 12, pad: [2, 4] }, icon("check", "good", 28), text(both("Tea's ready. You feel better", "الجاي جاهز. بالعافية"), { size: 20, weight: 650, grow: 1 })), button(both("OK", "تمام"), close, { first: true })) }); }, { kind: "soft", key: "tea" }),
+        near() && button(both("Pack up", "فك المخيم"), () => page.ask({ title: both("Pack up the camp?", "تفك المخيم؟"), yes: both("Pack up", "فكه"), on: () => act(camp.packUp()) }), { kind: "soft", key: "pack" })),
+      mine.length > 0 && note(both(`You have: ${mine.map(x => `${x.name.en}${x.n > 1 ? ` ×${x.n}` : ""}`).join(", ")}`, `عندك: ${mine.map(x => `${x.name.ar}${x.n > 1 ? ` ×${x.n}` : ""}`).join("، ")}`), { pad: [6, 0] }),
+      group(...all.map(g => cell(g.name, { key: `gear-${g.id}`, lead: GEAR[g.id], end: g.owned ? icon("check", "good", 24) : dinars(g.fils), on: () => page.push(gear(g)) }))));
+  };
+
+  // ---- swaps ----------------------------------------------------------------------------------------------
+  const swapTab = (page: Page): Node => {
+    const l = camp.swaps(), mine = stuff.list().filter(x => FINDS.includes(x.id));
+    return col({ gap: 12 },
+      ...(l.length ? l.map((o, i) => card({ gap: 10 },
+        row({ gap: 8 }, col({ grow: 1, gap: 0 }, note(both("They want", "يبون")), text(STUFF[o.want], { weight: 700, lines: 2 })), icon("swap", "soft", 24), col({ grow: 1, align: "end", gap: 0 }, note(both("You get", "لك")), text(o.give ? (o.fils ? both(`${STUFF[o.give].en} and ${dinars(o.fils)}`, `${STUFF[o.give].ar} و${dinars(o.fils)}`) : STUFF[o.give]) : dinars(o.fils), { weight: 700, lines: 3, side: "end" }))),
+        o.can ? button(both("Swap", "بدّل"), () => page.ask({ title: both(`Give ${STUFF[o.want].en}?`, `تعطي ${STUFF[o.want].ar}؟`), yes: both("Swap", "بدّل"), on: () => { did(app, page, camp.swap(o.id)); page.refresh(); } }), { key: `swap-${i}` }) : text(both("You don't have one", "ما عندك"), { size: "note", ink: "soft" }))) : [empty("swap", both("No swaps left today", "خلصت مبادلات اليوم"))]),
+      heading(both("Yours to swap", "اللي عندك")),
+      mine.length ? group(...mine.map(x => cell(x.name, { lead: "star", end: x.n > 1 ? `×${x.n}` : undefined }))) : note(both("Nothing yet. Some jobs come with a find", "ما في شي بعد. بعض الشغلات معاها لقية"), { pad: [6, 0] }), gap(2));
+  };
+
+  return {
+    title: app.card.name, watch: () => [jobs, camp, stuff],
+    tabs: page => ({ names: [both("Jobs", "شغلات"), both("Camp", "المخيم"), both("Swap", "بدّل")], at: tab, go: i => { tab = i; page.refresh(); } }),
+    build: page => (tab === 0 ? jobsTab : tab === 1 ? campTab : swapTab)(page),
+    action: page => {
+      if (tab === 0) { const c = jobs.current; return c && { label: both("Go there", "روح هناك"), first: true, on: () => { jobs.goTo(); done(app, page, c.step ? c.row.to : c.row.from); } }; }
+      if (tab !== 1) return null;
+      if (camp.at) return near() ? null : { label: both("Go to my camp", "روح مخيمي"), first: true, on: () => { camp.goTo(); done(app, page, both("Your camp", "مخيمك")); } };
+      return camp.gear().some(g => g.owned) ? { label: both("Set up here", "انصب هني"), first: true, on: () => { did(app, page, camp.setUp()); page.refresh(); } } : null;
+    },
+  };
+});

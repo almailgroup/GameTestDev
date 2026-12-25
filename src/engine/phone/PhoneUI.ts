@@ -293,6 +293,8 @@ export class PhoneUI implements Shell {
   /** the app in front, or null: the home screen */
   get front(): string | null { return this.now_?.card.id ?? null; }
   /** what has the controls now (for the tests), and how far down the screen its top is */
+  /** what the page in front is of (a chat) */
+  get about(): string | undefined { return this.now_?.top?.def.about; }
   get page(): View | null { return this.active(); }
   drop_(): number { const v = this.active(); return v ? this.lift(v) : 0; }
 

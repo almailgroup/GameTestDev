@@ -48,6 +48,8 @@ export interface PageDef {
   /** come to the front, gone from it */
   shown?: (page: Page) => void;
   hidden?: (page: Page) => void;
+  /** what it's of, if things are told of it (a chat): news of that isn't also shown over it */
+  about?: string;
   /** the triggers, − and + : (a map on the page is zoomed by itself) */
   zoom?: (by: number) => void;
 }

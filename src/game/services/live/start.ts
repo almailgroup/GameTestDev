@@ -51,7 +51,7 @@ export function startServices(o: Omit<LiveOptions, "say"> & { names: readonly Pl
   // the phone's apps show and do all of it (`app.use<Services>("services")`); what's told is the phone's to show, and with
   // it put away it's said on the screen, as everything else the game has to say is
   ui.give("services", s);
-  const counts = joinPhone(ui, s, () => o.phone.facing);
+  const counts = joinPhone(ui, s, () => o.phone.facing, () => o.phone.out);
   s.notices.on(n => {
     if (o.phone.out) return;
     if (n.loud && s.settings.state.banners) o.toast(`${s.settings.pick(n.title)}${n.text.en ? `: ${s.settings.pick(n.text)}` : ""}`);

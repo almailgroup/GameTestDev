@@ -13,13 +13,16 @@ export type { Services };
 /** An app of the services': its first page, or a quiet one that gives way to it by itself the moment they're there. */
 export const withServices = (f: (app: App, s: Services) => PageDef): AppCode => app => {
   if (app.has("services")) return f(app, app.use<Services>("services"));
-  let polled = false;
   return {
     title: app.card.name,
     build: () => empty("clock", both("One moment", "لحظة")),
-    shown: p => { if (!polled) { polled = true; p.every(0.3, () => { if (app.has("services")) app.open(app.card.id, app.given ?? null); }); } },
+    shown: p => looking(p, 0.3, () => { if (app.has("services")) app.open(app.card.id, app.given ?? null); }),
   };
 };
+
+/** Something looked at every `secs` while this page is on the screen (asked for once, however often it's come back to). */
+const watched = new WeakSet<Page>();
+export function looking(page: Page, secs: number, run: () => void): void { if (!watched.has(page)) { watched.add(page); page.every(secs, run); } }
 
 /** What it was opened with, once (a chat, an order): then it's as if opened by itself. */
 export function givenOnce(app: App): () => string | null {
@@ -33,8 +36,13 @@ export function sorry(page: Page, no: Words, help?: { label: Words; on: () => vo
     row({ gap: 12, pad: [2, 4] }, icon("close", "bad", 28), text(no, { weight: 650, size: 20, grow: 1 })),
     help && button(help.label, () => { close(); help.on(); }, { first: true }), button(both("OK", "تمام"), close, { kind: help ? "soft" : "main", first: !help })) });
 }
-/** Do it: true, or false and it's said why not. */
-export function did(page: Page, no: Words | null, help?: { label: Words; on: () => void }): boolean { if (no === null) return true; sorry(page, no, help); return false; }
+/** Do it: true, or false and it's said why not (without the money for it, the bank's a press away). */
+export function did(app: App, page: Page, no: Words | null, help?: { label: Words; on: () => void }): boolean {
+  if (no === null) return true;
+  const short = typeof no !== "string" && no.en.startsWith("Not enough");
+  sorry(page, no, help ?? (short ? { label: both("Open the bank", "افتح البنك"), on: () => app.open("money") } : undefined));
+  return false;
+}
 
 /** Go there: it's marked on the map, and the way's in the maps. */
 export function goThere(app: App, page: Page, name: Words, far: Words | null, mark: () => void): void {
