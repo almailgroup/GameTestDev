@@ -147,9 +147,9 @@ const OUT = (() => { const j = NB >> 1, a = way(1, j), b = way(NA - 1, j), c = w
 // (`layers`: how high each layer of locks lies, from the top of the mass, 0, to the outside, 1)
 export interface Fineness { gap: number; steps: number; across: 2 | 3; mass: number; strays: number; wide: number; layers: readonly number[]; most: number }
 export const FINE: Record<"near" | "phone" | "middle" | "far", Fineness> = {
-  near: { gap: 1, steps: 4, across: 3, mass: 2.4, strays: 1, wide: 1, layers: [0.4, 0.75, 1], most: 5900 },
-  phone: { gap: 1.2, steps: 3, across: 2, mass: 3.6, strays: 0, wide: 1.4, layers: [0.6, 1], most: 1700 },
-  middle: { gap: 3.4, steps: 2, across: 2, mass: 5, strays: 0, wide: 2.8, layers: [1], most: 900 },
+  near: { gap: 1, steps: 4, across: 3, mass: 2.4, strays: 1, wide: 1, layers: [0.4, 0.75, 1], most: 5350 },
+  phone: { gap: 1.2, steps: 3, across: 2, mass: 3.6, strays: 0, wide: 1.4, layers: [0.6, 1], most: 1500 },
+  middle: { gap: 3.4, steps: 2, across: 2, mass: 5.8, strays: 0, wide: 2.8, layers: [1], most: 900 },
   far: { gap: 0, steps: 0, across: 2, mass: 9.6, strays: 0, wide: 1, layers: [], most: 0 },
 };
 
@@ -455,7 +455,7 @@ export class Crop {
         const at = taken[i] ? to.again(i) : i;
         taken[i] = 1; mine.set(i, at);
         to.lay(at, u0 + x, v0 + y);
-        to.dull(at, ease(0.5, 0.18, off[nth.get(i)!]!));
+        to.dull(at, ease(0.42, 0.12, off[nth.get(i)!]!) ** 2);
       }
       for (const t of all) for (let k = 0; k < 3; k++) index[start + t * 3 + k] = mine.get(index[start + t * 3 + k]!)!;
     }
@@ -750,7 +750,7 @@ export function grow({ skin, bones, ways }: Ground, f: Figure, at: Float32Array,
   }
   // (a head and a beard both, or a great deal of curls: fewer locks, and wider)
   const both = !!crops[0] && !!crops[1], less = Math.sqrt(Math.max(1, crops.reduce((a, c) => a + (c?.plan(fine) ?? 0), 0) / Math.max(1, both ? fine.most * 0.83 : fine.most)));
-  for (const c of crops) c?.fill(to, { ...fine, gap: fine.gap * less, wide: fine.wide * less ** (c!.curly ? 0.35 : 0.8), mass: fine.mass * (both && fine.layers.length > 1 ? 1.25 : 1), strays: fine.strays / less }).forEach((many, q) => { parts[q]! += many; });
+  for (const c of crops) c?.fill(to, { ...fine, gap: fine.gap * less, wide: fine.wide * less ** (c!.curly ? 0.35 : 0.8), mass: fine.mass * (both && fine.layers.length > 1 ? 1.1 : 1), strays: fine.strays / less }).forEach((many, q) => { parts[q]! += many; });
   // (few enough hairs that each is one of them: the paint under them is their mass)
   if (close && f.brow && f.sex === "m") new Crop(head, brows(...f.brow, vary), seed + 31, 2).fill(to, { ...fine, across: 2, layers: [1], steps: 3 }).forEach((many, q) => { parts[q]! += many; });
   const n = to.n, H = bones.indexOf("Head"), N = bones.indexOf("neck_01"), C = Math.max(bones.indexOf("spine_05"), bones.indexOf("spine_03"));

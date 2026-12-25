@@ -189,8 +189,8 @@ function cut(v: Vary, o: Cut): Style {
     // (the temples first, the top last)
     pale: p => 0.14 * ease(1.70, 1.655, p[1]) * ease(-0.03, 0.02, p[2]) - 0.08 * ease(1.70, 1.73, p[1]),
     shine: p => mix(0.6, 0.85, ease(1.69, 1.72, p[1])) * mix(1, 0.55, front(p)),
-    strays: 0.03, wisps: 0.0036, nap: 0.0036, ragged: 0.0035, even: 5, furrow: 0.3, mixed: 0.09, curl: STRAIGHT,
-    coarse: 1, mass: 0.72,
+    strays: 0.03, wisps: 0.0036, nap: 0.0036, ragged: 0.0035, even: 14, furrow: 0.3, mixed: 0.09, curl: STRAIGHT,
+    coarse: 0.85, mass: 0.72,
     rim: p => [0, mix(mix(0.010, 0.020, nape(p)), 0.011, front(p))],
     taper: p => { const f = front(p); return [mix(0.12, 0.1, f), mix(mix(0.016, 0.026, nape(p)), 0.034, f)]; },
     bunch: 70, loose: 0.3, stiff: 45, up: 1.2, past: 0.0018, over: p => mix(0.002, 0.005, ease(1.61, 1.64, p[1])),
@@ -300,7 +300,7 @@ export const SCALPS: Record<string, (v: Vary) => Style> = {
   hair_afro: v => curls(v, { side: 0.028, top: 0.042, fade: [1.612, 1.665, 0.9], curl: COILED, ball: true }),
   hair_top: v => curls(v, { side: 0.0045, top: 0.030, fade: [1.660, 1.705, 0.25], curl: COILED }),
   // (shaved: only its shadow)
-  hair_shaved: v => ({ ...cropped(v, 0.001, [1.60, 1.62, 1], { mass: 0, nap: 1, wisps: 0, strays: 9 }), cover: p => 0.62 * ease(0, 0.014, grows(p, v.back)) * mix(1, ease(1.592, 1.620, p.y), ease(0.01, -0.02, p.z)) }),
+  hair_shaved: v => ({ ...cropped(v, 0.001, [1.60, 1.62, 1], { mass: 0, nap: 1, wisps: 0, strays: 9 }), cover: p => 0.8 * ease(0, 0.014, grows(p, v.back)) * mix(1, ease(1.592, 1.620, p.y), ease(0.01, -0.02, p.z)) }),
   hair_bald: horseshoe,
   hair_thin: thinning,
   hair_long_m: v => longer(v, false),
@@ -326,7 +326,7 @@ export const BEARDS: Record<string, (v: Vary) => Style> = {
 };
 
 /** an eyebrow's middle, by how far out it is: how high it runs, how far it reaches to either side of that, m; the first shape, and what the second adds */
-const BROW = [[0.007, 1.6612], [0.014, 1.6643], [0.022, 1.6678], [0.031, 1.6690], [0.039, 1.6680], [0.046, 1.6655], [0.054, 1.6610]] as const, BROAD = [[0.006, 0.0018], [0.014, 0.0031], [0.030, 0.0029], [0.045, 0.0018], [0.054, 0.0006]] as const, SECOND = [[0.007, 0.0045], [0.022, 0.0030], [0.034, 0.0020], [0.045, 0.0002]] as const;
+const BROW = [[0.007, 1.6612], [0.014, 1.6643], [0.022, 1.6678], [0.031, 1.6690], [0.039, 1.6680], [0.046, 1.6655], [0.054, 1.6610]] as const, BROAD = [[0.006, 0.0016], [0.014, 0.0026], [0.030, 0.0024], [0.045, 0.0014], [0.054, 0.0005]] as const, SECOND = [[0.007, 0.0045], [0.022, 0.0030], [0.034, 0.0020], [0.045, 0.0002]] as const;
 /** eyebrows: `much` how strong, `second` which of the two painted shapes they lie on */
 export const brows = (much: number, second: boolean, v: Vary): Style => ({
   lay(p, out) {

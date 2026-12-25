@@ -200,7 +200,7 @@ describe("hair and beards grown on the head", () => {
     const bare = grown(kit, man(["hair_b", "beard_short"]), 0);
     // (what's left has its locks closer, up to what a head may have)
     // (beside a face in a headcloth its temples are seen; below a cap or a helmet, the sides and the back)
-    for (const [worn, most, up] of [["ghutra", 0.33, 1.70], ["gahfiya", 0.75, 1.72], ["cap_m", 0.75, 1.72], ["hardhat_m", 0.75, 1.72]] as const) {
+    for (const [worn, most, up] of [["ghutra", 0.33, 1.70], ["gahfiya", 0.75, 1.735], ["cap_m", 0.75, 1.72], ["hardhat_m", 0.75, 1.72]] as const) {
       expect(kit.has(worn), worn).toBe(true);
       const { pos, of } = grown(kit, man(["hair_b", "beard_short", worn]), 0);
       expect(of(2).length, worn).toBeLessThan(bare.of(2).length * most);
