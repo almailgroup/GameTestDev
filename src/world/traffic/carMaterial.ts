@@ -123,7 +123,11 @@ function patch(sh: THREE.WebGLProgramParametersWithUniforms, see: boolean): void
         float blink = smoothstep(-0.25, 0.35, sin(uEnvTime * 9.4));
         vec3 ec = vec3(0.0); float e = 0.0;
         if (carPart == 3) { ec = vec3(1.0, 0.94, 0.82); e = vLamp.x * uLampPower.x; }
-        else if (carPart == 4) { ec = vec3(0.86, 0.91, 1.0); e = max(drlOn, vLamp.x) * uLampPower.y; }
+        else if (carPart == 4) {
+          // (white, or a few cars' own amber, as close by)
+          vec3 own = diffuseColor.rgb;
+          ec = own.r > 0.04 && own.b < own.r * 0.35 ? own / own.r : vec3(0.86, 0.91, 1.0); e = max(drlOn, vLamp.x) * uLampPower.y;
+        }
         else if (carPart == 5) { ec = vec3(1.0, 0.002, 0.001); e = max(vLamp.x * uLampPower.z, vLamp.y * uLampPower.w); }
         else if (carPart == 6) { ec = vec3(1.0, 0.002, 0.001); e = vLamp.y * uLampPower.w * 1.2; }
         else if (carPart == 7) { ec = vec3(1.0, 0.97, 0.92); e = vLamp.z * uLampPower2.x; }
@@ -140,7 +144,10 @@ function patch(sh: THREE.WebGLProgramParametersWithUniforms, see: boolean): void
           ? "diffuseColor.a = mix(1.0 - (1.0 - 0.5) * (1.0 - fres), 0.12, uWithin); outgoingLight = totalDiffuse + totalSpecular / diffuseColor.a;"
           : `// (looking out through the far windows: the street and the sky the other side; this one's tint takes half of it, as close by)
         vec3 way = normalize(vCarRay), beyond = textureLod(envMap, normalize(vEnvWP - cameraPosition), 1.0).rgb;
-        outgoingLight = carCabin(vCarPos, way, vCar, beyond * 0.5, 1.0 - 0.9 * uEnvNight) * 0.52 * (1.0 - fres) + totalSpecular;`}
+        // (a roof of black glass has the lining under it: nobody's seen from above)
+        float roofY = texelFetch(uCabins, ivec2(0, int(vCar.w + 0.5)), 0).z,
+          lined = smoothstep(0.93, 0.97, transformDirectionByInverseViewMatrix(normal, viewMatrix).y) * smoothstep(roofY - 0.17, roofY - 0.1, vCarPos.y);
+        outgoingLight = carCabin(vCarPos, way, vCar, beyond * 0.5, 1.0 - 0.9 * uEnvNight) * 0.52 * (1.0 - fres) * (1.0 - 0.88 * lined) + totalSpecular;`}
       }
       #include <opaque_fragment>`);
   noDots(sh);

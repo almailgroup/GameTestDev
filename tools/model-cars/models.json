@@ -2624,27 +2624,28 @@
       "model": "Charger SRT Hellcat",
       "known": true,
       "triangles": {
-        "near.body": 76034,
+        "near.body": 76038,
         "near.door": 4656,
         "near.steer": 1858,
         "near.wheel": 5584,
-        "lod.body": 29999,
-        "mid.body": 9990,
-        "far.body": 3195,
-        "lod.wheel": 1680,
-        "mid.wheel": 420,
+        "near.caliper": 205,
+        "lod.body": 25981,
+        "mid.body": 10996,
+        "far.body": 3296,
+        "lod.wheel": 2288,
+        "mid.wheel": 560,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 76034,
+        "near.body": 76038,
         "near.door": 4656,
         "near.steer": 1858,
         "near.wheel": 5584
       },
       "bytes": {
-        "near": 1038740,
-        "phone": 832888,
-        "lods": 422400
+        "near": 1034452,
+        "phone": 847784,
+        "lods": 446364
       },
       "sourceTriangles": 127915,
       "meta": {
