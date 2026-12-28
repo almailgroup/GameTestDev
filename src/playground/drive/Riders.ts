@@ -444,7 +444,7 @@ export class Riders {
     const c1 = short(chest, 0.09), h1 = short(head, 0.1);
     // (each moved forward by so much for that lean: what the worse off of the two needs)
     const need = (a: number, b: number): number => (a <= 0 ? 0 : a - b > 0.005 ? TRY * a / (a - b) : 0.5);
-    r.sit = Math.min(0.5, Math.max(need(c0, c1), need(h0, h1)));
+    r.sit = Math.min(0.55, Math.max(need(c0, c1), need(h0, h1)));
     r.owed = was;
   }
 

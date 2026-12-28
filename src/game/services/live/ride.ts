@@ -79,7 +79,7 @@ export function sitUp(parts: CabinParts, c: Character, rig: VehicleRig, pose: (l
       short[i]![k] = back[0]! + ((back[1]! - back[0]!) / (BACK_AT[1] - BACK_AT[0])) * (up - BACK_AT[0]) + 0.095 * c.scale - P.z;
     });
   }
-  return Math.min(0.5, Math.max(...short.map(([a, b]) => (a! <= 0 ? 0 : a! - b! > 0.005 ? (TRY * a!) / (a! - b!) : TRY))));
+  return Math.min(0.55, Math.max(...short.map(([a, b]) => (a! <= 0 ? 0 : a! - b! > 0.005 ? (TRY * a!) / (a! - b!) : TRY))));
 }
 
 export class Ride {

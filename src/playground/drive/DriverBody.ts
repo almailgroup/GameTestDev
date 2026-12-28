@@ -282,7 +282,7 @@ export class DriverBody {
 
   /** how far the back's bowed for each arm's reach, and about what: let go of what it reached for, it comes back no faster than a back does */
   private readonly bowed = [{ bend: 0, ax: new THREE.Vector3(1, 0, 0) }, { bend: 0, ax: new THREE.Vector3(1, 0, 0) }];
-  private bowedAt = 0;
+  private bowedIn: VehicleRig | null = null;
 
   /**
    * How high the vehicle stood (its root, in the world) as they began getting in, or null: what's on the
@@ -580,10 +580,11 @@ export class DriverBody {
     // (both arms' reach first, leaning the body for whichever needs it; then both arms to their holds,
     // so that one arm's lean doesn't carry the other off what it holds)
     const solve: { arm: Limb; side: "l" | "r"; wrist: THREE.Vector3; turn: THREE.Quaternion; w: number; free: number }[] = [];
-    // (not posed for a while: whatever it was bowed for is long over)
-    const wall = performance.now(), eased = Math.max(0, BOW_BACK * dt);
-    if (wall - this.bowedAt > 500) for (const b of this.bowed) b.bend = 0;
-    this.bowedAt = wall;
+    // (in another car, or not posed for a while: whatever it was bowed for is long over. By the game's time, not
+    // the clock on the wall: a stall in the middle of a reach would have the back straight in one frame)
+    const eased = Math.max(0, BOW_BACK * dt);
+    if (rig !== this.bowedIn || dt > 0.5) for (const b of this.bowed) b.bend = 0;
+    this.bowedIn = rig;
     for (const [i, side] of [[0, "l"], [1, "r"]] as const) {
       const arm = this.limb(`upperarm_${side}`, `lowerarm_${side}`, `hand_${side}`);
       if (!arm) continue;
@@ -847,8 +848,12 @@ export class DriverBody {
     const at = from.clone().addScaledVector(along, 0.56);
     along.normalize();
     const over = up.clone().addScaledVector(along, -up.dot(along)).normalize();
-    // (a robe lies across from knee to knee, that much over the leg: the hand on it, not in under it)
-    at.addScaledVector(over, (this.c.robed ? 0.154 : 0.092) * this.c.scale);
+    if (this.c.robed) {
+      // (a robe's drawn across from knee to knee, well over the leg and higher toward the middle: the hand lies on that slope, not in under it)
+      const out = side === "l" ? 1 : -1;
+      at.addScaledVector(over, 0.156 * this.c.scale).addScaledVector(left, out * 0.012);
+      over.addScaledVector(left, out * 0.45).addScaledVector(along, -over.dot(along)).normalize();
+    } else at.addScaledVector(over, 0.092 * this.c.scale);
     const fingers = along.clone().addScaledVector(left, side === "l" ? -0.35 : 0.35).normalize();
     return { w, at, fingers, palm: over.negate() };
   }
