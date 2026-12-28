@@ -15,6 +15,7 @@
  * tiles), and the OSM outlines and generated lots there are left out of the buildings (see
  * `suppression`), so the hand-built piece stands there in their place.
  */
+import { moreCamps, surveyedCamp } from "./camps";
 import { toWorld, TILE } from "./geo";
 import { CITY_SITES } from "./sitesCity";
 import { EXTRA_SITE_DEFS, GREEN_HULL } from "./sitesExtra";
@@ -181,7 +182,8 @@ function outskirts(): SiteDef[] {
     const [lat, lon] = surveyLatLon(at[0], at[1]), n = NUDGE[d.id];
     out.push({ ...d, lat: lat - (n ? n[1] / 110600 : 0), lon: lon + (n ? n[0] / 97078.75140714366 : 0) });
   };
-  CAMPS.forEach((c, i) => add({ id: `camp${i + 1}`, name: i === 0 ? "Desert camp (Mutla Ridge)" : `Desert camp ${i + 1}`, rot: (i * 47) % 360, height: 6, build: "camp", scale: 1, w: 50, d: 40, foot: [60, 46, 4, 0], spot: [30, 34], seed: 100 + i, listed: i < 3, kind: "desert" }, c));
+  CAMPS.forEach((c, i) => out.push(surveyedCamp(i, ...surveyLatLon(c[0], c[1]))));
+  out.push(...moreCamps());
   PENS.forEach((c, i) => add({ id: `pens${i + 1}`, name: i === 0 ? "Camel pens (Kabd)" : `Camel and sheep pens ${i + 1}`, rot: (i * 61) % 360, height: 4, build: "ezba", scale: 1, w: 45, d: 35, foot: [46, 36], spot: [30, 30], seed: 200 + i, listed: i === 0, kind: "desert" }, c));
   FIELDS.forEach((f, i) => add({ id: `field-${f.name.toLowerCase()}`, name: `${f.name} oil field`, rot: (i * 73) % 360, height: 70, build: "oilField", scale: 1, w: 160, d: 110, foot: [162, 112], spot: [95, 70], seed: f.wells, kind: "oil" }, f.at));
   return out;

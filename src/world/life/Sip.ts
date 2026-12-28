@@ -125,6 +125,8 @@ export class Cups {
   private readonly q = new THREE.Quaternion();
   private readonly e = new THREE.Euler();
   private readonly one = new THREE.Vector3(1, 1, 1);
+  /** (a finger glass: two thirds of a paper cup) */
+  private readonly small = new THREE.Vector3(0.68, 0.72, 0.68);
   private readonly coffee = new THREE.Color("#f1ede4");
   private readonly tea = new THREE.Color("#a8461c");
 
@@ -152,7 +154,7 @@ export class Cups {
       // tipped towards the lips about the body's right
       this.e.set(-s.tilt, s.yaw, 0, "YXZ");
       this.q.setFromEuler(this.e);
-      this.m.compose(s.cup, this.q, this.one);
+      this.m.compose(s.cup, this.q, w.cup === "tea" ? this.small : this.one);
       this.mesh.setMatrixAt(n, this.m);
       this.mesh.setColorAt(n, w.cup === "tea" ? this.tea : this.coffee);
       n++;

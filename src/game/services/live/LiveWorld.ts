@@ -202,6 +202,9 @@ export class LiveWorld implements ServicesWorld {
   /** Somebody or other, stood there. */
   stranger(at: Spot, face: number): ReturnType<Extras["come"]> { return this.extras.come(at, face, { men: true }); }
 
+  /** Somebody at a camp, who's to be dressed for it (game/camp). */
+  camper(at: Spot, face: number, women: boolean): ReturnType<Extras["come"]> { return this.extras.come(at, face, { men: !women, women, as: "corniche" }); }
+
   // ---- the player's own cars ----------------------------------------------------------------------------------
 
   private state(c: ServiceCar, key: string): CarState {

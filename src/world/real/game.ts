@@ -85,12 +85,14 @@ import { toLatLon, toWorld, tileKey, tileOf } from "./geo";
 import { SEA } from "./ground";
 import { ringsFor, type Rings } from "./ring";
 import { RealWildlife } from "./wildlife";
-import { allSites, footCentre, footprint, polysOverlap, resolve, suppression, type Site } from "./sites";
+import { CampFires } from "./campFires";
+import { allSites, footCentre, footprint, footRadius, polysOverlap, resolve, suppression, type Site } from "./sites";
 import { loadRoadsideIndex, roadsideSites } from "./roadside/data";
 import { RealRoadside } from "./roadside/RealRoadside";
 import { RealInteriors } from "./interiors/RealInteriors";
 import { DoorPrompt } from "./interiors/prompt";
 import { BodyLife } from "../../game/body/BodyLife";
+import { CampLife } from "../../game/camp/CampLife";
 import { hemmed, InHand } from "../../game/body/InHand";
 import { People } from "../../game/body/People";
 import { Things } from "../../game/body/Things";
@@ -417,6 +419,8 @@ export async function startReal(s: Shared): Promise<void> {
     builder: sites.length && typeof Worker !== "undefined" ? new WorkerSites(source.grid, source.index) : null, uploads: rw.uploads,
   }, sites);
   floors = new RoadSkin(world, siteFloors(realSites));
+  // the winter camps' fires, burning (campFires.ts), and the light they and the tents' lamps give whoever's by them
+  const campFires = new CampFires({ scene, lamps, sites, ground: s => realSites.baseOf(s) });
   // the outskirts' power lines, substations, oil fields, pipelines and farms (`&infra=0`: none, to compare)
   const infra = !source.fixture && devOption("infra") !== "0"
     ? new RealInfra({ scene, physics: solids, mobile: quality.mobile, sites, world: { heightAt: (x, z) => rw.heightAt(x, z), groundDetail: (x, z) => rw.groundDetail(x, z) } })
@@ -561,7 +565,7 @@ export async function startReal(s: Shared): Promise<void> {
     seatView: { get: () => options.get("gameplay.driveView") === "seat", set: on => options.set("gameplay.driveView", on ? "seat" : "behind") },
     scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs, dial: new Speedometer(stage), parked: { near: (x, z, r, into) => bayCars.near(x, z, r, realLife.parking.near(x, z, r, into)), take: s => realLife.parking.take(s) || bayCars.take(s), rig: s => parkedRigs.give(s) },
     spots: [{ name: PLACES[0]!.name, at: home.at.clone(), heading: home.heading }], roads: startRoads,
-    camps: sites.filter(s => s.build === "camp").map(s => { const [x, z] = footCentre(s); return { x, z }; }),
+    camps: sites.filter(s => s.build === "camp").map(s => { const [x, z] = footCentre(s); return { x, z, r: footRadius(s) - 4 }; }),
     floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,
     ground: underWheel, standAt: standOnFloor, mobile: quality.mobile, weather: () => airNow(env),
     tyres: (dt, h, wet) => sound.tyres(dt, h, wet),
@@ -660,6 +664,8 @@ export async function startReal(s: Shared): Promise<void> {
   let towelIn = 0;
   let atTill: ((spot: { x: number; z: number; shop: string | null } | null) => void) | null = null;
   const inHand = new InHand(scene);
+  /** the people at the winter camps, and what they pour you (game/camp) */
+  let camps: CampLife | null = null;
   if (!source.fixture) void import("../../game/services/live/start").then(m => {
     services = m.startServices({
       scene, stage, camera, input, player, follow, physics: world, solids, drive, traffic, crowd, life, foot, lamps, cabs, floorAt, wheelAt: standOnFloor, groundKind: (x, z) => rw.groundKind(x, z),
@@ -705,7 +711,11 @@ export async function startReal(s: Shared): Promise<void> {
     });
     ledges = new Ledges({ input, player, prompt: (key, p) => mine.world.prompt(key, p), toast: t => hud.toast(own.settings.pick(t)), tire: n => !options.get("gameplay.needs") || !body || body.vitals.spend(n),
       dropped: (x, y, z) => { for (const w of crowd.people) { const at = w.c.root.position; if (!w.away && w.mode === "walk" && at.y < y && Math.hypot(at.x - x, at.z - z) < 4) crowd.stay(w, 2.5, Math.atan2(x - at.x, z - at.z)); } } });
-    rest = new Rest({ input, player, life, inside: (x, z, r) => rooms?.spotsNear(x, z, r, ["seat", "table"]) ?? [], cast: (from, dir, far) => probe.cast(from, dir, far), prompt: (key, p) => mine.world.prompt(key, p) });
+    camps = lifeOn ? new CampLife({
+      fires: campFires, crowd, player, foot, prompt: (key, p) => mine.world.prompt(key, p), come: (at, face, women) => mine.world.camper(at, face, women),
+      tell: (who, t) => f.tell(who, t), hour: () => env.timeOfDay, mobile: quality.mobile, hold: what => { inHand.what = what; },
+    }) : null;
+    rest = new Rest({ input, player, life, camp: (x, z, r) => camps?.seat(x, z, r) ?? null, inside: (x, z, r) => rooms?.spotsNear(x, z, r, ["seat", "table"]) ?? [], cast: (from, dir, far) => probe.cast(from, dir, far), prompt: (key, p) => mine.world.prompt(key, p) });
     const d = day = new Everyday({
       player, vitals: b.vitals, life, save: own.save, toast: t => hud.toast(t), say: t => own.settings.pick(t), pay: (what, fils) => own.money.pay(own.money.ref("cup"), what, fils),
       prompt: (key, p) => mine.world.prompt(key, p), cup: () => { inHand.what = "cup"; }, doors: (x, z, r) => rooms?.doorsNear(x, z, r) ?? [],
@@ -740,7 +750,7 @@ export async function startReal(s: Shared): Promise<void> {
       } : null);
     };
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures, rest, ledges, pushing, reading, day, things, stranded, traces });
+    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures, rest, ledges, pushing, reading, day, things, stranded, traces, camps });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -751,7 +761,7 @@ export async function startReal(s: Shared): Promise<void> {
     places: PLACES,
     /** the buildings' insides: the doors near a point, places to stand and sit in the open ones (docs/interiors.md) */
     rooms,
-    sites: realSites, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts,
+    sites: realSites, campFires, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts,
     /** the road signs and flagpoles; the fuel stations' and the bus station's bays, for the vehicles to park in */
     roadside, speedCams, bays: allBays(sites), bayCars, skin, floors, standAt, underWheel,
     /** go to a site (by id) as the map screen would */
@@ -872,7 +882,7 @@ export async function startReal(s: Shared): Promise<void> {
       const atCar = pushing && !onEdge ? pushing.update(paused ? 0 : raw * timeScale, real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && !player.crouched && player.gettingUp <= 0 && !player.perch && !rest?.resting && !rest?.cover && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !byDoor && !trouble?.yielded && !drive.boarding, ctl, move) : null;
       const kept = onEdge ?? atCar ?? rest?.update(paused ? 0 : raw * timeScale, real, {
         free: game && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !folk?.still && !byDoor && !drive.prompting,
-        wary: !!trouble?.close, indoors: !!rooms?.inside,
+        wary: !!trouble?.close, indoors: !!rooms?.inside, asked: !!camps?.offering,
       }, ctl, move) ?? null;
       if (kept) player.control({ x: kept.x, z: kept.z, mode: "walk", jump: false, aim: false, aimYaw: kept.yaw, face: true });
       else player.control({
@@ -934,6 +944,7 @@ export async function startReal(s: Shared): Promise<void> {
     airfield?.update(focus, camera, pipeline.renderHeight, bodies);
     bayCars.update(raw, focus.x, focus.z);
     rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.near(pp, 40));
+    campFires.update(paused ? 0 : raw * timeScale, pp, env.timeOfDay, env.now.windX * env.now.wind * 0.1, env.now.windZ * env.now.wind * 0.1);
     sitesMax = Math.max(sitesMax * 0.995, sitesMs);
 
     // fixed physics steps (none while the ground under you, or the car you drive, isn't in yet)
@@ -967,6 +978,7 @@ export async function startReal(s: Shared): Promise<void> {
         services.world.prompt("towel", rear && Math.hypot(rear.x - me.x, rear.z - me.z) < 1.5 ? { text: both("Dry off", "نشّف"), at: () => rear, r: 1.8, act: () => { if (!player.manners.busy) { player.manners.start("brush", 2.1); traces.wet = 0; services?.world.prompt("towel", null); } } } : null);
       }
     }
+    if (!paused) camps?.update(animDt, !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !folk?.on);
     if (!paused) things?.update(animDt, raw, { free: !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !player.perch, building: rooms?.inside?.kind ?? null, till: here.till });
     if (gestures && body) gestures.update(paused ? 0 : animDt, real, {
       free: game && !paused && !hold && !riding && !drive.driving && !drive.boarding && !player.active && !player.swimming && player.gettingUp <= 0 && !folk?.on && !folk?.still && !trouble?.close && !things?.busy,

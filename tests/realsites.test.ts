@@ -60,7 +60,7 @@ describe("the sites' table", () => {
     expect(h("hamra")).toBe(413); expect(h("liberation")).toBe(372); expect(h("towers")).toBe(187); expect(h("nbk")).toBe(300);
     expect(SITES.filter(s => s.kind === "tower" && !s.poly).every(s => s.scale > 1.6)).toBe(true);
     // the outskirts and the border posts are there too
-    expect(SITES.filter(s => s.build === "camp").length).toBe(12);
+    expect(SITES.filter(s => s.build === "camp").length).toBe(31);
     expect(SITES.filter(s => s.build === "oilField").length).toBe(5);
     expect(SITES.filter(s => s.kind === "border").length).toBeGreaterThanOrEqual(2);
   });

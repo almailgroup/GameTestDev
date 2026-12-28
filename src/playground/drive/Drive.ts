@@ -102,7 +102,7 @@ export interface DriveOptions {
   /** the places on the test-spot list (the first is where the player starts) */
   spots: readonly { name: string; at: THREE.Vector3; heading: number }[];
   /** the desert camps: quads and buggies are parked there */
-  camps?: readonly { x: number; z: number }[];
+  camps?: readonly { x: number; z: number; /** its ground's reach, m: they stand outside it */ r?: number }[];
   /** every road the traffic drives (nothing's parked on them) */
   roads: readonly Road[];
   /** the ground's height (or the sea's top) at a point */
@@ -397,7 +397,7 @@ export class Drive {
         : (i % 2 ? ["pickup", "desert"] : ["desert", "pickup"]);
       this.sites.push({ x: s.at.x, z: s.at.z, heading: s.heading, kinds, r0: i === 0 ? 5 : 7, r1: i === 0 ? 20 : 26, seed: 31 + i * 7, done: false });
     });
-    (o.camps ?? []).forEach((c, i) => this.sites.push({ x: c.x, z: c.z, heading: i, kinds: ["desert", "desert"], r0: 22, r1: 44, seed: 501 + i * 13, done: false }));
+    (o.camps ?? []).forEach((c, i) => this.sites.push({ x: c.x, z: c.z, heading: i, kinds: ["desert", "desert"], r0: c.r ?? 22, r1: (c.r ?? 22) + 22, seed: 501 + i * 13, done: false }));
     // the headlights' beam (always there, dark by day: turning a light on or off would rebuild every material)
     this.lamp = new THREE.SpotLight("#fff1d6", 0, 80, 0.55, 0.55, 1.4);
     o.scene.add(this.lamp, this.lamp.target);
