@@ -106,7 +106,7 @@ export const KIN: Record<Kin, readonly Mean[]> = {
 
 /** How a woman's face and a man's differ from their plain ones (`own`: the kit's average man and woman): hardly at all. */
 // (the kit's average woman has a small, very full mouth: most women's is wider and thinner)
-const HERS: Partial<Face> = { brow: -0.1, browLow: -0.08, lips: -0.3, mouthWide: 0.24, eyes: 0.12, jaw: -0.1, tilt: 0.1 };
+const HERS: Partial<Face> = { brow: -0.1, browLow: -0.08, lips: -0.42, mouthWide: 0.42, eyes: 0.15, bags: -0.2, jaw: -0.1, tilt: 0.1 };
 const HIS: Partial<Face> = { jaw: 0.08, brow: 0.08 };
 
 /**
@@ -127,7 +127,7 @@ const FEATURES: readonly (readonly [Way, 1 | -1, number, Partial<Record<Kin | "h
   ["hooded", 1, 1.8, { gulf: 1.4, seAsian: 0.4 }], ["wideEyes", 1, 1.8, { southAsian: 1.3, her: 0.6 }], ["wideEyes", -1, 1, { seAsian: 0.3 }],
   ["bags", 1, 1.4], ["brow", 1, 2, { her: 0, gulf: 1.3 }], ["brow", -1, 0.8],
   ["browLow", 1, 1.4, { her: 0 }], ["browLow", -1, 1.6],
-  ["mouthWide", 1, 1.8], ["mouthWide", -1, 1.4], ["mouthLow", 1, 1.2], ["mouthLow", -1, 0.9],
+  ["mouthWide", 1, 1.8], ["mouthWide", -1, 1.4, { her: 0.4 }], ["mouthLow", 1, 1.2], ["mouthLow", -1, 0.9],
   ["ears", 1, 1.6, { her: 0 }], ["forehead", 1, 1.2, { her: 0 }], ["forehead", -1, 1], ["pointed", 1, 1.6, { her: 1.2 }],
   ["tilt", 1, 1.6, { her: 1.3, seAsian: 1.2 }], ["tilt", -1, 1.6],
 ];

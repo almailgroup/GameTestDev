@@ -352,10 +352,14 @@ def tie_over(w, made):
 
     def under(i, tree, far):
         return tree.ray_cast((P.pose[i] + [0, 0, 0.0005]).tolist(), [0, 0, 1.0], far)[3] is not None
+
+    def over(i, tree, far):
+        return tree.ray_cast(P.pose[i].tolist(), [0, 0, -1.0], far)[3] is not None
     hid = np.zeros(len(P.pose), bool)
     for i in np.unique(t):
         if P.slot[i] == TOP and abs(P.pose[i, 0]) < 0.06 and P.pose[i, 2] > 0.05:
-            hid[i] = under(i, ties, 0.03) or under(i, coat, 0.012)
+            # (or on it: buttons and the band they're on stand further out than the tie)
+            hid[i] = under(i, ties, 0.03) or over(i, ties, 0.012) or under(i, coat, 0.012)
         elif P.slot[i] == TRIM:
             hid[i] = under(i, coat, 0.03) and P.pose[i, 1] < 1.30
     P.lods = [l[~hid[l].all(1)] for l in P.lods]
@@ -409,7 +413,7 @@ def recipes(w, out):
 
     shaped("jeans_m_loose", hemmed)
     for n in ("hijab_a", "hijab_c", "shayla"):
-        shaped(n, lambda P: settled(w, P, cuts.clear(w, P, ("abaya",), 0.005).pose))
+        shaped(n, lambda P: settled(w, P, cuts.clear(w, P, ("abaya", "abaya_open"), 0.006).pose))
     after("suit_m", lambda made: tie_over(w, made))
     then["tie_m"] = [lambda made: tie(w)]
 

@@ -654,6 +654,15 @@ def photographs(folder):
                 denim=mirrored(flatten(bake.load(os.path.join(folder, "denim_fabric_diff.jpg"), crop=(0.455, 0, 0.915, 1)), 40)))
 
 
+def own_cloth(q):
+    """its triangles without those that only borrow a spot of its picture (a strip set in between the legs): the spot was
+    painted as a tiny piece of cloth with seams all round, a ring on the thigh"""
+    t = np.asarray(q.tris)
+    area = lambda e: np.linalg.norm(np.cross(e[t[:, 1]] - e[t[:, 0]], e[t[:, 2]] - e[t[:, 0]]), axis=1)
+    share = area(np.c_[q.uv, np.zeros(len(q.uv))]) / np.maximum(area(q.p), 1e-9)
+    return t[share > 0.01 * np.median(share)]
+
+
 def tiles_of(made, own_picture, on_skin, same):
     """{picture: the piece it's worked out on}: the first that has it, those that aren't cut like another before those that are"""
     out = {}
@@ -691,7 +700,7 @@ def one(before, mask, q, tile, size, photos, cache):
         return was
     if tile in BAGS:
         return bag(q, was[0], size, photos, BAGS[tile][1])
-    piece = dict(pos=q.p, pose=q.pose, uv=q.uv, tris=q.tris, slot=q.slot)
+    piece = dict(pos=q.p, pose=q.pose, uv=q.uv, tris=own_cloth(q), slot=q.slot)
     piece["nrm"] = q.shade(q.tris, q.p)
     mark = hashlib.sha1(repr((WAY, RULES[tile], FRONTS.get(tile))).encode())
     for v in (*piece.values(), *was):

@@ -62,9 +62,10 @@ function offOf(pos: Float32Array, on: ArrayLike<number>, out: number[]): (x: num
 
 /**
  * `pos`: everybody's points; the piece's own are `n` from `at`, joined by `tris` (by its own numbers). `on`: the triangles
- * (three numbers each, by `pos`) that it can lie on. `over`: a scarf's, that hangs over it. Gives which of its points are under that (1), and which lie on the cloth (2).
+ * (three numbers each, by `pos`) that it can lie on. `over`: a scarf's, that hangs over it. A `ribbon` goes round
+ * the neck inside whatever collar there is: there it stays as it's made. Gives which of its points are under that (1), and which lie on the cloth (2).
  */
-export function seat(pos: Float32Array, at: number, n: number, tris: ArrayLike<number>, on: ArrayLike<number>, over: ArrayLike<number> = []): Uint8Array {
+export function seat(pos: Float32Array, at: number, n: number, tris: ArrayLike<number>, on: ArrayLike<number>, over: ArrayLike<number> = [], ribbon = false): Uint8Array {
   const out = [0, 0, 0], off = offOf(pos, on, out), veil = over.length ? offOf(pos, over, [0, 0, 0]) : null;
 
   // ---- its pieces, each joined up
@@ -99,6 +100,11 @@ export function seat(pos: Float32Array, at: number, n: number, tris: ArrayLike<n
       bags.splice(k, 1);
     }
     bags.push(it);
+  }
+
+  if (ribbon) {
+    const nape = Math.max(...strap.map(i => P(i, 1))) - 0.05;
+    for (let k = strap.length - 1; k >= 0; k--) if (P(strap[k]!, 1) > nape) strap.splice(k, 1);
   }
 
   // ---- each bag: level, in until it touches

@@ -404,7 +404,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     addTo(itself, kit.header.covers?.[p.name]);
     // (further off the points are far apart as it is: a ring there is half an arm)
     const hide = hiddenBy(p, ix, without(worn, itself), near ? 1 : 0, p === skin ? scarves : undefined, mouth), left: number[] = [];
-    if (hide && bare && p === skin) for (let i = 0; i < p.n; i++) if (p.pos[i * 3 + 1]! > seamAt(p.pos[i * 3]!) - 0.004 && Math.abs(p.pos[i * 3]!) < 0.12) hide[i] = 0;
+    if (hide && bare && p === skin) for (let i = 0; i < p.n; i++) if (p.pos[i * 3 + 1]! > seamAt(p.pos[i * 3]!) - 0.004 && p.pos[i * 3 + 1]! < 1.56 && Math.abs(p.pos[i * 3]!) < 0.12) hide[i] = 0;
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!;
       // a triangle goes when all of it is hidden; far off, where everything is cut coarser, when most of it is
@@ -455,9 +455,9 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   };
   // what's worn on a strap, and what that lies on (an arm goes in and out of the way)
   const hood: { v: Float32Array; n: number; bone: Uint8Array; wgt: Uint8Array }[] = [], tails: (() => void)[] = [];
-  const straps: { at: number; n: number; left: ArrayLike<number>; under?: Uint8Array }[] = [], on: number[] = [], veil: number[] = [];
+  const straps: { at: number; n: number; left: ArrayLike<number>; ribbon: boolean; under?: Uint8Array }[] = [], on: number[] = [], veil: number[] = [];
   const arms = new Set(kit.header.bones.map((b, i) => (/^(upperarm|lowerarm|hand)/.test(b) ? i : -1)));
-  const onArm = (i: number) => { let w = 0; for (let c = 0; c < 4; c++) if (arms.has(bone[i * 4 + c]!)) w += wgt[i * 4 + c]!; return w > 150; };
+  const onArm = (i: number, much = 150) => { let w = 0; for (let c = 0; c < 4; c++) if (arms.has(bone[i * 4 + c]!)) w += wgt[i * 4 + c]!; return w > much; };
   pieces.forEach((p, k) => {
     if (k === 2) comb();
     const n = counts[k]!;
@@ -546,7 +546,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
         face![m + c] = Math.round(Math.min(1, Math.max(-1, f3[c]!)) * 127);
       }
     }
-    if (ON_STRAPS.test(p.name)) straps.push({ at, n, left });
+    if (ON_STRAPS.test(p.name)) straps.push({ at, n, left, ribbon: p.name.startsWith("lanyard") });
     else if (/^(ghutra|hijab|shayla|niqab)/.test(p.name)) for (const i of left) veil.push(at + i);
     else if (!/^(skin|glasses|shades|watch|ring)/.test(p.name)) for (let t = 0; t < left.length; t += 3) if (!onArm(at + left[t]!) && !onArm(at + left[t + 1]!)) on.push(at + left[t]!, at + left[t + 1]!, at + left[t + 2]!);
     if (!ON_STRAPS.test(p.name)) for (const i of left) index.push(at + i);
@@ -556,12 +556,13 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   for (const lay of tails) lay();
   for (const w of straps) {
     // (what of a strap goes under a scarf isn't drawn: sunk under it, it came out through its folds)
-    const under = (w.under = seat(pos, w.at, w.n, w.left, on, veil));
+    const under = (w.under = seat(pos, w.at, w.n, w.left, on, veil, w.ribbon));
     for (let t = 0; t < w.left.length; t += 3) if (!(under[w.left[t]!] === 1 && under[w.left[t + 1]!] === 1 && under[w.left[t + 2]!] === 1)) index.push(w.at + w.left[t]!, w.at + w.left[t + 1]!, w.at + w.left[t + 2]!);
   }
   // (a strap goes where the cloth under it goes: by the shoulder's bones of its own it sank into the chest once the arm hung down)
   if (straps.length) {
-    const cloth = [...new Set(on)];
+    // (the shoulder's cloth, not the sleeve's: with one edge going with the arm and the other not, a strap was a plate a hand wide)
+    const cloth = [...new Set(on)].filter(i => !onArm(i, 60));
     for (const w of straps) for (let i = 0; i < w.n; i++) {
       if (w.under![i] !== 2) continue;
       const p = (w.at + i) * 3;

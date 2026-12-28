@@ -167,14 +167,17 @@ describe("made", () => {
 
   it("no skin comes through what's on the head, whoever lays it and however", () => {
     for (const [c, h] of everybody.filter(([c], i) => c === "kuwait" || i % 3 === 0)) for (const seed of [5, 91]) {
-      const w = man(c, h, seed).look.wear!, parts = partsOf(w.figure.parts).filter(p => /^(ghutra|gahfiya)/.test(p) && p !== "gahfiya_rim"), f = { ...plain, parts, laid: w.figure.laid };
-      const cloth = round(kit, f, x => x === HEAD), bare = round(kit, { ...plain, parts: [] }, x => x === SKIN);
+      const w = man(c, h, seed).look.wear!, parts = partsOf(w.figure.parts).filter(p => /^(ghutra|gahfiya|neck_)/.test(p) && p !== "gahfiya_rim"), f = { ...plain, parts, laid: w.figure.laid, hair: w.figure.hair };
+      const cloth = round(kit, f, x => x === HEAD), bare = round(kit, { ...plain, parts: [] }, x => x === SKIN), own = round(kit, f, x => x === SKIN);
       for (let k = 0; k < 16; k++) for (const y of [1.67, 1.69, 1.71, 1.725]) {
         const a = ((k + 0.31) / 16) * Math.PI * 2, out = cloth(y, a), skin = bare(y, a);
         // (its edge is on the forehead in front, and a cap's all round)
         if (skin === null || y < (h === "cap" || Math.cos(a) > 0.2 ? 1.715 : h === "turban" ? 1.68 : 0)) continue;
         expect(out, `${c} ${h} at ${y}, ${k}`).not.toBeNull();
         expect(out! - skin, `${c} ${h} at ${y}, ${k}`).toBeGreaterThan(0);
+        // (nor his hair, painted on the skin and standing off it)
+        const head = own(y, a);
+        if (head !== null && h !== "cap" && y > 1.7) expect(out! - head, `${c} ${h}, hair at ${y}, ${k}`).toBeGreaterThan(0);
       }
     }
   });
