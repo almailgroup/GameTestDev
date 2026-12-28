@@ -2,6 +2,7 @@ import { BEARDS, SCALPS } from "./cuts";
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { fetchRetry } from "../../../world/real/fetchRetry";
+import { FinePictures, type FineAbout } from "./fine";
 
 /**
  * The people kit: every piece people are made of (bodies with faces and hands, clothes, headwear,
@@ -68,6 +69,8 @@ interface PieceHeader {
   /** it is cut like another piece, point for point (which holds all the rest), and has only a picture of its own:
    * `at` takes a place in the other's to one in it (times the first two, plus the last two) */
   like?: string;
+  /** which of the clothes' pictures it has */
+  tile?: string;
   at?: [number, number, number, number];
 }
 
@@ -91,6 +94,8 @@ interface Header {
   skin: [number, number];
   /** the garments' bits: the first 31 in `cover`, then those in `cover2` */
   covers?: Record<string, number>;
+  /** a computer's larger picture of the clothes: where each is in it */
+  fine?: FineAbout;
   parts: PieceHeader[];
 }
 
@@ -98,6 +103,8 @@ interface Header {
 export interface Piece {
   name: string;
   sex: Sexed | "*";
+  /** the picture it has, of the clothes' */
+  tile?: string;
   n: number;
   pos: Float32Array;
   /** four bytes a point: the normal, and the slot */
@@ -133,6 +140,8 @@ export interface KitTextures {
   skinNormal?: THREE.Texture;
   /** the robe's own (header.robe) */
   robe?: THREE.Texture;
+  /** the clothes' in full, as they're wanted (a computer's) */
+  fine?: FinePictures;
 }
 
 /** a place on an octahedron laid flat (two bytes, 128 the middle; 0, 0: none), as a direction, 127 long; the slot stays the fourth */
@@ -186,21 +195,36 @@ function opened(buffer: ArrayBuffer): [Header, ArrayBuffer, number] {
   return [header, buffer, 12 + bytes];
 }
 
+/** the clothes' picture, texels (pack.py ATLAS) */
+const CLOTH = [4096, 2048] as const;
+/** and a computer's (pack.py FINE) */
+const FINE = [4096, 4096] as const;
+
 export class PeopleKit {
   private readonly pieces = new Map<string, Piece>();
-  /** the painted pictures' (paintedKit): where each piece they have lies in them; null: these are the kit's own */
-  painted: Painted | null = null;
+  private readonly moved = new Map<string, Piece>();
   /** what's said of each piece, and the data its spans are places in */
   private readonly at = new Map<string, { h: PieceHeader; data: Uint8Array }>();
 
-  constructor(readonly header: Header, readonly buffer: ArrayBuffer, base: number, readonly textures: KitTextures | null) {
+  /** `fine`: its clothes' pictures are the larger ones (header.fine) */
+  constructor(readonly header: Header, readonly buffer: ArrayBuffer, base: number, readonly textures: KitTextures | null, readonly fine = false) {
     const data = new Uint8Array(buffer, base);
     for (const h of header.parts) this.at.set(h.name, { h, data });
   }
 
   /** read a people.bin (the decoder must be ready: await MeshoptDecoder.ready) */
-  static read(buffer: ArrayBuffer, textures: KitTextures | null): PeopleKit {
-    return new PeopleKit(...opened(buffer), textures);
+  static read(buffer: ArrayBuffer, textures: KitTextures | null, fine = false): PeopleKit {
+    return new PeopleKit(...opened(buffer), textures, fine);
+  }
+
+  /** how many texels across and down its uv are places in (on a phone the picture is half that, and its uv the same) */
+  get cloth(): readonly [number, number] {
+    return this.fine ? this.header.fine!.size : CLOTH;
+  }
+
+  /** the pictures these are drawn with, of the clothes' */
+  tiles(names: readonly string[]): string[] {
+    return names.flatMap(n => this.at.get(n)?.h.tile ?? []);
   }
 
   /** more pieces, from a file made to go with this one (tied to its skin) */
@@ -227,17 +251,15 @@ export class PeopleKit {
     return this.header.parts[0]!.lods.length;
   }
 
+  /** a piece; on a computer, with its places in the larger picture its clothes are in (fine.ts) */
   piece(name: string): Piece {
-    const p = this.made(name), to = this.painted?.moved[name];
-    if (!to) return p;
-    let q = this.pieces.get(`${name} painted`);
+    const p = this.made(name), a = this.fine && p.tile && this.header.fine!.at[p.tile];
+    if (!a) return p;
+    let q = this.moved.get(name);
     if (!q) {
-      const uv = new Uint16Array(p.uv.length), [ku, kv, u, v, k] = to;
-      for (let i = 0; i < uv.length; i += 2) {
-        uv[i] = Math.round(p.uv[i]! * ku + u * 65535);
-        uv[i + 1] = Math.round(p.uv[i + 1]! * kv + v * 65535);
-      }
-      this.pieces.set(`${name} painted`, q = { ...p, uv, weave: Math.max(1, Math.round(p.weave * k)) });
+      const { from, size } = this.header.fine!, uv = new Uint16Array(p.uv.length), k = [a[6]! / a[2]!, a[7]! / a[3]!] as const;
+      for (let i = 0; i < uv.length; i++) { const e = i & 1; uv[i] = Math.round((((p.uv[i]! / 65535) * from[e]! - a[e]!) * k[e]! + a[4 + e]!) / size[e]! * 65535); }
+      this.moved.set(name, q = { ...p, uv, weave: Math.max(1, Math.round(p.weave / Math.sqrt(k[0] * k[1]))) });
     }
     return q;
   }
@@ -254,7 +276,7 @@ export class PeopleKit {
         uv[i] = Math.round(of.uv[i]! * ku + u * 65535);
         uv[i + 1] = Math.round(of.uv[i + 1]! * kv + v * 65535);
       }
-      const p: Piece = { ...of, name, uv, weave: h.weave ?? of.weave };
+      const p: Piece = { ...of, name, tile: h.tile, uv, weave: h.weave ?? of.weave };
       this.pieces.set(name, p);
       return p;
     }
@@ -278,7 +300,7 @@ export class PeopleKit {
       return new Uint32Array(out.buffer);
     });
     const p: Piece = {
-      name, sex: h.sex, n, pos,
+      name, sex: h.sex, tile: h.tile, n, pos,
       nrm: facings(vertices(h.nrm, 4)),
       uv, bone, wgt,
       flag: h.flag ? vertices(h.flag, 4) : null,
@@ -309,12 +331,12 @@ export function letGo(t: THREE.Texture): void {
 const again: (() => void)[] = [];
 if (typeof document !== "undefined") document.addEventListener("webglcontextrestored", () => { for (const f of again) f(); }, true);
 
-/** One of the shared pictures. `format`: only the numbers it holds are kept (cloth's colour has one, its bumps two). */
-function picture(url: string, srgb: boolean, format: THREE.PixelFormat = THREE.RGBAFormat): Promise<THREE.Texture> {
+/** One of the shared pictures. `size`: made this large as it's opened. `format`: only the numbers it holds are kept (cloth's colour has one, its bumps two). */
+function picture(url: string, srgb: boolean, format: THREE.PixelFormat = THREE.RGBAFormat, size?: readonly [number, number]): Promise<THREE.Texture> {
   const pixels = () => fetchRetry(url)
     .then(r => (r.ok ? r.blob() : Promise.reject(new Error(`${r.status} ${url}`))))
     // (nothing premultiplied or colour-managed: these are numbers as much as pictures)
-    .then(b => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" }));
+    .then(b => createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none", ...(size ? { resizeWidth: size[0], resizeHeight: size[1], resizeQuality: "high" as const } : {}) }));
   return pixels()
     .then(image => {
       const t = new THREE.Texture(image);
@@ -334,48 +356,29 @@ function picture(url: string, srgb: boolean, format: THREE.PixelFormat = THREE.R
 }
 
 /**
- * Fetch the kit: the whole of it, or the phones' lighter one (`small`: the pictures at half size). With `own`,
+ * Fetch the kit: the whole of it, or the phones' lighter one (`small`: the pictures at half size). A computer has the clothes'
+ * in a larger picture, soft at first and each in full once it's worn near (fine.ts). With `own`,
  * the player's own clothes whole besides (he's always seen close), as a kit of their own that shares the pictures.
  */
 export async function loadKit(url: (file: string) => string, lite: boolean, small = lite, own = false): Promise<{ kit: PeopleKit; own: PeopleKit | null }> {
-  const h = small ? "-half" : "";
+  const h = small ? "-half" : "", large = small ? undefined : FINE;
   const [bin, mine, colour, normal, mask, skin, skinNormal, robe] = await Promise.all([
     meshes(url(lite ? "people-lite.bin" : "people.bin")),
     // (without it he's as the crowd is)
     own ? meshes(url("people-own.bin")).catch((e: unknown) => { console.warn("the player's clothes:", e); return null; }) : null,
-    picture(url(`colour${h}.webp`), false, THREE.RedFormat),
-    picture(url(`normal${h}.webp`), false, THREE.RGFormat),
-    picture(url(`mask${h}.webp`), false, THREE.RedFormat),
+    picture(url(`colour${h}.webp`), false, THREE.RedFormat, large),
+    picture(url(`normal${h}.webp`), false, THREE.RGFormat, large),
+    picture(url(`mask${h}.webp`), false, THREE.RedFormat, large),
     picture(url(`skin${h}.webp`), true),
     picture(url(`skin-normal${h}.webp`), false, THREE.RGFormat),
     picture(url(`robe${h}.webp`), false, THREE.RedFormat),
     MeshoptDecoder.ready,
   ]);
-  const pictures = { colour, normal, mask, skin, skinNormal, robe };
-  return { kit: PeopleKit.read(bin, pictures), own: mine && PeopleKit.read(mine, pictures) };
-}
-
-/** The painted look's pictures (tools/people/paint.py): their size, and for each piece in them what its places are times and plus, and how much finer its texels are. */
-interface Painted { size: [number, number]; moved: Record<string, [number, number, number, number, number]> }
-
-/**
- * The same people with painted pictures (a test, on a few of the clothes: whoever wears another piece isn't drawn right
- * with it). A kit of its own that shares the meshes; its materials draw the painted way by themselves (material.ts).
- */
-export async function paintedKit(kit: PeopleKit, url: (file: string) => string): Promise<PeopleKit> {
-  const t = kit.textures!;
-  const [about, colour, normal, mask, skin, skinNormal, robe] = await Promise.all([
-    fetchRetry(url("painted.json")).then(r => r.json() as Promise<Painted>),
-    picture(url("colour.webp"), false, THREE.RedFormat),
-    picture(url("normal.webp"), false, THREE.RGFormat),
-    picture(url("mask.webp"), false, THREE.RedFormat),
-    picture(url("skin.webp"), true),
-    picture(url("skin-normal.webp"), false, THREE.RGFormat),
-    picture(url("robe.webp"), false, THREE.RedFormat),
-  ]);
-  const own = PeopleKit.read(kit.buffer, { ...t, colour, normal, mask, skin, skinNormal, robe });
-  own.painted = about;
-  return own;
+  const pictures: KitTextures = { colour, normal, mask, skin, skinNormal, robe }, kit = PeopleKit.read(bin, pictures, !small), about = kit.header.fine;
+  // (a browser that opens pictures only as large as they are does without)
+  const full = [colour, normal, mask].every(t => (t.image as ImageBitmap).width === FINE[0]);
+  if (!small && about && full) pictures.fine = new FinePictures(about, pictures, tile => url(`fine/${tile}.webp`));
+  return { kit, own: mine && PeopleKit.read(mine, pictures, !small) };
 }
 
 /** a file of pieces */

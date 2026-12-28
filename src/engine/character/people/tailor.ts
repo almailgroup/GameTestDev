@@ -73,7 +73,7 @@ export class Tailor {
       done?.(e.data.sewn ?? null);
     };
     this.w.onerror = e => this.fail(e.message);
-    this.w.postMessage({ file: kit.buffer });
+    this.w.postMessage({ file: kit.buffer, fine: kit.fine });
   }
 
   private fail(why: string): void {

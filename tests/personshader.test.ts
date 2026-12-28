@@ -80,19 +80,6 @@ describe("the people's two shaders", () => {
     expect(one.f.includes("uMask")).toBe(false);
   });
 
-  test("the painted look (a test) reads no more pictures and passes no more on, and nobody else's shader knows of it", () => {
-    for (const [near_, own] of [[false, far], [true, near]] as const) {
-      const p = measure(personShader(lib.vertexShader, lib.fragmentShader, near_, false, true));
-      console.log(`painted, ${near_ ? "near" : "far"}:`, JSON.stringify({ ...p, v: undefined, f: undefined }));
-      expect(p.reads - own.reads).toBe(0);
-      expect(p.varyings).toBe(own.varyings);
-      expect(p.v === own.v).toBe(true);
-      expect(p.f.includes("${")).toBe(false);
-      expect(p.f.includes("float wrapped =")).toBe(true);
-      expect(own.f.includes("float wrapped =")).toBe(false);
-    }
-  });
-
   test("near people pay for no more varyings than far ones", () => {
     expect(near.varyings).toBe(far.varyings);
   });
@@ -132,7 +119,7 @@ describe("the people's two shaders", () => {
       // (the soft edge first, by the smooth surface, wider on skin; then the shadow)
       expect(edge).toBeGreaterThan(0);
       expect(ask).toBeGreaterThan(edge);
-      expect(s.f.includes("smoothstep( - 0.1 - 0.2 * skinny")).toBe(true);
+      expect(s.f.includes("smoothstep( - 0.1 - 0.3 + 0.1 * skinny")).toBe(true);
       // (and skin is never shut in by more than half, under a brim or in a hood)
       expect(s.f.includes("clothHollow *= max( shadeOpen, 0.5 * skinny );")).toBe(true);
     }
@@ -152,6 +139,20 @@ describe("the people's two shaders", () => {
     expect(wide).toBeGreaterThan(0);
     expect(fleck).toBeGreaterThan(wide);
     expect(far.f.includes("float fleck")).toBe(false);
+  });
+
+  test("the same clothes are worn otherwise by each, and always alike by the same person", () => {
+    const kit = { header: { bones: ["pelvis", "thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r"], tiles: { face_m0: [0, 0, 1, 1], masks_m: [0, 0, 1, 1], second_m: [0, 0, 1, 1] }, neutral: 0.5, skeletons: { m: { height: 1.7, mime: { eyes: [[0, 1.6, 0], [0, 1.6, 0]], hinge: [1.6, 0] }, p: [] } } }, textures: { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture() } };
+    const worn = (skin: string) => {
+      const m = new PersonMaterial(kit as never);
+      m.dress({ slots: { skin: { colour: skin }, top: { colour: "#ffffff" } }, hair: "#000000", scalp: "#000000" } as never, "m", 0, false);
+      return (m as unknown as { u: { uWear: { value: THREE.Vector3 } } }).u.uWear.value.toArray();
+    };
+    const [a, b, c] = [worn("#c89878"), worn("#c89879"), worn("#c89878")];
+    expect(a).toEqual(c);
+    expect(Math.hypot(...a.map((v, i) => v - b[i]!))).toBeGreaterThan(0.05);
+    // (folds never doubled nor pressed out, fading never a pattern of its own)
+    for (const [deep, faded] of [a, b]) { expect(deep).toBeGreaterThan(0.7); expect(deep).toBeLessThan(1.3); expect(faded).toBeLessThan(0.13); }
   });
 
   test("each kind of shader has its own name, so no person compiles one of their own", () => {

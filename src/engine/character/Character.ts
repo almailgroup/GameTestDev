@@ -6,6 +6,7 @@ import { outfitMaterial } from "./outfit";
 import { massOf, type BodyParams, type Look } from "./params";
 import { buildFigure, drapeOf, type Figure } from "./people/build";
 import { Cloak } from "./people/cloak";
+import { FINE_WITHIN } from "./people/fine";
 import { afresh, figureOf, paintOf, wearOf } from "./people/look";
 import { PersonMaterial, shadowOf } from "./people/material";
 import { unpack, type Tailor } from "./people/tailor";
@@ -75,7 +76,9 @@ export class Character {
   private material: (THREE.MeshStandardMaterial & { setLook(look: Look): void }) | null = null;
   /** wearing the people kit: their paint, and their mesh at each level of detail made so far */
   private person: {
-    paint: PersonMaterial; key: string; shapes: (THREE.BufferGeometry | null)[]; level: number; want: number;
+    paint: PersonMaterial; key: string;
+    /** what they wore (`key`) when its pictures were last asked for in full */
+    fine: string; shapes: (THREE.BufferGeometry | null)[]; level: number; want: number;
     /** their robe's cloth, if they wear one (undefined: not made yet); how much it carries now; how far off they were last drawn, m */
     cloak: Cloak | null | undefined; hangs: number; far: number; drawn: number;
     /** a finer mesh of theirs is being made (people/tailor.ts); the one they'll want next */
@@ -301,7 +304,7 @@ export class Character {
     const kit = sex === "m" || sex === "f" ? this.assets.people!.kit : null;
     if (kit) {
       this.material = null;
-      this.person = { paint: new PersonMaterial(kit), key: "", shapes: [], level: kit.levels - 1, want: kit.levels - 1, cloak: undefined, hangs: 0, far: Infinity, drawn: 0, asked: false, next: kit.levels - 1 };
+      this.person = { paint: new PersonMaterial(kit), key: "", fine: "", shapes: [], level: kit.levels - 1, want: kit.levels - 1, cloak: undefined, hangs: 0, far: Infinity, drawn: 0, asked: false, next: kit.levels - 1 };
     } else this.material = this.materialFor(sex);
     this.model.traverse(o => {
       const m = o as THREE.SkinnedMesh;
@@ -372,6 +375,9 @@ export class Character {
     const e = this.root.matrixWorld.elements, c = cam.matrixWorld.elements;
     const d = Math.hypot(e[12]! - c[12]!, e[13]! + 1 - c[13]!, e[14]! - c[14]!) * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) / 0.466;
     me.far = d;
+    // (their clothes in full, the first time they're near)
+    const { kit } = this.assets.people!;
+    if (kit.textures?.fine && d < FINE_WITHIN && me.fine !== me.key) { me.fine = me.key; kit.textures.fine.want(kit.tiles(figureOf(this.params, wearOf(this.params)).parts)); }
     // (the phones' file starts at the middle one)
     const skip = LEVELS.length - me.shapes.length, finest = Math.min(this.finest ?? this.assets.people?.finest ?? 0, me.shapes.length - 1);
     let want = 0;

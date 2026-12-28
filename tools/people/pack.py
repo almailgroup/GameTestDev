@@ -5,8 +5,9 @@
   people-lite.bin  the same without the near lists and the points only they use (phones)
   people-own.bin   for the player on a phone, who is always seen close: what he comes in, whole
   people-own-more.bin  the rest of what the menu's wardrobe has for him (fetched when he picks it)
-  colour, normal, mask .webp, and the same at half size for phones: clothes and shoes (dyed in the game, so
-                   their colour is one number, light or dark)
+  colour, normal, mask .webp, and the same -half for phones: clothes and shoes, painted by paint.py (dyed in the game,
+                   so their colour is one number, light or dark). A computer's have places of their own, larger
+  fine/*.webp      each garment's part of a computer's three, in full (fine.ts fetches them as they're worn)
   skin, skin-normal .webp  faces, hands and the rest of the skin, the masks for hair on it, and eyes; the bumps at half
                    the size
   robe, robe-half .webp    the dishdasha's own (tailor.py): bumps across, bumps down, shade, one above the other
@@ -18,6 +19,7 @@ import json
 import os
 import pickle
 import struct
+from multiprocessing import get_context
 import numpy as np
 from scipy import ndimage
 from scipy.sparse import coo_matrix
@@ -27,16 +29,21 @@ import meshoptimizer as mo
 from PIL import Image
 
 import bake
+import carry
 import cloth
 import faces
 import figure
 import outfits
+import paint
+import paint_skin
 import parts
 import squeeze
 import tailor
 import wardrobe
 
 ATLAS = (4096, 2048)
+# the clothes' picture on a computer
+FINE = (4096, 4096)
 SKIN = (2048, 2960)
 VERSION = 2
 
@@ -244,7 +251,7 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, 
             r0, r1 = atlas.rect(made[of].tile), atlas.rect(made[name].tile)
             k = r1[2:] / r0[2:]
             o = made[of].part
-            rec = dict(name=name, sex=o.sex, n=0, like=of, at=[round(float(x), 7) for x in (*k, *(r1[:2] - r0[:2] * k))])
+            rec = dict(name=name, sex=o.sex, tile=made[name].tile, n=0, like=of, at=[round(float(x), 7) for x in (*k, *(r1[:2] - r0[:2] * k))])
             rec["weave"] = int(np.clip(round(recs[of]["weave"] / np.sqrt(k[0] * k[1])), 1, 255))
             if of in outfits.MADE_FROM:
                 rec["by"], rec["licence"] = outfits.MADE_FROM[of], outfits.LICENCE[of]
@@ -323,6 +330,8 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, 
             rec["by"], rec["licence"] = outfits.MADE_FROM[name], outfits.LICENCE[name]
         if own or on_skin(name):
             rec["own"] = 1 if own else 2
+        else:
+            rec["tile"] = made[name].tile
         rec["pos"] = stream(out, q, 8)
         rec["nrm"] = stream(out, squeeze.normals(P.n, P.slot), 4)
         rec["uv"] = stream(out, np.minimum(65535, np.round(np.clip(uv, 0, 1) * grid)).astype(np.uint16), 4)
@@ -575,7 +584,60 @@ def soft_under(colour, normal, least=0.8):
     return out, normal
 
 
-def write(w, made, folder, say):
+def half(a):
+    return a.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2, -1).mean((1, 3)).squeeze()
+
+
+def bumps(a):
+    return np.concatenate([np.clip(a, 0, 1), np.ones(a.shape[:2] + (1,), np.float32)], -1)
+
+
+def save(a, path, quality):
+    """numbers 0 … 1 as a picture (what has a fourth number, that too; exact: what's under none of it is a picture as well)"""
+    Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).convert("RGBA" if a.shape[-1] == 4 else "RGB").save(path, quality=quality, method=6, exact=True, alpha_quality=70)
+
+
+def clothes(made, A, folder, photos, cache, say):
+    """The clothes' pictures, painted (paint.py). A phone's: every garment in the places of `A`, at half its size. A computer's:
+    places of their own in a larger picture, which comes at half its size, and a file a garment with its own part of it in
+    full (`fine/`), fetched when somebody first wears it. Returns where each is in both, for the game to go from one to the other."""
+    tiles = paint.tiles_of(made, own_picture, on_skin, same)
+    before = {}
+    for tile, name in tiles.items():
+        m = made[name]
+        assert np.ptp(m.colour, axis=2).max() < 0.01, f"{name}'s picture has a colour of its own"
+        c, n = m.colour if (m.extra or {}).get("cards") else plain_between(m), m.normal
+        before[tile] = soft_under(c, n) if tile == "polo_m" else (c, n)
+    B = bake.Atlas(*FINE)
+    k = B.fit(paint.sizes(made, tiles, same), paint.PLAIN)
+    say(f"the clothes' fine picture: {k:.0%} of the size asked for, filled to {max(y + h for _, y, _, h in B.tiles.values()) / FINE[1]:.0%}")
+    with get_context("fork").Pool(2) as pool:
+        done = pool.starmap(paint.one, [(before[t], made[n].mask, made[same(made[n]) or n].part, t, B.tiles[t][2:], photos, cache) for t, n in tiles.items()], 1)
+    where, files = {}, os.path.join(folder, "fine")
+    os.makedirs(files, exist_ok=True)
+    for f in os.listdir(files):
+        os.remove(os.path.join(files, f))
+    for tile, (shade, bump, mask) in zip(tiles, done):
+        for X in (A, B):
+            X.put(tile, np.repeat(shade[..., None], 3, -1), bump, mask)
+        x, y, w, h = B.tiles[tile]
+        where[tile] = [*A.tiles[tile], x, y, w, h]
+        if tile in paint.PLAIN:
+            continue
+        # (its bumps, its shade, and where its second colour goes, if it has one: one above the other, each with the edge that goes on round it)
+        s = np.s_[y - bake.ROUND: y + h + bake.ROUND, x - bake.ROUND: x + w + bake.ROUND]
+        grey = lambda a: np.repeat(a[s][..., None], 3, -1)
+        second = B.mask[s].max() > 0.02
+        save(np.concatenate([bumps(B.normal[s]), grey(B.colour[..., 0]), *([grey(B.mask)] if second else [])]), os.path.join(files, tile + ".webp"), 88)
+        where[tile].append(3 if second else 2)
+    for X, end, q in ((B, "", (88, 90, 84)), (A, "-half", (60, 60, 60))):
+        save(half(np.repeat(X.colour[..., :1], 3, -1)), os.path.join(folder, f"colour{end}.webp"), q[0])
+        save(half(bumps(X.normal)), os.path.join(folder, f"normal{end}.webp"), q[1])
+        save(half(np.repeat(X.mask[..., None], 3, -1)), os.path.join(folder, f"mask{end}.webp"), q[2])
+    return {"from": list(ATLAS), "size": list(FINE), "edge": bake.ROUND, "at": where}
+
+
+def write(w, made, folder, photos, say):
     os.makedirs(folder, exist_ok=True)
     tailor.finish(w.figs["m"], made["dishdasha"].part, made["ghutra"].part, made["skin_m"].part, say)
     for n, m in made.items():
@@ -587,22 +649,14 @@ def write(w, made, folder, say):
             if n.startswith("coverall"):
                 cloth.plain_front(fig, m.part)
     bits = covers(w, made, say)
+    paint.bags(made, {k: (carry.TONES[k], carry.UV[k]) for k in ("body", "dark", "metal")})
     # the pictures
     A = bake.Atlas(*ATLAS)
     # (the second wave's pictures a fifth smaller each way than they're made: what was there before keeps nearly all of its own)
     smaller = lambda n, m: tuple(max(8, int(round(v * 0.8 / 8)) * 8) if v > 64 else v for v in m.size) if n in SECOND else m.size
     A.fit({m.tile: smaller(n, m) for n, m in made.items() if not own_picture(m) and not on_skin(n)})
     say(f"the clothes' picture is filled to {max(y + h for _, y, _, h in A.tiles.values()) / ATLAS[1]:.0%}")
-    done = set()
-    for name, m in made.items():
-        if m.tile in done or own_picture(m) or on_skin(name):
-            continue
-        done.add(m.tile)
-        assert np.ptp(m.colour, axis=2).max() < 0.01, f"{name}'s picture has a colour of its own"
-        shade, bumps_ = m.colour if (m.extra or {}).get("cards") else plain_between(m), m.normal
-        if m.tile == "polo_m":
-            shade, bumps_ = soft_under(shade, bumps_)
-        A.put(m.tile, shade, bumps_, m.mask)
+    fine = clothes(made, A, folder, photos, w.cache, say)
     # the skin's
     S = bake.Atlas(*SKIN)
     # (each with how red the blood makes it, kept in the picture's alpha)
@@ -612,20 +666,17 @@ def write(w, made, folder, say):
         tiles.update({f"face_{s}{i}": (c, n, x["blood"]) for i, (c, n) in enumerate(zip(x["faces"], x["face_normals"]))})
         tiles[f"masks_{s}"], tiles[f"second_{s}"] = ((bake.srgb(x[k]), None, None) for k in ("masks", "second"))
         tiles.update(x["rest"])
+    about = {s: w.mime_about(s) for s in "mf"}
+    tiles = paint_skin.skin(tiles, {s: made[f"skin_{s}"].part for s in "mf"}, {s: about[s]["eyes"][0] for s in "mf"}, say)
     S.fit({n: c.shape[1::-1] for n, (c, *_) in tiles.items()}, set(tiles))
     say(f"the skin's to {max(y + h for _, y, _, h in S.tiles.values()) / SKIN[1]:.0%}")
     for n, (c, b, red) in tiles.items():
         S.put(n, c, b, red)
-    bumps = lambda a: np.concatenate([np.clip(a, 0, 1), np.ones(a.shape[:2] + (1,), np.float32)], -1)
-    # (what is one number is kept as a grey picture)
-    pics = {"colour": (A.colour[..., 0], 90, 84), "normal": (bumps(A.normal), 94, 85), "mask": (A.mask, 88, 82), "skin": (np.concatenate([S.colour, S.mask[..., None]], -1), 90, 86)}
-    half = lambda a: a.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2, -1).mean((1, 3)).squeeze()
-    pics["skin-normal"] = (half(bumps(S.normal)), 92, 88)
-    for k, (a, fine, small) in pics.items():
-        picture = lambda x: Image.fromarray((np.clip(x, 0, 1) * 255 + 0.5).astype(np.uint8)).convert("RGBA" if a.shape[-1] == 4 else "RGB")
-        # (exact: what's under no alpha is a picture too)
-        picture(a).save(os.path.join(folder, f"{k}.webp"), quality=fine, method=6, exact=True, alpha_quality=70)
-        picture(half(a)).save(os.path.join(folder, f"{k}-half.webp"), quality=small, method=6, exact=True, alpha_quality=70)
+    pics = {"skin": (np.concatenate([S.colour, S.mask[..., None]], -1), 88, 74)}
+    pics["skin-normal"] = (half(bumps(S.normal)), 90, 74)
+    for k, (a, much, small) in pics.items():
+        save(a, os.path.join(folder, f"{k}.webp"), much)
+        save(half(a), os.path.join(folder, f"{k}-half.webp"), small)
     # the robe's own picture: three planes of one number each (the bumps across and down, the shade), one above
     # the other in one grey picture, since a webp keeps every pixel of its lightness and a quarter of its colour
     robe = own_picture(made["dishdasha"])
@@ -634,20 +685,21 @@ def write(w, made, folder, say):
     # white robe reads as a hole in it: the hollows' own shade stops at a grey, lines and stitches keep theirs)
     wide = ndimage.gaussian_filter(planes[2], 10)
     planes = np.stack([planes[0], planes[1], np.clip(planes[2] + np.maximum(0, 0.66 - wide) * 0.7, 0, 1)])
-    half = planes.reshape(3, planes.shape[1] // 2, 2, planes.shape[2] // 2, 2).mean((2, 4))
-    for f, a, q_ in (("robe", planes, 90), ("robe-half", half, 86)):
+    planes = paint_skin.robe(made["dishdasha"].part, planes, tailor.BRIGHT, photos, say)
+    small = planes.reshape(3, planes.shape[1] // 2, 2, planes.shape[2] // 2, 2).mean((2, 4))
+    for f, a, q_ in (("robe", planes, 88), ("robe-half", small, 68)):
         Image.fromarray((np.concatenate(list(a)) * 255 + 0.5).astype(np.uint8)).convert("RGB").save(os.path.join(folder, f"{f}.webp"), quality=q_, method=6)
     # the meshes: the skins first (others are tied to them)
     names = sorted(made, key=lambda n: (not n.startswith("skin_"), bool(same(made[n])), n))   # (and last what's cut like another)
     skel = {}
     for s, fig in w.figs.items():
         sk = fig.skel
-        skel[s] = dict(height=round(fig.height, 4), mime=w.mime_about(s), p=[[round(float(x), 5) for x in r] for r in sk.p])
+        skel[s] = dict(height=round(fig.height, 4), mime=about[s], p=[[round(float(x), 5) for x in r] for r in sk.p])
     common = dict(
         version=VERSION, bones=w.figs["m"].skel.names, skeletons=skel,
         tiles={n: [round(float(x), 6) for x in S.rect(n)] for n in S.tiles if n.startswith(("face_", "masks_", "second_", "eyes"))}, skin=list(SKIN),
         ways=[f[0] for f in faces.FACES], shapes=list(figure.SHAPES), neutral=bake.NEUTRAL, covers=bits,
-        robe=dict(size=list(robe["size"]), bright=tailor.BRIGHT))
+        robe=dict(size=list(robe["size"]), bright=tailor.BRIGHT), fine=fine)
     def file(name, about, head, body):
         h = json.dumps(dict(about, parts=head), separators=(",", ":")).encode()
         while (len(h) + 12) % 4:

@@ -4,7 +4,6 @@ import "../world/env/fog3d";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Character } from "../engine/character/Character";
 import { PATTERN, PersonMaterial } from "../engine/character/people/material";
-import { paintedKit } from "../engine/character/people/kit";
 import { mimeOf } from "../engine/character/people/build";
 import { contactShade } from "../playground/crowd/ContactShade";
 import { loadCharacters } from "../engine/character/assets";
@@ -41,7 +40,6 @@ import { lit } from "../world/env/shared";
  *   &dust=0.7 &grey=0.4 &beardGrey=0.8 &limbal= &flush= &melanin= &undertone=   numbers the shader takes for a person (material.ts Tones)
  *   &iris=5a7a8c &iris2= &sclera= &blood= &brow= &beardHair= &greyHair=          colours it takes (hex, no #)
  *   &pattern=pinstripe[&second=20242c][&size=0.02]                              a pattern on their top, robe and trousers
- *   &look=painted                  the painted look (kit.ts paintedKit): a test, right only on what tools/people/paint.py has the clothes of
  *   &edges=0                       hair's strands' edges cut hard, not by a share of a pixel's samples (see PersonMaterial.softEdges)
  *   &head=0.06                     looked at: the first one's head, so far above its joint, m (or `look`, a height)
  *   &clay=1                        in plain grey, lit but not coloured: the shape alone
@@ -124,10 +122,6 @@ else {
 if (q.get("strip")) { const one = asked[0]!; asked.length = 0; for (let i = 0; i < num("strip", 8); i++) asked.push(one); }
 if (q.get("each")) { const p = asked[0]!; asked.length = 0; for (let i = 0; i <= q.get("each")!.split(",").length; i++) { asked.push(structuredClone(p)); seeds[i] = seeds[0]!; } }
 await assets.more;
-if (q.get("look") === "painted") {
-  const was = assets.people!;
-  assets.people = { ...was, kit: await paintedKit(was.kit, f => `${import.meta.env.BASE_URL}assets/characters/people/painted/${f}`), own: null, tailor: null };
-}
 
 const greet = q.get("greet") as "shake" | "nose" | "cheek" | null, holds = q.get("holds") as "bag" | "phone" | null;
 /** standing as they do in the street (StandPose, and their own Bearing), not as the idle clip has them: knees bent, feet wide, ready to spring */
@@ -289,8 +283,8 @@ function draw(): void {
   calls = renderer.info.render.calls;
   triangles = renderer.info.render.triangles;
 }
-// (drawn until everyone has the level of detail they want: one person's is made at a time)
-const there = () => lod !== null || people.every(c => c.settled);
+// (drawn until everyone has the level of detail they want, one person's made at a time, and their clothes in full)
+const there = () => (lod !== null || people.every(c => c.settled)) && !assets.people?.kit.textures?.fine?.busy;
 for (let i = 0, t = performance.now(); i < 4 + people.length * 2 || (!there() && performance.now() - t < 30000); i++) { if (i < 2 || i % 6 === 0 || i > 2 + people.length * 2) draw(); else if (!greet && !holds) pose(0); await new Promise(r => setTimeout(r, 14)); }
 document.getElementById("info")!.textContent = `${people.length} people, ${calls} draws, ${Math.round(triangles / 1000)}k triangles (shadows included)${env ? `, ${env.clock}${q.get("shade") === "1" ? " in shade" : ""}` : ", studio light"}`;
 if (q.get("tags") !== "0") {
