@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import { roomMaterial } from "../interiors/material";
 import { TURN } from "./frame";
-import { BELT, COFFER, FLOOR, FLOOR_HIGH, LIGHTS } from "./things";
+import { BELT, BOARDS, COFFER, FLOOR, FLOOR_HIGH, LIGHTS } from "./things";
 
 /** which of the room materials is the terminal's (the houses use the first few) */
 const SLOT = 90;
@@ -55,6 +55,12 @@ const MORE = /* glsl */ `
       c *= mix(0.86 + 0.12 * h + 0.2 * shade * near, 1.05, rim); c *= 1.0 - 0.4 * rLine(d - 0.42, 0.012, e);
       float s = smoothstep(0.075 + e, 0.06 - min(e, 0.05), d) * min(1.0, 0.07 / e) * step(0.45, h); tGlow = s; return mix(c, vec3(1.0, 0.94, 0.82), s);
     }
+    if (pt == ${BOARDS}) {
+      // upright slats on a dark ground, each its own piece of timber: its own shade, its own grain
+      float q = p.x / 0.055, i = floor(q), u = q - i, h = rH(vec2(i, 5.0)), n = clamp(1.5 - fw.x * 40.0, 0.0, 1.0), m = clamp(1.4 - fw.x * 70.0, 0.0, 1.0);
+      float y = p.y * (0.7 + 0.5 * h) + h * 37.0, g = sin(u * 9.0 + 2.6 * sin(y * 1.3 + h * 6.0) + 1.2 * sin(y * 3.1)) * 0.5 + 0.5, wide = 0.94 + 0.12 * rH(vec2(floor(p.x / 0.44), 9.0));
+      return c * wide * mix(0.66, (u < 0.64 ? (0.74 + 0.34 * u) * (0.9 + 0.24 * h) * (1.0 - 0.16 * g * m) : 0.2), n);
+    }
     if (pt == ${BELT}) {
       float y = p.y - uEnvTime * ${f(BELT_V)}, u = (0.5 - abs(fract(y / 0.42) - 0.5)) * 0.42, n = clamp(1.4 - f * 12.0, 0.0, 1.0);
       return c * (0.92 + 0.12 * rH(vec2(floor(y / 0.42), 3.0)) * n) * (1.0 - 0.6 * rLine(u, 0.007, f)) + 0.012 * n * rLine(u - 0.02, 0.006, f);
@@ -78,6 +84,6 @@ export function terminalMaterial(): THREE.MeshLambertMaterial {
       .replace("#include <opaque_fragment>", "outgoingLight += tMirror;\n#include <opaque_fragment>")
       .replace("totalEmissiveRadiance += diffuseColor.rgb * k * step(0.01, g) * 1.7; }", "totalEmissiveRadiance += diffuseColor.rgb * (k * step(0.01, g) * 1.7 + tGlow * 1.35); }");
   };
-  m.customProgramCacheKey = () => "airportRoom1";
+  m.customProgramCacheKey = () => "airportRoom2";
   return room;
 }

@@ -84,7 +84,8 @@ function lining(d: Draft, sector: 0 | 1, t0: number, t1: number, past: (u: numbe
 /** a wall that goes up to the shell, in lengths short enough to follow it */
 function high(d: Draft, sector: 0 | 1, a: P2, b: P2, m: Mat, o: { y?: number; solid?: boolean } = {}): void {
   const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4)), at = (k: number): P2 => [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], hs = Array.from({ length: n + 1 }, (_, k) => roofOver(sector, ...at(k)) + F0 - d.y - (o.y ?? 0));
-  for (let k = 0; k < n; k++) d.wall(at(k), at(k + 1), Math.max(hs[k]!, hs[k + 1]!) + 0.25, m, o);
+  // (each a finger's breadth on behind the next: heads of two heights leave no light between them)
+  for (let k = 0; k < n; k++) d.wall(at(k), at(k + 1 === n ? n : k + 1.004), Math.max(hs[k]!, hs[k + 1]!) + 0.25, m, o);
 }
 
 function land(d: Draft, P: I.Palette, r: () => number): void {

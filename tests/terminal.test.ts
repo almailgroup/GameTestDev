@@ -77,10 +77,10 @@ describe("the people in it", () => {
   });
   it("they're where you are: a hall fills with travellers from far off when you come into it, and none comes up before you", { timeout: 60000 }, () => {
     const flights = new Flights(), you = { u: 200, v: -30, y: U }, near = (p: Soul): number => Math.hypot(p.u - you.u, p.v - you.v), was = new Set<Soul>();
-    const f = new Folk(d, { max: 340, flights, hour: () => 14, seen: (u, v, y) => Math.abs(y - U) < 2 && Math.hypot(u - you.u, v - you.v) < 60, ways: { ask: (l, a, b, t, then) => then(run(f.nav[l]!.way(a, b, t))) } }); f.fill();
+    const f = new Folk(d, { max: 340, flights, hour: () => 14, seen: (u, v, y) => Math.abs(y - U) < 2 && u < you.u && Math.hypot(u - you.u, v - you.v) < 60, ways: { ask: (l, a, b, t, then) => then(run(f.nav[l]!.way(a, b, t))) } }); f.fill();
     const air = (): number => f.souls.filter(p => p.on && p.sort !== "staff" && p.level === 1 && p.v <= -4 && p.u > -20).length;
     for (let n = 0; n < 20; n++) f.tick(0.05, null); const before = air(); for (const p of f.souls) if (p.on) was.add(p);
-    for (let n = 0; n < 20 * 45; n++) { f.tick(0.05, you); for (const p of f.souls) { if (p.on && !was.has(p) && p.show > 0.5 && near(p) < 40) throw new Error(`${p.role} from nowhere at ${p.u.toFixed(0)},${p.v.toFixed(0)}`); if (p.on) was.add(p); else was.delete(p); } }
+    for (let n = 0; n < 20 * 45; n++) { f.tick(0.05, you); for (const p of f.souls) { if (p.on && !was.has(p) && p.show > 0.5 && near(p) < (p.u < you.u ? 40 : 17) && Math.abs(p.y - you.y) < 3) throw new Error(`${p.role} from nowhere at ${p.u.toFixed(0)},${p.v.toFixed(0)}`); if (p.on) was.add(p); else was.delete(p); } }
     expect(air()).toBeGreaterThan(before + 15); expect(f.wrong).toBe(false);
   });
   it("there are fewer in the small hours than in the evening", () => {

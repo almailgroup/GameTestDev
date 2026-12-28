@@ -92,7 +92,7 @@ export function bustle(h: number): number { const b = (at: number, w: number): n
 type Zone = "dep" | "arr" | "bag" | "sec" | "duty" | "air" | "immi" | "corr";
 const zone = (u: number, v: number, level: number): Zone => level ? (u < -20 ? (u < -150 ? "corr" : "immi") : v <= -4 ? "air" : v > 90 ? "dep" : v <= 36 && u > 15 ? "duty" : "sec") : v <= 98 ? "bag" : u > -20 ? "dep" : "arr";
 /** how many travellers a part has when you're in it, whose they are, and what they're at there (a stage of `leaves` or `lands`) */
-const SHARE: Partial<Record<Zone, [number, readonly Soul["role"][], number, number]>> = { dep: [66, ["leaves"], 0.93, 1.99], arr: [40, ["lands", "greets"], 4, 5.4], bag: [36, ["lands"], 3, 3.99], sec: [64, ["leaves"], 2, 3.99], duty: [28, ["leaves"], 4, 4.99], air: [66, ["leaves"], 5, 6.19], immi: [48, ["lands"], 1, 2.99] };
+const SHARE: Partial<Record<Zone, [number, readonly Soul["role"][], number, number]>> = { dep: [84, ["leaves"], 0.9, 1.99], arr: [40, ["lands", "greets"], 4, 5.4], bag: [36, ["lands"], 3, 3.99], sec: [64, ["leaves"], 2, 3.99], duty: [28, ["leaves"], 4, 4.99], air: [66, ["leaves"], 5, 6.19], immi: [48, ["lands"], 1, 2.99] };
 /** how far on they are when you come upon them (a day's stages, in `leaves` and `lands`): so many up to each */
 const LEAVES = [[0.17, 0.8, 1], [0.4, 1, 2], [0.56, 2, 3], [0.69, 3, 4], [0.78, 4, 5], [1, 5, 6.9]] as const, LANDS = [[0.18, 1, 2], [0.48, 2, 3], [0.82, 3, 4], [1, 4, 5.4]] as const;
 const among = (x: number, l: readonly (readonly [number, number, number])[]): number => { let was = 0; for (const [to, a, b] of l) { if (x < to) return a + (b - a) * (x - was) / (to - was); was = to; } return l[l.length - 1]![2]; };
@@ -229,7 +229,7 @@ export class Folk {
       if (!p.script) continue;
       const was = p.on; let over = true; try { over = !!p.script.next().done; } catch (e) { if (!this.wrong) { this.wrong = true; console.warn("terminal folk", p.role, e); } }
       // (one brought to where you are: never up out of nothing before you; further off they come into sight)
-      if (!was && p.on && p.moved) { p.moved = false; if (p.show === 1 && this.o.seen(p.u, p.v, p.y)) { if (Math.hypot(p.u - this.you.u, p.v - this.you.v) < 48) { this.away(p.party); continue; } p.show = 0; } }
+      if (!was && p.on && p.moved) { p.moved = false; const far = Math.hypot(p.u - this.you.u, p.v - this.you.v), seen = this.o.seen(p.u, p.v, p.y); if (p.show === 1 && far < (seen ? 48 : 18) && Math.abs(p.y - this.you.y) < 3) { this.away(p.party); continue; } if (seen) p.show = 0; }
       if (over) { p.script = null; p.on = false; p.show = 0; this.drop(p); }
       if (p.on) { p.show = clamp(p.show + (p.going ? -dt / 0.7 : dt / 0.5), 0, 1); p.sat = clamp(p.sat + (p.sits ? dt / 1.15 : -dt / 1.15), 0, 1); }
     }
