@@ -13,14 +13,14 @@ import { curlFingers, orientHand, reach } from "./Seated";
  */
 
 /** what the right arm may be doing */
-export type ArmAct = "shake" | "heart" | "wave" | "point" | "talk" | "give" | "push" | "up" | "thumb" | "wait" | "shrug" | "watch" | "knees" | "shield" | "rail" | "brush" | "carry";
+export type ArmAct = "shake" | "heart" | "wave" | "point" | "talk" | "give" | "push" | "up" | "thumb" | "wait" | "shrug" | "watch" | "knees" | "shield" | "rail" | "brush" | "carry" | "brace";
 /** how two lean in */
 export type LeanAct = "nose" | "cheek";
 
 /** the seconds an act takes to come in and to let go */
-const IN: Record<ArmAct, number> = { shake: 0.4, heart: 0.4, wave: 0.35, point: 0.45, talk: 0.5, give: 0.45, push: 0.16, up: 0.7, thumb: 0.35, wait: 0.35, shrug: 0.35, watch: 0.45, knees: 0.6, shield: 0.5, rail: 0.6, brush: 0.4, carry: 0.35 };
+const IN: Record<ArmAct, number> = { shake: 0.4, heart: 0.4, wave: 0.35, point: 0.45, talk: 0.5, give: 0.45, push: 0.16, up: 0.7, thumb: 0.35, wait: 0.35, shrug: 0.35, watch: 0.45, knees: 0.6, shield: 0.5, rail: 0.6, brush: 0.4, carry: 0.35, brace: 0.4 };
 /** what the left hand does too, as the right */
-const BOTH: ReadonlySet<ArmAct> = new Set(["push", "up", "shrug", "knees", "rail", "carry"]);
+const BOTH: ReadonlySet<ArmAct> = new Set(["push", "up", "shrug", "knees", "rail", "carry", "brace"]);
 const OUT = 0.45;
 
 const F = new THREE.Vector3(), R = new THREE.Vector3(), T = new THREE.Vector3(), P = new THREE.Vector3(), POLE = new THREE.Vector3(), FING = new THREE.Vector3(), PALM = new THREE.Vector3(), D = new THREE.Vector3();
@@ -173,6 +173,7 @@ export class Manners {
       const k = this.armK, act = this.arm.act;
       if (act === "knees") { bend += (1.06 + 0.035 * Math.sin(this.t * 6.5)) * k; crane = 0.4 * k; }
       else if (act === "rail") { bend += 0.3 * k; crane = 0.24 * k; }
+      else if (act === "brace") { bend += (0.42 + 0.02 * Math.sin(this.t * 3.1)) * k; crane = 0.34 * k; }
       else if (act === "carry") { bend += (0.62 * this.pack.low - 0.05) * k; crane = -0.25 * this.pack.low * k; }
       else if (act === "shield") { bend += 0.12 * k; crane = -0.22 * k; }
       else if (act === "brush") { crane = -0.25 * k; this.turn("Head", UP, 0.45 * k * (a0(this.arm) ? 1 : -1)); }
@@ -305,6 +306,10 @@ export class Manners {
       // (a hand on the top of it either side, the weight on them; `yaw`: how high it is over his feet)
       T.addScaledVector(R, 0.09 * s).addScaledVector(F, 0.3 * s).y = this.c.root.position.y + (this.arm?.yaw ?? 1) + 0.075 * s;
       FING.copy(F).addScaledVector(UP, -0.35).addScaledVector(R, 0.15); PALM.copy(UP).negate().addScaledVector(F, -0.3); POLE.copy(R).addScaledVector(UP, -0.4).addScaledVector(F, -0.5);
+    } else if (act === "brace") {
+      // (flat against it, the arms nearly straight; `yaw`: how high)
+      T.addScaledVector(F, 0.47 * s).addScaledVector(R, -0.02 * s).y = this.c.root.position.y + (this.arm?.yaw ?? 1);
+      FING.copy(UP).addScaledVector(F, 0.35).addScaledVector(R, -0.12); PALM.copy(F).addScaledVector(UP, -0.25); POLE.set(0, -1, 0).addScaledVector(R, 0.6);
     } else if (act === "knees") {
       // (on that knee's thigh, just above it, the elbow out)
       const knee = this.c.bone(shoulder.name.endsWith("_l") ? "calf_l" : "calf_r");
@@ -400,7 +405,7 @@ export class Manners {
         break;
       }
       case "watch": return;
-      case "push": case "up": case "shrug": case "knees": case "rail": case "carry":
+      case "push": case "up": case "shrug": case "knees": case "rail": case "carry": case "brace":
         this.bothHands(a.act, up, s);
         curl = a.act === "carry" ? 0.22 : a.act === "rail" ? 0.55 : a.act === "knees" ? 0.3 : 0.1;
         break;

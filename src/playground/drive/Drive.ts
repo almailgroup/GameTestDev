@@ -1995,6 +1995,21 @@ export class Drive {
     last: (): ServiceCar | null => { if (this.driven) this.lastDriven = this.driven.id; const c = this.byId(this.lastDriven); return c ? this.serviceCar(c) : null; },
     /** its hazard lights, left on by whoever parked it */
     hazards: (id: number, on: boolean): void => { const c = this.byId(id); if (c) c.hazards = on; },
+    /** those stood about within `r` */
+    near: (x: number, z: number, r: number): ServiceCar[] => this.cars.filter(c => !c.carried && c !== this.approach?.car && (c.pos.x - x) ** 2 + (c.pos.z - z) ** 2 < r * r).map(c => this.serviceCar(c)),
+    /** Were it there: is there nothing against its front (`way` 1) or its back (−1)? */
+    clear: (id: number, x: number, z: number, yaw: number, way: number): boolean => {
+      const c = this.byId(id), g = this.groundAt(x, z);
+      if (!c || g === null) return false;
+      const e = c.spec.length / 2 + 0.12, sx = Math.sin(yaw), sz = Math.cos(yaw), cx = x + sx * (c.spec.mid + e * way), cz = z + sz * (c.spec.mid + e * way), h = c.spec.top - 0.45;
+      if (waterDepth(g, this.o.seaAt(cx, cz)) > 0.2 || this.probe.boxHits(V.set(cx, g + 0.45 + h / 2, cz), c.spec.width * 0.94, h, 0.24, yaw)) return false;
+      for (const s of [-1, 0, 1]) {
+        const px = cx + sz * s * c.spec.width * 0.42, pz = cz - sx * s * c.spec.width * 0.42;
+        for (const o of this.cars) if (o !== c && (o.pos.x - x) ** 2 + (o.pos.z - z) ** 2 < 144 && distanceToBox(px, pz, { x: o.pos.x, z: o.pos.z, yaw: yawOf(o.rot), length: o.spec.length, width: o.spec.width }) < 0.15) return false;
+        if (this.o.traffic?.near(x, z, 9).some(t => Math.hypot(t.x - px, t.z - pz) < 1.3)) return false;
+      }
+      return true;
+    },
     turn: (id: number): THREE.Quaternion | null => this.byId(id)?.rot.clone() ?? null,
     model: (id: number): { model: string; variant: number } | null => { const c = this.byId(id); return c ? { model: c.kind.name, variant: c.variant } : null; },
     /** One of the traffic's, its driver and all, taken in hand (null: it can't be: no rig for it here). */

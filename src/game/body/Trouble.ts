@@ -25,6 +25,8 @@ export interface TroubleWorld {
   patrol: () => Run;
   officer: (at: { x: number; z: number }, face: number) => Extra | null;
   fine: (fils: number, what: Text) => void;
+  /** 1 … 5: how good he is with people by now */
+  composure: () => number;
   /** a dark screen, some time gone by, `then` meanwhile */
   later: (what: Text, then: () => void) => void;
   indoors: () => boolean;
@@ -244,7 +246,7 @@ export class Trouble {
   private held = 0;
 
   private settle(ran: boolean): void {
-    const { o, law } = this, fils = law.fine(ran);
+    const { o, law } = this, fils = law.fine(ran, o.composure());
     this.held = 0;
     if (!ran) {
       const f = this.officers[0];

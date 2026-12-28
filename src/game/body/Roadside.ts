@@ -6,7 +6,7 @@ import { kd, T, type Text } from "../services/text";
  * Somebody stopped at the side of the road with their hazard lights on, now and then: out of water in the
  * heat, a flat battery, or a flat tyre. Stop and lend a hand: it takes a few seconds, and they're grateful.
  */
-export type Woe = "thirst" | "battery" | "tyre";
+export type Woe = "thirst" | "battery" | "tyre" | "push";
 interface Spot { x: number; z: number; yaw: number }
 export interface RoadsideWorld {
   player: Player;
@@ -40,8 +40,11 @@ const NEAR = 110, FAR = 190, GONE = 320;
 export const AID: Readonly<Record<Woe, { secs: number; fils: readonly [number, number]; ask: Text; act: Text; bye: Text }>> = {
   thirst: { secs: 2.2, fils: [3000, 5000], ask: T("Do you have any water, brother? The engine's cooked, and so am I", "عندك ماي يا أخوي؟ السيارة حامية وأنا بعد"), act: T("Give a bottle of water", "عطه ماي"), bye: T("God bless you. The tow truck's on its way", "الله يبارك فيك. الونش بالطريج") },
   battery: { secs: 6, fils: [5000, 9000], ask: T("The battery's dead. Can you bring your car up close?", "البطارية خالصة. تقدر تقرّب سيارتك؟"), act: T("Jump-start it", "اشتراك بطارية"), bye: T("It's running! Ya'teek al-afiya", "اشتغلت! يعطيك العافية") },
+  push: { secs: 0, fils: [2000, 5000], ask: T("It won't start. Help me push it along a bit?", "مو راضية تشتغل. تساعدني أدفها شوي؟"), act: T("Offer a push", "ساعده بالدف"), bye: T("Ya'teek al-afiya, brother! That'll do", "يعطيك العافية يا أخوي! بس جذي زين") },
   tyre: { secs: 7.5, fils: [6000, 12000], ask: T("Flat tyre. Give me a hand with it?", "تاير مبنشر. تساعدني فيه؟"), act: T("Help change the tyre", "ساعده بالتاير"), bye: T("Ya'teek al-afiya, I'd have been here all night", "يعطيك العافية، جان نمت هني") },
 };
+/** a car that won't start is out of the way once it's been pushed this far, m */
+const SHOVED = 9;
 /** jump leads reach this far between the two cars, m */
 const LEADS = 9;
 
@@ -50,6 +53,7 @@ export class Roadside {
   now: { woe: Woe; id: number; at: Spot; e: Extra | null; state: "waiting" | "helping" | "done"; t: number; asked: boolean } | null = null;
   private next: number;
   private lookIn = 0;
+  private shoved = 0;
   private readonly rnd: () => number;
 
   constructor(private readonly o: RoadsideWorld) { this.rnd = o.random ?? Math.random; this.next = 60 + this.rnd() * 120; }
@@ -77,9 +81,18 @@ export class Roadside {
     o.prompt("help", { text: AID[s.woe].act, at: () => ({ x: e.x, z: e.z }), r: 3, act: () => this.lend() });
   }
 
+  /** That car's been pushed so far (Pushing.ts). */
+  pushed(id: number, metres: number): void {
+    const s = this.now;
+    if (s?.woe !== "push" || s.id !== id || s.state !== "waiting") return;
+    s.at = { ...s.at }; const c = this.o.car(id); if (c) { s.at.x = c.x; s.at.z = c.z; }
+    if ((this.shoved += metres) >= SHOVED) this.thank();
+  }
+
   private lend(): void {
     const { o } = this, s = this.now;
     if (!s?.e || s.state !== "waiting" || o.player.manners.busy) return;
+    if (s.woe === "push") { o.speak(AID.push.ask); o.toast("Stand behind it, facing it, and push"); return; }
     if (s.woe === "battery") { const m = o.mine(); if (!m || m.driven || Math.hypot(m.x - s.at.x, m.z - s.at.z) > LEADS) { o.speak(AID.battery.ask); o.toast("Park your car close to theirs first"); return; } }
     if (s.woe === "thirst" && !o.water()) { o.toast("You've no water on you"); return; }
     o.prompt("help", null);
@@ -99,6 +112,11 @@ export class Roadside {
     if (s.woe !== "thirst" && !m.busy && s.t < a.secs - 1.2) m.start("give", 1.3);
     if (s.t < a.secs) return;
     if (o.player.crouched) o.player.toggleCrouch();
+    this.thank();
+  }
+
+  private thank(): void {
+    const { o } = this, s = this.now!, a = AID[s.woe];
     s.state = "done"; s.t = 0;
     const [lo, hi] = a.fils, fils = Math.round((lo + (hi - lo) * this.rnd()) / 500) * 500;
     o.speak(a.bye); s.e?.give(); o.earn(fils);
@@ -114,8 +132,9 @@ export class Roadside {
     if (!at || Math.hypot(at.x - n.x, at.z - n.z) < NEAR * 0.8) return;
     const id = o.put(at);
     if (id === null) return;
-    const k = this.rnd(), woe: Woe = k < 0.35 && n.hot ? "thirst" : k < 0.68 ? "battery" : "tyre";
+    const k = this.rnd(), woe: Woe = k < 0.35 && n.hot ? "thirst" : k < 0.6 ? "battery" : k < 0.8 ? "tyre" : "push";
     o.hazards(id, true);
+    this.shoved = 0;
     this.now = { woe, id, at, e: null, state: "waiting", t: 0, asked: false };
   }
 

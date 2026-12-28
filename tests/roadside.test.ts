@@ -19,7 +19,7 @@ function road(dice: number[]) {
   return { r, run, log, prompts, cars, earned, lit, man, near: (m: typeof mine) => { mine = m; }, dry: () => { water = 0; }, down: () => crouched };
 }
 /** dice that bring this trouble: when, which way, how far, which */
-const FOR: Record<Woe, number[]> = { thirst: [0, 0, 0, 0.1, 0.5], battery: [0, 0, 0, 0.5, 0.5], tyre: [0, 0, 0, 0.9, 0.5] };
+const FOR: Record<Woe, number[]> = { thirst: [0, 0, 0, 0.1, 0.5], battery: [0, 0, 0, 0.5, 0.5], tyre: [0, 0, 0, 0.7, 0.5], push: [0, 0, 0, 0.9, 0.5] };
 
 describe("somebody stopped at the side of the road", () => {
   it("comes well off, hazard lights on, asks as you walk up, and thanks you for the help: each kind of it", () => {
@@ -39,6 +39,11 @@ describe("somebody stopped at the side of the road", () => {
       expect(s.log).toContain(AID[woe].bye.en); expect(s.log).toContain("thanks");
       s.run(1, 0, 900); expect(s.r.now).toBe(null); expect(s.cars.size).toBe(0); expect(s.man.gone).toBe(true);
     }
+  });
+  it("a car that won't start: pushed along a bit, and they're grateful", () => {
+    const s = road(FOR.push); s.run(70, 0, 0); const n = s.r.now!; expect(n.woe).toBe("push");
+    s.run(1, s.man.x + 1.4, s.man.z); s.prompts.get("help")!.act(); expect(s.r.helping).toBe(false); expect(s.log.at(-1)).toContain("push");
+    s.r.pushed(n.id + 1, 50); s.r.pushed(n.id, 5); expect(n.state).toBe("waiting"); s.r.pushed(n.id, 5); expect(n.state).toBe("done"); expect(s.earned.length).toBe(1); expect(s.log).toContain("thanks"); expect(s.lit.get(n.id)).toBe(false);
   });
   it("with no water there's none to give; walking off in the middle, they're still waiting", () => {
     const s = road(FOR.thirst); s.dry(); s.run(70, 0, 0); s.run(1, s.man.x + 1, s.man.z); s.prompts.get("help")!.act(); expect(s.r.helping).toBe(false); expect(s.log.at(-1)).toBe("You've no water on you");

@@ -64,8 +64,11 @@ export class Law {
   caught(o: Offence): void { this.did(o); this.report(); }
 
   get canYield(): boolean { return this.stars === 1 || this.stars === 2; }
-  /** What it costs, in fils: 10 to 50 dinars; half as much again if he had to be caught. */
-  fine(ran: boolean): number { return Math.min(50_000, Math.max(10_000, Math.round(this.known * 12) * 1000)) * (ran ? 1.5 : 1); }
+  /** What it costs, in fils: 10 to 50 dinars; half as much again if he had to be caught. Civil about it (`composure`, 1 … 5), up to a fifth off a small one. */
+  fine(ran: boolean, composure = 1): number {
+    const full = Math.min(50_000, Math.max(10_000, Math.round(this.known * 12) * 1000));
+    return ran ? full * 1.5 : Math.round(full * (1 - 0.05 * (composure - 1)) / 250) * 250;
+  }
   clear(): void { this.quiet = this.known = this.stars = this.unseen = 0; this.calls.clear(); }
 }
 

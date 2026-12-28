@@ -44,6 +44,7 @@ describe("the law", () => {
     l.caught("shove");
     expect(l.fine(false)).toBe(10_000);
     expect(l.fine(true)).toBe(15_000);
+    expect(l.fine(false, 5)).toBe(8_000); expect(l.fine(true, 5)).toBe(15_000);
     expect(l.canYield).toBe(true);
     for (let i = 0; i < 9; i++) l.caught("theft");
     expect(l.stars).toBe(3);

@@ -52,7 +52,7 @@ async function street(n: number) {
       const e = { w, get x() { return o.x; }, get z() { return o.z; }, get here() { return !o.gone; }, busy: false, stand: () => {}, give: () => {}, leave: () => { o.gone = true; }, walk: (to: { x: number; z: number }) => { const d = Math.hypot(to.x - o.x, to.z - o.z) || 1, k = Math.min(1, 2.4 / d); o.x += (to.x - o.x) * k; o.z += (to.z - o.z) * k; w.c.root.position.set(o.x, 0, o.z); return true; } };
       return e as unknown as Extra;
     },
-    fine: f => fines.push(f), later: (x, then) => { said.push(x.en); then(); }, indoors: () => false, car: () => car,
+    composure: () => 1, fine: f => fines.push(f), later: (x, then) => { said.push(x.en); then(); }, indoors: () => false, car: () => car,
   });
   const step = (secs: number, each?: () => void) => {
     for (let s = 0; s < secs; s += STEP) {

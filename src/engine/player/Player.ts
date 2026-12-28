@@ -378,7 +378,7 @@ export class Player {
    * of it the way `stop` says (+ (−nz, nx), −, 0 neither): his legs start and stop by half a metre, and by a wall
    * that's through it or away from it.
    */
-  kept: { x: number; z: number } | { nx: number; nz: number; d: number; stop: number } | null = null;
+  kept: { x: number; z: number; /** and going along with it, m/s */ vx?: number; vz?: number } | { nx: number; nz: number; d: number; stop: number } | null = null;
   private propK = 0;
   private propRail = false;
   /** 0 … 1: down on a seat (the camera comes down with him) */
@@ -1313,7 +1313,7 @@ export class Player {
     // a blow's shove carries the body on top of where you're going, dying away (the legs absorb it)
     if (this.kept && grounded) {
       const k = this.kept, q = b.position;
-      if ("x" in k) { const dx = k.x - q.x, dz = k.z - q.z, d = Math.hypot(dx, dz), v = d < 1e-3 ? 0 : Math.min(0.7, d / 0.2) / d; m.vx = dx * v; m.vz = dz * v; }
+      if ("x" in k) { const dx = k.x - q.x, dz = k.z - q.z, d = Math.hypot(dx, dz), v = d < 1e-3 ? 0 : Math.min(0.7, d / 0.2) / d; m.vx = dx * v + (k.vx ?? 0); m.vz = dz * v + (k.vz ?? 0); }
       else {
         const out = THREE.MathUtils.clamp((k.d - (q.x * k.nx + q.z * k.nz)) / 0.15, -0.8, 0.8);
         let go = m.vz * k.nx - m.vx * k.nz;
