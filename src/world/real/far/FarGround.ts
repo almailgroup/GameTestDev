@@ -1,0 +1,140 @@
+import * as THREE from "three";
+import { SEA } from "../ground";
+import { ENV } from "../../env/shared";
+import PICTURES from "./pictures.json";
+
+/**
+ * The land past the streamed tiles, seen from the air: the whole map's shape as one coarse mesh, coloured by two
+ * satellite pictures (tools/build-far-ground.py; the city's finer), the sea its own colour under the sky's, at night the
+ * towns' lights along their streets. It's put down behind everything (just before the sky, whatever its real distance),
+ * so the tiles, the towers and the planes always stand in front of it, nothing fights over depth, and where a tile isn't
+ * in yet there's still ground: never a hole.
+ *
+ * A second drawing of it lies over the tiles when the eye's too high to need them, so they can be let go of unseen, and
+ * carries the clouds that are below the eye. Costs one draw, two up high; its pictures are fetched when first needed.
+ */
+export interface FarOptions {
+  scene: THREE.Scene; mobile: boolean; renderer: THREE.WebGLRenderer; heightAt(x: number, z: number): number;
+  bounds: { x0: number; z0: number; x1: number; z1: number };
+  roads: readonly { cls: string; pts: readonly (readonly [number, number])[] }[]; /** [i, j, houses, roads] */ tiles: readonly (readonly number[])[]; tile: number;
+  base?: string;
+}
+const [LAND, CITY] = PICTURES as unknown as [Rect, Rect]; interface Rect { x0: number; z0: number; x1: number; z1: number }
+const rect = (r: Rect) => new THREE.Vector4(r.x0, r.z0, 1 / (r.x1 - r.x0), 1 / (r.z1 - r.z0));
+
+const VERT = /* glsl */ `
+  uniform float uZ; varying vec3 vAt, vN;
+  #include <fog_pars_vertex>
+  void main() {
+    vAt = position; vN = normal; vec4 mvPosition = viewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mvPosition; gl_Position.z = uZ * gl_Position.w;
+    #include <fog_vertex>
+  }`;
+const FRAG = /* glsl */ `
+  uniform sampler2D uLand, uCity, uLit, uWeatherTex, uClouds; uniform vec4 uLandAt, uCityAt, uCloudMap; uniform vec3 uCloudShadow, uSun, uSunCol, uSky, uSkyCol, uTint; uniform vec2 uRes;
+  uniform float uShow, uOver, uNight, uHas, uTime, uCloudOn; varying vec3 vAt, vN;
+  #include <common>
+  #include <fog_pars_fragment>
+  void main() {
+    float cloudA = 0.0; vec3 cloudC = vec3(0.0);
+    #ifdef OVER
+      if (uCloudOn > 0.5) { vec4 cl = texture2D(uClouds, gl_FragCoord.xy / uRes); cloudA = clamp(cl.a, 0.0, 1.0); cloudC = cl.rgb; }
+      if (uOver <= 0.002 && cloudA <= 0.004) discard;
+    #endif
+    vec3 ray = vAt - cameraPosition; float d = length(ray); vec3 v = ray / d;
+    vec2 a = (vAt.xz - uLandAt.xy) * uLandAt.zw, b = (vAt.xz - uCityAt.xy) * uCityAt.zw;
+    vec4 p = texture2D(uLand, clamp(a, 0.001, 0.999)); vec2 q = min(b, 1.0 - b); float k = smoothstep(0.0, 0.05, min(q.x, q.y));
+    if (k > 0.0) p = mix(p, texture2D(uCity, b), k);
+    // (past the map's own edge the picture's last row is drawn out: evened there)
+    vec2 o = max(max(-a, a - 1.0), 0.0); float past = smoothstep(0.0, 0.05, max(o.x, o.y)); p.rgb = mix(p.rgb, p.a > 0.5 ? vec3(0.42, 0.36, 0.26) : vec3(0.025, 0.045, 0.06), past);
+    // close to, its own grain, where the picture has run out of any
+    float grain = texture2D(uWeatherTex, vAt.xz / 640.0).r * 0.6 + texture2D(uWeatherTex, vAt.zx / 147.0).r * 0.4 - 0.5; p.rgb *= 1.0 + grain * 0.34 * (1.0 - smoothstep(2500.0, 9000.0, d)) * p.a;
+    vec2 cs = (vAt.xz + uCloudShadow.xy) * uCloudMap.z + uCloudMap.xy; float sun = 1.0 - uCloudShadow.z * smoothstep(1.0 - uCloudMap.w - 0.12, 1.0 - uCloudMap.w + 0.22, texture2D(uWeatherTex, cs).r);
+    vec3 land = p.rgb * uTint * (uSunCol * max(0.0, dot(normalize(vN), uSun)) * sun + uSky);
+    // the sea: its own depth of colour, the sky on it more the flatter it's looked along, and the sun's path
+    vec2 w = vec2(texture2D(uWeatherTex, vAt.xz / 310.0 + uTime * 0.0021).r, texture2D(uWeatherTex, vAt.zx / 270.0 - uTime * 0.0017).r) - 0.5; vec3 n = normalize(vec3(w.x * 0.16, 1.0, w.y * 0.16));
+    float f = 0.02 + 0.98 * pow(1.0 - max(0.0, dot(n, -v)), 5.0); vec3 r = reflect(v, n); r.y = abs(r.y);
+    vec3 sea = p.rgb * 0.8 * (uSunCol * max(0.0, uSun.y) + uSky) * (1.0 - f) + uSkyCol * f * 0.9 + uSunCol * sun * pow(max(0.0, dot(r, uSun)), 180.0) * 2.2 * smoothstep(-0.01, 0.05, uSun.y);
+    vec3 c = mix(sea, land, smoothstep(0.35, 0.65, p.a)) * uHas;
+    // the towns' lights
+    if (uNight > 0.01) { vec4 l = texture2D(uLit, clamp(a, 0.001, 0.999)); float glint = 0.55 + 0.9 * step(0.62, texture2D(uWeatherTex, vAt.xz / 93.0).r) * (1.0 - smoothstep(3000.0, 14000.0, d)); c += uNight * (vec3(1.0, 0.60, 0.27) * l.r * 0.62 * glint + vec3(1.0, 0.82, 0.58) * l.g * 0.2 * glint) * max(0.25, -v.y * 1.6); }
+    gl_FragColor = vec4(c, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #ifdef USE_FOG
+      // the same haze as everything's (fog3d.ts), without its far wall
+      float kdy = clamp(fogHeight.x * vFogRay.y, -60.0, 60.0), g = abs(kdy) > 1e-3 ? (1.0 - exp(-kdy)) / kdy : 1.0 - 0.5 * kdy, tau = fogHeight.y * length(vFogRay) * g;
+      float keep = exp(-tau * tau / (tau + 0.25)) * uShow; gl_FragColor.rgb = mix(fogColourAt(vFogRay), gl_FragColor.rgb, keep);
+    #endif
+    #ifdef OVER
+      vec4 lay = vec4(gl_FragColor.rgb, uOver);
+      if (cloudA > 0.004) { gl_FragColor = vec4(cloudC / cloudA, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        float al = cloudA + lay.a * (1.0 - cloudA); lay = vec4((gl_FragColor.rgb * cloudA + lay.rgb * lay.a * (1.0 - cloudA)) / al, al); }
+      gl_FragColor = lay;
+    #endif
+  }`;
+
+export class FarGround {
+  readonly group = new THREE.Group();
+  private readonly u: Record<string, THREE.IUniform>;
+  private under: THREE.Mesh | null = null; private over: THREE.Mesh | null = null;
+  private asked = false; private has = 0;
+  /** its pictures are in */
+  ready = false;
+
+  constructor(private readonly o: FarOptions) {
+    const none = new THREE.DataTexture(new Uint8Array([120, 105, 80, 255]), 1, 1); none.needsUpdate = true; const dark = new THREE.DataTexture(new Uint8Array(4), 1, 1); dark.needsUpdate = true;
+    this.u = {
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uLand: { value: none }, uCity: { value: none }, uLit: { value: dark }, uLandAt: { value: rect(LAND) }, uCityAt: { value: rect(CITY) }, uWeatherTex: ENV.weatherTex, uCloudMap: ENV.cloudMap, uCloudShadow: ENV.cloudShadow,
+      uSun: ENV.lightDir, uSunCol: ENV.lightCol, uSky: ENV.lightSky, uSkyCol: ENV.skyColor, uNight: ENV.night, uTime: ENV.time, uTint: { value: new THREE.Color(1, 1, 1) }, uShow: { value: 0 }, uHas: { value: 0 }, uClouds: { value: null }, uCloudOn: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
+    };
+    this.group.name = "far ground"; this.group.visible = false; o.scene.add(this.group);
+  }
+
+  /** Its shape and its pictures, asked for before they're wanted (getting into a plane does). */
+  load(): void {
+    if (this.asked) return; this.asked = true;
+    const make = (over: boolean, g: THREE.BufferGeometry) => {
+      const m = new THREE.ShaderMaterial({ uniforms: { ...this.u, uOver: { value: 0 }, uZ: { value: 0.99999 } }, vertexShader: VERT, fragmentShader: FRAG, fog: true, defines: over ? { OVER: "" } : {}, transparent: over, depthWrite: !over, side: THREE.DoubleSide });
+      const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.matrixAutoUpdate = false; q.renderOrder = over ? -20 : 49; q.visible = false; this.group.add(q); return q;
+    };
+    const g = this.shape(); this.under = make(false, g); this.over = make(true, g);
+    const end = this.o.mobile ? "-phone" : "", base = `${this.o.base ?? import.meta.env.BASE_URL}assets/earth/`, load = new THREE.TextureLoader();
+    const get = async (n: string) => { const t = await load.loadAsync(`${base}${n}${end}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = this.o.mobile ? 4 : 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.premultiplyAlpha = false; this.o.renderer.initTexture(t); return t; };
+    void Promise.all([get("far-land"), get("far-city")]).then(([a, b]) => { this.u.uLand!.value = a; this.u.uCity!.value = b; this.u.uLit!.value = this.lights(); this.ready = true; }).catch(e => { console.warn("the far land's pictures", e); this.asked = false; });
+  }
+
+  /** The land's shape: closer points inside the map, and a wide flat rim round it. */
+  private shape(): THREE.BufferGeometry {
+    const { bounds: B, mobile } = this.o, step = mobile ? 1400 : 900, line = (a: number, b: number): number[] => { const n = Math.round((b - a) / step), out = [a - 420000, a - 60000]; for (let i = 0; i <= n; i++) out.push(a + (b - a) * i / n); out.push(b + 60000, b + 420000); return out; };
+    const X = line(B.x0, B.x1), Z = line(B.z0, B.z1), p = new Float32Array(X.length * Z.length * 3), ix: number[] = []; let o = 0;
+    for (const z of Z) for (const x of X) { p[o++] = x; p[o++] = Math.max(SEA, this.o.heightAt(Math.min(B.x1, Math.max(B.x0, x)), Math.min(B.z1, Math.max(B.z0, z)))); p[o++] = z; }
+    for (let j = 0; j + 1 < Z.length; j++) for (let i = 0; i + 1 < X.length; i++) { const a = j * X.length + i; ix.push(a, a + X.length, a + 1, a + 1, a + X.length, a + X.length + 1); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
+  }
+
+  /** The lights by night: R the main roads', G the towns' (by how many streets a tile has). */
+  private lights(): THREE.Texture {
+    const c = document.createElement("canvas"), W = this.o.mobile ? 1024 : 2048; c.width = W; c.height = Math.round(W * (LAND.z1 - LAND.z0) / (LAND.x1 - LAND.x0)); const g = c.getContext("2d")!, k = W / (LAND.x1 - LAND.x0), T = this.o.tile;
+    g.fillStyle = "#000"; g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = "lighter";
+    for (const [i, j, , roads] of this.o.tiles) { const v = Math.min(1, roads! / 70); if (v < 0.04) continue; g.fillStyle = `rgb(0,${Math.round(255 * v)},0)`; g.fillRect((i! * T - LAND.x0) * k, (j! * T - LAND.z0) * k, T * k + 0.6, T * k + 0.6); }
+    // (softened: a town's glow has no square corners)
+    const soft = document.createElement("canvas"); soft.width = c.width; soft.height = c.height; const s = soft.getContext("2d")!; s.filter = `blur(${(520 * k).toFixed(1)}px)`; s.drawImage(c, 0, 0); s.filter = "none";
+    g.globalCompositeOperation = "copy"; g.drawImage(soft, 0, 0); g.globalCompositeOperation = "lighter"; g.lineCap = "round"; g.lineJoin = "round";
+    const wide: Record<string, [number, number]> = { motorway: [1.5, 235], trunk: [1.3, 215], primary: [1.05, 180], secondary: [0.8, 135], tertiary: [0.6, 95] };
+    for (const r of this.o.roads) { const [w, v] = wide[r.cls.replace(/_link$/, "")] ?? [0.5, 70]; g.lineWidth = w * W / 2048; g.strokeStyle = `rgb(${v},${Math.round(v * 0.25)},0)`; g.beginPath(); r.pts.forEach(([x, z], i) => { const X = (x - LAND.x0) * k, Z = (z - LAND.z0) * k; if (i) g.lineTo(X, Z); else g.moveTo(X, Z); }); g.stroke(); }
+    const t = new THREE.CanvasTexture(c); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; return t;
+  }
+
+  /** Each frame: how much of it (detail.ts), the clouds' picture when they're below the eye. */
+  update(dt: number, camera: THREE.PerspectiveCamera, far: number, over: number, clouds: THREE.Texture | null, res: THREE.Vector2): void {
+    if (far > 0.001) this.load();
+    this.has += ((this.ready ? 1 : 0) - this.has) * Math.min(1, dt * 2);
+    const on = far > 0.001 && !!this.under; this.group.visible = on; if (!on) return;
+    this.u.uShow!.value = far * this.has; this.u.uHas!.value = this.has; this.u.uCloudOn!.value = clouds ? 1 : 0; this.u.uClouds!.value = clouds; (this.u.uRes!.value as THREE.Vector2).copy(res);
+    this.under!.visible = true; const o = this.over!, m = o.material as THREE.ShaderMaterial; o.visible = over * this.has > 0.002 || !!clouds; m.uniforms.uOver!.value = over * this.has;
+    // (over the tiles, but under whatever's within a third of the way down to them: the plane itself)
+    const n = camera.near, f = camera.far, d = Math.max(n * 2, 160); m.uniforms.uZ!.value = (f + n) / (f - n) - 2 * f * n / ((f - n) * d);
+  }
+}

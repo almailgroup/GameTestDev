@@ -21,12 +21,12 @@ export interface Flown {
 
 const D = Math.PI / 180;
 /** where the captain's eyes are, and the cabin window over the wing, and the camera on the fin (the plane's frame, over the main wheels' ground point) */
-export const EYES = new THREE.Vector3(0.53, 6.42, 26.55);
-export const WINDOW = new THREE.Vector3(2.93, 5.72, -8.4);
-const FIN = new THREE.Vector3(0, 17.4, -21.5);
+export const EYES = new THREE.Vector3(0.28, 6.95, 27.42);
+export const WINDOW = new THREE.Vector3(2.3, 7.05, -8.4);
+const FIN = new THREE.Vector3(-0.25, 19.3, -21.2);
 /** the outside ones: how far back, how far over its middle it looks, down by how much, the field of view */
 const OUT = { chase: { back: 62, over: 7.5, down: 0.17, fov: 50, low: 7 }, close: { back: 41, over: 5.2, down: 0.12, fov: 58, low: 4 } } as const;
-const MIDDLE = new THREE.Vector3(0, 5.4, 2);
+const MIDDLE = new THREE.Vector3(-0.25, 5.4, 2);
 /** s the look's left alone before it comes back, and how long that takes about */
 const IDLE = 1.6, HOME = 0.55;
 const clamp = THREE.MathUtils.clamp;
@@ -133,7 +133,7 @@ export class PlaneCams {
     this.pos.copy(at).add(this.head); this.pos.y += shake * 0.012 * Math.sin(n * 41) * Math.sin(n * 11);
     this.pos.applyQuaternion(f.rot).add(f.at);
     // (a camera looks down −z: turned about to look along the nose; the wing's out of the left side, a little ahead)
-    const yaw = Math.PI - this.lookYaw + (v === "wing" ? 1.22 : 0), pitch = -this.lookPitch + (v === "wing" ? -0.13 : v === "tail" ? -0.33 : -0.055);
+    const yaw = Math.PI - this.lookYaw + (v === "wing" ? 1.22 : 0), pitch = -this.lookPitch + (v === "wing" ? -0.13 : v === "tail" ? -0.33 : -0.15);
     this.quat.copy(f.rot).multiply(Q.setFromAxisAngle(Y, yaw)).multiply(Q.setFromAxisAngle(X, pitch));
     this.fov = (v === "cockpit" ? 66 : v === "wing" ? 58 : 62) * clamp(this.zoom, 0.62, 1.15);
   }

@@ -187,6 +187,12 @@ export class Environment {
   readonly sun: THREE.DirectionalLight;
   readonly hemi: THREE.HemisphereLight;
   readonly clouds: Clouds;
+  /** flying a plane they stay as they are, over them and in them (the far ground lays them over the land: real/far/FarGround.ts) */
+  overClouds = false;
+  /** the picture of them the camera's sky is drawn with (null: none) */
+  get cloudPicture(): THREE.Texture | null { return this.uniforms.uClouds.value as THREE.Texture | null; }
+  /** how low they begin, m */
+  get cloudBase(): number { return this.now.base; }
   readonly sky: THREE.Mesh;
   /** where the sun and the moon stand */
   readonly sunDir = new THREE.Vector3(0, 1, 0);
@@ -436,7 +442,7 @@ export class Environment {
     cu.uHaze.value.copy(fog);
     cu.uHazeDist.value = 26000 * Math.min(1, w.vis * 1.4);
     // (from above the clouds, flying over the map, they'd hide the ground: they thin out on the way up)
-    cu.uFade.value = 1 - smooth(w.base - 420, w.base - 60, this.camera.position.y);
+    cu.uFade.value = this.overClouds ? 1 : 1 - smooth(w.base - 420, w.base - 60, this.camera.position.y);
     u.uFlatCol.value.copy(cu.uLightCol.value).multiplyScalar(0.5).add(cu.uAmbTop.value).multiply(cu.uTint.value);
     mainViewSize(this.renderer, this.size);
     u.uRes.value.copy(this.size);

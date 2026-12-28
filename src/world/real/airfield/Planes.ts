@@ -87,6 +87,8 @@ export class Planes {
   private readonly most: number;
   private time = 0;
   private readonly _heard: PlaneHeard[] = [];
+  /** seen from its own flight deck: its outside isn't drawn */
+  within: Plane | null = null;
 
   constructor(private readonly o: PlanesOptions) {
     this.most = o.mobile ? 9 : 14;
@@ -182,7 +184,7 @@ export class Planes {
     const { p } = s, d = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z), m = this.model!;
     s.at.position.set(p.x, p.y, p.z); s.at.rotation.set(-p.pitch, p.yaw, p.roll);
     const l = d < NEAR ? 0 : d < MID ? 1 : 2;
-    s.near.visible = l === 0; s.mid.visible = l === 1; s.far.visible = l === 2;
+    const out = p !== this.within; s.near.visible = out && l === 0; s.mid.visible = out && l === 1; s.far.visible = out && l === 2;
     if (l < 2) { this.stats.near++; s.rig.set(dt, p.gear, p.flaps, p.thrust < 0.01 ? 0 : 3 + p.thrust * 20, p.elevator, p.rudder); }
     // (its wheels aren't drawn once they're put away; far off, not once they're half way)
     const up = l < 2 ? p.gear <= 0.001 : p.gear < 0.5, n = this.o.mobile ? 1 : 0;

@@ -11,6 +11,11 @@
 import * as THREE from "three";
 import { Airfield } from "./airfield/Airfield";
 import { Planes } from "./airfield/Planes";
+import { FIELD_BOX } from "./airfield/near";
+import { mainViewSize } from "../../engine/core/pipeline";
+import { detailAt, type Detail } from "./far/detail";
+import { FarGround } from "./far/FarGround";
+import { Fly } from "../../playground/fly/Fly";
 import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
 import { loadCharacters } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
@@ -81,7 +86,7 @@ import { loadRealSource, RealWorld } from "./RealWorld";
 import { RealFlora } from "./flora/RealFlora";
 import { fetchSource, InlineFlora, WorkerFlora } from "./flora/builder";
 import { REAL_BASE } from "./blocks";
-import { toLatLon, toWorld, tileKey, tileOf } from "./geo";
+import { TILE, toLatLon, toWorld, tileKey, tileOf } from "./geo";
 import { SEA } from "./ground";
 import { ringsFor, type Rings } from "./ring";
 import { RealWildlife } from "./wildlife";
@@ -199,7 +204,7 @@ export async function startReal(s: Shared): Promise<void> {
   let note = "";
   if (!source) { source = (await loadRealSource(true))!; note = "The real tiles aren't built yet: this is the made-up test world"; }
   // (the player's view distance, or the device's own)
-  const rings: Rings = ringsFor(choiceOf("view", options, quality.mobile) as View);
+  const rings: Rings = { ...ringsFor(choiceOf("view", options, quality.mobile) as View) }, ringsNow = { ...rings };
   // (the buildings' gate and shop lamps too, lit at night from as far off as their tiles are drawn: they come and go with them)
   const lamps = new NightLights(scene, { range: rings.far, map: lampMapFor(quality.mobile, rings.far) });
   // the landmarks and sites, where they really are (`&sites=0`: none, to compare); the buildings that stood on their ground left out
@@ -221,7 +226,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (what's solid on foot, for the people: a map of everything the physics is given to stand there)
   const foot = new FootMap((x, z) => rw.floorAt(x, z)), solids = foot.tap(world);
   const rw: RealWorld = new RealWorld({
-    scene, physics: solids, renderer, mobile: quality.mobile, rings, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j, fieldOn ? fieldRects(i, j) : undefined) : undefined, pierClear: pierClear(sites),
+    scene, physics: solids, renderer, mobile: quality.mobile, rings: ringsNow, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j, fieldOn ? fieldRects(i, j) : undefined) : undefined, pierClear: pierClear(sites),
     flora: flora ? { layer: flora, builder: typeof Worker !== "undefined" ? new WorkerFlora(REAL_BASE) : new InlineFlora(fetchSource(REAL_BASE)) } : null,
   });
   // the haze (fog3d.ts): on a clear day it hides all but a little at two and a half times the drawn
@@ -505,6 +510,7 @@ export async function startReal(s: Shared): Promise<void> {
     drive.abandon();
     ferry?.abandon();
     services?.abandon();
+    fly?.abandon();
     hud.toast(`Going to ${name ?? `${toLatLon(x, z).map(v => v.toFixed(4)).join(", ")}`}…`);
     const ms = await rw.ready(x, z).then(() => 0);
     void ms;
@@ -526,6 +532,7 @@ export async function startReal(s: Shared): Promise<void> {
   const hover = new HoverCam(mapLike);
   const toggleHover = () => {
     if (hover.active) { hover.stop(); hud.toast("Back on the ground"); return; }
+    if (fly?.aboard) { hud.toast("You're flying already"); return; }
     if (phone.out || phone.shown) phone.drop();
     hover.start(camera);
     hud.toast(input.lastDevice === "controller" ? `Flying: left stick fly · right stick look · ${handWord("RT")} up · ${handWord("LT")} down · ${handWord("A")} land here · ${handWord("B")} back`
@@ -582,6 +589,24 @@ export async function startReal(s: Shared): Promise<void> {
   const doorPrompt = rooms ? new DoorPrompt(stage) : null;
   const ferry = piers.length === 2 ? new Ferry({ scene, world, stage, input, player, follow, toast: t => hud.toast(t), seaAt: () => SEA, cruise: 30 }, [piers.find(p => p.name === "Ras Salmiya")!, piers.find(p => p.name === "Failaka")!]) : null;
 
+  // any of the airport's planes, flown by the player (playground/fly/Fly.ts)
+  const fly = planes ? new Fly({
+    scene, stage, input, player, follow, world, planes, options, toast: t => hud.toast(t), mobile: quality.mobile, air: () => airNow(env),
+    // (at the airport on the pavement as it's laid; elsewhere on the land, or the sea)
+    heightAt: (x, z) => x > FIELD_BOX.x0 && x < FIELD_BOX.x1 && z > FIELD_BOX.z0 && z < FIELD_BOX.z1 ? source.grid.heightAt(x, z) + 0.02 : Math.max(rw.heightAt(x, z), SEA),
+    seaAt: (x, z) => rw.coastAt(x, z) < 0 && rw.heightAt(x, z) < SEA + 0.05, cast: (from, dir, far) => probe.cast(from, dir, far),
+    bounds: (T => ({ x0: T.x0, z0: T.z0, x1: T.x0 + (T.n - 1) * T.cell, z1: T.z0 + (T.m - 1) * T.cell }))(source.index.terrain), ready: (x, z) => { hold = { x, z }; return rw.ready(x, z).finally(() => { hold = null; }); },
+    footing: (x, y, z, yaw) => {
+      const g = probe.groundY(x, y + 2.2, z, 7) ?? (Math.abs(rw.floorAt(x, z, y + 2) - y) < 4 ? rw.floorAt(x, z, y + 2) : null);
+      return g === null || (rw.coastAt(x, z) < 0 && g < SEA + 0.1) || probe.boxHits({ x, y: g + 1, z }, 0.6, 1.5, 0.6, yaw) ? null : new THREE.Vector3(x, g + 0.02, z);
+    },
+  }) : null;
+
+  // from the air: the land past the tiles, and how much of everything by the height and the speed (far/)
+  const far = source.fixture || devOption("far") === "0" ? null : new FarGround({ scene, mobile: quality.mobile, renderer, heightAt: (x, z) => source.grid.heightAt(x, z), bounds: (T => ({ x0: T.x0, z0: T.z0, x1: T.x0 + (T.n - 1) * T.cell, z1: T.z0 + (T.m - 1) * T.cell }))(source.index.terrain), roads: source.overview?.roads ?? [], tiles: source.index.tiles, tile: TILE });
+  const detail: Detail = { rings: ringsNow, far: 0, over: 0, edge, reach: clearDay }, cloudRes = new THREE.Vector2(), farBase = camera.far;
+  if (fly && far) fly.onBoard = () => far.load();
+
   // the map screen (Tab, or View): the country, its roads, the sites marked, and the places to go
   const go = (p: MapPlace) => { const [x, z] = [p.x, p.z]; void teleport(x, z, p.name, p.exact ? { heading: p.heading } : null, p.site ? footCentre(p.site) : null); };
   const T = source.index.terrain;
@@ -621,11 +646,11 @@ export async function startReal(s: Shared): Promise<void> {
   // the menu (P): the viewpoints, photo mode, the settings, the controls
   const aw = sites.length ? realActivityWorld(sites, (x, z) => source!.grid.heightAt(x, z)) : null;
   const acts = createActivities({
-    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), pause, drive, player, follow, floorAt, leave: () => { ferry?.abandon(); services?.abandon(); },
+    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), pause, drive, player, follow, floorAt, leave: () => { ferry?.abandon(); services?.abandon(); fly?.abandon(); },
     terrainAt: (x, z) => source!.grid.heightAt(x, z), dry: (x, z) => source!.grid.heightAt(x, z) > 0.3 && !rw.abroadAt(x, z),
     sites: aw?.sites ?? {}, marks: aw?.marks ?? { spots: [], places: [] }, viewpointWorld: aw?.viewpointWorld ?? null, settings: own.menu,
     map: map && { open: () => map.screen.toggle(), fly: toggleHover, you: () => map.screen.you, going: () => { const d = minimap.destination, at = map.screen.you; return d && { name: d.name, far: Math.hypot(d.x - at.x, d.z - at.z) }; }, clear: () => minimap.setDestination(null), picture: map.picture },
-    area: () => { const at = drive.at ?? player.character.root.position; return areaName(placeNames, at.x, at.z); },
+    area: () => { const at = (fly?.aboard ? fly.at : drive.at) ?? player.character.root.position; return areaName(placeNames, at.x, at.z); },
     busy: () => !!mapScreen?.open || hover.active || phone.out || phone.shown,
   });
   own.menu.onControls(() => acts.menu.go("controls"));
@@ -663,7 +688,7 @@ export async function startReal(s: Shared): Promise<void> {
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
-  if (import.meta.env.DEV || dev) Object.assign(window, { playground: { planes, flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools: dev?.tools ?? pause, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, carPool: pool, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV || dev) Object.assign(window, { playground: { planes, fly, flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools: dev?.tools ?? pause, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, carPool: pool, slowMo: (v: number) => { timeScale = v; } } });
   input.onPad = (name, on, using) => {
     hud.toast(!on ? `${name} disconnected` : input.known ? `${name} connected` : `${name}: this browser doesn't know its buttons. Try Chrome, Edge or Safari`, on && !input.known ? 7 : undefined);
     // (its batteries gone at the wheel: the game waits)
@@ -682,6 +707,7 @@ export async function startReal(s: Shared): Promise<void> {
   const _focus = new THREE.Vector3(), _ahead = new THREE.Vector3(), _barge = new THREE.Vector3();
   /** what the physics is kept round, this frame: you, the vehicles moving */
   const bodies: { x: number; z: number }[] = [];
+  const flyFocus = new THREE.Vector3();
   const hoverFocus = () => {
     camera.getWorldDirection(_ahead);
     const up = Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z));
@@ -707,14 +733,14 @@ export async function startReal(s: Shared): Promise<void> {
     }
     // the map screen: open and close it; while it's open the game waits and the controls are the map's
     if (mapScreen) {
-      const c = drive.at;
+      const c = fly?.aboard ? fly.at : drive.at;
       mapScreen.you = { x: c?.x ?? player.character.root.position.x, z: c?.z ?? player.character.root.position.z, heading: player.move.heading };
       if (mapScreen.dest && minimap.destination === null) mapScreen.dest = null;
       if (!hover.active && !acts.photoOn && !acts.menu.open && (mapScreen.open || !phone.out) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
       if (mapScreen.open) mapScreen.control(input);
     }
     const paused = pause.paused || !!mapScreen?.open;
-    if (!phone.out && !paused && !hover.active && !drive.driving && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || (input.padTapped("Up") && !rooms?.inLift(player.character.root.position)))) phone.takeOut();
+    if (!phone.out && !paused && !hover.active && !drive.driving && !fly?.aboard && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || (input.padTapped("Up") && !rooms?.inLift(player.character.root.position)))) phone.takeOut();
     else if (phone.out && input.tapped("KeyM")) phone.putAway();
     if ((player.active || player.swimming) && (phone.out || phone.shown)) phone.drop();
     input.phoneMode = phone.out;
@@ -725,24 +751,26 @@ export async function startReal(s: Shared): Promise<void> {
     const game = input.gameplay && !phone.out && !hovering && !menuWas && !photoOn;
     const pad = (b: Parameters<typeof input.padTapped>[0]) => game && input.padTapped(b);
     const world3d = !hovering && !phone.out && !mapScreen?.open && !photoOn;
-    const riding = !!ferry?.riding || !!services?.riding;
+    const aboard = !!fly?.aboard;
+    const riding = !!ferry?.riding || !!services?.riding || aboard;
     // (facing a door within reach, the button's the door's: turn to the car parked by it for the car)
     const atDoor = !!rooms?.prompt && !drive.driving && !drive.boarding;
     drive.update(raw, game && !paused && !hold && !riding, phone.out || phone.shown, rooms?.inside && !drive.driving && !drive.boarding ? "inside" : atDoor || services?.first ? "door" : null);
     ferry?.update(raw * (paused ? 0 : timeScale), game && !paused && !drive.driving && !hold, drive.prompting || drive.driving || phone.out || phone.shown);
+    fly?.update(raw, game && !paused && !hold, drive.prompting || drive.driving || !!drive.boarding || !!ferry?.prompting || !!ferry?.riding || !!services?.riding || atDoor || phone.out || phone.shown);
     services?.early(raw * (paused ? 0 : timeScale), real, game && !paused && !hold);
     // the doors (and the lifts) to hand: E, Y or the button
-    const byDoor = atDoor && !drive.prompting && !riding && !ferry?.prompting && game && !paused && !hold;
+    const byDoor = atDoor && !drive.prompting && !riding && !fly?.prompting && !ferry?.prompting && game && !paused && !hold;
     if (byDoor && (input.tapped("KeyE") || input.padTapped("Y"))) rooms!.act(player.character.root.position);
     // (in a lift, up and down on the D-pad pick the floor; anywhere else, down is the camera's distance)
-    const floor = !paused && !hold && !drive.driving ? (pad("Up") ? 1 : 0) - (pad("Down") ? 1 : 0) : 0;
+    const floor = !paused && !hold && !drive.driving && !aboard ? (pad("Up") ? 1 : 0) - (pad("Down") ? 1 : 0) : 0;
     if (floor && !rooms?.inLift(player.character.root.position, floor as 1 | -1) && floor < 0 && !drive.boarding) follow.zoomNext();
     if (world3d && (input.tapped("KeyP") || (game && input.tapped("Escape")) || pad("Menu"))) pause.setPaused(!pause.paused);
     dev?.keys({ world: world3d, pad, paused, driving: drive.driving, riding });
     // on foot, seen from behind or from their own eyes
-    if (game && !paused && !drive.driving && !drive.boarding && !services?.riding && (input.padTapped("Touchpad") || input.padTapped("LB") || input.tapped("KeyV")))
+    if (game && !paused && !drive.driving && !drive.boarding && !services?.riding && !aboard && (input.padTapped("Touchpad") || input.padTapped("LB") || input.tapped("KeyV")))
       options.set("gameplay.walkView", options.get("gameplay.walkView") === "eyes" ? "behind" : "eyes");
-    if (pad("RS") && !drive.driving) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
+    if (pad("RS") && !drive.driving && !aboard) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
     const ctl = input.read(raw);
     if (mapScreen?.open || arrival.busy) withheld(ctl);
@@ -755,7 +783,8 @@ export async function startReal(s: Shared): Promise<void> {
     } else if (services?.riding) {
       services.look(ctl.lookX, ctl.lookY, ctl.zoom);
       player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
-    } else if (!drive.steer(ctl, paused || !game)) {
+    } else if (aboard) fly!.steer(ctl, paused || !game);
+    else if (!drive.steer(ctl, paused || !game)) {
       // (the phone out: the view's the phone's, and comes round behind you as you go; a right stick scrolls what's on it)
       if (phone.out) follow.trail(raw, player.move.heading, !!(ctl.moveX || ctl.moveY)); else follow.turn(ctl.lookX, ctl.lookY);
       follow.zoomBy(ctl.zoom);
@@ -771,29 +800,30 @@ export async function startReal(s: Shared): Promise<void> {
       if (ctl.punch && !paused) player.attack();
       if (ctl.crouch && !paused) player.toggleCrouch();
     }
-    own.frame({ real, paused, driving: drive.driving, quiet: !world3d, fps });
+    own.frame({ real, paused, driving: drive.driving, quiet: !world3d || aboard, fps });
     // (with the on-screen controls there it's their button, whatever was touched last)
     doorPrompt?.show(byDoor ? rooms!.prompt : null, touch && ctl.device !== "controller" ? "touch" : ctl.device);
-    const pp = player.character.root.position, car = drive.at;
+    const pp = player.character.root.position, car = aboard ? fly!.at : drive.at;
     {
       camera.getWorldDirection(_dir);
-      const sp = drive.driving ? Math.abs(drive.status?.speed ?? 0) : Math.hypot(player.move.vx, player.move.vz);
+      const sp = aboard ? fly!.speed : drive.driving ? Math.abs(drive.status?.speed ?? 0) : Math.hypot(player.move.vx, player.move.vz);
       minimap.el.classList.toggle("above-wheel", drive.driving);
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, world3d && options.get("gameplay.miniMap"));
       breeze(performance.now() / 1000);
-      if ((askArea -= real) <= 0) { askArea = 0.3; const at = car ?? pp; inArea = areaAt(placeNames, at.x, at.z).in; onStreet = streetAt(rw.nearTiles(), at.x, at.y, at.z, onStreet?.en); }
+      if ((askArea -= real) <= 0) { askArea = 0.3; const at = car ?? pp; inArea = areaAt(placeNames, at.x, at.z).in; onStreet = aboard ? null : streetAt(rw.nearTiles(), at.x, at.y, at.z, onStreet?.en); }
       if (!arrival.busy) areaLabel.update(real, inArea, onStreet, options.get("gameplay.areaNames") && !paused && !hover.active && !mapScreen?.open, options.get("gameplay.miniMap"));
     }
     runCarScreen(carScreen, drive, camera, input, !paused && !phone.out && !hover.active && !photoOn, !!touch);
-    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, action: byDoor ? rooms!.prompt : services?.action ?? null, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn });
+    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, byPlane: !!fly?.prompting, plane: aboard ? fly!.touch : null, action: byDoor ? rooms!.prompt : services?.action ?? null, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn });
     if (!mapScreen?.open && !arrival.busy) scaler.update(real);
 
     // the world streams round where you are (the car you drive, the hover camera, a teleport's
     // destination), and keeps the physics' ground under you and every moving vehicle
     // (high over the map, ahead of the camera: what it looks out over is drawn, not what's behind it)
-    const focus = hold ?? (hovering ? hoverFocus() : car ?? pp);
+    const focus = hold ?? (hovering ? hoverFocus() : aboard ? fly!.focus(flyFocus) : car ?? pp);
     bodies.length = 0;
-    bodies.push(pp);
+    // (up in the air nothing under it needs to be solid)
+    if (!aboard || fly!.low) bodies.push(pp);
     drive.moving(bodies);
     if (hold) bodies.push(hold);
     rw.update(focus, camera, raw, bodies);
@@ -813,7 +843,7 @@ export async function startReal(s: Shared): Promise<void> {
     sitesMax = Math.max(sitesMax * 0.995, sitesMs);
 
     // fixed physics steps (none while the ground under you, or the car you drive, isn't in yet)
-    const grounded = rw.physics.solid(pp.x, pp.z) && (!car || rw.physics.solid(car.x, car.z)) && !rooms?.waiting;
+    const grounded = aboard ? !fly!.waiting : rw.physics.solid(pp.x, pp.z) && (!car || rw.physics.solid(car.x, car.z)) && !rooms?.waiting;
     waiting = grounded ? 0 : waiting + raw;
     const dt = paused ? (stepOnce ? STEP : 0) : grounded ? raw * timeScale : 0;
     let steps = 0;
@@ -821,6 +851,7 @@ export async function startReal(s: Shared): Promise<void> {
     else { acc += dt; steps = Math.min(maxSteps(scaler.period), Math.floor(acc / STEP)); acc -= steps * STEP; if (acc > STEP) acc = STEP; }
     stepOnce = false;
     const animDt = paused ? steps * STEP : dt;
+    fly?.frame(animDt);
     planes?.update(animDt, camera, pipeline.renderHeight, bodies);
     // running into people knocks them about
     if (!player.active && !paused && !drive.driving && !riding) crowd.barge(pp, _barge.set(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
@@ -854,7 +885,7 @@ export async function startReal(s: Shared): Promise<void> {
     const p = player.character.root.position;
     if (player.waterDepth > 0 && !paused && !drive.driving && !riding) splashes.trail(animDt, p.x, p.z, player.move.heading, player.swimming, player.swim.strokes.crawl);
     splashes.update(paused ? 0 : animDt, rw.seaTime);
-    if (drive.driving || hold || ferry?.riding || services?.riding) { /* (the vehicle, or the ferry, keeps itself on the map; a teleport's on its way) */ }
+    if (drive.driving || hold || ferry?.riding || services?.riding || fly?.aboard) { /* (the vehicle, or the ferry, keeps itself on the map; a teleport's on its way) */ }
     else if (!player.active && player.body.ground === "ground" && p.y > WORLD_FLOOR + 20) { safe.at.copy(p); safe.heading = player.move.heading; }
     else if (p.y < WORLD_FLOOR || !Number.isFinite(p.y) || (grounded && p.y < rw.heightAt(p.x, p.z) - 3 && !player.active)) {
       player.respawn(safe.at, safe.heading);
@@ -879,11 +910,11 @@ export async function startReal(s: Shared): Promise<void> {
     follow.probe = rooms?.openNear(p.x, p.z, 4) && !drive.driving ? (from, dir, far) => probe.cast(from, dir, far) : null;
     const lying = follow.down === 1, afoot = !drive.driving && !drive.boarding;
     follow.eyes = options.get("gameplay.walkView") === "eyes" && afoot && !lying && player.swim.shown < 0.2 && !hovering && !photoOn && !arrival.busy && !riding;
-    if (!drive.view(raw)) follow.update(raw, viewAt.set(p.x, p.y + 0.3 * player.swim.shown, p.z), player.params.height / 100, [], follow.indoors ? undefined : viewFloor);
+    if (!fly?.view(raw, camera) && !drive.view(raw)) follow.update(raw, viewAt.set(p.x, p.y + 0.3 * player.swim.shown, p.z), player.params.height / 100, [], follow.indoors ? undefined : viewFloor);
     // (the camera right behind their head in a tight room: they'd fill the view)
-    if (!drive.driving && !drive.boarding) player.character.root.visible = !(follow.close > 0.5 && follow.focusK === 0) || hovering || photoOn || ownEyes.inside;
+    if (!drive.driving && !drive.boarding && !fly?.aboard) player.character.root.visible = !(follow.close > 0.5 && follow.focusK === 0) || hovering || photoOn || ownEyes.inside;
     // from their own eyes: over the camera behind, and out of their head's way
-    if (hovering || photoOn || arrival.busy) ownEyes.cut();
+    if (hovering || photoOn || arrival.busy || fly?.aboard) ownEyes.cut();
     else {
       const head = player.character.bone("Head");
       if (head && (follow.eyes || ownEyes.share > 0)) {
@@ -896,15 +927,21 @@ export async function startReal(s: Shared): Promise<void> {
     if (hovering) hover.apply(camera);
     acts.photo.apply(camera);
     arrival.pose(camera, p, player.params.height / 100);
-    const aloft = hovering || arrival.aloft;
+    const aloft = hovering || arrival.aloft || !!fly?.aboard;
     const alt = aloft ? Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z)) : 0;
     // (behind a car nothing comes closer to it than half a metre, so what it can't see begins further out: near four times the depth to tell far things apart by)
-    const near = THREE.MathUtils.clamp(alt * 0.02, drive.driving && camera.position.distanceToSquared(p) > 4 ? 0.3 : nearBase, 10);
+    const near = THREE.MathUtils.clamp(alt * 0.02, fly?.aboard ? 0.6 : drive.driving && camera.position.distanceToSquared(p) > 4 ? 0.3 : nearBase, 10);
+    fly?.display(raw, world3d && !paused && !arrival.busy, options.get("gameplay.speed"));
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
     phone.see(camera, player.character.root.visible);
-    env.update(paused ? 0 : raw * timeScale, p, clearDay, edge, focus);
+    if (far) {
+      const high = hovering || aboard && !!fly?.aboard; detailAt(high ? alt : 0, aboard ? fly!.speed : 0, rings, edge, clearDay, detail); env.overClouds = high && detail.far > 0.5;
+      const reach = high ? farBase + (19000 - farBase) * detail.far : farBase; if (Math.abs(camera.far - reach) > 50) { camera.far = reach; camera.updateProjectionMatrix(); }
+      far.update(raw, camera, detail.far, detail.over, camera.position.y > env.cloudBase * 0.9 ? env.cloudPicture : null, mainViewSize(renderer, cloudRes));
+    }
+    env.update(paused ? 0 : raw * timeScale, p, detail.reach, detail.edge, focus);
     env.gentle = options.get("access.gentleFlash");
-    rain.under(raw, camera.position, drive.inCabin || !!services?.inCabin, !!rooms?.inside && !hovering);
+    rain.under(raw, camera.position, drive.inCabin || !!services?.inCabin || !!fly?.inside, !!rooms?.inside && !hovering);
     rain.update(paused ? 0 : raw * timeScale, env.now.rain, env.now.windX, env.now.windZ, camera.fov, pipeline.renderHeight);
     sound.submerged = player.swimming && !hovering && !drive.driving ? Math.min(1, player.swim.strokes.under) : 0;
     player.character.sea(player.waterDepth > 0 && !drive.driving ? SEA + seaRise(p.x, p.z) : null);

@@ -6,7 +6,7 @@ import type { Options, SpeedUnit } from "../../engine/core/options";
 import { AIRLINER } from "../../engine/flight/airliner";
 import { Crew } from "../../engine/flight/crew";
 import { IDLE, type Broke } from "../../engine/flight/FlightModel";
-import { onto, type Strip } from "../../engine/flight/pilot";
+import { GLIDE, onto, type Strip } from "../../engine/flight/pilot";
 import { wrap } from "../../engine/flight/law";
 import { LAYER_FOLLOW, LAYER_GHOST, type PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import type { Player } from "../../engine/player/Player";
@@ -15,6 +15,8 @@ import { FIELD_BOX } from "../../world/real/airfield/near";
 import type { Planes } from "../../world/real/airfield/Planes";
 import type { Plane } from "../../world/real/airfield/ops";
 import { handIcon, handKind } from "../ui/padIcons";
+import { FlightDeck } from "./FlightDeck";
+import { Displays, type Told } from "./Displays";
 import { compass, FlightHud, type Shown } from "./FlightHud";
 import { LandingGuide } from "./LandingGuide";
 import { PlaneCams, VIEW_NAMES, type Flown, type PlaneView } from "./PlaneCams";
@@ -47,7 +49,7 @@ type Phase = "none" | "in" | "fly" | "out" | "moving" | "broken";
 const DOOR = { left: 7.2, ahead: 24.4 };
 const REST = 0.04, D = Math.PI / 180, clamp = THREE.MathUtils.clamp;
 /** the points of it that mustn't meet anything, each with how far round it counts */
-const EDGES: readonly (readonly [number, number, number])[] = [[0, 4.6, 28.5], [24.6, 6.4, -9], [-24.6, 6.4, -9], [13, 4.6, -1], [-13, 4.6, -1], [0, 14.5, -22], [0, 5.5, -20]];
+const EDGES: readonly (readonly [number, number, number])[] = [[-0.25, 5.4, 30.4], [24.8, 5.7, -9], [-25.3, 5.7, -9], [8.7, 3, 8.5], [-9.2, 3, 8.5], [-0.25, 17.5, -22], [-0.25, 7, -23]];
 const WHY: Record<Broke, string> = { hard: "That was too hard a landing", "gear up": "Down without its wheels", wing: "A wing touched the ground", tail: "The tail touched the ground", nose: "Nose first", sea: "Down in the sea", struck: "It hit something" };
 
 export class Fly {
@@ -63,6 +65,7 @@ export class Fly {
   readonly rot = new THREE.Quaternion();
   private readonly from = { at: new THREE.Vector3(), rot: new THREE.Quaternion() };
   private near: Plane | null = null;
+  private deck: FlightDeck | null = null;
   private readonly prompt = document.createElement("div");
   private readonly dark = document.createElement("div");
   private readonly card = document.createElement("div");
@@ -83,6 +86,8 @@ export class Fly {
   private rumbleT = 0; private jolt = 0;
   /** told when the wheels meet the ground (m/s down), and of anything it hits */
   onTouch: ((sink: number, at: THREE.Vector3) => void) | null = null;
+  /** as he gets in */
+  onBoard: (() => void) | null = null;
   onStruck: ((at: THREE.Vector3, sea: boolean) => void) | null = null;
 
   constructor(private readonly o: FlyOptions) {
@@ -107,6 +112,11 @@ export class Fly {
   get low(): boolean { return this.crew.model.above < 420; }
   get speed(): number { return this.crew.model.speed; }
   get above(): number { return this.crew.model.above; }
+  /** the ground at the runway it's being taken to isn't in yet */
+  get waiting(): boolean { return this.phase === "moving" && this.busyDark; }
+  /** what a touch screen's buttons need to know */
+  get touch(): { ground: boolean; stopped: boolean } { const m = this.crew.model; this.felt.ground = m.grounded; this.felt.stopped = m.settled && m.speed < 0.6; return this.felt; }
+  private readonly felt = { ground: true, stopped: true };
   /** seen from inside it */
   get inside(): boolean { return this.phase === "fly" && this.cams.inside; }
   /** what's looked at and streamed round: ahead of it the faster it goes */
@@ -196,6 +206,10 @@ export class Fly {
     f.rough = Math.max(m.buffet, m.scrape * 0.8, m.grounded ? clamp(m.speed / 90, 0, 1) * (0.22 + 0.6 * this.soft) : 0, this.jolt);
     this.cams.shake = COMFORT.shake;
     this.cams.update(dt, f, this.o.heightAt);
+    const within = this.cams.inside ? this.plane : null; this.o.planes.within = within;
+    if (within && !this.deck) { this.deck = new FlightDeck(new Displays(this.strips, { heightAt: this.o.heightAt, ...this.o.bounds })); this.o.scene.add(this.deck.group); }
+    if (this.deck) this.deck.group.visible = !!within;
+    if (within) this.deck!.update(dt, this.at, this.rot, this.cams.pos, this.tell(), { pitch: m.surfaces.elevator, roll: m.surfaces.aileron, flaps: m.levers.flaps, gearDown: m.levers.gear });
     camera.position.copy(this.cams.pos); camera.quaternion.copy(this.cams.quat);
     const fov = this.cams.fov * (this.o.options.get("display.fov") / 55) ** 0.6;
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
@@ -217,6 +231,19 @@ export class Fly {
     this.guide.update(dt, near, near ? onto(near, m.pos.x, 0, m.pos.z).out : 0);
   }
   private readonly data: Shown = { speed: 0, want: null, power: 0, lever: 0, reverse: false, height: 0, above: 0, climb: 0, heading: 0, gear: 1, gearDown: true, flaps: 0, flapDeg: 0, spoilers: 0, brake: false, parked: true, lights: true, pilot: "", unit: "kmh" };
+  /** what the flight deck's screens show */
+  private tell(): Told {
+    const c = this.crew, m = c.model, s = this.told, near = this.coming(), p = c.pilot;
+    s.pitch = m.pitch; s.roll = m.roll; s.heading = compass(m.yaw); s.track = m.speed > 3 ? compass(m.track) : s.heading; s.cas = m.cas; s.tas = m.speed; s.mach = m.mach; s.height = this.at.y; s.above = m.above; s.climb = m.vel.y;
+    s.engines = clamp((m.engine - IDLE) / (1 - IDLE), 0, 1); s.lever = m.levers.thrust; s.reverse = m.doors > 0.5; s.gear = m.gear; s.flapDeg = m.flapDeg; s.spoilers = m.spoilers; s.slow = m.grounded ? 0 : m.stallSpeed() * 1.08; s.fast = Math.min(AIRLINER.flaps[m.levers.flaps]!.most, m.levers.gear ? AIRLINER.gearMost : AIRLINER.most);
+    s.want = m.grounded && !m.touch ? c.rotate : m.levers.gear ? c.approach : null; s.unit = this.o.options.get("gameplay.speed"); s.x = m.pos.x; s.z = m.pos.z; s.pilot = this.data.pilot;
+    if (p.on) { this.holds.speed = p.speed; this.holds.heading = compass(p.heading); this.holds.height = p.height; s.hold = this.holds; } else s.hold = null;
+    if (near && !m.grounded) { const o = onto(near, m.pos.x, 0, m.pos.z), d = Math.max(200, o.out); this.path.right = Math.atan2(o.right, d + 2500); this.path.over = Math.atan2(this.at.y - near.y, d) - GLIDE; this.path.out = o.out; this.path.name = near.name; s.guide = this.path; } else s.guide = null;
+    return s;
+  }
+  private readonly told: Told = { pitch: 0, roll: 0, heading: 0, track: 0, cas: 0, tas: 0, mach: 0, height: 0, above: 0, climb: 0, engines: 0, lever: 0, reverse: false, gear: 1, flapDeg: 0, spoilers: 0, slow: 0, fast: 200, want: null, unit: "kmh", x: 0, z: 0, pilot: "", hold: null, guide: null };
+  private readonly holds = { speed: 0, heading: 0, height: 0 };
+  private readonly path = { right: 0, over: 0, out: 0, name: "" };
   /** the runway it's coming in to, if it's before one */
   private coming(): Strip | null {
     const m = this.crew.model, held = this.held;
@@ -227,7 +254,7 @@ export class Fly {
 
   // ---- in, out, and moved ------------------------------------------------------------------------------------
   private board(p: Plane): void {
-    this.phase = "in"; this.near = null; this.showPrompt();
+    this.phase = "in"; this.near = null; this.onBoard?.(); this.showPrompt();
     this.fade(0.42, 0.7, () => {
       const { player, world, planes } = this.o, c = this.crew, m = c.model;
       planes.ops!.take(p); this.plane = p;
@@ -262,6 +289,7 @@ export class Fly {
   private leave(gone = false): void {
     const m = this.crew.model, p = this.plane; m.running = false;
     if (p) { p.speed = 0; p.thrust = 0; p.landing = p.strobe = p.beacon = false; this.o.planes.ops?.leave(); if (gone) p.stage = "gone"; }
+    this.o.planes.within = null; if (this.deck) this.deck.group.visible = false;
     this.phase = "none"; this.plane = null; this.hud.update(0, null); this.hud.say(null); this.guide.update(9, null, 0); this.card.hidden = true; this.cardKey = "";
   }
   private setDown(at: THREE.Vector3, yaw: number): void {
