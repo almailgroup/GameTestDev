@@ -29,7 +29,7 @@
 .people-said p { margin: 4px 0 0; font: 500 16px/1.4 inherit; color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / .85), 0 0 10px rgb(0 0 0 / .5); }
 .people-said p.you { opacity: .78; }
 /* the law: how badly he's wanted, and whoever's ringing about it */
-.law-stars { position: absolute; top: 18px; right: 22px; font-size: 22px; letter-spacing: 3px; color: rgb(255 255 255 / .28); text-shadow: 0 1px 3px rgb(0 0 0 / .6); pointer-events: none; }
+.law-stars { position: absolute; top: 44px; right: 22px; font-size: 22px; letter-spacing: 3px; color: rgb(255 255 255 / .28); text-shadow: 0 1px 3px rgb(0 0 0 / .6); pointer-events: none; }
 .law-stars[hidden] { display: none; }
 .law-stars i { font-style: normal; }
 .law-stars .on { color: #fff; }

@@ -21,12 +21,15 @@ beforeAll(async () => {
   b = await Bench.make(await actAssets());
 }, 120000);
 
+/** the last street's people: their bodies would stand in the next one's way */
+let last: Crowd | null = null;
 async function street(n: number) {
+  for (const w of last?.people ?? []) { const q = w as unknown as { body?: Parameters<Bench["world"]["remove"]>[0] | null }; if (q.body) b.world.remove(q.body); }
   const player = b.start(0, 0), up = new THREE.Vector3(0, 1, 0), camera = new THREE.PerspectiveCamera(60, 1.7, 0.1, 500);
   const crowd = new Crowd(new THREE.Scene(), await playerAssets(), b.world);
   crowd.ground = () => ({ y: 0, normal: up }) as never;
   crowd.zone = { x0: -100, x1: 100, z0: -100, z1: 100 };
-  crowd.fill(n, 3);
+  crowd.fill(n, 3); last = crowd;
   crowd.people.forEach((w, i) => {
     crowd.place(w, i ? 5 + i * 1.5 : 0, i ? 4 : 0.85, Math.PI);
     w.until = 1e9; w.party = undefined; w.temper = 0.9;
@@ -74,6 +77,23 @@ describe("trouble in the street", () => {
     expect(s.first.balance > 0 || !!s.first.active || s.first.fleeing || s.first.mode === "fight").toBe(true);
     // (nobody else about: nobody rings)
     expect(s.t.law.calls.size).toBe(0);
+  }, 60000);
+
+  it("lands from as far as he steps in, however few frames there are (a tenth of a second each)", async () => {
+    let hit = 0;
+    for (const gap of [0.55, 0.95, 1.5]) {
+      const s = await street(1), p = s.player;
+      s.crowd.place(s.first, 0, gap, Math.PI); s.first.until = 1e9; s.first.temper = 0.9;
+      p.attack();
+      for (let f = 0; f < 12; f++) {
+        p.control({ x: 0, z: 0, mode: "walk", jump: false });
+        for (let i = 0; i < 6; i++) { p.fixedStep(STEP); b.world.step(STEP); }
+        p.frame(0.1, 1, b.ground);
+        s.crowd.update(0.1, new THREE.PerspectiveCamera());
+        if (s.first.balance > 0 || s.first.active || s.first.fleeing || s.first.mode === "fight") { hit++; break; }
+      }
+    }
+    expect(hit).toBe(3);
   }, 60000);
 
   it("a push sends them back a step or two", async () => {

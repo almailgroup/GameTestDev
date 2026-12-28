@@ -1153,8 +1153,8 @@ export class Player {
       m.heading += Math.sign(d) * Math.min(Math.abs(d), 12 * dt);
       const gap = Math.hypot(this.aimPoint.x - b.position.x, this.aimPoint.z - b.position.z) - this.punchRange;
       if (gap > 0 && this.punch.ext < 0.9) {
-        // a step in: up to 2.5 m/s, just enough to close the gap
-        const v = Math.min(2.5, gap / 0.12);
+        // a step in: up to 3 m/s, just enough to close the gap
+        const v = Math.min(3, gap / 0.12);
         m.vx = Math.sin(want) * v;
         m.vz = Math.cos(want) * v;
       }
@@ -1458,6 +1458,7 @@ export class Player {
     }
     this.punch.eyes = this.fromEyes;
     this.punch.ready = this.blocking;
+    this.punch.short = !!this.aimPoint && Math.hypot(this.aimPoint.x - b.position.x, this.aimPoint.z - b.position.z) - this.punchRange > 0.06;
     const landed = this.punch.update(dt);
     // a punch starting (or the next in a combo) blends in from wherever the arms are going
     if (this.punch.starts !== this.punchStarts) { this.punchStarts = this.punch.starts; this.smooth.start(0.16); }

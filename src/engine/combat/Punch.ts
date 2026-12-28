@@ -50,6 +50,8 @@ interface Timing {
   impulse: number;
 }
 
+/** the longest a punch waits for the step in, s */
+const WAIT = 0.45;
 const JAB: Timing = { windup: 0.05, strike: 0.08, hold: 0.05, back: 0.18, twist: 0.22, shift: 0.045, dip: 0.01, impulse: 35 };
 const CROSS: Timing = { windup: 0.09, strike: 0.1, hold: 0.06, back: 0.24, twist: 0.62, shift: 0.085, dip: 0.03, impulse: 60 };
 const HOOK: Timing = { windup: 0.1, strike: 0.11, hold: 0.05, back: 0.26, twist: 0.78, shift: 0.03, dip: 0.035, impulse: 55 };
@@ -126,6 +128,10 @@ export class Punch {
   private raised = 1;
   private who: Character | null = null;
   private readonly boneOf = (n: string) => this.who?.bone(n);
+  /** still stepping up to them: the fist waits, cocked, rather than landing short of them */
+  short = false;
+  /** how long it's waited, s */
+  private waited = 0;
   /** the last moment the hit was checked (once per punch) */
   private checked = false;
   /** time since the last punch ended, for the one-two */
@@ -206,6 +212,7 @@ export class Punch {
       const m = this.moves[next]!;
       this.side = m.info.hand;
       this.ct = m.info.start;
+      this.waited = 0;
       this.t = 0;
       this.checked = false;
       this.queued = false;
@@ -225,6 +232,7 @@ export class Punch {
     this.nextHeavy = false;
     this.t = 0;
     this.checked = false;
+    this.waited = 0;
   }
   /** how much harder than most this one lands, and whether the next is to */
   private power = 1;
@@ -251,8 +259,10 @@ export class Punch {
     this.guard = smooth(this.up);
     this.near = this.guard < 0.001 ? (this.eyes ? 1 : 0) : Math.min(1, Math.max(0, this.near + (this.eyes ? dt : -dt) / 0.25));
     if (!this.busy) { this.since += dt; this.ext = 0; return false; }
-    this.t += dt;
     const k = this.timing;
+    // (drawn back, and there till he's near enough)
+    if (this.short && this.waited < WAIT && this.t <= k.windup && this.t + dt > k.windup) { this.waited += dt; this.t = k.windup; }
+    else this.t += dt;
     const t = this.t;
     if (t < k.windup) this.ext = -0.15 * smooth(t / k.windup);
     else if (t < k.windup + k.strike) {
@@ -285,7 +295,10 @@ export class Punch {
     this.t += dt;
     this.weight = Math.min(1, this.weight + dt / 0.08);
     const before = this.ct;
-    this.ct += dt * (this.ct < k.contact ? m.rateIn : m.rateOut);
+    const cocked = k.start + (k.contact - k.start) * 0.55;
+    let step = dt * (this.ct < k.contact ? m.rateIn : m.rateOut);
+    if (this.short && this.waited < WAIT && this.ct < k.contact && this.ct + step > cocked) { step = Math.max(0, cocked - this.ct); this.waited += dt; }
+    this.ct += step;
     this.ext = this.ct < k.contact
       ? THREE.MathUtils.clamp((this.ct - k.start) / Math.max(1e-3, k.contact - k.start), 0, 1)
       : THREE.MathUtils.clamp(1 - (this.ct - k.contact) / Math.max(1e-3, k.end - k.contact), 0, 1);

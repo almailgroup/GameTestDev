@@ -67,7 +67,8 @@ export class People {
       const p = w.c.root.position, dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz);
       if (d > REACH || d < 0.3 || Math.abs(p.y - me.y) > 1.6) continue;
       const off = Math.acos(Math.min(1, Math.max(-1, (dx * _c.x + dz * _c.z) / d)));
-      if (off > 0.6) continue;
+      // (an arm's length off, there's no missing who's meant)
+      if (off > (d < 1.6 ? 1 : 0.6)) continue;
       // (the one he's turned to stays the one, unless somebody's plainly more in front)
       const s = off * 3 + d * 0.25 - (w === this.who ? 0.5 : 0);
       if (s < least) { least = s; best = w; }
