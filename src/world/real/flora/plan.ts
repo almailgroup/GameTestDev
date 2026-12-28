@@ -162,6 +162,8 @@ class Planter {
   private readonly bldGrid = new Grid(32);
   private readonly lotGrid = new Grid(32);
   private readonly junctions: { x: number; z: number; r: number }[] = [];
+  /** where each road's own kerbs run from and to, beyond the round corners of its junctions, m along it */
+  readonly straight = new Map<Rd, [number, number]>();
   private readonly areas: { kind: string; ring: P2[]; box: [number, number, number, number] }[] = [];
   private readonly taken = new Map<number, number[]>();
   private readonly buf: number[] = [];
@@ -195,6 +197,7 @@ class Planter {
           this.segGrid.add(id, { x0: Math.min(ax, bx) - m, z0: Math.min(az, bz) - m, x1: Math.max(ax, bx) + m, z1: Math.max(az, bz) + m });
         }
       }
+      for (const rd of lay.rds) this.straight.set(rd, [rd.ends[0].kind === "junction" ? rd.ends[0].t : 0, rd.L - (rd.ends[1].kind === "junction" ? rd.ends[1].t : 0)]);
       for (const jn of lay.junctions) this.junctions.push({ x: jn.x, z: jn.z, r: Math.max(8, ...jn.reach) + 4 });
       for (const a of t.areas) {
         if (a.ring.length < 3) continue;
@@ -939,7 +942,9 @@ function furniture(P: Planter): void {
     if (!things.length) continue;
     const pts = q.pts.map(([x, z]) => [x - P.ox, z - P.oz] as P2), len = [0];
     for (let k = 1; k < pts.length; k++) len.push(len[k - 1]! + hyp(pts[k]![0] - pts[k - 1]![0], pts[k]![1] - pts[k - 1]![1]));
+    const [from, to0] = P.straight.get(rd)!;
     for (const g of things) {
+      if (g.s < from + g.half + 0.3 || g.s > to0 - g.half - 0.3) continue;
       const [rx, rz, dx, dz, k, u] = along1(pts, len, g.s), off = q.width / 2 + g.off, x = rx - dz * g.side * off, z = rz + dx * g.side * off;
       if (g.what === "shelter" && mapped.some(m => hyp(m.x - x - P.ox, m.z - z - P.oz) < 300)) continue;
       // (never before a gate, nor at the back of a pavement where there's a shop's door)
@@ -980,17 +985,17 @@ function wayside(P: Planter): void {
   for (const rd of P.rds) {
     const q = rd.r;
     if (q.bridge || q.tunnel || q.layer !== 0) continue;
-    if (P.town && BOARDS.has(q.cls) && rd.L > 160) {
+    if (P.town && BOARDS.has(q.cls) && rd.L > 90) {
       const off = rd.h + (rd.urban ? KERB_W + rd.st.side + 5 : rd.st.side + 9);
-      for (const side of q.oneWay ? [1] : [1, -1]) for (let s = 70 + hashOf(q.way, side, 51) * 200; s < rd.L - 60; s += 330 + hashOf(q.way, Math.round(s), 52) * 260) {
+      for (const side of q.oneWay ? [1] : [1, -1]) for (let s = 40 + hashOf(q.way, side, 51) * 220; s < rd.L - 40; s += 330 + hashOf(q.way, Math.round(s), 52) * 260) {
         const n = hashOf(q.way, Math.round(s), side + 53);
         if (n > 0.62) continue;
         // (clear ground a little further along, if there's none just here)
         for (let k = 0; k < 5; k++) {
           const [x, z, dx, dz] = at(rd.pts, rd.len, s + k * 14), px = x - dz * side * off, pz = z + dx * side * off;
           // (turned to who's coming, a little to the road)
-          if (P.builtNear(px, pz, 9) || P.nearJunction(px, pz, 14)) continue;
-          if (P.put(n < 0.31 ? "billboard-a" : "billboard-b", px, pz, { yaw: facing(-dx, -dz) - side * 0.25, r: 4.4 })) break;
+          if (P.inBuilding(px, pz, 6) || P.nearJunction(px, pz, 8)) continue;
+          if (P.put(n < 0.31 ? "billboard-a" : "billboard-b", px, pz, { yaw: facing(-dx, -dz) - side * 0.25, r: 2.4 })) break;
         }
       }
     }
@@ -1013,7 +1018,7 @@ function wayside(P: Planter): void {
       if (!nd || nd.kind === "edge" || nd.degree !== 1) continue;
       if (t.points.some(p => p.kind === "turning_circle" && hyp(p.x - nd.x, p.z - nd.z) < 12)) continue;
       const [x, z, dx, dz] = at(rd.pts, rd.len, end ? rd.L : 0), s = end ? 1 : -1, px = x + dx * s * 1.1, pz = z + dz * s * 1.1;
-      if (P.builtNear(px, pz, 4)) continue;
+      if (P.inBuilding(px, pz, 0.8)) continue;
       const n = Math.max(1, Math.floor((2 * rd.h) / 3.1));
       for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * 3.1; P.put("end-board", px - dz * o, pz + dx * o, { on: "road", yaw: facing(-dx * s, -dz * s), r: 0.5 }); }
     }

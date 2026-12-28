@@ -22,8 +22,8 @@ import { styleOf } from "../streets/style";
 import { sit } from "./parking";
 import { centroidOf, inside, minRect, rectAt, rng, type P2 } from "./mesh";
 
-/** what kind of place a car's parked at: a house's, a diwaniya's guests', a block of flats', a shop's or a public building's, a lot of its own, an empty plot */
-export type ParkedAt = "home" | "guests" | "flat" | "shop" | "lot" | "sand";
+/** what kind of place a car's parked at: a house's, a diwaniya's guests', a block of flats', a shop's or a public building's, a lot of its own, an empty plot, a workshop's or a warehouse's */
+export type ParkedAt = "home" | "guests" | "flat" | "shop" | "lot" | "sand" | "work";
 /**
  * A parked car's place: the middle of its footprint (wheels on the ground), its yaw (nose +z), where.
  * `stay`: 0 … 1, somebody's there while less than that share of such places is taken (parking.ts
@@ -139,6 +139,8 @@ function frontage(b: RealBuilding): { where: CarPlace["where"]; p: number } | nu
     case "commercial": case "baqala": case "coop": case "mall": return { where: "shop", p: 0.72 };
     case "mosque": return { where: "shop", p: 0.6 };
     case "civic": case "hospital": case "school": case "tower": return { where: "shop", p: 0.5 };
+    // (the workshops' and the warehouses': vans, pickups, what's waiting to be mended)
+    case "workshop": case "warehouse": return { where: "work", p: 0.62 };
     default: return null;
   }
 }
@@ -277,15 +279,16 @@ function sandPlots(c: LifeCtx, near: (x: number, z: number, r: number) => Local[
     for (let s = 24; s < way.L - 24 && left > 0; s += 24) for (const side of [1, -1]) {
       const { x: cx, z: cz, tx, tz } = way.at(s), off = q.width / 2 + 3.9 + PLOT.in, nx = -tz * side, nz = tx * side, x = cx + nx * off, z = cz + nz * off;
       // (somebody lives by it, and nothing's on it)
-      let homes = 0, next = false, busy = false;
+      let homes = 0, yards = 0, next = false, busy = false;
       for (const l of near(x, z, 34)) {
         const shape = l.lot ?? l.ring;
         if (l.b.kind === "villa" || l.b.kind === "apartment" || l.b.kind === "mosque") { homes++; next ||= distToRing(x, z, shape) < 16; }
+        else if (l.b.kind === "workshop" || l.b.kind === "warehouse") { yards++; next ||= distToRing(x, z, shape) < 16; }
         for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]] as const) { const px = x + tx * PLOT.along * a + nx * PLOT.in * b, pz = z + tz * PLOT.along * a + nz * PLOT.in * b; if (inside(px, pz, shape) || distToRing(px, pz, shape) < 1.2) { busy = true; break; } }
         if (busy) break;
       }
       const roll = r();
-      if (busy || !next || homes < 3 || roll > 0.6 || c.env.clear?.(x + c.ox, z + c.oz)) continue;
+      if (busy || !next || (homes < 3 && yards < 1) || roll > 0.6 || c.env.clear?.(x + c.ox, z + c.oz)) continue;
       if ([[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0], [0, 1]].some(([a, b]) => road(x + tx * PLOT.along * a! + nx * PLOT.in * b!, z + tz * PLOT.along * a! + nz * PLOT.in * b!))) continue;
       // (between the houses: not a verge with another road behind it)
       if ([12, 18, 24].some(d => [-10, 0, 10].some(a => road(x + tx * a + nx * d, z + tz * a + nz * d)))) continue;
@@ -294,7 +297,7 @@ function sandPlots(c: LifeCtx, near: (x: number, z: number, r: number) => Local[
       for (let k = 0, n = 0; k < 16 && n < most; k++) {
         const a = (r() * 2 - 1) * (PLOT.along - 2.4), b = (r() * 2 - 1) * (PLOT.in - 2.6), px = x + tx * a + nx * b, pz = z + tz * a + nz * b, yaw = face + (r() < 0.25 ? Math.PI / 2 : 0) + (r() < 0.4 ? Math.PI : 0) + (r() - 0.5) * 0.45;
         if (!c.stood.free(px, pz, HALF_W, CAR_HALF.l + 0.2, yaw, 0.55, true)) continue;
-        park(c, px, c.env.ground(px + c.ox, pz + c.oz), pz, yaw, "sand", { stay: r(), steer: r() < 0.4 ? (r() - 0.5) * 0.9 : 0, long: 5.6 });
+        park(c, px, c.env.ground(px + c.ox, pz + c.oz), pz, yaw, yards > homes ? "work" : "sand", { stay: r(), steer: r() < 0.4 ? (r() - 0.5) * 0.9 : 0, long: 5.6 });
         n++;
       }
     }
