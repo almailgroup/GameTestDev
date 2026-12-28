@@ -559,7 +559,7 @@ def covers(w, made, say):
                     ys = np.linspace(0.1, 1.45, 28)
                     edge = np.array([np.abs(e[np.abs(e[:, 1] - y) < 0.05][:, 0]).max(initial=0.05) for y in ys])
                     names = w.figs[s].skel.names
-                    arm = P.W[one][:, [i for i, k in enumerate(names) if k.startswith(("upperarm", "lowerarm", "hand"))]].sum(1)
+                    arm = P.W[one][:, [i for i, k in enumerate(names) if k.startswith(("upperarm", "lowerarm", "hand", "index", "middle", "ring", "pinky", "thumb"))]].sum(1)
                     # (down to its hem, but for the legs, which it swings clear of; a trouser leg is further round than what hangs)
                     low = 0.30 if inner.startswith("skin") else made[g].part.pose[:, 1].min() + 0.05 if g == "cardigan_f" else -1
                     # (a cloak's sleeves too, where it has none)
