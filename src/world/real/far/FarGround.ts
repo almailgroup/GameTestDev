@@ -39,7 +39,7 @@ const FRAG = /* glsl */ `
   // lamps seen from far up: one here and there in cells of so many metres, never smaller than a pixel (as much light either way)
   float lamps(vec2 p, float cell, float px) {
     vec2 g = p / cell, i = floor(g), q = fract(g) - 0.5; float h = fract(sin(dot(mod(i, 997.0), vec2(127.1, 311.7))) * 43758.5453); float r = max(0.09, px / cell * 0.75);
-    vec2 o = (vec2(h, fract(h * 57.31)) - 0.5) * (1.0 - 2.0 * min(r, 0.5)); float s = (1.0 - smoothstep(r * 0.4, r, length(q - o))) * step(0.35, fract(h * 91.7)) * 0.0081 / (r * r);
+    vec2 o = (vec2(h, fract(h * 57.31)) - 0.5) * (1.0 - 2.0 * min(r, 0.5)); float s = (1.0 - smoothstep(r * 0.4, r, length(q - o))) * step(0.45, fract(h * 91.7)) * 0.0081 / (r * r);
     return mix(s, 0.008, smoothstep(0.22, 0.45, r));
   }
   void main() {
@@ -82,7 +82,9 @@ const FRAG = /* glsl */ `
       if (uNight > 0.01) {
         vec4 l = texture2D(uLit, clamp(a, 0.001, 0.999)); if (k > 0.0) l = mix(l, texture2D(uLitCity, b), k);
         vec2 fx = fwidth(vAt.xz), m = abs(vAt.xz - uLampFar.xy) * uLampFar.z; float px = max(1.0, 0.5 * (fx.x + fx.y)), from = uLampNear.w > 0.0 ? smoothstep(${FADE[0].toFixed(2)}, ${FADE[1].toFixed(2)}, max(m.x, m.y)) : smoothstep(1500.0, 2600.0, d);
-        vec3 lit = uNight * uHas * from * smoothstep(0.3, 0.6, p.a) * (vec3(1.0, 0.58, 0.25) * l.r * (0.05 + 9.0 * lamps(vAt.xz, 41.0, px)) + vec3(1.0, 0.62, 0.3) * l.g * (0.022 + 7.5 * lamps(vAt.zx + 17.0, 58.0, px)));
+        // (no town's as bright all over: busier quarters and quieter ones; and its lamps in no rows of ours)
+        vec2 wob = vec2(texture2D(uWeatherTex, vAt.xz / 1900.0).r, texture2D(uWeatherTex, vAt.zx / 1700.0).r); float busy = clamp(0.25 + 1.5 * texture2D(uWeatherTex, vAt.xz / 5200.0).r * (0.4 + 1.2 * wob.x), 0.25, 1.7);
+        vec3 lit = uNight * uHas * from * smoothstep(0.3, 0.6, p.a) * (vec3(1.0, 0.56, 0.23) * l.r * (0.055 + min(0.75, 8.0 * lamps(vAt.xz, 41.0, px))) + vec3(1.0, 0.58, 0.26) * l.g * busy * (0.03 + min(0.5, 5.0 * lamps(mat2(0.82, 0.57, -0.57, 0.82) * vAt.xz + 60.0 * wob, 71.0, px))));
         gl_FragColor = vec4(lit, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
