@@ -105,7 +105,8 @@ and its roof is a shell with a hall's height under it. `src/world/real/airport/`
   written as a generator (`leaves`, `lands`, `greets`, `crews`, `serves`, `rounds`), and goes from one to the next.
   Queues are places in a line that move up at a walk, with places behind its end for those who don't fit in it yet; people pass each other on their own side, and one who can't get by finds
   another way. Bags come up out of the carousels where there's a gap, and go round till whoever they belong to has them.
-  They come and go at the doors, the metro, the car park, the bridges and the piers' ends, not in front of you.
+  The building is far bigger than there are people for, so parties a long way off and out of sight take up their day in the hall
+  you're in (`company`), and it has its share. They come and go at the doors, the metro, the car park, the bridges and the piers' ends, not in front of you.
 - `cast.ts` says who they are: the existing people kit's clothes and faces by where they're from and what they do.
 - `pose.ts` keeps every stance and walk as rows of a picture (the game's own clips, with hands put on handles, phones, desks);
   `Bodies.ts` draws everybody from it in two draws, each person at their own place in it, the near ones in finer meshes;

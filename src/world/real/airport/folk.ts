@@ -36,7 +36,7 @@ export interface Soul {
   /** a case on wheels, a backpack, a trolley with bags on it; a board with a name */
   case_: boolean; pack: boolean; trolley: boolean; board: string | null;
   pace: number; dodge: number; side: number; stuck: number; /** keeping close to their way, s; where they were a moment ago, and when */ hug: number; mu: number; mv: number; mt: number; q: { of: Queue; s: number; du: number; dv: number; lag: number } | null;
-  path: P2[]; seg: number; script: Generator<void, void, void> | null; /** on a moving stair or walk */ ride: number; busy: string;
+  path: P2[]; seg: number; script: Generator<void, void, void> | null; /** on a moving stair or walk */ ride: number; busy: string; /** brought to where you are, and not seen yet */ moved: boolean;
 }
 /** a bag by itself: on a belt, or going round a carousel */
 export interface Loose { u: number; v: number; y: number; yaw: number; hue: number; tall: boolean; lie: boolean; /** where it goes, [u, v, y] each, and how fast */ way: [number, number, number][]; k: number; speed: number; /** a carousel's, and how far round */ belt: number; s: number; owner: Soul | null; gone: boolean; /** how far down it has come out of the middle onto the belt */ down: number }
@@ -88,6 +88,11 @@ export interface Desk { at: Place; staff: Soul | null; by: Soul | null; machine:
 /** how much is going on at an hour, 0 … 1: an airport's never empty, and fullest in the evening and before dawn */
 export function bustle(h: number): number { const b = (at: number, w: number): number => Math.exp(-((((h - at + 36) % 24 - 12) / w) ** 2)); return Math.min(1, 0.42 + 0.5 * b(8, 2.6) + 0.58 * b(19.5, 3.4) + 0.42 * b(0.5, 2.6) + 0.25 * b(14, 2.4)); }
 
+/** the part of the building a place is in, as people are counted */
+type Zone = "dep" | "arr" | "bag" | "sec" | "duty" | "air" | "immi" | "corr";
+const zone = (u: number, v: number, level: number): Zone => level ? (u < -20 ? (u < -150 ? "corr" : "immi") : v <= -4 ? "air" : v > 90 ? "dep" : v <= 36 && u > 15 ? "duty" : "sec") : v <= 98 ? "bag" : u > -20 ? "dep" : "arr";
+/** how many travellers a part has when you're in it, whose they are, and what they're at there (a stage of `leaves` or `lands`) */
+const SHARE: Partial<Record<Zone, [number, readonly Soul["role"][], number, number]>> = { dep: [66, ["leaves"], 0.93, 1.99], arr: [40, ["lands", "greets"], 4, 5.4], bag: [36, ["lands"], 3, 3.99], sec: [64, ["leaves"], 2, 3.99], duty: [28, ["leaves"], 4, 4.99], air: [66, ["leaves"], 5, 6.19], immi: [48, ["lands"], 1, 2.99] };
 /** how far on they are when you come upon them (a day's stages, in `leaves` and `lands`): so many up to each */
 const LEAVES = [[0.17, 0.8, 1], [0.4, 1, 2], [0.56, 2, 3], [0.69, 3, 4], [0.78, 4, 5], [1, 5, 6.9]] as const, LANDS = [[0.18, 1, 2], [0.48, 2, 3], [0.82, 3, 4], [1, 4, 5.4]] as const;
 const among = (x: number, l: readonly (readonly [number, number, number])[]): number => { let was = 0; for (const [to, a, b] of l) { if (x < to) return a + (b - a) * (x - was) / (to - was); was = to; } return l[l.length - 1]![2]; };
@@ -144,7 +149,7 @@ export class Folk {
   private soul(role: Role, sort: Sort, party: Party, r: () => number): Soul {
     const id = this.souls.length, s: Soul = {
       id, seed: Math.floor(r() * 1e9), role, sort, party, nth: party.all.length, child: false, woman: r() < 0.42, on: false, show: 0, going: false, level: 0, u: 0, v: 0, y: G, yaw: 0, speed: 0, gone: r() * 5,
-      stance: "easy", sat: 0, sits: false, case_: false, pack: false, trolley: false, board: null, pace: 1.1, dodge: 0, side: 0, stuck: 0, hug: 0, mu: 0, mv: 0, mt: 0, q: null, path: [], seg: 0, script: null, ride: -1, busy: "",
+      stance: "easy", sat: 0, sits: false, case_: false, pack: false, trolley: false, board: null, pace: 1.1, dodge: 0, side: 0, stuck: 0, hug: 0, mu: 0, mv: 0, mt: 0, q: null, path: [], seg: 0, script: null, ride: -1, busy: "", moved: false,
     };
     party.all.push(s); this.souls.push(s); return s;
   }
@@ -222,7 +227,9 @@ export class Folk {
     for (const q of this.queues.values()) q.tick(dt, this.bar);
     for (const p of this.souls) {
       if (!p.script) continue;
-      let over = true; try { over = !!p.script.next().done; } catch (e) { if (!this.wrong) { this.wrong = true; console.warn("terminal folk", p.role, e); } }
+      const was = p.on; let over = true; try { over = !!p.script.next().done; } catch (e) { if (!this.wrong) { this.wrong = true; console.warn("terminal folk", p.role, e); } }
+      // (one brought to where you are: never up out of nothing before you; further off they come into sight)
+      if (!was && p.on && p.moved) { p.moved = false; if (p.show === 1 && this.o.seen(p.u, p.v, p.y)) { if (Math.hypot(p.u - this.you.u, p.v - this.you.v) < 48) { this.away(p.party); continue; } p.show = 0; } }
       if (over) { p.script = null; p.on = false; p.show = 0; this.drop(p); }
       if (p.on) { p.show = clamp(p.show + (p.going ? -dt / 0.7 : dt / 0.5), 0, 1); p.sat = clamp(p.sat + (p.sits ? dt / 1.15 : -dt / 1.15), 0, 1); }
     }
@@ -242,7 +249,7 @@ export class Folk {
   private comes(belt: number, seed: number, owner: Soul | null, s: number, down: number): void { const b = this.bag(seed, [[0, 0, 0]], 0.45); b.belt = belt; b.s = s; b.owner = owner; b.down = down; b.tall = seed % 5 > 1; this.carry(b, 0); if (owner) this.heard?.("belt", b.u, b.v, G); }
   /** once a second: which gates board, and whether anybody else should come */
   private look(): void {
-    this.belts();
+    this.belts(); if (this.you.on && this.clock > 2) this.company();
     this.boarding.clear(); this.gates.clear();
     // (its own gates only: the others' ways go off past its ends)
     for (const f of this.o.flights.departures) if (f.plane && this.queues.has(`gate:${f.gate}`)) { this.gates.add(f.gate); if (f.state === "boarding" || f.state === "final") this.boarding.add(f.gate); }
@@ -251,6 +258,26 @@ export class Folk {
     for (const y of this.pool) { all += y.all.length; if (y.all.some(p => p.script)) out += y.all.length; }
     if (out < all * b) { const free = this.pool.filter(y => !y.all.some(p => p.script)), y = free[Math.floor(this.r() * free.length)]; if (y) { this.begin(y, 0); this.due = 1 + this.r() * 3; return; } }
     this.due = 1.5;
+  }
+  private away(y: Party): void { for (const p of y.all) { p.script = null; p.on = false; p.show = 0; p.moved = false; this.drop(p); } }
+  /**
+   * The building's far bigger than there are people for, so they're where you are: parties a long way off, that you can't see,
+   * take up their day in the hall you're in instead (where you can't see that either), till it has its share.
+   */
+  private company(): void {
+    const Y = this.you, z = zone(Y.u, Y.v, Y.y > U - 1.5 ? 1 : 0), share = SHARE[z]; if (!share) return;
+    let here = 0; for (const p of this.souls) if (p.on && p.sort !== "staff" && zone(p.u, p.v, p.level) === z) here++;
+    let less = Math.round(share[0] * Math.min(1.1, bustle(this.o.hour())) * this.o.max / 340) - here; if (less < 3) return;
+    const far = (y: Party): boolean => y.all.some(p => p.script) && !y.sees.has("host") && !y.sees.has("met") && y.all.every(p => !p.on || (zone(p.u, p.v, p.level) !== z && Math.hypot(p.u - Y.u, p.v - Y.v) > 40 && !this.o.seen(p.u, p.v, p.y)));
+    const l = this.pool.filter(y => share[1].includes(y.all[0]!.role) && far(y));
+    for (let k = 0; k < 4 && less > 2 && l.length; k++) {
+      const y = l.splice(Math.floor(this.r() * l.length), 1)[0]!; this.away(y);
+      this.begin(y, share[2] + this.r() * (share[3] - share[2])); for (const p of y.all) p.moved = true; less -= y.all.length;
+      if (z !== "air") continue;
+      // (a seat or a table not far from you)
+      const food = this.r() < 0.35, f = (food ? this.places("food", "table") : this.all("seat", of => of === "seat" || of.startsWith("wait:"))).filter(a => a.level === 1 && a.hall === "air" && !this.taken.has(a) && Math.hypot(a.u - Y.u, a.v - Y.v) < 75), a = f[Math.floor(this.r() * f.length)];
+      if (!a) continue; y.gate = 0; y.sees.set("plan", food ? ["food"] : []); y.sees.set(food ? "tfood" : "by", [a.u, a.v]);
+    }
   }
   /** everybody somewhere in their day already, as it is when you come in */
   fill(): void {
