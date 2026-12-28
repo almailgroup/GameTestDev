@@ -34,7 +34,7 @@ export interface TroubleWorld {
 const A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3(), M = new THREE.Vector3();
 const PHONE = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10.5 18.2h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
-interface Officer { e: Extra; think: number; near: number; said: boolean }
+interface Officer { e: Extra; think: number; near: number; said: boolean; /** s of getting no nearer to somebody with their hands up, and the nearest yet, m */ stuck: number; best: number }
 
 export class Trouble {
   readonly law = new Law();
@@ -213,7 +213,7 @@ export class Trouble {
       this.late = 1.5;
       const c = run.car, side = c ? { x: c.x + Math.cos(c.yaw) * 1.7, z: c.z - Math.sin(c.yaw) * 1.7 } : { x: run.x, z: run.z };
       const e = Math.hypot(side.x - me.x, side.z - me.z) < 90 ? o.officer(side, Math.atan2(me.x - side.x, me.z - side.z)) : null;
-      if (e) this.officers.push({ e, think: 0, near: 99, said: false });
+      if (e) this.officers.push({ e, think: 0, near: 99, said: false, stuck: 0, best: 99 });
     }
     const sp = car ? Math.abs(car.speed) : Math.hypot(o.player.move.vx, o.player.move.vz);
     for (let i = this.officers.length - 1; i >= 0; i--) {
@@ -232,9 +232,11 @@ export class Trouble {
         } else f.e.stand(face);
       }
       // by him: hands up, it's a word and a fine; stood there or down, he's had
-      if (f.near < 2.1 && !car && !this.over) { this.held += this.yielded || sp < 2.2 || o.player.active ? dt : -dt; if (this.held > (this.yielded ? 1.4 : 1.1)) { this.settle(!this.yielded); return; } }
+      // (hands up, and the officer can't get any nearer, a car or a crowd between them: from where they are)
+      if (!this.yielded || f.near > 8) { f.stuck = 0; f.best = 99; } else if (f.near < f.best - 0.3) { f.stuck = 0; f.best = f.near; } else f.stuck += dt;
+      if ((f.near < 2.1 || f.stuck > 2.5) && !car && !this.over) { this.held += this.yielded || sp < 2.2 || o.player.active ? dt : -dt; if (this.held > (this.yielded ? 1.4 : 1.1)) { this.settle(!this.yielded); return; } }
     }
-    if (!this.officers.some(f => f.near < 2.1)) this.held = 0;
+    if (!this.officers.some(f => f.near < 2.1 || f.stuck > 2.5)) this.held = 0;
   }
   private held = 0;
 
