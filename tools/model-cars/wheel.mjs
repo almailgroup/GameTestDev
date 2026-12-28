@@ -74,13 +74,15 @@ export function drawnWheel(tris, level) {
     }
     turn = its;
   }
+  // (its deepest gaps stop short of its closed back)
+  const deep = lo + (hi - lo) * 0.2, held = l => (l && l.far < deep ? { ...l, far: deep } : l);
   const rings = [];
   let last = null;
   // the face, from the hub out
-  const c0 = look(front, N / 2, N / 2, 3, 3) ?? { far: hi * 0.5, col: [0.05, 0.05, 0.05], gloss: 0.3 }, hub = put([c0.far, 0, 0], c0.col, c0.gloss, c0.surf);
+  const c0 = held(look(front, N / 2, N / 2, 3, 3)) ?? { far: hi * 0.5, col: [0.05, 0.05, 0.05], gloss: 0.3 }, hub = put([c0.far, 0, 0], c0.col, c0.gloss, c0.surf);
   for (const s of face) {
     const r = s * R, w = Math.max(1.5, (Math.PI * 2 * r / round) / cell * blur);
-    const seen = Array.from({ length: round }, (_, i) => { const [, y, z] = at(0, r, i); return (last = look(front, z / cell + N / 2, y / cell + N / 2, w, w) ?? last ?? c0); });
+    const seen = Array.from({ length: round }, (_, i) => { const [, y, z] = at(0, r, i); return (last = held(look(front, z / cell + N / 2, y / cell + N / 2, w, w)) ?? last ?? c0); });
     // (what's set back behind the spokes is in their shade)
     const out_ = Math.max(...seen.map(l => l.far)), shade = l => Math.max(0.22, 1 - (out_ - l.far) / 0.07), mean = f => seen.reduce((a, l) => a + f(l), 0) / round;
     const all = even ? { far: [...seen].sort((a, b) => a.far - b.far)[Math.floor(round * 0.7)].far, col: [0, 1, 2].map(a => mean(l => l.col[a] * shade(l))), gloss: mean(l => l.gloss * shade(l)), surf: [0, 1].map(a => mean(l => l.surf?.[a] ?? 0.5)) } : null;

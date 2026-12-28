@@ -135,14 +135,17 @@ function outside(tris, info) {
     const its = lens.filter(t => t.part === p && middle(t.v)[0] * side > 0);
     if (!its.length) continue;
     const box = [0, 1, 2].map(a => { let lo = Infinity, hi = -Infinity; for (const t of its) for (const v of t.v) { lo = Math.min(lo, v.p[a]); hi = Math.max(hi, v.p[a]); } return [lo - 0.03, hi + 0.03]; });
-    const behind = out.filter(t => { const m = middle(t.v); return t.part !== PART.PAINT && t.part !== PART.GLASS && m.every((x, a) => x > box[a][0] - (a === 2 ? 0.12 : 0) && x < box[a][1] + (a === 2 ? 0.12 : 0)); });
+    const behind = out.filter(t => { const m = middle(t.v); return m[0] * side > 0 && t.part !== PART.PAINT && t.part !== PART.GLASS && m.every((x, a) => x > box[a][0] - (a === 2 ? 0.12 : 0) && x < box[a][1] + (a === 2 ? 0.12 : 0)); });
     const lit = behind.filter(t => t.part === p).reduce((a, t) => a + area(t.v), 0);
     if (lit > 0.002) continue;
-    const plain = behind.filter(t => !LAMP(t.part)).map(t => ({ t, a: area(t.v), b: t.v.reduce((q, v) => q + v.col[1] / 3, 0) + t.v[0].col[4] * 0.3 })).sort((x, y) => y.b - x.b);
+    const plain = behind.filter(t => !LAMP(t.part)).map(t => ({ t, a: area(t.v), b: t.v.reduce((q, v) => q + v.col[1] / 3, 0) + t.v[0].col[4] * 0.3 }))
+      // (not the end of a panel that runs on far past it)
+      .filter(x => x.a < Math.max(0.004, its.reduce((a, t) => a + area(t.v), 0) * 0.3)).sort((x, y) => y.b - x.b);
     const all = plain.reduce((a, x) => a + x.a, 0);
+    const whole = its.reduce((a, t) => a + area(t.v), 0) * 1.2;
     let sum = 0;
     if (all < 0.003) { out.push(...its); continue; }
-    for (const x of plain) { if (sum > Math.max(0.006, all * 0.3)) break; sum += x.a; x.t.part = p; }
+    for (const x of plain) { if (sum > Math.max(0.006, Math.min(all * 0.3, whole))) break; sum += x.a; x.t.part = p; }
   }
   return out;
 }
@@ -343,7 +346,12 @@ function wheels(tris) {
   const most = SIZES.wheel.lod - 14;
   let t = null;
   for (const n of [most, most * 0.9, most * 0.75, most * 0.6]) if (!t || t.length > most) t = straight(simpler(its, Math.floor(n), 0.004, 0.01, W));
-  if (t.length <= most) out.lod = [...t, ...back(R * 0.86)];
+  if (t.length <= most) out.lod = [...t, ...back(R * 0.96)];
+  // (some makers' tyres are walls drawn from one side only: a wheel that can be seen through from anywhere is drawn again too)
+  if (out.lod) {
+    const P = [], I = []; for (const t of out.lod) for (const v of t.v) { I.push(P.length / 3); P.push(...v.p); }
+    if (Object.values(compareBodies([{ P, I, double: true }], [{ P, I }], { step: 0.02 })).some(r => r.hole > 0.03)) delete out.lod;
+  }
   // (from further off, drawn again in rings: wheel.mjs)
   for (const level of out.lod ? ["mid", "far"] : ["lod", "mid", "far"]) {
     const f = drawnWheel(tris.map(t => ({ ...t, gloss: 0 })), level), faces = [];
@@ -359,6 +367,35 @@ function smooth(tris, crease) {
   tris.forEach((t, i) => t.v.forEach(v => { const k = key(v.p); (at.get(k) ?? at.set(k, []).get(k)).push(i); }));
   tris.forEach((t, i) => { t.v = t.v.map(v => { const n = [0, 0, 0]; for (const j of at.get(key(v.p))) if (u[j][0] * u[i][0] + u[j][1] * u[i][1] + u[j][2] * u[i][2] > crease) for (let a = 0; a < 3; a++) n[a] += g[j][a]; return { ...v, n: norm(n) }; }); });
   return tris;
+}
+
+/**
+ * Its headlamps and its tail lamps still there on a simpler one: where one's mostly gone (small, or
+ * down a slot the skin closed over), a round one like it on the skin where it was.
+ */
+function lampsKept(tris, near, L) {
+  const out = [], its = (l, part, side) => l.filter(t => { if (t.part !== part) return false; const m = middle(t.v); return m[0] * side > 0.2 && m[2] * (part === 3 ? 1 : -1) > L / 2 - 1; });
+  for (const part of [3, 5]) for (const side of [1, -1]) {
+    const from = its(near, part, side), sum = l => l.reduce((a, t) => a + area(t.v), 0), all = sum(from), left = sum(its(tris, part, side));
+    if (all < 0.001 || left > Math.max(0.004, Math.min(0.01, all * 0.25))) continue;
+    const at = [0, 0, 0], col = [0, 0, 0, 0, 0, 0];
+    for (const t of from) { const m = middle(t.v), a = area(t.v) / all; for (let k = 0; k < 3; k++) at[k] += m[k] * a; for (const v of t.v) for (let k = 0; k < 6; k++) col[k] += (v.col[k] ?? 0) * a / 3; }
+    // (its middle may be between its parts: the nearest of them)
+    const to = from.map(t => middle(t.v)).sort((p, q) => Math.hypot(...p.map((x, k) => x - at[k])) - Math.hypot(...q.map((x, k) => x - at[k])))[0];
+    // straight out from it, and a little up and to its side: the skin over it
+    const d = norm([side * 0.25, 0.08, part === 3 ? 1 : -1]), o = to.map((x, k) => x + d[k] * 0.25);
+    let best = null;
+    for (const t of tris) {
+      const [A, B, C] = t.v.map(v => v.p), e = [0, 1, 2].map(k => B[k] - A[k]), f = [0, 1, 2].map(k => C[k] - A[k]), n = norm(cross(e, f)), r = d.map(x => -x), h = cross(r, f), det = e[0] * h[0] + e[1] * h[1] + e[2] * h[2];
+      if (Math.abs(det) < 1e-12 || n[0] * d[0] + n[1] * d[1] + n[2] * d[2] < 0.2) continue;
+      const q = [0, 1, 2].map(k => o[k] - A[k]), u = (q[0] * h[0] + q[1] * h[1] + q[2] * h[2]) / det, g = cross(q, e), v = (r[0] * g[0] + r[1] * g[1] + r[2] * g[2]) / det, w = (f[0] * g[0] + f[1] * g[1] + f[2] * g[2]) / det;
+      if (u >= 0 && v >= 0 && u + v <= 1 && w > 0 && w < 0.5 && (!best || w < best.w)) best = { w, n };
+    }
+    const n = best?.n ?? d, c = best ? o.map((x, k) => x - d[k] * best.w + n[k] * 0.008) : to.map((x, k) => x + d[k] * 0.01);
+    const R = Math.min(0.06, Math.max(0.04, Math.sqrt(all * 0.4 / Math.PI))), a = norm(cross(Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], n)), b = cross(n, a), v = k => ({ p: c.map((x, i) => x + (a[i] * Math.cos(k * Math.PI / 4) + b[i] * Math.sin(k * Math.PI / 4)) * R), n, col: [...col.slice(0, 5), Math.max(0.7, col[5])] });
+    for (let k = 1; k < 7; k++) out.push({ part, glow: 0, v: [v(0), v(k), v(k + 1)] });
+  }
+  return out;
 }
 
 /** a mesh of these triangles put in the document */
@@ -395,6 +432,7 @@ export async function trafficFile(near, log = console.log) {
   const midT = cast(Math.min(SIZES.mid, Math.floor(lod.length * 0.55)), 0.016, 0.03, [0.01, 0.02, 0.04, 0.08]);
   const farT = cast(Math.min(SIZES.far, Math.floor(midT.length * 0.45)), 0.024, 0.05, [0.02, 0.04, 0.08, 0.15]);
   for (const [name, t, l] of [["lod.body", lod, [0.012, 0.007, 0.58]], ["mid.body", midT, null], ["far.body", farT, null]]) {
+    t.push(...lampsKept(t, whole, info.size.length));
     const edge = l ? lips(t, ...l) : [], p = plugged([...t, ...edge], whole, !l);
     triangles[name] = put(doc, scene, buffer, mat, name, [...t, ...edge, ...p.out]);
     log(`  ${name}: ${triangles[name]} triangles (${edge.length} in its gaps, ${p.out.length} dark sheets); holes: ${p.text}`);
