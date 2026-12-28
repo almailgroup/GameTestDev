@@ -21,7 +21,9 @@ import { Displays, SCREENS, SHEET, type Told } from "./Displays";
 export const DECK = new THREE.Vector3(-0.25, 6.95, 27.42);
 /** the windows' foot and head, round from the front's middle to behind the seats: [x, z] (left side; the right's its mirror) */
 const FOOT: readonly [number, number][] = [[0, 1.24], [0.93, 0.98], [1.36, 0.3], [1.52, -0.55], [1.54, -1.5]], HEAD: readonly [number, number][] = [[0, 0.83], [0.74, 0.66], [1.13, 0.12], [1.28, -0.6], [1.3, -1.5]];
-const SILL = -0.33, TOP = 0.42, FLOOR = -1.22;
+const SILL = -0.33, TOP = 0.42; export const FLOOR = -1.22;
+/** the captain's seat: across, the top of its cushion, its middle (the first officer's is its mirror) */
+export const SEAT = { x: 0.53, top: -0.753, z: 0.03 } as const;
 const C = { shell: 0xb9b7ad, dark: 0x1a1b1d, panel: 0x54585c, trim: 0x2a2c2f, metal: 0x9a9da1, grey: 0x74777a, seat: 0x2b3440, sheep: 0xb7ab96, black: 0x0c0d0e, white: 0xdcdcd6, floor: 0x33353a, red: 0xb3261e, amber: 0xd08a1e } as const;
 type Tint = keyof typeof C;
 
@@ -52,7 +54,7 @@ class Heap {
 }
 
 /** The depth of its own: from 4 cm to 9 m, in the first two hundredths of the picture's. */
-const NEAR = 0.04, FAR = 9, SLIVER = 0.01;
+const NEAR = 0.04, FAR = 9; export const SLIVER = 0.01, NEAR_SLOPE = FAR * NEAR / (FAR - NEAR);
 const DEPTH = /* glsl */ `gl_Position.z = ${SLIVER.toFixed(4)} * (${(-(FAR + NEAR) / (FAR - NEAR)).toFixed(6)} * mv.z + ${(-2 * FAR * NEAR / (FAR - NEAR)).toFixed(6)}) - ${(1 - SLIVER).toFixed(4)} * gl_Position.w;`;
 
 export class FlightDeck {
@@ -80,8 +82,8 @@ export class FlightDeck {
     put(SCREENS.strip, new THREE.Vector3(0, STRIP.y, STRIP.z - 0.0115), right.clone().multiplyScalar(0.41), new THREE.Vector3(0, 0.0352, 0));
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); this.mesh(g, this.screen(), this.group);
     // ---- what moves ----
-    const wheel = yokeWheel(), column = new Heap().rod([0, 0, 0], [0, 0.66, 0], 0.03, "grey", { gloss: 0.35, sides: 12 }).add(new THREE.CylinderGeometry(0.06, 0.075, 0.1, 14), "dark", { at: [0, 0.02, 0] }).done();
-    for (const x of [0.53, -0.53]) { const y = new THREE.Group(); y.position.set(x, FLOOR + 0.03, 0.66); this.mesh(column, solid, y); const w = this.mesh(wheel, solid, y); w.position.set(0, 0.665, -0.03); this.yokes.push(y); this.wheels.push(w); this.group.add(y); }
+    const wheel = yokeWheel(), column = new Heap().rod([0, 0, 0], [0, 0.66, -0.085], 0.03, "grey", { gloss: 0.35, sides: 12 }).add(new THREE.CylinderGeometry(0.06, 0.075, 0.1, 14), "dark", { at: [0, 0.02, 0] }).done();
+    for (const x of [0.53, -0.53]) { const y = new THREE.Group(); y.position.set(x, FLOOR + 0.03, 0.5); this.mesh(column, solid, y); const w = this.mesh(wheel, solid, y); w.position.set(0, 0.69, -0.118); this.yokes.push(y); this.wheels.push(w); this.group.add(y); }
     const lever = new Heap().box(0.012, 0.19, 0.02, "metal", [0, 0.095, 0], { gloss: 0.6 }).add(new THREE.CapsuleGeometry(0.0165, 0.034, 4, 10), "white", { at: [0, 0.2, 0], turn: [0, 0, Math.PI / 2], gloss: 0.4 }).done();
     for (const x of [0.052, 0, -0.052]) { const m = this.mesh(lever, solid, this.group); m.position.set(x, -0.72, 0.33); this.throttles.push(m); }
     this.flap = this.mesh(new Heap().box(0.01, 0.13, 0.016, "metal", [0, 0.065, 0], { gloss: 0.6 }).box(0.045, 0.022, 0.035, "white", [0, 0.14, 0], { gloss: 0.4 }).done(), solid, this.group); this.flap.position.set(-0.125, -0.7, 0.2);
@@ -89,6 +91,9 @@ export class FlightDeck {
     this.gear = this.mesh(new Heap().rod([0, 0, 0], [0, 0, -0.085], 0.008, "metal", { gloss: 0.6 }).add(new THREE.CylinderGeometry(0.027, 0.027, 0.02, 18), "white", { at: [0, 0, -0.09], turn: [0, 0, Math.PI / 2], gloss: 0.3 }).done(), solid, this.group); this.gear.position.copy(facing(-0.4, -0.02));
     for (const m of this.mats) m.fog = false;
   }
+  /** the captain's yoke, for the hands; and where the throttles' heads are now (the deck's frame) */
+  get yoke(): THREE.Object3D { return this.wheels[0]!; }
+  knob(out: THREE.Vector3): THREE.Vector3 { const a = this.throttles[1]!.rotation.x; return out.set(0.01, -0.72 + Math.cos(a) * 0.2, 0.33 + Math.sin(a) * 0.2); }
   private mesh(g: THREE.BufferGeometry, m: THREE.Material, to: THREE.Object3D): THREE.Mesh { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.castShadow = q.receiveShadow = false; to.add(q); return q; }
 
   // ---- how it's shaded -----------------------------------------------------------------------------------------
@@ -204,7 +209,7 @@ export class FlightDeck {
   }
 
   private seat(h: Heap, x: number): void {
-    const z = -0.12, y = -0.84;
+    const z = SEAT.z, y = -0.84;
     h.box(0.16, 0.34, 0.3, "metal", [x, FLOOR + 0.18, z], { gloss: 0.3, ao: 0.7 }).box(0.5, 0.12, 0.5, "seat", [x, y, z], { r: 0.045, turn: [-0.06, 0, 0] }).box(0.46, 0.05, 0.42, "sheep", [x, y + 0.062, z + 0.01], { r: 0.024, turn: [-0.06, 0, 0], gloss: 0 });
     h.box(0.49, 0.72, 0.11, "seat", [x, y + 0.4, z - 0.29], { r: 0.05, turn: [-0.16, 0, 0] }).box(0.42, 0.6, 0.05, "sheep", [x, y + 0.39, z - 0.232], { r: 0.024, turn: [-0.16, 0, 0], gloss: 0 }).box(0.27, 0.17, 0.09, "seat", [x, y + 0.86, z - 0.375], { r: 0.04, turn: [-0.16, 0, 0] });
     for (const s of [1, -1]) h.box(0.055, 0.04, 0.33, "dark", [x + 0.275 * s, y + 0.2, z - 0.06], { r: 0.018, gloss: 0.25 }).box(0.03, 0.17, 0.05, "metal", [x + 0.275 * s, y + 0.1, z - 0.18], { gloss: 0.3 });

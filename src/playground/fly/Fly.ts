@@ -17,6 +17,7 @@ import type { Plane } from "../../world/real/airfield/ops";
 import type { PlaneHeardFrom } from "../../engine/audio/OwnPlane";
 import { handIcon, handKind } from "../ui/padIcons";
 import { FlightDeck } from "./FlightDeck";
+import { Captain } from "./Captain";
 import { Displays, type Told } from "./Displays";
 import { compass, FlightHud, type Shown } from "./FlightHud";
 import { LandingGuide } from "./LandingGuide";
@@ -49,7 +50,7 @@ export interface FlyOptions {
 type Phase = "none" | "in" | "fly" | "out" | "moving" | "broken";
 /** where the door is, and where he's put down from it (left of, ahead of the main wheels) */
 const DOOR = { left: 7.2, ahead: 24.4 };
-const ENGINES = new THREE.Vector3(), BACK = new THREE.Quaternion();
+const KNOB = new THREE.Vector3(), ENGINES = new THREE.Vector3(), BACK = new THREE.Quaternion();
 const REST = 0.04, D = Math.PI / 180, clamp = THREE.MathUtils.clamp;
 /** the points of it that mustn't meet anything, each with how far round it counts */
 const EDGES: readonly (readonly [number, number, number])[] = [[-0.25, 5.4, 30.4], [24.8, 5.7, -9], [-25.3, 5.7, -9], [8.7, 3, 8.5], [-9.2, 3, 8.5], [-0.25, 17.5, -22], [-0.25, 7, -23]];
@@ -68,7 +69,7 @@ export class Fly {
   readonly rot = new THREE.Quaternion();
   private readonly from = { at: new THREE.Vector3(), rot: new THREE.Quaternion() };
   private near: Plane | null = null;
-  private deck: FlightDeck | null = null;
+  private deck: FlightDeck | null = null; private captain: Captain | null = null; private leverT = 9; private leverWas = 0;
   private readonly vapour: Vapour;
   private readonly prompt = document.createElement("div");
   private readonly dark = document.createElement("div");
@@ -218,6 +219,12 @@ export class Fly {
     if (within && !this.deck) { this.deck = new FlightDeck(new Displays(this.strips, { heightAt: this.o.heightAt, ...this.o.bounds })); this.o.scene.add(this.deck.group); }
     if (this.deck) this.deck.group.visible = !!within;
     if (within) this.deck!.update(dt, this.at, this.rot, this.cams.pos, this.tell(), { pitch: m.surfaces.elevator, roll: m.surfaces.aileron, flaps: m.levers.flaps, gearDown: m.levers.gear });
+    if (within) {
+      // (the right hand stays on the throttles taking off and low down coming in, and a moment after they're moved)
+      const L = m.levers, v = L.thrust - (L.reverse ? 1 : 0); if (Math.abs(v - this.leverWas) > 0.004) this.leverT = 0; else this.leverT += dt; this.leverWas = v;
+      const on = this.leverT < 2 || (m.grounded && m.speed > 3 && m.speed < 62) || (!m.grounded && L.gear && m.above < 300 && this.flew);
+      this.captain ??= new Captain(this.deck!.yoke); this.captain.update(dt, this.o.player.character, this.deck!.group, this.deck!.knob(KNOB), on, dt);
+    } else this.captain?.leave();
     this.vapour.resolution(innerHeight); camera.position.copy(this.cams.pos); camera.quaternion.copy(this.cams.quat);
     const fov = this.cams.fov * (this.o.options.get("display.fov") / 55) ** 0.6;
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
@@ -308,7 +315,7 @@ export class Fly {
   private leave(gone = false): void {
     const m = this.crew.model, p = this.plane; m.running = false;
     if (p) { p.speed = 0; p.thrust = 0; p.landing = p.strobe = p.beacon = false; this.o.planes.ops?.leave(); if (gone) p.stage = "gone"; }
-    this.o.planes.within = null; if (this.deck) this.deck.group.visible = false;
+    this.o.planes.within = null; if (this.deck) this.deck.group.visible = false; this.captain?.leave();
     this.phase = "none"; this.plane = null; this.hud.update(0, null); this.hud.say(null); this.guide.update(9, null, 0); this.card.hidden = true; this.cardKey = "";
   }
   private setDown(at: THREE.Vector3, yaw: number): void {

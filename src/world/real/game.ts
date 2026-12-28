@@ -923,7 +923,7 @@ export async function startReal(s: Shared): Promise<void> {
         ownEyes.update(raw, follow.eyes, p, head.getWorldPosition(eyeAt), player.character.scale, follow.yaw, follow.pitch, Math.hypot(player.move.vx, player.move.vz), THREE.MathUtils.smoothstep(phone.eyes ? phone.look : follow.focusK, 0, phone.eyes ? 1 : 0.6), player.facing);
       } else ownEyes.cut();
     }
-    player.character.headless((ownEyes.inside || (phone.eyes && phone.look > 0)) && afoot);
+    player.character.headless((ownEyes.inside || !!fly?.inside || (phone.eyes && phone.look > 0)) && afoot);
     sound.indoors += ((rooms?.inside && !hovering ? 1 : 0) - sound.indoors) * Math.min(1, raw * 4);
     if (hovering) hover.apply(camera);
     acts.photo.apply(camera);
