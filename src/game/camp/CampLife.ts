@@ -106,10 +106,17 @@ export class CampLife {
   private served = 0;
   private bye = 0;
   private log = -1;
+  /** (just taken: the same press doesn't stand him up) */
+  private took = 0;
+  /** sat down: how long since, and which way round he's best seen */
+  private sat = 0;
+  private view = 0;
   constructor(private readonly o: CampWorld) {}
 
   /** a glass is being held out to you: the action button's for that */
-  get offering(): boolean { return this.serving?.step === "offer" && this.near; }
+  get offering(): boolean { return this.took > 0 || this.serving?.step === "offer" && this.near; }
+  /** he's in one of their tents; and near enough to one for the view to mind its walls */
+  inTent = false; byTent = false;
   private get near(): boolean { const h = this.people[0]?.e, p = this.o.player.character.root.position; return !!h && Math.hypot(h.x - p.x, h.z - p.z) < 2.3; }
   /** for the tests and the console: who's about */
   get who(): readonly { part: Part; e: Extra | null }[] { return this.people; }
@@ -136,7 +143,13 @@ export class CampLife {
       if (f !== this.at && (!f || !this.at || Math.hypot(this.at.x - p.x, this.at.z - p.z) > Math.hypot(f.x - p.x, f.z - p.z) + 25)) this.go(f);
     }
     const f = this.at;
+    this.took -= dt;
+    this.inTent = this.byTent = false;
     if (!f) return;
+    const [u, v] = this.plan(f, p.x, p.z);
+    this.inTent = tentAt(f.plan, u, v) >= 0;
+    this.byTent = this.inTent || f.plan.tents.some(t => { const c = Math.cos(t.yaw), s = Math.sin(t.yaw), a = u - t.x, b = v - t.z; return Math.abs(a * c - b * s) < t.w / 2 + 4 && Math.abs(a * s + b * c) < t.d / 2 + 4; });
+    this.sat = player.perch ? this.sat + dt : 0;
     if (this.log >= 0 && (this.log += dt) > 0.75) { this.log = -1; fires.feed(f); this.cheer(); }
     if ((this.slow += dt) < 0.15) return;
     const step = this.slow;
@@ -147,7 +160,32 @@ export class CampLife {
     this.greet(p);
     // a log on the fire
     const d = Math.hypot(f.x - p.x, f.z - p.z);
-    this.o.prompt("camp-fire", free && !player.perch && d < f.plan.fire.r + 1.5 && fires.fedFor(f) > 45 && this.log < 0 ? { text: LOG, at: () => f, r: f.plan.fire.r + 1.5, act: () => { this.o.prompt("camp-fire", null); player.manners.start("give", 1.2); this.log = 0; } } : null);
+    this.o.prompt("camp-fire", free && !player.perch && d < f.plan.fire.r + 1.5 && fires.fedFor(f) > 45 && this.log < 0 ? { text: LOG, at: () => d < f.plan.fire.r + 0.95 ? p : f, r: f.plan.fire.r + 1.5, act: () => { this.o.prompt("camp-fire", null); player.manners.start("give", 1.2); this.log = 0; } } : null);
+  }
+
+  private plan(f: CampFire, x: number, z: number): [number, number] {
+    const c = Math.cos(f.site.yaw), n = Math.sin(f.site.yaw), dx = x - f.site.x, dz = z - f.site.z;
+    return [dx * c - dz * n, dx * n + dz * c];
+  }
+
+  /**
+   * He's just sat down: the way the view comes round to (as somebody's heading that it's behind), for a moment, or null.
+   * By the fire it's over his shoulder, the flames beyond him; in a tent, his back to its wall, it's from one side, along the row of them.
+   */
+  turn(): number | null {
+    const f = this.at, seat = this.o.player.perch?.seat;
+    if (!f || !seat || this.sat > 1.8) return null;
+    if (this.sat < 0.05 || !this.view) {
+      const [u, v] = this.plan(f, seat.x, seat.z), k = tentAt(f.plan, u, v);
+      if (k < 0) this.view = seat.yaw + 0.42;
+      else {
+        // (from the side away from the middle, if there's room to stand back there)
+        const t = f.plan.tents[k]!, own = seat.yaw - f.site.yaw, room = (a: number): number => { let d = 0; while (d < 3 && tentAt(f.plan, u + Math.sin(a) * (d + 0.3), v + Math.cos(a) * (d + 0.3)) === k) d += 0.3; return d; };
+        const mid = Math.atan2(t.x - u, t.z - v), side = Math.sin(mid - own) > 0 ? -1.2 : 1.2, a = room(own + side) >= 1.8 ? side : -side;
+        this.view = seat.yaw + a - Math.PI;
+      }
+    }
+    return this.view;
   }
 
   /** Off to another camp, or away from all of them. */
@@ -252,8 +290,7 @@ export class CampLife {
   /** The host: a glass poured, brought to you where you sit, and back to his coals. */
   private host(dt: number, free: boolean, p: THREE.Vector3): void {
     const { player, crowd, foot, prompt } = this.o, s = this.people[0], f = this.at!, e = s?.e;
-    const c = Math.cos(f.site.yaw), n = Math.sin(f.site.yaw), dx = p.x - f.site.x, dz = p.z - f.site.z, inn = tentAt(f.plan, dx * c - dz * n, dx * n + dz * c);
-    const guest = free && (!!player.perch?.sat || inn >= 0 && player.move.vx ** 2 + player.move.vz ** 2 < 0.04 || Math.hypot(p.x - f.x, p.z - f.z) < 4.5 && player.move.vx ** 2 + player.move.vz ** 2 < 0.04);
+    const guest = free && (!!player.perch?.sat || this.inTent && player.move.vx ** 2 + player.move.vz ** 2 < 0.04 || Math.hypot(p.x - f.x, p.z - f.z) < 4.5 && player.move.vx ** 2 + player.move.vz ** 2 < 0.04);
     this.thirsty = guest && player.cupLeft === 0 ? this.thirsty + dt : guest ? 0 : Math.max(0, this.thirsty - dt);
     if (!s || !e?.here || e.busy) { if (this.serving) { this.serving = null; prompt("camp-tea", null); } return; }
     const w = e.w, home = sitePoint(f.site, f.plan.tea.x, f.plan.tea.z), S = this.serving;
@@ -296,6 +333,7 @@ export class CampLife {
       const what = S.what;
       prompt("camp-tea", { text: TAKE[what], at: () => ({ x: p.x, z: p.z }), r: 3, act: () => {
         prompt("camp-tea", null);
+        this.took = 0.4;
         if (!player.takeCup(what === "gahwa" ? 2 : 4)) return;
         player.manners.start("give", 0.9);
         this.o.hold(what); w.cup = undefined; this.served++; this.bye = 1; this.thirsty = 0;

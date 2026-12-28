@@ -46,7 +46,7 @@ void main() {
   if (burn <= 0.01) { gl_Position = vec4(9.0, 9.0, 9.0, 1.0); return; }
   if (vKind < 0.5) {
     // a sheet of flame, stood up and turned to you; one behind another
-    float k = aWhat.w - 1.0, high = size * (0.32 + 1.18 * burn) * (1.0 - 0.16 * abs(k)) * (0.94 + 0.06 * sin(t * 7.3 + seed * 9.0)), up = position.y * 0.5 + 0.5;
+    float k = aWhat.w - 1.0, high = size * (0.30 + 0.95 * burn) * (1.0 - 0.16 * abs(k)) * (0.94 + 0.06 * sin(t * 7.3 + seed * 9.0)), up = position.y * 0.5 + 0.5;
     vec3 away = normalize(vec3(to.x, 0.0, to.z) + vec3(1e-4, 0.0, 0.0));
     p += right * (position.x * size * (0.34 + 0.26 * min(burn, 1.2)) + k * 0.13 * size) - away * k * 0.13 * size + vec3(0.0, up * high - 0.03, 0.0);
     p.xz += uWind * up * up * 0.05 * high;
@@ -103,8 +103,8 @@ void main() {
     if (a < 0.004) discard;
     vec3 col = mix(vec3(0.75, 0.085, 0.008), vec3(1.0, 0.30, 0.035), smoothstep(0.04, 0.34, heat));
     col = mix(col, vec3(1.0, 0.60, 0.16), smoothstep(0.3, 0.72, heat));
-    col = mix(col, vec3(1.0, 0.86, 0.50), smoothstep(0.72, 1.15, heat));
-    c = vec4(col * a * mix(1.5, 1.15, uNight), a * 0.35);
+    col = mix(col, vec3(1.0, 0.86, 0.50), smoothstep(0.78, 1.25, heat));
+    c = vec4(col * a * mix(1.15, 0.62, uNight), a * 0.5);
   } else if (vKind < 1.5) {
     float d = length(vAt), a = vHow.z * (1.0 - smoothstep(0.35, 1.0, d));
     if (a < 0.01) discard;

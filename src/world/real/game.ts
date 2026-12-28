@@ -1057,11 +1057,14 @@ export async function startReal(s: Shared): Promise<void> {
     if (phone.eyes) follow.focusK = follow.focus ? 1 : 0;
     follow.down = player.action === "physical" || player.action === "getup" ? 1 : 0;
     // (indoors, and by an opened building, the camera keeps to the room: close in over the shoulder)
-    follow.indoors = rooms?.inside && !drive.driving ? 1 : 0;
-    follow.probe = rooms?.openNear(p.x, p.z, 4) && !drive.driving ? (from, dir, far) => probe.cast(from, dir, far) : null;
+    // (and to a camp's tent; sat down there, it comes round to where he's best seen from)
+    follow.indoors = (rooms?.inside || camps?.inTent) && !drive.driving ? 1 : 0;
+    const round = ctl.lookX || ctl.lookY || drive.driving ? null : camps?.turn() ?? null;
+    if (round !== null) follow.trail(raw, round, false);
+    follow.probe = (rooms?.openNear(p.x, p.z, 4) || camps?.byTent) && !drive.driving ? (from, dir, far) => probe.cast(from, dir, far) : null;
     const lying = follow.down === 1, afoot = !drive.driving && !drive.boarding;
     follow.eyes = options.get("gameplay.walkView") === "eyes" && afoot && !lying && player.swim.shown < 0.2 && !hovering && !photoOn && !arrival.busy && !riding;
-    if (!drive.view(raw)) follow.update(raw, viewAt.set(p.x, p.y + 0.3 * player.swim.shown, p.z), player.params.height / 100 * (1 - 0.24 * player.seated), [], follow.indoors ? undefined : viewFloor);
+    if (!drive.view(raw)) follow.update(raw, viewAt.set(p.x, p.y + 0.3 * player.swim.shown, p.z), player.params.height / 100 * (1 - 0.24 * player.seated - 0.2 * player.low), [], follow.indoors && !camps?.inTent ? undefined : viewFloor);
     // (the camera right behind their head in a tight room: they'd fill the view)
     if (!drive.driving && !drive.boarding) player.character.root.visible = !(follow.close > 0.5 && follow.focusK === 0) || hovering || photoOn || ownEyes.inside;
     // from their own eyes: over the camera behind, and out of their head's way
@@ -1086,7 +1089,7 @@ export async function startReal(s: Shared): Promise<void> {
     phone.see(camera, player.character.root.visible);
     env.update(paused ? 0 : raw * timeScale, p, clearDay, edge, focus);
     env.gentle = options.get("access.gentleFlash");
-    rain.under(raw, camera.position, drive.inCabin || !!services?.inCabin, !!rooms?.inside && !hovering);
+    rain.under(raw, camera.position, drive.inCabin || !!services?.inCabin, (!!rooms?.inside || !!camps?.inTent) && !hovering);
     rain.update(paused ? 0 : raw * timeScale, env.now.rain, env.now.windX, env.now.windZ, camera.fov, pipeline.renderHeight);
     sound.submerged = player.swimming && !hovering && !drive.driving ? Math.min(1, player.swim.strokes.under) : 0;
     player.character.sea(player.waterDepth > 0 && !drive.driving ? SEA + seaRise(p.x, p.z) : null);

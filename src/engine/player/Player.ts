@@ -386,6 +386,8 @@ export class Player {
   private propK = 0;
   private propRail = false;
   /** 0 … 1: down on a seat (the camera comes down with him) */
+  /** 0 … 1: how far down on a cushion on the ground */
+  get low(): number { return this.floorSit?.weight ?? 0; }
   get seated(): number { return this.perch ? this.sat : this.sat *= 0.94; }
   private sat = 0;
   /** the sea, where there's one to swim in (null: none, and nothing of it costs anything) */
