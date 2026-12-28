@@ -91,6 +91,10 @@ export class FairyLights {
             // (a dot: never less than about a pixel, so far off it still sparkles, and never a ball
             // close to; a flash is brighter, hardly bigger. scale: half the picture's height, px)
             float fine = max(1.0, scale / 540.0);
+            // (seen from high up, a palm's hundred lights lie in a few pixels: each only as bright as its real size there,
+            // or an avenue would be a white bar)
+            float least = ${PX.min.toFixed(2)} * sqrt(fine), aloft = smoothstep(60.0, 220.0, cameraPosition.y - position.y);
+            vFairy *= mix(1.0, pow(min(1.0, gl_PointSize / least), 0.75), aloft);
             gl_PointSize = clamp(gl_PointSize, ${PX.min.toFixed(2)} * sqrt(fine), ${PX.max.toFixed(1)} * fine) * (1.0 + flash * 0.25);
             if (vFairy < 0.004) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
           }`);
