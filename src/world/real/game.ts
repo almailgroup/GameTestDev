@@ -94,6 +94,7 @@ import { BodyLife } from "../../game/body/BodyLife";
 import { hemmed, InHand } from "../../game/body/InHand";
 import { People } from "../../game/body/People";
 import { Things } from "../../game/body/Things";
+import { Traces } from "../../game/body/Traces";
 import { Trouble } from "../../game/body/Trouble";
 import { Everyday } from "../../game/body/Everyday";
 import { Rest } from "../../game/body/Rest";
@@ -565,7 +566,12 @@ export async function startReal(s: Shared): Promise<void> {
   });
   /** your own cars, standing, on the people's map */
   const stoodCars = new StoodCars(foot, (q, r) => drive.near(q, r));
-  player.onStep = (x, z, loud) => { const g = underWheel(x, player.character.root.position.y, z); sound.step(x, z, g !== "tarmac" && g !== "paving" && !rooms?.inside, loud); };
+  // what he leaves behind him: wet footprints after a swim, his shoes' marks in the sand
+  const SOFT = new Set(["sand", "dirt", "sabkha"]), traces = new Traces(scene, player, (x, z) => !rooms?.inside && SOFT.has(underWheel(x, player.character.root.position.y, z))), _toe = new THREE.Vector3(), _heel = new THREE.Vector3();
+  player.onStep = (x, z, loud, foot) => {
+    if (foot !== undefined) { const s = foot ? "r" : "l", ball = player.character.bone(`ball_${s}`), ankle = player.character.bone(`foot_${s}`); if (ball && ankle) { ball.getWorldPosition(_toe).lerp(ankle.getWorldPosition(_heel), 0.42); _toe.y = player.character.root.position.y; traces.step(s, _toe); } }
+    const g = underWheel(x, player.character.root.position.y, z); sound.step(x, z, g !== "tarmac" && g !== "paving" && !rooms?.inside, loud);
+  };
   // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
   drive.onImpact = (dv, at) => { sound.play("impact", at.x, at.z, dv); crowd.crash(at.x, at.z, dv); };
   traffic.onCrash = e => { sound.play("impact", e.x, e.z, e.knock); crowd.crash(e.x, e.z, e.knock); };
@@ -648,6 +654,7 @@ export async function startReal(s: Shared): Promise<void> {
   // what the phone's apps do in the world (game/services): fetched once there's a game to do it in; the taxi's back seat has your body as the ferry's deck does
   let services: LiveServices | null = null, rode = false, body: BodyLife | null = null, folk: People | null = null, trouble: Trouble | null = null, gestures: Gestures | null = null, rest: Rest | null = null, day: Everyday | null = null, things: Things | null = null, stranded: Roadside | null = null, squeeze = 0, vaulting = false, tillIn = 0;
   const here: { till: { x: number; z: number; shop: string | null } | null } = { till: null };
+  let towelIn = 0;
   let atTill: ((spot: { x: number; z: number; shop: string | null } | null) => void) | null = null;
   const inHand = new InHand(scene);
   if (!source.fixture) void import("../../game/services/live/start").then(m => {
@@ -717,7 +724,7 @@ export async function startReal(s: Shared): Promise<void> {
       } : null);
     };
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures, rest, day, things, stranded });
+    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures, rest, day, things, stranded, traces });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -929,6 +936,16 @@ export async function startReal(s: Shared): Promise<void> {
     if (!paused && stranded) {
       const at = drive.at ?? player.character.root.position;
       stranded.update(raw, { x: at.x, z: at.z, free: !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !player.perch && !things?.busy && !folk?.on && !rooms?.inside, hot: life.heat > 0.5, quiet: !riding && !rooms?.inside && !trouble?.law.stars });
+    }
+    if (!paused) {
+      traces.update(animDt, { swimming: player.swimming, sun: !rooms?.inside && life.heat > 0.5 && env.sunDir.y > 0.1 });
+      // (wet, at the back of his own car: there's a towel in it)
+      if (services && (towelIn -= raw) <= 0) {
+        towelIn = 0.4;
+        const c = traces.wet > 0.25 && !player.active && !drive.driving && !player.swimming && !things?.busy ? drive.services.last() : null, me = player.character.root.position;
+        const rear = c && !c.driven ? { x: c.x - Math.sin(c.yaw) * (c.length / 2 + 0.45), z: c.z - Math.cos(c.yaw) * (c.length / 2 + 0.45) } : null;
+        services.world.prompt("towel", rear && Math.hypot(rear.x - me.x, rear.z - me.z) < 1.5 ? { text: both("Dry off", "نشّف"), at: () => rear, r: 1.8, act: () => { if (!player.manners.busy) { player.manners.start("brush", 2.1); traces.wet = 0; services?.world.prompt("towel", null); } } } : null);
+      }
     }
     if (!paused) things?.update(animDt, raw, { free: !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !player.perch, building: rooms?.inside?.kind ?? null, till: here.till });
     if (gestures && body) gestures.update(paused ? 0 : animDt, real, {

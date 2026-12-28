@@ -540,7 +540,7 @@ export class Player {
   }
 
   /** told as each foot's put down: where, and how hard (0.2 creeping … 1 a heavy landing) */
-  onStep: ((x: number, z: number, loud: number) => void) | null = null;
+  onStep: ((x: number, z: number, loud: number, /** which: 0 the left; none: both at once */ foot?: 0 | 1) => void) | null = null;
   private readonly wasDown: [boolean, boolean] = [true, true];
   private readonly sinceStep: [number, number] = [9, 9];
   /** the feet put down since the last frame (`landing`: how fast it came down, m/s, if it's just landed; `v` its pace) */
@@ -550,7 +550,7 @@ export class Player {
     for (const i of [0, 1] as const) {
       const down = this.contact[i], since = (this.sinceStep[i] += dt);
       if (down === null) continue;
-      if (down && !this.wasDown[i] && since > 0.2 && grounded && v > 0.35) { this.sinceStep[i] = 0; this.onStep?.(p.x, p.z, Math.min(0.9, 0.24 + v * 0.1)); }
+      if (down && !this.wasDown[i] && since > 0.2 && grounded && v > 0.35) { this.sinceStep[i] = 0; this.onStep?.(p.x, p.z, Math.min(0.9, 0.24 + v * 0.1), i); }
       this.wasDown[i] = down;
     }
   }
