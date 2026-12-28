@@ -42,6 +42,8 @@ const MORE: readonly CampAt[] = [
   // off the Abdali road
  { at: [29.605949, 47.760908], rot: 182, kind: "hair", seed: 130 },
  { at: [29.604569, 47.763018], rot: 170, kind: "friends", seed: 131 },
+  // behind the overlook on Mutla Ridge
+  { at: [29.416860, 47.687531], rot: 62, kind: "yard", seed: 132 },
 ];
 
 const listed: Record<string, string> = { camp1: "Desert camp (Mutla Ridge)", camp13: "Winter camps (Mutla)", camp17: "Winter camps (Subiya road)", camp22: "Winter camps (Julaia)", camp26: "Winter camps (Salmi road)" };

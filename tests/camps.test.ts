@@ -1,11 +1,12 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { busyAt, castOf, childOf } from "../src/game/camp/CampLife";
+import * as THREE from "three";
+import { busyAt, CampLife, castOf, childOf } from "../src/game/camp/CampLife";
 import { Kit, type KitSolid } from "../src/world/kit/Kit";
 import { camp } from "../src/world/kit/lib/camp/build";
 import { campPlan, SEAT, SIZES, tentAt, type CampKind } from "../src/world/kit/lib/camp/plan";
 import { burnAt, fedBy } from "../src/world/real/campFires";
 import { campOf, moreCamps } from "../src/world/real/camps";
-import { allSites, footCentre, footprint, footRadius, polysOverlap } from "../src/world/real/sites";
+import { allSites, footCentre, footprint, footRadius, polysOverlap, sitePoint } from "../src/world/real/sites";
 
 const KINDS = Object.keys(SIZES) as CampKind[], SITES = allSites(), CAMPS = SITES.filter(s => s.build === "camp");
 
@@ -82,5 +83,69 @@ describe("the fire", () => {
   it("burns of an evening, dies down by morning, and leaps up for a log", () => {
     expect(burnAt(20)).toBeGreaterThan(0.9); expect(burnAt(8)).toBeLessThan(0.2); expect(burnAt(24)).toBeCloseTo(burnAt(0));
     expect(fedBy(-1)).toBe(0); expect(fedBy(5)).toBeGreaterThan(0.6); expect(fedBy(400)).toBe(0); expect(fedBy(-1e9)).toBe(0); expect(fedBy(1e9)).toBe(0);
+  });
+});
+
+describe("a guest", () => {
+  /** a camp with stand-ins for its people, who go where they're sent at once */
+  function visit(id: string) {
+    const site = CAMPS.find(s => s.id === id)!, plan = campOf(site)!, [fx, fz] = sitePoint(site, plan.fire.x, plan.fire.z), prompts = new Map<string, { text: { en: string }; act: () => void }>(), said: string[] = [], held: string[] = [];
+    let fed = 1e9;
+    const fire = { site, plan, x: fx, y: 10, z: fz, size: 1, foot: 0, fed: -1e9, burn: 1 }, people: Record<string, never>[] = [];
+    const player = { character: { root: { position: new THREE.Vector3(fx + 60, 10, fz), rotation: { y: 0 } } }, move: { vx: 0, vz: 0 }, perch: null as { sat: boolean } | null, cupLeft: 0, takeCup(n: number) { this.cupLeft = n; return true; }, manners: { start: () => {} } };
+    const manners = { busy: false, leftFree: true, start: () => {}, speak: () => {}, nod: () => {}, laugh: () => {}, drop: () => {} };
+    const life = new CampLife({
+      fires: { at: (x: number, z: number, r: number) => Math.hypot(x - fx, z - fz) < r ? fire : null, feed: () => { fed = 0; }, fedFor: () => fed } as never,
+      crowd: { people, mannersOf: () => manners, place: (w: { c: { root: { position: THREE.Vector3 } }; heading: number }, x: number, z: number, h: number, y: number) => { w.c.root.position.set(x, y, z); w.heading = h; }, sit: () => true } as never,
+      player: player as never, foot: { gap: () => 5 } as never, prompt: (k, p) => { if (p) prompts.set(k, p as never); else prompts.delete(k); },
+      come: (at, face, women) => {
+        const w = { mode: "stand", away: false, heading: face, c: { scale: 1, params: { sex: women ? "female" : "male" }, root: { position: new THREE.Vector3(at.x, 10, at.z) }, wear: () => {}, apply: () => {}, bone: () => undefined } } as never as Record<string, never> & { c: { root: { position: THREE.Vector3 } } };
+        people.push(w);
+        const e = { w, here: true, busy: false, get x() { return w.c.root.position.x; }, get z() { return w.c.root.position.z; }, walk: (to: { x: number; z: number }) => { w.c.root.position.x = to.x; w.c.root.position.z = to.z; return true; }, stand: () => {}, sit: () => {}, give: () => {}, leave: () => { e.here = false; } };
+        return e as never;
+      },
+      tell: (_w, t) => { said.push(t.en); }, hour: () => 20, mobile: false, hold: w => { held.push(w); },
+    });
+    const run = (secs: number) => { for (let t = 0; t < secs; t += 1 / 30) life.update(1 / 30, true); };
+    return { site, plan, life, player, prompts, said, held, run, fire, fed: () => fed };
+  }
+  it("is greeted, finds a seat nobody has, is brought coffee and then tea or karak for nothing, and wished well as he goes", () => {
+    const v = visit("camp1");
+    v.run(4);
+    expect(v.life.who.filter(q => q.e).length).toBe(v.life.who.length);
+    expect(v.said).toEqual([]);
+    const { x, z } = v.fire;
+    let seat = null as ReturnType<CampLife["seat"]>;
+    for (let r = 1; r < 5 && !seat; r += 0.5) seat = v.life.seat(x + r, z, 2.5);
+    expect(seat).not.toBe(null);
+    v.player.character.root.position.set(seat!.x, 10, seat!.z);
+    v.run(1);
+    expect(v.said.length).toBe(1);
+    v.player.perch = { sat: true };
+    for (let i = 0; i < 3; i++) {
+      for (let t = 0; t < 40 && !v.prompts.has("camp-tea"); t++) v.run(0.5);
+      expect(v.life.offering, `glass ${i}`).toBe(true);
+      expect(v.prompts.get("camp-tea")!.text.en).toMatch(/^Take the/);
+      expect(v.prompts.get("camp-tea")!.text.en).not.toMatch(/fils|KD/);
+      v.prompts.get("camp-tea")!.act();
+      expect(v.player.cupLeft).toBeGreaterThan(0); expect(v.prompts.has("camp-tea")).toBe(false);
+      v.run(3); v.player.cupLeft = 0;
+    }
+    expect(v.held[0]).toBe("gahwa"); expect(new Set(v.held).size).toBe(3);
+    v.player.perch = null;
+    v.player.character.root.position.set(x + 45, 10, z);
+    v.run(1);
+    expect(v.said.at(-1)).toMatch(/Go safely|Come again/);
+    v.player.character.root.position.set(x + 400, 10, z);
+    v.run(1.2);
+    expect(v.life.who.length).toBe(0); expect(v.prompts.size).toBe(0);
+  });
+  it("may put a log on the fire", () => {
+    const v = visit("camp3");
+    v.player.character.root.position.set(v.fire.x + v.plan.fire.r + 1, 10, v.fire.z);
+    v.run(1);
+    v.prompts.get("camp-fire")!.act();
+    v.run(2);
+    expect(v.fed()).toBe(0); expect(v.prompts.has("camp-fire")).toBe(false);
   });
 });

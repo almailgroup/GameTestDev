@@ -1049,7 +1049,7 @@ function sabahReserve(k: Kit, c: SiteCtx): void {
 /**
  * The overlook on Mutla Ridge, at the top of the escarpment over Jahra and the bay: a terrace of
  * rough stone and gravel at the edge with a railing, the steel observation tower beside it, 4x4s
- * and quads parked where the off-road tracks come up the slope, and a winter camp's tents behind.
+ * and quads parked where the off-road tracks come up the slope (a winter camp stands behind it: camps.ts).
  */
 function mutla(k: Kit, c: SiteCtx): void {
   const life = c.life, W = 40, D = 30, g = (x: number, z: number) => c.ground(x, z);
@@ -1089,8 +1089,6 @@ function mutla(k: Kit, c: SiteCtx): void {
       for (const o of [-0.9, 0.9]) k.place(x + Math.cos(a) * o, g(x, z) + 0.08, z - Math.sin(a) * o, a, () => flat(k, 0, 0, 0.35, 5.2, "#a58d68", 0));
     }
   }
-  // a winter camp behind the ridge's edge
-  k.place(-30, g(-30, -42), -42, 0.3, () => desert.camp(k, 40, 30, 1971));
 }
 
 // ---- Green Island, on its real outline -------------------------------------------------------------

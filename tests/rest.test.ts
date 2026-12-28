@@ -31,6 +31,28 @@ describe("sitting down", () => {
       expect(p.perch).toBe(null); expect(at(p, "Head").y).toBeGreaterThan(1.45); expect(p.body.ground).toBe("ground");
     }
   }, 60000);
+  it("on a cushion on the ground: his hips down on it, his legs folded, nothing under the floor; and on his feet again after, as he was", () => {
+    const p = b.start(0, 0.9, 0), was = new Map<string, number>(), low = 0.2;
+    b.hold(0.5);
+    for (const n of ["pelvis", "thigh_l", "calf_r"]) was.set(n, p.character.bone(n)!.position.length());
+    expect(p.sitDown({ x: 0, y: 0, z: 0, yaw: 0, low })).toBe(true);
+    let last = at(p, "pelvis"), quick = 0;
+    for (let t = 0; t < 5; t += STEP) { b.tick(); const q = at(p, "pelvis"); quick = Math.max(quick, q.distanceTo(last) / STEP); last = q; }
+    expect(quick, "how fast his hips went").toBeLessThan(3.2);
+    const hips = at(p, "pelvis"), k = p.character.scale;
+    expect(hips.y).toBeGreaterThan(low + 0.06 * k); expect(hips.y).toBeLessThan(low + 0.16 * k);
+    expect(Math.hypot(hips.x, hips.z)).toBeLessThan(0.2);
+    for (const side of ["l", "r"]) {
+      expect(at(p, `foot_${side}`).y, `ankle ${side}`).toBeGreaterThan(0.03); expect(at(p, `foot_${side}`).y).toBeLessThan(0.16); expect(at(p, `ball_${side}`).y).toBeGreaterThan(-0.01);
+      expect(at(p, `calf_${side}`).y, `knee ${side}`).toBeLessThan(0.5); expect(Math.abs(at(p, `calf_${side}`).x)).toBeGreaterThan(0.2);
+      expect(at(p, `hand_${side}`).y, `hand ${side}`).toBeGreaterThan(0.12);
+    }
+    expect(at(p, "Head").z).toBeLessThan(0.45); expect(at(p, "Head").y).toBeGreaterThan(0.75);
+    p.standUp();
+    for (let t = 0; t < 2.8; t += STEP) b.tick();
+    expect(p.perch).toBe(null); expect(at(p, "Head").y).toBeGreaterThan(1.45);
+    for (const [n, l] of was) if (n !== "pelvis") expect(p.character.bone(n)!.position.length()).toBeCloseTo(l, 4);
+  }, 60000);
   it("not in the air, or twice over; and knocked off it he's off it", () => {
     const p = b.start(0, 0.9), seat = { x: 0, y: 0, z: 0, yaw: 0 };
     b.hold(0.3);

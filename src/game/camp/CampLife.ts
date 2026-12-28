@@ -144,7 +144,7 @@ export class CampLife {
     this.fill(step, p);
     this.talk(step);
     this.host(step, free, p);
-    this.greet(step, p);
+    this.greet(p);
     // a log on the fire
     const d = Math.hypot(f.x - p.x, f.z - p.z);
     this.o.prompt("camp-fire", free && !player.perch && d < f.plan.fire.r + 1.5 && fires.fedFor(f) > 45 && this.log < 0 ? { text: LOG, at: () => f, r: f.plan.fire.r + 1.5, act: () => { this.o.prompt("camp-fire", null); player.manners.start("give", 1.2); this.log = 0; } } : null);
@@ -227,10 +227,10 @@ export class CampLife {
   }
 
   /** You've come: somebody says so. And when you go, after a glass. */
-  private greet(dt: number, p: THREE.Vector3): void {
+  private greet(p: THREE.Vector3): void {
     const f = this.at!, [cx, cz] = sitePoint(f.site, 0, 0), out = Math.hypot(p.x - cx, p.z - cz);
     if (this.bye > 0 && out > f.plan.w / 2 + 3) { this.bye = 0; this.o.tell("them", BYE[f.plan.seed % BYE.length]!); }
-    if (this.greeted || (this.bye -= dt) > 1e8) return;
+    if (this.greeted) return;
     let best: Someone | null = null, d = 7.5;
     for (const s of this.people) { if (!s.e?.here || s.part.who !== "man" || s.e.busy) continue; const q = Math.hypot(s.e.x - p.x, s.e.z - p.z) + (s.part.host ? -1 : 0); if (q < d) { d = q; best = s; } }
     if (!best) return;
