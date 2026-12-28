@@ -33,6 +33,7 @@ import carry
 import cloth
 import faces
 import figure
+import headcloth
 import outfits
 import paint
 import paint_skin
@@ -105,6 +106,41 @@ def take(P, o, lods):
     if P.bind is not None:
         P.bind = (P.bind[0][o], P.bind[1][o])
     P.lods = lods
+
+
+def opened(P, bones):
+    """Cloth in an armpit is crumpled while the arm hangs, and so is the way its points face; lifted, that was a torn black
+    streak. Nobody sees it but lifted: so there it faces as the cloth does with the arms out, as a body stands at rest."""
+    w = P.W[:, [i for i, b in enumerate(bones) if b.startswith(("upperarm", "lowerarm", "hand"))]].sum(1)
+    n = parts.shade(P.p, P.lods[0], P.place)
+    # (evened out over its neighbours, a seam's two sides together)
+    same = np.unique(P.place, return_inverse=True)[1].ravel()
+    t = same[P.lods[0]]
+    a, b = np.concatenate([t[:, 0], t[:, 1], t[:, 2]]), np.concatenate([t[:, 1], t[:, 2], t[:, 0]])
+    m = np.zeros((same.max() + 1, 3))
+    m[same] = n
+    for _ in range(6):
+        e = m.copy()
+        np.add.at(e, a, m[b])
+        np.add.at(e, b, m[a])
+        m = e / np.maximum(1e-9, np.linalg.norm(e, axis=1, keepdims=True))
+    n = m[same]
+    ramp = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+    k = np.clip(6 * w * (1 - w), 0, 1) * ramp(0.05, -0.35, n[:, 1])
+    n = P.n * (1 - k[:, None]) + n * k[:, None]
+    n /= np.maximum(1e-9, np.linalg.norm(n, axis=1, keepdims=True))
+    # (and never away from a triangle it's a corner of)
+    t = P.lods[0]
+    f = np.cross(P.p[t[:, 1]] - P.p[t[:, 0]], P.p[t[:, 2]] - P.p[t[:, 0]])
+    f /= np.maximum(1e-12, np.linalg.norm(f, axis=1, keepdims=True))
+    for _ in range(12):
+        e = n.copy()
+        for c in range(3):
+            i = t[:, c]
+            bad = ((n[i] * f).sum(1) < 0) & (k[i] > 0)
+            np.add.at(e, i[bad], 0.4 * f[bad])
+        n = e / np.maximum(1e-9, np.linalg.norm(e, axis=1, keepdims=True))
+    P.n = n
 
 
 def moves8(d, least=1e-4):
@@ -276,6 +312,8 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, 
                 P = parts.bind_to(P, near[P.sex], bones)
         if name in BAGS:
             bagged(P, BAGS[name])
+        if not on_skin(name) and not name.startswith(("ghutra", "hair", "beard", "crossbag_", "backpack_", "handbag_", "shoulderbag_")):
+            opened(P, bones)
         if name in FAR:
             if name in SLEEVES:
                 apart(P, 2, FAR[name], SLEEVES[name])
@@ -350,7 +388,11 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, 
         own_tree = solid[P.sex] if name.startswith("skin_") else parts.tree(P.pose, P.lods[0])
         # (in 63rds)
         rec["shade"] = stream(out, np.round(lit_by_itself(name, parts.shading(P, own_tree, solid[P.sex], store, name.startswith("ghutra"))) / 255 * 63).astype(np.uint8), 4)
-        if P.moves:
+        if name.startswith("ghutra"):
+            # (what a lifted arm does to it, and which of all such points its first is: scarf.ts. In steps no finer than show: a phone's crowd sees it from further off)
+            fine = (0.0025, 0.045) if levels[0] == 0 else (0.004, 0.08)
+            rec["lift"] = [sum(r["n"] for r in recs.values() if "lift" in r), *([round(s, 9), *stream(out, b, 4)] for b, s in (moves8(P.moves[l + n], f) for l in headcloth.LIFTS for n, f in zip(("", "_n"), fine)))]
+        elif P.moves:
             rec["moves"] = {}
             for k in figure.SHAPES:
                 # (a shape that leaves it where it is: nothing)
@@ -476,6 +518,10 @@ def covers(w, made, say):
                 if g in long:
                     # shins stay: the hem swings up off them
                     hit &= ~((q[:, 1] < 0.30) & (P.leg[one] > 0.5) if inner.startswith("skin") else (q[:, 1] < 0.30))
+                if g in long and g != "dishdasha" and inner.startswith("skin"):
+                    # (a wide sleeve's looked into: the forearm stays, as far up as is seen)
+                    fore = P.W[one][:, [i for i, k in enumerate(w.figs[s].skel.names) if k.startswith(("lowerarm", "hand"))]].sum(1)
+                    hem = (fore > 0.5) & (cKDTree(rim(made[g].part)).query(q)[0] < 0.17)
                 if inner.startswith("skin") and g.startswith(("tshirt", "polo", "shirt", "sweater", "tunic", "blouse", "coverall", "sweatshirt", "track", "jacket", "cardigan")):
                     # (an armpit's cloth is pinched between arm and chest, so rays miss it: always under a sleeve)
                     names = w.figs[s].skel.names

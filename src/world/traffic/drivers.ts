@@ -1,13 +1,19 @@
+import { personaOf, type Persona, type PersonaKind } from "../../engine/character/persona";
 import { rush, within } from "../life/rhythm";
 import type { Category } from "./catalog";
 
 /**
- * Who's at the wheel of each vehicle in the traffic: a temperament of their own, drawn from the
- * traffic's seed and the vehicle's number (the same seed, the same drivers), leaning the way drivers
- * of that kind of vehicle do (a sports car's hurries, a lorry's keeps right). From how bold they are
- * comes how fast they'd go against the limit, how close they follow, how late they brake, how small
- * a gap they take; and, each drawn apart, how quick they are to react, how much they wander in their
- * lane and which side of it they like, whether they signal in good time, dither, or look at their phone.
+ * Who's at the wheel of each vehicle in the traffic: a person (engine/character/persona.ts: the one
+ * who's seen sitting in it, `whoDrives`), and how that person drives. The one who's always late and
+ * sure of themselves is fast, close behind, brakes late, cuts in, hoots, signals as they move or not
+ * at all and noses over the line at a red light; the careful elder is slow off the mark, leaves room,
+ * signals for a good three seconds and pulls up well short. What isn't character is drawn from the
+ * traffic's seed and the vehicle's number (the same seed, the same drivers), and all of it leans the
+ * way drivers of that kind of vehicle do (a sports car's hurries, a lorry's keeps right). From how
+ * bold they are at the wheel comes how fast they'd go against the limit, how close they follow, how
+ * late they brake, how small a gap they take, how fast they take a bend; and, each drawn apart, how
+ * quick they are to react, how much they wander in their lane and which side of it they like,
+ * whether they dither or look at their phone.
  *
  * The figures come from:
  * - Kesting, Treiber, Helbing, "Agents for Traffic Simulation" (arXiv 0805.0300), table 2: the
@@ -73,9 +79,27 @@ const LEAN: Record<Category, readonly [mid: number, spread: number, slow: number
 /** how a driver signals: in good time; only as they start across; not at all */
 export const SIGNALS = 0, SIGNALS_LATE = 1, NEVER_SIGNALS = 2;
 
+/** The person at the wheel of the vehicle numbered `uid` (their seed: the body seen in it is made from the same). */
+export const whoDrives = (uid: number): number => Math.imul(uid ^ 0x2c9277b5, 0x5bd1e995) >>> 1;
+
+/** the last person asked for (a place on the road is tried for many times over before one's found) */
+let lastSeed = -1, last: Persona | null = null;
+const person = (seed: number): Persona => (seed === lastSeed && last ? last : (lastSeed = seed, last = personaOf(seed)));
+
+/**
+ * How pushy somebody is at the wheel, 0 … 1 (0.54 the middle of people, 0.21 either side): the
+ * hurried and the sure of themselves most, the careful and the old least.
+ */
+export const pushy = (p: Persona): number => 0.4 * p.hurry + 0.34 * p.bold + 0.16 * p.energy + 0.3 * (1 - p.careful) - 0.1 * p.age;
+const PUSHY_MID = 0.544, PUSHY_WIDE = 1.93;
+const unit = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
+
 /** One driver. Everything about them that doesn't change on the way (`dice`: their random numbers' state). */
 export class Driver {
   dice = 1;
+  /** who they are: their seed (persona.ts), and the one word for them */
+  person = 0;
+  kind: PersonaKind = "steady";
   /** 0 the most careful … 1 the most aggressive */
   bold = 0.5;
   /** (× the road's speed, and the vehicle's own share of it) how fast they'd go with nothing in the way */
@@ -113,6 +137,12 @@ export class Driver {
   phone = 0.06;
   hazards = 1;
   cameras = 1;
+  /** how readily they sound the horn or flash their lamps at somebody, 0 … 1 */
+  horn = 0.45;
+  /** where they pull up at a red light, m short of where most do (under 0: up to the line, their nose over it by as much at the most) */
+  line = 0;
+  /** the sideways pull they take round a bend or a turn, × the most anybody does (0.62 … 1) */
+  corner = 0.82;
 }
 
 /** Make `d` the driver of the vehicle numbered `uid`, in a traffic of this seed. */
@@ -120,40 +150,56 @@ export function drawDriver(d: Driver, seed: number, uid: number, category: Categ
   d.dice = Math.imul(seed ^ 0x2f6b1d35, 0x9e3779b1) ^ Math.imul(uid + 1, 0x85ebca6b);
   luck(d);
   const [mid, spread, slow] = LEAN[category] ?? LEAN.sedan;
-  // (two numbers averaged: most are near the middle)
-  let b = mid + (luck(d) + luck(d) - 1) * spread;
-  const timid = luck(d) < slow;
+  const p = person(whoDrives(uid));
+  d.person = p.seed;
+  d.kind = p.kind;
+  // (who they are, about the middle of their kind of vehicle's drivers; a little of it the day they're having)
+  const lean = (pushy(p) - PUSHY_MID) * PUSHY_WIDE + (luck(d) - 0.5) * 0.25;
+  let b = mid + (lean < -1 ? -1 : lean > 1 ? 1 : lean) * spread;
+  // (the learners and the elderly: among the old and the unsure, as many as that kind of vehicle has)
+  const timid = (p.age > 0.7 || p.bold < 0.2) && luck(d) < slow / 0.29;
   if (timid) b *= 0.25;
   d.bold = b = b < 0.02 ? 0.02 : b > 0.98 ? 0.98 : b;
   const heavy = category === "bus" || category === "truck";
   // (half of all drivers over 0.95 of the limit or so, one in three over it; the boldest well over, the slowest well under)
   d.keen = 0.76 + 0.42 * b + (luck(d) - 0.5) * 0.1 + (b > 0.7 ? (b - 0.7) * 0.3 : 0) - (timid ? 0.06 : 0);
-  // (half within 0.9 s, a quarter over 1.2: the logarithm's bell curve, three numbers added near enough making one)
-  const bell = (luck(d) + luck(d) + luck(d) - 1.5) * 2;
+  // (half within 0.9 s, a quarter over 1.2: the logarithm's bell curve, three numbers added near enough making one;
+  // the old and the slow-moving the slower of them)
+  const bell = (luck(d) + luck(d) + luck(d) - 1.5) * 1.6 + (0.6 * p.age + 0.4 * (1 - p.energy) - 0.416) * 2.44;
   const r = 0.9 * Math.exp(0.43 * bell) * (timid ? 1.25 : 1);
   d.react = r < 0.6 ? 0.6 : r > 1.8 ? 1.8 : r;
-  d.headway = (heavy ? 1.9 : 1.75 - 0.95 * b) + (luck(d) - 0.5) * 0.2;
+  const gap = (heavy ? 1.9 : 1.75 - 0.95 * b + 0.3 * (p.careful - 0.5)) + (luck(d) - 0.5) * 0.2;
+  d.headway = gap < 0.72 ? 0.72 : gap;
   d.still = (heavy ? 3 : 3.2 - 1.9 * b) + (luck(d) - 0.5) * 0.6;
   d.brake = 2.3 + 1.9 * b;
   d.gamble = 3.7 - 1.7 * b;
   d.nerve = 1.2 - 0.68 * b;
-  d.patience = 5 - 3.9 * b;
+  d.patience = (5 - 3.9 * b) * (1.13 - 0.3 * p.hurry);
   d.side = luck(d) + luck(d) - 1;
-  d.wander = 0.19 * (0.75 + luck(d) * 0.5) * (timid ? 1.15 : 1);
+  d.wander = 0.19 * (0.75 + luck(d) * 0.5) * (timid ? 1.15 : 1) * (1.1 - 0.2 * p.careful);
   d.cuts = 0.3 + b * 1.1;
-  const s = luck(d);
-  d.signals = heavy || s > 0.04 + 0.13 * b ? SIGNALS : s < 0.01 + 0.04 * b ? NEVER_SIGNALS : SIGNALS_LATE;
-  d.notice = d.signals === SIGNALS ? 2.4 - 0.85 * b : 0.5;
-  d.dither = timid ? 0.5 : 0.3 * (1 - b) * (1 - b);
-  d.phone = heavy ? 0.01 : 0.03 + luck(d) * 0.08;
-  d.hazards = luck(d) < 0.45 ? 1 : 0;
+  // (the careful signal, and in good time; the careless and the hurried as they move, a few of them never)
+  const s = luck(d), slack = heavy ? 0 : unit(0.55 - p.careful + 0.3 * p.hurry);
+  d.signals = s < 0.008 + 0.11 * slack ? NEVER_SIGNALS : s < 0.03 + 0.5 * slack ? SIGNALS_LATE : SIGNALS;
+  d.notice = d.signals === SIGNALS ? Math.max(1.6, 1.75 + 1.4 * p.careful - 0.7 * b) : 0.5;
+  d.dither = timid ? 0.5 : 0.3 * (1 - b) * (1 - b) + 0.4 * Math.max(0, 0.3 - p.bold);
+  d.phone = heavy ? 0.01 : (0.02 + luck(d) * 0.1) * (0.5 + p.sociable) * (1.3 - 0.6 * p.careful);
+  d.hazards = luck(d) < 0.2 + 0.5 * p.careful ? 1 : 0;
   d.cameras = luck(d) < 0.85 ? 1 : 0;
   // (each their own on every kind of road: the bold open up on a highway, but a good half of it is taste)
   d.open = 0.9 + 0.22 * b + (luck(d) + luck(d) - 1) * (heavy ? 0.05 : 0.13);
   d.town = 1 + (luck(d) + luck(d) - 1) * (heavy ? 0.06 : 0.17);
-  d.pull = (0.62 + 0.7 * b) * (0.82 + luck(d) * 0.36);
+  // (quick off the mark, or slow: how much go they have, as much as how bold)
+  d.pull = (0.62 + 0.7 * b) * (0.8 + luck(d) * 0.26 + p.energy * 0.14);
   d.brake *= 0.88 + luck(d) * 0.24;
   d.steady = 0.012 + luck(d) * luck(d) * 0.045;
+  // (the horn: the hurried and the sure of themselves; the shy and the worn out hardly ever)
+  const loud = 0.45 * p.hurry + 0.3 * p.bold + 0.25 * (1 - p.careful) + (luck(d) - 0.5) * 0.2;
+  d.horn = heavy ? 0.25 : unit(p.kind === "shy" || p.kind === "tired" ? loud * 0.5 : loud);
+  // (at a red light: the careful a good way back from the line, the restless on it or a nose over)
+  const back = 0.55 + (p.careful - 0.5) * 2.4 - (b - 0.5) * 1.4 + (luck(d) - 0.5) * 0.9;
+  d.line = heavy ? 0.4 + luck(d) : back < -0.6 ? -0.6 : back > 2.6 ? 2.6 : back;
+  d.corner = heavy ? 0.75 : 0.62 + 0.38 * b;
   return d;
 }
 

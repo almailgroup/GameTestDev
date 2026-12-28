@@ -3,7 +3,10 @@ import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { CrashCar, HIT, headingRot, reaction, type CarBody, type Reaction } from "./crash";
 import { rng } from "../kit/Kit";
 import { DRIFT_MOST, Drift, Driver, NEVER_SIGNALS, SIGNALS, drawDriver, hurried, laneLiked, speedLiked, luck } from "./drivers";
+import { measuresOf } from "./measures";
+import { aboardFor, UNMEASURED_SEATS } from "./occupants";
 import type { Road } from "./roads";
+import { Errand, wayTo, type Aim, type Hire } from "./hire";
 import { STOP_LINE, cycleFor, cycleLength, lightAt, phasesOf, type Cycle, type Light, type SignalPoint } from "./signals";
 import { VEHICLES, carLods, pickVariant, pickVehicle, wheelbase, type CarLods, type VehicleKind } from "./vehicles";
 import { addCarInstances, carMaterial, syncCarSky } from "./carMaterial";
@@ -80,6 +83,8 @@ const SHOWN = 300;
 
 /** vehicles appear this far from the focus, and are gone beyond `GONE`, m */
 const NEAR = 160, FAR = 420, GONE = 480;
+/** a hired one (hire.ts) may be this far off, going round by where the roads go, m */
+const HIRED = 900;
 /** a road's end joins a road passing this near, m */
 const JOIN = 14;
 /** the ground is kept in squares of this size to find the roads near a point, m */
@@ -113,6 +118,8 @@ export interface Obstacle { x: number; y: number; z: number; r: number; vx?: num
  * and then stop, and stay stopped this long (s), their hazard lights on.
  */
 const WATCHING = 0.42, COVER = 2.2, FORESEE = 1.3, NUDGE = 2, SHOCK = 5;
+/** coming at the road faster than this across it (m/s), somebody's running: braked for in earnest before they're in the way */
+const RUNS = 2.5;
 /** somebody on foot goes down if a car runs into them at this, m/s, or faster */
 const FLOORS = 3;
 /** the most solid vehicles, and how near the focus they're made solid and let go, m */
@@ -387,6 +394,8 @@ export interface Seen {
   wrecked: boolean; crashT: number; q: { x: number; y: number; z: number; w: number };
   /** a wreck's driver getting out to look (it's stopped, on its wheels, and they've a mind to) */
   leave: boolean;
+  /** how many are in it, its driver counted (occupants.ts); how it's speeding up or slowing, m/s²; and seconds since its driver last sounded the horn */
+  aboard: number; acc: number; hooted: number;
 }
 
 /** A crash in the traffic: which vehicle, where, and how hard it was hit (m/s of change in its velocity). */
@@ -496,6 +505,8 @@ class Car {
   struck = -9;
   /** pulled up at the side for a moment, its hazard lights on (a shop, a fare) */
   errand = false;
+  /** hired: where it's to go (hire.ts) */
+  job: Errand<Path> | null = null;
   /** how its body leans out of a turn and dips as it brakes (rise per metre across, + its left side up, and along, + its nose up), and how fast that's changing */
   roll = 0; rollV = 0; dip = 0; dipV = 0;
   /** speed, m/s, and how the driver is: keenness (× the road's speed), pull-away (m/s²) */
@@ -522,6 +533,10 @@ class Car {
   quick = 1;
   lean = 0;
   per = 1;
+  /** how fast its driver takes a bend or a turn, × what's comfortable (drivers.ts `corner`, as a speed) */
+  bendK = 1;
+  /** how many are in it, the driver counted (occupants.ts) */
+  aboard = 1;
   /**
    * Changing lane: 0 not; 1 indicating, and looking for its gap; 2 moving over; 3 there, the
    * indicator on a moment more. Seconds of that; the lane it's going for (1) or came from (2);
@@ -708,10 +723,11 @@ const FLASHED = 0.34, ONE = 0.13;
 const flashing = (t: number): number => (t > FLASHED - ONE ? Math.max(0, Math.min(1, (FLASHED - t) * 30, (t - FLASHED + ONE) * 30)) : t > ONE ? 0 : t > 0 ? Math.min(1, t * 30, (ONE - t) * 30) : 0);
 
 function seen(c: Car): Seen {
-  return { id: 0, uid: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, kind: c.kind, variant: 0, slope: 0, steer: 0, spin: 0, head: 0, braking: false, ind: 0, held: false, roll: 0, dip: 0, flash: 0, wrecked: false, crashT: 0, q: { x: 0, y: 0, z: 0, w: 1 }, leave: false };
+  return { id: 0, uid: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, kind: c.kind, variant: 0, slope: 0, steer: 0, spin: 0, head: 0, braking: false, ind: 0, held: false, roll: 0, dip: 0, flash: 0, wrecked: false, crashT: 0, q: { x: 0, y: 0, z: 0, w: 1 }, leave: false, aboard: 1, acc: 0, hooted: 99 };
 }
 
-function fillSeen(o: Seen, c: Car, i: number): Seen {
+function fillSeen(o: Seen, c: Car, i: number, clock: number): Seen {
+  o.aboard = c.aboard; o.acc = c.acc; o.hooted = clock - c.hooted;
   o.id = i; o.uid = c.uid; o.x = c.x; o.y = c.y; o.z = c.z; o.yaw = Math.atan2(c.hx, c.hz); o.speed = c.v; o.kind = c.kind;
   o.variant = c.variant; o.slope = c.slope; o.steer = c.steer; o.spin = c.spin; o.head = c.head; o.braking = c.braking; o.ind = c.ind; o.held = c.held;
   o.roll = c.roll; o.dip = c.dip; o.flash = flashing(c.flash);
@@ -891,7 +907,7 @@ function bendSpeed(c: Car, p: Path, v0: number): number {
   let k = c.seg + 1;
   if (c.dir < 0) while (k < p.n - 2 && p.cum[k + 1]! < c.s + a) k++;
   for (; k > 0 && k < p.n - 1; k += c.dir) {
-    const d = (p.cum[k]! - c.s) * c.dir, b = bends[k]!;
+    const d = (p.cum[k]! - c.s) * c.dir, b = bends[k]! * c.bendK;
     if (d > reach) break;
     if (b < v0 && d > -a) {
       // (its own lane's line round it may be tighter than the road's: that much slower)
@@ -902,8 +918,8 @@ function bendSpeed(c: Car, p: Path, v0: number): number {
   return v0;
 }
 
-/** How fast the curve `bendSet` just made can be taken: no faster than pulls `SIDE` sideways, or swings it round at `SPIN`, where it's sharpest. */
-const speedRound = (link: Link): number => Math.min(link.vt, Math.sqrt(SIDE / Math.max(BMAX, 1e-5)), SPIN / Math.max(BMAX, 1e-5));
+/** How fast the curve `bendSet` just made can be taken: no faster than pulls `SIDE` sideways (× `k`: each driver's own), or swings it round at `SPIN`, where it's sharpest. */
+const speedRound = (link: Link, k = 1): number => Math.min(link.vt, Math.sqrt(SIDE * k / Math.max(BMAX, 1e-5)), SPIN / Math.max(BMAX, 1e-5));
 
 /** How likely a vehicle in `lane` of a road is to take this way on: straight on as it comes, a turn mostly from the lane on its side. */
 const odds = (l: Link, lane: number, p: Path, other: number): number =>
@@ -1464,7 +1480,7 @@ export class Traffic {
       const c = cars[i]!;
       if (!c.alive || (c.x - x) ** 2 + (c.z - z) ** 2 > r * r) continue;
       const n = out.length, o = pool[n] ?? (pool[n] = seen(c));
-      fillSeen(o, c, i);
+      fillSeen(o, c, i, this.clock);
       out.push(o);
     }
     return out;
@@ -1473,7 +1489,7 @@ export class Traffic {
   /** The vehicle with this `uid` (a copy), or null if it's gone. */
   find(uid: number): Seen | null {
     const i = this.indexOf(uid);
-    return i < 0 ? null : fillSeen(seen(this.cars[i]!), this.cars[i]!, i);
+    return i < 0 ? null : fillSeen(seen(this.cars[i]!), this.cars[i]!, i, this.clock);
   }
 
   private indexOf(uid: number): number {
@@ -1565,10 +1581,115 @@ export class Traffic {
   release(uid: number): Seen | null {
     const i = this.indexOf(uid);
     if (i < 0) return null;
-    const c = this.cars[i]!, out = fillSeen(seen(c), c, i);
+    const c = this.cars[i]!, out = fillSeen(seen(c), c, i, this.clock);
     if (c.solid >= 0) this.letGo(this.solids[c.solid]!);
     this.remove(c);
     return out;
+  }
+
+  // ---- vehicles for hire (hire.ts) ----------------------------------------------------------------
+
+  /** the ways on from a road's end (1) or start (0) */
+  private readonly turnsAt = (p: Path, e: number): Link[] => p.links[e] ?? (p.links[e] = this.linksFrom(p, e));
+
+  /**
+   * Put a vehicle on the streets with an errand: near the point asked for, on whichever street there
+   * and going whichever way gets it to its aim soonest; out of the camera's sight unless it's said not
+   * to matter. Returns its uid, or null if there's no street there with room and a way (ask again).
+   */
+  hire(h: Hire): number | null {
+    const kind = VEHICLES.find(k => k.name === h.kind);
+    if (!kind) return null;
+    const spots: { path: Path; dir: number; s: number; cost: number }[] = [];
+    for (const p of this.paths) {
+      if (p.gone || p.len < 62 || p.road.ring) continue;
+      // (anywhere along it that's near enough, and that nobody will see it come from)
+      let n = 0, s = 0, far = 0;
+      for (let at = 32; at <= p.len - 32 || at === 32; at += 16) {
+        along(p, at, 0);
+        const d = Math.hypot(PX - h.x, PZ - h.z), d2 = (PX - this.lastX) ** 2 + (PZ - this.lastZ) ** 2;
+        if (d > h.within || d2 > FAR * FAR * 0.95) continue;
+        if (!h.seen && (d2 < NEAR * NEAR * 0.6 || (this.viewing && d2 < SHOWN * SHOWN && this.frustum.containsPoint(_pt.set(PX, PY + 1, PZ))))) continue;
+        if (this.random() * ++n < 1) { s = at; far = d; }
+      }
+      if (!n) continue;
+      for (const dir of p.twoWay ? [1, -1] : [1]) spots.push({ path: p, dir, s: dir > 0 ? Math.min(s, p.len - 31) : Math.max(s, 31), cost: far * 0.04 });
+    }
+    if (!spots.length) return null;
+    // (whichever gets there soonest: from the wrong side of a divided road it's all the way round)
+    const r = wayTo(spots, h.aim, this.paths, this.turnsAt), on = r.from as (typeof spots)[number];
+    if (!r.goal) return null;
+    // (every place taken: one far off, that nobody's looking at, makes room)
+    if (this.alive >= this.max) {
+      let out: Car | null = null, far = THIN_NEAR * THIN_NEAR;
+      for (const c of this.cars) {
+        const d2 = (c.x - this.lastX) ** 2 + (c.z - this.lastZ) ** 2;
+        if (c.alive && c.shown && !c.held && !c.job && c.solid < 0 && !c.wreck && d2 > far && !(this.viewing && this.frustum.containsPoint(_pt.set(c.x, c.y + 1, c.z)))) { far = d2; out = c; }
+      }
+      if (!out) return null;
+      this.remove(out);
+    }
+    if (!this.spawn(this.lastX, this.lastZ, h.seen ? 0 : NEAR * 0.7, { ...on, kind, variant: h.variant % kind.variants, seen: !!h.seen })) return null;
+    const c = this.cars[this.indexOf(this.serial)]!;
+    c.job = new Errand<Path>(c.uid, h.aim);
+    // (it chose its way on as anybody: it chooses again)
+    if (c.plan && !c.turning) { c.plan = 0; c.link = null; c.next = null; c.cap = Infinity; }
+    return c.uid;
+  }
+
+  /** A hired vehicle's errand (null: it's gone, or was let go). */
+  errand(uid: number): Errand | null { const i = this.indexOf(uid); return i < 0 ? null : this.cars[i]!.job; }
+
+  /** How far a hired vehicle still has to go by the streets to its aim, m. */
+  errandLeft(uid: number): number { const i = this.indexOf(uid), c = this.cars[i]; return c?.job ? c.job.left(c.path!, c.dir, c.s) : 0; }
+
+  /** Send a hired vehicle on somewhere else: it pulls out again if it's stopped. */
+  sendTo(uid: number, aim: Aim): void {
+    const c = this.cars[this.indexOf(uid)];
+    if (!c?.job) return;
+    c.job.send(aim);
+    this.pullOut(c);
+  }
+
+  /** Let a hired vehicle go: it's one of the traffic again. */
+  dismiss(uid: number): void {
+    const c = this.cars[this.indexOf(uid)];
+    if (!c?.job) return;
+    c.job = null;
+    this.pullOut(c);
+  }
+
+  private pullOut(c: Car): void {
+    if (c.halt === 2) c.dwell = 1.4; else if (c.halt === 1) { c.halt = 0; c.errand = false; }
+    if (c.plan && !c.turning && !c.jn) { c.plan = 0; c.link = null; c.next = null; c.cap = Infinity; }
+  }
+
+  /** Is where it's to stop further along the road it's on (so it needn't choose a way on)? */
+  private stopsOn(c: Car): boolean { return c.job!.toStop(c.path!, c.dir, c.s, this.paths, this.turnsAt) !== Infinity; }
+
+  /** A hired vehicle's step: over to the kerb's lane, and down gently to a stop where it's to be. */
+  private onErrand(c: Car): void {
+    const j = c.job!, p = c.path!;
+    if (c.turning) return;
+    if (c.halt === 2) {
+      if (j.state === "stopping") j.state = "there";
+      if (j.state === "there") c.dwell = Infinity;
+      return;
+    }
+    const d = j.toStop(p, c.dir, c.s, this.paths, this.turnsAt);
+    // (its turn's from the lane on that side: over to it in good time, a road or two before)
+    if (d === Infinity && c.need < 0 && c.sig === 0 && c.su >= 1 && p.lanes > 1 && ((this.step + c.uid) & 15) === 0) {
+      const side = j.sideSoon(p, c.dir, c.s, 420 + c.v * 12, this.turnsAt);
+      if (side && (c.link === null || (c.link.straight > 0.75 && c.link.fork === 0))) { const to = side > 0 ? p.lanes - 1 : 0; if (to !== c.lane) c.need = to; }
+    }
+    if (d === Infinity || (c.halt === 1 && d > 12 && c.v < 0.1)) {
+      if (c.halt === 1 && c.errand) { c.halt = 0; c.errand = false; }
+      j.state = "going";
+      return;
+    }
+    if (p.lanes > 1 && !c.link) c.need = p.lanes - 1;
+    if (c.halt === 0 && d < c.v * c.v / 3.2 + 1.5) { c.errand = true; c.halt = 1; c.dwell = Infinity; j.state = "stopping"; }
+    if (c.halt === 1) j.brake = -Math.max(0.5, Math.min(4, c.v * c.v / (2 * Math.max(0.4, d))));
   }
 
   /** Is a vehicle of this model on the roads (carPool.ts: a model that's left play keeps its shapes while one is)? */
@@ -1821,16 +1942,16 @@ export class Traffic {
   private drive(c: Car, dt: number, fx: number, fy: number, fz: number): void {
     const p = c.path!, kind = c.kind, L = kind.length, W = kind.width, slim = W < 1;
     const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
-    if (d2 > GONE * GONE) { this.remove(c); return; }
+    if (d2 > (c.job ? HIRED * HIRED : GONE * GONE)) { this.remove(c); return; }
     if (c.wreck) { this.wrecked(c, dt, d2); return; }
     const who = c.who;
     if ((c.think -= dt) <= 0) this.ponder(c);
-    const opens = c.turning || c.u ? null : p.opens[c.dir > 0 ? 1 : 0];
+    const opens = c.turning || c.u || c.job ? null : p.opens[c.dir > 0 ? 1 : 0];
     if (opens) this.offer(c, p, opens); else if (c.want && !c.turning) c.want = null;
     // where its road ends for it: at the opening it's turning back through, or at the road's own end
     const end = c.u ? c.u.s : c.dir > 0 ? p.len : 0, toEnd = (end - c.s) * c.dir;
     // (it chooses its way on early enough to come down to a turn's speed gently, and to see what's on the road after)
-    if (c.plan === 0 && toEnd < Math.max(50, c.v * 6, c.v * c.v / SLOW + 20)) this.decide(c);
+    if (c.plan === 0 && toEnd < Math.max(50, c.v * 6, c.v * c.v / SLOW + 20) && !(c.job && !c.turning && this.stopsOn(c))) this.decide(c);
     const link = c.turning ? null : c.link;
     c.pri = p.road.ring ? RING : RANK[p.road.kind] * 2 + (c.turning || (link && toEnd < 50 && link.straight <= 0.75) ? 0 : 1);
     let toTurn = c.turning ? Infinity : toEnd - (link ? c.lead : 0);
@@ -1933,6 +2054,12 @@ export class Traffic {
       // (how far ahead and how fast it is, as they judge it: a little out, the same way for a while at a time)
       const out = c.judge.on(dt / 9, who);
       let b = follow(c.v, gap * (1 + 0.05 * out), leader.v + 0.01 * out * (gap < 60 ? gap : 60), c, round ? 0.8 : fixed && p.lanes > 1 && !slim ? ROUND_BACK : who.still);
+      // (well inside the gap they'd keep and at speed, a strong car's own pull is as much as that asks of it, and
+      // it would sit there, a metre or two off at motorway speed: they come off the throttle too, enough to drop back)
+      if (b <= -EASED && c.v > 4 && c.accel > EASED - 0.5) {
+        const r = c.v / v0, pull = c.accel * (1 - r * r * r * r) - (EASED - 0.5), k = (1 - gap / (who.still + c.v * c.gapT)) * 4;
+        if (pull > 0 && k > 0) b -= pull * (k < 1 ? k : 1) * (c.v < 10 ? (c.v - 4) / 6 : 1);
+      }
       // (its brake lights on, and it means it: they brake to stop where it will, not for what it's doing now)
       if (leader.acc < -1.5 && c.v > 2 && !round) { const d = gap - 1 + leader.v * leader.v / (-2 * leader.acc), need = -c.v * c.v / (2 * (d > 0.5 ? d : 0.5)); if (need < b && need < -1.8) b = need; }
       // (come in from two roads side by side, the one behind drops back: what's really in its way is seen below)
@@ -1987,9 +2114,10 @@ export class Traffic {
           // hard, if they'll make it before it's red; and nothing waits for ever)
           else if (c.late > st.signal.patience || (light === "amber" ? hard > (made ? Math.min(EASY, who.gamble) : 4.6) : d + 0.3 < stop)) c.ran = st.signal;
           else {
-            // (the restless stop a little short, and after a while creep up to the line)
-            const shy = who.bold > 0.55 && c.late < 5 + who.react * 6 ? 1.5 : 0, spare = d - c.v * c.v / 5;
-            brake = Math.min(brake, follow(c.v, shy > 0 && spare > 0 ? d - (shy < spare ? shy : spare) : d, 0, c, 0.6));
+            // (the restless stop a little short, and after a while creep up to the line; and each has their own
+            // place at it: the careful a good way back, a few with their nose over it)
+            const shy = (who.bold > 0.55 && c.late < 5 + who.react * 6 ? 1.5 : 0) + who.line, spare = d - c.v * c.v / 5;
+            brake = Math.min(brake, follow(c.v, shy > 0 ? (spare > 0 ? d - (shy < spare ? shy : spare) : d) : d - shy, 0, c, 0.6));
             room = Math.min(room, d);
             halted = true;
           }
@@ -2089,7 +2217,7 @@ export class Traffic {
 
     // the player standing in the way, or anything else told of: someone crossing, a car left there, the one the player drives
     // (`foot`: the braking asked for by the player on foot)
-    let dodge = 0, yours = Infinity, flank = false, foot = 0, pace = 0;
+    let dodge = 0, yours = Infinity, flank = false, foot = 0, pace = 0, short = Infinity;
     {
       const you = this.you, rx = fx - c.x, rz = fz - c.z, f = rx * hx + rz * hz;
       // (creeping, with its nose about to swing or move over, it gives them more room at the side)
@@ -2111,7 +2239,8 @@ export class Traffic {
           sees = true;
           if (c.saw < 2) c.saw += dt;
           const ready = c.saw > who.react * WATCHING || c.v < NUDGE;
-          if (ready && coming) { const b = follow(c.v, g > 1 ? g : 1, 0, c, 1.5); foot = b > -COVER ? b : -COVER; }
+          // (for one walking up they only cover the brake; one running at the road will be in it before that's any use)
+          if (ready && coming) { const b = follow(c.v, g > 1 ? g : 1, 0, c, 1.5); foot = b > -COVER || Math.abs(this.walkZ * hx - this.walkX * hz) > RUNS ? b : -COVER; }
           else if (ready) {
             foot = follow(c.v, g, 0, c, 1.5);
             // (they let them know: the horn by day, two flashes of the lamps at night)
@@ -2120,15 +2249,18 @@ export class Traffic {
           brake = Math.min(brake, foot);
           if (inWay) {
             // (out of room: only from a crawl does it stop where it is. Any faster, it's still braking as it gets to them)
-            if (!this.onStruck) wall = Math.min(wall, g - 0.9); else if (c.v < NUDGE && g > 0.15) wall = Math.min(wall, g - 0.15);
+            if (!this.onStruck) wall = Math.min(wall, g - 0.9); else if (c.v < NUDGE && g > 0.2) wall = Math.min(wall, g - 0.2);
             if (g < 4 && c.v < 0.3) yours = g;
+            // (the room there is to stop in, short of touching them)
+            if (this.onStruck) short = g - 0.35;
             // (by its front, at more than a walk: beside it, or nudged along by one all but stopped, nobody's run down)
             if (this.onStruck && c.v >= FLOORS && f - L / 2 < 0.3 && f > L / 2 - 1.2 && off < W / 2 + (f > L / 2 - 0.25 ? 0.18 : -0.05) && this.clock - c.struck > 2) { c.struck = this.clock; this.onStruck(hx * c.v, hz * c.v); }
           }
         }
       }
       // (they've hit somebody: they pull up at once, whether or not they're still in front)
-      if (this.clock - c.struck < SHOCK) { foot = Math.min(foot, -c.accel - (c.v > 1 ? 7.5 : 2)); brake = Math.min(brake, foot); if (c.hazard < 1) c.hazard = 1; }
+      // (the last of it firm enough that the foot comes up as for any stop (glide.ts), not in a step as it slows to a walk)
+      if (this.clock - c.struck < SHOCK) { foot = Math.min(foot, -c.accel - (c.v > 1 ? 7.5 : 4.5)); brake = Math.min(brake, foot); if (c.hazard < 1) c.hazard = 1; }
       if (!sees && c.saw > 0) { c.saw -= dt * 0.7; if (c.saw <= 0) { c.saw = 0; c.told = false; } }
       for (const o of this.obstacles) {
         const ox = o.x - c.x, oz = o.z - c.z, of = ox * hx + oz * hz;
@@ -2266,11 +2398,12 @@ export class Traffic {
       if (c.wait > c.patience) {
         // (in a knot with others in the middle of a junction, where nobody can go without going through somebody: out of
         // sight, it's simply gone, and the rest untangle)
-        if (c.turning && c.jn !== null && !c.held && c.solid < 0 && !c.wreck && !c.kerb && (d2 > KNOT_FAR * KNOT_FAR || (this.viewing && d2 > KNOT_NEAR * KNOT_NEAR && !this.inView(c)))) { this.remove(c); return; }
+        if (c.turning && c.jn !== null && !c.held && !c.job && c.solid < 0 && !c.wreck && !c.kerb && (d2 > KNOT_FAR * KNOT_FAR || (this.viewing && d2 > KNOT_NEAR * KNOT_NEAR && !this.inView(c)))) { this.remove(c); return; }
         c.wait = 0; c.push = 4;
       }
     } else if (c.wait > 0) c.wait = Math.max(0, c.wait - dt * 0.5);
 
+    if (c.job) this.onErrand(c);
     // a bus's stops
     if (c.kerb || c.errand) {
       if (c.halt === 0 && c.kerb && p.road.kind === "main" && !c.turning) {
@@ -2294,7 +2427,7 @@ export class Traffic {
     // unless it's far too fast for what it's only now found is coming)
     const floor = r > 1.3 ? -FIRM : -EASE;
     let want = (free < floor ? floor : free) + brake;
-    if (c.halt === 1) want = Math.min(want, -1.5);
+    if (c.halt === 1) want = Math.min(want, c.job ? c.job.brake : -1.5);
     // (held: pulling up firmly where it is, and staying)
     if (c.held) want = Math.min(want, -c.accel - Math.min(6, 2.5 + c.v));
     want = want < -HARD ? -HARD : want;
@@ -2308,7 +2441,7 @@ export class Traffic {
       if (c.go > 0) { c.go -= dt; if (c.go < 0.3) c.doze = 0; want = -0.5; }
     } else if (c.stood > 0) { c.stood = 0; c.go = 0; c.doze = 0; c.set = false; }
     // (made to stand on the brakes, they let whoever it was know)
-    if (want < -FIRM && !c.firm && c.v > 4 && foot > -FIRM && luck(who) < 0.25 + 0.5 * who.bold) this.hoot(c, 0.3 + luck(who) * 0.6);
+    if (want < -FIRM && !c.firm && c.v > 4 && foot > -FIRM && luck(who) < 0.25 + 0.5 * who.horn) this.hoot(c, 0.3 + luck(who) * 0.6);
     // (and while it's still easing off from it)
     c.firm = want < -FIRM || (c.firm && c.acc < -FIRM);
     c.clear = brake > -0.2 && !halted && !held && gap > 20 + c.v * 2;
@@ -2316,7 +2449,7 @@ export class Traffic {
     if (c.hazard > 0) c.hazard -= dt;
     else if (want < -3.6 && c.v > 12 && who.hazards === 1 && leader) c.hazard = 3.5 + luck(who) * 3;
     // (for the player on foot the brakes come on as fast as a foot goes down, not all at once: its nose dips, it bites, and it eases off as it stops)
-    let acc = easeAcc(c.acc, want, c.v, dt, foot < 0 && foot <= brake ? STAMP : undefined);
+    let acc = foot < 0 && foot <= brake ? easeAcc(c.acc, want, c.v, dt, STAMP, short) : easeAcc(c.acc, want, c.v, dt);
     let v = c.halt === 2 ? 0 : Math.max(0, c.v + acc * dt), move = v * dt;
     // (out of room: it stands on the brakes, and stops dead only where even that would take it into the
     // player, or what they drive; another vehicle it may brush, which is less to see than a car stopped as by a wall)
@@ -2629,7 +2762,7 @@ export class Traffic {
     }
     // a moment at the side, hazard lights on: a shop, a fare. On a straight stretch in the kerb lane, away from
     // junctions and lights; and on a road of one lane, only with nobody behind them
-    if (kind !== "highway" && kind !== "track" && c.lane === p.lanes - 1 && c.v > 6 && p.bends === null && luck(d) < (c.kind.category === "taxi" ? 0.015 : 0.005) * each) {
+    if (!c.job && kind !== "highway" && kind !== "track" && c.lane === p.lanes - 1 && c.v > 6 && p.bends === null && luck(d) < (c.kind.category === "taxi" ? 0.015 : 0.005) * each) {
       const to = c.dir > 0 ? p.len - c.s : c.s, from = p.len - to;
       if (to < 40 + c.v * c.v / 2.4 || from < 25 || this.redIn(c) < 90 || p.stops[c.dir > 0 ? 1 : 0] !== null) return;
       if (p.lanes < 2) for (const o of p.cars) if (o !== c && o.dir === c.dir) { const b = (c.s - o.s) * c.dir; if (b > 0 && b < 80) return; }
@@ -2649,7 +2782,7 @@ export class Traffic {
   private joined(c: Car, o: Car, gap: number): void {
     if (c.ahead === 0 || c.v < 6 || gap > c.v * 0.6 || o.sig !== 2 || c.turning) return;
     const d = c.who;
-    if (luck(d) < (0.15 + d.bold * 0.6) * (0.5 + this.haste * 0.5)) this.hoot(c, 0.25 + luck(d) * 0.5);
+    if (luck(d) < (0.15 + d.horn * 0.6) * (0.5 + this.haste * 0.5)) this.hoot(c, 0.25 + luck(d) * 0.5);
     else if (luck(d) < d.bold) c.flash = FLASHED;
   }
 
@@ -2665,7 +2798,7 @@ export class Traffic {
       const j = o.link && o.link.junction, timid = gap < 6 && o.asked > 0 && this.clock - o.asked > 7 && j !== null && !j.lights;
       const asleep = o.doze > 0 && gap < 9, standing = timid || o.halt === 2 && o.errand && c.path!.lanes < 2;
       if (!asleep && !standing) { if (c.ire > 0) c.ire = 0; return; }
-      c.ire += dt * (0.6 + d.bold * 0.8);
+      c.ire += dt * (0.6 + d.horn * 0.8);
       if (c.ire < (asleep ? 1.4 : 3)) return;
       c.ire = 0;
       this.hoot(c, 0.3 + luck(d) * 0.6);
@@ -2680,7 +2813,7 @@ export class Traffic {
     c.flash = FLASHED;
     c.flashNext = this.clock + 3.5 + luck(d) * 4;
     // (whoever's in front moves over when there's room, unless they're of a mind not to; or, hooted at too, gets a move on)
-    if (c.press > 6 && luck(d) < 0.4 * d.bold) this.hoot(c, 0.3 + luck(d) * 0.4);
+    if (c.press > 6 && luck(d) < 0.4 * d.horn) this.hoot(c, 0.3 + luck(d) * 0.4);
     if (o.sig === 0 && o.su >= 1 && !o.kerb && !o.halt && !o.held && !o.turning && o.need < 0 && !o.u && !o.want && o.kind.width >= 1 && luck(o.who) > 0.25 + o.who.bold * 0.45) {
       o.sig = 1; o.sigT = -o.who.react; o.sigLane = o.lane + 1; o.sigWhy = 3; o.sigInd = -1;
     } else if (o.hurry <= 0 && luck(o.who) < 0.4) o.hurry = HURRY * 0.7;
@@ -2692,10 +2825,10 @@ export class Traffic {
     // (someone on foot, or stood still: patient, the calmer the longer)
     const dawdling = c.v < 0.5 ? g < 6 && !this.redNear(c) : y.on && g < 6 + c.v * 1.2 && y.v < v0 * 0.85;
     if (!dawdling) { if (c.ire > 0) c.ire = Math.max(0, c.ire - dt); return; }
-    c.ire += dt * (0.4 + d.bold * (0.6 + 0.5 * this.haste));
+    c.ire += dt * (0.4 + d.horn * (0.6 + 0.5 * this.haste));
     if (c.ire < 2.5) return;
     this.tellYou(c, 0.25 + luck(d) * (c.ire > 6 ? 1 : 0.5));
-    c.ire = -1.5 - luck(d) * 5 * (1.2 - d.bold);
+    c.ire = -1.5 - luck(d) * 5 * (1.2 - d.horn);
   }
 
   /** A driver lets the player know they're in the way: the horn by day; at night the headlamps, flashed twice. */
@@ -2767,7 +2900,8 @@ export class Traffic {
   private goOn(c: Car): void {
     const p = c.path!, e = c.dir > 0 ? 1 : 0, links = p.links[e];
     c.need = -1;
-    if (!links || c.u) return;
+    // (hired, and only getting over early for a turn further on: its way on from here's as it was)
+    if (!links || c.u || (c.job && c.link && c.link.straight > 0.75 && c.link.fork === 0)) return;
     for (const l of links) {
       if (l.straight <= 0.75 || l.fork !== 0) continue;
       // (its turn at the junction was for the way it's giving up: it asks again)
@@ -2801,10 +2935,13 @@ export class Traffic {
     // (heading for an opening further on, it takes the road that leads there)
     const via = c.want ? p.opens[e]?.find(a => a.u === c.want)?.via : null;
     const on = via ? links.find(l => l.path === via) : undefined;
+    // (hired, it knows its way)
+    const own = c.job ? c.job.pick(p, c.dir, c.s, links, this.paths, this.turnsAt) : null;
     if (c.want && !on) c.want = null;
     if (total > 0) {
       let at = this.random() * total;
       if (on) c.link = on;
+      else if (own) c.link = own;
       else if (next && links.includes(next)) c.link = next;
       else for (const l of links) { at -= this.weigh(p, c.dir, l, c.lane, other, c.v, far); if (at < 0 || l === links[links.length - 1]) { c.link = l; break; } }
       const l = c.link!;
@@ -2847,6 +2984,7 @@ export class Traffic {
     if (total <= 0) return;
     let at = this.random() * total;
     for (const k of links) { at -= this.weigh(q, l.dir, k, lane, 0.04, c.v, far); if (at < 0 || k === links[links.length - 1]) { c.next = k; break; } }
+    if (c.job) c.next = c.job.after(q, l.dir, links) ?? c.next;
     c.cap = Math.min(c.cap, this.paceInto(q, e, lane, c.next!, 0));
   }
 
@@ -3194,7 +3332,7 @@ export class Traffic {
     // (round a sharp corner into a wide road the kerb lanes meet too far back to be turned between: it swings out into the next one in)
     if (f.tv < TIGHT && link.side > 0 && !link.round) for (let to = own - 1; to >= 0 && f.tv < TIGHT; to--) { const g = this.fitting(c.path!, c.dir, link, c.lane, to); if (g.tv > f.tv) f = g; }
     c.fit = f;
-    c.lead = f.lead; c.tn = f.entry; c.tl = f.tl; c.tv = f.tv;
+    c.lead = f.lead; c.tn = f.entry; c.tl = f.tl; c.tv = f.tv * c.bendK;
     // (still in the turn before, and out of it too late to start this one where it should: it'll be tighter, so slower)
     if (c.turning && !c.u) {
       const over = (c.dir > 0 ? c.path!.len - c.s : c.s) - (c.turnL - c.tg);
@@ -3347,7 +3485,7 @@ export class Traffic {
       entry += d * more * 3;
       seg = pose(B, entry, lat, 0);
       bendSet(c.curve, x, z, hx, hz, OX, OZ, OTX * d, OTZ * d, k0, bendOf(lat, d));
-      c.tv = Math.max(0.8, speedRound(link));
+      c.tv = Math.max(0.8, speedRound(link, c.who.corner));
     }
     else bendLike(c.curve, x, z, hx, hz, OX, OZ, OTX * d, OTZ * d, k0, bendOf(lat, d), f.r0, f.r1);
     c.tl = BLEN;
@@ -3388,7 +3526,7 @@ export class Traffic {
     const list = c.path!.cars;
     list.splice(list.indexOf(c), 1);
     this.leave(c);
-    c.alive = false;
+    c.alive = false; c.job = null;
     c.path = null; c.link = null; c.fit = null; c.next = null; c.want = null; c.u = null; c.through = null; c.offered = null; c.ran = null; c.lets = null;
     this.alive--;
   }
@@ -3401,7 +3539,7 @@ export class Traffic {
     if (this.alive <= this.wanted + 1) return;
     let pick: Car | null = null, best = 0;
     for (const c of this.cars) {
-      if (!c.alive || !c.shown || c.held || c.solid >= 0 || c.wreck) continue;
+      if (!c.alive || !c.shown || c.held || c.job || c.solid >= 0 || c.wreck) continue;
       const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
       if (d2 < THIN_NEAR * THIN_NEAR) continue;
       if (d2 < THIN_FAR * THIN_FAR && (!this.viewing || this.frustum.containsPoint(_pt.set(c.x, c.y + 1, c.z)))) continue;
@@ -3439,17 +3577,20 @@ export class Traffic {
   }
 
   /** Try to put one more vehicle on a road, no nearer the focus than `nearest`. */
-  private spawn(fx: number, fz: number, nearest: number): boolean {
+  private spawn(fx: number, fz: number, nearest: number, as: { path: Path; s: number; dir: number; kind: VehicleKind; variant: number; seen: boolean } | null = null): boolean {
     const rnd = this.random;
-    let at = rnd() * this.aroundW, cell = this.around[0]!;
-    for (let i = 0; i < this.aroundN; i++) { cell = this.around[i]!; at -= cell.bw; if (at < 0) break; }
-    at = rnd() * cell.bw;
-    let piece = cell.pieces[0]!;
-    for (const q of cell.pieces) { piece = q; at -= q.w * this.bias[q.cls]!; if (at < 0) break; }
+    let piece: Piece | null = null;
+    if (!as) {
+      let at = rnd() * this.aroundW, cell = this.around[0]!;
+      for (let i = 0; i < this.aroundN; i++) { cell = this.around[i]!; at -= cell.bw; if (at < 0) break; }
+      at = rnd() * cell.bw;
+      piece = cell.pieces[0]!;
+      for (const q of cell.pieces) { piece = q; at -= q.w * this.bias[q.cls]!; if (at < 0) break; }
+    }
     // (what drives on each kind of road: catalog.ts's MIX, from the models loaded so far)
-    const p = piece.path, kind = pickVehicle(rnd(), p.road.kind);
+    const p = as ? as.path : piece!.path, kind = as ? as.kind : pickVehicle(rnd(), p.road.kind);
     if (!kind) return false;
-    const variant = pickVariant(kind, rnd()), s = piece.s0 + rnd() * (piece.s1 - piece.s0);
+    const variant = as ? as.variant : pickVariant(kind, rnd()), s = as ? as.s : piece!.s0 + rnd() * (piece!.s1 - piece!.s0);
     const slow = kind.speed < 0.82 || kind.width < 1;
     // (who's driving it: the bold out in the fast lane, the careful and the slow to the right)
     const uid = this.serial + 1, who = drawDriver(this.draft, this.seed, uid, kind.category);
@@ -3459,6 +3600,7 @@ export class Traffic {
     const seg = pose(p, s, 0, 0);
     // (mostly heading the player's way, so the roads near them stay busy)
     if (p.twoWay && toss < 0.5 && (OTX * (fx - OX) + OTZ * (fz - OZ)) * dir < 0) dir = -dir;
+    if (as) dir = as.dir;
     // (not so near its road's end that it would be into a turn before it could set itself up for one)
     if ((dir > 0 ? p.len - s : s) < 30) return false;
     const lat = p.offset(dir, lane);
@@ -3466,7 +3608,7 @@ export class Traffic {
     const d2 = (OX - fx) ** 2 + (OZ - fz) ** 2;
     if (d2 < nearest * nearest || d2 > FAR * FAR) return false;
     // (not out of nothing in front of the camera)
-    if (this.viewing && nearest >= NEAR && d2 < SHOWN * SHOWN && this.frustum.containsPoint(_pt.set(OX, OY + 1, OZ))) return false;
+    if (this.viewing && (as ? !as.seen : nearest >= NEAR) && d2 < SHOWN * SHOWN && this.frustum.containsPoint(_pt.set(OX, OY + 1, OZ))) return false;
     // room in the lane: clear ahead, and far enough in front of whoever's coming up behind
     let ahead = Infinity, aheadV = 0;
     for (const o of p.cars) {
@@ -3503,6 +3645,8 @@ export class Traffic {
     c.keen = keen;
     c.pulls = kind.speed < 0.75 ? 1.1 : kind.width < 1 ? 2.6 : 2;
     c.accel = c.pulls * c.who.pull;
+    c.bendK = Math.sqrt(c.who.corner);
+    c.aboard = aboardFor(uid, kind.category, p.road.kind, this.hour, measuresOf(kind.name)?.cabin.cabin.seats?.length ?? (kind.model?.format === "cyber" ? UNMEASURED_SEATS.cyber : UNMEASURED_SEATS.other));
     c.v = Math.min(v0 * 0.9, Math.sqrt(aheadV * aheadV + 2 * BRAKE * Math.max(0, Math.min(ahead, 1e4) - 4)));
     // (and not flat out at a red light)
     const st = p.stops[dir > 0 ? 1 : 0];
@@ -3522,7 +3666,7 @@ export class Traffic {
     c.wait = 0; c.patience = patience; c.push = 0; c.stuck = 0;
     c.phase = phase; c.sway = 0.5 + keen * 0.35; c.filter = false;
     c.kerb = kind.category === "bus"; c.stopIn = stopIn; c.halt = 0; c.dwell = 0;
-    c.solid = -1;
+    c.solid = -1; c.job = null;
     c.wreck = null; c.react = null; c.crashT = 0; c.knock = 0;
     this.takeWheel(c, p);
     const v1 = c.v;

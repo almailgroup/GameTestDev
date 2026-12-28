@@ -9,6 +9,7 @@ import type { Threat } from "./engine/animation/Awareness";
 import type { GroundProbe } from "./engine/animation/FootIK";
 import { Character } from "./engine/character/Character";
 import type { BodyParams } from "./engine/character/params";
+import { personaOf } from "./engine/character/persona";
 import { playerBody, playerStyle, playerWears, PLAYER_SEED } from "./engine/character/people/player";
 import { FollowCamera } from "./engine/core/FollowCamera";
 import { Input, padName } from "./engine/core/Input";
@@ -332,6 +333,7 @@ async function start(): Promise<void> {
   // (the wardrobe in the menu: changed as it's picked)
   options.on("you", () => { void hisClothes(assets.people, playerParams(PLAYER_SEED)).then(() => player.apply(playerParams(PLAYER_SEED))); });
   player.tuning = settings.move;
+  player.persona = personaOf(PLAYER_SEED);
   // what's in front, for climbing
   player.sense = senseAt;
   player.feet = settings.feet;
@@ -409,10 +411,11 @@ async function start(): Promise<void> {
   graphics.onChange = () => scaler.hold(graphics.place);
   if (touch) sound.button(touch.addTop("", "Sound", () => sound.toggle()));
   // the phone (D-pad up, or M): the camera sees the layer it's drawn on
-  const phone = new Phone(scene, stage);
+  const phone = new Phone(scene, stage, quality.mobile);
   phone.renderer = renderer;
   // (the phone keeps the world's time, not the player's)
   phone.ui.hour = () => env.timeOfDay;
+  phone.ui.sky = () => env.weather;
   // (the lights there will be, before any shader's made: they're in all of them)
   beamsIn(scene);
   phone.warm(scene, camera, player.character);
@@ -565,9 +568,9 @@ async function start(): Promise<void> {
   };
   // crashes: their thump and crunch, and a horn after (a hard knock to your own car shakes the view too: Drive)
   player.onStep = (x, z, loud) => { const g = underWheel(x, player.character.root.position.y, z); sound.step(x, z, g !== "tarmac" && g !== "paving", loud); };
-  drive.onImpact = (dv, at) => sound.play("impact", at.x, at.z, dv);
+  drive.onImpact = (dv, at) => { sound.play("impact", at.x, at.z, dv); crowd.crash(at.x, at.z, dv); };
   if (traffic) {
-    traffic.onCrash = e => sound.play("impact", e.x, e.z, e.knock);
+    traffic.onCrash = e => { sound.play("impact", e.x, e.z, e.knock); crowd.crash(e.x, e.z, e.knock); };
     traffic.onHorn = (x, z, secs) => sound.play("horn", x, z, 1, secs);
     // one that couldn't stop for you on foot: down you go
     traffic.onStruck = (vx, vz) => {
@@ -681,13 +684,7 @@ async function start(): Promise<void> {
     // with it out you can still walk (only walk), the phone in your hand
     input.phoneMode = phone.out;
     stage.classList.toggle("phone-up", phone.shown);
-    if (phone.out && !mapScreen?.open) {
-      const nav = input.nav(raw);
-      if (phone.ready) {
-        if (nav.dx || nav.dy || nav.select) phone.ui.highlight = true;
-        phone.ui.nav(nav);
-      }
-    }
+    if (!mapScreen?.open) phone.control(input, raw);
     const hovering = !!hover?.active;
     const game = input.gameplay && !phone.out && !mapScreen?.open && !hovering && !menuWas && !acts.photoOn;
     const pad = (b: Parameters<typeof input.padTapped>[0]) => game && input.padTapped(b);
@@ -712,7 +709,7 @@ async function start(): Promise<void> {
       hover!.update(raw, ctl, input);
       player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
     } else if (!drive.steer(ctl, paused || !game)) {
-      follow.turn(ctl.lookX, ctl.lookY);
+      if (phone.out) follow.trail(raw, player.move.heading, !!(ctl.moveX || ctl.moveY)); else follow.turn(ctl.lookX, ctl.lookY);
       follow.zoomBy(ctl.zoom);
       follow.aim = ctl.aim;
       const { fx, fz, rx, rz } = follow.basis();
@@ -818,7 +815,7 @@ async function start(): Promise<void> {
     const near = THREE.MathUtils.clamp(alt * 0.02, nearBase, 10);
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
     const reach = (fogBase.far + alt * 2) * 1.6;
-    phone.pin(camera);
+    phone.see(camera);
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
     env.update(paused ? 0 : raw * timeScale, p, reach, camera.far * 0.97);
     env.gentle = options.get("access.gentleFlash");
@@ -839,7 +836,7 @@ async function start(): Promise<void> {
     cabs?.update(animDt, camera);
     signalLamps?.update();
     // (a winter's day: no midday lull in the heat)
-    if (life) life.heat = isCool(env.weather) ? 0 : 1;
+    if (life) { life.heat = isCool(env.weather) ? 0 : 1; life.rain = env.now.rain; life.dust = env.now.dust; }
     if (inCity) life?.update(animDt, p, camera, env.timeOfDay); else life?.sleep();
     ambient.update(animDt, camera, p, env.timeOfDay, life?.heat ?? 1, crowd.people, !!inCity);
     carried.update(crowd.people);
@@ -848,7 +845,7 @@ async function start(): Promise<void> {
     // (the phone's camera sees its own way: everyone is there for its picture, whoever the game's
     // camera had in view last frame)
     if (phone.ui.camera.active) for (const w of crowd.people) w.c.cullTo(null);
-    phone.drawViewfinder(renderer, scene);
+    phone.drawScreen(renderer, scene);
     kuwait?.update(timer.getElapsed(), camera);
     cityGround?.update(timer.getElapsed(), camera);
     // only what the camera sees is drawn: the ground's chunks (above) and the people in view

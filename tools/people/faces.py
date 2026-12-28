@@ -93,9 +93,9 @@ SKINS = {
 
 
 # the finger nails in the hand's piece of the layout, shares of it: the middle of each, which way the finger points
-# there, half how wide and half how long it is (thumb, then on to the little finger)
-NAILS = [((0.898, 0.740), (0.49, 0.87), 0.0185, 0.0235), ((0.717, 0.941), (0.41, 0.91), 0.0170, 0.0240), ((0.441, 0.951), (-0.31, 0.95), 0.0170, 0.0240),
-         ((0.293, 0.795), (-0.845, 0.53), 0.0165, 0.0235), ((0.270, 0.615), (-0.96, 0.28), 0.0140, 0.0200)]
+# there, half how wide and half how long it is (thumb, then on to the little finger): where the plates cut in the body are
+NAILS = [((0.8959, 0.7413), (0.21, 0.98), 0.0184, 0.0197), ((0.7149, 0.9444), (0.17, 0.985), 0.0148, 0.0189),
+         ((0.4369, 0.9576), (-0.24, 0.97), 0.0150, 0.0184), ((0.2806, 0.8027), (-0.8, 0.6), 0.0120, 0.0167), ((0.2494, 0.6163), (-0.99, 0.12), 0.0103, 0.0107)]
 
 
 def nails(size):
@@ -110,7 +110,7 @@ def nails(size):
         b = ((x - cx) * -d[1] + (y - cy) * d[0]) / half
         # (straight sides, a round root and a rounder tip)
         r = (np.abs(b) ** 3.2 + np.abs(a) ** 2.6) ** (1 / 2.8)
-        m = step(1.06, 0.94, r)
+        m = step(1.09, 0.90, r)
         on, along = np.maximum(on, m), np.where(r < 1.6, a, along)
         rim = np.maximum(rim, np.exp(-(((r - 1.05) / 0.10) ** 2)) * step(1.15, 0.2, a))
     return on, along, rim

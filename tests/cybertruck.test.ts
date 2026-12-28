@@ -9,6 +9,7 @@ import { carLods, vehicleKind } from "../src/world/traffic/vehicles";
 import { PART } from "../src/world/traffic/carMesh";
 import { driveSpec } from "../src/engine/vehicle/specs";
 import { cabinOf } from "../src/playground/drive/DriverBody";
+import { UNMEASURED_SEATS } from "../src/world/traffic/occupants";
 import { approachSpot, boardingScript, newSample, type Cabin, type Person } from "../src/engine/animation/Boarding";
 import { SteeringHands, wheelAngle } from "../src/engine/animation/Seated";
 
@@ -211,6 +212,14 @@ describe("the Cybertruck as a rig", () => {
         expect(h, `${y} ${z}`).toBeDefined();
         expect(h!.point.x, `${y} ${z}`).toBeGreaterThan(-0.9);
       }
+    });
+  });
+
+  it("has the seats the traffic counts on for it (it isn't measured beforehand): one beside the driver and three behind", () => {
+    withRig(rig => {
+      const seats = cabinOf(rig, kind().category).cabin.seats!;
+      expect(seats.length).toBe(UNMEASURED_SEATS.cyber);
+      expect(seats.map(s => s.row).sort()).toEqual([0, 1, 1, 1]);
     });
   });
 

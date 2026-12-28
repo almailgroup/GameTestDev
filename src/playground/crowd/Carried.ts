@@ -1,42 +1,55 @@
 import * as THREE from "three";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Walker } from "./Crowd";
+import { phoneIn, phoneShape, phoneStuff } from "../../engine/animation/phone";
 import { sendFirst } from "../../world/traffic/upload";
 
 /**
- * What people have in their hands: shopping bags hanging from the left, a phone held up to read, a
- * coffee or a glass of tea in the right (world/life/Sip.ts has the hand; its cup's drawn here). Three
- * instanced shapes, placed each frame in the hands of whoever's near enough for theirs to have been
+ * What people have in their hands: shopping bags hanging from the left, a phone held up to read or to
+ * the ear, a coffee or a glass of tea in the right (world/life/Sip.ts has the hand; its cup's drawn here),
+ * prayer beads run through the fingers (engine/animation/Bearing.ts has that hand, and the phone's). Five
+ * instanced shapes (a paper bag and a thin plastic one), placed each frame in the hands of whoever's near enough for theirs to have been
  * posed; none of them drawn when nobody has one.
  */
 
 /** the bags: paper, the co-op's green and white, a shop's black, cream, rose, a sweet shop's gold */
 const BAGS = ["#c9a676", "#e9ece4", "#2f8f52", "#1d1d20", "#efe4cc", "#c98a94", "#c8a24a", "#4d6f9a"].map(c => new THREE.Color(c));
+/** the plastic ones: white, a grocery's yellow and blue, black, clear green, pink */
+const THIN = ["#f2f2ee", "#e8d27a", "#3d6fb0", "#26262a", "#9fcf9b", "#e0a0b4"].map(c => new THREE.Color(c));
 const COFFEE = new THREE.Color("#f1ede4"), TEA = new THREE.Color("#a8461c");
+/** the beads: amber, black, turquoise, sandalwood, bone, green jade */
+const BEADS = ["#c8872a", "#17171a", "#2f8c8a", "#7a4a2a", "#e6dcc4", "#3f7a4a"].map(c => new THREE.Color(c));
 
 export class Carried {
   readonly bags: THREE.InstancedMesh;
+  readonly thin: THREE.InstancedMesh;
   readonly cups: THREE.InstancedMesh;
   readonly phones: THREE.InstancedMesh;
+  readonly beads: THREE.InstancedMesh;
   private readonly m = new THREE.Matrix4();
+  private readonly p = new THREE.Vector3();
   private readonly q = new THREE.Quaternion();
   private readonly e = new THREE.Euler();
   private readonly s = new THREE.Vector3();
-  private readonly p = new THREE.Vector3();
 
   constructor(scene: THREE.Scene, max: number) {
-    // (a paper bag 26 by 30 by 11 cm, hanging by two cord handles from the origin)
-    const bag = merge([box(0.26, 0.3, 0.11, 0, -0.33, 0), box(0.008, 0.18, 0.008, -0.06, -0.09, 0.03), box(0.008, 0.18, 0.008, 0.06, -0.09, 0.03), box(0.008, 0.18, 0.008, -0.06, -0.09, -0.03), box(0.008, 0.18, 0.008, 0.06, -0.09, -0.03)]);
     const cup = new THREE.CylinderGeometry(0.036, 0.026, 0.09, 8, 1, false).translate(0, 0.045, 0).toNonIndexed();
-    this.bags = this.make(scene, bag, max, 0.8, "bags");
+    this.bags = this.make(scene, tote(), max, 0.8, "bags");
+    this.thin = this.make(scene, plastic(), max, 0.42, "thin bags");
     this.cups = this.make(scene, cup, max, 0.45, "cups in hand");
-    this.phones = this.make(scene, box(0.075, 0.155, 0.009, 0, 0, 0), max, 0.25, "phones");
-    this.phones.setColorAt(0, new THREE.Color("#15161a"));
+    this.phones = this.make(scene, phoneShape(), max, phoneStuff(), "phones");
+    // (a string of beads hanging in a loop from the origin, 12 cm long, the big one and its tassel at the bottom)
+    const string: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 14; i++) { const a = (i + 0.5) / 14 * Math.PI * 2; string.push(new THREE.OctahedronGeometry(0.0062).translate(Math.sin(a) * 0.017 * (1 - 0.5 * Math.cos(a)), -0.052 + Math.cos(a) * 0.046, 0)); }
+    string.push(new THREE.OctahedronGeometry(0.009).translate(0, -0.108, 0), box(0.005, 0.04, 0.005, 0, -0.136, 0));
+    this.beads = this.make(scene, merge(string), max, 0.35, "prayer beads");
   }
 
-  private make(scene: THREE.Scene, g: THREE.BufferGeometry, max: number, roughness: number, name: string): THREE.InstancedMesh {
-    const m = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness, metalness: 0 }), Math.max(1, max));
+  private make(scene: THREE.Scene, g: THREE.BufferGeometry, max: number, stuff: number | THREE.Material, name: string): THREE.InstancedMesh {
+    // (how rough it is, each then with a colour of its own; or a material whole)
+    const m = new THREE.InstancedMesh(g, typeof stuff === "number" ? new THREE.MeshStandardMaterial({ roughness: stuff, metalness: 0 }) : stuff, Math.max(1, max));
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.setColorAt(0, COFFEE);
+    if (typeof stuff === "number") m.setColorAt(0, COFFEE);
     m.frustumCulled = false;
     m.count = 0;
     m.visible = false;
@@ -46,7 +59,7 @@ export class Carried {
   }
 
   update(people: Iterable<Walker>): void {
-    let nb = 0, nc = 0, np = 0;
+    let nb = 0, nt = 0, nc = 0, np = 0, nk = 0;
     const most = this.bags.instanceMatrix.count;
     for (const w of people) {
       if (w.away) { if (w.sip) w.sip.live = false; continue; }
@@ -54,23 +67,29 @@ export class Carried {
       if (h?.live) {
         h.live = false;
         const k = w.c.scale;
-        if (h.bagShown > 0.4 && nb < most) {
+        if (h.bagShown > 0.4 && nb < most && nt < most) {
           // (it hangs straight down, turned as they are, swinging a little with the stride)
           this.e.set(Math.sin(w.v * 3 + h.hand.x * 2 + h.hand.z * 2) * 0.06 * Math.min(1, w.v), h.yaw + Math.PI / 2 + 0.15, 0, "YXZ");
           this.q.setFromEuler(this.e);
-          this.p.copy(h.hand).y -= 0.075 * k;
-          this.bags.setMatrixAt(nb, this.m.compose(this.p, this.q, this.s.setScalar(k)));
-          this.bags.setColorAt(nb++, BAGS[Math.floor((w.bagHue ?? 0.3) * BAGS.length) % BAGS.length]!);
+          // (a paper one or a plastic one, no two the same size, the full ones the fuller; the handles in the fingers' hook)
+          const hue = w.bagHue ?? 0.3, own = (hue * 97) % 1, slack = own < 0.42, full = 0.75 + 0.5 * h.load, m = slack ? this.thin : this.bags, i = slack ? nt++ : nb++;
+          m.setMatrixAt(i, this.m.compose(h.hand, this.q, this.s.set((0.85 + 0.3 * ((own * 7) % 1)) * k, (0.88 + 0.22 * ((own * 13) % 1)) * k, full * k)));
+          m.setColorAt(i, slack ? THIN[Math.floor(hue * THIN.length) % THIN.length]! : BAGS[Math.floor(hue * BAGS.length) % BAGS.length]!);
         }
-        if (h.phoneShown > 0.5 && np < most) {
-          // (in the palm, tipped back to be read)
-          this.e.set(-0.75, h.yaw + Math.PI, 0, "YXZ");
-          this.q.setFromEuler(this.e);
-          const f = Math.sin(h.yaw), g = Math.cos(h.yaw);
-          this.p.copy(h.hand).x += f * 0.035 - g * 0.045;
-          this.p.z += g * 0.035 + f * 0.045; this.p.y += 0.085 * k;
-          this.phones.setMatrixAt(np, this.m.compose(this.p, this.q, this.s.setScalar(1)));
-          this.phones.setColorAt(np++, BAGS[3]!);
+      }
+      const b = w.bearing;
+      if (b?.live) {
+        b.live = false;
+        if (b.phoneShown > 0.5 && np < most) {
+          // (in the hand as it ended up, read or at the ear)
+          const hand = w.c.bone("hand_l");
+          if (hand) { phoneIn(hand, w.c.scale, this.p, this.q); this.phones.setMatrixAt(np++, this.m.compose(this.p, this.q, this.s.setScalar(1))); }
+        }
+        if (b.beadsShown > 0.5 && nk < most) {
+          // (they hang straight down, and swing a little as the hand moves)
+          this.e.set(Math.sin(w.v * 2.6 + b.beads.x * 3 + b.beads.z * 3) * 0.12 * Math.min(1, w.v), w.heading, 0, "YXZ");
+          this.beads.setMatrixAt(nk, this.m.compose(b.beads, this.q.setFromEuler(this.e), this.s.setScalar(w.c.scale)));
+          this.beads.setColorAt(nk++, BEADS[(w.seed >>> 4) % BEADS.length]!);
         }
       }
       const s = w.sip;
@@ -84,7 +103,7 @@ export class Carried {
         }
       }
     }
-    for (const [m, n] of [[this.bags, nb], [this.cups, nc], [this.phones, np]] as const) {
+    for (const [m, n] of [[this.bags, nb], [this.thin, nt], [this.cups, nc], [this.phones, np], [this.beads, nk]] as const) {
       m.count = n;
       m.visible = n > 0;
       if (!n) continue;
@@ -92,6 +111,43 @@ export class Carried {
       if (m.instanceColor) sendFirst(m.instanceColor, n);
     }
   }
+}
+
+/** Cord or strap from place to place, `r` thick (three-sided). */
+function cord(at: readonly (readonly [number, number, number])[], r: number, flat = 1): THREE.BufferGeometry {
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at.map(p => new THREE.Vector3(...p))), 9, r, 3, false).scale(1, 1, flat).toNonIndexed();
+}
+/** A shape from rings one below the other: [height, half width, half depth, how far it's pinched in at the sides]. */
+function rings(list: readonly (readonly [number, number, number, number])[], soft = false): THREE.BufferGeometry {
+  // (eight round: the corners, and the middle of each side, which folds in)
+  const ring = ([y, w, d, inward]: readonly [number, number, number, number]) => [[w, d], [0, d * (soft ? 1.12 : 1)], [-w, d], [-w + inward, 0], [-w, -d], [0, -d * (soft ? 1.12 : 1)], [w, -d], [w - inward, 0]].map(([x, z]) => [x!, y, z!] as const);
+  const p: number[] = [], uv: number[] = [], add = (...v: (readonly [number, number, number])[]) => { for (const q of v) { p.push(...q); uv.push(q[0] + 0.5, q[1] + 1); } };
+  for (let i = 0; i + 1 < list.length; i++) {
+    const a = ring(list[i]!), b = ring(list[i + 1]!);
+    for (let k = 0; k < 8; k++) { const n = (k + 1) % 8; add(a[k]!, a[n]!, b[k]!, a[n]!, b[n]!, b[k]!); }
+  }
+  const last = ring(list[list.length - 1]!), y = list[list.length - 1]![0];
+  for (let k = 0; k < 8; k++) add(last[k]!, last[(k + 1) % 8]!, [0, y - 0.004, 0]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  // (soft all over, or each side its own flat face)
+  if (!soft) { g.computeVertexNormals(); return g; }
+  const whole = mergeVertices(g.deleteAttribute("uv"), 1e-4);
+  whole.computeVertexNormals();
+  const out = whole.toNonIndexed();
+  out.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  return out;
+}
+/** A paper shopping bag, 27 by 31 by 11 cm, its sides folded in toward the top, what's in it a hand's breadth down; two cords, their tops at the origin. */
+function tote(): THREE.BufferGeometry {
+  const y = -0.17, half = (z: number) => cord([[-0.062, y - 0.03, z * 0.05], [-0.056, y + 0.05, z * 0.036], [-0.036, -0.012, z * 0.008], [0, 0, z * 0.004], [0.036, -0.012, z * 0.008], [0.056, y + 0.05, z * 0.036], [0.062, y - 0.03, z * 0.05]], 0.0028);
+  return merge([rings([[y - 0.075, 0.13, 0.049, 0.026], [y, 0.132, 0.049, 0.032], [y, 0.134, 0.051, 0.032], [y - 0.2, 0.134, 0.054, 0.004], [y - 0.31, 0.134, 0.055, 0]]), half(1), half(-1)]);
+}
+/** A thin plastic bag, half full: it bellies out below and gathers into two loops at the fingers. */
+function plastic(): THREE.BufferGeometry {
+  const loop = (z: number) => cord([[-0.075, -0.15, z * 0.02], [-0.05, -0.07, z * 0.015], [-0.02, -0.008, z * 0.006], [0, 0, z * 0.004], [0.02, -0.008, z * 0.006], [0.05, -0.07, z * 0.015], [0.075, -0.15, z * 0.02]], 0.011, 0.5);
+  return merge([rings([[-0.125, 0.085, 0.012, 0.012], [-0.17, 0.092, 0.034, 0.02], [-0.24, 0.112, 0.062, 0.012], [-0.32, 0.128, 0.078, 0], [-0.38, 0.115, 0.074, 0], [-0.415, 0.07, 0.045, 0]], true), loop(1), loop(-1)]);
 }
 
 function box(w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry {

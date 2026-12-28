@@ -1189,6 +1189,8 @@ def robe(w):
     # the hem and the cuffs turned in: the cloth's edge has a thickness, and there's cloth behind it
     fine = cloth.normals(soft, S.tris)
 
+    cloth_tree = cKDTree(p)
+
     def lip(names, edge, y0, sign):
         made_ = {}
         for name in names:
@@ -1210,8 +1212,12 @@ def robe(w):
         for name in names:
             j, ids, q, wide = made_[name]
             rows = [np.array([np.mean(made_[r, int(z)], 0) for z in ids]) for r in range(2)]
+            # (what's turned in goes with the cloth it lies behind, not with the edge: a bent wrist pushed it out through the cuff)
+            far_, near_ = cloth_tree.query(rows[1], 4)
+            by = 1 / (far_ + 1e-4)[..., None]
+            behind = lambda v: (v[near_] * by).sum(1) / by.sum(1)
             uv = lambda y: to_sheet(sheet[name], wide(y))
-            strip(ids, rows, uv(y0), [uv(y0 - 0.0028), uv(y0 - LIP)], [nW[ids]] * 2, [nM[ids]] * 2, 1)
+            strip(ids, rows, uv(y0), [uv(y0 - 0.0028), uv(y0 - LIP)], [nW[ids], behind(nW)], [nM[ids], behind(nM)], 1)
 
     lip(("front", "back"), "hem", HEM, 1)
     lip(("cuff_l",), "end", -CUFF, 1)
@@ -1401,6 +1407,15 @@ def pictures(P, low, pat, S, x, C, sheet, say):
             k = robes.smoothstep(0.008, 0.045, cKDTree(rim).query(D.P)[0].reshape(h, w))
             xy *= 1 - k[..., None] * (1 - 0.62 / (1 + (deep / 0.22) ** 2) ** 0.5)
             lit = lit * (1 - k) + k * (1 - 0.42 * (1 - lit) / (1 + np.clip(1 - lit, 0, 1) * 1.2))
+        pit = [along(l, np.linspace(0, 1, 200)) for e_, l in pat.edges[name] if e_.strip("-") in ("arm", "cap1", "cap2")] if name in ("front", "back", "sleeve_l", "sleeve_r") else []
+        if pit:
+            # (the cloth pressed together under a hanging arm: nobody sees it till the arm's lifted, and then it isn't
+            # pressed together. Its dark and its folds, drawn, were a tear in the armpit of whoever held up a phone)
+            low_ = np.concatenate(pit)
+            low_ = low_[low_[:, 1] < low_[:, 1].min() + 0.72 * np.ptp(low_[:, 1])]
+            k = 1 - robes.smoothstep(0.035, 0.105, cKDTree(low_).query(D.P)[0].reshape(h, w))
+            xy *= 1 - 0.92 * k[..., None]
+            lit = lit + k * 0.85 * np.maximum(0, 0.95 - lit)
         if name in ("front", "back", "sleeve_l", "sleeve_r"):
             D.height += rumple(pat, name, D)
             worn = creases(pat, name, D)
@@ -1417,6 +1432,13 @@ def pictures(P, low, pat, S, x, C, sheet, say):
         lit = np.where(turned, 0.72, lit)
         # what is sewn and laid on it
         draw_collar(C, D) if name == "collar" else draw(pat, name, D)
+        if pit:
+            # (nor is the seam drawn right at the armpit, where a finger's breadth of cloth opens out to a hand's)
+            ends = np.array([[l[0], l[-1]][int(l[-1][1] < l[0][1])] for l in pit])
+            k = robes.smoothstep(0.025, 0.075, cKDTree(ends).query(D.P)[0].reshape(h, w))
+            D.height *= k
+            D.tone = 1 - k * (1 - D.tone)
+            worn = worn * k
         hollow = np.clip((ndimage.gaussian_filter(D.height, 3.0) - D.height) / 0.0005, -0.5, 1) * 0.14
         gy, gx = np.gradient(D.height + worn, MM)
         xy += np.stack([-gx, -gy], -1)

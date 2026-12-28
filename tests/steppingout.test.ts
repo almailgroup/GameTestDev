@@ -7,7 +7,9 @@ import { useModelCars } from "./helpers/modelCars";
 
 const DT = 1 / 60;
 const road: Road = { pts: [[0, -700], [0, 700]], width: 7, lanes: 1, oneWay: false, kind: "main", speed: 14 };
-interface Inner { x: number; z: number; v: number; acc: number; dip: number; flash: number; hz: number; uid: number; alive: boolean; braking: boolean; kind: { length: number; width: number }; ahead: number }
+interface Inner { x: number; z: number; v: number; acc: number; dip: number; flash: number; hz: number; uid: number; alive: boolean; braking: boolean; kind: { length: number; width: number }; ahead: number; who: { react: number } }
+/** the traffics tried: whoever comes along first in each is somebody else, in another car, at their own speed (11.5 … 15.8 m/s) and as quick or slow to react as they are */
+const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 beforeAll(async () => { await useModelCars(); });
 
@@ -39,22 +41,23 @@ function stepOut(room: number, pace: number, o: { strike?: boolean; seed?: numbe
     was = car.v;
   }
   t.dispose();
-  return { log, v0, hoots, flashes, struck, rest: log.findIndex(l => l.v < 0.02), hardest: Math.min(...log.map(l => l.a)) };
+  return { log, v0, hoots, flashes, struck, react: car.who.react, rest: log.findIndex(l => l.v < 0.02), hardest: Math.min(...log.map(l => l.a)) };
 }
 
 describe("somebody on foot steps out in front of a driver", () => {
   const jerk = (r: ReturnType<typeof stepOut>) => Math.max(...r.log.slice(1).map((l, i) => Math.abs(l.a - r.log[i]!.a) / DT));
 
-  it("they brake as a car can: a moment to react, a quarter of a second to bite, no harder than tyres hold, and a soft last metre", () => {
-    for (const [room, pace] of [[40, 1.5], [16, 1.5], [16, 5], [10, 5], [5, 5], [2, 5]] as const) {
-      const r = stepOut(room, pace, { strike: true }), name = `${room} m, ${pace} m/s`;
+  it("they brake as a car can: a moment to react, a quarter of a second to bite, no harder than tyres hold, and a soft last metre; whoever's driving", () => {
+    for (const seed of SEEDS) for (const [room, pace] of [[40, 1.5], [16, 1.5], [16, 5], [10, 5], [5, 5], [2, 5]] as const) {
+      const r = stepOut(room, pace, { strike: true, seed }), name = `traffic ${seed}: ${room} m, ${pace} m/s`;
       expect(r.hardest, name).toBeGreaterThan(-9.3);
       expect(jerk(r), name).toBeLessThan(80);
       expect(r.rest, name).toBeGreaterThan(0);
       // (as much of a second as a driver takes, and then the brakes: not at the very frame they step out)
       const on = r.log.find(l => l.a < -3)!, from = r.log.find(l => l.gap < 9 + r.v0 ** 2 / 10 && l.t > -1.3)!;
       expect(on.t - Math.min(0, from.t), name).toBeGreaterThan(0.2);
-      if (room >= 10) { expect(r.struck, name).toBe(0); expect(r.log[r.rest]!.gap, name).toBeGreaterThan(0.6); expect(r.log[r.rest]!.gap, name).toBeLessThan(3); }
+      // (short of them, with room to spare; the slowest to react, with somebody running out 10 m ahead, only just)
+      if (room >= 10) { expect(r.struck, name).toBe(0); expect(r.log[r.rest]!.gap, name).toBeGreaterThan(r.react < 1.3 ? 0.6 : 0.5); expect(r.log[r.rest]!.gap, name).toBeLessThan(3); }
       // (its nose goes down as it brakes, and comes level again)
       expect(Math.min(...r.log.map(l => l.dip)), name).toBeLessThan(-0.02);
       if (room >= 10) expect(Math.abs(r.log.at(-1)!.dip), name).toBeLessThan(0.004);
@@ -62,12 +65,19 @@ describe("somebody on foot steps out in front of a driver", () => {
   });
 
   it("with no room left they're still braking as they reach them, slower than they came, and stop: nobody drives on", () => {
-    for (const room of [5, 2]) {
-      const r = stepOut(room, 5, { strike: true });
-      expect(r.struck, `${room}`).toBeGreaterThan(2);
-      expect(r.struck, `${room}`).toBeLessThan(r.v0 * 0.9);
-      expect(r.log[r.rest]!.gap, `${room}`).toBeGreaterThan(-8);
-      expect(r.log[Math.min(r.log.length - 1, r.rest + 120)]!.v).toBeLessThan(0.05);
+    for (const seed of SEEDS) for (const room of [5, 2]) {
+      const r = stepOut(room, 5, { strike: true, seed }), name = `traffic ${seed}: ${room} m`, rest = r.log[r.rest]!;
+      expect(r.rest, name).toBeGreaterThan(0);
+      // (2 m is no room for anybody. In 5 m the slower of them, braking from when they saw somebody running at the
+      // road, just pull up, or are down to a crawl as they get there)
+      if (room === 2) expect(r.struck, name).toBeGreaterThan(2);
+      if (r.struck > 0) {
+        // (the slowest to react have hardly begun to brake by then)
+        expect(r.struck, name).toBeLessThan(r.react < 1.3 ? r.v0 * 0.9 : r.v0 - 0.3);
+        // (and from what they hit them at they stop as short as tyres can: 8 m on from 12 m/s)
+        expect(rest.gap, name).toBeGreaterThan(-(r.struck * r.struck / 18 + 1.5));
+      } else expect(rest.gap, name).toBeGreaterThan(-0.6);
+      expect(r.log[Math.min(r.log.length - 1, r.rest + 120)]!.v, name).toBeLessThan(0.05);
     }
   });
 

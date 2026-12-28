@@ -90,12 +90,13 @@ function keepDrawn(c: Character, was: Drawn): void {
   const pq = new THREE.Quaternion();
   const pelvis = c.bone("pelvis")!;
   c.root.updateMatrixWorld(true);
-  if (pelvis.parent) pelvis.position.copy(pelvis.parent.worldToLocal(was.pelvis.clone()));
   // parents before children (the map is in the skeleton's order)
   for (const [b, q] of was.q) {
     if (!b.parent) continue;
     b.parent.getWorldQuaternion(pq);
     b.quaternion.copy(pq.invert().multiply(q));
+    // (once what it hangs from is back as it was: put in place first, it was swung aside with that, up to a foot)
+    if (b === pelvis) b.position.copy(b.parent.worldToLocal(was.pelvis.clone()));
     b.updateMatrixWorld(true);
   }
 }

@@ -288,6 +288,159 @@ def hang(fig, solid, say, n=104, seed=3, peek=None, ends=("front", "front"), pea
     return x, faces, np.stack([s, t], 1)
 
 
+# An arm held up under it (raised()): how far from hanging and which way out from straight ahead the upper arm goes, how
+# far the elbow is bent, degrees. The game shows as much of each as the arm is up that way (people/scarf.ts).
+LIFTS = {"ahead": (52, 4, 55), "aside": (86, 78, 85)}
+SLEEVE = ((0.0, 0.070), (0.6, 0.064), (1.0, 0.062), (2.0, 0.046))   # half a sleeve's thickness, by joints from the shoulder down
+
+
+def arms_at(fig, mats, k, lift):
+    """the shoulder, elbow and wrist of each arm (left, right) as it's lifted, k of the way up from hanging"""
+    names, out = fig.skel.names, []
+    up, way, bend = np.radians(LIFTS[lift])
+    for s, d in (("l", 1), ("r", -1)):
+        S, E, H = (mats[names.index(f"{b}_{s}")][:3, :3] @ fig.skel.p[names.index(f"{b}_{s}")] + mats[names.index(f"{b}_{s}")][:3, 3] for b in ("upperarm", "lowerarm", "hand"))
+        a = (E - S) / np.linalg.norm(E - S)
+        flat = np.array([d * np.sin(way), 0, np.cos(way)])
+        to = flat * np.sin(up) - np.array([0, np.cos(up), 0])
+        ang = np.arccos(np.clip(a @ to, -1, 1))
+        u = (np.sin((1 - k) * ang) * a + np.sin(k * ang) * to) / np.sin(ang)
+        # (the forearm bent up in the plane the arm's lifted in)
+        over = np.array([0, 1.0, 0]) - u * u[1]
+        over /= np.linalg.norm(over)
+        b = bend * k
+        out.append(np.array([S, S + u * np.linalg.norm(E - S), S + u * np.linalg.norm(E - S) + (u * np.cos(b) + over * np.sin(b)) * np.linalg.norm(H - E)]))
+    return out
+
+
+# How the game has a headcloth's point go with the arm it lies on (people/scarf.ts, the same numbers): with it to here
+# from hanging, never past there, radians. What the cloth really does besides is what's kept of raised().
+WITH, MOST = 0.22, 0.42
+
+
+def turned_about(v, axis, a):
+    axis = np.broadcast_to(axis, v.shape)
+    return v * np.cos(a) + np.cross(axis, v) * np.sin(a) + axis * (axis * v).sum(1, keepdims=True) * (1 - np.cos(a))
+
+
+def by_bones(fig, mats, x, n, W, lift):
+    """where the game's bones alone have the hung cloth's points (and how they face) once the arms are lifted"""
+    names = fig.skel.names
+    rest = fig.st.rest(x, W, mats)
+    x, n = x.copy(), n.copy()
+    for s, J0, J1 in zip("lr", arms_at(fig, mats, 0, lift), arms_at(fig, mats, 1, lift)):
+        on = [i for i, b in enumerate(names) if b.endswith("_" + s) and b.startswith(("upperarm", "lowerarm", "hand"))]
+        w = W[:, on].sum(1)
+        i = np.nonzero(w > 1e-4)[0]
+        M = np.einsum("nb,bij->nij", W[i][:, on] / w[i, None], mats[on])
+        at = np.einsum("nij,nj->ni", M[:, :3, :3], rest[i]) + M[:, :3, 3]
+        a, b = ((J[1] - J[0]) / np.linalg.norm(J[1] - J[0]) for J in (J0, J1))
+        ax = np.cross(a, b)
+        ax /= np.linalg.norm(ax)
+        ang = np.arccos(np.clip(a @ b, -1, 1))
+        # (up with the arm, and back down by what's more than the cloth goes with it)
+        up = np.arccos(np.clip(-b[1], -1, 1))
+        less = max(0.0, up - WITH - (MOST - WITH) * (1 - np.exp((WITH - up) / (MOST - WITH))))
+        back = np.cross(b, [0, -1.0, 0])
+        back /= np.linalg.norm(back)
+        go = lambda v: turned_about(turned_about(v, ax, ang), back, less)
+        x[i] += (go(at - J0[0]) + J0[0] - at) * w[i, None]
+        n[i] += (go(n[i]) - n[i]) * w[i, None]
+    return x, n / np.maximum(1e-9, np.linalg.norm(n, axis=1, keepdims=True))
+
+
+def lifts(w, name, fig, mats, body, lies, robe, x, faces, st):
+    """how far each point of the hung cloth goes when the arms are lifted under it, for each of LIFTS"""
+    key = os.path.join(w.cache, name + ".lift.npz")
+    source = "".join(inspect.getsource(f) for f in (raised, arms_at, links, sheet))
+    sig = hashlib.md5((source + repr((LIFTS, SLEEVE))).encode() + np.round(x, 5).tobytes()).hexdigest()
+    if os.path.exists(key):
+        z = np.load(key)
+        if str(z["sig"]) == sig:
+            return {k: z[k] for k in LIFTS}
+    arm = np.array([n.startswith(("upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky")) for n in fig.skel.names])
+    f2 = robe.lods[0]
+    trunk = [(body, [q for q in fig.faces if max(q) < 13380 and fig.w[q][:, arm].sum(1).max() < 0.5]), (lies, f2[robe.W[f2][:, :, arm].sum(2).max(1) < 0.5].tolist())]
+    solid = Solid(trunk, (-0.5, 0.80, -0.36), (0.5, 1.86, 0.40), keep=os.path.join(w.cache, "trunk.solid.npz"))
+    ab, _, ids = sheet(ids_of(len(x)))
+    out = {k: raised(fig, solid, mats, x, faces, st, ids, ab, k, w.say) - x for k in LIFTS}
+    np.savez_compressed(key, sig=sig, **out)
+    return out
+
+
+def ids_of(points):
+    """how many steps along the thread a folded square of so many points has"""
+    return int(round((np.sqrt(8 * points + 1) - 3) / 2))
+
+
+def raised(fig, trunk, mats, x, faces, st, ids, ab, lift, say):
+    """the hung cloth x again once both arms have been lifted under it; trunk: what it lies on but the arms (Solid)"""
+    L = links(ids)
+    rest = [np.linalg.norm(ab[i] - ab[j], axis=1) * (1.02 if kind == "far" else 1) for i, j, kind in L]
+    soft = dict(thread=0.0, bias=3e-7, bend=2.5e-5, wide=1e-4, far=0.0)
+    held = x[:, 1] > 1.60
+    hold, v, dt, GAP = x.copy(), np.zeros_like(x), 1 / 480, 0.0045
+    first, _ = trunk.at(x)
+    ups, total = 1500, 2900
+    for k in range(total):
+        arms = arms_at(fig, mats, step(0, 1, k / ups), lift)
+        v[:, 1] -= 9.81 * dt
+        v = np.clip(v * (0.99 if k < total - 900 else 0.97), -2.0, 2.0)
+        y = x + v * dt
+        for (i, j, kind), r in zip(L, rest):
+            e = y[j] - y[i]
+            l = np.linalg.norm(e, axis=1)
+            c = l - r
+            if kind in ("bend", "wide"):
+                c = np.minimum(c, 0)
+            elif kind == "far":
+                c = np.maximum(c, 0)
+            m = c / (2 + soft[kind] / dt ** 2) / np.maximum(l, 1e-9)
+            e *= m[:, None]
+            y[i] += e
+            y[j] -= e
+        y[held] = hold[held]
+        # off the trunk and the robe on it
+        far, out = trunk.at(y)
+        deep = np.minimum(GAP + 0.0065 * step(1.56, 1.46, y[:, 1]), np.maximum(first, GAP)) - far
+        on = deep > 0
+        move = y[on] - x[on]
+        lift_ = np.maximum(deep[on], 0)[:, None] * out[on]
+        n_ = out[on]
+        slide = move - (move * n_).sum(1, keepdims=True) * n_
+        y[on] = y[on] + lift_ - slide * 0.3
+        # and off the arms
+        for J in arms:
+            for q in (0, 1):
+                a, d = J[q], J[q + 1] - J[q]
+                t = np.clip((y - a) @ d / (d @ d), 0, 1)
+                o = y - a - t[:, None] * d
+                l = np.linalg.norm(o, axis=1)
+                r = np.interp(q + t, [z[0] for z in SLEEVE], [z[1] for z in SLEEVE]) + 0.007
+                on = l < r
+                if on.any():
+                    n_ = o[on] / np.maximum(l[on], 1e-6)[:, None]
+                    move = y[on] - x[on]
+                    slide = move - (move * n_).sum(1, keepdims=True) * n_
+                    y[on] += n_ * (r - l)[on, None] - slide * 0.3
+        if k % 3 == 0:
+            pairs = cKDTree(y).query_pairs(0.0075, output_type="ndarray")
+            if len(pairs):
+                i, j = pairs.T
+                near = np.abs(ab[i] - ab[j]).max(1) < 0.03
+                i, j = i[~near], j[~near]
+                e = y[j] - y[i]
+                l = np.maximum(1e-6, np.linalg.norm(e, axis=1))
+                e *= ((0.0075 - l) / l * 0.25)[:, None]
+                np.add.at(y, j, e)
+                np.add.at(y, i, -e)
+        v = (y - x) / dt
+        x = y
+    if say:
+        say("      arms %s: moving %.1f mm/s" % (lift, 1000 * np.linalg.norm(v, axis=1).mean()))
+    return x
+
+
 ARMS = 27.0                    # how far down the arms are as it's hung (degrees): nearly at the sides, as they mostly are
 LONG = SIDE * np.sqrt(2)       # the fold, end to end
 
@@ -362,7 +515,7 @@ def other_side(P, turned, n, mats):
     T = np.where(turn[:, None], twin[T][:, ::-1], T)
     both = lambda a: np.concatenate([a, a[used]])
     uv = both(P.uv)
-    Q = parts.Part(P.name, P.sex, both(P.p), T.tolist(), [uv[t] for t in T], both(P.W), parts.HEAD, P.tile, pose=both(P.pose))
+    Q = parts.Part(P.name, P.sex, both(P.p), T.tolist(), [uv[t] for t in T], both(P.W), parts.HEAD, P.tile, pose=both(P.pose), moves={k: np.concatenate([v, v[used] * (-1 if k.endswith("_n") else 1)]) for k, v in P.moves.items()})
     cut = np.cumsum([0] + [len(l) for l in P.lods])
     Q.lods = [Q.tris[a: b] for a, b in zip(cut, cut[1:])]
     n = both(n)
@@ -393,7 +546,9 @@ def ghutra(w, name="ghutra"):
         solid = Solid(under, (-0.5, 0.80, -0.36), (0.5, 1.86, 0.40), keep=os.path.join(w.cache, "ghutra.solid.npz"))
         x, faces, st = hang(fig, solid, w.say, seed=how.get("seed", 3), ends=how["ends"], peak=how["peak"])
         np.save(key, dict(sig=sig, x=x, faces=faces, st=st))
+    go = lifts(w, name, fig, mats, body, lies, robe, x, faces, st)
     M = cloth.neighbours(len(x), faces)
+    go = {k: cloth.subdivide(cloth.smooth(d, M, 2, 0.5), faces)[0] for k, d in go.items()}
     x = cloth.smooth(x, M, 2, 0.5)
     x, faces, _, st = cloth.subdivide(x, faces, None, st)
     faces = [q[::-1] for q in faces]  # (its outside out)
@@ -468,6 +623,14 @@ def ghutra(w, name="ghutra"):
     P.lods = [np.concatenate([levels[k], levels[k + 3]]) for k in range(3)]
     low = shade(P.lods[0])
     P.set_normals(low, mats)
+    # what the game's bones leave out of a lifted arm: how much further each point goes, and how it turns to face, as the
+    # chest has it at rest
+    chest = mats[names.index("spine_03")][:3, :3]
+    for k, d in go.items():
+        a, n0 = by_bones(fig, mats, P.pose, low, P.W, k)
+        b = P.pose + d[P.src]
+        P.moves[k], P.moves[k + "_n"] = (b - a) @ chest, (P.shade(P.lods[0], b) - n0) @ chest
+        w.say("      arms %s: moved on by up to %.0f mm" % (k, 1000 * np.linalg.norm(b - a, axis=1).max()))
     sky = parts.occlusion(P.pose, fine * np.where(turned, -1, 1)[:, None], [parts.tree(P.pose, P.tris), parts.tree(body, [q for q in fig.faces if max(q) < 13380])], reach=0.07, rays=24)
     xy, on_ = bake.normal_map(PICTURE, (P.pose, fine, P.uv, P.tris), (P.pose, low, P.uv, P.lods[0]))
     sh, at = bake.raster(P.uv, P.tris, PICTURE, sky[:, None], flat)[:2]

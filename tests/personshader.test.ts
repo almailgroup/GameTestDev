@@ -32,6 +32,7 @@ const measure = (s: { vertex: string; fragment: string }) => {
  */
 const BEFORE = { vertex: 22861, fragment: 93956, reads: 70, varyings: 48 };
 
+const BONES = ["pelvis", "spine_03", "thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r", "upperarm_l", "lowerarm_l", "thumb_04_leaf_l", "upperarm_r", "lowerarm_r", "thumb_04_leaf_r"];
 describe("the people's two shaders", () => {
   const lib = THREE.ShaderLib.standard;
   let far: ReturnType<typeof measure>, near: ReturnType<typeof measure>;
@@ -156,7 +157,7 @@ describe("the people's two shaders", () => {
   });
 
   test("each kind of shader has its own name, so no person compiles one of their own", () => {
-    const kit = { header: { bones: ["pelvis", "thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r"], tiles: {}, neutral: 0.5 }, textures: { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture() } };
+    const kit = { header: { bones: BONES, skeletons: { m: { p: BONES.map(() => [0, 0, 0]) }, f: { p: BONES.map(() => [0, 0, 0]) } }, tiles: {}, neutral: 0.5 }, textures: { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture() } };
     const a = new PersonMaterial(kit as never), b = new PersonMaterial(kit as never);
     // (as the game's first compile finds them, before anyone's drawn: the shader everybody far off uses)
     expect(a.customProgramCacheKey()).toBe("person");
@@ -177,7 +178,7 @@ describe("the people's two shaders", () => {
 });
 
 describe("what a person's paint tells the shader", () => {
-  const kit = (extra: object = {}) => ({ header: { bones: ["pelvis", "thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r"], tiles: { face_m0: [0, 0, 1, 1], masks_m: [0, 0, 1, 1], second_m: [0, 0, 1, 1] }, neutral: 0.5, ...extra }, textures: { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture(), skin: new THREE.Texture() } });
+  const kit = (extra: object = {}) => ({ header: { bones: BONES, skeletons: { m: { p: BONES.map(() => [0, 0, 0]) }, f: { p: BONES.map(() => [0, 0, 0]) } }, tiles: { face_m0: [0, 0, 1, 1], masks_m: [0, 0, 1, 1], second_m: [0, 0, 1, 1] }, neutral: 0.5, ...extra }, textures: { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture(), skin: new THREE.Texture() } });
   const plain = { slots: { skin: { colour: "#8a5a3c", rough: 0.6 }, hair: { colour: "#1a1410", rough: 0.8 }, top: { colour: "#ffffff", rough: 0.8, cloth: "poplin" as const } }, hair: "#1a1410", brows: 1, scalp: 0, beard: 0.5, tache: 0.5 };
   const uniforms = (m: PersonMaterial) => (m as unknown as { u: Record<string, { value: any }> }).u;
 
@@ -343,7 +344,7 @@ describe("what a person's paint tells the shader", () => {
 });
 
 describe("every kind of the shader made ready, for every state people are drawn in", () => {
-  const kit = { header: { bones: ["pelvis", "thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r"], tiles: {}, neutral: 0.5 }, textures: { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture() } };
+  const kit = { header: { bones: BONES, skeletons: { m: { p: BONES.map(() => [0, 0, 0]) }, f: { p: BONES.map(() => [0, 0, 0]) } }, tiles: {}, neutral: 0.5 }, textures: { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture() } };
   const soon = () => new Promise(r => setTimeout(r, 5));
 
   test("once for each state (the scene's lights, what's drawn into), and what was made isn't asked for again", async () => {

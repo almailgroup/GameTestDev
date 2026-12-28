@@ -203,6 +203,10 @@ others); their Sketchfab licence is what we rely on.
   longest), so the catalog can grow without the game's start, its memory or its draw calls growing
   with it; `?cars=all` on the game's address holds every model at once, to compare.
 
+The small pictures in the phone's car app (`public/assets/phone/cars/<id>.webp`, a few KB each, and
+`own.json`, the makers' own colours) are taken of these same models by `tools/build-car-pictures.mjs`,
+so each has its model's author and licence, as in `CREDITS.md`. A car without one shows a drawn icon.
+
 The Cybertruck (`cybertruck.glb`, CC BY 4.0, by Lexyc16) is built by its own tool,
 `tools/build-vehicles.mjs`: it has no cabin, so the game cuts its door out and builds one inside it
 (`src/world/traffic/cybertruck.ts`).
@@ -288,6 +292,14 @@ Overpass Bold (Latin), both SIL Open Font License 1.1 (credited in the same CRED
 beside them). The overhead signs, plates and cameras themselves are built by the game
 (`signParts.ts`), from looking at photographs of Kuwait's; no photograph is in them.
 
+## The phone's lettering (`public/assets/phone/`)
+
+`figtree-latin.woff2` (English and numbers) and `readex-pro-arabic.woff2` (Arabic): Figtree, © The Figtree
+Project Authors, and Readex Pro, © The Readex Project Authors, both variable fonts under the
+**SIL Open Font License 1.1** (<https://openfontlicense.org>), as packed by Fontsource, unchanged; the
+licences are beside them. The phone itself, its icons, its wallpapers and everything else on its screen are
+drawn by the game (`src/engine/phone/`); it's no maker's phone.
+
 ## Sound loops (`public/assets/audio/`)
 
 Four short loops cut from field recordings on Freesound, each released under **CC0 1.0**
@@ -297,6 +309,9 @@ in Doha's Souq Waqif (for Souq Al-Mubarakiya), steaks sizzling on a grill, waves
 concrete pier (for the Gulf Road seawall) and a small fire crackling (the camps' fire pits). Each
 is mono, 14–29 s, as Opus in Ogg (36 kbps) and AAC in MP4 (48 kbps, for Safari): 870 KB in all.
 Everything else the soundscape plays (wind, traffic, the city's hum, generators) is synthesised.
+
+The phone's radio (`radio-*.mp3`, 13 MB in all, each fetched only while it's played) is ten pieces from
+OpenGameArt, all **CC0 1.0**, credited one by one in the same CREDITS.md.
 
 ### Rebuilding them
 
@@ -335,6 +350,9 @@ project owner's copy with `tools/unreal/export_gasp.py` and moved onto the game'
 Unreal project and its raw export (`unreal-sample/`) are git-ignored. The sample's retargeter left
 the feet behind the body by a twenty-fourth of the way gone; `tools/unreal/legs.mjs` put them back
 (in the files here, and in any clip imported again), and left out the last frame, that the export had twice.
+
+Which of them people in the street use for sitting down, getting up and standing about, and which are left
+out and why, is in [`docs/people-gait.md`](docs/people-gait.md).
 
 **Licence: to check before the game ships.** Fab content made by Epic comes under the Unreal Engine
 EULA / Fab licence, which is written for use in Unreal Engine projects. Whether these clips may be
@@ -375,6 +393,9 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   (no elevation data is used). The tiles are a database derived from OSM: under ODbL they stay
   available under ODbL (they're in this repository), and the game's credits must show
   "© OpenStreetMap contributors".
+- **The streets as a net for finding the way (`public/assets/real/drive.bin`):** derived from those
+  same tiles (so from **OpenStreetMap** data, © OpenStreetMap contributors, **ODbL 1.0**, as above) by
+  `tools/build-drive-graph.mjs`; run it again whenever the tiles are rebuilt.
 - **Real-size Kuwait's land cover (`public/assets/real/cover/`):** from **ESA WorldCover 2021 v200**
   (10 m), "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed
   by ESA WorldCover consortium", licence **CC BY 4.0** (https://esa-worldcover.org/en/data-access),

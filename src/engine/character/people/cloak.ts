@@ -19,13 +19,15 @@ export const HUNG: ReadonlySet<string> = new Set(["dishdasha", "abaya", "abaya_w
  * The parts of the legs that push, left then right: thigh, shin, sole and instep. The first two are rods
  * from one joint to the next; the others lie in the foot, from one place in it to another (from its joint).
  * The sole, from the heel to under the toes, pushes only the back of the robe (it's what's behind when a
- * foot is lifted), and the instep the front (as far as the middle: toes stick out under a hem).
+ * foot is lifted), and the instep the front (as far as the middle: toes stick out under most hems).
  */
 type Place = readonly [number, number, number];
 const LEGS = ["l", "r"].flatMap(s => [
   { from: `thigh_${s}`, to: `calf_${s}` }, { from: `calf_${s}`, to: `foot_${s}` },
   { from: `foot_${s}`, a: [0, -0.05, -0.05], b: [0, -0.048, 0.16], thick: 0.052 }, { from: `foot_${s}`, a: [0, 0, 0], b: [0, -0.04, 0.075], thick: 0.04 },
 ]) as readonly { from: string; to?: string; a?: Place; b?: Place; thick?: number }[];
+/** a hem that comes down to the floor, m, has no toes sticking out under it: it lies over them, and the instep pushes to there */
+const FLOOR = 0.06, TOES: Place = [0, -0.045, 0.135];
 const PARTS = 4, ROD = PARTS * 6;
 /** how many places along a part of a leg its thickness is measured at */
 const STATIONS = 6;
@@ -162,7 +164,7 @@ export class Drape {
     this.rodBones = new Int16Array(LEGS.length * 2);
     this.thick = new Float32Array(LEGS.length * STATIONS);
     LEGS.forEach(({ from, to, a: near, b: far_, thick }, s) => {
-      const o = joint(from), put = (p: Place): Place => [o[0] + p[0], o[1] + p[1], o[2] + p[2]], a = near ? put(near) : o, b = to ? joint(to) : put(far_!);
+      const o = joint(from), put = (p: Place): Place => [o[0] + p[0], o[1] + p[1], o[2] + p[2]], a = near ? put(near) : o, b = to ? joint(to) : put(s % PARTS === 3 && this.hem < FLOOR ? TOES : far_!);
       this.rods.set([...a, ...b], s * 6);
       const own = this.rodBones[s * 2] = names.indexOf(from), other = this.rodBones[s * 2 + 1] = to ? names.indexOf(to) : own;
       if (thick) { this.thick.fill(thick, s * STATIONS, (s + 1) * STATIONS); return; }
@@ -361,6 +363,11 @@ export class Cloak {
    * the body goes: it trails behind the legs and swings slowly after them. There's no ground under it.
    */
   wet = 0;
+  /**
+   * 0 … 1: thrown about, a body that's physics (knocked down). The robe goes with the legs as it does on
+   * somebody sitting: hung from the hips it stood on its hem beside them, and their legs came out of it bare.
+   */
+  thrown = 0;
   private clock = 0;
   private turn = false;
   /** time gone by since the last move, how long that move was, and how far into it the drawing is, s */
@@ -459,6 +466,32 @@ export class Cloak {
     this.lay(drawn, mesh.matrixWorld, sx, sy, sz);
   }
 
+  /**
+   * How the robe lies over a place on a leg (`x`, `y`, `z` from where the person stands), for a hand to rest on: into
+   * `out`, how high over it along `up`, and how much that rises along `on` and along `side`. False: none there.
+   */
+  over(x: number, y: number, z: number, up: THREE.Vector3, on: THREE.Vector3, side: THREE.Vector3, out: Float32Array): boolean {
+    if (!this.started) return false;
+    const { p } = this;
+    let n = 0, w = 0, a = 0, b = 0, h = 0, aa = 0, ab = 0, bb = 0, ah = 0, bh = 0;
+    for (let i = 0; i < p.length; i += 3) {
+      const dx = p[i]! - x, dy = p[i + 1]! - y, dz = p[i + 2]! - z;
+      const u = dx * on.x + dy * on.y + dz * on.z, v = dx * side.x + dy * side.y + dz * side.z, t = dx * up.x + dy * up.y + dz * up.z;
+      if (t < 0.05 || t > 0.3 || u < -0.11 || u > 0.15 || v < -0.11 || v > 0.07) continue;
+      // (the thumb's side, `side` less than nothing, counts for more: the cloth climbs there)
+      const k = 1 / (0.0016 + (u - 0.02) * (u - 0.02) * 0.5 + (v + 0.02) * (v + 0.02));
+      n++; w += k; a += k * u; b += k * v; h += k * t; aa += k * u * u; ab += k * u * v; bb += k * v * v; ah += k * u * t; bh += k * v * t;
+    }
+    if (n < 5) return false;
+    // (the flat that's nearest to it all)
+    a /= w; b /= w; h /= w;
+    const uu = aa / w - a * a + 1e-5, vv = bb / w - b * b + 1e-5, uv = ab / w - a * b, uh = ah / w - a * h, vh = bh / w - b * h, d = uu * vv - uv * uv;
+    out[1] = Math.max(-0.6, Math.min(0.6, (uh * vv - vh * uv) / d));
+    out[2] = Math.max(-0.7, Math.min(0.7, (vh * uu - uh * uv) / d));
+    out[0] = h - out[1]! * a - out[2]! * b;
+    return true;
+  }
+
   /** that's where everything was at the last move */
   private keep(sx: number, sy: number, sz: number): void {
     this.owed = 0;
@@ -502,7 +535,7 @@ export class Cloak {
     }
     // sitting (both thighs well forward): the seat isn't known here, so the robe lies as the legs do
     // (in the water level thighs are a swimmer's)
-    this.seat = smooth(0.35, 0.65, Math.min(level(L, 0), level(L, ROD))) * (1 - this.wet);
+    this.seat = Math.max(this.thrown, smooth(0.35, 0.65, Math.min(level(L, 0), level(L, ROD)))) * (1 - this.wet);
     const aimed = whole || this.seat > 0 || this.wet > 0 ? D.rows : 2;
     for (let i = 0; i < aimed * cols; i++) {
       const x = rest[i * 3]!, y = rest[i * 3 + 1]!, z = rest[i * 3 + 2]!;
@@ -779,6 +812,8 @@ export class Cloak {
       this.rings(rows >> 1, back);
       this.clear(p, q, legsNow, rowsNow, size, floor);
     }
+    // (a heel lifts the hem level, not a little past it: what's turned up by a hair is on its way to being a cuff)
+    for (let w = (rows - 1) * W + 1; w < rows * W; w += 3) { const over = p[w]! - p[w - W]!; if (over > -0.002 && over < 0.012) p[w] = p[w - W]! - 0.002; }
     const inv = 1 / h;
     for (let i = 0; i < n * 3; i += 3) {
       let vx = (p[i]! - q[i]!) * inv, vy = (p[i + 1]! - q[i + 1]!) * inv, vz = (p[i + 2]! - q[i + 2]!) * inv;

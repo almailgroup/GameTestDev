@@ -91,6 +91,13 @@ export class FollowCamera {
 
   constructor(readonly camera: THREE.PerspectiveCamera, private readonly settings: CameraSettings = CAMERA) {}
 
+  /** Come round behind someone going `heading`, nothing else turning it: gently as they go on ahead, and not while they back off from it (it'd never be behind them). */
+  trail(dt: number, heading: number, going: boolean): void {
+    this.drift = 0;
+    const off = Math.atan2(Math.sin(heading + Math.PI - this.yaw), Math.cos(heading + Math.PI - this.yaw));
+    this.yaw += off * (1 - Math.exp(-dt * (going ? 2.2 * Math.max(0, Math.cos(off) + 0.35) : 5)));
+  }
+
   /** Turn by mouse or stick amounts. */
   turn(dx: number, dy: number): void {
     if (dx || dy) this.drift = 0;

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Character } from "../../engine/character/Character";
-import { curlFingers, orientHand, reach } from "../../engine/animation/Seated";
+import { gripAt, handsOf } from "../../engine/animation/Hands";
+import { orientHand, reach } from "../../engine/animation/Seated";
 import { sendFirst } from "../traffic/upload";
 
 /**
@@ -81,7 +82,7 @@ export class Sip {
     hips.getWorldPosition(A);
     A.addScaledVector(F, (seated ? 0.3 : 0.24) * s).addScaledVector(R, 0.1 * s).y += (seated ? 0.12 : 0.2) * s;
     head.getWorldPosition(B);
-    B.addScaledVector(F, 0.14 * s).addScaledVector(R, 0.03 * s).y -= 0.12 * s;
+    B.addScaledVector(F, 0.105 * s).addScaledVector(R, 0.069 * s).y -= 0.12 * s;
     const k = this.lift;
     T.copy(A).lerp(B, k);
     POLE.set(0, -1, 0).addScaledVector(R, 0.7).addScaledVector(F, -0.2);
@@ -90,14 +91,14 @@ export class Sip {
     FING.copy(F).multiplyScalar(0.8).addScaledVector(R, -0.6).normalize();
     PALM.copy(R).negate().addScaledVector(F, 0.3);
     orientHand(hand, "r", FING.addScaledVector(THREE.Object3D.DEFAULT_UP, 0.25 * k), PALM);
-    curlFingers(n => c.bone(n), "r", 0.72);
+    handsOf(c).pose(1, "cup", 1);
     // and all of it by the weight
     const w = smooth(Math.min(1, this.weight));
     if (w < 0.999) for (const [b, q] of this.saved) b.quaternion.slerpQuaternions(q, QS.copy(b.quaternion), w);
     up.updateMatrixWorld(true);
     // the cup: in the palm
-    hand.getWorldPosition(this.cup);
-    this.cup.addScaledVector(FING, 0.07 * s).addScaledVector(PALM.normalize(), 0.045 * s).y -= 0.05 * s;
+    hand.updateWorldMatrix(true, false);
+    gripAt(hand, false, "cup", s, this.cup).y -= 0.05 * s;
     this.tilt = 0.9 * k;
   }
 

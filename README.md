@@ -305,9 +305,15 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 
 | Phone | |
 | --- | --- |
+| `Click`, `Drag` | Press, scroll and swipe on its screen |
 | `Arrows` | Move about |
 | `Enter` | Choose |
 | `Esc`, `Backspace` | Back |
+| `X` | The page's second button |
+| `Q`, `E` | Tabs, and the home screen's pages |
+| `R` | Apps that are open |
+| `T` | Quick settings |
+| `+`, `−` | Zoom a map or the camera |
 | `M` | Put it away |
 | `WASD` | Walk with it in your hand |
 
@@ -406,7 +412,13 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | --- | --- |
 | D-pad up, D-pad down, D-pad left, right | Move about |
 | A | Choose |
-| B | Back |
+| B | Back; held, the home screen |
+| X | The page's second button |
+| LB, RB | Tabs, and the home screen's pages |
+| Right stick | Scroll, or move a map |
+| LT, RT | Zoom a map or the camera |
+| View | Apps that are open |
+| Menu | Quick settings |
 | Left stick | Walk with it in your hand |
 
 #### Touch
@@ -439,7 +451,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Along the top | |
 | --- | --- |
 | Map | Drag to move, pinch to zoom; tap a place to make it your destination |
-| Phone | Your phone: the arrows, OK and Back move about it |
+| Phone | Your phone: use its screen as your own; Phone again puts it away |
 | Car | Bring a vehicle |
 | View | First person, or from behind (walking and driving) |
 | Fly | Fly over the map: the stick, Up, Down, Fast, Land |
@@ -717,7 +729,8 @@ and Fry1989 (public domain). Modified: drawn into one strip of pictures; and the
 (`sign-fields.webp`). The credit line for each file is in
 [`public/assets/signs/CREDITS.md`](public/assets/signs/CREDITS.md). The real-size world's road signs are
 lettered in **Almarai** (© 2019 Almarai) and **Overpass** (© 2021 The Overpass Project Authors), both under
-the SIL Open Font License 1.1.
+the SIL Open Font License 1.1. The phone's screen is lettered in **Figtree** (© 2022 The Figtree Project Authors)
+and **Readex Pro** (© 2019 The Readex Pro Project Authors), under the same licence.
 
 The sounds (`public/assets/audio/`) are cut from field recordings on [Freesound](https://freesound.org),
 all released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (no attribution needed; given

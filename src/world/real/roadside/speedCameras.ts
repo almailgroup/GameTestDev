@@ -40,6 +40,8 @@ const LOOKS = 6, NEAR = 260, REST = 6, APART = 1.2;
 export class SpeedCameras {
   /** the visit's fines */
   readonly fines = { count: 0, total: 0, last: null as { speed: number; limit: number; fine: number; road: string } | null };
+  /** told of each of yours (the phone's fines) */
+  onFine: ((f: { speed: number; limit: number; kwd: number; road: { en: string; ar: string }; plate: string; id: number }) => void) | null = null;
   /** flashes at the traffic so far */
   flashes = 0;
   readonly flash: CameraFlashes;
@@ -82,6 +84,7 @@ export class SpeedCameras {
     if (!c) return;
     const speed = Math.round(Math.abs(car.speed) * 3.6), fine = fineFor(speed, c.limit), f = this.fines;
     f.count++; f.total += fine; f.last = { speed, limit: c.limit, fine, road: c.road.en || c.road.ar };
+    this.onFine?.({ speed, limit: c.limit, kwd: fine, road: c.road, plate: car.plate, id: d.id });
     this.fire(c, car.x, car.y + 0.8, car.z);
     // (the picture's drawn in this same frame, lit by the flash)
     if (this.o.pictures()) {

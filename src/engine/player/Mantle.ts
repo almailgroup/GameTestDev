@@ -112,6 +112,11 @@ export function findLedge(ray: RayProbe, foot: THREE.Vector3, fwd: THREE.Vector3
   const thick = back ? Math.max(0.05, 1.2 - back.distance) : 0.3;
   if (thick > 0.6) return null;
   const landAt = d + thick + radius + 0.35;
+  // (and nothing rising behind it: steep steps, taken at a jog, were a low wall with the ground beyond, and he went in
+  // under them)
+  // (on from where 3. left off)
+  const seen = d + over + radius;
+  if (ray(A.set(foot.x + fwd.x * seen, top.point.y + 0.3, foot.z + fwd.z * seen), fwd, landAt + radius - seen)) return null;
   const lx = foot.x + fwd.x * landAt, lz = foot.z + fwd.z * landAt;
   const ground = ray(A.set(lx, top.point.y + 0.2, lz), DOWN, rise + 1.6);
   if (!ground || ground.normal.y < 0.75) return null;
