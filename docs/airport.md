@@ -116,4 +116,29 @@ and its roof is a shell with a hall's height under it. `src/world/real/airport/`
 `tests/terminal.test.ts` walks the floors, checks every counter and queue can be reached, and lives through some minutes of it: nobody
 jumps, stands stuck, goes on the apron or through anybody; queues go through and gates board.
 
+### What it costs
+
+Draw calls and triangles of a frame at 960 by 540, before (`&terminal=0&folk=0`) and after, from the same place at 14h unless said:
+
+| where | computer | phone |
+| --- | --- | --- |
+| departures hall (the way in to check-in) | 213 → 256, 625k → 830k | 184 → 225, 476k → 561k |
+| security | 178 → 223, 623k → 835k | 111 → 164, 423k → 584k |
+| passports out | 190 → 215, 679k → 773k | 142 → 175, 450k → 572k |
+| duty free | 164 → 182, 533k → 625k | 133 → 147, 452k → 518k |
+| souq | 170 → 219, 612k → 811k | 113 → 184, 476k → 639k |
+| passports in | 191 → 219, 654k → 771k | 114 → 152, 489k → 578k |
+| baggage hall | 313 → 371, 682k → 858k | 267 → 298, 594k → 643k |
+| arrivals hall | 349 → 402, 684k → 857k | 297 → 321, 573k → 590k |
+| departures hall, 21h | 226 → 250, 709k → 822k | 174 → 220, 531k → 620k |
+| kerb | 366 → 418, 854k → 1034k | 301 → 342, 648k → 696k |
+| forecourt | 394 → 452, 1002k → 893k | 298 → 350, 641k → 680k |
+| forecourt, 21h | 403 → 465, 1065k → 1016k | 308 → 352, 616k → 642k |
+| apron, by the bridges | 323 → 356, 633k → 714k | 284 → 304, 593k → 616k |
+
+"Before" inside is the empty shell with the airport and the town round it. The halls are 147 pieces: 303,000 triangles, 20 MB of
+arrays (a phone 263,000 and 18 MB), put on the card over some seconds as you come near. The people's sums take about 1 ms a frame (0.5 on a phone
+build), placing them under 0.4 ms. Nothing more is downloaded: no new model, picture or sound. All this on a machine without a graphics card, so no
+frame rates here: those are for a real computer and phone to say.
+
 To compare: `&terminal=0` (no inside), `&folk=0` (nobody in it).
