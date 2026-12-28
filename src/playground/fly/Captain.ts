@@ -3,6 +3,7 @@ import { newSample, seatedScript, type BoardScript, type BoardSample, type Cabin
 import type { Character } from "../../engine/character/Character";
 import type { VehicleRig } from "../../world/traffic/vehicleRig";
 import { DriverBody, personOf, type CabinParts, type Driving } from "../drive/DriverBody";
+import { FOG } from "../../world/env/fog3d";
 import { FLOOR, NEAR_SLOPE, SEAT, SLIVER } from "./FlightDeck";
 
 /**
@@ -51,10 +52,16 @@ export class Captain {
     const was = { before: m.onBeforeRender, after: m.onAfterRender, shadow: m.castShadow, culled: m.frustumCulled }; this.hooked.set(m, was); m.castShadow = false; m.frustumCulled = false;
     m.onBeforeRender = (r, s, cam, g, mat, group) => {
       was.before.call(m, r, s, cam, g, mat, group); const k = (cam as THREE.PerspectiveCamera).near / NEAR_SLOPE; INV.copy(cam.matrixWorldInverse); cam.matrixWorldInverse.premultiply(BIG.makeScale(k, k, k)); r.getContext().depthRange(0.00446 * SLIVER, 1.00446 * SLIVER);
+      // (no haze between the eye and its own hands, however far off they're drawn; and indoors only some of the day's light)
+      HAZE.set(FOG.fogHeight.value.y, FOG.fogEdge.value.z, FOG.fogEdge.value.w); FOG.fogHeight.value.y = 0; FOG.fogEdge.value.z = 1e9; FOG.fogEdge.value.w = 2e9;
+      const c = (mat as THREE.MeshStandardMaterial).color; if (c) { OWN.copy(c); c.multiplyScalar(INDOORS); }
     };
-    m.onAfterRender = (r, s, cam, g, mat, group) => { cam.matrixWorldInverse.copy(INV); r.getContext().depthRange(0, 1); was.after.call(m, r, s, cam, g, mat, group); };
+    m.onAfterRender = (r, s, cam, g, mat, group) => {
+      FOG.fogHeight.value.y = HAZE.x; FOG.fogEdge.value.z = HAZE.y; FOG.fogEdge.value.w = HAZE.z; (mat as THREE.MeshStandardMaterial).color?.copy(OWN);
+      cam.matrixWorldInverse.copy(INV); r.getContext().depthRange(0, 1); was.after.call(m, r, s, cam, g, mat, group); };
   }
   /** Out of the seat (or seen from outside): the body as it was. */
   leave(): void { for (const [m, w] of this.hooked) { m.onBeforeRender = w.before; m.onAfterRender = w.after; m.castShadow = w.shadow; m.frustumCulled = w.culled; } this.hooked.clear(); this.reach = 0; }
 }
+const INDOORS = 0.5, HAZE = new THREE.Vector3(), OWN = new THREE.Color();
 const INV = new THREE.Matrix4(), BIG = new THREE.Matrix4();

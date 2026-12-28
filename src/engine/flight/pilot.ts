@@ -30,6 +30,8 @@ export class AutoPilot {
   height = 0;
   heading = 0;
   speed = 0;
+  /** the speed it's flying to just now (landing, slower and slower) */
+  asked = 0;
   /** landing on this one (null: keeping its height and heading) */
   strip: Strip | null = null;
   private sum = 0;
@@ -78,6 +80,7 @@ export class AutoPilot {
     const turn = wrap(heading - m.track);
     // (+ is a turn to the left: the left wing down)
     law.auto.bank = clamp(-Math.atan(turn * V * 0.11 / G * 1.4), -25 * D, 25 * D);
+    this.asked = speed;
     // the levers: enough for the drag and the climb, and a little more or less for the speed
     const off = speed - m.cas, need = (m.drag + m.mass * G * Math.sin(path)) / Math.max(1, AIRLINER.thrust * m.airNow.density / 1.225 * 0.86);
     this.sum = clamp(this.sum + off * dt * 0.006, -0.25, 0.4);

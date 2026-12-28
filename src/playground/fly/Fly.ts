@@ -256,7 +256,7 @@ export class Fly {
     s.pitch = m.pitch; s.roll = m.roll; s.heading = compass(m.yaw); s.track = m.speed > 3 ? compass(m.track) : s.heading; s.cas = m.cas; s.tas = m.speed; s.mach = m.mach; s.height = this.at.y; s.above = m.above; s.climb = m.vel.y;
     s.engines = clamp((m.engine - IDLE) / (1 - IDLE), 0, 1); s.lever = m.levers.thrust; s.reverse = m.doors > 0.5; s.gear = m.gear; s.flapDeg = m.flapDeg; s.spoilers = m.spoilers; s.slow = m.grounded ? 0 : m.stallSpeed() * 1.08; s.fast = Math.min(AIRLINER.flaps[m.levers.flaps]!.most, m.levers.gear ? AIRLINER.gearMost : AIRLINER.most);
     s.want = m.grounded && !m.touch ? c.rotate : m.levers.gear ? c.approach : null; s.unit = this.o.options.get("gameplay.speed"); s.x = m.pos.x; s.z = m.pos.z; s.pilot = this.data.pilot;
-    if (p.on) { this.holds.speed = p.speed; this.holds.heading = compass(p.heading); this.holds.height = p.height; s.hold = this.holds; } else s.hold = null;
+    if (p.on) { this.holds.speed = p.strip ? p.asked : p.speed; this.holds.heading = compass(p.strip ? p.strip.yaw : p.heading); this.holds.height = p.strip ? p.strip.y : p.height; s.hold = this.holds; } else s.hold = null;
     if (near && !m.grounded) { const o = onto(near, m.pos.x, 0, m.pos.z), d = Math.max(200, o.out); this.path.right = Math.atan2(o.right, d + 2500); this.path.over = Math.atan2(this.at.y - near.y, d) - GLIDE; this.path.out = o.out; this.path.name = near.name; s.guide = this.path; } else s.guide = null;
     return s;
   }

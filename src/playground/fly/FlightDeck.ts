@@ -119,9 +119,9 @@ export class FlightDeck {
         }
         void main() {
           vec3 n = normalize(gl_FrontFacing ? vN : -vN), v = normalize(uEye - vP), base = vC.rgb;
-          float sky = 0.10 + 0.34 * max(0.0, dot(n, normalize(vec3(0.0, 0.55, 0.85)))) + 0.10 * max(0.0, n.y) + 0.10 * abs(n.x), sun = max(0.0, dot(n, uSun)) * sunIn(vP + n * 0.01);
+          float sky = 0.24 + 0.30 * max(0.0, dot(n, normalize(vec3(0.0, 0.55, 0.85)))) + 0.10 * max(0.0, n.y) + 0.10 * abs(n.x), sun = max(0.0, dot(n, uSun)) * sunIn(vP + n * 0.01);
           vec3 h = normalize(uSun + v); float shine = vC.a * pow(max(0.0, dot(n, h)), 60.0) * step(0.001, sun), rim = vC.a * 0.22 * pow(1.0 - max(0.0, dot(n, v)), 4.0);
-          vec3 inside = uSky * 2.8 + uSunCol * 0.15; // (as the eye has it once it's used to indoors)
+          vec3 inside = uSky * 3.4 + uSunCol * 0.15; // (as the eye has it once it's used to indoors)
           vec3 c = base * (inside * sky + uSunCol * sun * 0.85) + uSunCol * shine * 0.7 + uSky * rim * 0.5;
           // by night: the panels' own low light, from under the glareshield and over the seats
           float near = exp(-length((vP - vec3(0.0, -0.4, 0.66)) * vec3(0.55, 1.0, 1.0)) * 2.4);
