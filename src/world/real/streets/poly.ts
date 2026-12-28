@@ -237,10 +237,14 @@ export function sampleAt(p: Poly, x: number, z: number, k: number): number {
     const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, l3 = 1 - l1 - l2;
     if (l1 >= -1e-6 && l2 >= -1e-6 && l3 >= -1e-6) return l1 * v[k]! + l2 * v[i * S + k]! + l3 * v[(i + 1) * S + k]!;
   }
-  // (outside: the nearest corner's)
-  let best = 0, bd = Infinity;
-  for (let i = 0; i < n; i++) { const d = (v[i * S]! - x) ** 2 + (v[i * S + 1]! - z) ** 2; if (d < bd) { bd = d; best = i; } }
-  return v[best * S + k]!;
+  // (outside, if only by a hair: the nearest place on its outline's)
+  let at = v[k]!, bd = Infinity;
+  for (let i = 0; i < n; i++) {
+    const a = i * S, b = (i + 1) % n * S, dx = v[b]! - v[a]!, dz = v[b + 1]! - v[a + 1]!, t = Math.max(0, Math.min(1, ((x - v[a]!) * dx + (z - v[a + 1]!) * dz) / (dx * dx + dz * dz || 1)));
+    const d = (v[a]! + dx * t - x) ** 2 + (v[a + 1]! + dz * t - z) ** 2;
+    if (d < bd) { bd = d; at = v[a + k]! + (v[b + k]! - v[a + k]!) * t; }
+  }
+  return at;
 }
 
 /** whether a polygon's corners all turn the same way (anticlockwise), within a sliver */

@@ -114,7 +114,10 @@ dromedaries, a black-and-white Bedouin tent (bait al-sha'ar), a generator, gas c
 white plastic chairs, a concrete jersey barrier, a split-AC condenser, a ribbed white rooftop water
 tank, a satellite dish, a green municipal dumpster and a traffic cone; for real-size Kuwait's
 streets and shore also a park bench, a bus shelter, a beach umbrella and a small fishing boat. None carries a real brand
-(the dumpster's one stencilled mark is painted out). `flag-kuwait.png` in the same folder is ours.
+(the dumpster's one stencilled mark is painted out). `flag-kuwait.png` in the same folder is ours,
+and so are the streets' litter bin, electricity cabinet, planter, bollard, charity water cooler, builder's
+skip, tree pit, end-of-road board, advert panels (`mupi-*`) and hoardings (`billboard-*`), made by
+`tools/build-street-props.mjs`; what they advertise doesn't exist.
 
 What we changed: each model's parts joined into one mesh with one material, its pictures packed
 into one atlas (WebP, 256–1024 px) and made smaller, the mesh simplified into two levels of detail

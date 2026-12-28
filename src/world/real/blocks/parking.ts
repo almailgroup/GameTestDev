@@ -53,6 +53,8 @@ const TAKEN = {
   shop: [0, 0.3, 6, 0.2, 9, 0.5, 12, 0.72, 15, 0.55, 18, 0.85, 20.5, 1, 22.5, 0.8, 24, 0.3],
   // (before a diwaniya: from after sunset till past midnight)
   guests: [0, 0.6, 1.5, 0.1, 16.5, 0.12, 19.5, 0.75, 21, 1, 23, 0.9, 24, 0.6],
+  // (the workshops': by day)
+  work: [0, 0.35, 6, 0.35, 9, 0.9, 13, 0.8, 18, 1, 21, 0.5, 24, 0.35],
   // (the mosque's and the co-op's own lots, empty at night)
   lot: [0, 0.08, 4.5, 0.2, 9, 0.5, 12, 0.85, 15, 0.6, 18.5, 1, 21, 0.85, 24, 0.08],
 } as const;

@@ -285,12 +285,15 @@ describe.skipIf(!HAVE)("real tiles' kerbs", () => {
     b.group.traverse(o => { if (o.name === "streets: kerbs") mesh = o as THREE.Mesh; });
     const g = (mesh as unknown as THREE.Mesh).geometry, p = g.attributes.position!, ix = g.index!;
     const x0 = now.i * TILE, z0 = now.j * TILE;
+    // (the flush edging along a drive is no kerb: its top's the asphalt's)
+    const drives = new Set<string>(), cell = (x: number, z: number) => `${Math.floor(x)},${Math.floor(z)}`;
+    for (const c of parts("9_4", now).chains as Chain[]) if (c.edging) for (let i = 0; i + 1 < c.pts.length; i++) { const a = c.pts[i]!, q = c.pts[i + 1]!, l = dist(a, q); for (let s = 0; s <= l; s += 0.25) for (const [u, v] of [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]] as const) drives.add(cell(a[0] + (q[0] - a[0]) * s / l + u, a[1] + (q[1] - a[1]) * s / l + v)); }
     // (the middles of what's drawn facing up)
     let tops = 0, same = 0;
     for (let t = 0; t < ix.count; t += 3 * 7) {
       const [q, r, s] = [ix.getX(t), ix.getX(t + 1), ix.getX(t + 2)], v = (f: (i: number) => number) => (f(q) + f(r) + f(s)) / 3;
       const n = new THREE.Vector3(p.getX(r) - p.getX(q), p.getY(r) - p.getY(q), p.getZ(r) - p.getZ(q)).cross(new THREE.Vector3(p.getX(s) - p.getX(q), p.getY(s) - p.getY(q), p.getZ(s) - p.getZ(q)));
-      if (n.y < 0.9 * n.length()) continue;
+      if (n.y < 0.9 * n.length() || drives.has(cell(v(i => p.getX(i)), v(i => p.getZ(i))))) continue;
       tops++;
       const y = v(i => p.getY(i)), on = decks.top(v(i => p.getX(i)) + x0, v(i => p.getZ(i)) + z0, y + 0.3);
       if (on !== null && Math.abs(on - y) < 0.03) same++;
