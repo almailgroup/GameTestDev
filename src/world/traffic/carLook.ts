@@ -17,12 +17,15 @@ import { carEnvMap } from "./carSky";
 /** how much of the mirrored sky's own light a car's surfaces take besides the world's sky lamp, which has most of it already */
 const BOUNCE = 0.22;
 
+/** glass and lamps mirror less of the sky than paint: a dark window stays dark, a tail lamp red */
+export const GLASS_MIRRORS = 0.45;
+
 /** the lacquer: a computer draws it as a layer of its own; a phone puts it in the paint's own shine */
 export const LACQUER = { on: true };
 
 /** in the fragment shader's head */
 export const CAR_LOOK = /* glsl */ `
-float carCoat = 0.0, carCoatRough = 0.05, carIn = 0.0;
+float carCoat = 0.0, carCoatRough = 0.05, carIn = 0.0, carMirrors = 1.0;
 float carHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 /** the dust on it: h above the ground, up how much it faces the sky */
 float carDust(vec3 p, float h, float up, float wear) {
@@ -69,7 +72,10 @@ export function carLights(sh: THREE.WebGLProgramParametersWithUniforms): void {
     .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
       #ifdef USE_ENVMAP
         iblIrradiance *= ${BOUNCE.toFixed(2)} * (1.0 - 0.7 * carIn);
-        radiance *= 1.0 - 0.72 * carIn;
+        radiance *= (1.0 - 0.72 * carIn) * carMirrors;
+        #ifdef USE_CLEARCOAT
+          clearcoatRadiance *= carMirrors;
+        #endif
       #endif`);
 }
 

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { ENV, lit } from "../env/shared";
 import { CABIN_PARS, cabinPicture } from "./cabins";
-import { CAR_LOOK, carLights, carReflects, lookKey, noDots } from "./carLook";
+import { CAR_LOOK, carLights, carReflects, GLASS_MIRRORS, lookKey, noDots } from "./carLook";
 import { CAR_ENV, syncCarSky } from "./carSky";
 
 export { CAR_ENV, syncCarSky };
@@ -111,6 +111,7 @@ function patch(sh: THREE.WebGLProgramParametersWithUniforms, see: boolean): void
     .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
       {
         float up = transformDirectionByInverseViewMatrix(normal, viewMatrix).y;
+        if (carPart == 2 || carPart == 12 || (carPart >= 3 && carPart <= 9)) carMirrors = ${GLASS_MIRRORS.toFixed(2)};
         if (carPart == 1) carPaint(diffuseColor.rgb, roughnessFactor, metalnessFactor, vCarPos, vCarHigh, up, vCar.x);
         else if (carPart == 12 || (carPart >= 3 && carPart <= 9)) { carCoat = 1.0; carCoatRough = 0.05; }
         else if (carPart != 2 && carPart != 11) {
