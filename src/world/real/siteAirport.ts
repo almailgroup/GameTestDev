@@ -17,6 +17,7 @@ import * as THREE from "three";
 import type { Kit } from "../kit/Kit";
 import { inRing, offsetRing, ringArea, ringBand, ringFill, ringNearest, ringSolids, ringWalls, vault, type P2 } from "../kit/lib/malls";
 import { datePalm, flagpole, streetLamp } from "../kit/lib/props";
+import { frontGlass } from "./airport/glass";
 import { AIRFIELD } from "./airfield/data";
 import { airfieldDist } from "./airfield/near";
 import type { SiteCtx } from "./siteBuilders";
@@ -341,6 +342,10 @@ function smooth(l: readonly P2[]): P2[] {
   for (let q = 0; q < 40; q++) p = p.map((v, i): P2 => (i === 0 || i === p.length - 1 ? v : [(p[i - 1]![0] + 2 * v[0] + p[i + 1]![0]) / 4, (p[i - 1]![1] + 2 * v[1] + p[i + 1]![1]) / 4]));
   return p;
 }
+/** Terminal 2's glass: how far under the eaves it stands, m; its panes along a front, and where the first one starts (0 … 1 along the front) */
+export const T2_GLASS = { back: 13, panes: 52, t0: 0.016 } as const;
+/** which panes of each front have a hall behind them to be seen (airport/plan.ts lays it out); which of the town's have a doorway in them, and how wide and high it is over the hall's floor, which is so far under F */
+export const T2_HALLS: readonly (readonly [number, number])[] = [[20, 34], [21, 33], [18, 22]], T2_DOORS = { panes: [21, 23, 25, 28, 30, 32], w: 7, h: 3.3, floor: 0.75 } as const;
 /** the three sectors, about the terminal's middle */
 export function shells(): Shell[] {
   const r = T2.map(([x, z]): P2 => [x - T2_MID[0], z - T2_MID[1]]), N = mix(r[0]!, r[1]!, 0.5), E = mix(r[9]!, r[10]!, 0.5), S = mix(r[19]!, r[20]!, 0.5);
@@ -348,7 +353,7 @@ export function shells(): Shell[] {
 }
 
 function* terminal2(k: Kit, c: SiteCtx): Steps {
-  const ring = own(c, T2), F = top(c, ring) + 0.05, sec = shells(), up = (p: V3, d = 0): V3 => [p[0], p[1] + F + d, p[2]], wall: P2[] = [], IN = 13, T0 = 0.016;
+  const ring = own(c, T2), F = top(c, ring) + 0.05, sec = shells(), up = (p: V3, d = 0): V3 => [p[0], p[1] + F + d, p[2]], wall: P2[] = [], IN = T2_GLASS.back, T0 = T2_GLASS.t0;
   for (const [si, sh] of sec.entries()) {
     const N = sh.bays * 4, M = 9;
     // ---- the shell, bay by bay; its lip; its underside as far as the glass ----
@@ -375,12 +380,21 @@ function* terminal2(k: Kit, c: SiteCtx): Steps {
     for (let i = 0; i < W; i++) {
       const a = P(i), b = P(i + 1), o = sh.plan(tw(i + 0.5), 0), out: V3 = [o[0] - a[0], 0, o[1] - a[1]], lo = Math.min(c.ground(...a), c.ground(...b)) - 1.2, m = mix(a, b, 0.5), L = dist(a, b), turn = Math.atan2(b[1] - a[1], -(b[0] - a[0])), yaw = Math.sin(turn) * out[0] + Math.cos(turn) * out[2] > 0 ? turn : turn + Math.PI;
       wall.push(a); if (i === W - 1) wall.push(b);
-      face(k, [a[0], lo, a[1]], [b[0], lo, b[1]], [b[0], F + 5.2, b[1]], [a[0], F + 5.2, a[1]], out, si === 1 ? GLASS : STONE, si === 1 ? GLAZING : undefined);
-      face(k, [a[0], F + 5.2, a[1]], [b[0], F + 5.2, b[1]], [b[0], H(i + 1), b[1]], [a[0], H(i), a[1]], out, GLASS, GLAZING);
+      const seen = i >= T2_HALLS[si]![0] && i <= T2_HALLS[si]![1], door = si === 1 && (T2_DOORS.panes as readonly number[]).includes(i), g0 = T2_DOORS.w / 2 / L, over = F - T2_DOORS.floor + T2_DOORS.h;
+      const strip = (t0: number, t1: number, y0: number, y1: (t: number) => number, col: string, o?: Shape): void => { const p = mix(a, b, t0), q = mix(a, b, t1); face(k, [p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1(t1), q[1]], [p[0], y1(t0), p[1]], out, col, o); };
+      if (seen) k.skin(frontGlass());
+      const flatTop = (): number => F + 5.2;
+      if (si === 1) { if (door) { strip(0, 0.5 - g0, lo, flatTop, GLASS, GLAZING); strip(0.5 + g0, 1, lo, flatTop, GLASS, GLAZING); strip(0.5 - g0, 0.5 + g0, over, flatTop, GLASS, GLAZING); } else strip(0, 1, lo, flatTop, GLASS, GLAZING); }
+      strip(0, 1, F + 5.2, t => H(i) + (H(i + 1) - H(i)) * t, GLASS, GLAZING);
+      if (seen) k.skin(null);
+      if (si !== 1) strip(0, 1, lo, flatTop, STONE);
+      // (what stops you: the glass and the wall under it, a doorway left open; what's behind it, where there's no hall, is a block of its own, below)
+      for (const [t0, t1] of door ? [[0, 0.5 - g0], [0.5 + g0, 1]] as const : [[0, 1]] as const) { const p = mix(a, b, (t0 + t1) / 2); k.solid(p[0], p[1], L * (t1 - t0), 0.3, F - 2, F + 15, yaw); }
+      if (door) k.solid(m[0], m[1], T2_DOORS.w, 0.3, over, F + 15, yaw);
       k.box(m[0], F + 4.7, m[1], L + 0.3, 0.9, 1.1, CREAM, { yaw });
       k.lod(1);
       k.box(m[0], F + 9.4, m[1], L, 0.35, 0.6, FRAME, { yaw });
-      for (let q = 0; q < 4; q++) { const p = mix(a, b, q / 4); k.box(p[0], F + (si === 1 ? 0 : 5.2), p[1], 0.18, H(i) - F - (si === 1 ? 0 : 5.2), 0.8, FRAME, { yaw }); }
+      for (let q = 0; q < 4; q++) { const p = mix(a, b, q / 4), y = si !== 1 ? F + 5.2 : door && q === 2 ? over + 0.5 : F - 0.8; k.box(p[0], y, p[1], 0.18, H(i) - y, 0.8, FRAME, { yaw }); }
       k.lod(0);
       if (i % 16 === 15) yield;
     }
@@ -409,11 +423,11 @@ function* terminal2(k: Kit, c: SiteCtx): Steps {
     for (const [S, t, s0] of [[A, t1, sa], [B, T0, sb]] as const) for (let j = 0; j < 4; j++) {
       const p = S.at(t, s0 + (1 - s0) * j / 4), q = S.at(t, s0 + (1 - s0) * (j + 1) / 4), lo = Math.min(c.ground(p[0], p[2]), c.ground(q[0], q[2])) - 1.2;
       face(k, [p[0], lo, p[2]], [q[0], lo, q[2]], [q[0], F + q[1] - 0.6, q[2]], [p[0], F + p[1] - 0.6, p[2]], out, GLASS, GLAZING);
+      k.solid((p[0] + q[0]) / 2, (p[2] + q[2]) / 2, Math.hypot(q[0] - p[0], q[2] - p[2]), 0.4, F - 2, F + 15, Math.atan2(-(q[2] - p[2]), q[0] - p[0]));
     }
     // (the roof's own end, over them)
     for (const [S, t] of [[A, 1], [B, 0]] as const) for (let j = 0; j < 6; j++) { const p = up(S.at(t, j / 6)), q = up(S.at(t, (j + 1) / 6)); face(k, [p[0], p[1] - 1.1, p[2]], [q[0], q[1] - 1.1, q[2]], q, p, out, WHITE); k.quad([p[0], p[1] - 1.1, p[2]], [q[0], q[1] - 1.1, q[2]], [q[0] - out[0] * 11, q[1] - 1.1, q[2] - out[2] * 11], [p[0] - out[0] * 11, p[1] - 1.1, p[2] - out[2] * 11], "#f3ead6", { both: true, night: 0.2 }); }
   }
-  ringSolids(k, wall, F - 2, F + 15, 14, 0.2);
   yield;
   // ---- its bridges: white pods from the glass, then the tunnel, clear of the plane's left side ----
   for (const s of AIRFIELD.stands) {
@@ -437,7 +451,6 @@ function* terminal2(k: Kit, c: SiteCtx): Steps {
 function* forecourt2(k: Kit, c: SiteCtx, F: number, sh: Shell): Steps {
   const m = sh.at(0.52, sh.inset(0.52, 12)), o = sh.plan(0.52, 0), yaw = Math.atan2(o[0] - m[0], o[1] - m[2]);
   title(k, m[0] + Math.sin(yaw) * 0.6, F + 11.5, m[2] + Math.cos(yaw) * 0.6, yaw, "مبنى الركاب 2", "Terminal 2", 30);
-  k.place(m[0], F, m[2], yaw, () => { for (const x of [-24, -8, 8, 24]) { k.box(x, 0, 1.4, 7, 3.6, 2.8, FRAME); k.box(x, 0.1, 2.82, 5.6, 3, 0.1, "#8fb4c4", { gloss: 0.9, night: 0.9 }); } });
   const at = (deg: number, r: number): P2 => [Math.sin(deg * Math.PI / 180) * r, Math.cos(deg * Math.PI / 180) * r];
   // the shades: over every double row, long curved roofs on single posts (every other row left open)
   for (let row = 0; row < 21; row++) {
