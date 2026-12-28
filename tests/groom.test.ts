@@ -117,7 +117,7 @@ describe("hair and beards grown on the head", () => {
       expect(many[0], cut).toBeGreaterThan(2000);
       let low = 9;
       for (const i of near.of(2)) low = Math.min(low, pos[i * 3 + 1]!);
-      if (!(cut in HANGS)) { expect(low, cut).toBeGreaterThan(1.50); continue; }
+      if ((HANGS[cut]?.kind ?? "none") === "none") { expect(low, cut).toBeGreaterThan(1.50); continue; }
       // (as far out from the middle as the cloth at that height that way round)
       const cell = (x: number, y: number, z: number) => `${Math.round(y / 0.02)} ${Math.round(Math.atan2(x, -z) / 0.2)}`, at = (i: number) => [pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!] as const;
       const own = new Set(tris), cloth = new Map<string, number>();
@@ -174,7 +174,8 @@ describe("hair and beards grown on the head", () => {
       // (behind the scarf's own front edge: there her hair comes out from under it)
       const through = of(2).filter(i => pos[i * 3 + 2]! < 0.005 && ((c, r) => r > (scarf.get(c) ?? 9) + 0.004)(...way([0, 1, 2].map(k => pos[i * 3 + k]!))));
       expect(through.length, `face ${face}`).toBe(0);
-      expect(tris.filter(i => pos[i * 3 + 2]! > 0.05).length / 3, `face ${face}`).toBeGreaterThan(300);
+      // (from a little in front of the ears: her line is too high for much of it to be further forward)
+      expect(tris.filter(i => pos[i * 3 + 2]! > 0.02).length / 3, `face ${face}`).toBeGreaterThan(300);
     }
   });
 
@@ -190,6 +191,34 @@ describe("hair and beards grown on the head", () => {
     expect(new Set(low).size).toBe(6);
     expect(Math.max(...low) - Math.min(...low)).toBeGreaterThan(0.0015);
   });
+
+  it("a woman's hairline is high, bends down to the temples, and lets the skin through before it's hair", () => {
+    for (const cut of ["hair_pony", "hair_braid", "hair_bun", "hair_long", "hair_wave", "hair_bob", "hair_under"]) for (const face of [0, 3]) for (const [k, level] of [[kit, 0], [lite, 0]] as const) {
+      const { pos, meta, of } = grown(k, { ...man([cut], { face }), sex: "f" }, level), who = `${cut} ${face}`, all = of(2).filter(i => pos[i * 3 + 2]! > 0.03 && pos[i * 3 + 1]! > 1.66);
+      // (the lowest hair over a place so far to either side)
+      const low = (x: number) => { const y = all.filter(i => Math.abs(Math.abs(pos[i * 3]!) - x) < 0.007).map(i => pos[i * 3 + 1]!).sort((a, b) => a - b); return y[Math.floor(y.length * 0.03)]!; };
+      const mid = low(0), temple = low(0.05);
+      // (it was at 1.749 with a phone's hair, and the finest of a computer's far down the forehead)
+      expect(mid, who).toBeGreaterThan(1.756);
+      expect(mid - temple, who).toBeGreaterThan(0.010);
+      const much = (from: number, to: number) => { const at = all.filter(i => Math.abs(pos[i * 3]!) < 0.03 && pos[i * 3 + 1]! - mid >= from && pos[i * 3 + 1]! - mid < to).map(i => (meta[i * 4 + 1]! - 4) / 251); return at.reduce((a, b) => a + b, 0) / Math.max(1, at.length); };
+      expect(much(-0.01, 0.006), who).toBeLessThan(0.45);
+      expect(much(-0.01, 0.006), who).toBeLessThan(much(0.012, 0.03) * 0.75);
+    }
+  }, 30000);
+
+  it("hair let down falls in one piece from the top of the head past the ears, and down to the skin along its parting", () => {
+    for (const cut of ["hair_long", "hair_wave", "hair_bob"]) for (const [k, least] of [[kit, 40], [lite, 12]] as const) {
+      const { pos, meta, tris, of } = grown(k, { ...man([cut]), sex: "f" }, 0), up = new Map<number, number>(), root = (i: number): number => { let j = i; while ((up.get(j) ?? j) !== j) j = up.get(j)!; return j; };
+      for (let t = 0; t < tris.length; t += 3) { const a = root(tris[t]!); for (const j of [tris[t + 1]!, tris[t + 2]!]) { const b = root(j); if (b !== a) up.set(b, a); } }
+      const reach = new Map<number, [number, number]>();
+      for (const i of of(2)) { const r = root(i), y = pos[i * 3 + 1]!, a = reach.get(r) ?? [9, 0]; reach.set(r, [Math.min(a[0], y), Math.max(a[1], y)]); }
+      // (the ears' tops are at 1.70: what covers the head and what hangs met there along a line)
+      expect([...reach.values()].filter(([a, b]) => a < 1.62 && b > 1.735).length, cut).toBeGreaterThan(least);
+      const bare = of(2).filter(i => meta[i * 4 + 1]! < 25 && pos[i * 3 + 1]! > 1.75 && Math.abs(pos[i * 3]!) < 0.035).map(i => pos[i * 3 + 2]!);
+      expect(Math.max(...bare) - Math.min(...bare), cut).toBeGreaterThan(0.05);
+    }
+  }, 30000);
 
   it("the hairline thins out: its lowest hairs are sparser than those a finger's breadth up", () => {
     for (const cut of ["hair_b", "hair_crop", "hair_slick"]) {

@@ -357,7 +357,7 @@ export function hairJob(kit: PeopleKit, f: Figure, level: number): HairJob | nul
  * outside it. (Measured off the points and the middles of the triangles, in 32 ways round and by the centimetre and a half.)
  */
 function clearOf(pieces: readonly Piece[], lod: number, f: Figure, kit: PeopleKit): Float32Array | null {
-  if (!((grownOf(f).scalp ?? "") in HANGS)) return null;
+  if ((HANGS[grownOf(f).scalp ?? ""]?.kind ?? "none") === "none") return null;
   pieces = pieces.filter(p => /^(?!eyes|hair|beard|glasses|shades|ring|watch)/.test(p.name));
   const { ways: WAYS, top: TOP, step: STEP, rows: ROWS } = ROUND, far = new Float32Array(WAYS * ROWS), v3 = [0, 0, 0];
   const put = () => {

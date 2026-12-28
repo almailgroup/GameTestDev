@@ -339,15 +339,50 @@ export class Crop {
     return Math.min(1, Math.max(-1, (sum / w) * 2.2));
   }
 
+  /** where over the top of the head, on the map, a place `x` m to a side is */
+  partAt(x: number): number {
+    const i = Math.round(lon(1, 0)) % NA, at = (j: number) => this.head.m[(j * NA + i) * CH + X0]!;
+    for (let j = 1; j + 1 < NB; j++) if ((at(j) - x) * (at(j + 1) - x) <= 0) return j + (x - at(j)) / ((at(j + 1) - at(j)) || 1);
+    return 0;
+  }
+  /**
+   * Along the way it's combed from a place, over the outside of it, `by` m at a time (less than 0: back towards the
+   * roots), so far at the most: to its line, to a parting, or to where it's combed too many ways at once.
+   */
+  follow(p: V3, by: number, far: number, stop: (p: V3) => boolean = () => false): V3[] {
+    const { style } = this, path: V3[] = [];
+    // (the outside of the hair isn't straight out over its own place, seen from the middle: found by coming nearer)
+    const onto = (q: V3): [number, number] => { let t = q, c = this.over(t); for (let k = 0; k < 3; k++) { const o = this.three(this.out, c[0], c[1]); t = [t[0] + (q[0] - o[0]) * 0.8, t[1] + (q[1] - o[1]) * 0.8, t[2] + (q[2] - o[2]) * 0.8]; c = this.over(t); } return c; };
+    let [a, b] = onto(p), was: V3 | null = null;
+    p = this.three(this.out, a, b); path.push(p);
+    for (let gone = 0; gone < far; gone += Math.abs(by)) {
+      const f = unit(this.three(this.flow, a, b));
+      if (was && dot(f, was) < 0.6) break;
+      const q: V3 = [p[0] + f[0] * by, p[1] + f[1] * by, p[2] + f[2] * by];
+      [a, b] = onto(q);
+      const m = this.three(this.head.m, a, b, CH, X0);
+      if (this.one(this.edge, a, b) < 0.0015 || (style.part !== undefined && m[1] > 1.695 && Math.abs(m[0] - style.part) < (m[2] > -0.045 ? 0.0055 : 0.003)) || (style.part !== undefined && this.one(this.parts, a, b) > 0.5)) break;
+      p = this.three(this.out, a, b); was = f;
+      if (stop(p)) break;
+      path.push(p);
+    }
+    return path;
+  }
+
+  /** how far under what's worn a place is, 0 … 1 */
+  under(p: V3): number { const [i, j] = this.over(p); return this.one(this.head.m, i, j, CH, WORN); }
+
   /** the mass: the volume's own surface, drawn in a little, furrowed, down to the skin at its edge */
   mass(to: Mesh, fine: Fineness): void {
     // (a mouth is small: with a head's big triangles a beard lay across the lips)
     const { style } = this, step = fine.mass * (style.tuft && fine.layers.length <= 1 ? 1.25 : 1) * style.coarse * (this.slot !== 2 && fine.layers.length === 1 ? 0.76 : 1), nb = Math.ceil(NB / step), lone = !fine.layers.length;
-    interface P { a: number; b: number; e: number; id: number; /** (the same place, where the map's two sides meet) */ twin?: P }
-    const grid: P[][] = [];
-    for (let j = 0; j <= nb; j++) {
-      const b = (j / nb) * (NB - 1), many = Math.max(6, Math.round((NA / step) * Math.max(0.12, Math.cos(((b + 0.5) / NB - 0.5) * Math.PI))));
-      grid.push(Array.from({ length: many + 1 }, (_, i) => { const a = (i / many) * NA; return { a, b, e: this.one(this.edge, a, b), id: -1 }; }));
+    interface P { a: number; b: number; e: number; id: number; /** (the same place, where the map's two sides meet) */ twin?: P; /** on a parting */ part?: boolean }
+    const grid: P[][] = [], rows = Array.from({ length: nb + 1 }, (_, j) => (j / nb) * (NB - 1)), part = fine.layers.length > 1 && style.part !== undefined ? this.partAt(style.part) : 0;
+    // (a parting is a line of its own points, open down to the skin, and one to either side of it: it's narrower than what's between two rows)
+    if (part) { const by = 0.8, near = rows.filter(b => Math.abs(b - part) > by * 1.7); rows.splice(0, rows.length, ...[...near, part - by, part, part + by].sort((a, b) => a - b)); }
+    for (let j = 0; j < rows.length; j++) {
+      const b = rows[j]!, many = Math.max(6, Math.round((NA / step) * Math.max(0.12, Math.cos(((b + 0.5) / NB - 0.5) * Math.PI))));
+      grid.push(Array.from({ length: many + 1 }, (_, i) => { const a = (i / many) * NA; return { a, b, e: this.one(this.edge, a, b), id: -1, ...(b === part && part ? { part: true } : {}) }; }));
       grid[j]![many]!.twin = grid[j]![0]!;
     }
     const first = to.n, start = to.index.length;
@@ -359,7 +394,7 @@ export class Crop {
       const x: V3 = [S[0] + N[0] * h, S[1] + N[1] * h, S[2] + N[2] * h], along = this.runs(p.a, p.b);
       const X = this.three(this.head.m, p.a, p.b, CH, X0), lit = style.shine(X), [thin, rimBy] = style.rim(X), much = this.deepAt(p.a, p.b);
       for (let q = 0; q < 3; q++) along[q]! *= lit;
-      return p.id = to.point(x, unit(this.three(this.face, p.a, p.b)), 0.5, 0.5, this.goes(p.a, p.b), this.slot, (lone ? 1 : mix(thin, 1, ease(0, rimBy, this.one(this.inside, p.a, p.b)))) * this.one(this.full, p.a, p.b), lone ? 0.85 : (1 - much * (0.34 - 0.2 * f)) * (1 - 0.45 * this.one(this.parts, p.a, p.b)), this.toneAt(X), lone ? 0.95 : 1 - much * (0.26 - 0.2 * f), along);
+      return p.id = to.point(x, unit(this.three(this.face, p.a, p.b)), 0.5, 0.5, this.goes(p.a, p.b), this.slot, (lone ? 1 : mix(thin, 1, ease(0, rimBy, this.one(this.inside, p.a, p.b)))) * this.one(this.full, p.a, p.b) * (p.part ? 1 - 0.97 * ease(-0.050, -0.030, X[2]) * ease(1.690, 1.700, X[1]) : 1), lone ? 0.85 : (1 - much * (0.34 - 0.2 * f)) * (1 - 0.45 * this.one(this.parts, p.a, p.b)), this.toneAt(X), lone ? 0.95 : 1 - much * (0.26 - 0.2 * f), along);
     };
     const cut = new Map<string, P>();
     const tri = (a: P, b: P, c: P): void => {
@@ -379,7 +414,7 @@ export class Crop {
       for (let k = 1; k + 1 < poly.length; k++) to.index.push(put(poly[0]!), put(poly[k]!), put(poly[k + 1]!));
     };
     // (rows have as many places as they're long: stitched like the lanes of a race)
-    for (let j = 0; j < nb; j++) {
+    for (let j = 0; j + 1 < grid.length; j++) {
       const lo = grid[j]!, hi = grid[j + 1]!;
       let i = 0, k = 0;
       while (i < lo.length - 1 || k < hi.length - 1) {
@@ -678,6 +713,7 @@ export class Crop {
         const roots = this.roots(fine.gap * mix(1.15, 0.95, ease(0.3, 1, q)), r);
         for (const [i, j] of roots) {
           const p0 = this.three(this.head.m, i, j, CH, X0), e = this.one(this.edge, i, j), T = this.one(this.thick, i, j);
+          if (style.part !== undefined && p0[1] > 1.69 && p0[2] > -0.045 && Math.abs(p0[0] - style.part) < 0.004) continue;
           // (where it's cut close there's room for one layer, and closer still it's an even nap; one goes over into the other lock by lock)
           if (T < style.nap * (0.6 + 1.1 * r()) || (T < 0.005 && q < 1 && q !== fine.layers[1])) continue;
           // (of only one layer, on a head, it lies down on the mass: at its outside, few as they are, locks hovered over it like crumbs)
