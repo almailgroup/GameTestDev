@@ -109,7 +109,7 @@ export class Dressing {
     this.at = ease(this.at, v.at + (m.look === "all" ? 0.26 * m.near : 0), k);
     this.round = ease(this.round, v.round - m.turned, k);
     // your box on the screen: the picture's middle put on its middle, and what's to be seen as high as it is (or as wide)
-    const W = innerWidth, H = innerHeight, b = m.box, wide = m.look === "all" ? 0.95 : this.tall * 0.95;
+    const of = this.renderer.domElement, W = of.clientWidth || innerWidth, H = of.clientHeight || innerHeight, b = m.box, wide = m.look === "all" ? 0.95 : this.tall * 0.95;
     const high = Math.max(this.tall / Math.max(b.h, 1), wide / Math.max(b.w, 1)) * H * size;
     const dist = high / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2)), y = this.at * 1.8 * size;
     const lift = m.look === "feet" ? 0.3 : m.look === "all" ? 0.06 : 0.02;

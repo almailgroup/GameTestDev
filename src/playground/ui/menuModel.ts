@@ -134,8 +134,8 @@ function wardrobeEntries(s: MenuSettings): Entry[] {
   return [
     ...groups.map(({ g, rows: has }): Entry => ({ id: `wardrobe.${g.id}`, title: g.title, about: g.about, rows: has, hidden: () => has.every(r => r.hidden?.() ?? false) })),
     { id: "wardrobe.surprise", title: "Surprise me", about: "Picks an outfit for you. Again, and it's another.", act: () => {
-      // (one after the other: what a row offers can hang on the one before; the face stays yours)
-      for (const { g, rows: has } of groups) if (g.id !== "face") for (const r of has) if (r.kind === "choice" && !r.hidden?.()) r.set(another(r.choices().map(c => c.value), r.get()));
+      // (one after the other: what a row offers can hang on the one before; the face stays yours, and the shoes are the outfit's own)
+      for (const { g, rows: has } of groups) if (g.id !== "face") for (const r of has) if (r.kind === "choice" && !r.hidden?.()) r.set(r.id === "you.shoes" ? r.choices()[0]!.value : another(r.choices().map(c => c.value), r.get()));
     } },
     { id: "wardrobe.reset", title: "As you came", about: "Puts everything you wear back as it was at first.", act: () => s.reset("wardrobe") },
   ];

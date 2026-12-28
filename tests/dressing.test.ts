@@ -47,9 +47,10 @@ describe("the wardrobe in the menu", () => {
   });
 
   it("surprises you with another outfit, and leaves your face alone; and puts it all back", () => {
-    const wears = choice("you.wears", ["dishdasha", "polo", "suit"]), beard = choice("you.beard", ["full", "none"]);
-    const { all, reset } = tabs([wears, beard]), w = all.find(t => t.id === "wardrobe")!;
-    for (let i = 0; i < 12; i++) { const was = wears.now; w.entries.find(e => e.id === "wardrobe.surprise")!.act!(); expect(wears.now).not.toBe(was); expect(beard.now).toBe("full"); }
+    const wears = choice("you.wears", ["dishdasha", "polo", "suit"]), beard = choice("you.beard", ["full", "none"]), shoes = choice("you.shoes", ["own", "sandals"]);
+    shoes.now = "sandals";
+    const { all, reset } = tabs([wears, beard, shoes]), w = all.find(t => t.id === "wardrobe")!;
+    for (let i = 0; i < 12; i++) { const was = wears.now; w.entries.find(e => e.id === "wardrobe.surprise")!.act!(); expect(wears.now).not.toBe(was); expect(beard.now).toBe("full"); expect(shoes.now).toBe("own"); }
     w.entries.find(e => e.id === "wardrobe.reset")!.act!();
     expect(reset).toHaveBeenCalledWith("wardrobe");
   });
@@ -82,11 +83,10 @@ describe("the mirror", () => {
 describe("the dressing room", () => {
   it("nothing's between the camera and you, and there's floor under you as far as is seen, whatever's looked at, on any screen", () => {
     for (const [w, h] of [[1280, 720], [844, 390], [390, 844], [2560, 1080]] as const) for (const look of ["all", "head", "face", "chest", "feet"] as const) for (const near of [0, 1]) {
-      vi.stubGlobal("innerWidth", w); vi.stubGlobal("innerHeight", h);
       const m = new Mirror(); m.show(true); m.see(look); m.zoom(near);
       // (the room beside the lists, or under them on a phone held upright)
       m.box = w > h ? { x: w * 0.58, y: h * 0.16, w: w * 0.4, h: h * 0.72 } : { x: 0, y: h * 0.12, w, h: h * 0.4 };
-      const d = new Dressing(null as never, null as never, m, false); d.update(1 / 60);
+      const d = new Dressing({ domElement: { clientWidth: w, clientHeight: h } } as never, null as never, m, false); d.update(1 / 60);
       const scene = (d as unknown as { scene: THREE.Scene }).scene, ray = new THREE.Raycaster();
       d.camera.updateMatrixWorld(true); d.camera.updateProjectionMatrix(); scene.updateMatrixWorld(true);
       for (const y of [0.1, 0.9, 1.7]) {
@@ -98,6 +98,5 @@ describe("the dressing room", () => {
       for (const [x, y] of [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]] as const) { ray.setFromCamera(new THREE.Vector2(x * 0.99, y * 0.99), d.camera); expect(ray.intersectObjects(scene.children).length, `${w}×${h} ${look} corner ${x},${y}`).toBeGreaterThan(0); }
       d.dispose();
     }
-    vi.unstubAllGlobals();
   });
 });
