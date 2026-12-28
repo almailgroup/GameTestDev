@@ -47,7 +47,7 @@ function closest(P, o, x, y, z, out) {
 
 /**
  * The skin of `tris` (build.mjs's coloured triangles: `part`, `gloss`, `glow`, three corners with
- * place, normal and colour), on a grid `size` m fine, gaps up to about `gap` m wide closed
+ * place, normal and colour, which may have more numbers after its three: traffic.mjs's surfaces), on a grid `size` m fine, gaps up to about `gap` m wide closed
  * (`round`: seen from every side, from below too). The same kind of triangles back.
  */
 export function skin(tris, { size = 0.02, gap = 0.024, round = false } = {}) {
@@ -283,10 +283,10 @@ export function skin(tris, { size = 0.02, gap = 0.024, round = false } = {}) {
     const o = i * 3, k = kinds[kind[t]], g = [vn[o], vn[o + 1], vn[o + 2]];
     let h = hit(V[o], V[o + 1], V[o + 2], g, size * 3);
     if (!k.mixed && (!h || tris[h[0]].part !== k.part)) h = of[t] && tris[of[t][0]].part === k.part ? of[t] : h;
-    let col = k.mixed ? mix.get(t) ?? [0.12, 0.12, 0.125] : k.v[0].col, nn = g;
+    let col = k.mixed ? [...(mix.get(t) ?? [0.12, 0.12, 0.125]), 0.42, 0.3, 0].slice(0, tris[0].v[0].col.length) : k.v[0].col, nn = g;
     if (h) {
       const s = tris[h[0]].v, w = [1 - h[1] - h[2], h[1], h[2]];
-      if (tris[h[0]].part === k.part && !k.mixed) col = [0, 1, 2].map(a => w[0] * s[0].col[a] + w[1] * s[1].col[a] + w[2] * s[2].col[a]);
+      if (tris[h[0]].part === k.part && !k.mixed) col = s[0].col.map((_, a) => w[0] * s[0].col[a] + w[1] * s[1].col[a] + w[2] * s[2].col[a]);
       const m = norm([0, 1, 2].map(a => w[0] * s[0].n[a] + w[1] * s[1].n[a] + w[2] * s[2].n[a])), d = m[0] * g[0] + m[1] * g[1] + m[2] * g[2];
       // (the model's own shading, turned outwards, where it's about the way the skin faces)
       if (Math.abs(d) > 0.6 && !k.mixed) nn = d > 0 ? m : m.map(x => -x);
@@ -300,9 +300,9 @@ export function skin(tris, { size = 0.02, gap = 0.024, round = false } = {}) {
     const sum = new Map();
     for (let t = 0; t < nf; t++) {
       const c = [0, 1, 2].map(k => looks.get(F[t * 3 + k] * 64 + kind[t]));
-      for (const v of c) { const e = sum.get(v) ?? sum.set(v, [0, 0, 0, 0]).get(v); for (const w of c) { e[0]++; for (let a = 0; a < 3; a++) e[a + 1] += w.col[a]; } }
+      for (const v of c) { const e = sum.get(v) ?? sum.set(v, [0, ...v.col.map(() => 0)]).get(v); for (const w of c) { e[0]++; for (let a = 0; a < v.col.length; a++) e[a + 1] += w.col[a]; } }
     }
-    for (const [v, e] of sum) v.col = [1, 2, 3].map(a => e[a] / e[0]);
+    for (const [v, e] of sum) v.col = v.col.map((_, a) => e[a + 1] / e[0]);
   }
   const out = [];
   for (let t = 0; t < nf; t++) {
@@ -354,7 +354,7 @@ function slide(z, tmp, W, R) {
 }
 
 /** finds the triangle nearest a place, by boxes `cell` m a side: find(x, y, z, reach, cost(t, distance²)) → [triangle, weight at b, weight at c] or null */
-function nearest(P, n, lo, hi, cell) {
+export function nearest(P, n, lo, hi, cell) {
   const N = [0, 1, 2].map(a => Math.ceil((hi[a] - lo[a]) / cell) + 1), heads = new Int32Array(N[0] * N[1] * N[2]).fill(-1), link = [], tri = [];
   const near = [0, 0, 0], half = cell * 0.87;
   for (let t = 0; t < n; t++) {

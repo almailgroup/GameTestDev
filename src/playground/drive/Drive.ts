@@ -1836,12 +1836,12 @@ export class Drive {
     if (g) return g;
     const shape = lods.geometries[i]!;
     g = new THREE.BufferGeometry();
-    for (const [name, a] of Object.entries(shape.attributes)) if (name !== "iLamp" && name !== "iPaint") g.setAttribute(name, a);
+    for (const [name, a] of Object.entries(shape.attributes)) if (name !== "iLamp" && name !== "iPaint" && name !== "iCar") g.setAttribute(name, a);
     g.setIndex(shape.index);
     g.boundingSphere = shape.boundingSphere?.clone() ?? null;
     g.boundingBox = shape.boundingBox?.clone() ?? null;
     // (its paint, its lamps off: a parked one's)
-    const { paint } = addCarInstances(g, 1), p = lods.paint;
+    const { paint } = addCarInstances(g, 1, shape.userData.cabin as number), p = lods.paint;
     if (p) { paint.array[0] = p.r; paint.array[1] = p.g; paint.array[2] = p.b; paint.array[3] = 0; } else paint.array[3] = 1;
     this.bodies.set(key, g);
     return g;

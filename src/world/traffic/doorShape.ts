@@ -31,14 +31,14 @@ export function cornersOf(g: THREE.BufferGeometry, m: THREE.Matrix4): Float32Arr
   return out;
 }
 
-/** Every triangle of an object's meshes, as nine numbers in the frame of `root` (a car's body is a couple of hundred thousand of them: no objects made). */
+/** Every triangle of an object's meshes (but the lips in the gaps between its panels: tools/model-cars/gaps.mjs), as nine numbers in the frame of `root` (a car's body is a couple of hundred thousand of them: no objects made). */
 export function eachTriangle(root: THREE.Object3D, meshes: readonly THREE.Object3D[], f: (ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number) => void): void {
   const m = new THREE.Matrix4(), inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   for (const o of meshes) {
     const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
     if (!g) continue;
     m.multiplyMatrices(inv, o.matrixWorld);
-    const P = cornersOf(g, m), I = g.index?.array, count = I ? I.length : P.length / 3;
+    const P = cornersOf(g, m), I = g.index?.array, count = I ? I.length - ((g.userData.lips as number | undefined) ?? 0) : P.length / 3;
     for (let t = 0; t + 2 < count; t += 3) {
       const a = (I ? I[t]! : t) * 3, b = (I ? I[t + 1]! : t + 1) * 3, c = (I ? I[t + 2]! : t + 2) * 3;
       f(P[a]!, P[a + 1]!, P[a + 2]!, P[b]!, P[b + 1]!, P[b + 2]!, P[c]!, P[c + 1]!, P[c + 2]!);

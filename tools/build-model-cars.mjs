@@ -32,7 +32,7 @@
 //     the near pieces (body with its cabin, door, steering wheel, a wheel), and three cheaper bodies
 //     of the outside only, coloured by corner, and three wheels, for the traffic further off (where
 //     the nearest of them is seen through beside the near pieces, behind a grille's bars, a dark
-//     sheet is put there);
+//     sheet is put there: tools/model-cars/traffic.mjs; the gaps between its panels: gaps.mjs);
 //   - makes the near pieces' many materials a few, their pictures side by side in one, so a car's a
 //     dozen draw calls (tools/model-cars/pack.mjs; a phone's file goes without the cut-outs smaller
 //     than a hand's breadth, and is never the bigger of the two);
@@ -48,6 +48,8 @@ import { fileURLToPath } from "node:url";
 import { MeshoptSimplifier } from "meshoptimizer";
 import { HAND } from "./model-cars/cars.mjs";
 import { buildCar, writeCar, BUDGET } from "./model-cars/build.mjs";
+import { closeGaps } from "./model-cars/gaps.mjs";
+import { trafficFile } from "./model-cars/traffic.mjs";
 import { classify, CATEGORIES } from "./model-cars/classify.mjs";
 import { lookUp } from "./model-cars/specs.mjs";
 import { licenceOf, writeCredits, readCatalog, thanksIn, writeCatalog } from "./model-cars/catalog.mjs";
@@ -171,11 +173,13 @@ async function build({ uid, file, meta, id, category: forced, weight, entry }) {
   let phone = await forPhone(1);
   // (a model about a phone's size already: simplified that little it packs worse than whole, so further, and the phone's file is never the bigger)
   if (phone.bin.length > near.bin.length) phone = await forPhone(0.8);
-  const lods = await writeCar(built, { part: "lods" });
   writeFileSync(join(OUT, `${id}.glb`), near.bin);
   writeFileSync(join(OUT, `${id}.phone.glb`), phone.bin);
+  // (the gaps between its panels closed with lips; and the traffic's shapes made from the near model as it's drawn)
+  for (const [f, was] of [[`${id}.glb`, near], [`${id}.phone.glb`, phone]]) { const r = await closeGaps(join(OUT, f)); if (r) writeFileSync(join(OUT, f), was.bin = r.bin); }
+  const lods = await trafficFile(join(OUT, `${id}.glb`));
   writeFileSync(join(OUT, `${id}.lods.glb`), lods.bin);
-  const tris = { ...near.tris, ...lods.tris };
+  const tris = { ...near.tris, ...lods.triangles };
   console.log(`  ${(near.bin.length / 1048576).toFixed(2)} MB near (phone ${(phone.bin.length / 1048576).toFixed(2)} MB: ${JSON.stringify(phone.tris)}), traffic ${(lods.bin.length / 1048576).toFixed(2)} MB; ${built.stats.source} triangles in → ${JSON.stringify(tris)}; ${built.stats.badges} badge triangles out; ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   const r3 = v => Math.round(v * 1000) / 1000;
   const axle = x.wheels.map(p => p.z), wheelbase = r3(Math.max(...axle) - Math.min(...axle));

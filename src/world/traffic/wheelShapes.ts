@@ -1,12 +1,14 @@
 import * as THREE from "three";
 import { lit } from "../env/shared";
+import { CAR_LOOK, carLights, carReflects, lookKey } from "./carLook";
+import { surfacesOf } from "./carMaterial";
 import type { Piece } from "./modelCars";
 import { FLAT } from "./tyreSquash";
 
 /**
  * The models' own wheels, small enough to draw hundreds of at once: each vehicle's traffic file has
- * its wheel at three levels (`lod.wheel` about 1,700 triangles, `mid.wheel` 420, `far.wheel` 120:
- * tools/model-cars/wheel.mjs), in its own frame (the axle along x, its outside towards +x), at its
+ * its wheel at three levels (`lod.wheel` about 2,200 triangles, `mid.wheel` 560, `far.wheel` 120:
+ * tools/model-cars/traffic.mjs), in its own frame (the axle along x, its outside towards +x), at its
  * real size.
  *
  * Seventeen kinds at three levels would be fifty draw calls for every group of wheels, so a level's
@@ -24,7 +26,7 @@ import { FLAT } from "./tyreSquash";
 export type WheelLevel = "near" | "mid" | "far";
 export const WHEEL_LEVELS: readonly WheelLevel[] = ["near", "mid", "far"];
 /** the most triangles a wheel has at each level */
-export const WHEEL_TRIANGLES: Record<WheelLevel, number> = { near: 1740, mid: 440, far: 130 };
+export const WHEEL_TRIANGLES: Record<WheelLevel, number> = { near: 2300, mid: 600, far: 130 };
 /** how many kinds there's room for to begin with (more than a computer's pool holds), and how wide the pictures are */
 export const WHEEL_ROOM = 28;
 const WIDE = 1024;
@@ -69,14 +71,13 @@ function grow(): void {
 /** how many kinds the pictures have room for now, and how many are in (for a readout, and tests) */
 export const wheelRoom = (): { room: number; kinds: number } => ({ room, kinds: kinds.size });
 
-/** A baked piece as a geometry with the Kit's attributes (colour, glow and gloss). */
+/** A baked piece as a geometry (its colours, and its surfaces: carMaterial.ts `aSurf`). */
 function geometryOf(p: Piece): THREE.BufferGeometry {
-  const n = p.pos.length / 3, fx = new Uint8Array(n * 2), g = new THREE.BufferGeometry();
-  for (let i = 0; i < n; i++) { fx[i * 2] = p.fx[i * 2]!; fx[i * 2 + 1] = p.fx[i * 2 + 1]!; }
+  const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(p.pos, 3));
   g.setAttribute("normal", new THREE.BufferAttribute(p.nor, 3));
   g.setAttribute("color", new THREE.BufferAttribute(p.col, 3, true));
-  g.setAttribute("aFx", new THREE.BufferAttribute(fx, 2, true));
+  g.setAttribute("aSurf", new THREE.BufferAttribute(p.surf, 3, true));
   g.setIndex(new THREE.BufferAttribute(p.idx, 1));
   g.computeBoundingBox();
   g.computeBoundingSphere();
@@ -90,7 +91,8 @@ export function setWheelShapes(id: string, from: Record<WheelLevel, Piece | THRE
   const shapes = {} as Record<WheelLevel, THREE.BufferGeometry>;
   for (const level of WHEEL_LEVELS) {
     const g = from[level] instanceof THREE.BufferGeometry ? from[level] as THREE.BufferGeometry : geometryOf(from[level] as Piece);
-    const most = WHEEL_TRIANGLES[level] * 3, I = g.index!, P = g.getAttribute("position"), N = g.getAttribute("normal"), C = g.getAttribute("color"), X = g.getAttribute("aFx");
+    if (!g.getAttribute("aSurf")) g.setAttribute("aSurf", surfacesOf(g));
+    const most = WHEEL_TRIANGLES[level] * 3, I = g.index!, P = g.getAttribute("position"), N = g.getAttribute("normal"), C = g.getAttribute("color"), X = g.getAttribute("aSurf");
     if (I.count > most) throw new Error(`the ${id}'s ${level} wheel has ${I.count / 3} triangles: over the ${WHEEL_TRIANGLES[level]} there's room for`);
     const t = picture(level).value, d = t.image.data as unknown as Float32Array;
     const byte = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255);
@@ -101,7 +103,9 @@ export function setWheelShapes(id: string, from: Record<WheelLevel, Piece | THRE
       d[o] = P.getX(i); d[o + 1] = P.getY(i); d[o + 2] = P.getZ(i);
       // (its colour in one number: three bytes, whole in a float)
       d[o + 3] = byte(C.getX(i)) * 65536 + byte(C.getY(i)) * 256 + byte(C.getZ(i));
-      d[o + 4] = N.getX(i); d[o + 5] = N.getY(i); d[o + 6] = N.getZ(i); d[o + 7] = X.getY(i);
+      d[o + 4] = N.getX(i); d[o + 5] = N.getY(i); d[o + 6] = N.getZ(i);
+      // (and its roughness and metal in another)
+      d[o + 7] = byte(X.getY(i)) * 256 + byte(X.getZ(i));
     }
     // (a picture the card has: only this kind's part of it sent, a line at a time; one it hasn't goes whole)
     if (sent.has(t)) {
@@ -148,35 +152,37 @@ int wheelAt = (int(aWheel + 0.5) * uWheelCorners + gl_VertexID) * 2;
 vec4 wheelA = texelFetch(uWheels, ivec2(wheelAt % ${WIDE}, wheelAt / ${WIDE}), 0), wheelB = texelFetch(uWheels, ivec2(wheelAt % ${WIDE} + 1, wheelAt / ${WIDE}), 0);`;
 
 function patch(sh: THREE.WebGLProgramParametersWithUniforms, level: WheelLevel): void {
+  carLights(sh);
   sh.uniforms.uWheels = picture(level);
   sh.uniforms.uWheelCorners = { value: WHEEL_TRIANGLES[level] * 3 };
   sh.vertexShader = sh.vertexShader
-    .replace("#include <common>", `#include <common>\n${LOOK_UP}`)
+    .replace("#include <common>", `#include <common>\n${LOOK_UP}\nvarying vec2 vSurf;`)
     .replace("#include <uv_vertex>", `${FETCH}\n#include <uv_vertex>`)
     .replace("#include <begin_vertex>", "vec3 transformed = wheelA.xyz;")
     .replace("#include <beginnormal_vertex>", "vec3 objectNormal = wheelB.xyz;")
     .replace("#include <color_vertex>", `#include <color_vertex>
-      vColor.rgb *= vec3(floor(wheelA.w / 65536.0), floor(mod(wheelA.w, 65536.0) / 256.0), mod(wheelA.w, 256.0)) / 255.0;`)
+      { vec3 c = vec3(floor(wheelA.w / 65536.0), floor(mod(wheelA.w, 65536.0) / 256.0), mod(wheelA.w, 256.0)) / 255.0; vColor.rgb *= c * c; }
+      vSurf = vec2(floor(wheelB.w / 256.0), mod(wheelB.w, 256.0)) / 255.0;`)
     // (the tyre's flat on the ground)
     .replace("#include <common>", `#include <common>\n${FLAT.pars}`)
-    .replace("vec3 transformed = wheelA.xyz;", `vec3 transformed = wheelA.xyz;\n${FLAT.vertex}`)
-    // (after the shared look has read the glow and gloss off the corner: there's none on it)
-    .replace("#include <fog_vertex>", "vFx = vec2(0.0, wheelB.w);\n#include <fog_vertex>");
+    .replace("vec3 transformed = wheelA.xyz;", `vec3 transformed = wheelA.xyz;\n${FLAT.vertex}`);
   sh.fragmentShader = sh.fragmentShader
-    .replace("#include <common>", `#include <common>\n${FLAT.varying}`)
+    .replace("#include <common>", `#include <common>\n${CAR_LOOK}\n${FLAT.varying}\nvarying vec2 vSurf;`)
+    .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nroughnessFactor = vSurf.x; metalnessFactor = vSurf.y;")
     .replace("#include <color_fragment>", `#include <color_fragment>\n${FLAT.colour}`);
 }
 
 const materials = new Map<WheelLevel, THREE.MeshStandardMaterial>();
 
-/** The Kit's look, on the wheels in the picture. */
+/** The cars' look (carLook.ts), on the wheels in the picture. */
 export function wheelMaterial(level: WheelLevel): THREE.MeshStandardMaterial {
   let m = materials.get(level);
   if (!m) {
     m = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0 });
     m.onBeforeCompile = sh => patch(sh, level);
-    m.customProgramCacheKey = () => "wheels";
-    materials.set(level, m = lit(m, { kit: true }));
+    m.customProgramCacheKey = () => `wheels${lookKey()}`;
+    carReflects(m, false);
+    materials.set(level, m = lit(m));
   }
   return m;
 }

@@ -162,7 +162,7 @@ export function seeded(seed: number): number {
  * The colours the traffic paints the ones that may be (Kuwait's cars: white most of all, then
  * pearl, silver, grey, black, a few beige, dark blue, maroon). Variant 0 is the model's own.
  */
-export const PAINTS: readonly (string | null)[] = [null, "#eeede8", "#eeede8", "#e7e2d4", "#b4b8bc", "#7a7e83", "#16181b", "#c8b896", "#1f2c46", "#5a1d20"];
+export const PAINTS: readonly (string | null)[] = [null, "#f1f1ef", "#ecebe6", "#e7e2d4", "#b4b8bc", "#7a7e83", "#16181b", "#c8b896", "#1f2c46", "#5a1d20"];
 
 /** how many looks a model has: its own paint, and the others if it may be repainted */
 export function variantsOf(m: CatalogModel): number {

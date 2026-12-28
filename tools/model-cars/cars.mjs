@@ -33,6 +33,11 @@ export const CARS = [
     name: "lc300", uid: "3dfcd7904cdb4e52afa3ce59fa59e1a5", title: "2022 Toyota Land Cruiser 300 VX.R", author: "Ddiaz Design", user: "ddiaz-design",
     label: "full-size SUV (Land Cruiser 300 style)",
     length: 4.985,
+    // (its screens are plain black)
+    panels: [
+      { print: "map", at: [0, 1.366, 0.6605], size: [0.325, 0.14], tilt: 0.151 },
+      { print: "dials", at: [0.437, 1.267, 0.7495], size: [0.3, 0.115], tilt: 0.35 },
+    ],
     role(tag) {
       if (/Logo_007/.test(tag)) return null;
       if (/SM_Engine|SK_Suspension|SK_Exhaust|Change_Brake|SK_Hood.*Engine_Plastic/.test(tag)) return null;
@@ -288,6 +293,11 @@ const TWEAKS = {
   },
   // the Gladiator: the name on the steering wheel's boss (a decal)
   "98bc399af1e948eda5db6d75c5bb649d": {
+    // (its screens are plain black)
+    panels: [
+      { print: "map", at: [0, 1.329, 0.9035], size: [0.155, 0.112], tilt: 0.16 },
+      { print: "trip", at: [0.387, 1.32, 0.9575], size: [0.105, 0.081], tilt: 0.145 },
+    ],
     logos: [{ match: /InteriorB/, box: [0.35, 0.42, 1.29, 1.33, 0.72, 0.74] }],
     // (its doors' skins are the body's, their shut lines drawn on)
     door: {
@@ -324,6 +334,8 @@ const TWEAKS = {
   // the RAV4: the badges front and back (a plain disc in each one's place), the names on the
   // tailgate, and the maker's name lit on the dashboard's screen
   ed155ad0cb7d447085a519eaff9aa2df: {
+    // (its middle screen is plain black)
+    panels: [{ print: "map", at: [-0.012, 1.153, 0.6105], size: [0.262, 0.108], tilt: 0.13 }],
     // (the front belt's buckle and its anchor, by the door)
     notDoor: [[0.55, 0.67, 0.43, 1, -0.24, -0.04]],
     paints: [{ match: /material_1_031/, rect: [0, 0.42, 1, 1], art: "map" }],
@@ -343,6 +355,11 @@ const TWEAKS = {
   },
   // the TRX: its doors' skins, window frames and sill cladding run on into the back doors'
   "372fbf37230c46eca1997841bfaf0758": {
+    // (its screens are plain black)
+    panels: [
+      { print: "tall", at: [0.01, 1.367, 1.0185], size: [0.135, 0.24], tilt: 0.23 },
+      { print: "trip", at: [0.466, 1.4, 1.1785], size: [0.112, 0.112], tilt: 0.17 },
+    ],
     paints: [
       { match: /InteriorA_Material/, rect: [0.29, 0.375, 0.72, 0.475] }, { match: /InteriorA_Material/, rect: [0.39, 0.745, 0.64, 0.8] }, { match: /InteriorA_Material/, rect: [0.48, 0.815, 1, 0.875] },
     ],
@@ -361,6 +378,15 @@ const TWEAKS = {
   },
   // the express van: one body of the whole of it, the front door's gaps drawn on
   ed2a0b37a01e4e51ba5b82c35d4a9dae: {
+    // (its cabin's one small purple picture: grey, the roof's lining lighter; its dials, radio, heater and vents drawn sharp over it)
+    paints: [{ match: /phong2SG1/, rect: [0, 0, 1, 1], grey: [1.3, 1.29, 1.27] }],
+    repaint: [{ match: /phong2SG1/, to: [0, 1.2, -0.5], box: [-1, 1, 1.8, 2.2, -3, 1.2], role: "interior", flat: [142, 140, 134] }],
+    panels: [
+      { print: "dials", at: [0.487, 1.268, 1.45], size: [0.4, 0.135], tilt: 0.26 },
+      { print: "stack", plain: true, at: [0.05, 1.243, 1.358], size: [0.232, 0.19], tilt: 0.33 },
+      { print: "slats", plain: true, at: [0.2, 1.275, 1.352], size: [0.07, 0.12], tilt: 0.33 },
+      { print: "slats", plain: true, at: [-0.22, 1.275, 1.352], size: [0.09, 0.1], tilt: 0.33 },
+    ],
     door: {
       outline: [[1.368, 0.486], [1.403, 0.587], [1.444, 0.67], [1.469, 0.762], [1.482, 0.887], [1.491, 1.095], [1.494, 1.261], [1.4825, 1.519], [1.116, 1.835], [1.0166, 1.8685], [0.441, 1.898], [0.436, 1.452], [0.4326, 0.486]],
       cut: [{ match: /./, x: 0.7 }],
@@ -380,6 +406,13 @@ const TWEAKS = {
     covers: [{ on: "wheel", r: 0.032, dome: 0.002 }, { on: "rear", at: [0, 0.5355], size: [0.149, 0.07], step: 0.01, lift: 0.004, like: /PlasticRoughBlack/ }],
   },
   "53c739ff5512413e8d6c373c65b95047": {
+    // (its screens are plain black)
+    panels: [
+      { print: "dials", at: [0.392, 1.003, 0.8265], size: [0.35, 0.145], tilt: 0.14 },
+      { print: "tall", at: [-0.003, 0.892, 0.725], size: [0.2, 0.232], tilt: 0.68 },
+    ],
+    // (the roof's lining: ragged where its picture's edges are)
+    repaint: [{ match: /phong14SG1/, to: [0, 0.9, -0.3], box: [-0.8, 0.8, 1.2, 1.5, -2.2, 0.7], role: "interior", flat: [212, 199, 172] }],
     paints: [{ match: /phong14SG1/, rect: [0.04, 0.77, 0.17, 0.89], fill: [203, 190, 163] }, { match: /phong14SG1/, rect: [0, 0.645, 0.26, 0.69], clear: true, fill: [15, 15, 16] }, { match: /phong14SG1/, rect: [0.28, 0.275, 0.39, 0.37], clear: true, fill: [15, 15, 16] }],
     door: { also: [{ match: /phong14SG1/, box: [0.58, 0.96, 0.28, 1.47, -0.13, 1.17] }], out: [[0.58, 0.705, 0.4, 1.2, -0.15, 0.2]], outline: [[1.1, 0.288], [1.134, 0.403], [1.156, 0.547], [1.16, 0.718], [1.146, 0.871], [1.128, 0.951], [1.1, 1.005], [1.035, 1.055], [0.9, 1.149], [0.72, 1.25], [0.54, 1.332], [0.36, 1.394], [0.181, 1.428], [0, 1.444], [-0.11, 1.447], [-0.0227, 0.996], [0.004, 0.853], [0.0205, 0.673], [0.0205, 0.493], [0.006, 0.385], [-0.01, 0.288]] },
     // (the star standing on the bonnet, the one on the boot, the plate's frame; the name along the grille's top)
@@ -448,7 +481,8 @@ const TWEAKS = {
   // the 2009 F-150: the ovals on the grille and the tailgate
   "04bf160284ff4eb89f937954d6a859fd": {
     // (and the names on its dials)
-    paints: [{ match: /phong3SG1/, rect: [0.64, 0.5, 0.72, 0.63], fill: [58, 60, 62] }, { match: /phong3SG1/, rect: [0.112, 0.82, 0.168, 0.848] }, { match: /phong3SG1/, rect: [0.282, 0.746, 0.408, 0.772] }],
+    // (its dashboard's silver is drawn white)
+    paints: [{ match: /phong3SG1/, rect: [0, 0, 1, 1], dim: [0.7, 0.71, 0.73] }, { match: /phong3SG1/, rect: [0.64, 0.5, 0.72, 0.63], fill: [58, 60, 62] }, { match: /phong3SG1/, rect: [0.112, 0.82, 0.168, 0.848] }, { match: /phong3SG1/, rect: [0.282, 0.746, 0.408, 0.772] }],
     // (one piece with its column, and over half a metre across: a third too big)
     steer: { match: /phong3SG1/, at: [0.4725, 1.211, 0.7715], r: 0.3, tilt: 0.385, depth: [-0.06, 0.1], scale: 0.74 },
     door: { outline: [[1.247, 0.362], [1.267, 0.651], [1.276, 0.946], [1.276, 1.218], [1.258, 1.29], [1.228, 1.326], [1.054, 1.451], [0.918, 1.565], [0.737, 1.69], [0.6, 1.758], [0.465, 1.783], [-0.061, 1.812], [-0.067, 1.286], [-0.067, 0.362]], cut: [{ match: /phong3SG1/, x: 0.72 }] },
@@ -631,9 +665,12 @@ const TWEAKS = {
     // (the airbag's word is upside down in its picture)
     covers: [{ on: "wheel", r: 0.036, dome: 0.003 }, { on: "steer", at: [0, -0.066], size: [0.027, 0.015], like: /\|Interior$/ }],
     // (the wheel maker's name pressed into the rims)
-    paints: [{ match: /\|Rim_C1$/, rect: [0, 0, 1, 1], bump: true }],
+    // (and its leather's a white that shines through the glass: ivory)
+    paints: [{ match: /\|Rim_C1$/, rect: [0, 0, 1, 1], bump: true }, { match: /M_Interior_Max|\|Interior$/, rect: [0, 0, 1, 1], dim: [0.8, 0.745, 0.655] }],
     // (its screen is plain black)
     panels: [{ print: "map", at: [-0.001, 1.1173, 0.4823], size: [0.172, 0.083], tilt: 0.72 }],
+    // (the roof's lining: ragged where its picture's edges are)
+    repaint: [{ match: /M_Interior_Max|\|Interior$/, to: [0, 1.1, -0.3], box: [-0.8, 0.8, 1.5, 1.8, -2.2, 0.7], role: "interior", flat: [38, 38, 40] }],
   },
   // the sports saloon: its roundels (bonnet, boot, wheel caps, the steering wheel's boss) are discs with
   // the mark printed on them; the little trim marks on both front wings
@@ -941,6 +978,12 @@ const TWEAKS = {
   // them, the tyre maker's round the walls; its steering wheel is one piece with the cabin, its
   // doors' gaps drawn on
   a9a2e24df28049ce83e9c35cc1a2b3fa: {
+    // (its glass roof has no glass: a dark one, its blind drawn under it)
+    sheets: [
+      { corners: [[0.56, 1.341, 0.16], [0.52, 1.381, -0.73], [0, 1.407, -0.75], [0, 1.389, 0.115]], role: "black", flat: [12, 13, 15] },
+      { corners: [[0, 1.389, 0.115], [0, 1.407, -0.75], [-0.52, 1.381, -0.73], [-0.56, 1.341, 0.16]], role: "black", flat: [12, 13, 15] },
+      { corners: [[0.56, 1.33, 0.16], [0.52, 1.37, -0.73], [-0.52, 1.37, -0.73], [-0.56, 1.33, 0.16]], role: "interior", flat: [128, 126, 122] },
+    ],
     recolour: false,
     far: 2000,
     drop: /\|lables$/,
@@ -1001,7 +1044,7 @@ const TWEAKS = {
   // there shows more than it does)
   c781eeb2c0e14f6e94d21feef6b5e7b3: {
     whiteGlow: /^(Light_Ref|Lights)$/,
-    paints: [{ match: /\|internal$/, rect: [0.215, 0.545, 0.305, 0.595], fill: [30, 30, 30] }],
+    paints: [{ match: /\|internal$/, rect: [0, 0, 1, 1], dim: 0.9 }, { match: /\|internal$/, rect: [0.215, 0.545, 0.305, 0.595], fill: [30, 30, 30] }],
     logos: [{ match: /\|Chassis$/, box: [-0.07, 0.07, 0.62, 0.72, 2.1, 2.2] }],
     door: { outline: [[0.875, 0.37], [0.895, 0.5], [0.905, 0.75], [0.9, 0.95], [0.88, 1.03], [0.8, 1.13], [0.7, 1.215], [0.6, 1.3], [0.5, 1.38], [0.4, 1.455], [0.3, 1.52], [0.2, 1.565], [0.1, 1.592], [0, 1.607], [-0.2, 1.62], [-0.39, 1.627], [-0.36, 1.4], [-0.325, 1.18], [-0.285, 1.0], [-0.265, 0.7], [-0.27, 0.37]], cut: [{ match: /./, x: 0.7 }], edge: { top: 1.05 }, jamb: { top: 1.05 } },
     // (its cabin's one small picture, bright metal by its numbers: leather, with the dials and the screen drawn sharp over it)
@@ -1366,8 +1409,11 @@ const TWEAKS = {
       { match: /mm_sw1$/, rect: [0.365, 0.445, 0.635, 0.55], smooth: true },
       { match: /mm_cab1$/, rect: [0.54, 0.61, 0.6, 0.67] }, { match: /mm_cab1$/, rect: [0.36, 0.7, 0.43, 0.745] }, { match: /mm_cab1$/, rect: [0.03, 0.535, 0.13, 0.565] },
     ],
-    // (scraps of its sheet of pictures on the strips behind the front wheels)
-    repaint: [[0.9, 0.95], [-0.95, -0.9]].map(x => ({ match: /mm_misc1$/, box: [...x, 0.32, 0.355, 0.85, 1.04], role: "trim", flat: [22, 22, 23] })),
+    // (scraps of its sheet of pictures on the strips behind the front wheels; and its roof's lining, as red as its seats: black)
+    repaint: [
+      ...[[0.9, 0.95], [-0.95, -0.9]].map(x => ({ match: /mm_misc1$/, box: [...x, 0.32, 0.355, 0.85, 1.04], role: "trim", flat: [22, 22, 23] })),
+      { match: /Interior_mm_(int1|mat\d+)$|mm_cab1$|leather_B$/, to: [0, 0.95, -0.4], box: [-0.75, 0.75, 1.16, 1.5, -1.7, 0.62], role: "interior", flat: [58, 56, 55] },
+    ],
   },
 };
 

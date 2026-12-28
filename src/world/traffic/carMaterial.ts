@@ -1,49 +1,61 @@
 import * as THREE from "three";
 import { ENV, lit } from "../env/shared";
+import { CABIN_PARS, cabinPicture } from "./cabins";
+import { CAR_LOOK, carLights, carReflects, lookKey } from "./carLook";
+import { CAR_ENV, syncCarSky } from "./carSky";
+
+export { CAR_ENV, syncCarSky };
 
 /**
- * The vehicles' material: the Kit's flat colours, glow and gloss by vertex (so it shares the
- * world's light: cloud shadows, night glow), and on top, by what each face is (`aPart`, carMesh.ts):
+ * The vehicles' material: the colour, the shine and the metal at each corner, taken from the near
+ * model (`aSurf`: how much it glows at night, roughness, metalness), in the world's light and
+ * mirroring the sky and the town as the near models do (carLook.ts, carSky.ts); and by what each
+ * face is (`aPart`, carMesh.ts):
  *
- * - paint: a clear coat (glossy, reflecting the sky at a slant), metallic where the paint is; a
- *   traffic instance may repaint it (`iPaint`: rgb, and w 0 to repaint, 1 to keep the vertex colour);
- * - glass: near black tint, a mirror of the sky at a slant (Fresnel), the sun's glint; see-through
- *   (`seeThrough`) for the driven car's rig, where the cabin shows;
- * - chrome and lamp lenses: polished, reflecting the sky in their own colour;
- * - brushed stainless steel (the Cybertruck): metallic but not a mirror, the sky's reflection
- *   blurred, and a fine grain of streaks along its length (faded out where it's too fine to see);
+ * - paint: under its lacquer (carLook.ts); a traffic instance may repaint it (`iPaint`: rgb, and w 0
+ *   to repaint, 1 to keep the corner's colour);
+ * - glass: tinted, and behind it the car's cabin with whoever's aboard, worked out dot by dot along
+ *   the line of sight (cabins.ts): no more triangles or draws than a painted-over window; see-through
+ *   (`seeThrough`) for the Cybertruck's rig, where the real cabin shows;
+ * - chrome, rims, trim: as their corners say; the lamps' lenses with a clear cover's shine;
+ * - brushed stainless steel (the Cybertruck): metallic but not a mirror, with a fine grain of
+ *   streaks along its length (faded out where it's too fine to see);
  * - the lamps, lit by `iLamp` (per instance: x the headlamps, y the brake, z reverse, w the
  *   indicator + 1 (0 right, 1 none, 2 left, 3 both: the hazard lights), plus 4 with the daytime lights off). Lit lamps are far
  *   brighter than anything lit by the sun, as real ones are: the tone mapping takes them to white
  *   hot cores (headlamps), deep red going pink-white (brake lamps), amber.
  *
- * There's no environment map in the world, so the sky the paint and glass reflect is made here: the
- * sky's colour overhead (ENV.skyColor) down to the haze at the horizon (`CAR_ENV.horizon`, the fog's
- * colour) and the ground below it.
+ * `iCar`: each instance's own dust (carLook.ts `wear`), who's aboard (cabins.ts), its own number
+ * (0 … 1: what they wear), and its model's row in the cabins' picture.
  */
-export const CAR_ENV = {
-  horizon: { value: new THREE.Color("#c9d3dc") },
-  ground: { value: new THREE.Color("#6a5f4e") },
-};
 
 /** what the lamps put out, in the material's units (multiples of a white face in full sun) */
-export const LAMP_POWER = { head: 9, drl: 3.2, tail: 0.22, brake: 0.7, reverse: 4, indicator: 1.6 };
+export const LAMP_POWER = { head: 5.4, drl: 2.56, tail: 0.63, brake: 1.8, reverse: 2.4, indicator: 3 };
 
 const VERT_PARS = /* glsl */ `
 attribute float aPart;
+attribute vec3 aSurf;
 attribute vec4 iLamp;
 attribute vec4 iPaint;
+attribute vec4 iCar;
 varying float vPart;
 varying vec3 vCarPos;
+varying vec3 vCarRay;
+varying vec3 vSurf;
+varying float vCarHigh;
 varying vec4 vLamp;
-varying vec4 vPaint;`;
+varying vec4 vPaint;
+flat varying vec4 vCar;`;
 
 const FRAG_PARS = /* glsl */ `
 varying float vPart;
+varying vec3 vCarPos;
+varying vec3 vCarRay;
+varying vec3 vSurf;
+varying float vCarHigh;
 varying vec4 vLamp;
 varying vec4 vPaint;
-varying vec3 vCarPos;
-uniform vec3 uCarHorizon, uCarGround;
+flat varying vec4 vCar;
 uniform vec4 uLampPower;
 uniform vec2 uLampPower2;
 uniform float uWithin;
@@ -52,82 +64,82 @@ float carGrain(vec3 p) {
   float u = p.y * 520.0 + p.x * 260.0, w = fwidth(u);
   float h = fract(sin(floor(u) * 12.9898 + floor(p.z * 3.0) * 4.1414) * 43758.5453);
   return mix(h, 0.5, smoothstep(0.35, 1.0, w));
-}
-vec3 carSky(vec3 d) {
-  float y = d.y;
-  vec3 up = mix(uCarHorizon, uEnvSky, pow(clamp(y, 0.0, 1.0), 0.55));
-  vec3 down = mix(uCarHorizon * 0.55, uCarGround, smoothstep(0.0, 0.22, -y));
-  return y > 0.0 ? up : down;
 }`;
 
 /** 1: the eye's inside the car, its windows seen out of (value) */
 export const GLASS_WITHIN = { value: 0 };
 
 function patch(sh: THREE.WebGLProgramParametersWithUniforms, see: boolean): void {
-  sh.uniforms.uCarHorizon = CAR_ENV.horizon;
-  sh.uniforms.uCarGround = CAR_ENV.ground;
   sh.uniforms.uLampPower = LAMP_UNIFORMS.a;
   sh.uniforms.uLampPower2 = LAMP_UNIFORMS.b;
   sh.uniforms.uWithin = GLASS_WITHIN;
+  sh.uniforms.uCabins = cabinPicture;
+  carLights(sh);
   sh.vertexShader = sh.vertexShader
     .replace("#include <common>", `#include <common>\n${VERT_PARS}`)
+    // (the colours are kept as their square roots: more steps for the dark ones)
+    .replace("#include <color_vertex>", "#include <color_vertex>\nvColor.rgb *= vColor.rgb;")
     .replace("#include <begin_vertex>", `#include <begin_vertex>
-      vPart = aPart;
-      vCarPos = position;
-      #ifdef USE_INSTANCING
-        vLamp = iLamp; vPaint = iPaint;
-      #else
-        vLamp = vec4(0.0, 0.0, 0.0, 5.0); vPaint = vec4(0.0, 0.0, 0.0, 1.0);
-      #endif`);
+      vPart = aPart; vSurf = aSurf; vCarPos = position;
+      {
+        mat4 cm = modelMatrix;
+        #ifdef USE_INSTANCING
+          cm = modelMatrix * instanceMatrix;
+          vLamp = iLamp; vPaint = iPaint; vCar = iCar;
+        #else
+          vLamp = vec4(0.0, 0.0, 0.0, 5.0); vPaint = vec4(0.0, 0.0, 0.0, 1.0); vCar = vec4(0.0);
+        #endif
+        vCarHigh = (cm * vec4(position, 1.0)).y - cm[3].y;
+        vCarRay = position - (cameraPosition - cm[3].xyz) * mat3(cm);
+      }`);
   sh.fragmentShader = sh.fragmentShader
-    .replace("#include <common>", `#include <common>\n${FRAG_PARS}`)
+    .replace("#include <common>", `#include <common>\n${CAR_LOOK}\n${FRAG_PARS}\n${see ? "" : CABIN_PARS}`)
     .replace("#include <color_fragment>", `#include <color_fragment>
       int carPart = int(vPart + 0.5);
-      if (carPart == 1 && vPaint.w < 0.5) diffuseColor.rgb = vPaint.rgb;`)
+      float carLipped = carLip(vSurf.x, vCarPos);
+      if (carPart == 1) {
+        if (vPaint.w < 0.5) diffuseColor.rgb = vPaint.rgb;
+        // (a panel's lip, turned in under the next one's: in its shade)
+        diffuseColor.rgb *= 1.0 - carLipped;
+      }
+      if (carPart == 2) diffuseColor.rgb = vec3(0.004, 0.0045, 0.005);`)
     .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
-      if (carPart == 1) { roughnessFactor = 0.3; metalnessFactor = vFx.y * 0.5; }
-      else if (carPart == 2) { roughnessFactor = 0.05; metalnessFactor = 0.0; }
-      else if (carPart == 10) { roughnessFactor = 0.14; metalnessFactor = 0.85; }
-      else if (carPart == 12 || (carPart >= 3 && carPart <= 9)) { roughnessFactor = 0.1; metalnessFactor = 0.0; }
-      else if (carPart == 11) { roughnessFactor = 0.9; metalnessFactor = 0.0; }
+      roughnessFactor = vSurf.y; metalnessFactor = vSurf.z;
+      if (carPart == 2) { roughnessFactor = 0.05; metalnessFactor = 0.0; }
+      else if (carPart == 11) carIn = 1.0;
       else if (carPart == 14) { roughnessFactor = 0.34 + 0.12 * carGrain(vCarPos); metalnessFactor = 0.82; }`)
     .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
       {
+        float up = transformDirectionByInverseViewMatrix(normal, viewMatrix).y;
+        if (carPart == 1) carPaint(diffuseColor.rgb, roughnessFactor, metalnessFactor, vCarPos, vCarHigh, up, vCar.x);
+        else if (carPart == 12 || (carPart >= 3 && carPart <= 9)) { carCoat = 1.0; carCoatRough = 0.05; }
+        else if (carPart != 2 && carPart != 11) {
+          float d = 0.8 * carDust(vCarPos, vCarHigh, up, vCar.x);
+          diffuseColor.rgb = mix(diffuseColor.rgb, CAR_DUST, d); roughnessFactor = mix(roughnessFactor, 0.9, d); metalnessFactor *= 1.0 - d;
+        }
         float ind = mod(vLamp.w, 4.0) - 1.0, drlOn = vLamp.w < 3.5 ? 1.0 : 0.0;
         // (indicators: about 1.5 flashes a second, on a little longer than off, easing on and off as a bulb does)
         float blink = smoothstep(-0.25, 0.35, sin(uEnvTime * 9.4));
         vec3 ec = vec3(0.0); float e = 0.0;
         if (carPart == 3) { ec = vec3(1.0, 0.94, 0.82); e = vLamp.x * uLampPower.x; }
-        else if (carPart == 4) { ec = vec3(0.86, 0.91, 1.0); e = drlOn * uLampPower.y * (1.0 - 0.45 * vLamp.x); }
-        else if (carPart == 5) { ec = vec3(1.0, 0.0, 0.012); e = vLamp.x * uLampPower.z + vLamp.y * uLampPower.w; }
-        else if (carPart == 6) { ec = vec3(1.0, 0.0, 0.012); e = vLamp.y * uLampPower.w; }
+        else if (carPart == 4) { ec = vec3(0.86, 0.91, 1.0); e = max(drlOn, vLamp.x) * uLampPower.y; }
+        else if (carPart == 5) { ec = vec3(1.0, 0.002, 0.001); e = max(vLamp.x * uLampPower.z, vLamp.y * uLampPower.w); }
+        else if (carPart == 6) { ec = vec3(1.0, 0.002, 0.001); e = vLamp.y * uLampPower.w * 1.2; }
         else if (carPart == 7) { ec = vec3(1.0, 0.97, 0.92); e = vLamp.z * uLampPower2.x; }
         else if (carPart == 8) { ec = vec3(1.0, 0.4, 0.03); e = (ind > 0.5 ? blink : 0.0) * uLampPower2.y; }
         else if (carPart == 9) { ec = vec3(1.0, 0.4, 0.03); e = (ind < -0.5 || ind > 1.5 ? blink : 0.0) * uLampPower2.y; }
-        // (a lit lamp's lens glows through its own colour: brightest in the middle of the face)
-        totalEmissiveRadiance += ec * e;
+        // (each corner of a lamp gives as much of it as it does on the near model: its reflector and its strips most)
+        totalEmissiveRadiance += ec * e * vSurf.x;
+        if (carPart != 1 && e <= 0.0 && !(carPart >= 3 && carPart <= 9)) totalEmissiveRadiance += diffuseColor.rgb * vSurf.x * uEnvNight * 2.0;
       }`)
     .replace("#include <opaque_fragment>", `
-      {
-        vec3 vd = normalize(vViewPosition);
-        float ndv = clamp(dot(normal, vd), 0.0, 1.0), fres = pow(1.0 - ndv, 5.0);
-        vec3 rw = inverseTransformDirection(reflect(-vd, normal), viewMatrix);
-        vec3 sky = carSky(rw);
-        if (carPart == 2) {
-          outgoingLight += sky * (0.05 + 0.85 * fres);
-          ${see ? "diffuseColor.a = mix(mix(0.62, 0.98, fres), 0.12, uWithin);" : ""}
-        } else if (carPart == 1) {
-          outgoingLight += sky * ((0.035 + 0.6 * fres) + 0.45 * vFx.y * diffuseColor.rgb);
-        } else if (carPart == 10) {
-          outgoingLight += sky * diffuseColor.rgb * 0.85;
-        } else if (carPart == 14) {
-          // (no mirror: the sky the steel reflects blurred, half toward what's straight out from it, its streaks a little brighter and darker)
-          vec3 nw = inverseTransformDirection(normal, viewMatrix);
-          vec3 soft = mix(sky, carSky(normalize(nw + rw)), 0.55);
-          outgoingLight += soft * diffuseColor.rgb * (0.5 + 0.3 * fres) * (0.85 + 0.3 * carGrain(vCarPos));
-        } else if (carPart == 12 || (carPart >= 3 && carPart <= 9)) {
-          outgoingLight += sky * (0.06 + 0.7 * fres) * (carPart == 12 ? 1.0 : 0.6);
-        }
+      if (carPart == 2) {
+        float fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 5.0);
+        ${see
+          ? "diffuseColor.a = mix(1.0 - (1.0 - 0.5) * (1.0 - fres), 0.12, uWithin); outgoingLight = totalDiffuse + totalSpecular / diffuseColor.a;"
+          : `// (looking out through the far windows: the street and the sky the other side; this one's tint takes half of it, as close by)
+        vec3 way = normalize(vCarRay), beyond = textureLod(envMap, normalize(vEnvWP - cameraPosition), 1.0).rgb;
+        outgoingLight = carCabin(vCarPos, way, vCar, beyond * 0.5, 1.0 - 0.9 * uEnvNight) * 0.52 * (1.0 - fres) + totalSpecular;`}
       }
       #include <opaque_fragment>`);
 }
@@ -145,13 +157,14 @@ let doubleSided: THREE.MeshStandardMaterial | null = null;
 
 function make(see: boolean, side: THREE.Side): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, side });
+  carReflects(m, true);
   if (see) { m.transparent = true; m.depthWrite = false; }
   // (its shadow cast by both sides of its faces: a body is a shell with no floor, and by its insides
   // alone, as three.js casts them, the sun would shine through its roof onto the road)
   m.shadowSide = THREE.DoubleSide;
   m.onBeforeCompile = sh => patch(sh, see);
-  m.customProgramCacheKey = () => `car${see ? "-see" : ""}`;
-  return lit(m, { kit: true });
+  m.customProgramCacheKey = () => `car${see ? "-see" : ""}${lookKey()}`;
+  return lit(m);
 }
 
 /** The vehicles' material (opaque glass): for the traffic, and anything drawn with an `iLamp` / `iPaint` instance. */
@@ -175,24 +188,35 @@ export function setLampPower(p: Partial<typeof LAMP_POWER>): void {
   syncPower();
 }
 
-/** Keep the reflected sky's horizon and ground with the world's haze (call once a frame with the fog's colour). */
-export function syncCarSky(fog: THREE.Color | null | undefined): void {
-  if (!fog) return;
-  CAR_ENV.horizon.value.copy(fog);
-  CAR_ENV.ground.value.copy(fog).multiply(GROUND_TINT);
-}
-const GROUND_TINT = new THREE.Color(0.5, 0.43, 0.34);
+export interface CarInstances { lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute; /** wear, who's aboard, its own number, its cabin's row */ car: THREE.InstancedBufferAttribute }
 
-/** Instance attributes for `n` instances of a car geometry: lamps (off, daytime lights off) and paint (kept). */
-export function addCarInstances(g: THREE.BufferGeometry, n: number): { lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute } {
+/** Instance attributes for `n` instances of a car geometry: lamps (off, daytime lights off), paint (kept), and what's each one's own (clean, nobody aboard; `cabin`: its model's row in the cabins' picture). */
+export function addCarInstances(g: THREE.BufferGeometry, n: number, cabin = 0): CarInstances {
   const lamp = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
   const paint = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
-  for (let i = 0; i < n; i++) { lamp.array[i * 4 + 3] = 5; paint.array[i * 4 + 3] = 1; }
-  lamp.setUsage(THREE.DynamicDrawUsage);
-  paint.setUsage(THREE.DynamicDrawUsage);
+  const car = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
+  for (let i = 0; i < n; i++) { lamp.array[i * 4 + 3] = 5; paint.array[i * 4 + 3] = 1; car.array[i * 4 + 3] = cabin; }
+  for (const a of [lamp, paint, car]) a.setUsage(THREE.DynamicDrawUsage);
   g.setAttribute("iLamp", lamp);
   g.setAttribute("iPaint", paint);
-  return { lamp, paint };
+  g.setAttribute("iCar", car);
+  if (!g.getAttribute("aSurf")) g.setAttribute("aSurf", surfacesOf(g));
+  return { lamp, paint, car };
+}
+
+/** The surfaces of a shape drawn by hand (carMesh.ts: glow and gloss in `aFx`, and what each face is), and its colours made their square roots, as the material has them. */
+export function surfacesOf(g: THREE.BufferGeometry): THREE.BufferAttribute {
+  const fx = g.getAttribute("aFx"), part = g.getAttribute("aPart"), col = g.getAttribute("color"), n = g.getAttribute("position").count, out = new Uint8Array(n * 3), c = new Uint8Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const p = part ? Math.round(part.getX(i)) : 0, gloss = fx ? fx.getY(i) : 0;
+    // (a lamp's face: how much of its light it gives)
+    out[i * 3] = Math.round((p >= 3 && p <= 9 ? (p === 5 || p === 6 ? 0.4 : p === 8 || p === 9 ? 0.55 : 1) : fx ? fx.getX(i) : 0) * 255);
+    out[i * 3 + 1] = Math.round((p === 10 ? 0.16 : p === 11 ? 0.88 : 0.8 + (0.14 - 0.8) * gloss) * 255);
+    out[i * 3 + 2] = Math.round((p === 10 ? 0.9 : p === 11 ? 0 : 0.3 * gloss) * 255);
+    for (let a = 0; a < 3; a++) c[i * 3 + a] = Math.round(Math.sqrt(Math.max(0, col ? col.getComponent(i, a) : 1)) * 255);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(c, 3, true));
+  return new THREE.BufferAttribute(out, 3, true);
 }
 
 /** ENV for the material's users (re-exported so a caller needn't reach into env/) */

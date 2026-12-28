@@ -204,12 +204,18 @@ export async function buildCar(cfg, file, log = console.log) {
     kept.push({ ...kept[0], name: `panel ${c.print}`, node: `panel ${c.print}`, P: Float32Array.from(at.flat()), N: Float32Array.from([N, N, N, N].flat()), UV: Float32Array.from([0, 0, 1, 0, 1, 1, 0, 1]), I: Uint32Array.from([0, 2, 1, 0, 3, 2]), role: c.plain ? "interior" : "screen", keep: true, flat: undefined, isDoor: false, onSteer: !!c.steer, ...printed.get(c.print) });
   }
 
+  // ---- a plain sheet where the model's open (`sheets`: { corners: four, going round, role, flat }), seen from both sides
+  for (const c of cfg.sheets ?? []) {
+    const [A, B, , D] = c.corners, n = norm(cross([0, 1, 2].map(a => B[a] - A[a]), [0, 1, 2].map(a => D[a] - A[a])));
+    kept.push({ ...kept[0], name: "sheet", node: "sheet", material: null, mat: { ...kept[0].mat, name: "sheet", baseTex: null, mrTex: null, emTex: null, base: [1, 1, 1, 1] }, P: Float32Array.from([...c.corners, ...c.corners].flat()), N: Float32Array.from([n, n, n, n, ...Array(4).fill(n.map(x => -x))].flat()), UV: null, I: Uint32Array.from([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6]), role: c.role, keep: true, flat: c.flat?.map(x => lin(x / 255)), isDoor: false });
+  }
+
   // ---- the door's outline, where a rule draws one: the skins that run on past it cut along it
   const rule = cfg.door instanceof RegExp ? { match: cfg.door } : cfg.door ?? null;
   if (rule?.cut) kept.push(...cutOut(kept, rule, tagOf, log));
   // (and the ones printed in a picture: a screen's, a dial's)
   const paints = (cfg.paints ?? []).flatMap(q => [...new Set(kept.filter(p => q.match.test(tagOf(p))).map(p => p.material))].map(material => ({ ...q, material })));
-  if (cfg.logos?.length || cfg.covers || cfg.repaint || cfg.panels || rule?.cut) {
+  if (cfg.logos?.length || cfg.covers || cfg.repaint || cfg.panels || cfg.sheets || rule?.cut) {
     kept = kept.filter(p => p.I.length);
     comps = pieces(kept);
     // (the pieces are new: the steering wheel's found among them again)
@@ -1379,7 +1385,7 @@ export async function writeCar(built, { budget = BUDGET.near, tex = 2048, extras
       if (!tex || !q.normal && flat?.[2] === 255 && flat[0] === 128) continue;
       // (`only: "glow"`: its glow's picture alone, the colours left as they are)
       if (q.only === "glow" && tex !== m.getEmissiveTexture()) continue;
-      tex.setImage(await maskImage(tex.getImage(), q.rect, flat, q.art, q.clear, q.smooth, q.dim)).setMimeType("image/png");
+      tex.setImage(await maskImage(tex.getImage(), q.rect, flat, q.art, q.clear, q.smooth, q.dim, q.grey)).setMimeType("image/png");
     }
   }
   // (a few materials, their pictures side by side: a few draw calls)
@@ -1444,6 +1450,17 @@ ART.round = (w, h) => svg(w, h, 200, 200, `<rect width="200" height="200" fill="
 ART.round.size = [256, 256];
 ART.dial = (w, h) => svg(w, h, 200, 200, `<rect width="200" height="200" fill="#141415"/><circle cx="100" cy="100" r="98" fill="#c3c6ca"/><circle cx="100" cy="100" r="89" fill="#0a0b0d"/>${Array.from({ length: 17 }, (_, i) => { const a = Math.PI * (0.75 + i * 1.5 / 16), q = i % 2 ? 76 : 70; return `<path d="M${100 + Math.cos(a) * q} ${100 + Math.sin(a) * q}L${100 + Math.cos(a) * 84} ${100 + Math.sin(a) * 84}" stroke="${i > 13 ? "#e23a30" : "#f2f4f5"}" stroke-width="${i % 2 ? 2 : 4}"/>` + (i % 2 ? "" : `<text x="${100 + Math.cos(a) * 56}" y="${106 + Math.sin(a) * 56}" font-family="sans-serif" font-size="17" fill="#f2f4f5" text-anchor="middle">${i / 2}</text>`); }).join("")}<path d="M100 100L62 138" stroke="#e8542a" stroke-width="5"/><circle cx="100" cy="100" r="11" fill="#2b2d30"/><rect x="72" y="132" width="56" height="24" rx="3" fill="#16324a"/>`);
 ART.dial.size = [192, 192];
+// the small screen between two real dials: the speed, how far it's gone, the fuel left
+ART.trip = (w, h) => svg(w, h, 260, 200, `<rect width="260" height="200" rx="8" fill="#080b0e"/><g fill="#e9eef2" font-family="sans-serif" text-anchor="middle"><text x="130" y="92" font-size="76" font-weight="600">0</text><text x="130" y="122" font-size="21" fill="#94a2ad">km/h</text><text x="60" y="184" font-size="20" fill="#b9c4cc">36°</text><text x="196" y="184" font-size="20" fill="#b9c4cc">412 km</text></g><path d="M20 140H240" stroke="#2c3a44" stroke-width="2"/><rect x="20" y="150" width="220" height="7" rx="3" fill="#1c262d"/><rect x="20" y="150" width="142" height="7" rx="3" fill="#4aa3df"/>`);
+ART.trip.size = [260, 200];
+// a work van's middle: its radio, the heater's three knobs, a row of switches and a tray
+ART.stack = (w, h) => svg(w, h, 460, 380, `<rect width="460" height="380" rx="14" fill="#1a1b1d"/><rect x="26" y="20" width="408" height="116" rx="8" fill="#0c0d0e" stroke="#3a3c40" stroke-width="3"/><rect x="112" y="38" width="236" height="50" rx="4" fill="#0f2a26"/><g fill="#7fe3c4" font-family="monospace" font-size="34"><text x="126" y="75">FM 99.7</text></g><g fill="#2b2d31" stroke="#55585e" stroke-width="2"><circle cx="68" cy="78" r="26"/><circle cx="392" cy="78" r="26"/>${Array.from({ length: 6 }, (_, i) => `<rect x="${112 + i * 40}" y="100" width="34" height="22" rx="3"/>`).join("")}</g>
+<g fill="#26282b" stroke="#6a6d73" stroke-width="3">${[92, 230, 368].map(x => `<circle cx="${x}" cy="222" r="46"/>`).join("")}</g><g stroke="#e8e8e4" stroke-width="6" stroke-linecap="round"><path d="M92 222V184M230 222L256 194M368 222L342 194"/></g><g stroke="#9ba0a6" stroke-width="3">${[92, 230, 368].map(x => Array.from({ length: 9 }, (_, i) => { const a = (-120 + i * 30) * Math.PI / 180; return `<path d="M${x + Math.sin(a) * 52} ${222 - Math.cos(a) * 52}L${x + Math.sin(a) * 59} ${222 - Math.cos(a) * 59}"/>`; }).join("")).join("")}</g>
+<g fill="#25272a" stroke="#4c4f55" stroke-width="2">${Array.from({ length: 5 }, (_, i) => `<rect x="${34 + i * 80}" y="304" width="70" height="38" rx="5"/>`).join("")}</g><path d="M66 322H80M146 322H160" stroke="#e0a13a" stroke-width="4"/>`);
+ART.stack.size = [460, 380];
+// a square air vent, its slats across
+ART.slats = (w, h) => svg(w, h, 120, 160, `<rect width="120" height="160" rx="12" fill="#1f2023"/><rect x="9" y="9" width="102" height="142" rx="8" fill="#050506"/><g fill="#2f3135">${Array.from({ length: 7 }, (_, i) => `<path d="M9 ${18 + i * 19}H111V${28 + i * 19}H9Z"/>`).join("")}</g><g fill="#5b5e64">${Array.from({ length: 7 }, (_, i) => `<rect x="9" y="${18 + i * 19}" width="102" height="2"/>`).join("")}</g><rect x="52" y="74" width="16" height="16" rx="3" fill="#6b6e74"/>`);
+ART.slats.size = [120, 160];
 ART.keys = (w, h) => svg(w, h, 260, 90, `<rect width="260" height="90" rx="12" fill="#c3c6ca"/><rect x="5" y="5" width="250" height="80" rx="9" fill="#121213"/>${Array.from({ length: 5 }, (_, i) => `<rect x="${20 + i * 46}" y="22" width="34" height="46" rx="8" fill="${i === 2 ? "#a3231d" : "#a9adb2"}"/><rect x="${26 + i * 46}" y="28" width="22" height="16" rx="5" fill="#fff" opacity="0.35"/>`).join("")}`);
 ART.keys.size = [208, 72];
 // one glass right across: the driver's half, then the map
@@ -1490,16 +1507,19 @@ async function printOf(doc, name, lit = false) {
 }
 
 /** a picture with a square (u0 v0 u1 v1) filled: with `flat`, or the middle colour of a ring round it, or (`smooth`) shaded across from its four edges */
-async function maskImage(bytes, [u0, v0, u1, v1], flat, art = null, clear = false, smooth = false, dim = 0) {
+async function maskImage(bytes, [u0, v0, u1, v1], flat, art = null, clear = false, smooth = false, dim = 0, grey = null) {
   const img = sharp(Buffer.from(bytes));
   const { data, info } = await img.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const W = info.width, H = info.height, frac = x => x - Math.floor(x);
   const span = (a, b, n) => (b - a >= 1 ? [0, n - 1] : [Math.floor(frac(a) * n), Math.ceil((frac(a) + (b - a)) * n)]);
   const [x0, x1] = span(u0, u1, W), [y0, y1] = span(v0, v1, H);
   const pad = Math.max(2, Math.round((x1 - x0 + y1 - y0) * 0.08));
-  // (`dim`: what's there kept, only darker: a screen too bright to read)
-  if (dim) {
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) for (let a = 0; a < 3; a++) data[(y * W + x) * 4 + a] *= dim;
+  // (`dim`: what's there kept, only darker: a screen too bright to read; each of its three colours by its own, if there are three; `grey`: its light and dark only, in this colour)
+  if (dim || grey) {
+    for (let y = y0; y <= Math.min(H - 1, y1); y++) for (let x = x0; x <= Math.min(W - 1, x1); x++) {
+      const o = (y * W + x) * 4, l = 0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2];
+      for (let a = 0; a < 3; a++) data[o + a] = Math.min(255, grey ? l * grey[a] : data[o + a] * (dim[a] ?? dim));
+    }
     return sharp(data, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
   }
   let fill = flat;

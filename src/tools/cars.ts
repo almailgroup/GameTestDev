@@ -4,6 +4,8 @@ import { VEHICLES, vehicleKind } from "../world/traffic/vehicles";
 import { buildRig } from "../world/traffic/vehicleRig";
 import { carLods } from "../world/traffic/vehicles";
 import { addCarInstances, carMaterial, syncCarSky } from "../world/traffic/carMaterial";
+import { drawCarSky } from "../world/traffic/carSky";
+import { LACQUER } from "../world/traffic/carLook";
 import { WHEEL_DETAIL, WheelBatch } from "../world/traffic/wheels";
 import { CarGlow } from "../world/traffic/carGlow";
 import { loadModel, loadNear, modelsLoaded } from "../world/traffic/modelCars";
@@ -23,7 +25,7 @@ let q = new URLSearchParams(location.search);
 // (the models: loaded first, and for a rig its near file)
 {
   const k = q.get("kind") ?? VEHICLES[0]!.name;
-  if (q.get("phone")) WHEEL_DETAIL.nearMax = 4;
+  if (q.get("phone")) { WHEEL_DETAIL.nearMax = 4; LACQUER.on = false; }
   if (q.get("all")) await modelsLoaded(); else await loadModel(k);
   if (q.get("rig")) for (const v of q.get("all") ? VEHICLES : [vehicleKind(k)]) await loadNear(v.name);
 }
@@ -79,7 +81,9 @@ function place(kindName: string, v: number, x: number, z: number): void {
   const L = carLods(kind, v);
   if (!L) return;
   const g = L.geometries[Math.min(lod, L.geometries.length - 1)]!.clone();
-  const inst = addCarInstances(g, 1);
+  const inst = addCarInstances(g, 1, L.geometries[0]!.userData.cabin as number);
+  inst.car.array.set([num("wear", 0), num("aboard", 0), 0.31]);
+  if (L.paint) inst.paint.array.set([L.paint.r, L.paint.g, L.paint.b, 0]);
   inst.lamp.array.set([lamp.head, lamp.brake, lamp.reverse, lamp.indicator + 1]);
   const mesh = new THREE.InstancedMesh(g, carMaterial(), 1);
   mesh.setMatrixAt(0, new THREE.Matrix4().makeTranslation(x, 0, z));
@@ -118,12 +122,13 @@ scene.add(ground);
 sun.position.copy(mid).add(new THREE.Vector3(reach * 0.6, reach * 1.6 + 8, reach * 0.9));
 sun.target.position.copy(mid);
 scene.add(sun.target);
-sun.castShadow = true;
+sun.castShadow = q.get("shade") !== "0";
 sun.shadow.mapSize.set(2048, 2048);
 const sc = sun.shadow.camera;
 sc.left = sc.bottom = -reach * 0.9 - 4; sc.right = sc.top = reach * 0.9 + 4; sc.far = reach * 5 + 60;
 sc.updateProjectionMatrix();
 sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.02;
 if (night && q.get("spot")) {
   for (const sx of [0.7, -0.7]) {
     const s = new THREE.SpotLight("#fff1d6", 60, 60, 0.5, 0.5, 1.6);
@@ -151,6 +156,9 @@ function draw(): void {
     camera.position.set(hip.x, eye, hip.z - 0.02);
     camera.lookAt(hip.x - num("lx", 0.25), eye - 0.17 + num("ly", 0), hip.z + 3);
   }
+  ENV.lightDir.value.copy(sun.position).sub(sun.target.position).normalize();
+  ENV.lightCol.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI);
+  drawCarSky(renderer, !!q.get("phone"));
   renderer.render(scene, camera);
 }
 glow.end();

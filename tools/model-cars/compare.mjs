@@ -92,18 +92,27 @@ export function holesFrom(near, body, view, { step = 0.04, tol = 0.1 } = {}) {
  * Where a line of sight goes right through a traffic body that the near one stops (a grille's mesh
  * worn away with nothing behind it, a gap with only the cabin beyond): a square for each such line,
  * facing the looker, as far in as the furthest of the near one's faces round there. Each: four
- * corners (drawn a, b, c and a, c, d) and the way it faces.
+ * corners (drawn a, b, c and a, c, d) and the way it faces. `closed`: only where the body's all round
+ * it (a much simpler body's a little smaller than the near one: beside it is no hole).
  */
-export function plugs(near, body, { step = 0.04, behind = 0.01 } = {}) {
+export function plugs(near, body, { step = 0.04, behind = 0.01, closed = false } = {}) {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (const m of [...near, ...body]) for (const i of m.I) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], m.P[i * 3 + a]); hi[a] = Math.max(hi[a], m.P[i * 3 + a]); }
   const box = { lo: lo.map(x => x - step), hi: hi.map(x => x + step) }, out = [];
   for (const view of Object.keys(VIEWS)) {
     const { axis, from, u, v } = VIEWS[view], A = depths(near, view, box, step), B = depths(body, view, box, step), { nu, nv } = A;
     const turn = [[0, 1, 2], [1, 2, 0], [2, 0, 1]].some(([a, b, c]) => a === axis && b === u && c === v) ? 1 : -1;
+    // (open to the side: reached from the picture's edge without crossing the body)
+    const open = new Uint8Array(nu * nv), next = [];
+    if (closed) {
+      const go = (i, j) => { const k = j * nu + i; if (i >= 0 && j >= 0 && i < nu && j < nv && !open[k] && !Number.isFinite(B.d[k])) { open[k] = 1; next.push(k); } };
+      for (let i = 0; i < nu; i++) { go(i, 0); go(i, nv - 1); }
+      for (let j = 0; j < nv; j++) { go(0, j); go(nu - 1, j); }
+      while (next.length) { const k = next.pop(), i = k % nu, j = (k - i) / nu; go(i - 1, j); go(i + 1, j); go(i, j - 1); go(i, j + 1); }
+    }
     for (let j = 1; j < nv - 1; j++) for (let i = 1; i < nu - 1; i++) {
       const k = j * nu + i;
-      if (Number.isFinite(B.d[k])) continue;
+      if (Number.isFinite(B.d[k]) || open[k]) continue;
       let far = -Infinity;
       for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) far = Math.max(far, A.d[k + y * nu + x]);
       if (!Number.isFinite(far)) continue;
