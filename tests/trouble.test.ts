@@ -39,7 +39,7 @@ async function street(n: number) {
   const input = { keyHeld: (k: string) => keys.has(k), tapped: (k: string) => taps.has(k), padHeld: () => false, padTapped: () => false, punchHeld: false, rumble: () => {}, lastDevice: "keyboard", pushes: false };
   const said: string[] = [], fines: number[] = [], sent: { x: number; z: number; state: string }[] = [], officers: { x: number; z: number; gone: boolean }[] = [];
   const vitals = new Vitals();
-  let wall = false, car: { x: number; z: number; speed: number } | null = null;
+  let wall = false, gap = 0, car: { x: number; z: number; speed: number } | null = null;
   const t = new Trouble({
     stage: el() as HTMLElement, input: input as never, player, crowd, camera, follow: { shake: () => {} } as never, vitals, foot: null as unknown as FootMap,
     say: x => x.en, toast: x => said.push(x), speak: x => said.push(x.en),
@@ -49,7 +49,7 @@ async function street(n: number) {
       const o = { x: at.x, z: at.z, gone: false }, w = { c: { root: { position: new THREE.Vector3(at.x, 0, at.z) } }, keen: 0 };
       officers.push(o);
       // (he comes at a run: 4 m/s)
-      const e = { w, get x() { return o.x; }, get z() { return o.z; }, get here() { return !o.gone; }, busy: false, stand: () => {}, give: () => {}, leave: () => { o.gone = true; }, walk: (to: { x: number; z: number }) => { const d = Math.hypot(to.x - o.x, to.z - o.z) || 1, k = Math.min(1, 2.4 / d); o.x += (to.x - o.x) * k; o.z += (to.z - o.z) * k; w.c.root.position.set(o.x, 0, o.z); return true; } };
+      const e = { w, get x() { return o.x; }, get z() { return o.z; }, get here() { return !o.gone; }, busy: false, stand: () => {}, give: () => {}, leave: () => { o.gone = true; }, walk: (to: { x: number; z: number }) => { if (Math.hypot(o.x - player.character.root.position.x, o.z - player.character.root.position.z) < gap) return false; const d = Math.hypot(to.x - o.x, to.z - o.z) || 1, k = Math.min(1, 2.4 / d); o.x += (to.x - o.x) * k; o.z += (to.z - o.z) * k; w.c.root.position.set(o.x, 0, o.z); return true; } };
       return e as unknown as Extra;
     },
     composure: () => 1, fine: f => fines.push(f), later: (x, then) => { said.push(x.en); then(); }, indoors: () => false, car: () => car,
@@ -66,7 +66,7 @@ async function street(n: number) {
     }
   };
   step(0.6);
-  return { player, crowd, t, step, keys, taps, vitals, said, fines, sent, officers, hide: (v: boolean) => { wall = v; }, drive: (c: typeof car) => { car = c; }, first: crowd.people[0]! as Walker };
+  return { player, crowd, t, step, keys, taps, vitals, said, fines, sent, officers, hide: (v: boolean) => { wall = v; }, drive: (c: typeof car) => { car = c; }, block: (m: number) => { gap = m; }, first: crowd.people[0]! as Walker };
 }
 
 describe("trouble in the street", () => {
@@ -140,6 +140,18 @@ describe("trouble in the street", () => {
     expect(s.t.law.stars).toBe(0);
     expect(s.t.yielded).toBe(false);
   }, 60000);
+
+  it("an officer who can't get by a car in the way deals with raised hands from where they are; somebody who hasn't raised them isn't fined from there", async () => {
+    for (const up of [true, false]) {
+      const s = await street(3); s.block(6);
+      s.t.did("punch"); s.t.did("down"); s.step(7.4);
+      for (let i = 0; i < 20 && !s.t.surrenders; i++) s.step(0.2);
+      if (up) s.keys.add("KeyZ");
+      s.step(1.2); s.keys.clear(); s.step(9);
+      expect(s.officers[0]!.x).toBeGreaterThan(2);
+      expect(s.fines.length).toBe(up ? 1 : 0); expect(s.t.yielded).toBe(false);
+    }
+  }, 90000);
 
   it("out of the caller's sight in time, nobody comes", async () => {
     const s = await street(3);
