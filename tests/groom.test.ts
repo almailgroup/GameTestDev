@@ -207,6 +207,29 @@ describe("hair and beards grown on the head", () => {
     }
   }, 30000);
 
+  it("a parting is open down to the skin, not a hole under hair that stands over it", () => {
+    for (const cut of ["hair_long", "hair_wave", "hair_bob"]) for (const k of [kit, lite]) {
+      const { g, pos, meta, of } = grown(k, { ...man([cut]), sex: "f" }, 0), tris = g.index!.array, hair = new Set(of(2));
+      // (the parting's own points: next to no strands are kept there, fewer than at any lock's tip)
+      const open = [...hair].filter(i => meta[i * 4 + 1]! < 15 && pos[i * 3 + 2]! > 0.012 && pos[i * 3 + 2]! < 0.040 && pos[i * 3 + 1]! > 1.77 && Math.abs(pos[i * 3]!) < 0.04);
+      expect(open.length, cut).toBeGreaterThan(2);
+      const skin: number[] = [];
+      for (let t = 0; t < tris.length; t += 3) if (!hair.has(tris[t]!) && pos[tris[t]! * 3 + 1]! > 1.74) skin.push(t);
+      for (const i of open) {
+        const x = pos[i * 3]!, z = pos[i * 3 + 2]!;
+        let under = -1;
+        for (const t of skin) {
+          const [a, b, c] = [tris[t]! * 3, tris[t + 1]! * 3, tris[t + 2]! * 3], d = (pos[b + 2]! - pos[c + 2]!) * (pos[a]! - pos[c]!) + (pos[c]! - pos[b]!) * (pos[a + 2]! - pos[c + 2]!);
+          const u = ((pos[b + 2]! - pos[c + 2]!) * (x - pos[c]!) + (pos[c]! - pos[b]!) * (z - pos[c + 2]!)) / d, v = ((pos[c + 2]! - pos[a + 2]!) * (x - pos[c]!) + (pos[a]! - pos[c]!) * (z - pos[c + 2]!)) / d;
+          if (u >= 0 && v >= 0 && u + v <= 1) under = Math.max(under, u * pos[a + 1]! + v * pos[b + 1]! + (1 - u - v) * pos[c + 1]!);
+        }
+        // (it stood 10 to 13 mm over it, and its dark inside was a black bar)
+        expect(under, cut).toBeGreaterThan(0);
+        expect(pos[i * 3 + 1]! - under, `${cut} at ${z.toFixed(3)}`).toBeLessThan(0.004);
+      }
+    }
+  });
+
   it("hair let down falls in one piece from the top of the head past the ears, and down to the skin along its parting", () => {
     for (const cut of ["hair_long", "hair_wave", "hair_bob"]) for (const [k, least] of [[kit, 40], [lite, 12]] as const) {
       const { pos, meta, tris, of } = grown(k, { ...man([cut]), sex: "f" }, 0), up = new Map<number, number>(), root = (i: number): number => { let j = i; while ((up.get(j) ?? j) !== j) j = up.get(j)!; return j; };

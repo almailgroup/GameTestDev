@@ -391,8 +391,10 @@ export class Crop {
       if (p.id >= 0) return p.id;
       const S = this.three(this.head.at, p.a, p.b), N = unit(this.three(this.head.n, p.a, p.b)), T = this.one(this.thick, p.a, p.b), f = lone ? 0 : this.furrow(p.a, p.b);
       const rim = ease(0, 0.006, p.e), h = (lone ? T * 0.97 : Math.max(T * this.massAt(T) * (1 + style.furrow * (f - 0.7) * 0.7), Math.min(0.0022, T * 0.8))) - (1 - rim) * 0.0012;
-      const x: V3 = [S[0] + N[0] * h, S[1] + N[1] * h, S[2] + N[2] * h], along = this.runs(p.a, p.b);
-      const X = this.three(this.head.m, p.a, p.b, CH, X0), lit = style.shine(X), [thin, rimBy] = style.rim(X), much = this.deepAt(p.a, p.b);
+      // (a parting's own line lies on the skin where it's open and climbs behind that: left up at the hair's height it was a hole with a black inside)
+      const X = this.three(this.head.m, p.a, p.b, CH, X0), up = p.part ? mix(h, 0.0012, ease(-0.020, 0.014, X[2]) * ease(1.690, 1.700, X[1])) : h;
+      const x: V3 = [S[0] + N[0] * up, S[1] + N[1] * up, S[2] + N[2] * up], along = this.runs(p.a, p.b);
+      const lit = style.shine(X), [thin, rimBy] = style.rim(X), much = this.deepAt(p.a, p.b);
       for (let q = 0; q < 3; q++) along[q]! *= lit;
       return p.id = to.point(x, unit(this.three(this.face, p.a, p.b)), 0.5, 0.5, this.goes(p.a, p.b), this.slot, (lone ? 1 : mix(thin, 1, ease(0, rimBy, this.one(this.inside, p.a, p.b)))) * this.one(this.full, p.a, p.b) * (p.part ? 1 - 0.97 * ease(-0.010, 0.025, X[2]) * ease(1.690, 1.700, X[1]) : 1), lone || p.part ? 0.85 : (1 - much * (0.34 - 0.2 * f)) * (1 - (style.part === undefined ? 0.45 : 0.2) * this.one(this.parts, p.a, p.b)), this.toneAt(X), lone || p.part ? 0.95 : 1 - much * (0.26 - 0.2 * f), along);
     };
