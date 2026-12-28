@@ -361,7 +361,7 @@ const fringed = (all: Style, line: (p: Place) => number): Style => ({
 /** a cut on her line, `low` m down over the forehead */
 const onHer = (v: Vary, s: Style, low = 0.007): Style => {
   const line = (p: Place) => { const e = herLine(p, v); return e + low * front([p.x, p.y, p.z]) * ease(-low * 1.3, 0, e); };
-  return fringed({ ...s, lay(p, out) { s.lay(p, out); out.edge = line(p); }, cover: p => 0.9 * ease(0.002, 0.018, herLine(p, v)) * mix(1, ease(1.575, 1.600, p.y), ease(0.01, -0.02, p.z)) }, line);
+  return fringed({ ...s, lay(p, out) { s.lay(p, out); out.edge = line(p); }, cover: p => 0.9 * ease(-0.006, 0.012, herLine(p, v)) * mix(1, ease(1.575, 1.600, p.y), ease(0.01, -0.02, p.z)) }, line);
 };
 
 /** where a ponytail is tied, a plait starts, a bun sits: on the kit's own (his) head, as everything here */
