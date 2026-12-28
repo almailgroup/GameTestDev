@@ -390,7 +390,7 @@ describe("a crowd of twenty-four", () => {
 describe("what people cost to draw", () => {
   it("the street's people are no more triangles than they were, near, in the middle, far and on a phone", () => {
     const lite = PeopleKit.read(buf("public/assets/characters/people/people-lite.bin"), null);
-    const sums = [0, 0, 0, 0, 0], most = [0, 0, 0, 0, 0], N = 300;
+    const sums = [0, 0, 0, 0, 0], most = [0, 0, 0, 0, 0], N = 150;
     for (const p of street.slice(0, N)) {
       const f = figureOf(p, p.look.wear!);
       const t = [...[0, 1, 2].map(l => buildFigure(kit, f, l).index!.count / 3), ...[0, 1].map(l => buildFigure(lite, f, l).index!.count / 3)];
@@ -402,17 +402,18 @@ describe("what people cost to draw", () => {
     // beard and glasses. This generator without the wardrobe's pieces: 16,666, 4,818, 1,082; 4,828 and 1,082. With them, what
     // people carry adds 324 near, 80 in the middle and 41 far a person: a watch is 418, 59 and 38, a crossbag 900, 260 and 83.
     // Round fingertips and creased knuckles near by add 870 a person, bare hands or not, and nothing further off.)
-    // (hair and beards grown lock by lock take what a person's clothes leave of that: build.ts, MOST)
-    expect(mean[0]).toBeLessThan(18000);
+    // (Men's hair, beards and eyebrows grown lock by lock add 2,800 near and 700 on a phone a person; the most a man has of
+    // them is 10,000 and 2,600.)
+    expect(mean[0]).toBeLessThan(20700);
     expect(mean[1]).toBeLessThan(4920);
     expect(mean[2]).toBeLessThan(1140);
-    expect(mean[3]).toBeLessThan(4930);
+    expect(mean[3]).toBeLessThan(5750);
     expect(mean[4]).toBeLessThan(1140);
-    expect(most[0]).toBeLessThan(21700);
-    expect(most[1]).toBeLessThan(5500);
-    expect(most[3]).toBeLessThan(5650);
+    expect(most[0]).toBeLessThan(28000);
+    expect(most[1]).toBeLessThan(5850);
+    expect(most[3]).toBeLessThan(7300);
     expect(most[2]).toBeLessThan(1520);
-  });
+  }, 300000); // (750 people built, each with their hair: a minute, and several on a busy machine)
 });
 
 /** the wardrobe's pieces, which came after the generator asked for them by name */

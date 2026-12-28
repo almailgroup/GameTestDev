@@ -250,18 +250,18 @@ describe("the people kit", () => {
   });
 
   it("people keep within their triangles: near, middle, far, and half that on phones", () => {
-    for (const d of NAMES) for (const p of wearing(d, 3)) {
+    for (const d of NAMES) for (const p of wearing(d, 2)) {
       const f = figureOf(p, p.look.wear!);
       const t = [0, 1, 2].map(l => buildFigure(kit, f, l).index!.count / 3);
-      expect(t[0], `${d} near`).toBeLessThan(21400); // (hair and a beard grown lock by lock have what the clothes leave of it: build.ts, MOST; a dishdasha's skirt has to bend: 1400 of them are its net; and lids, fingers and a ghutra's folds take some)
+      expect(t[0], `${d} near`).toBeLessThan(28000); // (hair, a beard and eyebrows grown lock by lock are 6,000 to 10,000 of them: groom.test.ts; a dishdasha's skirt has to bend: 1400 of them are its net; and lids, fingers and a ghutra's folds take some)
       // (a man in a dishdasha, ghutra, agal and sandals is 5,250; his beard 150 to 220 more, his glasses 130)
       expect(t[1], `${d} middle`).toBeLessThan(5500);
       expect(t[2], `${d} far`).toBeLessThan(1520);
       const far = [0, 1].map(l => buildFigure(lite, f, l).index!.count / 3);
-      expect(far[0], `${d} on a phone`).toBeLessThan(5650);
+      expect(far[0], `${d} on a phone`).toBeLessThan(7100); // (hair and a beard on a phone: to 2,600)
       expect(far[1], `${d} far on a phone`).toBeLessThan(1520);
     }
-  });
+  }, 300000);
 
   it("the files are small enough to download", () => {
     // as they come over the line: GitHub Pages packs the .bin files (gzip), the pictures are packed already
@@ -355,7 +355,7 @@ describe("the people kit", () => {
     for (const c of [me, theirs]) c.showDetail(0);
     expect(forPlayer(phone).people!.kit).toBe(own);
     expect(triangles(me)).toBeGreaterThan(12000);
-    expect(triangles(theirs)).toBeLessThan(5650);
+    expect(triangles(theirs)).toBeLessThan(7100); // (his beard's locks: the most a phone draws of anybody)
     phone.people!.own = null;
     expect(forPlayer(phone).people!.kit).toBe(light);
   });

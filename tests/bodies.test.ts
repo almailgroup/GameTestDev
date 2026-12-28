@@ -9,6 +9,8 @@ import { Drape } from "../src/engine/character/people/cloak";
 import { PeopleKit } from "../src/engine/character/people/kit";
 import { figureOf, personFor, wearOf } from "../src/engine/character/people/look";
 import { standKit } from "../src/engine/character/people/stand";
+import { comb, type Coiffure, type HairJob } from "../src/engine/character/people/groom";
+import { playerBody } from "../src/engine/character/people/player";
 import { sew, tailorFor, unpack, type SewJob, type Sewn } from "../src/engine/character/people/tailor";
 import { playerAssets } from "./helpers/character";
 
@@ -196,5 +198,35 @@ describe("people's meshes made out of the game's way", async () => {
     jobs[2]!.then(null);
     step();
     expect(inside.person.level).toBe(1);
+  });
+
+  it("the player keeps what he has on till his hair's been grown elsewhere, and never waits long for it", () => {
+    vi.useFakeTimers();
+    try {
+      const jobs: { job: HairJob; then: (c: Coiffure | null) => void }[] = [];
+      const tailor = { lost: false, free: true, make: () => {}, comb: (job: HairJob, then: (c: Coiffure | null) => void) => { jobs.push({ job, then }); } };
+      const c = new Character({ ...A, people: { ...A.people!, tailor } } as unknown as CharacterAssets, playerBody("dishdasha", 4, true)), mesh = () => (c as unknown as { meshes: THREE.SkinnedMesh[] }).meshes[0]!.geometry;
+      c.finest = 0;
+      c.showDetail(0);
+      const had = mesh();
+      // a headcloth off: other hair shows
+      c.wear(playerBody("dishdashaBare", 4, true).look);
+      expect(jobs).toHaveLength(1);
+      expect(mesh()).toBe(had);
+      jobs[0]!.then(comb(jobs[0]!.job));
+      const bare = mesh();
+      expect(bare).not.toBe(had);
+      expect(bare.index!.count).toBeGreaterThan(3 * 10000);
+      // back again, which nobody answers (his other head of hair is new to it: another face)
+      c.wear(playerBody("dishdasha", 11, true).look);
+      expect(jobs).toHaveLength(2);
+      expect(mesh()).toBe(bare);
+      vi.advanceTimersByTime(2000);
+      expect(mesh()).not.toBe(bare);
+      jobs[1]!.then(null);
+      const now = mesh();
+      vi.advanceTimersByTime(5000);
+      expect(mesh()).toBe(now);
+    } finally { vi.useRealTimers(); }
   });
 });

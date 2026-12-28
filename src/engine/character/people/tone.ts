@@ -200,7 +200,8 @@ export function toneFor(r: () => number, o: ToneOf): Tone {
   const seen = (share: number): string => hex(mix(hairNow, greyHair, clamp(share * 1.15)));
   const beardGrey = henna ? greyShare : clamp(greyShare * 1.35 + (greyShare > 0 ? 0.08 : 0));
   // (brows grey last and nobody dyes them: on a woman who colours her hair they're where her years show)
-  const browGrey = Math.max(greyShare * 0.45, o.sex === "female" ? undyed * 0.55 : 0);
+  // (a man's a little to a good deal later than his head: under white hair black ones looked stuck on)
+  const browGrey = o.sex === "female" ? Math.max(greyShare * 0.45, undyed * 0.55) : greyShare * (0.55 + 0.4 * light);
   // a beard is often a shade lighter or redder than the head
   const beardOwn = mix(hairNow, rgb(AUBURN), o.kin === "western" || o.kin === "arab" ? r() * 0.25 : r() * 0.08);
   return {
@@ -227,7 +228,7 @@ export function retone(t: Tone, fix: { skin?: readonly [number, number]; eyes?: 
   if (fix.eyes) { o.eye = fix.eyes; o.iris = EYES[fix.eyes][0]; o.iris2 = EYES[fix.eyes][1]; }
   if (fix.hairColour || fix.grey !== undefined) {
     const own = rgb(fix.hairColour ?? t.natural), g = fix.grey ?? t.grey, greyHair = mix(rgb(GREY), rgb(WHITE), clamp(g * 1.3 - 0.15)), bg = clamp(g * 1.35 + (g > 0 ? 0.08 : 0));
-    Object.assign(o, { natural: hex(own), grey: g, beardGrey: Math.round(bg * 100) / 100, greyHair: hex(greyHair), hair: hex(mix(own, greyHair, clamp(g * 1.15))), brow: hex(mix(own, greyHair, clamp(g * 0.45))), beardHair: hex(mix(own, greyHair, clamp(bg * 1.1))) });
+    Object.assign(o, { natural: hex(own), grey: g, beardGrey: Math.round(bg * 100) / 100, greyHair: hex(greyHair), hair: hex(mix(own, greyHair, clamp(g * 1.15))), brow: hex(mix(own, greyHair, clamp(g * 0.7))), beardHair: hex(mix(own, greyHair, clamp(bg * 1.1))) });
   }
   return o;
 }

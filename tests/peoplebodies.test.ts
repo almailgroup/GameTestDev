@@ -93,22 +93,23 @@ describe("builds", () => {
 
 describe("hair and beards", () => {
   // (grown on each head by the game, not packed: groom.ts, cuts.ts; how they lie on it is groom.test.ts's)
-  const HERS = ["pixie", "cloud", "pony", "braid", "bun", "long", "wave", "bob"].map(n => `hair_${n}`), men = Object.keys(SCALPS).filter(n => !HERS.includes(n));
+  const HERS = ["pixie", "cloud", "ringlets", "pony", "braid", "bun", "long", "wave", "bob", "under"].map(n => `hair_${n}`), men = Object.keys(SCALPS).filter(n => !HERS.includes(n));
   const lit = (sex: Sexed, n: string, k: PeopleKit, level: number, more: Partial<Figure> = {}) => {
     const g = buildFigure(k, plain(sex, { parts: [n], hair: 0.004, beard: 0.004, tache: 0.004, ...more }), level), m = g.getAttribute("aMeta").array, ix = g.index!.array;
     let tris = 0, high = -1, low = 9, wide = 0;
     for (let t = 0; t < ix.length; t += 3) if (m[ix[t]! * 4 + 3]! >= GROWN) { tris++; const v = at(g, ix[t]!); high = Math.max(high, v.y); low = Math.min(low, v.y); wide = Math.max(wide, Math.abs(v.x)); }
     return { tris, high, low, wide };
   };
-  it("there are a dozen men's heads of hair, eight women's, and five beards; none of them is a cap in the kit any more", () => {
-    expect(men.length).toBeGreaterThanOrEqual(12);
+  it("there are a score of men's heads of hair, nine women's, and six beards; none of them is a cap in the kit any more", () => {
+    expect(men.length).toBeGreaterThanOrEqual(20);
     expect(HERS.every(n => n in SCALPS)).toBe(true);
-    expect(Object.keys(BEARDS)).toHaveLength(5);
+    expect(Object.keys(BEARDS)).toHaveLength(6);
     for (const k of [kit, lite]) expect(k.names.filter(n => /^(hair|beard)_/.test(n))).toEqual([]);
     for (const n of [...Object.keys(SCALPS), ...Object.keys(BEARDS)]) expect(kit.wears(n), n).toBe(true);
   });
   it("each is there at every distance, on a phone too, within its triangles", () => {
-    for (const n of [...Object.keys(SCALPS), ...Object.keys(BEARDS)]) {
+    // (a shaved head is all shadow: painted on the skin)
+    for (const n of [...Object.keys(SCALPS).filter(n => n !== "hair_shaved"), ...Object.keys(BEARDS)]) {
       const sex = HERS.includes(n) ? "f" : "m", t = [lit(sex, n, kit, 0), lit(sex, n, kit, 1), lit(sex, n, kit, 2), lit(sex, n, lite, 0)].map(l => l.tris);
       expect(t[0], `${n} near`).toBeGreaterThan(300); expect(t[0], `${n} near`).toBeLessThan(10000);
       expect(t[1], `${n} middle`).toBeLessThan(1000);

@@ -4,6 +4,7 @@ import "../world/env/fog3d";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Character } from "../engine/character/Character";
 import { PATTERN, PersonMaterial } from "../engine/character/people/material";
+import { phoneHair } from "../engine/character/people/groom";
 import { mimeOf } from "../engine/character/people/build";
 import { contactShade } from "../playground/crowd/ContactShade";
 import { loadCharacters } from "../engine/character/assets";
@@ -37,6 +38,7 @@ import { lit } from "../world/env/shared";
  *   &greet=shake|nose|cheek&s=1.6  in twos, greeting (as playground/crowd/social.ts has them), at that second of it
  *   &holds=bag                     a shopping bag in the left hand
  *   &lod=0|1|2                     a level of detail (else by distance)
+ *   &yaw=40                       their head turned that far to a side, degrees
  *   &phone=1                       as a phone draws them: never with the close-up shader (with &lod=1, its finest level of detail)
  *   &feet=0                        without the shade under their feet
  *   &dust=0.7 &grey=0.4 &beardGrey=0.8 &limbal= &flush= &melanin= &undertone=   numbers the shader takes for a person (material.ts Tones)
@@ -51,6 +53,7 @@ import { lit } from "../world/env/shared";
  *                                  and look as above; look 0: at the eyes)
  *   &wears=hair_bun,beard_full      these pieces instead of what they have of that kind (before the _); &hair=%2333211a its colour
  *   &turn=180                      the people turned round; &heavy=1, &thin=1: their build; &tags=0; &aa=0: no smoothing of edges
+ *   &cuts=hair_b,hair_crop          the first person once with each of these haircuts or beards (with &sheet)
  *   &shape=belly:1,frame:-1        more of their build, and &way=nose:1.2,jaw:-0.5 their face, by name (build.ts); &each=nose,jaw one
  *                                  person each, all alike but for that way (&by=1.2: how far), the first plain
  *
@@ -106,6 +109,7 @@ if (studio) {
 const placed = (x: number, y: number, z: number, out = new THREE.Vector3()) => out.set(x, y, z).applyAxisAngle(UP, round);
 
 const assets = await loadCharacters();
+if (q.get("phone") === "1") phoneHair(true);
 const where: Where = { place: (q.get("place") as Place | null) ?? "street", winter: q.get("winter") === "1" };
 
 /** the seed of the nth person in this dress */
@@ -126,6 +130,8 @@ else {
   for (const d of list) for (let i = 0; i < n; i++) { asked.push(wearing(d, from + i)); seeds.push(seedFor(d, from + i)); }
 }
 if (q.get("strip")) { const one = asked[0]!; asked.length = 0; for (let i = 0; i < num("strip", 8); i++) asked.push(one); }
+// (the same person with each of these: &cuts=hair_b,hair_crop&sheet=2)
+if (q.get("cuts")) { const p = asked[0]!; asked.length = 0; for (const n of q.get("cuts")!.split(",")) { const c = structuredClone(p), f = c.look.wear!.figure; c.look.wear = { ...c.look.wear!, figure: { ...f, parts: f.parts.filter(o => o.split("_")[0] !== n.split("_")[0]).concat(n) } }; asked.push(c); } }
 if (q.get("each")) { const p = asked[0]!; asked.length = 0; for (let i = 0; i <= q.get("each")!.split(",").length; i++) { asked.push(structuredClone(p)); seeds[i] = seeds[0]!; } }
 await assets.more;
 
@@ -192,6 +198,13 @@ function pose(dt: number): void {
     s.stand.apply(1, dt);
     s.bearing.apply(dt, { yaw: c.root.rotation.y, v: 0, turn: 0, on: 1, arms: false });
     if (q.get("fingers")) { handsOf(c).belongTo(num("curl", 1), i + 3); for (const h of [0, 1] as const) handsOf(c).pose(h, q.get("fingers") as Grip, 1); }
+    // (their head turned to a side: half of it by the neck, half by the head)
+    if (q.get("yaw")) for (const name of ["neck_01", "Head"]) c.root.traverse(b => {
+      if (b.name !== name) return;
+      c.root.updateMatrixWorld(true);
+      const up = b.parent!.getWorldQuaternion(new THREE.Quaternion()), by = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rad(num("yaw", 0)) / 2);
+      b.quaternion.premultiply(by.premultiply(up.clone().invert()).multiply(up));
+    });
   });
 }
 // (settled: the stance eases in over a third of a second)

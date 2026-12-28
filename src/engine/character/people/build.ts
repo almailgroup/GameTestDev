@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Drape, HUNG, OFFSET } from "./cloak";
-import { FINE, grow, grownOf, type Clear } from "./groom";
-import { HANGS } from "./falls";
+import { finenessAt, grownOf, hairKey, hairOf, hasHair, type HairJob } from "./groom";
+import { HANGS, ROUND } from "./falls";
 import type { PeopleKit, Piece, Sexed } from "./kit";
 import { layCloth, layCord, layTail, hiddenAcross, mirrored, noCollar, seamAt, type Laid } from "./laid";
 import { FLIPPED, SCARF_FLAG } from "./scarf";
@@ -41,6 +41,8 @@ export interface Figure {
   tache: number;
   /** how a man has his headcloth laid, past which way it's worn */
   laid?: Laid;
+  /** a man's eyebrows, close by: how strong they are, 0 … 1, and which of the two shapes */
+  brow?: readonly [much: number, second: boolean];
 }
 
 /** the photographed face of an old woman */
@@ -340,17 +342,38 @@ function finer(streams: [string, Stream, number, boolean][], index: number[], to
 /** left out from afar: a collar turned down over a stand that's there anyway, two cords, the band round a neck without one */
 const SMALL = new Set(["collar_sa", "agal_tail", "neck_ae", "neck_om"]);
 
-/** the most triangles somebody is drawn with, whatever they have on: hair and beard get what the rest leaves (and never less than looks whole) */
-const MOST = { near: 21270, phone: 5560, middle: 5420, far: 1480 } as const;
-/** how many more a robe's skirt takes, hung on its net (finer), at the most */
-const FINER = 1450;
+/** a headcloth worn the other way round */
+const flips = (f: Figure, n: string): boolean => !!f.laid?.flip && n.startsWith("ghutra");
+/** the pieces somebody is made of (`last`: from afar), what of them covers skin, and their skin as their face and build have it */
+function bodyOf(kit: PeopleKit, f: Figure, last = false): { skin: Piece; pieces: Piece[]; worn: Garments; skinAt: Float32Array } {
+  const cloths: Garments = [0, 0];
+  if (f.laid?.flip) for (const n of kit.names) if (flips(f, n)) addTo(cloths, kit.header.covers?.[n]);
+  const piece = (n: string) => (flips(f, n) ? mirrored(kit.piece(n), kit.header.bones) : f.laid?.flip ? hiddenAcross(kit.piece(n), cloths) : kit.piece(n));
+  // (the haircuts and beards that are grown on their own head: not the kit's pieces of that name)
+  const skin = piece(`skin_${f.sex}`), own = grownOf(f), pieces = [skin, kit.piece(`eyes_${f.sex}`), ...f.parts.filter(n => kit.has(n) && n !== own.scalp && n !== own.beard && !(last && SMALL.has(n))).map(piece)];
+  const worn: Garments = [0, 0];
+  for (const p of pieces) addTo(worn, kit.header.covers?.[p.name]);
+  // the skin whole (hats and hair are tied to points of the nearest level)
+  return { skin, pieces, worn, skinAt: moved(skin, f, skin.n, kit.header.shapes) };
+}
+
+/** what it takes to grow somebody's hair at a level on another thread first (null: nothing to grow, or it's here already) */
+export function hairJob(kit: PeopleKit, f: Figure, level: number): HairJob | null {
+  const lod = Math.min(level, kit.levels - 1), { skin, pieces, worn, skinAt } = bodyOf(kit, f), fine = finenessAt(kit.levels, lod), clear = clearOf(pieces, lod, f, kit), key = hairKey(f, skin, worn, clear, fine);
+  if (fine === "far" || !skin.paint || hasHair(key)) return null;
+  const { sex, n, pos, nrm, paint, cover, cover2, mime, bone, wgt, lods } = skin;
+  // (copies: they're sent, and the kit's own are views of its whole file)
+  return { key, figure: f, at: skinAt, worn, clear, fine, ground: { bones: kit.header.bones, ways: kit.header.ways, skin: { sex, n, pos: pos.slice(), nrm: nrm.slice(), paint: paint.slice(), cover: cover?.slice() ?? null, cover2: cover2?.slice() ?? null, mime: mime?.slice() ?? null, bone: bone.slice(), wgt: wgt.slice(), lods: [lods[0]!.slice()] } } };
+}
 
 /**
  * How far out from the body's middle line what somebody wears comes, all round and from the collar down: hair let down hangs
  * outside it. (Measured off the points and the middles of the triangles, in 32 ways round and by the centimetre and a half.)
  */
-function clearOf(pieces: readonly Piece[], lod: number, f: Figure, kit: PeopleKit): Clear {
-  const WAYS = 32, TOP = 1.66, STEP = 0.015, ROWS = 32, far = new Float32Array(WAYS * ROWS), v3 = [0, 0, 0];
+function clearOf(pieces: readonly Piece[], lod: number, f: Figure, kit: PeopleKit): Float32Array | null {
+  if ((HANGS[grownOf(f).scalp ?? ""]?.kind ?? "none") === "none") return null;
+  pieces = pieces.filter(p => /^(?!eyes|hair|beard|glasses|shades|ring|watch)/.test(p.name));
+  const { ways: WAYS, top: TOP, step: STEP, rows: ROWS } = ROUND, far = new Float32Array(WAYS * ROWS), v3 = [0, 0, 0];
   const put = () => {
     const [x, y, z] = v3 as [number, number, number], r = Math.floor((TOP - y) / STEP);
     if (r < 0 || r >= ROWS || Math.abs(x) > 0.21) return;
@@ -364,32 +387,17 @@ function clearOf(pieces: readonly Piece[], lod: number, f: Figure, kit: PeopleKi
       put();
     }
   }
-  const at = (r: number, a: number) => { let m = 0; for (const [i, j] of [[0, 0], [0, 1], [0, -1], [1, 0], [-1, 0]] as const) { const q = r + i; if (q >= 0 && q < ROWS) m = Math.max(m, far[q * WAYS + ((a + j + WAYS) % WAYS)]!); } return m; };
-  return (a, y) => {
-    const x = ((a / (Math.PI * 2) + 1) % 1) * WAYS - 0.5, r = Math.min(ROWS - 1.001, Math.max(0, (TOP - y) / STEP - 0.5)), i = Math.floor(x), j = Math.floor(r), g = x - i, h = r - j, q = (k: number, l: number) => at(k, ((l % WAYS) + WAYS) % WAYS);
-    return y > TOP ? 0 : (q(j, i) * (1 - g) + q(j, i + 1) * g) * (1 - h) + (q(j + 1, i) * (1 - g) + q(j + 1, i + 1) * g) * h;
-  };
+  return far;
 }
-
 /**
  * One person's mesh at a level of detail (0 the nearest the file has), its robe hung on `drape` if given. The geometry's userData.loose
  * marks points that hang away from the body (skirts), for whoever measures the body by its skin.
  */
 export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Drape | null = null, slim = IN_ROBE): THREE.BufferGeometry {
   const lod = Math.min(level, kit.levels - 1), last = lod === kit.levels - 1, near = kit.levels - lod > 2;
-  const laid = f.laid, flip = (n: string) => !!laid?.flip && n.startsWith("ghutra"), cloths: Garments = [0, 0];
-  if (laid?.flip) for (const n of kit.names) if (flip(n)) addTo(cloths, kit.header.covers?.[n]);
-  const piece = (n: string) => (flip(n) ? mirrored(kit.piece(n), kit.header.bones) : laid?.flip ? hiddenAcross(kit.piece(n), cloths) : kit.piece(n));
-  const skin = piece(`skin_${f.sex}`);
-  // (the haircuts and beards that are grown on their own head: not the kit's pieces of that name)
-  const own = grownOf(f);
-  const pieces = [skin, kit.piece(`eyes_${f.sex}`), ...f.parts.filter(n => kit.has(n) && n !== own.scalp && n !== own.beard && !(last && SMALL.has(n))).map(piece)];
+  const { skin, pieces, worn, skinAt } = bodyOf(kit, f, last), own = grownOf(f), laid = f.laid;
   // (a band round the neck in place of a collar: the collar's pressed flat, and what it hid of the neck isn't hidden)
   const bare = pieces.some(p => p.name.startsWith("neck_"));
-  const worn: Garments = [0, 0];
-  for (const p of pieces) addTo(worn, kit.header.covers?.[p.name]);
-  // the skin whole (hats and hair are tied to points of the nearest level)
-  const skinAt = moved(skin, f, skin.n, kit.header.shapes);
   const skinMove = new Float32Array(skinAt.length);
   for (let i = 0; i < skinMove.length; i++) skinMove[i] = skinAt[i]! - skin.pos[i]!;
   // (painted hair standing off the skin is all of it far off; nearer, a hair or beard piece lies over that, which only fills it)
@@ -416,8 +424,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     }
     return { hide, left };
   });
-  const fine = last ? "far" : near ? "near" : kit.levels > 2 ? "middle" : "phone", room = MOST[fine] - kept.reduce((n, k) => n + k.left.length / 3, 0) - (drape ? FINER : 0);
-  const grown = grow(kit, f, skin, skinAt, worn, FINE[fine], room, own.scalp && own.scalp in HANGS ? clearOf(pieces.filter(p => p === skin || /^(?!eyes|hair|beard|glasses|shades|ring|watch)/.test(p.name)), lod, f, kit) : null);
+  const grown = skin.paint ? hairOf({ skin, bones: kit.header.bones, ways: kit.header.ways }, f, skinAt, worn, clearOf(pieces, lod, f, kit), finenessAt(kit.levels, lod)) : null;
   const hair = own.scalp ? 0 : under("hair_", f.hair), beard = own.beard ? 0 : under("beard_", f.beard), tache = own.beard ? 0 : under("beard_", f.tache);
   if (skin.paint) {
     for (let i = 0; i < skin.n; i++) {
@@ -469,7 +476,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       const v = moved(p, f, n, kit.header.shapes);
       if (p.bind && p.bindw) {
         // (worn the other way round it's tied to the points across from its own: what goes out on one side does on the other)
-        const out = flip(p.name) ? -1 : 1;
+        const out = flips(f, p.name) ? -1 : 1;
         for (let i = 0; i < n; i++) {
           for (let c = 0; c < 3; c++) {
             const j = p.bind[i * 4 + c]! * 3, w = p.bindw[i * 4 + c]! / 255;
@@ -511,10 +518,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       for (let c = 0; c < 4; c++) if (arms.has(bone[v + c]!)) w += wgt[v + c]! / 255;
       if (w > 0.03 && w < 0.97) shade[v] = 255 - (255 - shade[v]!) * (1 - Math.min(0.85, 5 * w * (1 - w)));
     }
-    // (how much of the painted hair shows: where hair is grown, under it and just round it)
-    if (p === skin) for (let i = 0; i < n; i++) shade[(at + i) * 4 + 3] = grown ? Math.round(grown.paint(i) * 255) : 255;
     // (a headcloth lies over an arm that's lifted under it: scarf.ts)
-    const scarf = p.lift >= 0 ? (flip(p.name) ? FLIPPED : SCARF_FLAG[f.sex]) : 0;
+    const scarf = p.lift >= 0 ? (flips(f, p.name) ? FLIPPED : SCARF_FLAG[f.sex]) : 0;
     if (scarf) for (let i = 0; i < n; i++) { shade[(at + i) * 4 + 1] = (p.lift + i) >> 8; shade[(at + i) * 4 + 3] = (p.lift + i) & 255; }
     for (let i = 0; i < n; i++) {
       const flag = scarf || (p.flag ? p.flag[i * 4]! : 0), m = (at + i) * 4;
@@ -522,6 +527,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       meta[m + 1] = flag;
       meta[m + 2] = p.own === 3 ? p.flag![i * 4 + 1]! : p.weave;
       meta[m + 3] = p.own === 3 ? p.flag![i * 4 + 2]! : p.own;
+      // (how much of the painted hair shows: where hair is grown, what its cut leaves)
+      if (p === skin) { shade[m + 3] = grown ? grown.paint[i * 2]! : 255; meta[m + 2] = grown ? grown.paint[i * 2 + 1]! : 0; }
       if (p === skin && flag & FLAG.face) { uv[(at + i) * 2] = uv[(at + i) * 2]! + du; uv[(at + i) * 2 + 1] = uv[(at + i) * 2 + 1]! + dv; }
     }
     const { hide, left } = kept[k]!;

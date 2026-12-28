@@ -2,14 +2,18 @@ import { readFileSync } from "node:fs";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import type * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { buildFigure, type Figure } from "../src/engine/character/people/build";
-import { GROWN, Head } from "../src/engine/character/people/groom";
+import { buildFigure, hairJob, type Figure } from "../src/engine/character/people/build";
+import { BEARDS, SCALPS } from "../src/engine/character/people/cuts";
+import { comb, finenessAt, GROWN, hairOf, Head, hasHair, phoneHair } from "../src/engine/character/people/groom";
+import { HANGS } from "../src/engine/character/people/falls";
 import { PeopleKit } from "../src/engine/character/people/kit";
 
 const read = (f: string) => { const b = readFileSync(`public/assets/characters/people/${f}`); return PeopleKit.read(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, null); };
 await MeshoptDecoder.ready;
 const kit = read("people.bin"), lite = read("people-lite.bin");
 const man = (parts: string[], more: Partial<Figure> = {}): Figure => ({ sex: "m", parts, face: 0, ways: kit.header.ways.map(() => 0), heavy: 0, thin: 0, muscle: 0, hair: 0.004, beard: 0.004, tache: 0.004, ...more });
+/** a woman's own cuts */
+const HERS = ["hair_pixie", "hair_cloud", "hair_ringlets", "hair_pony", "hair_braid", "hair_bun", "hair_long", "hair_wave", "hair_bob", "hair_under"];
 const aged = () => man(["hair_b", "beard_full"], { ways: kit.header.ways.map((_, i) => (i === 0 ? 0.9 : i % 5 === 0 ? 0.6 : -0.2)) });
 
 interface Look { g: THREE.BufferGeometry; pos: ArrayLike<number>; meta: ArrayLike<number>; tris: number[]; of(slot: number): number[] }
@@ -56,6 +60,261 @@ describe("hair and beards grown on the head", () => {
     }
   });
 
+  it("no cut with any beard goes over at a middle distance or from far off", () => {
+    for (const cut of Object.keys(SCALPS).filter(s => !HERS.includes(s))) for (const beard of Object.keys(BEARDS)) {
+      const f = man([cut, beard]);
+      expect(grown(kit, f, 1).tris.length / 3, `${cut} ${beard}`).toBeLessThan(1000);
+      expect(grown(kit, f, 2).tris.length / 3, `${cut} ${beard}`).toBeLessThan(300);
+    }
+  }, 90000);
+
+  it("no two men have quite the same hairline, and a young one's isn't a high one", () => {
+    // (how high up the middle of a forehead the first hair is, and out at the temple)
+    const line = (f: Figure): number[] => {
+      const l = grown(kit, f, 0);
+      return [0, 0.03, 0.046].map(x => { const y = l.of(2).filter(i => l.pos[i * 3 + 2]! > 0.03 && Math.abs(l.pos[i * 3]! - x) < 0.006).map(i => l.pos[i * 3 + 1]!).sort((a, b) => a - b); return y[Math.floor(y.length * 0.05)]!; });
+    };
+    const young = [0, 1, 2, 3, 4, 5, 6, 7].map(face => line(man(["hair_crop"], { face, ways: kit.header.ways.map((_, i) => (i ? face * 0.03 : 0)) }))), old = line(aged());
+    expect(new Set(young.map(l => l.map(y => y.toFixed(3)).join())).size).toBe(8);
+    const mid = young.map(l => l[0]!), mean = mid.reduce((a, b) => a + b, 0) / 8;
+    expect(Math.max(...mid) - Math.min(...mid)).toBeGreaterThan(0.004);
+    // (it was 1.717)
+    expect(mean).toBeLessThan(1.710);
+    expect(mean).toBeGreaterThan(1.695);
+    expect(old[2]!).toBeGreaterThan(young.reduce((a, l) => a + l[2]!, 0) / 8);
+  });
+
+  it("a fade ends in short hairs lying on the skin, close by on a computer", () => {
+    const f = man(["hair_fade"]), l = grown(kit, f, 0), uv = l.g.getAttribute("uv").array, { off } = headOf(f), low = l.of(2).filter(i => l.pos[i * 3 + 2]! < -0.02 && l.pos[i * 3 + 1]! < 1.655);
+    expect(low.length).toBeGreaterThan(20);
+    // (past the first metre across, in the second half along: the short hairs' own picture)
+    for (const i of low) { expect(uv[i * 2]! / 65535).toBeGreaterThanOrEqual(0.5); expect(uv[i * 2 + 1]! / 65535).toBeGreaterThan(0.24); }
+    for (const i of low.filter((_, k) => k % 7 === 0)) expect(off(l.pos, i).far).toBeLessThan(0.006);
+  });
+
+  it("so does every cut and every beard, and each stands on its own head", () => {
+    const heads = [...Object.keys(SCALPS).filter(s => !HERS.includes(s)).map((s, i) => [s, ...[[], ["beard_full"], ["beard_long"]][i % 3]!]), ...Object.keys(BEARDS).map(b => [b])];
+    expect(Object.keys(SCALPS).length).toBeGreaterThanOrEqual(29);
+    expect(Object.keys(BEARDS).length).toBeGreaterThanOrEqual(6);
+    for (const parts of heads) {
+      const f = man(parts, { brow: [0.9, false] }), who = parts.join(" "), near = grown(kit, f, 0), phone = grown(lite, f, 0).tris.length / 3;
+      expect(near.tris.length / 3, who).toBeLessThan(10000);
+      expect(phone, who).toBeLessThan(2600);
+      let low = 9, wide = 0;
+      for (const i of near.of(2)) { low = Math.min(low, near.pos[i * 3 + 1]!); wide = Math.max(wide, Math.abs(near.pos[i * 3]!)); }
+      // (clear of the shoulders, and no lock flown off)
+      expect(low, who).toBeGreaterThan(1.50);
+      expect(wide, who).toBeLessThan(0.14);
+      expect(Array.from(near.pos).every(Number.isFinite), who).toBe(true);
+    }
+  });
+
+  it("and every woman's cut, and what hangs lies outside what she has on", () => {
+    for (const cut of HERS) {
+      const f = { ...man([cut, "tshirt_f"]), sex: "f" as const }, near = grown(kit, f, 0), { pos, tris } = near, ix = near.g.index!.array;
+      const many = [near, grown(kit, f, 1), grown(kit, f, 2), grown(lite, f, 0), grown(lite, f, 1)].map(l => l.tris.length / 3);
+      [10000, 1000, 330, 2600, 330].forEach((most, k) => expect(many[k], `${cut} ${k}`).toBeLessThan(most));
+      expect(many[0], cut).toBeGreaterThan(2000);
+      let low = 9;
+      for (const i of near.of(2)) low = Math.min(low, pos[i * 3 + 1]!);
+      if ((HANGS[cut]?.kind ?? "none") === "none") { expect(low, cut).toBeGreaterThan(1.50); continue; }
+      // (as far out from the middle as the cloth at that height that way round)
+      const cell = (x: number, y: number, z: number) => `${Math.round(y / 0.02)} ${Math.round(Math.atan2(x, -z) / 0.2)}`, at = (i: number) => [pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!] as const;
+      const own = new Set(tris), cloth = new Map<string, number>();
+      // (the cloth's triangles, not only its corners: those are far apart down a back)
+      for (let t = 0; t < ix.length; t += 3) if (!own.has(ix[t]!)) for (let a = 0; a <= 4; a++) for (let b = 0; a + b <= 4; b++) {
+        const [p, q, r] = [at(ix[t]!), at(ix[t + 1]!), at(ix[t + 2]!)], [x, y, z] = [0, 1, 2].map(k => (p[k]! * a + q[k]! * b + r[k]! * (4 - a - b)) / 4) as [number, number, number];
+        if (Math.abs(x) < 0.15 && y < 1.5 && y > 1.2) cloth.set(cell(x, y, z), Math.max(cloth.get(cell(x, y, z)) ?? 0, Math.hypot(x, z)));
+      }
+      let under = 0, all = 0;
+      for (const i of near.of(2)) { const c = cloth.get(cell(...at(i))); if (c === undefined) continue; all++; if (Math.hypot(at(i)[0], at(i)[2]) < c - 0.004) under++; }
+      if (cut !== "hair_bob" && cut !== "hair_bun") expect(all, cut).toBeGreaterThan(20);
+      expect(under, `${cut}: of ${all}`).toBeLessThanOrEqual(all * 0.02);
+    }
+  });
+
+  it("hair let down stays out of what she wears when she turns her head", () => {
+    const N = kit.header.bones.indexOf("neck_01"), H = kit.header.bones.indexOf("Head");
+    for (const [cut, cloth] of [["hair_long", "blouse_f"], ["hair_wave", "cardigan_f"], ["hair_pony", "tshirt_f"], ["hair_braid", "dress_f_shirt"], ["hair_bob", "kameez_f"]] as const) {
+      const { g, pos, meta } = grown(kit, { ...man([cut, cloth], { face: 2 }), sex: "f" }, 0), bone = g.getAttribute("skinIndex").array, wgt = g.getAttribute("skinWeight").array, ix = g.index!.array;
+      for (const yaw of [-0.9, 0.9]) {
+        // (half of it by the neck, all of it by the head, round the neck's own line)
+        const P = new Float32Array(pos.length);
+        for (let i = 0; i < pos.length / 3; i++) {
+          let x = 0, z = 0, all = 0;
+          for (let k = 0; k < 4; k++) { const w = wgt[i * 4 + k]!, b = bone[i * 4 + k]!, a = yaw * (b === H ? 1 : b === N ? 0.5 : 0), dz = pos[i * 3 + 2]! + 0.02; x += w * (Math.cos(a) * pos[i * 3]! + Math.sin(a) * dz); z += w * (Math.cos(a) * dz - Math.sin(a) * pos[i * 3]! - 0.02); all += w; }
+          P[i * 3] = x / all; P[i * 3 + 1] = pos[i * 3 + 1]!; P[i * 3 + 2] = z / all;
+        }
+        const cell = (x: number, y: number, z: number) => `${Math.round(y / 0.015)} ${Math.round(Math.atan2(x, -z) / 0.15)}`, worn = new Map<string, number>();
+        for (let t = 0; t < ix.length; t += 3) if (meta[ix[t]! * 4 + 3]! < GROWN) for (let a = 0; a <= 4; a++) for (let b = 0; a + b <= 4; b++) {
+          const [x, y, z] = [0, 1, 2].map(k => (P[ix[t]! * 3 + k]! * a + P[ix[t + 1]! * 3 + k]! * b + P[ix[t + 2]! * 3 + k]! * (4 - a - b)) / 4) as [number, number, number];
+          if (Math.abs(x) < 0.15 && y < 1.58 && y > 1.15) worn.set(cell(x, y, z), Math.max(worn.get(cell(x, y, z)) ?? 0, Math.hypot(x, z)));
+        }
+        let under = 0, all = 0;
+        for (let i = 0; i < pos.length / 3; i++) {
+          if (meta[i * 4 + 3]! < GROWN) continue;
+          const c = worn.get(cell(P[i * 3]!, P[i * 3 + 1]!, P[i * 3 + 2]!));
+          if (c !== undefined) { all++; if (Math.hypot(P[i * 3]!, P[i * 3 + 2]!) < c - 0.006) under++; }
+        }
+        if (cut !== "hair_bob") expect(all, cut).toBeGreaterThan(200);
+        expect(under, `${cut} over ${cloth}, turned ${yaw}: of ${all}`).toBeLessThanOrEqual(all * 0.01);
+      }
+    }
+  }, 30000);
+
+  it("under a shayla laid loosely her hair shows over the brow, combed flat, and none of it comes through", () => {
+    for (const face of [0, 2, 5]) {
+      const f = { ...man(["hair_under", "shayla", "abaya"], { face }), sex: "f" as const }, { g, pos, tris, meta, of } = grown(kit, f, 0), ix = g.index!.array;
+      const mid = [0, 1.66, 0], way = (p: readonly number[]) => { const d = [p[0]! - mid[0]!, p[1]! - mid[1]!, p[2]! - mid[2]!], r = Math.hypot(...(d as [number, number, number])); return [`${Math.round(Math.asin(d[1]! / r) / 0.08)} ${Math.round(Math.atan2(d[0]!, d[2]!) / 0.1)}`, r] as const; };
+      const scarf = new Map<string, number>();
+      for (let t = 0; t < ix.length; t += 3) if (meta[ix[t]! * 4 + 3]! < GROWN) for (let a = 0; a <= 4; a++) for (let b = 0; a + b <= 4; b++) {
+        const p = [0, 1, 2].map(k => (pos[ix[t]! * 3 + k]! * a + pos[ix[t + 1]! * 3 + k]! * b + pos[ix[t + 2]! * 3 + k]! * (4 - a - b)) / 4);
+        if (p[1]! > 1.62 && p[2]! < 0.02) { const [c, r] = way(p); scarf.set(c, Math.max(scarf.get(c) ?? 0, r)); }
+      }
+      // (behind the scarf's own front edge: there her hair comes out from under it)
+      const through = of(2).filter(i => pos[i * 3 + 2]! < 0.005 && ((c, r) => r > (scarf.get(c) ?? 9) + 0.004)(...way([0, 1, 2].map(k => pos[i * 3 + k]!))));
+      expect(through.length, `face ${face}`).toBe(0);
+      // (from a little in front of the ears: her line is too high for much of it to be further forward)
+      expect(tris.filter(i => pos[i * 3 + 2]! > 0.02).length / 3, `face ${face}`).toBeGreaterThan(300);
+    }
+  });
+
+  it("no two women have quite the same hairline, and it's finer than the hair above it", () => {
+    const low = [0, 1, 2, 3, 4, 5].map(face => {
+      const { g, pos, of } = grown(kit, { ...man(["hair_pony"], { face }), sex: "f" }, 0), uv = g.getAttribute("uv").array;
+      // (over the middle of the forehead)
+      const over = of(2).filter(i => pos[i * 3 + 2]! > 0.05 && Math.abs(pos[i * 3]!) < 0.015), y = (f: (i: number) => boolean) => Math.min(...over.filter(f).map(i => pos[i * 3 + 1]!));
+      const fine = y(i => uv[i * 2]! > 32768), own = y(i => uv[i * 2]! <= 32768);
+      expect(fine, `face ${face}`).toBeLessThan(own + 0.001);
+      return fine;
+    });
+    expect(new Set(low).size).toBe(6);
+    expect(Math.max(...low) - Math.min(...low)).toBeGreaterThan(0.0015);
+  });
+
+  it("a woman's hairline is high, bends down to the temples, and lets the skin through before it's hair", () => {
+    for (const cut of ["hair_pony", "hair_braid", "hair_bun", "hair_long", "hair_wave", "hair_bob", "hair_under"]) for (const face of [0, 3]) for (const [k, level] of [[kit, 0], [lite, 0]] as const) {
+      const { pos, meta, of } = grown(k, { ...man([cut], { face }), sex: "f" }, level), who = `${cut} ${face}`, all = of(2).filter(i => pos[i * 3 + 2]! > 0.03 && pos[i * 3 + 1]! > 1.66);
+      // (the lowest hair over a place so far to either side)
+      const low = (x: number) => { const y = all.filter(i => Math.abs(Math.abs(pos[i * 3]!) - x) < 0.007).map(i => pos[i * 3 + 1]!).sort((a, b) => a - b); return y[Math.floor(y.length * 0.03)]!; };
+      const mid = low(0), temple = low(0.05);
+      // (it was at 1.749 with a phone's hair, and the finest of a computer's far down the forehead)
+      expect(mid, who).toBeGreaterThan(1.756);
+      expect(mid - temple, who).toBeGreaterThan(0.010);
+      const much = (from: number, to: number) => { const at = all.filter(i => Math.abs(pos[i * 3]!) < 0.03 && pos[i * 3 + 1]! - mid >= from && pos[i * 3 + 1]! - mid < to).map(i => (meta[i * 4 + 1]! - 4) / 251); return at.reduce((a, b) => a + b, 0) / Math.max(1, at.length); };
+      expect(much(-0.01, 0.006), who).toBeLessThan(0.45);
+      expect(much(-0.01, 0.006), who).toBeLessThan(much(0.012, 0.03) * 0.75);
+    }
+  }, 30000);
+
+  it("a parting is open down to the skin, not a hole under hair that stands over it", () => {
+    for (const cut of ["hair_long", "hair_wave", "hair_bob"]) for (const k of [kit, lite]) {
+      const { g, pos, meta, of } = grown(k, { ...man([cut]), sex: "f" }, 0), tris = g.index!.array, hair = new Set(of(2));
+      // (the parting's own points: next to no strands are kept there, fewer than at any lock's tip)
+      const open = [...hair].filter(i => meta[i * 4 + 1]! < 15 && pos[i * 3 + 2]! > 0.012 && pos[i * 3 + 2]! < 0.040 && pos[i * 3 + 1]! > 1.77 && Math.abs(pos[i * 3]!) < 0.04);
+      expect(open.length, cut).toBeGreaterThan(2);
+      const skin: number[] = [];
+      for (let t = 0; t < tris.length; t += 3) if (!hair.has(tris[t]!) && pos[tris[t]! * 3 + 1]! > 1.74) skin.push(t);
+      for (const i of open) {
+        const x = pos[i * 3]!, z = pos[i * 3 + 2]!;
+        let under = -1;
+        for (const t of skin) {
+          const [a, b, c] = [tris[t]! * 3, tris[t + 1]! * 3, tris[t + 2]! * 3], d = (pos[b + 2]! - pos[c + 2]!) * (pos[a]! - pos[c]!) + (pos[c]! - pos[b]!) * (pos[a + 2]! - pos[c + 2]!);
+          const u = ((pos[b + 2]! - pos[c + 2]!) * (x - pos[c]!) + (pos[c]! - pos[b]!) * (z - pos[c + 2]!)) / d, v = ((pos[c + 2]! - pos[a + 2]!) * (x - pos[c]!) + (pos[a]! - pos[c]!) * (z - pos[c + 2]!)) / d;
+          if (u >= 0 && v >= 0 && u + v <= 1) under = Math.max(under, u * pos[a + 1]! + v * pos[b + 1]! + (1 - u - v) * pos[c + 1]!);
+        }
+        // (it stood 10 to 13 mm over it, and its dark inside was a black bar)
+        expect(under, cut).toBeGreaterThan(0);
+        expect(pos[i * 3 + 1]! - under, `${cut} at ${z.toFixed(3)}`).toBeLessThan(0.004);
+      }
+    }
+  });
+
+  it("hair let down falls in one piece from the top of the head past the ears, and down to the skin along its parting", () => {
+    for (const cut of ["hair_long", "hair_wave", "hair_bob"]) for (const [k, least] of [[kit, 40], [lite, 12]] as const) {
+      const { pos, meta, tris, of } = grown(k, { ...man([cut]), sex: "f" }, 0), up = new Map<number, number>(), root = (i: number): number => { let j = i; while ((up.get(j) ?? j) !== j) j = up.get(j)!; return j; };
+      for (let t = 0; t < tris.length; t += 3) { const a = root(tris[t]!); for (const j of [tris[t + 1]!, tris[t + 2]!]) { const b = root(j); if (b !== a) up.set(b, a); } }
+      const reach = new Map<number, [number, number]>();
+      for (const i of of(2)) { const r = root(i), y = pos[i * 3 + 1]!, a = reach.get(r) ?? [9, 0]; reach.set(r, [Math.min(a[0], y), Math.max(a[1], y)]); }
+      // (the ears' tops are at 1.70: what covers the head and what hangs met there along a line)
+      expect([...reach.values()].filter(([a, b]) => a < 1.62 && b > 1.735).length, cut).toBeGreaterThan(least);
+      const bare = of(2).filter(i => meta[i * 4 + 1]! < 25 && pos[i * 3 + 1]! > 1.75 && Math.abs(pos[i * 3]!) < 0.035).map(i => pos[i * 3 + 2]!);
+      expect(Math.max(...bare) - Math.min(...bare), cut).toBeGreaterThan(0.05);
+    }
+  }, 30000);
+
+  it("the hairline thins out: its lowest hairs are sparser than those a finger's breadth up", () => {
+    for (const cut of ["hair_b", "hair_crop", "hair_slick"]) {
+      const { pos, meta, of } = grown(kit, man([cut]), 0), much = (up: number, down: number) => {
+        const at = of(2).filter(i => Math.abs(pos[i * 3]!) < 0.03 && pos[i * 3 + 2]! > 0.06), line = at.map(i => pos[i * 3 + 1]!).sort((a, b) => a - b)[Math.floor(at.length * 0.02)]!;
+        const some = at.filter(i => pos[i * 3 + 1]! > line + down && pos[i * 3 + 1]! < line + up).map(i => (meta[i * 4 + 1]! - 4) / 251);
+        expect(some.length, cut).toBeGreaterThan(15);
+        return some.reduce((a, b) => a + b, 0) / some.length;
+      };
+      expect(much(0.005, -0.01), cut).toBeLessThan(much(0.028, 0.015) * 0.85);
+    }
+  });
+
+  it("grey comes in slowly over a head: neighbouring locks are nearly alike", () => {
+    const { pos, meta, of } = grown(kit, aged(), 0), at = of(2);
+    let far = 0, n = 0;
+    for (let a = 0; a < at.length; a += 23) for (let b = a + 1; b < at.length; b += 7) {
+      const i = at[a]!, j = at[b]!;
+      if (Math.hypot(pos[i * 3]! - pos[j * 3]!, pos[i * 3 + 1]! - pos[j * 3 + 1]!, pos[i * 3 + 2]! - pos[j * 3 + 2]!) > 0.006) continue;
+      far += Math.abs(meta[i * 4 + 3]! - meta[j * 4 + 3]!) / 250; n++;
+    }
+    expect(n).toBeGreaterThan(200);
+    expect(far / n).toBeLessThan(0.12);
+  });
+
+  it("a man's eyebrows have hairs close by, over his eyes and flat on his skin; a woman's and the crowd's are painted", () => {
+    const f = man([], { brow: [0.9, false] }), { pos, uv, all } = (() => { const l = grown(kit, f, 0); return { pos: l.pos, uv: l.g.getAttribute("uv").array, all: l.of(2) }; })(), { off } = headOf(f);
+    expect(all.length).toBeGreaterThan(200);
+    for (const i of all) {
+      expect(pos[i * 3 + 1]!).toBeGreaterThan(1.65); expect(pos[i * 3 + 1]!).toBeLessThan(1.69);
+      expect(Math.abs(pos[i * 3]!)).toBeLessThan(0.066); expect(pos[i * 3 + 2]!).toBeGreaterThan(0.06);
+      // (the half of the picture whose colour is the brows')
+      expect(uv[i * 2]! / 65535).toBeGreaterThan(0.49);
+    }
+    expect(Math.max(...all.filter((_, k) => k % 5 === 0).map(i => off(pos, i).far))).toBeLessThan(0.005);
+    expect(grown(kit, f, 1).tris.length).toBe(0);
+    expect(grown(kit, { ...f, sex: "f" }, 0).tris.length).toBe(0);
+  });
+
+  it("two men with one cut don't wear it alike", () => {
+    const heads = [1, 2, 3, 4, 5, 6].map(face => grown(kit, man(["hair_b"], { face }), 0)), top = heads.map(h => Math.max(...h.of(2).map(i => h.pos[i * 3 + 1]!)));
+    expect(new Set(heads.map(h => h.pos[h.of(2).at(-40)! * 3 + 1])).size).toBe(6);
+    expect(Math.max(...top) - Math.min(...top)).toBeGreaterThan(0.0015);
+  });
+
+  it("another coat doesn't grow anybody's hair again, and a worker's is the same hair", () => {
+    const f = man(["hair_quiff", "beard_short"], { face: 5, brow: [0.8, true] }), job = hairJob(kit, f, 0)!;
+    expect(job).not.toBeNull();
+    expect(hasHair(job.key)).toBe(false);
+    const sent = comb(structuredClone(job)), here = grown(kit, f, 0);
+    expect(hasHair(job.key)).toBe(true);
+    // (sandals hide nothing of a head; a gahfiya does)
+    expect(hairJob(kit, { ...f, parts: [...f.parts, "sandals_m"] }, 0)).toBeNull();
+    expect(hairJob(kit, { ...f, parts: [...f.parts, "gahfiya"] }, 0)).not.toBeNull();
+    const mine = hairOf(job.ground, f, job.at, job.worn, job.clear, "near")!;
+    expect(sent.hair.pos).toEqual(mine.hair.pos); expect(sent.hair.index).toEqual(mine.hair.index); expect(sent.paint).toEqual(mine.paint);
+    expect(here.tris.length).toBe(sent.hair.index.length);
+  });
+
+  it("a phone's player has a phone's hair", () => {
+    expect([0, 1, 2].map(l => finenessAt(3, l))).toEqual(["near", "middle", "far"]);
+    expect([0, 1].map(l => finenessAt(2, l))).toEqual(["phone", "far"]);
+    phoneHair(true);
+    try { expect([0, 1, 2].map(l => finenessAt(3, l))).toEqual(["phone", "phone", "far"]); } finally { phoneHair(false); }
+  });
+
+  it("on a phone no lock hangs over the brow or the temple by itself", () => {
+    // (how far down hair comes, m, at each of twelve places across the front of a head)
+    const low = (cut: string) => { const h = grown(lite, man([cut]), 0), y = new Array<number>(12).fill(9); for (const i of h.of(2)) { const x = h.pos[i * 3]!, q = Math.floor((x + 0.066) / 0.011); if (q >= 0 && q < 12 && h.pos[i * 3 + 2]! > 0.045) y[q] = Math.min(y[q]!, h.pos[i * 3 + 1]!); } return y; };
+    const line = low("hair_slick");
+    for (const cut of ["hair_curls", "hair_curls_long", "hair_wavy", "hair_mop", "hair_b"]) low(cut).forEach((y, q) => expect(y, `${cut} ${q}`).toBeGreaterThan(line[q]! - 0.006));
+  });
+
   it("stands off the skin as real hair does: a crest on top, close at the sides, a beard deepest at the chin", () => {
     const f = man(["hair_b", "beard_full"]), { pos, of } = grown(kit, f, 0), { off } = headOf(f);
     const deepest = (slot: number, where: (x: number, y: number, z: number) => boolean) => {
@@ -68,6 +327,65 @@ describe("hair and beards grown on the head", () => {
     expect(side).toBeGreaterThan(0.002); expect(side).toBeLessThan(0.01);
     expect(chin).toBeGreaterThan(0.012); expect(chin).toBeLessThan(0.026);
     expect(lip).toBeGreaterThan(0.004); expect(lip).toBeLessThan(0.0095);
+  });
+
+  it("looked at from in front, a thick cut is mostly locks, not the bare mass under them", () => {
+    for (const cut of ["hair_quiff", "hair_afro"]) {
+      const { pos, meta, tris } = grown(kit, man([cut]), 0), up = new Map<number, number>(), top = (i: number): number => { let x = i; while (up.has(x)) x = up.get(x)!; return x; };
+      // (the mass is the one big piece all of whose triangles hang together: by where its points are, for a point may be there twice)
+      const at = new Map<string, number>(), id = (i: number) => { const k = [0, 1, 2].map(q => Math.round(pos[i * 3 + q]! * 1e6)).join(); if (!at.has(k)) at.set(k, i); return at.get(k)!; };
+      for (let t = 0; t < tris.length; t += 3) for (const k of [1, 2]) { const a = top(id(tris[t]!)), b = top(id(tris[t + k]!)); if (a !== b) up.set(a, b); }
+      const big = new Map<number, number>();
+      for (let t = 0; t < tris.length; t += 3) if (meta[tris[t]! * 4] === 2) { const a = top(id(tris[t]!)); big.set(a, (big.get(a) ?? 0) + 1); }
+      const mass = [...big].sort((a, b) => b[1] - a[1])[0]!;
+      expect(mass[1], cut).toBeGreaterThan(800);
+      // the first thing met, straight on from in front, above the forehead
+      let locks = 0, all = 0;
+      for (let x = -0.04; x <= 0.0401; x += 0.008) for (let y = 1.745; y <= 1.79; y += 0.005) {
+        let high = 0, who = -1;
+        for (let t = 0; t < tris.length; t += 3) {
+          const [a, b, c] = [tris[t]! * 3, tris[t + 1]! * 3, tris[t + 2]! * 3], ax = pos[a]! - x, ay = pos[a + 1]! - y, bx = pos[b]! - x, by = pos[b + 1]! - y, cx = pos[c]! - x, cy = pos[c + 1]! - y;
+          const u = bx * cy - cx * by, v = cx * ay - ax * cy, w = ax * by - bx * ay, s = u + v + w;
+          if (Math.abs(s) < 1e-12 || u / s < 0 || v / s < 0 || w / s < 0) continue;
+          const z = (pos[a + 2]! * u + pos[b + 2]! * v + pos[c + 2]! * w) / s;
+          if (z > high) { high = z; who = top(id(tris[t]!)); }
+        }
+        if (who < 0) continue;
+        all++;
+        if (who !== mass[0]) locks++;
+      }
+      expect(all, cut).toBeGreaterThan(40);
+      // (it was three tenths of it when tufts there were combed off over the forehead)
+      expect(locks / all, cut).toBeGreaterThan(0.5);
+    }
+  });
+
+  it("no beard lies across a mouth, near or at a middle distance", () => {
+    for (const l of [0, 1]) for (const cut of ["beard_full", "beard_goatee"]) {
+      const { pos, tris } = grown(kit, man([cut]), l);
+      let over = 0, all = 0;
+      for (let x = -0.018; x <= 0.0181; x += 0.003) for (let y = 1.584; y <= 1.5911; y += 0.0012) {
+        all++;
+        for (let t = 0; t < tris.length; t += 3) {
+          const [a, b, c] = [tris[t]! * 3, tris[t + 1]! * 3, tris[t + 2]! * 3], ax = pos[a]! - x, ay = pos[a + 1]! - y, bx = pos[b]! - x, by = pos[b + 1]! - y, cx = pos[c]! - x, cy = pos[c + 1]! - y;
+          const u = bx * cy - cx * by, v = cx * ay - ax * cy, w = ax * by - bx * ay, s = u + v + w;
+          if (pos[a + 2]! > 0.08 && Math.abs(s) > 1e-12 && u / s >= 0 && v / s >= 0 && w / s >= 0) { over++; break; }
+        }
+      }
+      // (a moustache's own edge may; with big triangles three quarters of it were covered)
+      expect(over / all, `${cut} ${l}`).toBeLessThan(0.25);
+    }
+  });
+
+  it("down the neck it comes to its lowest in the middle", () => {
+    for (const cut of ["hair_b", "hair_crop"]) {
+      const { g, pos, of } = grown(kit, man([cut]), 0), uv = g.getAttribute("uv").array, low = (from: number, to: number) => {
+        // (its own locks, not the short hairs it's faded out in)
+        const y = of(2).filter(i => uv[i * 2]! < 32768 && pos[i * 3 + 2]! < -0.02 && Math.abs(pos[i * 3]!) >= from && Math.abs(pos[i * 3]!) < to).map(i => pos[i * 3 + 1]!).sort((a, b) => a - b);
+        return y[Math.floor(y.length * 0.02)]!;
+      };
+      expect(low(0, 0.015), cut).toBeLessThan(low(0.045, 0.06) - 0.006);
+    }
   });
 
   it("nothing of it is in the head (but a root's own millimetre)", () => {
@@ -85,7 +403,7 @@ describe("hair and beards grown on the head", () => {
       // (the places well inside the hairline: every skin point round about is all hair)
       let bare = 0, seen = 0;
       for (let i = 0; i < skin.n; i += 3) {
-        if (skin.paint![i * 4]! < 250 || skin.pos[i * 3 + 1]! < 1.66) continue;
+        if (skin.paint![i * 4]! < 250 || skin.pos[i * 3 + 1]! < 1.66 || (skin.pos[i * 3 + 2]! > 0.05 && skin.pos[i * 3 + 1]! < 1.735)) continue;
         const o = [skin.pos[i * 3]!, skin.pos[i * 3 + 1]!, skin.pos[i * 3 + 2]!], m = [0, 1.62, 0.03], d = o.map((x, q) => x - m[q]!), r = Math.hypot(...d);
         seen++;
         if (!over(pos, meta, tris, m, d.map(x => x / r), r - 0.002)) bare++;
@@ -96,10 +414,28 @@ describe("hair and beards grown on the head", () => {
     }
   });
 
+  it("strands run on down the back of a head: they don't break off along a line across it", () => {
+    let level = 0, torn = 0;
+    for (const seed of [0, 1, 2, 3]) {
+      const { g, pos, meta, tris } = grown(kit, man(["hair_b"], { ways: kit.header.ways.map((_, i) => 0.1 * seed * (i % 2)) }), 0), uv = g.getAttribute("uv").array;
+      const name = (i: number) => [0, 1, 2].map(k => pos[i * 3 + k]!.toFixed(5)).join(), edges = new Map<string, number[]>();
+      for (let t = 0; t < tris.length; t += 3) for (let k = 0; k < 3; k++) {
+        const [a, b] = [tris[t + k]!, tris[t + ((k + 1) % 3)]!].sort((x, y) => (name(x) < name(y) ? -1 : 1)) as [number, number], e = name(a) + name(b);
+        // (the mass's own: a lock's edge has one side)
+        if (meta[a * 4]! !== 2 || pos[a * 3 + 2]! > -0.04 || pos[a * 3 + 1]! < 1.625 || pos[a * 3 + 1]! > 1.675 || Math.abs(pos[a * 3 + 1]! - pos[b * 3 + 1]!) > 0.004 || Math.hypot(pos[a * 3]! - pos[b * 3]!, pos[a * 3 + 2]! - pos[b * 3 + 2]!) < 0.007) continue;
+        edges.set(e, [...(edges.get(e) ?? []), a]);
+      }
+      for (const [p, q, more] of edges.values()) if (q !== undefined && more === undefined) { level++; if (Math.abs(uv[p! * 2]! - uv[q * 2]!) / 65535 > 0.001) torn++; }
+    }
+    expect(level).toBeGreaterThan(100);
+    expect(torn / level).toBeLessThan(0.04);
+  });
+
   it("under what's on a head there's none of it: what shows below a cap does, and the beard", () => {
     const bare = grown(kit, man(["hair_b", "beard_short"]), 0);
+    // (what's left has its locks closer, up to what a head may have)
     // (beside a face in a headcloth its temples are seen; below a cap or a helmet, the sides and the back)
-    for (const [worn, most, up] of [["ghutra", 0.2, 1.70], ["gahfiya", 0.6, 1.725], ["cap_m", 0.6, 1.72], ["hardhat_m", 0.6, 1.72]] as const) {
+    for (const [worn, most, up] of [["ghutra", 0.33, 1.70], ["gahfiya", 0.75, 1.735], ["cap_m", 0.75, 1.72], ["hardhat_m", 0.75, 1.72]] as const) {
       expect(kit.has(worn), worn).toBe(true);
       const { pos, of } = grown(kit, man(["hair_b", "beard_short", worn]), 0);
       expect(of(2).length, worn).toBeLessThan(bare.of(2).length * most);
