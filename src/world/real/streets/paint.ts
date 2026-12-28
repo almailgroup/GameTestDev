@@ -227,6 +227,8 @@ export function buildPaint(lay: Layout, surf: Surface, lod: 0 | 1, mobile = fals
     block(best.rd, zs - 1.85, zs + 1.85);
   }
   for (const f of later) f();
+  // (the lines stop at a hump)
+  if (!lod) for (const rd of lay.rds) humps(rd, surf, range(rd), (s0, s1) => blocked(rd, s0, s1), out).forEach(([p, q]) => block(rd, p - 0.05, q + 0.05));
   for (const rd of lay.rds) {
     const [a, b] = range(rd);
     if (b - a < 0.5) continue;
@@ -248,16 +250,16 @@ export function buildPaint(lay: Layout, surf: Surface, lod: 0 | 1, mobile = fals
       }
     }
   }
-  if (!lod) for (const rd of lay.rds) humps(rd, surf, range(rd), (s0, s1) => blocked(rd, s0, s1), out);
   return out;
 }
 
 /** a hump's rise and fall along the road, its flat top, how high it is, m */
 const HUMP_UP = 1.0, HUMP_TOP = 0.7, HUMP_HIGH = 0.07;
 /** the speed humps of a residential street that's long enough to be driven down fast */
-function humps(rd: Rd, surf: Surface, [a, b]: [number, number], blocked: (s0: number, s1: number) => boolean, out: Mark[]): void {
+function humps(rd: Rd, surf: Surface, [a, b]: [number, number], blocked: (s0: number, s1: number) => boolean, out: Mark[]): [number, number][] {
+  const laid: [number, number][] = [];
   const own = hash(rd.r.way ^ 0x1f37), st = surf.stations[rd.idx]!, len = HUMP_UP * 2 + HUMP_TOP;
-  if (rd.r.cls !== "residential" || !rd.urban || rd.r.oneWay || rd.r.bridge || own > 0.4 || b - a < 95) return;
+  if (rd.r.cls !== "residential" || !rd.urban || rd.r.oneWay || rd.r.bridge || own > 0.4 || b - a < 95) return laid;
   const finish: Finish = { look: 1 + Math.floor(own * 25) }, striped = hash(rd.r.way ^ 0x99) < 0.6, n = Math.max(1, Math.round((b - a) / 130));
   for (let k = 0; k < n; k++) {
     let s = a + (b - a) * (k + 0.5) / n;
@@ -266,6 +268,7 @@ function humps(rd: Rd, surf: Surface, [a, b]: [number, number], blocked: (s0: nu
     if (s1 - s0 < len + 0.6 || fr.length !== 1 || !surf.set.frags[fr[0]!]!.whole || surf.items[item]!.seg !== Seg.Ground) continue;
     s = Math.max(s0 + 0.3, Math.min(s1 - len - 0.3, s - len / 2));
     if (blocked(s - 1, s + len + 1)) continue;
+    laid.push([s, s + len]);
     const at = [s, s + HUMP_UP, s + HUMP_UP + HUMP_TOP, s + len], up = [0.004, HUMP_HIGH, HUMP_HIGH, 0.004], h = rd.h - 0.35;
     const put = (q: number, o0: number, o1: number, more: number, colour: string, layer: number, w: number) => {
       const p = bandQuad(st, i, at[q]!, at[q + 1]!, o0, o1, rd.anchor, H.road + more);
@@ -277,6 +280,7 @@ function humps(rd: Rd, surf: Surface, [a, b]: [number, number], blocked: (s0: nu
     for (let q = 0; q < 3; q++) put(q, -h, h, 0, "#47474a", 1, 0);
     if (striped) for (const q of [0, 2]) for (let o = -h, c = 0; o < h - 0.2; o += 0.6, c++) if (c % 2 === (q ? 1 : 0)) put(q, o, Math.min(h, o + 0.6), H.paint, C.yellow, 2, 0.6);
   }
+  return laid;
 }
 
 function zebraAt(band: (rd: Rd, s0: number, s1: number, o0: number, o1: number, colour: string) => void, rd: Rd, s: number, o0: number, o1: number): void {

@@ -391,6 +391,7 @@ function mouths(lay: Layout, items: Item[], mobile: boolean, colour: (rd: Rd) =>
     segs.push({ rd, k });
   }
   if (!segs.length) return;
+  const corners: { rd: Rd; x: number; z: number; y: number }[] = [];
   for (const rd of lay.rds) if (service(rd)) for (const end of [0, 1] as const) {
     const n = rd.pts.length, P = rd.pts[end ? n - 1 : 0]!, Q = rd.pts[end ? n - 2 : 1]!, l = Math.hypot(Q[0] - P[0], Q[1] - P[1]);
     if (rd.seg[end ? n - 2 : 0] !== Seg.Ground || l < 0.5) continue;
@@ -422,7 +423,16 @@ function mouths(lay: Layout, items: Item[], mobile: boolean, colour: (rd: Rd) =>
       let da = a1 - a0;
       while (da > Math.PI) da -= Math.PI * 2;
       while (da < -Math.PI) da += Math.PI * 2;
-      const k = mobile ? 3 : 5, high = (x: number, z: number): number => { const d = Math.max(0, ((x - P[0]) * nx + (z - P[1]) * nz - H0) / sin), g = ((x - C[0]) * tx + (z - C[1]) * tz) * slope * Math.max(0, 1 - d / t); return yAt(rd, end ? rd.L - along - d : along + d) + g + H.road; };
+      const k = mobile ? 3 : 5, s0 = along + edge * cos;
+      // (as high as the street along its edge, and as the drive again by the curve's end)
+      const high = (x: number, z: number): number => {
+        const vx = x - C[0], vz = z - C[1], b = Math.max(0, (vx * nx + vz * nz) / sin), street = on!.rd.ys[on!.k]! + ((x - dx * b - A[0]) * tx + (z - dz * b - A[1]) * tz) * slope, d0 = Math.max(0, s0), s = d0 + b;
+        return yAt(rd, end ? rd.L - s : s) + (street - yAt(rd, end ? rd.L - d0 : d0)) * Math.max(0, 1 - b / t) + H.road;
+      };
+      // (another drive's corner over this one, and not as high: a step)
+      const y0 = high(C[0], C[1]);
+      if (corners.some(o => o.rd !== rd && Math.hypot(o.x - C[0], o.z - C[1]) < 6 && Math.abs(o.y - y0) > 0.035)) continue;
+      corners.push({ rd, x: C[0], z: C[1], y: y0 });
       const pt = (x: number, z: number): number[] => { const y = high(x, z); return [x, z, y, y, 0, 0]; };
       const arc = Array.from({ length: k + 1 }, (_, q) => { const a = a0 + da * q / k; return [ox + Math.cos(a) * r, oz + Math.sin(a) * r] as const; });
       const put = (pts: number[][], tags: number[]) => { const p = clipTile(poly(pts, tags)); if (p) items.push({ poly: p, prio: 198, rd, junction: null, seg: Seg.Ground, w: 0, colour: colour(rd), finish: { look: ageOf(rd.r, rd.inTown) } }); };
