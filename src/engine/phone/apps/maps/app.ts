@@ -80,7 +80,7 @@ function pages(a: App, s: Services): PageDef {
       build: () => {
         const r = wayTo(p), k = saved();
         return col({ grow: 1, gap: 12 }, map.node({ grow: 1 }), row({ gap: 10 }, col({ grow: 1 }, big(minutesText(r.minutes), distanceText(r.metres))),
-          row({ h: 50, r: 16, pad: [16, 0], gap: 8, bg: "well", key: "save", name: k ? both("Forget it", "احذفه") : both("Save it", "احفظه"), on: () => { if (k) maps.forget(k.id); else maps.keep(p); } }, icon(k ? "check" : "star", k ? "good" : "accent", 24))));
+          row({ h: 50, r: 16, pad: [16, 0], gap: 8, bg: "well", /* (another thing once it's saved: A pressed again doesn't forget it) */ key: k ? "forget" : "save", name: k ? both("Forget it", "احذفه") : both("Save it", "احفظه"), on: () => { if (k) maps.forget(k.id); else maps.keep(p); } }, icon(k ? "check" : "star", k ? "good" : "accent", 24))));
       },
       action: page => ({ label: both("Go", "انطلق"), on: () => { maps.go(p); page.first(); } }),
       also: () => (taxi.state === "idle" ? { label: both("Taxi", "تاكسي"), on: () => a.open("taxi", p) } : null),

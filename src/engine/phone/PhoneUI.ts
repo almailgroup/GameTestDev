@@ -11,7 +11,7 @@ import { Node, Scroll } from "./kit/node";
 import { setTheme, theme, tint } from "./kit/theme";
 import { View } from "./kit/view";
 import { art, setTypist, Slider, words, type Typing } from "./kit/widgets";
-import { both, clock, forgetLines, rtl, say, setTongue, speaking, tryFonts, type Tongue, type Words } from "./kit/words";
+import { both, breakLines, clock, forgetLines, rtl, say, setTongue, speaking, tryFonts, type Tongue, type Words } from "./kit/words";
 import { APPS, type Entry } from "./apps/index";
 import { homeView, ICON, lockView, shadeView, searchView, folderView, keyboardView, type Note, type Parts } from "./os/screens";
 import { arrange, type HomeItem } from "./os/arrange";
@@ -28,7 +28,7 @@ import { loadFonts } from "./os/fonts";
 export const SCREEN = { w: W, h: H };
 
 /** what a controller (or the keys) says this frame */
-export interface PadNews { dx: number; dy: number; press: boolean; pressUp: boolean; /** X, or a PlayStation's square: the page's second thing to do */ extra: boolean; back: boolean; home: boolean; tab: number; recents: boolean; quick: boolean; scroll: number; pan: number; zoom: number; kind: PadKind | null }
+export interface PadNews { dx: number; dy: number; press: boolean; pressUp: boolean; /** X, or a PlayStation's square: the page's second thing to do */ extra: boolean; /** the right stick pressed: back to you on a map */ me?: boolean; back: boolean; home: boolean; tab: number; recents: boolean; quick: boolean; scroll: number; pan: number; zoom: number; kind: PadKind | null }
 
 /** a finger (or the mouse) on the screen, from its coming down to its lifting */
 interface Finger {
@@ -352,6 +352,7 @@ export class PhoneUI implements Shell {
     r.badge_.to = 1;
   }
   goHome(): void { this.toHome(false); }
+  away(): void { this.onClose?.(); }
   private toHome(now: boolean): void {
     this.endTyping();
     this.closeOver();
@@ -567,7 +568,7 @@ export class PhoneUI implements Shell {
 
   /** The controller and the keys, once a frame. */
   control(n: PadNews, dt: number): void {
-    const used = n.dx || n.dy || n.press || n.extra || n.back || n.home || n.tab || n.recents || n.quick || n.scroll || n.pan || n.zoom;
+    const used = n.dx || n.dy || n.press || n.extra || n.me || n.back || n.home || n.tab || n.recents || n.quick || n.scroll || n.pan || n.zoom;
     if (used) this.use(n.kind ?? "keys");
     else if (this.pad && this.pad !== "keys" && n.kind && n.kind !== this.pad) this.use(n.kind);
     if (this.pressed && (n.pressUp || !n.press)) { if (n.pressUp) { this.pressed.node.kept && (this.pressed.node.kept.press.to = 0); this.pressed = null; this.lastTouch.pressed = false; this.stir(); } }
@@ -608,6 +609,7 @@ export class PhoneUI implements Shell {
       const f = v.focused();
       if (f?.key.startsWith("icon-")) this.fetch(f.key.slice(5));
     }
+    if (n.me && this.mapIn(v)?.home()) this.buzz(6);
     if (n.extra && v === app) { const a = app.def.also?.(app); if (a) { a.on(); this.buzz(6); } }
     if (n.press) {
       const f = v.focused();
@@ -1055,10 +1057,8 @@ export class PhoneUI implements Shell {
     const s = 40, ix = rtl() ? x + w - 13 - s : x + 13, iy = y + (h - s) / 2, room = w - s - 40;
     if (c) { const g = ART[c.icon]; p.blend(ix, iy, s, s, -s * 0.24, tint(g.ground[0]), tint(g.ground[1]), 0.25, 1); p.mark(artMark(c.icon, s), ix, iy, tint(artInk(c.icon) as `#${string}`)); }
     const tx = rtl() ? ix - 12 : ix + s + 12, side = rtl() ? "right" : "left";
-    p.save(); p.clip(rtl() ? tx - room : tx, y, room, h);
-    words(p, say(n.title), tx, y + (n.text !== undefined ? 11 : 16), 18, 700, theme.ink, side);
-    if (n.text !== undefined) words(p, say(n.text), tx, y + 37, 17, 500, theme.soft, side);
-    p.restore();
+    words(p, breakLines(say(n.title), 18, 700, room, 1)[0] ?? "", tx, y + (n.text !== undefined ? 11 : 16), 18, 700, theme.ink, side);
+    if (n.text !== undefined) words(p, breakLines(say(n.text), 17, 500, room, 1)[0] ?? "", tx, y + 37, 17, 500, theme.soft, side);
   }
 
   /** bytes it has on the graphics card now */

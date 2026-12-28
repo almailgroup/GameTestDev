@@ -3,7 +3,7 @@ import { Pic, type Brush, type Ink } from "../screen/brush";
 import { FEEL, Scroller, Spring } from "../screen/motion";
 import { Node, type Host, type Kept, type Look } from "./node";
 import { theme } from "./theme";
-import { lineOf, say, type Words } from "./words";
+import { lineOf, rtl, say, type Words } from "./words";
 
 /** a place in the world, m: x east, z south */
 export type Spot = readonly [number, number];
@@ -28,6 +28,8 @@ export interface MapLook extends Look {
   /** a way drawn on it */
   way?: readonly Spot[];
   names?: readonly MapName[];
+  /** a small button in its corner (back to you): the right stick's press, too */
+  corner?: Node;
 }
 
 const TILE = 512;
@@ -87,8 +89,11 @@ export class MapView extends Node {
   private s: Look2 | null = null;
   private lastYou = 0;
   constructor(private readonly m: MapLook) {
-    super({ clip: true, ...m }, (m.pins ?? []).map(p => p.node));
+    super({ clip: true, ...m }, [...(m.pins ?? []).map(p => p.node), ...(m.corner ? [m.corner] : [])]);
   }
+  /** its corner's button, pressed: true if there's one */
+  home(): boolean { const on = this.m.corner?.look.on; on?.(); return !!on; }
+  get cornered(): boolean { return !!this.m.corner; }
   protected override get needsKept(): boolean { return true; }
   protected override settle(): void {
     const k = this.kept as Kept & { map?: Look2 };
@@ -105,6 +110,8 @@ export class MapView extends Node {
   override fit(max: number, _fill: boolean, tall?: number): void {
     this.w = this.look.w ?? max; this.h = tall ?? this.look.h ?? max;
     for (const p of this.m.pins ?? []) p.node.fit(this.w, false);
+    const c = this.m.corner;
+    if (c) { c.fit(this.w, false); c.x = rtl() ? 10 : this.w - c.w - 10; c.y = this.h - c.h - 10; }
   }
   /** metres a point */
   private get scale(): number { return 2 ** this.s!.zoom.x / this.w; }

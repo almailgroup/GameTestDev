@@ -13,7 +13,7 @@ describe("what's on, by a controller alone", () => {
     await h.pad({ press: true }); // (the button's lit)
     expect(h.s.events.tickets().map(t => t.id)).toEqual([film.id]); expect(h.ui.bank.state.balances.current).toBe(had - film.price); expect(h.says("Your ticket")).toBe(true);
     await h.reach("action"); expect(h.world.marking?.name).toBe(film.name.en); expect(h.says("Marked on your map")).toBe(true); await h.pad({ press: true }, 0.8);
-    await h.reach("return"); await h.pad({ press: true }, 0.8); expect(h.s.events.tickets()).toEqual([]); expect(h.ui.bank.state.balances.current).toBe(had);
+    await h.reach("return"); await h.reach("yes"); expect(h.s.events.tickets()).toEqual([]); expect(h.ui.bank.state.balances.current).toBe(had);
     await h.back(); await h.back(); expect(h.ui.front).toBe(null);
   });
   it("other days with the shoulder buttons; there and on, it's gone into", async () => {
@@ -45,7 +45,7 @@ describe("jobs, the camp and swaps", () => {
     expect(h.s.jobs.current).toBeNull();
   });
   it("dropped, with a question first", async () => {
-    const h = new Live(); h.s.jobs.take(h.s.jobs.board()[0]!.id); await h.open("jobs"); await h.reach("Drop this job"); await h.pad({ press: true }, 0.8); expect(h.s.jobs.current).toBeNull();
+    const h = new Live(); h.s.jobs.take(h.s.jobs.board()[0]!.id); await h.open("jobs"); await h.reach("Drop this job"); await h.reach("yes"); expect(h.s.jobs.current).toBeNull();
   });
   it("gear bought, the camp set up, the fire lit, tea made, packed away", async () => {
     const h = new Live(); await h.open("jobs"); await h.tab(1);
@@ -56,7 +56,7 @@ describe("jobs, the camp and swaps", () => {
     h.s.stuff.add("firewood"); h.s.stuff.add("tea"); h.s.stuff.add("water"); await h.run(0.2);
     await h.reach("light"); expect(h.s.camp.burning).toBe(true); await h.reach("tea"); expect(h.says("Tea's ready")).toBe(true); await h.pad({ press: true }, 0.8);
     h.world.me.x += 3000; h.ui.page!.refresh(); await h.run(0.2); await h.reach("action"); expect(h.world.marking?.name).toBe("Your camp"); await h.pad({ press: true }, 0.8); h.world.me.x -= 3000; h.ui.page!.refresh(); await h.run(0.2);
-    await h.reach("pack"); await h.pad({ press: true }, 0.8); expect(h.s.camp.at).toBeNull();
+    await h.reach("pack"); await h.reach("yes"); expect(h.s.camp.at).toBeNull();
   });
   it("a swap with what you have; in Arabic, by touch", async () => {
     const h = new Live(); h.ui.settings.set("tongue", "ar"); const o = h.s.camp.swaps()[0]!; h.s.stuff.add(o.want); const had = h.ui.bank.state.balances.current;

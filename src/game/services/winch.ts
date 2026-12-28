@@ -44,7 +44,7 @@ export class Winch extends Service {
   get minutes(): number { return this.run ? Math.max(1, Math.ceil(this.run.secs / 60)) : 0; }
   get text(): Text {
     switch (this.state) {
-      case "coming": return T("On its way", "بالطريج");
+      case "coming": return T("On its way", "في الطريق");
       case "working": return T("Bringing your car out", "قاعد يطلع سيارتك");
       default: return T("Is your car stuck?", "سيارتك غرزت؟");
     }
@@ -82,7 +82,7 @@ export class Winch extends Service {
   /** Send for it. */
   send(to: WinchTo = this.choices()[0]?.to ?? "road"): Text | null {
     const c = this.car, { world, money, roads, clock } = this.s;
-    if (this.job) return T("One's already on its way", "الونش بالطريج");
+    if (this.job) return T("One's already on its way", "الونش في الطريق");
     if (!c) return T("There's no car to fetch", "ماكو سيارة");
     const choice = this.choices().find(x => x.to === to);
     if (!choice) return T("It can't be taken there", "ما ينفع يوديها هناك");

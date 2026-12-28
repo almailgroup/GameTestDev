@@ -23,7 +23,7 @@ export default serviceApp((app: App, s: Services) => {
         row({ r: 22, bg: top, bg2: foot, pad: [18, 20], gap: 14 }, col({ grow: 1, gap: 4 }, text(r.name, { size: 24, weight: 700, ink: 0xffffffff, lines: 3 }), text(r.line, { size: "note", ink: 0xffffffd8, lines: 3 })), icon(i, 0xffffffe0, 46)),
         r.state === "over" ? note(both("It's over", "انتهت"), { side: "center" }) : r.ticket && card({ align: "center", gap: 10 }, row({ gap: 8 }, icon("check", "good", 24), text(both("Your ticket", "تذكرتك"), { weight: 700 })), code(id, 118)),
         card({ gap: 0, pad: [16, 10] }, fact(both("When", "الوقت"), dayAnd(r.from, s.clock.now)), fact(both("Where", "المكان"), r.place.name), fact(both("How far", "المسافة"), farText(s, r.place)), !r.ticket && fact(both("Ticket", "التذكرة"), price(r))),
-        r.ticket && r.state === "coming" && group(cell(both("Give it back", "أرجع التذكرة"), { lead: "swap", key: "return", on: () => page.ask({ title: both("Give the ticket back?", "تريد إرجاع التذكرة؟"), ...(r.price ? { note: both(`${say(dinars(r.price))} comes back to you`, `يعود لك ${say(dinars(r.price))}`) } : {}), yes: both("Give it back", "أرجعها"), on: () => { did(page, e.giveBack(id)); page.refresh(); } }) })));
+        r.ticket && r.state === "coming" && group(cell(both("Give it back", "أرجع التذكرة"), { lead: "swap", key: "return", on: () => page.ask({ title: both("Give the ticket back?", "تريد إرجاع التذكرة؟"), ...(r.price ? { note: both(`${say(dinars(r.price))} comes back to you`, `يعود لك ${say(dinars(r.price))}`) } : {}), yes: both("Give it back", "أرجعها"), bad: true, on: () => { did(page, e.giveBack(id)); page.refresh(); } }) })));
     },
     action: page => {
       const r = e.row(id)!;

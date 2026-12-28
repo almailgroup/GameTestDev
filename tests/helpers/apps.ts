@@ -4,6 +4,7 @@ import type { PlaceName } from "../../src/world/real/places";
 import { allSites } from "../../src/world/real/sites";
 import { FakeWorld, memory } from "../services/fake";
 import { APPS } from "../../src/engine/phone/apps/index";
+import { open } from "../../src/game/services/live/phone";
 import { arrange } from "../../src/engine/phone/os/arrange";
 import { Hand } from "./phone";
 
@@ -22,7 +23,7 @@ export class Pocket {
     let n = 7;
     this.s = createServices({ world: this.world, store: memory(), bank: ui.bank, names: AREAS, sites: allSites(), streets, random: () => (n = (n * 16807) % 2147483647) / 2147483647 });
     // (as the game does it: live/start.ts)
-    this.s.notices.on(m => { if (m.loud) ui.notify(m.app, { title: m.title, text: m.text, on: () => ui.open(m.app, m.about) }); });
+    this.s.notices.on(m => { if (m.loud && !open(ui, m)) ui.notify(m.app, { title: m.title, text: m.text, on: () => ui.open(m.app, m.about) }); });
     ui.give("map", { land: [], roads: [], names: AREAS });
     ui.give("services", this.s);
     return this.s;

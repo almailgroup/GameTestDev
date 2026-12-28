@@ -44,8 +44,7 @@ describe("food, coffee and the co-op, by a controller alone", () => {
     await h.reach("action");
     expect(p.s.food.state).toBe("making");
     expect(p.fils).toBe(had - fils);
-    await h.reach("action");
-    await h.reach("Cancel order");
+    await h.reach("Cancel order"); await h.reach("Cancel order");
     expect(p.s.food.state).toBe("idle");
     expect(p.fils).toBe(had);
     expect(p.says("Order called off")).toBe(true);
@@ -54,7 +53,7 @@ describe("food, coffee and the co-op, by a controller alone", () => {
     const p = await Pocket.out(), h = p.hand, had = p.fils, b = p.s.food.list()[0]!;
     await p.launch("food"); await h.pad({ press: true }, 1);
     await p.time(400, () => p.s.food.state === "coming");
-    await h.reach("action");
+    await h.reach("Cancel order");
     expect(p.says(/delivery is still paid/)).toBe(true);
     await h.reach("Cancel order");
     expect(p.fils).toBe(had - b.fee);

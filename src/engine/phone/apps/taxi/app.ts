@@ -7,7 +7,7 @@ import { streetsIn } from "../shared/country";
 import { OnWay } from "../shared/onway";
 import { placeIcon, shortName } from "../shared/places";
 import { withServices } from "../shared/ready";
-import { big, fromNow, lately, wont } from "../shared/say";
+import { big, fromNow, lately, ok, wont } from "../shared/say";
 
 /**
  * Yammak, "beside you": a taxi or a limousine.
@@ -54,13 +54,13 @@ function pages(a: App, s: Services): PageDef {
     },
     action: page => {
       switch (taxi.state) {
-        case "coming": return { label: both("Cancel taxi", "إلغاء التاكسي"), bad: true, on: () => { news = fromNow(s); taxi.cancel(); } };
+        case "coming": case "riding": return ok(a);
         case "here": return { label: both("Get in", "اركب"), on: () => { const no = taxi.board(); if (no) wont(page, no); } };
-        case "riding": return { label: both("Skip the ride", "تخطَّ المشوار"), on: () => { news = fromNow(s); const no = taxi.skip(); if (no) wont(page, no); } };
         default: return null;
       }
     },
-    also: () => (taxi.state === "here" ? { label: both("Cancel", "إلغاء"), on: () => { news = fromNow(s); taxi.cancel(); } } : null),
+    also: page => (idle() ? null : taxi.state === "riding" ? { label: both("Skip the ride", "تخطَّ المشوار"), on: () => { news = fromNow(s); const no = taxi.skip(); if (no) wont(page, no); } }
+      : { label: both("Cancel taxi", "إلغاء التاكسي"), on: () => page.ask({ title: both("Cancel this taxi?", "إلغاء هذا التاكسي؟"), note: both("You get all of it back", "يرجع لك المبلغ كاملاً"), yes: both("Cancel taxi", "إلغاء التاكسي"), bad: true, on: () => { news = fromNow(s); taxi.cancel(); } }) }),
   };
   let was = taxi.state;
 
@@ -68,12 +68,12 @@ function pages(a: App, s: Services): PageDef {
     const r = taxi.ride!, here = taxi.state === "here";
     return col({ grow: 1, gap: 14 }, map.node({ grow: 1 }),
       big(here ? both("By the kerb", "عند الرصيف") : minutesText(taxi.minutes), here ? both("Get in the back", "اركب من الخلف") : r.cls === "limo" ? both("A limousine", "ليموزين") : both("A taxi", "تاكسي"), dinars(r.fils)),
-      note(both(`To ${r.en}`, `إلى ${r.ar}`), { lines: 1 }));
+      note(both(`To ${r.en}`, `إلى ${r.ar}`), { lines: 2 }));
   }
   function riding(page: Page): ReturnType<typeof col> {
     return col({ grow: 1, gap: 12 }, trip.node({ grow: 1 }), big(minutesText(taxi.minutes), both("to go", "باقي"), dinars(taxi.ride!.fils)),
       group(cell(both("Go somewhere else", "غيّر الوجهة"), { lead: "swap", more: true, on: () => page.push(change) }),
-        cell(both("Get out here", "أنزلني هنا"), { lead: "close", on: () => page.ask({ title: both("Get out here?", "تنزل هنا؟"), note: both("What isn't driven is given back", "يرجع لك باقي المبلغ"), yes: both("Get out", "أنزلني"), on: () => { news = fromNow(s); taxi.getOut(); } }) })));
+        cell(both("Get out here", "أنزلني هنا"), { lead: "close", on: () => page.ask({ title: both("Get out here?", "تنزل هنا؟"), note: both("What isn't driven is given back", "يرجع لك باقي المبلغ"), yes: both("Get out", "أنزلني"), bad: true, on: () => { news = fromNow(s); taxi.getOut(); } }) })));
   }
 
   const change: PageDef = {

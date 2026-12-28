@@ -177,7 +177,7 @@ export class Delivery extends Service {
   get text(): Text {
     switch (this.state) {
       case "making": return T("Being prepared", "قاعد يتجهز");
-      case "coming": return T("On its way", "بالطريج");
+      case "coming": return T("On its way", "في الطريق");
       case "here": return T("Here", "وصل");
       default: return T("What would you like?", "شنو تشتهي؟");
     }
@@ -215,7 +215,7 @@ export class Delivery extends Service {
       if ((o.left -= dt) > 0) return;
       o.left = 0;
       o.state = "coming";
-      notices.post({ app: this.app, title: T("Your order's on its way", "طلبك بالطريج"), text: this.shopOf(o.shop)?.name ?? this.title, loud: false });
+      notices.post({ app: this.app, title: T("Your order's on its way", "طلبك في الطريق"), text: this.shopOf(o.shop)?.name ?? this.title, loud: false });
       this.changed();
     }
     // (also after the game's been closed with it on the road)

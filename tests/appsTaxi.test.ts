@@ -39,7 +39,7 @@ describe("the taxi, by a controller alone", () => {
     await h.reach("action");
     expect(p.s.taxi.ride!.cls).toBe("limo");
     expect(p.fils).toBe(had - p.s.taxi.quote(to)[1]!.fils);
-    await h.reach("action");
+    await h.reach("Cancel taxi"); await h.reach("Cancel taxi");
     expect(p.s.taxi.state).toBe("idle");
     expect(p.fils).toBe(had);
     expect(p.says("Taxi called off")).toBe(true);
@@ -58,7 +58,7 @@ describe("the taxi, by a controller alone", () => {
     expect(p.s.taxi.state).toBe("idle");
     expect(p.fils).toBeGreaterThan(had);
     await ride();
-    await h.reach("action");
+    await h.reach("Skip the ride");
     expect(p.s.taxi.state).toBe("idle");
     // (back at the list from its top: what's happened is seen, and so is what's highlighted)
     const at = new Float64Array(4); h.ui.page!.focused()!.place(at);

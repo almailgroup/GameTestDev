@@ -72,8 +72,8 @@ export class Calls extends Service {
     if (id === "112") {
       this.says = T("112, what's happened?", "الطوارئ 112، شنو صار؟");
       this.choices = [
-        { say: T("Someone's hurt", "في إصابة"), answer: T("An ambulance is on its way. Stay where you are", "الإسعاف بالطريج. خلك مكانك"), act: () => this.send("medic") },
-        { say: T("There's been a crash", "صار حادث"), answer: T("A patrol's on its way. Stand clear of the road", "الدورية بالطريج. ابتعد عن الشارع"), act: () => this.send("patrol") },
+        { say: T("Someone's hurt", "في إصابة"), answer: T("An ambulance is on its way. Stay where you are", "الإسعاف في الطريق. خلك مكانك"), act: () => this.send("medic") },
+        { say: T("There's been a crash", "صار حادث"), answer: T("A patrol's on its way. Stand clear of the road", "الدورية في الطريق. ابتعد عن الشارع"), act: () => this.send("patrol") },
       ];
     } else if (id === "taxi") {
       const home = this.o.goHome();
@@ -98,7 +98,7 @@ export class Calls extends Service {
   get helper(): { kind: "medic" | "patrol"; at: Spot; minutes: number } | null { return this.help && { kind: this.help.kind, at: this.help.r, minutes: Math.max(1, Math.ceil(this.help.r.secs / 60)) }; }
   private send(kind: "medic" | "patrol"): Text | null {
     const { world, roads, clock, places } = this.s, you = world.you();
-    if (this.help) return T("They're already on their way", "هم بالطريج لك");
+    if (this.help) return T("They're already on their way", "هم في الطريق إليك");
     const from = places.nearest(places.areas, you, 1, 900)[0] ?? { x: you.x + 1500, z: you.z };
     this.help = { kind, t: 0, here: 0, r: new Run({ role: kind, look: { model: "", variant: 0 }, from, to: () => world.you(), most: HELP.most }, world, roads, clock) };
     return null;

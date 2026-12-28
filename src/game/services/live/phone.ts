@@ -6,6 +6,9 @@ import { dateOf } from "../weather";
 /** how long a shared picture's small copy may be, as text (photos.ts keeps no more) */
 const THUMB = 24_000;
 
+/** What it tells of is open in the hand already: the app's own page shows it (of the chats, that chat or the list of them). */
+export const open = (ui: PhoneUI, n: { app: string; about?: string }): boolean => ui.front === n.app && (ui.about === undefined || ui.about === n.about);
+
 /**
  * Where the services and the phone meet: what's told goes to the phone (a quiet thing only marks its
  * app's icon), the messages' count is how many aren't read, the weather and the date on the home
@@ -14,8 +17,7 @@ const THUMB = 24_000;
  */
 export function joinPhone(ui: PhoneUI, s: Services, aim: () => number, out: () => boolean): () => void {
   s.notices.on(n => {
-    // (a chat that's open in the hand: it's there to be read already)
-    if (out() && n.about !== undefined && ui.front === n.app && ui.about === n.about) return;
+    if (out() && open(ui, n)) return;
     if (n.loud) ui.notify(n.app, { title: n.title, text: n.text, on: () => ui.open(n.app, n.about) });
     else if (ui.front !== n.app) ui.badge(n.app, ui.count_(n.app) + 1);
   });

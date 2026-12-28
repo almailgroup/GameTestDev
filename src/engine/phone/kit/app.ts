@@ -29,7 +29,7 @@ export interface PageDef {
   title?: Words | (() => Words);
   /** what's on it: asked again after `page.refresh()` */
   build: (page: Page) => Node;
-  /** the one main thing to do, a button always there at the bottom */
+  /** the one main thing to do, a button always there at the bottom. Never what undoes the thing just done (that's `also`, and asks first): A pressed twice mustn't throw it away */
   action?: (page: Page) => { label: Words; on: () => void; off?: boolean; bad?: boolean } | null;
   /** the controller's highlight starts on the main button, not on the first thing there is */
   go?: boolean;
@@ -66,7 +66,7 @@ export interface Page extends View {
   first(): void;
   /** a sheet up from the bottom, over this page; returns what closes it */
   sheet(p: SheetDef): () => void;
-  /** a question in a sheet: `yes` does it */
+  /** a question in a sheet: `yes` does it. `bad`: it undoes or gives up something, so the highlight starts on "No" */
   ask(q: { title: Words; note?: Words; yes: Words; on: () => void; bad?: boolean }): void;
 }
 export interface SheetDef { title?: Words; build: (sheet: View, close: () => void) => Node }
@@ -85,6 +85,8 @@ export interface App {
   load<T>(key: string, or: T): T;
   /** open another app (a place in the maps, a call) */
   open(id: string, with_?: unknown): void;
+  /** the phone's put away: back to the street, this page kept as it is */
+  away(): void;
   /** what it was opened with */
   readonly given: unknown;
 }

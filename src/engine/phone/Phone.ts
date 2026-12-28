@@ -214,6 +214,8 @@ export class Phone {
     n.press = input.tapped("Enter") || input.tapped("Space") || input.padTapped("A");
     n.pressUp = r.a && !a; r.a = a || n.press;
     n.extra = input.tapped("KeyX") || input.padTapped("X");
+    // (as on the game's big map)
+    n.me = input.tapped("Home") || input.padTapped("RS");
     // B: back as it's let go of quickly, home if it's held
     n.back = input.tapped("Escape") || input.tapped("Backspace"); n.home = false;
     if (input.padHeld("B") || input.padTapped("B")) { if (r.b >= 0 && (r.b += dt) > 0.5) { n.home = true; r.b = -1; } }

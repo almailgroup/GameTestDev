@@ -23,6 +23,9 @@ export function lately(app: App, s: Services, since: number, i: IconName = "chec
   if (!n || n.id < since) return null;
   return row({ bg: "card", r: 20, pad: [16, 14], gap: 13 }, icon(i, "accent", 28), col({ grow: 1, gap: 1 }, text(n.title, { weight: 650 }), say(n.text) ? note(n.text) : null));
 }
+/** What's coming is coming: nothing more to do but look up. The main button of a page that waits, so that A pressed again puts the phone away and undoes nothing. */
+export const ok = (app: App) => ({ label: both("OK", "حسناً"), on: () => app.away() });
+
 /** the number the next thing told will have: what's told from now on is news */
 export const fromNow = (s: Services): number => s.notices.state.next;
 

@@ -33,7 +33,7 @@ describe("the recovery truck, by a controller alone", () => {
     await h.reach("to-road");
     await h.reach("action");
     expect(p.fils).toBeLessThan(had);
-    await h.reach("action");
+    await h.reach("Cancel"); await h.reach("Cancel it");
     expect(p.s.winch.state).toBe("idle");
     expect(p.fils).toBe(had);
   });

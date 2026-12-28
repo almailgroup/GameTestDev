@@ -4,12 +4,20 @@ import type { Painter } from "../screen/Painter";
 import { FEEL, Spring } from "../screen/motion";
 import type { App, AppCard, AppCode, Page, PageDef, SheetDef } from "../kit/app";
 import { Line, type Node } from "../kit/node";
-import { setTheme, theme } from "../kit/theme";
+import { MapView } from "../kit/map";
+import { setTheme, SIZE, theme } from "../kit/theme";
 import { View } from "../kit/view";
 import { appIcon, button, col, gap, iconButton, note, row, scroll, tabs, text } from "../kit/widgets";
-import { both, rtl } from "../kit/words";
+import { both, breakLines, rtl, say } from "../kit/words";
 import { withExtra, type Hint } from "./hints";
 import { BOTTOM, H, TOP, W, type Shell } from "./shell";
+
+/** A title's size: whole on a line, or on two; a long place's name, smaller. */
+function titled(t: string, room: number, deep: boolean): number {
+  const fits = (size: number, lines: number) => { const l = breakLines(t, size, 700, room, 3); return l.length <= lines && !l.some(x => x.endsWith("…")); };
+  if (!deep && fits(SIZE.title, 1)) return SIZE.title;
+  return [24, 21].find(s => fits(s, 2)) ?? 18;
+}
 
 /** A page of an app: its own part of the screen, framed (title, tabs, the main button) the same way in every app. */
 export class AppPage extends View implements Page {
@@ -22,18 +30,19 @@ export class AppPage extends View implements Page {
     if (d.bare) return new Line({ bg: d.dark ? 0x000000ff : "page", h: H }, [col({ grow: 1 }, d.build(this))], true);
     const deep = this.app.pages.indexOf(this) > 0, t = typeof d.title === "function" ? d.title() : d.title, ts = d.tabs?.(this), act = d.action?.(this), also = d.also?.(this);
     this.under = !d.fixed && !act && !also;
-    this.hints = also ? withExtra(also.label) : null;
+    const body = d.build(this), room = W - (deep ? 76 : 40);
+    this.hints = also ? withExtra(also.label, body.walk(n => n instanceof MapView && n.cornered)) : null;
     return col({ bg: "page", h: H },
       gap(TOP),
       t !== undefined && row({ pad: [deep ? 4 : 10, deep ? 8 : 20, 8, 20], gap: deep ? 8 : 2 },
         deep && iconButton("back", both("Back", "رجوع"), () => this.app.shell.back(), { w: 44, icon: 26, ink: "accent", key: "back" }),
-        text(t, { size: deep ? 24 : "title", weight: 700, grow: 1, lines: deep ? 2 : 1 })),
+        text(t, { size: titled(say(t), room, deep), weight: 700, grow: 1, lines: 2 })),
       ts && col({ pad: [2, 16, 8, 16] }, tabs(ts.names, ts.at, ts.go)),
-      d.fixed ? col({ grow: 1, pad: [4, 16, act ? 12 : BOTTOM + 8, 16] }, d.build(this))
-        : scroll({ grow: 1, key: "page", pad: [4, 16, act ? 16 : BOTTOM + 20, 16] }, d.build(this)),
+      d.fixed ? col({ grow: 1, pad: [4, 16, act ? 12 : BOTTOM + 8, 16] }, body)
+        : scroll({ grow: 1, key: "page", pad: [4, 16, act ? 16 : BOTTOM + 20, 16] }, body),
       (act || also) && row({ pad: [4, 16, BOTTOM + 10, 16], gap: 10 },
         also && button(also.label, also.on, { kind: "soft", key: "also", grow: act ? undefined : 1 }),
-        act && button(act.label, act.on, { off: act.off, kind: act.bad ? "bad" : "main", key: "action", grow: 1, first: d.go })));
+        act && button(act.label, act.on, { off: act.off, kind: act.bad ? "bad" : "main", key: "action", grow: 1, first: d.go && !act.bad })));
   }
   /** its list runs down behind the controller's hints (there's no button of the page's own above them) */
   under = false;
@@ -54,7 +63,7 @@ export class AppPage extends View implements Page {
   sheet(p: SheetDef): () => void { return this.app.lift(p); }
   ask(q: { title: Parameters<typeof text>[0]; note?: Parameters<typeof text>[0]; yes: Parameters<typeof text>[0]; on: () => void; bad?: boolean }): void {
     this.app.lift({ title: q.title, build: (_s, close) => col({ gap: 10 }, q.note !== undefined && note(q.note, { size: "body" }), gap(4),
-      button(q.yes, () => { close(); q.on(); }, { kind: q.bad ? "bad" : "main", first: true }), button(both("Cancel", "إلغاء"), close, { kind: "soft" })) });
+      button(q.yes, () => { close(); q.on(); }, { kind: q.bad ? "bad" : "main", first: !q.bad, key: "yes" }), button(q.bad ? both("No", "لا") : both("Cancel", "إلغاء"), close, { kind: "soft", first: q.bad, key: "no" })) });
   }
 }
 
@@ -151,6 +160,7 @@ export class Running implements App {
   save(key: string, value: unknown): void { try { localStorage.setItem(`nation965.phone.${this.card.id}.${key}`, JSON.stringify(value)); } catch { /* full, or off */ } }
   load<T>(key: string, or: T): T { try { const s = localStorage.getItem(`nation965.phone.${this.card.id}.${key}`); return s === null ? or : (JSON.parse(s) as T); } catch { return or; } }
   open(id: string, with_?: unknown): void { this.shell.open(id, with_); }
+  away(): void { this.shell.away(); }
 
   // ---- every frame ---------------------------------------------------------------------------------
   /** On by `dt` s: true if its pages changed. */
