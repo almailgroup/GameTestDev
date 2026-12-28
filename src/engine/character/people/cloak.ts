@@ -464,6 +464,31 @@ export class Cloak {
     this.lay(drawn, mesh.matrixWorld, sx, sy, sz);
   }
 
+  /**
+   * How the robe lies over a place on a leg (`x`, `y`, `z` from where the person stands), for a hand to rest on: into
+   * `out`, how high over it along `up`, and how much that rises along `on` and along `side`. False: none there.
+   */
+  over(x: number, y: number, z: number, up: THREE.Vector3, on: THREE.Vector3, side: THREE.Vector3, out: Float32Array): boolean {
+    if (!this.started) return false;
+    const { p } = this;
+    let n = 0, w = 0, a = 0, b = 0, h = 0, aa = 0, ab = 0, bb = 0, ah = 0, bh = 0;
+    for (let i = 0; i < p.length; i += 3) {
+      const dx = p[i]! - x, dy = p[i + 1]! - y, dz = p[i + 2]! - z;
+      const u = dx * on.x + dy * on.y + dz * on.z, v = dx * side.x + dy * side.y + dz * side.z, t = dx * up.x + dy * up.y + dz * up.z;
+      if (t < 0.05 || t > 0.3 || u < -0.11 || u > 0.15 || v < -0.08 || v > 0.08) continue;
+      const k = 1 / (0.0016 + (u - 0.02) * (u - 0.02) * 0.5 + v * v);
+      n++; w += k; a += k * u; b += k * v; h += k * t; aa += k * u * u; ab += k * u * v; bb += k * v * v; ah += k * u * t; bh += k * v * t;
+    }
+    if (n < 5) return false;
+    // (the flat that's nearest to it all)
+    a /= w; b /= w; h /= w;
+    const uu = aa / w - a * a + 1e-5, vv = bb / w - b * b + 1e-5, uv = ab / w - a * b, uh = ah / w - a * h, vh = bh / w - b * h, d = uu * vv - uv * uv;
+    out[1] = Math.max(-0.6, Math.min(0.6, (uh * vv - vh * uv) / d));
+    out[2] = Math.max(-0.7, Math.min(0.7, (vh * uu - uh * uv) / d));
+    out[0] = h - out[1]! * a - out[2]! * b;
+    return true;
+  }
+
   /** that's where everything was at the last move */
   private keep(sx: number, sy: number, sz: number): void {
     this.owed = 0;

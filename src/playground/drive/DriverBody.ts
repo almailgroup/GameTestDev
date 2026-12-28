@@ -46,6 +46,7 @@ const NEAR_SIDE = -0.75;
 
 /** a hand at 9 or 3, holding on */
 const HOME: HandHold = { angle: 0, lift: 0, grip: 1, rest: 0 }, LAP: HandHold = { angle: 0, lift: 0, grip: 0.3, rest: 1 };
+const LIE = new Float32Array(3);
 
 const V = new THREE.Vector3(), W = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -281,6 +282,8 @@ export class DriverBody {
   hands: SteeringHands | null = null;
 
   /** how far the back's bowed for each arm's reach, and about what: let go of what it reached for, it comes back no faster than a back does */
+  /** how the robe lies under each hand resting on it: how high over the leg, and its slope along that and across it */
+  private readonly lies = [new Float32Array(3), new Float32Array(3)] as const;
   private readonly bowed = [{ bend: 0, ax: new THREE.Vector3(1, 0, 0) }, { bend: 0, ax: new THREE.Vector3(1, 0, 0) }];
   private bowedIn: VehicleRig | null = null;
 
@@ -599,7 +602,7 @@ export class DriverBody {
       const bar = cabin.style === "straddle";
       if (wWheel * (1 - rest) > 0.001) { if (bar) take("bar", this.bar(rig, this.grip[i]!, rm, wWheel)); else targets.push(this.rim(dt, i, rig, at[i], rm, wWheel * (1 - rest), hand, arm)); }
       else this.wheel[i].forget();
-      if (wWheel * rest > 0.001) { const lap = this.lap(side, up, left, wWheel * rest); if (lap) take("thigh", lap); }
+      if (wWheel * rest > 0.001) { const lap = this.lap(side, up, left, wWheel * rest, dt); if (lap) take(c.robed ? "lap" : "thigh", lap); }
       if (i === 1) { if (near) targets.push(this.rim(dt, 2, rig, NEAR, rm, hs.rNear, hand, arm)); else this.wheel[2].forget(); }
       if (i === 1 && hs.rStart > 0.001) targets.push(this.taken(hand, k, "flat", false, this.starter(rig, rm, hs.rStart), POINT));
       if (away > 0.001 && drive!.horn) take("flat", this.hub(rig, rm, drive!.horn));
@@ -841,20 +844,25 @@ export class DriverBody {
   }
 
   /** a hand lying easy on its own thigh, as a hand target */
-  private lap(side: "l" | "r", up: THREE.Vector3, left: THREE.Vector3, w: number) {
+  private lap(side: "l" | "r", up: THREE.Vector3, left: THREE.Vector3, w: number, dt: number) {
     const hip = this.c.bone(`thigh_${side}`), knee = this.c.bone(`calf_${side}`);
     if (!hip || !knee) return null;
     const from = hip.getWorldPosition(new THREE.Vector3()), along = knee.getWorldPosition(new THREE.Vector3()).sub(from);
-    const at = from.clone().addScaledVector(along, 0.56);
+    const at = from.clone().addScaledVector(along, 0.56), k = this.c.scale, out = side === "l" ? 1 : -1;
     along.normalize();
     const over = up.clone().addScaledVector(along, -up.dot(along)).normalize();
+    const fingers = along.clone().addScaledVector(left, -out * 0.35).normalize();
     if (this.c.robed) {
-      // (a robe's drawn across from knee to knee, well over the leg and higher toward the middle: the hand lies on that slope, not in under it)
-      const out = side === "l" ? 1 : -1;
-      at.addScaledVector(over, 0.156 * this.c.scale).addScaledVector(left, out * 0.012);
-      over.addScaledVector(left, out * 0.45).addScaledVector(along, -over.dot(along)).normalize();
-    } else at.addScaledVector(over, 0.092 * this.c.scale);
-    const fingers = along.clone().addScaledVector(left, side === "l" ? -0.35 : 0.35).normalize();
+      // (a robe's drawn across from knee to knee, well over the leg and higher toward the middle: the hand lies on it as it is
+      // there, not in under it. One that isn't hanging: about so)
+      const aside = V.crossVectors(over, along).multiplyScalar(out), lie = this.lies[side === "l" ? 0 : 1], fresh = lie[0] === 0;
+      if (this.c.robeOver(at, over, along, aside, LIE)) LIE[0]! += 0.008 * k;
+      else { LIE[0] = 0.156 * k; LIE[1] = 0; LIE[2] = -0.45; }
+      for (let j = 0; j < 3; j++) lie[j]! += (LIE[j]! - lie[j]!) * (fresh ? 1 : 1 - Math.exp(-dt * 5));
+      at.addScaledVector(over, lie[0]!);
+      fingers.addScaledVector(over, lie[1]! * fingers.dot(along) + lie[2]! * fingers.dot(aside)).normalize();
+      over.addScaledVector(along, -lie[1]!).addScaledVector(aside, -lie[2]!).normalize();
+    } else at.addScaledVector(over, 0.092 * k);
     return { w, at, fingers, palm: over.negate() };
   }
 

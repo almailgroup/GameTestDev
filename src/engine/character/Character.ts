@@ -431,6 +431,12 @@ export class Character {
     };
   }
 
+  /** How their robe lies over a place on their leg, for a hand to rest on (Cloak.over; false: none hangs there now). */
+  robeOver(at: THREE.Vector3, up: THREE.Vector3, on: THREE.Vector3, side: THREE.Vector3, out: Float32Array): boolean {
+    const me = this.person, e = this.root.matrixWorld.elements;
+    return !!me?.cloak && me.hangs > 0.5 && me.cloak.over(at.x - e[12]!, at.y - e[13]!, at.z - e[14]!, up, on, side, out);
+  }
+
   /** How much their robe is under water, 0 … 1 (it floats and trails there: Cloak.wet). */
   soak(k: number): void {
     const net = this.person?.cloak;

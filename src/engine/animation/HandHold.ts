@@ -130,8 +130,11 @@ export class WheelHand {
 
 // ---- everything else -----------------------------------------------------------------------------
 
+/** how round what a resting hand lies on is, m: a leg in trousers; a robe drawn across both */
+const THIGH = 0.084, LAP = 0.17;
+
 /** What else there is to hold, all of it lying across the hand's own frame (fingers y, the thumb's side z), its middle where the hand's sent. */
-export type Held = "bar" | "pull" | "knob" | "flat" | "thigh" | "cloth";
+export type Held = "bar" | "pull" | "knob" | "flat" | "thigh" | "lap" | "cloth";
 
 /** how big a gear lever's knob is (half), m */
 export const KNOB = 0.026;
@@ -152,7 +155,7 @@ function held(what: Held, o: 1 | -1): [Thing, Omit<Taking, "turn" | "on">] {
     // (the middle of a wheel, pressed with the heel of the hand)
     case "flat": return [{ distance: x => -x * o }, { along: 0.5, across: 0, spread: [-0.01, 0, 0.01, 0.02], thumb: { way: new THREE.Vector3(0, 0.7, 0.7) } }];
     // (lying on a leg, the fingers down its inner side)
-    case "thigh": return [rod(0.084, Math.PI / 2 - 0.32), { along: 0.7, across: 0, spread: [-0.07, -0.01, 0.05, 0.12], open: [0.06, 0.34, 0.16, 0.08, 0.38, 0.18, 0.12, 0.42, 0.2, 0.16, 0.4, 0.2], thumb: { way: new THREE.Vector3(o * 0.2, 0.86, 0.46) } }];
+    case "thigh": case "lap": return [rod(what === "lap" ? LAP : THIGH, Math.PI / 2 - 0.32), { along: 0.7, across: 0, spread: [-0.07, -0.01, 0.05, 0.12], open: [0.06, 0.34, 0.16, 0.08, 0.38, 0.18, 0.12, 0.42, 0.2, 0.16, 0.4, 0.2], thumb: { way: new THREE.Vector3(o * (what === "lap" ? -0.22 : 0.2), 0.86, 0.46) } }];
     case "cloth": return [rod(0.02, 0.1), { along: 0.9, across: 0, thumb: { way: new THREE.Vector3(o * 0.6, 0.6, 0.5), from: [0.2, 0.3, 0.4, 0.4, 0] } }];
   }
 }
@@ -163,7 +166,7 @@ const PLAIN = new Map<Held, Hold>();
 export function holdOf(hand: HandShape | null, scale: number, what: Held, left: boolean): Hold {
   if (!hand) {
     let h = PLAIN.get(what);
-    if (!h) PLAIN.set(what, (h = { at: new THREE.Vector3(-0.03, -0.092, 0), turn: new THREE.Quaternion(), angles: what === "flat" || what === "thigh" ? LOOSE : STOCK }));
+    if (!h) PLAIN.set(what, (h = { at: new THREE.Vector3(-0.03, -0.092, 0), turn: new THREE.Quaternion(), angles: what === "flat" || what === "thigh" || what === "lap" ? LOOSE : STOCK }));
     h.at.x = left ? -0.03 : 0.03;
     return h;
   }
@@ -174,7 +177,7 @@ export function holdOf(hand: HandShape | null, scale: number, what: Held, left: 
     const [thing, how] = held(what, left ? 1 : -1);
     of.set(what, (h = take(hand, scale, thing, { ...how, turn: new THREE.Quaternion(), on: new THREE.Vector3() })));
     // (what's aimed at is the top of the leg, not the middle of it)
-    if (what === "thigh") h.at.x += left ? 0.084 : -0.084;
+    if (what === "thigh" || what === "lap") h.at.x += (left ? 1 : -1) * (what === "lap" ? LAP : THIGH);
   }
   return h;
 }
