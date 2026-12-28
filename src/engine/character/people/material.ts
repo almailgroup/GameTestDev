@@ -343,7 +343,7 @@ const BUMPS = /* glsl */ `{
  * the side (a soft surface has always some of itself turned to it), and at the edges, where the fuzz
  * stands up into it.
  */
-const clothLight = (near: boolean): string => /* glsl */ `${without("lights_physical_pars_fragment")}
+const clothLight = (near: boolean, painted: boolean): string => /* glsl */ `${without("lights_physical_pars_fragment")}
 void RE_Direct_Cloth( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
   RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   float lies = saturate( dot( geometryNormal, directLight.direction ) );
@@ -371,7 +371,10 @@ ${near ? "    float a = dot( normalize( way + geometryNormal * 0.10 ), mid ); sh
     reflectedLight.directDiffuse += ( max( lies * 0.6 + round_ * 0.5, lies * 0.8 ) - lies ) * min( 1.0, hairy * 2.0 ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
     return;
   }
-  reflectedLight.directDiffuse += lies * ( vFabric.x * ( 1.0 - lies ) + clothRim ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
+${painted ? `  // (half as a surface is lit, half as a painter lights one: from full on to half way round the back)
+  float wrapped = saturate( 0.5 + 0.5 * dot( mix( geometryNormal, skinFace, 0.35 ), directLight.direction ) );
+  reflectedLight.directDiffuse += ( ( vWeave.y > 0.5 ? 0.3 : 0.45 ) * ( wrapped * wrapped - lies ) ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
+` : ""}  reflectedLight.directDiffuse += lies * ( vFabric.x * ( 1.0 - lies ) + clothRim ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
 ${near ? `  if ( gloss.x > 0.0 ) {
     // the lustre of smooth yarn: none looking straight at it, most where the light glances off towards an eye that glances along it
     vec3 mid = normalize( directLight.direction + geometryViewDir );
@@ -447,14 +450,14 @@ const SHADOW_ASK = "directLight.color *= ( directLight.visible && receiveShadow 
 const SHADOW_ARGS = "directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ]";
 const SUN_INFO = "getDirectionalLightInfo( directionalLight, directLight );";
 const LAMP_BOUNCE = "reflectedLight.indirectDiffuse += uLampColor * LAMP_ALBEDO * ( lampE * ( 0.04 + lampRound * RECIPROCAL_PI ) );";
-const sunlit = (near: boolean): string => THREE.ShaderChunk.lights_fragment_begin.replace(SUN_SKIP, "( skinny > 0.0 || directLight.color != vec3( 0.0 ) )").replace(
+const sunlit = (near: boolean, painted: boolean): string => THREE.ShaderChunk.lights_fragment_begin.replace(SUN_SKIP, "( skinny > 0.0 || directLight.color != vec3( 0.0 ) )").replace(
   SHADOW_ASK, SHADOW_ASK.replace("*=", "*= sunReach ="),
 ).replace(
   SHADOW_ARGS,
   `directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius${near ? " * ( 1.0 + skinny )" : ""}, vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4( sunLift, 0.0 )`,
 ).replace(SUN_INFO, `${SUN_INFO}
 		sunFace = dot( nonPerturbedNormal, directLight.direction );
-		directLight.color *= uSun * ( 0.67 + 0.33 * shadeOpen ) * smoothstep( - 0.1 - 0.2 * skinny${near ? " - 0.4 * skinThin" : ""}, 0.06 + 0.1 * skinny, sunFace )${near ? " * ( 1.0 + min( vFabric.z, 0.0 ) )" : ""};
+		directLight.color *= uSun * ( 0.67 + 0.33 * shadeOpen ) * smoothstep( - 0.1 - ${painted ? "0.3 + 0.1 * skinny" : "0.2 * skinny"}${near ? " - 0.4 * skinThin" : ""}, 0.06 + 0.1 * skinny, sunFace )${near ? " * ( 1.0 + min( vFabric.z, 0.0 ) )" : ""};
 		sunLift = vKind.x < 1.5 ? inverseTransformDirection( directLight.direction, viewMatrix ) * ${OWN} : transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix ) * ( vFabric.w > 0.0 ? 0.07 * ( 1.0 - smoothstep( 0.15, 0.4, sunFace ) ) : 0.012 );`,
 ).replace(LAMP_BOUNCE, `${LAMP_BOUNCE}
       lampGlow = uLampColor * lampE;${near ? " lampSide = lampRound;" : ""}`);
@@ -472,7 +475,7 @@ const DIM = 0.42, INDOORS = 2.4;
  * shadow is asked of what's more than 0.8 m nearer the sun: a wall, not the man or the rest of his robe.
  * (Less where it's gathered into a fold, with more of it to come through.)
  */
-const through = (near: boolean): string => /* glsl */ `#if NUM_DIR_LIGHTS > 0
+const through = (near: boolean, painted: boolean): string => /* glsl */ `#if NUM_DIR_LIGHTS > 0
 if ( vFabric.z > 0.0 && vFabric.w > 0.0 ) {
   float away = - dot( normal, directionalLights[ 0 ].direction );
   if ( away > 0.0 ) {
@@ -502,7 +505,13 @@ if ( skinny > 0.0 ) {
 #endif
 // at night: windows, signs, screens and headlamps all round, that no lamp of the world's stands for (or, in a shop, its own)
 reflectedLight.indirectDiffuse += BRDF_Lambert( material.diffuseContribution ) * vec3( 1.0, 0.87, 0.72 ) * ( uDim * ( 0.45 + 0.55 * skinny ) );
-reflectedLight.indirectDiffuse *= clothHollow * ( 1.0 + clothRim );
+${painted ? `{
+  // a thin rim of the sky (at night, of the street's lamps) round everything, most where it faces up
+  float edge = 1.0 - saturate( dot( nonPerturbedNormal, normalize( vViewPosition ) ) );
+  edge *= edge;
+  reflectedLight.indirectSpecular += mirrored( normal, 1.0 ) * ( edge * edge * ( 0.13 + 0.12 * dot( nonPerturbedNormal, viewMatrix[ 1 ].xyz ) ) * ( 1.0 - 0.6 * hairy ) );
+}
+` : ""}reflectedLight.indirectDiffuse *= clothHollow * ( 1.0 + clothRim );
 reflectedLight.indirectSpecular *= clothHollow;`;
 
 /** Under the sea's surface less light gets to them, its red first (the sea's own colour is laid over that): or white cloth shines like a lamp in it. */
@@ -680,14 +689,14 @@ export const FAR_OFF = { strands: 0.52, hairs: 0.62, pores: 0.7 } as const;
  * A pixel's colour, bumps and roughness. `near`: with what's only seen close to (the other shader has what those come to).
  * `merged`: the clothes' shade and where their second colour goes are two numbers of one picture (kit.header.merged).
  */
-const colour = (near: boolean, merged: boolean): string => /* glsl */ `
+const colour = (near: boolean, merged: boolean, painted: boolean): string => /* glsl */ `
 vec4 pic;
 float mark = 0.0;
 ${near ? "gloss = uGloss[int(vKind.x + 0.5)];" : ""}
-clothAt = vMapUv * vec2(4096.0, 2048.0);
+clothAt = vMapUv * ${painted ? "vec2( textureSize( map, 0 ) )" : "vec2(4096.0, 2048.0)"};
 {
   vec2 sx = dFdx( vMapUv ), sy = dFdy( vMapUv );
-  if (vWeave.y > 2.5) {
+${painted ? "  if (vWeave.y < 2.5) { sx *= 0.7; sy *= 0.7; }\n" : ""}  if (vWeave.y > 2.5) {
 ${near ? /* glsl */ `    // (hair has no picture: its uv are metres, across the strands and along them)
     vec2 much = abs(vWeave.y - 4.0) < 0.5 ? vec2( ${(1 / HAIRS).toFixed(2)} ) : vec2( ${(1 / STRANDS[0]).toFixed(2)}, ${(1 / STRANDS[1]).toFixed(2)} );
     // (no hair is ruled with a ruler: each wanders a little on its way)
@@ -717,7 +726,7 @@ ${merged ? `    // (its shade and where its second colour goes, in the one pictu
     pic = vec4( vec3( pow( pic.r, 2.2 ) ), 1.0 );` : `    pic = vec4( vec3( pow( textureGrad( map, vMapUv, sx, sy ).r, 2.2 ) ), 1.0 );
     mark = textureGrad( uMask, vMapUv, sx, sy ).r;`}
     // (folds stand out half as much again as they were drawn: they're most of what shapes a plain cloth)
-    clothBump = ( textureGrad( normalMap, vMapUv, sx, sy ).xy - 0.5 ) * ( vFabric.w > 0.0 ? 1.5 : 1.0 ) + 0.5;
+    clothBump = ( textureGrad( normalMap, vMapUv, sx, sy ).xy - 0.5 ) * ( vFabric.w > 0.0 ? ${painted ? "1.15" : "1.5"} : 1.0 ) + 0.5;
   } else {
     // the robe's own picture: bumps across, bumps down, shade, one above the other
     vec2 third = vec2( 0.0, 1.0 / 3.0 ), at = vec2( vMapUv.x, vMapUv.y * third.y );
@@ -726,7 +735,7 @@ ${merged ? `    // (its shade and where its second colour goes, in the one pictu
     float shade = textureGrad( uRobe, at + 2.0 * third, sx, sy ).r * uRobeIs.z;
     clothAt = vMapUv * uRobeIs.xy;
     // (part of the shade is the cloth's own, seams and stitches; the hollows are darker for the sky than for the sun)
-    pic.rgb = vec3( uRobeIs.w * mix( 1.0, shade, 0.62 ) );
+    pic.rgb = vec3( uRobeIs.w * ${painted ? "0.97 * shade" : "mix( 1.0, shade, 0.62 )"} );${painted ? "\n    // (white in shade is the sky's, not grey)\n    pic.rgb *= mix( vec3( 0.90, 0.97, 1.07 ), vec3( 1.0 ), smoothstep( 0.45, 0.95, shade ) );" : ""}
     clothHollow = mix( 1.0, min( shade, 1.0 ), 0.85 );
   }
 }
@@ -816,14 +825,20 @@ ${near ? `  // (sewn from two cloths, not sprayed: seen from close the edge betw
 ${near ? `  // (a lens: darker at the top, where its second colour is, by where it is on the frame)
   if (abs(vKind.x - 12.0) < 0.5) k = smoothstep(uLens.x, uLens.y, vRest.y);` : ""}
   diffuseColor.rgb = pic.rgb * mix(vTintA.rgb, vTintB.rgb, k);
-}
+${painted ? `  if (vFabric.w > 0.0 && vWeave.y < 0.5) {
+    // (dyes a little muted; where it's worn pale the colour has gone first; and dust from the ground up the hems)
+    float worn = pic.r * ${(1 / 0.55).toFixed(3)}, grey = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.04, 1.0, 0.93) * grey, 0.10 + 0.28 * smoothstep(0.95, 1.6, worn));
+    if (vKind.x < 4.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.165, 0.12), 0.16 * smoothstep(0.32, 0.02, vRest.y) * smoothstep(1.3, 0.7, worn));
+  }
+` : ""}}
 if (vKind.x > 0.5 && vKind.x < 1.5) {
   skinny = 1.0;
   // (where blood shows through: cheeks, a nose, ears, knuckles, fingertips; the picture's fourth number says how much)
   // (hands and feet are drier than a face and more evenly coloured: with a face's share of both they looked wet and blotched)
   float dry = step(-90.0, vRest.z) * step(1.5, vWeave.y);
   pic.rgb = mix(pic.rgb, vec3(dot(pic.rgb, vec3(0.3, 0.6, 0.1))), 0.5 * dry);
-  rough = mix(rough, 1.0, 0.35 * dry);
+  rough = mix(rough, 1.0, ${painted ? "max(0.22, 0.35 * dry)" : "0.35 * dry"});
   diffuseColor.rgb = pic.rgb * mix(vTintA.rgb, uBlood.rgb, pic.a * uBlood.a * (1.0 - 0.5 * dry) * step(1.5, vWeave.y));
 ${near ? "  skinThin = vTintB.w;" : ""}
 ${near ? /* glsl */ `  // skin: its pores and fine lines, a little lighter and darker in blotches, shinier here and there
@@ -835,8 +850,8 @@ ${near ? /* glsl */ `  // skin: its pores and fine lines, a little lighter and d
   float wide = 0.5 * log2((dot(wx, wx) + dot(wy, wy)) / max(dot(ux, ux) + dot(uy, uy), 1e-12)), fine = exp2(floor(wide)) / ${PORES};
   vec4 p = mix(textureGrad(uClose, vec3(vMapUv * fine, float(${LAYER.pores})), ux * fine, uy * fine), textureGrad(uClose, vec3(vMapUv * fine * 2.0, float(${LAYER.pores})), ux * fine * 2.0, uy * fine * 2.0), fract(wide));
   float blotch = textureGrad(uClose, vec3(m / ${PORES * 5.3} + 0.31, float(${LAYER.pores})), dx / ${PORES * 5.3}, dy / ${PORES * 5.3}).a * 2.0 - 1.0;
-  clothBump += (p.xy * 2.0 - 1.0) * 0.55;
-  diffuseColor.rgb *= (0.90 + 0.18 * p.b) * (1.0 + blotch * vec3(0.05, 0.10, 0.10));
+  clothBump += (p.xy * 2.0 - 1.0) * ${painted ? "0.75" : "0.55"};
+  diffuseColor.rgb *= ${painted ? "(0.80 + 0.32 * p.b) * (1.0 + blotch * vec3(0.07, 0.15, 0.16))" : "(0.90 + 0.18 * p.b) * (1.0 + blotch * vec3(0.05, 0.10, 0.10))"};
   rough *= 1.0 + 0.25 * (0.5 - p.b);` : /* glsl */ `  // (skin: what its pores come to)
   diffuseColor.rgb *= ${(0.9 + 0.18 * FAR_OFF.pores).toFixed(3)};
   rough *= ${(1 + 0.25 * (0.5 - FAR_OFF.pores)).toFixed(3)};`}
@@ -953,8 +968,11 @@ const CLOUDS_EVERY = 200;
 /**
  * The two halves of a shader, made from three.js's own for a standard material. `near`: the close-up one.
  * (Made once for each kind, not once a person: it's a long text to go through.)
+ * `painted`: the painted look (a test: kit.ts paintedKit). Its pictures have the folds' light and shade in them, so the
+ * light on top is softer, reaching round further, with a thin rim; the pictures are read a little sharper; what's worn
+ * pale loses colour. No more reads than without, only sums.
  */
-export function personShader(vertex: string, fragment: string, near: boolean, merged = false): { vertex: string; fragment: string } {
+export function personShader(vertex: string, fragment: string, near: boolean, merged = false, painted = false): { vertex: string; fragment: string } {
   return {
     vertex: lean(vertex)
       .replace("#include <common>", `${without("common")}\n${inside(vertexHead(near))}${NET}${near ? MIME : ""}`)
@@ -1009,16 +1027,16 @@ if (aMeta.w > 4.5) { vWeave = vec4(0.0, 5.0, 0.0, 0.0); vWeave.xzw = normalMatri
       .replace("#include <normal_pars_fragment>", inside(THREE.ShaderChunk.normal_pars_fragment))
       .replace("#include <normal_fragment_begin>", FACING)
       .replace("#include <normal_fragment_maps>", BUMPS)
-      .replace("#include <lights_physical_pars_fragment>", () => clothLight(near))
+      .replace("#include <lights_physical_pars_fragment>", () => clothLight(near, painted))
       // (cloth is no mirror: half of what a smooth surface gives back, and less towards its edges)
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
 if (vFabric.w > 0.0) { material.specularColor *= 0.55; material.specularColorBlended *= 0.55; material.specularF90 = 0.45; }
 if (skinny > 0.0) { material.specularColor *= 0.72; material.specularColorBlended *= 0.72; }
 if (hairy > 0.0) { material.specularColor *= 1.0 - 0.65 * hairy; material.specularColorBlended *= 1.0 - 0.65 * hairy; material.specularF90 = 0.3; }`)
-      .replace("#include <lights_fragment_begin>", sunlit(near))
+      .replace("#include <lights_fragment_begin>", sunlit(near, painted))
       .replace("#include <lights_fragment_maps>", mirror(near))
-      .replace("#include <aomap_fragment>", through(near))
-      .replace("#include <map_fragment>", colour(near, merged))
+      .replace("#include <aomap_fragment>", through(near, painted))
+      .replace("#include <map_fragment>", colour(near, merged, painted))
       .replace("#include <opaque_fragment>", `${DROWNED}\n#include <opaque_fragment>`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = rough;")
       // (buckles, watches, frames: how much of a metal their slot is)
@@ -1077,6 +1095,8 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
   private shaded = true;
   private covers = false;
   private readonly merged: boolean;
+  /** drawn the painted way (their kit's pictures are the painted ones) */
+  private readonly painted: boolean;
   private readonly blooded: boolean;
   /** in a lit room (a shop they've gone into): its light is on them at night */
   indoors = false;
@@ -1145,14 +1165,15 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     // (the skin's picture has where blood shows in its fourth number, unless the file says it hasn't)
     this.blooded = !!t.skin && (kit.header as { redness?: boolean }).redness !== false;
     this.merged = (kit.header as { merged?: boolean }).merged === true;
+    this.painted = !!kit.painted;
     // (the far shader, said in full from the start. Left unsaid, whoever had no strands of hair and hadn't yet been
     // near was drawn without the shade of their hollows, in a program of their own under the same name)
     this.kind(false, false);
     this.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, u);
-      const near = this.near, key = `${near}${this.merged}`;
+      const near = this.near, key = `${near}${this.merged}${this.painted}`;
       let m = made.get(key);
-      if (!m || m.from[0] !== shader.vertexShader || m.from[1] !== shader.fragmentShader) made.set(key, m = { from: [shader.vertexShader, shader.fragmentShader], to: personShader(shader.vertexShader, shader.fragmentShader, near, this.merged) });
+      if (!m || m.from[0] !== shader.vertexShader || m.from[1] !== shader.fragmentShader) made.set(key, m = { from: [shader.vertexShader, shader.fragmentShader], to: personShader(shader.vertexShader, shader.fragmentShader, near, this.merged, this.painted) });
       shader.vertexShader = m.to.vertex;
       shader.fragmentShader = m.to.fragment;
     };
@@ -1241,7 +1262,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     this.near = near;
     this.cards = cards;
     const covers = cards && near && this.covers;
-    this.defines = { STANDARD: "", ...(cards ? { HAIR_CARDS: "" } : {}), ...(near ? { NEAR: "" } : {}), ...(this.shaded ? { USE_SHADE: "" } : {}), ...(this.merged ? { MERGED: "" } : {}), ...(covers ? { COVERS: "" } : {}) };
+    this.defines = { STANDARD: "", ...(cards ? { HAIR_CARDS: "" } : {}), ...(near ? { NEAR: "" } : {}), ...(this.shaded ? { USE_SHADE: "" } : {}), ...(this.merged ? { MERGED: "" } : {}), ...(this.painted ? { PAINTED: "" } : {}), ...(covers ? { COVERS: "" } : {}) };
     this.alphaToCoverage = covers;
     // (a strand's share is of the samples alone: the picture itself stays opaque, or the page would show through every edge)
     this.blending = covers ? THREE.CustomBlending : THREE.NormalBlending;
@@ -1296,7 +1317,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
 
   /** (one program for everyone of a kind: far off or close to; and hair in cut-out strands has to throw pixels away, which costs phones) */
   override customProgramCacheKey(): string {
-    return `person${this.near ? "-near" : ""}${this.cards ? "-cards" : ""}${this.shaded ? "" : "-bare"}${this.merged ? "-merged" : ""}${this.cards && this.near && this.covers ? "-covers" : ""}`;
+    return `person${this.near ? "-near" : ""}${this.cards ? "-cards" : ""}${this.shaded ? "" : "-bare"}${this.merged ? "-merged" : ""}${this.painted ? "-painted" : ""}${this.cards && this.near && this.covers ? "-covers" : ""}`;
   }
 
   /** be this person's colours */

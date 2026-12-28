@@ -277,6 +277,24 @@ describe("the people kit", () => {
     expect(sum(["people-own-more.bin"])).toBeLessThan(0.5e6);
   });
 
+  it("the painted look's kit (a test) moves only the places in the picture, and only of what it has painted", () => {
+    const other = PeopleKit.read(buf(`${people}people.bin`), null), about = JSON.parse(readFileSync(`${people}painted/painted.json`, "utf8")) as NonNullable<PeopleKit["painted"]>;
+    const names = Object.keys(about.moved), was = new Map(names.map(n => [n, other.piece(n)]));
+    other.painted = about;
+    expect(names).toContain("shirt_m_tucked");
+    for (const n of names) {
+      const a = was.get(n)!, b = other.piece(n), [ku, kv, u, v] = about.moved[n]!;
+      expect(b.pos === a.pos, n).toBe(true);
+      expect(b.lods === a.lods, n).toBe(true);
+      for (let i = 0; i < a.uv.length; i += 2) {
+        if (Math.abs(b.uv[i]! / 65535 - (a.uv[i]! / 65535 * ku + u)) > 2e-5 || Math.abs(b.uv[i + 1]! / 65535 - (a.uv[i + 1]! / 65535 * kv + v)) > 2e-5) throw new Error(`${n}: point ${i / 2} is somewhere else`);
+      }
+    }
+    // (what isn't painted, and the kit itself, are as they were)
+    expect(other.piece("polo_m").uv).toEqual(kit.piece("polo_m").uv);
+    expect(kit.painted).toBe(null);
+  });
+
   it("a phone's own kit for the player has all the wardrobe can give him, whole, and what he comes in without waiting", () => {
     const own = PeopleKit.read(buf(`${people}people-own.bin`), null), come = playerBody(playerWears(""), PLAYER_SEED, false, STYLE);
     expect(figureOf(come, wearOf(come)).parts.filter(n => !own.wears(n))).toEqual([]);

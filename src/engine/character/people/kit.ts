@@ -188,6 +188,8 @@ function opened(buffer: ArrayBuffer): [Header, ArrayBuffer, number] {
 
 export class PeopleKit {
   private readonly pieces = new Map<string, Piece>();
+  /** the painted pictures' (paintedKit): where each piece they have lies in them; null: these are the kit's own */
+  painted: Painted | null = null;
   /** what's said of each piece, and the data its spans are places in */
   private readonly at = new Map<string, { h: PieceHeader; data: Uint8Array }>();
 
@@ -225,15 +227,29 @@ export class PeopleKit {
     return this.header.parts[0]!.lods.length;
   }
 
-
   piece(name: string): Piece {
+    const p = this.made(name), to = this.painted?.moved[name];
+    if (!to) return p;
+    let q = this.pieces.get(`${name} painted`);
+    if (!q) {
+      const uv = new Uint16Array(p.uv.length), [ku, kv, u, v, k] = to;
+      for (let i = 0; i < uv.length; i += 2) {
+        uv[i] = Math.round(p.uv[i]! * ku + u * 65535);
+        uv[i + 1] = Math.round(p.uv[i + 1]! * kv + v * 65535);
+      }
+      this.pieces.set(`${name} painted`, q = { ...p, uv, weave: Math.max(1, Math.round(p.weave * k)) });
+    }
+    return q;
+  }
+
+  private made(name: string): Piece {
     const known = this.pieces.get(name);
     if (known) return known;
     const its = this.at.get(name);
     if (!its) throw new Error(`no piece ${name} in the people file`);
     const { h, data } = its, n = h.n;
     if (h.like) {
-      const of = this.piece(h.like), [ku, kv, u, v] = h.at!, uv = new Uint16Array(of.uv.length);
+      const of = this.made(h.like), [ku, kv, u, v] = h.at!, uv = new Uint16Array(of.uv.length);
       for (let i = 0; i < uv.length; i += 2) {
         uv[i] = Math.round(of.uv[i]! * ku + u * 65535);
         uv[i + 1] = Math.round(of.uv[i + 1]! * kv + v * 65535);
@@ -337,6 +353,29 @@ export async function loadKit(url: (file: string) => string, lite: boolean, smal
   ]);
   const pictures = { colour, normal, mask, skin, skinNormal, robe };
   return { kit: PeopleKit.read(bin, pictures), own: mine && PeopleKit.read(mine, pictures) };
+}
+
+/** The painted look's pictures (tools/people/paint.py): their size, and for each piece in them what its places are times and plus, and how much finer its texels are. */
+interface Painted { size: [number, number]; moved: Record<string, [number, number, number, number, number]> }
+
+/**
+ * The same people with painted pictures (a test, on a few of the clothes: whoever wears another piece isn't drawn right
+ * with it). A kit of its own that shares the meshes; its materials draw the painted way by themselves (material.ts).
+ */
+export async function paintedKit(kit: PeopleKit, url: (file: string) => string): Promise<PeopleKit> {
+  const t = kit.textures!;
+  const [about, colour, normal, mask, skin, skinNormal, robe] = await Promise.all([
+    fetchRetry(url("painted.json")).then(r => r.json() as Promise<Painted>),
+    picture(url("colour.webp"), false, THREE.RedFormat),
+    picture(url("normal.webp"), false, THREE.RGFormat),
+    picture(url("mask.webp"), false, THREE.RedFormat),
+    picture(url("skin.webp"), true),
+    picture(url("skin-normal.webp"), false, THREE.RGFormat),
+    picture(url("robe.webp"), false, THREE.RedFormat),
+  ]);
+  const own = PeopleKit.read(kit.buffer, { ...t, colour, normal, mask, skin, skinNormal, robe });
+  own.painted = about;
+  return own;
 }
 
 /** a file of pieces */

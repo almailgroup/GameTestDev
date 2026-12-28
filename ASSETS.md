@@ -43,6 +43,9 @@ Who made what, with links and licences (all **CC0** or **CC BY**), is in
 - **All hair and beards** are grown here, in the game itself: lock by lock on each person's own head, from a page of numbers
   a style (`src/engine/character/people/cuts.ts`, `groom.ts`; what hangs, `falls.ts`). Nothing of them is downloaded. What
   the kit is made of must say CC0 or CC BY in every file that says anything (`mh.licence`), or the build stops.
+- **The painted look** (`painted/`, a test on three people's clothes and all faces; the preview page's `&look=painted`) is
+  painted by `tools/people/paint.py` over the kit's own pictures: folds, seams and wear are worked out there, the cloth's
+  grain is from two CC0 photographs, ambientCG's "Fabric 001" and Poly Haven's "Denim Fabric".
 - **The wrapped hijab** is a Sketchfab model under CC BY 4.0, by witmerad; the one wound twice round the neck, the pinned
   one and the shayla are made here (`gulf.py`).
 - **The dishdasha, ghutra and agal, abaya, shalwar kameez, saree, long dress, loose trousers, niqab, gahfiya,

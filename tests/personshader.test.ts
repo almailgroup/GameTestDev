@@ -80,6 +80,19 @@ describe("the people's two shaders", () => {
     expect(one.f.includes("uMask")).toBe(false);
   });
 
+  test("the painted look (a test) reads no more pictures and passes no more on, and nobody else's shader knows of it", () => {
+    for (const [near_, own] of [[false, far], [true, near]] as const) {
+      const p = measure(personShader(lib.vertexShader, lib.fragmentShader, near_, false, true));
+      console.log(`painted, ${near_ ? "near" : "far"}:`, JSON.stringify({ ...p, v: undefined, f: undefined }));
+      expect(p.reads - own.reads).toBe(0);
+      expect(p.varyings).toBe(own.varyings);
+      expect(p.v === own.v).toBe(true);
+      expect(p.f.includes("${")).toBe(false);
+      expect(p.f.includes("float wrapped =")).toBe(true);
+      expect(own.f.includes("float wrapped =")).toBe(false);
+    }
+  });
+
   test("near people pay for no more varyings than far ones", () => {
     expect(near.varyings).toBe(far.varyings);
   });
