@@ -178,6 +178,8 @@ export function holdOf(hand: HandShape | null, scale: number, what: Held, left: 
     of.set(what, (h = take(hand, scale, thing, { ...how, turn: new THREE.Quaternion(), on: new THREE.Vector3() })));
     // (what's aimed at is the top of the leg, not the middle of it)
     if (what === "thigh" || what === "lap") h.at.x += (left ? 1 : -1) * (what === "lap" ? LAP : THIGH);
+    // (the thumb lying beside the hand, not pressed down into what's soft)
+    if (what === "lap") h.angles[THUMB]! -= 0.18;
   }
   return h;
 }

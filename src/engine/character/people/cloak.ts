@@ -475,8 +475,9 @@ export class Cloak {
     for (let i = 0; i < p.length; i += 3) {
       const dx = p[i]! - x, dy = p[i + 1]! - y, dz = p[i + 2]! - z;
       const u = dx * on.x + dy * on.y + dz * on.z, v = dx * side.x + dy * side.y + dz * side.z, t = dx * up.x + dy * up.y + dz * up.z;
-      if (t < 0.05 || t > 0.3 || u < -0.11 || u > 0.15 || v < -0.08 || v > 0.08) continue;
-      const k = 1 / (0.0016 + (u - 0.02) * (u - 0.02) * 0.5 + v * v);
+      if (t < 0.05 || t > 0.3 || u < -0.11 || u > 0.15 || v < -0.11 || v > 0.07) continue;
+      // (the thumb's side, `side` less than nothing, counts for more: the cloth climbs there)
+      const k = 1 / (0.0016 + (u - 0.02) * (u - 0.02) * 0.5 + (v + 0.02) * (v + 0.02));
       n++; w += k; a += k * u; b += k * v; h += k * t; aa += k * u * u; ab += k * u * v; bb += k * v * v; ah += k * u * t; bh += k * v * t;
     }
     if (n < 5) return false;

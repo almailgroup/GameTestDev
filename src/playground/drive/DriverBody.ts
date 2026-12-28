@@ -856,7 +856,7 @@ export class DriverBody {
       // (a robe's drawn across from knee to knee, well over the leg and higher toward the middle: the hand lies on it as it is
       // there, not in under it. One that isn't hanging: about so)
       const aside = V.crossVectors(over, along).multiplyScalar(out), lie = this.lies[side === "l" ? 0 : 1], fresh = lie[0] === 0;
-      if (this.c.robeOver(at, over, along, aside, LIE)) LIE[0]! += 0.008 * k;
+      if (this.c.robeOver(at, over, along, aside, LIE)) { LIE[0]! += 0.01 * k; LIE[2]! *= 1.35; }
       else { LIE[0] = 0.156 * k; LIE[1] = 0; LIE[2] = -0.45; }
       for (let j = 0; j < 3; j++) lie[j]! += (LIE[j]! - lie[j]!) * (fresh ? 1 : 1 - Math.exp(-dt * 5));
       at.addScaledVector(over, lie[0]!);
