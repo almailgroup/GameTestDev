@@ -208,6 +208,15 @@ describe.runIf(real)("the real tiles' parked cars", () => {
     }
   });
 
+  it("a dead end's turning circle is street too: its edge is where the kerb is, and nobody's strip opens on to it", () => {
+    const road = { pts: [[0, 0], [60, 0]], ys: [1, 1], width: 9, cls: "residential", oneWay: false, flat: true, roundabout: false, urban: true, ja: true, jb: false, ca: 0, cb: 8, phase: 0 } as never;
+    const k = new Kerbs([road], 0, 0, false);
+    expect(k.near(60, 10)!.gap).toBeCloseTo(2); expect(k.near(60, 10)!.end).toBe(0);
+    expect(k.near(30, 10)!.gap).toBeCloseTo(5.5); expect(k.near(30, 10)!.end).toBeCloseTo(30);
+    // (as wide where it begins as any street)
+    expect(k.near(0, 10)!.gap).toBeCloseTo(5.5);
+  });
+
   it("nothing of the street shows through them: no kerb, no edge of a pavement", () => {
     for (const name of ["Khaitan", "Ahmadi"]) {
       const { a, roads, i, j } = drawn(name), P = a.pads, ox = i * TILE, oz = j * TILE, kerbs = new Kerbs(roads, ox, oz, false);

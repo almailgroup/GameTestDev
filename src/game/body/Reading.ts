@@ -25,8 +25,20 @@ interface Stone { p: Plaque; x: number; y: number; z: number; yaw: number; mesh:
 const NEAR = 130, GONE = 170;
 const W = 0.62, H = 0.92, D = 0.3;
 
+/** where one may stand: m on from where you come to it, and to the side (never right in your way) */
+const SPOTS: readonly (readonly [number, number])[] = (() => {
+  const all: [number, number][] = [[3.5, 1.8], [3.5, -1.8]];
+  for (let on = -8; on <= 34; on += 2) for (let side = -14; side <= 14; side += 2) if (Math.hypot(on, side) > 2.5 && (side || on > 8)) all.push([on, side]);
+  const far = ([on, side]: readonly [number, number]): number => Math.hypot(on - 3, side * 1.2) + (on < 1 ? 26 : 0);
+  return all.sort((a, b) => far(a) - far(b));
+})();
+/** how many are looked at in one go */
+const TRIES = 14;
+
 export class Reading {
   private readonly up = new Map<string, Stone>();
+  /** how far down the list of places it's been looked for */
+  private readonly tried = new Map<string, number>();
   private readonly card = document.createElement("div");
   private look = 0;
   private open: Stone | null = null;
@@ -81,19 +93,25 @@ export class Reading {
   }
   private shut(): void { this.open = null; this.card.hidden = true; this.o.prompt("read", null); this.look = 0.4; }
 
-  /** By the way in, a little to one side of it; on the first bit of ground with room. */
+  /**
+   * By the way in, a little to one side of it: nearest first, and the landmark's side of the road before
+   * the other; on the first bit of ground with room. (A few places at a time: it's looked for again and
+   * again till there is one.)
+   */
   private raise(id: string, at: { x: number; z: number; heading: number }, p: Plaque): void {
-    const { o } = this, s = Math.sin(at.heading), c = Math.cos(at.heading);
-    for (const [on, side] of [[3.5, 1.8], [3.5, -1.8], [2, 3], [2, -3], [6, 2.5], [6, -2.5], [0, 4.5], [0, -4.5], [-3, 3], [-3, -3], [9, 0], [9, 4], [9, -4], [0, 8], [0, -8], [14, 0], [14, 5], [14, -5], [20, 0], [20, 6], [20, -6]] as const) {
+    const { o } = this, s = Math.sin(at.heading), c = Math.cos(at.heading), from = this.tried.get(id) ?? 0;
+    this.tried.set(id, from + TRIES >= SPOTS.length ? 0 : from + TRIES);
+    for (const [on, side] of SPOTS.slice(from, from + TRIES)) {
       const x = at.x + s * on + c * side, z = at.z + c * on - s * side, y = o.ground(x, z);
       if (Math.abs(o.ground(x + 0.4, z) - y) > 0.08 || Math.abs(o.ground(x, z + 0.4) - y) > 0.08 || !o.clear(x, y, z)) continue;
       // (its face to whoever's come: the landmark behind it; and room to stand and read it)
-      const yaw = at.heading + Math.PI, rx = x + Math.sin(yaw), rz = z + Math.cos(yaw);
-      if (Math.abs(o.ground(rx, rz) - y) > 0.12 || !o.clear(rx, o.ground(rx, rz), rz)) continue;
+      const yaw = at.heading + Math.PI, rx = x + Math.sin(yaw), rz = z + Math.cos(yaw), ry = o.ground(rx, rz);
+      if (Math.abs(ry - y) > 0.12 || !o.clear(rx, ry, rz)) continue;
       const mesh = this.shape().clone();
       mesh.position.set(x, y, z); mesh.rotation.y = yaw;
       o.scene.add(mesh);
       this.up.set(id, { p, x, y, z, yaw, mesh, free: o.solid(x, y, z, yaw, W, H, D) });
+      this.tried.delete(id);
       return;
     }
   }

@@ -111,15 +111,20 @@ export class Kerbs {
   }
 
   near(x: number, z: number): NearKerb | null {
-    let best = REACH, at = -1, bt = 0;
+    let best = REACH, at = -1, bt = 0, round = false;
     for (const id of this.segs.get(cellOf(x, z)) ?? []) {
       const q = this.S[id]!, dx = q.bx - q.ax, dz = q.bz - q.az, t = Math.max(0, Math.min(1, ((x - q.ax) * dx + (z - q.az) * dz) / (q.l * q.l)));
       const d = Math.hypot(q.ax + dx * t - x, q.az + dz * t - z) - q.r.width / 2;
-      if (d < best) { best = d; at = id; bt = t; }
+      if (d < best) { best = d; at = id; bt = t; round = false; }
+      // (a dead end's turning circle, wider than its street)
+      for (const [r, k] of [[q.r.ca, 0], [q.r.cb, 1]] as const) if (r && (k ? q.s + q.l > q.len - 0.01 : q.s < 0.01)) {
+        const c = Math.hypot((k ? q.bx : q.ax) - x, (k ? q.bz : q.az) - z) - r;
+        if (c < best) { best = c; at = id; bt = k; round = true; }
+      }
     }
     if (at < 0) return null;
     const q = this.S[at]!, s = q.s + q.l * bt;
-    return { gap: best, y: q.ya + (q.yb - q.ya) * bt, tx: (q.bx - q.ax) / q.l, tz: (q.bz - q.az) / q.l, end: Math.min(q.r.ja ? s : Infinity, q.r.jb ? q.len - s : Infinity), road: q.r };
+    return { gap: best, y: q.ya + (q.yb - q.ya) * bt, tx: (q.bx - q.ax) / q.l, tz: (q.bz - q.az) / q.l, end: round ? 0 : Math.min(q.r.ja ? s : Infinity, q.r.jb ? q.len - s : Infinity), road: q.r };
   }
 }
 

@@ -197,6 +197,9 @@ function inRing(ring: [number, number][], x: number, z: number): boolean {
   return c;
 }
 
+/** how big a dead end's turning circle is, on a street so wide */
+export const turningRadius = (width: number): number => Math.max(Math.max(1.2, width / 2) + 3.5, 7);
+
 /**
  * Which of a tile's roads are in town (kerbs and pavements beside them): where there are streets about
  * (the map has few town areas: a stretch of the tile, 250 m square, with 600 m or more of streets in it or
@@ -326,7 +329,7 @@ function plan(tile: RealTile, ground?: (x: number, z: number) => number, town: b
       else if (!node || node.degree <= 1 || node.kind === "end") {
         e.kind = "dead";
         const tc = turning.find(p => Math.hypot(p[0] - fp[0], p[1] - fp[1]) < 6);
-        if (tc) e.circle = Math.max(first.rd.h + 3.5, 7);
+        if (tc) e.circle = turningRadius(first.rd.r.width);
       }
       continue;
     }
