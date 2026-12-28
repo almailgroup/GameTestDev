@@ -105,7 +105,7 @@ export class FarGround {
       const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.matrixAutoUpdate = false; q.renderOrder = over ? -20 : 49; q.visible = false; this.group.add(q); return q;
     };
     const g = this.shape(); this.under = make(false, g); this.over = make(true, g);
-    const end = this.o.mobile ? "-phone" : "", base = `${this.o.base ?? import.meta.env.BASE_URL}assets/earth/`, load = new THREE.TextureLoader();
+    const end = this.o.mobile ? "-phone" : "", base = `${this.o.base ?? import.meta.env.BASE_URL}assets/far/`, load = new THREE.TextureLoader();
     const get = async (n: string) => { const t = await load.loadAsync(`${base}${n}${end}.webp`); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = this.o.mobile ? 4 : 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.premultiplyAlpha = false; this.o.renderer.initTexture(t); return t; };
     void Promise.all([get("far-land"), get("far-city")]).then(([a, b]) => { this.u.uLand!.value = a; this.u.uCity!.value = b; this.u.uLit!.value = this.lights(); this.ready = true; }).catch(e => { console.warn("the far land's pictures", e); this.asked = false; });
   }

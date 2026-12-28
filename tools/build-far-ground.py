@@ -7,7 +7,7 @@ The land as it's seen from high up (src/world/real/far/FarGround.ts), past the s
 - Both also at a phone's size (-phone). From Sentinel-2 cloudless 2016 by EOX (CC BY 4.0), fetched here.
 
 The land's own colours are kept, a little calmer; the sea is only marked, by the alpha: the game's own sea shows there.
-Writes public/assets/earth/far-*.webp and src/world/real/far/pictures.json (what each covers, in the world's metres).
+Writes public/assets/far/far-*.webp and src/world/real/far/pictures.json (what each covers, in the world's metres).
 """
 import json, os, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 Image.MAX_IMAGE_PIXELS = None
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "public/assets/earth")
+OUT = os.path.join(ROOT, "public/assets/far")
 CACHE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "assets-src/maps/.cache/eox")
 # the world's middle and its metres a degree (src/world/real/geo.ts)
 LAT0, LON0 = 29.3727, 47.9758
