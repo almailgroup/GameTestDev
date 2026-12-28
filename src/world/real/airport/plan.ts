@@ -113,6 +113,8 @@ function land(d: Draft, P: I.Palette, r: () => number): void {
     // the ends of the hall, and the wall behind; over the upper floor it goes on up to the shell, in timber
     const side = (u: number, face: 1 | -1): void => { const v = u > 0 ? 180.5 : 165; if (face > 0) high(d, 1, [u, v], [u, L.back - 8], HIGH); else high(d, 1, [u, L.back - 8], [u, v], HIGH); for (let k = 0; k < 4; k++) { const a = L.back + (v - L.back) * k / 4, b = L.back + (v - L.back) * (k + 1) / 4; d.draw(u + face * 0.16, (a + b) / 2, face > 0 ? Math.PI / 2 : -Math.PI / 2, m => m.box(0, 0, 0, b - a, 5.2, 0.06, T.SLATS, { skip: "b" })); } };
     side(L.u0, 1); side(L.u1, -1);
+    // (and what hangs on them: long weavings from up under the shell, each its own length and colours)
+    hung(d, L.u1, -1, [[108, 3.2, 9.5], [115, 5, 13], [122, 2.4, 8], [138, 3.6, 12], [160, 2.6, 8.5], [166.5, 4.4, 12]]); hung(d, L.u0, 1, [[101, 4.6, 11.5], [109, 2.6, 8], [116, 3.4, 10], [141, 2.8, 9], [148, 5, 12.5]]);
     // what carries the shell: slender columns that open like palms where they meet it
     for (const [u, v] of [[-122, 154], [-80, 154], [-38, 154], [10, 158], [62, 156], [94, 156], [-70, 107], [-38, 107], [24, 106], [55, 106], [85, 106]] as const) {
       const h = roofOver(1, u, v) + F0 - G + 0.3;
@@ -218,6 +220,17 @@ function land(d: Draft, P: I.Palette, r: () => number): void {
   });
   // over the arrivals' side the wall goes straight up from the shops: a sea of dhows on it
   d.in("land", 1, () => { high(d, 1, [L.u0, L.back], [-14, L.back], HIGH); fleet(d, -84, L.back + 0.15, 20); });
+}
+/** long weavings down an end wall (`face`: which way it looks): at each [v, width, length] a band of Sadu between dyed ones */
+function hung(d: Draft, u: number, face: 1 | -1, l: readonly (readonly [number, number, number])[]): void {
+  const DYED = [T.RUST, T.TEAL_SOFT, T.SAND, T.NAVY];
+  for (const [k, [v, w, h]] of l.entries()) d.draw(u + face * 0.24, v, face > 0 ? Math.PI / 2 : -Math.PI / 2, m => {
+    // (their heads follow the shell, a good way under it)
+    const top = Math.min(20, roofOver(1, u + face * 3, v) + F0 - G - 2.2), y = Math.max(6.2, top - h), c = DYED[(k + (face > 0 ? 2 : 0)) % 4]!, a = w * 0.24;
+    const strip = (x0: number, x1: number, q: Mat): void => { m.quad([x0, y, 0.05], [x1, y, 0.05], [x1, top, 0.05], [x0, top, 0.05], q, [0, 0, 0, x1 - x0, top - y, x1 - x0, top - y, 0]); };
+    strip(-w / 2, -a, c); strip(-a, a, T.SADU); strip(a, w / 2, c);
+    m.box(0, top, 0.05, w + 0.5, 0.12, 0.12, T.BRONZE, { under: true }); m.box(0, y - 0.1, 0.05, w, 0.1, 0.05, T.BRONZE, { under: true });
+  });
 }
 /** a mural in timber and bronze: the sea in bands, dhows under sail, a sun */
 function fleet(d: Draft, u: number, v: number, w: number): void {
@@ -494,7 +507,7 @@ function corridor(d: Draft, r: () => number): void {
     const leg = (s: number, t: number): P2 => { const p: P2 = [iA[0] + (E[0][0] - iA[0]) * s, iA[1] + (E[0][1] - iA[1]) * s], q: P2 = [iB[0] + (E[1][0] - iB[0]) * s, iB[1] + (E[1][1] - iB[1]) * s]; return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]; };
     d.patch(16, 3, leg, T.STONE, true); d.patch(16, 3, (s, t) => [...leg(s, t), h] as const, CEIL, false);
     for (let k = 0; k < 10; k++) d.wall(f.off(a0 + (a1 - a0) * (k + 1) / 10, W), f.off(a0 + (a1 - a0) * k / 10, W), h + 0.1, k % 3 === 1 ? T.SADU : T.SLATS);
-    d.wall(iA, E[0], h, T.SLATS); d.wall(E[1], iB, h, T.CREAM); d.wall(iB, f.off(B0, 0.2), h + 1.6, T.SADU);
+    d.wall(iA, E[0], h, T.SLATS); d.wall(E[1], iB, h, T.CREAM); dressed(d, E[1], iB, [6, 16, 27, 38, 50, 61].filter(x => x < Math.hypot(iB[0] - E[1][0], iB[1] - E[1][1]) - 3), 2); d.wall(iB, f.off(B0, 0.2), h + 1.6, T.SADU);
     // (over the glass's head, the ceiling's edge)
     d.wall(f.off(a1, 0.2), f.off(a1, W), h + 1.6, T.CREAM);
     { const c = f.off(a1 - 2.2, W / 2), t = f.dir(a1), yaw = Math.atan2(-t[0], -t[1]); d.at(c[0], c[1], yaw, () => { d.draw(0, 2.6, 0, m => m.box(0, 0, 0, 7, 3.2, 0.24, T.TEAL)); d.block(0, 2.6, 7, 0.3, 3.2); d.portal("planes", 0, 0.6, 0, 5); d.sign("القادمون · الجوازات", "Arrivals · Passport control", 0, 2.6, 2.75, 6, 0.8, { icon: "arr" }); }); }
