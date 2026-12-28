@@ -12,7 +12,7 @@ import * as THREE from "three";
 import { Airfield } from "./airfield/Airfield";
 import { Planes } from "./airfield/Planes";
 import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
-import { hisClothes, loadCharacters } from "../../engine/character/assets";
+import { loadCharacters } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import { residentsAt, themselves } from "./residents";
 import { peopleAt } from "./streetPeople";
@@ -121,6 +121,7 @@ import { swellAt } from "./harbour";
 import { Splashes } from "../kuwait/splash";
 import { shoaled, waveAt } from "../kuwait/waves";
 import { Ferry } from "../../playground/world/ferry";
+import { Fitting } from "../../playground/wardrobe/Fitting";
 import { createActivities } from "../../playground/photo/activities";
 import type { LiveServices } from "../../game/services/live/start";
 import type { RealOverview } from "./tiles";
@@ -287,7 +288,7 @@ export async function startReal(s: Shared): Promise<void> {
   const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin, playerStyle());
   const player = new Player(assets, world, playerParams(playerSeed), home.at, home.heading);
   // (the wardrobe in the menu: changed as it's picked)
-  options.on("you", () => { void hisClothes(assets.people, playerParams(playerSeed)).then(() => player.apply(playerParams(playerSeed))); });
+  const fitting = new Fitting({ renderer, assets, options, phone: quality.mobile, you: () => playerParams(playerSeed), put: p => player.apply(p) });
   player.tuning = settings.move;
   player.persona = personaOf(playerSeed);
   player.sense = senseAt;
@@ -634,6 +635,7 @@ export async function startReal(s: Shared): Promise<void> {
     terrainAt: (x, z) => source!.grid.heightAt(x, z), dry: (x, z) => source!.grid.heightAt(x, z) > 0.3 && !rw.abroadAt(x, z),
     sites: aw?.sites ?? {}, marks: aw?.marks ?? { spots: [], places: [] }, viewpointWorld: aw?.viewpointWorld ?? null, settings: own.menu,
     map: map && { open: () => map.screen.toggle(), fly: toggleHover, you: () => map.screen.you, going: () => { const d = minimap.destination, at = map.screen.you; return d && { name: d.name, far: Math.hypot(d.x - at.x, d.z - at.z) }; }, clear: () => minimap.setDestination(null), picture: map.picture },
+    mirror: fitting.mirror,
     area: () => { const at = drive.at ?? player.character.root.position; return areaName(placeNames, at.x, at.z); },
     busy: () => !!mapScreen?.open || hover.active || phone.out || phone.shown,
   });
@@ -970,7 +972,9 @@ export async function startReal(s: Shared): Promise<void> {
     Kit.sendSigns(renderer);
     phone.drawScreen(renderer, scene);
     // (under the map there's nothing to see: the game isn't drawn)
-    if (!mapScreen?.open && !arrival.hidden) {
+    const dressing = fitting.update(raw);
+    if (dressing) { lens.update({ dt: raw, camera, drive, traffic, heat: 0, night: 0, photo: null, away: true }); fitting.render(pipeline); }
+    else if (!mapScreen?.open && !arrival.hidden) {
       env.render(real);
       lens.update({ dt: raw, camera, drive, traffic, heat: ENV.heat.value, night: ENV.night.value, photo: acts.photoOn ? acts.photo.blur : null, away: aloft });
       pipeline.render(scene, camera);

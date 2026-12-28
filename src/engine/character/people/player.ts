@@ -108,6 +108,8 @@ function dressed(wears: DressName, s: PlayerStyle): Fixed {
       if (drape !== "loose" && drape !== "turban") {
         out.wears.push("agal", ...(agal === "cords" ? ["agal_tail?agal_tail"] : []));
         if (cord) out.laid = { ...out.laid, cord: [0, 0, 0, cord] };
+        // (the robe those go with has a turned-down collar)
+        if (agal === "cords" || drape === "cobra") out.wears.push("collar_sa?collar_sa");
         if (agal === "gold") out.way = out.way.replace("gear #1c1c1e", "gear #1c1c1e/#b8943c");
       }
     }

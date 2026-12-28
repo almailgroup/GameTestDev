@@ -1,5 +1,7 @@
 import type { Device } from "../../engine/core/Input";
 import type { Viewpoint } from "../photo/viewpoints";
+import { another, GROUPS, type Mirror } from "../wardrobe/mirror";
+import { surprise } from "../wardrobe/surprise";
 import { CONTROL_TABS, CONTROLS, type ControlGroup } from "./controls";
 import { stepRow, type Page, type PickRow, type Row } from "./settingsModel";
 
@@ -33,6 +35,8 @@ export interface MenuHooks {
   settings: MenuSettings;
   /** the world's map (none: no such tab) */
   map?: MenuMap | null;
+  /** where the wardrobe says what's to be seen of you (none: its rows, without you beside them) */
+  mirror?: Mirror | null;
   /** the area you're in, by name ("" for none) */
   area?: () => string;
 }
@@ -50,7 +54,7 @@ export interface MenuSettings {
   onChange: (f: () => void) => void;
 }
 
-export type TabId = "map" | "viewpoints" | "photo" | "settings" | "controls" | "credits";
+export type TabId = "map" | "wardrobe" | "viewpoints" | "photo" | "settings" | "controls" | "credits";
 
 /** what an entry has beside it, when it isn't rows */
 export type Show =
@@ -78,7 +82,6 @@ const PAGE_ABOUT: Record<string, string> = {
   sound: "What you hear, and how loud.",
   controls: "How the mouse, the sticks and your fingers steer the view and the wheel.",
   gameplay: "What the game shows you as you play.",
-  wardrobe: "What you wear, from the headcloth to the shoes.",
   world: "The hour, the length of a day, the weather.",
   access: "What makes the game easier on the eyes and the stomach.",
 };
@@ -109,6 +112,8 @@ export function buildTabs(h: MenuHooks, n: TabsNeed): Tab[] {
       beside({ id: "map.clear", title: "Clear destination", about: () => `${going()} This puts that aside.`, hidden: () => !map.going(), act: map.clear }, "Map"),
     ] });
   }
+  const wardrobe = wardrobeEntries(s);
+  if (wardrobe.length) out.push({ id: "wardrobe", title: "Wardrobe", entries: wardrobe });
   if (h.viewpoints.length) out.push({ id: "viewpoints", title: "Viewpoints", entries: h.viewpoints.map((v): Entry => ({
     id: `view.${v.id}`, title: v.name, about: `${v.place}. Goes there, the camera set up for the view.`, act: () => n.leave(() => h.visit(v)),
     ...(map?.picture ? { show: { kind: "map", at: () => ({ x: v.eye[0], z: v.eye[2], heading: Math.atan2(v.look[0] - v.eye[0], v.look[2] - v.eye[2]), view: true }) } as const } : {}),
@@ -120,11 +125,37 @@ export function buildTabs(h: MenuHooks, n: TabsNeed): Tab[] {
   return out;
 }
 
+/** The wardrobe: its rows a few at a time, and an outfit picked for you. */
+function wardrobeEntries(s: MenuSettings): Entry[] {
+  const page = s.pages.find(p => p.id === "wardrobe");
+  if (!page) return [];
+  const named = new Set(GROUPS.flatMap(g => g.rows)), rows = page.rows.filter(pickable);
+  const of = (ids: readonly string[], first: boolean) => [...ids.flatMap(id => rows.filter(r => r.id === id)), ...(first ? rows.filter(r => !named.has(r.id)) : [])];
+  const groups = GROUPS.map((g, i) => ({ g, rows: of(g.rows, i === 0) })).filter(x => x.rows.length);
+  return [
+    ...groups.map(({ g, rows: has }): Entry => ({ id: `wardrobe.${g.id}`, title: g.title, about: g.about, rows: has, hidden: () => has.every(r => r.hidden?.() ?? false) })),
+    { id: "wardrobe.surprise", title: "Surprise me", about: "Picks an outfit for you. Again, and it's another.", act: () => {
+      const mine = groups.filter(x => x.g.id !== "face").flatMap(x => x.rows).filter(r => r.kind === "choice"), now = () => mine.map(r => (r.hidden?.() || r.id === "you.shoes" ? "" : r.get())).join("|"), was = now();
+      const wears = mine.find(r => r.id === "you.wears"), others = (wears?.choices() ?? []).map(c => c.value).filter(v => v !== "dishdasha");
+      // (the face stays yours. One row after the other, the headdress before what's on it: what a row offers can hang on the one before)
+      for (let i = 0; i < 12 && (i === 0 || now() === was); i++) {
+        const out = surprise(others) as Record<string, string | undefined>;
+        for (const r of mine) {
+          if (r.hidden?.()) continue;
+          const of = r.choices().map(c => c.value), v = out[r.id];
+          r.set(v !== undefined && of.includes(v) ? v : another(of, r.get()));
+        }
+      }
+    } },
+    { id: "wardrobe.reset", title: "As you came", about: "Puts everything you wear back as it was at first.", act: () => s.reset("wardrobe") },
+  ];
+}
+
 function settingsEntries(s: MenuSettings): Entry[] {
   /** when "Reset everything" was asked for once: again soon after, and it's done */
   let asked = -Infinity;
   const sure = () => performance.now() - asked < SURE * 1000;
-  return s.pages.map((p): Entry => ({
+  return s.pages.filter(p => p.id !== "wardrobe").map((p): Entry => ({
     id: `settings.${p.id}`, title: p.title, about: PAGE_ABOUT[p.id] ?? "",
     rows: [
       ...p.rows,

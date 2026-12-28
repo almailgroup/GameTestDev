@@ -172,6 +172,13 @@ describe("the wardrobe", () => {
       if (r.kind !== "choice") throw new Error(id);
       for (const c of r.choices()) { r.set(c.value); expect(opts.get(id), `${id} ${c.value}`).toBe(c.value); }
       expect(r.choices().length).toBeGreaterThan(2);
+      // (and a stick or the arrows come by every one of them, there and back)
+      r.set(r.choices()[0]!.value);
+      const went = [r.get()], all = r.choices().map(c => c.value);
+      while (stepRow(r, 1)) went.push(r.get());
+      expect(went, id).toEqual(all);
+      while (stepRow(r, -1)) went.pop();
+      expect(went.length, id).toBe(1);
     }
     kitHas(null);
   });

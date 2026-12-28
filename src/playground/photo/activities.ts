@@ -1,3 +1,4 @@
+import type { Mirror } from "../wardrobe/mirror";
 import * as THREE from "three";
 import type { Input } from "../../engine/core/Input";
 import type { Player } from "../../engine/player/Player";
@@ -42,6 +43,8 @@ export interface ActivityDeps {
   /** and its map's tab, and the name of the area you're in */
   map?: MenuMap | null;
   area?: () => string;
+  /** the wardrobe's, where there's a room to see yourself in */
+  mirror?: Mirror | null;
 }
 
 export function createActivities(o: ActivityDeps) {
@@ -90,7 +93,7 @@ export function createActivities(o: ActivityDeps) {
     visit: v => { o.pause.setPaused(false); visit(v); },
     photo: () => { o.pause.setPaused(false); photo.enter(); },
     resume: () => o.pause.setPaused(false),
-    settings: o.settings, area: o.area,
+    settings: o.settings, area: o.area, mirror: o.mirror ?? null,
     map: o.map && { ...o.map, open: after(o.map.open), fly: after(o.map.fly) },
   });
 
