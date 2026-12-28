@@ -18,5 +18,9 @@ it("Terminal 2's people are drawn together, each with their own colours, from on
     expect(sh.vertexShader).toContain("getIndirectIndex(gl_DrawID)"); expect(sh.vertexShader).not.toContain("#include <skinning_pars_vertex>"); expect(sh.fragmentShader).toContain("hallLight(transform"); expect(sh.fragmentShader).toContain("discard; }"); expect(sh.fragmentShader).toContain("directLight.color *= vAir.x");
     const w = q.who.image.width * 4, a = q.who.image.data as Float32Array, rows = new Set(q.people.map(d => a.slice(d.at * w, d.at * w + w).join())); expect(rows.size).toBe(q.people.length);
   }
+  // one who sat when last seen, and stands when seen again (or somewhere else at once), stands: a change of stance in sight goes gently
+  const d = b.people[0]!, a = d.batch!.now.image.data as Float32Array, mix = (): number => a[d.at * 8 + 2]!, at = (x: number, way: string, sat: number): void => b.place(0, x, 0, 0, 0, way, sat, 1, 1 / 60, 0, 0, 1);
+  at(0, "sit0", 1); expect(mix()).toBe(0); at(0, "easy0", 0); expect(mix()).toBeGreaterThan(0.9);
+  at(0, "sit0", 1); b.hide(0); at(0, "easy0", 0); expect(mix()).toBe(0); at(0, "sit0", 1); at(30, "easy0", 0); expect(mix()).toBe(0);
   b.dispose();
 });

@@ -95,7 +95,7 @@ vWho = int(getIndirectIndex(gl_DrawID)); pNow = texelFetch(uNow, ivec2(0, vWho),
 }
 
 /** what's known of how somebody stands just now */
-interface Now { clip: string; from: number; was: number; fade: number; high: number }
+interface Now { clip: string; from: number; was: number; fade: number; high: number; x: number; z: number }
 interface Drawn { id: number; batch: Batch | null; at: number; cards: boolean; body: Body; figure: Figure; height: number; scale: number; look: BodyParams; far: THREE.BufferGeometry | null; farId: number; slot: Slot | null; asked: number; now: Now; row: number }
 interface Slot { id: number; level: number; of: Drawn | null }
 interface Batch { mesh: THREE.BatchedMesh; who: THREE.DataTexture; now: THREE.DataTexture; mat: PersonMaterial; slots: Slot[]; people: Drawn[] }
@@ -124,7 +124,7 @@ export class Bodies {
     for (const [id, kid] of children.entries()) {
       const look = lookOf(id); yield; if (this.gone) return;
       const figure = figureOf(look, wearOf(look)), body: Body = look.sex === "male" ? (kid ? "boy" : "m") : kid ? "girl" : "f";
-      const d: Drawn = { id, batch: null, at: -1, cards: figure.parts.some(n => n.startsWith("hair_")), body, figure, height: look.height / 100, scale: look.height / 100 / this.poses.of[body].tall, look, far: null, farId: -1, slot: null, asked: 0, now: { clip: "", from: 0, was: 0, fade: 0, high: 1 }, row: 0 };
+      const d: Drawn = { id, batch: null, at: -1, cards: figure.parts.some(n => n.startsWith("hair_")), body, figure, height: look.height / 100, scale: look.height / 100 / this.poses.of[body].tall, look, far: null, farId: -1, slot: null, asked: 0, now: { clip: "", from: 0, was: 0, fade: 0, high: 1, x: 0, z: 0 }, row: 0 };
       this.people.push(d);
       const take = (g: THREE.BufferGeometry): void => { d.far = g; left--; this.stats.sewn++; };
       if (tailor && !tailor.lost) {
@@ -171,7 +171,7 @@ export class Bodies {
 
   /** everybody not said to be anywhere (place) isn't drawn */
   begin(): void { this.stats.drawn = 0; this.stats.triangles = 0; for (const b of this.batches) b.mesh.visible = false; }
-  hide(id: number): void { const d = this.people[id]!; if (d.batch) d.batch.mesh.setVisibleAt(d.at, false); }
+  hide(id: number): void { const d = this.people[id]!; if (d.batch) d.batch.mesh.setVisibleAt(d.at, false); d.now.clip = ""; d.now.fade = 0; }
   /**
    * Somebody, there (from the group's own middle), facing `yaw`, this way: `name` a way of pose.ts; `sat` 0 … 1 on
    * the way down to a seat; how much of the sun and of themselves shows.
@@ -179,6 +179,8 @@ export class Bodies {
   place(id: number, x: number, y: number, z: number, yaw: number, name: string, sat: number, t: number, dt: number, gone: number, sun: number, show: number): void {
     const d = this.people[id]!, b = d.batch; if (!b) return;
     const n = d.now, a = b.now.image.data as Float32Array, o = d.at * 8;
+    // (come into sight, or been put somewhere else: as they are, not on their way there from how they last stood)
+    if (Math.abs(n.x - x) + Math.abs(n.z - z) > 1.5) { n.clip = ""; n.fade = 0; } n.x = x; n.z = z;
     let row: number, was = 0, k = 0;
     if (sat > 0 && sat < 1) { const c = this.clip(d, "down"); row = c.row + sat * c.n; n.clip = "down"; n.from = row; n.fade = 0; }
     else {
