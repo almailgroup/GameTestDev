@@ -1037,6 +1037,13 @@ export class CityLife implements Director {
     return best;
   }
 
+  /** The hatch of a tea stall within `r`: where its queue starts, people sat by it with a cup. */
+  hatch(x: number, y: number, z: number, r = 2.5): { x: number; z: number } | null {
+    const near = this.placesNear(x, z, r + 4.5);
+    for (const p of near) if (p.h.kind === "queue" && Math.abs(p.h.y - y) < 1.2 && Math.hypot(p.x - x, p.z - z) < r && near.some(q => q.h.cup === "tea" && q.h.kind === "sit" && Math.hypot(q.x - p.x, q.z - p.z) < 4)) return { x: p.x, z: p.z };
+    return null;
+  }
+
   /**
    * Have someone take up a place: at once (`there`: they turn up at it) or by walking to it. False
    * if there's nowhere left to stand (`ok`, if given, must allow where they'd turn up).

@@ -24,6 +24,8 @@ export interface BodyWorld {
   open: () => number;
   /** how far to something solid that way, m, or null */
   cast: (from: THREE.Vector3, dir: THREE.Vector3, far: number) => number | null;
+  /** a sip of the cup he's carrying about; false: he has none */
+  sip: () => boolean;
   /** the hand to the mouth with it; false if he can't just now */
   taste: (what: "water" | "snack") => boolean;
 }
@@ -152,6 +154,8 @@ export class BodyLife {
   private close(): void { this.wheel = null; this.waits = false; }
 
   private use(): void {
+    // (a cup in his hand already: a sip of that)
+    if (this.o.sip()) return;
     const { pocket, vitals } = this, id = pocket.s.hand;
     if (id === "plaster" && vitals.s.health >= 100) { this.o.toast("You're not hurt"); return; }
     if (id === "water" && vitals.s.water >= 98 && vitals.s.heat < 5) { this.o.toast("You're not thirsty"); return; }

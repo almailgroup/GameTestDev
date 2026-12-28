@@ -35,6 +35,8 @@ export interface GestureNow {
   indoors: boolean;
   /** 0 … 1: blowing dust */
   dust: number;
+  /** 0 … 1: how hard it's raining on him (none under a roof) */
+  rain: number;
   /** 0 … 1, and has it all gone */
   panting: number;
   blown: boolean;
@@ -70,6 +72,9 @@ export class Gestures {
     o.stage.append(this.el);
   }
 
+  /** s he's been out in the dust */
+  private dusty = 0;
+
   get picking(): boolean { return this.wheel !== null; }
 
   update(dt: number, real: number, n: GestureNow): void {
@@ -100,6 +105,10 @@ export class Gestures {
         break;
       }
     }
+    // ---- rain: hunched against it; in out of a dust storm, it's brushed off
+    m.huddle = n.rain > 0.25 && !n.indoors && !m.busy ? Math.min(1, n.rain * 1.2) : 0;
+    this.dusty = n.dust > 0.35 && !n.indoors ? Math.min(20, this.dusty + dt) : n.indoors ? this.dusty : Math.max(0, this.dusty - dt * 0.2);
+    if (n.indoors && this.dusty > 6 && n.speed < 2 && !m.busy) { this.dusty = 0; m.start("brush", 2.1); }
     // ---- a dust storm: an arm up against it, on and off; and whoever's about does the same
     if (n.dust > 0.45 && !n.indoors) {
       if ((this.dustIn -= dt) <= 0 && !m.busy && !n.sprinting) { m.start("shield", 4 + Math.random() * 3); this.dustIn = 10 + Math.random() * 8; }
@@ -160,4 +169,4 @@ export class Gestures {
   }
 }
 /** the ones that are let go of for anything else */
-const MINE: ReadonlySet<ArmAct> = new Set(["wave", "thumb", "wait", "shrug", "watch", "knees", "shield"]);
+const MINE: ReadonlySet<ArmAct> = new Set(["wave", "thumb", "wait", "shrug", "watch", "knees", "shield", "brush"]);

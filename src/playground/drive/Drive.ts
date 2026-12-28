@@ -693,6 +693,7 @@ export class Drive {
     if (dt > 0) this.frameMean += (Math.min(0.1, dt) - this.frameMean) * 0.1;
     this.holdParked(dt);
     this.settleParked();
+    if (this.driven?.live && !this.board && dt > 0) this.onDrive?.(dt, this.driven.live, this.knock > 1.5);
     if (this.knock > 0) {
       const k = this.knock;
       this.knock = 0;
@@ -1077,6 +1078,8 @@ export class Drive {
 
   /** a car's being taken from whoever's driving it */
   onTake: (() => void) | null = null;
+  /** each frame at the wheel: the car, and whether it's just hit something */
+  onDrive: ((dt: number, v: Vehicle, hit: boolean) => void) | null = null;
 
   /** Waiting for the car being taken to stop (given up if it's gone, too long, or the player can't now). */
   private waitToTake(dt: number, able: boolean): void {

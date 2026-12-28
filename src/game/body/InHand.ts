@@ -6,6 +6,7 @@ export class InHand {
   private readonly root = new THREE.Group();
   private readonly bottle = new THREE.Group();
   private readonly bar: THREE.Mesh;
+  private readonly cup = new THREE.Group();
   private readonly e = new THREE.Euler();
   constructor(scene: THREE.Scene) {
     const clear = new THREE.MeshStandardMaterial({ color: "#cfe6f2", roughness: 0.12, transparent: true, opacity: 0.55 });
@@ -16,18 +17,24 @@ export class InHand {
       new THREE.Mesh(new THREE.CylinderGeometry(0.0315, 0.0315, 0.04, 14, 1, true).translate(0, 0.092, 0), plain("#3f86b8")),
     );
     this.bar = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.12, 0.016).translate(0, 0.07, 0), plain("#a8462f"));
-    this.root.add(this.bottle, this.bar);
+    this.cup.add(
+      new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.027, 0.098, 16, 1, true).translate(0, 0.049, 0), plain("#efe7d8")),
+      new THREE.Mesh(new THREE.CylinderGeometry(0.0365, 0.0315, 0.045, 16, 1, true).translate(0, 0.047, 0), plain("#7a4a2c")),
+      new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.0395, 0.009, 16).translate(0, 0.1, 0), plain("#f7f5f0")),
+    );
+    this.root.add(this.bottle, this.bar, this.cup);
     this.root.visible = false;
     this.root.name = "in hand";
     scene.add(this.root);
   }
-  what: "water" | "snack" = "water";
+  what: "water" | "snack" | "cup" = "water";
   /** Once a frame, after the player's drawn. */
   update(at: Sip | null): void {
     this.root.visible = !!at;
     if (!at) return;
     this.bottle.visible = this.what === "water";
-    this.bar.visible = !this.bottle.visible;
+    this.bar.visible = this.what === "snack";
+    this.cup.visible = this.what === "cup";
     this.root.position.copy(at.cup);
     this.root.quaternion.setFromEuler(this.e.set(-at.tilt * 1.35, at.yaw, 0, "YXZ"));
   }

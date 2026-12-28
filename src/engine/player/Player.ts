@@ -314,6 +314,7 @@ export class Player {
   /** Bring the hand up to the mouth, once. False if his hands are full. */
   drink(): boolean {
     if (this.active || this.phoneOut || this.inWater || this.traverse || this.punch.busy || this.sipFor > 0 || this.greets?.busy) return false;
+    if (this.cupLeft > 0) { this.sip?.now(); return true; }
     this.sip = this.sip && this.sipOf === this.character ? this.sip : new Sip(this.character);
     this.sipOf = this.character;
     this.sip.now();
@@ -321,6 +322,17 @@ export class Player {
     return true;
   }
   private sipOf: Character | null = null;
+  /** a cup to carry about: sips left in it (he takes one of himself now and then, and one when he's asked) */
+  cupLeft = 0;
+  private sipping = false;
+  /** Take a cup of something, `sips` in it. */
+  takeCup(sips = 4): boolean {
+    if (!this.drink()) return false;
+    this.sipFor = 0; this.cupLeft = sips;
+    return true;
+  }
+  /** a sip had from the cup */
+  onSip: (() => void) | null = null;
   /** 0 … 1: out of breath (vitals.ts) */
   winded = 0;
   /** seen from their own eyes: the head goes with the view, not after it, and the hands stay down */
@@ -819,7 +831,7 @@ export class Player {
     this.putAway();
     this.bearing?.reset();
     this.greets?.reset();
-    this.sip?.reset(); this.sipFor = 0;
+    this.sip?.reset(); this.sipFor = this.cupLeft = 0;
     this.action = "physical";
   }
 
@@ -1581,9 +1593,14 @@ export class Player {
       if (this.propped && this.propRail) { const g = this.manners; if (g.doing === "rail") g.keepOn(1); else if (!g.busy) g.start("rail", 1.5, undefined, this.propped.high); } else if (this.greets?.doing === "rail") this.greets.drop();
       // (with somebody: a hand on the heart, a hand shaken)
       if (this.greets) { if (free && !this.phoneOut) { this.greets.leftFree = !bear.doing; this.greets.apply(dt, c.root.rotation.y); } else this.greets.reset(); }
-      if (this.sip && (this.sipFor > 0 || this.sip.weight > 0)) {
-        if (!free || this.phoneOut || this.greets?.busy) { this.sipFor = 0; this.sip.reset(); }
-        else this.sip.apply(dt, (this.sipFor -= dt) > 0, false, c.root.rotation.y);
+      if (this.sip && (this.sipFor > 0 || this.sip.weight > 0 || this.cupLeft > 0)) {
+        // (hitting out, or in the water: whatever he was holding's gone; running, or on the phone, it waits)
+        if (this.punch.busy || this.inWater || this.traverse) this.cupLeft = 0;
+        if (!free || this.phoneOut || this.greets?.busy) { this.sipFor = 0; this.sip.reset(); this.sipping = false; }
+        else this.sip.apply(dt, (this.sipFor -= dt) > 0 || (this.cupLeft > 0 && v < 3.2), !!this.perch, c.root.rotation.y);
+        const lips = this.sip.lift > 0.95;
+        if (lips && !this.sipping && this.cupLeft > 0) { this.onSip?.(); if (--this.cupLeft === 0) this.sipFor = 2.4; }
+        this.sipping = lips;
       }
       this.showPhone(bear);
     }
