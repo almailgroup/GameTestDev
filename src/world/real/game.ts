@@ -868,7 +868,7 @@ export async function startReal(s: Shared): Promise<void> {
     }
     // (in the back of a taxi they look at it with their own eyes: over the shoulder there's only the seat and the glass; out of it, over the shoulder at once)
     phone.eyes = follow.eyes || !!services?.riding || (phone.eyes && phone.look > 0 && !rode);
-    rode = !!services?.riding;
+    phone.sat = rode = !!services?.riding;
     if (!services?.riding) phone.pose(player.character, animDt);
     follow.focus = phone.shot();
     // (from their own eyes it's a look down at it: those eyes ease over, the camera behind is simply there)

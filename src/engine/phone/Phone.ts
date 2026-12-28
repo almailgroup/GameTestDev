@@ -92,6 +92,8 @@ const STANDS = [[0.41, 0.42, -0.05], [-0.5, 0.36, -0.03], [0.02, -0.07, 0.02]] a
 const OFF = { side: 0.15, up: 0.1 };
 /** where it's held up, from the eyes of someone 1.75 m tall, m */
 const HELD = { fwd: 0.32, down: 0.24 };
+/** the same in a seat: higher and nearer, clear of the lap and the robe over it, the road ahead past its top */
+const SAT = { fwd: 0.28, down: 0.11 };
 
 export class Phone {
   readonly model: PhoneModel;
@@ -116,6 +118,8 @@ export class Phone {
   private readonly view = { pos: new THREE.Vector3(), via: new THREE.Vector3(), eye: new THREE.Vector3() };
   /** the camera's place from the eyes now (right, back, up), on its way to the stand there's room for */
   private readonly stand = new THREE.Vector3(...STANDS[0]);
+  /** whoever holds it is sitting (in the back of a taxi) */
+  sat = false;
   /** (the stands: for trying others) */
   stands: readonly (readonly [number, number, number])[] = STANDS;
   private placed = false;
@@ -325,7 +329,7 @@ export class Phone {
 
     // held up: in front of the chest and a little to the right (one hand), a forearm from the eyes, facing them
     head.getWorldPosition(eye).addScaledVector(UP, 0.07 * s).addScaledVector(fwd, 0.07 * s);
-    const p = this.held.p.copy(eye).addScaledVector(fwd, HELD.fwd * s).addScaledVector(UP, -HELD.down * s).addScaledVector(right, 0.03 * s);
+    const hold = this.sat ? SAT : HELD, p = this.held.p.copy(eye).addScaledVector(fwd, hold.fwd * s).addScaledVector(UP, -hold.down * s).addScaledVector(right, 0.03 * s);
     this.view.eye.copy(eye);
     this.standAt(eye, fwd, right, s, dt);
     this.view.via.copy(eye).addScaledVector(right, (this.stand.x < 0 ? -1.1 : 1.1) * s).addScaledVector(fwd, -0.9 * s).addScaledVector(UP, 0.4 * s);

@@ -41,10 +41,17 @@ const SIGNS: Record<PadKind, Record<Button, readonly Mark[]>> = {
   playstation: { A: [line("M7.500 7.500l8 8M15.500 7.500l-8 8")], B: [line("M11.500 6.500a5 5 0 1 1 0 10 5 5 0 0 1 0-10")], X: [line("M7.500 7.500h8v8h-8z")], Y: [line("M11.500 6 17 15.500H6z")], LR: [bumper("L1"), bumper("R1")], LRT: [bumper("L2", 21), bumper("R2", 21)], RS: [pressed("R3")], UD: [cross(true)], SIDE: [cross(false)] },
 };
 
-export function drawHints(b: Brush, list: readonly Hint[], pad: PadKind, ink: Ink, W: number, H: number): void {
-  const size = 16, between = 16, y = H - 29;
+function wide(list: readonly Hint[], pad: PadKind, size: number, between: number): number {
   let all = -between;
   for (const q of list) { for (const m of SIGNS[pad][q.button]) all += m.w + 3; all += 3 + widthOf(say(q.words), size, 650) + between; }
+  return all;
+}
+
+export function drawHints(b: Brush, list: readonly Hint[], pad: PadKind, ink: Ink, W: number, H: number): void {
+  const y = H - 29;
+  let size = 16, between = 16, all = wide(list, pad, size, between);
+  // (long words, in Arabic mostly: closer together, then smaller, so that all of it's on the screen)
+  while (all > W - 16 && size > 12) { if (between > 9) between -= 1; else size -= 0.5; all = wide(list, pad, size, between); }
   let x = (W - all) / 2;
   for (let i = 0; i < list.length; i++) {
     // (the first of them first: from the right in Arabic)

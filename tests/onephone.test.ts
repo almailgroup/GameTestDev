@@ -70,6 +70,13 @@ describe("the player's one phone", () => {
       expect(g().position.distanceTo(h)).toBeLessThan(0.16);
     }
   });
+  it("is held higher in a seat, clear of the lap, and still in the hand", () => {
+    run(2); phone.takeOut(); run(2.5);
+    const y = g().position.y - at("Head").y;
+    phone.sat = true; run(0.2);
+    expect(g().position.y - at("Head").y).toBeGreaterThan(y + 0.08);
+    expect(g().position.distanceTo(at("hand_r"))).toBeLessThan(0.16);
+  });
   it("is as large as everybody's light one", () => {
     const s = phoneShape(); s.computeBoundingBox();
     const size = s.boundingBox!.getSize(new THREE.Vector3());
