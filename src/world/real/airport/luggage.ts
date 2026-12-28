@@ -67,14 +67,15 @@ export const caseColour = (seed: number): THREE.Color => new THREE.Color(CASES[M
 export const packColour = (seed: number): THREE.Color => new THREE.Color(PACKS[Math.floor(rng(seed ^ 0x79)() * PACKS.length)]!);
 
 /** the names on the boards, one under another */
-function namesTile(names: readonly string[]): THREE.Texture {
+function namesTile(names: readonly string[], todo: (() => void)[]): THREE.Texture {
   const c = document.createElement("canvas"); c.width = 256; c.height = 1920; const g = c.getContext("2d")!;
-  for (let k = 0; k < 12; k++) {
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  for (let k = 0; k < 12; k++) todo.push(() => {
     const y = k * 160, n = names[k % names.length]!, ar = /[\u0600-\u06ff]/.test(n); g.fillStyle = k % 3 === 0 ? "#f4f1e8" : k % 3 === 1 ? "#ffffff" : "#efe9da"; g.fillRect(0, y, 256, 160);
     g.fillStyle = k % 2 ? "#1d6a70" : "#7c2f3a"; g.fillRect(0, y + 146, 256, 14); g.fillStyle = "#15181b"; g.textAlign = "center"; g.textBaseline = "middle"; g.direction = ar ? "rtl" : "ltr";
-    let s = 46; do { g.font = `700 ${s}px "Segoe UI", "Noto Sans Arabic", Arial, sans-serif`; s -= 2; } while (g.measureText(n).width > 236 && s > 14); g.fillText(n, 128, y + 74);
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+    let s = 46; do { g.font = `700 ${s}px "Segoe UI", "Noto Sans Arabic", Arial, sans-serif`; s -= 2; } while (g.measureText(n).width > 236 && s > 14); g.fillText(n, 128, y + 74); if (k === 11) t.needsUpdate = true;
+  });
+  return t;
 }
 function soft(): THREE.Texture {
   const n = 32, a = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) { const x = (i % n + 0.5) / n * 2 - 1, y = (Math.floor(i / n) + 0.5) / n * 2 - 1, d = Math.max(0, 1 - Math.hypot(x, y)); a[i * 4 + 3] = 255 * d * d * (3 - 2 * d); } const t = new THREE.DataTexture(a, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
@@ -87,6 +88,8 @@ export class Luggage {
   private readonly of = new Map<Thing, THREE.InstancedMesh>();
   private readonly mats: THREE.Material[] = [];
   triangles = 0;
+  /** the boards' names still to be written, one a frame */
+  private readonly todo: (() => void)[] = [];
   constructor(names: readonly string[], many: Record<Thing, number>) {
     this.group.name = "terminal luggage"; const m = material(); this.mats.push(m);
     const add = (k: Thing, g: THREE.BufferGeometry, mat: THREE.Material, colour: boolean): THREE.InstancedMesh => {
@@ -94,11 +97,11 @@ export class Luggage {
       if (colour) { e.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(many[k] * 3).fill(1), 3); e.instanceColor.setUsage(THREE.DynamicDrawUsage); } this.of.set(k, e); this.group.add(e); return e;
     };
     add("case", caseShape(), m, true); add("lying", lyingShape(), m, true); add("pack", packShape(), m, true); add("trolley", trolleyShape(), m, true); add("phone", phoneShape(), m, true);
-    const names_ = material(namesTile(names)); names_.roughness = 0.8; this.mats.push(names_); const b = add("board", plateShape(), names_, false); b.geometry.setAttribute("aTile", new THREE.InstancedBufferAttribute(new Float32Array(many.board), 1));
+    const names_ = material(namesTile(names, this.todo)); names_.roughness = 0.8; this.mats.push(names_); const b = add("board", plateShape(), names_, false); b.geometry.setAttribute("aTile", new THREE.InstancedBufferAttribute(new Float32Array(many.board), 1));
     const dark = new THREE.MeshBasicMaterial({ color: 0x0c0a08, map: soft(), transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); this.mats.push(dark);
     const q = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), d = add("dark", q, dark, false); d.renderOrder = 1;
   }
-  begin(): void { for (const e of this.of.values()) e.count = 0; }
+  begin(): void { this.todo.shift()?.(); for (const e of this.of.values()) e.count = 0; }
   /** one of them, there: turned by `yaw`, tipped forward by `pitch`, over by `roll` */
   put(k: Thing, x: number, y: number, z: number, yaw: number, pitch = 0, roll = 0, sx = 1, sy = sx, sz = sx, colour: THREE.Color | null = null, tile = 0): void {
     const e = this.of.get(k)!; if (e.count >= e.instanceMatrix.count) return;

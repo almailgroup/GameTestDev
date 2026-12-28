@@ -298,10 +298,10 @@ function duty(d: Draft, P: I.Palette): void {
     for (let u = 79; u < u1 - 2; u += 4) d.put(I.wallShelf(Layer.Gadgets, 3.6, 2.1, q, T.CHAR), u, v0 + 0.15);
     for (let v = v0 + 4; v < v1 - 4; v += 4.2) { d.put(I.wallShelf(Layer.Groceries, 3.6, 2.1, q, T.WALNUT), u0 + 0.15, v, Math.PI / 2); d.put(I.wallShelf(Layer.Clothes, 3.6, 2.1, q, T.OAK), u1 - 0.15, v, -Math.PI / 2); }
     // the floor: islands clear of the way through
-    for (let i = 0; i < 17; i++) for (let j = 0; j < 7; j++) {
-      const u = u0 + 6 + i * 5.7 + (j % 2) * 1.6, v = v0 + 5.4 + j * 4.9, z = u < 52 ? 0 : v > 20 ? 1 : 2;
+    for (let i = 0; i < 20; i++) for (let j = 0; j < 8; j++) {
+      const u = u0 + 6 + i * 4.8 + (j % 2) * 1.6, v = v0 + 5.2 + j * 4.2, z = u < 52 ? 0 : v > 20 ? 1 : 2;
       if (u > u1 - 4 || v > v1 - 5 || !clear(u, v + 0.5, 4.1) || (u > 60 && u < 78 && v < 6)) continue;
-      const it = z === 0 ? (q() < 0.5 ? I.gondola(Layer.Groceries, Layer.Cans, 2.6, q, 1.4) : I.displayTable(q, Layer.Produce, 2)) : z === 1 ? (q() < 0.6 ? I.perfumeCase(P, 2.2) : I.displayTable(q, Layer.Pharmacy, 1.8)) : q() < 0.5 ? I.displayTable(q, Layer.Gadgets, 2) : I.gondola(Layer.Books, Layer.Weave, 2.6, q, 1.4);
+      const it = z === 0 ? (q() < 0.5 ? I.gondola(Layer.Groceries, Layer.Cans, 2.6, q, 1.4) : I.displayTable(q, Layer.Produce, 2)) : z === 1 ? (q() < 0.6 ? I.perfumeCase(P, 2.2) : I.displayTable(q, Layer.Pharmacy, 1.8)) : q() < 0.5 ? I.displayTable(q, Layer.Gadgets, 2) : I.gondola(Layer.Weave, q() < 0.5 ? Layer.Pharmacy : Layer.Clothes, 2.6, q, 1.4);
       d.put(it, u, v, q() < 0.5 ? 0 : Math.PI);
     }
     // the tills by the way out; the names overhead

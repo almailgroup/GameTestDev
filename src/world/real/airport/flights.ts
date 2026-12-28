@@ -49,7 +49,11 @@ export class Flights {
         arr.push({ id: p.id * 2 + 1, dep: false, code: `${code[0]} ${num}`, city: CITIES[g.arr]!, at: g.arrAt, state: p.stage === "approach" ? "approach" : p.stage === "parked" ? "bags" : "landed", ...base });
       }
       if (!coming) {
-        if (g.depAt < 0) g.depAt = five(minute + Math.max(2, soon + 3));
+        if (g.depAt < 0) {
+          // (never more than two at a time: one that's under way already was due a while ago)
+          const under = p.stage !== "parked", taken = (at: number): boolean => { let n = 0; for (const o of this.given.values()) if (o.depAt === at) n++; return n > 1; };
+          let at = five(minute + (under ? -2 - h * 16 : Math.max(2, soon + 3))); for (let k = 0; k < 6 && taken(at); k++) at = (at + (under ? 1435 : 5)) % 1440; g.depAt = at;
+        }
         if (p.stage !== "parked" && g.left < 0) g.left = minute;
         const state: State = p.stage === "parked" ? (p.wait > 150 ? "checkin" : p.wait > 45 ? "boarding" : p.wait > 12 ? "final" : "closed") : p.stage === "climb" ? "departed" : "closed";
         dep.push({ id: p.id * 2, dep: true, code: `${code[0]} ${num + 1}`, city: CITIES[g.dep]!, at: g.depAt, state, ...base });

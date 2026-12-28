@@ -7,6 +7,7 @@ import type { Hall, Sign } from "./draft";
 
 const AR = '"Noto Kufi Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, Arial, sans-serif', EN = '"Helvetica Neue", "Segoe UI", Arial, sans-serif';
 type G = CanvasRenderingContext2D;
+export interface SignMesh { pos: number[]; uv: number[]; idx: number[] }
 export const fontAr = (px: number, w = 700): string => `${w} ${px}px ${AR}`, fontEn = (px: number, w = 600): string => `${w} ${px}px ${EN}`;
 
 /** written as big as it fits in `w` by `h`, from its left, right or middle */
@@ -80,15 +81,15 @@ export function flat(o: { pos: number[]; uv: number[]; idx: number[] }, turn: (u
 }
 
 /** the signs' picture, a few drawn at each step, and their meshes' arrays by hall */
-export function* signBoards(signs: readonly Sign[], phone: boolean): Generator<void, { canvas: HTMLCanvasElement; halls: Map<Hall, { pos: number[]; uv: number[]; idx: number[] }> }, void> {
+export function* signBoards<C extends HTMLCanvasElement | OffscreenCanvas>(signs: readonly Sign[], phone: boolean, paper: (w: number, h: number) => C): Generator<void, { canvas: C; halls: Map<Hall, SignMesh> }, void> {
   const W = 2048, per = phone ? 52 : 84, jobs = new Map<string, { s: Sign; w: number; h: number; at?: [number, number] }>();
   for (const s of signs) { const key = `${s.ar}|${s.en}|${s.style}|${s.icon ?? ""}|${s.col ?? ""}|${(s.w / s.h).toFixed(1)}`; if (jobs.has(key)) continue; const h = Math.round(Math.max(phone ? 28 : 44, Math.min(130, s.h * per))); jobs.set(key, { s, h, w: Math.min(W - 4, Math.round(h * s.w / s.h)) }); }
   let x = 0, y = 0, row = 0;
   for (const j of [...jobs.values()].sort((a, b) => b.h - a.h)) { if (x + j.w + 4 > W) { x = 0; y += row + 4; row = 0; } j.at = [x + 2, y + 2]; x += j.w + 4; row = Math.max(row, j.h); }
-  const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = Math.min(4096, 2 ** Math.ceil(Math.log2(y + row + 4)));
-  const g = canvas.getContext("2d")!; let n = 0;
-  for (const j of jobs.values()) { g.save(); g.beginPath(); g.rect(j.at![0], j.at![1], j.w, j.h); g.clip(); draw(g, j.s, j.at![0], j.at![1], j.w, j.h); g.restore(); if (++n % 6 === 0) yield; }
-  const halls = new Map<Hall, { pos: number[]; uv: number[]; idx: number[] }>();
+  const canvas = paper(W, Math.min(4096, 2 ** Math.ceil(Math.log2(y + row + 4))));
+  const g = canvas.getContext("2d") as G;
+  for (const j of jobs.values()) { g.save(); g.beginPath(); g.rect(j.at![0], j.at![1], j.w, j.h); g.clip(); draw(g, j.s, j.at![0], j.at![1], j.w, j.h); g.restore(); yield; }
+  const halls = new Map<Hall, SignMesh>();
   for (const s of signs) {
     const j = jobs.get(`${s.ar}|${s.en}|${s.style}|${s.icon ?? ""}|${s.col ?? ""}|${(s.w / s.h).toFixed(1)}`)!; let o = halls.get(s.hall); if (!o) halls.set(s.hall, o = { pos: [], uv: [], idx: [] });
     hang(o, s, [j.at![0] / W, 1 - (j.at![1] + j.h) / canvas.height, (j.at![0] + j.w) / W, 1 - j.at![1] / canvas.height]);

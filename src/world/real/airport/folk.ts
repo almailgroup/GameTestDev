@@ -39,7 +39,7 @@ export interface Soul {
   path: P2[]; seg: number; script: Generator<void, void, void> | null; /** on a moving stair or walk */ ride: number; busy: string;
 }
 /** a bag by itself: on a belt, or going round a carousel */
-export interface Loose { u: number; v: number; y: number; yaw: number; hue: number; tall: boolean; lie: boolean; /** where it goes, [u, v, y] each, and how fast */ way: [number, number, number][]; k: number; speed: number; /** a carousel's, and how far round */ belt: number; s: number; owner: Soul | null; gone: boolean }
+export interface Loose { u: number; v: number; y: number; yaw: number; hue: number; tall: boolean; lie: boolean; /** where it goes, [u, v, y] each, and how fast */ way: [number, number, number][]; k: number; speed: number; /** a carousel's, and how far round */ belt: number; s: number; owner: Soul | null; gone: boolean; /** how far down it has come out of the middle onto the belt */ down: number }
 
 const TAU = Math.PI * 2, wrap = (a: number): number => { a = (a + Math.PI) % TAU; return a < 0 ? a + Math.PI : a - Math.PI; };
 const clamp = (x: number, a: number, b: number): number => x < a ? a : x > b ? b : x;
@@ -227,8 +227,21 @@ export class Folk {
     }
     for (let k = this.loose.length - 1; k >= 0; k--) { const b = this.loose[k]!; if (b.gone) this.loose.splice(k, 1); else this.carry(b, dt); }
   }
+  /** the carousels: bags of people who aren't here yet go round, and each new one comes down where there's a gap */
+  private readonly due_: { belt: number; seed: number; owner: Soul | null }[] = [];
+  private belts(): void {
+    const want = Math.round(5 + 8 * bustle(this.o.hour()));
+    for (const belt of [1, 2, 3]) {
+      const on = this.loose.filter(b => b.belt === belt), wait = this.due_.filter(b => b.belt === belt);
+      if (on.length + wait.length < want - belt && this.r() < 0.12) this.due_.push({ belt, seed: Math.floor(this.r() * 1e6), owner: null });
+      if (!wait.length || on.length > 34) continue;
+      for (const s of [6 + belt, 33 + belt]) if (on.every(b => { const d = Math.abs(((b.s - s) % ROUND + ROUND) % ROUND); return Math.min(d, ROUND - d) > 1.15; })) { const w = wait[0]!; this.due_.splice(this.due_.indexOf(w), 1); if (!w.owner || w.owner.on) this.comes(w.belt, w.seed, w.owner, s, 0); break; }
+    }
+  }
+  private comes(belt: number, seed: number, owner: Soul | null, s: number, down: number): void { const b = this.bag(seed, [[0, 0, 0]], 0.45); b.belt = belt; b.s = s; b.owner = owner; b.down = down; b.tall = seed % 5 > 1; this.carry(b, 0); if (owner) this.heard?.("belt", b.u, b.v, G); }
   /** once a second: which gates board, and whether anybody else should come */
   private look(): void {
+    this.belts();
     this.boarding.clear(); this.gates.clear();
     for (const f of this.o.flights.departures) if (f.plane && f.gate >= 29) { this.gates.add(f.gate); if (f.state === "boarding" || f.state === "final") this.boarding.add(f.gate); }
     if ((this.due -= 1) > 0) return;
@@ -239,6 +252,7 @@ export class Folk {
   }
   /** everybody somewhere in their day already, as it is when you come in */
   fill(): void {
+    for (const belt of [1, 2, 3]) { const n = Math.round(5 + 8 * bustle(this.o.hour())) - belt; for (let k = 0; k < n; k++) this.comes(belt, Math.floor(this.r() * 1e6), null, (k + this.r() * 0.6) * ROUND / n, 1); }
     this.look(); this.grid.clear();
     const b = bustle(this.o.hour());
     let out = 0, all = 0; for (const y of this.pool) all += y.all.length;
@@ -576,9 +590,12 @@ export class Folk {
     const yaw = d.at.yaw + Math.PI, c = Math.cos(yaw), s = Math.sin(yaw), at = (x: number, z: number): P2 => { const X = x + 0.5, Z = z - 1.95; return [d.at.u + X * c + Z * s, d.at.v - X * s + Z * c]; }, a = at(0.68, 1.1), b = at(0.68, 0.1), e = at(0.68, -0.75);
     for (let k = 0; k < (p.trolley ? 3 : 1); k++) { const l = this.bag(p.seed + k * 77, [[...a, G + 0.33], [...b, G + 0.33], [...e, G + 0.45], [e[0], 111.4, G + 0.45]], 0.45); l.k = 0; l.s = -k * 2.4; l.tall = false; l.lie = true; l.owner = null; }
   }
-  private bag(seed: number, way: [number, number, number][], speed: number): Loose { const w = way[0]!, l: Loose = { u: w[0], v: w[1], y: w[2], yaw: 0, hue: seed % 997 / 997, tall: true, lie: true, way, k: 0, speed, belt: 0, s: 0, owner: null, gone: false }; const n = way[1]; if (n) l.yaw = Math.atan2(n[0] - w[0], n[1] - w[1]); this.loose.push(l); return l; }
+  private bag(seed: number, way: [number, number, number][], speed: number): Loose { const w = way[0]!, l: Loose = { u: w[0], v: w[1], y: w[2], yaw: 0, hue: seed % 997 / 997, tall: true, lie: true, way, k: 0, speed, belt: 0, s: 0, owner: null, gone: false, down: 1 }; const n = way[1]; if (n) l.yaw = Math.atan2(n[0] - w[0], n[1] - w[1]); this.loose.push(l); return l; }
   private carry(b: Loose, dt: number): void {
-    if (b.belt) { b.s += b.speed * dt; const q = loop(b.belt, b.s); b.u = q[0]; b.v = q[1]; b.y = G + 0.5; b.yaw = q[2]; return; }
+    if (b.belt) { b.s += b.speed * dt; const q = loop(b.belt, b.s), k = 1 - b.down; b.down = Math.min(1, b.down + dt / 1.3);
+      // (out of the middle: over its edge, down the slope and onto the belt among the others)
+      b.u = q[0] + Math.cos(q[2]) * -1.15 * k; b.v = q[1] + Math.sin(q[2]) * 1.15 * k; b.y = G + 0.5 + 0.48 * Math.min(1, k * 1.7); b.yaw = q[2]; return;
+    }
     if (b.s < 0) { b.s += dt; return; }
     let d = b.speed * dt;
     while (d > 0) { const w = b.way[b.k + 1]; if (!w) { b.gone = true; return; } const a = w[0] - b.u, c = w[1] - b.v, e = w[2] - b.y, l = Math.hypot(a, c, e); if (l <= d) { b.u = w[0]; b.v = w[1]; b.y = w[2]; d -= l; b.k++; } else { b.u += a / l * d; b.v += c / l * d; b.y += e / l * d; if (Math.abs(a) + Math.abs(c) > 0.05) b.yaw += clamp(wrap(Math.atan2(a, c) - b.yaw), -2.5 * dt, 2.5 * dt); d = 0; } }
@@ -713,9 +730,10 @@ export class Folk {
         yield* this.turn(p, a.yaw); const has = !p.child && r() < 0.86; p.stance = r() < 0.4 ? "phone" : r() < 0.4 ? "fold" : "easy";
         if (has) {
           // (theirs comes up in a while, among the others', and round to them)
-          yield* this.wait(p, 3 + r() * 22); const b = this.bag(p.seed, [[0, 0, 0]], 0.45); b.belt = belt; b.s = r() * 60; b.owner = p; this.heard?.("belt", a.u, a.v, G);
-          for (let t = 0; t < 170; t += this.dt) { this.halt(p); if (Math.hypot(b.u - p.u, b.v - p.v) < 1.78 && t > 1.5) break; if (t > 6 && p.stance === "phone" && Math.hypot(b.u - p.u, b.v - p.v) < 6) p.stance = "easy"; yield; }
-          p.stance = "reach"; yield* this.wait(p, 0.75); b.gone = true; p.case_ = true; p.stance = "pull"; yield* this.wait(p, 0.7);
+          yield* this.wait(p, 3 + r() * 22); this.due_.push({ belt, seed: p.seed, owner: p });
+          let b: Loose | undefined;
+          for (let t = 0; t < 190; t += this.dt) { this.halt(p); b ??= this.loose.find(o => o.owner === p && o.belt); if (!b) { yield; continue; } if (b.down === 1 && Math.hypot(b.u - p.u, b.v - p.v) < 1.78 && t > 1.5) break; if (t > 6 && p.stance === "phone" && Math.hypot(b.u - p.u, b.v - p.v) < 6) p.stance = "easy"; yield; }
+          p.stance = "reach"; yield* this.wait(p, 0.75); if (b) b.gone = true; p.case_ = true; p.stance = "pull"; yield* this.wait(p, 0.7);
         } else yield* this.wait(p, 10 + r() * 20);
         this.let_(p, a);
       }
@@ -776,6 +794,8 @@ export class Folk {
 const YOU = { speed: 0, yaw: 0, party: null, case_: false, stuck: 0 };
 const key = (u: number, v: number): number => Math.floor(u / 2) * 4096 + Math.floor(v / 2);
 const ease = (t: number): number => t * t * (3 - 2 * t);
+/** how far it is round one, m */
+const ROUND = 2 * 19.6 + TAU * 2.4;
 /** the belts' loop: where a bag is `s` m round carousel `n`, and which way it goes */
 export function loop(n: number, s: number): [number, number, number] {
   const u = -34 - 28 * n, v = 68, L = 26, W = 6.4, r = W / 2 - 0.8, a = L - W, C = 2 * a + TAU * r; s = ((s % C) + C) % C;

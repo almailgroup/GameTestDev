@@ -92,7 +92,7 @@ import { RealRoadside } from "./roadside/RealRoadside";
 import { RealInteriors } from "./interiors/RealInteriors";
 import { withKerb } from "./airport/kerb";
 import { Offers as TerminalOffers } from "./airport/offers";
-import { Terminal } from "./airport/Terminal";
+import { HERE, Terminal } from "./airport/Terminal";
 import { prayerPull } from "../life/prayer";
 import { People as TerminalPeople } from "./airport/People";
 import { DoorPrompt } from "./interiors/prompt";
@@ -450,7 +450,7 @@ export async function startReal(s: Shared): Promise<void> {
   const roads = overviewRoads(rw.overview);
   const minimap = new Minimap(stage, roads), areaLabel = new AreaLabel(stage);
   /** the area and the street you're in, asked a few times a second */
-  let inArea: PlaceName | null = null, onStreet: ReturnType<typeof streetAt> = null, askArea = 0;
+  let inArea: { en: string; ar: string } | null = null, onStreet: ReturnType<typeof streetAt> = null, askArea = 0;
   minimap.onArrive = d => hud.toast(`You've arrived: ${d.name}`);
   // the buildings' footprints, faint, under the roads (each tile's drawn once into a picture of its own, one new tile a draw at most)
   const footprints = new Map<string, { src: Float32Array; img: HTMLCanvasElement }>();
@@ -799,7 +799,7 @@ export async function startReal(s: Shared): Promise<void> {
       minimap.el.classList.toggle("above-wheel", drive.driving);
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, world3d && options.get("gameplay.miniMap"));
       breeze(performance.now() / 1000);
-      if ((askArea -= real) <= 0) { askArea = 0.3; const at = car ?? pp; inArea = areaAt(placeNames, at.x, at.z).in; onStreet = streetAt(rw.nearTiles(), at.x, at.y, at.z, onStreet?.en); }
+      if ((askArea -= real) <= 0) { askArea = 0.3; const at = car ?? pp; inArea = terminal?.inside ? HERE : areaAt(placeNames, at.x, at.z).in; onStreet = terminal?.inside ? null : streetAt(rw.nearTiles(), at.x, at.y, at.z, onStreet?.en); }
       if (!arrival.busy) areaLabel.update(real, inArea, onStreet, options.get("gameplay.areaNames") && !paused && !hover.active && !mapScreen?.open, options.get("gameplay.miniMap"));
     }
     runCarScreen(carScreen, drive, camera, input, !paused && !phone.out && !hover.active && !photoOn, !!touch);

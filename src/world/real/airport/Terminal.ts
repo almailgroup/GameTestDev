@@ -19,7 +19,7 @@ import { F0, G, MID, toLocal, toWorld, TURN, U, type P2 } from "./frame";
 import { CLEAR } from "./glass";
 import { terminalMaterial } from "./materials";
 import { Carriers, SlidingDoors, Steps } from "./moving";
-import { flat, signBoards } from "./signs";
+import { flat, signBoards, type SignMesh } from "./signs";
 import type { HallSounds } from "./sound";
 
 export interface TerminalOptions {
@@ -35,6 +35,9 @@ export interface Dweller { update(dt: number, now: { at: V3; camera: THREE.Camer
 const NEAR = 760, FAR = 1150;
 const SEES: Record<Hall, readonly Hall[]> = { land: ["land", "sec", "bag"], sec: ["sec", "land", "duty"], duty: ["duty", "sec", "air"], air: ["air", "duty"], corr: ["corr", "immi"], immi: ["immi", "corr", "bag"], bag: ["bag", "immi", "land"] };
 
+/** where you are, as it's said over the mini map */
+export const HERE = { en: "Kuwait Airport · Terminal 2", ar: "مطار الكويت · مبنى الركاب ٢" };
+interface Signs { bitmap: ImageBitmap; halls: [Hall, SignMesh][] }
 export class Terminal {
   readonly group = new THREE.Group();
   readonly flights = new Flights();
@@ -78,9 +81,10 @@ export class Terminal {
   private start(): void {
     this.asked = performance.now();
     const w = this.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    w.onmessage = (e: MessageEvent<{ data?: TerminalData; chunk?: Chunk; done?: boolean; error?: string; way?: { id: number; pts: P2[] | null }; sounds?: HallSounds }>) => {
+    w.onmessage = (e: MessageEvent<{ data?: TerminalData; chunk?: Chunk; done?: boolean; error?: string; way?: { id: number; pts: P2[] | null }; sounds?: HallSounds; signs?: Signs | null }>) => {
       if (this.worker !== w) return;
       const m = e.data;
+      if (m.signs !== undefined) { this.signs = m.signs; return; }
       if (m.sounds) { this.sounds = m.sounds; return; }
       if (m.way) { const f = this.asks.get(m.way.id); this.asks.delete(m.way.id); f?.(m.way.pts); return; }
       if (m.error) { console.warn("terminal", m.error); w.terminate(); this.worker = null; return; }
@@ -90,6 +94,7 @@ export class Terminal {
     };
     w.postMessage({ lite: this.o.mobile });
   }
+  private signs: Signs | null | undefined;
   /** what it sounds like, once it's been worked out (People.ts plays it) */
   sounds: HallSounds | null = null;
   private readonly asks = new Map<number, (way: P2[] | null) => void>(); private askN = 0;
@@ -108,10 +113,15 @@ export class Terminal {
     const turn = (u: number, v: number): readonly [number, number] => { const p = toWorld(u, v); return [p[0] - MID[0], p[1] - MID[1]]; };
     const self = this;
     this.steps = (function* () {
-      const s = yield* signBoards(d.signs, self.o.mobile), tex = new THREE.CanvasTexture(s.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = self.o.mobile ? 2 : 8;
+      // (the worker drew them; where it couldn't, here, one a frame)
+      while (self.signs === undefined) yield;
+      let tex: THREE.Texture, halls: Iterable<readonly [Hall, SignMesh]>;
+      if (self.signs) { tex = new THREE.Texture(self.signs.bitmap as unknown as HTMLImageElement); tex.flipY = false; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true; halls = self.signs.halls; for (const [, a] of halls) for (let k = 1; k < a.uv.length; k += 2) a.uv[k] = 1 - a.uv[k]!; }
+      else { const s = yield* signBoards(d.signs, self.o.mobile, (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h })); tex = new THREE.CanvasTexture(s.canvas); halls = s.halls; }
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = self.o.mobile ? 2 : 8;
       self.signMat = new THREE.MeshBasicMaterial({ map: tex, color: 0xe2e2e2, transparent: true, alphaTest: 0.08 });
       yield;
-      for (const [hall, a] of s.halls) { const m = new THREE.Mesh(flat(a, turn), self.signMat); m.name = `airport signs ${hall}`; self.add(hall, m); yield; }
+      for (const [hall, a] of halls) { const m = new THREE.Mesh(flat(a, turn), self.signMat); m.name = `airport signs ${hall}`; self.add(hall, m); yield; }
       self.boards = new Boards(self.o.mobile);
       for (const { hall, mesh } of self.boards.meshes(d.screens, turn)) self.add(hall, mesh);
       yield;
@@ -129,7 +139,8 @@ export class Terminal {
     };
     for (const f of d.floors) {
       const t = new Float32Array(f.tris.length); for (let k = 0; k < t.length; k += 3) { const p = toWorld(f.tris[k]!, f.tris[k + 2]!); t[k] = p[0]; t[k + 1] = f.tris[k + 1]!; t[k + 2] = p[1]; }
-      this.bodies.push(w.addMesh(t, { friction: 0.8, quick: true })); yield;
+      // (its triangles so many at a time)
+      for (let k = 0; k < t.length; k += 9 * 900) { this.bodies.push(w.addMesh(t.slice(k, k + 9 * 900), { friction: 0.8, quick: true })); yield; }
     }
     for (const f of [...box(d.wall), ...box(d.low, this.o.furniture), ...box(d.glass)]) { f(); yield; }
     this.carriers = new Carriers(w as never, d.movers, 0);
@@ -164,7 +175,7 @@ export class Terminal {
     const t0 = performance.now(), mark = (what: string, t: number): void => { const ms = performance.now() - t; if (ms > 12 && this.stats.slow.length < 40) this.stats.slow.push(`${what} ${ms.toFixed(0)}`); };
     // (taken in a piece at a time; the building's glass clears when the halls are there)
     const near = far < 330, budget = this.o.mobile ? 1.2 : 2;
-    do { const t = performance.now(); if (this.steps) { if (this.steps.next().done) this.steps = null; mark(`step ${this.stepN++}`, t); } else { const f = this.todo.shift(); if (!f) break; f(); mark("mesh", t); } } while (performance.now() - t0 < budget * 0.5);
+    do { const t = performance.now(); if (this.steps) { if (this.steps.next().done) this.steps = null; mark(`step ${this.stepN++}`, t); } else { const f = this.todo.shift(); if (!f) break; f(); mark("mesh", t); } } while (performance.now() - t0 < budget * 0.5 && !(this.steps && this.signs === undefined && !this.todo.length));
     if (this.data && !this.steps && !this.todo.length && this.done && !this.ready) { const t = performance.now(); this.ready = true; this.onReady?.(this); mark("people", t); }
     if (this.data && !this.solid && far < 420) { const t = performance.now(); this.bodiesOf ??= this.solids(this.data); if (this.bodiesOf.next().done) this.bodiesOf = null; mark("solid", t); }
     else if (this.solid && far > 560) this.drop();
@@ -229,7 +240,7 @@ export class Terminal {
     for (const w of this.dwellers) w.dispose(); this.dwellers.length = 0; this.offers.length = 0;
     for (const m of this.meshes) { m.mesh.geometry.dispose(); m.mesh.removeFromParent(); } this.meshes.length = 0; this.halls.clear(); this.inside = null; this.prompt = null; this.stats.chunks = this.stats.triangles = 0;
     this.stepsOf?.mesh.removeFromParent(); this.stepsOf?.dispose(); this.stepsOf = null; this.doors?.mesh.removeFromParent(); this.doors?.dispose(); this.doors = null; this.boards?.dispose(); this.boards = null;
-    this.signMat?.map?.dispose(); this.signMat?.dispose(); this.signMat = null; if (this.o.lamps && this.light.i) { this.light.i = 0; this.o.lamps.lend = null; } this.drop();
+    this.signs?.bitmap.close(); this.signs = undefined; this.signMat?.map?.dispose(); this.signMat?.dispose(); this.signMat = null; if (this.o.lamps && this.light.i) { this.light.i = 0; this.o.lamps.lend = null; } this.drop();
   }
   dispose(): void { this.clear(); this.group.removeFromParent(); }
 }
