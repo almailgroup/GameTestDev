@@ -39,3 +39,13 @@
 .touch-ui .law-stars { top: 62px; }
 .law-call { position: absolute; left: 0; top: 0; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; pointer-events: none; background: radial-gradient(closest-side, rgb(30 33 38 / .85) 78%, transparent 80%), conic-gradient(#fff var(--k, 0deg), rgb(255 255 255 / .25) 0); }
 .law-call svg { width: 17px; height: 17px; }
+/* a plaque, up close */
+.read-card { position: absolute; z-index: 7; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, 82vw); max-height: 78vh; overflow: auto; padding: 24px 28px 18px; border-radius: 6px; background: rgb(22 26 31 / .9); color: #fff; box-shadow: 0 12px 40px rgb(0 0 0 / .35); cursor: pointer; animation: read-in .2s ease-out; }
+.read-card[hidden] { display: none; }
+.read-card h2 { margin: 0; font-size: 24px; font-weight: 650; line-height: 1.25; }
+.read-card p { margin: 12px 0 0; font-size: 17px; line-height: 1.55; }
+.read-card p.when { margin-top: 4px; font-size: 15px; opacity: .72; }
+.read-card small { display: block; margin-top: 18px; font-size: 13px; opacity: .6; }
+@keyframes read-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .read-card { animation: none; } }
+@media (max-height: 460px) { .read-card { padding: 16px 20px 12px; } .read-card h2 { font-size: 20px; } .read-card p { font-size: 15px; margin-top: 8px; } .read-card small { margin-top: 10px; } }

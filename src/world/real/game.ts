@@ -99,6 +99,7 @@ import { Trouble } from "../../game/body/Trouble";
 import { Everyday } from "../../game/body/Everyday";
 import { Ledges } from "../../game/body/Ledges";
 import { Pushing } from "../../game/body/Pushing";
+import { Reading } from "../../game/body/Reading";
 import { Rest } from "../../game/body/Rest";
 import { Roadside } from "../../game/body/Roadside";
 import { Gestures } from "../../game/body/Gestures";
@@ -654,7 +655,7 @@ export async function startReal(s: Shared): Promise<void> {
   onLook(q => { lens.level = q.lens; });
 
   // what the phone's apps do in the world (game/services): fetched once there's a game to do it in; the taxi's back seat has your body as the ferry's deck does
-  let services: LiveServices | null = null, rode = false, body: BodyLife | null = null, folk: People | null = null, trouble: Trouble | null = null, gestures: Gestures | null = null, rest: Rest | null = null, ledges: Ledges | null = null, pushing: Pushing | null = null, day: Everyday | null = null, things: Things | null = null, stranded: Roadside | null = null, squeeze = 0, vaulting = false, tillIn = 0;
+  let services: LiveServices | null = null, rode = false, body: BodyLife | null = null, folk: People | null = null, trouble: Trouble | null = null, gestures: Gestures | null = null, rest: Rest | null = null, ledges: Ledges | null = null, pushing: Pushing | null = null, reading: Reading | null = null, day: Everyday | null = null, things: Things | null = null, stranded: Roadside | null = null, squeeze = 0, vaulting = false, tillIn = 0;
   const here: { till: { x: number; z: number; shop: string | null } | null } = { till: null };
   let towelIn = 0;
   let atTill: ((spot: { x: number; z: number; shop: string | null } | null) => void) | null = null;
@@ -691,6 +692,12 @@ export async function startReal(s: Shared): Promise<void> {
       later: (what, then) => { const p = player.character.root.position; mine.world.fadeTo({ x: p.x, z: p.z }, what, () => { env.timeOfDay = (env.timeOfDay + 1) % 24; then(); }); },
     });
     gestures = new Gestures({ stage, input, player, crowd, traffic, breathe: () => { b.vitals.s.breath = Math.min(b.vitals.most, b.vitals.s.breath + 12); } });
+    reading = new Reading({
+      stage, scene, input, player, prompt: (key, p) => mine.world.prompt(key, p), say: t => own.settings.pick(t),
+      places: (map?.places ?? []).filter(p => p.site).map(p => ({ id: p.site!.id, x: p.x, z: p.z, heading: p.heading })), ground: (x, z) => floorAt(x, z),
+      clear: (x, y, z) => y > SEA + 0.3 && !onRoads(rw.nearRoads(), x, z, 1.4) && !probe.boxHits({ x, y: y + 0.75, z }, 1.1, 1.1, 1.1, 0),
+      solid: (x, y, z, yaw, w, h, d) => { const b = solids.addBox({ x: w, y: h, z: d }, { x, y: y + h / 2, z }, { rotation: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) } }); return () => solids.remove(b); },
+    });
     pushing = new Pushing({
       input, player, toast: t => hud.toast(t), prompt: (key, p) => mine.world.prompt(key, p), cars: (x, z, r) => drive.services.near(x, z, r), get: id => drive.services.get(id), hold: (id, on) => drive.services.hold(id, on),
       turn: id => drive.services.turn(id), carry: (id, at, q, rolled, steer) => drive.services.carry(id, at, q, rolled, steer), clear: (id, x, z, yaw, way) => drive.services.clear(id, x, z, yaw, way), ground: (x, z) => floorAt(x, z),
@@ -733,7 +740,7 @@ export async function startReal(s: Shared): Promise<void> {
       } : null);
     };
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures, rest, ledges, pushing, day, things, stranded, traces });
+    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures, rest, ledges, pushing, reading, day, things, stranded, traces });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -859,6 +866,7 @@ export async function startReal(s: Shared): Promise<void> {
       if (day && !paused) { day.hold(ctl); day.step(raw * timeScale); }
       if (!paused) things?.hold(ctl, input.padTapped("B") || input.tapped("KeyZ"));
       // (sat down, leaning, or keeping along a wall: he goes where that has him)
+      reading?.update(real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && player.gettingUp <= 0 && !player.perch && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !byDoor && !drive.boarding, ctl);
       const move = { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX };
       const onEdge = ledges?.update(paused ? 0 : raw * timeScale, real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && player.gettingUp <= 0 && !player.perch && !rest?.resting && !rest?.cover && !body?.picking && !things?.busy && !folk?.on && !byDoor && !drive.prompting, ctl, move) ?? null;
       const atCar = pushing && !onEdge ? pushing.update(paused ? 0 : raw * timeScale, real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && !player.crouched && player.gettingUp <= 0 && !player.perch && !rest?.resting && !rest?.cover && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !byDoor && !trouble?.yielded && !drive.boarding, ctl, move) : null;
