@@ -960,7 +960,7 @@ function furniture(P: Planter): void {
         // (their fronts, +z, to the road; a bench's too, its back to the wall; a panel's across the way, for who drives by)
         case "shelter": P.put("bus-shelter", x, z, { ...o, yaw: to, r: 1.5 }); break;
         case "mupi": P.put(r() < 0.5 ? "mupi-a" : "mupi-b", x, z, { ...o, yaw: to + Math.PI / 2 + (r() < 0.5 ? Math.PI : 0), r: 0.7 }); break;
-        case "planter": if (P.put("planter", x, z, { ...o, yaw: to })) for (const e of [-0.33, 0.3]) P.put(r() < 0.6 ? "duranta" : "hibiscus", x + dx * e, z + dz * e, { on: "kerb", y: y + 0.42, within: true, r: 0.1, yaw: r() * TAU, s: 0.42 + r() * 0.1, sy: 0.36 + r() * 0.12 }); break;
+        case "planter": if (P.put("planter", x, z, { ...o, yaw: to })) for (const e of [-0.33, 0.3]) { const hedge = r() < 0.75, k = hedge ? 0.4 : 0.6; P.put(hedge ? "willow-hedge" : "bottlebrush", x + dx * e, z + dz * e, { on: "kerb", y: y + 0.42, within: true, r: 0.1, yaw: r() * TAU, s: k + r() * 0.06, sy: k + r() * 0.14 }); } break;
         case "tree": {
           if (P.inBuilding(x, z, 1.7) || !P.put("tree-pit", x, z, { ...o, yaw: to, y: y + 0.01 })) break;
           // (a street has one kind of tree, a stretch at a time)
