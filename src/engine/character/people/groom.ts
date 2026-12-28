@@ -340,7 +340,7 @@ export class Crop {
   /** the mass: the volume's own surface, drawn in a little, furrowed, down to the skin at its edge */
   mass(to: Mesh, fine: Fineness): void {
     // (a mouth is small: with a head's big triangles a beard lay across the lips)
-    const { style } = this, step = fine.mass * style.coarse * (this.slot !== 2 && fine.layers.length === 1 ? 0.72 : 1), nb = Math.ceil(NB / step), lone = !fine.layers.length;
+    const { style } = this, step = fine.mass * style.coarse * (this.slot !== 2 && fine.layers.length === 1 ? 0.76 : 1), nb = Math.ceil(NB / step), lone = !fine.layers.length;
     interface P { a: number; b: number; e: number; id: number; /** (the same place, where the map's two sides meet) */ twin?: P }
     const grid: P[][] = [];
     for (let j = 0; j <= nb; j++) {
