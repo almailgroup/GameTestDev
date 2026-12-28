@@ -54,7 +54,7 @@ const FRAG = /* glsl */ `
     float lum = dot(p.rgb, vec3(0.34)); p.rgb = mix(p.rgb, mix(mix(vec3(lum), p.rgb, smoothstep(0.05, 0.3, lum)), vec3(0.43, 0.385, 0.28), 0.2) * vec3(1.02, 0.98, 0.9), p.a);
     vec3 land = p.rgb * uTint * (uSunCol * max(0.0, dot(normalize(vN), uSun)) * sun + uSky);
     // the sea: its own depth of colour, the sky on it more the flatter it's looked along, and the sun's path
-    vec2 w = vec2(texture2D(uWeatherTex, vAt.xz / 310.0 + uTime * 0.0021).r, texture2D(uWeatherTex, vAt.zx / 270.0 - uTime * 0.0017).r) - 0.5; vec3 n = normalize(vec3(w.x * 0.16, 1.0, w.y * 0.16));
+    vec2 w = vec2(texture2D(uWeatherTex, vAt.xz / 310.0 + uTime * 0.0021).r, texture2D(uWeatherTex, vAt.zx / 270.0 - uTime * 0.0017).r) - 0.5; float calm = 1.0 - smoothstep(900.0, 5000.0, d); w = w * calm * 0.16 + (vec2(texture2D(uWeatherTex, vAt.xz / 9100.0 + uTime * 0.0001).r, texture2D(uWeatherTex, vAt.zx / 7300.0).r) - 0.5) * 0.05 * (1.0 - calm); vec3 n = normalize(vec3(w.x, 1.0, w.y));
     float f = 0.02 + 0.98 * pow(1.0 - max(0.0, dot(n, -v)), 5.0); vec3 r = reflect(v, n); r.y = abs(r.y);
     // (as the near sea has it, water.ts: its own dark blue, a paler green over the shallows, the sky at a slant)
     vec3 light = uSeaSun * (0.5 + 0.5 * dot(n, uSun)) * 0.75 + mix(uHor, uSkyCol, 0.97) * 0.5, body = mix(vec3(0.0008, 0.0246, 0.0782), vec3(0.03, 0.17, 0.17), smoothstep(0.05, 0.22, p.g)) * 0.62; vec3 mirror = mix(uHor, uSkyCol, pow(clamp(r.y, 0.0, 1.0), 0.45)); mirror = mix(mirror, vec3(0.45, 0.89, 1.0), pow(1.0 - max(0.0, dot(n, -v)), 4.0) * 0.3) * 0.75;

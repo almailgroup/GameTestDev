@@ -33,7 +33,7 @@ export class FlightHud {
 
   constructor(stage: HTMLElement) {
     this.el.className = "flight"; this.el.hidden = true;
-    this.el.innerHTML = `<div class="fl-side"><div class="fl-row fast"><i>Speed</i><b class="v"></b></div><div class="fl-row"><i>Height</i><b class="h"></b></div><div class="fl-row"><i>Climb</i><b class="c"></b></div><div class="fl-row"><i>Heading</i><b class="d"></b></div>
+    this.el.innerHTML = `<div class="fl-side"><div class="fl-row fast"><i>Speed</i><b class="v"></b></div><div class="fl-row"><i>Height</i><b class="h"></b></div><div class="fl-row climb"><i>Climb</i><b class="c"></b></div><div class="fl-row"><i>Heading</i><b class="d"></b></div>
       <div class="fl-chips"><span class="gear">Gear</span><span class="flaps"></span><span class="spoil">Spoilers</span><span class="brake">Brake</span><span class="lamp">Lights</span></div></div>
       <div class="fl-dial"><svg viewBox="0 0 200 200" aria-hidden="true"><path class="sp-track" d="${arc(R, FROM, FROM + SWEEP)}"/><path class="sp-marks"/><path class="sp-speed" pathLength="1" d="${arc(R, FROM, FROM + SWEEP)}"/>
       <path class="sp-rtrack" d="${arc(R2, FROM, FROM + SWEEP)}"/><path class="sp-revs" pathLength="1" d="${arc(R2, FROM, FROM + SWEEP)}"/><path class="fl-lever" d="M${at(R2 - 6, 0)}L${at(R2 + 3, 0)}"/><path class="fl-want" d="M${at(R - 9, 0)}L${at(R + 6, 0)}"/>

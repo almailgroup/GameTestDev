@@ -129,6 +129,9 @@ export class Fly {
   /** what's looked at and streamed round: ahead of it the faster it goes */
   focus(out: THREE.Vector3): THREE.Vector3 { const v = this.crew.model.vel, t = clamp(this.speed / 60, 0, 1) * 4.5; return out.set(this.at.x + v.x * t, this.at.y, this.at.z + v.z * t); }
 
+  /** where it'll be in a moment and a half */
+  ahead(out: THREE.Vector3): THREE.Vector3 { const v = this.crew.model.vel; return out.set(this.at.x + v.x * 1.6, this.at.y, this.at.z + v.z * 1.6); }
+
   // ---- once a frame, before the controls -------------------------------------------------------------------
   update(dt: number, game: boolean, busy: boolean): void {
     const { input, player } = this.o, pressed = game && (input.tapped("KeyE") || input.padTapped("Y"));

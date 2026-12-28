@@ -708,7 +708,7 @@ export async function startReal(s: Shared): Promise<void> {
   const _focus = new THREE.Vector3(), _ahead = new THREE.Vector3(), _barge = new THREE.Vector3();
   /** what the physics is kept round, this frame: you, the vehicles moving */
   const bodies: { x: number; z: number }[] = [];
-  const flyFocus = new THREE.Vector3();
+  const flyFocus = new THREE.Vector3(), flyAhead = new THREE.Vector3();
   const hoverFocus = () => {
     camera.getWorldDirection(_ahead);
     const up = Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z));
@@ -824,7 +824,8 @@ export async function startReal(s: Shared): Promise<void> {
     const focus = hold ?? (hovering ? hoverFocus() : aboard ? fly!.focus(flyFocus) : car ?? pp);
     bodies.length = 0;
     // (up in the air nothing under it needs to be solid)
-    if (!aboard || fly!.low) bodies.push(pp);
+    // (and flying low, what's a moment ahead of it does: the buildings have to be in before it gets there)
+    if (!aboard) bodies.push(pp); else if (fly!.low) bodies.push(fly!.ahead(flyAhead));
     drive.moving(bodies);
     if (hold) bodies.push(hold);
     rw.update(focus, camera, raw, bodies);
@@ -972,7 +973,8 @@ export async function startReal(s: Shared): Promise<void> {
     life.heat = isCool(env.weather) ? 0 : 1;
     life.rain = env.now.rain; life.dust = env.now.dust;
     stoodCars.update(p, animDt);
-    if (hold) life.sleep(); else life.update(animDt, p, camera, env.timeOfDay);
+    // (nobody's to be seen from a plane that's high up or going fast)
+    if (hold || (aboard && (fly!.above > 160 || fly!.speed > 70))) life.sleep(); else life.update(animDt, p, camera, env.timeOfDay);
     carried.update(crowd.people);
     const tp = performance.now();
     if (lifeOn) { realLife.update(focus, raw); wildlife.update(animDt, _focus, camera); }
