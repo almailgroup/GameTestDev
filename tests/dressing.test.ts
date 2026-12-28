@@ -1,0 +1,78 @@
+import { describe, expect, it, vi } from "vitest";
+import { buildTabs, MenuPlace, type MenuHooks } from "../src/playground/ui/menuModel";
+import type { ChoiceRow, Row } from "../src/playground/ui/settingsModel";
+import { another, GROUPS, lookFor, Mirror } from "../src/playground/wardrobe/mirror";
+
+/** The wardrobe's tab in the menu, and what it tells the dressing room. */
+
+const choice = (id: string, of: string[], hidden?: () => boolean): ChoiceRow & { now: string } => {
+  const r = { kind: "choice" as const, id, label: id, about: "", now: of[0]!, choices: () => of.map(value => ({ value, label: value })), get: () => r.now, set: (v: string) => { r.now = v; }, ...(hidden ? { hidden } : {}) };
+  return r as never;
+};
+function tabs(rows: Row[], reset = vi.fn()) {
+  const settings = { pages: [{ id: "display", title: "Display", rows: [choice("d", ["a", "b"])] }, { id: "wardrobe", title: "Wardrobe", rows }], reset, waiting: () => false, restart: () => {}, about: () => ["", ""] as const, onChange: () => {} };
+  const hooks: MenuHooks = { viewpoints: [], visit: () => {}, photo: () => {}, resume: () => {}, settings };
+  return { all: buildTabs(hooks, { leave: f => f(), device: () => "keyboard" as never, credits: [] }), reset };
+}
+
+describe("the wardrobe in the menu", () => {
+  it("has a tab of its own, its rows by what they're about, and isn't among the settings", () => {
+    const { all } = tabs([choice("you.wears", ["dishdasha", "polo"]), choice("you.head", ["ghutra", "cap"]), choice("you.beard", ["full", "none"]), choice("you.brandNew", ["1", "2"])]);
+    const w = all.find(t => t.id === "wardrobe")!;
+    expect(w.entries.map(e => e.title)).toEqual(["Clothes", "Headdress", "Face", "Surprise me", "As you came"]);
+    expect(w.entries[0]!.rows!.map(r => (r as ChoiceRow).id)).toEqual(["you.wears", "you.brandNew"]);
+    expect(all.find(t => t.id === "settings")!.entries.map(e => e.title)).toEqual(["Display"]);
+  });
+
+  it("every row of the game's own wardrobe has a place, and none is under two headings", () => {
+    const rows = GROUPS.flatMap(g => g.rows);
+    expect(new Set(rows).size).toBe(rows.length);
+    for (const r of ["you.wears", "you.head", "you.drape", "you.colour", "you.set", "you.shoes", "you.watch", "you.beard", "you.eyewear"]) expect(rows).toContain(r);
+  });
+
+  it("a heading whose rows are all away is away, and the pick steps over it", () => {
+    let robe = true;
+    const { all } = tabs([choice("you.wears", ["dishdasha", "polo"]), choice("you.head", ["ghutra", "cap"], () => !robe), choice("you.beard", ["full", "none"])]);
+    const p = new MenuPlace(all);
+    p.goTo("wardrobe");
+    p.move(1);
+    expect(p.entry!.title).toBe("Headdress");
+    robe = false;
+    p.settle();
+    expect(p.entry!.title).toBe("Face");
+    p.move(-1);
+    expect(p.entry!.title).toBe("Clothes");
+  });
+
+  it("surprises you with another outfit, and leaves your face alone; and puts it all back", () => {
+    const wears = choice("you.wears", ["dishdasha", "polo", "suit"]), beard = choice("you.beard", ["full", "none"]);
+    const { all, reset } = tabs([wears, beard]), w = all.find(t => t.id === "wardrobe")!;
+    for (let i = 0; i < 12; i++) { const was = wears.now; w.entries.find(e => e.id === "wardrobe.surprise")!.act!(); expect(wears.now).not.toBe(was); expect(beard.now).toBe("full"); }
+    w.entries.find(e => e.id === "wardrobe.reset")!.act!();
+    expect(reset).toHaveBeenCalledWith("wardrobe");
+  });
+});
+
+describe("the mirror", () => {
+  it("looks at what's being chosen, turned back towards you for each; from the front whenever it opens", () => {
+    const m = new Mirror();
+    m.show(true);
+    m.turn(3);
+    m.zoom(9);
+    expect(m.near).toBe(1);
+    m.see("all");
+    expect(m.turned).toBe(3);
+    m.see(lookFor("you.shoes"));
+    expect([m.look, m.near]).toEqual(["feet", 0]);
+    expect(m.turned).toBeLessThan(1.3);
+    m.show(false);
+    m.show(true);
+    expect([m.look, m.turned]).toEqual(["all", 0]);
+    expect(lookFor("something.else")).toBe("all");
+  });
+
+  it("another of a row's choices is never the one it has, unless there's only that", () => {
+    for (const d of [0, 0.5, 0.999, 1]) expect(another(["a", "b", "c"], "b", () => d)).not.toBe("b");
+    expect(another(["a"], "a")).toBe("a");
+  });
+});

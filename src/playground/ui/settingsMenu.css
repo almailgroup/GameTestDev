@@ -5,6 +5,13 @@
 .gm [hidden], .gm[hidden] { display: none !important; }
 /* (what the settings change is seen behind them as they're changed) */
 .gm[data-tab="settings"] { background: rgb(8 16 26 / 0.34); }
+/* (the wardrobe: you, standing in a room of your own at the right) */
+.gm[data-tab="wardrobe"] { background: none; animation: none; }
+.gm-you { grid-area: side; display: none; min-height: 0; cursor: grab; touch-action: none; }
+.gm-you:active { cursor: grabbing; }
+.gm.mirrored[data-tab="wardrobe"] .gm-you { display: block; }
+.gm.mirrored[data-tab="wardrobe"] .gm-frame { grid-template: "name info info" auto "top top top" auto "cats body side" minmax(0, 1fr) "about about side" auto "hints hints hints" auto / 13.5em minmax(0, 27em) minmax(0, 1fr); }
+.gm.mirrored[data-tab="wardrobe"] .gm-side { grid-area: about; }
 @keyframes gm-in { from { opacity: 0; } }
 .gm-frame { position: absolute; inset: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); max-width: 80em; max-height: 47em; margin: auto; display: grid; grid-template: "name info info" auto "top top top" auto "cats body side" minmax(0, 1fr) "hints hints hints" auto / 13.5em minmax(0, 1fr) 16em; gap: 10px var(--gm-gap); }
 .gm button { margin: 0; border: 0; border-radius: 0; font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
@@ -127,6 +134,7 @@
 @media (max-width: 880px), (max-height: 520px) {
   .gm-frame { inset: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); grid-template: "name info" auto "top top" auto "cats body" minmax(0, 1fr) "cats side" auto "hints hints" auto / 14.5em minmax(0, 1fr); gap: 8px var(--gm-gap); }
   .gm[data-tab="settings"] .gm-frame, .gm[data-tab="controls"] .gm-frame { grid-template-columns: 9.6em minmax(0, 1fr); }
+  .gm.mirrored[data-tab="wardrobe"] .gm-frame { grid-template: "name info info" auto "top top top" auto "cats body side" minmax(0, 1fr) "about about side" auto "hints hints hints" auto / 8.2em minmax(0, 22em) minmax(9em, 1fr); }
   .gm-frame > .gm-side { margin-top: calc(var(--gm-gap) - 8px); }
   .wide .gm-body { grid-area: 3 / 2 / 5 / 3; }
   .gm h1 { font-size: 1.3em; }
@@ -145,6 +153,9 @@
 @media (max-width: 620px) {
   .gm-frame, .gm[data-tab] .gm-frame { grid-template: "name" auto "info" auto "top" auto "cats" auto "body" minmax(0, 1fr) "side" auto "hints" auto / minmax(0, 1fr); gap: 10px; }
   .wide .gm-body { grid-area: 5 / 1 / 7 / 2; }
+  /* (upright: you over the rows) */
+  .gm.mirrored[data-tab="wardrobe"] .gm-frame { grid-template: "name" auto "top" auto "side" minmax(0, 1fr) "cats" auto "body" auto "hints" auto / minmax(0, 1fr); }
+  .gm.mirrored[data-tab="wardrobe"] .gm-side, .gm.mirrored[data-tab="wardrobe"] .gm-info { display: none; }
   .gm h1 { min-height: var(--gm-tall); font-size: 1.6em; display: flex; align-items: center; }
   .gm-info { justify-content: start; }
   .gm-info b { order: 0; }
