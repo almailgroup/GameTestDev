@@ -94,6 +94,7 @@ import { BodyLife } from "../../game/body/BodyLife";
 import { hemmed, InHand } from "../../game/body/InHand";
 import { People } from "../../game/body/People";
 import { Trouble } from "../../game/body/Trouble";
+import { Rest } from "../../game/body/Rest";
 import { Gestures } from "../../game/body/Gestures";
 import { join, kd, T as both } from "../../game/services/text";
 import { Visits } from "./interiors/visits";
@@ -641,7 +642,7 @@ export async function startReal(s: Shared): Promise<void> {
   onLook(q => { lens.level = q.lens; });
 
   // what the phone's apps do in the world (game/services): fetched once there's a game to do it in; the taxi's back seat has your body as the ferry's deck does
-  let services: LiveServices | null = null, rode = false, body: BodyLife | null = null, folk: People | null = null, trouble: Trouble | null = null, gestures: Gestures | null = null, squeeze = 0, vaulting = false, tillIn = 0;
+  let services: LiveServices | null = null, rode = false, body: BodyLife | null = null, folk: People | null = null, trouble: Trouble | null = null, gestures: Gestures | null = null, rest: Rest | null = null, squeeze = 0, vaulting = false, tillIn = 0;
   let atTill: ((spot: { x: number; z: number; shop: string | null } | null) => void) | null = null;
   const inHand = new InHand(scene);
   if (!source.fixture) void import("../../game/services/live/start").then(m => {
@@ -675,6 +676,7 @@ export async function startReal(s: Shared): Promise<void> {
       later: (what, then) => { const p = player.character.root.position; mine.world.fadeTo({ x: p.x, z: p.z }, what, () => { env.timeOfDay = (env.timeOfDay + 1) % 24; then(); }); },
     });
     gestures = new Gestures({ stage, input, player, crowd, traffic, breathe: () => { b.vitals.s.breath = Math.min(b.vitals.most, b.vitals.s.breath + 12); } });
+    rest = new Rest({ input, player, life, inside: (x, z, r) => rooms?.spotsNear(x, z, r, ["seat", "table"]) ?? [], cast: (from, dir, far) => probe.cast(from, dir, far), prompt: (key, p) => mine.world.prompt(key, p) });
     f.onForgiven = () => trouble?.forgiven();
     drive.onTake = () => trouble?.did("theft");
     atTill = spot => {
@@ -690,7 +692,7 @@ export async function startReal(s: Shared): Promise<void> {
       } : null);
     };
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures });
+    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures, rest });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -813,7 +815,13 @@ export async function startReal(s: Shared): Promise<void> {
       if (trouble?.blocking) { ctl.moveX *= 0.5; ctl.moveY *= 0.5; ctl.sprint = ctl.dash = false; }
       // (through a crowd: side on, and slower for it)
       if (squeeze > 0.02) { const k = 1 - (ctl.sprint ? 0.1 : 0.25) * squeeze; ctl.moveX *= k; ctl.moveY *= k; }
-      player.control({
+      // (sat down, leaning, or keeping along a wall: he goes where that has him)
+      const kept = rest?.update(paused ? 0 : raw * timeScale, real, {
+        free: game && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !gestures?.picking && !folk?.on && !folk?.still && !byDoor && !drive.prompting,
+        wary: !!trouble?.close, indoors: !!rooms?.inside,
+      }, ctl, { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX }) ?? null;
+      if (kept) player.control({ x: kept.x, z: kept.z, mode: "walk", jump: false, aim: false, aimYaw: kept.yaw, face: true });
+      else player.control({
         x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX,
         mode: ctl.dash ? "dash" : ctl.sprint ? "sprint" : "walk", jump: ctl.jump && !paused && !menuWas, aim: ctl.aim > 0.3 && !folk?.on, aimYaw: folk?.facing ?? Math.atan2(fx, fz),
         // (from their own eyes the body goes the way you look: stepping sideways and back)
@@ -827,9 +835,10 @@ export async function startReal(s: Shared): Promise<void> {
     own.frame({ real, paused, driving: drive.driving, quiet: !world3d, fps });
     if (body && !arrival.busy) {
       const sp = Math.hypot(player.move.vx, player.move.vz), carried = drive.driving || !!drive.boarding || riding || !!services?.riding;
+    if (body) { body.vitals.needs = options.get("gameplay.needs"); body.hud.wanted = options.get("gameplay.bars"); }
       body.update(raw * (paused ? 0 : timeScale), real, {
         head: _head.copy(player.character.root.position).setY(player.character.root.position.y + player.params.height / 100), speed: sp,
-        sprinting: ctl.dash, running: ctl.sprint, swimming: player.swimming, sitting: false, carried, indoors: !!rooms?.inside,
+        sprinting: ctl.dash, running: ctl.sprint, swimming: player.swimming, sitting: !!player.perch || !!player.propped, carried, indoors: !!rooms?.inside,
         free: game && !paused && !hold && !carried && !player.active && !player.swimming && player.gettingUp <= 0,
       }, world3d && !drive.driving);
     }
@@ -950,7 +959,7 @@ export async function startReal(s: Shared): Promise<void> {
       hud.toast("Back on solid ground");
     }
     // (in a wall indoors, for a second: back to where you last stood clear)
-    if (rooms && !drive.driving && !hold && !riding && !player.active && !paused) {
+    if (rooms && !drive.driving && !hold && !riding && !player.active && !player.perch && !paused) {
       const q = rooms.stuck(raw, p, (x, y, z) => probe.boxHits({ x, y, z }, 0.08, 0.5, 0.08, 0));
       if (q) player.respawn(new THREE.Vector3(q.x, q.y + 0.05, q.z), player.move.heading);
     }
@@ -967,7 +976,7 @@ export async function startReal(s: Shared): Promise<void> {
     follow.probe = rooms?.openNear(p.x, p.z, 4) && !drive.driving ? (from, dir, far) => probe.cast(from, dir, far) : null;
     const lying = follow.down === 1, afoot = !drive.driving && !drive.boarding;
     follow.eyes = options.get("gameplay.walkView") === "eyes" && afoot && !lying && player.swim.shown < 0.2 && !hovering && !photoOn && !arrival.busy && !riding;
-    if (!drive.view(raw)) follow.update(raw, viewAt.set(p.x, p.y + 0.3 * player.swim.shown, p.z), player.params.height / 100, [], follow.indoors ? undefined : viewFloor);
+    if (!drive.view(raw)) follow.update(raw, viewAt.set(p.x, p.y + 0.3 * player.swim.shown, p.z), player.params.height / 100 * (1 - 0.24 * player.seated), [], follow.indoors ? undefined : viewFloor);
     // (the camera right behind their head in a tight room: they'd fill the view)
     if (!drive.driving && !drive.boarding) player.character.root.visible = !(follow.close > 0.5 && follow.focusK === 0) || hovering || photoOn || ownEyes.inside;
     // from their own eyes: over the camera behind, and out of their head's way

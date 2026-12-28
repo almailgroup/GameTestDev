@@ -13,14 +13,14 @@ import { curlFingers, orientHand, reach } from "./Seated";
  */
 
 /** what the right arm may be doing */
-export type ArmAct = "shake" | "heart" | "wave" | "point" | "talk" | "give" | "push" | "up" | "thumb" | "wait" | "shrug" | "watch" | "knees" | "shield";
+export type ArmAct = "shake" | "heart" | "wave" | "point" | "talk" | "give" | "push" | "up" | "thumb" | "wait" | "shrug" | "watch" | "knees" | "shield" | "rail";
 /** how two lean in */
 export type LeanAct = "nose" | "cheek";
 
 /** the seconds an act takes to come in and to let go */
-const IN: Record<ArmAct, number> = { shake: 0.4, heart: 0.4, wave: 0.35, point: 0.45, talk: 0.5, give: 0.45, push: 0.16, up: 0.7, thumb: 0.35, wait: 0.35, shrug: 0.35, watch: 0.45, knees: 0.6, shield: 0.5 };
+const IN: Record<ArmAct, number> = { shake: 0.4, heart: 0.4, wave: 0.35, point: 0.45, talk: 0.5, give: 0.45, push: 0.16, up: 0.7, thumb: 0.35, wait: 0.35, shrug: 0.35, watch: 0.45, knees: 0.6, shield: 0.5, rail: 0.6 };
 /** what the left hand does too, as the right */
-const BOTH: ReadonlySet<ArmAct> = new Set(["push", "up", "shrug", "knees"]);
+const BOTH: ReadonlySet<ArmAct> = new Set(["push", "up", "shrug", "knees", "rail"]);
 const OUT = 0.45;
 
 const F = new THREE.Vector3(), R = new THREE.Vector3(), T = new THREE.Vector3(), P = new THREE.Vector3(), POLE = new THREE.Vector3(), FING = new THREE.Vector3(), PALM = new THREE.Vector3(), D = new THREE.Vector3();
@@ -158,6 +158,7 @@ export class Manners {
     if (this.arm && this.armK > 0.004) {
       const k = this.armK, act = this.arm.act;
       if (act === "knees") { bend = (1.06 + 0.035 * Math.sin(this.t * 6.5)) * k; crane = 0.4 * k; }
+      else if (act === "rail") { bend = 0.3 * k; crane = 0.24 * k; }
       else if (act === "shield") { bend = 0.12 * k; crane = -0.22 * k; }
       else if (act === "watch") { crane = -0.42 * k; this.turn("Head", UP, 0.25 * k); }
       else if (act === "shrug") { this.turn("clavicle_l", F, 0.2 * k); this.turn("clavicle_r", F, -0.2 * k); this.turn("Head", F, 0.1 * k); }
@@ -228,7 +229,7 @@ export class Manners {
         R.negate();
         reach(ul, ll, hl, T, POLE);
         orientHand(hl, "l", FING, PALM);
-        curlFingers(n => c.bone(n), "l", a.act === "watch" ? 0.7 : a.act === "knees" ? 0.3 : 0.1);
+        curlFingers(n => c.bone(n), "l", a.act === "watch" ? 0.7 : a.act === "rail" ? 0.55 : a.act === "knees" ? 0.3 : 0.1);
         this.blend(this.armK);
         ul.updateMatrixWorld(true);
       } else if (a?.act === "talk" && this.both && this.leftFree && this.holds === null && this.bagK < 0.02 && this.armK > 0.004 && hips) {
@@ -277,7 +278,11 @@ export class Manners {
     PALM.copy(F);
     if (act === "shrug") { T.addScaledVector(R, 0.2 * s).addScaledVector(F, 0.24 * s).y -= 0.27 * s; FING.copy(F).multiplyScalar(0.5).addScaledVector(R, 0.9); PALM.copy(UP).addScaledVector(F, 0.15); POLE.set(0, -1, 0).addScaledVector(F, -0.3); }
     else if (act === "watch") { T.addScaledVector(F, 0.24 * s).addScaledVector(R, -0.14 * s).y -= 0.13 * s; FING.copy(R).negate().addScaledVector(F, 0.1); PALM.copy(F).negate().addScaledVector(UP, -0.5); POLE.set(0, -1, 0).addScaledVector(R, 0.9); }
-    else if (act === "knees") {
+    else if (act === "rail") {
+      // (a hand on the top of it either side, the weight on them; `yaw`: how high it is over his feet)
+      T.addScaledVector(R, 0.09 * s).addScaledVector(F, 0.3 * s).y = this.c.root.position.y + (this.arm?.yaw ?? 1) + 0.075 * s;
+      FING.copy(F).addScaledVector(UP, -0.35).addScaledVector(R, 0.15); PALM.copy(UP).negate().addScaledVector(F, -0.3); POLE.copy(R).addScaledVector(UP, -0.4).addScaledVector(F, -0.5);
+    } else if (act === "knees") {
       // (on that knee's thigh, just above it, the elbow out)
       const knee = this.c.bone(shoulder.name.endsWith("_l") ? "calf_l" : "calf_r");
       if (knee) knee.getWorldPosition(T).addScaledVector(F, 0.05 * s).y += 0.1 * s;
@@ -362,9 +367,9 @@ export class Manners {
         curl = 0.2;
         break;
       case "watch": return;
-      case "push": case "up": case "shrug": case "knees":
+      case "push": case "up": case "shrug": case "knees": case "rail":
         this.bothHands(a.act, up, s);
-        curl = a.act === "knees" ? 0.3 : 0.1;
+        curl = a.act === "rail" ? 0.55 : a.act === "knees" ? 0.3 : 0.1;
         break;
       case "give":
         hips.getWorldPosition(T).addScaledVector(F, 0.46 * s).addScaledVector(R, 0.1 * s).y += 0.13 * s;

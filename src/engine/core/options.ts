@@ -54,6 +54,9 @@ export interface OptionValues {
   /** the view on foot: behind the player, or from their own eyes */
   "gameplay.walkView": WalkView;
   "gameplay.miniMap": boolean;
+  /** thirst, hunger and the heat tell on him; and the bars that show how he is */
+  "gameplay.needs": boolean;
+  "gameplay.bars": boolean;
   "gameplay.areaNames": boolean;
   "gameplay.carScreen": boolean;
   "gameplay.placeNames": boolean;
@@ -105,6 +108,8 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "gameplay.driveView": ["behind", one("behind", "seat")],
   "gameplay.walkView": ["behind", one("behind", "eyes")],
   "gameplay.miniMap": [true, bool],
+  "gameplay.needs": [true, bool],
+  "gameplay.bars": [true, bool],
   "gameplay.areaNames": [true, bool],
   "gameplay.carScreen": [true, bool],
   "gameplay.placeNames": [true, bool],

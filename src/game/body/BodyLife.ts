@@ -56,7 +56,7 @@ const LOOK = 0.25;
 export class BodyLife {
   readonly vitals: Vitals;
   readonly pocket: Pocket;
-  private readonly hud: BodyHud;
+  readonly hud: BodyHud;
   private held = -1;
   private wheel: number | null = null;
   private waits = false;

@@ -38,6 +38,8 @@ const pct = (v: number): number => Math.min(100, Math.max(0, v));
 export class Vitals {
   /** blown: sprinting isn't there until he's got some breath back */
   blown = false;
+  /** do thirst, hunger and heat tell on him? (a setting) */
+  needs = true;
   private rested = 0;
   private unhurt = Infinity;
 
@@ -57,13 +59,15 @@ export class Vitals {
   step(dt: number, d: Doing): void {
     if (!(dt > 0)) return;
     const s = this.s, min = dt / 60, midday = !d.cool && d.temp > 42 && d.sun > 0.5;
-    s.water = pct(s.water - min * (d.cool ? 0.3 : midday ? 2.8 : 1));
-    s.food = pct(s.food - min * 0.6);
-    s.fed = Math.max(0, s.fed - dt);
-    // the heat: only a hot day's sun heats him up; moving about in it does so faster
-    const hard = d.effort === "sprint" ? 1 : d.effort === "run" ? 0.6 : d.effort === "still" || d.effort === "sit" ? 0.15 : 0.25;
-    const fierce = Math.min(1, Math.max(0, (d.temp - 36) / 7)) * d.sun;
-    s.heat = pct(s.heat + dt * (d.cool || d.wet ? -12 : fierce > 0.05 ? 1.5 * hard * fierce : -5));
+    if (this.needs) {
+      s.water = pct(s.water - min * (d.cool ? 0.3 : midday ? 2.8 : 1));
+      s.food = pct(s.food - min * 0.6);
+      s.fed = Math.max(0, s.fed - dt);
+      // the heat: only a hot day's sun heats him up; moving about in it does so faster
+      const hard = d.effort === "sprint" ? 1 : d.effort === "run" ? 0.6 : d.effort === "still" || d.effort === "sit" ? 0.15 : 0.25;
+      const fierce = Math.min(1, Math.max(0, (d.temp - 36) / 7)) * d.sun;
+      s.heat = pct(s.heat + dt * (d.cool || d.wet ? -12 : fierce > 0.05 ? 1.5 * hard * fierce : -5));
+    } else { s.water = s.food = 100; s.heat = s.fed = 0; }
     s.stride = Math.min(400, s.stride + (d.ran ?? 0) / 100 + (d.swam ?? 0) / 40);
     const spend = SPEND[d.effort] ?? 0;
     if (spend) {

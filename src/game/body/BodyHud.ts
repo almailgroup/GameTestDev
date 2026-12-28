@@ -48,10 +48,14 @@ export class BodyHud {
     stage.append(this.bars, this.wheel);
   }
 
+  /** the bars are wanted (a setting) */
+  wanted = true;
+
   draw(v: Vitals, p: Pocket, show: boolean, picked: PocketId | null): void {
-    if (this.bars.hidden === show) this.bars.hidden = !show;
+    const seen = show && this.wanted;
+    if (this.bars.hidden === seen) this.bars.hidden = !seen;
     const s = v.s;
-    if (show) for (const b of BARS) {
+    if (seen) for (const b of BARS) {
       const r = this.rows[b], at = Math.round(s[b]);
       // (there's nothing to say of a body that's well)
       const on = b === "health" ? at < 100 : b === "breath" ? at < v.most - 1 : b === "heat" ? at > 20 : b === "water" ? at < 45 : at < 35;
