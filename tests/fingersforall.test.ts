@@ -102,6 +102,37 @@ describe("the clips' fingers", () => {
 });
 
 describe("everybody's fingers", () => {
+  it("are all there, whatever is worn: no garment takes a finger away as covered (but a cloak held closed from inside, which takes the whole hand)", async () => {
+    for (const lite of [false, true]) {
+      const kit = lite ? await kitAssets(true) : assets, whole = new Map<string, number>(), done = new Set<string>(), worn = new Set<string>();
+      for (const dress of Object.keys(DRESSES) as DressName[]) for (let seed = 1; seed <= 16; seed++) {
+        const p = personFor(seed * 37, { dress }), parts = p.look.wear!.figure.parts, clothes = parts.filter(n => !/^(hair|beard|brow|glasses|cap_|gahfiya|earring)/.test(n)).sort().join();
+        if (done.has(p.sex + clothes)) continue;
+        done.add(p.sex + clothes); parts.forEach(n => worn.add(n));
+        const c = new Character(kit, p);
+        // (a phone's kit begins at the middle level; far off nobody has separate fingers)
+        for (const level of lite ? [0] : [0, 1]) {
+          c.showDetail(level);
+          const m = c.drawnAs!, g = m.geometry, ix = g.index!, at = g.attributes.skinIndex!, by = g.attributes.skinWeight!;
+          const count = new Array(10).fill(0), of = m.skeleton.bones.map(b => { const k = /^(thumb|index|middle|ring|pinky)_0[23]_([lr])$/.exec(b.name); return k ? ["thumb", "index", "middle", "ring", "pinky"].indexOf(k[1]!) + (k[2] === "r" ? 5 : 0) : -1; });
+          for (let t = 0; t < ix.count; t += 3) {
+            let f = -2;
+            for (let e = 0; e < 3; e++) { const v = ix.getX(t + e); let most = 0; for (let k = 1; k < 4; k++) if (by.getComponent(v, k) > by.getComponent(v, most)) most = k; const o = of[at.getComponent(v, most)]!; f = f === -2 || f === o ? o : -1; }
+            if (f >= 0) count[f]++;
+          }
+          const least = Math.min(...count), key = `${p.sex} ${level}`, bare = parts.some(n => /^(abaya_ras|bisht)/.test(n));
+          if (bare) { expect(least === 0 ? Math.max(...count) : 0, `${dress} ${clothes}, level ${level}: a hand half gone`).toBe(0); continue; }
+          expect(least, `${dress}: ${clothes}, level ${level}: ${count}`).toBeGreaterThan(6);
+          whole.set(key, whole.get(key) ?? least);
+          expect(least, `${dress}: ${clothes}, level ${level}: ${count}`).toBeGreaterThanOrEqual(whole.get(key)! * 0.9);
+        }
+        c.dispose();
+      }
+      for (const n of ["abaya_open", "dress_f_shirt"]) expect(worn, n).toContain(n);
+      expect(done.size).toBeGreaterThan(80);
+    }
+  }, 200_000);
+
   const FAMILIES: [string, RegExp][] = [["standing", /Stand_Idle|Idle_Loop/], ["walking", /Walk_Loop_F|Walk_(Start|Stop)_F/], ["running", /Run_Loop_F|Run_(Start|Stop)_F|Sprint_Loop/], ["turning", /Stand_Turn|Walk_Turn/], ["stairs", /Stair/], ["talking and sitting", /interaction|bench|sit|chat|talk/i]];
   const people = (): [string, () => ReturnType<typeof personFor>][] => [
     ...(Object.keys(DRESSES) as DressName[]).flatMap((dress, i) => [0, 1].map(k => [`${dress} ${k}`, () => personFor(100 + i * 7 + k * 501, { dress })] as [string, () => ReturnType<typeof personFor>])),
