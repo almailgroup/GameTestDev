@@ -55,7 +55,7 @@ describe("parked cars close by", () => {
     CAR_SPOTS.version++;
     frames(M * 3);
     expect(rigs.count).toBe(M);
-    expect([...cars.full].map(s => Math.round(s.z / 2.7)).sort()).toEqual([...Array(M).keys()]);
+    expect([...cars.full].map(s => Math.round(s.z / 2.7)).sort((a, b) => a - b)).toEqual([...Array(M).keys()]);
     const all = [...cars.full];
     // one's driven off by somebody else: its place is empty, and the next is drawn in full
     CAR_SPOTS.list.splice(CAR_SPOTS.list.indexOf(all[0]!), 1); CAR_SPOTS.version++;

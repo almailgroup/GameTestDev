@@ -15,6 +15,9 @@ import { carLods, type CarLods, type VehicleKind } from "../../world/traffic/veh
 import { trafficPlate, type PlateNo } from "../../world/traffic/plates";
 import { CarShadows } from "../../world/traffic/carShadows";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
+import { glance, HEAD } from "../../world/traffic/cabins";
+import { wearOf } from "../../world/traffic/carLook";
+import { roomFor } from "../../world/traffic/rigRoom";
 import { nearIn, soonNear } from "../../world/traffic/modelCars";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Driving } from "./DriverBody";
 import { FACE_SEEN, faceOn, type FaceLife, type FaceNow } from "../../engine/character/faceLife";
@@ -51,10 +54,13 @@ import { Riders, type Party } from "./Riders";
  * and stands by it looking it over (handed to the crowd, told to stay there a while).
  */
 
-/** how many rigs at most, and how near the camera they're made and let go, m: a desktop's, a phone's */
+/**
+ * How many rigs at most, and how near the camera they're made and let go, m: a desktop's, a phone's.
+ * `least`: how many, and how near, on one that's short of time (RigRoom: `room` says how much there is).
+ */
 export const RIGS = {
-  desktop: { max: 12, near: 62, out: 74 },
-  phone: { max: 5, near: 38, out: 46 },
+  desktop: { max: 20, near: 74, out: 86, least: { max: 10, near: 56 } },
+  phone: { max: 6, near: 42, out: 50, least: { max: 4, near: 34 } },
 };
 /**
  * How far off a car's model is asked for, m, and how many different ones at a time: its file's here,
@@ -90,6 +96,13 @@ export function pickRigs(cands: readonly RigPick[], have: ReadonlySet<number>, m
 export function driverOf(uid: number, winter: boolean): { seed: number; params: BodyParams } {
   const seed = whoDrives(uid);
   return { seed, params: personFor(seed, { place: "street", driving: true, winter, elder: personaOf(seed).age >= OLD }) };
+}
+
+/** the same person as they're seen from afar, through the glass (world/traffic/cabins.ts) */
+export function driverAtAGlance(uid: number, winter: boolean): number {
+  const { params } = driverOf(uid, winter), wear = params.look.wear, dress = wear?.dress ?? "", s = wear?.paint.slots, on = s?.over ?? s?.top;
+  const head = dress === "dishdashaShemagh" ? HEAD.checked : dress === "dishdasha" ? HEAD.white : params.sex === "female" && s?.head ? HEAD.black : s?.head ? HEAD.cap : HEAD.hair;
+  return glance(on?.colour ?? params.look.top.color, head);
 }
 
 /** someone at the wheel */
@@ -256,6 +269,8 @@ export class TrafficCabs implements Jacker {
   private readonly frustum = new THREE.Frustum();
   private readonly sample = newSample();
   private readonly limits: { max: number; near: number; out: number };
+  /** how much time there is for them (RigRoom.share; 1: for the most) */
+  room = 1;
   private readonly eye = new THREE.Vector3();
   private clock = 0;
   private lookedAt = 0;
@@ -270,8 +285,9 @@ export class TrafficCabs implements Jacker {
     this.random = rng(o.seed ?? 4471);
     this.rims = new RimBlur(o.scene, 24);
     this.riders = new Riders({ scene: o.scene, assets: o.assets, phone: o.phone, winter: o.winter });
+    o.traffic.glance = uid => driverAtAGlance(uid, o.winter?.() ?? false);
     CarShadows.in(o.scene).sources.add(this.cast);
-    this.limits = { ...(o.phone ? RIGS.phone : RIGS.desktop) };
+    { const { max, near, out } = o.phone ? RIGS.phone : RIGS.desktop; this.limits = { max, near, out }; }
   }
 
   /** the rigs' shadows (the sun shines in through their windows) */
@@ -299,7 +315,10 @@ export class TrafficCabs implements Jacker {
     if (dt > 0) this.frameMean += (Math.min(0.1, dt) - this.frameMean) * 0.1;
     this.rims.begin();
     this.riders.begin();
-    const traffic = this.o.traffic, eye = this.eye.copy(camera.position), L = this.limits;
+    const traffic = this.o.traffic, eye = this.eye.copy(camera.position), L = this.limits, most = this.o.phone ? RIGS.phone : RIGS.desktop;
+    L.max = Math.round(roomFor(most.least.max, most.max, this.room));
+    L.near = roomFor(most.least.near, most.near, this.room);
+    L.out = L.near + most.out - most.near;
     camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     // (before the list below is asked for: `near` uses the same one again)
@@ -589,6 +608,7 @@ export class TrafficCabs implements Jacker {
     rig.steering.set(0);
     rig.root.visible = true;
     rig.plate = trafficPlate(s.uid, s.kind.category);
+    rig.wear = wearOf(s.uid);
     this.o.scene.add(rig.root);
     let lock = this.specs.get(key);
     if (lock === undefined) {
@@ -623,7 +643,7 @@ export class TrafficCabs implements Jacker {
     this.pooledRigs++;
     // (no more than a few put by: the oldest of the biggest pile goes)
     // (fewer on a phone: each may hold a model of its own in memory)
-    while (this.pooledRigs > (this.o.phone ? 1 : this.limits.max)) {
+    while (this.pooledRigs > (this.o.phone ? 1 : 12)) {
       let most: { rig: VehicleRig; parts: CabinParts }[] | null = null;
       for (const l of this.rigPool.values()) if (!most || l.length > most.length) most = l;
       const old = most?.shift();
