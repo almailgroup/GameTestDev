@@ -1,7 +1,8 @@
 # Kuwait International Airport
 
 At its real place in real-size Kuwait: three runways, their taxiways and aprons, Terminals 1 to 5, the
-state's pavilion, the control tower and the hangars. No aeroplanes yet; the field is laid out for them.
+state's pavilion, the control tower and the hangars, with airliners coming and going. Terminal 2 can be
+walked through, both ways, with the people in it.
 
 ## Where it comes from
 
@@ -38,7 +39,7 @@ state's pavilion, the control tower and the hangars. No aeroplanes yet; the fiel
   plane that fits, and whether a jet bridge serves it. The bridges stand drawn back; `tests/airport.test.ts`
   checks that nothing solid is in any stand, on a runway or on a taxiway.
 
-The terminals can't be entered yet.
+Of the terminals only Terminal 2 can be entered; the others are fronts.
 
 ## The planes
 
@@ -67,3 +68,49 @@ fence pieces in `field.json` and the terminals' walls on the town's side. Who as
 `airfield/townRoads.ts` also gives the traffic the loop past Terminal 2's doors, so taxis get there; the services' road graph
 (`public/assets/real/drive.bin`, `node tools/build-drive-graph.mjs`) follows both. `tests/airside.test.ts` looks over the
 whole field and at every hour of the day.
+
+## Inside Terminal 2
+
+Terminal 2, because 32 of the 34 stands the planes use are its own, it has the bridges and the great windows over them,
+and its roof is a shell with a hall's height under it. `src/world/real/airport/`:
+
+- `frame.ts`: the terminal's own axes (u along the front, v towards the town), its floors (`G` the ground, `U` the
+  floor above), and the shell's underside, so walls and columns end where the roof is.
+- `plan.ts` lays it out with what `things.ts` makes, on a `Draft` (`draft.ts`): floors, walls, things, what's solid, signs
+  (Arabic over English), boards, the places people have business at, queues, moving stairs. Nothing in it draws.
+  - *Leaving:* the kerb and six doors; the hall, three islands of check-in with belts, bag drop, kiosks, tickets, wrapping,
+    exchange, a cafe, the hospitality corner; the moving stairs or a lift up; five lanes of security; passport
+    control (booths and gates); duty free; the souq (dates, gold, perfume, toys, books, Sadu), the food court, prayer rooms,
+    washrooms, a lounge, a play corner; travelators to the gates (29 to 32) and three piers.
+  - *Landing:* the corridor from the bridges, the visa desk and passports, down to three belts, the red and green
+    channels, the arrivals hall with whoever's meeting you, car hire, SIM cards, exchange, coffee, the taxi rank.
+- `worker.ts` does all the sums off the page's thread: the halls' meshes (`build.ts`, merged by hall and place, their light worked
+  out at each corner for day and for night), where one can walk (`nav.ts`), the sounds, and everybody's ways while it's in.
+- `Terminal.ts` takes it in when you're within 330 m, a slice a frame (up to 2 ms, 1.2 on a phone), and draws only the
+  halls that can be seen from the one you're in. `materials.ts` lights them from the corner light, not from lamps.
+- `boards.ts` with `flights.ts`: the boards are the planes of `ops.ts`: what's at a stand leaves, what's on its way lands, at the
+  minute it does; the rest of the day's list is made up round them (invented flights of the painted airlines).
+- `escalator.ts`, `moving.ts`: stairs and travelators that run and carry you, doors that slide.
+- `offers.ts`: a coffee, a sandwich, a meal from the phone's wallet; the hospitality corner's cup and date for nothing.
+  The door button does it (E, Y, the button on the screen), as the lifts do.
+- `kerb.ts`: the taxi rank and the cars setting down.
+- `sound.ts`: the murmur (as much as there are people about you), the chime and the call, the stairs' hum, a scanner, a stamp.
+  All worked out, no recordings.
+
+### Its people
+
+- `folk.ts` (no drawing in it) is everybody: 235 at most, 96 on a phone, fewer at night. Travellers alone, in pairs, in families
+  and groups, crews, staff at their desks, officers, cleaners, people meeting somebody. Each has a list of things to do in order,
+  written as a generator (`leaves`, `lands`, `greets`, `crews`, `serves`, `rounds`), and goes from one to the next.
+  Queues are places in a line that move up at a walk; people pass each other on their own side, and one who can't get by finds
+  another way. They come and go at the doors, the metro, the car park, the bridges and the piers' ends, not in front of you.
+- `cast.ts` says who they are: the existing people kit's clothes and faces by where they're from and what they do.
+- `pose.ts` keeps every stance and walk as rows of a picture (the game's own clips, with hands put on handles, phones, desks);
+  `Bodies.ts` draws everybody from it in two draws, each person at their own place in it, the near ones in finer meshes;
+  `luggage.ts` their cases, rucksacks, trolleys and name boards, instanced.
+- `People.ts` runs it while you're within 460 m.
+
+`tests/terminal.test.ts` walks the floors, checks every counter and queue can be reached, and lives through some minutes of it: nobody
+jumps, stands stuck, goes on the apron or through anybody; queues go through and gates board.
+
+To compare: `&terminal=0` (no inside), `&folk=0` (nobody in it).
