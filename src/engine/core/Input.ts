@@ -264,6 +264,8 @@ export class Input {
     this.touchStick.y = y;
     if (x || y) this.device = "touch";
   }
+  /** the on-screen stick as it is (flying a plane reads it by itself) */
+  get touchStickNow(): Readonly<{ x: number; y: number }> { return this.touchStick; }
   /**
    * The on-screen steering wheel, -1 … 1 (+ right). Not the stick: the pedals stand for W and S, and
    * a stick gives way to keys held, so with a thumb on the gas the wheel did nothing.

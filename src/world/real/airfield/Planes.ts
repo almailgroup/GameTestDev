@@ -96,14 +96,15 @@ export class Planes {
   /** The planes with their engines running, for the sound. */
   get heard(): readonly PlaneHeard[] {
     this._heard.length = 0;
-    if (this.stats.ready) for (const { p } of this.shown.values()) if (p.thrust > 0.02) this._heard.push({ id: p.id, x: p.x, y: p.y + 4, z: p.z, thrust: p.thrust, speed: p.speed, airborne: p.stage === "climb" || p.stage === "approach" });
+    if (this.stats.ready) for (const { p } of this.shown.values()) if (p.thrust > 0.02) this._heard.push({ id: p.id, x: p.x, y: p.y + 4, z: p.z, thrust: p.thrust, speed: p.speed, airborne: p.stage === "climb" || p.stage === "approach" || (p.stage === "yours" && p.gear < 0.5) });
     return this._heard;
   }
 
   /** Each frame: `dt` 0 while the game's paused; `bodies` whoever a taxiing plane should stop for (and might be walked into by). */
   update(dt: number, camera: THREE.PerspectiveCamera, viewHeight: number, bodies: readonly { x: number; z: number }[]): void {
     const eye = camera.position, away = Math.hypot(Math.max(FIELD_BOX.x0 - eye.x, eye.x - FIELD_BOX.x1, 0), Math.max(FIELD_BOX.z0 - eye.z, eye.z - FIELD_BOX.z1, 0));
-    this.group.visible = away < REACH;
+    const mine = this.ops?.yours?.flown ? this.ops.yours.plane : null, far = away >= REACH;
+    this.group.visible = !far || !!mine;
     if (!this.group.visible) { for (const s of this.shown.values()) this.unsolid(s); return; }
     if (!this.asked) { this.asked = true; void loadPlane(this.o.base).then(async m => { await this.set(m); this.model = m; }).catch(e => { console.warn("the planes couldn't be loaded", e); }); }
     if (!this.model) return;
@@ -111,7 +112,7 @@ export class Planes {
     if (!this.ops) { this.ops = new Ops({ planes: this.most, busy: this.o.mobile ? 5 : 7, heightAt: (x, z) => this.o.heightAt(x, z) + 0.02 }); return; }
     if (this.warmth < 900) { const end = performance.now() + 3; while (this.warmth < 900 && performance.now() < end) { this.ops.warm(5); this.warmth += 5; } return; }
     this.time += dt;
-    this.ops.update(dt, bodies);
+    if (!far) this.ops.update(dt, bodies); else if (mine) mine.touched += dt;
     this.stats.ready = true;
     for (const p of this.ops.planes) if (!this.shown.has(p.id)) this.show(p);
     for (const [id, s] of this.shown) if (s.p.stage === "gone") this.hide(id, s);
@@ -119,7 +120,8 @@ export class Planes {
     this.u.uScale.value = viewHeight / (2 * Math.tan(camera.fov * Math.PI / 360));
     this.u.uDay.value = 0.35 + 0.65 * ENV.night.value;
     let k = 0;
-    for (const s of this.shown.values()) { this.pose(s, dt, eye, bodies); k = this.light(s, k); }
+    // (away from the airport there's only the one the player's flying)
+    for (const s of this.shown.values()) { const here = !far || s.p === mine; s.at.visible = here; if (here) { this.pose(s, dt, eye, bodies); k = this.light(s, k); } else { s.shade.visible = s.pool.visible = false; this.unsolid(s); } }
     const g = this.lamps!.geometry; g.setDrawRange(0, k);
     for (const n of ["position", "aLamp", "aAim"]) { const a = g.getAttribute(n) as THREE.BufferAttribute; a.clearUpdateRanges(); a.addUpdateRange(0, k * a.itemSize); a.needsUpdate = true; }
     this.smoke!.update(ENV.time.value, ENV.dust.value.x * 2.5, ENV.dust.value.y * 2.5);
@@ -196,7 +198,7 @@ export class Planes {
     s.shade.visible = dark > 0.02 && s.body.visible;
     if (s.shade.visible) { s.shade.position.set(sx, (high < 6 ? ground : this.o.heightAt(sx, sz)) + 0.07, sz); s.shade.rotation.y = p.yaw; (s.shade.material as THREE.MeshBasicMaterial).opacity = dark; }
     // its landing lights on the ground ahead
-    const pool = ENV.night.value * (p.landing ? 0.5 : p.speed > 0.4 && (p.stage === "out" || p.stage === "in") ? 0.22 : 0) * (1 - THREE.MathUtils.smoothstep(high, 8, 45)) * (d < 1800 ? 1 : 0);
+    const pool = ENV.night.value * (p.landing ? 0.5 : p.speed > 0.4 && (p.stage === "out" || p.stage === "in" || p.stage === "yours") ? 0.22 : 0) * (1 - THREE.MathUtils.smoothstep(high, 8, 45)) * (d < 1800 ? 1 : 0);
     s.pool.visible = pool > 0.01;
     if (s.pool.visible) { const on = BASE + 48; s.pool.position.set(p.x + Math.sin(p.yaw) * on, ground + 0.08, p.z + Math.cos(p.yaw) * on); s.pool.rotation.y = p.yaw; (s.pool.material as THREE.MeshBasicMaterial).opacity = pool; }
     // rubber smoke as the main wheels meet the runway
@@ -218,7 +220,7 @@ export class Planes {
       P[k * 3] = p.x + V.x; P[k * 3 + 1] = p.y + V.y; P[k * 3 + 2] = p.z + V.z; C[k * 4] = r; C[k * 4 + 1] = gr; C[k * 4 + 2] = b; C[k * 4 + 3] = w;
       A[k * 4] = F.x * aim; A[k * 4 + 1] = F.y * aim; A[k * 4 + 2] = F.z * aim; A[k * 4 + 3] = aim ? 1 : 0; k++;
     };
-    const night = ENV.night.value, t = ENV.time.value + p.id * 0.37, on = p.stage !== "parked" || p.thrust > 0.02, L = m.lamps;
+    const night = ENV.night.value, t = ENV.time.value + p.id * 0.37, on = (p.stage !== "parked" && p.stage !== "yours") || p.thrust > 0.02, L = m.lamps;
     if (on) { put(L.left, 1, 0.08, 0.05, 0.1 + 0.4 * night); put(L.right, 0.08, 1, 0.3, 0.1 + 0.4 * night); put(L.tail, 1, 0.95, 0.88, 0.1 + 0.3 * night); }
     if (p.beacon) { const q = t % 1.1, w = Math.exp(-(((q - 0.12) / 0.07) ** 2)) * (0.5 + 0.6 * night); put(L.top, 1, 0.06, 0.03, w); put(L.belly, 1, 0.06, 0.03, w); }
     if (p.strobe) { const q = t % 1.25, w = (Math.exp(-(((q - 0.1) / 0.028) ** 2)) + Math.exp(-(((q - 0.26) / 0.028) ** 2))) * (0.9 + 0.9 * night); put(L.left, 1, 1, 1, w); put(L.right, 1, 1, 1, w); }
@@ -229,13 +231,18 @@ export class Planes {
 
   private solid(s: Shown, dt: number, bodies: readonly { x: number; z: number }[]): void {
     const w = this.o.physics, { p } = s; if (!w) return;
-    const by = p.y - this.o.heightAt(p.x, p.z) < 12 && bodies.some(b => Math.hypot(b.x - p.x, b.z - p.z) < (s.body3 ? SOLID + 15 : SOLID));
+    const by = !(p.stage === "yours" && this.ops?.yours?.flown) && p.y - this.o.heightAt(p.x, p.z) < 12 && bodies.some(b => Math.hypot(b.x - p.x, b.z - p.z) < (s.body3 ? SOLID + 15 : SOLID));
     if (!by) { this.unsolid(s); return; }
     Q.setFromEuler(E.set(-p.pitch, p.yaw, p.roll));
     if (!s.body3) { s.body3 = w.addBoxes(BOXES.map(([x, y, z, a, b, c, yaw]) => ({ pos: { x, y, z: z + 2.87 }, size: { x: a, y: b, z: c }, yaw })), { motion: "kinematic", layer: LAYER_TRAFFIC, friction: 0.5 }); w.moveKinematic(s.body3, p, Q, 1 / 60); }
     else if (dt > 0) w.moveKinematic(s.body3, p, Q, Math.max(dt, 1 / 120));
   }
   private unsolid(s: Shown): void { if (s.body3) { this.o.physics!.remove(s.body3); s.body3 = null; } }
+
+  /** a plane whose front door's near enough to (x, z) to get in at */
+  boardable(x: number, z: number): Plane | null { return this.stats.ready && this.group.visible ? this.ops!.boardable(x, z) : null; }
+  /** how it's drawn, for what's fixed to it (the flight deck, the wing's mist): its middle point's place and turn */
+  drawn(p: Plane): THREE.Object3D | null { return this.shown.get(p.id)?.at ?? null; }
 
   /** where planes stand, and how many are in: for the tools and the tests */
   get stands(): number { return standsOf().length; }

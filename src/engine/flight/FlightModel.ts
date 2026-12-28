@@ -57,6 +57,8 @@ export class FlightModel {
   spoilers = 0;
   noseWheel = 0;
   wet = 0;
+  /** off the pavement: 0 … 1, how soft it is */
+  soft = 0;
   /** pushed along its nose by a tug, N (− back) */
   shove = 0;
 
@@ -273,7 +275,7 @@ export class FlightModel {
       const turn = leg.steers ? this.noseWheel : 0, c = Math.cos(turn), z = Math.sin(turn);
       // (+ turn is to the right: −x with the nose along +z)
       const dx = fx * c - fz * z, dz = fz * c + fx * z, along = A2.x * dx + A2.z * dz, across = A2.x * dz - A2.z * dx;
-      const roll = (s.tyre.roll + (leg.name === "nose" ? 0 : brake * L.brake)) * N * clamp(along / 0.35, -1, 1);
+      const roll = (s.tyre.roll + 0.05 * this.soft + (leg.name === "nose" ? 0 : brake * L.brake)) * N * clamp(along / 0.35, -1, 1);
       const slide = clamp(across / (SLIP + 0.045 * Math.abs(along)), -1, 1), grip = s.tyre.side * (1 - 0.45 * hold) * N, sideways = grip * slide;
       l.slip = Math.abs(slide) > 0.95 ? Math.abs(across) : 0;
       // (no more of both than the tyre has)

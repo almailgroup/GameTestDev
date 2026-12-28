@@ -146,9 +146,9 @@ describe("flown", () => {
         const h = c.hands; if (t > next - 0.02) { h.pitch = m.grounded ? 0 : thumb(seen[0] ?? 0); h.roll = m.grounded ? 0 : thumb(seen[1] ?? 0); }
         h.down = m.settled ? 1 : 0; c.step(FLIGHT_STEP);
       }
-      const p = onto(s, m.touch!.x, 0, m.touch!.z);
+      const p = onto(s, m.touch!.x, 0, m.touch!.z); expect(m.broke).toBeNull(); sinks.push(m.touch!.sink); expect(Math.abs(p.right)).toBeLessThan(s.width / 2 - 10); expect(p.along).toBeGreaterThan(50); expect(p.along).toBeLessThan(1500); expect(m.speed).toBeLessThan(1.5);
     }
-    expect(Math.max(...sinks)).toBeLessThan(2.2);
+    expect(Math.max(...sinks)).toBeLessThan(1.4);
   });
   it("is pushed back off a stand, taxies and turns, and stops when it's let alone", () => {
     const c = new Crew(flat), m = c.model; m.stand(0, 0, 0); m.running = true; c.take(); const go = (secs: number) => { for (let t = 0; t < secs; t += FLIGHT_STEP) c.step(FLIGHT_STEP); };
