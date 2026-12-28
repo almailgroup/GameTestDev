@@ -213,6 +213,23 @@ describe("hair and beards grown on the head", () => {
     }
   });
 
+  it("no beard lies across a mouth, near or at a middle distance", () => {
+    for (const l of [0, 1]) for (const cut of ["beard_full", "beard_goatee"]) {
+      const { pos, tris } = grown(kit, man([cut]), l);
+      let over = 0, all = 0;
+      for (let x = -0.018; x <= 0.0181; x += 0.003) for (let y = 1.584; y <= 1.5911; y += 0.0012) {
+        all++;
+        for (let t = 0; t < tris.length; t += 3) {
+          const [a, b, c] = [tris[t]! * 3, tris[t + 1]! * 3, tris[t + 2]! * 3], ax = pos[a]! - x, ay = pos[a + 1]! - y, bx = pos[b]! - x, by = pos[b + 1]! - y, cx = pos[c]! - x, cy = pos[c + 1]! - y;
+          const u = bx * cy - cx * by, v = cx * ay - ax * cy, w = ax * by - bx * ay, s = u + v + w;
+          if (pos[a + 2]! > 0.08 && Math.abs(s) > 1e-12 && u / s >= 0 && v / s >= 0 && w / s >= 0) { over++; break; }
+        }
+      }
+      // (a moustache's own edge may; with big triangles three quarters of it were covered)
+      expect(over / all, `${cut} ${l}`).toBeLessThan(0.25);
+    }
+  });
+
   it("down the neck it comes to its lowest in the middle", () => {
     for (const cut of ["hair_b", "hair_crop"]) {
       const { pos, of } = grown(kit, man([cut]), 0), low = (from: number, to: number) => {

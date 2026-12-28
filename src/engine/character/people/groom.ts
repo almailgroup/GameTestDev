@@ -313,7 +313,9 @@ export class Crop {
   /** how light it is at a place, 0 … 1: slowly from one part of a head to another, and where it goes grey first */
   toneAt(p: V3): number { return Math.min(0.95, Math.max(0.05, 0.5 + this.style.pale(p) + 0.17 * wander(p[0] * 17, p[1] * 17, p[2] * 17, this.seed + 3))); }
   /** what share of its thickness the mass fills (less where it's short: there's little room over it for the locks) */
-  massAt(T: number): number { return mix(this.style.mass * mix(0.6, 1, ease(0.004, 0.016, T)), 1 - this.style.free / Math.max(T, 0.008), ease(0.008, 0.018, T)); }
+  massAt(T: number): number { return mix(mix(this.style.mass * mix(0.6, 1, ease(0.004, 0.016, T)), 1 - this.style.free / Math.max(T, 0.008), ease(0.008, 0.018, T)), 1, this.lift); }
+  /** how much nearer to the outside the mass lies than that: of few big triangles, it would cut under a chin */
+  private lift = 0;
   /** how dark it gets down between the locks: cropped close there's no depth for the light to be lost in, 0 … 1 */
   deepAt(i: number, j: number): number { return (this.style.shade ?? 1) * mix(0.3, 1, ease(0.003, 0.015, this.one(this.thick, i, j))); }
   /** what it goes with: the neck, the chest, the jaw, a smile */
@@ -337,7 +339,8 @@ export class Crop {
 
   /** the mass: the volume's own surface, drawn in a little, furrowed, down to the skin at its edge */
   mass(to: Mesh, fine: Fineness): void {
-    const { style } = this, step = fine.mass * style.coarse, nb = Math.ceil(NB / step), lone = !fine.layers.length;
+    // (a mouth is small: with a head's big triangles a beard lay across the lips)
+    const { style } = this, step = fine.mass * style.coarse * (this.slot !== 2 && fine.layers.length === 1 ? 0.72 : 1), nb = Math.ceil(NB / step), lone = !fine.layers.length;
     interface P { a: number; b: number; e: number; id: number; /** (the same place, where the map's two sides meet) */ twin?: P }
     const grid: P[][] = [];
     for (let j = 0; j <= nb; j++) {
@@ -638,6 +641,7 @@ export class Crop {
   }
 
   fill(to: Mesh, fine: Fineness): [number, number, number] {
+    this.lift = fine.layers.length === 1 && this.style.mass ? 0.45 : 0;
     const { style } = this, r = rng(this.seed), at = () => to.index.length / 3, t0 = at(), steps = this.steps(fine);
     to.curl = style.curl.strands; to.brow = style.brow ? 1 : 0;
     if (style.mass) this.mass(to, fine);
@@ -651,7 +655,8 @@ export class Crop {
           const p0 = this.three(this.head.m, i, j, CH, X0), e = this.one(this.edge, i, j), T = this.one(this.thick, i, j);
           // (where it's cut close there's room for one layer, and closer still it's an even nap; one goes over into the other lock by lock)
           if (T < style.nap * (0.6 + 1.1 * r()) || (T < 0.005 && q < 1 && q !== fine.layers[1])) continue;
-          const layer = mix(this.massAt(T), 1, q);
+          // (of only one layer, on a head, it lies down on the mass: at its outside, few as they are, locks hovered over it like crumbs)
+          const layer = mix(this.massAt(T), 1, fine.layers.length > 1 || this.slot !== 2 || style.brow ? q : this.curly ? 0.05 : 0.35);
           // (short hair lies straighter)
           const bend = (0.32 * wander(p0[0] * 38, p0[1] * 38, p0[2] * 38, this.seed + 7) + (r() - 0.5) * style.loose) * mix(0.55, 1, ease(0.004, 0.010, T));
           const l = this.lock(i, j, layer * (1 + (r() - 0.5) * Math.min(0.14, 0.0022 / Math.max(T, 0.001))), Math.min(style.long(p0, T), 0.055) * (0.78 + 0.44 * r()) * mix(0.72, 1, ease(0, 0.012, e)), steps + (fine.steps > 3 && !style.curl.by ? (T > 0.014 ? 2 : T > 0.009 ? 1 : 0) : 0), style.past, bend, style.up * mix(0.4, 1, q));
@@ -661,7 +666,10 @@ export class Crop {
           const past = this.one(this.edge, ...tip);
           if (!this.curly && style.over(p0) > 0.0035 && past < 0 && this.one(this.inside, i, j) < 0.014) continue;
           // (few wide locks: one over the line is a black fleck on the brow or an ear)
-          if (fine.layers.length < 3 && past < 0.001 && p0[1] > 1.63 && !style.brow) continue;
+          if (fine.layers.length < 3 && !style.brow) {
+            const least = Math.min(...l.path.slice(1).map(p => this.one(this.edge, ...this.over(p))));
+            if (p0[1] > 1.63 && least < 0.001) continue;
+          }
           // (one lock hardly differs from the next: it's the strands in them that do)
           const lean = this.toneAt(p0) + (r() - 0.5) * style.mixed;
           this.strip(to, l, style.wide(p0) * fine.wide * (0.75 + 0.5 * r()) * mix(0.55, 1, ease(0, 0.008, e)), q < 1 ? 2 : fine.across, Math.min(1, Math.max(0, lean)), mix(0.75, 1, ease(0.2, 1, q)), r, mix(0.55, 1, ease(0, 0.009, e)));
@@ -791,7 +799,7 @@ export function grow({ skin, bones, ways }: Ground, f: Figure, at: Float32Array,
   }
   // (a head and a beard both, or a great deal of curls: fewer locks, and wider)
   const both = !!crops[0] && !!crops[1], hangs = HANGS[has.scalp ?? ""], less = Math.sqrt(Math.max(1, crops.reduce((a, c) => a + (c?.plan(fine) ?? 0), 0) / Math.max(1, fine.most * (both ? 0.83 : hangs ? hangs.head : 1))));
-  for (const c of crops) c?.fill(to, { ...fine, gap: fine.gap * less, wide: fine.wide * less ** (c!.curly ? 0.35 : 0.8), mass: fine.mass * ((both || hangs) && fine.layers.length > 1 ? 1.1 : 1), strays: fine.strays / less }).forEach((many, q) => { parts[q]! += many; });
+  for (const c of crops) c?.fill(to, { ...fine, gap: fine.gap * less, wide: fine.wide * less ** (c!.curly ? 0.35 : 0.8), mass: fine.mass * (both && fine.layers.length === 1 ? 1.16 : (both || hangs) && fine.layers.length > 1 ? 1.1 : 1), strays: fine.strays / less }).forEach((many, q) => { parts[q]! += many; });
   if (hangs) { const t = to.index.length / 3; fall(to, crops[0]!, hangs, fine, fine.most * (fine.layers.length > 1 ? 1.1 : 0.75) * (1 - hangs.head), seed + 31, clear && clearBy(clear), vary.long * 0.5 + 0.5); parts[1] += to.index.length / 3 - t; }
   // (few enough hairs that each is one of them: the paint under them is their mass)
   if (close && f.brow && f.sex === "m") new Crop(head, brows(...f.brow, vary), seed + 31, 2).fill(to, { ...fine, across: 2, layers: [1], steps: 3 }).forEach((many, q) => { parts[q]! += many; });
