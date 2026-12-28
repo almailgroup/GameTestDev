@@ -15,7 +15,7 @@ packed together. Links to makehumancommunity.org/node pages are the packs' own r
 | Knitted sweater | Margaret Toigo | pack "Shirts 01" |
 | Suit | Margaret Toigo | pack "Suits 01", https://static.makehumancommunity.org/assets/assetpacks/suits01.html |
 | Women's flats, and a pair with a strap | Margaret Toigo | pack "Shoes 01", https://static.makehumancommunity.org/assets/assetpacks/shoes01.html |
-| Cotton's small creases, in the painted look's pictures (`painted/`, a test) | ambientCG (Lennart Demes) | "Fabric 001", https://ambientcg.com/a/Fabric001 |
+| Cotton's small creases, in the clothes' pictures | ambientCG (Lennart Demes) | "Fabric 001", https://ambientcg.com/a/Fabric001 |
 | Denim's grain, in the same | Poly Haven | "Denim Fabric", https://polyhaven.com/a/denim_fabric |
 
 ## CC BY: credit required
