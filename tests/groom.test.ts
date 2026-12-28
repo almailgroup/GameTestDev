@@ -182,6 +182,47 @@ describe("hair and beards grown on the head", () => {
     expect(lip).toBeGreaterThan(0.004); expect(lip).toBeLessThan(0.0095);
   });
 
+  it("looked at from in front, a thick cut is mostly locks, not the bare mass under them", () => {
+    for (const cut of ["hair_quiff", "hair_afro"]) {
+      const { pos, meta, tris } = grown(kit, man([cut]), 0), up = new Map<number, number>(), top = (i: number): number => { let x = i; while (up.has(x)) x = up.get(x)!; return x; };
+      // (the mass is the one big piece all of whose triangles hang together: by where its points are, for a point may be there twice)
+      const at = new Map<string, number>(), id = (i: number) => { const k = [0, 1, 2].map(q => Math.round(pos[i * 3 + q]! * 1e6)).join(); if (!at.has(k)) at.set(k, i); return at.get(k)!; };
+      for (let t = 0; t < tris.length; t += 3) for (const k of [1, 2]) { const a = top(id(tris[t]!)), b = top(id(tris[t + k]!)); if (a !== b) up.set(a, b); }
+      const big = new Map<number, number>();
+      for (let t = 0; t < tris.length; t += 3) if (meta[tris[t]! * 4] === 2) { const a = top(id(tris[t]!)); big.set(a, (big.get(a) ?? 0) + 1); }
+      const mass = [...big].sort((a, b) => b[1] - a[1])[0]!;
+      expect(mass[1], cut).toBeGreaterThan(800);
+      // the first thing met, straight on from in front, above the forehead
+      let locks = 0, all = 0;
+      for (let x = -0.04; x <= 0.0401; x += 0.008) for (let y = 1.745; y <= 1.79; y += 0.005) {
+        let high = 0, who = -1;
+        for (let t = 0; t < tris.length; t += 3) {
+          const [a, b, c] = [tris[t]! * 3, tris[t + 1]! * 3, tris[t + 2]! * 3], ax = pos[a]! - x, ay = pos[a + 1]! - y, bx = pos[b]! - x, by = pos[b + 1]! - y, cx = pos[c]! - x, cy = pos[c + 1]! - y;
+          const u = bx * cy - cx * by, v = cx * ay - ax * cy, w = ax * by - bx * ay, s = u + v + w;
+          if (Math.abs(s) < 1e-12 || u / s < 0 || v / s < 0 || w / s < 0) continue;
+          const z = (pos[a + 2]! * u + pos[b + 2]! * v + pos[c + 2]! * w) / s;
+          if (z > high) { high = z; who = top(id(tris[t]!)); }
+        }
+        if (who < 0) continue;
+        all++;
+        if (who !== mass[0]) locks++;
+      }
+      expect(all, cut).toBeGreaterThan(40);
+      // (it was three tenths of it when tufts there were combed off over the forehead)
+      expect(locks / all, cut).toBeGreaterThan(0.5);
+    }
+  });
+
+  it("down the neck it comes to its lowest in the middle", () => {
+    for (const cut of ["hair_b", "hair_crop"]) {
+      const { pos, of } = grown(kit, man([cut]), 0), low = (from: number, to: number) => {
+        const y = of(2).filter(i => pos[i * 3 + 2]! < -0.02 && Math.abs(pos[i * 3]!) >= from && Math.abs(pos[i * 3]!) < to).map(i => pos[i * 3 + 1]!).sort((a, b) => a - b);
+        return y[Math.floor(y.length * 0.02)]!;
+      };
+      expect(low(0, 0.015), cut).toBeLessThan(low(0.045, 0.06) - 0.006);
+    }
+  });
+
   it("nothing of it is in the head (but a root's own millimetre)", () => {
     for (const f of [man(["hair_b", "beard_full"]), aged()]) {
       const { pos, of } = grown(kit, f, 0), { off } = headOf(f);

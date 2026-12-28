@@ -568,7 +568,7 @@ export class Crop {
     if (curl.by > 0) {
       const from = turn * 40;
       for (let s = 1; s <= many; s++) {
-        const N = out[s]!, a = path[s - 1]!, b = path[Math.min(many, s + 1)]!, d = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), side = unit(cross(N, d)), w = (s * ds * TAU) / curl.each + from, far = curl.by * ease(0, 0.012, s * ds), x = Math.cos(w) * far, y = (Math.sin(w) + 0.6) * far * curl.up;
+        const N = out[s]!, a = path[s - 1]!, b = path[Math.min(many, s + 1)]!, d = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), side = unit(cross(N, d)), w = (s * ds * TAU) / curl.each + from, far = curl.by * ease(0, 0.012, s * ds), x = Math.cos(w) * far, y = (Math.sin(w) + (this.style.curl.strands > 1 ? 0.15 : 0.6)) * far * curl.up;
         bent.push([path[s]![0] + side[0] * x + N[0] * y, path[s]![1] + side[1] * x + N[1] * y, path[s]![2] + side[2] * x + N[2] * y]);
       }
       for (let s = 1; s <= many; s++) path[s] = bent[s - 1]!;
@@ -680,7 +680,8 @@ export class Crop {
       for (const [i, j] of this.roots(style.strays / style.gap / fine.strays, r)) {
         const p0 = this.three(this.head.m, i, j, CH, X0), T = this.one(this.thick, i, j);
         const l = this.lock(i, j, 1 + (14 + 51 * r()) * style.past, style.long(p0, T) * (0.8 + 0.5 * r()), 6, style.past * 1.3, (r() - 0.5) * 1.1, style.up);
-        if (l && !kinked(l.path)) this.strip(to, l, 0.0010 + 0.0007 * r(), 1, this.toneAt(p0) + (r() - 0.5) * 0.2, 1, r, 1);
+        // (none by itself out on the skin: from the front that's a scratch on a temple)
+        if (l && !kinked(l.path) && (this.slot !== 2 || l.path.every(p => this.one(this.edge, ...this.over(p)) > 0.0015 || p[2] < this.head.mid[2]))) this.strip(to, l, 0.0010 + 0.0007 * r(), 1, this.toneAt(p0) + (r() - 0.5) * 0.2, 1, r, 1);
       }
     }
     return [t1 - t0, t2 - t1, at() - t2];

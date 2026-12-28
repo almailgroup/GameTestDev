@@ -96,7 +96,7 @@ const fullBeard = (by: number, more: Partial<Style> = {}): Style => ({
   },
   long: (p, t) => mix(0.009 + t * 1.35, 0.013, onLip(...p)),
   wide: p => mix(mix(0.0050, 0.0080, ease(1.61, 1.57, p[1])), 0.0042, onLip(...p)),
-  gap: 0.0085, apart: p => mix(mix(0.75, 1, ease(1.62, 1.59, p[1])), 0.42, onLip(...p)),
+  gap: 0.0085, apart: p => mix(mix(0.75, 1, ease(1.62, 1.59, p[1])), 0.42, onLip(...p)) * mix(1, 0.72, ease(0.095, 0.115, p[2]) * ease(1.578, 1.568, p[1])),
   // (the chin and the moustache first, the sides last)
   pale: p => 0.16 * ease(0.05, 0.02, Math.abs(p[0])) * ease(1.585, 1.57, p[1]) + 0.06 * onLip(...p),
   // (short stiff hair, every one its own way: hardly any shine, least of all on the lip, where it would lie across a face like tape)
@@ -185,10 +185,10 @@ function cut(v: Vary, o: Cut): Style {
     cover: p => {
       const e = grows(p, v.back), y = low(p.x, p.z);
       // (on the forehead not under its first hairs: it would show there as a dark band)
-      return 0.9 * mix(ease(-0.001, 0.016, e), Math.max(ease(0.004, 0.018, e), 0.42 * ease(-0.005, 0.002, e)), front([p.x, p.y, p.z])) * mix(o.fade[2], 1, ease(y - 0.03, y + 0.008, p.y)) * mix(1, ease(1.592, 1.620, p.y), ease(0.01, -0.02, p.z)) * (o.full ? o.full(p) : 1);
+      return 0.9 * mix(ease(-0.001, 0.016, e), Math.max(ease(0.004, 0.018, e), 0.42 * ease(-0.005, 0.002, e)), front([p.x, p.y, p.z])) * mix(o.fade[2] * ease(y - 0.034, y - 0.006, p.y), 1, ease(y - 0.02, y + 0.008, p.y)) * mix(1, ease(1.592, 1.620, p.y), ease(0.01, -0.02, p.z)) * (o.full ? o.full(p) : 1);
     },
     long: (p, t) => 0.018 + t * 1.8 + o.more * up({ x: p[0], y: p[1], z: p[2] } as Place),
-    wide: p => mix(0.0080, 0.0100, upper({ y: p[1], z: p[2] })),
+    wide: p => mix(0.0080, 0.0100, upper({ y: p[1], z: p[2] })) * mix(1, 0.78, v.pale),
     gap: 0.0125, apart: p => mix(0.72, 0.9, upper({ y: p[1], z: p[2] })),
     // (the temples first, the top last)
     pale: p => 0.14 * ease(1.70, 1.655, p[1]) * ease(-0.03, 0.02, p[2]) - 0.08 * ease(1.70, 1.73, p[1]),
@@ -198,7 +198,7 @@ function cut(v: Vary, o: Cut): Style {
     rim: p => [0, mix(mix(0.010, 0.022, Math.max(nape(p), soft * ease(0.035, 0.02, p[2]))), 0.011, front(p))],
     taper: p => { const f = front(p); return [mix(0.12, 0.1, f), mix(mix(0.016, 0.028, Math.max(nape(p), soft * ease(0.035, 0.02, p[2]))), 0.034, f)]; },
     bunch: 70, loose: 0.3, stiff: 45, up: 1.2, past: 0.0018, over: p => mix(0.002, 0.005, ease(1.61, 1.64, p[1])),
-    twist: 0.6, tip: 0.35, side: 0.52, end: 0.28, own: mix(0.8, 0.45, v.pale), ...o.style,
+    twist: 0.6, tip: 0.35, side: mix(0.52, 0.32, v.pale), end: mix(0.28, 0.1, v.pale), own: mix(0.8, 0.45, v.pale), ...o.style,
   };
 }
 
@@ -248,10 +248,15 @@ const curls = (v: Vary, o: { side: number; top: number; fade: readonly [number, 
   fade: o.fade, side: o.side, more: o.ball ? 0 : 0.012,
   top: p => o.top * (1 + 0.2 * v.long) * (o.ball ? 1 : mix(0.75, 1, ease(-0.06, 0.05, p.z))),
   ...(o.ball ? { upper: p => ease(1.66, 1.71, p.y + 0.10 * Math.max(0, p.z - 0.06)) } : {}),
-  way: p => { const d = fromWhorl(p, v.part, 1.4); return [d[0] + 0.5 * Math.sin(p.z * 90), d[1], d[2] + 0.5 * Math.sin(p.x * 80 + p.y * 60)]; },
+  way: p => {
+    const d = fromWhorl(p, v.part, 1.4), x = 0.5 * Math.sin(p.z * 90), z = 0.5 * Math.sin(p.x * 80 + p.y * 60);
+    // (coils stand up off a forehead: combed over its edge they were cut there, and the front was bare)
+    const k = o.curl === COILED ? ease(0.045, 0.020, grows(p, v.back)) * ease(0.02, 0.05, p.z) : 0;
+    return [mix(d[0], p.x * 8, k) + x, mix(d[1], 1, k), mix(d[2], -0.5, k) + z];
+  },
   style: {
-    curl: o.curl, even: 1, loose: 1.3, up: o.curl === COILED ? 0.5 : 0.8, past: 0.0035, mass: o.curl === COILED ? 0.86 : 0.76, free: o.curl === COILED ? 0.0040 : 0.0055, coarse: o.curl === COILED ? 0.74 : 0.86, furrow: o.curl === COILED ? 0.34 : 0.4, bunch: o.curl === COILED ? 62 : 55, twist: 2.2, shine: () => (o.curl === COILED ? 0.3 : 0.75),
-    long: (_, t) => (o.curl === COILED ? 0.014 + t * 0.3 : 0.030 + t * 0.5), wide: () => (o.curl === COILED ? 0.0066 : 0.0075), apart: p => (o.curl === COILED ? 0.62 : mix(1.05, 0.72, ease(1.70, 1.725, p[1] + 0.2 * Math.max(0, p[2] - 0.04)))), strays: o.curl === COILED ? 0.02 : 0.03, own: o.curl === COILED ? 0.7 : 0.95,
+    curl: o.curl, even: 1, loose: 1.3, up: o.curl === COILED ? 0.5 : 0.8, past: 0.0035, mass: o.curl === COILED ? 0.86 : 0.76, free: o.ball ? 0.0050 : o.curl === COILED ? 0.0026 : 0.0040, coarse: o.curl === COILED ? 0.74 : 0.86, furrow: o.curl === COILED ? 0.34 : 0.4, bunch: o.curl === COILED ? 62 : 55, twist: 2.2, shine: () => (o.curl === COILED ? 0.3 : 0.75),
+    long: (_, t) => (o.curl === COILED ? 0.014 + t * 0.3 : 0.030 + t * 0.5), wide: () => (o.ball ? 0.0115 : o.curl === COILED ? 0.0066 : 0.0075), apart: p => (o.curl === COILED ? 0.62 : mix(1.05, 0.72, ease(1.70, 1.725, p[1] + 0.2 * Math.max(0, p[2] - 0.04)))), strays: o.curl === COILED ? 0.02 : 0.03, own: o.curl === COILED ? 0.7 : 0.95,
     taper: p => { const f = front(p); return [mix(0.12, 0.2, f), mix(0.018, 0.026, f)]; }, over: p => mix(0.002, o.curl === COILED ? 0.003 : 0.006, front(p)), wisps: 0.0044,
   },
 });
@@ -350,7 +355,7 @@ export const SCALPS: Record<string, (v: Vary) => Style> = {
   hair_middle: v => longer(v, true),
   hair_sides: v => cropped(v, 0.0062, [1.622, 1.680, 0.6]),
   // hers
-  hair_pixie: v => onHer(fringe(v, { side: 0.0125, top: 0.022, low: 0.010, fade: [1.590, 1.640, 1], aside: 0.9, loose: 0.24 }), 0.004),
+  hair_pixie: v => ({ ...onHer(fringe(v, { side: 0.0125, top: 0.022, low: 0.010, fade: [1.590, 1.640, 1], aside: 0.9, loose: 0.24 }), 0.004), coarse: 0.95 }),
   hair_cloud: v => onHer(curls(v, { side: 0.038, top: 0.050, fade: [1.600, 1.650, 1], curl: COILED, ball: true }), 0.004),
   hair_ringlets: v => onHer(curls(v, { side: 0.028, top: 0.034, fade: [1.590, 1.630, 1], curl: CURLY }), 0.004),
   hair_pony: v => drawn(v, TIES.pony, 0.0105), hair_braid: v => drawn(v, TIES.braid, 0.0105), hair_bun: v => drawn(v, TIES.bun, 0.0105),
