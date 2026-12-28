@@ -441,7 +441,8 @@ export const SCALPS: Record<string, (v: Vary) => Style> = {
   hair_sides: v => cropped(v, 0.0062, [1.622, 1.680, 0.6]),
   // hers
   hair_pixie: v => ({ ...onHer(v, fringe(v, { side: 0.0125, top: 0.022, low: 0.010, fade: [1.590, 1.640, 1], aside: 0.9, loose: 0.24 }), 0.004), coarse: 0.95 }),
-  hair_cloud: v => onHer(v, curls(v, { side: 0.038, top: 0.050, fade: [1.600, 1.650, 1], curl: COILED, ball: true }), 0.004),
+  // (evenly lit: a tuft darker than the round it lies on was a hole in it)
+  hair_cloud: v => ({ ...onHer(v, curls(v, { side: 0.038, top: 0.050, fade: [1.600, 1.650, 1], curl: COILED, ball: true }), 0.004), shade: 0.45, mixed: 0.05 }),
   // (what a shayla laid loosely leaves to be seen: combed flat under it, back from the brow)
   hair_under: v => { const s = drawn(v, [0, 1.66, -0.09], 0.0040); return { ...s, stubble: { ...s.stubble!, lay(p, out) { s.stubble!.lay(p, out); if (p.z < 0.02) out.edge = -1; } }, strays: 0.02, past: 0, free: 0.0006, up: 0.3, over: () => 0.002, lay(p, out) { s.lay(p, out); out.thick = Math.min(out.thick, mix(0.0032, 0.0062, ease(0.045, 0.075, p.z))); } }; },
   hair_ringlets: v => onHer(v, curls(v, { side: 0.028, top: 0.034, fade: [1.590, 1.630, 1], curl: CURLY }), 0.004),
