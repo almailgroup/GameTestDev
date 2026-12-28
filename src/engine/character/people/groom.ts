@@ -838,7 +838,7 @@ function farHair(g: Ground, f: Figure, at: Float32Array, worn: Worn, clear: Floa
   // (what hangs, out over what's worn)
   if (clear) {
     const off = clearBy(clear);
-    for (let i = 0; i < hair.n; i++) { const x = pos[i * 3]!, z = pos[i * 3 + 2]!, q = Math.hypot(x, z), by = off(Math.atan2(x, -z), pos[i * 3 + 1]!) + 0.012; if (q > 1e-4 && q < by) { pos[i * 3] = (x / q) * by; pos[i * 3 + 2] = (z / q) * by; } }
+    for (let i = 0; i < hair.n; i++) { const x = pos[i * 3]!, z = pos[i * 3 + 2]!, q = Math.hypot(x, z), by = Math.min(off(Math.atan2(x, -z), pos[i * 3 + 1]!, z > 0) + (z > 0 ? 0.022 : 0.012), z > 0 ? 0.24 : 1); if (q > 1e-4 && q < by) { pos[i * 3] = (x / q) * by; pos[i * 3 + 2] = (z / q) * by; } }
   }
   return { hair: { ...hair, pos }, paint: it.c.paint };
 }

@@ -156,7 +156,7 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
       if (by) {
         const s = Math.sign(u), k = front ? (Math.abs(u) - apart) / (1 - apart) : Math.abs(u) / apart;
         const flat = front ? mix(0.112, 0.080, k) * mix(1, 0.9, v) : k ** 0.9 * mix(0.104, 0.082 + 0.012 * h.full, ease(0.35, 1, v));
-        for (let t = 0; t < 3; t++) { const w = Math.min(front ? 1.0 : 1.12, Math.asin(Math.min(0.92, flat / q))); a = mix(a0, s * (front ? Math.PI - w : w) + lean * 0.10, by); q = mix(q, over(a), t ? 0.6 : 1); }
+        for (let t = 0; t < 3; t++) { const w = Math.min(front ? (clear ? 1.0 : mix(0.72, 0.32, k)) : 1.12, Math.asin(Math.min(0.92, flat / q))); a = mix(a0, s * (front ? Math.PI - w : w) + lean * 0.10, by); q = mix(q, over(a), t ? 0.6 : 1); }
         q = Math.max(q, over(a));
       }
       q += out + swing;
@@ -166,7 +166,7 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
     const facing = (p: V3): V3 => { const l = Math.hypot(p[0], p[2] - z0) || 1, k = ease(y0 - 0.03, y0 + 0.02, p[1]), n = unit([p[0] / l, 0.12, (p[2] - z0) / l]); if (!k) return n; const f = faceOf(p); return unit([mix(n[0], f[0], k), mix(n[1], f[1], k), mix(n[2], f[2], k)]); };
     // (in three where the shoulders part it, each side of the face its own)
     const [inner, outer] = bob ? [[18, 12, 9, 7][level]!, 0] : [[8, 4, 3, 3][level]!, [5, 3, 2, 1][level]!], us = bob ? Array.from({ length: inner + 1 }, (_, j) => (j / inner) * 2 - 1) : [...Array.from({ length: outer + 1 }, (_, j) => mix(-1, -apart - 0.05, j / outer)), ...Array.from({ length: inner + 1 }, (_, j) => mix(-apart, apart, j / inner)), ...Array.from({ length: outer + 1 }, (_, j) => mix(apart + 0.05, 1, j / outer))];
-    const cols = us.length - 1, rows = bob ? [5, 3, 2, 2][level]! : [10, 6, 4, 3][level]!, fold = us.map(() => (r() - 0.5) * 2);
+    const cols = us.length - 1, rows = bob ? [5, 3, 2, 2][level]! : [10, 6, 4, 6][level]!, fold = us.map(() => (r() - 0.5) * 2);
     surface(Array.from({ length: rows + 1 }, (_, i) => us.map((u, j) => { const v = mix(level < 3 ? -0.10 : 0, 1, i / rows); return at(u, v, level < 3 ? fold[j]! * 0.0028 * ease(0, 0.2, v) - mix(0.009, 0.003, ease(-0.05, bob ? 0.5 : 0.24, v)) : 0); })),
       (i, j) => (level === 3 ? 1 : mix(1, 0.42, ease(rows - 1.2, rows, i)) * (j === 0 || j === cols ? 0.6 : 1)), (i, j) => (0.70 + 0.14 * fold[j]!) * (bob ? mix(0.72, 1, ease(0.5, rows * 0.8, i)) : 1), undefined, false, facing, (j, p, q) => bob || (j !== outer && j !== outer + 1 + inner) || Math.hypot(...less(p, q)) < 0.045);
     if (level === 3) return;
