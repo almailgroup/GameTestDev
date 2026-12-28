@@ -12,13 +12,12 @@ import { STOP_LINE, type SignalHead, type SignalPoint } from "../../traffic/sign
 import { TILE } from "../geo";
 import { layout } from "../streets/layout";
 import { wayIn } from "../streets/waysIn";
-import { H, KERB_W, hash, styleOf } from "../streets/style";
+import { H, KERB_W, styleOf } from "../streets/style";
 import { onFailaka } from "../wildLand";
 import type { RealTile, RoadClass, TileNode, TileRoad } from "../types";
-import { lampStations } from "./lampPlan";
+import { lampPhase, lampStations } from "./lampPlan";
 
-/** where a way's lamps start, 0 … 1 of a gap (the same for every piece of it) */
-export const lampPhase = (way: number): number => hash(way * 7 + 3);
+export { lampPhase };
 
 const KIND: Partial<Record<RoadClass, Road["kind"]>> = {
   motorway: "highway", trunk: "highway", motorway_link: "highway", trunk_link: "highway",

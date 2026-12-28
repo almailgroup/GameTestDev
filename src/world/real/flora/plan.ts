@@ -19,7 +19,10 @@
  *   of the flats round them;
  * - the open desert, by its kind: dry arfaj scrub and grass tufts, thicker in some stretches than others,
  *   rocks where it's gravelly; scrub in the cover's scrubland, a tamarisk now and then;
- * - bus shelters at the mapped bus stops (and every 450 m or so along the town's main roads where none's mapped), dumpsters on the kerbs by the junctions, plastic chairs outside
+ * - bus shelters at the mapped bus stops; on the town's pavements the bins, benches, planters, trees in their
+ *   pits, advert panels, bollards, shelters, cabinets, water coolers and dumpsters of life/streetside.ts;
+ *   hoardings on the verges of the main roads, builders' skips on the empty plots, a board across a street
+ *   that ends at the edge of town; plastic chairs outside
  *   the diwaniyas and some shop fronts, tyres and gas cylinders outside the workshops, cones and jersey
  *   barriers round building sites and road works, beach umbrellas on the beaches, fishing boats moored
  *   off the shore by town.
@@ -35,6 +38,9 @@ import { bareGround, onFailaka, openWater, POOL_RINGS } from "../wildLand";
 import { at, layout, type Rd } from "../streets/layout";
 import { Grid } from "../streets/grid";
 import { KERB_W, styleOf } from "../streets/style";
+import { H } from "../streets/style";
+import { lengthOf, streetside } from "../life/streetside";
+import { lampPhase } from "../life/lampPlan";
 import { centroidOf, inset, inside, minRect, rectAt, rectYaw, ringArea, type P2 } from "../blocks/mesh";
 import { setBack } from "../blocks/parking";
 import { F, FLORA, MODEL_H, STRIDE, TILE_MAX, type FloraName } from "./catalog";
@@ -134,6 +140,8 @@ interface Placing {
   on?: "median" | "kerb" | "road" | "sea" | "lot";
   /** (a palm) wrapped in fairy lights, lit at night: the corniche, the main avenues, the roundabouts, the malls */
   lit?: boolean;
+  /** it stands in what's just been put there (a tree in its pit): no room of its own asked for */
+  within?: boolean;
 }
 
 /** the planting of one tile */
@@ -299,6 +307,17 @@ class Planter {
     return null;
   }
 
+  /** before the gates of a lot (somewhere along its street wall but by its ends)? */
+  byGate(x: number, z: number): boolean {
+    for (const id of this.lotGrid.query({ x0: x - 5, z0: z - 5, x1: x + 5, z1: z + 5 }, this.buf)) {
+      const { b, lot } = this.bld[id]!;
+      if (!lot || b.gate < 0 || lot.length < 3) continue;
+      const a = lot[b.gate]!, c = lot[(b.gate + 1) % lot.length]!, dx = c[0] - a[0], dz = c[1] - a[1], L = hyp(dx, dz) || 1, u = ((x - a[0]) * dx + (z - a[1]) * dz) / L;
+      if (u > 1.6 && u < L - 1.6 && Math.abs((x - a[0]) * dz - (z - a[1]) * dx) / L < 5) return true;
+    }
+    return false;
+  }
+
   /** is there a building within `r` of (x, z)? */
   builtNear(x: number, z: number, r: number): boolean {
     return this.bldGrid.query({ x0: x - r, z0: z - r, x1: x + r, z1: z + r }, this.buf).length > 0;
@@ -334,7 +353,7 @@ class Planter {
     if (!(x >= 0 && x < TILE && z >= 0 && z < TILE)) return false;
     const r = o.r ?? 0.6, wx = x + this.ox, wz = z + this.oz, g = this.p.ground;
     if (o.on === "sea" ? g.coast(wx, wz) > -6 : g.coast(wx, wz) < 2) return false;
-    if (!this.free(x, z, r)) return false;
+    if (!o.within && !this.free(x, z, r)) return false;
     if (o.on === "median") { if (!this.clearOfRoads(x, z, r + 0.5, true)) return false; }
     else if (o.on === "kerb") { if (!this.clearOfRoads(x, z, 0.25, true) || this.inBuilding(x, z, 0.3)) return false; }
     else if (o.on !== "sea" && o.on !== "road") {
@@ -910,33 +929,94 @@ function furniture(P: Planter): void {
     // (its front, +z, to the road)
     P.put("bus-shelter", px, pz, { yaw: facing(dz * side, -dx * side), r: 1.5, on: "kerb" });
   }
-  // (and along the town's main roads where none's mapped: a shelter each side every 450 m or so, as the buses stop)
+  // the pavements' (a shelter only where none's mapped near)
   const mapped = t.points.filter(q => q.kind === "bus_stop");
+  const degree = new Map(t.nodes.map(n => [n.id, n.kind === "edge" ? 0 : n.degree] as const));
   for (const rd of P.rds) {
-    if (!rd.urban || (rd.r.cls !== "primary" && rd.r.cls !== "secondary") || rd.r.bridge || rd.r.tunnel || rd.L < 260) continue;
-    const r = rnd(rd.r.way * 7 + 3);
-    for (let s0 = 120 + r() * 200; s0 < rd.L - 80; s0 += 420 + r() * 80) for (const side of rd.r.oneWay ? [1] : [1, -1]) {
-      const s = side === 1 ? s0 : Math.min(rd.L - 60, s0 + 50);
-      if (s < 60) continue;
-      const [rx, rz, dx, dz] = at(rd.pts, rd.len, s), wx = rx + P.ox, wz = rz + P.oz;
-      if (mapped.some(q => Math.hypot(q.x - wx, q.z - wz) < 300)) continue;
-      const off = rd.h + KERB_W + Math.min(rd.st.side, 2.5) * 0.5 + 0.7;
-      P.put("bus-shelter", rx - dz * side * off, rz + dx * side * off, { yaw: facing(dz * side, -dx * side), r: 1.5, on: "kerb" });
+    const q = rd.r;
+    if (!rd.urban || q.bridge || q.tunnel || q.layer !== 0) continue;
+    const things = streetside({ cls: q.cls, oneWay: q.oneWay, roundabout: q.roundabout, width: q.width, urban: true, ja: (degree.get(q.a) ?? 0) >= 3, jb: (degree.get(q.b) ?? 0) >= 3 }, lengthOf(q.pts), lampPhase(q.way), P.p.mobile);
+    if (!things.length) continue;
+    const pts = q.pts.map(([x, z]) => [x - P.ox, z - P.oz] as P2), len = [0];
+    for (let k = 1; k < pts.length; k++) len.push(len[k - 1]! + hyp(pts[k]![0] - pts[k - 1]![0], pts[k]![1] - pts[k - 1]![1]));
+    for (const g of things) {
+      const [rx, rz, dx, dz, k, u] = along1(pts, len, g.s), off = q.width / 2 + g.off, x = rx - dz * g.side * off, z = rz + dx * g.side * off;
+      if (g.what === "shelter" && mapped.some(m => hyp(m.x - x - P.ox, m.z - z - P.oz) < 300)) continue;
+      // (never before a gate, nor at the back of a pavement where there's a shop's door)
+      if (P.byGate(x, z) || ((g.what === "bench" || g.what === "power-box" || g.what === "water-cooler") && P.inBuilding(x, z, g.what === "bench" ? 2.2 : 0.7))) continue;
+      const y = q.ys[k]! + (q.ys[k + 1]! - q.ys[k]!) * u + H.road + H.raised - 0.01, to = facing(dz * g.side, -dx * g.side), r = rnd(hashOf(q.way, g.n, g.side) * 4294967296), o: Placing = { on: "kerb", y, r: g.half + 0.1 };
+      switch (g.what) {
+        // (their fronts, +z, to the road; a bench's too, its back to the wall; a panel's across the way, for who drives by)
+        case "shelter": P.put("bus-shelter", x, z, { ...o, yaw: to, r: 1.5 }); break;
+        case "mupi": P.put(r() < 0.5 ? "mupi-a" : "mupi-b", x, z, { ...o, yaw: to + Math.PI / 2 + (r() < 0.5 ? Math.PI : 0), r: 0.7 }); break;
+        case "planter": if (P.put("planter", x, z, { ...o, yaw: to })) for (const e of [-0.33, 0.3]) P.put(r() < 0.6 ? "duranta" : "hibiscus", x + dx * e, z + dz * e, { on: "kerb", y: y + 0.42, within: true, r: 0.1, yaw: r() * TAU, s: 0.42 + r() * 0.1, sy: 0.36 + r() * 0.12 }); break;
+        case "tree": {
+          if (P.inBuilding(x, z, 1.7) || !P.put("tree-pit", x, z, { ...o, yaw: to, y: y + 0.01 })) break;
+          // (a street has one kind of tree, a stretch at a time)
+          const kind = hashOf(q.way, 41), p2: Placing = { on: "kerb", y: y - 0.03, within: true, r: 0.6 };
+          if (kind < 0.45) P.palm(x, z, r, p2); else if (kind < 0.7) P.tree("bauhinia", x, z, r, p2, 0.85); else if (kind < 0.85) P.tree("fig", x, z, r, p2); else P.tree("willow-hedge", x, z, r, p2, 1.7);
+          break;
+        }
+        default: P.put(g.what, x, z, { ...o, yaw: to + (g.what === "litter-bin" || g.what === "bollard" ? (r() - 0.5) * 0.2 : 0) });
+      }
     }
   }
-  // dumpsters: by the junctions of the residential streets, on the pavement
-  const ends = new Map<number, { rd: Rd; end: 0 | 1 }[]>();
-  for (const rd of P.rds) if (rd.urban && (rd.r.cls === "residential" || rd.r.cls === "living_street" || rd.r.cls === "unclassified")) for (const end of [0, 1] as const) {
-    const id = end ? rd.r.b : rd.r.a;
-    (ends.get(id) ?? ends.set(id, []).get(id)!).push({ rd, end });
+}
+
+/** a point `s` along a line: where, which way, on which piece and how far along that (0 … 1) */
+function along1(pts: P2[], len: number[], s: number): [number, number, number, number, number, number] {
+  let k = 0;
+  while (k < pts.length - 2 && len[k + 1]! < s) k++;
+  const a = pts[k]!, b = pts[k + 1]!, l = len[k + 1]! - len[k]! || 1, u = Math.max(0, Math.min(1, (s - len[k]!) / l));
+  return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, (b[0] - a[0]) / l, (b[1] - a[1]) / l, k, u];
+}
+
+const BOARDS = new Set(["motorway", "trunk", "primary", "secondary"]);
+
+/** hoardings beside the main roads; a builder's skip on an empty plot; the board where a street stops at the sand */
+function wayside(P: Planter): void {
+  const t = P.p.tile;
+  if (!t || onFailaka(P.ox + 500, P.oz + 500)) return;
+  for (const rd of P.rds) {
+    const q = rd.r;
+    if (q.bridge || q.tunnel || q.layer !== 0) continue;
+    if (P.town && BOARDS.has(q.cls) && rd.L > 160) {
+      const off = rd.h + (rd.urban ? KERB_W + rd.st.side + 5 : rd.st.side + 9);
+      for (const side of q.oneWay ? [1] : [1, -1]) for (let s = 70 + hashOf(q.way, side, 51) * 200; s < rd.L - 60; s += 330 + hashOf(q.way, Math.round(s), 52) * 260) {
+        const n = hashOf(q.way, Math.round(s), side + 53);
+        if (n > 0.62) continue;
+        // (clear ground a little further along, if there's none just here)
+        for (let k = 0; k < 5; k++) {
+          const [x, z, dx, dz] = at(rd.pts, rd.len, s + k * 14), px = x - dz * side * off, pz = z + dx * side * off;
+          // (turned to who's coming, a little to the road)
+          if (P.builtNear(px, pz, 9) || P.nearJunction(px, pz, 14)) continue;
+          if (P.put(n < 0.31 ? "billboard-a" : "billboard-b", px, pz, { yaw: facing(-dx, -dz) - side * 0.25, r: 4.4 })) break;
+        }
+      }
+    }
+    if (rd.L > 60 && q.cls === "residential" && P.town) {
+      // a skip on a plot nobody's built on
+      const n = hashOf(q.way, 61);
+      if (n < 0.1) {
+        const side = n < 0.05 ? 1 : -1, off = rd.h + (rd.urban ? KERB_W + rd.st.side : 1) + 2.6, [x, z, dx, dz] = at(rd.pts, rd.len, rd.L * (0.25 + 5 * n)), px = x - dz * side * off, pz = z + dx * side * off;
+        if (!P.nearJunction(px, pz)) P.put("skip", px, pz, { yaw: Math.atan2(-dz, dx) + (n * 60 % 1 - 0.5) * 0.3, r: 2 });
+      }
+    }
   }
-  for (const [id, arms] of ends) {
-    if (arms.length < 2 || hashOf(id, 9) > 0.45) continue;
-    const r = rnd(id), { rd, end } = arms[Math.floor(r() * arms.length)]!;
-    if (rd.L < 24) continue;
-    const s = end ? rd.L - 12 - r() * 6 : 12 + r() * 6, side = r() < 0.5 ? 1 : -1, off = rd.h + KERB_W + 0.9;
-    const [x, z, dx, dz] = at(rd.pts, rd.len, s);
-    P.put("dumpster", x - dz * side * off, z + dx * side * off, { yaw: facing(dz * side, -dx * side), r: 1, on: "kerb" });
+  // the streets' real ends (the way's last node, nothing else there, nothing built within reach)
+  const by = new Map(t.nodes.map(n => [n.id, n] as const));
+  for (const rd of P.rds) {
+    const q = rd.r;
+    if (q.cls !== "residential" && q.cls !== "unclassified" && q.cls !== "tertiary" && q.cls !== "secondary" || rd.L < 30 || q.bridge || q.tunnel) continue;
+    for (const end of [0, 1] as const) {
+      const nd = by.get(end ? q.b : q.a);
+      if (!nd || nd.kind === "edge" || nd.degree !== 1) continue;
+      if (t.points.some(p => p.kind === "turning_circle" && hyp(p.x - nd.x, p.z - nd.z) < 12)) continue;
+      const [x, z, dx, dz] = at(rd.pts, rd.len, end ? rd.L : 0), s = end ? 1 : -1, px = x + dx * s * 1.1, pz = z + dz * s * 1.1;
+      if (P.builtNear(px, pz, 4)) continue;
+      const n = Math.max(1, Math.floor((2 * rd.h) / 3.1));
+      for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * 3.1; P.put("end-board", px - dz * o, pz + dx * o, { on: "road", yaw: facing(-dx * s, -dz * s), r: 0.5 }); }
+    }
   }
 }
 
@@ -972,6 +1052,7 @@ export function planFlora(p: PlanInput): FloraPlan {
   // (the most telling first: a tile that's full keeps them, not the desert's scrub)
   medians(P);
   furniture(P);
+  wayside(P);
   verges(P);
   lots(P);
   areas(P);

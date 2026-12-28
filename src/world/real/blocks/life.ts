@@ -17,6 +17,7 @@ import type { Hangout, What } from "../../kuwait/metro/hangouts";
 import type { PackedRoad } from "../blocksBuilder";
 import { FLAG, type RealBuilding } from "./decode";
 import { lampStations } from "../life/lampPlan";
+import { streetside } from "../life/streetside";
 import { styleOf } from "../streets/style";
 import { sit } from "./parking";
 import { centroidOf, inside, minRect, rectAt, rng, type P2 } from "./mesh";
@@ -225,7 +226,7 @@ export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: 
     if (s1 - s0 < 6) continue;
     const sides = road.oneWay ? [1] : [1, -1];
     // (clear of the street lamps along the kerb: life/roads.ts puts them up just there)
-    const lamps = lampStations(road, L, road.phase, c.env.mobile ?? false);
+    const lamps = lampStations(road, L, road.phase, c.env.mobile ?? false), things = streetside(road, L, road.phase, c.env.mobile ?? false);
     for (const side of sides) {
       // (a run of cars, bumper to bumper with a gap, broken where nobody parks)
       for (let s = s0 + 3 + r() * 3; s < s1 - 2.5; s += 5.95 + r() * r() * 2.6) {
@@ -233,6 +234,8 @@ export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: 
         // (on the pavement: its right, seen along the points, is (-tz, tx))
         const off = h + (half ? 0.62 : 0.6 + CAR_HALF.w) + k.along * 0.6, x = cx - tz * off * side, z = cz + tx * off * side;
         if (lamps.some(l => l.side === side && Math.abs(l.s - s) < CAR_HALF.l + 0.6)) continue;
+        // (and of what stands on it: life/streetside.ts)
+        if (things.some(t => t.side === side && Math.abs(t.s - s) < CAR_HALF.l + 0.35 + t.half)) continue;
         const yaw = (side > 0 ? Math.atan2(tx, tz) : Math.atan2(-tx, -tz)) + (against ? Math.PI : 0) + k.yaw * 0.6;
         const foot = footprint(x, z, yaw, 0.12);
         if (foot.some(([px, pz]) => onRoad(px, pz, 0.35, half ? road : null))) continue;
