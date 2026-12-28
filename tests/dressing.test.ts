@@ -1,6 +1,8 @@
+import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { buildTabs, MenuPlace, type MenuHooks } from "../src/playground/ui/menuModel";
 import type { ChoiceRow, Row } from "../src/playground/ui/settingsModel";
+import { Dressing } from "../src/playground/wardrobe/Dressing";
 import { another, GROUPS, lookFor, Mirror } from "../src/playground/wardrobe/mirror";
 
 /** The wardrobe's tab in the menu, and what it tells the dressing room. */
@@ -74,5 +76,28 @@ describe("the mirror", () => {
   it("another of a row's choices is never the one it has, unless there's only that", () => {
     for (const d of [0, 0.5, 0.999, 1]) expect(another(["a", "b", "c"], "b", () => d)).not.toBe("b");
     expect(another(["a"], "a")).toBe("a");
+  });
+});
+
+describe("the dressing room", () => {
+  it("nothing's between the camera and you, and there's floor under you as far as is seen, whatever's looked at, on any screen", () => {
+    for (const [w, h] of [[1280, 720], [844, 390], [390, 844], [2560, 1080]] as const) for (const look of ["all", "head", "face", "chest", "feet"] as const) for (const near of [0, 1]) {
+      vi.stubGlobal("innerWidth", w); vi.stubGlobal("innerHeight", h);
+      const m = new Mirror(); m.show(true); m.see(look); m.zoom(near);
+      // (the room beside the lists, or under them on a phone held upright)
+      m.box = w > h ? { x: w * 0.58, y: h * 0.16, w: w * 0.4, h: h * 0.72 } : { x: 0, y: h * 0.12, w, h: h * 0.4 };
+      const d = new Dressing(null as never, null as never, m, false); d.update(1 / 60);
+      const scene = (d as unknown as { scene: THREE.Scene }).scene, ray = new THREE.Raycaster();
+      d.camera.updateMatrixWorld(true); d.camera.updateProjectionMatrix(); scene.updateMatrixWorld(true);
+      for (const y of [0.1, 0.9, 1.7]) {
+        const to = new THREE.Vector3(0, y, 0), far = to.distanceTo(d.camera.position);
+        ray.set(d.camera.position, to.sub(d.camera.position).normalize()); ray.far = far - 0.05;
+        expect(ray.intersectObjects(scene.children).length, `${w}×${h} ${look} ${y}`).toBe(0);
+      }
+      ray.far = Infinity;
+      for (const [x, y] of [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]] as const) { ray.setFromCamera(new THREE.Vector2(x * 0.99, y * 0.99), d.camera); expect(ray.intersectObjects(scene.children).length, `${w}×${h} ${look} corner ${x},${y}`).toBeGreaterThan(0); }
+      d.dispose();
+    }
+    vi.unstubAllGlobals();
   });
 });

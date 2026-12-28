@@ -47,7 +47,10 @@ export class Dressing {
     const bend: THREE.Vector2[] = [new THREE.Vector2(0, 0), new THREE.Vector2(3.4, 0)];
     for (let i = 1; i <= 12; i++) { const a = (i / 12) * Math.PI / 2; bend.push(new THREE.Vector2(3.4 + 1.8 * Math.sin(a), 1.8 * (1 - Math.cos(a)))); }
     bend.push(new THREE.Vector2(5.2, 7));
-    const floor = new THREE.Mesh(keep(new THREE.LatheGeometry(bend, 64)), keep(new THREE.MeshStandardMaterial({ color: "#6d7780", roughness: 0.95, side: THREE.DoubleSide })));
+    // (seen from inside only: to have all of you in, the camera's back past the wall, which mustn't be in the way; and the floor goes on out to it)
+    const grey = keep(new THREE.MeshStandardMaterial({ color: "#6d7780", roughness: 0.95, side: THREE.BackSide }));
+    const floor = new THREE.Mesh(keep(new THREE.LatheGeometry(bend, 64)), grey), out = new THREE.Mesh(keep(new THREE.RingGeometry(3.3, 38, 48).rotateX(Math.PI / 2)), grey);
+    out.position.y = -0.002;
     floor.receiveShadow = true;
     key.position.set(1.9, 3.4, 3);
     key.castShadow = true;
@@ -59,7 +62,7 @@ export class Dressing {
     key.target.position.y = 0.95;
     rim.position.set(-2.4, 2.8, -2.6);
     rim.target.position.y = 1.1;
-    scene.add(floor, key, key.target, rim, rim.target, new THREE.HemisphereLight("#dbe8f7", "#8a7f72", 0.75));
+    scene.add(floor, out, key, key.target, rim, rim.target, new THREE.HemisphereLight("#dbe8f7", "#8a7f72", 0.75));
   }
 
   /** Is there somebody to see (the first moment, there isn't yet)? */
