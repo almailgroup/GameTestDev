@@ -11,6 +11,7 @@ import bake
 import cloth
 import cuts
 import hats
+import headcloth
 import parts
 from parts import OVER, Part, TOP, TRIM
 from robes import smoothstep as step
@@ -363,7 +364,8 @@ def tie_over(w, made):
         elif P.slot[i] == TRIM:
             hid[i] = under(i, coat, 0.03) and P.pose[i, 1] < 1.30
     P.lods = [l[~hid[l].all(1)] for l in P.lods]
-    P.tris = P.lods[0]
+    # (six of the tie's own triangles were missing, white specks of the shirt behind it)
+    headcloth.mended(P, P.slot == TRIM)
     return made
 
 

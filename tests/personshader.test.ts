@@ -42,7 +42,8 @@ describe("the people's two shaders", () => {
     console.log("person shader, before / far / near:", JSON.stringify(BEFORE), JSON.stringify({ ...far, v: undefined, f: undefined }), JSON.stringify({ ...near, v: undefined, f: undefined }));
   });
 
-  test("a headcloth is sorted a little nearer than it is where it lies on a robe, so that the robe never comes out through it", () => {
+  test("a headcloth or scarf is sorted a little nearer than it is where it lies on a robe, so that the robe never comes out through it", () => {
+    expect(near.v).toContain(`aMeta.x > ${SLOT.head - 0.5} && aMeta.x < ${SLOT.head + 0.5}`);
     for (const { v } of [near, far]) expect(v.indexOf("nearer.z / nearer.w")).toBeGreaterThan(v.lastIndexOf("gl_Position = projectionMatrix"));
   });
 

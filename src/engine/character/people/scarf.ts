@@ -91,11 +91,11 @@ void scarf(vec2 id) {
 `;
 
 /**
- * What of a headcloth lies on a robe is as good as in it: a sleeve's fold a centimetre too far out came through it as a
+ * What of a headcloth, or a woman's scarf, lies on a robe is as good as in it: a sleeve's fold a centimetre too far out came through it as a
  * hole. So from the shoulders down it's sorted this much nearer than it is; it is drawn where it is.
  */
 export const OVER_ROBE = /* glsl */ `#include <project_vertex>
-if (scarfed) {
+if (aMeta.x > 5.5 && aMeta.x < 6.5) {
   vec4 nearer = projectionMatrix * vec4(mvPosition.xyz * (1.0 - 0.028 * (1.0 - smoothstep(1.44, 1.52, position.y)) / max(length(mvPosition.xyz), 0.2)), 1.0);
   gl_Position.z = nearer.z / nearer.w * gl_Position.w;
 }`;

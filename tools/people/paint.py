@@ -655,7 +655,7 @@ def photographs(folder):
 
 
 # the garments with a strip set in between the legs (fit.py, gusset)
-STRIP = ("coverall_m", "suit_m", "trousers_m", "chinos_m", "jeans_m", "jeans_m_loose", "jeans_f")
+STRIP = ("coverall_m", "coverall_m_tape", "suit_m", "trousers_m", "joggers_m", "chinos_m", "jeans_m", "jeans_m_loose", "jeans_f")
 
 
 def own_cloth(q):

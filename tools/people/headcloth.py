@@ -556,13 +556,14 @@ def other_side(P, turned, n, mats):
     return Q
 
 
-def mended(P):
+def mended(P, only=None):
     """its near and middle levels without the slits the crown and what hangs from it were left with, each thinned by itself:
-    a man's hair showed through them, once the agal sat higher or there was none, and single dots of a dark robe"""
+    a man's hair showed through them, once the agal sat higher or there was none, and single dots of a dark robe.
+    only: which of its points it's about, if not all of them"""
     _, at = np.unique(np.round(P.pose, 6), axis=0, return_inverse=True)
     at = at.ravel()
     for l in (0, 1):
-        T = P.lods[l]
+        T = P.lods[l] if only is None else P.lods[l][only[P.lods[l]].all(1)]
         half = {(at[a], at[b]): (a, b) for t in T for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])) if at[a] != at[b]}
         # (round each hole the way its missing triangles would go)
         go = {}
@@ -621,7 +622,7 @@ def mended(P):
                 if sum(map(size, made)) < 0.004:
                     new += made
         if new:
-            P.lods[l] = np.concatenate([T, new])
+            P.lods[l] = np.concatenate([P.lods[l], new])
     P.tris = P.lods[0]
     return P
 
