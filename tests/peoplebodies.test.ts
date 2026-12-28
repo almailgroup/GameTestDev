@@ -20,7 +20,7 @@ const girth = (f: Figure, low: number, high: number) => {
 };
 
 describe("builds", () => {
-  it("close up, the shade under a collar and an arm is drawn as it was worked out; further off, less of it", () => {
+  it("the shade under a collar and an arm is drawn close up too, never so deep that it is a black patch when the arm moves away", () => {
     for (const name of ["dishdasha", "shirt_m", "skin_m"]) {
       const p = kit.piece(name), f = plain("m", { parts: name === "skin_m" ? [] : [name] }), dark = (level: number) => {
         const g = buildFigure(kit, f, level), s = g.getAttribute("aShade").array;
@@ -29,6 +29,11 @@ describe("builds", () => {
       expect(p.shade, name).toBeTruthy();
       expect(dark(0), name).toBeGreaterThan(1000);
       expect(dark(1), name).toBeLessThan(dark(0));
+      if (name !== "skin_m") for (const level of [0, 1, 2]) {
+        const s = buildFigure(kit, f, level).getAttribute("aShade").array; let least = 255;
+        for (let i = kit.piece("skin_m").n + kit.piece("eyes_m").n; i < s.length / 4; i++) least = Math.min(least, s[i * 4]!);
+        expect(least, `${name} ${level}`).toBeGreaterThan(125);
+      }
     }
   });
   it("the ways and the shapes are those look.ts names, in this order", () => {
