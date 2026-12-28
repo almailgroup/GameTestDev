@@ -64,7 +64,7 @@ export class People implements Dweller {
     // (they live from the moment you could come upon them; from far off nobody's worked out)
     const p = toLocal(now.at.x, now.at.z), far = Math.hypot(now.at.x - MID[0], now.at.z - MID[1]), live = far < 460;
     this.live = live; if (!live) { this.bodies.group.visible = this.bags.group.visible = false; return; }
-    if (!this.filled) { this.filled = true; this.folk.fill(); }
+    if (!this.filled) { this.filled = true; this.folk.fill(); this.terminal.stats.slow.push(`fill ${(performance.now() - t0).toFixed(0)}`); }
     Object.assign(this.me, { u: p[0], v: p[1], y: now.at.y });
     this.t += dt; this.folk.tick(dt, { u: p[0], v: p[1], y: now.at.y }); this.stats.simMs += (performance.now() - t0 - this.stats.simMs) * 0.05;
     this.light(now.night); this.listen(dt, p, now.at.y, !!now.inside);

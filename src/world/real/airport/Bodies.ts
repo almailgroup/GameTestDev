@@ -66,14 +66,13 @@ mat4 getBoneMatrix(const in float i) {
   return transpose(mat4(a, b, c, vec4(0.0, 0.0, 0.0, 1.0)));
 }`;
 
-function material(kit: ConstructorParameters<typeof PersonMaterial>[0], some: BodyParams, cards: boolean, tex: { pose: THREE.Texture; who: THREE.Texture; now: THREE.Texture }): PersonMaterial {
+function material(kit: ConstructorParameters<typeof PersonMaterial>[0], some: BodyParams, cards: boolean, tex: { pose: THREE.Texture; who: THREE.Texture; now: THREE.Texture }, rows: readonly Row[]): PersonMaterial {
   const m = new PersonMaterial(kit), was = m.onBeforeCompile;
   m.dress(paintOf(some.look, wearOf(some)), "m", 0, cards);
   m.defines!.USE_SKINNING = "";
   m.customProgramCacheKey = () => `terminal people ${cards}`;
   m.onBeforeCompile = (sh, r) => {
     was.call(m, sh, r);
-    const { rows } = rowOf(sh.uniforms as Uniforms);
     sh.uniforms.uPose = { value: tex.pose }; sh.uniforms.uWho = { value: tex.who }; sh.uniforms.uNow = { value: tex.now }; lightOf(sh.uniforms as Uniforms);
     sh.vertexShader = shared(sh.vertexShader, rows, "vWho")
       .replace("#include <skinning_pars_vertex>", "")
@@ -144,7 +143,7 @@ export class Bodies {
       if (far >= 2) for (let k = 0; k < n2; k++) fine.push([far - 2, 12200, 18200 * 3]);
       let v = 0, i = 0; for (const d of lot) { v += d.far!.attributes.position!.count; i += d.far!.index!.count; } for (const f of fine) { v += f[1]; i += f[2]; }
       const n = lot.length, who = new THREE.DataTexture(new Float32Array(wide * n * 4), wide, n, THREE.RGBAFormat, THREE.FloatType), now = new THREE.DataTexture(new Float32Array(2 * n * 4), 2, n, THREE.RGBAFormat, THREE.FloatType);
-      const mat = material(kit, lot[0]!.look, cards, { pose: this.poses.picture!, who, now }), mesh = new THREE.BatchedMesh(n, v, i, mat);
+      const mat = material(kit, lot[0]!.look, cards, { pose: this.poses.picture!, who, now }, rows), mesh = new THREE.BatchedMesh(n, v, i, mat);
       mesh.perObjectFrustumCulled = false; mesh.sortObjects = false; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false; mesh.visible = false; mesh.name = `terminal people ${cards ? "2" : "1"}`;
       const b: Batch = { mesh, who, now, mat, slots: [], people: lot };
       yield;

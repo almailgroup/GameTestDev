@@ -49,7 +49,7 @@ export class Terminal {
   readonly dwellers: Dweller[] = [];
   /** called once it's in, to bring its people and sounds */
   onReady: ((t: Terminal) => void) | null = null;
-  readonly stats = { chunks: 0, triangles: 0, workerMs: 0, stepMaxMs: 0 };
+  readonly stats = { chunks: 0, triangles: 0, workerMs: 0, stepMaxMs: 0, slow: [] as string[] };
   private worker: Worker | null = null;
   private asked = 0;
   private done = false;
@@ -135,6 +135,7 @@ export class Terminal {
     this.carriers = new Carriers(w as never, d.movers, 0);
     this.solid = true;
   }
+  private stepN = 0;
   private bodiesOf: Generator<void, void, void> | null = null;
   private drop(): void { for (const b of this.bodies) this.o.physics.remove(b as never); this.bodies = []; this.carriers?.dispose(); this.carriers = null; this.solid = false; this.bodiesOf = null; }
 
@@ -160,12 +161,12 @@ export class Terminal {
     const far = Math.hypot(at.x - MID[0], at.z - MID[1]), p = toLocal(at.x, at.z);
     if (!this.asked) { if (far < NEAR) this.start(); else return; }
     else if (far > FAR) { this.clear(); return; }
-    const t0 = performance.now();
+    const t0 = performance.now(), mark = (what: string, t: number): void => { const ms = performance.now() - t; if (ms > 12 && this.stats.slow.length < 40) this.stats.slow.push(`${what} ${ms.toFixed(0)}`); };
     // (taken in a piece at a time; the building's glass clears when the halls are there)
     const near = far < 330, budget = this.o.mobile ? 1.2 : 2;
-    do { if (this.steps) { if (this.steps.next().done) this.steps = null; } else { const f = this.todo.shift(); if (!f) break; f(); } } while (performance.now() - t0 < budget * 0.5);
-    if (this.data && !this.steps && !this.todo.length && this.done && !this.ready) { this.ready = true; this.onReady?.(this); }
-    if (this.data && !this.solid && far < 420) { this.bodiesOf ??= this.solids(this.data); if (this.bodiesOf.next().done) this.bodiesOf = null; }
+    do { const t = performance.now(); if (this.steps) { if (this.steps.next().done) this.steps = null; mark(`step ${this.stepN++}`, t); } else { const f = this.todo.shift(); if (!f) break; f(); mark("mesh", t); } } while (performance.now() - t0 < budget * 0.5);
+    if (this.data && !this.steps && !this.todo.length && this.done && !this.ready) { const t = performance.now(); this.ready = true; this.onReady?.(this); mark("people", t); }
+    if (this.data && !this.solid && far < 420) { const t = performance.now(); this.bodiesOf ??= this.solids(this.data); if (this.bodiesOf.next().done) this.bodiesOf = null; mark("solid", t); }
     else if (this.solid && far > 560) this.drop();
     this.stats.stepMaxMs = Math.max(this.stats.stepMaxMs, performance.now() - t0);
     CLEAR.value += ((this.ready ? 1 : 0) - CLEAR.value) * Math.min(1, dt * 1.5);
