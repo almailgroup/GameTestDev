@@ -71,7 +71,7 @@ export class Crew {
       }
     }
     this.edge(dt);
-    if (!p.on) this.levers(dt, h);
+    if (!p.on) { p.letUp(m); this.levers(dt, h); }
     // on its wheels after flying: the spoilers up by themselves, and down again when it's slow or going again
     if (m.settled && !this.landed && m.touch && m.speed > 25 && L.thrust < 0.5) { this.landed = true; L.spoilers = 1; }
     if (this.landed && (m.speed < 14 || L.thrust > 0.6 && !L.reverse)) { this.landed = false; L.spoilers = 0; }

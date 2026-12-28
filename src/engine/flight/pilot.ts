@@ -34,6 +34,10 @@ export class AutoPilot {
   strip: Strip | null = null;
   private sum = 0;
   private lever = 0;
+  /** the spoilers are up by its hand, to slow down */
+  private slowing = false;
+  /** it broke off the last landing (for a word about it) */
+  wentRound = false;
 
   /** Keep what it's doing now. */
   hold(m: FlightModel, law: FlightLaw): void {
@@ -41,7 +45,7 @@ export class AutoPilot {
     this.heading = m.track - Math.sin(m.roll) * 0.35; this.height = m.pos.y + m.vel.y * 6;
     law.auto = { path: m.path, bank: m.roll };
   }
-  land(m: FlightModel, law: FlightLaw, strip: Strip): void { if (!this.on) this.hold(m, law); this.strip = strip; }
+  land(m: FlightModel, law: FlightLaw, strip: Strip): void { if (!this.on) this.hold(m, law); this.strip = strip; this.wentRound = false; }
   off(law: FlightLaw): void { this.on = false; this.strip = null; law.auto = null; law.along = null; }
 
   /** Each step, before the law's: what it asks, and its hand on the levers (and, on the ground after landing, the brakes and the wheel). */
@@ -60,10 +64,14 @@ export class AutoPilot {
       path = h < want - 25 && far > 2500 ? clamp((Math.min(this.height, want) - h) / (V * 12), -0.05, 0.05) : -GLIDE - clamp((h - want) / (V * 7), -0.035, 0.05);
       law.along = r.yaw;
       const slow = approachSpeed(m);
+      // (low, and still too fast, or not over the line, or the wheels not down: up again and round, not on to the runway like that)
+      if (m.above < 130 && m.above > 12 && far > 250 && (m.cas > slow + 16 || Math.abs(p.right) > 40 + far * 0.03 || m.gear < 0.9)) { this.strip = null; this.wentRound = true; this.height = m.pos.y + 600 - m.above; this.heading = r.yaw; this.speed = 105; law.along = null; L.gear = false; this.brakes(m, false); law.auto.path = Math.max(0, m.path); return; }
       speed = far > 14000 ? Math.max(110, slow) : far > 9000 ? Math.max(slow + 10, 92) : slow + (m.above > 20 ? 2 : 0);
       // (each notch of flap, and the gear, once it's slow enough for them)
       const next = L.flaps + 1; if (next < 5 && far < [0, 15000, 12000, 9000, 7500][next]! && m.cas < AIRLINER.flaps[next]!.most * 0.97) L.flaps = next; if (far < 9500 && m.cas < AIRLINER.gearMost * 0.95) L.gear = true;
     } else path = clamp((this.height - (m.pos.y)) / (V * 9), -0.07, 0.12);
+    // (coming down with next to no thrust it wouldn't slow: the spoilers half up till it has)
+    if (m.cas > speed + 14 && this.lever < 0.12 && path < 0.02 && m.above > 90) this.brakes(m, true); else if (this.slowing && (m.cas < speed + 4 || m.above < 75 || path > 0.03)) this.brakes(m, false);
     // no steeper up than the thrust can carry without slowing down
     if (path > 0 && m.cas < speed - 4) path = Math.min(path, Math.max(0.01, (m.push - m.drag) / (m.mass * G)));
     law.auto.path = path;
@@ -77,6 +85,9 @@ export class AutoPilot {
     if (this.strip && m.above < 11 && law.flaring > 0.3) lever = 0;
     this.lever += clamp(lever - this.lever, -0.35 * dt, 0.3 * dt); L.thrust = this.lever; L.reverse = false; L.brake = 0;
   }
+  /** The player has it: what it had put out to slow down goes in again. */
+  letUp(m: FlightModel): void { this.brakes(m, false); }
+  private brakes(m: FlightModel, up: boolean): void { if (up) { this.slowing = true; m.levers.spoilers = 0.7; } else if (this.slowing) { this.slowing = false; m.levers.spoilers = 0; } }
   /** Down: the spoilers up, the engines turned round, the brakes, along the middle line, till it stands. */
   private roll(m: FlightModel, stick: Stick, r: Strip, right: number): void {
     const L = m.levers, v = m.speed; L.spoilers = 1;

@@ -129,6 +129,17 @@ describe("flown", () => {
       const at = onto(s, m.pos.x, 0, m.pos.z); expect(m.broke).toBeNull(); expect(m.touch!.sink).toBeLessThan(1.8); expect(m.touch!.bounces).toBe(0); expect(Math.abs(at.right)).toBeLessThan(6); expect(at.along).toBeLessThan(2700); expect(m.speed).toBeLessThan(0.3);
     }
   });
+  it("asked to land far too fast, slows down for it, or goes round if there isn't the room: never on to the runway like that", () => {
+    const s = strip(runways[0]!, false), seen: string[] = [];
+    for (const [out, h, v] of [[24000, 1100, 200], [18000, 1000, 170], [14000, 800, 170], [8500, 640, 195], [4000, 280, 150]] as const) {
+      const c = new Crew(flat, blow(0, 0)), m = c.model; m.mass = 178e3; m.launch(s.x - Math.sin(s.yaw) * out, s.y + h, s.z - Math.cos(s.yaw) * out, s.yaw, v); m.levers.gear = false; m.gear = 0; m.levers.flaps = 0; m.flapDeg = 0; c.strips = [s]; c.take(); c.parked = false; c.step(FLIGHT_STEP);
+      c.toggle(); expect(c.pilot.on).toBe(true); if (!c.pilot.strip) c.pilot.land(m, c.law, s); let least = 1e9;
+      for (let t = 0; t < 420; t += FLIGHT_STEP) { c.step(FLIGHT_STEP); least = Math.min(least, m.above); if (m.settled && m.speed < 0.2 || c.pilot.wentRound && m.above > 450) break; }
+      expect(m.broke).toBeNull(); seen.push(c.pilot.wentRound ? "round" : "down");
+      if (c.pilot.wentRound) { expect(least).toBeGreaterThan(40); expect(m.levers.spoilers).toBe(0); expect(c.pilot.on).toBe(true); } else { expect(m.touch!.sink).toBeLessThan(1.9); expect(m.speed).toBeLessThan(0.3); }
+    }
+    expect(seen).toEqual(["down", "down", "round", "round", "round"]);
+  });
   it("is brought in and set down softly by an ordinary player: late, coarse thumbs on the stick, nobody at the triggers", () => {
     const sinks: number[] = [];
     for (let i = 0; i < 6; i++) {
