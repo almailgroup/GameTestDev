@@ -112,7 +112,7 @@ import { drawSitesMini, KIND_COLOUR, realMapScreen, type MapPlace } from "./real
 import { Arrival } from "../../intro/arrival";
 import type { Opening } from "../../intro/opening";
 import { withheld } from "../kuwait/mapPad";
-import { areaAt, areaName, buildPlaceNames, landmarkNames, loadMapData, type PlaceName } from "./places";
+import { areaAt, areaName, buildPlaceNames, landmarkNames, loadMapData } from "./places";
 import { streetAt } from "./onStreet";
 import { FlyLabels } from "../../playground/ui/FlyLabels";
 import { realActivityWorld } from "./realActivities";
