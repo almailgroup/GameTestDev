@@ -104,7 +104,7 @@ export class Crew {
     const m = this.model; let best: Strip | null = null, least = 1e9;
     for (const s of this.strips) {
       const p = onto(s, m.pos.x, m.pos.y - AIRLINER.cg.up, m.pos.z, P), off = Math.abs(wrap(m.track - s.yaw));
-      if (p.out < 2500 || p.out > 26000 || off > 75 * D || Math.abs(p.right) > 500 + p.out * 0.45) continue;
+      if (p.out < 2500 || p.out > 26000 || off > 75 * D || Math.abs(p.right) > 500 + p.out * 0.45 || p.over > 350 + p.out * 0.1) continue;
       const score = Math.abs(p.right) + off * 3000; if (score < least) { least = score; best = s; }
     }
     return best;

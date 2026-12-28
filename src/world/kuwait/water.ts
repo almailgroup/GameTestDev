@@ -57,6 +57,8 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
     // little silt: red goes in a few metres, blue lasts longest)
     absorb: { value: new THREE.Vector3(0.36, 0.085, 0.07) },
     horizonColor: { value: srgb(0.7, 0.95, 1) }, foamColor: { value: srgb(1, 1, 1) },
+    // seen from high up it's let go of into the far land's own sea (real/far/FarGround.ts): all there … gone, m off
+    farOut: { value: new THREE.Vector2(1e8, 1e9) },
     // (waves.ts: what floats goes by them too)
     waves: { value: WAVES.map(w => new THREE.Vector4(...w)) },
   }]);
@@ -190,6 +192,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
 
       uniform vec4 hole;
       uniform float cut;
+      uniform vec2 farOut;
       void main() {
         if (cut > 0.5) {
           bool inHole = vWorld.x > hole.x && vWorld.x < hole.z && vWorld.z > hole.y && vWorld.z < hole.w;
@@ -279,6 +282,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
         #ifdef DIM
           gl_FragColor = vec4(keep, 1.0);
           #include <colorspace_fragment>
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0), smoothstep(farOut.x, farOut.y, dist));
         #else
           vec3 col = scatter * (1.0 - fres) * (1.0 - foam) + (sky * fres + glint) * (1.0 - foam) + foamColor * light * 0.85 * foam;
           gl_FragColor = vec4(col * edge, 1.0);
@@ -289,6 +293,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
             vec3 kept = linearToOutputTexel(vec4(keep, 1.0)).rgb;
             gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - hazed) + fogColourAt(vFogRay) * hazed * (1.0 - kept);
           #endif
+          gl_FragColor.rgb *= 1.0 - smoothstep(farOut.x, farOut.y, dist);
         #endif
       }`,
   };

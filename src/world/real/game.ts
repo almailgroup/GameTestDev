@@ -809,7 +809,7 @@ export async function startReal(s: Shared): Promise<void> {
       camera.getWorldDirection(_dir);
       const sp = aboard ? fly!.speed : drive.driving ? Math.abs(drive.status?.speed ?? 0) : Math.hypot(player.move.vx, player.move.vz);
       minimap.el.classList.toggle("above-wheel", drive.driving);
-      minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, world3d && options.get("gameplay.miniMap"));
+      minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, world3d && options.get("gameplay.miniMap") && !fly?.inside);
       breeze(performance.now() / 1000);
       if ((askArea -= real) <= 0) { askArea = 0.3; const at = car ?? pp; inArea = areaAt(placeNames, at.x, at.z).in; onStreet = aboard ? null : streetAt(rw.nearTiles(), at.x, at.y, at.z, onStreet?.en); }
       if (!arrival.busy) areaLabel.update(real, inArea, onStreet, options.get("gameplay.areaNames") && !paused && !hover.active && !mapScreen?.open, options.get("gameplay.miniMap"));
@@ -938,6 +938,7 @@ export async function startReal(s: Shared): Promise<void> {
     if (far) {
       const high = hovering || aboard && !!fly?.aboard; detailAt(high ? alt : 0, aboard ? fly!.speed : 0, rings, edge, clearDay, detail); env.overClouds = high && detail.far > 0.5;
       const reach = high ? farBase + (19000 - farBase) * detail.far : farBase; if (Math.abs(camera.far - reach) > 50) { camera.far = reach; camera.updateProjectionMatrix(); }
+      rw.seaOut(detail.far, detail.over, rings.far); env.meet = detail.far;
       far.update(raw, camera, detail.far, detail.over, camera.position.y > env.cloudBase * 0.9 ? env.cloudPicture : null, mainViewSize(renderer, cloudRes));
     }
     env.update(paused ? 0 : raw * timeScale, p, detail.reach, detail.edge, focus);

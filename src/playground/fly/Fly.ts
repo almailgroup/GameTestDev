@@ -240,7 +240,7 @@ export class Fly {
     s.power = clamp((m.engine - IDLE) / (1 - IDLE), 0, 1); s.lever = L.thrust; s.reverse = m.doors > 0.5; s.height = this.at.y; s.above = m.above; s.climb = m.vel.y; s.heading = compass(m.yaw);
     s.gear = m.gear; s.gearDown = L.gear; s.flaps = L.flaps; s.flapDeg = m.flapDeg; s.spoilers = m.spoilers; s.brake = m.grounded && L.brake > 0.2; s.parked = c.parked && m.grounded; s.lights = this.lights;
     s.pilot = c.turningBack ? "TURN" : c.pilot.on ? (c.pilot.strip ? "LAND" : "AUTO") : c.autoThrust ? "A·THR" : "";
-    this.hud.update(dt, on ? s : null);
+    this.hud.deck = this.cams.inside; this.hud.update(dt, on ? s : null);
     this.hints(dt, on);
     const near = on && !m.grounded && this.o.options.get("gameplay.landingGuide") ? this.coming() : null;
     this.guide.update(dt, near, near ? onto(near, m.pos.x, 0, m.pos.z).out : 0);

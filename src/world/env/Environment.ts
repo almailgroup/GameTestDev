@@ -98,6 +98,7 @@ const SKY_FRAG = /* glsl */ `
   uniform sampler2D uClouds, uWeatherTex;
   uniform vec4 uCloudMap, uSlab;
   uniform vec2 uRes;
+  uniform float uMeet;
   varying vec3 vDir;
   ${SKY_GLSL}
   ${COVER_GLSL}
@@ -136,6 +137,8 @@ const SKY_FRAG = /* glsl */ `
     // (glowing towards the sun as the haze over the ground does: see fog3d.ts)
     float fm = max(dot(d, uFogSunDir), 0.0), f2 = fm * fm, f4 = f2 * f2;
     c = mix(c, uFogCol + uFogSun * (0.3 * f2 + 0.7 * f4 * f4), hb * uHazeMix);
+    // (from high up the haze below runs right to the horizon: the two are the same there)
+    if (uMeet > 0.0) c = mix(c, uFogCol + uFogSun * (0.3 * f2 + 0.7 * f4 * f4), uMeet * exp(-max(d.y, 0.0) * 22.0));
     // the lights of the city on the low sky at night
     c += uGlow * exp(-max(d.y, 0.0) * 7.0) * (0.45 + 0.55 * max(0.0, dot(normalize(d.xz + 1e-5), uCityDir.xz)) * uCityDir.y + 0.55 * (1.0 - uCityDir.y));
     // the sun's and the moon's discs
@@ -153,6 +156,8 @@ const SKY_FRAG = /* glsl */ `
       a *= exp(-pow(t / 16000.0, 2.0));
       cl = vec4(uFlatCol * a, a);
     }
+    // (and the clouds are lost in it there)
+    if (uMeet > 0.0) cl *= 1.0 - uMeet * exp(-max(d.y, 0.0) * 45.0);
     c = c * (1.0 - cl.a) + cl.rgb;
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>
@@ -189,6 +194,8 @@ export class Environment {
   readonly clouds: Clouds;
   /** flying a plane they stay as they are, over them and in them (the far ground lays them over the land: real/far/FarGround.ts) */
   overClouds = false;
+  /** 0 … 1: seen from so high that the land's haze meets the sky at the horizon */
+  set meet(k: number) { this.uniforms.uMeet.value = k; }
   /** the picture of them the camera's sky is drawn with (null: none) */
   get cloudPicture(): THREE.Texture | null { return this.uniforms.uClouds.value as THREE.Texture | null; }
   /** how low they begin, m */
@@ -261,7 +268,7 @@ export class Environment {
       uCloudMix: { value: 0 }, uMoonUp: { value: 0 }, uMoonSee: { value: 0 }, uMoonTex: { value: moonFace() },
       uMoonX: { value: new THREE.Vector3(1, 0, 0) }, uMoonY: { value: new THREE.Vector3(0, 1, 0) }, uMoonCol: { value: new THREE.Color(1, 1, 1) },
       uClouds: { value: null as THREE.Texture | null }, uWeatherTex: ENV.weatherTex, uCloudMap: ENV.cloudMap, uSlab: this.clouds.uniforms.uSlab,
-      uRes: { value: new THREE.Vector2(1, 1) },
+      uRes: { value: new THREE.Vector2(1, 1) }, uMeet: { value: 0 },
       uFogSun: { value: new THREE.Color() }, uFogSunDir: FOG.fogSunDir,
       uAir: { value: new THREE.Vector4(1, 3, 0.76, 0) }, uMieTint: { value: this.air.mieTint },
     };

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { SEA } from "../ground";
 import { ENV } from "../../env/shared";
+import { SKY } from "../../kuwait/water";
 import PICTURES from "./pictures.json";
 
 /**
@@ -30,7 +31,7 @@ const VERT = /* glsl */ `
     #include <fog_vertex>
   }`;
 const FRAG = /* glsl */ `
-  uniform sampler2D uLand, uCity, uLit, uWeatherTex, uClouds; uniform vec4 uLandAt, uCityAt, uCloudMap; uniform vec3 uCloudShadow, uSun, uSunCol, uSky, uSkyCol, uTint; uniform vec2 uRes;
+  uniform sampler2D uLand, uCity, uLit, uWeatherTex, uClouds; uniform vec4 uLandAt, uCityAt, uCloudMap; uniform vec3 uCloudShadow, uSun, uSunCol, uSky, uSkyCol, uTint, uHor, uSeaSun; uniform vec2 uRes;
   uniform float uShow, uOver, uNight, uHas, uTime, uCloudOn; varying vec3 vAt, vN;
   #include <common>
   #include <fog_pars_fragment>
@@ -49,11 +50,15 @@ const FRAG = /* glsl */ `
     // close to, its own grain, where the picture has run out of any
     float grain = texture2D(uWeatherTex, vAt.xz / 640.0).r * 0.6 + texture2D(uWeatherTex, vAt.zx / 147.0).r * 0.4 - 0.5; p.rgb *= 1.0 + grain * 0.34 * (1.0 - smoothstep(2500.0, 9000.0, d)) * p.a;
     vec2 cs = (vAt.xz + uCloudShadow.xy) * uCloudMap.z + uCloudMap.xy; float sun = 1.0 - uCloudShadow.z * smoothstep(1.0 - uCloudMap.w - 0.12, 1.0 - uCloudMap.w + 0.22, texture2D(uWeatherTex, cs).r);
+    // (matched to the streets' and the sand's own colours in the tiles it goes on from: their greys greyer, less of the camera's contrast)
+    float lum = dot(p.rgb, vec3(0.34)); p.rgb = mix(p.rgb, mix(mix(vec3(lum), p.rgb, smoothstep(0.05, 0.3, lum)), vec3(0.43, 0.385, 0.28), 0.2) * vec3(1.02, 0.98, 0.9), p.a);
     vec3 land = p.rgb * uTint * (uSunCol * max(0.0, dot(normalize(vN), uSun)) * sun + uSky);
     // the sea: its own depth of colour, the sky on it more the flatter it's looked along, and the sun's path
     vec2 w = vec2(texture2D(uWeatherTex, vAt.xz / 310.0 + uTime * 0.0021).r, texture2D(uWeatherTex, vAt.zx / 270.0 - uTime * 0.0017).r) - 0.5; vec3 n = normalize(vec3(w.x * 0.16, 1.0, w.y * 0.16));
     float f = 0.02 + 0.98 * pow(1.0 - max(0.0, dot(n, -v)), 5.0); vec3 r = reflect(v, n); r.y = abs(r.y);
-    vec3 sea = p.rgb * 0.8 * (uSunCol * max(0.0, uSun.y) + uSky) * (1.0 - f) + uSkyCol * f * 0.9 + uSunCol * sun * pow(max(0.0, dot(r, uSun)), 180.0) * 2.2 * smoothstep(-0.01, 0.05, uSun.y);
+    // (as the near sea has it, water.ts: its own dark blue, a paler green over the shallows, the sky at a slant)
+    vec3 light = uSeaSun * (0.5 + 0.5 * dot(n, uSun)) * 0.75 + mix(uHor, uSkyCol, 0.97) * 0.5, body = mix(vec3(0.0008, 0.0246, 0.0782), vec3(0.03, 0.17, 0.17), smoothstep(0.05, 0.22, p.g)) * 0.62; vec3 mirror = mix(uHor, uSkyCol, pow(clamp(r.y, 0.0, 1.0), 0.45)); mirror = mix(mirror, vec3(0.45, 0.89, 1.0), pow(1.0 - max(0.0, dot(n, -v)), 4.0) * 0.3) * 0.75;
+    vec3 sea = body * light * (1.0 - f) + mirror * f + uSunCol * sun * pow(max(0.0, dot(r, uSun)), 180.0) * 2.2 * smoothstep(-0.01, 0.05, uSun.y);
     vec3 c = mix(sea, land, smoothstep(0.35, 0.65, p.a)) * uHas;
     // the towns' lights
     if (uNight > 0.01) { vec4 l = texture2D(uLit, clamp(a, 0.001, 0.999)); float glint = 0.55 + 0.9 * step(0.62, texture2D(uWeatherTex, vAt.xz / 93.0).r) * (1.0 - smoothstep(3000.0, 14000.0, d)); c += uNight * (vec3(1.0, 0.60, 0.27) * l.r * 0.62 * glint + vec3(1.0, 0.82, 0.58) * l.g * 0.2 * glint) * max(0.25, -v.y * 1.6); }
@@ -87,7 +92,7 @@ export class FarGround {
     const none = new THREE.DataTexture(new Uint8Array([120, 105, 80, 255]), 1, 1); none.needsUpdate = true; const dark = new THREE.DataTexture(new Uint8Array(4), 1, 1); dark.needsUpdate = true;
     this.u = {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uLand: { value: none }, uCity: { value: none }, uLit: { value: dark }, uLandAt: { value: rect(LAND) }, uCityAt: { value: rect(CITY) }, uWeatherTex: ENV.weatherTex, uCloudMap: ENV.cloudMap, uCloudShadow: ENV.cloudShadow,
-      uSun: ENV.lightDir, uSunCol: ENV.lightCol, uSky: ENV.lightSky, uSkyCol: ENV.skyColor, uNight: ENV.night, uTime: ENV.time, uTint: { value: new THREE.Color(1, 1, 1) }, uShow: { value: 0 }, uHas: { value: 0 }, uClouds: { value: null }, uCloudOn: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
+      uSun: ENV.lightDir, uSunCol: ENV.lightCol, uSky: ENV.lightSky, uSkyCol: { value: SKY.top }, uHor: { value: SKY.horizon }, uSeaSun: { value: SKY.sunColor }, uNight: ENV.night, uTime: ENV.time, uTint: { value: new THREE.Color(1, 1, 1) }, uShow: { value: 0 }, uHas: { value: 0 }, uClouds: { value: null }, uCloudOn: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
     };
     this.group.name = "far ground"; this.group.visible = false; o.scene.add(this.group);
   }

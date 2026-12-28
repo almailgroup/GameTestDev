@@ -24,7 +24,7 @@ const FOOT: readonly [number, number][] = [[0, 1.24], [0.93, 0.98], [1.36, 0.3],
 const SILL = -0.33, TOP = 0.42; export const FLOOR = -1.22;
 /** the captain's seat: across, the top of its cushion, its middle (the first officer's is its mirror) */
 export const SEAT = { x: 0.53, top: -0.753, z: 0.03 } as const;
-const C = { shell: 0xb9b7ad, dark: 0x1a1b1d, panel: 0x54585c, trim: 0x2a2c2f, metal: 0x9a9da1, grey: 0x74777a, seat: 0x2b3440, sheep: 0xb7ab96, black: 0x0c0d0e, white: 0xdcdcd6, floor: 0x33353a, red: 0xb3261e, amber: 0xd08a1e } as const;
+const C = { shell: 0xb9b7ad, dark: 0x33363a, panel: 0x8b9094, trim: 0x4b4f54, metal: 0x9a9da1, grey: 0x74777a, seat: 0x2b3440, sheep: 0xb7ab96, black: 0x1a1c1e, white: 0xdcdcd6, floor: 0x33353a, red: 0xb3261e, amber: 0xd08a1e } as const;
 type Tint = keyof typeof C;
 
 /** shapes put together into one: each with its colour, how shiny, how much of the light gets to it */
@@ -82,8 +82,8 @@ export class FlightDeck {
     put(SCREENS.strip, new THREE.Vector3(0, STRIP.y, STRIP.z - 0.0115), right.clone().multiplyScalar(0.41), new THREE.Vector3(0, 0.0352, 0));
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); this.mesh(g, this.screen(), this.group);
     // ---- what moves ----
-    const wheel = yokeWheel(), column = new Heap().rod([0, 0, 0], [0, 0.66, -0.085], 0.03, "grey", { gloss: 0.35, sides: 12 }).add(new THREE.CylinderGeometry(0.06, 0.075, 0.1, 14), "dark", { at: [0, 0.02, 0] }).done();
-    for (const x of [0.53, -0.53]) { const y = new THREE.Group(); y.position.set(x, FLOOR + 0.03, 0.5); this.mesh(column, solid, y); const w = this.mesh(wheel, solid, y); w.position.set(0, 0.69, -0.118); this.yokes.push(y); this.wheels.push(w); this.group.add(y); }
+    const wheel = yokeWheel(), column = new Heap().rod([0, 0, 0], [0, 0.73, -0.085], 0.03, "grey", { gloss: 0.35, sides: 12 }).add(new THREE.CylinderGeometry(0.06, 0.075, 0.1, 14), "dark", { at: [0, 0.02, 0] }).done();
+    for (const x of [0.53, -0.53]) { const y = new THREE.Group(); y.position.set(x, FLOOR + 0.03, 0.55); this.mesh(column, solid, y); const w = this.mesh(wheel, solid, y); w.position.set(0, 0.765, -0.118); this.yokes.push(y); this.wheels.push(w); this.group.add(y); }
     const lever = new Heap().box(0.012, 0.19, 0.02, "metal", [0, 0.095, 0], { gloss: 0.6 }).add(new THREE.CapsuleGeometry(0.0165, 0.034, 4, 10), "white", { at: [0, 0.2, 0], turn: [0, 0, Math.PI / 2], gloss: 0.4 }).done();
     for (const x of [0.052, 0, -0.052]) { const m = this.mesh(lever, solid, this.group); m.position.set(x, -0.72, 0.33); this.throttles.push(m); }
     this.flap = this.mesh(new Heap().box(0.01, 0.13, 0.016, "metal", [0, 0.065, 0], { gloss: 0.6 }).box(0.045, 0.022, 0.035, "white", [0, 0.14, 0], { gloss: 0.4 }).done(), solid, this.group); this.flap.position.set(-0.125, -0.7, 0.2);
@@ -99,7 +99,7 @@ export class FlightDeck {
   // ---- how it's shaded -----------------------------------------------------------------------------------------
   private solid(): THREE.ShaderMaterial {
     const m = new THREE.ShaderMaterial({
-      uniforms: this.u, vertexColors: true, side: THREE.DoubleSide,
+      uniforms: this.u, side: THREE.DoubleSide,
       vertexShader: /* glsl */ `
         attribute vec4 color; uniform mat4 uDeck; varying vec4 vC; varying vec3 vP, vN;
         void main() {
@@ -121,7 +121,8 @@ export class FlightDeck {
           vec3 n = normalize(gl_FrontFacing ? vN : -vN), v = normalize(uEye - vP), base = vC.rgb;
           float sky = 0.10 + 0.34 * max(0.0, dot(n, normalize(vec3(0.0, 0.55, 0.85)))) + 0.10 * max(0.0, n.y) + 0.10 * abs(n.x), sun = max(0.0, dot(n, uSun)) * sunIn(vP + n * 0.01);
           vec3 h = normalize(uSun + v); float shine = vC.a * pow(max(0.0, dot(n, h)), 60.0) * step(0.001, sun), rim = vC.a * 0.22 * pow(1.0 - max(0.0, dot(n, v)), 4.0);
-          vec3 c = base * (uSky * sky + uSunCol * sun * 0.85) + uSunCol * shine * 0.7 + uSky * rim * 0.5;
+          vec3 inside = uSky * 2.8 + uSunCol * 0.15; // (as the eye has it once it's used to indoors)
+          vec3 c = base * (inside * sky + uSunCol * sun * 0.85) + uSunCol * shine * 0.7 + uSky * rim * 0.5;
           // by night: the panels' own low light, from under the glareshield and over the seats
           float near = exp(-length((vP - vec3(0.0, -0.4, 0.66)) * vec3(0.55, 1.0, 1.0)) * 2.4);
           c += uGlow * base * (vec3(1.0, 0.66, 0.36) * near * 0.26 + vec3(0.5, 0.62, 0.8) * 0.010 + vec3(0.45, 0.6, 0.8) * 0.05 * max(0.0, dot(n, normalize(vec3(0.0, -0.45, 0.72) - vP))) * exp(-length(vP - vec3(0.0, -0.45, 0.8)) * 1.3));

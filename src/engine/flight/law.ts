@@ -22,7 +22,7 @@ const smooth = (a: number, b: number, x: number): number => { const t = clamp((x
 const fine = (v: number): number => Math.sign(v) * Math.abs(v) ** 1.6;
 
 /** with full help: the steepest bank, and near the ground; how fast it banks; nose up and down no further than */
-export const LIMITS = { bank: 33 * D, bankLow: 14 * D, rollRate: 15 * D, up: 20 * D, down: -12 * D, /** and with less */ freeBank: 67 * D, freeRoll: 18 * D };
+export const LIMITS = { bank: 33 * D, bankLow: 14 * D, rollRate: 15 * D, up: 13 * D, down: -12 * D, /** and with less */ freeBank: 67 * D, freeRoll: 18 * D };
 /** the wings are put level, and the climb flat, when they're let go of this near to it */
 const LEVEL = { wings: 3.2 * D, path: 0.7 * D };
 

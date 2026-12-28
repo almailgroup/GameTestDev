@@ -133,9 +133,9 @@ export class PlaneCams {
     this.pos.copy(at).add(this.head); this.pos.y += shake * 0.012 * Math.sin(n * 41) * Math.sin(n * 11);
     this.pos.applyQuaternion(f.rot).add(f.at);
     // (a camera looks down −z: turned about to look along the nose; the wing's out of the left side, a little ahead)
-    const yaw = Math.PI - this.lookYaw + (v === "wing" ? 1.22 : 0), pitch = -this.lookPitch + (v === "wing" ? -0.13 : v === "tail" ? -0.33 : -0.15);
+    const yaw = Math.PI - this.lookYaw + (v === "wing" ? 1.22 : 0), pitch = -this.lookPitch + (v === "wing" ? -0.13 : v === "tail" ? -0.33 : -0.2);
     this.quat.copy(f.rot).multiply(Q.setFromAxisAngle(Y, yaw)).multiply(Q.setFromAxisAngle(X, pitch));
-    this.fov = (v === "cockpit" ? 66 : v === "wing" ? 58 : 62) * clamp(this.zoom, 0.62, 1.15);
+    this.fov = (v === "cockpit" ? 68 : v === "wing" ? 58 : 62) * clamp(this.zoom, 0.62, 1.15);
   }
   /** what it shows, to hand over to the walking camera */
   shown(): View {

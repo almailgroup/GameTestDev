@@ -61,7 +61,8 @@ export class AutoPilot {
       law.along = r.yaw;
       const slow = approachSpeed(m);
       speed = far > 14000 ? Math.max(110, slow) : far > 9000 ? Math.max(slow + 10, 92) : slow + (m.above > 20 ? 2 : 0);
-      if (far < 15000 && L.flaps < 1) L.flaps = 1; if (far < 12000 && L.flaps < 2) L.flaps = 2; if (far < 9500) L.gear = true; if (far < 9000 && L.flaps < 3) L.flaps = 3; if (far < 7500 && L.flaps < 4) L.flaps = 4;
+      // (each notch of flap, and the gear, once it's slow enough for them)
+      const next = L.flaps + 1; if (next < 5 && far < [0, 15000, 12000, 9000, 7500][next]! && m.cas < AIRLINER.flaps[next]!.most * 0.97) L.flaps = next; if (far < 9500 && m.cas < AIRLINER.gearMost * 0.95) L.gear = true;
     } else path = clamp((this.height - (m.pos.y)) / (V * 9), -0.07, 0.12);
     // no steeper up than the thrust can carry without slowing down
     if (path > 0 && m.cas < speed - 4) path = Math.min(path, Math.max(0.01, (m.push - m.drag) / (m.mass * G)));

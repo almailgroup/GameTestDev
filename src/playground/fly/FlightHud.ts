@@ -33,12 +33,12 @@ export class FlightHud {
 
   constructor(stage: HTMLElement) {
     this.el.className = "flight"; this.el.hidden = true;
-    this.el.innerHTML = `<div class="fl-side"><div class="fl-row"><i>Height</i><b class="h"></b></div><div class="fl-row"><i>Climb</i><b class="c"></b></div><div class="fl-row"><i>Heading</i><b class="d"></b></div>
+    this.el.innerHTML = `<div class="fl-side"><div class="fl-row fast"><i>Speed</i><b class="v"></b></div><div class="fl-row"><i>Height</i><b class="h"></b></div><div class="fl-row"><i>Climb</i><b class="c"></b></div><div class="fl-row"><i>Heading</i><b class="d"></b></div>
       <div class="fl-chips"><span class="gear">Gear</span><span class="flaps"></span><span class="spoil">Spoilers</span><span class="brake">Brake</span><span class="lamp">Lights</span></div></div>
       <div class="fl-dial"><svg viewBox="0 0 200 200" aria-hidden="true"><path class="sp-track" d="${arc(R, FROM, FROM + SWEEP)}"/><path class="sp-marks"/><path class="sp-speed" pathLength="1" d="${arc(R, FROM, FROM + SWEEP)}"/>
       <path class="sp-rtrack" d="${arc(R2, FROM, FROM + SWEEP)}"/><path class="sp-revs" pathLength="1" d="${arc(R2, FROM, FROM + SWEEP)}"/><path class="fl-lever" d="M${at(R2 - 6, 0)}L${at(R2 + 3, 0)}"/><path class="fl-want" d="M${at(R - 9, 0)}L${at(R + 6, 0)}"/>
       <text class="sp-n" x="100" y="113">0</text><text class="sp-unit" x="100" y="134"></text><text class="fl-foot" x="100" y="180"></text></svg></div>`;
-    for (const n of ["h", "c", "d", "gear", "flaps", "spoil", "brake", "lamp", "sp-marks", "sp-speed", "sp-revs", "fl-lever", "fl-want", "sp-n", "sp-unit", "fl-foot"]) this.q[n] = this.el.querySelector(`.${n}`) as HTMLElement & SVGElement;
+    for (const n of ["v", "h", "c", "d", "gear", "flaps", "spoil", "brake", "lamp", "sp-marks", "sp-speed", "sp-revs", "fl-lever", "fl-want", "sp-n", "sp-unit", "fl-foot"]) this.q[n] = this.el.querySelector(`.${n}`) as HTMLElement & SVGElement;
     this.hint.className = "flight-hint"; this.hint.hidden = true;
     stage.append(this.el, this.hint);
   }
@@ -46,13 +46,15 @@ export class FlightHud {
   private cls(n: string, t: string): void { const k = `.${n}`; if (this.said.get(k) !== t) { this.said.set(k, t); this.q[n]!.setAttribute("class", `${n} ${t}`); } }
   private css(n: string, p: "strokeDashoffset" | "opacity" | "transform", v: string): void { const k = `${p} ${n}`; if (this.said.get(k) !== v) { this.said.set(k, v); this.q[n]!.style[p] = v; } }
 
+  /** On the flight deck, whose own screens tell the rest: one low line. */
+  set deck(on: boolean) { if (this.said.get("deck") !== `${on}`) { this.said.set("deck", `${on}`); this.el.classList.toggle("deck", on); this.hint.classList.toggle("deck", on); } }
   update(dt: number, s: Shown | null): void {
     if (this.el.hidden !== !s) this.el.hidden = !s;
     if (!s) { this.now.speed = this.now.power = 0; return; }
     const u = SCALE[s.unit], n = this.now, ease = (r: number) => 1 - Math.exp(-Math.min(dt, 0.1) * r);
     if (this.said.get("unit") !== s.unit) { this.said.set("unit", s.unit); this.text("sp-unit", u.name); let d = ""; for (let v = 0; v <= u.top; v += u.step) { const a = FROM + SWEEP * v / u.top; d += `M${at(R - 2.5, a)}L${at(R + 2.5, a)}`; } this.q["sp-marks"]!.setAttribute("d", d); }
     const v = s.speed * u.k; n.speed += (Math.min(1, v / u.top) - n.speed) * ease(14); n.power += (s.power - n.power) * ease(12);
-    this.text("sp-n", String(Math.round(v)));
+    this.text("sp-n", String(Math.round(v))); this.text("v", `${Math.round(v)} ${u.name}`);
     this.css("sp-speed", "strokeDashoffset", (1 - n.speed).toFixed(4)); this.css("sp-speed", "opacity", n.speed > 0.001 ? "1" : "0");
     this.css("sp-revs", "strokeDashoffset", (1 - n.power).toFixed(3)); this.css("sp-revs", "opacity", n.power > 0.002 ? "1" : "0"); this.cls("sp-revs", s.reverse ? "red" : "");
     const turn = (k: number) => `rotate(${(FROM + SWEEP * Math.min(1, k)).toFixed(1)}deg)`;

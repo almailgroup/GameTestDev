@@ -179,7 +179,14 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 2p
 .fl-chips span.on { color: #fff; }
 .fl-chips span.going { color: #ffb45a; }
 .fl-chips .spoil.on, .fl-chips .brake.on { color: #ffb45a; }
-.flight-hint { position: absolute; left: 50%; top: 70%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 2px; background: rgb(46 52 60 / 0.78); color: #fff; font-size: 14px; white-space: nowrap; pointer-events: none; animation: toast-in 0.2s ease-out; z-index: 3; }
+.flight-hint { position: absolute; left: 50%; bottom: calc(max(12px, env(safe-area-inset-bottom)) + clamp(150px, 21vmin, 220px) + 16px); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 2px; background: rgb(46 52 60 / 0.78); color: #fff; font-size: 14px; white-space: nowrap; pointer-events: none; animation: toast-in 0.2s ease-out; z-index: 3; }
+.fl-row.fast { display: none; }
+.flight.deck { right: auto; left: 50%; transform: translateX(-50%); }
+.flight.deck .fl-dial { display: none; }
+.flight.deck .fl-side { display: flex; align-items: center; gap: 20px; padding: 6px 16px; background: rgb(20 23 27 / 0.5); border-color: rgb(230 233 237 / 0.2); }
+.flight.deck .fl-row { min-width: 0; gap: 7px; } .flight.deck .fl-row b { font-size: 15px; min-width: 62px; } .flight.deck .fl-row.fast { display: flex; } .flight.deck .fl-row.fast b { min-width: 78px; }
+.flight.deck .fl-chips { display: flex; gap: 10px; margin: 0; }
+.flight-hint.deck { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 50px); }
 .flight-hint.warn { background: rgb(120 66 20 / 0.82); font-weight: 600; }
 .flight-dark { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 5; }
 .flight-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 22px 26px; border-radius: 6px; background: rgb(46 52 60 / 0.92); color: #fff; text-align: center; z-index: 6; }
@@ -244,6 +251,7 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .touch-ui .flight { --sp: clamp(92px, 26vmin, 116px); right: auto; bottom: auto; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); align-items: flex-start; flex-direction: row-reverse; }
 .touch-ui .fl-dial, .touch-ui .fl-side { background: var(--ui-bg); border-color: var(--ui-line); }
 .touch-ui .fl-side { padding: 6px 10px 7px; }
+.touch-ui .flight.deck { left: 50%; } .touch-ui .flight.deck .fl-side { gap: 12px; padding: 4px 10px; } .touch-ui .flight.deck .fl-chips { display: none; }
 .touch-ui .fl-row { min-width: 118px; gap: 10px; } .touch-ui .fl-row b { font-size: 14px; } .touch-ui .fl-row i { font-size: 11px; }
 .touch-ui .fl-chips { font-size: 10px; gap: 1px 8px; margin-top: 3px; }
 .touch-ui .flight-hint { top: auto; bottom: calc(20px + env(safe-area-inset-bottom)); left: 40%; font-size: 13px; background: var(--ui-bg); }

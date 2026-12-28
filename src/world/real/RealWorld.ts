@@ -325,6 +325,8 @@ export class RealWorld {
     return s?.near?.grid ?? s?.fineGrid ?? s?.far?.grid ?? s?.coarseGrid ?? null;
   }
 
+  /** From high up (`far` 0 … 1 the far land there, `over` 1 it covers everything): the near sea only as far as the tiles, `edge` m; past that the far one. */
+  seaOut(far: number, over: number, edge: number): void { const s = this.sea; if (!s) return; s.mesh.visible = over < 0.999; s.letGo(far > 0.004 ? edge - 1000 : 1e8, far > 0.004 ? edge - 80 : 1e9); }
   /** the sea's clock, s: what its waves go by */
   get seaTime(): number { return this.time.value; }
 
@@ -1398,13 +1400,15 @@ class RealSea {
     this.mesh.userData.open = this.open;
   }
 
+  letGo(from: number, to: number): void { (this.uniforms.farOut!.value as THREE.Vector2).set(from, to); }
+
   /** Look round from (x, z): the ways any tile with sea in it lies, as far as the world's drawn (its edge fades out: fog3d.ts). */
   private lookRound(x: number, z: number): void {
     this.fromX = x; this.fromZ = z;
     this.fromEdge = FOG.fogEdge.value.w;
     this.open.fill(0);
     // (looked round from a little way off next time: every tile counts as that much nearer and wider)
-    const slack = AGAIN * 1.5, R = Math.min(19000, this.fromEdge) + slack, n = this.open.length, turn = Math.PI * 2;
+    const slack = AGAIN * 1.5, R = Math.min(this.uniforms.farOut!.value.y < 2e4 ? 5000 : 19000, this.fromEdge) + slack, n = this.open.length, turn = Math.PI * 2;
     const [i0, j0] = tileOf(x - R, z - R), [i1, j1] = tileOf(x + R, z + R);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const cx = (i + 0.5) * TILE - x, cz = (j + 0.5) * TILE - z, d = Math.hypot(cx, cz), r = TILE * 0.7072 + slack;
