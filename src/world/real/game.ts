@@ -93,6 +93,7 @@ import { DoorPrompt } from "./interiors/prompt";
 import { BodyLife } from "../../game/body/BodyLife";
 import { hemmed, InHand } from "../../game/body/InHand";
 import { People } from "../../game/body/People";
+import { Things } from "../../game/body/Things";
 import { Trouble } from "../../game/body/Trouble";
 import { Everyday } from "../../game/body/Everyday";
 import { Rest } from "../../game/body/Rest";
@@ -643,7 +644,8 @@ export async function startReal(s: Shared): Promise<void> {
   onLook(q => { lens.level = q.lens; });
 
   // what the phone's apps do in the world (game/services): fetched once there's a game to do it in; the taxi's back seat has your body as the ferry's deck does
-  let services: LiveServices | null = null, rode = false, body: BodyLife | null = null, folk: People | null = null, trouble: Trouble | null = null, gestures: Gestures | null = null, rest: Rest | null = null, day: Everyday | null = null, squeeze = 0, vaulting = false, tillIn = 0;
+  let services: LiveServices | null = null, rode = false, body: BodyLife | null = null, folk: People | null = null, trouble: Trouble | null = null, gestures: Gestures | null = null, rest: Rest | null = null, day: Everyday | null = null, things: Things | null = null, squeeze = 0, vaulting = false, tillIn = 0;
+  const here: { till: { x: number; z: number; shop: string | null } | null } = { till: null };
   let atTill: ((spot: { x: number; z: number; shop: string | null } | null) => void) | null = null;
   const inHand = new InHand(scene);
   if (!source.fixture) void import("../../game/services/live/start").then(m => {
@@ -684,6 +686,11 @@ export async function startReal(s: Shared): Promise<void> {
       prompt: (key, p) => mine.world.prompt(key, p), cup: () => { inHand.what = "cup"; }, doors: (x, z, r) => rooms?.doorsNear(x, z, r) ?? [],
     });
     drive.onDrive = (dt, v, hit) => d.drive(dt, v, hit);
+    things = new Things({
+      scene, world, player, save: own.save, toast: t => hud.toast(t), say: t => own.settings.pick(t), prompt: (key, p) => mine.world.prompt(key, p), pay: (what, fils) => own.money.pay(own.money.ref("shop"), what, fils),
+      doors: (x, z, r) => rooms?.doorsNear(x, z, r) ?? [], shelf: (x, z) => rooms?.spotsNear(x, z, 0.9, ["browse"])[0] ?? null, theft: () => trouble?.did("theft"), car: () => drive.services.last(),
+      fill: () => b.pocket.has("water") < 4 && (b.fill({ water: 4 }), true),
+    });
     f.onForgiven = () => trouble?.forgiven();
     drive.onTake = () => trouble?.did("theft");
     atTill = spot => {
@@ -699,7 +706,7 @@ export async function startReal(s: Shared): Promise<void> {
       } : null);
     };
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures, rest, day });
+    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures, rest, day, things });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -823,9 +830,10 @@ export async function startReal(s: Shared): Promise<void> {
       // (through a crowd: side on, and slower for it)
       if (squeeze > 0.02) { const k = 1 - (ctl.sprint ? 0.1 : 0.25) * squeeze; ctl.moveX *= k; ctl.moveY *= k; }
       if (day && !paused) { day.hold(ctl); day.step(raw * timeScale); }
+      if (!paused) things?.hold(ctl, input.padTapped("B") || input.tapped("KeyZ"));
       // (sat down, leaning, or keeping along a wall: he goes where that has him)
       const kept = rest?.update(paused ? 0 : raw * timeScale, real, {
-        free: game && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !gestures?.picking && !folk?.on && !folk?.still && !byDoor && !drive.prompting,
+        free: game && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !folk?.still && !byDoor && !drive.prompting,
         wary: !!trouble?.close, indoors: !!rooms?.inside,
       }, ctl, { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX }) ?? null;
       if (kept) player.control({ x: kept.x, z: kept.z, mode: "walk", jump: false, aim: false, aimYaw: kept.yaw, face: true });
@@ -836,7 +844,7 @@ export async function startReal(s: Shared): Promise<void> {
         face: (stepping = ownEyes.share > 0 && sidestep(ctl.moveX, ctl.moveY, stepping)) || (folk?.facing ?? null) !== null,
       });
       player.aimPitch = -(follow.pitch - 0.22);
-      trouble?.controls(real, game && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !folk?.still, !folk?.on, { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX }, ctl.punch && !paused);
+      trouble?.controls(real, game && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !things?.busy && !folk?.still, !folk?.on, { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX }, ctl.punch && !paused);
       if (ctl.punch && !paused && !trouble?.yielded) player.attack();
       if (ctl.crouch && !paused) player.toggleCrouch();
     }
@@ -907,8 +915,9 @@ export async function startReal(s: Shared): Promise<void> {
     }
     folk?.update(animDt);
     if (!paused) trouble?.update(animDt, raw);
+    if (!paused) things?.update(animDt, raw, { free: !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !player.perch, building: rooms?.inside?.kind ?? null, till: here.till });
     if (gestures && body) gestures.update(paused ? 0 : animDt, real, {
-      free: game && !paused && !hold && !riding && !drive.driving && !drive.boarding && !player.active && !player.swimming && player.gettingUp <= 0 && !folk?.on && !folk?.still && !trouble?.close,
+      free: game && !paused && !hold && !riding && !drive.driving && !drive.boarding && !player.active && !player.swimming && player.gettingUp <= 0 && !folk?.on && !folk?.still && !trouble?.close && !things?.busy,
       speed: Math.hypot(player.move.vx, player.move.vz), sprinting: ctl.dash, indoors: !!rooms?.inside, dust: env.now.dust, rain: env.now.rain, panting: body.vitals.panting, blown: body.vitals.blown, show: world3d && !drive.driving,
     });
     if (!paused) {
@@ -926,8 +935,9 @@ export async function startReal(s: Shared): Promise<void> {
       if ((tillIn -= raw) <= 0) {
         tillIn = 0.4;
         const till = on && rooms?.inside ? rooms.spotsNear(pp.x, pp.z, 2, ["till"]).find(q => Math.abs(q.y - pp.y) < 1) ?? null : null;
-        atTill?.(till);
-        day?.update(0.4, { free: on, building: rooms?.inside?.kind ?? null, till });
+        atTill?.(things?.owing ? null : till);
+        here.till = till;
+        day?.update(0.4, { free: on && !things?.busy, building: rooms?.inside?.kind ?? null, till });
       }
     }
     crowd.avoid.copy(pp);
@@ -955,6 +965,7 @@ export async function startReal(s: Shared): Promise<void> {
       player.notice = crowd.met(player.character.root.position, player.move.heading);
       player.frame(animDt, alpha, groundAt);
       inHand.update(player.cup);
+      things?.draw(animDt);
     } else inHand.update(null);
     drive.frame(animDt, alpha);
     crowd.draw(alpha);
