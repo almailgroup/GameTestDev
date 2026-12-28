@@ -1,0 +1,70 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { dataOf, draftOf, navOf, type TerminalData } from "../src/world/real/airport/data";
+import { lengthOf } from "../src/world/real/airport/escalator";
+import { Flights } from "../src/world/real/airport/flights";
+import { Folk, loop, type Soul } from "../src/world/real/airport/folk";
+import { G, U, type P2 } from "../src/world/real/airport/frame";
+import { run, type NavFloor } from "../src/world/real/airport/nav";
+
+let d: TerminalData, nav: NavFloor[];
+beforeAll(() => { d = dataOf(draftOf()); nav = d.nav.map(navOf); }, 60000);
+const portal = (id: string) => d.portals.find(p => p.id === id)!;
+const way = (level: 0 | 1, a: P2, b: P2) => run(nav[level]!.way(a, b));
+
+describe("Terminal 2's floors", () => {
+  it("can be walked from the kerb to every gate, and from the planes to the taxis", () => {
+    const up = d.movers.filter(m => m.run && m.yb > m.ya + 1), down = d.movers.filter(m => m.run && m.yb < m.ya - 1 && m.hall === "immi");
+    expect(up.length).toBeGreaterThan(0); expect(down.length).toBeGreaterThan(0);
+    const foot = (m: typeof up[0], end: boolean): P2 => { const L = lengthOf(m), a = end ? m.b : m.a, s = end ? 1.2 : -1; return [a[0] + (m.b[0] - m.a[0]) / L * s, a[1] + (m.b[1] - m.a[1]) / L * s]; };
+    for (const k of ["kerb:1", "kerb:2", "kerb:3", "carpark", "metro"]) expect(way(0, portal(k).mouth, foot(up[0]!, false)), k).not.toBeNull();
+    for (const g of ["gate:29", "gate:30", "gate:31", "gate:32", "west", "north", "south"]) expect(way(1, foot(up[0]!, true), portal(g).mouth), g).not.toBeNull();
+    expect(way(1, portal("planes").mouth, foot(down[0]!, false))).not.toBeNull();
+    for (const k of ["kerb:4", "kerb:5", "kerb:6", "metro"]) expect(way(0, foot(down[0]!, true), portal(k).mouth), k).not.toBeNull();
+  });
+  it("every queue's end, every counter and every seat can be got to", () => {
+    const from: [P2, P2] = [[20, 150], [50, -20]], arrivals: P2 = [-140, 50];
+    for (const q of d.queues) { const e = q.pts[q.pts.length - 1]!; expect(way(q.level, q.level ? (q.hall === "immi" ? arrivals : from[1]) : from[0], e), q.id).not.toBeNull(); }
+    for (const p of d.places) if (/counter|tray|collect|belt|gate/.test(p.kind)) expect(nav[p.level]!.near(p.u, p.v, 1.6), `${p.of} ${p.kind}`).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("the people in it", () => {
+  const planes = [0, 1, 2, 3].map(k => ({ id: k + 1, airline: "kuwait", stage: "parked", stand: k, wait: 70 + k * 100, d: 0 }));
+  const live = (max: number, minutes: number, hour: number, look: (f: Folk, t: number) => void): Folk => {
+    const flights = new Flights(), upd = () => { for (const p of planes) if (p.wait <= 0) { p.wait = 420; p.id += 10; } flights.update(planes as never, k => `2${29 + k}`, hour * 60, 1 / 60); };
+    const f = new Folk(d, { max, flights, hour: () => hour, seen: () => false, ways: { ask: (l, a, b, t, then) => then(run(f.nav[l]!.way(a, b, t))) } });
+    upd(); f.fill(); const dt = 1 / 20;
+    for (let n = 0; n < minutes * 60 / dt; n++) { for (const p of planes) p.wait -= dt; if (n % 20 === 0) upd(); f.tick(dt, null); look(f, n * dt); }
+    return f;
+  };
+  it("nobody jumps, walks through anybody, waits for ever, or goes out onto the apron", { timeout: 120000 }, () => {
+    const was = new Map<Soul, [number, number]>(), still = new Map<Soul, [number, number, number]>(); let n = 0, close = 0, seen = 0, jumps = 0; const stuck: string[] = [], out: string[] = [];
+    const f = live(150, 7, 19, (f, t) => {
+      const on = f.souls.filter(p => p.on);
+      for (const p of on) {
+        const w = was.get(p); if (w && Math.hypot(p.u - w[0], p.v - w[1]) > 0.17) jumps++; was.set(p, [p.u, p.v]);
+        if (p.role === "clerk" || p.role === "keeper" || p.role === "officer" || p.sits || p.busy === "greets" || p.busy === "queue") { still.delete(p); continue; }
+        const s = still.get(p); if (!s || Math.hypot(p.u - s[0], p.v - s[1]) > 0.5) still.set(p, [p.u, p.v, t]); else if (t - s[2] > 190) { stuck.push(`${p.role} ${p.u.toFixed(0)},${p.v.toFixed(0)}`); s[2] = 1e9; }
+        // (outdoors only before the town's doors)
+        if (p.level === 0 && p.v < 30) out.push(`${p.u},${p.v}`);
+      }
+      for (const p of f.souls) if (!p.on) was.delete(p);
+      if (++n % 10 === 0) for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) { const a = on[i]!, b = on[j]!; if (Math.abs(a.y - b.y) > 1) continue; seen++; if (Math.hypot(a.u - b.u, a.v - b.v) < 0.36) close++; }
+    });
+    expect(jumps).toBe(0); expect(stuck).toEqual([]); expect(out).toEqual([]);
+    // (of everybody's nearnesses, looked at twice a second over seven minutes: next to none)
+    expect(close / (n / 10)).toBeLessThan(0.12); expect(seen).toBeGreaterThan(1000);
+    for (const p of f.souls) if (p.on && p.ride < 0) expect(p.level ? Math.abs(p.y - U) : p.v < 163 ? Math.abs(p.y - G) : 0).toBeLessThan(0.05);
+  });
+  it("queues move up, and people get through them and to their planes", { timeout: 120000 }, () => {
+    const through = new Set<string>(); const had = new Map<Soul, string>(); let boarded = 0;
+    live(150, 6, 8, f => { for (const p of f.souls) { const q = p.q?.of.id, w = had.get(p); if (w && !q && p.on) { through.add(w.split(":")[0]!); if (w.startsWith("gate")) boarded++; } if (q) had.set(p, q); else had.delete(p); } });
+    for (const q of ["checkin", "security", "passport", "in"]) expect(through, q).toContain(q);
+    expect(boarded).toBeGreaterThan(0);
+  });
+  it("there are fewer in the small hours than in the evening", () => {
+    const count = (h: number) => live(150, 0.2, h, () => {}).souls.filter(p => p.on && p.sort !== "staff").length;
+    expect(count(4)).toBeLessThan(count(20) * 0.8);
+  });
+  it("a bag goes round its belt without a jump", () => { for (const b of [1, 2, 3]) { let a = loop(b, 0); for (let s = 0.05; s < 60; s += 0.05) { const q = loop(b, s); expect(Math.hypot(q[0] - a[0], q[1] - a[1])).toBeLessThan(0.06); a = q; } } });
+});

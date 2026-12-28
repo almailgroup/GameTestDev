@@ -452,7 +452,7 @@ export class Folk {
   private *enter(p: Soul, id: string): Generator<void, boolean, void> {
     const o = this.d.portals.find(q => q.id === id)!, du = o.mouth[0] - o.u, dv = o.mouth[1] - o.v, l = Math.hypot(du, dv) || 1, w = this.lane(o, dv / l, -du / l, p), u = o.u + dv / l * w, v = o.v - du / l * w;
     p.on = false; p.level = o.level;
-    for (let t = p.nth * -0.7; ; t += this.dt) { yield; if (t < 0) continue; if (t > 50) return false; const y = this.ground(o.level, u, v); p.u = u; p.v = v; p.y = y; if (this.o.seen(u, v, y)) continue; let ok = true; this.around(p, 0.95, () => { ok = false; }); if (ok) break; }
+    for (let t = p.nth * -0.7; ; t += this.dt) { yield; if (t < 0) continue; if (t > 50) return false; const y = this.ground(o.level, u, v); p.u = u; p.v = v; p.y = y; if (id.startsWith("kerb") && this.o.seen(u, v, y)) continue; let ok = true; this.around(p, 0.95, () => { ok = false; }); if (ok) break; }
     this.put(p, u, v, o.level, Math.atan2(du, dv)); p.on = true; p.show = id.startsWith("kerb") ? 1 : 0; p.stance = "easy";
     yield* this.go(p, o.mouth[0] + dv / l * w, o.mouth[1] - du / l * w, 1.4, 0);
     return true;

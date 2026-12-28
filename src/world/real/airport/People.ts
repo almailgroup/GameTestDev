@@ -1,0 +1,109 @@
+/**
+ * Terminal 2's people in the game: who's there and what they do (folk.ts), on the page; their ways found by the
+ * terminal's own worker; drawn by Bodies.ts, with what they've got with them (luggage.ts). Only those in halls that
+ * can be seen, before the camera, and not too far off, are drawn; the rest only live.
+ */
+import * as THREE from "three";
+import type { CharacterAssets } from "../../../engine/character/assets";
+import type { V3 } from "../../../engine/physics/PhysicsWorld";
+import { Bodies, HALL } from "./Bodies";
+import { looksOf } from "./cast";
+import type { Hall } from "./draft";
+import { boardsNames, Folk, type Soul } from "./folk";
+import { G, MID, toLocal, toWorld, TURN } from "./frame";
+import { caseColour, Luggage, packColour } from "./luggage";
+import { wayOf } from "./pose";
+import type { Dweller, Terminal } from "./Terminal";
+
+const V = new THREE.Vector3(), PV = new THREE.Matrix4(), HAND = new THREE.Vector3();
+const near2 = (a: readonly [number, number], b: readonly [number, number]): number => a[1] - b[1];
+interface Kept { cx: number; cz: number; cyaw: number; tilt: number; case_: THREE.Color; pack: THREE.Color; seen: boolean; walk: boolean }
+
+export class People implements Dweller {
+  readonly folk: Folk;
+  readonly bodies: Bodies;
+  readonly bags: Luggage;
+  private readonly kept: Kept[];
+  private readonly near: [number, number][] = [];
+  private readonly frustum = new THREE.Frustum();
+  private making: Generator<void, void, void> | null;
+  private t = 0; private fine = 0; private filled = false;
+  private readonly sphere = new THREE.Sphere(new THREE.Vector3(), 1.15);
+  private camera: THREE.Camera | null = null; private halls: ReadonlySet<Hall> = new Set();
+  readonly stats = { drawn: 0, simMs: 0, drawMs: 0, makeMaxMs: 0 };
+
+  constructor(private readonly terminal: Terminal, private readonly o: { assets: CharacterAssets; mobile: boolean; hour(): number; prays?(): boolean; compile?: (o: THREE.Object3D) => Promise<unknown> }) {
+    const d = terminal.data!;
+    this.folk = new Folk(d, { max: o.mobile ? 96 : 235, seed: 77, ways: { ask: (level, a, b, taste, then) => terminal.way(level, a, b, taste, then) }, flights: terminal.flights, hour: o.hour, seen: (u, v, y) => this.sees(u, v, y), ...(o.prays ? { prays: o.prays } : {}) });
+    this.bodies = new Bodies(o.assets, { mobile: o.mobile });
+    this.bags = new Luggage(boardsNames, { case: 160, lying: 90, pack: 90, trolley: 24, phone: 60, board: 24, dark: 260 });
+    this.kept = this.folk.souls.map(p => ({ cx: 0, cz: 0, cyaw: 0, tilt: 0, case_: caseColour(p.seed), pack: packColour(p.seed), seen: false, walk: false }));
+    this.making = this.bodies.make(this.folk.souls.map(looksOf), this.folk.souls.map(p => p.child));
+    terminal.group.add(this.bodies.group, this.bags.group);
+  }
+
+  /** is that place before the camera, in a hall that's drawn, and near enough to be noticed? */
+  private sees(u: number, v: number, y: number): boolean {
+    const c = this.camera; if (!c) return false;
+    const w = toWorld(u, v); if (Math.hypot(w[0] - c.position.x, w[1] - c.position.z) > 75) return false;
+    return this.frustum.containsPoint(V.set(w[0], y + 1, w[1]));
+  }
+  update(dt: number, now: { at: V3; camera: THREE.Camera; night: number; halls: ReadonlySet<Hall>; inside: Hall | null }): void {
+    const t0 = performance.now(); this.camera = now.camera; this.halls = now.halls;
+    if (this.making && this.o.assets.people) {
+      if (this.making.next().done) { this.making = null; void this.o.compile?.(this.bodies.group).catch(() => {}); }
+      this.stats.makeMaxMs = Math.max(this.stats.makeMaxMs, performance.now() - t0);
+    }
+    this.frustum.setFromProjectionMatrix(PV.multiplyMatrices(now.camera.projectionMatrix, now.camera.matrixWorldInverse));
+    // (they live from the moment you could come upon them; from far off nobody's worked out)
+    const p = toLocal(now.at.x, now.at.z), far = Math.hypot(now.at.x - MID[0], now.at.z - MID[1]), live = far < 460;
+    if (!live) { this.bodies.group.visible = this.bags.group.visible = false; return; }
+    if (!this.filled) { this.filled = true; this.folk.fill(); }
+    this.t += dt; this.folk.tick(dt, { u: p[0], v: p[1], y: now.at.y }); this.stats.simMs += (performance.now() - t0 - this.stats.simMs) * 0.05;
+    this.light(now.night);
+    const t1 = performance.now(); if (this.bodies.ready) this.draw(dt, now); this.stats.drawMs += (performance.now() - t1 - this.stats.drawMs) * 0.05;
+  }
+  /** as bright as the halls are: by day what comes in at the glass and the roof, the lamps by night */
+  private light(night: number): void {
+    const k = 1 - night; HALL.over.value.setRGB(0.62 * k + 0.74 * night, 0.62 * k + 0.68 * night, 0.61 * k + 0.58 * night); HALL.under.value.setRGB(0.36 * k + 0.32 * night, 0.345 * k + 0.29 * night, 0.32 * k + 0.24 * night); HALL.key.value.setRGB(0.62 * k + 0.2 * night, 0.62 * k + 0.18 * night, 0.62 * k + 0.15 * night);
+  }
+  private draw(dt: number, now: { camera: THREE.Camera; at: V3 }): void {
+    const B = this.bodies, L = this.bags, C = now.camera.position, reach = this.o.mobile ? 62 : 125, T = this.t; B.group.visible = L.group.visible = true; B.begin(); L.begin(); this.near.length = 0;
+    for (const p of this.folk.souls) {
+      const k = this.kept[p.id]!, w = p.on ? toWorld(p.u, p.v) : null; let see = false, d = 0;
+      if (w) { d = Math.hypot(w[0] - C.x, w[1] - C.z, p.y + 1 - C.y); if (d < reach) { this.sphere.center.set(w[0], p.y + 0.95, w[1]); if (this.frustum.intersectsSphere(this.sphere)) { const h = this.terminal.hallAt(p.u, p.v, p.y); see = h ? this.halls.has(h) || d < 14 : true; } } }
+      if (!see || !w) { if (k.seen) { B.hide(p.id); k.seen = false; } continue; }
+      const x = w[0] - MID[0], z = w[1] - MID[1], yaw = p.yaw + TURN, out = p.level === 0 && p.v > 176 ? 0.6 : 0, s = Math.sin(yaw), c = Math.cos(yaw);
+      // (walking from a step's speed up, till they're all but still)
+      k.walk = p.ride >= 0 ? p.speed > 0.3 : k.walk ? p.speed > 0.05 : p.speed > 0.14;
+      const sat = p.sat, way = sat >= 1 ? (p.stance === "phone" ? "sit1" : "sit0") : wayOf(p, k.walk);
+      B.place(p.id, x, p.y, z, yaw, way, sat, T, dt, p.gone, out, Math.min(p.show, d > reach - 8 ? (reach - d) / 8 : 1)); k.seen = true;
+      if (d < 16) this.near.push([p.id, d]);
+      if (p.show < 0.5) continue;
+      const size = B.people[p.id]!.scale;
+      L.put("dark", x + s * 0.16 * sat, p.y + 0.012, z + c * 0.16 * sat, yaw, 0, 0, 0.74 * size, 1, (0.74 + 0.25 * sat) * size);
+      if (p.case_ && !p.child) {
+        // (pulled along behind, tipped; stood up beside them when they stop, or by the seat)
+        const pull = sat > 0 ? 0 : k.walk ? 1 : 0; k.tilt += (pull - k.tilt) * Math.min(1, dt * 5); const e = k.tilt, back = 0.12 + 0.62 * e, side = sat > 0 ? 0.52 : 0.3 + 0.08 * (1 - e);
+        const cx = x - s * back - c * side, cz = z - c * back + s * side; k.cyaw = yaw;
+        L.put("case", cx, p.y, cz, k.cyaw, 0.62 * e, 0, 1, 1, 1, k.case_); if (d < 45) L.put("dark", cx, p.y + 0.013, cz, k.cyaw, 0, 0, 0.62, 1, 0.5);
+      }
+      if (p.trolley) L.put("trolley", x, p.y, z, yaw, 0, 0, 1, 1, 1, k.case_);
+      if (p.pack && d < 60) { if (sat > 0.5) L.put("pack", x + s * 0.42 + c * 0.3, p.y + 0.23, z + c * 0.42 - s * 0.3, yaw + 0.5, 0, 0, 1, 1, 1, k.pack); else L.put("pack", x - s * 0.1 * size, p.y + 1.2 * size, z - c * 0.1 * size, yaw, 0.06, 0, size * (p.child ? 1.05 : 1), size, size, k.pack); }
+      if ((way === "phone" || way === "sit1" || way === "walkPhone" || way === "call" || way === "walkCall") && d < 22) { const call = way === "call" || way === "walkCall", h = B.hand(p.id, 0, x, p.y, z, yaw, HAND); L.put("phone", h.x, h.y, h.z, call ? yaw + 1.5 : yaw + Math.PI, call ? 0.2 : -0.85, 0); }
+      if (p.board && way === "board") { const a = B.hand(p.id, 0, x, p.y, z, yaw, HAND), ax = a.x, ay = a.y, az = a.z, b = B.hand(p.id, 1, x, p.y, z, yaw, HAND); L.put("board", (ax + b.x) / 2 + s * 0.02, (ay + b.y) / 2 + 0.05, (az + b.z) / 2 + c * 0.02, yaw, -0.12, 0, 1, 1, 1, null, Math.max(0, boardsNames.indexOf(p.board))); }
+    }
+    for (const b of this.folk.loose) {
+      if (b.s < 0 && !b.belt) continue; const w = toWorld(b.u, b.v); if (Math.hypot(w[0] - C.x, w[1] - C.z) > 70) continue; const h = this.terminal.hallAt(b.u, b.v, b.y); if (h && !this.halls.has(h)) continue;
+      L.put(b.tall ? "lying" : "lying", w[0] - MID[0], b.y, w[1] - MID[1], b.yaw + TURN, 0, 0, b.tall ? 1 : 0.86, b.tall ? 1 : 0.9, b.tall ? 1 : 0.84, caseColour(Math.floor(b.hue * 1e6)));
+    }
+    L.end(); this.stats.drawn = B.stats.drawn;
+    if ((this.fine -= dt) <= 0) { this.fine = 0.2; B.refine(this.near.sort(near2)); }
+  }
+  /** (the doors open for them too) */
+  doorsFor(u: number, v: number): boolean { for (const p of this.folk.souls) if (p.on && p.level === 0 && p.v > 168 && Math.abs(p.u - u) < 3.4 && Math.abs(p.v - v) < 3.4 && p.speed > 0.1) return true; return false; }
+  /** who's within `r` of there, the nearest first (to be spoken to) */
+  by(at: V3, r: number): Soul | null { const p = toLocal(at.x, at.z); let best: Soul | null = null, bd = r; for (const q of this.folk.souls) if (q.on && Math.abs(q.y - at.y) < 1.4) { const d = Math.hypot(q.u - p[0], q.v - p[1]); if (d < bd) { bd = d; best = q; } } return best; }
+  dispose(): void { this.bodies.dispose(); this.bags.dispose(); this.making = null; }
+}
+export { G };

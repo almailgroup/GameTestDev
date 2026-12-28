@@ -91,6 +91,8 @@ import { loadRoadsideIndex, roadsideSites } from "./roadside/data";
 import { RealRoadside } from "./roadside/RealRoadside";
 import { RealInteriors } from "./interiors/RealInteriors";
 import { Terminal } from "./airport/Terminal";
+import { prayerPull } from "../life/prayer";
+import { People as TerminalPeople } from "./airport/People";
 import { DoorPrompt } from "./interiors/prompt";
 import { Visits } from "./interiors/visits";
 import { allBays } from "./roadside/stations";
@@ -419,6 +421,8 @@ export async function startReal(s: Shared): Promise<void> {
   // Terminal 2's halls, that you can walk through (`&terminal=0`: none, to compare)
   terminal = airfield && devOption("terminal") !== "0" ? new Terminal({ scene, physics: world, mobile: quality.mobile, lamps, planes, furniture: LAYER_FURNITURE, compile: o => renderer.compileAsync(o, camera, scene), hour: () => env.timeOfDay }) : null;
   if (terminal) terminal.move = (at, heading) => { player.respawn(new THREE.Vector3(at.x, at.y, at.z), heading); follow.snapBehind(player.character.root.position, heading, player.params.height / 100); };
+  // (who's in it, once it's in: `&folk=0`, nobody)
+  if (terminal && devOption("folk") !== "0") terminal.onReady = t => { t.dwellers.push(new TerminalPeople(t, { assets, mobile: quality.mobile, hour: () => env.timeOfDay, prays: () => prayerPull(env.timeOfDay).pray, compile: o => renderer.compileAsync(o, camera, scene) })); };
   // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays
   const bayCars = new BayCars(sites, { sites: realSites, spots: infra, ground: rw, solids });
   // (parked cars are solid as plain boxes: climbed, he stood on the box, in the air over the bonnet)
