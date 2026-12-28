@@ -556,6 +556,100 @@ def other_side(P, turned, n, mats):
     return Q
 
 
+def mended(P):
+    """its near and middle levels without the slits the crown and what hangs from it were left with, each thinned by itself:
+    a man's hair showed through them, once the agal sat higher or there was none, and single dots of a dark robe"""
+    _, at = np.unique(np.round(P.pose, 6), axis=0, return_inverse=True)
+    at = at.ravel()
+    for l in (0, 1):
+        T = P.lods[l]
+        half = {(at[a], at[b]): (a, b) for t in T for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])) if at[a] != at[b]}
+        # (round each hole the way its missing triangles would go)
+        go = {}
+        for (a, b), (i, j) in half.items():
+            if (b, a) not in half:
+                go.setdefault(b, []).append((a, j, i))
+        loops = []
+        while go:
+            s = next(iter(go))
+            path, on = [], {}
+            v = s
+            while v in go:
+                if v in on:
+                    k = on[v]
+                    loops.append(path[k:])
+                    for q, _ in path[k:]:
+                        del on[q]
+                    path = path[:k]
+                on[v] = len(path)
+                w, i, _ = go[v].pop()
+                if not go[v]:
+                    del go[v]
+                path.append((v, i))
+                v = w
+            if v in on:
+                loops.append(path[on[v]:])
+        # (what's as large as a hand is its own edge, or an opening between two folds)
+        size = lambda t: np.linalg.norm(np.cross(P.pose[t[1]] - P.pose[t[0]], P.pose[t[2]] - P.pose[t[0]])) / 2
+        new = []
+        for q in loops:
+            made = filled(P.pose, [i for _, i in q]) if len(q) < 60 else []
+            if sum(map(size, made)) < 0.004:
+                new += made
+        # (and those between cloth facing one way and the other, which have no way round)
+        edges = {}
+        for t in np.concatenate([T, new]) if new else T:
+            for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+                if at[a] != at[b]:
+                    edges.setdefault((min(at[a], at[b]), max(at[a], at[b])), []).append((a, b))
+        by = {}
+        for (a, b), e in edges.items():
+            if len(e) == 1:
+                i, j = e[0] if at[e[0][0]] == a else e[0][::-1]
+                by.setdefault(a, []).append((b, i))
+                by.setdefault(b, []).append((a, j))
+        seen = set()
+        for s in by:
+            path, v = [], s
+            while v not in seen and len(by[v]) == 2:
+                seen.add(v)
+                path.append(by[v][0][1])
+                on = [w for w, _ in by[v] if w not in seen]
+                v = on[0] if on else s
+            if 2 < len(path) < 24 and v == s:
+                made = filled(P.pose, path)
+                if sum(map(size, made)) < 0.004:
+                    new += made
+        if new:
+            P.lods[l] = np.concatenate([T, new])
+    P.tris = P.lods[0]
+    return P
+
+
+def filled(v, ring):
+    """the smallest triangles that close a ring of points"""
+    n = len(ring)
+    if n < 3:
+        return []
+    q = v[ring]
+    area = lambda i, j, k: np.linalg.norm(np.cross(q[j] - q[i], q[k] - q[i])) + 1e-6 * np.linalg.norm(q[k] - q[i])
+    best, by = np.zeros((n, n)), np.zeros((n, n), int)
+    for d in range(2, n):
+        for i in range(n - d):
+            c = [best[i, j] + best[j, i + d] + area(i, j, i + d) for j in range(i + 1, i + d)]
+            by[i, i + d] = i + 1 + int(np.argmin(c))
+            best[i, i + d] = min(c)
+    out, todo = [], [(0, n - 1)]
+    while todo:
+        i, k = todo.pop()
+        if k - i < 2:
+            continue
+        j = by[i, k]
+        out.append([ring[i], ring[j], ring[k]])
+        todo += [(i, j), (j, k)]
+    return out
+
+
 def ghutra(w, name="ghutra"):
     """the whole of it as a piece (wardrobe.Made), worn one of the ways in DRAPES: hung, thinned, its folds and
     stitches in its pictures"""
@@ -685,6 +779,7 @@ def ghutra(w, name="ghutra"):
         P = other_side(P, turned, low, mats)
     P.bound = True
     P.pose = rig.skin(P.p, P.W, fig.easy_mats)
+    mended(P)
     return Made(P, name, PICTURE, bake.fill(bake.srgb(c)[..., None] * np.ones(3), on_), bake.fill(bake.encode_normal(xy), on_), bake.fill(red, on_), dict(ring=kept))
 
 

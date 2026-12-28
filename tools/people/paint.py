@@ -654,10 +654,16 @@ def photographs(folder):
                 denim=mirrored(flatten(bake.load(os.path.join(folder, "denim_fabric_diff.jpg"), crop=(0.455, 0, 0.915, 1)), 40)))
 
 
+# the garments with a strip set in between the legs (fit.py, gusset)
+STRIP = ("coverall_m", "suit_m", "trousers_m", "chinos_m", "jeans_m", "jeans_m_loose", "jeans_f")
+
+
 def own_cloth(q):
     """its triangles without those that only borrow a spot of its picture (a strip set in between the legs): the spot was
     painted as a tiny piece of cloth with seams all round, a ring on the thigh"""
     t = np.asarray(q.tris)
+    if q.name not in STRIP:
+        return t
     area = lambda e: np.linalg.norm(np.cross(e[t[:, 1]] - e[t[:, 0]], e[t[:, 2]] - e[t[:, 0]]), axis=1)
     share = area(np.c_[q.uv, np.zeros(len(q.uv))]) / np.maximum(area(q.p), 1e-9)
     return t[share > 0.01 * np.median(share)]
