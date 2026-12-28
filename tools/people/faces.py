@@ -23,52 +23,66 @@ WARP = [([0, 0.38, 1], [0, 0.26, 1]), ([0, 0.31, 0.69, 1], [0, 0.20, 0.80, 1])]
 
 both = lambda t, k: [(f"{t.split('/')[0]}/{s}-{t.split('/')[1]}", k) for s in "lr"]
 LOOK = "expression/units/caucasian/"
-# ways a face can differ, each used from -1 to 1 (see faceOf in src/engine/character/people/look.ts);
-# MakeHuman's own targets, or its sliders for age and origin
+# ways a face can differ, each used from -1 to 1 (see faceFor in src/engine/character/people/face.ts, which also says how
+# far each may go on a man and on a woman); MakeHuman's own targets, or its sliders for age and origin. The features (nose,
+# lips, eyes, brow) are strong and the skull's outlines gentle: the other way round, everybody was a box or an egg with the
+# same face on it.
 FACES = [
     ("old", dict(age=0.92), []),
     ("african", dict(race=(0.0, 0.0, 1.0)), []),
     ("asian", dict(race=(0.0, 1.0, 0.0)), []),
-    ("nose", None, [("nose/nose-hump-incr", 0.8), ("nose/nose-scale-vert-incr", 0.45), ("nose/nose-point-down", 0.3), ("nose/nose-scale-depth-incr", 0.4)]),
-    ("noseWide", None, [("nose/nose-scale-horiz-incr", 0.8), ("nose/nose-width2-incr", 0.4), ("nose/nose-flaring-incr", 0.4)]),
-    ("jaw", None, [("head/head-square", 0.7), ("chin/chin-width-incr", 0.5), ("chin/chin-bones-incr", 0.4)]),
-    ("round", None, [("head/head-round", 0.7), ("cheek/l-cheek-volume-incr", 0.5), ("cheek/r-cheek-volume-incr", 0.5)]),
-    ("long", None, [("head/head-scale-vert-incr", 0.6), ("head/head-oval", 0.5), ("head/head-scale-horiz-decr", 0.4)]),
-    ("cheeks", None, [("cheek/l-cheek-bones-incr", 0.7), ("cheek/r-cheek-bones-incr", 0.7), ("cheek/l-cheek-inner-decr", 0.4), ("cheek/r-cheek-inner-decr", 0.4)]),
-    ("eyes", None, [("eyes/l-eye-scale-incr", 0.55), ("eyes/r-eye-scale-incr", 0.55), ("eyes/l-eye-corner2-up", 0.4), ("eyes/r-eye-corner2-up", 0.4)]),
-    ("lips", None, [("mouth/mouth-lowerlip-volume-incr", 0.7), ("mouth/mouth-upperlip-volume-incr", 0.7), ("mouth/mouth-scale-horiz-incr", 0.3)]),
-    ("chin", None, [("chin/chin-prominent-incr", 0.6), ("chin/chin-height-incr", 0.5), ("chin/chin-jaw-drop-incr", 0.3)]),
+    ("nose", None, [("nose/nose-hump-incr", 0.9), ("nose/nose-scale-vert-incr", 0.4), ("nose/nose-point-down", 0.5), ("nose/nose-scale-depth-incr", 0.45), ("nose/nose-width1-incr", 0.3)]),
+    ("noseWide", None, [("nose/nose-scale-horiz-incr", 0.7), ("nose/nose-width2-incr", 0.3), ("nose/nose-flaring-incr", 0.6), ("nose/nose-nostrils-width-incr", 0.4), ("nose/nose-point-width-incr", 0.3)]),
+    ("jaw", None, [("head/head-square", 0.35), ("chin/chin-width-incr", 0.5), ("chin/chin-bones-incr", 0.8), ("chin/chin-jaw-drop-incr", 0.2)]),
+    ("round", None, [("head/head-round", 0.4), *both("cheek/cheek-volume-incr", 0.8), ("chin/chin-height-decr", 0.2)]),
+    ("long", None, [("head/head-scale-vert-incr", 0.45), ("head/head-oval", 0.4), ("head/head-scale-horiz-decr", 0.3)]),
+    ("cheeks", None, [*both("cheek/cheek-bones-incr", 1.3), *both("cheek/cheek-inner-decr", 0.8), *both("cheek/cheek-volume-decr", 0.3)]),
+    ("eyes", None, [*both("eyes/eye-scale-incr", 0.9)]),
+    ("lips", None, [("mouth/mouth-lowerlip-volume-incr", 1.2), ("mouth/mouth-upperlip-volume-incr", 1.2), ("mouth/mouth-upperlip-height-incr", 0.5), ("mouth/mouth-lowerlip-height-incr", 0.5)]),
+    ("chin", None, [("chin/chin-prominent-incr", 1.0), ("chin/chin-height-incr", 0.7), ("chin/chin-jaw-drop-incr", 0.2)]),
     # (and what tells brothers apart)
-    ("apart", None, [*both("eyes/eye-trans-out", 0.7)]),
-    ("hooded", None, [*both("eyes/eye-eyefold-down", 0.7), *both("eyes/eye-eyefold-convex", 0.6), *both("eyes/eye-height2-decr", 0.35)]),
-    ("wideEyes", None, [*both("eyes/eye-height2-incr", 0.5), *both("eyes/eye-height1-incr", 0.4), *both("eyes/eye-height3-incr", 0.4)]),
-    ("bags", None, [*both("eyes/eye-bag-incr", 0.6), *both("eyes/eye-bag-out", 0.5), ("mouth/mouth-laugh-lines-in", 0.5)]),
-    ("brow", None, [("eyebrows/eyebrows-trans-forward", 0.6), ("forehead/forehead-trans-backward", 0.5), ("nose/nose-width1-incr", 0.4)]),
-    ("browLow", None, [("eyebrows/eyebrows-trans-down", 0.6), ("eyebrows/eyebrows-angle-down", 0.4)]),
-    ("noseTip", None, [("nose/nose-point-width-incr", 0.8), ("nose/nose-volume-incr", 0.6), ("nose/nose-width3-incr", 0.4)]),
-    ("noseUp", None, [("nose/nose-point-up", 0.7), ("nose/nose-curve-concave", 0.6), ("nose/nose-base-up", 0.4)]),
-    ("mouthWide", None, [("mouth/mouth-scale-horiz-incr", 0.7), ("mouth/mouth-dimples-in", 0.3)]),
-    ("mouthLow", None, [("mouth/mouth-trans-down", 0.5), ("mouth/mouth-philtrum-volume-incr", 0.4)]),
+    ("apart", None, [*both("eyes/eye-trans-out", 0.9)]),
+    ("hooded", None, [*both("eyes/eye-eyefold-down", 1.1), *both("eyes/eye-eyefold-convex", 0.9), *both("eyes/eye-height2-decr", 0.35)]),
+    ("wideEyes", None, [*both("eyes/eye-height2-incr", 0.6), *both("eyes/eye-height1-incr", 0.5), *both("eyes/eye-height3-incr", 0.5)]),
+    ("bags", None, [*both("eyes/eye-bag-incr", 1.2), *both("eyes/eye-bag-out", 0.9), ("mouth/mouth-laugh-lines-in", 1.0)]),
+    ("brow", None, [("eyebrows/eyebrows-trans-forward", 0.7), ("forehead/forehead-trans-backward", 0.5), ("nose/nose-width1-incr", 0.6)]),
+    ("browLow", None, [("eyebrows/eyebrows-trans-down", 0.8), ("eyebrows/eyebrows-angle-down", 0.3)]),
+    ("noseTip", None, [("nose/nose-point-width-incr", 1.0), ("nose/nose-volume-incr", 0.8), ("nose/nose-width3-incr", 0.4)]),
+    ("noseUp", None, [("nose/nose-point-up", 0.9), ("nose/nose-curve-concave", 0.8), ("nose/nose-base-up", 0.5)]),
+    ("mouthWide", None, [("mouth/mouth-scale-horiz-incr", 1.0), ("mouth/mouth-dimples-in", 0.3)]),
+    ("mouthLow", None, [("mouth/mouth-trans-down", 0.6), ("mouth/mouth-philtrum-volume-incr", 0.5)]),
     ("ears", None, [*both("ears/ear-scale-incr", 0.6), *both("ears/ear-wing-incr", 0.6), *both("ears/ear-lobe-incr", 0.5)]),
-    ("full", None, [("head/head-fat-incr", 0.8), ("neck/neck-double-incr", 0.5)]),
-    ("forehead", None, [("forehead/forehead-scale-vert-incr", 0.6), ("forehead/forehead-temple-decr", 0.5)]),
-    ("pointed", None, [("chin/chin-triangle", 0.7), ("head/head-invertedtriangular", 0.5)]),
+    ("full", None, [("head/head-fat-incr", 0.8), ("neck/neck-double-incr", 0.5), *both("cheek/cheek-volume-incr", 0.4)]),
+    ("forehead", None, [("forehead/forehead-scale-vert-incr", 0.35), ("forehead/forehead-temple-decr", 0.5)]),
+    ("pointed", None, [("chin/chin-triangle", 1.0), ("head/head-invertedtriangular", 0.35), ("chin/chin-width-decr", 0.3)]),
     # (no face is the same on both sides: these lean one way or the other)
-    ("askewBrow", None, [("asym/asym-brown-1-l", 0.6), ("asym/asym-brown-2-l", 0.6)]),
-    ("askewEye", None, [("asym/asym-eye-1-l", 0.5), ("asym/asym-eye-4-l", 0.5), ("asym/asym-eye-7-l", 0.5)]),
-    ("askewNose", None, [("asym/asym-nose-1-l", 0.6), ("asym/asym-nose-3-l", 0.6)]),
-    ("askewMouth", None, [("asym/asym-mouth-1-l", 0.6), ("asym/asym-mouth-2-l", 0.6)]),
-    ("askewJaw", None, [("asym/asym-jaw-1-l", 0.6), ("asym/asym-jaw-3-l", 0.6), ("asym/asym-cheek-1-l", 0.4)]),
+    ("askewBrow", None, [("asym/asym-brown-1-l", 0.78), ("asym/asym-brown-2-l", 0.78)]),
+    ("askewEye", None, [("asym/asym-eye-1-l", 0.9), ("asym/asym-eye-4-l", 0.9), ("asym/asym-eye-7-l", 0.9)]),
+    ("askewNose", None, [("asym/asym-nose-1-l", 0.9), ("asym/asym-nose-3-l", 0.9)]),
+    ("askewMouth", None, [("asym/asym-mouth-1-l", 0.96), ("asym/asym-mouth-2-l", 0.96)]),
+    ("askewJaw", None, [("asym/asym-jaw-1-l", 0.78), ("asym/asym-jaw-3-l", 0.78), ("asym/asym-cheek-1-l", 0.52)]),
     # and how it rests (from 0 up)
     ("squint", None, [(LOOK + "eye-left-slit", 0.7), (LOOK + "eye-right-slit", 0.7), (LOOK + "eyebrows-left-down", 0.2), (LOOK + "eyebrows-right-down", 0.2)]),
     ("smile", None, [(LOOK + "mouth-corner-puller", 0.6), (LOOK + "eye-left-slit", 0.15), (LOOK + "eye-right-slit", 0.15)]),
     ("press", None, [(LOOK + "mouth-compression", 0.6)]),
     ("frown", None, [(LOOK + "eyebrows-left-down", 0.7), (LOOK + "eyebrows-right-down", 0.7), (LOOK + "mouth-depression", 0.3)]),
+    # which way the eyes and brows slant: up at the outer ends, or down
+    ("tilt", None, [*both("eyes/eye-corner2-up", 0.9), *both("eyes/eye-corner1-down", 0.3), ("eyebrows/eyebrows-angle-up", 0.6)]),
+    # the whole head larger (a tall, broad man's looked small on him)
+    ("size", None, [("head/head-scale-vert-incr", 0.5), ("head/head-scale-horiz-incr", 0.7), ("head/head-scale-depth-incr", 0.6)]),
+    # the plain face made a man's and a woman's, always the whole of it: MakeHuman's average woman has a wide skull over a
+    # flat lower face, a man's neck and small eyes under a low brow, its man heavy lids and a wedge of a nose. (Here and not in
+    # the figure itself, whose head every hat, beard and headcloth was made on: they follow a face, whichever it is.)
+    ("own", None, {
+        "f": [("neck/neck-scale-horiz-decr", 0.55), ("neck/neck-scale-depth-decr", 0.3), ("neck/measure-neck-circ-decr", 0.35), *both("ears/ear-scale-decr", 0.5), *both("ears/ear-wing-decr", 0.5),
+              ("chin/chin-triangle", 0.45), ("chin/chin-jaw-drop-decr", 0.3), ("chin/chin-width-decr", 0.25), ("head/head-scale-horiz-decr", 0.45), ("forehead/forehead-scale-vert-decr", 0.15), ("forehead/forehead-trans-forward", 0.15),
+              *both("cheek/cheek-bones-incr", 0.35), ("eyebrows/eyebrows-trans-up", 0.35), ("eyebrows/eyebrows-angle-up", 0.5), ("eyebrows/eyebrows-trans-backward", 0.35), *both("eyes/eye-scale-incr", 0.3), *both("eyes/eye-height2-incr", 0.15),
+              ("nose/nose-scale-vert-decr", 0.3), ("nose/nose-scale-depth-decr", 0.3), ("nose/nose-point-width-decr", 0.3), ("mouth/mouth-angles-up", 0.3), ("mouth/mouth-lowerlip-volume-incr", 0.15)],
+        "m": [*both("eyes/eye-height2-incr", 0.35), *both("eyes/eye-height1-incr", 0.15), *both("eyes/eye-scale-incr", 0.2), ("eyebrows/eyebrows-trans-up", 0.35), ("eyebrows/eyebrows-angle-up", 0.4), ("mouth/mouth-angles-up", 0.3),
+              ("chin/chin-bones-decr", 0.2), ("chin/chin-prominent-incr", 0.25), ("head/head-oval", 0.25), *both("cheek/cheek-bones-incr", 0.3), *both("cheek/cheek-inner-decr", 0.3),
+              ("nose/nose-width3-decr", 0.45), ("nose/nose-scale-vert-decr", 0.2), ("nose/nose-hump-incr", 0.2), ("nose/nose-point-width-decr", 0.35), ("nose/nose-volume-decr", 0.2), ("nose/nose-width1-incr", 0.15),
+              ("mouth/mouth-philtrum-volume-incr", 0.2), ("mouth/mouth-cupidsbow-incr", 0.3), ("mouth/mouth-lowerlip-volume-incr", 0.2), *both("ears/ear-wing-decr", 0.4), *both("ears/ear-scale-decr", 0.2)]}),
 ]
-# (as sliders they are timid: how much further each goes than its targets above)
-FURTHER = dict(nose=1.15, noseWide=1.6, jaw=1.2, round=1.4, eyes=2.2, lips=1.5, apart=1.35, hooded=1.35, wideEyes=1.6, bags=1.7, noseTip=1.4, noseUp=1.3, mouthWide=1.5, mouthLow=1.2,
-               pointed=1.7, askewBrow=1.3, askewEye=1.8, askewNose=1.5, askewMouth=1.6, askewJaw=1.3)
-FACES = [(n, s, [(t, k * FURTHER.get(n, 1)) for t, k in x]) for n, s, x in FACES]
 
 SKINS = {
     "m": ["young_caucasian_male/young_lightskinned_male_diffuse.png", "middleage_caucasian_male/middleage_lightskinned_male_diffuse.png",
@@ -152,7 +166,7 @@ def heads(fig):
         fig.heads = []
         on = (fig.neck[:13380] > 0.95) & (fig.st.v[:13380, 1] > fig.st.a["neck_01"][1] + 0.06)
         for _, sliders, targets in FACES:
-            v = fig.variant(fig.human(**(sliders or {}), extra=list(targets)))
+            v = fig.variant(fig.human(**(sliders or {}), extra=list(targets[fig.sex] if isinstance(targets, dict) else targets)))
             v["by"] = (v["rest"] - fig.rest)[:13380][on].mean(0) if sliders else np.zeros(3)
             v["rest"] = v["rest"] - v["by"]
             fig.heads.append(v)

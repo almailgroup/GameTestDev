@@ -24,6 +24,7 @@ import { lit } from "../world/env/shared";
  *   people.html                    a line-up, one of every dress, at three in the afternoon
  *   ?dress=abaya,polo&n=6          these, six of each (other seeds)
  *   ?place=souq&n=24&winter=1      who's at a kind of place
+ *   ?place=street&sex=f&n=12       only the women (m: the men) of those that come up
  *   ?me=1                          the player (another seed, with `seed`; another dress, with `dress`)
  *   &hour=18.2                     the hour (15; 18.2 dusk; 21 night, under two street lamps: &lamps=0 without)
  *   &shade=1                       in a building's shade (the sky's light only)
@@ -114,7 +115,11 @@ const wearing = (dress: DressName, nth: number): BodyParams => personFor(seedFor
 const asked: BodyParams[] = [], seeds: number[] = [];
 const n = num("n", 1), from = num("seed", 0), me = !!q.get("me");
 if (me) asked.push(playerBody((q.get("dress") as DressName | null) ?? "dishdasha", num("seed", PLAYER_SEED), true));
-else if (q.get("place") && !q.get("dress")) for (let i = 0; i < n; i++) { asked.push(personFor(from + i * 7919 + 1, where)); seeds.push(from + i * 7919 + 1); }
+else if (q.get("place") && !q.get("dress")) for (let i = 0; asked.length < n; i++) {
+  const seed = from + i * 7919 + 1, p = personFor(seed, where);
+  if (q.get("sex") && !p.sex.startsWith(q.get("sex")!)) continue;
+  asked.push(p); seeds.push(seed);
+}
 else {
   const list = (q.get("dress")?.split(",") ?? Object.keys(DRESSES)) as DressName[];
   for (const d of list) for (let i = 0; i < n; i++) { asked.push(wearing(d, from + i)); seeds.push(seedFor(d, from + i)); }

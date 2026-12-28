@@ -153,9 +153,18 @@ class Wrap:
         z = np.maximum(z, ndimage.gaussian_filter(z, (1.2, 0.8), mode="nearest"))
         g = np.linspace(-1, 1, m)[None]
         z = z + (gap + 0.006) * step(0.02, 0.16, np.linspace(0, 1, n))[:, None] - 0.006 + 0.007 * (0.5 + 0.5 * np.cos(g * np.pi * folds / 2)) * np.linspace(0.3, 1, n)[:, None] + 0.004 * (1 - np.linspace(1, 0, n)[:, None] ** 2)
+        # (it comes out from between the folds, not off the top of them like a thing stuck on)
+        z = z - 0.016 * step(0.12, 0.0, np.linspace(0, 1, n))[:, None]
         G[..., 2] = z * s
         S.add(G, box, [0, G[n // 2, m // 2, 1], 0])
         return S
+
+
+def over_shoulders(a, much=0.020, seed=0):
+    """a scarf's hem where it goes over the shoulders: higher, so that it ends on them (reaching past them it stood out over
+    the arms like two wings, cut off straight), and nowhere quite level"""
+    side = np.exp(-(((abs(a) - 1.55) / 0.55) ** 2))
+    return much * side + 0.0045 * np.sin(5 * a + seed) + 0.003 * np.sin(9 * a + 2 * seed)
 
 
 # how wide a cloak falls at each height, from the middle to the side, over arms that hang inside it
@@ -450,8 +459,8 @@ def recipes(w, add):
     def close():
         """A scarf pinned close (as many Arab women wear it): smooth over the crown, drawn under the chin in pleats that run
         together at a pin by the right cheek, its end a short point over the chest."""
-        hem = lambda a: 1.462 - 0.098 * np.exp(-(a / 0.62) ** 2) - 0.045 * np.exp(-((abs(a) - np.pi) / 0.8) ** 2)
-        pad = lambda a, y: 0.0050 + 0.0045 * step(1.60, 1.50, y) + 0.0035 * step(0.9, 2.2, abs(a)) * step(1.60, 1.70, y)
+        hem = lambda a: 1.462 - 0.098 * np.exp(-(a / 0.72) ** 2) - 0.045 * np.exp(-((abs(a) - np.pi) / 0.8) ** 2) + over_shoulders(a, 0.022, 1.0)
+        pad = lambda a, y: 0.0050 + 0.0045 * step(1.60, 1.50, y) + 0.0035 * step(0.9, 2.2, abs(a)) * step(1.60, 1.70, y) + 0.005 * step(1.50, 1.47, y) * step(0.8, 1.3, abs(a))
         W_ = Wrap(w, f, ("body_f", "abaya", "abaya_open"), (62, 1.648, 0.092, 0.085), hem, pad, slack=0.75)
 
         def level(cols, up, down):
@@ -479,7 +488,7 @@ def recipes(w, add):
     def wound():
         """A scarf wound twice round: over a band of another cloth on the forehead, soft and full at the neck, its end
         laid over the left shoulder in front."""
-        hem = lambda a: 1.470 - 0.070 * np.exp(-(a / 0.9) ** 2) - 0.030 * np.exp(-((abs(a) - np.pi) / 0.9) ** 2)
+        hem = lambda a: 1.468 - 0.070 * np.exp(-(a / 0.9) ** 2) - 0.030 * np.exp(-((abs(a) - np.pi) / 0.9) ** 2) + over_shoulders(a, 0.024)
         roll = lambda a, y: 0.5 + 0.5 * np.cos((y - 1.500 - 0.018 * np.sin(a + 0.6)) * 2 * np.pi / 0.052)
         pad = lambda a, y: 0.0065 + (0.012 + 0.010 * roll(a, y)) * step(1.625, 1.585, y) * step(1.44, 1.49, y) + 0.003 * step(1.62, 1.72, y) * step(0.6, 1.4, abs(a))
         W_ = Wrap(w, f, ("body_f", "abaya", "abaya_open"), (66, 1.650, 0.102, 0.090), hem, pad, slack=0.62)
@@ -489,7 +498,7 @@ def recipes(w, add):
             S, _, low = W_.sheets(hats.Sheets(), cols, up, down)
             q, c = low.reshape(-1, 3), low.shape[1]
             tri = [t for r in range(low.shape[0] - 1) for i in range(c - 1) for t in ([r * c + i, (r + 1) * c + i, (r + 1) * c + i + 1], [r * c + i, (r + 1) * c + i + 1, r * c + i + 1])]
-            W_.tail(S, [parts.tree(q, np.array(tri))], [(0.060, 1.505), (0.088, 1.42), (0.100, 1.30), (0.098, 1.14)], (0.09, 0.12, 0.15, 0.17), False, (0.02, 0.79, 0.98, 0.99), n, m_)
+            W_.tail(S, [parts.tree(q, np.array(tri))], [(0.052, 1.530), (0.085, 1.42), (0.100, 1.30), (0.098, 1.14)], (0.065, 0.12, 0.14, 0.15), False, (0.02, 0.79, 0.98, 0.99), n, m_, slant=0.016)
             return S
         size = (288, 240)
         made = hats.build(w, "hijab_a", f, HEAD, size, [level(64, 9, 10, 9, 6), level(28, 4, 5, 5, 3), level(12, 3, 4, 3, 2)], ao=(0.45, 0.55), weigh=lying(f, "abaya", 1.60, 1.47))
@@ -515,7 +524,7 @@ def recipes(w, add):
     def shayla():
         """The shayla: a long light scarf laid over the hair, well back off the brow, once loosely round under the chin and
         its two ends let fall, one down the front and one behind."""
-        hem = lambda a: 1.440 - 0.055 * np.exp(-(a / 0.8) ** 2) - 0.05 * np.exp(-((abs(a) - np.pi) / 0.9) ** 2) + 0.012 * np.sin(3 * a)
+        hem = lambda a: 1.440 - 0.055 * np.exp(-(a / 0.8) ** 2) - 0.05 * np.exp(-((abs(a) - np.pi) / 0.9) ** 2) + 0.006 * np.sin(3 * a) + over_shoulders(a, 0.034, 2.0)
         pad = lambda a, y: 0.0075 + 0.013 * step(1.63, 1.56, y) + 0.004 * step(1.62, 1.72, y) * step(0.6, 1.4, abs(a))
         W_ = Wrap(w, f, ("body_f", "abaya", "abaya_open"), (70, 1.652, 0.118, 0.094), hem, pad, slack=0.55)
         W_.tails = 2

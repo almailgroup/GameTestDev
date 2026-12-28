@@ -698,8 +698,13 @@ ${near ? "gloss = uGloss[int(vKind.x + 0.5)];" : ""}
 clothAt = vMapUv * uClothIs;
 {
   vec2 sx = dFdx( vMapUv ), sy = dFdy( vMapUv );
-  // (read a little sharper than they'd be by the size of a pixel: the folds and the seams are in them)
-  if (vWeave.y < 2.5) { sx *= 0.7; sy *= 0.7; }
+  // (read a little sharper than they'd be by the size of a pixel, the folds and the seams are in them: close up. From where
+  // a pixel is three of the picture's own, they'd flicker with every step)
+  if (vWeave.y < 2.5) {
+    vec2 own = vWeave.y > 1.5 ? uSkinIs : vWeave.y > 0.5 ? uRobeIs.xy : uClothIs;
+    float sharp = mix( 0.7, 1.0, smoothstep( 1.0, 2.6, max( length( sx * own ), length( sy * own ) ) ) );
+    sx *= sharp; sy *= sharp;
+  }
   if (vWeave.y > 2.5) {
 ${near ? /* glsl */ `    // (hair has no picture: its uv are metres, across the strands and along them)
     vec2 much = abs(vWeave.y - 4.0) < 0.5 ? vec2( ${(1 / HAIRS).toFixed(2)} ) : vec2( ${(1 / STRANDS[0]).toFixed(2)}, ${(1 / STRANDS[1]).toFixed(2)} );

@@ -286,6 +286,9 @@ def lanyard(w, sex):
     """a card on a ribbon round the neck: the ribbon from the nape over the collar and down the chest, the card on the breastbone"""
     fig = w.figs[sex]
     O = Outside(w, sex)
+    # (round the back it lies on a T-shirt's neck, so whatever has a collar has it under that: laid on the collar, it stood
+    # out of it at the sides)
+    close = Outside(w, sex, ("tshirt_" + sex,))
     top, fork = heights(fig, O)
     neck = joint(fig, "neck_01")[1] + 0.012
     cy = top - 0.275 if sex == "m" else top - 0.30
@@ -295,8 +298,8 @@ def lanyard(w, sex):
     def shape(lv):
         # round the back of the neck, from one side to the other
         a = np.radians(np.linspace(62, 298, (11, 5)[lv]))
-        # (over the shoulders' slope beside the neck, and lower behind: on the collar where it folds over, not in the air above it)
-        back = np.array([O.lay(mid - [0, 0.045 * max(0.0, -np.cos(q)) ** 1.5, 0], np.array([[np.sin(q), 0, np.cos(q)]]), 0.003, closed=False)[0] for q in a])
+        # (over the shoulders' slope beside the neck, and lower behind)
+        back = np.array([close.lay(mid - [0, 0.045 * max(0.0, -np.cos(q)) ** 1.5, 0], np.array([[np.sin(q), 0, np.cos(q)]]), 0.006, closed=False)[0] for q in a])
         # and down the chest to where the two meet over the card
         t = np.linspace(0, 1, (7, 4)[lv])[1:]
         down = lambda p: np.array([[p[0] * (1 - k) ** 0.8, p[1] + (cy + 0.05 - p[1]) * k, 0] for k in t])
@@ -411,17 +414,29 @@ def backpack(w, sex):
         for s in (1, -1):
             x = s * 0.105 * k
             o = np.array([x, top - 0.10, 0.0])
-            a = np.radians(np.linspace(150, -62, (12, 6)[lv]))
+            a = np.radians(np.linspace(150, -40, (12, 6)[lv]))
             dirs = np.stack([0 * a + 0.12 * s, np.sin(a), np.cos(a)], 1)
             pts = O.lay(o, dirs, (0.009, 0.013)[lv], closed=False, smooth=(1.6, 0.8)[lv])
             # (from the pack's top, over the shoulder, down the chest; then back under the arm to the pack's foot)
             start = np.array([x * 0.75, cy + hy * 0.9, z + hd])
             end = np.array([s * hw * 0.92, cy - hy * 0.75, z + hd * 0.6])
             keep = pts[(pts[:, 2] > start[2] + 0.01) | (pts[:, 1] > start[1])]
-            t = np.linspace(0.25, 1, (4, 3)[lv])
-            tail = keep[-1] + (end - keep[-1]) * t[:, None]
-            tail[:-1, 0] += s * 0.018 * np.sin(t[:-1] * np.pi)
+            # (round the ribs, as a strap drawn tight does: from the front of the chest to the pack, on the shirt all the way)
+            t = np.linspace(0, 1, (7, 4)[lv])[1:]
+            lie = lambda p, off: np.array([0, p[1], 0.0]) + unit(p * [1, 0, 1]) * ((O.far([0, p[1], 0.0], p * [1, 0, 1]) or 0.1) + off)
+            b0, b1 = (np.arctan2(p[0] * s, p[2]) for p in (keep[-1], end))
+            tail = np.array([lie(np.array([s * np.sin(b), y, np.cos(b)]), (0.006, 0.010)[lv]) for b, y in zip(b0 + (b1 - b0) * t[:-1], keep[-1][1] + (end[1] - keep[-1][1]) * t[:-1] ** 1.3)])
+            tail = np.concatenate([tail, end[None]])
             path = np.concatenate([start[None], keep, tail])
+            # (no corner where one way turns into the next)
+            for _ in range((3, 1)[lv]):
+                path[1:-1] = path[1:-1] * 0.5 + (path[:-2] + path[2:]) * 0.25
+            for i, p in enumerate(path[1:-1], 1):
+                if p[1] < top - 0.05:
+                    q = np.array([p[0], 0, p[2]])
+                    far = O.far([0, p[1], 0.0], q)
+                    if far is not None and np.linalg.norm(q) < far + 0.006:
+                        path[i] = np.array([0, p[1], 0]) + unit(q) * (far + 0.006)
             band(M, path, path - np.array([x, top - 0.10, 0.0]), 0.042 * k, 0.005, False, "dark", solid=lv == NEAR)
         return M
 
@@ -493,6 +508,14 @@ def shoulderbag(w, sex="f", tops=None, name=None):
         ends = [bc + [0, hh * 0.9, hw * 0.82], bc + [0, hh * 0.9, -hw * 0.82]]
         t = np.linspace(0, 1, (5, 3)[lv])[:-1, None]
         path = np.concatenate([ends[0] + (over[0] - ends[0]) * t, over, (ends[1] + (over[-1] - ends[1]) * t)[::-1]])
+        # (nowhere in what she wears: it lies round her chest and back, not through them)
+        dressed = O.trees + [parts.tree(P.pose, l[np.abs(P.pose[l][:, :, 0]).max(1) < 0.22]) for P, l in ((w.finished(n).part, w.finished(n).part.lods[0]) for n in (UNDER[sex] if tops is None else tops))]
+        for i, p in enumerate(path):
+            if ends[0][1] + 0.01 < p[1] < top - 0.01:
+                q = np.array([p[0], 0, p[2]])
+                far = O.far([0, p[1], 0.0], q, trees=dressed)
+                if far is not None and np.linalg.norm(q) < far + 0.006:
+                    path[i] = np.array([0, p[1], 0]) + unit(q) * (far + 0.006)
         out = path - [sx + 0.05, top - 0.25, -0.02]
         band(M, path, out, 0.022 if lv == NEAR else 0.028, 0.003, False, "dark", solid=lv == NEAR)
         return M

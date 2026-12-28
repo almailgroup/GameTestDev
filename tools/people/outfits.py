@@ -12,6 +12,7 @@ import faces
 import gulf
 import hats
 import figure
+import fit
 import headcloth
 import sandals
 import shoes
@@ -34,7 +35,7 @@ MADE_FROM = {
         "skin_m", "skin_f", "eyes_m", "eyes_f", "jeans_m", "jeans_f", "tshirt_m", "tshirt_f", "shirt_m", "blouse_f", "coverall_m", "shoes_m", "shirt_m_short", "tshirt_m_fit")},
     "polo_m": "Namuhekam", "sweater_m": "Margaret Toigo", "suit_m": "Margaret Toigo", "flats_f": "Margaret Toigo",
     **{n: "the MakeHuman team" for n in ("sweatshirt_m", "collar_m", "track_m", "jacket_m")},
-    **{n: "Elvaerwyn" for n in ("trousers_m", "joggers_m", "shirt_m_tucked", "shirt_m_open", "tie_m")},
+    **{n: "Elvaerwyn" for n in ("trousers_m", "joggers_m", "shirt_m_tucked", "shirt_m_open")},
     "oxford_m": "Mindfront", "loafers_m": "Mindfront", "monk_m": "Mindfront", "loafers_f": "Mindfront", "flats_f_strap": "Margaret Toigo", "sneakers_m_slip": "punkduck",
     "coverall_m_tape": "the MakeHuman team", "rider_m": "the MakeHuman team", "chef_m": "the MakeHuman team", "scrubs_m": "the MakeHuman team", "station_m": "Namuhekam", "guard_m": "Elvaerwyn", "scrubs_f": "janexx",
     "jeans_m_loose": "punkduck", "polo_m_tucked": "Namuhekam", "cardigan_f": "Mindfront",
@@ -357,8 +358,8 @@ def recipes(w):
     def saree():
         over_names["saree_f"] = "tshirt_f"
         over = on_top_of("body_f", "tshirt_f", "sareeSkirt_f")
-        path = [((-0.17, 1.00, 0.10), (-0.15, 1.08, 0.10)), ((-0.06, 1.01, 0.20), (-0.07, 1.16, 0.18)), ((0.08, 1.10, 0.20), (0.00, 1.31, 0.20)), ((0.15, 1.27, 0.15), (0.05, 1.42, 0.13)),
-                ((0.17, 1.44, 0.05), (0.07, 1.50, 0.04)), ((0.17, 1.47, -0.02), (0.07, 1.53, -0.02)), ((0.19, 1.38, -0.12), (0.05, 1.42, -0.13)), ((0.22, 1.10, -0.19), (0.02, 1.10, -0.20)),
+        path = [((-0.17, 1.00, 0.10), (-0.15, 1.08, 0.10)), ((-0.06, 1.01, 0.20), (-0.07, 1.16, 0.18)), ((0.08, 1.10, 0.20), (0.00, 1.31, 0.20)), ((0.135, 1.28, 0.16), (0.05, 1.42, 0.13)),
+                ((0.150, 1.45, 0.05), (0.07, 1.50, 0.04)), ((0.150, 1.48, -0.02), (0.07, 1.53, -0.02)), ((0.17, 1.38, -0.12), (0.05, 1.42, -0.13)), ((0.22, 1.10, -0.19), (0.02, 1.10, -0.20)),
                 ((0.24, 0.80, -0.22), (0.0, 0.80, -0.23)), ((0.25, 0.52, -0.23), (0.0, 0.52, -0.24))]
         s_, o, fc, X = drape_strip("saree_f", path, over, OVER, (192, 448), lambda q, v: np.clip(((np.abs(v[:, 2]) < 0.05) & (v[:, 1] > 1.42)) + (q[:, 1] < 0.03), 0, 1) * 1.0, cols=16)
         return cloth_part("saree_f", o, fc, X, OVER, (192, 448), (2000, 760, 240), 0.08)
@@ -596,4 +597,4 @@ def recipes(w):
     shoes.recipes(w, add)
     work.recipes(w, add)    # work clothes; a kurta, a lungi
     # (hair and beards aren't made here: the game grows them, person by person: src/engine/character/people/groom.ts)
-    return out
+    return fit.recipes(w, out)[0]
