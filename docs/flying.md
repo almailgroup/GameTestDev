@@ -1,0 +1,102 @@
+# Flying the airport's planes
+
+Any airliner standing at Kuwait International can be flown by the player: up to its nose or its front door, **Enter Plane**
+(the same button as a car), off the stand, out to a runway, up, round the country and down again. `docs/airport.md` has
+the airport itself and the planes that fly by themselves.
+
+## Where the code is
+
+| | |
+| --- | --- |
+| `src/engine/flight/airliner.ts` | the aeroplane's figures: a DC-10-30-class three-engined airliner (the one the game's model is) |
+| `src/engine/flight/FlightModel.ts` | the flight model: forces, moments, engines, gear, the ground. No drawing: the tests fly it |
+| `src/engine/flight/law.ts` | what turns a thumb into surfaces: the flight assistance, and the plainer law without it |
+| `src/engine/flight/pilot.ts` | the autopilot: height, heading, speed, the approach and the landing |
+| `src/engine/flight/crew.ts` | the two put together at a fixed 120 steps a second, warnings, the map's edge |
+| `src/playground/fly/Fly.ts` | the tie to the game: in and out, the controls, what's solid, crashes, hints, rumble |
+| `src/playground/fly/PlaneCams.ts` | the six views |
+| `src/playground/fly/FlightDeck.ts`, `Displays.ts`, `Captain.ts` | the flight deck, its working screens, the player's own hands on the yoke |
+| `src/playground/fly/FlightHud.ts`, `LandingGuide.ts`, `Vapour.ts` | the display, the gates down to a runway, trails and tyre smoke |
+| `src/engine/audio/OwnPlane.ts` | what it sounds like |
+| `src/world/real/airfield/ops.ts` | the other planes: they hold for the player's, go around, and take its stand back into use |
+| `src/world/real/far/` | the country from high up |
+
+## The flight model
+
+Six degrees of freedom, a rigid body, semi-implicit steps of 1/120 s, drawn between the last two.
+
+- **Air.** The standard atmosphere (temperature, density, the speed of sound by height); the wind of the game's weather,
+  stronger with height near the ground.
+- **Wing.** Lift by the angle of attack and the flaps' place, with a stall that lets go gradually and shakes first (buffet);
+  drag from the shape, from lift, the gear, flaps and spoilers, and a steep rise past about Mach 0.83; ground effect within
+  a wing's span of the ground.
+- **Turning.** Moments from the tail, the ailerons, the rudder, the engines' line and the damping of each; the surfaces and
+  the tailplane's trim move at real speeds.
+- **Engines.** Thrust by speed, height and lever; from idle to full takes about eight seconds, as such engines do.
+- **Ground.** Four legs, each a spring and an oil damper with a hard end; tyres that roll, brake (less in the wet) and hold
+  sideways; the nose wheel steers, less the faster it goes. Sand beside the paving drags the wheels.
+- **Its end.** Landing harder than 6 m/s down, without gear, on a wing or the nose, in the sea or into something: broken.
+  Nobody's hurt, and two buttons lead on: back to the start of a runway, or out on foot.
+
+### Checked against
+
+`tests/flight.test.ts` flies it with a scripted pilot and holds it to the published figures: stalling and lift-off speeds
+by weight and flap, the length of the take-off roll, the first climb, cruising at 9 to 10 km at Mach 0.82, the glide with
+the engines idling, that it settles by itself after a knock in pitch, roll and yaw, that energy is only ever lost to drag,
+and whole flights (take-off, circuit, approach at three degrees, landing, stop) light and heavy, in still air, headwinds
+and crosswinds.
+
+## Flying it
+
+With **Flight assistance** on (Settings, Gameplay; on to begin with) the stick asks for a climb or a turn and lets go into
+level flight: banks end at 33 degrees (14 near the ground), the rudder and the trim look after themselves, it won't be pulled into a stall, and
+near the ground it eases the last metre. With it off the stick moves the surfaces, with only the yaw damper left.
+
+| | Controller | Keyboard | Phone |
+| --- | --- | --- | --- |
+| Nose and wings | left stick | arrows | left thumb |
+| More power | R2 | W | Power |
+| Less power; on the ground brakes, then reverse; pushing back at a stand | L2 | S | Brake |
+| Rudder and nose wheel | L1, R1 | A, D | the two arrows |
+| Look round | right stick | mouse | right thumb |
+| Next view | touchpad, R3 | V | View |
+| Gear | d-pad up | G | Gear |
+| Flaps out, in | d-pad right, left | F, R | Flaps + and − |
+| Spoilers | d-pad down | B | Spoilers |
+| On the ground: straight to the runway. In the air: autopilot (lined up with a runway it lands) | Square | X | Runway, Auto |
+| Lights | L3 | L | |
+| Landing guide on or off | Circle | H | |
+| Get out, once it's stopped | Triangle | E | Get out |
+
+Pull the stick back to lift the nose; **Invert pitch** in the settings turns that round. A first flight has a line of help
+for each step, which stops once it's been done twice.
+
+**Take-off:** flaps are set already. Hold power, pull back at about 270 km/h (the mark on the speed display), gear up, flaps
+in as it gathers speed. **Landing:** slow to about 270 km/h with the flaps out and the gear down, follow the gates of the
+landing guide (three degrees down to the runway), close the throttles over the threshold and lift the nose a little.
+
+## The other planes
+
+The player's plane is one of the airport's own, taken out of its timetable (`Ops.take`). While it's about, nobody is
+cleared onto a runway it's on or near the end of, planes coming in go around, planes taxiing stop short of it, and the
+stand is given to others. Left somewhere (`Ops.leave`), it stands there till the player's well away. There are always four
+or more standing by, whatever the hour (`KEEP`).
+
+## The country from the air
+
+On foot the world is drawn to about 4 km and the haze hides the edge. From about 50 m up:
+
+- the haze opens out with height, to some 60 km on a clear day (each weather still has its own share of that);
+- under and past the tiles there's one coarse mesh of the whole map with two satellite pictures on it (`FarGround.ts`,
+  `tools/build-far-ground.py`), the sea's shine, clouds' shadows, and at night the towns' lights along their streets. It's
+  behind everything in depth, so a tile that isn't in yet shows as ground, never a hole;
+- the faster it goes, the fewer tiles are drawn in full detail (`detail.ts`), and they're asked for ahead of the plane;
+- above 3.3 km the picture is laid over the tiles, and at 4.5 km they're let go of;
+- the clouds are drawn over the land when they're under the camera.
+
+At the map's edge the controls turn it gently back.
+
+## To try things
+
+`?dev=1` gives `playground.fly`: `fly.crew.model` is the flight model, `fly.phase` where the flight's at. `&far=0` leaves the
+far country out, to compare.
