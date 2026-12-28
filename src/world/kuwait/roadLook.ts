@@ -171,12 +171,12 @@ const GLSL_SURFACE = /* glsl */ `
       // asphalt: black when it's laid, bleached by the sun to a warm grey in a few years, darker and lighter in
       // drifts; the photo's stones show the more the older it is
       float age = (look < 0.5 ? 6.0 : look) / 15.0, wear = vRoad.w * ${(1 / 255).toFixed(6)};
-      col *= mix(0.86, 2.2, age) * mix(1.0, grain, 0.62 + 0.3 * age) * (0.89 + 0.12 * macro + 0.1 * mid);
+      col *= mix(0.86, 2.2, age) * mix(1.0, grain, 0.62 + 0.3 * age) * (0.77 + 0.24 * macro + 0.2 * mid);
       float old = smoothstep(0.45, 0.85, big) * 0.5 + age * 0.5;
-      col = mix(col, vec3(dot(col, vec3(0.3333))) * vec3(1.13, 1.03, 0.88), 0.25 + 0.6 * old);
+      col = mix(col, vec3(dot(col, vec3(0.3333))) * vec3(1.06, 1.012, 0.94), 0.25 + 0.6 * old);
       // (fine sand settles in the hollows between the stones, a film of it wherever the wind drops it)
       float film = smoothstep(0.5, 0.82, macro * 0.6 + mid * 0.5) * (0.25 + 0.75 * age);
-      col = mix(col, SAND * 0.62, (1.0 - 0.8 * hgt) * (0.05 + 0.07 * age + 0.16 * film));
+      col = mix(col, SAND * 0.62, (1.0 - 0.8 * hgt) * (0.02 + 0.05 * age + 0.26 * film));
       rdRough = 0.95 - 0.16 * smoothstep(0.62, 1.0, hgt) - 0.05 * (1.0 - age);
       if (band) {
         // the lanes: on a wide road, each way's between the yellow line 1.45 m off the middle and a

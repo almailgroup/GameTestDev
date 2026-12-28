@@ -9,10 +9,11 @@
  * asphalt as it was finally laid, so none spills into a junction or onto another road.
  */
 import type { TilePoint } from "../types";
+import { Grid } from "./grid";
 import type { Arm, Junction, Layout, Rd } from "./layout";
 import { Seg } from "./layout";
 import type { Finish } from "./meshes";
-import { area, intersect, type Poly, poly, S, sampleAt, Tag } from "./poly";
+import { area, boxOf, intersect, type Poly, poly, S, sampleAt, Tag } from "./poly";
 import { bandPoint, bandQuad, clipTile, quadAt, type Surface } from "./surface";
 import { ageOf, C, H, hash, painted } from "./style";
 import { STOP_BACK, STOP_BACK_ZEBRA, wayIn, ZEBRA_BACK } from "./waysIn";
@@ -190,6 +191,41 @@ export function buildPaint(lay: Layout, surf: Surface, lod: 0 | 1, mobile = fals
       }
     }
   }
+  /** the wedge of asphalt between a road and the slip road that leaves it (or comes in to it), up to the kerb's nose: chevrons, their points to the traffic */
+  function gores(j: Junction, out: Mark[]): void {
+    const fork = j.arms.filter(a => a.rd.r.oneWay && !a.rd.r.roundabout && (a.rd.st.fast || a.rd.st.rank <= 3.5));
+    if (fork.length < 3) return;
+    let mine: number[] | null = null;
+    for (const A of fork) for (const B of fork) {
+      // (B to the right of A as seen from the node, both out of it or both in to it, hardly parting)
+      if (A === B || A.end !== B.end || A.rd === B.rd) continue;
+      const cross = A.d[0] * B.d[1] - A.d[1] * B.d[0], dot = A.d[0] * B.d[0] + A.d[1] * B.d[1];
+      if (dot < 0.86 || cross <= 0.02) continue;
+      const edge = (a: Arm, side: number, s: number): [number, number, number] | null => {
+        const L = a.rd.L; if (s > L) return null;
+        const st = surf.stations[a.rd.idx]!, q = a.end ? L - s : s;
+        // (right of the way out of the node: a piece that ends here runs the other way)
+        return bandPoint(st, quadAt(st, q), q, (a.end ? -side : side) * (a.rd.h - 0.15));
+      };
+      mine ??= surf.set.frags.flatMap((f, k) => surf.items[f.item]!.junction === j ? [k] : []);
+      if (!mine.length) return;
+      for (let s = 3; s < 60; s += 2.1) {
+        const a = edge(A, 1, s), b = edge(B, -1, s), a2 = edge(A, 1, s + 0.7), b2 = edge(B, -1, s + 0.7);
+        if (!a || !b || !a2 || !b2) break;
+        const gx = b[0] - a[0], gz = b[1] - a[1], gap = gx * -A.d[1] + gz * A.d[0];
+        if (gap < 0.5) continue;
+        if (gap > 6) break;
+        // (the two edges abreast of each other: else the bars would smear along the road)
+        if (Math.abs(gx * A.d[0] + gz * A.d[1]) > gap * 0.4) continue;
+        const up = gap * 0.35, m = (p: number[], q: number[]): number[] => [(p[0]! + q[0]!) / 2 - A.d[0] * up, (p[1]! + q[1]!) / 2 - A.d[1] * up, (p[2]! + q[2]!) / 2];
+        const c = m(a, b), c2 = m(a2, b2), W = (p: number[]) => [p[0]!, p[1]!, p[2]! + lift, p[2]!, 0, 0];
+        for (const quad of [[a, a2, c2, c], [c, c2, b2, b]]) {
+          const p = clipTile(poly(quad.map(W), [Tag.X, Tag.X, Tag.X, Tag.X]), 0);
+          if (p) for (const f of mine) { const g = surf.set.frags[f]!.p, q = intersect(p, g); if (q && area(q) > 0.02) folded(q, g, w => out.push({ p: w, colour: C.white, w: 0, finish: aged(A.rd) })); }
+        }
+      }
+    }
+  }
   /** a yellow box over the middle of a junction: nobody may stop in it */
   function box(j: Junction): void {
     const mine: number[] = [], r = Math.min(...j.arms.map(a => a.t)) + 0.5, R = Math.min(11, Math.max(5, r));
@@ -248,6 +284,17 @@ export function buildPaint(lay: Layout, surf: Surface, lod: 0 | 1, mobile = fals
         const eye = s + ln.dash + ln.gap / 2 - rd.anchor, odd = Math.round(s / P) % 2 !== 0;
         if (studs && odd && eye > a + 1 && eye < b - 1 && !blocked(rd, eye - 1, eye + 1)) band(rd, eye - 0.06, eye + 0.06, ln.o - 0.07, ln.o + 0.07, "#ffffff");
       }
+    }
+  }
+  // (the chevrons last, where nothing else is painted)
+  if (!lod) {
+    const wedges: Mark[] = [];
+    for (const j of lay.junctions) gores(j, wedges);
+    if (wedges.length) {
+      const g = new Grid(8), laid = out.filter(m => m.layer !== 1);
+      laid.forEach((m, k) => g.add(k, boxOf(m.p)));
+      const hit: number[] = [];
+      for (const m of wedges) if (!g.query(boxOf(m.p), hit).some(k => { const q = intersect(m.p, laid[k]!.p); return !!q && area(q) > 0.005; })) { g.add(laid.push(m) - 1, boxOf(m.p)); out.push(m); }
     }
   }
   return out;

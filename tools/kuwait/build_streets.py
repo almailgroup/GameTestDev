@@ -60,7 +60,13 @@ steps, pedestrian, construction, proposed …) is left out (the stats say how ma
     sides, degree 2; where the tile beyond isn't Kuwait's, an `end`). Node ids are numbered once for
     the whole country. Kinds: `end` (a dead end), `roundabout` (a roundabout's entry or exit),
     `junction` (the rest, ways running on into each other too). A dead end that stops on another
-    road's carriageway (same layer) is joined to it.
+    road's carriageway (same layer) is joined to it. So is one that stops just short of one (JOIN_FAR,
+    JOIN_MAIN), unless a building or a lot's wall stands between: the map often leaves a street or a
+    drive's last few metres out (join_ends). Drives that touch no street are led on further
+    (LOOSE_FAR), and left out where there's none to lead them to (loose_service). A street's real end
+    has a turning circle where there's room for one (turning_heads).
+  - Nodes keep their ids from the tiles there already, new ones counted on after them (keep_ids), so
+    only the tiles that changed are written anew.
   - Traffic lights: a traffic_signals point on a junction lights it; one on a road within SIG_ALONG m
     before a junction lights that junction; one on no kept road, the nearest junction within SIG_NEAR;
     then the other junction vertices of the same crossing (dual carriageways: within SIG_CLUSTER along
