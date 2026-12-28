@@ -13,6 +13,7 @@ import { boardsNames, Folk, type Soul } from "./folk";
 import { G, MID, toLocal, toWorld, TURN } from "./frame";
 import { caseColour, Luggage, packColour } from "./luggage";
 import { wayOf } from "./pose";
+import { HallSound } from "./sound";
 import type { Dweller, Terminal } from "./Terminal";
 
 const V = new THREE.Vector3(), PV = new THREE.Matrix4(), HAND = new THREE.Vector3();
@@ -29,10 +30,11 @@ export class People implements Dweller {
   private making: Generator<void, void, void> | null;
   private t = 0; private fine = 0; private filled = false;
   private readonly sphere = new THREE.Sphere(new THREE.Vector3(), 1.15);
+  private hum: HallSound | null = null; private heardFor = 0; private readonly ear = { u: 0, v: 0, y: 0 };
   private camera: THREE.Camera | null = null; private halls: ReadonlySet<Hall> = new Set();
   readonly stats = { drawn: 0, simMs: 0, drawMs: 0, makeMaxMs: 0 };
 
-  constructor(private readonly terminal: Terminal, private readonly o: { assets: CharacterAssets; mobile: boolean; hour(): number; prays?(): boolean; compile?: (o: THREE.Object3D) => Promise<unknown> }) {
+  constructor(private readonly terminal: Terminal, private readonly o: { assets: CharacterAssets; mobile: boolean; hour(): number; prays?(): boolean; sound?(): { ctx: AudioContext; out: AudioNode } | null; compile?: (o: THREE.Object3D) => Promise<unknown> }) {
     const d = terminal.data!;
     this.folk = new Folk(d, { max: o.mobile ? 96 : 235, seed: 77, ways: { ask: (level, a, b, taste, then) => terminal.way(level, a, b, taste, then) }, flights: terminal.flights, hour: o.hour, seen: (u, v, y) => this.sees(u, v, y), ...(o.prays ? { prays: o.prays } : {}) });
     this.bodies = new Bodies(o.assets, { mobile: o.mobile });
@@ -60,8 +62,17 @@ export class People implements Dweller {
     if (!live) { this.bodies.group.visible = this.bags.group.visible = false; return; }
     if (!this.filled) { this.filled = true; this.folk.fill(); }
     this.t += dt; this.folk.tick(dt, { u: p[0], v: p[1], y: now.at.y }); this.stats.simMs += (performance.now() - t0 - this.stats.simMs) * 0.05;
-    this.light(now.night);
+    this.light(now.night); this.listen(dt, p, now.at.y, !!now.inside);
     const t1 = performance.now(); if (this.bodies.ready) this.draw(dt, now); this.stats.drawMs += (performance.now() - t1 - this.stats.drawMs) * 0.05;
+  }
+  /** the hall's sounds: as much of its murmur as there are people about you */
+  private listen(dt: number, p: readonly [number, number], y: number, inside: boolean): void {
+    Object.assign(this.ear, { u: p[0], v: p[1], y });
+    if (!this.hum) { const s = this.terminal.sounds, o = inside && s ? this.o.sound?.() : null; if (!o || !s) return; this.hum = new HallSound(o.ctx, o.out, s); this.folk.heard = (what, u, v, h) => { if (Math.abs(h - this.ear.y) < 2) this.hum?.small(what, Math.hypot(u - this.ear.u, v - this.ear.v)); }; }
+    if ((this.heardFor -= dt) > 0) return; this.heardFor = 0.2;
+    let n = 0, stair = 99; for (const q of this.folk.souls) if (q.on && Math.abs(q.y - y) < 7) { const d = Math.hypot(q.u - p[0], q.v - p[1]); if (d < 45) n += 1 - d / 45; }
+    for (const m of this.terminal.data!.movers) if (m.run) { const a = m.b[0] - m.a[0], b = m.b[1] - m.a[1], t = Math.max(0, Math.min(1, ((p[0] - m.a[0]) * a + (p[1] - m.a[1]) * b) / (a * a + b * b))), h = m.ya + (m.yb - m.ya) * t; stair = Math.min(stair, Math.hypot(m.a[0] + a * t - p[0], m.a[1] + b * t - p[1], h - y)); }
+    this.hum.update(0.2, inside ? 1 : 0, Math.min(1, n / 16), stair);
   }
   /** as bright as the halls are: by day what comes in at the glass and the roof, the lamps by night */
   private light(night: number): void {
@@ -104,6 +115,6 @@ export class People implements Dweller {
   doorsFor(u: number, v: number): boolean { for (const p of this.folk.souls) if (p.on && p.level === 0 && p.v > 168 && Math.abs(p.u - u) < 3.4 && Math.abs(p.v - v) < 3.4 && p.speed > 0.1) return true; return false; }
   /** who's within `r` of there, the nearest first (to be spoken to) */
   by(at: V3, r: number): Soul | null { const p = toLocal(at.x, at.z); let best: Soul | null = null, bd = r; for (const q of this.folk.souls) if (q.on && Math.abs(q.y - at.y) < 1.4) { const d = Math.hypot(q.u - p[0], q.v - p[1]); if (d < bd) { bd = d; best = q; } } return best; }
-  dispose(): void { this.bodies.dispose(); this.bags.dispose(); this.making = null; }
+  dispose(): void { this.hum?.dispose(); this.hum = null; this.bodies.dispose(); this.bags.dispose(); this.making = null; }
 }
 export { G };

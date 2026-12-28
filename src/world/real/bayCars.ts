@@ -21,7 +21,7 @@ export interface BaySites {
   readonly built: ReadonlyMap<string, { y: number; dy: number; group: THREE.Object3D }>;
 }
 export interface BaySpots {
-  spots(x?: number, z?: number, r?: number): { x: number; z: number; heading: number; category: "car" | "pickup" | "truck" }[];
+  spots(x?: number, z?: number, r?: number): { x: number; z: number; heading: number; category: "car" | "pickup" | "truck" | "taxi" }[];
 }
 export interface BayGround {
   floorAt(x: number, z: number): number;
@@ -31,9 +31,9 @@ export interface BayGround {
 type Body = ReturnType<PhysicsWorld["addBox"]>;
 
 /** how many of each kind of bay are taken */
-const FULL: Record<string, number> = { car: 0.6, bus: 0.7, pickup: 0.85, truck: 0.7 };
+const FULL: Record<string, number> = { car: 0.6, taxi: 0.9, bus: 0.7, pickup: 0.85, truck: 0.7 };
 /** what each bay wants: the city's parked mix for a car's, else its category */
-const WANT: Record<string, Want> = { car: "car", bus: "bus", pickup: "pickup", truck: "truck" };
+const WANT: Record<string, Want> = { car: "car", taxi: "taxi", bus: "bus", pickup: "pickup", truck: "truck" };
 /** the stations' slabs: their top over the site's 0 */
 const SLAB = 0.06;
 /** how near (m) the outskirts' spots are filled */

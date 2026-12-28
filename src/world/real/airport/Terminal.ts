@@ -20,6 +20,7 @@ import { CLEAR } from "./glass";
 import { terminalMaterial } from "./materials";
 import { Carriers, SlidingDoors, Steps } from "./moving";
 import { flat, signBoards } from "./signs";
+import type { HallSounds } from "./sound";
 
 export interface TerminalOptions {
   scene: THREE.Scene; physics: PhysicsWorld; mobile: boolean; lamps: NightLights | null; planes: Planes | null;
@@ -77,9 +78,10 @@ export class Terminal {
   private start(): void {
     this.asked = performance.now();
     const w = this.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    w.onmessage = (e: MessageEvent<{ data?: TerminalData; chunk?: Chunk; done?: boolean; error?: string; way?: { id: number; pts: P2[] | null } }>) => {
+    w.onmessage = (e: MessageEvent<{ data?: TerminalData; chunk?: Chunk; done?: boolean; error?: string; way?: { id: number; pts: P2[] | null }; sounds?: HallSounds }>) => {
       if (this.worker !== w) return;
       const m = e.data;
+      if (m.sounds) { this.sounds = m.sounds; return; }
       if (m.way) { const f = this.asks.get(m.way.id); this.asks.delete(m.way.id); f?.(m.way.pts); return; }
       if (m.error) { console.warn("terminal", m.error); w.terminate(); this.worker = null; return; }
       if (m.data) { this.data = m.data; this.build(m.data); }
@@ -88,6 +90,8 @@ export class Terminal {
     };
     w.postMessage({ lite: this.o.mobile });
   }
+  /** what it sounds like, once it's been worked out (People.ts plays it) */
+  sounds: HallSounds | null = null;
   private readonly asks = new Map<number, (way: P2[] | null) => void>(); private askN = 0;
   /** a way over its floors, found by the worker that laid it out */
   way(level: Level, a: P2, b: P2, taste: number, then: (way: P2[] | null) => void): void {

@@ -72,6 +72,8 @@ export class Soundscape {
 
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  /** as loud as `master`, but on this side of the walls */
+  private within: GainNode | null = null;
   private wall: BiquadFilterNode | null = null;
   private hush: GainNode | null = null;
   /** 0 out of doors … 1 well inside a building: how much of the street the walls keep out */
@@ -252,6 +254,8 @@ export class Soundscape {
   }
 
   get state(): string { return this.ctx?.state ?? "not started"; }
+  /** where a room's own sounds go in (the airport's halls): past the walls that keep the street out; null till there's sound */
+  get room(): { ctx: AudioContext; out: AudioNode } | null { return this.ctx && this.within ? { ctx: this.ctx, out: this.within } : null; }
 
   private crunch: AudioBuffer | null = null;
   /** the last knock heard (when, where): the same crash told twice (by both cars) is heard once */
@@ -474,7 +478,7 @@ export class Soundscape {
     const ctx = this.ctx, m = this.master;
     if (!ctx || !m) return;
     const level = this.wanted ? this.volume * (this.paused ? 0 : 1) : 0;
-    m.gain.setTargetAtTime(level, ctx.currentTime, 0.12);
+    m.gain.setTargetAtTime(level, ctx.currentTime, 0.12); this.within?.gain.setTargetAtTime(level, ctx.currentTime, 0.12);
     if (!this.wanted) {
       // (once it has faded: a suspended context costs nothing)
       setTimeout(() => { if (!this.wanted && ctx.state === "running") void ctx.suspend().catch(() => {}); }, 400);
@@ -495,6 +499,7 @@ export class Soundscape {
     const hold = ctx.createDynamicsCompressor();
     hold.threshold.value = -14; hold.knee.value = 10; hold.ratio.value = 5; hold.attack.value = 0.004; hold.release.value = 0.2;
     hush.connect(hold);
+    this.within = ctx.createGain(); this.within.gain.value = 0; this.within.connect(hold);
     hold.connect(ctx.destination);
     this.bank = new Bank(ctx, `${import.meta.env.BASE_URL}assets/audio/`, this.fileExt);
     // (wanted at a moment's notice)
