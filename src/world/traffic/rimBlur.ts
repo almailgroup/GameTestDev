@@ -57,7 +57,7 @@ export function rimLook(source: THREE.Object3D, radius: number): RimLook {
     if (!mesh.isMesh) return;
     m4.multiplyMatrices(inv, mesh.matrixWorld);
     const p = mesh.geometry.getAttribute("position"), n = mesh.geometry.getAttribute("normal"), col = mesh.geometry.getAttribute("color"), mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material], I = mesh.geometry.index;
-    const roots = !!mesh.geometry.getAttribute("aSurf");
+    const surf = mesh.geometry.getAttribute("aSurf"), roots = !!surf;
     for (const gr of mesh.geometry.groups.length ? mesh.geometry.groups : [{ start: 0, count: I ? I.count : p.count, materialIndex: 0 }]) {
       const mat = mats[gr.materialIndex ?? 0] as THREE.MeshStandardMaterial;
       // (what its texture has isn't known here: a middling grey of its tint)
@@ -78,7 +78,9 @@ export function rimLook(source: THREE.Object3D, radius: number): RimLook {
         if (n && n.getX(j) < 0.4) continue;
         // (as much of it as it covers; the traffic's shapes keep their colours as square roots)
         const cr = col ? col.getX(j) : 1, cg = col ? col.getY(j) : 1, cb = col ? col.getZ(j) : 1, big = Math.max(1e-7, Math.abs(area));
-        r += mat.color.r * k * (roots ? cr * cr : cr) * big; g += mat.color.g * k * (roots ? cg * cg : cg) * big; b += mat.color.b * k * (roots ? cb * cb : cb) * big; w += big; faced++;
+        // (bare metal's as bright as what it mirrors, much of it the dark road: the disc, which is matt, is darker for that)
+        const lit = k * (surf ? 1 - 0.5 * surf.getZ(j) : 1);
+        r += mat.color.r * lit * (roots ? cr * cr : cr) * big; g += mat.color.g * lit * (roots ? cg * cg : cg) * big; b += mat.color.b * lit * (roots ? cb * cb : cb) * big; w += big; faced++;
       }
     }
   });

@@ -69,6 +69,12 @@ export function carLights(sh: THREE.WebGLProgramParametersWithUniforms): void {
         material.clearcoat = carCoat;
         material.clearcoatRoughness = min(1.0, max(carCoatRough, 0.045) + geometryRoughness);
       #endif`)
+    // (under its lacquer the colour's never seen at a glancing angle, as light bends going in: the edge of a dark car goes pale once, not twice)
+    .replace("#include <lights_fragment_begin>", `
+      #ifdef USE_CLEARCOAT
+        material.specularF90 *= 1.0 - 0.8 * carCoat;
+      #endif
+      #include <lights_fragment_begin>`)
     .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
       #ifdef USE_ENVMAP
         iblIrradiance *= ${BOUNCE.toFixed(2)} * (1.0 - 0.7 * carIn);
