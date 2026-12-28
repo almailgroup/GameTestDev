@@ -68,7 +68,8 @@ export class Draft {
     const put = (s: number, e: number, lo: number, hi: number, solid: boolean): void => {
       if (e - s < 0.02 || hi - lo < 0.02) return;
       const P: P2 = [A[0] + (B[0] - A[0]) * s / L, A[1] + (B[1] - A[1]) * s / L], Q: P2 = [A[0] + (B[0] - A[0]) * e / L, A[1] + (B[1] - A[1]) * e / L];
-      this.walls.push({ hall: this.hall, a: P, b: Q, y0: lo, y1: hi, m, back: o.back === undefined ? null : o.back, thick });
+      // (one that starts over a doorway or a shop comes down past the ceiling it meets there: not two faces in one plane)
+      this.walls.push({ hall: this.hall, a: P, b: Q, y0: lo > this.y + this.f.y + 1 ? lo - 0.012 : lo, y1: this.level === 0 && Math.abs(hi - U) < 0.03 ? U - 0.015 : hi, m, back: o.back === undefined ? null : o.back, thick });
       if (solid && o.solid !== false) this.solids.push({ u: (P[0] + Q[0]) / 2, v: (P[1] + Q[1]) / 2, w: e - s, d: thick, y0: lo, y1: hi, yaw, kind: o.kind ?? "wall" });
     };
     let s = 0;

@@ -142,7 +142,7 @@ function land(d: Draft, P: I.Palette, r: () => number): void {
     const gap = (a: number, b: number): void => { d.wall([a, z], [b, z], U - 0.75 - G, T.SLATS); };
     gap(18, 20); gap(32, 33.5); gap(46.5, 48.5); gap(63.5, 65.5); gap(78.5, 81); gap(93, 95); gap(109, L.u1);
     gap(L.u0, -136); gap(-120, -114); gap(-90, -83); gap(-69, -67); gap(-53, -51); gap(-37, -35); gap(-21, -10);
-    for (const [a, b] of [[18, L.u1], [L.u0, -114], [-90, -10]] as const) d.wall([a, z], [b, z], U - G - h - 0.0, T.CREAM, { y: h, solid: false });
+    for (const [a, b] of [[18, L.u1], [L.u0, -114], [-90, -10]] as const) d.wall([a, z - 0.04], [b, z - 0.04], U - G - h - 0.02, T.CREAM, { y: h, solid: false });
     // (the floor over them: its edge, a woven band along it)
     d.draw((L.u0 + L.u1) / 2, z + 0.12, 0, m => { for (let u = L.u0; u < L.u1; u += 13.3) { const x = u + 6.65 - (L.u0 + L.u1) / 2; m.box(x, U - G - 0.75, 0, 13.3, 0.75, 0.3, T.CREAM, { under: true }); m.box(x, U - G - 0.56, 0.155, 13.3, 0.36, 0.012, T.SADU); } });
     // customs' way out, between the arrivals hall and the baggage hall
@@ -333,12 +333,12 @@ function souq(d: Draft, P: I.Palette, r: () => number): void {
     S(140, 17, "shop:toys", { ar: "ألعاب السندباد", en: "Sindbad Toys", front: mat("#e2b65a", Layer.Plain, 0.3), floor: PALE_TILE, wall: mat("#7fb6bd", Layer.Plain), name: "#1c2f4a" }, q => { for (const x of [-6, -2, 2]) d.put(I.wallShelf(Layer.Books, 3.6, 2.2), x, -9.3); d.put(I.gondola(Layer.Groceries, Layer.Books, 3, q), -4, -5.4); d.put(I.till(P), 5.2, -6.4); });
     S(157.5, 15, "shop:news", { ar: "على الطريق", en: "Al Tareeq News & Snacks", front: T.TEAL, floor: PALE_TILE, wall: T.WHITE, name: "#ffffff" }, q => { d.put(I.coolers(4, q), -5, -9.3); d.put(I.bookcase(P, 3, 2), 0, -9.3); d.put(I.gondola(Layer.Cans, Layer.Groceries, 3, q), -2, -5.4); d.put(I.till(P), 4.6, -7); });
     const sw = (a: number, b: number): void => d.wall([b, v1], [a, v1], h, T.SLATS); sw(u0, 31.5); sw(46.5, 47.5); sw(60.5, 61.5); sw(72.5, 73.5); sw(90.5, 91.5); sw(110.5, 112); sw(130, 131.5); sw(148.5, 150); sw(165, uS);
-    for (const [a, b] of [[u0, 61.5], [72.5, uS]] as const) d.wall([b, v1], [a, v1], h - 4.8, T.CREAM, { y: 4.8 }); d.wall([72.5, v1], [61.5, v1], h - 4.4, T.TEAL, { y: 4.4 });
+    for (const [a, b] of [[u0, 61.5], [72.5, uS]] as const) d.wall([b, v1 + 0.04], [a, v1 + 0.04], h - 4.8, T.CREAM, { y: 4.8 }); d.wall([72.5, v1], [61.5, v1], h - 4.4, T.TEAL, { y: 4.4 });
     d.sign("السوق الحرة · الخروج ممنوع", "Duty free · No way back", 67, 5.2, v1 - 0.2, 7, 0.8, { yaw: Math.PI, icon: "shop" });
     // the north side: a coffee house, the food court's wide front, a bank's machines
     N(41, 21, "shop:coffee", { ar: "مجلس القهوة", en: "Majlis Coffee House", front: T.WALNUT, floor: DARK_TILE, wall: T.SLATS, name: "#e7c27a" }, q => { d.put(I.counter(P, 7, { machine: true, glass: Layer.Produce }), -5, -7.4); for (const [x, z] of [[2.4, -6.6], [5.6, -6.6], [8.6, -6.6], [2.4, -3], [5.6, -3], [8.6, -3]] as const) d.put(I.cafeTable(P, 2 + Math.floor(q() * 2), q), x, z); });
     N(137, 19, "shop:snack", { ar: "رمانة", en: "Rummana Juices", front: mat("#b23a5e", Layer.Plain, 0.3), floor: PALE_TILE, wall: T.WHITE, name: "#ffffff" }, q => { d.put(I.counter(P, 6, { glass: Layer.Drinks }), 0, -7.4); d.put(I.coolers(3, q), 7, -7.8); for (const x of [-6.4, -3, 3]) d.put(I.cafeTable(P, 2, q), x, -3); });
-    const nw = (a: number, b: number): void => d.wall([a, v0], [b, v0], h, T.SLATS); nw(u0, 30.5); nw(51.5, 56); nw(122, 127.5); nw(146.5, uN); d.wall([30.5, v0], [56, v0], h - 4.8, T.CREAM, { y: 4.8 }); d.wall([122, v0], [uN, v0], h - 4.8, T.CREAM, { y: 4.8 });
+    const nw = (a: number, b: number): void => d.wall([a, v0], [b, v0], h, T.SLATS); nw(u0, 30.5); nw(51.5, 56); nw(122, 127.5); nw(146.5, uN); d.wall([30.5, v0 - 0.04], [56, v0 - 0.04], h - 4.8, T.CREAM, { y: 4.8 }); d.wall([122, v0 - 0.04], [uN, v0 - 0.04], h - 4.8, T.CREAM, { y: 4.8 });
     foodcourt(d, P, r, h);
     // down the middle: palms, seats under them, the Sadu tents' colours, coffee for whoever passes
     for (const u of [92, 116, 140]) { d.put(T.planter(r, 8), u, -32.6); d.of = "seat"; d.put(T.seats(8, u % 3 ? T.TEAL_SOFT : T.RUST), u, -36.6); d.put(T.seats(8, u % 3 ? T.SAND : T.TEAL_SOFT), u, -29.6); }
@@ -351,7 +351,7 @@ function souq(d: Draft, P: I.Palette, r: () => number): void {
 function foodcourt(d: Draft, P: I.Palette, r: () => number, H: number): void {
   const u0 = 56, u1 = 122, v0 = -86, v1 = -50, h = 6.4;
   d.flat(u0, v0, u1, v1, DARK_TILE); d.flat(u0, v0, u1, v1, CEIL, { y: h, up: false }); d.wall([u0, v1], [u1, v1], H - h, T.TEAL, { y: h, back: T.TEAL });
-  d.wall([u0, v1], [u0, v0], h, T.SLATS); d.wall([u1, v0], [u1, v1], h, T.SLATS); d.wall([u0, v0 - 5], [u1, v0 - 5], h, PALE_TILE); d.flat(u0, v0 - 5, u1, v0, PALE_TILE); d.flat(u0, v0 - 5, u1, v0, CEIL, { y: 4, up: false }); d.wall([u0, v0], [u1, v0], h - 4, T.OAK, { y: 4, solid: false });
+  d.wall([u0, v1], [u0, v0], h, T.SLATS); d.wall([u1, v0], [u1, v1], h, T.SLATS); d.wall([u0, v0], [u0, v0 - 5], 4, PALE_TILE); d.wall([u1, v0 - 5], [u1, v0], 4, PALE_TILE); d.wall([u0, v0 - 5], [u1, v0 - 5], h, PALE_TILE); d.flat(u0, v0 - 5, u1, v0, PALE_TILE); d.flat(u0, v0 - 5, u1, v0, CEIL, { y: 4, up: false }); d.wall([u0, v0], [u1, v0], h - 4, T.OAK, { y: 4, solid: false });
   const kitchens: [string, string, string, Layer][] = [["تنور الديرة", "Tannour Al Deera", "#d9765a", Layer.Produce], ["مجبوس", "Machboos House", "#e2b65a", Layer.Produce], ["بحر وشبك", "Bahar & Shabak · Fish", "#5fa8b0", Layer.Cans], ["برجر المطار", "Runway Burger", "#c8322b", Layer.Drinks], ["نودلز الشرق", "Eastern Noodle", "#8fbf9a", Layer.Produce], ["حلا", "Hala Sweets", "#e59ab0", Layer.Groceries]];
   for (const [k, [ar, en, c, l]] of kitchens.entries()) d.at(u0 + 5.5 + k * 11, v0, 0, () => { d.put(I.counter(P, 9, { glass: l, stone: mat(c, Layer.Plain, 0.4) }), 0, -2.6, 0, { of: `food:${k}` }); d.sign(ar, en, 0, 4.6, 0.12, 7.4, 0.95, { style: "shop", col: c }); d.draw(-3 + (k % 3), -4.95, 0, m => { I.picture(m, PIC.menu, 0, 2.2, 0.02, 2.4, 1.3, 0.55); I.picture(m, PIC.menu, 2.8, 2.2, 0.02, 2.4, 1.3, 0.55); }); if (k) { d.wall([-5.5, -5], [-5.5, 0], 4, T.OAK, { back: T.OAK }); } d.draw(3, -4.9, 0, m => m.box(0, 0, 0.35, 5, 0.9, 0.6, T.STEEL)); });
   d.of = "food";
