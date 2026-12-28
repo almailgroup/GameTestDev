@@ -13,12 +13,12 @@ import { curlFingers, orientHand, reach } from "./Seated";
  */
 
 /** what the right arm may be doing */
-export type ArmAct = "shake" | "heart" | "wave" | "point" | "talk" | "give";
+export type ArmAct = "shake" | "heart" | "wave" | "point" | "talk" | "give" | "push" | "up";
 /** how two lean in */
 export type LeanAct = "nose" | "cheek";
 
 /** the seconds an act takes to come in and to let go */
-const IN: Record<ArmAct, number> = { shake: 0.4, heart: 0.4, wave: 0.35, point: 0.45, talk: 0.5, give: 0.45 };
+const IN: Record<ArmAct, number> = { shake: 0.4, heart: 0.4, wave: 0.35, point: 0.45, talk: 0.5, give: 0.45, push: 0.16, up: 0.7 };
 const OUT = 0.45;
 
 const F = new THREE.Vector3(), R = new THREE.Vector3(), T = new THREE.Vector3(), P = new THREE.Vector3(), POLE = new THREE.Vector3(), FING = new THREE.Vector3(), PALM = new THREE.Vector3(), D = new THREE.Vector3();
@@ -205,7 +205,19 @@ export class Manners {
     this.bagK += ((this.holds === "bag" ? 1 : 0) - this.bagK) * Math.min(1, dt * 4);
     const ul = c.bone("upperarm_l"), ll = c.bone("lowerarm_l"), hl = c.bone("hand_l"), hips = c.bone("spine_01");
     if (ul && ll && hl) {
-      if (a?.act === "talk" && this.both && this.leftFree && this.holds === null && this.bagK < 0.02 && this.armK > 0.004 && hips) {
+      if ((a?.act === "push" || a?.act === "up") && this.armK > 0.004) {
+        // (both hands: the left as the right)
+        for (const b of [ul, ll, hl]) this.keep(b);
+        for (const f of FINGERS) for (let j = 1; j <= 3; j++) { const b = c.bone(`${f}_0${j}_l`); if (b) this.keep(b); }
+        R.negate();
+        this.bothHands(a.act, ul, s);
+        R.negate();
+        reach(ul, ll, hl, T, POLE);
+        orientHand(hl, "l", FING, PALM);
+        curlFingers(n => c.bone(n), "l", 0.1);
+        this.blend(this.armK);
+        ul.updateMatrixWorld(true);
+      } else if (a?.act === "talk" && this.both && this.leftFree && this.holds === null && this.bagK < 0.02 && this.armK > 0.004 && hips) {
         // (the other hand's own time: they don't move as one)
         for (const b of [ul, ll, hl]) this.keep(b);
         for (const f of FINGERS) for (let j = 1; j <= 3; j++) { const b = c.bone(`${f}_0${j}_l`); if (b) this.keep(b); }
@@ -244,6 +256,14 @@ export class Manners {
     }
   }
   private side = 0;
+
+  /** Where one hand goes when both do the same (R, that hand's side): pushed out flat at the chest; or up by the head, palms out. */
+  private bothHands(act: "push" | "up", shoulder: THREE.Object3D, s: number): void {
+    shoulder.getWorldPosition(T);
+    PALM.copy(F);
+    if (act === "push") { T.addScaledVector(F, 0.46 * s).addScaledVector(R, -0.05 * s).y -= 0.1 * s; FING.copy(UP).addScaledVector(F, 0.25); POLE.set(0, -1, 0).addScaledVector(R, 0.8); }
+    else { T.addScaledVector(R, 0.19 * s).addScaledVector(F, 0.1 * s).y += 0.27 * s; FING.copy(UP).addScaledVector(R, 0.12); POLE.copy(R).addScaledVector(UP, -0.7); }
+  }
 
   /** the bones just moved, by `k` of the way from where they were kept */
   private blend(k: number, right = false): void {
@@ -298,6 +318,10 @@ export class Manners {
         curl = 0.8; index = false;
         break;
       }
+      case "push": case "up":
+        this.bothHands(a.act, up, s);
+        curl = 0.1;
+        break;
       case "give":
         hips.getWorldPosition(T).addScaledVector(F, 0.46 * s).addScaledVector(R, 0.1 * s).y += 0.13 * s;
         FING.copy(F).addScaledVector(UP, 0.1);

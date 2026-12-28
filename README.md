@@ -229,6 +229,8 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `B` | Bring a vehicle |
 | `M` | Phone |
 | `X` | Use what's to hand from your pocket; held, see what there is (1 to 4 use one at once) |
+| `Z` | Guard: up just as a punch comes, it's turned aside; with a way to go, a step aside; held near the police, hands up |
+| `L` | Push whoever's in front of you |
 | `G` | Greet whoever's in front of you |
 | `I` | Ask them the way |
 | `H` | Say sorry, or goodbye |
@@ -333,7 +335,9 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Right stick | Look round |
 | Right stick pressed | Camera behind you; held, bring a vehicle |
 | A | Jump, or climb what's in front |
-| X, RB | Punch |
+| X | Punch; held, a heavy one |
+| RB | Push whoever's in front of you |
+| B | Guard: up just as a punch comes, it's turned aside; with the stick, a step out of the way; held near the police, hands up |
 | LT | Aim (hold) |
 | Touchpad, LB | First person, or from behind |
 | Y | Open a door, use a lift, get in a vehicle, board the ferry |
@@ -440,6 +444,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Crouch | Crouch, or stand up; at a run, slide |
 | Pocket | Use what's to hand; held, choose |
 | Greet, Ask, Sorry | By whoever you walk up to |
+| Block, Push | In a fight; Block held near the police, hands up |
 | Get in, Open | There when a vehicle or a door is |
 
 | In the water | |

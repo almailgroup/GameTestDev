@@ -2444,6 +2444,18 @@ export class Crowd {
   }
 
   /** A blow lands: their body becomes physics (if it isn't), takes the push and loses balance. */
+  /** Pushed away from `from`, both hands on the chest, with `n` N·s: back a step or two, seldom down. */
+  shove(w: Walker, from: THREE.Vector3, n: number): void {
+    if (w.away || w.mode === "getup" || w.mode === "held" || (w.active && w.active.state !== "balance")) return;
+    const p = w.c.root.position, d = Math.hypot(p.x - from.x, p.z - from.z) || 1;
+    w.bumped = 1.2;
+    w.from.copy(from);
+    w.balance += 0.2;
+    const chest = w.c.bone("spine_03")?.getWorldPosition(new THREE.Vector3()) ?? p.clone().setY(p.y + 1.3);
+    this.blow(w, new THREE.Vector3((p.x - from.x) / d, 0.06, (p.z - from.z) / d).multiplyScalar(n), chest, w.balance >= 1 ? 1 : 0.45);
+    if (w.balance >= 1) w.balance = 0;
+  }
+
   private blow(w: Walker, j: THREE.Vector3, at: THREE.Vector3, stun: number): void {
     this.alarm(w.c.root.position, w);
     w.punch?.cancel();

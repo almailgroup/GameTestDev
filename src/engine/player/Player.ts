@@ -615,16 +615,29 @@ export class Player {
   }
 
   /** Throw a punch (on the ground only). */
-  attack(): void {
+  attack(heavy = false): void {
     if (this.body.ground !== "ground" || this.landTimer > 0 || this.active || this.gettingUp > 0) return;
     // (a climb or a slide has the whole body: the capsule still reads as on the ground through them)
     if (this.traverse || this.slide) return;
     // rocked by a blow, you can't throw one straight back
-    if (this.reeling) return;
-    this.punch.start();
+    if (this.reeling || this.blocking) return;
+    this.punch.start(heavy);
     // pick the target now, so the body can square up and step in from the start
     const c = this.character, m = this.move;
     if (this.aim) this.aimPoint = this.aim(c.root.position, new THREE.Vector3(Math.sin(m.heading), 0, Math.cos(m.heading)), this.punch.reach(c));
+  }
+
+  /** his guard's up: the fists by the chin, and he goes slower */
+  blocking = false;
+  /** A quick step aside, the way (x, z) the controls point. */
+  dodge(x: number, z: number): void {
+    if (this.active || this.gettingUp > 0 || this.traverse || this.slide || this.body.ground !== "ground") return;
+    const d = Math.hypot(x, z) || 1;
+    this.punch.cancel();
+    this.shove.x += (x / d) * 4.2;
+    this.shove.y += (z / d) * 4.2;
+    const h = this.move.heading, side = (x * Math.cos(h) - z * Math.sin(h)) / d;
+    (this.spring ??= new HitSpring(this.character)).kick(new THREE.Vector3(x / d, 0, z / d).multiplyScalar(20), 1.6, side > 0 ? 0.6 : 0.6);
   }
 
   /**
@@ -1444,6 +1457,7 @@ export class Player {
       this.aimPoint = this.punch.busy && this.aim ? this.aim(c.root.position, fwd, this.punch.reach(c)) : null;
     }
     this.punch.eyes = this.fromEyes;
+    this.punch.ready = this.blocking;
     const landed = this.punch.update(dt);
     // a punch starting (or the next in a combo) blends in from wherever the arms are going
     if (this.punch.starts !== this.punchStarts) { this.punchStarts = this.punch.starts; this.smooth.start(0.16); }

@@ -63,7 +63,7 @@ export class People {
     this.o.camera.getWorldDirection(_c); _c.y = 0; _c.normalize();
     let best: Walker | null = null, least = Infinity;
     for (const w of this.o.crowd.people) {
-      if (w.away || (w.mode !== "walk" && w.mode !== "stand") || w.active) continue;
+      if (w.away || (w.mode !== "walk" && w.mode !== "stand") || w.active || w.fleeing) continue;
       const p = w.c.root.position, dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz);
       if (d > REACH || d < 0.3 || Math.abs(p.y - me.y) > 1.6) continue;
       const off = Math.acos(Math.min(1, Math.max(-1, (dx * _c.x + dz * _c.z) / d)));
@@ -128,6 +128,7 @@ export class People {
       this.state.civil++; this.o.save.touch();
       stop(2.2);
       this.cross.set(w, ok ? 0 : Math.max(0, t.cross - 0.3));
+      if (ok) this.onForgiven?.();
       this.after(0.9, () => { if (ok) theirs.start("wave", 1); else theirs.nod(0.6); this.speak("them", ok ? NO_HARM : STILL_CROSS); });
     } else {
       const to = this.o.bound();
@@ -148,6 +149,10 @@ export class People {
     }
   }
 
+  /** Something said to him, or by him, that isn't a greeting's. */
+  tell(who: "you" | "them", t: Text): void { this.speak(who, t); }
+  /** they've taken his sorry */
+  onForgiven: (() => void) | null = null;
   /** He's run into somebody. */
   bumped(w: Walker, hard: boolean): void {
     this.cross.set(w, Math.min(1, (this.cross.get(w) ?? 0) + (hard ? 0.8 : 0.45)));

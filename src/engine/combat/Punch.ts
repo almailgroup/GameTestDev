@@ -194,7 +194,8 @@ export class Punch {
   }
 
   /** Throw a punch (or queue the next while one is still going). */
-  start(): void {
+  start(heavy = false): void {
+    this.nextHeavy ||= heavy;
     if (this.moves) {
       const cur = this.moves[this.move];
       // past the fist's furthest point, a click goes straight into the next punch
@@ -216,18 +217,23 @@ export class Punch {
     this.raised = this.up;
     // a quick follow-up switches hands (jab, cross, then a hook with the lead hand); after a pause it starts again with the jab
     const on = this.since < 0.6;
-    this.kind = !on ? "Jab" : this.kind === "Jab" ? "Cross" : this.kind === "Cross" ? "Hook" : "Cross";
+    this.kind = this.nextHeavy ? "Cross" : !on ? "Jab" : this.kind === "Jab" ? "Cross" : this.kind === "Cross" ? "Hook" : "Cross";
     this.side = this.kind === "Cross" ? "r" : "l";
     // (no two land on quite the same spot)
     this.off.set((Math.random() - 0.5) * 0.05, (Math.random() - 0.5) * 0.06);
+    this.power = this.nextHeavy ? 1.75 : 1;
+    this.nextHeavy = false;
     this.t = 0;
     this.checked = false;
   }
+  /** how much harder than most this one lands, and whether the next is to */
+  private power = 1;
+  private nextHeavy = false;
 
   /** Stop punching at once (hit, knocked over). */
   cancel(): void {
     this.t = -1;
-    this.queued = false;
+    this.queued = this.nextHeavy = false;
     this.prev = null;
     this.weight = 0;
     this.ext = 0;
@@ -522,7 +528,7 @@ export class Punch {
   /** the impulse this punch lands with, N·s */
   impulse(s: PunchSettings = PUNCH): number {
     const m = this.moves?.[this.move];
-    return (m ? m.impulse : this.timing.impulse) * s.strength;
+    return (m ? m.impulse : this.timing.impulse) * s.strength * this.power;
   }
 }
 

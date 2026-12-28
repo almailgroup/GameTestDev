@@ -196,6 +196,9 @@ export class LiveWorld implements ServicesWorld {
     void this.fade.through(this.o.say(name), now, async () => { then(); await this.o.teleport(at.x, at.z, this.o.say(name)); });
   }
 
+  /** A patrol's officer, on foot there. */
+  officer(at: Spot, face: number): ReturnType<Extras["come"]> { return this.extras.come(at, face, { men: true, as: "patrol" }); }
+
   // ---- the player's own cars ----------------------------------------------------------------------------------
 
   private state(c: ServiceCar, key: string): CarState {

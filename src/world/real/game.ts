@@ -93,6 +93,7 @@ import { DoorPrompt } from "./interiors/prompt";
 import { BodyLife } from "../../game/body/BodyLife";
 import { hemmed, InHand } from "../../game/body/InHand";
 import { People } from "../../game/body/People";
+import { Trouble } from "../../game/body/Trouble";
 import { join, kd, T as both } from "../../game/services/text";
 import { Visits } from "./interiors/visits";
 import { allBays } from "./roadside/stations";
@@ -639,7 +640,7 @@ export async function startReal(s: Shared): Promise<void> {
   onLook(q => { lens.level = q.lens; });
 
   // what the phone's apps do in the world (game/services): fetched once there's a game to do it in; the taxi's back seat has your body as the ferry's deck does
-  let services: LiveServices | null = null, rode = false, body: BodyLife | null = null, folk: People | null = null, squeeze = 0, vaulting = false, tillIn = 0;
+  let services: LiveServices | null = null, rode = false, body: BodyLife | null = null, folk: People | null = null, trouble: Trouble | null = null, squeeze = 0, vaulting = false, tillIn = 0;
   let atTill: ((spot: { x: number; z: number; shop: string | null } | null) => void) | null = null;
   const inHand = new InHand(scene);
   if (!source.fixture) void import("../../game/services/live/start").then(m => {
@@ -658,7 +659,22 @@ export async function startReal(s: Shared): Promise<void> {
       taste: what => { if (!player.drink()) return false; inHand.what = what; return true; },
     });
     own.energy.onHave = what => body?.had(what);
-    const b = body, mine = services;
+    folk = new People({
+      stage, input, player, crowd, camera, save: own.save, say: t => own.settings.pick(t),
+      bound: () => {
+        const p = player.character.root.position, d = minimap.destination;
+        return d ? { x: d.x, z: d.z, name: { en: d.name, ar: d.name } } : own.places.nearest(own.places.landmarks, p, 1, 60)[0] ?? null;
+      },
+    });
+    const b = body, mine = services, f = folk;
+    trouble = new Trouble({
+      stage, input, player, crowd, camera, follow, vitals: b.vitals, foot, say: t => own.settings.pick(t), toast: t => hud.toast(t), speak: (t, him) => f.tell(him ? "you" : "them", t),
+      cast: (from, dir, far) => probe.cast(from, dir, far), patrol: () => own.calls.patrol(), officer: (at, face) => mine.world.officer(at, face),
+      fine: (fils, what) => own.money.charge(own.money.ref("law"), what, fils), indoors: () => !!rooms?.inside, car: () => { const c = drive.driving ? drive.services.last() : null; return c && { x: c.x, z: c.z, speed: c.speed }; },
+      later: (what, then) => { const p = player.character.root.position; mine.world.fadeTo({ x: p.x, z: p.z }, what, () => { env.timeOfDay = (env.timeOfDay + 1) % 24; then(); }); },
+    });
+    f.onForgiven = () => trouble?.forgiven();
+    drive.onTake = () => trouble?.did("theft");
     atTill = spot => {
       const buy = spot && b.short(spot.shop), n = buy?.n;
       mine.world.prompt("till", spot && buy && n ? {
@@ -671,15 +687,8 @@ export async function startReal(s: Shared): Promise<void> {
         },
       } : null);
     };
-    folk = new People({
-      stage, input, player, crowd, camera, save: own.save, say: t => own.settings.pick(t),
-      bound: () => {
-        const p = player.character.root.position, d = minimap.destination;
-        return d ? { x: d.x, z: d.z, name: { en: d.name, ar: d.name } } : own.places.nearest(own.places.landmarks, p, 1, 60)[0] ?? null;
-      },
-    });
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, body, folk });
+    if (pg) Object.assign(pg, { services, body, folk, trouble });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -798,7 +807,8 @@ export async function startReal(s: Shared): Promise<void> {
       follow.zoomBy(ctl.zoom);
       follow.aim = ctl.aim;
       const { fx, fz, rx, rz } = follow.basis();
-      if (folk?.still) ctl.moveX = ctl.moveY = 0;
+      if (folk?.still || trouble?.yielded) ctl.moveX = ctl.moveY = 0;
+      if (trouble?.blocking) { ctl.moveX *= 0.5; ctl.moveY *= 0.5; ctl.sprint = ctl.dash = false; }
       // (through a crowd: side on, and slower for it)
       if (squeeze > 0.02) { const k = 1 - (ctl.sprint ? 0.1 : 0.25) * squeeze; ctl.moveX *= k; ctl.moveY *= k; }
       player.control({
@@ -808,7 +818,8 @@ export async function startReal(s: Shared): Promise<void> {
         face: (stepping = ownEyes.share > 0 && sidestep(ctl.moveX, ctl.moveY, stepping)) || (folk?.facing ?? null) !== null,
       });
       player.aimPitch = -(follow.pitch - 0.22);
-      if (ctl.punch && !paused) player.attack();
+      trouble?.controls(real, game && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !folk?.still, !folk?.on, { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX }, ctl.punch && !paused);
+      if (ctl.punch && !paused && !trouble?.yielded) player.attack();
       if (ctl.crouch && !paused) player.toggleCrouch();
     }
     own.frame({ real, paused, driving: drive.driving, quiet: !world3d, fps });
@@ -833,7 +844,7 @@ export async function startReal(s: Shared): Promise<void> {
       if (!arrival.busy) areaLabel.update(real, inArea, onStreet, options.get("gameplay.areaNames") && !paused && !hover.active && !mapScreen?.open, options.get("gameplay.miniMap"));
     }
     runCarScreen(carScreen, drive, camera, input, !paused && !phone.out && !hover.active && !photoOn, !!touch);
-    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, action: byDoor ? rooms!.prompt : services?.action ?? null, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn });
+    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, action: byDoor ? rooms!.prompt : services?.action ?? null, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn, fight: !!trouble?.close });
     if (!mapScreen?.open && !arrival.busy) scaler.update(real);
 
     // the world streams round where you are (the car you drive, the hover camera, a teleport's
@@ -863,7 +874,7 @@ export async function startReal(s: Shared): Promise<void> {
     // fixed physics steps (none while the ground under you, or the car you drive, isn't in yet)
     const grounded = rw.physics.solid(pp.x, pp.z) && (!car || rw.physics.solid(car.x, car.z)) && !rooms?.waiting;
     waiting = grounded ? 0 : waiting + raw;
-    const dt = paused ? (stepOnce ? STEP : 0) : grounded ? raw * timeScale : 0;
+    const dt = paused ? (stepOnce ? STEP : 0) : grounded ? raw * timeScale * (trouble?.time ?? 1) : 0;
     let steps = 0;
     if (paused) steps = stepOnce ? 1 : 0;
     else { acc += dt; steps = Math.min(maxSteps(scaler.period), Math.floor(acc / STEP)); acc -= steps * STEP; if (acc > STEP) acc = STEP; }
@@ -876,6 +887,7 @@ export async function startReal(s: Shared): Promise<void> {
       if (hit) folk?.bumped(hit, Math.hypot(player.move.vx, player.move.vz) > 5);
     }
     folk?.update(animDt);
+    if (!paused) trouble?.update(animDt, raw);
     if (!paused) {
       const on = !player.active && !drive.driving && !riding && !player.swimming, sp = Math.hypot(player.move.vx, player.move.vz), h = player.move.heading;
       const tight = on && sp > 0.35 ? hemmed(pp.x, pp.z, Math.sin(h), Math.cos(h), crowd.people.filter(w => !w.away && Math.abs(w.c.root.position.y - pp.y) < 1.5).map(w => w.c.root.position)) : null;

@@ -1,0 +1,129 @@
+import * as THREE from "three";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { Trouble } from "../src/game/body/Trouble";
+import { Vitals } from "../src/game/body/vitals";
+import type { Extra } from "../src/game/services/live/extras";
+import { Crowd, type Walker } from "../src/playground/crowd/Crowd";
+import { FootMap } from "../src/playground/crowd/footmap";
+import { actAssets, Bench, STEP } from "./helpers/bench";
+import { playerAssets } from "./helpers/character";
+import { seeded } from "./helpers/puppets";
+
+/** The player among people, with real bodies and real blows: what lands, who rings, who comes, and how it ends. */
+const el = (): unknown => {
+  const e = { style: { setProperty: () => {} }, classList: { toggle: () => {}, add: () => {}, remove: () => {} }, append: () => {}, remove: () => {}, hidden: false, innerHTML: "", className: "", clientWidth: 1200, clientHeight: 700 };
+  return e;
+};
+let b: Bench;
+beforeAll(async () => {
+  vi.spyOn(Math, "random").mockImplementation(seeded(5));
+  vi.stubGlobal("document", { createElement: el });
+  b = await Bench.make(await actAssets());
+}, 120000);
+
+async function street(n: number) {
+  const player = b.start(0, 0), up = new THREE.Vector3(0, 1, 0), camera = new THREE.PerspectiveCamera(60, 1.7, 0.1, 500);
+  const crowd = new Crowd(new THREE.Scene(), await playerAssets(), b.world);
+  crowd.ground = () => ({ y: 0, normal: up }) as never;
+  crowd.zone = { x0: -100, x1: 100, z0: -100, z1: 100 };
+  crowd.fill(n, 3);
+  crowd.people.forEach((w, i) => {
+    crowd.place(w, i ? 5 + i * 1.5 : 0, i ? 4 : 0.85, Math.PI);
+    w.until = 1e9; w.party = undefined; w.temper = 0.9;
+    w.persona = { ...w.persona, onFight: "watch" };
+  });
+  const keys = new Set<string>(), taps = new Set<string>();
+  const input = { keyHeld: (k: string) => keys.has(k), tapped: (k: string) => taps.has(k), padHeld: () => false, padTapped: () => false, punchHeld: false, rumble: () => {}, lastDevice: "keyboard", pushes: false };
+  const said: string[] = [], fines: number[] = [], sent: { x: number; z: number; state: string }[] = [], officers: { x: number; z: number; gone: boolean }[] = [];
+  const vitals = new Vitals();
+  let wall = false, car: { x: number; z: number; speed: number } | null = null;
+  const t = new Trouble({
+    stage: el() as HTMLElement, input: input as never, player, crowd, camera, follow: { shake: () => {} } as never, vitals, foot: null as unknown as FootMap,
+    say: x => x.en, toast: x => said.push(x), speak: x => said.push(x.en),
+    cast: () => (wall ? 0.5 : null),
+    patrol: () => { const r = { x: 12, z: 0, state: "there", car: null, tick: () => {}, end: () => { r.state = "over"; } }; sent.push(r); return r as never; },
+    officer: at => {
+      const o = { x: at.x, z: at.z, gone: false }, w = { c: { root: { position: new THREE.Vector3(at.x, 0, at.z) } }, keen: 0 };
+      officers.push(o);
+      // (he comes at a run: 4 m/s)
+      const e = { w, get x() { return o.x; }, get z() { return o.z; }, get here() { return !o.gone; }, busy: false, stand: () => {}, give: () => {}, leave: () => { o.gone = true; }, walk: (to: { x: number; z: number }) => { const d = Math.hypot(to.x - o.x, to.z - o.z) || 1, k = Math.min(1, 2.4 / d); o.x += (to.x - o.x) * k; o.z += (to.z - o.z) * k; w.c.root.position.set(o.x, 0, o.z); return true; } };
+      return e as unknown as Extra;
+    },
+    fine: f => fines.push(f), later: (x, then) => { said.push(x.en); then(); }, indoors: () => false, car: () => car,
+  });
+  const step = (secs: number, each?: () => void) => {
+    for (let s = 0; s < secs; s += STEP) {
+      each?.();
+      t.controls(STEP, !player.active && player.gettingUp <= 0, true, { x: 0, z: 0 }, false);
+      taps.clear();
+      b.tick();
+      camera.position.set(0, 1.7, -4); camera.lookAt(0, 1.2, 3); camera.updateMatrixWorld(true);
+      crowd.update(STEP, camera);
+      t.update(STEP, STEP);
+    }
+  };
+  step(0.6);
+  return { player, crowd, t, step, keys, taps, vitals, said, fines, sent, officers, hide: (v: boolean) => { wall = v; }, drive: (c: typeof car) => { car = c; }, first: crowd.people[0]! as Walker };
+}
+
+describe("trouble in the street", () => {
+  it("a punch lands on whoever's in front, and they feel it", async () => {
+    const s = await street(1);
+    s.player.attack();
+    s.step(0.8);
+    expect(s.first.balance > 0 || !!s.first.active || s.first.fleeing || s.first.mode === "fight").toBe(true);
+    // (nobody else about: nobody rings)
+    expect(s.t.law.calls.size).toBe(0);
+  }, 60000);
+
+  it("a push sends them back a step or two", async () => {
+    const s = await street(1), z = s.first.c.root.position.z;
+    s.taps.add("KeyL");
+    s.step(1.6);
+    expect(s.first.c.root.position.z - z).toBeGreaterThan(0.25);
+  }, 60000);
+
+  it("somebody who saw it rings, a patrol comes, and hands up ends it with a fine", async () => {
+    const s = await street(3);
+    s.t.did("punch"); s.t.did("down");
+    expect(s.t.law.calls.size).toBeGreaterThan(0);
+    s.step(7.4);
+    expect(s.sent.length).toBe(1);
+    expect(s.t.law.canYield).toBe(true);
+    for (let i = 0; i < 20 && !s.t.surrenders; i++) s.step(0.2);
+    expect(s.t.surrenders).toBe(true);
+    s.keys.add("KeyZ");
+    s.step(1.2);
+    expect(s.t.yielded).toBe(true);
+    s.keys.clear();
+    // (both hands up by the head)
+    s.step(0.9);
+    const H = new THREE.Vector3(), hands = ["l", "r"].map(k => s.player.character.bone(`hand_${k}`)!.getWorldPosition(H).y);
+    if (s.t.yielded) for (const y of hands) expect(y).toBeGreaterThan(1.4);
+    s.step(6);
+    expect(s.fines).toEqual([expect.any(Number)]);
+    expect(s.fines[0]).toBeLessThanOrEqual(50_000);
+    expect(s.t.law.stars).toBe(0);
+    expect(s.t.yielded).toBe(false);
+  }, 60000);
+
+  it("out of the caller's sight in time, nobody comes", async () => {
+    const s = await street(3);
+    // (whoever's an arm's length off sees him whatever's about: that one's the one he did it to)
+    s.t.did("theft", s.first);
+    s.step(2);
+    s.hide(true);
+    s.step(3);
+    expect(s.t.law.calls.size).toBe(0);
+    s.step(6);
+    expect(s.sent.length).toBe(0);
+  }, 60000);
+
+  it("beaten down to nothing, he comes round, charged for the ambulance; he never dies", async () => {
+    const s = await street(1);
+    s.vitals.hurt(200);
+    s.step(0.1);
+    expect(s.vitals.s.health).toBeGreaterThan(40);
+    expect(s.fines).toEqual([5000]);
+  }, 60000);
+});

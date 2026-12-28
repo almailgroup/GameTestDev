@@ -1075,6 +1075,9 @@ export class Drive {
     this.startApproach(c);
   }
 
+  /** a car's being taken from whoever's driving it */
+  onTake: (() => void) | null = null;
+
   /** Waiting for the car being taken to stop (given up if it's gone, too long, or the player can't now). */
   private waitToTake(dt: number, able: boolean): void {
     const jack = this.o.jack!, k = this.taking!, speed = jack.speed(k.uid);
@@ -1085,6 +1088,7 @@ export class Drive {
     const tk = jack.take(k.uid);
     if (!tk) return;
     this.taking = null;
+    this.onTake?.();
     this.startApproach(this.fromTraffic(tk));
   }
 
