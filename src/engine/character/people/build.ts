@@ -468,10 +468,12 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     } else {
       const v = moved(p, f, n, kit.header.shapes);
       if (p.bind && p.bindw) {
+        // (worn the other way round it's tied to the points across from its own: what goes out on one side does on the other)
+        const out = flip(p.name) ? -1 : 1;
         for (let i = 0; i < n; i++) {
           for (let c = 0; c < 3; c++) {
             const j = p.bind[i * 4 + c]! * 3, w = p.bindw[i * 4 + c]! / 255;
-            v[i * 3] = v[i * 3]! + skinMove[j]! * w;
+            v[i * 3] = v[i * 3]! + skinMove[j]! * w * out;
             v[i * 3 + 1] = v[i * 3 + 1]! + skinMove[j + 1]! * w;
             v[i * 3 + 2] = v[i * 3 + 2]! + skinMove[j + 2]! * w;
           }

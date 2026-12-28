@@ -666,7 +666,10 @@ def own_cloth(q):
         return t
     area = lambda e: np.linalg.norm(np.cross(e[t[:, 1]] - e[t[:, 0]], e[t[:, 2]] - e[t[:, 0]]), axis=1)
     share = area(np.c_[q.uv, np.zeros(len(q.uv))]) / np.maximum(area(q.p), 1e-9)
-    return t[share > 0.01 * np.median(share)]
+    # (only there: a tie's and a pocket's narrow triangles are cloth like any other, and were white specks without)
+    mid = q.pose[t].mean(1)
+    between = (np.abs(mid[:, 0]) < 0.12) & (mid[:, 1] > 0.5) & (mid[:, 1] < 1.0)
+    return t[~between | (share > 0.01 * np.median(share))]
 
 
 def tiles_of(made, own_picture, on_skin, same):

@@ -152,7 +152,7 @@ describe("made", () => {
       return best;
     };
   };
-  const SKIN = 1, HEAD = 6, GEAR = 9;
+  const SKIN = 1, HAIR = 2, HEAD = 6, GEAR = 9;
 
   it("the cord lies on the cloth all round, however it's been moved: not in it, not off it", () => {
     let seen = 0;
@@ -181,6 +181,20 @@ describe("made", () => {
     expect(seen).toBe(24);
   });
 
+  it("the crown is sewn to what hangs from it: no slits for hair to show through", () => {
+    for (const name of ["ghutra", "ghutra_back", "ghutra_side", "ghutra_peak", "ghutra_over", "ghutra_up", "ghutra_cross", "ghutra_wrap"]) for (const l of [0, 1]) {
+      const p = kit.piece(name), ix = p.lods[l]!, at = (i: number) => [0, 1, 2].map(c => p.pos[i * 3 + c]!.toFixed(5)).join(), sides = new Map<string, number>(), next = new Map<string, string[]>();
+      for (let t = 0; t < ix.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]] as const) { const k = [at(ix[t + a]!), at(ix[t + b]!)].sort().join("|"); sides.set(k, (sides.get(k) ?? 0) + 1); }
+      for (const [k, n] of sides) if (n === 1) { const [a, b] = k.split("|") as [string, string]; for (const [x, y] of [[a, b], [b, a]] as const) next.set(x, [...(next.get(x) ?? []), y]); }
+      // (its own edge, and here and there a flap of a triangle or a few)
+      const seen = new Set<string>(), loops: number[] = [];
+      for (const s of next.keys()) { if (seen.has(s)) continue; let n = 0; const todo = [s]; seen.add(s); while (todo.length) { n++; for (const w of next.get(todo.pop()!)!) if (!seen.has(w)) { seen.add(w); todo.push(w); } } loops.push(n); }
+      loops.sort((a, b) => b - a);
+      // (crossed, there's an opening on the crown at the middle level, under the two ends that lie over it)
+      expect(loops.filter(n => n > 9 && n < 34), `${name}, level ${l}: ${loops}`).toHaveLength(name === "ghutra_cross" && l === 1 ? 1 : 0);
+    }
+  });
+
   it("no skin comes through what's on the head, whoever lays it and however", () => {
     for (const [c, h] of everybody.filter(([c], i) => c === "kuwait" || i % 3 === 0)) for (const seed of [5, 91]) {
       const w = man(c, h, seed).look.wear!, parts = partsOf(w.figure.parts).filter(p => /^(ghutra|gahfiya|neck_)/.test(p) && p !== "gahfiya_rim"), f = { ...plain, parts, laid: w.figure.laid, hair: w.figure.hair };
@@ -194,6 +208,19 @@ describe("made", () => {
         // (nor his hair, painted on the skin and standing off it)
         const head = own(y, a);
         if (head !== null && h !== "cap" && y > 1.7) expect(out! - head, `${c} ${h}, hair at ${y}, ${k}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("a broad head stays in under it, the other way round too", () => {
+    for (const [i, [c, h]] of everybody.filter(([, h]) => h !== "cap" && h !== "turban").entries()) {
+      const p = man(c, h, [5, 28, 30, 33][i % 4]!), f = figureOf(p, wearOf(p));
+      for (const flip of i % 3 ? [true] : [true, false]) {
+        const all = { ...f, laid: { ...f.laid, flip } }, cloth = round(kit, all, x => x === HEAD), own = round(kit, all, x => x === SKIN || x === HAIR);
+        for (let k = 0; k < 24; k++) for (const y of [1.6, 1.63, 1.65, 1.67, 1.69, 1.71]) {
+          const a = ((k + 0.31) / 24) * Math.PI * 2, out = cloth(y, a), head = own(y, a);
+          if (Math.cos(a) < 0.6 && out !== null && head !== null) expect(out - head, `${c} ${h}, flip ${flip}, at ${y}, ${k}`).toBeGreaterThan(0);
+        }
       }
     }
   });
