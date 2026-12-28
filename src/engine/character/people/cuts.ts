@@ -255,8 +255,8 @@ const curls = (v: Vary, o: { side: number; top: number; fade: readonly [number, 
     return [mix(d[0], p.x * 8, k) + x, mix(d[1], 1, k), mix(d[2], -0.5, k) + z];
   },
   style: {
-    curl: o.curl, even: 1, loose: 1.3, up: o.curl === COILED ? 0.5 : 0.8, past: 0.0035, mass: o.curl === COILED ? 0.86 : 0.76, free: o.ball ? 0.0050 : o.curl === COILED ? 0.0026 : 0.0040, coarse: o.curl === COILED ? 0.74 : 0.86, furrow: o.curl === COILED ? 0.34 : 0.4, bunch: o.curl === COILED ? 62 : 55, twist: 2.2, shine: () => (o.curl === COILED ? 0.3 : 0.75),
-    long: (_, t) => (o.curl === COILED ? 0.014 + t * 0.3 : 0.030 + t * 0.5), wide: () => (o.ball ? 0.0115 : o.curl === COILED ? 0.0066 : 0.0075), apart: p => (o.curl === COILED ? 0.62 : mix(1.05, 0.72, ease(1.70, 1.725, p[1] + 0.2 * Math.max(0, p[2] - 0.04)))), strays: o.curl === COILED ? 0.02 : 0.03, own: o.curl === COILED ? 0.7 : 0.95,
+    curl: o.curl, even: 1, loose: 1.3, up: o.curl === COILED ? 0.5 : 0.8, past: 0.0035, mass: o.curl === COILED ? 0.86 : 0.76, free: o.ball ? 0.0050 : o.curl === COILED ? 0.0026 : 0.0040, coarse: o.curl === COILED ? 0.74 : 0.86, furrow: o.curl === COILED ? 0.34 : 0.4, bunch: o.curl === COILED ? 62 : 55, twist: 2.2, shine: () => (o.curl === COILED ? 0.14 : 0.75),
+    long: (_, t) => (o.curl === COILED ? 0.014 + t * 0.3 : 0.030 + t * 0.5), wide: () => (o.ball ? 0.0115 : o.curl === COILED ? 0.0066 : 0.0075), apart: p => (o.curl === COILED ? 0.62 : mix(1.05, 0.72, ease(1.70, 1.725, p[1] + 0.2 * Math.max(0, p[2] - 0.04)))), strays: o.curl === COILED ? 0.02 : 0.03, own: o.curl === COILED ? 0.3 : 0.95,
     taper: p => { const f = front(p); return [mix(0.12, 0.2, f), mix(0.018, 0.026, f)]; }, over: p => mix(0.002, o.curl === COILED ? 0.003 : 0.006, front(p)), wisps: 0.0044,
   },
 });
@@ -265,8 +265,8 @@ const curls = (v: Vary, o: { side: number; top: number; fade: readonly [number, 
 const horseshoe = (v: Vary): Style => {
   const s = cut(v, { fade: [1.616, 1.668, 0.7], side: 0.0062 + 0.002 * v.long, more: 0, top: () => 0.004, way: down, style: { pale: () => 0.05, wisps: 0.0042, strays: 0.05 } });
   // (how far below the bald part's edge a place is: lower at the temples, higher at the back)
-  const below = (p: Place): number => mix(1.690, 1.698, ease(0.02, -0.05, p.z)) - 0.008 * v.thin + 0.05 * Math.max(0, -p.z - 0.05) - p.y;
-  return { ...s, lay(p, out) { s.lay(p, out); const b = below(p); out.edge = Math.min(out.edge, b); out.full = ease(-0.002, 0.016, b); }, cover: p => s.cover(p) * mix(0.05, 1, ease(-0.012, 0.014, below(p))), rim: () => [0, 0.013], taper: () => [0.12, 0.018] };
+  const below = (p: Place): number => mix(1.690, 1.698, ease(0.02, -0.05, p.z)) - 0.008 * v.thin + 0.05 * Math.max(0, -p.z - 0.05) + 0.0045 * Math.sin(p.x * 70 + p.z * 110 + 9 * v.part) * Math.sin(p.z * 47 + 1.3) - p.y;
+  return { ...s, lay(p, out) { s.lay(p, out); const b = below(p); out.edge = Math.min(out.edge, b); out.full = ease(-0.002, 0.026, b); }, cover: p => s.cover(p) * mix(0.05, 1, ease(-0.012, 0.014, below(p))), rim: () => [0, 0.013], taper: () => [0.12, 0.018] };
 };
 /** gone thin: a high forehead, the scalp showing through on top and at the crown, what's left combed back or across */
 const thinning = (v: Vary): Style => {
@@ -372,8 +372,8 @@ const jawOnly = (p: Place): number => Math.min(p.y > 1.594 && p.z > 0.085 ? -0.0
 
 export const BEARDS: Record<string, (v: Vary) => Style> = {
   beard_full: v => fullBeard(1.05 + 0.12 * v.long),
-  beard_long: v => fullBeard(1.5 + 0.2 * v.long, { long: (p, t) => mix(0.016 + t * 1.6, 0.014, onLip(...p)), past: 0.0015, loose: 0.3 }),
-  beard_short: v => fullBeard(0.8 + 0.1 * v.long),
+  beard_long: v => fullBeard(1.55 + 0.2 * v.long, { long: (p, t) => mix(0.016 + t * 1.6, 0.014, onLip(...p)), past: 0.0015, loose: 0.3 }),
+  beard_short: v => fullBeard(0.55 + 0.1 * v.long, { long: (p, t) => mix(0.007 + t * 1.2, 0.010, onLip(...p)), loose: 0.12 }),
   beard_tache: v => partOf(fullBeard(1.0 + 0.2 * v.long), lipOnly),
   beard_goatee: v => partOf(fullBeard(0.75 + 0.12 * v.long), chinOnly),
   beard_strap: v => partOf(fullBeard(0.6 + 0.1 * v.long), jawOnly),
