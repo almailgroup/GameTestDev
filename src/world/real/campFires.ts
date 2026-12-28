@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { ENV } from "../env/shared";
 import type { NightLights } from "../env/NightLights";
 import { campOf } from "./camps";
-import { tentAt, type CampPlan } from "../kit/lib/camp/plan";
+import { lampBy, tentAt, type CampPlan } from "../kit/lib/camp/plan";
 import { sitePoint, type Site } from "./sites";
 
 /**
@@ -104,7 +104,7 @@ void main() {
     vec3 col = mix(vec3(0.75, 0.085, 0.008), vec3(1.0, 0.30, 0.035), smoothstep(0.04, 0.34, heat));
     col = mix(col, vec3(1.0, 0.60, 0.16), smoothstep(0.3, 0.72, heat));
     col = mix(col, vec3(1.0, 0.86, 0.50), smoothstep(0.78, 1.25, heat));
-    c = vec4(col * a * mix(1.15, 0.62, uNight), a * 0.5);
+    c = vec4(col * a * mix(0.74, 0.62, uNight), a * 0.5);
   } else if (vKind < 1.5) {
     float d = length(vAt), a = vHow.z * (1.0 - smoothstep(0.35, 1.0, d));
     if (a < 0.01) discard;
@@ -222,8 +222,8 @@ export class CampFires {
     let i = 0, x = f.x, y = f.y + f.foot + 0.75 * f.size, z = f.z;
     const s = f.site, c = Math.cos(s.yaw), n = Math.sin(s.yaw), dx = you.x - s.x, dz = you.z - s.z, at = tentAt(f.plan, dx * c - dz * n, dx * n + dz * c);
     if (at >= 0) {
-      const t = f.plan.tents[at]!, [a, b] = sitePoint(s, t.x, t.z);
-      if (t.lit) { x = a; z = b; y = f.y + (t.kind === "hair" ? 1.9 : 2.3); i = 1.9 * (0.12 + 0.88 * night); }
+      const t = f.plan.tents[at]!, [a, b] = sitePoint(s, ...lampBy(t, dx * c - dz * n, dx * n + dz * c));
+      if (t.lit) { x = a; z = b; y = f.y + (t.kind === "hair" ? 1.9 : 2.3); i = 3.6 * (0.12 + 0.88 * night); }
     } else if (Math.hypot(f.x - you.x, f.z - you.z) < 13) {
       const t = this.now, w = 0.86 + 0.09 * Math.sin(t * 8.7) * Math.sin(t * 3.1 + 1) + 0.07 * Math.sin(t * 17.3 + Math.sin(t * 5.1));
       i = 2.6 * f.burn * f.size * w * (0.12 + 0.88 * night);

@@ -83,6 +83,12 @@ export function tentAt(p: CampPlan, x: number, z: number): number {
   return p.tents.findIndex(t => { const c = Math.cos(t.yaw), s = Math.sin(t.yaw), dx = x - t.x, dz = z - t.z; return Math.abs(dx * c - dz * s) < t.w / 2 && Math.abs(dx * s + dz * c) < t.d / 2; });
 }
 
+/** where the light in a tent comes from for somebody at the plan's (x, z): by its middle, over them or as near as its lamps hang */
+export function lampBy(t: Tent, x: number, z: number): [number, number] {
+  const u = (x - t.x) * Math.cos(t.yaw) - (z - t.z) * Math.sin(t.yaw), most = t.w * 0.36;
+  return inTent(t, Math.max(-most, Math.min(most, u)), 0);
+}
+
 /** made up: no family's, and no real camp's */
 const NAMES: readonly { ar: string; en: string }[] = [
   { ar: "مخيم نجوم الشتاء", en: "Winter Stars Camp" }, { ar: "مخيم ليالي البر", en: "Desert Nights Camp" }, { ar: "مخيم الوسم", en: "Al-Wasm Camp" }, { ar: "مخيم ضي القمر", en: "Moonlight Camp" },
@@ -174,7 +180,7 @@ export function campPlan(kind: CampKind, seed: number): CampPlan {
     p.play = [F(6.6), 6.2];
     thing(pick(r, ["swings", "swings", "trampoline"]), F(9.4), 2, F(-0.3)); thing(r() < 0.5 ? "slide" : "trampoline", F(3.6), 11.6, F(0.4)); if (r() < 0.6) thing("net", F(-9), 11.6, 0, { w: 8.4 });
     thing("wood", F(-9.6), 4.4, F(0.2)); thing("grill", F(11), back + 9.6, F(-0.3), { n: 2 }); thing("jugs", F(12.2), back + 3.4); thing("gas", F(17.4), back + 5.2);
-    thing("toilets", F(19), back + 11.6, F(-1.57), { n: 2, dye: pick(r, ["sky", "plain", "green"]) }); thing("dish", F(-15.6), back + 3.2, F(0.4)); thing("line", F(-18.4), 13.4, F(0.2), { w: 5 }); thing("flag", F(12.8), d / 2 - 2.4);
+    thing("toilets", F(19), back + 11.6, F(-1.57), { n: 2, dye: pick(r, ["sky", "plain", "green"]) }); thing("dish", F(-16.9), back + 2, F(0.4)); thing("line", F(-18.4), 13.4, F(0.2), { w: 5 }); thing("flag", F(12.8), d / 2 - 2.4);
     cars(3, F(12.4), 11.8, F(3.2), F(0.1));
     p.poles = [[F(-13.6), -3.6], [F(-2.4), -4.6], [F(9), -4], [F(13), 3.8], [F(1.8), 7.6], [F(-12.6), 7]];
     p.strings = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0], [1, 4]];

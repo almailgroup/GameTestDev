@@ -374,6 +374,7 @@ export class Player {
   private floorSit: FloorSit | null = null;
   private floorAt = 0;
   private lowBy = 0;
+  private legsBy = 0;
   private perchClip = "";
   /** leaning back on a wall, or over a rail (its top this `high` over his feet, m) */
   propped: { kind: "wall" | "rail"; high: number } | null = null;
@@ -1669,8 +1670,8 @@ export class Player {
       const low = this.perch?.seat.low;
       if (low !== undefined && !this.floorSit) this.floorSit = new FloorSit(c, "crossed");
       if (this.floorSit) {
-        if (this.perch && low !== undefined) { this.floorAt = this.perch.seat.y; this.lowBy = low; }
-        this.floorSit.apply(dt, low !== undefined && this.perch!.state !== "up" && this.sat > 0.25, this.floorAt + this.lowBy, this.floorAt + 0.02, c.root.rotation.y);
+        if (this.perch && low !== undefined) { this.floorAt = this.perch.seat.y; this.lowBy = low; this.legsBy = this.perch.seat.legs ?? 0; }
+        this.floorSit.apply(dt, low !== undefined && this.perch!.state !== "up" && this.sat > 0.25, this.floorAt + this.lowBy, this.floorAt + this.legsBy + 0.02, c.root.rotation.y);
         if (this.floorSit.weight <= 0 && !this.perch) this.floorSit = null;
       }
       // (with somebody: a hand on the heart, a hand shaken)

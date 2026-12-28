@@ -1139,6 +1139,7 @@ export class Crowd {
     w.spring?.undo();
     w.ik?.undo();
     w.clamp?.undo();
+    w.low?.sit.undo();
     make();
     w.face2?.rest();
     w.ik = undefined; w.stance = undefined; w.face2 = undefined; w.clamp = undefined; w.spring = undefined; w.sip = undefined; w.manners = undefined; w.bearing = undefined; w.own = undefined; w.gaitLate = undefined;
@@ -1579,7 +1580,7 @@ export class Crowd {
       dt = w.took = w.owed;
       w.owed = 0;
       // (nobody sees them, nor could touch them: they go about, but aren't posed)
-      w.c.resting = calm && !w.c.inView && Math.hypot(p.x - this.avoid.x, p.z - this.avoid.z) > UNSEEN;
+      w.c.resting = calm && !w.low && !w.c.inView && Math.hypot(p.x - this.avoid.x, p.z - this.avoid.z) > UNSEEN;
       me.set(p.x, p.z);
       // (motion matching has them only while something below hands them to it, frame by frame)
       if (!w.matchedNow) w.matching = false;

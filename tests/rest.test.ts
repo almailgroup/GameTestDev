@@ -53,6 +53,12 @@ describe("sitting down", () => {
     expect(p.perch).toBe(null); expect(at(p, "Head").y).toBeGreaterThan(1.45);
     for (const [n, l] of was) if (n !== "pelvis") expect(p.character.bone(n)!.position.length()).toBeCloseTo(l, 4);
   }, 60000);
+  it("on a mattress as deep as his folded legs, they lie on it", () => {
+    const p = b.start(0, 0.9, 0), low = 0.21, legs = 0.16;
+    b.hold(0.3); expect(p.sitDown({ x: 0, y: 0, z: 0, yaw: 0, low, legs })).toBe(true);
+    for (let t = 0; t < 5; t += STEP) b.tick();
+    for (const side of ["l", "r"]) { expect(at(p, `foot_${side}`).y).toBeGreaterThan(legs + 0.02); expect(at(p, `foot_${side}`).y).toBeLessThan(legs + 0.16); expect(Math.hypot(at(p, `foot_${side}`).x, at(p, `foot_${side}`).z)).toBeLessThan(0.5); }
+  }, 60000);
   it("not in the air, or twice over; and knocked off it he's off it", () => {
     const p = b.start(0, 0.9), seat = { x: 0, y: 0, z: 0, yaw: 0 };
     b.hold(0.3);

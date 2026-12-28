@@ -666,6 +666,7 @@ export async function startReal(s: Shared): Promise<void> {
   const inHand = new InHand(scene);
   /** the people at the winter camps, and what they pour you (game/camp) */
   let camps: CampLife | null = null;
+  const campLook = new THREE.Vector3();
   if (!source.fixture) void import("../../game/services/live/start").then(m => {
     services = m.startServices({
       scene, stage, camera, input, player, follow, physics: world, solids, drive, traffic, crowd, life, foot, lamps, cabs, floorAt, wheelAt: standOnFloor, groundKind: (x, z) => rw.groundKind(x, z),
@@ -713,7 +714,7 @@ export async function startReal(s: Shared): Promise<void> {
       dropped: (x, y, z) => { for (const w of crowd.people) { const at = w.c.root.position; if (!w.away && w.mode === "walk" && at.y < y && Math.hypot(at.x - x, at.z - z) < 4) crowd.stay(w, 2.5, Math.atan2(x - at.x, z - at.z)); } } });
     camps = lifeOn ? new CampLife({
       fires: campFires, crowd, player, foot, prompt: (key, p) => mine.world.prompt(key, p), come: (at, face, women) => mine.world.camper(at, face, women),
-      tell: (who, t) => f.tell(who, t), hour: () => env.timeOfDay, mobile: quality.mobile, hold: what => { inHand.what = what; },
+      tell: (who, t) => f.tell(who, t), hour: () => env.timeOfDay, mobile: quality.mobile, seen: (x, z) => { const c = camera.position, d = camera.getWorldDirection(campLook), a = x - c.x, b = z - c.z, l = Math.hypot(a, b); return l < 110 && (a * d.x + b * d.z) / Math.max(l, 0.1) > 0.45 * Math.hypot(d.x, d.z); }, hold: what => { inHand.what = what; },
     }) : null;
     rest = new Rest({ input, player, life, camp: (x, z, r) => camps?.seat(x, z, r) ?? null, inside: (x, z, r) => rooms?.spotsNear(x, z, r, ["seat", "table"]) ?? [], cast: (from, dir, far) => probe.cast(from, dir, far), prompt: (key, p) => mine.world.prompt(key, p) });
     const d = day = new Everyday({

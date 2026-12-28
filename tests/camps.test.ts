@@ -46,6 +46,10 @@ describe("the winter camps", () => {
     }
   });
 
+  it("nothing that's set out stands in a tent, or pokes through its cloth", () => {
+    const reach: Record<string, [number, number]> = { dish: [0.5, 1.45], tank: [1, 1], generator: [0.9, 0.9], wood: [1, 1], toilets: [0.8, 0.8], flag: [0.2, 0.2], swings: [2, 2], jugs: [0.3, 0.3] };
+    for (const kind of KINDS) for (let seed = 100; seed < 140; seed++) { const p = campPlan(kind, seed); for (const t of p.things) { const q = reach[t.what]; if (!q) continue; const c = Math.cos(t.yaw), s = Math.sin(t.yaw); for (let u = -q[0]; u <= q[1]; u += 0.25) expect(tentAt(p, t.x + u * c, t.z - u * s), `${kind} ${seed} ${t.what}`).toBe(-1); } }
+  });
   it("nobody has to sit in a wall: what's solid leaves the seats, the way in and the children's ground free", () => {
     for (const kind of KINDS) for (const seed of [100, 107, 113, 121]) {
       const p = campPlan(kind, seed), solids: KitSolid[] = [], k = new Kit("camp", s => solids.push(s), 1e9);
@@ -62,7 +66,7 @@ describe("the winter camps", () => {
 describe("who's there", () => {
   it("has a host who pours, others on seats of their own, and leaves you one", () => {
     for (const s of CAMPS) for (const most of [8, 14]) {
-      const p = campOf(s)!, cast = castOf(p, most, 1), seats = cast.flatMap(c => c.seat ? [c.seat] : []);
+      const p = campOf(s)!, cast = castOf(p, most, 19.5), seats = cast.flatMap(c => c.seat ? [c.seat] : []);
       expect(cast[0]!.host).toBe(true);
       expect(cast.length).toBeLessThanOrEqual(most);
       expect(cast.length).toBeGreaterThan(4);
@@ -73,7 +77,12 @@ describe("who's there", () => {
       expect(cast.filter(c => c.who === "woman").every(c => c.dress === "abaya" || c.dress === "dress")).toBe(true);
     }
   });
-  it("is quiet before dawn and full of an evening", () => { expect(castOf(campPlan("family", 100), 14, busyAt(5))).toEqual([]); expect(busyAt(20)).toBeGreaterThan(0.9); expect(busyAt(12)).toBeLessThan(0.5); });
+  it("is quiet before dawn and full of an evening", () => { expect(castOf(campPlan("family", 100), 14, 5)).toEqual([]); expect(busyAt(20)).toBeGreaterThan(0.9); expect(busyAt(12)).toBeLessThan(0.5); });
+  it("the same ones as the evening goes on, more of them or fewer, and the children away to bed", () => {
+    const p = campPlan("family", 107), at = (h: number) => castOf(p, 14, h), grown = (h: number) => at(h).filter(q => q.who !== "child").map(q => q.seed), most = [10, 14, 16.5, 19, 21, 23.5, 1].map(grown).sort((a, b) => b.length - a.length);
+    for (const h of most) expect(most[0]!.slice(0, h.length)).toEqual(h);
+    expect(at(21).some(q => q.who === "child")).toBe(true); expect(at(23).some(q => q.who === "child")).toBe(false);
+  });
   it("children are small, and have no beards or glasses", () => {
     for (let s = 0; s < 30; s++) { const c = childOf(s, "dishdashaBare", 125), w = c.look.wear!; expect(c.height).toBe(125); expect(w.paint.beard + w.paint.tache + w.figure.beard + w.figure.tache).toBe(0); expect(w.figure.parts.some(p => /glasses|shades/.test(p))).toBe(false); }
   });
@@ -104,7 +113,7 @@ describe("a guest", () => {
         const e = { w, here: true, busy: false, get x() { return w.c.root.position.x; }, get z() { return w.c.root.position.z; }, walk: (to: { x: number; z: number }) => { w.c.root.position.x = to.x; w.c.root.position.z = to.z; return true; }, stand: () => {}, sit: () => {}, give: () => {}, leave: () => { e.here = false; } };
         return e as never;
       },
-      tell: (_w, t) => { said.push(t.en); }, hour: () => 20, mobile: false, hold: w => { held.push(w); },
+      tell: (_w, t) => { said.push(t.en); }, hour: () => 20, mobile: false, seen: () => false, hold: w => { held.push(w); },
     });
     const run = (secs: number) => { for (let t = 0; t < secs; t += 1 / 30) life.update(1 / 30, true); };
     return { site, plan, life, player, prompts, said, held, run, fire, fed: () => fed };

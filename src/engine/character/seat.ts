@@ -42,7 +42,7 @@ export function seatPath(c: Character, name: string, up = false): Float32Array |
 }
 
 /** somewhere to sit: where the hips go, on the floor under them, and which way it faces; `tight`: a chair at a table, no room to walk up in front */
-export interface SeatAt { x: number; y: number; z: number; yaw: number; tight?: boolean; /** a cushion on the ground, its top this far above the floor, m: sat on with the legs folded (engine/animation/FloorSit) */ low?: number }
+export interface SeatAt { x: number; y: number; z: number; yaw: number; tight?: boolean; /** a cushion on the ground, its top this far above the floor, m: sat on with the legs folded (engine/animation/FloorSit) */ low?: number; /** and what the folded legs lie on (a mattress as deep as they are), as far above it (default: the floor) */ legs?: number }
 
 /** One person sitting down, sat, and getting up: which clip they're in, and where it has them. */
 export class SeatMove {

@@ -306,7 +306,7 @@ function bulbs(k: Kit, p: CampPlan, r: () => number, lamps?: [number, number, nu
     if (!glow) return;
     for (let j = 1; j < n; j++) {
       const t = j / n, x = mix(a[0], b[0], t), y = mix(a[1], b[1], t) - sag * 4 * t * (1 - t) - 0.07, z = mix(a[2], b[2], t);
-      k.ball(x, y, z, 0.042, LIT, { night: 1, seg: 5 });
+      k.ball(x, y, z, 0.038, LIT, { night: 1, seg: 6 });
       // (every other one's on the lamps' map: they light the sand under them, and each has its glow)
       if (j % 2 === 1) k.lampLight(lamps, x, y, z);
     }

@@ -28,6 +28,8 @@ export interface CampWorld {
   come: (at: { x: number; z: number }, face: number, women: boolean) => Extra | null;
   tell: (who: "you" | "them", t: Text) => void;
   hour: () => number; mobile: boolean;
+  /** could you see somebody appear at (x, z)? */
+  seen: (x: number, z: number) => boolean;
   /** what he's been given to drink */
   hold: (what: Pour) => void;
   sound?: (x: number, z: number) => void;
@@ -44,14 +46,14 @@ const NEAR = 135, GONE = 175;
 /** Somebody's part there. */
 export interface Part { who: "man" | "woman" | "child"; seat: CampSeat | null; /** pours the tea */ host?: boolean; at: readonly [number, number]; yaw: number; dress: DressName; way: FloorWay; flip: boolean; seed: number; tall?: number }
 
-/** Who's there, by the plan: the host first, then round the fire and in the tents in turn, a place left free between them here and there for you; `most` people. */
-export function castOf(p: CampPlan, most: number, busy: number): Part[] {
-  const r = seeded(p.seed * 977 + 13), out: Part[] = [], n = Math.round(most * busy);
+/** Who's there, by the plan: the host first, then round the fire and in the tents in turn, a place left free between them here and there for you; `most` people when it's fullest. (The same ones, more or fewer of them, all through the day; the children till half past ten.) */
+export function castOf(p: CampPlan, most: number, hour: number): Part[] {
+  const r = seeded(p.seed * 977 + 13), out: Part[] = [], n = Math.round(most * busyAt(hour));
   if (n < 1) return out;
   const pick = <T,>(a: readonly T[]) => a[Math.floor(r() * a.length)]!;
   const man = (): DressName => p.kind === "friends" && r() < 0.35 ? pick(["sweater", "teeJeans", "shirt"] as const) : pick(["dishdashaShemagh", "dishdashaShemagh", "dishdasha", "dishdashaCap", "dishdashaBare"] as const);
   out.push({ who: "man", seat: null, host: true, at: [p.tea.x, p.tea.z], yaw: p.tea.yaw, dress: pick(["dishdashaBare", "dishdashaCap", "dishdashaShemagh"] as const), way: "crossed", flip: false, seed: p.seed * 31 + 1 });
-  const kids = p.who === "family" ? Math.min(most > 9 ? 3 : 2, Math.max(0, n - 2)) : 0;
+  const kids = p.who === "family" && hour > 8 && hour < 22.5 ? Math.min(most > 9 ? 3 : 2, Math.max(0, n - 2)) : 0;
   const by = p.seats.map((s, i) => ({ s, i, k: r() })), fire = by.filter(q => q.s.tent < 0).sort((a, b) => a.k - b.k), tents = by.filter(q => q.s.tent >= 0);
   // (in a tent they sit together, not one at each end)
   const order: CampSeat[] = [], first = tents.filter(q => q.s.tent === 0), other = tents.filter(q => q.s.tent > 0), from = first.length ? Math.floor(r() * first.length * 0.4) : 0;
@@ -90,8 +92,10 @@ const BYE = [T("Go safely. The camp's yours.", "بحفظ الله، المخيم
 const TAKE: Record<Pour, Text> = { gahwa: T("Take the coffee", "خذ القهوة"), tea: T("Take the tea", "خذ الچاي"), karak: T("Take the karak", "خذ الكرك") };
 const SIT_FIRE = T("Sit by the fire", "اقعد يم النار"), SIT = T("Sit down", "اقعد"), LOG = T("Put wood on the fire", "حط حطب على النار");
 
-interface Someone { part: Part; e: Extra | null; wait: number; was: BodyParams | null; talk: number; run: number; x: number; z: number }
+interface Someone { part: Part; e: Extra | null; wait: number; was: BodyParams | null; run: number; x: number; z: number }
 type Serving = { step: "pour" | "come" | "offer" | "back"; t: number; what: Pour } | null;
+/** in a tent the mattress is as deep as folded legs are: they lie on it */
+const legsOf = (s: Pick<CampSeat, "high" | "tent">): number => s.tent < 0 ? 0 : s.high - 0.05;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class CampLife {
@@ -105,6 +109,9 @@ export class CampLife {
   private serving: Serving = null;
   private served = 0;
   private bye = 0;
+  /** how long since he came here, and since who's here was last thought about */
+  private here = 0;
+  private cast = 0;
   private log = -1;
   /** (just taken: the same press doesn't stand him up) */
   private took = 0;
@@ -117,7 +124,8 @@ export class CampLife {
   get offering(): boolean { return this.took > 0 || this.serving?.step === "offer" && this.near; }
   /** he's in one of their tents; and near enough to one for the view to mind its walls */
   inTent = false; byTent = false;
-  private get near(): boolean { const h = this.people[0]?.e, p = this.o.player.character.root.position; return !!h && Math.hypot(h.x - p.x, h.z - p.z) < 2.3; }
+  private get near(): boolean { const h = this.maker?.e, p = this.o.player.character.root.position; return !!h && Math.hypot(h.x - p.x, h.z - p.z) < 2.3; }
+  private get maker(): Someone | undefined { return this.people[0]?.part.host ? this.people[0] : undefined; }
   /** for the tests and the console: who's about */
   get who(): readonly { part: Part; e: Extra | null }[] { return this.people; }
   get camp(): CampFire | null { return this.at; }
@@ -132,7 +140,7 @@ export class CampLife {
       if (q >= d || this.people.some(p => p.part.seat === s && p.e) || this.o.crowd.people.some(w => !w.away && Math.hypot(w.c.root.position.x - sx, w.c.root.position.z - sz) < 0.42)) continue;
       d = q; best = s; bx = sx; bz = sz;
     }
-    return best && { x: bx, y: f.y, z: bz, yaw: f.site.yaw + best.yaw, ...(best.on === "cushion" ? { low: best.high } : {}), text: best.tent < 0 ? SIT_FIRE : SIT };
+    return best && { x: bx, y: f.y, z: bz, yaw: f.site.yaw + best.yaw, ...(best.on === "cushion" ? { low: best.high, legs: legsOf(best) } : {}), text: best.tent < 0 ? SIT_FIRE : SIT };
   }
 
   update(dt: number, free: boolean): void {
@@ -153,6 +161,8 @@ export class CampLife {
     if (this.log >= 0 && (this.log += dt) > 0.75) { this.log = -1; fires.feed(f); this.cheer(); }
     if ((this.slow += dt) < 0.15) return;
     const step = this.slow;
+    this.here += step;
+    if ((this.cast += step) > 12) { this.cast = 0; this.recast(f); }
     this.slow = 0;
     this.fill(step, p);
     this.talk(step);
@@ -191,9 +201,17 @@ export class CampLife {
   /** Off to another camp, or away from all of them. */
   private go(f: CampFire | null): void {
     for (const s of this.people) this.home(s);
-    this.people = []; this.at = f; this.serving = null; this.greeted = false; this.thirsty = 0; this.served = 0; this.bye = 0; 
+    this.people = []; this.at = f; this.serving = null; this.greeted = false; this.thirsty = 0; this.served = 0; this.bye = 0; this.here = 0; this.cast = 0;
     this.o.prompt("camp-fire", null); this.o.prompt("camp-tea", null);
-    if (f) this.people = castOf(f.plan, this.o.mobile ? 8 : 14, busyAt(this.o.hour())).map(part => { const [x, z] = sitePoint(f.site, part.at[0], part.at[1]); return { part, e: null, wait: 0, was: null, talk: 1 + Math.random() * 6, run: 1 + Math.random() * 4, x, z }; });
+    if (f) this.people = this.casting(f).map(part => this.someone(f, part));
+  }
+  private casting(f: CampFire): Part[] { return castOf(f.plan, this.o.mobile ? 8 : 14, this.o.hour()); }
+  private someone(f: CampFire, part: Part): Someone { const [x, z] = sitePoint(f.site, part.at[0], part.at[1]); return { part, e: null, wait: 0, was: null, run: 1 + Math.random() * 4, x, z }; }
+  /** The evening goes on: some come, some go home (while you aren't looking). */
+  private recast(f: CampFire): void {
+    const want = this.casting(f), had = new Set(this.people.map(s => s.part.seed)), keep = new Set(want.map(q => q.seed));
+    this.people = this.people.filter(s => { if (keep.has(s.part.seed) || s.e?.here && this.o.seen(s.e.x, s.e.z) || s.part.host && this.serving) return true; this.home(s); return false; });
+    for (const q of want) if (!had.has(q.seed)) { const s = this.someone(f, q); if (q.host) this.people.unshift(s); else this.people.push(s); }
   }
   private home(s: Someone): void {
     if (!s.e) return;
@@ -209,9 +227,11 @@ export class CampLife {
     const f = this.at!;
     if (Number.isNaN(f.y)) return;
     for (const s of this.people) {
-      if (s.e && !s.e.here) { if (s.was) { s.e.w.c.apply(s.was); s.was = null; } s.e = null; s.wait = 20; }
+      if (s.e && !s.e.here) { if (s.was) { s.e.w.c.apply(s.was); s.was = null; } s.e = null; s.wait = 3; }
       if (s.e || (s.wait -= dt) > 0) continue;
-      if (Math.hypot(s.x - you.x, s.z - you.z) < 1.2) { s.wait = 5; continue; }
+      // (nobody comes out of the air before your eyes: they're there as you come, or once you look away)
+      const d = Math.hypot(s.x - you.x, s.z - you.z);
+      if (d < 1.2 || this.here > 6 && d < 70 && this.o.seen(s.x, s.z)) { s.wait = 1.5; continue; }
       const { part } = s, yaw = f.site.yaw + part.yaw, e = this.o.come({ x: s.x, z: s.z }, yaw, part.who === "woman");
       if (!e) { s.wait = 2; return; }
       s.e = e;
@@ -225,14 +245,14 @@ export class CampLife {
     }
   }
   /** Sat on their seat. */
-  private seatAt(s: Someone, seat: { on: string; high: number }, yaw: number): void {
+  private seatAt(s: Someone, seat: Pick<CampSeat, "on" | "high" | "tent">, yaw: number): void {
     const w = s.e!.w, f = this.at!, fwd = 0.16 * w.c.scale, x = s.x + Math.sin(yaw) * fwd, z = s.z + Math.cos(yaw) * fwd;
     this.o.crowd.place(w, x, z, yaw, f.y, "same");
     s.e!.sit(yaw);
-    if (seat.on === "cushion") { const sit = new FloorSit(w.c, s.part.way, s.part.flip); sit.weight = 1; w.low = { sit, seat: f.y + seat.high, floor: f.y + 0.02 }; }
+    if (seat.on === "cushion") { const sit = new FloorSit(w.c, s.part.way, s.part.flip); sit.weight = 1; w.low = { sit, seat: f.y + seat.high, floor: f.y + legsOf(seat) + 0.02 }; }
   }
   /** The host, cross-legged by his coals. */
-  private settle(s: Someone): void { this.seatAt(s, { on: "cushion", high: 0.06 }, this.at!.site.yaw + s.part.yaw); }
+  private settle(s: Someone): void { this.seatAt(s, { on: "cushion", high: 0.06, tent: -1 }, this.at!.site.yaw + s.part.yaw); }
 
   /** Somebody has something to say, the rest of them look at him; the children run about. */
   private talk(dt: number): void {
@@ -289,7 +309,7 @@ export class CampLife {
 
   /** The host: a glass poured, brought to you where you sit, and back to his coals. */
   private host(dt: number, free: boolean, p: THREE.Vector3): void {
-    const { player, crowd, foot, prompt } = this.o, s = this.people[0], f = this.at!, e = s?.e;
+    const { player, crowd, foot, prompt } = this.o, s = this.maker, f = this.at!, e = s?.e;
     const guest = free && (!!player.perch?.sat || this.inTent && player.move.vx ** 2 + player.move.vz ** 2 < 0.04 || Math.hypot(p.x - f.x, p.z - f.z) < 4.5 && player.move.vx ** 2 + player.move.vz ** 2 < 0.04);
     this.thirsty = guest && player.cupLeft === 0 ? this.thirsty + dt : guest ? 0 : Math.max(0, this.thirsty - dt);
     if (!s || !e?.here || e.busy) { if (this.serving) { this.serving = null; prompt("camp-tea", null); } return; }
@@ -308,7 +328,7 @@ export class CampLife {
       if (S.t < 1.7) return;
       // where he stands to hand it over: before you, or to one side of you
       const yaw = player.character.root.rotation.y, on = !!player.perch;
-      for (const [a, d] of [[0, 1], [0.6, 1.05], [-0.6, 1.05], [1.2, 1], [-1.2, 1], [Math.PI, 1.1], [2, 1.1], [-2, 1.1]] as const) {
+      for (const [a, d] of [[0.75, 1], [-0.75, 1], [0, 1.05], [1.2, 1], [-1.2, 1], [Math.PI, 1.1], [2, 1.1], [-2, 1.1]] as const) {
         const q = yaw + a, x = p.x + Math.sin(q) * (d + (on ? 0.2 : 0)), z = p.z + Math.cos(q) * (d + (on ? 0.2 : 0));
         if (foot.gap(x, z) < 0.2 || !e.walk({ x, z }, foot, Math.atan2(p.x - x, p.z - z))) continue;
         w.cup = "tea"; w.gaze = undefined; S.step = "come"; S.t = 0;
@@ -350,7 +370,7 @@ export class CampLife {
     }
   }
   private back(S: NonNullable<Serving>): void {
-    const e = this.people[0]?.e, f = this.at!, [x, z] = sitePoint(f.site, f.plan.tea.x, f.plan.tea.z);
+    const e = this.maker?.e, f = this.at!, [x, z] = sitePoint(f.site, f.plan.tea.x, f.plan.tea.z);
     S.step = "back"; S.t = 0;
     if (e) { e.w.gaze = undefined; this.o.crowd.mannersOf(e.w).drop(); e.walk({ x, z }, this.o.foot, f.site.yaw + f.plan.tea.yaw); }
   }
