@@ -12,7 +12,7 @@
 import type { TerminalData, QueueData } from "./data";
 import type { Level, Mover, Place } from "./draft";
 import { lengthOf, rise, RUN } from "./escalator";
-import type { Flights } from "./flights";
+import { GATES_HERE, type Flights } from "./flights";
 import { G, glassOf, Line, U, type P2 } from "./frame";
 import { navOf } from "./data";
 import type { NavFloor } from "./nav";
@@ -150,7 +150,7 @@ export class Folk {
   }
   private party(r: () => number, sort: Sort): Party { return { id: this.pool.length, seed: Math.floor(r() * 1e9), pace: 1.02 + r() * 0.42, all: [], at: new Map(), gate: 0, sort, sees: new Map() }; }
   private cast(): void {
-    const r = this.r, lite = this.o.max < 140, N = this.o.max;
+    const r = this.r, lite = this.o.max < 200, N = this.o.max;
     // the staff, each at a place of theirs
     const staff = (of: string, kind: string, n: number, role: Role, desk = true): void => {
       const l = this.places(of, kind), c = this.places(of, "counter"), step = l.length / Math.max(1, Math.min(n, l.length));
@@ -668,7 +668,7 @@ export class Folk {
   /** past the desks: the souq, something to eat, the washroom, a prayer; then the gate, till it boards */
   private *airside(p: Soul, from: number): Generator<void, void, void> {
     const y = p.party, r = this.r, gate = y.gate, solo = y.all.length === 1;
-    const plan = this.shared(p, "plan", () => { const l: string[] = [], n = Math.floor(r() * 3); for (let k = 0; k < n; k++) { const x = r(); l.push(x < 0.34 ? "coffee" : x < 0.62 ? "food" : ["shop:perfume", "shop:dates", "shop:gold", "shop:fashion", "shop:tech", "shop:toys", "shop:news", "shop:sadu", "shop:market"][Math.floor(r() * 9)]!); } return l; });
+    const plan = this.shared(p, "plan", () => { const l: string[] = [], n = r() < 0.2 ? 0 : r() < 0.55 ? 1 : 2; for (let k = 0; k < n; k++) { const x = r(); l.push(x < 0.32 ? "coffee" : x < 0.62 ? "food" : ["shop:perfume", "shop:dates", "shop:gold", "shop:fashion", "shop:tech", "shop:toys", "shop:news", "shop:sadu", "shop:market"][Math.floor(r() * 9)]!); } return l; });
     let here = from >= 5;
     if (from < 6.2) for (const what of plan) {
       if (gate && this.boarding.has(gate)) break;
@@ -676,7 +676,7 @@ export class Folk {
         const shop = this.shared(p, `at${what}`, () => what === "food" ? `food:${Math.floor(r() * 6)}` : ["shop:coffee", "shop:gatecafe", "shop:snack"][Math.floor(r() * 3)]!), tables = what === "food" ? this.places("food", "table") : this.places(shop, "table");
         if (!here && p.nth === 0) { const d = this.desk(shop, p); if (d) { yield* this.counter(p, d, 6 + r() * 6); this.heard?.("coin", p.u, p.v, p.y); this.free_(p); } }
         const near = this.shared(p, `t${what}`, () => { const f = tables.filter(a => !this.taken.has(a)); const a = f[Math.floor(r() * f.length)]; return a ? [a.u, a.v] as P2 : null; });
-        const a = near ? this.spot(p, tables, near, 1) : null, stay = 25 + r() * 60; if (a) { yield* this.sit(p, a, t => t > stay, here); this.shown(p, here, a); here = false; }
+        const a = near ? this.spot(p, tables, near, 1) : null, stay = 45 + r() * 90; if (a) { yield* this.sit(p, a, t => t > stay, here); this.shown(p, here, a); here = false; }
       } else if (here) { const a = this.spot(p, this.places(what, "browse")); if (a) { this.put(p, ...this.stand(a), 1, a.yaw); this.shown(p, true, a); here = false; yield* this.looks(p, a, 8); this.let_(p, a); } }
       else if (p.nth < 2) yield* this.browse(p, what);
       yield* this.together(p, `x${what}`);
@@ -686,7 +686,9 @@ export class Folk {
     // the gate
     if (!gate) {
       const id = this.shared(p, "end", () => ["west", "north", "south"][Math.floor(r() * 3)]!);
-      if (here) { const o = this.d.portals.find(q => q.id === id)!, a = this.spot(p, this.all("seat", of => of === "seat").filter(q => q.level === 1 && q.hall === "air"), [o.mouth[0], o.mouth[1]], 14); if (a) yield* this.sit(p, a, t => t > 20 + p.id % 60, true); this.shown(p, true, a); }
+      // (a later flight, or another pier's: a seat by the great windows meanwhile, or near their way out)
+      const by = this.shared(p, "by", () => { if (!here && r() < 0.35) return null; const o = this.d.portals.find(q => q.id === id)!, f = r() < 0.7 ? GATES_HERE.flatMap(g => this.places(`wait:${g}`, "seat")).filter(a => !this.taken.has(a)) : [], a = f[Math.floor(r() * f.length)]; return a ? [a.u, a.v] as P2 : [o.mouth[0], o.mouth[1]] as P2; });
+      if (by) { const a = this.spot(p, this.all("seat", of => of === "seat" || of.startsWith("wait:")).filter(q => q.level === 1 && q.hall === "air"), by, y.all.length > 1 ? 1 : 5), stay = this.shared(p, "sits", () => 50 + r() * 150); if (a) yield* this.sit(p, a, t => t > stay + p.nth * 0.7, here); this.shown(p, here, a); }
       if (p.on) yield* this.out(p, id); return;
     }
     const seats = this.places(`wait:${gate}`, "seat"), near = this.shared(p, "row1", () => { const f = seats.filter(a => !this.taken.has(a)); const a = f[Math.floor(r() * f.length)]; return a ? [a.u, a.v] as P2 : null; });
