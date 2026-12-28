@@ -60,7 +60,7 @@ const GIVES = [0.24, 0.38] as const;
 /** and by the fine half's own edge, wherever the eye is: from how far off its middle to how far */
 const EDGE = [0.45, 0.49] as const;
 /** where the coarse half's light fades out, off its middle, in its sides */
-const FADE = [0.42, 0.49] as const;
+export const FADE = [0.42, 0.49] as const;
 
 /** the uniforms every program shares (fog3d.ts puts them in) */
 export const LAMPS = {

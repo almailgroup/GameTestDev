@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { SEA } from "../ground";
 import { ENV } from "../../env/shared";
+import { FADE, LAMPS } from "../../env/lampMap";
 import { dayOnSea, SKY } from "../../kuwait/water";
 import PICTURES from "./pictures.json";
 
@@ -12,7 +13,7 @@ import PICTURES from "./pictures.json";
  * in yet there's still ground: never a hole.
  *
  * A second drawing of it lies over the tiles when the eye's too high to need them, so they can be let go of unseen, and
- * carries the clouds that are below the eye. Costs one draw, two up high; its pictures are fetched when first needed.
+ * carries the clouds that are below the eye. Costs one draw, two up high and at night (the towns' lights, from where the street lamps leave off); its pictures are fetched when first needed.
  */
 export interface FarOptions {
   scene: THREE.Scene; mobile: boolean; renderer: THREE.WebGLRenderer; heightAt(x: number, z: number): number;
@@ -31,7 +32,7 @@ const VERT = /* glsl */ `
     #include <fog_vertex>
   }`;
 const FRAG = /* glsl */ `
-  uniform sampler2D uLand, uCity, uLit, uLitCity, uWeatherTex, uClouds; uniform vec4 uLandAt, uCityAt, uCloudMap; uniform vec3 uCloudShadow, uSun, uSunCol, uSky, uSkyCol, uTint, uHor, uSeaSun, uSlant; uniform vec2 uRes;
+  uniform sampler2D uLand, uCity, uLit, uLitCity, uWeatherTex, uClouds; uniform vec4 uLandAt, uCityAt, uCloudMap, uLampNear, uLampFar; uniform vec3 uCloudShadow, uSun, uSunCol, uSky, uSkyCol, uTint, uHor, uSeaSun, uSlant; uniform vec2 uRes;
   uniform float uShow, uOver, uNight, uHas, uTime, uCloudOn; varying vec3 vAt, vN;
   #include <common>
   #include <fog_pars_fragment>
@@ -45,7 +46,7 @@ const FRAG = /* glsl */ `
     float cloudA = 0.0; vec3 cloudC = vec3(0.0);
     #ifdef OVER
       if (uCloudOn > 0.5) { vec4 cl = texture2D(uClouds, gl_FragCoord.xy / uRes); cloudA = clamp(cl.a, 0.0, 1.0); cloudC = cl.rgb; }
-      if (uOver <= 0.002 && cloudA <= 0.004) discard;
+      if (uOver <= 0.002 && cloudA <= 0.004 && uNight <= 0.01) discard;
     #endif
     vec3 ray = vAt - cameraPosition; float d = length(ray); vec3 v = ray / d;
     vec2 a = (vAt.xz - uLandAt.xy) * uLandAt.zw, b = (vAt.xz - uCityAt.xy) * uCityAt.zw;
@@ -65,11 +66,7 @@ const FRAG = /* glsl */ `
     // (as the near sea has it, water.ts: its own dark blue, a paler green over the shallows, the sky at a slant)
     vec3 light = uSeaSun * (0.5 + 0.5 * dot(n, uSun)) * 0.75 + mix(uHor, uSkyCol, 0.97) * 0.5, body = mix(vec3(0.0008, 0.0246, 0.0782), vec3(0.03, 0.17, 0.17), smoothstep(0.05, 0.22, p.g)) * 0.62; vec3 mirror = mix(uHor, uSkyCol, pow(clamp(r.y, 0.0, 1.0), 0.45)); mirror = mix(mirror, uSlant, pow(1.0 - max(0.0, dot(n, -v)), 4.0) * 0.3) * 0.75;
     vec3 sea = body * light * (1.0 - f) + mirror * f + uSunCol * sun * pow(max(0.0, dot(r, uSun)), 180.0) * 2.2 * smoothstep(-0.01, 0.05, uSun.y);
-    vec3 c = mix(sea, land, smoothstep(0.35, 0.65, p.a)) * uHas;
-    // the towns' lights
-    if (uNight > 0.01) { vec4 l = texture2D(uLit, clamp(a, 0.001, 0.999)); if (k > 0.0) l = mix(l, texture2D(uLitCity, b), k);
-      vec2 fx = fwidth(vAt.xz); float px = max(1.0, 0.5 * (fx.x + fx.y)); vec3 amber = vec3(1.0, 0.60, 0.27), warm = vec3(1.0, 0.78, 0.5);
-      c += uNight * smoothstep(0.3, 0.6, p.a) * (amber * l.r * (0.035 + 5.0 * lamps(vAt.xz, 41.0, px)) + warm * l.g * (0.008 + 2.6 * lamps(vAt.zx + 17.0, 58.0, px))); }
+    vec3 c = mix(sea, land * (1.0 - 0.5 * uNight), smoothstep(0.35, 0.65, p.a)) * uHas;
     gl_FragColor = vec4(c, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -79,11 +76,22 @@ const FRAG = /* glsl */ `
       float keep = exp(-tau * tau / (tau + 0.25)) * uShow; gl_FragColor.rgb = mix(fogColourAt(vFogRay), gl_FragColor.rgb, keep);
     #endif
     #ifdef OVER
-      vec4 lay = vec4(gl_FragColor.rgb, uOver);
+      // (premultiplied: laid over what's there, or its light added)
+      vec4 lay = vec4(gl_FragColor.rgb * uOver, uOver);
+      // the towns' lights, over the tiles too: from where the street lamps' own light on the ground (env/lampMap.ts) leaves off
+      if (uNight > 0.01) {
+        vec4 l = texture2D(uLit, clamp(a, 0.001, 0.999)); if (k > 0.0) l = mix(l, texture2D(uLitCity, b), k);
+        vec2 fx = fwidth(vAt.xz), m = abs(vAt.xz - uLampFar.xy) * uLampFar.z; float px = max(1.0, 0.5 * (fx.x + fx.y)), from = uLampNear.w > 0.0 ? smoothstep(${FADE[0].toFixed(2)}, ${FADE[1].toFixed(2)}, max(m.x, m.y)) : smoothstep(1500.0, 2600.0, d);
+        vec3 lit = uNight * uHas * from * smoothstep(0.3, 0.6, p.a) * (vec3(1.0, 0.58, 0.25) * l.r * (0.05 + 9.0 * lamps(vAt.xz, 41.0, px)) + vec3(1.0, 0.62, 0.3) * l.g * (0.022 + 7.5 * lamps(vAt.zx + 17.0, 58.0, px)));
+        gl_FragColor = vec4(lit, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor.rgb = max(gl_FragColor.rgb - 0.004, 0.0) * keep; float al = min(1.0, 0.85 * max(gl_FragColor.r, gl_FragColor.g)); lay = vec4(gl_FragColor.rgb + lay.rgb * (1.0 - al), al + lay.a * (1.0 - al));
+      }
       if (cloudA > 0.004) { gl_FragColor = vec4(cloudC / cloudA, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        float al = cloudA + lay.a * (1.0 - cloudA); lay = vec4((gl_FragColor.rgb * cloudA + lay.rgb * lay.a * (1.0 - cloudA)) / al, al); }
+        lay = vec4(gl_FragColor.rgb * cloudA + lay.rgb * (1.0 - cloudA), cloudA + lay.a * (1.0 - cloudA)); }
       gl_FragColor = lay;
     #endif
   }`;
@@ -100,7 +108,7 @@ export class FarGround {
     const none = new THREE.DataTexture(new Uint8Array([120, 105, 80, 255]), 1, 1); none.needsUpdate = true; const dark = new THREE.DataTexture(new Uint8Array(4), 1, 1); dark.needsUpdate = true;
     this.u = {
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uLand: { value: none }, uCity: { value: none }, uLit: { value: dark }, uLitCity: { value: dark }, uSlant: { value: new THREE.Color(0.45, 0.89, 1) }, uLandAt: { value: rect(LAND) }, uCityAt: { value: rect(CITY) }, uWeatherTex: ENV.weatherTex, uCloudMap: ENV.cloudMap, uCloudShadow: ENV.cloudShadow,
-      uSun: ENV.lightDir, uSunCol: ENV.lightCol, uSky: ENV.lightSky, uSkyCol: { value: SKY.top }, uHor: { value: SKY.horizon }, uSeaSun: { value: SKY.sunColor }, uNight: ENV.night, uTime: ENV.time, uTint: { value: new THREE.Color(1, 1, 1) }, uShow: { value: 0 }, uHas: { value: 0 }, uClouds: { value: null }, uCloudOn: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
+      uSun: ENV.lightDir, uSunCol: ENV.lightCol, uSky: ENV.lightSky, uSkyCol: { value: SKY.top }, uHor: { value: SKY.horizon }, uSeaSun: { value: SKY.sunColor }, uNight: ENV.night, uTime: ENV.time, uTint: { value: new THREE.Color(1, 1, 1) }, uShow: { value: 0 }, uHas: { value: 0 }, uClouds: { value: null }, uCloudOn: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uLampNear: LAMPS.uLampNear, uLampFar: LAMPS.uLampFar,
     };
     this.group.name = "far ground"; this.group.visible = false; o.scene.add(this.group);
   }
@@ -109,7 +117,7 @@ export class FarGround {
   load(): void {
     if (this.asked) return; this.asked = true;
     const make = (over: boolean, g: THREE.BufferGeometry) => {
-      const m = new THREE.ShaderMaterial({ uniforms: { ...this.u, uOver: { value: 0 }, uZ: { value: 0.99999 } }, vertexShader: VERT, fragmentShader: FRAG, fog: true, defines: over ? { OVER: "" } : {}, transparent: over, depthWrite: !over, side: THREE.DoubleSide });
+      const m = new THREE.ShaderMaterial({ uniforms: { ...this.u, uOver: { value: 0 }, uZ: { value: 0.99999 } }, vertexShader: VERT, fragmentShader: FRAG, fog: true, defines: over ? { OVER: "" } : {}, transparent: over, ...(over ? { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } : {}), depthWrite: !over, side: THREE.DoubleSide });
       const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.matrixAutoUpdate = false; q.renderOrder = over ? -20 : 49; q.visible = false; this.group.add(q); return q;
     };
     const g = this.shape(); this.under = make(false, g); this.over = make(true, g);
@@ -153,7 +161,7 @@ export class FarGround {
     const on = far > 0.001 && !!this.under; this.group.visible = on; if (!on) return;
     (this.u.uSlant!.value as THREE.Color).setRGB(0.45, 0.89, 1).multiplyScalar(dayOnSea());
     this.u.uShow!.value = far * this.has; this.u.uHas!.value = this.has; this.u.uCloudOn!.value = clouds ? 1 : 0; this.u.uClouds!.value = clouds; (this.u.uRes!.value as THREE.Vector2).copy(res);
-    this.under!.visible = true; const o = this.over!, m = o.material as THREE.ShaderMaterial; o.visible = over * this.has > 0.002 || !!clouds; m.uniforms.uOver!.value = over * this.has;
+    this.under!.visible = true; const o = this.over!, m = o.material as THREE.ShaderMaterial; o.visible = over * this.has > 0.002 || !!clouds || ENV.night.value > 0.01; m.uniforms.uOver!.value = over * this.has;
     // (over the tiles, but under whatever's within a third of the way down to them: the plane itself)
     const n = camera.near, f = camera.far, d = Math.max(n * 2, 160); m.uniforms.uZ!.value = (f + n) / (f - n) - 2 * f * n / ((f - n) * d);
   }
