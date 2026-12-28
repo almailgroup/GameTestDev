@@ -32,7 +32,7 @@ export const GATE_AT: { n: number; stand: string; a: number }[] = ["229", "230",
   return { n: +name - 200, stand: name, a: GATES.line.near(toLocal(s.x + l[0] * 17 + f[0] * 14, s.z + l[1] * 17 + f[1] * 14)).a };
 });
 const CEIL = mat("#e8e1d2", Layer.Plain, 0.05, 0, T.LIGHTS), COFFER = mat("#ded5c3", Layer.Plain, 0.05, 0, T.COFFER), ROOF = mat("#efe7d8", Layer.Plain, 0.05, 0, T.COFFER), STAR = mat("#e6ddcc", Layer.Plain, 0.2, 0, Pat.Star), CARPET = mat("#38606a", Layer.Weave, 0, 0, Pat.CarpetTile), CARPET2 = mat("#6b5a4a", Layer.Weave, 0, 0, Pat.CarpetTile);
-const HIGH = mat("#efe8da", Layer.Stucco, 0.05), FROST = mat("#cfdcdc", Layer.Plain, 0.6, 0.12), DARK_TILE = mat("#5a4a3c", Layer.FloorTile, 0.6), PALE_TILE = mat("#dfe4e2", Layer.WallTile, 0.6), PRAY = pic(Layer.PrayerCarpet), OUD = mat("#3b2519", Layer.Wood, 0.4);
+const HIGH = mat("#cfc4b0", Layer.Stucco, 0.05), FROST = mat("#cfdcdc", Layer.Plain, 0.6, 0.12), DARK_TILE = mat("#5a4a3c", Layer.FloorTile, 0.6), PALE_TILE = mat("#dfe4e2", Layer.WallTile, 0.6), PRAY = pic(Layer.PrayerCarpet), OUD = mat("#3b2519", Layer.Wood, 0.4);
 
 /** where people wait: a line that runs to and fro, from (x, z): `n` runs of `len` along z (`dz` ±1), `pitch` apart along x (`dx` ±1); its head first */
 function snake(d: Draft, id: string, x: number, z: number, dx: number, dz: number, len: number, n: number, pitch: number, desks: string, ropes = true): void {

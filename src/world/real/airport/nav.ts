@@ -11,11 +11,9 @@ export const CELL = 0.5;
 export const BODY = 0.26;
 
 export class NavFloor {
-  private readonly g: Float32Array; private readonly from: Int32Array; private readonly mark: Uint32Array; private stamp = 1;
+  private g = new Float32Array(0); private from = new Int32Array(0); private mark = new Uint32Array(0); private stamp = 1;
   /** `c`: 0 no floor there, 1 something solid, 2 … how dear it is to walk over */
-  constructor(readonly level: Level, readonly u0: number, readonly v0: number, readonly w: number, readonly h: number, readonly c: Uint8Array) {
-    this.g = new Float32Array(w * h); this.from = new Int32Array(w * h); this.mark = new Uint32Array(w * h);
-  }
+  constructor(readonly level: Level, readonly u0: number, readonly v0: number, readonly w: number, readonly h: number, readonly c: Uint8Array) {}
   static of(d: Draft, level: Level): NavFloor {
     let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
     const floors = d.patches.filter(p => p.walk && Math.abs(p.y - LEVEL[level]!) < 1);
@@ -79,6 +77,8 @@ export class NavFloor {
     const s = this.near(a[0], a[1], 3), e = this.near(b[0], b[1], 1.6);
     if (s < 0 || e < 0) return null;
     if (this.clear(a, b, 5)) return [b];
+    // (what the looking's kept in: only where ways are looked for)
+    if (!this.g.length) { const n = this.w * this.h; this.g = new Float32Array(n); this.from = new Int32Array(n); this.mark = new Uint32Array(n); }
     const { w, c, g, from, mark } = this, st = ++this.stamp, ei = e % w, ej = Math.floor(e / w);
     this.heap = []; this.keys = [];
     const H = (k: number): number => { const di = Math.abs(k % w - ei), dj = Math.abs(Math.floor(k / w) - ej); return (Math.max(di, dj) + 0.414 * Math.min(di, dj)) * 1.35; };
@@ -95,7 +95,8 @@ export class NavFloor {
         if (i + di < 0 || i + di >= w || m < 0 || m >= c.length) continue;
         const cm = c[m]!;
         if (cm < 2 || (di && dj && (c[k + di]! < 2 || c[k + dj * w]! < 2))) continue;
-        const cost = gk + (di && dj ? 1.414 : 1) * (1 + (cm - 2) * 0.22 + (taste ? hash(m) * 0.5 : 0));
+        // (as it's kept: a sum that's rounded up in the keeping would be found again and again)
+        const cost = Math.fround(gk + (di && dj ? 1.414 : 1) * (1 + (cm - 2) * 0.22 + (taste ? hash(m) * 0.5 : 0)));
         if (mark[m] === st && g[m]! <= cost) continue;
         mark[m] = st; g[m] = cost; from[m] = k; this.push(m, cost + H(m));
       }

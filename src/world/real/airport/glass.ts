@@ -22,7 +22,7 @@ export function frontGlass(): THREE.Material {
       .replace("#include <opaque_fragment>", `
         { vec3 gv = normalize(vEnvWP - cameraPosition), gn = transformDirectionByInverseViewMatrix(normal, viewMatrix); float c = abs(dot(gv, gn)), F = 0.05 + 0.95 * pow(1.0 - c, 4.0);
           // (from the street by day the hall's darker than the sky in its glass; at night it's the other way about; from inside it's all but clear)
-          float a = gl_FrontFacing ? mix(0.34, 0.1, uEnvNight) : 0.07;
+          float a = gl_FrontFacing ? mix(0.3, 0.1, uEnvNight) : 0.025;
           float A = F * (gl_FrontFacing ? 1.0 : 0.3) + a;
           vec3 R = envMirror(reflect(gv, gn));
           vec3 seen = gl_FrontFacing ? mix(diffuseColor.rgb * 0.3, R, clamp(F / max(A, 0.01), 0.0, 1.0) * 0.9) : R * 0.35;

@@ -18,8 +18,8 @@ class HallLight extends RoomLight {
     void this.m;
     const h = this.hall, lift = 0.78 + 0.22 * ny;
     let day = 0.03, lamp = 0.62;
-    if (h === "land") { const d = Math.max(0, FRONT.line.near([x, z]).d), out1 = z > 162 && d < 0.3; day = (out1 ? 0.9 : 0.24 + 0.62 * Math.exp(-d / 20)) * (0.86 + 0.14 * nz); lamp = 0.5 + (y > U ? -0.12 : 0.06); if (y > F0 + 11) { day *= 1.1; lamp *= 0.72; } }
-    else if (h === "air") { const p = GATES.line.near([x, z]).d; day = 0.1 + 0.85 * Math.exp(-p / 19); lamp = 0.5; if (y > U + 9) lamp = 0.36; else if (p > 45) lamp = 0.6; if (nx < -0.5 && p < 45) day *= 0.7; }
+    if (h === "land") { const d = Math.max(0, FRONT.line.near([x, z]).d), out1 = z > 162 && d < 0.3; day = (out1 ? 0.9 : 0.2 + 0.56 * Math.exp(-d / 20)) * (0.86 + 0.14 * nz); lamp = 0.5 + (y > U ? -0.12 : 0.06); if (y > F0 + 11) { day *= 1.1; lamp *= 0.72; } }
+    else if (h === "air") { const p = GATES.line.near([x, z]).d; day = 0.1 + 0.72 * Math.exp(-p / 19); lamp = 0.5; if (y > U + 9) lamp = 0.36; else if (p > 45) lamp = 0.6; if (nx < -0.5 && p < 45) day *= 0.7; }
     else if (h === "corr") { const p = WEST.line.near([x, z]).d; day = 0.06 + 0.8 * Math.exp(-p / 9); lamp = 0.48; }
     else if (h === "duty") lamp = 0.74;
     else if (h === "bag") lamp = 0.56;
