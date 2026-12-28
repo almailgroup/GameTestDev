@@ -376,7 +376,7 @@ const fringed = (all: Style, line: (p: Place) => number): Style => ({
 const onHer = (v: Vary, s: Style, low = 0): Style => {
   const line = (p: Place) => { const e = herLine(p, v); return low ? e + low * front([p.x, p.y, p.z]) * ease(-low * 1.3, 0, e) : e; };
   const painted = (p: Place, from: number, to: number) => 0.85 * ease(from, to, herLine(p, v)) * mix(1, ease(1.575, 1.600, p.y), ease(0.01, -0.02, p.z));
-  return fringed({ ...s, lay(p, out) { s.lay(p, out); out.edge = line(p); out.full *= sparse(out.edge, low ? 0.010 : 0.020); }, ragged: 0.002, cover: p => painted(p, 0.001, 0.020), soft: p => painted(p, -0.006, 0.010) }, line);
+  return fringed({ ...s, lay(p, out) { s.lay(p, out); out.edge = line(p); out.full *= sparse(out.edge, low ? 0.010 : 0.020); }, ragged: 0.002, cover: p => painted(p, 0.001, 0.020), soft: p => painted(p, -0.007, 0.008) }, line);
 };
 
 /** a number of a place's own, 0 … 1: no two locks beside each other are of one width */
@@ -400,7 +400,7 @@ const drawn = (v: Vary, to: readonly [number, number, number], thick: number): S
 /** let down from a parting `at` m to one side, over the ears */
 const loose = (v: Vary, at: number, thick: number, more: Partial<Style> = {}): Style => {
   const s = drawn(v, [0, 1.6, 0], thick), line = (p: Place) => (p.y < 1.634 ? -0.02 : Math.min(behind(p, roundOf(v)[p.x < 0 ? 1 : 0]!), p.y - 1.634));
-  const painted = (p: Place, from: number, to: number) => 0.85 * (p.z > 0.01 ? ease(from, to, line(p)) : 1) * ease(1.600, 1.625, p.y) * (1 - 0.95 * Math.exp(-(((p.x * v.part - at) / 0.0125) ** 2)) * ease(-0.050, -0.030, p.z));
+  const painted = (p: Place, from: number, to: number, wide = 0.0125) => 0.85 * (p.z > 0.01 ? ease(from, to, line(p)) : 1) * ease(1.600, 1.625, p.y) * (1 - 0.95 * Math.exp(-(((p.x * v.part - at) / wide) ** 2)) * ease(-0.050, -0.030, p.z));
   return fringed({ ...s, lay(p, out) {
     // (over the ears it goes on: it hangs there; and from the parting it falls over the corners of the forehead)
     const over = Math.abs(p.x) > 0.045 ? Math.min(0.036 - p.z, p.y - 1.606) * 0.8 : -1, e = Math.max(p.z > 0.01 ? line(p) : (p.scalp - 0.42) * 0.022, over);
@@ -414,7 +414,7 @@ const loose = (v: Vary, at: number, thick: number, more: Partial<Style> = {}): S
     out.way = [mix(side, x / l, far) * k, mix(-1, -0.35, k), mix(mix(-0.12, -0.18 * ease(0.09, 0.04, p.z), k), z / l * k, far)];
   }, down: true, part: at * v.part, shade: 0.5, even: 3, taper: p => [mix(0.6, 0.15, front(p)), mix(0.012, 0.026, front(p))], over: p => mix(0.012, 0.0015, ease(0.02, 0.05, p[2])),
   // (along the parting the scalp is to be seen)
-  cover: p => painted(p, 0.001, 0.018), soft: p => painted(p, -0.006, 0.009), ...more },
+  cover: p => painted(p, 0.001, 0.018), soft: p => painted(p, -0.007, 0.007, 0.007), ...more },
   // (over the face: round the ears it hangs)
   p => (p.z > 0.045 ? line(p) : -1));
 };

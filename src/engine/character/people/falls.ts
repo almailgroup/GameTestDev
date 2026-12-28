@@ -118,7 +118,7 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
       const path = crop.follow(crop.three(crop.out, ...from), 0.006, 0.30, p => (tie ? Math.hypot(...less(p, tie)) < 0.017 : crop.under(p) > 0.75));
       if (path.length < (tie ? 6 : 3)) continue;
       const steps = Math.max(2, Math.round((path.length * 0.006) / each)), by = tie ? 0.0005 + 0.0016 * r() : -0.0006 * r(), few = fewer(path, steps);
-      ribbon(few.map((p, i) => above(p, i === 0 ? (k % 2 ? -0.003 : 0) : i === steps ? (tie ? -0.0015 : -0.0025) : by)), few.map(faceOf), wide * uneven(), tone(), mix(0.70, 1, r()), k % 2 ? 0.5 : 0.30, 0.6);
+      ribbon(few.map((p, i) => above(p, i === 0 ? (k % 2 ? -0.003 : 0) : i === steps ? (tie ? -0.0015 : -0.0025) : by)), few.map(faceOf), wide * uneven(), tone(), mix(0.70, 1, r()), k % 2 ? 0.5 : level ? 0.39 : 0.30, 0.6);
     }
   }
   if (h.kind === "none") return;
