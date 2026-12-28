@@ -228,6 +228,34 @@ function fleet(d: Draft, u: number, v: number, w: number): void {
     m.box(0, 5.2, 0.06, w * 2, 0.2, 0.12, T.BRONZE, { under: true }); m.box(0, 15.5, 0.06, w * 2, 0.2, 0.12, T.BRONZE, { under: true });
   });
 }
+/**
+ * A long plain wall (from `a` to `b`, the hall on the side that a wall drawn that way faces) made Kuwait's: a woven band all
+ * along under its ceiling, and at each of `at` (m along it) something hung: a Sadu weaving on its bar, a carved door as the old
+ * houses had, or mother of pearl on dark wood. No two next to each other alike.
+ */
+function dressed(d: Draft, a: P2, b: P2, at: readonly number[], first = 0): void {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), du = (b[0] - a[0]) / L, dv = (b[1] - a[1]) / L, yaw = Math.atan2(-dv, du), n = Math.max(1, Math.round(L / 13)), P = (s: number): P2 => [a[0] + du * s - dv * 0.13, a[1] + dv * s + du * 0.13];
+  for (let k = 0; k < n; k++) { const l = L / n, c = P((k + 0.5) * l); d.draw(c[0], c[1], yaw, m => { m.box(0, 4.44, 0.02, l, 0.34, 0.03, T.SADU, { under: true }); for (const y of [4.4, 4.78]) m.box(0, y, 0.025, l, 0.04, 0.05, T.BRONZE, { under: true }); }); }
+  const DYED = [T.RUST, T.TEAL_SOFT, T.SAND, T.NAVY], pearl = mat("#ece6de", Layer.Plain, 0.9);
+  for (const [k, s] of at.entries()) {
+    const c = P(s), kind = (k + first) % 4, q = rng(Math.round(c[0] * 13 + c[1] * 7));
+    d.draw(c[0], c[1], yaw, m => {
+      if (kind === 1) {
+        // a door of an old house, its boss studs and its arch
+        m.box(0, 0.75, 0.05, 2.3, 3.1, 0.1, T.WALNUT, { under: true }); for (const x of [-0.5, 0.5]) { m.box(x, 0.95, 0.115, 0.92, 2.45, 0.05, T.TIMBER, { under: true }); for (let j = 0; j < 4; j++) { m.box(x, 1.1 + j * 0.6, 0.145, 0.74, 0.42, 0.02, T.WALNUT, { under: true }); for (const o of [-0.26, 0, 0.26]) m.cyl(x + o, 1.55 + j * 0.6, 0.15, 0.028, 0.02, 0.03, 6, T.GOLD); } }
+        m.box(0, 0.95, 0.15, 0.1, 2.45, 0.05, T.GOLD, { under: true }); for (let j = 0; j <= 10; j++) { const t = j / 10 * Math.PI; m.box(Math.cos(t) * 0.9, 3.45 + Math.sin(t) * 0.28, 0.12, 0.16, 0.05, 0.04, T.GOLD, { under: true }); }
+      } else if (kind === 3) {
+        // mother of pearl in rings on dark wood
+        m.box(0, 1.0, 0.04, 2.6, 2.6, 0.08, T.CHAR, { under: true }); for (let j = 0; j < 4; j++) for (let i = 0, c_ = 6 + j * 7; i < c_; i++) { const t = i / c_ * TAU_ + j * 0.3, R = 0.2 + j * 0.3, w = 0.07 + q() * 0.07; m.box(Math.cos(t) * R, 2.3 + Math.sin(t) * R - w / 2, 0.09, w, w, 0.02, j % 2 ? pearl : T.GOLD, { under: true }); }
+      } else {
+        // a weaving on its bar, its fringe under it
+        const w = 1.5 + q() * 0.9, h = 2.5 + q() * 0.5, y = 4.05 - h, c_ = kind ? DYED[Math.floor(q() * 4)]! : T.SADU; m.quad([-w / 2, y, 0.05], [w / 2, y, 0.05], [w / 2, y + h, 0.05], [-w / 2, y + h, 0.05], c_, [0, 0, 0, w, h, w, h, 0]);
+        m.box(0, y + h, 0.05, w + 0.3, 0.06, 0.06, T.WALNUT, { under: true }); m.box(0, y - 0.12, 0.05, w, 0.12, 0.012, T.CREAM, { under: true });
+      }
+    });
+  }
+}
+const TAU_ = Math.PI * 2;
 /** a short passage behind a screen at a hall's side wall, that people come out of and go into */
 function screened(d: Draft, u: number, v: number, s: 1 | -1, ar: string, en: string, icon: string): void {
   d.draw(u + s * 4.4, v, 0, m => { m.box(0, 0, 0, 0.24, 3.4, 7, T.TEAL); m.box(0, 3.4, 0, 0.3, 0.12, 7.1, T.BRONZE); }); d.block(u + s * 4.4, v, 0.3, 7, 3.4);
@@ -252,6 +280,7 @@ function security(d: Draft, P: I.Palette, r: () => number): void {
     d.wall([u0, v0], [um, v0], h, T.CREAM); d.wall([u0, v1], [u0, v0], h, T.SLATS); d.wall([um, v1 - 0.15], [u0 + 11.5, v1 - 0.15], h, T.CREAM); d.wall([u0 + 1.5, v1 - 0.15], [u0, v1 - 0.15], h, T.CREAM);
     d.wall([um, v1], [um, v0], h, T.CREAM, { back: T.CREAM, gaps: [[14, 9, 3.4]] }); d.wall([um, v0], [um, 36], h, T.SLATS); d.wall([u1, 36], [u1, v1], h, T.SLATS); d.wall([u1, v1 - 0.15], [um, v1 - 0.15], h, T.CREAM);
     d.wall([um, 36], [u1, 36], h, T.TEAL, { gaps: [[50, 11, 3.6]], back: T.TEAL });
+    dressed(d, [u0, v0], [um, v0], [7, 17, 28, 36]); dressed(d, [um, v1 - 0.15], [u0 + 11.5, v1 - 0.15], [6, 17, 28, 39, 50], 2); dressed(d, [u1, v1 - 0.15], [um + 32, v1 - 0.15], [7, 17], 1); dressed(d, [um + 28, v1 - 0.15], [um, v1 - 0.15], [8, 19], 3);
     // the line, then five lanes
     snake(d, "security", 23, 66.5, -1, 1, 19, 4, 1.4, "lane"); d.at(0, 0, 0, () => way(d, 26.5, 76, Math.PI / 2, "التفتيش الأمني", "Security check", "sec", 3.6, 5));
     way(d, -2, 82, 0, "جهّز بطاقة الصعود", "Have your boarding card ready", "card", 3.5, 6);
@@ -485,7 +514,7 @@ function passportsIn(d: Draft, r: () => number): void {
     for (const [a, b, c, e] of [[u0, v0, hole[0], v1], [hole[0], v0, u1, hole[2]], [hole[0], hole[3], u1, v1], [hole[1], hole[2], u1, hole[3]]] as const) d.flat(a, b, c, e, T.STONE);
     d.flat(u0, v0, u1, v1, COFFER, { y: h, up: false });
     d.wall([u0, v0], [u1, v0], h, T.CREAM); d.wall([u1, v0], [u1, v1], h, T.SLATS); d.wall([u1, v1], [u0, v1], h, T.CREAM); d.wall([u0, v1], [u0, v0], h, T.SLATS, { gaps: [[v1 - 47, 13, 3.6]] });
-    fleetSmall(d, -120, v1 - 0.2);
+    fleetSmall(d, -120, v1 - 0.2); dressed(d, [u0, v0], [-78.2, v0], [9, 21, 33, 45, 57], 1); dressed(d, [-77.8, v0], [u1, v0], [8, 20, 34, 47], 2); dressed(d, [u1, v1], [-48.2, v1], [6, 17], 0); dressed(d, [-51.8, v1], [-77.8, v1], [7, 18], 3);
     snake(d, "in:gcc", -88, 42.5, -1, 1, 13, 4, 1.4, "in:a"); snake(d, "in:res", -88, 60, -1, 1, 13, 4, 1.4, "in:b"); snake(d, "in:visit", -88, 77.5, -1, 1, 13, 4, 1.4, "in:c");
     for (let k = 0; k < 13; k++) { const v = 41 + k * 4; d.put(T.booth(k < 4 ? T.GOLD : k < 9 ? T.TEAL : T.RUST), -78, v, 0, { of: k < 4 ? "in:a" : k < 9 ? "in:b" : "in:c" }); d.sign(`${k + 1}`, "", -79.4, 2.85, v + 2.9, 0.7, 0.55, { yaw: -Math.PI / 2, style: "small", double: true }); }
     d.wall([-78, 93.4], [-78, v1], 2.5, T.CREAM, { back: T.CREAM }); d.wall([-78, v0], [-78, 41], 2.5, T.CREAM, { back: T.CREAM });
@@ -511,6 +540,7 @@ function baggage(d: Draft, P: I.Palette, r: () => number): void {
     d.flat(u0, v0, u1, v1, T.STONE); for (const [a, b, c, e] of [[u0, v0, hole[0], v1], [hole[0], v0, u1, hole[2]], [hole[0], hole[3], u1, v1], [hole[1], hole[2], u1, hole[3]]] as const) d.flat(a, b, c, e, CEIL, { y: h, up: false });
     d.wall([hole[0], hole[2]], [hole[1], hole[2]], U - G - h, T.CREAM, { y: h }); d.wall([hole[1], hole[3]], [hole[0], hole[3]], U - G - h, T.CREAM, { y: h }); d.wall([hole[1], hole[2]], [hole[1], hole[3]], U - G - h, T.CREAM, { y: h }); d.wall([hole[0], hole[3]], [hole[0], hole[2]], U - G - h, T.CREAM, { y: h });
     d.wall([u0, v0], [u1, v0], h, T.SLATS); d.wall([u1, v0], [u1, v1], h, T.CREAM); d.wall([u0, v1], [u0, v0], h, T.CREAM); d.wall([u1, v1], [-94.8, v1], h, T.CREAM); d.wall([-109.2, v1], [u0, v1], h, T.CREAM); d.flat(-109.2, v1, -94.8, 98, T.STONE); d.flat(-109.2, v1, -94.8, 98, CEIL, { y: 4.2, up: false }); d.wall([-94.8, v1], [-109.2, v1], h - 4.2, T.CREAM, { y: 4.2, solid: false });
+    dressed(d, [u1, v0], [u1, v1], [8, 21, 34, 45], 0); dressed(d, [u0, v1], [u0, v0], [8, 22, 42], 1); dressed(d, [u1, v1], [-48.2, v1], [7, 19], 2); dressed(d, [-51.8, v1], [-94.6, v1], [6, 17, 28, 37], 0);
     for (const b of BELTS) {
       d.of = `belt:${b.n}`; d.at(b.u, b.v, Math.PI / 2, () => {
         d.put(T.carousel(b.L, b.W), 0, -b.W / 2); d.draw(0, 0, 0, m => { m.box(0, 0.95, 0, 2.6, 2.7, 0.7, T.CHAR); m.box(0, 3.65, 0, 0.16, 1.4, 0.16, T.STEEL); }); d.block(0, 0, 2.6, 0.7, 3.6);
