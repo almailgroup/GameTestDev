@@ -959,10 +959,11 @@ export async function startReal(s: Shared): Promise<void> {
     life.warn(traffic.obstacles);
     traffic.allRound = phone.ui.camera.active;
     traffic.afoot = !hovering && !hold && !riding;
-    traffic.update(animDt, _focus, camera);
-    pool?.update(animDt, _focus.x, _focus.z);
+    // (from so high up that the land's picture lies over all of it, the streets below stand still till it's lower)
+    const unseen = aboard && detail.over > 0.999;
+    if (!unseen) { traffic.update(animDt, _focus, camera); pool?.update(animDt, _focus.x, _focus.z); }
     const tc2 = performance.now();
-    cabs.update(animDt, camera);
+    if (!unseen) cabs.update(animDt, camera);
     // (recovery trucks at work, fires; in the back of a taxi, the body in its seat and the picture from it, now the car's drawn where it is)
     services?.late(animDt);
     if (services?.riding) {
@@ -977,12 +978,9 @@ export async function startReal(s: Shared): Promise<void> {
     if (hold || (aboard && (fly!.above > 160 || fly!.speed > 70))) life.sleep(); else life.update(animDt, p, camera, env.timeOfDay);
     carried.update(crowd.people);
     const tp = performance.now();
-    if (lifeOn) { realLife.update(focus, raw); wildlife.update(animDt, _focus, camera); }
+    if (lifeOn && !unseen) { realLife.update(focus, raw); wildlife.update(animDt, _focus, camera); }
     const tr = performance.now();
-    parkedRigs.update(raw, camera, hovering ? camera.position : p);
-    parked.update(camera);
-    trees.update(camera);
-    props.update(camera);
+    if (!unseen) { parkedRigs.update(raw, camera, hovering ? camera.position : p); parked.update(camera); trees.update(camera); props.update(camera); }
     flora?.update(camera);
     roadside?.update(camera.position);
     speedCams?.update(animDt, p, !!mapScreen?.open || phone.shown || acts.photo.active);
@@ -991,7 +989,7 @@ export async function startReal(s: Shared): Promise<void> {
     skyLights.update(camera, pipeline.renderHeight);
     camera.updateMatrixWorld();
     viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const w of crowd.people) w.c.cullTo(phone.ui.camera.active ? null : viewFrustum);
+    if (!unseen) for (const w of crowd.people) w.c.cullTo(phone.ui.camera.active ? null : viewFrustum);
     flyLabels.update(camera, raw, hovering && !mapScreen?.open && !photoOn, terrainAt(camera.position.x, camera.position.z));
     const te = performance.now();
     lifeMs.traffic += (tt - tl - lifeMs.traffic) * 0.1; lifeMs.people += (tp - tt - lifeMs.people) * 0.1; lifeMs.tiles += (te - tp - lifeMs.tiles) * 0.1;
