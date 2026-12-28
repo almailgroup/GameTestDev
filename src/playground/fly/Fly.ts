@@ -457,7 +457,7 @@ export class Fly {
       else if (m.above > 500 && new_("view", 1)) { key = "view"; say = `${b("Touchpad", "V", "View")} changes the view`; }
       else if (m.above > 700 && new_("pilot", 1)) { key = "pilot"; say = `${b("X", "X", "Auto")} lets the plane fly itself`; }
       else if (this.held && this.flew && !c.pilot.on) { const p = onto(this.held, m.pos.x, 0, m.pos.z); if (p.out < 11000 && !L.gear && new_("gearDown")) { key = "gd"; say = `${b("↑", "G", "Gear")} puts the gear down`; } else if (p.out < 10000 && L.flaps < 3 && new_("flapsOut", 4)) { key = "fo"; say = `${b("→", "F", "Flaps +")} puts the flaps out, to fly slowly`; } else if (p.out < 7000 && p.out > 1500 && new_("landed")) { key = "gate"; say = "Follow the gates down: it flares by itself"; } }
-    } else if (m.touch && m.speed > 12 && new_("landed", 4)) { key = "stop"; say = `Hold ${b("LT", "S", "Brake")} to brake`; }
+    } else if (m.touch && m.speed > 12 && !c.pilot.on && new_("landed", 4)) { key = "stop"; say = `Hold ${b("LT", "S", "Brake")} to brake`; }
     else if (m.settled && m.speed < 0.4 && this.flew && new_("out", 2)) { key = "out"; say = `${b("Y", "E", "Get out")} gets you out, ${b("X", "X", "Runway")} takes you back to the start`; }
     if (key !== this.hintNow) { this.hintNow = key; this.hintT = 0; if (key === "lift") this.learn("up"); if (key === "taxi") this.learn("taxi"); if (key === "out") this.learn("out"); }
     this.hintT += dt;
