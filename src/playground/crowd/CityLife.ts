@@ -51,6 +51,8 @@ export interface LifeProbes {
   known?: (x: number, z: number) => boolean;
   /** dry land? (everywhere, if not given) */
   land?: (x: number, z: number) => boolean;
+  /** ground nobody's to be on (an airfield inside its fence)? nobody goes or runs in, no place there is anybody's, and whoever's got there all the same is gone */
+  shut?: (x: number, z: number) => boolean;
   /** raised paving beside a kerb? (a town whose sidewalks are; none, if not given) */
   paved?: (x: number, z: number) => boolean;
   /** the traffic: what to look out for before crossing a road, and the lights that hold it */
@@ -328,7 +330,7 @@ export class CityLife implements Director {
     this.router = new Router(this.net, foot, (ax, az, bx, bz) => this.way(ax, az, bx, bz));
     if (foot) foot.onChange = (x0, z0, x1, z1) => this.net.invalidate(x0, z0, x1, z1);
     this.footing = {
-      gap: (x, z) => (probes.land && !probes.land(x, z) ? 0 : foot ? foot.gap(x, z) : this.clear(x, z) ? 1 : 0),
+      gap: (x, z) => ((probes.land && !probes.land(x, z)) || probes.shut?.(x, z) ? 0 : foot ? foot.gap(x, z) : this.clear(x, z) ? 1 : 0),
       road: (x, z) => !!this.net.onRoad(x, z, 0),
     };
     this.social = new Social(crowd, this, this.rnd);
@@ -340,6 +342,7 @@ export class CityLife implements Director {
     if (crossings.length) this.net.addCrossings(crossings);
     if (roads.length) this.net.add(roads);
     for (const h of hangouts) {
+      if (this.probes.shut?.(h.x, h.z)) continue;
       const key = cellKey(Math.floor(h.x / CELL), Math.floor(h.z / CELL)), list = this.places.get(key);
       const p: Place = { h, what: whatOf(h), who: [], checked: false, ok: false, x: h.x, z: h.z, let: -99, inside: 0, turnAt: 0, failed: 0, later: 0 };
       if (list) list.push(p); else this.places.set(key, [p]);
@@ -395,7 +398,7 @@ export class CityLife implements Director {
   /** Can someone stand at (x, z)? Not in the sea, on a wall, a car or a counter, or inside a building (under a roof is fine). */
   clear(x: number, z: number): boolean {
     const pr = this.probes;
-    if (pr.land && !pr.land(x, z)) return false;
+    if ((pr.land && !pr.land(x, z)) || pr.shut?.(x, z)) return false;
     if (this.foot) return this.foot.gap(x, z) >= 0.3;
     const base = pr.floor(x, z), low = pr.ground(x, z, base + 1.9, 2.6);
     if (!low || low.y > base + 0.45) return false;
@@ -647,6 +650,7 @@ export class CityLife implements Director {
     const crowd = this.crowd, now = crowd.now;
     if (w.away || crowd.busy(w)) return;
     const t = task(w), p = w.c.root.position;
+    if (!w.floored && t?.kind !== "serve" && this.probes.shut?.(p.x, p.z)) { this.retire(w); return; }
     if (!t) { this.think(w); return; }
     // walking but getting nowhere (someone's standing where they're headed, or there's no way through after all)
     if (w.mode !== "walk" || w.hold || w.ghost || !t.was || Math.hypot(p.x - t.was[0], p.z - t.was[1]) > 0.5) t.was = [p.x, p.z, now];

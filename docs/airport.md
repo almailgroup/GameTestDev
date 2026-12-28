@@ -52,3 +52,18 @@ The terminals can't be entered yet.
   pictures; its lamps from miles off, its shadow, its tyres' smoke; solid to walk or drive into when you're beside it.
 - `tests/planes.test.ts` works through hours of it: nobody touches anybody, nothing jumps or jerks, every landing's soft.
 - `&planes=0` on the game's address leaves them out, to compare.
+
+## Inside the fence: nobody on foot
+
+`src/world/real/airfield/airside.ts` answers `airside(x, z)`: is a point inside the airfield's fence (runways, taxiways,
+aprons, stands, the ground between)? Its ring, `airside.json`, is stitched by `tools/kuwait/build_airside.py` from the
+fence pieces in `field.json` and the terminals' walls on the town's side. Who asks it:
+
+- `RealLife`: each tile's streets end at the fence (`townOf`) for the traffic, the lights, the pavements, crossings and bus
+  stops; no parked car and no place for people inside it.
+- `CityLife` (`probes.shut`): nobody spawns, strolls or runs in; anyone who's got there all the same is gone.
+- `Extras` (the services' couriers and riders): they don't come to you there.
+
+`airfield/townRoads.ts` also gives the traffic the loop past Terminal 2's doors, so taxis get there; the services' road graph
+(`public/assets/real/drive.bin`, `node tools/build-drive-graph.mjs`) follows both. `tests/airside.test.ts` looks over the
+whole field and at every hour of the day.

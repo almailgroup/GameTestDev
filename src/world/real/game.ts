@@ -11,6 +11,7 @@
 import * as THREE from "three";
 import { Airfield } from "./airfield/Airfield";
 import { Planes } from "./airfield/Planes";
+import { airside } from "./airfield/airside";
 import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
 import { loadCharacters } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
@@ -69,7 +70,7 @@ import { StaticProbe } from "../../engine/vehicle/probe";
 import type { Ground } from "../../engine/vehicle/tyres";
 import { RealLife } from "./life/RealLife";
 import { StoodCars } from "./life/stoodCars";
-import { trafficRoads } from "./life/roads";
+import { townRoads } from "./airfield/townRoads";
 import type { Road } from "../traffic/roads";
 import { isCool, type Environment } from "../env/Environment";
 import { Rain } from "../env/Rain";
@@ -376,7 +377,7 @@ export async function startReal(s: Shared): Promise<void> {
     ground: peopleGround, sense: peopleSense, sight: peopleSight, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),
     // (in at the buildings' real doors, and about in the ones that are open)
     indoors: rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25), () => crowd.now) : null,
-    land: (x, z) => rw.coastAt(x, z) > 1.5, paved: (x, z) => !!realLife?.paved(x, z),
+    land: (x, z) => rw.coastAt(x, z) > 1.5, shut: fieldOn ? airside : undefined, paved: (x, z) => !!realLife?.paved(x, z),
     yours: (to, x, z, r) => drive.standing(to, x, z, r),
   });
   // (the bags, cups and phones in their hands)
@@ -540,7 +541,7 @@ export async function startReal(s: Shared): Promise<void> {
   const terrainAt = (x: number, z: number) => Math.max(SEA, source!.grid.heightAt(x, z));
   const flyLabels = new FlyLabels(stage, names, terrainAt, { mobile: quality.mobile });
   // (by the start, the Cybertruck and the full-size SUVs in a row, as in the small world: kept off the roads round it)
-  const startRoads = [...rw.nearTiles()].flatMap(t => trafficRoads(t).roads);
+  const startRoads = [...rw.nearTiles()].flatMap(t => townRoads(t).roads);
   const carScreen = new CarScreen(stage, undefined, { say: t => hud.toast(t), free: () => { if (document.pointerLockElement) document.exitPointerLock(); } });
   const drive = new Drive({
     seatView: { get: () => options.get("gameplay.driveView") === "seat", set: on => options.set("gameplay.driveView", on ? "seat" : "behind") },
