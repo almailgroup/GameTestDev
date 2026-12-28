@@ -453,10 +453,10 @@ const CUTS: Record<"tight" | "young" | "older" | "straight", Weighted<Cut>> = {
 };
 /** which of a woman's hairstyles suit whom less or more */
 const HERS: Partial<Record<Group | "old", Partial<Record<string, number>>>> = {
-  old: { hair_bun: 2.5, hair_bob: 1.8, hair_pixie: 1.6, hair_long: 0.4, hair_wave: 0.6, hair_pony: 0.7, hair_cloud: 0.6 },
-  african: { hair_braid: 3, hair_bun: 2, hair_cloud: 9, hair_long: 0.2, hair_wave: 0.3, hair_bob: 0.6, hair_pixie: 1.5 },
-  seAsian: { hair_long: 1.6, hair_pony: 1.4, hair_wave: 0.6, hair_cloud: 0 },
-  southAsian: { hair_braid: 2, hair_bun: 1.4, hair_bob: 0.5, hair_pixie: 0.3, hair_cloud: 0.3 },
+  old: { hair_bun: 2.5, hair_bob: 1.8, hair_pixie: 1.6, hair_long: 0.4, hair_wave: 0.6, hair_pony: 0.7, hair_cloud: 0.6, hair_ringlets: 0.5 },
+  african: { hair_braid: 3, hair_bun: 2, hair_cloud: 9, hair_ringlets: 5, hair_long: 0.2, hair_wave: 0.3, hair_bob: 0.6, hair_pixie: 1.5 },
+  seAsian: { hair_long: 1.6, hair_pony: 1.4, hair_wave: 0.6, hair_cloud: 0, hair_ringlets: 0.1 },
+  southAsian: { hair_braid: 2, hair_bun: 1.4, hair_bob: 0.5, hair_pixie: 0.3, hair_cloud: 0.3, hair_ringlets: 0.6 },
   western: { hair_bob: 1.6, hair_pixie: 1.6, hair_braid: 0.5 },
   gulf: { hair_pixie: 0.5 },
 };

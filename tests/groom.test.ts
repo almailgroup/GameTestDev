@@ -60,8 +60,40 @@ describe("hair and beards grown on the head", () => {
     }
   });
 
+  it("no cut with any beard goes over at a middle distance or from far off", () => {
+    for (const cut of Object.keys(SCALPS).filter(s => !HERS.includes(s))) for (const beard of Object.keys(BEARDS)) {
+      const f = man([cut, beard]);
+      expect(grown(kit, f, 1).tris.length / 3, `${cut} ${beard}`).toBeLessThan(1000);
+      expect(grown(kit, f, 2).tris.length / 3, `${cut} ${beard}`).toBeLessThan(300);
+    }
+  }, 90000);
+
+  it("no two men have quite the same hairline, and a young one's isn't a high one", () => {
+    // (how high up the middle of a forehead the first hair is, and out at the temple)
+    const line = (f: Figure): number[] => {
+      const l = grown(kit, f, 0);
+      return [0, 0.03, 0.046].map(x => { const y = l.of(2).filter(i => l.pos[i * 3 + 2]! > 0.03 && Math.abs(l.pos[i * 3]! - x) < 0.006).map(i => l.pos[i * 3 + 1]!).sort((a, b) => a - b); return y[Math.floor(y.length * 0.05)]!; });
+    };
+    const young = [0, 1, 2, 3, 4, 5, 6, 7].map(face => line(man(["hair_crop"], { face, ways: kit.header.ways.map((_, i) => (i ? face * 0.03 : 0)) }))), old = line(aged());
+    expect(new Set(young.map(l => l.map(y => y.toFixed(3)).join())).size).toBe(8);
+    const mid = young.map(l => l[0]!), mean = mid.reduce((a, b) => a + b, 0) / 8;
+    expect(Math.max(...mid) - Math.min(...mid)).toBeGreaterThan(0.004);
+    // (it was 1.717)
+    expect(mean).toBeLessThan(1.710);
+    expect(mean).toBeGreaterThan(1.695);
+    expect(old[2]!).toBeGreaterThan(young.reduce((a, l) => a + l[2]!, 0) / 8);
+  });
+
+  it("a fade ends in short hairs lying on the skin, close by on a computer", () => {
+    const f = man(["hair_fade"]), l = grown(kit, f, 0), uv = l.g.getAttribute("uv").array, { off } = headOf(f), low = l.of(2).filter(i => l.pos[i * 3 + 2]! < -0.02 && l.pos[i * 3 + 1]! < 1.655);
+    expect(low.length).toBeGreaterThan(20);
+    // (past the first metre across, in the second half along: the short hairs' own picture)
+    for (const i of low) { expect(uv[i * 2]! / 65535).toBeGreaterThanOrEqual(0.5); expect(uv[i * 2 + 1]! / 65535).toBeGreaterThan(0.24); }
+    for (const i of low.filter((_, k) => k % 7 === 0)) expect(off(l.pos, i).far).toBeLessThan(0.006);
+  });
+
   it("so does every cut and every beard, and each stands on its own head", () => {
-    const heads = [...Object.keys(SCALPS).filter(s => !HERS.includes(s)).map((s, i) => [s, ...(i % 2 ? ["beard_full"] : [])]), ...Object.keys(BEARDS).map(b => [b])];
+    const heads = [...Object.keys(SCALPS).filter(s => !HERS.includes(s)).map((s, i) => [s, ...[[], ["beard_full"], ["beard_long"]][i % 3]!]), ...Object.keys(BEARDS).map(b => [b])];
     expect(Object.keys(SCALPS).length).toBeGreaterThanOrEqual(29);
     expect(Object.keys(BEARDS).length).toBeGreaterThanOrEqual(6);
     for (const parts of heads) {
@@ -87,10 +119,15 @@ describe("hair and beards grown on the head", () => {
       for (const i of near.of(2)) low = Math.min(low, pos[i * 3 + 1]!);
       if (!(cut in HANGS)) { expect(low, cut).toBeGreaterThan(1.50); continue; }
       // (as far out from the middle as the cloth at that height that way round)
-      const cell = (i: number) => `${Math.round(pos[i * 3 + 1]! / 0.02)} ${Math.round(Math.atan2(pos[i * 3]!, -pos[i * 3 + 2]!) / 0.2)}`, out = (i: number) => Math.hypot(pos[i * 3]!, pos[i * 3 + 2]!), own = new Set(tris), cloth = new Map<string, number>();
-      for (const i of ix) if (!own.has(i) && Math.abs(pos[i * 3]!) < 0.15 && pos[i * 3 + 1]! < 1.5 && pos[i * 3 + 1]! > 1.2) cloth.set(cell(i), Math.max(cloth.get(cell(i)) ?? 0, out(i)));
+      const cell = (x: number, y: number, z: number) => `${Math.round(y / 0.02)} ${Math.round(Math.atan2(x, -z) / 0.2)}`, at = (i: number) => [pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!] as const;
+      const own = new Set(tris), cloth = new Map<string, number>();
+      // (the cloth's triangles, not only its corners: those are far apart down a back)
+      for (let t = 0; t < ix.length; t += 3) if (!own.has(ix[t]!)) for (let a = 0; a <= 4; a++) for (let b = 0; a + b <= 4; b++) {
+        const [p, q, r] = [at(ix[t]!), at(ix[t + 1]!), at(ix[t + 2]!)], [x, y, z] = [0, 1, 2].map(k => (p[k]! * a + q[k]! * b + r[k]! * (4 - a - b)) / 4) as [number, number, number];
+        if (Math.abs(x) < 0.15 && y < 1.5 && y > 1.2) cloth.set(cell(x, y, z), Math.max(cloth.get(cell(x, y, z)) ?? 0, Math.hypot(x, z)));
+      }
       let under = 0, all = 0;
-      for (const i of near.of(2)) { const c = cloth.get(cell(i)); if (c === undefined) continue; all++; if (out(i) < c - 0.004) under++; }
+      for (const i of near.of(2)) { const c = cloth.get(cell(...at(i))); if (c === undefined) continue; all++; if (Math.hypot(at(i)[0], at(i)[2]) < c - 0.004) under++; }
       if (cut !== "hair_bob" && cut !== "hair_bun") expect(all, cut).toBeGreaterThan(20);
       expect(under, `${cut}: of ${all}`).toBeLessThanOrEqual(all * 0.02);
     }
@@ -136,7 +173,7 @@ describe("hair and beards grown on the head", () => {
 
   it("two men with one cut don't wear it alike", () => {
     const heads = [1, 2, 3, 4, 5, 6].map(face => grown(kit, man(["hair_b"], { face }), 0)), top = heads.map(h => Math.max(...h.of(2).map(i => h.pos[i * 3 + 1]!)));
-    expect(new Set(heads.map(h => h.pos[h.of(2)[40]! * 3 + 1])).size).toBe(6);
+    expect(new Set(heads.map(h => h.pos[h.of(2).at(-40)! * 3 + 1])).size).toBe(6);
     expect(Math.max(...top) - Math.min(...top)).toBeGreaterThan(0.0015);
   });
 
@@ -232,8 +269,9 @@ describe("hair and beards grown on the head", () => {
 
   it("down the neck it comes to its lowest in the middle", () => {
     for (const cut of ["hair_b", "hair_crop"]) {
-      const { pos, of } = grown(kit, man([cut]), 0), low = (from: number, to: number) => {
-        const y = of(2).filter(i => pos[i * 3 + 2]! < -0.02 && Math.abs(pos[i * 3]!) >= from && Math.abs(pos[i * 3]!) < to).map(i => pos[i * 3 + 1]!).sort((a, b) => a - b);
+      const { g, pos, of } = grown(kit, man([cut]), 0), uv = g.getAttribute("uv").array, low = (from: number, to: number) => {
+        // (its own locks, not the short hairs it's faded out in)
+        const y = of(2).filter(i => uv[i * 2]! < 32768 && pos[i * 3 + 2]! < -0.02 && Math.abs(pos[i * 3]!) >= from && Math.abs(pos[i * 3]!) < to).map(i => pos[i * 3 + 1]!).sort((a, b) => a - b);
         return y[Math.floor(y.length * 0.02)]!;
       };
       expect(low(0, 0.015), cut).toBeLessThan(low(0.045, 0.06) - 0.006);

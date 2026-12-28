@@ -55,7 +55,7 @@ const SHIRT_DRESSES = [
 
 const SCARVES_ON = [[1.1, ["hijab_a", "underscarf"]], [0.7, ["hijab_b"]], [1, ["hijab_c|hijab_b"]], [0.8, ["shayla|hijab_a", "underscarf"]]] as const;
 // (what falls over the shoulders falls through cloth that stands off them)
-const LOOSE_HAIR = [[2.6, ["hair_pony"]], [1.2, ["hair_braid"]], [2.2, ["hair_bob"]], [1.6, ["hair_bun"]], [1, ["hair_pixie|hair_bob"]]] as const;
+const LOOSE_HAIR = [[2.6, ["hair_pony"]], [1.2, ["hair_braid"]], [2.2, ["hair_bob"]], [1.6, ["hair_bun"]], [1, ["hair_pixie|hair_bob"]], [0.6, ["hair_ringlets"]]] as const;
 // worn from the head, black over a dark house dress, held closed from inside
 const RAS = [
   "over #17171a ; top #33151f/#7a5a2c:print ; head #1c1c1f ; shoe #141416", "over #1a1a1c ; top #16282b ; head #17171a ; shoe #2a1b16", "over #141417 ; top #271634/#6a6070:print ; head #1a1a1c ; shoe #141416",

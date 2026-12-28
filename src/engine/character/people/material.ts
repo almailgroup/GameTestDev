@@ -564,6 +564,8 @@ vec3 hairWay;
 float hairShine = 1.0;
 // where on the strands' picture a pixel is, m
 vec2 hairLies = vec2(0.0);
+// short hairs, each one by itself: a fade's, groom.ts; and an eyebrow's
+bool shorn = false, browed = false;
 ${near ? "float hairTone = 0.5;" : `// one number for every strand, 0 … 1, running into the next
 float hairAt( float x ) { float i = floor( x ), f = fract( x ); return mix( fract( sin( i * 12.9898 ) * 43758.5453 ), fract( sin( ( i + 1.0 ) * 12.9898 ) * 43758.5453 ), f * f * ( 3.0 - 2.0 * f ) ); }`}
 // the sun on this pixel: how far it's turned to it, how far off itself its shadow is asked for, and what nearer than that isn't asked about
@@ -695,13 +697,17 @@ clothAt = vMapUv * vec2(4096.0, 2048.0);
       // (hair with a shape, groom.ts: two metres of picture, a half of its length for each kind of strand, 0 straight to 3 coiled)
       hairLies = vMapUv * 2.0; sx *= 2.0; sy *= 2.0;
       float curl = floor( hairLies.y * 2.0 );
+      shorn = hairLies.x > 1.0 && curl > 0.5; browed = hairLies.x > 1.0 && !shorn;
+      if ( shorn ) { curl = curl > 2.5 ? 3.0 : 0.0; hairLies *= 1.5; sx *= 1.5; sy *= 1.5; }
       // (no hair is ruled with a ruler: each wanders a little on its way, and a wavy one more)
       vec3 bend = curl < 0.5 ? vec3( 0.0005, 170.0, 330.0 ) : curl < 1.5 ? vec3( 0.0011, 240.0, 330.0 ) : curl < 2.5 ? vec3( 0.0020, 420.0, 260.0 ) : vec3( 0.0011, 1300.0, 620.0 );
       hairLies.x += bend.x * sin( hairLies.y * bend.y + hairLies.x * bend.z + 2.0 * sin( hairLies.x * 95.0 ) ) + 0.00012 * sin( hairLies.y * 520.0 - hairLies.x * 900.0 );
+      if ( shorn && curl > 2.5 ) hairLies.y += 0.0011 * sin( hairLies.x * 1500.0 + 3.0 * sin( hairLies.y * 210.0 ) );
     } else hairLies = vMapUv;
 ${near ? /* glsl */ `    // (hair has no picture: its uv are metres, across the strands and along them)
-    vec2 much = abs(vWeave.y - 4.0) < 0.5 ? vec2( ${(1 / HAIRS).toFixed(2)} ) : vec2( ${(1 / STRANDS[0]).toFixed(2)}, ${(1 / STRANDS[1]).toFixed(2)} );
-    pic = textureGrad( uClose, vec3( hairLies * much, abs(vWeave.y - 4.0) < 0.5 ? float(${LAYER.hairs}) : float(${LAYER.strands}) ), sx * much, sy * much );
+    bool single = shorn || abs(vWeave.y - 4.0) < 0.5;
+    vec2 much = single ? vec2( ${(1 / HAIRS).toFixed(2)} ) : vec2( ${(1 / STRANDS[0]).toFixed(2)}, ${(1 / STRANDS[1]).toFixed(2)} );
+    pic = textureGrad( uClose, vec3( hairLies * much, single ? float(${LAYER.hairs}) : float(${LAYER.strands}) ), sx * much, sy * much );
     // (none where it's combed too many ways at once: groom.ts)
     clothBump = vec2( vWeave.y > 4.5 ? mix( 0.5, pic.x, smoothstep( 0.03, 0.2, length( vWeave.xzw ) ) ) : pic.x, 0.5 );` : /* glsl */ `    // (hair: no strand is told from the next from here)
     pic = vec4( 0.5, 0.5, 0.5, abs(vWeave.y - 4.0) < 0.5 ? ${FAR_OFF.hairs} : ${FAR_OFF.strands} );
@@ -760,9 +766,16 @@ if (abs(vKind.x - 2.0) < 0.5 || vKind.x > 13.5) {
 #ifdef HAIR_CARDS
 ${near ? `  // (where strands are finer than a pixel they're cut by the lock, a millimetre or two wide, and locks finer than one
   // where hair covers half: strand by strand the edge of a head was a row of dots against the sky)
-  vec2 most = hairLies * ( abs(vWeave.y - 4.0) < 0.5 ? vec2( 11.0 ) : vec2( 13.0, 2.4 ) ), mx = dFdx( most ), my = dFdy( most );
-  float wide = fwidth( hairLies.x ), locks = textureGrad( uClose, vec3( most, abs(vWeave.y - 4.0) < 0.5 ? float(${LAYER.hairs}) : float(${LAYER.strands}) ), mx, my ).b;
-  locks = mix( mix( pic.b, locks, ( vWeave.y > 4.5 ? smoothstep( 0.0004, 0.0011, wide ) : smoothstep( 0.0002, 0.0007, wide ) ) ), 0.5, smoothstep( 0.0012, 0.003, wide ) );
+  bool ones = shorn || abs(vWeave.y - 4.0) < 0.5;
+  vec2 most = hairLies * ( ones ? vec2( 11.0 ) : vec2( 13.0, 2.4 ) ), mx = dFdx( most ), my = dFdy( most );
+  float wide = fwidth( hairLies.x ), locks = textureGrad( uClose, vec3( most, ones ? float(${LAYER.hairs}) : float(${LAYER.strands}) ), mx, my ).b;
+  if (shorn) {
+    // (short hairs thin out hair by hair from any distance: from further off the same picture larger, so its hairs are
+    // never finer than a pixel; blurred they came to a half everywhere, and a fade was cut off along a line)
+    float far = clamp( log2( max( wide, 0.0001 ) / 0.0004 ), 0.0, 3.0 ), one = exp2( -floor( far ) ) * ${(1 / HAIRS).toFixed(2)};
+    vec2 gx = dFdx( hairLies ), gy = dFdy( hairLies );
+    locks = mix( textureGrad( uClose, vec3( hairLies * one, float(${LAYER.hairs}) ), gx * one, gy * one ).b, textureGrad( uClose, vec3( hairLies * one * 0.5, float(${LAYER.hairs}) ), gx * one * 0.5, gy * one * 0.5 ).b, smoothstep( 0.35, 0.65, fract( far ) ) );
+  } else locks = mix( mix( pic.b, locks, ( vWeave.y > 4.5 ? smoothstep( 0.0004, 0.0011, wide ) : smoothstep( 0.0002, 0.0007, wide ) ) ), 0.5, smoothstep( 0.0012, 0.003, wide ) );
 ` : ""}  // strands over what share of it hair covers are left out: where it thins out they end one by one
   float kept = ${near ? "locks" : "pic.b"} - (1.02 - 1.04 * vFabric.x);
 ${near ? `  #ifdef COVERS
@@ -771,6 +784,8 @@ ${near ? `  #ifdef COVERS
   // (only hair grown lock by lock: in shells one over another, with the same strands in each, one that's half there is
   // half there in all of them, and the scalp shows through as a pale dash)
   diffuseColor.a = vWeave.y > 4.5 ? saturate(kept / clamp(fwidth(locks), 1e-4, 1.04 - 1.04 * vFabric.x) + 0.5) : step(0.0, kept);
+  // (from further off yet, where even bunches of them are finer than a pixel, a fade lets through as much as is between them)
+  if (shorn) diffuseColor.a = mix(diffuseColor.a, saturate(1.15 * vFabric.x), smoothstep(0.0018, 0.0036, wide));
   if (diffuseColor.a <= 0.0) discard;
   #else
   if (kept < 0.0) discard;
@@ -789,10 +804,10 @@ ${near ? `  // grey hairs among the rest, the head's share of them or the beard'
     // dark one among them is no darker than half way back; where strands are finer than a pixel, their share)
     // (and down where it's combed apart, or too many ways at once, no strand is told from the next: groom.ts)
     pic.a = mix(0.5, pic.a, smoothstep(0.35, 0.65, hairy) * smoothstep(0.03, 0.2, length(vWeave.xzw)));
-    vec3 own = hairLies.x > 1.0 ? uBrow : vTintA.rgb;
-    float some = hairLies.x > 1.0 ? 0.0 : clamp(vTintB.r + (vFabric.z - 0.5) * min(1.0, 3.0 * vTintB.r) * 0.9, 0.0, 1.0);
+    vec3 own = browed ? uBrow : vTintA.rgb;
+    float some = browed ? 0.0 : clamp(vTintB.r + (vFabric.z - 0.5) * min(1.0, 3.0 * vTintB.r) * 0.9, 0.0, 1.0);
     grey = some <= 0.0 ? 0.0 : mix(smoothstep(-0.2, 0.2, (pic.a - 0.2) * 1.25 - 1.0 + some), some, max(0.35, smoothstep(0.00025, 0.0009, fwidth(hairLies.x))));
-    if (hairLies.x <= 1.0) own = mix(own, mix(uBrow, uGrey.rgb, 0.45) * 0.78, min(1.0, vTintB.r * 1.5));
+    if (!browed) own = mix(own, mix(uBrow, uGrey.rgb, 0.45) * 0.78, min(1.0, vTintB.r * 1.5));
     diffuseColor.rgb = max(mix(own, uGrey.rgb, grey) * mix(0.72 + 1.05 * (pic.a - 0.02), 0.84 + 0.25 * pic.a, grey) * (0.88 + 0.24 * vFabric.z) * mix(0.4 + 0.6 * hairy, 0.66 + 0.34 * hairy, grey), vec3(0.008));
     // (light goes on through pale hair: between its locks it is never as dark, or every lock was a brush mark)
     clothHollow = mix(0.4 + 0.6 * hairy, 0.62 + 0.38 * hairy, grey);

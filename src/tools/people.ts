@@ -36,6 +36,7 @@ import { lit } from "../world/env/shared";
  *   &greet=shake|nose|cheek&s=1.6  in twos, greeting (as playground/crowd/social.ts has them), at that second of it
  *   &holds=bag|phone               something in the left hand
  *   &lod=0|1|2                     a level of detail (else by distance)
+ *   &yaw=40                       their head turned that far to a side, degrees
  *   &phone=1                       as a phone draws them: never with the close-up shader (with &lod=1, its finest level of detail)
  *   &feet=0                        without the shade under their feet
  *   &dust=0.7 &grey=0.4 &beardGrey=0.8 &limbal= &flush= &melanin= &undertone=   numbers the shader takes for a person (material.ts Tones)
@@ -190,6 +191,13 @@ function pose(dt: number): void {
     c.root.updateMatrixWorld(true);
     s.stand.apply(1, dt);
     s.bearing.apply(dt, { yaw: c.root.rotation.y, v: 0, turn: 0, on: 1, arms: false });
+    // (their head turned to a side: a third of it each by the neck's two bones and the head's own)
+    if (q.get("yaw")) for (const name of ["neck_01", "neck_02", "Head"]) c.root.traverse(b => {
+      if (b.name !== name) return;
+      c.root.updateMatrixWorld(true);
+      const up = b.parent!.getWorldQuaternion(new THREE.Quaternion()), by = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rad(num("yaw", 0)) / 3);
+      b.quaternion.premultiply(by.premultiply(up.clone().invert()).multiply(up));
+    });
   });
 }
 // (settled: the stance eases in over a third of a second)
