@@ -49,6 +49,8 @@ export const APART = 0.44;
 
 export class Queue {
   readonly line: Line; readonly members: Soul[] = [];
+  /** those behind its end till there's room in it, and where they stand */
+  readonly late: Soul[] = []; back: P2[] | null = null;
   readonly L: number; readonly level: Level; readonly id: string; readonly desks: string;
   constructor(q: QueueData) { this.line = new Line(q.pts); this.L = this.line.length; this.level = q.level; this.id = q.id; this.desks = q.desks; }
   /** how much room each takes up behind the one before */
@@ -85,6 +87,10 @@ export interface Desk { at: Place; staff: Soul | null; by: Soul | null; machine:
 
 /** how much is going on at an hour, 0 … 1: an airport's never empty, and fullest in the evening and before dawn */
 export function bustle(h: number): number { const b = (at: number, w: number): number => Math.exp(-((((h - at + 36) % 24 - 12) / w) ** 2)); return Math.min(1, 0.42 + 0.5 * b(8, 2.6) + 0.58 * b(19.5, 3.4) + 0.42 * b(0.5, 2.6) + 0.25 * b(14, 2.4)); }
+
+/** how far on they are when you come upon them (a day's stages, in `leaves` and `lands`): so many up to each */
+const LEAVES = [[0.17, 0.8, 1], [0.4, 1, 2], [0.56, 2, 3], [0.69, 3, 4], [0.78, 4, 5], [1, 5, 6.9]] as const, LANDS = [[0.18, 1, 2], [0.48, 2, 3], [0.82, 3, 4], [1, 4, 5.4]] as const;
+const among = (x: number, l: readonly (readonly [number, number, number])[]): number => { let was = 0; for (const [to, a, b] of l) { if (x < to) return a + (b - a) * (x - was) / (to - was); was = to; } return l[l.length - 1]![2]; };
 
 export interface FolkOptions {
   /** how many there may be, staff and all */
@@ -158,10 +164,10 @@ export class Folk {
       }
     };
     const k = lite ? 0.5 : 1, n = (x: number): number => Math.max(1, Math.round(x * k));
-    for (let c = 1; c <= 6; c++) staff(`checkin:${c}`, "desk", lite ? (c % 2 ? 2 : 1) : 2 + (c % 3 === 1 ? 1 : 0), "clerk");
+    for (let c = 1; c <= 6; c++) staff(`checkin:${c}`, "desk", lite ? 1 : 2, "clerk");
     staff("info", "desk", n(2), "clerk"); staff("wrap", "desk", 1, "keeper"); staff("taxi", "desk", 1, "clerk"); staff("welcome", "desk", 1, "keeper"); staff("welcome2", "desk", 1, "keeper");
-    for (let q = 0; q < 5; q++) if (!lite || q % 2 === 0) staff(`lane:${q}`, "desk", lite ? 1 : 2, "officer", false);
-    staff("booth:a", "desk", n(2), "officer"); staff("booth:b", "desk", n(4), "officer"); staff("in:a", "desk", n(2), "officer"); staff("in:b", "desk", n(3), "officer"); staff("in:c", "desk", n(2), "officer"); staff("visa", "desk", n(2), "officer");
+    for (let q = 0; q < 5; q++) if (q % 2 === 0) staff(`lane:${q}`, "desk", lite ? 1 : 2, "officer", false);
+    staff("booth:a", "desk", 1, "officer"); staff("booth:b", "desk", n(3), "officer"); staff("in:a", "desk", 1, "officer"); staff("in:b", "desk", 2, "officer"); staff("in:c", "desk", n(2), "officer"); staff("visa", "desk", n(2), "officer");
     staff("customs", "desk", 2, "officer", false); staff("lost", "till", 1, "clerk"); staff("dutytill", "till", n(2), "keeper"); staff("lounge", "till", 1, "clerk");
     for (const g of [29, 30, 31, 32]) staff(`gate:${g}`, "desk", lite ? 1 : 2, "clerk");
     for (const of of [...new Set(this.d.places.map(p => p.of))]) if (/^shop:|^food:/.test(of) && (!lite || r() < 0.55)) { staff(of, "till", of === "shop:tickets" || of === "shop:carhire" ? n(2) : 1, "keeper"); if (of === "shop:exchange") staff(of, "desk", n(2), "clerk"); }
@@ -206,6 +212,7 @@ export class Folk {
 
   /** all of it a moment on. `you`: where whoever's playing is, on the plan */
   tick(dt: number, you: { u: number; v: number; y: number } | null): void {
+    this.clock += dt;
     this.dt = dt = Math.min(dt, 0.1); this.n++;
     if (you) { this.you.u = you.u; this.you.v = you.v; this.you.y = you.y; this.you.on = true; } else this.you.on = false;
     if ((this.hourly -= dt) <= 0) { this.hourly = 1; this.look(); }
@@ -235,7 +242,7 @@ export class Folk {
     this.look(); this.grid.clear();
     const b = bustle(this.o.hour());
     let out = 0, all = 0; for (const y of this.pool) all += y.all.length;
-    for (const y of this.pool) { if (out > all * b) break; if (y.all.some(p => p.script)) continue; out += y.all.length; this.begin(y, y.all[0]!.role === "lands" ? 1 + this.r() * 4.4 : y.all[0]!.role === "leaves" ? 0.8 + this.r() * 6.1 : 1 + this.r() * 5); }
+    for (const y of this.pool) { if (out > all * b) break; if (y.all.some(p => p.script)) continue; out += y.all.length; this.begin(y, y.all[0]!.role === "lands" ? among(this.r(), LANDS) : y.all[0]!.role === "leaves" ? among(this.r(), LEAVES) : 1 + this.r() * 5); }
   }
   private begin(y: Party, stage: number): void {
     const r = this.r; y.at.clear(); y.sees.clear();
@@ -251,7 +258,7 @@ export class Folk {
   private readonly held = new Map<Soul, Set<Place>>(); private readonly at = new Map<Soul, Desk>();
   private take(p: Soul, at: Place): void { this.taken.add(at); let s = this.held.get(p); if (!s) this.held.set(p, s = new Set()); s.add(at); }
   /** let go of whatever place or desk was theirs */
-  private drop(p: Soul): void { const s = this.held.get(p); if (s) { for (const a of s) this.taken.delete(a); s.clear(); } const d = this.at.get(p); if (d) { d.by = null; this.at.delete(p); } if (p.q) p.q.of.leave(p); }
+  private drop(p: Soul): void { const s = this.held.get(p); if (s) { for (const a of s) this.taken.delete(a); s.clear(); } const d = this.at.get(p); if (d) { d.by = null; this.at.delete(p); } if (p.q) p.q.of.leave(p); for (const q of this.queues.values()) { const k = q.late.indexOf(p); if (k >= 0) q.late.splice(k, 1); } }
 
   // ---- how they get about -----------------------------------------------------------------------------------------
 
@@ -378,13 +385,43 @@ export class Folk {
   /** is there somebody close before them, that way? */
   private behind(p: Soul, du: number, dv: number): boolean { let near = false; this.around(p, 1.25, (_o, a, b) => { if (a * du + b * dv > 0.05 && Math.abs(a * dv - b * du) < 0.6) near = true; }); return near; }
   /** wait in a line till it's their turn at one of its desks */
+  /** where those stand who can't get into a line yet: on from its end, and round whatever's there */
+  private backOf(q: Queue): P2[] {
+    if (q.back) return q.back;
+    const nav = this.nav[q.level]!, e = q.line.p(q.L), t = q.line.dir(q.L - 0.1), out: P2[] = [], others = [...this.queues.values()].filter(o => o.level === q.level);
+    const free = (x: number, y: number): boolean => nav.open(x, y) && nav.open(x + 0.2, y) && nav.open(x - 0.2, y) && nav.open(x, y + 0.2) && nav.open(x, y - 0.2) && !out.some(o => Math.hypot(o[0] - x, o[1] - y) < 0.7) && !others.some(o => o !== q && o.line.near([x, y]).d < 0.6);
+    let u = e[0], v = e[1], a = Math.atan2(t[0], t[1]);
+    // (straight on if they can, else the way that turns least and has the most room after it)
+    while (out.length < 30) {
+      let best = 9, at: P2 | null = null, to = a;
+      for (const step of out.length ? [0.8] : [0.6, 0.9, 1.2, 1.5]) {
+        for (let k = -8; k <= 8; k++) { const b = a + k * Math.PI / 12, x = u + Math.sin(b) * step, y = v + Math.cos(b) * step; if (!free(x, y)) continue; let room = 0; while (room < 6 && free(x + Math.sin(b) * 0.8 * (room + 1), y + Math.cos(b) * 0.8 * (room + 1))) room++; const cost = Math.abs(k) * 0.12 + (6 - room) * 0.1; if (cost < best) { best = cost; at = [x, y]; to = b; } }
+        if (at) break;
+      }
+      if (!at) break;
+      [u, v] = at; a = to; out.push(at);
+    }
+    if (!out.length) out.push([e[0] + t[0] * 0.5, e[1] + t[1] * 0.5]);
+    return q.back = out;
+  }
+  /** to a line's end and into it, in turn (`stop`: they needn't after all) */
+  private *joins(p: Soul, q: Queue, stop: () => boolean = () => false): Generator<void, boolean, void> {
+    const spots = this.backOf(q), t = q.line.dir(q.L - 0.1), first = spots[0]!; yield* this.go(p, first[0], first[1], q.late.length > 4 ? 6 : 3.2, 0);
+    q.late.push(p); let was = 0;
+    for (;;) {
+      const i = q.late.indexOf(p); if (stop() || i < 0) { if (i >= 0) q.late.splice(i, 1); return false; }
+      const at = spots[Math.min(i, spots.length - 1)]!, d = Math.hypot(at[0] - p.u, at[1] - p.v);
+      // (the first of them, or the next if the first can't get there; nobody holds everybody up)
+      const far = (o: Soul): number => Math.hypot(first[0] - o.u, first[1] - o.v), one = q.late[0]!;
+      if (!q.full && (i === 0 ? far(p) < 1 : far(p) < 0.8 && (far(one) > 1.6 || !one.script))) { q.late.splice(i, 1); q.join(p); return true; }
+      if (d > (i >= spots.length ? 2 + (i - spots.length) * 0.4 : was === i ? 1.1 : 0.45)) { was = i; yield* this.go(p, at[0], at[1], i >= spots.length ? 1.8 : 0.3, 0); }
+      this.halt(p); const on = i ? spots[Math.min(i, spots.length) - 1]! : [p.u - t[0], p.v - t[1]]; this.face(p, Math.atan2(on[0]! - p.u, on[1]! - p.v)); yield;
+    }
+  }
   private *queue(p: Soul, id: string, take: (d: Desk) => boolean = () => true): Generator<void, Desk | null, void> {
-    const q = this.queues.get(id)!, e = q.line.p(q.L), t = q.line.dir(q.L - 0.1);
+    const q = this.queues.get(id)!;
     if (!p.q) {
-      // (to its end, a little short of it if there's somebody there)
-      yield* this.go(p, e[0] + t[0] * 0.55, e[1] + t[1] * 0.55, 1.6, 0);
-      for (let w = 0; q.full && w < 90; w += this.dt) { this.halt(p); this.face(p, Math.atan2(-t[0], -t[1])); yield; }
-      q.join(p);
+      yield* this.joins(p, q);
     }
     p.busy = "queue"; p.stance = p.case_ ? "pull" : p.trolley ? "push" : p.id % 3 === 0 ? "phone" : p.id % 5 === 1 ? "fold" : "easy";
     let d: Desk | null = null;
@@ -449,10 +486,12 @@ export class Folk {
   /** how far to one side of a portal's middle they keep, m */
   private lane(o: { u: number; v: number; level: Level }, x: number, y: number, p: Soul): number { const nav = this.nav[o.level]!; for (const w of [1 + p.side * 0.5 + (p.id % 3) * 0.25, 0.7, 0.35]) if (nav.open(o.u + x * w, o.v + y * w)) return w; return 0; }
   /** in through a portal: when there's room, and nobody would see them come out of nothing */
+  /** when somebody last came in at each door */
+  private readonly came = new Map<string, number>(); private clock = 0;
   private *enter(p: Soul, id: string): Generator<void, boolean, void> {
     const o = this.d.portals.find(q => q.id === id)!, du = o.mouth[0] - o.u, dv = o.mouth[1] - o.v, l = Math.hypot(du, dv) || 1, w = this.lane(o, dv / l, -du / l, p), u = o.u + dv / l * w, v = o.v - du / l * w;
     p.on = false; p.level = o.level;
-    for (let t = p.nth * -0.7; ; t += this.dt) { yield; if (t < 0) continue; if (t > 50) return false; const y = this.ground(o.level, u, v); p.u = u; p.v = v; p.y = y; if (id.startsWith("kerb") && this.o.seen(u, v, y)) continue; let ok = true; this.around(p, 0.95, () => { ok = false; }); if (ok) break; }
+    for (let t = p.nth * -0.7; ; t += this.dt) { yield; if (t < 0) continue; if (t > 50) return false; const y = this.ground(o.level, u, v); p.u = u; p.v = v; p.y = y; if (id.startsWith("kerb") && this.o.seen(u, v, y)) continue; let ok = true; this.around(p, 0.95, () => { ok = false; }); if (this.clock - (this.came.get(id) ?? -9) < 1.1) ok = false; if (ok) { this.came.set(id, this.clock); break; } }
     this.put(p, u, v, o.level, Math.atan2(du, dv)); p.on = true; p.show = id.startsWith("kerb") ? 1 : 0; p.stance = "easy";
     yield* this.go(p, o.mouth[0] + dv / l * w, o.mouth[1] - du / l * w, 1.4, 0);
     return true;
@@ -478,7 +517,13 @@ export class Folk {
   private *leaves(p: Soul, from: number): Generator<void, void, void> {
     const y = p.party, r = this.r, first = p.nth === 0;
     const row = this.shared(p, "row", () => 1 + Math.floor(r() * 6)), kiosk = this.shared(p, "kiosk", () => r() < 0.3), wraps = this.shared(p, "wrap", () => r() < 0.1);
-    if (from < 1) { if (!(yield* this.enter(p, this.shared(p, "door", () => { const x = r(); return x < 0.7 ? `kerb:${1 + Math.floor(r() * 3)}` : x < 0.85 ? "carpark" : "metro"; })))) return; }
+    if (from < 1) {
+      // (early: a seat in the hall till they've a mind to go; or they've sat there a while when you come)
+      const seats = this.all("seat", of => of === "seat").filter(a => a.hall === "land" && a.level === 0 && a.u > -20), sat = from >= 0.8;
+      const early = this.shared(p, "early", () => { if (!sat && r() > 0.45) return null; const f = seats.filter(a => !this.taken.has(a)), a = f[Math.floor(r() * f.length)]; return a ? [a.u, a.v] as P2 : null; }), stay = this.shared(p, "stay", () => 30 + r() * 110);
+      if (!(sat && early) && !(yield* this.enter(p, this.shared(p, "door", () => { const x = r(); return x < 0.7 ? `kerb:${1 + Math.floor(r() * 3)}` : x < 0.85 ? "carpark" : "metro"; })))) return;
+      if (early) { const a = this.spot(p, seats, early, 1); if (a) yield* this.sit(p, a, t => t > stay + p.nth * 0.8, sat); this.shown(p, sat, a); if (!p.on) return; }
+    }
     if (from < 2) {
       if (from >= 1) { if (!(yield* this.begins(p, `checkin:${row}`))) return; }
       else if (kiosk || (!p.case_ && !p.trolley && y.all.length === 1)) { const d = first ? this.desk("kiosk", p) : null; if (d) { yield* this.counter(p, d, 6 + r() * 8); this.free_(p); } else if (!first) { yield* this.go(p, 54 + (row > 3 ? 32 : 0) + p.side * 1.6, 153.4, 2); yield* this.wait(p, 8); } }
@@ -488,7 +533,7 @@ export class Folk {
         // (a party stands in line together, and goes up to the desk together)
         const d = first ? yield* this.queue(p, `checkin:${row}`) : null;
         if (first && d) {
-          y.sees.set("desk", d); yield* this.counter(p, d, 10 + r() * 16);
+          y.sees.set("desk", d); yield* this.counter(p, d, 14 + r() * 24);
           if (p.trolley || p.case_) { this.checked(p, d); p.trolley = false; p.case_ = false; yield* this.wait(p, 3); }
           this.free_(p); y.sees.set("done", true);
         } else if (!first) {
@@ -518,14 +563,12 @@ export class Folk {
   private *queueWith(p: Soul, id: string): Generator<void, void, void> {
     const y = p.party, q = this.queues.get(id)!, lead = y.all[0]!;
     if (!p.q) {
-      const e = q.line.p(q.L), t = q.line.dir(q.L - 0.1);
-      yield* this.go(p, e[0] + t[0] * (0.55 + p.nth * 0.7), e[1] + t[1] * (0.55 + p.nth * 0.7), 1.6, 0);
-      for (let w = 0; w < 60 && !y.sees.get("desk") && (q.full || !(lead.q || y.sees.get("desk"))); w += this.dt) { this.halt(p); yield; }
-      if (y.sees.get("desk")) return;
-      q.join(p);
+      for (let w = 0; w < 60 && !y.sees.get("desk") && !lead.q && !q.late.includes(lead); w += this.dt) { if (Math.hypot(p.u - lead.u, p.v - lead.v) > 2.4 && lead.on && lead.level === p.level) yield* this.go(p, lead.u, lead.v, 1.5, 0); this.halt(p); yield; }
+      if (y.sees.get("desk") || !(yield* this.joins(p, q, () => !!y.sees.get("desk")))) return;
     }
     p.stance = p.case_ ? "pull" : "easy";
-    while (!y.sees.get("desk") && lead.script && p.q) yield;
+    // (theirs is at a desk: up to it too, once there's nobody else's before them in line)
+    while (p.q && lead.script && !(y.sees.get("desk") && q.members.slice(0, q.members.indexOf(p)).every(o => o.party === y))) yield;
     if (p.q) q.leave(p);
   }
   /** a bag onto the scale, along the belts and out through the flap */
@@ -546,7 +589,7 @@ export class Folk {
   private *security(p: Soul, here: boolean): Generator<void, boolean, void> {
     if (here && !(yield* this.begins(p, "security"))) return false;
     const q = this.queues.get("security")!;
-    if (!p.q) { const e = q.line.p(q.L), t = q.line.dir(q.L - 0.1); yield* this.go(p, e[0] + t[0] * 0.55, e[1] + t[1] * 0.55, 1.6, 0); for (let w = 0; q.full && w < 90; w += this.dt) { this.halt(p); yield; } q.join(p); }
+    if (!p.q) yield* this.joins(p, q);
     p.stance = p.case_ ? "pull" : p.id % 3 ? "easy" : "phone"; p.busy = "queue";
     // (a lane whose first place is free, with an officer at it)
     let k = -1; while (k < 0) { yield; if (q.members[0] !== p || p.q!.s > 0.12) continue; let best = 9; for (let n = 0; n < 5; n++) { const t = this.places(`lane:${n}`, "tray")[0]!; if (this.taken.has(t) || !this.officers(n)) continue; const e = Math.abs(((n * 3 + p.id) % 5)); if (e < best) { best = e; k = n; } } }
@@ -574,7 +617,7 @@ export class Folk {
     if (gate) {
       let d = this.desk("egate", p); if (!d) { yield* this.go(p, 82 + p.side, 85, 2); while (!d) { this.halt(p); yield; d = this.desk("egate", p); } }
       yield* this.go(p, d.at.u - 1.1, d.at.v, 0.6, 0); yield* this.turn(p, Math.PI / 2); p.stance = "reach"; yield* this.wait(p, 2 + this.r() * 2); p.stance = "easy"; yield* this.go(p, d.at.u + 2.6, d.at.v, 0.8, 0); this.free_(p);
-    } else { const d = yield* this.queue(p, id); if (d) { yield* this.counter(p, d, 5 + this.r() * 9); this.heard?.("stamp", p.u, p.v, p.y); this.free_(p); } }
+    } else { const d = yield* this.queue(p, id); if (d) { yield* this.counter(p, d, 7 + this.r() * 12); this.heard?.("stamp", p.u, p.v, p.y); this.free_(p); } }
     yield* this.go(p, 98 + p.side + this.r() * 3, 58 + this.r() * 10, 2); yield* this.together(p, "pass"); return true;
   }
   private *duty(p: Soul, here: boolean): Generator<void, void, void> {
@@ -657,7 +700,7 @@ export class Folk {
         yield* this.go(p, -146 + p.side, 48, 3);
       }
       if (id === "in:visit" && p.sort === "tourist" && first && !p.q && r() < 0.4) { const d = this.desk("visa", p); if (d) { yield* this.counter(p, d, 14 + r() * 12); this.free_(p); } }
-      const d = yield* this.queue(p, id); if (d) { yield* this.counter(p, d, 6 + r() * 10); this.heard?.("stamp", p.u, p.v, p.y); this.free_(p); }
+      const d = yield* this.queue(p, id); if (d) { yield* this.counter(p, d, 8 + r() * 13); this.heard?.("stamp", p.u, p.v, p.y); this.free_(p); }
       yield* this.go(p, -66 + p.side, 60 + r() * 8, 2.5); yield* this.together(p, "in");
     }
     if (from < 4) {

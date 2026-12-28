@@ -39,10 +39,10 @@ export class People implements Dweller {
 
   constructor(private readonly terminal: Terminal, private readonly o: { assets: CharacterAssets; mobile: boolean; hour(): number; prays?(): boolean; sound?(): { ctx: AudioContext; out: AudioNode } | null; physics?: PhysicsWorld; compile?: (o: THREE.Object3D) => Promise<unknown> }) {
     const d = terminal.data!;
-    this.folk = new Folk(d, { max: o.mobile ? 96 : 235, seed: 77, ways: { ask: (level, a, b, taste, then) => terminal.way(level, a, b, taste, then) }, flights: terminal.flights, hour: o.hour, seen: (u, v, y) => this.sees(u, v, y), ...(o.prays ? { prays: o.prays } : {}) });
+    this.folk = new Folk(d, { max: o.mobile ? 120 : 340, seed: 77, ways: { ask: (level, a, b, taste, then) => terminal.way(level, a, b, taste, then) }, flights: terminal.flights, hour: o.hour, seen: (u, v, y) => this.sees(u, v, y), ...(o.prays ? { prays: o.prays } : {}) });
     this.bodies = new Bodies(o.assets, { mobile: o.mobile });
     this.solids = o.physics ? new Solids(o.physics) : null;
-    this.bags = new Luggage(boardsNames, { case: 160, lying: 90, pack: 90, trolley: 24, phone: 60, board: 24, dark: 260 });
+    this.bags = new Luggage(boardsNames, { case: 200, lying: 90, pack: 120, trolley: 30, phone: 80, board: 24, dark: 400 });
     this.kept = this.folk.souls.map(p => ({ cx: 0, cz: 0, cyaw: 0, tilt: 0, case_: caseColour(p.seed), pack: packColour(p.seed), seen: false, walk: false }));
     this.making = this.bodies.make(k => looksOf(this.folk.souls[k]!), this.folk.souls.map(p => p.child));
     terminal.group.add(this.bodies.group, this.bags.group);
@@ -105,7 +105,7 @@ export class People implements Dweller {
         const cx = x - s * back - c * side, cz = z - c * back + s * side; k.cyaw = yaw;
         L.put("case", cx, p.y, cz, k.cyaw, 0.62 * e, 0, 1, 1, 1, k.case_); if (d < 45) L.put("dark", cx, p.y + 0.013, cz, k.cyaw, 0, 0, 0.62, 1, 0.5);
       }
-      if (p.trolley) L.put("trolley", x, p.y, z, yaw, 0, 0, 1, 1, 1, k.case_);
+      if (p.trolley) L.put("trolley", x + s * 0.3 * sat, p.y, z + c * 0.3 * sat, yaw, 0, 0, 1, 1, 1, k.case_);
       if (p.pack && d < 60) { if (sat > 0.5) L.put("pack", x + s * 0.42 + c * 0.3, p.y + 0.23, z + c * 0.42 - s * 0.3, yaw + 0.5, 0, 0, 1, 1, 1, k.pack); else L.put("pack", x - s * 0.1 * size, p.y + 1.2 * size, z - c * 0.1 * size, yaw, 0.06, 0, size * (p.child ? 1.05 : 1), size, size, k.pack); }
       if ((way === "phone" || way === "sit1" || way === "walkPhone" || way === "call" || way === "walkCall") && d < 22) { const call = way === "call" || way === "walkCall", h = B.hand(p.id, 0, x, p.y, z, yaw, HAND); L.put("phone", h.x, h.y, h.z, call ? yaw + 1.5 : yaw + Math.PI, call ? 0.2 : -0.85, 0); }
       if (p.board && way === "board") { const a = B.hand(p.id, 0, x, p.y, z, yaw, HAND), ax = a.x, ay = a.y, az = a.z, b = B.hand(p.id, 1, x, p.y, z, yaw, HAND); L.put("board", (ax + b.x) / 2 + s * 0.02, (ay + b.y) / 2 + 0.05, (az + b.z) / 2 + c * 0.02, yaw, -0.12, 0, 1, 1, 1, null, Math.max(0, boardsNames.indexOf(p.board))); }
