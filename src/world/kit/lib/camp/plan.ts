@@ -218,7 +218,7 @@ export function campPlan(kind: CampKind, seed: number): CampPlan {
     sleep(F(-11.4), back + 4, F(0.6));
     p.fire = { x: F(1.4), z: 0.8, r: 0.7, kind: pick(r, ["bricks", "drum", "bricks"]) };
     p.play = [F(3), 9.6];
-    thing("cabin", F(-3.8), back + 2.6, 0, { w: 4.4, d: 2.4 }); thing("toilets", F(14.6), back + 3, F(-1.57), { n: 2, dye: pick(r, ["plain", "sky"]) }); thing("grill", F(-5.6), back + 6, 0.1); thing("wood", F(-4.4), 3.6, F(-0.3)); thing("jugs", F(-1.2), back + 4.4); thing("trampoline", F(10.6), 11.4); thing("dish", F(9.6), back + 2);
+    thing("cabin", F(-3.8), back + 2.6, 0, { w: 4.4, d: 2.4 }); thing("toilets", F(14.6), back + 3, F(-1.57), { n: 2, dye: pick(r, ["plain", "sky"]) }); thing("grill", F(-5.6), back + 6, 0.1); thing("wood", F(-4.4), 3.6, F(-0.3)); thing("jugs", F(-2), back + 4.5); thing("trampoline", F(10.6), 11.4); thing("dish", F(9.6), back + 2);
     if (r() < 0.6) thing("goals", F(1.2), 11.2, 0, { w: 9 }); else thing("net", F(1), 11.4, 0, { w: 8 });
     cars(2, F(-13), 9.4, F(3.2), F(0.15));
     p.poles = [[F(-5.6), -4.6], [F(8.2), -4.4], [F(7.6), 6.4], [F(-6), 6.6], [F(1.2), 7.6]];
