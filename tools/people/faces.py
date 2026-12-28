@@ -266,7 +266,7 @@ def paint_masks(fig, pos, nor, on, skin_photo, brows, rim):
     ragged = blotch * 0.0009 + fine / fine.std() * 0.0009
     # (a woman's lower and round, a man's square, and further back at the temples)
     man = fig.sex == "m"
-    over_ = y - (L["eye"] + (0.071 + 0.007 * np.exp(-(((x - 0.036) / 0.014) ** 2)) if man else 0.076 - 5.0 * np.maximum(0, x - 0.014) ** 2))
+    over_ = y - (L["eye"] + (0.065 + 0.007 * np.exp(-(((x - 0.036) / 0.014) ** 2)) if man else 0.068 - 4.5 * np.maximum(0, x - 0.014) ** 2))
     edge = edge + (0 if man else 0.007 * step(L["eye"] + 0.005, L["eye"] + 0.03, y))
     back = np.where((y > e[1] - 0.012) & ((x > 0.050) | (y > L["eye"] + 0.055)), edge - z, -0.03)
     k = np.clip(0.5 + (over_ - back) / 0.044, 0, 1)

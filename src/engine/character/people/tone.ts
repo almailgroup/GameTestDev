@@ -89,6 +89,12 @@ const EYES = {
 } as const;
 export type EyeName = keyof typeof EYES;
 
+/** hair goes with skin: the lighter colours come with the fairer of a people, and a dark man's hair is black or nearly (light: how light a colour is, 0 … 255) */
+function suits(colour: string, melanin: number): string {
+  const [r, g, b] = rgb(colour), light = 0.3 * r + 0.59 * g + 0.11 * b;
+  return light <= 54 || melanin < 0.32 ? colour : melanin < 0.45 ? BROWN : DARK;
+}
+
 export const FOLK: Record<Kin, Folk> = {
   gulf: {
     skin: [0.2, 0.62, 0.42], under: [0.1, 1], hair: [[6, BLACK], [3, SOFT], [1.5, DARK], [0.3, BROWN]],
@@ -175,7 +181,7 @@ export function toneFor(r: () => number, o: ToneOf): Tone {
   const old = clamp((o.years - 40) / 40);
   const white = 0.78 - 0.06 * old - 0.03 * r();
   // ---- hair: its own colour, and the grey that comes from an age of its own
-  const natural = choose(r, folk.hair), tint = r() * 2 - 1;
+  const natural = suits(choose(r, folk.hair), melanin), tint = r() * 2 - 1;
   const onset = 30 + r() * 22, all = onset + 16 + r() * 16;
   let greyShare = clamp((o.years - onset) / (all - onset));
   const undyed = greyShare;
@@ -184,8 +190,8 @@ export function toneFor(r: () => number, o: ToneOf): Tone {
   // (fewer the older they are: at seventy most have let it go white)
   const hides = r(), light = r(), still = 1 - 0.65 * clamp((o.years - 56) / 14);
   if (greyShare > 0.25 && hides < (o.sex === "female" ? (o.shown ? 0.6 : 0.2) * still : o.kin === "arab" || o.kin === "gulf" ? 0.22 : 0.1)) { greyShare *= 0.12; dyed = true; }
-  if (o.sex === "female" && o.shown && light < still * (o.kin === "western" ? 0.3 : o.kin === "arab" || o.kin === "gulf" ? 0.24 : o.kin === "seAsian" ? 0.14 : 0.04)) { hairNow = rgb(DYED[Math.floor(r() * DYED.length) % DYED.length]!); dyed = true; }
-  const henna = o.kin === "southAsian" && o.years > 48 && r() < 0.07;
+  if (o.sex === "female" && o.shown && light < still * (o.kin === "western" ? 0.3 : o.kin === "arab" || o.kin === "gulf" ? 0.24 : o.kin === "seAsian" ? 0.14 : 0.04)) { hairNow = rgb(suits(DYED[Math.floor(r() * DYED.length) % DYED.length]!, melanin)); dyed = true; }
+  const henna = o.kin === "southAsian" && o.years > 57 && r() < 0.09 && melanin < 0.72;
   if (henna) { hairNow = mix(rgb(HENNA), rgb(natural), 0.35); greyShare *= 0.3; dyed = true; }
   hairNow = shade(hairNow, tint * 0.7);
   const greyHair = mix(rgb(GREY), rgb(WHITE), clamp(greyShare * 1.3 - 0.15));

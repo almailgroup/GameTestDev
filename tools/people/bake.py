@@ -173,23 +173,30 @@ class Atlas:
         k = 1.0
         while True:
             cut = lambda n, v: max(8, int(round(v * k / 8)) * 8) if n not in whole and v > 64 else v
-            try:
-                self.tiles = {}
-                self.place({n: (cut(n, w), cut(n, h)) for n, (w, h) in sizes.items()})
-                return k
-            except ValueError:
-                k *= 0.98
-                if k < 0.5:
-                    raise
+            # (in the first order that finds room for them all: the tallest first, the widest, the largest)
+            for order in self.ORDERS:
+                try:
+                    self.tiles = {}
+                    self.place({n: (cut(n, w), cut(n, h)) for n, (w, h) in sizes.items()}, order)
+                    return k
+                except ValueError as e:
+                    full = e
+            k *= 0.99
+            if k < 0.5:
+                raise full
 
-    def place(self, sizes):
+    ORDERS = (lambda n, w, h: (-h, -w, n), lambda n, w, h: (-w * h, -h, n), lambda n, w, h: (-max(w, h), -min(w, h), n), lambda n, w, h: (-w - h, -h, n), lambda n, w, h: (-w, -h, n))
+
+    def place(self, sizes, order=ORDERS[0]):
         """sizes: {name: (w, h)}, in texels, multiples of 8 (so the smaller mipmaps don't mix neighbours), a gap of
         ROUND round each, where its own edge goes on (so that the smallest don't either)"""
         top = np.zeros(self.w // 8, int)  # how high each column is filled, in eighths
-        for n, (w, h) in sorted(sizes.items(), key=lambda t: (-t[1][1], -t[1][0], t[0])):
+        for n, (w, h) in sorted(sizes.items(), key=lambda t: order(t[0], *t[1])):
             assert w % 8 == 0 and h % 8 == 0, (n, w, h)
             c, r = (w + 2 * ROUND) // 8, (h + 2 * ROUND) // 8
-            best = min(range(len(top) - c + 1), key=lambda i: (top[i: i + c].max(), i))
+            # (as low as it goes, and there where it leaves the least empty under it)
+            high = np.lib.stride_tricks.sliding_window_view(top, c)
+            best = min(range(len(high)), key=lambda i: (high[i].max(), high[i].max() * c - high[i].sum(), i))
             y = int(top[best: best + c].max())
             if (y + r) * 8 > self.h:
                 raise ValueError(f"the atlas is full at {n}: {(y + r) * 8} > {self.h}")

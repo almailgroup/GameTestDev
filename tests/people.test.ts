@@ -29,7 +29,7 @@ await MeshoptDecoder.ready;
 const kit = PeopleKit.read(buf(`${people}people.bin`), null);
 const lite = PeopleKit.read(buf(`${people}people-lite.bin`), null);
 // (as the game does once the kit is here: people wear the newer pieces where it has them)
-kitHas(n => kit.has(n));
+kitHas(n => kit.wears(n));
 const PLACES = Object.keys(MIX) as Place[];
 const NAMES = Object.keys(DRESSES) as DressName[];
 /** the menu's wardrobe as it comes */
@@ -61,7 +61,7 @@ describe("who people are", () => {
 
   it("a street has Kuwaiti dress and everyone else's; the works, workers; joggers are dressed for it", () => {
     const share = (place: Place, test: (d: string) => boolean) => { let k = 0; for (let s = 0; s < 2000; s++) if (test(wearFor(s, { place }).dress)) k++; return k / 2000; };
-    const gulf = (d: string) => /dishdasha|abaya|niqab/.test(d);
+    const gulf = (d: string) => /dishdasha|bisht|abaya|niqab/.test(d);
     expect(share("street", gulf)).toBeGreaterThan(0.25);
     expect(share("street", gulf)).toBeLessThan(0.45);
     expect(share("souq", gulf)).toBeGreaterThan(share("street", gulf) + 0.15);
@@ -227,10 +227,10 @@ describe("the people kit", () => {
     for (const d of Object.values(DRESSES)) {
       const names = [...d.parts, ...("oneOf" in d ? (d.oneOf as readonly (readonly (readonly [number, readonly string[]])[])[]).flat().flatMap(([, l]) => l) : [])];
       // (a piece may name a newer one first, "new|old": the one worn is there, and a dress is never without a piece it's made of)
-      for (const n of names) { const [worn] = partsOf([n]); if (!n.includes("?")) expect(worn, n).toBeTruthy(); if (worn) { expect(kit.has(worn), n).toBe(true); expect(lite.has(worn), n).toBe(true); } }
+      for (const n of names) { const [worn] = partsOf([n]); if (!n.includes("?")) expect(worn, n).toBeTruthy(); if (worn) { expect(kit.wears(worn), n).toBe(true); expect(lite.wears(worn), n).toBe(true); } }
     }
     for (const s of SLOTS) expect(s).toBeTruthy();
-    for (let s = 0; s < 3000; s++) for (const n of wearFor(s, { winter: true }).figure.parts) expect(kit.has(n), n).toBe(true);
+    for (let s = 0; s < 3000; s++) for (const n of wearFor(s, { winter: true }).figure.parts) expect(kit.wears(n), n).toBe(true);
   });
 
   it("every piece is skinned to the game's bones, its weights adding up to 1", async () => {
@@ -253,9 +253,9 @@ describe("the people kit", () => {
     for (const d of NAMES) for (const p of wearing(d, 3)) {
       const f = figureOf(p, p.look.wear!);
       const t = [0, 1, 2].map(l => buildFigure(kit, f, l).index!.count / 3);
-      expect(t[0], `${d} near`).toBeLessThan(21250); // (a dishdasha's skirt has to bend: 1400 of them are its net; and lids, fingers and a ghutra's folds take some)
+      expect(t[0], `${d} near`).toBeLessThan(21400); // (hair and a beard grown lock by lock have what the clothes leave of it: build.ts, MOST; a dishdasha's skirt has to bend: 1400 of them are its net; and lids, fingers and a ghutra's folds take some)
       // (a man in a dishdasha, ghutra, agal and sandals is 5,250; his beard 150 to 220 more, his glasses 130)
-      expect(t[1], `${d} middle`).toBeLessThan(5650);
+      expect(t[1], `${d} middle`).toBeLessThan(5500);
       expect(t[2], `${d} far`).toBeLessThan(1520);
       const far = [0, 1].map(l => buildFigure(lite, f, l).index!.count / 3);
       expect(far[0], `${d} on a phone`).toBeLessThan(5650);
@@ -279,7 +279,7 @@ describe("the people kit", () => {
 
   it("a phone's own kit for the player has all the wardrobe can give him, whole, and what he comes in without waiting", () => {
     const own = PeopleKit.read(buf(`${people}people-own.bin`), null), come = playerBody(playerWears(""), PLAYER_SEED, false, STYLE);
-    expect(figureOf(come, wearOf(come)).parts.filter(n => !own.has(n))).toEqual([]);
+    expect(figureOf(come, wearOf(come)).parts.filter(n => !own.wears(n))).toEqual([]);
     const few = own.names.length;
     own.join(buf(`${people}people-own-more.bin`));
     expect(own.names.length).toBeGreaterThan(few);
@@ -327,7 +327,7 @@ describe("the people kit", () => {
     for (const b of by) expect(text.toLowerCase(), b).toContain(b.toLowerCase());
     // the README names whoever has to be named, and each of their pieces has a link of its own
     const readme = readFileSync("README.md", "utf8"), rows = text.split("## CC BY")[1]!.split("\n").filter(l => /\| CC BY/.test(l));
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(12);
     for (const l of rows) {
       const [, , who, , where] = l.split("|").map(c => c.trim());
       expect(readme, who).toContain(who);
@@ -335,7 +335,7 @@ describe("the people kit", () => {
     }
     // the pieces nobody is named for are the ones made here
     const own = kit.header.parts.filter(p => !p.by).map(p => p.name);
-    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|underscarf|gahfiya|vest|hardhat|ghutra|agal|sandals|hair_|beard_|helmet|cap_|glasses|shades|watch|ring_|lanyard|crossbag|backpack|toolbelt|phone|handbag|shoulderbag|misbaha|pen_/);
+    for (const n of own) expect(n).toMatch(/dishdasha|abaya|kameez|shalwar|dupatta|saree|dress|trousers|shorts|niqab|underscarf|gahfiya|vest|hardhat|ghutra|agal|sandals|hijab_a|helmet|cap_|glasses|shades|watch|ring_|lanyard|crossbag|backpack|toolbelt|phone|handbag|shoulderbag|misbaha|pen_|hood_|belt_|blouse_f_long|skirt_|bisht|shayla|hijab_c|kurta_/);
     // and nothing but CC0 and CC BY ships, each under its own heading
     const [free, named] = text.split("## CC BY");
     for (const p of kit.header.parts) if (p.by) {
@@ -562,7 +562,7 @@ describe("the player's own body", async () => {
     kitHas(null);
     const early = Array.from({ length: 40 }, (_, i) => new Character(assets, personFor(i * 7919 + 1, { place: "souq", hour: 17 })));
     expect(early.every(o => o.params.look.wear!.early)).toBe(true);
-    kitHas(n => kit.has(n));
+    kitHas(n => kit.wears(n));
     let told = 0;
     c.whenKitCame = () => { told++; c.apply(c.params); };
     assets.people = world(true).people;

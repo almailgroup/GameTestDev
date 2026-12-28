@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
 import { buildFigure, mimeOf, type Figure } from "../src/engine/character/people/build";
+import { BEARDS, SCALPS } from "../src/engine/character/people/cuts";
+import { GROWN } from "../src/engine/character/people/groom";
 import { PeopleKit, type Piece, type Sexed } from "../src/engine/character/people/kit";
 
 const read = (f: string) => { const b = readFileSync(`public/assets/characters/people/${f}`); return PeopleKit.read(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, null); };
@@ -18,6 +20,22 @@ const girth = (f: Figure, low: number, high: number) => {
 };
 
 describe("builds", () => {
+  it("the shade under a collar and an arm is drawn close up too, never so deep that it is a black patch when the arm moves away", () => {
+    for (const name of ["dishdasha", "shirt_m", "skin_m"]) {
+      const p = kit.piece(name), f = plain("m", { parts: name === "skin_m" ? [] : [name] }), dark = (level: number) => {
+        const g = buildFigure(kit, f, level), s = g.getAttribute("aShade").array;
+        let sum = 0; for (let i = 0; i < s.length / 4; i++) sum += 255 - s[i * 4]!; return sum;
+      };
+      expect(p.shade, name).toBeTruthy();
+      expect(dark(0), name).toBeGreaterThan(1000);
+      expect(dark(1), name).toBeLessThan(dark(0));
+      if (name !== "skin_m") for (const level of [0, 1, 2]) {
+        const s = buildFigure(kit, f, level).getAttribute("aShade").array; let least = 255;
+        for (let i = kit.piece("skin_m").n + kit.piece("eyes_m").n; i < s.length / 4; i++) least = Math.min(least, s[i * 4]!);
+        expect(least, `${name} ${level}`).toBeGreaterThan(125);
+      }
+    }
+  });
   it("the ways and the shapes are those look.ts names, in this order", () => {
     expect(kit.header.shapes).toEqual(["heavy", "thin", "muscle", "belly", "frame", "aged"]);
     expect(kit.header.ways).toHaveLength(35);
@@ -74,36 +92,37 @@ describe("builds", () => {
 });
 
 describe("hair and beards", () => {
-  const all = kit.names.filter(n => /^(hair|beard)_/.test(n));
-  it("there are a dozen men's heads of hair, eight women's, and five beards", () => {
-    const of = (s: string, k: string) => all.filter(n => n.startsWith(k) && kit.piece(n).sex === s).length;
-    expect(of("m", "hair_")).toBeGreaterThanOrEqual(12);
-    expect(of("f", "hair_")).toBeGreaterThanOrEqual(8);
-    expect(of("m", "beard_")).toBe(5);
+  // (grown on each head by the game, not packed: groom.ts, cuts.ts; how they lie on it is groom.test.ts's)
+  const HERS = ["pixie", "cloud", "pony", "braid", "bun", "long", "wave", "bob"].map(n => `hair_${n}`), men = Object.keys(SCALPS).filter(n => !HERS.includes(n));
+  const lit = (sex: Sexed, n: string, k: PeopleKit, level: number, more: Partial<Figure> = {}) => {
+    const g = buildFigure(k, plain(sex, { parts: [n], hair: 0.004, beard: 0.004, tache: 0.004, ...more }), level), m = g.getAttribute("aMeta").array, ix = g.index!.array;
+    let tris = 0, high = -1, low = 9, wide = 0;
+    for (let t = 0; t < ix.length; t += 3) if (m[ix[t]! * 4 + 3]! >= GROWN) { tris++; const v = at(g, ix[t]!); high = Math.max(high, v.y); low = Math.min(low, v.y); wide = Math.max(wide, Math.abs(v.x)); }
+    return { tris, high, low, wide };
+  };
+  it("there are a dozen men's heads of hair, eight women's, and five beards; none of them is a cap in the kit any more", () => {
+    expect(men.length).toBeGreaterThanOrEqual(12);
+    expect(HERS.every(n => n in SCALPS)).toBe(true);
+    expect(Object.keys(BEARDS)).toHaveLength(5);
+    for (const k of [kit, lite]) expect(k.names.filter(n => /^(hair|beard)_/.test(n))).toEqual([]);
+    for (const n of [...Object.keys(SCALPS), ...Object.keys(BEARDS)]) expect(kit.wears(n), n).toBe(true);
   });
-  it("each stands off the skin all over, with a shape of its own, within its triangles", () => {
-    for (const n of all) {
-      const p = kit.piece(n), skin = kit.piece(`skin_${p.sex}`), v = new THREE.Vector3(), q = new THREE.Vector3(), m = new THREE.Vector3();
-      let deep = 0, high = 0, all_ = 0;
-      const heads: number[] = [];
-      for (let i = 0; i < skin.n; i++) if (skin.pos[i * 3 + 1]! > 1.45) heads.push(i);
-      for (let i = 0; i < p.n; i += 7) {
-        v.fromArray(p.pos, i * 3);
-        let near = Infinity, s = 0;
-        for (const j of heads) { const d = v.distanceToSquared(q.fromArray(skin.pos, j * 3)); if (d < near) { near = d; s = j; } }
-        const out = v.clone().sub(q.fromArray(skin.pos, s * 3)).dot(m.set(skin.nrm[s * 4]!, skin.nrm[s * 4 + 1]!, skin.nrm[s * 4 + 2]!).normalize());
-        // (below the chin it lies on the shoulders, which `heads` hasn't all of)
-        if (v.y > 1.52) { all_++; if (out < -0.006) deep++; }
-        high = Math.max(high, out);
-      }
-      // (what lies over an ear is behind the front of it)
-      expect(deep / all_, n).toBeLessThan(0.05);
-      expect(high, n).toBeGreaterThan(0.003);
-      const t = p.lods.map(l => l.length / 3);
-      expect(t[0], `${n} near`).toBeLessThan(3800);
-      expect(t[1], `${n} middle`).toBeLessThan(900);
-      expect(t[2], `${n} far`).toBeLessThan(135);
+  it("each is there at every distance, on a phone too, within its triangles", () => {
+    for (const n of [...Object.keys(SCALPS), ...Object.keys(BEARDS)]) {
+      const sex = HERS.includes(n) ? "f" : "m", t = [lit(sex, n, kit, 0), lit(sex, n, kit, 1), lit(sex, n, kit, 2), lit(sex, n, lite, 0)].map(l => l.tris);
+      expect(t[0], `${n} near`).toBeGreaterThan(300); expect(t[0], `${n} near`).toBeLessThan(10000);
+      expect(t[1], `${n} middle`).toBeLessThan(1000);
+      expect(t[2], `${n} far`).toBeLessThan(300);
+      expect(t[3], `${n} on a phone`).toBeGreaterThan(20); expect(t[3], `${n} on a phone`).toBeLessThan(2600);
     }
+  });
+  it("they've shapes of their own: long hair hangs, a bob stops at the neck, an afro stands out all round", () => {
+    const of = (n: string) => lit(HERS.includes(n) ? "f" : "m", n, kit, 0);
+    expect(of("hair_long").low).toBeLessThan(of("hair_bob").low - 0.05);
+    expect(of("hair_bob").low).toBeLessThan(1.62);
+    expect(of("hair_afro").high).toBeGreaterThan(of("hair_tight").high + 0.015);
+    expect(of("hair_afro").wide).toBeGreaterThan(of("hair_tight").wide + 0.015);
+    expect(of("hair_mop").high).toBeGreaterThan(of("hair_fade").high + 0.005);
   });
 });
 
@@ -193,7 +212,7 @@ describe("a face that can move", () => {
           const zz = u * Z(a) + v * Z(b) + q * Z(d), o = y * N + x; if (zz > z[o]!) { z[o] = zz; id[o] = skin ? 1 : 2; } } }
       return id; };
     const through = (id: Int8Array) => { let n = 0; for (let y = 6; y < N - 6; y++) for (let x = 6; x < N - 6; x++) if (id[y * N + x] === 1) { const see = (dx: number, dy: number) => { for (let k = 1; k <= 5; k++) if (id[(y + dy * k) * N + x + dx * k] === 2) return true; return false; }; if (see(1, 0) && see(-1, 0) && see(0, 1) && see(0, -1)) n++; } return n * (step * 100) ** 2; };
-    for (const [n, sex] of [["hijab_a", "f"], ["hijab_b", "f"], ["cap_m", "m"], ["ghutra", "m"], ["hair_quiff", "m"], ["beard_full", "m"]] as const) {
+    for (const [n, sex] of [["hijab_a", "f"], ["hijab_b", "f"], ["cap_m", "m"], ["ghutra", "m"]] as const) {
       const at = (w: Record<string, number>, more: object = {}) => Math.max(...[-0.7, 0.4].map(a => through(pic(n, sex, w, more, a)))), was = at({});
       for (const k of ["long", "forehead", "jaw", "asian"]) expect(at({ [k]: 1 }), `${n}, ${k}: cm2`).toBeLessThan(was + 0.8);
       expect(at({}, { heavy: 1 }), `${n}, heavy: cm2`).toBeLessThan(was + 0.8);
@@ -205,11 +224,6 @@ describe("a face that can move", () => {
       for (const n of ["watch_m", "watch_f", "ring_m", "ring_f", "pen_m", "lanyard_m", "lanyard_f", "misbaha_m"]) expect(far(k, n), n).toBe(0);
       for (const n of ["shoulderbag_f", "shoulderbag_f2", "backpack_m", "backpack_f", "crossbag_m", "crossbag_f"]) { expect(far(k, n), n).toBeGreaterThan(8); expect(far(k, n), n).toBeLessThan(60); }
     }
-  });
-  it("past the near level a close beard is the painted one alone; one the paint hasn't got keeps its shape", () => {
-    const faces = (k: PeopleKit, n: string, l: number) => { const ix = k.piece(n).lods[l]!; return ix[0] === ix[1] ? 0 : ix.length / 3; };
-    for (const n of ["beard_short", "beard_strap", "beard_tache"]) { expect(faces(kit, n, 0), n).toBeGreaterThan(300); expect(faces(kit, n, 1), n).toBe(0); expect(faces(lite, n, 0), n).toBe(0); }
-    for (const n of ["beard_full", "beard_goatee"]) { expect(faces(kit, n, 1), n).toBeGreaterThan(40); expect(faces(lite, n, 0), n).toBeGreaterThan(40); }
   });
   it("a robe's shoulders go with the arms, on both sides, whatever headcloth it was made under", () => {
     const p = kit.piece("dishdasha"), bones = kit.header.bones, held = { l: 0, r: 0 }, there = { l: 0, r: 0 };

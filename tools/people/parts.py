@@ -142,7 +142,7 @@ def shading(P, own, skin, store, open_=False):
     it is there (skin: an ear, a nostril's wing, a finger's side), how deep in a crease, and one to spare.
     open_: a cloth that hangs free and is seen from either side: lit as its more open side is"""
     n = P.n
-    key = hashlib.sha1(np.round(P.pose, 5).tobytes() + P.lods[0].tobytes() + b"open" * open_).hexdigest()
+    key = hashlib.sha1(np.round(P.pose, 5).tobytes() + P.lods[0].tobytes() + b"open" * open_ + b"even" * (own is not skin)).hexdigest()
     if key not in store:
         # (each place once)
         _, one, back = np.unique(P.place, return_index=True, return_inverse=True)
@@ -151,6 +151,18 @@ def shading(P, own, skin, store, open_=False):
         sky = occlusion(at, d, trees, rays=30, reach=0.16, lift=0.003)
         if open_:
             sky = np.maximum(sky, occlusion(at, -d, trees, rays=30, reach=0.16, lift=0.003))
+        if own is not skin:
+            # (a point down in an armpit's crease is black and its neighbours aren't: the triangles between them came out
+            # as a hard black patch. A shade is as soft as the cloth is coarse)
+            near = back.ravel()[P.lods[0]]
+            for _ in range(2):
+                total, many = np.zeros(len(one)), np.zeros(len(one))
+                for a, b in ((0, 1), (1, 2), (2, 0)):
+                    for i, j in ((near[:, a], near[:, b]), (near[:, b], near[:, a])):
+                        np.add.at(total, i, sky[j])
+                        np.add.at(many, i, 1)
+                sky = np.where(many > 0, 0.5 * sky + 0.5 * total / np.maximum(1, many), sky)
+            sky = 0.12 + 0.88 * sky
         fold = 1 - occlusion(at, d, [own], rays=24, reach=0.014, lift=0.0012)
         thin = np.zeros(len(one))
         if own is skin:

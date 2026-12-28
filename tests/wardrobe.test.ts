@@ -154,16 +154,17 @@ describe("hats", () => {
 });
 
 describe("glasses and sunglasses", () => {
-  it("there are eight frames a sex, each of its own shape, and their arms hook behind the ears", () => {
+  it("there are eight frames a sex, each of its own shape, and their arms go in behind the ears", () => {
     for (const s of ["m", "f"]) {
       const shapes = new Set<string>();
       for (const n of FRAMES(s)) {
         const v = points(n), z = span(v, 2), front = v.filter(p => p[2] > z[1] - 0.012), tips = v.filter(p => p[2] < z[0] + 0.006);
         shapes.add(`${(span(front, 0)[1] * 500).toFixed(0)} ${((span(front, 1)[1] - span(front, 1)[0]) * 500).toFixed(0)} ${n.startsWith("shades")}`);
-        // the arms run back at least 11 cm from the lenses, and end lower than they ran: the hook behind the ear
+        // the arms run back at least 11 cm from the lenses, and end nearer the head than they ran: tucked in behind the ear
+        // (drawn on down behind it, the hook came out through the ear's hollow as a loose stub)
         expect(z[1] - z[0], n).toBeGreaterThan(0.11);
         const ran = v.filter(p => p[2] < z[0] + 0.05 && p[2] > z[0] + 0.03);
-        expect(Math.min(...tips.map(p => p[1])), n).toBeLessThan(Math.min(...ran.map(p => p[1])) - 0.012);
+        expect(Math.max(...tips.map(p => Math.abs(p[0]))), n).toBeLessThan(Math.max(...ran.map(p => Math.abs(p[0]))) - 0.001);
       }
       expect(shapes.size, s).toBe(8);
     }
@@ -330,7 +331,8 @@ describe("headscarves", () => {
   it.skipIf(!now)("frame the face in a curve: no straight cut longer than a fingertip near, or than two fingers on a phone", () => {
     const skin = points("skin_f"), chin = Math.min(...skin.filter(p => Math.abs(p[0]) < 0.01 && p[2] > 0.09 && p[1] > 1.45).map(p => p[1]));
     for (const n of ["hijab_a", "hijab_b"]) for (const [level, most] of [[0, 0.009], [1, 0.021]] as const) {
-      const round = rim(n, level).filter(([a, b]) => Math.min(a[2], b[2]) > 0.03 && Math.min(a[1], b[1]) > chin - 0.05);
+      // (round the face: a loose end's own edge, coming out from under the wrap at the throat, and the hem on the shoulders aren't it)
+      const round = rim(n, level).filter(([a, b]) => Math.min(a[2], b[2]) > 0.03 && Math.min(a[1], b[1]) > chin - (n === "hijab_a" ? 0.012 : 0.05) && Math.abs(a[0]) < 0.12);
       expect(round.length, n).toBeGreaterThan(20);
       expect(Math.max(...round.map(([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]))), `${n} level ${level}`).toBeLessThan(most);
     }
@@ -339,12 +341,74 @@ describe("headscarves", () => {
   it.skipIf(!now)("the niqab is made for each distance; its eye opening is closed at the temples and goes no wider than the scarf", () => {
     const t = triangles(kit, "niqab");
     expect(t[0]).toBeLessThanOrEqual(800); expect(t[1]).toBeLessThanOrEqual(170); expect(t[2]).toBeLessThanOrEqual(45);
-    const v = points("niqab"), scarf = points("hijab_b");
+    const v = points("niqab"), scarf = points(kit.has("hijab_c") ? "hijab_c" : "hijab_b");
     expect(span(v, 0)[1]).toBeLessThan(span(scarf.filter(p => p[1] > 1.5), 0)[1] + 0.004);
     // between band and veil the eyes are open in the middle, and there is no gap at the temples
     const eye = kit.header.skeletons.f.mime!.eyes[0]!;
     const gap = (x0: number, x1: number) => { const y = v.filter(p => Math.abs(p[0]) >= x0 && Math.abs(p[0]) < x1 && p[2] > eye[2] - 0.07 && Math.abs(p[1] - eye[1]) < 0.06).map(p => p[1]).sort((a, b) => a - b); return Math.max(...y.slice(1).map((q, i) => q - y[i]!)); };
     expect(gap(0, 0.03)).toBeGreaterThan(0.03);
     expect(gap(0.068, 0.085)).toBeLessThan(0.02);
+  });
+});
+
+// the second wave (tools/people/cuts.py, gulf.py, shoes.py, work.py): waits for a kit packed with it
+describe("the second wave", () => {
+  const now = kit.has("abaya_open") && kit.has("chef_m");
+  const covers = kit.header.covers ?? {};
+  /** the share of a piece's points, of those `where` picks, that `over` hides */
+  const hidden = (under: string, over: string, where: (p: V) => boolean) => {
+    const p = kit.piece(under), bit = covers[over]!, word = bit < 31 ? p.cover! : (p as { cover2?: typeof p.cover }).cover2!, mask = 1 << (bit < 31 ? bit : bit - 31);
+    const of = points(under).map((q, i) => [q, i] as const).filter(([q]) => where(q));
+    return of.filter(([, i]) => word[i]! & mask).length / of.length;
+  };
+
+  it.skipIf(!now)("what's cut like another piece has its points and triangles, and a picture of its own", () => {
+    for (const [name, of] of [["track_m", "sweatshirt_m"], ["joggers_m", "trousers_m"], ["chef_m", "sweatshirt_m"], ["rider_m", "sweatshirt_m"], ["guard_m", "shirt_m_tucked"], ["station_m", "polo_m_tucked"],
+      ["coverall_m_tape", "coverall_m"], ["scrubs_m", "tshirt_m"], ["scrubs_f", "tunic_f"], ["kurta_m", "kameez_m"], ["loafers_m", "oxford_m"], ["monk_m", "oxford_m"]] as const) {
+      for (const k of [kit, lite]) {
+        const a = k.piece(name), b = k.piece(of);
+        expect(a.n, name).toBe(b.n);
+        expect(triangles(k, name), name).toEqual(triangles(k, of));
+        expect(a.uv[0] === b.uv[0] && a.uv[1] === b.uv[1], name).toBe(false);
+        expect(a.uv.length, name).toBe(b.uv.length);
+      }
+      expect(covers[name], name).toBe(covers[of]);
+    }
+  });
+
+  it.skipIf(!now)("far off, trousers still have their legs and skirts their lower half", () => {
+    // (the thinning once dropped both legs of a pair of trousers, all but the waistband)
+    for (const k of [kit, lite]) for (const name of ["trousers_m", "joggers_m", "jeans_m_loose", "skirt_f", "dress_f_shirt", "abaya_open", "abaya_ras", "bisht", "cardigan_f", "blouse_f_long"]) {
+      const [low, high] = span(points(name), 1), mid = (low + high) / 2;
+      const p = k.piece(name), of = p.lods.map(l => {
+        let sum = 0;
+        for (let i = 0; i < l.length; i += 3) {
+          const [a, b, c] = [0, 1, 2].map(j => [0, 1, 2].map(x => p.pos[l[i + j]! * 3 + x]!)) as [number[], number[], number[]];
+          if ((a[1]! + b[1]! + c[1]!) / 3 > mid) continue;
+          const u = b.map((v, x) => v - a[x]!), w = c.map((v, x) => v - a[x]!);
+          sum += Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!) / 2;
+        }
+        return sum;
+      });
+      for (const [i, area] of of.entries()) expect(area / of[0]!, `${name} level ${i}`).toBeGreaterThan(0.7);
+    }
+  });
+
+  it.skipIf(!now)("an open abaya is open from the chest to the hem; the bisht and the abaya worn from the head have the arms inside them", () => {
+    for (const [name, wide] of [["abaya_open", 0.03], ["bisht", 0.03]] as const) {
+      const front = points(name, 0).filter(p => p[2] > 0.02 && p[1] > 0.2 && p[1] < 1.3);
+      expect(Math.min(...front.map(p => Math.abs(p[0]))), name).toBeGreaterThan(wide);
+    }
+    for (const [skin, over] of [["skin_m", "bisht"], ["skin_f", "abaya_ras"]] as const) expect(hidden(skin, over, p => Math.abs(p[0]) > 0.6), over).toBeGreaterThan(0.95);
+    // and the dress under an open abaya is there to be seen
+    expect(hidden("dress_f_shirt", "abaya_open", p => Math.abs(p[0]) < 0.03 && p[2] > 0 && p[1] < 1.2 && p[1] > 0.4)).toBeLessThan(0.1);
+  });
+
+  it.skipIf(!now)("no level is empty, and further off none is dearer than what it's worn in place of", () => {
+    for (const n of ["abaya_open", "abaya_ras", "hijab_c", "shayla", "bisht", "oxford_m", "sneakers_m_slip", "loafers_f", "flats_f_strap", "sandals_f", "trousers_m", "jeans_m_loose", "shirt_m_tucked", "polo_m_tucked", "sweatshirt_m",
+      "jacket_m", "shirt_m_open", "blouse_f_long", "cardigan_f", "dress_f_shirt", "skirt_f"]) for (const t of triangles(kit, n)) expect(t, n).toBeGreaterThan(20);
+    for (const [a, b] of [["abaya_open", "abaya"], ["abaya_ras", "abaya"], ["hijab_c", "hijab_a"], ["shayla", "hijab_a"], ["bisht", "abaya"], ["trousers_m", "chinos_m"], ["jeans_m_loose", "jeans_m"], ["shirt_m_tucked", "shirt_m"],
+      ["polo_m_tucked", "polo_m"], ["dress_f_shirt", "dress_f"], ["blouse_f_long", "tunic_f"], ["oxford_m", "shoes_m"], ["sneakers_m_slip", "sneakers_m"], ["loafers_f", "flats_f"]] as const)
+      for (const l of [1, 2]) expect(triangles(kit, a)[l], `${a} ${l}`).toBeLessThanOrEqual(triangles(kit, b)[l]! + 4);
   });
 });

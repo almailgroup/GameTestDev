@@ -162,9 +162,10 @@ def level(st, lv, lay):
             q[0] = max(q[0], side(q[1], q[2]) + CLEAR[0] + (CLEAR[1] - CLEAR[0]) * t)
             path.append(q)
         if lv["arm"] > 1:
-            # the hook: down behind the ear, close to the head
-            q = rest + [0, -0.026, -0.021]
-            q[0] = side(q[1], q[2]) + 0.002
+            # its tip goes in behind the ear, against the head (drawn on down behind it, it came out through the ear's own
+            # hollow as a loose stub)
+            q = rest + [0, -0.004, -0.010]
+            q[0] = side(q[1], q[2]) - 0.004
             path.append(q)
         path = np.array(path) * [s, 1, 1]
         d = np.gradient(path, axis=0)

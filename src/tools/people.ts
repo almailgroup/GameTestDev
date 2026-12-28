@@ -41,7 +41,9 @@ import { lit } from "../world/env/shared";
  *   &dust=0.7 &grey=0.4 &beardGrey=0.8 &limbal= &flush= &melanin= &undertone=   numbers the shader takes for a person (material.ts Tones)
  *   &iris=5a7a8c &iris2= &sclera= &blood= &brow= &beardHair= &greyHair=          colours it takes (hex, no #)
  *   &pattern=pinstripe[&second=20242c][&size=0.02]                              a pattern on their top, robe and trousers
- *   &edges=1                       hair's strands' edges by a share of a pixel's samples (off in the game: see PersonMaterial.softEdges)
+ *   &edges=0                       hair's strands' edges cut hard, not by a share of a pixel's samples (see PersonMaterial.softEdges)
+ *   &head=0.06                     looked at: the first one's head, so far above its joint, m (or `look`, a height)
+ *   &clay=1                        in plain grey, lit but not coloured: the shape alone
  *   &face=blink,jaw,smile,gazeX,gazeY   their faces moved: lids 0 … 1 shut, jaw 0 … 1 open, smile 0 … 1, eyes turned (radians: + their left, + up)
  *   &az=30&el=8&dist=4&look=1.5    the camera: round, up, how far, what height it looks at (dist 0: fits them all)
  *   &sheet=6                       everyone's portrait instead, six in a row: each looked at by themselves, near (with az, el, dist
@@ -58,7 +60,7 @@ const num = (k: string, d: number) => Number(q.get(k) ?? d);
 const rad = THREE.MathUtils.degToRad, UP = new THREE.Vector3(0, 1, 0);
 const studio = q.get("light") === "studio";
 if (q.get("phone") === "1") PersonMaterial.closeUps = false;
-if (q.get("edges") === "1") PersonMaterial.softEdges = true;
+if (q.get("edges") === "0") PersonMaterial.softEdges = false;
 
 const renderer = new THREE.WebGLRenderer({ antialias: q.get("aa") !== "0", preserveDrawingBuffer: true });
 renderer.setPixelRatio(num("px", 1));
@@ -160,6 +162,11 @@ const people = asked.map((p, i) => {
     paint.mime(mimeOf(assets.people!.kit, { sex: p.sex === "female" ? "f" : "m", ways: fig.ways }));
     paint.face({ blink, jaw, smile, gazeX, gazeY });
   }
+  if (q.get("clay") === "1" && (c as unknown as { person?: { paint: PersonMaterial } }).person) {
+    const m = (c as unknown as { person: { paint: PersonMaterial } }).person.paint, made = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m);
+    m.onBeforeCompile = (shader, r) => { made(shader, r); shader.fragmentShader = shader.fragmentShader.replace("shadeOpen = vTintA.w;", "shadeOpen = vTintA.w; diffuseColor.rgb = vec3(0.32); rough = 0.9; skinny = 0.0; if (hairy > 0.0) { hairy = 0.001; clothBump = vec2(0.0); clothHollow = 1.0; shadeOpen = 1.0; }"); };
+    m.customProgramCacheKey = () => `${key()}-clay`;
+  }
   scene.add(c.root);
   return c;
 });
@@ -203,6 +210,11 @@ const wide = Math.min(perRow, asked.length) * gap;
 const need = Math.max((wide / 2 / Math.tan(rad(fov / 2)) / camera.aspect), 1.15 / Math.tan(rad(fov / 2)));
 const dist = num("dist", 0) || need + 0.4;
 const look = placed(num("x", 0), num("look", 0.92), 0);
+if (q.get("head")) {
+  people[0]!.root.updateMatrixWorld(true);
+  people[0]!.root.traverse(b => { if (b.name === "Head") b.getWorldPosition(look); });
+  look.y += num("head", 0);
+}
 /** from where a place is looked at, `d` off */
 const eyeFor = (at: THREE.Vector3, d: number, out: THREE.Vector3) => out.set(at.x + Math.sin(az + round) * Math.cos(el) * d, at.y + Math.sin(el) * d, at.z + Math.cos(az + round) * Math.cos(el) * d);
 eyeFor(look, dist, camera.position);
@@ -274,7 +286,8 @@ function draw(): void {
   triangles = renderer.info.render.triangles;
 }
 // (drawn until everyone has the level of detail they want: one person's is made at a time)
-for (let i = 0; i < 4 + people.length * 2; i++) { if (i < 2 || i % 6 === 0 || i > 2 + people.length * 2) draw(); else if (!greet && !holds) pose(0); await new Promise(r => setTimeout(r, 14)); }
+const there = () => lod !== null || people.every(c => c.settled);
+for (let i = 0, t = performance.now(); i < 4 + people.length * 2 || (!there() && performance.now() - t < 30000); i++) { if (i < 2 || i % 6 === 0 || i > 2 + people.length * 2) draw(); else if (!greet && !holds) pose(0); await new Promise(r => setTimeout(r, 14)); }
 document.getElementById("info")!.textContent = `${people.length} people, ${calls} draws, ${Math.round(triangles / 1000)}k triangles (shadows included)${env ? `, ${env.clock}${q.get("shade") === "1" ? " in shade" : ""}` : ", studio light"}`;
 if (q.get("tags") !== "0") {
   people.forEach((c, i) => {

@@ -4,6 +4,7 @@ import { buildFor, type Build, type BuildKind } from "./body";
 import { HER_OLD, type Figure } from "./build";
 import { castPerson } from "./cast";
 import { DRESSES, type Dress, type DressName, type Slot, type Trade } from "./dresses";
+import { MORE_MIX, SEASONS } from "./dressesMore";
 import { faceFor, featuresOf, knownAs, settled, WAYS, type Face, type Kin, type Way } from "./face";
 import type { FabricName } from "./fabric";
 import { PATTERN, SLOT, type PatternName, type SlotName } from "./material";
@@ -205,7 +206,7 @@ export const MIX: Record<Place, Partial<Record<DressName, number>>> = {
     dishdasha: 9, dishdashaShemagh: 5, dishdashaCap: 1.5, dishdashaBare: 3, galabeya: 2,
     teeJeans: 10, polo: 9, shirt: 9, office: 4, suit: 1, sweater: 2, sport: 1, kameez: 4, coverall: 2, hiVis: 2, rider: 2, capTee: 4,
     guard: 1.5, attendant: 1, cleaner: 2, retail: 1.5, scrubsM: 0.4, kitchen: 1,
-    abaya: 7, niqab: 2, abayaColour: 4, abayaOpen: 3, dressHijab: 3, tunicHijab: 4, dress: 2, teeJeansF: 4, blouse: 3, blouseHijab: 2, salwar: 2, saree: 1,
+    abaya: 7, niqab: 2, abayaColour: 4, abayaOpen: 4, dressHijab: 3, tunicHijab: 4, dress: 2, teeJeansF: 4, blouse: 3, blouseHijab: 2, salwar: 2, saree: 1,
     uniformF: 3, uniformHijab: 1.5, scrubsF: 0.6, daraa: 0.6, sportHijab: 0.5,
   },
   homes: {
@@ -254,6 +255,7 @@ export const MIX: Record<Place, Partial<Record<DressName, number>>> = {
     blouseHijab: 0.3, tunicHijab: 0.3, abaya: 0.3, blouse: 0.25, teeJeansF: 0.2, scrubsF: 0.2, uniformF: 0.2,
   },
 };
+for (const p of Object.keys(MIX) as Place[]) Object.assign(MIX[p], MORE_MIX[p]);
 
 /** at the wheel: more Kuwaitis, more men, no motorcycle riders or joggers (times the street's own mix) */
 const DRIVERS: Partial<Record<DressName, number>> = {
@@ -344,7 +346,7 @@ function dressesAt(w: Where, g: Group, s: Sex, band: number): [number, DressName
   const of = (n: DressName, k: number): number => {
     const d: Dress = DRESSES[n];
     if (d.sex !== s) return 0;
-    const season = n === "sweater" ? (w.winter ? 2.2 : 0) : n === "dishdashaShemagh" ? (w.winter ? 1.5 : 0.12) : n === "dishdasha" ? (w.winter ? 0.75 : 1.25) : 1;
+    const season = n === "sweater" ? (w.winter ? 2.2 : 0) : n === "dishdashaShemagh" ? (w.winter ? 1.5 : 0.12) : n === "dishdasha" ? (w.winter ? 0.75 : 1.25) : n in SEASONS ? SEASONS[n as keyof typeof SEASONS]![w.winter ? 0 : 1] : 1;
     return k * season * (d.groups[g] ?? 0) * (d.ages?.[band] ?? 1) * (w.driving ? (DRIVERS[n] ?? 1) : 1) * (hrs?.trade?.[d.trade ?? "none"] ?? 1);
   };
   let out = (Object.entries(m) as [DressName, number][]).map(([n, k]) => [of(n, k), n] as [number, DressName]);
@@ -459,6 +461,7 @@ const HERS: Partial<Record<Group | "old", Partial<Record<string, number>>>> = {
   gulf: { hair_pixie: 0.5 },
 };
 /** how a ghutra's laid on and where the agal sits, by age: the peak and the tilt are young men's (times this under 35, and from 35) */
+const SECONDS: Record<string, string> = { coverall_m_tape: "#cdd1d2", guard_m: "#26324a", chef_m: "#2a2a2e", scrubs_m: "#e2e2de", scrubs_f: "#e2e2de", kurta_m: "#d8cdb4", station_m: "#e8e8e4" };
 const BY_AGE: Record<string, readonly [number, number]> = { ghutra_peak: [2.1, 0.2], ghutra_back: [1.2, 0.85], ghutra: [0.75, 1.2], agal_askew: [1.6, 0.5], agal_back: [1.2, 0.85] };
 
 /** glasses: the frames there are (newer ones first, where the kit has them), by whose they are */
@@ -500,8 +503,8 @@ const EXTRAS: readonly (readonly [string, (o: Sort) => number])[] = [
   ["shoulderbag", o => (o.sex !== "female" || !(o.over || o.robed) || o.d.trade === "sport" || o.d.trade === "care" ? 0 : o.years > 24 ? 0.36 : 0.2)],
   ["lanyard", o => (o.d.trade === "office" ? 0.3 : 0)],
   // (fitted over a shirt, a tunic or a sweater only: never on a robe, a suit or a kameez)
-  ["backpack", o => (!o.over ? 0 : o.dress === "rider" ? 0.5 : o.years < 27 && o.d.trade !== "sport" ? 0.16 : 0.03)],
-  ["crossbag", o => (!o.over || o.d.trade === "sport" || o.d.trade === "labour" ? 0 : o.sex === "female" ? 0.18 : 0.07)],
+  // (no rucksacks: the kit's hangs off the back of anyone thinner than it was made on, its straps in the air)
+  ["crossbag", o => (!o.over ? 0 : o.dress === "rider" ? 0.5 : o.d.trade === "sport" || o.d.trade === "labour" ? 0 : o.sex === "female" ? 0.18 : 0.07)],
   // (round a coverall; a hi-vis vest hangs over a belt and hides it)
   ["toolbelt", o => (o.dress === "coverall" ? 0.3 : 0)],
   ["shades_up", o => (o.day && o.d.hair === "shown" && o.years < 45 ? 0.05 : 0)],
@@ -514,9 +517,11 @@ const EARS = WAYS.indexOf("ears");
 /** sleeves whose cuffs come down over a watch */
 const CUFFED = /^(shirt_m$|suit_m|coverall_m|sweater_m|blouse_f|tunic_f|dress_f)/;
 /** what can have a bag fitted over it */
-const UNDER_BAG = /^(tshirt_[mf]|polo_m|shirt_m|sweater_m|tunic_f|blouse_f)/, NOT_UNDER_BAG = /^(abaya|saree|dupatta|kameez|suit|vest|dishdasha|coverall)/;
+const UNDER_BAG = /^(tshirt_[mf]|polo_m|shirt_m|sweater_m|tunic_f|blouse_f)/, NOT_UNDER_BAG = /^(abaya|saree|dupatta|kameez|suit|vest|dishdasha|coverall|jacket|track|cardigan|shirt_m_open|hood)/;
 /** a string of prayer beads: amber, black, olive wood, turquoise, ivory, dark red */
 const BEADS = ["#b0661c", "#17130f", "#5a4326", "#2f8f8a", "#d8cdb4", "#6e1c1c"] as const;
+/** a tie with no jacket over it */
+const TIES = ["#5b1f24", "#1f2a44", "#3a3f47", "#2c4a3e", "#6a4a2a", "#4a3a5a"] as const;
 /** a lanyard's ribbon */
 const RIBBONS = ["#1c2438", "#8a1c22", "#1f4a36", "#15120f", "#2a4a7a"] as const;
 
@@ -672,15 +677,26 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   const cutOf = (piece: string, cut: string, share: number) => { const i = parts.indexOf(piece); if (i >= 0 && h() < share) parts[i] = `${cut}|${piece}`; };
   if (man) {
     cutOf("shirt_m", "shirt_m_short", parts.includes("suit_m") || trade === "office" ? 0 : where.winter ? 0.06 : 0.38);
+    // (jeans cut loose, and pressed trousers in place of chinos)
+    // (a belt goes over a waistband that comes up to it: the slim ones sit lower)
+    cutOf("jeans_m", "jeans_m_loose", parts.some(n => n.includes("_tucked")) ? 1 : years < 30 ? 0.5 : 0.35);
+    cutOf("chinos_m", "trousers_m", years > 45 ? 0.55 : 0.3);
+    // (their shoes too; someone described by hand wears those said)
+    if (!fix) {
+      cutOf("shoes_m", "oxford_m", trade === "office" ? 0.55 : 0.25); cutOf("shoes_m", "loafers_m", 0.3); cutOf("shoes_m", "monk_m", 0.12);
+      cutOf("sneakers_m", "sneakers_m_slip", trade === "sport" ? 0 : 0.3);
+    }
     cutOf("tshirt_m", "tshirt_m_fit", years < 38 && body.weight < 0.25 ? (body.muscle > 0.45 ? 0.6 : 0.3) : 0.05);
   }
+  else if (!fix) { cutOf("flats_f", "loafers_f", 0.24); cutOf("flats_f", "flats_f_strap", 0.3); cutOf("flats_f", "sandals_f", where.winter ? 0.05 : 0.3); }
   // ---- glasses, and what's carried
   const x = sub(seed, 0x45d9f3), sort: Sort = { sex, group, years, dress: name, d, day, place, over: parts.some(n => UNDER_BAG.test(n)) && !parts.some(n => NOT_UNDER_BAG.test(n)), cuff: parts.some(n => CUFFED.test(n)), robed: parts.some(n => /^abaya/.test(n.split("|")[0]!)) };
   const sexed = (n: string) => ALSO[n] ?? (SEXED.has(n) ? `${n}_${man ? "m" : "f"}` : n);
   let frame: SlotPaint | null = null, lens: string | null = null;
   const sees = x() < (years > 45 ? 0.3 : trade === "office" ? 0.18 : 0.11), sun = x() < (where.hour === undefined ? 0.11 : place === "mall" ? 0.04 : 0.15);
   const glasses = choose(x, FRAMES[sex]), shades = choose(x, SHADES[sex]), acetate = choose(x, ACETATES), wire = choose(x, WIRES), dark = pickOf(x, LENS_TINTS);
-  const on = fix?.glasses ?? (name === "rider" ? "none" : sees ? "glasses" : name !== "niqab" && day && sun ? "shades" : "none");
+  // (none with a niqab: its cloth lies where their arms go, and came through them)
+  const on = name === "niqab" ? "none" : fix?.glasses ?? (name === "rider" ? "none" : sees ? "glasses" : day && sun ? "shades" : "none");
   if (on === "glasses") { parts.push(glasses); frame = wired(partsOf([glasses])[0] ?? glasses) ? wire : acetate; }
   else if (on === "shades") { parts.push(shades); frame = wired(partsOf([shades])[0] ?? shades) ? wire : acetate; lens = dark; }
   // (someone described by hand carries what the description says: by chance, no more than a watch or a ring)
@@ -699,6 +715,10 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   if (sort.cuff) drop("watch_");
   // (one thing in the hand, one bag on the shoulders: the last said)
   for (const one of [HELD, HUNG]) { let seen = false; for (let i = parts.length - 1; i >= 0; i--) if (one.test(parts[i]!)) { if (seen) parts.splice(i, 1); seen = true; } }
+  // (the ghutra goes back over the bisht's shoulders, off its worked edges)
+  if (parts.includes("bisht") && has?.("ghutra_back")) for (let i = 0; i < parts.length; i++) if (/^ghutra(_over|_peak)?$/.test(parts[i]!)) parts[i] = "ghutra_back";
+  // (both hands are inside it)
+  if (parts.some(n => /^(abaya_ras|bisht)/.test(n))) for (const held of ["handbag_", "phone_", "misbaha_", "crossbag_", "backpack_", "watch_", "ring_", "shoulderbag_"]) drop(held);
   // (a strap across the chest: no ribbon under it)
   if (parts.some(n => /^crossbag_/.test(n))) drop("lanyard_");
   // ---- colours
@@ -716,7 +736,12 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
     slots[slot] = paint;
   }
   // overalls are one cloth, top and bottom
-  if (parts.includes("coverall_m") && !slots.low) slots.low = { ...slots.top! };
+  if (parts.some(n => n.startsWith("coverall_m")) && !slots.low) slots.low = { ...slots.top! };
+  // what the piece itself has a second colour for (tape, a badge, a vest at the neck), where the colours name none
+  const sewn = partsOf(parts), over2 = sewn.find(n => n in SECONDS);
+  if (over2 && slots.top && !slots.top.second) slots.top.second = SECONDS[over2]!;
+  if (sewn.includes("station_m") && slots.top) { delete slots.top.pattern; delete slots.top.size; }
+  if (sewn.includes("bisht")) slots.over ??= { colour: "#1c1a19", rough: 0.8, cloth: "wool", second: "#b8943c" };
   slots.skin = { colour: tone.skin, rough: tone.rough };
   slots.hair = { colour: tone.hair, rough: 0.8 };
   // glasses' frames and lenses, where the dress has nothing of its own there
@@ -730,6 +755,7 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   const strapped = parts.some(n => trimmed.test(n) && kitKnows(n.split("?")[0]!)), leather = pickOf(x, LEATHERS), ribbon = pickOf(x, RIBBONS), beads = pickOf(x, BEADS);
   if (strapped && slots.trim) for (let i = parts.length - 1; i >= 0; i--) { if (trimmed.test(parts[i]!)) parts.splice(i, 1); }
   else if (strapped) slots.trim = { colour: parts.some(n => /^(backpack|crossbag|toolbelt|shoulderbag)_/.test(n)) ? leather : ribbon, rough: 0.6 };
+  if (parts.some(n => n.startsWith("tie_m"))) slots.trim ??= { colour: pickOf(x, TIES), rough: 0.55 };
   if ("lens" in SLOT && lens) slots.lens = { colour: lens, rough: 0.04 };
   if (slotted) slots.carry = parts.some(n => n.startsWith("misbaha")) ? { colour: beads, rough: 0.35 } : { colour: leather, rough: 0.55 };
   if ("detail" in SLOT) slots.detail = { ...metal };
@@ -738,12 +764,16 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   const dust = d.dust ? Math.round((d.dust[0] + x() * (d.dust[1] - d.dust[0])) * 100) / 100 : 0;
   // (cloth that hangs over the ears holds them to the head: one that stood out came through it)
   if (parts.some(n => /^(ghutra|hijab|niqab)/.test(n))) face.ways[EARS] = Math.min(face.ways[EARS]!, fix?.face?.ears === undefined ? -0.7 : 0);
+  // (shaved a few days ago, white stubble is a frost on the skin; painted on as thick as black it was a white mask)
+  const frost = kind === "stubble" || kind === "none" ? 1 - 0.75 * tone.beardGrey : 1;
+  // (no two pairs of shoes have been worn and polished the same: each its own shade of the colour it was sold in)
+  if (slots.shoe && !fix) { const r = sub(seed, 0x3c6ef372), k = 0.72 + 0.62 * r(), warm = (r() - 0.5) * 0.14, by = [k * (1 + warm), k, k * (1 - warm)]; slots.shoe = { ...slots.shoe, colour: "#" + by.map((q, i) => Math.round(Math.min(238, Math.max(14, parseInt(slots.shoe!.colour.slice(1 + i * 2, 3 + i * 2), 16) * q))).toString(16).padStart(2, "0")).join("") }; }
   const wear: Wear = {
     dress: name, group,
     figure: { parts: partsOf(parts), face: tile, ways: face.ways, hair: cap, beard: bd.thick, tache: bd.lip },
     paint: {
       // (an old woman's brows have thinned)
-      slots, hair: tone.hair, brows: Math.round((man ? 0.72 + x() * 0.28 : (0.6 + x() * 0.3) * (1 - 0.4 * clamp((years - 55) / 15))) * 100) / 100, otherBrows: x() < 0.4, scalp: wrapped ? 0 : scalp, beard: man ? bd.beard : 0, tache: man ? bd.tache : 0,
+      slots, hair: tone.hair, brows: Math.round((man ? 0.72 + x() * 0.28 : (0.6 + x() * 0.3) * (1 - 0.4 * clamp((years - 55) / 15))) * 100) / 100, otherBrows: x() < 0.4, scalp: wrapped ? 0 : scalp, beard: man ? bd.beard * frost : 0, tache: man ? bd.tache * frost : 0,
       // (under a hijab laid over an underscarf, a band the colour of it; the wrapped one lies on the skin and leaves her
       // temples bare: no hair is painted there, or it shows inside the scarf's opening as shards of its colour)
       ...(d.hair === "covered" && !man && slots.head && !wrapped ? { scalpColour: slots.head.colour } : {}),

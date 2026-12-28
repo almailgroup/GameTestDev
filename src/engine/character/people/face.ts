@@ -87,16 +87,16 @@ export const KIN: Record<Kin, readonly Mean[]> = {
  * What makes the kit's woman's head a grown woman's: as it comes its skull is wider than the man's with the ears
  * standing out from it, over a small jaw, which with her hair drawn back reads as a child's head or a doll's. So
  * every woman starts with the ears laid back, the skull and forehead taken in, the face a little longer and the jaw
- * a little stronger (seen side by side in the preview: `who.html?cast=nurse,nanny&ways=ears:0,round:0,...`).
+ * left as it is (seen side by side in the preview: `who.html?cast=nurse,nanny&ways=ears:0,round:0,...`).
  */
-const GROWN: Partial<Face> = { ears: -0.6, round: -0.3, forehead: -0.3, long: 0.2, jaw: 0.15 };
+const GROWN: Partial<Face> = { ears: -0.6, round: -0.3, forehead: -0.3, long: 0.2, jaw: -0.02 };
 
 /**
  * How a woman's face differs from the head the kit's ways are measured from. Little: hers is a woman's head
  * already, and a smaller jaw, bigger eyes and a rounder skull laid on top of it is a doll's face, not a
  * woman's. (A man's is the other way, by as little.)
  */
-const HERS: Partial<Face> = { brow: -0.12, browLow: -0.1, lips: 0.1, cheeks: 0.08, ...GROWN };
+const HERS: Partial<Face> = { brow: -0.28, browLow: -0.24, lips: 0.18, cheeks: 0.14, eyes: 0.14, ...GROWN };
 const HIS: Partial<Face> = { jaw: 0.1, brow: 0.1, browLow: 0.08 };
 
 /**

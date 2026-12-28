@@ -100,7 +100,7 @@ def sleeves(fig, q, W, ease=0.006, cuff=0.0, bones=("upperarm", "lowerarm")):
     return out
 
 
-def loose(w, made, top=None, amount=0.8, ease=0.006, sides=0.6, taper=0.0, held=None, arm=0.005, cuff=0.006, ao=(0.45, 0.55), reach=0.10):
+def loose(w, made, top=None, amount=0.8, ease=0.006, sides=0.6, taper=0.0, held=None, arm=0.005, cuff=0.006, ao=(0.45, 0.55), reach=0.10, wide=None):
     """A fitted garment (wardrobe.Made, as `worn(..., ao=(1, 0))` gives it: its picture without shading) made to hang:
     its trunk falls from the chest (`fall`), its sleeves stand off the arms; then the shading of its folds and
     of what it shades of itself is put in its picture for the shape it now has."""
@@ -112,6 +112,8 @@ def loose(w, made, top=None, amount=0.8, ease=0.006, sides=0.6, taper=0.0, held=
     if top is None:
         top = float(P.pose[armw > 0.5, 1].max()) - 0.11  # (the chest: a hand below the shoulder seam)
     on = 1 - step(0.25, 0.7, armw)
+    if wide is not None:
+        on = on * (np.abs(P.pose[:, 0]) < wide)  # (a cuff's button isn't the trunk's, whatever it is weighted to)
     q = fall(P.pose, on, top, amount, ease, sides, taper, held)
     if arm or cuff:
         q = sleeves(fig, q, P.W, arm, cuff)
@@ -184,6 +186,37 @@ def even_edge(w, made, where, times=14, off=0.0035, inward=2, open_=None):
             at[i] += nn * (off - gap)
     moved = np.linalg.norm(at[P.place] - P.pose, axis=1)
     P.pose = np.where((moved > 1e-6)[:, None], at[P.place], P.pose)
+    P.p = fig.st.rest(P.pose, P.W, fig.easy_mats)
+    P.set_normals(P.shade(P.tris), fig.easy_mats)
+    return made
+
+
+def close_edge(w, made, where, gap=0.007, reach=0.06, most=0.035):
+    """An open edge laid against the skin: where a scarf's edge round the face stands off it further than `gap`, it and the
+    cloth within `reach` of it are brought in, so that nobody looks in behind it past the cheek."""
+    P = made.part
+    fig = w.figs[P.sex]
+    n = int(P.place.max()) + 1
+    at = np.zeros((n, 3))
+    at[P.place] = P.pose
+    t = P.place[P.tris]
+    e, count = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1), axis=0, return_counts=True)
+    rim = e[count == 1]
+    rim = np.unique(rim[where(at[rim[:, 0]]) & where(at[rim[:, 1]])])
+    body = parts.tree(*w.surface("body_" + P.sex))
+    go = np.zeros((len(rim), 3))
+    for k, i in enumerate(rim):
+        q, nn, _, far = body.find_nearest(at[i].tolist())
+        if q is not None and gap < far < 0.09:
+            go[k] = (np.array(q) - at[i]) / far * min(most, far - gap)
+    d = np.linalg.norm(at[rim][:, None] - at[rim][None], axis=2)
+    k = np.exp(-(d / 0.018) ** 2)
+    go = (k @ go) / k.sum(1, keepdims=True)
+    d = np.linalg.norm(at[:, None] - at[rim][None], axis=2)
+    k = np.exp(-((d - d.min(1, keepdims=True)) / 0.012) ** 2)
+    move = (k @ go) / k.sum(1, keepdims=True) * (1 - step(0, reach, d.min(1)))[:, None]
+    print("    ", made.tile if made.tile else "", "edge brought in, mm: most", round(float(np.linalg.norm(go, axis=1).max()) * 1000, 1), flush=True)
+    P.pose = P.pose + move[P.place]
     P.p = fig.st.rest(P.pose, P.W, fig.easy_mats)
     P.set_normals(P.shade(P.tris), fig.easy_mats)
     return made
