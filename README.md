@@ -218,7 +218,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | --- | --- |
 | `WASD`, `Arrows` | Walk |
 | `Shift` | Run (hold); tap it twice and hold to sprint |
-| `Space` | Jump, or climb what's in front |
+| `Space` | Jump, or climb what's in front; hanging from an edge, pull up |
 | `C` | Crouch, or stand up; at a run, slide |
 | `Drag` | Look round; double-click for mouse look, Esc lets go |
 | `Scroll` | Camera nearer or further |
@@ -230,7 +230,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `M` | Phone |
 | `X` | Use what's to hand from your pocket; held, see what there is (1 to 4 use one at once) |
 | `T` | Your last gesture (a wave to start with); held, choose one |
-| `Z` | Guard: up just as a punch comes, it's turned aside; with a way to go, a step aside; held near the police, hands up; tapped by a wall, keep close along it; carrying something, put it down |
+| `Z` | Guard: up just as a punch comes, it's turned aside; with a way to go, a step aside; held near the police, hands up; tapped by a wall, keep close along it; carrying something, put it down; hanging from an edge, let go |
 | `L` | Push whoever's in front of you |
 | `G` | Greet whoever's in front of you |
 | `I` | Ask them the way |
@@ -335,10 +335,10 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Left stick pressed | Crouch, or stand up; running, sprint; sprinting, slide |
 | Right stick | Look round |
 | Right stick pressed | Camera behind you; held, bring a vehicle |
-| A | Jump, or climb what's in front |
+| A | Jump, or climb what's in front; hanging from an edge, pull up |
 | X | Punch; held, a heavy one |
 | RB | Push whoever's in front of you |
-| B | Guard: up just as a punch comes, it's turned aside; with the stick, a step out of the way; held near the police, hands up; tapped by a wall, keep close along it; carrying something, put it down |
+| B | Guard: up just as a punch comes, it's turned aside; with the stick, a step out of the way; held near the police, hands up; tapped by a wall, keep close along it; carrying something, put it down; hanging from an edge, let go |
 | LT | Aim (hold) |
 | Touchpad, LB | First person, or from behind |
 | Y | Open a door, use a lift, get in a vehicle, pick things up, sit down, lean on a wall or a rail, board the ferry |
@@ -441,9 +441,9 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | --- | --- |
 | Left side | Touch and push: walk; to the edge, run |
 | Right side | Drag to look round |
-| Jump | Jump, or climb what's in front |
+| Jump | Jump, or climb what's in front; hanging from an edge, pull up |
 | Punch | Punch |
-| Crouch | Crouch, or stand up; by a wall, keep close along it; at a run, slide |
+| Crouch | Crouch, or stand up; by a wall, keep close along it; at a run, slide; hanging from an edge, let go |
 | Pocket | Use what's to hand; held, choose |
 | Gesture | Wave, thumbs up, one moment, and others |
 | Greet, Ask, Sorry | By whoever you walk up to |

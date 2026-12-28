@@ -31,6 +31,7 @@ import { GroundClamp } from "../animation/GroundClamp";
 import { CrouchPose } from "../animation/CrouchPose";
 import { Idles } from "./idles";
 import { findLedge, MANTLE, type Ledge, type MantleSettings, type RayProbe } from "./Mantle";
+import { Hang, hangClip, type Drop } from "./Hang";
 import { pickTraversal, traversalClips, TraversalMove, type TraversalClip } from "./Traversal";
 import { Swimming, type Sea } from "./Swim";
 import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ragdoll/ActiveRagdoll";
@@ -401,6 +402,7 @@ export class Player {
   private lastTraversal = "";
   /** the climb under way began in the water */
   private hauled = false;
+  private wasHung = false;
   /** how high the hips were a step ago, while the body's physics (NaN: it wasn't) */
   private hipsWere = NaN;
   crouched = false;
@@ -817,7 +819,8 @@ export class Player {
     this.aimPoint = null;
     // whatever move was under way is over: it mustn't carry on when the body gets back up
     this.perch = null;
-    this.traverse = null;
+    this.traverse = this.climbing = this.hang = null;
+    this.wasHung = false;
     this.slide = null;
     this.idleBreak = null;
     this.landing = 0;
@@ -900,6 +903,66 @@ export class Player {
   /** the wall he's up to, as high as his eyes; null: none */
   get facing(): Face | null { return this.headRoom.face; }
 
+  /** hanging by his hands, or on his way there (Hang.ts) */
+  hang: Hang | null = null;
+  private hangK = 0;
+  /** what's being climbed */
+  private climbing: Ledge | null = null;
+
+  /** On his way up a high wall: stop there, hanging by the hands. False: it isn't that kind of climb, or he's past it. */
+  hangOn(): boolean {
+    const t = this.traverse;
+    if (!t?.hangs || this.hang || !this.sense || !this.climbing || t.t > t.hangAt + 0.12) return false;
+    t.way = "hang";
+    this.hang = new Hang(this.character, t, this.climbing, this.sense);
+    return true;
+  }
+  /** Stood at the edge with his back to the drop (`drop.stand`, `drop.yaw`): down over it, to hang by his hands. */
+  hangDown(drop: Drop): boolean {
+    const c = this.character;
+    if (this.active || this.gettingUp > 0 || this.traverse || this.slide || this.perch || !this.sense || this.body.ground !== "ground") return false;
+    const clip = hangClip(this.climbs());
+    if (!clip || (this.crouched && !this.setCrouch(false))) return false;
+    const { ledge } = drop, foot = ledge.edge.clone().addScaledVector(ledge.normal, ledge.dist);
+    foot.y -= clip.height;
+    ledge.rise = clip.height;
+    const move = new TraversalMove(clip, foot, drop.yaw, ledge, c.clipLength(clip.name));
+    if (!move.hangs) return false;
+    this.move.heading = this.prevHeading = drop.yaw;
+    this.climbBy(move);
+    this.hauled = false;
+    this.travStarted = true;
+    move.down(this.cur);
+    this.climbing = ledge;
+    this.hang = new Hang(c, move, ledge, this.sense);
+    this.matching = false;
+    this.landing = 0;
+    this.punch.cancel();
+    return true;
+  }
+  /** Pull up, where there's room to stand. */
+  hangUp(): boolean {
+    if (!this.hang?.move.hanging || !this.hang.canClimb(this.character.params.height / 100, this.body.size.radius)) return false;
+    this.hang.move.way = "up";
+    this.hang.undo();
+    this.hang = null;
+    return true;
+  }
+  /** Let go: down it is. */
+  hangOff(): void {
+    if (!this.hang) return;
+    const n = this.hang.ledge.normal, b = this.body;
+    this.hang.undo();
+    this.hang = this.traverse = this.climbing = null;
+    this.cur.set(b.position.x + n.x * 0.1, b.position.y, b.position.z + n.z * 0.1);
+    b.teleport(this.cur);
+    this.move.vx = n.x * 0.4;
+    this.move.vz = n.z * 0.4;
+    this.wasHung = false;
+    this.action = "fall";
+    this.letGo(0.3);
+  }
+
   /** up out of the water by its hands: the climb has the body from here */
   climbBy(move: TraversalMove): void {
     this.traverse = move;
@@ -944,7 +1007,8 @@ export class Player {
     this.rag.resync();
     this.gettingUp = 0;
     this.getupMove = null;
-    this.traverse = null;
+    this.traverse = this.climbing = this.hang = null;
+    this.wasHung = false;
     this.perch = null;
     this.propped = this.kept = null;
     this.slide = null;
@@ -1014,6 +1078,7 @@ export class Player {
     if (this.traverse) {
       const at = new THREE.Vector3();
       this.prev.set(b.position.x, b.position.y, b.position.z);
+      if (this.hang) { const { side, go } = this.hang.goAlong(dt, this.intent.x, this.intent.z); this.traverse.slide(side.x * go, side.z * go); }
       const going = this.traverse.step(dt, at);
       // carry on at the speed it finished at (a run over a wall keeps running), and through what's left
       // of this step: the move ends part of the way into one, and a runner all but stood still for it
@@ -1024,7 +1089,7 @@ export class Player {
       if (v) {
         m.vx = v.x;
         m.vz = v.z;
-        this.traverse = null;
+        this.traverse = this.climbing = null;
         this.action = "idle";
       } else {
         m.vx = m.vz = 0;
@@ -1377,6 +1442,7 @@ export class Player {
     this.squared = 0;
     this.prevHeading = m.heading;
     this.hauled = false;
+    this.climbing = ledge;
     this.traverse = new TraversalMove(clip, foot, m.heading, ledge, c.clipLength(clip.name));
     this.lastTraversal = clip.name;
     this.travStarted = false;
@@ -1494,6 +1560,7 @@ export class Player {
     if (this.perch) this.sat += ((this.perch.state === "up" ? 0 : this.perch.sat ? 1 : 0) - this.sat) * (1 - Math.exp(-dt / 0.35));
     c.body.rotation.set(this.propK > 0.002 ? (this.propRail ? 0.07 : -0.1) * this.propK : 0, 0, -m.leanSide);
 
+    this.hang?.undo();
     this.animate(dt);
     this.rag.undoOverlay();
     this.reactLayer.undo();
@@ -1615,6 +1682,8 @@ export class Player {
     this.aware.see(this.punch.busy || this.action === "getup" ? [] : this.threats, this.world.gravity, dt);
     this.aware.apply(dt);
     this.faceIt(dt, this.bearing, b.ground !== "air");
+    this.hangK = this.hang ? Math.min(1, this.hangK + dt / 0.2) : 0;
+    if (this.hang) this.hang.pose(dt, this.hang.move.hanging ? this.hangK : 0);
     // in the water: the strokes, over all of it
     if (this.sea) this.swim.draw(dt);
     // sudden changes in the layers above, smoothed; then the feet put on the ground (exactly)
@@ -1683,6 +1752,9 @@ export class Player {
       return;
     }
     if (this.traverse) {
+      // (stopped, or going back down: shown where it is in the clip; and on from there as he pulls up)
+      if (this.hang) { c.playAt(this.traverse.clip.name, this.traverse.t, 0.25); this.wasHung = true; return; }
+      if (this.wasHung) { this.wasHung = false; c.play(this.traverse.clip.name, 0.12, 1, this.traverse.t, true); this.travStarted = true; }
       if (!this.travStarted) { c.play(this.traverse.clip.name, 0.15, 1, this.traverse.begin); this.travStarted = true; }
       return;
     }

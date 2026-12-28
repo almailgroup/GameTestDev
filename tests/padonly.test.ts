@@ -35,7 +35,7 @@ describe("every control", () => {
   /** done another way with a controller: where */
   const ELSEWHERE: Record<string, [group: string, what: RegExp]> = {
     "Use what's to hand from your pocket; held, see what there is (1 to 4 use one at once)": ["On foot", /^Use what's to hand from your pocket/], "Your last gesture (a wave to start with); held, choose one": ["On foot", /^Your last gesture/],
-    "Guard: up just as a punch comes, it's turned aside; with a way to go, a step aside; held near the police, hands up; tapped by a wall, keep close along it; carrying something, put it down": ["On foot", /^Guard/],
+    "Guard: up just as a punch comes, it's turned aside; with a way to go, a step aside; held near the police, hands up; tapped by a wall, keep close along it; carrying something, put it down; hanging from an edge, let go": ["On foot", /^Guard/],
     "Greet whoever's in front of you": ["On foot", /greet them/], "Ask them the way": ["On foot", /ask them the way/], "Say sorry, or goodbye": ["On foot", /say sorry, or goodbye/],
     "Fly over the map": ["Anywhere", /flying/], "Photo mode": ["Anywhere", /photo mode/], "Sound on or off": ["Anywhere", /settings/],
     "Run (hold); tap it twice and hold to sprint": ["On foot", /^Run/], "Crouch, or stand up; at a run, slide": ["On foot", /^Crouch/], "Look round; double-click for mouse look, Esc lets go": ["On foot", /^Look round/],
