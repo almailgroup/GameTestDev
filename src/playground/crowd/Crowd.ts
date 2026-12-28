@@ -56,7 +56,7 @@ const UNREAL: Record<string, string> = {
   Idle_Loop: "M_Relaxed_Stand_Idle_Loop",
 };
 /** the sample's idle breaks (a fidget, a stretch, a look round, from standing back to standing): loiterers and onlookers */
-const IDLE_BREAKS = [
+export const IDLE_BREAKS = [
   ...[1, 2, 3, 4, 5, 6].map(i => `M_Neutral_Stand_Idle_Break_v0${i}`),
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(i => `M_Relaxed_Stand_Idle_Break_v${String(i).padStart(2, "0")}`),
   // (a look up the street and down it, one foot forward; and standing easy, the head going from side to side)

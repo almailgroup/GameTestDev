@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { CharacterAssets } from "../src/engine/character/assets";
 import { personFor } from "../src/engine/character/people/look";
 import { playerBody } from "../src/engine/character/people/player";
-import { Crowd } from "../src/playground/crowd/Crowd";
+import { Crowd, IDLE_BREAKS } from "../src/playground/crowd/Crowd";
 import { actAssets, Bench } from "./helpers/bench";
 import { seeded } from "./helpers/puppets";
 import { RobeOverHands, withPeople } from "./helpers/robe";
@@ -13,7 +13,7 @@ import { RobeOverHands, withPeople } from "./helpers/robe";
  * trousers, they were inside the cloth, and somebody standing in a dishdasha had no hands at all.
  */
 let assets: CharacterAssets;
-beforeAll(async () => { assets = await withPeople(await actAssets()); }, 60000);
+beforeAll(async () => { assets = await withPeople(await actAssets(["idle", "idle-relaxed", "lookat"])); }, 60000);
 
 describe("the hands of somebody in a robe", () => {
   it("are outside it, the player's, standing about and walking off", async () => {
@@ -65,4 +65,40 @@ describe("the hands of somebody in a robe", () => {
     chance.mockRestore();
     sum.forEach((s, k) => expect(Math.max(...s) / n, `person ${k}: ${s.map(x => (x / n).toFixed(2))}`).toBeLessThan(0.15));
   }, 90000);
+
+  it("and through every fidget, look round and stretch they're given while they stand", () => {
+    const chance = vi.spyOn(Math, "random").mockImplementation(seeded(11)), up = new THREE.Vector3(0, 1, 0), eye = new THREE.PerspectiveCamera(60, 1.7, 0.1, 500), crowd = new Crowd(new THREE.Scene(), assets);
+    crowd.ground = () => ({ y: 0, normal: up });
+    crowd.zone = { x0: -400, x1: 400, z0: -5000, z1: 5000 };
+    crowd.avoid.set(0, 0, -3000);
+    const clips = IDLE_BREAKS.filter(n => assets.clips.has(n)), N = clips.length;
+    expect(N).toBeGreaterThan(15);
+    crowd.fill(N, 3);
+    const robes = crowd.people.map((w, i) => {
+      const p = personFor(300 + i * 7, { dress: (["abaya", "dishdasha", "niqab"] as const)[i % 3]! });
+      w.c.apply(p);
+      w.stance = w.bearing = undefined;
+      // (all of them near enough for their hands to be seen to)
+      w.c.root.position.set(((i % 10) - 4.5) * 1.6, 0, Math.floor(i / 10) * 1.6);
+      w.c.root.rotation.y = 0;
+      Object.assign(w, { heading: 0, face: 0, mode: "stand", v: 0, party: undefined, until: 1e9, carry: undefined, cup: undefined, fidget: 0 });
+      return new RobeOverHands(w.c);
+    });
+    const most = robes.map(() => [0, 0]), sum = robes.map(() => [0, 0]);
+    let n = 0;
+    for (let i = 0; i < 60 * 9; i++) {
+      crowd.people.forEach((w, k) => {
+        w.mode = "stand"; w.fidgetUntil = 1e9;
+        if (w.bearing) w.bearing.hands = () => {};
+        if (i === 0) w.c.play(clips[k]!, 0);
+      });
+      eye.position.set(0, 2, -6); eye.lookAt(0, 1, 0); eye.updateMatrixWorld(true);
+      crowd.update(1 / 60, eye);
+      if (i > 60) for (const r of robes) r.frame();
+      if (i > 120 && i % 30 === 0) { n++; robes.forEach((r, k) => r.hidden().share.forEach((x, s) => { sum[k]![s]! += x; most[k]![s] = Math.max(most[k]![s]!, x); })); }
+    }
+    chance.mockRestore();
+    // (as the clips have them, up to 84 of each hundred points of a hand went in)
+    clips.forEach((c, k) => { expect(Math.max(...most[k]!), c).toBeLessThan(0.15); expect(Math.max(...sum[k]!) / n, c).toBeLessThan(0.05); });
+  }, 180000);
 });
