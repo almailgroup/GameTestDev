@@ -172,6 +172,7 @@ const TOP: { label: string; title: string; key: string; modes: Mode[] }[] = [
   { label: "Phone", title: "Phone", key: "KeyM", modes: ["walk", "phone"] },
   { label: "Car", title: "Bring a vehicle", key: "KeyB", modes: ["walk"] },
   { label: "View", title: "First person, or from behind", key: "KeyV", modes: ["walk", "drive"] },
+  { label: "Gesture", title: "Wave, thumbs up, one moment…", key: "KeyT", modes: ["walk"] },
   { label: "Video", title: "YouTube on the car's screen", key: "KeyU", modes: ["drive"] },
   { label: "Fly", title: "Hover over the map", key: "KeyO", modes: ["walk", "drive", "hover"] },
   { label: "Photo", title: "Photo mode", key: "KeyK", modes: ["walk", "drive", "photo"] },

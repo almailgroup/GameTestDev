@@ -15,6 +15,7 @@
 .pocket-wheel button.on { border-color: #fff; background: rgb(255 255 255 / .24); }
 .pocket-wheel button.none { opacity: .4; }
 .pocket-wheel > span { position: absolute; inset: 0; display: grid; place-content: center; pointer-events: none; color: #fff; font-weight: 600; font-size: 14px; }
+.pocket-wheel.six button { width: 60px; height: 60px; } .pocket-wheel.six > span { font-size: 13px; }
 /* (on a touch screen the thumb's buttons are down there) */
 .touch-ui .body-bars { bottom: auto; top: calc(64px + env(safe-area-inset-top)); }
 .stage.phone-up .body-bars { display: none; }

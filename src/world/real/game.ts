@@ -94,6 +94,7 @@ import { BodyLife } from "../../game/body/BodyLife";
 import { hemmed, InHand } from "../../game/body/InHand";
 import { People } from "../../game/body/People";
 import { Trouble } from "../../game/body/Trouble";
+import { Gestures } from "../../game/body/Gestures";
 import { join, kd, T as both } from "../../game/services/text";
 import { Visits } from "./interiors/visits";
 import { allBays } from "./roadside/stations";
@@ -640,7 +641,7 @@ export async function startReal(s: Shared): Promise<void> {
   onLook(q => { lens.level = q.lens; });
 
   // what the phone's apps do in the world (game/services): fetched once there's a game to do it in; the taxi's back seat has your body as the ferry's deck does
-  let services: LiveServices | null = null, rode = false, body: BodyLife | null = null, folk: People | null = null, trouble: Trouble | null = null, squeeze = 0, vaulting = false, tillIn = 0;
+  let services: LiveServices | null = null, rode = false, body: BodyLife | null = null, folk: People | null = null, trouble: Trouble | null = null, gestures: Gestures | null = null, squeeze = 0, vaulting = false, tillIn = 0;
   let atTill: ((spot: { x: number; z: number; shop: string | null } | null) => void) | null = null;
   const inHand = new InHand(scene);
   if (!source.fixture) void import("../../game/services/live/start").then(m => {
@@ -673,6 +674,7 @@ export async function startReal(s: Shared): Promise<void> {
       fine: (fils, what) => own.money.charge(own.money.ref("law"), what, fils), indoors: () => !!rooms?.inside, car: () => { const c = drive.driving ? drive.services.last() : null; return c && { x: c.x, z: c.z, speed: c.speed }; },
       later: (what, then) => { const p = player.character.root.position; mine.world.fadeTo({ x: p.x, z: p.z }, what, () => { env.timeOfDay = (env.timeOfDay + 1) % 24; then(); }); },
     });
+    gestures = new Gestures({ stage, input, player, crowd, traffic, breathe: () => { b.vitals.s.breath = Math.min(b.vitals.most, b.vitals.s.breath + 12); } });
     f.onForgiven = () => trouble?.forgiven();
     drive.onTake = () => trouble?.did("theft");
     atTill = spot => {
@@ -688,7 +690,7 @@ export async function startReal(s: Shared): Promise<void> {
       } : null);
     };
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, body, folk, trouble });
+    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -888,6 +890,10 @@ export async function startReal(s: Shared): Promise<void> {
     }
     folk?.update(animDt);
     if (!paused) trouble?.update(animDt, raw);
+    if (gestures && body) gestures.update(paused ? 0 : animDt, real, {
+      free: game && !paused && !hold && !riding && !drive.driving && !drive.boarding && !player.active && !player.swimming && player.gettingUp <= 0 && !folk?.on && !folk?.still && !trouble?.close,
+      speed: Math.hypot(player.move.vx, player.move.vz), sprinting: ctl.dash, indoors: !!rooms?.inside, dust: env.now.dust, panting: body.vitals.panting, blown: body.vitals.blown, show: world3d && !drive.driving,
+    });
     if (!paused) {
       const on = !player.active && !drive.driving && !riding && !player.swimming, sp = Math.hypot(player.move.vx, player.move.vz), h = player.move.heading;
       const tight = on && sp > 0.35 ? hemmed(pp.x, pp.z, Math.sin(h), Math.cos(h), crowd.people.filter(w => !w.away && Math.abs(w.c.root.position.y - pp.y) < 1.5).map(w => w.c.root.position)) : null;
