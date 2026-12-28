@@ -56,6 +56,20 @@ describe("the player's one phone", () => {
     run(2.5);
     expect(g().visible).toBe(false);
   });
+  it("is held with the elbow by his side, whatever the arm was doing: held out sideways it was before the screen, for the camera over his shoulder", () => {
+    run(2); phone.takeOut(); run(2.5);
+    const upper = p.character.bone("upperarm_r")!, out = new THREE.Quaternion();
+    for (let k = 0; k < 8; k++) {
+      p.phoneOut = true; b.tick();
+      // (the elbow swung round to any side of him)
+      upper.quaternion.premultiply(out.setFromAxisAngle(new THREE.Vector3(1, 0, 0), (k / 8) * 2 * Math.PI)); p.character.root.updateMatrixWorld(true);
+      phone.pose(p.character, 1 / 60);
+      const s = at("upperarm_r"), h = at("hand_r"), l = h.clone().sub(s).normalize(), e = at("lowerarm_r").sub(s);
+      e.addScaledVector(l, -e.dot(l));
+      expect(e.y / e.length()).toBeLessThan(-0.6);
+      expect(g().position.distanceTo(h)).toBeLessThan(0.16);
+    }
+  });
   it("is as large as everybody's light one", () => {
     const s = phoneShape(); s.computeBoundingBox();
     const size = s.boundingBox!.getSize(new THREE.Vector3());

@@ -141,7 +141,7 @@ export function tabs(names: readonly Words[], at: number, go: (i: number) => voi
   const n = names.length;
   return col({ h: 46, r: 15, bg: "well", ...look },
     new Moving({ at: { top: 0, bottom: 0, start: 0, end: 0 } }, at, (b, w, h, v) => { const s = (w - 8) / n, x = 4 + s * (rtl() ? n - 1 - v : v); b.shadow(x, 6, s, h - 8, 11, 5, 0x0000001c); b.box(x, 4, s, h - 8, 11, theme.dark ? 0x565b66ff : theme.card); }),
-    row({ at: { top: 4, bottom: 4, start: 4, end: 4 }, align: "fill" }, ...names.map((w, i) => col({ grow: 1, r: 11, align: "center", spread: "center", on: () => go(i), feel: "none", name: w }, text(w, { size: "note", weight: i === at ? 700 : 550, ink: i === at ? "ink" : "soft", lines: 1 })))));
+    row({ at: { top: 4, bottom: 4, start: 4, end: 4 }, align: "fill" }, ...names.map((w, i) => col({ grow: 1, r: 11, align: "center", spread: "center", on: () => go(i), chosen: i === at, feel: "none", name: w }, text(w, { size: "note", weight: i === at ? 700 : 550, ink: i === at ? "ink" : "soft", lines: 1 })))));
 }
 /** Ready answers, or filters: small buttons, one after another, as many lines as they need. */
 export function chips(names: readonly Words[], pick: (i: number) => void, on = -1): Node {

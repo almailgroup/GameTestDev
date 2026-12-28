@@ -62,7 +62,7 @@ export default serviceApp((app: App, s: Services) => {
     const l = camp.swaps(), mine = stuff.list().filter(x => FINDS.includes(x.id));
     return col({ gap: 12 },
       ...(l.length ? l.map((o, i) => card({ gap: 10 },
-        row({ gap: 8 }, col({ grow: 1, gap: 0 }, note(both("They want", "يريدون")), text(STUFF[o.want], { weight: 700, lines: 2 })), icon("swap", "soft", 24), col({ grow: 1, align: "end", gap: 0 }, note(both("You get", "لك")), o.give && text(STUFF[o.give], { weight: 700, lines: 3, side: "end" }), !o.give && text(dinars(o.fils), { weight: 700, lines: 1, side: "end" }))),
+        row({ gap: 8 }, col({ grow: 1, gap: 0 }, note(both("They want", "يريدون")), text(STUFF[o.want], { weight: 700, lines: 3 })), icon("swap", "soft", 24), col({ grow: 1, align: "end", gap: 0 }, note(both("You get", "لك")), o.give && text(STUFF[o.give], { weight: 700, lines: 3, side: "end" }), !o.give && text(dinars(o.fils), { weight: 700, lines: 1, side: "end" }))),
         // (money with it: on a line of its own, whole)
         o.give && o.fils > 0 && text(both(`+ ${dinars(o.fils)}`, `+ ${dinars(o.fils)}`), { weight: 700, lines: 1, side: "end" }),
         o.can ? button(both("Swap", "بدّل"), () => page.ask({ title: both(`Give ${STUFF[o.want].en}?`, `تعطيهم ${STUFF[o.want].ar}؟`), yes: both("Swap", "بدّل"), on: () => { did(page, camp.swap(o.id)); page.refresh(); } }), { key: `swap-${i}`, first: o === l.find(x => x.can) }) : text(both("You don't have one", "ليس لديك"), { size: "note", ink: "soft" }))) : [empty("swap", both("No swaps left today", "انتهت مبادلات اليوم"))]),

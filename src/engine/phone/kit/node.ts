@@ -41,6 +41,8 @@ export interface Look {
   name?: Words;
   /** the controller's highlight starts here */
   first?: boolean;
+  /** what's chosen already (its tab): with nowhere better to start, the highlight's on it rather than on what leads elsewhere */
+  chosen?: boolean;
   /** can't be pressed now */
   off?: boolean;
   /** how a press shows: it sinks a little (a button), its background darkens (a row), or not at all */

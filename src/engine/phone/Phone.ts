@@ -3,7 +3,7 @@ import { ENV } from "../../world/env/shared";
 import { beamsIn } from "../../world/traffic/vehicleRig";
 import type { Input } from "../core/Input";
 import type { Character } from "../character/Character";
-import { solveTwoBone } from "../animation/FootIK";
+import { reach } from "../animation/Seated";
 import { phoneIn } from "../animation/phone";
 import { LIT } from "./body";
 import { LIGHT } from "./finish";
@@ -75,7 +75,7 @@ const GRIP = (() => {
 const GRIP_INV = GRIP.clone().invert();
 
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
-const UP = new THREE.Vector3(0, 1, 0), AIM = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0), AIM = new THREE.Vector3(), POLE = new THREE.Vector3();
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
 
 /** which way a body faces, however it's been turned (in a car's seat it leans and tips with the car: its `rotation.y` alone isn't it) */
@@ -357,7 +357,7 @@ export class Phone {
       g.visible = u > 0.8;
       g.position.copy(pp);
       g.quaternion.copy(pq);
-      this.armTo(c, upper, lower, hand, handAt, handQ, 1);
+      this.armTo(c, upper, lower, hand, handAt, handQ);
       this.poseHead(c, 0.35 * u, pp);
     } else {
       // drawn out (up and away from the leg first), turned to the face, and brought up
@@ -371,7 +371,7 @@ export class Phone {
       g.updateMatrixWorld(true);
       hm.multiplyMatrices(g.matrixWorld, GRIP);
       hm.decompose(handAt, handQ, A);
-      this.armTo(c, upper, lower, hand, handAt, handQ, 1);
+      this.armTo(c, upper, lower, hand, handAt, handQ);
       this.poseHead(c, 0.35 + 0.65 * v, p);
     }
     g.updateMatrixWorld(true);
@@ -574,22 +574,16 @@ export class Phone {
     }
   }
 
-  /** The right arm to put the hand at `at`, turned to `q` (world); `k` blends it in. */
-  private armTo(c: Character, upper: THREE.Bone, lower: THREE.Bone, hand: THREE.Bone, at: THREE.Vector3, q: THREE.Quaternion, k: number): void {
+  /** The right arm to put the hand at `at`, turned to `q` (world), and its fingers round the phone. */
+  private armTo(c: Character, upper: THREE.Bone, lower: THREE.Bone, hand: THREE.Bone, at: THREE.Vector3, q: THREE.Quaternion): void {
     const h = facing(c.root);
-    // the elbow bends down and out
-    const bend = new THREE.Vector3(Math.cos(h), 0, -Math.sin(h)).negate();
-    const u0 = upper.quaternion.clone(), l0 = lower.quaternion.clone();
-    solveTwoBone({ thigh: upper, calf: lower, foot: hand }, at, bend);
-    if (k < 1) {
-      upper.quaternion.copy(u0.slerp(upper.quaternion, k));
-      lower.quaternion.copy(l0.slerp(lower.quaternion, k));
-    }
+    // the elbow by the side: down, a little out and back (whatever the arm was doing: held out sideways it's before the screen)
+    reach(upper, lower, hand, at, POLE.set(-Math.cos(h) * 0.55 - Math.sin(h) * 0.25, -1, Math.sin(h) * 0.55 - Math.cos(h) * 0.25));
     upper.updateMatrixWorld(true);
     hand.parent!.getWorldQuaternion(Q2);
     hand.quaternion.copy(Q2.invert().multiply(q));
     hand.updateMatrixWorld(true);
-    if (k > 0) this.holdFingers(c);
+    this.holdFingers(c);
     hand.updateMatrixWorld(true);
   }
 

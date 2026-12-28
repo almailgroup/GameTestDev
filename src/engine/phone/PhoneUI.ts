@@ -1024,7 +1024,7 @@ export class PhoneUI implements Shell {
     const r = this.now_, light = !(r?.top?.def.dark || this.dark), onApp = whole || (r && this.filled > 0.9);
     const ink: Ink = (this.shaded.x > 0.5 || this.keysUp.x > 0.5 ? !this.dark : onApp && light && this.locked.x < 0.5) ? 0x12151aff : 0xffffffff;
     if (this.pad && this.pad !== "keys") {
-      const w = this.where(), inApp = w === "app" || w === "tabs", own = inApp ? r?.top?.hints : null;
+      const w = this.where(), inApp = w === "app" || w === "tabs", own = (inApp || w === "map") && this.active() === r?.top ? r?.top?.hints : null;
       // (a long page fades out behind them)
       const k = inApp && r?.top?.under ? (whole ? 1 : Math.max(0, (this.filled - 0.9) * 10)) : 0;
       if (k > 0) { setTheme(!light, r!.card.accent); p.blend(0, H - 66, W, 26, 0, fade(theme.page, 0), fade(theme.page, k), 0, 1); p.box(0, H - 40, W, 40, 0, fade(theme.page, k)); }

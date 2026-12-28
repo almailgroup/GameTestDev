@@ -106,10 +106,11 @@ export class View implements Host {
   focused(): Node | null {
     const f = this.find(this.focus), lost = !f && (this.focus !== null || this.loose);
     if (f && !this.loose) return f;
-    let first: Node | null = null, any: Node | null = null;
+    let first: Node | null = null, any: Node | null = null, chosen: Node | null = null;
     const all = new Map<string, Node>();
-    this.tree().walk(n => { if (n.presses && n.key !== "back") { any ??= n; if (n.look.first) first ??= n; if (lost) all.set(n.key, n); } return false; });
+    this.tree().walk(n => { if (n.presses && n.key !== "back") { any ??= n; if (n.look.first) first ??= n; if (n.look.chosen) chosen ??= n; if (lost) all.set(n.key, n); } return false; });
     if (f) { if (!first) return f; this.loose = false; this.focus = (first as Node).key; return first; }
+    if (chosen && (any as Node | null)?.parent === (chosen as Node).parent) any = chosen;
     let n: Node | null = first ?? any;
     if (lost) {
       const kind = (k: string) => k.split("-")[0], gone = this.focus ?? "", was = this.order.indexOf(gone), k = kind(gone), near = (l: string[]) => l.find(o => kind(o) === k && all.has(o));

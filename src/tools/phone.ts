@@ -70,7 +70,7 @@ function draw(): void {
   model.show(ui.target!.texture, 1);
   renderer.render(scene, camera);
 }
-const none: PadNews = { dx: 0, dy: 0, press: false, pressUp: false, extra: false, back: false, home: false, tab: 0, recents: false, quick: false, scroll: 0, pan: 0, zoom: 0, kind: null };
+const none: PadNews = { dx: 0, dy: 0, press: false, pressUp: false, extra: false, me: false, back: false, home: false, tab: 0, recents: false, quick: false, scroll: 0, pan: 0, zoom: 0, kind: null };
 const news = { ...none };
 addEventListener("keydown", e => {
   if (e.repeat && !e.key.startsWith("Arrow")) return;
