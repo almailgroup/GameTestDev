@@ -6,6 +6,7 @@ import { STOOD, type Gait } from "../character/gait";
 import type { PersonaKind } from "../character/persona";
 import { face } from "./FootIK";
 import { gripAt, handsOf, type Hands } from "./Hands";
+import { ROBE } from "./Stance";
 
 /**
  * How one person carries themselves, over whatever clip is playing: where they look (head first, then
@@ -136,6 +137,8 @@ export interface Now {
   sit?: number;
 }
 
+/** m from the middle of the hips to where a robe's front leaves a hand clear of it */
+const FRONT = 0.3;
 /** how soon somebody leans into a turn, 1/s (a lag of a fifth of a second) */
 const LEANS = 10;
 /** a head turns this far from the way the body faces, and up and down, radians; past `BEHIND` it isn't tried */
@@ -198,6 +201,9 @@ export class Bearing {
   private from: THREE.Object3D | undefined;
   private back: THREE.Object3D[] = [];
   private arms: Arm[] = [];
+  /** the hips and the shins, that say how wide a robe is */
+  private low: THREE.Object3D | undefined;
+  private calves: (THREE.Object3D | undefined)[] = [];
 
   private readonly fingers: Hands;
 
@@ -264,6 +270,7 @@ export class Bearing {
       if (!clav || !upper || !lower || !hand) return false;
       this.arms.push({ clav, upper, lower, hand, left: s === "l", went: [new THREE.Quaternion(0, 0, 0, 0), new THREE.Quaternion(0, 0, 0, 0), new THREE.Quaternion(0, 0, 0, 0)], rolled: null });
     }
+    this.low = c.bone("pelvis"); this.calves = [c.bone("calf_l"), c.bone("calf_r")];
     this.from = chest;
     return true;
   }
@@ -324,6 +331,7 @@ export class Bearing {
     this.twist(head, (swell - stoop) * 0.4 + up * 0.6 + chin * 0.5 + this.bow * 0.6, yawS * SHARE[2] + this.lean * 0.7, -(tip + step) * 0.35 - this.cock, on);
 
     // ---- the arms
+    if (this.c.robed && !now.far && now.sit === undefined && walking < 0.99) this.offRobe(on * (1 - walking), s);
     const free = on * this.armsOn;
     if (this.rest) {
       this.restT += dt;
@@ -355,6 +363,35 @@ export class Bearing {
       if (busy > 0.004) this.hold(a, this.rest!, busy, s);
       if (loose > 0.01 && this.nearK > 0) this.fingers.pose(i as 0 | 1, "rest", loose * this.nearK, 0.25 * Math.sin(this.lung * 0.37 + i * 2.1));
       if (fist > 0.01 && this.nearK > 0) this.fingers.pose(i as 0 | 1, "fist", fist * this.nearK, 0, 0.22 + 0.7 * h.runFist!);
+    }
+  }
+
+  /**
+   * A robe stands well off the hips, and a clip's hands hang as they would beside trousers: in a fidget or a look round
+   * they went into the cloth to the wrist. An arm that hangs is held out as far as the robe reaches there; one that's
+   * up, or in front, is left. (Somebody just standing has it from their stance.)
+   */
+  private offRobe(on: number, s: number): void {
+    const low = this.low, w = THREE.MathUtils.clamp((this.c.params.weight ?? 0), -1, 1);
+    if (!low) return;
+    put(low);
+    A.setFromMatrixPosition(low.matrixWorld);
+    const hips = 0.2 + 0.075 * Math.max(0, w) - 0.014 * Math.max(0, -w);
+    for (let i = 0; i < 2; i++) {
+      const a = this.arms[i]!, out = a.left ? 1 : -1, calf = this.calves[i];
+      put(a.clav); put(a.upper); put(a.lower); put(a.hand);
+      // (the middle of the hand, not its wrist)
+      B.setFromMatrixPosition(a.hand.matrixWorld).addScaledVector(C.setFromMatrixPosition(a.lower.matrixWorld).sub(B).negate().normalize(), 0.08 * s);
+      const down = (A.y - B.y) / s, ahead = Math.abs(D.copy(B).sub(A).dot(F)) / s, wide = (D.dot(L) * out) / s;
+      // (all round it, about an oval; but hands that meet in front are meant to)
+      const round = Math.sqrt(Math.max(0, 1 - (ahead / FRONT) ** 2)), hangs = THREE.MathUtils.smoothstep(down, -0.03, 0.08) * THREE.MathUtils.smoothstep(wide, 0.05, 0.12);
+      if (hangs < 0.004 || round < 0.004) continue;
+      let reach = hips + ROBE.hip;
+      if (calf) { put(calf.parent!); put(calf); reach = Math.max(reach, (E.setFromMatrixPosition(calf.matrixWorld).sub(A).dot(L) * out) / s + ROBE.knee); }
+      const arm = Math.max(0.3, C.setFromMatrixPosition(a.upper.matrixWorld).distanceTo(B) / s), more = THREE.MathUtils.clamp(((reach + ROBE.hand + 0.01) * round - wide) / arm, 0, 0.42) * hangs * on;
+      if (more < 0.002) continue;
+      face(a.upper, QA.setFromAxisAngle(F, out * more).multiply(turned(a.upper, QB)));
+      put(a.upper);
     }
   }
 

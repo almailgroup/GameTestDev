@@ -134,7 +134,7 @@ export const STANDS = /Stand_Idle_Loop/;
  * over (they sank into it and were gone). m from the hips' side and from the knee to its cloth beside the hand, and a
  * hand's own thickness; and how far out the forearms, and the hands from the wrist, slope with it.
  */
-const ROBE = { hip: 0.045, knee: 0.1, hand: 0.04, forearm: 1, slope: 0.1 };
+export const ROBE = { hip: 0.045, knee: 0.1, hand: 0.04, forearm: 1, slope: 0.1 };
 /** s the free foot's step takes */
 const STEP = 0.42;
 const F = new THREE.Vector3(), L = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), D = new THREE.Vector3(), E = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), SIDE = new THREE.Vector3();
