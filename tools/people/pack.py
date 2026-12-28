@@ -699,7 +699,7 @@ def write(w, made, folder, photos, say):
         version=VERSION, bones=w.figs["m"].skel.names, skeletons=skel,
         tiles={n: [round(float(x), 6) for x in S.rect(n)] for n in S.tiles if n.startswith(("face_", "masks_", "second_", "eyes"))}, skin=list(SKIN),
         ways=[f[0] for f in faces.FACES], shapes=list(figure.SHAPES), neutral=bake.NEUTRAL, covers=bits,
-        robe=dict(size=list(robe["size"]), bright=tailor.BRIGHT), fine=fine)
+        robe=dict(size=list(robe["size"]), bright=tailor.BRIGHT))
     def file(name, about, head, body):
         h = json.dumps(dict(about, parts=head), separators=(",", ":")).encode()
         while (len(h) + 12) % 4:
@@ -708,7 +708,8 @@ def write(w, made, folder, photos, say):
             o.write(b"N9PP" + struct.pack("<II", VERSION, len(h)) + h + bytes(body))
 
     for name, levels in (("people.bin", (0, 3)), ("people-lite.bin", (1, 3))):
-        file(name, common, *mesh_file(made, names, A, S, common["bones"], levels, w.cache, say, levels[0] > 0)[0])
+        # (where the clothes are in a computer's picture is of no use to a phone)
+        file(name, common if levels[0] else dict(common, fine=fine), *mesh_file(made, names, A, S, common["bones"], levels, w.cache, say, levels[0] > 0)[0])
     own, more = mesh_file(made, OWN, A, S, common["bones"], (0, 3), w.cache, say, True, OWN_MORE)
     file("people-own.bin", common, *own)
     file("people-own-more.bin", dict(version=VERSION), *more)

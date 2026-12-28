@@ -703,7 +703,9 @@ def one(before, mask, q, tile, size, photos, cache):
             return [k[n].astype(np.float32) / 65535 for n in ("shade", "bumps", "mask")]
     *out, s = paint(piece, q.sex, was, tile, photos, size)
     os.makedirs(os.path.dirname(kept), exist_ok=True)
-    np.savez_compressed(kept, mark=mark.hexdigest(), **{n: np.round(v * 65535).astype(np.uint16) for n, v in zip(("shade", "bumps", "mask"), out)})
+    # (rounded before it's used as well, so that a kit from the cache is the same to the byte)
+    whole = [np.round(v * 65535).astype(np.uint16) for v in out]
+    np.savez_compressed(kept, mark=mark.hexdigest(), **dict(zip(("shade", "bumps", "mask"), whole)))
     low, top = (np.percentile(bake.linear(out[0][s.on].astype(float)), k) / bake.NEUTRAL for k in (2, 98))
     print(f"        {tile}: {size[0]} x {size[1]}, {s.mm:.2f} mm a texel, darkest to lightest {low:.2f} … {top:.2f}", flush=True)
-    return out
+    return [v.astype(np.float32) / 65535 for v in whole]
