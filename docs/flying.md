@@ -71,9 +71,11 @@ near the ground it eases the last metre. With it off the stick moves the surface
 Pull the stick back to lift the nose; **Invert pitch** in the settings turns that round. A first flight has a line of help
 for each step, which stops once it's been done twice.
 
-**Take-off:** flaps are set already. Hold power, pull back at about 270 km/h (the mark on the speed display), gear up, flaps
+**Take-off:** flaps are set already. Hold power, pull back at about 260 km/h, a little more when it's heavy (the mark on the speed display), gear up, flaps
 in as it gathers speed. **Landing:** slow to about 270 km/h with the flaps out and the gear down, follow the gates of the
 landing guide (three degrees down to the runway), close the throttles over the threshold and lift the nose a little.
+The autopilot does it all by itself from some 18 km out: it slows down with the spoilers if it must, and climbs away again
+rather than come in too fast, off the line or without its wheels.
 
 ## The other planes
 
@@ -90,6 +92,8 @@ On foot the world is drawn to about 4 km and the haze hides the edge. From about
 - under and past the tiles there's one coarse mesh of the whole map with two satellite pictures on it (`FarGround.ts`,
   `tools/build-far-ground.py`), the sea's shine, clouds' shadows, and at night the towns' lights along their streets. It's
   behind everything in depth, so a tile that isn't in yet shows as ground, never a hole;
+- the near sea goes on past its own charts by the pictures' land and sea (their alpha), then gives way to the far one;
+- from 160 m up, or fast, nobody walks below; from where the picture covers it all, the traffic stands still too;
 - the faster it goes, the fewer tiles are drawn in full detail (`detail.ts`), and they're asked for ahead of the plane;
 - above 3.3 km the picture is laid over the tiles, and at 4.5 km they're let go of;
 - the clouds are drawn over the land when they're under the camera.
