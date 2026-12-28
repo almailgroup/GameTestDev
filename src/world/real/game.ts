@@ -866,12 +866,14 @@ export async function startReal(s: Shared): Promise<void> {
       if (day && !paused) { day.hold(ctl); day.step(raw * timeScale); }
       if (!paused) things?.hold(ctl, input.padTapped("B") || input.tapped("KeyZ"));
       // (sat down, leaning, or keeping along a wall: he goes where that has him)
+      // (B or X shuts a plaque's card, and does nothing else that frame)
+      const read = !!reading?.reading;
       reading?.update(real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && player.gettingUp <= 0 && !player.perch && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !byDoor && !drive.boarding, ctl);
       const move = { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX };
       const onEdge = ledges?.update(paused ? 0 : raw * timeScale, real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && player.gettingUp <= 0 && !player.perch && !rest?.resting && !rest?.cover && !body?.picking && !things?.busy && !folk?.on && !byDoor && !drive.prompting, ctl, move) ?? null;
       const atCar = pushing && !onEdge ? pushing.update(paused ? 0 : raw * timeScale, real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && !player.crouched && player.gettingUp <= 0 && !player.perch && !rest?.resting && !rest?.cover && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !byDoor && !trouble?.yielded && !drive.boarding, ctl, move) : null;
       const kept = onEdge ?? atCar ?? rest?.update(paused ? 0 : raw * timeScale, real, {
-        free: game && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !folk?.still && !byDoor && !drive.prompting,
+        free: game && !read && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !folk?.still && !byDoor && !drive.prompting,
         wary: !!trouble?.close, indoors: !!rooms?.inside,
       }, ctl, move) ?? null;
       if (kept) player.control({ x: kept.x, z: kept.z, mode: "walk", jump: false, aim: false, aimYaw: kept.yaw, face: true });
@@ -882,7 +884,7 @@ export async function startReal(s: Shared): Promise<void> {
         face: (stepping = ownEyes.share > 0 && sidestep(ctl.moveX, ctl.moveY, stepping)) || (folk?.facing ?? null) !== null,
       });
       player.aimPitch = -(follow.pitch - 0.22);
-      trouble?.controls(real, game && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !things?.busy && !folk?.still, !folk?.on, { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX }, ctl.punch && !paused);
+      trouble?.controls(real, game && !read && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !things?.busy && !folk?.still, !folk?.on, { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX }, ctl.punch && !paused);
       if (ctl.punch && !paused && !trouble?.yielded) player.attack();
       if (ctl.crouch && !paused) player.toggleCrouch();
     }
