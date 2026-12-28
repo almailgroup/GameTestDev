@@ -313,7 +313,7 @@ export class Crop {
   /** how light it is at a place, 0 … 1: slowly from one part of a head to another, and where it goes grey first */
   toneAt(p: V3): number { return Math.min(0.95, Math.max(0.05, 0.5 + this.style.pale(p) + 0.17 * wander(p[0] * 17, p[1] * 17, p[2] * 17, this.seed + 3))); }
   /** what share of its thickness the mass fills (less where it's short: there's little room over it for the locks) */
-  massAt(T: number): number { return this.style.mass * mix(0.6, 1, ease(0.004, 0.016, T)); }
+  massAt(T: number): number { return mix(this.style.mass * mix(0.6, 1, ease(0.004, 0.016, T)), 1 - this.style.free / Math.max(T, 0.008), ease(0.008, 0.018, T)); }
   /** how dark it gets down between the locks: cropped close there's no depth for the light to be lost in, 0 … 1 */
   deepAt(i: number, j: number): number { return (this.style.shade ?? 1) * mix(0.3, 1, ease(0.003, 0.015, this.one(this.thick, i, j))); }
   /** what it goes with: the neck, the chest, the jaw, a smile */
@@ -323,7 +323,8 @@ export class Crop {
     let p = this.three(this.head.at, i, j), sum = 0, w = 0;
     const from = this.over(p);
     let [a, b] = from;
-    for (let s = 0; s < 4; s++) {
+    // (curls lie in lumps, as long as they're wide)
+    for (let s = 0; s < (this.curly && this.style.curl.strands > 1 ? 1 : 4); s++) {
       const k = 1 - s / 5;
       sum += k * wander(p[0] * this.style.bunch, p[1] * this.style.bunch, p[2] * this.style.bunch, this.seed); w += k;
       const f = this.three(this.flow, a, b);
@@ -349,7 +350,7 @@ export class Crop {
       if (p.twin) return put(p.twin);
       if (p.id >= 0) return p.id;
       const S = this.three(this.head.at, p.a, p.b), N = unit(this.three(this.head.n, p.a, p.b)), T = this.one(this.thick, p.a, p.b), f = lone ? 0 : this.furrow(p.a, p.b);
-      const rim = ease(0, 0.006, p.e), h = (lone ? T * 0.97 : Math.max(T * this.massAt(T) * (1 + style.furrow * f), Math.min(0.0022, T * 0.8))) - (1 - rim) * 0.0012;
+      const rim = ease(0, 0.006, p.e), h = (lone ? T * 0.97 : Math.max(T * this.massAt(T) * (1 + style.furrow * (f - 0.7) * 0.7), Math.min(0.0022, T * 0.8))) - (1 - rim) * 0.0012;
       const x: V3 = [S[0] + N[0] * h, S[1] + N[1] * h, S[2] + N[2] * h], along = unit(this.three(this.flow, p.a, p.b));
       const X = this.three(this.head.m, p.a, p.b, CH, X0), lit = style.shine(X), [thin, rimBy] = style.rim(X), much = this.deepAt(p.a, p.b);
       for (let q = 0; q < 3; q++) along[q]! *= lit;
@@ -522,15 +523,18 @@ export class Crop {
   lock(i: number, j: number, layer: number, long: number, steps: number, past: number, turn: number, up: number): { path: V3[]; out: V3[]; high: number[]; long: number } | null {
     const small = Math.max(steps * 2, Math.ceil(long / (this.style.curl.by > 0 ? 0.0025 : 0.004))), ds = long / small, close = ease(0.016, 0.009, this.one(this.thick, i, j)), most = Math.tan(this.style.stiff * mix(1, Math.max(1, 80 / this.style.stiff), close) * ds), ct = Math.cos(turn), st = Math.sin(turn);
     let a = i, b = j, N = unit(this.three(this.head.n, a, b)), S = this.three(this.head.at, a, b);
-    let p: V3 = [S[0] - N[0] * 0.001, S[1] - N[1] * 0.001, S[2] - N[2] * 0.001], d: V3 | null = null;
-    const path: V3[] = [p], out: V3[] = [N], high: number[] = [0], bent: V3[] = [];
+    // (where hair is thick it starts just under the mass's top, not on the skin: what's down in there is never seen, and
+    // a lock that climbed all the way through came out so far on that the front of a head had none)
+    const T0 = this.one(this.thick, a, b), from = this.style.mass ? Math.min(0.9, (0.86 * this.massAt(T0)) / layer) * ease(0.005, 0.011, T0) : 0, h0 = from > 0 ? from * layer * T0 : -0.001;
+    let p: V3 = [S[0] + N[0] * h0, S[1] + N[1] * h0, S[2] + N[2] * h0], d: V3 | null = null;
+    const path: V3[] = [p], out: V3[] = [N], high: number[] = [from * layer], bent: V3[] = [];
     for (let s = 1; s <= small; s++) {
-      const f = unit(this.three(this.flow, a, b)), side = cross(N, f), T = this.one(this.thick, a, b), H = layer * T + CLEAR, run = 0.002 + up * mix(1, 2.2, close) * H, u = Math.min(1, (s * ds) / run);
+      const f = unit(this.three(this.flow, a, b)), side = cross(N, f), T = this.one(this.thick, a, b), H = layer * T + CLEAR, run = 0.002 + up * mix(1, 2.2, close) * mix(1, 0.7, ease(0.012, 0.030, T)) * H, u = Math.min(1, (s * ds) / run);
       // on along the skin, less while it's still climbing; and as high over that as it is by now
-      const go = ds / Math.hypot(1, (2 * H * (1 - u)) / run), t: V3 = [S[0] + (f[0] * ct + side[0] * st) * go, S[1] + (f[1] * ct + side[1] * st) * go, S[2] + (f[2] * ct + side[2] * st) * go];
+      const go = ds / Math.hypot(1, (2 * H * (1 - from) * (1 - u)) / run), t: V3 = [S[0] + (f[0] * ct + side[0] * st) * go, S[1] + (f[1] * ct + side[1] * st) * go, S[2] + (f[2] * ct + side[2] * st) * go];
       [a, b] = this.over(t);
       N = unit(this.three(this.head.n, a, b)); S = this.three(this.head.at, a, b);
-      let T2 = this.one(this.thick, a, b), h2 = (layer * T2 + CLEAR) * (1 - (1 - u) ** 2), q: V3 = [S[0] + N[0] * h2, S[1] + N[1] * h2, S[2] + N[2] * h2];
+      let T2 = this.one(this.thick, a, b), h2 = (layer * T2 + CLEAR) * mix(from, 1, 1 - (1 - u) ** 2), q: V3 = [S[0] + N[0] * h2, S[1] + N[1] * h2, S[2] + N[2] * h2];
       const to = unit([q[0] - p[0], q[1] - p[1], q[2] - p[2]]);
       if (d && u >= 1) {
         // (over the edge of a jaw it goes on, it doesn't fold under: it turns in only so much)
@@ -585,19 +589,21 @@ export class Crop {
       const [i, j] = this.over(p), F = unit(this.three(this.face, i, j)), by = dot(l.out[k]!, d);
       const o = unit([l.out[k]![0] - d[0] * by, l.out[k]![1] - d[1] * by, l.out[k]![2] - d[2] * by]), s = cross(d, o);
       const an = twist * (t - 0.3), ca = Math.cos(an), sa = Math.sin(an), A: V3 = [s[0] * ca + o[0] * sa, s[1] * ca + o[1] * sa, s[2] * ca + o[2] * sa], O = cross(A, d);
-      const w = (wide / 2) * (t < 0.3 ? mix(0.4, 1, t / 0.3) : mix(1, this.style.tip, ((t - 0.3) / 0.7) ** 1.5));
+      const w = (wide / 2) * (t < 0.3 ? mix(0.12, 1, t / 0.3) : mix(1, this.style.tip, ((t - 0.3) / 0.7) ** 1.5));
       const g = this.goes(i, j), hi = l.high[k]!, much = this.deepAt(i, j), sky = 1 - much * (1 - mix(0.6, 1, ease(0.2, 1, hi)) * mix(0.85, 1, deep)), dep = 1 - much * (1 - mix(0.55, 1, ease(0.3, 1, hi * mix(0.9, 1, t))) * deep);
       const c = this.style.own * mix(0.7, 1, much), here = this.one(this.full, i, j), low = this.massAt(this.one(this.thick, i, j));
       // (the light runs along it as along the hair round it: by its own bend alone every lock would have a bright spot on its knee)
       const w0 = unit(this.three(this.flow, i, j)), shine = unit([mix(w0[0], d[0], 0.3), mix(w0[1], d[1], 0.3), mix(w0[2], d[2], 0.3)]), lit = this.style.shine(this.three(this.head.m, i, j, CH, X0));
       for (let q = 0; q < 3; q++) shine[q]! *= lit;
       // (it comes out of the mass strand by strand, and ends so)
-      const end = full * here * mix(1, this.style.end, ease(0.45, 1, t)) * mix(0.1, 1, ease(low * 0.8, low * 0.8 + 0.3, hi) * ease(0, 0.45, t));
+      const end = full * here * mix(1, this.style.end, ease(0.45, 1, t)) * mix(0.1, 1, ease(low * 0.85, low * 0.85 + 0.12, hi) * ease(0, 0.45, t));
       const put = (x: number, full: number, low_: number, dim: number) => {
         // (flat where it comes out of the skin)
-        const low = k ? low_ : 0;
+        // (and it comes out of the rest by its middle first, not all along a line)
+        const low = k ? Math.min(low_ * mix(2.6, 1, ease(0.15, 0.6, t)), Math.max(low_, hi * this.one(this.thick, i, j) * 0.7)) : 0;
         const q: V3 = [p[0] + A[0] * w * x - O[0] * low, p[1] + A[1] * w * x - O[1] * low, p[2] + A[2] * w * x - O[2] * low];
-        const n = unit([F[0] * (1 - c) + (O[0] + A[0] * x * 1.05) * c, F[1] * (1 - c) + (O[1] + A[1] * x * 1.05) * c, F[2] * (1 - c) + (O[2] + A[2] * x * 1.05) * c]);
+        // (bowed across, hardly by how it climbs: by that every lock had a bright patch where it comes up out of the rest)
+        const e = c * 0.35, bow = x * 1.15 * c, n = unit([mix(F[0], O[0], e) + A[0] * bow, mix(F[1], O[1], e) + A[1] * bow, mix(F[2], O[2], e) + A[2] * bow]);
         to.point(q, n, u0 + x * w, v0 + gone, g, this.slot, full, dep * dim, tone, sky, shine);
       };
       if (k === K || across === 1) { put(0, end, 0, 1); if (across === 1 && k < K) put(0.8, end, 0, 1); }
@@ -648,7 +654,7 @@ export class Crop {
           const layer = mix(this.massAt(T), 1, q);
           // (short hair lies straighter)
           const bend = (0.32 * wander(p0[0] * 38, p0[1] * 38, p0[2] * 38, this.seed + 7) + (r() - 0.5) * style.loose) * mix(0.55, 1, ease(0.004, 0.010, T));
-          const l = this.lock(i, j, layer * (0.93 + 0.14 * r()), style.long(p0, T) * (0.78 + 0.44 * r()) * mix(0.72, 1, ease(0, 0.012, e)), steps + (fine.steps > 3 && !style.curl.by ? (T > 0.014 ? 2 : T > 0.009 ? 1 : 0) : 0), style.past, bend, style.up * mix(0.4, 1, q));
+          const l = this.lock(i, j, layer * (1 + (r() - 0.5) * Math.min(0.14, 0.0022 / Math.max(T, 0.001))), Math.min(style.long(p0, T), 0.055) * (0.78 + 0.44 * r()) * mix(0.72, 1, ease(0, 0.012, e)), steps + (fine.steps > 3 && !style.curl.by ? (T > 0.014 ? 2 : T > 0.009 ? 1 : 0) : 0), style.past, bend, style.up * mix(0.4, 1, q));
           if (!l || (!style.curl.by && kinked(l.path))) continue;
           // (what hangs over the line comes from behind it: a lock from right at it would be a tuft by itself out on the skin)
           const tip = this.over(l.path[l.path.length - 1]!);
@@ -691,7 +697,7 @@ const partSide = (seed: number): 1 | -1 => ((seed >>> 7) % 100 < 72 ? 1 : -1);
 function varyOf(ways: readonly string[], f: Figure, seed: number): Vary {
   const r = rng(seed ^ 0x51ed27), old = Math.min(1, Math.max(0, f.ways[ways.indexOf("old")] ?? 0));
   const long = r() * 2 - 1, back = r(), thin = r();
-  return { long, part: partSide(seed), back: Math.min(1, back * back * 0.45 + old * back * 0.8), thin: old * thin * 0.5 };
+  return { long, part: partSide(seed), back: Math.min(1, back * back * 0.45 + old * back * 0.8), thin: old * thin * 0.5, pale: old };
 }
 
 /** the styles among what someone wears that are grown here */
@@ -748,7 +754,7 @@ function farHair(g: Ground, f: Figure, at: Float32Array, worn: Worn, clear: Floa
   if (!all) farther.set(skin, (all = new Map()));
   let it = all.get(key);
   if (!it) {
-    const c = grow(g, { ...f, ways: [], face: 0 }, skin.pos, worn, null, FINE.far, false, { long: 0, part, back: old ? 0.6 : 0.15, thin: old ? 0.4 : 0 }), by = new Uint16Array(c.hair.n), P = c.hair.pos, Q = skin.pos, neck = asHers(skin.sex === "f", [0, 1.49, 0])[1];
+    const c = grow(g, { ...f, ways: [], face: 0 }, skin.pos, worn, null, FINE.far, false, { long: 0, part, back: old ? 0.6 : 0.15, thin: old ? 0.4 : 0, pale: old ? 1 : 0 }), by = new Uint16Array(c.hair.n), P = c.hair.pos, Q = skin.pos, neck = asHers(skin.sex === "f", [0, 1.49, 0])[1];
     for (let i = 0; i < by.length; i++) {
       let near = 1;
       for (let j = 0; j < skin.n; j++) { const y = Q[j * 3 + 1]!; if (y < neck) continue; const d = (Q[j * 3]! - P[i * 3]!) ** 2 + (y - P[i * 3 + 1]!) ** 2 + (Q[j * 3 + 2]! - P[i * 3 + 2]!) ** 2; if (d < near) { near = d; by[i] = j; } }

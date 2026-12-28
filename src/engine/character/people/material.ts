@@ -792,9 +792,10 @@ ${near ? `  // grey hairs among the rest, the head's share of them or the beard'
     vec3 own = hairLies.x > 1.0 ? uBrow : vTintA.rgb;
     float some = hairLies.x > 1.0 ? 0.0 : clamp(vTintB.r + (vFabric.z - 0.5) * min(1.0, 3.0 * vTintB.r) * 0.9, 0.0, 1.0);
     grey = some <= 0.0 ? 0.0 : mix(smoothstep(-0.2, 0.2, (pic.a - 0.2) * 1.25 - 1.0 + some), some, max(0.35, smoothstep(0.00025, 0.0009, fwidth(hairLies.x))));
-    own = mix(own, mix(uBrow, uGrey.rgb, 0.25) * 0.7, min(1.0, vTintB.r * 1.5));
-    diffuseColor.rgb = max(mix(own, uGrey.rgb, grey) * mix(0.72 + 1.05 * (pic.a - 0.02), 0.74 + 0.45 * pic.a, grey) * (0.88 + 0.24 * vFabric.z) * (0.4 + 0.6 * hairy), vec3(0.008));
-    clothHollow = 0.4 + 0.6 * hairy;
+    if (hairLies.x <= 1.0) own = mix(own, mix(uBrow, uGrey.rgb, 0.45) * 0.78, min(1.0, vTintB.r * 1.5));
+    diffuseColor.rgb = max(mix(own, uGrey.rgb, grey) * mix(0.72 + 1.05 * (pic.a - 0.02), 0.84 + 0.25 * pic.a, grey) * (0.88 + 0.24 * vFabric.z) * mix(0.4 + 0.6 * hairy, 0.66 + 0.34 * hairy, grey), vec3(0.008));
+    // (light goes on through pale hair: between its locks it is never as dark, or every lock was a brush mark)
+    clothHollow = mix(0.4 + 0.6 * hairy, 0.62 + 0.38 * hairy, grey);
   } else {
     diffuseColor.rgb = max(mix(vTintA.rgb, uGrey.rgb, grey) * (0.35 + 1.45 * pic.a - grey * (pic.a - 0.3)) * (0.55 + 0.45 * hairy * hairy), vec3(0.012));
     clothHollow = 0.25 + 0.75 * hairy;
