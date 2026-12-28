@@ -2295,8 +2295,46 @@ def encode_overview(net, kuwait):
     return struct.pack("<IHHI", OMAGIC, 1, len(S.list), n) + sb + bytes(body)
 
 
+def keep_ids(tiles, tdir):
+    """A junction that was there in the tiles before keeps the number it had (they're counted off as they
+    come, so one new junction would number all that follow it afresh: every tile's file another, and what
+    the game picks by a junction's number - its bins, its yellow box - another too). New ones: after them all."""
+    was, top = {}, 0
+    for (i, j) in tiles:
+        f = os.path.join(tdir, f"{i}_{j}.bin")
+        if os.path.exists(f):
+            for n in decode_tile(open(f, "rb").read())["nodes"]:
+                top = max(top, n["id"])
+                was.setdefault((n["x"], n["z"], n["y"], n["kind"]), set()).add(n["id"])
+    if not was:
+        return 0
+    now = {}
+    for t in tiles.values():
+        for n in t["nodes"]:
+            now.setdefault((n["x"], n["z"], n["y"], n["kind"]), set()).add(n["id"])
+    new, taken = {}, set()
+    for k, ids in now.items():
+        for a, b in zip(sorted(ids), sorted(was.get(k, ()))):
+            if a not in new and b not in taken:
+                new[a] = b
+                taken.add(b)
+    kept = len(new)
+    for ids in now.values():
+        for a in sorted(ids):
+            if a not in new:
+                top += 1
+                new[a] = top
+    for t in tiles.values():
+        # (a node may be one object in two tiles' lists: made afresh)
+        t["nodes"] = sorted(({**n, "id": new[n["id"]]} for n in t["nodes"]), key=lambda n: n["id"])
+        for r in t["roads"]:
+            r["a"], r["b"] = new[r["a"]], new[r["b"]]
+    return kept
+
+
 def write_outputs(tiles, kuwait, T, borders, net, stats):
     tdir = os.path.join(OUT, "tiles")
+    stats["nodes_kept"] = keep_ids(tiles, tdir)
     os.makedirs(tdir, exist_ok=True)
     for f in os.listdir(tdir):
         if f.endswith(".bin"):

@@ -127,6 +127,8 @@ export function buildPaint(lay: Layout, surf: Surface, lod: 0 | 1, mobile = fals
   // at junctions: stop lines (and in town a zebra) on the ways in, where there are lights or a stop sign
   const stops = lod ? [] : lay.tile.points.filter(p => p.kind === "stop" || p.kind === "give_way");
   const solid = new Map<Rd, [number, number][]>();
+  // (the arrows once every line and zebra has its place)
+  const later: (() => void)[] = [];
   for (const j of lod ? [] : lay.junctions) {
     const sign = nearest(stops, j.x + lay.ox, j.z + lay.oz, 25)?.kind as "stop" | "give_way" | undefined;
     for (const arm of j.arms) {
@@ -153,7 +155,7 @@ export function buildPaint(lay: Layout, surf: Surface, lod: 0 | 1, mobile = fals
         // (nobody changes lane or overtakes on the last stretch up to it)
         const long = Math.min(way.lights ? 34 : 18, (b - a) * 0.4), from = at(ss), to = at(ss + long);
         (solid.get(rd) ?? solid.set(rd, []).get(rd)!).push([Math.min(from, to), Math.max(from, to)]);
-        if (b - a > 40 && (way.lights || rd.st.rank <= 4.5)) for (const back of way.lights && b - a > 95 ? [9, 42] : [9]) arrows(j, arm, ss + back);
+        if (b - a > 40 && (way.lights || rd.st.rank <= 4.5)) for (const back of way.lights && b - a > 95 ? [9, 42] : [9]) later.push(() => arrows(j, arm, ss + back));
       } else if (way.zebra) block(rd, Math.min(at(0.6), at(4.2)), Math.max(at(0.6), at(4.2)));
       if (way.zebra) zebraAt(band, rd, at(ZEBRA_BACK), -h + 0.4, h - 0.4);
     }
@@ -164,6 +166,7 @@ export function buildPaint(lay: Layout, surf: Surface, lod: 0 | 1, mobile = fals
     const rd = arm.rd, n = rd.r.oneWay ? Math.max(1, rd.r.lanes) : Math.floor(rd.r.lanes / 2);
     if (n < 2 && !(rd.r.oneWay && rd.st.rank <= 3.5)) return;
     const [a, b] = range(rd), e = arm.end, sg = e ? 1 : -1, tip = e ? b - back : a + back;
+    if (blocked(rd, Math.min(tip, tip - 4.2 * sg), Math.max(tip, tip - 4.2 * sg))) return;
     const inn = rd.r.oneWay ? -rd.h + 0.3 : 0.1, lw = (rd.r.oneWay ? rd.r.width - 0.6 : rd.h - 0.4) / n;
     // (arm.d is the way out from the junction: straight on is against it. Right of the way in, for a driver: (d turned))
     let left = false, right = false, on = false;
@@ -182,7 +185,7 @@ export function buildPaint(lay: Layout, surf: Surface, lod: 0 | 1, mobile = fals
       if (turn) {
         const t = turn;
         if (!also) put(P(-4, -0.09), P(-4, 0.09), P(-2.1, 0.09), P(-2.1, -0.09));
-        put(P(-2.6, 0), P(-1.75, 0.55 * t), P(-1.5, 0.45 * t), P(-2.1, -0.09 * t));
+        put(P(-2.6, 0.13 * t), P(-1.85, 0.46 * t), P(-1.62, 0.38 * t), P(-2.1, 0.1 * t));
         put(P(-2.15, 0.62 * t), P(-1.05, 0.42 * t), P(-1.35, 1.2 * t));
       }
     }
@@ -223,6 +226,7 @@ export function buildPaint(lay: Layout, surf: Surface, lod: 0 | 1, mobile = fals
     zebraAt(band, best.rd, zs, -best.rd.h + 0.4, best.rd.h - 0.4);
     block(best.rd, zs - 1.85, zs + 1.85);
   }
+  for (const f of later) f();
   for (const rd of lay.rds) {
     const [a, b] = range(rd);
     if (b - a < 0.5) continue;
