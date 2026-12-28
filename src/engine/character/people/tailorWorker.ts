@@ -4,7 +4,7 @@ import { PeopleKit } from "./kit";
 import { handedOver, sew, type SewJob } from "./tailor";
 
 const ctx = self as unknown as {
-  onmessage: ((e: MessageEvent<{ file: ArrayBuffer; fine: boolean } | { id: number; job: SewJob }>) => void) | null;
+  onmessage: ((e: MessageEvent<{ file: ArrayBuffer; fine: boolean } | { more: ArrayBuffer } | { id: number; job: SewJob }>) => void) | null;
   postMessage(m: unknown, transfer?: Transferable[]): void;
 };
 
@@ -13,6 +13,7 @@ let kit: Promise<PeopleKit> | null = null;
 ctx.onmessage = async e => {
   const m = e.data;
   if ("file" in m) { kit = MeshoptDecoder.ready.then(() => PeopleKit.read(m.file, null, m.fine)); return; }
+  if ("more" in m) { kit = kit!.then(k => { k.join(m.more); return k; }); return; }
   try {
     const sewn = sew(await kit!, m.job);
     ctx.postMessage({ id: m.id, sewn }, handedOver(sewn));

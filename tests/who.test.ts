@@ -6,7 +6,7 @@ import { HEIGHT } from "../src/engine/character/params";
 import { personaOf } from "../src/engine/character/persona";
 import { buildFigure } from "../src/engine/character/people/build";
 import { CAST, castOut, castPerson, castSeed } from "../src/engine/character/people/cast";
-import { eyeOpen, FAR, NARROWEST, OPENS, WIDEST } from "../src/engine/character/people/face";
+import { eyeOpen, FAR, NARROWEST, OPENS, reach, WIDEST } from "../src/engine/character/people/face";
 import { PeopleKit } from "../src/engine/character/people/kit";
 import { BEARDS, HERO, OUTFITS, PLAYER_SEED, playerBody, playerStyle, playerWears, ROBES } from "../src/engine/character/people/player";
 import { Options } from "../src/engine/core/options";
@@ -75,9 +75,14 @@ describe("two thousand people off the street", () => {
     expect(single.size).toBeGreaterThanOrEqual(36);
     for (const p of street) {
       const ways = p.look.wear!.figure.ways, k = about(p).known === "even" ? 0 : about(p).known.split(" ").length;
-      expect(ways).toHaveLength(35);
-      // (never past what the kit's shapes were made for)
-      for (const v of ways) expect(Math.abs(v)).toBeLessThanOrEqual(1);
+      expect(ways).toHaveLength(38);
+      // (never past what the kit's shapes were made for, nor past how far a man's or a woman's goes)
+      WAYS.forEach((w, i) => {
+        expect(Math.abs(ways[i]!), w).toBeLessThanOrEqual(1);
+        expect(Math.abs(ways[i]!), w).toBeLessThanOrEqual(reach(w, p.sex === "female", ways[i]!) + 0.005);
+      });
+      // (what every face starts from is always all there)
+      expect(way(p, "own")).toBe(1);
       // the features they're known by stand out from the rest
       const named = about(p).known === "even" ? [] : about(p).known.split(" ").map(n => Math.abs(way(p, n.slice(0, -1) as (typeof WAYS)[number])));
       expect(named).toHaveLength(k);
@@ -106,6 +111,9 @@ describe("two thousand people off the street", () => {
     const askew = street.map(p => Math.max(...(["askewBrow", "askewEye", "askewNose", "askewMouth", "askewJaw"] as const).map(w => Math.abs(way(p, w)))));
     expect(mean(askew)).toBeGreaterThan(0.2);
     expect(Math.max(...askew)).toBeLessThanOrEqual(0.62);
+    // a head goes with the shoulders under it
+    const size = (from: number, to: number) => mean(street.filter(p => (p.frame ?? 0) > from && (p.frame ?? 0) <= to).map(p => way(p, "size")));
+    expect(size(0.3, 1) - size(-1, -0.3)).toBeGreaterThan(0.15);
     const resting = count(street, p => (["squint", "smile", "press", "frown"] as const).reduce((a, w) => (way(p, w) > way(p, a) ? w : a)));
     for (const w of ["squint", "smile", "press", "frown"]) expect((resting.get(w) ?? 0) / N, w).toBeGreaterThan(0.08);
   });
@@ -135,8 +143,8 @@ describe("two thousand people off the street", () => {
       // the groups' middles are nearer each other than the people of one group are to each other
       expect(Math.max(...means) - Math.min(...means), w).toBeLessThan(2.2 * sd(of("arab", w)));
     }
-    // and any face shape is found among at least four of the six
-    for (const w of ["nose", "noseWide", "jaw", "round", "cheeks", "lips"] as const) expect(GROUPS.filter(g => of(g, w).some(v => v > 0.65)).length, w).toBeGreaterThanOrEqual(4);
+    // and any face shape is found among at least four of the six (well out: two thirds of the way to where it ends)
+    for (const w of ["nose", "noseWide", "jaw", "round", "cheeks", "lips"] as const) expect(GROUPS.filter(g => of(g, w).some(v => v > 0.65 * reach(w, false, 1))).length, w).toBeGreaterThanOrEqual(4);
   });
 
   it("have skin from very fair to very dark, each within what their people have, overlapping", () => {
@@ -429,7 +437,7 @@ describe("the pieces the kit hasn't yet", () => {
   });
 
   it("every way of a face is passed by the kit's own name, in its order", () => {
-    expect(WAYS).toHaveLength(35);
+    expect(WAYS).toHaveLength(38);
     expect(kit.header.ways).toEqual(WAYS.slice(0, kit.header.ways.length));
   });
 });

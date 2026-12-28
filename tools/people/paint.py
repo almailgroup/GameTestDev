@@ -375,6 +375,9 @@ RULES = {
     "hijab_a": ("scarf", dict()), "hijab_b": ("scarf", dict()), "hijab_c": ("scarf", dict()), "shayla": ("scarf", dict(deep=0.9)), "niqab": ("scarf", dict(deep=1.0, hang=1.0)), "underscarf": ("scarf", dict(deep=0.4)),
     "dupatta_f": ("scarf", dict(length=0)), "saree_f": ("scarf", dict(length=0)), "tie_m": ("scarf", dict(length=0, deep=0.35, wide=0.02)),
     "ghutra": ("ghutra", dict()), "ghutra_back": ("ghutra", dict()), "ghutra_over": ("ghutra", dict()), "ghutra_peak": ("ghutra", dict()),
+    "ghutra_side": ("ghutra", dict()), "ghutra_up": ("ghutra", dict()), "ghutra_cross": ("ghutra", dict()), "ghutra_wrap": ("ghutra", dict()),
+    # (what tells one Gulf country's men from the next: gulfmen.py)
+    "gahfiya_turban": ("hat", dict(own=1.0)), "gahfiya_kumma": ("hat", dict(own=1.2)), "agal_tail": ("hat", dict(own=1.0)), "neck_ae": ("hat", dict(own=1.0)), "neck_om": ("hat", dict(own=1.0)), "collar_sa": ("hat", dict(own=1.0)),
     # hats, shoes and the like
     "cap_m": ("hat", dict(faded=0.16)), "gahfiya": ("hat", dict(own=2.2)), "gahfiya_rim": ("hat", dict(own=2.0)), "hardhat_m": ("hard", dict(much=0.35)), "helmet_m": ("hard", dict(much=0.28)), "agal": ("hat", dict(own=1.5)),
     "oxford_m": ("leather", dict()), "loafers_m": ("leather", dict()), "monk_m": ("leather", dict()), "loafers_f": ("leather", dict(worn=0.6)), "flats_f": ("leather", dict(worn=0.6)), "flats_f_strap": ("leather", dict(worn=0.6)), "shoes_m": ("leather", dict(worn=1.3)),
@@ -390,7 +393,8 @@ BAGS = {"crossbag_m": (104, 1.0), "crossbag_f": (104, 0.8), "backpack_m": (128, 
 # how fine each picture is on a computer, mm a texel (all made coarser by the same share if they don't fit)
 FINE = {"shirt": 2.7, "knit": 2.8, "shell": 3.1, "trousers": 2.9, "jeans": 2.3, "suit": 2.7, "dress": 3.1, "cloak": 3.5, "scarf": 2.1, "ghutra": 2.4, "hat": 1.3, "hard": 1.8, "leather": 1.7, "trainers": 1.6}
 FINER = {"shirt_m_tucked": 2.2, "shirt_m": 2.4, "jeans_m_loose": 2.2, "trousers_m": 2.4, "abaya": 2.6, "abaya_ras": 5.0, "bisht": 4.2, "abaya_open": 3.6, "hijab_b": 1.45, "ghutra": 1.75, "ghutra_over": 2.1, "collar_m": 1.5, "belt_m": 1.1, "tie_m": 1.3,
-         "agal": 1.1, "sandals_m": 1.15, "underscarf": 3.0, "coverall_m": 3.2, "coverall_m_tape": 3.6, "scrubs_m": 3.2, "scrubs_f": 3.6, "chef_m": 3.4, "rider_m": 3.5, "track_m": 3.4, "kurta_m": 3.2, "gahfiya": 1.4, "gahfiya_rim": 1.8}
+         "agal": 1.1, "sandals_m": 1.15, "underscarf": 3.0, "coverall_m": 3.2, "coverall_m_tape": 3.6, "scrubs_m": 3.2, "scrubs_f": 3.6, "chef_m": 3.4, "rider_m": 3.5, "track_m": 3.4, "kurta_m": 3.2, "gahfiya": 1.4, "gahfiya_rim": 1.8,
+         "ghutra_side": 3.2, "ghutra_up": 3.2, "ghutra_cross": 3.2, "ghutra_wrap": 3.2, "gahfiya_turban": 1.8, "gahfiya_kumma": 2.2}
 
 
 def paint(piece, sex, was, name, photos, size):

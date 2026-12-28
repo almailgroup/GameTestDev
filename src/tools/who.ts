@@ -3,7 +3,8 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { Character } from "../engine/character/Character";
 import { loadCharacters } from "../engine/character/assets";
 import { CAST } from "../engine/character/people/cast";
-import { personFor, personUnlike, WAYS, type District, type DressName, type Group, type Place, type Where } from "../engine/character/people/look";
+import { personFor, personUnlike, personWith, WAYS, type District, type DressName, type Group, type Place, type Where } from "../engine/character/people/look";
+import type { Country, Headway } from "../engine/character/people/gulf";
 import { PLAYER_SEED, PLAYER_WEARS, playerBody, type PlayerStyle } from "../engine/character/people/player";
 import type { BodyParams, Sex } from "../engine/character/params";
 
@@ -12,8 +13,10 @@ import type { BodyParams, Sex } from "../engine/character/params";
  *
  *   who.html?cast=all&from=0&n=12      the people with names, twelve from the first (or ?cast=baker,imam)
  *   ?place=souq&n=12&seed=0            who's at a kind of place; &hour=21, &district=kuwaiti|arab|asian|labour|city, &winter=1
+ *   &dress=dishdasha,suit&dusty=1&travellers=1  in these, by turns; with dust in the air; at an airport
  *   &group=gulf&sex=male               only from there, only men or women; &years=70
  *   &unlike=1                          nobody beside somebody who looks like them, as the crowd has it
+ *   ?gulf=qatar:cobra,oman:cap:58      robed men of one country each, a way of wearing it, and how old (gulf.ts); &red=1 in checks or wool
  *   ?me=dishdasha                      the player, in each thing they can wear (or the one named)
  *   &sheet=6                           portraits, six in a row (&dist=0.7); else a line-up (&dist=10, &look=1)
  *   &lod=0|1|2  &tags=0  &px=2 (pixels to a pixel)  &az=  &el=  &ways=ears:-0.5,round:-0.3 (to try a face)
@@ -50,6 +53,9 @@ if (q.get("district")) where.district = q.get("district") as District;
 if (q.get("group")) where.group = q.get("group") as Group;
 if (q.get("sex")) where.sex = q.get("sex") as Sex;
 if (q.get("years")) where.years = num("years", 30);
+const dresses = (q.get("dress") ?? "").split(",").filter(Boolean) as DressName[];
+if (q.get("dusty")) where.dusty = true;
+if (q.get("travellers")) where.travellers = true;
 
 const asked: BodyParams[] = [], names: string[] = [];
 const before = Object.values(import.meta.glob("../engine/character/people/zz_oldlook.ts"))[0];
@@ -57,6 +63,12 @@ const n = num("n", 12), from = num("from", 0), seed = num("seed", 0);
 if (q.get("cast")) {
   const list = q.get("cast") === "all" ? CAST.slice(from, from + n) : q.get("cast")!.split(",").map(id => CAST.find(m => m.id === id)!);
   for (const m of list) { asked.push(personFor(0, { cast: m.id, winter: where.winter })); names.push(`${m.name}, ${m.trade}`); }
+} else if (q.get("gulf")) {
+  q.get("gulf")!.split(",").forEach((e, i) => {
+    const [country, headway, years] = e.split(":") as [Country, Headway | undefined, string | undefined], s = seed + i * 7919 + 1;
+    asked.push(personWith(s, { ...where, dress: headway === "cap" ? "dishdashaCap" : q.get("red") ? "dishdashaShemagh" : "dishdasha", group: "gulf", years: Number(years || 0) || 24 + ((s * 13) % 40) }, { country, ...(headway ? { headway } : {}) }));
+    names.push(e);
+  });
 } else if (q.get("me")) {
   // (the player: player.ts; `&me=dishdasha,suit` several; `&style=head:shemagh,colour:navy,set:2` as the wardrobe would have him)
   const style = Object.fromEntries((q.get("style") ?? "").split(",").filter(Boolean).map(e => e.split(":")).map(([k, v]) => [k, v === "true" ? true : v === "false" ? false : k === "set" ? Number(v) : v])) as PlayerStyle;
@@ -66,7 +78,7 @@ if (q.get("cast")) {
   const was = (await before()) as { personFor(seed: number, where: Where): BodyParams };
   for (let i = 0; i < n; i++) { asked.push(was.personFor(seed + i * 7919 + 1, { place: where.place, winter: where.winter })); names.push("before"); }
 } else for (let i = 0; i < n; i++) {
-  const s = seed + i * 7919 + 1, p = q.get("unlike") ? personUnlike(s, where, asked.slice(-3)) : personFor(s, where), a = p.look.wear!.about!;
+  const s = seed + i * 7919 + 1, at = dresses.length ? { ...where, dress: dresses[i % dresses.length]! } : where, p = q.get("unlike") ? personUnlike(s, at, asked.slice(-3)) : personFor(s, at), a = p.look.wear!.about!;
   asked.push(p);
   names.push(`${p.look.wear!.group} ${a.years} ${a.build} ${a.known}`);
 }

@@ -10,6 +10,7 @@ import cuts
 import ease
 import faces
 import gulf
+import gulfmen
 import hats
 import figure
 import fit
@@ -107,8 +108,9 @@ def recipes(w):
             x, y = p[..., 0], p[..., 1]
             r = np.random.default_rng(8)
             n = ndimage.gaussian_filter(r.standard_normal(x.shape), 0.8)
-            n = np.clip(0.7 + 0.3 * n / n.std(), 0.2, 1)
-            band = step(0.955, 0.962, t) + step(0.016, 0.013, np.abs(x - 0.004)) * (front > 0.5) * (t < 0.02)
+            # (its edges over two of the picture's dots, and the thread's own unevenness slight: harder, it was a mosaic)
+            n = np.clip(0.88 + 0.08 * ndimage.gaussian_filter(n, 0.7) / n.std(), 0.6, 1)
+            band = step(0.950, 0.968, t) + step(0.019, 0.010, np.abs(x - 0.004)) * (front > 0.5) * (t < 0.02)
             return np.clip(band, 0, 1) * n
 
         return w.hung(name, "f", cut, OVER, size, pin=lambda v: np.clip((v[:, 1] - 1.47) / 0.03, 0, 1), paint=paint, mask=mask, bend=0.25, mass=0.3)
@@ -321,7 +323,8 @@ def recipes(w):
         def mask_(at):
             h_, w_ = size[1], size[0]
             U, V_ = np.meshgrid((np.arange(w_) + 0.5) / w_, (np.arange(h_) + 0.5) / h_)
-            return np.clip((U < border) + (U > 1 - border) + (V_ > 1 - border * 0.8), 0, 1).astype(float)
+            ramp = lambda much, dots: np.clip(0.5 + much * dots / 2, 0, 1)   # (over two dots, not a stair)
+            return np.maximum.reduce([ramp(border - U, w_), ramp(U - 1 + border, w_), ramp(V_ - 1 + border * 0.8, h_)])
 
         P = w.shaped(name, "f", o, fc, uv, W, slot, size, lods, mask=mask_ if border else None, bound=True, ao=(0.35, 0.65))
         return P
@@ -406,6 +409,9 @@ def recipes(w):
         add(n_, lambda n_=n_: headcloth.ghutra(w, n_))
     for n_ in headcloth.AGALS:
         add(n_, lambda n_=n_: headcloth.agal(w, n_))
+    # (what else tells one Gulf country's men from the next)
+    for n_, f_ in gulfmen.recipes(w):
+        add(n_, f_)
 
     HIJAB2, = MODELS
 

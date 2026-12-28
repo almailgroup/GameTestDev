@@ -14,6 +14,8 @@ const buf = (f: string) => { const b = readFileSync(f); return b.buffer.slice(b.
 await MeshoptDecoder.ready;
 const kit = PeopleKit.read(buf(`${people}people.bin`), null);
 const lite = PeopleKit.read(buf(`${people}people-lite.bin`), null);
+// (and what a phone fetches after the start)
+lite.join(buf(`${people}people-lite-more.bin`));
 type V = readonly [number, number, number];
 /** a piece's points (at rest: arms out along x); with a level, only those that level draws */
 const points = (name: string, level = -1, k = kit): V[] => {

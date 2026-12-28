@@ -39,14 +39,14 @@ const REACH: Partial<Record<Way, readonly [man: readonly [number, number], woman
   round: [[-0.5, 0.8], [-0.45, 0.35]], long: [[-0.5, 0.8], [-0.5, 0.7]], full: [[-0.6, 0.9], [-0.45, 0.5]], forehead: [[-0.6, 0.8], [-0.6, 0.4]],
   eyes: [[-0.8, 0.9], [-0.6, 0.9]], apart: [[-0.7, 0.8], [-0.6, 0.7]], hooded: [[-0.6, 0.6], [-0.5, 0.6]], wideEyes: [[-0.6, 0.6], [-0.45, 0.5]], bags: [[-0.6, 1], [-0.6, 0.8]], tilt: [[-0.7, 0.8], [-0.6, 0.9]],
   brow: [[-0.6, 0.9], [-0.5, 0.35]], browLow: [[-0.7, 0.8], [-0.7, 0.35]],
-  lips: [[-0.6, 0.8], [-0.5, 0.75]], mouthWide: [[-0.7, 0.9], [-0.6, 0.8]], mouthLow: [[-0.6, 0.8], [-0.6, 0.6]],
+  lips: [[-0.6, 0.8], [-0.7, 0.4]], mouthWide: [[-0.7, 0.9], [-0.6, 0.8]], mouthLow: [[-0.6, 0.8], [-0.6, 0.6]],
   ears: [[-0.7, 0.8], [-0.7, 0.1]], size: [[-0.4, 1], [-0.3, 0.6]],
   askewBrow: [[-0.6, 0.6], [-0.6, 0.6]], askewEye: [[-0.6, 0.6], [-0.6, 0.6]], askewNose: [[-0.6, 0.6], [-0.6, 0.6]], askewMouth: [[-0.6, 0.6], [-0.6, 0.6]], askewJaw: [[-0.6, 0.6], [-0.6, 0.6]],
   // (a face at rest: half a smile at most, never a grin held all day; and hardly a frown: a street of them is a stern one)
   smile: [[0, 0.5], [0, 0.5]], press: [[0, 0.4], [0, 0.35]], frown: [[0, 0.4], [0, 0.3]], squint: [[0, 0.4], [0, 0.4]],
 };
 /** how far a way goes on them, towards one end of it */
-const reach = (w: Way, her: boolean, sign: number): number => { const [lo, hi] = REACH[w]?.[her ? 1 : 0] ?? [-1, 1]; return sign < 0 ? -lo : hi; };
+export const reach = (w: Way, her: boolean, sign: number): number => { const [lo, hi] = REACH[w]?.[her ? 1 : 0] ?? [-1, 1]; return sign < 0 ? -lo : hi; };
 
 /** MakeHuman's own whole faces: a share of them, never a feature */
 const WHOLE: readonly Way[] = ["old", "african", "asian"];
@@ -105,7 +105,8 @@ export const KIN: Record<Kin, readonly Mean[]> = {
 };
 
 /** How a woman's face and a man's differ from their plain ones (`own`: the kit's average man and woman): hardly at all. */
-const HERS: Partial<Face> = { brow: -0.1, browLow: -0.08, lips: 0.08, tilt: 0.1 };
+// (the kit's average woman has a small, very full mouth: most women's is wider and thinner)
+const HERS: Partial<Face> = { brow: -0.1, browLow: -0.08, lips: -0.3, mouthWide: 0.24, eyes: 0.12, jaw: -0.1, tilt: 0.1 };
 const HIS: Partial<Face> = { jaw: 0.08, brow: 0.08 };
 
 /**
@@ -120,7 +121,7 @@ const FEATURES: readonly (readonly [Way, 1 | -1, number, Partial<Record<Kin | "h
   ["round", 1, 1.6, { her: 0 }], ["long", 1, 1.6], ["long", -1, 1],
   ["cheeks", 1, 2, { seAsian: 1.4, african: 1.3 }], ["cheeks", -1, 0.8],
   ["eyes", 1, 1.8], ["eyes", -1, 1.6],
-  ["lips", 1, 2, { african: 1.4, southAsian: 1.2 }], ["lips", -1, 1.8, { western: 1.5, african: 0.3 }],
+  ["lips", 1, 2, { african: 1.4, southAsian: 1.2, her: 0.5 }], ["lips", -1, 1.8, { western: 1.5, african: 0.3 }],
   ["chin", 1, 1.6, { her: 0.6 }],
   ["apart", 1, 1.6], ["apart", -1, 1.6],
   ["hooded", 1, 1.8, { gulf: 1.4, seAsian: 0.4 }], ["wideEyes", 1, 1.8, { southAsian: 1.3, her: 0.6 }], ["wideEyes", -1, 1, { seAsian: 0.3 }],
@@ -190,7 +191,7 @@ export function faceFor(r: () => number, o: FaceOf): Drawn {
     f[w] = clamp(f[w], -0.62 * reach(w, her, -1), 0.62 * reach(w, her, 1));
   }
   // ---- what they're known by: one feature or two, far out
-  const count = r() < 0.12 ? 0 : r() < 0.62 ? 1 : 2, n = o.plain ? 0 : count, known: number[] = [];
+  const count = r() < 0.1 ? 0 : r() < 0.62 ? 1 : 2, n = o.plain ? 0 : count, known: number[] = [];
   for (let k = 0; k < n; k++) {
     // (not the same way twice)
     const list = FEATURES.map((ft, i) => [known.some(j => FEATURES[j]![0] === ft[0]) ? 0 : ft[2] * (ft[3]?.[o.kin] ?? 1) * (ft[3]?.[her ? "her" : "him"] ?? 1), i] as const);
@@ -289,18 +290,21 @@ export function settled(ways: number[], sex?: Sex): number[] {
     const short = NARROWEST - eyeOpen(ways), by = OPENS[w]!;
     if (short > 0 && get(w) * by < 0) set(w, Math.abs(get(w) * by) > short ? get(w) + short / by : 0);
   }
-  // (nor do they stare: what widens them gives way past a quarter more than the plain opening)
+  // (nor do they stare: what widens them gives way past a sixteenth more than the average man's or woman's)
   for (const w of ["wideEyes", "eyes"] as const) {
     const over = eyeOpen(ways) - WIDEST, by = OPENS[w]!;
     if (over > 0 && get(w) > 0) set(w, Math.max(0, get(w) - over / by));
   }
+  // (and where it's the skull that opens them, the lids rest a little lower)
+  const wide = eyeOpen(ways) - WIDEST;
+  if (wide > 0) set("squint", get("squint") - wide / OPENS.squint!);
   return ways;
 }
 
 /** the ways that are the head's outline, and the nose's */
 const OUTLINE: readonly Way[] = ["jaw", "round", "long", "full", "forehead", "pointed", "chin"], NOSE: readonly Way[] = ["nose", "noseWide", "noseTip"];
 /** how narrow and how wide eyes get, as shares of the kit's head's opening (the average man's and woman's, `own`, is 1.17) */
-export const NARROWEST = 0.8, WIDEST = 1.29;
+export const NARROWEST = 0.8, WIDEST = 1.24;
 /** what makes a face a child's when there's too much of it together: the way (its sign) and how much it counts */
 const CHILDLIKE: readonly (readonly [Way, number])[] = [["wideEyes", 0.8], ["eyes", 0.5], ["round", 0.7], ["forehead", 0.6], ["jaw", -0.7], ["chin", -0.5], ["nose", -0.3]];
 

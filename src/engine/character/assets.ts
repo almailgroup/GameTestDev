@@ -223,6 +223,8 @@ export function loadCharacters(): Promise<CharacterAssets> {
       assets.people = come;
       for (const tell of [...assets.waiting]) tell();
       assets.waiting.clear();
+      // (a phone's crowd wears plainer things of the same kind till the rest has come)
+      if (kit.header.later) assets.more.then(() => meshes(url("people/people-lite-more.bin"))).then(b => { kit.join(b); come.tailor?.join(b); }, (e: unknown) => console.warn("the rest of the crowd's clothes:", e));
     });
     // (nearly always here by now; if it's slow, people start in the painted bodies and change)
     await Promise.race([come, new Promise(r => setTimeout(r, KIT_GRACE))]);

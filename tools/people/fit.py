@@ -363,6 +363,26 @@ def tie_over(w, made):
     return made
 
 
+def hemmed(P):
+    """trousers' legs without what's turned in at the hem: at the near level it stood out past the edge in points, like frayed cloth"""
+    n = P.lods[0]
+    f = np.cross(P.pose[n[:, 1]] - P.pose[n[:, 0]], P.pose[n[:, 2]] - P.pose[n[:, 0]])
+    f /= np.maximum(1e-12, np.linalg.norm(f, axis=1, keepdims=True))
+    mid = P.pose[n].mean(1)
+    drop = np.zeros(len(n), bool)
+    for s in (1, -1):
+        leg = mid[:, 0] * s > 0
+        at = P.pose[P.pose[:, 0] * s > 0]
+        low = at[:, 1].min()
+        c = np.median(at[at[:, 1] < low + 0.12], 0)
+        out = (mid - c) * [1, 0, 1]
+        out /= np.linalg.norm(out, axis=1, keepdims=True)
+        drop |= leg & (mid[:, 1] < low + 0.13) & ((f * out).sum(1) < 0.15)
+    P.lods = [n[~drop], *P.lods[1:]]
+    P.tris = P.lods[0]
+    return P
+
+
 def recipes(w, out):
     """the makers with this put after them"""
     then = {}
@@ -387,6 +407,7 @@ def recipes(w, out):
     for n in ("coverall_m", "suit_m", "trousers_m", "chinos_m", "jeans_m", "jeans_m_loose", "jeans_f"):
         after(n, lambda made: gusset(w, made))
 
+    shaped("jeans_m_loose", hemmed)
     for n in ("hijab_a", "hijab_c", "shayla"):
         shaped(n, lambda P: settled(w, P, cuts.clear(w, P, ("abaya",), 0.005).pose))
     after("suit_m", lambda made: tie_over(w, made))

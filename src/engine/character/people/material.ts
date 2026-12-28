@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { touchFirst } from "../../core/device";
 import { ENV } from "../../../world/env/shared";
 import { OFFSET, type Cloak } from "./cloak";
-import { SCARF } from "./scarf";
+import { FLIPPED, SCARF, SCARF_FLAG } from "./scarf";
 import { FABRICS, THREADS, type Fabric, type FabricName } from "./fabric";
 import { faceTile } from "./build";
 import type { PeopleKit } from "./kit";
@@ -164,6 +164,27 @@ export function brimOf(g: THREE.BufferGeometry): THREE.Vector4 | null {
   brims.set(g, found);
   return found;
 }
+/** Where a headcloth's picture is on the clothes', found among its own points (the square's corners are three of them): its middle across, its top, and metres for each step across and down. All 0: none's worn. */
+const draped = new WeakMap<THREE.BufferGeometry, THREE.Vector4>();
+export function drapedAt(g: THREE.BufferGeometry): THREE.Vector4 {
+  let found = draped.get(g);
+  if (found) return found;
+  found = new THREE.Vector4();
+  const uv = g.getAttribute("uv"), meta = g.getAttribute("aMeta");
+  if (uv && meta) {
+    let u0 = 9, u1 = -9, v0 = 9, v1 = -9;
+    for (let i = 0; i < uv.count; i++) {
+      if (meta.getX(i) !== SLOT.head || (meta.getY(i) !== SCARF_FLAG.m && meta.getY(i) !== FLIPPED)) continue;
+      const u = uv.getX(i), v = uv.getY(i);
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    if (u1 > u0) found.set((u0 + u1) / 2, v1, SQUARE / (u1 - u0), SQUARE / 2 / (v1 - v0));
+  }
+  draped.set(g, found);
+  return found;
+}
+/** a headcloth's fold from end to end, m (tools/people/headcloth.py LONG) */
+const SQUARE = 1.15 * Math.SQRT2;
 /** a brim, from the eyes (m): over them by at least this and at most that, no further to a side, out in front of them by this, the furthest of it by that; its outline's middle this far behind their front, and half as wide as this at the least */
 const BRIM = { over: 0.03, top: 0.2, side: 0.16, out: 0.03, least: 0.045, back: 0.04, wide: 0.085 };
 
@@ -171,7 +192,9 @@ const BRIM = { over: 0.03, top: 0.2, side: 0.16, out: 0.03, least: 0.045, back: 
  * Woven and printed patterns. The woven ones run with the cloth (across and down each piece as it was cut, so a stripe
  * follows a sleeve and breaks at a seam); `block` and `chest` are where on the body: sleeves and yoke, a badge on the breast.
  */
-export const PATTERN = { plain: 0, hoops: 1, stripes: 2, check: 3, plaid: 4, print: 5, dots: 6, shemagh: 7, pinstripe: 8, microcheck: 9, melange: 10, block: 11, chest: 12 } as const;
+export const PATTERN = { plain: 0, hoops: 1, stripes: 2, check: 3, plaid: 4, print: 5, dots: 6, shemagh: 7, pinstripe: 8, microcheck: 9, melange: 10, block: 11, chest: 12,
+  // (headcloths': more ways a red one is laid out, white ones with a weave of their own, a winter wool, a turban's, a cap's)
+  shemaghBold: 13, shemaghBorder: 14, shemaghWorked: 15, selfCheck: 16, selfStripe: 17, wool: 18, massar: 19, kumma: 20 } as const;
 export type PatternName = keyof typeof PATTERN;
 
 const vertexHead = (near: boolean): string => /* glsl */ `
@@ -564,6 +587,7 @@ uniform vec2 uSkinIs;
 uniform vec4 uEye;
 uniform sampler2D uRobe;
 uniform vec4 uRobeIs;
+uniform vec4 uDrape;
 // what the picture and the threads say of this pixel, and how the light is to lie on it
 vec2 clothBump;
 vec2 clothAt;
@@ -635,13 +659,76 @@ float stripe(float x, float share) {
   float w = max(fwidth(x), 1e-4), f = abs(fract(x) - 0.5) * 2.0;
   return mix(smoothstep(share + w, share - w, f), share, clamp(w * 1.2 - 0.3, 0.0, 1.0));
 }
-// a shemagh's red: small squares tied to one another by thin lines, along the threads (its picture is cut on the
-// bias), between plain bands (what the mask says: a third is checks, more is all red)
-float shemagh(float mark, float size, vec2 cloth) {
-  vec2 p = vec2(cloth.x + cloth.y, cloth.y - cloth.x) * 0.7071 / size;
-  float squares = stripe(p.x, 0.6) * stripe(p.y, 0.6), ties = max(stripe(p.x, 0.13), stripe(p.y, 0.13));
-  float all_ = smoothstep(0.52, 0.68, mark);
-  return max(all_, max(squares, ties) * smoothstep(0.16, 0.24, mark) * (1.0 - all_));
+// how much of a shape a pixel is in: 'd' how far outside its edge, 'w' a pixel, both in the pattern's own measure
+float within(float d, float w) { return clamp(0.5 - d / max(w, 1e-4), 0.0, 1.0); }
+// a line across x from a to b, m, never narrower than it would show
+float band(float x, float a, float b) { float w = max(fwidth(x), 1e-6); return clamp((min(x + 0.5 * w, b) - max(x - 0.5 * w, a)) / w, 0.0, 1.0); }
+// squares tied to one another by thin lines, along the threads
+float tied(vec2 p, float square, float line) { return max(stripe(p.x, square) * stripe(p.y, square), max(stripe(p.x, line), stripe(p.y, line))); }
+// drops bent over at the tip, one a cell of 'u' (its middle 0): the woollen shawls' own figure, with a line round it
+float drop(vec2 q, float w) {
+  q.x += 0.16 * smoothstep(0.0, 0.42, q.y) * (q.y + 0.2);
+  float wide = 0.21 * sqrt(max(0.0, 1.0 - pow(abs(q.y + 0.12) / 0.34, 2.0))) * smoothstep(0.46, -0.10, q.y), d = max(abs(q.x) - max(wide, 0.045 * smoothstep(0.42, 0.30, q.y)), abs(q.y) - 0.40);
+  return max(within(d, w) * (1.0 - within(d + 0.075, w)), within(max(abs(q.x) - 0.022, abs(q.y + 0.08) - 0.20), w));
+}
+float frayed = 0.0;
+/**
+ * A headcloth's pattern, laid by where each place is on the square it's cut from: along its threads, and in from its open
+ * edges (uDrape: where its picture is on the clothes', and what that comes to in metres; a turban or a cap has no edges here).
+ */
+float headcloth(float kind, float size, vec2 cloth, vec2 uv) {
+  float each = abs(size), e = 1.0, on = 0.0;
+  vec2 p = vec2(cloth.x + cloth.y, cloth.y - cloth.x) * 0.7071, both = vec2(1.0);
+  if (uDrape.z > 0.0) {
+    vec2 st = vec2(uv.x - uDrape.x, uDrape.y - uv.y) * uDrape.zw;
+    p = vec2(st.x + st.y, st.y - st.x) * 0.7071;
+    both = vec2(0.575 - p.x, 0.575 - p.y);
+    e = min(both.x, both.y);
+    on = both.x < both.y ? p.y : p.x;
+    // (its warp ends, left long and knotted in tufts: the gaps between them in shade)
+    if (size < 0.0) frayed = (1.0 - stripe(on / 0.0065, 0.62)) * band(e, -0.01, 0.013);
+  }
+  vec2 q = p / each;
+  // the common one: small checks, and plain lines along the edges
+  if (kind < 7.5) return max(tied(q, 0.6, 0.13) * band(e, 0.070, 2.0), max(band(e, 0.029, 0.034), max(band(e, 0.041, 0.053), band(e, 0.060, 0.065))));
+  // large checks close together, one broad band
+  if (kind < 13.5) return max(tied(q, 0.70, 0.22) * band(e, 0.085, 2.0), max(band(e, 0.022, 0.026), band(e, 0.040, 0.072)));
+  // fine checks inside a wide plain margin with two rows of squares in it
+  if (kind < 14.5) {
+    float row = band(e, 0.036, 0.050) * stripe(on / 0.026, 0.54) + band(e, 0.092, 0.112) * stripe(on / 0.038, 0.52);
+    return max(tied(q, 0.56, 0.16) * band(e, 0.150, 2.0), max(row, max(band(e, 0.066, 0.069), max(band(e, 0.074, 0.077), band(e, 0.136, 0.141)))));
+  }
+  // a broad worked edge, a lattice of diamonds between lines, round open checks
+  if (kind < 15.5) {
+    vec2 g = vec2(on, e - 0.066) / 0.034, r = abs(fract(vec2(g.x + g.y, g.x - g.y)) - 0.5);
+    float w = max(fwidth(g.x), fwidth(g.y)) * 1.4, d = max(r.x, r.y), lattice = mix(max(within(0.40 - d, w), within(d - 0.17, w)), 0.42, clamp(w * 1.3 - 0.3, 0.0, 1.0));
+    vec2 star = abs(fract(q) - 0.5);
+    float ww = max(fwidth(q.x), fwidth(q.y)) * 1.2, open_ = mix(max(within(star.x + star.y - 0.30, ww), max(within(star.x - 0.035, ww), within(star.y - 0.035, ww))), 0.27, clamp(ww * 1.3 - 0.3, 0.0, 1.0));
+    return max(lattice * band(e, 0.030, 0.104), max(open_ * band(e, 0.132, 2.0), max(band(e, 0.020, 0.024), max(band(e, 0.110, 0.115), band(e, 0.120, 0.123)))));
+  }
+  // white on white: satin squares against plain ones; satin stripes, a broad one between two narrow
+  if (kind < 16.5) return max(abs(stripe(q.x, 0.5) - stripe(q.y, 0.5)) * band(e, 0.05, 2.0), band(e, 0.030, 0.042));
+  if (kind < 17.5) return max(max(stripe(q.x, 0.34), max(stripe(q.x + 0.30, 0.07), stripe(q.x - 0.30, 0.07))) * band(e, 0.05, 2.0), band(e, 0.030, 0.042));
+  // wool: plain, with a woven border of bent drops between lines, and a few of them, larger, in each corner
+  if (kind < 18.5) {
+    vec2 u = vec2(fract(on / 0.050) - 0.5, (e - 0.072) / 0.066);
+    float w = max(fwidth(on / 0.050), fwidth(u.y)) * 1.2, rows = mix(drop(u, w), 0.26, clamp(w * 1.2 - 0.3, 0.0, 1.0)) * band(e, 0.040, 0.104);
+    vec2 c = (both - 0.185) / 0.11;
+    c = vec2(c.x - c.y, -c.x - c.y) * 0.7071;
+    float wc = max(fwidth(c.x), fwidth(c.y)) * 1.2, corner = drop(c, wc) * band(max(both.x, both.y), -1.0, 0.27) * step(max(abs(c.x), abs(c.y)), 0.55);
+    float zig = band(abs(fract(on / 0.016) - 0.5) * 0.016 + e, 0.118, 0.121);
+    return max(max(rows, corner), max(zig, max(band(e, 0.024, 0.028), max(band(e, 0.032, 0.034), band(e, 0.108, 0.112)))));
+  }
+  // a turban's: worked all over in rows, each half a step along from the last, sprigs between
+  if (kind < 19.5) {
+    vec2 g = q + vec2(step(0.5, fract(q.y * 0.5)) * 0.5, 0.0), h = fract(g) - 0.5;
+    float w = max(fwidth(q.x), fwidth(q.y)) * 1.2, flower = within(length(fract(g + 0.5) - 0.5) - 0.085 - 0.035 * cos(6.0 * atan(fract(g.y + 0.5) - 0.5, fract(g.x + 0.5) - 0.5)), w);
+    return mix(max(drop(h, w), flower), 0.30, clamp(w * 1.2 - 0.3, 0.0, 1.0));
+  }
+  // a cap's: eyelets in rings of eight, a line of stitches over and under each row
+  vec2 k = cloth / each, h = fract(k) - 0.5;
+  float w = max(fwidth(k.x), fwidth(k.y)) * 1.2, r = length(h), petals = within(abs(r - 0.27) - 0.07 - 0.05 * cos(8.0 * atan(h.y, h.x)), w);
+  return mix(max(max(petals, within(r - 0.07, w)), within(0.46 - max(abs(h.x), abs(h.y)), w) * 0.8), 0.38, clamp(w * 1.2 - 0.3, 0.0, 1.0));
 }
 // how much of the second colour a pattern shows here: 'cloth', metres across and down the piece as it was cut
 float weave(float kind, float size, vec2 cloth) {
@@ -842,11 +929,11 @@ ${near ? "  // (nor are they wet glass: the inside of a mouth mirrored the sky, 
 ${near ? `  // (sewn from two cloths, not sprayed: seen from close the edge between the colours is a line, however coarse its picture; embroidery on an abaya is all edges, and stays as it's drawn)
   float soft = fwidth( mark );
   k = mix( k, saturate( ( mark - 0.5 ) / max( soft * 1.3, 0.004 ) + 0.5 ), abs( vKind.x - 7.0 ) < 0.5 ? 0.0 : smoothstep( 0.004, 0.014, soft ) );` : ""}
-  if (vKind.y > 6.5 && vKind.y < 7.5) k = shemagh(mark, vKind.w, clothAt * vWeave.x * 2e-5);
+  if (abs(vKind.y - 7.0) < 0.5 || vKind.y > 12.5) k = headcloth(vKind.y, vKind.w, clothAt * vWeave.x * 2e-5, vMapUv);
   else if (vKind.y > 0.5) k = max(k, weave(vKind.y, vKind.w, clothAt * vWeave.x * 2e-5));
 ${near ? `  // (a lens: darker at the top, where its second colour is, by where it is on the frame)
   if (abs(vKind.x - 12.0) < 0.5) k = smoothstep(uLens.x, uLens.y, vRest.y);` : ""}
-  diffuseColor.rgb = pic.rgb * mix(vTintA.rgb, vTintB.rgb, k);
+  diffuseColor.rgb = pic.rgb * mix(vTintA.rgb, vTintB.rgb, k) * (1.0 - 0.5 * frayed);
   if (vFabric.w > 0.0 && vWeave.y < 0.5) {
     // (dyes a little muted; where it's worn pale the colour has gone first; and dust from the ground up the hems)
     float worn = pic.r / uRobeIs.w, grey = dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1));
@@ -1112,7 +1199,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
 
   private readonly u: {
     uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>; uFabric: U<THREE.Vector4[]>; uYarn: U<THREE.Vector2[]>;
-    uMask: U<THREE.Texture>; uClose: U<THREE.Texture>; uSkin: U<THREE.Texture>; uSkinBumps: U<THREE.Texture>; uSkinIs: U<THREE.Vector2>; uEye: U<THREE.Vector4>; uRobe: U<THREE.Texture>; uRobeIs: U<THREE.Vector4>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uGrey: U<THREE.Vector4>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
+    uDrape: U<THREE.Vector4>; uMask: U<THREE.Texture>; uClose: U<THREE.Texture>; uSkin: U<THREE.Texture>; uSkinBumps: U<THREE.Texture>; uSkinIs: U<THREE.Vector2>; uEye: U<THREE.Vector4>; uRobe: U<THREE.Texture>; uRobeIs: U<THREE.Vector4>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uGrey: U<THREE.Vector4>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
     uBrows: U<number>; uMiddle: U<number>; uSea: U<number>; uEyes: U<THREE.Vector3>; uNeck: U<THREE.Vector3>; uSun: U<number>;
     uMimeEyes: U<THREE.Vector3[]>; uMimeHinge: U<THREE.Vector2>; uFace: U<THREE.Vector4>; uGaze: U<THREE.Vector2>; uGloss: U<THREE.Vector4[]>; uSkinRound: U<THREE.Vector3>; uBlood: U<THREE.Vector4>; uIris: U<THREE.Vector4>; uIris2: U<THREE.Color>; uSclera: U<THREE.Color>; uBrow: U<THREE.Color>; uDust: U<number>; uClothIs: U<THREE.Vector2>; uWear: U<THREE.Vector3>; uLens: U<THREE.Vector2>; uFreckles: U<number>; uMoles: U<THREE.Vector3[]>; uBrim: U<THREE.Vector4>; uBrimBy: U<number>; uSunWay: U<THREE.Vector3>; uGround: U<number>; uDim: U<number>;
   } & Hanging & Limbs;
@@ -1194,6 +1281,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       uFreckles: { value: 0 },
       uMoles: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
       uBrim: { value: new THREE.Vector4(2, 0, 10, 10) },
+      uDrape: { value: new THREE.Vector4() },
       uBrimBy: { value: 0 },
       // (the way to the sun, or the moon: the world's own, the same for everybody)
       uSunWay: ENV.lightDir,
@@ -1238,6 +1326,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       if (smooth === undefined) smoothed.set(renderer, smooth = renderer.getContext().getContextAttributes()?.antialias === true);
       if (this.covers !== (PersonMaterial.softEdges && (into ? into.samples > 0 : smooth))) { this.covers = !this.covers; this.kind(this.near, this.cards); }
     }
+    this.u.uDrape.value.copy(drapedAt(geometry));
     if (!PersonMaterial.closeUps) return;
     if (cam.isPerspectiveCamera) {
       const c = cam.matrixWorld.elements;

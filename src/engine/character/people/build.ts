@@ -3,7 +3,8 @@ import { Drape, HUNG, OFFSET } from "./cloak";
 import { FINE, grow, grownOf, type Clear } from "./groom";
 import { HANGS } from "./falls";
 import type { PeopleKit, Piece, Sexed } from "./kit";
-import { SCARF_FLAG } from "./scarf";
+import { layCloth, layCord, layTail, hiddenAcross, mirrored, noCollar, seamAt, type Laid } from "./laid";
+import { FLIPPED, SCARF_FLAG } from "./scarf";
 import { ON_STRAPS, seat } from "./seat";
 
 /**
@@ -38,6 +39,8 @@ export interface Figure {
   hair: number;
   beard: number;
   tache: number;
+  /** how a man has his headcloth laid, past which way it's worn */
+  laid?: Laid;
 }
 
 /** the photographed face of an old woman */
@@ -334,6 +337,9 @@ function finer(streams: [string, Stream, number, boolean][], index: number[], to
   return n;
 }
 
+/** left out from afar: a collar turned down over a stand that's there anyway, two cords, the band round a neck without one */
+const SMALL = new Set(["collar_sa", "agal_tail", "neck_ae", "neck_om"]);
+
 /** the most triangles somebody is drawn with, whatever they have on: hair and beard get what the rest leaves (and never less than looks whole) */
 const MOST = { near: 21270, phone: 5560, middle: 5420, far: 1480 } as const;
 /** how many more a robe's skirt takes, hung on its net (finer), at the most */
@@ -371,10 +377,15 @@ function clearOf(pieces: readonly Piece[], lod: number, f: Figure, kit: PeopleKi
  */
 export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Drape | null = null, slim = IN_ROBE): THREE.BufferGeometry {
   const lod = Math.min(level, kit.levels - 1), last = lod === kit.levels - 1, near = kit.levels - lod > 2;
-  const skin = kit.piece(`skin_${f.sex}`);
+  const laid = f.laid, flip = (n: string) => !!laid?.flip && n.startsWith("ghutra"), cloths: Garments = [0, 0];
+  if (laid?.flip) for (const n of kit.names) if (flip(n)) addTo(cloths, kit.header.covers?.[n]);
+  const piece = (n: string) => (flip(n) ? mirrored(kit.piece(n), kit.header.bones) : laid?.flip ? hiddenAcross(kit.piece(n), cloths) : kit.piece(n));
+  const skin = piece(`skin_${f.sex}`);
   // (the haircuts and beards that are grown on their own head: not the kit's pieces of that name)
   const own = grownOf(f);
-  const pieces = [skin, kit.piece(`eyes_${f.sex}`), ...f.parts.filter(n => kit.has(n) && n !== own.scalp && n !== own.beard).map(n => kit.piece(n))];
+  const pieces = [skin, kit.piece(`eyes_${f.sex}`), ...f.parts.filter(n => kit.has(n) && n !== own.scalp && n !== own.beard && !(last && SMALL.has(n))).map(piece)];
+  // (a band round the neck in place of a collar: the collar's pressed flat, and what it hid of the neck isn't hidden)
+  const bare = pieces.some(p => p.name.startsWith("neck_"));
   const worn: Garments = [0, 0];
   for (const p of pieces) addTo(worn, kit.header.covers?.[p.name]);
   // the skin whole (hats and hair are tied to points of the nearest level)
@@ -393,6 +404,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     addTo(itself, kit.header.covers?.[p.name]);
     // (further off the points are far apart as it is: a ring there is half an arm)
     const hide = hiddenBy(p, ix, without(worn, itself), near ? 1 : 0, p === skin ? scarves : undefined, mouth), left: number[] = [];
+    if (hide && bare && p === skin) for (let i = 0; i < p.n; i++) if (p.pos[i * 3 + 1]! > seamAt(p.pos[i * 3]!) - 0.004 && Math.abs(p.pos[i * 3]!) < 0.12) hide[i] = 0;
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!;
       // a triangle goes when all of it is hidden; far off, where everything is cut coarser, when most of it is
@@ -442,6 +454,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     at += h.n;
   };
   // what's worn on a strap, and what that lies on (an arm goes in and out of the way)
+  const hood: { v: Float32Array; n: number; bone: Uint8Array; wgt: Uint8Array }[] = [], tails: (() => void)[] = [];
   const straps: { at: number; n: number; left: ArrayLike<number>; under?: Uint8Array }[] = [], on: number[] = [], veil: number[] = [];
   const arms = new Set(kit.header.bones.map((b, i) => (/^(upperarm|lowerarm|hand)/.test(b) ? i : -1)));
   const onArm = (i: number) => { let w = 0; for (let c = 0; c < 4; c++) if (arms.has(bone[i * 4 + c]!)) w += wgt[i * 4 + c]!; return w > 150; };
@@ -472,6 +485,10 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
         for (let c = 0; c < 3; c++) v[i * 3 + c] = v[i * 3 + c]! - (p.nrm[i * 4 + c]! / 127) * by;
       }
       if (p.name === "ghutra_back") overCloak(v, n, f.parts.includes("bisht") ? 0.026 : 0.011);
+      if (p.name.startsWith("ghutra")) { if (laid) layCloth(v, n, laid); hood.push({ v, n, bone: p.bone, wgt: p.wgt }); }
+      else if (p.name === "agal_tail") { const from = at; tails.push(() => { if (!hood[0]) return; layTail(v, n, bone.subarray(from * 4), wgt.subarray(from * 4), hood[0]); pos.set(v, from * 3); }); }
+      else if (laid?.cord && p.name.startsWith("agal")) layCord(v, n, laid.cord);
+      else if (bare && p.name === "dishdasha") noCollar(v, n);
       pos.set(v, at * 3);
       // (hair keeps its own: it is lit as the head under it is)
       if (!last && p.own !== 3) turned(p, p.lods[lod]!, v, n, nrm, at);
@@ -495,7 +512,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     // (how much of the painted hair shows: where hair is grown, under it and just round it)
     if (p === skin) for (let i = 0; i < n; i++) shade[(at + i) * 4 + 3] = grown ? Math.round(grown.paint(i) * 255) : 255;
     // (a headcloth lies over an arm that's lifted under it: scarf.ts)
-    const scarf = p.lift >= 0 ? SCARF_FLAG[f.sex] : 0;
+    const scarf = p.lift >= 0 ? (flip(p.name) ? FLIPPED : SCARF_FLAG[f.sex]) : 0;
     if (scarf) for (let i = 0; i < n; i++) { shade[(at + i) * 4 + 1] = (p.lift + i) >> 8; shade[(at + i) * 4 + 3] = (p.lift + i) & 255; }
     for (let i = 0; i < n; i++) {
       const flag = scarf || (p.flag ? p.flag[i * 4]! : 0), m = (at + i) * 4;
@@ -536,6 +553,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     at += n;
   });
   if (pieces.length < 3) comb();
+  for (const lay of tails) lay();
   for (const w of straps) {
     // (what of a strap goes under a scarf isn't drawn: sunk under it, it came out through its folds)
     const under = (w.under = seat(pos, w.at, w.n, w.left, on, veil));

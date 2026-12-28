@@ -151,10 +151,10 @@ def recipes(w, add):
         x, y = np.abs(p[..., 0]), p[..., 1]
         fr = fronts(p, arm) & (y > 1.10)
         t, _, _ = limb(m, p, p[..., 0])
-        band = step(0.024, 0.0225, x) * fr
-        leaf = 0.5 + 0.5 * np.cos(y * 2 * np.pi / 0.014) * np.cos(x * 2 * np.pi / 0.016)
-        cuff = step(1.74, 1.75, t) * (arm > 0.3)
-        return np.clip((step(0.40, 0.60, leaf) + line(x, 0.021, 0.0018)) * band + cuff * step(0.35, 0.65, 0.5 + 0.5 * np.cos(t * 2 * np.pi / 0.05)), 0, 1)
+        # (plain bands with their edges over two of the picture's dots: the leaves it had were smaller than a dot, and came out as blocks)
+        band = np.clip(0.5 + (0.021 - x) / 0.018, 0, 1) * fr
+        cuff = step(1.72, 1.77, t) * (arm > 0.3)
+        return np.clip(band + cuff, 0, 1)
 
     def kurta(p, arm):
         x, y = np.abs(p[..., 0]), p[..., 1]

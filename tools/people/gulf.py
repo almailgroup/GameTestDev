@@ -5,6 +5,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 import bake
+import cloth
 import cuts
 import faces
 import hats
@@ -248,11 +249,10 @@ def recipes(w, add):
             return c, 0.0007 * step(0.031, 0.028, x) * (t < 0.02)
 
         def mask(p, t, front):
-            # a border worked down both edges: a running stem and its leaves
+            # a border worked down both edges, its inner side in shallow waves (the picture's dots are 9 mm of cloth: the stem and
+            # leaves it had were lost in them)
             x, y = edge(p, front), p[..., 1]
-            stem = line(x, 0.015 + 0.005 * np.sin(y * 105), 0.0014) * (t < 0.02)
-            leaf = step(0.0050, 0.0038, np.hypot(x - 0.015 + 0.008 * np.sign(np.sin(y * 105)), (np.mod(y, 0.0299) - 0.015) * 0.55)) * (t < 0.02)
-            return np.clip(stem + leaf, 0, 1)
+            return np.clip(0.5 + (0.021 + 0.003 * np.sin(y * 105) - x) / 0.018, 0, 1) * (t < 0.02)
 
 
         def held(v):
@@ -264,6 +264,16 @@ def recipes(w, add):
                       after=parted(cut, gap), lods=(2700, 640, 190), over=("dress_f_shirt",), neckline=(0.004, 0.072, 1.515))
         P = made.part
         cuts.clear(w, P, ("body_f", "tunic_f", "blouse_f_long", "dress_f_shirt"), lambda p: 0.010 + 0.010 * step(1.0, 0.7, p[:, 1]), most=0.07)
+        # (its sleeves' ends had fallen into folds as they hung, and what they were pushed off tore those: drawn out again to a plain wide cuff)
+        q = np.zeros((int(P.place.max()) + 1, 3))
+        q[P.place] = P.pose
+        M = cloth.neighbours(len(q), P.place[P.tris].tolist())
+        k = np.zeros(len(q))
+        k[P.place] = step(1.25, 1.7, cuts.limb(f, P.pose, P.pose[:, 0])[0]) * (cuts.bones(P, f, "lowerarm", "hand") > 0.4)
+        for _ in range(90):
+            q += 0.5 * k[:, None] * (M @ q - q)
+        cuts.settle(w, P, q[P.place])
+        cuts.clear(w, P, ("tunic_f", "blouse_f_long", "dress_f_shirt"), 0.006, on=k[P.place] > 0, most=0.05)
         P.fitted, P.moves = True, {}
         return cuts.turned(w, made)
 
@@ -409,10 +419,11 @@ def recipes(w, add):
             d = np.abs(x) - np.interp(y, ys, half) * 0.95
             front = z > 0.02
             wide = 0.017 + 0.016 * step(1.12, 1.16, y)
-            edge = step(wide, wide - 0.0015, d) * front
-            rows_ = 0.72 + 0.28 * np.sign(np.sin(y * 2 * np.pi / 0.012) * np.sin(d * 2 * np.pi / 0.012))
-            neck = step(1.495, 1.498, y)
-            return np.clip(np.maximum(edge * rows_, neck), 0, 1)
+            # (a ramp two of the picture's dots wide, not a step: the game draws a straight line through its middle, where a step
+            # is a stair; and no pattern in it, whose squares were no bigger than the dots)
+            edge = np.clip(0.5 + (wide - d) / 0.016, 0, 1) * front
+            neck = np.clip(0.5 + (y - 1.4965) / 0.016, 0, 1)
+            return np.maximum(edge, neck)
 
         def fn(p, arm):
             a, y = np.arctan2(p[..., 0], p[..., 2]), p[..., 1]

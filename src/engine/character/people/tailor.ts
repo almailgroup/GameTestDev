@@ -74,6 +74,12 @@ export class Tailor {
     };
     this.w.onerror = e => this.fail(e.message);
     this.w.postMessage({ file: kit.buffer, fine: kit.fine });
+    for (const b of kit.joined) this.join(b);
+  }
+
+  /** more pieces have come (PeopleKit.join) */
+  join(more: ArrayBuffer): void {
+    this.w.postMessage({ more });
   }
 
   private fail(why: string): void {

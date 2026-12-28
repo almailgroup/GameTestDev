@@ -99,6 +99,8 @@ interface Header {
   covers?: Record<string, number>;
   /** a computer's larger picture of the clothes: where each is in it */
   fine?: FineAbout;
+  /** (a phone's) what comes in a second file once the game runs, and what's worn in its place till then ("": nothing) */
+  later?: Record<string, string>;
   parts: PieceHeader[];
 }
 
@@ -234,10 +236,14 @@ export class PeopleKit {
 
   /** more pieces, from a file made to go with this one (tied to its skin) */
   join(buffer: ArrayBuffer): void {
+    this.joined.push(buffer);
     const [header, , base] = opened(buffer), data = new Uint8Array(buffer, base);
     for (const h of header.parts) if (!this.at.has(h.name)) { this.at.set(h.name, { h, data }); this.header.parts.push(h); }
     if (this.lifted) { this.lifted.dispose(); Object.assign(this.lifted.image, this.lifting()); this.lifted.needsUpdate = true; }
   }
+
+  /** the files that came after it */
+  readonly joined: ArrayBuffer[] = [];
 
   private lifted: THREE.DataTexture | null = null;
   /** How the headcloths go when an arm's lifted under them, as the shader takes it (scarf.ts): four texels a point. */
@@ -264,13 +270,14 @@ export class PeopleKit {
     return this.header.parts.map(p => p.name);
   }
 
+  /** there's something to draw for it: itself, or what's worn till it has come (a phone's `later`) */
   has(name: string): boolean {
-    return this.at.has(name);
+    return this.at.has(name) || this.at.has(this.header.later?.[name] ?? "");
   }
 
   /** can somebody be given it: it's a piece here, or a haircut or a beard, which groom.ts grows on whoever wears it */
   wears(name: string): boolean {
-    return this.at.has(name) || name in SCALPS || name in BEARDS;
+    return this.at.has(name) || name in (this.header.later ?? {}) || name in SCALPS || name in BEARDS;
   }
 
   /** how many levels of detail the file has (the phones' leaves the nearest out) */
@@ -279,8 +286,8 @@ export class PeopleKit {
   }
 
   /** a piece; on a computer, with its places in the larger picture its clothes are in (fine.ts) */
-  piece(name: string): Piece {
-    const p = this.made(name), a = this.fine && p.tile && this.header.fine!.at[p.tile];
+  piece(called: string): Piece {
+    const p = this.made(called), name = p.name, a = this.fine && p.tile && this.header.fine!.at[p.tile];
     if (!a) return p;
     let q = this.moved.get(name);
     if (!q) {
@@ -291,8 +298,8 @@ export class PeopleKit {
     return q;
   }
 
-  private made(name: string): Piece {
-    const known = this.pieces.get(name);
+  private made(called: string): Piece {
+    const name = this.at.has(called) ? called : this.header.later?.[called] || called, known = this.pieces.get(name);
     if (known) return known;
     const its = this.at.get(name);
     if (!its) throw new Error(`no piece ${name} in the people file`);

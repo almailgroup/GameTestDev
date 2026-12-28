@@ -4,6 +4,7 @@
                    compressed with meshoptimizer; three index lists a piece (near, middle, far)
   people-lite.bin  the same without the near lists and the points only they use (phones)
   people-own.bin   for the player on a phone, who is always seen close: what he comes in, whole
+  people-lite-more.bin  what a phone's crowd has besides, fetched once the game runs (LATER)
   people-own-more.bin  the rest of what the menu's wardrobe has for him (fetched when he picks it)
   colour, normal, mask .webp, and the same -half for phones: clothes and shoes, painted by paint.py (dyed in the game,
                    so their colour is one number, light or dark). A computer's have places of their own, larger
@@ -167,7 +168,8 @@ MIDDLE = {"watch_m": 60, "watch_f": 60, "ring_m": 24, "ring_f": 24, "phone_m": 4
 # slots the shader has besides those in parts.py (material.ts SLOT)
 DETAIL, LENS, CARRY = 11, 12, 13
 # (the pieces that are cut like one already here: thinned as that is)
-ALIKE = {"ghutra_back": "ghutra", "ghutra_over": "ghutra", "ghutra_peak": "ghutra", "agal_back": "agal", "agal_askew": "agal"}
+ALIKE = {"ghutra_back": "ghutra", "ghutra_over": "ghutra", "ghutra_peak": "ghutra", "agal_back": "agal", "agal_askew": "agal",
+         "ghutra_side": "ghutra", "ghutra_up": "ghutra", "ghutra_cross": "ghutra", "ghutra_wrap": "ghutra"}
 ALIKE.update({"shirt_m_short": "shirt_m", "tshirt_m_fit": "tshirt_m", "abaya_wide": "abaya"})
 ALIKE.update({f"{k}_{s}{i}": k + "_m" for k in ("glasses", "shades") for s in "mf" for i in (2, 3, 4, 5)})
 # (the everyday cuts, cuts.py: a street of them costs a phone less than the shirts and jeans they're worn in place of)
@@ -262,6 +264,12 @@ OWN_MORE = ("chinos_m", "gahfiya", "ghutra_back", "ghutra_over", "ghutra_peak", 
             "jeans_m", "polo_m", "shades_m", "shirt_m", "shirt_m_short", "shoes_m", "shorts_m", "sneakers_m",
             "suit_m", "sweater_m", "tshirt_m",
             "belt_m", "jeans_m_loose", "oxford_m", "shirt_m_tucked", "trousers_m", "loafers_m", "monk_m")
+
+
+# what a phone fetches once the game runs (people-lite-more.bin), and what's worn of what it has till then ("": nothing)
+LATER = {"ghutra_over": "ghutra", "ghutra_peak": "ghutra_back", "ghutra_side": "ghutra_back", "ghutra_up": "ghutra_back", "ghutra_cross": "ghutra_back", "ghutra_wrap": "ghutra",
+         "gahfiya_turban": "gahfiya", "gahfiya_kumma": "gahfiya", "agal_tail": "", "neck_ae": "", "neck_om": "", "collar_sa": "", "agal_back": "agal", "agal_askew": "agal",
+         "abaya_wide": "abaya", "oxford_m": "shoes_m", "loafers_m": "shoes_m", "monk_m": "shoes_m", "sneakers_m_slip": "sneakers_m", "loafers_f": "flats_f", "flats_f_strap": "flats_f"}
 
 
 def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, more=()):
@@ -458,7 +466,7 @@ OPEN = ("cardigan_f", "shirt_m_open", "abaya_open", "abaya_ras", "bisht")
 # what each garment hides, as bits: those that hide something
 def covers(w, made, say):
     """for every point of the skin (and of clothes worn under others) which garments it can't be seen through"""
-    outer = [n for n, m in made.items() if not n.startswith(("skin_", "eyes_", "lashes_", "glasses", "shades", "agal", "watch_", "ring_", "lanyard_", "crossbag_", "backpack_", "phone_", "pen_", "toolbelt_", "handbag_", "shoulderbag_", "misbaha_", "belt_", "tie_", "hood_", "collar_", "gahfiya_rim")) and not same(m)]
+    outer = [n for n, m in made.items() if not n.startswith(("skin_", "eyes_", "lashes_", "glasses", "shades", "agal", "neck_", "collar_sa", "watch_", "ring_", "lanyard_", "crossbag_", "backpack_", "phone_", "pen_", "toolbelt_", "handbag_", "shoulderbag_", "misbaha_", "belt_", "tie_", "hood_", "collar_", "gahfiya_rim")) and not same(m)]
     bits = {}
     for s in "mf":
         for i, n in enumerate(sorted(n for n in outer if made[n].part.sex == s)):
@@ -687,7 +695,7 @@ def write(w, made, folder, photos, say):
     os.makedirs(folder, exist_ok=True)
     tailor.finish(w.figs["m"], made["dishdasha"].part, made["ghutra"].part, made["skin_m"].part, say)
     for n, m in made.items():
-        if not same(m) and not n.startswith(("skin_", "eyes_", "dishdasha", "ghutra", "hijab", "shayla", "underscarf", "niqab", "bisht", "abaya_ras", "gahfiya", "agal")):
+        if not same(m) and not n.startswith(("skin_", "eyes_", "dishdasha", "ghutra", "hijab", "shayla", "underscarf", "niqab", "bisht", "abaya_ras", "gahfiya", "agal", "neck_", "collar_sa")):
             fig = w.figs[m.part.sex]
             cloth.armpits(fig, m.part)
             if n.startswith(("shirt_m", "coverall", "station", "guard", "polo_m_tucked")):
@@ -753,9 +761,12 @@ def write(w, made, folder, photos, say):
         with open(os.path.join(folder, name), "wb") as o:
             o.write(b"N9PP" + struct.pack("<II", VERSION, len(h)) + h + bytes(body))
 
-    for name, levels in (("people.bin", (0, 3)), ("people-lite.bin", (1, 3))):
-        # (where the clothes are in a computer's picture is of no use to a phone)
-        file(name, common if levels[0] else dict(common, fine=fine), *mesh_file(made, names, A, S, common["bones"], levels, w.cache, say, levels[0] > 0)[0])
+    file("people.bin", dict(common, fine=fine), *mesh_file(made, names, A, S, common["bones"], (0, 3), w.cache, say)[0])
+    # (where the clothes are in a computer's picture is of no use to a phone)
+    late = [n for n in names if n in LATER]
+    lite, rest = mesh_file(made, [n for n in names if n not in LATER], A, S, common["bones"], (1, 3), w.cache, say, True, late)
+    file("people-lite.bin", dict(common, later={n: LATER[n] for n in late}), *lite)
+    file("people-lite-more.bin", dict(version=VERSION), *rest)
     own, more = mesh_file(made, OWN, A, S, common["bones"], (0, 3), w.cache, say, True, OWN_MORE)
     file("people-own.bin", common, *own)
     file("people-own-more.bin", dict(version=VERSION), *more)

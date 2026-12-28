@@ -143,7 +143,7 @@ describe("the people's two shaders", () => {
   });
 
   test("the same clothes are worn otherwise by each, and always alike by the same person", () => {
-    const kit = { header: { bones: ["pelvis", "thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r"], tiles: { face_m0: [0, 0, 1, 1], masks_m: [0, 0, 1, 1], second_m: [0, 0, 1, 1] }, neutral: 0.5, skeletons: { m: { height: 1.7, mime: { eyes: [[0, 1.6, 0], [0, 1.6, 0]], hinge: [1.6, 0] }, p: [] } } }, textures: { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture() } };
+    const kit = { header: { bones: ["pelvis", "thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r", ...["l", "r"].flatMap(e => [`upperarm_${e}`, `lowerarm_${e}`])], tiles: { face_m0: [0, 0, 1, 1], masks_m: [0, 0, 1, 1], second_m: [0, 0, 1, 1] }, neutral: 0.5, skeletons: { m: { height: 1.7, mime: { eyes: [[0, 1.6, 0], [0, 1.6, 0]], hinge: [1.6, 0] }, p: Array.from({ length: 9 }, () => [0, 1, 0]) }, f: { height: 1.7, mime: { eyes: [[0, 1.6, 0], [0, 1.6, 0]], hinge: [1.6, 0] }, p: Array.from({ length: 9 }, () => [0, 1, 0]) } } }, textures: { colour: new THREE.Texture(), normal: new THREE.Texture(), mask: new THREE.Texture() } };
     const worn = (skin: string) => {
       const m = new PersonMaterial(kit as never);
       m.dress({ slots: { skin: { colour: skin }, top: { colour: "#ffffff" } }, hair: "#000000", scalp: "#000000" } as never, "m", 0, false);

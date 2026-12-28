@@ -408,13 +408,13 @@ def backpack(w, sex):
             return M
         pillow(M, c, np.array([X * hw, Zf * hd, Y * hy]), "body", n=((12, 7), (6, 3))[lv], square=0.42)
         if lv == NEAR:
-            pillow(M, c + [0, -hy * 0.35, -hd * 0.9], np.array([X * hw * 0.78, Zf * hd * 0.45, Y * hy * 0.42]), "body", n=(8, 4), square=0.42)   # the front pocket
-            pillow(M, c + [0, hy + 0.012, hd * 0.4], np.array([X * 0.035, Zf * 0.006, Y * 0.012]), "dark", n=(6, 2))                              # the grab handle
+            pillow(M, c + [0, -hy * 0.35, -hd * 0.9], np.array([X * hw * 0.78, Zf * hd * 0.45, Y * hy * 0.42]), "body", n=(7, 4), square=0.42)   # the front pocket
+            pillow(M, c + [0, hy + 0.012, hd * 0.4], np.array([X * 0.035, Zf * 0.006, Y * 0.012]), "dark", n=(4, 2))                              # the grab handle
         M.now = 0
         for s in (1, -1):
             x = s * 0.105 * k
             o = np.array([x, top - 0.10, 0.0])
-            a = np.radians(np.linspace(150, -40, (12, 6)[lv]))
+            a = np.radians(np.linspace(150, -40, (11, 6)[lv]))
             dirs = np.stack([0 * a + 0.12 * s, np.sin(a), np.cos(a)], 1)
             pts = O.lay(o, dirs, (0.009, 0.013)[lv], closed=False, smooth=(1.6, 0.8)[lv])
             # (from the pack's top, over the shoulder, down the chest; then back under the arm to the pack's foot)
@@ -488,7 +488,7 @@ def shoulderbag(w, sex="f", tops=None, name=None):
     hw, hh, hd = 0.125, 0.085, 0.036
     side = max((O.far([0, y, -0.06], -X) or 0.15) for y in (by - 0.06, by, by + 0.06))
     bc = np.array([-(side + hd + 0.006), by, -0.075])
-    sx = -0.118
+    sx = -0.108
 
     def shape(lv):
         M = Shape()
@@ -503,21 +503,35 @@ def shoulderbag(w, sex="f", tops=None, name=None):
         M.now = 0
         # the strap: up from the bag's front end, over the shoulder, down to its back end
         o = np.array([sx, top - 0.10, 0.0])
-        a = np.radians(np.linspace(38, -38, (7, 3)[lv]))
-        over = O.lay(o, np.stack([0 * a - 0.10, np.cos(a), np.sin(a)], 1), 0.006, closed=False)
+        a = np.radians(np.linspace(62, -62, (9, 4)[lv]))
+        over = O.lay(o, np.stack([0 * a - 0.10, np.cos(a), np.sin(a)], 1), (0.007, 0.010)[lv], closed=False)
         ends = [bc + [0, hh * 0.9, hw * 0.82], bc + [0, hh * 0.9, -hw * 0.82]]
-        t = np.linspace(0, 1, (5, 3)[lv])[:-1, None]
+        t = np.linspace(0, 1, (8, 3)[lv])[:-1, None]
         path = np.concatenate([ends[0] + (over[0] - ends[0]) * t, over, (ends[1] + (over[-1] - ends[1]) * t)[::-1]])
         # (nowhere in what she wears: it lies round her chest and back, not through them)
         dressed = O.trees + [parts.tree(P.pose, l[np.abs(P.pose[l][:, :, 0]).max(1) < 0.22]) for P, l in ((w.finished(n).part, w.finished(n).part.lods[0]) for n in (UNDER[sex] if tops is None else tops))]
-        for i, p in enumerate(path):
-            if ends[0][1] + 0.01 < p[1] < top - 0.01:
-                q = np.array([p[0], 0, p[2]])
-                far = O.far([0, p[1], 0.0], q, trees=dressed)
-                if far is not None and np.linalg.norm(q) < far + 0.006:
-                    path[i] = np.array([0, p[1], 0]) + unit(q) * (far + 0.006)
-        out = path - [sx + 0.05, top - 0.25, -0.02]
-        band(M, path, out, 0.022 if lv == NEAR else 0.028, 0.003, False, "dark", solid=lv == NEAR)
+        def clear():
+            for i, p in enumerate(path):
+                if ends[0][1] + 0.01 < p[1] < top - 0.03:
+                    q = np.array([p[0], 0, p[2]])
+                    far = O.far([0, p[1], 0.0], q, trees=dressed)
+                    if far is not None and np.linalg.norm(q) < far + 0.007:
+                        path[i] = np.array([0, p[1], 0]) + unit(q) * (far + 0.007)
+                if p[1] > top - 0.09:
+                    q = path[i] - o
+                    far = O.far(o, q, trees=dressed)
+                    if far is not None and np.linalg.norm(q) < far + 0.007:
+                        path[i] = o + unit(q) * (far + 0.007)
+        clear()
+        # (flat on what's under it: out from the shoulder's own round over the top, from the chest and the back below that)
+        up = np.clip((path[:, 1] - (top - 0.12)) / 0.10, 0, 1)[:, None]
+        out = unit(path - o) * up + unit(path * [1, 0, 1]) * (1 - up)
+        for _ in range(2):
+            out[1:-1] = (out[:-2] + 2 * out[1:-1] + out[2:]) / 4
+            if lv == NEAR:
+                path[1:-1] = (path[:-2] + 4 * path[1:-1] + path[2:]) / 6 + unit(out[1:-1]) * 0.0006
+        clear()
+        band(M, path, out, 0.013 if lv == NEAR else 0.018, 0.003, False, "dark", solid=lv == NEAR)
         return M
 
     def weigh(V, tag):

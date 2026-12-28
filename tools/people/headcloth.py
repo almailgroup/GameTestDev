@@ -23,7 +23,8 @@ SOLVER = 2                     # (goes up when hang() changes what it makes: eve
 BACK = (0.09, -0.22)           # where a thrown end is let go: how far to its own side of the spine, and how far behind
 
 # How each is worn. ends: where the wearer's left and right end are put ("front": brought forward and in over the
-# chest; "back": thrown back over its own shoulder; "across": carried under the chin and thrown over the other shoulder). peak: how far the fold stands off the forehead in a pressed
+# chest; "back": thrown back over its own shoulder; "across": carried under the chin and thrown over the other shoulder; "round": the same, higher, over the mouth; "up": folded up over the agal and laid on the
+# crown; "crossed": the same, on over to the other side of it). peak: how far the fold stands off the forehead in a pressed
 # point, m (starched, and pinched between two fingers as it's put on). size: its picture. seed: how it happens to fall
 # (chosen by eye out of several, from all round: in some an end folds over and shows its inside like a torn flap).
 DRAPES = {
@@ -31,6 +32,10 @@ DRAPES = {
     "ghutra_back": dict(ends=("back", "back"), peak=0.006, size=(640, 320), seed=7),
     "ghutra_over": dict(ends=("across", "front"), peak=0.004, size=(640, 320), seed=4),
     "ghutra_peak": dict(ends=("back", "back"), peak=0.026, size=(640, 320), seed=5),
+    "ghutra_side": dict(ends=("front", "back"), peak=0.010, size=(448, 224), seed=4),
+    "ghutra_up": dict(ends=("crossed", "front"), peak=0.012, size=(448, 224), seed=4),
+    "ghutra_cross": dict(ends=("crossed", "crossed"), peak=0.006, size=(448, 224), seed=4),
+    "ghutra_wrap": dict(ends=("across", "across"), peak=0.004, size=(448, 224), seed=4),
 }
 
 
@@ -226,9 +231,14 @@ def hang(fig, solid, say, n=104, seed=3, peek=None, ends=("front", "front"), pea
                         # thrown back: lifted out sideways clear of the shoulder, carried round behind it, and laid in
                         # on the back, where it's let go
                         to, pull = ((d * 0.34, 1.95, 0.02), 60) if k < 500 else ((d * 0.22, 1.90, -0.34), 60) if k < 1100 else ((d * BACK[0], None, BACK[1]), 26)
+                    elif way in ("up", "crossed"):
+                        # folded up: lifted out sideways, up past the agal, and laid down on the crown, where it's let go
+                        o = 0.035 if way == "up" else -0.085
+                        to, pull = ((d * 0.30, 1.90, 0.10), 60) if k < 500 else ((d * 0.16, 2.06, 0.06), 60) if k < 900 else ((d * o, 2.00, 0.02), 60) if k < 1250 else ((d * o, None, -0.01), 40)
                     else:
                         # across: lifted forward, carried under the chin to the other shoulder, and dropped behind it
-                        to, pull = ((d * 0.16, 1.62, 0.30), 60) if k < 450 else ((-d * 0.10, 1.60, 0.27), 60) if k < 800 else ((-d * 0.25, 1.68, 0.02), 60) if k < 1100 else ((-d * 0.21, 1.64, -0.22), 60) if k < 1400 else ((-d * 0.16, None, -0.23), 30)
+                        o = 0.055 if way == "round" else 0
+                        to, pull = ((d * 0.16, 1.62 + o, 0.30), 60) if k < 450 else ((-d * 0.10, 1.60 + o, 0.27), 60) if k < 800 else ((-d * 0.25, 1.68, 0.02), 60) if k < 1100 else ((-d * 0.21, 1.64, -0.22), 60) if k < 1400 else ((-d * 0.16, None, -0.23), 30)
                     for c in range(3):
                         if to[c] is not None:
                             f[:, c] += on * (to[c] - x[:, c]) * pull
@@ -256,6 +266,10 @@ def hang(fig, solid, say, n=104, seed=3, peek=None, ends=("front", "front"), pea
             e *= m[:, None]
             y[i] += e
             y[j] -= e
+        if k == 1690 and any(e in ("up", "crossed") for e in ends):
+            # (and stays: tucked under the cord, and lying on the cloth there)
+            up = (cord_height(y) > 0.012) & (np.maximum.reduce(side) > 0.05) & ~held
+            hold[up], held = y[up], held | up
         w = min(1.0, k / 240)
         y[held] = y[held] * (1 - w) + hold[held] * w
         # off the head, the robe and itself
@@ -469,7 +483,7 @@ def turned_over(x, faces, st, ends, solid=()):
     """which points show their other side: those of an end thrown back where it looks in at the wearer.
     solid: what it's worn on (trees): where one side of the cloth has plainly more open air than the other, that
     settles it (an end rounding the shoulder looks neither in nor out)"""
-    if "back" not in ends:
+    if not {"back", "up", "crossed"} & set(ends):
         return np.zeros(len(x), bool)
     q = np.array([(list(f) + [f[-1]])[:4] for f in faces])
     n = np.cross(x[q[:, 2]] - x[q[:, 0]], x[q[:, 3]] - x[q[:, 1]])
@@ -488,7 +502,7 @@ def turned_over(x, faces, st, ends, solid=()):
     s = st[:, 0]
     mine = np.zeros(len(x), bool)
     for d, way in zip((1, -1), ends):
-        mine |= (way == "back") & (s * d > 0.16)
+        mine |= (way in ("back", "up", "crossed")) & (s * d > 0.16)
     if solid and mine.any():
         vn = np.zeros(x.shape)
         for k in range(4):
@@ -637,9 +651,11 @@ def ghutra(w, name="ghutra"):
     # a hem down the two open sides, turned in and stitched; the fold on the forehead pressed to a crease
     edge = (LONG / 2 - at[..., 1] - np.abs(at[..., 0])) / np.sqrt(2)
     hem = 0.0009 * step(0.0105, 0.0085, edge)
-    line = np.exp(-(((edge - 0.0088) / 0.0016) ** 2))
+    # (no narrower than the picture can draw it on the slant, which these edges are: finer, it was a row of dashes from 3 m)
+    dot = LONG / PICTURE[0]
+    line = np.exp(-(((edge - 0.0095) / (1.25 * dot)) ** 2)) * 0.0016 / dot
     xy = xy + bake.slope(np.where(on_, ndimage.gaussian_filter(hem, 0.6), 0), LONG, (PICTURE[0], PICTURE[0]))[: PICTURE[1]]
-    c = bake.NEUTRAL * np.clip(0.42 + 0.58 * sh[..., 0], 0, 1) * (1 - 0.24 * line) * (1 - 0.35 * step(0.003, 0.0012, edge))
+    c = bake.NEUTRAL * np.clip(0.42 + 0.58 * sh[..., 0], 0, 1) * (1 - 0.24 * line) * (1 - 0.10 * step(2.5 * dot, 0, edge))
     # where a shemagh's red lies: 0 none, a third: its checks, more: the bands along the open edges (the shader draws the checks)
     band = lambda a, b: step(a - 0.0012, a + 0.0012, edge) * step(b + 0.0012, b - 0.0012, edge)
     red = 0.32 * step(0.065, 0.072, edge)
@@ -694,7 +710,7 @@ def agal(w, name="agal"):
     P = made.part
     at = {(int(i), round(u * ROUND), round(v * 2 * IN)): n for n, (i, (u, v)) in enumerate(zip(P.src, P.uv))}
     # (which way round the cord a level has faces, in eighths from straight out, upwards: not in where it lies on the cloth)
-    for lv, (n, sides) in enumerate(((24, ((6, 7), (7, 8), (0, 1), (1, 2), (2, 3))), (16, ((6, 8), (0, 2), (2, 4))), (10, ((6, 8), (0, 2))))):
+    for lv, (n, sides) in enumerate(((24, ((6, 7), (7, 8), (0, 1), (1, 2), (2, 3))), (12, ((6, 8), (0, 2), (2, 4))), (10, ((6, 8), (0, 2))))):
         T, step = [], ROUND // n
         for k in range(2):
             for i in range(0, ROUND, step):
@@ -710,4 +726,6 @@ def agal(w, name="agal"):
     made.colour = made.colour * (1 - 0.45 * groove[..., None] ** 3)
     lean = np.cos(turns * 2 * np.pi) * 0.55
     made.normal = bake.encode_normal(np.stack([lean, lean * 0.35], -1))
+    # (and where the old festive kind was wound with gold thread: eight lengths of it. A plain one's second colour is its first)
+    made.mask = np.clip((0.21 - np.abs(u * 8 % 1 - 0.5)) / 0.03, 0, 1)
     return made

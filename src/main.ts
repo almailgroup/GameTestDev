@@ -350,7 +350,7 @@ async function start(): Promise<void> {
   crowd.ground = groundAt;
   // (they walk about the square)
   crowd.zone = course.square;
-  crowd.whereAt = () => ({ place: "street", winter: isCool(env.weather) });
+  crowd.whereAt = () => ({ place: "street", winter: isCool(env.weather), ...(env.now.dust > 0.2 ? { dusty: true } : {}) });
   crowd.reflexes = settings.reflexes;
   crowd.fill(quality.crowd, 1);
   // everyday life: in the city they keep round the player wherever they go, each with something to do

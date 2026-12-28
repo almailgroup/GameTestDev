@@ -10,6 +10,8 @@ import * as THREE from "three";
 
 /** a headcloth's points, by whose arms go under it, as the flag of a point says (build.ts, FLAG): a man's, a woman's */
 export const SCARF_FLAG = { m: 3, f: 4 } as const;
+/** and a man's worn the other way round (laid.ts) */
+export const FLIPPED = 5;
 
 /** how far the cloth goes with an arm: all the way to here from hanging straight, and never past there, radians (headcloth.py has the same) */
 const WITH = 0.22, MOST = 0.42;
@@ -46,7 +48,7 @@ void scarf(vec2 id) {
   for (int s = 0; s < 2; s++) {
     vec2 range = s == 0 ? uArms.xy : uArms.zw;
     mat4 arm = getBoneMatrix(range.x + 0.6);
-    int o = (aMeta.y > 3.5 ? 4 : 0) + s * 2;
+    int o = (abs(aMeta.y - 4.0) < 0.5 ? 4 : 0) + s * 2;
     vec3 a = (arm * (bindMatrix * vec4(uArmAt[o], 1.0))).xyz, e = (arm * (bindMatrix * vec4(uArmAt[o + 1], 1.0))).xyz, d = normalize(e - a);
     from[s] = a; to[s] = e;
     float high = acos(clamp(-dot(d, up), -1.0, 1.0));
@@ -67,8 +69,9 @@ void scarf(vec2 id) {
   }
   if (ahead + aside > 0.0) {
     int i = int(id.x * 255.0 + 0.5) * 1024 + int(id.y * 255.0 + 0.5) * 4;
-    p += chest * (liftOf(i, ${f(LIFT_IS[0])}) * ahead + liftOf(i + 2, ${f(LIFT_IS[0])}) * aside);
-    n += chest * (liftOf(i + 1, ${f(LIFT_IS[1])}) * ahead + liftOf(i + 3, ${f(LIFT_IS[1])}) * aside);
+    vec3 way_ = vec3(aMeta.y > 4.5 ? -1.0 : 1.0, 1.0, 1.0);
+    p += chest * (way_ * (liftOf(i, ${f(LIFT_IS[0])}) * ahead + liftOf(i + 2, ${f(LIFT_IS[0])}) * aside));
+    n += chest * (way_ * (liftOf(i + 1, ${f(LIFT_IS[1])}) * ahead + liftOf(i + 3, ${f(LIFT_IS[1])}) * aside));
   }
   // (what's between the ways it was hung: out of the sleeve, on whichever side of it)
   for (int s = 0; s < 2; s++) {
