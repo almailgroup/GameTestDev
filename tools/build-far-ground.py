@@ -41,6 +41,22 @@ def blur(a, r):
     return np.asarray(Image.fromarray((a * 255).clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r))).astype(np.float32) / 255
 
 
+# a point well out at sea (x, z)
+GULF = (20000, 5000)
+
+
+def gulf(wet, u, v):
+    """The water that's joined to the Gulf (1): dark farms, ponds and wet salt flats aren't the sea."""
+    h, w = wet.shape; f = 4; H, W = -(-h // f), -(-w // f); pad = np.zeros((H * f, W * f), bool); pad[:h, :w] = wet
+    can = pad.reshape(H, f, W, f).mean(axis=(1, 3)) >= .5; on = np.zeros_like(can); on[int(v * H), int(u * W)] = True; n = 0
+    while n != on.sum():
+        n = on.sum()
+        for _ in range(24): g = on.copy(); g[1:] |= on[:-1]; g[:-1] |= on[1:]; g[:, 1:] |= on[:, :-1]; g[:, :-1] |= on[:, 1:]; on = g & can
+    # (and a little round it, for the shore's own fine line)
+    for _ in range(2): g = on.copy(); g[1:] |= on[:-1]; g[:-1] |= on[1:]; g[:, 1:] |= on[:, :-1]; g[:, :-1] |= on[:, 1:]; on = g
+    return np.repeat(np.repeat(on, f, 0), f, 1)[:h, :w].astype(np.float32)
+
+
 where = []
 for name, z, x0, z0, x1, z1, big, small in WANT:
     m = mosaic(z, LON0 + x0 / MLON, LAT0 - z1 / MLAT, LON0 + x1 / MLON, LAT0 - z0 / MLAT)
@@ -49,7 +65,7 @@ for name, z, x0, z0, x1, z1, big, small in WANT:
         # (a little crisper than the resampling left it: streets and blocks stay legible)
         a = np.asarray(im.filter(ImageFilter.UnsharpMask(1.2, 60, 2))).astype(np.float32)
         # land or sea; the mosaic's burnt-out desert brought back to sand, the town's streets and roofs kept apart
-        land = blur(np.clip((a[..., 0] - a[..., 1] * .86) / 14 + .5, 0, 1), .8)[..., None]; L = (a @ np.array([.35, .5, .15], np.float32) / 240).clip(0, 1.05)[..., None]
+        land = blur(np.clip((a[..., 0] - a[..., 1] * .86) / 14 + .5, 0, 1), .8); land = np.maximum(land, 1 - gulf(land < .5, (GULF[0] - x0) / (x1 - x0), (GULF[1] - z0) / (z1 - z0)))[..., None]; L = (a @ np.array([.35, .5, .15], np.float32) / 240).clip(0, 1.05)[..., None]
         hue = a / (a.mean(axis=2, keepdims=True) + 1); hue = hue * np.array([.985, .955, 1.13], np.float32); hue = 1 + (hue - 1) * .8
         soil = hue * (L ** 1.55) * 164
         # the sea: past the mosaic's edge there's none (one flat blue): as the deep beside it

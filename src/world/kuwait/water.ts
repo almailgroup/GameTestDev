@@ -8,6 +8,9 @@ export const SKY = {
   sunColor: new THREE.Color().setRGB(1, 0.96, 0.88, THREE.SRGBColorSpace).multiplyScalar(1.35),
 };
 
+/** 0 … 1: how light the low sky is, for the pale colour the sea has looked at along it (black night has none) */
+export const dayOnSea = (): number => Math.min(1, (SKY.horizon.r + SKY.horizon.g + SKY.horizon.b) / 0.9);
+
 /** sRGB 0-1 values (as Unity's material inspector shows them) to a linear colour */
 const srgb = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
 
@@ -59,6 +62,8 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
     horizonColor: { value: srgb(0.7, 0.95, 1) }, foamColor: { value: srgb(1, 1, 1) },
     // seen from high up it's let go of into the far land's own sea (real/far/FarGround.ts): all there … gone, m off
     farOut: { value: new THREE.Vector2(1e8, 1e9) },
+    // (and then, past its own charts, land and sea by the far land's pictures; how much of its pale slant there is)
+    farLand: { value: null }, farCity: { value: null }, farLandAt: { value: new THREE.Vector4() }, farCityAt: { value: new THREE.Vector4() }, pale: { value: 1 },
     // (waves.ts: what floats goes by them too)
     waves: { value: WAVES.map(w => new THREE.Vector4(...w)) },
   }]);
@@ -193,13 +198,23 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
       uniform vec4 hole;
       uniform float cut;
       uniform vec2 farOut;
+      uniform float pale;
+      uniform sampler2D farLand, farCity;
+      uniform vec4 farLandAt, farCityAt;
+      // outside the grid, seen from up high: is it land in the far pictures?
+      bool farShore(vec2 xz) {
+        vec2 uv = (xz - gridMin) / gridSize;
+        if (farOut.y > 2e4 || (all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0))))) return false;
+        vec2 a = (xz - farCityAt.xy) * farCityAt.zw; bool c = all(greaterThan(a, vec2(0.02))) && all(lessThan(a, vec2(0.98)));
+        return (c ? textureLod(farCity, a, 0.0).a : textureLod(farLand, (xz - farLandAt.xy) * farLandAt.zw, 0.0).a) > 0.5;
+      }
       void main() {
         if (cut > 0.5) {
           bool inHole = vWorld.x > hole.x && vWorld.x < hole.z && vWorld.z > hole.y && vWorld.z < hole.w;
           if (inHole == (cut < 1.5)) discard;
         }
         vec3 here = shoreHere(vWorld.xz);
-        if (overLand(vWorld.xz, here)) discard;
+        if (overLand(vWorld.xz, here) || farShore(vWorld.xz)) discard;
         #ifdef DEPTH
           gl_FragColor = vec4(0.0);
           return;
@@ -233,7 +248,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
         fres = mix(0.5 * (1.0 - exp(-fres / 0.5)), fres, smoothstep(60.0, 260.0, dist));
         vec3 R = reflect(-V, N);
         vec3 sky = mix(skyHorizon, skyTop, pow(clamp(R.y, 0.0, 1.0), 0.45));
-        sky = mix(sky, horizonColor, pow(1.0 - cosV, 4.0) * 0.3) * 0.75;
+        sky = mix(sky, horizonColor * pale, pow(1.0 - cosV, 4.0) * 0.3) * 0.75;
         vec3 H = normalize(sunDir + V);
         float nh = clamp(dot(N, H), 0.0, 1.0);
         vec3 glint = sunColor * smoothstep(0.3, 0.7, pow(nh, exp2(10.0 * 0.85 + 1.0)));

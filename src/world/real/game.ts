@@ -939,7 +939,7 @@ export async function startReal(s: Shared): Promise<void> {
     if (far) {
       const high = hovering || aboard && !!fly?.aboard; detailAt(high ? alt : 0, aboard ? fly!.speed : 0, rings, edge, clearDay, detail); env.overClouds = high && detail.far > 0.5;
       const reach = high ? farBase + (19000 - farBase) * detail.far : farBase; if (Math.abs(camera.far - reach) > 50) { camera.far = reach; camera.updateProjectionMatrix(); }
-      rw.seaOut(detail.far, detail.over, rings.far); env.meet = detail.far;
+      rw.seaOut(detail.far, detail.over, rings.far, far.chart); env.meet = detail.far;
       far.update(raw, camera, detail.far, detail.over, camera.position.y > env.cloudBase * 0.9 ? env.cloudPicture : null, mainViewSize(renderer, cloudRes));
     }
     env.update(paused ? 0 : raw * timeScale, p, detail.reach, detail.edge, focus);
