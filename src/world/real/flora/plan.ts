@@ -268,6 +268,12 @@ class Planter {
     return best;
   }
 
+  /** where a drive or a car park's lane comes out on the street, its flared corners too? */
+  atDrive(x: number, z: number, r: number): boolean {
+    for (const id of this.segGrid.query({ x0: x - r, z0: z - r, x1: x + r, z1: z + r }, this.buf)) { const s = this.segs[id]!; if (s.lane && segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.half + r) return true; }
+    return false;
+  }
+
   /** the nearest road's distance to (x, z), its direction there and which side the point is on (null: none within `reach`) */
   nearestRoad(x: number, z: number, reach: number, pick?: (rd: Rd) => boolean): { rd: Rd; d: number; s: number; dx: number; dz: number; side: 1 | -1 } | null {
     let best: { rd: Rd; d: number; s: number; dx: number; dz: number; side: 1 | -1 } | null = null;
@@ -948,7 +954,7 @@ function furniture(P: Planter): void {
       const [rx, rz, dx, dz, k, u] = along1(pts, len, g.s), off = q.width / 2 + g.off, x = rx - dz * g.side * off, z = rz + dx * g.side * off;
       if (g.what === "shelter" && mapped.some(m => hyp(m.x - x - P.ox, m.z - z - P.oz) < 300)) continue;
       // (never before a gate, nor at the back of a pavement where there's a shop's door)
-      if (P.byGate(x, z) || ((g.what === "bench" || g.what === "power-box" || g.what === "water-cooler") && P.inBuilding(x, z, g.what === "bench" ? 2.2 : 0.7))) continue;
+      if (P.byGate(x, z) || P.atDrive(x, z, g.half + 1.6) || ((g.what === "bench" || g.what === "power-box" || g.what === "water-cooler") && P.inBuilding(x, z, g.what === "bench" ? 2.2 : 0.7))) continue;
       const y = q.ys[k]! + (q.ys[k + 1]! - q.ys[k]!) * u + H.road + H.raised - 0.01, to = facing(dz * g.side, -dx * g.side), r = rnd(hashOf(q.way, g.n, g.side) * 4294967296), o: Placing = { on: "kerb", y, r: g.half + 0.1 };
       switch (g.what) {
         // (their fronts, +z, to the road; a bench's too, its back to the wall; a panel's across the way, for who drives by)
