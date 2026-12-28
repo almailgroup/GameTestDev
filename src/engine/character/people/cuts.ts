@@ -31,6 +31,8 @@ export interface Style {
   brow?: boolean;
   /** how much of the skin there is painted with short hair, 0 … 1: under it and where it's faded out */
   cover(p: Place): number;
+  /** the same where its finest hairs aren't drawn one by one (a phone, and further off): the paint is all there is to soften its line */
+  soft?(p: Place): number;
   /** m: thinner than this it's cropped to an even nap, with no locks */
   nap: number;
   /** how coarse the mass is, times what the distance asks for */
@@ -367,13 +369,14 @@ const fringed = (all: Style, line: (p: Place) => number): Style => ({
   ...all, stubble: { ...stubble(() => 0, () => 1, all), lay(p, out) {
     all.lay(p, out);
     const e = throat(p) ? -1 : line(p);
-    out.edge = Math.min(e + 0.0075, 0.024 - e); out.thick = 0.0013; out.full = 0.62 * ease(-0.0075, 0.016, e);
+    out.edge = Math.min(e + 0.006, 0.024 - e); out.thick = 0.0013; out.full = 0.62 * ease(-0.004, 0.016, e);
   }, rim: () => [1, 0.001] },
 });
 /** a cut on her line, `low` m down over the forehead */
 const onHer = (v: Vary, s: Style, low = 0): Style => {
   const line = (p: Place) => { const e = herLine(p, v); return low ? e + low * front([p.x, p.y, p.z]) * ease(-low * 1.3, 0, e) : e; };
-  return fringed({ ...s, lay(p, out) { s.lay(p, out); out.edge = line(p); out.full *= sparse(out.edge, low ? 0.010 : 0.020); }, ragged: 0.002, cover: p => 0.85 * ease(0.001, 0.020, herLine(p, v)) * mix(1, ease(1.575, 1.600, p.y), ease(0.01, -0.02, p.z)) }, line);
+  const painted = (p: Place, from: number, to: number) => 0.85 * ease(from, to, herLine(p, v)) * mix(1, ease(1.575, 1.600, p.y), ease(0.01, -0.02, p.z));
+  return fringed({ ...s, lay(p, out) { s.lay(p, out); out.edge = line(p); out.full *= sparse(out.edge, low ? 0.010 : 0.020); }, ragged: 0.002, cover: p => painted(p, 0.001, 0.020), soft: p => painted(p, -0.006, 0.010) }, line);
 };
 
 /** a number of a place's own, 0 … 1: no two locks beside each other are of one width */
@@ -397,6 +400,7 @@ const drawn = (v: Vary, to: readonly [number, number, number], thick: number): S
 /** let down from a parting `at` m to one side, over the ears */
 const loose = (v: Vary, at: number, thick: number, more: Partial<Style> = {}): Style => {
   const s = drawn(v, [0, 1.6, 0], thick), line = (p: Place) => (p.y < 1.634 ? -0.02 : Math.min(behind(p, roundOf(v)[p.x < 0 ? 1 : 0]!), p.y - 1.634));
+  const painted = (p: Place, from: number, to: number) => 0.85 * (p.z > 0.01 ? ease(from, to, line(p)) : 1) * ease(1.600, 1.625, p.y) * (1 - 0.95 * Math.exp(-(((p.x * v.part - at) / 0.0125) ** 2)) * ease(-0.050, -0.030, p.z));
   return fringed({ ...s, lay(p, out) {
     // (over the ears it goes on: it hangs there; and from the parting it falls over the corners of the forehead)
     const over = Math.abs(p.x) > 0.045 ? Math.min(0.036 - p.z, p.y - 1.606) * 0.8 : -1, e = Math.max(p.z > 0.01 ? line(p) : (p.scalp - 0.42) * 0.022, over);
@@ -410,7 +414,7 @@ const loose = (v: Vary, at: number, thick: number, more: Partial<Style> = {}): S
     out.way = [mix(side, x / l, far) * k, mix(-1, -0.35, k), mix(mix(-0.12, -0.18 * ease(0.09, 0.04, p.z), k), z / l * k, far)];
   }, down: true, part: at * v.part, shade: 0.5, even: 3, taper: p => [mix(0.6, 0.15, front(p)), mix(0.012, 0.026, front(p))], over: p => mix(0.012, 0.0015, ease(0.02, 0.05, p[2])),
   // (along the parting the scalp is to be seen)
-  cover: p => 0.85 * (p.z > 0.01 ? ease(0.001, 0.018, line(p)) : 1) * ease(1.600, 1.625, p.y) * (1 - 0.95 * Math.exp(-(((p.x * v.part - at) / 0.0125) ** 2)) * ease(-0.050, -0.030, p.z)), ...more },
+  cover: p => painted(p, 0.001, 0.018), soft: p => painted(p, -0.006, 0.009), ...more },
   // (over the face: round the ears it hangs)
   p => (p.z > 0.045 ? line(p) : -1));
 };
@@ -442,10 +446,11 @@ export const SCALPS: Record<string, (v: Vary) => Style> = {
   // hers
   hair_pixie: v => ({ ...onHer(v, fringe(v, { side: 0.0125, top: 0.022, low: 0.010, fade: [1.590, 1.640, 1], aside: 0.9, loose: 0.24 }), 0.004), coarse: 0.95 }),
   // (evenly lit: a tuft darker than the round it lies on was a hole in it)
-  hair_cloud: v => ({ ...onHer(v, curls(v, { side: 0.038, top: 0.050, fade: [1.600, 1.650, 1], curl: COILED, ball: true }), 0.004), shade: 0.45, mixed: 0.05 }),
+  hair_cloud: v => ({ ...onHer(v, curls(v, { side: 0.038, top: 0.050, fade: [1.600, 1.650, 1], curl: COILED, ball: true }), 0.004), shade: 0.45, mixed: 0.05, own: 0.2 }),
   // (what a shayla laid loosely leaves to be seen: combed flat under it, back from the brow)
   hair_under: v => { const s = drawn(v, [0, 1.66, -0.09], 0.0040); return { ...s, stubble: { ...s.stubble!, lay(p, out) { s.stubble!.lay(p, out); if (p.z < 0.02) out.edge = -1; } }, strays: 0.02, past: 0, free: 0.0006, up: 0.3, over: () => 0.002, lay(p, out) { s.lay(p, out); out.thick = Math.min(out.thick, mix(0.0032, 0.0062, ease(0.045, 0.075, p.z))); } }; },
-  hair_ringlets: v => onHer(v, curls(v, { side: 0.028, top: 0.034, fade: [1.590, 1.630, 1], curl: CURLY }), 0.004),
+  // (off the forehead up and back: combed over its edge the curls were cut there, and the front of it was bare)
+  hair_ringlets: v => { const s = onHer(v, curls(v, { side: 0.028, top: 0.034, fade: [1.590, 1.630, 1], curl: CURLY }), 0.004); return { ...s, lay(p, out) { s.lay(p, out); const k = 0.85 * ease(0.050, 0.015, out.edge) * ease(0.01, 0.04, p.z); out.way = [mix(out.way[0], p.x * 9, k), mix(out.way[1], 1, k), mix(out.way[2], -0.4, k)]; } }; },
   hair_pony: v => drawn(v, TIES.pony, 0.0105), hair_braid: v => drawn(v, TIES.braid, 0.0105), hair_bun: v => drawn(v, TIES.bun, 0.0105),
   hair_long: v => loose(v, 0.002, 0.0115), hair_wave: v => loose(v, 0.022, 0.0140, { curl: WAVY, loose: 0.2 }), hair_bob: v => loose(v, 0.018, 0.0140),
 };

@@ -394,7 +394,7 @@ export class Crop {
       const x: V3 = [S[0] + N[0] * h, S[1] + N[1] * h, S[2] + N[2] * h], along = this.runs(p.a, p.b);
       const X = this.three(this.head.m, p.a, p.b, CH, X0), lit = style.shine(X), [thin, rimBy] = style.rim(X), much = this.deepAt(p.a, p.b);
       for (let q = 0; q < 3; q++) along[q]! *= lit;
-      return p.id = to.point(x, unit(this.three(this.face, p.a, p.b)), 0.5, 0.5, this.goes(p.a, p.b), this.slot, (lone ? 1 : mix(thin, 1, ease(0, rimBy, this.one(this.inside, p.a, p.b)))) * this.one(this.full, p.a, p.b) * (p.part ? 1 - 0.97 * ease(-0.010, 0.025, X[2]) * ease(1.690, 1.700, X[1]) : 1), lone ? 0.85 : (1 - much * (0.34 - 0.2 * f)) * (1 - 0.45 * this.one(this.parts, p.a, p.b)), this.toneAt(X), lone ? 0.95 : 1 - much * (0.26 - 0.2 * f), along);
+      return p.id = to.point(x, unit(this.three(this.face, p.a, p.b)), 0.5, 0.5, this.goes(p.a, p.b), this.slot, (lone ? 1 : mix(thin, 1, ease(0, rimBy, this.one(this.inside, p.a, p.b)))) * this.one(this.full, p.a, p.b) * (p.part ? 1 - 0.97 * ease(-0.010, 0.025, X[2]) * ease(1.690, 1.700, X[1]) : 1), lone ? 0.85 : (1 - much * (0.34 - 0.2 * f)) * (1 - (style.part === undefined ? 0.45 : 0.2) * this.one(this.parts, p.a, p.b)), this.toneAt(X), lone ? 0.95 : 1 - much * (0.26 - 0.2 * f), along);
     };
     const cut = new Map<string, P>();
     const tri = (a: P, b: P, c: P): void => {
@@ -886,7 +886,7 @@ export function grow({ skin, bones, ways }: Ground, f: Figure, at: Float32Array,
     let much = 1;
     if (c && !ear(pos, i)) {
       const x = pos[i * 3]!;
-      let cover = c.style.cover({ x, y, z: pos[i * 3 + 2]!, side: x < 0 ? -1 : 1, n: [skin.nrm[i * 4]! / 127, skin.nrm[i * 4 + 1]! / 127, skin.nrm[i * 4 + 2]! / 127], scalp, beard, tache });
+      let cover = (!short && c.style.soft ? c.style.soft : c.style.cover)({ x, y, z: pos[i * 3 + 2]!, side: x < 0 ? -1 : 1, n: [skin.nrm[i * 4]! / 127, skin.nrm[i * 4 + 1]! / 127, skin.nrm[i * 4 + 2]! / 127], scalp, beard, tache });
       if (short) { const here = short.over([at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!]); cover *= 1 - 0.25 * ease(0, 0.004, short.one(short.edge, ...here)) * ease(0.95, 0.6, short.one(short.full, ...here)); }
       paint[i * 2 + 1] = Math.round(255 * Math.min(1, cover));
     }

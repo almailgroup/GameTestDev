@@ -78,7 +78,7 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
     for (let k = 0; k <= K; k++) {
       const p = path[k]!, d = unit(less(path[Math.min(K, k + 1)]!, path[Math.max(0, k - 1)]!)), t = k / K, s = unit(cross(d, out[k]!)), own = unit(cross(s, d)), n = unit([mix(own[0], out[k]![0], soft), mix(own[1], out[k]![1], soft), mix(own[2], out[k]![2], soft)]);
       if (k) gone += Math.hypot(...less(p, path[k - 1]!));
-      const w = (wide / 2) * (t < 0.25 ? mix(0.6, 1, t / 0.25) : mix(1, 0.42, ((t - 0.25) / 0.75) ** 1.6)), much = mix(root, 0.92, ease(0, 0.2, t)) * mix(1, 0.4, ease(0.6, 1, t)), g = goes(p), down = h.kind === "down" ? (h.wave > 0.005 ? 0.4 : 0.8) * ease(y0 + 0.02, y0 - 0.03, p[1]) : 0, run = unit([d[0] * (1 - down), mix(d[1], -1, down), d[2] * (1 - down)]), glow = h.kind === "down" ? lit * mix(1, 0.6, ease(y0 + 0.03, y0 - 0.02, p[1])) : lit, way: V3 = [run[0] * glow, run[1] * glow, run[2] * glow];
+      const w = (wide / 2) * (t < 0.25 ? mix(root < 0.4 ? 0.2 : 0.6, 1, t / 0.25) : mix(1, 0.42, ((t - 0.25) / 0.75) ** 1.6)), much = mix(root, 0.92, ease(0, 0.2, t)) * mix(1, 0.4, ease(0.6, 1, t)), g = goes(p), down = h.kind === "down" ? (h.wave > 0.005 ? 0.4 : 0.8) * ease(y0 + 0.02, y0 - 0.03, p[1]) : 0, run = unit([d[0] * (1 - down), mix(d[1], -1, down), d[2] * (1 - down)]), glow = h.kind === "down" ? lit * mix(1, 0.6, ease(y0 + 0.03, y0 - 0.02, p[1])) : lit, way: V3 = [run[0] * glow, run[1] * glow, run[2] * glow];
       if (k === K) { ids.push(to.point(p, n, u0, v0 + gone, g, slot, much * 0.6, deep, light, 0.95, way)); continue; }
       for (const x of [-1, 1]) ids.push(to.point(add(add(p, s, x * w), own, -w * 0.22), unit(add(n, s, x * 0.45)), u0 + x * w, v0 + gone, g, slot, much * 0.85, deep * 0.95, light, 0.95, way));
     }
@@ -147,10 +147,14 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
     const apart = bob ? 2 : 0.66, fore = (u: number) => Math.abs(u) > apart;
     /** where it hangs: `u` -1 … 1 across, `v` 0 … 1 down, so far off its own surface */
     const at = (u: number, v: number, out: number, y1 = end(u)): V3 => {
-      const y = mix(y0, y1, v), hy = asHis(hers, 0, y, 0)[1], front = fore(u), by = bob ? 0 : ease(1.595, front ? 1.505 : 1.490, hy), a0 = u * wide, x = Math.min(many - 1, Math.max(0, ((u + 1) / 2) * (many - 1)));
-      const swing = h.wave * Math.sin((TAU * (y0 - y)) / h.each + phase + 2.4 * Math.sin(u * 5 + seed)) * ease(0, 0.25, v) * (front ? 0.6 : 1), full = (bob ? 0.007 : 0.006) * h.full * Math.sin(Math.PI * Math.min(1, v * 1.05)) * ease(0, 0.4, v);
+      const y = mix(y0, y1, v), hy = asHis(hers, 0, y, 0)[1], front = fore(u), by = bob ? 0 : ease(1.578, front ? 1.500 : 1.490, hy), a0 = u * wide, x = Math.min(many - 1, Math.max(0, ((u + 1) / 2) * (many - 1)));
+      const swing = h.wave * Math.sin((TAU * (y0 - y)) / h.each + phase + 2.4 * Math.sin(u * 5 + seed)) * ease(0, 0.25, v) * (front ? 0.6 : 1 - 0.5 * ease(0.6, 1, Math.abs(u) / apart)), full = (bob ? 0.007 : 0.006) * h.full * Math.sin(Math.PI * Math.min(1, v * 1.05)) * ease(0, 0.4, v);
       // (it turns in at the ends of a bob, and lies in to the neck a little before the shoulders carry it)
-      const free = reached(x, y) * (1 - (bob ? 0.10 * ease(0.6, 1, v) : 0.05 * ease(0.15, 0.6, v))) + full, over = (a: number): number => Math.max(free, outside(a, y, bob ? 0.010 : 0.013) * ease(1.600, 1.565, hy));
+      const free = reached(x, y) * (1 - (bob ? 0.10 * ease(0.6, 1, v) : 0.05 * ease(0.15, 0.6, v))) + full, over = (a: number): number => {
+        // (and from there on it lies on what she wears, however far behind that the back of her head is)
+        const worn = outside(a, y, bob ? 0.010 : 0.013), on = clear && !bob ? 0.85 * ease(1.590, 1.470, hy) : 0;
+        return Math.max(mix(free, Math.min(free, worn + 0.004), on), worn * ease(1.600, 1.565, hy));
+      };
       // (long hair falls straight down: beside the face and over the front of the shoulders, or behind them and down the back, as wide as it is on the head, less only towards its ends)
       let a = a0, q = over(a);
       if (by) {
