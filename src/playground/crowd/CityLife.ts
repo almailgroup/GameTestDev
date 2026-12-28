@@ -722,6 +722,17 @@ export class CityLife implements Director {
     this.drop(w);
     this.putAway(w);
   }
+  /** Everybody's out, and one's wanted for a part of somebody else's (game/services: a rider with your dinner): whoever `fits`, is out of sight and furthest off comes home early. */
+  lend(fits: (w: Walker) => boolean): Walker | null {
+    let best: Walker | null = null, most = 18;
+    for (const w of this.crowd.people) {
+      const p = w.c.root.position, d = Math.hypot(p.x - this.px, p.z - this.pz);
+      if (w.away || d <= most || w.party || w.mode === "held" || w.mode === "lineup" || this.crowd.busy(w) || task(w)?.kind === "serve" || !fits(w) || (d < 90 && seen(this.view, p.x, p.z))) continue;
+      best = w; most = d;
+    }
+    if (best) this.retire(best);
+    return best;
+  }
   private putAway(w: Walker): void {
     if (!w.away) this.out--;
     this.crowd.park(w);
@@ -1443,8 +1454,11 @@ export class CityLife implements Director {
   /** Nothing to do and nowhere to go from here: stand about a while (out of sight, they turn up elsewhere). */
   private idle(w: Walker): void {
     const secs = 5 + this.rnd() * 8;
-    w.task = { kind: "idle", until: this.crowd.now + secs };
+    const t = w.task = { kind: "idle", until: this.crowd.now + secs } satisfies Task;
     this.crowd.stay(w, secs);
+    // (not on the step of the door they've just come out by: whoever's next out has to get past)
+    const p = w.c.root.position, q = this.lately.get(w), d = q?.h.kind === "enter" ? this.doorOf(q) : null;
+    if (d && Math.hypot(p.x - d.fx, p.z - d.fz) < CLEAR) this.byDoor(w, t, d);
   }
 
   /** On to another place within `r` with room, a straight clear walk away (not the one they've just left); false if there's none. */
@@ -1591,6 +1605,8 @@ export class CityLife implements Director {
       this.crowd.go(w, straight ? [[x, z]] : [[d.fx, d.fz], [x, z]], 0.25, 0.8);
       return;
     }
+    // (standing about, and no room beside it: where they are, as long as they'd have stood)
+    if (t.kind === "idle" && !t.for) return;
     if ((t.stuck = (t.stuck ?? 0) + 1) < 4) this.crowd.stay(w, 1.5);
     else if (t.kind === "with") this.leaveParty(w, true);
     else this.think(w);
@@ -2047,7 +2063,7 @@ export class CityLife implements Director {
         { const lead = t.out ? this.leads(w) : null, d = lead && this.doorstep(lead); t.out = undefined; if (d) this.byDoor(w, t, d); else this.crowd.stay(w, 2.5); }
         return;
       case "meet": this.social.arrived(w); return;
-      case "idle": case "inside": if (t.for) this.crowd.stay(w, 1); else this.think(w); return;
+      case "idle": case "inside": if (t.for) this.crowd.stay(w, 1); else if (t.kind === "idle" && now < t.until) this.crowd.stay(w, t.until - now); else this.think(w); return;
       case "serve": this.crowd.stay(w, 20, t.face, t.slot); return;
     }
     if (t.kind === "stroll" && !t.coming) {

@@ -200,6 +200,18 @@ interface Car {
   hazards?: boolean;
   /** its engine's already running as it's got into (taken from its driver) */
   running?: boolean;
+  /** a service has it in hand (a recovery truck at work, a car on its hook): moved by `carry`, held by nothing */
+  carried?: boolean;
+}
+
+/** A vehicle as the phone's services see one (`Drive.services`). */
+export interface ServiceCar {
+  id: number; x: number; y: number; z: number; yaw: number; speed: number;
+  /** 1 on its wheels … 0 on its side … −1 on its roof */
+  up: number;
+  /** the water it's standing in, m, and whether it's digging itself in: its wheels turning in sand and it going nowhere */
+  deep: number; bogged: boolean;
+  driven: boolean; length: number; width: number; height: number;
 }
 
 /** a place vehicles get parked round, the first time the player comes near */
@@ -467,7 +479,7 @@ export class Drive {
     if (this.rigWait <= 0) { this.rigWait = 0.3; this.rigs(p); }
     // (a car taken from the traffic whose driver's still in it, and that isn't being got into: out they get)
     for (const c of this.cars) {
-      if (!c.npc) continue;
+      if (!c.npc || c.carried) continue;
       if (!c.npc.inside) { c.npc = null; continue; }
       if (!c.npc.pulled && this.approach?.car !== c && !(this.driven === c && this.board)) c.npc.pull(true);
     }
@@ -936,7 +948,7 @@ export class Drive {
     const at = this.o.standAt;
     if (!at) return;
     for (const c of this.cars) {
-      if (!c.unsettled || c.live) continue;
+      if (!c.unsettled || c.live || c.carried) continue;
       const st = settle(c.pos.x, c.pos.y, c.pos.z, yawOf(c.rot), c.spec.wheels, at);
       if (!st) continue;
       c.unsettled = false;
@@ -1531,7 +1543,7 @@ export class Drive {
   private nearest(p: THREE.Vector3, heading: number): Car | null {
     const list: VehicleSpot[] = [], cars: Car[] = [];
     for (const c of this.cars) {
-      if ((c.pos.x - p.x) ** 2 + (c.pos.z - p.z) ** 2 > 100) continue;
+      if (c.carried || (c.pos.x - p.x) ** 2 + (c.pos.z - p.z) ** 2 > 100) continue;
       list.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, yaw: yawOf(c.rot), length: c.spec.length, width: c.spec.width, speed: this.speedOf(c) });
       cars.push(c);
     }
@@ -1587,7 +1599,7 @@ export class Drive {
   private solidify(p: THREE.Vector3): void {
     const { world } = this.o;
     for (const c of this.cars) {
-      if (c.live) continue;
+      if (c.live || c.carried) continue;
       const d2 = (c.pos.x - p.x) ** 2 + (c.pos.z - p.z) ** 2;
       if (!c.box && d2 < SOLID_IN * SOLID_IN) {
         const s = c.spec;
@@ -1944,6 +1956,65 @@ export class Drive {
       if (v < 6.5) to.add(c.pos.x, c.pos.z, yawOf(c.rot), c.spec.width / 2, c.spec.length / 2, v);
     }
     return slow;
+  }
+
+  // ---- the phone's services (src/game/services/live) ---------------------------------------------------
+
+  private lastDriven = 0;
+  private digging = 0;
+  /**
+   * What the services may do with the vehicles here: set one down and take it away (the player's own
+   * cars), look one up by its number, and move one by hand (a recovery truck, and what's on its hook).
+   */
+  readonly services = {
+    /** A car set down there (`exact`: whatever's in the way). Null: its model isn't in (it's asked for), or there's no room. */
+    put: (id: string, variant: number, plate: PlateNo, x: number, z: number, yaw: number, exact = false): number | null => {
+      const kind = kindOrNull(id);
+      if (!kind || !isDriveableModel(id)) return null;
+      if (!modelReady(id)) { wantModel(id); return null; }
+      const y = this.groundAt(x, z);
+      if (y === null || (!exact && !this.fits(x, z, yaw, driveSpec(id, variant), true))) return null;
+      return this.add(kind, variant, x, y, z, yaw, plate).id;
+    },
+    /** Out of the world (not one being driven). */
+    take: (id: number): void => { const c = this.byId(id); if (c && c !== this.driven && c !== this.approach?.car) { if (c.npc?.inside) c.npc.pull(true); this.remove(c); } },
+    get: (id: number): ServiceCar | null => { const c = this.byId(id); return c ? this.serviceCar(c) : null; },
+    /** the one the player's in, or was in last */
+    last: (): ServiceCar | null => { if (this.driven) this.lastDriven = this.driven.id; const c = this.byId(this.lastDriven); return c ? this.serviceCar(c) : null; },
+    turn: (id: number): THREE.Quaternion | null => this.byId(id)?.rot.clone() ?? null,
+    model: (id: number): { model: string; variant: number } | null => { const c = this.byId(id); return c ? { model: c.kind.name, variant: c.variant } : null; },
+    /** One of the traffic's, its driver and all, taken in hand (null: it can't be: no rig for it here). */
+    borrow: (uid: number): number | null => { const tk = this.o.jack?.take(uid); if (!tk) return null; const c = this.fromTraffic(tk); c.carried = true; return c.id; },
+    /** Taken in hand (`on`), or put back on its wheels where it is. False: somebody's in it. */
+    hold: (id: number, on: boolean): boolean => {
+      const c = this.byId(id);
+      if (!c || c === this.driven || c === this.approach?.car) return false;
+      if (on) { if (c.live) this.park(c); if (c.box) { c.box.dispose(); c.box = null; } } else { c.unsettled = true; for (const q of c.pose) q.steer = 0; }
+      c.carried = on;
+      return true;
+    },
+    /** Moved by hand: there and turned so from this frame, its wheels rolled on `rolled` metres and turned by `steer`. */
+    carry: (id: number, at: { x: number; y: number; z: number }, turn: THREE.Quaternion, rolled = 0, steer = 0): void => {
+      const c = this.byId(id);
+      if (!c?.carried) return;
+      c.pos.set(at.x, at.y, at.z); c.rot.copy(turn);
+      c.prevPos.copy(c.pos); c.prevRot.copy(c.rot);
+      c.spec.wheels.forEach((w, i) => { const q = c.pose[i]!; q.angle += rolled / w.radius; q.steer = w.front ? steer : 0; Object.assign(c.prevPose[i]!, q); });
+    },
+    /** Is the driven car's engine digging it in? (looked at a few times a second) */
+    dig: (dt: number): void => {
+      const c = this.driven, live = c?.live;
+      const stuck = !!live && !this.board && Math.abs(this.lastIn.forward) > 0.4 && Math.abs(live.forwardSpeed) < 0.8 && uprightness(c.rot) > 0.6 && (this.o.ground ?? ON_TARMAC)(c.pos.x, c.pos.y, c.pos.z) === "sand";
+      this.digging = stuck ? this.digging + dt : live && Math.abs(live.forwardSpeed) < 1.5 ? this.digging : 0;
+    },
+  };
+  private byId(id: number): Car | undefined { return this.cars.find(c => c.id === id); }
+  private serviceCar(c: Car): ServiceCar {
+    const s = c.spec;
+    return {
+      id: c.id, x: c.pos.x, y: c.pos.y, z: c.pos.z, yaw: yawOf(c.rot), speed: this.speedOf(c), up: uprightness(c.rot), deep: this.depthAt(c.pos.x, c.pos.y, c.pos.z),
+      bogged: c.id === this.lastDriven && this.digging > 4, driven: c === this.driven, length: s.length, width: s.width, height: s.top,
+    };
   }
 
   /** for playtests: get into the nearest vehicle within `r` m, whatever the rules say (`walk`: walking up and opening the door, as E does) */

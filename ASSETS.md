@@ -192,6 +192,10 @@ others); their Sketchfab licence is what we rely on.
   longest), so the catalog can grow without the game's start, its memory or its draw calls growing
   with it; `?cars=all` on the game's address holds every model at once, to compare.
 
+The small pictures in the phone's car app (`public/assets/phone/cars/<id>.webp`, a few KB each, and
+`own.json`, the makers' own colours) are taken of these same models by `tools/build-car-pictures.mjs`,
+so each has its model's author and licence, as in `CREDITS.md`. A car without one shows a drawn icon.
+
 The Cybertruck (`cybertruck.glb`, CC BY 4.0, by Lexyc16) is built by its own tool,
 `tools/build-vehicles.mjs`: it has no cabin, so the game cuts its door out and builds one inside it
 (`src/world/traffic/cybertruck.ts`).
@@ -295,6 +299,9 @@ concrete pier (for the Gulf Road seawall) and a small fire crackling (the camps'
 is mono, 14–29 s, as Opus in Ogg (36 kbps) and AAC in MP4 (48 kbps, for Safari): 870 KB in all.
 Everything else the soundscape plays (wind, traffic, the city's hum, generators) is synthesised.
 
+The phone's radio (`radio-*.mp3`, 13 MB in all, each fetched only while it's played) is ten pieces from
+OpenGameArt, all **CC0 1.0**, credited one by one in the same CREDITS.md.
+
 ### Rebuilding them
 
 1. Download each recording's preview (`https://cdn.freesound.org/previews/<first 3 digits of the
@@ -375,6 +382,9 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   (no elevation data is used). The tiles are a database derived from OSM: under ODbL they stay
   available under ODbL (they're in this repository), and the game's credits must show
   "© OpenStreetMap contributors".
+- **The streets as a net for finding the way (`public/assets/real/drive.bin`):** derived from those
+  same tiles (so from **OpenStreetMap** data, © OpenStreetMap contributors, **ODbL 1.0**, as above) by
+  `tools/build-drive-graph.mjs`; run it again whenever the tiles are rebuilt.
 - **Real-size Kuwait's land cover (`public/assets/real/cover/`):** from **ESA WorldCover 2021 v200**
   (10 m), "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed
   by ESA WorldCover consortium", licence **CC BY 4.0** (https://esa-worldcover.org/en/data-access),

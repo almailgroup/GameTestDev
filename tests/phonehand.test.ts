@@ -9,7 +9,14 @@ import { personFor } from "../src/engine/character/people/look";
 import { LIT, PHONE } from "../src/engine/phone/body";
 import { Phone } from "../src/engine/phone/Phone";
 import { SCREEN } from "../src/engine/phone/PhoneUI";
+import { newSample, seatedScript } from "../src/engine/animation/Boarding";
+import { SteeringHands } from "../src/engine/animation/Seated";
+import { backSeat, sitUp } from "../src/game/services/live/ride";
+import { cabinOf, DriverBody, personOf } from "../src/playground/drive/DriverBody";
+import { buildRig } from "../src/world/traffic/vehicleRig";
+import { vehicleKind } from "../src/world/traffic/vehicles";
 import { kitAssets } from "./helpers/kitPerson";
+import { useModelCars } from "./helpers/modelCars";
 import { fakePage } from "./helpers/phone";
 
 /** A phone in the hand: every finger on it and none in it, and a thumb that goes where it's told. */
@@ -102,6 +109,74 @@ describe("the phone taken out, used and put away", () => {
     p.putAway(); run(3);
     expect(p.shown).toBe(false);
     if (process.env.SAY) console.log("all: a joint's most", most.toFixed(3), "the wrist's", far.toFixed(3), "bend", (bend * 57.3).toFixed(0), "side", (side * 57.3).toFixed(0));
+    expect(most).toBeLessThan(0.35); expect(far).toBeLessThan(0.06); expect(bend).toBeLessThan(1.05); expect(side).toBeLessThan(0.61);
+  });
+});
+
+describe("in the back of a taxi", () => {
+  beforeEach(() => { vi.stubGlobal("document", fakePage()); vi.stubGlobal("Path2D", class {}); });
+  afterEach(() => vi.unstubAllGlobals());
+  class Lap extends SteeringHands { override hand() { return { angle: 0, lift: 0, grip: 0.18, rest: 1 }; } }
+  it.each(["camry", "lc300", "maybach"])("%s: the same hold, before the eyes, the arm its own way and nothing between, however the car leans", async id => {
+    await useModelCars([id]);
+    let clock = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => clock * 1000);
+    const kind = vehicleKind(id), rig = buildRig(kind, 0), car = cabinOf(rig, kind.category), parts = backSeat(car), body = new DriverBody(me), p = new Phone(new THREE.Scene(), { append() {} } as never);
+    body.calibrate();
+    const s = seatedScript(parts.cabin, personOf(me)).sample(1, newSample()), driving = { wheel: 0, hands: new Lap(), throttle: 0, brake: 0, look: 0, free: true };
+    rig.root.updateMatrixWorld(true);
+    s.tilt.set(0, sitUp(car, me, rig, (lean, step) => { s.tilt.set(0, lean); body.pose(step, rig, parts, s, driving); me.root.updateMatrixWorld(true); }));
+    if (process.env.SAY) console.log(id, "joint lean", s.tilt.y.toFixed(2));
+    p.warm(new THREE.Scene(), new THREE.PerspectiveCamera(), me);
+    p.eyes = true;
+    const hand = me.bone("hand_r")!, flat = shapesOf(me)![1].wrist, joints = ["index", "middle", "ring", "pinky", "thumb"].flatMap(f => [1, 2, 3].map(j => me.bone(`${f}_0${j}_r`)!));
+    const was = joints.map(() => new THREE.Quaternion()), before = new THREE.Vector3(), now = new THREE.Vector3(), e = new THREE.Euler(), in_ = new THREE.Matrix4(), back = new THREE.Quaternion();
+    let most = 0, far = 0, bend = 0, side = 0, first = true;
+    const frame = () => {
+      clock += 1 / 60;
+      // (round a bend, over a hump)
+      rig.root.rotation.set(0.06 * Math.sin(clock * 1.7), 2.2 + 0.5 * Math.sin(clock * 0.4), 0.05 * Math.sin(clock * 1.1), "YXZ"); rig.root.position.set(clock * 8, 0.02 * Math.sin(clock * 5), 3);
+      rig.root.updateMatrixWorld(true);
+      body.pose(1 / 60, rig, parts, s, driving);
+      p.pose(me, 1 / 60);
+      rig.root.worldToLocal(hand.getWorldPosition(now));
+      joints.forEach((b, i) => { if (!first) most = Math.max(most, b.quaternion.angleTo(was[i]!)); was[i]!.copy(b.quaternion); });
+      if (!first) far = Math.max(far, now.distanceTo(before));
+      before.copy(now); first = false;
+      if (p.shown) { e.setFromQuaternion(back.copy(hand.quaternion).premultiply(flat.clone().invert()), "YXZ"); bend = Math.max(bend, Math.abs(e.z)); side = Math.max(side, Math.abs(e.x)); }
+    };
+    for (let i = 0; i < 30; i++) frame();
+    // sitting there: a hand on each thigh, not over it nor in it
+    for (const side of ["l", "r"]) {
+      const at = (n: string) => me.bone(`${n}_${side}`)!.getWorldPosition(new THREE.Vector3());
+      const off = new THREE.Line3(at("thigh"), at("calf")).closestPointToPoint(at("middle_01"), true, new THREE.Vector3()).distanceTo(at("middle_01")) / me.scale;
+      expect(off, side).toBeGreaterThan(me.robed ? 0.15 : 0.09); expect(off, side).toBeLessThan(me.robed ? 0.2 : 0.14);
+    }
+    p.takeOut();
+    for (let i = 0; i < 240; i++) frame();
+    const g = p.model.group, eye = p.shot()!.pos;
+    if (process.env.SAY) console.log(id, "joint", most.toFixed(2), "wrist", far.toFixed(3), "bend", (bend * 57.3).toFixed(0), "side", (side * 57.3).toFixed(0), "eye", rig.root.worldToLocal(eye.clone()).toArray().map(v => v.toFixed(2)).join(" "), "phone", rig.root.worldToLocal(g.position.clone()).toArray().map(v => v.toFixed(2)).join(" "), "elbow", rig.root.worldToLocal(me.bone("lowerarm_r")!.getWorldPosition(new THREE.Vector3())).toArray().map(v => v.toFixed(2)).join(" "));
+    // in the hand just as it's held standing up
+    in_.copy(hand.matrixWorld).invert().multiply(g.matrixWorld);
+    const held = new PhoneHold(shapesOf(me)![1], me.scale, PHONE).inHand;
+    expect(new THREE.Vector3().setFromMatrixPosition(in_).multiplyScalar(me.scale).distanceTo(new THREE.Vector3().setFromMatrixPosition(held))).toBeLessThan(0.002);
+    // before the eyes and turned to them, a hand's breadth lower
+    const from = g.worldToLocal(eye.clone());
+    expect(from.z).toBeGreaterThan(0.25); expect(from.z).toBeLessThan(0.55);
+    expect(Math.hypot(from.x, from.y) / from.z).toBeLessThan(0.3);
+    // nothing of the car's between, nor through the phone (the seat in front)
+    rig.root.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster(), solid: THREE.Object3D[] = [];
+    rig.root.traverse(o => { if ((o as THREE.Mesh).isMesh && o.visible) solid.push(o); });
+    for (const [x, y] of [[0, 0], [-0.5, 0.5], [0.5, 0.5], [-0.5, -0.5], [0.5, -0.5]] as const) {
+      const at = g.localToWorld(new THREE.Vector3(x * PHONE.w, y * PHONE.h, 0)), to = at.clone().sub(eye), d = to.length();
+      ray.set(eye, to.divideScalar(d)); ray.far = d + 0.012;
+      const hit = ray.intersectObjects(solid, false)[0];
+      expect(hit ? `${hit.object.name} at ${(hit.distance / d).toFixed(2)}` : null, `${x} ${y}`).toBeNull();
+    }
+    p.putAway();
+    for (let i = 0; i < 180; i++) frame();
+    expect(p.shown).toBe(false);
     expect(most).toBeLessThan(0.35); expect(far).toBeLessThan(0.06); expect(bend).toBeLessThan(1.05); expect(side).toBeLessThan(0.61);
   });
 });

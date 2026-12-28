@@ -80,6 +80,43 @@ vec3 rPattern(int pt, vec2 p, vec2 dx, vec2 dy, vec3 c, inout float gloss) {
     float rib = sin((t < 0.5 ? p.x : p.y) * 420.0) * clamp(1.0 - f * 160.0, 0.0, 1.0);
     return c * (0.9 + 0.16 * h + 0.05 * rib) * (1.0 - 0.12 * max(rLine(g.x, 0.002, f), rLine(g.y, 0.002, f))) * (h > 0.86 ? vec3(0.72, 0.86, 0.98) : vec3(1.0));
   }
+  if (pt == ${Pat.Blue}) return mix(vec3(dot(c, vec3(0.34))), c.bgr, 0.72);
+  if (pt == ${Pat.Green}) return mix(vec3(dot(c, vec3(0.34))), c.grb, 0.5) * 0.92;
+  if (pt == ${Pat.Teal}) return mix(vec3(dot(c, vec3(0.34))), c.bgr, 0.45) * vec3(0.82, 1.12, 1.05);
+  if (pt == ${Pat.Sand}) return mix(vec3(dot(c, vec3(0.42))), c, 0.3) * vec3(1.62, 1.42, 1.12);
+  if (pt == ${Pat.Star}) {
+    // eight-pointed stars, crosses between them
+    vec2 q = p / 0.3, i = floor(q), a = abs(fract(q) - 0.5); float d = min(max(a.x, a.y), (a.x + a.y) * 0.7071), e = f / 0.3, k = clamp(1.5 - f * 12.0, 0.0, 1.0);
+    float star = clamp(0.5 - (d - 0.33) / e, 0.0, 1.0), eye = clamp(0.5 - (d - 0.13) / e, 0.0, 1.0);
+    vec3 t = mix(c * 1.12, c * mix(vec3(0.5, 0.58, 0.62), vec3(0.72, 0.56, 0.46), step(0.5, rH(i))), star); t = mix(t, c * 1.2, eye);
+    return mix(c * 0.86, t * (1.0 - 0.3 * max(rLine(d - 0.33, 0.007, e), rLine(d - 0.13, 0.005, e))), k);
+  }
+  if (pt == ${Pat.Hex}) {
+    const vec2 s = vec2(1.0, 1.7320508); vec2 q = p / 0.18, a = mod(q, s) - s * 0.5, b = mod(q - s * 0.5, s) - s * 0.5, g = dot(a, a) < dot(b, b) ? a : b, id = q - g; g = abs(g);
+    float e = (0.5 - max(dot(g, vec2(0.5, 0.8660254)), g.x)) * 0.18, h = rH(floor(id * 2.0 + 0.5));
+    return c * (0.86 + 0.26 * h) * (1.0 - 0.36 * rLine(e, 0.0022, f));
+  }
+  if (pt == ${Pat.Encaustic}) {
+    // four quarter rings that meet, a flower where they do
+    vec2 q = p / 0.2, a = abs(fract(q) - 0.5); float e = f / 0.2, r = length(a - 0.5), k = clamp(1.6 - f * 14.0, 0.0, 1.0), ring = clamp(0.5 + (0.09 - abs(r - 0.36)) / e, 0.0, 1.0), d = (a.x + a.y) * 0.7071, fl = clamp(0.5 - (length(a) - 0.1 - 0.05 * cos(atan(a.y, a.x) * 8.0)) / e, 0.0, 1.0);
+    vec3 t = mix(c * 1.1, c * vec3(0.46, 0.5, 0.54), ring); t = mix(t, c * vec3(0.86, 0.5, 0.36), max(fl, clamp(0.5 - (r - 0.13) / e, 0.0, 1.0)));
+    vec2 g = (0.5 - a) * 0.2; return mix(c * 0.82, t, k) * (1.0 - 0.22 * max(rLine(g.x, 0.001, f), rLine(g.y, 0.001, f)) - 0.0 * d);
+  }
+  if (pt == ${Pat.Brick}) {
+    vec2 s = vec2(0.2, 0.075), q = p / s; q.x += 0.5 * mod(floor(q.y), 2.0); vec2 g = (0.5 - abs(fract(q) - 0.5)) * s; float h = rH(floor(q));
+    return c * (0.88 + 0.2 * h) * (1.0 + 0.3 * max(rLine(g.x, 0.0022, f), rLine(g.y, 0.0022, f)));
+  }
+  if (pt == ${Pat.Mosaic}) {
+    vec2 q = p / 0.03, g = (0.5 - abs(fract(q) - 0.5)) * 0.03; float h = rH(floor(q)), k = clamp(1.5 - f * 40.0, 0.0, 1.0);
+    return c * mix(1.0, (0.72 + 0.5 * h) * (1.0 + 0.25 * max(rLine(g.x, 0.0012, f), rLine(g.y, 0.0012, f))), k);
+  }
+  if (pt == ${Pat.Leaf}) {
+    // sprigs: a stem, leaves up either side of it, every other row between
+    vec2 q = p / vec2(0.3, 0.44); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 a = fract(q) - vec2(0.5, 0.0); float v = 0.0, k = clamp(1.5 - f * 12.0, 0.0, 1.0);
+    a.x += 0.05 * sin(a.y * 6.2832); vec2 b = vec2(abs(a.x), fract(a.y * 4.0 + (a.x > 0.0 ? 0.5 : 0.0)) - 0.5); float y = clamp(b.x / 0.34, 0.0, 1.0);
+    v = smoothstep(0.03, -0.03, abs(b.y - y * 0.35 + 0.1) - 0.3 * sin(3.1416 * y) * (1.0 - 0.55 * a.y)) * step(0.03, a.y) * step(a.y, 0.93); v = max(v, smoothstep(0.014, 0.004, b.x));
+    return c * mix(1.0, 0.78, v * k);
+  }
   if (pt == ${Pat.Damask}) {
     // a flower in an ogee, every other row between
     vec2 q = p / vec2(0.34, 0.52); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 a = fract(q) - 0.5; a.x = abs(a.x);
@@ -148,7 +185,7 @@ export function roomMaterial(slot: number): THREE.MeshLambertMaterial {
           outgoingLight += (rIrr * 0.3183) * fr * (0.55 + 0.45 * fract(sin(dot(floor(vRUv * 1.7), vec2(12.98, 78.2))) * 43758.5)); }
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => "realRoom2";
+  m.customProgramCacheKey = () => "realRoom3";
   // (the scene's sky, clouds' shade and time, as every material has them)
   rooms[slot] = lit(m as unknown as THREE.MeshStandardMaterial) as unknown as THREE.MeshLambertMaterial;
   return rooms[slot]!;
@@ -188,22 +225,26 @@ export function paneMaterial(): THREE.MeshBasicMaterial {
 }
 
 let leaf: THREE.MeshLambertMaterial | null = null;
-/** the doors that open, instanced: lit as anything out of doors is on the street's side, by the room's light inside (`iIn`: how much, 0 … 1) */
+/** the doors that open, instanced: lit as anything out of doors is on the street's side, by the room's light inside (`iTint.a`: how much, 0 … 1; an outside door's two faces apart, at night) */
 export function leafMaterial(): THREE.MeshLambertMaterial {
   if (leaf) return leaf;
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), tex = buildingTextures();
   m.onBeforeCompile = sh => {
     sh.uniforms.uSurf = { value: tex.surf };
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 aSurf; attribute vec2 aUv; attribute vec4 iTint;\nvarying vec2 vRUv; flat varying vec4 vRSurf; varying vec4 vRTint;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvRUv = aUv; vRSurf = aSurf; vRTint = iTint;");
+      .replace("#include <common>", "#include <common>\nattribute vec4 aSurf; attribute vec2 aUv; attribute vec4 iTint;\nvarying vec2 vRUv; flat varying vec4 vRSurf; varying vec4 vRTint; varying float vRFace;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvRUv = aUv; vRSurf = aSurf; vRTint = iTint; vRFace = position.z;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec2 vRUv; flat varying vec4 vRSurf; varying vec4 vRTint;\nuniform highp sampler2DArray uSurf;\n${SCALE_GLSL}`)
+      .replace("#include <common>", `#include <common>\nvarying vec2 vRUv; flat varying vec4 vRSurf; varying vec4 vRTint; varying float vRFace;\nuniform highp sampler2DArray uSurf;\n${SCALE_GLSL}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         diffuseColor.rgb *= mix(vRTint.rgb, vec3(1.0), step(0.5, vRSurf.w)) * texture(uSurf, vec3(vRUv * SURF[int(vRSurf.x + 0.5)], vRSurf.x)).rgb * 1.4;`)
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vRTint.a * vec3(0.42, 0.39, 0.33);");
+      // (an inside door: 0 … 1 of the room's light. An outside door: 2 + 16 a + b, sixteenths of it on the face at +z and on the one at −z, and only by night: by day the sky's is brighter)
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        { float rw = vRTint.a;
+          if (rw > 1.5) { float re = rw - 2.0, rhi = floor(re / 16.0 + 0.01); rw = (vRFace > 0.0 ? rhi : re - rhi * 16.0) / 15.0 * uEnvNight; }
+          totalEmissiveRadiance += diffuseColor.rgb * rw * vec3(0.42, 0.39, 0.33); }`);
   };
-  m.customProgramCacheKey = () => "realLeaf1";
+  m.customProgramCacheKey = () => "realLeaf2";
   leaf = lit(m as unknown as THREE.MeshStandardMaterial) as unknown as THREE.MeshLambertMaterial;
   return leaf;
 }

@@ -29,20 +29,22 @@ describe("the phone, by a controller alone", () => {
     const had = h.ui.bank.state.balances.current;
     await h.reach("action");
     expect(h.said()).toContain("Send to");
-    await h.reach("Noura Al-Kandari");
+    await h.reach("Noura");
     await h.reach("One more"); await h.reach("One more"); await h.reach("pad-5"); // 25
     await h.reach("action");
-    expect(h.said()).toContain("Sent to Noura Al-Kandari");
+    expect(h.said()).toContain("Sent to Noura");
     expect(h.ui.bank.state.balances.current).toBe(had - 25_000);
     await h.pad({ back: true }, 1);
     expect(h.said()).toContain("Total balance");
-    expect(h.said()).toContain("Sent to Noura Al-Kandari");
+    expect(h.said()).toContain("Sent to Noura");
     await h.pad({ back: true }, 1);
     expect(h.ui.front).toBe(null);
   });
   it("fades a long page out behind the buttons' names, but never the page's own button", async () => {
     // (what's laid along the screen's foot, behind the names: how solid it is, frame by frame)
     const h = await awake(), foot: number[] = [];
+    // (the apps' code in already, as in the game: else a busy machine's late with it, and the page comes to a window that's done opening)
+    await h.ui.fetchAll();
     vi.spyOn(h.notes, "box").mockImplementation(((x: number, y: number, w: number, tall: number, _r: number, ink: number) => { if (x === 0 && w === 300 && y === 600 && tall === 40) foot.push(ink & 255); }) as never);
     await h.reach("icon-settings"); await h.pad({ dx: 1 }, 1);
     expect(foot[0]).toBeLessThan(255);

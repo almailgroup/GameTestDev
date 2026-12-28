@@ -54,3 +54,21 @@ straightened too, so each loop is at one number of revs), and encoded as Opus in
 (for Safari). The souq, the grill and the fire were looped by hand (ffmpeg `loudnorm=I=-20:TP=-2`, the cut's tail blended
 over its head), in seconds from each recording's start (start, length, crossfade): souq 21.5, 16.5,
 1.5; grill 2.0, 14, 1.0; fire 1.0, 23, 1.0.
+
+## The radio's music
+
+All CC0 1.0 (public domain), from OpenGameArt. Each cut to 2:48 at most, levelled to −18 LUFS and
+encoded as MP3 at 80 kbps; fetched only when a station playing it is on.
+
+| File | Piece | By |
+|---|---|---|
+| `radio-barque.mp3` | "Barque sur le lac" (<https://opengameart.org/content/barque-sur-le-lac>) | Komiku |
+| `radio-chill.mp3` | "Chill lofi inspired" (<https://opengameart.org/content/chill-lofi-inspired>) | omfgdude |
+| `radio-cider.mp3` | "Apple Cider" (<https://opengameart.org/content/apple-cider>) | Zane Little Music |
+| `radio-darbuka.mp3` | "Darbuka Delight" (<https://opengameart.org/content/darbuka-delight>) | Adiutorium |
+| `radio-desert.mp3` | "Un désert" (<https://opengameart.org/content/un-d%C3%A9sert>) | Komiku |
+| `radio-fire.mp3` | "A Small Fire Will Do (Calming Loop)" (<https://opengameart.org/content/a-small-fire-will-do-calming-loop>) | Trex0n |
+| `radio-lights.mp3` | "Lights at Night" (<https://opengameart.org/content/lights-at-night>) | Tsorthan Grove |
+| `radio-lofi.mp3` | "Lofi again" (<https://opengameart.org/content/lofi-again>) | omfgdude |
+| `radio-loop.mp3` | "Desert Loop (Lo-Fi Remaster)" (<https://opengameart.org/content/desert-loop-lo-fi-remaster>) | iamoneabe |
+| `radio-plains.mp3` | "Caught in the Desert Plains" (<https://opengameart.org/content/caught-in-the-desert-plains>) | Tozan |

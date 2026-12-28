@@ -173,6 +173,8 @@ export function holdOf(hand: HandShape | null, scale: number, what: Held, left: 
   if (!h) {
     const [thing, how] = held(what, left ? 1 : -1);
     of.set(what, (h = take(hand, scale, thing, { ...how, turn: new THREE.Quaternion(), on: new THREE.Vector3() })));
+    // (what's aimed at is the top of the leg, not the middle of it)
+    if (what === "thigh") h.at.x += left ? 0.084 : -0.084;
   }
   return h;
 }

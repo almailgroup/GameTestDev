@@ -31,6 +31,8 @@ export interface PageDef {
   build: (page: Page) => Node;
   /** the one main thing to do, a button always there at the bottom */
   action?: (page: Page) => { label: Words; on: () => void; off?: boolean; bad?: boolean } | null;
+  /** the controller's highlight starts on the main button, not on the first thing there is */
+  go?: boolean;
   /** a second thing to do, a quieter button beside the main one, X on the controller: only where it's truly wanted */
   also?: (page: Page) => { label: Words; on: () => void } | null;
   /** what it shows the state of: anything whose `version` grows as it changes. The page is built again by itself when one does, while it's in front */

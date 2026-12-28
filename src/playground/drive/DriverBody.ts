@@ -847,7 +847,8 @@ export class DriverBody {
     const at = from.clone().addScaledVector(along, 0.56);
     along.normalize();
     const over = up.clone().addScaledVector(along, -up.dot(along)).normalize();
-    at.addScaledVector(over, 0.092 * this.c.scale);
+    // (a robe lies across from knee to knee, that much over the leg: the hand on it, not in under it)
+    at.addScaledVector(over, (this.c.robed ? 0.154 : 0.092) * this.c.scale);
     const fingers = along.clone().addScaledVector(left, side === "l" ? -0.35 : 0.35).normalize();
     return { w, at, fingers, palm: over.negate() };
   }

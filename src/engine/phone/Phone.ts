@@ -41,9 +41,11 @@ function handTurn(fingers: THREE.Vector3, palm: THREE.Vector3, out: THREE.Quater
 const THUMB = new THREE.Vector3(), TURN = new THREE.Matrix4(), HAND = new THREE.Matrix4().makeBasis(FINGER, PALM, new THREE.Vector3().crossVectors(FINGER, PALM)).transpose();
 
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
-const UP = new THREE.Vector3(0, 1, 0), POLE = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0), POLE = new THREE.Vector3(), LEG = new THREE.Vector3();
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
 
+/** which way a body faces, however it's been turned (in a car's seat it leans and tips with the car: its `rotation.y` alone isn't it) */
+export const facing = (o: THREE.Object3D): number => { const { x, y, z, w } = o.quaternion; return Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)); };
 /** how much of the picture's height the phone takes (a small screen's needs more of it), over the shoulder and from your own eyes (a small screen's the same either way) */
 const SHARE = { desk: 0.52, small: 0.72, eyes: 0.6 };
 /**
@@ -203,8 +205,8 @@ export class Phone {
     n.kind = on ? (/dualsense|dualshock|054c|playstation/i.test(input.padId) ? "playstation" : "xbox") : null;
     // (the keys: the highlight, but no controller's hints)
     if (n.kind && input.lastDevice !== "controller") n.kind = null;
-    // (the stick's scroll is the thumb's own stroke)
-    if (this.ready && Math.abs(n.scroll) > 0.1) this.hand.scrolled(n.scroll * 900 * dt);
+    // (the stick's scroll, or its way over a map, is the thumb's own stroke)
+    if (this.ready && Math.hypot(n.scroll, n.pan) > 0.1) this.hand.scrolled(n.scroll * 900 * dt, n.pan * 420 * dt);
     if (this.ready) this.ui.control(n, dt);
     else if (n.back || n.home) this.putAway();
   }
@@ -249,6 +251,7 @@ export class Phone {
     pq: new THREE.Quaternion(), handQ: new THREE.Quaternion(), pocketHand: new THREE.Matrix4(), pocketPhone: new THREE.Matrix4(), hm: new THREE.Matrix4(),
   };
   private touched = false;
+  private taps = 0;
   /** it has been out since it was last put away (so its screen wants resetting) */
   private wasOut = false;
   /** the clock on the wall at the last `pose`, s */
@@ -281,11 +284,12 @@ export class Phone {
     // the thumb goes where the screen's touched, or pressed by the controller
     const touch = this.ui.lastTouch;
     if (touch.pressed !== this.touched || touch.pressed) this.thumbTo(touch.x * SCREEN.w, touch.y * SCREEN.h, (this.touched = touch.pressed));
+    if (touch.taps !== this.taps) { this.taps = touch.taps; this.hand.tap(touch.x * SCREEN.w, touch.y * SCREEN.h); }
     this.hand.step(this.due);
     if (!this.wasOut) { this.wasOut = true; this.ui.wake(); void this.ui.fetchAll(); }
     c.root.updateMatrixWorld(true);
     const s = c.params.height / 175;
-    const h = c.root.rotation.y;
+    const h = facing(c.root);
     const { fwd, right, eye, fingers, palm, pocketHand, pocketPhone, pp, pq, handAt, handQ, hm } = this.tmp;
     fwd.set(Math.sin(h), 0, Math.cos(h));
     // (the character's right, on screen)
@@ -306,11 +310,15 @@ export class Phone {
     const x = C.crossVectors(y, n).normalize();
     this.held.q.setFromRotationMatrix(M.makeBasis(x, y, n));
 
-    // the hand in the pocket: at the front of the right thigh, fingers down into it, palm to the leg
+    // the hand in the pocket: at the front of the right thigh, fingers down into it, palm to the leg (sitting, all of
+    // it turned with the leg: on top of the thigh, the fingers along it)
     {
-      const at = thigh.getWorldPosition(this.tmp.at)
-        .addScaledVector(UP, -0.08 * s).addScaledVector(fwd, 0.06 * s).addScaledVector(right, 0.055 * s);
-      fingers.copy(UP).negate().addScaledVector(fwd, 0.3).addScaledVector(right, -0.15).normalize();
+      const at = thigh.getWorldPosition(this.tmp.at), leg = LEG.set(0, -1, 0), knee = c.bone("calf_r");
+      let sat = 0;
+      if (knee) { knee.getWorldPosition(A).sub(at).normalize(); sat = 1 - THREE.MathUtils.smoothstep(-A.y, 0.4, 0.75); leg.lerp(A, sat).normalize(); }
+      const front = B.crossVectors(right, leg).normalize();
+      at.addScaledVector(leg, (0.08 + 0.09 * sat) * s).addScaledVector(front, 0.06 * s).addScaledVector(right, 0.055 * s);
+      fingers.copy(leg).addScaledVector(front, 0.3 - 0.45 * sat).addScaledVector(right, -0.15 - 0.2 * sat).normalize();
       palm.copy(right).negate().addScaledVector(fingers, fingers.dot(right)).normalize();
       pocketHand.compose(at, handTurn(fingers, palm, handQ), ONE);
     }
@@ -395,7 +403,7 @@ export class Phone {
 
   /** The right arm to put the hand at `at`, turned to `q` (world), and its fingers `k` of the way to holding the phone. */
   private armTo(c: Character, upper: THREE.Bone, lower: THREE.Bone, hand: THREE.Bone, at: THREE.Vector3, q: THREE.Quaternion, k: number): void {
-    const h = c.root.rotation.y;
+    const h = facing(c.root);
     // the elbow by the side: down, a little out and back
     POLE.set(-Math.cos(h) * 0.55 - Math.sin(h) * 0.25, -1, Math.sin(h) * 0.55 - Math.cos(h) * 0.25);
     reach(upper, lower, hand, at, POLE);
@@ -412,7 +420,7 @@ export class Phone {
   private poseHead(c: Character, k: number, at: THREE.Vector3): void {
     const head = c.bone("Head"), neck = c.bone("neck_01");
     if (!head) return;
-    const h = c.root.rotation.y, toward = head.getWorldPosition(A).negate().add(at);
+    const h = facing(c.root), toward = head.getWorldPosition(A).negate().add(at);
     const down = Math.atan2(-toward.y, Math.max(0.05, toward.x * Math.sin(h) + toward.z * Math.cos(h)));
     // the eyes do some of it: the head turns about 60% of the way
     const pitch = THREE.MathUtils.clamp(down * 0.6, 0, 0.9) * k, side = B.set(Math.cos(h), 0, -Math.sin(h));
