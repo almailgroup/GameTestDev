@@ -204,7 +204,8 @@ export function gaitOf(p: Persona, body: GaitBody = {}): Gait {
   if (bad < 0.04 + 0.45 * clamp((p.age - 0.6) / 0.4, 0, 1)) { g.limp = 0.3 + 0.6 * r(); g.limpSide = side < 0.5 ? 0 : 1; }
   g.phase = r();
   // how fast: by their hurry and their energy, slower with the years and the weight; twice as fast from one end of a street to the other
-  g.walk = within((1.34 + 0.68 * H + 0.32 * E - 0.18 * W - 0.08 * C + 0.05 * own() - 0.07 * Math.max(0, fat)) * (1 - 0.24 * old), 0.7, 1.82) * (body.shoes === "heels" ? 0.93 : 1);
+  // (and somebody old, however lively, goes at an old person's pace: under 1.1 m/s)
+  g.walk = within((1.34 + 0.68 * H + 0.32 * E - 0.18 * W - 0.08 * C + 0.05 * own() - 0.07 * Math.max(0, fat)) * (1 - 0.24 * old), 0.7, mix(1.82, 1.08, ramp(p.age, 0.55, OLD))) * (body.shoes === "heels" ? 0.93 : 1);
   g.run = runs === "trot" ? 2.1 + 0.7 * quick : runs === "jog" ? 2.5 + 0.8 * quick : 3.5 + 1.1 * quick;
   g.jog = clamp(2.48 + 1.8 * E + 0.55 * H + 0.22 * own(), 2.3, 3.6);
   g.loose = p.hurry < 0.5 && (p.kind === "easygoing" || p.kind === "tired" || p.energy + 0.25 * own() < 0.46);

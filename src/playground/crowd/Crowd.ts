@@ -1109,17 +1109,23 @@ export class Crowd {
     if (!this.whereAt || p.mannequin) return;
     const at = this.whereAt(x, z), was = w.persona;
     // (somebody new of the same sort, so whatever they were sent out to do still suits them; and who walks like nobody here, if there's such a one)
-    let seed = 0, is = was.is, ok = 0;
-    for (let k = 0; k < 48; k++) {
-      const s = (this.fresh = Math.imul(this.fresh + 0x2f6e2b1, 0x5bd1e995) >>> 0), q = personaOf(s);
-      if (!ok) { seed = s; is = q; }
-      if (q.age >= OLD !== was.elder || roleOf(q) !== was.kind) continue;
-      seed = ok = s; is = q;
-      if (!this.walksLike(gaitOf(q, { ...bodyOf(p), doing: was.kind === "jogger" ? "jog" : undefined }), w)) break;
-    }
     // (nobody like those they'll be seen beside; and the whole of them, their height and build with their face: they're out of sight)
-    const near = this.people.filter(o => o !== w && !o.away && Math.hypot(o.c.root.position.x - x, o.c.root.position.z - z) < 14).map(o => o.c.params);
-    const n = personUnlike(seed, { ...at, place: as ?? at.place, sex: p.sex, elder: was.elder, jogging: !as && was.kind === "jogger" }, near);
+    const near = this.people.filter(o => o !== w && !o.away && Math.hypot(o.c.root.position.x - x, o.c.root.position.z - z) < 14).map(o => o.c.params), doing = was.kind === "jogger" ? "jog" as const : undefined;
+    let seed = 0, is = was.is, n = p, body = bodyOf(p);
+    // (their walk goes by their own height and build as well, which aren't known till they're drawn up: another, if that makes it somebody's here)
+    for (let go = 0; go < 5; go++) {
+      let ok = 0;
+      for (let k = 0; k < 48; k++) {
+        const s = (this.fresh = Math.imul(this.fresh + 0x2f6e2b1, 0x5bd1e995) >>> 0), q = personaOf(s);
+        if (!ok) { seed = s; is = q; }
+        if (q.age >= OLD !== was.elder || roleOf(q) !== was.kind) continue;
+        seed = ok = s; is = q;
+        if (!this.walksLike(gaitOf(q, { ...body, doing }), w)) break;
+      }
+      n = personUnlike(seed, { ...at, place: as ?? at.place, sex: p.sex, elder: was.elder, jogging: !as && was.kind === "jogger" }, near);
+      if (!ok || !this.walksLike(gaitOf(is, { ...bodyOf(n), doing }), w)) break;
+      body = bodyOf(n);
+    }
     w.c.apply(n);
     this.refit(w);
     if (is.age >= OLD !== was.elder || roleOf(is) !== was.kind) return;

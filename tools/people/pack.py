@@ -30,6 +30,7 @@ import bake
 import cloth
 import faces
 import figure
+import headcloth
 import outfits
 import parts
 import squeeze
@@ -341,7 +342,11 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, 
         own_tree = solid[P.sex] if name.startswith("skin_") else parts.tree(P.pose, P.lods[0])
         # (in 63rds)
         rec["shade"] = stream(out, np.round(lit_by_itself(name, parts.shading(P, own_tree, solid[P.sex], store, name.startswith("ghutra"))) / 255 * 63).astype(np.uint8), 4)
-        if P.moves:
+        if name.startswith("ghutra"):
+            # (what a lifted arm does to it, and which of all such points its first is: scarf.ts. In steps no finer than show: a phone's crowd sees it from further off)
+            fine = (0.0025, 0.045) if levels[0] == 0 else (0.004, 0.08)
+            rec["lift"] = [sum(r["n"] for r in recs.values() if "lift" in r), *([round(s, 9), *stream(out, b, 4)] for b, s in (moves8(P.moves[l + n], f) for l in headcloth.LIFTS for n, f in zip(("", "_n"), fine)))]
+        elif P.moves:
             rec["moves"] = {}
             for k in figure.SHAPES:
                 # (a shape that leaves it where it is: nothing)

@@ -767,13 +767,17 @@ describe("late for the bus", () => {
     const q = quarter(40, 7, null);
     // (the hurried among them a trotter, a jogger and a sprinter by turns)
     q.crowd.people.forEach((w, i) => { w.persona = { ...w.persona, elder: i % 4 === 0, is: { ...w.persona.is, hurry: i % 2 ? 0.95 : 0.2 }, gait: { ...w.persona.gait, runs: (["trot", "jog", "dash"] as const)[i % 5 % 3]!, run: [2.75, 3.3, 4.1][i % 5 % 3]! } }; });
-    const ran = new Map<Walker, number>(), walked = new Map<Walker, number>();
+    const ran = new Map<Walker, number>(), walked = new Map<Walker, number>(), fresh = new Set<Walker>();
     for (let t = 0; t < 900; t += 0.05) {
       q.step(0.05, 18);
       for (const w of q.crowd.people) {
         const k = task(w);
         if (w.away || k?.kind !== "trip" || k.thinking || w.mode !== "walk" || w.fleeing) continue;
         const to = (w.late ?? 0) > q.crowd.now ? ran : walked;
+        // (just late: given two seconds to get going)
+        if (to === ran && w.late! - q.crowd.now > 118) { walked.delete(w); fresh.add(w); continue; }
+        if (to === walked && fresh.delete(w)) continue;
+        fresh.delete(w);
         to.set(w, Math.max(to.get(w) ?? 0, w.v));
       }
     }

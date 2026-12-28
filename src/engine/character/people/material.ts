@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { touchFirst } from "../../core/device";
 import { ENV } from "../../../world/env/shared";
 import { OFFSET, type Cloak } from "./cloak";
+import { SCARF } from "./scarf";
 import { FABRICS, THREADS, type Fabric, type FabricName } from "./fabric";
 import { faceTile } from "./build";
 import type { PeopleKit } from "./kit";
@@ -265,6 +266,10 @@ void mime(inout vec3 p, inout vec3 n) {
 }
 `;
 const NET_FACE = /* glsl */ `#include <skinnormal_vertex>
+#ifdef USE_SHADE
+scarf(aShade.yw);
+if (scarfed) objectNormal = scarfFace;
+#endif
 hang();
 if (hung > 0.0) objectNormal = mix(normalize(objectNormal), normalize(hungFace), hung);`;
 
@@ -290,6 +295,7 @@ if (aMeta.y > 0.5 && aMeta.y < 1.5 && hung < 1.0) {
   }
 }
 if (hung > 0.0) transformed = mix(transformed, hungAt, hung);
+if (scarfed) transformed = scarfAt;
 #endif`;
 
 /**
@@ -892,11 +898,17 @@ ${near ? "  gloss.xz *= 1.0 - dusty;" : ""}
 type U<T> = { value: T };
 
 /** the legs' bones (thigh to toe, one after another in the skeleton), left then right; and the hips */
-const legsOf = (kit: PeopleKit): { uLegs: U<THREE.Vector4>; uHips: U<number> } => ({
+const legsOf = (kit: PeopleKit): Limbs => ({
   uLegs: { value: new THREE.Vector4(...["thigh_l", "ball_leaf_l", "thigh_r", "ball_leaf_r"].map((n, i) => kit.header.bones.indexOf(n) + (i % 2 ? 0.5 : -0.5)) as [number, number, number, number]) },
   uHips: { value: kit.header.bones.indexOf("pelvis") },
+  uArms: { value: new THREE.Vector4(...["upperarm_l", "thumb_04_leaf_l", "upperarm_r", "thumb_04_leaf_r"].map((n, i) => kit.header.bones.indexOf(n) + (i % 2 ? 0.5 : -0.5)) as [number, number, number, number]) },
+  uChest: { value: kit.header.bones.indexOf("spine_03") },
+  uArmAt: { value: (["m", "f"] as const).flatMap(s => ["upperarm_l", "lowerarm_l", "upperarm_r", "lowerarm_r"].map(n => new THREE.Vector3(...kit.header.skeletons[s].p[kit.header.bones.indexOf(n)]!))) },
+  uLift: { value: kit.lifts },
 });
 
+/** where a body's limbs are among the bones, for a skirt and a headcloth to go by; and what a headcloth does when they're lifted under it */
+interface Limbs { uLegs: U<THREE.Vector4>; uHips: U<number>; uArms: U<THREE.Vector4>; uChest: U<number>; uArmAt: U<THREE.Vector3[]>; uLift: U<THREE.Texture> }
 /** the net a robe hangs on, as the shader takes it: its picture, and how many points round and down, and how much it counts */
 export interface Hanging { uNet: U<THREE.Texture | null>; uHung: U<THREE.Vector3> }
 const notHanging = (): Hanging => ({ uNet: { value: null }, uHung: { value: new THREE.Vector3(1, 2, 0) } });
@@ -907,8 +919,9 @@ function shadowWith(kit: PeopleKit, hanging: Hanging): THREE.MeshDepthMaterial {
   m.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", `#include <common>\nattribute vec4 aMeta;\nuniform vec4 uLegs;\nuniform float uHips;\n${NET}`)
-      .replace("#include <skinning_vertex>", `hang();\n${SKIRT}`);
+      .replace("#include <common>", `#include <common>\nattribute vec4 aMeta;\nattribute vec4 aShade;\nuniform vec4 uLegs;\nuniform float uHips;\n${NET}`)
+      .replace("#include <skinning_pars_vertex>", `#include <skinning_pars_vertex>\n${SCARF}`)
+      .replace("#include <skinning_vertex>", `hang();\nscarf(aShade.yw);\n${SKIRT}`);
   };
   m.customProgramCacheKey = () => "person-shadow";
   return m;
@@ -961,6 +974,7 @@ export function personShader(vertex: string, fragment: string, near: boolean, me
       .replace("varying vec3 vViewPosition;", "centroid varying vec3 vViewPosition;")
       .replace("#include <uv_pars_vertex>", inside(THREE.ShaderChunk.uv_pars_vertex))
       .replace("#include <normal_pars_vertex>", inside(THREE.ShaderChunk.normal_pars_vertex))
+      .replace("#include <skinning_pars_vertex>", `#include <skinning_pars_vertex>\n${SCARF}`)
       .replace("#include <skinnormal_vertex>", near ? `vec3 mimed = position;\nmime(mimed, objectNormal);\n${NET_FACE}` : NET_FACE)
       .replace("#include <begin_vertex>", /* glsl */ `#include <begin_vertex>
 ${near ? "transformed = mimed;" : ""}
@@ -994,7 +1008,7 @@ if (slot < 2 && uBrimBy > 0.0) {
 #endif
 ` : ""}vWeave = vec4(aMeta.z, aMeta.w, ${near ? "uYarn[slot]" : "0.0, 0.0"});
 // (the face is told apart by a depth nobody has)
-if (aMeta.y > 1.5 && aMeta.w < 2.5) vRest.z = -100.0;
+if (aMeta.y > 1.5 && aMeta.y < 2.5 && aMeta.w < 2.5) vRest.z = -100.0;
 // hair: how much there is here, and how deep in it lies
 if (aMeta.w > 2.5) vFabric = vec4((aMeta.y - 4.0) / 251.0, aMeta.z / 255.0, 0.0, 0.0);
 #if defined( USE_SHADE ) && defined( USE_SKINNING )
@@ -1060,9 +1074,9 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
   private readonly u: {
     uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>; uFabric: U<THREE.Vector4[]>; uYarn: U<THREE.Vector2[]>;
     uMask: U<THREE.Texture>; uClose: U<THREE.Texture>; uSkin: U<THREE.Texture>; uSkinBumps: U<THREE.Texture>; uSkinIs: U<THREE.Vector2>; uEye: U<THREE.Vector4>; uRobe: U<THREE.Texture>; uRobeIs: U<THREE.Vector4>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uGrey: U<THREE.Vector4>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
-    uLegs: U<THREE.Vector4>; uHips: U<number>; uBrows: U<number>; uMiddle: U<number>; uSea: U<number>; uEyes: U<THREE.Vector3>; uNeck: U<THREE.Vector3>; uSun: U<number>;
+    uBrows: U<number>; uMiddle: U<number>; uSea: U<number>; uEyes: U<THREE.Vector3>; uNeck: U<THREE.Vector3>; uSun: U<number>;
     uMimeEyes: U<THREE.Vector3[]>; uMimeHinge: U<THREE.Vector2>; uFace: U<THREE.Vector4>; uGaze: U<THREE.Vector2>; uGloss: U<THREE.Vector4[]>; uSkinRound: U<THREE.Vector3>; uBlood: U<THREE.Vector4>; uIris: U<THREE.Vector4>; uIris2: U<THREE.Color>; uSclera: U<THREE.Color>; uBrow: U<THREE.Color>; uDust: U<number>; uLens: U<THREE.Vector2>; uFreckles: U<number>; uMoles: U<THREE.Vector3[]>; uBrim: U<THREE.Vector4>; uBrimBy: U<number>; uSunWay: U<THREE.Vector3>; uGround: U<number>; uDim: U<number>;
-  } & Hanging;
+  } & Hanging & Limbs;
   private own: THREE.MeshDepthMaterial | null = null;
   private readonly tiles: PeopleKit["header"]["tiles"];
   private readonly neutral: number;

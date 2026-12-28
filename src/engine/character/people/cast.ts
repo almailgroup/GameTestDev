@@ -306,7 +306,7 @@ export const CAST: readonly Member[] = [
     id: "student-m", name: "Abdullah", trade: "a student", group: "gulf", sex: "male", years: 19, dress: "capTee", is: "shy", place: "mall",
     at: [at(MARINA, 17, 23), at(CAMPUS, 8, 14, 200)], about: "All elbows and trainers, and already taller than his father.",
     height: 186, build: { thin: 0.7, frame: -0.3 }, face: { long: 1, ears: 0.8, chin: -0.4 }, skin: [0.36, 0.7], eyes: "dark", beard: "stubble",
-    way: "top #e9e7e1 ; low #22293a jeans_m ; head #22252b ; shoe #e6e6e4/#2a2b2e sneakers_m", wears: ["crossbag"], glasses: "none",
+    way: "top #3f6d73 ; low #22293a jeans_m ; head #22252b ; shoe #e6e6e4/#2a2b2e sneakers_m", wears: ["crossbag"], glasses: "none",
   },
   {
     id: "student-f", name: "Fatima", trade: "a student", group: "gulf", sex: "female", years: 20, dress: "abayaColour", is: "hurried",

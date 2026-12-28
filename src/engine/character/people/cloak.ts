@@ -810,6 +810,8 @@ export class Cloak {
       this.rings(rows >> 1, back);
       this.clear(p, q, legsNow, rowsNow, size, floor);
     }
+    // (a heel lifts the hem level, not a little past it: what's turned up by a hair is on its way to being a cuff)
+    for (let w = (rows - 1) * W + 1; w < rows * W; w += 3) { const over = p[w]! - p[w - W]!; if (over > -0.002 && over < 0.012) p[w] = p[w - W]! - 0.002; }
     const inv = 1 / h;
     for (let i = 0; i < n * 3; i += 3) {
       let vx = (p[i]! - q[i]!) * inv, vy = (p[i + 1]! - q[i + 1]!) * inv, vz = (p[i + 2]! - q[i + 2]!) * inv;

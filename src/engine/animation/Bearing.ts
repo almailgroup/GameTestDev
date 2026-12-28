@@ -228,9 +228,11 @@ export class Bearing {
     this.drop();
   }
 
+  /** how much of their own hands they're seen near enough for, 0 … 1: it comes and goes, so that no finger jumps as they come up (from further off the clips' own, which are anybody's) */
+  private nearK = -1;
+  /** how far their hands have closed for a run, 0 … 1 */
+  private closed = 0;
   /** what the hands are at, if anything */
-  /** seen from far enough that fingers needn't be posed (see `Now.far`) */
-  private coarse = false;
   get doing(): Rest | null { return this.rest; }
   /** Put the hands to something for `secs` (again: for longer). */
   hands(what: Rest, secs: number): void {
@@ -269,7 +271,6 @@ export class Bearing {
   apply(dt: number, now: Now): void {
     if (!this.know()) return;
     this.live = true;
-    this.coarse = !!now.far;
     this.step = dt;
     this.beadsShown = this.phoneShown = this.atEar = this.yawning = 0;
     const h = this.habit, s = this.c.scale, u = now.v / Math.max(0.3, s);
@@ -332,13 +333,15 @@ export class Bearing {
     const busy = this.restK * free, hunch = this.hunch;
     this.bow = this.arch = this.hunch = this.cock = 0;
     if (free < 0.004) return;
+    this.closed += THREE.MathUtils.clamp(running - this.closed, -2 * dt, 2 * dt);
+    this.nearK = this.nearK < 0 ? (now.far ? 0 : 1) : THREE.MathUtils.clamp(this.nearK + (now.far ? -dt : dt) * 2.5, 0, 1);
     for (let i = 0; i < 2; i++) {
       const a = this.arms[i]!, side = a.left ? 1 : -1, f = i ? fr : fl;
       put(a.clav);
       // (shoulders: up with a breath in, down with the years)
       if (!now.far) face(a.clav, QA.setFromAxisAngle(F, side * (swell * 1.1 - h.drop + shock * 0.3 + hunch) * free).multiply(turned(a.clav, QB)));
       put(a.upper);
-      if (now.far && busy < 0.004 && walking < 0.02) continue;
+      if (now.far && busy < 0.004 && walking < 0.02 && !this.nearK) continue;
       // (walking, their own swing; at a run, their own way of carrying them: driven hard or hardly, elbows in or out)
       const more = ((h.swing[i]! - 1) * walking * (1 - running) + ((h.runSwing ?? 1) - 1) * running) * THREE.MathUtils.clamp(f, -0.7, 0.7), out = h.wide * own * (1 - running) + (h.runWide ?? 0) * running + shock * 0.35;
       QA.setFromAxisAngle(L, -more * free).premultiply(Q.setFromAxisAngle(F, side * out * free));
@@ -347,10 +350,11 @@ export class Bearing {
       if (tuck > 0.004 || tuck < -0.004) { put(a.lower); face(a.lower, QA.setFromAxisAngle(L, -tuck).multiply(turned(a.lower, QB))); }
       // hands hang a little closed, each finger more than the one before (Hands); running, as loose or as tight as theirs are
       // (nobody's said: the clip's own half fist)
-      const said = h.runFist !== undefined, loose = free * (1 - busy) * (1 - (said ? 1 : 0.8) * running), fist = said ? running * free * (1 - busy) : 0;
+      // (a hand closes over half a second, whatever the feet do; and to a loose fist at most: a clenched one is for a fight)
+      const said = h.runFist !== undefined, loose = free * (1 - busy) * (1 - (said ? 1 : 0.8) * this.closed), fist = said ? this.closed * free * (1 - busy) : 0;
       if (busy > 0.004) this.hold(a, this.rest!, busy, s);
-      if (loose > 0.01 && !now.far) this.fingers.pose(i as 0 | 1, "rest", loose, 0.25 * Math.sin(this.lung * 0.37 + i * 2.1));
-      if (fist > 0.01 && !now.far) this.fingers.pose(i as 0 | 1, "fist", fist, 0, 0.25 + 1.2 * h.runFist!);
+      if (loose > 0.01 && this.nearK > 0) this.fingers.pose(i as 0 | 1, "rest", loose * this.nearK, 0.25 * Math.sin(this.lung * 0.37 + i * 2.1));
+      if (fist > 0.01 && this.nearK > 0) this.fingers.pose(i as 0 | 1, "fist", fist * this.nearK, 0, 0.22 + 0.7 * h.runFist!);
     }
   }
 
@@ -576,7 +580,7 @@ export class Bearing {
     E.normalize();
     S.set(1, 0, 0).applyQuaternion(QB).addScaledVector(E, -S.dot(E));
     P.copy(PALM).addScaledVector(E, -PALM.dot(E));
-    if (!this.coarse) {
+    if (this.nearK > 0) {
       let roll = Math.atan2(D.crossVectors(S, P).dot(E), S.dot(P));
       // (over the way it's been going: as much as half a turn, a hair's difference had it roll the other way. And
       // with the palm facing along the forearm there's no saying how far, so as it was; and never over in a frame)
@@ -586,16 +590,16 @@ export class Bearing {
         roll = a.rolled + THREE.MathUtils.clamp(by, -most, most);
       }
       a.rolled = THREE.MathUtils.clamp(roll, -4.5, 4.5);
-      face(a.lower, QB.premultiply(Q.setFromAxisAngle(E, THREE.MathUtils.clamp(roll, -1.5, 1.5) * 0.7)));
+      face(a.lower, QB.premultiply(Q.setFromAxisAngle(E, THREE.MathUtils.clamp(roll, -1.5, 1.5) * 0.7 * this.nearK)));
     }
     face(a.hand, QA);
     // (from across the street nobody sees a finger, or the forearm rolled over)
     // (a phone has its own hold: the thumb at work on it by fits and starts, reading)
-    if (!this.coarse) {
-      if (what === "phone" || what === "call") this.fingers.pose(0, "phone", k, what === "call" ? 0 : Math.max(0, Math.sin(this.restT * 0.9 + this.lung * 0.2)) * Math.sin(this.restT * 9));
+    if (this.nearK > 0) {
+      if (what === "phone" || what === "call") this.fingers.pose(0, "phone", k * this.nearK, what === "call" ? 0 : Math.max(0, Math.sin(this.restT * 0.9 + this.lung * 0.2)) * Math.sin(this.restT * 9));
       // (the beads: from finger to finger by the thumb, one and then the next)
-      else if (what === "beads") this.fingers.pose(1, "beads", k, Math.sin(t * 2.6));
-      else this.fingers.pose(a.left ? 0 : 1, "fist", k, 0, grip * 1.35);
+      else if (what === "beads") this.fingers.pose(1, "beads", k * this.nearK, Math.sin(t * 2.6));
+      else this.fingers.pose(a.left ? 0 : 1, "fist", k * this.nearK, 0, grip * 1.35);
     }
     roundOneWay(WAS[0], a.upper.quaternion, k, a.went[0]);
     roundOneWay(WAS[1], a.lower.quaternion, k, a.went[1]);

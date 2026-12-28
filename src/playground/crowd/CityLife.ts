@@ -540,6 +540,7 @@ export class CityLife implements Director {
     }
   }
 
+  private hourSaid = NaN;
   /** The hour, and how fast the day's going (for how early people set out for the prayers). */
   private clockOn(dt: number, hour: number): void {
     this.hour = hour;
@@ -550,7 +551,10 @@ export class CityLife implements Director {
     let d = hour - this.hourWas;
     if (d < -12) d += 24;
     // (the clock set by hand, or stood still: a day of 48 minutes)
-    if (d > 1e-4 && d < 0.5) this.hourSecs = this.hourAt / d; else this.hourSecs = 120;
+    // (and a pace is believed once it's been seen twice running: a clock that skipped a few seconds isn't a quicker day, and sent people off to the next prayer early)
+    const secs = d > 1e-4 && d < 0.5 ? this.hourAt / d : 120;
+    if (Number.isNaN(this.hourSaid) || Math.abs(secs - this.hourSaid) < 0.1 * secs) this.hourSecs = secs;
+    this.hourSaid = secs;
     this.hourWas = hour;
     this.hourAt = 0;
   }
@@ -1709,6 +1713,8 @@ export class CityLife implements Director {
     if (far < 60 && seen(this.view, d.ix, d.iz) && !this.hidden(d.ix, d.iz)) { this.keptIn(w, t); return false; }
     p.inside = Math.max(0, p.inside - 1);
     this.tally.outs++;
+    // (and somebody who's just prayed goes about their evening: with a quick day people are already setting out for the next one, and they'd turn round on the step)
+    if (t.prayed && this.pull.go > 0) for (const o of this.crowd.people) if (o === w || (w.party && o.party === w.party)) this.heard.set(o, { for: this.pull.next, at: now });
     // (whoever went in comes out; or it's somebody who was in there all along; on the floor in there, not the pavement's)
     this.crowd.place(w, d.ix, d.iz, d.yaw + Math.PI, real?.floor(d.ix, d.iz, front) ?? this.probes.floor(d.fx, d.fz), t.self ? "same" : placeOf(p));
     this.out++;

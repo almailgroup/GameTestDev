@@ -36,7 +36,7 @@ export const SHAPES: Record<Grip, HandAngles> = {
 /** a little more or less of the rest's curl in each finger, for one person's hand */
 const OWN = 0.1;
 /** the left hand's a little more open than the right, and its first finger straighter: nobody's two hang alike */
-const LEFT = [0.8, 0.94, 0.9, 1.04, 1.1];
+export const LEFT = [0.8, 0.94, 0.9, 1.04, 1.1];
 const FINGERS = ["index", "middle", "ring", "pinky", "thumb"] as const;
 const M = new THREE.Matrix4(), I = new THREE.Matrix4(), P = new THREE.Vector3(), S = new THREE.Vector3();
 
@@ -73,7 +73,8 @@ export class Hands {
 
   /** Whose they are: `loose` × how closed they are at rest (0.6 long open fingers … 1.4 half a fist); `seed` how one finger differs from the next. */
   belongTo(loose: number, seed: number): void {
-    this.loose = loose;
+    // (nearer the middle than asked for: at 0.55 the index was a mannequin's, and at 1.6 all of it a claw)
+    this.loose = 1 + 0.65 * (loose - 1);
     for (let i = 0; i < 10; i++) this.own[i] = 1 + OWN * Math.sin((seed % 997) * 1.7 + i * 2.39996);
   }
 

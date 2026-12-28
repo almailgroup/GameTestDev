@@ -3,6 +3,7 @@ import { Drape, HUNG, OFFSET } from "./cloak";
 import { FINE, grow, grownOf, type Clear } from "./groom";
 import { HANGS } from "./falls";
 import type { PeopleKit, Piece, Sexed } from "./kit";
+import { SCARF_FLAG } from "./scarf";
 import { ON_STRAPS, seat } from "./seat";
 
 /**
@@ -484,8 +485,11 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     else for (let i = 0; i < n; i++) shade[(at + i) * 4] = 255;
     // (how much of the painted hair shows: where hair is grown, under it and just round it)
     if (p === skin) for (let i = 0; i < n; i++) shade[(at + i) * 4 + 3] = grown ? Math.round(grown.paint(i) * 255) : 255;
+    // (a headcloth lies over an arm that's lifted under it: scarf.ts)
+    const scarf = p.lift >= 0 ? SCARF_FLAG[f.sex] : 0;
+    if (scarf) for (let i = 0; i < n; i++) { shade[(at + i) * 4 + 1] = (p.lift + i) >> 8; shade[(at + i) * 4 + 3] = (p.lift + i) & 255; }
     for (let i = 0; i < n; i++) {
-      const flag = p.flag ? p.flag[i * 4]! : 0, m = (at + i) * 4;
+      const flag = scarf || (p.flag ? p.flag[i * 4]! : 0), m = (at + i) * 4;
       meta[m] = p.nrm[i * 4 + 3]!;
       meta[m + 1] = flag;
       meta[m + 2] = p.own === 3 ? p.flag![i * 4 + 1]! : p.weave;

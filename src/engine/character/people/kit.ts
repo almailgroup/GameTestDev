@@ -1,5 +1,6 @@
 import { BEARDS, SCALPS } from "./cuts";
 import * as THREE from "three";
+import { LIFT_IS, LIFT_WIDE } from "./scarf";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { fetchRetry } from "../../../world/real/fetchRetry";
 
@@ -49,6 +50,8 @@ interface PieceHeader {
   mime?: Span;
   /** how it moves for each shape a body can take (Header.shapes), those that move it */
   moves?: Record<string, Moves>;
+  /** a headcloth: how it goes when an arm's lifted under it (scarf.ts): the first of its places among such points, then the moves and the turns of its normals, ahead and to the side */
+  lift?: [number, Moves, Moves, Moves, Moves];
   /** one per way a face can differ */
   faces?: Moves[];
   /** how much hair grows at each point: the scalp, the beard, the moustache */
@@ -111,6 +114,8 @@ export interface Piece {
   moves: ({ by: number; d: Int8Array } | null)[] | null;
   faces: { by: number; d: Int8Array }[] | null;
   paint: Uint8Array | null;
+  /** a headcloth: which of the kit's lifts (`PeopleKit.lifts`) is its first point's; -1: none */
+  lift: number;
   /** tied to the skin: three of its points a point (every fourth is spare), and how much of each, of 255 */
   bind: Uint16Array | null;
   bindw: Uint8Array | null;
@@ -205,6 +210,26 @@ export class PeopleKit {
   join(buffer: ArrayBuffer): void {
     const [header, , base] = opened(buffer), data = new Uint8Array(buffer, base);
     for (const h of header.parts) if (!this.at.has(h.name)) { this.at.set(h.name, { h, data }); this.header.parts.push(h); }
+    if (this.lifted) { this.lifted.dispose(); Object.assign(this.lifted.image, this.lifting()); this.lifted.needsUpdate = true; }
+  }
+
+  private lifted: THREE.DataTexture | null = null;
+  /** How the headcloths go when an arm's lifted under them, as the shader takes it (scarf.ts): four texels a point. */
+  get lifts(): THREE.DataTexture {
+    if (this.lifted) return this.lifted;
+    const { data, width, height } = this.lifting(), t = this.lifted = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.ByteType);
+    t.needsUpdate = true;
+    return t;
+  }
+  private lifting(): { data: Int8Array<ArrayBuffer>; width: number; height: number } {
+    const all = [...this.at.values()].filter(({ h }) => h.lift), height = Math.max(1, Math.ceil((Math.max(0, ...all.map(({ h }) => h.lift![0] + h.n)) * 4) / LIFT_WIDE));
+    const data = new Int8Array(LIFT_WIDE * height * 4), out = new Int8Array(65536 * 4);
+    for (const { h, data: from } of all) for (let k = 0; k < 4; k++) {
+      const [by, at, len] = h.lift![k + 1] as Moves, is = Math.round((by * 127 * 127) / LIFT_IS[(k % 2) as 0 | 1]);
+      MeshoptDecoder.decodeVertexBuffer(new Uint8Array(out.buffer), h.n, 4, from.subarray(at, at + len));
+      for (let i = 0; i < h.n; i++) { const o = ((h.lift![0] + i) * 4 + k) * 4; for (let c = 0; c < 3; c++) data[o + c] = out[i * 4 + c]!; data[o + 3] = is; }
+    }
+    return { data, width: LIFT_WIDE, height };
   }
 
   get names(): string[] {
@@ -270,6 +295,7 @@ export class PeopleKit {
       mime: h.mime ? new Int8Array(vertices(h.mime, 4).buffer) : null,
       moves: h.moves ? this.header.shapes.map(k => (h.moves![k] ? moves(h.moves![k]!) : null)) : null,
       faces: h.faces ? h.faces.map(moves) : null,
+      lift: h.lift ? h.lift[0] : -1,
       paint: h.paint ? vertices(h.paint, 4) : null,
       ...(h.bind ? tied(vertices(h.bind, 4), this.piece(`skin_${h.sex as Sexed}`).lods[0]!) : { bind: null, bindw: null }),
       cover: h.cover ? new Uint32Array(vertices(h.cover, 4).buffer) : null,
