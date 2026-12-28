@@ -121,7 +121,19 @@ def opened(P, bones):
     ramp = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
     k = np.clip(6 * w * (1 - w), 0, 1) * ramp(0.05, -0.35, n[:, 1])
     n = P.n * (1 - k[:, None]) + n * k[:, None]
-    P.n = n / np.maximum(1e-9, np.linalg.norm(n, axis=1, keepdims=True))
+    n /= np.maximum(1e-9, np.linalg.norm(n, axis=1, keepdims=True))
+    # (and never away from a triangle it's a corner of)
+    t = P.lods[0]
+    f = np.cross(P.p[t[:, 1]] - P.p[t[:, 0]], P.p[t[:, 2]] - P.p[t[:, 0]])
+    f /= np.maximum(1e-12, np.linalg.norm(f, axis=1, keepdims=True))
+    for _ in range(12):
+        e = n.copy()
+        for c in range(3):
+            i = t[:, c]
+            bad = ((n[i] * f).sum(1) < 0) & (k[i] > 0)
+            np.add.at(e, i[bad], 0.4 * f[bad])
+        n = e / np.maximum(1e-9, np.linalg.norm(e, axis=1, keepdims=True))
+    P.n = n
 
 
 def moves8(d, least=1e-4):

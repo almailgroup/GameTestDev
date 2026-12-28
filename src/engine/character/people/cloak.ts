@@ -19,13 +19,15 @@ export const HUNG: ReadonlySet<string> = new Set(["dishdasha", "abaya", "abaya_w
  * The parts of the legs that push, left then right: thigh, shin, sole and instep. The first two are rods
  * from one joint to the next; the others lie in the foot, from one place in it to another (from its joint).
  * The sole, from the heel to under the toes, pushes only the back of the robe (it's what's behind when a
- * foot is lifted), and the instep the front (as far as the middle: toes stick out under a hem).
+ * foot is lifted), and the instep the front (as far as the middle: toes stick out under most hems).
  */
 type Place = readonly [number, number, number];
 const LEGS = ["l", "r"].flatMap(s => [
   { from: `thigh_${s}`, to: `calf_${s}` }, { from: `calf_${s}`, to: `foot_${s}` },
   { from: `foot_${s}`, a: [0, -0.05, -0.05], b: [0, -0.048, 0.16], thick: 0.052 }, { from: `foot_${s}`, a: [0, 0, 0], b: [0, -0.04, 0.075], thick: 0.04 },
 ]) as readonly { from: string; to?: string; a?: Place; b?: Place; thick?: number }[];
+/** a hem that comes down to the floor, m, has no toes sticking out under it: it lies over them, and the instep pushes to there */
+const FLOOR = 0.06, TOES: Place = [0, -0.045, 0.135];
 const PARTS = 4, ROD = PARTS * 6;
 /** how many places along a part of a leg its thickness is measured at */
 const STATIONS = 6;
@@ -162,7 +164,7 @@ export class Drape {
     this.rodBones = new Int16Array(LEGS.length * 2);
     this.thick = new Float32Array(LEGS.length * STATIONS);
     LEGS.forEach(({ from, to, a: near, b: far_, thick }, s) => {
-      const o = joint(from), put = (p: Place): Place => [o[0] + p[0], o[1] + p[1], o[2] + p[2]], a = near ? put(near) : o, b = to ? joint(to) : put(far_!);
+      const o = joint(from), put = (p: Place): Place => [o[0] + p[0], o[1] + p[1], o[2] + p[2]], a = near ? put(near) : o, b = to ? joint(to) : put(s % PARTS === 3 && this.hem < FLOOR ? TOES : far_!);
       this.rods.set([...a, ...b], s * 6);
       const own = this.rodBones[s * 2] = names.indexOf(from), other = this.rodBones[s * 2 + 1] = to ? names.indexOf(to) : own;
       if (thick) { this.thick.fill(thick, s * STATIONS, (s + 1) * STATIONS); return; }

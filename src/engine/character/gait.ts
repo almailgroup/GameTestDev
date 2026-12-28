@@ -102,7 +102,7 @@ export const STYLES: Record<Exclude<GaitStyle, "plain" | "player" | "steady">, P
   /** long easy steps, chest up, arms free, taking their room */
   confident: { walk: 1.45, step: 1.13, bounce: 1.35, sway: 0.008, hipTurn: 0.05, shoulders: 0.11, lean: -0.05, swing: [1.25, 1.25], wide: 0.09, chin: -0.07, toeOut: 0.1, runStep: 1.08, runSwing: 1.15 },
   /** the end of a long day: feet hardly off the ground, head down, arms hanging */
-  shuffle: { walk: 1, step: 0.94, bounce: 0.45, soft: 0.02, lean: 0.13, swing: [0.45, 0.45], wide: -0.02, chin: 0.16, lift: 0.4, heavy: 0.5, runStep: 0.92, runLean: 0.06, runSwing: 0.75, runLift: 0.7 },
+  shuffle: { walk: 1, step: 0.94, bounce: 0.45, soft: 0.02, lean: 0.13, swing: [0.45, 0.45], wide: -0.02, chin: 0.16, lift: 0.37, heavy: 0.5, runStep: 0.92, runLean: 0.06, runSwing: 0.75, runLift: 0.7 },
   /** off to work: quick steps, leaning into it, elbows bent */
   brisk: { walk: 1.75, step: 0.92, bounce: 0.85, hipTurn: 0.03, shoulders: 0.05, lean: 0.06, swing: [1.25, 1.25], elbow: 0.4, chin: 0.02, runStep: 0.96, runLean: 0.03 },
   /** nowhere to be: slow, loose, toes out, weight rolling from foot to foot */
