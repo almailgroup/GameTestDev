@@ -71,7 +71,8 @@ export class Roadside {
     const car = o.car(s.id), far = Math.hypot(n.x - s.at.x, n.z - s.at.z);
     // (left behind; or somebody's gone off with it)
     if (!car || car.driven || far > GONE) { this.end(!!car && !car.driven); return; }
-    if (!s.e?.here) { if (far > 45 || !s.e) { const p = beside(car, car.length * 0.5 + 0.1); s.e = s.state === "done" ? s.e : o.person(p, car.yaw + Math.PI / 2 * -1); } }
+    // (whoever it was has been wanted elsewhere: not met yet, somebody's there all the same)
+    if (!s.e?.here) { if (far > 45 || !s.e || !s.asked) { const p = beside(car, car.length * 0.5 + 0.1); s.e = s.state === "done" ? s.e : o.person(p, car.yaw + Math.PI / 2 * -1); } }
     if (s.state === "done") { if (far > 60) this.end(true); return; }
     if (!s.e?.here) { o.prompt("help", null); return; }
     const near = Math.hypot(s.e.x - n.x, s.e.z - n.z);

@@ -12,8 +12,9 @@ export interface ReadingWorld {
   stage: HTMLElement; scene: THREE.Scene; input: Input; player: Player;
   prompt: (key: string, p: { text: Text; at: () => { x: number; z: number }; r: number; act: () => void } | null) => void;
   say: (t: Text) => string;
-  /** where you arrive at each landmark, and the way it's from there */
-  places: readonly { id: string; x: number; z: number; heading: number }[];
+  /** each landmark's way in; `arrive` is where you're put down going there, and the way it's from that */
+  places: readonly { id: string; x: number; z: number }[];
+  arrive: (id: string) => { x: number; z: number; heading: number } | null;
   ground: (x: number, z: number) => number;
   /** room for it there: off the road, nothing stood on it, not in the sea */
   clear: (x: number, y: number, z: number) => boolean;
@@ -44,7 +45,7 @@ export class Reading {
     const { o } = this, { input } = o, p = o.player.character.root.position;
     if (this.open) {
       this.since += real;
-      const s = this.open, done = this.since > 0.25 && (input.padTapped("B") || input.padTapped("Y") || input.padTapped("A") || input.tapped("KeyE") || input.tapped("Space") || input.tapped("KeyZ") || ctl.punch || Math.hypot(ctl.moveX, ctl.moveY) > 0.7);
+      const s = this.open, done = this.since > 0.25 && (input.padTapped("B") || input.padTapped("A") || input.tapped("Space") || input.tapped("KeyZ") || ctl.punch || Math.hypot(ctl.moveX, ctl.moveY) > 0.7);
       ctl.jump = ctl.punch = ctl.crouch = false;
       if (done || !free || Math.hypot(s.x - p.x, s.z - p.z) > 2.6) this.shut(); else ctl.moveX = ctl.moveY = 0;
       return;
@@ -54,7 +55,7 @@ export class Reading {
     for (const at of o.places) {
       const words = PLAQUES[at.id], have = this.up.get(at.id), d = Math.hypot(at.x - p.x, at.z - p.z);
       if (!words) continue;
-      if (!have && d < NEAR) this.raise(at, words);
+      if (!have && d < NEAR) { const to = o.arrive(at.id); if (to) this.raise(at.id, to, words); }
       else if (have && d > GONE) { have.mesh.removeFromParent(); have.free(); this.up.delete(at.id); }
     }
     let near: Stone | null = null;
@@ -68,29 +69,31 @@ export class Reading {
 
   private show(s: Stone): void {
     const { o } = this;
-    o.prompt("read", null);
+    // (the same button puts it away: and isn't a car's door meanwhile)
+    o.prompt("read", { text: T("Done", "تم"), at: () => s, r: 2.7, act: () => this.shut() });
     this.open = s; this.since = 0;
     this.card.replaceChildren();
     const add = (tag: string, text: string, cls = "") => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; this.card.append(e); };
     add("h2", o.say(s.p.name));
     s.p.lines.forEach((l, i) => add("p", o.say(l), i ? "" : "when"));
-    add("small", o.input.lastDevice === "controller" ? "B: done" : o.input.lastDevice === "touch" ? "Tap to close" : "E: done");
     this.card.setAttribute("aria-label", o.say(s.p.name));
     this.card.dir = "auto"; this.card.hidden = false;
   }
-  private shut(): void { this.open = null; this.card.hidden = true; }
+  private shut(): void { this.open = null; this.card.hidden = true; this.o.prompt("read", null); this.look = 0.4; }
 
   /** By the way in, a little to one side of it; on the first bit of ground with room. */
-  private raise(at: { id: string; x: number; z: number; heading: number }, p: Plaque): void {
+  private raise(id: string, at: { x: number; z: number; heading: number }, p: Plaque): void {
     const { o } = this, s = Math.sin(at.heading), c = Math.cos(at.heading);
-    for (const [on, side] of [[3.5, 1.8], [3.5, -1.8], [2, 3], [2, -3], [6, 2.5], [6, -2.5], [0, 4.5], [0, -4.5], [-3, 3], [-3, -3], [9, 0]] as const) {
+    for (const [on, side] of [[3.5, 1.8], [3.5, -1.8], [2, 3], [2, -3], [6, 2.5], [6, -2.5], [0, 4.5], [0, -4.5], [-3, 3], [-3, -3], [9, 0], [9, 4], [9, -4], [0, 8], [0, -8], [14, 0], [14, 5], [14, -5], [20, 0], [20, 6], [20, -6]] as const) {
       const x = at.x + s * on + c * side, z = at.z + c * on - s * side, y = o.ground(x, z);
       if (Math.abs(o.ground(x + 0.4, z) - y) > 0.08 || Math.abs(o.ground(x, z + 0.4) - y) > 0.08 || !o.clear(x, y, z)) continue;
-      // (its face to whoever's come: the landmark behind it)
-      const yaw = at.heading + Math.PI, mesh = this.shape().clone();
+      // (its face to whoever's come: the landmark behind it; and room to stand and read it)
+      const yaw = at.heading + Math.PI, rx = x + Math.sin(yaw), rz = z + Math.cos(yaw);
+      if (Math.abs(o.ground(rx, rz) - y) > 0.12 || !o.clear(rx, o.ground(rx, rz), rz)) continue;
+      const mesh = this.shape().clone();
       mesh.position.set(x, y, z); mesh.rotation.y = yaw;
       o.scene.add(mesh);
-      this.up.set(at.id, { p, x, y, z, yaw, mesh, free: o.solid(x, y, z, yaw, W, H, D) });
+      this.up.set(id, { p, x, y, z, yaw, mesh, free: o.solid(x, y, z, yaw, W, H, D) });
       return;
     }
   }

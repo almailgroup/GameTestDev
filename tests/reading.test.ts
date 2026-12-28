@@ -19,7 +19,7 @@ function at(o: { clear?: (x: number, z: number) => boolean; ar?: boolean } = {})
   const pos = new THREE.Vector3(), move = { heading: 0 }; let n = 0;
   const r = new Reading({
     stage: stage as never, scene, input: { padTapped: (k: string) => taps.has(k), tapped: () => false, lastDevice: "controller" } as never, player: { character: { root: { position: pos } }, move } as never,
-    prompt: (k, p) => { if (p) prompts.set(k, p.act); else prompts.delete(k); }, say: t => (o.ar ? t.ar : t.en), places: [{ id: "towers", x: 0, z: 0, heading: 0 }, { id: "nothing-written", x: 5, z: 0, heading: 0 }],
+    prompt: (k, p) => { if (p) prompts.set(k, p.act); else prompts.delete(k); }, say: t => (o.ar ? t.ar : t.en), places: [{ id: "towers", x: 0, z: 0 }, { id: "nothing-written", x: 5, z: 0 }], arrive: () => ({ x: 0, z: 0, heading: 0 }),
     ground: () => 2, clear: (x, _y, z) => o.clear?.(x, z) ?? true, solid: () => { const i = ++n; solid.add(i); return () => solid.delete(i); },
   });
   const step = (secs: number, c: Partial<Controls> = {}) => { const ctl = { moveX: 0, moveY: 0, ...c } as Controls; for (let t = 0; t < secs; t += 0.1) r.update(0.1, true, ctl); taps.clear(); return ctl; };
@@ -51,8 +51,11 @@ describe("the plaques", () => {
       s.move.heading = 0; s.step(1); s.prompts.get("read")!();
       expect(s.card.hidden).toBe(false); expect(s.card.children[0]!.textContent).toBe(ar ? PLAQUES.towers!.name.ar : "Kuwait Towers");
       expect(s.step(0.5, { moveX: 0.4 }).moveX).toBe(0); expect(s.r.reading).toBe(true);
+      expect(s.prompts.has("read")).toBe(true);
       if (ar) s.step(0.2, { moveY: 1 }); else { s.taps.add("B"); s.step(0.1); }
-      expect(s.r.reading).toBe(false); expect(s.card.hidden).toBe(true);
+      expect(s.r.reading).toBe(false); expect(s.card.hidden).toBe(true); expect(s.prompts.has("read")).toBe(false);
+      // (and by the button that opened it)
+      s.step(1); s.prompts.get("read")!(); s.prompts.get("read")!(); expect(s.r.reading).toBe(false);
     }
   });
 });
