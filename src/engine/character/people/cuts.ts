@@ -404,13 +404,13 @@ const loose = (v: Vary, at: number, thick: number, more: Partial<Style> = {}): S
     // (it goes over into what hangs here higher, there lower, lock by lock: all round at one height that was the brim of a cap)
     out.edge = e - 0.018 * (0.5 + 0.3 * Math.sin(round * 19 + 9 * v.long) + 0.2 * Math.sin(round * 37 + 7 * v.low)) * ease(0.035, 0.015, p.z) * ease(1.655, 1.625, p.y);
     out.full = p.z > 0.045 ? sparse(e, 0.015) : 1;
-    out.thick = thick * (1 + 0.15 * v.long) * mix(1.25, 1.75 * mix(0.65, 1, ease(0.085, 0.035, p.z)), k) * (1 - 0.72 * apart * k);
+    out.thick = thick * (1 + 0.15 * v.long) * mix(1.25, mix(1.25, 1.9, Math.exp(-((p.x / 0.045) ** 2))) * mix(0.7, 1, ease(0.085, 0.035, p.z)), k) * (1 - 0.6 * mix(0.4, 1, ease(-0.01, 0.05, p.z)) * apart * k);
     // (to either side from the parting, and round from where that ends at the crown)
     const x = p.x - at * v.part, z = Math.min(0, p.z + 0.035), l = Math.hypot(x, z) || 1, far = ease(0, -0.012, z);
     out.way = [mix(side, x / l, far) * k, mix(-1, -0.35, k), mix(mix(-0.12, -0.18 * ease(0.09, 0.04, p.z), k), z / l * k, far)];
   }, down: true, part: at * v.part, shade: 0.5, even: 3, taper: p => [mix(0.6, 0.15, front(p)), mix(0.012, 0.026, front(p))], over: p => mix(0.012, 0.0015, ease(0.02, 0.05, p[2])),
   // (along the parting the scalp is to be seen)
-  cover: p => 0.85 * (p.z > 0.01 ? ease(0.001, 0.018, line(p)) : 1) * ease(1.600, 1.625, p.y) * (1 - 0.95 * Math.exp(-(((p.x * v.part - at) / 0.0075) ** 2)) * ease(-0.050, -0.030, p.z)), ...more },
+  cover: p => 0.85 * (p.z > 0.01 ? ease(0.001, 0.018, line(p)) : 1) * ease(1.600, 1.625, p.y) * (1 - 0.95 * Math.exp(-(((p.x * v.part - at) / 0.0125) ** 2)) * ease(-0.050, -0.030, p.z)), ...more },
   // (over the face: round the ears it hangs)
   p => (p.z > 0.045 ? line(p) : -1));
 };
