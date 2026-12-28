@@ -44,7 +44,10 @@ export function* buildHall(d: Draft, hall: Hall, lite: boolean): Generator<Chunk
     const up = (b[0]! - a[0]!) * (e[2]! - a[2]!) - (b[2]! - a[2]!) * (e[0]! - a[0]!) < 0, same = up === p.up, M = high && p.m.pat === FLOOR ? { ...p.m, pat: FLOOR_HIGH } : p.m;
     job((a[0]! + c[0]!) / 2, (a[2]! + c[2]!) / 2, a[1]!, m => { if (same) m.quad(a, b, c, e, M, uv); else m.quad(a, e, c, b, M, [uv[0]!, uv[1]!, uv[6]!, uv[7]!, uv[4]!, uv[5]!, uv[2]!, uv[3]!]); });
   }
-  for (const w of d.walls) if (w.hall === hall) {
+  // (a wall that goes straight on in another has no end there: its edge would show as a bright thread down the joint)
+  const here = d.walls.filter(w => w.hall === hall), way = here.map(w => { const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); return [(w.b[0] - w.a[0]) / l, (w.b[1] - w.a[1]) / l] as const; });
+  const goesOn = (i: number, end: "a" | "b"): boolean => { const w = here[i]!, p = w[end]; return here.some((o, k) => { if (k === i) return false; const q = o[end === "a" ? "b" : "a"]; return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) < 0.06 && way[i]![0] * way[k]![0] + way[i]![1] * way[k]![1] > 0.9999 && Math.abs(o.y0 - w.y0) < 0.02 && (o.y1 > w.y1 - 0.02 || w.y1 > U + 5 && o.y1 > U + 5); }); };
+  for (const [at, w] of here.entries()) {
     const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), n = Math.max(1, Math.round(L / 5)), nx = -(w.b[1] - w.a[1]) / L, nz = (w.b[0] - w.a[0]) / L, ys = [w.y0];
     for (const s of [1.2, 4.5, 10]) if (w.y1 - w.y0 > s * 1.35) ys.push(w.y0 + s);
     ys.push(w.y1);
@@ -60,7 +63,7 @@ export function* buildHall(d: Draft, hall: Hall, lite: boolean): Generator<Chunk
         }
         m.quad(P(s0, w.y1, o), P(s1, w.y1, o), P(s1, w.y1, -o), P(s0, w.y1, -o), w.back ?? w.m);
         m.quad(P(s1, w.y0, o), P(s0, w.y0, o), P(s0, w.y0, -o), P(s1, w.y0, -o), w.back ?? w.m);
-        if (k === 0) m.quad(P(0, w.y0, -o), P(0, w.y0, o), P(0, w.y1, o), P(0, w.y1, -o), w.m); if (k === n - 1) m.quad(P(L, w.y0, o), P(L, w.y0, -o), P(L, w.y1, -o), P(L, w.y1, o), w.m);
+        if (k === 0 && !goesOn(at, "a")) m.quad(P(0, w.y0, -o), P(0, w.y0, o), P(0, w.y1, o), P(0, w.y1, -o), w.m); if (k === n - 1 && !goesOn(at, "b")) m.quad(P(L, w.y0, o), P(L, w.y0, -o), P(L, w.y1, -o), P(L, w.y1, o), w.m);
       });
     }
   }
