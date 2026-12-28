@@ -93,6 +93,8 @@ function land(d: Draft, P: I.Palette, r: () => number): void {
     // the floor from the glass back to the wall; two darker ways through it, from the doors to the stairs and from customs to the doors
     d.patch(n, 17, (s, t) => { const p = f.p(aE + (aW - aE) * s), u = L.u1 + (L.u0 - L.u1) * s, k = t, q = f.off(aE + (aW - aE) * s, -0.05); return [q[0] * (1 - k) + u * k, p[1] + (L.back - p[1]) * t] as const; }, T.STONE, true);
     lining(d, 1, shellAt(1, L.u1, 160).t, shellAt(1, L.u0, 160).t, (_u, v) => v < 89.6, 40, 12);
+    // (the shell stops short of the wall at the far corner: a level soffit from its edge to it)
+    const e0 = shellAt(1, L.u1 + 3, 98).t, e1 = shellAt(1, 72, 90).t; d.patch(14, 2, (s, t) => { const p = under(1, e0 + (e1 - e0) * s, 0.998); return [p[0], Math.min(p[2], 89.5) * t + p[2] * (1 - t), F0 + p[1] - 0.02 - d.y] as const; }, HIGH, false, { walk: false });
     // before the doors: paving down to the road, 1 in 20
     d.patch(n, 3, (s, t) => { const q = f.off(aE + (aW - aE) * s, -0.04 - 13 * t); return [q[0], q[1], -0.01 - 0.42 * Math.min(1, t * 1.05) - (t === 1 ? 0.5 : 0)] as const; }, mat("#b9ae9c", Layer.Paving, 0.1), true);
     for (const k of DOORS) {

@@ -91,6 +91,7 @@ import { loadRoadsideIndex, roadsideSites } from "./roadside/data";
 import { RealRoadside } from "./roadside/RealRoadside";
 import { RealInteriors } from "./interiors/RealInteriors";
 import { withKerb } from "./airport/kerb";
+import { Offers as TerminalOffers } from "./airport/offers";
 import { Terminal } from "./airport/Terminal";
 import { prayerPull } from "../life/prayer";
 import { People as TerminalPeople } from "./airport/People";
@@ -423,7 +424,11 @@ export async function startReal(s: Shared): Promise<void> {
   terminal = airfield && devOption("terminal") !== "0" ? new Terminal({ scene, physics: world, mobile: quality.mobile, lamps, planes, furniture: LAYER_FURNITURE, compile: o => renderer.compileAsync(o, camera, scene), hour: () => env.timeOfDay }) : null;
   if (terminal) terminal.move = (at, heading) => { player.respawn(new THREE.Vector3(at.x, at.y, at.z), heading); follow.snapBehind(player.character.root.position, heading, player.params.height / 100); };
   // (who's in it, once it's in: `&folk=0`, nobody)
-  if (terminal && devOption("folk") !== "0") terminal.onReady = t => { t.dwellers.push(new TerminalPeople(t, { assets, mobile: quality.mobile, hour: () => env.timeOfDay, prays: () => prayerPull(env.timeOfDay).pray, sound: () => sound.room, compile: o => renderer.compileAsync(o, camera, scene) })); };
+  if (terminal) terminal.onReady = t => {
+    // (its counters: paid from the phone's wallet)
+    t.offers.push(new TerminalOffers(t.data!, () => { const v = services?.services; return v ? { pay: (en, ar, fils) => !v.money.pay(v.money.ref("shop"), { en, ar }, fils), have: w => v.energy.have(w), toast: m => hud.toast(m) } : null; }));
+    if (devOption("folk") !== "0") t.dwellers.push(new TerminalPeople(t, { assets, mobile: quality.mobile, hour: () => env.timeOfDay, prays: () => prayerPull(env.timeOfDay).pray, sound: () => sound.room, compile: o => renderer.compileAsync(o, camera, scene) }));
+  };
   // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays
   const bayCars = new BayCars(sites, { sites: realSites, spots: airfield ? withKerb(infra) : infra, ground: rw, solids });
   // (parked cars are solid as plain boxes: climbed, he stood on the box, in the air over the bonnet)

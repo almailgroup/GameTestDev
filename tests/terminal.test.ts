@@ -3,8 +3,10 @@ import { dataOf, draftOf, navOf, type TerminalData } from "../src/world/real/air
 import { lengthOf } from "../src/world/real/airport/escalator";
 import { Flights } from "../src/world/real/airport/flights";
 import { Folk, loop, type Soul } from "../src/world/real/airport/folk";
-import { G, U, type P2 } from "../src/world/real/airport/frame";
+import { G, toLocal, toWorld, TURN, U, type P2 } from "../src/world/real/airport/frame";
+import { kerbSpots } from "../src/world/real/airport/kerb";
 import { run, type NavFloor } from "../src/world/real/airport/nav";
+import { Offers } from "../src/world/real/airport/offers";
 
 let d: TerminalData, nav: NavFloor[];
 beforeAll(() => { d = dataOf(draftOf()); nav = d.nav.map(navOf); }, 60000);
@@ -67,4 +69,23 @@ describe("the people in it", () => {
     expect(count(4)).toBeLessThan(count(20) * 0.8);
   });
   it("a bag goes round its belt without a jump", () => { for (const b of [1, 2, 3]) { let a = loop(b, 0); for (let s = 0.05; s < 60; s += 0.05) { const q = loop(b, s); expect(Math.hypot(q[0] - a[0], q[1] - a[1])).toBeLessThan(0.06); a = q; } } });
+});
+
+describe("Terminal 2's counters and kerb", () => {
+  it("sells a coffee to whoever's at the counter and turned to it, once at a time, and only if they can pay", () => {
+    let now = 0, purse = 2000; const said: string[] = [], had: string[] = [];
+    const o = new Offers(d, () => ({ pay: (_e, _a, f) => f <= purse && ((purse -= f), true), have: w => had.push(w), toast: t => said.push(t) }), () => now);
+    expect(o.count).toBeGreaterThan(10);
+    const c = d.places.find(p => p.kind === "counter" && p.of === "shop:coffee")!, [x, z] = toWorld(c.u, c.v), at = { x, y: c.y, z }, a = c.yaw + TURN, to = { x: Math.sin(a), z: Math.cos(a) };
+    expect(o.what(at, { x: -to.x, z: -to.z })).toBeNull(); expect(o.what({ ...at, y: at.y + 6 }, to)).toBeNull();
+    expect(o.what(at, to)).toMatch(/coffee/); o.act(); expect(purse).toBe(750); expect(had).toEqual(["drink"]);
+    expect(o.what(at, to)).toBeNull(); now = 7000; expect(o.what(at, to)).toMatch(/coffee/); o.act(); expect(purse).toBe(750); expect(had).toHaveLength(1); expect(said).toHaveLength(2);
+    // the hospitality corner's cup costs nothing
+    now = 20000; const g = d.places.find(p => p.kind === "browse" && p.of.startsWith("welcome"))!, [gx, gz] = toWorld(g.u, g.v), b = g.yaw + TURN; expect(o.what({ x: gx, y: g.y, z: gz }, { x: Math.sin(b), z: Math.cos(b) })).toMatch(/qahwa/); o.act(); expect(purse).toBe(750); expect(had).toHaveLength(2);
+  });
+  it("has its taxis in a rank before the arrivals' doors, clear of each other", () => {
+    const k = kerbSpots(), taxis = k.filter(q => q.category === "taxi"); expect(taxis.length).toBeGreaterThan(6);
+    for (const q of taxis) expect(toLocal(q.x, q.z)[0]).toBeLessThan(-50);
+    for (let i = 0; i < k.length; i++) for (let j = 0; j < i; j++) expect(Math.hypot(k[i]!.x - k[j]!.x, k[i]!.z - k[j]!.z)).toBeGreaterThan(6.5);
+  });
 });
