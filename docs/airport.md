@@ -100,7 +100,7 @@ and its roof is a shell with a hall's height under it. `src/world/real/airport/`
 
 ### Its people
 
-- `folk.ts` (no drawing in it) is everybody: 340 at most, 120 on a phone (staff counted), fewer at night. Travellers alone, in pairs, in families
+- `folk.ts` (no drawing in it) is everybody: 340 at most, 160 on a phone (staff counted), fewer at night. Travellers alone, in pairs, in families
   and groups, crews, staff at their desks, officers, cleaners, people meeting somebody. Each has a list of things to do in order,
   written as a generator (`leaves`, `lands`, `greets`, `crews`, `serves`, `rounds`), and goes from one to the next.
   Queues are places in a line that move up at a walk, with places behind its end for those who don't fit in it yet; people pass each other on their own side, and one who can't get by finds

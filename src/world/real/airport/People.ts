@@ -39,7 +39,7 @@ export class People implements Dweller {
 
   constructor(private readonly terminal: Terminal, private readonly o: { assets: CharacterAssets; mobile: boolean; hour(): number; prays?(): boolean; sound?(): { ctx: AudioContext; out: AudioNode } | null; physics?: PhysicsWorld; compile?: (o: THREE.Object3D) => Promise<unknown> }) {
     const d = terminal.data!;
-    this.folk = new Folk(d, { max: o.mobile ? 120 : 340, seed: 77, ways: { ask: (level, a, b, taste, then) => terminal.way(level, a, b, taste, then) }, flights: terminal.flights, hour: o.hour, seen: (u, v, y) => this.sees(u, v, y), ...(o.prays ? { prays: o.prays } : {}) });
+    this.folk = new Folk(d, { max: o.mobile ? 160 : 340, seed: 77, ways: { ask: (level, a, b, taste, then) => terminal.way(level, a, b, taste, then) }, flights: terminal.flights, hour: o.hour, seen: (u, v, y) => this.sees(u, v, y), ...(o.prays ? { prays: o.prays } : {}) });
     this.bodies = new Bodies(o.assets, { mobile: o.mobile });
     this.solids = o.physics ? new Solids(o.physics) : null;
     this.bags = new Luggage(boardsNames, { case: 200, lying: 90, pack: 120, trolley: 30, phone: 80, board: 24, dark: 400 });

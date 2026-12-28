@@ -222,7 +222,8 @@ export class Folk {
     for (const q of this.queues.values()) q.tick(dt, this.bar);
     for (const p of this.souls) {
       if (!p.script) continue;
-      if (p.script.next().done) { p.script = null; p.on = false; p.show = 0; this.drop(p); }
+      let over = true; try { over = !!p.script.next().done; } catch (e) { if (!this.wrong) { this.wrong = true; console.warn("terminal folk", p.role, e); } }
+      if (over) { p.script = null; p.on = false; p.show = 0; this.drop(p); }
       if (p.on) { p.show = clamp(p.show + (p.going ? -dt / 0.7 : dt / 0.5), 0, 1); p.sat = clamp(p.sat + (p.sits ? dt / 1.15 : -dt / 1.15), 0, 1); }
     }
     for (let k = this.loose.length - 1; k >= 0; k--) { const b = this.loose[k]!; if (b.gone) this.loose.splice(k, 1); else this.carry(b, dt); }
@@ -243,7 +244,8 @@ export class Folk {
   private look(): void {
     this.belts();
     this.boarding.clear(); this.gates.clear();
-    for (const f of this.o.flights.departures) if (f.plane && f.gate >= 29) { this.gates.add(f.gate); if (f.state === "boarding" || f.state === "final") this.boarding.add(f.gate); }
+    // (its own gates only: the others' ways go off past its ends)
+    for (const f of this.o.flights.departures) if (f.plane && this.queues.has(`gate:${f.gate}`)) { this.gates.add(f.gate); if (f.state === "boarding" || f.state === "final") this.boarding.add(f.gate); }
     if ((this.due -= 1) > 0) return;
     const b = bustle(this.o.hour()); let out = 0, all = 0;
     for (const y of this.pool) { all += y.all.length; if (y.all.some(p => p.script)) out += y.all.length; }
@@ -501,6 +503,8 @@ export class Folk {
   private lane(o: { u: number; v: number; level: Level }, x: number, y: number, p: Soul): number { const nav = this.nav[o.level]!; for (const w of [1 + p.side * 0.5 + (p.id % 3) * 0.25, 0.7, 0.35]) if (nav.open(o.u + x * w, o.v + y * w)) return w; return 0; }
   /** in through a portal: when there's room, and nobody would see them come out of nothing */
   /** when somebody last came in at each door */
+  /** (somebody whose day went wrong goes home; said once) */
+  wrong = false;
   private readonly came = new Map<string, number>(); private clock = 0;
   private *enter(p: Soul, id: string): Generator<void, boolean, void> {
     const o = this.d.portals.find(q => q.id === id)!, du = o.mouth[0] - o.u, dv = o.mouth[1] - o.v, l = Math.hypot(du, dv) || 1, w = this.lane(o, dv / l, -du / l, p), u = o.u + dv / l * w, v = o.v - du / l * w;

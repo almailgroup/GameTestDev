@@ -31,12 +31,14 @@ describe("Terminal 2's floors", () => {
 });
 
 describe("the people in it", () => {
-  const planes = [0, 1, 2, 3].map(k => ({ id: k + 1, airline: "kuwait", stage: "parked", stand: k, wait: 70 + k * 100, d: 0 }));
+  // (the last two at gates the next pier has: nobody here waits at those)
+  const planes = [0, 1, 2, 3, 4, 7].map(k => ({ id: k + 1, airline: "kuwait", stage: "parked", stand: k, wait: 70 + k * 100, d: 0 }));
   const live = (max: number, minutes: number, hour: number, look: (f: Folk, t: number) => void): Folk => {
     const flights = new Flights(), upd = () => { for (const p of planes) if (p.wait <= 0) { p.wait = 420; p.id += 10; } flights.update(planes as never, k => `2${29 + k}`, hour * 60, 1 / 60); };
     const f = new Folk(d, { max, flights, hour: () => hour, seen: () => false, ways: { ask: (l, a, b, t, then) => then(run(f.nav[l]!.way(a, b, t))) } });
     upd(); f.fill(); const dt = 1 / 20;
     for (let n = 0; n < minutes * 60 / dt; n++) { for (const p of planes) p.wait -= dt; if (n % 20 === 0) upd(); f.tick(dt, null); look(f, n * dt); }
+    expect(f.wrong).toBe(false);
     return f;
   };
   it("nobody jumps, walks through anybody, waits for ever, or goes out onto the apron", { timeout: 120000 }, () => {
