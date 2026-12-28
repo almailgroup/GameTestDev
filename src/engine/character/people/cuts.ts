@@ -337,11 +337,14 @@ const longer = (v: Vary, mid: boolean): Style => {
 
 /** round the ears, how far off them, m */
 const offEar = (p: Place): number => (Math.abs(p.x) > 0.05 ? (Math.hypot((p.y - 1.629) / 0.019, (p.z - 0.004 - (p.y - 1.629) * 0.15) / 0.011) - 1) * 0.011 : 1);
+/** inside her neck: from the middle of a head some of that is seen first */
+const throat = (p: Place): boolean => p.y < 1.630 && p.z > -0.040 && Math.abs(p.x) < 0.040;
 /**
  * In from the line a woman's hair starts at, lower than his and round: over the face where the skin's paint has it, in
  * front of an ear down in a point, and down the neck to a line of its own, lowest a little to either side of the middle.
  */
 const herLine = (p: Place, v: Vary): number => {
+  if (throat(p)) return -1;
   const x = Math.abs(p.x), back = ease(0.004, -0.018, p.z), own = 0.004 * (v.low - 0.5) * front([p.x, p.y, p.z]);
   const nape = 1.592 - 0.012 * v.round - 0.006 * Math.exp(-(((x - 0.022) / 0.011) ** 2)) + 0.45 * Math.max(0, x - 0.034) + 0.22 * Math.max(0, p.z + 0.055);
   const face = Math.max(x > 0.045 ? Math.min(p.z - 0.006, 0.030 + 0.42 * (p.y - 1.645) - p.z, (p.y - 1.620 - 0.006 * v.round) * 0.8, 0.012) : -1, Math.min((p.scalp - 0.42) * 0.022 + own, p.y < 1.642 && p.z > 0 ? p.z - 0.029 : 1));
@@ -351,7 +354,7 @@ const herLine = (p: Place, v: Vary): number => {
 const fringed = (all: Style, line: (p: Place) => number): Style => ({
   ...all, stubble: { ...stubble(() => 0, () => 1, all), lay(p, out) {
     all.lay(p, out);
-    const e = line(p);
+    const e = throat(p) ? -1 : line(p);
     out.edge = Math.min(e + 0.0085, 0.020 - e); out.thick = 0.0013; out.full = ease(-0.0085, 0.008, e);
   }, rim: () => [1, 0.001] },
 });
@@ -383,8 +386,9 @@ const loose = (v: Vary, at: number, thick: number, more: Partial<Style> = {}): S
   return fringed({ ...s, lay(p, out) {
     // (over the ears it goes on: it hangs there)
     const e = Math.max(Math.min((p.scalp - 0.42) * 0.022 + own(p), p.y < 1.642 && p.z > 0.03 ? 0.05 - p.z : 1), Math.abs(p.x) > 0.045 ? Math.min(0.036 - p.z, p.y - 1.606) * 0.8 : -1);
-    const side = p.x * v.part > at ? v.part : -v.part, k = upper(p);
-    out.edge = e; out.full = 1;
+    const side = p.x * v.part > at ? v.part : -v.part, k = upper(p), round = Math.atan2(p.x, 0.01 - p.z);
+    // (it goes over into what hangs here higher, there lower, lock by lock: all round at one height that was the brim of a cap)
+    out.edge = e - 0.018 * (0.5 + 0.3 * Math.sin(round * 19 + 9 * v.long) + 0.2 * Math.sin(round * 37 + 7 * v.low)) * ease(0.035, 0.015, p.z) * ease(1.655, 1.625, p.y); out.full = 1;
     out.thick = thick * (1 + 0.15 * v.long) * mix(1.25, 1, k) * (1 - 0.7 * parted(p, v, at) * k);
     out.way = [side * k, mix(-1, -0.35, k), mix(-0.12, -0.30 * ease(0.09, 0.04, p.z), k)];
   }, down: true, shade: 0.5, even: 3, taper: p => [mix(0.6, 0.2, front(p)), mix(0.012, 0.024, front(p))], rim: p => [mix(0.35, 0, front(p)), 0.010], over: p => mix(0.012, 0.0015, ease(0.02, 0.05, p[2])), ...more },
@@ -419,6 +423,8 @@ export const SCALPS: Record<string, (v: Vary) => Style> = {
   // hers
   hair_pixie: v => ({ ...onHer(v, fringe(v, { side: 0.0125, top: 0.022, low: 0.010, fade: [1.590, 1.640, 1], aside: 0.9, loose: 0.24 }), 0.004), coarse: 0.95 }),
   hair_cloud: v => onHer(v, curls(v, { side: 0.038, top: 0.050, fade: [1.600, 1.650, 1], curl: COILED, ball: true }), 0.004),
+  // (what a shayla laid loosely leaves to be seen: combed flat under it, back from the brow)
+  hair_under: v => { const s = drawn(v, [0, 1.66, -0.09], 0.0040); return { ...s, strays: 0.02, past: 0, free: 0.0006, up: 0.3, over: () => 0.002, lay(p, out) { s.lay(p, out); out.thick = Math.min(out.thick, mix(0.0032, 0.0062, ease(0.045, 0.075, p.z))); } }; },
   hair_ringlets: v => onHer(v, curls(v, { side: 0.028, top: 0.034, fade: [1.590, 1.630, 1], curl: CURLY }), 0.004),
   hair_pony: v => drawn(v, TIES.pony, 0.0105), hair_braid: v => drawn(v, TIES.braid, 0.0105), hair_bun: v => drawn(v, TIES.bun, 0.0105),
   hair_long: v => loose(v, 0.002, 0.0115), hair_wave: v => loose(v, 0.022, 0.0140, { curl: WAVY, loose: 0.2 }), hair_bob: v => loose(v, 0.018, 0.0140),

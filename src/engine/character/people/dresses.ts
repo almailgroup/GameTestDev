@@ -50,8 +50,8 @@ export interface Dress {
 // cheek its edge lies close to the eye's corner)
 const WRAPPED = 0.7;
 const HIJABS: Weighted<readonly string[]> = [[1, ["hijab_a", "underscarf"]], [WRAPPED, ["hijab_b"]], [1, ["hijab_c?hijab_c"]], [0.8, ["shayla|hijab_a", "underscarf"]]];
-/** with an abaya: the shayla first */
-const SHAYLAS: Weighted<readonly string[]> = [[1.4, ["shayla|hijab_a", "underscarf"]], [1, ["hijab_a", "underscarf"]], [WRAPPED, ["hijab_b"]], [0.8, ["hijab_c|hijab_b"]]];
+/** with an abaya: the shayla first, over an underscarf or, as loosely as many wear it, over her hair combed back */
+const SHAYLAS: Weighted<readonly string[]> = [[0.9, ["shayla|hijab_a", "underscarf"]], [0.8, ["shayla", "hair_under"]], [1, ["hijab_a", "underscarf"]], [WRAPPED, ["hijab_b"]], [0.8, ["hijab_c|hijab_b"]]];
 const BUNS: Weighted<readonly string[]> = [[3, ["hair_bun"]], [2, ["hair_pony"]], [1, ["hair_braid"]]];
 const LONG: Weighted<readonly string[]> = [[1.6, ["hair_pony"]], [2.8, ["hair_long"]], [3.4, ["hair_wave"]], [1, ["hair_braid"]], [2.2, ["hair_bob"]], [0.8, ["hair_bun"]], [0.4, ["hair_pixie|hair_bob"]], [0.7, ["hair_ringlets"]], [0.4, ["hair_cloud|hair_wave"]]];
 const PLAITS: Weighted<readonly string[]> = [[1.5, ["hair_pony"]], [2, ["hair_long"]], [2.2, ["hair_braid"]], [1.2, ["hair_bun"]], [1, ["hair_wave"]]];

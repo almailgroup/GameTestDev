@@ -639,7 +639,7 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   const parts: string[] = [...d.parts];
   for (const list of d.oneOf ?? []) {
     // (a woman's hair by her age and where she's from)
-    const hers = !man && list.some(([, p]) => p.some(n => n.startsWith("hair_")));
+    const hers = !man && list.some(([, p]) => p[0]?.startsWith("hair_"));
     const first = (p: readonly string[]) => (p[0] ?? "").split("|")[0]!;
     parts.push(...choose(c, hers ? list.map(([k, p]) => [k * (HERS[group]?.[first(p)] ?? 1) * (years > 52 ? (HERS.old![first(p)] ?? 1) : 1), p] as const)
       : list.map(([k, p]) => [k * (BY_AGE[first(p)]?.[years < 35 ? 0 : 1] ?? 1), p] as const)));
@@ -778,7 +778,7 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
       slots, hair: tone.hair, brows: Math.round((man ? 0.72 + x() * 0.28 : (0.6 + x() * 0.3) * (1 - 0.4 * clamp((years - 55) / 15))) * 100) / 100, otherBrows: x() < 0.4, scalp: wrapped ? 0 : scalp, beard: man ? bd.beard * frost : 0, tache: man ? bd.tache * frost : 0,
       // (under a hijab laid over an underscarf, a band the colour of it; the wrapped one lies on the skin and leaves her
       // temples bare: no hair is painted there, or it shows inside the scarf's opening as shards of its colour)
-      ...(d.hair === "covered" && !man && slots.head && !wrapped ? { scalpColour: slots.head.colour } : {}),
+      ...(d.hair === "covered" && !man && slots.head && !wrapped && !parts.includes("hair_under") ? { scalpColour: slots.head.colour } : {}),
       ...(madeUp && !man ? { lips: pickOf(x, ["#8a2f35", "#a8484a", "#7a2a3a", "#b0605a", "#9a4a52"]), lipsBy: Math.round((0.5 + x() * 0.3) * 100) / 100 } : { lips: tone.lips, lipsBy: Math.round((0.25 + x() * 0.2) * (man ? 1 : 1 - 0.6 * clamp((years - 55) / 15)) * 100) / 100 }),
       melanin: tone.melanin, undertone: tone.undertone, blood: tone.blood, flush: tone.flush, palm: tone.palm,
       iris: tone.iris, iris2: tone.iris2, limbal: tone.limbal, sclera: tone.sclera,

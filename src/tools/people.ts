@@ -191,11 +191,11 @@ function pose(dt: number): void {
     c.root.updateMatrixWorld(true);
     s.stand.apply(1, dt);
     s.bearing.apply(dt, { yaw: c.root.rotation.y, v: 0, turn: 0, on: 1, arms: false });
-    // (their head turned to a side: a third of it each by the neck's two bones and the head's own)
-    if (q.get("yaw")) for (const name of ["neck_01", "neck_02", "Head"]) c.root.traverse(b => {
+    // (their head turned to a side: half of it by the neck, half by the head)
+    if (q.get("yaw")) for (const name of ["neck_01", "Head"]) c.root.traverse(b => {
       if (b.name !== name) return;
       c.root.updateMatrixWorld(true);
-      const up = b.parent!.getWorldQuaternion(new THREE.Quaternion()), by = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rad(num("yaw", 0)) / 3);
+      const up = b.parent!.getWorldQuaternion(new THREE.Quaternion()), by = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rad(num("yaw", 0)) / 2);
       b.quaternion.premultiply(by.premultiply(up.clone().invert()).multiply(up));
     });
   });

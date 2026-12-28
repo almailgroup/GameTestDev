@@ -93,7 +93,7 @@ describe("builds", () => {
 
 describe("hair and beards", () => {
   // (grown on each head by the game, not packed: groom.ts, cuts.ts; how they lie on it is groom.test.ts's)
-  const HERS = ["pixie", "cloud", "ringlets", "pony", "braid", "bun", "long", "wave", "bob"].map(n => `hair_${n}`), men = Object.keys(SCALPS).filter(n => !HERS.includes(n));
+  const HERS = ["pixie", "cloud", "ringlets", "pony", "braid", "bun", "long", "wave", "bob", "under"].map(n => `hair_${n}`), men = Object.keys(SCALPS).filter(n => !HERS.includes(n));
   const lit = (sex: Sexed, n: string, k: PeopleKit, level: number, more: Partial<Figure> = {}) => {
     const g = buildFigure(k, plain(sex, { parts: [n], hair: 0.004, beard: 0.004, tache: 0.004, ...more }), level), m = g.getAttribute("aMeta").array, ix = g.index!.array;
     let tris = 0, high = -1, low = 9, wide = 0;

@@ -827,9 +827,9 @@ export function grow({ skin, bones, ways }: Ground, f: Figure, at: Float32Array,
   // the short hairs of a fade (a phone's shader draws no single hairs: the paint is all there is of them there)
   const fade = fine.layers.length > 2 ? crops[0]?.style.stubble : undefined, short = fade && new Crop(head, fade, seed + 53, 2);
   if (short) { const t = to.index.length / 3; short.nap(to, fine); parts[0] += to.index.length / 3 - t; }
-  const most = fine.most - (to.index.length / 3) * 1.3;
+  const hangs = HANGS[has.scalp ?? ""], most = (fine.most - (to.index.length / 3) * 1.3) * (hangs && fine.layers.length > 2 ? 0.92 : 1);
   // (a head and a beard both, or a great deal of curls: fewer locks, and wider)
-  const both = !!crops[0] && !!crops[1], hangs = HANGS[has.scalp ?? ""], less = Math.sqrt(Math.max(1, crops.reduce((a, c) => a + (c?.plan(fine) ?? 0), 0) / Math.max(1, most * (both ? 0.79 : hangs ? hangs.head : 1))));
+  const both = !!crops[0] && !!crops[1], less = Math.sqrt(Math.max(1, crops.reduce((a, c) => a + (c?.plan(fine) ?? 0), 0) / Math.max(1, most * (both ? 0.79 : hangs ? hangs.head : 1))));
   for (const c of crops) c?.fill(to, { ...fine, gap: fine.gap * less, wide: fine.wide * less ** (c!.curly ? 0.35 : 0.8), mass: fine.mass * (both && fine.layers.length <= 1 && crops[0]!.style.curl.strands === 3 ? 1.22 : both && fine.layers.length === 1 ? 1.16 : (both || hangs) && fine.layers.length > 1 ? 1.1 : 1), strays: fine.strays / less }).forEach((many, q) => { parts[q]! += many; });
   if (hangs) { const t = to.index.length / 3; fall(to, crops[0]!, hangs, fine, most * (fine.layers.length > 1 ? 1.1 : 0.75) * (1 - hangs.head), seed + 31, clear && clearBy(clear), vary.long * 0.5 + 0.5); parts[1] += to.index.length / 3 - t; }
   // (few enough hairs that each is one of them: the paint under them is their mass)

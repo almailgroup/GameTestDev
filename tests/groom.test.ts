@@ -13,7 +13,7 @@ await MeshoptDecoder.ready;
 const kit = read("people.bin"), lite = read("people-lite.bin");
 const man = (parts: string[], more: Partial<Figure> = {}): Figure => ({ sex: "m", parts, face: 0, ways: kit.header.ways.map(() => 0), heavy: 0, thin: 0, muscle: 0, hair: 0.004, beard: 0.004, tache: 0.004, ...more });
 /** a woman's own cuts */
-const HERS = ["hair_pixie", "hair_cloud", "hair_ringlets", "hair_pony", "hair_braid", "hair_bun", "hair_long", "hair_wave", "hair_bob"];
+const HERS = ["hair_pixie", "hair_cloud", "hair_ringlets", "hair_pony", "hair_braid", "hair_bun", "hair_long", "hair_wave", "hair_bob", "hair_under"];
 const aged = () => man(["hair_b", "beard_full"], { ways: kit.header.ways.map((_, i) => (i === 0 ? 0.9 : i % 5 === 0 ? 0.6 : -0.2)) });
 
 interface Look { g: THREE.BufferGeometry; pos: ArrayLike<number>; meta: ArrayLike<number>; tris: number[]; of(slot: number): number[] }
@@ -131,6 +131,64 @@ describe("hair and beards grown on the head", () => {
       if (cut !== "hair_bob" && cut !== "hair_bun") expect(all, cut).toBeGreaterThan(20);
       expect(under, `${cut}: of ${all}`).toBeLessThanOrEqual(all * 0.02);
     }
+  });
+
+  it("hair let down stays out of what she wears when she turns her head", () => {
+    const N = kit.header.bones.indexOf("neck_01"), H = kit.header.bones.indexOf("Head");
+    for (const [cut, cloth] of [["hair_long", "blouse_f"], ["hair_wave", "cardigan_f"], ["hair_pony", "tshirt_f"], ["hair_braid", "dress_f_shirt"], ["hair_bob", "kameez_f"]] as const) {
+      const { g, pos, meta } = grown(kit, { ...man([cut, cloth], { face: 2 }), sex: "f" }, 0), bone = g.getAttribute("skinIndex").array, wgt = g.getAttribute("skinWeight").array, ix = g.index!.array;
+      for (const yaw of [-0.9, 0.9]) {
+        // (half of it by the neck, all of it by the head, round the neck's own line)
+        const P = new Float32Array(pos.length);
+        for (let i = 0; i < pos.length / 3; i++) {
+          let x = 0, z = 0, all = 0;
+          for (let k = 0; k < 4; k++) { const w = wgt[i * 4 + k]!, b = bone[i * 4 + k]!, a = yaw * (b === H ? 1 : b === N ? 0.5 : 0), dz = pos[i * 3 + 2]! + 0.02; x += w * (Math.cos(a) * pos[i * 3]! + Math.sin(a) * dz); z += w * (Math.cos(a) * dz - Math.sin(a) * pos[i * 3]! - 0.02); all += w; }
+          P[i * 3] = x / all; P[i * 3 + 1] = pos[i * 3 + 1]!; P[i * 3 + 2] = z / all;
+        }
+        const cell = (x: number, y: number, z: number) => `${Math.round(y / 0.015)} ${Math.round(Math.atan2(x, -z) / 0.15)}`, worn = new Map<string, number>();
+        for (let t = 0; t < ix.length; t += 3) if (meta[ix[t]! * 4 + 3]! < GROWN) for (let a = 0; a <= 4; a++) for (let b = 0; a + b <= 4; b++) {
+          const [x, y, z] = [0, 1, 2].map(k => (P[ix[t]! * 3 + k]! * a + P[ix[t + 1]! * 3 + k]! * b + P[ix[t + 2]! * 3 + k]! * (4 - a - b)) / 4) as [number, number, number];
+          if (Math.abs(x) < 0.15 && y < 1.58 && y > 1.15) worn.set(cell(x, y, z), Math.max(worn.get(cell(x, y, z)) ?? 0, Math.hypot(x, z)));
+        }
+        let under = 0, all = 0;
+        for (let i = 0; i < pos.length / 3; i++) {
+          if (meta[i * 4 + 3]! < GROWN) continue;
+          const c = worn.get(cell(P[i * 3]!, P[i * 3 + 1]!, P[i * 3 + 2]!));
+          if (c !== undefined) { all++; if (Math.hypot(P[i * 3]!, P[i * 3 + 2]!) < c - 0.006) under++; }
+        }
+        if (cut !== "hair_bob") expect(all, cut).toBeGreaterThan(200);
+        expect(under, `${cut} over ${cloth}, turned ${yaw}: of ${all}`).toBeLessThanOrEqual(all * 0.01);
+      }
+    }
+  }, 30000);
+
+  it("under a shayla laid loosely her hair shows over the brow, combed flat, and none of it comes through", () => {
+    for (const face of [0, 2, 5]) {
+      const f = { ...man(["hair_under", "shayla", "abaya"], { face }), sex: "f" as const }, { g, pos, tris, meta, of } = grown(kit, f, 0), ix = g.index!.array;
+      const mid = [0, 1.66, 0], way = (p: readonly number[]) => { const d = [p[0]! - mid[0]!, p[1]! - mid[1]!, p[2]! - mid[2]!], r = Math.hypot(...(d as [number, number, number])); return [`${Math.round(Math.asin(d[1]! / r) / 0.08)} ${Math.round(Math.atan2(d[0]!, d[2]!) / 0.1)}`, r] as const; };
+      const scarf = new Map<string, number>();
+      for (let t = 0; t < ix.length; t += 3) if (meta[ix[t]! * 4 + 3]! < GROWN) for (let a = 0; a <= 4; a++) for (let b = 0; a + b <= 4; b++) {
+        const p = [0, 1, 2].map(k => (pos[ix[t]! * 3 + k]! * a + pos[ix[t + 1]! * 3 + k]! * b + pos[ix[t + 2]! * 3 + k]! * (4 - a - b)) / 4);
+        if (p[1]! > 1.62 && p[2]! < 0.02) { const [c, r] = way(p); scarf.set(c, Math.max(scarf.get(c) ?? 0, r)); }
+      }
+      // (behind the scarf's own front edge: there her hair comes out from under it)
+      const through = of(2).filter(i => pos[i * 3 + 2]! < 0.005 && ((c, r) => r > (scarf.get(c) ?? 9) + 0.004)(...way([0, 1, 2].map(k => pos[i * 3 + k]!))));
+      expect(through.length, `face ${face}`).toBe(0);
+      expect(tris.filter(i => pos[i * 3 + 2]! > 0.05).length / 3, `face ${face}`).toBeGreaterThan(300);
+    }
+  });
+
+  it("no two women have quite the same hairline, and it's finer than the hair above it", () => {
+    const low = [0, 1, 2, 3, 4, 5].map(face => {
+      const { g, pos, of } = grown(kit, { ...man(["hair_pony"], { face }), sex: "f" }, 0), uv = g.getAttribute("uv").array;
+      // (over the middle of the forehead)
+      const over = of(2).filter(i => pos[i * 3 + 2]! > 0.05 && Math.abs(pos[i * 3]!) < 0.015), y = (f: (i: number) => boolean) => Math.min(...over.filter(f).map(i => pos[i * 3 + 1]!));
+      const fine = y(i => uv[i * 2]! > 32768), own = y(i => uv[i * 2]! <= 32768);
+      expect(fine, `face ${face}`).toBeLessThan(own + 0.001);
+      return fine;
+    });
+    expect(new Set(low).size).toBe(6);
+    expect(Math.max(...low) - Math.min(...low)).toBeGreaterThan(0.0015);
   });
 
   it("the hairline thins out: its lowest hairs are sparser than those a finger's breadth up", () => {

@@ -63,7 +63,8 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
   const level = fine.strays ? 0 : fine.layers.length > 1 ? 1 : fine.layers.length ? 2 : 3;
   to.curl = h.wave > 0.005 ? 1 : 0; to.brow = 0;
   const tone = () => 0.5 + (r() - 0.5) * (style.mixed * 2);
-  const lit = style.shine([0, 1.7, -0.06]);
+  // (a curtain is straight all the way down: with as much of a shine as the round of a head it's grey all over when the sun's behind who looks at it)
+  const lit = style.shine([0, 1.7, -0.06]) * (h.kind === "down" ? 0.6 : 1);
   /** a strip along a path, its strands running with it, thinning out at its end */
   const ribbon = (path: V3[], out: V3[], wide: number, light: number, deep: number, root = 0.75, soft = 0): void => {
     const K = path.length - 1, u0 = 0.05 + r() * 0.85, v0 = 0.02 + r() * 0.1;
@@ -72,7 +73,7 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
     for (let k = 0; k <= K; k++) {
       const p = path[k]!, d = unit(less(path[Math.min(K, k + 1)]!, path[Math.max(0, k - 1)]!)), t = k / K, s = unit(cross(d, out[k]!)), own = unit(cross(s, d)), n = unit([mix(own[0], out[k]![0], soft), mix(own[1], out[k]![1], soft), mix(own[2], out[k]![2], soft)]);
       if (k) gone += Math.hypot(...less(p, path[k - 1]!));
-      const w = (wide / 2) * (t < 0.25 ? mix(0.6, 1, t / 0.25) : mix(1, 0.42, ((t - 0.25) / 0.75) ** 1.6)), much = mix(root, 0.92, ease(0, 0.2, t)) * mix(1, 0.4, ease(0.6, 1, t)), g = goes(p), way: V3 = [d[0] * lit, d[1] * lit, d[2] * lit];
+      const w = (wide / 2) * (t < 0.25 ? mix(0.6, 1, t / 0.25) : mix(1, 0.42, ((t - 0.25) / 0.75) ** 1.6)), much = mix(root, 0.92, ease(0, 0.2, t)) * mix(1, 0.4, ease(0.6, 1, t)), g = goes(p), down = h.kind === "down" ? (h.wave > 0.005 ? 0.4 : 0.8) : 0, run = unit([d[0] * (1 - down), mix(d[1], -1, down), d[2] * (1 - down)]), way: V3 = [run[0] * lit, run[1] * lit, run[2] * lit];
       if (k === K) { ids.push(to.point(p, n, u0, v0 + gone, g, slot, much * 0.6, deep, light, 0.95, way)); continue; }
       for (const x of [-1, 1]) ids.push(to.point(add(add(p, s, x * w), own, -w * 0.22), unit(add(n, s, x * 0.45)), u0 + x * w, v0 + gone, g, slot, much * 0.85, deep * 0.95, light, 0.95, way));
     }
@@ -87,7 +88,7 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
       let u = 0.05;
       row.forEach((p, j) => {
         if (j) u += Math.hypot(...less(p, row[j - 1]!));
-        const down = unit(less(at(i + 1, j), at(i - 1, j))), across = less(at(i, j + 1), at(i, j - 1)), N = unit(cross(across, down)), w = way ? unit(way(i, j)) : down, c = less(p, [0, p[1], 0]);
+        const down = unit(less(at(i + 1, j), at(i - 1, j))), across = less(at(i, j + 1), at(i, j - 1)), N = unit(cross(across, down)), w = way ? unit(way(i, j)) : unit([down[0] * 0.3, mix(-1, down[1], 0.3), down[2] * 0.3]), c = less(p, [0, p[1], 0]);
         if (!round && N[0] * c[0] + N[2] * c[2] < 0) for (let q = 0; q < 3; q++) N[q]! *= -1;
         if (faces) { const f = faces(p); for (let q = 0; q < 3; q++) N[q] = mix(N[q]!, f[q]!, 0.7); unit(N); }
         to.point(p, N, Math.min(0.98, u), Math.min(0.98, v), goes(p), slot, much(i, j), deep(i, j), 0.5, mix(0.55, 0.9, deep(i, j)), [w[0] * lit, w[1] * lit, w[2] * lit]);
@@ -116,7 +117,7 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
     const lean = (r() - 0.5) * 0.12, phase = r() * TAU;
     /** where it hangs: `u` -1 … 1 across, `v` 0 … 1 down, so far off its own surface */
     const at = (u: number, v: number, out: number, y1 = end(u)): V3 => {
-      const y = mix(y0, y1, v), hy = asHis(hers, 0, y, 0)[1], back = bob ? 0 : ease(1.615, 1.515, hy), a0 = u * wide, x = ((u + 1) / 2) * (many - 1);
+      const y = mix(y0, y1, v), hy = asHis(hers, 0, y, 0)[1], back = bob ? 0 : ease(1.600, 1.480, hy), a0 = u * wide, x = ((u + 1) / 2) * (many - 1);
       const swing = h.wave * Math.sin((TAU * (y0 - y)) / h.each + phase + 2.4 * Math.sin(u * 5 + seed)) * ease(0, 0.25, v), full = (bob ? 0.007 : 0.006) * h.full * Math.sin(Math.PI * Math.min(1, v * 1.05)) * ease(0, 0.4, v);
       // (it turns in at the ends of a bob, and lies in to the neck a little before the shoulders carry it)
       const free = reached(x, y) * (1 - (bob ? 0.10 * ease(0.6, 1, v) : 0.10 * ease(0.15, 0.6, v))) + full, over = (a: number): number => Math.max(free, (off(a, y, !bob) + (bob ? 0.010 : 0.013)) * ease(1.600, 1.565, hy));
@@ -131,18 +132,18 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
       return [Math.sin(a + (swing * 1.5) / q) * q, y, z0 - Math.cos(a + (swing * 1.5) / q) * q];
     };
     // (lit as one body of hair: up by the crown as the head's own is, which goes over into it there, and not by every bend of it)
-    const facing = (p: V3): V3 => { const l = Math.hypot(p[0], p[2] - z0) || 1; return unit([p[0] / l, mix(0.12, 0.75, ease(y0 - 0.10, top, p[1])), (p[2] - z0) / l]); };
+    const facing = (p: V3): V3 => { const l = Math.hypot(p[0], p[2] - z0) || 1; return unit([p[0] / l, mix(0.10, 0.70, ease(y0 - 0.045, top + 0.02, p[1])), (p[2] - z0) / l]); };
     const cols = [18, 12, 9, 7][level]!, rows = bob ? [5, 3, 2, 2][level]! : [10, 6, 4, 3][level]!, fold = Array.from({ length: cols + 1 }, () => (r() - 0.5) * 2);
     surface(Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: cols + 1 }, (_, j) => { const v = mix(level < 3 ? -0.10 : 0, 1, i / rows); return at((j / cols) * 2 - 1, v, level < 3 ? fold[j]! * 0.0028 * ease(0, 0.2, v) - mix(0.009, 0.003, ease(-0.05, bob ? 0.5 : 0.24, v)) : 0); })),
-      (i, j) => (level === 3 ? 1 : mix(1, 0.42, ease(rows - 1.2, rows, i)) * (j === 0 || j === cols ? 0.6 : 1)), (_, j) => 0.70 + 0.14 * fold[j]!, undefined, false, facing);
+      (i, j) => (level === 3 ? 1 : mix(1, 0.42, ease(rows - 1.2, rows, i)) * (j === 0 || j === cols ? 0.6 : 1)), (i, j) => (0.70 + 0.14 * fold[j]!) * (bob ? mix(0.72, 1, ease(0.5, rows * 0.8, i)) : 1), undefined, false, facing);
     if (level === 3) return;
     // (each comes out from under the head's own at a place of its own: all along one line that was a dark band across the back)
-    const rise = bob ? 0.4 : 0.2;
+    const rise = bob ? 0.3 : 0.2;
     const steps = bob ? [4, 3, 2][level]! : h.wave > 0.005 ? [9, 6, 4][level]! : [6, 4, 3][level]!, w = (bob ? 0.017 : 0.021) * [1, 1.45, 2.1][level]!;
     for (let k = 0; left() > steps * 2; k++) {
       // (evenly over it, not in rows: by the golden section; a third of them start lower down)
-      const u = (((k * 0.618034 + 0.2 * r()) % 1) * 2 - 1) * 0.99, from = r() < 0.6 ? -0.10 + (bob ? 0.5 : 0.24) * r() : r() * 0.5, out = 0.0015 + 0.0045 * r(), way = (r() - 0.5) * 0.10, y1 = end(u) + (bob ? 0.012 : 0.040) * (r() - 0.62);
-      const path = Array.from({ length: steps + 1 }, (_, i) => { const v = mix(from, 1, i / steps); return at(Math.min(1, Math.max(-1, u + way * v * v)), Math.max(-0.12, v), out * ease(from, from + rise, v) - 0.0045 * ease(from + rise, from, v) + (i === steps ? 0.002 : 0), y1); });
+      const u = (((k * 0.618034 + 0.2 * r()) % 1) * 2 - 1) * 0.99, from = r() < 0.6 ? (bob ? -0.22 + 0.55 * r() : -0.10 + 0.24 * r()) : r() * 0.5, out = 0.0015 + 0.0045 * r(), way = (r() - 0.5) * 0.10, y1 = end(u) + (bob ? 0.012 : 0.040) * (r() - 0.62);
+      const path = Array.from({ length: steps + 1 }, (_, i) => { const v = mix(from, 1, i / steps); return at(Math.min(1, Math.max(-1, u + way * v * v)), Math.max(bob ? -0.22 : -0.12, v), out * ease(from, from + rise, v) - 0.0045 * ease(from + rise, from, v) + (i === steps ? 0.002 : 0), y1); });
       ribbon(path, path.map(facing), w * (0.7 + 0.6 * r()), tone(), mix(0.86, 1, r()), 0.5, 0.7);
     }
     return;
