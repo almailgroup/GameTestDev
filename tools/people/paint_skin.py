@@ -4,6 +4,7 @@ of the mouth, lines where a face folds. Where each goes is found on the head its
 much of the lines each photographed face takes goes by its age. No one's face is copied."""
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 
 import bake
 from paint import ARM, Noise, Sheet, arms, billow, bump, blur, step
@@ -76,8 +77,8 @@ def face(P, N, on, lips, beard, brows, about, sex, seed):
     # ---- colour: yellower on the brow, red about the nose, cheeks and lids, grey-blue where a beard is shaved
     paint *= tint(step(ey + 0.022, ey + 0.045, y) * ahead * 0.5, (1.02, 1.0, 0.90))
     red = 0.55 * np.exp(-((ax / 0.0145) ** 2 + ((y - ny - 0.0075) / 0.0095) ** 2)) + 0.45 * np.exp(-(((ax - 0.040) / 0.018) ** 2 + ((y - ny - 0.008) / 0.016) ** 2)) * (1 + 0.45 * q(0, 0.008))
-    red += 0.25 * socket + 0.35 * step(0.074, 0.082, ax)
-    paint *= tint(np.clip(red, 0, 1) * 0.42, (1.04, 0.80, 0.78))
+    red += 0.10 * socket + 0.12 * step(0.074, 0.082, ax)
+    paint *= tint(np.clip(red, 0, 1) * 0.30, (1.02, 0.86, 0.84))
     if man:
         dots = blur(np.random.default_rng(seed).standard_normal(x.shape), 0.62)
         dots = dots / dots.std()
@@ -87,7 +88,7 @@ def face(P, N, on, lips, beard, brows, about, sex, seed):
     blood = 0.6 * q(1, 0.0075) + 0.55 * q(2, 0.0034, 3.0) + 0.25 * q(1, 0.0016, 9.0)
     brown = 0.6 * q(3, 0.011) + 0.5 * q(4, 0.0045, 5.0) + 0.3 * q(3, 0.0020, 2.0)
     much = ahead * (1 - 0.8 * lips)
-    paint *= 1 + (much * blood)[..., None] * np.array([0.012, -0.050, -0.052])
+    paint *= 1 + (much * blood)[..., None] * np.array([0.006, -0.026, -0.027])
     paint *= 1 + (much * brown)[..., None] * np.array([-0.028, -0.038, -0.052])
     # (pores: dark points, thickest on and beside the nose and over the brow; and here and there a small mark)
     r = np.random.default_rng(seed + 9)
@@ -109,6 +110,20 @@ def face(P, N, on, lips, beard, brows, about, sex, seed):
     return paint, lines, lifts, red, high, shaved if man else 1
 
 
+def evened(c, usual, keep):
+    """its hues brought in towards the `usual` one (`keep`: how much of the difference stays), as light as it was: a
+    photograph's red eyelids and blotches, brought out with its pores, were a sunburn on every fair man"""
+    light = lambda q: np.maximum(q @ [0.2126, 0.7152, 0.0722], 1e-4)[..., None]
+    o = usual * np.maximum(c / light(c) / usual, 1e-3) ** keep[..., None]
+    return o * light(c) / light(o)
+
+
+def closed(tache, lips, y, mouth, mm):
+    """a moustache down to the lip's own edge: a strip of bare skin between them caught the light, a pale jagged line"""
+    grown = ndimage.grey_dilation(tache, size=(2 * max(1, round(1.6 / mm)) + 1,) * 2)
+    return np.where(y > mouth, np.maximum(tache, blur(grown, 0.8) * np.clip(1.25 - 1.5 * lips, 0, 1)), tache)
+
+
 def skin(tiles, bodies, eyes, say):
     """the skin's pictures painted over: `tiles`: {name: (colour, bumps, blood)}, `bodies`, `eyes`: the skins, and where their eyes are, by sex"""
     out = dict(tiles)
@@ -122,6 +137,10 @@ def skin(tiles, bodies, eyes, say):
         big = lambda name, c: np.clip(sized(tiles[name][0][..., c]), 0, 1)
         paint, lines, lifts, red, high, shaved = face(P, N, on, big(f"second_{sex}", 1), big(f"masks_{sex}", 2), big(f"masks_{sex}", 0), dict(eye=eyes[sex]), sex, 40 if sex == "m" else 60)
         mu, mv = (np.clip(blur(np.linalg.norm(np.gradient(P, axis=k), axis=-1), 3), 1.5e-4, 4e-3) for k in (1, 0))
+        lips = big(f"second_{sex}", 1)
+        (ex, ey, _), (ax, y) = eyes[sex], (np.abs(P[..., 0]), P[..., 1])
+        round_eyes = step(1.5, 0.9, np.sqrt(((ax - ex) / 0.0205) ** 2 + ((y - ey) / 0.0135) ** 2))
+        keep = (0.55 - 0.32 * round_eyes) * (1 - lips) + (0.45 if sex == "m" else 0.75) * lips
         ahead = step(P[..., 2][on].max() - 0.10, P[..., 2][on].max() - 0.06, P[..., 2])
         for i, much in enumerate(LINED[sex]):
             colour, lean, blood = tiles[f"face_{sex}{i}"]
@@ -133,9 +152,21 @@ def skin(tiles, bodies, eyes, say):
             c = c * paint * (shaved if i != 2 else 1) * (1 + lifts * much)[..., None]
             for m, by, tone in lines:
                 c = c * np.clip(1 - (m * by * much)[..., None] * (1 - np.array(tone)) * 1.6, 0.2, 1)
+            usual = np.median((c / np.maximum(c @ [0.2126, 0.7152, 0.0722], 1e-4)[..., None])[on & (ahead > 0.9) & (lips < 0.1)], 0)
+            c = evened(c, usual, keep)
             slope = np.stack([-np.gradient(high, axis=1) / mu, -np.gradient(high, axis=0) / mv], -1) * (0.5 + 0.5 * much)
             lean = np.concatenate([np.clip(lean[..., :2] + slope * 0.5, 0.02, 0.98), lean[..., 2:]], -1)
-            out[f"face_{sex}{i}"] = (bake.srgb(np.clip(c * bake.NEUTRAL, 0.004, 1)), lean, np.clip(blood * 1.15 + 0.30 * red * ahead, 0, 1))
+            out[f"face_{sex}{i}"] = (bake.srgb(np.clip(c * bake.NEUTRAL, 0.004, 1)), lean, np.clip(blood * 0.75, 0, 1))
+        if sex == "m":
+            on_lips = on & (lips > 0.5)
+            mouth, mm = float((y[on_lips].min() + y[on_lips].max()) / 2), float(np.median(mu[on_lips])) * 1000
+            for name, k in (("masks_m", 2), ("second_m", 2)):
+                c, lean, blood = out[name]
+                h, w = c.shape[:2]
+                small = lambda q: np.asarray(Image.fromarray(q.astype(np.float32)).resize((w, h), Image.BOX)).astype(float)
+                c = c.copy()
+                c[..., k] = closed(c[..., k].astype(float), small(lips), small(y), mouth, mm * W / w)
+                out[name] = (c, lean, blood)
         say(f"  faces {sex}: painted")
         # hands and feet, the body: their creases stronger, veins and mottling
         for name, (colour, lean, blood) in tiles.items():
@@ -146,7 +177,7 @@ def skin(tiles, bodies, eyes, say):
             c = soft * np.clip(c / np.maximum(soft, 1e-3), 0.3, 2) ** 1.7
             r = np.random.default_rng(5)
             spot = lambda s: (lambda b: b / b.std())(blur(r.standard_normal(c.shape[:2]), s))
-            c = c * (1 + spot(5)[..., None] * np.array([0.01, -0.035, -0.035]) + spot(2.2)[..., None] * np.array([-0.02, -0.03, -0.04]) + 0.03 * spot(0.8)[..., None])
+            c = c * (1 + spot(5)[..., None] * np.array([0.004, -0.018, -0.018]) + spot(2.2)[..., None] * np.array([-0.02, -0.026, -0.032]) + 0.03 * spot(0.8)[..., None])
             out[name] = (bake.srgb(np.clip(c * bake.NEUTRAL, 0.004, 1)), lean, blood)
     return out
 

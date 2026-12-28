@@ -54,10 +54,11 @@ export function bloodHex(melanin: number, undertone = 0): string {
   const c = rgb(skinHex(melanin, undertone)), m = clamp(melanin);
   return hex([c[0] * (1 - 0.06 * m), c[1] * (0.7 + 0.1 * m), c[2] * (0.7 + 0.08 * m)]);
 }
-/** lips as they are: rose on fair skin, brown-rose on dark */
-export function lipsHex(melanin: number, undertone = 0): string {
-  const m = clamp(melanin), a = rgb("#b96a66"), b = rgb("#8a5248"), c = rgb("#5c3a37");
-  const l = m < 0.5 ? mix(a, b, m * 2) : mix(b, c, m * 2 - 1);
+/** lips as they are: a woman's rose on fair skin, brown-rose on dark; a man's nearly his skin, a little darker and browner */
+export function lipsHex(melanin: number, undertone = 0, sex: Sex = "male"): string {
+  const m = clamp(melanin), man = sex === "male", s = rgb(skinHex(m, undertone));
+  if (man) return hex([s[0] * (0.84 + 0.02 * m), s[1] * (0.72 + 0.06 * m), s[2] * (0.70 + 0.10 * m)]);
+  const a = rgb("#bd776d"), b = rgb("#8f5a4e"), c = rgb("#5c3a37"), l = m < 0.5 ? mix(a, b, m * 2) : mix(b, c, m * 2 - 1);
   return hex([l[0], l[1] * (1 + 0.03 * undertone), l[2] * (1 - 0.05 * undertone)]);
 }
 /** palms and soles: much lighter than the back of a dark hand */
@@ -205,7 +206,7 @@ export function toneFor(r: () => number, o: ToneOf): Tone {
   return {
     melanin, undertone, skin: skinHex(melanin, undertone), blood: bloodHex(melanin, undertone), flush,
     rough: Math.round((0.46 + r() * 0.16) * 100) / 100,
-    lips: lipsHex(melanin, undertone), palm: palmHex(melanin, undertone),
+    lips: lipsHex(melanin, undertone, o.sex), palm: palmHex(melanin, undertone),
     eye, iris: hex(shade(rgb(a), by)), iris2: hex(shade(rgb(b), by * 0.6)), limbal: Math.round((0.3 + r() * 0.6) * 100) / 100,
     sclera: hex([255 * white, 255 * (white - 0.012 - 0.02 * old), 255 * (white - 0.035 - 0.05 * old)]),
     hair: seen(greyShare), natural: hex(hairNow), brow: hex(mix(hairNow, greyHair, clamp(browGrey))), beardHair: hex(mix(beardOwn, greyHair, clamp(beardGrey * 1.1))), greyHair: hex(greyHair),
@@ -216,12 +217,12 @@ export function toneFor(r: () => number, o: ToneOf): Tone {
 }
 
 /** Somebody's colours with what's said of them by hand put in: their skin, their eyes, their hair and how grey it is. */
-export function retone(t: Tone, fix: { skin?: readonly [number, number]; eyes?: EyeName; hairColour?: string; grey?: number }): Tone {
+export function retone(t: Tone, fix: { skin?: readonly [number, number]; eyes?: EyeName; hairColour?: string; grey?: number }, sex: Sex = "male"): Tone {
   if (!fix.skin && !fix.eyes && !fix.hairColour && fix.grey === undefined) return t;
   const o = { ...t };
   if (fix.skin) {
     const [m, u] = fix.skin;
-    Object.assign(o, { melanin: m, undertone: u, skin: skinHex(m, u), blood: bloodHex(m, u), lips: lipsHex(m, u), palm: palmHex(m, u), flush: Math.round(clamp(0.9 - 0.75 * m, 0.2, 0.95) * 100) / 100 });
+    Object.assign(o, { melanin: m, undertone: u, skin: skinHex(m, u), blood: bloodHex(m, u), lips: lipsHex(m, u, sex), palm: palmHex(m, u), flush: Math.round(clamp(0.9 - 0.75 * m, 0.2, 0.95) * 100) / 100 });
   }
   if (fix.eyes) { o.eye = fix.eyes; o.iris = EYES[fix.eyes][0]; o.iris2 = EYES[fix.eyes][1]; }
   if (fix.hairColour || fix.grey !== undefined) {

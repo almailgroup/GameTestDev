@@ -200,7 +200,7 @@ export class Character {
     const me = this.person!, kit = this.assets.people!.kit, p = this.params, wear = wearOf(p);
     const f = figureOf(p, wear), key = JSON.stringify(f);
     this.robed = f.parts.some(n => HUNG.has(n));
-    me.paint.dress(paintOf(p.look, wear), f.sex, f.face, f.parts.some(n => /^(hair|beard|lashes)_/.test(n)));
+    me.paint.dress(paintOf(p.look, wear, p.sex), f.sex, f.face, f.parts.some(n => /^(hair|beard|lashes)_/.test(n)));
     if (key === me.key) return;
     me.key = key;
     for (const g of me.shapes) g?.dispose();

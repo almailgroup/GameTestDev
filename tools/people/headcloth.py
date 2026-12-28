@@ -761,14 +761,11 @@ def ghutra(w, name="ghutra"):
     sky = parts.occlusion(P.pose, fine * np.where(turned, -1, 1)[:, None], [parts.tree(P.pose, P.tris), parts.tree(body, [q for q in fig.faces if max(q) < 13380])], reach=0.07, rays=24)
     xy, on_ = bake.normal_map(PICTURE, (P.pose, fine, P.uv, P.tris), (P.pose, low, P.uv, P.lods[0]))
     sh, at = bake.raster(P.uv, P.tris, PICTURE, sky[:, None], flat)[:2]
-    # a hem down the two open sides, turned in and stitched; the fold on the forehead pressed to a crease
+    # a hem down the two open sides, turned in (its line is drawn in paint.py: any narrower than the picture's dots it was a row of dashes); the fold on the forehead pressed to a crease
     edge = (LONG / 2 - at[..., 1] - np.abs(at[..., 0])) / np.sqrt(2)
-    hem = 0.0009 * step(0.0105, 0.0085, edge)
-    # (no narrower than the picture can draw it on the slant, which these edges are: finer, it was a row of dashes from 3 m)
-    dot = LONG / PICTURE[0]
-    line = np.exp(-(((edge - 0.0095) / (1.25 * dot)) ** 2)) * 0.0016 / dot
+    hem = 0.0005 * step(0.0120, 0.0040, edge)
     xy = xy + bake.slope(np.where(on_, ndimage.gaussian_filter(hem, 0.6), 0), LONG, (PICTURE[0], PICTURE[0]))[: PICTURE[1]]
-    c = bake.NEUTRAL * np.clip(0.42 + 0.58 * sh[..., 0], 0, 1) * (1 - 0.24 * line) * (1 - 0.10 * step(2.5 * dot, 0, edge))
+    c = bake.NEUTRAL * np.clip(0.42 + 0.58 * sh[..., 0], 0, 1)
     # where a shemagh's red lies: 0 none, a third: its checks, more: the bands along the open edges (the shader draws the checks)
     band = lambda a, b: step(a - 0.0012, a + 0.0012, edge) * step(b + 0.0012, b - 0.0012, edge)
     red = 0.32 * step(0.065, 0.072, edge)

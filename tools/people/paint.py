@@ -547,7 +547,13 @@ def paint(piece, sex, was, name, photos, size):
             q = np.abs((c / 1.414 / far + 0.5) % 1 - 0.5) * far
             press = press + bump(q, 0, max(0.0022, 1.1 * s.mm / 1000))
         high = high - 0.0010 * press
-        sew, raised = seams(s, stitch=0.0, gap=0.004, hem=0.007, deep=0.0, pucker=1.0)
+        # (its hem: plain, a soft line three dots wide a finger's breadth in. What was drawn there finer, on the slant, and
+        # puckered, was a row of dashes from 3 m)
+        rim = np.maximum(0.0085, 3.2 * s.mm / 1000)
+        beside = ndimage.distance_transform_edt(s.edge < 1.9 * rim, return_distances=False, return_indices=True)
+        old = np.where(s.edge < 1.9 * rim, blur(old[tuple(beside)], 2), old)
+        lean = np.where((s.edge < 1.9 * rim)[..., None], blur(lean[tuple(beside)], (2, 2, 0)), lean)
+        sew, raised = 1 - 0.085 * np.exp(-(((s.edge - rim) / (1.3 * s.mm / 1000)) ** 2)) * (1 - s.sewn), 0.0004 * step(rim * 1.3, rim * 0.5, s.edge)
         crease = 1 + (cotton() - 1) * 0.35
         own, tone = 0.93 * old ** 1.5, crease * (1 + 0.012 * patch) * (1 - 0.055 * press)
         small, k_light, k_deep = 0.0002 * (crease - 1), 0.72, 0.20

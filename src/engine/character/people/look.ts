@@ -635,7 +635,7 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   const trade = d.trade ?? "none";
   // ---- their body, their colouring, their face
   const body = rebuilt(buildFor(sub(seed, 0x51ed27), { kin: group, sex, years, who, labour: trade === "labour" || trade === "rider", jogging: where.jogging || trade === "sport" }), fix);
-  const tone = retone(toneFor(sub(seed, 0x7f4a7c), { kin: group, sex, years, shown: d.hair === "shown" }), fix ?? {});
+  const tone = retone(toneFor(sub(seed, 0x7f4a7c), { kin: group, sex, years, shown: d.hair === "shown" }), fix ?? {}, sex);
   const day = where.hour === undefined ? true : where.hour >= 7 && where.hour < 17.5;
   const face = faceFor(sub(seed, 0x2545f4), { kin: group, sex, years, heavy: clamp(body.heavy + 0.5 * body.belly), thin: body.thin, frame: body.frame, who, glare: where.hour === undefined ? 0.5 : day && place !== "mall" ? 0.85 : 0.1, plain: !!fix?.face });
   if (fix?.face) {
@@ -796,7 +796,7 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   if (slotted) slots.carry = parts.some(n => n.startsWith("misbaha")) ? { colour: beads, rough: 0.35 } : { colour: leather, rough: 0.55 };
   if ("detail" in SLOT) slots.detail = { ...metal };
   const wrapped = !man && parts.includes("hijab_b");
-  const madeUp = fix?.madeUp ?? (!man && x() < (years > 66 ? 0.1 : years > 60 ? 0.25 : group === "southAsian" || trade === "care" ? 0.25 : 0.42));
+  const madeUp = fix?.madeUp ?? (!man && x() < (years > 66 ? 0.06 : years > 60 ? 0.14 : group === "southAsian" || trade === "care" ? 0.14 : 0.26));
   const dust = d.dust ? Math.round((d.dust[0] + x() * (d.dust[1] - d.dust[0])) * 100) / 100 : 0;
   // (cloth that hangs over the ears holds them to the head: one that stood out came through it)
   if (parts.some(n => /^(ghutra|hijab|niqab)/.test(n))) face.ways[EARS] = Math.min(face.ways[EARS]!, fix?.face?.ears === undefined ? -0.7 : 0);
@@ -813,7 +813,7 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
       // (under a hijab laid over an underscarf, a band the colour of it; the wrapped one lies on the skin and leaves her
       // temples bare: no hair is painted there, or it shows inside the scarf's opening as shards of its colour)
       ...(d.hair === "covered" && !man && slots.head && !wrapped ? { scalpColour: slots.head.colour } : {}),
-      ...(madeUp && !man ? { lips: pickOf(x, ["#8c4544", "#a05850", "#7d3c42", "#a8685e", "#94504e"]), lipsBy: Math.round((0.36 + x() * 0.26) * 100) / 100 } : { lips: tone.lips, lipsBy: Math.round((0.25 + x() * 0.2) * (man ? 1 : 1 - 0.6 * clamp((years - 55) / 15)) * 100) / 100 }),
+      ...(madeUp && !man ? { lips: pickOf(x, ["#8c4544", "#a05850", "#7d3c42", "#a8685e", "#94504e"]), lipsBy: Math.round((0.34 + x() * 0.22) * 100) / 100 } : { lips: tone.lips, lipsBy: Math.round((man ? 0.45 + x() * 0.15 : (0.25 + x() * 0.2) * (1 - 0.6 * clamp((years - 55) / 15))) * 100) / 100 }),
       melanin: tone.melanin, undertone: tone.undertone, blood: tone.blood, flush: man ? tone.flush : Math.round(tone.flush * 70) / 100, palm: tone.palm,
       iris: tone.iris, iris2: tone.iris2, limbal: tone.limbal, sclera: tone.sclera,
       brow: tone.brow, beardHair: tone.beardHair, greyHair: tone.greyHair, grey: tone.grey, beardGrey: tone.beardGrey,
@@ -955,7 +955,7 @@ export function wearOf(p: BodyParams): Wear {
 }
 
 /** The colours to paint them with: their clothes' own, but the skin and colours the look asks for. */
-export function paintOf(look: Look, w: Wear): Paint {
+export function paintOf(look: Look, w: Wear, sex: Sex = "male"): Paint {
   const p = w.paint, under = p.undertone ?? 0;
   // (their own skin, unless the look says another: then that, with their undertone)
   const own = p.melanin !== undefined && Math.abs(p.melanin - look.skin) < 1e-6;
@@ -967,7 +967,7 @@ export function paintOf(look: Look, w: Wear): Paint {
     if (slots.low) slots.low = { ...slots.low, colour: look.bottom.color };
     if (slots.shoe) slots.shoe = { ...slots.shoe, colour: look.shoes };
   }
-  return own ? { ...p, slots } : { ...p, slots, melanin: look.skin, blood: bloodHex(look.skin, under), palm: palmHex(look.skin, under), ...(p.lipsBy !== undefined && p.lipsBy < 0.5 ? { lips: lipsHex(look.skin, under) } : {}) };
+  return own ? { ...p, slots } : { ...p, slots, melanin: look.skin, blood: bloodHex(look.skin, under), palm: palmHex(look.skin, under), ...(p.lipsBy !== undefined && p.lipsBy < 0.5 ? { lips: lipsHex(look.skin, under, sex) } : {}) };
 }
 
 /** The mesh of someone with this build in these clothes: the kit's shapes from their body, the pieces the kit has. */

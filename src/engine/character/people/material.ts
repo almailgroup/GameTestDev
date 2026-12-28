@@ -962,7 +962,7 @@ ${near ? /* glsl */ `  // skin: its pores and fine lines, a little lighter and d
   vec4 p = mix(textureGrad(uClose, vec3(vMapUv * fine, float(${LAYER.pores})), ux * fine, uy * fine), textureGrad(uClose, vec3(vMapUv * fine * 2.0, float(${LAYER.pores})), ux * fine * 2.0, uy * fine * 2.0), fract(wide));
   float blotch = textureGrad(uClose, vec3(m / ${PORES * 5.3} + 0.31, float(${LAYER.pores})), dx / ${PORES * 5.3}, dy / ${PORES * 5.3}).a * 2.0 - 1.0;
   clothBump += (p.xy * 2.0 - 1.0) * 0.75;
-  diffuseColor.rgb *= (0.80 + 0.32 * p.b) * (1.0 + blotch * vec3(0.07, 0.15, 0.16));
+  diffuseColor.rgb *= (0.80 + 0.32 * p.b) * (1.0 + blotch * vec3(0.06, 0.09, 0.10));
   rough *= 1.0 + 0.25 * (0.5 - p.b);` : /* glsl */ `  // (skin: what its pores come to)
   diffuseColor.rgb *= ${(0.9 + 0.18 * FAR_OFF.pores).toFixed(3)};
   rough *= ${(1 + 0.25 * (0.5 - FAR_OFF.pores)).toFixed(3)};`}
