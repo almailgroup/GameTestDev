@@ -92,7 +92,7 @@ export function bustle(h: number): number { const b = (at: number, w: number): n
 type Zone = "dep" | "arr" | "bag" | "sec" | "duty" | "air" | "immi" | "corr";
 const zone = (u: number, v: number, level: number): Zone => level ? (u < -20 ? (u < -150 ? "corr" : "immi") : v <= -4 ? "air" : v > 90 ? "dep" : v <= 36 && u > 15 ? "duty" : "sec") : v <= 98 ? "bag" : u > -20 ? "dep" : "arr";
 /** how many travellers a part has when you're in it, whose they are, and what they're at there (a stage of `leaves` or `lands`) */
-const SHARE: Partial<Record<Zone, [number, readonly Soul["role"][], number, number]>> = { dep: [84, ["leaves"], 0.9, 1.99], arr: [40, ["lands", "greets"], 4, 5.4], bag: [36, ["lands"], 3, 3.99], sec: [64, ["leaves"], 2, 3.99], duty: [28, ["leaves"], 4, 4.99], air: [66, ["leaves"], 5, 6.19], immi: [48, ["lands"], 1, 2.99] };
+const SHARE: Partial<Record<Zone, [number, readonly Soul["role"][], number, number]>> = { dep: [84, ["leaves"], 0.9, 1.99], arr: [58, ["lands", "greets"], 4, 5.4], bag: [44, ["lands"], 3, 3.99], sec: [64, ["leaves"], 2, 3.99], duty: [36, ["leaves"], 4, 4.99], air: [66, ["leaves"], 5, 6.19], immi: [48, ["lands"], 1, 2.99] };
 /** how far on they are when you come upon them (a day's stages, in `leaves` and `lands`): so many up to each */
 const LEAVES = [[0.17, 0.8, 1], [0.4, 1, 2], [0.56, 2, 3], [0.69, 3, 4], [0.78, 4, 5], [1, 5, 6.9]] as const, LANDS = [[0.18, 1, 2], [0.48, 2, 3], [0.82, 3, 4], [1, 4, 5.4]] as const;
 const among = (x: number, l: readonly (readonly [number, number, number])[]): number => { let was = 0; for (const [to, a, b] of l) { if (x < to) return a + (b - a) * (x - was) / (to - was); was = to; } return l[l.length - 1]![2]; };

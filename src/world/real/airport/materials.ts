@@ -57,9 +57,11 @@ const MORE = /* glsl */ `
     }
     if (pt == ${BOARDS}) {
       // upright slats on a dark ground, each its own piece of timber: its own shade, its own grain
-      float q = p.x / 0.055, i = floor(q), u = q - i, h = rH(vec2(i, 5.0)), n = clamp(1.5 - fw.x * 40.0, 0.0, 1.0), m = clamp(1.4 - fw.x * 70.0, 0.0, 1.0);
+      // (how much of what a pixel covers is slat, worked out whole: no ripples across a wall of them further off)
+      float q = p.x / 0.055, i = floor(q), u = q - i, h = rH(vec2(i, 5.0)), e = max(fw.x / 0.055, 0.02), m = clamp(1.6 - e * 2.2, 0.0, 1.0);
+      vec2 b = q + vec2(-0.5, 0.5) * e, s = floor(b) * 0.64 + min(b - floor(b), 0.64); float on = (s.y - s.x) / e;
       float y = p.y * (0.7 + 0.5 * h) + h * 37.0, g = sin(u * 9.0 + 2.6 * sin(y * 1.3 + h * 6.0) + 1.2 * sin(y * 3.1)) * 0.5 + 0.5, wide = 0.94 + 0.12 * rH(vec2(floor(p.x / 0.44), 9.0));
-      return c * wide * mix(0.66, (u < 0.64 ? (0.74 + 0.34 * u) * (0.9 + 0.24 * h) * (1.0 - 0.16 * g * m) : 0.2), n);
+      return c * wide * mix(0.2, mix(0.92, (0.76 + 0.32 * min(u, 0.64)) * (0.94 + 0.24 * h) * (1.0 - 0.16 * g), m), clamp(on, 0.0, 1.0));
     }
     if (pt == ${BELT}) {
       float y = p.y - uEnvTime * ${f(BELT_V)}, u = (0.5 - abs(fract(y / 0.42) - 0.5)) * 0.42, n = clamp(1.4 - f * 12.0, 0.0, 1.0);
