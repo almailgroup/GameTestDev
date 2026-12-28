@@ -1128,6 +1128,223 @@ def snap_dead_ends(net, stats, only=None):
     stats["dead_ends_joined"] = len(cuts)
 
 
+JOIN_FAR = 14.0       # m: a road that stops this close to the edge of one ahead of it runs on to it
+JOIN_MAIN = 8.0       # ... where the one ahead is a primary or secondary road
+LOOSE_FAR = 30.0      # ... where the service roads it belongs to touch no street at all
+LOOSE_KEEP = 90.0     # m: service roads that touch no street even so are left out under this length together
+
+
+def standing():
+    """what a road can't be led through: the buildings' outlines and the walls round their lots (as last
+    built by build_buildings.py), as segments in m by 50 m cell. Empty where there are none yet."""
+    grid = defaultdict(list)
+    d = os.path.join(OUT, "buildings")
+    for f in sorted(os.listdir(d)) if os.path.isdir(d) else ():
+        if not f.endswith(".bin"):
+            continue
+        with open(os.path.join(d, f), "rb") as fh:
+            b = fh.read()
+        i, j, ns = struct.unpack_from("<hhH", b, 6)
+        nb, = struct.unpack_from("<I", b, 12)
+        off = 32
+        for _ in range(ns):
+            off += 2 + struct.unpack_from("<H", b, off)[0]
+        at = off + nb * 20
+        for k in range(nb):
+            flags, _, n, m = struct.unpack_from("<4B", b, off + k * 20 + 4)
+            for cnt, stands in ((n, True), (m, bool(flags & 32))):
+                q = np.frombuffer(b, "<i2", cnt * 2, at).reshape(-1, 2) / 16.0 + (i * TILE, j * TILE)
+                at += cnt * 4
+                if not stands or cnt < 3:
+                    continue
+                r = np.roll(q, -1, 0)
+                for (x0, z0), (x1, z1) in zip(q.tolist(), r.tolist()):
+                    for cx in range(int(min(x0, x1) // 50), int(max(x0, x1) // 50) + 1):
+                        for cz in range(int(min(z0, z1) // 50), int(max(z0, z1) // 50) + 1):
+                            grid[(cx, cz)].append((x0, z0, x1, z1))
+    return grid
+
+
+def join_ends(net, stats, walls, only=None, far=JOIN_FAR, main=JOIN_MAIN, key="ends_led_on"):
+    """a road that stops a few metres short of the one ahead of it (OSM's line drawn too short): led on to
+    it, straight or a little to a side, where nothing stands between them. Not to a motorway, a trunk road, a
+    ramp or anything off the ground. (`only`: just the ends of these ways)"""
+    deg = Counter()
+    for w in net.ways:
+        for v in w["v"][:-1] + w["v"][1:]:
+            deg[v] += 1
+    W, K, U, V = edge_arrays(net)
+    vx, vz = np.asarray(net.vx, float) / Q, np.asarray(net.vz, float) / Q
+    cell = 50.0
+    grid = defaultdict(list)
+    for e in range(len(W)):
+        x0, z0, x1, z1 = vx[U[e]], vz[U[e]], vx[V[e]], vz[V[e]]
+        for cx in range(int(min(x0, x1) // cell), int(max(x0, x1) // cell) + 1):
+            for cz in range(int(min(z0, z1) // cell), int(max(z0, z1) // cell) + 1):
+                grid[(cx, cz)].append(e)
+    never = {"motorway", "trunk", "motorway_link", "trunk_link", "primary_link", "secondary_link"}
+    cuts, moved, n_ends = [], {}, 0
+    for wi in range(len(net.ways)) if only is None else only:
+        w = net.ways[wi]
+        if w["layer"] != 0 or w["cls"] in never or w["closed"]:
+            continue
+        for last in (False, True):
+            v = w["v"][-1 if last else 0]
+            if deg[v] != 1 or w["st"][-1 if last else 0]:
+                continue
+            n_ends += 1
+            # its heading, from a point some way back
+            vs = w["v"][::-1] if last else w["v"]
+            x, z = vx[v], vz[v]
+            back = next((u for u in vs[1:] if math.hypot(vx[u] - x, vz[u] - z) >= 5), vs[-1])
+            hx, hz = x - vx[back], z - vz[back]
+            L = math.hypot(hx, hz)
+            if L < 1e-6:
+                continue
+            hx, hz = hx / L, hz / L
+            reach = far + 16
+            es = {e for c in ((math.floor((x + dx) / 50), math.floor((z + dz) / 50)) for dx in (-reach, 0, reach) for dz in (-reach, 0, reach)) for e in grid.get(c, ())}
+            best = None
+            for a in (0, 12, -12, 24, -24, 36, -36, 50, -50):
+                c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+                dx, dz = hx * c - hz * s, hx * s + hz * c
+                hit = None
+                for e in es:
+                    if v in (U[e], V[e]):
+                        continue
+                    x0, z0 = vx[U[e]], vz[U[e]]
+                    ex, ez = vx[V[e]] - x0, vz[V[e]] - z0
+                    den = dx * ez - dz * ex
+                    if abs(den) < 0.2 * math.hypot(ex, ez) or abs(den) < 1e-9:
+                        continue
+                    t = ((x0 - x) * ez - (z0 - z) * ex) / den
+                    q = ((x0 - x) * dz - (z0 - z) * dx) / den
+                    if t > 0.05 and 0 <= q <= 1 and (hit is None or t < hit[0]):
+                        hit = (t, q, int(e))
+                if hit is None:
+                    continue
+                O = net.ways[W[hit[2]]]
+                gap = hit[0] - O["width"] / 2
+                if O["cls"] in never or O["layer"] != 0 or O["st"][K[hit[2]]] or gap > (main if O["cls"] in ("primary", "secondary") else far):
+                    continue
+                if W[hit[2]] == wi and hit[0] < 12:
+                    continue              # (its own bend)
+                score = hit[0] * (1 + abs(a) / 40)
+                if best is None or score < best[0]:
+                    best = (score, hit, x + dx * hit[0], z + dz * hit[0])
+            if best is None:
+                continue
+            _, (t, q, e), tx, tz = best
+            half = min(w["width"], 5.0) / 2
+            nx, nz = (tz - z) / t, -(tx - x) / t
+            stop = {sg for c in {(math.floor(px / 50), math.floor(pz / 50)) for px in (x - 4, x + 4, tx - 4, tx + 4) for pz in (z - 4, z + 4, tz - 4, tz + 4)} for sg in walls.get(c, ())}
+            blocked = False
+            for x0, z0, x1, z1 in stop:
+                for o in (-half, 0, half):
+                    ax, az, bx, bz = x + nx * o, z + nz * o, tx + nx * o, tz + nz * o
+                    d1 = (bx - ax) * (z0 - az) - (bz - az) * (x0 - ax)
+                    d2 = (bx - ax) * (z1 - az) - (bz - az) * (x1 - ax)
+                    d3 = (x1 - x0) * (az - z0) - (z1 - z0) * (ax - x0)
+                    d4 = (x1 - x0) * (bz - z0) - (z1 - z0) * (bx - x0)
+                    if d1 * d2 < 0 and d3 * d4 < 0:
+                        blocked = True
+                        break
+                if blocked:
+                    break
+            if blocked:
+                continue
+            tag = ("led", wi, last)
+            cuts.append((int(W[e]), int(K[e]), float(q), tag))
+            moved[tag] = (wi, last)
+    if cuts:
+        got = insert_points(net, cuts)
+        # (a way's first point last: its other indices hold)
+        for tag, lst in got.items():
+            wi, last = moved[tag]
+            nv = lst[0][1]
+            w = net.ways[wi]
+            if nv in (w["v"][0], w["v"][-1]):
+                continue
+            if last:
+                w["v"].append(nv)
+                w["st"].append(0)
+            else:
+                w["v"].insert(0, nv)
+                w["st"].insert(0, 0)
+            net.keep.add(nv)
+    stats[key] = {"ends": n_ends, "led on": len(cuts)}
+
+
+HEAD_MIN = 7.0        # m: a turning head's radius, at least (layout.ts draws them)
+
+
+def turning_heads(net, n_main, walls, points, stats):
+    """a residential street that really does end has a turning head there, where there's room for one: a
+    turning_circle point, as the map has for a few of them"""
+    deg, at = Counter(), {}
+    for w in net.ways:
+        for v in w["v"][:-1] + w["v"][1:]:
+            deg[v] += 1
+    vx, vz = np.asarray(net.vx, float) / Q, np.asarray(net.vz, float) / Q
+    W, K, U, V = edge_arrays(net)
+    half = np.array([w["width"] / 2 for w in net.ways])[W]
+    n = 0
+    for wi, w in enumerate(net.ways[:n_main]):
+        if w["cls"] not in ("residential", "unclassified", "living_street") or w["layer"] != 0:
+            continue
+        for last in (False, True):
+            v = w["v"][-1 if last else 0]
+            if deg[v] != 1 or w["st"][-1 if last else 0]:
+                continue
+            x, z, R = vx[v], vz[v], max(w["width"] / 2 + 3.5, HEAD_MIN)
+            if min(x % TILE, z % TILE, TILE - x % TILE, TILE - z % TILE) < R + 4:
+                continue
+            if any(d < R + 2 for d in (pt_seg_dist(x, z, *sg) for c in {(math.floor((x + a) / 50), math.floor((z + b) / 50)) for a in (-10, 10) for b in (-10, 10)} for sg in walls.get(c, ()))):
+                continue
+            x0, z0, x1, z1 = vx[U], vz[U], vx[V], vz[V]
+            m = (np.minimum(x0, x1) < x + 40) & (np.maximum(x0, x1) > x - 40) & (np.minimum(z0, z1) < z + 40) & (np.maximum(z0, z1) > z - 40) & (W != wi)
+            if any(pt_seg_dist(x, z, x0[e], z0[e], x1[e], z1[e]) < R + half[e] + 1.5 for e in np.flatnonzero(m)):
+                continue
+            lat, lon = to_ll(x, z)
+            points.append({"kind": "turning_circle", "lon": float(lon), "lat": float(lat), "name": None})
+            n += 1
+    stats["turning_heads"] = n
+
+
+def pt_seg_dist(px, pz, x0, z0, x1, z1):
+    dx, dz = x1 - x0, z1 - z0
+    t = max(0.0, min(1.0, ((px - x0) * dx + (pz - z0) * dz) / max(dx * dx + dz * dz, 1e-9)))
+    return math.hypot(px - x0 - t * dx, pz - z0 - t * dz)
+
+
+def loose_service(net, svc):
+    """the service ways that touch no street, in groups that touch each other: [[way]]"""
+    up = {}
+
+    def root(a):
+        while up.setdefault(a, a) != a:
+            up[a] = up[up[a]]
+            a = up[a]
+        return a
+    street = set()
+    mine = set(svc)
+    for wi, w in enumerate(net.ways):
+        if wi not in mine:
+            street.update(w["v"])
+    for k in svc:
+        vs = net.ways[k]["v"]
+        for v in vs:
+            up[root(("v", v))] = root(("w", k))
+            if v in street:
+                up[root(("street",))] = root(("w", k))
+    groups = defaultdict(list)
+    for k in svc:
+        r = root(("w", k))
+        if r != root(("street",)):
+            groups[r].append(k)
+    return list(groups.values())
+
+
 def piece_edges(net, pcs):
     PE, U, V = [], [], []
     for pi, (w, i0, i1) in enumerate(pcs):
@@ -1431,6 +1648,18 @@ def add_service(net, service, T, y, pcs, width, stats):
     sn = {}
     snap_dead_ends(net, sn, only=svc)
     rec["dead ends snapped"] = sn.get("dead_ends_joined", 0)
+    # those that stop just short of the road ahead, and those that belong to nothing at all
+    walls = standing()
+    join_ends(net, sn, walls, only=svc)
+    rec["led on to the road ahead"] = sn["ends_led_on"]["led on"]
+    lone = [k for g in loose_service(net, svc) for k in g]
+    join_ends(net, sn, walls, only=lone, far=LOOSE_FAR, key="loose")
+    rec["loose ones led on"] = sn["loose"]["led on"]
+    loose = set()
+    for g in loose_service(net, svc):
+        if sum(math.hypot(net.vx[b] - net.vx[a], net.vz[b] - net.vz[a]) / Q for k in g for a, b in zip(net.ways[k]["v"], net.ways[k]["v"][1:])) < LOOSE_KEEP:
+            loose.update(g)
+    rec["left out: touching nothing"] = len(loose)
     # the heights: the streets' as they are (a vertex put into a street: between its neighbours)
     y = np.concatenate([y, np.full(len(net.vx) - nv0, np.nan)])
     vx, vz = np.asarray(net.vx, float) / Q, np.asarray(net.vz, float) / Q
@@ -1457,9 +1686,11 @@ def add_service(net, service, T, y, pcs, width, stats):
     graph.envelope(yy, {int(v): float(y[v]) for v in np.flatnonzero(fixed)}, False)
     y = np.where(fixed, y, yy)
     # what's left out: too steep, or crossing a street too close over or under it
-    drop = set()
+    drop = set(loose)
     for k in svc:
         vs = net.ways[k]["v"]
+        if k in drop:
+            continue
         L = np.hypot(np.diff(vx[vs]), np.diff(vz[vs]))
         if (L > 0.5).any() and (np.abs(np.diff(y[vs]))[L > 0.5] / L[L > 0.5]).max() > SERVICE_STEEP:
             drop.add(k)
@@ -2125,6 +2356,7 @@ def build():
     got = insert_points(net, cuts)
     pairs = [(lst[0][0], lst[0][1], lst[1][0], lst[1][1]) for key, lst in sorted(got.items(), key=lambda a: a[0][1])]
     snap_dead_ends(net, stats)
+    join_ends(net, stats, standing())
     pairs = resolve_level_crossings(net, pairs, stats)
     log(f"  {len(cr)} crossings ({time.time() - t0:.0f} s)")
     log("heights …")
@@ -2163,7 +2395,9 @@ def build():
     }
     sig = mark_signals(net, deg, node, points, stats)
     log(f"service roads … ({time.time() - t0:.0f} s)")
+    n_main = len(net.ways)
     y, pcs, width, node, deg = add_service(net, load_service(ways, stats), T, y, pcs, width, stats)
+    turning_heads(net, n_main, standing(), points, stats)
     log("tiles …")
     road_tiles = set()
     for w in net.ways:
