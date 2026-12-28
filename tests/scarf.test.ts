@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { Character } from "../src/engine/character/Character";
-import { personFor } from "../src/engine/character/people/look";
+import { personFor, personWith } from "../src/engine/character/people/look";
 import { playerBody } from "../src/engine/character/people/player";
-import { liftId, SCARF, Scarf } from "../src/engine/character/people/scarf";
+import { FLIPPED, liftId, SCARF, Scarf } from "../src/engine/character/people/scarf";
 import { kitAssets } from "./helpers/kitPerson";
 
 /** A headcloth over an arm that's held up: to a phone, a wheel, a wave. */
@@ -35,7 +35,7 @@ const cloth = (c: Character, lifts: Int8Array, bare = false) => {
       let w = 0; const a = V();
       for (let k = 0; k < 4; k++) { const b = B.getComponent(i, k), y = W.getComponent(i, k); if (!y || !mine[s]!.has(b)) continue; w += y; a.addScaledVector(V().fromBufferAttribute(P0, i).applyMatrix4(bone(b)), y); }
       return { w, at: w ? a.divideScalar(w) : a, ...j };
-    }), chest);
+    }), chest, M.getY(i) === FLIPPED);
     points.set(i, p);
   }
   const ix = g.index!.array, edges: [number, number][] = [];
@@ -81,7 +81,7 @@ describe("a headcloth over a lifted arm", () => {
     const said: string[] = [];
     for (const lite of [true, false]) {
       const kit = await kitAssets(lite), lifts = kit.people!.kit.lifts.image.data as Int8Array;
-      const people: [string, () => ReturnType<typeof playerBody>][] = [["you", () => playerBody("dishdasha", 1459, !lite)], ...(["dishdasha:3", "dishdasha:7", "dishdasha:20"].map(w => [w, () => personFor(+w.split(":")[1]!, { place: "street", hour: 17, dress: "dishdasha" } as never)]) as never as [string, () => ReturnType<typeof playerBody>][])];
+      const people: [string, () => ReturnType<typeof playerBody>][] = [["you", () => playerBody("dishdasha", 1459, !lite)], ...(lite ? [] : ["over", "wrap", "side", "up", "cross"] as const).map((headway, i) => [headway, () => personWith(5 + i, { dress: "dishdasha", group: "gulf", years: 40 }, { country: "kuwait", headway })] as [string, () => ReturnType<typeof playerBody>]), ...(["dishdasha:3", "dishdasha:7", "dishdasha:20"].map(w => [w, () => personFor(+w.split(":")[1]!, { place: "street", hour: 17, dress: "dishdasha" } as never)]) as never as [string, () => ReturnType<typeof playerBody>][])];
       for (const [who, of] of people) for (const level of [0, 1] as const) {
         const c = new Character(kit, of()); c.showDetail(level); c.root.updateMatrixWorld(true);
         reach(c, "l", 0.02, -1, 0.12); reach(c, "r", 0.02, -1, 0.12);
@@ -96,6 +96,7 @@ describe("a headcloth over a lifted arm", () => {
     }
     if (process.env.SAY) console.log(said.join("\n"));
     expect(said.length).toBeGreaterThan(30);
+    for (const way of ["over", "wrap", "side", "up", "cross"]) expect(said.filter(s => s.startsWith(`full ${way} `)).length, way).toBe(16);
     expect(said.filter(s => +/: (\d+)/.exec(s)![1]! > 0)).toEqual([]);
     expect(said.filter(s => +/, ([-\d.]+) cm/.exec(s)![1]! > 10)).toEqual([]);
   }, 120000);

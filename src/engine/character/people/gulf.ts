@@ -199,7 +199,7 @@ export function gulfDress(r: () => number, o: GulfAsk): GulfDress {
   return out;
 }
 
-/** hook for the wardrobe's menu: a headcloth's design and the way it's laid, for the player to choose from (nothing offers it yet) */
+/** for the wardrobe's menu (player.ts): a headcloth's design, and a way of laying it as it's mostly laid */
 export const DESIGNS = { white: "#ebeae7", selfCheck: SELF[0]!, selfStripe: SELF[2]!, cream: PALE[0]!, ...Object.fromEntries(LAID_OUT.map(([, n]) => [n, `#e8e5e0/${REDS[0]}:${n}`])), ...Object.fromEntries(["brown", "grey", "navy", "olive", "beige"].map((n, k) => [`wool_${n}`, `${WOOLS[k]}:wool`])) } as const;
 export const laidAs = (way: Headway): { piece: string; laid: Laid } => {
   const h = WORN[way], mid = (q?: Range) => (q ? (q[0] + q[1]) / 2 : undefined);

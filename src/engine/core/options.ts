@@ -62,7 +62,10 @@ export interface OptionValues {
   /** the player's wardrobe (engine/character/people/player.ts): the outfit; with a dishdasha, what's on the head, how it's draped and the robe's colour; else which of the outfit's sets of colours */
   "you.wears": "dishdasha" | "shirt" | "polo" | "teeJeans" | "office" | "suit" | "sweater" | "sport";
   "you.head": "ghutra" | "shemagh" | "cap" | "bare";
-  "you.drape": "classic" | "back" | "over" | "peak";
+  /** the cloth itself ("own": plain white, or the usual red check), how it's worn, and the cord on it */
+  "you.cloth": "own" | "selfCheck" | "selfStripe" | "cream" | "wool_brown" | "wool_grey" | "wool_navy" | "wool_olive" | "wool_beige" | "shemaghBold" | "shemaghBorder" | "shemaghWorked";
+  "you.drape": "classic" | "soft" | "peak" | "flat" | "back" | "side" | "over" | "up" | "cross" | "wrap" | "cobra" | "loose" | "turban";
+  "you.agal": "own" | "thin" | "thick" | "cords" | "gold";
   "you.colour": "white" | "cream" | "grey" | "navy" | "brown" | "olive";
   "you.set": "1" | "2" | "3" | "4" | "5" | "6";
   "you.shoes": "own" | "sandals" | "shoes" | "trainers";
@@ -121,7 +124,9 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "gameplay.cameraPictures": [true, bool],
   "you.wears": ["dishdasha", one("dishdasha", "shirt", "polo", "teeJeans", "office", "suit", "sweater", "sport")],
   "you.head": ["ghutra", one("ghutra", "shemagh", "cap", "bare")],
-  "you.drape": ["classic", one("classic", "back", "over", "peak")],
+  "you.cloth": ["own", one("own", "selfCheck", "selfStripe", "cream", "wool_brown", "wool_grey", "wool_navy", "wool_olive", "wool_beige", "shemaghBold", "shemaghBorder", "shemaghWorked")],
+  "you.drape": ["classic", one("classic", "soft", "peak", "flat", "back", "side", "over", "up", "cross", "wrap", "cobra", "loose", "turban")],
+  "you.agal": ["own", one("own", "thin", "thick", "cords", "gold")],
   "you.colour": ["white", one("white", "cream", "grey", "navy", "brown", "olive")],
   "you.set": ["1", one("1", "2", "3", "4", "5", "6")],
   "you.shoes": ["own", one("own", "sandals", "shoes", "trainers")],

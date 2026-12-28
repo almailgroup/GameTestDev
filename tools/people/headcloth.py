@@ -382,6 +382,24 @@ def lifts(w, name, fig, mats, body, lies, robe, x, faces, st):
     return out
 
 
+def kept_on(d, M):
+    """an end that slid off its shoulder as the arms went up (half a metre down, in the reckoning: a man's stays where he
+    threw it, or he'd put it back) goes as the cloth round it does"""
+    far = np.linalg.norm(d, axis=1)
+    slid = far > 0.24
+    if not slid.any():
+        return d
+    for _ in range(200):
+        more = (M @ slid.astype(float) > 0) & (far > 0.08)
+        if not (more & ~slid).any():
+            break
+        slid |= more
+    d = np.where(slid[:, None], d[~slid].mean(0), d)
+    for _ in range(3000):
+        d[slid] = (M @ d)[slid]
+    return d
+
+
 def ids_of(points):
     """how many steps along the thread a folded square of so many points has"""
     return int(round((np.sqrt(8 * points + 1) - 3) / 2))
@@ -562,7 +580,7 @@ def ghutra(w, name="ghutra"):
         np.save(key, dict(sig=sig, x=x, faces=faces, st=st))
     go = lifts(w, name, fig, mats, body, lies, robe, x, faces, st)
     M = cloth.neighbours(len(x), faces)
-    go = {k: cloth.subdivide(cloth.smooth(d, M, 2, 0.5), faces)[0] for k, d in go.items()}
+    go = {k: cloth.subdivide(cloth.smooth(kept_on(d, M), M, 2, 0.5), faces)[0] for k, d in go.items()}
     x = cloth.smooth(x, M, 2, 0.5)
     x, faces, _, st = cloth.subdivide(x, faces, None, st)
     faces = [q[::-1] for q in faces]  # (its outside out)

@@ -90,6 +90,16 @@ void scarf(vec2 id) {
 }
 `;
 
+/**
+ * What of a headcloth lies on a robe is as good as in it: a sleeve's fold a centimetre too far out came through it as a
+ * hole. So from the shoulders down it's sorted this much nearer than it is; it is drawn where it is.
+ */
+export const OVER_ROBE = /* glsl */ `#include <project_vertex>
+if (scarfed) {
+  vec4 nearer = projectionMatrix * vec4(mvPosition.xyz * (1.0 - 0.028 * (1.0 - smoothstep(1.44, 1.52, position.y)) / max(length(mvPosition.xyz), 0.2)), 1.0);
+  gl_Position.z = nearer.z / nearer.w * gl_Position.w;
+}`;
+
 /** what of the kit's picture of lifts a point's number is, and where its four places in it start */
 export const liftId = (shade: ArrayLike<number>, i: number): number => shade[i * 4 + 1]! * 256 + shade[i * 4 + 3]!;
 
@@ -99,11 +109,11 @@ export class Scarf {
   private readonly v = new THREE.Vector3();
   private readonly d = new THREE.Vector3();
   constructor(private readonly lifts: Int8Array) {}
-  private of(i: number, is: number, k: number, chest: THREE.Matrix3, p: THREE.Vector3): void {
+  private of(i: number, is: number, k: number, chest: THREE.Matrix3, p: THREE.Vector3, way: number): void {
     const a = this.lifts, s = (a[i * 4 + 3]! / 127) * is * k / 127;
-    p.add(this.v.set(a[i * 4]! * s, a[i * 4 + 1]! * s, a[i * 4 + 2]! * s).applyMatrix3(chest));
+    p.add(this.v.set(a[i * 4]! * s * way, a[i * 4 + 1]! * s, a[i * 4 + 2]! * s).applyMatrix3(chest));
   }
-  over(p: THREE.Vector3, restX: number, id: number, arms: readonly { w: number; at: THREE.Vector3; s: THREE.Vector3; e: THREE.Vector3 }[], chest: THREE.Matrix3): THREE.Vector3 {
+  over(p: THREE.Vector3, restX: number, id: number, arms: readonly { w: number; at: THREE.Vector3; s: THREE.Vector3; e: THREE.Vector3 }[], chest: THREE.Matrix3, flipped = false): THREE.Vector3 {
     const { x, v, d } = this, clamp = THREE.MathUtils.clamp, ss = THREE.MathUtils.smoothstep;
     const up = new THREE.Vector3(0, 1, 0).applyMatrix3(chest).normalize(), front = new THREE.Vector3(0, 0, 1).applyMatrix3(chest).normalize(), left = new THREE.Vector3().crossVectors(up, front);
     const mine = ss(restX, -0.06, 0.06);
@@ -120,7 +130,7 @@ export class Scarf {
       const k = clamp((high - HANGS) / (AHEAD[0] + (ASIDE[0] - AHEAD[0]) * side - HANGS), 0, FURTHER) * (1 - ss(Math.abs(way), 1.9, 2.6)) * (i ? 1 - mine : mine);
       ahead += k * (1 - side); aside += k * side;
     });
-    if (ahead + aside > 0) { this.of(id * 4, LIFT_IS[0], ahead, chest, p); this.of(id * 4 + 2, LIFT_IS[0], aside, chest, p); }
+    if (ahead + aside > 0) { const way = flipped ? -1 : 1; this.of(id * 4, LIFT_IS[0], ahead, chest, p, way); this.of(id * 4 + 2, LIFT_IS[0], aside, chest, p, way); }
     for (const { s, e } of arms) {
       d.subVectors(e, s); v.subVectors(p, s);
       const t = clamp(v.dot(d) / d.lengthSq(), 0, 1), off = Math.max(0, 0.02 - v.addScaledVector(d, -t).length()) * (v.dot(up) < 0 ? -1 : 1), r = v.addScaledVector(up, off).length();

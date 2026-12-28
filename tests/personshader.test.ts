@@ -42,6 +42,10 @@ describe("the people's two shaders", () => {
     console.log("person shader, before / far / near:", JSON.stringify(BEFORE), JSON.stringify({ ...far, v: undefined, f: undefined }), JSON.stringify({ ...near, v: undefined, f: undefined }));
   });
 
+  test("a headcloth is sorted a little nearer than it is where it lies on a robe, so that the robe never comes out through it", () => {
+    for (const { v } of [near, far]) expect(v.indexOf("nearer.z / nearer.w")).toBeGreaterThan(v.lastIndexOf("gl_Position = projectionMatrix"));
+  });
+
   test("far people's and phones' is no longer than the one shader was, and reads fewer pictures", () => {
     expect(far.fragment).toBeLessThanOrEqual(BEFORE.fragment);
     expect(far.vertex).toBeLessThanOrEqual(BEFORE.vertex);

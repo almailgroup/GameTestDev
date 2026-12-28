@@ -7,7 +7,7 @@ import { COUNTRIES, DESIGNS, HEADWAYS, type Country, type Headway } from "../src
 import { PeopleKit } from "../src/engine/character/people/kit";
 import { figureOf, kitHas, partsOf, personFor, personUnlike, personWith, sameLook, wearFor, wearOf, type Where } from "../src/engine/character/people/look";
 import { drapedAt, PATTERN } from "../src/engine/character/people/material";
-import { playerBody, PLAYER_SEED } from "../src/engine/character/people/player";
+import { AGALS, CLOTHS, DRAPES, playerBody, PLAYER_SEED, type PlayerStyle } from "../src/engine/character/people/player";
 
 const people = "public/assets/characters/people/";
 const buf = (f: string) => { const b = readFileSync(people + f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
@@ -102,8 +102,24 @@ describe("how it's worn", () => {
     const p = playerBody("dishdasha", PLAYER_SEED, true), w = p.look.wear!;
     expect(w.figure.laid).toBeUndefined();
     expect(partsOf(w.figure.parts)).toEqual(expect.arrayContaining(["ghutra", "agal"]));
-    // (what a menu could offer him later is there to be asked for)
     for (const d of Object.values(DESIGNS)) { const n = d.split(":")[1]; if (n) expect(PATTERN).toHaveProperty(n); }
+  });
+
+  it("the wardrobe has every cloth, way and cord for him, each another look and all of them made", () => {
+    const seen = new Set<string>(), wear = (d: "dishdasha" | "dishdashaShemagh", s: PlayerStyle) => {
+      const p = playerBody(d, PLAYER_SEED, true, s), w = p.look.wear!;
+      for (const n of partsOf(w.figure.parts)) if (/^(ghutra|gahfiya|agal)/.test(n)) expect(kit.has(n), n).toBe(true);
+      expect(buildFigure(kit, figureOf(p, w), 1).index!.count).toBeGreaterThan(3000);
+      seen.add(JSON.stringify([w.figure.parts, w.figure.laid, w.paint.slots.head, w.paint.slots.gear]));
+      return w;
+    };
+    for (const drape of DRAPES) expect(wear("dishdasha", { drape }).figure.parts.some(p => p.startsWith("agal")), drape).toBe(drape !== "loose" && drape !== "turban");
+    for (const agal of AGALS.slice(1)) wear("dishdasha", { agal });
+    for (const cloth of CLOTHS.ghutra.slice(1)) expect(wear("dishdasha", { cloth }).paint.slots.head!.pattern, cloth).toBe(DESIGNS[cloth as keyof typeof DESIGNS].split(":")[1]);
+    for (const cloth of CLOTHS.shemagh) expect(wear("dishdashaShemagh", { cloth }).paint.slots.head!.pattern).toBe(cloth === "own" ? "shemagh" : cloth);
+    expect(seen.size).toBe(DRAPES.length + AGALS.length - 1 + CLOTHS.ghutra.length - 1 + CLOTHS.shemagh.length);
+    // (a cloth kept from the other sort is the plain one)
+    expect(wear("dishdashaShemagh", { cloth: "selfCheck" }).paint.slots.head!.pattern).toBe("shemagh");
   });
 });
 

@@ -539,6 +539,7 @@ const RIBBONS = ["#1c2438", "#8a1c22", "#1f4a36", "#15120f", "#2a4a7a"] as const
 /** how big each pattern repeats, m: from, to */
 const SIZES: Record<string, readonly [number, number]> = {
   hoops: [0.05, 0.12], stripes: [0.012, 0.03], plaid: [0.05, 0.1], check: [0.02, 0.04], print: [0.04, 0.09], dots: [0.018, 0.035], shemagh: [0.015, 0.018],
+  shemaghBold: [0.027, 0.03], shemaghBorder: [0.014, 0.016], shemaghWorked: [0.021, 0.024], selfCheck: [0.014, 0.018], selfStripe: [0.02, 0.026],
   pinstripe: [0.008, 0.014], microcheck: [0.006, 0.01], melange: [0.01, 0.02],
 };
 /** how rough each slot's cloth is, where a dress doesn't say */

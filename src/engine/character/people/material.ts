@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { touchFirst } from "../../core/device";
 import { ENV } from "../../../world/env/shared";
 import { OFFSET, type Cloak } from "./cloak";
-import { FLIPPED, SCARF, SCARF_FLAG } from "./scarf";
+import { FLIPPED, OVER_ROBE, SCARF, SCARF_FLAG } from "./scarf";
 import { FABRICS, THREADS, type Fabric, type FabricName } from "./fabric";
 import { faceTile } from "./build";
 import type { PeopleKit } from "./kit";
@@ -1101,6 +1101,7 @@ export function personShader(vertex: string, fragment: string, near: boolean, me
       .replace("#include <uv_pars_vertex>", inside(THREE.ShaderChunk.uv_pars_vertex))
       .replace("#include <normal_pars_vertex>", inside(THREE.ShaderChunk.normal_pars_vertex))
       .replace("#include <skinning_pars_vertex>", `#include <skinning_pars_vertex>\n${SCARF}`)
+      .replace("#include <project_vertex>", OVER_ROBE)
       .replace("#include <skinnormal_vertex>", near ? `vec3 mimed = position;\nmime(mimed, objectNormal);\n${NET_FACE}` : NET_FACE)
       .replace("#include <begin_vertex>", /* glsl */ `#include <begin_vertex>
 ${near ? "transformed = mimed;" : ""}

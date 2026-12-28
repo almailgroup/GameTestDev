@@ -151,13 +151,23 @@ describe("the wardrobe", () => {
     kitHas(() => false);
     expect(ids()).toEqual(["you.wears", "you.head", "you.colour", "you.shoes", "you.beard", "you.eyewear"]);
     kitHas(n => n === "ghutra_back" || n === "watch_m");
-    expect(ids()).toEqual(["you.wears", "you.head", "you.drape", "you.colour", "you.shoes", "you.beard", "you.eyewear", "you.watch"]);
+    expect(ids()).toEqual(["you.wears", "you.head", "you.cloth", "you.drape", "you.agal", "you.colour", "you.shoes", "you.beard", "you.eyewear", "you.watch"]);
     opts.set("you.head", "cap");
-    expect(ids()).not.toContain("you.drape");
+    for (const id of ["you.cloth", "you.drape", "you.agal"]) expect(ids()).not.toContain(id);
+    // (wound as a turban or just laid on, there's no cord to choose; a red check has other cloths than a white)
+    opts.set("you.head", "shemagh");
+    opts.set("you.drape", "turban");
+    expect(ids()).not.toContain("you.agal");
+    opts.set("you.cloth", "selfCheck");
+    const cloth = row("you.cloth");
+    if (cloth.kind !== "choice") throw new Error("you.cloth");
+    expect(cloth.get()).toBe("own");
+    for (const head of ["shemagh", "ghutra"] as const) { opts.set("you.head", head); for (const c of cloth.choices()) { cloth.set(c.value); expect(cloth.get()).toBe(c.value); } }
+    opts.set("you.drape", "classic");
     opts.set("you.wears", "polo");
     expect(ids()).toEqual(["you.wears", "you.set", "you.shoes", "you.beard", "you.eyewear", "you.watch"]);
     // every choice offered is one the option takes, and is kept
-    for (const id of ["you.wears", "you.head", "you.drape", "you.colour", "you.set", "you.shoes", "you.beard", "you.eyewear"] as const) {
+    for (const id of ["you.wears", "you.drape", "you.agal", "you.head", "you.colour", "you.set", "you.shoes", "you.beard", "you.eyewear"] as const) {
       const r = row(id);
       if (r.kind !== "choice") throw new Error(id);
       for (const c of r.choices()) { r.set(c.value); expect(opts.get(id), `${id} ${c.value}`).toBe(c.value); }
