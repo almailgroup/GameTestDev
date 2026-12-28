@@ -64,6 +64,15 @@ describe("the people in it", () => {
     for (const q of ["checkin", "security", "passport", "in"]) expect(through, q).toContain(q);
     expect(boarded).toBeGreaterThan(0);
   });
+  it("the fullest evening doesn't jam: security still lets them through, and few wait behind a line's end", { timeout: 120000 }, () => {
+    const had = new Set<Soul>(); let through = 0, late = 0;
+    live(340, 11, 19, (f, t) => {
+      if (t < 420) return;
+      for (const p of f.souls) { const q = p.q?.of.id === "security"; if (q) had.add(p); else if (had.delete(p) && p.on) through++; }
+      late = Math.max(late, ...[...f.queues.values()].map(q => q.late.length));
+    });
+    expect(through).toBeGreaterThan(20); expect(late).toBeLessThan(30);
+  });
   it("there are fewer in the small hours than in the evening", () => {
     const count = (h: number) => live(150, 0.2, h, () => {}).souls.filter(p => p.on && p.sort !== "staff").length;
     expect(count(4)).toBeLessThan(count(20) * 0.8);
