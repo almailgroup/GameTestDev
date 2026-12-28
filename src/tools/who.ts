@@ -131,6 +131,8 @@ function draw(): void {
 // (drawn until everyone has the level of detail they want: one person's is made at a time)
 const there = () => lod !== null || people.every(c => c.settled);
 for (let i = 0, t = performance.now(); i < 4 + people.length * 2 || (!there() && performance.now() - t < 30000); i++) { if (i < 2 || i % 6 === 0 || i > 2 + people.length * 2) draw(); else for (const c of people) c.update(0); await new Promise(r => setTimeout(r, 14)); }
+// (and a second and a half for their skirts to hang as they do: a hem just made lies through the toes)
+for (let i = 0; i < 90; i++) { for (const c of people) { c.playAt("M_Relaxed_Stand_Idle_Loop", 0.1 * (c.clipLength("M_Relaxed_Stand_Idle_Loop") || 1), 0); c.update(1 / 60); } if (i % 30 === 29) draw(); }
 document.getElementById("info")!.textContent = `${people.length} people, ${calls} draws, ${Math.round(triangles / 1000)}k triangles (shadows included)`;
 if (q.get("tags") !== "0") people.forEach((c, i) => {
   const t = document.createElement("div");
