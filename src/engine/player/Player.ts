@@ -9,6 +9,8 @@ import { hitClip } from "../animation/hitClips";
 import { PUNCH, Punch, type PunchSettings } from "../combat/Punch";
 import { ClipLayer, ClipPose } from "../animation/ClipLayer";
 import { Bearing, covered } from "../animation/Bearing";
+import { Manners } from "../animation/Manners";
+import { Sip } from "../../world/life/Sip";
 import { IN_HAND, phoneIn, phoneShape, phoneStuff } from "../animation/phone";
 import { tiltHips, uprightFor } from "../animation/Posture";
 import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe, type StrideWarp } from "../animation/FootIK";
@@ -297,6 +299,29 @@ export class Player {
   private poseLayer: PoseLayer | null = null;
   /** where they look, how they breathe, what their hands do standing about */
   private bearing: Bearing | null = null;
+  /** what he does with somebody he meets, made the first time (Manners.ts, as everybody's) */
+  private greets: Manners | null = null;
+  get manners(): Manners { if (this.greets && this.greetsFor === this.character) return this.greets; this.greetsFor = this.character; return (this.greets = new Manners(this.character)); }
+  private greetsFor: Character | null = null;
+  /** has he a Manners yet? (made only once he needs one) */
+  get greeted(): boolean { return !!this.greets; }
+  /** what he's drinking or eating out of his hand, and for how long yet */
+  private sip: Sip | null = null;
+  private sipFor = 0;
+  /** where it is, while it's to be seen (world), and how far it's tipped; null: nothing in his hand */
+  get cup(): Sip | null { return this.sip?.shown ? this.sip : null; }
+  /** Bring the hand up to the mouth, once. False if his hands are full. */
+  drink(): boolean {
+    if (this.active || this.phoneOut || this.inWater || this.traverse || this.punch.busy || this.sipFor > 0 || this.greets?.busy) return false;
+    this.sip = this.sip && this.sipOf === this.character ? this.sip : new Sip(this.character);
+    this.sipOf = this.character;
+    this.sip.now();
+    this.sipFor = 3.6;
+    return true;
+  }
+  private sipOf: Character | null = null;
+  /** 0 … 1: out of breath (vitals.ts) */
+  winded = 0;
   /** seen from their own eyes: the head goes with the view, not after it, and the hands stay down */
   fromEyes = false;
   /** who they are (engine/character/persona): how restless standing about, how often on their phone */
@@ -762,6 +787,8 @@ export class Player {
     // (and nothing of what he was at with his hands: his phone isn't left out, hung in the air where his hand was)
     this.putAway();
     this.bearing?.reset();
+    this.greets?.reset();
+    this.sip?.reset(); this.sipFor = 0;
     this.action = "physical";
   }
 
@@ -1383,6 +1410,8 @@ export class Player {
     this.animate(dt);
     this.rag.undoOverlay();
     this.reactLayer.undo();
+    this.sip?.undo();
+    this.greets?.undo();
     this.spring?.undo();
     this.ik.undo();
     this.clamp.undo();
@@ -1457,6 +1486,7 @@ export class Player {
       const round = this.fromEyes || this.intent.aimYaw === undefined ? 0 : Math.atan2(Math.sin(this.intent.aimYaw - c.root.rotation.y), Math.cos(this.intent.aimYaw - c.root.rotation.y));
       // (less the faster they go: a runner watches where they're running)
       const much = this.fromEyes ? 0 : 1 - 0.75 * THREE.MathUtils.smoothstep(v / c.scale, 1, 5.5);
+      bear.winded = this.winded;
       // (his own way of walking and running, first)
       const now = this.gaitNow;
       now.yaw = c.root.rotation.y; now.v = v; now.on = free && this.matching && !this.crouched ? 1 : 0; now.arms = this.override || bear.doing ? 0 : 1; now.stride = this.strideK;
@@ -1470,6 +1500,12 @@ export class Player {
       else if (bear.doing === "phone") bear.drop();
       if (bear.doing && (v > 0.3 || !free || this.phoneOut || this.crouched || this.fromEyes)) bear.drop();
       bear.apply(dt, { yaw: c.root.rotation.y, v, turn: this.matching ? this.turnRate : 0, on: free ? 1 : 0, arms: !free || !!this.override, stood: this.stance?.weight ?? 0 });
+      // (with somebody: a hand on the heart, a hand shaken)
+      if (this.greets) { if (free && !this.phoneOut) { this.greets.leftFree = !bear.doing; this.greets.apply(dt, c.root.rotation.y); } else this.greets.reset(); }
+      if (this.sip && (this.sipFor > 0 || this.sip.weight > 0)) {
+        if (!free || this.phoneOut || this.greets?.busy) { this.sipFor = 0; this.sip.reset(); }
+        else this.sip.apply(dt, (this.sipFor -= dt) > 0, false, c.root.rotation.y);
+      }
       this.showPhone(bear);
     }
     // aiming: the sample's aim offsets turn the chest, head and arms to where you aim

@@ -28,6 +28,10 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["V"], "First person, or from behind"],
       [["B"], "Bring a vehicle"],
       [["M"], "Phone"],
+      [["X"], "Use what's to hand from your pocket; held, see what there is (1 to 4 use one at once)"],
+      [["G"], "Greet whoever's in front of you"],
+      [["I"], "Ask them the way"],
+      [["H"], "Say sorry, or goodbye"],
     ] },
     { title: "In the water", controls: [
       [["WASD", "Arrows"], "Swim (walk in from a beach, or jump in)"],
@@ -87,6 +91,10 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["Touchpad", "LB"], "First person, or from behind"],
       [["Y"], "Open a door, use a lift, get in a vehicle, board the ferry"],
       [["↑"], "Phone; in a lift, a floor up"],
+      [["←"], "Use what's to hand from your pocket; held, choose with the right stick"],
+      [["LT", "X"], "Both held, somebody in front of you: greet them"],
+      [["LT", "Y"], "Both held: ask them the way"],
+      [["LT", "B"], "Both held: say sorry, or goodbye"],
       [["↓"], "Camera nearer or further; in a lift, a floor down"],
     ] },
     { title: "In the water", controls: [
@@ -132,6 +140,8 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["Jump"], "Jump, or climb what's in front"],
       [["Punch"], "Punch"],
       [["Crouch"], "Crouch, or stand up; at a run, slide"],
+      [["Pocket"], "Use what's to hand; held, choose"],
+      [["Greet", "Ask", "Sorry"], "By whoever you walk up to"],
       [["Get in", "Open"], "There when a vehicle or a door is"],
     ] },
     { title: "In the water", controls: [

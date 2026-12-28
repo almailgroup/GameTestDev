@@ -42,6 +42,9 @@ export class Manners {
   private laughFor = 1;
   /** is the left hand free to talk with too (nothing in it)? Then the liveliest do, some of the time */
   leftFree = true;
+  /** −1 … 1: slipping between people, that shoulder first (1 their left), the arms in; eased */
+  slip = 0;
+  private slipK = 0;
   private both = false;
   /** in the left hand (eased in and out) */
   holds: "bag" | null = null;
@@ -93,7 +96,7 @@ export class Manners {
     this.undo();
     this.arm = this.lean = null;
     this.nodding = this.laughing = this.speaking = 0;
-    this.bagK = this.armK = 0;
+    this.bagK = this.armK = this.slip = this.slipK = 0;
     this.holds = null;
   }
 
@@ -105,7 +108,7 @@ export class Manners {
 
   /** anything to do at all? */
   get idle(): boolean {
-    return !this.arm && !this.lean && this.nodding <= 0 && this.laughing <= 0 && this.speaking <= 0 && !this.holds && this.bagK < 0.01 && this.armK < 0.01;
+    return !this.arm && !this.lean && this.nodding <= 0 && this.laughing <= 0 && this.speaking <= 0 && !this.holds && this.bagK < 0.01 && this.armK < 0.01 && !this.slip && Math.abs(this.slipK) < 0.01;
   }
 
   private keep(b: THREE.Object3D): THREE.Object3D {
@@ -135,6 +138,14 @@ export class Manners {
     F.set(Math.sin(yaw), 0, Math.cos(yaw));
     // (the body's right: a model facing +z has its right hand on −x)
     R.set(-F.z, 0, F.x);
+    // ---- side on, between two people: the hips a little, the shoulders most of the way, the face where it was
+    this.slipK += (this.slip - this.slipK) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(this.slipK) > 0.01) {
+      const k = this.slipK, m = Math.abs(k);
+      for (const n of ["spine_01", "spine_02", "spine_03"]) this.turn(n, UP, -0.27 * k);
+      this.turn("neck_01", UP, 0.36 * k); this.turn("Head", UP, 0.36 * k);
+      this.turn("upperarm_r", F, 0.1 * m); this.turn("upperarm_l", F, -0.1 * m);
+    }
     // ---- the back: leaning in, laughing
     let bend = 0, tip = 0, crane = 0;
     const l = this.lean;

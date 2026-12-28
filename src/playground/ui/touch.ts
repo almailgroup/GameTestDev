@@ -126,12 +126,14 @@ const ICON = {
   punch: '<rect x="4.5" y="7" width="14" height="10.5" rx="3.2"/><path d="M9 7v4.2M13.5 7v4.2M4.5 12.5h5"/>',
   crouch: '<path d="M6 9.5l6 6 6-6"/><path d="M6 4.5l6 6 6-6" opacity=".55"/>',
   door: '<path d="M6 20.5V4h9.5l2.5 2.5v14M4 20.5h16M13 12.5h2"/>',
+  pocket: '<path d="M5.5 5h13v8.5a6.5 6.5 0 0 1-13 0zM5.5 9h13"/>',
   handbrake: '<circle cx="12" cy="12" r="8.2"/><path d="M10 16.5v-9h3.2a2.7 2.7 0 0 1 0 5.4H10"/>',
 };
 
 const GROUPS: Record<Mode, ButtonSpec[]> = {
   walk: [
     { label: "Crouch", key: "KeyC", icon: ICON.crouch, cls: "crouch" },
+    { label: "Pocket", key: "KeyX", hold: true, icon: ICON.pocket, cls: "pocket" },
     { label: "Get in", key: "KeyE", icon: ICON.door, cls: "accent getin", when: s => s.prompting && !s.action },
     { label: "Open", key: "KeyE", icon: ICON.door, cls: "accent getin act", when: s => !!s.action },
     { label: "Punch", key: "punch", icon: ICON.punch, cls: "big punch" },

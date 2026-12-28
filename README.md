@@ -228,6 +228,10 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `V` | First person, or from behind |
 | `B` | Bring a vehicle |
 | `M` | Phone |
+| `X` | Use what's to hand from your pocket; held, see what there is (1 to 4 use one at once) |
+| `G` | Greet whoever's in front of you |
+| `I` | Ask them the way |
+| `H` | Say sorry, or goodbye |
 
 | In the water | |
 | --- | --- |
@@ -334,6 +338,10 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Touchpad, LB | First person, or from behind |
 | Y | Open a door, use a lift, get in a vehicle, board the ferry |
 | D-pad up | Phone; in a lift, a floor up |
+| D-pad left | Use what's to hand from your pocket; held, choose with the right stick |
+| LT, X | Both held, somebody in front of you: greet them |
+| LT, Y | Both held: ask them the way |
+| LT, B | Both held: say sorry, or goodbye |
 | D-pad down | Camera nearer or further; in a lift, a floor down |
 
 | In the water | |
@@ -430,6 +438,8 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Jump | Jump, or climb what's in front |
 | Punch | Punch |
 | Crouch | Crouch, or stand up; at a run, slide |
+| Pocket | Use what's to hand; held, choose |
+| Greet, Ask, Sorry | By whoever you walk up to |
 | Get in, Open | There when a vehicle or a door is |
 
 | In the water | |
