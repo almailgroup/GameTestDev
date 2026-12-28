@@ -44,7 +44,7 @@ export class People implements Dweller {
     this.solids = o.physics ? new Solids(o.physics) : null;
     this.bags = new Luggage(boardsNames, { case: 160, lying: 90, pack: 90, trolley: 24, phone: 60, board: 24, dark: 260 });
     this.kept = this.folk.souls.map(p => ({ cx: 0, cz: 0, cyaw: 0, tilt: 0, case_: caseColour(p.seed), pack: packColour(p.seed), seen: false, walk: false }));
-    this.making = this.bodies.make(this.folk.souls.map(looksOf), this.folk.souls.map(p => p.child));
+    this.making = this.bodies.make(k => looksOf(this.folk.souls[k]!), this.folk.souls.map(p => p.child));
     terminal.group.add(this.bodies.group, this.bags.group);
   }
 

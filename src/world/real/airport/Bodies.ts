@@ -116,13 +116,14 @@ export class Bodies {
   constructor(private readonly assets: CharacterAssets, private readonly o: { mobile: boolean }) { this.group.name = "terminal people"; }
 
   /** everything it takes: the poses, everybody's mesh, the two batches (a piece at each `next()`) */
-  *make(looks: readonly BodyParams[], children: readonly boolean[]): Generator<void, void, void> {
+  *make(lookOf: (k: number) => BodyParams, children: readonly boolean[]): Generator<void, void, void> {
     const kit = this.assets.people!.kit, tailor = this.assets.people!.tailor, far = kit.levels - 1;
     let more = false; void this.assets.more.then(() => { more = true; }, () => { more = true; }); while (!more) { yield; if (this.gone) return; }
     yield* this.poses.bake(this.assets); if (this.gone) { this.poses.dispose(); return; }
-    let left = looks.length;
-    for (const [id, look] of looks.entries()) {
-      const figure = figureOf(look, wearOf(look)), kid = children[id]!, body: Body = look.sex === "male" ? (kid ? "boy" : "m") : kid ? "girl" : "f";
+    let left = children.length;
+    for (const [id, kid] of children.entries()) {
+      const look = lookOf(id); yield; if (this.gone) return;
+      const figure = figureOf(look, wearOf(look)), body: Body = look.sex === "male" ? (kid ? "boy" : "m") : kid ? "girl" : "f";
       const d: Drawn = { id, batch: null, at: -1, cards: figure.parts.some(n => n.startsWith("hair_")), body, figure, height: look.height / 100, scale: look.height / 100 / this.poses.of[body].tall, look, far: null, farId: -1, slot: null, asked: 0, now: { clip: "", from: 0, was: 0, fade: 0, high: 1 }, row: 0 };
       this.people.push(d);
       const take = (g: THREE.BufferGeometry): void => { d.far = g; left--; this.stats.sewn++; };
