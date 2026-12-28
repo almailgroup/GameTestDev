@@ -186,8 +186,8 @@ function simpler(tris, target, crumb, most, weights) {
  * simplified as one surface with no seams in it (so it stays whole), and each face then looks up what it is and how it
  * shades from the skin it came from.
  */
-function cast(tris, target, size, gap, errors) {
-  const s = evened(skin(tris.map(t => ({ ...t, gloss: 0 })), { size, gap })), at = new Map(), P = [], A = [], N = [], F = [], I = [], S = new Float32Array(s.length * 9);
+function shelled(tris, target, size, gap, errors) {
+  const s = evened(skin(tris.map(t => ({ ...t, gloss: 0 })), { size, gap, thick: t => t.part === PART.PAINT })), at = new Map(), P = [], A = [], N = [], F = [], I = [], S = new Float32Array(s.length * 9);
   s.forEach((t, i) => t.v.forEach((v, c) => {
     S.set(v.p, i * 9 + c * 3);
     // (one corner for each kind of face that meets there: where two kinds meet is a line that's kept as one)
@@ -292,7 +292,10 @@ function plugged(tris, near, closed) {
     const f = find(...m, 0.08, (_, d) => d), s = f && solid[f[0]];
     const col = s && s.part !== PART.GLASS && s.part !== PART.PAINT && !LAMP(s.part) ? [...[0, 1, 2].map(a => Math.min(0.25, s.v[0].col[a] * 0.5)), 0.75, 0] : [0.012, 0.012, 0.013, 0.8, 0];
     const c = h.p.map(p => ({ p, n: h.n, col }));
-    out.push({ part: PART.BAKED, glow: 0, v: [c[0], c[1], c[2]] }, { part: PART.BAKED, glow: 0, v: [c[0], c[2], c[3]] });
+    // (a hole in a much simpler one where the near one's painted: paint, as it's shaded there)
+    const paint = closed && s && s.part === PART.PAINT, look = paint ? { n: s.v[0].n, col: s.v[0].col } : {}, part = paint ? PART.PAINT : PART.BAKED;
+    for (const x of c) Object.assign(x, look);
+    out.push({ part, glow: 0, v: [c[0], c[1], c[2]] }, { part, glow: 0, v: [c[0], c[2], c[3]] });
   }
   return { out, text: holesText(compareBodies(A, [mesh([...tris, ...out])])) };
 }
@@ -387,8 +390,10 @@ export async function trafficFile(near, log = console.log) {
   const doc = new Document(), scene = doc.createScene("car"), buffer = doc.createBuffer(), mat = doc.createMaterial("baked"), triangles = {};
   doc.getRoot().setDefaultScene(scene);
   const lod = straight(simpler(skinT, SIZES.lod * 0.85, 0.008, 0.03));
-  const midT = cast(skinT, SIZES.mid, 0.016, 0.03, [0.01, 0.02, 0.04, 0.08]);
-  const farT = cast(skinT, SIZES.far, 0.024, 0.05, [0.02, 0.04, 0.08, 0.15]);
+  // (one of many loose bits stays above its budget, or gets very rough: rather a skin on a coarser grid, without the smallest of them)
+  const cast = (target, size, gap, errors) => { let t; for (const k of [1, 1.35, 1.8, 2.4]) { t = shelled(skinT, target, size * k, gap * k, k < 2.4 ? errors.slice(0, -1) : errors); if (t.length <= target * 1.05) break; } return t; };
+  const midT = cast(Math.min(SIZES.mid, Math.floor(lod.length * 0.55)), 0.016, 0.03, [0.01, 0.02, 0.04, 0.08]);
+  const farT = cast(Math.min(SIZES.far, Math.floor(midT.length * 0.45)), 0.024, 0.05, [0.02, 0.04, 0.08, 0.15]);
   for (const [name, t, l] of [["lod.body", lod, [0.012, 0.007, 0.58]], ["mid.body", midT, null], ["far.body", farT, null]]) {
     const edge = l ? lips(t, ...l) : [], p = plugged([...t, ...edge], whole, !l);
     triangles[name] = put(doc, scene, buffer, mat, name, [...t, ...edge, ...p.out]);

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { lit } from "../env/shared";
-import { CAR_LOOK, carLights, carReflects, lookKey } from "./carLook";
+import { CAR_LOOK, carLights, carReflects, lookKey, noDots } from "./carLook";
 import { surfacesOf } from "./carMaterial";
 import type { Piece } from "./modelCars";
 import { FLAT } from "./tyreSquash";
@@ -170,6 +170,7 @@ function patch(sh: THREE.WebGLProgramParametersWithUniforms, level: WheelLevel):
     .replace("#include <common>", `#include <common>\n${CAR_LOOK}\n${FLAT.varying}\nvarying vec2 vSurf;`)
     .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nroughnessFactor = vSurf.x; metalnessFactor = vSurf.y;")
     .replace("#include <color_fragment>", `#include <color_fragment>\n${FLAT.colour}`);
+  noDots(sh);
 }
 
 const materials = new Map<WheelLevel, THREE.MeshStandardMaterial>();

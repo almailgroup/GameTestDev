@@ -113,6 +113,7 @@ for (const o of scene.children) if (o.name.startsWith("viewer wheels")) o.positi
 
 const box = new THREE.Box3().setFromObject(group);
 const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+if (q.get("still")) mid.set(group.position.x, 0.9, group.position.z);
 const reach = Math.max(size.x, size.y, size.z, 1);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: night ? "#2a2c30" : "#5b5d60", roughness: 0.95 }));
 ground.rotation.x = -Math.PI / 2;

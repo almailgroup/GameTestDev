@@ -29,7 +29,7 @@ float carDust(vec3 p, float h, float up, float wear) {
   float d = smoothstep(0.45, 0.95, wear);
   if (d <= 0.0) return 0.0;
   float blot = 0.5 + 0.25 * (sin(p.x * 5.1 + p.z * 3.7) * sin(p.z * 6.3 - p.y * 4.1) + sin(p.y * 9.7 + p.z * 2.3));
-  return d * (0.5 * smoothstep(1.05, 0.15, h) + 0.24 * max(up, 0.0) + 0.07) * (0.78 + 0.28 * blot);
+  return d * (0.36 * smoothstep(1.05, 0.15, h) + 0.2 * max(up, 0.0) + 0.06) * (0.78 + 0.28 * blot);
 }
 // how much shade a panel's lip (in the gap by the next panel) is drawn in: a gap's a few millimetres
 // wide, so where a pixel's wider than that it's fainter, or it would be a row of black dots along the panel
@@ -91,4 +91,19 @@ export function wearOf(uid: number): number {
   t ^= t >>> 15; t = Math.imul(t, 0x85ebca6b); t ^= t >>> 13;
   const r = (t >>> 0) / 4294967296;
   return r < 0.72 ? r * 0.7 : r < 0.955 ? 0.504 + (r - 0.72) * 1.75 : 0.93 + (r - 0.955) * 1.5;
+}
+
+const EDGED = ["uv_pars", "normal_pars", "color_pars"] as const;
+/**
+ * Along a face's edge a pixel's only partly on it, and what's carried across the face would be read at
+ * the pixel's middle, off it: past the end of its picture, its shading turned too far. That's a dark
+ * or a bright dot, and a row of them along every line of the car. Read inside the face instead.
+ * (Last in a car material's onBeforeCompile: it goes over what's declared by then.)
+ */
+export function noDots(sh: { vertexShader: string; fragmentShader: string }): void {
+  const inside = (s: string): string => s.replace(/(?<!(?:flat|centroid) )\bvarying (?=(?:float|vec[234]|mat[34]) )/g, "centroid varying ");
+  for (const [k, end] of [["vertexShader", "vertex"], ["fragmentShader", "fragment"]] as const) {
+    for (const c of EDGED) sh[k] = sh[k].replace(`#include <${c}_${end}>`, THREE.ShaderChunk[`${c}_${end}`]);
+    sh[k] = inside(sh[k]);
+  }
 }

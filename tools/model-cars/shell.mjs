@@ -48,9 +48,10 @@ function closest(P, o, x, y, z, out) {
 /**
  * The skin of `tris` (build.mjs's coloured triangles: `part`, `gloss`, `glow`, three corners with
  * place, normal and colour, which may have more numbers after its three: traffic.mjs's surfaces), on a grid `size` m fine, gaps up to about `gap` m wide closed
- * (`round`: seen from every side, from below too). The same kind of triangles back.
+ * (`round`: seen from every side, from below too; `thick`: which of them, a panel seen on both sides, by the wheels say, count as
+ * a cell thick, or there'd be a hole in the skin). The same kind of triangles back.
  */
-export function skin(tris, { size = 0.02, gap = 0.024, round = false } = {}) {
+export function skin(tris, { size = 0.02, gap = 0.024, round = false, thick = null } = {}) {
   const n = tris.length, P = new Float32Array(n * 9), G = new Float32Array(n * 3);
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   tris.forEach((t, i) => {
@@ -85,6 +86,16 @@ export function skin(tris, { size = 0.02, gap = 0.024, round = false } = {}) {
       const da = r[0] * size / px, db = u[0] * size / px, dd = f[0] * size;
       let o = at(0, j, k);
       for (let i = 0; i < nx; i++, o++, a += da, b += db, d += dd) if (!open[o] && d < zb[(b | 0) * W + (a | 0)]) open[o] = 1;
+    }
+  }
+
+  if (thick) for (let t = 0; t < n; t++) {
+    if (!thick(tris[t])) continue;
+    const o = t * 9, N = tris[t].v, e = [0, 1, 2].map(k => Math.hypot(...[0, 1, 2].map(a => P[o + k * 3 + a] - P[o + ((k + 1) % 3) * 3 + a]))), m = Math.max(1, Math.ceil(Math.max(...e) / (size * 0.5)));
+    for (let i = 0; i <= m; i++) for (let j = 0; j <= m - i; j++) {
+      const w = [1 - (i + j) / m, i / m, j / m], g = norm([0, 1, 2].map(a => N[0].n[a] * w[0] + N[1].n[a] * w[1] + N[2].n[a] * w[2]));
+      const q = [0, 1, 2].map(a => Math.round((P[o + a] * w[0] + P[o + 3 + a] * w[1] + P[o + 6 + a] * w[2] - g[a] * size * 0.75 - lo[a]) / size));
+      open[at(...q)] = 0;
     }
   }
 

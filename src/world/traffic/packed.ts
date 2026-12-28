@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { LampKind } from "./modelCars";
 import { lit } from "../env/shared";
-import { CAR_LOOK, carLights, carReflects, lookKey } from "./carLook";
+import { CAR_LOOK, carLights, carReflects, lookKey, noDots } from "./carLook";
 
 /**
  * A near model's materials made one (tools/model-cars/pack.mjs): the pictures side by side in an
@@ -84,7 +84,7 @@ export function dressPacked(m: THREE.MeshStandardMaterial): PackedLook {
           carIn = step(0.0005, vPackLook.w);
           if (painted) carPaint(diffuseColor.rgb, roughnessFactor, metalnessFactor, vPackAt.xyz, vPackAt.w, up, uPackWear.x);
           else if (vPackMore.y > 0.5) carCoat = 1.0;
-          else if (carIn < 0.01) { float d = 0.8 * carDust(vPackAt.xyz, vPackAt.w, up, uPackWear.x); diffuseColor.rgb = mix(diffuseColor.rgb, CAR_DUST, d); roughnessFactor = mix(roughnessFactor, 0.9, d); metalnessFactor *= 1.0 - d; } }
+          else if (carIn < 0.01) { float d = 0.3 * carDust(vPackAt.xyz, vPackAt.w, up, uPackWear.x); diffuseColor.rgb = mix(diffuseColor.rgb, CAR_DUST, d); roughnessFactor = mix(roughnessFactor, 0.9, d); metalnessFactor *= 1.0 - d; } }
         #include <lights_physical_fragment>
         float shine = painted ? 1.0 : vPackMore.x;
         material.specularColor = vec3(0.04 * shine);
@@ -106,6 +106,7 @@ export function dressPacked(m: THREE.MeshStandardMaterial): PackedLook {
           float dull = 1.0 - smoothstep(0.45, 0.75, metalnessFactor * (1.0 - roughnessFactor));
           float day = vPackLook.w * dull * mix(1.0, 0.35, smoothstep(0.08, 0.5, bright)) * (0.4 + 0.6 * abs(dot(normal, normalize(vViewPosition))));
           totalEmissiveRadiance += vPackMore.y > 0.5 ? lit : diffuseColor.rgb * (glows + day); }`);
+    noDots(sh);
   };
   m.customProgramCacheKey = () => `packed${own ? " own" : ""}${glass ? " glass" : ""}${lookKey()}`;
   if (glass) mirrorsToo(m);

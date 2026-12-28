@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { ENV, lit } from "../env/shared";
 import { CABIN_PARS, cabinPicture } from "./cabins";
-import { CAR_LOOK, carLights, carReflects, lookKey } from "./carLook";
+import { CAR_LOOK, carLights, carReflects, lookKey, noDots } from "./carLook";
 import { CAR_ENV, syncCarSky } from "./carSky";
 
 export { CAR_ENV, syncCarSky };
@@ -114,7 +114,7 @@ function patch(sh: THREE.WebGLProgramParametersWithUniforms, see: boolean): void
         if (carPart == 1) carPaint(diffuseColor.rgb, roughnessFactor, metalnessFactor, vCarPos, vCarHigh, up, vCar.x);
         else if (carPart == 12 || (carPart >= 3 && carPart <= 9)) { carCoat = 1.0; carCoatRough = 0.05; }
         else if (carPart != 2 && carPart != 11) {
-          float d = 0.8 * carDust(vCarPos, vCarHigh, up, vCar.x);
+          float d = 0.3 * carDust(vCarPos, vCarHigh, up, vCar.x);
           diffuseColor.rgb = mix(diffuseColor.rgb, CAR_DUST, d); roughnessFactor = mix(roughnessFactor, 0.9, d); metalnessFactor *= 1.0 - d;
         }
         float ind = mod(vLamp.w, 4.0) - 1.0, drlOn = vLamp.w < 3.5 ? 1.0 : 0.0;
@@ -142,6 +142,7 @@ function patch(sh: THREE.WebGLProgramParametersWithUniforms, see: boolean): void
         outgoingLight = carCabin(vCarPos, way, vCar, beyond * 0.5, 1.0 - 0.9 * uEnvNight) * 0.52 * (1.0 - fres) + totalSpecular;`}
       }
       #include <opaque_fragment>`);
+  noDots(sh);
 }
 
 /** the lamps' power, shared by every car material (see LAMP_POWER) */
