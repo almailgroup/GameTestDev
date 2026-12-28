@@ -1983,11 +1983,18 @@ export class Drive {
       if (y === null || (!exact && !this.fits(x, z, yaw, driveSpec(id, variant), true))) return null;
       return this.add(kind, variant, x, y, z, yaw, plate).id;
     },
+    /** Somebody's car, whichever comes, stood there (null: no room, or no model's in yet). */
+    leave: (want: Want, x: number, z: number, yaw: number): number | null => {
+      const got = pickModel(Math.random(), mixOf(want), m => modelReady(m.id) && isDriveableModel(m.id), modelsInPlay());
+      return got ? this.services.put(got.id, Math.floor(Math.random() * 6), parkedPlate(x, z, got.category), x, z, yaw) : null;
+    },
     /** Out of the world (not one being driven). */
     take: (id: number): void => { const c = this.byId(id); if (c && c !== this.driven && c !== this.approach?.car) { if (c.npc?.inside) c.npc.pull(true); this.remove(c); } },
     get: (id: number): ServiceCar | null => { const c = this.byId(id); return c ? this.serviceCar(c) : null; },
     /** the one the player's in, or was in last */
     last: (): ServiceCar | null => { if (this.driven) this.lastDriven = this.driven.id; const c = this.byId(this.lastDriven); return c ? this.serviceCar(c) : null; },
+    /** its hazard lights, left on by whoever parked it */
+    hazards: (id: number, on: boolean): void => { const c = this.byId(id); if (c) c.hazards = on; },
     turn: (id: number): THREE.Quaternion | null => this.byId(id)?.rot.clone() ?? null,
     model: (id: number): { model: string; variant: number } | null => { const c = this.byId(id); return c ? { model: c.kind.name, variant: c.variant } : null; },
     /** One of the traffic's, its driver and all, taken in hand (null: it can't be: no rig for it here). */

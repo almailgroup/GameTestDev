@@ -2438,6 +2438,14 @@ export class Crowd {
     if (w.balance >= 1) w.balance = 0;
   }
 
+  /** Done for: driven back the way of `dir` at `v` m/s into what's behind them, and down it they go. */
+  finish(w: Walker, dir: THREE.Vector3, v: number): void {
+    if (w.away || w.mode === "held") return;
+    const chest = w.c.bone("spine_03")?.getWorldPosition(new THREE.Vector3()) ?? w.c.root.position.clone().setY(w.c.root.position.y + 1.3);
+    w.balance = 0;
+    this.blow(w, new THREE.Vector3(dir.x, 0, dir.z).normalize().multiplyScalar(w.c.mass * v), chest, 1);
+  }
+
   private blow(w: Walker, j: THREE.Vector3, at: THREE.Vector3, stun: number): void {
     this.alarm(w.c.root.position, w);
     w.punch?.cancel();

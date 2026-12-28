@@ -97,6 +97,7 @@ import { Things } from "../../game/body/Things";
 import { Trouble } from "../../game/body/Trouble";
 import { Everyday } from "../../game/body/Everyday";
 import { Rest } from "../../game/body/Rest";
+import { Roadside } from "../../game/body/Roadside";
 import { Gestures } from "../../game/body/Gestures";
 import { join, kd, T as both } from "../../game/services/text";
 import { Visits } from "./interiors/visits";
@@ -513,6 +514,7 @@ export async function startReal(s: Shared): Promise<void> {
     hold = { x, z };
     drive.abandon();
     ferry?.abandon();
+    stranded?.abandon();
     services?.abandon();
     hud.toast(`Going to ${name ?? `${toLatLon(x, z).map(v => v.toFixed(4)).join(", ")}`}…`);
     const ms = await rw.ready(x, z).then(() => 0);
@@ -644,7 +646,7 @@ export async function startReal(s: Shared): Promise<void> {
   onLook(q => { lens.level = q.lens; });
 
   // what the phone's apps do in the world (game/services): fetched once there's a game to do it in; the taxi's back seat has your body as the ferry's deck does
-  let services: LiveServices | null = null, rode = false, body: BodyLife | null = null, folk: People | null = null, trouble: Trouble | null = null, gestures: Gestures | null = null, rest: Rest | null = null, day: Everyday | null = null, things: Things | null = null, squeeze = 0, vaulting = false, tillIn = 0;
+  let services: LiveServices | null = null, rode = false, body: BodyLife | null = null, folk: People | null = null, trouble: Trouble | null = null, gestures: Gestures | null = null, rest: Rest | null = null, day: Everyday | null = null, things: Things | null = null, stranded: Roadside | null = null, squeeze = 0, vaulting = false, tillIn = 0;
   const here: { till: { x: number; z: number; shop: string | null } | null } = { till: null };
   let atTill: ((spot: { x: number; z: number; shop: string | null } | null) => void) | null = null;
   const inHand = new InHand(scene);
@@ -691,6 +693,14 @@ export async function startReal(s: Shared): Promise<void> {
       doors: (x, z, r) => rooms?.doorsNear(x, z, r) ?? [], shelf: (x, z) => rooms?.spotsNear(x, z, 0.9, ["browse"])[0] ?? null, theft: () => trouble?.did("theft"), car: () => drive.services.last(),
       fill: () => b.pocket.has("water") < 4 && (b.fill({ water: 4 }), true),
     });
+    stranded = new Roadside({
+      player, toast: t => hud.toast(t), speak: (t, him) => f.tell(him ? "you" : "them", t), prompt: (key, p) => mine.world.prompt(key, p),
+      street: (at, within) => mine.world.street(at, within), put: at => drive.services.leave("home", at.x, at.z, at.yaw),
+      car: id => drive.services.get(id), hazards: (id, on) => drive.services.hazards(id, on), take: id => drive.services.take(id),
+      person: (at, face) => mine.world.stranger(at, face), walk: (e, to, face) => { e.walk(to, foot, face); }, mine: () => drive.services.last(),
+      water: () => b.pocket.take("water"), earn: fils => { own.money.earn(own.money.ref("help"), both("From somebody you helped", "من واحد ساعدته"), fils); },
+      thanks: () => f.civil(),
+    });
     f.onForgiven = () => trouble?.forgiven();
     drive.onTake = () => trouble?.did("theft");
     atTill = spot => {
@@ -706,7 +716,7 @@ export async function startReal(s: Shared): Promise<void> {
       } : null);
     };
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures, rest, day, things });
+    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures, rest, day, things, stranded });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -915,6 +925,10 @@ export async function startReal(s: Shared): Promise<void> {
     }
     folk?.update(animDt);
     if (!paused) trouble?.update(animDt, raw);
+    if (!paused && stranded) {
+      const at = drive.at ?? player.character.root.position;
+      stranded.update(raw, { x: at.x, z: at.z, free: !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !player.perch && !things?.busy && !folk?.on && !rooms?.inside, hot: life.heat > 0.5, quiet: !riding && !rooms?.inside && !trouble?.law.stars });
+    }
     if (!paused) things?.update(animDt, raw, { free: !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !player.perch, building: rooms?.inside?.kind ?? null, till: here.till });
     if (gestures && body) gestures.update(paused ? 0 : animDt, real, {
       free: game && !paused && !hold && !riding && !drive.driving && !drive.boarding && !player.active && !player.swimming && player.gettingUp <= 0 && !folk?.on && !folk?.still && !trouble?.close && !things?.busy,

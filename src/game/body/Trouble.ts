@@ -69,6 +69,11 @@ export class Trouble {
     player.onPunch = (fist, dir, impulse, elbow) => {
       const hit = crowd.strike(fist, dir, impulse, player.character.root.position, crowd.fight, elbow);
       if (!hit) return;
+      // (a heavy one, on somebody who's had about enough, with a wall or a car at their back: into it they go)
+      if (impulse > 80 && (hit.outcome === "fall" || hit.outcome === "stagger" && hit.who.balance > 0.45)) {
+        const w = hit.who.c.root.position, way = D.set(w.x - player.character.root.position.x, 0, w.z - player.character.root.position.z).normalize();
+        if (o.cast(A.copy(w).setY(w.y + 0.9), way, 1.5) !== null) { crowd.finish(hit.who, way, 2.6); hit.outcome = "fall"; this.o.toast("Up against it"); }
+      }
       const how = { stagger: [0.35, 0.55, 110, 0.05, 0.3], fall: [0.7, 0.6, 220, 0.08, 0.45], knockout: [0.9, 0.7, 300, 0.1, 0.6] }[hit.outcome] as [number, number, number, number, number];
       input.rumble(how[0], how[1], how[2]);
       this.hitStop = how[3];

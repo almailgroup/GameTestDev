@@ -13,6 +13,8 @@ export class Pocket {
   has(id: PocketId): number { return this.s.n[id]; }
   /** Put some in; says how many went. */
   put(id: PocketId, n = 1): number { const k = Math.max(0, Math.min(n, ROOM[id] - this.s.n[id])); this.s.n[id] += k; return k; }
+  /** One handed to somebody else; false: there's none. */
+  take(id: PocketId): boolean { if (this.s.n[id] < 1) return false; this.s.n[id]--; return true; }
   pick(id: PocketId): void { this.s.hand = id; }
   /** Take the one to hand to use it. The cap isn't used up: it goes on, or off. Null: there's none. */
   use(): PocketId | null {

@@ -96,6 +96,20 @@ describe("trouble in the street", () => {
     expect(hit).toBe(3);
   }, 60000);
 
+  it("a heavy one, on somebody who's had about enough: down against the wall behind them; in the open, no", async () => {
+    for (const wall of [true, false]) {
+      const s = await street(1);
+      s.hide(wall); s.first.balance = 0.5;
+      const was = s.first.c.root.position.z, fist = s.first.c.bone("spine_03")!.getWorldPosition(new THREE.Vector3()); fist.z -= 0.12;
+      s.player.onPunch!(fist, new THREE.Vector3(0, 0, 1), 95, fist.clone().setZ(fist.z - 0.25));
+      expect(s.first.active !== null && s.first.active !== undefined || !wall).toBe(true);
+      let low = 9;
+      s.step(2.6, () => { const r = s.first.active?.ragdoll; if (r) low = Math.min(low, r.where("chest", new THREE.Vector3()).y); });
+      if (wall) { expect(s.said).toContain("Up against it"); expect(s.first.c.root.position.z - was).toBeGreaterThan(0.5); expect(low).toBeLessThan(0.6); }
+      else expect(s.said).not.toContain("Up against it");
+    }
+  }, 60000);
+
   it("a push sends them back a step or two", async () => {
     const s = await street(1), z = s.first.c.root.position.z;
     s.taps.add("KeyL");

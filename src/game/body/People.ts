@@ -151,6 +151,8 @@ export class People {
   }
 
   /** Something said to him, or by him, that isn't a greeting's. */
+  /** a kindness done: he's the calmer for it */
+  civil(): void { this.state.civil += 2; this.o.save.touch(); }
   tell(who: "you" | "them", t: Text): void { this.speak(who, t); }
   /** they've taken his sorry */
   onForgiven: (() => void) | null = null;
