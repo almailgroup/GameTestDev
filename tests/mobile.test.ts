@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Input } from "../src/engine/core/Input";
 import { measureRefresh, qualityFor, refreshFromFrames, snapRefresh, touchFirst } from "../src/engine/core/device";
-import { angleStep, keepsLook, modeOf, springStep, WHEEL_FOLLOW, WHEEL_RETURN, onStickSide, STICK_RADIUS, stickReading, WHEEL_LOCK, wheelSteer } from "../src/playground/ui/touch";
+import { angleStep, keepsLook, modeOf, springStep, WHEEL_FOLLOW, WHEEL_RETURN, onStickSide, STICK_RADIUS, stickReading, verbOf, WHEEL_LOCK, wheelSteer } from "../src/playground/ui/touch";
 import { isPinch, noPageZoom } from "../src/playground/ui/noZoom";
 
 describe("touch-first devices", () => {
@@ -48,6 +48,16 @@ describe("the picture for a device", () => {
   it("a screen with fewer pixels draws just those", () => {
     expect(qualityFor(true, 1).maxPixelRatio).toBe(1);
     expect(qualityFor(true, 1).minPixelRatio).toBe(1);
+  });
+});
+
+describe("the action button", () => {
+  it("says what the prompt does, in its own verb, and nothing too long for it", () => {
+    expect(verbOf("Take the coffee")).toBe("Take");
+    expect(verbOf("Sit by the fire")).toBe("Sit");
+    expect(verbOf("حط حطب على النار")).toBe("حط");
+    expect(verbOf("Congratulate them")).toBe("Use");
+    expect(verbOf("")).toBe("Use");
   });
 });
 
