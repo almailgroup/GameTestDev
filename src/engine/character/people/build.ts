@@ -186,6 +186,8 @@ export function mimeOf(kit: PeopleKit, f: Pick<Figure, "sex" | "ways">): MimeAbo
 const DRAWN_IN = 0.006;
 /** how much of the sky gets in under there */
 const COVERED = 0.35;
+/** and under a headcloth, which lifts with an arm and lets it be seen: a robe's armpit was a black tear */
+const UNDER_SCARF = 0.85;
 /**
  * Down to the shins in a robe the legs are drawn (its hem swings up off them), but slimmer the
  * further up they are, m: the cloth hangs straighter than a leg bends, and a calf swung back in a
@@ -483,6 +485,13 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     // black patch; and further off, where a triangle is a hand across, so was a single point of it)
     if (p.shade) for (let i = 0; i < n; i++) shade[(at + i) * 4] = 255 - (255 - shade[(at + i) * 4]!) * (lod === 0 ? 0.6 : lod === 1 ? 0.55 : 0.4);
     else for (let i = 0; i < n; i++) shade[(at + i) * 4] = 255;
+    // (and cloth between an arm and the side, which opens out when the arm's lifted, has most of its dark from there)
+    if (p.shade && p !== skin) for (let i = 0; i < n; i++) {
+      const v = (at + i) * 4;
+      let w = 0;
+      for (let c = 0; c < 4; c++) if (arms.has(bone[v + c]!)) w += wgt[v + c]! / 255;
+      if (w > 0.03 && w < 0.97) shade[v] = 255 - (255 - shade[v]!) * (1 - Math.min(0.85, 5 * w * (1 - w)));
+    }
     // (how much of the painted hair shows: where hair is grown, under it and just round it)
     if (p === skin) for (let i = 0; i < n; i++) shade[(at + i) * 4 + 3] = grown ? Math.round(grown.paint(i) * 255) : 255;
     // (a headcloth lies over an arm that's lifted under it: scarf.ts)
@@ -499,7 +508,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     const { hide, left } = kept[k]!;
     // (what's covered but drawn, inside a sleeve or under a hem, is drawn in a little: close-fitting cloth is thinner than its folds)
     // (and dark: it's where a wrist goes into its cuff, a neck into its collar)
-    if (hide) for (let i = 0; i < n; i++) if (hide[i]) shade[(at + i) * 4] = shade[(at + i) * 4]! * COVERED;
+    const loose = p !== skin && pieces.some(q => q.lift >= 0);
+    if (hide) for (let i = 0; i < n; i++) if (hide[i]) shade[(at + i) * 4] = shade[(at + i) * 4]! * (loose && p.pos[i * 3 + 1]! > 1.1 ? UNDER_SCARF : COVERED);
     if (hide) for (let i = 0; i < n; i++) if (hide[i]) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * DRAWN_IN;
     if (robed && p === skin) for (let i = 0; i < n; i++) {
       const y = p.pos[i * 3 + 1]!;

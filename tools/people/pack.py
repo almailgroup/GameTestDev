@@ -101,6 +101,29 @@ def take(P, o, lods):
     P.lods = lods
 
 
+def opened(P, bones):
+    """Cloth in an armpit is crumpled while the arm hangs, and so is the way its points face; lifted, that was a torn black
+    streak. Nobody sees it but lifted: so there it faces as the cloth does with the arms out, as a body stands at rest."""
+    w = P.W[:, [i for i, b in enumerate(bones) if b.startswith(("upperarm", "lowerarm", "hand"))]].sum(1)
+    n = parts.shade(P.p, P.lods[0], P.place)
+    # (evened out over its neighbours, a seam's two sides together)
+    same = np.unique(P.place, return_inverse=True)[1].ravel()
+    t = same[P.lods[0]]
+    a, b = np.concatenate([t[:, 0], t[:, 1], t[:, 2]]), np.concatenate([t[:, 1], t[:, 2], t[:, 0]])
+    m = np.zeros((same.max() + 1, 3))
+    m[same] = n
+    for _ in range(6):
+        e = m.copy()
+        np.add.at(e, a, m[b])
+        np.add.at(e, b, m[a])
+        m = e / np.maximum(1e-9, np.linalg.norm(e, axis=1, keepdims=True))
+    n = m[same]
+    ramp = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+    k = np.clip(6 * w * (1 - w), 0, 1) * ramp(0.05, -0.35, n[:, 1])
+    n = P.n * (1 - k[:, None]) + n * k[:, None]
+    P.n = n / np.maximum(1e-9, np.linalg.norm(n, axis=1, keepdims=True))
+
+
 def moves8(d, least=1e-4):
     """small moves as bytes, with the metres one step stands for (never finer than can be seen)"""
     s = max(least, float(np.abs(d).max()) / 127)
@@ -270,6 +293,8 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, 
                 P = parts.bind_to(P, near[P.sex], bones)
         if name in BAGS:
             bagged(P, BAGS[name])
+        if not on_skin(name) and not name.startswith(("ghutra", "hair", "beard", "crossbag_", "backpack_", "handbag_", "shoulderbag_")):
+            opened(P, bones)
         if name in FAR:
             if name in SLEEVES:
                 apart(P, 2, FAR[name], SLEEVES[name])

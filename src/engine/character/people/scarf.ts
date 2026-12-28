@@ -75,6 +75,9 @@ void scarf(vec2 id) {
     vec3 d = to[s] - from[s], q = p - from[s];
     float t = clamp(dot(q, d) / dot(d, d), 0.0, 1.0);
     q -= d * t;
+    // (right on the bone: up, or down if it's already below)
+    vec3 off = up * (max(0.0, 0.02 - length(q)) * (dot(q, up) < 0.0 ? -1.0 : 1.0));
+    q += off; p += off;
     float r = length(q);
     if (r < ${f(SLEEVE)}) p += q * (0.9 * (${f(SLEEVE)} - r) / max(r, 0.01) * smoothstep(0.0, 0.35, t));
   }
@@ -117,7 +120,8 @@ export class Scarf {
     if (ahead + aside > 0) { this.of(id * 4, LIFT_IS[0], ahead, chest, p); this.of(id * 4 + 2, LIFT_IS[0], aside, chest, p); }
     for (const { s, e } of arms) {
       d.subVectors(e, s); v.subVectors(p, s);
-      const t = clamp(v.dot(d) / d.lengthSq(), 0, 1), r = v.addScaledVector(d, -t).length();
+      const t = clamp(v.dot(d) / d.lengthSq(), 0, 1), off = Math.max(0, 0.02 - v.addScaledVector(d, -t).length()) * (v.dot(up) < 0 ? -1 : 1), r = v.addScaledVector(up, off).length();
+      p.addScaledVector(up, off);
       if (r < SLEEVE) p.addScaledVector(v, 0.9 * (SLEEVE - r) / Math.max(r, 0.01) * ss(t, 0, 0.35));
     }
     return p;

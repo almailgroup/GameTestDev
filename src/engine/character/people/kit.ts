@@ -218,6 +218,8 @@ export class PeopleKit {
   get lifts(): THREE.DataTexture {
     if (this.lifted) return this.lifted;
     const { data, width, height } = this.lifting(), t = this.lifted = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.ByteType);
+    // (three.js doesn't know this one by itself: the card was given nothing, and said nothing)
+    t.internalFormat = "RGBA8_SNORM";
     t.needsUpdate = true;
     return t;
   }
