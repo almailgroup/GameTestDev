@@ -98,7 +98,7 @@ export class Planes {
   /** The planes with their engines running, for the sound. */
   get heard(): readonly PlaneHeard[] {
     this._heard.length = 0;
-    if (this.stats.ready) for (const { p } of this.shown.values()) if (p.thrust > 0.02) this._heard.push({ id: p.id, x: p.x, y: p.y + 4, z: p.z, thrust: p.thrust, speed: p.speed, airborne: p.stage === "climb" || p.stage === "approach" || (p.stage === "yours" && p.gear < 0.5) });
+    if (this.stats.ready) for (const { p } of this.shown.values()) if (p.thrust > 0.02 && p.stage !== "yours") this._heard.push({ id: p.id, x: p.x, y: p.y + 4, z: p.z, thrust: p.thrust, speed: p.speed, airborne: p.stage === "climb" || p.stage === "approach" });
     return this._heard;
   }
 

@@ -14,11 +14,13 @@ import { AIRFIELD } from "../../world/real/airfield/data";
 import { FIELD_BOX } from "../../world/real/airfield/near";
 import type { Planes } from "../../world/real/airfield/Planes";
 import type { Plane } from "../../world/real/airfield/ops";
+import type { PlaneHeardFrom } from "../../engine/audio/OwnPlane";
 import { handIcon, handKind } from "../ui/padIcons";
 import { FlightDeck } from "./FlightDeck";
 import { Displays, type Told } from "./Displays";
 import { compass, FlightHud, type Shown } from "./FlightHud";
 import { LandingGuide } from "./LandingGuide";
+import { trailStrength, Vapour } from "./Vapour";
 import { PlaneCams, VIEW_NAMES, type Flown, type PlaneView } from "./PlaneCams";
 
 /**
@@ -35,7 +37,7 @@ export interface FlyOptions {
   /** something solid that stands there along a ray (m to it), or null */
   cast(from: THREE.Vector3, dir: THREE.Vector3, far: number): number | null;
   /** the wind on the ground, m/s, and how wet it is */
-  air(): { wet: number; windX: number; windZ: number };
+  air(): { wet: number; damp: number; windX: number; windZ: number };
   /** the map's edges */
   bounds: { x0: number; x1: number; z0: number; z1: number };
   /** the world made ready round there (resolves when it can be seen) */
@@ -47,6 +49,7 @@ export interface FlyOptions {
 type Phase = "none" | "in" | "fly" | "out" | "moving" | "broken";
 /** where the door is, and where he's put down from it (left of, ahead of the main wheels) */
 const DOOR = { left: 7.2, ahead: 24.4 };
+const ENGINES = new THREE.Vector3(), BACK = new THREE.Quaternion();
 const REST = 0.04, D = Math.PI / 180, clamp = THREE.MathUtils.clamp;
 /** the points of it that mustn't meet anything, each with how far round it counts */
 const EDGES: readonly (readonly [number, number, number])[] = [[-0.25, 5.4, 30.4], [24.8, 5.7, -9], [-25.3, 5.7, -9], [8.7, 3, 8.5], [-9.2, 3, 8.5], [-0.25, 17.5, -22], [-0.25, 7, -23]];
@@ -66,6 +69,7 @@ export class Fly {
   private readonly from = { at: new THREE.Vector3(), rot: new THREE.Quaternion() };
   private near: Plane | null = null;
   private deck: FlightDeck | null = null;
+  private readonly vapour: Vapour;
   private readonly prompt = document.createElement("div");
   private readonly dark = document.createElement("div");
   private readonly card = document.createElement("div");
@@ -88,6 +92,8 @@ export class Fly {
   onTouch: ((sink: number, at: THREE.Vector3) => void) | null = null;
   /** as he gets in */
   onBoard: (() => void) | null = null;
+  /** a lever or a switch moved */
+  onSwitch: (() => void) | null = null;
   onStruck: ((at: THREE.Vector3, sea: boolean) => void) | null = null;
 
   constructor(private readonly o: FlyOptions) {
@@ -99,7 +105,7 @@ export class Fly {
     }
     this.crew.strips = this.strips; this.crew.bounds = o.bounds;
     this.crew.before = () => { this.crew.model.origin(this.from.at); this.from.rot.copy(this.crew.model.rot); };
-    this.hud = new FlightHud(o.stage); this.guide = new LandingGuide(o.scene);
+    this.hud = new FlightHud(o.stage); this.guide = new LandingGuide(o.scene); this.vapour = new Vapour(o.scene);
     for (const [e, c] of [[this.prompt, "drive-prompt"], [this.dark, "flight-dark"], [this.card, "flight-card"]] as const) { e.className = c; e.hidden = true; o.stage.append(e); }
     let kept: Record<string, number> = {}; try { kept = JSON.parse(localStorage.getItem("flight-learned") ?? "{}") as Record<string, number>; } catch { /* (nowhere to keep it: told afresh) */ }
     this.learned = kept && typeof kept === "object" ? kept : {};
@@ -141,15 +147,15 @@ export class Fly {
       if (pressed) { if (m.settled && m.speed < 0.6) this.alight(); else { this.o.toast(m.grounded ? "Stop first, then get out" : "Land first, then get out"); } }
       const tap = (k: string, b: Parameters<Input["padTapped"]>[0]) => input.tapped(k) || input.padTapped(b);
       if (input.tapped("KeyV") || input.padTapped("Touchpad") || input.padTapped("RS")) { const v = this.cams.next(); this.o.options.set("gameplay.planeView", v as PlaneView); this.o.toast(VIEW_NAMES[v]); this.learn("view"); }
-      if (tap("KeyG", "Up")) { if (m.settled) this.o.toast("The gear stays down on the ground"); else { L.gear = !L.gear; this.learn(L.gear ? "gearDown" : "gearUp"); } }
-      if (tap("KeyF", "Right")) { c.flaps(1); this.learn("flapsOut"); }
-      if (tap("KeyR", "Left")) { c.flaps(-1); this.learn("flapsIn"); }
-      if (tap("KeyB", "Down")) { L.spoilers = L.spoilers > 0.05 ? 0 : 1; }
+      if (tap("KeyG", "Up")) { if (m.settled) this.o.toast("The gear stays down on the ground"); else { L.gear = !L.gear; this.onSwitch?.(); this.learn(L.gear ? "gearDown" : "gearUp"); } }
+      if (tap("KeyF", "Right")) { c.flaps(1); this.onSwitch?.(); this.learn("flapsOut"); }
+      if (tap("KeyR", "Left")) { c.flaps(-1); this.onSwitch?.(); this.learn("flapsIn"); }
+      if (tap("KeyB", "Down")) { this.onSwitch?.(); L.spoilers = L.spoilers > 0.05 ? 0 : 1; }
       if (tap("KeyX", "X")) {
         if (m.settled && m.speed < 4) this.toRunway();
         else if (!m.grounded) { const on = c.pilot.on; c.toggle(); this.o.toast(on ? "You have it" : c.pilot.strip ? `Autopilot: landing on runway ${c.pilot.strip.name}` : c.pilot.on ? "Autopilot on: it keeps its height and heading" : "Too low for the autopilot"); this.learn("pilot"); }
       }
-      if (tap("KeyL", "LS")) { this.lights = !this.lights; }
+      if (tap("KeyL", "LS")) { this.lights = !this.lights; this.onSwitch?.(); }
       if (tap("KeyH", "B")) { const on = !this.o.options.get("gameplay.landingGuide"); this.o.options.set("gameplay.landingGuide", on); this.o.toast(on ? "Landing guide on" : "Landing guide off"); }
     }
   }
@@ -172,7 +178,7 @@ export class Fly {
 
   /** Each frame the game goes on by `dt`: it flies, and the plane's put where it is (before the planes are drawn). */
   frame(dt: number): void {
-    const p = this.plane; if (!p || this.phase === "none") return;
+    const p = this.plane; if (!p || this.phase === "none") { this.vapour.rest(dt); return; }
     const c = this.crew, m = c.model;
     c.help = this.o.options.get("gameplay.flightHelp");
     if (dt > 0 && this.phase !== "broken") {
@@ -184,6 +190,8 @@ export class Fly {
       this.solid();
       if (m.broke && this.phase === "fly") this.break();
     }
+    const w = trailStrength(m.pos.y, m.engine, m.g, m.air, m.flapDeg / 35, Math.max(m.wet, this.o.air().damp)); this.vapour.update(dt, this.at, this.rot, w.engines, w.tips);
+    if (dt > 0 && m.grounded && this.phase === "fly") this.vapour.roll(dt, this.at, this.rot, m.vel, this.soft, m.wet);
     this.push += ((dt > 0 ? (m.air - this.wasV) / dt : 0) - this.push) * Math.min(1, dt * 2.5); this.wasV = m.air;
     // ---- as it's drawn, and told to the airport ----
     E.setFromQuaternion(this.rot, "YXZ");
@@ -210,7 +218,7 @@ export class Fly {
     if (within && !this.deck) { this.deck = new FlightDeck(new Displays(this.strips, { heightAt: this.o.heightAt, ...this.o.bounds })); this.o.scene.add(this.deck.group); }
     if (this.deck) this.deck.group.visible = !!within;
     if (within) this.deck!.update(dt, this.at, this.rot, this.cams.pos, this.tell(), { pitch: m.surfaces.elevator, roll: m.surfaces.aileron, flaps: m.levers.flaps, gearDown: m.levers.gear });
-    camera.position.copy(this.cams.pos); camera.quaternion.copy(this.cams.quat);
+    this.vapour.resolution(innerHeight); camera.position.copy(this.cams.pos); camera.quaternion.copy(this.cams.quat);
     const fov = this.cams.fov * (this.o.options.get("display.fov") / 55) ** 0.6;
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     return true;
@@ -252,6 +260,17 @@ export class Fly {
   }
   private held: Strip | null = null;
 
+  /** as it's heard from the camera (null: in none) */
+  heard(camera: THREE.Camera): PlaneHeardFrom | null {
+    if (!this.plane || this.phase === "none") return null;
+    const m = this.crew.model, h = this.ears, L = m.levers, e = ENGINES.set(0, 4, 0).applyQuaternion(this.rot).add(this.at).sub(camera.position), flaps = m.flapDeg / 35;
+    h.inside = this.cams.inside; h.far = e.length(); h.side = e.applyQuaternion(BACK.copy(camera.quaternion).invert()).x / Math.max(1, h.far);
+    h.engine = clamp((m.engine - IDLE) / (1 - IDLE), 0, 1) * 0.86 + 0.14 * clamp(m.engine / IDLE, 0, 1); h.running = m.running; h.reverse = m.doors; h.air = m.cas; h.ground = m.speed; h.onGround = m.grounded;
+    h.gearMoves = m.gear > 0.01 && m.gear < 0.99 && !m.broke; h.gear = m.gear; h.flapsMove = Math.abs(flaps - h.flaps) > 1e-5 && !m.broke; h.flaps = flaps; h.spoilers = m.spoilers; h.buffet = m.buffet; h.scrape = m.scrape; h.soft = this.soft; h.brake = L.brake;
+    return h;
+  }
+  private readonly ears: PlaneHeardFrom = { inside: false, far: 60, side: 0, engine: 0, running: true, reverse: 0, air: 0, ground: 0, onGround: true, gear: 1, gearMoves: false, flaps: 0, flapsMove: false, spoilers: 0, buffet: 0, scrape: 0, soft: 0, brake: 0 };
+
   // ---- in, out, and moved ------------------------------------------------------------------------------------
   private board(p: Plane): void {
     this.phase = "in"; this.near = null; this.onBoard?.(); this.showPrompt();
@@ -269,7 +288,7 @@ export class Fly {
   }
   /** the drawn place and the cameras at once where the model is */
   private settle(): void {
-    const m = this.crew.model; m.origin(this.at); this.rot.copy(m.rot); this.from.at.copy(this.at); this.from.rot.copy(this.rot); this.wasV = m.air; this.push = 0; this.jolt = 0; this.struckT = 0;
+    const m = this.crew.model; this.vapour.clear(); m.origin(this.at); this.rot.copy(m.rot); this.from.at.copy(this.at); this.from.rot.copy(this.rot); this.wasV = m.air; this.push = 0; this.jolt = 0; this.struckT = 0;
     this.cams.view = this.o.options.get("gameplay.planeView"); m.sense();
     const f = this.flown; f.yaw = m.yaw; f.path = m.path; f.roll = m.roll; f.speed = m.speed; f.vel.copy(m.vel); f.onGround = true; this.cams.place(f);
   }
@@ -351,7 +370,7 @@ export class Fly {
   private break(): void {
     const m = this.crew.model, sea = m.broke === "sea" || this.o.seaAt(m.pos.x, m.pos.z);
     this.phase = "broken"; this.jolt = 1; this.shadeIn = 0.9; this.shadeTo = 0.8; this.hud.say(null);
-    m.running = false; m.levers.thrust = 0; this.o.input.rumble(1, 0.8, 420); this.onStruck?.(this.at, sea);
+    m.running = false; m.levers.thrust = 0; this.o.input.rumble(1, 0.8, 420); this.onStruck?.(this.at, sea); this.vapour.burst(this.at, m.vel, sea);
   }
   /** Broken: a card with two ways on. */
   private after(game: boolean): void {
@@ -394,7 +413,7 @@ export class Fly {
 
   // ---- felt, and said ------------------------------------------------------------------------------------------------
   private landed(sink: number): void {
-    const t = AIRLINER.touch; this.jolt = clamp(sink / 4, 0.08, 1); this.touchT = 0; this.o.input.rumble(clamp(sink / 5, 0.12, 1), clamp(sink / 7, 0.08, 0.7), 160 + sink * 40); this.onTouch?.(sink, this.at);
+    const t = AIRLINER.touch; this.jolt = clamp(sink / 4, 0.08, 1); this.touchT = 0; this.o.input.rumble(clamp(sink / 5, 0.12, 1), clamp(sink / 7, 0.08, 0.7), 160 + sink * 40); this.onTouch?.(sink, this.at); this.vapour.touch(this.at, this.rot, this.crew.model.vel, sink, this.soft > 0.5, this.crew.model.wet);
     if (this.flew && !this.crew.model.broke) { this.o.toast(sink < t.soft ? "A landing you'd hardly feel" : sink < t.firm ? "Good landing" : sink < 3.6 ? "Firm landing" : "Hard landing"); this.learn("landed"); }
   }
   private feel(dt: number): void {

@@ -6,6 +6,7 @@ import { Density, nearestOf, SegmentIndex } from "./places";
 import { TyreSound, type TyreHeard } from "./TyreSound";
 import { Bank } from "./bank";
 import { PlaneSound, type PlaneNear } from "./PlaneSound";
+import { OwnPlane, type PlaneHeardFrom } from "./OwnPlane";
 import { OwnCar, TrafficSound, type CarHeard, type Passing } from "./CarSounds";
 import { plain, soundOf, type CarSound } from "./engines";
 
@@ -87,6 +88,7 @@ export class Soundscape {
   private readonly beds: { voice: keyof Mix; file: string; key: string; bus: GainNode; rate: number; from: number; wait: boolean }[] = [];
   private passing: TrafficSound | null = null;
   private jets: PlaneSound | null = null;
+  private flown: OwnPlane | null = null;
   private own: OwnCar | null = null;
   private readonly notes = new Map<string, { sound: CarSound; big: number }>();
   /** the car you're in (null: in none), and what's between its cabin and the street: open from outside */
@@ -217,6 +219,16 @@ export class Soundscape {
     if (s && s.shut !== shut) { s.shut = shut; s.glass.frequency.setTargetAtTime(shut ? 1500 : 18000, this.ctx!.currentTime, 0.06); s.gain.gain.setTargetAtTime(shut ? 0.6 : 1, this.ctx!.currentTime, 0.06); }
     this.own?.update(dt, this.on ? c : null, c ? Math.hypot(c.x - h.lx, c.z - h.lz) : 0, c ? panOf(h, c.x, c.z) : 0);
   }
+
+  /** The plane the player's flying, once a frame (null: in none), and what happens to it. */
+  plane(h: PlaneHeardFrom | null): void {
+    if (this.ctx?.state !== "running" || !this.bank || !this.master) return;
+    if (h && !this.flown) this.flown = new OwnPlane(this.ctx, this.bank, this.master, (this.crunch ??= noise(this.ctx, 1, 0x1b873593)));
+    this.flown?.update(h);
+  }
+  planeTouch(sink: number, speed: number): void { this.flown?.touch(sink, speed); }
+  planeStruck(): void { this.flown?.struck(); }
+  planeClick(): void { this.flown?.click(); }
 
   private steps = 0;
   /** A foot put down at (x, z): `soft` on sand or loose ground, `hard` on paving; `loud` 0 … 1 (a walk … a landing). */

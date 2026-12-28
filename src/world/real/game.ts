@@ -590,8 +590,9 @@ export async function startReal(s: Shared): Promise<void> {
   const ferry = piers.length === 2 ? new Ferry({ scene, world, stage, input, player, follow, toast: t => hud.toast(t), seaAt: () => SEA, cruise: 30 }, [piers.find(p => p.name === "Ras Salmiya")!, piers.find(p => p.name === "Failaka")!]) : null;
 
   // any of the airport's planes, flown by the player (playground/fly/Fly.ts)
+  const flyAir = { wet: 0, damp: 0, windX: 0, windZ: 0 };
   const fly = planes ? new Fly({
-    scene, stage, input, player, follow, world, planes, options, toast: t => hud.toast(t), mobile: quality.mobile, air: () => airNow(env),
+    scene, stage, input, player, follow, world, planes, options, toast: t => hud.toast(t), mobile: quality.mobile, air: () => { const a = airNow(env), n = env.now; flyAir.wet = a.wet; flyAir.windX = a.windX; flyAir.windZ = a.windZ; flyAir.damp = Math.min(1, Math.max(n.wet, n.mist, n.cover * 0.75)); return flyAir; },
     // (at the airport on the pavement as it's laid; elsewhere on the land, or the sea)
     heightAt: (x, z) => x > FIELD_BOX.x0 && x < FIELD_BOX.x1 && z > FIELD_BOX.z0 && z < FIELD_BOX.z1 ? source.grid.heightAt(x, z) + 0.02 : Math.max(rw.heightAt(x, z), SEA),
     seaAt: (x, z) => rw.coastAt(x, z) < 0 && rw.heightAt(x, z) < SEA + 0.05, cast: (from, dir, far) => probe.cast(from, dir, far),
@@ -605,7 +606,7 @@ export async function startReal(s: Shared): Promise<void> {
   // from the air: the land past the tiles, and how much of everything by the height and the speed (far/)
   const far = source.fixture || devOption("far") === "0" ? null : new FarGround({ scene, mobile: quality.mobile, renderer, heightAt: (x, z) => source.grid.heightAt(x, z), bounds: (T => ({ x0: T.x0, z0: T.z0, x1: T.x0 + (T.n - 1) * T.cell, z1: T.z0 + (T.m - 1) * T.cell }))(source.index.terrain), roads: source.overview?.roads ?? [], tiles: source.index.tiles, tile: TILE });
   const detail: Detail = { rings: ringsNow, far: 0, over: 0, edge, reach: clearDay }, cloudRes = new THREE.Vector2(), farBase = camera.far;
-  if (fly && far) fly.onBoard = () => far.load();
+  if (fly) { fly.onBoard = () => far?.load(); fly.onTouch = (sink, _at) => sound.planeTouch(sink, fly.speed); fly.onSwitch = () => sound.planeClick(); fly.onStruck = (at, sea) => { sound.planeStruck(); if (sea) for (let i = 0; i < 6; i++) splashes.splash(at.x + (i - 2.5) * 7, at.z + (i % 2) * 9, 3, 0); }; }
 
   // the map screen (Tab, or View): the country, its roads, the sites marked, and the places to go
   const go = (p: MapPlace) => { const [x, z] = [p.x, p.z]; void teleport(x, z, p.name, p.exact ? { heading: p.heading } : null, p.site ? footCentre(p.site) : null); };
@@ -945,7 +946,7 @@ export async function startReal(s: Shared): Promise<void> {
     rain.update(paused ? 0 : raw * timeScale, env.now.rain, env.now.windX, env.now.windZ, camera.fov, pipeline.renderHeight);
     sound.submerged = player.swimming && !hovering && !drive.driving ? Math.min(1, player.swim.strokes.under) : 0;
     player.character.sea(player.waterDepth > 0 && !drive.driving ? SEA + seaRise(p.x, p.z) : null);
-    sound.driving += ((drive.driving && !hovering ? 1 : 0) - sound.driving) * Math.min(1, raw * 4);
+    sound.driving += (((drive.driving || !!fly?.inside) && !hovering ? 1 : 0) - sound.driving) * Math.min(1, raw * 4);
     lamps.indoors = sound.indoors;
     lamps.update(p, env.night, camera, pipeline.renderHeight, renderer);
     // the life about you: the traffic as busy as the hour, the people out as the hour wants, the parked cars
@@ -994,6 +995,7 @@ export async function startReal(s: Shared): Promise<void> {
     lifeMs.max = Math.max(lifeMs.max * 0.995, te - tl);
     const peak = lifeMs.peak, decay = (k: keyof typeof peak, v: number) => { peak[k] = Math.max(peak[k] * 0.995, v); };
     decay("traffic", tc2 - tl); decay("cabs", tt - tc2); decay("people", tp - tt); decay("tiles", tr - tp); decay("parked", te - tr);
+    if (fly) sound.plane(paused ? null : fly.heard(camera));
     sound.update(real, camera, env, paused);
     dev?.frame({ dt: animDt, real, fps, physicsMs, paused, driving: drive.driving, device: ctl.device, people: crowd.people.length, capsules: crowd.capsules, bodies: [player.rag, ...crowd.bodies], drawn: { people: 0, ground: { chunks: rw.stats.near, of: rw.stats.near + rw.stats.far, triangles: rw.stats.triangles } } });
     Kit.sendSigns(renderer);
