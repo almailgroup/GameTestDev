@@ -133,14 +133,14 @@ export class Terminal {
   /** what's solid of it, while you're by it: made a piece a frame */
   private *solids(d: TerminalData): Generator<void, void, void> {
     const w = this.o.physics, box = (a: Float32Array, layer?: number): (() => void)[] => {
-      const out: (() => void)[] = [], per = 90;
+      const out: (() => void)[] = [], per = 32;
       for (let k = 0; k < a.length; k += 7 * per) out.push(() => { const l: { size: V3; pos: V3; yaw: number }[] = []; for (let q = k; q < Math.min(a.length, k + 7 * per); q += 7) { const p = toWorld(a[q]!, a[q + 1]!); l.push({ size: { x: a[q + 3]!, y: a[q + 5]!, z: a[q + 4]! }, pos: { x: p[0], y: a[q + 2]!, z: p[1] }, yaw: a[q + 6]! + TURN }); } this.bodies.push(w.addBoxes(l, { friction: 0.7, ...(layer !== undefined ? { layer } : {}) })); });
       return out;
     };
     for (const f of d.floors) {
       const t = new Float32Array(f.tris.length); for (let k = 0; k < t.length; k += 3) { const p = toWorld(f.tris[k]!, f.tris[k + 2]!); t[k] = p[0]; t[k + 1] = f.tris[k + 1]!; t[k + 2] = p[1]; }
       // (its triangles so many at a time)
-      for (let k = 0; k < t.length; k += 9 * 900) { this.bodies.push(w.addMesh(t.slice(k, k + 9 * 900), { friction: 0.8, quick: true })); yield; }
+      for (let k = 0; k < t.length; k += 9 * 300) { this.bodies.push(w.addMesh(t.slice(k, k + 9 * 300), { friction: 0.8, quick: true })); yield; }
     }
     for (const f of [...box(d.wall), ...box(d.low, this.o.furniture), ...box(d.glass)]) { f(); yield; }
     this.carriers = new Carriers(w as never, d.movers, 0);
