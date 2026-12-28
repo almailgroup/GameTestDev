@@ -125,6 +125,16 @@ def neighbours(n, faces):
     return sp.diags(1 / np.maximum(d, 1)) @ M
 
 
+def worn(P, n):
+    """a finished piece's neighbours: as it's drawn, and by its whole pattern for the points that aren't drawn any more. (With
+    none, those fell to the floor when the cloth was smoothed, and the painter, who works on the whole pattern, took a
+    coverall's front for its feet.)"""
+    import scipy.sparse as sp
+    M = neighbours(n, P.place[P.lods[0]].tolist())
+    alone = (np.asarray(M.sum(1)).ravel() < 0.5).astype(float)
+    return sp.diags(1 - alone) @ M + sp.diags(alone) @ neighbours(n, P.place[P.tris].tolist())
+
+
 def wind(v, faces, away):
     """faces turned to agree with their neighbours, and on the whole to look `away` (a direction a face):
     which ones to turn round. (Cloth folded back on itself looks the other way there, as it should.)"""
@@ -240,7 +250,7 @@ def armpits(fig, P, down=(34.0, 14.0), most=0.0015):
     if arm.max() < 0.3 or arm.min() > 0.3:
         return
     n = int(P.place.max()) + 1
-    M = neighbours(n, P.place[P.lods[0]].tolist())
+    M = worn(P, n)
     once = np.zeros(n, int)
     once[P.place] = np.arange(len(P.place))
     W, pose, p = P.W[once].astype(float), P.pose[once], P.p[once]
@@ -266,7 +276,7 @@ def armpits(fig, P, down=(34.0, 14.0), most=0.0015):
 def plain_front(fig, P, wide=0.10, low=0.80, high=1.00, times=40):
     """A coverall's front below the waist hangs plain, whatever its pattern was drawn round."""
     n = int(P.place.max()) + 1
-    M = neighbours(n, P.place[P.lods[0]].tolist())
+    M = worn(P, n)
     once = np.zeros(n, int)
     once[P.place] = np.arange(len(P.place))
     q = P.pose[once].copy()

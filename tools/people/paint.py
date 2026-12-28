@@ -358,7 +358,7 @@ RULES = {
     "track_m": ("shell", dict(rib=0.045)), "rider_m": ("shell", dict(rib=0.045)), "jacket_m": ("shell", dict(size=1.25, sleeve=1.2, wear=1.0)), "joggers_m": ("trousers", dict(cloth="knit", size=1.35, knee=1.1, ankle=1.1, line=0.0, loose=0.45)),
     "shorts_m": ("trousers", dict(knee=0.4, ankle=0.6, line=0.0, crease=0.9, loose=0.4)),
     # work clothes
-    "coverall_m": ("shirt", dict(plain=(0.79, 1.01), waist=1.03, sleeve=1.1, legs=1.0, crease=1.2, stitch=0.45, grime=1.6, own=1.2)), "coverall_m_tape": ("shirt", dict(plain=(0.79, 1.01), waist=1.03, sleeve=1.1, legs=1.0, crease=1.2, stitch=0.45, grime=1.6, own=1.2)),
+    "coverall_m": ("shirt", dict(waist=1.03, sleeve=1.1, legs=1.0, crease=1.2, stitch=0.45, grime=1.6, own=1.2)), "coverall_m_tape": ("shirt", dict(waist=1.03, sleeve=1.1, legs=1.0, crease=1.2, stitch=0.45, grime=1.6, own=1.2)),
     "vest_m": ("shell", dict(torso=0.8, sleeve=0, wear=0.6)),
     # trousers
     "jeans": ("jeans", dict()), "jeans_f": ("jeans", dict(ankle=0.6)), "jeans_m_loose": ("jeans", dict(loose=0.25)),
@@ -585,10 +585,6 @@ def paint(piece, sex, was, name, photos, size):
         sew, raised = 1 + (sew - 1) * less, raised * less
     # (cloth that has hardly a texel to itself is left plain: what's drawn there comes out as streaks)
     calm = step(4.0, 1.9, blur(np.maximum(s.mu, s.mv), 1.5) * 1000 / s.mm)
-    if "plain" in o:
-        # (and a coverall's front, smoothed since its pattern was laid: the pattern lies in swirls there)
-        shreds = (step(o["plain"][0] - 0.03, o["plain"][0] + 0.03, y) * step(o["plain"][1] + 0.015, o["plain"][1] - 0.005, y) * (1 - arm))
-        calm, lean, own = calm * (1 - shreds), lean * (1 - shreds)[..., None], own + (own.mean() - own) * shreds
     if "made" in o:
         lean = lean * o["made"]
     sew, tone, own = 1 + (sew - 1) * calm, 1 + (tone - 1) * calm, own.mean() + (own - own.mean()) * (0.35 + 0.65 * calm)
