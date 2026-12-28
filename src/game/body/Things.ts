@@ -10,14 +10,24 @@ import { join, kd, T, type Text } from "../services/text";
  * put in the back of your car: a cardboard box, a crate, a pack of water, a tyre. The water's the shop's: it's
  * paid for at the till, or he's walked off with it.
  */
-export type ThingKind = "box" | "crate" | "water" | "tyre";
+export type ThingKind = "box" | "crate" | "water" | "tyre" | "basket" | "bags";
 interface Kind { name: Text; w: number; h: number; d: number; kg: number; fils: number }
 export const THINGS: Readonly<Record<ThingKind, Kind>> = {
   box: { name: T("the box", "الكرتون"), w: 0.42, h: 0.3, d: 0.32, kg: 4, fils: 0 },
   crate: { name: T("the crate", "الصندوق"), w: 0.48, h: 0.27, d: 0.32, kg: 5, fils: 0 },
   water: { name: T("the water", "كرتون الماي"), w: 0.38, h: 0.23, d: 0.25, kg: 11, fils: 900 },
   tyre: { name: T("the tyre", "التاير"), w: 0.6, h: 0.19, d: 0.6, kg: 12, fils: 0 },
+  basket: { name: T("the basket", "السلة"), w: 0.44, h: 0.24, d: 0.3, kg: 4, fils: 0 },
+  bags: { name: T("the shopping", "الأغراض"), w: 0.42, h: 0.34, d: 0.26, kg: 6, fils: 0 },
 };
+/** what's on a co-op's shelves: each shelf's its own */
+export const GOODS: readonly { name: Text; fils: number; color: string }[] = [
+  { name: T("milk", "حليب"), fils: 450, color: "#e9eef2" }, { name: T("bread", "خبز"), fils: 250, color: "#c99a5e" }, { name: T("dates", "تمر"), fils: 1500, color: "#5b3420" },
+  { name: T("rice", "عيش"), fils: 2750, color: "#d8cfb4" }, { name: T("laban", "لبن"), fils: 350, color: "#dfe8ea" }, { name: T("eggs", "بيض"), fils: 1250, color: "#b98f63" },
+  { name: T("coffee", "قهوة"), fils: 2250, color: "#6b4a2c" }, { name: T("tomatoes", "طماط"), fils: 600, color: "#b8352a" }, { name: T("cheese", "جبن"), fils: 950, color: "#e6c65a" }, { name: T("juice", "عصير"), fils: 500, color: "#d9822b" },
+];
+/** the most a basket holds */
+const FULL = 8;
 export const KIND_LIST = Object.keys(THINGS) as ThingKind[];
 /** over this it's a load: no running or jumping with it, and a slower walk */
 const HEAVY = 10;
@@ -37,18 +47,20 @@ export interface ThingsWorld {
   /** the shops' doors near by */
   doors: (x: number, z: number, r: number) => { id: string; x: number; y: number; z: number; nx: number; nz: number; width: number; kind: string; shop: string | null }[];
   /** shelves he's stood at indoors */
-  shelf: (x: number, z: number) => { shop: string | null } | null;
+  shelf: (x: number, z: number) => { x: number; z: number; shop: string | null } | null;
   pay: (what: Text, fils: number) => Text | null;
   /** he's gone off with something that isn't his */
   theft: () => void;
   /** his own car, if it's stood somewhere */
   car: () => { id: number; x: number; y: number; z: number; yaw: number; speed: number; length: number; driven: boolean } | null;
+  /** the shopping's paid for: a bite of it for his pocket */
+  bite: () => void;
   /** his pockets filled with what a pack of water has; false: they're full */
   fill: () => boolean;
 }
 export interface ThingsNow { free: boolean; building: string | null; till: { x: number; z: number; shop: string | null } | null }
 
-interface Thing { kind: ThingKind; mesh: THREE.Object3D; body: Body | null; key: string; owed: boolean; from: THREE.Vector3; y0: number }
+interface Thing { kind: ThingKind; mesh: THREE.Object3D; body: Body | null; key: string; owed: boolean; /** what's in the basket, fils */ sum?: number; goods?: number; from: THREE.Vector3; y0: number }
 
 const HL = new THREE.Vector3(), HR = new THREE.Vector3(), V = new THREE.Vector3();
 const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
@@ -108,6 +120,8 @@ export class Things {
     this.about(p);
     this.offer(n, p);
     const h = this.held;
+    // (an empty basket stays in the shop)
+    if (h?.kind === "basket" && !h.owed && n.building === null) { this.held = null; this.gone(h); this.o.player.manners.drop(); }
     if (h?.owed && n.building === null && Math.hypot(p.x - h.from.x, p.z - h.from.z) > 10) { h.owed = false; this.o.toast("Hey! That isn't paid for!"); this.o.theft(); }
   }
 
@@ -131,6 +145,13 @@ export class Things {
   // ---- in hand -----------------------------------------------------------------------------------------------------------------
 
   /** Down to it and up with it. */
+  /** Straight into his hands, from a shelf or a car. */
+  private handed(kind: ThingKind): Thing {
+    const { player } = this.o, p = player.character.root.position, t = this.put(kind, p.x, p.y + 0.9, p.z, 0), k = THINGS[kind];
+    t.owed = false; this.unbody(t); this.held = t;
+    player.cupLeft = 0; player.manners.pack = { w: k.w / 2, d: k.d / 2, low: 0 }; player.manners.start("carry", 2);
+    return t;
+  }
   private pick(t: Thing): void {
     const { player } = this.o;
     if (this.busy || player.manners.busy || player.phoneOut) return;
@@ -219,11 +240,25 @@ export class Things {
     const behind = rear && n.building === null && Math.abs(car!.y - p.y) < 1.8 && Math.hypot(rear.x - p.x, rear.z - p.z) < 1.3 ? rear : null;
     if (h) {
       const k = THINGS[h.kind];
-      if (h.owed && n.till) prompt("pay", { text: join(T("Pay: ", "ادفع: "), kd(k.fils)), at: () => n.till!, r: 2, act: () => { const no = this.o.pay(k.name, k.fils); if (no) this.o.toast(this.o.say(no)); else { h.owed = false; this.o.toast("Paid"); off("pay"); } } });
+      const fils = h.sum || k.fils;
+      if (h.owed && n.till) prompt("pay", { text: join(T("Pay: ", "ادفع: "), kd(fils)), at: () => n.till!, r: 2, act: () => {
+        const no = this.o.pay(h.sum ? T("Groceries", "أغراض") : k.name, fils);
+        if (no) { this.o.toast(this.o.say(no)); return; }
+        h.owed = false; this.o.toast("Paid"); off("pay");
+        if (h.kind === "basket") { this.held = null; this.gone(h); this.handed("bags"); this.o.bite(); }
+      } });
       else off("pay");
-      if (behind && this.inBoot < BOOT) prompt("boot", { text: T("Put it in the back", "حطه بالدبة"), at: () => behind, r: 1.6, act: () => { if (h.owed) { h.owed = false; this.o.theft(); } this.boot[h.kind] = (this.boot[h.kind] ?? 0) + 1; this.held = null; this.gone(h); if (h.key) this.taken.add(h.key); player.manners.drop(); this.o.save.touch(); off("boot", "thing"); } });
+      if (behind && this.inBoot < BOOT && h.kind !== "basket") prompt("boot", { text: T("Put it in the back", "حطه بالدبة"), at: () => behind, r: 1.6, act: () => { if (h.owed) { h.owed = false; this.o.theft(); } this.boot[h.kind] = (this.boot[h.kind] ?? 0) + 1; this.held = null; this.gone(h); if (h.key) this.taken.add(h.key); player.manners.drop(); this.o.save.touch(); off("boot", "thing"); } });
       else off("boot");
-      if (h.owed && n.till || behind && this.inBoot < BOOT) off("thing");
+      const shelf = h.kind === "basket" && n.building && !(h.owed && n.till) ? this.o.shelf(p.x, p.z) : null;
+      if (shelf && sells(shelf.shop) && h.goods! < FULL) {
+        const g = GOODS[hash(`${Math.round(shelf.x * 4)}_${Math.round(shelf.z * 4)}`) % GOODS.length]!;
+        prompt("thing", { text: join(T("Add ", "حط "), g.name, T(", ", "، "), kd(g.fils)), at: () => shelf, r: 1.6, act: () => {
+          h.goods!++; h.sum! += g.fils; h.owed = true; h.from.copy(p);
+          const y = -0.05, i = h.goods! - 1, m = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.17, 0.1), new THREE.MeshStandardMaterial({ color: g.color, roughness: 0.7 }));
+          m.position.set((i % 4 - 1.5) * 0.095, y + 0.04 + (i * 7 % 3) * 0.012, (Math.floor(i / 4) - 0.5) * 0.125); m.castShadow = true; h.mesh.add(m);
+        } });
+      } else if (h.owed && n.till || behind && this.inBoot < BOOT && h.kind !== "basket") off("thing");
       else prompt("thing", { text: join(T("Put down ", "نزّل "), k.name), at: () => p, r: 1, act: () => this.putDown() });
       return;
     }
@@ -232,7 +267,7 @@ export class Things {
     const got = behind ? KIND_LIST.find(k => (this.boot[k] ?? 0) > 0) : undefined;
     if (behind && got) {
       prompt("boot", { text: got === "water" ? T("Take some water", "خذ ماي") : join(T("Take out ", "طلّع "), THINGS[got].name), at: () => behind, r: 1.6, act: () => {
-        if (got !== "water" || !this.o.fill()) { const t = this.put(got, p.x, p.y + 0.8, p.z, 0); t.owed = false; this.unbody(t); this.held = t; player.manners.pack = { w: THINGS[got].w / 2, d: THINGS[got].d / 2, low: 0 }; player.manners.start("carry", 2); }
+        if (got !== "water" || !this.o.fill()) this.handed(got);
         const left = this.boot[got]! - 1; if (left) this.boot[got] = left; else delete this.boot[got];
         this.o.save.touch(); off("boot");
       } });
@@ -242,12 +277,8 @@ export class Things {
     for (const t of this.all) { const q = t.mesh.position, d = Math.hypot(q.x - p.x, q.z - p.z); if (d < least && Math.abs(q.y - p.y) < 1) { least = d; best = t; } }
     const t = best;
     if (t) { const k = THINGS[t.kind]; prompt("thing", { text: t.owed ? join(T("Pick up ", "شيل "), k.name, T(", ", "، "), kd(k.fils)) : join(T("Pick up ", "شيل "), k.name), at: () => t.mesh.position, r: 1.4, act: () => { off("thing"); this.pick(t); } }); return; }
-    const shelf = n.building && (this.o.shelf(p.x, p.z)?.shop ?? null);
-    if (shelf === "coop" || shelf === "baqala") prompt("thing", { text: join(T("A pack of water, ", "كرتون ماي، "), kd(THINGS.water.fils)), at: () => p, r: 1.2, act: () => {
-      off("thing");
-      const w = this.put("water", p.x, p.y + 1, p.z, 0); this.unbody(w); this.held = w;
-      player.manners.pack = { w: THINGS.water.w / 2, d: THINGS.water.d / 2, low: 0 }; player.manners.start("carry", 2);
-    } });
+    const shelf = n.building ? this.o.shelf(p.x, p.z) : null;
+    if (shelf && sells(shelf.shop)) prompt("thing", { text: T("Take a basket", "خذ سلة"), at: () => shelf, r: 1.6, act: () => { off("thing"); if (!player.phoneOut && !player.manners.busy) { const t = this.handed("basket"); t.sum = t.goods = 0; } } });
     else off("thing");
   }
 
@@ -271,6 +302,27 @@ export class Things {
       for (const y of [-0.085, 0, 0.1]) { for (const s of [-1, 1]) add(new THREE.BoxGeometry(k.w, 0.055, t), m, 0, y, s * (k.d / 2 - t / 2)); for (const s of [-1, 1]) if (y < 0.1) add(new THREE.BoxGeometry(t, 0.055, k.d), m, s * (k.w / 2 - t / 2), y, 0); }
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(new THREE.BoxGeometry(0.035, k.h, 0.035), m, sx * (k.w / 2 - 0.0175), 0, sz * (k.d / 2 - 0.0175));
       for (const s of [-1, 1]) add(new THREE.BoxGeometry(t * 1.4, 0.03, k.d), m, s * (k.w / 2 - t / 2), k.h / 2 - 0.015, 0);
+    } else if (kind === "basket") {
+      const m = std("#b3262b", { roughness: 0.5 }), t = 0.01, y0 = -k.h / 2;
+      add(new THREE.BoxGeometry(k.w - 0.05, t, k.d - 0.05), m, 0, y0 + t / 2, 0);
+      // (ribbed sides, a thick rim, its two handles folded down over it)
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < 5; i++) { add(new THREE.BoxGeometry(k.w - 0.03, 0.016, t), m, 0, y0 + 0.03 + i * 0.036, s * (k.d / 2 - 0.016)); add(new THREE.BoxGeometry(t, 0.016, k.d - 0.03), m, s * (k.w / 2 - 0.016), y0 + 0.03 + i * 0.036, 0); }
+        for (let i = 0; i < 9; i++) add(new THREE.BoxGeometry(0.012, 0.19, t), m, (i - 4) * 0.048, y0 + 0.1, s * (k.d / 2 - 0.014));
+        for (let i = 0; i < 6; i++) add(new THREE.BoxGeometry(t, 0.19, 0.012), m, s * (k.w / 2 - 0.014), y0 + 0.1, (i - 2.5) * 0.048);
+        add(new THREE.BoxGeometry(k.w, 0.022, 0.022), m, 0, y0 + 0.2, s * (k.d / 2 - 0.011)); add(new THREE.BoxGeometry(0.022, 0.022, k.d), m, s * (k.w / 2 - 0.011), y0 + 0.2, 0);
+        const hoop = add(new THREE.TorusGeometry(0.15, 0.006, 6, 20, Math.PI), std("#2a2c2e", { roughness: 0.4 }), 0, y0 + 0.205, s * 0.1); hoop.rotation.x = s * 1.35;
+      }
+    } else if (kind === "bags") {
+      // (two of them, held together: the paper's creases, what sticks out at the top)
+      for (const s of [-1, 1]) {
+        const geo = new THREE.BoxGeometry(0.2, 0.28, 0.24, 4, 5, 4), at = geo.attributes.position!;
+        for (let i = 0; i < at.count; i++) { const x = at.getX(i), y = at.getY(i), z = at.getZ(i), n = Math.sin(x * 61 + y * 37 + s * 2) * Math.cos(z * 53 - y * 29), up = (y + 0.14) / 0.28; at.setXYZ(i, x * (1 - 0.1 * up) + n * 0.006, y + n * 0.004, z * (1 - 0.14 * up) + n * 0.006); }
+        geo.computeVertexNormals();
+        add(geo, std(s < 0 ? "#e8e4d8" : "#f1efe9", { roughness: 0.9 }), s * 0.105, -0.03, 0);
+        add(new THREE.CapsuleGeometry(0.028, 0.16, 4, 10), std("#c99a5e"), s * 0.12, 0.12, 0.03).rotation.z = s * 0.3;
+        add(new THREE.BoxGeometry(0.06, 0.12, 0.06), std(s < 0 ? "#dfe8ea" : "#d9822b", { roughness: 0.5 }), s * 0.08, 0.1, -0.05);
+      }
     } else if (kind === "water") {
       const clear = std("#cfe4ef", { roughness: 0.15, transparent: true, opacity: 0.62 }), label = std("#3f86b8", { roughness: 0.5 }), cap = std("#2d6fa8", { roughness: 0.5 });
       const nx = 4, nz = 3, r = 0.036, n = nx * nz, one = (geo: THREE.BufferGeometry, mat: THREE.Material, y: number) => {
@@ -294,4 +346,5 @@ export class Things {
     return g;
   }
 }
+const sells = (shop: string | null): boolean => shop === "coop" || shop === "baqala";
 const smooth = (x: number): number => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };

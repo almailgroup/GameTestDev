@@ -691,6 +691,7 @@ export async function startReal(s: Shared): Promise<void> {
     things = new Things({
       scene, world, player, save: own.save, toast: t => hud.toast(t), say: t => own.settings.pick(t), prompt: (key, p) => mine.world.prompt(key, p), pay: (what, fils) => own.money.pay(own.money.ref("shop"), what, fils),
       doors: (x, z, r) => rooms?.doorsNear(x, z, r) ?? [], shelf: (x, z) => rooms?.spotsNear(x, z, 0.9, ["browse"])[0] ?? null, theft: () => trouble?.did("theft"), car: () => drive.services.last(),
+      bite: () => b.fill({ snack: 2 }),
       fill: () => b.pocket.has("water") < 4 && (b.fill({ water: 4 }), true),
     });
     stranded = new Roadside({
