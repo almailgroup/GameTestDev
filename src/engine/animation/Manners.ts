@@ -252,6 +252,7 @@ export class Manners {
         R.negate();
         reach(ul, ll, hl, T, POLE);
         orientHand(hl, "l", FING, PALM);
+        handsOf(c).unwring(0);
         const [grip, much] = HANDS[a.act] ?? OPEN;
         handsOf(c).pose(0, grip, 1, 0, much);
         this.blend(this.armK);
@@ -268,6 +269,7 @@ export class Manners {
         FING.copy(F).addScaledVector(R, 0.35 - x * 0.35).addScaledVector(UP, 0.3 + y * 0.35);
         PALM.copy(UP).multiplyScalar(0.6).addScaledVector(R, 0.8);
         orientHand(hl, "l", FING, PALM);
+        handsOf(c).unwring(0);
         handsOf(c).pose(0, "open", 1, 0, 1.35 + 0.7 * x);
         this.blend(this.armK);
         ul.updateMatrixWorld(true);
@@ -286,6 +288,7 @@ export class Manners {
         FING.set(0, -1, 0).addScaledVector(F, 0.1);
         PALM.copy(R);
         orientHand(hl, "l", FING, PALM);
+        handsOf(c).unwring(0);
         handsOf(c).pose(0, "handle", 1);
         this.blend(k);
         ul.updateMatrixWorld(true);
@@ -386,10 +389,10 @@ export class Manners {
         PALM.copy(F).negate().addScaledVector(R, -0.7);
         break;
       case "wait": {
-        // the five fingertips together, pointing up, and a little shake of it: a moment
+        // the five fingertips together, pointing up out of a palm turned up, and a little shake of it: a moment
         up.getWorldPosition(T).addScaledVector(F, 0.36 * s).addScaledVector(R, 0.02 * s).y -= (0.17 + Math.sin(a.t * 9) * 0.022) * s;
-        FING.copy(UP).addScaledVector(F, 0.12);
-        PALM.copy(F).negate();
+        FING.copy(F).addScaledVector(R, -0.15).addScaledVector(UP, 0.5);
+        PALM.copy(UP);
         break;
       }
       case "shield":
@@ -432,6 +435,7 @@ export class Manners {
     }
     reach(up, lo, hand, T, POLE);
     orientHand(hand, "r", FING, PALM);
+    handsOf(c).unwring(1);
     handsOf(c).pose(1, grip, 1, 0, curl);
     this.blend(k, true);
     up.updateMatrixWorld(true);

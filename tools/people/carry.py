@@ -1,8 +1,8 @@
 """What people wear on them and carry: a watch, a ring, a lanyard with its card, a bag across the body, a backpack, a
-woman's bag on her shoulder, prayer beads (misbaha) wound round the hand, a tool belt. Each is made on the wearer's
+woman's bag on her shoulder, a tool belt. Each is made on the wearer's
 own body: a strap is laid on the outside of whatever is worn under it (the body and the tops of that sex), a watch
-goes round the wrist it is on, beads round the hand itself. Nothing is put loose in a hand here: what a hand takes
-up and puts away (a phone, a shopping bag, a cup) is drawn by the crowd (playground/crowd/Carried.ts), which knows
+goes round the wrist it is on. Nothing is put loose in a hand here: what a hand takes
+up and puts away (a phone, a shopping bag, a cup, a string of prayer beads) is drawn by the crowd (playground/crowd/Carried.ts), which knows
 what the hand is doing; a thing welded into it would be held through a handshake and at the wheel.
 
 Each is modelled three times over, once for each distance (the tuples of three in every maker: near, middle, far),
@@ -545,48 +545,7 @@ def shoulderbag(w, sex="f", tops=None, name=None):
     return finish(w, [shape(NEAR), shape(MID), shape(FAR)], name or "shoulderbag_" + sex, sex, weigh, parts.TRIM)
 
 
-# ------------------------------------------------------------------------------------------- round the hand
-
-def misbaha(w, sex="m"):
-    """prayer beads wound once round the right hand, as they're carried when they aren't being told: thirty-three
-    round the palm below the knuckles, the long bead and the tassel hanging from the back of the hand"""
-    fig = w.figs[sex]
-    O = Outside(w, sex, ())
-    wrist, along, palm, thumb = hand_frame(fig, "_r")
-    c = wrist + along * 0.066
-    BEADS, r = 33, 0.0034
-
-    def round_hand(n):
-        a = (np.arange(n) + 0.5) / n * 2 * np.pi
-        dirs = np.cos(a)[:, None] * palm + np.sin(a)[:, None] * thumb
-        far = np.array([min(O.far(c, d, 0.09, [O.whole]) or 0.02, 0.056) for d in dirs])
-        return c + dirs * (far + r * 0.9)[:, None] + along * (0.004 * np.sin(2 * a))[:, None], dirs
-
-    def shape(lv):
-        M = Shape()
-        if lv == NEAR:
-            pts, dirs = round_hand(BEADS)
-            for p_, d in zip(pts, dirs):
-                t = unit(np.cross(along, d))
-                at = M.add(p_ + np.array([d, -d, t, -t, along, -along]) * r)
-                for f in ((0, 2, 4), (0, 4, 3), (0, 3, 5), (0, 5, 2), (1, 4, 2), (1, 3, 4), (1, 5, 3), (1, 2, 5)):
-                    q = [at + i for i in f]
-                    M.face(q, np.array([d, -d, t, -t, along, -along])[list(f)].sum(0), UV["body"])
-        else:
-            pts, dirs = round_hand(10)
-            band(M, pts, dirs, 2 * r, r, True, "body", solid=False)
-        # the long bead and the tassel, on the back of the hand's little-finger side
-        pts, dirs = round_hand(BEADS)
-        i = int(np.argmax(dirs @ unit(-palm - thumb * 0.6)))
-        foot = pts[i] + dirs[i] * r
-        if lv == NEAR:
-            pillow(M, foot + along * 0.010, np.array([thumb * 0.004, palm * 0.004, along * 0.009]), "metal", n=(5, 2), square=0.8)
-            pillow(M, foot + along * 0.036, np.array([thumb * 0.005, palm * 0.005, along * 0.018]), "dark", n=(5, 2), square=0.7)
-        else:
-            pillow(M, foot + along * 0.026, np.array([thumb * 0.005, palm * 0.005, along * 0.027]), "dark", n=(3, 2), square=0.9)
-        return M
-    return finish(w, [shape(NEAR), shape(MID), None], "misbaha_" + sex, sex, rigid(fig, "hand_r"), parts.GEAR)
-
+# ------------------------------------------------------------------------------------------- in a pocket
 
 def pen(w, sex="m"):
     """a pen clipped in the dishdasha's breast pocket: its cap stands above the pocket's edge, its clip lies down
@@ -636,5 +595,4 @@ def recipes(w, add):
     add("toolbelt_m", lambda: toolbelt(w))
     add("shoulderbag_f", lambda: shoulderbag(w))
     add("shoulderbag_f2", lambda: shoulderbag(w, tops=("abaya",), name="shoulderbag_f2"))   # (over an abaya)
-    add("misbaha_m", lambda: misbaha(w))
     add("pen_m", lambda: pen(w))

@@ -164,7 +164,7 @@ SPECKS = ()  # (the wardrobe leaves these out far off itself: carry.finish)
 # and the near level, where one piece needn't be as fine as it was made
 NEAR = {"helmet_m": 1500, "agal": 480, "ghutra": 2200, "glasses_m": 480, "glasses_f": 480, "shades_m": 480, "shades_f": 480, "abaya": 4600, "flats_f": 900, "shoes_m": 1000, "sandals_m": 1000, "sneakers_m": 1200, "sneakers_f": 1200, "trousers_f": 2200, "blouse_f": 2700,
         "kameez_f": 3400, "dupatta_f": 1500, "saree_f": 1350, "sareeSkirt_f": 1650, "tshirt_f": 2000}
-MIDDLE = {"watch_m": 60, "watch_f": 60, "ring_m": 24, "ring_f": 24, "phone_m": 48, "phone_f": 48, "handbag_m": 190, "handbag_f": 190, "lanyard_m": 120, "lanyard_f": 120, "blouse_f": 840, "abaya": 1580, "hijab_a": 1280, "misbaha_m": 80, "hardhat_m": 400, "cap_m": 400, "helmet_m": 520, "backpack_m": 320, "backpack_f": 320, "crossbag_m": 260, "crossbag_f": 260, "toolbelt_m": 240, "vest_m": 620, "sandals_m": 210, "ghutra": 890, "agal": 200, "shades_m": 180, "shades_f": 180, "glasses_m": 180, "glasses_f": 180, "kameez_f": 1130, "dupatta_f": 500, "hair_long": 660, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740}
+MIDDLE = {"watch_m": 60, "watch_f": 60, "ring_m": 24, "ring_f": 24, "phone_m": 48, "phone_f": 48, "handbag_m": 190, "handbag_f": 190, "lanyard_m": 120, "lanyard_f": 120, "blouse_f": 840, "abaya": 1580, "hijab_a": 1280, "hardhat_m": 400, "cap_m": 400, "helmet_m": 520, "backpack_m": 320, "backpack_f": 320, "crossbag_m": 260, "crossbag_f": 260, "toolbelt_m": 240, "vest_m": 620, "sandals_m": 210, "ghutra": 890, "agal": 200, "shades_m": 180, "shades_f": 180, "glasses_m": 180, "glasses_f": 180, "kameez_f": 1130, "dupatta_f": 500, "hair_long": 660, "saree_f": 480, "sareeSkirt_f": 560, "tshirt_f": 740}
 # slots the shader has besides those in parts.py (material.ts SLOT)
 DETAIL, LENS, CARRY = 11, 12, 13
 # (the pieces that are cut like one already here: thinned as that is)
@@ -339,7 +339,7 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, 
             thinner(P, 1, MIDDLE[name])
         P.lods = P.lods[levels[0]: levels[1]]
         # (what has a colour of its own: a beard, lenses, a bag, a watch)
-        slot = CARRY if name.startswith(("crossbag_", "backpack_", "handbag_", "shoulderbag_", "toolbelt_", "misbaha_")) else DETAIL if name.startswith(("watch_", "ring_")) else None
+        slot = CARRY if name.startswith(("crossbag_", "backpack_", "handbag_", "shoulderbag_", "toolbelt_")) else DETAIL if name.startswith(("watch_", "ring_")) else None
         if slot is not None:
             P.slot = np.full(len(P.p), slot)
         elif name.startswith(("glasses_", "shades_")):
@@ -466,7 +466,7 @@ OPEN = ("cardigan_f", "shirt_m_open", "abaya_open", "abaya_ras", "bisht")
 # what each garment hides, as bits: those that hide something
 def covers(w, made, say):
     """for every point of the skin (and of clothes worn under others) which garments it can't be seen through"""
-    outer = [n for n, m in made.items() if not n.startswith(("skin_", "eyes_", "lashes_", "glasses", "shades", "agal", "neck_", "collar_sa", "watch_", "ring_", "lanyard_", "crossbag_", "backpack_", "phone_", "pen_", "toolbelt_", "handbag_", "shoulderbag_", "misbaha_", "belt_", "tie_", "hood_", "collar_", "gahfiya_rim")) and not same(m)]
+    outer = [n for n, m in made.items() if not n.startswith(("skin_", "eyes_", "lashes_", "glasses", "shades", "agal", "neck_", "collar_sa", "watch_", "ring_", "lanyard_", "crossbag_", "backpack_", "phone_", "pen_", "toolbelt_", "handbag_", "shoulderbag_", "belt_", "tie_", "hood_", "collar_", "gahfiya_rim")) and not same(m)]
     bits = {}
     for s in "mf":
         for i, n in enumerate(sorted(n for n in outer if made[n].part.sex == s)):
@@ -526,6 +526,10 @@ def covers(w, made, say):
                 if g in long:
                     # shins stay: the hem swings up off them
                     hit &= ~((q[:, 1] < 0.30) & (P.leg[one] > 0.5) if inner.startswith("skin") else (q[:, 1] < 0.30))
+                if g == "abaya_open" and not inner.startswith("skin"):
+                    # (a cuff inside its wide sleeve ends where it ends: hidden point by point, what was left of one was jagged)
+                    fore = P.W[one][:, [i for i, k in enumerate(w.figs[s].skel.names) if k.startswith(("lowerarm", "hand"))]].sum(1)
+                    hem = (fore > 0.5) & (cKDTree(rim(made[g].part)).query(q)[0] < 0.09)
                 if g in long and g != "dishdasha" and inner.startswith("skin"):
                     # (a wide sleeve's looked into: the forearm stays, as far up as is seen)
                     fore = P.W[one][:, [i for i, k in enumerate(w.figs[s].skel.names) if k.startswith(("lowerarm", "hand"))]].sum(1)

@@ -121,6 +121,8 @@ export interface About {
   /** (a robed man) where in the Gulf he's from, and how he wears what's on his head (gulf.ts) */
   country?: Country;
   headway?: Headway;
+  /** he has prayer beads on him: held as he tells them (animation/Bearing.ts), never lying on a hand that hangs */
+  beads?: true;
 }
 
 /** What someone wears and the face they have: plain data, from a seed. */
@@ -509,7 +511,7 @@ const EXTRAS: readonly (readonly [string, (o: Sort) => number])[] = [
   ["ring", o => (o.years > 26 ? 0.24 : 0.06)],
   // (in the breast pocket of a dishdasha: the kit's pen is fitted there and nowhere else)
   ["pen", o => (o.sex === "male" && /^dishdasha/.test(o.dress) ? 0.34 : 0)],
-  // (nothing is held in a hand but his beads, wound round it: a phone or a bag in a hand is the animation's to give)
+  // (nothing's worn in a hand: his beads, a phone or a bag there are the animation's to give; `About.beads` says who has some)
   ["misbaha", o => (o.sex === "male" && (o.group === "gulf" || o.group === "arab") && o.years > 32 ? (o.years > 58 ? 0.3 : o.years > 40 ? 0.14 : 0.05) * (o.place === "mosque" || o.place === "souq" ? 1.6 : 1) : 0)],
   // (her bag hangs on her shoulder: one is fitted over a blouse, a tunic or a T-shirt, the other over an abaya)
   ["shoulderbag", o => (o.sex !== "female" || !(o.over || o.robed) || o.d.trade === "sport" || o.d.trade === "care" ? 0 : o.years > 24 ? 0.36 : 0.2)],
@@ -521,17 +523,15 @@ const EXTRAS: readonly (readonly [string, (o: Sort) => number])[] = [
   ["toolbelt", o => (o.dress === "coverall" ? 0.3 : 0)],
   ["shades_up", o => (o.day && o.d.hair === "shown" && o.years < 45 ? 0.05 : 0)],
 ];
-/** what's held in the right hand, and what hangs on the shoulders; the pieces that come as a man's and a woman's; other names they've gone by */
-const HELD = /^(misbaha)_/, HUNG = /^(backpack|crossbag|shoulderbag)_/, STRAPPED = /^(backpack|crossbag|lanyard|toolbelt|shoulderbag)_/;
+/** what hangs on the shoulders; the pieces that come as a man's and a woman's; other names they've gone by */
+const HUNG = /^(backpack|crossbag|shoulderbag)_/, STRAPPED = /^(backpack|crossbag|lanyard|toolbelt|shoulderbag)_/;
 const SEXED = new Set(["watch", "ring", "lanyard", "backpack", "crossbag"]);
-const ALSO: Record<string, string> = { misbaha: "misbaha_m", handbag: "shoulderbag_f", handbag_f: "shoulderbag_f", shoulderbag: "shoulderbag_f", toolbelt: "toolbelt_m", pen: "pen_m" };
+const ALSO: Record<string, string> = { handbag: "shoulderbag_f", handbag_f: "shoulderbag_f", shoulderbag: "shoulderbag_f", toolbelt: "toolbelt_m", pen: "pen_m" };
 const EARS = WAYS.indexOf("ears");
 /** sleeves whose cuffs come down over a watch */
 const CUFFED = /^(shirt_m$|suit_m|coverall_m|sweater_m|blouse_f|tunic_f|dress_f)/;
 /** what can have a bag fitted over it */
 const UNDER_BAG = /^(tshirt_[mf]|polo_m|shirt_m|sweater_m|tunic_f|blouse_f)/, NOT_UNDER_BAG = /^(abaya|saree|dupatta|kameez|suit|vest|dishdasha|coverall|jacket|track|cardigan|shirt_m_open|hood)/;
-/** a string of prayer beads: amber, black, olive wood, turquoise, ivory, dark red */
-const BEADS = ["#b0661c", "#17130f", "#5a4326", "#2f8f8a", "#d8cdb4", "#6e1c1c"] as const;
 /** a tie with no jacket over it */
 const TIES = ["#5b1f24", "#1f2a44", "#3a3f47", "#2c4a3e", "#6a4a2a", "#4a3a5a"] as const;
 /** a lanyard's ribbon */
@@ -753,12 +753,14 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   if (parts.some(n => n.startsWith("neck_"))) drop("watch_");
   if (!parts.includes("coverall_m")) drop("toolbelt_");
   if (sort.cuff) drop("watch_");
-  // (one thing in the hand, one bag on the shoulders: the last said)
-  for (const one of [HELD, HUNG]) { let seen = false; for (let i = parts.length - 1; i >= 0; i--) if (one.test(parts[i]!)) { if (seen) parts.splice(i, 1); seen = true; } }
+  // (one bag on the shoulders: the last said)
+  for (let i = parts.length - 1, seen = false; i >= 0; i--) if (HUNG.test(parts[i]!)) { if (seen) parts.splice(i, 1); seen = true; }
   // (the ghutra goes back over the bisht's shoulders, off its worked edges)
   if (parts.includes("bisht") && has?.("ghutra_back")) for (let i = 0; i < parts.length; i++) if (/^ghutra(_over|_peak)?$/.test(parts[i]!)) parts[i] = "ghutra_back";
   // (both hands are inside it)
-  if (parts.some(n => /^(abaya_ras|bisht)/.test(n))) for (const held of ["handbag_", "phone_", "misbaha_", "crossbag_", "backpack_", "watch_", "ring_", "shoulderbag_"]) drop(held);
+  if (parts.some(n => /^(abaya_ras|bisht)/.test(n))) for (const held of ["handbag_", "phone_", "misbaha", "crossbag_", "backpack_", "watch_", "ring_", "shoulderbag_"]) drop(held);
+  const beads = parts.includes("misbaha");
+  drop("misbaha");
   // (a strap across the chest: no ribbon under it)
   if (parts.some(n => /^crossbag_/.test(n))) drop("lanyard_");
   // ---- colours
@@ -791,14 +793,15 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
   const metal = pickOf(x, METALS);
   slots.gear ??= frame ?? (!("detail" in SLOT) && parts.some(n => /^(watch|ring)_/.test(n)) ? { ...metal } : { colour: "#101013", rough: 0.3 });
   // a lanyard's ribbon takes the trim's colour, where the clothes have none of their own there: or goes without.
-  // (So did bags and a tool belt, till the kit had a slot for what's carried: leather, canvas, a string of beads.)
+  // (So did bags and a tool belt, till the kit had a slot for what's carried: leather, canvas.)
   const slotted = "carry" in SLOT, trimmed = slotted ? /^lanyard_/ : STRAPPED;
-  const strapped = parts.some(n => trimmed.test(n) && kitKnows(n.split("?")[0]!)), leather = pickOf(x, LEATHERS), ribbon = pickOf(x, RIBBONS), beads = pickOf(x, BEADS);
+  const strapped = parts.some(n => trimmed.test(n) && kitKnows(n.split("?")[0]!)), leather = pickOf(x, LEATHERS), ribbon = pickOf(x, RIBBONS);
+  x();
   if (strapped && slots.trim) for (let i = parts.length - 1; i >= 0; i--) { if (trimmed.test(parts[i]!)) parts.splice(i, 1); }
   else if (strapped) slots.trim = { colour: parts.some(n => /^(backpack|crossbag|toolbelt|shoulderbag)_/.test(n)) ? leather : ribbon, rough: 0.6 };
   if (parts.some(n => n.startsWith("tie_m"))) slots.trim ??= { colour: pickOf(x, TIES), rough: 0.55 };
   if ("lens" in SLOT && lens) slots.lens = { colour: lens, rough: 0.04 };
-  if (slotted) slots.carry = parts.some(n => n.startsWith("misbaha")) ? { colour: beads, rough: 0.35 } : { colour: leather, rough: 0.55 };
+  if (slotted) slots.carry = { colour: leather, rough: 0.55 };
   if ("detail" in SLOT) slots.detail = { ...metal };
   const wrapped = !man && parts.includes("hijab_b");
   const madeUp = fix?.madeUp ?? (!man && x() < (years > 66 ? 0.06 : years > 60 ? 0.14 : group === "southAsian" || trade === "care" ? 0.14 : 0.26));
@@ -824,7 +827,7 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
       brow: tone.brow, beardHair: tone.beardHair, greyHair: tone.greyHair, grey: tone.grey, beardGrey: tone.beardGrey,
       freckles: tone.freckles, moles: tone.moles, marks: tone.marks, dust,
     },
-    about: { years, build: body.kind, known: knownAs(face), eye: tone.eye, beard: kind, way: own ? -1 - hashOf(own) : wayAt + (wintry ? 100 : 0), trade, is: who.kind, ...(gulf ? { country: gulf.country, headway: gulf.way } : {}) },
+    about: { years, build: body.kind, known: knownAs(face), eye: tone.eye, beard: kind, way: own ? -1 - hashOf(own) : wayAt + (wintry ? 100 : 0), trade, is: who.kind, ...(gulf ? { country: gulf.country, headway: gulf.way } : {}), ...(beads ? { beads: true as const } : {}) },
   };
   const out: Drawn = { sex, group, years, who, wear, body, melanin: tone.melanin };
   if (!fix) {

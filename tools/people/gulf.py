@@ -273,7 +273,13 @@ def recipes(w, add):
         for _ in range(90):
             q += 0.5 * k[:, None] * (M @ q - q)
         cuts.settle(w, P, q[P.place])
-        cuts.clear(w, P, ("tunic_f", "blouse_f_long", "dress_f_shirt"), 0.006, on=k[P.place] > 0, most=0.05)
+        # (and drawn down over the heel of the hand, past every cuff worn in it: a tunic's came out of its end in jags)
+        q, t = P.pose.copy(), cuts.limb(f, P.pose, P.pose[:, 0])[0]
+        for side, S in ((1, "_l"), (-1, "_r")):
+            u = f.at("hand" + S) - f.at("lowerarm" + S)
+            q += (0.036 * step(1.35, 1.95, t) * (cuts.bones(P, f, "lowerarm", "hand") > 0.4) * (P.pose[:, 0] * side > 0))[:, None] * u / np.linalg.norm(u)
+        cuts.settle(w, P, q)
+        cuts.clear(w, P, ("body_f", "tunic_f", "blouse_f_long", "dress_f_shirt"), lambda p: 0.006 + 0.007 * step(1.5, 1.8, cuts.limb(f, p, p[:, 0])[0]), on=k[P.place] > 0, most=0.05)
         P.fitted, P.moves = True, {}
         return cuts.turned(w, made)
 

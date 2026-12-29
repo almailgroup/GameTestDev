@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Character } from "../character/Character";
+import { shareTwist } from "./HandHold";
 import { ANGLES, type HandAngles, jointTurn, MOST } from "./HandShape";
 
 /**
@@ -32,7 +33,7 @@ export const SHAPES: Record<Grip, HandAngles> = {
   // (pressed on something, or held up to somebody: straight and a little apart; a fist with the thumb up; the five fingertips together)
   flat: hand([4, 7, 4], [5, 8, 4], [6, 9, 5], [7, 9, 5], [-14, 6, 4], [6, 1, -4, -10], 2, 6),
   thumb: hand([80, 96, 58], [84, 100, 60], [87, 100, 60], [88, 96, 58], [-20, -4, -8], [0, 0, 2, 5], -8, 0),
-  pinch: hand([54, 26, 10], [52, 32, 12], [54, 30, 12], [58, 24, 8], [6, 16, 14], [-4, -1, 3, 8], 40, 20),
+  pinch: hand([74, 46, 16], [74, 46, 16], [70, 46, 16], [74, 35, 6], [26, 19, -4], [13, -2, -7, -13], 40, 0),
   // (swimming: a hand to pull water with, nearly flat, the fingers together)
   paddle: hand([8, 11, 5], [9, 13, 6], [11, 14, 6], [13, 13, 6], [-14, 10, 8], [-2, 0, 1, 4], 2, 8),
   strap: hand([44, 52, 34], [48, 56, 36], [52, 56, 36], [54, 52, 34], [16, 26, 28], [1, 0, 0, 1], 24, 20),
@@ -70,6 +71,8 @@ export class Hands {
   /** left, then right: fifteen joints each, and how they lie in a flat hand */
   private readonly joints: (THREE.Object3D | undefined)[][] = [[], []];
   private readonly flat: THREE.Quaternion[][] = [[], []];
+  /** how each hand lies on its forearm in the body as made */
+  private readonly wrists: (THREE.Quaternion | undefined)[] = [];
   private readonly own: number[] = [];
   private loose = 1;
 
@@ -99,6 +102,11 @@ export class Hands {
       const bent = f < 4 && j ? 2 * Math.atan2(q.x, q.w) : 0;
       if (bent > 0.3) q.multiply(Q.setFromAxisAngle(AXIS, -bent));
     }
+    for (let s = 0; s < 2; s++) {
+      const me = at(c.bone(s ? "hand_r" : "hand_l")), it = at(c.bone(s ? "lowerarm_r" : "lowerarm_l"));
+      this.wrists[s] = undefined;
+      if (me >= 0 && it >= 0) M.copy(boneInverses[it]!).multiply(I.copy(boneInverses[me]!).invert()).decompose(P, (this.wrists[s] = new THREE.Quaternion()), S);
+    }
     this.from = hand;
     return true;
   }
@@ -113,6 +121,12 @@ export class Hands {
       a[i] = Math.min(MOST[i]!, shape[i]! * (rest ? this.loose * this.own[side * 5 + f]! * (side ? 1 : LEFT[f]!) : much) + busy * (grip === "phone" ? (f === 4 ? 0.12 : 0) : f === 0 ? 0.16 : f === 4 ? 0.12 : 0.05));
     }
     this.set(side, a, k);
+  }
+
+  /** A hand that's been turned (its bones brought up to date): half that turn taken by the forearm, along it, so the cuff isn't wrung at the wrist. */
+  unwring(side: 0 | 1): void {
+    const s = side ? "r" : "l", fore = this.c.bone(`lowerarm_${s}`), hand = this.c.bone(`hand_${s}`), flat = this.know() ? this.wrists[side] : undefined;
+    if (fore && hand && flat) shareTwist(fore, hand, flat);
   }
 
   /** The hand by its angles, `k` of the way there from how it is. */

@@ -54,7 +54,7 @@ function insideSeenFromBehind(name: string, px = 240): { share: number; most: nu
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
 const FRAMES = (s: string) => ["glasses", "glasses2", "glasses3", "glasses4", "glasses5", "shades", "shades2", "shades3"].map(n => (/\d$/.test(n) ? `${n.slice(0, -1)}_${s}${n.slice(-1)}` : `${n}_${s}`));
 const DRAPES = ["ghutra", "ghutra_back", "ghutra_over", "ghutra_peak"];
-const WORN = ["watch_m", "watch_f", "ring_m", "ring_f", "lanyard_m", "lanyard_f", "crossbag_m", "crossbag_f", "backpack_m", "backpack_f", "toolbelt_m", "misbaha_m"];
+const WORN = ["watch_m", "watch_f", "ring_m", "ring_f", "lanyard_m", "lanyard_f", "crossbag_m", "crossbag_f", "backpack_m", "backpack_f", "toolbelt_m"];
 /** the kit has the pieces as they are made since the review */
 const now = kit.names.includes("shoulderbag_f");
 
@@ -65,7 +65,7 @@ describe("the wardrobe's pieces", () => {
       expect(lite.names, n).toContain(n);
     }
     // none of them made of a downloaded pack
-    const by = new Set(kit.header.parts.filter(p => /^(helmet|cap|hardhat|glasses|shades|watch|ring|lanyard|crossbag|backpack|toolbelt|misbaha|shoulderbag)/.test(p.name)).map(p => p.by).filter(Boolean));
+    const by = new Set(kit.header.parts.filter(p => /^(helmet|cap|hardhat|glasses|shades|watch|ring|lanyard|crossbag|backpack|toolbelt|shoulderbag)/.test(p.name)).map(p => p.by).filter(Boolean));
     expect([...by]).toEqual([]);
   });
 });
@@ -229,7 +229,7 @@ describe("the abaya's cuts", () => {
 
 describe("what is worn and carried", () => {
   it.skipIf(!now)("is cheap: under 400 triangles near, 60 on a phone, a box or nothing far off", () => {
-    const carried = kit.names.filter(n => /^(watch|ring|lanyard|crossbag|backpack|toolbelt|shoulderbag|misbaha|pen)_/.test(n));
+    const carried = kit.names.filter(n => /^(watch|ring|lanyard|crossbag|backpack|toolbelt|shoulderbag|pen)_/.test(n));
     expect(carried.length).toBe(15);
     for (const n of carried) {
       const t = triangles(kit, n);
@@ -288,12 +288,15 @@ describe("what is worn and carried", () => {
     for (const [b, v] of mine) expect(Math.abs(v - (cloths.get(b) ?? 0)), `${kit.header.bones[b]}: the pen ${v.toFixed(2)}, the robe beside it ${(cloths.get(b) ?? 0).toFixed(2)}`).toBeLessThan(0.25);
   });
 
-  it.skipIf(!now)("nothing is welded into a hand but prayer beads wound round it: phones and bags in a hand are the animation's", () => {
-    for (const n of kit.names) expect(/^(phone|handbag)_/.test(n), n).toBe(false);
-    // the beads lie round the right hand: none hangs more than a hand's breadth from it
-    const hand = points("skin_m").filter(p => p[0] < -0.72), beads = points("misbaha_m");
-    const [x0, x1] = span(hand, 0), [y0, y1] = span(hand, 1), [z0, z1] = span(hand, 2);
-    for (const p of beads) expect(p[0] > x0 - 0.02 && p[0] < x1 + 0.03 && p[1] > y0 - 0.07 && p[1] < y1 + 0.03 && p[2] > z0 - 0.04 && p[2] < z1 + 0.04, `bead at ${p.map(x => x.toFixed(3))}`).toBe(true);
+  it.skipIf(!now)("nothing is welded into a hand: phones, bags and prayer beads there are the animation's", () => {
+    for (const n of kit.names) expect(/^(phone|handbag|misbaha)_/.test(n), n).toBe(false);
+  });
+
+  it.skipIf(!now)("an open abaya's sleeves end past every cuff worn in them, near and in the middle distance", () => {
+    for (const l of [0, 1]) for (const S of [1, -1]) {
+      const end = (n: string) => Math.max(...points(n, l).filter(p => p[0] * S > 0.3).map(p => p[0] * S));
+      for (const n of ["dress_f_shirt", "tunic_f", "blouse_f_long"]) expect(end(n), `${n}, level ${l}`).toBeLessThan(end("abaya_open") - 0.004);
+    }
   });
 
   it.skipIf(!now)("the watch is at the wrist, clear of the cuffs of a dishdasha, a kameez and an abaya", () => {

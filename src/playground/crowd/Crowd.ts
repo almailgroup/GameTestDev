@@ -749,7 +749,7 @@ export class Crowd {
   private who(c: Character, s: number, walking = false, age?: number): Persona {
     const q = c.params;
     const b = bodyOf(q);
-    return mannerOf(s, { woman: b.woman, build: b.weight, height: b.height, robe: b.robe, shoes: b.shoes, robed: covered(c), walking, age });
+    return mannerOf(s, { woman: b.woman, build: b.weight, height: b.height, robe: b.robe, shoes: b.shoes, robed: covered(c), beads: q.look.wear?.about?.beads, walking, age });
   }
 
   /** Is anybody out (but `but`) whose walk would be taken for this one? */

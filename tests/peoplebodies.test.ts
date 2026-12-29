@@ -222,7 +222,7 @@ describe("a face that can move", () => {
   it("far off, what's under a pixel isn't drawn and a bag is a few faces, on phones too", () => {
     const far = (k: PeopleKit, n: string) => { const p = k.piece(n), ix = p.lods[p.lods.length - 1]!; return ix[0] === ix[1] ? 0 : ix.length / 3; };
     for (const k of [kit, lite]) {
-      for (const n of ["watch_m", "watch_f", "ring_m", "ring_f", "pen_m", "lanyard_m", "lanyard_f", "misbaha_m"]) expect(far(k, n), n).toBe(0);
+      for (const n of ["watch_m", "watch_f", "ring_m", "ring_f", "pen_m", "lanyard_m", "lanyard_f"]) expect(far(k, n), n).toBe(0);
       for (const n of ["shoulderbag_f", "shoulderbag_f2", "backpack_m", "backpack_f", "crossbag_m", "crossbag_f"]) { expect(far(k, n), n).toBeGreaterThan(8); expect(far(k, n), n).toBeLessThan(60); }
     }
   });
