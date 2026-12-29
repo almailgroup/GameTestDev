@@ -135,3 +135,11 @@ export function goodPlace(grid: { same(ax: number, az: number, bx: number, bz: n
   const at = grid.on(door.x, door.z);
   return at > 0 && grid.on(s.x + Math.sin(s.yaw) * ON_IT, s.z + Math.cos(s.yaw) * ON_IT) === at && !!handing(grid, door, s);
 }
+/** Would the street door's leaf, standing open into the room, be through the knees of whoever sat here? */
+export function byLeaf(d: { x: number; z: number; nx: number; nz: number; w: number }, s: { x: number; z: number; yaw: number }): boolean {
+  for (const side of [-1, 1]) for (let i = 0; i <= 6; i++) {
+    const o = -(i / 6) * (d.w / 2 + 0.08), a = side * (d.w / 2 - 0.02), x = d.x - d.nz * a + d.nx * o - s.x, z = d.z + d.nx * a + d.nz * o - s.z, f = x * Math.sin(s.yaw) + z * Math.cos(s.yaw), l = x * Math.cos(s.yaw) - z * Math.sin(s.yaw);
+    if (f > -0.35 && f < 0.95 && Math.abs(l) < 0.36) return true;
+  }
+  return false;
+}

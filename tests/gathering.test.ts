@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { companyOf, eveningOfThem, goodPlace, handing, seating, thereAt, type Place } from "../src/world/real/diwaniyas/company";
+import { byLeaf, companyOf, eveningOfThem, goodPlace, handing, seating, thereAt, type Place } from "../src/world/real/diwaniyas/company";
 import { keeperOf, keepsFrom, keepsNight, SORTS, type Keeper } from "../src/world/real/diwaniyas/keepers";
 import { keepsOf } from "../src/world/real/blocks/keeps";
 import { inside } from "../src/world/real/blocks/mesh";
 import { TILE } from "../src/world/real/geo";
 import { buildStorey } from "../src/world/real/interiors/build";
 import { WalkGrid } from "../src/world/real/interiors/walk";
-import { planned } from "./helpers/rooms";
+import { sill } from "../src/game/diwaniya/Doorsteps";
+import { Room } from "../src/game/diwaniya/Gathering";
+import { housesOf } from "../src/game/diwaniya/houses";
+import { FootMap } from "../src/playground/crowd/footmap";
+import { drawArrays, HOME } from "../src/world/real/blocks/draw";
+import { env, planned } from "./helpers/rooms";
 
 // Who comes to a diwaniya, when, and where they sit (src/world/real/diwaniyas/company.ts).
 const keepers: Keeper[] = [];
@@ -93,4 +98,23 @@ describe("the rooms, with people in them", () => {
     expect(few.length / rooms, few.join()).toBeLessThan(0.02);
     expect(served / seats).toBeGreaterThan(0.97);
   }, 90000);
+
+  it("are gone into by their guests, not by whoever's passing the open door; and nobody sits where the door stands open", () => {
+    const [i, j] = [-12, 13], t = planned(i, j), a = drawArrays(t.tile, t.bt, env, 0, []);
+    let rooms = 0, moved = 0;
+    for (const h of housesOf({ i, j, homes: a.homes, doors: a.doors })) {
+      const st = buildStorey(t.local[a.homes[+h.key.split("_")[2]! * HOME.SIZE + HOME.index]!]!.plan!, 0, i * TILE, j * TILE, false)!, foot = new FootMap(() => 0), d = h.door;
+      foot.posts(sill({ ...d, y: 0 }));
+      const room = new Room(st, h, foot), [sx, sz] = room.step, [mx, mz] = room.mat;
+      expect(room.clear(sx, sz, mx, mz) && room.clear(mx, mz, sx, sz), h.key).toBe(true);
+      for (const o of [-0.45, -0.2, 0, 0.2, 0.45]) { const x = -d.nz * d.w * o, z = d.nx * d.w * o; expect(foot.way(sx + x, sz + z, mx + x, mz + z, 0.2), `${h.key} at ${o}`).toBe(false); }
+      expect(room.seats.length, h.key).toBeGreaterThanOrEqual(3);
+      const by = st.spots.filter(s => s.kind === "seat" && inside(s.x, s.z, Array.from({ length: room.ring.length / 2 }, (_, q) => [room.ring[q * 2]!, room.ring[q * 2 + 1]!] as [number, number])) && byLeaf(d, s)).length;
+      if (by) moved++;
+      if (by) expect(room.seats.some(s => byLeaf(d, s)), h.key).toBe(false);
+      rooms++;
+    }
+    expect(rooms).toBeGreaterThan(5);
+    expect(moved).toBeGreaterThan(0);
+  }, 60000);
 });

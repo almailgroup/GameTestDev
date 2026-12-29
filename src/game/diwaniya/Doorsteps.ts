@@ -94,10 +94,10 @@ export class Doorsteps {
     return open;
   }
 
-  /** Nobody passing walks over the shoes: the way in between them is all that's left of the step. */
+  /** Nobody passing walks over the shoes, nor in at the open door: who's a guest goes in by the room's own way (Room.clear). */
   private mind(s: Step, on: boolean): void {
     if (on === !!s.keep) return;
-    if (on) s.keep = this.o.foot.posts(s.spots!.map(p => ({ x: p.x, z: p.z, y: p.y, r: 0.13, h: 1 })));
+    if (on) s.keep = this.o.foot.posts([...s.spots!.map(p => ({ x: p.x, z: p.z, y: p.y, r: 0.13, h: 1 })), ...sill(s.house.door)]);
     else { this.o.foot.remove(s.keep!); s.keep = null; }
   }
 
@@ -131,7 +131,7 @@ export class Doorsteps {
         this.spill.setMatrixAt(l, this.m.compose(this.v.set(d.x + d.nx * 0.02, d.y + 0.012, d.z + d.nz * 0.02), turn, this.s.set(d.w * 1.12, 1, 1.05)));
         this.spill.setColorAt(l++, this.c.setScalar(k * 0.5));
       }
-      if (s.d > 60 || !s.shoes || k <= 0) { this.mind(s, false); continue; }
+      if (s.d > 60 || k <= 0) { this.mind(s, false); continue; }
       const spots = s.spots ??= this.spotsOf(s.house);
       this.mind(s, true);
       const r = rng(s.house.keeper.seed * 29 + 3), { sort, women } = s.house.keeper, young = sort === "young" || sort === "club";
@@ -146,6 +146,12 @@ export class Doorsteps {
 
   /** The house you're at the door of (or in the yard of), if it's one with a gathering. */
   at(x: number, z: number, r: number): Tonight | null { return this.now.find(t => Math.hypot(t.house.door.x - x, t.house.door.z - z) < r) ?? null; }
+}
+
+/** across the doorway, as the passers-by see it: shut */
+export function sill(d: House["door"]): { x: number; z: number; y: number; r: number; h: number }[] {
+  const n = Math.ceil(d.w / 0.22) + 1;
+  return Array.from({ length: n }, (_, i) => { const a = (i / (n - 1) - 0.5) * d.w; return { x: d.x - d.nz * a - d.nx * 0.12, z: d.z + d.nx * a - d.nz * 0.12, y: d.y, r: 0.12, h: 1.8 }; });
 }
 
 /** how much of the doorway's picture the door itself is: the rest is its light on the wall round it */

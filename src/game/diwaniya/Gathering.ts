@@ -7,7 +7,7 @@ import type { Player } from "../../engine/player/Player";
 import type { Crowd, Walker } from "../../playground/crowd/Crowd";
 import type { Hall } from "../../playground/crowd/CityLife";
 import type { FootMap } from "../../playground/crowd/footmap";
-import { eveningOfThem, HANDING, goodPlace, seating, type Person, type Stay } from "../../world/real/diwaniyas/company";
+import { eveningOfThem, HANDING, byLeaf, goodPlace, seating, type Person, type Stay } from "../../world/real/diwaniyas/company";
 import { eveningOf, TODAY } from "../../world/real/diwaniyas/keepers";
 import type { BuiltSpot, BuiltStorey } from "../../world/real/interiors/build";
 import { WalkGrid } from "../../world/real/interiors/walk";
@@ -61,7 +61,7 @@ const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const inRing = (x: number, z: number, r: Float32Array): boolean => { let i = false; for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) if ((r[k + 1]! > z) !== (r[j + 1]! > z) && x < ((r[j]! - r[k]!) * (z - r[k + 1]!)) / (r[j + 1]! - r[k + 1]!) + r[k]!) i = !i; return i; };
 
 /** the room as it's walked and sat in */
-class Room implements Hall {
+export class Room implements Hall {
   readonly grid: WalkGrid;
   readonly seats: Seat[] = [];
   readonly ring: Float32Array;
@@ -77,6 +77,8 @@ class Room implements Hall {
     for (const s of st.spots) if ((s.kind === "seat" || s.kind === "table") && mine(s)) this.seats.push({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, up: s.up ?? 0.43, low: !!s.low, tight: s.kind === "table", tag: s.tag });
     this.mat = [d.x - d.nx * 0.95, d.z - d.nz * 0.95]; this.step = [d.x + d.nx * 1.0, d.z + d.nz * 1.0];
     // (a corner with no way out of it but over the table isn't one of the company's places, as long as there are others: yours, if you like)
+    const clear = this.seats.filter(s => !byLeaf(d, s));
+    if (clear.length >= 3) this.seats.splice(0, this.seats.length, ...clear);
     const good = this.seats.filter(s => s.tight || goodPlace(this.grid, { x: this.mat[0], z: this.mat[1] }, s));
     if (good.length >= 3) this.seats.splice(0, this.seats.length, ...good);
     const c = st.spots.find(s => s.tag === "coffee" && mine(s));
@@ -85,6 +87,9 @@ class Room implements Hall {
   inside(x: number, y: number, z: number): boolean { return Math.abs(y - this.y) < 1.2 && inRing(x, z, this.ring); }
   clear(ax: number, az: number, bx: number, bz: number): boolean {
     const d = this.house.door, out = (x: number, z: number): boolean => (x - d.x) * d.nx + (z - d.z) * d.nz > 0;
+    // (through the doorway itself, shut to whoever's only passing: Doorsteps' sill)
+    const by = (x: number, z: number): boolean => Math.abs((x - d.x) * d.nx + (z - d.z) * d.nz) < 1.25 && Math.abs((z - d.z) * d.nx - (x - d.x) * d.nz) < d.w / 2 - 0.22;
+    if (by(ax, az) && by(bx, bz)) return true;
     if (out(ax, az) || out(bx, bz)) return !!this.foot.way(ax, az, bx, bz, 0.25);
     return this.grid.clear([ax, az], [bx, bz]);
   }
