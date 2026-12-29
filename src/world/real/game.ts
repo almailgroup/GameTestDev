@@ -15,6 +15,7 @@ import { FIELD_BOX } from "./airfield/near";
 import { mainViewSize } from "../../engine/core/pipeline";
 import { detailAt, type Detail } from "./far/detail";
 import { FarGround } from "./far/FarGround";
+import { FarTowns } from "./far/FarTowns";
 import { Fly } from "../../playground/fly/Fly";
 import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
 import { loadCharacters } from "../../engine/character/assets";
@@ -605,8 +606,9 @@ export async function startReal(s: Shared): Promise<void> {
 
   // from the air: the land past the tiles, and how much of everything by the height and the speed (far/)
   const far = source.fixture || devOption("far") === "0" ? null : new FarGround({ scene, mobile: quality.mobile, renderer, heightAt: (x, z) => source.grid.heightAt(x, z), bounds: (T => ({ x0: T.x0, z0: T.z0, x1: T.x0 + (T.n - 1) * T.cell, z1: T.z0 + (T.m - 1) * T.cell }))(source.index.terrain), roads: source.overview?.roads ?? [], tiles: source.index.tiles, tile: TILE });
+  const towns = far && devOption("fartowns") !== "0" ? new FarTowns({ scene, mobile: quality.mobile, heightAt: (x, z) => source.grid.heightAt(x, z), roads: source.overview?.roads ?? [], drawn: (i, j) => rw.drawnAt(i, j) }) : null;
   const detail: Detail = { rings: ringsNow, far: 0, over: 0, edge, reach: clearDay }, cloudRes = new THREE.Vector2(), farBase = camera.far;
-  if (fly) { fly.onBoard = () => far?.load(); fly.onTouch = (sink, _at) => sound.planeTouch(sink, fly.speed); fly.onSwitch = () => sound.planeClick(); fly.onStruck = (at, sea) => { sound.planeStruck(); if (sea) for (let i = 0; i < 6; i++) splashes.splash(at.x + (i - 2.5) * 7, at.z + (i % 2) * 9, 3, 0); }; }
+  if (fly) { fly.onBoard = () => { far?.load(); towns?.load(); }; fly.onTouch = (sink, _at) => sound.planeTouch(sink, fly.speed); fly.onSwitch = () => sound.planeClick(); fly.onStruck = (at, sea) => { sound.planeStruck(); if (sea) for (let i = 0; i < 6; i++) splashes.splash(at.x + (i - 2.5) * 7, at.z + (i % 2) * 9, 3, 0); }; }
 
   // the map screen (Tab, or View): the country, its roads, the sites marked, and the places to go
   const go = (p: MapPlace) => { const [x, z] = [p.x, p.z]; void teleport(x, z, p.name, p.exact ? { heading: p.heading } : null, p.site ? footCentre(p.site) : null); };
@@ -672,7 +674,7 @@ export async function startReal(s: Shared): Promise<void> {
       loud: () => sound, shake: () => options.get("access.shake"), mobile: quality.mobile, names: placeNames, sites, phone, toast: t => hud.toast(t), onFine: speedCams,
     });
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services });
+    if (pg) Object.assign(pg, { services, towns });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -942,6 +944,7 @@ export async function startReal(s: Shared): Promise<void> {
       const reach = high ? farBase + (19000 - farBase) * detail.far : farBase; if (Math.abs(camera.far - reach) > 50) { camera.far = reach; camera.updateProjectionMatrix(); }
       rw.seaOut(detail.far, detail.over, rings.far, far.chart); env.meet = detail.far;
       far.update(raw, camera, detail.far, detail.over, camera.position.y > env.cloudBase * 0.9 ? env.cloudPicture : null, mainViewSize(renderer, cloudRes));
+      towns?.update(raw, camera, detail.far, detail.over, camera.position.y > env.cloudBase * 0.9 ? env.cloudPicture : null, cloudRes);
     }
     env.update(paused ? 0 : raw * timeScale, p, detail.reach, detail.edge, focus);
     env.gentle = options.get("access.gentleFlash");

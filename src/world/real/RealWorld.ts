@@ -423,6 +423,8 @@ export class RealWorld {
   /** the tile data there is for (i, j) (null: none, or not loaded) */
   tile(i: number, j: number): RealTile | null { return this.data.get(tileKey(i, j)) ?? null; }
 
+  /** how much of a tile's buildings is on the screen: 0 nothing (yet), 1 the skyline, 2 all of them (far/FarTowns.ts draws the rest) */
+  drawnAt(i: number, j: number): 0 | 1 | 2 { const b = this.slotAt(i, j)?.blocks; return !b || !b.build.group.visible ? 0 : b.lod === 2 ? 1 : 2; }
   /** a tile's buildings as drawn (null: none, or not yet) */
   blocksOf(i: number, j: number): { lod: 0 | 1 | 2; triangles: number; group: THREE.Group } | null {
     const b = this.slotAt(i, j)?.blocks;

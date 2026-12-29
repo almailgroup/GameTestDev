@@ -96,6 +96,11 @@ On foot the world is drawn to about 4 km and the haze hides the edge. From about
 - under and past the tiles there's one coarse mesh of the whole map with two satellite pictures on it (`FarGround.ts`,
   `tools/build-far-ground.py`), the sea's shine, clouds' shadows, and at night the towns' lights along their streets. It's
   behind everything in depth, so a tile that isn't in yet shows as ground, never a hole;
+- the towns go on past the tiles that have their buildings (`FarTowns.ts`): every building of the country as a plain box in
+  its own colours, 8 bytes each in one file (`far-towns.bin`, `tools/build-far-buildings.mjs`), out to 3.4 km; past that a
+  point with a roof and a wall to it, fewer of the small ones the further off; towers right out into the haze;
+- the roads between them are flat bands along the country's own chart, never thinner than a pixel but paler instead; the
+  satellite's own smears of them are painted out of the pictures;
 - the near sea goes on past its own charts by the pictures' land and sea (their alpha), then gives way to the far one;
 - from 160 m up, or fast, nobody walks below; from where the picture covers it all, the traffic stands still too;
 - the faster it goes, the fewer tiles are drawn in full detail (`detail.ts`), and they're asked for ahead of the plane;
