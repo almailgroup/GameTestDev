@@ -88,10 +88,11 @@ export function drawnWheel(tris, level) {
     const all = even ? { far: [...seen].sort((a, b) => a.far - b.far)[Math.floor(round * 0.7)].far, col: [0, 1, 2].map(a => mean(l => l.col[a] * shade(l))), gloss: mean(l => l.gloss * shade(l)), surf: [0, 1].map(a => mean(l => l.surf?.[a] ?? 0.5)) } : null;
     rings.push(seen.map((l, i) => (all ? put(at(all.far, r, i), all.col, all.gloss, all.surf) : put(at(l.far, r, i), l.col.map(x => x * shade(l)), l.gloss * shade(l), l.surf))));
   }
-  // the tread, across
+  // the tread, across (far off it's its shoulders alone, and they stand for the whole tyre: hardly in from it)
+  const least = even ? 0.95 : 0.9;
   for (const s of tread) rings.push(Array.from({ length: round }, (_, i) => {
     const l = look(side, (((i + turn) / round + 0.5) % 1) * A, s * B, (A / round) * blur, 5, true) ?? { far: R * 0.98, col: [0.02, 0.02, 0.02], gloss: 0 };
-    return put(at(lo + s * (hi - lo), Math.min(R, Math.max(R * 0.9, l.far)), i), l.col, l.gloss, l.surf);
+    return put(at(lo + s * (hi - lo), Math.min(R, Math.max(R * least, l.far)), i), l.col, l.gloss, l.surf);
   }));
   // its back: in to the axle, dark
   const back = put([lo + (hi - lo) * 0.12, 0, 0], [0.012, 0.012, 0.013], 0);
