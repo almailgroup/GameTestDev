@@ -6,7 +6,7 @@ import type { Options, SpeedUnit } from "../../engine/core/options";
 import { AIRLINER } from "../../engine/flight/airliner";
 import { Crew } from "../../engine/flight/crew";
 import { IDLE, type Broke } from "../../engine/flight/FlightModel";
-import { GLIDE, onto, type Strip } from "../../engine/flight/pilot";
+import { cueFor, onto, type Cue, type Strip } from "../../engine/flight/pilot";
 import { wrap } from "../../engine/flight/law";
 import { LAYER_FOLLOW, LAYER_GHOST, type PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import type { Player } from "../../engine/player/Player";
@@ -20,7 +20,6 @@ import { FlightDeck } from "./FlightDeck";
 import { Captain } from "./Captain";
 import { Displays, type Told } from "./Displays";
 import { compass, FlightHud, type Shown } from "./FlightHud";
-import { LandingGuide } from "./LandingGuide";
 import { trailStrength, Vapour } from "./Vapour";
 import { PlaneCams, VIEW_NAMES, type Flown, type PlaneView } from "./PlaneCams";
 
@@ -60,7 +59,6 @@ export class Fly {
   readonly crew: Crew;
   readonly cams = new PlaneCams();
   readonly hud: FlightHud;
-  readonly guide: LandingGuide;
   readonly strips: Strip[] = [];
   phase: Phase = "none";
   plane: Plane | null = null;
@@ -106,7 +104,7 @@ export class Fly {
     }
     this.crew.strips = this.strips; this.crew.bounds = o.bounds;
     this.crew.before = () => { this.crew.model.origin(this.from.at); this.from.rot.copy(this.crew.model.rot); };
-    this.hud = new FlightHud(o.stage); this.guide = new LandingGuide(o.scene); this.vapour = new Vapour(o.scene);
+    this.hud = new FlightHud(o.stage); this.vapour = new Vapour(o.scene);
     for (const [e, c] of [[this.prompt, "drive-prompt"], [this.dark, "flight-dark"], [this.card, "flight-card"]] as const) { e.className = c; e.hidden = true; o.stage.append(e); }
     let kept: Record<string, number> = {}; try { kept = JSON.parse(localStorage.getItem("flight-learned") ?? "{}") as Record<string, number>; } catch { /* (nowhere to keep it: told afresh) */ }
     this.learned = kept && typeof kept === "object" ? kept : {};
@@ -160,7 +158,7 @@ export class Fly {
         else if (!m.grounded) { const on = c.pilot.on; c.toggle(); this.o.toast(on ? "You have it" : c.pilot.strip ? `Autopilot: landing on runway ${c.pilot.strip.name}` : c.pilot.on ? "Autopilot on: it keeps its height and heading" : "Too low for the autopilot"); this.learn("pilot"); }
       }
       if (tap("KeyL", "LS")) { this.lights = !this.lights; this.onSwitch?.(); }
-      if (tap("KeyH", "B")) { const on = !this.o.options.get("gameplay.landingGuide"); this.o.options.set("gameplay.landingGuide", on); this.o.toast(on ? "Landing guide on" : "Landing guide off"); }
+      if (tap("KeyH", "B")) { const on = !this.o.options.get("gameplay.landingGuide"); this.o.options.set("gameplay.landingGuide", on); this.o.toast(on ? "Landing cross on: it shows once you're lined up with a runway" : "Landing cross off"); }
     }
   }
 
@@ -237,7 +235,7 @@ export class Fly {
   /** What's on the screen. `shown`: nothing else is over the game. */
   display(dt: number, shown: boolean, unit: SpeedUnit): void {
     const c = this.crew, m = c.model, L = m.levers, on = this.phase === "fly" && shown;
-    const s = this.data; s.speed = m.grounded ? m.speed : m.air; s.unit = unit;
+    this.cue = this.lined(); const s = this.data; s.cue = this.cue; s.speed = m.grounded ? m.speed : m.air; s.unit = unit;
     // (the mark on the dial: to lift off at, or to come in at; as the dial reads it, through the air)
     const thin = Math.sqrt(1.225 / m.airNow.density); s.want = m.grounded && !m.touch ? c.rotate * thin : !m.grounded && L.gear && this.flew ? c.approach * thin : null;
     s.power = clamp((m.engine - IDLE) / (1 - IDLE), 0, 1); s.lever = L.thrust; s.reverse = m.doors > 0.5; s.height = this.at.y; s.above = m.above; s.climb = m.vel.y; s.heading = compass(m.yaw);
@@ -246,23 +244,26 @@ export class Fly {
     s.pilot = c.turningBack ? "TURN" : c.pilot.on ? (c.pilot.strip ? "LAND" : "AUTO") : c.autoThrust ? "A·THR" : "";
     this.hud.deck = this.cams.inside; this.hud.update(dt, on ? s : null);
     this.hints(dt, on);
-    const near = on && !m.grounded && this.o.options.get("gameplay.landingGuide") ? this.coming() : null;
-    this.guide.update(dt, near, near ? onto(near, m.pos.x, 0, m.pos.z).out : 0);
   }
-  private readonly data: Shown = { speed: 0, want: null, power: 0, lever: 0, reverse: false, height: 0, above: 0, climb: 0, heading: 0, gear: 1, gearDown: true, flaps: 0, flapDeg: 0, spoilers: 0, brake: false, parked: true, lights: true, pilot: "", unit: "kmh" };
+  private readonly data: Shown = { speed: 0, want: null, power: 0, lever: 0, reverse: false, height: 0, above: 0, climb: 0, heading: 0, gear: 1, gearDown: true, flaps: 0, flapDeg: 0, spoilers: 0, brake: false, parked: true, lights: true, pilot: "", unit: "kmh", cue: null };
   /** what the flight deck's screens show */
   private tell(): Told {
-    const c = this.crew, m = c.model, s = this.told, near = this.coming(), p = c.pilot;
+    const c = this.crew, m = c.model, s = this.told, p = c.pilot;
     s.pitch = m.pitch; s.roll = m.roll; s.heading = compass(m.yaw); s.track = m.speed > 3 ? compass(m.track) : s.heading; s.cas = m.cas; s.tas = m.speed; s.mach = m.mach; s.height = this.at.y; s.above = m.above; s.climb = m.vel.y;
     s.engines = clamp((m.engine - IDLE) / (1 - IDLE), 0, 1); s.lever = m.levers.thrust; s.reverse = m.doors > 0.5; s.gear = m.gear; s.flapDeg = m.flapDeg; s.spoilers = m.spoilers; s.slow = m.grounded ? 0 : m.stallSpeed() * 1.08; s.fast = Math.min(AIRLINER.flaps[m.levers.flaps]!.most, m.levers.gear ? AIRLINER.gearMost : AIRLINER.most);
     s.want = m.grounded && !m.touch ? c.rotate : m.levers.gear ? c.approach : null; s.unit = this.o.options.get("gameplay.speed"); s.x = m.pos.x; s.z = m.pos.z; s.pilot = this.data.pilot;
     if (p.on) { this.holds.speed = p.strip ? p.asked : p.speed; this.holds.heading = compass(p.strip ? p.strip.yaw : p.heading); this.holds.height = p.strip ? p.strip.y : p.height; s.hold = this.holds; } else s.hold = null;
-    if (near && !m.grounded) { const o = onto(near, m.pos.x, 0, m.pos.z), d = Math.max(200, o.out); this.path.right = Math.atan2(o.right, d + 2500); this.path.over = Math.atan2(this.at.y - near.y, d) - GLIDE; this.path.out = o.out; this.path.name = near.name; s.guide = this.path; } else s.guide = null;
-    return s;
+    s.guide = this.cue; return s;
   }
   private readonly told: Told = { pitch: 0, roll: 0, heading: 0, track: 0, cas: 0, tas: 0, mach: 0, height: 0, above: 0, climb: 0, engines: 0, lever: 0, reverse: false, gear: 1, flapDeg: 0, spoilers: 0, slow: 0, fast: 200, want: null, unit: "kmh", x: 0, z: 0, pilot: "", hold: null, guide: null };
   private readonly holds = { speed: 0, heading: 0, height: 0 };
-  private readonly path = { right: 0, over: 0, out: 0, name: "" };
+  private readonly path: Cue = { right: 0, over: 0, out: 0, name: "" };
+  /** the landing cross, while it's lined up with a runway in front of it */
+  private cue: Cue | null = null;
+  private lined(): Cue | null {
+    const m = this.crew.model; if (m.grounded || m.above < 6 || this.phase !== "fly" || !this.o.options.get("gameplay.landingGuide")) return null;
+    const r = this.coming(); return r && cueFor(r, m.pos.x, this.at.y, m.pos.z, m.track, !!this.cue, this.path);
+  }
   /** the runway it's coming in to, if it's before one */
   private coming(): Strip | null {
     const m = this.crew.model, held = this.held;
@@ -320,7 +321,7 @@ export class Fly {
     const m = this.crew.model, p = this.plane; m.running = false;
     if (p) { p.speed = 0; p.thrust = 0; p.landing = p.strobe = p.beacon = false; this.o.planes.ops?.leave(); if (gone) p.stage = "gone"; }
     this.o.planes.within = null; if (this.deck) this.deck.group.visible = false; this.captain?.leave();
-    this.phase = "none"; this.plane = null; this.hud.update(0, null); this.hud.say(null); this.guide.update(9, null, 0); this.card.hidden = true; this.cardKey = "";
+    this.phase = "none"; this.plane = null; this.hud.update(0, null); this.hud.say(null); this.cue = null; this.card.hidden = true; this.cardKey = "";
   }
   private setDown(at: THREE.Vector3, yaw: number): void {
     const { player, world, follow } = this.o;
@@ -456,7 +457,7 @@ export class Fly {
       else if (m.above > 350 && L.flaps > 0 && !this.held && new_("flapsIn")) { key = "flapsIn"; say = `${b("←", "R", "Flaps −")} brings the flaps in`; }
       else if (m.above > 500 && new_("view", 1)) { key = "view"; say = `${b("Touchpad", "V", "View")} changes the view`; }
       else if (m.above > 700 && new_("pilot", 1)) { key = "pilot"; say = `${b("X", "X", "Auto")} lets the plane fly itself`; }
-      else if (this.held && this.flew && !c.pilot.on) { const p = onto(this.held, m.pos.x, 0, m.pos.z); if (p.out < 11000 && !L.gear && new_("gearDown")) { key = "gd"; say = `${b("↑", "G", "Gear")} puts the gear down`; } else if (p.out < 10000 && L.flaps < 3 && new_("flapsOut", 4)) { key = "fo"; say = `${b("→", "F", "Flaps +")} puts the flaps out, to fly slowly`; } else if (p.out < 7000 && p.out > 1500 && new_("landed")) { key = "gate"; say = "Follow the gates down: it flares by itself"; } }
+      else if (this.held && this.flew && !c.pilot.on) { const p = onto(this.held, m.pos.x, 0, m.pos.z); if (p.out < 11000 && !L.gear && new_("gearDown")) { key = "gd"; say = `${b("↑", "G", "Gear")} puts the gear down`; } else if (p.out < 10000 && L.flaps < 3 && new_("flapsOut", 4)) { key = "fo"; say = `${b("→", "F", "Flaps +")} puts the flaps out, to fly slowly`; } else if (p.out < 9000 && p.out > 1500 && this.cue && new_("landed")) { key = "cross"; say = "Fly towards the two lines till they cross in the middle"; } }
     } else if (m.touch && m.speed > 12 && !c.pilot.on && new_("landed", 4)) { key = "stop"; say = `Hold ${b("LT", "S", "Brake")} to brake`; }
     else if (m.settled && m.speed < 0.4 && this.flew && new_("out", 2)) { key = "out"; say = `${b("Y", "E", "Get out")} gets you out, ${b("X", "X", "Runway")} takes you back to the start`; }
     if (key !== this.hintNow) { this.hintNow = key; this.hintT = 0; if (key === "lift") this.learn("up"); if (key === "taxi") this.learn("taxi"); if (key === "out") this.learn("out"); }

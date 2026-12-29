@@ -16,7 +16,7 @@ the airport itself and the planes that fly by themselves.
 | `src/playground/fly/Fly.ts` | the tie to the game: in and out, the controls, what's solid, crashes, hints, rumble |
 | `src/playground/fly/PlaneCams.ts` | the six views |
 | `src/playground/fly/FlightDeck.ts`, `Displays.ts`, `Captain.ts` | the flight deck, its working screens, the player's own hands on the yoke |
-| `src/playground/fly/FlightHud.ts`, `LandingGuide.ts`, `Vapour.ts` | the display, the gates down to a runway, trails and tyre smoke |
+| `src/playground/fly/FlightHud.ts`, `Vapour.ts` | the display with its landing cross, trails and tyre smoke |
 | `src/engine/audio/OwnPlane.ts` | what it sounds like |
 | `src/world/real/airfield/ops.ts` | the other planes: they hold for the player's, go around, and take its stand back into use |
 | `src/world/real/far/` | the country from high up |
@@ -65,15 +65,18 @@ near the ground it eases the last metre. With it off the stick moves the surface
 | Spoilers | d-pad down | B | Spoilers |
 | On the ground: straight to the runway. In the air: autopilot (lined up with a runway it lands) | Square | X | Runway, Auto |
 | Lights | L3 | L | |
-| Landing guide on or off | Circle | H | |
+| Landing cross on or off | Circle | H | |
 | Get out, once it's stopped | Triangle | E | Get out |
 
 Pull the stick back to lift the nose; **Invert pitch** in the settings turns that round. A first flight has a line of help
 for each step, which stops once it's been done twice.
 
 **Take-off:** flaps are set already. Hold power, pull back at about 260 km/h, a little more when it's heavy (the mark on the speed display), gear up, flaps
-in as it gathers speed. **Landing:** slow to about 270 km/h with the flaps out and the gear down, follow the gates of the
-landing guide (three degrees down to the runway), close the throttles over the threshold and lift the nose a little.
+in as it gathers speed. **Landing:** slow to about 270 km/h with the flaps out and the gear down, fly towards the
+two lines of the landing cross. It comes up by the speed (on the flight deck, on the main screen) once the plane's lined up with
+a runway, and says left or right, high or low against the three degrees down (`cueFor` in `pilot.ts`). Nothing's drawn in the
+air: the runway's own lamps do the rest, its approach lights and the four beside it, white and red: two of each on the way
+down, more red too low, more white too high. By day too. Then close the throttles over the threshold and lift the nose a little.
 The autopilot does it all by itself from some 18 km out: it slows down with the spoilers if it must, and climbs away again
 rather than come in too fast, off the line or without its wheels.
 

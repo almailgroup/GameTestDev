@@ -839,6 +839,7 @@ export async function startReal(s: Shared): Promise<void> {
     realSites.update(focus, bodies, camera.position);
     sitesMs = performance.now() - ts;
     infra?.update(focus, camera, bodies, pipeline.renderHeight);
+    if (airfield) airfield.seenFrom = fly?.aboard && !fly.inside ? fly.at : null;
     airfield?.update(focus, camera, pipeline.renderHeight, bodies);
     bayCars.update(raw, focus.x, focus.z);
     rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.near(pp, 40));

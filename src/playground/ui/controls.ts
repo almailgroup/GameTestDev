@@ -56,7 +56,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
     { title: "Flying a plane", controls: [
       [["↑", "↓", "←", "→"], "Fly: nose down or up; bank left or right; it holds what you leave"], [["W"], "More power; in the air it stays where you leave it"], [["S"], "Less power; on the ground brake, then reverse; at the gate, held, pushed back"],
       [["A", "D"], "Rudder, and the nose wheel"], [["Space"], "Wheel brakes"], [["G"], "Gear up or down"], [["R", "F"], "Flaps in or out"], [["B"], "Spoilers"], [["X"], "Autopilot; before a runway it lands; on the ground, to the runway"],
-      [["Drag"], "Look round"], [["V"], "The view: behind, closer, flight deck, wing, tail, fly-by"], [["L"], "Lights"], [["H"], "Landing guide on or off"], [["E"], "Enter Plane; stopped, get out"],
+      [["Drag"], "Look round"], [["V"], "The view: behind, closer, flight deck, wing, tail, fly-by"], [["L"], "Lights"], [["H"], "Landing cross on or off"], [["E"], "Enter Plane; stopped, get out"],
     ] },
     { title: "Anywhere", controls: [
       [["P", "Esc"], "Menu: settings, viewpoints, controls"],
@@ -121,7 +121,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
     { title: "Flying a plane", controls: [
       [["LS"], "Fly: nose down or up; bank left or right; it holds what you leave"], [["RT"], "More power; in the air it stays where you leave it"], [["LT"], "Less power; on the ground brake, then reverse; at the gate, held, pushed back"],
       [["LB", "RB"], "Rudder, and the nose wheel"], [["A"], "Wheel brakes"], [["↑"], "Gear up or down"], [["← →"], "Flaps in or out"], [["↓"], "Spoilers"], [["X"], "Autopilot; before a runway it lands; on the ground, to the runway"],
-      [["RS"], "Look round"], [["Touchpad", "R3"], "The view: behind, closer, flight deck, wing, tail, fly-by"], [["L3"], "Lights"], [["B"], "Landing guide on or off"], [["Y"], "Enter Plane; stopped, get out"],
+      [["RS"], "Look round"], [["Touchpad", "R3"], "The view: behind, closer, flight deck, wing, tail, fly-by"], [["L3"], "Lights"], [["B"], "Landing cross on or off"], [["Y"], "Enter Plane; stopped, get out"],
     ] },
     { title: "Anywhere", controls: [[["Menu"], "Menu: settings, viewpoints, controls, photo mode, flying"], [["View"], "Map"]] },
     { title: "Map", controls: map("controller") },

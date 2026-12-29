@@ -20,6 +20,17 @@ export function onto(r: Strip, x: number, y: number, z: number, out = { out: 0, 
   out.along = dx * ux + dz * uz; out.out = AIM - out.along; out.right = -(dx * uz - dz * ux); out.over = y - r.y - Math.max(0, out.out) * Math.tan(GLIDE);
   return out;
 }
+/** How it stands to the runway it's coming in to, as the needles of a landing cross show it: to the right of its line, over its slope (rad); m to go */
+export interface Cue { right: number; over: number; out: number; name: string }
+/** as far as the needles go to either side (rad) */
+export const FULL = { right: 1.6 * D, over: 0.8 * D } as const;
+/** The cross for this runway, from (x, y, z) going `track`: or null, when it isn't lined up with it, more or less. `shown`: it's up already, and stays a little longer. */
+export function cueFor(r: Strip, x: number, y: number, z: number, track: number, shown: boolean, to: Cue): Cue | null {
+  const o = onto(r, x, y, z, Q), k = shown ? 1.3 : 1, d = Math.max(200, o.out);
+  if (o.out < -60 || o.out > 17000 * k || Math.abs(o.right) > (150 + d * 0.16) * k || Math.abs(wrap(track - r.yaw)) > 32 * D * k || o.over > (150 + d * 0.05) * k) return null;
+  to.right = Math.atan2(o.right, d + 2500); to.over = Math.atan2(y - r.y, d) - GLIDE; to.out = o.out; to.name = r.name; return to;
+}
+const Q = { out: 0, right: 0, over: 0, along: 0 };
 /** The speed to come in at (the needle's, m/s), and to lift the nose at taking off, for its weight and flaps. */
 export function approachSpeed(m: FlightModel): number { return m.stallSpeed() * 1.3; }
 export function rotateSpeed(m: FlightModel): number { return m.stallSpeed() * 1.14; }

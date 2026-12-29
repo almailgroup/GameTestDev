@@ -271,7 +271,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `Drag` | Look round |
 | `V` | The view: behind, closer, flight deck, wing, tail, fly-by |
 | `L` | Lights |
-| `H` | Landing guide on or off |
+| `H` | Landing cross on or off |
 | `E` | Enter Plane; stopped, get out |
 
 | Anywhere | |
@@ -395,7 +395,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Right stick | Look round |
 | Touchpad, Right stick pressed | The view: behind, closer, flight deck, wing, tail, fly-by |
 | Left stick pressed | Lights |
-| B | Landing guide on or off |
+| B | Landing cross on or off |
 | Y | Enter Plane; stopped, get out |
 
 | Anywhere | |

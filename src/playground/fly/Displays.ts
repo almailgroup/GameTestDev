@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { SpeedUnit } from "../../engine/core/options";
-import type { Strip } from "../../engine/flight/pilot";
+import { FULL, type Cue, type Strip } from "../../engine/flight/pilot";
 
 /**
  * The flight deck's screens, drawn on one picture a few times a second: the horizon with the speed and height tapes
@@ -12,7 +12,7 @@ export interface Told {
   /** 0 … 1 each */ engines: number; lever: number; reverse: boolean; gear: number; flapDeg: number; spoilers: number;
   slow: number; fast: number; want: number | null; unit: SpeedUnit; x: number; z: number;
   pilot: string; /** what it's holding */ hold: { speed: number; heading: number; height: number } | null;
-  /** a runway it's coming to: right of its line (rad), over its slope (rad) */ guide: { right: number; over: number; out: number; name: string } | null;
+  /** the runway it's lined up with */ guide: Cue | null;
 }
 /** the picture, and where each screen is on it (px) */
 export const SHEET = { w: 1024, h: 448 } as const;
@@ -82,8 +82,12 @@ export class Displays {
       const c = clamp(s.climb, -20, 20), q = cy - Math.sign(c) * Math.sqrt(Math.abs(c) / 20) * 92; g.strokeStyle = GREEN; g.lineWidth = 3; g.beginPath(); g.moveTo(352, cy); g.lineTo(336, q); g.stroke();
       // over the ground, near it
       g.textAlign = "center"; if (s.above < 750) { g.fillStyle = s.above < 60 ? AMBER : GREEN; g.font = font(18, 700); g.fillText(String(Math.round(s.above)), cx, cy + R - 16); }
-      // down to the runway: the diamonds
-      if (s.guide) { const gx = cx + clamp(-s.guide.right / (1.6 * D), -1, 1) * 62, gy = cy + clamp(s.guide.over / (0.8 * D), -1, 1) * 72; g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 1.4; for (const d of [-62, -31, 31, 62]) { g.beginPath(); g.arc(cx + d, cy + R + 9, 2.6, 0, 7); g.stroke(); } for (const d of [-72, -36, 36, 72]) { g.beginPath(); g.arc(cx + 98, cy + d, 2.6, 0, 7); g.stroke(); } g.fillStyle = MAGENTA; for (const [x, z] of [[gx, cy + R + 9], [cx + 98, gy]] as const) { g.beginPath(); g.moveTo(x, z - 7); g.lineTo(x + 7, z); g.lineTo(x, z + 7); g.lineTo(x - 7, z); g.fill(); } }
+      // down to the runway: the landing cross, as the display outside has it (FlightHud.ts)
+      if (s.guide) {
+        const gx = cx + clamp(-s.guide.right / FULL.right, -1, 1) * 62, gy = cy + clamp(s.guide.over / FULL.over, -1, 1) * 72;
+        g.fillStyle = "rgba(255,255,255,.75)"; for (const d of [-62, -31, 31, 62]) { g.beginPath(); g.arc(cx + d, cy, 2.4, 0, 7); g.fill(); } for (const d of [-72, -36, 36, 72]) { g.beginPath(); g.arc(cx, cy + d, 2.4, 0, 7); g.fill(); }
+        const cross = () => { g.beginPath(); g.moveTo(gx, cy - 84); g.lineTo(gx, cy + 78); g.moveTo(cx - 82, gy); g.lineTo(cx + 82, gy); g.stroke(); }; g.lineCap = "round"; g.strokeStyle = "rgba(0,0,0,.55)"; g.lineWidth = 7; cross(); g.strokeStyle = MAGENTA; g.lineWidth = 3.6; cross(); g.lineCap = "butt";
+      }
       // what's flying it, over the top; which way, along the foot
       g.font = font(15, 700); g.fillStyle = GREEN; g.fillText(s.pilot || "", cx, 24); g.font = font(14); g.fillStyle = CYAN; g.textAlign = "left"; g.fillText(`M ${s.mach.toFixed(2).slice(1)}`, 8, cy + R + 20); g.fillStyle = "rgba(255,255,255,.7)"; g.font = font(12); g.fillText(s.unit === "mph" ? "mph" : "km/h", 8, cy - R - 12); g.textAlign = "right"; g.fillText("m", 328, cy - R - 12);
       g.save(); g.beginPath(); g.rect(76, 300, 184, 46); g.clip(); g.fillStyle = "rgba(120,130,140,.3)"; g.fillRect(76, 300, 184, 46); g.strokeStyle = g.fillStyle = WHITE; g.textAlign = "center"; g.font = font(14); g.lineWidth = 1.6;

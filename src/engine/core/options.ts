@@ -60,7 +60,7 @@ export interface OptionValues {
   "gameplay.planeView": PlaneView;
   /** the plane's computers fly with you, or leave most of it to you */
   "gameplay.flightHelp": "full" | "less";
-  /** the gates in the air that lead down to a runway */
+  /** the small cross by the speed that leads down to a runway */
   "gameplay.landingGuide": boolean;
   "gameplay.miniMap": boolean;
   "gameplay.areaNames": boolean;

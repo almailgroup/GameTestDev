@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { planeMix, type PlaneHeardFrom, type PlaneMix } from "../src/engine/audio/OwnPlane";
+import { AIM, cueFor, FULL, GLIDE, type Cue, type Strip } from "../src/engine/flight/pilot";
 import { PLANE_VIEWS, PlaneCams, type Flown } from "../src/playground/fly/PlaneCams";
 import { trailStrength } from "../src/playground/fly/Vapour";
 import { detailAt, GONE, type Detail } from "../src/world/real/far/detail";
@@ -30,6 +31,20 @@ describe("the flying's cameras", () => {
   it("is never under the ground, and the look comes home when it's let go of", () => {
     const c = new PlaneCams(), f = flown(); f.at.y = 0; f.onGround = true; f.speed = 0; f.vel.set(0, 0, 0); c.place(f); c.turn(2.2, 1, 0); c.update(1 / 60, f, () => 0); for (let i = 0; i < 30; i++) c.turn(0, -0.2, 0); c.update(1 / 60, f, () => 0); expect(c.pos.y).toBeGreaterThan(2); expect(c.aside).toBeGreaterThan(1);
     for (let i = 0; i < 60 * 8; i++) c.update(1 / 60, f, () => 0); expect(c.aside).toBeLessThan(0.02);
+  });
+});
+
+describe("the landing cross", () => {
+  // (a runway going south from the origin: further out is north of it, and its right-hand side the west)
+  const r: Strip = { name: "18", x: 0, z: 0, y: 30, yaw: 0, length: 3500, width: 46 }, to: Cue = { right: 0, over: 0, out: 0, name: "" };
+  const at = (out: number, right: number, over: number, track = 0, shown = false) => cueFor(r, -right, 30 + out * Math.tan(GLIDE) + over, AIM - out, track, shown, to);
+  it("comes up only when it's lined up with a runway in front of it, and doesn't flicker at the edge", () => {
+    expect(at(6000, 0, 0)).not.toBeNull(); expect(at(40000, 0, 0)).toBeNull(); expect(at(6000, 3000, 0)).toBeNull(); expect(at(6000, 0, 0, 1.2)).toBeNull(); expect(at(6000, 0, 0, Math.PI)).toBeNull(); expect(at(-500, 0, 0)).toBeNull(); expect(at(6000, 0, 2500)).toBeNull();
+    expect(at(6000, 1200, 0)).toBeNull(); expect(at(6000, 1200, 0, 0, true)).not.toBeNull();
+  });
+  it("says left or right, high or low, and nothing on the way down itself", () => {
+    const c = { ...at(5000, 0, 0)! }; expect(Math.abs(c.right)).toBeLessThan(1e-6); expect(Math.abs(c.over)).toBeLessThan(1e-3); expect(c.out).toBeCloseTo(5000, 3); expect(c.name).toBe("18");
+    expect(at(5000, 100, 0)!.right).toBeGreaterThan(0.2 * FULL.right); expect(at(5000, -100, 0)!.right).toBeLessThan(0); expect(at(5000, 0, 60)!.over).toBeGreaterThan(0.5 * FULL.over); expect(at(5000, 0, -60)!.over).toBeLessThan(0);
   });
 });
 
