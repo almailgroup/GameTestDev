@@ -1,6 +1,7 @@
+import * as THREE from "three";
 import type { ServiceCar } from "../../playground/drive/Drive";
 import type { PlateNo } from "../../world/traffic/plates";
-import { BUGGY, QUAD } from "../../world/traffic/sandKinds";
+import { BUGGY, isSandKind, QUAD } from "../../world/traffic/sandKinds";
 import type { CampPlan, Ride } from "../../world/kit/lib/camp/plan";
 import { sitePoint } from "../../world/real/sites";
 import type { Extra } from "../services/live/extras";
@@ -162,22 +163,39 @@ export class SandHire {
 
 /**
  * Dug in: a car that's sunk to its hubs in soft sand, dug clear by hand, its boards laid under the wheels to drive off on.
- * For any car he was last in, hired or his own (the winch on the phone comes for it too).
+ * For any car he was last in, hired or his own (the winch on the phone comes for it too). And a buggy or a quad gone over,
+ * light enough for a man to heave back onto its wheels.
  */
 export interface DugInWorld {
   car: () => ServiceCar | null; freed: (id: number) => void; prompt: SandHireWorld["prompt"]; toast: SandHireWorld["toast"];
+  /** which model it is; taken in hand and put down again, and moved while it's held (Drive.services) */
+  model: (id: number) => { model: string } | null; turn: (id: number) => THREE.Quaternion | null; hold: (id: number, on: boolean) => boolean;
+  carry: (id: number, at: { x: number; y: number; z: number }, turn: THREE.Quaternion) => void; ground: (x: number, z: number) => number;
   /** down on his knees at it for so long, s */
   dig: (secs: number) => void; you: () => { x: number; z: number };
 }
 const DIG = T("Dig the wheels out", "احفر عن التواير"), CLEAR = T("Clear, boards under the wheels. Pull away gently.", "طلعت، والألواح تحت التواير. امش بهدوء"), STUCK = T("Dug in. Rock it back, or get out and dig the wheels clear.", "غرزت. جرّب ريوس، ولا انزل واحفر عن التواير");
-const TAKES = 3.4;
+const OVER = T("Heave it back onto its wheels", "اقلبه على تواير");
+const TAKES = 3.4, HEAVE = 1.3;
+const UP = new THREE.Vector3(0, 1, 0), F = new THREE.Vector3(), Q = new THREE.Quaternion();
 export class DugIn {
   private slow = 0;
   private digging = 0;
   private told = 0;
+  /** one being heaved over: from how it lay to how it'll stand, 0 … 1 */
+  private heave: { id: number; k: number; from: THREE.Quaternion; to: THREE.Quaternion; x: number; z: number; y0: number; y1: number } | null = null;
   constructor(private readonly o: DugInWorld) {}
   update(dt: number, free: boolean): void {
     this.told -= dt;
+    const h = this.heave;
+    if (h) {
+      h.k = Math.min(1, h.k + dt / HEAVE);
+      const k = h.k * h.k * (3 - 2 * h.k);
+      // (up over the side it lies on, and down onto its wheels)
+      this.o.carry(h.id, { x: h.x, y: h.y0 + (h.y1 - h.y0) * k + 0.22 * Math.sin(k * Math.PI), z: h.z }, Q.slerpQuaternions(h.from, h.to, k));
+      if (h.k >= 1) { this.o.hold(h.id, false); this.heave = null; }
+      return;
+    }
     if (this.digging > 0) {
       const c = this.o.car(), you = this.o.you();
       if (!c || !free || Math.hypot(c.x - you.x, c.z - you.z) > c.length / 2 + 2.5) { this.digging = 0; return; }
@@ -187,7 +205,19 @@ export class DugIn {
     if ((this.slow += dt) < 0.25) return;
     this.slow = 0;
     const c = this.o.car(), in2 = !!c && (c.bogged || c.sunk > 0.085) && c.up > 0.7;
+    const lies = !!c && !c.driven && c.up < 0.5 && c.speed < 0.6 && free && isSandKind(this.o.model(c.id)?.model ?? "");
+    this.o.prompt("right-it", lies ? { text: OVER, at: () => c!, r: c!.length / 2 + 1.1, act: () => this.right(c!) } : null);
     if (c?.driven) { if (c.bogged && this.told <= 0) { this.told = 45; this.o.toast(STUCK); } this.o.prompt("dig-out", null); return; }
     this.o.prompt("dig-out", in2 && free ? { text: DIG, at: () => c!, r: c!.length / 2 + 1.1, act: () => { this.digging = TAKES; this.o.dig(TAKES); this.o.prompt("dig-out", null); } } : null);
+  }
+  /** Onto its wheels, facing as near as may be the way it does now. */
+  private right(c: ServiceCar): void {
+    const from = this.o.turn(c.id);
+    this.o.prompt("right-it", null);
+    if (!from || !this.o.hold(c.id, true)) return;
+    F.set(0, 0, 1).applyQuaternion(from);
+    const yaw = Math.hypot(F.x, F.z) > 0.2 ? Math.atan2(F.x, F.z) : c.yaw;
+    this.heave = { id: c.id, k: 0, from, to: new THREE.Quaternion().setFromAxisAngle(UP, yaw), x: c.x, z: c.z, y0: c.y, y1: this.o.ground(c.x, c.z) + 0.12 };
+    this.o.dig(HEAVE);
   }
 }

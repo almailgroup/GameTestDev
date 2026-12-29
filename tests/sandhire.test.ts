@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { DugIn, FARE, SandHire, type SandHireWorld } from "../src/game/camp/SandHire";
 import type { ServiceCar } from "../src/playground/drive/Drive";
@@ -67,10 +68,23 @@ describe("the buggies for hire", () => {
     c.you.x = 1700; c.run(1); expect(c.cars.size).toBe(0); expect(c.h.hired).toBeNull();
   });
 });
+const HANDS = { model: () => ({ model: "camry" }), turn: () => null, hold: () => true, carry: () => {}, ground: () => 0 };
+describe("a quad gone over", () => {
+  it("is heaved back onto its wheels, facing as it did; a car isn't", () => {
+    const lying = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.7, Math.PI * 0.95, "YXZ")), car = { id: 7, x: 0, y: 0.9, z: 0, yaw: 0.7, speed: 0, up: -0.9, deep: 0, bogged: false, sunk: 0, driven: false, length: 2, width: 1.2, height: 1.2 } as ServiceCar;
+    let model = "quad-bike", held = false; const asked = new Map<string, Asked>(), at = { y: 0 }, q = new THREE.Quaternion();
+    const d = new DugIn({ car: () => car, freed: () => {}, model: () => ({ model }), turn: () => lying.clone(), hold: (_i, on) => { held = on; return true; }, carry: (_i, p, r) => { at.y = p.y; q.copy(r); }, ground: () => 0.3, prompt: (k, p) => { asked.set(k, p); }, toast: () => {}, dig: () => {}, you: () => ({ x: 1.5, z: 0 }) });
+    const run = (s: number) => { for (let t = 0; t < s; t += 1 / 60) d.update(1 / 60, true); };
+    run(0.5); asked.get("right-it")!.act(); expect(held).toBe(true); run(0.6); expect(held).toBe(true); run(1); expect(held).toBe(false);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q), f = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    expect(up.y).toBeCloseTo(1, 4); expect(Math.atan2(f.x, f.z)).toBeCloseTo(0.7, 1); expect(at.y).toBeCloseTo(0.42, 2);
+    model = "lc300"; run(0.5); expect(asked.get("right-it")).toBeNull();
+  });
+});
 describe("a car dug in", () => {
   it("is dug out on foot, by it, and it takes a moment", () => {
     const car = { id: 4, x: 0, y: 0, z: 0, yaw: 0, speed: 0, up: 1, deep: 0, bogged: true, sunk: 0.15, driven: true, length: 4.6, width: 1.9, height: 1.5 } as ServiceCar, asked = new Map<string, Asked>(), told: string[] = [];
-    let out = 0, dug = 0; const d = new DugIn({ car: () => car, freed: () => { out++; car.bogged = false; car.sunk = 0; }, prompt: (k, p) => { asked.set(k, p); }, toast: t => { told.push(t.en); }, dig: () => { dug++; }, you: () => ({ x: 1.6, z: 0 }) });
+    let out = 0, dug = 0; const d = new DugIn({ ...HANDS, car: () => car, freed: () => { out++; car.bogged = false; car.sunk = 0; }, prompt: (k, p) => { asked.set(k, p); }, toast: t => { told.push(t.en); }, dig: () => { dug++; }, you: () => ({ x: 1.6, z: 0 }) });
     const run = (s: number) => { for (let t = 0; t < s; t += 0.1) d.update(0.1, !car.driven); };
     run(3); expect(told.length).toBe(1); expect(asked.get("dig-out")).toBeNull();
     car.driven = false; run(1); asked.get("dig-out")!.act(); expect(dug).toBe(1); run(1); expect(out).toBe(0); run(3); expect(out).toBe(1);

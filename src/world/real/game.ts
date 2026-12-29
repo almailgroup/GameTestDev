@@ -730,7 +730,7 @@ export async function startReal(s: Shared): Promise<void> {
       give: () => player.manners.start("give", 1.4), you: () => player.character.root.position, hour: () => env.timeOfDay, seen: (x, z) => onScreen(x, z, 75),
     });
     dugIn = new DugIn({
-      car: () => drive.services.last(), freed: id => drive.services.freed(id), prompt: (key, p) => mine.world.prompt(key, p), toast: t => hud.toast(own.settings.pick(t)),
+      car: () => drive.services.last(), freed: id => drive.services.freed(id), model: id => drive.services.model(id), turn: id => drive.services.turn(id), hold: (id, on) => drive.services.hold(id, on), carry: (id, at, q) => drive.services.carry(id, at, q), ground: floorAt, prompt: (key, p) => mine.world.prompt(key, p), toast: t => hud.toast(own.settings.pick(t)),
       dig: secs => player.manners.start("knees", secs), you: () => player.character.root.position,
     });
     rest = new Rest({ input, player, life, camp: (x, z, r) => camps?.seat(x, z, r) ?? null, inside: (x, z, r) => rooms?.spotsNear(x, z, r, ["seat", "table"]) ?? [], cast: (from, dir, far) => probe.cast(from, dir, far), prompt: (key, p) => mine.world.prompt(key, p) });
