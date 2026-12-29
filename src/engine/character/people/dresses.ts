@@ -197,6 +197,10 @@ const GUARDS = [
   "top #cfdbe8 ; low #1e2636 ; head #1e2636 ; shoe #15120f", "top #e8ebf0 ; low #22252c ; head #22252c ; shoe #15120f",
   "top #b9b08f ; low #4a4636 ; head #4a4636 ; shoe #2a1b12", "top #5a7192 ; low #1e2636 ; head #1e2636 ; shoe #15120f",
 ] as const;
+// (the air base's, made up as it is: sand and drab, of no country's; its pilots' flying suits, its ground crew's overalls)
+const SOLDIERS = ["top #a8946c ; low #9c8862 ; head #9c8862 ; shoe #6f5638", "top #ab9871 ; low #9a8763 ; head #8f7d5a ; shoe #6f5638", "top #a08c66 ; low #97835e ; head #97835e ; shoe #5f4a32"] as const;
+const PILOTS = ["top #5d6649 ; shoe #1a1714", "top #626b4e ; shoe #1a1714", "top #586145 ; shoe #211b16"] as const;
+const GROUND_CREW = ["top #6f7057 ; head #5b5d47 ; shoe #211b16", "top #77775c ; head #5b5d47 ; shoe #1a1714", "top #6a6c55 ; head #2f3a4a ; shoe #211b16"] as const;
 const OFFICERS = ["top #27324a ; low #1b2233 ; head #1b2233 ; shoe #141416"] as const;
 // (and the fuel stations, car washes and supermarkets: made up too)
 const ATTENDANTS = [
@@ -338,6 +342,9 @@ export const DRESSES = {
   guard: { sex: "male", groups: { southAsian: 0.5, arab: 0.5, african: 1 }, ages: [0.8, 1.2, 1, 0.2], parts: ["guard_m|shirt_m", "chinos_m", "cap_m", "belt_m?guard_m", "boots_m|shoes_m", "lanyard_m?lanyard_m"], hair: "cap", trade: "guard", ways: GUARDS, cloth: { top: { rough: 0.85 }, low: { rough: 0.85 }, head: { rough: 0.9 }, shoe: { rough: 0.5 } } },
   // (a patrol's officer: plain navy, of no country's)
   officer: { sex: "male", groups: { gulf: 1, arab: 0.33 }, ages: [1, 1.2, 0.5, 0], parts: ["guard_m|shirt_m", "chinos_m", "cap_m", "belt_m?guard_m", "boots_m|shoes_m"], hair: "cap", trade: "guard", ways: OFFICERS, cloth: { top: { rough: 0.88 }, low: { rough: 0.86 }, head: { rough: 0.9 }, shoe: { rough: 0.45 } } },
+  soldier: { sex: "male", groups: { gulf: 1, arab: 0.25 }, ages: [1.3, 1.1, 0.35, 0], parts: ["guard_m|shirt_m", "chinos_m", "cap_m", "belt_m?guard_m", "boots_m|shoes_m"], hair: "cap", trade: "guard", ways: SOLDIERS, cloth: { top: { rough: 0.92 }, low: { rough: 0.92 }, head: { rough: 0.94 }, shoe: { rough: 0.85 } }, dust: [0.15, 0.45] },
+  pilot: { sex: "male", groups: { gulf: 1, arab: 0.2 }, ages: [0.8, 1.3, 0.6, 0], parts: ["coverall_m", "boots_m|shoes_m"], hair: "shown", trade: "guard", ways: PILOTS, cloth: { top: { rough: 0.9 }, shoe: { rough: 0.5 } }, dust: [0, 0.15] },
+  groundCrew: { sex: "male", groups: { gulf: 1, arab: 0.5, southAsian: 0.15 }, ages: [1.1, 1.2, 0.7, 0], parts: ["coverall_m", "cap_m", "boots_m|shoes_m"], hair: "cap", trade: "guard", ways: GROUND_CREW, cloth: { top: { rough: 0.92 }, head: { rough: 0.92 }, shoe: { rough: 0.6 } }, dust: [0.2, 0.5] },
   attendant: { sex: "male", groups: { southAsian: 1, seAsian: 0.8, arab: 0.2, african: 0.5 }, ages: [1.3, 1, 0.5, 0.05], parts: ["station_m|polo_m", "chinos_m", "cap_m", "belt_m?station_m", "sneakers_m"], hair: "cap", trade: "service", ways: ATTENDANTS, cloth: { top: { rough: 0.85 }, head: { rough: 0.9 }, shoe: { rough: 0.7 } }, dust: [0.1, 0.4] },
   cleaner: { sex: "male", groups: { southAsian: 1, african: 0.15 }, ages: [1, 1.1, 0.8, 0.1], parts: ["coverall_m", "cap_m", "boots_m|shoes_m"], hair: "cap", trade: "labour", ways: CLEANERS, cloth: { top: { rough: 0.92 }, head: { rough: 0.9 }, shoe: { rough: 0.6 } }, dust: [0.3, 0.8] },
   retail: { sex: "male", groups: { southAsian: 1, seAsian: 1, arab: 0.8, african: 0.5 }, ages: [1.4, 1, 0.5, 0.1], parts: ["polo_m", "chinos_m", "lanyard_m?lanyard_m"], hair: "shown", trade: "service", ways: RETAIL, cloth: { top: { rough: 0.85 }, shoe: { rough: 0.6 } } },
