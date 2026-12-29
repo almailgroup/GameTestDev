@@ -10,7 +10,7 @@ import { SEAT_FWD } from "../../engine/character/seat";
 import type { Extra } from "../services/live/extras";
 import { T, type Text } from "../services/text";
 import { iftarTable, STRING_H } from "./iftarTable";
-import { outOf, seated, seatOf, setsTables, stageAt, TABLE, tableAt, type Stage, type TableSpot } from "./iftarPlan";
+import { BACK, outOf, seated, seatOf, setsTables, stageAt, TABLE, tableAt, type Stage, type TableSpot } from "./iftarPlan";
 
 /**
  * Sunset in Ramadan, by the mosque nearest you that sets tables out: they're laid in the afternoon, people sit
@@ -80,14 +80,14 @@ export class Iftar {
     for (const t of this.at.tables) for (let i = 0; i < 8; i++) {
       const s = seatOf(t.spot, i), q = Math.hypot(s.x - x, s.z - z);
       if (q >= d || t.guests.some(g => g.i === i && g.e) || this.o.crowd.people.some(w => !w.away && Math.hypot(w.c.root.position.x - s.x, w.c.root.position.z - s.z) < 0.42)) continue;
-      d = q; best = { x: s.x, y: t.y, z: s.z, yaw: s.yaw, tight: true, text: SIT };
+      d = q; best = { x: s.x, y: t.y, z: s.z, yaw: s.yaw, tight: true, back: BACK, text: SIT };
     }
     return best;
   }
 
-  /** Is that a table's top or a bench's, or over one? (he doesn't climb those, nor vault over them: Player.unclimbed) */
-  over(x: number, z: number): boolean {
-    return !!this.at?.tables.some(({ spot: t }) => { const c = Math.cos(t.yaw), s = Math.sin(t.yaw), dx = x - t.x, dz = z - t.z; return Math.abs(dx * c - dz * s) < TABLE.long / 2 + 0.5 && Math.abs(dx * s + dz * c) < TABLE.bench + 1; });
+  /** Is that a table's top or a bench's, or over one? (he doesn't climb those, nor vault over them: Player.unclimbed; and `by` that much more round them he neither jumps nor swings at anybody) */
+  over(x: number, z: number, by = 0): boolean {
+    return !!this.at?.tables.some(({ spot: t }) => { const c = Math.cos(t.yaw), s = Math.sin(t.yaw), dx = x - t.x, dz = z - t.z; return Math.abs(dx * c - dz * s) < TABLE.long / 2 + 0.5 + by && Math.abs(dx * s + dz * c) < TABLE.bench + 1 + by; });
   }
 
   update(dt: number, free: boolean): void {
@@ -138,9 +138,8 @@ export class Iftar {
     for (const v of [-TABLE.bench, -0.2, 0.2, TABLE.bench]) for (let u = -1.5; u <= 1.51; u += 0.3) { const [x, z] = along(u, v); posts.push({ x, z, y, r: 0.17, h: 1.2 }); }
     for (const u of [-1, 1]) { const [x, z] = along(u * (TABLE.long / 2 + 0.34), 0); posts.push({ x, z, y, r: 0.12, h: 2.5 }); }
     const box = (u: number, v: number, w: number, h: number, d: number) => { const [x, z] = along(u, v); return { size: { x: w, y: h, z: d }, pos: { x, y: y + h / 2, z }, yaw: spot.yaw }; };
-    const body = solids?.addBoxes([box(0, 0, TABLE.long, 0.75, TABLE.deep), box(0, -TABLE.bench, TABLE.long - 0.1, TABLE.seat, 0.32), box(0, TABLE.bench, TABLE.long - 0.1, TABLE.seat, 0.32), ...[-1, 1].map(u => box(u * (TABLE.long / 2 + 0.34), 0, 0.06, 2.5, 0.06)),
-      // (and over them, from the height of his brow: nobody jumps onto people's food)
-      { size: { x: TABLE.long, y: 1.4, z: TABLE.bench * 2 + 0.2 }, pos: { x: spot.x, y: y + 2.35, z: spot.z }, yaw: spot.yaw }], { friction: 0.6 }) ?? null;
+    // (the benches a little higher than they look: at their own height you'd walk up over one and along the table)
+    const body = solids?.addBoxes([box(0, 0, TABLE.long, 0.75, TABLE.deep), box(0, -TABLE.bench, TABLE.long - 0.1, 0.7, 0.32), box(0, TABLE.bench, TABLE.long - 0.1, 0.7, 0.32), ...[-1, 1].map(u => box(u * (TABLE.long / 2 + 0.34), 0, 0.06, 2.5, 0.06))], { friction: 0.6 }) ?? null;
     const key = `iftar ${this.name(spot)}`;
     lamps?.addGroup(key, [spot.x, y + STRING_H, spot.z], undefined, "post", false);
     // (who comes: no two places filled in the same order at two tables, one left for you near the end)

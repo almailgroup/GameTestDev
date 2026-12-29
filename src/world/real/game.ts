@@ -979,16 +979,18 @@ export async function startReal(s: Shared): Promise<void> {
         free: game && !read && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !folk?.still && !byDoor && !fly?.prompting && !drive.prompting,
         wary: !!trouble?.close, indoors: !!rooms?.inside, asked: !!camps?.offering,
       }, ctl, move) ?? null;
+      // (by a table where people are breaking their fast: no jumping, and no swinging at anybody)
+      const dining = !player.perch && !!iftar?.over(player.character.root.position.x, player.character.root.position.z, 1.6);
       if (kept) player.control({ x: kept.x, z: kept.z, mode: "walk", jump: false, aim: false, aimYaw: kept.yaw, face: true });
       else player.control({
         x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX,
-        mode: ctl.dash ? "dash" : ctl.sprint ? "sprint" : "walk", jump: ctl.jump && !paused && !menuWas, aim: ctl.aim > 0.3 && !folk?.on, aimYaw: folk?.facing ?? Math.atan2(fx, fz),
+        mode: ctl.dash ? "dash" : ctl.sprint ? "sprint" : "walk", jump: ctl.jump && !paused && !menuWas && !dining, aim: ctl.aim > 0.3 && !folk?.on, aimYaw: folk?.facing ?? Math.atan2(fx, fz),
         // (from their own eyes the body goes the way you look: stepping sideways and back)
         face: (stepping = ownEyes.share > 0 && sidestep(ctl.moveX, ctl.moveY, stepping)) || (folk?.facing ?? null) !== null,
       });
       player.aimPitch = -(follow.pitch - 0.22);
       trouble?.controls(real, game && !read && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !things?.busy && !folk?.still, !folk?.on, { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX }, ctl.punch && !paused);
-      if (ctl.punch && !paused && !trouble?.yielded) player.attack();
+      if (ctl.punch && !paused && !trouble?.yielded && !dining) player.attack();
       if (ctl.crouch && !paused) player.toggleCrouch();
     }
     own.frame({ real, paused, driving: drive.driving, quiet: !world3d || aboard, fps });

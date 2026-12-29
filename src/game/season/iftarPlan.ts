@@ -8,6 +8,8 @@ import { TODAY, type SunDay } from "../../world/life/prayer";
 export const TABLE = { long: 3.3, deep: 0.76, bench: 0.86, seat: 0.45 } as const;
 /** the ground it wants, half its length and half its depth, m: with room to get in behind the benches */
 export const ROOM = { u: 2.35, v: 1.75 } as const;
+/** getting up from one, the player steps back this far over it, m: clear of the bench, within the room it was given */
+export const BACK = 0.78;
 /** where people sit along a bench, m from its middle */
 export const PLACES = [-1.14, -0.38, 0.38, 1.14] as const;
 

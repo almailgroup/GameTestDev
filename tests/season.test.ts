@@ -12,7 +12,8 @@ import { decodeTile } from "../src/world/real/tiles";
 import type { TileRoad } from "../src/world/real/types";
 import { bulbs, clearSpot, SeasonStreets, wears } from "../src/world/real/season/SeasonStreets";
 import { iftarTable } from "../src/game/season/iftarTable";
-import { seated, outOf, seatOf, setsTables, stageAt, tableAt, TABLE, type TableSpot } from "../src/game/season/iftarPlan";
+import { Iftar } from "../src/game/season/Iftar";
+import { BACK, ROOM, seated, outOf, seatOf, setsTables, stageAt, tableAt, TABLE, type TableSpot } from "../src/game/season/iftarPlan";
 
 afterEach(() => { setSeason(null); });
 const boxOf = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox!; };
@@ -165,6 +166,16 @@ describe("iftar by the mosque", () => {
   it("lets them out by the bench's nearer end, whoever's by it first, and through no table", () => {
     const t = { x: 0, z: 0, yaw: 0 };
     for (let i = 0; i < 8; i++) { const s = seatOf(t, i), o = outOf(t, i); expect(Math.sign(o.x)).toBe(Math.sign(s.x)); expect(Math.sign(o.z)).toBe(Math.sign(s.z)); expect(Math.abs(o.z)).toBeGreaterThan(TABLE.deep / 2 + 0.2); expect(Math.abs(o.x)).toBeGreaterThan(TABLE.long / 2 + 0.7); expect(o.turn).toBe(Math.abs(s.x) > 0.7 ? 0 : 1); }
+  });
+  it("isn't climbed on, jumped over or fought at, and is open ground a few steps away", () => {
+    const i = new Iftar({} as never), t = { x: 10, z: -4, yaw: 0.6 }, at = (u: number, v: number): [number, number] => [t.x + u * Math.cos(t.yaw) + v * Math.sin(t.yaw), t.z - u * Math.sin(t.yaw) + v * Math.cos(t.yaw)];
+    expect(i.over(...at(0, 0))).toBe(false);
+    (i as unknown as { at: unknown }).at = { door: {}, tables: [{ spot: t }] };
+    for (const [u, v] of [[0, 0], [1.6, 0.86], [-1.6, -0.86], [0, 1.1]] as const) expect(i.over(...at(u, v))).toBe(true);
+    for (const [u, v] of [[3, 0], [0, 2.2]] as const) { expect(i.over(...at(u, v))).toBe(false); expect(i.over(...at(u, v), 1.6)).toBe(true); }
+    expect(i.over(...at(5, 0), 1.6)).toBe(false);
+    // (and getting up from it leaves him clear of the bench, on the ground the table was given)
+    const stood = TABLE.bench - 0.2 + BACK; expect(stood).toBeGreaterThan(TABLE.bench + 0.16 + 0.32); expect(stood).toBeLessThan(ROOM.v);
   });
   it("stands on clear level ground out of the door's way, and nowhere at all if there's none", () => {
     const door = { x: 0, z: 0, heading: 0 }, flat = { gap: () => 1, height: () => 3, taken: () => false }, a = tableAt(door, flat)!, b = tableAt(door, flat, [a])!;
