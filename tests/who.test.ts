@@ -409,7 +409,7 @@ describe("what people cost to draw", () => {
     expect(mean[2]).toBeLessThan(1140);
     expect(mean[3]).toBeLessThan(5750);
     expect(mean[4]).toBeLessThan(1140);
-    expect(most[0]).toBeLessThan(28000);
+    expect(most[0]).toBeLessThan(28870); // (28,000 with the hair, and the fingers' 870; the most is 28,305)
     expect(most[1]).toBeLessThan(5850);
     expect(most[3]).toBeLessThan(7300);
     expect(most[2]).toBeLessThan(1520);
