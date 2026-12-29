@@ -16,6 +16,12 @@ const MODELS_OF = (cat: string) => MODELS.some(m => m.category === cat);
 const bays = (category: string, n = 200) => Array.from({ length: n }, (_, i) => ({ x: 1000 + (i % 20) * 7.3, z: -400 + Math.floor(i / 20) * 11.1, heading: 0.4, category }));
 
 describe("the bays' vehicles", () => {
+  it("a taxi rank stands full of white family saloons, all alike, till the catalog has taxis", () => {
+    const rank = bays("taxi", 60).map(b => bayCar(b, 0, null)).filter(c => c);
+    expect(rank.length).toBeGreaterThan(45);
+    expect(new Set(rank.map(c => `${c!.kind}/${c!.variant}`)).size).toBe(1);
+    expect(MODELS_OF("taxi") || /saloon/.test(catalogModel(rank[0]!.kind)!.label)).toBe(true);
+  });
   it("fills a car bay with the city's parked mix, a pickup bay with a pickup, and leaves some empty", () => {
     const cars = bays("car").map(b => bayCar(b, 2, null));
     const full = cars.filter(c => c);

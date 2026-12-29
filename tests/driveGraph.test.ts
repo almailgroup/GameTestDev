@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { makeGraph, packGraph, unpackGraph, DriveGraph } from "../src/game/services/driveGraph";
 import { toWorld } from "../src/world/real/geo";
-import { trafficRoads } from "../src/world/real/life/roads";
+import { townRoads } from "../src/world/real/airfield/townRoads";
 import { decodeTile } from "../src/world/real/tiles";
 import type { Road } from "../src/world/traffic/roads";
 import { REAL, realGraph, realRoads } from "./services/streets";
@@ -41,7 +41,7 @@ describe.skipIf(!REAL)("the real streets", () => {
     const g = realGraph().g, ids = new Set(g.id), names = readdirSync("public/assets/real/tiles");
     let known = 0, all = 0;
     for (const n of names.filter((f, i) => f.endsWith(".bin") && i % 97 === 0)) {
-      const t = trafficRoads(decodeTile(readFileSync(`public/assets/real/tiles/${n}`))), ends = new Map<number, number>();
+      const t = townRoads(decodeTile(readFileSync(`public/assets/real/tiles/${n}`))), ends = new Map<number, number>();
       for (const r of t.roads) for (const e of [r.a!, r.b!]) ends.set(e, (ends.get(e) ?? 0) + 1);
       for (const [id, k] of ends) if (k > 2) { all++; if (ids.has(id)) known++; }
     }

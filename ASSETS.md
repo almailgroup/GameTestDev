@@ -312,7 +312,7 @@ Four short loops cut from field recordings on Freesound, each released under **C
 in Doha's Souq Waqif (for Souq Al-Mubarakiya), steaks sizzling on a grill, waves lapping at a
 concrete pier (for the Gulf Road seawall) and a small fire crackling (the camps' fire pits). Each
 is mono, 14–29 s, as Opus in Ogg (36 kbps) and AAC in MP4 (48 kbps, for Safari): 870 KB in all.
-Everything else the soundscape plays (wind, traffic, the city's hum, generators) is synthesised.
+Everything else the soundscape plays (wind, traffic, the city's hum, generators, and all of Terminal 2: its murmur, chimes, calls and moving stairs) is synthesised.
 
 The phone's radio (`radio-*.mp3`, 13 MB in all, each fetched only while it's played) is ten pieces from
 OpenGameArt, all **CC0 1.0**, credited one by one in the same CREDITS.md.

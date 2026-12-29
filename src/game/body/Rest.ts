@@ -122,8 +122,9 @@ export class Rest {
     const { player, life, prompt, inside } = this.o, p = player.character.root.position;
     // a seat nobody has
     const out = n.indoors ? null : life?.freeSeat(p.x, p.y, p.z, 1.35) ?? null;
-    const room = n.indoors ? inside(p.x, p.z, 1.35).find(s => (s.kind === "seat" || s.kind === "table") && Math.abs(s.y - p.y) < 0.7 && !this.taken(s.x, s.z)) : undefined;
-    const camp = out || n.indoors ? null : this.o.camp?.(p.x, p.z, 1.45) ?? null;
+    // (a terminal's benches stand before its doors too)
+    const room = !out ? inside(p.x, p.z, 1.35).find(s => (s.kind === "seat" || s.kind === "table") && Math.abs(s.y - p.y) < 0.7 && !this.taken(s.x, s.z)) : undefined;
+    const camp = out || room || n.indoors ? null : this.o.camp?.(p.x, p.z, 1.45) ?? null;
     const seat: SeatAt | null = camp ?? (out ? { x: out.x, y: p.y, z: out.z, yaw: out.yaw, tight: out.tight } : room ? { x: room.x, y: room.y, z: room.z, yaw: room.yaw, tight: room.kind === "table" } : null);
     if (seat) {
       prompt("rest", { text: camp?.text ?? T("Sit down", "اقعد"), at: () => seat, r: 1.6, act: () => {
