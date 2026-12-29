@@ -282,7 +282,7 @@ export class Fly {
   /** What's drawn by itself over the world: the flight deck and the captain, seen from there (null: from anywhere else). */
   get indoors(): InnerView | null { return this.strayed || this.phase === "none" || !this.plane ? null : this.ride.agile ? (this.cams.aboard ? this.inner : null) : this.inside && this.deck ? this.inner : null; }
   /** m: nothing of the plane's nearer to the camera than that, seen from outside (the picture's near end needn't be) */
-  get clear(): number { return this.ride.agile && !this.cams.aboard ? this.cams.clear : Infinity; }
+  get clear(): number { return this.ride.agile && this.cams.aboard ? Infinity : this.cams.clear; }
   /** Photo mode's camera (null: not in it): out of the seat and away, it's the plane from outside that it sees. */
   photo(eye: THREE.Vector3 | null): void { this.strayed = !!eye && (this.inside || (this.ride.agile && this.cams.aboard && !!this.plane)) && eye.distanceToSquared(this.cams.pos) > 0.36; if (this.strayed) this.o.player.character.root.visible = false; }
   private strayed = false;
