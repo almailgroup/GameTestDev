@@ -62,7 +62,7 @@ export function bayCar(b: { x: number; z: number; heading: number; category: str
   // (left as people leave them, a painted bay round them or not: a touch off its middle, a degree or two off its line, now and then more)
   const n = (k: number) => at(b.x, b.z, k) + at(b.x, b.z, k + 1) - 1, off = n(4) * 0.12, along = n(6) * 0.3, turn = n(8) * (at(b.x, b.z, 10) < 0.1 ? 0.08 : 0.035), sn = Math.sin(b.heading), cs = Math.cos(b.heading);
   return {
-    kind: p.kind.name, variant: p.variant, paint: null, bare: false, x: b.x + sn * along + cs * off, y, z: b.z + cs * along - sn * off, yaw: b.heading + turn, owner, ...(owner ? null : { ground: true }),
+    kind: p.kind.name, variant: p.variant, paint: b.category === "taxi" ? "#f4f2ec" : null, bare: false, x: b.x + sn * along + cs * off, y, z: b.z + cs * along - sn * off, yaw: b.heading + turn, owner, ...(owner ? null : { ground: true }),
     ...(at(b.x, b.z, 11) < 0.25 ? { steer: n(12) * 0.4 } : null),
   };
 }

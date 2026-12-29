@@ -17,10 +17,10 @@ export function kerbSpots(): readonly KerbSpot[] {
     const a = T2_LOOP[k]!, b = T2_LOOP[k + 1]!, l = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!), dx = (b[0]! - a[0]!) / l, dz = (b[1]! - a[1]!) / l;
     for (let s = 0; s < l; s += 0.5, gap -= 0.5) {
       if (gap > 0) continue;
-      const x = a[0]! + dx * s, z = a[1]! + dz * s, [u, v] = toLocal(x, z), taxis = u < -56 && u > -128, cars = u < 98 && u > 2;
+      const x = a[0]! + dx * s, z = a[1]! + dz * s, [u, v] = toLocal(x, z), taxis = u < -56 && u > -104, cars = u < 98 && u > 2;
       if (v > 240 || !(taxis || cars)) continue;
       // (to the right of the way they came, which is the terminal's side)
-      const px = x - dz * IN, pz = z + dx * IN; spots.push({ x: px, z: pz, heading: Math.atan2(dx, dz), category: taxis ? "taxi" : "car" }); gap = taxis ? 7.2 : 9.5;
+      const px = x - dz * IN, pz = z + dx * IN; spots.push({ x: px, z: pz, heading: Math.atan2(dx, dz), category: taxis ? "taxi" : "car" }); gap = taxis ? 9 : 12;
     }
   }
   return spots;

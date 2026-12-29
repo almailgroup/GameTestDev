@@ -137,7 +137,7 @@ describe("Terminal 2's counters and kerb", () => {
     now = 20000; const g = d.places.find(p => p.kind === "browse" && p.of.startsWith("welcome"))!, [gx, gz] = toWorld(g.u, g.v), b = g.yaw + TURN; expect(o.what({ x: gx, y: g.y, z: gz }, { x: Math.sin(b), z: Math.cos(b) })).toMatch(/qahwa/); o.act(); expect(purse).toBe(750); expect(had).toHaveLength(2);
   });
   it("has its taxis in a rank before the arrivals' doors, clear of each other", () => {
-    const k = kerbSpots(), taxis = k.filter(q => q.category === "taxi"); expect(taxis.length).toBeGreaterThan(6);
+    const k = kerbSpots(), taxis = k.filter(q => q.category === "taxi"); expect(taxis.length).toBeGreaterThan(4);
     for (const q of taxis) expect(toLocal(q.x, q.z)[0]).toBeLessThan(-50);
     for (let i = 0; i < k.length; i++) for (let j = 0; j < i; j++) expect(Math.hypot(k[i]!.x - k[j]!.x, k[i]!.z - k[j]!.z)).toBeGreaterThan(6.5);
   });

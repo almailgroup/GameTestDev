@@ -316,7 +316,7 @@ export class Folk {
           const line = (row: number): number => { const a = this.places(`checkin:${row}`, "desk")[0]; return a ? Math.hypot(a.u - Y.u, a.v - Y.v) + ((this.queues.get(`checkin:${row}`)?.members.length ?? 0) > 13 ? 90 : 0) : 999; };
           if (r() < 0.72) set("row", [1, 2, 3, 4, 5, 6].reduce((a, b) => line(b) < line(a) ? b : a)); this.begin(y, 1 + r() * 0.99); return;
         }
-        if (x < 0.66) { const s = seat(of => of === "seat"); if (s) { this.begin(y, 0.9); set("early", s); return; } }
+        if (x < 0.66) { const t = x > 0.57 ? by(this.all("table", of => of === "shop:kiosk1" || of === "shop:cafe")) : null, s = t ? [t.u, t.v] as P2 : seat(of => of === "seat"); if (s) { this.begin(y, 0.9); set("early", s); return; } }
         stroll(0); if (x > 0.84 && solo) set("first", ["shop:kiosk1", "cart:scarves", "cart:nuts", "gold", "info2", "shop:cafe", "cart:pearls"][Math.floor(r() * 7)]); return;
       }
       case "arr": { if (x < 0.4) { this.begin(y, 4 + r()); return; } const s = x < 0.68 ? by([...this.all("seat", of => of === "seat"), ...this.all("table", of => of === "shop:kiosk2" || of === "shop:arrcafe")]) : null; stroll(4); if (s) set("rest", [s.u, s.v]); return; }
@@ -646,7 +646,7 @@ export class Folk {
     const row = this.shared(p, "row", () => 1 + Math.floor(r() * 6)), kiosk = this.shared(p, "kiosk", () => r() < 0.3), wraps = this.shared(p, "wrap", () => r() < 0.1);
     if (from < 1) {
       // (early: a seat in the hall till they've a mind to go; or they've sat there a while when you come)
-      const seats = this.all("seat", of => of === "seat").filter(a => a.hall === "land" && a.level === 0 && a.u > -20), sat = from >= 0.8;
+      const seats = [...this.all("seat", of => of === "seat"), ...this.all("table", of => of === "shop:kiosk1" || of === "shop:cafe")].filter(a => a.hall === "land" && a.level === 0 && a.u > -20), sat = from >= 0.8;
       const early = this.shared(p, "early", () => { if (!sat && r() > 0.45) return null; const f = seats.filter(a => !this.taken.has(a)), a = f[Math.floor(r() * f.length)]; return a ? [a.u, a.v] as P2 : null; }), stay = this.shared(p, "stay", () => 30 + r() * 110);
       const st = !sat && this.starts(p, 0); if (st) { const bye = y.sees.get("bye") as number | undefined; if (bye) { yield* this.talk(p, bye + p.nth * 0.6); yield* this.go(p, 24 + p.side + (y.seed % 5) * 9, 166, 3); } const f = y.sees.get("first") as string | undefined; if (f) yield* this.browse(p, f); }
       if (!st && !(sat && early) && !(yield* this.enter(p, this.shared(p, "door", () => { const x = r(); return x < 0.7 ? `kerb:${1 + Math.floor(r() * 3)}` : x < 0.85 ? "carpark" : "metro"; })))) return;
