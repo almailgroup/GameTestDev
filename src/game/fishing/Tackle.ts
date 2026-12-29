@@ -165,7 +165,8 @@ export class Tackle {
     // it tires as it's pulled on, the more if the rod's laid over against the way it goes
     { const side = U.x * v.z - U.z * v.x, against = hand.lean * side > 0.1 ? 1.5 : 1; this.left = Math.max(0, this.left - (h * (0.22 + (0.62 * this.tension * against) / (strong + 7))) / (8.5 + 2.4 * Math.sqrt(f.kg))); }
     this.slack = this.tension < 0.6 && this.left > 0.15 ? this.slack + h : Math.max(0, this.slack - h * 2); if (this.slack > 7) { this.say("off"); this.lose(); this.stage = "haul"; return; }
-    if (level < 3.4) { if (this.left < 0.32) { this.stage = "lift"; this.wetWas = true; this.lifted = 0; this.run = 0; } else if (!this.run && this.runT > 0.3) this.runT = 0.3; }
+    // (under the tip; or off a beach, in the last of the water that floats it: a tired one's drawn on up the wet sand)
+    if (level < 3.4 || (level < 24 && !s.wet(e.x + (U.x / (Math.hypot(U.x, U.z) || 1)) * 0.7, e.z + (U.z / (Math.hypot(U.x, U.z) || 1)) * 0.7))) { if (this.left < 0.32) { this.stage = "lift"; this.wetWas = true; this.lifted = 0; this.run = 0; } else if (!this.run && this.runT > 0.3) this.runT = 0.3; }
   }
   private go = 1;
 }
