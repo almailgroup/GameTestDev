@@ -8,7 +8,7 @@ import { ENV, lit } from "../../../env/shared";
 import { roadTextures } from "../../../kuwait/roadLook";
 import { LIGHT_FRAG, LIGHT_VERT } from "../../airfield/Airfield";
 import { BASE, RUN } from "./layout";
-import { Surface, layerOf, type Sheet } from "./surface";
+import { Surface, layerOf, type FieldLight, type Sheet } from "./surface";
 
 const LIFT = 0.02;
 /** taxiway, runway, its concrete, the aprons, shoulders, roads, paving, gravel; white, yellow, black, red paint; turf */
@@ -143,6 +143,8 @@ export class Pavement {
   readonly stats = { draws: 0, triangles: 0, lights: 0, ready: false };
   private lights: THREE.Points | null = null;
   private leading = 0;
+  /** the lights, once they're worked out (for their bodies) */
+  fieldLights: readonly FieldLight[] = [];
   private readonly u = { uScale: { value: 700 }, uNight: ENV.night, uTime: ENV.time, uFrom: { value: new THREE.Vector4() } };
 
   constructor() {
@@ -159,6 +161,7 @@ export class Pavement {
   *build(): Generator<void, void, unknown> {
     const s = new Surface();
     yield* s.build();
+    this.fieldLights = s.lights;
     const rgb = Object.fromEntries(Object.entries(COLOUR).map(([k, c]) => { const v = new THREE.Color(c); return [k, [v.r, v.g, v.b].map(q => Math.round(q * 255))]; })), mat = pavement();
     for (const c of s.cells.values()) {
       const g = new THREE.BufferGeometry(), sheets: Sheet[] = [c.pave, c.paint], n = sheets.reduce((q, b) => q + b.kind.length, 0);
