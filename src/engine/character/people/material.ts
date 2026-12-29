@@ -1031,6 +1031,10 @@ ${near ? `  clothBump = mix(clothBump, clothBump * 0.3 + h.wz * 0.9, h.x);
 }
 }
 shadeOpen = vTintA.w;
+// (the inside of a hood, a collar, a sleeve is out of the light: grey-blue slivers beside a jaw)
+if (!gl_FrontFacing && hairy < 0.5 && dot(vNormal, vViewPosition) < 0.0) diffuseColor.rgb *= 0.42;
+// (and so is skin that's shut in deep: a neck in a scarf, under a jaw)
+diffuseColor.rgb *= 0.4 + 0.6 * max( 1.0 - skinny, smoothstep( 0.5, 0.68, shadeOpen ) );
 // (skin is never shut in by more than half: under a brim, in a hood, it's the sky overhead that's hidden, not the
 // ground's light from below, and skin passes light along inside itself)
 clothHollow *= max( shadeOpen, 0.5 * skinny );

@@ -505,7 +505,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     addTo(itself, kit.header.covers?.[p.name]);
     // (further off the points are far apart as it is: a ring there is half an arm)
     const hide = hiddenBy(p, ix, without(worn, itself), near ? 1 : 0, p === skin ? scarves : undefined, mouth), left: number[] = [];
-    if (hide && bare && p === skin) for (let i = 0; i < p.n; i++) if (p.pos[i * 3 + 1]! > seamAt(p.pos[i * 3]!) - 0.004 && p.pos[i * 3 + 1]! < 1.56 && Math.abs(p.pos[i * 3]!) < 0.12) hide[i] = 0;
+    if (hide && bare && p === skin) for (let i = 0; i < p.n; i++) if (p.pos[i * 3 + 1]! > seamAt(p.pos[i * 3]!, p.pos[i * 3 + 2]!) - 0.006 && p.pos[i * 3 + 1]! < 1.58 && Math.abs(p.pos[i * 3]!) < 0.12) hide[i] = 0;
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!;
       // a triangle goes when all of it is hidden; far off, where everything is cut coarser, when most of it is
@@ -542,7 +542,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   const t0 = kit.header.tiles[`face_${f.sex}0`]!, t1 = faceTile(kit.header.tiles, f.sex, f.face);
   const du = Math.round((t1[0] - t0[0]) * 65535), dv = Math.round((t1[1] - t0[1]) * 65535);
   const cloth = f.parts.some(q => q.startsWith("ghutra") || q === "niqab" || q.startsWith("hijab"));
-  const robed = f.parts.some(q => ROBES.includes(q));
+  const robed = f.parts.some(q => ROBES.includes(q)), hooded = (scarves[0] || scarves[1]) && !f.parts.some(q => q.startsWith("ghutra")), ramp = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const first = f.parts.find(n => HUNG.has(n) && kit.has(n)), cloaked = first && /^abaya_(open|ras)$/.test(first) ? first : null;
   let at = 0;
   // (the hair grown on them next after the body: pieces are looked for from the end)
@@ -627,10 +627,28 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     }
     const { hide, left } = kept[k]!;
     // (what's covered but drawn, inside a sleeve or under a hem, is drawn in a little: close-fitting cloth is thinner than its folds)
-    // (and dark: it's where a wrist goes into its cuff, a neck into its collar)
+    // (and dark: it's where a wrist goes into its cuff, a neck into its collar; further off, where both are coarse, a forehead goes in deeper under its scarf, or it came through the edge in teeth)
     const loose = p !== skin && pieces.some(q => q.lift >= 0);
     if (hide) for (let i = 0; i < n; i++) if (hide[i]) shade[(at + i) * 4] = shade[(at + i) * 4]! * (loose && p.pos[i * 3 + 1]! > 1.1 ? UNDER_SCARF : COVERED);
-    if (hide) for (let i = 0; i < n; i++) if (hide[i]) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * DRAWN_IN;
+    if (hide) for (let i = 0; i < n; i++) if (hide[i]) {
+      const face = p === skin && p.pos[i * 3 + 1]! > mouth, q = i * 4;
+      // (what's inside a head, behind its lids and in its nose, faces the other way: drawn in, it came out through the skin)
+      if (face && p.nrm[q]! * p.pos[i * 3]! + p.nrm[q + 1]! * (p.pos[i * 3 + 1]! - mouth - 0.05) + p.nrm[q + 2]! * p.pos[i * 3 + 2]! < 127 * 0.04) continue;
+      for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[q + c]! / 127) * (hooded && !near && face ? 2.2 : 1) * DRAWN_IN;
+    }
+    // (inside a scarf the neck and the underside of the jaw are in its shade: lit, they were pale chips beside the face)
+    if (hooded && p === skin) for (let i = 0; i < n; i++) {
+      const x = p.pos[i * 3]!, y = p.pos[i * 3 + 1]! - mouth, z = p.pos[i * 3 + 2]!;
+      if (y < -0.012 && y > -0.32 && Math.abs(x) < 0.2) shade[(at + i) * 4] = shade[(at + i) * 4]! * (1 - 0.8 * Math.max(ramp(0.066, 0.056, Math.hypot(x, z + 0.01)), ramp(-0.15, -0.55, p.nrm[i * 4 + 1]! / 127), ramp(-0.075, -0.095, y)));
+    }
+    // (a collar lies flat to the neck under a scarf, in its shade: folded over as it is without one, a corner of it came through)
+    if (hooded && p !== skin && !/^(hijab|shayla|niqab|glasses|shades|earring)/.test(p.name)) for (let i = 0; i < n; i++) {
+      const x = p.pos[i * 3]!, y = p.pos[i * 3 + 1]! - mouth, z = p.pos[i * 3 + 2]! + 0.01, r = Math.hypot(x, z);
+      if (y < -0.17 || y > 0 || r > 0.11) continue;
+      const k = ramp(-0.17, -0.12, y), by = Math.min(near ? 0.008 : 0.016, Math.max(0, r - 0.05)) * k / r;
+      pos[(at + i) * 3]! -= x * by; pos[(at + i) * 3 + 2]! -= z * by;
+      shade[(at + i) * 4] = shade[(at + i) * 4]! * (1 - 0.45 * k);
+    }
     if (robed && p === skin) for (let i = 0; i < n; i++) {
       const y = p.pos[i * 3 + 1]!;
       if (y < 0.12 || y > 0.8) continue;
