@@ -36,6 +36,7 @@ export class People implements Dweller {
   private readonly solids: Solids | null; private live = false; private readonly me = { u: 0, v: 0, y: 0 };
   private hum: HallSound | null = null; private heardFor = 0; private readonly ear = { u: 0, v: 0, y: 0 };
   private camera: THREE.Camera | null = null; private halls: ReadonlySet<Hall> = new Set();
+  private readonly small = new Map<number, THREE.Vector3>();
   readonly stats = { drawn: 0, simMs: 0, drawMs: 0, makeMaxMs: 0 };
 
   constructor(private readonly terminal: Terminal, private readonly o: { assets: CharacterAssets; mobile: boolean; hour(): number; /** where you're sat, if you are */ perch?(): { x: number; y: number; z: number } | null; prays?(): boolean; sound?(): { ctx: AudioContext; out: AudioNode } | null; physics?: PhysicsWorld; compile?: (o: THREE.Object3D) => Promise<unknown> }) {
@@ -135,6 +136,11 @@ export class People implements Dweller {
   }
   /** (the doors open for them too) */
   doorsFor(u: number, v: number): boolean { for (const p of this.folk.souls) if (p.on && p.level === 0 && p.v > 168 && Math.abs(p.u - u) < 3.4 && Math.abs(p.v - v) < 3.4 && p.speed > 0.1) return true; return false; }
+  /** where the children out on the kerb are, for whoever's driving there */
+  kerbside(into: THREE.Vector3[]): void {
+    if (!this.live || !this.filled) return;
+    for (const p of this.folk.souls) if (p.child && p.on && p.level === 0 && p.v > 163) { const w = toWorld(p.u, p.v), at = this.small.get(p.id) ?? new THREE.Vector3(); this.small.set(p.id, at); into.push(at.set(w[0], p.y, w[1])); }
+  }
   /** who's within `r` of there, the nearest first (to be spoken to) */
   by(at: V3, r: number): Soul | null { const p = toLocal(at.x, at.z); let best: Soul | null = null, bd = r; for (const q of this.folk.souls) if (q.on && Math.abs(q.y - at.y) < 1.4) { const d = Math.hypot(q.u - p[0], q.v - p[1]); if (d < bd) { bd = d; best = q; } } return best; }
   dispose(): void { this.hum?.dispose(); this.hum = null; this.solids?.dispose(); this.bodies.dispose(); this.bags.dispose(); this.making = null; }

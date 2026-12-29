@@ -146,6 +146,8 @@ describe("a guest", () => {
     const v = visit("camp1");
     v.run(4);
     expect(v.life.who.filter(q => q.e).length).toBe(v.life.who.length);
+    // (the children, boys and girls, are nobody's to harm: Walker.cared)
+    for (const q of v.life.who) expect(!!(q.e!.w as { cared?: object }).cared).toBe(q.part.who === "child");
     expect(v.said).toEqual([]);
     const { x, z } = v.fire;
     let seat = null as ReturnType<CampLife["seat"]>;

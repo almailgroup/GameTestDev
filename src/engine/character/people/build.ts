@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Drape, HUNG, OFFSET } from "./cloak";
 import { finenessAt, grownOf, hairKey, hairOf, hasHair, type HairJob } from "./groom";
 import { HANGS, ROUND } from "./falls";
+import { BAND_ROOM, bandOn, type Cloth } from "./neckline";
 import { goldOn, GOLD_ROOM } from "./gold";
 import type { PeopleKit, Piece, Sexed } from "./kit";
 import { layCloth, layCord, layTail, hiddenAcross, mirrored, noCollar, seamAt, type Laid } from "./laid";
@@ -461,6 +462,8 @@ function hangCard(g: Ground, held: { lo: [number, number, number]; hi: [number, 
   held.lo[2] += by; held.hi[2] += by;
 }
 
+/** whose neck ends in its triangles' own edges */
+const BANDED = /^(blouse_f_long|dress_f_shirt|abaya_open)$/;
 /** (material.ts SLOT.detail: what's of metal) */
 const GOLD_SLOT = 11;
 /** left out from afar: a collar turned down over a stand that's there anyway, two cords, the band round a neck without one */
@@ -540,15 +543,21 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     const ix = p.lods[lod]!, itself: Garments = [0, 0];
     addTo(itself, kit.header.covers?.[p.name]);
     // (further off the points are far apart as it is: a ring there is half an arm)
-    const hide = hiddenBy(p, ix, without(worn, itself), near ? 1 : 0, p === skin ? scarves : undefined, mouth), left: number[] = [];
+    // (what's under a headcloth is drawn two rings in from its edge, and one further off: it swings, and its loose end lies wherever it falls)
+    const by = without(worn, itself), rings = near ? 1 : 0, hide = hiddenBy(p, ix, by, rings, p === skin ? scarves : undefined, mouth), left: number[] = [];
+    // (whether it's worn under something else for the most of it, as a T-shirt in a jacket is)
+    const cloth: Garments = [by[0] & scarves[0], by[1] & scarves[1]], other = without(by, cloth); let inner = 0;
+    if (hide && p !== skin) { for (let i = 0; i < p.n; i++) { const o = over(p, i, other); if (o[0] || o[1]) inner++; } }
+    const most = p === skin || inner > p.n * 0.4, more = hide && !most && (cloth[0] || cloth[1]) ? hiddenBy(p, ix, by, rings + 1) : null;
+    if (more) for (let i = 0; i < p.n; i++) { const c = over(p, i, cloth); if (c[0] || c[1]) hide![i] = more[i]!; }
     if (hide && bare && p === skin) for (let i = 0; i < p.n; i++) if (p.pos[i * 3 + 1]! > seamAt(p.pos[i * 3]!, p.pos[i * 3 + 2]!) - 0.006 && p.pos[i * 3 + 1]! < 1.58 && Math.abs(p.pos[i * 3]!) < 0.12) hide[i] = 0;
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!;
-      // a triangle goes when all of it is hidden; far off, where everything is cut coarser, when most of it is
+      // a triangle goes when all of it is hidden; far off, where everything is cut coarser, when most of it is, if it's skin or under a jacket
       // (not a cloak's or a skirt's, whose triangles run from the shoulders to the hips or on to the feet: with half under a headcloth or a blouse, half its back was gone)
       // (but not an ankle, seen between a hem and a sandal, each hiding one end of it: that has to be all under one thing)
       const ankle = p === skin && Math.min(p.pos[a * 3 + 1]!, p.pos[b * 3 + 1]!, p.pos[c * 3 + 1]!) < 0.2;
-      if (hide && (ankle ? all(p, a, b, c) : (hide[a]! >> 1) + (hide[b]! >> 1) + (hide[c]! >> 1) > (last && !ROBES.includes(p.name) ? 1 : 2))) continue;
+      if (hide && (ankle ? all(p, a, b, c) : (hide[a]! >> 1) + (hide[b]! >> 1) + (hide[c]! >> 1) > (last && most && !ROBES.includes(p.name) ? 1 : 2))) continue;
       left.push(a, b, c);
     }
     return { hide, left };
@@ -563,8 +572,10 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     }
   }
   const counts = pieces.map(p => pointsOf(p.lods[lod]!));
+  // (a neckline of the kit's own ragged edge has a band sewn round it, unless a scarf's over it)
+  const banded = !last && !scarves[0] && !scarves[1] && pieces.some(p => BANDED.test(p.name) || (f.gold && p.name === "dress_f")), collars: { name: string; cloth: Cloth }[] = [];
   // (and room for the straps that are made on them)
-  let total = counts.reduce((a, b) => a + b, 0) + (grown?.hair.n ?? 0) + (last ? 0 : pieces.reduce((a, p) => a + (TAUT.test(p.name) ? ROOM[p.name.slice(0, p.name.indexOf("_"))]! : 0), 0)) + (f.gold ? GOLD_ROOM : 0);
+  let total = counts.reduce((a, b) => a + b, 0) + (grown?.hair.n ?? 0) + (last ? 0 : pieces.reduce((a, p) => a + (TAUT.test(p.name) ? ROOM[p.name.slice(0, p.name.indexOf("_"))]! : 0), 0)) + (f.gold ? GOLD_ROOM : 0) + (banded ? BAND_ROOM * 2 : 0);
   const pos = new Float32Array(total * 3), nrm = new Int8Array(total * 4), uv = new Uint16Array(total * 2);
   const bone = new Uint8Array(total * 4), wgt = new Uint8Array(total * 4), meta = new Uint8Array(total * 4);
   const shade = new Uint8Array(total * 4);
@@ -595,6 +606,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   const straps: { at: number; n: number; left: number[]; piece: Piece; ribbon: boolean; under?: Uint8Array }[] = [], on: number[] = [], veil: number[] = [], bearing: number[] = [];
   const arms = new Set(kit.header.bones.map((b, i) => (/^(upperarm|lowerarm|hand)/.test(b) ? i : -1)));
   const onArm = (i: number, much = 150) => { let w = 0; for (let c = 0; c < 4; c++) if (arms.has(bone[i * 4 + c]!)) w += wgt[i * 4 + c]!; return w > much; };
+  const blouse = pieces.find(p => /^(blouse_f_long|tunic_f)/.test(p.name));
+  let hem = 9; if (blouse) for (let i = 0; i < blouse.n; i++) hem = Math.min(hem, blouse.pos[i * 3 + 1]!);
   pieces.forEach((p, k) => {
     if (k === 2) comb();
     const n = counts[k]!;
@@ -623,6 +636,11 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       if (lod && f.parts.includes("bisht") && /^(dishdasha|shirt)/.test(p.name)) for (let i = 0; i < n; i++) {
         const x = Math.abs(v[i * 3]!), y = v[i * 3 + 1]!, by = (lod === 1 ? 0.022 : 0.04) * (v[i * 3 + 2]! < 0 ? 1 : Math.min(1, Math.max(0, (x - 0.045) / 0.045))) * Math.min(1, Math.max(0, (1.52 - y) / 0.03));
         for (let c = 0; c < 3; c++) v[i * 3 + c] = v[i * 3 + c]! - (p.nrm[i * 4 + c]! / 127) * by;
+      }
+      // (and a skirt under a long blouse: further off its folds came out through the blouse's hem, which hung in rags)
+      if (p.name === "skirt_f" && blouse) for (let i = 0; i < n; i++) {
+        const r = Math.hypot(v[i * 3]!, v[i * 3 + 2]!) || 1, by = Math.min(r * 0.4, (lod === 0 ? 0.004 : lod === 1 ? 0.018 : 0.034) * ramp(hem - 0.05, hem + 0.03, v[i * 3 + 1]!)) / r;
+        v[i * 3] = v[i * 3]! * (1 - by); v[i * 3 + 2] = v[i * 3 + 2]! * (1 - by);
       }
       if (p.name === "ghutra_back") overCloak(v, n, f.parts.includes("bisht") ? 0.026 : 0.011);
       if (p.name.startsWith("ghutra")) { if (laid) layCloth(v, n, laid); hood.push({ v, n, bone: p.bone, wgt: p.wgt }); }
@@ -722,11 +740,25 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     // (a strap lies on bare shoulders and a neck as well)
     if (p === skin && pieces.some(q => TAUT.test(q.name))) for (let t = 0; t < left.length; t += 3) if ([0, 1, 2].every(c => { const i = left[t + c]!, y = p.pos[i * 3 + 1]!; return y > 0.8 && y < 1.58 && !onArm(at + i); })) bearing.push(at + left[t]!, at + left[t + 1]!, at + left[t + 2]!);
     if (!ON_STRAPS.test(p.name)) for (const i of left) index.push(at + i);
+    if (banded && (BANDED.test(p.name) || (p.name === "dress_f" && f.gold))) collars.push({ name: p.name, cloth: { pos: pos.subarray(at * 3, (at + n) * 3), bone: p.bone, wgt: p.wgt, tris: left } });
     at += n;
   });
   if (pieces.length < 3) comb();
+  const plain = ["ring_f", "watch_f", "underscarf"].find(n => kit.names.includes(n));
+  for (const { name, cloth } of collars) {
+    // (gold round a feast dress's neck, the cloth's own round all others')
+    const gold = !!f.gold && name === "dress_f" && !!plain, band = bandOn(cloth, gold ? 0.017 : 0.016, near ? 0.003 : 0.006, near ? 48 : 20, name === "abaya_open");
+    if (!band) continue;
+    const like = kit.piece(gold ? plain! : name), slot = gold ? GOLD_SLOT : like.nrm[3]!;
+    // (as light as a plain place of the cloth: behind a shoulder)
+    let spot = 0; if (!gold) for (let i = 1, best = 9; i < like.n; i++) { const d = Math.hypot(like.pos[i * 3]! - 0.09, like.pos[i * 3 + 1]! - 1.33, like.pos[i * 3 + 2]! + 0.12); if (d < best) { best = d; spot = i; } }
+    band.at.forEach((p, i) => { const o = at + i; pos.set(p, o * 3); for (let c = 0; c < 3; c++) nrm[o * 4 + c] = Math.round(band.n[i]![c]! * 127); nrm[o * 4 + 3] = slot; meta.set([slot, 0, like.weave, 0], o * 4); uv.set(like.uv.subarray(spot * 2, spot * 2 + 2), o * 2); shade[o * 4] = 255; });
+    bone.set(band.bone, at * 4); wgt.set(band.wgt, at * 4);
+    for (const i of band.tris) index.push(at + i);
+    at += band.at.length;
+  }
   // (a feast's gold, on whatever hair she has: cut and coloured as the kit's own ring is)
-  const metal = f.gold ? ["ring_f", "watch_f", "underscarf"].find(n => kit.names.includes(n)) : undefined;
+  const metal = f.gold ? plain : undefined;
   if (metal) {
     const like = kit.piece(metal), H = kit.header.bones.indexOf("Head"), mid = mouth + 0.092, gold = goldOn(pos, index, [0, mid, kit.header.skeletons[f.sex].p[H]![2] + 0.012], f.gold!, last ? 2 : near ? 0 : 1);
     gold.at.forEach((p, i) => {

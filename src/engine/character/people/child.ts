@@ -15,17 +15,17 @@ interface Outfit { as: DressName; ways: readonly string[]; not?: readonly string
 const SCARF = ["#e9e4d8", "#c9b2b0", "#b4bfc8", "#d8cdbf", "#8fa0a8", "#a88f9a"] as const;
 const JEANS_AND_TOP = [
   "top #d98a9a/#efe9e2:hoops ; low #48618a ; shoe #e6e6e4/#d9a0ac", "top #e0b84e ; low #33486b ; shoe #e6e6e4/#d5d2ca", "top #5fa3a0/#e9e7e1:print ; low #5c7599 ; shoe #d9a0ac/#e6e6e4",
-  "top #e9e7e1/#c84a4a:dots ; low #2a3a58 ; shoe #b03a3a/#e6e6e4", "top #a58cc0 ; low #48618a ; shoe #e6e6e4/#a58cc0", "top #e08a5a/#efe9e2:hoops ; low #33486b ; shoe #e6e6e4/#8b8f94", "top #6f9ac4/#efe9e2:print ; low #6b7686 ; shoe #3b4a63/#e6e6e4",
+  "top #e9e7e1/#c84a4a:hoops ; low #2a3a58 ; shoe #b03a3a/#e6e6e4", "top #a58cc0 ; low #48618a ; shoe #e6e6e4/#a58cc0", "top #e08a5a/#efe9e2:hoops ; low #33486b ; shoe #e6e6e4/#8b8f94", "top #6f9ac4/#efe9e2:print ; low #6b7686 ; shoe #3b4a63/#e6e6e4",
 ] as const;
 const FROCKS = [
-  "top #c85a6a/#f0e4d8:dots ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #4f7fae/#efe9e2:print ; shoe #7a3a3a flats_f_strap|flats_f", "top #e3c0a8/#a8505a:print ; shoe #4a2f1c flats_f_strap|flats_f", "top #6a9a78/#efe9e2:check ; shoe #e6e6e4/#d5d2ca sneakers_f",
-  "top #8a6fae/#e9dcef:dots ; shoe #141416 flats_f_strap|flats_f", "top #d8a03a/#f0e8d4:print ; shoe #4a2f1c sandals_f|flats_f", "top #38506e/#d98a9a:print ; shoe #7a2a35 flats_f_strap|flats_f",
+  "top #c85a6a/#f0e4d8:print ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #4f7fae/#efe9e2:print ; shoe #7a3a3a flats_f_strap|flats_f", "top #e3c0a8/#a8505a:print ; shoe #4a2f1c flats_f_strap|flats_f", "top #6a9a78/#efe9e2:check ; shoe #e6e6e4/#d5d2ca sneakers_f",
+  "top #8a6fae/#e9dcef:print ; shoe #141416 flats_f_strap|flats_f", "top #d8a03a/#f0e8d4:print ; shoe #4a2f1c sandals_f|flats_f", "top #38506e/#d98a9a:print ; shoe #7a2a35 flats_f_strap|flats_f",
 ] as const;
 const COVERED_UP = ["top #7fa0b8 ; low #33425c trousers_f ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #c08a94 ; low #3b3e44 trousers_f ; shoe #e6e6e4/#d9a0ac sneakers_f", "top #8aa88c ; low #46382e skirt_f ; shoe #4a2f1c flats_f", "top #d0b27a/#efe9e2:print ; low #2b3550 skirt_f ; shoe #e6e6e4/#8b8f94 sneakers_f", "top #9a86ae ; low #28282c trousers_f ; shoe #141416 flats_f"] as const;
 // (a primary school's: a blue, grey or burgundy skirt to the ankle, a white blouse, and white trainers or black shoes)
 const SCHOOL = ["top #e6e8ea ; low #5f7f9f skirt_f ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #e6e8ea ; low #2b3550 skirt_f ; shoe #141416 flats_f_strap|flats_f", "top #e6e8ea ; low #6b7078 skirt_f ; shoe #141416 flats_f_strap|flats_f", "top #e6e8ea ; low #6e2f3a skirt_f ; shoe #e6e6e4/#d5d2ca sneakers_f"] as const;
 // (for Gergean and the National Day: a bright dara'a, or the wide thobe over it, both worked with gold)
-const DARAA = ["top #a8243a/#e0b84e:print", "top #1f6a4a/#e0b84e:print", "top #2f4f9a/#e0c060:print", "top #7a2f7f/#e0b84e:print", "top #d06a2a/#f0d890:print", "top #1f7a80/#e8cf80:print", "top #c2447a/#f0d890:dots"].map((w, i) => `${w} ; shoe ${["#b8923c flats_f", "#4a2f1c sandals_f|flats_f", "#b8923c flats_f_strap|flats_f"][i % 3]!}`);
+const DARAA = ["top #a8243a/#e0b84e:print", "top #1f6a4a/#e0b84e:print", "top #2f4f9a/#e0c060:print", "top #7a2f7f/#e0b84e:print", "top #d06a2a/#f0d890:print", "top #1f7a80/#e8cf80:print", "top #c2447a/#f0d890:print"].map((w, i) => `${w} ; shoe ${["#b8923c flats_f", "#4a2f1c sandals_f|flats_f", "#b8923c flats_f_strap|flats_f"][i % 3]!}`);
 const THOBE = ["over #17181b/#d8b04a ; top #a8243a/#e0b84e:print", "over #1f6a4a/#e0b84e ; top #d8c080", "over #8a1f3a/#e0b84e ; top #e8d8b0/#a8243a:print", "over #54307a/#e0c060 ; top #d8a8c0", "over #1c3f7a/#e0b84e ; top #e8d8b0/#1c3f7a:print"].map((w, i) => `${w} ; shoe ${["#b8923c flats_f", "#4a2f1c sandals_f|flats_f"][i % 2]!}`);
 /** (a dara'a or a thobe is a feast's: gold on her hair, which hangs loose or in two plaits) */
 const FEAST_HAIR = ["hair_long", "hair_wave", "hair_plaits", "hair_long", "hair_braid"] as const;
@@ -34,7 +34,7 @@ export const GIRLS = {
   girlTee: { as: "teeJeansF", ways: JEANS_AND_TOP },
   girlFrock: { as: "dress", ways: FROCKS },
   girlShirtDress: { as: "shirtDress", ways: ["top #6f93b8/#efe9e2 ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #c97a86/#5a2a34 ; shoe #7a3a3a flats_f_strap|flats_f", "top #7fa07a/#efe9e2:check ; shoe #4a2f1c flats_f_strap|flats_f", "top #d0a04a/#5a3a1a ; shoe #e6e6e4/#8b8f94 sneakers_f"] },
-  girlSkirt: { as: "longBlouse", ways: ["top #d98a9a/#efe9e2:print ; low #4a5f80 skirt_f ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #7fb0a8 ; low #6a5a48 skirt_f ; shoe #4a2f1c flats_f_strap|flats_f", "top #e0b84e/#efe9e2:dots ; low #48618a skirt_f ; shoe #e6e6e4/#8b8f94 sneakers_f", "top #a58cc0/#efe9e2:stripes ; low #54484a skirt_f ; shoe #2a1b12 flats_f"] },
+  girlSkirt: { as: "longBlouse", ways: ["top #d98a9a/#efe9e2:print ; low #4a5f80 skirt_f ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #7fb0a8 ; low #6a5a48 skirt_f ; shoe #4a2f1c flats_f_strap|flats_f", "top #e0b84e/#efe9e2:print ; low #48618a skirt_f ; shoe #e6e6e4/#8b8f94 sneakers_f", "top #a58cc0/#efe9e2:stripes ; low #54484a skirt_f ; shoe #2a1b12 flats_f"] },
   girlSchool: { as: "longBlouse", ways: SCHOOL, hair: ["hair_pony", "hair_braid", "hair_plaits", "hair_bob", "hair_bunches"] },
   girlDaraa: { as: "dress", ways: DARAA, gold: true, hair: FEAST_HAIR },
   girlThobe: { as: "dress", ways: THOBE, wears: ["abaya_open|abaya"], gold: true, hair: FEAST_HAIR },

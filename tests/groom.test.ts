@@ -13,7 +13,7 @@ await MeshoptDecoder.ready;
 const kit = read("people.bin"), lite = read("people-lite.bin");
 const man = (parts: string[], more: Partial<Figure> = {}): Figure => ({ sex: "m", parts, face: 0, ways: kit.header.ways.map(() => 0), heavy: 0, thin: 0, muscle: 0, hair: 0.004, beard: 0.004, tache: 0.004, ...more });
 /** a woman's own cuts */
-const HERS = ["hair_pixie", "hair_cloud", "hair_ringlets", "hair_pony", "hair_braid", "hair_bun", "hair_long", "hair_wave", "hair_bob", "hair_under"];
+const HERS = ["hair_pixie", "hair_cloud", "hair_ringlets", "hair_pony", "hair_braid", "hair_bun", "hair_long", "hair_wave", "hair_bob", "hair_under", "hair_bunches", "hair_plaits"];
 const aged = () => man(["hair_b", "beard_full"], { ways: kit.header.ways.map((w, i) => (i === 0 ? 0.9 : ["tilt", "size", "own"].includes(w) ? 0 : i % 5 === 0 ? 0.6 : -0.2)) });
 
 interface Look { g: THREE.BufferGeometry; pos: ArrayLike<number>; meta: ArrayLike<number>; tris: number[]; of(slot: number): number[] }
@@ -128,7 +128,7 @@ describe("hair and beards grown on the head", () => {
       }
       let under = 0, all = 0;
       for (const i of near.of(2)) { const c = cloth.get(cell(...at(i))); if (c === undefined) continue; all++; if (Math.hypot(at(i)[0], at(i)[2]) < c - 0.004) under++; }
-      if (cut !== "hair_bob" && cut !== "hair_bun") expect(all, cut).toBeGreaterThan(20);
+      if (!["hair_bob", "hair_bun", "hair_bunches"].includes(cut)) expect(all, cut).toBeGreaterThan(20);
       expect(under, `${cut}: of ${all}`).toBeLessThanOrEqual(all * 0.02);
     }
   });

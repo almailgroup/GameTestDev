@@ -225,7 +225,7 @@ export class CampLife {
     const w = s.e.w, ours = s.e.here;
     if (ours) { w.cup = undefined; w.match = undefined; w.eyes = undefined; w.gaze = undefined; }
     s.e.leave();
-    if (s.was) { w.c.apply(s.was); s.was = null; }
+    if (s.was) { w.cared = undefined; w.c.apply(s.was); s.was = null; }
     s.e = null;
   }
 
@@ -234,7 +234,7 @@ export class CampLife {
     const f = this.at!;
     if (Number.isNaN(f.y)) return;
     for (const s of this.people) {
-      if (s.e && !s.e.here) { if (s.was) { s.e.w.c.apply(s.was); s.was = null; } s.e = null; s.wait = 3; }
+      if (s.e && !s.e.here) { if (s.was) { s.e.w.cared = undefined; s.e.w.c.apply(s.was); s.was = null; } s.e = null; s.wait = 3; }
       if (s.e || (s.wait -= dt) > 0) continue;
       // (nobody comes out of the air before your eyes: they're there as you come, or once you look away)
       const d = Math.hypot(s.x - you.x, s.z - you.z);
@@ -243,7 +243,7 @@ export class CampLife {
       if (!e) { s.wait = 2; return; }
       s.e = e;
       const w = e.w, { crowd } = this.o;
-      if (part.who === "child") { s.was = structuredClone(w.c.params); w.c.apply(childOf(part.seed, part.dress, part.tall!)); crowd.place(w, s.x, s.z, yaw, f.y, "same"); e.stand(yaw); }
+      if (part.who === "child") { s.was = structuredClone(w.c.params); w.c.apply(childOf(part.seed, part.dress, part.tall!)); crowd.place(w, s.x, s.z, yaw, f.y, "same"); w.cared = { x: s.x, z: s.z }; e.stand(yaw); }
       else w.c.wear(personFor(part.seed, { dress: part.dress as DressName, winter: true }).look);
       w.fidget = 0;
       if (part.host) this.settle(s); else if (part.seat) this.seatAt(s, part.seat, yaw);

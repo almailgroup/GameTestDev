@@ -278,8 +278,9 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
       ? [add(root, n, -0.004), add(add(root, n, 0.012), [0, -0.022, 0]), [s * 0.080, 1.572, -0.044], [s * 0.084, 1.527, -0.012], [s * 0.080, 1.482, 0.052], [s * 0.078, 1.440, 0.096], [s * 0.074, low, 0.110]]
       : [add(root, n, -0.004), add(add(root, n, 0.018), [0, 0.006, 0]), add(add(root, n, 0.034), [0, -0.020, -0.004]), [s * 0.114, 1.606, -0.040], [s * 0.114, 1.560, -0.034], [s * 0.110, 1.520, -0.026], [s * 0.104, low, -0.018]];
     return down.map((p, k) => {
-      const q = k < (plait ? 2 : 3) ? p : real(p[0], p[1], p[2]), far = Math.hypot(q[0], q[2]), need = off(Math.atan2(q[0], -q[2]), q[1], true) + girth[k]! * 0.8;
-      if (k > 1 && far < need) { q[0] *= need / far; q[2] *= need / far; }
+      const q = k < (plait ? 2 : 3) ? p : real(p[0], p[1], p[2]), short = () => off(Math.atan2(q[0], -q[2]), q[1], true) + girth[k]! * 0.8 - Math.hypot(q[0], q[2]);
+      // (a plait goes on in front of what's worn, as far to the side as it was: pushed out from the middle, it lay along her arm; a bunch out past it, a little)
+      if (plait) { if (k > 3) for (let t = 0; t < 16 && short() > 0; t++) q[2] += 0.007; } else if (k > 2) { const by = Math.min(0.03, Math.max(0, short())) / Math.hypot(q[0], q[2]); q[0] *= 1 + by; q[2] *= 1 + by; }
       return q;
     });
   };

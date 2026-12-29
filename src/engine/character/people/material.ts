@@ -838,7 +838,7 @@ ${near ? /* glsl */ `    // (hair has no picture: its uv are metres, across the 
     sx.x += uSmooth.x; sy.y += uSmooth.y;
     pic = textureGrad( uSkin, vMapUv, sx, sy );
     // (a child's is evener: no dark round the eyes, nor down the cheeks)
-    if ( uSmooth.x > 0.0 ) pic.rgb = 0.55 * pow( pic.rgb / 0.55, vec3( 0.55 ) );
+    if ( uSmooth.x > 0.0 && vKind.x > 0.5 ) pic.rgb = 0.55 * pow( pic.rgb / 0.55, vec3( 0.55 ) );
     clothBump = textureGrad( uSkinBumps, vMapUv, sx, sy ).xy;
     clothAt = vMapUv * uSkinIs;
   } else if (vWeave.y < 0.5) {

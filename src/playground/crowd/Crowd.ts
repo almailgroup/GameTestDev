@@ -461,6 +461,8 @@ export class Crowd {
   threats: Threat[] = [];
   /** where the children are, and those out with them (Walker.cared), for whoever's driving (drive/spare.ts) */
   readonly cared: THREE.Vector3[] = [];
+  /** and the children who aren't the crowd's own: those out on the airport's kerb (airport/People.ts) */
+  readonly alsoCared: ((into: THREE.Vector3[]) => void)[] = [];
   gravity = 9.81;
   /** the player, steered around */
   readonly avoid = new THREE.Vector3(1e6, 0, 1e6);
@@ -1827,6 +1829,7 @@ export class Crowd {
     // (whatever moved them: not onto a road)
     this.cared.length = 0;
     if (this.led) for (const w of this.people) if (w.cared && !w.away) { const p = w.c.root.position; this.cared.push(p); if (this.led.footing.road(p.x, p.z)) { p.x = w.cared.x; p.z = w.cared.z; } else { w.cared.x = p.x; w.cared.z = p.z; } }
+    for (const f of this.alsoCared) f(this.cared);
     // feet on the ground, held still while they're down (for those near enough to see)
     if (this.ground) {
       for (const w of this.people) {
