@@ -402,6 +402,9 @@ export class RealWorld {
     return this.slotAt(i, j)?.pads?.tris ?? null;
   }
 
+  /** is the tile (x, z) is on drawn in full (its roads known), whether or not it's near enough to be stood on yet? */
+  isDrawn(x: number, z: number): boolean { return !!this.slotAt(...tileOf(x, z))?.near?.ready; }
+
   /** is (x, z) ready to stand on: its tile drawn in full, its physics in? */
   isLoaded(x: number, z: number): boolean {
     const [i, j] = tileOf(x, z), s = this.slotAt(i, j);

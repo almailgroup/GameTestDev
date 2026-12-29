@@ -14,13 +14,13 @@ const el = (tag: string): El => {
 beforeAll(() => { vi.stubGlobal("document", { createElement: el }); });
 afterAll(() => { vi.unstubAllGlobals(); });
 
-function at(o: { clear?: (x: number, z: number) => boolean; ar?: boolean } = {}) {
+function at(o: { clear?: (x: number, z: number) => boolean; ar?: boolean; ready?: () => boolean } = {}) {
   const stage = el("div"), scene = new THREE.Scene(), taps = new Set<string>(), prompts = new Map<string, () => void>(), solid = new Set<number>();
   const pos = new THREE.Vector3(), move = { heading: 0 }; let n = 0;
   const r = new Reading({
     stage: stage as never, scene, input: { padTapped: (k: string) => taps.has(k), tapped: () => false, lastDevice: "controller" } as never, player: { character: { root: { position: pos } }, move } as never,
     prompt: (k, p) => { if (p) prompts.set(k, p.act); else prompts.delete(k); }, say: t => (o.ar ? t.ar : t.en), places: [{ id: "towers", x: 0, z: 0 }, { id: "nothing-written", x: 5, z: 0 }], arrive: () => ({ x: 0, z: 0, heading: 0 }),
-    ground: () => 2, clear: (x, _y, z) => o.clear?.(x, z) ?? true, solid: () => { const i = ++n; solid.add(i); return () => solid.delete(i); },
+    ready: () => o.ready?.() ?? true, ground: () => 2, clear: (x, _y, z) => o.clear?.(x, z) ?? true, solid: () => { const i = ++n; solid.add(i); return () => solid.delete(i); },
   });
   const step = (secs: number, c: Partial<Controls> = {}) => { const ctl = { moveX: 0, moveY: 0, ...c } as Controls; for (let t = 0; t < secs; t += 0.1) r.update(0.1, true, ctl); taps.clear(); return ctl; };
   return { r, stage, scene, taps, prompts, solid, pos, move, step, card: stage.children[0]! };
@@ -45,6 +45,10 @@ describe("the plaques", () => {
     expect(onFoot(jacc, x, z, 12)).toBe(false); expect(onFoot(jacc, x, z, 16)).toBe(true);
     // (come to it close by: there)
     const near: [number, number] = [x + (x - cx) * 0.05, z + (z - cz) * 0.05]; expect(approach(jacc, near)).toEqual(near);
+  });
+  it("not before the ground it's to stand on is there; then it comes", () => {
+    let here = false; const s = at({ ready: () => here }); s.step(2); expect(s.r.stones.length).toBe(0);
+    here = true; s.step(1); expect(s.r.stones.length).toBe(1);
   });
   it("where there's no room it's further round; nowhere, there's none", () => {
     const s = at({ clear: x => x < 0 }); s.step(1); expect(s.r.stones[0]!.x).toBeLessThan(0);

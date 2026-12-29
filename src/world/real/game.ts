@@ -697,12 +697,14 @@ export async function startReal(s: Shared): Promise<void> {
       places: (map?.places ?? []).filter(p => p.site).map(p => ({ id: p.site!.id, x: p.x, z: p.z })),
       arrive: id => {
         const p = map?.places.find(q => q.site?.id === id);
-        if (!p || !rw.isLoaded(p.x, p.z)) return null;
+        // (its roads are enough to know the way in: the middle of a big one is never near enough to be stood on)
+        if (!p || !rw.isDrawn(p.x, p.z)) return null;
         const at = p.exact ? p : placeAt(p.x, p.z).at, [cx, cz] = footCentre(p.site!);
         if (p.exact) return { x: at.x, z: at.z, heading: p.heading };
         const [x, z] = approach(p.site!, [at.x, at.z]);
         return { x, z, heading: Math.atan2(cx - x, cz - z) };
       },
+      ready: (x, z) => rw.isLoaded(x, z),
       // (the ground that's stood on: a paved square may lie over the land)
       ground: (x, z) => { const y = floorAt(x, z); return probe.groundY(x, y + 1.2, z, 1.6) ?? y; },
       clear: (x, y, z) => y > SEA + 0.3 && !onRoads(rw.nearRoads(), x, z, 0.6) && !probe.boxHits({ x, y: y + 0.75, z }, 1.1, 1.1, 1.1, 0),
