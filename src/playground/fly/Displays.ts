@@ -4,19 +4,20 @@ import { FULL, type Cue, type Strip } from "../../engine/flight/pilot";
 
 /**
  * The flight deck's screens, drawn on one picture a few times a second: the horizon with the speed and height tapes
- * beside it, the map with the coast and the runways, the three engines with the flaps and gear under them, and the
- * autopilot's strip along the glareshield. Drawn only while somebody's looking at them.
+ * beside it, the map with the coast and the runways, the engines with the flaps and gear under them, the
+ * autopilot's strip along the glareshield, a small spare horizon and the clock. Drawn only while somebody's looking at them.
  */
 export interface Told {
   pitch: number; roll: number; /** degrees */ heading: number; track: number; /** m/s */ cas: number; tas: number; mach: number; /** m */ height: number; above: number; /** m/s */ climb: number;
   /** 0 … 1 each */ engines: number; lever: number; reverse: boolean; gear: number; flapDeg: number; spoilers: number;
   slow: number; fast: number; want: number | null; unit: SpeedUnit; x: number; z: number;
+  /** the hour, 0 … 24 */ hour: number;
   pilot: string; /** what it's holding */ hold: { speed: number; heading: number; height: number } | null;
   /** the runway it's lined up with */ guide: Cue | null;
 }
 /** the picture, and where each screen is on it (px) */
-export const SHEET = { w: 1024, h: 448 } as const;
-export const SCREENS = { flight: [0, 0, 352, 352], map: [352, 0, 352, 352], engines: [704, 0, 320, 352], strip: [0, 356, 1024, 88] } as const;
+export const SHEET = { w: 1024, h: 576 } as const;
+export const SCREENS = { flight: [0, 0, 352, 352], map: [352, 0, 352, 352], engines: [704, 0, 320, 352], strip: [0, 356, 1024, 88], spare: [0, 448, 124, 124], clock: [128, 448, 124, 124] } as const;
 const D = Math.PI / 180, SKY = "#1f6fc4", LAND = "#7a4a1c", WHITE = "#f2f5f7", GREEN = "#4ee07a", CYAN = "#4fd4ee", MAGENTA = "#ee6fe0", AMBER = "#ffb02e", RED = "#ff4a3d", DARK = "#05070a";
 const clamp = THREE.MathUtils.clamp, font = (px: number, w = 600) => `${w} ${px}px "Segoe UI", Roboto, Arial, sans-serif`;
 
@@ -27,8 +28,8 @@ export class Displays {
   private chart: HTMLCanvasElement | null = null;
   private turn = 0; private t = 0;
 
-  constructor(private readonly strips: readonly Strip[], private readonly land: { heightAt(x: number, z: number): number; x0: number; z0: number; x1: number; z1: number }) {
-    this.canvas.width = SHEET.w; this.canvas.height = SHEET.h; this.g = this.canvas.getContext("2d")!; this.g.fillStyle = "#000"; this.g.fillRect(0, 0, SHEET.w, SHEET.h);
+  constructor(private readonly strips: readonly Strip[], private readonly land: { heightAt(x: number, z: number): number; x0: number; z0: number; x1: number; z1: number }, private readonly o: { engines: number; /** the picture's size against SHEET */ fine: number } = { engines: 3, fine: 1 }) {
+    this.canvas.width = SHEET.w * o.fine; this.canvas.height = SHEET.h * o.fine; this.g = this.canvas.getContext("2d")!; this.g.scale(o.fine, o.fine); this.g.fillStyle = "#000"; this.g.fillRect(0, 0, SHEET.w, SHEET.h);
     this.texture = new THREE.CanvasTexture(this.canvas); this.texture.colorSpace = THREE.SRGBColorSpace; this.texture.anisotropy = 4; this.texture.generateMipmaps = false; this.texture.minFilter = THREE.LinearFilter;
   }
   /** The country as its chart shows it: land, sea and shallow, made once. */
@@ -42,8 +43,8 @@ export class Displays {
 
   /** Every frame it's in sight; drawn about twelve times a second, the horizon each time and the others by turns. */
   update(dt: number, s: Told): void {
-    if ((this.t -= dt) > 0) return; this.t = 1 / 13;
-    this.flight(s); this.turn = (this.turn + 1) % 3; if (this.turn === 0) this.map(s); else if (this.turn === 1) this.engines(s); else this.strip(s);
+    if ((this.t -= dt) > 0) return; this.t = this.o.fine < 1 ? 0.1 : 1 / 13;
+    this.flight(s); this.turn = (this.turn + 1) % 4; if (this.turn === 0) this.map(s); else if (this.turn === 1) this.engines(s); else if (this.turn === 2) this.strip(s); else { this.spare(s); this.clock(s); }
     this.texture.needsUpdate = true;
   }
   private box(r: readonly [number, number, number, number], f: (g: CanvasRenderingContext2D, w: number, h: number) => void): void {
@@ -118,14 +119,15 @@ export class Displays {
   private engines(s: Told): void {
     this.box(SCREENS.engines, (g, W) => {
       g.textAlign = "center"; const n1 = 22 + 82 * s.engines, want = 22 + 82 * s.lever;
-      for (let i = 0; i < 3; i++) {
-        const x = 56 + i * 104, y = 66, r = 40, a = (v: number) => (150 + v / 110 * 240) * D, n = Math.max(0, n1 + (i - 1) * 0.35);
+      const N = this.o.engines, gap = N === 2 ? 130 : N === 3 ? 104 : 78;
+      for (let i = 0; i < N; i++) {
+        const x = 160 + (i - (N - 1) / 2) * gap, y = 66, r = N === 4 ? 33 : 40, a = (v: number) => (150 + v / 110 * 240) * D, n = Math.max(0, n1 + (i - 1) * 0.35);
         g.lineWidth = 3; g.strokeStyle = "rgba(255,255,255,.55)"; g.beginPath(); g.arc(x, y, r, a(0), a(110)); g.stroke(); g.strokeStyle = RED; g.beginPath(); g.arc(x, y, r, a(104), a(110)); g.stroke();
         g.fillStyle = "rgba(160,170,180,.35)"; g.beginPath(); g.moveTo(x, y); g.arc(x, y, r - 4, a(0), a(n)); g.fill(); g.strokeStyle = WHITE; g.lineWidth = 3.4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a(n)) * r, y + Math.sin(a(n)) * r); g.stroke();
         g.strokeStyle = CYAN; g.lineWidth = 3; g.beginPath(); g.moveTo(x + Math.cos(a(want)) * (r + 1), y + Math.sin(a(want)) * (r + 1)); g.lineTo(x + Math.cos(a(want)) * (r + 9), y + Math.sin(a(want)) * (r + 9)); g.stroke();
         g.fillStyle = s.reverse ? AMBER : GREEN; g.font = font(17, 700); g.fillText(s.reverse ? "REV" : n.toFixed(1), x + 14, y - 12 + 34); g.fillStyle = WHITE; g.font = font(15); g.fillText(String(Math.round(320 + 560 * s.engines ** 1.2 + (i - 1) * 3)), x, 138); g.fillText((0.6 + 9.4 * s.engines ** 1.4).toFixed(1), x, 164);
       }
-      g.fillStyle = CYAN; g.font = font(12); g.fillText("N1 %", W / 2, 16); g.fillText("EGT", 108, 138); g.fillText("EGT", 212, 138); g.fillText("FF t/h", 108, 164); g.fillText("FF t/h", 212, 164);
+      g.fillStyle = CYAN; g.font = font(12); g.fillText("N1 %", W / 2, 16); if (N < 4) for (let i = 0; i + 1 < N; i++) { const x = 160 + (i + 0.5 - (N - 1) / 2) * gap; g.fillText("EGT", x, 138); g.fillText("FF t/h", x, 164); }
       g.strokeStyle = "rgba(255,255,255,.25)"; g.lineWidth = 1; g.beginPath(); g.moveTo(10, 184); g.lineTo(W - 10, 184); g.stroke();
       // the flaps: along a wing's own back edge
       g.textAlign = "left"; g.fillStyle = WHITE; g.font = font(15); g.fillText("FLAPS", 14, 208); g.fillStyle = GREEN; g.font = font(19, 700); g.fillText(s.flapDeg < 0.5 ? "UP" : String(Math.round(s.flapDeg)), 82, 208);
@@ -140,10 +142,28 @@ export class Displays {
     this.box(SCREENS.strip, (g, W, H) => {
       g.fillStyle = "#1b1d20"; g.fillRect(0, 0, W, H); const k = s.unit === "mph" ? 2.236936 : 3.6, h = s.hold; g.textAlign = "center";
       for (const [x, n, t] of [[150, s.unit === "mph" ? "SPEED mph" : "SPEED km/h", String(Math.round((h?.speed ?? s.cas) * k))], [400, "HEADING", String(Math.round(h?.heading ?? s.heading) % 360).padStart(3, "0")], [650, "HEIGHT m", String(Math.round((h?.height ?? s.height) / 10) * 10)]] as const) {
-        g.fillStyle = "rgba(255,255,255,.7)"; g.font = font(15); g.fillText(n, x, 14); g.fillStyle = "#050505"; g.beginPath(); g.roundRect(x - 68, 26, 136, 44, 5); g.fill(); g.fillStyle = h ? "#ff9d3c" : "rgba(255,157,60,.35)"; g.font = `700 34px "Consolas", "Menlo", monospace`; g.fillText(t, x, 50);
-        g.fillStyle = "#0b0c0d"; g.beginPath(); g.arc(x + 100, 48, 17, 0, 7); g.fill(); g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 1.5; g.stroke(); g.beginPath(); g.moveTo(x + 100, 48); g.lineTo(x + 100, 33); g.stroke();
+        g.fillStyle = "rgba(255,255,255,.7)"; g.font = font(15); g.fillText(n, x, 14); g.fillStyle = "#050505"; g.beginPath(); g.roundRect(x - 68, 26, 136, 44, 5); g.fill(); g.fillStyle = h ? "#ffa03f" : "rgba(255,160,63,.62)"; g.font = `700 34px "Consolas", "Menlo", monospace`; g.fillText(t, x, 50);
+        g.fillStyle = "#0b0c0d"; g.beginPath(); g.arc(x + 100, 48, 19, 0, 7); g.fill();
       }
       for (const [x, n, on] of [[820, "AP", !!s.pilot && s.pilot !== "A·THR"], [890, "A/THR", !!s.pilot], [960, "LAND", s.pilot === "LAND"]] as const) { g.fillStyle = on ? "#1d8a3f" : "#2b2e33"; g.beginPath(); g.roundRect(x - 31, 28, 62, 40, 5); g.fill(); g.fillStyle = on ? WHITE : "rgba(255,255,255,.6)"; g.font = font(15, 700); g.fillText(n, x, 49); }
+    });
+  }
+
+  /** the spare horizon, a small one that needs nobody else's help: how it lies, how fast, how high */
+  private spare(s: Told): void {
+    this.box(SCREENS.spare, (g, W) => {
+      const c = W / 2, k = s.unit === "mph" ? 2.236936 : 3.6; g.save(); g.beginPath(); g.arc(c, c, 46, 0, 7); g.clip(); g.translate(c, c); g.rotate(-s.roll); g.translate(0, s.pitch / D * 2.4); g.fillStyle = SKY; g.fillRect(-90, -200, 180, 200); g.fillStyle = LAND; g.fillRect(-90, 0, 180, 200); g.strokeStyle = WHITE; g.lineWidth = 1.6;
+      for (let p = -20; p <= 20; p += 10) { const w = p ? 11 : 60; g.beginPath(); g.moveTo(-w, -p * 2.4); g.lineTo(w, -p * 2.4); g.stroke(); } g.restore();
+      g.strokeStyle = AMBER; g.lineWidth = 3; g.beginPath(); g.moveTo(c - 28, c); g.lineTo(c - 10, c); g.moveTo(c + 10, c); g.lineTo(c + 28, c); g.stroke(); g.fillStyle = AMBER; g.fillRect(c - 1.5, c - 1.5, 3, 3);
+      g.font = font(13, 700); for (const [x, w, t] of [[1, 34, String(Math.round(s.cas * k))], [W - 43, 42, String(Math.round(s.height))]] as const) { g.fillStyle = "#000"; g.fillRect(x, c - 9, w, 18); g.fillStyle = WHITE; g.textAlign = "center"; g.fillText(t, x + w / 2, c + 1); }
+    });
+  }
+  private clock(s: Told): void {
+    this.box(SCREENS.clock, (g, W) => {
+      const c = W / 2, r = 56, h = s.hour, m = h % 1 * 60; g.strokeStyle = WHITE; g.fillStyle = WHITE; g.textAlign = "center"; g.font = font(14, 700);
+      for (let i = 0; i < 12; i++) { const a = i / 6 * Math.PI, x = Math.sin(a), y = -Math.cos(a); g.lineWidth = i % 3 ? 1.6 : 3; g.beginPath(); g.moveTo(c + x * r, c + y * r); g.lineTo(c + x * r * 0.86, c + y * r * 0.86); g.stroke(); if (i % 3 === 0) g.fillText(String(i || 12), c + x * r * 0.68, c + y * r * 0.68); }
+      g.fillStyle = GREEN; g.font = font(15, 700); g.fillText(`${String(Math.floor(h)).padStart(2, "0")}:${String(Math.floor(m)).padStart(2, "0")}`, c, c + 20); g.lineCap = "round";
+      for (const [a, l, w] of [[h / 6 * Math.PI, 0.45, 4], [m / 30 * Math.PI, 0.74, 2.6]] as const) { g.lineWidth = w; g.beginPath(); g.moveTo(c, c); g.lineTo(c + Math.sin(a) * r * l, c - Math.cos(a) * r * l); g.stroke(); } g.lineCap = "butt";
     });
   }
 }

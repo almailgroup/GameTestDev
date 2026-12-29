@@ -87,7 +87,7 @@ export class Planes {
   private readonly most: number;
   private time = 0;
   private readonly _heard: PlaneHeard[] = [];
-  /** seen from its own flight deck: its outside isn't drawn */
+  /** the one the player flies, drawn by whoever flies it (playground/fly/Flown.ts), or seen from its own flight deck: not drawn here, nor its lamps */
   within: Plane | null = null;
 
   constructor(private readonly o: PlanesOptions) {
@@ -214,7 +214,7 @@ export class Planes {
   /** its lamps, from the `k`th place on */
   private light(s: Shown, k: number): number {
     const { p } = s, m = this.model!, g = this.lamps!.geometry, P = g.getAttribute("position").array as Float32Array, C = g.getAttribute("aLamp").array as Float32Array, A = g.getAttribute("aAim").array as Float32Array;
-    if (!s.body.visible || (k + LAMPS) * 3 > P.length) return k;
+    if (!s.body.visible || (k + LAMPS) * 3 > P.length || p === this.within) return k;
     Q.setFromEuler(E.set(-p.pitch, p.yaw, p.roll)); F.set(0, -0.05, 1).normalize().applyQuaternion(Q);
     const put = (at: THREE.Vector3, r: number, gr: number, b: number, w: number, aim: 0 | 1 | -1 = 0) => {
       if (w <= 0.003) return;

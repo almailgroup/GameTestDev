@@ -16,6 +16,9 @@ import type { Planes } from "../../world/real/airfield/Planes";
 import type { Plane } from "../../world/real/airfield/ops";
 import type { PlaneHeardFrom } from "../../engine/audio/OwnPlane";
 import { handIcon, handKind } from "../ui/padIcons";
+import { DECKS } from "./Panels";
+import { Flown as Drawn, flownFrom } from "./Flown";
+import { DC10_WING } from "./Wing";
 import { FlightDeck } from "./FlightDeck";
 import { InnerView } from "../../engine/core/innerView";
 import { Captain } from "./Captain";
@@ -46,6 +49,8 @@ export interface FlyOptions {
   /** where somebody can stand by (x, z), or null: dry, open ground */
   footing(x: number, y: number, z: number, yaw: number): THREE.Vector3 | null;
   mobile: boolean;
+  /** the time of day, 0 … 24 */
+  hour?(): number;
   /** have these things' shaders made, on the side */
   prepare?(things: THREE.Object3D[]): Promise<void>;
 }
@@ -76,6 +81,8 @@ export class Fly {
   private near: Plane | null = null;
   private deck: FlightDeck | null = null; private captain: Captain | null = null; private leverT = 9; private leverWas = 0;
   private readonly vapour: Vapour;
+  /** the plane as it's drawn from outside, its wing at work; `ready`: its shaders are, too */
+  readonly drawn: Drawn; private drawnReady = false;
   private readonly prompt = document.createElement("div");
   private readonly dark = document.createElement("div");
   private readonly card = document.createElement("div");
@@ -111,7 +118,7 @@ export class Fly {
     }
     this.crew.strips = this.strips; this.crew.bounds = o.bounds;
     this.crew.before = () => { this.crew.model.origin(this.from.at); this.from.rot.copy(this.crew.model.rot); };
-    this.hud = new FlightHud(o.stage); this.vapour = new Vapour(o.scene);
+    this.hud = new FlightHud(o.stage); this.vapour = new Vapour(o.scene); this.drawn = new Drawn(o.scene, o.mobile);
     for (const [e, c] of [[this.prompt, "drive-prompt"], [this.dark, "flight-dark"], [this.card, "flight-card"]] as const) { e.className = c; e.hidden = true; o.stage.append(e); }
     let kept: Record<string, number> = {}; try { kept = JSON.parse(localStorage.getItem("flight-learned") ?? "{}") as Record<string, number>; } catch { /* (nowhere to keep it: told afresh) */ }
     this.learned = kept && typeof kept === "object" ? kept : {};
@@ -199,7 +206,7 @@ export class Fly {
       this.solid();
       if (m.broke && this.phase === "fly") this.break();
     }
-    const w = trailStrength(m.pos.y, m.engine, m.g, m.air, m.flapDeg / 35, Math.max(m.wet, this.o.air().damp)); this.vapour.update(dt, this.at, this.rot, w.engines, w.tips);
+    const w = trailStrength(m.pos.y, m.engine, m.g, m.air, m.flapDeg / 35, Math.max(m.wet, this.o.air().damp)); this.vapour.update(dt, this.at, this.rot, w.engines, w.tips, w.flaps, this.drawn.tips);
     if (dt > 0 && m.grounded && this.phase === "fly") this.vapour.roll(dt, this.at, this.rot, m.vel, this.soft, m.wet);
     this.push += ((dt > 0 ? (m.air - this.wasV) / dt : 0) - this.push) * Math.min(1, dt * 2.5); this.wasV = m.air;
     // ---- as it's drawn, and told to the airport ----
@@ -223,10 +230,12 @@ export class Fly {
     f.rough = Math.max(m.buffet, m.scrape * 0.8, m.grounded ? clamp(m.speed / 90, 0, 1) * (0.22 + 0.6 * this.soft) : 0, this.jolt);
     this.cams.shake = COMFORT.shake;
     this.cams.update(dt, f, this.o.heightAt);
-    const within = this.cams.inside ? this.plane : null; this.o.planes.within = this.strayed ? null : within;
+    const within = this.cams.inside ? this.plane : null; this.outside(dt, camera);
     // (the yoke goes with whoever's hands it's in: the autopilot moves it by the surfaces; in the player's it follows the stick, and what's being done for them shows only a little)
     const by = (surface: number, hand: number) => (this.crew.pilot.on || this.crew.turningBack ? surface : hand * 0.8 + surface * 0.2);
-    if (within) this.fit().update(dt, this.at, this.rot, this.cams.pos, this.tell(), { pitch: by(m.surfaces.elevator, this.crew.hands.pitch), roll: by(m.surfaces.aileron, this.crew.hands.roll), flaps: m.levers.flaps, gearDown: m.levers.gear });
+    // (the trim's wheels take up, slowly, whatever's being held)
+    if (!m.grounded) this.trim += (m.surfaces.elevator - this.trim) * Math.min(1, dt / 3);
+    if (within) this.fit().update(dt, this.at, this.rot, this.cams.pos, this.tell(), { pitch: by(m.surfaces.elevator, this.crew.hands.pitch), roll: by(m.surfaces.aileron, this.crew.hands.roll), flaps: m.levers.flaps, gearDown: m.levers.gear, trim: this.trim });
     if (within) {
       // (the right hand stays on the throttles taking off and low down coming in, and a moment after they're moved)
       const L = m.levers, v = L.thrust - (L.reverse ? 1 : 0); if (Math.abs(v - this.leverWas) > 0.004) this.leverT = 0; else this.leverT += dt; this.leverWas = v;
@@ -239,11 +248,23 @@ export class Fly {
     return true;
   }
 
+  /** The plane from outside: the airport's drawing of it till ours is ready, then ours. */
+  private outside(dt: number, camera: THREE.PerspectiveCamera): void {
+    const p = this.plane, d = this.drawn, seen = !this.cams.inside || this.strayed; if (!p) return;
+    if (!d.mesh) {
+      const from = flownFrom(this.o.planes, p, this.o.mobile);
+      if (from) { const mesh = d.take(from, DC10_WING); this.drawnReady = !this.o.prepare; d.settle(!this.crew.model.grounded); void this.o.prepare?.([mesh]).catch(() => { /* (they'll be made as it's drawn, then) */ }).then(() => { if (d.mesh === mesh) this.drawnReady = true; }); }
+    }
+    const ours = d.mesh !== null && this.drawnReady; this.o.planes.within = ours || !seen ? p : null;
+    d.update(dt, this.at, this.rot, this.crew.model, { seen: seen && ours, near: camera.position.distanceTo(this.at), lights: this.lights, tall: innerHeight, fov: camera.fov });
+  }
+
   /** the flight deck: made while it's dark on the way in, and its shaders with it, so the view's there at once whenever it's asked for */
   private fit(): FlightDeck {
-    if (!this.deck) { const d = this.deck = new FlightDeck(new Displays(this.strips, { heightAt: this.o.heightAt, ...this.o.bounds })); this.inner.things.push(d.group); void this.o.prepare?.([d.group]); }
+    if (!this.deck) { const d = this.deck = new FlightDeck(new Displays(this.strips, { heightAt: this.o.heightAt, ...this.o.bounds }, { engines: DECKS.dc10.engines, fine: this.o.mobile ? 0.75 : 1 }), DECKS.dc10, this.o.mobile); this.inner.things.push(d.group); void this.o.prepare?.([d.group]); }
     return this.deck;
   }
+  private trim = 0;
   private readonly inner = new InnerView();
   /** What's drawn by itself over the world: the flight deck and the captain, seen from there (null: from anywhere else). */
   get indoors(): InnerView | null { return this.inside && this.deck && !this.strayed ? this.inner : null; }
@@ -281,9 +302,9 @@ export class Fly {
     s.engines = clamp((m.engine - IDLE) / (1 - IDLE), 0, 1); s.lever = m.levers.thrust; s.reverse = m.doors > 0.5; s.gear = m.gear; s.flapDeg = m.flapDeg; s.spoilers = m.spoilers; s.slow = m.grounded ? 0 : m.stallSpeed() * 1.08; s.fast = Math.min(AIRLINER.flaps[m.levers.flaps]!.most, m.levers.gear ? AIRLINER.gearMost : AIRLINER.most);
     s.want = m.grounded && !m.touch ? c.rotate : m.levers.gear ? c.approach : null; s.unit = this.o.options.get("gameplay.speed"); s.x = m.pos.x; s.z = m.pos.z; s.pilot = this.data.pilot;
     if (p.on) { this.holds.speed = p.strip ? p.asked : p.speed; this.holds.heading = compass(p.strip ? p.strip.yaw : p.heading); this.holds.height = p.strip ? p.strip.y : p.height; s.hold = this.holds; } else s.hold = null;
-    s.guide = this.cue; return s;
+    s.guide = this.cue; s.hour = this.o.hour?.() ?? 12; return s;
   }
-  private readonly told: Told = { pitch: 0, roll: 0, heading: 0, track: 0, cas: 0, tas: 0, mach: 0, height: 0, above: 0, climb: 0, engines: 0, lever: 0, reverse: false, gear: 1, flapDeg: 0, spoilers: 0, slow: 0, fast: 200, want: null, unit: "kmh", x: 0, z: 0, pilot: "", hold: null, guide: null };
+  private readonly told: Told = { hour: 12, pitch: 0, roll: 0, heading: 0, track: 0, cas: 0, tas: 0, mach: 0, height: 0, above: 0, climb: 0, engines: 0, lever: 0, reverse: false, gear: 1, flapDeg: 0, spoilers: 0, slow: 0, fast: 200, want: null, unit: "kmh", x: 0, z: 0, pilot: "", hold: null, guide: null };
   private readonly holds = { speed: 0, heading: 0, height: 0 };
   private readonly path: Cue = { right: 0, over: 0, out: 0, name: "" };
   /** the landing cross, while it's lined up with a runway in front of it */
@@ -349,7 +370,7 @@ export class Fly {
   private leave(gone = false): void {
     const m = this.crew.model, p = this.plane; m.running = false;
     if (p) { p.speed = 0; p.thrust = 0; p.landing = p.strobe = p.beacon = false; this.o.planes.ops?.leave(); if (gone) p.stage = "gone"; }
-    this.o.planes.within = null; this.captain?.leave();
+    this.o.planes.within = null; this.captain?.leave(); this.drawn.drop(); this.drawnReady = false;
     this.phase = "none"; this.plane = null; this.hud.update(0, null); this.hud.say(null); this.cue = null; this.card.hidden = true; this.cardKey = "";
   }
   private setDown(at: THREE.Vector3, yaw: number): void {

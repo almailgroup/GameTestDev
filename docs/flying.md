@@ -15,7 +15,9 @@ the airport itself and the planes that fly by themselves.
 | `src/engine/flight/crew.ts` | the two put together at a fixed 120 steps a second, warnings, the map's edge |
 | `src/playground/fly/Fly.ts` | the tie to the game: in and out, the controls, what's solid, crashes, hints, rumble |
 | `src/playground/fly/PlaneCams.ts` | the six views |
-| `src/playground/fly/FlightDeck.ts`, `Displays.ts`, `Captain.ts` | the flight deck, its working screens, the player's own hands on the yoke |
+| `src/playground/fly/FlightDeck.ts`, `Panels.ts`, `Legends.ts`, `Heap.ts` | the flight deck: its shell and levers; the panel, pedestal and overhead board; what's written on them; the shapes it's put together from |
+| `src/playground/fly/Wing.ts`, `Flown.ts`, `Vapour.ts` | the plane from outside, as flown: its wing cut into the parts that move; those moved, the wing bent, its lamps; what it leaves in the air |
+| `src/playground/fly/Displays.ts`, `Captain.ts` | its working screens, the player's own hands on the yoke |
 | `src/playground/fly/FlightHud.ts`, `Vapour.ts` | the display with its landing cross, trails and tyre smoke |
 | `src/engine/audio/OwnPlane.ts` | what it sounds like |
 | `src/world/real/airfield/ops.ts` | the other planes: they hold for the player's, go around, and take its stand back into use |
@@ -78,7 +80,32 @@ off, the world's own lamps with as much of them as gets indoors. So the deck and
 shader squeezes its depth, and edge smoothing and enlarging come after both. Photo mode's camera, once it has left the seat,
 sees the plane from outside. The captain is held by the same code as a car's driver: the yoke has to look like a steering
 wheel to it (`steering.pivot` with a spinning part inside), and if they ever can't be posed the view goes on without them.
-Tests: `tests/flightdeck.test.ts`.
+
+It's made in code, for a kind of plane (`DECKS` in `Panels.ts`: a yoke or a stick by the window, two, three or four throttles),
+18 drawings with the DC-10's moving parts. The pass costs 19 draw calls: at a computer 65,000 triangles of deck and 27,000 of
+the captain, on a phone 32,000 and 21,000. From dusk its own lamps come up (`uGlow`): a wash from under the glareshield, a
+faint one over the pedestal, and the names and scales lit from behind (whatever's bright in the drawn faces). At a computer the
+bar of figures along the top is hidden here, as the screens say it all; a phone keeps three figures. Tests:
+`tests/flightdeck.test.ts`.
+
+## The plane from outside
+
+The one the player flies is drawn by `Flown.ts`, not with the airport's others (`planes.within` tells `Planes.ts` to leave it, and
+its lamps, alone). On the way in `work()` in `Wing.ts` makes a copy of the airport's model with its wing cut along the lines of a
+table (`DC10_WING`, measured off the model): five slats, an aileron near the tip and one between the flaps, five spoilers a side,
+each closed where it was cut. All of the wing is tied to eleven stations along it, two to a corner, so it bends with no shader of
+its own. Gear, flaps, fans, elevators and rudder are still moved by the airport's `Rig`; its paint and its light at night are used as
+they are. Still two draws and its shadow's; lamps, beams and heat are one more each when they're to be seen.
+
+- `wingSet`: what each part does for the controls. The outer aileron rests at speed, when the slats are in; the spoilers help a big roll.
+- `Bend`: the wing as a spring told the lift and the g: 1.5 m up at the tips in flight, further in a pull, down and back at a hard landing.
+- The legs go in and out by the flight model's own springs.
+- Lamps: red left, green right, white behind, two red ones turning, the double flash at the tips, landing lights in the wing roots and
+  on the nose leg. They show on its own skin, and at night on the air ahead.
+- In the air: trails off the engines in the cold high up, threads off the tips in a hard pull or damp air, mist off the flaps' ends slow
+  and low when it's damp, shimmer behind the engines (drawn streaks, not the picture bent), smoke off the tyres as they meet the runway.
+
+Tests: `tests/flownplane.test.ts`.
 
 **Take-off:** flaps are set already. Hold power, pull back at about 260 km/h, a little more when it's heavy (the mark on the speed display), gear up, flaps
 in as it gathers speed. **Landing:** slow to about 270 km/h with the flaps out and the gear down, fly towards the
