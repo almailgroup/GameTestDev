@@ -48,6 +48,11 @@ export class GlassHud {
         }`,
     });
     const part = jet.part("hud"); if (!part) return;
+    // (the F/A-18F's is the whole unit, with no pane of its own: ours stands in it, leant back as they are)
+    if (jet.model.id === "f18") {
+      const [w, y0, z0, y1, z1] = PANE, at = new THREE.Float32BufferAttribute([w, y0, z0, -w, y0, z0, -w, y1, z1, w, y1, z1], 3), geo = new THREE.BufferGeometry(); geo.setAttribute("position", at); geo.setAttribute("aPlane", at); geo.setIndex([0, 1, 2, 0, 2, 3]);
+      const m = new THREE.Mesh(geo, this.material); m.renderOrder = 5; m.userData.glassHud = true; m.frustumCulled = false; jet.root.add(m); this.glass.push(m); this.reach(new THREE.Box3(new THREE.Vector3(-w, y0, z1), new THREE.Vector3(w, y1, z0)), eye); return;
+    }
     jet.root.updateMatrixWorld(true); const back = jet.root.matrixWorld.clone().invert(), M = new THREE.Matrix4(), V = new THREE.Vector3(), box = new THREE.Box3(), had: THREE.Mesh[] = [];
     part.traverse(o => { if (o instanceof THREE.Mesh && !o.userData.glassHud) had.push(o); });
     for (const o of had) {
@@ -56,6 +61,10 @@ export class GlassHud {
       const geo = new THREE.BufferGeometry(); geo.setAttribute("position", from); geo.setIndex(o.geometry.index); geo.setAttribute("aPlane", new THREE.BufferAttribute(p, 3));
       const m = new THREE.Mesh(geo, this.material); m.renderOrder = 5; m.userData.glassHud = true; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); m.frustumCulled = false; o.parent!.add(m); this.glass.push(m);
     }
+    this.reach(box, eye);
+  }
+  /** how much of the picture shows on glass this big, from the seat */
+  private reach(box: THREE.Box3, eye: THREE.Vector3): void {
     const far = (box.min.z + box.max.z) / 2 - eye.z, deg = (v: number) => Math.atan2(v, far) / D; if (far > 0.1) { this.wide = Math.min(10.5, deg(box.max.x)); this.low = Math.max(-16, deg(box.min.y - eye.y)); this.high = Math.min(6, deg(box.max.y - eye.y)); }
   }
 
@@ -104,3 +113,5 @@ export class GlassHud {
   dispose(): void { for (const m of this.glass) m.removeFromParent(); this.texture.dispose(); this.material.dispose(); }
 }
 const clamp = THREE.MathUtils.clamp;
+/** half its width; its foot, up and ahead; its top */
+const PANE = [0.088, 3.265, 6.885, 3.462, 6.735] as const;

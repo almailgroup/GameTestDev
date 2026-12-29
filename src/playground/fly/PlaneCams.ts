@@ -130,6 +130,8 @@ export class PlaneCams {
       return;
     }
     // ---- fixed to it ----
+    // (out over the wing, or off the fin: the plane itself is only metres away, however high up it is)
+    if (v !== "cockpit") this.clear = v === "wing" ? 2 : 4;
     const at = v === "cockpit" ? this.eyes : v === "wing" ? this.window : this.fin;
     if (v === "cockpit") {
       // the head gives a little: pressed back, pressed down, and settles
