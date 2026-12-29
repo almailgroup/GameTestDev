@@ -9,6 +9,7 @@
  * whichever of the two scripts it's written in. Nothing is made up: a place with only an Arabic
  * name shows just that. Pure data and arithmetic (no DOM, no three.js): the tests read it.
  */
+import { BASE } from "./military/base/layout";
 import { footCentre, type Site, type SiteKind } from "./sites";
 
 /** one place as map.json has it: [place=*, name, name:en, name:ar, population, x, z, size] (size: half its bounds' diagonal, m; 0 for a node) */
@@ -130,7 +131,9 @@ export function landmarkNames(sites: readonly Site[], colour: Record<SiteKind, s
     if (!LANDMARK_KINDS.has(s.kind) || s.listed === false || /\d$/.test(s.name)) continue;
     const [x, z] = footCentre(s), key = nameKey(s.name);
     if (places.some(p => nameKey(p.en) === key && Math.hypot(p.x - x, p.z - z) < 3000)) continue;
-    out.push({ en: s.name, ar: "", x, z, tier: 5, kind: "landmark", pop: 0, dot: colour[s.kind], height: s.height });
+    // (the air base alone in the desert: named from as far off as a town, and in both languages)
+    const base = s.id === "airbase";
+    out.push({ en: s.name, ar: base ? BASE.nameAr : "", x, z, tier: base ? 2 : 5, kind: "landmark", pop: 0, dot: colour[s.kind], height: s.height });
   }
   return out;
 }
