@@ -578,7 +578,8 @@ def hood(w, over="sweatshirt_m"):
         if h[0] is not None:
             at, n = np.array(h[0]), np.array(h[1])
             gap = float(np.dot(p - at, n))
-            if gap < 0.003:
+            # (its underside goes in under the sweatshirt's own neck, where nobody sees how)
+            if gap < 0.003 and k < 5.5:
                 p = p + n * (0.003 - gap)
         return p
 
@@ -607,6 +608,11 @@ def hood(w, over="sweatshirt_m"):
         S = hats.Sheets()
         a = np.linspace(-np.pi, np.pi, angles + 1)
         G = np.array([[around(x, k) for k in ks] for x in a])
+        for _ in range(2 if cord else 1):
+            # (and each fold runs on evenly round to the next)
+            R = G[:-1]
+            G[:-1] = R + ((np.roll(R, 1, 0) + np.roll(R, -1, 0)) / 2 - R) * 0.5
+            G[-1] = G[0]
         o = np.array([0, 1.46, -0.03])
         S.add(G, (0, 0, 1, 0.62), o)
         S.add(pouch(*pocket), (0, 0.64, 0.70, 1.0), [0, 1.0, 0])
@@ -864,18 +870,8 @@ def recipes(w, add):
 
     def collar():
         """a stand collar, for what is cut like the sweatshirt: a tracksuit's top, a chef's jacket, a rider's"""
-        made = sweat_cut()
-        n = len(made.part.p)
-        # (well clear of the neck: a few big faces round it, and it showed through between two of them in front)
-        raised(w, made, 0.047, clear=0.0160)
-        P = made.part
-        P.tris = P.tris[(P.tris >= n).any(1)]
-        a = np.arctan2(P.pose[:, 0], P.pose[:, 2])
-        P.uv = np.stack([0.5 + a / (2 * np.pi) * 0.96, np.clip(0.05 + 0.9 * (P.pose[:, 1] - 1.45) / 0.11, 0, 1)], 1)
-        made.tile, made.size, made.extra = "collar_m", (128, 32), {}
-        made.colour, made.normal, made.mask = np.full((32, 128, 3), bake.srgb(np.array(bake.NEUTRAL)), np.float32), None, None
-        P.thin((190, 70, 24))
-        return made
+        import collars
+        return collars.upright(w, "sweatshirt_m")
 
     add("collar_m", collar)
     # a tracksuit's top: a zip up the front, a band down each sleeve
