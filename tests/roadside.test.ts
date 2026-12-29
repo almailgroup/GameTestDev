@@ -49,5 +49,9 @@ describe("somebody stopped at the side of the road", () => {
     const s = road(FOR.thirst); s.dry(); s.run(70, 0, 0); s.run(1, s.man.x + 1, s.man.z); s.prompts.get("help")!.act(); expect(s.r.helping).toBe(false); expect(s.log.at(-1)).toBe("You've no water on you");
     const t = road(FOR.tyre); t.run(70, 0, 0); t.run(1, t.man.x + 1, t.man.z); t.prompts.get("help")!.act(); t.run(2, t.man.x + 1, t.man.z); t.run(0.2, t.man.x + 12, t.man.z); expect(t.r.now!.state).toBe("waiting"); expect(t.down()).toBe(false); expect(t.earned).toEqual([]);
   });
+  it("whoever it was is wanted elsewhere: before you've met there's somebody by the car all the same", () => {
+    const s = road(FOR.battery); s.run(70, 0, 0); const n = s.r.now!; s.run(1, n.at.x + 25, n.at.z);
+    s.man.gone = true; s.run(1, n.at.x + 25, n.at.z); expect(s.man.gone).toBe(false); expect(n.e!.here).toBe(true);
+  });
   it("nobody's thirsty in the cold", () => { const s = road(FOR.thirst); s.run(70, 0, 0, { hot: false }); expect(s.r.now!.woe).not.toBe("thirst"); });
 });

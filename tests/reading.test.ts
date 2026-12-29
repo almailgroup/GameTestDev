@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Controls } from "../src/engine/core/Input";
 import { PLAQUES } from "../src/game/body/plaques";
 import { Reading } from "../src/game/body/Reading";
-import { SITE_DEFS } from "../src/world/real/sites";
+import { allSites, approach, footCentre, onFoot, SITE_DEFS } from "../src/world/real/sites";
 
 interface El { tag: string; textContent: string; className: string; hidden: boolean; children: El[]; dir: string; fire: () => void }
 const el = (tag: string): El => {
@@ -19,7 +19,7 @@ function at(o: { clear?: (x: number, z: number) => boolean; ar?: boolean } = {})
   const pos = new THREE.Vector3(), move = { heading: 0 }; let n = 0;
   const r = new Reading({
     stage: stage as never, scene, input: { padTapped: (k: string) => taps.has(k), tapped: () => false, lastDevice: "controller" } as never, player: { character: { root: { position: pos } }, move } as never,
-    prompt: (k, p) => { if (p) prompts.set(k, p.act); else prompts.delete(k); }, say: t => (o.ar ? t.ar : t.en), places: [{ id: "towers", x: 0, z: 0, heading: 0 }, { id: "nothing-written", x: 5, z: 0, heading: 0 }],
+    prompt: (k, p) => { if (p) prompts.set(k, p.act); else prompts.delete(k); }, say: t => (o.ar ? t.ar : t.en), places: [{ id: "towers", x: 0, z: 0 }, { id: "nothing-written", x: 5, z: 0 }], arrive: () => ({ x: 0, z: 0, heading: 0 }),
     ground: () => 2, clear: (x, _y, z) => o.clear?.(x, z) ?? true, solid: () => { const i = ++n; solid.add(i); return () => solid.delete(i); },
   });
   const step = (secs: number, c: Partial<Controls> = {}) => { const ctl = { moveX: 0, moveY: 0, ...c } as Controls; for (let t = 0; t < secs; t += 0.1) r.update(0.1, true, ctl); taps.clear(); return ctl; };
@@ -35,9 +35,16 @@ describe("the plaques", () => {
   });
   it("one's put up by the landmark as you come, off to a side of where you arrive, solid; and away again behind you", () => {
     const s = at(); s.pos.set(300, 2, 0); s.step(1); expect(s.scene.children.length).toBe(0);
-    s.pos.set(100, 2, 0); s.step(1); expect(s.scene.children.length).toBe(1); expect(s.solid.size).toBe(1);
+    s.pos.set(60, 2, 0); s.step(1); expect(s.scene.children.length).toBe(1); expect(s.solid.size).toBe(1);
     const [q] = s.r.stones; expect(Math.abs(q!.x)).toBeGreaterThan(1); expect(q!.y).toBe(2);
     s.pos.set(300, 2, 0); s.step(1); expect(s.scene.children.length).toBe(0); expect(s.solid.size).toBe(0);
+  });
+  it("a big landmark's is by its own edge, not by its middle nor far off on the road", () => {
+    const jacc = allSites().find(q => q.id === "jacc")!, from: [number, number] = [-1760, 1489], [x, z] = approach(jacc, from), [cx, cz] = footCentre(jacc);
+    expect(Math.hypot(cx - from[0], cz - from[1])).toBeGreaterThan(150);
+    expect(onFoot(jacc, x, z, 12)).toBe(false); expect(onFoot(jacc, x, z, 16)).toBe(true);
+    // (come to it close by: there)
+    const near: [number, number] = [x + (x - cx) * 0.05, z + (z - cz) * 0.05]; expect(approach(jacc, near)).toEqual(near);
   });
   it("where there's no room it's further round; nowhere, there's none", () => {
     const s = at({ clear: x => x < 0 }); s.step(1); expect(s.r.stones[0]!.x).toBeLessThan(0);
@@ -51,8 +58,11 @@ describe("the plaques", () => {
       s.move.heading = 0; s.step(1); s.prompts.get("read")!();
       expect(s.card.hidden).toBe(false); expect(s.card.children[0]!.textContent).toBe(ar ? PLAQUES.towers!.name.ar : "Kuwait Towers");
       expect(s.step(0.5, { moveX: 0.4 }).moveX).toBe(0); expect(s.r.reading).toBe(true);
+      expect(s.prompts.has("read")).toBe(true);
       if (ar) s.step(0.2, { moveY: 1 }); else { s.taps.add("B"); s.step(0.1); }
-      expect(s.r.reading).toBe(false); expect(s.card.hidden).toBe(true);
+      expect(s.r.reading).toBe(false); expect(s.card.hidden).toBe(true); expect(s.prompts.has("read")).toBe(false);
+      // (and by the button that opened it)
+      s.step(1); s.prompts.get("read")!(); s.prompts.get("read")!(); expect(s.r.reading).toBe(false);
     }
   });
 });

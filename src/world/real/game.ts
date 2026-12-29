@@ -86,7 +86,7 @@ import { SEA } from "./ground";
 import { ringsFor, type Rings } from "./ring";
 import { RealWildlife } from "./wildlife";
 import { CampFires } from "./campFires";
-import { allSites, footCentre, footprint, footRadius, polysOverlap, resolve, suppression, type Site } from "./sites";
+import { allSites, approach, footCentre, footprint, footRadius, polysOverlap, resolve, suppression, type Site } from "./sites";
 import { loadRoadsideIndex, roadsideSites } from "./roadside/data";
 import { RealRoadside } from "./roadside/RealRoadside";
 import { RealInteriors } from "./interiors/RealInteriors";
@@ -707,8 +707,18 @@ export async function startReal(s: Shared): Promise<void> {
     gestures = new Gestures({ stage, input, player, crowd, traffic, breathe: () => { b.vitals.s.breath = Math.min(b.vitals.most, b.vitals.s.breath + 12); } });
     reading = new Reading({
       stage, scene, input, player, prompt: (key, p) => mine.world.prompt(key, p), say: t => own.settings.pick(t),
-      places: (map?.places ?? []).filter(p => p.site).map(p => ({ id: p.site!.id, x: p.x, z: p.z, heading: p.heading })), ground: (x, z) => floorAt(x, z),
-      clear: (x, y, z) => y > SEA + 0.3 && !onRoads(rw.nearRoads(), x, z, 1.4) && !probe.boxHits({ x, y: y + 0.75, z }, 1.1, 1.1, 1.1, 0),
+      places: (map?.places ?? []).filter(p => p.site).map(p => ({ id: p.site!.id, x: p.x, z: p.z })),
+      arrive: id => {
+        const p = map?.places.find(q => q.site?.id === id);
+        if (!p || !rw.isLoaded(p.x, p.z)) return null;
+        const at = p.exact ? p : placeAt(p.x, p.z).at, [cx, cz] = footCentre(p.site!);
+        if (p.exact) return { x: at.x, z: at.z, heading: p.heading };
+        const [x, z] = approach(p.site!, [at.x, at.z]);
+        return { x, z, heading: Math.atan2(cx - x, cz - z) };
+      },
+      // (the ground that's stood on: a paved square may lie over the land)
+      ground: (x, z) => { const y = floorAt(x, z); return probe.groundY(x, y + 1.2, z, 1.6) ?? y; },
+      clear: (x, y, z) => y > SEA + 0.3 && !onRoads(rw.nearRoads(), x, z, 0.6) && !probe.boxHits({ x, y: y + 0.75, z }, 1.1, 1.1, 1.1, 0),
       solid: (x, y, z, yaw, w, h, d) => { const b = solids.addBox({ x: w, y: h, z: d }, { x, y: y + h / 2, z }, { rotation: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) } }); return () => solids.remove(b); },
     });
     pushing = new Pushing({
@@ -768,7 +778,7 @@ export async function startReal(s: Shared): Promise<void> {
       } : null);
     };
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures, rest, ledges, pushing, reading, day, things, stranded, traces, camps, sandHire });
+    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures, rest, ledges, pushing, reading, probe, day, things, stranded, traces, camps, sandHire });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -894,12 +904,14 @@ export async function startReal(s: Shared): Promise<void> {
       if (day && !paused) { day.hold(ctl); day.step(raw * timeScale); }
       if (!paused) things?.hold(ctl, input.padTapped("B") || input.tapped("KeyZ"));
       // (sat down, leaning, or keeping along a wall: he goes where that has him)
+      // (B or X shuts a plaque's card, and does nothing else that frame)
+      const read = !!reading?.reading;
       reading?.update(real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && player.gettingUp <= 0 && !player.perch && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !byDoor && !drive.boarding, ctl);
       const move = { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX };
       const onEdge = ledges?.update(paused ? 0 : raw * timeScale, real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && player.gettingUp <= 0 && !player.perch && !rest?.resting && !rest?.cover && !body?.picking && !things?.busy && !folk?.on && !byDoor && !drive.prompting, ctl, move) ?? null;
       const atCar = pushing && !onEdge ? pushing.update(paused ? 0 : raw * timeScale, real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && !player.crouched && player.gettingUp <= 0 && !player.perch && !rest?.resting && !rest?.cover && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !byDoor && !trouble?.yielded && !drive.boarding, ctl, move) : null;
       const kept = onEdge ?? atCar ?? rest?.update(paused ? 0 : raw * timeScale, real, {
-        free: game && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !folk?.still && !byDoor && !drive.prompting,
+        free: game && !read && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !folk?.still && !byDoor && !drive.prompting,
         wary: !!trouble?.close, indoors: !!rooms?.inside, asked: !!camps?.offering,
       }, ctl, move) ?? null;
       if (kept) player.control({ x: kept.x, z: kept.z, mode: "walk", jump: false, aim: false, aimYaw: kept.yaw, face: true });
@@ -910,7 +922,7 @@ export async function startReal(s: Shared): Promise<void> {
         face: (stepping = ownEyes.share > 0 && sidestep(ctl.moveX, ctl.moveY, stepping)) || (folk?.facing ?? null) !== null,
       });
       player.aimPitch = -(follow.pitch - 0.22);
-      trouble?.controls(real, game && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !things?.busy && !folk?.still, !folk?.on, { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX }, ctl.punch && !paused);
+      trouble?.controls(real, game && !read && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !things?.busy && !folk?.still, !folk?.on, { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX }, ctl.punch && !paused);
       if (ctl.punch && !paused && !trouble?.yielded) player.attack();
       if (ctl.crouch && !paused) player.toggleCrouch();
     }

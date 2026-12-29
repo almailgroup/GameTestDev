@@ -59,6 +59,19 @@ describe("sitting down", () => {
     for (let t = 0; t < 5; t += STEP) b.tick();
     for (const side of ["l", "r"]) { expect(at(p, `foot_${side}`).y).toBeGreaterThan(legs + 0.02); expect(at(p, `foot_${side}`).y).toBeLessThan(legs + 0.16); expect(Math.hypot(at(p, `foot_${side}`).x, at(p, `foot_${side}`).z)).toBeLessThan(0.5); }
   }, 60000);
+  it("is one way of sitting for every seat: a camp's cushions and chairs, a street's and a room's, and never two asked at once", () => {
+    for (const [out, camp] of [[true, true], [false, true], [true, false]] as const) {
+      const p = b.start(0, 0.9, 0), up = new Map<string, { text: { en: string }; act: () => void }>(), place = { yours: false };
+      const rest = new Rest({
+        input: { padHeld: () => false, keyHeld: () => false, padTapped: () => false, tapped: () => false, lastDevice: "keyboard" } as never, player: p, inside: () => [], cast: () => null,
+        life: { freeSeat: () => (out ? { x: 0, z: 0, yaw: 0, place } : null) } as never, camp: () => (camp ? { x: 0.1, y: 0, z: 0, yaw: 0, low: 0.2, text: { en: "Sit by the fire", ar: "" } } : null),
+        prompt: (k, q) => { if (q) up.set(k, q); else up.delete(k); },
+      });
+      rest.update(0.3, 0.3, { free: true, wary: false, indoors: false }, { moveX: 0, moveY: 0 } as Controls, { x: 0, z: 0 });
+      expect([...up.keys()]).toEqual(["rest"]); expect(up.get("rest")!.text.en).toBe(camp && !out ? "Sit by the fire" : "Sit down");
+      up.get("rest")!.act(); expect(p.perch).not.toBe(null); expect(up.size).toBe(0); expect(rest.resting).toBe(true);
+    }
+  });
   it("not in the air, or twice over; and knocked off it he's off it", () => {
     const p = b.start(0, 0.9), seat = { x: 0, y: 0, z: 0, yaw: 0 };
     b.hold(0.3);

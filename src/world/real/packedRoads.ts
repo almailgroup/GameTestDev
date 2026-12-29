@@ -4,7 +4,7 @@
  * which has the tile's layout.
  */
 import { lampPhase } from "./life/roads";
-import { urbanRoads } from "./streets/layout";
+import { turningRadius, urbanRoads } from "./streets/layout";
 import type { RealTile, RoadClass } from "./types";
 
 /** the road classes, by their number in a packed road */
@@ -25,6 +25,9 @@ export interface PackedRoad {
   /** its start, its end, is a junction (three or more roads meet there) */
   ja: boolean;
   jb: boolean;
+  /** the turning circle's radius where it starts, where it ends (0: none) */
+  ca: number;
+  cb: number;
   /** where its street lamps start (life/roads.ts lampPhase) */
   phase: number;
 }
@@ -33,6 +36,9 @@ export interface PackedRoad {
 export function packRoads(tile: RealTile): Float32Array {
   const urban = urbanRoads(tile), deg = new Map<number, number>();
   for (const nd of tile.nodes) deg.set(nd.id, nd.kind === "edge" ? 0 : nd.degree);
+  const turning = tile.points.filter(p => p.kind === "turning_circle"), dead = new Set(tile.nodes.filter(nd => nd.kind !== "edge" && nd.degree <= 1).map(nd => nd.id));
+  // (as streets/layout.ts has them)
+  const circle = (id: number, p: readonly number[]): boolean => dead.has(id) && turning.some(t => Math.hypot(t.x - p[0]!, t.z - p[1]!) < 6);
   let n = 1;
   for (const r of tile.roads) n += 4 + r.pts.length * 3;
   const a = new Float32Array(n);
@@ -42,7 +48,8 @@ export function packRoads(tile: RealTile): Float32Array {
     a[o++] = r.pts.length;
     a[o++] = r.width;
     a[o++] = Math.max(0, CLASSES.indexOf(r.cls)) | (r.oneWay ? 16 : 0) | (!r.bridge && !r.tunnel && r.layer === 0 ? 32 : 0) | (r.roundabout ? 64 : 0)
-      | (urban[k] ? 128 : 0) | ((deg.get(r.a) ?? 0) >= 3 ? 256 : 0) | ((deg.get(r.b) ?? 0) >= 3 ? 512 : 0);
+      | (urban[k] ? 128 : 0) | ((deg.get(r.a) ?? 0) >= 3 ? 256 : 0) | ((deg.get(r.b) ?? 0) >= 3 ? 512 : 0)
+      | (circle(r.a, r.pts[0]!) ? 1024 : 0) | (circle(r.b, r.pts[r.pts.length - 1]!) ? 2048 : 0);
     a[o++] = lampPhase(r.way);
     r.pts.forEach(([x, z], q) => { a[o++] = x; a[o++] = z; a[o++] = r.ys[q] ?? 0; });
   });
@@ -55,7 +62,8 @@ export function unpackRoads(a: Float32Array): PackedRoad[] {
   for (let k = 0, n = a[0]!; k < n; k++) {
     const m = a[o++]!, width = a[o++]!, f = a[o++]!, phase = a[o++]!, pts: [number, number][] = new Array(m), ys: number[] = new Array(m);
     for (let q = 0; q < m; q++, o += 3) { pts[q] = [a[o]!, a[o + 1]!]; ys[q] = a[o + 2]!; }
-    out.push({ pts, ys, width, cls: CLASSES[f & 15] ?? "residential", oneWay: !!(f & 16), flat: !!(f & 32), roundabout: !!(f & 64), urban: !!(f & 128), ja: !!(f & 256), jb: !!(f & 512), phase });
+    const round = turningRadius(width);
+    out.push({ pts, ys, width, cls: CLASSES[f & 15] ?? "residential", oneWay: !!(f & 16), flat: !!(f & 32), roundabout: !!(f & 64), urban: !!(f & 128), ja: !!(f & 256), jb: !!(f & 512), ca: f & 1024 ? round : 0, cb: f & 2048 ? round : 0, phase });
   }
   return out;
 }

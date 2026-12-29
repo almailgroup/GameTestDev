@@ -12,8 +12,9 @@ export interface ReadingWorld {
   stage: HTMLElement; scene: THREE.Scene; input: Input; player: Player;
   prompt: (key: string, p: { text: Text; at: () => { x: number; z: number }; r: number; act: () => void } | null) => void;
   say: (t: Text) => string;
-  /** where you arrive at each landmark, and the way it's from there */
-  places: readonly { id: string; x: number; z: number; heading: number }[];
+  /** each landmark's way in; `arrive` is where you're put down going there, and the way it's from that */
+  places: readonly { id: string; x: number; z: number }[];
+  arrive: (id: string) => { x: number; z: number; heading: number } | null;
   ground: (x: number, z: number) => number;
   /** room for it there: off the road, nothing stood on it, not in the sea */
   clear: (x: number, y: number, z: number) => boolean;
@@ -21,11 +22,27 @@ export interface ReadingWorld {
 }
 interface Stone { p: Plaque; x: number; y: number; z: number; yaw: number; mesh: THREE.Object3D; free: () => void }
 /** put up when he's this near, m, and away again */
-const NEAR = 130, GONE = 170;
+const NEAR = 70, GONE = 110;
+/** a landmark's middle may be this far from the way in to it, m */
+const WIDE = 420;
 const W = 0.62, H = 0.92, D = 0.3;
+
+/** where one may stand: m on from where you come to it, and to the side (never right in your way) */
+const SPOTS: readonly (readonly [number, number])[] = (() => {
+  const all: [number, number][] = [[3.5, 1.8], [3.5, -1.8]];
+  for (let on = -8; on <= 34; on += 2) for (let side = -14; side <= 14; side += 2) if (Math.hypot(on, side) > 2.5 && (side || on > 8)) all.push([on, side]);
+  const far = ([on, side]: readonly [number, number]): number => Math.hypot(on - 3, side * 1.2) + (on < 1 ? 26 : 0);
+  return all.sort((a, b) => far(a) - far(b));
+})();
+/** how many are looked at in one go */
+const TRIES = 14;
 
 export class Reading {
   private readonly up = new Map<string, Stone>();
+  /** where each is come to from */
+  private readonly ways = new Map<string, { x: number; z: number; heading: number }>();
+  /** how far down the list of places it's been looked for */
+  private readonly tried = new Map<string, number>();
   private readonly card = document.createElement("div");
   private look = 0;
   private open: Stone | null = null;
@@ -44,7 +61,7 @@ export class Reading {
     const { o } = this, { input } = o, p = o.player.character.root.position;
     if (this.open) {
       this.since += real;
-      const s = this.open, done = this.since > 0.25 && (input.padTapped("B") || input.padTapped("Y") || input.padTapped("A") || input.tapped("KeyE") || input.tapped("Space") || input.tapped("KeyZ") || ctl.punch || Math.hypot(ctl.moveX, ctl.moveY) > 0.7);
+      const s = this.open, done = this.since > 0.25 && (input.padTapped("B") || input.padTapped("A") || input.tapped("Space") || input.tapped("KeyZ") || ctl.punch || Math.hypot(ctl.moveX, ctl.moveY) > 0.7);
       ctl.jump = ctl.punch = ctl.crouch = false;
       if (done || !free || Math.hypot(s.x - p.x, s.z - p.z) > 2.6) this.shut(); else ctl.moveX = ctl.moveY = 0;
       return;
@@ -52,10 +69,13 @@ export class Reading {
     if ((this.look -= real) > 0) return;
     this.look = 0.4;
     for (const at of o.places) {
-      const words = PLAQUES[at.id], have = this.up.get(at.id), d = Math.hypot(at.x - p.x, at.z - p.z);
+      const words = PLAQUES[at.id], have = this.up.get(at.id);
       if (!words) continue;
-      if (!have && d < NEAR) this.raise(at, words);
-      else if (have && d > GONE) { have.mesh.removeFromParent(); have.free(); this.up.delete(at.id); }
+      if (!have) {
+        let to = this.ways.get(at.id);
+        if (!to && Math.hypot(at.x - p.x, at.z - p.z) < WIDE) { to = o.arrive(at.id) ?? undefined; if (to) this.ways.set(at.id, to); }
+        if (to && Math.hypot(to.x - p.x, to.z - p.z) < NEAR) this.raise(at.id, to, words);
+      } else if (Math.hypot(have.x - p.x, have.z - p.z) > GONE) { have.mesh.removeFromParent(); have.free(); this.up.delete(at.id); }
     }
     let near: Stone | null = null;
     if (free) for (const s of this.up.values()) {
@@ -68,29 +88,37 @@ export class Reading {
 
   private show(s: Stone): void {
     const { o } = this;
-    o.prompt("read", null);
+    // (the same button puts it away: and isn't a car's door meanwhile)
+    o.prompt("read", { text: T("Done", "تم"), at: () => s, r: 2.7, act: () => this.shut() });
     this.open = s; this.since = 0;
     this.card.replaceChildren();
     const add = (tag: string, text: string, cls = "") => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; this.card.append(e); };
     add("h2", o.say(s.p.name));
     s.p.lines.forEach((l, i) => add("p", o.say(l), i ? "" : "when"));
-    add("small", o.input.lastDevice === "controller" ? "B: done" : o.input.lastDevice === "touch" ? "Tap to close" : "E: done");
     this.card.setAttribute("aria-label", o.say(s.p.name));
     this.card.dir = "auto"; this.card.hidden = false;
   }
-  private shut(): void { this.open = null; this.card.hidden = true; }
+  private shut(): void { this.open = null; this.card.hidden = true; this.o.prompt("read", null); this.look = 0.4; }
 
-  /** By the way in, a little to one side of it; on the first bit of ground with room. */
-  private raise(at: { id: string; x: number; z: number; heading: number }, p: Plaque): void {
-    const { o } = this, s = Math.sin(at.heading), c = Math.cos(at.heading);
-    for (const [on, side] of [[3.5, 1.8], [3.5, -1.8], [2, 3], [2, -3], [6, 2.5], [6, -2.5], [0, 4.5], [0, -4.5], [-3, 3], [-3, -3], [9, 0]] as const) {
+  /**
+   * By the way in, a little to one side of it: nearest first, and the landmark's side of the road before
+   * the other; on the first bit of ground with room. (A few places at a time: it's looked for again and
+   * again till there is one.)
+   */
+  private raise(id: string, at: { x: number; z: number; heading: number }, p: Plaque): void {
+    const { o } = this, s = Math.sin(at.heading), c = Math.cos(at.heading), from = this.tried.get(id) ?? 0;
+    this.tried.set(id, from + TRIES >= SPOTS.length ? 0 : from + TRIES);
+    for (const [on, side] of SPOTS.slice(from, from + TRIES)) {
       const x = at.x + s * on + c * side, z = at.z + c * on - s * side, y = o.ground(x, z);
       if (Math.abs(o.ground(x + 0.4, z) - y) > 0.08 || Math.abs(o.ground(x, z + 0.4) - y) > 0.08 || !o.clear(x, y, z)) continue;
-      // (its face to whoever's come: the landmark behind it)
-      const yaw = at.heading + Math.PI, mesh = this.shape().clone();
+      // (its face to whoever's come: the landmark behind it; and room to stand and read it)
+      const yaw = at.heading + Math.PI, rx = x + Math.sin(yaw), rz = z + Math.cos(yaw), ry = o.ground(rx, rz);
+      if (Math.abs(ry - y) > 0.12 || !o.clear(rx, ry, rz)) continue;
+      const mesh = this.shape().clone();
       mesh.position.set(x, y, z); mesh.rotation.y = yaw;
       o.scene.add(mesh);
-      this.up.set(at.id, { p, x, y, z, yaw, mesh, free: o.solid(x, y, z, yaw, W, H, D) });
+      this.up.set(id, { p, x, y, z, yaw, mesh, free: o.solid(x, y, z, yaw, W, H, D) });
+      this.tried.delete(id);
       return;
     }
   }
