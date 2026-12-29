@@ -696,7 +696,9 @@ function* kubbar(k: Kit, c: SiteCtx): Steps {
     n++;
   }
   yield;
-  for (const [x, z, r] of [[-214, -66, 11], [-126, -190, 13], [22, -226, 14], [112, -208, 10], [-212, 136, 9], [-222, -30, 7], [66, -222, 8], [-90, -210, 8]] as const) {
+  for (const [x0, z0, r] of [[-214, -66, 11], [-126, -190, 13], [22, -226, 14], [112, -208, 10], [-212, 136, 9], [-222, -30, 7], [66, -222, 8], [-90, -210, 8]] as const) {
+    // (out from the shore till it's all under water)
+    const L = Math.hypot(x0, z0), dry = (o: number) => { for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; if (g(x0 * o + Math.cos(a) * r * 1.6, z0 * o + Math.sin(a) * r * 1.2) > -0.9) return true; } return false; }; let o = 1; while (o < 1.5 && dry(o)) o += 2 / L; const x = x0 * o, z = z0 * o;
     // (rounded, its coral thickest in the middle and thinning out to the sand)
     const a0 = q() * TAU, out = (a: number) => r * (1 + 0.16 * Math.sin(a * 3 + a0) + 0.1 * Math.sin(a * 5 + a0 * 2)), n = 26, rings = [0, 0.35, 0.65, 0.88, 1.08];
     k.lod(0);
