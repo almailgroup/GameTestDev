@@ -17,6 +17,7 @@ import { HALLS, type Hall, type Level, type Place } from "./draft";
 import { Flights } from "./flights";
 import { F0, G, MID, toLocal, toWorld, TURN, U, type P2 } from "./frame";
 import { CLEAR } from "./glass";
+import { Greens } from "./greens";
 import type { FloorMap } from "./floormap";
 import { layFloor, terminalMaterial } from "./materials";
 import { Carriers, SlidingDoors, Steps } from "./moving";
@@ -63,6 +64,7 @@ export class Terminal {
   private bodies: unknown[] = [];
   private solid = false;
   private carriers: Carriers | null = null; private stepsOf: Steps | null = null; private doors: SlidingDoors | null = null; private boards: Boards | null = null;
+  greens: Greens | null = null; private readonly frustum = new THREE.Frustum(); private readonly eye = new THREE.Matrix4();
   private signMat: THREE.MeshBasicMaterial | null = null;
   private tick = 0; private minute = 0; private was = -1; private rate = 1 / 60;
   private readonly light = { x: 0, y: 0, z: 0, i: 0 };
@@ -128,6 +130,7 @@ export class Terminal {
       for (const { hall, mesh } of self.boards.meshes(d.screens, turn)) self.add(hall, mesh);
       yield;
       self.stepsOf = new Steps(d.movers); self.group.add(self.stepsOf.mesh); yield;
+      self.greens = new Greens(d.greens, self.o.mobile); self.group.add(self.greens.group); yield;
       self.doors = new SlidingDoors(d.sliders); self.group.add(self.doors.mesh);
     })();
   }
@@ -199,6 +202,7 @@ export class Terminal {
       const m = this.o.hour() * 60; if (this.was >= 0) { const g = (m - this.was + 1440) % 1440; if (g > 0 && g < 30) this.rate = g / 1.5; } this.was = m; this.minute = m;
       const st = standsOf(), ops = this.o.planes?.ops; this.flights.update(ops ? ops.planes : [], k => st[k]?.name ?? "", m, this.rate);
     }
+    if (this.greens) { this.frustum.setFromProjectionMatrix(this.eye.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); this.greens.update(camera, this.frustum, this.halls); }
     if (this.halls.size && this.boards) this.boards.update(this.flights, this.minute);
     for (const w of this.dwellers) w.update(dt, { at, camera, night, halls: this.halls, inside: this.inside });
     this.lamp(p, at, night);
@@ -242,9 +246,9 @@ export class Terminal {
     for (const w of this.dwellers) w.dispose(); this.dwellers.length = 0; this.offers.length = 0;
     for (const m of this.meshes) { m.mesh.geometry.dispose(); m.mesh.removeFromParent(); } this.meshes.length = 0; this.halls.clear(); this.inside = null; this.prompt = null; this.stats.chunks = this.stats.triangles = 0;
     this.stepsOf?.mesh.removeFromParent(); this.stepsOf?.dispose(); this.stepsOf = null; this.doors?.mesh.removeFromParent(); this.doors?.dispose(); this.doors = null; this.boards?.dispose(); this.boards = null;
-    this.signs?.bitmap.close(); this.signs = undefined; this.signMat?.map?.dispose(); this.signMat?.dispose(); this.signMat = null; if (this.o.lamps && this.light.i) { this.light.i = 0; this.o.lamps.lend = null; } this.drop();
+    this.greens?.dispose(); this.greens = null; this.signs?.bitmap.close(); this.signs = undefined; this.signMat?.map?.dispose(); this.signMat?.dispose(); this.signMat = null; if (this.o.lamps && this.light.i) { this.light.i = 0; this.o.lamps.lend = null; } this.drop();
   }
   dispose(): void { this.clear(); this.group.removeFromParent(); }
 }
-const L0 = -260, L1 = 330, V0 = -230, V1 = 200;
+const L0 = -260, L1 = 330, V0 = -230, V1 = 212;
 export { F0, HALLS };

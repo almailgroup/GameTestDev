@@ -45,6 +45,11 @@ const trolleyShape = (): THREE.BufferGeometry => {
   for (const [x, z] of [[-0.24, 0.46], [0.24, 0.46], [0, 1.2]] as const) s.box(x, 0.08, z, 0.04, 0.16, 0.16, RUBBER, 0, 0.03);
   s.box(0, 0.33, 0.8, 0.46, 0.27, 0.68, "#ffffff", 1, 0.035).box(0.02, 0.59, 0.79, 0.44, 0.24, 0.6, "#8d8f94", 0.45, 0.035).box(-0.04, 0.83, 0.72, 0.36, 0.23, 0.42, "#c9b08a", 0.25, 0.07); return s.done();
 };
+/** a cleaner's cart, pushed from (0, 0, 0): a bucket and mop before, a yellow sack behind, sprays and cloths on its shelf */
+const cartShape = (): THREE.BufferGeometry => { const s = new Shape(); s.box(0, 1.03, 0.36, 0.5, 0.035, 0.035, GREY, 0, 0.012).box(0, 0.2, 0.84, 0.5, 0.05, 1.0, GREY).box(0, 0.62, 0.58, 0.46, 0.7, 0.4, "#d9a92c", 0, 0.05).box(0, 0.985, 0.58, 0.49, 0.03, 0.43, GREY).box(0, 0.36, 1.08, 0.4, 0.3, 0.42, "#1f6f78", 0, 0.03).box(0, 0.6, 1.02, 0.3, 0.12, 0.16, "#d9a92c", 0, 0.02).box(0.12, 0.95, 1.12, 0.03, 1.2, 0.03, STEEL).box(0.12, 0.44, 1.12, 0.12, 0.12, 0.16, "#d8d8d8", 0, 0.02).box(-0.18, 0.78, 0.86, 0.12, 0.2, 0.14, "#7fb6bd", 0, 0.02).box(0.02, 0.74, 0.86, 0.09, 0.22, 0.09, "#f3f1ea", 0, 0.02); for (const x of [-0.24, 0.24]) for (const z of [0.42, 1.26]) s.box(x, 0.08, z, 0.04, 0.16, 0.16, RUBBER, 0, 0.03); return s.done(); };
+/** a tray with a plate, a bowl, a cup and a napkin on it; a cup on its saucer */
+const trayShape = (): THREE.BufferGeometry => new Shape().box(0, 0.006, 0, 0.27, 0.012, 0.21, "#7a4a2c", 0, 0).box(-0.035, 0.02, 0.0, 0.15, 0.014, 0.15, "#f6f2ea", 0, 0.004).box(-0.035, 0.038, 0.0, 0.095, 0.03, 0.09, "#c98a3c", 0, 0.01).box(-0.05, 0.055, 0.02, 0.04, 0.012, 0.04, "#6f8f3c").box(0.09, 0.055, 0.05, 0.055, 0.085, 0.055, "#ffffff", 0.7, 0.006).box(0.09, 0.017, -0.045, 0.06, 0.008, 0.09, "#ffffff").box(0.09, 0.023, -0.045, 0.012, 0.004, 0.085, STEEL).done();
+const cupShape = (): THREE.BufferGeometry => new Shape().box(0, 0.006, 0, 0.13, 0.01, 0.13, "#f6f2ea", 0, 0.003).box(0, 0.045, 0, 0.075, 0.07, 0.075, "#ffffff", 0.35, 0.012).box(0, 0.077, 0, 0.055, 0.006, 0.055, "#3a2416").done();
 const phoneShape = (): THREE.BufferGeometry => new Shape().box(0, 0, 0, 0.074, 0.15, 0.009, "#16181b", 0, 0).box(0, 0, 0.0052, 0.066, 0.138, 0.001, "#9fc4d6").done();
 const plateShape = (): THREE.BufferGeometry => { const g = new THREE.PlaneGeometry(0.46, 0.3), n = g.attributes.position!.count; g.setAttribute("aCol", new THREE.Float32BufferAttribute(new Array(n * 4).fill(0).map((_, i) => i % 4 === 3 ? 0 : 1), 4)); return g; };
 
@@ -81,7 +86,7 @@ function soft(): THREE.Texture {
   const n = 32, a = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) { const x = (i % n + 0.5) / n * 2 - 1, y = (Math.floor(i / n) + 0.5) / n * 2 - 1, d = Math.max(0, 1 - Math.hypot(x, y)); a[i * 4 + 3] = 255 * d * d * (3 - 2 * d); } const t = new THREE.DataTexture(a, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 
-export type Thing = "case" | "lying" | "pack" | "trolley" | "phone" | "board" | "dark";
+export type Thing = "case" | "lying" | "pack" | "trolley" | "phone" | "board" | "cart" | "tray" | "cup" | "dark";
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
 export class Luggage {
   readonly group = new THREE.Group();
@@ -96,7 +101,7 @@ export class Luggage {
       const e = new THREE.InstancedMesh(g, mat, many[k]); e.name = `terminal ${k}`; e.count = 0; e.frustumCulled = false; e.castShadow = e.receiveShadow = false; e.instanceMatrix.setUsage(THREE.DynamicDrawUsage); e.visible = false;
       if (colour) { e.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(many[k] * 3).fill(1), 3); e.instanceColor.setUsage(THREE.DynamicDrawUsage); } this.of.set(k, e); this.group.add(e); return e;
     };
-    add("case", caseShape(), m, true); add("lying", lyingShape(), m, true); add("pack", packShape(), m, true); add("trolley", trolleyShape(), m, true); add("phone", phoneShape(), m, true);
+    add("case", caseShape(), m, true); add("lying", lyingShape(), m, true); add("pack", packShape(), m, true); add("trolley", trolleyShape(), m, true); add("phone", phoneShape(), m, true); add("cart", cartShape(), m, true); add("tray", trayShape(), m, true); add("cup", cupShape(), m, true);
     const names_ = material(namesTile(names, this.todo)); names_.roughness = 0.8; this.mats.push(names_); const b = add("board", plateShape(), names_, false); b.geometry.setAttribute("aTile", new THREE.InstancedBufferAttribute(new Float32Array(many.board), 1));
     const dark = new THREE.MeshBasicMaterial({ color: 0x0c0a08, map: soft(), transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); this.mats.push(dark);
     const q = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), d = add("dark", q, dark, false); d.renderOrder = 1;

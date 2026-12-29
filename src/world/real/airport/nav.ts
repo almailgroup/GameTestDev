@@ -51,6 +51,8 @@ export class NavFloor {
   cell(u: number, v: number): number { const i = Math.floor((u - this.u0) / CELL), j = Math.floor((v - this.v0) / CELL); return i < 0 || j < 0 || i >= this.w || j >= this.h ? -1 : j * this.w + i; }
   mid(k: number): P2 { return [this.u0 + (k % this.w + 0.5) * CELL, this.v0 + (Math.floor(k / this.w) + 0.5) * CELL]; }
   open(u: number, v: number): boolean { const k = this.cell(u, v); return k >= 0 && this.c[k]! >= 2; }
+  /** open, and nothing near it: no wall, no line of people */
+  free(u: number, v: number): boolean { const k = this.cell(u, v); return k >= 0 && this.c[k] === 2; }
   /** the open square nearest a place (itself, mostly), −1 none within `r` m */
   near(u: number, v: number, r = 2.5): number {
     const k0 = this.cell(u, v);

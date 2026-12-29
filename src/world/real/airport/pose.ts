@@ -24,7 +24,7 @@ export interface Kept { clips: Map<string, Clip>; tall: number }
 
 const BONES = 65;
 export const ACROSS = BONES * 3;
-interface Way { name: string; clip: string; from?: number; time?: number; n: number; v?: number; rest?: Rest; hands?: "pull" | "push" | "board" | "reach" | "type"; sit?: number; seed: number; once?: boolean; kids?: boolean }
+interface Way { name: string; clip: string; from?: number; time?: number; n: number; v?: number; rest?: Rest; hands?: "pull" | "push" | "board" | "reach" | "type" | "eat"; nod?: number; sit?: number; seed: number; once?: boolean; kids?: boolean }
 const WALK = "M_Neutral_Walk_Loop_F", STROLL = "M_Relaxed_Walk_Loop_F", IDLE = "M_Relaxed_Stand_Idle_Loop", STILL = "M_Neutral_Stand_Idle_Loop", SIT = "M_interaction_bench_idle_loop", DOWN = "M_interaction_bench_into_F_Lfoot";
 const WAYS: readonly Way[] = [
   { name: "walk0", clip: WALK, n: 64, v: 1.3, seed: 3, kids: true }, { name: "walk1", clip: STROLL, n: 64, v: 1.1, seed: 11, kids: true }, { name: "walk2", clip: WALK, n: 64, v: 1.3, seed: 27 },
@@ -35,16 +35,17 @@ const WAYS: readonly Way[] = [
   { name: "hips", clip: IDLE, n: 26, rest: "hips", seed: 16 }, { name: "fold", clip: IDLE, n: 26, rest: "fold", seed: 17 }, { name: "type", clip: STILL, n: 26, hands: "type", seed: 18 }, { name: "reach", clip: IDLE, n: 26, hands: "reach", seed: 19, kids: true },
   { name: "pull", clip: IDLE, n: 26, hands: "pull", seed: 20 }, { name: "push", clip: STILL, n: 26, hands: "push", seed: 23 }, { name: "board", clip: STILL, n: 26, hands: "board", seed: 24 },
   { name: "sit0", clip: SIT, n: 40, sit: 0.02, seed: 25, kids: true }, { name: "sit1", clip: SIT, n: 26, sit: 0.12, rest: "phone", seed: 26 },
+  { name: "eat", clip: SIT, n: 48, time: 5.5, sit: 0.1, hands: "eat", seed: 29 }, { name: "doze", clip: SIT, n: 20, sit: 0.05, rest: "fold", nod: 0.55, seed: 30 },
   { name: "down", clip: DOWN, from: 3.4, n: 26, seed: 28, once: true, kids: true },
 ];
 /** what a stance is called here (some have a few) */
 export function wayOf(p: { id: number; stance: Stance; child: boolean }, walking: boolean): string {
   if (p.child) return walking ? `walk${p.id % 2}` : p.stance === "phone" ? "phone" : p.stance === "reach" ? "reach" : p.stance === "look" ? "look" : `easy${p.id % 2}`;
   if (walking) switch (p.stance) { case "pull": return "walkPull"; case "push": return "walkPush"; case "phone": return "walkPhone"; case "call": return "walkCall"; case "behind": return "walkBehind"; default: return `walk${p.id % 3}`; }
-  return p.stance === "easy" ? `easy${p.id % 4}` : p.stance === "pray" ? "clasp" : p.stance;
+  return p.stance === "easy" ? `easy${p.id % 4}` : p.stance === "pray" ? "clasp" : p.stance === "eat" || p.stance === "doze" ? `easy${p.id % 4}` : p.stance;
 }
 
-const F = new THREE.Vector3(0, 0, 1), R = new THREE.Vector3(-1, 0, 0), T = new THREE.Vector3(), M = new THREE.Matrix4(), INV = new THREE.Matrix4();
+const F = new THREE.Vector3(0, 0, 1), R = new THREE.Vector3(-1, 0, 0), T = new THREE.Vector3(), M = new THREE.Matrix4(), INV = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
 
 export class Poses {
   readonly of = {} as Record<Body, Kept>;
@@ -75,6 +76,7 @@ export class Poses {
           if (w.rest) bear.hands(w.rest, 1e6);
           bear.apply(dt, { yaw: 0, v: w.v ?? 0, turn: 0, on: 1, arms: false, ...(w.sit !== undefined ? { sit: w.sit } : {}) });
           c.root.updateMatrixWorld(true);
+          if (w.nod && head) { for (const [b, k] of [[head.parent, 0.45], [head, 0.55]] as const) if (b) { b.getWorldQuaternion(Q1); Q2.setFromAxisAngle(R, -w.nod * k); Q1.premultiply(Q2); b.parent!.getWorldQuaternion(Q2); b.quaternion.copy(Q2.invert().multiply(Q1)); b.updateMatrixWorld(true); } }
           if (w.hands) { this.reach(c, arms, w.hands, s, t); c.root.updateMatrixWorld(true); }
           if (kid && head) { head.scale.setScalar(1.3); head.updateMatrixWorld(true); }
         };
@@ -105,13 +107,14 @@ export class Poses {
       const a = arms[side]!; for (const b of [a.thigh, a.calf, a.foot]) put(b);
       T.copy(R).multiplyScalar(right * s).addScaledVector(F, ahead * s); T.y = up * s;
       bend(a, T, R); // (to the right, given as the left: so an elbow points back, not forward as a knee does)
-      a.thigh.updateMatrixWorld(true); handsOf(c).pose(side as 0 | 1, what === "type" || what === "reach" ? "rest" : "handle", 1);
+      a.thigh.updateMatrixWorld(true); handsOf(c).pose(side as 0 | 1, what === "type" || what === "reach" || what === "eat" ? "rest" : "handle", 1);
     };
     switch (what) {
       case "pull": at(1, 0.27, 0.83, -0.2); break;
       case "push": at(0, -0.21, 1.03, 0.36); at(1, 0.21, 1.03, 0.36); break;
       case "board": at(0, -0.2, 1.16, 0.3); at(1, 0.2, 1.16, 0.3); break;
       case "type": at(0, -0.13, 1.0 + 0.012 * Math.sin(t * 50), 0.38); at(1, 0.13, 1.0 + 0.012 * Math.cos(t * 44), 0.38); break;
+      case "eat": { const e = Math.max(0, Math.sin(t * Math.PI * 4 - 0.6)), k = e * e * (3 - 2 * e); at(0, -0.17, 0.81, 0.2); at(1, 0.15 - 0.08 * k, 0.83 + 0.29 * k, 0.24 - 0.16 * k); break; }
       case "reach": at(1, 0.14, 1.13 + 0.03 * wave, 0.43); break;
     }
   }

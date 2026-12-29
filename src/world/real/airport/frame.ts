@@ -67,3 +67,6 @@ export function shellAt(sector: number, u: number, v: number): { t: number; s: n
 }
 /** how high the shell's underside is over a place, m over F0 */
 export function roofOver(sector: number, u: number, v: number): number { const { t, s } = shellAt(sector, u, v); return under(sector, t, s)[1]; }
+
+/** how high the paving before the town's doors is over the ground floor, `q` m out from the glass by `u`: 1 in 20 down, till it's a kerb's height over the road (which lies lower the further east) */
+export const fall = (q: number, u: number): number => Math.max(-0.01 - 0.05 * Math.max(0, q), Math.min(-0.012, -0.248 - 0.0018 * u));

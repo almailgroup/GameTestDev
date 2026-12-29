@@ -12,7 +12,7 @@ const COFFEE: Ware = { ask: "buy a coffee (1.250 KD)", en: "Coffee, Terminal 2",
 const SNACK: Ware = { ask: "buy a sandwich (1.750 KD)", en: "Sandwich, Terminal 2", ar: "ساندويتش، مبنى الركاب 2", fils: 1750, what: "snack", said: "A sandwich, 1.750 KD" };
 const MEAL: Ware = { ask: "buy a meal (2.900 KD)", en: "Food court, Terminal 2", ar: "المطاعم، مبنى الركاب 2", fils: 2900, what: "meal", said: "A meal, 2.900 KD" };
 const GUEST: Ware = { ask: "have a cup of qahwa and a date", en: "", ar: "", fils: 0, what: "drink", said: "Hayyak Allah: a cup of qahwa and a date, on the house" };
-const wareOf = (kind: string, of: string): Ware | null => kind === "counter" ? of === "shop:snack" ? SNACK : /^shop:(cafe|arrcafe|coffee|gatecafe)$/.test(of) ? COFFEE : of.startsWith("food:") ? MEAL : null : kind === "browse" && of.startsWith("welcome") ? GUEST : null;
+const wareOf = (kind: string, of: string): Ware | null => kind === "counter" ? of === "shop:snack" ? SNACK : /^shop:(cafe|arrcafe|coffee|gatecafe|kiosk1|kiosk2)$/.test(of) ? COFFEE : of.startsWith("food:") ? MEAL : null : kind === "browse" && of.startsWith("welcome") ? GUEST : null;
 
 export class Offers {
   private readonly at: { u: number; v: number; y: number; yaw: number; ware: Ware }[] = [];

@@ -107,9 +107,10 @@ export function flat(o: { pos: number[]; uv: number[]; idx: number[] }, turn: (u
 /** the signs' picture, a few drawn at each step, and their meshes' arrays by hall */
 export function* signBoards<C extends HTMLCanvasElement | OffscreenCanvas>(signs: readonly Sign[], phone: boolean, paper: (w: number, h: number) => C): Generator<void, { canvas: C; halls: Map<Hall, SignMesh> }, void> {
   const W = 2048, per = phone ? 52 : 84, jobs = new Map<string, { s: Sign; w: number; h: number; at?: [number, number] }>();
-  for (const s of signs) { const key = `${s.ar}|${s.en}|${s.style}|${s.icon ?? ""}|${s.col ?? ""}|${(s.w / s.h).toFixed(1)}`; if (jobs.has(key)) continue; const h = s.style === "ad" ? (phone ? 190 : 380) : Math.round(Math.max(phone ? 28 : 44, Math.min(130, s.h * per))); jobs.set(key, { s, h, w: Math.min(W - 4, Math.round(h * s.w / s.h)) }); }
+  for (const s of signs) { const key = `${s.ar}|${s.en}|${s.style}|${s.icon ?? ""}|${s.col ?? ""}|${(s.w / s.h).toFixed(1)}`; if (jobs.has(key)) continue; const h = s.style === "ad" ? (phone ? 180 : 330) : Math.round(Math.max(phone ? 28 : 44, Math.min(130, s.h * per))); jobs.set(key, { s, h, w: Math.min(W - 4, Math.round(h * s.w / s.h)) }); }
   let x = 0, y = 0, row = 0;
   for (const j of [...jobs.values()].sort((a, b) => b.h - a.h)) { if (x + j.w + 4 > W) { x = 0; y += row + 4; row = 0; } j.at = [x + 2, y + 2]; x += j.w + 4; row = Math.max(row, j.h); }
+  if (y + row + 4 > 4096) console.warn("terminal signs: no room for them all", y + row);
   const canvas = paper(W, Math.min(4096, 2 ** Math.ceil(Math.log2(y + row + 4))));
   const g = canvas.getContext("2d") as G;
   for (const j of jobs.values()) { g.save(); g.beginPath(); g.rect(j.at![0], j.at![1], j.w, j.h); g.clip(); draw(g, j.s, j.at![0], j.at![1], j.w, j.h); g.restore(); yield; }

@@ -13,7 +13,7 @@ import { T2_DOORS } from "../siteAirport";
 import * as I from "../interiors/items";
 import { mat, Pat, pic, type Mat } from "../interiors/mesher";
 import { Draft, type Hall } from "./draft";
-import { F0, G, glassOf, Line, roofOver, shellAt, toLocal, U, under, type P2 } from "./frame";
+import { F0, G, glassOf, Line, roofOver, shellAt, toLocal, U, under, type P2, fall } from "./frame";
 import type { GreenKind } from "./draft";
 import * as K from "./pieces";
 import * as T from "./things";
@@ -77,7 +77,7 @@ const LOW: readonly (readonly [GreenKind, number])[] = [["fan", 1.5], ["flower",
 function isle(d: Draft, u: number, v: number, c: Mat, kind: GreenKind = "young", h = 3, rug: Mat | null = T.SAND): void { d.put(K.banquette(c), u, v - 2.35, 0, { of: "seat" }); d.green(kind, u, v, 0.66, h, u + v * 2.2); if (rug) d.draw(u, v, 0, K.roundRug(3.9, rug, T.SADU)); d.pool(u, v, 4.2, 0.55); }
 /** advertisements, all of them nobody's */
 const ADS: readonly (readonly [string, string, string, string])[] = [["ساعات نجوم البحر", "Nujoom Al Bahar · Watches", "watch", "#0f2233"], ["عطر ليل وورد", "Layl & Ward · Parfum", "scent", "#4a1830"], ["بنك البوم", "Boom Bank · Set sail with us", "dhow", "#0f5560"], ["منتجع الكثبان السبعة", "Seven Dunes Resort", "dunes", "#c9803c"], ["سحب ذهب الديرة", "Deera Gold Draw · 1 kg a week", "gold", "#3a2a10"], ["رشفة · قهوة عربية", "Rashfa · Coffee as it was", "coffee", "#5a3a22"], ["زوروا فيلكا", "Failaka · An island of 4,000 years", "island", "#1f7f9a"], ["ليالي السوق", "Souq Nights · Every evening", "lantern", "#2a1f4a"], ["لؤلؤ الأجداد", "Pearls of the divers · Museum", "pearl", "#123a44"]];
-function ad(d: Draft, u: number, v: number, yaw: number, k: number, w = 1.6, h = 2.4): void { const [ar, en, icon, col] = ADS[k % ADS.length]!; d.at(u, v, yaw, () => { d.put(K.lightbox(w, h), 0, -0.15); for (const s of [1, -1]) { const [a, e, i, c] = s > 0 ? [ar, en, icon, col] : ADS[(k + 4) % ADS.length]!; d.sign(a, e, 0, 0.3 + h / 2, s * 0.09, w, h, { yaw: s > 0 ? 0 : Math.PI, style: "ad", icon: i, col: c }); } }); d.pool(u, v, 2.2, 0.35); }
+function ad(d: Draft, u: number, v: number, yaw: number, k: number, _w = 1.6, h = 2.4): void { const w = h * 0.75, [ar, en, icon, col] = ADS[k % ADS.length]!; d.at(u, v, yaw, () => { d.put(K.lightbox(w, h), 0, -0.15); for (const s of [1, -1]) { const [a, e, i, c] = s > 0 ? [ar, en, icon, col] : ADS[(k + 4) % ADS.length]!; d.sign(a, e, 0, 0.3 + h / 2, s * 0.09, w, h, { yaw: s > 0 ? 0 : Math.PI, style: "ad", icon: i, col: c }); } }); d.pool(u, v, 2.2, 0.35); }
 /** another stone let into the floor along a way, thin bronze at its edges */
 function inlay(d: Draft, pts: readonly P2[], w: number, m: Mat = T.DARK_STONE, y = 0.01): void { const l = new Line(pts.map(p => [...p] as P2)), n = Math.max(2, Math.round(l.length / 5)); d.patch(n, 1, (s, t) => [...l.off(l.length * s, (t - 0.5) * w), y] as const, m, true, { walk: false }); for (const e of [-1, 1]) d.patch(n, 1, (s, t) => [...l.off(l.length * s, e * w / 2 + (t - 0.5) * 0.09), y + 0.004] as const, T.BRONZE, true, { walk: false }); }
 function rug(d: Draft, u: number, v: number, w: number, z: number, yaw = 0, m: Mat = T.SAND, edge: Mat = T.SADU): void { d.draw(u, v, yaw, q => { q.quad([-w / 2, 0.02, z / 2], [w / 2, 0.02, z / 2], [w / 2, 0.02, -z / 2], [-w / 2, 0.02, -z / 2], m, [0, 0, w, 0, w, z, 0, z]); for (const s of [-1, 1]) { q.quad([-w / 2, 0.026, s * (z / 2 - 0.25) + 0.25], [w / 2, 0.026, s * (z / 2 - 0.25) + 0.25], [w / 2, 0.026, s * (z / 2 - 0.25) - 0.25], [-w / 2, 0.026, s * (z / 2 - 0.25) - 0.25], edge, [0, 0, 0, w, 0.5, w, 0.5, 0]); } }); }
@@ -93,7 +93,7 @@ function core(d: Draft, u0: number, v0: number, u1: number, v1: number, h: numbe
   for (const [k, s, n] of ads) poster(d, ...P(k, s, 0.12), S[k]![2], n);
 }
 /** a light box flat on a wall */
-function poster(d: Draft, u: number, v: number, yaw: number, n: number, w = 1.9, h = 2.8, y = 0.9): void { const [ar, en, icon, col] = ADS[n % ADS.length]!; d.draw(u, v, yaw, m => { m.box(0, y - 0.06, 0.05, w + 0.14, h + 0.12, 0.12, T.CHAR, { under: true }); }); d.sign(ar, en, u + Math.sin(yaw) * 0.1, y + h / 2, v + Math.cos(yaw) * 0.1, w, h, { yaw, style: "ad", icon, col }); d.pool(u + Math.sin(yaw) * 1.4, v + Math.cos(yaw) * 1.4, 2.2, 0.45); }
+function poster(d: Draft, u: number, v: number, yaw: number, n: number, w0 = 1.9, h = 2.8, y = 0.9): void { const w = h * (w0 < h ? 0.75 : 1.2), [ar, en, icon, col] = ADS[n % ADS.length]!; d.draw(u, v, yaw, m => { m.box(0, y - 0.06, 0.05, w + 0.14, h + 0.12, 0.12, T.CHAR, { under: true }); }); d.sign(ar, en, u + Math.sin(yaw) * 0.1, y + h / 2, v + Math.cos(yaw) * 0.1, w, h, { yaw, style: "ad", icon, col }); d.pool(u + Math.sin(yaw) * 1.4, v + Math.cos(yaw) * 1.4, 2.2, 0.45); }
 /** lamps on their cords in a row, `n` of them `gap` apart along x, down to `y` */
 function lamps(d: Draft, u: number, v: number, yaw: number, n: number, gap: number, top: number, y: number, c: Mat = T.BRONZE, r = 0.24): void { d.draw(u, v, yaw, m => { for (let k = 0; k < n; k++) K.lamp(m, (k - (n - 1) / 2) * gap, top, 0, top - y, c, r); }); }
 /** a hoop of light over a place, and what it throws on it */
@@ -256,16 +256,15 @@ function land(d: Draft, P: I.Palette): void {
 }
 /** how far the paving before the doors goes, m: to the kerb the cars stand at */
 export const KERB = 25.4;
-/** how high it is, `q` m out from the glass, over the hall's floor: 1 in 20 down to the road */
-export const fall = (q: number): number => -0.01 - 0.42 * Math.min(1, Math.max(0, q - 0.04) / 13 * 1.05);
 /** before the doors: paving in bands down to the kerb, a line of bollards along it, shelters where taxis and cars stop, trolleys, palms, benches, signs over each stop */
 function kerbside(d: Draft, aE: number, aW: number): void {
   const f = FRONT.line, n = 60, PAVE = mat("#a59a88", Layer.Paving, 0.12), BAND = mat("#6f665a", Layer.Paving, 0.12), PALE = mat("#c4bbaa", Layer.Marble, 0.3), TACT = mat("#c79a3a", Layer.Plain, 0.1);
-  const strip = (q0: number, q1: number, m: Mat, up: number, nv = 1, walk = false): void => d.patch(n, nv, (s, t) => { const q = q0 + (q1 - q0) * t, p = f.off(aE + (aW - aE) * s, -q); return [p[0], p[1], fall(q) + up] as const; }, m, true, { walk });
+  const strip = (q0: number, q1: number, m: Mat, up: number, nv = 1, walk = false): void => d.patch(n, nv, (s, t) => { const q = q0 + (q1 - q0) * t, p = f.off(aE + (aW - aE) * s, -q); return [p[0], p[1], fall(q, p[0]) + up] as const; }, m, true, { walk });
   strip(0.04, KERB, PAVE, 0, 8, true); for (const [a, b] of [[2.6, 3.5], [8.4, 9.3], [14.2, 15.1], [20, 20.9]] as const) strip(a, b, BAND, 0.008); strip(24.1, 24.7, TACT, 0.01); strip(24.95, KERB + 0.1, PALE, 0.02);
-  d.patch(n, 1, (s, t) => { const p = f.off(aE + (aW - aE) * s, -KERB - 0.1 - 0.02 * t); return [p[0], p[1], fall(20) + 0.02 - 0.6 * t] as const; }, PALE, true, { walk: false });
+  d.patch(n, 1, (s, t) => { const p = f.off(aE + (aW - aE) * s, -KERB - 0.1 - 0.02 * t); return [p[0], p[1], fall(20, p[0]) + 0.02 - 0.6 * t] as const; }, PALE, true, { walk: false });
+  for (const a of [aE, aW]) d.patch(8, 1, (s, t) => { const p = f.off(a, -0.04 - (KERB + 0.06) * s); return [p[0], p[1], fall(KERB * s, p[0]) - 0.9 * t] as const; }, PALE, true, { walk: false });
   /** the frame by `u` of the plan, `q` m out: +z out to the road */
-  const at = (u: number, q: number, fn: () => void): void => { const a = f.near([u, 166]).a, p = f.off(a, -q), t = f.dir(a); d.at(p[0], p[1], Math.atan2(t[1], -t[0]), fn, fall(q)); };
+  const at = (u: number, q: number, fn: () => void): void => { const a = f.near([u, 166]).a, p = f.off(a, -q), t = f.dir(a); d.at(p[0], p[1], Math.atan2(t[1], -t[0]), fn, fall(q, u)); };
   const door = DOORS.map(k => f.p((f.at[k]! + f.at[k + 1]!) / 2)[0]), clear = (u: number, w: number): boolean => door.every(e => Math.abs(e - u) > w);
   for (let u = -146; u < 113; u += 3.4) at(u, 23.6, () => d.put(K.bollard(), 0, -0.12));
   // (between the doors: green, seats, light boxes; nothing before them)
@@ -446,7 +445,7 @@ function duty(d: Draft, P: I.Palette): void {
     d.sign("السوق الحرة", "Kuwait Duty Free", 107.5, 4.2, v1 - 0.4, 8, 0.9, { yaw: Math.PI, style: "name" }); d.sign("إلى البوابات", "To the gates", 67, 4.1, v0 + 0.2, 7, 0.8, { icon: "gate" });
     way(d, 58, 17.6, 0.9, "الصندوق", "Tills", "shop", 3.6, 3.4);
     // (light boxes on the walls over the shelves; lamps low over the islands; a tower of scent where the way bends, sweets heaped at the other)
-    for (const [k, u] of [24, 41, 58, 75, 92].entries()) poster(d, u, v1 - 0.32, Math.PI, [1, 5, 0, 8, 3][k]!, 5, 1.5, 2.7); for (const [k, u] of [26, 44, 86, 104].entries()) poster(d, u, v0 + 0.32, 0, [5, 7, 6, 2][k]!, 5, 1.5, 2.7);
+    for (const [k, u] of [24, 41, 58, 75, 92].entries()) poster(d, u, v1 - 0.32, Math.PI, [1, 5, 0, 8, 3][k]!, 5, 1.9, 2.5); for (const [k, u] of [26, 44, 86, 104].entries()) poster(d, u, v0 + 0.32, 0, [5, 7, 6, 2][k]!, 5, 1.9, 2.5);
     for (let u = u0 + 8; u < u1 - 6; u += 9.6) for (const v of [9.6, 25.6]) if (clear(u, v, 2.6)) lamps(d, u, v, 0, 3, 1.1, h, 2.55, u < 52 ? T.BRONZE : T.CHAR, 0.2);
     for (const [k, [u, v]] of TOWERS.entries()) { d.put(K.tower(k), u, v - 1.1, 0, { of: "duty" }); d.pool(u, v, 3.6, 0.7); } ad(d, 112.6, 31, -0.6, 1); ad(d, 100.8, 32.6, 0.5, 0);
   });

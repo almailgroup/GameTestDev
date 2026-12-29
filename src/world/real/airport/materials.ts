@@ -54,13 +54,13 @@ const MORE = /* glsl */ `
     if (pt == ${FLOOR} || pt == ${FLOOR_HIGH}) {
       // slabs 1.2 m by 1.2 of a clouded stone, each cut from another place in it; a strip of bronze round every six by six
       vec2 q = p / 1.2, i = floor(q), g = (0.5 - abs(fract(q) - 0.5)) * 1.2; float h = rH(i), near = clamp(1.5 - f * 4.0, 0.0, 1.0);
-      vec2 o = h > 0.5 ? p.yx : p, ox = h > 0.5 ? dx.yx : dx, oy = h > 0.5 ? dy.yx : dy; vec3 st = textureGrad(uSurf, vec3((o + vec2(h * 7.0, fract(h * 13.0) * 5.0)) * SURF[${Layer.Marble}], ${Layer.Marble}.0), ox * SURF[${Layer.Marble}], oy * SURF[${Layer.Marble}]).rgb * 1.4;
-      c *= mix(vec3(1.0), st * st * 1.12, 0.75) * (0.955 + 0.09 * h * near);
+      vec2 o = h > 0.5 ? p.yx : p, ox = h > 0.5 ? dx.yx : dx, oy = h > 0.5 ? dy.yx : dy; vec3 st = textureGrad(uSurf, vec3((o + vec2(h * 7.0, fract(h * 13.0) * 5.0)) * SURF[${Layer.Marble}], ${Layer.Marble}.0), ox * SURF[${Layer.Marble}] * 2.6 + 0.004, oy * SURF[${Layer.Marble}] * 2.6 + 0.004).rgb * 1.4;
+      c = mix(c, vec3(dot(c, vec3(0.33))), 0.18) * mix(vec3(1.0), st, 0.55) * (0.7 + 0.075 * h * near);
       vec2 b = abs(mod(i + 0.5, 6.0) - 3.0); float band = max(rLine(g.x, 0.028, f) * step(2.4, b.x), rLine(g.y, 0.028, f) * step(2.4, b.y));
-      c = mix(c, vec3(0.3, 0.2, 0.09), band * 0.75); c *= 1.0 - 0.3 * max(rLine(g.x, 0.0018, f), rLine(g.y, 0.0018, f));
+      c = mix(c, vec3(0.3, 0.2, 0.09), band * 0.65); c *= 1.0 - 0.22 * max(rLine(g.x, 0.0018, f), rLine(g.y, 0.0018, f));
       gloss = 0.12;
       // what's in its polish: the hall (each slab lies a hair out of true), and the foot of whatever stands near by
-      vec3 V = normalize(vEnvWP - cameraPosition); vec2 rl = tTurn(V.xz) + (vec2(h, fract(h * 57.0)) - 0.5) * 0.012 * near; float dn = max(0.035, -V.y), fr = 0.045 + 0.5 * pow(1.0 - dn, 4.0);
+      vec3 V = normalize(vEnvWP - cameraPosition); vec2 rl = tTurn(V.xz) + (vec2(h, fract(h * 57.0)) - 0.5) * 0.012 * near; float dn = max(0.035, -V.y), fr = 0.075 + 0.6 * pow(1.0 - dn, 3.2);
       vec2 at = tPlan(); bool up = vEnvWP.y > ${f(U - 0.7)};
       vec3 seen = tRoom(at, up, rl, dn, 0.02 + f * 1.4 + 0.014 / dn);
       if (f < 0.09) { float l = max(length(rl), 1e-3), k = 0.0; vec2 e = rl / l; for (int n = 0; n < 3; n++) { float d = n == 0 ? 0.3 : n == 1 ? 0.8 : 1.9; k = max(k, smoothstep(-0.05, 0.4 + d * 0.15, tUnder(at + e * d, up).g * ${f(HIGH_M)} - d * dn / l)); } seen = mix(seen, vec3(0.15, 0.125, 0.1), k * 0.85 * clamp(1.6 - f * 14.0, 0.0, 1.0)); }
@@ -131,6 +131,6 @@ export function terminalMaterial(): THREE.MeshLambertMaterial {
           rIrr += 3.14159 * vec3(0.62, 0.41, 0.2) * un.b * mix(0.6, 1.0, flat1) * smoothstep(3.4, 0.6, th) * (vRLit.x > 0.7 ? uEnvNight : 1.0); } }`)
       .replace("totalEmissiveRadiance += diffuseColor.rgb * k * step(0.01, g) * 1.7; }", "totalEmissiveRadiance += diffuseColor.rgb * (k * step(0.01, g) * 1.7 + tGlow * 1.35); }");
   };
-  m.customProgramCacheKey = () => "airportRoom3";
+  m.customProgramCacheKey = () => "airportRoom4";
   return room;
 }
