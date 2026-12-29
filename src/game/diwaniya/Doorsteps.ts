@@ -3,6 +3,7 @@ import { rng } from "../../world/real/blocks/mesh";
 import type { DoorInfo } from "../../world/real/interiors/RealInteriors";
 import { tonight, type HomeTile, type House, type Tonight } from "./houses";
 import { ShoePile, type Shoe } from "./shoes";
+import type { FootMap, Solids } from "../../playground/crowd/footmap";
 
 /**
  * The street's side of a gathering: from the street you see which houses have one tonight, by the door standing
@@ -19,12 +20,14 @@ export interface DoorstepsWorld {
   /** what's stood on at (x, z), looked for down from `y` */
   ground: (x: number, y: number, z: number) => number | null;
   hour: () => number;
+  /** what the people walk round */
+  foot: Pick<FootMap, "posts" | "remove">;
   /** could you see something come or go at (x, z)? */
   seen: (x: number, z: number) => boolean;
 }
 /** the signs are looked for this far off, m; the house itself opened from here, and how many at once */
 const FAR = 130, OPENS = { near: [46, 27], n: [2, 1] } as const, EVERY = 0.4;
-interface Step { house: House; full: number; d: number; /** 0 … 1: how far the light's up */ lit: number; shoes: number; open: boolean; spots: { x: number; y: number; z: number; yaw: number }[] | null }
+interface Step { house: House; full: number; d: number; /** 0 … 1: how far the light's up */ lit: number; shoes: number; open: boolean; spots: { x: number; y: number; z: number; yaw: number }[] | null; /** the shoes, as something passers-by keep off */ keep?: Solids | null }
 
 export class Doorsteps {
   /** the gatherings on now within sight, nearest first */
@@ -67,7 +70,7 @@ export class Doorsteps {
     const { o } = this, hour = o.hour();
     tonight(o.tiles(), you.x, you.z, FAR, hour, this.now);
     const on = new Set(this.now.map(t => t.house.key));
-    for (const [key, s] of this.steps) if (!on.has(key)) { s.full = 0; if (s.lit <= 0 || Math.hypot(s.house.door.x - you.x, s.house.door.z - you.z) > FAR + 10) { this.steps.delete(key); this.stale = true; } }
+    for (const [key, s] of this.steps) if (!on.has(key)) { s.full = 0; if (s.lit <= 0 || Math.hypot(s.house.door.x - you.x, s.house.door.z - you.z) > FAR + 10) { this.steps.delete(key); this.mind(s, false); this.stale = true; } }
     const k = o.mobile ? 1 : 0;
     let opens = 0;
     for (const t of this.now) {
@@ -89,6 +92,13 @@ export class Doorsteps {
     let open = false;
     for (const w of h.gate ? [h.door, h.gate] : [h.door]) for (const d of this.o.doors(w.x + w.nx * 0.3, w.z + w.nz * 0.3, 0.6)) if (d.id.startsWith(`${h.key}_`)) { d.open(); if (w === h.door) open = d.isOpen; }
     return open;
+  }
+
+  /** Nobody passing walks over the shoes: the way in between them is all that's left of the step. */
+  private mind(s: Step, on: boolean): void {
+    if (on === !!s.keep) return;
+    if (on) s.keep = this.o.foot.posts(s.spots!.map(p => ({ x: p.x, z: p.z, y: p.y, r: 0.13, h: 1 })));
+    else { this.o.foot.remove(s.keep!); s.keep = null; }
   }
 
   /** where the shoes go on its step: both sides of the way in, in rows out from the wall, and on the ground past it */
@@ -121,8 +131,10 @@ export class Doorsteps {
         this.spill.setMatrixAt(l, this.m.compose(this.v.set(d.x + d.nx * 0.02, d.y + 0.012, d.z + d.nz * 0.02), turn, this.s.set(d.w * 1.12, 1, 1.05)));
         this.spill.setColorAt(l++, this.c.setScalar(k * 0.5));
       }
-      if (s.d > 60 || !s.shoes || k <= 0) continue;
-      const spots = s.spots ??= this.spotsOf(s.house), r = rng(s.house.keeper.seed * 29 + 3), { sort, women } = s.house.keeper, young = sort === "young" || sort === "club";
+      if (s.d > 60 || !s.shoes || k <= 0) { this.mind(s, false); continue; }
+      const spots = s.spots ??= this.spotsOf(s.house);
+      this.mind(s, true);
+      const r = rng(s.house.keeper.seed * 29 + 3), { sort, women } = s.house.keeper, young = sort === "young" || sort === "club";
       for (let i = 0; i < Math.min(spots.length, s.shoes); i++) {
         const q = r(), kind: Shoe = women ? (q < 0.5 ? "sandals" : "shoes") : young ? (q < 0.4 ? "trainers" : q < 0.85 ? "sandals" : "shoes") : q < 0.84 ? "sandals" : q < 0.95 ? "shoes" : "trainers", at = spots[i]!;
         this.pile.put(kind, r(), at.x, at.y, at.z, at.yaw, (women ? 0.88 : 0.98) + r() * 0.08);

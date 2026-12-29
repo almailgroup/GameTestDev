@@ -6,7 +6,7 @@ import { Gathering, type GatheringWorld } from "./Gathering";
  * Real-size Kuwait's diwaniyas in the running game: which houses have one tonight (houses.ts), what the street sees
  * of it (Doorsteps.ts), and the one you're near, with its people in it (Gathering.ts).
  */
-export interface DiwaniyasWorld extends DoorstepsWorld, Omit<GatheringWorld, keyof DoorstepsWorld> {
+export interface DiwaniyasWorld extends Omit<DoorstepsWorld, "foot">, Omit<GatheringWorld, Exclude<keyof DoorstepsWorld, "foot">> {
   /** the day of the week, 0 Sunday (null: not known yet) */
   weekday: () => number | null;
   you: () => { x: number; z: number };
