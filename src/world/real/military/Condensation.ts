@@ -33,7 +33,7 @@ export function wrung(g: number, air: number, mach: number, height: number, damp
   const thick = (0.62 + 0.38 * damp) * (1 - smooth(height, 4500, 9000)), work = air < 70 ? 0 : Math.abs(g) * clamp(230 / air, 0.8, 1.3), turn = clamp((work - 1.9) / 2.8, 0, 1);
   out.wings = turn ** 0.6 * thick; out.ropes = clamp((work - 1.5) / 1.7, 0, 1) ** 0.8 * thick;
   // (it comes up well before the speed of sound, stands thickest right by it, and is gone soon after)
-  out.cone = (mach < 1 ? smooth(mach, 0.915, 0.985) : 1 - smooth(mach, 1.01, 1.06)) * (0.5 + 0.5 * damp) * (1 - smooth(height, 3000, 7500));
+  out.cone = (mach < 1 ? smooth(mach, 0.885, 0.975) : 1 - smooth(mach, 1.01, 1.06)) * (0.5 + 0.5 * damp) * (1 - smooth(height, 3000, 7500));
   return out;
 }
 

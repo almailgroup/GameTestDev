@@ -84,9 +84,9 @@ export function fly(id: JetId, ways: readonly Way[]): Track {
   const V = new Float64Array(n), slow = w.land * 1.3;
   for (let i = 0; i < n; i++) { const left = (touch - i) * STEP; V[i] = i >= touch ? w.land : left < 2500 ? w.land * (1 + 0.12 * left / 2500) : left < 11000 ? slow + (w.patrol - slow) * ease((left - 2500) / 8500) : dash[i] ? w.dash : w.patrol; }
   V[0] = 0.5; V[stop] = heavy ? 9 : 11;
-  const fast = (v: number) => w.push * (v < w.lift * 1.6 ? 1 : Math.max(0.12, 1 - (v - w.lift * 1.6) / (w.dash * 1.15 - w.lift * 1.6)));
+  const fast = (v: number) => w.push * (v < w.lift * 1.6 ? 1 : Math.max(heavy ? 0.12 : 0.4, 1 - (v - w.lift * 1.6) / (w.dash * 1.15 - w.lift * 1.6)));
   for (let i = 1; i < n; i++) V[i] = Math.min(V[i]!, Math.sqrt(V[i - 1]! ** 2 + 2 * STEP * fast(V[i - 1]!)));
-  for (let i = n - 2; i >= 0; i--) V[i] = Math.min(V[i]!, Math.sqrt(V[i + 1]! ** 2 + 2 * STEP * (i >= touch ? w.brake : 1.6)));
+  for (let i = n - 2; i >= 0; i--) V[i] = Math.min(V[i]!, Math.sqrt(V[i + 1]! ** 2 + 2 * STEP * (i >= touch ? w.brake : heavy ? 1.6 : 4.5)));
   // its height: held on the ground till it's fast enough, then after what's wanted, its nose never jerked
   const H = new Float64Array(n); let h = FIELD.top, slope = 0, lift = 0; while (lift < n - 1 && V[lift]! < w.lift) lift++;
   for (let i = 0; i < n; i++) {
