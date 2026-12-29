@@ -57,13 +57,15 @@ export class Greens {
       if (!halls.has(g.hall)) continue; const d = Math.hypot(g.x + MID[0] - c.x, g.z + MID[1] - c.z); if (d > reach) continue;
       this.ball.center.set(g.x + MID[0], g.y + g.h * 0.55, g.z + MID[1]); this.ball.radius = g.h * 0.75; if (frustum.intersectsSphere(this.ball)) near.push({ g, d });
     }
-    near.sort((a, b) => a.d - b.d); if (this.mobile && near.length > 16) near.length = 16; else if (near.length > 44) near.length = 44;
+    near.sort((a, b) => a.d - b.d);
+    // (so many at most: the furthest of them grown small, so the next one along doesn't jump in)
+    const most = this.mobile ? 13 : 26, far = near.length > most ? near[most]!.d : reach; if (near.length > most) near.length = most;
     for (const m of this.models.values()) for (const e of m.mesh) e.count = 0;
-    let fine = this.mobile ? 0 : 3; this.stats.drawn = 0;
+    let fine = this.mobile ? 0 : 2; this.stats.drawn = 0;
     for (const { g, d } of near) {
       const m = this.models.get(g.kind); if (!m) continue;
       let e = m.mesh[1]; if (fine > 0 && d < 11 && m.mesh[0] !== e && m.mesh[0].count < m.mesh[0].instanceMatrix.count) { fine--; e = m.mesh[0]; }
-      const k = Math.min(1, (reach - d) / 9), s = g.s * (0.35 + 0.65 * k); if (e.count >= e.instanceMatrix.count) continue;
+      const k = Math.min(1, (far - d) / 9), s = g.s * (0.35 + 0.65 * k); if (e.count >= e.instanceMatrix.count) continue;
       e.setMatrixAt(e.count, this.m.compose(this.p.set(g.x, g.y, g.z), this.q.setFromAxisAngle(UP, g.yaw), this.s.set(s, s, s))); (e.geometry.attributes.iOut!.array as Float32Array)[e.count] = g.out; e.count++; this.stats.drawn++;
     }
     for (const m of this.models.values()) for (const e of new Set(m.mesh)) { e.visible = e.count > 0; if (e.count) { e.instanceMatrix.needsUpdate = true; e.geometry.attributes.iOut!.needsUpdate = true; tris += e.count * (e.geometry.index!.count / 3); } }

@@ -186,9 +186,9 @@ export class Folk {
     for (const c of this.places("egate", "gate")) this.desks.push({ at: c, staff: null, by: null, machine: true });
     // cleaners and officers going about
     const about = (role: Role, spots: [Level, number, number][], cart: boolean): void => { const p = this.soul(role, "staff", this.party(r, "staff"), r); p.pace = 0.72 + r() * 0.2; p.cart = cart; const s = spots[0]!; this.about(p, s[1], s[2], s[0], 0); if (cart) p.stance = "push"; p.script = this.rounds(p, spots); };
-    about("cleaner", [[0, 20, 146], [0, 92, 158], [0, 58, 104], [0, 8, 120]], true); about("officer", [[0, -40, 118], [0, -104, 116], [0, -80, 138], [0, 26, 140]], false);
+    about("cleaner", [[0, 20, 146], [0, 92, 158], [0, 58, 104], [0, 8, 120]], true); about("officer", [[0, -46, 122], [0, -104, 116], [0, -80, 138], [0, 24, 142]], false);
     about("cleaner", [[1, 84, -40], [1, 88, -56], [1, 150, -28], [1, 74, -70], [1, 108, -60]], true); about("keeper", [[1, 50, 18], [1, 72, 20], [1, 98, 22], [1, 30, 18]], false); about("cleaner", [[0, -76, 58], [0, -106, 84], [0, -52, 80]], true);
-    if (!lite) { about("officer", [[1, 96, -24], [1, 168, -60], [1, 210, 0], [1, 44, -34]], false); about("officer", [[1, -100, 90], [1, -60, 70], [1, -66, 46]], false); about("cleaner", [[1, 246, 40], [1, 226, 20], [1, 252, 56]], true); about("cleaner", [[1, 172, -60], [1, 158, -100], [1, 196, -10]], true); about("keeper", [[1, 60, 6], [1, 84, 16], [1, 40, 20]], false); about("keeper", [[1, 104, 14], [1, 92, 28], [1, 76, 8]], false); }
+    if (!lite) { about("officer", [[1, 96, -24], [1, 168, -60], [1, 210, 0], [1, 44, -34]], false); about("officer", [[1, -100, 90], [1, -73, 70], [1, -52, 56]], false); about("cleaner", [[1, 244, 38], [1, 226, 20], [1, 252, 56]], true); about("cleaner", [[1, 172, -60], [1, 158, -100], [1, 196, -10]], true); about("keeper", [[1, 60, 6], [1, 84, 16], [1, 40, 20]], false); about("keeper", [[1, 92, 28], [1, 104, 18], [1, 76, 19]], false); }
     // everybody else, in parties
     const left = N - this.souls.length, crew = lite ? 4 : 12, greeters = Math.round(left * 0.09);
     const make = (role: Role, sort: Sort, size: number): Party => {
@@ -896,7 +896,7 @@ export class Folk {
     }
   }
   private *rounds(p: Soul, spots: readonly [Level, number, number][]): Generator<void, void, void> {
-    for (let k = 0; ; k = (k + 1 + Math.floor(this.r() * (spots.length - 1))) % spots.length) { const s = spots[k]!; yield* this.go(p, s[1] + (this.r() - 0.5) * 7, s[2] + (this.r() - 0.5) * 5, 2); p.stance = p.cart ? "push" : p.role === "officer" ? "behind" : p.role === "keeper" ? "clasp" : "easy"; yield* this.wait(p, 6 + this.r() * 22); p.stance = p.cart ? "push" : "easy"; yield; }
+    for (let k = 0; ; k = (k + 1 + Math.floor(this.r() * (spots.length - 1))) % spots.length) { const s = spots[k]!; let u = s[1], v = s[2]; for (let n = 0; n < 9; n++) { u = s[1] + (this.r() - 0.5) * 7; v = s[2] + (this.r() - 0.5) * 5; if (this.nav[s[0]]!.free(u, v)) break; } yield* this.go(p, u, v, 2); p.stance = p.cart ? "push" : p.role === "officer" ? "behind" : p.role === "keeper" ? "clasp" : "easy"; yield* this.wait(p, 6 + this.r() * 22); p.stance = p.cart ? "push" : "easy"; yield; }
   }
 }
 const YOU = { speed: 0, yaw: 0, party: null, case_: false, stuck: 0 };

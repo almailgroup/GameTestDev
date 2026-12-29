@@ -91,6 +91,7 @@ import { loadRoadsideIndex, roadsideSites } from "./roadside/data";
 import { RealRoadside } from "./roadside/RealRoadside";
 import { RealInteriors } from "./interiors/RealInteriors";
 import { withKerb } from "./airport/kerb";
+import { TaxiSigns } from "./airport/rank";
 import { Offers as TerminalOffers } from "./airport/offers";
 import { HERE, Terminal } from "./airport/Terminal";
 import { prayerPull } from "../life/prayer";
@@ -427,6 +428,7 @@ export async function startReal(s: Shared): Promise<void> {
   if (terminal) terminal.onReady = t => {
     // (its counters: paid from the phone's wallet)
     t.offers.push(new TerminalOffers(t.data!, () => { const v = services?.services; return v ? { pay: (en, ar, fils) => !v.money.pay(v.money.ref("shop"), { en, ar }, fils), have: w => v.energy.have(w), toast: m => hud.toast(m) } : null; }));
+    t.dwellers.push(new TaxiSigns(scene, (x, z, r, into) => bayCars.near(x, z, r, into)));
     if (devOption("folk") !== "0") t.dwellers.push(new TerminalPeople(t, { assets, mobile: quality.mobile, physics: world, hour: () => env.timeOfDay, prays: () => prayerPull(env.timeOfDay).pray, sound: () => sound.room, compile: o => renderer.compileAsync(o, camera, scene) }));
   };
   // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays

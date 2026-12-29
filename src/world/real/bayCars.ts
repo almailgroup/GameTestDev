@@ -2,7 +2,8 @@ import type * as THREE from "three";
 import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { parkCar, unparkCars, type CarSpot } from "../env/carSpots";
 import { parkedKind, vehicleKind } from "../traffic/vehicles";
-import type { Want } from "../traffic/catalog";
+import { MODELS, pickModel, seeded, type Want } from "../traffic/catalog";
+import { modelsInPlay } from "../traffic/carPool";
 import { onCar } from "./life/parked";
 import { stationBays } from "./roadside/stations";
 import type { Site } from "./sites";
@@ -47,10 +48,16 @@ function at(x: number, z: number, n: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** a taxi, while the catalog has none of its own: a white family saloon, all of a rank's the same (as what the phone's app sends) */
+function cab(): { kind: { name: string }; variant: number } | null {
+  const fits = (m: { label: string }): boolean => /family saloon|full-size saloon/.test(m.label), m = pickModel(seeded(5), { sedan: 1 }, fits, modelsInPlay()) ?? pickModel(seeded(5), { sedan: 1 }, fits, MODELS);
+  return m && { kind: { name: m.id }, variant: m.recolour ? 1 : 0 };
+}
+
 /** what's parked at a bay (null: it's left empty, or the catalog has nothing of its kind) */
 export function bayCar(b: { x: number; z: number; heading: number; category: string }, y: number, owner: THREE.Object3D | null): CarSpot | null {
   if (at(b.x, b.z, 1) >= (FULL[b.category] ?? 0.6)) return null;
-  const p = parkedKind(WANT[b.category] ?? "car", Math.floor(at(b.x, b.z, 2) * 2 ** 31));
+  const p = parkedKind(WANT[b.category] ?? "car", Math.floor(at(b.x, b.z, 2) * 2 ** 31)) ?? (b.category === "taxi" ? cab() : null);
   if (!p) return null;
   // (left as people leave them, a painted bay round them or not: a touch off its middle, a degree or two off its line, now and then more)
   const n = (k: number) => at(b.x, b.z, k) + at(b.x, b.z, k + 1) - 1, off = n(4) * 0.12, along = n(6) * 0.3, turn = n(8) * (at(b.x, b.z, 10) < 0.1 ? 0.08 : 0.035), sn = Math.sin(b.heading), cs = Math.cos(b.heading);
