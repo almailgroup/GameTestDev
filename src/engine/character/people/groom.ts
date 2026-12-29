@@ -902,7 +902,7 @@ export function grow({ skin, bones, ways }: Ground, f: Figure, at: Float32Array,
     // (what shows at his temples under a headcloth: a painted patch, with no hair standing on it)
     else if (!c && on && cloth) much = ease(0.045, 0.015, pos[i * 3 + 2]!);
     // (at the mouth all the way to the lip: the skin between its hairs was a pale jagged line)
-    else if (b && !on) { const [i0, j0] = b.over([at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!]); const lip = ease(1.606, 1.600, y) * ease(1.585, 1.590, y) * ease(0.085, 0.092, pos[i * 3 + 2]!); much = ease(mix(-0.002, -0.006, lip), mix(0.010, 0.001, lip), b.one(b.bare, i0, j0)); }
+    else if (b && !on) { const [i0, j0] = b.over([at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!]); const lip = ease(1.606, 1.600, y) * ease(1.585, 1.590, y) * ease(0.085, 0.092, pos[i * 3 + 2]!) * ease(0.036, 0.030, Math.abs(pos[i * 3]!)); much = ease(mix(-0.002, -0.009, lip), mix(0.010, -0.001, lip), b.one(b.bare, i0, j0)); }
     paint[i * 2] = Math.round(much * 255);
   }
   return {
