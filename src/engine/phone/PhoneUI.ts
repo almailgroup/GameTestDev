@@ -71,8 +71,8 @@ export class PhoneUI implements Shell {
   onClose: (() => void) | null = null;
   /** a small buzz under the thumb, ms */
   onBuzz: ((ms: number) => void) | null = null;
-  /** the last place touched, 0 … 1 across the screen and down it, and whether it's still pressed: for the thumb to go there */
-  readonly lastTouch = { x: 0.5, y: 0.5, pressed: false };
+  /** the last place touched, 0 … 1 across the screen and down it, whether it's still pressed, and how many quick taps there have been (a controller's button for something on the screen): for the thumb to go there */
+  readonly lastTouch = { x: 0.5, y: 0.5, pressed: false, taps: 0 };
   /** bars of signal, 0 … 4, and the battery, 0 … 1 */
   signal = 4;
   battery = 0.82;
@@ -574,7 +574,7 @@ export class PhoneUI implements Shell {
     if (this.pressed && (n.pressUp || !n.press)) { if (n.pressUp) { this.pressed.node.kept && (this.pressed.node.kept.press.to = 0); this.pressed = null; this.lastTouch.pressed = false; this.stir(); } }
     if (!used && !this.driven) return;
     if (n.home) { this.toHome(false); return; }
-    if (n.back) { this.back(); return; }
+    if (n.back) { this.tapOn(this.active(), k => k.key === "back"); this.back(); return; }
     if (n.quick && !this.isLocked) { this.shaded.to = this.shaded.to ? 0 : 1; this.shade.focus = null; this.shade.refresh(); this.endTyping(); return; }
     if (n.recents && !this.isLocked) { if (this.cards.to) this.back(); else { this.shaded.to = 0; this.openCards(); } return; }
     // the cards: left and right, press to open, up to end one
@@ -592,7 +592,7 @@ export class PhoneUI implements Shell {
     const app = this.now_?.top;
     if (n.tab) {
       if (v === this.home) { const s = this.pages(); if (s) { s.glide(Math.round(s.goal / W + n.tab) * W); this.follow(s); } }
-      else if (v === app && app?.def.tabs) { const t = app.def.tabs(app), i = t.at + n.tab; if (i >= 0 && i < t.names.length) { t.go(i); app.focus = null; app.refresh(); this.buzz(4); } }
+      else if (v === app && app?.def.tabs) { const t = app.def.tabs(app), i = t.at + n.tab; if (i >= 0 && i < t.names.length) { this.tapOn(v, k => !!k.look.on && k.look.name !== undefined && say(k.look.name) === say(t.names[i]!)); t.go(i); app.focus = null; app.refresh(); this.buzz(4); } }
     }
     if (n.zoom) { const m = this.mapIn(v); if (m) m.closer(n.zoom * dt * 1.8, undefined, undefined, true); else if (v === app) app?.def.zoom?.(n.zoom * dt); this.stir(); }
     // the right stick: the page's scroll, or the map, as a finger would have it
@@ -610,13 +610,14 @@ export class PhoneUI implements Shell {
       if (f?.key.startsWith("icon-")) this.fetch(f.key.slice(5));
     }
     if (n.me && this.mapIn(v)?.home()) this.buzz(6);
-    if (n.extra && v === app) { const a = app.def.also?.(app); if (a) { a.on(); this.buzz(6); } }
+    if (n.extra && v === app) { const a = app.def.also?.(app); if (a) { this.tapOn(v, k => k.key === "also"); a.on(); this.buzz(6); } }
     if (n.press) {
       const f = v.focused();
       if (f?.look.on) {
         if (f.kept) { f.kept.press.x = 0.7; f.kept.press.to = 1; }
         this.pressed = { node: f, view: v };
-        this.touchAt(f);
+        this.touchAt(f, v);
+        this.lastTouch.pressed = true;
         this.buzz(6);
         f.look.on();
         // (the page may have been built again by it: let go of what's there now)
@@ -643,7 +644,16 @@ export class PhoneUI implements Shell {
   }
   get highlight(): boolean { return this.pad !== null; }
   private speak(v: View): void { const w = v.focused()?.look.name; if (this.aloud && w !== undefined) this.aloud.textContent = say(w); }
-  private touchAt(n: Node): void { n.place(this.box); this.lastTouch.x = Math.max(0, Math.min(1, (this.box[0]! + this.box[2]! / 2) / W)); this.lastTouch.y = Math.max(0, Math.min(1, (this.box[1]! + this.box[3]! / 2) / H)); this.lastTouch.pressed = true; }
+  /** The thumb's for the middle of `n`, on `v` (a sheet's and the keyboard's things are as far down as they are). */
+  private touchAt(n: Node, v: View): void {
+    const b = this.box, t = this.lastTouch;
+    n.place(b);
+    t.x = Math.max(0, Math.min(1, (b[0]! + b[2]! / 2) / W)); t.y = Math.max(0, Math.min(1, (this.lift(v) + b[1]! + b[3]! / 2) / H));
+  }
+  /** A button of the controller's that does what something on the screen does: a tap there. */
+  private tapOn(v: View | null, is: (n: Node) => boolean): void {
+    v?.tree().walk(k => { if (!is(k)) return false; this.touchAt(k, v); this.lastTouch.taps++; return true; });
+  }
 
   // ---- a finger, or the mouse --------------------------------------------------------------------------------
   /** Is there something to press here (for the mouse's arrow)? */
@@ -661,6 +671,8 @@ export class PhoneUI implements Shell {
     this.use(null);
     this.stir();
     this.lastTouch.x = x / W; this.lastTouch.y = y / H; this.lastTouch.pressed = true;
+    // (and a tap, should it be over before the next frame's drawn)
+    this.lastTouch.taps++;
     const f: Finger = { id, x0: x, y0: y, x, y, t0: t, view: null, node: null, scrolls: [], doing: "press", roll: null, side: false, caught: false, px: new Pace(), py: new Pace(), held: 0 };
     f.px.start(x, t); f.py.start(y, t);
     this.fingers = this.fingers.filter(g => g.id !== id);

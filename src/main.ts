@@ -4,13 +4,13 @@ import "./world/env/fog3d";
 import "./styles.css";
 import { Arrival } from "./intro/arrival";
 import { opening } from "./intro/opening";
-import { loadCharacters } from "./engine/character/assets";
+import { hisClothes, loadCharacters } from "./engine/character/assets";
 import type { Threat } from "./engine/animation/Awareness";
 import type { GroundProbe } from "./engine/animation/FootIK";
 import { Character } from "./engine/character/Character";
 import type { BodyParams } from "./engine/character/params";
 import { personaOf } from "./engine/character/persona";
-import { playerBody, playerWears, PLAYER_SEED } from "./engine/character/people/player";
+import { playerBody, playerStyle, playerWears, PLAYER_SEED } from "./engine/character/people/player";
 import { FollowCamera } from "./engine/core/FollowCamera";
 import { Input, padName } from "./engine/core/Input";
 import { FirstSight } from "./engine/core/firstSight";
@@ -22,6 +22,7 @@ import { CityLife } from "./playground/crowd/CityLife";
 import { Carried } from "./playground/crowd/Carried";
 import { FootMap } from "./playground/crowd/footmap";
 import { bodyZone, Crowd, strikeZone } from "./playground/crowd/Crowd";
+import { contactShade } from "./playground/crowd/ContactShade";
 import { load } from "./playground/settings";
 import { CarScreen } from "./playground/ui/CarScreen";
 import { handWord, holdPad } from "./playground/ui/padIcons";
@@ -330,8 +331,10 @@ async function start(): Promise<void> {
   const area = () => kuwait ?? cityGround;
   const home = course.spots[0]!;
   // the orange mannequin, or a person in one of the kit's dresses
-  const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin);
+  const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin, playerStyle());
   const player = new Player(assets, world, playerParams(PLAYER_SEED), home.at, home.heading);
+  // (the wardrobe in the menu: changed as it's picked)
+  options.on("you", () => { void hisClothes(assets.people, playerParams(PLAYER_SEED)).then(() => player.apply(playerParams(PLAYER_SEED))); });
   player.tuning = settings.move;
   player.persona = personaOf(PLAYER_SEED);
   // what's in front, for climbing
@@ -340,12 +343,17 @@ async function start(): Promise<void> {
   player.reflexes = settings.reflexes;
   player.stand.weight = 1;
   scene.add(player.character.root);
+  // (the shade they keep off the ground they stand on, among everybody's: it stays on the ground when they jump)
+  contactShade(scene).others.push({ get root() { return player.character.root; }, onFoot: () => !drive.driving && !drive.boarding && !player.active && !player.swimming, up: () => {
+    const { x, y, z } = player.character.root.position;
+    return player.body.ground === "ground" ? 0 : y - (groundAt(x, z, y + 0.3, 3)?.y ?? floorAt(x, z));
+  } });
 
   const crowd = new Crowd(scene, assets, world);
   crowd.ground = groundAt;
   // (they walk about the square)
   crowd.zone = course.square;
-  crowd.whereAt = () => ({ place: "street", winter: isCool(env.weather) });
+  crowd.whereAt = () => ({ place: "street", winter: isCool(env.weather), ...(env.now.dust > 0.2 ? { dusty: true } : {}) });
   crowd.reflexes = settings.reflexes;
   crowd.fill(quality.crowd, 1);
   // everyday life: in the city they keep round the player wherever they go, each with something to do

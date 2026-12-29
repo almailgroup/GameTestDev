@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { LEVERS } from "./levers";
 import { carLods, type VehicleKind } from "./vehicles";
 import { WHEEL_DETAIL, wheelGeometry, type WheelSpot } from "./wheels";
 import { CarMesh, PART, type LampSpot, type Look, type V3 } from "./carMesh";
@@ -77,6 +78,8 @@ export interface VehicleRig {
   saddle?: boolean;
   /** the driver's door's outside handle (model frame), whether or not the door opens (none known: null) */
   handle?: THREE.Vector3 | null;
+  /** the top of its gear lever's knob (model frame), if it has one between the seats (levers.ts) */
+  lever?: THREE.Vector3 | null;
   /** the steering wheel (or handlebar) */
   steering: {
     pivot: THREE.Object3D;            // turned about its own column axis by set()
@@ -528,7 +531,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   const shapes: { m: THREE.Mesh; full: THREE.BufferGeometry }[] = [];
 
   return {
-    root, wheels, tyres, rim: mm.known?.rim ?? rimOf(kind.name, mm.wheelMesh, order[0]!), door, steering, handle: mm.sand ? null : new THREE.Vector3(...mm.handleOut), saddle: mm.sand?.saddle,
+    root, wheels, tyres, rim: mm.known?.rim ?? rimOf(kind.name, mm.wheelMesh, order[0]!), door, steering, handle: mm.sand ? null : new THREE.Vector3(...mm.handleOut), saddle: mm.sand?.saddle, lever: LEVERS[kind.name] ? new THREE.Vector3(...LEVERS[kind.name]!) : null,
     seat: { hip: new THREE.Vector3(...mm.hip), feet: new THREE.Vector3(...mm.feet) },
     lights,
     get plate() { return plates.plate; },

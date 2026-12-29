@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Character } from "../character/Character";
-import { gripAt, handsOf } from "./Hands";
-import { curlFingers, orientHand, reach } from "./Seated";
+import { type Grip, gripAt, handsOf } from "./Hands";
+import { orientHand, reach } from "./Seated";
 
 /**
  * How people greet, talk and carry themselves, over whatever the body is playing: a handshake (both
@@ -24,9 +24,15 @@ const BOTH: ReadonlySet<ArmAct> = new Set(["push", "up", "shrug", "knees", "rail
 const OUT = 0.45;
 
 const F = new THREE.Vector3(), R = new THREE.Vector3(), T = new THREE.Vector3(), P = new THREE.Vector3(), POLE = new THREE.Vector3(), FING = new THREE.Vector3(), PALM = new THREE.Vector3(), D = new THREE.Vector3();
-const UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
+const UP = new THREE.Vector3(0, 1, 0);
 const Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), QB = new THREE.Quaternion();
 const FINGERS = ["index", "middle", "ring", "pinky", "thumb"];
+/** how the hand is in each, and × how closed that is; both hands alike where both do it (the rest say so themselves, as they go) */
+const OPEN = ["open", 1] as const;
+const HANDS: Partial<Record<ArmAct, readonly [Grip, number]>> = {
+  push: ["flat", 1], brace: ["flat", 1], up: ["open", 0.6], shrug: ["open", 0.8], knees: ["open", 2], carry: ["open", 1.3],
+  rail: ["strap", 0.8], watch: ["strap", 0.9], thumb: ["thumb", 1], wait: ["pinch", 1], shield: ["open", 1.2], brush: ["open", 0.9],
+};
 /** brushing the dust off: the right hand at the left shoulder first, then the sleeve; the head after it */
 const a0 = (a: { t: number }) => a.t < 1.1;
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -246,7 +252,9 @@ export class Manners {
         R.negate();
         reach(ul, ll, hl, T, POLE);
         orientHand(hl, "l", FING, PALM);
-        curlFingers(n => c.bone(n), "l", a.act === "watch" ? 0.7 : a.act === "rail" ? 0.55 : a.act === "knees" ? 0.3 : a.act === "carry" ? 0.22 : 0.1);
+        handsOf(c).unwring(0);
+        const [grip, much] = HANDS[a.act] ?? OPEN;
+        handsOf(c).pose(0, grip, 1, 0, much);
         this.blend(this.armK);
         ul.updateMatrixWorld(true);
       } else if (a?.act === "talk" && this.both && this.leftFree && this.holds === null && this.bagK < 0.02 && this.armK > 0.004 && hips) {
@@ -261,7 +269,8 @@ export class Manners {
         FING.copy(F).addScaledVector(R, 0.35 - x * 0.35).addScaledVector(UP, 0.3 + y * 0.35);
         PALM.copy(UP).multiplyScalar(0.6).addScaledVector(R, 0.8);
         orientHand(hl, "l", FING, PALM);
-        curlFingers(n => c.bone(n), "l", 0.22 + 0.1 * x);
+        handsOf(c).unwring(0);
+        handsOf(c).pose(0, "open", 1, 0, 1.35 + 0.7 * x);
         this.blend(this.armK);
         ul.updateMatrixWorld(true);
       } else if (this.bagK > 0.02) {
@@ -279,6 +288,7 @@ export class Manners {
         FING.set(0, -1, 0).addScaledVector(F, 0.1);
         PALM.copy(R);
         orientHand(hl, "l", FING, PALM);
+        handsOf(c).unwring(0);
         handsOf(c).pose(0, "handle", 1);
         this.blend(k);
         ul.updateMatrixWorld(true);
@@ -331,7 +341,8 @@ export class Manners {
     for (const b of [up, lo, hand]) this.keep(b);
     for (const f of FINGERS) for (let j = 1; j <= 3; j++) { const b = c.bone(`${f}_0${j}_r`); if (b) this.keep(b); }
     POLE.set(0, -1, 0).addScaledVector(R, 0.6).addScaledVector(F, -0.25);
-    let curl = 0.15, index = true;
+    // (the hand open, `curl` × as closed as that; or a finger out)
+    let [grip, curl] = HANDS[a.act] ?? OPEN;
     switch (a.act) {
       case "shake": {
         // the same spot for both: between the two, a little above the waist
@@ -348,42 +359,41 @@ export class Manners {
           FING.copy(D).addScaledVector(UP, 0.12);
           PALM.set(D.z, 0, -D.x);
         }
-        curl = 0.36;
+        curl = 2.2;
         break;
       }
       case "heart":
-        chest.getWorldPosition(T).addScaledVector(F, 0.135 * s).addScaledVector(R, 0.055 * s).y -= 0.01 * s;
+        // (flat on the cloth over it, not in it: a woman's stands further off the bone)
+        chest.getWorldPosition(T).addScaledVector(F, (c.params?.sex === "female" ? 0.252 : 0.228) * s).addScaledVector(R, 0.055 * s).y -= 0.01 * s;
         FING.copy(R).negate().addScaledVector(UP, 0.45);
         PALM.copy(F).negate();
         POLE.copy(R).addScaledVector(UP, -0.9);
-        curl = 0.08;
+        curl = 0.9;
         break;
       case "wave":
         up.getWorldPosition(T).addScaledVector(R, (0.2 + Math.sin(a.t * 13) * 0.055) * s).addScaledVector(F, 0.2 * s).y += 0.27 * s;
         FING.copy(UP).addScaledVector(R, 0.15 + Math.sin(a.t * 13) * 0.25);
         PALM.copy(F);
-        curl = 0.05;
+        curl = 0.5;
         break;
       case "point": {
         D.set(Math.sin(a.yaw), 0.02, Math.cos(a.yaw));
         up.getWorldPosition(T).addScaledVector(D, 0.5 * s);
         FING.copy(D);
         PALM.copy(UP).negate();
-        curl = 0.8; index = false;
+        grip = "point";
         break;
       }
       case "thumb":
         up.getWorldPosition(T).addScaledVector(F, 0.4 * s).addScaledVector(R, 0.04 * s).y -= 0.16 * s;
         FING.copy(R).negate().multiplyScalar(0.8).addScaledVector(F, 0.6);
         PALM.copy(F).negate().addScaledVector(R, -0.7);
-        curl = 0.95;
         break;
       case "wait": {
-        // the five fingertips together, pointing up, and a little shake of it: a moment
+        // the five fingertips together, pointing up out of a palm turned up, and a little shake of it: a moment
         up.getWorldPosition(T).addScaledVector(F, 0.36 * s).addScaledVector(R, 0.02 * s).y -= (0.17 + Math.sin(a.t * 9) * 0.022) * s;
-        FING.copy(UP).addScaledVector(F, 0.12);
-        PALM.copy(F).negate();
-        curl = 0.52;
+        FING.copy(F).addScaledVector(R, -0.15).addScaledVector(UP, 0.5);
+        PALM.copy(UP);
         break;
       }
       case "shield":
@@ -392,7 +402,6 @@ export class Manners {
         FING.copy(R).negate().addScaledVector(UP, 0.35);
         PALM.copy(F).negate();
         POLE.copy(R).addScaledVector(UP, -0.35).addScaledVector(F, 0.3);
-        curl = 0.2;
         break;
       case "brush": {
         // the other shoulder, three quick strokes down off it; then down that sleeve
@@ -401,19 +410,17 @@ export class Manners {
         FING.copy(R).negate().addScaledVector(F, 0.15).addScaledVector(UP, 0.25 - 0.4 * k2);
         PALM.copy(F).negate().multiplyScalar(0.8).addScaledVector(UP, -0.6 * (1 - k2));
         POLE.copy(R).addScaledVector(UP, -0.7).addScaledVector(F, 0.5);
-        curl = 0.12;
         break;
       }
       case "watch": return;
       case "push": case "up": case "shrug": case "knees": case "rail": case "carry": case "brace":
         this.bothHands(a.act, up, s);
-        curl = a.act === "carry" ? 0.22 : a.act === "rail" ? 0.55 : a.act === "knees" ? 0.3 : 0.1;
         break;
       case "give":
         hips.getWorldPosition(T).addScaledVector(F, 0.46 * s).addScaledVector(R, 0.1 * s).y += 0.13 * s;
         FING.copy(F).addScaledVector(UP, 0.1);
         PALM.copy(UP).addScaledVector(R, -0.4);
-        curl = 0.3;
+        curl = 1.6;
         break;
       case "talk": {
         // the forearm up in front, moving with what's being said
@@ -423,14 +430,14 @@ export class Manners {
         hips.getWorldPosition(T).addScaledVector(F, (0.27 + 0.03 * g + 0.05 * Math.sin(u * 2.7)) * s).addScaledVector(R, (0.14 + x * 0.09) * s).y += (0.09 + 0.08 * g + y * 0.075) * s;
         FING.copy(F).addScaledVector(R, -0.35 + x * 0.35).addScaledVector(UP, 0.3 + y * 0.35);
         PALM.copy(UP).multiplyScalar(0.6).addScaledVector(R, -0.8);
-        curl = 0.22 + 0.1 * x;
+        curl = 1.35 + 0.7 * x;
         break;
       }
     }
     reach(up, lo, hand, T, POLE);
     orientHand(hand, "r", FING, PALM);
-    if (index) curlFingers(n => c.bone(n), "r", curl);
-    else for (const f of ["middle", "ring", "pinky"]) for (let j = 0; j < 3; j++) { const b = c.bone(`${f}_0${j + 1}_r`); if (b) b.quaternion.multiply(Q.setFromAxisAngle(X, [1.0, 1.25, 0.8][j]!)); }
+    handsOf(c).unwring(1);
+    handsOf(c).pose(1, grip, 1, 0, curl);
     this.blend(k, true);
     up.updateMatrixWorld(true);
   }

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { buildFigure, drapeOf, type Figure } from "./build";
 import { Drape } from "./cloak";
+import { comb, type Coiffure, type HairJob } from "./groom";
 import type { PeopleKit } from "./kit";
 
 /**
@@ -54,10 +55,19 @@ export const handedOver = (s: Sewn): Transferable[] => [...s.streams.map(a => a.
 /** no answer for this long, with work to do: it's not coming, ms (a phone short of memory may end a worker without a word) */
 const DEAD = 20000;
 
+/** what a worker is asked for, and answers */
+export type Asked = { file: ArrayBuffer; fine: boolean } | { more: ArrayBuffer } | { id: number; job: SewJob } | { id: number; hair: HairJob };
+export type Answer = { id: number; sewn?: Sewn; hair?: Coiffure; error?: string };
+/** hair grown, and its buffers to hand over */
+export function combed(j: HairJob): { hair: Coiffure; over: Transferable[] } {
+  const c = comb(j), h = c.hair;
+  return { hair: c, over: [c.paint, h.pos, h.nrm, h.uv, h.bone, h.wgt, h.meta, h.shade, h.mime].map(a => a.buffer as ArrayBuffer) };
+}
+
 export class Tailor {
   private readonly w: Worker;
   private next = 1;
-  private readonly waiting = new Map<number, (s: Sewn | null) => void>();
+  private readonly waiting = new Map<number, (a: Answer | null) => void>();
   /** when it last had something new to do, or answered, ms */
   private heard = 0;
   /** it couldn't be started, or fell over: they're made here again */
@@ -65,16 +75,22 @@ export class Tailor {
 
   constructor(kit: PeopleKit) {
     this.w = new Worker(new URL("./tailorWorker.ts", import.meta.url), { type: "module" });
-    this.w.onmessage = (e: MessageEvent<{ id: number; sewn?: Sewn; error?: string }>) => {
+    this.w.onmessage = (e: MessageEvent<Answer>) => {
       const done = this.waiting.get(e.data.id);
       this.heard = performance.now();
       this.waiting.delete(e.data.id);
       if (e.data.error) this.fail(e.data.error);
-      done?.(e.data.sewn ?? null);
+      done?.(e.data.error ? null : e.data);
     };
     this.w.onerror = e => this.fail(e.message);
-    this.w.postMessage({ file: kit.buffer });
+    this.send({ file: kit.buffer, fine: kit.fine });
+    for (const b of kit.joined) this.join(b);
   }
+
+  /** more pieces have come (PeopleKit.join) */
+  join(more: ArrayBuffer): void { this.send({ more }); }
+
+  private send(m: Asked): void { this.w.postMessage(m); }
 
   private fail(why: string): void {
     console.warn("people's meshes:", why);
@@ -89,13 +105,17 @@ export class Tailor {
     return this.waiting.size < 2;
   }
 
-  /** `then` is given the mesh, or null if it couldn't be made */
-  make(job: SewJob, then: (s: Sewn | null) => void): void {
-    const id = this.next++;
+  private ask(then: (a: Answer | null) => void): number {
     if (!this.waiting.size) this.heard = performance.now();
-    this.waiting.set(id, then);
-    this.w.postMessage({ id, job });
+    this.waiting.set(this.next, then);
+    return this.next++;
   }
+
+  /** `then` is given the mesh, or null if it couldn't be made */
+  make(job: SewJob, then: (s: Sewn | null) => void): void { this.send({ id: this.ask(a => then(a?.sewn ?? null)), job }); }
+
+  /** hair alone, for somebody whose mesh is made here (the player); null if it couldn't be grown */
+  comb(hair: HairJob, then: (c: Coiffure | null) => void): void { this.send({ id: this.ask(a => then(a?.hair ?? null)), hair }); }
 }
 
 /** one, where there are workers */

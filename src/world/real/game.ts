@@ -27,10 +27,11 @@ import { savedDay, Today } from "../../game/season/today";
 import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
 import { loadCharacters } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
+import { residentsAt, themselves } from "./residents";
 import { peopleAt } from "./streetPeople";
 import type { GroundProbe } from "../../engine/animation/FootIK";
 import type { BodyParams } from "../../engine/character/params";
-import { playerBody, playerWears, PLAYER_SEED } from "../../engine/character/people/player";
+import { playerBody, playerStyle, playerWears, PLAYER_SEED } from "../../engine/character/people/player";
 import { EyeCam, sidestep } from "../../engine/core/EyeCam";
 import { staticSense } from "../../engine/player/senseStatic";
 import { personaOf } from "../../engine/character/persona";
@@ -77,6 +78,7 @@ import { SPEED_CAMERAS } from "./roadside/cameras";
 import type { Country } from "../../engine/phone/apps/shared/ground";
 import { drawCamerasMini, SpeedCameras } from "./roadside/speedCameras";
 import { Crowd } from "../../playground/crowd/Crowd";
+import { contactShade } from "../../playground/crowd/ContactShade";
 import { CityLife } from "../../playground/crowd/CityLife";
 import { FootMap } from "../../playground/crowd/footmap";
 import { Carried } from "../../playground/crowd/Carried";
@@ -152,6 +154,7 @@ import { swellAt } from "./harbour";
 import { Splashes } from "../kuwait/splash";
 import { shoaled, waveAt } from "../kuwait/waves";
 import { Ferry } from "../../playground/world/ferry";
+import { Fitting } from "../../playground/wardrobe/Fitting";
 import { createActivities } from "../../playground/photo/activities";
 import type { LiveServices } from "../../game/services/live/start";
 import type { RealOverview } from "./tiles";
@@ -322,8 +325,10 @@ export async function startReal(s: Shared): Promise<void> {
   console.info(`real world: spawn ready in ${loadMs.toFixed(0)} ms`, { ...rw.stats });
 
   const playerSeed = PLAYER_SEED;
-  const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin);
+  const playerParams = (seed: number): BodyParams => playerBody(playerWears(), seed, !!assets.mannequin, playerStyle());
   const player = new Player(assets, world, playerParams(playerSeed), home.at, home.heading);
+  // (the wardrobe in the menu: changed as it's picked)
+  const fitting = new Fitting({ renderer, assets, options, phone: quality.mobile, you: () => playerParams(playerSeed), put: p => player.apply(p) });
   player.tuning = settings.move;
   player.persona = personaOf(playerSeed);
   player.sense = senseAt;
@@ -331,6 +336,11 @@ export async function startReal(s: Shared): Promise<void> {
   player.reflexes = settings.reflexes;
   player.stand.weight = 1;
   scene.add(player.character.root);
+  // (the shade they keep off the ground they stand on, among everybody's: it stays on the ground when they jump)
+  contactShade(scene).others.push({ get root() { return player.character.root; }, onFoot: () => !drive.driving && !drive.boarding && !player.active && !player.swimming, up: () => {
+    const { x, y, z } = player.character.root.position;
+    return player.body.ground === "ground" ? 0 : y - (rw.floorAt(x, z, y + 0.3));
+  } });
   // the sea to swim in, with the waves it's drawn with: where the coast says it's water, or it's been dredged
   // under a pier or along a quay (not a hollow inland that's under the sea's level)
   const swellHere = (x: number, z: number) => swellAt(x, z) * shoaled(SEA - rw.heightAt(x, z));
@@ -410,7 +420,8 @@ export async function startReal(s: Shared): Promise<void> {
   const LIMBS = ["Head", "foot_l", "foot_r"] as const, _limb = LIMBS.map(() => new THREE.Vector3());
   crowd.ground = peopleGround;
   crowd.reflexes = settings.reflexes;
-  crowd.whereAt = peopleAt(rw, sites, () => isCool(env.weather));
+  // (who's about goes by the neighbourhood and the hour too, and the people with names are at their places)
+  crowd.whereAt = residentsAt(peopleAt(rw, sites, () => isCool(env.weather), () => env.now.dust > 0.2), { hour: () => env.timeOfDay, out: () => crowd.people.filter(themselves).map(w => w.c.params) });
   crowd.fill(lifeOn ? quality.crowd : 0, 1);
   const life = new CityLife(crowd, {
     ground: peopleGround, sense: peopleSense, sight: peopleSight, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),
@@ -705,6 +716,7 @@ export async function startReal(s: Shared): Promise<void> {
     terrainAt: (x, z) => source!.grid.heightAt(x, z), dry: (x, z) => source!.grid.heightAt(x, z) > 0.3 && !rw.abroadAt(x, z),
     sites: aw?.sites ?? {}, marks: aw?.marks ?? { spots: [], places: [] }, viewpointWorld: aw?.viewpointWorld ?? null, settings: own.menu,
     map: map && { open: () => map.screen.toggle(), fly: toggleHover, you: () => map.screen.you, going: () => { const d = minimap.destination, at = map.screen.you; return d && { name: d.name, far: Math.hypot(d.x - at.x, d.z - at.z) }; }, clear: () => minimap.setDestination(null), picture: map.picture },
+    mirror: fitting.mirror,
     area: () => { const at = (fly?.aboard ? fly.at : drive.at) ?? player.character.root.position; return areaName(placeNames, at.x, at.z); },
     busy: () => !!mapScreen?.open || hover.active || phone.out || phone.shown,
   });
@@ -1263,7 +1275,9 @@ export async function startReal(s: Shared): Promise<void> {
     Kit.sendSigns(renderer);
     phone.drawScreen(renderer, scene);
     // (under the map there's nothing to see: the game isn't drawn)
-    if (!mapScreen?.open && !arrival.hidden) {
+    const dressing = fitting.update(raw);
+    if (dressing) { lens.update({ dt: raw, camera, drive, traffic, heat: 0, night: 0, photo: null, away: true }); fitting.render(pipeline); }
+    else if (!mapScreen?.open && !arrival.hidden) {
       env.render(real);
       drawCarSky(renderer, quality.mobile);
       lens.update({ dt: raw, camera, drive, traffic, heat: ENV.heat.value, night: ENV.night.value, photo: acts.photoOn ? acts.photo.blur : null, away: aloft });

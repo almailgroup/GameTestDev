@@ -4,9 +4,11 @@ import type { CharacterAssets, UnrealClipData } from "./assets";
 import { SHAPES, shapeWeights } from "./bodyShapes";
 import { outfitMaterial } from "./outfit";
 import { massOf, type BodyParams, type Look } from "./params";
-import { buildFigure, drapeOf, type Figure } from "./people/build";
+import { buildFigure, drapeOf, hairJob, type Figure } from "./people/build";
 import { Cloak, HUNG } from "./people/cloak";
-import { figureOf, paintOf, wearOf } from "./people/look";
+import { FINE_WITHIN } from "./people/fine";
+import { keepHair, type Coiffure } from "./people/groom";
+import { afresh, figureOf, paintOf, wearOf } from "./people/look";
 import { PersonMaterial, shadowOf } from "./people/material";
 import { unpack, type Tailor } from "./people/tailor";
 import { partSegment, type PartDef } from "../ragdoll/Ragdoll";
@@ -36,6 +38,8 @@ const NET_FINE = [32, 19] as const, NET_PLAIN = [20, 12] as const, NET_SHORT = [
 /** everyone whose robe hangs now: how far off they are, and when they were last drawn, ms */
 const HUNG_NOW = new Set<{ far: number; drawn: number }>();
 const EXT = new THREE.Quaternion(), TURN = new THREE.Quaternion(), AXIS = new THREE.Vector3();
+/** how long the player waits for his hair to be grown elsewhere before it's grown on the spot, ms */
+const HAIR_WAIT = 1500;
 /** building a person's mesh takes a few milliseconds: no more than one this often, ms */
 const BUILD_EVERY = 12;
 
@@ -69,6 +73,9 @@ export class Character {
   /** how much bigger than the model as made (1 = as made) */
   scale = 1;
 
+  /** in a lit room (or out of it): said by whoever sends them there */
+  set indoors(on: boolean) { if (this.person) this.person.paint.indoors = on; }
+
   private model!: THREE.Object3D;
   private meshes: THREE.SkinnedMesh[] = [];
   private bones = new Map<string, THREE.Bone>();
@@ -82,11 +89,15 @@ export class Character {
   private material: (THREE.MeshStandardMaterial & { setLook(look: Look): void }) | null = null;
   /** wearing the people kit: their paint, and their mesh at each level of detail made so far */
   private person: {
-    paint: PersonMaterial; key: string; shapes: (THREE.BufferGeometry | null)[]; level: number; want: number;
+    paint: PersonMaterial; key: string;
+    /** what they wore (`key`) when its pictures were last asked for in full */
+    fine: string; shapes: (THREE.BufferGeometry | null)[]; level: number; want: number;
     /** their robe's cloth, if they wear one (undefined: not made yet); how much it carries now; how far off they were last drawn, m */
     cloak: Cloak | null | undefined; hangs: number; far: number; drawn: number;
     /** a finer mesh of theirs is being made (people/tailor.ts); the one they'll want next */
     asked: boolean; next: number;
+    /** the player's: `key` as it was when hair was last sent for */
+    hair: string;
   } | null = null;
   /** time since the robe last moved, s */
   private owed = 0;
@@ -102,6 +113,8 @@ export class Character {
   /** The kit came late and the body changes for it: whoever drives this body does the change, if they keep hold of its bones. */
   whenKitCame: (() => void) | null = null;
   private readonly kitCame = () => {
+    // (what they wear was picked before anybody knew which pieces there are)
+    this.params = afresh(this.params);
     if (this.whenKitCame) { this.whenKitCame(); return; }
     this.apply(this.params);
     // (in the pose they were in, not the arms-out one the body is made in)
@@ -189,12 +202,45 @@ export class Character {
 
   /** the kit's person: the colours now, the mesh again if the body or what they wear has changed */
   private dress(): void {
-    const me = this.person!, kit = this.assets.people!.kit, p = this.params, wear = wearOf(p);
-    const f = figureOf(p, wear), key = JSON.stringify(f);
+    const me = this.person!, p = this.params, f = figureOf(p, wearOf(p)), key = JSON.stringify(f);
     this.robed = f.parts.some(n => HUNG.has(n));
-    me.paint.dress(paintOf(p.look, wear), f.sex, f.face, f.parts.some(n => n.startsWith("hair_")));
-    if (key === me.key) return;
+    if (key === me.key) { if (!me.hair) this.colours(f); return; }
     me.key = key;
+    // (the player's head of hair is grown elsewhere first: a tenth of a second or two he'd see. He keeps what he has on till then)
+    if (this.finest === 0 && me.shapes[me.level] && this.sendForHair(f, key)) return;
+    me.hair = "";
+    this.redress(f);
+  }
+
+  private colours(f: Figure): void {
+    const p = this.params;
+    this.person!.paint.dress(paintOf(p.look, wearOf(p), p.sex), f.sex, f.face, !!f.brow || f.parts.some(n => /^(hair|beard|lashes)_/.test(n)));
+  }
+
+  /** The player's hair, to be grown by a worker; false if there's none to grow, or nobody to do it. */
+  private sendForHair(f: Figure, key: string): boolean {
+    const me = this.person!, people = this.assets.people!, barber = people.barber ?? people.tailor, job = barber && !barber.lost ? hairJob(people.kit, f, 0) : null;
+    if (!barber || !job) return false;
+    me.hair = key;
+    const come = (c: Coiffure | null) => {
+      if (c) keepHair(job.key, c);
+      // (he's changed again since, or gone)
+      if (me !== this.person || me.hair !== key) return;
+      me.hair = "";
+      const level = me.level;
+      this.redress(f);
+      this.showLevel(me.want = level);
+    };
+    barber.comb(job, come);
+    // (never long without his new clothes: his hair's grown here if nobody answers)
+    setTimeout(() => come(null), HAIR_WAIT);
+    return true;
+  }
+
+  /** other clothes, or another body: their meshes made again */
+  private redress(f: Figure): void {
+    const me = this.person!, kit = this.assets.people!.kit;
+    this.colours(f);
     for (const g of me.shapes) g?.dispose();
     me.cloak?.dispose();
     me.cloak = undefined;
@@ -269,6 +315,14 @@ export class Character {
     this.showLevel(me.want);
   }
 
+  /** what they're drawn with now */
+  get drawnAs(): THREE.SkinnedMesh | undefined { return this.meshes[0]; }
+
+  /** Drawn as fine as they ever are here (or not one of the kit's people): near enough for how a finger lies to be seen. */
+  get nearLevel(): boolean { return !this.person || this.person.level <= Math.max(this.finest ?? 0, this.assets.people?.finest ?? 0); }
+  /** Are they at the level of detail they were last seen to need (it's made in the background)? */
+  get settled(): boolean { return !this.person || this.person.want === this.person.level; }
+
   /** Have this level of detail now, whatever the distance (0 the finest: a photograph, a line-up). */
   showDetail(level: number): void {
     const me = this.person;
@@ -308,7 +362,7 @@ export class Character {
     const kit = sex === "m" || sex === "f" ? this.assets.people!.kit : null;
     if (kit) {
       this.material = null;
-      this.person = { paint: new PersonMaterial(kit), key: "", shapes: [], level: kit.levels - 1, want: kit.levels - 1, cloak: undefined, hangs: 0, far: Infinity, drawn: 0, asked: false, next: kit.levels - 1 };
+      this.person = { paint: new PersonMaterial(kit), key: "", fine: "", shapes: [], level: kit.levels - 1, want: kit.levels - 1, cloak: undefined, hangs: 0, far: Infinity, drawn: 0, asked: false, next: kit.levels - 1, hair: "" };
     } else this.material = this.materialFor(sex);
     this.model.traverse(o => {
       const m = o as THREE.SkinnedMesh;
@@ -380,6 +434,9 @@ export class Character {
     const e = this.root.matrixWorld.elements, c = cam.matrixWorld.elements;
     const d = Math.hypot(e[12]! - c[12]!, e[13]! + 1 - c[13]!, e[14]! - c[14]!) * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) / 0.466;
     me.far = d;
+    // (their clothes in full, the first time they're near)
+    const { kit } = this.assets.people!;
+    if (kit.textures?.fine && d < FINE_WITHIN && me.fine !== me.key) { me.fine = me.key; kit.textures.fine.want(kit.tiles(figureOf(this.params, wearOf(this.params)).parts)); }
     // (the phones' file starts at the middle one)
     const skip = LEVELS.length - me.shapes.length, finest = Math.min(this.finest ?? this.assets.people?.finest ?? 0, me.shapes.length - 1);
     let want = 0;
@@ -421,6 +478,18 @@ export class Character {
       me.paint.hang(net, me.hangs);
       if (!me.hangs) m.customDepthMaterial = shadowOf(this.assets.people!.kit);
     };
+  }
+
+  /** How their robe lies over a place on their leg, for a hand to rest on (Cloak.over; false: none hangs there now). */
+  robeOver(at: THREE.Vector3, up: THREE.Vector3, on: THREE.Vector3, side: THREE.Vector3, out: Float32Array): boolean {
+    const me = this.person, e = this.root.matrixWorld.elements;
+    return !!me?.cloak && me.hangs > 0.5 && me.cloak.over(at.x - e[12]!, at.y - e[13]!, at.z - e[14]!, up, on, side, out);
+  }
+
+  /** How far the robe stands out past a hand hanging beside it (Cloak.beside; null: none hangs there now). */
+  robeBeside(at: THREE.Vector3, side: THREE.Vector3, ahead: THREE.Vector3): number | null {
+    const me = this.person, e = this.root.matrixWorld.elements;
+    return me?.cloak && me.hangs > 0.5 ? me.cloak.beside(at.x - e[12]!, at.y - e[13]!, at.z - e[14]!, side, ahead) : null;
   }
 
   /** How much their robe is under water, 0 … 1 (it floats and trails there: Cloak.wet). */

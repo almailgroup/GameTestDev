@@ -32,8 +32,8 @@ const name = (r: PickRow | undefined) => r?.id;
 
 describe("the menu's tabs", () => {
   it("everything there is, each a tab", () => {
-    expect(setup().p.tabs.map(t => t.title)).toEqual(["Map", "Viewpoints", "Photo mode", "Settings", "Controls", "Credits"]);
-    expect(setup({ map: false }).p.tabs[0]!.id).toBe("viewpoints");
+    expect(setup().p.tabs.map(t => t.title)).toEqual(["Map", "Wardrobe", "Viewpoints", "Photo mode", "Settings", "Controls", "Credits"]);
+    expect(setup({ map: false }).p.tabs[0]!.id).toBe("wardrobe");
   });
 
   it("the settings: every page an entry, with every row of it in order, then the resets", () => {
@@ -41,7 +41,9 @@ describe("the menu's tabs", () => {
     const { p, pages } = setup({ more: [own] });
     p.goTo("settings");
     expect(p.tab.entries.map(e => e.title)).toEqual(["Graphics", "Display", "Sound", "Controls", "Gameplay", "World", "Accessibility"]);
-    p.tab.entries.forEach((e, i) => expect(e.rows!.map(r => r.id)).toEqual([...pages[i]!.rows.map(r => r.id), "reset", "resetAll", "restart"]));
+    // (the wardrobe has a tab of its own)
+    const here = pages.filter(q => q.id !== "wardrobe");
+    p.tab.entries.forEach((e, i) => expect(e.rows!.map(r => r.id)).toEqual([...here[i]!.rows.map(r => r.id), "reset", "resetAll", "restart"]));
     expect(p.tab.entries[0]!.rows!.map(r => r.id)).toContain("graphics.new");
     for (const t of p.tabs) if (t.id !== "controls" && t.id !== "credits") for (const e of t.entries) expect((typeof e.about === "function" ? e.about() : e.about)?.length, e.id).toBeGreaterThan(10);
   });

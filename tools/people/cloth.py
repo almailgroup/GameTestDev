@@ -46,7 +46,7 @@ def loops(faces):
 
 
 def subdivide(v, faces, uv=None, attrs=None, smooth=True):
-    """one step of Catmull-Clark (or plain midpoints) on quads: v (n,3); uv per face corner (list of (k,2));
+    """one step of Catmull-Clark (or plain midpoints) on quads: v (n, any number of columns); uv per face corner (list of (k,2));
     attrs (n, m) carried along by plain averaging. Returns the same, finer."""
     v = np.asarray(v, float)
     n = len(v)
@@ -71,18 +71,18 @@ def subdivide(v, faces, uv=None, attrs=None, smooth=True):
             else:
                 border[i] = True
         val = np.zeros(n)
-        F = np.zeros((n, 3))
+        F = np.zeros((n, v.shape[1]))
         nf = np.zeros(n)
         for fi, q in enumerate(faces):
             F[q] += fc[fi]
             nf[q] += 1
-        R = np.zeros((n, 3))
+        R = np.zeros((n, v.shape[1]))
         for i in range(2):
             np.add.at(R, E[:, i], mid)
             np.add.at(val, E[:, i], 1)
         on = np.zeros(n, bool)
         on[E[border].ravel()] = True
-        BR = np.zeros((n, 3))
+        BR = np.zeros((n, v.shape[1]))
         for i in range(2):
             np.add.at(BR, E[border][:, i], mid[border])
         inner = ~on & (val > 2)
@@ -123,6 +123,16 @@ def neighbours(n, faces):
     M = sp.csr_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(n, n))
     d = np.asarray(M.sum(1)).ravel()
     return sp.diags(1 / np.maximum(d, 1)) @ M
+
+
+def worn(P, n):
+    """a finished piece's neighbours: as it's drawn, and by its whole pattern for the points that aren't drawn any more. (With
+    none, those fell to the floor when the cloth was smoothed, and the painter, who works on the whole pattern, took a
+    coverall's front for its feet.)"""
+    import scipy.sparse as sp
+    M = neighbours(n, P.place[P.lods[0]].tolist())
+    alone = (np.asarray(M.sum(1)).ravel() < 0.5).astype(float)
+    return sp.diags(1 - alone) @ M + sp.diags(alone) @ neighbours(n, P.place[P.tris].tolist())
 
 
 def wind(v, faces, away):
@@ -229,3 +239,76 @@ def drape(v, faces, body, body_faces, pin=None, frames=60, quality=6, mass=0.25,
                 log(f, None if prev is None else float(np.abs(out - prev).max()))
             prev = out
     return out
+
+
+def armpits(fig, P, down=(34.0, 14.0), most=0.0015):
+    """Cloth in the armpits, evened out: a point there that goes half with the arm and its neighbour with the chest are
+    pulled apart as the arm comes down to the side, and the cloth stood out in a spike behind the arm. What each goes
+    with is shared out among those round it, until lowering the arm bends the cloth and doesn't tear at it."""
+    import rig
+    arm = P.W[:, [i for i, n in enumerate(fig.skel.names) if n.startswith("upperarm")]].sum(1)
+    if arm.max() < 0.3 or arm.min() > 0.3:
+        return
+    n = int(P.place.max()) + 1
+    M = worn(P, n)
+    once = np.zeros(n, int)
+    once[P.place] = np.arange(len(P.place))
+    W, pose, p = P.W[once].astype(float), P.pose[once], P.p[once]
+    low, easy = (fig.st.easy(arms=a) for a in down)
+    here = (np.abs(pose[:, 0]) > 0.08) & (np.abs(pose[:, 0]) < 0.36) & (pose[:, 1] > 1.10) & (pose[:, 1] < 1.46)
+    bump = lambda q: np.linalg.norm(q - M @ q, axis=1)
+    for _ in range(24):
+        q = fig.st.rest(pose, W, fig.easy_mats)
+        bad = here & (bump(rig.skin(q, W, low)) - bump(rig.skin(q, W, easy)) > most)
+        if not bad.any():
+            break
+        k = np.minimum(1, bad + 0.7 * (M @ bad.astype(float) > 0))[:, None] * 0.6
+        W = W + k * (M @ W - W)
+    W /= W.sum(1, keepdims=True)
+    turn = lambda W_: np.einsum("nb,bij->nij", W_, fig.easy_mats[:, :3, :3])
+    faced = np.einsum("nij,nj->ni", turn(P.W), P.n)
+    P.W = W[P.place]
+    P.p = fig.st.rest(P.pose, P.W, fig.easy_mats)
+    P.n = np.linalg.solve(turn(P.W), faced[..., None])[..., 0]
+    P.n /= np.maximum(1e-9, np.linalg.norm(P.n, axis=1, keepdims=True))
+
+
+def plain_front(fig, P, wide=0.10, low=0.80, high=1.00, times=40):
+    """A coverall's front below the waist hangs plain, whatever its pattern was drawn round."""
+    n = int(P.place.max()) + 1
+    M = worn(P, n)
+    once = np.zeros(n, int)
+    once[P.place] = np.arange(len(P.place))
+    q = P.pose[once].copy()
+    t = lambda a, b, x: (lambda k: k * k * (3 - 2 * k))(np.clip((x - a) / (b - a), 0, 1))
+    k = t(wide, wide * 0.6, np.abs(q[:, 0])) * t(low - 0.03, low + 0.02, q[:, 1]) * t(high, high - 0.05, q[:, 1]) * t(-0.02, 0.03, q[:, 2])
+    for _ in range(times):
+        q += (M @ q - q) * k[:, None] * 0.6
+    P.pose = q[P.place]
+    P.p = fig.st.rest(P.pose, P.W, fig.easy_mats)
+    P.set_normals(P.shade(P.lods[0]), fig.easy_mats)
+
+
+def layers(fig, P, low=1.40, wide=0.17, least=0.0022):
+    """A collar folded over lies on itself, its lining under it: thinned, the lining came up through the cloth in dark
+    slivers. Each is moved off what lies too close over it or under it."""
+    import parts
+    for _ in range(3):
+        t = parts.tree(P.pose, P.lods[0])
+        n = P.shade(P.lods[0])
+        near = np.nonzero((P.pose[:, 1] > low) & (np.abs(P.pose[:, 0]) < wide))[0]
+        n_ = int(P.place.max()) + 1
+        go, many = np.zeros((n_, 3)), np.zeros(n_)
+        for i in near:
+            for s in (1, -1):
+                d = n[i] * s
+                h = t.ray_cast((P.pose[i] + d * 0.0002).tolist(), d.tolist(), 0.005)
+                # (what faces the other way: its own lining's back, or, come through it, the cloth it lines)
+                if h[0] is None or np.dot(h[1], n[i]) > -0.3:
+                    continue
+                go[P.place[i]] += n[i] * (h[3] + least * 0.6) if s > 0 else n[i] * max(0.0, least - h[3]) * 0.5
+                many[P.place[i]] += 1
+        if not many.any():
+            break
+        P.pose = P.pose + (go / np.maximum(1, many)[:, None])[P.place]
+    P.p = fig.st.rest(P.pose, P.W, fig.easy_mats)

@@ -3,11 +3,14 @@ import { ENV } from "../../world/env/shared";
 import { beamsIn } from "../../world/traffic/vehicleRig";
 import type { Input } from "../core/Input";
 import type { Character } from "../character/Character";
+import { shareTwist } from "../animation/HandHold";
+import { shapesOf } from "../animation/HandShape";
 import { reach } from "../animation/Seated";
 import { phoneIn } from "../animation/phone";
 import { LIT } from "./body";
 import { LIGHT } from "./finish";
 import { PHONE, PHONE_LAYER, PhoneModel } from "./PhoneModel";
+import { PhoneHand } from "./PhoneHand";
 import { PhoneUI, SCREEN, type PadNews } from "./PhoneUI";
 
 /**
@@ -30,52 +33,16 @@ const ONE = new THREE.Vector3(1, 1, 1);
 const ease = (u: number) => { const k = THREE.MathUtils.clamp(u, 0, 1); return k * k * (3 - 2 * k); };
 
 // The hand bone's own axes (measured on the skeleton): fingers along +y, the palm faces -x, the
-// thumb's side is +z. The fingers curl about +z... toward the palm.
+// thumb's side is +z.
 const FINGER = new THREE.Vector3(0, 1, 0), PALM = new THREE.Vector3(-1, 0, 0);
-const CURL_AXIS = new THREE.Vector3(0, 0, 1);
-/** the bones the hold turns */
-const GRIP_BONES = ["index", "middle", "ring", "pinky", "thumb"].flatMap(f => ["01", "02", "03"].map(j => `${f}_${j}_r`));
-/** how a finger's curl is shared out along it, root to tip */
-const CURL_SHARE = [1, 1, 0.85];
-
-/** The `x` in [lo, hi] where `f` is least (a coarse search, then a finer one round the best). */
-function best(f: (x: number) => number, lo: number, hi: number): number {
-  let bx = lo, bv = Infinity;
-  for (let i = 0; i <= 14; i++) {
-    const x = lo + ((hi - lo) * i) / 14, v = f(x);
-    if (v < bv) { bv = v; bx = x; }
-  }
-  const step = (hi - lo) / 14;
-  for (let i = -4; i <= 4; i++) {
-    const x = bx + (step * i) / 4, v = f(x);
-    if (v < bv) { bv = v; bx = x; }
-  }
-  return bx;
-}
-
 /** The hand bone's world turn for fingers pointing `fingers` and the palm facing `palm` (both unit). */
 function handTurn(fingers: THREE.Vector3, palm: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
   return out.setFromRotationMatrix(TURN.makeBasis(fingers, palm, THUMB.crossVectors(fingers, palm)).multiply(HAND));
 }
 const THUMB = new THREE.Vector3(), TURN = new THREE.Matrix4(), HAND = new THREE.Matrix4().makeBasis(FINGER, PALM, new THREE.Vector3().crossVectors(FINGER, PALM)).transpose();
 
-/**
- * How the right hand holds it, in the phone's own frame (x across to the right, y up, z out of the
- * screen): the phone lies in the palm, the fingers across its back round the far edge, the thumb up
- * its near edge; the wrist below and behind its lower right.
- */
-const GRIP = (() => {
-  const fingers = new THREE.Vector3(-0.75, 0.66, 0).normalize();
-  const palm = new THREE.Vector3(0, 0, 1);
-  // (the knuckles about 3.4 cm in from the far edge along the fingers, so the fingers, 4.6 cm long
-  // on this skeleton, only just come round it: they end at the edge, not over the screen)
-  const at = new THREE.Vector3(0.015, -0.036, 0).addScaledVector(fingers, -0.055).add(new THREE.Vector3(0, 0, -0.0043 - 0.024));
-  return new THREE.Matrix4().compose(at, handTurn(fingers, palm, new THREE.Quaternion()), ONE);
-})();
-const GRIP_INV = GRIP.clone().invert();
-
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
-const UP = new THREE.Vector3(0, 1, 0), AIM = new THREE.Vector3(), POLE = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0), AIM = new THREE.Vector3(), POLE = new THREE.Vector3(), LEG = new THREE.Vector3();
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
 
 /** which way a body faces, however it's been turned (in a car's seat it leans and tips with the car: its `rotation.y` alone isn't it) */
@@ -98,6 +65,8 @@ const SAT = { fwd: 0.28, down: 0.11 };
 export class Phone {
   readonly model: PhoneModel;
   readonly ui = new PhoneUI();
+  /** the hand it's in */
+  private readonly hand = new PhoneHand();
   /** out (or coming out) */
   out = false;
   /** 0 … 1: how far along taking it out (to `REACH_T` the hand goes to the pocket, then it comes up) */
@@ -146,6 +115,14 @@ export class Phone {
     this.listen();
   }
 
+  /**
+   * Have the holding hand's thumb go to a place on the screen, in the screen's points (`SCREEN`, from its top left),
+   * and touch it there for as long as `pressed` stays true; call it again as the touch moves. Let go of, it lifts,
+   * stays by a moment and goes back to wait beside the screen. What's touched with a pointer or pressed with the
+   * controller comes here by itself (`pose` follows `ui.lastTouch`): this is for anything else the thumb should do.
+   */
+  thumbTo(x: number, y: number, pressed: boolean): void { this.hand.thumbTo(x, y, pressed); }
+
   // ---- a finger, or the mouse ----------------------------------------------------------------------
 
   /** Where on the screen (points) a place on the page is, by the ray through it to the phone's plane; null: not on the phone. `far`: wherever its plane is met. */
@@ -192,7 +169,9 @@ export class Phone {
       const p = this.ready ? this.pointAt(e.clientX, e.clientY) : null;
       if (!p) return;
       own(e);
-      this.ui.wheel(p[0], p[1], e.deltaY * (e.deltaMode === 1 ? 24 : e.deltaMode === 2 ? 400 : 0.7));
+      const d = e.deltaY * (e.deltaMode === 1 ? 24 : e.deltaMode === 2 ? 400 : 0.7);
+      this.ui.wheel(p[0], p[1], d);
+      this.hand.scrolled(d * 0.4);
     }, { capture: true, passive: false });
   }
 
@@ -233,6 +212,8 @@ export class Phone {
     n.kind = on ? (/dualsense|dualshock|054c|playstation/i.test(input.padId) ? "playstation" : "xbox") : null;
     // (the keys: the highlight, but no controller's hints)
     if (n.kind && input.lastDevice !== "controller") n.kind = null;
+    // (the stick's scroll, or its way over a map, is the thumb's own stroke)
+    if (this.ready && Math.hypot(n.scroll, n.pan) > 0.1) this.hand.scrolled(n.scroll * 900 * dt, n.pan * 420 * dt);
     if (this.ready) this.ui.control(n, dt);
     else if (n.back || n.home) this.putAway();
   }
@@ -284,6 +265,8 @@ export class Phone {
     fwd: new THREE.Vector3(), right: new THREE.Vector3(), eye: new THREE.Vector3(), at: new THREE.Vector3(), fingers: new THREE.Vector3(), palm: new THREE.Vector3(), pp: new THREE.Vector3(), handAt: new THREE.Vector3(),
     pq: new THREE.Quaternion(), handQ: new THREE.Quaternion(), pocketHand: new THREE.Matrix4(), pocketPhone: new THREE.Matrix4(), hm: new THREE.Matrix4(),
   };
+  private touched = false;
+  private taps = 0;
   /** it has been out since it was last put away (so its screen wants resetting) */
   private wasOut = false;
   /** the clock on the wall at the last `pose`, s */
@@ -316,6 +299,11 @@ export class Phone {
       if (this.wasOut) { this.wasOut = false; this.ui.sleep(); this.glow(0); if (this.canvas) this.canvas.style.cursor = ""; }
       return;
     }
+    // the thumb goes where the screen's touched, or pressed by the controller
+    const touch = this.ui.lastTouch;
+    if (touch.pressed !== this.touched || touch.pressed) this.thumbTo(touch.x * SCREEN.w, touch.y * SCREEN.h, (this.touched = touch.pressed));
+    if (touch.taps !== this.taps) { this.taps = touch.taps; this.hand.tap(touch.x * SCREEN.w, touch.y * SCREEN.h); }
+    this.hand.step(this.due);
     if (!this.wasOut) { this.wasOut = true; this.ui.wake(); void this.ui.fetchAll(); }
     c.root.updateMatrixWorld(true);
     const s = c.params.height / 175;
@@ -340,16 +328,20 @@ export class Phone {
     const x = C.crossVectors(y, n).normalize();
     this.held.q.setFromRotationMatrix(M.makeBasis(x, y, n));
 
-    // the hand in the pocket: at the front of the right thigh, fingers down into it, palm to the leg
+    // the hand in the pocket: at the front of the right thigh, fingers down into it, palm to the leg (sitting, all of
+    // it turned with the leg: on top of the thigh, the fingers along it)
     {
-      const at = thigh.getWorldPosition(this.tmp.at)
-        .addScaledVector(UP, -0.08 * s).addScaledVector(fwd, 0.06 * s).addScaledVector(right, 0.055 * s);
-      fingers.copy(UP).negate().addScaledVector(fwd, 0.3).addScaledVector(right, -0.15).normalize();
+      const at = thigh.getWorldPosition(this.tmp.at), leg = LEG.set(0, -1, 0), knee = c.bone("calf_r");
+      let sat = 0;
+      if (knee) { knee.getWorldPosition(A).sub(at).normalize(); sat = 1 - THREE.MathUtils.smoothstep(-A.y, 0.4, 0.75); leg.lerp(A, sat).normalize(); }
+      const front = B.crossVectors(right, leg).normalize();
+      at.addScaledVector(leg, (0.08 + 0.09 * sat) * s).addScaledVector(front, 0.06 * s).addScaledVector(right, 0.055 * s);
+      fingers.copy(leg).addScaledVector(front, 0.3 - 0.45 * sat).addScaledVector(right, -0.15 - 0.2 * sat).normalize();
       palm.copy(right).negate().addScaledVector(fingers, fingers.dot(right)).normalize();
       pocketHand.compose(at, handTurn(fingers, palm, handQ), ONE);
     }
     // the phone in that hand, as it's gripped
-    pocketPhone.multiplyMatrices(pocketHand, GRIP_INV);
+    pocketPhone.multiplyMatrices(pocketHand, this.hand.inHand);
     pocketPhone.decompose(pp, pq, A);
 
     if (this.t < REACH_T) {
@@ -361,7 +353,7 @@ export class Phone {
       g.visible = u > 0.8;
       g.position.copy(pp);
       g.quaternion.copy(pq);
-      this.armTo(c, upper, lower, hand, handAt, handQ);
+      this.armTo(c, upper, lower, hand, handAt, handQ, u);
       this.poseHead(c, 0.35 * u, pp);
     } else {
       // drawn out (up and away from the leg first), turned to the face, and brought up
@@ -373,9 +365,9 @@ export class Phone {
       // (it turns mostly in the second half, once it's clear of the pocket)
       g.quaternion.copy(pq).slerp(this.held.q, ease(Math.min(1, Math.max(0, (v - 0.15) / 0.75))));
       g.updateMatrixWorld(true);
-      hm.multiplyMatrices(g.matrixWorld, GRIP);
+      hm.multiplyMatrices(g.matrixWorld, this.hand.inPhone);
       hm.decompose(handAt, handQ, A);
-      this.armTo(c, upper, lower, hand, handAt, handQ);
+      this.armTo(c, upper, lower, hand, handAt, handQ, 1);
       this.poseHead(c, 0.35 + 0.65 * v, p);
     }
     g.updateMatrixWorld(true);
@@ -427,167 +419,18 @@ export class Phone {
   }
   private lent: { angle: number; penumbra: number; distance: number; decay: number } | null = null;
 
-  /**
-   * The fingers and thumb closed onto the phone: each finger curls until its tip is round the far
-   * (left) edge, just onto the front; the thumb comes round to lie along the near (right) edge.
-   * Found by trying amounts of curl and keeping the one that puts the tip nearest where it should be.
-   */
-  /**
-   * The fingers' hold: worked out once (the phone doesn't move in the hand, and the fingers turn
-   * relative to the hand), then just put back each frame.
-   */
-  private holdFingers(c: Character): void {
-    if (!this.held_ || this.held_.who !== c) {
-      this.grip(c);
-      this.held_ = { who: c, q: GRIP_BONES.map(n => c.bone(n)?.quaternion.clone() ?? null) };
-      return;
-    }
-    GRIP_BONES.forEach((n, i) => {
-      const q = this.held_!.q[i];
-      const b = c.bone(n);
-      if (q && b) b.quaternion.copy(q);
-    });
-    c.bone("hand_r")?.updateMatrixWorld(true);
-  }
-
-  /** the fingers' worked-out hold, for the character it was worked out on */
-  private held_: { who: Character; q: (THREE.Quaternion | null)[] } | null = null;
-
-  private grip(c: Character): void {
-    const hand = c.bone("hand_r");
-    if (!hand) return;
-    // the phone where it is in this hand (wherever the hand is now: this is worked out on the frame it
-    // first comes out, with the hand still on its way to the pocket)
-    hand.updateWorldMatrix(true, false);
-    const phoneW = new THREE.Matrix4().compose(hand.getWorldPosition(new THREE.Vector3()), hand.getWorldQuaternion(new THREE.Quaternion()), ONE).multiply(GRIP_INV);
-    const toPhone = M.copy(phoneW).invert();
-    const half = PHONE.w / 2, face = PHONE.d / 2;
-    const tip = new THREE.Vector3(), j = new THREE.Vector3();
-    const where = (b: THREE.Object3D) => b.getWorldPosition(tip).applyMatrix4(toPhone);
-    /** how far a joint (a finger `m` thick round its middle) is into the phone, m (0: clear of it) */
-    const intoAt = (v: THREE.Vector3, m: number) => {
-      const dx = half + m - Math.abs(v.x), dy = PHONE.h / 2 + m - Math.abs(v.y), dz = face + m - Math.abs(v.z);
-      return dx > 0 && dy > 0 && dz > 0 ? Math.min(dx, dy, dz) : 0;
-    };
-    const into = (b: THREE.Object3D, m: number) => intoAt(b.getWorldPosition(j).applyMatrix4(toPhone), m);
-    /** the same along a whole finger (joints and between them), and how much of it is over the glass */
-    const seg = new THREE.Vector3();
-    const along = (chain: THREE.Object3D[], m: number) => {
-      const pts = chain.map(b => b.getWorldPosition(new THREE.Vector3()).applyMatrix4(toPhone));
-      let through = 0, over = 0;
-      for (let i = 0; i < pts.length; i++) {
-        for (let k = 0; k < (i ? 4 : 1); k++) {
-          const v = i ? seg.lerpVectors(pts[i - 1]!, pts[i]!, (k + 1) / 4) : pts[0]!;
-          through += intoAt(v, m);
-          if (Math.abs(v.x) < half - 0.002 && Math.abs(v.y) < PHONE.h / 2 && v.z > face - 0.004) over += 0.02 + (half - Math.abs(v.x)) * 3;
-        }
-      }
-      return { through, over };
-    };
-    for (const f of ["index", "middle", "ring", "pinky"]) {
-      const bones = ["01", "02", "03"].map(j => c.bone(`${f}_${j}_r`));
-      const leaf = c.bone(`${f}_04_leaf_r`);
-      if (bones.some(b => !b) || !leaf) continue;
-      const base = bones.map(b => b!.quaternion.clone());
-      // each joint bends about the hand's own across-the-palm line (in the bone's frame)
-      const across = new THREE.Vector3().copy(CURL_AXIS).applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion()));
-      const axes = bones.map(b => across.clone().applyQuaternion(b!.parent!.getWorldQuaternion(new THREE.Quaternion()).multiply(b!.quaternion).invert()).normalize());
-      // the knuckle and the two joints past it bend separately (straight out from the knuckle, then
-      // round the edge)
-      const curl = (k1: number, k2: number) => bones.forEach((b, i) => b!.quaternion.copy(base[i]!).multiply(Q.setFromAxisAngle(axes[i]!, i === 0 ? k1 : k2 * CURL_SHARE[i]!)));
-      const bend = (k1: number, k2: number) => {
-        curl(k1, k2);
-        const k = Math.abs(k1) + Math.abs(k2);
-        bones[0]!.updateMatrixWorld(true);
-        const p = where(leaf);
-        // (a finger that can't reach round stays only gently curled)
-        const slack = Math.abs(k) * 0.004;
-        // round the edge (outside it, just in front of the glass), and never through the phone
-        // (the index finger lies along the back instead, as it does holding a phone in one hand)
-        // the tips round the far edge, against its side (the index finger along the back): nothing
-        // over the glass, so the screen's all there
-        const off = f === "index" ? Math.abs(p.z + face + 0.012) + Math.abs(p.x + half * 0.6) * 0.5 : Math.hypot(p.x + half + 0.008, p.z);
-        const a = along([...bones, leaf] as THREE.Object3D[], 0.009);
-        const over = a.over + a.through * 12;
-        // no part of it through the phone (the joints are a finger's half-thickness from its skin)
-        return off + over + slack;
-      };
-      // (the index finger rests along the back, only gently curled)
-      let b1 = 0, b2 = 0, bv = Infinity;
-      for (let k1 = -1.6; k1 <= 1.2001; k1 += 0.2) for (let k2 = -1.6; k2 <= 1.8001; k2 += 0.2) {
-        const v = bend(k1, k2);
-        if (v < bv) { bv = v; b1 = k1; b2 = k2; }
-      }
-      for (let k1 = b1 - 0.15; k1 <= b1 + 0.1501; k1 += 0.05) for (let k2 = b2 - 0.15; k2 <= b2 + 0.1501; k2 += 0.05) {
-        const v = bend(k1, k2);
-        if (v < bv) { bv = v; b1 = k1; b2 = k2; }
-      }
-      curl(b1, b2);
-      bones[0]!.updateMatrixWorld(true);
-    }
-    // the thumb: its root swings in two ways, the rest curls a little; its tip goes to the right edge,
-    // a little above the middle, just in front of the glass
-    const t1 = c.bone("thumb_01_r"), t2 = c.bone("thumb_02_r"), t3 = c.bone("thumb_03_r"), tl = c.bone("thumb_04_leaf_r");
-    if (t1 && t2 && t3 && tl) {
-      const q1 = t1.quaternion.clone(), q2 = t2.quaternion.clone(), q3 = t3.quaternion.clone();
-      // where its tip rests on the right edge: as far up as the thumb reaches nearly straight
-      const pts = [t1, t2, t3, tl].map(b => where(b).clone());
-      let len = 0;
-      for (let i = 1; i < pts.length; i++) len += pts[i]!.distanceTo(pts[i - 1]!);
-      const r0 = pts[0]!, dx = half + 0.002 - r0.x, dz = face + 0.002 - r0.z;
-      const reach = Math.sqrt(Math.max(0, (0.9 * len) ** 2 - dx * dx - dz * dz));
-      // (against the edge's side, halfway through its thickness: not over the glass)
-      const tipAt = new THREE.Vector3(half + 0.01, Math.min(PHONE.h / 2 - 0.03, r0.y + reach), 0);
-      const want = tipAt.clone().applyMatrix4(phoneW);
-      // the thumb bends in the screen's plane, so it hugs the edge
-      const normal = new THREE.Vector3(0, 0, 1).transformDirection(phoneW);
-      const a2 = normal.clone().applyQuaternion(t2.parent!.getWorldQuaternion(new THREE.Quaternion()).multiply(t2.quaternion).invert()).normalize();
-      const a3 = normal.clone().applyQuaternion(t3.parent!.getWorldQuaternion(new THREE.Quaternion()).multiply(t3.quaternion).invert()).normalize();
-      const root = new THREE.Vector3(), now = new THREE.Vector3(), turn = new THREE.Quaternion(), w = new THREE.Quaternion();
-      // curl the thumb's two outer joints by `k`, then swing it from its root to point its tip at the edge
-      const set = (k: number) => {
-        t1.quaternion.copy(q1);
-        t2.quaternion.copy(q2).multiply(Q.setFromAxisAngle(a2, k));
-        t3.quaternion.copy(q3).multiply(Q.setFromAxisAngle(a3, k * 0.8));
-        t1.updateMatrixWorld(true);
-        t1.getWorldPosition(root);
-        tl.getWorldPosition(now);
-        turn.setFromUnitVectors(now.sub(root).normalize(), want.clone().sub(root).normalize());
-        t1.parent!.getWorldQuaternion(w);
-        const world = t1.getWorldQuaternion(new THREE.Quaternion()).premultiply(turn);
-        t1.quaternion.copy(w.invert().multiply(world));
-        t1.updateMatrixWorld(true);
-      };
-      const cost = (k: number) => {
-        set(k);
-        const p = where(tl).clone();
-        let off = p.distanceTo(tipAt);
-        // the rest of it lies along the edge: not over the screen, not through the phone, not standing off it
-        const a = along([t1, t2, t3, tl], 0.01);
-        off += a.through * 12 + a.over + Math.max(0, p.y - PHONE.h / 2 + 0.012) * 3;
-        if (p.x < half + 0.012 && p.z > face - 0.004) off += 0.05 + (half + 0.012 - p.x) * 6;
-        for (const b of [t2, t3]) {
-          const q = b.getWorldPosition(new THREE.Vector3()).applyMatrix4(toPhone);
-          if (q.x < half + 0.014 && q.z > face - 0.004) off += 0.05 + (half + 0.014 - q.x) * 6;
-          off += into(b, 0.013) * 10;
-          off += Math.max(0, q.z - face - 0.012) * 2 + Math.max(0, -face - q.z) * 2 + Math.max(0, q.x - half - 0.012) * 6;
-        }
-        return off;
-      };
-      set(best(cost, -1.2, 1.2));
-    }
-  }
-
-  /** The right arm to put the hand at `at`, turned to `q` (world), and its fingers round the phone. */
-  private armTo(c: Character, upper: THREE.Bone, lower: THREE.Bone, hand: THREE.Bone, at: THREE.Vector3, q: THREE.Quaternion): void {
+  /** The right arm to put the hand at `at`, turned to `q` (world), and its fingers `k` of the way to holding the phone. */
+  private armTo(c: Character, upper: THREE.Bone, lower: THREE.Bone, hand: THREE.Bone, at: THREE.Vector3, q: THREE.Quaternion, k: number): void {
     const h = facing(c.root);
-    // the elbow by the side: down, a little out and back (whatever the arm was doing: held out sideways it's before the screen)
-    reach(upper, lower, hand, at, POLE.set(-Math.cos(h) * 0.55 - Math.sin(h) * 0.25, -1, Math.sin(h) * 0.55 - Math.cos(h) * 0.25));
-    upper.updateMatrixWorld(true);
+    // the elbow by the side: down, a little out and back
+    POLE.set(-Math.cos(h) * 0.55 - Math.sin(h) * 0.25, -1, Math.sin(h) * 0.55 - Math.cos(h) * 0.25);
+    reach(upper, lower, hand, at, POLE);
     hand.parent!.getWorldQuaternion(Q2);
     hand.quaternion.copy(Q2.invert().multiply(q));
-    hand.updateMatrixWorld(true);
-    this.holdFingers(c);
+    // (the hand's turn shared out along the forearm, not wrung at the wrist)
+    const flat = shapesOf(c)?.[1].wrist;
+    if (flat) shareTwist(lower, hand, flat);
+    this.hand.fingers(c, k);
     hand.updateMatrixWorld(true);
   }
 
@@ -716,7 +559,7 @@ export class Phone {
   /** Get everything the phone draws with ready now, so the first time it comes out doesn't stall a frame. */
   warm(scene: THREE.Scene, camera: THREE.Camera, holder?: Character): void {
     // the fingers' hold (a search: tens of milliseconds) worked out now, not as it first comes out
-    if (holder) this.holdFingers(holder);
+    if (holder) this.hand.ready(holder);
     const r = this.renderer;
     if (!r) return;
     this.canvas = r.domElement;

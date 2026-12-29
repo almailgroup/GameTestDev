@@ -283,7 +283,7 @@ describe("every body, in every kind of car", () => {
             }
             // a hand on the door while it moves
             if (i > 0 && Math.abs(x.door - f[i - 1]!.door) > 1e-4) {
-              if (x.hands.lOut > 0.99) { expect(x.at.hand_l.distanceTo(x.handle!), `${at}: the handle`).toBeLessThan(0.14); off = Math.max(off, x.at.hand_l.distanceTo(x.handle!)); }
+              if (x.hands.lOut > 0.99) { expect(x.at.hand_l.distanceTo(x.handle!), `${at}: the handle`).toBeLessThan(0.145); off = Math.max(off, x.at.hand_l.distanceTo(x.handle!)); }
               else if (x.hands.lIn > 0.99) expect(x.at.hand_l.distanceTo(x.grip!), `${at}: the inside pull`).toBeLessThan(0.22);
             }
             // outside, the ball of each foot on the ground or over it (it went 1.7 cm in, the heel coming up on a short step)

@@ -9,6 +9,7 @@ Metres, y up, the face looks to +z, +x is the person's left (as in the game).
 """
 import json
 import numpy as np
+from scipy.spatial import cKDTree
 
 FINGERS = ["thumb", "index", "middle", "ring", "pinky"]
 
@@ -180,12 +181,16 @@ class Stand:
                 put(f"lowerarm_{S}", el)
                 ha = el + x * L("lowerarm", "hand")
                 put(f"hand_{S}", ha)
-                # the fingers: the game's hand moved to the wrist, as long as this hand's
-                k = L("hand", "middle_01") / np.linalg.norm(G("middle_01_l") - G("hand_l"))
+                # the fingers: their knuckles where this hand's are, each joint on from there the game's way (its hinges
+                # stay as its clips turn them) as far as this hand's own is: under the creases, or it bends between them
+                H = frame(a[f"middle_01_{S}"] - a[f"hand_{S}"], a[f"index_01_{S}"] - a[f"pinky_01_{S}"])
+                H0 = frame(G(f"middle_01_{S}") - G(f"hand_{S}"), G(f"index_01_{S}") - G(f"pinky_01_{S}"))
                 for f in FINGERS:
-                    for j in ("01", "02", "03", "04_leaf"):
-                        n = f"{f}_{j}_{S}"
-                        put(n, ha + (G(n) - G(f"hand_{S}")) * k)
+                    at = ha + H0 @ H.T @ (a[f"{f}_01_{S}"] - a[f"hand_{S}"])
+                    put(f"{f}_01_{S}", at)
+                    for j, k in (("01", "02"), ("02", "03"), ("03", "04_leaf")):
+                        at = at + unit(G(f"{f}_{k}_{S}") - G(f"{f}_{j}_{S}")) * np.linalg.norm(a[f"{f}_{k}_{S}"] - a[f"{f}_{j}_{S}"])
+                        put(f"{f}_{k}_{S}", at)
         self.skel = skel
         T = lambda n: skel.p[skel.index[n]]
         # -- how each bone is turned as the body stands, from its rest
@@ -299,6 +304,12 @@ def body_weights(base, mh_weights, stand):
     lost = s < 1e-6
     w[~lost] /= s[~lost, None]
     w[lost, sk.index["Head"]] = 1
+    # (the pad of MakeHuman's left middle finger goes half with the ring finger's tip: its fingers are weighted as the right's)
+    left = np.nonzero(w[:13380, [k for k, b in enumerate(sk.names) if b.endswith("_l") and b.startswith(tuple(FINGERS))]].sum(1) > 0)[0]
+    far, twin = cKDTree(base.v[:13380]).query(base.v[left] * [-1, 1, 1])
+    assert far.max() < 0.02, far.max()
+    over = np.array([sk.index.get(b[:-2] + "_r", k) if b.endswith("_l") else sk.index.get(b[:-2] + "_l", k) if b.endswith("_r") else k for k, b in enumerate(sk.names)])
+    w[left] = w[twin][:, over]
     sp = [sk.index[b] for b in ("spine_01", "spine_02", "spine_03")]
     trunk = w[:, sp].sum(1)
     y = stand.v[:, 1]

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { FloorSit, type FloorWay } from "../../engine/animation/FloorSit";
+import { WAYS, type Way } from "../../engine/character/people/face";
 import { personFor, type DressName } from "../../engine/character/people/look";
 import type { BodyParams } from "../../engine/character/params";
 import type { SeatAt } from "../../engine/character/seat";
@@ -70,16 +71,19 @@ export function castOf(p: CampPlan, most: number, hour: number): Part[] {
   return out;
 }
 
+const BOY: Partial<Record<Way, number>> = { old: 0, nose: -0.4, noseWide: -0.3, jaw: -0.8, round: 0.3, long: -0.3, cheeks: -0.2, eyes: 0.55, chin: -0.35, mouthWide: -0.3, bags: -0.6, brow: -0.6, browLow: -0.4, full: 0, size: 0.2, smile: 0.2, press: 0, frown: 0 };
+
 /** a boy of about seven to eleven: small, slight, big in the head for his height, no beard, no glasses */
 export function childOf(seed: number, dress: DressName, tall: number): BodyParams {
-  let p = personFor(seed, { dress, winter: true, sex: "male", elder: false });
-  for (let k = 1; k < 24 && !(p.look.wear!.group === "gulf" || p.look.wear!.group === "arab"); k++) p = personFor(seed + k * 101, { dress, winter: true, sex: "male", elder: false });
-  p.height = tall; p.weight = -0.15; p.muscle = 0; p.shoulders = -0.9; p.legs = /dishdasha/.test(dress) ? -0.1 : -0.9; p.arms = -0.7; p.head = 3.4;
+  let p = personFor(seed, { dress, winter: true, sex: "male", years: 18 });
+  for (let k = 1; k < 24 && !(p.look.wear!.group === "gulf" || p.look.wear!.group === "arab"); k++) p = personFor(seed + k * 101, { dress, winter: true, sex: "male", years: 18 });
+  p.height = tall; p.weight = -0.15; p.muscle = 0; p.belly = 0; p.frame = 0; p.aged = 0; p.shoulders = -0.9; p.legs = /dishdasha/.test(dress) ? -0.1 : -0.9; p.arms = -0.7; p.head = 3.4;
   const w = p.look.wear!, f = w.figure, paint = w.paint;
-  f.parts = f.parts.filter(n => !/glasses|shades/.test(n));
-  f.beard = 0; f.tache = 0; f.face = 0;
-  // (a soft, round face)
-  f.ways = f.ways.map((v, i) => i === 0 ? 0 : i === 3 ? v * 0.3 : i === 5 ? -0.5 : v * 0.6);
+  // (a beard is a piece of its own, close by, and so are a man's eyebrows)
+  f.parts = f.parts.filter(n => !/glasses|shades|beard|tache|^ring|^watch/.test(n));
+  f.beard = 0; f.tache = 0; f.face = 0; f.brow = undefined;
+  // (a soft, round face: little nose, jaw and chin, big eyes, nothing hollow under them)
+  f.ways = f.ways.map((v, i) => { const w = WAYS[i]!; return w in BOY ? BOY[w]! + v * 0.25 : v * 0.5; });
   paint.beard = 0; paint.tache = 0; paint.brows = 0.55;
   return p;
 }

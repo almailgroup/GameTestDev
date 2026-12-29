@@ -84,7 +84,7 @@ describe("who's there", () => {
     expect(at(21).some(q => q.who === "child")).toBe(true); expect(at(23).some(q => q.who === "child")).toBe(false);
   });
   it("children are small, and have no beards or glasses", () => {
-    for (let s = 0; s < 30; s++) { const c = childOf(s, "dishdashaBare", 125), w = c.look.wear!; expect(c.height).toBe(125); expect(w.paint.beard + w.paint.tache + w.figure.beard + w.figure.tache).toBe(0); expect(w.figure.parts.some(p => /glasses|shades/.test(p))).toBe(false); }
+    for (let s = 0; s < 30; s++) { const c = childOf(s, "dishdashaBare", 125), w = c.look.wear!; expect(c.height).toBe(125); expect(w.paint.beard + w.paint.tache + w.figure.beard + w.figure.tache).toBe(0); expect(w.figure.parts.some(p => /glasses|shades|beard|tache/.test(p))).toBe(false); expect(w.figure.brow).toBeUndefined(); expect(Math.max(w.paint.grey ?? 0, w.paint.beardGrey ?? 0)).toBeLessThan(0.05); }
   });
 });
 

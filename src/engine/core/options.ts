@@ -74,6 +74,19 @@ export interface OptionValues {
   "gameplay.placeNames": boolean;
   /** a speed camera shows you the picture it took */
   "gameplay.cameraPictures": boolean;
+  /** the player's wardrobe (engine/character/people/player.ts): the outfit; with a dishdasha, what's on the head, how it's draped and the robe's colour; else which of the outfit's sets of colours */
+  "you.wears": "dishdasha" | "shirt" | "polo" | "teeJeans" | "office" | "suit" | "sweater" | "sport";
+  "you.head": "ghutra" | "shemagh" | "cap" | "bare";
+  /** the cloth itself ("own": plain white, or the usual red check), how it's worn, and the cord on it */
+  "you.cloth": "own" | "selfCheck" | "selfStripe" | "cream" | "wool_brown" | "wool_grey" | "wool_navy" | "wool_olive" | "wool_beige" | "shemaghBold" | "shemaghBorder" | "shemaghWorked";
+  "you.drape": "classic" | "soft" | "peak" | "flat" | "back" | "side" | "over" | "up" | "cross" | "wrap" | "cobra" | "loose" | "turban";
+  "you.agal": "own" | "thin" | "thick" | "cords" | "gold";
+  "you.colour": "white" | "cream" | "grey" | "navy" | "brown" | "olive";
+  "you.set": "1" | "2" | "3" | "4" | "5" | "6";
+  "you.shoes": "own" | "sandals" | "shoes" | "trainers";
+  "you.watch": boolean;
+  "you.beard": "trimmed" | "full" | "tache" | "goatee" | "stubble" | "none";
+  "you.eyewear": "none" | "glasses" | "shades";
   /** the hour, 0 … 24; null: the game's own start */
   "world.time": number | null;
   /** how long a day lasts, minutes (0: the clock stands) */
@@ -133,6 +146,17 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "gameplay.carScreen": [true, bool],
   "gameplay.placeNames": [true, bool],
   "gameplay.cameraPictures": [true, bool],
+  "you.wears": ["dishdasha", one("dishdasha", "shirt", "polo", "teeJeans", "office", "suit", "sweater", "sport")],
+  "you.head": ["ghutra", one("ghutra", "shemagh", "cap", "bare")],
+  "you.cloth": ["own", one("own", "selfCheck", "selfStripe", "cream", "wool_brown", "wool_grey", "wool_navy", "wool_olive", "wool_beige", "shemaghBold", "shemaghBorder", "shemaghWorked")],
+  "you.drape": ["classic", one("classic", "soft", "peak", "flat", "back", "side", "over", "up", "cross", "wrap", "cobra", "loose", "turban")],
+  "you.agal": ["own", one("own", "thin", "thick", "cords", "gold")],
+  "you.colour": ["white", one("white", "cream", "grey", "navy", "brown", "olive")],
+  "you.set": ["1", one("1", "2", "3", "4", "5", "6")],
+  "you.shoes": ["own", one("own", "sandals", "shoes", "trainers")],
+  "you.watch": [true, bool],
+  "you.beard": ["trimmed", one("trimmed", "full", "tache", "goatee", "stubble", "none")],
+  "you.eyewear": ["none", one("none", "glasses", "shades")],
   "world.time": [null, num(0, 24)],
   "world.day": [48, num(0, 1440)],
   "world.weather": ["clear", one("clear", "few", "partly", "cloudy", "overcast", "winter", "storm", "mist", "haze", "toz")],

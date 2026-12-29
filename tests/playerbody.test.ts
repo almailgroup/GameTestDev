@@ -60,14 +60,15 @@ describe("people whose clothes come late", () => {
     expect(w.active).toBeDefined();
     a.people = people();
     for (const tell of a.waiting) tell();
-    // how far out sideways each hand is from its shoulder: in the pose a body's made in, straight out
-    const wide = (x: typeof w) => { x.c.root.updateMatrixWorld(true); const at = (n: string) => x.c.bone(n)!.getWorldPosition(new THREE.Vector3()), s = at("upperarm_l"), h = at("hand_l"), r = at("upperarm_r"); return Math.abs(h.clone().sub(s).dot(s.clone().sub(r).normalize())); };
+    // how far out sideways both hands are from their shoulders, the nearer in of the two: in the pose a body's made in, both are straight
+    // out (over half a metre; one alone is thrown out as far as 43 cm by whoever runs off round a corner)
+    const wide = (x: typeof w) => { x.c.root.updateMatrixWorld(true); const at = (n: string) => x.c.bone(n)!.getWorldPosition(new THREE.Vector3()), l = at("upperarm_l"), r = at("upperarm_r"), out = l.clone().sub(r).normalize(); return Math.min(at("hand_l").sub(l).dot(out), -at("hand_r").sub(r).dot(out)); };
     let most = 0, down = false;
     step(12, () => { if (w.active) { down = true; expect(w.c.bone("Head")).toBe(was); } if (other.c.bone("Head") !== theirs) most = Math.max(most, wide(other)); if (!w.active && w.c.bone("Head") !== was) most = Math.max(most, wide(w)); });
     expect(down).toBe(true);
     expect(w.c.bone("Head")).not.toBe(was);
     expect(other.c.bone("Head")).not.toBe(theirs);
-    expect(most).toBeLessThan(0.42);
+    expect(most).toBeLessThan(0.4);
   }, 60000);
 });
 

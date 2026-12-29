@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Bearing } from "../src/engine/animation/Bearing";
 import { gripAt } from "../src/engine/animation/Hands";
 import { phoneIn } from "../src/engine/animation/phone";
 import type { Character } from "../src/engine/character/Character";
@@ -48,7 +49,8 @@ async function held(walk: boolean, carry: ("bag" | "phone" | "cup" | null)[], lo
     // (the same heavy bag for whoever has one)
     w.bagHue = load / 31;
   });
-  const step = () => { const p = crowd.people[0]!.c.root.position; cam.position.set(2, 1.6, p.z + 5); cam.lookAt(2, 1, p.z); cam.updateMatrixWorld(true); crowd.update(1 / 60, cam); for (const w of crowd.people) w.c.root.updateMatrixWorld(true); carried.update(crowd.people); };
+  // (nor folding them, whoever has nothing)
+  const step = () => { crowd.people.forEach((w, i) => { const b = w.bearing; if (!carry[i] && b && !Object.hasOwn(b, "hands")) b.hands = (what, secs) => { if (what === "phone" || what === "call") Bearing.prototype.hands.call(b, what, secs); }; }); const p = crowd.people[0]!.c.root.position; cam.position.set(2, 1.6, p.z + 5); cam.lookAt(2, 1, p.z); cam.updateMatrixWorld(true); crowd.update(1 / 60, cam); for (const w of crowd.people) w.c.root.updateMatrixWorld(true); carried.update(crowd.people); };
   for (let i = 0; i < 240; i++) step();
   return { people: crowd.people, carried, step };
 }

@@ -1,12 +1,13 @@
 """Builds the people of Kuwait: public/assets/characters/people/ (see ASSETS.md, "People").
 
-    python tools/people/build.py --mpfb DIR --packs DIR --sketchfab DIR --rig rig.json --cache DIR [--only NAME ...]
+    python tools/people/build.py --mpfb DIR --packs DIR --sketchfab DIR --rig rig.json --photos DIR --cache DIR [--only NAME ...]
 
 Needs Python 3.13 with bpy, numpy, scipy, pillow and meshoptimizer (all on PyPI).
   --mpfb       the unzipped MPFB extension for Blender (its data/ folder: MakeHuman's base mesh, targets, skin weights)
   --packs      MakeHuman Community's asset packs, each unzipped in a folder of its own name (see SOURCES)
   --sketchfab  one folder per model id, holding model.glb (see SOURCES)
   --rig        from: node tools/people/export-rig.mjs rig.json
+  --photos     two photographs of cloth: Fabric001_1K-JPG_Color.jpg (ambientCG, CC0), denim_fabric_diff.jpg (Poly Haven, CC0)
   --cache      where finished pieces are kept (the cloth takes minutes); --only makes just these again
 """
 import argparse
@@ -20,12 +21,14 @@ import numpy as np  # noqa: E402
 
 import wardrobe  # noqa: E402
 import pack  # noqa: E402
+import paint  # noqa: E402
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
     for n in ("mpfb", "packs", "sketchfab", "rig", "cache"):
         a.add_argument("--" + n, required=True)
     a.add_argument("--out", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../public/assets/characters/people"))
+    a.add_argument("--photos", required=True)
     a.add_argument("--only", nargs="*")
     a.add_argument("--skip-pack", action="store_true")
     o = a.parse_args()
@@ -46,4 +49,4 @@ if __name__ == "__main__":
         made[name] = make()
         pickle.dump(made[name], open(f, "wb"))
     if not o.skip_pack:
-        pack.write(w, made, o.out, say)
+        pack.write(w, made, o.out, paint.photographs(o.photos), say)

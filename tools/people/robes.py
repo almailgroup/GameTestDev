@@ -178,13 +178,13 @@ class Cut:
         uncut pattern, weights, and how the cut moves for each body shape"""
         v = self.ref
         W = self.weights()
-        extra = [self.coarse(self.fig.shape[k]["easy"]) - v for k in ("heavy", "thin", "muscle")]
+        extra = [self.coarse(self.fig.shape[k]["easy"]) - v for k in self.fig.shape]
         attrs = np.concatenate([W, *extra], 1)
         f, u = self.faces, uv
         for _ in range(levels):
             v, f, u, attrs = cloth.subdivide(v, f, u, attrs)
         b = W.shape[1]
-        return v, f, u, attrs[:, :b], [attrs[:, b + 3 * i: b + 3 * i + 3] for i in range(3)]
+        return v, f, u, attrs[:, :b], [attrs[:, b + 3 * i: b + 3 * i + 3] for i in range(len(extra))]
 
 
 class Trousers:

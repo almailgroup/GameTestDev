@@ -25,6 +25,7 @@ import cloth
 import drape
 import parts
 import robes
+from figure import SHAPES
 from parts import FLAG_SKIRT, TOP, Part
 
 MM = 0.0008                 # a texel, metres
@@ -1058,7 +1059,7 @@ def bones(fig, S, x):
     cut = robes.Cut(fig, girth=(0.25, 0.21), hem=HEM, ease=(0.016, 0.018), sleeve=(0.016, 0.013))
     A = np.zeros(cut.n)
     A[: cut.n0] = cut.shell.A
-    V = np.concatenate([cut.weights(), *[cut.coarse(fig.shape[k]["easy"]) - cut.ref for k in ("heavy", "thin", "muscle")]], 1)
+    V = np.concatenate([cut.weights(), *[cut.coarse(fig.shape[k]["easy"]) - cut.ref for k in SHAPES]], 1)
     tri = cloth.triangles(cut.faces)
     high = A[tri].max(1)
     out, m = np.zeros((S.n, V.shape[1])), np.zeros(S.n)
@@ -1188,6 +1189,8 @@ def robe(w):
     # the hem and the cuffs turned in: the cloth's edge has a thickness, and there's cloth behind it
     fine = cloth.normals(soft, S.tris)
 
+    cloth_tree = cKDTree(p)
+
     def lip(names, edge, y0, sign):
         made_ = {}
         for name in names:
@@ -1209,8 +1212,12 @@ def robe(w):
         for name in names:
             j, ids, q, wide = made_[name]
             rows = [np.array([np.mean(made_[r, int(z)], 0) for z in ids]) for r in range(2)]
+            # (what's turned in goes with the cloth it lies behind, not with the edge: a bent wrist pushed it out through the cuff)
+            far_, near_ = cloth_tree.query(rows[1], 4)
+            by = 1 / (far_ + 1e-4)[..., None]
+            behind = lambda v: (v[near_] * by).sum(1) / by.sum(1)
             uv = lambda y: to_sheet(sheet[name], wide(y))
-            strip(ids, rows, uv(y0), [uv(y0 - 0.0028), uv(y0 - LIP)], [nW[ids]] * 2, [nM[ids]] * 2, 1)
+            strip(ids, rows, uv(y0), [uv(y0 - 0.0028), uv(y0 - LIP)], [nW[ids], behind(nW)], [nM[ids], behind(nM)], 1)
 
     lip(("front", "back"), "hem", HEM, 1)
     lip(("cuff_l",), "end", -CUFF, 1)
@@ -1260,7 +1267,7 @@ def robe(w):
     rest = fig.st.rest(P3, WW, fig.easy_mats)
     legs = WW[:, [i for i, n in enumerate(fig.skel.names) if n.startswith(("thigh", "calf"))]].sum(1)
     A = np.linalg.inv(np.einsum("nb,bij->nij", WW, fig.easy_mats[:, :3, :3]))
-    moves_ = {k: np.einsum("nij,nj->ni", A, MV[:, 3 * i: 3 * i + 3]) for i, k in enumerate(("heavy", "thin", "muscle"))}
+    moves_ = {k: np.einsum("nij,nj->ni", A, MV[:, 3 * i: 3 * i + 3]) for i, k in enumerate(SHAPES)}
     # one point per place, place in the picture and side of a sharp edge
     key, flat_at = {}, {}
     src, uv, side, tri = [], [], [], np.zeros_like(T)
@@ -1400,6 +1407,15 @@ def pictures(P, low, pat, S, x, C, sheet, say):
             k = robes.smoothstep(0.008, 0.045, cKDTree(rim).query(D.P)[0].reshape(h, w))
             xy *= 1 - k[..., None] * (1 - 0.62 / (1 + (deep / 0.22) ** 2) ** 0.5)
             lit = lit * (1 - k) + k * (1 - 0.42 * (1 - lit) / (1 + np.clip(1 - lit, 0, 1) * 1.2))
+        pit = [along(l, np.linspace(0, 1, 200)) for e_, l in pat.edges[name] if e_.strip("-") in ("arm", "cap1", "cap2")] if name in ("front", "back", "sleeve_l", "sleeve_r") else []
+        if pit:
+            # (the cloth pressed together under a hanging arm: nobody sees it till the arm's lifted, and then it isn't
+            # pressed together. Its dark and its folds, drawn, were a tear in the armpit of whoever held up a phone)
+            low_ = np.concatenate(pit)
+            low_ = low_[low_[:, 1] < low_[:, 1].min() + 0.72 * np.ptp(low_[:, 1])]
+            k = 1 - robes.smoothstep(0.035, 0.105, cKDTree(low_).query(D.P)[0].reshape(h, w))
+            xy *= 1 - 0.92 * k[..., None]
+            lit = lit + k * 0.85 * np.maximum(0, 0.95 - lit)
         if name in ("front", "back", "sleeve_l", "sleeve_r"):
             D.height += rumple(pat, name, D)
             worn = creases(pat, name, D)
@@ -1416,6 +1432,13 @@ def pictures(P, low, pat, S, x, C, sheet, say):
         lit = np.where(turned, 0.72, lit)
         # what is sewn and laid on it
         draw_collar(C, D) if name == "collar" else draw(pat, name, D)
+        if pit:
+            # (nor is the seam drawn right at the armpit, where a finger's breadth of cloth opens out to a hand's)
+            ends = np.array([[l[0], l[-1]][int(l[-1][1] < l[0][1])] for l in pit])
+            k = robes.smoothstep(0.025, 0.075, cKDTree(ends).query(D.P)[0].reshape(h, w))
+            D.height *= k
+            D.tone = 1 - k * (1 - D.tone)
+            worn = worn * k
         hollow = np.clip((ndimage.gaussian_filter(D.height, 3.0) - D.height) / 0.0005, -0.5, 1) * 0.14
         gy, gx = np.gradient(D.height + worn, MM)
         xy += np.stack([-gx, -gy], -1)
@@ -1472,9 +1495,6 @@ def shares_of(tri, p, q):
     y, z = (d11 * d20 - d01 * d21) / den, (d00 * d21 - d01 * d20) / den
     k = np.clip([1 - y - z, y, z], 0, 1)
     return k / k.sum()
-
-
-SHAPES = ("heavy", "thin", "muscle")
 
 
 def finish(fig, P, ghutra, skin, say):
@@ -1535,8 +1555,10 @@ def finish(fig, P, ghutra, skin, say):
                     move[s][i] = k @ gmove[s][tri]
                 under[i] = 1
     on = under > 0
-    # (as the ghutra moves, so what's under it does, and what's near that partly)
-    k = spread(under, M, 0.9)[:, None]
+    # (as the ghutra moves, so what's under it does, and what's near that partly; but cloth on the arm stays with the
+    # arm: held by the back as the ghutra is there, it stood off a lowered shoulder as a flap, on whoever wears a robe)
+    mine = P.W[one][:, [i for i, b in enumerate(fig.skel.names) if b.startswith(("upperarm", "lowerarm"))]].sum(1)
+    k = (spread(under, M, 0.9) * (1 - robes.smoothstep(0.10, 0.35, mine)))[:, None]
     def carried(v):
         """what the ghutra does there, and further out what it does at its edge"""
         v = np.where(on[:, None], v, 0)
@@ -1609,7 +1631,7 @@ def finish(fig, P, ghutra, skin, say):
         X, rest = X + slide, rest + np.einsum("nij,nj->ni", inv, slide)
         d = (X - wrist) @ axis
         base = np.zeros((places, 3))
-        for shape in (None, "muscle", "heavy", "thin"):
+        for shape in (None, *SHAPES):
             q, _ = in_pose(fig, skin, shape)
             c = np.einsum("nij,nj->ni", R[:, :3, :3], rest + (moves[shape] if shape else 0)) + R[:, :3, 3]
             t = parts.tree(q, hand0[i].tolist())

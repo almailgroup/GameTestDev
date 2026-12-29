@@ -58,8 +58,17 @@ function placeOfSite(s: PeopleSite): Place | null {
   return null;
 }
 
-/** Where someone is, to dress them for it (`winter`: is it, by the weather there now?). */
-export function peopleAt(world: PeopleWorld, sites: readonly PeopleSite[], isWinter: () => boolean = () => false): (x: number, z: number) => Where {
+/** an airport, a hotel: round them more of the Gulf's visitors are about */
+const travelled = (s: PeopleSite): boolean => /airport|terminal|hotel/.test(`${s.id} ${s.name} ${s.kind}`.toLowerCase());
+
+/** Where someone is, to dress them for it (`winter`: is it, by the weather there now? `isDusty`: is dust blowing?). */
+export function peopleAt(world: PeopleWorld, sites: readonly PeopleSite[], isWinter: () => boolean = () => false, isDusty: () => boolean = () => false): (x: number, z: number) => Where {
+  const stays = sites.filter(travelled), near = (s: PeopleSite, x: number, z: number) => Math.hypot(s.x - x, s.z - z) < Math.max(s.foot[0], s.foot[1]) / 2 + 45;
+  const on = placesAt(world, sites, isWinter);
+  return (x, z) => ({ ...on(x, z), ...(isDusty() ? { dusty: true } : {}), ...(stays.some(s => near(s, x, z)) ? { travellers: true } : {}) });
+}
+
+function placesAt(world: PeopleWorld, sites: readonly PeopleSite[], isWinter: () => boolean): (x: number, z: number) => Where {
   const named = sites.map(s => ({ s, place: placeOfSite(s) })).filter((o): o is { s: PeopleSite; place: Place } => o.place !== null);
   return (x, z) => {
     const winter = isWinter();
