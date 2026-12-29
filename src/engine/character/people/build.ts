@@ -48,6 +48,8 @@ export interface Figure {
 
 /** the photographed face of an old woman */
 export const HER_OLD = 4;
+/** a boy's face: her smoothest one, laid out as his are, and the only sort with no beard's shadow in it */
+export const BOYISH = 4;
 
 /**
  * Where a face's photograph lies in the skin's picture. An old woman's is her own once the kit has one; till then
@@ -55,7 +57,7 @@ export const HER_OLD = 4;
  * brows and any beard are painted apart from it).
  */
 export function faceTile(tiles: Readonly<Record<string, readonly number[]>>, sex: Sexed, face: number): readonly number[] {
-  return tiles[`face_${sex}${face}`] ?? (sex === "f" && face === HER_OLD ? tiles.face_m2 : undefined) ?? tiles[`face_${sex}0`]!;
+  return tiles[`face_${sex}${face}`] ?? (sex === "f" && face === HER_OLD ? tiles.face_m2 : sex === "m" && face === BOYISH ? tiles.face_f0 : undefined) ?? tiles[`face_${sex}0`]!;
 }
 
 /** every point's place moved by a share of a set of moves */
@@ -648,6 +650,16 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       const k = ramp(-0.17, -0.12, y), by = Math.min(near ? 0.008 : 0.016, Math.max(0, r - 0.05)) * k / r;
       pos[(at + i) * 3]! -= x * by; pos[(at + i) * 3 + 2]! -= z * by;
       shade[(at + i) * 4] = shade[(at + i) * 4]! * (1 - 0.45 * k);
+    }
+    // (a boy's chest is flat: a man's, and the fold his shirt has under it, looked like a woman's on one so small)
+    if (f.face === BOYISH) for (let i = 0; i < n; i++) {
+      const x = Math.abs(p.pos[i * 3]!), y = p.pos[i * 3 + 1]!, z = p.pos[i * 3 + 2]!, q = (at + i) * 4;
+      if (z < 0 || x > 0.2 || y < 1.08 || y > 1.44) continue;
+      const by = ramp(0.2, 0.15, x) * ramp(1.08, 1.17, y) * ramp(1.44, 1.38, y) * ramp(0, 0.04, z);
+      pos[(at + i) * 3 + 2]! -= 0.016 * by * Math.exp(-(((x - 0.075) / 0.06) ** 2) - ((y - 1.29) / 0.055) ** 2);
+      // (its light too: what faces up and down there faces ahead)
+      const ny = nrm[q + 1]! * (1 - 0.8 * by), nx = nrm[q]! * (1 - 0.35 * by), k = 127 / Math.hypot(nx, ny, nrm[q + 2]! || 1);
+      nrm[q] = Math.round(nx * k); nrm[q + 1] = Math.round(ny * k); nrm[q + 2] = Math.round((nrm[q + 2]! || 1) * k);
     }
     if (robed && p === skin) for (let i = 0; i < n; i++) {
       const y = p.pos[i * 3 + 1]!;
