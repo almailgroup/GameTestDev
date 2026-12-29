@@ -67,6 +67,6 @@ describe("the plane as it's heard and what it leaves behind it", () => {
     expect(h({ engine: 1 }).roar).toBeGreaterThan(h({ engine: 0.3 }).roar * 3); const deck = h({ inside: true, engine: 0.5, air: 150, onGround: false, gear: 0 }); expect(deck.wind).toBeGreaterThan(deck.roar); expect(h({ air: 100, gear: 1 }).rush).toBeGreaterThan(h({ air: 100, gear: 0 }).rush); expect(h({ engine: 0, running: false }).whine).toBe(0);
   });
   it("trails behind the engines only up in the cold, threads off the wingtips only when it's pulling or the air's damp", () => {
-    expect(trailStrength(1000, 1, 1, 150, 0, 0)).toEqual({ engines: 0, tips: 0 }); expect(trailStrength(9500, 0.8, 1, 250, 0, 0).engines).toBe(1); expect(trailStrength(800, 0.5, 2.2, 150, 0, 0).tips).toBeGreaterThan(0.3); expect(trailStrength(300, 0.3, 1, 75, 1, 0.9).tips).toBeGreaterThan(0.3); expect(trailStrength(9500, 1, 2.2, 20, 0, 1).tips).toBe(0);
+    expect(trailStrength(1000, 1, 1, 150, 0, 0)).toEqual({ engines: 0, tips: 0, flaps: 0 }); expect(trailStrength(9500, 0.8, 1, 250, 0, 0).engines).toBe(1); expect(trailStrength(800, 0.5, 2.2, 150, 0, 0).tips).toBeGreaterThan(0.3); expect(trailStrength(300, 0.3, 1, 75, 1, 0.9).tips).toBeGreaterThan(0.3); expect(trailStrength(9500, 1, 2.2, 20, 0, 1).tips).toBe(0);
   });
 });
