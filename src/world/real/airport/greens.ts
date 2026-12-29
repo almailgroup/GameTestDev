@@ -52,14 +52,14 @@ export class Greens {
     }
   }
   update(camera: THREE.Camera, frustum: THREE.Frustum, halls: ReadonlySet<Hall>): void {
-    const c = camera.position, reach = this.mobile ? 52 : 92, near = this.near; near.length = 0; let tris = 0;
+    const c = camera.position, reach = this.mobile ? 46 : 92, near = this.near; near.length = 0; let tris = 0;
     for (const g of this.all) {
       if (!halls.has(g.hall)) continue; const d = Math.hypot(g.x + MID[0] - c.x, g.z + MID[1] - c.z); if (d > reach) continue;
       this.ball.center.set(g.x + MID[0], g.y + g.h * 0.55, g.z + MID[1]); this.ball.radius = g.h * 0.75; if (frustum.intersectsSphere(this.ball)) near.push({ g, d });
     }
     near.sort((a, b) => a.d - b.d);
     // (so many at most: the furthest of them grown small, so the next one along doesn't jump in)
-    const most = this.mobile ? 13 : 26, far = near.length > most ? near[most]!.d : reach; if (near.length > most) near.length = most;
+    const most = this.mobile ? 10 : 26, far = near.length > most ? near[most]!.d : reach; if (near.length > most) near.length = most;
     for (const m of this.models.values()) for (const e of m.mesh) e.count = 0;
     let fine = this.mobile ? 0 : 2; this.stats.drawn = 0;
     for (const { g, d } of near) {
