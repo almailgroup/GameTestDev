@@ -373,6 +373,9 @@ export class RealFlora implements FloraLayer {
     this.impDirty = true;
   }
 
+  /** what a tile has planted, by model (catalog.ts STRIDE numbers each); null: it isn't in yet */
+  planted(key: string): readonly Float32Array[] | null { return this.tiles.get(key)?.inst ?? null; }
+
   removeTile(key: string): void {
     this.fairy.remove(key);
     if (this.tiles.delete(key)) this.impDirty = true;

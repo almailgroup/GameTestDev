@@ -2,6 +2,8 @@ import { DAY } from "./clock";
 import { bool, num, obj } from "./save";
 import { luckOf, Service, type Shared } from "./service";
 import { clockText, join, T, type Text } from "./text";
+import { dayOf, nextPrayer, PRAYER_NAMES } from "../../world/life/prayer";
+import { isRamadan } from "../../world/life/season";
 
 /**
  * The weather: a plan for every day, made from the day's number alone, so what's forecast is what
@@ -73,8 +75,6 @@ function lowHigh(day: number): readonly [number, number] {
 const WIND: Record<Sky, [speed: number, from: "nw" | "se"]> = { clear: [18, "nw"], few: [16, "nw"], partly: [18, "nw"], cloudy: [20, "nw"], overcast: [15, "se"], winter: [28, "se"], storm: [48, "se"], mist: [4, "se"], haze: [32, "nw"], toz: [58, "nw"] };
 const FROM = { nw: T("north-west, the shamal", "شمال غربي"), se: T("south-east, the kaus", "كوس") };
 
-/** the sun's rise and set, as the game's sky has them all year (Environment.ts: NOON 11.85, near an equinox) */
-export const SUN = { rise: 5.78, set: 17.92 };
 
 const BAD: Partial<Record<Sky, [Text, Text]>> = {
   toz: [T("Dust storm on its way", "الطوز جاي"), T("Shut the windows, and slow down on the road", "سكّر الجام وهدّي السرعة")],
@@ -101,8 +101,16 @@ export class Weather extends Service {
 
   /** The sky as it is. */
   get now(): { sky: Sky; name: Text; temp: number; wind: number; from: Text; sunrise: Text; sunset: Text; date: Text; weekday: Text } {
-    const { clock, world } = this.s, w = world.weather(), sky: Sky = isSky(w) ? w : "clear";
-    return { sky, name: SKY_NAMES[sky], temp: tempAt(clock.now, sky), wind: WIND[sky][0], from: FROM[WIND[sky][1]], sunrise: clockText(SUN.rise), sunset: clockText(SUN.set), date: dateOf(clock.day).text, weekday: WEEKDAYS[clock.weekday]! };
+    const { clock, world } = this.s, w = world.weather(), sky: Sky = isSky(w) ? w : "clear", sun = dayOf(clock.day);
+    return { sky, name: SKY_NAMES[sky], temp: tempAt(clock.now, sky), wind: WIND[sky][0], from: FROM[WIND[sky][1]], sunrise: clockText(sun.rise), sunset: clockText(sun.set), date: dateOf(clock.day).text, weekday: WEEKDAYS[clock.weekday]! };
+  }
+
+  /** The next prayer and when it is, by the hour the sky has (tomorrow's Fajr, after tonight's Isha). */
+  get prayer(): { name: Text; at: Text } {
+    const { clock, world } = this.s, hour = world.hour(), p = nextPrayer(hour, dayOf(clock.day).times), late = p === "fajr" && hour > 12;
+    // (in Ramadan sunset's is when the fast is broken too)
+    if (p === "maghrib" && isRamadan()) return { name: T("Maghrib and iftar", "المغرب والإفطار"), at: clockText(dayOf(clock.day).times[p]) };
+    return { name: T(PRAYER_NAMES[p].en, PRAYER_NAMES[p].ar), at: clockText(dayOf(clock.day + (late ? 1 : 0)).times[p]) };
   }
 
   /** The hours ahead, a few hours at a time. */

@@ -168,6 +168,13 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   - **Boats** (`src/engine/boat/`, `src/playground/sea/`, `src/world/real/sea/`): speedboats, jet skis, fishing boats and wooden
     dhows at the marinas, the harbours, Failaka, Kubbar and Khiran: step aboard, drive them on the sea as it moves, and get off
     onto a pier, a beach or into the water ([docs/boats.md](docs/boats.md)).
+  - **Ramadan** (`src/world/life/season.ts`; the menu's World page, `Season`: by the real calendar, off, or on): lit
+    arches with crescents and lanterns over the main streets, strings of bulbs, tin lanterns and crescents on
+    some of the balconies; the streets all but empty at sunset, when people break the fast with dates and
+    water at tables by some of the mosques (there's a place for you), then lively till long after midnight.
+    Nobody in the street eats or drinks by day; you do as you like. On the three evenings in the middle of it,
+    **Gergean**: children with cloth bags go along the houses with their mother or father, to doors lit and laid
+    with nuts and sweets for them, and for you. They're off the road, and nothing anybody does can harm them.
   - **Sound** (`src/engine/audio/`): a soundscape that follows the place, the hour and the weather.
     Desert wind over the sand (with a thin whistle over the dunes, and a roar in a dust storm),
     softer in the city; the ring roads' distant hum, heaviest in the morning and afternoon rushes;
@@ -177,7 +184,10 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     going by each have an engine and tyres of their own, their pitch dropping as they pass. Your own
     has its engine (a V8, a six, a four, a diesel or an electric motor, by what it really has), its
     starter, its door, a horn, tyres that crunch on gravel and squeal when they slide; and on foot
-    your steps sound on paving or sand. Nearly all of it is recordings, built into loops by
+    your steps sound on paving or sand. At the day's five prayer times, worked out for Kuwait City from
+    the date (`src/world/life/prayer.ts`: the mosques' boards and the phone's weather app say the same),
+    and the men near a mosque go in to pray. The call itself is built and waits for its recordings
+    (`CallToPrayer.ts`, `RECORDINGS`: with none, there's no call and no slider for it). Nearly all of it is recordings, built into loops by
     `tools/audio/build.py`. Each is heard from its side. `N` (or the speaker in a phone's top bar,
     or the menu's Sound page) turns it off and on; it starts with your first click, tap or key
     (browsers ask for one), fades down while the game is paused and stops while the tab is hidden.
@@ -591,7 +601,7 @@ At the wheel you look through a lens ([lens.ts](src/engine/core/lens.ts)): the f
 | `H`, `J` | Hide the line of keys; the haze |
 | `F`, `T`, right-click | In the small world: a ball at you (LB; with `Shift` the medicine ball), a ball where you look (Y), choose someone to edit. D-pad left and right go round its places |
 
-The address's other options (`world`, `time`, `day`, `weather`, `clouds`, `fog`, `dof`, `blur`, `sound`, `graphics`, `mobile`, `people`, `player`, `cars`, `carseed`, and the real world's `fixture`, `sites`, `flora`, `life`, `rooms`, `signs`, `infra`) work on the development server as they are, and on the published game together with `dev=1`. `window.playground` is there in both.
+The address's other options (`world`, `time`, `day`, `season` (`auto`, `off`, `ramadan`), `weather`, `clouds`, `fog`, `dof`, `blur`, `sound`, `graphics`, `mobile`, `people`, `player`, `cars`, `carseed`, and the real world's `fixture`, `sites`, `flora`, `life`, `rooms`, `signs`, `infra`) work on the development server as they are, and on the published game together with `dev=1`. `window.playground` is there in both.
 
 ### On a phone
 
@@ -838,5 +848,5 @@ and **Readex Pro** (© 2019 The Readex Pro Project Authors), under the same lice
 
 The sounds (`public/assets/audio/`) are cut from field recordings on [Freesound](https://freesound.org),
 all released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (no attribution needed; given
-anyway), and modified: mixed to mono, levelled, cut to loops, re-encoded. Every one is listed in
+anyway), and modified: mixed to mono, levelled, cut to loops, re-encoded (the calls to prayer aren't cut: each is whole, at its own pace and pitch). Every one is listed in
 [`public/assets/audio/CREDITS.md`](public/assets/audio/CREDITS.md).

@@ -1164,6 +1164,8 @@ export class Traffic {
    * (life/rhythm.ts); vehicles over the number are let go only out of sight.
    */
   hour: number | null = null;
+  /** how many times as many drivers as usual pull up at the side round (x, z) just now, and stay (by a mosque, at a prayer); null: as usual everywhere */
+  stopsBy: ((x: number, z: number) => number) | null = null;
   /** how many the roads round the focus want now */
   wanted = 0;
   private readonly bias = new Float64Array(CLASSES.length).fill(1);
@@ -2773,11 +2775,12 @@ export class Traffic {
     }
     // a moment at the side, hazard lights on: a shop, a fare. On a straight stretch in the kerb lane, away from
     // junctions and lights; and on a road of one lane, only with nobody behind them
-    if (!c.job && kind !== "highway" && kind !== "track" && c.lane === p.lanes - 1 && c.v > 6 && p.bends === null && luck(d) < (c.kind.category === "taxi" ? 0.015 : 0.005) * each) {
+    let calls = 1;
+    if (!c.job && kind !== "highway" && kind !== "track" && c.lane === p.lanes - 1 && c.v > 6 && p.bends === null && luck(d) < (c.kind.category === "taxi" ? 0.015 : 0.005) * each * (calls = this.stopsBy?.(c.x, c.z) ?? 1)) {
       const to = c.dir > 0 ? p.len - c.s : c.s, from = p.len - to;
       if (to < 40 + c.v * c.v / 2.4 || from < 25 || this.redIn(c) < 90 || p.stops[c.dir > 0 ? 1 : 0] !== null) return;
       if (p.lanes < 2) for (const o of p.cars) if (o !== c && o.dir === c.dir) { const b = (c.s - o.s) * c.dir; if (b > 0 && b < 80) return; }
-      c.errand = true; c.halt = 1; c.dwell = 9 + luck(d) * 20;
+      c.errand = true; c.halt = 1; c.dwell = calls > 1 ? 45 + luck(d) * 70 : 9 + luck(d) * 20;
     }
   }
 

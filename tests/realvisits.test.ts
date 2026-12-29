@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { LAYER_PEOPLE, PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
@@ -7,6 +8,10 @@ import type { Visit } from "../src/playground/crowd/indoors";
 import type { Task } from "../src/playground/crowd/CityLife";
 import { StaticProbe } from "../src/engine/vehicle/probe";
 import { Visits } from "../src/world/real/interiors/visits";
+import { RACK } from "../src/world/real/interiors/items";
+import { pairOf } from "../src/world/real/interiors/shoesLeft";
+import { shoesIn } from "../src/engine/character/unshod";
+import { PeopleKit } from "../src/engine/character/people/kit";
 import { seeded, street } from "./helpers/puppets";
 import { planned, terrain, WalkWorld } from "./helpers/rooms";
 
@@ -48,7 +53,7 @@ describe("people in the buildings", () => {
       had++;
       expect(clear(w, x, z, v), `${name}, visit ${k}`).toBeNull();
       expect(visits.there(v)).toBe(true);
-      const stops = v.legs.filter(l => l.stop);
+      const stops = v.legs.filter(l => l.stop && !l.stop.shoes);
       if (kinds.length) expect(stops.length).toBeGreaterThan(0); else expect(v.gone).toBe(true);
       for (const l of stops) {
         // (nobody else is sent to the same place meanwhile)
@@ -268,7 +273,7 @@ describe("people in the buildings, with you there", () => {
     let met = 0;
     for (let k = 0; k < 6; k++) {
       // (face to face down the hall, along a row: each to where the other started)
-      const row = spots[Math.floor(k * spots.length / 6)]!, far = spots.filter(q => Math.hypot(q.x - row.x, q.z - row.z) > 5 && T.visits.clear({ at: T.at }, T.f0, row.x, row.z, q.x, q.z))[k * 3];
+      const row = spots[Math.floor(k * spots.length / 6)]!, far = spots.filter(q => Math.hypot(q.x - row.x, q.z - row.z) > 5 && Math.hypot(q.x - row.x, q.z - row.z) < 11 && T.visits.clear({ at: T.at }, T.f0, row.x, row.z, q.x, q.z))[k * 3 + 1];
       if (!far) continue;
       met++;
       for (const [who, from, to] of [[a, row, far], [b, far, row]] as const) {
@@ -856,4 +861,122 @@ describe("people in the buildings, with you there", () => {
     }
     T.end();
   }, 120000);
+});
+
+describe("at prayer in a mosque", () => {
+  it("puts every kind of shoe between two boards of the rack, and never one pair into the next", () => {
+    for (const lite of [false, true]) {
+      const b = readFileSync(`public/assets/characters/people/people${lite ? "-lite" : ""}.bin`), blank = new THREE.Texture();
+      const kit = PeopleKit.read(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, { colour: blank, normal: blank, mask: blank }), all = shoesIn(kit.names);
+      expect(all.length).toBeGreaterThan(lite ? 0 : 4);
+      for (const n of all) {
+        const g = pairOf(kit, n)!; g.computeBoundingBox(); const q = g.boundingBox!;
+        expect(q.min.y, n).toBeCloseTo(0, 5); expect(q.max.x - q.min.x, n).toBeLessThan(0.255); expect(q.max.z - q.min.z, n).toBeLessThan(0.34);
+        expect(q.max.y, n).toBeLessThan(RACK.room - 0.02);
+      }
+    }
+  });
+  type Stop = NonNullable<Visit["legs"][number]["stop"]> & { x: number; z: number };
+  const prays = (v: Visit): Stop => { const l = v.legs.find(l => l.stop?.pray)!; return { ...l.stop!, x: l.x, z: l.z }; };
+  /** does a way go over the carpet just before somebody at prayer? (m clear of him to the side, and how far before him) */
+  const crosses = (way: readonly { x: number; z: number }[], q: { x: number; z: number; yaw: number }): boolean => {
+    const s = Math.sin(q.yaw), c = Math.cos(q.yaw);
+    for (let k = 1; k < way.length; k++) { const a = way[k - 1]!, b = way[k]!, n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.1) + 1; for (let i = 0; i <= n; i++) { const x = a.x + (b.x - a.x) * i / n - q.x, z = a.z + (b.z - a.z) * i / n - q.z, on = x * s + z * c; if (on > 0 && on < 1.1 && Math.abs(x * c - z * s) < 0.3) return true; } }
+    return false;
+  };
+
+  it("fills straight rows on the carpet's lines from the middle, whoever leads alone before them, nobody on or by the minbar, and nobody crosses in front", async () => {
+    for (const nth of [0, 1, 2]) {
+      const T = await town(9, 6, p => p.kind === "mosque", "mosque", 1, nth).catch(() => null);
+      if (!T) continue;
+      const here = { x: T.door.ix, z: T.door.iz }, all = T.st.spots.filter(q => q.kind === "prayer"), at: Stop[] = [], n = Math.min(60, all.length - 1);
+      const s = Math.sin(all[0]!.yaw), c = Math.cos(all[0]!.yaw), depth = (q: { x: number; z: number }) => q.x * s + q.z * c, side = (q: { x: number; z: number }) => q.x * c - q.z * s;
+      for (let k = 0; k < n; k++) {
+        const v = T.visits.visit(here.x, here.z, "mosque", seeded(k + 9), { secs: 300 });
+        if (!v) break;
+        const shoes = v.legs.filter(l => l.stop?.shoes).map(l => l.stop!.shoes);
+        expect(shoes, "out of his shoes going in, and into them going out").toEqual(["off", "on"]);
+        const p = prays(v), i = v.legs.findIndex(l => l.stop?.pray), way = [here, ...v.legs.slice(0, i + 1)];
+        // (shoes off before he's on the carpet)
+        const off = v.legs.findIndex(l => l.stop?.shoes === "off");
+        expect(off).toBeLessThan(i);
+        expect(T.w.rooms.roomAt(v.legs[off]!.x, T.f0 + 0.1, v.legs[off]!.z)?.kind, "by the door").toBe("vestibule");
+        for (const q of at) expect(crosses(way, q), `man ${k} goes across in front of somebody`).toBe(false);
+        at.push(p);
+      }
+      expect(at.length, "a good few").toBeGreaterThan(Math.min(24, n - 1));
+      for (const p of at) expect(Math.abs(Math.atan2(Math.sin(p.yaw - all[0]!.yaw), Math.cos(p.yaw - all[0]!.yaw))), "all to Mecca").toBeLessThan(1e-3);
+      // whoever leads: by himself, a row ahead
+      const lead = at[0]!, rows = new Map<number, number[]>();
+      for (const p of at.slice(1)) { const d = (depth(lead) - depth(p)) / 1.2, r = Math.round(d); expect(Math.abs(d - r) * 1.2, "on the line").toBeLessThan(0.02); expect(r).toBeGreaterThan(0); rows.set(r, [...(rows.get(r) ?? []), side(p) - side(lead)]); }
+      const nums = [...rows.keys()].sort((a, b) => a - b);
+      expect(nums[0]).toBe(1);
+      for (const [k, r] of nums.entries()) {
+        const have = rows.get(r)!, room = all.filter(q => Math.round((depth(lead) - depth(q)) / 1.2) === r).length;
+        // (the row before's full)
+        if (k < nums.length - 1) expect(have.length, `row ${r}`).toBeGreaterThanOrEqual(room - 1);
+        for (const x of have) expect(Math.abs(x / 0.6 - Math.round(x / 0.6)) * 0.6, "a niche each").toBeLessThan(0.02);
+        // (from the middle out)
+        const off = have.map(Math.abs);
+        for (let q = 1; q < off.length; q++) expect(off[q]!).toBeGreaterThan(off[q - 1]! - 0.02);
+      }
+      // nobody in, on or against anything that stands there
+      const B = T.st.things, C = T.st.boxes;
+      for (const p of at) for (const b of [B, C]) for (let q = 0; q < b.length; q += 7) {
+        if (b[q + 1]! - b[q + 4]! > T.f0 + 1.8) continue;
+        const cs = Math.cos(b[q + 6]!), sn = Math.sin(b[q + 6]!), dx = p.x - b[q]!, dz = p.z - b[q + 2]!, u = Math.max(0, Math.abs(dx * cs - dz * sn) - b[q + 3]!), w = Math.max(0, Math.abs(dx * sn + dz * cs) - b[q + 5]!);
+        expect(Math.hypot(u, w), "clear of the minbar, the walls, the columns").toBeGreaterThan(0.27);
+      }
+      T.end();
+    }
+  }, 60000);
+
+  it("goes out behind whoever's still praying, or waits; and lets nobody in once it's full", async () => {
+    const T = await town(9, 6, p => p.kind === "mosque", "mosque", 1), here = { x: T.door.ix, z: T.door.iz }, vs: Visit[] = [];
+    for (let k = 0; k < 400; k++) { const v = T.visits.visit(here.x, here.z, "mosque", seeded(k), { secs: 300 }); if (!v) break; vs.push(v); }
+    expect(vs.length).toBeGreaterThan(20);
+    expect(T.visits.visit(here.x, here.z, "mosque", seeded(3), { secs: 300 }), "full").toBeNull();
+    const still = [...vs];
+    let went = 0, waited = 0;
+    // (they're done in any order at all: each goes when he can)
+    const rnd = seeded(4);
+    for (let round = 0; round < 60 && still.length; round++) for (const v of [...still].sort(() => rnd() - 0.5)) {
+      const i = v.legs.findIndex(l => l.stop?.pray);
+      if (!T.visits.leave(v, i + 1)) { waited++; continue; }
+      still.splice(still.indexOf(v), 1); went++;
+      for (const o of still) expect(crosses(v.legs.slice(i), prays(o)), "across in front of him").toBe(false);
+      expect(v.legs.slice(i).filter(l => l.stop?.shoes === "on")).toHaveLength(1);
+      const e = v.legs[v.legs.length - 1]!; expect(Math.hypot(e.x - here.x, e.z - here.z)).toBeLessThan(0.8);
+    }
+    expect(waited).toBeGreaterThan(0);
+    expect(went).toBe(vs.length);
+    T.end();
+  }, 60000);
+
+  it("has them barefoot on the carpet and never out in the street, their shoes on the rack meanwhile, still and with nothing in hand in the rows", async () => {
+    const T = await town(9, 6, p => p.kind === "mosque", "mosque", 7), men = T.people.slice(0, 7), racked = new Map<Walker, { x: number; y: number; z: number }>();
+    const life = T.s.life as unknown as { probes: { shoes?: (w: Walker, at: { x: number; y: number; z: number } | null) => void }; amen(): number };
+    life.probes.shoes = (w, at) => { if (at) racked.set(w, at); else racked.delete(w); };
+    life.amen = () => 25;
+    T.stand(T.d.x + T.d.nx * 9, T.d.z + T.d.nz * 9);
+    let most = 0, prayed = new Set<Walker>();
+    for (const m of men) { Object.assign(m.c.params, { sex: "male" }); m.carry = "bag"; T.enter(m); T.run(2.5, () => { watch(); }); }
+    function watch(): void {
+      let n = 0;
+      for (const m of men) {
+        const p = m.c.root.position, r = m.away ? null : T.w.rooms.roomAt(p.x, p.y + 0.1, p.z)?.kind;
+        // (the arch between the two is anybody's)
+        if (r === "prayer") expect(m.c.barefoot, "on the carpet").toBe(true);
+        if (!r) expect(m.c.barefoot, "outside").toBe(false);
+        expect(racked.has(m), "his shoes on the rack while they're off").toBe(m.c.barefoot);
+        if (m.quiet === "prayer") { n++; prayed.add(m); expect(m.carry ?? null).toBeNull(); expect(m.fidget).toBe(0); }
+      }
+      most = Math.max(most, n);
+    }
+    T.run(260, () => { watch(); return men.every(m => m.away || !(m.task as Task | undefined)?.visit); });
+    expect(prayed.size, "all of them").toBe(7);
+    expect(most, "together").toBeGreaterThan(3);
+    expect(racked.size, "every pair back on its feet").toBe(0);
+    T.end();
+  }, 60000);
 });

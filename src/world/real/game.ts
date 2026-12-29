@@ -19,6 +19,14 @@ import { FarTowns } from "./far/FarTowns";
 import { Fly } from "../../playground/fly/Fly";
 import { Boats } from "../../playground/sea/Boats";
 import { BERTHS } from "./sea/moorings";
+import { repaintBoard } from "./blocks/textures";
+import { loadMosques, type Mosques } from "./mosques";
+import { SeasonStreets } from "./season/SeasonStreets";
+import { seasonOf, setSeason } from "../life/season";
+import { Iftar } from "../../game/season/Iftar";
+import { Gergean } from "../../game/season/Gergean";
+import { PrayerCars } from "./life/prayerCars";
+import { savedDay, Today } from "../../game/season/today";
 import { airside } from "./airfield/airside";
 import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
 import { loadCharacters } from "../../engine/character/assets";
@@ -127,6 +135,7 @@ import { Rest } from "../../game/body/Rest";
 import { Roadside } from "../../game/body/Roadside";
 import { Gestures } from "../../game/body/Gestures";
 import { join, kd, T as both } from "../../game/services/text";
+import { ShoesLeft } from "./interiors/shoesLeft";
 import { Visits } from "./interiors/visits";
 import { allBays } from "./roadside/stations";
 import { pierClear } from "./piers";
@@ -232,6 +241,13 @@ export async function startReal(s: Shared): Promise<void> {
   const settings = load();
   world.setGravity(settings.gravity);
   status.textContent = "Loading Kuwait…";
+  // (the date: the sun, and the prayers' times by it. And where the mosques are, for the call)
+  const today = new Today(env, repaintBoard, savedDay(typeof localStorage === "undefined" ? null : localStorage));
+  let mosques: Mosques | null = null;
+  // (the time of year: by the calendar, or as it's set)
+  setSeason(seasonOf(options.get("world.season"), new Date()), options.get("world.season") === "gergean");
+  options.on("world.season", () => { setSeason(seasonOf(options.get("world.season"), new Date()), options.get("world.season") === "gergean"); });
+  void loadMosques().then(m => { mosques = m; });
   // (the real tiles, or, with ?fixture=1 or before they're built, the made-up ones)
   let source = await loadRealSource(devOption("fixture") === "1").catch(e => { console.warn("real tiles", e); return null; });
   let note = "";
@@ -421,16 +437,26 @@ export async function startReal(s: Shared): Promise<void> {
   // (who's about goes by the neighbourhood and the hour too, and the people with names are at their places)
   crowd.whereAt = residentsAt(peopleAt(rw, sites, () => isCool(env.weather), () => env.now.dust > 0.2), { hour: () => env.timeOfDay, out: () => crowd.people.filter(themselves).map(w => w.c.params) });
   crowd.fill(lifeOn ? quality.crowd : 0, 1);
+  // (and who prays in a mosque leaves his shoes on its racks, you as well)
+  const inside = rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25), () => crowd.now, () => (drive.driving ? null : player.character.root.position)) : null;
+  const shoesLeft = rooms && inside ? new ShoesLeft(scene, { rooms, visits: inside, kit: () => assets.people?.kit ?? null, compile: o => renderer.compileAsync(o, camera, scene), you: () => ({ character: player.character, free: !drive.driving && !player.swimming }) }) : null;
   const life = new CityLife(crowd, {
     ground: peopleGround, sense: peopleSense, sight: peopleSight, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),
     // (in at the buildings' real doors, and about in the ones that are open)
-    indoors: rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25), () => crowd.now) : null,
+    indoors: inside, shoes: shoesLeft?.left,
     land: (x, z) => rw.coastAt(x, z) > 1.5, shut: fieldOn ? airside : undefined, paved: (x, z) => !!realLife?.paved(x, z),
     yours: (to, x, z, r) => drive.standing(to, x, z, r),
   });
   // (the bags, cups and phones in their hands)
   const carried = new Carried(scene, quality.crowd + 8);
   realLife = new RealLife({ scene, world: rw, traffic, life, foot, lamps, solids, hour: () => env.timeOfDay, mobile: quality.mobile });
+  // (what the streets have on in Ramadan; and the tables by the mosques at sunset)
+  let iftar: Iftar | null = null, gergean: Gergean | null = null;
+  const seasonal = new SeasonStreets({ scene, world: rw, mobile: quality.mobile, lamps, solids, trees: flora && (key => flora.planted(key)) });
+  // (those who come to a prayer by car)
+  const prayerCars = new PrayerCars(() => mosques, env);
+  traffic.stopsBy = (x, z) => prayerCars.stops(x, z);
+  realLife.parking.more = (x, z) => prayerCars.parked(x, z);
   const parked = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
   parked.standOn = s => (s.ground ? standAt : null);
   // (those by you in full, see-through windows and all, before you get to them)
@@ -475,7 +501,7 @@ export async function startReal(s: Shared): Promise<void> {
   // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays
   const bayCars = new BayCars(sites, { sites: realSites, spots: airfield ? withKerb(infra) : infra, ground: rw, solids });
   // (parked cars are solid as plain boxes: climbed, he stood on the box, in the air over the bonnet)
-  player.unclimbed = (x, z, y) => (realLife ? realLife.parking.under(x, z, y) !== null : false) || bayCars.under(x, z, y);
+  player.unclimbed = (x, z, y) => (realLife ? realLife.parking.under(x, z, y) !== null : false) || bayCars.under(x, z, y) || !!iftar?.over(x, z);
   // the camels, sheep and sea birds where the real ones are
   const wildlife = new RealWildlife({ scene, sites, world: rw, mobile: quality.mobile });
   const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile, winter: () => isCool(env.weather) });
@@ -539,6 +565,7 @@ export async function startReal(s: Shared): Promise<void> {
     bustleAt: (x, z) => { if (camps?.company) return 0; let n = 0; for (const w of crowd?.people ?? []) { const q = w.c.root.position; if ((q.x - x) ** 2 + (q.z - z) ** 2 < 60 * 60) n++; } return Math.min(1, n / 14); },
     // (at a camp it's the few by its fire that are heard, low, not a street's crowd)
     company: () => camps?.company ?? 0,
+    mosques: () => mosques,
     urbanAt: (x, z) => { const [i, j] = tileOf(x, z), k = tileKey(i, j); let u = urbanCache.get(k); if (u === undefined) urbanCache.set(k, u = urbanAt(x, z)); return u; },
   });
   // (rain, and thunder after its lightning)
@@ -819,7 +846,24 @@ export async function startReal(s: Shared): Promise<void> {
       car: () => drive.services.last(), freed: id => drive.services.freed(id), model: id => drive.services.model(id), turn: id => drive.services.turn(id), hold: (id, on) => drive.services.hold(id, on), carry: (id, at, q) => drive.services.carry(id, at, q), ground: floorAt, prompt: (key, p) => mine.world.prompt(key, p), toast: t => hud.toast(own.settings.pick(t)),
       dig: secs => player.manners.start("knees", secs), you: () => player.character.root.position,
     });
-    rest = new Rest({ input, player, life, camp: (x, z, r) => camps?.seat(x, z, r) ?? null, inside: (x, z, r) => [...(rooms?.inside ? rooms.spotsNear(x, z, r, ["seat", "table"]) : []), ...(terminal?.seatsNear(x, player.character.root.position.y, z, r) ?? [])], cast: (from, dir, far) => probe.cast(from, dir, far), prompt: (key, p) => mine.world.prompt(key, p) });
+    rest = new Rest({ input, player, life, camp: (x, z, r) => camps?.seat(x, z, r) ?? iftar?.seat(x, z, r) ?? null, inside: (x, z, r) => [...(rooms?.inside ? rooms.spotsNear(x, z, r, ["seat", "table"]) : []), ...(terminal?.seatsNear(x, player.character.root.position.y, z, r) ?? [])], cast: (from, dir, far) => probe.cast(from, dir, far), prompt: (key, p) => mine.world.prompt(key, p) });
+    iftar = lifeOn ? new Iftar({
+      scene, crowd, player, foot, solids, lamps, clock: env, mobile: quality.mobile, doors: () => realLife.doorsOf("mosque"), ready: (x, z) => rw.isLoaded(x, z) && foot.gap(x, z) >= 0,
+      height: (x, z) => { const y = floorAt(x, z); return probe.groundY(x, y + 1.2, z, 1.6) ?? y; }, taken: (x, z) => onRoads(rw.nearRoads(), x, z, 0.7) || realLife.parking.near(x, z, 3.2, []).length > 0, openings: (x, z, r) => [...rooms?.doorsNear(x, z, r) ?? [], ...realLife.placesBy(x, z, r)],
+      come: (at, face, women) => mine.world.camper(at, face, women), pray: w => life.toMosque(w), seen: (x, z) => onScreen(x, z, 90), tell: (who, t) => f.tell(who, t), prompt: (key, p) => mine.world.prompt(key, p),
+      ate: () => { inHand.what = "water"; body?.had("snack"); },
+    }) : null;
+    // (and in the middle of it the children, from door to door; a house between you and a door hides it)
+    const inSight = (x: number, z: number): boolean => {
+      if (!onScreen(x, z, 80)) return false;
+      const c = camera.position, y = floorAt(x, z) + 1.8, l = Math.hypot(x - c.x, y - c.y, z - c.z), hit = probe.cast(c, { x: (x - c.x) / l, y: (y - c.y) / l, z: (z - c.z) / l }, l);
+      return hit === null || hit > l - 1.6;
+    };
+    gergean = lifeOn ? new Gergean({
+      scene, crowd, player, foot, solids, lamps, clock: { get timeOfDay() { return env.timeOfDay; }, get day() { return services?.services.clock.day ?? 0; } }, mobile: quality.mobile, doors: () => realLife.doorsOf("home"), ready: (x, z) => rw.isLoaded(x, z) && foot.gap(x, z) >= 0,
+      height: (x, z) => { const y = floorAt(x, z); return probe.groundY(x, y + 1.2, z, 1.6) ?? y; }, road: (x, z, r) => onRoads(rw.nearRoads(), x, z, r), parked: (x, z, r) => realLife.parking.near(x, z, r, []).length > 0,
+      come: (at, face, women) => mine.world.camper(at, face, women), seen: inSight, tell: (who, t) => f.tell(who, t), prompt: (key, p) => mine.world.prompt(key, p), sweets: () => b.fill({ snack: 1 }),
+    }) : null;
     const d = day = new Everyday({
       player, vitals: b.vitals, life, save: own.save, toast: t => hud.toast(t), say: t => own.settings.pick(t), pay: (what, fils) => own.money.pay(own.money.ref("cup"), what, fils),
       prompt: (key, p) => mine.world.prompt(key, p), cup: () => { inHand.what = "cup"; }, doors: (x, z, r) => rooms?.doorsNear(x, z, r) ?? [],
@@ -854,7 +898,7 @@ export async function startReal(s: Shared): Promise<void> {
       } : null);
     };
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, towns, body, folk, trouble, gestures, rest, ledges, pushing, reading, probe, day, things, stranded, traces, camps, sandHire });
+    if (pg) Object.assign(pg, { services, towns, body, folk, trouble, gestures, rest, ledges, pushing, reading, probe, day, things, stranded, traces, camps, sandHire, iftar, gergean, seasonal });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -949,6 +993,7 @@ export async function startReal(s: Shared): Promise<void> {
     boats?.update(game && !paused && !hold);
     services?.world.prompt("boat", (b => b && { text: both(`Get on · ${b.name.en}`, `اركب · ${b.name.ar}`), at: () => b.at, r: b.r, act: b.act })(boats?.offer(!hold && !drive.driving && !drive.boarding && !riding && !atDoor && !phone.out && !phone.shown && !things?.busy && !rest?.resting && !folk?.on && !trouble?.yielded && !body?.picking) ?? null));
     services?.early(raw * (paused ? 0 : timeScale), real, game && !paused && !hold);
+    if (services) today.set(services.services.clock.day);
     // the doors (and the lifts) to hand: E, Y or the button
     const byDoor = atDoor && !drive.prompting && !riding && !fly?.prompting && !ferry?.prompting && game && !paused && !hold;
     if (byDoor && (input.tapped("KeyE") || input.padTapped("Y"))) { if (rooms?.prompt) rooms.act(player.character.root.position); else terminal?.act(); }
@@ -996,18 +1041,21 @@ export async function startReal(s: Shared): Promise<void> {
       const atCar = pushing && !onEdge ? pushing.update(paused ? 0 : raw * timeScale, real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && !player.crouched && player.gettingUp <= 0 && !player.perch && !rest?.resting && !rest?.cover && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !byDoor && !fly?.prompting && !trouble?.yielded && !drive.boarding, ctl, move) : null;
       const kept = onEdge ?? atCar ?? rest?.update(paused ? 0 : raw * timeScale, real, {
         free: game && !read && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !folk?.still && !byDoor && !fly?.prompting && !drive.prompting,
-        wary: !!trouble?.close, indoors: inRooms(), asked: !!camps?.offering,
+        wary: !!trouble?.close, indoors: inRooms(), asked: !!camps?.offering || !!iftar?.offering,
       }, ctl, move) ?? null;
+      // (by a table where people are breaking their fast: no jumping, and no swinging at anybody)
+      // (at a table set for iftar; and nobody swings or leaps about beside children)
+      const at = player.character.root.position, dining = !player.perch && (!!iftar?.over(at.x, at.z, 1.6) || !!gergean?.near(at.x, at.z, 4));
       if (kept) player.control({ x: kept.x, z: kept.z, mode: "walk", jump: false, aim: false, aimYaw: kept.yaw, face: true });
       else player.control({
         x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX,
-        mode: ctl.dash ? "dash" : ctl.sprint ? "sprint" : "walk", jump: ctl.jump && !paused && !menuWas, aim: ctl.aim > 0.3 && !folk?.on, aimYaw: folk?.facing ?? Math.atan2(fx, fz),
+        mode: ctl.dash ? "dash" : ctl.sprint ? "sprint" : "walk", jump: ctl.jump && !paused && !menuWas && !dining, aim: ctl.aim > 0.3 && !folk?.on, aimYaw: folk?.facing ?? Math.atan2(fx, fz),
         // (from their own eyes the body goes the way you look: stepping sideways and back)
         face: (stepping = ownEyes.share > 0 && sidestep(ctl.moveX, ctl.moveY, stepping)) || (folk?.facing ?? null) !== null,
       });
       player.aimPitch = -(follow.pitch - 0.22);
       trouble?.controls(real, game && !read && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !things?.busy && !folk?.still, !folk?.on, { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX }, ctl.punch && !paused);
-      if (ctl.punch && !paused && !trouble?.yielded) player.attack();
+      if (ctl.punch && !paused && !trouble?.yielded && !dining) player.attack();
       if (ctl.crouch && !paused) player.toggleCrouch();
     }
     own.frame({ real, paused, driving: drive.driving, quiet: !world3d || aboard || afloat, fps });
@@ -1061,6 +1109,7 @@ export async function startReal(s: Shared): Promise<void> {
     airfield?.update(focus, camera, pipeline.renderHeight, bodies);
     bayCars.update(raw, focus.x, focus.z);
     rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.near(pp, 40));
+    shoesLeft?.update(pp);
     terminal?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold && !player.perch, env.night, camera, atDoors());
     campFires.update(paused ? 0 : raw * timeScale, pp, env.timeOfDay, env.now.windX * env.now.wind * 0.1, env.now.windZ * env.now.wind * 0.1);
     sitesMax = Math.max(sitesMax * 0.995, sitesMs);
@@ -1099,6 +1148,8 @@ export async function startReal(s: Shared): Promise<void> {
     }
     if (!paused) { const free = !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !player.perch; sandHire?.update(animDt, free); dugIn?.update(animDt, free); }
     if (!paused) camps?.update(animDt, !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !folk?.on);
+    if (!paused) iftar?.update(animDt, !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !folk?.on);
+    if (!paused) gergean?.update(animDt, !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !folk?.on);
     if (!paused) things?.update(animDt, raw, { free: !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !player.perch, building: rooms?.inside?.kind ?? null, till: here.till });
     if (gestures && body) gestures.update(paused ? 0 : animDt, real, {
       free: game && !paused && !hold && !riding && !drive.driving && !drive.boarding && !player.active && !player.swimming && player.gettingUp <= 0 && !folk?.on && !folk?.still && !trouble?.close && !things?.busy,
@@ -1259,6 +1310,7 @@ export async function startReal(s: Shared): Promise<void> {
     if (hold || (aboard && (fly!.above > 160 || fly!.speed > 70))) life.sleep(); else life.update(animDt, p, camera, env.timeOfDay);
     carried.update(crowd.people);
     const tp = performance.now();
+    seasonal.update(focus, paused ? 0 : animDt);
     if (lifeOn && !unseen) { realLife.update(focus, raw); wildlife.update(animDt, _focus, camera); }
     const tr = performance.now();
     if (!unseen) { parkedRigs.update(raw, camera, hovering ? camera.position : p); parked.behindGlass = !!terminal?.inside && !drive.driving; parked.update(camera); trees.update(camera); props.update(camera); }
