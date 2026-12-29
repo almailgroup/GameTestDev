@@ -15,6 +15,7 @@ import { basePaved } from "../../world/real/military/base/ground";
 import type { Planes } from "../../world/real/airfield/Planes";
 import type { Plane } from "../../world/real/airfield/ops";
 import type { PlaneHeardFrom } from "../../engine/audio/OwnPlane";
+import type { JetHeardFrom } from "../../engine/audio/OwnJet";
 import { handIcon, handKind } from "../ui/padIcons";
 import { Flown as Drawn, flownFrom } from "./Flown";
 import { over, rideOf, type Ride } from "./types";
@@ -343,10 +344,14 @@ export class Fly {
     const m = this.crew.model, h = this.ears, L = m.levers, e = ENGINES.set(0, 4, 0).applyQuaternion(this.rot).add(this.at).sub(camera.position), flaps = m.flapDeg / m.spec.flaps.at(-1)!.deg;
     h.inside = this.cams.inside; h.far = e.length(); h.side = e.applyQuaternion(BACK.copy(camera.quaternion).invert()).x / Math.max(1, h.far);
     h.engine = clamp((m.engine - IDLE) / (1 - IDLE), 0, 1) * 0.86 + 0.14 * clamp(m.engine / IDLE, 0, 1); h.running = m.running; h.reverse = m.doors; h.air = m.cas; h.ground = m.speed; h.onGround = m.grounded;
-    // (a warplane's engines are heard by whoever draws their flame: here only the air, the wheels and the levers)
-    if (this.war) { h.engine = 0; h.running = false; h.reverse = 0; }
     h.gearMoves = m.gear > 0.01 && m.gear < 0.99 && !m.broke; h.gear = m.gear; h.flapsMove = Math.abs(flaps - h.flaps) > 1e-5 && !m.broke; h.flaps = flaps; h.spoilers = m.spoilers; h.buffet = m.buffet; h.scrape = m.scrape; h.soft = this.soft; h.brake = L.brake;
     return h;
+  }
+  /** The same of a warplane (null: he's in none), with its burner, and from which side of it the eye is. */
+  heardJet(camera: THREE.Camera): JetHeardFrom | null {
+    const w = this.war, h = w ? this.heard(camera) as JetHeardFrom | null : null; if (!w || !h) return null;
+    const m = this.crew.model; h.type = w.id; h.burner = m.burner; h.mach = m.mach; h.g = m.g;
+    const e = ENGINES.copy(camera.position).sub(this.at), l = e.length(); h.ahead = l > 1 ? e.applyQuaternion(BACK.copy(this.rot).invert()).z / l : 0; return h;
   }
   private readonly ears: PlaneHeardFrom = { inside: false, far: 60, side: 0, engine: 0, running: true, reverse: 0, air: 0, ground: 0, onGround: true, gear: 1, gearMoves: false, flaps: 0, flapsMove: false, spoilers: 0, buffet: 0, scrape: 0, soft: 0, brake: 0 };
 

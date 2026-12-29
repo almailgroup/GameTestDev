@@ -577,6 +577,8 @@ export async function startReal(s: Shared): Promise<void> {
   const urbanCache = new Map<string, number>();
   const sound = new Soundscape({
     roads, floorAt, coastAt: (x, z) => rw.coastAt(x, z), traffic, planes, mobile: quality.mobile,
+    // (made further down: asked for once it's all running)
+    get jets() { return airForce; },
     // (how busy a street sounds: by who's about in it)
     bustleAt: (x, z) => { if (camps?.company) return 0; let n = 0; for (const w of crowd?.people ?? []) { const q = w.c.root.position; if ((q.x - x) ** 2 + (q.z - z) ** 2 < 60 * 60) n++; } return Math.min(1, n / 14); },
     // (at a camp it's the few by its fire that are heard, low, not a street's crowd)
@@ -1409,7 +1411,7 @@ export async function startReal(s: Shared): Promise<void> {
     lifeMs.max = Math.max(lifeMs.max * 0.995, te - tl);
     const peak = lifeMs.peak, decay = (k: keyof typeof peak, v: number) => { peak[k] = Math.max(peak[k] * 0.995, v); };
     decay("traffic", tc2 - tl); decay("cabs", tt - tc2); decay("people", tp - tt); decay("tiles", tr - tp); decay("parked", te - tr);
-    if (fly) sound.plane(paused ? null : fly.heard(camera));
+    if (fly) { const jet = paused ? null : fly.heardJet(camera); sound.jet(jet); sound.plane(paused || jet ? null : fly.heard(camera)); }
     if (boats) sound.boat(paused ? null : boats.heard(camera));
     sound.update(real, camera, env, paused);
     dev?.frame({ dt: animDt, real, fps, physicsMs, paused, driving: drive.driving, device: ctl.device, people: crowd.people.length, capsules: crowd.capsules, bodies: [player.rag, ...crowd.bodies], drawn: { people: 0, ground: { chunks: rw.stats.near, of: rw.stats.near + rw.stats.far, triangles: rw.stats.triangles } } });
