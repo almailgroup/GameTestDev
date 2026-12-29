@@ -23,7 +23,7 @@ export interface Fend { x: number; y: number; z: number; nx: number; nz: number;
 
 export const STEP = 1 / 120;
 const RHO = 1025, G = 9.81, clamp = THREE.MathUtils.clamp, sat = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
-interface Column { x: number; y: number; z: number; /** m² */ area: number; share: number; /** the depth over which its V fills out, m */ vee: number; wet: number; was: number; rate: number; bed: number }
+interface Column { x: number; y: number; z: number; /** its height on the ground */ floor: number; /** m² */ area: number; share: number; /** the depth over which its V fills out, m */ vee: number; wet: number; was: number; rate: number; bed: number }
 
 const V = new THREE.Vector3(), W = new THREE.Vector3(), F = new THREE.Vector3(), R = new THREE.Vector3(), Q = new THREE.Quaternion();
 
@@ -75,8 +75,9 @@ export class BoatModel {
     const all = rows.reduce((a, [, w]) => a + w, 0), need = s.mass / RHO;
     for (const [z, w, d] of rows) for (const [side, part] of [[-1, 0.36], [0, 0.28], [1, 0.36]] as const) {
       const share = (w / all) * part, vee = s.draft * (side ? 0.55 : 0.35);
-      this.columns.push({ x: side * B * 0.34 * w, y: -s.draft * d * (side ? 0.78 : 1), z: z * L, area: 0, share, vee, wet: 0, was: 0, rate: 0, bed: -99 });
+      this.columns.push({ x: side * B * 0.34 * w, y: -s.draft * d * (side ? 0.78 : 1), floor: 0, z: z * L, area: 0, share, vee, wet: 0, was: 0, rate: 0, bed: -99 });
     }
+    { let i = 0; for (const c of this.columns) { const n = Math.floor(i++ / 3), keel = s.floor?.[0][n]; c.floor = keel === undefined ? c.y : c.x ? keel + (s.floor![1][n]! - keel) * 0.55 : keel; } }
     // as much area as carries it at its draft, with those shares; and its weight over the middle of what carries it: it lies level
     const fill = (c: Column, d: number) => (d <= 0 ? 0 : d < c.vee ? (d * d) / (2 * c.vee) : d - c.vee / 2);
     let vol = 0, mid = 0;
@@ -149,9 +150,11 @@ export class BoatModel {
       const bed = this.water.bed(px, pz), some = clamp((there - bed) / 0.22 + 0.25, 0, 1);
       F.set(0, clamp(up * some, -c.share * weight * 0.8, c.share * weight * 1.9), 0); this.push(F, R);
       // the ground
-      const deep = bed - py; c.bed = bed; under = Math.min(under, -deep); dryAt += c.share * clamp((bed - there + 0.15) / 0.3, 0, 1);
+      // (by the hull's own bottom, not by what floats it: its forefoot's well clear of the sand its keel lies on, so it lies on that along its
+      // length, and out of the water it goes over on its side a little)
+      R.set(c.x, c.floor - this.up, c.z - this.along).applyQuaternion(this.rot); const deep = bed - (this.pos.y + R.y); c.bed = bed; under = Math.min(under, -deep); dryAt += c.share * clamp((bed - there + 0.15) / 0.3, 0, 1);
       if (deep > 0) {
-        const n = clamp(c.share * m * (deep * 95 - 9 * Math.min(0, vy)), 0, c.share * weight * 7), vx = this.vel.x + this.spin.y * R.z - this.spin.z * R.y, vz = this.vel.z + this.spin.x * R.y - this.spin.y * R.x, v = Math.hypot(vx, vz);
+        const n = clamp(c.share * m * (deep * 210 - 13 * Math.min(0, vy)), 0, c.share * weight * 7), vx = this.vel.x + this.spin.y * R.z - this.spin.z * R.y, vz = this.vel.z + this.spin.x * R.y - this.spin.y * R.x, v = Math.hypot(vx, vz);
         // (backed off it, it comes: whoever's aboard has shifted their weight aft)
         // (and sand that's out of the water holds harder than what's awash)
         const off = ask < -0.2 && u < 0.6, dry = off ? 0 : clamp((bed - there + 0.12) / 0.4, 0, 1), rub = (0.42 + 0.75 * dry + 0.35 * (this.water.rock?.(px, pz) ?? 0)) * (off ? 0.3 : 0.55 + 0.45 * sat(v / 5)) * Math.min(n, c.share * weight * 1.1) * Math.min(1, v / 0.35);
@@ -184,7 +187,7 @@ export class BoatModel {
       // (a light one whose crew shift their weight before it goes too far: it never goes over)
       if (nose > 0) this.torque.addScaledVector(this.port, Math.sign(this.pitch) * nose * 5 * this.roll * inIt);
       // what's left of a roll, a pitch
-      const about = this.spin.dot(f); this.torque.addScaledVector(f, -about * this.inertia.z * (s.hump ? 4.6 : 3.2) * inIt); const nod = this.spin.dot(this.port); this.torque.addScaledVector(this.port, -nod * this.inertia.x * (s.hump ? 3.4 : 1.4) * inIt);
+      const about = this.spin.dot(f); this.torque.addScaledVector(f, -about * this.inertia.z * (s.hump ? 4.6 : 3.2) * inIt); const nod = this.spin.dot(this.port); this.torque.addScaledVector(this.port, -nod * this.inertia.x * (s.hump ? 4.6 : 1.4) * inIt);
     }
     // ---- a beach ----
     // (the water shoals and its own wave piles up under it: heading straight for sand it's slowed over the last of the water, as late as it can
