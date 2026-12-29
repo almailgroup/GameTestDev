@@ -117,9 +117,9 @@ export class PlaneCams {
     }
     if (v === "flyby") {
       const near = this.stood ? Math.hypot(this.stand.x - f.at.x, this.stand.y - f.at.y, this.stand.z - f.at.z) : 1e9, past = (f.at.x - this.stand.x) * Math.sin(f.yaw) + (f.at.z - this.stand.z) * Math.cos(f.yaw);
-      if (!this.stood || past > Math.max(130, f.speed * 3.4) || near > Math.max(420, f.speed * 9)) {
+      if (!this.stood || past > (this.agile ? Math.max(70, f.speed * 1.7) : Math.max(130, f.speed * 3.4)) || near > Math.max(420, f.speed * 9)) {
         // (a few seconds ahead of it, off to one side, then the other)
-        const ahead = Math.max(75, f.speed * 4.4), off = (34 + Math.min(34, f.speed * 0.16)) * Math.max(0.7, this.big); this.side = -this.side; this.stood = true;
+        const ahead = this.agile ? Math.max(45, f.speed * 2.1) : Math.max(75, f.speed * 4.4), off = (34 + Math.min(34, f.speed * 0.16)) * Math.max(this.agile ? 0.45 : 0.7, this.big); this.side = -this.side; this.stood = true;
         this.stand.set(f.at.x + Math.sin(f.yaw) * ahead + Math.cos(f.yaw) * off * this.side, f.at.y + f.vel.y * ahead / Math.max(30, f.speed), f.at.z + Math.cos(f.yaw) * ahead - Math.sin(f.yaw) * off * this.side);
         const g = ground(this.stand.x, this.stand.z); this.stand.y = Math.max(g + 2.2, f.onGround ? g + 2.2 : this.stand.y + (Math.sin(this.clock * 3) * 7 + 1));
       }

@@ -35,7 +35,7 @@ export const JETS: Record<JetId, JetType> = {
   f16: {
     id: "f16", name: { en: "F-16C Fighting Falcon", ar: "إف-16 فايتنغ فالكون" }, size: [9.96, 4.88, 15.06],
     figures: { wing: 27.87, empty: 8570, most: 19187, engines: 1, dry: 76.3, burner: 131, mach: 2.05, low: 1470, never: 1480, ceiling: 15240, g: 9, climb: 254, usual: 12020, fast: [2.05, 12200], quick: [1.2, 0] },
-    eye: [0, 2.83, 4.62], nozzles: [{ at: [0, 1.89, -5.13], r: 0.44 }], wheels: { nose: [0, 0, 3.99], main: [1.1, 0, 0], r: 0.33 },
+    eye: [0, 2.86, 4.93], nozzles: [{ at: [0, 1.89, -5.13], r: 0.44 }], wheels: { nose: [0, 0, 3.99], main: [1.1, 0, 0], r: 0.33 },
     lamps: { tip: [4.66, 1.95, -0.6], tail: [0, 5.05, -5.68], land: [0.1, 0.8, 4.0], top: [0, 2.9, 1.5] },
     pylons: [{ at: [4.62, 1.86, -0.7], load: "sidewinder" }, { at: [3.95, 1.64, -0.3], load: "sidewinder" }, { at: [3.0, 1.52, -0.2], load: "paveway" }],
   },
