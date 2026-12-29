@@ -840,7 +840,11 @@ function farHair(g: Ground, f: Figure, at: Float32Array, worn: Worn, clear: Floa
   // (what hangs, out over what's worn)
   if (clear) {
     const off = clearBy(clear);
-    for (let i = 0; i < hair.n; i++) { const x = pos[i * 3]!, z = pos[i * 3 + 2]!, q = Math.hypot(x, z), by = Math.min(off(Math.atan2(x, -z), pos[i * 3 + 1]!, z > 0) + (z > 0 ? 0.022 : 0.012), z > 0 ? 0.24 : 1); if (q > 1e-4 && q < by) { pos[i * 3] = (x / q) * by; pos[i * 3 + 2] = (z / q) * by; } }
+    // (straight forward or back, whichever side of the shoulder it falls on, as falls.ts has it)
+    for (let i = 0; i < hair.n; i++) {
+      const x = pos[i * 3]!, y = pos[i * 3 + 1]!, to = pos[i * 3 + 2]! > 0 ? 1 : -1;
+      for (let t = 0, z = pos[i * 3 + 2]!; t < 24 && Math.abs(z) < 0.24 && Math.hypot(x, z) < off(Math.atan2(x, -z), y, true) + (to > 0 ? 0.024 : 0.014); t++) pos[i * 3 + 2] = z += to * 0.008;
+    }
   }
   return { hair: { ...hair, pos }, paint: it.c.paint };
 }
@@ -897,7 +901,8 @@ export function grow({ skin, bones, ways }: Ground, f: Figure, at: Float32Array,
     if (c && on) much = 0;
     // (what shows at his temples under a headcloth: a painted patch, with no hair standing on it)
     else if (!c && on && cloth) much = ease(0.045, 0.015, pos[i * 3 + 2]!);
-    else if (b && !on) { const [i0, j0] = b.over([at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!]); much = ease(-0.002, 0.010, b.one(b.bare, i0, j0)); }
+    // (at the mouth all the way to the lip: the skin between its hairs was a pale jagged line)
+    else if (b && !on) { const [i0, j0] = b.over([at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!]); const lip = ease(1.606, 1.600, y) * ease(1.585, 1.590, y) * ease(0.085, 0.092, pos[i * 3 + 2]!); much = ease(mix(-0.002, -0.006, lip), mix(0.010, 0.001, lip), b.one(b.bare, i0, j0)); }
     paint[i * 2] = Math.round(much * 255);
   }
   return {

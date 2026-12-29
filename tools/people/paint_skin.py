@@ -120,8 +120,8 @@ def evened(c, usual, keep):
 
 def closed(tache, lips, y, mouth, mm):
     """a moustache down to the lip's own edge: a strip of bare skin between them caught the light, a pale jagged line"""
-    grown = ndimage.grey_dilation(tache, size=(2 * max(1, round(1.6 / mm)) + 1,) * 2)
-    return np.where(y > mouth, np.maximum(tache, blur(grown, 0.8) * np.clip(1.25 - 1.5 * lips, 0, 1)), tache)
+    grown = ndimage.grey_dilation(tache, size=(2 * max(1, round(2.4 / mm)) + 1,) * 2)
+    return np.where(y > mouth - 0.004, np.maximum(tache, blur(grown, 0.8) * np.clip(1.15 - 0.95 * lips, 0, 1)), tache)
 
 
 def skin(tiles, bodies, eyes, say):
