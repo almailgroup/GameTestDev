@@ -600,6 +600,7 @@ export async function startReal(s: Shared): Promise<void> {
     stranded?.abandon();
     services?.abandon();
     fly?.abandon();
+    fishing?.abandon();
     boats?.abandon();
     hud.toast(`Going to ${name ?? `${toLatLon(x, z).map(v => v.toFixed(4)).join(", ")}`}…`);
     const ms = await rw.ready(x, z).then(() => 0);
@@ -756,7 +757,7 @@ export async function startReal(s: Shared): Promise<void> {
   // the menu (P): the viewpoints, photo mode, the settings, the controls
   const aw = sites.length ? realActivityWorld(sites, (x, z) => source!.grid.heightAt(x, z)) : null;
   const acts = createActivities({
-    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), pause, drive, player, follow, floorAt, leave: () => { ferry?.abandon(); services?.abandon(); fly?.abandon(); boats?.abandon(); },
+    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), pause, drive, player, follow, floorAt, leave: () => { ferry?.abandon(); services?.abandon(); fly?.abandon(); fishing?.abandon(); boats?.abandon(); },
     terrainAt: (x, z) => source!.grid.heightAt(x, z), dry: (x, z) => source!.grid.heightAt(x, z) > 0.3 && !rw.abroadAt(x, z),
     sites: aw?.sites ?? {}, marks: aw?.marks ?? { spots: [], places: [] }, viewpointWorld: aw?.viewpointWorld ?? null, settings: own.menu,
     map: map && { open: () => map.screen.toggle(), fly: toggleHover, you: () => map.screen.you, going: () => { const d = minimap.destination, at = map.screen.you; return d && { name: d.name, far: Math.hypot(d.x - at.x, d.z - at.z) }; }, clear: () => minimap.setDestination(null), picture: map.picture },
@@ -994,7 +995,7 @@ export async function startReal(s: Shared): Promise<void> {
       if (mapScreen.open) mapScreen.control(input);
     }
     const paused = pause.paused || !!mapScreen?.open;
-    if (!phone.out && !paused && !hover.active && !drive.driving && !fly?.aboard && !boats?.aboard && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || (input.padTapped("Up") && !rooms?.inLift(player.character.root.position)))) phone.takeOut();
+    if (!phone.out && !paused && !hover.active && !fishing?.on && !drive.driving && !fly?.aboard && !boats?.aboard && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || (input.padTapped("Up") && !rooms?.inLift(player.character.root.position)))) phone.takeOut();
     else if (phone.out && input.tapped("KeyM")) phone.putAway();
     if ((player.active || player.swimming) && (phone.out || phone.shown)) phone.drop();
     input.phoneMode = phone.out;
@@ -1011,12 +1012,12 @@ export async function startReal(s: Shared): Promise<void> {
     // (facing a door within reach, the button's the door's: turn to the car parked by it for the car)
     const atDoor = !!(rooms?.prompt ?? terminal?.prompt) && !drive.driving && !drive.boarding;
     folk?.early(real, game && !paused && !hold && !riding && !drive.driving && !drive.boarding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking);
-    drive.update(raw, game && !paused && !hold && !riding, phone.out || phone.shown, inRooms() && !drive.driving && !drive.boarding ? "inside" : atDoor || services?.first ? "door" : null);
-    ferry?.update(raw * (paused ? 0 : timeScale), game && !paused && !drive.driving && !hold, drive.prompting || drive.driving || phone.out || phone.shown);
+    drive.update(raw, game && !paused && !hold && !riding && !fishing?.on, phone.out || phone.shown, inRooms() && !drive.driving && !drive.boarding ? "inside" : atDoor || services?.first ? "door" : null);
+    ferry?.update(raw * (paused ? 0 : timeScale), game && !paused && !drive.driving && !hold && !fishing?.on, drive.prompting || drive.driving || phone.out || phone.shown);
     fly?.update(raw, game && !paused && !hold, drive.prompting || drive.driving || !!drive.boarding || !!ferry?.prompting || !!ferry?.riding || !!services?.riding || afloat || atDoor || phone.out || phone.shown || !!things?.busy || !!rest?.resting || !!folk?.on || !!trouble?.yielded || !!body?.picking);
     // (a boat close by: its prompt's the world's, like any other thing to be done here)
     boats?.update(game && !paused && !hold);
-    services?.world.prompt("boat", (b => b && { text: both(`Get on · ${b.name.en}`, `اركب · ${b.name.ar}`), at: () => b.at, r: b.r, act: b.act })(boats?.offer(!hold && !drive.driving && !drive.boarding && !riding && !atDoor && !phone.out && !phone.shown && !things?.busy && !rest?.resting && !folk?.on && !trouble?.yielded && !body?.picking) ?? null));
+    services?.world.prompt("boat", (b => b && { text: both(`Get on · ${b.name.en}`, `اركب · ${b.name.ar}`), at: () => b.at, r: b.r, act: b.act })(boats?.offer(!hold && !fishing?.on && !drive.driving && !drive.boarding && !riding && !atDoor && !phone.out && !phone.shown && !things?.busy && !rest?.resting && !folk?.on && !trouble?.yielded && !body?.picking) ?? null));
     services?.early(raw * (paused ? 0 : timeScale), real, game && !paused && !hold);
     if (services) today.set(services.services.clock.day);
     // the doors (and the lifts) to hand: E, Y or the button
