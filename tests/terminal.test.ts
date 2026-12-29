@@ -107,6 +107,16 @@ describe("the people in it", () => {
     expect(at(60, 16, 14).souls.filter(p => p.on && p.sort !== "staff" && zone(p.u, p.v, p.level) === "duty").length).toBeGreaterThan(22);
     expect(at(190, -30, 2).souls.some(p => p.stance === "doze")).toBe(true);
   });
+  it("a seat you're offered is nobody's, and nobody takes it while you're on it", { timeout: 60000 }, () => {
+    const at = d.places.find(p => p.kind === "seat" && zone(p.u, p.v, p.level) === "gate")!, you = { u: at.u, v: at.v, y: at.y }; let mine: ReturnType<Folk["spare"]>[number] | undefined;
+    const f: Folk = new Folk(d, { max: 340, flights: new Flights(), hour: () => 19, seen: () => false, ways: { ask: (l, a, b, t, then) => then(run(f.nav[l]!.way(a, b, t))) } }); f.fill();
+    for (let n = 0; n < 20 * 90; n++) {
+      f.tick(0.05, you);
+      if (n === 200) { mine = f.spare(at.u, at.v, at.y, 9)[0]; expect(mine).toBeDefined(); Object.assign(you, { u: mine!.u, v: mine!.v }); }
+      if (n >= 200) { f.have(you); expect(f.souls.some(p => p.on && p.sits && Math.hypot(p.u - mine!.u, p.v - mine!.v) < 0.3)).toBe(false); }
+    }
+    expect(f.spare(you.u, you.v, you.y, 0.2)).toEqual([]); f.have(null); expect(f.spare(you.u, you.v, you.y, 0.2)).toContain(mine);
+  });
   it("there are fewer in the small hours than in the evening", () => {
     const count = (h: number) => live(150, 0.2, h, () => {}).souls.filter(p => p.on && p.sort !== "staff").length;
     expect(count(4)).toBeLessThan(count(20) * 0.8);
