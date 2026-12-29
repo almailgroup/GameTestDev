@@ -713,7 +713,7 @@ export async function startReal(s: Shared): Promise<void> {
   // any of the airport's planes, flown by the player (playground/fly/Fly.ts)
   const flyAir = { wet: 0, damp: 0, windX: 0, windZ: 0 };
   // the air force: its aircraft at Al-Bariq and over the city, each for the taking (world/real/military/AirForce.ts)
-  const airForce = planes && devOption("jets") !== "0" ? new AirForce({ scene, physics: world, mobile: quality.mobile, heightAt: (x, z) => basePaved(x, z) ? FIELD.top : Math.max(rw.heightAt(x, z), SEA) }) : null;
+  const airForce = planes && devOption("jets") !== "0" ? new AirForce({ scene, physics: world, mobile: quality.mobile, heightAt: (x, z) => basePaved(x, z) ? FIELD.top : Math.max(rw.heightAt(x, z), SEA), damp: () => { const n = env.now; return Math.min(1, Math.max(0.3, n.wet, n.mist, n.cover * 0.75)); } }) : null;
   const fly = planes ? new Fly({
     jets: () => airForce, strips: airForce ? [false, true].map(back => { const R = FIELD.runway, [a, b] = back ? [R.b, R.a] : [R.a, R.b]; return { name: R.names[back ? 1 : 0]!, x: a.x, z: a.z, y: FIELD.top, yaw: Math.atan2(b.x - a.x, b.z - a.z), length: R.length, width: R.width }; }) : [],
     scene, stage, input, player, follow, world, planes, options, toast: t => hud.toast(t), mobile: quality.mobile, prepare: list => sight.ready(list), hour: () => env.timeOfDay, air: () => { const a = airNow(env), n = env.now; flyAir.wet = a.wet; flyAir.windX = a.windX; flyAir.windZ = a.windZ; flyAir.damp = Math.min(1, Math.max(n.wet, n.mist, n.cover * 0.75)); return flyAir; },

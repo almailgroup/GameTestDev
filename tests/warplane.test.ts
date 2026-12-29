@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { cloudStrength } from "../src/playground/fly/Cloud";
+import { wrung } from "../src/world/real/military/Condensation";
 import { onPicture, rungs } from "../src/playground/fly/GlassHud";
 import { PlaneCams, type Flown } from "../src/playground/fly/PlaneCams";
 import { rideOf } from "../src/playground/fly/types";
@@ -41,8 +41,11 @@ describe("a warplane as the player's ride", () => {
     expect(rungs(5 * D)).toContain(0); expect(rungs(0)).toEqual([-10, -5, 0, 5, 10]); expect(rungs(88 * D).every(a => a <= 90)).toBe(true); expect(rungs(-70 * D)).not.toContain(0);
   });
   it("makes cloud only when it's turned hard, or by the speed of sound", () => {
-    expect(cloudStrength(1, 9, 250, 0.7, 500, 0.5)).toMatchObject({ wings: 0 }); expect(cloudStrength(8.5, 9, 250, 0.7, 500, 0.5).wings).toBeGreaterThan(0.6); expect(cloudStrength(8.5, 9, 250, 0.7, 12000, 0.5).wings).toBe(0);
-    expect(cloudStrength(1, 9, 340, 1, 300, 1).cone).toBeGreaterThan(0.9); expect(cloudStrength(1, 9, 340, 0.85, 300, 1).cone).toBeLessThan(0.01); expect(cloudStrength(1, 9, 500, 1.3, 300, 1).cone).toBeLessThan(0.01);
+    const w = (g: number, air: number, mach: number, h: number, damp: number) => wrung(g, air, mach, h, damp, { wings: 0, ropes: 0, cone: 0 });
+    expect(w(1, 230, 0.68, 500, 0.5)).toEqual({ wings: 0, ropes: 0, cone: 0 }); expect(w(7, 230, 0.68, 500, 0.5).wings).toBeGreaterThan(0.75); expect(w(7, 230, 0.68, 12000, 0.5).wings).toBe(0); expect(w(7, 40, 0.1, 5, 0.5).wings).toBe(0);
+    // (more the harder it turns; the ropes first; more on a damp day)
+    expect(w(4, 215, 0.63, 600, 0.3).wings).toBeGreaterThan(w(3, 215, 0.63, 600, 0.3).wings); expect(w(2.4, 215, 0.63, 600, 0.3).ropes).toBeGreaterThan(w(2.4, 215, 0.63, 600, 0.3).wings); expect(w(4, 215, 0.63, 600, 0.9).wings).toBeGreaterThan(w(4, 215, 0.63, 600, 0.3).wings);
+    expect(w(1, 340, 1, 300, 1).cone).toBeGreaterThan(0.9); expect(w(1, 290, 0.85, 300, 1).cone).toBe(0); expect(w(1, 440, 1.3, 300, 1).cone).toBe(0);
     expect(jetTrails(500, 1, 2, 9, 200, 0.5).tips).toBe(0); expect(jetTrails(500, 1, 7.5, 9, 200, 0.5).tips).toBeGreaterThan(0.6);
   });
 });

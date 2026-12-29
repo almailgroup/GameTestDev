@@ -12,9 +12,9 @@ export const G = 9.81;
 /** How each flies here: metres a second to lift off, over the threshold and on patrol; m/s² it gathers speed at (rolling, with all it has), dry at
  *  most, and brakes; the hardest climb (its slope); the tightest turn's radius, m; whether it has a burner. */
 export const WAYS: Record<JetId, { lift: number; land: number; patrol: number; dash: number; push: number; dry: number; brake: number; climb: number; turn: number; burner: boolean }> = {
-  f16: { lift: 78, land: 71, patrol: 215, dash: 285, push: 8.6, dry: 5.4, brake: 2.7, climb: 0.3, turn: 2100, burner: true },
-  f15: { lift: 80, land: 72, patrol: 215, dash: 290, push: 7.8, dry: 4.9, brake: 2.8, climb: 0.3, turn: 2200, burner: true },
-  f18: { lift: 76, land: 69, patrol: 210, dash: 275, push: 7.2, dry: 4.7, brake: 2.8, climb: 0.27, turn: 2100, burner: true },
+  f16: { lift: 78, land: 71, patrol: 215, dash: 322, push: 8.6, dry: 5.4, brake: 2.7, climb: 0.3, turn: 1250, burner: true },
+  f15: { lift: 80, land: 72, patrol: 215, dash: 324, push: 7.8, dry: 4.9, brake: 2.8, climb: 0.3, turn: 1300, burner: true },
+  f18: { lift: 76, land: 69, patrol: 210, dash: 320, push: 7.2, dry: 4.7, brake: 2.8, climb: 0.27, turn: 1200, burner: true },
   a10: { lift: 64, land: 62, patrol: 140, dash: 160, push: 3.6, dry: 3.6, brake: 2.4, climb: 0.1, turn: 1100, burner: false },
   b52: { lift: 80, land: 72, patrol: 165, dash: 170, push: 2.3, dry: 2.3, brake: 2.2, climb: 0.075, turn: 4800, burner: false },
   e767: { lift: 80, land: 72, patrol: 190, dash: 195, push: 2.4, dry: 2.4, brake: 2.2, climb: 0.085, turn: 5200, burner: false },

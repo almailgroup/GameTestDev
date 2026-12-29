@@ -14,7 +14,7 @@ describe("the air force's sorties", () => {
     for (const s of SORTIES) {
       const k = fly(s.id, s.ways), W = WAYS[s.id], m = moment(), was = moment(); let most = 0, bank = 0, jerk = 0;
       for (let t = 0; t <= k.time; t += 0.25) { when(k, t, m); most = Math.max(most, m.g); bank = Math.max(bank, Math.abs(m.roll)); if (t) jerk = Math.max(jerk, Math.hypot(m.x - was.x, m.y - was.y, m.z - was.z) - Math.max(m.speed, was.speed) * 0.25); Object.assign(was, m); if (t > k.off + 60 && t < k.on - 90) expect(m.y, s.id).toBeGreaterThan(90); }
-      expect(most, s.id).toBeLessThan(3.2); expect(bank * 57.3, s.id).toBeLessThan(80); expect(jerk, s.id).toBeLessThan(1.5); expect(W.patrol).toBeLessThan(JETS[s.id].figures.low * 1.35);
+      expect(most, s.id).toBeLessThan(4.5); expect(bank * 57.3, s.id).toBeLessThan(84); expect(jerk, s.id).toBeLessThan(1.5); expect(W.patrol).toBeLessThan(JETS[s.id].figures.low * 1.35);
       when(k, k.off - 0.5, m); expect(m.y).toBeCloseTo(FIELD.top, 0); when(k, k.time, m); expect(m.y).toBeCloseTo(FIELD.top, 1); expect(m.speed).toBeLessThan(18);
     }
   });

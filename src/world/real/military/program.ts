@@ -13,7 +13,7 @@ const at = (lat: number, lon: number, y: number, dash = false): Way => { const [
 const RING: Way[] = [at(29.402, 47.925, 620), at(29.3935, 47.998, 560, true), at(29.352, 48.093, 620), at(29.322, 48.14, 760), at(29.27, 48.065, 820), at(29.283, 47.965, 780), at(29.325, 47.9, 700)];
 export const ROUNDS = 5;
 /** … and what one of them takes, s (they all fly it much alike) */
-export const RING_TIME = 258;
+export const RING_TIME = 262;
 /** low circles over the desert west of the base */
 const f = FIELD, east = (d: number, a: number, y: number): Way => { const c = Math.cos(f.yaw), s = Math.sin(f.yaw); return { x: f.x + d * c + a * s, z: f.z - d * s + a * c, y }; };
 const RANGE: Way[] = [east(2600, -7800, 330), east(-5200, -9600, 260), east(-9000, -4200, 170), east(-6800, 2400, 150), east(-1200, 5200, 220), east(3800, 900, 260), east(4300, -4600, 300)];

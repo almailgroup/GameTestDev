@@ -25,7 +25,6 @@ import { Captain } from "./Captain";
 import { Displays, type Told } from "./Displays";
 import { compass, FlightHud, type Shown } from "./FlightHud";
 import { jetTrails, trailStrength, Vapour } from "./Vapour";
-import { Cloud, cloudStrength } from "./Cloud";
 import { GlassHud, type GlassTold } from "./GlassHud";
 import type { FlownJet, JetStand, StoodJet } from "./hangar";
 import type { JetPose } from "../../world/real/military/jetModel";
@@ -83,8 +82,8 @@ export class Fly {
   readonly rot = new THREE.Quaternion();
   private readonly from = { at: new THREE.Vector3(), rot: new THREE.Quaternion() };
   private near: Plane | StoodJet | null = null;
-  /** the warplane it is, if it's one: whose it is, its cloud, what's written on its glass; its canopy open 0 … 1 */
-  private war: StoodJet | null = null; private cloud: Cloud | null = null; private glass: GlassHud | null = null; private canopy = 0; private readonly grey = document.createElement("div"); private greyed = 0;
+  /** the warplane it is, if it's one: whose it is, what's written on its glass; its canopy open 0 … 1 */
+  private war: StoodJet | null = null; private glass: GlassHud | null = null; private canopy = 0; private readonly grey = document.createElement("div"); private greyed = 0;
   private deck: FlightDeck | null = null; private captain: Captain | null = null; private leverT = 9; private leverWas = 0;
   private readonly vapour: Vapour;
   /** the plane as it's drawn from outside, its wing at work; `ready`: its shaders are, too */
@@ -214,7 +213,7 @@ export class Fly {
       if (m.broke && this.phase === "fly") this.break();
     }
     const damp = Math.max(m.wet, this.o.air().damp), most = m.spec.jet?.most ?? 2.5, w = this.ride.agile ? jetTrails(m.pos.y, m.engine, m.g, most, m.air, damp) : trailStrength(m.pos.y, m.engine, m.g, m.air, m.flapDeg / m.spec.flaps.at(-1)!.deg, damp); this.vapour.update(dt, this.at, this.rot, w.engines, w.tips, w.flaps, this.ride.wing ? this.drawn.tips : 0);
-    this.cloud?.update(dt, this.phase === "broken" ? NONE : cloudStrength(m.g, most, m.air, m.mach, m.pos.y, damp));
+    this.stepped = this.phase === "broken" ? 0 : dt;
     if (dt > 0 && m.grounded && this.phase === "fly") this.vapour.roll(dt, this.at, this.rot, m.vel, this.soft, m.wet);
     this.push += ((dt > 0 ? (m.air - this.wasV) / dt : 0) - this.push) * Math.min(1, dt * 2.5); this.wasV = m.air;
     // ---- as it's drawn, and told to the airport ----
@@ -374,15 +373,14 @@ export class Fly {
   }
   /** What it is from now on (standing, before `stand`). */
   private is(ride: Ride): void { const m = this.crew.model; this.ride = ride; m.spec = ride.spec; m.mass = ride.spec.usual; this.cams.fit(ride); this.vapour.fit(ride.trails);
-    this.cloud?.dispose(); this.glass?.dispose(); this.cloud = this.glass = null; const w = this.war; if (!w) return;
-    const s = ride.shape, inner = this.inner; w.jet.level("near", this.o.mobile ? "half" : "sharp");
+    this.glass?.dispose(); this.glass = null; const w = this.war; if (!w) return;
+    const inner = this.inner; w.jet.level("near", this.o.mobile ? "half" : "sharp");
     if (ride.agile) {
-      this.cloud = new Cloud({ root: [s.root[0], s.root[1], s.tip[2] + s.deep[0] * 0.75], tip: s.tip, deep: s.deep, middle: ride.middle, length: ride.spec.length, span: ride.spec.span }); w.jet.root.add(this.cloud.group);
       this.glass = new GlassHud(w.jet, EYE.set(...ride.eye), this.o.mobile); void this.o.prepare?.([w.jet.root]);
       inner.things.length = 0; inner.hidden.length = 0; inner.hidden.push(w.jet.root); inner.sun = inner.sky = 1; inner.far = 60; this.captain?.leave();
     }
   }
-  /** The warplane where the model is, its parts as they stand; its cloud and its glass with it. */
+  /** The warplane where the model is, its parts as they stand, and its glass with it. */
   private stand(dt: number): void {
     const w = this.war, m = this.crew.model; if (!w) return;
     // (its canopy's shut once he's in and it's to go, and opens for him to get out)
@@ -394,8 +392,10 @@ export class Fly {
   /** The player's warplane as it is, for its flame, its lamps and its noise (null: he's in none). */
   get jet(): FlownJet | null {
     const w = this.war, m = this.crew.model, s = this.told_; if (!w || this.phase === "none") return null;
-    s.id = w.id; s.jet = w.jet; s.vel = m.vel; s.thrust = clamp((m.engine - IDLE) / (1 - IDLE), 0, 1); s.burner = m.burner; s.running = m.running; s.gear = m.gear; s.lights = this.lights && m.running && (m.speed > 0.5 || !m.grounded); s.onGround = m.grounded; s.mach = m.mach; s.height = this.at.y; s.inside = this.cams.inside; return s;
+    s.id = w.id; s.jet = w.jet; s.vel = m.vel; s.thrust = clamp((m.engine - IDLE) / (1 - IDLE), 0, 1); s.burner = m.burner; s.running = m.running; s.gear = m.gear; s.lights = this.lights && m.running && (m.speed > 0.5 || !m.grounded); s.onGround = m.grounded; s.mach = m.mach; s.g = this.phase === "broken" ? 1 : m.g; s.air = m.air; s.dt = this.stepped; s.height = this.at.y; s.inside = this.cams.inside; return s;
   }
+  /** the last frame's length, s */
+  private stepped = 0;
   private readonly told_ = { at: this.at, rot: this.rot } as FlownJet;
   /** seen from on the plane: what's written on the glass, as the eye is now */
   private aboardJet(): void {
@@ -440,7 +440,7 @@ export class Fly {
   private leave(gone = false): void {
     const m = this.crew.model, p = this.plane; m.running = false;
     if (p) { p.speed = 0; p.thrust = 0; p.landing = p.strobe = p.beacon = false; if (!this.war) this.o.planes.ops?.leave(); if (gone) p.stage = "gone"; }
-    const w = this.war; if (w) { this.cloud?.dispose(); this.glass?.dispose(); this.cloud = this.glass = null; this.inner.hidden.length = this.inner.things.length = 0; w.jet.root.visible = true; this.war = null; this.o.jets?.()?.give(w, gone); } this.grey.hidden = true; this.greyed = 0;
+    const w = this.war; if (w) { this.glass?.dispose(); this.glass = null; this.inner.hidden.length = this.inner.things.length = 0; w.jet.root.visible = true; this.war = null; this.o.jets?.()?.give(w, gone); } this.grey.hidden = true; this.greyed = 0;
     this.o.planes.within = null; this.captain?.leave(); this.drawn.drop(); this.drawnReady = false;
     this.phase = "none"; this.plane = null; this.hud.update(0, null); this.hud.say(null); this.cue = null; this.card.hidden = true; this.cardKey = "";
   }
@@ -606,5 +606,5 @@ export function hard(x: number, z: number): boolean {
 }
 /** a warplane as the rest of it here goes by: the airport's own kind of record, which nobody at the airport has */
 const standing = (j: StoodJet): Plane => ({ id: -1, airline: "none" as Plane["airline"], type: "dc10", stage: "yours", stand: -1, x: j.x, y: j.y, z: j.z, yaw: j.yaw, pitch: 0, roll: 0, speed: 0, gear: 1, flaps: 0, thrust: 0, brake: 0, elevator: 0, rudder: 0, beacon: false, strobe: false, landing: false, touched: 1e9 });
-const NONE = { wings: 0, cone: 0 }, EYE = new THREE.Vector3();
+const EYE = new THREE.Vector3();
 const E = new THREE.Euler(), DIR = new THREE.Vector3(), FROM = new THREE.Vector3();
