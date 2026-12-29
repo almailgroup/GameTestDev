@@ -32,6 +32,8 @@ from shapely import affinity
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.ops import substring, unary_union
 
+from fleet import SIZES, fits
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = os.path.join(ROOT, "assets-src/maps/real/osm-airport.json.gz")
 BIN = os.path.join(ROOT, "public/assets/real/airfield.bin")
@@ -210,6 +212,8 @@ def main():
     lane = [l for l in lines(t2.buffer(LANE2, join_style="round").exterior.intersection(t2apron.buffer(-20))) if l.length > 120]
     for l in lane: taxis.append((None, list(l.coords)))
 
+    # Terminal 4's apron runs on to the taxiway behind it, in asphalt (the satellite picture; the map leaves sand between)
+    t4side = Polygon([(-1748, 13352), (-1700, 13300), (-1632, 13290), (-1580, 13290), (-1512, 13594), (-1549, 13611), (-1219, 14329), (-1282, 14358), (-1612, 13640)])
     aprons = unary_union([Polygon(p).buffer(0) for i, t, p in src["apron"]] + [t2apron]).difference(built).difference(hangars)
     centre = unary_union([LineString(p) for _, p in taxis])
     taxi = unary_union([l.buffer(19, join_style="round") for l in lines(shapely.line_merge(centre.difference(aprons.buffer(-1)))) if l.length > 34])
@@ -222,7 +226,7 @@ def main():
     concrete = unary_union([LineString(p).buffer(19, cap_style="flat") for _, p in taxis if CONCRETE_TAXI.contains(LineString(p).interpolate(.5, normalized=True)) and LineString(p).length > 60]).buffer(12).buffer(-12)
     apron_all = unary_union([aprons, concrete.difference(wide)])
     keep = unary_union([built.buffer(0.4), hangars])
-    pavement = unary_union([taxi, wide, stops, apron_all]).difference(keep)
+    pavement = unary_union([taxi, wide, stops, apron_all, t4side]).difference(keep)
     # slivers of sand narrower than a few metres aren't left between
     pavement = unary_union([pavement, unary_union([Polygon(h) for p in polys(pavement) for h in p.interiors if Polygon(h).area < 260])]).difference(keep).simplify(0.15)
     green = unary_union([Polygon(h) for p in polys(pavement) for h in p.interiors
@@ -258,7 +262,7 @@ def main():
     yellow.append(on_taxi.buffer(0.18, cap_style="flat"))
     black.append(on_taxi.intersection(apron_all).buffer(0.34, cap_style="flat"))
     # the taxiways' double edge line, on the asphalt
-    edge = unary_union([LineString(p).buffer(11.4, join_style="round") for _, p in taxis] + [aprons.buffer(1)]).buffer(14).buffer(-14).simplify(0.15).boundary
+    edge = unary_union([LineString(p).buffer(11.4, join_style="round") for _, p in taxis] + [aprons.buffer(1), t4side]).buffer(14).buffer(-14).simplify(0.15).boundary
     edge = edge.difference(strip.buffer(9)).difference(aprons.buffer(4)).intersection(pavement.buffer(-2))
     yellow.append(edge.buffer(0.42, cap_style="flat").difference(edge.buffer(0.14, cap_style="flat")))
     # the holding positions: where a taxiway comes within 90 m of a runway's centre line
@@ -297,8 +301,9 @@ def main():
         n = (-f[1], f[0]); half = W / 2 + 3.2
         for sd in (-1, 1):                                  # its sides, in red, dashed
             for k in range(int((L + 6) / 6)):
-                q = 3 - k * 6 - 3; red.append(rect(x + f[0] * (q - 1.5) + n[0] * sd * half, z + f[1] * (q - 1.5) + n[1] * sd * half, f, 3.2, .3))
+                q = 3 - k * 6 - 3; red.append(rect(x + f[0] * (q - 1.5) + n[0] * sd * half, z + f[1] * (q - 1.5) + n[1] * sd * half, f, 3.2, .3).difference(st["near"]))
         white.append(text(st["name"][-2:] if len(st["name"]) > 2 else st["name"], x - f[0] * 14 + n[0] * 6, z - f[1] * 14 + n[1] * 6, f, 4, 2.0, .5, .7))
+    for st in stands: del st["clear"], st["where"], st["near"]
 
     done = unary_union([p for p in white]); paint = []
     solid = pavement.buffer(-0.3)
@@ -354,72 +359,58 @@ def landside():
 
 
 def stands_of(src, outline, t2, fore, pavement, runways):
-    """where the planes stand: [name, where the nose stops, which way it faces, the longest and widest that fits]"""
-    out = []
+    """where the planes stand: [name, where the nose wheel stops, which way it faces, the longest and widest that fits]"""
+    out = []; built = unary_union(list(outline.values()))
     def add(name, x, z, nx, nz, size, jet=False):
-        L, W = {"C": (45, 36), "E": (74, 65), "D": (56, 52)}[size]
-        out.append({"name": name, "group": "" if len(name) == 1 else name[0], "x": round(x, 1), "z": round(z, 1), "turn": round(math.degrees(math.atan2(nx, nz)), 1), "len": L, "span": W, "size": size, "bridge": jet})
-    # Terminal 4's ten: the map has their lead-in lines; the end nearer the terminal's the nose's
+        L, W, clear = SIZES[size]; turn = round(math.degrees(math.atan2(nx, nz)), 1)
+        out.append({"name": name, "x": round(x, 1), "z": round(z, 1), "turn": turn, "len": L, "span": W, "size": size, "bridge": jet, "clear": clear, "where": unary_union([t.stood(x, z, turn) for t in fits(size)])})
+    # Terminal 1: at the ends of the map's lines, by the terminal's own bridges, from its hall round the pier
+    for k, (x, z, nx, nz, s) in enumerate((
+            (-545, 14787, .426, -.905, "E"), (-473.5, 14816, .35, -.937, "E"), (-399, 14882.5, .997, -.077, "D"), (-385, 14930, .92, -.392, "C"), (-365, 14972.5, .92, -.392, "d"),
+            (-265, 14958.5, -1, 0, "D"), (-294, 14902.6, -.914, .405, "E"), (-316, 14828.5, -.90, .435, "D"), (-329, 14732, -.935, -.355, "D"))):
+        add(f"{k + 1}", x, z, nx, nz, s, True)
+    # Terminal 5's: one at a bridge, the rest along the eastern apron, where its own airline's really stand
+    add("501", -303, 14672.5, -.825, -.565, "C", True)
+    for k, (x, z) in enumerate(((229, 14302), (266, 14364), (289, 14420), (315, 14471.5), (337, 14524), (358, 14577))): add(f"50{k + 2}", x, z, -.906, .423, "C")
+    # Terminal 4's: the map has their lead-in lines; the end nearer the terminal's the nose's; all square to the terminal's face
     t4 = outline[T4]; got = []
     for i, t, p in src["parking_position"]:
         l = LineString(p)
         if l.length < 20: continue
-        a, b = (p, p[::-1]) if Point(p[-1]).distance(t4) < Point(p[0]).distance(t4) else (p[::-1], p)
-        d = (a[-1][0] - a[-2][0], a[-1][1] - a[-2][1]); n = math.hypot(*d); got.append((a[-1], (d[0] / n, d[1] / n)))
-    got.sort(key=lambda g: g[0][1])
+        e = p[-1] if Point(p[-1]).distance(t4) < Point(p[0]).distance(t4) else p[0]
+        if e[0] * .904 - e[1] * .427 > -7170: got.append(e)          # (not the ones out on the taxiway's side)
+    got.sort(key=lambda g: g[1])
     keep = []
     for g in got:
-        if all(math.dist(g[0], k[0]) > 47 for k in keep): keep.append(g)
-    # (all square to the terminal's face)
-    f = (0.904, -0.427)
-    for k, (p, d) in enumerate(keep): add(f"{41 + k}", p[0], p[1], *f, "D" if k % 3 == 0 else "C", k < 7)
-    # Terminal 1: measured from its jet bridges
-    for k, (x, z, nx, nz, s) in enumerate((
-            (-505, 14800, .38, -.92, "C"), (-432, 14822, .42, -.90, "E"), (-395, 14905, .92, -.38, "D"), (-370, 14968, .92, -.38, "D"),
-            (-268, 14975, -.92, .38, "D"), (-300, 14905, -.92, .38, "D"), (-318, 14824, -.92, .38, "E"), (-296, 14700, -.92, .38, "D"), (-248, 14636, -.42, -.90, "C"))):
-        add(f"{k + 1}", x, z, nx, nz, s, True)
-    # Terminal 2: along its three airside faces, a wide one every 76 m, 24 m out from the glass
-    ring = LineString(list(t2.buffer(24, join_style="round").exterior.coords)); q = 30.0; k = 0
+        if all(math.dist(g, k) > 47 for k in keep): keep.append(g)
+    for k, p in enumerate(keep): add(f"4{k + 1:02d}", p[0], p[1], .904, -.427, "E", k < 5)
+    # Terminal 2: along its three airside faces, one every 70 m, 24 m out from the glass (two of the widest never stand side by side there: ops.ts)
+    ring = LineString(list(t2.buffer(24, join_style="round").exterior.coords)); q = 30.0; k = 0; was = []
     while q < ring.length - 30:
         a, b = ring.interpolate(q - 6), ring.interpolate(q + 6); L = math.hypot(b.x - a.x, b.y - a.y)
         n = ((b.y - a.y) / L, -(b.x - a.x) / L); m = ring.interpolate(q)
         if t2.contains(Point(m.x + n[0] * 40, m.y + n[1] * 40)): pass
         else: n = (-n[0], -n[1])
-        body = LineString([(m.x, m.y), (m.x - n[0] * 82, m.y - n[1] * 82)])
-        wing = rect(m.x - n[0] * 40, m.y - n[1] * 40, n, 80, 68)
-        ok = pavement.contains(body) and not fore.intersects(wing) and all(not wing.buffer(-1.5).intersects(o) for o in placed(out))
-        if ok: k += 1; add(f"2{k:02d}", m.x, m.y, *n, "E", True); q += 70
+        body = LineString([(m.x, m.y), (m.x - n[0] * 82, m.y - n[1] * 82)]); wing = rect(m.x - n[0] * 40, m.y - n[1] * 40, n, 80, 68); box = rect(m.x - n[0] * 37, m.y - n[1] * 37, n, 74, 65)
+        ok = pavement.contains(body) and not fore.intersects(wing) and all(not wing.buffer(-1.5).intersects(o) for o in was)
+        if ok: k += 1; add(f"2{k:02d}", m.x, m.y, *n, "E", True); out[-1]["clear"] = 3.0; was.append(box); q += 70
         else: q += 6
-    # the remote ones: rows across the open aprons, the way the jets stood on them
-    d = runways[0].d; n = (-d[1], d[0])
-    def row(name, x, z, count, step, nose, size, along=None):
-        a = along or d
-        for i in range(count):
-            px, pz = x + a[0] * step * i, z + a[1] * step * i
-            add(f"{name}{i + 1}", px, pz, *nose, size)
-    row("6", -1010, 14270, 5, 44, (.906, -.423), "C")
-    for k, (x, z) in enumerate(((229, 14302), (266, 14364), (288, 14420), (315, 14471), (336, 14524), (357, 14577))): add(f"5{k + 1}", x, z, -.906, .423, "C")
-    row("6", -960, 14390, 3, 44, (.906, -.423), "C")
-    for k, (x, z) in enumerate(((-732, 14869), (-681, 14850), (-640, 14830), (-718, 15085), (-676, 15066), (-634, 15047), (-560, 15033))): add(f"8{k + 1}", x, z, *((-.39, -.92) if k < 3 else (.39, .92)), "C")
+    # the freighters': either side of the lane up the middle of their apron
+    u, n = (.9167, -.4), (-.4, -.9167)
+    for k, (t, sd) in enumerate(((40, 1), (108, 1), (40, -1), (108, -1))): add(f"60{k + 1}", -1075 + u[0] * t + n[0] * 104 * sd, 14420 + u[1] * t + n[1] * 104 * sd, n[0] * sd, n[1] * sd, "D")
+    # the open apron west of Terminal 1, its lines as the map has them: three big ones on the town's side, small ones over against them
+    for k, (x, z, s, sd) in enumerate(((-791, 14897, "D", -1), (-711, 14863, "F", -1), (-647.5, 14839, "C", -1), (-721, 15101, "C", 1), (-678, 15081, "C", 1), (-639, 15060, "C", 1), (-602, 15040, "C", 1), (-560, 15028, "C", 1))): add(f"80{k + 1}", x, z, .39 * sd, .921 * sd, s)
     good = []
     for s in out:
-        a = math.radians(s["turn"]); f = (math.sin(a), math.cos(a))
-        b = rect(s["x"] - f[0] * s["len"] / 2, s["z"] - f[1] * s["len"] / 2, f, s["len"], 8)
-        if not pavement.buffer(3).contains(b): print("  stand off the pavement:", s["name"], round(b.difference(pavement).area)); continue
-        if any(rect(s["x"] - f[0] * s["len"] / 2, s["z"] - f[1] * s["len"] / 2, f, s["len"], s["span"]).buffer(-2).intersects(o) for o in placed(good)): print("  stands overlap:", s["name"]); continue
+        w = s["where"]
+        if not pavement.buffer(3).contains(w): print("  off the pavement:", s["name"], round(w.difference(pavement).area)); continue
+        if w.distance(built) < s["clear"]: print("  too near a building:", s["name"], round(w.distance(built), 1)); continue
+        bad = [(o["name"], round(o["where"].distance(w), 1)) for o in good if o["where"].distance(w) < (min if o["name"][0] == s["name"][0] == "2" else max)(o["clear"], s["clear"])]
+        if bad: print("  too near its neighbour:", s["name"], bad); continue
         good.append(s)
-    n = collections.Counter()
-    for s in good:                                          # (numbered in turn, without the ones that didn't fit)
-        g = s.pop("group"); n[g] += 1; s["name"] = f"{g}{n[g]:02d}" if g == "2" else f"{g}{n[g]}"
+    for s in good: s["near"] = unary_union([o["where"] for o in good if o is not s and math.dist((o["x"], o["z"]), (s["x"], s["z"])) < 160]).buffer(2)
     print("stands", len(good), collections.Counter(s["size"] for s in good))
     return good
-
-
-def placed(st):
-    out = []
-    for s in st:
-        a = math.radians(s["turn"]); f = (math.sin(a), math.cos(a)); out.append(rect(s["x"] - f[0] * s["len"] / 2, s["z"] - f[1] * s["len"] / 2, f, s["len"], s["span"]))
-    return out
 
 
 GRID = 50.0

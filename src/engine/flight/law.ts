@@ -1,4 +1,3 @@
-import { AIRLINER } from "./airliner";
 import type { FlightModel } from "./FlightModel";
 
 /**
@@ -58,7 +57,7 @@ export class FlightLaw {
 
   /** The angle the wing needs to carry the plane along its path at this speed and bank (rad), and how fast the path bends for each radian more. */
   private needs(m: FlightModel, q: number, bank: number): { angle: number; bends: number } {
-    const s = AIRLINER, a = q * s.area, slope = m.slope(), f = m.flapNow();
+    const s = m.spec, a = q * s.area, slope = m.slope(), f = m.flapNow();
     N.angle = (m.mass * G * Math.cos(this.path) / Math.max(0.5, Math.cos(bank)) / Math.max(1, a) - s.lift.zero - f.lift) / slope / Math.max(0.5, 1 - 0.32 * m.spoilers);
     N.bends = a * slope / (m.mass * Math.max(30, m.air));
     return N;
@@ -106,7 +105,7 @@ export class FlightLaw {
           // (down to the climb its engines can carry without losing more, and a little under)
           const goal = clamp((m.push - m.drag) / (m.mass * G) - short * 1.3 - 0.4 * D, -9 * D, 12 * D); if (goal < to) to = Math.max(goal, to - (2.5 * D + short) * dt);
         }
-        const fastBy = Math.max(m.cas / AIRLINER.most, m.mach / AIRLINER.mach) - 1.0;
+        const fastBy = Math.max(m.cas / m.spec.most, m.mach / m.spec.mach) - 1.0;
         this.fast = ease(this.fast, smooth(-0.01, 0.03, fastBy), 0.5);
         if (fastBy > 0 && to < 4 * D) to += Math.min(1, fastBy * 30) * 0.7 * D * dt;
         // the flare: gear down, the runway coming up: down ever more slowly, by itself

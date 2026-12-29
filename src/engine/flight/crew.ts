@@ -1,4 +1,4 @@
-import { AIRLINER, FLAP_PLACES } from "./airliner";
+import { FLAP_PLACES } from "./airliner";
 import { FLIGHT_STEP, FlightModel, type Ground, type Wind } from "./FlightModel";
 import { FlightLaw, wrap, type Help, type Stick } from "./law";
 import { AutoPilot, approachSpeed, onto, rotateSpeed, type Strip } from "./pilot";
@@ -65,7 +65,7 @@ export class Crew {
       // (a push at the stick, and it's the player's; the triggers change the speed it keeps)
       if (Math.abs(h.pitch) > 0.3 || Math.abs(h.roll) > 0.3 || m.broke) this.release();
       else {
-        if (h.up > 0.05 || h.down > 0.05) p.speed = clamp(p.speed + (h.up - h.down) * 9 * dt, m.stallSpeed() * 1.25, AIRLINER.most * 0.97);
+        if (h.up > 0.05 || h.down > 0.05) p.speed = clamp(p.speed + (h.up - h.down) * 9 * dt, m.stallSpeed() * 1.25, m.spec.most * 0.97);
         s.pitch = s.roll = s.yaw = 0; p.step(dt, m, law, s);
         if (p.strip && m.settled && m.speed < 0.2) { this.release(); this.parked = true; }
       }
@@ -78,13 +78,13 @@ export class Crew {
     if (!m.settled && this.landed && m.above > 6) { this.landed = false; L.spoilers = 0; }
     if (full && !m.grounded) {
       // the flaps in a place before they'd be torn, the spoilers in when there's thrust on
-      if (L.flaps > 0 && m.cas > AIRLINER.flaps[L.flaps]!.most * 1.0) L.flaps--;
+      if (L.flaps > 0 && m.cas > m.spec.flaps[L.flaps]!.most * 1.0) L.flaps--;
       if (L.spoilers > 0 && L.thrust > 0.75 && !p.on) L.spoilers = 0;
     }
     if (!p.strip) law.along = this.under();
     law.lean = full && !p.on ? this.lining() : null;
     // (its engines held back before it's faster than it may go)
-    if (full && !m.grounded) { const by = Math.max(m.cas / AIRLINER.most, m.mach / AIRLINER.mach) - 0.975; if (by > 0) L.thrust = Math.max(0.1, L.thrust - by * 22 * dt); }
+    if (full && !m.grounded) { const by = Math.max(m.cas / m.spec.most, m.mach / m.spec.mach) - 0.975; if (by > 0) L.thrust = Math.max(0.1, L.thrust - by * 22 * dt); }
     law.step(dt, m, s);
     m.step(dt);
     this.tell();
@@ -103,7 +103,7 @@ export class Crew {
   ahead4landing(): Strip | null {
     const m = this.model; let best: Strip | null = null, least = 1e9;
     for (const s of this.strips) {
-      const p = onto(s, m.pos.x, m.pos.y - AIRLINER.cg.up, m.pos.z, P), off = Math.abs(wrap(m.track - s.yaw));
+      const p = onto(s, m.pos.x, m.pos.y - m.spec.cg.up, m.pos.z, P), off = Math.abs(wrap(m.track - s.yaw));
       if (p.out < 2500 || p.out > 26000 || off > 75 * D || Math.abs(p.right) > 500 + p.out * 0.45 || p.over > 350 + p.out * 0.1) continue;
       const score = Math.abs(p.right) + off * 3000; if (score < least) { least = score; best = s; }
     }
@@ -138,8 +138,8 @@ export class Crew {
       if (full && m.levers.gear && L.flaps >= 3 && L.thrust < 0.8 && this.idle > 0.6) {
         this.autoThrust = true;
         const off = approachSpeed(m) + 2 - m.cas; this.sum = clamp(this.sum + off * dt * 0.005, -0.2, 0.3);
-        const need = (m.drag + m.mass * 9.81 * Math.sin(this.law.path)) / (AIRLINER.thrust * 0.86);
-        const want = this.law.flaring > 0.4 && m.above < 11 ? 0 : clamp(Math.max(0, (need - AIRLINER.idle) / (1 - AIRLINER.idle)) ** (1 / 1.55) + off * 0.03 + this.sum, 0, 0.78);
+        const need = (m.drag + m.mass * 9.81 * Math.sin(this.law.path)) / (m.spec.thrust * 0.86);
+        const want = this.law.flaring > 0.4 && m.above < 11 ? 0 : clamp(Math.max(0, (need - m.spec.idle) / (1 - m.spec.idle)) ** (1 / 1.55) + off * 0.03 + this.sum, 0, 0.78);
         L.thrust += clamp(want - L.thrust, -0.3 * dt, 0.22 * dt);
       } else this.sum = 0;
       return;
@@ -190,8 +190,8 @@ export class Crew {
     const coming = !L.gear || m.gear < 0.5, near = this.strips.some(s => { const p = onto(s, m.pos.x, 0, m.pos.z, P); return p.out > -s.length && p.out < 5000 && Math.abs(p.right) < 400 && Math.abs(wrap(m.track - s.yaw)) < 30 * D; });
     if (V < -3 && m.above < -V * 9 && m.above < 400 && !(near && V > -9)) { this.told = "sink"; return; }
     if (near && coming && !this.pilot.round && V < -1.5 && m.above < 350 && !L.gear) { this.told = "gear"; return; }
-    if (m.cas > AIRLINER.most * 0.99 || m.mach > AIRLINER.mach - 0.005 || L.gear && m.cas > AIRLINER.gearMost * 1.03) { this.told = "fast"; return; }
-    this.told = L.flaps > 0 && m.cas > AIRLINER.flaps[L.flaps]!.most ? "flaps" : "";
+    if (m.cas > m.spec.most * 0.99 || m.mach > m.spec.mach - 0.005 || L.gear && m.cas > m.spec.gearMost * 1.03) { this.told = "fast"; return; }
+    this.told = L.flaps > 0 && m.cas > m.spec.flaps[L.flaps]!.most ? "flaps" : "";
   }
   /** the speed to lift the nose at, and to come in at (the needle's, m/s) */
   get rotate(): number { return rotateSpeed(this.model); }

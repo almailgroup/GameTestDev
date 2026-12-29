@@ -64,7 +64,9 @@ export const AIRLINER = {
   /** wheels met the ground faster than this (m/s down): soft, firm, hard; harder than the last breaks it */
   touch: { soft: 1.0, firm: 2.2, hard: 6 },
 } as const;
-export type Airliner = typeof AIRLINER;
+/** any airliner in the same numbers (src/world/real/airfield/flown.ts has the others') */
+type Any<T> = T extends number ? number : T extends string ? string : T extends boolean ? boolean : T extends readonly [number, number, number] ? readonly [number, number, number] : T extends readonly (infer U)[] ? readonly Any<U>[] : { readonly [K in keyof T]: Any<T[K]> };
+export type Airliner = Any<typeof AIRLINER>;
 export const FLAP_PLACES = AIRLINER.flaps.length;
 
 /** The air at a height (the standard day's): its density, how fast sound goes in it, its pressure against sea level's. */
