@@ -63,6 +63,8 @@ export class FloorSit {
     turnWorld(hips, L, -w.back * k);
     for (const [n, a] of [["spine_01", 0.4], ["spine_02", 0.35], ["spine_03", 0.3], ["neck_01", -0.45]] as const) { const b = c.bone(n); if (b) { turnWorld(b, L, a * w.up * k); turnWorld(b, F, w.lean * m * a * k); } }
     hips.getWorldPosition(H);
+    // (the legs nearly as high as the seat, on a mattress: the knees ride up, or the shins come through a robe)
+    const flat = Math.max(0, Math.min(1, 1 - (seat - floor) / 0.12));
     // the legs, folded
     for (const side of ["l", "r"] as const) {
       const leg = (side === "l") === (m === 1) ? w.l : w.r, out = side === "l" ? 1 : -1;
@@ -70,7 +72,7 @@ export class FloorSit {
       if (!th || !ca || !fo) continue;
       const q0 = th.quaternion.clone(), q1 = ca.quaternion.clone(), q2 = fo.quaternion.clone();
       T.copy(H).addScaledVector(L, leg.at[0] * out * s).addScaledVector(F, leg.at[2] * s); T.y = floor + leg.at[1] * s;
-      P.copy(L).multiplyScalar(leg.knee[0] * out).addScaledVector(F, leg.knee[2]); P.y = leg.knee[1];
+      P.copy(L).multiplyScalar(leg.knee[0] * out).addScaledVector(F, leg.knee[2]); P.y = leg.knee[1] + (leg.knee[0] >= 1 ? 0.52 * flat : 0);
       reach(th, ca, fo, T, P.normalize());
       // the foot lies along the ground: from ankle to ball, the way its toes point
       const ball = c.bone(`ball_${side}`);
