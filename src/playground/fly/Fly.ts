@@ -17,6 +17,7 @@ import type { Plane } from "../../world/real/airfield/ops";
 import type { PlaneHeardFrom } from "../../engine/audio/OwnPlane";
 import { handIcon, handKind } from "../ui/padIcons";
 import { FlightDeck } from "./FlightDeck";
+import { InnerView } from "../../engine/core/innerView";
 import { Captain } from "./Captain";
 import { Displays, type Told } from "./Displays";
 import { compass, FlightHud, type Shown } from "./FlightHud";
@@ -45,10 +46,16 @@ export interface FlyOptions {
   /** where somebody can stand by (x, z), or null: dry, open ground */
   footing(x: number, y: number, z: number, yaw: number): THREE.Vector3 | null;
   mobile: boolean;
+  /** have these things' shaders made, on the side */
+  prepare?(things: THREE.Object3D[]): Promise<void>;
 }
 type Phase = "none" | "in" | "fly" | "out" | "moving" | "broken";
 /** where the door is, and where he's put down from it (left of, ahead of the main wheels) */
 const DOOR = { left: 7.2, ahead: 24.4 };
+/** about where the hands are (the flight deck's frame) */
+const LAP = new THREE.Vector3(0.53, -0.45, 0.42);
+/** how much of the sky's light gets in to them */
+const SKY = 0.55;
 const KNOB = new THREE.Vector3(), ENGINES = new THREE.Vector3(), BACK = new THREE.Quaternion();
 const REST = 0.04, D = Math.PI / 180, clamp = THREE.MathUtils.clamp;
 /** the points of it that mustn't meet anything, each with how far round it counts */
@@ -123,7 +130,7 @@ export class Fly {
   get touch(): { ground: boolean; stopped: boolean } { const m = this.crew.model; this.felt.ground = m.grounded; this.felt.stopped = m.settled && m.speed < 0.6; return this.felt; }
   private readonly felt = { ground: true, stopped: true };
   /** seen from inside it */
-  get inside(): boolean { return this.phase === "fly" && this.cams.inside; }
+  get inside(): boolean { return this.phase !== "none" && !!this.plane && this.cams.inside; }
   /** what's looked at and streamed round: ahead of it the faster it goes */
   focus(out: THREE.Vector3): THREE.Vector3 { const v = this.crew.model.vel, t = clamp(this.speed / 60, 0, 1) * 4.5; return out.set(this.at.x + v.x * t, this.at.y, this.at.z + v.z * t); }
 
@@ -216,21 +223,42 @@ export class Fly {
     f.rough = Math.max(m.buffet, m.scrape * 0.8, m.grounded ? clamp(m.speed / 90, 0, 1) * (0.22 + 0.6 * this.soft) : 0, this.jolt);
     this.cams.shake = COMFORT.shake;
     this.cams.update(dt, f, this.o.heightAt);
-    const within = this.cams.inside ? this.plane : null; this.o.planes.within = within;
-    if (within && !this.deck) { this.deck = new FlightDeck(new Displays(this.strips, { heightAt: this.o.heightAt, ...this.o.bounds })); this.o.scene.add(this.deck.group); }
-    if (this.deck) this.deck.group.visible = !!within;
-    if (within) this.deck!.update(dt, this.at, this.rot, this.cams.pos, this.tell(), { pitch: m.surfaces.elevator, roll: m.surfaces.aileron, flaps: m.levers.flaps, gearDown: m.levers.gear });
+    const within = this.cams.inside ? this.plane : null; this.o.planes.within = this.strayed ? null : within;
+    // (the yoke goes with whoever's hands it's in: the autopilot moves it by the surfaces; in the player's it follows the stick, and what's being done for them shows only a little)
+    const by = (surface: number, hand: number) => (this.crew.pilot.on || this.crew.turningBack ? surface : hand * 0.8 + surface * 0.2);
+    if (within) this.fit().update(dt, this.at, this.rot, this.cams.pos, this.tell(), { pitch: by(m.surfaces.elevator, this.crew.hands.pitch), roll: by(m.surfaces.aileron, this.crew.hands.roll), flaps: m.levers.flaps, gearDown: m.levers.gear });
     if (within) {
       // (the right hand stays on the throttles taking off and low down coming in, and a moment after they're moved)
       const L = m.levers, v = L.thrust - (L.reverse ? 1 : 0); if (Math.abs(v - this.leverWas) > 0.004) this.leverT = 0; else this.leverT += dt; this.leverWas = v;
       const on = this.leverT < 2 || (m.grounded && m.speed > 3 && m.speed < 62) || (!m.grounded && L.gear && m.above < 300 && this.flew);
-      this.captain ??= new Captain(this.deck!.yoke); this.captain.update(dt, this.o.player.character, this.deck!.group, this.deck!.knob(KNOB), on, dt);
+      this.sit(dt, on);
     } else this.captain?.leave();
     this.vapour.resolution(innerHeight); camera.position.copy(this.cams.pos); camera.quaternion.copy(this.cams.quat);
     const fov = this.cams.fov * (this.o.options.get("display.fov") / 55) ** 0.6;
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     return true;
   }
+
+  /** the flight deck: made while it's dark on the way in, and its shaders with it, so the view's there at once whenever it's asked for */
+  private fit(): FlightDeck {
+    if (!this.deck) { const d = this.deck = new FlightDeck(new Displays(this.strips, { heightAt: this.o.heightAt, ...this.o.bounds })); this.inner.things.push(d.group); void this.o.prepare?.([d.group]); }
+    return this.deck;
+  }
+  private readonly inner = new InnerView();
+  /** What's drawn by itself over the world: the flight deck and the captain, seen from there (null: from anywhere else). */
+  get indoors(): InnerView | null { return this.inside && this.deck && !this.strayed ? this.inner : null; }
+  /** Photo mode's camera (null: not in it): out of the seat and away, it's the plane from outside that it sees. */
+  photo(eye: THREE.Vector3 | null): void { this.strayed = !!eye && this.inside && eye.distanceToSquared(this.cams.pos) > 0.36; if (this.strayed) this.o.player.character.root.visible = false; }
+  private strayed = false;
+
+  /** The player's body in the captain's seat. If it ever can't be posed the view goes on without it: nothing thrown here may hold up the picture. */
+  private sit(dt: number, working: boolean): void {
+    const { inner } = this, body = this.o.player.character.root; inner.hidden[0] = body; inner.sun += (this.deck!.sunAt(LAP) - inner.sun) * (1 - Math.exp(-dt * 6)); inner.sky = SKY;
+    if (this.unseated) { inner.hidden.length = 0; return; }
+    try { this.captain ??= new Captain(this.deck!.yoke); this.captain.update(dt, this.o.player.character, this.deck!.group, this.deck!.knob(KNOB), working, dt); }
+    catch (e) { this.unseated = true; this.captain?.leave(); body.visible = false; inner.hidden.length = 0; console.error("Flying: no captain in the seat", e); }
+  }
+  private unseated = false;
 
   /** What's on the screen. `shown`: nothing else is over the game. */
   display(dt: number, shown: boolean, unit: SpeedUnit): void {
@@ -300,6 +328,7 @@ export class Fly {
   }
   /** the drawn place and the cameras at once where the model is */
   private settle(): void {
+    this.fit();
     const m = this.crew.model; this.vapour.clear(); m.origin(this.at); this.rot.copy(m.rot); this.from.at.copy(this.at); this.from.rot.copy(this.rot); this.wasV = m.air; this.push = 0; this.jolt = 0; this.struckT = 0;
     this.cams.view = this.o.options.get("gameplay.planeView"); m.sense();
     const f = this.flown; f.yaw = m.yaw; f.path = m.path; f.roll = m.roll; f.speed = m.speed; f.vel.copy(m.vel); f.onGround = true; this.cams.place(f);
@@ -320,7 +349,7 @@ export class Fly {
   private leave(gone = false): void {
     const m = this.crew.model, p = this.plane; m.running = false;
     if (p) { p.speed = 0; p.thrust = 0; p.landing = p.strobe = p.beacon = false; this.o.planes.ops?.leave(); if (gone) p.stage = "gone"; }
-    this.o.planes.within = null; if (this.deck) this.deck.group.visible = false; this.captain?.leave();
+    this.o.planes.within = null; this.captain?.leave();
     this.phase = "none"; this.plane = null; this.hud.update(0, null); this.hud.say(null); this.cue = null; this.card.hidden = true; this.cardKey = "";
   }
   private setDown(at: THREE.Vector3, yaw: number): void {

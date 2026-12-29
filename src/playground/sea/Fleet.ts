@@ -86,7 +86,7 @@ export class Fleet {
       // laid on the waves as it goes
       const slow = b.spec.top * 0.11, L = b.spec.length; p.v += clamp(p.pilot.speed - p.v, -slow * dt, slow * dt); if (p.pilot.speed < 0.1 && p.v < 0.1) p.v = 0; const w = p.v > 0.2 ? p.pilot.turnAt(p.v) : 0; p.turning += (clamp(wrap(p.pilot.yaw - yaw) * 1.1, -w, w) - p.turning) * (1 - Math.exp(-dt * 1.8)); const y = yaw + p.turning * dt, fx = Math.sin(y), fz = Math.cos(y); b.at.x += fx * p.v * dt; b.at.z += fz * p.v * dt;
       const bow = this.o.surface(b.at.x + fx * L * 0.33, b.at.z + fz * L * 0.33), aft = this.o.surface(b.at.x - fx * L * 0.33, b.at.z - fz * L * 0.33), planes = b.spec.hump ? clamp((p.v / b.spec.hump - 1.05) / 0.9, 0, 1) : 0, e = 1 - Math.exp(-dt * 3.2); b.at.y += ((bow + aft) / 2 * (1 - 0.4 * planes) + 0.12 * planes - (b.spec.sits ?? 0) * (1 - planes) - b.at.y) * e;
-      E.set(-Math.atan((bow - aft) / (L * 0.66)) * (1 - 0.5 * planes) - 0.05 * planes, y, clamp(-b.spec.lean * p.v * p.turning / 9.81, -0.45, 0.45)); b.rot.slerp(Q.setFromEuler(E), e); E.setFromQuaternion(b.rot); E.y = y; b.rot.setFromEuler(E);
+      E.set(-Math.atan((bow - aft) / (L * 0.66)) * (1 - 0.5 * planes) - 0.03 * planes, y, clamp(-b.spec.lean * p.v * p.turning / 9.81, -0.45, 0.45)); b.rot.slerp(Q.setFromEuler(E), e); E.setFromQuaternion(b.rot); E.y = y; b.rot.setFromEuler(E);
     }
   }
   /** onto its own water, going as it's going */

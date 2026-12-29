@@ -9,6 +9,8 @@ export const STUFF = {
   fuel: T("Fuel", "وقود"), tea: T("Tea and a pot", "جاي وقوري"), marshmallows: T("Marshmallows", "مارشميلو"),
   // the camp's own gear
   tent: T("Tent", "خيمة"), fire: T("Fire pit", "موقد"), generator: T("Generator", "مولد"), lights: T("String of lights", "سلك إضاءة"), chairs: T("Chairs", "كراسي"), rug: T("Rug & cushions", "سجادة ومساند"), tank: T("Water tank", "تانكي ماي"),
+  // for the sea (game/fishing)
+  rod: T("Fishing rod", "سنارة"),
   // finds, to swap
   pearl: T("A natural pearl", "دانة طبيعية"), radio: T("An old radio", "راديو قديم"), stamps: T("Stamps from the 60s", "طوابع من الستينات"), dallah: T("A brass dallah", "دلة نحاس"), chest: T("A little mandoos chest", "مندوس صغير"), shell: T("A rare shell", "محارة نادرة"), kite: T("A hand-made kite", "طيارة ورق شغل يد"),
 } as const satisfies Record<string, Text>;

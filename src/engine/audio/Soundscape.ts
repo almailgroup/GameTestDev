@@ -8,6 +8,7 @@ import { Bank } from "./bank";
 import { PlaneSound, type PlaneNear } from "./PlaneSound";
 import { OwnPlane, type PlaneHeardFrom } from "./OwnPlane";
 import { OwnBoat, type BoatHeardFrom } from "./OwnBoat";
+import { TackleSound, type TackleHeard } from "./TackleSound";
 import { OwnCar, TrafficSound, type CarHeard, type Passing } from "./CarSounds";
 import { CallToPrayer, RECORDINGS } from "./CallToPrayer";
 import type { Mosques } from "../../world/real/mosques";
@@ -253,6 +254,13 @@ export class Soundscape {
     this.sailed?.update(h);
   }
   boatStruck(what: Parameters<OwnBoat["struck"]>[0], k: number): void { this.sailed?.struck(what, k); }
+
+  /** The player's rod and reel, once a frame (null: put away), and what happens at the end of the line; `at`, where. */
+  fishing(h: (TackleHeard & { x: number; z: number }) | null): void { if (!h && !this.angling) return; this.anglers()?.update(h, h ? this.nearTo(h.x, h.z) : 0); }
+  fished(what: string, x: number, z: number, k: number): void { this.anglers()?.did(what, k, this.nearTo(x, z)); if (what === "splash" || what === "clear" || what === "let") this.play("splash", x, z, (what === "splash" ? 0.35 : 0.5) * k); }
+  private nearTo(x: number, z: number): number { return 1 / (1 + Math.max(0, Math.hypot(x - this.hearing.lx, z - this.hearing.lz) - 4) / 12); }
+  private angling: TackleSound | null = null;
+  private anglers(): TackleSound | null { if (this.ctx?.state !== "running" || !this.master) return null; return this.angling ??= new TackleSound(this.ctx, this.master, (this.crunch ??= noise(this.ctx, 1, 0x1b873593))); }
 
   private steps = 0;
   /** A foot put down at (x, z): `soft` on sand or loose ground, `hard` on paving; `loud` 0 … 1 (a walk … a landing). */

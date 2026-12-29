@@ -6,7 +6,7 @@ import type { CityLife } from "../../../playground/crowd/CityLife";
 import type { Crowd } from "../../../playground/crowd/Crowd";
 import type { FootMap } from "../../../playground/crowd/footmap";
 import type { Drive, ServiceCar } from "../../../playground/drive/Drive";
-import { padIcon } from "../../../playground/ui/padIcons";
+import { handIcon, handKind } from "../../../playground/ui/padIcons";
 import type { NightLights } from "../../../world/env/NightLights";
 import { Kit } from "../../../world/kit/Kit";
 import { SPEED_CAMERAS, type SpeedCamera } from "../../../world/real/roadside/cameras";
@@ -395,11 +395,11 @@ export class LiveWorld implements ServicesWorld {
   abandon(): void { this.ride.leave(false); }
 
   private showPrompt(): void {
-    const last = this.o.input.lastDevice, device = this.me.driving ? "wheel" : last === "keyboard" && document.body.classList.contains("touch-ui") ? "touch" : last, what = this.action, key = what ? `${what}|${device}` : "";
+    const last = this.o.input.lastDevice, device = this.me.driving ? "wheel" : last === "keyboard" && document.body.classList.contains("touch-ui") ? "touch" : last, what = this.action, key = what ? `${what}|${device}|${handKind()}` : "";
     if (key === this.promptSaid) return;
     this.promptSaid = key;
     this.promptEl.hidden = !what;
-    if (what) this.promptEl.innerHTML = device === "controller" ? `${padIcon("Y")} ${what}` : device === "touch" ? `Tap: ${what}` : device === "wheel" ? this.o.say(join(T("Stop here: ", "وقف هني: "), this.near!.text)) : `<kbd>E</kbd> ${what}`;
+    if (what) this.promptEl.innerHTML = device === "controller" ? `${handIcon("Y")} ${what}` : device === "touch" ? `Tap: ${what}` : device === "wheel" ? this.o.say(join(T("Stop here: ", "وقف هني: "), this.near!.text)) : `<kbd>E</kbd> ${what}`;
   }
 }
 const S = new THREE.Sphere(), C = new THREE.Vector3();
