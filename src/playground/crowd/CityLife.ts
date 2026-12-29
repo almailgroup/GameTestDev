@@ -168,8 +168,15 @@ export interface Place {
 /** Where somebody's off to: a place, or just a spot to walk to. */
 interface Goal { place: Place | null; x: number; z: number }
 
+/** The floor of a building somebody of the game's own is in (game/diwaniya): what's clear on it, another way round, and what they do at the end of a leg (`next`: true if they've been sent on). */
+export interface Hall {
+  clear(ax: number, az: number, bx: number, bz: number): boolean;
+  round(w: Walker, x: number, z: number, r: number): boolean;
+}
 /** what someone's doing */
 export interface Task {
+  hall?: Hall;
+  next?: () => boolean;
   kind: "trip" | "door" | "inside" | "with" | "meet" | "serve" | "idle" | Doing;
   /** when they've had enough of it (the crowd's clock) */
   until: number;
@@ -2097,6 +2104,7 @@ export class CityLife implements Director {
         return true;
       case "meet": this.social.free(w); return true;
       case "serve":
+        if (t.next?.()) return true;
         // (nobody to serve, and nobody looking: gone)
         if (!t.at!.who.length && !seen(this.view, p.x, p.z)) this.retire(w); else crowd.stay(w, 20, t.face, t.slot);
         return true;
@@ -2148,7 +2156,7 @@ export class CityLife implements Director {
         return;
       case "meet": this.social.arrived(w); return;
       case "idle": case "inside": if (t.for) this.crowd.stay(w, 1); else if (t.kind === "idle" && now < t.until) this.crowd.stay(w, t.until - now); else this.think(w); return;
-      case "serve": this.crowd.stay(w, 20, t.face, t.slot); return;
+      case "serve": if (!t.next?.()) this.crowd.stay(w, 20, t.face, t.slot); return;
     }
     if (t.kind === "stroll" && !t.coming) {
       if (now >= t.until) this.done(w, t);
@@ -2160,13 +2168,15 @@ export class CityLife implements Director {
 
   /** Somebody on a visit: is there clear floor for them at (bx, bz), and straight on to it? */
   indoors(w: Walker, ax: number, az: number, bx: number, bz: number): boolean | null {
-    const v = task(w)?.visit, real = this.probes.indoors;
+    const v = task(w)?.visit, real = this.probes.indoors, hall = task(w)?.hall;
+    if (hall) return hall.clear(ax, az, bx, bz);
     return !v || !real?.there(v) ? null : real.clear(v, w.c.root.position.y, ax, az, bx, bz);
   }
 
   /** Somebody in a building, or in its doorway: is there clear floor (or open ground) for them at (x, z)? */
   room(w: Walker, x: number, z: number): boolean {
     const t = task(w), v = t?.visit ?? t?.on;
+    if (t?.hall) return t.hall.clear(x, z, x, z);
     return !!v && !!this.probes.indoors?.clear(v, w.c.root.position.y, x, z, x, z);
   }
 
@@ -2179,6 +2189,7 @@ export class CityLife implements Director {
   /** Somebody in the way of a visitor who stays there: on by another way, to the point they were making for or the next they can get to. */
   round(w: Walker, x: number, z: number, r: number): boolean {
     const t = task(w), v = t?.visit, real = this.probes.indoors, p = w.c.root.position;
+    if (t?.hall) return t.hall.round(w, x, z, r);
     if (!v || !real?.there(v) || (t.rounds ?? 0) >= 4) return false;
     for (let k = t.leg!; k < v.legs.length; k++) {
       const leg = v.legs[k]!, way = leg.door ? null : real.round(v, p.y, p.x, p.z, leg.x, leg.z, x, z, r);

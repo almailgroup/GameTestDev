@@ -18,7 +18,7 @@ export interface Item {
   /** what stops you (left out: its whole size; none: nothing) */
   solid?: Solid[] | null;
   /** x, z, which way they face (yaw: 0 its +z) */
-  spots?: { kind: SpotKind; x: number; z: number; yaw: number; /** at a shoe rack: how high the shelf with room for a pair is, m */ up?: number }[];
+  spots?: { kind: SpotKind; x: number; z: number; yaw: number; /** a seat's: how high it is (a shoe rack's: its shelf with room for a pair); on the floor (a cushion), legs crossed; what it's for ("cards", "game") */ up?: number; low?: boolean; tag?: string }[];
   /** the ground it needs before it, m */
   clear?: number;
   /** a lamp of its own: x, y, z, how bright */
@@ -88,7 +88,7 @@ export function sofa(p: Palette, seats: number, r: R, best = false): Item {
   const w = seats * 0.72 + 0.4, d = 0.92, low = r() < 0.4, own = best ? null : sofaOf(p, seats);
   return own ?? {
     w, d, h: 0.82, clear: 0.55, solid: [{ x: 0, z: d / 2, w, d, h: 0.62 }],
-    spots: Array.from({ length: seats }, (_, k) => ({ kind: "seat" as const, x: (k - (seats - 1) / 2) * 0.72, z: 0.55, yaw: 0 })),
+    spots: Array.from({ length: seats }, (_, k) => ({ kind: "seat" as const, x: (k - (seats - 1) / 2) * 0.72, z: 0.52, yaw: 0 })),
     draw: m => {
       const c = best ? p.silk : p.cloth, rolled = best || p.rolled, frame = best ? GOLD : p.dark;
       for (const x of [-w / 2 + 0.1, w / 2 - 0.1]) for (const z of [0.1, d - 0.1]) m.cyl(x, 0, z, rolled ? 0.022 : 0.03, 0.04, 0.1, 6, frame, false);
@@ -106,8 +106,8 @@ export function sofa(p: Palette, seats: number, r: R, best = false): Item {
         if (best) { m.ball(0, 0.89, 0.1, 0.055, GOLD, 8); for (const s of [-1, 1]) m.ball(s * W / 2, 0.76, 0.1, 0.035, GOLD, 6); }
       } else m.box(0, 0.1, 0.09, w - 0.36, 0.66, 0.16, c);
       const pl = best ? { ...p.pillow, pat: Pat.Damask } : p.pillow;
-      m.at(-w / 2 + 0.38, 0.46, 0.42, 0.25, () => m.puff(0, 0, 0, 0.44, 0.4, 0.16, pl, 0.62));
-      if (seats > 1) m.at(w / 2 - 0.38, 0.46, 0.42, -0.3, () => m.puff(0, 0, 0, 0.44, 0.4, 0.16, pl, 0.62));
+      m.at(-w / 2 + 0.33, 0.46, 0.38, 0.95, () => m.puff(0, 0, 0, 0.44, 0.4, 0.16, pl, 0.62));
+      if (seats > 1) m.at(w / 2 - 0.33, 0.46, 0.38, -0.95, () => m.puff(0, 0, 0, 0.44, 0.4, 0.16, pl, 0.62));
       if (seats > 2 && !m.lite) m.at(w / 2 - 0.62, 0.45, 0.46, -0.1, () => m.puff(0, 0, 0, 0.36, 0.32, 0.13, p.cloth2, 0.62));
     },
   };
@@ -117,7 +117,7 @@ export function jalsa(p: Palette, w: number, sadu: boolean): Item {
   const d = 0.82, n = Math.max(1, Math.round(w / 0.9)), c = sadu ? pic(Layer.Sadu) : p.cloth;
   return {
     w, d, h: 0.62, solid: [{ x: 0, z: d / 2, w, d, h: 0.3 }], clear: 0.4,
-    spots: Array.from({ length: n }, (_, k) => ({ kind: "seat" as const, x: (k - (n - 1) / 2) * w / n, z: 0.5, yaw: 0 })),
+    spots: Array.from({ length: n }, (_, k) => ({ kind: "seat" as const, x: (k - (n - 1) / 2) * w / n, z: 0.5, yaw: 0, up: 0.27, low: true })),
     draw: m => {
       m.box(0, 0, d / 2, w, 0.1, d, p.dark);
       m.soft(0, 0.1, d / 2 + 0.02, w - 0.02, 0.17, d - 0.06, c, 0.04);
@@ -132,7 +132,7 @@ export function jalsa(p: Palette, w: number, sadu: boolean): Item {
 }
 export function armchair(p: Palette, best = false): Item {
   const c = best ? p.silk : p.cloth2;
-  return (best ? null : chairOf(p)) ?? { w: 0.86, d: 0.86, h: 0.9, clear: 0.4, solid: [{ x: 0, z: 0.43, w: 0.86, d: 0.86, h: 0.6 }], spots: [{ kind: "seat", x: 0, z: 0.5, yaw: 0 }], draw: m => {
+  return (best ? null : chairOf(p)) ?? { w: 0.86, d: 0.86, h: 0.9, clear: 0.4, solid: [{ x: 0, z: 0.43, w: 0.86, d: 0.86, h: 0.6 }], spots: [{ kind: "seat", x: 0, z: 0.47, yaw: 0 }], draw: m => {
     for (const x of [-0.34, 0.34]) for (const z of [0.1, 0.76]) m.cyl(x, 0, z, 0.02, 0.035, 0.14, 6, best ? GOLD : p.dark, false);
     m.box(0, 0.14, 0.43, 0.76, 0.16, 0.76, c, { skip: "t" }); m.box(0, 0.3, 0.05, 0.74, 0.36, 0.04, c);
     for (const s of [-1, 1]) if (best || p.rolled) { m.box(s * 0.35, 0.14, 0.44, 0.13, 0.4, 0.74, c, { skip: "t" }); m.roll(s * 0.35, 0.54, 0.08, 0.83, 0.075, c, 8); if (best) m.roll(s * 0.35, 0.54, 0.83, 0.838, 0.035, GOLD, 8); } else m.puff(s * 0.35, 0.12, 0.43, 0.15, 0.46, 0.84, c, 0.18);

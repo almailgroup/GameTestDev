@@ -11,7 +11,7 @@ import { ANGLES, type HandAngles, jointTurn, MOST } from "./HandShape";
  */
 
 /** What a hand has in it: nothing, a bag's handle, a phone to read, a cup, a string of beads, a strap at the shoulder; or it's open, or points, or pulls through water. */
-export type Grip = "rest" | "fist" | "handle" | "phone" | "cup" | "beads" | "strap" | "open" | "point" | "paddle" | "flat" | "thumb" | "pinch";
+export type Grip = "rest" | "fist" | "handle" | "phone" | "cup" | "finjan" | "beads" | "strap" | "open" | "point" | "paddle" | "flat" | "thumb" | "pinch";
 
 /** A hand by its angles (HandShape.ts), said in degrees: knuckle, middle and tip of the four fingers, the thumb's three, how the fingers are spread, and the thumb's swing out of the palm and roll. */
 const hand = (index: number[], middle: number[], ring: number[], pinky: number[], thumb: number[], spread: number[], out: number, roll: number): HandAngles =>
@@ -26,6 +26,8 @@ export const SHAPES: Record<Grip, HandAngles> = {
   phone: hand([33, 23, 14], [31, 32, 20], [34, 34, 23], [41, 32, 20], [2, 16, 8], [3, 1, -2, -7], 24, 44),
   // (a glass's side against the fingers' middles, the thumb round the near side of it)
   cup: hand([20, 50, 8], [24, 54, 8], [28, 46, 8], [28, 30, 8], [-1, 31, 0], [2, 0, -2, -4], 33, -23),
+  // (a finjan or a tea glass, half as wide: the fingers further round it)
+  finjan: hand([27, 57, 20], [31, 62, 20], [35, 56, 20], [36, 42, 16], [4, 36, 10], [1, 0, -1, -3], 33, -20),
   beads: hand([26, 40, 24], [33, 46, 28], [48, 58, 32], [54, 58, 32], [14, 20, 22], [2, 0, 0, 0], 22, 20),
   // (talking, giving, held up to somebody: open and easy; and one finger out at something, the rest folded)
   open: hand([8, 13, 6], [11, 17, 8], [14, 19, 9], [15, 17, 8], [-14, 10, 8], [5, 1, -3, -8], 8, 6),
@@ -50,7 +52,7 @@ const M = new THREE.Matrix4(), I = new THREE.Matrix4(), P = new THREE.Vector3(),
  * the first finger]. A handle runs along the knuckles (the last of the three); a phone lies on the
  * fingers, its long side toward the first (this is its middle).
  */
-export const GRIPS = { handle: [0.022, 0.117, -0.006], phone: [0.056, 0.1246, 0.0215], cup: [0.057, 0.105, 0.012], beads: [0.044, 0.128, 0.028], strap: [0.03, 0.108, 0] } as const;
+export const GRIPS = { handle: [0.022, 0.117, -0.006], phone: [0.056, 0.1246, 0.0215], cup: [0.057, 0.105, 0.012], finjan: [0.05, 0.102, 0.012], beads: [0.044, 0.128, 0.028], strap: [0.03, 0.108, 0] } as const;
 
 /** Where that is in the world, for this hand (its bone up to date): `left` or right, a body `s` times the ordinary size. */
 export function gripAt(hand: THREE.Object3D, left: boolean, what: keyof typeof GRIPS, s: number, out: THREE.Vector3): THREE.Vector3 {

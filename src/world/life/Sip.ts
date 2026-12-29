@@ -14,7 +14,7 @@ import { sendFirst } from "../traffic/upload";
  */
 
 const A = new THREE.Vector3(), B = new THREE.Vector3(), F = new THREE.Vector3(), R = new THREE.Vector3(), T = new THREE.Vector3();
-const POLE = new THREE.Vector3(), FING = new THREE.Vector3(), PALM = new THREE.Vector3(), QS = new THREE.Quaternion();
+const P2 = new THREE.Vector3(), POLE = new THREE.Vector3(), FING = new THREE.Vector3(), PALM = new THREE.Vector3(), QS = new THREE.Quaternion();
 const ARM = ["upperarm_r", "lowerarm_r", "hand_r"];
 const FINGERS = ["index", "middle", "ring", "pinky", "thumb"].flatMap(f => [1, 2, 3].map(j => `${f}_0${j}_r`));
 
@@ -40,6 +40,21 @@ export class Sip {
     this.bones = [...ARM, ...FINGERS].map(n => c.bone(n)).filter((b): b is THREE.Bone => !!b);
     this.next = 2 + rnd() * 6;
   }
+
+  /** held out to somebody: handing it over, or having it filled */
+  offer = false;
+  /** how far down it's held out, to somebody sitting (0 … 1: on a cushion on the floor) */
+  down = 0;
+  private out = 0;
+  /** the little cup rocked from side to side: that's enough, thank you. How much longer, s; and how far over it is just now, rad */
+  private rocks = 0;
+  roll = 0;
+  /** none of it left, or not his yet: it stays where it is */
+  still = false;
+  /** a finjan or a glass of tea, not a paper cup: the hand's closer round it */
+  small = false;
+  shake(): void { this.rocks = 1.5; }
+  get shaking(): boolean { return this.rocks > 0; }
 
   /** A sip straight away. */
   now(): void { if (this.t <= 0) this.next = 0; }
@@ -71,7 +86,7 @@ export class Sip {
     const c = this.c, up = c.bone("upperarm_r"), lo = c.bone("lowerarm_r"), hand = c.bone("hand_r"), head = c.bone("Head"), hips = c.bone("spine_01");
     if (!up || !lo || !hand || !head || !hips) return;
     // the sip's clock: a sip, then a while before the next
-    if (this.t > 0 || (on && this.weight > 0.9 && (this.next -= dt) <= 0)) {
+    if (this.t > 0 || (on && !this.still && !this.offer && this.weight > 0.9 && (this.next -= dt) <= 0)) {
       this.t += dt;
       if (this.t > UP + HOLD + DOWN) { this.t = 0; this.next = 6 + this.rnd() * 14; }
     }
@@ -86,7 +101,13 @@ export class Sip {
     A.addScaledVector(F, (seated ? 0.3 : 0.24) * s).addScaledVector(R, 0.1 * s).y += (seated ? 0.12 : 0.2) * s;
     head.getWorldPosition(B);
     B.addScaledVector(F, 0.105 * s).addScaledVector(R, 0.069 * s).y -= 0.12 * s;
-    const k = this.lift;
+    const k = this.lift, to = this.offer ? 1 : 0;
+    // (held out: an arm's length before them, not so high as the chest)
+    this.out += Math.sign(to - this.out) * Math.min(Math.abs(to - this.out), dt / 0.55);
+    if (this.out > 0) { hips.getWorldPosition(P2).addScaledVector(F, (0.5 + 0.06 * this.down) * s).addScaledVector(R, 0.1 * s).y += (0.17 - 0.42 * this.down) * s; A.lerp(P2, smooth(this.out)); }
+    this.rocks = Math.max(0, this.rocks - dt);
+    this.roll = Math.sin(this.rocks * 21) * 0.42 * Math.min(1, this.rocks * 3);
+    if (this.rocks > 0) A.addScaledVector(R, Math.sin(this.rocks * 21) * 0.01 * s).y += 0.05 * s * smooth(Math.min(1, this.rocks * 2));
     T.copy(A).lerp(B, k);
     POLE.set(0, -1, 0).addScaledVector(R, 0.7).addScaledVector(F, -0.2);
     reach(up, lo, hand, T, POLE);
@@ -94,21 +115,22 @@ export class Sip {
     FING.copy(F).multiplyScalar(0.8).addScaledVector(R, -0.6).normalize();
     PALM.copy(R).negate().addScaledVector(F, 0.3);
     orientHand(hand, "r", FING.addScaledVector(THREE.Object3D.DEFAULT_UP, 0.25 * k), PALM);
-    handsOf(c).pose(1, "cup", 1);
+    handsOf(c).pose(1, this.small ? "finjan" : "cup", 1);
     // and all of it by the weight
     const w = smooth(Math.min(1, this.weight));
     if (w < 0.999) for (const [b, q] of this.saved) b.quaternion.slerpQuaternions(q, QS.copy(b.quaternion), w);
     up.updateMatrixWorld(true);
     // the cup: in the palm
     hand.updateWorldMatrix(true, false);
-    gripAt(hand, false, "cup", s, this.cup).y -= 0.05 * s;
+    gripAt(hand, false, this.small ? "finjan" : "cup", s, this.cup).y -= 0.05 * s;
     this.tilt = 0.9 * k;
   }
 
   /** Let go at once (they've been knocked about, or gone). */
   reset(): void {
     this.undo();
-    this.weight = 0;
+    this.weight = this.out = this.rocks = this.roll = 0;
+    this.still = this.offer = false;
     this.t = 0;
   }
 }
@@ -146,7 +168,7 @@ export class Cups {
   }
 
   /** Draw a cup in each hand that has one (`who`: each person's sip and what's in the cup). */
-  update(who: Iterable<{ sip?: Sip; cup?: "coffee" | "tea" | "water"; away?: boolean }>): void {
+  update(who: Iterable<{ sip?: Sip; cup?: string; away?: boolean }>): void {
     let n = 0;
     for (const w of who) {
       const s = w.sip;

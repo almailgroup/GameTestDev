@@ -38,6 +38,8 @@ export interface TouchState {
   door?: boolean;
   /** somebody's squared up to him, or an officer's by: a guard and a push instead of the crouch and the pocket */
   fight?: boolean;
+  /** sat down: nothing to jump, crouch or hit with (the stick gets him up again) */
+  seated?: boolean;
 }
 
 /** What the action button says: the prompt's own verb ("Take the coffee": Take), or "Use" if that's too long for it. */
@@ -158,7 +160,7 @@ const ICON = {
 
 const GROUPS: Record<Mode, ButtonSpec[]> = {
   walk: [
-    { label: "Crouch", key: "KeyC", icon: ICON.crouch, cls: "crouch", when: s => !s.fight },
+    { label: "Crouch", key: "KeyC", icon: ICON.crouch, cls: "crouch", when: s => !s.fight && !s.seated },
     { label: "Block", key: "KeyZ", hold: true, icon: ICON.block, cls: "crouch", when: s => !!s.fight },
     { label: "Pocket", key: "KeyX", hold: true, icon: ICON.pocket, cls: "pocket", when: s => !s.fight },
     { label: "Push", key: "KeyL", icon: ICON.push, cls: "pocket", when: s => !!s.fight },
@@ -167,8 +169,8 @@ const GROUPS: Record<Mode, ButtonSpec[]> = {
     { label: "Open", key: "KeyE", icon: ICON.door, cls: "accent getin act", when: s => !!s.action && !!s.door && !s.byPlane && !s.byBoat },
     { label: "Use", key: "KeyE", icon: ICON.hand, cls: "accent getin act does", when: s => !!s.action && !s.door && !s.byPlane && !s.byBoat },
     { label: "Get on", key: "KeyE", icon: ICON.boat, cls: "accent getin", when: s => !!s.byBoat && !s.byPlane },
-    { label: "Punch", key: "punch", icon: ICON.punch, cls: "big punch" },
-    { label: "Jump", key: "Space", icon: ICON.jump, cls: "big jump" },
+    { label: "Punch", key: "punch", icon: ICON.punch, cls: "big punch", when: s => !s.seated || !!s.fight },
+    { label: "Jump", key: "Space", icon: ICON.jump, cls: "big jump", when: s => !s.seated || !!s.fight },
   ],
   drive: [
     { label: "Handbrake", key: "Space", hold: true, icon: ICON.handbrake, cls: "small hand" },
