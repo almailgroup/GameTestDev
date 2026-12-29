@@ -270,8 +270,12 @@ export function console_(p: Palette): Item {
 }
 /** where a rack's nth place across is, m from its middle, and its empty shelf's height: one in four has nothing on it */
 const across = (w: number, k: number): number => -w / 2 + 0.15 + k * 0.26, gap = (k: number): number => 0.06 + ((k * 3) % 4) * 0.23;
+/** one shoe of a pair put away, its toe out: a sole, a low rounded toe, the back of it higher, open at the top */
+function pair(m: Mesher, x: number, y: number, z: number, c: Mat): void {
+  m.box(x, y, z, 0.078, 0.014, 0.25, BLACK); m.soft(x, y + 0.012, z + 0.055, 0.08, 0.048, 0.145, c, 0.022); m.soft(x, y + 0.012, z - 0.065, 0.074, 0.07, 0.12, c, 0.02); m.box(x, y + 0.081, z - 0.06, 0.046, 0.003, 0.082, BLACK);
+}
 export function shoeRack(p: Palette, w = 1.2): Item {
-  return { w, d: 0.34, h: 0.95, clear: 0.7, spots: Array.from({ length: Math.floor(w / 0.26) }, (_, k) => ({ kind: "shoes" as const, x: across(w, k), z: 0.72, yaw: Math.PI, up: gap(k) })), draw: m => { m.box(0, 0, 0.17, w, 0.95, 0.34, p.wood, { skip: "f" }); for (let j = 0; j < 4; j++) { m.box(0, 0.04 + j * 0.23, 0.17, w - 0.04, 0.02, 0.32, p.wood); const n = Math.floor(w / 0.26); for (let k = 0; k < n; k++) if ((k * 7 + j * 3) % 4) { const x = across(w, k), c = [BLACK, p.dark, WHITE, mat("#7a4a2a")][(k + j) % 4]!; if (m.lite) m.box(x, 0.06 + j * 0.23, 0.19, 0.18, 0.075, 0.25, c, { skip: "b" }); else for (const s of [-0.05, 0.05]) m.soft(x + s, 0.06 + j * 0.23, 0.19, 0.085, 0.075, 0.25, c, 0.03); } } } };
+  return { w, d: 0.34, h: 0.95, clear: 0.7, spots: Array.from({ length: Math.floor(w / 0.26) }, (_, k) => ({ kind: "shoes" as const, x: across(w, k), z: 0.72, yaw: Math.PI, up: gap(k) })), draw: m => { m.box(0, 0, 0.17, w, 0.95, 0.34, p.wood, { skip: "f" }); for (let j = 0; j < 4; j++) { m.box(0, 0.04 + j * 0.23, 0.17, w - 0.04, 0.02, 0.32, p.wood); const n = Math.floor(w / 0.26); for (let k = 0; k < n; k++) if ((k * 7 + j * 3) % 4) { const x = across(w, k), c = [BLACK, mat("#3b2a1f"), mat("#cfc8b8"), mat("#7a4a2a")][(k + j) % 4]!; if (m.lite) m.box(x, 0.06 + j * 0.23, 0.19, 0.18, 0.075, 0.25, c, { skip: "b" }); else for (const s of [-0.047, 0.047]) pair(m, x + s, 0.06 + j * 0.23, 0.19, c); } } } };
 }
 
 // ---- kitchens, bathrooms, bedrooms ----------------------------------------------------------------------
