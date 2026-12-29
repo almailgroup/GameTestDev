@@ -4,8 +4,8 @@ import type * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { buildFigure, hairJob, type Figure } from "../src/engine/character/people/build";
 import { BEARDS, SCALPS } from "../src/engine/character/people/cuts";
-import { comb, finenessAt, GROWN, hairOf, Head, hasHair, phoneHair } from "../src/engine/character/people/groom";
-import { HANGS } from "../src/engine/character/people/falls";
+import { comb, finenessAt, GROWN, hairOf, Head, hasHair, phoneHair, seedOf } from "../src/engine/character/people/groom";
+import { HANGS, partsOf } from "../src/engine/character/people/falls";
 import { PeopleKit } from "../src/engine/character/people/kit";
 
 const read = (f: string) => { const b = readFileSync(`public/assets/characters/people/${f}`); return PeopleKit.read(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, null); };
@@ -245,12 +245,22 @@ describe("hair and beards grown on the head", () => {
   }, 30000);
 
   it("long hair falls in behind the neck, and parts where the shoulder is, not above it", () => {
-    for (const cut of ["hair_long", "hair_wave"]) for (const k of [kit, lite]) for (const face of [0, 2]) {
-      const { pos, tris } = grown(k, { ...man([cut, "tshirt_f"], { face }), sex: "f" }, 0), spots: number[][] = [], who = `${cut} ${face} ${k === lite ? "phone" : ""}`;
+    const shares = [0, 0, 0];
+    for (let k = 0; k < 400; k++) shares[partsOf(k * 7919).filter(p => p < 1).length]! += 1 / 400;
+    // (as many behind both shoulders as not, and few with it all in front)
+    expect(shares[0]).toBeGreaterThan(0.4); expect(shares[2]).toBeLessThan(0.22); expect(shares[2]).toBeGreaterThan(0.05);
+    // (four women, two of each)
+    const her = (cut: string, n: number) => ({ ...man([cut, "tshirt_f"], { ways: kit.header.ways.map((_, i) => (i === 5 ? n * 0.004 : 0)) }), sex: "f" as const }), all = Array.from({ length: 40 }, (_, n) => n), front = (n: number) => partsOf(seedOf(her("hair_long", n)))[1] < 1;
+    const four = [...all.filter(front).slice(0, 2), ...all.filter(n => !front(n)).slice(0, 2)];
+    expect(four).toHaveLength(4);
+    for (const cut of ["hair_long", "hair_wave"]) for (const k of [kit, lite]) for (const face of four) {
+      const f = her(cut, face), { pos, tris } = grown(k, f, 0), spots: number[][] = [], who = `${cut} ${face} ${k === lite ? "phone" : ""}`, forward = partsOf(seedOf(f))[1] < 1;
       for (let t = 0; t < tris.length; t += 3) for (let a = 0; a <= 6; a++) for (let b = 0; a + b <= 6; b++) spots.push([0, 1, 2].map(c => (pos[tris[t]! * 3 + c]! * a + pos[tris[t + 1]! * 3 + c]! * b + pos[tris[t + 2]! * 3 + c]! * (6 - a - b)) / 6));
       const back = (y: number) => Math.min(...spots.filter(p => Math.abs(p[0]!) < 0.02 && Math.abs(p[1]! - y) < 0.008).map(p => p[2]!));
       // (from the back of the head to the neck: it was 17 to 20 mm for straight hair, and hung over the hollow there)
       expect(back(1.555) - back(1.70), who).toBeGreaterThan(0.022);
+      // (kept behind her shoulder, none of it is on her chest: two thin strands were)
+      if (!forward) { expect(Math.max(...spots.filter(p => p[0]! > 0.03 && p[1]! < 1.45).map(p => p[2]!)), who).toBeLessThan(0.03); continue; }
       // (from the side: the first height with a hand's breadth between what falls in front and what falls behind. It was 1.57 to 1.60, by the jaw)
       let parts = 0;
       for (let y = 1.68; y > 1.44 && !parts; y -= 0.006) {
@@ -430,15 +440,15 @@ describe("hair and beards grown on the head", () => {
       const f = man(["hair_b"]), { pos, meta, tris } = grown(k, f, l), { h } = headOf(f), skin = kit.piece("skin_m");
       // (the places well inside the hairline: every skin point round about is all hair)
       let bare = 0, seen = 0;
-      for (let i = 0; i < skin.n; i += 3) {
+      for (let i = 0; i < skin.n; i++) {
         if (skin.paint![i * 4]! < 250 || skin.pos[i * 3 + 1]! < 1.66 || (skin.pos[i * 3 + 2]! > 0.05 && skin.pos[i * 3 + 1]! < 1.735)) continue;
         const o = [skin.pos[i * 3]!, skin.pos[i * 3 + 1]!, skin.pos[i * 3 + 2]!], m = [0, 1.62, 0.03], d = o.map((x, q) => x - m[q]!), r = Math.hypot(...d);
         seen++;
         if (!over(pos, meta, tris, m, d.map(x => x / r), r - 0.002)) bare++;
       }
       expect(h.at.length).toBeGreaterThan(0);
-      expect(seen).toBeGreaterThan(60);
-      // (at a middle distance two places over an ear, at the hair's own edge: 2 of 62)
+      expect(seen).toBeGreaterThan(150);
+      // (at a middle distance a few places over the ears, at the hair's own edge: 5 of 189)
       expect(bare / seen, `level ${l}`).toBeLessThan(l ? 0.04 : 0.02);
     }
   });
