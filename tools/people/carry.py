@@ -339,7 +339,10 @@ def lanyard(w, sex):
 def loop_round(O, c, u, v, n, off):
     a = np.linspace(0, 2 * np.pi, n, endpoint=False)
     dirs = np.cos(a)[:, None] * u + np.sin(a)[:, None] * v
-    return O.lay(c, dirs, off, smooth=1.2 * n / 44), dirs
+    # (as far out as the outermost thing under any of its breadth: laid by its middle, its edges went into the cloth)
+    side = np.cross(u, v)
+    far = np.max([np.linalg.norm(O.lay(c + side * k, dirs, off, smooth=1.2 * n / 44) - c - side * k, axis=1) for k in (-0.016, 0.0, 0.016)], axis=0)
+    return c + dirs * far[:, None], dirs
 
 
 def crossbag(w, sex):
@@ -358,7 +361,7 @@ def crossbag(w, sex):
         M = Shape()
         if lv != FAR:
             # (a coarser strap stands further off: its straight runs cut the corners of what it goes round)
-            pts, dirs = loop_round(O, c, u, Zf, (32, 16)[lv], (0.0075, 0.0115)[lv])
+            pts, dirs = loop_round(O, c, u, Zf, (32, 16)[lv], (0.0085, 0.0115)[lv])
             band(M, pts, dirs, (0.032, 0.038)[lv], 0.003, True, "dark", solid=lv == NEAR)
         # the bag: on the strap where it comes down the belly towards the hip
         fine, fd = loop_round(O, c, u, Zf, 44, 0.0075)
