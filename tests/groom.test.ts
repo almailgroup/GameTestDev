@@ -243,6 +243,24 @@ describe("hair and beards grown on the head", () => {
     }
   }, 30000);
 
+  it("long hair falls in behind the neck, and parts where the shoulder is, not above it", () => {
+    for (const cut of ["hair_long", "hair_wave"]) for (const k of [kit, lite]) for (const face of [0, 2]) {
+      const { pos, tris } = grown(k, { ...man([cut, "tshirt_f"], { face }), sex: "f" }, 0), spots: number[][] = [], who = `${cut} ${face} ${k === lite ? "phone" : ""}`;
+      for (let t = 0; t < tris.length; t += 3) for (let a = 0; a <= 6; a++) for (let b = 0; a + b <= 6; b++) spots.push([0, 1, 2].map(c => (pos[tris[t]! * 3 + c]! * a + pos[tris[t + 1]! * 3 + c]! * b + pos[tris[t + 2]! * 3 + c]! * (6 - a - b)) / 6));
+      const back = (y: number) => Math.min(...spots.filter(p => Math.abs(p[0]!) < 0.02 && Math.abs(p[1]! - y) < 0.008).map(p => p[2]!));
+      // (from the back of the head to the neck: it was 17 to 20 mm for straight hair, and hung over the hollow there)
+      expect(back(1.555) - back(1.70), who).toBeGreaterThan(0.022);
+      // (from the side: the first height with a hand's breadth between what falls in front and what falls behind. It was 1.57 to 1.60, by the jaw)
+      let parts = 0;
+      for (let y = 1.68; y > 1.44 && !parts; y -= 0.006) {
+        const z = spots.filter(p => p[0]! > 0.055 && Math.abs(p[1]! - y) < 0.004).map(p => p[2]!).sort((a, b) => a - b);
+        if (z.some((v, i) => i > 0 && v - z[i - 1]! > 0.03)) parts = y;
+      }
+      expect(parts, who).toBeGreaterThan(1.45);
+      expect(parts, who).toBeLessThan(1.565);
+    }
+  }, 30000);
+
   it("the hairline thins out: its lowest hairs are sparser than those a finger's breadth up", () => {
     for (const cut of ["hair_b", "hair_crop", "hair_slick"]) {
       const { pos, meta, of } = grown(kit, man([cut]), 0), much = (up: number, down: number) => {

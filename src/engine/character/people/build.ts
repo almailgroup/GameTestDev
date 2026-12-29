@@ -354,7 +354,7 @@ export function hairJob(kit: PeopleKit, f: Figure, level: number): HairJob | nul
 
 /**
  * How far out from the body's middle line what somebody wears comes, all round and from the collar down: hair let down hangs
- * outside it. (Measured off the points and the middles of the triangles, in 32 ways round and by the centimetre and a half.)
+ * outside it: over a rucksack's straps, but between her back and the bag, not out over that. (Measured off the points and the middles of the triangles, in 32 ways round and by the centimetre and a half.)
  */
 function clearOf(pieces: readonly Piece[], lod: number, f: Figure, kit: PeopleKit): Float32Array | null {
   if ((HANGS[grownOf(f).scalp ?? ""]?.kind ?? "none") === "none") return null;
@@ -367,10 +367,10 @@ function clearOf(pieces: readonly Piece[], lod: number, f: Figure, kit: PeopleKi
     if (d > far[r * WAYS + a]!) far[r * WAYS + a] = d;
   };
   for (const p of pieces) {
-    const ix = p.lods[lod]!, n = pointsOf(ix), v = moved(p, f, n, kit.header.shapes);
+    const ix = p.lods[lod]!, n = pointsOf(ix), v = moved(p, f, n, kit.header.shapes), bag = p.name.startsWith("backpack");
     for (let t = 0; t < ix.length; t += 3) for (const w of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.34, 0.33, 0.33], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]) {
       for (let c = 0; c < 3; c++) v3[c] = v[ix[t]! * 3 + c]! * w[0]! + v[ix[t + 1]! * 3 + c]! * w[1]! + v[ix[t + 2]! * 3 + c]! * w[2]!;
-      put();
+      if (!bag || v3[2]! > -0.105) put();
     }
   }
   return far;

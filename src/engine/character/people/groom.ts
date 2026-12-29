@@ -840,7 +840,11 @@ function farHair(g: Ground, f: Figure, at: Float32Array, worn: Worn, clear: Floa
   // (what hangs, out over what's worn)
   if (clear) {
     const off = clearBy(clear);
-    for (let i = 0; i < hair.n; i++) { const x = pos[i * 3]!, z = pos[i * 3 + 2]!, q = Math.hypot(x, z), by = Math.min(off(Math.atan2(x, -z), pos[i * 3 + 1]!, z > 0) + (z > 0 ? 0.022 : 0.012), z > 0 ? 0.24 : 1); if (q > 1e-4 && q < by) { pos[i * 3] = (x / q) * by; pos[i * 3 + 2] = (z / q) * by; } }
+    // (straight forward or back, whichever side of the shoulder it falls on, as falls.ts has it)
+    for (let i = 0; i < hair.n; i++) {
+      const x = pos[i * 3]!, y = pos[i * 3 + 1]!, to = pos[i * 3 + 2]! > 0 ? 1 : -1;
+      for (let t = 0, z = pos[i * 3 + 2]!; t < 24 && Math.abs(z) < 0.24 && Math.hypot(x, z) < off(Math.atan2(x, -z), y, true) + (to > 0 ? 0.024 : 0.014); t++) pos[i * 3 + 2] = z += to * 0.008;
+    }
   }
   return { hair: { ...hair, pos }, paint: it.c.paint };
 }
