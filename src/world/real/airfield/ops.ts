@@ -19,7 +19,7 @@ export type Airline = (typeof AIRLINES)[number];
 /** how often each is met */
 const SHARE: Record<Airline, number> = { fedex: 0.15, kuwait: 0.36, emirates: 0.14, qatar: 0.14, saudia: 0.11, etihad: 0.1 };
 
-export type Stage = "parked" | "push" | "start" | "out" | "roll" | "climb" | "approach" | "rollout" | "in" | "gone";
+export type Stage = "parked" | "push" | "start" | "out" | "roll" | "climb" | "approach" | "rollout" | "in" | "yours" | "gone";
 export interface Plane {
   id: number; airline: Airline; stage: Stage; stand: number;
   /** the ground under its main wheels, or that point in the air; which way its nose points (0: +z), nose up, right wing down */
@@ -110,6 +110,15 @@ const G = 9.81;
 const aside = (d: number, side: number) => side * SWING * ease((d - 6000) / 8500);
 
 export interface OpsOptions { /** how many are at the airport at once, and how many of those may be moving */ planes: number; busy: number; /** the pavement's height */ heightAt(x: number, z: number): number; random?: () => number }
+/** what the traffic's told of the one the player has (or left standing somewhere): `flown`, he's in it */
+export interface Yours { plane: Plane; flown: boolean; /** still where it stood */ atStand: boolean; /** seconds he's been out of it and well away */ left: number }
+/** at least so many are left at their stands, for the player to have */
+const KEEP = 4;
+/** the gates of the terminal one can walk about in (its 29 to 32): kept busy, so there's something at its windows */
+const SEEN = new Set(["229", "230", "231", "232"]);
+/** … and a plane stays longer there (s) */
+const STAY = 900;
+
 /** Somebody in the way: a person, a car. */
 export interface InTheWay { x: number; z: number }
 
@@ -122,6 +131,8 @@ export class Ops {
   private lastIn = 1e9;
   private tick = 0;
   clock = 0;
+  /** the player's own, if he has one */
+  yours: Yours | null = null;
   private readonly flat: (x: number, z: number) => number;
 
   constructor(private readonly o: OpsOptions) {
@@ -129,7 +140,9 @@ export class Ops {
     const all = standsOf(), order = all.map((_, i) => i).sort(() => this.rnd() - 0.5);
     // (the freight stands first for FedEx, so there's always one there)
     order.sort((a, b) => Number(all[b]!.cargo) - Number(all[a]!.cargo));
-    const cargo = order.filter(i => all[i]!.cargo).slice(0, 2), rest = order.filter(i => !all[i]!.cargo).slice(0, Math.max(0, o.planes - cargo.length));
+    // (then the gates seen from inside, all but one of them)
+    const gates = order.filter(i => SEEN.has(all[i]!.name)).slice(1);
+    const cargo = order.filter(i => all[i]!.cargo).slice(0, 2), rest = [...gates, ...order.filter(i => !all[i]!.cargo && !gates.includes(i))].slice(0, Math.max(0, o.planes - cargo.length));
     cargo.forEach((i, k) => this.park(i, k ? undefined : "fedex")); for (const i of rest) this.park(i);
   }
 
@@ -147,8 +160,45 @@ export class Ops {
   private park(i: number, airline?: Airline): Moving {
     const s = standsOf()[i]!, p = this.make("parked", i, airline);
     p.yaw = s.yaw; p.nx = s.x; p.nz = s.z; p.x = s.x - Math.sin(s.yaw) * BASE; p.z = s.z - Math.cos(s.yaw) * BASE; p.y = this.flat(p.x, p.z);
-    p.wait = 10 + this.rnd() * 200;
+    p.wait = 10 + this.rnd() * (SEEN.has(s.name) ? STAY : 200);
     return p;
+  }
+
+  // ---- the player's --------------------------------------------------------------------------------------
+  /** The one nearest its front door to (x, z), at its stand (or left there by the player), no further than `r` metres from it: or null. */
+  boardable(x: number, z: number, r = 11): Plane | null {
+    let best: Plane | null = null, least = r;
+    for (const p of this.planes) {
+      if (p.stage !== "parked" && !(p.stage === "yours" && this.yours?.plane === p && !this.yours.flown)) continue;
+      const d = nearDoor(p, x, z); if (d < least) { least = d; best = p; }
+    }
+    return best;
+  }
+  /** The player's got into this one: it's no longer the traffic's. */
+  take(p: Plane): void {
+    if (this.yours && this.yours.plane !== p) this.yours.plane.stage = "gone";
+    const again = this.yours?.plane === p; p.stage = "yours"; (p as Moving).way = null;
+    this.yours = { plane: p, flown: true, atStand: again ? this.yours!.atStand : true, left: 0 };
+  }
+  /** He's out of it: it stays where it is till he's well away. */
+  leave(): void { if (this.yours) { this.yours.flown = false; this.yours.left = 0; } }
+  /** Each step: is it off its stand yet; and once he's left it a while, far from him, it's gone. */
+  private mind(dt: number, inTheWay: readonly InTheWay[]): void {
+    const y = this.yours; if (!y) return;
+    const p = y.plane;
+    if (y.atStand && p.stand >= 0) { const s = standsOf()[p.stand]!; if (Math.hypot(p.x + Math.sin(p.yaw) * BASE - s.x, p.z + Math.cos(p.yaw) * BASE - s.z) > 25) y.atStand = false; }
+    if (y.flown) return;
+    const who = inTheWay[0], far = !who || Math.hypot(who.x - p.x, who.z - p.z) > (y.atStand ? 250 : 900);
+    y.left = far ? y.left + dt : 0;
+    if (y.left > 40) { if (y.atStand) { p.stage = "parked"; (p as Moving).wait = 200 + this.rnd() * 200; } else p.stage = "gone"; this.yours = null; }
+  }
+  /** Is the player's plane on this runway, over it, or coming down to it, so nobody else may use it? `reach` how far before its start counts, in the air */
+  private yoursOn(r: Strip, reach: number): boolean {
+    const p = this.yours?.plane; if (!p || this.yours!.atStand) return false;
+    const dx = p.x - r.x, dz = p.z - r.z, along = dx * r.ux + dz * r.uz, side = Math.abs(dx * r.uz - dz * r.ux), high = p.y - this.flat(p.x, p.z);
+    if (high < 4) return along > -60 && along < r.length + 60 && side < 90;
+    if (high > 500 || side > 220 + Math.max(0, -along) * 0.12) return false;
+    return along > -reach && along < r.length + 1500;
   }
 
   /** On by `dt` seconds. */
@@ -157,6 +207,7 @@ export class Ops {
     for (let left = Math.min(dt, 1); left > 1e-6;) { const h = Math.min(left, 0.05); left -= h; this.step(h, inTheWay); }
   }
   private step(dt: number, inTheWay: readonly InTheWay[]): void {
+    this.mind(dt, inTheWay);
     this.clock += dt; this.lastOff += dt; this.lastIn += dt; this.next -= dt; this.tick += dt;
     if (this.next <= 0) { this.next = 6; this.plan(); }
     for (const p of this.planes) {
@@ -170,17 +221,24 @@ export class Ops {
 
   // ---- who goes when ------------------------------------------------------------------------------------
   private plan(): void {
-    const { planes } = this, busy = planes.filter(p => p.stage !== "parked" && p.stage !== "climb").length, all = standsOf();
+    const { planes } = this, busy = planes.filter(p => p.stage !== "parked" && p.stage !== "climb" && p.stage !== "yours").length, all = standsOf();
     if (busy >= this.o.busy) return;
     const leaving = planes.filter(p => p.stage === "push" || p.stage === "start" || p.stage === "out" || p.stage === "roll").length, coming = planes.filter(p => p.stage === "approach" || p.stage === "rollout" || p.stage === "in").length;
     const go = () => {
-      const ready = planes.filter(p => p.stage === "parked" && p.wait <= 0).sort((a, b) => a.wait - b.wait);
+      // (always some left standing, for the player)
+      if (planes.filter(p => p.stage === "parked").length <= KEEP) return false;
+      // (and of the gates seen from inside, one's left only when a plane stands at all of them: they're never empty together)
+      const seen = (p: Moving) => SEEN.has(all[p.stand]!.name), full = planes.filter(p => p.stage === "parked" && seen(p)).length >= SEEN.size;
+      const ready = planes.filter(p => p.stage === "parked" && p.wait <= 0 && (full || !seen(p))).sort((a, b) => a.wait - b.wait);
       for (const p of ready.slice(0, 5)) if (this.free(all[p.stand]!.out, true, p)) { p.stage = "push"; p.way = all[p.stand]!.push; p.s = BASE; p.speed = 0; p.acc = 0; p.clear = 0; p.look = 0; p.beacon = true; this.onto(p, p.x, p.z); return true; }
       return false;
     };
     const come = () => {
+      if (this.yoursOn(ARRIVE, 9000)) return false;
       if (this.lastIn < 95 || planes.filter(p => p.stage !== "climb").length > this.o.planes) return false;
-      const taken = new Set(planes.map(p => p.stand)), open = all.map((_, i) => i).filter(i => !taken.has(i)).sort(() => this.rnd() - 0.5);
+      const taken = new Set(planes.filter(p => p.stage !== "yours" || this.yours?.atStand).map(p => p.stand)), open = all.map((_, i) => i).filter(i => !taken.has(i)).sort(() => this.rnd() - 0.5);
+      // (the gates seen from inside the terminal first)
+      open.sort((a, b) => Number(SEEN.has(all[b]!.name)) - Number(SEEN.has(all[a]!.name)));
       for (const i of open.slice(0, 6)) if (this.free(all[i]!.in, false, null)) { this.approach(i); return true; }
       return false;
     };
@@ -191,6 +249,8 @@ export class Ops {
     const a = { x: 0, z: 0 }, b = { x: 0, z: 0 }, c = { x: 0, z: 0 }, d = { x: 0, z: 0 };
     for (const q of this.planes) {
       if (q === me || q.stage === "parked" || q.stage === "climb" || q.stage === "roll") continue;
+      // (the player's goes where he likes: only nobody backs out into it)
+      if (q.stage === "yours") { if (leaving && me && !this.yours?.atStand && q.y - this.flat(q.x, q.z) < 15 && Math.hypot(q.x - me.x, q.z - me.z) < 190) return false; continue; }
       const st = standsOf()[q.stand]!, w = q.stage === "push" || q.stage === "start" || q.stage === "out" ? st.out : st.in, from = q.stage === "out" || q.stage === "in" ? q.s : 0;
       for (let s = 0; s < way.length; s += 24) {
         way.at(s, a);
@@ -217,9 +277,27 @@ export class Ops {
     for (const q of this.planes) {
       if (q === p || q.stage === "climb" || q.stage === "approach" || q.stage === "roll") continue;
       // (one at its stand is off the way, whatever it seems)
-      if (q.stage === "parked") continue;
+      if (q.stage === "parked" || (q.stage === "yours" && (this.yours?.atStand || q.y - this.flat(q.x, q.z) > 15))) continue;
       const sx = Math.sin(q.yaw), sz = Math.cos(q.yaw), mx = q.x + sx * 8, mz = q.z + sz * 8;
-      if (Math.hypot(mx - p.x, mz - p.z) > reach + 90 || (mx - p.x) * fx + (mz - p.z) * fz < 0) continue;
+      if (Math.hypot(mx - p.x, mz - p.z) > reach + 90) continue;
+      // Where two ways run together, whoever's nearer the meeting (or just backed out there) goes first, and the other stops well short of it.
+      let won = false;
+      if (p.stage !== "push" && (q.stage === "out" || q.stage === "in" || q.stage === "start" || q.stage === "push") && p.still < 90) {
+        const starting = q.stage === "start" || q.stage === "push", v = starting ? standsOf()[q.stand]!.out : (q as Moving).way!, qs = starting ? 0 : (q as Moving).s, b = AHEAD[0]!; let me = -1, them = 1e9;
+        for (let s = 0; s < Math.min(reach + 60, 170); s += 10) {
+          w.at(p.s + s, a);
+          for (let t = 0; t < 110; t += 11) { v.at(qs + t, b); if (Math.hypot(a.x - b.x, a.z - b.z) < 46) { if (me < 0) me = s; if (t < them) them = t; break; } }
+        }
+        // (settled once for the two of them, till they're clear of each other)
+        const pair = Math.min(p.id, q.id) * 1e5 + Math.max(p.id, q.id);
+        if (me < 0) this.first.delete(pair);
+        else {
+          if (!this.first.has(pair)) this.first.set(pair, starting || them < me || (them === me && q.id < p.id) ? q.id : p.id);
+          won = this.first.get(pair) === p.id;
+          if (!won) least = Math.min(least, Math.max(0, me - 12));
+        }
+      }
+      if ((mx - p.x) * fx + (mz - p.z) * fz < 0) continue;
       // Well clear of them. But one backing out goes on (it began with nobody near: they wait for it), and of
       // two waiting for each other the one that's been here longer goes, if there's room to pass at all.
       if (q.stage === "push" && p.stage !== "push") {
@@ -229,7 +307,7 @@ export class Ops {
         for (let s = 4; s < reach + 60; s += 8) { w.at(p.s + s, a); if (AHEAD.some(b => Math.hypot(a.x - b.x, a.z - b.z) < 46)) { least = Math.min(least, s - 12); break; } }
         continue;
       }
-      const mine = p.stage === "push" || (p.still > 5 && (q as Moving).still > 5 && p.id < q.id && q.stage !== "push" && q.stage !== "start");
+      const mine = p.stage === "push" || (won && (q as Moving).still > 3) || (p.still > 5 && (q as Moving).still > 5 && p.id < q.id && q.stage !== "push" && q.stage !== "start");
       for (let s = mine ? 2 : 6; s < reach + 60; s += 8) {
         w.at(p.s + s, a);
         const near = mine ? Math.min(Math.hypot(a.x - q.x - sx * 27, a.z - q.z - sz * 27), Math.hypot(a.x - mx, a.z - mz), Math.hypot(a.x - q.x + sx * 22, a.z - q.z + sz * 22)) < 34 : Math.hypot(a.x - mx, a.z - mz) < 58;
@@ -290,8 +368,8 @@ export class Ops {
           const t = p.s - p.d - 120; p.rudder = t > 0 && t < 90 ? Math.sin(t / 90 * Math.PI * 2) * 0.8 : p.rudder * (1 - dt); p.elevator = t > 90 && t < 180 ? Math.sin((t - 90) / 90 * Math.PI * 2) * 0.8 : p.elevator * (1 - dt);
         }
         if (p.way!.length - p.s < 0.25 && p.speed < 0.15) {
-          if (p.stage === "in") { p.stage = "parked"; p.speed = 0; p.acc = 0; p.wait = 150 + this.rnd() * 420; p.way = null; }
-          else { p.wait += dt; if (p.wait > 5) { p.stage = "roll"; p.landing = true; p.d = (p.nx - DEPART.x) * DEPART.ux + (p.nz - DEPART.z) * DEPART.uz; p.side = (p.nx - DEPART.x) * DEPART.uz - (p.nz - DEPART.z) * DEPART.ux; p.hold = p.d; p.rot = 0; p.turn = 0; p.vy = 0; } }
+          if (p.stage === "in") { p.stage = "parked"; p.speed = 0; p.acc = 0; p.wait = (SEEN.has(standsOf()[p.stand]!.name) ? STAY : 150) + this.rnd() * 420; p.way = null; }
+          else { if (!this.yoursOn(DEPART, 4000)) p.wait += dt; if (p.wait > 5) { p.stage = "roll"; p.landing = true; p.d = (p.nx - DEPART.x) * DEPART.ux + (p.nz - DEPART.z) * DEPART.uz; p.side = (p.nx - DEPART.x) * DEPART.uz - (p.nz - DEPART.z) * DEPART.ux; p.hold = p.d; p.rot = 0; p.turn = 0; p.vy = 0; } }
         } else if (p.stage === "out" && p.wait !== 0) p.wait = 0;
         break;
       }
@@ -339,12 +417,14 @@ export class Ops {
         if (p.d + BASE >= to) { p.stage = "in"; p.way = st.in; p.s = p.d + BASE - to; p.clear = 0; p.look = 0; p.clear = 1e9; this.onto(p, p.nx, p.nz); }
         break;
       }
-      case "gone": break;
+      case "yours": case "gone": break;
     }
   }
+  /** of two whose ways run together (by both their numbers), which goes first */
+  private readonly first = new Map<number, number>();
   /** lined up, or on its way to be */
   private lining = 0;
-  private runwayFree(p: Moving): boolean { return this.lastOff > 55 && (this.lining === 0 || this.lining === p.id) && !this.planes.some(q => q.stage === "roll"); }
+  private runwayFree(p: Moving): boolean { return this.lastOff > 55 && (this.lining === 0 || this.lining === p.id) && !this.planes.some(q => q.stage === "roll") && !this.yoursOn(DEPART, 7000); }
 
   /** On its new way from here: what little it's off the line by (`rot`, `turn`), taken up over the first metres (from `d`). */
   private onto(p: Moving, x: number, z: number): void { p.way!.at(p.s, P); p.rot = x - P.x; p.turn = z - P.z; p.d = p.s; }
@@ -374,6 +454,10 @@ export class Ops {
 
   /** Down the glide path: in from the side, on to the centre line, flared, and on to the runway. */
   private fly(p: Moving, dt: number): void {
+    // (the player's on the runway, or coming down just before it: round again. Not from the last few metres)
+    if (dt && p.d > -2600 && p.d < -350 && this.yoursOn(ARRIVE, 3200)) {
+      p.stage = "climb"; p.wait = 0; p.bank = p.roll; p.turn = 0; p.hold = this.rnd() < 0.5 ? -1 : 1; p.acc = 0; return;
+    }
     const e = 30, near = (aside(-p.d - e, p.side) - aside(-p.d + e, p.side)) / (2 * e);
     p.d += p.speed / Math.hypot(1, near) * dt;
     const out = -p.d, side = aside(out, p.side), ahead = aside(out - e, p.side), back = aside(out + e, p.side), slope = (ahead - back) / (2 * e), bend = (ahead - 2 * side + back) / (e * e);
@@ -398,6 +482,11 @@ export class Ops {
 
   /** Straight into the middle of a working day. */
   warm(seconds: number, dt = 0.1): void { for (let t = 0; t < seconds; t += dt) this.step(dt, []); }
+}
+/** How near (x, z) is to a plane's nose and front doors, m: to the middle line of its front, less half its width. */
+export function nearDoor(p: { x: number; z: number; yaw: number }, x: number, z: number): number {
+  const s = Math.sin(p.yaw), c = Math.cos(p.yaw), dx = x - p.x, dz = z - p.z, ahead = dx * s + dz * c, left = dx * c - dz * s;
+  return Math.max(0, Math.hypot(left, ahead - clamp(ahead, 19, 30)) - 3);
 }
 const P = { x: 0, z: 0 }, AHEAD = Array.from({ length: 9 }, () => ({ x: 0, z: 0 }));
 /** `v` toward `to`, most of the way in `t` seconds */

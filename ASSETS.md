@@ -455,6 +455,13 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   project's owner as `earth.glb` (64 MB, not committed). Changed: turned the right way up, made smaller (8192 to 4096
   and 2048 pixels), the sea's one flat blue deepened, the night's lights kept without its land. Its ball itself isn't
   shipped: the opening's shader draws a perfectly round one (`src/intro/earth.ts`).
+- **`public/assets/far/far-land.webp`, `far-city.webp`** (and `-phone`): the country and Greater Kuwait City as they're seen from a plane
+  high up, from the same **Sentinel-2 cloudless 2016** by EOX as below and under the same licence (CC BY 4.0); its colours
+  changed (the burnt-out desert toned down, the open sea evened, the sea marked in the alpha). `tools/build-far-ground.py`.
+  Fetched only when somebody first gets into a plane or flies the hover camera up. The roads' smears are filled in from
+  beside them and put back as thin grey lines from the map's own roads (OpenStreetMap, as above).
+- **`public/assets/far/far-towns.bin`**: every building of the map as a box, made from the game's own building tiles
+  (`tools/build-far-buildings.mjs`; the same sources and licences as those). Fetched with the two above.
 - **`near1.webp`, `near2.webp`, `near3.webp`:** the Gulf, Kuwait and Kuwait City from **Sentinel-2 cloudless 2016** by
   EOX IT Services GmbH (https://cloudless.eox.at), "Contains modified Copernicus Sentinel data 2016 & 2017", licence
   **CC BY 4.0** (the 2016 and 2017 mosaics are; the later ones are non-commercial: don't use those). Changed: its

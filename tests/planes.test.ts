@@ -67,6 +67,20 @@ describe("a working day", () => {
     for (const [id, s] of seen) for (let i = 1; i < s.length; i++) if (s[i] !== "gone") expect(order.indexOf(s[i]!), `${id}: ${s.join(" ")}`).toBe((order.indexOf(s[i - 1]!) + 1) % order.length);
   }, 60000);
 
+  it("keeps the gates one sees from inside the terminal busy: three or four of them with a plane, all day", () => {
+    const seen = new Set(["229", "230", "231", "232"]), all = standsOf(); expect(all.filter(s => seen.has(s.name)).length).toBe(4);
+    for (const [planes, busy, seed] of [[14, 7, 3], [14, 7, 41], [9, 5, 11]] as const) {
+      const o = ops(seed, planes, busy); let least = 9, most = 0, off = 0; const was = new Map<number, Stage>();
+      for (let t = 0; t < 5400; t += 0.1) {
+        o.update(0.1); most = Math.max(most, o.planes.length);
+        least = Math.min(least, o.planes.filter(p => p.stage === "parked" && seen.has(all[p.stand]!.name)).length);
+        for (const p of o.planes) { if (p.stage === "climb" && was.get(p.id) === "roll") off++; was.set(p.id, p.stage); }
+      }
+      // (no more planes for it, and they come and go as they did)
+      expect(least, `${planes}, ${seed}`).toBeGreaterThanOrEqual(3); expect(most).toBeLessThanOrEqual(planes + 3); expect(off).toBeGreaterThan(planes === 14 ? 20 : 13);
+    }
+  }, 60000);
+
   it("stops for somebody in its way, and goes on when they've gone", () => {
     const o = ops(5); let p: Plane | undefined;
     for (let t = 0; t < 1500 && !p; t += 0.1) { o.update(0.1); p = o.planes.find(q => q.stage === "out" && q.speed > 8); }

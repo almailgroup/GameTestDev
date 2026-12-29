@@ -1,7 +1,8 @@
 # Kuwait International Airport
 
 At its real place in real-size Kuwait: three runways, their taxiways and aprons, Terminals 1 to 5, the
-state's pavilion, the control tower and the hangars. No aeroplanes yet; the field is laid out for them.
+state's pavilion, the control tower and the hangars, with planes that come and go by themselves and that the player can fly
+([flying.md](flying.md)).
 
 ## Where it comes from
 
@@ -50,5 +51,10 @@ The terminals can't be entered yet.
   anybody's way runs against its own; one behind another waits; all of them stop for you, or for a car being driven.
 - **What's drawn** (`Planes.ts`, `planeModel.ts`): three levels of detail of one model (ASSETS.md), painted by one of six
   pictures; its lamps from miles off, its shadow, its tyres' smoke; solid to walk or drive into when you're beside it.
+- **Where two meet:** of two planes whose ways run together, the nearer to where they meet goes first and the other holds
+  12 m short of it; so nobody waits for somebody who's waiting for them.
+  The gates seen from inside Terminal 2 (its 29 to 32, stands 229 to 232) are filled first and left one at a time, so three or
+  four of them always have a plane.
+- **The player's:** any plane on its stand can be taken (docs/flying.md); the others hold, wait or go around for it.
 - `tests/planes.test.ts` works through hours of it: nobody touches anybody, nothing jumps or jerks, every landing's soft.
 - `&planes=0` on the game's address leaves them out, to compare.

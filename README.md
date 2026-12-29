@@ -162,7 +162,9 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     and ten kinds of weather, clear to a thunderstorm, fog and a dust storm (toz). The panel's "Sky and weather" section sets the hour,
     the day's length and the weather; so does the address: `?time=18.2&weather=toz&day=0`.
   - **Planes at the airport** (`src/world/real/airfield/`): a FedEx freighter and five airlines' jets, parked, pushed back,
-    taxiing, taking off and landing by themselves all day and night (docs/airport.md).
+    taxiing, taking off and landing by themselves all day and night (docs/airport.md). Walk up to one and fly it: a real
+    flight model with help for the thumbs, six views with a working flight deck, the whole country from 10 km up
+    ([docs/flying.md](docs/flying.md)).
   - **Sound** (`src/engine/audio/`): a soundscape that follows the place, the hour and the weather.
     Desert wind over the sand (with a thin whistle over the dunes, and a roar in a dust storm),
     softer in the city; the ring roads' distant hum, heaviest in the morning and afternoon rushes;
@@ -261,6 +263,23 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `U` | YouTube on the car's screen |
 | `Drag` | Look round |
 | `Scroll` | Camera nearer or further |
+
+| Flying a plane | |
+| --- | --- |
+| `↑`, `↓`, `←`, `→` | Fly: nose down or up; bank left or right; it holds what you leave |
+| `W` | More power; in the air it stays where you leave it |
+| `S` | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
+| `A`, `D` | Rudder, and the nose wheel |
+| `Space` | Wheel brakes |
+| `G` | Gear up or down |
+| `R`, `F` | Flaps in or out |
+| `B` | Spoilers |
+| `X` | Autopilot; before a runway it lands; on the ground, to the runway |
+| `Drag` | Look round |
+| `V` | The view: behind, closer, flight deck, wing, tail, fly-by |
+| `L` | Lights |
+| `H` | Landing cross on or off |
+| `E` | Enter Plane; stopped, get out |
 
 | Anywhere | |
 | --- | --- |
@@ -376,6 +395,23 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | D-pad up | YouTube on the car's screen; with it up, the D-pad moves about it, A plays, B closes |
 | RB | Camera nearer or further |
 
+| Flying a plane | |
+| --- | --- |
+| Left stick | Fly: nose down or up; bank left or right; it holds what you leave |
+| RT | More power; in the air it stays where you leave it |
+| LT | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
+| LB, RB | Rudder, and the nose wheel |
+| A | Wheel brakes |
+| D-pad up | Gear up or down |
+| D-pad left, right | Flaps in or out |
+| D-pad down | Spoilers |
+| X | Autopilot; before a runway it lands; on the ground, to the runway |
+| Right stick | Look round |
+| Touchpad, Right stick pressed | The view: behind, closer, flight deck, wing, tail, fly-by |
+| Left stick pressed | Lights |
+| B | Landing cross on or off |
+| Y | Enter Plane; stopped, get out |
+
 | Anywhere | |
 | --- | --- |
 | Menu | Menu: settings, viewpoints, controls, photo mode, flying |
@@ -466,12 +502,25 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Get out | Get out |
 | Right side | Drag to look round |
 
+| Flying a plane | |
+| --- | --- |
+| Left side | Touch and pull down: nose up; to the sides, bank |
+| Power | More power (hold); in the air it stays where you leave it |
+| Brake | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
+| ◀, ▶ | Rudder, and the nose wheel (hold) |
+| Gear | Gear up or down |
+| Flaps −, Flaps + | Flaps in or out |
+| Spoilers | Spoilers |
+| Auto, Runway | The autopilot; on the ground, to the runway |
+| Right side | Drag to look round |
+| Enter Plane, Get out | There by a plane's nose, and once it's stopped |
+
 | Along the top | |
 | --- | --- |
 | Map | Drag to move, pinch to zoom; tap a place to make it your destination |
 | Phone | Your phone: use its screen as your own; Phone again puts it away |
 | Car | Bring a vehicle |
-| View | First person, or from behind (walking and driving) |
+| View | First person, or from behind (walking and driving); flying a plane, the next view |
 | Fly | Fly over the map: the stick, Up, Down, Fast, Land |
 | Photo | Photo mode: the stick, Up and Down; tap the screen to bring the panel back |
 | Menu | Map, viewpoints, settings, controls |

@@ -33,7 +33,7 @@ import { InlineStreets, paintsGround, WorkerStreets, type SignsJob, type StreetL
 import { loadIndex, loadOverview, loadTile, TerrainGrid, type RealOverview } from "./tiles";
 import { makeFixture } from "./fixture";
 import { FOG } from "../env/fog3d";
-import { makeWater } from "../kuwait/water";
+import { dayOnSea, makeWater } from "../kuwait/water";
 import { FIELD_N, SHORE_GLSL, WINDOW, loadShore, pieceKinds, type ShoreData } from "./shore";
 import { withBasins } from "./basins";
 import { ShoreAtlas } from "./shoreAtlas";
@@ -326,6 +326,8 @@ export class RealWorld {
     return s?.near?.grid ?? s?.fineGrid ?? s?.far?.grid ?? s?.coarseGrid ?? null;
   }
 
+  /** From high up (`far` 0 … 1 the far land there, `over` 1 it covers everything): the near sea only as far as the tiles, `edge` m, then the far one; `chart`: land and sea by the far one's pictures. */
+  seaOut(far: number, over: number, edge: number, chart: SeaChart | null): void { const s = this.sea; if (!s) return; s.mesh.visible = over < 0.999; const on = far > 0.004 && !!chart && edge > 0; s.letGo(on ? edge + 1100 : 1e8, on ? edge + 2300 : 1e9, chart, far); }
   /** the sea's clock, s: what its waves go by */
   get seaTime(): number { return this.time.value; }
 
@@ -425,6 +427,8 @@ export class RealWorld {
   /** the tile data there is for (i, j) (null: none, or not loaded) */
   tile(i: number, j: number): RealTile | null { return this.data.get(tileKey(i, j)) ?? null; }
 
+  /** how much of a tile's buildings is on the screen: 0 nothing (yet), 1 the skyline, 2 all of them (far/FarTowns.ts draws the rest) */
+  drawnAt(i: number, j: number): 0 | 1 | 2 { const b = this.slotAt(i, j)?.blocks; return !b || !b.build.group.visible ? 0 : b.lod === 2 ? 1 : 2; }
   /** a tile's buildings as drawn (null: none, or not yet) */
   blocksOf(i: number, j: number): { lod: 0 | 1 | 2; triangles: number; group: THREE.Group } | null {
     const b = this.slotAt(i, j)?.blocks;
@@ -1366,6 +1370,7 @@ export class RealWorld {
 const AGAIN = 60;
 
 /** the sea round the focus: the game's water, told the depth and the coast over WINDOW × WINDOW tiles (past the far ring) */
+type SeaChart = { land: THREE.Texture; city: THREE.Texture; landAt: THREE.Vector4; cityAt: THREE.Vector4 };
 class RealSea {
   readonly mesh: THREE.Mesh;
   private readonly N = WINDOW * 32;
@@ -1407,13 +1412,18 @@ class RealSea {
     this.mesh.userData.open = this.open;
   }
 
+  letGo(from: number, to: number, chart: SeaChart | null, far: number): void {
+    const u = this.uniforms; (u.farOut!.value as THREE.Vector2).set(from, to); u.pale!.value = 1 + (dayOnSea() - 1) * far;
+    if (chart && u.farLand!.value !== chart.land) { u.farLand!.value = chart.land; u.farCity!.value = chart.city; u.farLandAt!.value = chart.landAt; u.farCityAt!.value = chart.cityAt; }
+  }
+
   /** Look round from (x, z): the ways any tile with sea in it lies, as far as the world's drawn (its edge fades out: fog3d.ts). */
   private lookRound(x: number, z: number): void {
     this.fromX = x; this.fromZ = z;
     this.fromEdge = FOG.fogEdge.value.w;
     this.open.fill(0);
     // (looked round from a little way off next time: every tile counts as that much nearer and wider)
-    const slack = AGAIN * 1.5, R = Math.min(19000, this.fromEdge) + slack, n = this.open.length, turn = Math.PI * 2;
+    const slack = AGAIN * 1.5, R = Math.min(this.uniforms.farOut!.value.y < 2e4 ? this.uniforms.farOut!.value.y : 19000, this.fromEdge) + slack, n = this.open.length, turn = Math.PI * 2;
     const [i0, j0] = tileOf(x - R, z - R), [i1, j1] = tileOf(x + R, z + R);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const cx = (i + 0.5) * TILE - x, cz = (j + 0.5) * TILE - z, d = Math.hypot(cx, cz), r = TILE * 0.7072 + slack;

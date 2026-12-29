@@ -15,6 +15,7 @@ export type People = "few" | "some" | "many" | "crowded";
 export type View = "near" | "medium" | "far" | "ultra";
 export type Weather = "clear" | "few" | "partly" | "cloudy" | "overcast" | "winter" | "storm" | "mist" | "haze" | "toz";
 export type SpeedUnit = "kmh" | "mph";
+export type PlaneView = "chase" | "close" | "cockpit" | "wing" | "tail" | "flyby";
 export type DriveView = "behind" | "seat";
 export type WalkView = "behind" | "eyes";
 
@@ -46,6 +47,8 @@ export interface OptionValues {
   "controls.invert": boolean;
   /** a stick's dead middle, 0 … 1 of its reach */
   "controls.deadZone": number;
+  /** flying a plane: the stick pushed up lifts the nose (off: pulled back lifts it, as in a cockpit) */
+  "controls.invertPitch": boolean;
   "controls.vibration": boolean;
   "controls.hints": boolean;
   "gameplay.speed": SpeedUnit;
@@ -53,6 +56,12 @@ export interface OptionValues {
   "gameplay.driveView": DriveView;
   /** the view on foot: behind the player, or from their own eyes */
   "gameplay.walkView": WalkView;
+  /** the view flying a plane (playground/fly/PlaneCams.ts) */
+  "gameplay.planeView": PlaneView;
+  /** the plane's computers fly with you, or leave most of it to you */
+  "gameplay.flightHelp": "full" | "less";
+  /** the small cross by the speed that leads down to a runway */
+  "gameplay.landingGuide": boolean;
   "gameplay.miniMap": boolean;
   /** thirst, hunger and the heat tell on him; and the bars that show how he is */
   "gameplay.needs": boolean;
@@ -102,11 +111,15 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "controls.stick": [1, num(0.2, 3)],
   "controls.invert": [false, bool],
   "controls.deadZone": [0.14, num(0.05, 0.3)],
+  "controls.invertPitch": [false, bool],
   "controls.vibration": [true, bool],
   "controls.hints": [true, bool],
   "gameplay.speed": ["kmh", one("kmh", "mph")],
   "gameplay.driveView": ["behind", one("behind", "seat")],
   "gameplay.walkView": ["behind", one("behind", "eyes")],
+  "gameplay.planeView": ["chase", one("chase", "close", "cockpit", "wing", "tail", "flyby")],
+  "gameplay.flightHelp": ["full", one("full", "less")],
+  "gameplay.landingGuide": [true, bool],
   "gameplay.miniMap": [true, bool],
   "gameplay.needs": [true, bool],
   "gameplay.bars": [true, bool],
