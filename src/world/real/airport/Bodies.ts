@@ -139,7 +139,7 @@ export class Bodies {
     const { rows, wide } = rowOf(u);
     for (const cards of [false, true]) {
       const lot = this.people.filter(d => d.cards === cards); if (!lot.length) continue;
-      const phone = this.o.mobile, n2 = phone ? 0 : 3, n1 = phone ? 4 : 12, fine: [number, number, number][] = [];
+      const phone = this.o.mobile, n2 = phone ? 0 : 2, n1 = phone ? 4 : 10, fine: [number, number, number][] = [];
       if (far >= 1) for (let k = 0; k < n1; k++) fine.push([far - 1, 5200, 5900 * 3]);
       if (far >= 2) for (let k = 0; k < n2; k++) fine.push([far - 2, 12200, 18200 * 3]);
       let v = 0, i = 0; for (const d of lot) { v += d.far!.attributes.position!.count; i += d.far!.index!.count; } for (const f of fine) { v += f[1]; i += f[2]; }
@@ -203,7 +203,7 @@ export class Bodies {
     const kit = this.assets.people!.kit, tailor = this.assets.people!.tailor, far = kit.levels - 1; if (!tailor || tailor.lost) return;
     for (const b of this.batches) for (let level = far - 1; level >= Math.max(0, far - 2); level--) {
       const slots = b.slots.filter(s => s.level === level); if (!slots.length) continue;
-      const reach = level === far - 2 ? 3.4 : this.o.mobile ? 6 : 13, want = near.filter(([id, m]) => m < reach && this.people[id]!.batch === b).slice(0, slots.length).map(([id]) => this.people[id]!);
+      const reach = level === far - 2 ? 3.4 : this.o.mobile ? 6 : 11, want = near.filter(([id, m]) => m < reach && this.people[id]!.batch === b).slice(0, slots.length).map(([id]) => this.people[id]!);
       for (const s of slots) if (s.of && !want.includes(s.of) && (near.find(q => q[0] === s.of!.id)?.[1] ?? 99) > reach * 1.25) this.release(s);
       for (const d of want) {
         if (d.slot && d.slot.level <= level || d.asked || !tailor.free) continue;

@@ -59,7 +59,7 @@ export class Greens {
     }
     near.sort((a, b) => a.d - b.d);
     // (so many at most: the furthest of them grown small, so the next one along doesn't jump in)
-    const most = this.mobile ? 10 : 26, far = near.length > most ? near[most]!.d : reach; if (near.length > most) near.length = most;
+    const most = this.mobile ? 10 : 22, far = near.length > most ? near[most]!.d : reach; if (near.length > most) near.length = most;
     for (const m of this.models.values()) for (const e of m.mesh) e.count = 0;
     let fine = this.mobile ? 0 : 2; this.stats.drawn = 0;
     for (const { g, d } of near) {

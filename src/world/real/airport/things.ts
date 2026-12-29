@@ -23,7 +23,7 @@ export const strip = (m: Mesher, x: number, y: number, z: number, w: number, d: 
 /** a barrier's post, and the strap from one to the next */
 export function posts(m: Mesher, pts: readonly (readonly [number, number])[]): void {
   for (const [k, p] of pts.entries()) {
-    m.cyl(p[0], 0, p[1], 0.16, 0.15, 0.03, m.lite ? 7 : 10, CHAR); m.cyl(p[0], 0.03, p[1], 0.028, 0.028, 0.92, m.lite ? 4 : 6, STEEL, !m.lite);
+    m.cyl(p[0], 0, p[1], 0.16, 0.15, 0.03, m.lite ? 7 : 9, CHAR); m.cyl(p[0], 0.03, p[1], 0.028, 0.028, 0.92, m.lite ? 4 : 6, STEEL, false);
     const q = pts[k + 1];
     if (q) { m.box((p[0] + q[0]) / 2, 0.86, (p[1] + q[1]) / 2, Math.abs(q[0] - p[0]) || 0.012, 0.055, Math.abs(q[1] - p[1]) || 0.012, TEAL, { under: true, skip: "" }); }
   }
@@ -145,11 +145,11 @@ export function seats(n: number, c: Mat, both = true): Item {
 /** where a phone's charged, standing: a slim table with sockets, a light over it */
 export const charger = (): Item => ({ w: 2, d: 0.6, h: 1.1, solid: [{ x: 0, z: 0.3, w: 2, d: 0.5, h: 1.05 }], spots: [{ kind: "browse", x: -0.6, z: 1.0, yaw: Math.PI }, { kind: "browse", x: 0.6, z: 1.0, yaw: Math.PI }], draw: m => { m.box(0, 1.0, 0.3, 2, 0.06, 0.56, TIMBER, { under: true }); for (const s of [-1, 1]) m.box(s * 0.85, 0, 0.3, 0.08, 1, 0.4, CHAR); m.box(0, 1.06, 0.3, 1.5, 0.1, 0.1, CHAR); for (let k = 0; k < 6; k++) for (const s of [-1, 1]) m.box(-0.62 + k * 0.25, 1.085, 0.3 + s * 0.052, 0.07, 0.05, 0.006, k % 2 ? GLOW : WHITE); } });
 /** a row of luggage trolleys pushed into one another, along x */
-export const trolleys = (n: number): Item => ({ w: 0.95 + n * 0.24, d: 0.62, h: 1.05, solid: [{ x: 0, z: 0.31, w: 0.9 + n * 0.24, d: 0.6, h: 1 }], draw: m => { for (let k = 0; k < n; k += m.lite ? 2 : 1) m.at(-0.12 * (n - 1) + k * 0.24, 0, 0.31, Math.PI / 2, () => trolley(m)); } });
+export const trolleys = (n: number): Item => ({ w: 0.95 + n * 0.24, d: 0.62, h: 1.05, solid: [{ x: 0, z: 0.31, w: 0.9 + n * 0.24, d: 0.6, h: 1 }], draw: m => { for (let k = 0; k < n; k += m.lite ? 2 : 1) m.at(-0.12 * (n - 1) + k * 0.24, 0, 0.31, Math.PI / 2, () => trolley(m, k > 0 && k < n - 2)); } });
 /** one luggage trolley, pushed towards +z: its handle at the back */
-export function trolley(m: Mesher): void {
-  for (const s of [-1, 1]) { m.bar([s * 0.26, 0.17, 0.42], [s * 0.2, 0.17, -0.42], 0.03, STEEL); m.bar([s * 0.24, 0.17, -0.4], [s * 0.24, 1.0, -0.52], 0.03, STEEL); m.box(s * 0.24, 0, -0.36, 0.035, 0.12, 0.12, BLACK); }
-  m.box(0, 0, 0.36, 0.035, 0.12, 0.12, BLACK); m.box(0, 0.17, 0, 0.44, 0.02, 0.8, STEEL, { under: true }); m.bar([-0.26, 1.0, -0.52], [0.26, 1.0, -0.52], 0.045, TEAL); m.box(0, 0.72, -0.44, 0.44, 0.2, 0.1, STEEL); if (!m.lite) m.box(0, 0.45, -0.435, 0.46, 0.03, 0.02, STEEL);
+export function trolley(m: Mesher, nested = false): void {
+  for (const s of [-1, 1]) { m.bar([s * 0.26, 0.17, 0.42], [s * 0.2, 0.17, -0.42], 0.03, STEEL); m.bar([s * 0.24, 0.17, -0.4], [s * 0.24, 1.0, -0.52], 0.03, STEEL); if (!nested) m.box(s * 0.24, 0, -0.36, 0.035, 0.12, 0.12, BLACK); }
+  if (!nested) m.box(0, 0, 0.36, 0.035, 0.12, 0.12, BLACK); m.box(0, 0.17, 0, 0.44, 0.02, 0.8, STEEL, { under: true }); m.bar([-0.26, 1.0, -0.52], [0.26, 1.0, -0.52], 0.045, TEAL); m.box(0, 0.72, -0.44, 0.44, 0.2, 0.1, STEEL); if (!m.lite && !nested) m.box(0, 0.45, -0.435, 0.46, 0.03, 0.02, STEEL);
 }
 export const bin3 = (): Item => ({ w: 1.2, d: 0.42, h: 1.05, draw: m => { for (let k = 0; k < 3; k++) { m.box((k - 1) * 0.4, 0, 0.21, 0.38, 1.0, 0.4, STEEL, { front: [CHAR, TEAL, OAK][k]! }); m.box((k - 1) * 0.4, 0.78, 0.415, 0.24, 0.1, 0.01, BLACK); } } });
 /** an information desk, round: two clerks inside it */
