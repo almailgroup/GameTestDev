@@ -331,27 +331,65 @@ function shaded(tris) {
   return tris;
 }
 
-function wheels(tris) {
+/** the wheel's own shape made simpler, closed (`turned`: see below); null if it can't be had whole and small enough */
+function spokes(tris, turned) {
   // (what's seen of it from outside: its back closed dark by the drawn one's)
   const S = new Float32Array(tris.length * 9);
   tris.forEach((t, i) => { for (let k = 0; k < 3; k++) S.set(t.v[k].p, i * 9 + k * 3); });
   const { seen } = visible(S, tris.length, { res: 0.003, dirs: [[-1, 0, 0], [-1, 0.45, 0], [-1, -0.45, 0], [-1, 0, 0.45], [-1, 0, -0.45], [-0.6, 0, 1], [-0.6, 0, -1], [-0.6, 1, 0], [-0.6, -1, 0], [0.6, 0.7, 0.7], [0.6, -0.7, 0.7], [0.6, 0.7, -0.7], [0.6, -0.7, -0.7], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]] });
+  // (a face seen from outside that's turned away from there, as the inside of a barrel often is: turned round. It can part it from its neighbours, which some don't stand)
+  if (turned) {
+    const { seen: ahead } = visible(S, tris.length, { res: 0.003, dirs: [[-1, 0, 0]] });
+    tris = tris.map((t, i) => {
+      const g = norm(cross([0, 1, 2].map(k => t.v[1].p[k] - t.v[0].p[k]), [0, 1, 2].map(k => t.v[2].p[k] - t.v[0].p[k])));
+      return ahead[i] && g[0] < -0.03 ? { ...t, v: [t.v[0], t.v[2], t.v[1]].map(v => ({ ...v, n: v.n[0] < 0 ? v.n.map(x => -x) : v.n })) } : t;
+    });
+  }
   const its = shaded(tris.filter((_, i) => seen[i]).map(t => ({ ...t, glow: 0, part: 0, v: t.v.map(v => ({ ...v })) })));
   let lo = Infinity;
-  for (const t of its) for (const v of t.v) lo = Math.min(lo, v.p[0]);
-  const out = {}, W = [0.3, 0.3, 0.3, 1, 1, 1, 0.3, 0.6, 0];
-  const back = r => { const l = []; for (let i = 0; i < 12; i++) { const q = k => { const a = k / 12 * Math.PI * 2; return { p: [lo + 0.03, Math.cos(a) * r, Math.sin(a) * r], n: [-1, 0, 0], col: [0.012, 0.012, 0.013, 0.9, 0] }; }; l.push({ part: 0, glow: 0, v: [{ p: [lo + 0.03, 0, 0], n: [-1, 0, 0], col: [0.012, 0.012, 0.013, 0.9, 0] }, q(i + 1), q(i)] }); } return l; };
+  const W = [0.3, 0.3, 0.3, 1, 1, 1, 0.3, 0.6, 0];
   let R = 0;
   for (const t of its) for (const v of t.v) R = Math.max(R, Math.hypot(v.p[1], v.p[2]));
-  const most = SIZES.wheel.lod - 14;
-  let t = null;
-  for (const n of [most, most * 0.9, most * 0.75, most * 0.6]) if (!t || t.length > most) t = straight(simpler(its, Math.floor(n), 0.004, 0.01, W));
-  if (t.length <= most) out.lod = [...t, ...back(R * 0.96)];
-  // (some makers' tyres are walls drawn from one side only: a wheel that can be seen through from anywhere is drawn again too)
-  if (out.lod) {
-    const P = [], I = []; for (const t of out.lod) for (const v of t.v) { I.push(P.length / 3); P.push(...v.p); }
-    if (Object.values(compareBodies([{ P, I, double: true }], [{ P, I }], { step: 0.02 })).some(r => r.hole > 0.03)) delete out.lod;
+  // what closes it: its inner side, and a plain band just inside its tread (some makers' tyres are walls drawn from one side only)
+  let hi = -Infinity;
+  lo = Infinity;
+  for (const t of its) for (const v of t.v) if (Math.hypot(v.p[1], v.p[2]) > R * 0.85) { lo = Math.min(lo, v.p[0]); hi = Math.max(hi, v.p[0]); }
+  // (a hub or a drum that stands further in than the tyre: a lid over it)
+  let low = lo + 0.003, wide = R * 0.3;
+  for (const t of its) for (const v of t.v) { const r = Math.hypot(v.p[1], v.p[2]); if (r <= R * 0.85 && v.p[0] < lo + 0.004) { low = Math.min(low, v.p[0] - 0.001); wide = Math.max(wide, r); } }
+  const ends = [[0, low], [wide, low], [Math.max(wide + 0.01, R * 0.93), lo + 0.004], [R * 0.985, lo + 0.025], [R * 0.985, hi - 0.025]];
+  /** the same in `K` corners round */
+  const lid = K => {
+    const closed = [];
+    for (let e = 0; e + 1 < ends.length; e++) for (let i = 0; i < K; i++) {
+      const [r0, x0] = ends[e], [r1, x1] = ends[e + 1], w = e === 3 ? [0, 1] : norm([-(r1 - r0), x1 - x0, 0]);
+      const q = (r, x, k) => { const a = k / K * Math.PI * 2, c = Math.cos(a), z = Math.sin(a); return { p: [x, c * r, z * r], n: norm([w[0], c * w[1], z * w[1]]), col: [0.014, 0.014, 0.015, 0.9, 0] }; };
+      const A = q(r0, x0, i), B = q(r0, x0, i + 1), C = q(r1, x1, i + 1), D = q(r1, x1, i);
+      if (r0) closed.push({ part: 0, glow: 0, v: [A, B, C] });
+      closed.push({ part: 0, glow: 0, v: [A, C, D] });
+    }
+    for (const t of closed) { const g = cross([0, 1, 2].map(k => t.v[1].p[k] - t.v[0].p[k]), [0, 1, 2].map(k => t.v[2].p[k] - t.v[0].p[k])), n = t.v[1].n; if (g[0] * n[0] + g[1] * n[1] + g[2] * n[2] < 0) [t.v[1], t.v[2]] = [t.v[2], t.v[1]]; }
+    // (and the dark it is between the spokes from outside)
+    for (const t of closed.slice(0, K * 3)) closed.push({ ...t, v: [t.v[0], t.v[2], t.v[1]].map(v => ({ ...v, n: v.n.map(x => -x) })) });
+    return closed;
+  };
+  let lod = null;
+  // (rounder if there's room; wheels of many loose nuts and lugs have less)
+  for (const K of [20, 12, 8]) {
+    const closed = lid(K), most = SIZES.wheel.lod - closed.length;
+    let t = null;
+    for (const [n, e] of [[1, 1], [0.9, 1], [0.75, 1], [0.6, 1], [0.95, 2], [0.8, 2]]) if (!t || t.length > most) t = straight(simpler(its, Math.floor(most * n), 0.004 * e, 0.01 * e, W));
+    if (t.length <= most) { lod = [...t, ...closed]; break; }
   }
+  // (some makers' tyres are walls drawn from one side only: a wheel that can be seen through from anywhere is drawn again too)
+  if (!lod) return null;
+  const P = [], I = [];
+  for (const t of lod) for (const v of t.v) { I.push(P.length / 3); P.push(...v.p); }
+  return Object.values(compareBodies([{ P, I, double: true }], [{ P, I }], { step: 0.02 })).some(r => r.hole > 0.035) ? null : lod;
+}
+
+export function wheels(tris) {
+  const lod = spokes(tris, true) ?? spokes(tris, false), out = lod ? { lod } : {};
   // (from further off, drawn again in rings: wheel.mjs)
   for (const level of out.lod ? ["mid", "far"] : ["lod", "mid", "far"]) {
     const f = drawnWheel(tris.map(t => ({ ...t, gloss: 0 })), level), faces = [];
