@@ -204,6 +204,8 @@ export class Bearing {
   /** the hips and the shins, that say how wide a robe is */
   private low: THREE.Object3D | undefined;
   private calves: (THREE.Object3D | undefined)[] = [];
+  /** how far each arm is held out from a robe, rad */
+  private readonly held = [0, 0];
 
   private readonly fingers: Hands;
 
@@ -331,7 +333,8 @@ export class Bearing {
     this.twist(head, (swell - stoop) * 0.4 + up * 0.6 + chin * 0.5 + this.bow * 0.6, yawS * SHARE[2] + this.lean * 0.7, -(tip + step) * 0.35 - this.cock, on);
 
     // ---- the arms
-    if (this.c.robed && !now.far && now.sit === undefined && walking < 0.99) this.offRobe(on * (1 - walking), s);
+    if (this.c.robed && !now.far && now.sit === undefined && walking < 0.99) this.offRobe(on * (1 - walking), s, dt);
+    else this.held[0] = this.held[1] = 0;
     const free = on * this.armsOn;
     if (this.rest) {
       this.restT += dt;
@@ -371,7 +374,7 @@ export class Bearing {
    * they went into the cloth to the wrist. An arm that hangs is held out as far as the robe reaches there; one that's
    * up, or in front, is left. (Somebody just standing has it from their stance.)
    */
-  private offRobe(on: number, s: number): void {
+  private offRobe(on: number, s: number, dt: number): void {
     const low = this.low, w = THREE.MathUtils.clamp((this.c.params.weight ?? 0), -1, 1);
     if (!low) return;
     put(low);
@@ -384,11 +387,17 @@ export class Bearing {
       B.setFromMatrixPosition(a.hand.matrixWorld).addScaledVector(C.setFromMatrixPosition(a.lower.matrixWorld).sub(B).negate().normalize(), 0.08 * s);
       const down = (A.y - B.y) / s, ahead = Math.abs(D.copy(B).sub(A).dot(F)) / s, wide = (D.dot(L) * out) / s;
       // (all round it, about an oval; but hands that meet in front are meant to)
-      const round = Math.sqrt(Math.max(0, 1 - (ahead / FRONT) ** 2)), hangs = THREE.MathUtils.smoothstep(down, -0.03, 0.08) * THREE.MathUtils.smoothstep(wide, 0.05, 0.12);
-      if (hangs < 0.004 || round < 0.004) continue;
+      const round = Math.sqrt(Math.max(0, 1 - (ahead / FRONT) ** 2)), beside = THREE.MathUtils.smoothstep(wide, 0.05, 0.12), hangs = THREE.MathUtils.smoothstep(down, -0.03, 0.08) * beside;
       let reach = hips + ROBE.hip;
       if (calf) { put(calf.parent!); put(calf); reach = Math.max(reach, (E.setFromMatrixPosition(calf.matrixWorld).sub(A).dot(L) * out) / s + ROBE.knee); }
-      const arm = Math.max(0.3, C.setFromMatrixPosition(a.upper.matrixWorld).distanceTo(B) / s), more = THREE.MathUtils.clamp(((reach + ROBE.hand + 0.01) * round - wide) / arm, 0, 0.42) * hangs * on;
+      // (a foot up on a step spreads it further: the cloth itself is asked, beside the palm and the fingertips)
+      const palm = this.c.robeBeside(B, E.copy(L).multiplyScalar(out), F), tips = this.c.robeBeside(D.copy(B).addScaledVector(C, 0.08 * s), E, F), past = palm === null ? tips : tips === null ? palm : Math.max(palm, tips);
+      const arm = Math.max(0.3, C.setFromMatrixPosition(a.upper.matrixWorld).distanceTo(B) / s);
+      let want = Math.max(0, (reach + ROBE.hand + 0.01) * round - wide) * hangs;
+      // (reached forward, a hand has its thumb on the inside, over the cloth)
+      if (past !== null) want = Math.max(want, (past / s + ROBE.hand + 0.04 * THREE.MathUtils.smoothstep(ahead, 0.2, 0.32)) * beside * THREE.MathUtils.smoothstep(down, -0.2, -0.05));
+      // (never at once: the cloth may only just have begun to hang)
+      const more = this.held[i]! += THREE.MathUtils.clamp(THREE.MathUtils.clamp(want / arm, 0, 0.42) * on - this.held[i]!, -1.6 * dt, 1.6 * dt);
       if (more < 0.002) continue;
       face(a.upper, QA.setFromAxisAngle(F, out * more).multiply(turned(a.upper, QB)));
       put(a.upper);
