@@ -82,7 +82,7 @@ export function runSigns(tile: RealTile, job: SignsJob): RoadsidePlan {
 /** the buffers of a result to hand over */
 export function streetTransferables(r: StreetResult): Transferable[] {
   const t = new Set<ArrayBufferLike>([r.arrays.deckTris.buffer]);
-  for (const m of r.arrays.meshes) for (const a of [m.pos, m.nor, m.col, m.road, m.s, m.stripe, m.idx]) if (a) t.add(a.buffer);
+  for (const m of r.arrays.meshes) for (const a of [m.pos, m.nor, m.col, m.road, m.s, m.stripe, m.idx, m.parts]) if (a) t.add(a.buffer);
   if (r.decks) { t.add(r.decks.start.buffer); t.add(r.decks.items.buffer); }
   for (const s of r.squares ?? []) if (s) t.add(s.buffer);
   return [...t] as Transferable[];

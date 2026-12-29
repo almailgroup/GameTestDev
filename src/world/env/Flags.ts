@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SIGHT } from "../../engine/core/sight";
 import type { FlagSettings } from "../../playground/world/flag";
 import { lit } from "./shared";
 import { FLAG_SPOTS, type FlagSpot } from "./flagSpots";
@@ -153,7 +154,7 @@ export class Flags {
       if (d2 > r * r || !this.shown(f.owner)) continue;
       _sphere.center.set(f.x + dx * f.len * 0.5, f.y - f.len * 0.25, f.z + dz * f.len * 0.5);
       _sphere.radius = f.len * 0.75;
-      if (!_frustum.intersectsSphere(_sphere)) continue;
+      if (!_frustum.intersectsSphere(_sphere) || SIGHT.far(_sphere)) continue;
       near.push({ s: f, d2 });
     }
     if (near.length > this.options.max) near.sort((p, q) => p.d2 - q.d2);

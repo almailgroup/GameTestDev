@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SIGHT } from "../../engine/core/sight";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { lit } from "./shared";
@@ -262,7 +263,7 @@ export class Props {
         if (d2 >= r2 || !this.shown(s.owner)) continue;
         _sphere.center.set(s.x, p.cy, s.z);
         _sphere.radius = p.radius;
-        if (!_frustum.intersectsSphere(_sphere)) continue;
+        if (!_frustum.intersectsSphere(_sphere) || SIGHT.far(_sphere)) continue;
         const lod = d2 < r2 * n2 ? 0 : 1, n = this.counts[p.model]![lod]!;
         const m = this.mesh(p.model, lod, n + 1);
         m.instanceMatrix.array.set(p.matrix, n * 16);

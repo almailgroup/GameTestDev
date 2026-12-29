@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SIGHT } from "../core/sight";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import type { CharacterAssets, UnrealClipData } from "./assets";
 import { SHAPES, shapeWeights } from "./bodyShapes";
@@ -924,7 +925,7 @@ export class Character {
     hips.getWorldPosition(Character.cullSphere.center);
     Character.cullSphere.radius = 1.4 * this.scale + 1.6;
     // (no frustum: drawn wherever they are)
-    const shown = !frustum || frustum.intersectsSphere(Character.cullSphere);
+    const shown = !frustum || (frustum.intersectsSphere(Character.cullSphere) && !SIGHT.far(Character.cullSphere));
     if (shown !== this.shown) {
       this.shown = shown;
       this.model.visible = shown;

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SIGHT } from "../../engine/core/sight";
 import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { CrashCar, HIT, headingRot, reaction, type CarBody, type Reaction } from "./crash";
 import { rng } from "../kit/Kit";
@@ -3813,7 +3814,7 @@ export class Traffic {
       // whether it's in view, and how much of it is drawn: the nearest in full (as many as have full wheels), then less and less
       _ball.center.set(c.x, c.y + 1, c.z);
       _ball.radius = c.kind.length * 0.6 + 1;
-      c.seen = c.shown && (all || this.frustum.intersectsSphere(_ball));
+      c.seen = c.shown && (all || (this.frustum.intersectsSphere(_ball) && !SIGHT.far(_ball)));
       const e2 = c.e2 = (c.x - eye.x) ** 2 + (c.y - eye.y) ** 2 + (c.z - eye.z) ** 2;
       c.lod = e2 < mid2 ? 1 : e2 < far * far ? 2 : 3;
       if (c.seen && e2 < near * near) close.push(c);

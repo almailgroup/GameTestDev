@@ -9,6 +9,11 @@ import { lit } from "../../env/shared";
 import { ROAD_SPAN, roadCode, roadMaterial, roadTextures, Surface, surfaceOf } from "../../kuwait/roadLook";
 import { type Poly, S } from "./poly";
 import { H, KERB_W } from "./style";
+import { drawCells, fileCells } from "../../../engine/core/cells";
+import { TILE } from "../geo";
+
+/** a tile's streets are drawn in this many squares a side */
+const CELLS = 16;
 
 const _c = new THREE.Color();
 const colours = new Map<string, [number, number, number, number]>();
@@ -44,6 +49,8 @@ export interface MeshArrays {
   stripe?: Float32Array;
   idx?: Uint32Array | Uint16Array;
   layers?: number[];
+  /** its pieces (engine/core/cells.ts), when its index is filed by them */
+  parts?: Float32Array;
   /** its bounds: x, y, z least, then most */
   box: [number, number, number, number, number, number];
   cast: boolean;
@@ -97,7 +104,8 @@ export class FlatBuilder {
     const nor = new Int8Array(nv * 3);
     for (let i = 0; i < nv; i++) nor[i * 3 + 1] = 127;
     const pos = this.pos.view.slice();
-    return { name, pos, nor, col: this.col.view.slice(), road: this.road.view.slice(), s: this.s.view.slice(), idx, layers: this.idx.map(I => I.n), box: bounds(pos), cast: false };
+    const layers = this.idx.map(I => I.n), parts = fileCells(idx, pos, TILE, CELLS, layers);
+    return { name, pos, nor, col: this.col.view.slice(), road: this.road.view.slice(), s: this.s.view.slice(), idx, layers, parts, box: bounds(pos), cast: false };
   }
 }
 
@@ -193,7 +201,8 @@ export class SolidBuilder {
   arrays(name: string, cast: boolean): MeshArrays | null {
     if (!this.pos.n) return null;
     const pos = this.pos.view.slice();
-    return { name, pos, nor: this.nor.view.slice(), col: this.col.view.slice(), stripe: this.stripe.view.slice(), idx: this.pos.n / 3 > 65535 ? this.idx.view.slice() : new Uint16Array(this.idx.view), box: bounds(pos), cast };
+    const idx = this.pos.n / 3 > 65535 ? this.idx.view.slice() : new Uint16Array(this.idx.view), parts = fileCells(idx, pos, TILE, CELLS);
+    return { name, pos, nor: this.nor.view.slice(), col: this.col.view.slice(), stripe: this.stripe.view.slice(), idx, parts, box: bounds(pos), cast };
   }
 }
 
@@ -226,6 +235,7 @@ export function streetMesh(a: MeshArrays): THREE.Mesh {
   m.castShadow = a.cast;
   m.receiveShadow = true;
   if (a.layers) m.renderOrder = 1;
+  if (a.parts) drawCells(m, a.parts);
   return m;
 }
 
