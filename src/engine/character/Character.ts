@@ -12,7 +12,7 @@ import { keepHair, type Coiffure } from "./people/groom";
 import { afresh, figureOf, paintOf, wearOf } from "./people/look";
 import { toGround, unshod } from "./unshod";
 import { PersonMaterial, shadowOf } from "./people/material";
-import { unpack, type Tailor } from "./people/tailor";
+import { unpack, type Sewn, type Tailor } from "./people/tailor";
 import { partSegment, type PartDef } from "../ragdoll/Ragdoll";
 import { quicken, sleep } from "./bones";
 import { stillFace, type FaceState } from "./faceLife";
@@ -188,7 +188,8 @@ export class Character {
     this.mass = massOf(p);
     this.speeds.clear();
     this.paces.clear();
-    if (this.person) this.dress();
+    // (somebody else now: not seen in the last one's clothes while their own are made)
+    if (this.person) this.dress(true);
     else this.material!.setLook(p.look);
   }
 
@@ -249,7 +250,7 @@ export class Character {
   private letGo(): void { for (const g of this.spare?.shapes ?? []) g?.dispose(); this.spare = null; }
 
   /** the kit's person: the colours now, the mesh again if the body or what they wear has changed */
-  private dress(): void {
+  private dress(anew = false): void {
     const me = this.person!, f = this.figure(), key = JSON.stringify(f);
     this.robed = f.parts.some(n => HUNG.has(n));
     if (key === me.key) { if (!me.hair) this.colours(f); return; }
@@ -257,7 +258,7 @@ export class Character {
     // (the player's head of hair is grown elsewhere first: a tenth of a second or two he'd see. He keeps what he has on till then)
     if (this.finest === 0 && me.shapes[me.level] && this.sendForHair(f, key)) return;
     // (anybody else's far shape, likewise: a cut of hair nobody's had yet is a tenth of a second)
-    if (this.finest !== 0 && me.shapes[me.level] && this.sendForFar(f, key)) return;
+    if (this.finest !== 0 && me.shapes[me.level] && this.sendForFar(f, key)) { if (anew) this.come(false); return; }
     me.hair = "";
     this.redress(f);
   }
@@ -292,7 +293,7 @@ export class Character {
     const me = this.person!, { kit, tailor } = this.assets.people!, last = kit.levels - 1;
     if (!tailor || tailor.lost) return false;
     me.hair = key;
-    tailor.make({ figure: f, level: last, net: null, drape: null }, sewn => {
+    const come = (sewn: Sewn | null) => {
       const shape = sewn && this.made(unpack(sewn).shape);
       // (they've changed again since, or gone)
       if (me !== this.person || me.hair !== key) { shape?.dispose(); return; }
@@ -300,13 +301,21 @@ export class Character {
       const want = me.want;
       this.redress(f, shape);
       me.want = want;
-    });
+    };
+    tailor.make({ figure: f, level: last, net: null, drape: null }, come);
+    // (and never long without it: made here if nobody answers)
+    setTimeout(() => come(null), HAIR_WAIT);
     return true;
   }
+
+  /** here to be seen, or (somebody new, whose look is still being made) not yet */
+  private come(here: boolean): void { this.here = here; if (this.model) this.model.visible = this.shown && here; }
+  private here = true;
 
   /** other clothes, or another body: their meshes made again (`far`: the far one, if it's been made) */
   private redress(f: Figure, far: THREE.BufferGeometry | null = null): void {
     const me = this.person!, kit = this.assets.people!.kit;
+    this.come(true);
     this.colours(f);
     for (const g of me.shapes) g?.dispose();
     me.cloak?.dispose();
@@ -426,6 +435,7 @@ export class Character {
     }
     const body = this.bodyOf(sex);
     this.model = cloneSkinned(body.scene);
+    this.here = true;
     this.model.visible = this.shown;
     this.meshes = [];
     this.bones.clear();
@@ -951,7 +961,7 @@ export class Character {
     const shown = !frustum || (frustum.intersectsSphere(Character.cullSphere) && !SIGHT.far(Character.cullSphere));
     if (shown !== this.shown) {
       this.shown = shown;
-      this.model.visible = shown;
+      this.model.visible = shown && this.here;
     }
     if (shown) this.wake();
     return shown;

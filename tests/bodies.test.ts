@@ -213,6 +213,29 @@ describe("people's meshes made out of the game's way", async () => {
     expect(inside.person.level).toBe(1);
   });
 
+  it("somebody new isn't seen in the last one's clothes: not till their own are here, and never long", () => {
+    vi.useFakeTimers();
+    try {
+      const jobs: { job: SewJob; then: (s: Sewn | null) => void }[] = [];
+      const tailor = { lost: false, free: true, make: (job: SewJob, then: (s: Sewn | null) => void) => { jobs.push({ job, then }); } };
+      const c = new Character({ ...A, people: { ...A.people!, tailor } } as unknown as CharacterAssets, p), model = () => (c as unknown as { model: THREE.Object3D }).model;
+      const other = (seed: number) => ({ ...personFor(seed, { place: "street" } as never), sex: p.sex });
+      expect(model().visible).toBe(true);
+      c.apply(other(4242));
+      expect(model().visible).toBe(false);
+      jobs[0]!.then(sent(jobs[0]!.job));
+      expect(model().visible).toBe(true);
+      // the same person in other clothes is there all the while
+      c.wear(other(977).look);
+      expect(model().visible).toBe(true);
+      // nobody answers: made here
+      c.apply(other(31));
+      expect(model().visible).toBe(false);
+      vi.advanceTimersByTime(2000);
+      expect(model().visible).toBe(true);
+    } finally { vi.useRealTimers(); }
+  });
+
   it("a photograph doesn't wait: somebody who's changing is in their new clothes at once", () => {
     const tailor = { lost: false, free: true, make: () => {} };
     const c = new Character({ ...A, people: { ...A.people!, tailor } } as unknown as CharacterAssets, p), shape = () => (c as unknown as { meshes: THREE.SkinnedMesh[] }).meshes[0]!.geometry, had = shape();
