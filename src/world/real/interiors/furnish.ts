@@ -5,8 +5,10 @@
  * room's floor, walls and ceiling, its lamps, rugs, curtains and pictures.
  */
 import { inside, rng, type P2 } from "../blocks/mesh";
+import { keepsOf } from "../blocks/keeps";
 import { type Plan } from "../blocks/plan";
 import { Layer, OWN, PIC } from "../blocks/textures";
+import { keeperOf } from "../diwaniyas/keepers";
 import { boundsOf, edgeDistance, areaOf, middleOf } from "./poly";
 import { qiblaIn, type Room, type Storey } from "./layout";
 import { mat, Pat, pic, type Lamp, type Mat, type Mesher } from "./mesher";
@@ -15,6 +17,7 @@ import { Ceil, homeOf, type Hang, type Home, type LampKind, type Setting } from 
 import * as I from "./items";
 import type { Item, Palette, SpotKind } from "./items";
 import * as X from "./pieces";
+import { gatherHome, gathering } from "./gatherings";
 import { ROW } from "./walk";
 import { shop, shopTaste } from "./stores";
 import { clinicOf, classOf, common, corridorOf, lobbyOf, mosqueOf, officeOf, receptionOf, shedOf } from "./works";
@@ -252,9 +255,9 @@ export class Furnisher {
     return got;
   }
   /** in the middle of the room, or as near it as it'll go */
-  centre(item: Item, yaw: number, at: P2 = this.mid): boolean {
+  centre(item: Item, yaw: number, at: P2 = this.mid, gap = 0): boolean {
     const s = Math.sin(yaw), c = Math.cos(yaw);
-    for (const [a, b] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]] as const) if (this.put(item, at[0] + a - s * item.d / 2, at[1] + b - c * item.d / 2, yaw)) return true;
+    for (const [a, b] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]] as const) if (this.put(item, at[0] + a - s * item.d / 2, at[1] + b - c * item.d / 2, yaw, gap)) return true;
     return false;
   }
   corner(item: Item): boolean { return !!this.wall(item, (f, t) => -Math.min(t - item.w / 2, f.len - t - item.w / 2) * 10 + this.r()); }
@@ -489,7 +492,7 @@ const WHITE = mat("#efece4", Layer.Stucco);
 const pick = <T>(r: () => number, l: readonly T[]): T => l[Math.floor(r() * l.length) % l.length]!;
 
 /** panels below a rail, papered or plain above */
-const panels = (h: Home): { m: Mat; h: number } => ({ m: { ...(h.who === "scholar" || h.who === "hotel" ? h.pal.wood : mat("#efebe0", Layer.Plain, 0.25)), layer: Layer.Plain, pat: Pat.Wainscot }, h: h.who === "scholar" ? 1.2 : 0.92 });
+export const panels = (h: Home): { m: Mat; h: number } => ({ m: { ...(h.who === "scholar" || h.who === "hotel" ? h.pal.wood : mat("#efebe0", Layer.Plain, 0.25)), layer: Layer.Plain, pat: Pat.Wainscot }, h: h.who === "scholar" ? 1.2 : 0.92 });
 
 /** a room being furnished, and what everything in it goes by */
 export interface Fit {
@@ -512,9 +515,11 @@ const ART = [PIC.calligraphy, PIC.desert, PIC.tower, PIC.sea, PIC.dallah, PIC.ma
 const PRINT = [Pat.None, Pat.Sand, Pat.None, Pat.None, Pat.Teal, Pat.None, Pat.Sand, Pat.None, Pat.Blue] as const;
 
 /** what's in a room */
-export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Home, lite: boolean): Furnished {
+export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Home, lite: boolean, plainly = false): Furnished {
   const own = room.kind === "shop" ? shopTaste(room.shop?.type ?? "baqala") : TASTE[room.kind], n0 = p.nth + st.s * 3 + (room.shop?.bay ?? 0) * 2;
   if (own) home = homeOf((room.shop?.seed ?? p.b.seed) * 5 + st.s * 131 + n0 * 17 + 3, own[(n0 + (room.shop ? room.shop.seed : p.seed) % 2) % own.length]!);
+  // (the room its evenings are held in is done up for them)
+  const keeper = room.kind === "majlis" && st.s === 0 ? keeperOf(keepsOf(p)) : null; if (keeper) home = gatherHome(keeper);
   const P = home.pal;
   if (room.shop) {
     // (a black sign's colour on a whole wall reads as no wall at all: a dark grey of its hue)
@@ -534,7 +539,7 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
   const instead = (kind: Room["kind"]): Furnished => { room.kind = kind; return furnish(p, st, room, shape, home, lite); };
 
   switch (room.kind) {
-    case "majlis": majlis(F); break;
+    case "majlis": if (keeper) gathering(F, keeper, plainly); else majlis(F); break;
     case "living": case "family": case "landing": living(F); break;
     case "dining": {
       const great = A > 30 && long > 8 && short > 3.4, ring = !great && (home.round || home.seed % 3 === 0) && short > 3, seats = great ? 12 : A > 18 && long > 4.6 ? 8 : A > 10 && long > 3.8 ? 6 : 4;
@@ -626,10 +631,10 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
 }
 
 /** a floor of stone, that a darker band can be let into */
-const stony = (m: Mat): boolean => m.layer === Layer.Marble || m.pat === Pat.Slab || m.pat === Pat.Cabochon || m.pat === Pat.Terrazzo;
+export const stony = (m: Mat): boolean => m.layer === Layer.Marble || m.pat === Pat.Slab || m.pat === Pat.Cabochon || m.pat === Pat.Terrazzo;
 
 /** a room's ceiling, once its lamps are up: a cove, beams, boards of timber, a plaster rose */
-function overhead(F: Fit, kind: Ceil): void {
+export function overhead(F: Fit, kind: Ceil): void {
   const { f, out, P, A, short, home } = F; out.over = kind;
   if (kind === Ceil.Cove && short > 2.4) { out.cove = true; if (A > 14) f.downlights(1.9); }
   else if (kind === Ceil.Beams) f.beams({ ...P.wood });

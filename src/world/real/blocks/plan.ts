@@ -55,6 +55,8 @@ export interface Plan {
   host: P2[] | null;
   /** where along its own lot's gate edge (0 … 1) a diwaniya in its yard has its door: the vehicles' gate keeps clear of it */
   guest: number;
+  /** what of that wall has the diwaniya built up behind it, 0 … 1 (null: nothing): no gate can open there */
+  built: [number, number] | null;
   /** its foundations' bottom, its ground floor, the roof's level, m (absolute) */
   foot: number;
   f0: number;
@@ -518,7 +520,7 @@ export function planOf(b: RealBuilding, ring: P2[], lot: P2[] | null, env: PlanE
   const clear = ring.map((a, k) => { const q = ring[(k + 1) % ring.length]!, n = edgeNormal(ring, k); return !env.taken || [0.08, 0.5, 0.92].every(t => !env.taken!(a[0] + (q[0] - a[0]) * t + n[0] * 0.75, a[1] + (q[1] - a[1]) * t + n[1] * 0.75, ring)); });
   if (env.mobile) high.forEach((w, k) => { if (k !== front) w.balcony = false; });
   return {
-    b, kind: b.kind, ring, lot, gate, host, guest: -1, foot: g.lo - env.sink, f0, top, para: cast.style.para ?? st.para, levels, gh: st.gh, sh: st.sh, fwd, front, frame, ringF, clear, low, high, ann, core, tower, shops, shopDepth, look, seed, nth: cast.nth, enter,
+    b, kind: b.kind, ring, lot, gate, host, guest: -1, built: null, foot: g.lo - env.sink, f0, top, para: cast.style.para ?? st.para, levels, gh: st.gh, sh: st.sh, fwd, front, frame, ringF, clear, low, high, ann, core, tower, shops, shopDepth, look, seed, nth: cast.nth, enter,
   };
 }
 
@@ -592,10 +594,24 @@ export function gatesOf(p: Plan): Gates | null {
   // (a house right on the street has its own door for a gate)
   const yard = d ? yardAt(p, d) : 20;
   if (yard < 0.6) return null;
-  const c = Math.max(0.7 + dw / 2, Math.min(L - 0.7 - dw / 2, at)), spare = GATES_APART + GATE_END, left = c - dw / 2 - spare, right = L - c - dw / 2 - spare;
+  let c = Math.max(0.7 + dw / 2, Math.min(L - 0.7 - dw / 2, at));
+  // (a room built in the yard right behind that stretch of the wall: the gates go to either side of it)
+  const f0 = p.built ? p.built[0] * L - 0.4 : L, f1 = p.built ? p.built[1] * L + 0.4 : L;
+  if (p.built && c + dw / 2 > f0 && c - dw / 2 < f1) {
+    const l = f0 - dw / 2, r = f1 + dw / 2, okL = l > 0.7 + dw / 2, okR = r < L - 0.7 - dw / 2;
+    if (okL || okR) c = okL && (!okR || c - l < r - c) ? l : r;
+  }
+  const spare = GATES_APART + GATE_END, left = c - dw / 2 - spare, right = L - c - dw / 2 - spare;
   const gw = Math.min(4.2, Math.max(left, right));
   let car: [number, number] | null = null;
   if (gw >= 2.4 && yard > 3.2) { const s = left > right ? Math.max(GATE_END, left * 0.5 - gw / 2) : c + dw / 2 + GATES_APART + Math.max(0, right * 0.5 - gw / 2); car = [s / L, (s + gw) / L]; }
+  if (car && p.built && car[1] * L > f0 && car[0] * L < f1) {
+    const d0 = c - dw / 2 - GATES_APART, d1 = c + dw / 2 + GATES_APART;
+    let best: [number, number] | null = null;
+    // (the free stretches: off the ends of the wall, the people's gate and the room)
+    for (const [u, v] of [[GATE_END, Math.min(d0, f0)], [Math.max(GATE_END, f1), d0], [d1, Math.min(f0, L - GATE_END)], [Math.max(d1, f1), L - GATE_END]] as const) if (v - u >= 2.4 && (!best || v - u > best[1] - best[0])) best = [u, v];
+    if (best) { const w = Math.min(gw, best[1] - best[0]), m = (best[0] + best[1]) / 2; car = [(m - w / 2) / L, (m + w / 2) / L]; } else car = null;
+  }
   if (car && p.guest >= 0) {
     // (room left in the wall for the diwaniya's own way in, and the gate's post beside it)
     const g0 = p.guest - (1.5 + POST_OUT) / L, g1 = p.guest + (1.5 + POST_OUT) / L;

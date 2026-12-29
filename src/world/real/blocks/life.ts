@@ -29,7 +29,7 @@ export type ParkedAt = "home" | "guests" | "flat" | "shop" | "lot" | "sand" | "w
  * `stay`: 0 … 1, somebody's there while less than that share of such places is taken (parking.ts
  * `occupancy`); `steer`: its front wheels left turned, radians; `long`: the longest car that fits, m
  */
-export interface CarPlace { x: number; y: number; z: number; yaw: number; where: ParkedAt; stay: number; steer: number; long: number }
+export interface CarPlace { x: number; y: number; z: number; yaw: number; where: ParkedAt; stay: number; steer: number; long: number; /** (`guests`) the evenings of the week they come, bit 0 Sunday … (none: every one) */ nights?: number }
 
 /** what life.ts needs of draw.ts's context */
 export interface LifeCtx {
@@ -93,9 +93,9 @@ export class Stood {
 export const HALF_W = 1.02;
 
 /** Write a car's place down (local x, z; y absolute). */
-export function park(c: LifeCtx, x: number, y: number, z: number, yaw: number, where: ParkedAt, o: { stay: number; steer?: number; long?: number }): void {
+export function park(c: LifeCtx, x: number, y: number, z: number, yaw: number, where: ParkedAt, o: { stay: number; steer?: number; long?: number; nights?: number }): void {
   const long = o.long ?? CAR_HALF.l * 2 + 0.3;
-  c.spots.cars.push({ x: x + c.ox, y, z: z + c.oz, yaw, where, stay: o.stay, steer: o.steer ?? 0, long });
+  c.spots.cars.push({ x: x + c.ox, y, z: z + c.oz, yaw, where, stay: o.stay, steer: o.steer ?? 0, long, ...(o.nights ? { nights: o.nights } : {}) });
   c.stood.add(x, z, HALF_W, Math.min(2.75, long / 2), yaw);
 }
 
@@ -131,10 +131,10 @@ export function lotCars(c: LifeCtx, ring: P2[], lot: P2[], most: number, fill: n
 }
 
 /** what a building is to the street in front of it (who parks there, how likely) */
-function frontage(b: RealBuilding): { where: CarPlace["where"]; p: number } | null {
+function frontage(b: RealBuilding, nights: number): { where: CarPlace["where"]; p: number; nights?: number } | null {
   switch (b.kind) {
-    // (a diwaniya's: its guests, in the evening)
-    case "villa": case "diwaniya": return b.kind === "diwaniya" || b.flags & FLAG.DIWANIYA ? { where: "guests", p: 0.62 } : { where: "home", p: 0.42 };
+    // (one that keeps a diwaniya: its guests, on its evenings)
+    case "villa": case "diwaniya": return nights ? { where: "guests", p: 0.8, nights } : b.kind === "diwaniya" || b.flags & FLAG.DIWANIYA ? { where: "guests", p: 0.62 } : { where: "home", p: 0.42 };
     case "apartment": return { where: (b.flags & 16) ? "shop" : "flat", p: (b.flags & 16) ? 0.72 : 0.6 };
     case "commercial": case "baqala": case "coop": case "mall": return { where: "shop", p: 0.72 };
     case "mosque": return { where: "shop", p: 0.6 };
@@ -198,7 +198,7 @@ const parkable = (road: PackedRoad): boolean => road.flat && road.urban && !road
  * `c.stood` has: the buildings' steps, their porches' columns, the ways out of their doors, the houses' own
  * strips and ramps.
  */
-export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: number): void {
+export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: number, nights: (b: RealBuilding) => number = () => 0): void {
   const ox = c.ox, oz = c.oz, near = nearby(local), CELL = 24;
   const key = (x: number, z: number) => Math.floor(x / CELL) * 100003 + Math.floor(z / CELL);
   // every road's centre line (local) by 24 m cell, to keep off them
@@ -242,9 +242,9 @@ export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: 
         const foot = footprint(x, z, yaw, 0.12);
         if (foot.some(([px, pz]) => onRoad(px, pz, 0.35, half ? road : null))) continue;
         // who's in front
-        let best: { where: ParkedAt; p: number } | null = null, bd = 16;
+        let best: { where: ParkedAt; p: number; nights?: number } | null = null, bd = 16;
         for (const l2 of near(x, z, 16)) {
-          const f = frontage(l2.b);
+          const f = frontage(l2.b, nights(l2.b));
           if (!f) continue;
           const d = distToRing(x, z, l2.lot ?? l2.ring);
           if (d < bd) { bd = d; best = f; }
@@ -260,7 +260,7 @@ export function kerbCars(c: LifeCtx, local: Local[], roads: PackedRoad[], seed: 
         }
         if (blocked || !c.stood.free(x, z, HALF_W, CAR_HALF.l + 0.15, yaw, 0.14, true)) continue;
         // (on the pavement's top, or halfway between it and the road)
-        park(c, x, y + 0.05 + (half ? 0.08 : 0.13), z, yaw, best.where, { stay: r(), steer: k.steer, long: 5.5 });
+        park(c, x, y + 0.05 + (half ? 0.08 : 0.13), z, yaw, best.where, { stay: r(), steer: k.steer, long: 5.5, nights: best.nights });
       }
     }
   }

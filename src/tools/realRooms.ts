@@ -9,7 +9,7 @@ import { packRoads, unpackRoads } from "../world/real/blocksBuilder";
 import type { RealTile } from "../world/real/types";
 import { facadeMaterial } from "../world/real/blocks/material";
 import { geometryOf } from "../world/real/blocks/mesh";
-import { DOOR, planTile, roadFinder } from "../world/real/blocks/draw";
+import { DOOR, HOME, planTile, roadFinder } from "../world/real/blocks/draw";
 import { fromFrame, type Plan } from "../world/real/blocks/plan";
 import { surfacesReady } from "../world/real/blocks/textures";
 import { buildShell, buildStorey, type BuiltStorey } from "../world/real/interiors/build";
@@ -81,13 +81,13 @@ async function show(i: number, j: number, pick: (l: RealBuilding[]) => number, R
   scene.add(group);
   focus.set(cx, ground(cx, cz), cz);
   let home: Float32Array | null = null;
-  for (let h = 0; h < arrays.homes.length; h += 11) if (arrays.homes[h] === at) home = arrays.homes.slice(h, h + 11);
+  for (let h = 0; h < arrays.homes.length; h += HOME.SIZE) if (arrays.homes[h] === at) home = arrays.homes.slice(h, h + HOME.SIZE);
   info.textContent = `${b.kind} · ${b.levels} storeys · flags ${b.flags} · seed ${b.seed} · ${arrays.triangles} triangles for ${near.length} buildings`;
   const road = roadFinder({ i, j, roads: roads.filter(r => r.cls !== "service") } as unknown as RealTile), plan = planTile({ i, j }, bt, { ground, mobile: false, sink: 0.3 }, road, at)[at]!.plan;
   shown = { b, index: at, home, tile: bt, plan, mesh: built.group.getObjectByName("buildings") as THREE.Mesh, i, j };
   bench.storeys = [];
   let door: number[] | null = null;
-  if (home) { const row = [...Array(arrays.homes.length / 11).keys()].find(h => arrays.homes[h * 11] === at)!; for (let d = 0; d < arrays.doors.length; d += DOOR.SIZE) if (arrays.doors[d] === row && arrays.doors[d + 1]! >= 0) { door = [...arrays.doors.slice(d, d + DOOR.SIZE)]; break; } }
+  if (home) { const row = [...Array(arrays.homes.length / HOME.SIZE).keys()].find(h => arrays.homes[h * HOME.SIZE] === at)!; for (let d = 0; d < arrays.doors.length; d += DOOR.SIZE) if (arrays.doors[d] === row && arrays.doors[d + 1]! >= 0) { door = [...arrays.doors.slice(d, d + DOOR.SIZE)]; break; } }
   bench.door = door;
   look(num("d", 12), num("e", 1.7), num("s", 0), num("y", 3));
   return shown;

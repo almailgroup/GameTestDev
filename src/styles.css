@@ -235,7 +235,8 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 
 .t-group { position: absolute; right: max(16px, calc(env(safe-area-inset-right) + 6px)); bottom: max(16px, calc(env(safe-area-inset-bottom) + 6px)); display: grid; grid-template-columns: repeat(2, auto); gap: 12px; align-items: end; justify-items: center; }
 .t-group[hidden] { display: none; }
-.t-walk { grid-template-columns: repeat(3, auto); grid-template-areas: ". crouch getin" "pocket punch jump"; }
+/* (each keeps its place while others come and go) */
+.t-walk { grid-template-columns: minmax(62px, auto) minmax(80px, auto) minmax(80px, auto); grid-template-areas: ". crouch getin" "pocket punch jump"; }
 .t-walk .pocket { grid-area: pocket; }
 .t-walk .crouch { grid-area: crouch; } .t-walk .getin { grid-area: getin; } .t-walk .punch { grid-area: punch; } .t-walk .jump { grid-area: jump; }
 .t-walk .jump { margin-bottom: 18px; }
@@ -291,7 +292,7 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .touch-ui .help, .touch-ui .hud, .touch-ui .fps { display: none; }
 .touch-ui .panel { display: none; }
 .touch-ui.show-panel .panel { display: flex; position: fixed; z-index: 1002; top: 0; right: 0; bottom: 0; margin: 0; width: min(360px, 92vw); height: auto; border-radius: 0; }
-.touch-ui .drive-prompt { top: auto; bottom: calc(110px + env(safe-area-inset-bottom)); background: var(--ui-bg); color: var(--ui-ink); border: 1px solid var(--ui-line); }
+.touch-ui .drive-prompt { top: auto; bottom: calc(110px + env(safe-area-inset-bottom)); background: var(--ui-bg); color: #fff; text-shadow: 0 1px 3px rgb(0 0 0 / 0.7); border: 1px solid var(--ui-line); }
 .touch-ui .drive-prompt kbd { background: rgb(255 255 255 / 0.15); border-color: var(--ui-line); }
 /* (the speedometer up in the top left, clear of the wheel and the pedals) */
 .touch-ui .speedo { --sp: clamp(96px, 27vmin, 124px); right: auto; bottom: auto; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); background: var(--ui-bg); border-color: var(--ui-line); }

@@ -395,7 +395,7 @@ export class LiveWorld implements ServicesWorld {
   abandon(): void { this.ride.leave(false); }
 
   private showPrompt(): void {
-    const device = this.me.driving ? "wheel" : this.o.input.lastDevice, what = this.action, key = what ? `${what}|${device}|${handKind()}` : "";
+    const last = this.o.input.lastDevice, device = this.me.driving ? "wheel" : last === "keyboard" && document.body.classList.contains("touch-ui") ? "touch" : last, what = this.action, key = what ? `${what}|${device}|${handKind()}` : "";
     if (key === this.promptSaid) return;
     this.promptSaid = key;
     this.promptEl.hidden = !what;
