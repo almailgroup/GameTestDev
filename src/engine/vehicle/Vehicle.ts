@@ -628,7 +628,7 @@ export class Vehicle {
   /** As deep as it was left standing. */
   sinkTo(d: readonly number[]): void { this.tyreState.forEach((t, i) => { t.sunk = d[i] ?? 0; }); }
   /** Dug out: its wheels up on the sand again, boards under them to drive off on (a few seconds of rolling, and they're behind it). */
-  freed(): void { this.boards = 5; for (const t of this.tyreState) { t.sunk = 0; t.wait = 0; } }
+  freed(): void { this.boards = 8; for (const t of this.tyreState) { t.sunk = 0; t.wait = 0; } }
   private boards = 0;
 
   /** how fast the treads are going round in a burnout, m/s (0: not in one) */
