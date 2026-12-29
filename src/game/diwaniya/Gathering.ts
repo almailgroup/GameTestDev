@@ -117,7 +117,7 @@ export class Gathering {
   private turnIn = 2;
   private last: Someone | null = null;
   /** you: in the room; shod; the room's been greeted; sat down since, s */
-  private you = { in: false, shod: true, look: null as Look | null, salam: false, asked: 0, since: 0, sat: 0, ever: false, upFor: 0, bye: false, poured: 0, teas: 0, dates: 0, cup: null as null | { what: Drink; empty: boolean; enough: boolean; t: number }, reach: -1, took: 0 };
+  private you = { in: false, hello: false, shod: true, look: null as Look | null, salam: false, asked: 0, since: 0, sat: 0, ever: false, upFor: 0, bye: false, poured: 0, teas: 0, dates: 0, cup: null as null | { what: Drink; empty: boolean; enough: boolean; t: number }, reach: -1, took: 0 };
   private host: "sits" | "goes" | "by" | "door" = "sits";
   private hostT = 0;
   private doors = 0;
@@ -597,7 +597,7 @@ export class Gathering {
     const out = Math.hypot(p.x - d.x, p.z - d.z);
     // ---- the host: up as you come to the door, and by you when you're in
     if (h) {
-      const w = h.e!.w, comes = !y.ever && (y.in || out < 4.5 && (p.x - d.x) * d.nx + (p.z - d.z) * d.nz > 0) && free;
+      const w = h.e!.w, comes = !y.ever && !y.hello && (y.in || out < 4.5 && (p.x - d.x) * d.nx + (p.z - d.z) * d.nz > 0) && free;
       if (this.host === "sits" && (comes || y.ever && y.in && y.upFor > 1.6 && out < 4 && !y.bye) && h.at === "sat") {
         const bye = y.ever;
         this.host = "goes"; this.hostT = 0;
@@ -623,7 +623,7 @@ export class Gathering {
     this.asks = !!ask || !!hungry;
     // ---- and out: the host's word at the door
     if (y.salam && y.ever && !y.in && !y.bye && out < 5 && (p.x - d.x) * d.nx + (p.z - d.z) * d.nz > 0) { y.bye = true; this.o.tell("them", BYE.host[this.house.keeper.seed % BYE.host.length]!); if (h && h.at === "up") { crowd.mannersOf(h.e!.w).start("heart", 1.8); crowd.mannersOf(h.e!.w).nod(); } }
-    if (!y.in && out > 14 && (y.salam || y.ever)) { y.salam = y.ever = y.bye = false; y.poured = y.teas = y.dates = 0; for (const q of this.people) q.met = false; }
+    if (!y.in && out > 14 && (y.salam || y.ever || y.hello)) { y.salam = y.ever = y.bye = y.hello = false; y.poured = y.teas = y.dates = 0; for (const q of this.people) q.met = false; }
   }
   /** Where the host stands: inside the door as you come, to one side of it; and as you go. */
   private beside(bye: boolean): P2 {
@@ -642,7 +642,7 @@ export class Gathering {
     h.at = "up"; h.t = 0; this.hostT = 0;
     h.e!.stand(Math.atan2(p.x - h.e!.x, p.z - h.e!.z)); w.floored = true; w.gaze = this.face();
     if (y.ever) { this.host = "door"; return; }
-    this.host = "by";
+    this.host = "by"; y.hello = true;
     crowd.mannersOf(w).start("heart", 1.8); crowd.mannersOf(w).nod();
     this.o.tell("them", HELLO[(this.house.keeper.seed + (this.house.keeper.women ? 2 : 0)) % HELLO.length]!);
   }
