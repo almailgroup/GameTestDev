@@ -966,7 +966,7 @@ export async function startReal(s: Shared): Promise<void> {
     airfield?.update(focus, camera, pipeline.renderHeight, bodies);
     bayCars.update(raw, focus.x, focus.z);
     rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.near(pp, 40));
-    terminal?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, camera, atDoors());
+    terminal?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold && !player.perch, env.night, camera, atDoors());
     sitesMax = Math.max(sitesMax * 0.995, sitesMs);
 
     // fixed physics steps (none while the ground under you, or the car you drive, isn't in yet)
