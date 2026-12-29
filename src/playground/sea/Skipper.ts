@@ -101,12 +101,12 @@ export class Skipper {
   /** From the helm to the rail on that `side`, and over: to a place to stand `ashore` (the world), or only onto the rail (the water's next). */
   stepOff(side: 1 | -1, ashore: THREE.Vector3 | null, z = this.shape.board.z): void {
     const b = this.shape.board, way = this.spec.helm.way, over = side * Math.PI / 2; this.t = 0; this.plan = []; this.landed = -1; this.settle(true); const at = this.stance(), then: Foothold[] = [];
-    if (way === "astride") { if (ashore) { then.push(this.landing(ashore, side, side > 0 ? 0 : 1, over, { slow: 0.12 }), this.landing(ashore, side, side > 0 ? 1 : 0, over)); } else then.push({ at: [side * 0.45, b.floor + 0.1, z], foot: side > 0 ? 0 : 1, yaw: over }); }
+    if (way === "astride") { if (ashore) { then.push(this.landing(ashore, side, side > 0 ? 0 : 1, over, { slow: 0.12 }), this.landing(ashore, side, side > 0 ? 1 : 0, over)); } else then.push({ at: [side * 0.45, b.floor + 0.1, z - 0.1], foot: side > 0 ? 0 : 1, yaw: over }, { at: [side * 0.45, b.floor + 0.1, z + 0.1], foot: side > 0 ? 1 : 0, yaw: over, slow: 0.1, stands: true }); }
     else {
       const way = [...this.way()].reverse(), from: V3 = [(at[0].at[0] + at[1].at[0]) / 2, at[0].at[1], (at[0].at[2] + at[1].at[2]) / 2], end: V3 = [side * (b.half - 0.5), b.floor, z]; let foot: 0 | 1 = side > 0 ? 1 : 0; foot = this.along(from, [...way.slice(1), end], foot, then);
       then.push({ at: [side * (b.half - 0.07), b.rail + 0.03, z + 0.06], foot, yaw: over, slow: 0.14, low: 0.14 }); const two: 0 | 1 = foot === 0 ? 1 : 0;
       if (ashore) { then.push(this.landing(ashore, side, two, over, { slow: 0.14, low: 0.05 }), this.landing(ashore, side, foot, over)); }
-      else then.push({ at: [side * (b.half - 0.05), b.rail + 0.03, z - 0.16], foot: two, yaw: over, slow: 0.1, low: 0.18 });
+      else then.push({ at: [side * (b.half - 0.05), b.rail + 0.03, z - 0.16], foot: two, yaw: over, slow: 0.1, low: 0.18, stands: true });
     }
     this.push(at, 0, then, over);
   }

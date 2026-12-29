@@ -188,12 +188,17 @@ export class Boats {
   /** From inside the hull out to its sides, its bow and its stern: what's come in past them. */
   private feel(b: Boat): void {
     const m = b.model, s = b.spec, n = Math.max(5, Math.round(s.length)), L = s.length; let k = 0; m.origin(V); const base = V.clone();
-    for (const h of FELT[b.kind]) for (let i = 0; i <= n; i++) {
+    for (const [j, h] of FELT[b.kind].entries()) for (let i = 0; i <= n; i++) {
       const t = 0.03 + 0.92 * i / n, z = (t - 0.5) * L, w = this.half(b, t) + 0.07;
-      for (const side of [-1, 1]) { D.set(side, 0, 0).applyQuaternion(m.rot); D.y = 0; D.normalize(); W.set(0, h, z).applyQuaternion(m.rot).add(base); const d = this.o.probe.cast(W, D, w); if (d === null || k >= this.pool.length) continue; const f = this.pool[k++]!; f.x = W.x + D.x * d; f.y = W.y; f.z = W.z + D.z * d; f.nx = -D.x; f.nz = -D.z; f.deep = Math.min(0.5, w - d) * (4 / n); m.fends.push(f); }
+      for (const side of [-1, 1]) { D.set(side, 0, 0).applyQuaternion(m.rot); D.y = 0; D.normalize(); W.set(0, h, z).applyQuaternion(m.rot).add(base); const d = this.wall(b, W, D, w, j === 0); if (d === null || k >= this.pool.length) continue; const f = this.pool[k++]!; f.x = W.x + D.x * d; f.y = W.y; f.z = W.z + D.z * d; f.nx = -D.x; f.nz = -D.z; f.deep = Math.min(0.5, w - d) * (4 / n); m.fends.push(f); }
       if (i) continue;
-      for (const end of [-1, 1]) { D.set(0, 0, end).applyQuaternion(m.rot); D.y = 0; D.normalize(); W.set(0, h, end * L * 0.2).applyQuaternion(m.rot).add(base); const w2 = L * 0.3 + 0.1, d = this.o.probe.cast(W, D, w2); if (d === null || k >= this.pool.length) continue; const f = this.pool[k++]!; f.x = W.x + D.x * d; f.y = W.y; f.z = W.z + D.z * d; f.nx = -D.x; f.nz = -D.z; f.deep = Math.min(0.7, w2 - d); m.fends.push(f); }
+      for (const end of [-1, 1]) { D.set(0, 0, end).applyQuaternion(m.rot); D.y = 0; D.normalize(); W.set(0, h, end * L * 0.2).applyQuaternion(m.rot).add(base); const w2 = L * 0.3 + 0.1, d = this.wall(b, W, D, w2, j === 0); if (d === null || k >= this.pool.length) continue; const f = this.pool[k++]!; f.x = W.x + D.x * d; f.y = W.y; f.z = W.z + D.z * d; f.nx = -D.x; f.nz = -D.z; f.deep = Math.min(0.7, w2 - d); m.fends.push(f); }
     }
+  }
+  /** how far to something solid that way; or (`decks`) to where a pier's deck begins over it, a deck being only there from above */
+  private wall(b: Boat, from: THREE.Vector3, dir: THREE.Vector3, far: number, decks: boolean): number | null {
+    const d = this.o.probe.cast(from, dir, far); if (d !== null || !decks) return d; const y0 = b.at.y + 0.15, y1 = b.at.y + (b.kind === "dhow" ? 3.3 : 2.5);
+    return edgeOf(far, u => { const x = from.x + dir.x * u, z = from.z + dir.z * u, y = this.o.probe.groundY(x, y1, z, y1 - y0); return y !== null && y - this.o.bed(x, z) > 0.5; });
   }
   /** and the other boats: each as long and as round as it is */
   private others(b: Boat): void {
@@ -343,6 +348,8 @@ export class Boats {
 export const yawOf = (q: THREE.Quaternion): number => Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
 interface Seg { ax: number; az: number; bx: number; bz: number }
 function ends(b: Boat): Seg { const y = yawOf(b.rot), h = (b.spec.length - b.spec.beam) / 2, s = Math.sin(y) * h, c = Math.cos(y) * h; return { ax: b.at.x - s, az: b.at.z - c, bx: b.at.x + s, bz: b.at.z + c }; }
+/** Out along a line `far` long: where what's `over` it begins (0: it's under it already), or null. */
+export function edgeOf(far: number, over: (u: number) => boolean): number | null { if (!over(far)) return null; if (over(0)) return 0; let a = 0, b = far; for (let i = 0; i < 6; i++) { const m = (a + b) / 2; if (over(m)) b = m; else a = m; } return a; }
 /** the nearest points of two level lines */
 export function nearest(p: Seg, q: Seg): { ax: number; az: number; bx: number; bz: number; d: number } {
   const ux = p.bx - p.ax, uz = p.bz - p.az, vx = q.bx - q.ax, vz = q.bz - q.az, wx = p.ax - q.ax, wz = p.az - q.az, a = ux * ux + uz * uz, b = ux * vx + uz * vz, c = vx * vx + vz * vz, d = ux * wx + uz * wz, e = vx * wx + vz * wz, den = a * c - b * b;

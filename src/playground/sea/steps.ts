@@ -5,7 +5,7 @@ import { fair } from "../../world/real/sea/shape";
  * has the weight. Pure numbers, in the boat's own frame (a foot that's put down ashore is kept in the world's by whoever plays it).
  */
 export type V3 = [number, number, number];
-export interface Foothold { at: V3; /** put down off the boat: it stays where it is there while the boat moves */ ashore?: boolean; /** seconds longer over it than a walking step */ slow?: number; /** which foot; else the other one from the last */ foot?: 0 | 1; /** the way it points; else along the way */ yaw?: number; /** how much it's crouched there, m */ low?: number }
+export interface Foothold { at: V3; /** put down off the boat: it stays where it is there while the boat moves */ ashore?: boolean; /** seconds longer over it than a walking step */ slow?: number; /** which foot; else the other one from the last */ foot?: 0 | 1; /** the way it points; else along the way */ yaw?: number; /** how much it's crouched there, m */ low?: number; /** the last of them, and they stand up there */ stands?: boolean }
 export interface Fall { foot: 0 | 1; from: Foothold; to: Foothold; t0: number; t1: number; yaw0: number; yaw1: number }
 export interface Moment { hip: V3; yaw: number; feet: [V3, V3]; yaws: [number, number]; heels: [number, number]; /** which holds each foot's between, and how far: for the ones ashore */ on: [Foothold, Foothold]; to: [Foothold, Foothold]; k: [number, number]; twist: number }
 const smooth = (u: number): number => { const x = Math.min(1, Math.max(0, u)); return x * x * x * (x * (x * 6 - 15) + 10); };
@@ -39,7 +39,7 @@ export class Steps {
       face = y1;
       now[foot] = h; yaws[foot] = this.falls[this.falls.length - 1]!.yaw1; last = foot; t += dur + 0.03;
     }
-    this.down = t; this.total = t + (0.24 + 0.36 * Math.abs(turn((yaws[0] + yaws[1]) / 2, end) - (yaws[0] + yaws[1]) / 2)) * pace; { const up = this.over(now[0], now[1], 0.5, 1); if (then[then.length - 1]?.ashore) up[1] += 0.058; keys.push([this.total, up]); }
+    this.down = t; this.total = t + (0.24 + 0.36 * Math.abs(turn((yaws[0] + yaws[1]) / 2, end) - (yaws[0] + yaws[1]) / 2)) * pace; { const up = this.over(now[0], now[1], 0.5, 1); if (then[then.length - 1]?.ashore || then[then.length - 1]?.stands) up[1] += 0.058; keys.push([this.total, up]); }
     const line = (k: 0 | 1 | 2) => fair(keys.map(([a, p]) => [a, p[k]] as const)); this.hx = line(0); this.hy = line(1); this.hz = line(2);
     this.m = { hip: [0, 0, 0], yaw: yaw0, feet: [[...start[0].at], [...start[1].at]], yaws: [yaw0, yaw0], heels: [0, 0], on: [start[0], start[1]], to: [start[0], start[1]], k: [0, 0], twist: 0 };
   }

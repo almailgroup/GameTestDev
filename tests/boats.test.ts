@@ -4,7 +4,7 @@ import { boatMix, BOAT_ENGINES } from "../src/engine/audio/OwnBoat";
 import { BoatModel, STEP, type Water } from "../src/engine/boat/BoatModel";
 import { BOAT_KINDS, BOATS, type BoatKind } from "../src/engine/boat/boats";
 import { BoatCams, type Ride } from "../src/playground/sea/BoatCams";
-import { nearest } from "../src/playground/sea/Boats";
+import { edgeOf, nearest } from "../src/playground/sea/Boats";
 
 /** a swell of two trains, `h` m high in all, over a level bed `deep` m down (or a beach along +z) */
 const sea = (h: number, deep = 8, bed?: (x: number, z: number) => number) => { const s = { t: 0 }; const w: Water = { surface: (x, z) => h * (0.32 * Math.sin(0.21 * z + 1.35 * s.t) + 0.18 * Math.sin(0.34 * x - 0.22 * z + 1.9 * s.t)), bed: bed ?? (() => -deep) }; return { s, w }; };
@@ -36,6 +36,7 @@ describe("a boat on the water", () => {
   it("the planing hulls come up on the water at speed; the dhow never does", () => { for (const k of BOAT_KINDS) { const m = run(k, 0, 25, () => [1, 0]); if (k === "dhow") expect(m.planing).toBe(0); else expect(m.planing, k).toBeGreaterThan(0.7); } });
   it("each handles in a way of its own: the jet ski's quickest off and round, the dhow's slowest", () => { const go = (k: BoatKind) => run(k, 0, 3, () => [1, 0]).speed; expect(go("jetski")).toBeGreaterThan(go("speedboat")); expect(go("speedboat")).toBeGreaterThan(go("skiff")); expect(go("skiff")).toBeGreaterThan(go("dhow")); });
   it("a fast boat put hard over slides out and leans into it", () => { let slide = 0, lean = 0; run("speedboat", 0, 20, t => [1, t > 14 ? 1 : 0], (m, t) => { if (t > 14.5) { slide = Math.max(slide, Math.abs(m.aside)); lean = Math.abs(m.heel) > Math.abs(lean) ? m.heel : lean; } }); expect(slide).toBeGreaterThan(0.6); expect(Math.abs(lean)).toBeGreaterThan(0.12); });
+  it("a deck over the water is found by its edge", () => { expect(edgeOf(2, u => u > 1.3)).toBeCloseTo(1.3, 1); expect(edgeOf(2, () => false)).toBeNull(); expect(edgeOf(2, () => true)).toBe(0); });
   it("something solid turns it aside without a jolt back", () => {
     const { w } = sea(0), m = new BoatModel(BOATS.speedboat, w); m.put(0, 0, 0); m.running = true; let back = 0; for (let t = 0; t < 14; t += STEP) { m.helm.throttle = 0.25; m.update(STEP, () => { m.fends.length = 0; const o = m.origin(new THREE.Vector3()), nose = o.z + 3.6; if (nose > 30) m.fends.push({ x: o.x, y: 0.4, z: 30, nx: 0, nz: -1, deep: nose - 30 }); }); if (t > 3) back = Math.min(back, m.vel.z); } const o = m.origin(new THREE.Vector3()); expect(o.z + 3.6).toBeLessThan(30.6); expect(back).toBeGreaterThan(-1.6);
   });
