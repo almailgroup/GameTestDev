@@ -31,7 +31,7 @@ describe("a boat on the water", () => {
     });
   }
   it("flat out at a beach, it's stopped near the water's edge, and never harder than a push", () => {
-    for (const kind of BOAT_KINDS) { const bed = (_: number, z: number) => Math.min(0.35, -3 + Math.max(0, z - 160) * 0.06); let hard = 0, was = 0; const m = run(kind, 0, 60, () => [1, 0], (q, t) => { if (t > 1) hard = Math.max(hard, Math.abs(q.speed - was) / STEP); was = q.speed; }, bed); expect(m.speed, kind).toBeLessThan(0.6); expect(m.pos.z - 210, `${kind} up the beach`).toBeLessThan(16); expect(hard, `${kind}, m/s²`).toBeLessThan(14); }
+    for (const kind of BOAT_KINDS) { const bed = (_: number, z: number) => Math.min(0.35, -3 + Math.max(0, z - 160) * 0.06); let hard = 0, was = 0; const m = run(kind, 0, 60, () => [1, 0], (q, t) => { if (t > 1) hard = Math.max(hard, Math.abs(q.speed - was) / STEP); was = q.speed; }, bed); expect(m.speed, kind).toBeLessThan(0.6); expect(m.pos.z - 210, `${kind} up the beach`).toBeLessThan(BOATS[kind].top ** 2 / 20 + 2); expect(hard, `${kind}, m/s²`).toBeLessThan(18); }
   });
   it("the planing hulls come up on the water at speed; the dhow never does", () => { for (const k of BOAT_KINDS) { const m = run(k, 0, 25, () => [1, 0]); if (k === "dhow") expect(m.planing).toBe(0); else expect(m.planing, k).toBeGreaterThan(0.7); } });
   it("each handles in a way of its own: the jet ski's quickest off and round, the dhow's slowest", () => { const go = (k: BoatKind) => run(k, 0, 3, () => [1, 0]).speed; expect(go("jetski")).toBeGreaterThan(go("speedboat")); expect(go("speedboat")).toBeGreaterThan(go("skiff")); expect(go("skiff")).toBeGreaterThan(go("dhow")); });

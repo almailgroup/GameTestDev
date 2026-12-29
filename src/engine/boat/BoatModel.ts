@@ -150,7 +150,7 @@ export class BoatModel {
         const n = clamp(c.share * m * (deep * 95 - 9 * Math.min(0, vy)), 0, c.share * weight * 7), vx = this.vel.x + this.spin.y * R.z - this.spin.z * R.y, vz = this.vel.z + this.spin.x * R.y - this.spin.y * R.x, v = Math.hypot(vx, vz);
         // (backed off it, it comes: whoever's aboard has shifted their weight aft)
         // (and sand that's out of the water holds harder than what's awash)
-        const off = ask < -0.2 && u < 0.6, dry = off ? 0 : clamp((bed - there + 0.12) / 0.4, 0, 1), rub = (0.42 + 0.75 * dry + 0.35 * (this.water.rock?.(px, pz) ?? 0)) * (off ? 0.3 : 1) * n * Math.min(1, v / 0.35);
+        const off = ask < -0.2 && u < 0.6, dry = off ? 0 : clamp((bed - there + 0.12) / 0.4, 0, 1), rub = (0.42 + 0.75 * dry + 0.35 * (this.water.rock?.(px, pz) ?? 0)) * (off ? 0.3 : 0.55 + 0.45 * sat(v / 5)) * Math.min(n, c.share * weight * 1.1) * Math.min(1, v / 0.35);
         F.set(v > 1e-4 ? (-vx / v) * rub : 0, n, v > 1e-4 ? (-vz / v) * rub : 0); this.push(F, R); held += (c.share * n) / (c.share * weight);
       }
     }
@@ -158,7 +158,7 @@ export class BoatModel {
     this.soak += (Math.min(1, nWet * 1.9) - this.soak) * Math.min(1, dt * 5); const inIt = this.soak;
     // ---- its way through it ----
     if (inIt > 0) {
-      const t = fast / s.top, shoal = 1 + 1.7 * Math.exp(-Math.max(0, under) / (s.draft * 0.9));
+      const t = fast / s.top, shoal = 1 + 0.8 * Math.exp(-Math.max(0, under) / (s.draft * 0.9));
       // (up its own wave, over it, and then the water dragging along its bottom, more and more)
       let drag = s.hump ? 0.062 * x2 * Math.exp(1 - x2) + 0.05 * (1 - Math.exp(-x2)) + (this.most - 0.05) * t * t : this.most * (0.42 * t * t + 0.58 * t ** 6);
       drag = weight * drag * shoal * inIt + m * 0.035 * fast * inIt;

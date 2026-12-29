@@ -85,18 +85,18 @@ export class BoatCams {
       F.set(r.at.x, this.y + p.over, r.at.z); if (r.person) F.lerpVectors(r.person.at, F, k);
       let reach = THREE.MathUtils.lerp(3.7, (p.back + this.pull + 1.6 * wide) * this.zoom, k);
       // (a pier or a wall in the way: up a little or round a little, whichever's least, to where the boat's seen from, and back a while after it's
-      // clear; under way only up, the bow being what's looked at; what there's no seeing round brings it in)
+      // clear; under way only a little of either, the way ahead being what's looked at; what there's no seeing round brings it in)
       // (seen: down to the deck, not only as far as what it looks at)
       const low = Math.max(r.at.y + 0.25, F.y - 0.65), sees = (up: number, round: number): boolean => { S.copy(aim(up, round)).multiplyScalar(reach + 0.4); S.y += F.y - low; const far = S.length(); return this.o.cast(H.set(F.x, low, F.z), S.divideScalar(far), far) === null; }, slow = 1 - smooth((fast - 1.5) / 3);
       if (sees(0, 0)) { if ((this.clear += dt) > 1.1) this.wantUp = this.wantRound = 0; this.shut = false; }
       else {
         this.clear = 0; if ((this.asked += dt) > 0.25 || !sees(this.wantUp, this.wantRound)) {
           this.asked = 0; let best = Infinity; const side = this.wantRound < 0 ? -1 : 1;
-          for (const [i, r] of ROUND.entries()) { if (r && (slow < 0.5 || this.idle < IDLE)) break; for (const up of UPS) { const cost = Math.abs(r) * 0.42 + up * 1.5 + i * 1e-3 + (this.wantRound && r * side < 0 ? 0.25 : 0); if (cost < best && sees(up, r)) { best = cost; this.wantUp = up; this.wantRound = r; } } }
-          this.shut = best === Infinity; if (this.shut) { this.wantUp = 0.6; this.wantRound = 0; }
+          for (const [i, r] of ROUND.entries()) { if (r && (Math.abs(r) > 0.3 && slow < 0.5 || this.idle < IDLE)) break; for (const up of UPS) { if (up > 0.3 && slow < 0.5) break; const cost = Math.abs(r) * 0.42 + up * 1.5 + i * 1e-3 + (this.wantRound && r * side < 0 ? 0.25 : 0); if (cost < best && sees(up, r)) { best = cost; this.wantUp = up; this.wantRound = r; } } }
+          this.shut = best === Infinity; if (this.shut) { this.wantUp = slow < 0.5 ? 0.15 : 0.6; this.wantRound = 0; }
         }
       }
-      this.lift.to(this.wantUp, 2.6, dt); this.round.to(this.wantRound * slow, 1.9, dt);
+      this.lift.to(this.wantUp, 2.6, dt); this.round.to(this.wantRound, 1.9, dt);
       const hit = this.o.cast(F, aim(this.lift.x, this.round.x), reach + 0.4), room = hit === null || !this.shut ? 1 : clamp((hit - 0.4) / reach, 0.35, 1); this.near.to(room, room < this.near.x ? 3 : 1.4, dt); reach *= this.near.x;
       this.pos.copy(F).addScaledVector(D, reach); const floor = this.o.floor(this.pos.x, this.pos.z) + 0.55; { const need = Math.max(0, floor - this.pos.y); this.raise.to(need, need > this.raise.x ? 9 : 2, dt); this.pos.y += this.raise.x; }
       this.look.copy(F); this.look.y += this.jolt * 0.6 * this.shake; this.fov = THREE.MathUtils.lerp(55, 54 + 8 * wide, k) * set; this.fov = this.over.apply(dt, this.pos, this.look, this.fov, yaw + this.round.x); this.picture.note(dt, this.pos, this.look, this.fov, yaw + this.round.x);
