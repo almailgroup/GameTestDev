@@ -18,7 +18,6 @@ import type { SiteCtx } from "./siteBuilders";
 import { coot, tern, wader, WADERS, type Wader } from "./birds";
 import { hang, lamp, tree } from "./siteBuildersExtra";
 import { band, blend, linear, raise, sheet, sheetSteps, solidPlan, track } from "./siteShapes";
-import { launch } from "./boats";
 import { pond } from "./siteWater";
 import { FAILAKA_BUILDERS } from "./siteFailaka";
 import { DITCH, DITCH_HALF, dug, HIDE_TRACKS, inRing, KUBBAR_TRACKS, POOL_ISLETS, POOLS, RESERVE, ringEdge, ringOf, SALT_HALF, SALT_PAN, TRACK_HALF, type Ring } from "./wildLand";
@@ -591,11 +590,6 @@ function curved(l: readonly P2[], times = 2): P2[] {
 /** the shore along the reef, from the north-east round to the south-west (metres from the light tower, +z south); the reef's outer edge, the same way */
 const REEF_SHORE: readonly P2[] = [[209, -83], [205, -52], [212, -18], [223, 15], [226, 36], [213, 56], [190, 82], [148, 121], [101, 163], [75, 180], [44, 190], [7, 192], [-34, 190], [-65, 182], [-89, 176]];
 const REEF_EDGE: readonly P2[] = curved([[222, -86], [230, -56], [246, -24], [257, 6], [264, 44], [240, 74], [206, 94], [184, 119], [153, 147], [134, 178], [107, 206], [75, 224], [38, 229], [10, 228], [-12, 220], [-43, 229], [-68, 222], [-92, 192]]);
-/** the boats at anchor (x, z, heading, length, kind) */
-const KUBBAR_BOATS: readonly [number, number, number, number, "open" | "cabin"][] = [
-  [-235, -22, 2.4, 9.5, "open"], [-228, 108, 0.35, 11, "cabin"], [-198, 178, 0.1, 9, "open"], [-206, 206, 2.6, 8, "open"], [-133, 236, 0.05, 13.5, "cabin"], [250, -152, 1.5, 9, "open"], [-244, 62, 0.7, 8.5, "open"], [-251, 14, 0.5, 15, "cabin"], [-172, 243, 0.4, 10, "open"],
-];
-
 const lineDist = (l: readonly P2[], x: number, z: number) => {
   let best = Infinity;
   for (let i = 0; i + 1 < l.length; i++) {
@@ -702,7 +696,9 @@ function* kubbar(k: Kit, c: SiteCtx): Steps {
     n++;
   }
   yield;
-  for (const [x, z, r] of [[-214, -66, 11], [-126, -190, 13], [22, -226, 14], [112, -208, 10], [-212, 136, 9], [-222, -30, 7], [66, -222, 8], [-90, -210, 8]] as const) {
+  for (const [x0, z0, r] of [[-214, -66, 11], [-126, -190, 13], [22, -226, 14], [112, -208, 10], [-212, 136, 9], [-222, -30, 7], [66, -222, 8], [-90, -210, 8]] as const) {
+    // (out from the shore till it's all under water)
+    const L = Math.hypot(x0, z0), dry = (o: number) => { for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; if (g(x0 * o + Math.cos(a) * r * 1.6, z0 * o + Math.sin(a) * r * 1.2) > -0.9) return true; } return false; }; let o = 1; while (o < 1.5 && dry(o)) o += 2 / L; const x = x0 * o, z = z0 * o;
     // (rounded, its coral thickest in the middle and thinning out to the sand)
     const a0 = q() * TAU, out = (a: number) => r * (1 + 0.16 * Math.sin(a * 3 + a0) + 0.1 * Math.sin(a * 5 + a0 * 2)), n = 26, rings = [0, 0.35, 0.65, 0.88, 1.08];
     k.lod(0);
@@ -713,8 +709,7 @@ function* kubbar(k: Kit, c: SiteCtx): Steps {
     k.mesh(pos, nor, col, new Float32Array(pos.length / 3 * 2), idx);
     yield;
   }
-  // the boats at anchor off the landing beaches
-  for (const [i, [x, z, a, L, kind]] of KUBBAR_BOATS.entries()) { k.place(x, 0.02, z, a, () => launch(k, L, kind, i + 3)); if (i % 2) yield; }
+  // (the boats at anchor off the landing beaches come and go: sea/lanes.ts)
   yield;
   // the day's visitors on the beach by the boats: umbrellas, mats and a cool box
   for (const [i, [x, z]] of ([[-176, 44], [-172, 92], [-158, 126], [-176, 12]] as const).entries()) k.place(x, g(x, z), z, i * 1.3, () => {

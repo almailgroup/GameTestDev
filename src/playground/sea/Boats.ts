@@ -15,6 +15,8 @@ import type { Berth } from "../../world/real/sea/moorings";
 import { handIcon, handKind } from "../ui/padIcons";
 import { Speedometer } from "../ui/Speedometer";
 import { BOAT_VIEW_NAMES, BoatCams, type BoatView, type CamPlace, type Ride } from "./BoatCams";
+import { Fleet, type FleetOptions, type Sailing } from "./Fleet";
+import { Gulls, type Fed } from "./Gulls";
 import { Skipper, type Going } from "./Skipper";
 import { RIM_POINTS, Spray, Wake, type Wash } from "./Wake";
 import { Shades, type Hull } from "./Shade";
@@ -35,6 +37,8 @@ export interface BoatsOptions {
   night(): number;
   splash(x: number, z: number, k: number, y: number): void;
   compile?(o: THREE.Object3D): Promise<unknown>;
+  /** those that go about by themselves (Fleet.ts): what they need besides (none: there are none) */
+  fleet?: Pick<FleetOptions, "assets" | "camera" | "now" | "others" | "big">;
 }
 type Phase = "none" | "to" | "on" | "sail" | "off";
 interface Body3 { b: ReturnType<PhysicsWorld["addBoxes"]> }
@@ -44,6 +48,7 @@ export interface Boat {
   at: THREE.Vector3; rot: THREE.Quaternion; was: THREE.Vector3; wasRot: THREE.Quaternion;
   /** on its own water now, step by step (else only put on it) */ live: boolean; away: boolean; wheel: number; far: number;
   /** lying at its lines it's hardly moving: what's solid by it as it was last felt, and how many frames ago */ felt: Fend[]; since: number;
+  /** it sails itself */ pilot?: Sailing;
 }
 /** how each is seen from behind */
 const SEEN: Record<BoatKind, CamPlace> = { speedboat: { back: 9.4, over: 1.75, down: 0.2, bow: [0, 1.55, 2.5] }, jetski: { back: 5.7, over: 1.15, down: 0.2, bow: [0, 1.02, 0.95] }, skiff: { back: 8.6, over: 1.7, down: 0.21, bow: [0, 1.5, 2.4] }, dhow: { back: 19.5, over: 3.6, down: 0.2, bow: [0.55, 3.4, 5.2] } };
@@ -62,7 +67,8 @@ const REST = 0.04, clamp = THREE.MathUtils.clamp, smooth = (a: number, b: number
 const V = new THREE.Vector3(), W = new THREE.Vector3(), D = new THREE.Vector3(), Q = new THREE.Quaternion(), QI = new THREE.Quaternion(), BACK = new THREE.Vector3(), AWAY = new THREE.Vector3(), AT2 = new THREE.Vector2(), UP = new THREE.Vector3(0, 1, 0);
 
 export class Boats {
-  readonly all: Boat[] = [];
+  /** those to be taken out; and with them, those that sail themselves */
+  readonly all: Boat[] = []; readonly every: Boat[] = []; /** and the ferries */ private readonly hulls: Boat[] = []; readonly fleet: Fleet | null = null; readonly gulls: Gulls | null = null;
   readonly cams: BoatCams;
   readonly shapes = new BoatShapes(); private readonly floats: Floats; readonly lamps: Lamps; readonly wake: Wake; readonly spray: Spray; readonly shades: Shades; readonly dial: Speedometer;
   phase: Phase = "none"; boat: Boat | null = null; skipper: Skipper | null = null;
@@ -79,7 +85,8 @@ export class Boats {
 
   constructor(private readonly o: BoatsOptions) {
     for (const b of o.berths) { const spec = BOATS[b.kind], model = new BoatModel(spec, { surface: (x, z) => this.sea(x, z), bed: o.bed }), y = 0; this.all.push({ berth: b, kind: b.kind, spec, model, draw: null, body: null, at: new THREE.Vector3(b.x, y, b.z), rot: new THREE.Quaternion().setFromAxisAngle(UP, b.yaw), was: new THREE.Vector3(b.x, y, b.z), wasRot: new THREE.Quaternion().setFromAxisAngle(UP, b.yaw), live: false, away: false, wheel: 0, far: 1e9, felt: [], since: 0 }); }
-    this.floats = new Floats(o.scene, o.world, this.shapes.material, o.mobile ? 180 : 260); this.lamps = new Lamps(o.mobile ? 24 : 40); this.wake = new Wake(o.mobile ? 40 : 64, (x, z) => o.surface(x, z, o.clock())); this.spray = new Spray(o.mobile ? 64 : 150); this.shades = new Shades(o.mobile ? 4 : 7, (x, z) => o.surface(x, z, o.clock())); o.scene.add(this.lamps.points, this.wake.mesh, this.spray.mesh, this.shades.mesh);
+    this.every.push(...this.all); this.hulls.push(...this.all); if (o.fleet) { this.fleet = new Fleet({ scene: o.scene, mobile: o.mobile, bed: o.bed, surface: (x, z) => o.surface(x, z, o.clock()), ...o.fleet, others: (x, z, r, put) => this.about(x, z, r, put) }, (x, z) => this.sea(x, z)); this.every.push(...this.fleet.boats); this.hulls.push(...this.fleet.boats, ...this.fleet.big); this.gulls = new Gulls(o.scene, (x, z) => o.surface(x, z, o.clock()), o.mobile); }
+    this.floats = new Floats(o.scene, o.world, this.shapes.material, o.mobile ? 180 : 260); this.lamps = new Lamps(o.mobile ? 36 : 72); this.wake = new Wake(o.mobile ? 40 : 64, (x, z) => o.surface(x, z, o.clock())); this.spray = new Spray(o.mobile ? 64 : 150); this.shades = new Shades(o.mobile ? 5 : 9, (x, z) => o.surface(x, z, o.clock()), o.bed); o.scene.add(this.lamps.points, this.wake.mesh, this.spray.mesh, this.shades.mesh);
     this.cams = new BoatCams({ /* (a pier's deck is only there from above: looked for from the far end too) */ cast: (f, d, far) => { const a = o.probe.cast(f, d, far); if (a !== null) return a; const b = o.probe.cast(BACK.copy(f).addScaledVector(d, far), AWAY.copy(d).negate(), far); return b === null ? null : Math.max(0, far - b); }, floor: (x, z) => Math.max(o.surface(x, z, o.clock()), o.bed(x, z)) }); this.dial = new Speedometer(o.stage); this.hint.className = "flight-hint boat"; this.hint.hidden = true; o.stage.append(this.hint);
     let kept: unknown = {}; try { kept = JSON.parse(localStorage.getItem("boats-learned") ?? "{}"); } catch { /* (nowhere to keep it: told afresh) */ } this.learned = kept && typeof kept === "object" ? kept as Record<string, number> : {};
   }
@@ -133,29 +140,30 @@ export class Boats {
   frame(dt: number, real: number, eye: THREE.Vector3): void {
     const o = this.o, me = o.player.character.root.position; this.clock += dt; this.look(real, me); if (this.phase === "to") this.walkUp(dt, me);
     // the boats' own steps run on the sea's clock
-    const now = o.clock(); if (!(Math.abs(this.simT - now) < 0.12)) this.simT = now; const t0 = this.simT; let after = t0;
-    for (const b of this.all) {
+    const now = o.clock(); if (!(Math.abs(this.simT - now) < 0.12)) this.simT = now; const t0 = this.simT; let after = t0, woke = false; this.fleet?.steer(dt, b => this.onIt(b, me));
+    for (const b of this.every) {
       if (!b.draw) continue; const m = b.model, mine = b === this.boat; this.simT = t0;
-      if (!b.live) { if (b.far < 110) this.wakeUp(b); else { const y = o.surface(b.at.x, b.at.z, now) - (b.spec.sits ?? 0); b.at.y += (y - b.at.y) * Math.min(1, dt * 1.5); b.draw.set(b.at, b.rot, b.at.distanceTo(eye), 0, 0, b.spec.drive.swing, o.mobile ? 0.3 : 0.4); continue; } }
-      else if (b.far > 130 && !mine) { b.live = false; continue; }
+      if (b.pilot && !b.live) { b.draw.set(b.at, b.rot, b.at.distanceTo(eye), 0, 0, b.spec.drive.swing, o.mobile ? 0.25 : 0.32); continue; }
+      if (!b.live) { if (b.far < 110 && (!woke || b.far < 40)) { woke = true; this.wakeUp(b); } else { const y = o.surface(b.at.x, b.at.z, now) - (b.spec.sits ?? 0); b.at.y += (y - b.at.y) * Math.min(1, dt * 1.5); b.draw.set(b.at, b.rot, b.at.distanceTo(eye), 0, 0, b.spec.drive.swing, o.mobile ? 0.3 : 0.4); continue; } }
+      else if (b.far > 130 && !mine && !b.pilot) { b.live = false; continue; }
       if (dt > 0) {
-        if (mine) this.command(b, dt); else { m.helm.throttle = m.helm.steer = 0; }
-        const idle = !mine && m.speed < 0.6, look = !idle || ++b.since > 5, touch = look && this.close(b, dt); if (idle && look) { b.since = 0; m.fends.length = 0; if (touch) this.feel(b); b.felt = m.fends.map(f => ({ ...f })); }
+        if (mine) this.command(b, dt); else if (!b.pilot) { m.helm.throttle = m.helm.steer = 0; }
+        const idle = !mine && m.speed < 0.6, look = !idle || ++b.since > 5, touch = look && !b.pilot && this.close(b, dt); if (idle && look) { b.since = 0; m.fends.length = 0; if (touch) this.feel(b); b.felt = m.fends.map(f => ({ ...f })); }
         const k = m.update(dt, () => { this.simT += STEP; m.origin(b.was); b.wasRot.copy(m.rot); m.fends.length = 0; if (idle) m.fends.push(...b.felt); else if (touch) this.feel(b); this.others(b); }); after = Math.max(after, this.simT);
         m.origin(V); b.at.lerpVectors(b.was, V, k); b.rot.slerpQuaternions(b.wasRot, m.rot, k);
       }
-      if (mine && this.phase !== "to") this.aboardFrame(b, dt); else b.wheel *= Math.exp(-dt * 2);
+      if (mine && this.phase !== "to") this.aboardFrame(b, dt); else if (!b.pilot) b.wheel *= Math.exp(-dt * 2);
       b.draw.set(b.at, b.rot, b.at.distanceTo(eye), b.wheel, m.drive, b.spec.drive.swing, o.mobile ? 0.3 : 0.4); this.solidOf(b, me, dt);
       if (m.slam > 0 || m.knock > 0) this.bumps(b, mine);
     }
-    this.simT = after; this.shades.begin(); for (const b of this.all) if (b.draw?.ready && b.far < 105) this.shades.add(this.hullOf(b)); this.shades.end(); this.trail(dt); this.spray.update(dt); const night = o.night(); this.lamps.begin(); if (night > 0.2) for (const b of this.all) if (b.draw?.ready && (b === this.boat ? this.lamping : !b.away || b.live)) this.lamps.add(b.draw); this.lamps.end(night, innerHeight * Math.min(2, globalThis.devicePixelRatio || 1));
+    this.simT = after; this.shades.begin(); for (const b of this.every) if (b.draw?.ready && b.far < 105) this.shades.add(this.hullOf(b)); if (this.fleet) for (const b of this.fleet.big) if (b.draw && b.far < 105) this.shades.add(this.hullOf(b)); this.shades.end(); this.trail(dt); this.spray.update(dt); this.fleet?.people(dt, eye, this.aboard ? this.boat!.at : me, this.shapes.turn === false); this.birds(dt, eye); const night = o.night(); this.lamps.begin(); if (night > 0.2) for (const b of this.every) if (b.draw?.ready && (b === this.boat ? this.lamping : b.pilot || !b.away || b.live)) this.lamps.add(b.draw); this.lamps.end(night, innerHeight * Math.min(2, globalThis.devicePixelRatio || 1));
     this.steered = false;
   }
 
   /** which are near enough to be there */
   private look(real: number, me: THREE.Vector3): void {
-    this.floats.update(me.x, me.z);
-    const o = this.o, reach = o.mobile ? 230 : 330, most = o.mobile ? 4 : 7; let n = 0, any = false, one = false; for (const b of this.all) { b.far = Math.hypot(b.at.x - me.x, b.at.z - me.z); if (b.draw) n++; if (b.far < 700) any = true; }
+    // (one new thing a frame: a float, a boat, or a hull drawn for the first time)
+    const made = this.floats.update(me.x, me.z), o = this.o, reach = o.mobile ? 230 : 330, most = o.mobile ? 4 : 7; let n = 0, any = false, one = made; for (const b of this.all) { b.far = Math.hypot(b.at.x - me.x, b.at.z - me.z); if (b.draw) n++; if (b.far < 700) any = true; }
     if (any && !this.compiled) { this.compiled = true; const g = this.shapes.sample(); g.add(this.shades.mesh.clone(), this.wake.mesh.clone(), this.spray.mesh.clone(), this.lamps.points.clone()); g.traverse(q => { q.visible = true; }); void o.compile?.(g); }
     for (const b of this.all) {
       const far = b.kind === "dhow" ? reach * 1.7 : reach;
@@ -165,7 +173,7 @@ export class Boats {
       if (!b.draw && b.far < far && n < most) { let nearer = 0; for (const q of this.all) if (q.far < b.far) nearer++; if (nearer < most && this.shapes.ready(b.kind, b.berth.look) && !one) { one = true; b.draw = new BoatDraw(this.shapes, b.kind, b.berth.look); o.scene.add(b.draw.root); n++; } }
       else if (b.draw && n >= most && b !== this.boat && b.far > 60) { let nearer = 0; for (const q of this.all) if (q !== b && q.far < b.far) nearer++; if (nearer >= most) { b.draw.dispose(); b.draw = null; b.live = false; this.unsolid(b); n--; } }
     }
-    if (any || this.shapes.hired) this.shapes.work(o.mobile ? 1.2 : 1.6, real);
+    if (this.fleet?.look(me, this.shapes, one)) one = true; if (this.fleet && !any) any = this.fleet.boats.some(b => b.far < 1100 && b.pilot!.there); this.shapes.turn = !one; if (any || this.shapes.hired) this.shapes.work(o.mobile ? 1.2 : 1.6, real);
   }
   private wakeUp(b: Boat): void { const m = b.model; m.from(b.at, b.rot); m.origin(b.at); b.was.copy(b.at); b.wasRot.copy(b.rot); m.anchor = b.away ? { x: b.at.x, z: b.at.z, yaw: yawOf(b.rot) } : { x: b.berth.x, z: b.berth.z, yaw: b.berth.yaw }; b.live = true; }
   /** something for feet and hands to meet, of those close by */
@@ -185,10 +193,17 @@ export class Boats {
   private gap(b: Boat, p: THREE.Vector3): number { const l = this.local(b, p, W), dx = Math.abs(l.x) - b.spec.beam / 2, dz = Math.abs(l.z) - b.spec.length / 2; return dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz); }
   /** half its breadth along it, m: `t` 0 at the stern, 1 at the stem */
   private half(b: Boat, t: number): number { return b.spec.beam * 0.5 * (1 - Math.max(0, (t - 0.45) / 0.55) ** 2.2) * (b.kind === "dhow" ? 1 - 0.8 * Math.max(0, (0.2 - t) / 0.2) ** 1.6 : 1); }
-  private readonly lying: Hull & { b: Boat | null } = { b: null, at: V, rot: Q, length: 1, far: 0, half: t => this.half(this.lying.b!, t) * (this.lying.b!.kind === "dhow" ? 0.86 : 0.9) };
-  private hullOf(b: Boat): Hull { const h = this.lying; h.b = b; h.at = b.at; h.rot = b.rot; h.length = b.spec.length * 0.96; h.far = b.far; return h; }
+  private readonly lying: Hull & { b: Boat | null } = { b: null, at: V, rot: Q, length: 1, far: 0, draft: 0, ashore: false, half: t => this.half(this.lying.b!, t) * (this.lying.b!.kind === "dhow" ? 0.86 : 0.9) };
+  private hullOf(b: Boat): Hull { const h = this.lying; h.b = b; h.at = b.at; h.rot = b.rot; h.length = b.spec.length * 0.96; h.far = b.far; h.draft = b.spec.draft; h.ashore = b.live && b.model.under < 0.35; return h; }
   /** is there anything solid it could touch in the next moment? (its middle over any pier's deck: from under one there's none) */
   private close(b: Boat, dt: number): boolean { const v = b.model.speed * dt + 0.5, on = b.model.speed * 0.95 + 0.5, s = b.spec; return this.o.probe.boxHits(V.set(b.at.x, b.at.y + 2.2, b.at.z), s.beam + v * 2, 4.2, s.length + on * 2, yawOf(b.rot)); }
+  /** what those that sail themselves keep clear of: the boats that lie here, yours, you in the water, and whatever else the game says is out there */
+  private about(x: number, z: number, r: number, put: (x: number, z: number, vx: number, vz: number, r: number) => void): void {
+    for (const q of this.all) if (Math.abs(q.at.x - x) < r && Math.abs(q.at.z - z) < r) put(q.at.x, q.at.z, q === this.boat ? q.model.vel.x : 0, q === this.boat ? q.model.vel.z : 0, q.spec.length / 2 + (q === this.boat ? 5 : 0));
+    const p = this.o.player, me = p.character.root.position; if (p.swimming && Math.abs(me.x - x) < r && Math.abs(me.z - z) < r) put(me.x, me.z, 0, 0, 7); this.o.fleet?.others?.(x, z, r, put);
+  }
+  /** you're stood on it, or in the water by it: it waits */
+  private onIt(b: Boat, me: THREE.Vector3): boolean { return b.far < 30 && this.phase === "none" && (this.o.player.swimming ? this.gap(b, me) < 9 : this.gap(b, me) < 0.1 && me.y > b.at.y - 0.4 && me.y < b.at.y + 4); }
   private readonly pool: Fend[] = Array.from({ length: 48 }, () => ({ x: 0, y: 0, z: 0, nx: 0, nz: 0, deep: 0, gap: 0 }));
   /** From inside the hull out to its sides, its bow and its stern: what's come in past them. */
   private feel(b: Boat): void {
@@ -208,7 +223,7 @@ export class Boats {
   /** and the other boats: each as long and as round as it is (headed for one, it comes in on an easy hand too) */
   private others(b: Boat): void {
     const v = b.model.vel, on = Math.max(0, b.model.speed * 0.95);
-    for (const q of this.all) {
+    for (const q of this.hulls) {
       if (q === b || !q.draw || Math.hypot(q.at.x - b.at.x, q.at.z - b.at.z) > (q.spec.length + b.spec.length) / 2 + 1 + on) continue; const hit = nearest(ends(b), ends(q)), deep = b.spec.beam * 0.48 + q.spec.beam * 0.48 - hit.d; if (hit.d < 1e-3) continue;
       const nx = (hit.ax - hit.bx) / hit.d, nz = (hit.az - hit.bz) / hit.d, to = -(v.x * nx + v.z * nz); if (deep <= 0 && (to < 0.8 || -deep > to * 0.95)) continue;
       b.model.fends.push({ x: hit.ax - nx * b.spec.beam * 0.48, y: b.at.y + 0.4, z: hit.az - nz * b.spec.beam * 0.48, nx, nz, deep: Math.max(0, deep), gap: Math.max(0, -deep), vx: q.model.vel.x, vz: q.model.vel.z });
@@ -329,30 +344,49 @@ export class Boats {
 
   // ---- the water it moves -----------------------------------------------------------------------------------------------
   private trail(dt: number): void {
-    const b = this.aboard ? this.boat : null; if (!b?.draw) { this.wake.update(dt, null, null); return; } const m = b.model, w = this.wash, s = b.spec, f = V.set(0, 0, 1).applyQuaternion(b.rot), h = Math.hypot(f.x, f.z) || 1; w.dx = f.x / h; w.dz = f.z / h;
+    const mine = this.aboard ? this.boat : null; if (mine?.draw) this.foam(mine, dt, this.wake, this.owed, this.o.mobile ? 0.45 : 1); else this.wake.update(dt, null, null);
+    // (the others': coarser, no drops but close by, and further off looked after every third frame)
+    if (this.fleet) for (const b of this.fleet.boats) { const p = b.pilot!; if (!b.draw?.ready) continue; const w = this.fleet.trail(b); if (!w) continue; p.tick++; p.late += dt; if (b.far > 170 && p.tick % 3) continue; this.foam(b, p.late, w, p.owed, b.far < 80 ? (this.o.mobile ? 0.15 : 0.45) : 0); p.late = 0; }
+    if (this.fleet) for (const b of this.fleet.big) if (b.draw) { const w = this.fleet.trail(b); if (w) this.foam(b, dt, w, b.pilot!.owed, b.far < 90 ? (this.o.mobile ? 0.3 : 0.8) : 0); }
+  }
+  private foam(b: Boat, dt: number, wake: Wake, owed: { mist: number; jet: number }, much: number): void {
+    const m = b.live ? b.model : this.afar(b), w = this.wash, s = b.spec, f = V.set(0, 0, 1).applyQuaternion(b.rot), h = Math.hypot(f.x, f.z) || 1; w.dx = f.x / h; w.dz = f.z / h;
     const z = b.kind === "jetski" ? -1.75 : -s.length * 0.5; w.x = b.at.x + w.dx * z; w.z = b.at.z + w.dz * z; w.speed = m.ahead; w.width = b.kind === "dhow" ? 2.4 : s.beam * (0.75 + 0.2 * m.planing); w.churn = Math.abs(m.engine) * m.bite; w.planing = m.planing; w.wet = clamp(m.wet, 0, 1) * 0.5 + 0.5 * m.bite;
-    this.wake.update(dt, w, (i, side, out) => {
+    wake.update(dt, w, b.far > 90 && b.pilot ? null : (i, side, out) => {
       // (along the waterline from the stem aft; planing, only the after half is in the water)
       const u = i / (RIM_POINTS - 1), start = 0.93 - 0.44 * m.planing, t = start - u * (start - 0.02), z1 = (t - 0.5) * s.length, x = side * this.half(b, t) * (b.kind === "dhow" ? 0.8 : 0.86); W.set(x, 0, z1).applyQuaternion(b.rot).add(b.at); AT2.set(W.x, W.z); out.copy(AT2); return smooth(0, 0.12, u) * (1 - 0.35 * u) * (1 - smooth(0.86, 1, u));
     });
-    if (dt <= 0) return; const v = Math.abs(m.ahead), sea = (x: number, z: number) => this.o.surface(x, z, this.o.clock()), much = this.o.mobile ? 0.45 : 1, r = Math.random;
+    if (dt <= 0 || much <= 0) return; const v = Math.abs(m.ahead), sea = (x: number, z: number) => this.o.surface(x, z, this.o.clock()), r = Math.random;
     // thrown off the bow either side: low sheets, and a mist over them that the wind of its going carries aft
     if (v > 3.2 && b.kind !== "dhow" || v > 4) {
-      this.owed.mist += dt * much * clamp((v - 2.5) * 3.4, 0, 46) * (0.4 + 0.6 * m.wet) * (1 + Math.abs(m.turning) * 0.8); while (this.owed.mist >= 1) {
-        this.owed.mist--; const side = r() < 0.5 + 0.35 * clamp(-m.turning, -1, 1) ? 1 : -1, t = 0.86 - 0.42 * m.planing - r() * 0.12, x = side * this.half(b, t) * 0.92; W.set(x, 0, (t - 0.5) * s.length).applyQuaternion(b.rot).add(b.at); const out = (0.16 + 0.12 * r()) * v, along = (0.5 + 0.2 * r()) * m.ahead, up = (0.08 + 0.12 * r()) * v, size = s.beam * (0.08 + 0.13 * r()), fine = r();
+      owed.mist += dt * much * clamp((v - 2.5) * 3.4, 0, 46) * (0.4 + 0.6 * m.wet) * (1 + Math.abs(m.turning) * 0.8); while (owed.mist >= 1) {
+        owed.mist--; const side = r() < 0.5 + 0.35 * clamp(-m.turning, -1, 1) ? 1 : -1, t = 0.86 - 0.42 * m.planing - r() * 0.12, x = side * this.half(b, t) * 0.92; W.set(x, 0, (t - 0.5) * s.length).applyQuaternion(b.rot).add(b.at); const out = (0.16 + 0.12 * r()) * v, along = (0.5 + 0.2 * r()) * m.ahead, up = (0.08 + 0.12 * r()) * v, size = s.beam * (0.08 + 0.13 * r()), fine = r();
         this.spray.throw(W.x, sea(W.x, W.z) + 0.05, W.z, w.dz * side * out + w.dx * along, up, -w.dx * side * out + w.dz * along, size * (0.75 + fine), 0.5 + 2.4 * fine, 0.5 + 0.26 * (1 - fine), 0.55 + 0.6 * r());
       }
     }
     // the jet's own tail, or the screw's boil
-    if (m.engine > 0.25 && v > 4 && b.kind !== "dhow") { const jet = b.kind === "jetski"; this.owed.jet += dt * much * (jet ? 34 : 12) * m.engine * m.bite; while (this.owed.jet >= 1) { this.owed.jet--; const k = r(), side = (r() - 0.5) * 0.35 - m.drive * 0.3; this.spray.throw(w.x, sea(w.x, w.z) + 0.08, w.z, w.dx * v * (0.35 + 0.2 * k) + w.dz * side * 4, (jet ? 0.13 : 0.06) * v * (0.7 + 0.6 * k), w.dz * v * (0.35 + 0.2 * k) - w.dx * side * 4, (jet ? 0.16 : 0.2) + 0.16 * k, 0.9 + 1.6 * k, 0.4, 0.6 + 0.5 * r()); } }
+    if (m.engine > 0.25 && v > 4 && b.kind !== "dhow") { const jet = b.kind === "jetski"; owed.jet += dt * much * (jet ? 34 : 12) * m.engine * m.bite; while (owed.jet >= 1) { owed.jet--; const k = r(), side = (r() - 0.5) * 0.35 - m.drive * 0.3; this.spray.throw(w.x, sea(w.x, w.z) + 0.08, w.z, w.dx * v * (0.35 + 0.2 * k) + w.dz * side * 4, (jet ? 0.13 : 0.06) * v * (0.7 + 0.6 * k), w.dz * v * (0.35 + 0.2 * k) - w.dx * side * 4, (jet ? 0.16 : 0.2) + 0.16 * k, 0.9 + 1.6 * k, 0.4, 0.6 + 0.5 * r()); } }
   }
+  /** the gulls: behind the nearest dhows out fishing, and yours once you've some way on */
+  private birds(dt: number, eye: THREE.Vector3): void {
+    if (!this.gulls) return; const l = this.fed; l.length = 0; const add = (b: Boat, v: number) => { const q = this.feds.get(b) ?? { key: b, to: { at: b.at, yaw: 0, v: 0 }, far: 0 }; this.feds.set(b, q); q.to.yaw = Math.atan2(2 * (b.rot.x * b.rot.z + b.rot.w * b.rot.y), 1 - 2 * (b.rot.x ** 2 + b.rot.y ** 2)); q.to.v = v; q.far = b.at.distanceTo(eye); l.push(q); };
+    if (this.aboard && this.boat?.kind === "dhow" && this.sailing > 25) add(this.boat, this.boat.model.ahead); this.sailing = this.aboard && this.boat?.kind === "dhow" && this.boat.model.ahead > 1 ? this.sailing + dt : this.aboard ? this.sailing : 0;
+    for (const b of this.fleet!.boats) if (b.kind === "dhow" && b.draw?.ready && b.at.distanceTo(eye) < 330) add(b, b.pilot!.v); l.sort((a, b) => a.far - b.far); const h = this.o.fleet!.now().hour; this.gulls.update(dt, l, eye, h > 5.6 && h < 18.2);
+  }
+  private readonly feds = new Map<Boat, { key: Boat; to: Fed; far: number }>(); private readonly fed: { key: Boat; to: Fed; far: number }[] = []; private sailing = 0;
+  /** one that's not on its own water, as its wake takes it */
+  private afar(b: Boat): typeof this.stood { const s = this.stood, v = b.pilot!.v; s.ahead = s.speed = v; s.turning = b.pilot!.turning; s.planing = b.spec.hump ? clamp((v / b.spec.hump - 1.05) / 0.9, 0, 1) : 0; s.engine = clamp(v / b.spec.top + 0.1, 0, 0.9); return s; }
+  private readonly stood = { ahead: 0, speed: 0, turning: 0, planing: 0, engine: 0, bite: 1, wet: 1, drive: 0 };
   /** down hard: water out from under it on both sides */
   private burst(b: Boat, k: number): void { const n = Math.round((this.o.mobile ? 6 : 14) * (0.4 + k)), m = b.model; for (let i = 0; i < n; i++) { const side = i % 2 ? 1 : -1, t = 0.45 + Math.random() * 0.35; W.set(side * this.half(b, t), 0, (t - 0.5) * b.spec.length).applyQuaternion(b.rot).add(b.at); D.set(side, 0, 0).applyQuaternion(b.rot); const out = (1.6 + 3 * Math.random()) * (0.6 + k); this.spray.throw(W.x, this.o.surface(W.x, W.z, this.o.clock()) + 0.05, W.z, D.x * out + m.vel.x * 0.7, (1 + 2 * Math.random()) * (0.6 + k), D.z * out + m.vel.z * 0.7, 0.16 + 0.24 * Math.random(), 0.6 + 1.5 * Math.random(), 0.5, 0.6 + 0.5 * Math.random()); } }
 
   /** as it's heard from the camera (null: aboard none) */
   heard(camera: THREE.Camera): BoatHeardFrom | null {
-    const b = this.boat; if (!b || !this.aboard) return null; const m = b.model, h = this.ears, e = V.set(0, 0.4, -b.spec.length * 0.35).applyQuaternion(b.rot).add(b.at).sub(camera.position); h.kind = b.kind; h.far = e.length(); h.side = e.applyQuaternion(Q.copy(camera.quaternion).invert()).x / Math.max(1, h.far); h.running = m.running; h.revs = m.revs; h.load = Math.abs(m.engine); h.speed = m.speed; h.top = b.spec.top; h.planing = m.planing; h.wet = m.bite; h.turning = Math.abs(m.turning); return h;
+    const mine = this.aboard, b = mine ? this.boat : this.passing(); if (!b) return null; const m = b.live ? b.model : this.stood, h = this.ears, e = V.set(0, 0.4, -b.spec.length * 0.35).applyQuaternion(b.rot).add(b.at).sub(camera.position); h.kind = b.kind; h.far = e.length(); h.side = e.applyQuaternion(Q.copy(camera.quaternion).invert()).x / Math.max(1, h.far); h.passing = !mine; h.running = !b.live || b.model.running; h.revs = b.live ? b.model.revs : m.engine; h.load = Math.abs(m.engine); h.speed = Math.abs(m.speed); h.top = b.spec.top; h.planing = m.planing; h.wet = m.bite; h.turning = Math.abs(m.turning); return h;
   }
+  /** the one of the others that's heard: the nearest under way (the one that was, till another's well nearer) */
+  private passing(): Boat | null { let best: Boat | null = null, d = 150; if (this.fleet) for (const b of this.fleet.boats) { const far = b.far * (b === this.was ? 0.7 : 1); if (b.draw?.ready && b.pilot!.v > 0.6 && far < d) { d = far; best = b; } } if (this.fleet) for (const b of this.fleet.big) if (b.draw && b.far * 0.6 < d) { d = b.far * 0.6; best = b; } if (best && !best.live) this.afar(best); return this.was = best; }
+  private was: Boat | null = null;
   private readonly ears: BoatHeardFrom = { kind: "skiff", far: 5, side: 0, running: false, revs: 0, load: 0, speed: 0, top: 10, planing: 0, wet: 1, turning: 0 };
 }
 export const yawOf = (q: THREE.Quaternion): number => Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));

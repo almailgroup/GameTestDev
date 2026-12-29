@@ -61,6 +61,36 @@ A boat that's left stays where it was left. Once it's far off and out of sight i
 
 The view a boat's first in is a setting (Boat view). There's no race and nothing to collect: a boat is for going places.
 
+## The others out there
+
+| | |
+| --- | --- |
+| `src/world/real/sea/lanes.ts` | the rounds the other boats sail, who's out when (`isOut`), what lies off Kubbar, where people bathe |
+| `src/playground/sea/pilot.ts` | whoever steers them: along the round, slower for a bend, round whatever's in the way |
+| `src/playground/sea/Fleet.ts` | which are near enough to be drawn, and how each is moved |
+| `src/playground/sea/crew.ts`, `Aboard.ts` | who's aboard and in what place; the bodies near the camera |
+| `src/world/real/sea/figures.ts` | the same people further off, all in one draw |
+| `src/playground/sea/Gulls.ts`, `gullShape.ts` | the gulls behind a dhow, all in one draw |
+| `src/playground/sea/Swimmers.ts` | people in the water off Kubbar |
+| `src/playground/world/ferry.ts` (`runs`), `ferryShape.ts` | the Failaka ferries' timetable, and the boat |
+
+Fishermen are out from before dawn, some by night with their lamps lit; families and friends by day, most of all on Friday and
+Saturday; jet skis off the beaches in the warm afternoons. In a hard wind hardly anyone's out. Who's aboard is drawn by the day
+and the boat, so no two crews are alike and they're other people tomorrow.
+
+A boat nobody can see is only a place on its round. In sight it's steered, laid on the waves; within 135 m (80 on a phone) it's a
+boat on the moving sea like yours, on the same `BoatModel`. It comes and goes only further off than it's drawn from. A few times a
+second whoever steers looks at some ways of going on, sees how near each would bring them to everything else over the next fifteen
+seconds, and takes the easiest that keeps clear: of you, aboard or swimming, the ferries, the boats at their berths and each other.
+Climb on one, or swim up to it, and it waits.
+
+The ferries lie two and a half minutes at the piers, both leave, both cross at a ferry's own pace with people aboard. Come to a
+pier with none in sight and one's on its way in; at the pier's end you're told about how long. Aboard, it crosses faster, and E,
+Y or Get in hurries it along more.
+
+A new round is an entry in `LANES`; `tests/fleet.test.ts` holds every one to deep water, clear of the coast, the piers, the
+landmarks in the sea and the berths. `?fleet=0` leaves them all out.
+
 ## Adding one
 
 A new berth is a line in `BERTHS` (`moorings.ts`); `tests/moorings.test.ts` checks that there's water under all of it, nothing

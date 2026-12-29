@@ -53,6 +53,10 @@ export class BoatShapes {
   /** it couldn't start, or fell over: what it had, and all after it, is made here */
   private fail(why: string): void { if (this.lost) return; console.warn("boats' shapes:", why); this.lost = true; this.hand?.terminate(); this.hand = null; this.queue.unshift(...this.out.values()); this.out.clear(); }
   get busy(): boolean { return !!this.going || this.queue.length > 0 || this.out.size > 0; }
+  /** One shape a frame is drawn for the first time (the card's sent it then, a few hundred kB each): whether it may be this one's turn. */
+  first(g: THREE.BufferGeometry): boolean { if (this.sent.has(g)) return true; if (!this.turn) return false; this.turn = false; this.sent.add(g); return true; }
+  /** nothing new has been sent to the card this frame yet (the boats set it at its start) */
+  turn = true; private readonly sent = new WeakSet<THREE.BufferGeometry>();
   /** a worker kept, to be let go of in time */
   get hired(): boolean { return !!this.hand; }
   /** one of everything, for the shaders to be made ready from */
@@ -74,7 +78,7 @@ export class BoatDraw {
   }
   /** as it is: where, how far from the eye, its wheel turned (rad, + left), its drive (−1 … 1) */
   set(at: THREE.Vector3, rot: THREE.Quaternion, far: number, wheel: number, steer: number, swing: number, coarse: number): void {
-    this.root.position.copy(at); this.root.quaternion.copy(rot); const want = far < (this.fine === 1 ? 52 : 44) ? 1 : coarse; const g = this.shapes.hull(this.kind, this.look, want); if (this.fine !== want && g) { this.near.geometry = g; this.fine = want; this.near.visible = true; } this.root.visible = this.fine >= 0;
+    this.near.frustumCulled = true; this.root.position.copy(at); this.root.quaternion.copy(rot); const want = far < (this.fine === 1 ? 52 : 44) ? 1 : coarse; const g = this.shapes.hull(this.kind, this.look, want); if (this.fine !== want && g && this.shapes.first(g)) { /* (drawn whichever way they look: not all sent at once as they turn to them) */ this.near.frustumCulled = false; this.near.geometry = g; this.fine = want; this.near.visible = true; } this.root.visible = this.fine >= 0;
     const close = far < 60; for (const o of this.small) o.visible = close; if (this.kind === "jetski") this.turnsBy.rotation.y = wheel; else this.turnsBy.rotation.z = -wheel; if (this.leg) this.leg.rotation.y = -steer * swing;
   }
   dispose(): void { this.root.removeFromParent(); }
