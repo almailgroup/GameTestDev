@@ -97,7 +97,8 @@ export class Things {
   get carrying(): ThingKind | null { return this.held?.kind ?? null; }
   /** he's something in his hands that isn't paid for */
   get owing(): boolean { return !!this.held?.owed; }
-  get busy(): boolean { return !!this.held || !!this.move; }
+  get busy(): boolean { return !!this.held || !!this.move || this.also(); }
+  /** his hands are full of something that isn't these (the fishing rod) */ also: () => boolean = () => false;
   get inBoot(): number { let n = 0; for (const k of KIND_LIST) n += this.boot[k] ?? 0; return n; }
 
   /** Something of theirs put in his arms (a camp's firewood); false: they're full, or he's busy. */

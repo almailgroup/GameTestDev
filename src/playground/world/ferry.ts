@@ -439,6 +439,6 @@ export class Ferry {
     if (soon) { this.prompt.innerHTML = `The next ferry to ${this.piers[1 - this.waits]!.name} is in ${wait <= 1 ? "about a minute" : `about ${wait} minutes`}`; return; }
     const to = this.near >= 0 ? this.piers[1 - this.near].name : "";
     const act = this.ride ? (this.fast ? "cross at the ferry's pace" : "speed up the crossing") : `board the ferry to ${to}`;
-    this.prompt.innerHTML = pad ? `${handIcon("Y")} ${act}` : device === "touch" ? `Tap <b>Get in</b> to ${act}` : `Press <kbd>E</kbd> to ${act}`;
+    this.prompt.innerHTML = pad ? `${handIcon("Y")} ${act}` : device === "touch" ? `Tap <b>${this.ride ? "Hurry" : "Get in"}</b> to ${act}` : `Press <kbd>E</kbd> to ${act}`;
   }
 }

@@ -136,6 +136,7 @@ export const SHOPS: readonly ShopDef[] = [
     items: [
       keep("firewood", "Firewood, a bundle", "حطب، ربطة", 1_500, "firewood", 1), keep("firewood-3", "Firewood, three bundles", "حطب، ثلاث ربطات", 4_000, "firewood", 3), keep("charcoal", "Charcoal, 5 kg", "فحم ٥ كيلو", 2_000, "charcoal", 1), keep("water-24", "Water, 24 bottles", "ماي، ٢٤ غرشة", 1_150, "water", 24),
       keep("fuel", "Fuel for the generator", "وقود للمولد", 1_000, "fuel", 1), keep("tea-things", "Tea, sugar and a pot", "جاي وشكر وقوري", 2_500, "tea", 1), keep("marshmallows", "Marshmallows", "مارشميلو", 750, "marshmallows", 1),
+      keep("rod", "Fishing rod, reel and line", "سنارة وبكرة وخيط", 8_000, "rod", 1),
     ],
   },
 ];
