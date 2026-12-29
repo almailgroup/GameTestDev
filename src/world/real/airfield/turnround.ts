@@ -13,10 +13,10 @@ import { TYPES, type PlaneType, type TypeId } from "./fleet";
 import { fits, standsOf, type Ops, type Plane, type Stand } from "./ops";
 
 // ---- the vehicles --------------------------------------------------------------------------------------------
-export const KINDS = ["power", "catering", "loader", "belt", "tractor", "cart", "dolly", "fuel", "steps", "tug"] as const;
+export const KINDS = ["power", "catering", "loader", "belt", "tractor", "cart", "dolly", "fuel", "steps", "tug", "lowtug"] as const;
 export type Kind = (typeof KINDS)[number];
 /** each kind's length and width, m */
-export const SIZE: Record<Kind, readonly [long: number, wide: number]> = { power: [3.4, 1.7], catering: [8.2, 2.5], loader: [8.6, 3.2], belt: [7.6, 2.1], tractor: [3, 1.5], cart: [3, 1.55], dolly: [3.6, 2.2], fuel: [8.6, 2.5], steps: [8.4, 2.4], tug: [6.6, 2.7] };
+export const SIZE: Record<Kind, readonly [long: number, wide: number]> = { power: [3.4, 1.7], catering: [8.2, 2.5], loader: [8.6, 3.2], belt: [7.6, 2.1], tractor: [3, 1.5], cart: [3, 1.55], dolly: [3.6, 2.2], fuel: [8.6, 2.5], steps: [8.4, 2.4], tug: [6.6, 2.7], lowtug: [4.4, 2.6] };
 /** a way for wheels: through these points, its corners rounded; past either end straight on */
 export class Track {
   private readonly s: number[] = [0];
@@ -40,21 +40,23 @@ export class Track {
 }
 /** one vehicle's work at a type of plane, as a way from its waiting place to its working one: left, ahead of the mark; how long after the plane's stopped it sets off, and before it leaves it's away (s) */
 interface Job { kind: Kind; way: P2[]; r: number; after: number; before: number }
-const LINE = 9;
+/** how far ahead of the mark they wait (their middles): as far as the ground there lets them */
+const LINES = [9, 6, 3] as const;
 /** what serves a type at a stand that takes the biggest or only the small ones */
-export function jobs(t: PlaneType, small: boolean, bridge: boolean, freight: boolean): Job[] {
+export function jobs(t: PlaneType, small: boolean, bridge: boolean, freight: boolean, LINE: number = LINES[0]): Job[] {
   const half = t.body[0] / 2, door = t.doors[0]![2] - t.base, hold = door - (t.size[0] < 40 ? 4.6 : 5.4), L = (k: Kind): number => SIZE[k][0], out: Job[] = [];
   const beside = (k: Kind, x0: number, z: number, after: number, before: number, high = 0): void => { out.push({ kind: k, way: [[x0, LINE], [x0, z], [-(half + L(k) / 2 + 0.25 + high), z]], r: 5, after, before }); };
-  out.push({ kind: "power", way: [[-6, LINE], [-6, 3.8]], r: 1, after: 5, before: 24 });
+  out.push({ kind: "power", way: [[-6, Math.max(LINE, 5)], [-6, 3.8]], r: 1, after: 5, before: 24 });
   if (!freight) beside("catering", -12.2, door, 16, 46);
   beside(small ? "belt" : "loader", -16.4, hold, 11, 40);
   // (the baggage train: beside the loader's end)
   const xt = -(half + L(small ? "belt" : "loader") + 1.9), xw = Math.min(xt - 1, -20.2);
-  out.push({ kind: "tractor", way: [[xw, LINE + 5], [xw, LINE + 1], [xt, hold + 5], [xt, hold - 3.5]], r: 4, after: 30, before: 62 });
+  // (where there's little ground ahead it waits along the edge of it, across the rest)
+  out.push({ kind: "tractor", way: LINE < 9 ? [[xt - 9, LINE + 6.8], [xt, LINE + 6.8], [xt, hold - 3.5]] : [[xw, LINE + 5], [xw, LINE + 1], [xt, hold + 5], [xt, hold - 3.5]], r: LINE < 9 ? 6 : 4, after: 30, before: 62 });
   // the fuel: before the wing, outside the engine (between the two, where there are four), clear of the train
-  const e = [...t.engines].filter(q => q.at[0] > 1).sort((a, b) => a.at[0] - b.at[0]), x = e.length > 1 ? (e[0]!.at[0] + e[1]!.at[0]) / 2 : e[0]!.at[0] + e[0]!.r + 2.6, k = clamp((x - t.wing.root[0]) / (t.wing.tip[0] - t.wing.root[0]), 0, 1);
-  const lead = t.wing.root[2] + (t.wing.tip[2] - t.wing.root[2]) * k + (t.wing.deep[0] + (t.wing.deep[1] - t.wing.deep[0]) * k) / 2 - t.base, z = lead + 1.5, xf = -25.2;
-  if (hold - 7 > z + 5) out.push({ kind: "fuel", way: [[xf, LINE], [xf, z + 16], [-x, z + 8], [-x, z]], r: 7, after: 20, before: 34 });
+  const e = [...t.engines].filter(q => q.at[0] > 1).sort((a, b) => a.at[0] - b.at[0]), x = small ? 14.6 : e.length > 1 ? (e[0]!.at[0] + e[1]!.at[0]) / 2 : e[0]!.at[0] + e[0]!.r + 2.6, k = clamp((x - t.wing.root[0]) / (t.wing.tip[0] - t.wing.root[0]), 0, 1);
+  const lead = t.wing.root[2] + (t.wing.tip[2] - t.wing.root[2]) * k + (t.wing.deep[0] + (t.wing.deep[1] - t.wing.deep[0]) * k) / 2 - t.base, z = lead + 1.5, xf = small ? -23.4 : -25.2;
+  if (small || hold - 7 > z + 5) out.push({ kind: "fuel", way: [[xf, LINE], [xf, z + (small ? 13 : 16)], [-x, z + (small ? 7 : 8)], [-x, z]], r: 7, after: 20, before: 34 });
   if (!bridge) out.push({ kind: "steps", way: [[12.2, LINE], [12.2, door], [half + L("steps") / 2 + 0.1, door]], r: 5, after: 8, before: 28 });
   return out;
 }
@@ -62,6 +64,8 @@ export function jobs(t: PlaneType, small: boolean, bridge: boolean, freight: boo
 export const TRAIN = { cart: [4, 7.4, 10.8], dolly: [4.3, 8.3] } as const;
 /** a tug's middle when it's on the nose wheel, m ahead of it; and while it waits */
 export const TUG = 10.2, TUG_WAIT = 13.4;
+/** and a low one's, that takes the wheel itself without a bar, where there's no room ahead for the other (nobody rides it: it's steered from afar) */
+export const LOW = 2.5, LOW_WAIT = 6.4;
 
 /** a vehicle as it's to be drawn: where, which way, and how far up what it lifts is (0 … 1) */
 export interface Drawn { kind: Kind; x: number; z: number; yaw: number; up: number; moving: boolean }
@@ -82,19 +86,22 @@ export class Turnround {
   private hook = 0;
   readonly tug: Drawn;
   private readonly free: Set<Kind>;
+  private readonly line: number;
+  /** the tug on the wheel, and waiting: how far ahead of it */
+  private readonly on: number; private readonly off: number;
   readonly small: boolean;
   private readonly s: { x: number; z: number; f: P2; l: P2 };
 
   constructor(readonly stand: Stand) {
     this.s = of(stand.name); this.bridge = bridges().find(b => b.stand === stand.name) ?? null; this.small = stand.len < 50;
-    this.type = fits(stand)[0]!.t; this.free = room(stand);
-    const p = this.at(0, TUG_WAIT); this.tug = { kind: "tug", x: p[0], z: p[1], yaw: stand.yaw + Math.PI, up: 0, moving: false };
+    this.type = fits(stand)[0]!.t; ({ free: this.free, line: this.line } = room(stand)); const low = !this.free.has("tug"); this.on = low ? LOW : TUG; this.off = low ? LOW_WAIT : TUG_WAIT;
+    const p = this.at(0, this.off); this.tug = { kind: low ? "lowtug" : "tug", x: p[0], z: p[1], yaw: stand.yaw + Math.PI, up: 0, moving: false };
     this.set(this.type, stand.cargo);
   }
   private at(left: number, ahead: number): P2 { return from(this.s, left, ahead); }
   private set(type: TypeId, freight: boolean): void {
     this.type = type; this.vehicles.length = 0;
-    for (const j of jobs(TYPES[type], this.small, !!this.bridge, freight)) if (this.free.has(j.kind)) { const t = Track.round(j.way.map(p => this.at(p[0], p[1])), j.r); this.vehicles.push({ job: j, track: t, s: 0, v: 0 }); }
+    for (const j of jobs(TYPES[type], this.small, !!this.bridge, freight, this.line)) if (this.free.has(j.kind)) { const t = Track.round(j.way.map(p => this.at(p[0], p[1])), j.r); this.vehicles.push({ job: j, track: t, s: 0, v: 0 }); }
   }
   /** On by `dt`; `there`: the plane at the stand (or just pushed off it), if there's one; `still`: it stands there for good; `atOnce`: things are where they'd be by now */
   step(dt: number, there: Plane | null, wait: number, still: boolean, atOnce: boolean): void {
@@ -114,19 +121,19 @@ export class Turnround {
     this.tow(dt, there, left, atOnce);
   }
   private tow(dt: number, p: Plane | null, left: number, atOnce: boolean): void {
-    if (!this.free.has("tug")) return;
+    if (!this.free.has(this.tug.kind)) return;
     const g = this.tug;
     if (p && (p.stage === "push" || p.stage === "start")) {
-      const b = TYPES[p.type].base + TUG, x = p.x + Math.sin(p.yaw) * b, z = p.z + Math.cos(p.yaw) * b;
+      const b = TYPES[p.type].base + this.on, x = p.x + Math.sin(p.yaw) * b, z = p.z + Math.cos(p.yaw) * b;
       if (p.stage === "push") {
-        if (atOnce) this.trail = [this.at(0, TUG_WAIT)];
+        if (atOnce) this.trail = [this.at(0, this.off)];
         const t = this.trail, e = t[t.length - 1]; if (!e || Math.hypot(e[0] - x, e[1] - z) > 1.2) t.push([x, z]);
         g.x = x; g.z = z; g.yaw = p.yaw + Math.PI; g.moving = p.speed > 0.05; this.hook = 1; this.near = 0; this.back = null; return;
       }
     }
     if (this.hook === 1 && this.trail.length > 3) {
       // let go: back the way it came
-      this.hook = 0; const t = [[g.x, g.z] as P2, ...this.trail.reverse().slice(1), this.at(0, TUG_WAIT)]; this.trail = [];
+      this.hook = 0; const t = [[g.x, g.z] as P2, ...this.trail.reverse().slice(1), this.at(0, this.off)]; this.trail = [];
       // (its first metres and its last run together with where it is and where it waits)
       this.back = new Track(smooth(t)); this.bs = 0; this.bv = 0;
     }
@@ -139,7 +146,7 @@ export class Turnround {
     // up to the nose wheel when it's nearly time
     const want = p && p.stage === "parked" && left < 22 && this.since > 60 ? 1 : 0; this.hook = 0;
     this.near = atOnce ? want : clamp(this.near + clamp(want - this.near, -dt / 9, dt / 9), 0, 1);
-    const q = this.at(0, TUG_WAIT + (TUG - TUG_WAIT) * ease(this.near)); g.x = q[0]; g.z = q[1]; g.yaw = this.stand.yaw + Math.PI; g.moving = this.near > 0 && this.near < 1; if (this.trail.length) this.trail = [];
+    const q = this.at(0, this.off + (this.on - this.off) * ease(this.near)); g.x = q[0]; g.z = q[1]; g.yaw = this.stand.yaw + Math.PI; g.moving = this.near > 0 && this.near < 1; if (this.trail.length) this.trail = [];
   }
   private near = 0;
   /** is the tug still out on the taxiway? */
@@ -147,7 +154,7 @@ export class Turnround {
 
   /** every vehicle there, one after another */
   each(put: (d: Drawn) => void): void {
-    if (this.free.has("tug")) put(this.tug);
+    if (this.free.has(this.tug.kind)) put(this.tug);
     for (const q of this.vehicles) {
       const k = q.job.kind, L = q.track.long, moving = Math.abs(q.v) > 0.05;
       if (k === "tractor") {
@@ -181,18 +188,22 @@ export function* spots(x: number, z: number, yaw: number, long: number, wide: nu
 }
 const BUILT: readonly (readonly P2[])[] = [T1, T2, T3, T4, T5, VIP];
 /** which kinds there's a place for at a stand: where they wait and work is on the pavement, and clear of the buildings, the neighbours' biggest planes and their bridges */
-function room(s: Stand): Set<Kind> {
-  const by = standsOf().filter(q => q !== s && Math.hypot(q.x - s.x, q.z - s.z) < 150), rings = by.flatMap(q => [...new Set(fits(q).map(v => v.t))].flatMap(t => standing(TYPES[t], q))), at = of(s.name), out = new Set<Kind>();
+function room(s: Stand): { free: Set<Kind>; line: number } {
+  const by = standsOf().filter(q => q !== s && Math.hypot(q.x - s.x, q.z - s.z) < 150), rings = by.flatMap(q => [...new Set(fits(q).map(v => v.t))].flatMap(t => standing(TYPES[t], q))), at = of(s.name); let best = { free: new Set<Kind>(), line: LINES[0] as number };
   const arms = bridges().filter(b => Math.hypot(b.pivot[0] - s.x, b.pivot[1] - s.z) < 110).flatMap(b => { const e = of(b.stand), l = [...b.line, b.pivot, from(e, 5, 0)]; return l.slice(1).map((v, i): [P2, P2] => [l[i]!, v]); });
   const built = BUILT.filter(r => r.some((v, i) => toward([s.x, s.z], v, r[(i + 1) % r.length]!).d < 60)), box = rings.map(r => [Math.min(...r.map(v => v[0])), Math.max(...r.map(v => v[0])), Math.min(...r.map(v => v[1])), Math.max(...r.map(v => v[1]))] as const);
   const ok = (p: P2, gap: number): boolean => airfieldDist(p[0], p[1]) < 0.5 && !built.some(r => inRing(p[0], p[1], r)) && !rings.some((r, i) => { const b = box[i]!; return p[0] > b[0] && p[0] < b[1] && p[1] > b[2] && p[1] < b[3] && inRing(p[0], p[1], r); }) && !arms.some(([a, b]) => toward(p, a, b).d < gap);
   const clear = (k: Kind, track: Track): boolean => { for (let u = 0; ; u = Math.min(track.long, u + 3)) { const q = track.at(u); for (const p of spots(q[0], q[1], track.yaw(u), SIZE[k][0], SIZE[k][1])) if (!ok(p, 2.4)) return false; if (u >= track.long) return true; } };
-  for (const k of KINDS) {
-    if (k === "cart" || k === "dolly") continue;
-    if (k === "tug") { const a = from(at, 0, TUG), b = from(at, 0, TUG_WAIT); if (clear(k, new Track([b, a]))) out.add(k); continue; }
-    if ([...new Set(fits(s).map(v => v.t))].every(t => jobs(TYPES[t], s.len < 50, s.bridge, s.cargo).filter(j => j.kind === k).every(j => clear(k, Track.round(j.way.map(p => from(at, p[0], p[1])), j.r))))) out.add(k);
+  for (const line of LINES) {
+    const out = new Set<Kind>();
+    for (const k of KINDS) {
+      if (k === "cart" || k === "dolly") continue;
+      if (k === "tug" || k === "lowtug") { if (!out.has("tug") && clear(k, new Track(k === "tug" ? [from(at, 0, TUG_WAIT), from(at, 0, TUG)] : [from(at, 0, LOW_WAIT), from(at, 0, LOW)]))) out.add(k); continue; }
+      if ([...new Set(fits(s).map(v => v.t))].every(t => jobs(TYPES[t], s.len < 50, s.bridge, s.cargo, line).filter(j => j.kind === k).every(j => clear(k, Track.round(j.way.map(p => from(at, p[0], p[1])), j.r))))) out.add(k);
+    }
+    if (out.size > best.free.size) best = { free: out, line };
   }
-  return out;
+  return best;
 }
 /** All the stands, kept up with the traffic. */
 export class Turnrounds {

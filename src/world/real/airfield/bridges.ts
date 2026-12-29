@@ -53,4 +53,4 @@ export function reach(b: Bridge, t: PlaneType, out: number): Reach {
   return { yaw: Math.atan2(dx, dz), long: Math.hypot(dx, dz), floor: 4.3 + (d[1] - 0.04 - 4.3) * ease(out * 1.6), cab: Math.atan2(-s.l[0], -s.l[1]) };
 }
 /** how long each of a bridge's two tunnels is, m */
-export const T_LONG = 9;
+export const T_LONG = 9.8;

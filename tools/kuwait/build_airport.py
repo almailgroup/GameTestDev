@@ -259,6 +259,13 @@ def main():
     for (ref, e), l in stop.items():
         r = next(r for r in runways if r.ref == ref); yellow.append(chevrons(r, e, l))
     on_taxi = shapely.line_merge(centre).simplify(0.08).difference(unary_union([r.body(-1.5) for r in runways])).intersection(pavement)
+    # (a stand's own line, straight back from its mark: as far as the map's lead-in leaves it, that isn't painted twice)
+    stands = stands_of(src, outline, t2, fore, pavement, runways); own = {}
+    for st in stands:
+        a = math.radians(st["turn"]); at = lambda d, st=st, a=a: (st["x"] - math.sin(a) * d, st["z"] - math.cos(a) * d); most = st["len"] + 16
+        by = [d for d in range(8, int(most)) if on_taxi.distance(Point(at(d))) < 1.2]
+        own[st["name"]] = (at, by[-1] + 0.5 if by else most)
+    on_taxi = on_taxi.difference(unary_union([LineString([at(0), at(d - 1)]).buffer(2.2, cap_style="flat") for at, d in own.values()]))
     yellow.append(on_taxi.buffer(0.18, cap_style="flat"))
     black.append(on_taxi.intersection(apron_all).buffer(0.34, cap_style="flat"))
     # the taxiways' double edge line, on the asphalt
@@ -291,12 +298,12 @@ def main():
     red.append(red_line.buffer(0.15, cap_style="flat"))
 
     # ---- the stands ----
-    stands = stands_of(src, outline, t2, fore, pavement, runways)
     for st in stands:
         x, z, a, L, W = st["x"], st["z"], math.radians(st["turn"]), st["len"], st["span"]
         f = (math.sin(a), math.cos(a))                      # the way the nose points (the game's own turn: 0 is +z)
-        yellow.append(LineString([(x, z), (x - f[0] * (L + 16), z - f[1] * (L + 16))]).buffer(0.18, cap_style="flat"))
-        black.append(LineString([(x + f[0] * .3, z + f[1] * .3), (x - f[0] * (L + 16), z - f[1] * (L + 16))]).buffer(0.34, cap_style="flat"))
+        at, back = own[st["name"]]
+        yellow.append(LineString([(x, z), at(back)]).buffer(0.18, cap_style="flat"))
+        black.append(LineString([(x + f[0] * .3, z + f[1] * .3), at(back)]).buffer(0.34, cap_style="flat"))
         yellow.append(rect(x - f[0] * 5, z - f[1] * 5, f, .4, 5)); yellow.append(rect(x - f[0] * 7.4, z - f[1] * 7.4, f, .4, 3))
         n = (-f[1], f[0]); half = W / 2 + 3.2
         for sd in (-1, 1):                                  # its sides, in red, dashed
@@ -408,7 +415,7 @@ def stands_of(src, outline, t2, fore, pavement, runways):
         bad = [(o["name"], round(o["where"].distance(w), 1)) for o in good if o["where"].distance(w) < (min if o["name"][0] == s["name"][0] == "2" else max)(o["clear"], s["clear"])]
         if bad: print("  too near its neighbour:", s["name"], bad); continue
         good.append(s)
-    for s in good: s["near"] = unary_union([o["where"] for o in good if o is not s and math.dist((o["x"], o["z"]), (s["x"], s["z"])) < 160]).buffer(2)
+    for s in good: s["near"] = unary_union([o["where"] for o in good if o is not s and math.dist((o["x"], o["z"]), (s["x"], s["z"])) < 160]).buffer(2).union(unary_union([rect(o["x"] - math.sin(math.radians(o["turn"])) * (o["len"] / 2 - 2), o["z"] - math.cos(math.radians(o["turn"])) * (o["len"] / 2 - 2), (math.sin(math.radians(o["turn"])), math.cos(math.radians(o["turn"]))), o["len"], o["span"] - 2) for o in good if o is not s and math.dist((o["x"], o["z"]), (s["x"], s["z"])) < 160]))
     print("stands", len(good), collections.Counter(s["size"] for s in good))
     return good
 

@@ -106,6 +106,11 @@ const SHAPES: Record<string, (k: Kit) => void> = {
     // (its bar to the nose wheel)
     k.beam(0, 0.62, 3.1, 0, 0.42, TUG - 0.35, 0.13, RED); k.box(0, 0.32, TUG - 0.75, 0.7, 0.14, 0.5, STEEL); wheels(k, 0.4, [6.1], 0.22, 0.12);
   },
+  // (flat, two arms round the nose wheel at its back: +z is to the plane)
+  lowtug: k => {
+    k.box(0, 0.18, -0.75, 2.5, 0.5, 2.7, WHITE, SHINE); k.box(0, 0.68, -0.75, 2.3, 0.07, 2.5, "#d9dcdb"); k.box(0, 0.36, -0.75, 2.53, 0.14, 2.73, BLUE); wheels(k, 0.95, [-1.4], 0.3, 0.24); wheels(k, 1.05, [1.6], 0.24, 0.2);
+    for (const s of [-1, 1]) { k.box(s * 0.92, 0.2, 1.35, 0.5, 0.4, 1.7, YELLOW, SHINE); k.box(s * 0.45, 0.12, 2.12, 0.5, 0.1, 0.2, STEEL); } stripes(k, -1.2, 1.2, 0.3, -2.12); beacon(k, -0.9, 0.75, -1.7);
+  },
   // ---- a bridge: the drum it turns on and its outer tunnel; the inner one, sliding; the cab; its wheels
   outer: k => { k.cyl(0, -0.4, 0, 2.35, 3.6, WHITE, { seg: 16 }); tunnel(k, 0.6, T_LONG + 0.6, 3.05, 3.15, WHITE); k.box(0, 0.75, (T_LONG + 1.8) / 2 + 0.6, 3.08, 1.15, T_LONG - 2.2, GLASS, { gloss: 0.85, night: 0.55 }); for (let i = 1; i < 5; i++) for (const s of [-1, 1]) k.box(s * 1.55, 0.7, 1.2 + i * 1.35, 0.06, 1.25, 0.12, WHITE); },
   // (from the cab's middle back)
@@ -214,4 +219,4 @@ export class Apron {
   get bridged(): number { return bridges().length; }
 }
 const X = new THREE.Vector3(1, 0, 0), QX = new THREE.Quaternion();
-const HIGH: Record<Kind, number> = { power: 1.8, catering: 3.2, loader: 2.8, belt: 1.8, tractor: 2, cart: 2, dolly: 2.1, fuel: 2.6, steps: 2.4, tug: 1.5 };
+const HIGH: Record<Kind, number> = { power: 1.8, catering: 3.2, loader: 2.8, belt: 1.8, tractor: 2, cart: 2, dolly: 2.1, fuel: 2.6, steps: 2.4, tug: 1.5, lowtug: 0.7 };

@@ -16,7 +16,7 @@ describe("the jet bridges", () => {
         const t = TYPES[id], out = reach(b, t, 1), back = reach(b, t, 0), at = (r: typeof out): P2 => [b.pivot[0] + Math.sin(r.yaw) * r.long, b.pivot[1] + Math.cos(r.yaw) * r.long], c = at(out), d = t.doors[0]!;
         const door: P2 = [s.x + Math.cos(s.yaw) * d[0] + Math.sin(s.yaw) * (d[2] - t.base), s.z - Math.sin(s.yaw) * d[0] + Math.cos(s.yaw) * (d[2] - t.base)];
         expect(Math.hypot(c[0] - door[0], c[1] - door[1]), `${b.stand} ${id}`).toBeCloseTo(2.35, 1); expect(Math.abs(out.floor - d[1])).toBeLessThan(0.1);
-        for (const r of [out, back]) { expect(r.long, `${b.stand} ${id}`).toBeGreaterThan(8.5); expect(r.long, `${b.stand} ${id}`).toBeLessThan(17.8); }
+        for (const r of [out, back]) { expect(r.long, `${b.stand} ${id}`).toBeGreaterThan(8.5); expect(r.long, `${b.stand} ${id}`).toBeLessThan(19.4); }
         const q = at(back); for (const ring of standing(t, s)) for (let a = 0; a < 6.3; a += 0.4) expect(inPoly(q[0] + Math.cos(a) * 3, q[1] + Math.sin(a) * 3, ring), `${b.stand} ${id} drawn back`).toBe(false);
       }
     }
@@ -24,25 +24,24 @@ describe("the jet bridges", () => {
 });
 describe("the vehicles round a plane", () => {
   it("find their places at nearly every stand", () => {
-    
     const left: string[] = []; let n = 0;
-    for (const s of standsOf()) { const t = new Turnround(s), had = new Set<string>(); t.each(d => had.add(d.kind)); for (const k of ["power", "tractor", "fuel", "tug", s.len < 50 ? "belt" : "loader"]) { n++; if (!had.has(k)) left.push(`${s.name} ${k}`); } if (!s.bridge && !had.has("steps")) left.push(`${s.name} steps`); }
-    expect(left.length, left.join(", ")).toBeLessThan(n * 0.15);
+    for (const s of standsOf()) { const t = new Turnround(s), had = new Set<string>(); t.each(d => had.add(d.kind)); for (const k of ["power", "tractor", "fuel", s.len < 50 ? "belt" : "loader"]) { n++; if (!had.has(k)) left.push(`${s.name} ${k}`); } n++; if (!had.has("tug") && !had.has("lowtug")) left.push(`${s.name} tug`); if (!s.bridge && !had.has("steps")) left.push(`${s.name} steps`); }
+    expect(left.length, left.join(", ")).toBeLessThan(n * 0.05);
   });
   it("touch neither the plane nor each other, waiting, coming, working or leaving", () => {
     const bad = new Set<string>();
-    for (const s of standsOf().filter(q => ["1", "4", "6", "210", "229", "405", "501", "503", "602", "801", "802"].includes(q.name))) for (const id of new Set(fits(s).map(q => q.t))) { const a = fits(s).find(q => q.t === id)!.a;
+    for (const s of standsOf().filter(q => ["1", "4", "6", "401", "404", "804", "210", "229", "405", "501", "503", "602", "801", "802"].includes(q.name))) for (const id of new Set(fits(s).map(q => q.t))) { const a = fits(s).find(q => q.t === id)!.a;
       const t = new Turnround(s), plane = { stage: "parked", type: id, airline: a, thrust: 0, yaw: s.yaw, x: s.x - Math.sin(s.yaw) * TYPES[id].base, z: s.z - Math.cos(s.yaw) * TYPES[id].base, speed: 0 } as never, rings = standing(TYPES[id], s);
       const look = (when: number): void => {
         const all: { kind: string; x: number; z: number; yaw: number }[] = []; t.each(d => all.push({ kind: d.kind, x: d.x, z: d.z, yaw: d.yaw }));
         const boxes = all.map(d => { const [L, W] = SIZE[d.kind as "fuel"], q = (l: number, w: number): P2 => [d.x + Math.sin(d.yaw) * l + Math.cos(d.yaw) * w, d.z + Math.cos(d.yaw) * l - Math.sin(d.yaw) * w]; return [q(L / 2, W / 2), q(L / 2, -W / 2), q(-L / 2, -W / 2), q(-L / 2, W / 2)]; });
         // (the fuel stands under the wing, the tug under the nose: with room over them)
-        all.forEach(d => { if (d.kind !== "fuel" && d.kind !== "tug") for (const p of spots(d.x, d.z, d.yaw, SIZE[d.kind as "fuel"][0], SIZE[d.kind as "fuel"][1])) rings.forEach((r, n) => { if (inPoly(p[0], p[1], r)) bad.add(`${id}: ${d.kind} in ring ${n}`); }); });
+        all.forEach(d => { if (d.kind !== "fuel" && !/tug/.test(d.kind)) for (const p of spots(d.x, d.z, d.yaw, SIZE[d.kind as "fuel"][0], SIZE[d.kind as "fuel"][1])) rings.forEach((r, n) => { if (inPoly(p[0], p[1], r)) bad.add(`${id}: ${d.kind} in ring ${n}`); }); });
         all.forEach((d, i) => { for (const p of spots(d.x, d.z, d.yaw, SIZE[d.kind as "fuel"][0], SIZE[d.kind as "fuel"][1])) boxes.forEach((r, n) => { if (n !== i && !(/tractor|cart|dolly/.test(d.kind) && /tractor|cart|dolly/.test(all[n]!.kind)) && inPoly(p[0], p[1], r)) bad.add(`${s.len < 50 ? "small" : "big"} ${id}: ${d.kind} in ${all[n]!.kind} (${when < 100 ? "coming" : "leaving"})`); }); });
       };
       for (let k = 0; k < 90; k++) { t.step(1, plane, 1000, false, false); if (k % 3 === 0) look(k); }
       for (let k = 0; k < 90; k++) { t.step(1, plane, 90 - k, false, false); if (k % 3 === 0) look(100 + k); }
-      t.each(d => { if (d.kind !== "tug") expect(d.moving, `${s.name} ${id} ${d.kind} away in time`).toBe(false); }); expect(t.out).toBe(0);
+      t.each(d => { if (!/tug/.test(d.kind)) expect(d.moving, `${s.name} ${id} ${d.kind} away in time`).toBe(false); }); expect(t.out).toBe(0);
     }
     expect([...bad].slice(0, 40)).toEqual([]);
   }, 60000);
@@ -58,6 +57,6 @@ describe("the vehicles round a plane", () => {
       });
     }
     expect(pushed).toBeGreaterThan(100); expect(home).toBeGreaterThan(100); expect(worst, at).toBeLessThan(0.62); expect(turn, tat).toBeLessThan(0.15);
-    expect(KINDS.length).toBe(10);
+    expect(KINDS.length).toBe(11);
   }, 120000);
 });
