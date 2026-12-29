@@ -111,7 +111,7 @@ export class AirForce implements JetStand {
       else {
         const late = this.behind(f, i, u), q = u - late, over = q - f.track.time - f.wait[i]!;
         if (q < f.track.time) {
-          when(f.track, q, A); Object.assign(c.at, A); c.stage = "air"; c.spin = 1;
+          when(f.track, q, A); Object.assign(c.at, A); c.stage = "air"; c.spin = 1; c.canopy = 0;
           // side by side on the runway, then one off the other's wing, a little below; behind one another to land
           const tuck = ease((q - f.track.off - 3) / 12), apart = 1 - ease((u - (f.track.on - 185)) / 60), wide = JETS[c.id].size[0] * 0.5 + (c.id === "a10" ? 16 : 9), off = f.crafts.length < 2 ? 0 : i ? THREE.MathUtils.lerp(APART, wide, tuck) * apart : -APART * (1 - tuck);
           if (off) { const a = c.at, rx = -Math.cos(a.yaw), rz = Math.sin(a.yaw), tilt = tuck * 0.7; a.x += rx * off * Math.cos(a.roll * tilt); a.z += rz * off * Math.cos(a.roll * tilt); a.y += (i ? -off * Math.sin(a.roll * tilt) - 1.6 * tuck * apart : 0); if (a.y < FIELD.top) a.y = FIELD.top;

@@ -962,6 +962,7 @@ export async function startReal(s: Shared): Promise<void> {
     life: realLife, traffic, crowd, people: life, foot, parked, cabs, costs: lifeMs,
     goTo: (lat: number, lon: number) => { const [x, z] = toWorld(lat, lon); return teleport(x, z); },
     goToXZ: (x: number, z: number) => teleport(x, z),
+    airForce,
     places: PLACES,
     /** the buildings' insides: the doors near a point, places to stand and sit in the open ones (docs/interiors.md) */
     rooms, terminal,
