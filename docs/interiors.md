@@ -175,3 +175,13 @@ insides from any rectangle, `furnish` fills any `Shape` (an inner outline with i
 and `Lift` stand anywhere. What's missing is a plan of each mall: its concourse (a polygon with a void and
 escalators), its units along it, and its builder leaving its doors and glass open; then each unit is a shop as
 here, opened a few at a time as you walk along (as a long parade of shops is now: `PARADE` in `layout.ts`).
+
+## A diwaniya's room (`gatherings.ts`, `gathered.ts`)
+
+The majlis of a house that keeps a diwaniya (docs/WORLD.md) isn't furnished like another house's: its keeper's
+number says which of ten sorts of room it is (Sadu cushions round a hearth, sofas under a chandelier, the young
+men's with the big television, the poets' books, a seafaring family's dhows and pearl-diving tools, the falconers',
+the musicians', a football club's, the old men's, one hung as a tent), and the house's own luck picks the colours,
+the weave, the carpets, the pieces and where they stand. There are seats all round the walls and little tables
+between them; `Item.spots` says how high each is, whether it's a cushion on the floor (`low`) and what it's for
+(`tag`: a card player's, before the coffee).

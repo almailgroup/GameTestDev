@@ -18,7 +18,7 @@ export interface Item {
   /** what stops you (left out: its whole size; none: nothing) */
   solid?: Solid[] | null;
   /** x, z, which way they face (yaw: 0 its +z) */
-  spots?: { kind: SpotKind; x: number; z: number; yaw: number }[];
+  spots?: { kind: SpotKind; x: number; z: number; yaw: number; /** a seat's: how high it is; on the floor (a cushion), legs crossed; what it's for ("cards", "game") */ up?: number; low?: boolean; tag?: string }[];
   /** the ground it needs before it, m */
   clear?: number;
   /** a lamp of its own: x, y, z, how bright */
@@ -117,7 +117,7 @@ export function jalsa(p: Palette, w: number, sadu: boolean): Item {
   const d = 0.82, n = Math.max(1, Math.round(w / 0.9)), c = sadu ? pic(Layer.Sadu) : p.cloth;
   return {
     w, d, h: 0.62, solid: [{ x: 0, z: d / 2, w, d, h: 0.3 }], clear: 0.4,
-    spots: Array.from({ length: n }, (_, k) => ({ kind: "seat" as const, x: (k - (n - 1) / 2) * w / n, z: 0.5, yaw: 0 })),
+    spots: Array.from({ length: n }, (_, k) => ({ kind: "seat" as const, x: (k - (n - 1) / 2) * w / n, z: 0.5, yaw: 0, up: 0.27, low: true })),
     draw: m => {
       m.box(0, 0, d / 2, w, 0.1, d, p.dark);
       m.soft(0, 0.1, d / 2 + 0.02, w - 0.02, 0.17, d - 0.06, c, 0.04);

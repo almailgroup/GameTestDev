@@ -42,7 +42,7 @@ export interface BuiltDoor {
   /** a gate's colour (0xrrggbb) */
   paint?: number;
 }
-export interface BuiltSpot { kind: string; x: number; y: number; z: number; yaw: number; room: RoomKind; shop: string | null }
+export interface BuiltSpot { kind: string; x: number; y: number; z: number; yaw: number; room: RoomKind; shop: string | null; /** (as in items.ts) */ up?: number; low?: boolean; tag?: string }
 /** a room you can be in (world): its outline, its floor and ceiling */
 export interface BuiltRoom { kind: RoomKind; unit: number; ring: Float32Array; y0: number; y1: number; shop: string | null; windows: number }
 
@@ -474,7 +474,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
       const c = Math.cos(it.yaw), sn = Math.sin(it.yaw), so = it.item.solid === undefined ? [{ x: 0, z: it.item.d / 2, w: it.item.w, d: it.item.d, h: it.item.h, y0: 0 }] : it.item.solid ?? [];
       // (never so low that you'd step up onto it: a sofa's not a stair; the tall things are as walls to the camera, the low ones it looks over)
       for (const b of so) if (b.w > 0.01) { const y0 = b.y0 ?? 0, y1 = y0 + (y0 > 0.4 ? b.h : Math.max(b.h, 0.62)); box(y1 > 1.5 && (y0 < 0.4 || b.high) ? boxes : things, it.x + b.x * c + b.z * sn, it.z - b.x * sn + b.z * c, b.w / 2, b.d / 2, y0, y1, it.yaw); }
-      for (const e of it.item.spots ?? []) { const [x, z] = W(it.x + e.x * c + e.z * sn, it.z - e.x * sn + e.z * c); spots.push({ kind: e.kind, x, y: Y, z, yaw: yaw + it.yaw + e.yaw, room: room.kind, shop: room.shop?.type ?? null }); }
+      for (const e of it.item.spots ?? []) { const [x, z] = W(it.x + e.x * c + e.z * sn, it.z - e.x * sn + e.z * c); spots.push({ kind: e.kind, x, y: Y, z, yaw: yaw + it.yaw + e.yaw, room: room.kind, shop: room.shop?.type ?? null, ...(e.up === undefined ? {} : { up: e.up, low: e.low, tag: e.tag }) }); }
     }
     // (up to 80 of them, room for all of a long row's open shops: with fewer, which shops had theirs went by where the open part began, and the light in one that stayed open moved as you walked along)
     for (const l of F.lamps) if (lampXYZ.length < 240) { const [x, z] = W(l.x, l.z); lampXYZ.push(x, Y + l.y - st.y, z); }
