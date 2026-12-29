@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { about, BOX, comes, FISH, FISH_IDS, longOf, partOf, perKilo, waitFor, weighs, worthOf } from "../src/game/fishing/fish";
+import { about, BOX, comes, FISH, FISH_IDS, longOf, partOf, perKilo, ROD_FILS, waitFor, weighs, worthOf } from "../src/game/fishing/fish";
 import { Tackle, type Hand } from "../src/game/fishing/Tackle";
 import { monthOf, spotAt } from "../src/game/fishing/Fishing";
+import { FishStalls, type StallWorld } from "../src/game/fishing/FishStall";
 import { modeOf, type TouchState } from "../src/playground/ui/touch";
+import { Bank } from "../src/engine/phone/bank";
+import { Money } from "../src/game/services/money";
+import { Notices } from "../src/game/services/notices";
+import { ServiceSave } from "../src/game/services/save";
+import { memory } from "./services/fake";
 
 const rng = (s: number) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 /** One cast, from a pier's edge, with the fish that takes it; `reel` says when the reel's wound. */
@@ -41,4 +47,14 @@ describe("where it can be done", () => {
 describe("on a phone", () => {
   const s = (o: Partial<TouchState>) => ({ driving: false, prompting: false, ...o }) as TouchState;
   it("fishing has its own buttons, on foot and on the boat; the ferry its own", () => { const fish = { reel: "Cast", busy: false, held: false, room: true }; expect(modeOf(s({ fish }))).toBe("fish"); expect(modeOf(s({ fish, boat: { off: false } }))).toBe("fish"); expect(modeOf(s({ boat: { off: true } }))).toBe("boat"); expect(modeOf(s({ ferry: true }))).toBe("ferry"); expect(modeOf(s({ ferry: true, phone: true }))).toBe("phone"); });
+});
+
+describe("the stall by the fish market", () => {
+  it("sells a rod and buys the whole box, once, for the price it says, in the account's own money", () => {
+    const store = memory(), save = new ServiceSave(store), money = new Money(new Bank(store), save, new Notices(save, () => 0)); let box = [{ id: "hamour" as const, kg: 1.4 }, { id: "safi" as const, kg: 0.4 }], rods = 0, day = 3; let prompt: { text: { en: string }; act: () => void } | null = null;
+    const o = { stalls: [], player: { manners: { start: () => {} } }, tell: () => {}, toast: () => {}, prompt: (_: string, p: typeof prompt) => { prompt = p; }, day: () => day, hour: () => 9, catch: () => box, sold: () => { const all = box; box = []; return all; }, rods: () => rods, rod: () => { rods++; }, pay: (w: never, f: number) => money.pay(money.ref("fish"), w, f), earn: (w: never, f: number) => { money.earn(money.ref("fish"), w, f); } } as unknown as StallWorld;
+    const s = new FishStalls(o) as unknown as { offer(s: object): void; put(): void }; s.put = () => {}; const at = { x: 0, z: 0, yaw: 0, who: null, fish: [] }, seen = () => prompt as { text: { en: string }; act: () => void } | null;
+    const v = worthOf(box, day), before = money.balance; s.offer(at); const sell = seen()!; expect(sell.text.en).toContain("Sell your 2 fish"); expect(sell.text.en).toContain((v / 1000).toFixed(3)); sell.act(); expect(money.balance - before).toBe(v); sell.act(); expect(money.balance - before).toBe(v); expect(box).toHaveLength(0);
+    s.offer(at); const buy = seen()!; expect(buy.text.en).toContain("Buy a rod"); buy.act(); expect(rods).toBe(1); expect(money.balance - before).toBe(v - ROD_FILS); s.offer(at); expect(seen()).toBeNull(); void (day = 4);
+  });
 });
