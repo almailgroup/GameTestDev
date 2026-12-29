@@ -109,6 +109,7 @@ import { prayerPull } from "../life/prayer";
 import { People as TerminalPeople } from "./airport/People";
 import { DoorPrompt } from "./interiors/prompt";
 import { BodyLife } from "../../game/body/BodyLife";
+import { Diwaniyas } from "../../game/diwaniya/Diwaniyas";
 import { CampLife } from "../../game/camp/CampLife";
 import { DugIn, SandHire } from "../../game/camp/SandHire";
 import { parkedPlate } from "../traffic/plates";
@@ -687,7 +688,7 @@ export async function startReal(s: Shared): Promise<void> {
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (mapScreen) mapScreen.wayTo = () => minimap.wayFrom(mapScreen.you.x, mapScreen.you.z);
   // the sites on the mini map, over its roads
-  minimap.overlay = (g, x, z, reach, px) => { drawSitesMini(g, sites, x, z, reach, px); drawCamerasMini(g, x, z, reach, px); };
+  minimap.overlay = (g, x, z, reach, px) => { drawSitesMini(g, sites, x, z, reach, px); drawCamerasMini(g, x, z, reach, px); diwaniyas?.mini(g, x, z, reach, px); };
   // the speed cameras: who's past one too fast, its flash, its picture of you
   const speedCams = roadside ? new SpeedCameras({
     scene, renderer, stage, driven: () => drive.atWheel, traffic: (x, z, r) => traffic.near(x, z, r), beam: drive.spareBeam,
@@ -732,6 +733,8 @@ export async function startReal(s: Shared): Promise<void> {
   const inHand = new InHand(scene);
   /** the people at the winter camps, and what they pour you (game/camp) */
   let camps: CampLife | null = null;
+  /** the houses that keep a diwaniya, of an evening (game/diwaniya) */
+  let diwaniyas: Diwaniyas | null = null;
   /** the buggies and quads some of them hire out, and a car dug in in the sand dug out again */
   let sandHire: SandHire | null = null, dugIn: DugIn | null = null;
   const campLook = new THREE.Vector3();
@@ -796,6 +799,10 @@ export async function startReal(s: Shared): Promise<void> {
       fires: campFires, crowd, player, foot, prompt: (key, p) => mine.world.prompt(key, p), come: (at, face, women) => mine.world.camper(at, face, women),
       tell: (who, t) => f.tell(who, t), hour: () => env.timeOfDay, mobile: quality.mobile, things: () => things, seen: (x, z) => { const c = camera.position, d = camera.getWorldDirection(campLook), a = x - c.x, b = z - c.z, l = Math.hypot(a, b); return l < 110 && (a * d.x + b * d.z) / Math.max(l, 0.1) > 0.45 * Math.hypot(d.x, d.z); }, hold: what => { inHand.what = what; },
     }) : null;
+    diwaniyas = rooms && lifeOn ? new Diwaniyas({
+      scene, mobile: quality.mobile, tiles: () => rw.homeTiles(), doors: (x, z, r) => rooms.doorsNear(x, z, r), ground: (x, y, z) => probe.groundY(x, y, z, 2), hour: () => env.timeOfDay,
+      weekday: () => mine.services.clock.weekday, you: () => player.character.root.position, seen: (x, z) => onScreen(x, z, 120),
+    }) : null;
     const onScreen = (x: number, z: number, far: number): boolean => { const c = camera.position, d = camera.getWorldDirection(campLook), a = x - c.x, b = z - c.z, l = Math.hypot(a, b); return l < far && (a * d.x + b * d.z) / Math.max(l, 0.1) > 0.45 * Math.hypot(d.x, d.z); };
     sandHire = new SandHire({
       camps: campFires.all, put: (id, variant, plate, x, z, yaw) => drive.services.put(id, variant, plate, x, z, yaw, true), plate: (x, z) => parkedPlate(x, z, "sand"),
@@ -842,7 +849,7 @@ export async function startReal(s: Shared): Promise<void> {
       } : null);
     };
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, towns, body, folk, trouble, gestures, rest, ledges, pushing, reading, probe, day, things, stranded, traces, camps, sandHire });
+    if (pg) Object.assign(pg, { services, towns, body, folk, trouble, gestures, rest, ledges, pushing, reading, probe, day, things, stranded, traces, camps, diwaniyas, sandHire });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -1082,6 +1089,7 @@ export async function startReal(s: Shared): Promise<void> {
       }
     }
     if (!paused) { const free = !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !player.perch; sandHire?.update(animDt, free); dugIn?.update(animDt, free); }
+    if (!paused) diwaniyas?.update(animDt);
     if (!paused) camps?.update(animDt, !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !folk?.on);
     if (!paused) things?.update(animDt, raw, { free: !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !player.perch, building: rooms?.inside?.kind ?? null, till: here.till });
     if (gestures && body) gestures.update(paused ? 0 : animDt, real, {

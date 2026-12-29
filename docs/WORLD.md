@@ -190,3 +190,12 @@ something new; and they jump out of the way of a car coming at them fast. `CityL
 (`life.add(roads, hangouts, crossings)` and `life.remove(...)` take any number of towns, or a
 streamed tile's); `Crowd.ts` still moves the bodies. Where a door is, and going in at it and coming
 out, are `CityLife.doorOf`, `goIn` and `comeOut`: the only functions that need to know.
+
+## Diwaniyas (`src/world/real/diwaniyas`, `src/game/diwaniya`)
+
+Some of the family houses keep a diwaniya: the men's evening gathering in the reception room with its own street
+door (at a few houses, the women's). Which houses, on which nights, from when till when, how many come and what
+kind of room it is all follow from the house's own seed (`diwaniyas/keepers.ts`; tests/diwaniyas.test.ts), so the
+same house is the same every evening. More of them open from Thursday to Saturday. The street sees the open door,
+the light on the step, the shoes left on either side of it and the guests' cars along the wall
+(`game/diwaniya/Doorsteps.ts`); on the mini map there's a coffee pot at one that's open within 90 m.

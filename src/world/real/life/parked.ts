@@ -15,6 +15,7 @@ import { kindOrNull, parkedKind } from "../../traffic/vehicles";
 import type { Want } from "../../traffic/catalog";
 import type { CarPlace } from "../blocks/life";
 import { occupancy } from "../blocks/parking";
+import { eveningOf, keepsNight, TODAY } from "../diwaniyas/keepers";
 import { hash } from "../streets/style";
 
 export type ParkedSolids = Pick<PhysicsWorld, "addBoxes" | "remove">;
@@ -88,7 +89,10 @@ export class ParkedPlaces {
   }
 
   private wanted(e: Entry): boolean {
-    return !e.gone && (!this.clock || e.at.stay < this.share(e.at.where));
+    if (e.gone || !this.clock) return !e.gone;
+    // (a diwaniya's guests, on its own evenings; on the others it's a street like any)
+    const { nights, where } = e.at;
+    return e.at.stay < this.share(nights && !keepsNight(nights, eveningOf(TODAY.weekday, this.hour).day) ? "home" : where);
   }
 
   /**

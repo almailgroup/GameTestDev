@@ -19,6 +19,8 @@ import type { Hangout } from "../../kuwait/metro/hangouts";
 import type { PackedRoad } from "../blocksBuilder";
 import { FLAG, KINDS, type BlockEnv, type BuildingTile, type RealBuilding } from "./decode";
 import { ruin } from "./ruin";
+import { keeperOf } from "../diwaniyas/keepers";
+import { keepsOf } from "./keeps";
 import { gateDoor, hangoutsAt, kerbCars, lotCars, park as parkCar, prunePeople, Stood, type CarPlace } from "./life";
 import { centroidOf, Geo, type Facade, type GeoArrays, inset, inside, minRect, rectAt, rectYaw, rgb, ringArea, rng, shoelace, triangulate, type P2, type Paint, type Rect } from "./mesh";
 import { balconies, edgeLength, edgeNormal, floorY, frameYaw, fromFrame, fullLevels, gatesOf, outerDoors, planOf, POST, POST_OUT, yardAt, type OuterDoor, type Plan } from "./plan";
@@ -124,7 +126,7 @@ export interface BlockArrays {
  * joined mesh's index that's its own walls and roof, and its gates' (first, count): what's hidden while
  * the opened building stands there instead.
  */
-export const HOME = { index: 0, kind: 1, x: 2, z: 3, r: 4, y: 5, levels: 6, first: 7, count: 8, gateFirst: 9, gateCount: 10, SIZE: 11 } as const;
+export const HOME = { index: 0, kind: 1, x: 2, z: 3, r: 4, y: 5, levels: 6, first: 7, count: 8, gateFirst: 9, gateCount: 10, keeps: 11, SIZE: 12 } as const;
 /** a door in `BlockArrays.doors`: whose (its row in `homes`), what it opens on (DOOR_NAMES; −1 a lot's gate for people, −2 for vehicles), its middle at the sill (world), which way is out, its width and height, its shop's kind (SHOP_TYPES; −1 none), its bay of the front, a gate's colour (0xrrggbb; −1 a door) */
 export const DOOR = { home: 0, kind: 1, x: 2, y: 3, z: 4, nx: 5, nz: 6, w: 7, h: 8, shop: 9, bay: 10, tint: 11, SIZE: 12 } as const;
 
@@ -191,7 +193,7 @@ class Ctx {
     const [cx, cz] = centroidOf(p.ring), row = this.homes.length / HOME.SIZE;
     let r = 0;
     for (const [x, z] of p.ring) r = Math.max(r, hyp(x - cx, z - cz));
-    this.homes.push(this.at, KINDS.indexOf(p.kind), cx + this.ox, cz + this.oz, r, p.f0, p.levels, first, count, 0, 0);
+    this.homes.push(this.at, KINDS.indexOf(p.kind), cx + this.ox, cz + this.oz, r, p.f0, p.levels, first, count, 0, 0, keepsOf(p));
     for (const d of outerDoors(p)) this.doors.push(row, DOOR_NAMES.indexOf(d.kind), d.x + this.ox, d.y, d.z + this.oz, d.nx, d.nz, d.w, d.h, d.shop >= 0 ? SHOP_TYPES.indexOf(p.shops[d.shop]!.type) : -1, d.bay, -1);
   }
 
@@ -1640,7 +1642,10 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
       const D = c.doors, kind = D[q + DOOR.kind]!, deep = kind >= 0 ? 0.75 : 0.45, nx = D[q + DOOR.nx]!, nz = D[q + DOOR.nz]!;
       if (kind > -2) c.stood.keep(D[q + DOOR.x]! + nx * deep - ox, D[q + DOOR.z]! + nz * deep - oz, D[q + DOOR.w]! / 2 + 0.2, deep, Math.atan2(nx, nz));
     }
-    kerbCars(c, local, roads, tile.i * 7919 + tile.j * 104729);
+    // (whose guests they are, before a house that keeps a diwaniya, or has the room for it in its yard)
+    const nights = new Map<unknown, number>();
+    for (const { b, plan: p } of all) { const k = p && keeperOf(keepsOf(p)); if (k) { nights.set(b, k.nights); const h = p.host && all.find(l => l.lot === p.host); if (h) nights.set(h.b, k.nights); } }
+    kerbCars(c, local, roads, tile.i * 7919 + tile.j * 104729, b => nights.get(b) ?? 0);
   }
   if (lod === 0) prunePeople(c, local);
   const mesh = c.g.arrays();
