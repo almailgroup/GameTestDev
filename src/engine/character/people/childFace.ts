@@ -12,11 +12,11 @@ export type Look = Partial<Face>;
 /** the faces girls and boys are drawn from: what you'd know each by */
 export const GIRLS_FACES: Record<string, Look> = {
   button: { round: 0.75, full: 0.55, nose: -0.5, noseUp: 0.6, noseWide: -0.1, eyes: 0.2, mouthWide: -0.45, lips: 0.25, chin: -0.3, forehead: -0.2 },
-  oval: { long: 0.75, round: -0.35, full: -0.25, nose: 0.2, noseUp: -0.1, noseWide: -0.3, eyes: 0.1, mouthWide: 0.2, lips: -0.2, chin: 0.3, browLow: -0.3 },
+  oval: { long: 0.6, round: -0.35, full: -0.25, nose: 0.2, noseUp: -0.1, noseWide: -0.3, eyes: 0.1, mouthWide: 0.2, lips: -0.2, chin: 0.3, browLow: -0.3 },
   heart: { pointed: 0.85, cheeks: 0.35, long: -0.1, eyes: 0.55, noseTip: -0.35, noseWide: -0.35, lips: 0.35, mouthWide: -0.35, apart: 0.2, tilt: 0.45 },
   broad: { jaw: 0.35, round: 0.2, long: -0.35, noseWide: 0.6, noseTip: 0.3, apart: 0.55, eyes: -0.2, mouthWide: 0.65, lips: 0.4, mouthLow: 0.15 },
   sleepy: { hooded: 0.6, eyes: -0.25, wideEyes: -0.2, full: 0.55, noseTip: 0.55, noseUp: 0.15, tilt: -0.55, lips: 0.45, mouthWide: -0.1, mouthLow: -0.2, forehead: 0.15 },
-  fine: { noseWide: -0.45, noseTip: -0.4, nose: 0.1, lips: -0.6, mouthWide: -0.1, apart: -0.55, eyes: 0.05, chin: 0.25, long: 0.3, full: -0.3, pointed: 0.35, noseUp: 0.35 },
+  fine: { noseWide: -0.45, noseTip: -0.4, nose: -0.15, lips: -0.6, mouthWide: -0.1, apart: -0.55, eyes: 0.3, chin: 0.1, long: 0.1, full: -0.1, pointed: 0.35, noseUp: 0.5 },
   bright: { eyes: 0.85, wideEyes: 0.3, browLow: -0.55, tilt: 0.1, noseTip: 0.2, mouthWide: 0.5, lips: 0.1, long: -0.35, chin: -0.35, cheeks: 0.15 },
   proud: { nose: 0.75, noseTip: 0.3, noseUp: -0.45, long: 0.3, browLow: 0.25, tilt: 0.3, lips: 0.25, mouthLow: 0.3, apart: -0.2, cheeks: 0.25, jaw: 0.15 },
 };
@@ -63,9 +63,9 @@ export function childFace(seed: number, girl: boolean, years: number, from: Kin)
   const small = Math.min(1, Math.max(0, (13 - years) / 9)), grown = Math.min(0.2, Math.max(0, (years - 11.5) * 0.12));
   f.little = small; f.child = 1 - small - grown; f.own = grown;
   f.nose -= 0.1 * small;
-  // (the little head is wide and round as it is, with hardly a nose, and a girl's lips are full already)
+  // (the little head is wide and round as it is, with hardly a nose, and a girl's lips are full already; thinner than this the lower one went in behind the teeth)
   for (const w of ["full", "round", "jaw", "cheeks", "noseUp"] as const) f[w] *= f[w] > 0 ? 1 - 0.55 * small : 1;
-  if (girl) f.lips = Math.min(0.1, f.lips - 0.25);
+  if (girl) f.lips = Math.max(-0.35, Math.min(0.1, f.lips - 0.25));
   // (open eyes, never a stare)
   const ways = WAYS.map(w => Math.round(f[w] * 100) / 100), eye = WAYS.indexOf("wideEyes");
   for (let k = 0; k < 6 && eyeOpen(ways) > WIDEST; k++) ways[eye]! -= 0.1;

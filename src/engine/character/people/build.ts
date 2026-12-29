@@ -44,6 +44,8 @@ export interface Figure {
   tache: number;
   /** a girl: the kit's woman's body, and all that's worn on it, as straight as a child's (`straight`) */
   small?: boolean;
+  /** a frock or a skirt cut shorter, over leggings: how much of what hangs below the waist is left, 0 … 1 */
+  short?: number;
   /** a feast's gold on her hair, and which of its patterns (gold.ts) */
   gold?: number;
   /** how a man has his headcloth laid, past which way it's worn */
@@ -85,7 +87,10 @@ export function moved(p: Piece, f: Figure, n: number, shapes: readonly string[])
   return v;
 }
 
-const shaped = (p: Piece, f: Figure, n: number, shapes: readonly string[]): Float32Array => { const v = moved(p, f, n, shapes); if (f.small) straight(v, n); return v; };
+const shaped = (p: Piece, f: Figure, n: number, shapes: readonly string[]): Float32Array => { const v = moved(p, f, n, shapes); if (f.small) childs(p, f, v, n); return v; };
+/** what's cut shorter for a girl, from where, m, and how far down it comes then */
+const SHORT = /^(dress_f|dress_f_shirt|skirt_f)$/, WAIST = 0.98;
+const shortTo = (f: Figure, p: Piece): number => { let hem = 9; for (let i = 0; i < p.n; i++) hem = Math.min(hem, p.pos[i * 3 + 1]!); return WAIST - (WAIST - hem) * f.short!; };
 /** a child's trunk, by height: how far it comes to either side of the middle, to the front and to the back, m (as tall as the kit's woman stands) */
 const TRUNK = [[0.62, 0.160, 0.115, -0.080], [0.80, 0.150, 0.118, -0.076], [0.92, 0.146, 0.128, -0.080], [1.00, 0.140, 0.138, -0.064], [1.10, 0.134, 0.144, -0.046], [1.20, 0.131, 0.142, -0.042], [1.30, 0.134, 0.136, -0.050], [1.38, 0.146, 0.124, -0.085], [1.46, 0.150, 0.110, -0.095]] as const;
 /** how much of what comes out past that is left (none of it, and what lies over something else came through it) */
@@ -108,6 +113,14 @@ function straight(v: Float32Array, n: number): void {
     const to = 1 + ((1 + (r - 1) * PAST) / r - 1) * by;
     v[i * 3] = x * to; v[i * 3 + 2] = mid + (z - mid) * to;
   }
+}
+/** a girl's clothes: drawn in as she is, a frock or a skirt as short as hers, and a cardigan over all of it, not in it */
+function childs(p: Piece, f: Figure, v: Float32Array, n: number): void {
+  straight(v, n);
+  if (f.short && SHORT.test(p.name)) for (let i = 0; i < n; i++) if (v[i * 3 + 1]! < WAIST) v[i * 3 + 1] = WAIST - (WAIST - v[i * 3 + 1]!) * f.short;
+  // (drawn in, a top lay as far out as the cardigan over it, and came through at the neck and under the arms; a skirt, through its hem)
+  if (p.name === "cardigan_f") for (let i = 0; i < n; i++) { const by = 0.010 * smooth(0.62, 0.5, Math.abs(v[i * 3]!)); for (let c = 0; c < 3; c++) v[i * 3 + c] = v[i * 3 + c]! + (p.nrm[i * 4 + c]! / 127) * by; }
+  if (p.name === "skirt_f" && f.parts.includes("cardigan_f")) for (let i = 0; i < n; i++) { const k = 1 - 0.2 * smooth(0.95, 0.75, v[i * 3 + 1]!); v[i * 3] = v[i * 3]! * k; v[i * 3 + 2] = v[i * 3 + 2]! * k; }
 }
 
 /** how many of a piece's points a level uses (they're in order: the far level's first) */
@@ -261,13 +274,16 @@ const over = (p: Piece, i: number, g: Garments): Garments => [p.cover ? p.cover[
  * of points in from where that ends (a cuff needs an arm under its edge). 2: hidden; 1: covered, but
  * near enough to an edge to be drawn.
  */
-function hiddenBy(p: Piece, ix: Uint32Array, worn: Garments, rings: number, scarves: Garments = [0, 0], mouth = 0): Uint8Array | null {
+function hiddenBy(p: Piece, ix: Uint32Array, worn: Garments, rings: number, scarves: Garments = [0, 0], mouth = 0, cut: { y: number; by: Garments } | null = null): Uint8Array | null {
   if (!(p.cover && worn[0]) && !(p.cover2 && worn[1])) return null;
   const at = placesOf(p), hide = new Uint8Array(p.n);
   const shown = scarves[0] || scarves[1] ? without(worn, scarves) : null;
   let any = false;
   for (let i = 0; i < p.n; i++) {
-    const by = over(p, i, shown && atMouth(p, i, mouth) ? shown : worn);
+    let w = shown && atMouth(p, i, mouth) ? shown : worn;
+    // (nor does a shorter skirt hide what's below its hem)
+    if (cut && p.pos[i * 3 + 1]! < cut.y) w = without(w, cut.by);
+    const by = over(p, i, w);
     if (by[0] || by[1]) { hide[at[i]!] = 1; any = true; }
   }
   if (!any) return null;
@@ -540,21 +556,23 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   // ---- what of each piece is covered, and so how many triangles are left for hair
   const mouth = mouthOf(pieces[1]!), scarves: Garments = [0, 0];
   for (const q of f.parts) if (q.startsWith("ghutra") || q.startsWith("hijab") || q === "underscarf" || q === "shayla") addTo(scarves, kit.header.covers?.[q]);
+  const skirt = f.short ? pieces.find(p => SHORT.test(p.name)) : undefined, cut = skirt ? { y: shortTo(f, skirt) + 0.05, by: [0, 0] as Garments } : null;
+  if (cut) addTo(cut.by, kit.header.covers?.[skirt!.name]);
   // (all three under one and the same thing)
-  const all = (p: Piece, a: number, b: number, c: number) => { const [x, y] = over(p, a, over(p, b, over(p, c, worn))); return x || y; };
+  const all = (p: Piece, a: number, b: number, c: number) => { const [x, y] = over(p, a, over(p, b, over(p, c, cut ? without(worn, cut.by) : worn))); return x || y; };
   const kept = pieces.map(p => {
     const ix = p.lods[lod]!, itself: Garments = [0, 0];
     addTo(itself, kit.header.covers?.[p.name]);
     // (further off the points are far apart as it is: a ring there is half an arm)
     // (what's under a headcloth is drawn two rings in from its edge, and one further off: it swings, and its loose end lies wherever it falls)
-    const by = without(worn, itself), rings = near ? 1 : 0, hide = hiddenBy(p, ix, by, rings, p === skin ? scarves : undefined, mouth), left: number[] = [];
+    const by = without(worn, itself), rings = near ? 1 : 0, hide = hiddenBy(p, ix, by, rings, p === skin ? scarves : undefined, mouth, cut), left: number[] = [];
     // (whether it's worn under something else for the most of it, as a T-shirt in a jacket is)
     const cloth: Garments = [by[0] & scarves[0], by[1] & scarves[1]], other = without(by, cloth); let inner = 0;
     if (hide && p !== skin) { for (let i = 0; i < p.n; i++) { const o = over(p, i, other); if (o[0] || o[1]) inner++; } }
     // (down an open collar the skin is a few long triangles from one side to the other: with only their ends covered they're seen; left out, the shirt was open on nothing)
     // (so is what's worn between the two sides of a jacket or an open robe)
-    if (hide && (p === skin || inner > p.n * 0.4) && !near && !last) { const kept = hiddenBy(p, ix, by, 1, p === skin ? scarves : undefined, mouth)!; for (let i = 0; i < p.n; i++) { const y = p.pos[i * 3 + 1]!; if (y > (p === skin ? 1.2 : 0.7) && y < mouth - 0.02 && Math.abs(p.pos[i * 3]!) < (p === skin ? 0.1 : 0.075) && (y > 1.42 || p.pos[i * 3 + 2]! > 0.03)) hide[i] = kept[i]!; } }
-    const most = p === skin || inner > p.n * 0.4, more = hide && !most && (cloth[0] || cloth[1]) ? hiddenBy(p, ix, by, rings + 1) : null;
+    if (hide && (p === skin || inner > p.n * 0.4) && !near && !last) { const kept = hiddenBy(p, ix, by, 1, p === skin ? scarves : undefined, mouth, cut)!; for (let i = 0; i < p.n; i++) { const y = p.pos[i * 3 + 1]!; if (y > (p === skin ? 1.2 : 0.7) && y < mouth - 0.02 && Math.abs(p.pos[i * 3]!) < (p === skin ? 0.1 : 0.075) && (y > 1.42 || p.pos[i * 3 + 2]! > 0.03)) hide[i] = kept[i]!; } }
+    const most = p === skin || inner > p.n * 0.4, more = hide && !most && (cloth[0] || cloth[1]) ? hiddenBy(p, ix, by, rings + 1, undefined, undefined, cut) : null;
     if (more) for (let i = 0; i < p.n; i++) { const c = over(p, i, cloth); if (c[0] || c[1]) hide![i] = more[i]!; }
     if (hide && bare && p === skin) for (let i = 0; i < p.n; i++) if (p.pos[i * 3 + 1]! > seamAt(p.pos[i * 3]!, p.pos[i * 3 + 2]!) - 0.006 && p.pos[i * 3 + 1]! < 1.58 && Math.abs(p.pos[i * 3]!) < 0.12) hide[i] = 0;
     for (let i = 0; i < ix.length; i += 3) {
@@ -637,7 +655,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
           }
         }
       }
-      if (f.small) straight(v, n);
+      if (f.small) childs(p, f, v, n);
       if (cloth && /^(glasses|shades)_/.test(p.name)) underCloth(v, n);
       // (further off, a cloak and the robe under it have a few triangles each across a chest, and the white of one came
       // through the black of the other: all of it but what's seen down the cloak's open front is drawn in)

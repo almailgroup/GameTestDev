@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { CharacterAssets } from "../src/engine/character/assets";
 import { Character } from "../src/engine/character/Character";
 import type { BodyParams } from "../src/engine/character/params";
+import { buildFigure } from "../src/engine/character/people/build";
 import { childOf, isGirls, type ChildDress } from "../src/engine/character/people/child";
 import { BOYS_FACES, childFace, GIRLS_FACES, yearsAt } from "../src/engine/character/people/childFace";
 import { WAYS } from "../src/engine/character/people/face";
@@ -75,5 +76,29 @@ describe("women's faces", () => {
   it("sixty women have as many clearly different faces as sixty men, or more", () => {
     const women = some(60, s => personFor(s, { sex: "female" })), men = some(60, s => personFor(s, { sex: "male" }));
     expect(facesApart(women, 2)).toBeGreaterThan(42); expect(facesApart(women, 2)).toBeGreaterThanOrEqual(facesApart(men, 2)); expect(facesApart(women, 2.5)).toBeGreaterThan(25);
+  });
+});
+
+describe("girls' clothes and mouths", () => {
+  it("a girl's frock is long, or to the calf over leggings that are there to the ankle", () => {
+    const hems: number[] = [];
+    for (let k = 0; k < 40; k++) {
+      const p = childOf(k * 37 + 1, k % 2 ? "girlFrock" : "girlShirtDress", 120), f = { sex: "f" as const, heavy: 0, thin: 0, muscle: 0, ...p.look.wear!.figure };
+      if (f.short === undefined) { expect(f.parts).not.toContain("jeans_f"); continue; }
+      expect(f.parts).toContain("jeans_f");
+      const g = buildFigure(kit, f, 0), pos = g.getAttribute("position").array, slot = g.getAttribute("aMeta").array, used = new Set(g.index!.array);
+      const of = (name: string) => { const own = kit.piece(name).nrm[3]!; let low = 9, high = 0; for (const i of used) if (slot[i * 4] === own) { low = Math.min(low, pos[i * 3 + 1]!); high = Math.max(high, pos[i * 3 + 1]!); } return [low, high] as const; };
+      const [hem] = of(f.parts.find(n => n.startsWith("dress_f"))!), [ankle, top] = of("jeans_f");
+      // (below the knee, which is at 0.5 of the kit's woman; no gap between the frock and what's under it)
+      expect(hem).toBeGreaterThan(0.2); expect(hem).toBeLessThan(0.45);
+      expect(ankle).toBeLessThan(0.14); expect(top).toBeGreaterThan(hem + 0.02);
+      hems.push(Math.round(hem * 100));
+    }
+    expect(hems.length).toBeGreaterThan(15); expect(hems.length).toBeLessThan(35);
+    expect(new Set(hems).size).toBeGreaterThan(6);
+  }, 60000);
+
+  it("and no girl's lips are drawn in behind her teeth", () => {
+    for (let k = 0; k < 400; k++) expect(childFace(k, true, 5 + (k % 8), "gulf").ways[way("lips")]!).toBeGreaterThanOrEqual(-0.35);
   });
 });

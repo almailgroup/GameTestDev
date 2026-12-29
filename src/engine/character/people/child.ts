@@ -28,10 +28,11 @@ const CARDIGANS = [
   "over #c8707e ; top #efe9e2 ; low #48618a jeans_f ; shoe #e6e6e4/#d9a0ac sneakers_f", "over #e4dccb ; top #6f9ac4 ; low #33486b jeans_f ; shoe #e6e6e4/#d5d2ca sneakers_f", "over #3f5f86 ; top #efe9e2/#c84a4a:dots ; low #6b7078 skirt_f ; shoe #4a2f1c flats_f_strap|flats_f",
   "over #5f8a72 ; top #f0e8d4 ; low #5a4a3c skirt_f ; shoe #4a2f1c flats_f", "over #8a94a0 ; top #e0b84e ; low #22293a jeans_f ; shoe #e6e6e4/#8b8f94 sneakers_f", "over #7a4a7a ; top #ecdff0 ; low #5c7599 jeans_f ; shoe #e6e6e4/#a58cc0 sneakers_f",
 ] as const;
+// (most of them to the calf, over leggings; the rest long)
 const FROCKS = [
-  "top #c85a6a/#f0e4d8:print ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #4f7fae/#efe9e2:print ; shoe #7a3a3a flats_f_strap|flats_f", "top #e3c0a8/#a8505a:print ; shoe #4a2f1c flats_f_strap|flats_f", "top #6a9a78/#efe9e2:check ; shoe #e6e6e4/#d5d2ca sneakers_f",
-  "top #8a6fae/#e9dcef:print ; shoe #141416 flats_f_strap|flats_f", "top #d8a03a/#f0e8d4:print ; shoe #4a2f1c sandals_f|flats_f", "top #38506e/#d98a9a:print ; shoe #7a2a35 flats_f_strap|flats_f",
-  "top #f0ece2/#5a7fb0:dots ; shoe #e6e6e4/#5a7fb0 sneakers_f", "top #5a7596 ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #cf6f5a ; shoe #4a2f1c sandals_f|flats_f", "top #b9d0c4/#3f6f5a:check ; shoe #4a2f1c flats_f_strap|flats_f", "top #e9c7cf/#b0485a:dots ; shoe #e6e6e4/#d9a0ac sneakers_f",
+  "top #c85a6a/#f0e4d8:print ; low #e9e6de jeans_f ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #4f7fae/#efe9e2:print ; low #33486b jeans_f ; shoe #7a3a3a flats_f_strap|flats_f", "top #e3c0a8/#a8505a:print ; shoe #4a2f1c flats_f_strap|flats_f", "top #6a9a78/#efe9e2:check ; low #54476a jeans_f ; shoe #e6e6e4/#d5d2ca sneakers_f",
+  "top #8a6fae/#e9dcef:print ; low #2a3a58 jeans_f ; shoe #141416 flats_f_strap|flats_f", "top #d8a03a/#f0e8d4:print ; shoe #4a2f1c sandals_f|flats_f", "top #38506e/#d98a9a:print ; low #e9e6de jeans_f ; shoe #7a2a35 flats_f_strap|flats_f",
+  "top #f0ece2/#5a7fb0:dots ; low #33486b jeans_f ; shoe #e6e6e4/#5a7fb0 sneakers_f", "top #5a7596 ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #cf6f5a ; low #54476a jeans_f ; shoe #4a2f1c sandals_f|flats_f", "top #b9d0c4/#3f6f5a:check ; low #2a3a58 jeans_f ; shoe #4a2f1c flats_f_strap|flats_f", "top #e9c7cf/#b0485a:dots ; shoe #e6e6e4/#d9a0ac sneakers_f",
 ] as const;
 const COVERED_UP = ["top #7fa0b8 ; low #33425c trousers_f ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #c08a94 ; low #3b3e44 trousers_f ; shoe #e6e6e4/#d9a0ac sneakers_f", "top #8aa88c ; low #46382e skirt_f ; shoe #4a2f1c flats_f", "top #d0b27a/#efe9e2:print ; low #2b3550 skirt_f ; shoe #e6e6e4/#8b8f94 sneakers_f", "top #9a86ae ; low #28282c trousers_f ; shoe #141416 flats_f"] as const;
 /** a boy's everyday clothes, brighter than his father's: what they're cut as, and the colours */
@@ -58,7 +59,7 @@ const FEAST_HAIR = ["hair_long", "hair_wave", "hair_plaits", "hair_long", "hair_
 export const GIRLS = {
   girlTee: { as: "teeJeansF", ways: JEANS_AND_TOP },
   girlFrock: { as: "dress", ways: FROCKS },
-  girlShirtDress: { as: "shirtDress", ways: ["top #6f93b8/#efe9e2 ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #c97a86/#5a2a34 ; shoe #7a3a3a flats_f_strap|flats_f", "top #7fa07a/#efe9e2:check ; shoe #4a2f1c flats_f_strap|flats_f", "top #d0a04a/#5a3a1a ; shoe #e6e6e4/#8b8f94 sneakers_f", "top #5a7596/#d9cfc0 ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #e9e2d4/#b8505a:stripes ; shoe #4a2f1c sandals_f|flats_f", "top #b86a8a/#efe0e6:dots ; shoe #e6e6e4/#d9a0ac sneakers_f"] },
+  girlShirtDress: { as: "shirtDress", ways: ["top #6f93b8/#efe9e2 ; low #33486b jeans_f ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #c97a86/#5a2a34 ; shoe #7a3a3a flats_f_strap|flats_f", "top #7fa07a/#efe9e2:check ; low #54476a jeans_f ; shoe #4a2f1c flats_f_strap|flats_f", "top #d0a04a/#5a3a1a ; low #2a3a58 jeans_f ; shoe #e6e6e4/#8b8f94 sneakers_f", "top #5a7596/#d9cfc0 ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #e9e2d4/#b8505a:stripes ; low #e9e6de jeans_f ; shoe #4a2f1c sandals_f|flats_f", "top #b86a8a/#efe0e6:dots ; low #33486b jeans_f ; shoe #e6e6e4/#d9a0ac sneakers_f"] },
   girlSkirt: { as: "longBlouse", ways: ["top #d98a9a/#efe9e2:print ; low #4a5f80 skirt_f ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #7fb0a8 ; low #6a5a48 skirt_f ; shoe #4a2f1c flats_f_strap|flats_f", "top #e0b84e/#efe9e2:print ; low #48618a skirt_f ; shoe #e6e6e4/#8b8f94 sneakers_f", "top #a58cc0/#efe9e2:stripes ; low #54484a skirt_f ; shoe #2a1b12 flats_f", "top #efe9e2 ; low #b0505e/#efe0d8:print skirt_f ; shoe #e6e6e4/#d5d2ca sneakers_f", "top #2f6f8a ; low #d9c8a8/#6a4a2a:check skirt_f ; shoe #4a2f1c flats_f", "top #e9c7cf ; low #3b4a63/#e9dcd0:dots skirt_f ; shoe #e6e6e4/#d9a0ac sneakers_f"] },
   girlTunic: { as: "longBlouse", ways: LONG_TOPS },
   girlCardigan: { as: "cardigan", ways: CARDIGANS },
@@ -115,6 +116,7 @@ export function childOf(seed: number, dress: ChildDress, tall: number, from?: Gr
   // (one pair of shoes: those that came with the colours)
   const shoes = f.parts.filter(n => SHOES.test(n)); f.parts = f.parts.filter(n => !SHOES.test(n) || n === shoes[shoes.length - 1]);
   f.beard = 0; f.tache = 0; f.brow = undefined;
+  if (hers && f.parts.includes("jeans_f") && f.parts.some(n => /^dress_f/.test(n))) f.short = 0.62 + 0.16 * r();
   if (hers) { f.small = true; if (f.face === HER_OLD) f.face = 0; } else f.face = BOYISH + (w.group === "seAsian" ? 2 : r() < 0.5 ? 0 : 1);
   f.ways = childFace(seed, hers, p.years, w.group as Group).ways;
   paint.beard = 0; paint.tache = 0; paint.brows = hers ? 0.7 : 0.85; paint.smooth = 7;
