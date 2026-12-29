@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { ENV } from "../../world/env/shared";
 import type { Controls, Input } from "../../engine/core/Input";
 import type { FollowCamera } from "../../engine/core/FollowCamera";
 import { COMFORT } from "../../engine/core/FollowCamera";
