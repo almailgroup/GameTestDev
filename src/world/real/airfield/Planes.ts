@@ -24,7 +24,7 @@ const BOXES: [number, number, number, number, number, number, number][] = [
   [5, 1.2, -2.9, 2, 2.6, 3.2, 0], [-5.5, 1.2, -2.9, 2, 2.6, 3.2, 0], [-0.25, 1.3, 19.3, 0.9, 2.6, 1.4, 0], [-0.25, 10.4, -21, 2.6, 4, 9, 0], [-0.25, 7, -22.5, 20, 0.5, 4.5, 0],
 ];
 
-const LAMP_VERT = /* glsl */ `
+export const LAMP_VERT = /* glsl */ `
 attribute vec4 aLamp;
 attribute vec4 aAim;
 uniform float uScale;
@@ -46,7 +46,7 @@ void main() {
   if (power <= 0.003) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   #include <fog_vertex>
 }`;
-const LAMP_FRAG = /* glsl */ `
+export const LAMP_FRAG = /* glsl */ `
 uniform float uDay;
 varying vec3 vCol;
 varying float vHard;
