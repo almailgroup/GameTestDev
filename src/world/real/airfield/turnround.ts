@@ -103,8 +103,8 @@ export class Turnround {
     this.type = type; this.vehicles.length = 0;
     for (const j of jobs(TYPES[type], this.small, !!this.bridge, freight, this.line)) if (this.free.has(j.kind)) { const t = Track.round(j.way.map(p => this.at(p[0], p[1])), j.r); this.vehicles.push({ job: j, track: t, s: 0, v: 0 }); }
   }
-  /** On by `dt`; `there`: the plane at the stand (or just pushed off it), if there's one; `still`: it stands there for good; `atOnce`: things are where they'd be by now */
-  step(dt: number, there: Plane | null, wait: number, still: boolean, atOnce: boolean): void {
+  /** On by `dt`; `there`: the plane at the stand (or just pushed off it), if there's one; `still`: it stands there for good; `atOnce`: things are where they'd be by now; `by`: who's about there (nobody's driven into) */
+  step(dt: number, there: Plane | null, wait: number, still: boolean, atOnce: boolean, by: readonly { x: number; z: number }[] = []): void {
     const parked = !!there && there.stage === "parked", new_ = there && there !== this.plane;
     if (there) this.plane = there;
     if (new_) { this.since = atOnce ? 1e3 : 0; this.set(there.type, there.airline === "fedex" || there.airline === "dhl"); }
@@ -113,7 +113,7 @@ export class Turnround {
     for (const q of this.vehicles) {
       const want = parked && this.since > q.job.after && left > q.job.before ? q.track.long : 0;
       if (atOnce) { q.s = want; q.v = 0; continue; }
-      const d = want - q.s, top = Math.min(2.6, Math.sqrt(2 * 0.45 * Math.abs(d)) + 0.03) * Math.sign(d);
+      const d = want - q.s, top = Math.min(2.6, Math.sqrt(2 * 0.45 * Math.abs(d)) + 0.03) * Math.sign(d) * (by.length && Math.abs(d) > 0.02 && blocked(q, Math.sign(d), by) ? 0 : 1);
       q.v += clamp(top - q.v, -0.7 * dt, 0.7 * dt); q.s = clamp(q.s + q.v * dt, 0, q.track.long); if (Math.abs(d) < 0.02) { q.s = want; q.v = 0; }
     }
     const out = this.bridge && parked && this.since > 7 && left > 30 ? 1 : 0;
@@ -167,6 +167,11 @@ export class Turnround {
     }
   }
 }
+/** is somebody just ahead of it, the way it's going? */
+function blocked(q: Vehicle, way: number, by: readonly { x: number; z: number }[]): boolean {
+  const L = SIZE[q.job.kind][0] / 2, p = q.track.at(q.s + way * (L + 2.5)), back = way < 0 && q.job.kind === "tractor" ? q.track.at(q.s - 14) : p;
+  return by.some(b => Math.hypot(b.x - p[0], b.z - p[1]) < 3.6 || Math.hypot(b.x - back[0], b.z - back[1]) < 3.6);
+}
 const D: Drawn = { kind: "tug", x: 0, z: 0, yaw: 0, up: 0, moving: false };
 /** a line's kinks taken out, its ends where they are */
 function smooth(p: P2[]): P2[] { for (let k = 0; k < 6; k++) p = p.map((v, i): P2 => (i === 0 || i === p.length - 1 ? v : [(p[i - 1]![0] + 2 * v[0] + p[i + 1]![0]) / 4, (p[i - 1]![1] + 2 * v[1] + p[i + 1]![1]) / 4])); return p; }
@@ -212,10 +217,10 @@ export class Turnrounds {
   private made = 0;
   /** one more stand worked out each time, till all are */
   get ready(): boolean { return this.made >= this.all.length; }
-  step(dt: number, ops: Ops): void {
+  step(dt: number, ops: Ops, by: readonly { x: number; z: number }[] = []): void {
     if (this.made < this.all.length) { this.all[this.made] = new Turnround(standsOf()[this.made]!); this.made++; if (this.made < this.all.length) return; }
     const at = new Map<number, Ops["planes"][number]>(); for (const p of ops.planes) if (p.stand >= 0 && (p.stage === "parked" || p.stage === "push" || p.stage === "start")) at.set(p.stand, p);
-    this.all.forEach((t, i) => { const p = at.get(i) ?? null; t!.step(dt, p, p?.wait ?? 0, !t!.stand.moves, this.fresh); });
+    this.all.forEach((t, i) => { const p = at.get(i) ?? null; t!.step(dt, p, p?.wait ?? 0, !t!.stand.moves, this.fresh, by.length ? by.filter(q => Math.abs(q.x - t!.stand.x) < 60 && Math.abs(q.z - t!.stand.z) < 60) : by); });
     this.fresh = false;
   }
 }

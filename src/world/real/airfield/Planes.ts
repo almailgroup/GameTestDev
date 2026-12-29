@@ -104,7 +104,7 @@ export class Planes {
   within: Plane | null = null;
 
   constructor(private readonly o: PlanesOptions) {
-    this.most = o.mobile ? 46 : 56;
+    this.most = o.mobile ? 48 : 58;
     this.group.name = "planes"; o.scene.add(this.group);
   }
 

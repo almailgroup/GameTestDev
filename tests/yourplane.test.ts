@@ -4,13 +4,13 @@ import { ARRIVE, DEPART, nearDoor, Ops } from "../src/world/real/airfield/ops";
 
 /** The player's plane among the airport's own: taken, held for, left. */
 const random = (k: number) => () => (k = (k * 16807) % 2147483647) / 2147483647;
-const ops = (seed: number) => { const o = new Ops({ planes: 54, busy: 9, heightAt: () => 3, random: random(seed) }); return o; };
+const ops = (seed: number) => { const o = new Ops({ planes: 58, busy: 9, heightAt: () => 3, random: random(seed) }); return o; };
 const beside = (p: { x: number; z: number; yaw: number }, left: number, ahead: number) => ({ x: p.x + Math.cos(p.yaw) * left + Math.sin(p.yaw) * ahead, z: p.z - Math.sin(p.yaw) * left + Math.cos(p.yaw) * ahead });
 
 describe("the player's plane", () => {
   it("can be got into round its nose and front door, not from under its wing or tail", () => {
-    const o = ops(3); o.warm(60); const had = new Set<string>();
-    for (const p of o.planes.filter(q => q.stage === "parked")) {
+    const had = new Set<string>();
+    for (const o of [ops(3), ops(5)].map(q => (q.warm(60), q))) for (const p of o.planes.filter(q => q.stage === "parked")) {
       const t = TYPES[p.type], door = t.doors[0]![2], w = t.body[0] / 2, is = (l: number, a: number, yes: boolean) => { const at = beside(p, l, a), got = o.boardable(at.x, at.z) === p; expect(got, `${p.type} ${l},${a}`).toBe(yes); };
       had.add(p.type);
       for (const [l, a] of [[w + 4, door], [-w - 5, door - 2], [0, t.nose + 6], [w + 2, t.nose - 2]]) is(l!, a!, true);

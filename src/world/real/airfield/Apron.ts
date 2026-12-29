@@ -167,7 +167,7 @@ export class Apron {
 
   /** Each frame, after the traffic's moved. `seen`: what the camera sees */
   update(dt: number, ops: Ops, eye: THREE.Vector3, seen: THREE.Frustum, bodies: readonly { x: number; z: number }[]): void {
-    this.rounds.step(dt, ops); if (!this.rounds.ready || this.left.length) return;
+    this.rounds.step(dt, ops, bodies); if (!this.rounds.ready || this.left.length) return;
     for (const m of this.many.values()) m.count = 0;
     this.stats.things = this.stats.kinds = 0;
     const scale = this.o.mobile ? 0.6 : 1, H = this.o.heightAt;

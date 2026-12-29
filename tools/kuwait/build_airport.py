@@ -373,7 +373,7 @@ def stands_of(src, outline, t2, fore, pavement, runways):
         out.append({"name": name, "x": round(x, 1), "z": round(z, 1), "turn": turn, "len": L, "span": W, "size": size, "bridge": jet, "clear": clear, "where": unary_union([t.stood(x, z, turn) for t in fits(size)])})
     # Terminal 1: at the ends of the map's lines, by the terminal's own bridges, from its hall round the pier
     for k, (x, z, nx, nz, s) in enumerate((
-            (-545, 14787, .426, -.905, "E"), (-473.5, 14816, .35, -.937, "E"), (-399, 14882.5, .997, -.077, "D"), (-385, 14930, .92, -.392, "C"), (-365, 14972.5, .92, -.392, "d"),
+            (-545, 14787, .426, -.905, "E"), (-473.5, 14816, .35, -.937, "D"), (-399, 14882.5, .997, -.077, "D"), (-385, 14930, .92, -.392, "C"), (-365, 14972.5, .92, -.392, "d"),
             (-265, 14958.5, -1, 0, "D"), (-294, 14902.6, -.914, .405, "E"), (-316, 14828.5, -.90, .435, "D"), (-329, 14732, -.935, -.355, "D"))):
         add(f"{k + 1}", x, z, nx, nz, s, True)
     # Terminal 5's: one at a bridge, the rest along the eastern apron, where its own airline's really stand

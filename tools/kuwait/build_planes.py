@@ -270,7 +270,7 @@ for r in ways:
         for n, v in near.items(): worst.append((v[0], r["name"], t.id, n, *v[1:]))
 # (who can't get by the others without brushing them stays where it stands all day)
 for d, name, _, o, *_ in worst:
-    if d < (2.5 if name[0] == o[0] == "2" and len(name) == 3 else 4.5):
+    if d < (2.5 if name[0] == o[0] == "2" and len(name) == 3 else 5.15):
         r = next(r for r in out if r["name"] == name)
         if r.pop("out", None) is not None: del r["in"], r["push"], r["from"]; print("stays", name, "for", o, d)
 ways = [r for r in ways if "out" in r]

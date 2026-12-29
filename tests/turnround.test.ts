@@ -60,8 +60,14 @@ describe("the vehicles round a plane", () => {
     }
     expect([...bad].slice(0, 40)).toEqual([]);
   }, 60000);
+  it("stop for somebody in their way, and go on when he's gone", () => {
+    const s = standsOf().find(q => q.name === "405")!, t = new Turnround(s), id = fits(s)[0]!.t, plane = { stage: "parked", type: id, airline: fits(s)[0]!.a, thrust: 0, yaw: s.yaw, x: s.x, z: s.z, speed: 0 } as never, v = (): { s: number; track: { long: number; at(s: number): P2 } } => t.vehicles.find(q => q.job.kind === "catering")!;
+    t.step(0.1, plane, 1000, false, false); const m = v().track.at(v().track.long * 0.6), who = [{ x: m[0], z: m[1] }];
+    for (let k = 0; k < 900; k++) t.step(0.1, plane, 1000, false, false, who); const at = v().track.at(v().s); expect(Math.hypot(at[0] - m[0], at[1] - m[1])).toBeGreaterThan(5);
+    for (let k = 0; k < 600; k++) t.step(0.1, plane, 1000, false, false); expect(v().s).toBeCloseTo(v().track.long, 1);
+  });
   it("keep up with the traffic without a jump: the tug pushes, lets go and comes home; everybody's away before a plane moves", () => {
-    const o = new Ops({ planes: 54, busy: 9, heightAt: () => 3, random: random(3) }), all = new Turnrounds(); o.warm(300);
+    const o = new Ops({ planes: 58, busy: 9, heightAt: () => 3, random: random(3) }), all = new Turnrounds(); o.warm(300);
     const was = new Map<string, { x: number; z: number; yaw: number; type: string }>(); let worst = 0, turn = 0, pushed = 0, home = 0, at = "", tat = "";
     for (let t = 0; t < 3000; t += 0.1) {
       o.update(0.1); all.step(0.1, o); if (!all.ready) continue;

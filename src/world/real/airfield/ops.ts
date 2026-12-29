@@ -21,12 +21,12 @@ const SHARE: Record<Place, Partial<Record<Airline, number>>> = {
   t4: { kuwait: 1 }, t5: { jazeera: 1 }, cargo: { fedex: 0.5, dhl: 0.5 },
 };
 const kinds = new Map<string, { a: Airline; t: TypeId; n: number }[]>();
-/** what may stand there: whose, which, and how often (a small one seldom where there's room for a big one) */
+/** what may stand there: whose, which, and how often (a small one seldom where there's room for a big one; the one stand the widest fits is as often as not its own) */
 export function fits(st: Stand): readonly { a: Airline; t: TypeId; n: number }[] {
   let got = kinds.get(st.name); if (got) return got;
   got = [];
   for (const [a, n] of Object.entries(SHARE[placeOf(st.name)]) as [Airline, number][]) for (const [t, m] of Object.entries(FLIES[a]) as [TypeId, number][]) {
-    const { size } = TYPES[t]; if (size[0] <= st.len && size[1] <= st.span) got.push({ a, t, n: n * m * (st.span - size[1] > 20 ? 0.5 : 1) });
+    const { size } = TYPES[t]; if (size[0] <= st.len && size[1] <= st.span) got.push({ a, t, n: n * m * (st.span - size[1] > 20 ? 0.5 : 1) * (size[1] > 70 ? 25 : 1) });
   }
   kinds.set(st.name, got); return got;
 }
@@ -155,11 +155,11 @@ export class Ops {
     this.rnd = o.random ?? Math.random; this.flat = o.heightAt; this.hour = o.hour ?? 12;
     // each terminal as full as the next, whichever of its stands (the gates seen from inside, all but one of them, first)
     const all = standsOf(), by = new Map<Place, number[]>(); for (let i = 0; i < all.length; i++) { const k = placeOf(all[i]!.name), l = by.get(k); if (l) l.push(i); else by.set(k, [i]); }
-    const part = Math.min(1, this.want() / all.length);
-    for (const l of by.values()) {
+    const part = this.want() / all.reduce((n, s) => n + FULL[placeOf(s.name)]!, 0);
+    for (const [k, l] of by) {
       for (let i = l.length; i-- > 1;) { const k = Math.floor(this.rnd() * (i + 1)); [l[i], l[k]] = [l[k]!, l[i]!]; }
       const gates = l.filter(i => SEEN.has(all[i]!.name)).slice(1);
-      for (const i of [...gates, ...l.filter(i => !gates.includes(i))].slice(0, Math.max(gates.length, Math.round(l.length * part)))) this.park(i);
+      for (const i of [...gates, ...l.filter(i => !gates.includes(i))].slice(0, Math.max(gates.length, Math.min(l.length, Math.round(l.length * part * FULL[k]!))))) this.park(i);
     }
   }
   /** how many there should be about at this hour: fewer in the quiet of the afternoon, most from the evening on into the night */
@@ -262,7 +262,7 @@ export class Ops {
       if (this.lastIn < 95 || planes.filter(p => p.stage !== "climb").length > this.want()) return false;
       const taken = new Set(planes.filter(p => p.stage !== "yours" || this.yours?.atStand).map(p => p.stand)), open = all.map((_, i) => i).filter(i => !taken.has(i) && all[i]!.moves).sort(() => this.rnd() - 0.5);
       // (the terminal that's emptiest just now, and the gates seen from inside Terminal 2 before all)
-      const share = new Map<Place, number>(); for (const k of ["t1", "t2", "t4", "t5", "cargo"] as const) { const l = all.filter(s => placeOf(s.name) === k); share.set(k, l.filter(s => taken.has(all.indexOf(s))).length / l.length); }
+      const share = new Map<Place, number>(); for (const k of ["t1", "t2", "t4", "t5", "cargo"] as const) { const l = all.filter(s => placeOf(s.name) === k); share.set(k, l.filter(s => taken.has(all.indexOf(s))).length / l.length / FULL[k]!); }
       open.sort((a, b) => share.get(placeOf(all[a]!.name))! - share.get(placeOf(all[b]!.name))!);
       open.sort((a, b) => Number(SEEN.has(all[b]!.name)) - Number(SEEN.has(all[a]!.name)));
       for (const i of open.slice(0, 6)) if (this.free(all[i]!.in, false, null)) { this.approach(i); return true; }
@@ -514,6 +514,8 @@ export class Ops {
   /** Straight into the middle of a working day. */
   warm(seconds: number, dt = 0.1): void { for (let t = 0; t < seconds; t += dt) this.step(dt, []); }
 }
+/** how full each terminal is beside the others: the big one, with half of all the stands, a little less */
+const FULL: Record<Place, number> = { t1: 1.2, t2: 0.86, t4: 1.2, t5: 1.2, cargo: 1 } as Record<Place, number>;
 const near = (a: Stand, b: Stand) => Math.hypot(a.x - b.x, a.z - b.z);
 /** how far apart the wings of two planes standing there are, middle to middle */
 const wings = (a: Stand, b: Stand) => Math.hypot(a.x - Math.sin(a.yaw) * 34 - b.x + Math.sin(b.yaw) * 34, a.z - Math.cos(a.yaw) * 34 - b.z + Math.cos(b.yaw) * 34);
