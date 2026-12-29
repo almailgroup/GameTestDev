@@ -299,8 +299,8 @@ export interface Director {
 
 /** the ground speeds the sample's walks go at (m/s, a 1.75 m body): what a stride and a beat of the clip are measured by; and the pace they look most like it at */
 const GAIT = { Neutral: 1.95, Relaxed: 1.61, run: 4.9 } as const, AMBLE = 1.4;
-/** sat up to a table: how far forward their back is, radians */
-const AT_TABLE = 0.12;
+/** sat up to a table: how far forward their back is from the waist up, radians (the seat has their hips leant back) */
+const AT_TABLE = 0.26;
 /** indoors: how long they wait for somebody who's in their way, s (you; anybody else: twice that of stepping about them, and they go straight on by), how fast they squeeze past you then, m/s, and how long they may nudge you doing it, s (the first of them: nobody again for `AGAIN` s); and how near they come to you before they wait, m */
 const WAITS = { you: 5, them: 2 }, SQUEEZE = 0.4, NUDGE = 0.35, AGAIN = 20, BY = 0.45;
 /** (the steering's own, used again for each) */

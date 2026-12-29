@@ -42,7 +42,7 @@ export interface IftarWorld {
   /** dates and water: had */
   ate: () => void;
   solids: { addBoxes(b: { size: { x: number; y: number; z: number }; pos: { x: number; y: number; z: number }; yaw: number }[], o?: { friction?: number }): unknown; remove(b: never): void } | null;
-  lamps: { addGroup(key: string, flat: ArrayLike<number>, ground: undefined, kind: "post", glow: boolean): void; removeGroup(key: string): void } | null;
+  lamps: { addGroup(key: string, flat: ArrayLike<number>, ground: () => number, kind: "deck", glow: boolean): void; removeGroup(key: string): void } | null;
   clock: { readonly timeOfDay: number; readonly dayMinutes: number };
   mobile: boolean;
 }
@@ -143,7 +143,7 @@ export class Iftar {
     // (the benches a little higher than they look: at their own height you'd walk up over one and along the table)
     const body = solids?.addBoxes([box(0, 0, TABLE.long, 0.75, TABLE.deep), box(0, -TABLE.bench, TABLE.long - 0.1, 0.7, 0.32), box(0, TABLE.bench, TABLE.long - 0.1, 0.7, 0.32), ...[-1, 1].map(u => box(u * (TABLE.long / 2 + 0.34), 0, 0.06, 2.5, 0.06))], { friction: 0.6 }) ?? null;
     const key = `iftar ${this.name(spot)}`;
-    lamps?.addGroup(key, [spot.x, y + STRING_H, spot.z], undefined, "post", false);
+    lamps?.addGroup(key, [spot.x, y + STRING_H, spot.z], () => y, "deck", false);
     // (who comes: no two places filled in the same order at two tables, one left for you near the end)
     const order = [2, 5, 3, 4, 0, 7, 1].map(i => (n ? 7 - i : i)), most = mobile ? 4 : n ? 4 : 6;
     return { spot, y, look, mesh, body, posts: foot.posts(posts), key, guests: order.slice(0, most).map((i, k) => ({ i, e: null, wait: k * 0.4, date: 1 + ((k * 7 + look) % 5) * 0.7, drank: false, up: 0, out: -1 })) };
@@ -206,7 +206,7 @@ export class Iftar {
   private sitAt(t: Laid, g: Guest, e: Extra): void {
     const s = seatOf(t.spot, g.i), fwd = SEAT_FWD * e.w.c.scale;
     this.o.crowd.place(e.w, s.x + Math.sin(s.yaw) * fwd, s.z + Math.cos(s.yaw) * fwd, s.yaw, t.y, "same");
-    e.w.table = { top: t.y + TABLE.top, edge: TABLE.bench - TABLE.deep / 2 + 0.05 - fwd };
+    e.w.table = { top: t.y + TABLE.top, edge: TABLE.bench - TABLE.deep / 2 + 0.01 - fwd };
     e.sit(s.yaw);
   }
   /** The call: a date first, then water. */

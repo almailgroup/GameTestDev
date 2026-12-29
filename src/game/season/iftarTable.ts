@@ -26,10 +26,10 @@ export function iftarTable(k: Kit, look: number): void {
     const j = i * 2 + (s > 0 ? 1 : 0), z = s * (D / 2 - 0.13), x = u + (rnd(j) - 0.5) * 0.05;
     k.cyl(x, T, z, 0.062, 0.009, "#f4f1ea", { top: 0.075, seg: 10 });
     for (let q = 0; q < 3; q++) date(x + Math.cos(q * 2.1 + j) * 0.027, T + 0.019, z + Math.sin(q * 2.1 + j) * 0.027, q + j);
-    // (the water: a clear bottle, a white cap, no maker's name on it)
-    const bx = x + 0.17 * (rnd(j + 20) < 0.5 ? 1 : -1), bz = z - s * 0.05;
+    // (the water: a clear bottle, a white cap, no maker's name on it; it and the glass past where their hands lie)
+    const bx = x + 0.17 * (rnd(j + 20) < 0.5 ? 1 : -1), bz = z - s * 0.13;
     k.cyl(bx, T, bz, 0.03, 0.13, "#c9dfe8", { seg: 7, gloss: 0.9 }); k.cyl(bx, T + 0.13, bz, 0.03, 0.035, "#c9dfe8", { top: 0.013, seg: 7, gloss: 0.9, caps: false }); k.cyl(bx, T + 0.165, bz, 0.015, 0.016, "#f7f7f4", { seg: 6 });
-    k.cyl(x - (bx - x) * 0.85, T, z - s * 0.03, 0.025, 0.075, "#fbfaf5", { top: 0.032, seg: 7 });
+    k.cyl(x - (bx - x) * 0.85, T, z - s * 0.115, 0.025, 0.075, "#fbfaf5", { top: 0.032, seg: 7 });
     // (soup, on some)
     if (rnd(j + 40) < 0.7) { k.cyl(x, T, z - s * 0.16, 0.038, 0.045, "#efe9dc", { top: 0.066, seg: 9, caps: false }); k.cyl(x, T + 0.034, z - s * 0.16, 0.058, 0.002, "#c8842f", { seg: 9 }); }
   } });

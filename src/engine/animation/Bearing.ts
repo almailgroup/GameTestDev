@@ -415,13 +415,13 @@ export class Bearing {
     }
   }
 
-  /** Turn a joint: forward by `pitch`, round to the left by `yaw`, over to its right by `roll`, all in the world. */
-  /** how much further forward a back wants to go to be at `up`, by how the clip has it now */
+  /** How much further forward a back wants to go to be at `up`, by how the clip has it now */
   private straighten(low: THREE.Object3D, neck: THREE.Object3D, up: number): number {
     put(neck);
     A.setFromMatrixPosition(neck.matrixWorld).sub(B.setFromMatrixPosition(low.matrixWorld));
     return THREE.MathUtils.clamp(up - Math.atan2(A.dot(F), A.y), -0.4, 0.8);
   }
+  /** Turn a joint: forward by `pitch`, round to the left by `yaw`, over to its right by `roll`, all in the world. */
   private twist(o: THREE.Object3D, pitch: number, yaw: number, roll: number, on: number): void {
     Q.setFromAxisAngle(L, pitch * on).multiply(QA.setFromAxisAngle(F, roll * on)).premultiply(QA.setFromAxisAngle(UP, yaw * on));
     face(o, Q.multiply(turned(o, QB)));
@@ -437,7 +437,7 @@ export class Bearing {
         if (right) { this.both = THREE.MathUtils.clamp(this.both + (this.lone ? -this.step : this.step) / 0.45, 0, 1); k *= ease(this.both); if (k < 0.004) return; }
         T.copy(this.c.root.position).addScaledVector(F, this.edge + (right ? 0 : 0.02)).addScaledVector(L, side * 0.165 * s).y = this.top + 0.045 * s;
         P.copy(L).multiplyScalar(side * 0.55).addScaledVector(F, -0.25).y = -0.8;
-        FING.copy(F).multiplyScalar(0.8).addScaledVector(L, -side * (right ? 0.55 : 0.45)).y = -0.04;
+        FING.copy(F).multiplyScalar(0.8).addScaledVector(L, -side * (right ? 0.32 : 0.25)).y = -0.04;
         PALM.copy(UP).negate();
         grip = 0.22;
         break;
