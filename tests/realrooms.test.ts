@@ -47,7 +47,7 @@ describe("the mosques", () => {
       const { f, sh } = hall!, to = f.rows!.to;
       expect(off(turned(p, to)), `${what}: its rows`).toBeLessThan(8.6);
       if (!sh.faces.some(e => -(e.nx * to[0] + e.nz * to[1]) > 0.999)) turnedOnes++;
-      const mih = f.placed.find(q => q.item.w === 3 && q.item.d < 1), bar = f.placed.find(q => q.item.d === 3.2 && q.item.w === 1);
+      const mih = f.placed.find(q => q.item.w === 3 && q.item.d < 1), bar = f.placed.find(q => q.item.d === 2.5 && q.item.w === 1);
       if (mih) {
         mihrabs++;
         // (it looks back at the people, who are all behind its line)
