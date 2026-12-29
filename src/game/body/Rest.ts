@@ -30,6 +30,8 @@ export interface RestNow {
   indoors: boolean;
   /** the action button's for something else just now (a glass held out to him) */
   asked?: boolean;
+  /** there's fishing to be done here: a rail's not leant on */
+  fishing?: boolean;
 }
 
 interface Lean { kind: "wall" | "rail"; x: number; z: number; yaw: number; high: number }
@@ -135,7 +137,7 @@ export class Rest {
       return;
     }
     // stood by a wall or a rail a moment, facing it or with his back to it
-    if (this.still > IDLE) {
+    if (this.still > IDLE && !n.fishing) {
       const h = player.move.heading;
       for (const s of [1, -1]) {
         const f = this.face(Math.sin(h) * s, Math.cos(h) * s, 0.95);

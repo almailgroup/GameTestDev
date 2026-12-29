@@ -67,7 +67,11 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
     ] },
     { title: "Driving a boat", controls: [
       [["W"], "Go"], [["S"], "Slow down; astern"], [["A", "D"], "Steer"], [["Drag"], "Look round"], [["Scroll"], "Camera nearer or further"],
-      [["V"], "The view: behind, at the helm, over the bow"], [["L"], "Lights"], [["E"], "Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water"],
+      [["V"], "The view: behind, at the helm, over the bow"], [["L"], "Lights"], [["F"], "Stopped out on the water: fish from the deck"], [["E"], "Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water"],
+    ] },
+    { title: "Fishing", controls: [
+      [["Space", "Click"], "Hold to draw back, let go to cast; strike when the float goes under; hold to reel in, ease off when it pulls hard"],
+      [["A", "D"], "Lean the rod against a fish"], [["E"], "By the water with a rod, fish; with a catch held up, keep it"], [["Z"], "Let the catch go; with the line in, put the rod away"], [["Drag"], "Look round"],
     ] },
     { title: "The ferry", controls: [
       [["E"], "At the end of its pier, get on it, to Failaka or back; aboard, hurry the crossing along"],
@@ -146,7 +150,11 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
     ] },
     { title: "Driving a boat", controls: [
       [["RT"], "Go"], [["LT"], "Slow down; astern"], [["LS"], "Steer"], [["RS"], "Look round"], [["RB"], "Camera nearer or further"],
-      [["Touchpad", "R3"], "The view: behind, at the helm, over the bow"], [["L3"], "Lights"], [["Y"], "Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water"],
+      [["Touchpad", "R3"], "The view: behind, at the helm, over the bow"], [["L3"], "Lights"], [["X"], "Stopped out on the water: fish from the deck"], [["Y"], "Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water"],
+    ] },
+    { title: "Fishing", controls: [
+      [["RT"], "Hold to draw back, let go to cast; strike when the float goes under; hold to reel in, ease off when it pulls hard"],
+      [["LS"], "Lean the rod against a fish"], [["Y"], "By the water with a rod, fish; with a catch held up, keep it"], [["B"], "Let the catch go; with the line in, put the rod away"], [["RS"], "Look round"],
     ] },
     { title: "The ferry", controls: [
       [["Y"], "At the end of its pier, get on it, to Failaka or back; aboard, hurry the crossing along"],
@@ -196,11 +204,15 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["Right side"], "Drag to look round"], [["Enter Plane", "Get out"], "There by a plane's nose, and once it's stopped"],
     ] },
     { title: "Driving a boat", controls: [
-      [["Left side"], "Touch and move sideways: steer"], [["Gas"], "Go (hold)"], [["Astern"], "Slow down; astern (hold)"], [["Lights"], "Lights"],
+      [["Left side"], "Touch and move sideways: steer"], [["Gas"], "Go (hold)"], [["Astern"], "Slow down; astern (hold)"], [["Lights"], "Lights"], [["Fish"], "Stopped out on the water: fish from the deck"],
       [["Get on", "Get off"], "By a boat or in the water beside it; off onto a pier, a beach or into the water"], [["Right side"], "Drag to look round"],
     ] },
+    { title: "Fishing", controls: [
+      [["Cast"], "Hold to draw back, let go to cast"], [["Strike"], "When the float goes under"], [["Reel"], "Hold to reel in, ease off when it pulls hard"], [["Left side"], "Touch and move sideways: lean the rod against a fish"],
+      [["Keep", "Let go"], "With a catch held up"], [["Put away"], "Put the rod away"], [["Right side"], "Drag to look round"],
+    ] },
     { title: "The ferry", controls: [
-      [["Get in"], "At the end of its pier, get on it, to Failaka or back; aboard, hurry the crossing along"],
+      [["Get in"], "At the end of its pier, get on it, to Failaka or back"], [["Hurry"], "Aboard, hurry the crossing along"],
     ] },
     { title: "Along the top", controls: [
       [["Map"], "Drag to move, pinch to zoom; tap a place to make it your destination"],

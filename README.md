@@ -168,6 +168,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   - **Boats** (`src/engine/boat/`, `src/playground/sea/`, `src/world/real/sea/`): speedboats, jet skis, fishing boats and wooden
     dhows at the marinas, the harbours, Failaka, Kubbar and Khiran: step aboard, drive them on the sea as it moves, and get off
     onto a pier, a beach or into the water ([docs/boats.md](docs/boats.md)).
+  - **Fishing** (`src/game/fishing/`): with a rod, from piers, the corniche, beaches and your own boat, for eleven kinds of the Gulf's
+    fish by place, hour and month; keep them on ice and sell them by the fish markets, or let them go ([docs/fishing.md](docs/fishing.md)).
   - **Ramadan** (`src/world/life/season.ts`; the menu's World page, `Season`: by the real calendar, off, or on): lit
     arches with crescents and lanterns over the main streets, strings of bulbs, tin lanterns and crescents on
     some of the balconies; the streets all but empty at sunset, when people break the fast with dates and
@@ -306,7 +308,16 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `Scroll` | Camera nearer or further |
 | `V` | The view: behind, at the helm, over the bow |
 | `L` | Lights |
+| `F` | Stopped out on the water: fish from the deck |
 | `E` | Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water |
+
+| Fishing | |
+| --- | --- |
+| `Space`, `Click` | Hold to draw back, let go to cast; strike when the float goes under; hold to reel in, ease off when it pulls hard |
+| `A`, `D` | Lean the rod against a fish |
+| `E` | By the water with a rod, fish; with a catch held up, keep it |
+| `Z` | Let the catch go; with the line in, put the rod away |
+| `Drag` | Look round |
 
 | The ferry | |
 | --- | --- |
@@ -452,7 +463,16 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | RB | Camera nearer or further |
 | Touchpad, Right stick pressed | The view: behind, at the helm, over the bow |
 | Left stick pressed | Lights |
+| X | Stopped out on the water: fish from the deck |
 | Y | Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water |
+
+| Fishing | |
+| --- | --- |
+| RT | Hold to draw back, let go to cast; strike when the float goes under; hold to reel in, ease off when it pulls hard |
+| Left stick | Lean the rod against a fish |
+| Y | By the water with a rod, fish; with a catch held up, keep it |
+| B | Let the catch go; with the line in, put the rod away |
+| Right stick | Look round |
 
 | The ferry | |
 | --- | --- |
@@ -567,12 +587,24 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Gas | Go (hold) |
 | Astern | Slow down; astern (hold) |
 | Lights | Lights |
+| Fish | Stopped out on the water: fish from the deck |
 | Get on, Get off | By a boat or in the water beside it; off onto a pier, a beach or into the water |
+| Right side | Drag to look round |
+
+| Fishing | |
+| --- | --- |
+| Cast | Hold to draw back, let go to cast |
+| Strike | When the float goes under |
+| Reel | Hold to reel in, ease off when it pulls hard |
+| Left side | Touch and move sideways: lean the rod against a fish |
+| Keep, Let go | With a catch held up |
+| Put away | Put the rod away |
 | Right side | Drag to look round |
 
 | The ferry | |
 | --- | --- |
-| Get in | At the end of its pier, get on it, to Failaka or back; aboard, hurry the crossing along |
+| Get in | At the end of its pier, get on it, to Failaka or back |
+| Hurry | Aboard, hurry the crossing along |
 
 | Along the top | |
 | --- | --- |

@@ -18,6 +18,7 @@ import { BOAT_VIEW_NAMES, BoatCams, type BoatView, type CamPlace, type Ride } fr
 import { Fleet, type FleetOptions, type Sailing } from "./Fleet";
 import { Gulls, type Fed } from "./Gulls";
 import { Skipper, type Going } from "./Skipper";
+import type { V3 } from "./steps";
 import { RIM_POINTS, Spray, Wake, type Wash } from "./Wake";
 import { Shades, type Hull } from "./Shade";
 
@@ -40,7 +41,9 @@ export interface BoatsOptions {
   /** those that go about by themselves (Fleet.ts): what they need besides (none: there are none) */
   fleet?: Pick<FleetOptions, "assets" | "camera" | "now" | "others" | "big">;
 }
-type Phase = "none" | "to" | "on" | "sail" | "off";
+type Phase = "none" | "to" | "on" | "sail" | "off" | "fish" | "back";
+/** where on the deck it's fished from, and where the box goes (the boat's frame; none: it can't be, astride) */
+const FISHES: Partial<Record<BoatKind, { at: V3; box: V3 }>> = { speedboat: { at: [0, 0, -1.45], box: [0.62, 0, -1.75] }, skiff: { at: [0, 0, -1.5], box: [0.52, 0, -1.0] }, dhow: { at: [-0.5, 1.62, -4.85], box: [-0.95, 1.62, -4.3] } };
 interface Body3 { b: ReturnType<PhysicsWorld["addBoxes"]> }
 export interface Boat {
   berth: Berth; kind: BoatKind; spec: BoatSpec; model: BoatModel; draw: BoatDraw | null; body: Body3 | null;
@@ -94,13 +97,15 @@ export class Boats {
   private sea(x: number, z: number): number { return this.o.surface(x, z, this.simT) + (this.phase === "sail" ? this.wake.bump(x, z) : 0); }
 
   /** aboard, or on the way on or off: the game's other controls are put by */
+  /** one's near enough to get on */
+  get offering(): boolean { return !!this.near; }
   get aboard(): boolean { return this.phase !== "none" && this.phase !== "to"; }
   get coming(): boolean { return this.phase === "to"; }
   /** seen from the helm, whose head's then out of the way */
   get inside(): boolean { return this.phase === "sail" && this.cams.view === "helm"; }
   /** what the on-screen buttons go by */
-  get touch(): { off: boolean } { return this.pad; }
-  private readonly pad = { off: false };
+  get touch(): { off: boolean; fish: boolean } { return this.pad; }
+  private readonly pad = { off: false, fish: false };
   get speed(): number { return this.boat ? this.boat.model.speed : 0; }
   get at(): THREE.Vector3 { return this.boat ? this.boat.at : this.o.player.character.root.position; }
 
@@ -131,7 +136,7 @@ export class Boats {
       if (!paused) { this.held ??= heldPush(ctl.moveX, ctl.moveY); if (pushedAway(this.held, ctl.moveX, ctl.moveY)) { this.phase = "none"; this.boat = null; return false; } }
       follow.turn(ctl.lookX, ctl.lookY); follow.zoomBy(ctl.zoom); const k = paused ? 0 : 1; player.control({ x: this.wish.x * k, z: this.wish.y * k, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading }); return true;
     }
-    stand(); this.steered = true; const h = this.hand; if (paused || this.phase !== "sail") { h.throttle = h.steer = 0; if (!paused) this.cams.turn(ctl.lookX, ctl.lookY, ctl.zoom); return true; }
+    stand(); if (this.phase === "fish") { this.hand.throttle = this.hand.steer = 0; follow.turn(ctl.lookX, ctl.lookY); follow.zoomBy(ctl.zoom); return true; } this.steered = true; const h = this.hand; if (!paused && this.fishable && (input.tapped("KeyF") || input.padTapped("X"))) { this.goFish(); return true; } if (paused || this.phase !== "sail") { h.throttle = h.steer = 0; if (!paused) this.cams.turn(ctl.lookX, ctl.lookY, ctl.zoom); return true; }
     const key = (a: string, b: string) => (input.keyHeld(a) || input.keyHeld(b) ? 1 : 0), pull = (b: "RT" | "LT") => Math.max(0, (input.padValue(b) - REST) / (1 - REST)), go = Math.max(key("KeyW", "ArrowUp"), pull("RT")), back = Math.max(key("KeyS", "ArrowDown"), pull("LT"));
     h.throttle = go - back; { /* (a thumb's stick on the glass by itself: its pedals stand for W and S, which hide it) */ const x = input.touchStickNow.x; h.steer = clamp(-(Math.abs(x) > Math.abs(ctl.steer) ? Math.sign(x) * Math.abs(x) ** 1.4 : ctl.steer), -1, 1); } if (this.leaving && go > 0.3) this.leaving = false; if (go > 0.5) this.learn("go"); if (Math.abs(h.steer) > 0.6) this.learn("steer"); if (back > 0.5) this.learn("back"); this.cams.turn(ctl.lookX, ctl.lookY, ctl.zoom); return true;
   }
@@ -293,6 +298,16 @@ export class Boats {
     // (a drop of more than a stride is jumped, not stepped)
     if (best && best.p.y < b.at.y + b.draw!.shape.board.rail - 0.95) best = { ...best, p: best.p, d: 99 }; this.side = best?.side ?? 1; this.cross = best?.z ?? CROSS[b.kind][0]!; this.ashore = best && best.d < 99 ? best.p : null; if (b.model.running) this.onSound?.("stop", b.at, 1); b.model.running = false; this.phase = "off"; this.skipper!.stepOff(this.side, this.ashore, this.cross); this.cams.set("chase"); this.chest.k = 1; this.ride.person = this.chest;
   }
+  /** lying still, over water enough, on a boat with room to stand and cast */
+  get fishable(): boolean { const b = this.boat; return this.phase === "sail" && !this.leaving && !!b && !!FISHES[b.kind] && b.model.speed < 1.6 && b.model.aground < 0.1 && this.o.bed(b.at.x, b.at.z) < -1.1; }
+  /** told as they leave the helm to fish */ onFish: (() => void) | null = null;
+  private goFish(): void {
+    const b = this.boat!, f = FISHES[b.kind]!, y = f.at[1] || b.draw!.shape.board.floor, look = V.set(0, 0, -1).applyQuaternion(this.cams.quat), seen = Math.atan2(look.x, look.z) - yawOf(b.rot), at = Math.atan2(Math.sin(seen), Math.cos(seen)), /* (out over the side: not across its own bow, and where there's water for it) */ side = Math.abs(at) < 0.9 ? (at < 0 ? -1.35 : 1.35) : at, open = (a: number): boolean => [9, 16, 23, 30].every(d => { const w = a + yawOf(b.rot), x = b.at.x + Math.sin(w) * d, z = b.at.z + Math.cos(w) * d; return this.o.bed(x, z) < -0.8 && this.o.probe.groundY(x, 4, z, 3.7) === null; }), yaw = !open(side) && open(-side) ? -side : side; b.model.anchor = { x: b.at.x, z: b.at.z, yaw: yawOf(b.rot) }; if (b.model.running) this.onSound?.("stop", b.at, 1); b.model.running = false; this.phase = "fish"; this.say(null); this.dial.update(0, null); this.skipper!.toFish([f.at[0], y, f.at[2]], yaw); this.decked.yaw = yaw + yawOf(b.rot);
+    this.decked.box.set(f.box[0], f.box[1] || y, f.box[2]); this.o.follow.takeOver(this.cams.shown()); this.cams.leave(); this.learn("fish"); this.onFish?.();
+  }
+  private readonly decked = { at: new THREE.Vector3(), rot: new THREE.Quaternion(), ready: false, yaw: 0, box: new THREE.Vector3(), turn: (yaw: number): void => { if (this.phase === "fish" && this.boat) this.skipper!.faceTo(yaw - yawOf(this.boat.rot)); }, done: (): void => { if (this.phase !== "fish") return; this.phase = "back"; this.skipper!.fromFish(); this.chest.k = 1; this.chestAt(); this.ride.person = this.chest; this.cams.begin(this.o.follow.view(), this.ride); } };
+  /** the deck they're fishing from, or null */
+  get deck(): Boats["decked"] | null { const b = this.boat, d = this.decked; if (this.phase !== "fish" || !b) return null; d.at.copy(b.at); d.rot.copy(b.rot); d.ready = !this.skipper!.busy || this.skipper!.through >= 1; return d; }
   /** The end of getting off: they have their body back. */
   private stand(b: Boat): void {
     const { player, world, follow } = this.o, h = b.draw!.shape.board, yaw = yawOf(b.rot) + this.side * Math.PI / 2, at = player.character.root.position.clone(); /* (into the water: off the rail from where they stand on it, the boat no wall to them till they're clear) */ if (this.ashore) at.y = this.ashore.y + 0.02; else { at.y = Math.max(at.y, this.world(b, this.side * h.half, h.rail, this.cross).y + 0.03); this.jumped = b; this.jumpT = 0.9; }
@@ -308,7 +323,7 @@ export class Boats {
   private aboardFrame(b: Boat, dt: number): void {
     const m = b.model, s = this.skipper!, g = this.going, e = (r: number) => 1 - Math.exp(-dt * r); if (dt > 0) { this.push += ((m.ahead - this.wasV) / dt - this.push) * e(4); this.heave += ((m.vel.y - this.wasVy) / dt - this.heave) * e(18); } this.wasV = m.ahead; this.wasVy = m.vel.y;
     g.ahead = m.ahead; g.turning = m.turning; g.heave = this.heave; g.push = this.push; g.planing = m.planing; g.steer = m.drive; g.heel = m.heel; s.place(b.at, b.rot); const more = s.update(dt, g); b.wheel = s.turned; const yaw = yawOf(b.rot); this.o.player.move.heading = yaw;
-    if (!more) { if (this.phase === "on") this.sail(b); else if (this.phase === "off") this.stand(b); }
+    if (!more) { if (this.phase === "on" || this.phase === "back") this.sail(b); else if (this.phase === "off") this.stand(b); }
     this.feelIt(dt, m);
   }
   private feelIt(dt: number, m: BoatModel): void { if (this.phase !== "sail" || (this.rumbleT -= dt) > 0 || dt <= 0) return; this.rumbleT = 0.09; const v = m.speed / m.s.top, strong = 0.1 * m.revs * m.revs + clamp(Math.abs(this.heave) * 0.012, 0, 0.3) * v, weak = 0.05 + 0.1 * m.revs + 0.3 * m.aground; if (m.running && (strong > 0.02 || m.revs > 0.03)) this.o.input.hum(Math.min(0.5, strong), Math.min(0.5, weak), 160); }
@@ -318,14 +333,14 @@ export class Boats {
   private chestAt(): void { const h = this.o.player.character.bone("pelvis"); if (h) h.getWorldPosition(this.chest.at); else this.chest.at.copy(this.o.player.character.root.position); this.chest.at.y += 0.35; }
   /** The camera, `dt` real seconds on; false: not the boats'. */
   view(dt: number, camera: THREE.PerspectiveCamera): boolean {
-    const b = this.boat; if (!b || !this.aboard) return false; const c = this.cams, r = this.ride, s = this.skipper!; this.toRide(b); s.head(r.head); const opt = this.o.options; c.shake = COMFORT.shake; c.setting = opt.get("display.fov"); c.widen = COMFORT.widen;
+    const b = this.boat; if (!b || !this.aboard || this.phase === "fish") return false; const c = this.cams, r = this.ride, s = this.skipper!; this.toRide(b); s.head(r.head); const opt = this.o.options; c.shake = COMFORT.shake; c.setting = opt.get("display.fov"); c.widen = COMFORT.widen;
     if (this.phase === "sail") { const want = opt.get("gameplay.boatView"); if (want !== c.view) c.set(want); r.person = null; }
-    else { this.chestAt(); const u = s.through; this.chest.k = this.phase === "on" ? smooth(0.45, 1, u) : 1 - smooth(0, 0.55, u); r.person = this.chest; }
+    else { this.chestAt(); const u = s.through; this.chest.k = this.phase === "on" || this.phase === "back" ? smooth(0.45, 1, u) : 1 - smooth(0, 0.55, u); r.person = this.chest; }
     c.update(dt, r, SEEN[b.kind]); camera.position.copy(c.pos); camera.quaternion.copy(c.quat); if (Math.abs(camera.fov - c.fov) > 0.01) { camera.fov = c.fov; camera.updateProjectionMatrix(); } return true;
   }
   /** The dial, and a word of help. `shown`: nothing else is over the game. */
   display(dt: number, shown: boolean, unit: SpeedUnit): void {
-    this.pad.off = this.phase === "sail" && !this.leaving;
+    this.pad.off = this.phase === "sail" && !this.leaving; this.pad.fish = this.fishable;
     const on = this.phase === "sail" && shown, b = this.boat; if (!on || !b) { if (!this.dial.el.hidden) this.dial.update(dt, null); this.say(null); return; }
     const v = b.model.speed * (unit === "mph" ? 2.236936 : 3.6), g = this.gauge; g.exact = v; g.shown = Math.round(v); g.unit = unit; g.revs = b.model.running ? 0.12 + 0.74 * b.model.revs : 0; const e = b.model.engine; g.gear = this.leaving ? "STOP" : e > 0.04 ? "F" : e < -0.04 ? "R" : "N"; g.top = b.kind === "dhow" ? (unit === "mph" ? 20 : 40) : unit === "mph" ? 80 : 120; this.dial.update(dt, g); this.hints(dt, b);
   }
@@ -335,7 +350,7 @@ export class Boats {
   private readonly told = new Set<string>(); private wayT = 0;
   private hints(dt: number, b: Boat): void {
     const kind = this.o.input.lastDevice, i = (p: Parameters<typeof handIcon>[0], k: string, t: string) => (kind === "controller" ? handIcon(p) : kind === "touch" ? `<b>${t}</b>` : `<kbd>${k}</kbd>`), fresh = (k: string, n = 2) => (this.learned[k] ?? 0) < n, v = b.model.speed; let key = "", say = "";
-    if (b.model.aground > 0.35 && v < 1) { key = "sand"; say = `On the sand: ${i("LT", "S", "Astern")} backs it off`; } else if (fresh("go") && !this.told.has("go")) { key = "go"; say = `${i("RT", "W", "Gas")} goes, ${i("LT", "S", "Astern")} slows it and goes astern`; } else if (fresh("view", 1) && v > 4 && kind !== "touch" && !this.told.has("view")) { key = "view"; say = `${i("Touchpad", "V", "View")} changes the view`; } else if (fresh("off", 1) && !this.told.has("off") && v < 1.5 && this.clock - (this.last.go ?? 0) > 12) { key = "off"; say = `${i("Y", "E", "Get off")} gets you off: onto a pier, a beach, or into the water`; }
+    if (b.model.aground > 0.35 && v < 1) { key = "sand"; say = `On the sand: ${i("LT", "S", "Astern")} backs it off`; } else if (fresh("go") && !this.told.has("go")) { key = "go"; say = `${i("RT", "W", "Gas")} goes, ${i("LT", "S", "Astern")} slows it and goes astern`; } else if (fresh("view", 1) && v > 4 && kind !== "touch" && !this.told.has("view")) { key = "view"; say = `${i("Touchpad", "V", "View")} changes the view`; } else if (fresh("fish", 1) && !this.told.has("fish") && this.fishable && this.clock - (this.last.go ?? 0) > 5) { key = "fish"; say = `${i("X", "F", "Fish")} casts a line from here`; } else if (fresh("off", 1) && !this.told.has("off") && v < 1.5 && this.clock - (this.last.go ?? 0) > 12) { key = "off"; say = `${i("Y", "E", "Get off")} gets you off: onto a pier, a beach, or into the water`; }
     // (each is let go of after a few seconds, the first sooner once he's under way, and not said again on this trip)
     if (key !== this.hintKey) { this.hintKey = key; this.hintT = this.wayT = 0; } this.hintT += dt; if (v > 1.5) this.wayT += dt; if (key && key !== "sand" && (this.hintT > 9 || (key === "go" && this.wayT > 3))) this.told.add(key);
     this.say(say && this.o.options.get("controls.hints") && this.hintT > 0.5 && !this.told.has(key) ? say : null);

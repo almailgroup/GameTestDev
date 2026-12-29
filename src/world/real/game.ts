@@ -107,7 +107,7 @@ import { SEA } from "./ground";
 import { ringsFor, type Rings } from "./ring";
 import { RealWildlife } from "./wildlife";
 import { CampFires } from "./campFires";
-import { allSites, approach, footCentre, footprint, footRadius, polysOverlap, resolve, suppression, type Site } from "./sites";
+import { allSites, approach, footCentre, footprint, footRadius, polysOverlap, resolve, sitePoint, suppression, type Site } from "./sites";
 import { loadRoadsideIndex, roadsideSites } from "./roadside/data";
 import { RealRoadside } from "./roadside/RealRoadside";
 import { RealInteriors } from "./interiors/RealInteriors";
@@ -120,6 +120,8 @@ import { People as TerminalPeople } from "./airport/People";
 import { DoorPrompt } from "./interiors/prompt";
 import { BodyLife } from "../../game/body/BodyLife";
 import { CampLife } from "../../game/camp/CampLife";
+import { Fishing } from "../../game/fishing/Fishing";
+import { FishStalls } from "../../game/fishing/FishStall";
 import { DugIn, SandHire } from "../../game/camp/SandHire";
 import { parkedPlate } from "../traffic/plates";
 import { hemmed, InHand } from "../../game/body/InHand";
@@ -776,6 +778,8 @@ export async function startReal(s: Shared): Promise<void> {
   const inHand = new InHand(scene);
   /** the people at the winter camps, and what they pour you (game/camp) */
   let camps: CampLife | null = null;
+  /** the rod and what's caught with it, and the stalls that buy it (game/fishing) */
+  let fishing: Fishing | null = null, stalls: FishStalls | null = null;
   /** the buggies and quads some of them hire out, and a car dug in in the sand dug out again */
   let sandHire: SandHire | null = null, dugIn: DugIn | null = null;
   const campLook = new THREE.Vector3();
@@ -851,6 +855,22 @@ export async function startReal(s: Shared): Promise<void> {
       car: () => drive.services.last(), freed: id => drive.services.freed(id), model: id => drive.services.model(id), turn: id => drive.services.turn(id), hold: (id, on) => drive.services.hold(id, on), carry: (id, at, q) => drive.services.carry(id, at, q), ground: floorAt, prompt: (key, p) => mine.world.prompt(key, p), toast: t => hud.toast(own.settings.pick(t)),
       dig: secs => player.manners.start("knees", secs), you: () => player.character.root.position,
     });
+ const beside = (id: string, u: number, v: number, yaw: number) => { const s = sites.find(q => q.id === id); if (!s) return []; const [x, z] = sitePoint(s, u, v); return [{ x, z, yaw: s.yaw + yaw }]; };
+    stalls = new FishStalls({
+      scene, player, stalls: [...beside("fishmarket", -24, 23, 0), ...beside("fahaheel-fish", 86, 60, 0)], ready: (x, z) => rw.isLoaded(x, z), ground: (x, z) => { const y = floorAt(x, z); return probe.groundY(x, y + 1.6, z, 3) ?? y; },
+      solid: (at, yaw, w, h, d) => { const b = solids.addBox({ x: w, y: h, z: d }, { x: at.x, y: at.y + h / 2, z: at.z }, { rotation: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) } }); return () => solids.remove(b); },
+      come: (at, face) => mine.world.stranger(at, face), tell: t => f.tell("them", t), toast: t => hud.toast(own.settings.pick(t)), prompt: (key, p) => mine.world.prompt(key, p), day: () => own.clock.day, hour: () => env.timeOfDay,
+      catch: () => fishing?.catch ?? [], sold: () => fishing?.empty() ?? [], rods: () => own.stuff.has("rod"), rod: () => own.stuff.add("rod"), pay: (what, fils) => own.money.pay(own.money.ref("fish"), what, fils), earn: (what, fils) => { own.money.earn(own.money.ref("fish"), what, fils); },
+    });
+    const reefs = sites.filter(s => s.id === "kubbar");
+    fishing = new Fishing({
+      scene, stage, input, player, camera, save: own.save, mobile: quality.mobile, has: () => own.stuff.has("rod") > 0, day: () => own.clock.day, hour: () => env.timeOfDay, sun: () => env.sunDay, light: () => 1 - env.night, prompt: (key, p) => mine.world.prompt(key, p), toast: t => hud.toast(own.settings.pick(t)), say: t => own.settings.pick(t), hints: () => options.get("controls.hints"),
+      top: seaRise, bed: (x, z) => rw.heightAt(x, z), coast: (x, z) => rw.coastAt(x, z), cast: (from, dir, far) => probe.cast(from, dir, far), soft: (x, z) => { const k = rw.groundKind(x, z); return k === "sand" || k === "dune"; }, reef: (x, z) => reefs.some(s => Math.hypot(s.x - x, s.z - z) < 900 && rw.heightAt(x, z) > -9),
+      look: () => { const { fx, fz } = follow.basis(); return Math.atan2(fx, fz); }, splash: (x, z, k) => splashes.splash(x, z, k, seaRise(x, z)), did: (what, at, k) => sound.fished(what, at.x, at.z, k), deck: () => boats?.deck ?? null, tall: () => pipeline.renderHeight,
+      landed: kg => { if (gestures?.seen()) f.tell("them", kg > 2.5 ? both("Mashallah! What a fish", "ما شاء الله! شنو هالسمجة") : both("Mashallah, that's a good one", "ما شاء الله، زينة هذي")); },
+    });
+    if (boats) boats.onFish = () => fishing?.begin(null);
+    if (things) things.also = () => !!fishing?.on;
     rest = new Rest({ input, player, life, camp: (x, z, r) => camps?.seat(x, z, r) ?? iftar?.seat(x, z, r) ?? null, inside: (x, z, r) => [...(rooms?.inside ? rooms.spotsNear(x, z, r, ["seat", "table"]) : []), ...(terminal?.seatsNear(x, player.character.root.position.y, z, r) ?? [])], cast: (from, dir, far) => probe.cast(from, dir, far), prompt: (key, p) => mine.world.prompt(key, p) });
     iftar = lifeOn ? new Iftar({
       scene, crowd, player, foot, solids, lamps, clock: env, mobile: quality.mobile, doors: () => realLife.doorsOf("mosque"), ready: (x, z) => rw.isLoaded(x, z) && foot.gap(x, z) >= 0,
@@ -903,7 +923,7 @@ export async function startReal(s: Shared): Promise<void> {
       } : null);
     };
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, towns, body, folk, trouble, gestures, rest, ledges, pushing, reading, probe, day, things, stranded, traces, camps, sandHire, iftar, gergean, seasonal });
+    if (pg) Object.assign(pg, { services, towns, body, folk, trouble, gestures, rest, ledges, pushing, reading, probe, day, things, stranded, traces, camps, sandHire, iftar, gergean, seasonal, fishing, stalls });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -1015,6 +1035,7 @@ export async function startReal(s: Shared): Promise<void> {
     const ctl = input.read(raw);
     if (mapScreen?.open || arrival.busy) withheld(ctl);
     body?.hold(ctl);
+    fishing?.hold(ctl, game && !paused && !hold);
     if (photoOn) {
       acts.photo.update(raw, ctl);
       if (!drive.driving) player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
@@ -1044,9 +1065,9 @@ export async function startReal(s: Shared): Promise<void> {
       const move = { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX };
       const onEdge = ledges?.update(paused ? 0 : raw * timeScale, real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && player.gettingUp <= 0 && !player.perch && !rest?.resting && !rest?.cover && !body?.picking && !things?.busy && !folk?.on && !byDoor && !fly?.prompting && !drive.prompting, ctl, move) ?? null;
       const atCar = pushing && !onEdge ? pushing.update(paused ? 0 : raw * timeScale, real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && !player.crouched && player.gettingUp <= 0 && !player.perch && !rest?.resting && !rest?.cover && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !byDoor && !fly?.prompting && !trouble?.yielded && !drive.boarding, ctl, move) : null;
-      const kept = onEdge ?? atCar ?? rest?.update(paused ? 0 : raw * timeScale, real, {
+      const kept = fishing?.kept ?? onEdge ?? atCar ?? rest?.update(paused ? 0 : raw * timeScale, real, {
         free: game && !read && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !folk?.still && !byDoor && !fly?.prompting && !drive.prompting,
-        wary: !!trouble?.close, indoors: inRooms(), asked: !!camps?.offering || !!iftar?.offering,
+        wary: !!trouble?.close, indoors: inRooms(), asked: !!camps?.offering || !!iftar?.offering, fishing: !!fishing?.offering,
       }, ctl, move) ?? null;
       // (by a table where people are breaking their fast: no jumping, and no swinging at anybody)
       // (at a table set for iftar; and nobody swings or leaps about beside children)
@@ -1086,7 +1107,7 @@ export async function startReal(s: Shared): Promise<void> {
       if (!arrival.busy) areaLabel.update(real, inArea, onStreet, options.get("gameplay.areaNames") && !paused && !hover.active && !mapScreen?.open, options.get("gameplay.miniMap"));
     }
     runCarScreen(carScreen, drive, camera, input, !paused && !phone.out && !hover.active && !photoOn, !!touch);
-    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, byPlane: !!fly?.prompting, byBoat: !!boats?.offers(services?.action), plane: aboard ? fly!.touch : null, boat: afloat ? boats!.touch : null, action: byDoor ? rooms?.prompt ?? terminal?.prompt ?? null : services?.action ?? null, door: byDoor && !!rooms?.prompt, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn, fight: !!trouble?.close && !aboard && !afloat });
+    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, byPlane: !!fly?.prompting, byBoat: !!boats?.offers(services?.action), plane: aboard ? fly!.touch : null, boat: afloat ? boats!.touch : null, fish: fishing?.touch ?? null, ferry: !!ferry?.riding, action: byDoor ? rooms?.prompt ?? terminal?.prompt ?? null : services?.action ?? null, door: byDoor && !!rooms?.prompt, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn, fight: !!trouble?.close && !aboard && !afloat });
     if (!mapScreen?.open && !arrival.busy) scaler.update(real);
 
     // the world streams round where you are (the car you drive, the hover camera, a teleport's
@@ -1200,6 +1221,7 @@ export async function startReal(s: Shared): Promise<void> {
     const alpha = paused ? 1 : acc / STEP;
     // (on the ferry, the boat poses the player)
     ferry?.pose(animDt);
+    fishing?.undo();
     if (!hold) boats?.frame(animDt, raw, camera.position);
     // (nor in the very frame a boat takes them: they'd be drawn standing for it)
     if (!drive.driving && !riding && !services?.riding && !boats?.aboard) {
@@ -1210,6 +1232,10 @@ export async function startReal(s: Shared): Promise<void> {
       inHand.update(player.cup);
       things?.draw(animDt);
     } else inHand.update(null);
+    // (the rod in his hands, once he's drawn as he stands)
+    if (!paused) { const deck = !!boats?.deck, able = !player.active && !player.swimming && player.gettingUp <= 0 && !player.perch && !phone.out && !hold; fishing?.offer(raw, game && able && !drive.driving && !drive.boarding && !drive.prompting && !riding && !hovering && !player.crouched && !things?.busy && !folk?.on && !rest?.resting && !trouble?.close && !inRooms() && !boats?.offering); fishing?.frame(animDt, raw, able && (deck || !drive.driving && !drive.boarding && !riding)); stalls?.update(animDt, able && !riding && !drive.driving && !things?.busy); }
+    follow.apart = fishing?.apart ?? 0; if (fishing?.on) follow.aim = fishing.close;
+    sound.fishing(paused ? null : fishing?.heard() ?? null);
     drive.frame(animDt, alpha);
     crowd.draw(alpha);
     const p = player.character.root.position;
@@ -1238,7 +1264,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (indoors, and by an opened building, the camera keeps to the room: close in over the shoulder)
     // (and to a camp's tent; sat down there, it comes round to where he's best seen from)
     follow.indoors = (rooms?.inside || camps?.inTent) && !drive.driving ? 1 : 0;
-    const round = ctl.lookX || ctl.lookY || drive.driving ? null : camps?.turn() ?? null;
+    const round = ctl.lookX || ctl.lookY || drive.driving ? null : camps?.turn() ?? fishing?.turn() ?? null;
     if (round !== null) follow.trail(raw, round, false);
     follow.probe = (byRooms(p.x, p.z, 4) || camps?.byTent) && !drive.driving ? (from, dir, far) => probe.cast(from, dir, far) : null;
     const lying = follow.down === 1, afoot = !drive.driving && !drive.boarding;
