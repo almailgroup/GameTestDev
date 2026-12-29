@@ -1080,7 +1080,8 @@ export async function startReal(s: Shared): Promise<void> {
     // (on the ferry, the boat poses the player)
     ferry?.pose(animDt);
     if (!hold) boats?.frame(animDt, raw, camera.position);
-    if (!drive.driving && !riding && !services?.riding) {
+    // (nor in the very frame a boat takes them: they'd be drawn standing for it)
+    if (!drive.driving && !riding && !services?.riding && !boats?.aboard) {
       player.fromEyes = ownEyes.share > 0;
       player.phoneOut = phone.out || phone.shown;
       player.notice = crowd.met(player.character.root.position, player.move.heading);

@@ -18,7 +18,7 @@ const V = new THREE.Vector3(), M = new THREE.Matrix4(), clamp = THREE.MathUtils.
 /** both hands stay on a wheel that's steered standing: neither goes to rest on a thigh */
 class Held extends SteeringHands { constructor(private readonly keep: boolean) { super(); } override hand(i: 0 | 1): HandHold { const h = super.hand(i); return this.keep ? { ...h, rest: 0, grip: Math.max(h.grip, h.rest) } : h; } }
 
-type Part = { kind: "steps"; steps: Steps; ends: number } | { kind: "climb"; yaw0: number; ends: number; hip0: V3; feet0: [V3, V3] } | { kind: "settle"; ends: number; back: boolean; from: Moment; /** the steps it follows: from wherever they leave them, the boat having moved since */ after: Steps | null };
+type Part = { kind: "steps"; steps: Steps; ends: number } | { kind: "climb"; yaw0: number; /** how long until they have hold of it, s */ reach: number; ends: number; hip0: V3; feet0: [V3, V3] } | { kind: "settle"; ends: number; back: boolean; from: Moment; /** the steps it follows: from wherever they leave them, the boat having moved since */ after: Steps | null };
 export interface Going { ahead: number; turning: number; /** m/s² up */ heave: number; push: number; planing: number; steer: number; heel: number }
 
 export class Skipper {
@@ -83,7 +83,7 @@ export class Skipper {
   }
   /** Out of the water, over the edge that's for it. */
   climbOn(side: 1 | -1 = 1): void {
-    this.over = side; const e = this.climb(), hip = this.c.bone("pelvis")!.getWorldPosition(new THREE.Vector3()), feet = this.body.footFlats(); this.body.carry(); this.t = 0; this.landed = -1; this.plan = [{ kind: "climb", ends: 2.6 + Math.max(0, e.at[1] - 0.4) * 1.5, yaw0: this.facing(), hip0: this.local(hip), feet0: [this.local(feet[0]), this.local(feet[1])] }];
+    this.over = side; const e = this.climb(), hip = this.c.bone("pelvis")!.getWorldPosition(new THREE.Vector3()), feet = (["foot_l", "foot_r"] as const).map(f => this.c.bone(f)!.getWorldPosition(new THREE.Vector3())) as [THREE.Vector3, THREE.Vector3]; this.body.carry(); this.t = 0; this.landed = -1; const to = Math.atan2(-e.out[0], -e.out[1]) - this.facing(), turn = Math.abs(Math.atan2(Math.sin(to), Math.cos(to))), reach = 0.7 + 0.35 * turn; /* (longer turning to it first) */ this.plan = [{ kind: "climb", reach, ends: 1.98 + reach + Math.max(0, e.at[1] - 0.4) * 1.5, yaw0: this.facing(), hip0: this.local(hip), feet0: [this.local(feet[0]), this.local(feet[1])] }];
     const [ox, oz] = e.out, yaw = Math.atan2(-ox, -oz), on: [Foothold, Foothold] = [0, 1].map(i => ({ at: this.climbFoot(i as 0 | 1), yaw })) as [Foothold, Foothold], then: Foothold[] = []; let p: V3 = [e.at[0] - ox * 0.34, e.at[1], e.at[2] - oz * 0.34], foot: 0 | 1 = 0;
     if (this.spec.helm.way === "astride") then.push({ at: [0.37, 0.11, -0.8], foot: 0, yaw: 0, slow: 0.1 }, { at: [0.36, this.shape.board.floor, this.shape.board.z], foot: 0, yaw: 0 });
     else for (const q of e.by) { if (Math.abs(q[1] - p[1]) > 0.1) { then.push({ at: [q[0] + (foot === 0 ? 1 : -1) * 0.08, q[1], q[2]], foot, slow: 0.05, yaw: Math.atan2(q[0] - p[0], q[2] - p[2]) }); foot = foot === 0 ? 1 : 0; } else for (const h of stroll(p, q, foot)) { then.push(h); foot = h.foot === 0 ? 1 : 0; } p = q; }
@@ -176,7 +176,7 @@ export class Skipper {
   private climbing(p: Part & { kind: "climb" }, t: number, all: number, s: BoardSample): void {
     const e = this.climb(), [ox, oz] = e.out, y = e.at[1], yaw = Math.atan2(-ox, -oz), px = this.person.pelvis; this.blank(s);
     // hang by the hands; up the side by the rungs, if it's high; over the edge on straight arms; a foot up, and the other; stand
-    const t1 = 0.62, t4 = all, t3 = all - 0.85, t2 = t3 - 0.55, low = Math.min(y - 0.72, -0.12 + 0.0), top = y - 0.5, up = smooth((t - t1) / Math.max(0.05, t2 - t1)), over = smooth((t - t2 + 0.15) / 0.7), stand = smooth((t - t3 + 0.05) / 0.9), near = smooth(t / t1);
+    const t1 = p.reach, t4 = all, t3 = all - 0.85, t2 = t3 - 0.55, low = Math.min(y - 0.72, -0.12 + 0.0), top = y - 0.5, up = smooth((t - t1) / Math.max(0.05, t2 - t1)), over = smooth((t - t2 + 0.15) / 0.7), stand = smooth((t - t3 + 0.05) / 0.9), near = smooth(t / t1);
     const hang: V3 = [e.at[0] + ox * 0.36, low + (top - low) * up, e.at[2] + oz * 0.36], hip: V3 = [0, 0, 0]; for (const i of [0, 1, 2] as const) hip[i] = p.hip0[i]! + (hang[i]! - p.hip0[i]!) * near;
     const crest: V3 = [e.at[0] - ox * 0.02, y + 0.34, e.at[2] - oz * 0.02], tall: V3 = [e.at[0] - ox * 0.34, y + this.hipUp, e.at[2] - oz * 0.34]; for (const i of [0, 1, 2] as const) { hip[i] += (crest[i]! - hip[i]!) * over; hip[i] += (tall[i]! - hip[i]!) * stand; }
     s.hip.set(...hip); s.body.set(hip[0], hip[1] - px, hip[2]); s.yaw = p.yaw0 + (yaw - p.yaw0 - Math.PI * 2 * Math.round((yaw - p.yaw0) / (Math.PI * 2))) * near; const bend = 0.15 * near * (1 - over) + 1.0 * Math.sin(Math.PI * clamp(over * 0.5 + stand * 0.5, 0, 1)); s.tilt.set(-ox * bend, -oz * bend); s.duck = -0.3 * bend;
