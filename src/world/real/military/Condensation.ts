@@ -33,7 +33,7 @@ export function wrung(g: number, air: number, mach: number, height: number, damp
   const thick = (0.62 + 0.38 * damp) * (1 - smooth(height, 4500, 9000)), work = air < 70 ? 0 : Math.abs(g) * clamp(230 / air, 0.8, 1.3), turn = clamp((work - 1.9) / 2.8, 0, 1);
   out.wings = turn ** 0.6 * thick; out.ropes = clamp((work - 1.5) / 1.7, 0, 1) ** 0.8 * thick;
   // (it comes up well before the speed of sound, stands thickest right by it, and is gone soon after)
-  out.cone = (mach < 1 ? smooth(mach, 0.915, 0.985) : 1 - smooth(mach, 1.01, 1.06)) * (0.5 + 0.5 * damp) * (1 - smooth(height, 3000, 7500));
+  out.cone = (mach < 1 ? smooth(mach, 0.885, 0.975) : 1 - smooth(mach, 1.01, 1.06)) * (0.5 + 0.5 * damp) * (1 - smooth(height, 3000, 7500));
   return out;
 }
 
@@ -70,10 +70,10 @@ float cloud(vec3 p) {
     float u = (ax - uRoot.x) / (uTip.x - uRoot.x), front = mix(uRoot.y, uTip.y, u), rear = mix(uRoot.z, uTip.z, u), v = (front - p.z) / (front - rear), h = p.y - uWingY;
     if (u > -0.35 && u < 1.02 && v > 0.0 && v < 2.0 && h > -0.1) {
       // (the harder it pulls the nearer the front it begins, the higher it stands and the further behind it's drawn out)
-      float w = uHow.x, high = (0.12 + 0.95 * w) * (1.0 - 0.6 * max(u, 0.0)) * smoothstep(0.0, 0.55, v) * (1.0 - 0.25 * smoothstep(1.0, 1.9, v)), from = mix(0.42, 0.03, w), end = 0.95 + 0.85 * w * (1.0 - 0.45 * max(u, 0.0));
+      float w = uHow.x, high = (0.22 + 0.95 * w) * (1.0 - 0.6 * max(u, 0.0)) * smoothstep(0.0, 0.55, v) * (1.0 - 0.25 * smoothstep(1.0, 1.9, v)), from = mix(0.36, 0.03, w), end = 1.05 + 0.85 * w * (1.0 - 0.45 * max(u, 0.0));
       float n = noise(vec3(p.x * 1.5 + side + uSeed, h * 2.3, p.z * 0.62 + back * 0.62)) * 0.62 + noise(vec3(p.x * 4.1 + side, h * 5.2, p.z * 1.7 + back * 1.7)) * 0.38;
       float shape = smoothstep(high, high * 0.15, h) * smoothstep(-0.1, 0.02, h) * smoothstep(from, from + 0.28, v) * smoothstep(end, end * 0.55, v) * smoothstep(-0.35, 0.0, u) * smoothstep(1.02, 0.84, u);
-      d += shape * w * 3.4 * smoothstep(0.62 - 0.5 * w, 0.95 - 0.25 * w, n + 0.22 * shape);
+      d += shape * (0.35 + 0.65 * w) * 7.0 * smoothstep(0.52 - 0.5 * w, 0.88 - 0.25 * w, n + 0.22 * shape);
     }
   }
   // ---- the ropes off the roots, winding as they go back, and bursting
@@ -94,7 +94,7 @@ float cloud(vec3 p) {
       float streak = noise(vec3(cos(a) * 9.0, sin(a) * 9.0, p.z * 0.5 + back * 0.4 + r * 0.7)) * 0.6 + noise(vec3(cos(a) * 24.0, sin(a) * 24.0, p.z * 1.1 + back)) * 0.4;
       // (thickest along its outer skin and by the shock; the shock itself is a clean edge)
       float skin = smoothstep(far, far * 0.86, r) * mix(0.12, 1.0, smoothstep(far * 0.3, far * 0.92, r));
-      d += uHow.z * skin * smoothstep(0.0, 0.3, k) * (0.4 + 0.6 * k) * smoothstep(1.03, 0.985, k + 0.03 * (streak - 0.5)) * (0.35 + 1.1 * streak) * 0.95;
+      d += uHow.z * skin * smoothstep(0.0, 0.3, k) * (0.4 + 0.6 * k) * smoothstep(1.03, 0.985, k + 0.03 * (streak - 0.5)) * (0.35 + 1.1 * streak) * 1.5;
     }
   }
   return d;
@@ -110,12 +110,14 @@ void main() {
     if (uHow.z > 0.005 && length((p.xy - vec2(0.0, uBody.x)) / vec2(1.25, 0.85)) < 1.0 && abs(p.z - uBody.y) < uBody.z * 0.45) break;
     float d = cloud(p); if (d < 0.004) continue;
     // (the sun through what's between it and here; white all through, a little blue where only the sky gets to it)
-    float shade = cloud(p + uDir * 0.35), sun = exp(-shade * 0.85), take = 1.0 - exp(-d * step1 * 1.5), w = take * left;
-    col += w * (uSun * sun * fore * 0.62 + uSky * (0.62 + 0.38 * sun)); sum += w; at += w * t; if (first < 0.0 && sum > 0.02) first = t; left *= 1.0 - take; if (left < 0.03) break;
+    float shade = cloud(p + uDir * 0.22) + cloud(p + uDir * 0.6) * 0.6, sun = exp(-shade * 0.34), take = 1.0 - exp(-d * step1 * 1.5), w = take * left;
+    col += w * (uSun * sun * fore * 0.95 + uSky * (0.62 + 0.5 * sun)); sum += w; at += w * t; if (first < 0.0 && sum > 0.02) first = t; left *= 1.0 - take; if (left < 0.03) break;
   }
   if (sum < 0.006) discard;
   // (the skirt's near side is in front of what it goes round; the rest is where most of it is)
   float t = first > 0.0 ? mix(at / sum, first, step(0.005, uHow.z)) : at / sum;
+  // (a hand's breadth nearer than it is, so what it lies on doesn't fray its edge; and without the steps' own scatter)
+  t = max(t - (j - 0.5) * step1 - 0.12, t0);
   vec4 deep = projectionMatrix * modelViewMatrix * vec4(vEye + dir * t, 1.0); gl_FragDepth = clamp(0.5 + 0.5 * deep.z / deep.w, 0.0, 1.0);
   gl_FragColor = vec4(col / sum, sum * 0.96);
   #include <tonemapping_fragment>

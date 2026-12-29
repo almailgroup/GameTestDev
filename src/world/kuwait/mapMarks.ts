@@ -28,7 +28,7 @@ export interface MapMark {
 export interface Markable { id: string; name: string; kind: string; listed?: boolean }
 
 /** the best known, seen with the whole country in view */
-const RANK0 = new Set(["towers", "failaka-village", "kubbar", "causeway", "mutla", "airport", "redfort", "field-burgan", "seacity", "kout", "border-abdali", "border-nuwaiseeb", "border-salmi", "farm-wafra", "farm-abdali", "sabah-reserve"]);
+const RANK0 = new Set(["towers", "failaka-village", "kubbar", "causeway", "mutla", "airport", "redfort", "field-burgan", "seacity", "kout", "border-abdali", "border-nuwaiseeb", "border-salmi", "farm-wafra", "farm-abdali", "sabah-reserve", "airbase"]);
 /** ... and the next, the better known first: seen with the city in view */
 const RANK1 = new Set(["seif", "mosque", "liberation", "assembly", "souq", "hamra", "sharq", "jacc", "science", "shaheed", "green", "avenues", "watertowers", "jaber", "museum", "ascc", "mall360", "marina-mall",
   "port-shuwaikh", "port-shuaiba", "port-doha", "field-magwa", "field-minagish", "field-raudhatain", "field-sabriya", "reserve", "khiran", "ferry-salmiya", "ferry-failaka", "zoo", "camp1", "pens1", "exhibition", "ahmadi"]);

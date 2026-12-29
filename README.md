@@ -285,7 +285,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | Flying a plane | |
 | --- | --- |
 | `↑`, `↓`, `←`, `→` | Fly: nose down or up; bank left or right; it holds what you leave |
-| `W` | More power; in the air it stays where you leave it |
+| `W` | More power; in the air it stays where you leave it; a fighter's at full, kept held: the afterburner |
 | `S` | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
 | `A`, `D` | Rudder, and the nose wheel |
 | `Space` | Wheel brakes |
@@ -440,7 +440,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Flying a plane | |
 | --- | --- |
 | Left stick | Fly: nose down or up; bank left or right; it holds what you leave |
-| RT | More power; in the air it stays where you leave it |
+| RT | More power; in the air it stays where you leave it; a fighter's at full, kept held: the afterburner |
 | LT | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
 | LB, RB | Rudder, and the nose wheel |
 | A | Wheel brakes |
@@ -571,7 +571,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Flying a plane | |
 | --- | --- |
 | Left side | Touch and pull down: nose up; to the sides, bank |
-| Power | More power (hold); in the air it stays where you leave it |
+| Power | More power (hold); in the air it stays where you leave it; a fighter's at full, kept held: the afterburner |
 | Brake | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
 | ◀, ▶ | Rudder, and the nose wheel (hold) |
 | Gear | Gear up or down |
