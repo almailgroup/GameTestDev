@@ -1,4 +1,4 @@
-import type * as THREE from "three";
+import * as THREE from "three";
 import { Kit } from "../../kit/Kit";
 import type { BoatKind } from "../../../engine/boat/boats";
 import { fair, mix, rise, Shapes, type P3 } from "./shape";
@@ -138,7 +138,7 @@ function jetski(q: Shapes, c: BoatLook): BoatShape {
   q.k.box(0, 0.83, 0.33, 0.2, 0.1, 0.03, "#0e2a33", { night: 0.5, gloss: 0.8 });
   q.turned(0, -0.06, -1.72, [[0.1, 0], [0.11, 0.12]], "#3a3f44", { lie: true, seg: 12, gloss: 0.6 });
   void tz;
-  return { wheel: { at: [0, 0.97, 0.2], tilt: 0.55, radius: 0.36, lock: 0.55 }, drive: null, lid: [], lidY: 0, lamps: [{ at: [0.24, 0.5, 1.2], colour: "red", size: 0.22 }, { at: [-0.24, 0.5, 1.2], colour: "green", size: 0.22 }, { at: [0, 0.42, -1.5], colour: "white", size: 0.26 }],
+  return { wheel: { at: [0, 0.97, 0.2], tilt: 0.55, radius: 0.36, lock: 0.55 }, drive: null, lid: [-1.55, -0.8, 0, 0.6].map(z => ({ z, half: l.rail(tz(z)) - 0.03 })), lidY: 0.2, lamps: [{ at: [0.24, 0.5, 1.2], colour: "red", size: 0.22 }, { at: [-0.24, 0.5, 1.2], colour: "green", size: 0.22 }, { at: [0, 0.42, -1.5], colour: "white", size: 0.26 }],
     board: { z: -0.3, rail: 0.22, half: 0.5, floor: well, by: [] }, climb: { at: [0, 0.22, -1.58], out: [0, -1], by: [[0.4, 0.13, -0.75]] }, bow: [0, 1.0, 1.2] };
 }
 
@@ -268,15 +268,27 @@ export function hull(k: Kit, kind: BoatKind, look: number, fine = 1): BoatShape 
   return kind === "skiff" ? skiff(q, c, look) : BUILD[kind](q, c);
 }
 export function helm(k: Kit, kind: BoatKind, look: number): void { helmOf(new Shapes(k), kind, LOOKS[kind][look % LOOKS[kind].length]!); }
-/** A boat's hull made a piece at a time, for between frames: what it leaves is the whole of it. */
-export function* making(kind: BoatKind, look: number, fine: number): Generator<void, THREE.BufferGeometry, void> {
-  // (what a Kit's asked for is written down, and played to a real one at the end)
-  const said: ((k: Kit) => void)[] = [], notes = new Proxy({}, { get: (_t, name: string) => (...a: unknown[]) => { said.push(k => { (k as unknown as Record<string, (...a: unknown[]) => void>)[name]!(...a); }); } }) as unknown as Kit;
-  const c = LOOKS[kind][look % LOOKS[kind].length]!, q = new Shapes(notes, fine); q.later = []; if (kind === "skiff") skiff(q, c, look); else BUILD[kind](q, c); const jobs = q.later; q.later = null;
-  for (const job of jobs) { job(); yield; } return Kit.geometry(k => { for (const f of said) f(k); });
+/** A boat's hull, or one of its parts, made a piece at a time, for between frames: what it leaves is the whole of it. */
+export function making(kind: BoatKind, look: number, fine: number): Generator<void, THREE.BufferGeometry, void> { const c = LOOKS[kind][look % LOOKS[kind].length]!; return pieces(q => { if (kind === "skiff") skiff(q, c, look); else BUILD[kind](q, c); }, fine); }
+export function makingPart(name: "helm" | "drive" | "glass", kind: BoatKind, look: number): Generator<void, THREE.BufferGeometry, void> {
+  const c = LOOKS[kind][look % LOOKS[kind].length]!; return pieces(q => { if (name === "helm") helmOf(q, kind, c); else if (name === "glass") glassOf(q, kind); else driveOf(q, kind, look); }, 1);
 }
-export function drive(k: Kit, kind: BoatKind, look: number): void { const q = new Shapes(k); if (kind === "skiff") outboard(q, LOOKS.skiff[look % LOOKS.skiff.length]!.trim); else if (kind === "speedboat") leg(q); }
+function* pieces(draw: (q: Shapes) => void, fine: number): Generator<void, THREE.BufferGeometry, void> {
+  // (what a Kit's asked for is written down, and played to real ones at the end, a few pieces to each)
+  const said: ((k: Kit) => void)[] = [], notes = new Proxy({}, { get: (_t, name: string) => (...a: unknown[]) => { said.push(k => { (k as unknown as Record<string, (...a: unknown[]) => void>)[name]!(...a); }); } }) as unknown as Kit;
+  const q = new Shapes(notes, fine); q.later = []; draw(q); const jobs = q.later; q.later = null; yield;
+  for (const job of jobs) { const run = job(); if (run) yield* run; yield; }
+  const parts: THREE.BufferGeometry[] = []; for (let i = 0; i < said.length;) { const end = performance.now() + 0.7; parts.push(Kit.geometry(k => { do said[i++]!(k); while (i < said.length && performance.now() < end); })); yield; }
+  if (parts.length < 2) return parts[0] ?? new THREE.BufferGeometry(); const all = new THREE.BufferGeometry(), total = parts.reduce((n, p) => n + p.getAttribute("position").count, 0);
+  for (const name of Object.keys(parts[0]!.attributes)) {
+    const a0 = parts[0]!.getAttribute(name) as THREE.BufferAttribute, to = new (a0.array.constructor as new (n: number) => Float32Array)(total * a0.itemSize); let at = 0; for (const p of parts) { const a = p.getAttribute(name).array; to.set(a, at); at += a.length; } all.setAttribute(name, new THREE.BufferAttribute(to, a0.itemSize, a0.normalized)); yield;
+  }
+  const idx = new (total > 65535 ? Uint32Array : Uint16Array)(parts.reduce((n, p) => n + p.index!.count, 0)); let i = 0, base = 0; for (const p of parts) { const a = p.index!.array; for (let j = 0; j < a.length; j++) idx[i++] = a[j]! + base; base += p.getAttribute("position").count; yield; } all.setIndex(new THREE.BufferAttribute(idx, 1)); yield;
+  all.boundingSphere = new THREE.Sphere().makeEmpty(); for (const p of parts) { if (!p.boundingSphere) p.computeBoundingSphere(); all.boundingSphere.union(p.boundingSphere!); yield; } return all;
+}
+export function drive(k: Kit, kind: BoatKind, look: number): void { driveOf(new Shapes(k), kind, look); }
+function driveOf(q: Shapes, kind: BoatKind, look: number): void { if (kind === "skiff") outboard(q, LOOKS.skiff[look % LOOKS.skiff.length]!.trim); else if (kind === "speedboat") leg(q); }
 export function glass(k: Kit, kind: BoatKind): void { glassOf(new Shapes(k), kind); }
-const SHAPES = new Map<BoatKind, BoatShape>();
-/** what the game needs to know of a boat's shape, without drawing it */
-export function shapeOf(kind: BoatKind): BoatShape { let s = SHAPES.get(kind); if (!s) Kit.geometry(k => { SHAPES.set(kind, s = hull(k, kind, 0, 0.1)); }); return s!; }
+const SHAPES = new Map<BoatKind, BoatShape>(), NOTHING = new Proxy({}, { get: () => () => undefined }) as unknown as Kit;
+/** what the game needs to know of a boat's shape, without drawing it (its pieces are only put by) */
+export function shapeOf(kind: BoatKind): BoatShape { let s = SHAPES.get(kind); if (!s) { const q = new Shapes(NOTHING, 0.1); q.later = []; const c = LOOKS[kind][0]!; SHAPES.set(kind, s = kind === "skiff" ? skiff(q, c, 0) : BUILD[kind](q, c)); } return s!; }

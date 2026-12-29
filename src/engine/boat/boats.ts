@@ -39,6 +39,8 @@ export interface BoatSpec {
   plane: number; squat: number;
   /** how much of a short sea it goes through and not over, at speed, 0 … 1 */
   cuts: number;
+  /** how far under its drawn waterline it sits with somebody on it, m (none: right at it) */
+  sits?: number;
   /** where whoever's at the helm has their hips or feet (y over the still waterline), and how they are: sat, standing, astride */
   helm: { at: [number, number, number]; way: "sit" | "stand" | "astride" };
 }
@@ -52,7 +54,7 @@ export const BOATS: Record<BoatKind, BoatSpec> = {
   jetski: {
     kind: "jetski", name: { en: "Jet Ski", ar: "جت سكي" }, length: 3.3, beam: 1.2, mass: 430, draft: 0.26, rail: 0.42, top: 27, hump: 3.1,
     push: 0.62, fade: 0.46, astern: 0.2, spool: 0.28, rpm: [1300, 7600], drive: { z: -1.55, y: -0.3, swing: 0.42 }, rudder: 0.12, turn: [1.25, 0.95, 3.4], grip: 0.2, hold: 1.2, steady: [0.9, 0.02],
-    lean: 0.5, plane: 0.78, squat: 0.09, cuts: 0.86, helm: { at: [0, 0.62, -0.32], way: "astride" },
+    lean: 0.5, plane: 0.78, squat: 0.09, cuts: 0.86, sits: 0.08, helm: { at: [0, 0.62, -0.32], way: "astride" },
   },
   skiff: {
     kind: "skiff", name: { en: "Fishing Boat", ar: "طرّاد صيد" }, length: 6.4, beam: 2.05, mass: 980, draft: 0.3, rail: 0.7, top: 14, hump: 3.9,

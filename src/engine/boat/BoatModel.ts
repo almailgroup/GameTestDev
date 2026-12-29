@@ -56,6 +56,8 @@ export class BoatModel {
   readonly fends: Fend[] = [];
   /** the way off what it last touched, and how lately, s */
   private offX = 0; private offZ = 0; private offT = 0;
+  /** the water left between its bow and a beach it's heading for, m, and the steps till it's looked for again */
+  private shoreAt = 1e9; private lookN = 0;
   /** the hull's frame over its weight's middle */
   readonly up: number; readonly along: number;
   private readonly inertia = new THREE.Vector3();
@@ -80,7 +82,7 @@ export class BoatModel {
     let vol = 0, mid = 0;
     for (const c of this.columns) { const v = c.share * fill(c, -c.y); vol += v; mid += v * c.z; }
     for (const c of this.columns) c.area = (c.share * need) / vol;
-    this.along = mid / vol; this.up = s.rail * 0.18;
+    this.along = mid / vol; this.up = s.rail * 0.18; if (s.sits) for (const c of this.columns) c.y += s.sits;
 
     this.inertia.set(s.mass * (0.26 * L) ** 2, s.mass * (0.27 * L) ** 2, s.mass * (0.38 * B) ** 2);
     this.roll = RHO * G * this.columns.reduce((a, c) => a + c.area * c.x * c.x, 0);
@@ -89,7 +91,7 @@ export class BoatModel {
   /** Put somewhere, still, floating. */
   put(x: number, z: number, yaw: number): void {
     this.rot.setFromAxisAngle(W.set(0, 1, 0), yaw); this.vel.set(0, 0, 0); this.spin.set(0, 0, 0); this.engine = this.drive = this.revs = 0; this.helm.throttle = this.helm.steer = 0; this.left = 0;
-    this.pos.set(x, this.water.surface(x, z) + this.up, z).add(W.set(0, 0, this.along).applyQuaternion(this.rot));
+    this.pos.set(x, this.water.surface(x, z) + this.up - (this.s.sits ?? 0), z).add(W.set(0, 0, this.along).applyQuaternion(this.rot));
     for (const c of this.columns) c.rate = NaN;
     this.fends.length = 0; this.slam = this.knock = this.aground = 0; this.sense();
   }
@@ -125,7 +127,7 @@ export class BoatModel {
     // (a short sea met fast isn't ridden up and down every bit of: the hull goes through the tops of it)
     const through = 1 - s.cuts * sat((fast - 1.5) / Math.max(3.5, s.top * 0.34)), x = s.hump ? fast / s.hump : 0, x2 = x * x;
     const lifts = s.hump ? s.plane * weight * Math.min(1.35, (u > 0 ? u : 0) ** 2 / (s.top * 0.62) ** 2) : 0;
-    let wet = 0, held = 0, under = 99, nWet = 0;
+    let wet = 0, held = 0, under = 99, nWet = 0, dryAt = 0;
     for (const c of this.columns) {
       R.set(c.x, c.y - this.up, c.z - this.along).applyQuaternion(this.rot);
       const px = this.pos.x + R.x, py = this.pos.y + R.y, pz = this.pos.z + R.z, there = this.water.surface(px, pz), top = there * through;
@@ -147,7 +149,7 @@ export class BoatModel {
       const bed = this.water.bed(px, pz), some = clamp((there - bed) / 0.22 + 0.25, 0, 1);
       F.set(0, clamp(up * some, -c.share * weight * 0.8, c.share * weight * 1.9), 0); this.push(F, R);
       // the ground
-      const deep = bed - py; c.bed = bed; under = Math.min(under, -deep);
+      const deep = bed - py; c.bed = bed; under = Math.min(under, -deep); dryAt += c.share * clamp((bed - there + 0.15) / 0.3, 0, 1);
       if (deep > 0) {
         const n = clamp(c.share * m * (deep * 95 - 9 * Math.min(0, vy)), 0, c.share * weight * 7), vx = this.vel.x + this.spin.y * R.z - this.spin.z * R.y, vz = this.vel.z + this.spin.x * R.y - this.spin.y * R.x, v = Math.hypot(vx, vz);
         // (backed off it, it comes: whoever's aboard has shifted their weight aft)
@@ -184,6 +186,14 @@ export class BoatModel {
       // what's left of a roll, a pitch
       const about = this.spin.dot(f); this.torque.addScaledVector(f, -about * this.inertia.z * (s.hump ? 4.6 : 3.2) * inIt); const nod = this.spin.dot(this.port); this.torque.addScaledVector(this.port, -nod * this.inertia.x * (s.hump ? 3.4 : 1.4) * inIt);
     }
+    // ---- a beach ----
+    // (the water shoals and its own wave piles up under it: heading straight for sand it's slowed over the last of the water, as late as it can
+    // be without a jolt, to a pace its bow rides up at; steered away in time, never. What's up on dry sand digs in, the more of it the harder)
+    if (fast > 3) {
+      const wx = this.vel.x / fast, wz = this.vel.z / fast, nose = s.length * 0.5; if (--this.lookN <= 0) { this.lookN = 8; this.shoreAt = this.sandAhead(wx, wz, nose, (fast * fast) / 10 + 3); } else this.shoreAt -= fast * dt;
+      const soft = 1.62 * s.length, a = clamp((fast * fast - soft) / (2 * Math.max(0.4, this.shoreAt)), 0, 15), k = m * a * sat((a - 5) / 3); if (k > 0) { F.set(-wx * k, 0, -wz * k); this.force.add(F); }
+    }
+    if (dryAt > 0 && fast > 1e-4) { const k = (weight * (ask < -0.2 && u < 0.6 ? 0.1 : 1.5) * dryAt * Math.min(1, fast / 0.4)) / fast; F.set(-this.vel.x * k, 0, -this.vel.z * k); this.force.add(F); }
     // (run up on the sand, it's shoved off with a foot over the side: the screw alone, out of the water, wouldn't)
     if (ask < -0.2 && this.aground > 0.02 && u > -2) { const q = weight * 0.26 * Math.min(1, this.aground * 8) * Math.min(1, 2 + u) * -ask; F.set(-fx * q, 0, -fz * q); this.force.add(F); }
     // ---- the screw (or the jet): as long as it's in the water ----
@@ -224,6 +234,12 @@ export class BoatModel {
     this.planing += ((s.hump ? sat((u - s.hump * 1.05) / (s.hump * 0.9)) : 0) - this.planing) * Math.min(1, dt * 3);
     const spin = this.running ? Math.abs(this.engine) * (0.55 + 0.45 * Math.min(1, fast / s.top)) + (1 - this.bite) * 0.45 * Math.abs(this.engine) : 0; this.revs += (Math.min(1, spin) - this.revs) * Math.min(1, dt * 9);
     this.sense();
+  }
+  /** how far on the water ends, past the bow (1e9: not within `far`) */
+  private sandAhead(wx: number, wz: number, nose: number, far: number): number {
+    const at = (d: number): boolean => this.water.bed(this.pos.x + wx * (nose + d), this.pos.z + wz * (nose + d)) > -0.12;
+    for (let d = 0; d < far; d += 3) if (at(d)) { let lo = Math.max(0, d - 3), hi = d; for (let k = 0; k < 4; k++) { const q = (lo + hi) / 2; if (at(q)) hi = q; else lo = q; } return hi; }
+    return 1e9;
   }
   /** the drag at its top speed (its push's what it is there), times its weight */
   private get most(): number { return this.s.push * (1 - this.s.fade) - (0.035 * this.s.top) / G; }

@@ -4,6 +4,7 @@ import { boatMix, BOAT_ENGINES } from "../src/engine/audio/OwnBoat";
 import { BoatModel, STEP, type Water } from "../src/engine/boat/BoatModel";
 import { BOAT_KINDS, BOATS, type BoatKind } from "../src/engine/boat/boats";
 import { BoatCams, type Ride } from "../src/playground/sea/BoatCams";
+import { shadeAt } from "../src/playground/sea/Shade";
 import { edgeOf, nearest } from "../src/playground/sea/Boats";
 
 /** a swell of two trains, `h` m high in all, over a level bed `deep` m down (or a beach along +z) */
@@ -13,7 +14,7 @@ function run(kind: BoatKind, h: number, secs: number, helm: (t: number, m: BoatM
 describe("a boat on the water", () => {
   for (const kind of BOAT_KINDS) {
     const s = BOATS[kind];
-    it(`${kind}: lies level at its waterline when it's still, and stays there`, () => { const m = run(kind, 0, 12, () => [0, 0]), o = m.origin(new THREE.Vector3()); expect(Math.abs(o.y)).toBeLessThan(0.08); expect(Math.abs(m.heel)).toBeLessThan(0.02); expect(Math.abs(m.pitch)).toBeLessThan(0.05); expect(Math.hypot(o.x, o.z)).toBeLessThan(0.3); });
+    it(`${kind}: lies level at its waterline when it's still, and stays there`, () => { const m = run(kind, 0, 12, () => [0, 0]), o = m.origin(new THREE.Vector3()); expect(Math.abs(o.y + (s.sits ?? 0))).toBeLessThan(0.08); expect(Math.abs(m.heel)).toBeLessThan(0.02); expect(Math.abs(m.pitch)).toBeLessThan(0.05); expect(Math.hypot(o.x, o.z)).toBeLessThan(0.3); });
     it(`${kind}: gets near its top speed, and no further; and stops of itself`, () => {
       let most = 0; const m = run(kind, 0, 60, t => [t < 40 ? 1 : 0, 0], q => { most = Math.max(most, q.speed); }); expect(most).toBeGreaterThan(s.top * 0.85); expect(most).toBeLessThan(s.top * 1.08); expect(m.speed).toBeLessThan(most * (kind === "dhow" ? 0.45 : 0.25));
     });
@@ -30,9 +31,18 @@ describe("a boat on the water", () => {
       const z = m.pos.z; const { w } = sea(0, 0, bed); const n = new BoatModel(s, w); n.from(m.origin(new THREE.Vector3()), m.rot); n.running = true; n.helm.throttle = -1; for (let t = 0; t < 25; t += STEP) n.update(STEP); expect(n.pos.z).toBeLessThan(z - 2);
     });
   }
-  it("flat out at a beach, it's stopped near the water's edge, and never harder than a push", () => {
-    for (const kind of BOAT_KINDS) { const bed = (_: number, z: number) => Math.min(0.35, -3 + Math.max(0, z - 160) * 0.06); let hard = 0, was = 0; const m = run(kind, 0, 60, () => [1, 0], (q, t) => { if (t > 1) hard = Math.max(hard, Math.abs(q.speed - was) / STEP); was = q.speed; }, bed); expect(m.speed, kind).toBeLessThan(0.6); expect(m.pos.z - 210, `${kind} up the beach`).toBeLessThan(BOATS[kind].top ** 2 / 20 + 2); expect(hard, `${kind}, m/s²`).toBeLessThan(18); }
+  it("flat out at a beach, gentle or steep, it rides its bow up and stops with its stern at the water's edge, without a jolt; and comes off again astern", () => {
+    for (const kind of BOAT_KINDS) for (const slope of [0.05, 0.2]) {
+      const L = BOATS[kind].length, edge = 210, bed = (_: number, z: number) => Math.max(-4, Math.min(1.5, (z - edge) * slope)), o = new THREE.Vector3(); let hard = 0, was = 0, tip = 0;
+      const m = run(kind, 0, 60, () => [1, 0], (q, t) => { if (t > 1) { hard = Math.max(hard, (was - q.speed) / STEP); tip = Math.max(tip, Math.abs(q.pitch), Math.abs(q.heel)); } was = q.speed; }, bed), at = `${kind}, 1 in ${1 / slope}`; m.origin(o);
+      expect(m.speed, at).toBeLessThan(0.3); expect(o.z + L / 2 - edge, `${at}: bow past the edge`).toBeLessThan(L * 1.2); expect(o.z - L / 2 - edge, `${at}: stern`).toBeLessThan(0.5); expect(o.z + L / 2 - edge, `${at}: it does get there`).toBeGreaterThan(-1.5); expect(hard, `${at}, m/s²`).toBeLessThan(15); expect(tip, at).toBeLessThan(0.35);
+      const { w } = sea(0, 0, bed), n = new BoatModel(BOATS[kind], w), z = o.z; n.from(o, m.rot); n.running = true; n.helm.throttle = -1; for (let t = 0; t < 22; t += STEP) n.update(STEP); expect(n.pos.z, `${at}, off`).toBeLessThan(z - 6);
+    }
   });
+  it("along a beach, or turned away in time, nothing slows it", () => {
+    const bed = (x: number) => Math.max(-4, (x - 14) * 0.1), a = run("speedboat", 0, 25, () => [1, 0]), b = run("speedboat", 0, 25, () => [1, 0], undefined, bed); expect(b.speed).toBeGreaterThan(a.speed * 0.93);
+  });
+  it("its shade lies dark against it afloat, faint when it leaps", () => { expect(shadeAt(-0.1)).toBe(1); expect(shadeAt(0.35)).toBeCloseTo(0.5); expect(shadeAt(1.5)).toBeLessThan(0.06); });
   it("the planing hulls come up on the water at speed; the dhow never does", () => { for (const k of BOAT_KINDS) { const m = run(k, 0, 25, () => [1, 0]); if (k === "dhow") expect(m.planing).toBe(0); else expect(m.planing, k).toBeGreaterThan(0.7); } });
   it("each handles in a way of its own: the jet ski's quickest off and round, the dhow's slowest", () => { const go = (k: BoatKind) => run(k, 0, 3, () => [1, 0]).speed; expect(go("jetski")).toBeGreaterThan(go("speedboat")); expect(go("speedboat")).toBeGreaterThan(go("skiff")); expect(go("skiff")).toBeGreaterThan(go("dhow")); });
   it("a fast boat put hard over slides out and leans into it", () => { let slide = 0, lean = 0; run("speedboat", 0, 20, t => [1, t > 14 ? 1 : 0], (m, t) => { if (t > 14.5) { slide = Math.max(slide, Math.abs(m.aside)); lean = Math.abs(m.heel) > Math.abs(lean) ? m.heel : lean; } }); expect(slide).toBeGreaterThan(0.6); expect(Math.abs(lean)).toBeGreaterThan(0.12); });

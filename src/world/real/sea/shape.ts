@@ -12,16 +12,20 @@ const glow = (o: Look): number => (o.always ? 0.5 + 0.5 * o.always : o.night ? 0
 export class Shapes {
   /** `fine`: 1 close by; less, and the curves have fewer sides */
   constructor(readonly k: Kit, readonly fine = 1) {}
-  /** pieces put by to be made after, one at a time (null: made at once) */
-  later: (() => void)[] | null = null;
+  /** pieces put by to be made after, one at a time (null: made at once); a big one's a few steps of its own */
+  later: (() => Generator<void, void, void> | void)[] | null = null;
   private n(count: number, least = 1): number { return Math.max(least, Math.round(count * this.fine)); }
 
   /** A curved skin: `f(u, v)`, both 0 … 1, in nu × nv pieces, its normals smooth across it. Its front is where u × v points (`flip`: the other). `exact`: as many pieces as said, however far off. */
   skin(f: (u: number, v: number) => P3, nu: number, nv: number, paint: Paint, o: Look & { flip?: boolean; both?: boolean; exact?: boolean } = {}): void {
-    if (this.later) { this.later.push(() => this.skin(f, nu, nv, paint, o)); return; }
+    if (this.later) { this.later.push(() => this.skinning(f, nu, nv, paint, o)); return; }
+    const run = this.skinning(f, nu, nv, paint, o); while (!run.next().done);
+  }
+  private *skinning(f: (u: number, v: number) => P3, nu: number, nv: number, paint: Paint, o: Look & { flip?: boolean; both?: boolean; exact?: boolean }): Generator<void, void, void> {
     if (!o.exact) { nu = this.n(nu); nv = this.n(nv); }
     const W = nu + 1, pos: number[] = [], nor: number[] = [], col: number[] = [], fx: number[] = [], idx: number[] = [], g = glow(o), s = o.gloss ?? 0, e = 1e-3;
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+      if ((j * W + i) % 90 === 89) yield;
       const u = i / nu, v = j / nv, p = f(u, v), a = f(Math.max(0, u - e), v), b = f(Math.min(1, u + e), v), c = f(u, Math.max(0, v - e)), d = f(u, Math.min(1, v + e));
       let ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - c[0], vy = d[1] - c[1], vz = d[2] - c[2];
       // (run to a point: the way it goes just beside it)
@@ -31,7 +35,8 @@ export class Shapes {
       const q = colour(typeof paint === "string" ? paint : paint(u, v)); pos.push(...p); nor.push(nx, ny, nz); col.push(q.r, q.g, q.b); fx.push(g, s);
     }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * W + i, b = a + 1, c = a + W + 1, d = a + W; if (o.flip) idx.push(a, c, b, a, d, c); else idx.push(a, b, c, a, c, d); }
-    this.k.mesh(pos, nor, col, fx, idx);
+    // (its own lists, if they're to be turned round after: the Kit may only be told of them now, and read them later)
+    if (o.both) this.k.mesh(pos.slice(), nor.slice(), col, fx, idx.slice()); else this.k.mesh(pos, nor, col, fx, idx);
     // (the other face a finger's breadth off, so neither shades the other in patches)
     if (o.both) { for (let i = 0; i < nor.length; i++) { nor[i] = -nor[i]!; pos[i] = pos[i]! + nor[i]! * 0.02; } for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]!; idx[i + 1] = idx[i + 2]!; idx[i + 2] = t; } this.k.mesh(pos, nor, col, fx, idx); }
   }

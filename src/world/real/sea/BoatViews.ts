@@ -1,32 +1,36 @@
 import * as THREE from "three";
 import type { BoatKind } from "../../../engine/boat/boats";
 import { Kit } from "../../kit/Kit";
-import { drive, glass, helm, making, shapeOf, type BoatShape } from "./models";
+import { making, makingPart, shapeOf, type BoatShape } from "./models";
 
 /** The boats as they're drawn: shapes made a piece at a time between frames and shared by every boat of that kind and paint, a boat's own parts, and all their lamps in one draw. */
+type Part = "helm" | "drive" | "glass" | "lid";
 interface Kept { geo: THREE.BufferGeometry | null; users: number; seen: number }
 export class BoatShapes {
   readonly material = Kit.material();
   readonly glass = new THREE.MeshStandardMaterial({ color: "#a9c3ca", transparent: true, opacity: 0.26, roughness: 0.06, metalness: 0.1, depthWrite: false, side: THREE.DoubleSide });
   /** what keeps the sea out of a boat's inside: nothing drawn, only its depth, before the water's */
   readonly lid = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true, side: THREE.DoubleSide });
-  private readonly kept = new Map<string, Kept>(); private readonly small = new Map<string, THREE.BufferGeometry>(); private going: { key: string; run: Generator<void, THREE.BufferGeometry, void> } | null = null; private readonly queue: { key: string; kind: BoatKind; look: number; fine: number }[] = []; private clock = 0;
+  private readonly kept = new Map<string, Kept>(); private readonly small = new Map<string, THREE.BufferGeometry | null>(); private going: { key: string; small: boolean; run: Generator<void, THREE.BufferGeometry, void> } | null = null; private readonly queue: { key: string; small: boolean; make: () => Generator<void, THREE.BufferGeometry, void> }[] = []; private clock = 0;
   /** the hull in that detail, or null till it's made */
   hull(kind: BoatKind, look: number, fine: number): THREE.BufferGeometry | null {
-    const key = `${kind}|${look}|${fine}`; let k = this.kept.get(key); if (!k) { this.kept.set(key, k = { geo: null, users: 0, seen: 0 }); this.queue.push({ key, kind, look, fine }); } k.seen = this.clock; return k.geo;
+    const key = `${kind}|${look}|${fine}`; let k = this.kept.get(key); if (!k) { this.kept.set(key, k = { geo: null, users: 0, seen: 0 }); this.queue.push({ key, small: false, make: () => making(kind, look, fine) }); } k.seen = this.clock; return k.geo;
   }
-  part(name: "helm" | "drive" | "glass" | "lid", kind: BoatKind, look: number): THREE.BufferGeometry | null {
-    const key = `${name}|${kind}|${name === "glass" || name === "lid" ? 0 : look}`; let g = this.small.get(key); if (g) return g.getAttribute("position") ? g : null;
-    if (name === "lid") { const s = shapeOf(kind), pos: number[] = [], idx: number[] = []; s.lid.forEach((l, i) => { pos.push(l.half, s.lidY, l.z, -l.half, s.lidY, l.z); if (i) { const a = i * 2; idx.push(a - 2, a - 1, a + 1, a - 2, a + 1, a); } }); g = new THREE.BufferGeometry(); if (pos.length) { g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); } }
-    else g = name === "drive" && !shapeOf(kind).drive || name === "glass" && kind === "dhow" ? new THREE.BufferGeometry() : Kit.geometry(k => { if (name === "helm") helm(k, kind, look); else if (name === "drive") drive(k, kind, look); else glass(k, kind); });
-    this.small.set(key, g); return g.getAttribute("position") ? g : null;
+  /** its smaller parts, all there? If not they're made too: a boat's only put in the world once they are */
+  ready(kind: BoatKind, look: number): boolean { let all = true; for (const n of ["helm", "drive", "glass", "lid"] as const) if (!this.ask(n, kind, look)) all = false; return all; }
+  part(name: Part, kind: BoatKind, look: number): THREE.BufferGeometry | null { const g = this.ask(name, kind, look); return g?.getAttribute("position") ? g : null; }
+  private ask(name: Part, kind: BoatKind, look: number): THREE.BufferGeometry | null {
+    const key = `${name}|${kind}|${name === "glass" || name === "lid" ? 0 : look}`, g = this.small.get(key); if (g !== undefined) return g; let made: THREE.BufferGeometry | null = null;
+    if (name === "lid") { const s = shapeOf(kind), pos: number[] = [], idx: number[] = []; s.lid.forEach((l, i) => { pos.push(l.half, s.lidY, l.z, -l.half, s.lidY, l.z); if (i) { const a = i * 2; idx.push(a - 2, a - 1, a + 1, a - 2, a + 1, a); } }); made = new THREE.BufferGeometry(); if (pos.length) { made.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); made.setIndex(idx); } }
+    else if (name === "drive" && !shapeOf(kind).drive || name === "glass" && kind === "dhow") made = new THREE.BufferGeometry(); else this.queue.unshift({ key, small: true, make: () => makingPart(name, kind, look) });
+    this.small.set(key, made); return made;
   }
   /** Go on making what's wanted, for `ms`; and let go of what's not been asked for in a while. */
   work(ms: number, dt: number): void {
     this.clock += dt; const end = performance.now() + ms;
     while (performance.now() < end) {
-      if (!this.going) { const q = this.queue.shift(); if (!q) break; this.going = { key: q.key, run: making(q.kind, q.look, q.fine) }; }
-      const r = this.going.run.next(); if (r.done) { const k = this.kept.get(this.going.key); if (k) k.geo = r.value; else r.value.dispose(); this.going = null; }
+      if (!this.going) { const q = this.queue.shift(); if (!q) break; this.going = { key: q.key, small: q.small, run: q.make() }; }
+      const r = this.going.run.next(); if (r.done && this.going.small) { this.small.set(this.going.key, r.value); this.going = null; } else if (r.done) { const k = this.kept.get(this.going!.key); if (k) k.geo = r.value; else r.value.dispose(); this.going = null; }
     }
     if (this.kept.size > 9) for (const [key, k] of this.kept) if (k.geo && this.clock - k.seen > 40) { k.geo.dispose(); this.kept.delete(key); break; }
   }

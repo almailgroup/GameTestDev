@@ -26,9 +26,11 @@ export class Floats {
   private readonly all = BERTHS.filter(b => b.float).map(b => ({ f: b.float!, mesh: null as THREE.Mesh | null, body: null as ReturnType<PhysicsWorld["addBox"]> | null }));
   constructor(private readonly scene: THREE.Object3D, private readonly world: PhysicsWorld, private readonly material: THREE.Material, private readonly reach: number) {}
   update(x: number, z: number): void {
+    // (one drawn a frame, at most)
+    let one = true;
     for (const a of this.all) {
       const d = Math.hypot(a.f.x - x, a.f.z - z), near = d < this.reach;
-      if (near && !a.mesh) { const m = a.mesh = new THREE.Mesh(Kit.geometry(k => draw(k, a.f)), this.material); m.position.set(a.f.x, 0, a.f.z); m.rotation.y = a.f.yaw; m.castShadow = m.receiveShadow = true; m.name = "float"; this.scene.add(m); m.updateMatrixWorld(); m.matrixAutoUpdate = false; a.body = this.world.addBoxes(floatSolids(a.f).map(s => ({ ...inWorld(a.f, s.pos), size: s.size, yaw: a.f.yaw })), { motion: "static", layer: LAYER_STATIC, friction: 0.9 }); }
+      if (near && !a.mesh) { if (!one) continue; one = false; const m = a.mesh = new THREE.Mesh(Kit.geometry(k => draw(k, a.f)), this.material); m.position.set(a.f.x, 0, a.f.z); m.rotation.y = a.f.yaw; m.castShadow = m.receiveShadow = true; m.name = "float"; this.scene.add(m); m.updateMatrixWorld(); m.matrixAutoUpdate = false; a.body = this.world.addBoxes(floatSolids(a.f).map(s => ({ ...inWorld(a.f, s.pos), size: s.size, yaw: a.f.yaw })), { motion: "static", layer: LAYER_STATIC, friction: 0.9 }); }
       else if (!near && a.mesh && d > this.reach + 40) { a.mesh.removeFromParent(); a.mesh.geometry.dispose(); a.mesh = null; this.world.remove(a.body!); a.body = null; }
     }
   }

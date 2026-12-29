@@ -17,6 +17,7 @@ import { Speedometer } from "../ui/Speedometer";
 import { BOAT_VIEW_NAMES, BoatCams, type BoatView, type CamPlace, type Ride } from "./BoatCams";
 import { Skipper, type Going } from "./Skipper";
 import { RIM_POINTS, Spray, Wake, type Wash } from "./Wake";
+import { Shades, type Hull } from "./Shade";
 
 /**
  * The boats that can be taken out: lying at their berths about the coast, each on its own patch of the moving sea; got onto from a pier, a beach
@@ -62,7 +63,7 @@ const V = new THREE.Vector3(), W = new THREE.Vector3(), D = new THREE.Vector3(),
 export class Boats {
   readonly all: Boat[] = [];
   readonly cams: BoatCams;
-  readonly shapes = new BoatShapes(); private readonly floats: Floats; readonly lamps: Lamps; readonly wake: Wake; readonly spray: Spray; readonly dial: Speedometer;
+  readonly shapes = new BoatShapes(); private readonly floats: Floats; readonly lamps: Lamps; readonly wake: Wake; readonly spray: Spray; readonly shades: Shades; readonly dial: Speedometer;
   phase: Phase = "none"; boat: Boat | null = null; skipper: Skipper | null = null;
   /** the lamps, as they were put: null, on when it's dark */
   private lit: boolean | null = null;
@@ -77,7 +78,7 @@ export class Boats {
 
   constructor(private readonly o: BoatsOptions) {
     for (const b of o.berths) { const spec = BOATS[b.kind], model = new BoatModel(spec, { surface: (x, z) => this.sea(x, z), bed: o.bed }), y = 0; this.all.push({ berth: b, kind: b.kind, spec, model, draw: null, body: null, at: new THREE.Vector3(b.x, y, b.z), rot: new THREE.Quaternion().setFromAxisAngle(UP, b.yaw), was: new THREE.Vector3(b.x, y, b.z), wasRot: new THREE.Quaternion().setFromAxisAngle(UP, b.yaw), live: false, away: false, wheel: 0, far: 1e9 }); }
-    this.floats = new Floats(o.scene, o.world, this.shapes.material, o.mobile ? 180 : 260); this.lamps = new Lamps(o.mobile ? 24 : 40); this.wake = new Wake(o.mobile ? 40 : 64, (x, z) => o.surface(x, z, o.clock())); this.spray = new Spray(o.mobile ? 64 : 150); o.scene.add(this.lamps.points, this.wake.mesh, this.spray.mesh);
+    this.floats = new Floats(o.scene, o.world, this.shapes.material, o.mobile ? 180 : 260); this.lamps = new Lamps(o.mobile ? 24 : 40); this.wake = new Wake(o.mobile ? 40 : 64, (x, z) => o.surface(x, z, o.clock())); this.spray = new Spray(o.mobile ? 64 : 150); this.shades = new Shades(o.mobile ? 4 : 7, (x, z) => o.surface(x, z, o.clock())); o.scene.add(this.lamps.points, this.wake.mesh, this.spray.mesh, this.shades.mesh);
     this.cams = new BoatCams({ /* (a pier's deck is only there from above: looked for from the far end too) */ cast: (f, d, far) => { const a = o.probe.cast(f, d, far); if (a !== null) return a; const b = o.probe.cast(BACK.copy(f).addScaledVector(d, far), AWAY.copy(d).negate(), far); return b === null ? null : Math.max(0, far - b); }, floor: (x, z) => Math.max(o.surface(x, z, o.clock()), o.bed(x, z)) }); this.dial = new Speedometer(o.stage); this.hint.className = "flight-hint boat"; this.hint.hidden = true; o.stage.append(this.hint);
     let kept: unknown = {}; try { kept = JSON.parse(localStorage.getItem("boats-learned") ?? "{}"); } catch { /* (nowhere to keep it: told afresh) */ } this.learned = kept && typeof kept === "object" ? kept as Record<string, number> : {};
   }
@@ -134,7 +135,7 @@ export class Boats {
     const now = o.clock(); if (!(Math.abs(this.simT - now) < 0.12)) this.simT = now; const t0 = this.simT; let after = t0;
     for (const b of this.all) {
       if (!b.draw) continue; const m = b.model, mine = b === this.boat; this.simT = t0;
-      if (!b.live) { if (b.far < 110) this.wakeUp(b); else { const y = o.surface(b.at.x, b.at.z, now); b.at.y += (y - b.at.y) * Math.min(1, dt * 1.5); b.draw.set(b.at, b.rot, b.at.distanceTo(eye), 0, 0, b.spec.drive.swing, o.mobile ? 0.3 : 0.4); continue; } }
+      if (!b.live) { if (b.far < 110) this.wakeUp(b); else { const y = o.surface(b.at.x, b.at.z, now) - (b.spec.sits ?? 0); b.at.y += (y - b.at.y) * Math.min(1, dt * 1.5); b.draw.set(b.at, b.rot, b.at.distanceTo(eye), 0, 0, b.spec.drive.swing, o.mobile ? 0.3 : 0.4); continue; } }
       else if (b.far > 130 && !mine) { b.live = false; continue; }
       if (dt > 0) {
         if (mine) this.command(b, dt); else { m.helm.throttle = m.helm.steer = 0; }
@@ -145,21 +146,21 @@ export class Boats {
       b.draw.set(b.at, b.rot, b.at.distanceTo(eye), b.wheel, m.drive, b.spec.drive.swing, o.mobile ? 0.3 : 0.4); this.solidOf(b, me, dt);
       if (m.slam > 0 || m.knock > 0) this.bumps(b, mine);
     }
-    this.simT = after; this.trail(dt); this.spray.update(dt); const night = o.night(); this.lamps.begin(); if (night > 0.2) for (const b of this.all) if (b.draw?.ready && (b === this.boat ? this.lamping : !b.away || b.live)) this.lamps.add(b.draw); this.lamps.end(night, innerHeight * Math.min(2, globalThis.devicePixelRatio || 1));
+    this.simT = after; this.shades.begin(); for (const b of this.all) if (b.draw?.ready && b.far < 105) this.shades.add(this.hullOf(b)); this.shades.end(); this.trail(dt); this.spray.update(dt); const night = o.night(); this.lamps.begin(); if (night > 0.2) for (const b of this.all) if (b.draw?.ready && (b === this.boat ? this.lamping : !b.away || b.live)) this.lamps.add(b.draw); this.lamps.end(night, innerHeight * Math.min(2, globalThis.devicePixelRatio || 1));
     this.steered = false;
   }
 
   /** which are near enough to be there */
   private look(real: number, me: THREE.Vector3): void {
     this.floats.update(me.x, me.z);
-    const o = this.o, reach = o.mobile ? 230 : 330, most = o.mobile ? 4 : 7; let n = 0, any = false; for (const b of this.all) { b.far = Math.hypot(b.at.x - me.x, b.at.z - me.z); if (b.draw) n++; if (b.far < 700) any = true; }
-    if (any && !this.compiled) { this.compiled = true; const g = this.shapes.sample(); g.add(this.wake.mesh.clone(), this.spray.mesh.clone(), this.lamps.points.clone()); g.traverse(q => { q.visible = true; }); void o.compile?.(g); }
+    const o = this.o, reach = o.mobile ? 230 : 330, most = o.mobile ? 4 : 7; let n = 0, any = false, one = false; for (const b of this.all) { b.far = Math.hypot(b.at.x - me.x, b.at.z - me.z); if (b.draw) n++; if (b.far < 700) any = true; }
+    if (any && !this.compiled) { this.compiled = true; const g = this.shapes.sample(); g.add(this.shades.mesh.clone(), this.wake.mesh.clone(), this.spray.mesh.clone(), this.lamps.points.clone()); g.traverse(q => { q.visible = true; }); void o.compile?.(g); }
     for (const b of this.all) {
       const far = b.kind === "dhow" ? reach * 1.7 : reach;
       if (b.draw && b.far > far + 40 && b !== this.boat) { b.draw.dispose(); b.draw = null; b.live = false; this.unsolid(b); n--; }
       // (left somewhere, and nobody by: back at its berth by the time anyone looks)
       if (b.away && b !== this.boat && b.far > 420 && Math.hypot(b.berth.x - me.x, b.berth.z - me.z) > 420) { b.away = false; b.at.set(b.berth.x, 0, b.berth.z); b.rot.setFromAxisAngle(UP, b.berth.yaw); b.live = false; }
-      if (!b.draw && b.far < far && n < most) { let nearer = 0; for (const q of this.all) if (q.far < b.far) nearer++; if (nearer < most) { b.draw = new BoatDraw(this.shapes, b.kind, b.berth.look); o.scene.add(b.draw.root); n++; } }
+      if (!b.draw && b.far < far && n < most) { let nearer = 0; for (const q of this.all) if (q.far < b.far) nearer++; if (nearer < most && this.shapes.ready(b.kind, b.berth.look) && !one) { one = true; b.draw = new BoatDraw(this.shapes, b.kind, b.berth.look); o.scene.add(b.draw.root); n++; } }
       else if (b.draw && n >= most && b !== this.boat && b.far > 60) { let nearer = 0; for (const q of this.all) if (q !== b && q.far < b.far) nearer++; if (nearer >= most) { b.draw.dispose(); b.draw = null; b.live = false; this.unsolid(b); n--; } }
     }
     if (any) this.shapes.work(o.mobile ? 1.2 : 1.6, real);
@@ -182,6 +183,8 @@ export class Boats {
   private gap(b: Boat, p: THREE.Vector3): number { const l = this.local(b, p, W), dx = Math.abs(l.x) - b.spec.beam / 2, dz = Math.abs(l.z) - b.spec.length / 2; return dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz); }
   /** half its breadth along it, m: `t` 0 at the stern, 1 at the stem */
   private half(b: Boat, t: number): number { return b.spec.beam * 0.5 * (1 - Math.max(0, (t - 0.45) / 0.55) ** 2.2) * (b.kind === "dhow" ? 1 - 0.8 * Math.max(0, (0.2 - t) / 0.2) ** 1.6 : 1); }
+  private readonly lying: Hull & { b: Boat | null } = { b: null, at: V, rot: Q, length: 1, far: 0, half: t => this.half(this.lying.b!, t) * (this.lying.b!.kind === "dhow" ? 0.86 : 0.9) };
+  private hullOf(b: Boat): Hull { const h = this.lying; h.b = b; h.at = b.at; h.rot = b.rot; h.length = b.spec.length * 0.96; h.far = b.far; return h; }
   /** is there anything solid it could touch in the next moment? (its middle over any pier's deck: from under one there's none) */
   private close(b: Boat, dt: number): boolean { const v = b.model.speed * dt + 0.5, on = b.model.speed * 0.95 + 0.5, s = b.spec; return this.o.probe.boxHits(V.set(b.at.x, b.at.y + 2.2, b.at.z), s.beam + v * 2, 4.2, s.length + on * 2, yawOf(b.rot)); }
   private readonly pool: Fend[] = Array.from({ length: 48 }, () => ({ x: 0, y: 0, z: 0, nx: 0, nz: 0, deep: 0, gap: 0 }));
@@ -310,10 +313,13 @@ export class Boats {
   private readonly gauge = { shown: 0, exact: 0, unit: "kmh" as SpeedUnit, gear: "N", revs: 0, top: 120 };
   private learn(k: string): void { if ((this.learned[k] ?? 0) >= 9) return; const was = this.learned[k] ?? 0; if (k === "go" || k === "steer" || k === "back") { if (this.clock - (this.last[k] ?? -99) < 8) return; this.last[k] = this.clock; } this.learned[k] = was + 1; try { localStorage.setItem("boats-learned", JSON.stringify(this.learned)); } catch { /* (not kept) */ } }
   private readonly last: Record<string, number> = {};
+  private readonly told = new Set<string>(); private wayT = 0;
   private hints(dt: number, b: Boat): void {
     const kind = this.o.input.lastDevice, i = (p: Parameters<typeof handIcon>[0], k: string, t: string) => (kind === "controller" ? handIcon(p) : kind === "touch" ? `<b>${t}</b>` : `<kbd>${k}</kbd>`), fresh = (k: string, n = 2) => (this.learned[k] ?? 0) < n, v = b.model.speed; let key = "", say = "";
-    if (b.model.aground > 0.35 && v < 1) { key = "sand"; say = `On the sand: ${i("LT", "S", "Astern")} backs it off`; } else if (fresh("go")) { key = "go"; say = `${i("RT", "W", "Gas")} goes, ${i("LT", "S", "Astern")} slows it and goes astern`; } else if (fresh("view", 1) && v > 4) { key = "view"; say = `${i("Touchpad", "V", "View")} changes the view`; } else if (fresh("off", 1) && v < 1.5 && this.clock - (this.last.go ?? 0) > 12) { key = "off"; say = `${i("Y", "E", "Get off")} gets you off: onto a pier, a beach, or into the water`; }
-    if (key !== this.hintKey) { this.hintKey = key; this.hintT = 0; } this.hintT += dt; this.say(say && this.o.options.get("controls.hints") && this.hintT > 0.5 && this.hintT < 12 ? say : null);
+    if (b.model.aground > 0.35 && v < 1) { key = "sand"; say = `On the sand: ${i("LT", "S", "Astern")} backs it off`; } else if (fresh("go") && !this.told.has("go")) { key = "go"; say = `${i("RT", "W", "Gas")} goes, ${i("LT", "S", "Astern")} slows it and goes astern`; } else if (fresh("view", 1) && v > 4 && kind !== "touch" && !this.told.has("view")) { key = "view"; say = `${i("Touchpad", "V", "View")} changes the view`; } else if (fresh("off", 1) && !this.told.has("off") && v < 1.5 && this.clock - (this.last.go ?? 0) > 12) { key = "off"; say = `${i("Y", "E", "Get off")} gets you off: onto a pier, a beach, or into the water`; }
+    // (each is let go of after a few seconds, the first sooner once he's under way, and not said again on this trip)
+    if (key !== this.hintKey) { this.hintKey = key; this.hintT = this.wayT = 0; } this.hintT += dt; if (v > 1.5) this.wayT += dt; if (key && key !== "sand" && (this.hintT > 9 || (key === "go" && this.wayT > 3))) this.told.add(key);
+    this.say(say && this.o.options.get("controls.hints") && this.hintT > 0.5 && !this.told.has(key) ? say : null);
   }
   private say(html: string | null): void { const k = `${this.o.input.lastDevice === "controller" ? handKind() : ""}${html ?? ""}`; if (k === this.hinted) return; this.hinted = k; this.hint.hidden = !html; if (html) this.hint.innerHTML = html; }
 
