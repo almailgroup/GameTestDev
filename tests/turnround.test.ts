@@ -1,8 +1,9 @@
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TYPES } from "../src/world/real/airfield/fleet";
 import { fits, Ops, standsOf } from "../src/world/real/airfield/ops";
 import { bridges, reach, toward, type P2 } from "../src/world/real/airfield/bridges";
-import { KINDS, SIZE, spots, standing, Turnround, Turnrounds } from "../src/world/real/airfield/turnround";
+import { KINDS, room, SIZE, spots, standing, Turnround, Turnrounds } from "../src/world/real/airfield/turnround";
 import { inPoly } from "../src/world/real/sites";
 
 /** What's round the planes at their stands: the bridges to their doors, the ground crew's vehicles (turnround.ts). */
@@ -38,6 +39,11 @@ describe("the stands", () => {
   });
 });
 describe("the vehicles round a plane", () => {
+  it("have their places worked out beforehand, as they'd be worked out now", () => {
+    const now = Object.fromEntries(standsOf().map(s => { const q = room(s); return [s.name, [q.line, ...q.free]]; })), file = "src/world/real/airfield/rooms.json";
+    if (process.env.UPDATE_ROOMS) fs.writeFileSync(file, `{\n${Object.entries(now).map(([k, v]) => `  "${k}": ${JSON.stringify(v)}`).join(",\n")}\n}\n`);
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual(now);
+  }, 60000);
   it("find their places at nearly every stand", () => {
     const left: string[] = []; let n = 0;
     for (const s of standsOf()) { const t = new Turnround(s), had = new Set<string>(); t.each(d => had.add(d.kind)); for (const k of ["power", "tractor", "fuel", s.len < 50 ? "belt" : "loader"]) { n++; if (!had.has(k)) left.push(`${s.name} ${k}`); } n++; if (!had.has("tug") && !had.has("lowtug")) left.push(`${s.name} tug`); if (!s.bridge && !had.has("steps")) left.push(`${s.name} steps`); }

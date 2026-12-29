@@ -6,6 +6,7 @@
  * Places here are seen from the mark a stand's nose wheel stops on: left of it and ahead of it, as the plane faces, m.
  * Pure (no three.js): Apron.ts draws it, tests/turnround.test.ts holds it to it.
  */
+import ROOMS from "./rooms.json";
 import { airfieldDist } from "./near";
 import { T1, T2, T3, T4, T5, VIP } from "../sitesAirport";
 import { bridges, clamp, ease, from, inRing, of, toward, type Bridge, type P2 } from "./bridges";
@@ -94,7 +95,7 @@ export class Turnround {
 
   constructor(readonly stand: Stand) {
     this.s = of(stand.name); this.bridge = bridges().find(b => b.stand === stand.name) ?? null; this.small = stand.len < 50;
-    this.type = fits(stand)[0]!.t; ({ free: this.free, line: this.line } = room(stand)); const low = !this.free.has("tug"); this.on = low ? LOW : TUG; this.off = low ? LOW_WAIT : TUG_WAIT;
+    this.type = fits(stand)[0]!.t; const got = (ROOMS as Record<string, (string | number)[]>)[stand.name]; ({ free: this.free, line: this.line } = got ? { free: new Set(got.slice(1) as Kind[]), line: got[0] as number } : room(stand)); const low = !this.free.has("tug"); this.on = low ? LOW : TUG; this.off = low ? LOW_WAIT : TUG_WAIT;
     const p = this.at(0, this.off); this.tug = { kind: low ? "lowtug" : "tug", x: p[0], z: p[1], yaw: stand.yaw + Math.PI, up: 0, moving: false };
     this.set(this.type, stand.cargo);
   }
@@ -192,8 +193,8 @@ export function* spots(x: number, z: number, yaw: number, long: number, wide: nu
   for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const a = (i / n - 0.5) * long, l = (j / m - 0.5) * wide; yield [x + s * a + c * l, z + c * a - s * l]; }
 }
 const BUILT: readonly (readonly P2[])[] = [T1, T2, T3, T4, T5, VIP];
-/** which kinds there's a place for at a stand: where they wait and work is on the pavement, and clear of the buildings, the neighbours' biggest planes and their bridges */
-function room(s: Stand): { free: Set<Kind>; line: number } {
+/** (worked out beforehand, for it's a lot to do while playing: rooms.json, written by `UPDATE_ROOMS=1 npx vitest run tests/turnround.test.ts`) which kinds there's a place for at a stand: where they wait and work is on the pavement, and clear of the buildings, the neighbours' biggest planes and their bridges */
+export function room(s: Stand): { free: Set<Kind>; line: number } {
   const by = standsOf().filter(q => q !== s && Math.hypot(q.x - s.x, q.z - s.z) < 150), rings = by.flatMap(q => [...new Set(fits(q).map(v => v.t))].flatMap(t => standing(TYPES[t], q))), at = of(s.name); let best = { free: new Set<Kind>(), line: LINES[0] as number };
   const arms = bridges().filter(b => Math.hypot(b.pivot[0] - s.x, b.pivot[1] - s.z) < 110).flatMap(b => { const e = of(b.stand), l = [...b.line, b.pivot, from(e, 5, 0)]; return l.slice(1).map((v, i): [P2, P2] => [l[i]!, v]); });
   const built = BUILT.filter(r => r.some((v, i) => toward([s.x, s.z], v, r[(i + 1) % r.length]!).d < 60)), box = rings.map(r => [Math.min(...r.map(v => v[0])), Math.max(...r.map(v => v[0])), Math.min(...r.map(v => v[1])), Math.max(...r.map(v => v[1]))] as const);

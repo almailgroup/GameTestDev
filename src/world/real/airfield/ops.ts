@@ -54,11 +54,17 @@ interface Moving extends Plane {
 // ---- the ways ------------------------------------------------------------------------------------------
 /** A line to go along: its points, how far along each is, and how fast it may be taken there. */
 export class Way {
-  readonly x: Float32Array; readonly z: Float32Array; readonly s: Float32Array; readonly v: Float32Array; readonly length: number;
-  constructor(p: ArrayLike<number>, top: number, end: number, side = 0.6) {
-    const n = p.length / 2, x = this.x = new Float32Array(n), z = this.z = new Float32Array(n), s = this.s = new Float32Array(n), v = this.v = new Float32Array(n);
+  readonly x: Float32Array; readonly z: Float32Array; readonly s: Float32Array; readonly length: number;
+  private _v: Float32Array | null = null;
+  constructor(p: ArrayLike<number>, private readonly most: number, private readonly end: number, private readonly side = 0.6) {
+    const n = p.length / 2, x = this.x = new Float32Array(n), z = this.z = new Float32Array(n), s = this.s = new Float32Array(n);
     for (let i = 0; i < n; i++) { x[i] = p[i * 2]!; z[i] = p[i * 2 + 1]!; if (i) s[i] = s[i - 1]! + Math.hypot(x[i]! - x[i - 1]!, z[i]! - z[i - 1]!); }
     this.length = s[n - 1]!;
+  }
+  /** how fast it may be gone along, at each of its points (worked out when it's first gone along: all of them at once was a pause) */
+  get v(): Float32Array {
+    if (this._v) return this._v;
+    const { s, most: top, end, side } = this, n = s.length, v = this._v = new Float32Array(n);
     // no faster round a bend than its passengers would like; and slowed for it, and for the end, in good time
     const a = { x: 0, z: 0 }, b = { x: 0, z: 0 }, h = (t: number) => { this.at(t - 4, a); this.at(t + 4, b); return Math.atan2(b.x - a.x, b.z - a.z); };
     for (let i = 0; i < n; i++) {
@@ -68,6 +74,7 @@ export class Way {
     }
     v[n - 1] = Math.min(v[n - 1]!, end);
     for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i]!, Math.sqrt(v[i + 1]! ** 2 + 2 * 0.45 * (s[i + 1]! - s[i]!)));
+    return v;
   }
   private find(t: number): number {
     const s = this.s; let a = 0, b = s.length - 1;
@@ -272,7 +279,7 @@ export class Ops {
   }
   /** Does nobody's way run against this one? (`leaving`: it starts by backing out, with nobody near.) */
   private free(way: Way, leaving: boolean, me: Moving | null): boolean {
-    const a = { x: 0, z: 0 }, b = { x: 0, z: 0 }, c = { x: 0, z: 0 }, d = { x: 0, z: 0 };
+    const a = { x: 0, z: 0 }, b = { x: 0, z: 0 };
     // (as wide as the widest that might be coming)
     const wide = me ? me.t.size[1] / 2 : 32;
     for (const q of this.planes) {
@@ -283,12 +290,12 @@ export class Ops {
       // (one at a time off, and on to, stands beside each other)
       if (me && near(st, standsOf()[me.stand]!) < 150 && (q.stage === "push" || q.stage === "start" || (q.stage === "out" && q.s < 260) || (q.stage === "in" && q.s > q.way!.length - 500))) return false;
       const w = q.stage === "push" || q.stage === "start" || q.stage === "out" ? st.out : st.in, from = q.stage === "out" || q.stage === "in" ? q.s : 0, both = wide + q.t.size[1] / 2;
-      for (let s = 0; s < way.length; s += 24) {
-        way.at(s, a); const near = Math.max(24, both * 0.8);
-        for (let t = from; t < w.length; t += 24) {
-          w.at(t, b); if (Math.abs(a.x - b.x) > near || Math.abs(a.z - b.z) > near) continue;
-          way.at(s + 6, c); w.at(t + 6, d);
-          if ((c.x - a.x) * (d.x - b.x) + (c.z - a.z) * (d.z - b.z) < -8) return false;
+      const A = dots(way), B = dots(w), by = Math.max(24, both * 0.8);
+      for (let k = 0; k < A.length; k += 4) {
+        const ax = A[k]!, az = A[k + 1]!;
+        for (let t = Math.floor(from / 24) * 4; t < B.length; t += 4) {
+          const x = B[t]! - ax, z = B[t + 1]! - az;
+          if (x < by && x > -by && z < by && z > -by && A[k + 2]! * B[t + 2]! + A[k + 3]! * B[t + 3]! < -8) return false;
         }
       }
       if (leaving && me) {
@@ -516,6 +523,14 @@ export class Ops {
 }
 /** how full each terminal is beside the others: the big one, with half of all the stands, a little less */
 const FULL: Record<Place, number> = { t1: 1.2, t2: 0.86, t4: 1.2, t5: 1.2, cargo: 1 } as Record<Place, number>;
+/** a way as points every 24 m, and how it goes on over the 6 m after each (x, z, dx, dz): there are many to be tried against each other */
+const _dots = new WeakMap<Way, Float32Array>();
+function dots(w: Way): Float32Array {
+  let l = _dots.get(w); if (l) return l;
+  const a = { x: 0, z: 0 }, b = { x: 0, z: 0 }; l = new Float32Array(Math.ceil(w.length / 24) * 4);
+  for (let k = 0; k < l.length; k += 4) { w.at(k * 6, a); w.at(k * 6 + 6, b); l.set([a.x, a.z, b.x - a.x, b.z - a.z], k); }
+  _dots.set(w, l); return l;
+}
 const near = (a: Stand, b: Stand) => Math.hypot(a.x - b.x, a.z - b.z);
 /** how far apart the wings of two planes standing there are, middle to middle */
 const wings = (a: Stand, b: Stand) => Math.hypot(a.x - Math.sin(a.yaw) * 34 - b.x + Math.sin(b.yaw) * 34, a.z - Math.cos(a.yaw) * 34 - b.z + Math.cos(b.yaw) * 34);
