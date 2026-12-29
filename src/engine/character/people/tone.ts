@@ -52,7 +52,7 @@ export function skinHex(melanin: number, undertone = 0): string {
 /** where the blood shows (cheeks, nose, ears, knuckles): the skin's colour with the blood in it */
 export function bloodHex(melanin: number, undertone = 0): string {
   const c = rgb(skinHex(melanin, undertone)), m = clamp(melanin);
-  return hex([c[0] * (1 - 0.06 * m), c[1] * (0.7 + 0.1 * m), c[2] * (0.7 + 0.08 * m)]);
+  return hex([c[0] * (0.97 - 0.03 * m), c[1] * (0.79 + 0.02 * m), c[2] * (0.76 + 0.02 * m)]);
 }
 /** lips as they are: a woman's rose on fair skin, brown-rose on dark; a man's nearly his skin, a little darker and browner */
 export function lipsHex(melanin: number, undertone = 0, sex: Sex = "male"): string {
