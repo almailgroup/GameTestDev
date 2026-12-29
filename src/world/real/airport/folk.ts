@@ -126,6 +126,8 @@ export class Folk {
   private readonly grid = new Map<number, Soul[]>();
   private readonly r: () => number;
   private readonly you = { u: 0, v: 0, y: -99, on: false };
+  /** just put here, not walked in: a moment in which whoever's here may take their places */
+  private fresh = 0;
   private readonly last: number[] = [];
   private readonly up: number[] = []; private readonly down: number[] = [];
   private readonly glass = glassOf(1).line;
@@ -223,6 +225,7 @@ export class Folk {
   tick(dt: number, you: { u: number; v: number; y: number } | null): void {
     this.clock += dt;
     this.dt = dt = Math.min(dt, 0.1); this.n++;
+    if (you && this.you.on && Math.hypot(you.u - this.you.u, you.v - this.you.v) + 3 * Math.abs(you.y - this.you.y) > 9) { this.fresh = 1.2; this.hourly = 0; } this.fresh -= dt;
     if (you) { this.you.u = you.u; this.you.v = you.v; this.you.y = you.y; this.you.on = true; } else this.you.on = false;
     if ((this.hourly -= dt) <= 0) { this.hourly = 1; this.look(); }
     this.grid.clear();
@@ -233,7 +236,7 @@ export class Folk {
       if (!p.script) continue;
       const was = p.on; let over = true; try { over = !!p.script.next().done; } catch (e) { if (!this.wrong) { this.wrong = true; console.warn("terminal folk", p.role, e); } }
       // (one brought to where you are: never up out of nothing before you; further off they come into sight)
-      if (!was && p.on && p.moved) { p.moved = false; const far = Math.hypot(p.u - this.you.u, p.v - this.you.v), seen = this.o.seen(p.u, p.v, p.y); if (p.show === 1 && far < (seen ? 48 : 18) && Math.abs(p.y - this.you.y) < 3) { this.away(p.party); continue; } if (seen) p.show = 0; }
+      if (!was && p.on && p.moved) { p.moved = false; const far = Math.hypot(p.u - this.you.u, p.v - this.you.v), seen = this.o.seen(p.u, p.v, p.y); if (p.show === 1 && this.fresh <= 0 && far < (seen ? 48 : 18) && Math.abs(p.y - this.you.y) < 3) { this.away(p.party); continue; } if (seen) p.show = 0; }
       if (over) { p.script = null; p.on = false; p.show = 0; this.drop(p); }
       if (p.on) { p.show = clamp(p.show + (p.going ? -dt / 0.7 : dt / 0.5), 0, 1); p.sat = clamp(p.sat + (p.sits ? dt / 1.15 : -dt / 1.15), 0, 1); }
     }
@@ -275,11 +278,11 @@ export class Folk {
     const less = (q: Zone, k: number): number => Math.round(SHARE[q][0] * full * k) - (count.get(q) ?? 0);
     // (there's always somebody at the rail for those who land)
     if (z === "arr" || z === "bag") { let rail = 0; for (const p of this.souls) if (p.on && p.role === "greets" && !p.party.sees.has("here")) rail++; if (rail < 15 * full) { const y = this.pool.find(q => q.all[0]!.role === "greets" && (!q.all[0]!.script || (q.sees.has("here") && !this.plain(q.all[0]!.u, q.all[0]!.v, q.all[0]!.y)))); if (y) { this.away(y); this.begin(y, this.r() < 0.4 ? 0 : 1); y.all[0]!.moved = true; } } }
-    let want = z, n = less(z, 1); if (n < 3) { want = next[this.n % next.length]!; n = less(want, 0.5); } if (n < 3) return;
+    let want = z, n = less(z, 1); if (n < 3) { want = next[this.n % next.length]!; n = less(want, 0.62); } if (n < 3) return;
     let out = 0, all = 0; for (const y of this.pool) { all += y.all.length; if (y.all.some(p => p.script)) out += y.all.length; }
     const roles = SHARE[want][1], more = out < all * bustle(this.o.hour()), free = (y: Party): boolean => roles.includes(y.all[0]!.role) && (more || y.all.some(p => p.script)) && !y.sees.has("host") && !y.sees.has("met") && y.all.every(p => !p.on || (of.get(p) !== z && of.get(p) !== want && Math.hypot(p.u - Y.u, p.v - Y.v) > 40 && !this.o.seen(p.u, p.v, p.y)));
     const l = this.pool.filter(free);
-    for (let k = 0; k < 5 && n > 2 && l.length; k++) { const y = l.splice(Math.floor(this.r() * l.length), 1)[0]!; this.away(y); this.scene(y, want); for (const p of y.all) p.moved = true; n -= y.all.length; }
+    for (let k = 0; k < (this.fresh > 0 ? 40 : 5) && n > 2 && l.length; k++) { const y = l.splice(Math.floor(this.r() * l.length), 1)[0]!; this.away(y); this.scene(y, want); for (const p of y.all) p.moved = true; n -= y.all.length; }
   }
   /** a party's day taken up in that part of the building, somewhere not far from you */
   private scene(y: Party, z: Zone): void {
@@ -324,7 +327,7 @@ export class Folk {
     }
   }
   /** in plain sight, and near: nobody's put there */
-  private plain(u: number, v: number, y: number): boolean { const e = Math.hypot(u - this.you.u, v - this.you.v); return e < 18 || (e < 48 && this.o.seen(u, v, y)); }
+  private plain(u: number, v: number, y: number): boolean { const e = Math.hypot(u - this.you.u, v - this.you.v); return this.fresh > 0 ? e < 3 : e < 18 || (e < 48 && this.o.seen(u, v, y)); }
   /** open floor in that part, not in a line's way, near you if there's some */
   private somewhere(z: Zone): P2 | null {
     const Y = this.you, lvl: Level = z === "kerb" || z === "dep" || z === "arr" || z === "bag" ? 0 : 1, nav = this.nav[lvl]!;

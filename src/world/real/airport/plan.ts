@@ -436,7 +436,7 @@ function security(d: Draft, P: I.Palette): void {
 /** the shiny way that winds through the shop: from its door to the souq's */
 export const PATH = new Line(curve([[107.5, 36], [107, 28], [98, 19], [80, 20], [58, 22], [40, 17], [36, 8], [46, 3], [60, 1], [67, -4]]));
 function curve(p: P2[]): P2[] { const o: P2[] = []; for (let i = 0; i + 1 < p.length; i++) { const a = p[Math.max(0, i - 1)]!, b = p[i]!, c = p[i + 1]!, e = p[Math.min(p.length - 1, i + 2)]!; for (let k = 0; k < 6; k++) { const t = k / 6, f = (q: 0 | 1): number => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - e[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + e[q]) * t * t * t); o.push([f(0), f(1)]); } } o.push(p[p.length - 1]!); return o; }
-const TOWERS = [[101.2, 26.8], [29.4, 13], [52, 28.4]] as const;
+const TOWERS = [[101.2, 26.8], [29.4, 13], [52, 28.4], [84, 12.6], [70, 28.6], [36.6, 24.4]] as const;
 function duty(d: Draft, P: I.Palette): void {
   d.in("duty", 1, () => {
     const h = 4.8, u0 = 16, u1 = L.u1, v0 = -4, v1 = 36, q = rng(77), wood = mat("#b79a72", Layer.Planks, 0.35, 0, Pat.Herringbone);
@@ -446,6 +446,9 @@ function duty(d: Draft, P: I.Palette): void {
     d.wall([u1, v0], [u1, v1], h, T.OAK); d.wall([u0, v1], [u0, v0], h, T.OAK); d.wall([u1, v1 - 0.15], [u1 - 2.5, v1 - 0.15], h, T.OAK); d.wall([u1 - 13.5, v1 - 0.15], [u0, v1 - 0.15], h, T.OAK);
     d.wall([u0, v0], [u1, v0], h, T.OAK, { gaps: [[51, 11, 3.6]] });
     const clear = (u: number, v: number, m = 3.6): boolean => PATH.near([u, v]).d > m;
+    // (over the shelves a dark band with a light along its foot, all round; carpet under the islands, a zone to each kind of goods)
+    for (const [a, b] of [[[u1 - 13.5, v1 - 0.45], [u0, v1 - 0.45]], [[u0 + 0.35, v1], [u0 + 0.35, v0]], [[u1 - 0.35, v0], [u1 - 0.35, v1]], [[u0, v0 + 0.4], [51, v0 + 0.4]], [[73, v0 + 0.4], [u1, v0 + 0.4]]] as [P2, P2][]) { d.wall(a, b, 0.9, T.CHAR, { y: 2.42, solid: false }); d.wall(a, b, 0.07, T.GLOW, { y: 2.38, solid: false }); }
+    for (const [u, v, w, z, c] of [[30, 25.6, 24, 11, T.RUST], [27, 4.2, 18, 8, T.TEAL], [68, 27.8, 26, 8, T.TEAL], [98, 14.6, 26, 9, T.CHAR], [92, 2.8, 30, 7, T.RUST]] as const) rug(d, u, v, w, z, 0, c, T.SADU);
     // along the walls: scent on the one, sweets, dates and coffee on the other; the brands' names are nobody's
     d.of = "duty"; let k = 0;
     for (let u = u0 + 3; u < u1 - 15; u += 4.4, k++) { if (k % 3 < 2) d.put(I.perfumeCase(P, 3.2), u, v1 - 0.3, Math.PI); else d.put(I.wallShelf(Layer.Pharmacy, 3.4, 2.2, q, T.WALNUT), u, v1 - 0.3, Math.PI); }
@@ -453,9 +456,9 @@ function duty(d: Draft, P: I.Palette): void {
     for (let u = 79; u < u1 - 2; u += 4) d.put(I.wallShelf(Layer.Gadgets, 3.6, 2.1, q, T.CHAR), u, v0 + 0.15);
     for (let v = v0 + 4; v < v1 - 4; v += 4.2) { d.put(I.wallShelf(Layer.Groceries, 3.6, 2.1, q, T.WALNUT), u0 + 0.15, v, Math.PI / 2); d.put(I.wallShelf(Layer.Clothes, 3.6, 2.1, q, T.OAK), u1 - 0.15, v, -Math.PI / 2); }
     // the floor: islands clear of the way through
-    for (let i = 0; i < 20; i++) for (let j = 0; j < 8; j++) {
-      const u = u0 + 6 + i * 4.8 + (j % 2) * 1.6, v = v0 + 5.2 + j * 4.2, z = u < 52 ? 0 : v > 20 ? 1 : 2;
-      if (u > u1 - 4 || v > v1 - 5 || !clear(u, v + 0.5, 4.1) || (u > 60 && u < 78 && v < 6) || (u > 40 && u < 56 && v > 4.5 && v < 11.5) || TOWERS.some(t => Math.hypot(t[0] - u, t[1] - v - 0.5) < 4.2)) continue;
+    for (let i = 0; i < 23; i++) for (let j = 0; j < 9; j++) {
+      const u = u0 + 5.6 + i * 4.2 + (j % 2) * 1.6, v = v0 + 4.8 + j * 3.7, z = u < 52 ? 0 : v > 20 ? 1 : 2;
+      if (u > u1 - 4 || v > v1 - 5 || !clear(u, v + 0.5, 3.7) || (u > 60 && u < 78 && v < 6) || (u > 40 && u < 56 && v > 4.5 && v < 11.5) || TOWERS.some(t => Math.hypot(t[0] - u, t[1] - v - 0.5) < 3.9)) continue;
       const it = z === 0 ? (q() < 0.5 ? I.gondola(Layer.Groceries, Layer.Cans, 2.6, q, 1.4) : I.displayTable(q, Layer.Produce, 2)) : z === 1 ? (q() < 0.6 ? I.perfumeCase(P, 2.2) : I.displayTable(q, Layer.Pharmacy, 1.8)) : q() < 0.5 ? I.displayTable(q, Layer.Gadgets, 2) : I.gondola(Layer.Weave, q() < 0.5 ? Layer.Pharmacy : Layer.Clothes, 2.6, q, 1.4);
       d.put(it, u, v, q() < 0.5 ? 0 : Math.PI);
     }
@@ -465,8 +468,8 @@ function duty(d: Draft, P: I.Palette): void {
     d.sign("السوق الحرة", "Kuwait Duty Free", 107.5, 4.2, v1 - 0.4, 8, 0.9, { yaw: Math.PI, style: "name" }); d.sign("إلى البوابات", "To the gates", 67, 4.1, v0 + 0.2, 7, 0.8, { icon: "gate" });
     way(d, 58, 17.6, 0.9, "الصندوق", "Tills", "shop", 3.6, 3.4);
     // (light boxes on the walls over the shelves; lamps low over the islands; a tower of scent where the way bends, sweets heaped at the other)
-    for (const [k, u] of [24, 41, 58, 75, 92].entries()) poster(d, u, v1 - 0.32, Math.PI, [1, 5, 0, 8, 3][k]!, 5, 1.9, 2.5); for (const [k, u] of [26, 44, 86, 104].entries()) poster(d, u, v0 + 0.32, 0, [5, 7, 6, 2][k]!, 5, 1.9, 2.5);
-    for (let u = u0 + 8; u < u1 - 6; u += 9.6) for (const v of [9.6, 25.6]) if (clear(u, v, 2.6)) lamps(d, u, v, 0, 3, 1.1, h, 2.55, u < 52 ? T.BRONZE : T.CHAR, 0.2);
+    for (const [k, u] of [24, 41, 58, 75, 92].entries()) poster(d, u, v1 - 0.32, Math.PI, [1, 5, 0, 8, 3][k]!, 5, 1.5, 3.2); for (const [k, u] of [26, 44, 86, 104].entries()) poster(d, u, v0 + 0.32, 0, [5, 7, 6, 2][k]!, 5, 1.5, 3.2);
+    for (let u = u0 + 8; u < u1 - 6; u += 9.6) for (const v of [9.6, 25.6]) if (clear(u, v, 2.6)) lamps(d, u, v, 0, 3, 1.1, h, 2.7, u < 52 ? T.BRONZE : T.CHAR, 0.2);
     for (const [k, [u, v]] of TOWERS.entries()) { d.put(K.tower(k), u, v - 1.1, 0, { of: "duty" }); d.pool(u, v, 3.6, 0.7); } ad(d, 112.6, 31, -0.6, 1); ad(d, 100.8, 32.6, 0.5, 0);
   });
 }
@@ -520,7 +523,7 @@ function foodcourt(d: Draft, P: I.Palette, r: () => number, H: number): void {
   d.of = "food";
   // (rows of tables, every third place in them a long one that's shared; booths along the walls; lamps low over them)
   const MID_ = (x: number, z: number): boolean => Math.abs(x - 32.5) < 6 && z > 15; for (let j = 0; j < 6; j++) for (let i = 0; i < 12; i++) {
-    const x = 6.6 + i * 4.8 + (j % 2) * 0.5, z = 5.6 + j * 4.75; if (MID_(x, z)) continue; const long = (i + j * 2) % 4 === 1, y = 2.3 + (i % 3) * 0.12;
+    const x = 6.6 + i * 4.8 + (j % 2) * 0.5, z = 5.6 + j * 4.75; if (MID_(x, z)) continue; const long = (i + j * 2) % 4 === 1, y = 2.62 + (i % 3) * 0.12;
     if (long) { d.put(K.longtable(3.2, [T.RUST, T.TEAL_SOFT, T.SAND][(i + j) % 3]!), u0 + x, v0 + z, 0); d.draw(u0 + x, v0 + z + 0.95, 0, m => { for (const s of m.lite ? [0] : [-0.8, 0.8]) K.lamp(m, s, h, 0, h - y, T.BRONZE, 0.25); }); }
     else { d.put(I.cafeTable(P, 2 + Math.floor(r() * 3), r), u0 + x + (r() - 0.5) * 0.5, v0 + z + r() * 0.4, (r() - 0.5) * 0.4); if ((i + j) % 2) d.draw(u0 + x, v0 + z + 1, 0, m => { if (!m.lite) K.lamp(m, 0, h, 0, h - y, i % 2 ? T.BRONZE : T.RUST, 0.27); }); }
   }

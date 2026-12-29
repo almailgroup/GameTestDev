@@ -62,7 +62,7 @@ const MORE = /* glsl */ `
       // what's in its polish: the hall (each slab lies a hair out of true), and the foot of whatever stands near by
       vec3 V = normalize(vEnvWP - cameraPosition); vec2 rl = tTurn(V.xz) + (vec2(h, fract(h * 57.0)) - 0.5) * 0.012 * near; float dn = max(0.035, -V.y), fr = 0.075 + 0.6 * pow(1.0 - dn, 3.2);
       vec2 at = tPlan(); bool up = vEnvWP.y > ${f(U - 0.7)};
-      vec3 seen = tRoom(at, up, rl, dn, 0.02 + f * 1.4 + 0.014 / dn);
+      vec3 seen = tRoom(at, up, rl, dn, 0.055 + f * 1.4 + 0.02 / dn);
       if (f < 0.09) { float l = max(length(rl), 1e-3), k = 0.0; vec2 e = rl / l; for (int n = 0; n < 3; n++) { float d = n == 0 ? 0.3 : n == 1 ? 0.8 : 1.9; k = max(k, smoothstep(-0.05, 0.4 + d * 0.15, tUnder(at + e * d, up).g * ${f(HIGH_M)} - d * dn / l)); } seen = mix(seen, vec3(0.15, 0.125, 0.1), k * 0.85 * clamp(1.6 - f * 14.0, 0.0, 1.0)); }
       tMirror = fr * seen;
       return c;
@@ -131,6 +131,6 @@ export function terminalMaterial(): THREE.MeshLambertMaterial {
           rIrr += 3.14159 * vec3(0.62, 0.41, 0.2) * un.b * mix(0.6, 1.0, flat1) * smoothstep(3.4, 0.6, th) * (vRLit.x > 0.7 ? uEnvNight : 1.0); } }`)
       .replace("totalEmissiveRadiance += diffuseColor.rgb * k * step(0.01, g) * 1.7; }", "totalEmissiveRadiance += diffuseColor.rgb * (k * step(0.01, g) * 1.7 + tGlow * 1.35); }");
   };
-  m.customProgramCacheKey = () => "airportRoom4";
+  m.customProgramCacheKey = () => "airportRoom5";
   return room;
 }
