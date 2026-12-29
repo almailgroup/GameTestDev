@@ -143,7 +143,7 @@ function taxi(flat: readonly number[], v0: number, v1: number, slide: number, at
   for (let i = 2; i < flat.length; i += 2) { const ax = flat[i - 2]!, az = flat[i - 1]!, bx = flat[i]!, bz = flat[i + 1]!, d = Math.hypot(bx - ax, bz - az), c = Math.max(1, Math.round(d / 2)); for (let k = 0; k < c; k++) { x.push(ax + (bx - ax) * k / c); z.push(az + (bz - az) * k / c); } }
   x.push(flat[flat.length - 2]!); z.push(flat[flat.length - 1]!); const n = x.length;
   // (a pair stand side by side at the runway's end)
-  if (slide) for (let i = 0; i < n; i++) { const k = ease(1 - (atEnd ? n - 1 - i : i) * 2 / 80); x[i]! += DZ * slide * k; z[i]! -= DX * slide * k; }
+  if (slide) for (let i = 0; i < n; i++) { const k = ease(1 - (atEnd ? n - 1 - i : i) * 2 / 80); x[i]! -= DZ * slide * k; z[i]! += DX * slide * k; }
   const v = new Float64Array(n), t = new Float64Array(n), yaw = new Float64Array(n); let prev = first;
   for (let i = 0; i < n; i++) {
     const a = Math.max(0, i - 3), b = Math.min(n - 1, i + 3), y = Math.atan2(x[b]! - x[a]!, z[b]! - z[a]!); yaw[i] = prev += Math.atan2(Math.sin(y - prev), Math.cos(y - prev));

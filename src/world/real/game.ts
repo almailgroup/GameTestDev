@@ -18,9 +18,6 @@ import { detailAt, type Detail } from "./far/detail";
 import { FarGround } from "./far/FarGround";
 import { FarTowns } from "./far/FarTowns";
 import { Fly } from "../../playground/fly/Fly";
-import type { JetStand } from "../../playground/fly/hangar";
-import { AIRFIELD } from "./airfield/data";
-import { standIn } from "../../playground/fly/standIn";
 import { Boats } from "../../playground/sea/Boats";
 import { BERTHS } from "./sea/moorings";
 import { repaintBoard } from "./blocks/textures";
@@ -35,6 +32,7 @@ import { airside } from "./airfield/airside";
 import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
 import { basePaved, baseRects } from "./military/base/ground";
 import { FIELD } from "./military/base/field";
+import { AirForce } from "./military/AirForce";
 import { baseOverview, listBase, withBaseRoad } from "./military/base/road";
 import { loadCharacters } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
@@ -708,9 +706,10 @@ export async function startReal(s: Shared): Promise<void> {
 
   // any of the airport's planes, flown by the player (playground/fly/Fly.ts)
   const flyAir = { wet: 0, damp: 0, windX: 0, windZ: 0 };
-  const airForce: JetStand | null = (which => { if (!planes || !which) return null; const { a, b } = AIRFIELD.runways[0]!, yaw = Math.atan2(b[0]! - a[0]!, b[1]! - a[1]!), at = (l: number, d: number) => ({ x: a[0]! + Math.cos(yaw) * l + Math.sin(yaw) * d, z: a[1]! - Math.sin(yaw) * l + Math.cos(yaw) * d }); return standIn(scene, which, { ...at(62, 30), yaw }, (x, z) => source.grid.heightAt(x, z) + 0.02); })(devOption("jet"));
+  // the air force: its aircraft at Al-Bariq and over the city, each for the taking (world/real/military/AirForce.ts)
+  const airForce = planes && devOption("jets") !== "0" ? new AirForce({ scene, physics: world, mobile: quality.mobile, heightAt: (x, z) => basePaved(x, z) ? FIELD.top : Math.max(rw.heightAt(x, z), SEA) }) : null;
   const fly = planes ? new Fly({
-    jets: () => airForce,
+    jets: () => airForce, strips: airForce ? [false, true].map(back => { const R = FIELD.runway, [a, b] = back ? [R.b, R.a] : [R.a, R.b]; return { name: R.names[back ? 1 : 0]!, x: a.x, z: a.z, y: FIELD.top, yaw: Math.atan2(b.x - a.x, b.z - a.z), length: R.length, width: R.width }; }) : [],
     scene, stage, input, player, follow, world, planes, options, toast: t => hud.toast(t), mobile: quality.mobile, prepare: list => sight.ready(list), hour: () => env.timeOfDay, air: () => { const a = airNow(env), n = env.now; flyAir.wet = a.wet; flyAir.windX = a.windX; flyAir.windZ = a.windZ; flyAir.damp = Math.min(1, Math.max(n.wet, n.mist, n.cover * 0.75)); return flyAir; },
     // (at the airport on the pavement as it's laid; elsewhere on the land, or the sea)
     heightAt: (x, z) => x > FIELD_BOX.x0 && x < FIELD_BOX.x1 && z > FIELD_BOX.z0 && z < FIELD_BOX.z1 ? source.grid.heightAt(x, z) + 0.02 : basePaved(x, z) ? FIELD.top : Math.max(rw.heightAt(x, z), SEA),
@@ -1183,6 +1182,7 @@ export async function startReal(s: Shared): Promise<void> {
     const animDt = paused ? steps * STEP : dt;
     fly?.frame(animDt);
     planes?.update(animDt, camera, pipeline.renderHeight, bodies);
+    airForce?.update(animDt, camera, pipeline.renderHeight, bodies, fly?.jet ?? null);
     // running into people knocks them about
     if (!player.active && !paused && !drive.driving && !riding) {
       const hit = crowd.barge(pp, _barge.set(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);

@@ -18,17 +18,19 @@ export const RING_TIME = 258;
 const f = FIELD, east = (d: number, a: number, y: number): Way => { const c = Math.cos(f.yaw), s = Math.sin(f.yaw); return { x: f.x + d * c + a * s, z: f.z - d * s + a * c, y }; };
 const RANGE: Way[] = [east(2600, -7800, 330), east(-5200, -9600, 260), east(-9000, -4200, 170), east(-6800, 2400, 150), east(-1200, 5200, 220), east(3800, 900, 260), east(4300, -4600, 300)];
 const HIGH: Way[] = [at(29.5, 47.75, 3600), at(29.37, 47.8, 5200), at(29.28, 47.98, 5400), at(29.35, 48.2, 5400), at(29.55, 48.15, 5400), at(29.56, 47.92, 5300)];
-const COAST: Way[] = [at(29.5, 48.15, 900), at(29.405, 48.03, 800), at(29.33, 48.11, 800), at(29.2, 48.17, 950), at(29.08, 48.05, 1200), at(29.13, 47.8, 1300), at(29.35, 47.68, 1300)];
+const COAST: Way[] = [at(29.5, 48.15, 1600), at(29.405, 48.03, 1500), at(29.33, 48.11, 1500), at(29.2, 48.17, 1650), at(29.08, 48.05, 1900), at(29.13, 47.8, 2000), at(29.35, 47.68, 2000)];
 const round = (w: readonly Way[], n: number): Way[] => Array.from({ length: n }, () => w).flat();
 
 export interface Sortie { id: JetId; stands: readonly string[]; ways: readonly Way[]; /** s: the first of the day, and how long till the next */ first: number; every: number }
 /** how often a pair of fighters goes up (each stays for ROUNDS of the ring: two and a half of them are what's between two pairs) */
 const EVERY = RING_TIME * ROUNDS / 2, CITY: [JetId, string, string][] = [["f18", "C1", "C2"], ["f16", "C3", "C4"], ["f15", "C5", "C6"], ["f18", "C7", "C8"], ["f16", "C9", "C10"]];
+// (every one of them needs the runway to itself for a minute as it goes, and for two as it comes back. The pairs leave a gap in each
+// EVERY; the others are set in those, no two of them in the same one)
 export const SORTIES: readonly Sortie[] = [
   ...CITY.map(([id, a, b], i): Sortie => ({ id, stands: [a, b], ways: round(RING, ROUNDS), first: EVERY * i, every: EVERY * CITY.length })),
-  { id: "a10", stands: ["C11", "C12"], ways: round(RANGE, 4), first: 300, every: 1800 },
-  { id: "e767", stands: ["H2"], ways: [...round(HIGH, 5), at(29.5, 47.75, 4600), at(29.3, 47.78, 3700), at(29.12, 47.95, 2700), at(29.13, 48.12, 1900), at(29.3, 48.08, 1200)], first: 60, every: 3600 },
-  { id: "b52", stands: ["H1"], ways: round(COAST, 1), first: 900, every: 2700 },
+  { id: "a10", stands: ["C11", "C12"], ways: round(RANGE, 4), first: 38, every: EVERY * 6 },
+  { id: "e767", stands: ["H2"], ways: [...round(HIGH, 5), at(29.5, 47.75, 4600), at(29.3, 47.78, 3700), at(29.12, 47.95, 2700), at(29.13, 48.12, 1900), at(29.3, 48.08, 1200)], first: EVERY + 40, every: EVERY * 12 },
+  { id: "b52", stands: ["H1"], ways: round(COAST, 1), first: EVERY * 3 + 60, every: EVERY * 6 },
 ];
 /** what the day's clock says when the game opens: two pairs up, a third getting ready */
 export const OPENS = EVERY * CITY.length * 4 + 420;
