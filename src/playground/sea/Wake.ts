@@ -27,8 +27,8 @@ export class Wake {
   private readonly P: THREE.BufferAttribute; private readonly H: THREE.BufferAttribute; private readonly index: THREE.BufferAttribute;
   private clock = 0; private far = 0; private lastX = 0; private lastZ = 0; private live = false;
 
-  /** `most`: how many places it's kept at (a phone, fewer); `surface`: the sea's height there now */
-  constructor(private readonly most: number, private readonly surface: (x: number, z: number) => number) {
+  /** `most`: how many places it's kept at (a phone, fewer); `surface`: the sea's height there now; `every`: that many times as far from one to the next (a boat further off) */
+  constructor(private readonly most: number, private readonly surface: (x: number, z: number) => number, private readonly every = 1) {
     // (the trail, and round the hull two strips of three rows)
     const n = most * K + RIM * 3 * 2; this.pos = new Float32Array(n * 3); this.how = new Float32Array(n * 4);
     const g = new THREE.BufferGeometry(); this.P = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage); this.H = new THREE.BufferAttribute(this.how, 4).setUsage(THREE.DynamicDrawUsage);
@@ -75,7 +75,7 @@ export class Wake {
   update(dt: number, w: Wash | null, rim: ((i: number, side: number, out: THREE.Vector2) => number) | null): void {
     this.clock += dt; const ms = this.marks;
     if (w && dt > 0) {
-      const v = Math.abs(w.speed), on = v > 0.5 && w.wet > 0.1 || w.churn > 0.15, step = Math.max(0.55, v * 0.12); this.far += Math.hypot(w.x - this.lastX, w.z - this.lastZ); this.lastX = w.x; this.lastZ = w.z;
+      const v = Math.abs(w.speed), on = v > 0.5 && w.wet > 0.1 || w.churn > 0.15, step = Math.max(0.55, v * 0.12) * this.every; this.far += Math.hypot(w.x - this.lastX, w.z - this.lastZ); this.lastX = w.x; this.lastZ = w.z;
       if (on && (this.far > step || !this.live)) { this.far = 0; ms.push({ x: w.x, z: w.z, nx: w.dz, nz: -w.dx, half: w.width * 0.5, out: 0.35 + Math.min(2.6, v * 0.2) * (1 - 0.25 * w.planing), hard: 0, ridge: Math.min(0.2, 0.014 * v + 0.05) * w.width / 2.4, born: this.clock, gap: !this.live }); if (ms.length > this.most) ms.shift(); }
       if (ms.length && on) { const m = ms[ms.length - 1]!; m.x = w.x; m.z = w.z; m.nx = w.dz; m.nz = -w.dx; m.born = this.clock; m.hard = clamp(0.35 * w.churn + v * 0.09, 0, 1) * (0.35 + 0.65 * w.wet); }
       this.live = on;

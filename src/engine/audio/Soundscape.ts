@@ -48,6 +48,8 @@ export interface Surroundings {
   bustleAt?(x: number, z: number): number;
   /** people sat talking close by at a camp, 0 … 1 */
   company?(): number;
+  /** how far the nearest gull of a flock at sea is, m */
+  flock?(): number;
   /** a phone: fewer of the cars going by have a voice of their own */
   mobile?: boolean;
 }
@@ -461,7 +463,7 @@ export class Soundscape {
     if (en > 0) { h.cars.x = cx / en; h.cars.z = cz / en; }
     const busy = w.bustleAt ? w.bustleAt(p.x, p.z) : Math.min(1, this.shops.at(p.x, p.z, 140) / 18);
     h.driving = this.driving;
-    h.company += ((w.company?.() ?? 0) - h.company) * 0.05;
+    h.company += ((w.company?.() ?? 0) - h.company) * 0.05; h.flock = w.flock?.() ?? 1e9;
     h.commercial += (busy - h.commercial) * (w.bustleAt ? 0.05 : 1);
     // the souq, its grill, the camps (as the builders wrote them down)
     if (this.spotsVersion !== SOUND_SPOTS.version) {

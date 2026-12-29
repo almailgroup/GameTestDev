@@ -1,3 +1,4 @@
+import { LANES } from "../src/world/real/sea/lanes";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import * as THREE from "three";
@@ -175,8 +176,10 @@ describe("Kubbar", () => {
   it("has its light tower to climb round, not through, and its boats on the water", async () => {
     const { s, rw, solids } = await placed("kubbar");
     expect(Math.max(...solids.map(b => b.y1))).toBeGreaterThan(1.5);
-    const afloat = solids.filter(b => rw.coastAt(b.x, b.z) < -8 && b.w > 1);
-    expect(afloat.length).toBeGreaterThanOrEqual(7);
+    // (those lie at anchor for the day: sea/lanes.ts, and none stands in the sea for good)
+    const lie = LANES.filter(l => l.errand === "anchor" && Math.hypot(l.by[0]![0] - s.x, l.by[0]![1] - s.z) < 400);
+    expect(lie.length).toBeGreaterThanOrEqual(6); for (const l of lie) expect(rw.coastAt(...(l.by[0] as [number, number]))).toBeLessThan(-8);
+    expect(solids.filter(b => rw.coastAt(b.x, b.z) < -8 && b.w > 1)).toEqual([]);
     // (from the arrival to the tower's foot, along the track)
     expect(walk(s, solids, rw, [[-84, 36], [-47, 19], [-22, 12]])).toEqual([]);
   }, 180000);
