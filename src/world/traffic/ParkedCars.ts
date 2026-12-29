@@ -90,6 +90,10 @@ export class ParkedCars {
   private readonly want = new Map<string, number>();
   private readonly colours = new Map<string, THREE.Color>();
 
+  /** the eye's in a hall, and sees them through its glass: in full, and in the middling shape, only from nearer (it comes and goes over a second or so, the nearest last) */
+  behindGlass = false;
+  private clear = 1;
+
   constructor(private readonly scene: THREE.Scene, readonly options: ParkedOptions = { range: 420, nearMax: 12 }) {
     this.wheels = new WheelBatch(scene, "parked");
     this.shade = new GroundShade(scene, 64);
@@ -258,7 +262,8 @@ export class ParkedCars {
     // how much of each is drawn: the nearest few in full, then less and less (as the traffic is)
     // (they stand still, so nearer than the traffic's: the middling shape and plain wheels to 0.3 of
     // the wheels' range, then the far shape with the plainest wheels to its end, then no wheels)
-    const near = WHEEL_DETAIL.near, far = WHEEL_DETAIL.far, mid2 = (far * WHEEL_DETAIL.mid * 0.75) ** 2;
+    this.clear = this.behindGlass ? Math.max(0.4, this.clear - 0.008) : Math.min(1, this.clear + 0.008);
+    const near = WHEEL_DETAIL.near * this.clear, far = WHEEL_DETAIL.far, mid2 = (far * WHEEL_DETAIL.mid * 0.75 * this.clear) ** 2;
     seen.sort((a, b) => a.d2 - b.d2);
     let full = 0;
     for (const o of seen) {

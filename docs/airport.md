@@ -2,7 +2,7 @@
 
 At its real place in real-size Kuwait: three runways, their taxiways and aprons, Terminals 1 to 5, the
 state's pavilion, the control tower and the hangars, with planes that come and go by themselves and that the player can fly
-([flying.md](flying.md)).
+([flying.md](flying.md)). Terminal 2 can be walked through, both ways, with the people in it.
 
 ## Where it comes from
 
@@ -39,7 +39,7 @@ state's pavilion, the control tower and the hangars, with planes that come and g
   plane that fits, and whether a jet bridge serves it. The bridges stand drawn back; `tests/airport.test.ts`
   checks that nothing solid is in any stand, on a runway or on a taxiway.
 
-The terminals can't be entered yet.
+Of the terminals only Terminal 2 can be entered; the others are fronts.
 
 ## The planes
 
@@ -58,3 +58,123 @@ The terminals can't be entered yet.
 - **The player's:** any plane on its stand can be taken (docs/flying.md); the others hold, wait or go around for it.
 - `tests/planes.test.ts` works through hours of it: nobody touches anybody, nothing jumps or jerks, every landing's soft.
 - `&planes=0` on the game's address leaves them out, to compare.
+
+## Inside the fence: nobody on foot
+
+`src/world/real/airfield/airside.ts` answers `airside(x, z)`: is a point inside the airfield's fence (runways, taxiways,
+aprons, stands, the ground between)? Its ring, `airside.json`, is stitched by `tools/kuwait/build_airside.py` from the
+fence pieces in `field.json` and the terminals' walls on the town's side. Who asks it:
+
+- `RealLife`: each tile's streets end at the fence (`townOf`) for the traffic, the lights, the pavements, crossings and bus
+  stops; no parked car and no place for people inside it.
+- `CityLife` (`probes.shut`): nobody spawns, strolls or runs in; anyone who's got there all the same is gone.
+- `Extras` (the services' couriers and riders): they don't come to you there.
+
+`airfield/townRoads.ts` also gives the traffic the loop past Terminal 2's doors, so taxis get there; the services' road graph
+(`public/assets/real/drive.bin`, `node tools/build-drive-graph.mjs`) follows both. `tests/airside.test.ts` looks over the
+whole field and at every hour of the day.
+
+## Inside Terminal 2
+
+Terminal 2, because 32 of the 34 stands the planes use are its own, it has the bridges and the great windows over them,
+and its roof is a shell with a hall's height under it. `src/world/real/airport/`:
+
+- `frame.ts`: the terminal's own axes (u along the front, v towards the town), its floors (`G` the ground, `U` the
+  floor above), and the shell's underside, so walls and columns end where the roof is.
+- `plan.ts` lays it out with what `things.ts` makes, on a `Draft` (`draft.ts`): floors, walls, things, what's solid, signs
+  (Arabic over English), boards, the places people have business at, queues, moving stairs. Nothing in it draws.
+  - *Leaving:* the kerb and six doors; the hall, three islands of check-in with belts, bag drop, kiosks, tickets, wrapping,
+    exchange, a cafe, the hospitality corner; the moving stairs or a lift up; five lanes of security; passport
+    control (booths and gates); duty free; the souq (dates, gold, perfume, toys, books, Sadu), the food court, prayer rooms,
+    washrooms, a lounge, a play corner; travelators to the gates (29 to 32) and three piers.
+  - *Landing:* the corridor from the bridges, the visa desk and passports, down to three belts, the red and green
+    channels, the arrivals hall with whoever's meeting you, car hire, SIM cards, exchange, coffee, the taxi rank.
+- `pieces.ts` has what furnishes the floors between: round seats under palms, tubs and troughs, clad columns, coffee bars, barrows, the
+  gold draw, light boxes (nine invented advertisements, drawn in `signs.ts`), booths and long tables, loungers and a work bar at the glass, hoops and rows of lamps;
+  before the doors bollards, shelters, benches. In `plan.ts`, `furnished`, `between`, `kerbside` and `core` (a block of washrooms and rooms that
+  breaks up a hall that's too long) put them about. A test keeps any floor inside from being bare for 13 m round.
+- `greens.ts`: palms, figs, hedges and flowers are the city's own tree models, instanced, in the halls' light (on the kerb in the sun's).
+- `floormap.ts`: the floors seen from above, worked out with the rest: how dark by what stands there, how high that is, where lamps hang low. The floor's
+  shader (`materials.ts`) reads it for the shade under things, the warm pools and the feet of things in the polish; the ceiling's lamps, the glass and the shops' fronts
+  in the polish are worked out from the hall's own box, so there's no second drawing of anything.
+- `worker.ts` does all the sums off the page's thread: the halls' meshes (`build.ts`, merged by hall and place, their light worked
+  out at each corner for day and for night), where one can walk (`nav.ts`), the signs' picture, the sounds, and everybody's
+  ways while it's in.
+- `Terminal.ts` takes it in when you're within 330 m, a slice a frame (up to 2 ms, 1.2 on a phone), and draws only the
+  halls that can be seen from the one you're in. `materials.ts` lights them from the corner light, not from lamps.
+- `boards.ts` with `flights.ts`: the boards are the planes of `ops.ts`: what's at a stand leaves, what's on its way lands, at the
+  minute it does; the rest of the day's list is made up round them (invented flights of the painted airlines), each in the state its time to go
+  gives it (check-in, go to gate, boarding, final call, closed; one now and then late); of those gone only the last two stay up.
+- `escalator.ts`, `moving.ts`: stairs and travelators that run and carry you, doors that slide.
+- `offers.ts`: a coffee, a sandwich, a meal from the phone's wallet; the hospitality corner's cup and date for nothing.
+  The door button does it (E, Y, the button on the screen), as the lifts do.
+- `kerb.ts`: the taxi rank and the cars setting down. The taxis are white saloons (`cab` in `bayCars.ts`: the catalogue has no taxi of its own), and
+  `rank.ts` puts the lit sign on each one's roof, for as long as the car's there.
+- Sitting down is the game's own (`src/game/body/Rest.ts`): it's told the seats here (`Terminal.seatsNear`), nobody else takes the one
+  you're in, and while you sit the counters don't ask anything.
+- `sound.ts`: the murmur (as much as there are people about you), the chime and the call, the stairs' hum, a scanner, a stamp.
+  All worked out, no recordings.
+
+### Its people
+
+- `folk.ts` (no drawing in it) is everybody: 340 at most, 160 on a phone (staff counted), fewer at night. Travellers alone, in pairs, in families
+  and groups, crews, staff at their desks, officers, cleaners, people meeting somebody. Each has a list of things to do in order,
+  written as a generator (`leaves`, `lands`, `greets`, `crews`, `serves`, `rounds`), and goes from one to the next.
+  Queues are places in a line that move up at a walk, with places behind its end for those who don't fit in it yet; people pass each other on their own side, and one who can't get by finds
+  another way. Bags come up out of the carousels where there's a gap, and go round till whoever they belong to has them.
+  The building is far bigger than there are people for, so parties a long way off and out of sight take up their day in the hall
+  you're in (`company`, `scene`), and it has its share; those you're likely to go to next have half of theirs. In the food court that's people at the tables with
+  their trays, at check-in the line nearest you kept going (`lines`), in duty free shoppers and assistants, by the gates some asleep, at the kerb goodbyes and people waiting for a taxi. They come and go at the doors, the metro, the car park, the bridges and the piers' ends, not in front of you.
+- `cast.ts` says who they are: the people kit's clothes and faces by where they're from and what they do, a party of one people, and nobody dressed as
+  anybody else there (staff aside, who wear what they're given).
+- `pose.ts` keeps every stance and walk as rows of a picture (the game's own clips, with hands put on handles, phones, desks);
+  `Bodies.ts` draws everybody from it in two draws: one has everyone's plainest mesh (about 1,000 triangles each), the other the finer meshes of
+  whoever's near (on a computer the two within 3.4 m in full and nine more within 9 m, with the streets' close-up shader; on a phone four within 6 m).
+  What the people's material asks of each person comes from a row of a picture instead of uniforms. Every uniform it has is taken for a person's own and gets
+  its place there by itself, unless it's in `SHARED`; `tests/terminalbodies.test.ts` compares each with what a `Character` of the same person has.
+  They're sewn off the page's thread as you come near, the staff first, and each is there as soon as they're done;
+  `luggage.ts` their cases, rucksacks, trolleys, name boards, trays and cups, and the cleaners' carts, instanced.
+- `People.ts` runs it while you're within 460 m.
+
+`tests/terminal.test.ts` walks the floors, checks every counter and queue can be reached, and lives through some minutes of it: nobody
+jumps, stands stuck, goes on the apron or through anybody; queues go through and gates board.
+
+### What it costs
+
+Draw calls and triangles of a frame at 960 by 540, from the same places at 14h unless said: the terminal as first built → furnished and with its people
+where you are → with the new characters, cars and planes in the city (where it was taken again); with the camera the game culls by looking the same way as the picture.
+
+| where | computer | phone |
+| --- | --- | --- |
+| departures hall | 232 → 259 → 251, 779k → 919k → 903k | 195 → 215 → 212, 546k → 637k → 634k |
+| check-in | 240 → 260 → 256, 719k → 830k → 826k | 214 → 221 → 220, 523k → 558k → 562k |
+| security | 212 → 216 → 216, 784k → 803k → 801k | 155 → 159 → 165, 549k → 537k → 553k |
+| passports out | 205 → 217, 708k → 791k | 167 → 173, 526k → 555k |
+| duty free | 184 → 181, 664k → 688k | 138 → 138, 534k → 541k |
+| souq | 202 → 214 → 217, 729k → 860k → 874k | 157 → 164 → 172, 574k → 627k → 670k |
+| food court | 291 → 305 → 297, 767k → 883k → 969k | 254 → 261 → 261, 580k → 648k → 638k |
+| gates | 373 → 376 → 379, 807k → 859k → 1044k | 306 → 321 → 321, 643k → 712k → 737k |
+| corridor from the bridges | 267 → 270, 744k → 714k | 253 → 252, 530k → 524k |
+| passports in | 208 → 212, 677k → 753k | 150 → 150, 568k → 579k |
+| baggage hall | 351 → 340, 770k → 821k | 295 → 291, 623k → 638k |
+| arrivals, to customs | 393 → 393 → 374, 757k → 798k → 807k | 321 → 326 → 320, 572k → 621k → 600k |
+| arrivals, to the doors | 228 → 242 → 247, 776k → 915k → 989k | 176 → 193 → 207, 606k → 684k → 686k |
+| departures hall, 21h | 252 → 274 → 272, 804k → 901k → 942k | 209 → 225 → 223, 590k → 700k → 621k |
+| arrivals hall, 21h | 261 → 274 → 270, 798k → 970k → 998k | 206 → 218 → 222, 630k → 701k → 707k |
+| kerb, at a door | 413 → 432 → 429, 885k → 1190k → 1227k | 339 → 371 → 375, 672k → 934k → 968k |
+| along the kerb | 331 → 318 → 325, 834k → 793k → 1097k | 252 → 272 → 271, 591k → 672k → 678k |
+| taxi rank | 276 → 283 → 269, 1127k → 933k → 1076k | 251 → 227 → 230, 992k → 771k → 816k |
+| forecourt, 21h | 492 → 522 → 481, 1146k → 1390k → 1524k | 366 → 369 → 370, 684k → 733k → 718k |
+| apron, by the bridges | 351 → 347, 707k → 712k | 304 → 310, 610k → 652k |
+
+The people are 40 to 90 thousand of a computer's triangles (32 at most on a phone); what has grown since is the cars outside (at the kerb twice what
+they were) and the planes by the gates. Parked cars seen through the hall's glass are drawn in full from nearer than in the street (`ParkedCars.behindGlass`).
+
+Most of a frame in here is the world outside (the ground, the streets, the planes, the airfield: 700k triangles and more of what's asked for), and
+the cars that happen to be by the kerb make its numbers go up and down by 100k and more. The phone's were taken before the last trims. The halls are 152 pieces: 466,000 triangles, 30 MB of
+arrays (a phone 365,000 and 24 MB), put on the card over some seconds as you come near. The people's sums take about 1 ms a frame, placing them 0.1 to 0.4 ms.
+Nothing more is downloaded but the city's own tree models, that it has already. Page memory in the terminal: up to 1003 MB against 905 as first built (918 before the new characters). The longest single step while it's
+put in was 27 to 70 ms on a machine busy several times over; on a quiet one it's to be measured. All this on a machine without a graphics card, so no
+frame rates here: those are for a real computer and phone to say.
+
+To compare: `&terminal=0` (no inside), `&folk=0` (nobody in it).

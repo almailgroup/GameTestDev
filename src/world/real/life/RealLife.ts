@@ -28,9 +28,11 @@ import type { LampLayer } from "../RealWorld";
 import type { BlockSpots } from "../blocks";
 import { H, styleOf } from "../streets/style";
 import type { RealTile } from "../types";
+import { airside, townOf } from "../airfield/airside";
+import { townRoads } from "../airfield/townRoads";
 import { farLampSteps } from "./farLamps";
 import type { StreetLife } from "../streetsBuilder";
-import { crossingsOf, lampLight, lampPosts, signalHeads, trafficRoads, walkRoads, walksOf, type TileCrossing } from "./roads";
+import { crossingsOf, lampLight, lampPosts, signalHeads, walkRoads, walksOf, type TileCrossing } from "./roads";
 
 /** what the life layer needs of the streamed world */
 export interface LifeWorld {
@@ -129,6 +131,13 @@ export interface LifeStats {
 }
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _up = new THREE.Vector3(0, 1, 0);
+/** those of them that aren't inside the airfield's fence (the same list again, each time it's asked) */
+const kept = new WeakMap<object, unknown>();
+function outside<T extends { x: number; z: number }>(list: T[]): T[] {
+  let o = kept.get(list) as T[] | undefined;
+  if (!o) kept.set(list, o = list.some(p => airside(p.x, p.z)) ? list.filter(p => !airside(p.x, p.z)) : list);
+  return o;
+}
 const PCELL = 32;
 const pkey = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 
@@ -306,13 +315,13 @@ export class RealLife {
   // ---- a tile's steps ------------------------------------------------------------------------------
 
   private addTraffic(l: TileLife): void {
-    const t = trafficRoads(l.tile);
+    const t = townRoads(l.tile);
     this.o.traffic!.addRoads(l.key, t.roads, t.signals);
     l.traffic = true;
   }
 
   private addSignals(l: TileLife): void {
-    const heads = signalHeads(l.tile);
+    const heads = signalHeads(townOf(l.tile));
     l.heads = heads.length || -1;
     if (!heads.length || !this.geo) return;
     const m = new THREE.InstancedMesh(this.geo.pole, this.mat, heads.length);
@@ -359,12 +368,13 @@ export class RealLife {
   }
 
   private addWalks(l: TileLife): void {
-    const walks = l.laid?.walks ?? walksOf(l.tile);
-    l.walks = walkRoads(l.tile, true, walks);
+    // (none of them goes in at the airfield's fence)
+    const tile = townOf(l.tile), laid = tile === l.tile ? l.laid : null, walks = laid?.walks ?? walksOf(tile);
+    l.walks = walkRoads(tile, true, walks);
     // (the pavements, for `paved`: from the kerb's back out the pavement's width)
     for (const [w, r] of l.walks.entries()) {
       if (r.ys || r.lane) continue;
-      const tr = l.tile.roads[walks[w]![0]];
+      const tr = tile.roads[walks[w]![0]];
       const h = r.width / 2, side = styleOf(tr?.cls ?? "residential").side, up = H.road + H.raised;
       for (let k = 1; k < r.pts.length; k++) {
         const [ax, az] = r.pts[k - 1]!, [bx, bz] = r.pts[k]!, m = h + side + 1;
@@ -379,19 +389,19 @@ export class RealLife {
       }
     }
     // the bus stops: people wait there
-    l.crossings = l.laid?.crossings ?? crossingsOf(l.tile);
-    l.stops = l.tile.points.filter(p => p.kind === "bus_stop").map(p => ({ kind: "wait" as const, what: "bus" as const, x: p.x, y: this.o.world.floorAt(p.x, p.z), z: p.z, heading: 0, r: 1.6, room: 3 }));
+    l.crossings = laid?.crossings ?? crossingsOf(tile);
+    l.stops = tile.points.filter(p => p.kind === "bus_stop").map(p => ({ kind: "wait" as const, what: "bus" as const, x: p.x, y: this.o.world.floorAt(p.x, p.z), z: p.z, heading: 0, r: 1.6, room: 3 }));
     this.o.life?.add(l.walks, l.stops, l.crossings);
   }
 
   private addSpots(l: TileLife, spots: Pick<BlockSpots, "cars" | "people">, owner: THREE.Object3D | null): void {
     if (!l.spots) { l.spots = spots; l.owner = owner; l.picking = true; }
     if (this.o.parked !== false) {
-      if (!this.parking.add(l.key, spots.cars, owner)) return;
+      if (!this.parking.add(l.key, outside(spots.cars), owner)) return;
       l.parked = this.parking.countOf(l.key);
     }
     l.picking = false;
-    l.places = spots.people;
+    l.places = outside(spots.people);
     if (this.o.life && l.places.length) this.o.life.add([], l.places);
   }
 

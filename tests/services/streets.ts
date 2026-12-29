@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { tileOf } from "../../src/world/real/geo";
 import { DriveGraph, unpackGraph } from "../../src/game/services/driveGraph";
 import { Roads } from "../../src/game/services/roads";
-import { trafficRoads } from "../../src/world/real/life/roads";
+import { townRoads } from "../../src/world/real/airfield/townRoads";
 import { decodeTile } from "../../src/world/real/tiles";
 import { goalsFor, type Way } from "../../src/world/traffic/hire";
 import { Traffic } from "../../src/world/traffic/Traffic";
@@ -30,7 +30,7 @@ export class Streets {
       const file = `public/assets/real/tiles/${k}.bin`;
       if (this.held.has(k) || !existsSync(file)) continue;
       this.held.add(k);
-      const r = trafficRoads(decodeTile(readFileSync(file)));
+      const r = townRoads(decodeTile(readFileSync(file)));
       this.traffic.addRoads(k, r.roads, r.signals);
     }
   }
