@@ -2,7 +2,7 @@ import { devOption } from "../../core/dev";
 import { options, type Options } from "../../core/options";
 import { fromSeed, type BodyParams } from "../params";
 import { DRESSES, type Dress } from "./dresses";
-import { DESIGNS, laidAs, type Headway } from "./gulf";
+import { deeper, DESIGNS, laidAs, OMANI, type Headway } from "./gulf";
 import { personFor, personWith, type BeardKind, type DressName, type Fixed } from "./look";
 
 /**
@@ -23,7 +23,9 @@ export const isDress = (s: string | null): s is DressName => !!s && Object.hasOw
 /** what the menu's wardrobe offers: the dishdasha (what's on the head is its own choice) and everyday clothes */
 export const OUTFITS = ["dishdasha", "shirt", "polo", "teeJeans", "office", "suit", "sweater", "sport"] as const;
 export type Outfit = (typeof OUTFITS)[number];
-export const HEADS = ["ghutra", "shemagh", "cap", "bare"] as const;
+export const HEADS = ["ghutra", "shemagh", "cap", "kumma", "massar", "bare"] as const;
+/** how his dishdasha is cut: Kuwait's stand collar; the Emirates' plain neck with a long tassel; Oman's, its short one to the side, a coloured thread round it */
+export const CUTS = ["kuwait", "uae", "oman"] as const;
 /** a headcloth's own cloth, by what's on the head ("own": plain white, the usual red check) */
 export const CLOTHS = {
   ghutra: ["own", "selfCheck", "selfStripe", "cream", "wool_brown", "wool_grey", "wool_navy", "wool_olive", "wool_beige"],
@@ -41,6 +43,7 @@ export const EYEWEAR = ["none", "glasses", "shades"] as const;
 /** how the player has himself, beyond the dress: everything the wardrobe sets */
 export interface PlayerStyle {
   head?: (typeof HEADS)[number];
+  cut?: (typeof CUTS)[number];
   cloth?: HeadclothDesign;
   drape?: (typeof DRAPES)[number];
   agal?: (typeof AGALS)[number];
@@ -58,13 +61,13 @@ export function playerWears(search = typeof location === "undefined" ? "" : loca
   const asked = devOption("player", search);
   if (asked === "mannequin" || isDress(asked)) return asked;
   const wears = o.get("you.wears");
-  return wears === "dishdasha" ? ({ ghutra: "dishdasha", shemagh: "dishdashaShemagh", cap: "dishdashaCap", bare: "dishdashaBare" } as const)[o.get("you.head")] : wears;
+  return wears === "dishdasha" ? ({ ghutra: "dishdasha", shemagh: "dishdashaShemagh", cap: "dishdashaCap", kumma: "dishdashaCap", massar: "dishdashaCap", bare: "dishdashaBare" } as const)[o.get("you.head")] : wears;
 }
 /** is this one the wardrobe has (and none that only the address can ask for)? */
 export const inWardrobe = (w: PlayerWears): boolean => /^dishdasha/.test(w) || (OUTFITS as readonly string[]).includes(w);
 /** what the wardrobe says besides */
 export function playerStyle(o: Options = options): PlayerStyle {
-  return { head: o.get("you.head"), cloth: o.get("you.cloth"), drape: o.get("you.drape"), agal: o.get("you.agal"), colour: o.get("you.colour"), set: Number(o.get("you.set")) - 1, shoes: o.get("you.shoes"), watch: o.get("you.watch"), beard: o.get("you.beard"), eyewear: o.get("you.eyewear") };
+  return { head: o.get("you.head"), cut: o.get("you.cut"), cloth: o.get("you.cloth"), drape: o.get("you.drape"), agal: o.get("you.agal"), colour: o.get("you.colour"), set: Number(o.get("you.set")) - 1, shoes: o.get("you.shoes"), watch: o.get("you.watch"), beard: o.get("you.beard"), eyewear: o.get("you.eyewear") };
 }
 
 /**
@@ -79,7 +82,7 @@ const HERO_YEARS = 31;
 
 /** what goes on the feet: its colours, its piece */
 const FEET = { sandals: ["shoe #3a2416", "sandals_m"], shoes: ["shoe #15120f", "oxford_m|shoes_m"], trainers: ["shoe #e6e6e4/#d5d2ca", "sneakers_m"] } as const;
-const HEADED = { ghutra: "head #ebeae7 ; gear #1c1c1e", shemagh: "head #e8e5e0/#98161e:shemagh ; gear #1c1c1e", cap: "head #e9e7e2", bare: "" } as const;
+const HEADED = { ghutra: "head #ebeae7 ; gear #1c1c1e", shemagh: "head #e8e5e0/#98161e:shemagh ; gear #1c1c1e", cap: "head #e9e7e2", kumma: `head ${OMANI.kumma}`, massar: `head ${OMANI.massar}`, bare: "" } as const;
 /** how he has it on his head: the four he always had, just as they're made; the others laid as the Gulf's men lay them */
 const DRAPED: Partial<Record<(typeof DRAPES)[number], string>> = { classic: "ghutra", back: "ghutra_back|ghutra", over: "ghutra_over|ghutra", peak: "ghutra_peak|ghutra" };
 /** how thick a cord is (laid.ts) */
@@ -88,12 +91,12 @@ const SHOD = ["sandals", "shoes", "sneakers", "oxford", "monk", "slides", "boots
 
 /** what's laid over the hero for a dress and a style: the colours, what's on the head and the feet, what's carried */
 function dressed(wears: DressName, s: PlayerStyle): Fixed {
-  const d: Dress = DRESSES[wears], robe = /^dishdasha/.test(wears), shoes = s.shoes ?? "own";
+  const d: Dress = DRESSES[wears], robed = /^dishdasha/.test(wears), shoes = s.shoes ?? "own";
   const out: Fixed & { wears: string[]; not: string[] } = { ...HERO, beard: s.beard ?? HERO.beard, glasses: s.eyewear ?? "none", wears: [], not: ["backpack", "crossbag", "lanyard", "misbaha", "ring", "shades_up", "watch", "pen", "phone"] };
-  if (robe) {
-    const head = wears === "dishdasha" ? "ghutra" : wears === "dishdashaShemagh" ? "shemagh" : wears === "dishdashaCap" ? "cap" : "bare";
+  if (robed) {
+    const head = wears === "dishdasha" ? "ghutra" : wears === "dishdashaShemagh" ? "shemagh" : wears === "dishdashaCap" ? (s.head === "kumma" || s.head === "massar" ? s.head : "cap") : "bare", cut = s.cut ?? "kuwait", robe = ROBES[s.colour ?? "white"];
     const feet = FEET[shoes === "own" ? "sandals" : shoes];
-    out.way = [`top ${ROBES[s.colour ?? "white"]}`, HEADED[head], feet[0]].filter(Boolean).join(" ; ");
+    out.way = [`top ${robe}`, HEADED[head], cut === "kuwait" ? "" : `trim ${cut === "uae" ? deeper(robe) : OMANI.thread}`, feet[0]].filter(Boolean).join(" ; ");
     out.wears.push(feet[1]);
     // (the dress's own headcloth off, his on: its ends forward over the chest, which is clean from behind, where
     // he's seen from most; thrown back, across or pressed to a peak if he says)
@@ -109,11 +112,14 @@ function dressed(wears: DressName, s: PlayerStyle): Fixed {
         out.wears.push("agal", ...(agal === "cords" ? ["agal_tail?agal_tail"] : []));
         if (cord) out.laid = { ...out.laid, cord: [0, 0, 0, cord] };
         // (the robe those go with has a turned-down collar)
-        if (agal === "cords" || drape === "cobra") out.wears.push("collar_sa?collar_sa");
+        if (cut === "kuwait" && (agal === "cords" || drape === "cobra")) out.wears.push("collar_sa?collar_sa");
         if (agal === "gold") out.way = out.way.replace("gear #1c1c1e", "gear #1c1c1e/#b8943c");
       }
     }
     else if (head === "cap") out.wears.push("gahfiya");
+    else if (head === "kumma") out.wears.push("gahfiya_kumma|gahfiya");
+    else if (head === "massar") { const as = laidAs("turban"); out.wears.push(as.piece); out.laid = as.laid; }
+    if (cut !== "kuwait") out.wears.push(cut === "uae" ? "neck_ae?neck_ae" : "neck_om?neck_om");
     out.wears.push("pen");
   } else {
     const way = d.ways[(((s.set ?? 0) % d.ways.length) + d.ways.length) % d.ways.length]!;

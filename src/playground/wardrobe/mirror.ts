@@ -10,13 +10,13 @@ export type Look = "all" | "head" | "face" | "chest" | "feet";
 /** what each row of the wardrobe is about (one that isn't here: all of you) */
 const ABOUT: Record<string, Look> = {
   "you.head": "head", "you.drape": "head", "you.cloth": "head", "you.agal": "head", "you.hair": "head", "you.beard": "face", "you.eyewear": "face",
-  "you.shoes": "feet", "you.watch": "chest",
+  "you.shoes": "feet", "you.watch": "chest", "you.cut": "head",
 };
 export const lookFor = (row: string | undefined): Look => ABOUT[row ?? ""] ?? "all";
 
 /** The wardrobe's columns: which rows are under which (a row nobody's named goes under the first). */
 export const GROUPS: readonly { id: string; title: string; about: string; rows: readonly string[] }[] = [
-  { id: "clothes", title: "Clothes", about: "What you wear, its colours, and what's on your feet.", rows: ["you.wears", "you.colour", "you.set", "you.shoes", "you.watch"] },
+  { id: "clothes", title: "Clothes", about: "What you wear, its colours, and what's on your feet.", rows: ["you.wears", "you.colour", "you.cut", "you.set", "you.shoes", "you.watch"] },
   { id: "head", title: "Headdress", about: "What's on your head with a dishdasha, and how it's worn.", rows: ["you.head", "you.cloth", "you.drape", "you.agal"] },
   { id: "face", title: "Face", about: "Your beard, and your glasses.", rows: ["you.hair", "you.beard", "you.eyewear"] },
 ];

@@ -73,7 +73,9 @@ export interface OptionValues {
   "gameplay.cameraPictures": boolean;
   /** the player's wardrobe (engine/character/people/player.ts): the outfit; with a dishdasha, what's on the head, how it's draped and the robe's colour; else which of the outfit's sets of colours */
   "you.wears": "dishdasha" | "shirt" | "polo" | "teeJeans" | "office" | "suit" | "sweater" | "sport";
-  "you.head": "ghutra" | "shemagh" | "cap" | "bare";
+  "you.head": "ghutra" | "shemagh" | "cap" | "kumma" | "massar" | "bare";
+  /** how the dishdasha is cut: Kuwait's stand collar, the Emirates' bare neck and long tassel, Oman's with a short one to the side */
+  "you.cut": "kuwait" | "uae" | "oman";
   /** the cloth itself ("own": plain white, or the usual red check), how it's worn, and the cord on it */
   "you.cloth": "own" | "selfCheck" | "selfStripe" | "cream" | "wool_brown" | "wool_grey" | "wool_navy" | "wool_olive" | "wool_beige" | "shemaghBold" | "shemaghBorder" | "shemaghWorked";
   "you.drape": "classic" | "soft" | "peak" | "flat" | "back" | "side" | "over" | "up" | "cross" | "wrap" | "cobra" | "loose" | "turban";
@@ -141,7 +143,8 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "gameplay.placeNames": [true, bool],
   "gameplay.cameraPictures": [true, bool],
   "you.wears": ["dishdasha", one("dishdasha", "shirt", "polo", "teeJeans", "office", "suit", "sweater", "sport")],
-  "you.head": ["ghutra", one("ghutra", "shemagh", "cap", "bare")],
+  "you.head": ["ghutra", one("ghutra", "shemagh", "cap", "kumma", "massar", "bare")],
+  "you.cut": ["kuwait", one("kuwait", "uae", "oman")],
   "you.cloth": ["own", one("own", "selfCheck", "selfStripe", "cream", "wool_brown", "wool_grey", "wool_navy", "wool_olive", "wool_beige", "shemaghBold", "shemaghBorder", "shemaghWorked")],
   "you.drape": ["classic", one("classic", "soft", "peak", "flat", "back", "side", "over", "up", "cross", "wrap", "cobra", "loose", "turban")],
   "you.agal": ["own", one("own", "thin", "thick", "cords", "gold")],

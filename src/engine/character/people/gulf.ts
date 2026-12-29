@@ -109,7 +109,7 @@ const choose = <T>(r: () => number, list: readonly (readonly [number, T])[]): T 
   return list[list.length - 1]![1];
 };
 const mix = (r: () => number, [a, b]: Range): number => a + r() * (b - a);
-const deeper = (hex: string): string => "#" + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.86).toString(16).padStart(2, "0")).join("");
+export const deeper = (hex: string): string => "#" + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.86).toString(16).padStart(2, "0")).join("");
 const round = (v: number): number => Math.round(v / BUILD_STEP) * BUILD_STEP;
 
 /** the shares of the countries at a place */
@@ -199,6 +199,8 @@ export function gulfDress(r: () => number, o: GulfAsk): GulfDress {
   return out;
 }
 
+/** for the wardrobe's menu (player.ts): an Omani's embroidered cap, his turban, and the thread round his robe's neck */
+export const OMANI = { kumma: `${KUMMAS[1]}:kumma`, massar: `${MASSARS[0]}:massar`, thread: THREAD[2]! };
 /** for the wardrobe's menu (player.ts): a headcloth's design, and a way of laying it as it's mostly laid */
 export const DESIGNS = { white: "#ebeae7", selfCheck: SELF[0]!, selfStripe: SELF[2]!, cream: PALE[0]!, ...Object.fromEntries(LAID_OUT.map(([, n]) => [n, `#e8e5e0/${REDS[0]}:${n}`])), ...Object.fromEntries(["brown", "grey", "navy", "olive", "beige"].map((n, k) => [`wool_${n}`, `${WOOLS[k]}:wool`])) } as const;
 export const laidAs = (way: Headway): { piece: string; laid: Laid } => {
