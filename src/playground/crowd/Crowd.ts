@@ -1437,6 +1437,7 @@ export class Crowd {
         w.wantYaw = w.heading; w.wantV = Math.min(w.v, full); w.think = 0;
       } else { w.wantYaw = NEXT.yaw; w.wantV = w.hold ? 0 : NEXT.speed; }
     }
+    const fromX = p.x, fromZ = p.z;
     const v = w.wantV ?? 0, yaw = w.wantYaw ?? w.heading, off = w.floored && !w.slip && this.time - (w.keptAt ?? -99) < 0.2 ? Math.hypot(p.x - this.avoid.x, p.z - this.avoid.z) : 0;
     if (this.canMatch(w, cam)) this.matchMove(w, Math.sin(yaw) * v, Math.cos(yaw) * v, yaw, dt);
     else {
@@ -1451,8 +1452,12 @@ export class Crowd {
       const dx = p.x - this.avoid.x, dz = p.z - this.avoid.z, d = Math.hypot(dx, dz), least = Math.min(off, this.radius(w) + 0.3);
       if (d < least && d > 1e-3) { p.x += dx * (least / d - 1); p.z += dz * (least / d - 1); }
     }
-    // and never into anything solid: eased out along the way it's clearest
-    if (!w.ghost) this.keepOut(w, led, dt);
+    // and never into anything solid: eased out along the way it's clearest. (Far off a step is a long one, and at a run it
+    // can end well inside a car's corner: eased out again, and where that isn't enough the step isn't taken)
+    if (!w.ghost && this.keepOut(w, led, dt)) {
+      for (let k = 0; k < 2 && led.footing.gap(p.x, p.z) < 0.1; k++) this.keepOut(w, led, dt);
+      if (led.footing.gap(p.x, p.z) < Math.min(0.1, led.footing.gap(fromX, fromZ))) { p.x = fromX; p.z = fromZ; }
+    }
   }
 
   /**
@@ -1558,19 +1563,20 @@ export class Crowd {
     return false;
   }
 
-  /** Out of a wall, a parked car: a little at a time, towards the open. */
-  private keepOut(w: Walker, led: Director, dt: number): void {
+  /** Out of a wall, a parked car: a little at a time, towards the open. Were they in, or at, something solid? */
+  private keepOut(w: Walker, led: Director, dt: number): boolean {
     const p = w.c.root.position, f = led.footing, R = 0.2, most = Math.max(1.8, w.v + 0.7) * dt;
     const g = f.gap(p.x, p.z);
     if (g < R) {
       const e = 0.3, dx = f.gap(p.x + e, p.z) - f.gap(p.x - e, p.z), dz = f.gap(p.x, p.z + e) - f.gap(p.x, p.z - e), l = Math.hypot(dx, dz);
       if (l > 1e-4) { const k = Math.min(most, R - g) / l; p.x += dx * k; p.z += dz * k; }
     }
-    if (!led.cars.n) return;
+    if (!led.cars.n) return g < R;
     const h = led.cars.gap(p.x, p.z, 0.5);
-    if (h >= 0.22) return;
+    if (h >= 0.22) return g < R;
     const e = 0.25, dx = led.cars.gap(p.x + e, p.z, 0.8) - led.cars.gap(p.x - e, p.z, 0.8), dz = led.cars.gap(p.x, p.z + e, 0.8) - led.cars.gap(p.x, p.z - e, 0.8), l = Math.hypot(dx, dz);
     if (l > 1e-4) { const k = Math.min(most, 0.22 - h) / l; p.x += dx * k; p.z += dz * k; }
+    return g < R;
   }
 
   update(dt: number, camera: THREE.Camera): void {
