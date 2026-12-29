@@ -1,18 +1,23 @@
 import { describe, expect, it } from "vitest";
+import { TYPES, TYPE_IDS } from "../src/world/real/airfield/fleet";
 import { ARRIVE, DEPART, nearDoor, Ops } from "../src/world/real/airfield/ops";
 
 /** The player's plane among the airport's own: taken, held for, left. */
 const random = (k: number) => () => (k = (k * 16807) % 2147483647) / 2147483647;
-const ops = (seed: number) => { const o = new Ops({ planes: 14, busy: 7, heightAt: () => 3, random: random(seed) }); return o; };
+const ops = (seed: number) => { const o = new Ops({ planes: 58, busy: 9, heightAt: () => 3, random: random(seed) }); return o; };
 const beside = (p: { x: number; z: number; yaw: number }, left: number, ahead: number) => ({ x: p.x + Math.cos(p.yaw) * left + Math.sin(p.yaw) * ahead, z: p.z - Math.sin(p.yaw) * left + Math.cos(p.yaw) * ahead });
 
 describe("the player's plane", () => {
   it("can be got into round its nose and front door, not from under its wing or tail", () => {
-    const o = ops(3); o.warm(60);
-    const p = o.planes.find(q => q.stage === "parked")!;
-    for (const [l, a] of [[7, 24], [-8, 22], [0, 38], [5, 32]]) { const at = beside(p, l!, a!); expect(o.boardable(at.x, at.z), `${l},${a}`).toBe(p); }
-    for (const [l, a] of [[15, 0], [0, -30], [30, 24], [0, 52]]) { const at = beside(p, l!, a!); expect(o.boardable(at.x, at.z), `${l},${a}`).not.toBe(p); }
-    expect(nearDoor(p, p.x + Math.sin(p.yaw) * 25, p.z + Math.cos(p.yaw) * 25)).toBe(0);
+    const had = new Set<string>();
+    for (const o of [ops(3), ops(5)].map(q => (q.warm(60), q))) for (const p of o.planes.filter(q => q.stage === "parked")) {
+      const t = TYPES[p.type], door = t.doors[0]![2], w = t.body[0] / 2, is = (l: number, a: number, yes: boolean) => { const at = beside(p, l, a), got = o.boardable(at.x, at.z) === p; expect(got, `${p.type} ${l},${a}`).toBe(yes); };
+      had.add(p.type);
+      for (const [l, a] of [[w + 4, door], [-w - 5, door - 2], [0, t.nose + 6], [w + 2, t.nose - 2]]) is(l!, a!, true);
+      for (const [l, a] of [[w + 12, 0], [0, t.nose - t.size[0]], [w + 24, door], [0, t.nose + 20]]) is(l!, a!, false);
+      expect(nearDoor(p, p.x + Math.sin(p.yaw) * door, p.z + Math.cos(p.yaw) * door)).toBe(0);
+    }
+    expect(had.size).toBeGreaterThanOrEqual(TYPE_IDS.length - 1);
   });
   it("there are always some at their stands to have, all day long", () => {
     for (const seed of [2, 7]) { const o = ops(seed); let least = 99; for (let t = 0; t < 7200; t += 0.5) { o.update(0.5); least = Math.min(least, o.planes.filter(p => p.stage === "parked").length); } expect(least).toBeGreaterThanOrEqual(4); }
@@ -41,7 +46,7 @@ describe("the player's plane", () => {
   it("left at its stand it's one of the airport's again; left out somewhere it's cleared away, once he's far", () => {
     const o = ops(5), p = o.planes.find(q => q.stage === "parked")!; o.take(p); o.leave();
     for (let t = 0; t < 60; t++) o.update(1, [{ x: p.x + 8, z: p.z }]); expect(p.stage).toBe("yours");
-    expect(o.boardable(beside(p, 7, 24).x, beside(p, 7, 24).z)).toBe(p);
+    expect(o.boardable(beside(p, 7, TYPES[p.type].doors[0]![2]).x, beside(p, 7, TYPES[p.type].doors[0]![2]).z)).toBe(p);
     for (let t = 0; t < 60; t++) o.update(1, [{ x: p.x + 2000, z: p.z }]); expect(p.stage).toBe("parked"); expect(o.yours).toBeNull();
     o.take(p); p.x += 400; o.update(0.1, [{ x: p.x, z: p.z }]); o.leave();
     for (let t = 0; t < 60; t++) o.update(1, [{ x: p.x + 2000, z: p.z }]); expect(o.planes.includes(p)).toBe(false);

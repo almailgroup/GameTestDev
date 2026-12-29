@@ -36,25 +36,39 @@ state's pavilion, the control tower and the hangars, with planes that come and g
 - `taxiways`: centre lines, with their letters where OpenStreetMap has them.
 - `holds`: where to stop before a runway.
 - `stands`: where the nose wheel stops, the way the plane faces (0 south, 90 east), the longest and widest
-  plane that fits, and whether a jet bridge serves it. The bridges stand drawn back; `tests/airport.test.ts`
-  checks that nothing solid is in any stand, on a runway or on a taxiway.
+  plane that fits (its size: C to F), and whether a jet bridge serves it. 78 of them: Terminal 1's `1` to `9` round its arms and pier and `801`
+  to `808` on the apron west of it, Terminal 2's `201` to `239`, Terminal 4's `401` to `412`, Terminal 5's `501` (at a bridge) to `507`
+  (the eastern apron), the freighters' `601` to `604`. They lie on OpenStreetMap's own lead-in lines wherever it has them;
+  `build_airport.py` tries every type's real outline (`tools/kuwait/fleet.py`, read off `fleet.ts`) on each: on the pavement, 4.5 m
+  (the small ones) or 7.5 m clear of the neighbours and the buildings, 3 m at Terminal 2, where `ops.ts` never puts two of the
+  widest side by side. `tests/airport.test.ts` checks that nothing solid is in any stand, on a runway or on a taxiway.
 
 Of the terminals only Terminal 2 can be entered; the others are fronts.
 
 ## The planes
 
-- **Their ways** (`routes.json`, from `tools/kuwait/build_planes.py`): for 34 stands, a way in from runway 33L, a push
-  back, and a way out to 33R, all along OpenStreetMap's taxiways with no bend tighter than an airliner can take.
+- **The types** (`fleet.ts`): the 777-300ER, A330-300, A320, 787-8, A350-900, A380-800 and the DC-10-30, each in one table: its published size, wheelbase,
+  doors, engines, pilots' eyes, weights and speeds; who flies what (`FLIES`), and which airlines use which terminal (`SHARE` in `ops.ts`:
+  Kuwait Airways at Terminal 4, Jazeera at 5, the others at 1, all of them at 2, FedEx and DHL on the cargo apron). `tests/fleet.test.ts` holds
+  the models to those sizes within one in a hundred, and flies each type round. `flown.ts` gives the flight model a type's own figures.
+- **Their ways** (`routes.json`, from `tools/kuwait/build_planes.py`): for 62 of the 78 stands a way in from runway 33L, a push
+  back, and a way out to 33R, all along OpenStreetMap's taxiways with no bend tighter than an airliner can take, each swept with the
+  biggest plane that uses it past the biggest at every other stand. Who's at one of the other 16 stays there.
 - **Who goes when, and how** (`ops.ts`, no drawing in it): stands, push back, engines started, taxi, hold short, take-off,
   a climb with the gear going up and a gentle turn away; or a 3 degree glide path, flare, touchdown, braking, the
   turn-off and the taxi in. The nose wheel follows the line and the main wheels follow it. A plane isn't let go while
   anybody's way runs against its own; one behind another waits; all of them stop for you, or for a car being driven.
-- **What's drawn** (`Planes.ts`, `planeModel.ts`): three levels of detail of one model (ASSETS.md), painted by one of six
-  pictures; its lamps from miles off, its shadow, its tyres' smoke; solid to walk or drive into when you're beside it.
+- **What's drawn** (`Planes.ts`, `planeModel.ts`): the nearest few whole, their wheels, flaps and fans moving (up to 7, on a phone 4);
+  all the rest one instanced mesh a type, painted from one array of pictures, whatever the airline. Four levels of detail; the finest is a file of its own that phones never
+  fetch. A type's files are sent for when one's first seen. Its lamps from miles off, its shadow, its tyres' smoke; solid to walk or drive into when you're beside it.
 - **Where two meet:** of two planes whose ways run together, the nearer to where they meet goes first and the other holds
   12 m short of it; so nobody waits for somebody who's waiting for them.
   The gates seen from inside Terminal 2 (its 29 to 32, stands 229 to 232) are filled first and left one at a time, so three or
   four of them always have a plane.
+- **What's round them** (`turnround.ts` says where everything is, `Apron.ts` draws it): the jet bridges (`bridges.ts`: the gangways are `siteAirport.ts`'s) run
+  out to the front door of whatever type's there and draw back before it goes; generator, catering lorry, container loader or belt, baggage train and fuel lorry wait ahead of the stand on its right, drive in
+  once the engines have stopped and back out before the push; steps where there's no bridge; the tug pushes, lets go and comes home by the way it went. Nobody walks there. Which of them
+  there's room for at a stand is worked out from the outlines; `tests/turnround.test.ts` watches them touch nothing.
 - **The player's:** any plane on its stand can be taken (docs/flying.md); the others hold, wait or go around for it.
 - `tests/planes.test.ts` works through hours of it: nobody touches anybody, nothing jumps or jerks, every landing's soft.
 - `&planes=0` on the game's address leaves them out, to compare.

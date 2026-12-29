@@ -15,12 +15,16 @@ export interface Shown {
   /** 0 … 1 */ gear: number; gearDown: boolean; flaps: number; flapDeg: number; spoilers: number; brake: boolean; parked: boolean; lights: boolean;
   /** "" none, or what the autopilot's doing */ pilot: string;
   unit: SpeedUnit;
+  /** a warplane's: how many times its weight (and the most), its Mach number, its afterburner 0 … 1 (null: it has none) and whether the throttle's past the stop; how fast its dial goes, km/h */
+  jet: { g: number; most: number; mach: number; burner: number | null; past: number; top: number } | null;
   /** the runway it's lined up with */ cue: Cue | null;
 }
 const C = 100, R = 86, R2 = 75, FROM = 135, SWEEP = 270;
 const at = (r: number, deg: number): string => `${(C + r * Math.cos(deg * Math.PI / 180)).toFixed(2)} ${(C + r * Math.sin(deg * Math.PI / 180)).toFixed(2)}`;
 const arc = (r: number, a: number, b: number): string => `M${at(r, a)}A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${at(r, b)}`;
 const SCALE: Record<SpeedUnit, { top: number; step: number; name: string; k: number }> = { kmh: { top: 1000, step: 100, name: "km/h", k: 3.6 }, mph: { top: 620, step: 100, name: "mph", k: 2.236936 } };
+/** where on the arc the throttle's stop is, for a plane with an afterburner: past it, that */
+const STOP = 0.78;
 const WINDS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 /** a compass heading (degrees, 0 north, clockwise) for a yaw (0 along +z, south; + to the left) */
 export function compass(yaw: number): number { return ((180 - yaw * 180 / Math.PI) % 360 + 360) % 360; }
@@ -37,12 +41,12 @@ export class FlightHud {
   constructor(stage: HTMLElement) {
     this.el.className = "flight"; this.el.hidden = true;
     this.el.innerHTML = `<div class="fl-cue"><svg viewBox="0 0 100 100" aria-hidden="true"><path class="dots" d="M14 50h.01M32 50h.01M68 50h.01M86 50h.01M50 14v.01M50 32v.01M50 68v.01M50 86v.01"/><path class="over" d="M12 50H88"/><path class="right" d="M50 12V88"/><circle cx="50" cy="50" r="5"/></svg><span class="where"></span></div>
-      <div class="fl-side"><div class="fl-row fast"><i>Speed</i><b class="v"></b></div><div class="fl-row"><i>Height</i><b class="h"></b></div><div class="fl-row climb"><i>Climb</i><b class="c"></b></div><div class="fl-row"><i>Heading</i><b class="d"></b></div>
+      <div class="fl-side"><div class="fl-row fast"><i>Speed</i><b class="v"></b></div><div class="fl-row"><i>Height</i><b class="h"></b></div><div class="fl-row climb"><i>Climb</i><b class="c"></b></div><div class="fl-row"><i>Heading</i><b class="d"></b></div><div class="fl-row fight"><i>Mach</i><b class="m"></b><i>G</i><b class="n"></b></div>
       <div class="fl-chips"><span class="gear">Gear</span><span class="flaps"></span><span class="spoil">Spoilers</span><span class="brake">Brake</span><span class="lamp">Lights</span></div></div>
       <div class="fl-dial"><svg viewBox="0 0 200 200" aria-hidden="true"><path class="sp-track" d="${arc(R, FROM, FROM + SWEEP)}"/><path class="sp-marks"/><path class="sp-speed" pathLength="1" d="${arc(R, FROM, FROM + SWEEP)}"/>
-      <path class="sp-rtrack" d="${arc(R2, FROM, FROM + SWEEP)}"/><path class="sp-revs" pathLength="1" d="${arc(R2, FROM, FROM + SWEEP)}"/><path class="fl-lever" d="M${at(R2 - 6, 0)}L${at(R2 + 3, 0)}"/><path class="fl-want" d="M${at(R - 9, 0)}L${at(R + 6, 0)}"/>
+      <path class="sp-rtrack" d="${arc(R2, FROM, FROM + SWEEP)}"/><path class="sp-revs" pathLength="1" d="${arc(R2, FROM, FROM + SWEEP)}"/><path class="fl-stop" d="M${at(R2 - 7, FROM + SWEEP * STOP)}L${at(R2 + 4, FROM + SWEEP * STOP)}"/><path class="fl-lever" d="M${at(R2 - 6, 0)}L${at(R2 + 3, 0)}"/><path class="fl-want" d="M${at(R - 9, 0)}L${at(R + 6, 0)}"/>
       <text class="sp-n" x="100" y="113">0</text><text class="sp-unit" x="100" y="134"></text><text class="fl-foot" x="100" y="180"></text></svg></div>`;
-    for (const n of ["fl-cue", "over", "right", "where", "v", "h", "c", "d", "gear", "flaps", "spoil", "brake", "lamp", "sp-marks", "sp-speed", "sp-revs", "fl-lever", "fl-want", "sp-n", "sp-unit", "fl-foot"]) this.q[n] = this.el.querySelector(`.${n}`) as HTMLElement & SVGElement;
+    for (const n of ["fl-cue", "over", "right", "where", "v", "h", "c", "d", "m", "n", "gear", "flaps", "spoil", "brake", "lamp", "sp-marks", "sp-speed", "sp-revs", "fl-stop", "fl-lever", "fl-want", "sp-n", "sp-unit", "fl-foot"]) this.q[n] = this.el.querySelector(`.${n}`) as HTMLElement & SVGElement;
     this.hint.className = "flight-hint"; this.hint.hidden = true;
     stage.append(this.el, this.hint);
   }
@@ -55,15 +59,17 @@ export class FlightHud {
   update(dt: number, s: Shown | null): void {
     if (this.el.hidden !== !s) this.el.hidden = !s;
     if (!s) { this.now.speed = this.now.power = 0; this.cls("fl-cue", ""); return; }
-    const u = SCALE[s.unit], n = this.now, ease = (r: number) => 1 - Math.exp(-Math.min(dt, 0.1) * r);
-    if (this.said.get("unit") !== s.unit) { this.said.set("unit", s.unit); this.text("sp-unit", u.name); let d = ""; for (let v = 0; v <= u.top; v += u.step) { const a = FROM + SWEEP * v / u.top; d += `M${at(R - 2.5, a)}L${at(R + 2.5, a)}`; } this.q["sp-marks"]!.setAttribute("d", d); }
-    const v = s.speed * u.k; n.speed += (Math.min(1, v / u.top) - n.speed) * ease(14); n.power += (s.power - n.power) * ease(12);
+    const j = s.jet, base = SCALE[s.unit], fast = !!j && j.top > 1000, u = fast ? { ...base, top: s.unit === "mph" ? j!.top * 0.62 : j!.top, step: 200 } : base, n = this.now, ease = (r: number) => 1 - Math.exp(-Math.min(dt, 0.1) * r);
+    if (this.said.get("jet") !== `${!!j}`) { this.said.set("jet", `${!!j}`); this.el.classList.toggle("jet", !!j); }
+    if (this.said.get("unit") !== `${s.unit}${u.top}`) { this.said.set("unit", `${s.unit}${u.top}`); this.text("sp-unit", u.name); let d = ""; for (let v = 0; v <= u.top; v += u.step) { const a = FROM + SWEEP * v / u.top; d += `M${at(R - 2.5, a)}L${at(R + 2.5, a)}`; } this.q["sp-marks"]!.setAttribute("d", d); }
+    const v = s.speed * u.k; n.speed += (Math.min(1, v / u.top) - n.speed) * ease(14); const lit = j && j.burner !== null, arc_ = (k: number, b: number) => (lit ? k * STOP + b * (1 - STOP) : k); n.power += (arc_(s.power, j?.burner ?? 0) - n.power) * ease(12);
     this.text("sp-n", String(Math.round(v))); this.text("v", `${Math.round(v)} ${u.name}`);
     this.css("sp-speed", "strokeDashoffset", (1 - n.speed).toFixed(4)); this.css("sp-speed", "opacity", n.speed > 0.001 ? "1" : "0");
-    this.css("sp-revs", "strokeDashoffset", (1 - n.power).toFixed(3)); this.css("sp-revs", "opacity", n.power > 0.002 ? "1" : "0"); this.cls("sp-revs", s.reverse ? "red" : "");
+    this.css("sp-revs", "strokeDashoffset", (1 - n.power).toFixed(3)); this.css("sp-revs", "opacity", n.power > 0.002 ? "1" : "0"); this.cls("sp-revs", s.reverse || (j?.burner ?? 0) > 0.02 ? "red" : ""); this.css("fl-stop", "opacity", lit ? "1" : "0");
     const turn = (k: number) => `rotate(${(FROM + SWEEP * Math.min(1, k)).toFixed(1)}deg)`;
-    this.css("fl-lever", "transform", turn(s.lever)); this.css("fl-want", "opacity", s.want === null ? "0" : "1"); if (s.want !== null) this.css("fl-want", "transform", turn(s.want * u.k / u.top));
-    this.text("fl-foot", s.pilot);
+    this.css("fl-lever", "transform", turn(arc_(s.lever, j?.past ?? 0))); this.css("fl-want", "opacity", s.want === null ? "0" : "1"); if (s.want !== null) this.css("fl-want", "transform", turn(s.want * u.k / u.top));
+    this.text("fl-foot", s.pilot || ((j?.past ?? 0) > 0 ? "BURNER" : "")); this.cls("fl-foot", !s.pilot && (j?.past ?? 0) > 0 ? "hot" : "");
+    if (j) { this.text("m", j.mach.toFixed(2)); this.text("n", j.g.toFixed(1)); this.cls("n", j.g > j.most * 0.92 ? "hot" : ""); }
     // the landing cross: a line stands where the way down is, seen from the plane in the middle
     this.cls("fl-cue", s.cue ? "on" : "");
     if (s.cue) {

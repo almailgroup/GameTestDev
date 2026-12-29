@@ -195,6 +195,7 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
       choice("gameplay.boatView", "Boat view", "Where you drive a boat from: behind it, at the helm, or over the bow. Change it aboard too: the touchpad (or R3) on a controller, V on a keyboard, View on a touch screen.", [["chase", "Behind"], ["helm", "At the helm"], ["bow", "Over the bow"]]),
       choice("gameplay.flightHelp", "Flying help", "Full: the plane holds its climb and its bank by itself, keeps from stalling and helps you land. Less: it goes where you point it, and you see to the rest.", [["full", "Full"], ["less", "Less"]]),
       sw("gameplay.landingGuide", "Landing cross", "Two small lines by the speed, once you're lined up with a runway: fly towards them and you come down right. In a plane: B (Circle) on a controller, H on a keyboard."),
+      sw("gameplay.gForce", "Hard turns felt", "In a fighter: the edge of your sight greys and the picture trembles when it's turned as hard as it goes. Off: it stays clear and still."),
       choice("gameplay.speed", "Speed", "What the speedometer reads in.", [["kmh", "km/h"], ["mph", "mph"]]),
       sw("gameplay.needs", "Thirst, hunger and heat", "You need a drink, something to eat, and shade on a hot day. Off: only your breath and your health count."),
       sw("gameplay.bars", "Body bars", "The small bars by the mini map, there when you're tired, hurt, thirsty, hungry or hot."),

@@ -68,6 +68,8 @@ export interface OptionValues {
   "gameplay.flightHelp": "full" | "less";
   /** the small cross by the speed that leads down to a runway */
   "gameplay.landingGuide": boolean;
+  /** a fighter's hard turns felt: the edge of sight greys, the picture trembles */
+  "gameplay.gForce": boolean;
   "gameplay.miniMap": boolean;
   /** thirst, hunger and the heat tell on him; and the bars that show how he is */
   "gameplay.needs": boolean;
@@ -145,6 +147,7 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "gameplay.boatView": ["chase", one("chase", "helm", "bow")],
   "gameplay.flightHelp": ["full", one("full", "less")],
   "gameplay.landingGuide": [true, bool],
+  "gameplay.gForce": [true, bool],
   "gameplay.miniMap": [true, bool],
   "gameplay.needs": [true, bool],
   "gameplay.bars": [true, bool],

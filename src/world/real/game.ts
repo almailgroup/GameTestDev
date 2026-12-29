@@ -18,6 +18,9 @@ import { detailAt, type Detail } from "./far/detail";
 import { FarGround } from "./far/FarGround";
 import { FarTowns } from "./far/FarTowns";
 import { Fly } from "../../playground/fly/Fly";
+import type { JetStand } from "../../playground/fly/hangar";
+import { AIRFIELD } from "./airfield/data";
+import { standIn } from "../../playground/fly/standIn";
 import { Boats } from "../../playground/sea/Boats";
 import { BERTHS } from "./sea/moorings";
 import { repaintBoard } from "./blocks/textures";
@@ -498,7 +501,7 @@ export async function startReal(s: Shared): Promise<void> {
   // the airport's runways, taxiways and aprons, their lights and fence
   const airfield = fieldOn ? new Airfield({ scene, physics: solids, lamps, mobile: quality.mobile, heightAt: (x, z) => source.grid.heightAt(x, z) }) : null;
   // the planes there, coming and going by themselves
-  const planes = airfield && devOption("planes") !== "0" ? new Planes({ scene, physics: world, mobile: quality.mobile, compile: o => renderer.compileAsync(o, camera, scene), heightAt: (x, z) => source.grid.heightAt(x, z) }) : null;
+  const planes = airfield && devOption("planes") !== "0" ? new Planes({ scene, physics: world, mobile: quality.mobile, compile: o => renderer.compileAsync(o, camera, scene), heightAt: (x, z) => source.grid.heightAt(x, z), hour: () => env.timeOfDay }) : null;
   // Terminal 2's halls, that you can walk through (`&terminal=0`: none, to compare)
   terminal = airfield && devOption("terminal") !== "0" ? new Terminal({ scene, physics: world, mobile: quality.mobile, lamps, planes, furniture: LAYER_FURNITURE, compile: o => renderer.compileAsync(o, camera, scene), hour: () => env.timeOfDay }) : null;
   if (terminal) terminal.move = (at, heading) => { player.respawn(new THREE.Vector3(at.x, at.y, at.z), heading); follow.snapBehind(player.character.root.position, heading, player.params.height / 100); };
@@ -705,8 +708,10 @@ export async function startReal(s: Shared): Promise<void> {
 
   // any of the airport's planes, flown by the player (playground/fly/Fly.ts)
   const flyAir = { wet: 0, damp: 0, windX: 0, windZ: 0 };
+  const airForce: JetStand | null = (which => { if (!planes || !which) return null; const { a, b } = AIRFIELD.runways[0]!, yaw = Math.atan2(b[0]! - a[0]!, b[1]! - a[1]!), at = (l: number, d: number) => ({ x: a[0]! + Math.cos(yaw) * l + Math.sin(yaw) * d, z: a[1]! - Math.sin(yaw) * l + Math.cos(yaw) * d }); return standIn(scene, which, { ...at(62, 30), yaw }, (x, z) => source.grid.heightAt(x, z) + 0.02); })(devOption("jet"));
   const fly = planes ? new Fly({
-    scene, stage, input, player, follow, world, planes, options, toast: t => hud.toast(t), mobile: quality.mobile, prepare: list => sight.ready(list), air: () => { const a = airNow(env), n = env.now; flyAir.wet = a.wet; flyAir.windX = a.windX; flyAir.windZ = a.windZ; flyAir.damp = Math.min(1, Math.max(n.wet, n.mist, n.cover * 0.75)); return flyAir; },
+    jets: () => airForce,
+    scene, stage, input, player, follow, world, planes, options, toast: t => hud.toast(t), mobile: quality.mobile, prepare: list => sight.ready(list), hour: () => env.timeOfDay, air: () => { const a = airNow(env), n = env.now; flyAir.wet = a.wet; flyAir.windX = a.windX; flyAir.windZ = a.windZ; flyAir.damp = Math.min(1, Math.max(n.wet, n.mist, n.cover * 0.75)); return flyAir; },
     // (at the airport on the pavement as it's laid; elsewhere on the land, or the sea)
     heightAt: (x, z) => x > FIELD_BOX.x0 && x < FIELD_BOX.x1 && z > FIELD_BOX.z0 && z < FIELD_BOX.z1 ? source.grid.heightAt(x, z) + 0.02 : basePaved(x, z) ? FIELD.top : Math.max(rw.heightAt(x, z), SEA),
     seaAt: (x, z) => rw.coastAt(x, z) < 0 && rw.heightAt(x, z) < SEA + 0.05, cast: (from, dir, far) => probe.cast(from, dir, far),
@@ -1319,7 +1324,7 @@ export async function startReal(s: Shared): Promise<void> {
     const aloft = hovering || arrival.aloft || !!fly?.aboard;
     const alt = aloft ? Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z)) : 0;
     // (behind a car nothing comes closer to it than half a metre, so what it can't see begins further out: near four times the depth to tell far things apart by)
-    const near = THREE.MathUtils.clamp(alt * 0.02, fly?.aboard ? 0.6 : drive.driving && camera.position.distanceToSquared(p) > 4 ? 0.3 : nearBase, 10);
+    const near = Math.min(THREE.MathUtils.clamp(alt * 0.02, fly?.aboard ? 0.6 : drive.driving && camera.position.distanceToSquared(p) > 4 ? 0.3 : nearBase, 10), fly?.aboard ? fly.clear : Infinity);
     fly?.display(raw, world3d && !paused && !arrival.busy, options.get("gameplay.speed"));
     boats?.display(raw, world3d && !paused && !arrival.busy, options.get("gameplay.speed"));
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }

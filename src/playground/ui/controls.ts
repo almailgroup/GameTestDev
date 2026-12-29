@@ -61,7 +61,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["Scroll"], "Camera nearer or further"],
     ] },
     { title: "Flying a plane", controls: [
-      [["↑", "↓", "←", "→"], "Fly: nose down or up; bank left or right; it holds what you leave"], [["W"], "More power; in the air it stays where you leave it"], [["S"], "Less power; on the ground brake, then reverse; at the gate, held, pushed back"],
+      [["↑", "↓", "←", "→"], "Fly: nose down or up; bank left or right; it holds what you leave"], [["W"], "More power; in the air it stays where you leave it; a fighter's at full, kept held: the afterburner"], [["S"], "Less power; on the ground brake, then reverse; at the gate, held, pushed back"],
       [["A", "D"], "Rudder, and the nose wheel"], [["Space"], "Wheel brakes"], [["G"], "Gear up or down"], [["R", "F"], "Flaps in or out"], [["B"], "Spoilers"], [["X"], "Autopilot; before a runway it lands; on the ground, to the runway"],
       [["Drag"], "Look round"], [["V"], "The view: behind, closer, flight deck, wing, tail, fly-by"], [["L"], "Lights"], [["H"], "Landing cross on or off"], [["E"], "Enter Plane; stopped, get out"],
     ] },
@@ -144,7 +144,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["RB"], "Camera nearer or further"],
     ] },
     { title: "Flying a plane", controls: [
-      [["LS"], "Fly: nose down or up; bank left or right; it holds what you leave"], [["RT"], "More power; in the air it stays where you leave it"], [["LT"], "Less power; on the ground brake, then reverse; at the gate, held, pushed back"],
+      [["LS"], "Fly: nose down or up; bank left or right; it holds what you leave"], [["RT"], "More power; in the air it stays where you leave it; a fighter's at full, kept held: the afterburner"], [["LT"], "Less power; on the ground brake, then reverse; at the gate, held, pushed back"],
       [["LB", "RB"], "Rudder, and the nose wheel"], [["A"], "Wheel brakes"], [["↑"], "Gear up or down"], [["← →"], "Flaps in or out"], [["↓"], "Spoilers"], [["X"], "Autopilot; before a runway it lands; on the ground, to the runway"],
       [["RS"], "Look round"], [["Touchpad", "R3"], "The view: behind, closer, flight deck, wing, tail, fly-by"], [["L3"], "Lights"], [["B"], "Landing cross on or off"], [["Y"], "Enter Plane; stopped, get out"],
     ] },
@@ -199,7 +199,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["Right side"], "Drag to look round"],
     ] },
     { title: "Flying a plane", controls: [
-      [["Left side"], "Touch and pull down: nose up; to the sides, bank"], [["Power"], "More power (hold); in the air it stays where you leave it"], [["Brake"], "Less power; on the ground brake, then reverse; at the gate, held, pushed back"],
+      [["Left side"], "Touch and pull down: nose up; to the sides, bank"], [["Power"], "More power (hold); in the air it stays where you leave it; a fighter's at full, kept held: the afterburner"], [["Brake"], "Less power; on the ground brake, then reverse; at the gate, held, pushed back"],
       [["◀", "▶"], "Rudder, and the nose wheel (hold)"], [["Gear"], "Gear up or down"], [["Flaps −", "Flaps +"], "Flaps in or out"], [["Spoilers"], "Spoilers"], [["Auto", "Runway"], "The autopilot; on the ground, to the runway"],
       [["Right side"], "Drag to look round"], [["Enter Plane", "Get out"], "There by a plane's nose, and once it's stopped"],
     ] },
