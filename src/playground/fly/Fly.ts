@@ -261,7 +261,7 @@ export class Fly {
   /** the landing cross, while it's lined up with a runway in front of it */
   private cue: Cue | null = null;
   private lined(): Cue | null {
-    const m = this.crew.model; if (m.grounded || m.above < 6 || this.phase !== "fly" || !this.o.options.get("gameplay.landingGuide")) return null;
+    const m = this.crew.model; if (m.grounded || m.above < 6 || this.phase !== "fly" || this.crew.pilot.round || !this.o.options.get("gameplay.landingGuide")) return null;
     const r = this.coming(); return r && cueFor(r, m.pos.x, this.at.y, m.pos.z, m.track, !!this.cue, this.path);
   }
   /** the runway it's coming in to, if it's before one */

@@ -139,6 +139,7 @@ attribute float aDay;
 uniform float uScale, uTime;
 uniform vec4 uFrom;
 varying vec3 vCol;
+varying vec3 vHue;
 varying float vDay;
 #include <fog_pars_vertex>
 void main() {
@@ -158,12 +159,15 @@ void main() {
   // (the slope's: white from over its angle, red from under it; the one next to the runway the steepest: two of each at three degrees.
   // Seen from behind a plane he's flying they say what the plane itself sees)
   else if (slope) col = (uFrom.w > 0.5 ? normalize(uFrom.xyz - (modelMatrix * vec4(position, 1.0)).xyz) : to).y > sin(radians(3.5 - aAim.x * 0.333)) ? vec3(1.0, 0.95, 0.85) : vec3(1.0, 0.12, 0.06);
-  vCol = col * k; vDay = aDay;
+  // (by day a lamp far off is a paler point, not a darker one; the slope's lamps can't be seen from behind)
+  float ahead = slope ? smoothstep(-0.05, 0.12, dot(to.xz, vec2(sin(aAim.z), cos(aAim.z)))) : 1.0;
+  vCol = col * k * ahead; vHue = col; vDay = aDay * ahead * k;
   #include <fog_vertex>
 }`;
 const LIGHT_FRAG = /* glsl */ `
 uniform float uNight;
 varying vec3 vCol;
+varying vec3 vHue;
 varying float vDay;
 #include <fog_pars_fragment>
 void main() {
@@ -177,7 +181,7 @@ void main() {
   gl_FragColor = vec4((vCol * exp(-r2 * 3.5) + vec3(0.7) * vCol * exp(-r2 * 22.0)) * 1.5 * uNight * (1.0 - f), 0.0);
   // (those that lead a plane down burn by day too: they cover what's behind them, as light added to bright sand wouldn't show)
   float d = vDay * (1.0 - uNight) * (1.0 - f) * smoothstep(1.0, 0.45, r2);
-  gl_FragColor += vec4(min(vCol * 1.15, 1.0) * d, d);
+  gl_FragColor += vec4(min(vHue * 1.15, 1.0) * d, d);
   if (gl_FragColor.a + gl_FragColor.r + gl_FragColor.g + gl_FragColor.b < 0.004) discard;
 }`;
 
@@ -291,13 +295,15 @@ export class Airfield {
   /** every light of the field's, in one draw */
   private lightPoints(): void {
     const pos: number[] = [], col: number[] = [], aim: number[] = [], day: number[] = [], leads = (k: string) => (k === "papi" || k === "approach" || k === "threshold" ? 1 : 0);
+    // (a slope's lamps look the way the threshold by them does)
+    const gate = AIRFIELD.lights.threshold ?? [], facing = (x: number, z: number): number => { let d = Infinity, a = 0; for (let k = 0; k + 4 <= gate.length; k += 4) { const q = Math.hypot(gate[k]! - x, gate[k + 1]! - z); if (q < d) { d = q; a = Math.atan2(gate[k + 2]!, gate[k + 3]!); } } return a; };
     for (const [kind, flat] of Object.entries(AIRFIELD.lights).sort((a, b) => leads(b[0]) - leads(a[0]))) {
       const st = STEP[kind] ?? 2, c = LIGHT_COL[kind] ?? [1, 1, 1];
       for (let k = 0; k + st <= flat.length; k += st) {
         const x = flat[k]!, z = flat[k + 1]!;
         pos.push(x, this.o.heightAt(x, z) + (kind === "centre" || kind === "touch" ? 0.06 : kind === "approach" ? 0.9 : kind === "papi" ? 0.7 : 0.4), z);
         col.push(c[0], c[1], c[2]); day.push(leads(kind));
-        if (kind === "threshold") aim.push(flat[k + 2]!, 0, flat[k + 3]!); else if (kind === "papi") aim.push(flat[k + 2]!, 1, 0); else aim.push(0, 0, 0);
+        if (kind === "threshold") aim.push(flat[k + 2]!, 0, flat[k + 3]!); else if (kind === "papi") aim.push(flat[k + 2]!, 1, facing(x, z)); else aim.push(0, 0, 0);
       }
     }
     const g = new THREE.BufferGeometry();
