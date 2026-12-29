@@ -368,6 +368,14 @@ export class Cloak {
    * somebody sitting: hung from the hips it stood on its hem beside them, and their legs came out of it bare.
    */
   thrown = 0;
+  /**
+   * 0 … 1: sat on the ground, legs folded (FloorSit). Which side of a leg the cloth's on can't be told there from the
+   * way the legs go, both together: followed like that, it bunched round the knees with the shins bare. So it's laid
+   * over them instead, as a blanket is: outward from the hips over whatever stands highest, and down to the ground past it.
+   */
+  folded = 0;
+  private readonly laid: Float64Array;
+  private readonly laidFor = new Float64Array(LEGS.length * 6).fill(Infinity);
   private clock = 0;
   private turn = false;
   /** time gone by since the last move, how long that move was, and how far into it the drawing is, s */
@@ -382,7 +390,7 @@ export class Cloak {
   /** `quick`: half as many steps, for people in the street */
   constructor(readonly drape: Drape, private readonly quick = false) {
     const n = drape.n * 3, all = () => new Float64Array(n), rows = () => new Float64Array(drape.rows * 9);
-    this.p = all(); this.q = all(); this.v = all(); this.was = all(); this.drawn = all(); this.face = all(); this.aim = all(); this.aimWas = all();
+    this.p = all(); this.q = all(); this.v = all(); this.was = all(); this.drawn = all(); this.face = all(); this.aim = all(); this.aimWas = all(); this.laid = all();
     this.rowsAt = rows(); this.rowsWas = rows(); this.rowsNow = rows();
     this.threads = new Float64Array(drape.n * THREADS);
     const w = drape.cols + 1;
@@ -417,7 +425,7 @@ export class Cloak {
       this.v.fill(0);
       this.speed.set(0, 0, 0);
       this.keep(sx, sy, sz);
-      this.lay(p, mesh.matrixWorld, sx, sy, sz);
+      this.lay(this.settled(p, size), mesh.matrixWorld, sx, sy, sz);
       for (let i = this.quick ? SETTLE_QUICK : SETTLE_FINE; i > 0; i--) this.go(1 / 120, 1, size);
       this.v.fill(0);
       this.was.set(p);
@@ -454,7 +462,7 @@ export class Cloak {
       this.shown += dt;
     }
     const k = this.shown / this.beat;
-    if (k > 0.99 && this.owed === 0) { this.lay(p, mesh.matrixWorld, sx, sy, sz); return; }
+    if (k > 0.99 && this.owed === 0) { this.lay(this.settled(p, size), mesh.matrixWorld, sx, sy, sz); return; }
     // between two moves: some of the way from the one to the other, hung from the hips and clear of the legs as they are now
     const { drawn, was, aim } = this, to = Math.min(1, k), top = this.drape.cols * 3;
     for (let i = 0; i < top; i++) drawn[i] = aim[i]!;
@@ -463,16 +471,17 @@ export class Cloak {
     const floor = this.wet > 0.3 ? -Infinity : floorOf(this.legs, size);
     this.clear(drawn, null, this.legs, this.rowsAt, size, floor);
     this.clear(drawn, null, this.legs, this.rowsAt, size, floor);
-    this.lay(drawn, mesh.matrixWorld, sx, sy, sz);
+    this.lay(this.settled(drawn, size), mesh.matrixWorld, sx, sy, sz);
   }
 
   /**
    * How the robe lies over a place on a leg (`x`, `y`, `z` from where the person stands), for a hand to rest on: into
-   * `out`, how high over it along `up`, and how much that rises along `on` and along `side`. False: none there.
+   * `out`, how high over it along `up`, how much that rises along `on` and along `side`, and (four numbers asked for) how
+   * far a fold stands up out of that there. False: none there.
    */
   over(x: number, y: number, z: number, up: THREE.Vector3, on: THREE.Vector3, side: THREE.Vector3, out: Float32Array): boolean {
     if (!this.started) return false;
-    const { p } = this;
+    const p = this.folded > 0.5 ? this.laid : this.p;
     let n = 0, w = 0, a = 0, b = 0, h = 0, aa = 0, ab = 0, bb = 0, ah = 0, bh = 0;
     for (let i = 0; i < p.length; i += 3) {
       const dx = p[i]! - x, dy = p[i + 1]! - y, dz = p[i + 2]! - z;
@@ -489,6 +498,14 @@ export class Cloak {
     out[1] = Math.max(-0.6, Math.min(0.6, (uh * vv - vh * uv) / d));
     out[2] = Math.max(-0.7, Math.min(0.7, (vh * uu - uh * uv) / d));
     out[0] = h - out[1]! * a - out[2]! * b;
+    if (out.length > 3) {
+      let most = 0;
+      for (let i = 0; i < p.length; i += 3) {
+        const dx = p[i]! - x, dy = p[i + 1]! - y, dz = p[i + 2]! - z, u = dx * on.x + dy * on.y + dz * on.z, v = dx * side.x + dy * side.y + dz * side.z, t = dx * up.x + dy * up.y + dz * up.z;
+        if (t > 0.05 && t < 0.3 && Math.abs(u) < 0.12 && Math.abs(v) < 0.06) most = Math.max(most, t - out[0]! - out[1]! * u - out[2]! * v);
+      }
+      out[3] = most;
+    }
     return true;
   }
 
@@ -508,6 +525,62 @@ export class Cloak {
       if (off > most) most = off;
     }
     return most > -0.4 ? most : null;
+  }
+
+  /** the net as it's drawn: as it hangs (`p`), or laid over folded legs, or some of the way from the one to the other */
+  private settled(p: Float64Array, size: number): Float64Array {
+    const k = this.folded * (1 - this.thrown) * (1 - this.wet);
+    if (k <= 0) return p;
+    if (stirred(this.legs, this.laidFor, 0.002)) { this.laidFor.set(this.legs); this.cover(size); }
+    if (k >= 1) return this.laid;
+    const { drawn, laid } = this;
+    for (let i = 0; i < drawn.length; i++) drawn[i] = p[i]! + (laid[i]! - p[i]!) * k;
+    return drawn;
+  }
+
+  /** lay it over the legs as they are, into `laid` */
+  private cover(size: number): void {
+    const { drape: D, legs: L, laid: p, aim, rowsAt: at, threads } = this, { cols, rows, round, thick } = D, B = BALLS, floor = floorOf(L, size), last = (rows - 1) * cols;
+    // the legs, as balls along them (a foot's rounder than it is: a sandal and the toes stand out past the middle of it)
+    let n = 0;
+    for (let s = 0; s < LEGS.length; s++) for (let i = 0; i < STATIONS; i++, n += 4) { const t = i / (STATIONS - 1), o = s * 6; for (let k = 0; k < 3; k++) B[n + k] = L[o + k]! + (L[o + 3 + k]! - L[o + k]!) * t; B[n + 3] = thick[s * STATIONS + i]! * size + GAP + (s % PARTS > 1 ? 0.03 : 0.006); }
+    /** how high the cloth has to be there: over them, and sloping off beside them */
+    const high = (x: number, z: number): number => { let h = floor; for (let i = 0; i < n; i += 4) { const R = B[i + 3]!, dx = x - B[i]!, dz = z - B[i + 2]!, d = Math.sqrt(dx * dx + dz * dz), y = B[i + 1]! + (d < R * 0.9 ? Math.sqrt(R * R - d * d) : R * 0.436 - (d - R * 0.9) * 2.1); if (y > h) h = y; } return h; };
+    // out from the middle of the hips, the way each column is
+    const cx = (L[0]! + L[ROD]!) / 2, cz = (L[2]! + L[ROD + 2]!) / 2, fl = Math.hypot(at[6]!, at[8]!) || 1, fx = at[6]! / fl, fz = at[8]! / fl, step = (Math.PI * 2) / cols;
+    for (let c = 0; c < cols; c++) {
+      const a = round[c * 2]!, b = round[c * 2 + 1]!, wx = fz * a + fx * b, wz = -fx * a + fz * b, x0 = aim[c * 3]!, z0 = aim[c * 3 + 2]!, r0 = (x0 - cx) * wx + (z0 - cz) * wz;
+      let far = r0 + 0.07 * size;
+      for (let i = 0; i < n; i += 4) { const x = B[i]! - cx, z = B[i + 2]! - cz, along = x * wx + z * wz, side = Math.abs(x * wz - z * wx), R = B[i + 3]! + Math.max(0, along) * step * 0.6; if (along > 0 && side < R) far = Math.max(far, along + Math.sqrt(R * R - side * side)); }
+      REACH[c] = far + 0.05 * size;
+    }
+    // (its hem runs round them in one sweep: out past a foot, not in and out again beside it)
+    for (let t = 0; t < 4; t++) for (let c = 0, was = REACH[cols - 1]!; c < cols; c++) { const now = REACH[c]!; REACH[c] = Math.max(now, (was + REACH[(c + 1) % cols]!) / 2 - 0.01); was = now; }
+    for (let c = 0; c < cols; c++) {
+      const a = round[c * 2]!, b = round[c * 2 + 1]!, wx = fz * a + fx * b, wz = -fx * a + fz * b, x0 = aim[c * 3]!, y0 = aim[c * 3 + 1]!, z0 = aim[c * 3 + 2]!, r0 = (x0 - cx) * wx + (z0 - cz) * wz, run = REACH[c]! - r0;
+      LONG[0] = 0; HIGH_[0] = y0;
+      for (let i = 1; i <= MARCH; i++) {
+        const d = (run * i) / MARCH, x = x0 + wx * d, z = z0 + wz * d;
+        HIGH_[i] = Math.max(high(x, z), y0 - 2.6 * d, floor);
+        LONG[i] = LONG[i - 1]! + Math.hypot(run / MARCH, HIGH_[i]! - HIGH_[i - 1]!);
+      }
+      // (as far as there's cloth for: past that the feet are seen)
+      const end = Math.min(LONG[MARCH]!, threads[(last + c) * THREADS + 6]! * 1.2);
+      for (let r = 0, i = 0; r < rows; r++) {
+        const l = (end * r) / (rows - 1);
+        while (i < MARCH - 1 && LONG[i + 1]! < l) i++;
+        const f = Math.min(1, (l - LONG[i]!) / (LONG[i + 1]! - LONG[i]! || 1)), d = (run * (i + f)) / MARCH, o = (r * cols + c) * 3;
+        p[o] = x0 + wx * d; p[o + 1] = HIGH_[i]! + (HIGH_[i + 1]! - HIGH_[i]!) * f; p[o + 2] = z0 + wz * d;
+      }
+    }
+    // cloth has no corners: evened out, and up off the legs again
+    const W = cols * 3;
+    for (let t = 0; t < 3; t++) for (let r = 1; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const o = (r * cols + c) * 3, l = (r * cols + (c + cols - 1) % cols) * 3, m = (r * cols + (c + 1) % cols) * 3, u = o - W, d = r < rows - 1 ? o + W : o;
+      for (let k = 0; k < 3; k++) p[o + k] = p[o + k]! * 0.4 + (p[l + k]! + p[m + k]!) * 0.2 + (r < rows - 1 ? (p[u + k]! + p[d + k]!) * 0.1 : p[o + k]! * 0.2);
+      const h = high(p[o]!, p[o + 2]!);
+      if (p[o + 1]! < h) p[o + 1] = h;
+    }
   }
 
   /** that's where everything was at the last move */
@@ -867,6 +940,9 @@ export class Cloak {
 
 /** a bone's matrix each for as many bones as a net follows, three numbers a column */
 const BONES = new Float64Array(12 * 64), BACK = new THREE.Matrix4(), WAY = new Float64Array(6);
+
+/** (laying one over folded legs: the balls the legs are taken for, how far out each column goes, and a way out over them: how long it is and how high) */
+const MARCH = 26, BALLS = new Float64Array(LEGS.length * STATIONS * 4), REACH = new Float64Array(128), LONG = new Float64Array(MARCH + 1), HIGH_ = new Float64Array(MARCH + 1);
 
 const long = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z) || 1;
 

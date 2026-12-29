@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import type { Character } from "../character/Character";
+import { ON_ROBE, WRIST } from "./LapHands";
 import { orientHand, reach, setWorldQuaternion, turnWorld } from "./Seated";
+
+/** how much higher the hands are over a robe, that spans the legs, m */
+const OVER_ROBE = 0.016;
+const ON = new THREE.Vector3(), SIDE = new THREE.Vector3(), LIE = new Float32Array(4);
 
 /**
  * Sitting on the ground, on a cushion, as people do round a fire or in a tent: laid over the clip of sitting on a
@@ -45,11 +50,12 @@ export class FloorSit {
   /** `seat`: the cushion's top (world y); `floor`: the ground's in front of it; `yaw`: the way they face. */
   apply(dt: number, on: boolean, seat: number, floor: number, yaw: number, hands = true): void {
     this.weight = Math.max(0, Math.min(1, this.weight + (on ? dt : -dt) / 0.9));
-    if (this.weight <= 0) return;
+    if (this.weight <= 0) { this.c.fold(0); return; }
     const c = this.c, s = c.scale, w = WAYS[this.way], k = this.weight * this.weight * (3 - 2 * this.weight), m = this.flip ? -1 : 1;
     const hips = c.bone("pelvis");
     if (!hips) return;
     this.moved = true;
+    c.fold(k);
     for (const n of BONES) { const b = c.bone(n); if (!b) continue; let q = this.was.get(b); if (!q) this.was.set(b, q = new THREE.Quaternion()); q.copy(b.quaternion); }
     this.hipsWas.copy(hips.position);
     F.set(Math.sin(yaw), 0, Math.cos(yaw)); L.set(F.z, 0, -F.x);
@@ -93,11 +99,19 @@ export class FloorSit {
       const q0 = up.quaternion.clone(), q1 = lo.quaternion.clone(), q2 = ha.quaternion.clone();
       hip.getWorldPosition(A); knee.getWorldPosition(B);
       if (this.way === "side") { T.copy(H).addScaledVector(F, 0.27 * s).addScaledVector(L, (out * 0.07 + 0.04 * m) * s); T.y = Math.max(A.y, B.y) + 0.1 * s; }
-      else { T.copy(A).lerp(B, 0.84); T.y += (this.way === "knee" && (side === "r") === (m === 1) ? 0.12 : 0.105) * s; }
+      else { T.copy(A).lerp(B, 0.84); T.y += ((this.way === "knee" && (side === "r") === (m === 1) ? 0.12 : 0.105) + (c.robed ? OVER_ROBE : 0)) * s; }
+      A.subVectors(B, A).setY(0).normalize().addScaledVector(L, -out * 0.35).normalize();
+      // (on their robe, as it lies there: not on the raised knee, where the hand hangs over the front of it)
+      let falls = -0.28, leans = 0;
+      if (c.robed && !(this.way === "knee" && (side === "r") === (m === 1))) {
+        ON.copy(T).addScaledVector(A, WRIST * s); ON.y -= 0.12 * s;
+        if (c.robeOver(ON, UP, A, SIDE.crossVectors(UP, A).multiplyScalar(out), LIE)) { falls = THREE.MathUtils.clamp(LIE[1]!, -0.55, 0.1); leans = THREE.MathUtils.clamp(LIE[2]!, -0.6, 0.6); T.y = ON.y + LIE[0]! - falls * WRIST * s + LIE[3]! + ON_ROBE * s; }
+      }
       P.copy(L).multiplyScalar(out * 0.9).addScaledVector(F, -0.35); P.y = -0.35;
       reach(up, lo, ha, T, P.normalize());
-      A.subVectors(B, A).setY(0).normalize().addScaledVector(L, -out * 0.35).normalize(); A.y = -0.28;
-      orientHand(ha, side, A, B.set(0, -1, 0));
+      A.y = falls;
+      // (the thumb's side a little up, or it goes in through the cloth)
+      orientHand(ha, side, A, leans ? B.copy(SIDE).multiplyScalar(leans).setY(-1) : B.copy(L).multiplyScalar(out * 0.22).setY(-1));
       if (k < 1) { up.quaternion.copy(q0.slerp(up.quaternion, k)); lo.quaternion.copy(q1.slerp(lo.quaternion, k)); ha.quaternion.copy(q2.slerp(ha.quaternion, k)); up.updateMatrixWorld(true); }
     }
   }

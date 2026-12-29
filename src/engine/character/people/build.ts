@@ -544,7 +544,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   const t0 = kit.header.tiles[`face_${f.sex}0`]!, t1 = faceTile(kit.header.tiles, f.sex, f.face);
   const du = Math.round((t1[0] - t0[0]) * 65535), dv = Math.round((t1[1] - t0[1]) * 65535);
   const cloth = f.parts.some(q => q.startsWith("ghutra") || q === "niqab" || q.startsWith("hijab"));
-  const robed = f.parts.some(q => ROBES.includes(q)), hooded = (scarves[0] || scarves[1]) && !f.parts.some(q => q.startsWith("ghutra")), ramp = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const robed = f.parts.some(q => ROBES.includes(q)), trousered = f.parts.some(q => /^(jeans|trousers|chinos|joggers|shalwar)_/.test(q)), hooded = (scarves[0] || scarves[1]) && !f.parts.some(q => q.startsWith("ghutra")), ramp = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const first = f.parts.find(n => HUNG.has(n) && kit.has(n)), cloaked = first && /^abaya_(open|ras)$/.test(first) ? first : null;
   let at = 0;
   // (the hair grown on them next after the body: pieces are looked for from the end)
@@ -661,10 +661,12 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       const ny = nrm[q + 1]! * (1 - 0.8 * by), nx = nrm[q]! * (1 - 0.35 * by), k = 127 / Math.hypot(nx, ny, nrm[q + 2]! || 1);
       nrm[q] = Math.round(nx * k); nrm[q + 1] = Math.round(ny * k); nrm[q + 2] = Math.round((nrm[q + 2]! || 1) * k);
     }
-    if (robed && p === skin) for (let i = 0; i < n; i++) {
+    // (and in trousers, or a knee folded under them came out through the cloth over it)
+    const within = Math.max(robed ? slim : 0, trousered ? 0.02 : 0);
+    if (within && p === skin) for (let i = 0; i < n; i++) {
       const y = p.pos[i * 3 + 1]!;
       if (y < 0.12 || y > 0.8) continue;
-      const by = slim * Math.min(1, (y - 0.12) / 0.12);
+      const by = within * Math.min(1, (y - 0.12) / 0.12);
       for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * by;
     }
     if (drape && HUNG.has(p.name)) for (let i = 0; i < n; i++) {

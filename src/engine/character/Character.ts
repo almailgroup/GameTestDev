@@ -498,6 +498,12 @@ export class Character {
     if (net) net.wet = k;
   }
 
+  /** How far their legs are folded under them, sat on the ground, 0 … 1: their robe lies over them (Cloak.folded). */
+  fold(k: number): void {
+    const net = this.person?.cloak;
+    if (net) net.folded = k;
+  }
+
   /** The level of the sea they're in, m (null: on land): what's under it is seen through the water. */
   sea(level: number | null): void {
     this.person?.paint.sea(level);

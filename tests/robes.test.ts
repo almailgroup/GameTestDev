@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
+import { FloorSit } from "../src/engine/animation/FloorSit";
 import type { CharacterAssets } from "../src/engine/character/assets";
 import { Character } from "../src/engine/character/Character";
 import type { BodyParams } from "../src/engine/character/params";
@@ -372,6 +373,20 @@ describe("a robe hangs", () => {
     for (let q = 0; q < cols; q++) near = Math.min(near, new THREE.Vector3().fromArray(px, (r * (cols + 1) + q) * 4).distanceTo(knee));
     expect(near).toBeLessThan(0.16);
   }, 60000);
+
+  it("lies over the folded legs of somebody sat on the ground, with nothing of them out of it, and falls again as they get up", async () => {
+    for (const [dress, seed] of [["dishdasha", 12], ["abaya", 9], ["dress", 5]] as const) for (const way of ["crossed", "knee", "side"] as const) {
+      const { c, mesh, cloak, go } = await robed(personFor(seed, { dress: dress as DressName, winter: false }), false), sit = new FloorSit(c, way), legs = legsOf(mesh), who = `${dress} ${way}`;
+      const px = cloak.picture.image.data as Float32Array, on = (secs: number, down: boolean) => { for (let i = 0; i < secs * 60; i++) { sit.undo(); c.play(BENCH, 0); c.update(1 / 60); sit.apply(1 / 60, down, 0.1, 0, 0); c.root.updateMatrixWorld(true); mesh.skeleton.update(); } };
+      go(BENCH, 0, 30);
+      on(1.5, true);
+      expect(px.every(Number.isFinite), who).toBe(true);
+      expect(through(mesh, cloak, legs), who).toBeLessThan(0.012);
+      expect(outside(mesh, cloak), who).toBe(0);
+      on(1.5, false);
+      expect(cloak.folded, who).toBe(0);
+    }
+  }, 120000);
 
   it("falls with somebody knocked down, and lies with them: it isn't left standing where they stood", async () => {
     // (a body that's physics isn't `update`d: no time went by for its robe, which stayed up like a pillar beside it)
