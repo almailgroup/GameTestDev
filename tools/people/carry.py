@@ -23,7 +23,7 @@ TONES = dict(body=1.0, dark=0.32, metal=1.75, screen=0.07, light=1.8)
 SIZE = (80, 16)
 UV = {k: ((i + 0.5) / len(TONES), 0.5) for i, k in enumerate(TONES)}
 # the tops a strap may lie on (it is made to clear them all, so it is a little off the thinnest)
-UNDER = {"m": ("tshirt_m", "polo_m", "shirt_m", "sweater_m"), "f": ("tshirt_f", "blouse_f", "tunic_f")}
+UNDER = {"m": ("tshirt_m", "polo_m", "shirt_m", "sweater_m"), "f": ("tshirt_f", "blouse_f", "blouse_f_long", "tunic_f")}
 # and what a tool belt goes round: a workman's shirt or his coverall (never a loose vest: it would hang over the belt)
 BELTED = ("tshirt_m", "polo_m", "shirt_m", "coverall_m")
 
