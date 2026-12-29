@@ -7,6 +7,7 @@ import { TyreSound, type TyreHeard } from "./TyreSound";
 import { Bank } from "./bank";
 import { PlaneSound, type PlaneNear } from "./PlaneSound";
 import { OwnPlane, type PlaneHeardFrom } from "./OwnPlane";
+import { OwnBoat, type BoatHeardFrom } from "./OwnBoat";
 import { OwnCar, TrafficSound, type CarHeard, type Passing } from "./CarSounds";
 import { CallToPrayer, RECORDINGS } from "./CallToPrayer";
 import type { Mosques } from "../../world/real/mosques";
@@ -99,6 +100,7 @@ export class Soundscape {
   /** the call to prayer, from the mosques about (CallToPrayer.ts) */
   calls: CallToPrayer | null = null;
   private flown: OwnPlane | null = null;
+  private sailed: OwnBoat | null = null;
   private own: OwnCar | null = null;
   private readonly notes = new Map<string, { sound: CarSound; big: number }>();
   /** the car you're in (null: in none), and what's between its cabin and the street: open from outside */
@@ -241,6 +243,14 @@ export class Soundscape {
   planeTouch(sink: number, speed: number): void { this.flown?.touch(sink, speed); }
   planeStruck(): void { this.flown?.struck(); }
   planeClick(): void { this.flown?.click(); }
+
+  /** The boat the player's aboard, once a frame (null: none), and what happens to it. */
+  boat(h: BoatHeardFrom | null): void {
+    if (this.ctx?.state !== "running" || !this.bank || !this.master) return;
+    if (h && !this.sailed) this.sailed = new OwnBoat(this.ctx, this.bank, this.master, (this.crunch ??= noise(this.ctx, 1, 0x1b873593)));
+    this.sailed?.update(h);
+  }
+  boatStruck(what: Parameters<OwnBoat["struck"]>[0], k: number): void { this.sailed?.struck(what, k); }
 
   private steps = 0;
   /** A foot put down at (x, z): `soft` on sand or loose ground, `hard` on paving; `loud` 0 … 1 (a walk … a landing). */

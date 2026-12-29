@@ -617,7 +617,8 @@ export class DriverBody {
       if (pivot && parts.handleOut && wOut > 0.001) take("pull", this.handle(parts.handleOut, pivot, rm, wOut, false));
       if (pivot && parts.gripIn && wIn > 0.001) take("pull", this.handle(parts.gripIn, pivot, rm, wIn, true, this.had[0] ? W.copy(this.elbows[0]).applyMatrix4(rm) : arm.a.getWorldPosition(W), dt)); else if (i === 0) this.into.set(0, 0, 0);
       const rest = cabin.style === "straddle" ? 0 : at[i].rest;
-      const bar = cabin.style === "straddle";
+      // (a bar, or an edge taken hold of climbing aboard a boat: no wheel there)
+      const bar = cabin.style === "straddle" || !rig.steering.pivot;
       if (wWheel * (1 - rest) > 0.001) { if (bar) take("bar", this.bar(rig, this.grip[i]!, rm, wWheel)); else targets.push(this.rim(dt, i, rig, at[i], rm, wWheel * (1 - rest), hand, arm)); }
       else this.wheel[i].forget();
       if (wWheel * rest > 0.001) { const lap = this.lap(side, up, left, wWheel * rest, dt); if (lap) take(c.robed ? "lap" : "thigh", lap); }

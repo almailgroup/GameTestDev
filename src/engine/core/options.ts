@@ -16,6 +16,7 @@ export type People = "few" | "some" | "many" | "crowded";
 export type View = "near" | "medium" | "far" | "ultra";
 export type Weather = "clear" | "few" | "partly" | "cloudy" | "overcast" | "winter" | "storm" | "mist" | "haze" | "toz";
 export type SpeedUnit = "kmh" | "mph";
+export type BoatView = "chase" | "helm" | "bow";
 export type PlaneView = "chase" | "close" | "cockpit" | "wing" | "tail" | "flyby";
 export type DriveView = "behind" | "seat";
 export type WalkView = "behind" | "eyes";
@@ -61,6 +62,8 @@ export interface OptionValues {
   "gameplay.walkView": WalkView;
   /** the view flying a plane (playground/fly/PlaneCams.ts) */
   "gameplay.planeView": PlaneView;
+  /** the view driving a boat (playground/sea/BoatCams.ts) */
+  "gameplay.boatView": BoatView;
   /** the plane's computers fly with you, or leave most of it to you */
   "gameplay.flightHelp": "full" | "less";
   /** the small cross by the speed that leads down to a runway */
@@ -139,6 +142,7 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "gameplay.driveView": ["behind", one("behind", "seat")],
   "gameplay.walkView": ["behind", one("behind", "eyes")],
   "gameplay.planeView": ["chase", one("chase", "close", "cockpit", "wing", "tail", "flyby")],
+  "gameplay.boatView": ["chase", one("chase", "helm", "bow")],
   "gameplay.flightHelp": ["full", one("full", "less")],
   "gameplay.landingGuide": [true, bool],
   "gameplay.miniMap": [true, bool],

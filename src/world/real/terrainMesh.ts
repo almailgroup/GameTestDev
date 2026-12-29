@@ -121,6 +121,8 @@ export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { va
             diffuseColor.rgb *= 1.0 + min(a, b) * 1.4 * fade;
           }
         }`);
+    // (what's afloat or stands over deep water throws no shadow on the bed, metres off to one side of it: the water's scattered the sun's light by then)
+    shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_begin>", `float bedSun = 1.0 - smoothstep(0.6, 1.6, seaLevel - vY);\n${THREE.ShaderChunk.lights_fragment_begin.replace("directionalLightShadow.shadowIntensity", "directionalLightShadow.shadowIntensity * bedSun")}`);
     // the dunes' sand, rippled by the wind (dunes.ts): fine ripples by your feet, broad ones as far as they show, none on a slip face
     shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_maps>", /* glsl */ `
       #include <normal_fragment_maps>
