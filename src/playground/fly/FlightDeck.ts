@@ -14,8 +14,7 @@ import { Displays, SCREENS, SHEET, type Told } from "./Displays";
  * really come in through a pane, so the patches slide over the panels as the plane turns; and at night the screens and
  * a low warm light over the panel.
  *
- * It's drawn nearer than anything else in the picture, whatever the camera's own near end is (its depth is worked out
- * with one of its own and put in the first sliver of the picture's), so far things keep their depth.
+ * It isn't in the world's scene: it's drawn over the world by itself, with the captain (engine/core/innerView.ts).
  */
 /** the middle of it, in the plane's frame: on its middle line, level with the pilots' eyes */
 export const DECK = new THREE.Vector3(-0.25, 6.95, 27.42);
@@ -53,9 +52,6 @@ class Heap {
   done(): THREE.BufferGeometry { const g = mergeGeometries(this.all)!; g.computeBoundingSphere(); this.all.length = 0; return g; }
 }
 
-/** The depth of its own: from 4 cm to 9 m, in the first two hundredths of the picture's. */
-const NEAR = 0.04, FAR = 9; export const SLIVER = 0.01, NEAR_SLOPE = FAR * NEAR / (FAR - NEAR);
-const DEPTH = /* glsl */ `gl_Position.z = ${SLIVER.toFixed(4)} * (${(-(FAR + NEAR) / (FAR - NEAR)).toFixed(6)} * mv.z + ${(-2 * FAR * NEAR / (FAR - NEAR)).toFixed(6)}) - ${(1 - SLIVER).toFixed(4)} * gl_Position.w;`;
 
 export class FlightDeck {
   readonly group = new THREE.Group();
@@ -71,7 +67,7 @@ export class FlightDeck {
   private readonly shown = { pitch: 0, roll: 0, lever: 0, flap: 0, spoil: 0, gear: 1 };
 
   constructor(displays: Displays) {
-    this.displays = displays; this.u.uPic.value = displays.texture; this.group.name = "flight deck"; this.group.visible = false;
+    this.displays = displays; this.u.uPic.value = displays.texture; this.group.name = "flight deck";
     const solid = this.solid(), h = new Heap();
     this.shell(h); this.panel(h); this.pedestal(h); this.overhead(h); this.seat(h, 0.53); this.seat(h, -0.53);
     this.mesh(h.done(), solid, this.group);
@@ -92,8 +88,10 @@ export class FlightDeck {
     for (const m of this.mats) m.fog = false;
   }
   /** the captain's yoke, for the hands; and where the throttles' heads are now (the deck's frame) */
-  get yoke(): THREE.Object3D { return this.wheels[0]!; }
+  get yoke(): THREE.Mesh { return this.wheels[0]!; }
   knob(out: THREE.Vector3): THREE.Vector3 { const a = this.throttles[1]!.rotation.x; return out.set(0.01, -0.72 + Math.cos(a) * 0.2, 0.33 + Math.sin(a) * 0.2); }
+  /** 0 … 1: how much of the sun comes in through the windows to a place on the deck (as the shader has it for every point of it) */
+  sunAt(p: THREE.Vector3): number { return sunIn(this.u.uSun.value, p); }
   private mesh(g: THREE.BufferGeometry, m: THREE.Material, to: THREE.Object3D): THREE.Mesh { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.castShadow = q.receiveShadow = false; to.add(q); return q; }
 
   // ---- how it's shaded -----------------------------------------------------------------------------------------
@@ -103,8 +101,8 @@ export class FlightDeck {
       vertexShader: /* glsl */ `
         attribute vec4 color; uniform mat4 uDeck; varying vec4 vC; varying vec3 vP, vN;
         void main() {
-          vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); vP = (uDeck * modelMatrix * vec4(position, 1.0)).xyz; vN = mat3(uDeck) * mat3(modelMatrix) * normal;
-          gl_Position = projectionMatrix * mv; ${DEPTH}
+          vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); vP = (uDeck * mv).xyz; vN = mat3(uDeck) * (mat3(modelViewMatrix) * normal);
+          gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
         varying vec4 vC; varying vec3 vP, vN; uniform vec3 uSun, uSunCol, uSky, uEye; uniform float uGlow;
@@ -120,7 +118,7 @@ export class FlightDeck {
         void main() {
           vec3 n = normalize(gl_FrontFacing ? vN : -vN), v = normalize(uEye - vP), base = vC.rgb;
           float sky = 0.24 + 0.30 * max(0.0, dot(n, normalize(vec3(0.0, 0.55, 0.85)))) + 0.10 * max(0.0, n.y) + 0.10 * abs(n.x), sun = max(0.0, dot(n, uSun)) * sunIn(vP + n * 0.01);
-          vec3 h = normalize(uSun + v); float shine = vC.a * pow(max(0.0, dot(n, h)), 60.0) * step(0.001, sun), rim = vC.a * 0.22 * pow(1.0 - max(0.0, dot(n, v)), 4.0);
+          vec3 h = normalize(uSun + v); float shine = vC.a * pow(max(0.0, dot(n, h)), 60.0) * step(0.001, sun), rim = vC.a * 0.22 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
           vec3 inside = uSky * 3.4 + uSunCol * 0.15; // (as the eye has it once it's used to indoors)
           vec3 c = base * (inside * sky + uSunCol * sun * 0.85) + uSunCol * shine * 0.7 + uSky * rim * 0.5;
           // by night: the panels' own low light, from under the glareshield and over the seats
@@ -131,13 +129,16 @@ export class FlightDeck {
           #include <colorspace_fragment>
         }`,
     });
-    (m.uniforms as Record<string, THREE.IUniform>).uDeck = this.deck; this.mats.push(m); return m;
+    (m.uniforms as Record<string, THREE.IUniform>).uDeck = this.deck; this.mats.push(m);
+    // (from the eye to the deck, not by way of the map's middle: far out on it single precision is too coarse for the edges of the sun)
+    m.onBeforeRender = (_r, _s, cam) => { this.deck.value.copy(this.group.matrixWorld).invert().multiply(cam.matrixWorld); };
+    return m;
   }
   private readonly deck = { value: new THREE.Matrix4() };
   private screen(): THREE.ShaderMaterial {
     const m = new THREE.ShaderMaterial({
       uniforms: { ...this.u, uDeck: this.deck }, side: THREE.DoubleSide,
-      vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; ${DEPTH} }`,
+      vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: /* glsl */ `varying vec2 vUv; uniform sampler2D uPic; uniform float uShown; uniform vec3 uSky; void main() { gl_FragColor = vec4(texture2D(uPic, vUv).rgb * uShown + uSky * 0.006, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -157,7 +158,7 @@ export class FlightDeck {
     // the back wall with its door, the floor
     h.box(3.2, 2, 0.05, "shell", [0, -0.3, -1.52], { ao: 0.6 }).box(0.66, 1.72, 0.03, "grey", [0, -0.36, -1.48], { ao: 0.6 }).box(0.03, 0.12, 0.05, "metal", [-0.26, -0.4, -1.45], { gloss: 0.6 }); h.box(3.2, 0.04, 3, "floor", [0, FLOOR, -0.2], { r: 0 });
     // the posts between the panes: each a stout slanted bar with its dark seal
-    const post = (i: number, w: number) => { for (const s of i ? [1, -1] : [1]) { const a = [FOOT[i]![0] * s, SILL - 0.02, FOOT[i]![1]] as const, b = [HEAD[i]![0] * s, TOP + 0.03, HEAD[i]![1]] as const; const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), g = new RoundedBoxGeometry(w, d.length() + 0.04, 0.05, 2, 0.014), yaw = Math.atan2(-a[0], -a[2]) , up = d.clone().normalize(), fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)); fwd.addScaledVector(up, -fwd.dot(up)).normalize(); const m = new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, fwd), up, fwd).setPosition((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); g.applyMatrix4(m); h.add(g, "shell", { ao: 0.62 }); const q = new RoundedBoxGeometry(w + 0.034, d.length() + 0.04, 0.022, 1, 0.006); q.applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.022))); h.add(q, "dark"); } };
+    const post = (i: number, w: number) => { for (const s of i ? [1, -1] : [1]) { const a = [FOOT[i]![0] * s, SILL - 0.02, FOOT[i]![1]] as const, b = [HEAD[i]![0] * s, TOP + 0.03, HEAD[i]![1]] as const; const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), g = new RoundedBoxGeometry(w, d.length() + 0.04, 0.05, 2, 0.014), yaw = Math.atan2(-a[0], -a[2]) , up = d.clone().normalize(), fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)); fwd.addScaledVector(up, -fwd.dot(up)).normalize(); const m = new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, fwd), up, fwd).setPosition((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); g.applyMatrix4(m); h.add(g, "shell", { ao: 0.62 }); const q = new RoundedBoxGeometry(w + 0.056, d.length() + 0.04, 0.022, 1, 0.006); q.applyMatrix4(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, -0.022))); h.add(q, "dark"); } };
     post(0, 0.055); post(1, 0.085); post(2, 0.1); post(3, 0.12);
     // the frames along their feet and heads
     for (let i = 0; i < 4; i++) for (const s of [1, -1]) { h.rod([FOOT[i]![0] * s, SILL + 0.005, FOOT[i]![1]], [FOOT[i + 1]![0] * s, SILL + 0.005, FOOT[i + 1]![1]], 0.026, "dark", { sides: 6 }); h.rod([HEAD[i]![0] * s, TOP, HEAD[i]![1]], [HEAD[i + 1]![0] * s, TOP, HEAD[i + 1]![1]], 0.03, "dark", { sides: 6 }); }
@@ -219,13 +220,13 @@ export class FlightDeck {
   // ---- each frame it's in sight ------------------------------------------------------------------------------------
   /** `plane`: its drawn place (at `at`, turned `rot`); the camera's place in the world; what to show; the hands' own moves. */
   update(dt: number, at: THREE.Vector3, rot: THREE.Quaternion, eye: THREE.Vector3, s: Told, hands: { pitch: number; roll: number; flaps: number; gearDown: boolean }): void {
-    const g = this.group; g.position.copy(DECK).applyQuaternion(rot).add(at); g.quaternion.copy(rot); g.updateMatrixWorld(true); this.deck.value.copy(g.matrixWorld).invert();
-    Q.copy(rot).invert(); this.u.uSun.value.copy(ENV.lightDir.value).applyQuaternion(Q).normalize(); this.u.uSunCol.value.copy(ENV.lightCol.value); this.u.uSky.value.copy(ENV.lightSky.value); this.u.uEye.value.copy(eye).applyMatrix4(this.deck.value);
+    const g = this.group; g.position.copy(DECK).applyQuaternion(rot).add(at); g.quaternion.copy(rot); g.updateMatrixWorld(true);
+    Q.copy(rot).invert(); this.u.uSun.value.copy(ENV.lightDir.value).applyQuaternion(Q).normalize(); this.u.uSunCol.value.copy(ENV.lightCol.value); this.u.uSky.value.copy(ENV.lightSky.value); this.u.uEye.value.copy(eye).sub(g.position).applyQuaternion(Q);
     this.u.uGlow.value = ENV.night.value; this.u.uShown.value = 0.95 - 0.55 * ENV.night.value;
     const k = 1 - Math.exp(-dt * 9), h = this.shown; h.pitch += (hands.pitch - h.pitch) * k; h.roll += (hands.roll - h.roll) * k; h.lever += (s.lever - h.lever) * k; h.flap += (hands.flaps / 4 - h.flap) * Math.min(1, dt * 5); h.spoil += (s.spoilers - h.spoil) * k; h.gear += ((hands.gearDown ? 1 : 0) - h.gear) * Math.min(1, dt * 6);
     for (const y of this.yokes) y.rotation.x = -h.pitch * 0.13; for (const w of this.wheels) w.rotation.z = h.roll * 1.05;
     for (const t of this.throttles) t.rotation.x = -0.55 + h.lever * 1.15; this.flap.rotation.x = 0.5 - h.flap * 1.0; this.spoil.rotation.x = 0.5 - h.spoil * 1.0; this.gear.rotation.x = (h.gear - 0.5) * 1.0;
-    this.displays.update(dt, s);
+    g.updateMatrixWorld(true); this.displays.update(dt, s);
   }
 }
 const Q = new THREE.Quaternion();
@@ -236,8 +237,16 @@ const STRIP = { y: -0.318, z: 0.725 } as const;
 /** the screens on it: across, which part of the picture, wide, high (m) */
 const FACES: readonly [number, readonly [number, number, number, number], number, number][] = [[0.56, SCREENS.flight, 0.235, 0.235], [0.295, SCREENS.map, 0.235, 0.235], [0, SCREENS.engines, 0.214, 0.235], [-0.295, SCREENS.map, 0.235, 0.235], [-0.56, SCREENS.flight, 0.235, 0.235]];
 
+/** The shader's `sunIn`: from `p` on the deck toward the sun, to the shell round it: whether that's glass there. */
+export function sunIn(sun: THREE.Vector3, p: THREE.Vector3): number {
+  if (sun.y < 0 && sun.z < 0) return 0;
+  const step = THREE.MathUtils.smoothstep, ox = p.x / 1.45, oz = (p.z + 0.42) / 1.55, dx = sun.x / 1.45, dz = sun.z / 1.55, a = dx * dx + dz * dz + 1e-5, b = ox * dx + oz * dz, q = b * b - a * (ox * ox + oz * oz - 1); if (q < 0) return 0;
+  const t = (-b + Math.sqrt(q)) / a, y = p.y + sun.y * t, ang = Math.atan2(Math.abs(p.x + sun.x * t), p.z + sun.z * t + 0.42);
+  return step(y, SILL - 0.02, SILL + 0.03) * (1 - step(y, TOP - 0.05, TOP + 0.02)) * step(ang, 0.02, 0.05) * step(Math.abs(ang - 0.66), 0.03, 0.06) * step(Math.abs(ang - 1.27), 0.03, 0.06) * (1 - step(ang, 1.72, 1.8));
+}
+
 /** The yoke's wheel: a hub, two arms, and the two horns the hands take. */
-function yokeWheel(): THREE.BufferGeometry {
+export function yokeWheel(): THREE.BufferGeometry {
   const h = new Heap(); h.box(0.13, 0.075, 0.05, "dark", [0, 0, 0], { r: 0.02, gloss: 0.35 }).box(0.05, 0.05, 0.012, "metal", [0, 0, -0.03], { r: 0.005, gloss: 0.6 });
   for (const s of [1, -1]) { h.tube([[0.05 * s, 0, 0], [0.12 * s, -0.012, 0], [0.172 * s, 0.004, -0.004]], 0.0155, "dark", 0.35); h.tube([[0.168 * s, -0.034, 0], [0.18 * s, 0.01, -0.006], [0.182 * s, 0.07, -0.014], [0.16 * s, 0.118, -0.018]], 0.0165, "black", 0.3); h.add(new THREE.SphereGeometry(0.0168, 10, 8), "black", { at: [0.16 * s, 0.118, -0.018] }).add(new THREE.SphereGeometry(0.0166, 10, 8), "black", { at: [0.168 * s, -0.034, 0] }).box(0.012, 0.014, 0.012, s > 0 ? "red" : "metal", [0.163 * s, 0.112, -0.036], { gloss: 0.5 }); }
   return h.done();

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { InnerView } from "./innerView";
 import { FXAAShader } from "three/examples/jsm/shaders/FXAAShader.js";
 import { SMAABlendShader, SMAAEdgesShader, SMAAWeightsShader } from "three/examples/jsm/shaders/SMAAShader.js";
 import type { AA, Upscale } from "./graphics";
@@ -225,12 +226,17 @@ export class FramePipeline {
     }).catch(e => { this.asked = false; console.warn("SMAA's pictures didn't load: edges stay as they are", e); });
   }
 
-  render(scene: THREE.Scene, camera: THREE.Camera): void {
+  /** `inside`: what's right round the eye, drawn over the world by itself (the lens's blur goes by the world's depth, and is to be off with it) */
+  render(scene: THREE.Scene, camera: THREE.Camera, inside: InnerView | null = null): void {
     const { renderer, passes } = this;
-    if (!passes.length) { renderer.render(scene, camera); return; }
+    if (!passes.length && !inside) { renderer.render(scene, camera); return; }
+    inside?.before();
+    renderer.info.autoReset = false;
     renderer.info.reset();
     renderer.setRenderTarget(this.scene);
     this.drawScene(scene, camera);
+    inside?.draw(renderer, scene, camera as THREE.PerspectiveCamera);
+    if (!passes.length) { renderer.info.autoReset = true; return; }
     let from = this.scene!;
     passes.forEach((name, i) => {
       const last = i === passes.length - 1, to = last ? null : this.targets.get(INTO[name]!)!;

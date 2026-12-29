@@ -59,6 +59,7 @@ export class PlaneCams {
   private readonly headV = new THREE.Vector3();
 
   get inside(): boolean { return this.view === "cockpit"; }
+  private get aboard(): boolean { return this.view === "cockpit" || this.view === "wing" || this.view === "tail"; }
   /** On to the next view. */
   next(): PlaneView { this.set(PLANE_VIEWS[(PLANE_VIEWS.indexOf(this.view) + 1) % PLANE_VIEWS.length]!); return this.view; }
   set(v: PlaneView): void {
@@ -74,8 +75,7 @@ export class PlaneCams {
 
   turn(x: number, y: number, zoom: number): void {
     if (x || y) { this.idle = 0; }
-    const inside = this.view === "cockpit" || this.view === "wing" || this.view === "tail";
-    this.lookYaw += x * (inside ? 0.8 : 1); this.lookPitch += y * (inside ? 0.8 : 1);
+    const k = this.aboard ? 0.8 : 1; this.lookYaw += x * k; this.lookPitch += y * k;
     const v = this.view;
     if (v === "cockpit") { this.lookYaw = clamp(this.lookYaw, -2.35, 2.35); this.lookPitch = clamp(this.lookPitch, -0.75, 0.85); }
     else if (v === "wing") { this.lookYaw = clamp(this.lookYaw, -0.75, 0.85); this.lookPitch = clamp(this.lookPitch, -0.4, 0.55); }
@@ -89,7 +89,8 @@ export class PlaneCams {
   update(dt: number, f: Flown, ground: (x: number, z: number) => number): void {
     if (!this.placed) this.place(f);
     this.clock += dt; this.idle += dt;
-    if (this.idle > IDLE) { const k = 1 - Math.exp(-dt / HOME * Math.min(1, (this.idle - IDLE) / 0.6)); this.lookYaw -= this.lookYaw * k; this.lookPitch -= this.lookPitch * k; }
+    // (stood on the ground there's nowhere to be looking: aboard, it's left where it was turned to, as a car's seat has it)
+    if (this.idle > IDLE && (f.speed > 3 || !this.aboard)) { const k = 1 - Math.exp(-dt / HOME * Math.min(1, (this.idle - IDLE) / 0.6)); this.lookYaw -= this.lookYaw * k; this.lookPitch -= this.lookPitch * k; }
     const v = this.view, shake = this.shake * f.rough, n = this.clock;
     if (v === "chase" || v === "close") {
       const o = OUT[v];
