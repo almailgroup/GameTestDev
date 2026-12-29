@@ -160,7 +160,8 @@ others), then a model of that kind by weight; the car parks, camps and yards ask
 and so do the fuel stations' pumps and bays, the bus station's bays and the outskirts' farm and lorry
 spots (`src/world/real/bayCars.ts`; a bus or lorry bay stays empty while the catalog has no bus or
 lorry). Each traffic car crashes with its real mass (the kind's `mass`, read by `crash.ts`).
-The game calls each by its kind ("full-size SUV"), never its maker's name.
+The game calls each by its kind ("full-size SUV"), never its maker's name. The winter camps' dune
+buggy and quad bike are made in code (`src/world/traffic/sandCars.ts`), after no maker's.
 
 The licences: each model's is in the catalog and in
 [`public/assets/vehicles/CREDITS.md`](public/assets/vehicles/CREDITS.md) (written from the catalog,
