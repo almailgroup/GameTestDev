@@ -63,7 +63,8 @@ export class People {
     this.o.camera.getWorldDirection(_c); _c.y = 0; _c.normalize();
     let best: Walker | null = null, least = Infinity;
     for (const w of this.o.crowd.people) {
-      if (w.away || (w.mode !== "walk" && w.mode !== "stand") || w.active || w.fleeing) continue;
+      // (a family out with its children, on Gergean, isn't to be stopped)
+      if (w.away || w.cared || (w.mode !== "walk" && w.mode !== "stand") || w.active || w.fleeing) continue;
       const p = w.c.root.position, dx = p.x - me.x, dz = p.z - me.z, d = Math.hypot(dx, dz);
       if (d > REACH || d < 0.3 || Math.abs(p.y - me.y) > 1.6) continue;
       const off = Math.acos(Math.min(1, Math.max(-1, (dx * _c.x + dz * _c.z) / d)));

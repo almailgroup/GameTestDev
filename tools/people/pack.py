@@ -25,11 +25,12 @@ import numpy as np
 from scipy import ndimage
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
-from scipy.spatial import ConvexHull, cKDTree
+from scipy.spatial import ConvexHull, Delaunay, cKDTree
 import meshoptimizer as mo
 from PIL import Image
 
 import bake
+import collars
 import carry
 import cloth
 import faces
@@ -222,6 +223,37 @@ def thinner(P, k, target):
     P.lods = [idx if i == k else l for i, l in enumerate(P.lods)]
 
 
+# (where on a face things are: faces.landmarks)
+FACE = {}
+
+
+def lips_together(P, k, mouth, front):
+    """further off nobody's teeth are drawn, and the lips' edges, thinned one by one, gaped at the corners: what's open between them is sewn up"""
+    t = P.lods[k]
+    q = P.place[t]
+    e = np.sort(np.concatenate([q[:, :2], q[:, 1:], q[:, ::2]]), 1)
+    e, n = np.unique(e, axis=0, return_counts=True)
+    _, first = np.unique(P.place, return_index=True)
+    at = np.unique(e[n == 1])
+    used = np.unique(t)
+    of = {}
+    for i in used:
+        of.setdefault(int(P.place[i]), int(i))
+    v = np.array([of[int(a)] for a in at if int(a) in of])
+    v = v[(np.abs(P.pose[v, 1] - mouth) < 0.016) & (np.abs(P.pose[v, 0]) < 0.036) & (P.pose[v, 2] > front - 0.05)]
+    if len(v) < 3:
+        return 0
+    # (as seen from the front: the net between them, but for what bridges a lip itself)
+    out = []
+    for a, b, c in Delaunay(P.pose[v][:, :2] * [1, 4]).simplices:
+        f = np.array([v[a], v[b], v[c]])
+        x = P.pose[f]
+        m = np.cross(x[1] - x[0], x[2] - x[0])
+        out.append(f if m[2] > 0 else f[::-1])
+    P.lods = [np.concatenate([l, np.array(out, l.dtype)]) if i == k else l for i, l in enumerate(P.lods)]
+    return len(out)
+
+
 def bagged(P, points):
     """the largest part of a piece, as the hull of a few of its points spread as far apart as they'll go"""
     t = P.place[P.lods[1]]
@@ -333,6 +365,9 @@ def mesh_file(made, names, atlas, skin, bones, levels, shades, say, half=False, 
             P.lods = [*P.lods[:2], np.repeat(P.lods[1][:1, :1], 3, 1)]
         if name in NEAR:
             thinner(P, 0, NEAR[name])
+        if name.startswith("skin_"):
+            L = FACE[P.sex]
+            say("    lips together:", [lips_together(P, k, L["mouth"], L["front"]) for k in (1, 2)], "triangles")
         if name in LEGS:
             apart(P, 1, MIDDLE[name], LEGS[name][1], LEGS[name][0])
         elif name in MIDDLE:
@@ -517,7 +552,7 @@ def covers(w, made, say):
                     o_ /= np.maximum(1e-6, np.linalg.norm(o_, axis=1, keepdims=True))
                     far = np.where(q[:, 2] > 0, -0.004, 0.05)
                     hit = np.array([t.ray_cast((x - k * f).tolist(), k.tolist(), 0.07 + f)[3] is not None for x, k, f in zip(q, o_, far)])
-                hem = np.zeros(len(q), bool)
+                hem, straight = np.zeros(len(q), bool), hit.copy()
                 if not inner.startswith("skin"):
                     # (or straight out from the body's middle: a tail turned under looks the wrong way)
                     o_ = q * [1, 0, 1] - [0, 0, 0.02]
@@ -595,9 +630,12 @@ def covers(w, made, say):
                     hit &= ~((q[:, 2] > 0) & (q[:, 1] < 0.95) & (np.abs(q[:, 0]) < np.interp(q[:, 1], ys, edge) + CLOSES[g] + 0.09))
                 if inner == "bisht" and g.startswith("ghutra"):
                     hit &= ~((q[:, 2] > -0.01) & (q[:, 1] < 1.54) & (np.abs(q[:, 0]) < 0.24))
-                bare = (made[g].extra or {}).get("throat")
-                if bare and inner.startswith("skin"):
-                    hit &= ~((np.abs(q[:, 0]) < bare[0]) & (q[:, 1] > bare[1]) & (d[:, 2] > 0))
+                if inner.startswith("skin") and g in collars.OF:
+                    # (a neck is looked in at from over its collar, and between the collar's ends)
+                    a_, r_ = collars.about(q)
+                    looked = (r_ < 0.12) & (q[:, 1] > collars.foot(a_, s) - 0.012)
+                    gap = ~straight & (np.abs(a_) < 0.9) & (np.abs(q[:, 0]) < 0.075) & (q[:, 1] > 1.28) & (d[:, 2] > 0)
+                    hit &= ~(looked | ring(ring(ring(gap, np.logical_or), np.logical_or), np.logical_or))
                 if g in SCARVES and inner.startswith("skin"):
                     # (round the face it stands off the jaw and the cheeks, and is looked in under)
                     off = np.array([(lambda h: 0 if h is None else h - deep)(t.ray_cast((x - k * deep).tolist(), k.tolist(), reach)[3]) for x, k in zip(q, d)])
@@ -770,6 +808,7 @@ def write(w, made, folder, photos, say):
         with open(os.path.join(folder, name), "wb") as o:
             o.write(b"N9PP" + struct.pack("<II", VERSION, len(h)) + h + bytes(body))
 
+    FACE.update({s: faces.landmarks(w.figs[s]) for s in "mf"})
     file("people.bin", dict(common, fine=fine), *mesh_file(made, names, A, S, common["bones"], (0, 3), w.cache, say)[0])
     # (where the clothes are in a computer's picture is of no use to a phone)
     late = [n for n in names if n in LATER]

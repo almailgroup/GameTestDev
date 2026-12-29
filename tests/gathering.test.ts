@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { companyOf, eveningOfThem, handing, seating, thereAt, type Place } from "../src/world/real/diwaniyas/company";
+import { companyOf, eveningOfThem, goodPlace, handing, seating, thereAt, type Place } from "../src/world/real/diwaniyas/company";
 import { keeperOf, keepsFrom, keepsNight, SORTS, type Keeper } from "../src/world/real/diwaniyas/keepers";
 import { keepsOf } from "../src/world/real/blocks/keeps";
 import { inside } from "../src/world/real/blocks/mesh";
@@ -68,6 +68,8 @@ describe("where they sit", () => {
 describe("the rooms, with people in them", () => {
   it("can be gone round with a pot of coffee: no part of the floor's shut off by what stands on it, and nearly everybody can be handed a cup", () => {
     let seats = 0, served = 0;
+    const few: string[] = [];
+    let rooms = 0;
     for (const [i, j] of [[-12, 13], [9, 6], [5, 6]] as const) planned(i, j).local.forEach((l, n) => {
       const k = l.plan && keeperOf(keepsOf(l.plan));
       if (!k) return;
@@ -80,9 +82,15 @@ describe("the rooms, with people in them", () => {
         const all = [...parts.values()].sort((a, b) => b.n - a.n), ok = here.filter(s => handing(g, all[0]!, { x: s.x, z: s.z, yaw: s.yaw, low: !!s.low })).length;
         expect((all[1]?.n ?? 0) * c * c, `${i}_${j} ${n} ${k.sort}`).toBeLessThan(1);
         expect(ok / here.length, `${i}_${j} ${n} ${k.sort}`).toBeGreaterThan(0.65);
+        const good = here.filter(s => goodPlace(g, all[0]!, { x: s.x, z: s.z, yaw: s.yaw, low: !!s.low })).length;
+        expect(good, `${i}_${j} ${n} ${k.sort}`).toBeGreaterThanOrEqual(3);
+        rooms++;
+        if (good < 5) few.push(`${i}_${j} ${n} ${k.sort} ${good} of ${here.length}`);
         seats += here.length; served += ok;
       }
     });
+    // (five or more of them's a gathering: only the odd smallest room has fewer)
+    expect(few.length / rooms, few.join()).toBeLessThan(0.02);
     expect(served / seats).toBeGreaterThan(0.97);
   }, 90000);
 });

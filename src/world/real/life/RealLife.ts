@@ -405,6 +405,11 @@ export class RealLife {
     if (this.o.life && l.places.length) this.o.life.add([], l.places);
   }
 
+  /** the doors of one kind (a mosque's) in the streets round you */
+  *doorsOf(what: Hangout["what"]): Generator<Hangout> { for (const l of this.tiles.values()) for (const h of l.places) if (h.kind === "enter" && h.what === what) yield h; }
+  /** where people stop, sit or go in within `r` m */
+  *placesBy(x: number, z: number, r: number): Generator<Hangout> { for (const l of this.tiles.values()) for (const h of l.places) if (Math.hypot(h.x - x, h.z - z) < r) yield h; }
+
   private dropSpots(l: TileLife): void {
     this.parking.drop(l.key);
     if (this.o.life && l.places.length) this.o.life.remove([], l.places);

@@ -17,7 +17,7 @@
  *   at any level of detail, and all tiles read the same field, so nothing shows a seam.
  */
 import { TILE } from "./geo";
-import { SHELTER, basinWall } from "./harbour";
+import { SHELTERS, basinWall } from "./harbour";
 
 export const SAND = 0, ROCK = 1, WALL = 2, QUAY = 3;
 /** how many kinds */
@@ -64,6 +64,8 @@ export interface ShoreData {
 
 export const SHORE_MAGIC = 0x31534b52;
 const Q = 64;
+/** Banks of a channel boats go through, tagged as bare shore: they're rip-rap, and the water at their foot is deep enough for a dhow (Souq Sharq's way out to sea). [x0, z0, x1, z1] */
+const BANKS: readonly (readonly [number, number, number, number])[] = [[770, -1926, 900, -1845], [944, -1984, 1050, -1925]];
 
 /** a coastline vertex's key (its 1/64 m coordinates, as the street tiles have them) */
 export const vertexKey = (x: number, z: number): number => (Math.round(x * Q) + 16777216) * 33554432 + (Math.round(z * Q) + 16777216);
@@ -78,7 +80,9 @@ export function decodeShore(bytes: ArrayBuffer | ArrayBufferView): ShoreData {
   const kinds = new Map<number, number>();
   for (let k = 0; k < nv; k++, off += 10) {
     const x = dv.getInt32(off, true), z = dv.getInt32(off + 4, true);
-    kinds.set((x + 16777216) * 33554432 + (z + 16777216), dv.getUint8(off + 8) | (dv.getUint8(off + 9) << 4));
+    let a = dv.getUint8(off + 8), b = dv.getUint8(off + 9);
+    if (BANKS.some(([x0, z0, x1, z1]) => x > x0 * Q && x < x1 * Q && z > z0 * Q && z < z1 * Q)) { if (a === SAND) a = ROCK; if (b === SAND) b = ROCK; }
+    kinds.set((x + 16777216) * 33554432 + (z + 16777216), a | (b << 4));
   }
   const heads: [number, number, number, number, number][] = [];
   for (let k = 0; k < nm + np; k++, off += 8) heads.push([dv.getUint16(off, true), dv.getUint8(off + 2), dv.getUint8(off + 3), dv.getUint16(off + 4, true), dv.getInt16(off + 6, true)]);
@@ -289,7 +293,11 @@ export const SHORE_GLSL = /* glsl */ `
   // the kinds' weights from the blended kind
   vec4 shoreKinds(float k) { return max(vec4(0.0), 1.0 - abs(vec4(k) - vec4(0.0, 1.0, 2.0, 3.0))); }
   // how much of the open sea's swell and surf gets here: hardly any behind a harbour's breakwaters
-  float shoreSwell(vec2 xz) { return 0.12 + 0.88 * smoothstep(${(SHELTER[2] - 12).toFixed(1)}, ${(SHELTER[2] + 18).toFixed(1)}, distance(xz, vec2(${SHELTER[0].toFixed(1)}, ${SHELTER[1].toFixed(1)}))); }
+  float shoreSwell(vec2 xz) {
+    float open = 1.0;
+${SHELTERS.map(([x, z, r]) => `    open = min(open, smoothstep(${(r - 12).toFixed(1)}, ${(r + 18).toFixed(1)}, distance(xz, vec2(${x.toFixed(1)}, ${z.toFixed(1)}))));`).join("\n")}
+    return 0.12 + 0.88 * open;
+  }
   float shoreRamp(float t) { t = clamp(t, 0.0, 1.0); return t * (2.0 - t); }
   // the sea floor e m out (seaBed in shore.ts)
   float shoreBed(float e, vec4 w, float floorH) {

@@ -18,7 +18,7 @@ import { boundsOf, drawIn, splitPoly } from "./poly";
 import { flightOf, layoutStorey, type Doorway, type Room, type RoomKind, type Storey } from "./layout";
 import { furnish, homeFor, type Face, type Furnished, type Home, type Shape } from "./furnish";
 import { mat, Mesher, Pat, RoomLight, type InteriorArrays, type Mat, type Pane } from "./mesher";
-import { walkOf, type Walk } from "./walk";
+import { ROW, walkOf, type Walk } from "./walk";
 
 /** how a door that opens looks and moves */
 export const LEAVES = ["timber", "glass", "steel", "gate", "shutter", "lift", "slide"] as const;
@@ -455,9 +455,9 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
     const solidF = sh.faces.filter(f => f.kind !== "open");
     const dark = (x: number, z: number): number => { let d = 9; for (const f of solidF) { const t = Math.max(0, Math.min(f.len, (x - f.a[0]) * f.ux + (z - f.a[1]) * f.uz)); d = Math.min(d, hyp(f.a[0] + f.ux * t - x, f.a[1] + f.uz * t - z)); } return 1 - 0.34 * Math.exp(-d / 0.3); };
     const isStair = room.kind === "stairs", floorPieces: P2[][] = isStair && st.down ? splitPoly(sh.pts, "z", zA).hi : [sh.pts];
-    // (a mosque's carpet runs as it's prayed on: its niches point to Mecca, its rows' lines just behind the feet)
-    const R = F.rows, back = R ? 1.82 - R.at[0] * R.to[0] - R.at[1] * R.to[1] : 0;
-    for (const piece of floorPieces) tiles(piece, 0, true, F.floor, dark, R ? (x, z) => [x * R.to[1] - z * R.to[0], x * R.to[0] + z * R.to[1] + back] : undefined);
+    // (a mosque's carpet runs as it's prayed on: its niches point to Mecca, its rows' lines just behind the feet, a niche to each man)
+    const R = F.rows, back = R ? ROW.lead + 0.12 - R.at[0] * R.to[0] - R.at[1] * R.to[1] : 0, side = R ? ROW.wide / 2 - R.at[0] * R.to[1] + R.at[1] * R.to[0] : 0;
+    for (const piece of floorPieces) tiles(piece, 0, true, F.floor, dark, R ? (x, z) => [x * R.to[1] - z * R.to[0] + side, x * R.to[0] + z * R.to[1] + back] : undefined);
     if (F.border && !isStair) band(sh.faces, F.border.in, F.border.m);
     const ceilings: P2[][] = isStair && st.up ? splitPoly(sh.pts, "z", zA).hi : tall && room.kind === "prayer" ? roundOpen(sh.pts, tall) : [sh.pts];
     for (const piece of ceilings) tiles(piece, st.ceil, false, F.ceil, dark);

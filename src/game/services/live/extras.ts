@@ -61,6 +61,8 @@ export class Extra {
   within(hall: Hall | undefined, next?: () => boolean): void { const t = this.task as Task; t.hall = hall; t.next = next; if (hall) this.w.floored = true; }
   /** holding something out, or taking it */
   give(): void { this.crowd.mannersOf(this.w).start("give", 1.3); }
+  /** Done with, where they are: they're the city's again, and go about their own affairs from there. */
+  release(): void { if (this.w.task === this.task) this.w.task = undefined; }
   /** They're gone. */
   leave(): void { if (this.w.task === this.task) { this.w.task = undefined; this.w.carry = null; if (!this.w.away) this.crowd.park(this.w); } }
 }

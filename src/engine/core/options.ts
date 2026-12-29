@@ -1,5 +1,6 @@
 import { devOption } from "./dev";
 import type { Quality } from "./device";
+import { SEASONS, type SeasonChoice } from "../../world/life/season";
 
 /**
  * Everything the player sets, kept on this device under one key and holding only what they changed:
@@ -15,6 +16,7 @@ export type People = "few" | "some" | "many" | "crowded";
 export type View = "near" | "medium" | "far" | "ultra";
 export type Weather = "clear" | "few" | "partly" | "cloudy" | "overcast" | "winter" | "storm" | "mist" | "haze" | "toz";
 export type SpeedUnit = "kmh" | "mph";
+export type BoatView = "chase" | "helm" | "bow";
 export type PlaneView = "chase" | "close" | "cockpit" | "wing" | "tail" | "flyby";
 export type DriveView = "behind" | "seat";
 export type WalkView = "behind" | "eyes";
@@ -40,6 +42,8 @@ export interface OptionValues {
   "sound.on": boolean;
   /** 0 … 1 */
   "sound.volume": number;
+  /** the call to prayer's own volume, 0 (off) … 1 */
+  "sound.prayer": number;
   /** how fast the view turns, × the game's own */
   "controls.mouse": number;
   "controls.touch": number;
@@ -58,6 +62,8 @@ export interface OptionValues {
   "gameplay.walkView": WalkView;
   /** the view flying a plane (playground/fly/PlaneCams.ts) */
   "gameplay.planeView": PlaneView;
+  /** the view driving a boat (playground/sea/BoatCams.ts) */
+  "gameplay.boatView": BoatView;
   /** the plane's computers fly with you, or leave most of it to you */
   "gameplay.flightHelp": "full" | "less";
   /** the small cross by the speed that leads down to a runway */
@@ -73,7 +79,9 @@ export interface OptionValues {
   "gameplay.cameraPictures": boolean;
   /** the player's wardrobe (engine/character/people/player.ts): the outfit; with a dishdasha, what's on the head, how it's draped and the robe's colour; else which of the outfit's sets of colours */
   "you.wears": "dishdasha" | "shirt" | "polo" | "teeJeans" | "office" | "suit" | "sweater" | "sport";
-  "you.head": "ghutra" | "shemagh" | "cap" | "bare";
+  "you.head": "ghutra" | "shemagh" | "cap" | "kumma" | "massar" | "bare";
+  /** how the dishdasha is cut: Kuwait's stand collar, the Emirates' bare neck and long tassel, Oman's with a short one to the side */
+  "you.cut": "kuwait" | "uae" | "oman";
   /** the cloth itself ("own": plain white, or the usual red check), how it's worn, and the cord on it */
   "you.cloth": "own" | "selfCheck" | "selfStripe" | "cream" | "wool_brown" | "wool_grey" | "wool_navy" | "wool_olive" | "wool_beige" | "shemaghBold" | "shemaghBorder" | "shemaghWorked";
   "you.drape": "classic" | "soft" | "peak" | "flat" | "back" | "side" | "over" | "up" | "cross" | "wrap" | "cobra" | "loose" | "turban";
@@ -89,6 +97,8 @@ export interface OptionValues {
   /** how long a day lasts, minutes (0: the clock stands) */
   "world.day": number;
   "world.weather": Weather;
+  /** the time of year in the city (world/life/season.ts): auto: Ramadan when it really is */
+  "world.season": SeasonChoice;
   /** × the game's own */
   "access.shake": number;
   "access.widen": boolean;
@@ -119,6 +129,7 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "display.awake": [false, bool],
   "sound.on": [true, bool],
   "sound.volume": [0.8, num(0, 1)],
+  "sound.prayer": [1, num(0, 1)],
   "controls.mouse": [1, num(0.2, 3)],
   "controls.touch": [1, num(0.2, 3)],
   "controls.stick": [1, num(0.2, 3)],
@@ -131,6 +142,7 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "gameplay.driveView": ["behind", one("behind", "seat")],
   "gameplay.walkView": ["behind", one("behind", "eyes")],
   "gameplay.planeView": ["chase", one("chase", "close", "cockpit", "wing", "tail", "flyby")],
+  "gameplay.boatView": ["chase", one("chase", "helm", "bow")],
   "gameplay.flightHelp": ["full", one("full", "less")],
   "gameplay.landingGuide": [true, bool],
   "gameplay.miniMap": [true, bool],
@@ -141,7 +153,8 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "gameplay.placeNames": [true, bool],
   "gameplay.cameraPictures": [true, bool],
   "you.wears": ["dishdasha", one("dishdasha", "shirt", "polo", "teeJeans", "office", "suit", "sweater", "sport")],
-  "you.head": ["ghutra", one("ghutra", "shemagh", "cap", "bare")],
+  "you.head": ["ghutra", one("ghutra", "shemagh", "cap", "kumma", "massar", "bare")],
+  "you.cut": ["kuwait", one("kuwait", "uae", "oman")],
   "you.cloth": ["own", one("own", "selfCheck", "selfStripe", "cream", "wool_brown", "wool_grey", "wool_navy", "wool_olive", "wool_beige", "shemaghBold", "shemaghBorder", "shemaghWorked")],
   "you.drape": ["classic", one("classic", "soft", "peak", "flat", "back", "side", "over", "up", "cross", "wrap", "cobra", "loose", "turban")],
   "you.agal": ["own", one("own", "thin", "thick", "cords", "gold")],
@@ -154,6 +167,7 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "world.time": [null, num(0, 24)],
   "world.day": [48, num(0, 1440)],
   "world.weather": ["clear", one("clear", "few", "partly", "cloudy", "overcast", "winter", "storm", "mist", "haze", "toz")],
+  "world.season": ["auto", one("auto", "off", "gergean", ...SEASONS)],
   "access.shake": [1, num(0, 1)],
   "access.widen": [true, bool],
   "access.gentleFlash": [false, bool],
@@ -338,6 +352,7 @@ export class Options {
     say("time", "world.time", s => { const h = Number(s) || 0; return h >= 0 && h <= 24 ? h : (h % 24 + 24) % 24; });
     say("day", "world.day", s => Math.max(0, Number(s) || 0));
     say("weather", "world.weather", s => s);
+    say("season", "world.season", s => s);
     say("clouds", "graphics.clouds", s => s);
     say("fog", "graphics.fog", switched);
     say("dof", "graphics.dof", switched);

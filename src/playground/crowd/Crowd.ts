@@ -125,6 +125,11 @@ export interface Walker {
   knock: THREE.Vector2;
   /** while their body is physics (hit, stumbling, falling, down) */
   active?: ActiveRagdoll;
+  /**
+   * A child, or whoever's out with one: nobody hits, shoves, barges or frightens them, nothing thrown or
+   * driven touches them, and they aren't on a road, whatever anybody does. It's where they last stood off it.
+   */
+  cared?: { x: number; z: number };
   /** seconds until they can be barged into again */
   bumped: number;
   /** stepping out of the player's way (the sample's avoidance clips), and when they last did */
@@ -196,6 +201,8 @@ export interface Walker {
   manners?: Manners;
   /** what they carry */
   carry?: "bag" | "phone" | null;
+  /** the bag's a child's of cloth, for Gergean */
+  cloth?: boolean;
   /** their own phone, out just now: read, or at the ear; till when, and when it may next come out */
   phone?: "read" | "call" | null;
   phoneTill?: number;
@@ -205,6 +212,10 @@ export interface Walker {
   rovePitch?: number;
   roveTill?: number;
   roveNext?: number;
+  /** sat at a table: how high its top is (world y), and how far before them the wrists lie on it, m; they sit up to it, forearms on its edge */
+  table?: { top: number; edge: number };
+  /** at prayer in a mosque: hands folded, eyes down, not looking about; or with his mind on his shoes at its racks */
+  quiet?: "prayer" | "shoes";
   /** how many idle breaks they've had (they go through them in their own order) */
   broke?: number;
   /** what their hands were last at, standing about (not the same thing twice running) */
@@ -255,7 +266,7 @@ export interface Walker {
   /** the seat's a cushion on the ground (engine/animation/FloorSit): how they fold their legs; the cushion's top and the ground before it (world y) */
   low?: { sit: FloorSit; seat: number; floor: number };
   /** a coffee or a tea in hand (their director gives them one), sipped now and then (see world/life/Sip) */
-  cup?: "coffee" | "tea" | "gahwa" | "chai";
+  cup?: "coffee" | "tea" | "water" | "gahwa" | "chai";
   /** (a little cup of coffee from a pot, or a finger glass of tea, at somebody's: Carried.ts); held out to somebody */
   offers?: boolean;
   /** (and his own hand's still empty, held out for one) */
@@ -301,6 +312,8 @@ export interface Director {
 
 /** the ground speeds the sample's walks go at (m/s, a 1.75 m body): what a stride and a beat of the clip are measured by; and the pace they look most like it at */
 const GAIT = { Neutral: 1.95, Relaxed: 1.61, run: 4.9 } as const, AMBLE = 1.4;
+/** sat up to a table: how far forward their back is from the waist up, radians (the seat has their hips leant back) */
+const AT_TABLE = 0.26;
 /** indoors: how long they wait for somebody who's in their way, s (you; anybody else: twice that of stepping about them, and they go straight on by), how fast they squeeze past you then, m/s, and how long they may nudge you doing it, s (the first of them: nobody again for `AGAIN` s); and how near they come to you before they wait, m */
 const WAITS = { you: 5, them: 2 }, SQUEEZE = 0.4, NUDGE = 0.35, AGAIN = 20, BY = 0.45;
 /** (the steering's own, used again for each) */
@@ -451,6 +464,8 @@ export class Crowd {
 
   /** what's flying about (set each frame): people near enough to see look at it and cover up */
   threats: Threat[] = [];
+  /** where the children are, and those out with them (Walker.cared), for whoever's driving (drive/spare.ts) */
+  readonly cared: THREE.Vector3[] = [];
   gravity = 9.81;
   /** the player, steered around */
   readonly avoid = new THREE.Vector3(1e6, 0, 1e6);
@@ -610,7 +625,7 @@ export class Crowd {
   private startDodge(w: Walker): boolean {
     const p = w.c.root.position, s = w.c.scale;
     // (not in a building: the clip knows nothing of the shelves; `separate` eases them out of your way where there's room; nor for somebody on the balcony over them)
-    if (w.floored || Math.abs(this.avoid.y - p.y) > 1.5) return false;
+    if (w.floored || w.cared || Math.abs(this.avoid.y - p.y) > 1.5) return false;
     const ax = p.x - this.avoid.x, az = p.z - this.avoid.z, d = Math.hypot(ax, az);
     if (d > 0.95 * s || d < 1e-3 || this.time < (w.dodged ?? -9) + 2.5 || w.watch) return false;
     // away from the player, in their own frame (+x to their left, +z ahead)
@@ -727,6 +742,8 @@ export class Crowd {
       balance: 0,
       knock: new THREE.Vector2(),
       from: new THREE.Vector3(),
+      cared: undefined,
+      cloth: undefined,
       fleeing: false,
       bumped: 0,
       // (the bold fight back; nervous people never do)
@@ -749,7 +766,7 @@ export class Crowd {
       undefined, roveNext: undefined, broke: undefined, did: undefined, offbeat: undefined, beatAt: undefined, seatIn: undefined, seatOut: undefined,
       seatRise: undefined, seatUp: undefined, seatWay: undefined, late: undefined, keen: undefined, waiting: undefined, bagHue: undefined, near2:
       undefined, glance: undefined, glanceTill: undefined, near: undefined, low: undefined, ease: undefined, face: undefined, post: undefined, slack: undefined, gaze:
-      undefined, eyes: undefined, fidget: undefined, stepping: undefined, seat: undefined, offers: undefined, empty: undefined, layer: undefined, cup: undefined, sip: undefined, away: undefined, task:
+      undefined, quiet: undefined, table: undefined, eyes: undefined, fidget: undefined, stepping: undefined, seat: undefined, offers: undefined, empty: undefined, layer: undefined, cup: undefined, sip: undefined, away: undefined, task:
       undefined,
     };
   }
@@ -1088,9 +1105,12 @@ export class Crowd {
     w.hold = w.ghost = w.onRoad = w.floored = false;
     w.low?.sit.undo();
     w.seat = w.seatWay = w.low = undefined;
+    w.table = w.cared = w.cloth = undefined;
     w.manners?.reset();
     w.c.root.visible = false;
     w.c.root.position.y = -1000;
+    w.quiet = undefined;
+    if (w.c.barefoot) w.c.feet(false, true, true);
     if (w.body) { this.world?.remove(w.body); w.body = undefined; }
   }
 
@@ -1813,6 +1833,9 @@ export class Crowd {
     }
     dt = whole;
     this.separate(dt);
+    // (whatever moved them: not onto a road)
+    this.cared.length = 0;
+    if (this.led) for (const w of this.people) if (w.cared && !w.away) { const p = w.c.root.position; this.cared.push(p); if (this.led.footing.road(p.x, p.z)) { p.x = w.cared.x; p.z = w.cared.z; } else { w.cared.x = p.x; w.cared.z = p.z; } }
     // feet on the ground, held still while they're down (for those near enough to see)
     if (this.ground) {
       for (const w of this.people) {
@@ -1962,7 +1985,7 @@ export class Crowd {
 
   /**
    * Nobody stands inside anybody else: people (and you) closer than their bodies allow are eased
-   * apart, each by their share (someone held still doesn't move; you don't either). Small and gradual,
+   * apart, each by their share (someone held still doesn't move, nor one in a row at prayer, shoulder to shoulder; you don't either). Small and gradual,
    * so it reads as a sidestep, and the feet step to follow.
    */
   private separate(dt: number): void {
@@ -1970,7 +1993,7 @@ export class Crowd {
     for (let i = 0; i < people.length; i++) {
       const a = people[i]!;
       if (a.away || a.active || a.mode === "physical" || a.ghost) continue;
-      const pa = a.c.root.position, ra = this.radius(a) + 0.05, ma = a.mode === "held" || a.seat ? 0 : 1;
+      const pa = a.c.root.position, ra = this.radius(a) + 0.05, ma = a.mode === "held" || a.seat || a.quiet === "prayer" ? 0 : 1, mine = a.cared ? 0 : ma;
       for (let j = i + 1; j < people.length; j++) {
         const b = people[j]!;
         if (b.away || b.active || b.mode === "physical" || b.ghost) continue;
@@ -1983,20 +2006,22 @@ export class Crowd {
         if (d2 >= want * want || Math.abs(pa.y - pb.y) > 1.2) continue;
         const d = Math.sqrt(d2) || 1e-3;
         const nx = d2 > 1e-8 ? dx / d : Math.cos(i * 2.4), nz = d2 > 1e-8 ? dz / d : Math.sin(i * 2.4);
-        const mb = b.mode === "held" || b.seat ? 0 : 1;
-        if (ma + mb === 0) continue;
-        const shove = Math.min(want - d, most), sa = (shove * ma) / (ma + mb), sb = (shove * mb) / (ma + mb);
+        // (children, and whoever's with them, are nobody's to push but one another's)
+        const mb = b.cared && !a.cared ? 0 : b.mode === "held" || b.seat || b.quiet === "prayer" ? 0 : 1;
+        const m = a.cared && !b.cared ? 0 : ma;
+        if (m + mb === 0) continue;
+        const shove = Math.min(want - d, most), sa = (shove * m) / (m + mb), sb = (shove * mb) / (m + mb);
         // (not into a wall, or a parked car)
         this.ease(a, -nx * sa, -nz * sa, dt);
         this.ease(b, nx * sb, nz * sb, dt);
       }
       // and out of your way
       const dx = pa.x - a0.x, dz = pa.z - a0.z, want = ra + 0.3, d2 = dx * dx + dz * dz;
-      if (ma && d2 < want * want && d2 > 1e-8 && Math.abs(pa.y - a0.y) < 1.5) {
+      if (mine && d2 < want * want && d2 > 1e-8 && Math.abs(pa.y - a0.y) < 1.5) {
         const d = Math.sqrt(d2), sh = Math.min(want - d, most);
         this.ease(a, (dx / d) * sh, (dz / d) * sh, dt);
       }
-      if (ma && a.aside) { if (a.aside.until > this.time) this.ease(a, a.aside.x * 1.4 * dt, a.aside.z * 1.4 * dt, dt); else a.aside = undefined; }
+      if (mine && a.aside) { if (a.aside.until > this.time) this.ease(a, a.aside.x * 1.4 * dt, a.aside.z * 1.4 * dt, dt); else a.aside = undefined; }
     }
   }
   /** Your car's creeping up to them: they step out of its way, (x, z) being which (a unit); told again while they're in it. */
@@ -2022,6 +2047,7 @@ export class Crowd {
   private lookAround(w: Walker): void {
     const p = w.c.root.position;
     let at: THREE.Vector3 | null = null, want = 0;
+    if (w.quiet && w.mode === "stand") { this.bearingOf(w).turnTo(0, w.quiet === "prayer" ? -0.36 : -0.55, 1); return; }
     if (w.alert && this.time < (w.alertTill ?? 0)) { at = w.alert; want = 1; }
     else if (w.watch && w.mode === "stand") { at = w.watch; want = 1; }
     else if (w.mode === "walk" || w.mode === "stand" || w.mode === "lineup") {
@@ -2100,7 +2126,9 @@ export class Crowd {
     const phone = w.phone ?? (w.carry === "phone" && w.mode === "stand" && !w.gaze ? "read" : null);
     const held: Rest | null = phone && (upright || seated) && !w.fleeing && !w.dodge && !w.watch ? (phone === "call" ? "call" : "phone") : null;
     const free = upright && !held && !w.fleeing && !w.dodge && !w.cup && !w.carry && !w.watch && !m?.busy && (w.fidgetUntil ?? 0) <= this.time;
-    if (held) { if (!bear.doing || bear.doing === held) bear.hands(held, 1.2); else bear.drop(); }
+    if (w.quiet === "prayer" && upright && w.v < 0.15) { if (!bear.doing || bear.doing === "clasp") bear.hands("clasp", 1.2); else bear.drop(); }
+    else if (seated && w.table !== undefined && !held) { bear.top = w.table.top; bear.edge = w.table.edge; bear.lone = !!w.cup || !!m?.busy; if (!bear.doing || bear.doing === "table") bear.hands("table", 1.2); else bear.drop(); }
+    else if (held) { if (!bear.doing || bear.doing === held) bear.hands(held, 1.2); else bear.drop(); }
     else if (bear.doing && !free) bear.drop();
     else if (free && !w.floored && this.dust > 0.5 && who.is.bold < 0.72) {
       // (a dust storm: a hand over the nose and mouth, all but the hardiest)
@@ -2115,7 +2143,7 @@ export class Crowd {
       else bear.drop();
     } else if (free && !bear.doing && w.mode === "stand" && w.v < 0.15 && Math.random() < dt * who.busy) this.fiddle(w, bear);
     // (sat down: the back as they sit, at their ease or on the edge of the seat; the head still looks about)
-    bear.apply(dt, { yaw: w.heading, v: w.v, turn, on: upright || seated ? 1 : 0, arms: !free && !bear.doing, far: d2 > 13 * 13, sit: seated ? who.sits : undefined, stood: w.stance?.weight ?? 0 });
+    bear.apply(dt, { yaw: w.heading, v: w.v, turn, on: upright || seated ? 1 : 0, arms: !free && !bear.doing, far: d2 > 13 * 13, sit: seated ? (w.table ? 0 : who.sits) : undefined, up: seated && w.table ? AT_TABLE + 0.4 * who.sits : undefined, stood: w.stance?.weight ?? 0 });
   }
 
   /**
@@ -2154,7 +2182,7 @@ export class Crowd {
   private phoning(w: Walker, dt: number): void {
     const who = w.persona;
     if (who.own !== "phone") return;
-    const now = this.time, can = (w.mode === "walk" || w.mode === "stand") && !w.fleeing && now >= (w.late ?? 0) && !w.watch && !w.eyes && !w.near2 && !(w.seat && (w.seatIn !== undefined || w.seatUp)) && !w.carry && !w.cup;
+    const now = this.time, can = !w.quiet && w.table === undefined && (w.mode === "walk" || w.mode === "stand") && !w.fleeing && now >= (w.late ?? 0) && !w.watch && !w.eyes && !w.near2 && !(w.seat && (w.seatIn !== undefined || w.seatUp)) && !w.carry && !w.cup;
     if (w.phone) {
       // (put away to cross a road, if it's being read; and when somebody they know turns up)
       if (!can || now > (w.phoneTill ?? 0) || (w.phone === "read" && (w.onRoad || (w.mode === "walk" && !who.reads)))) { w.phone = null; w.phoneNext = now + 15 + 70 * Math.random(); }
@@ -2239,7 +2267,7 @@ export class Crowd {
     if (dv < 1.5) return;
     const k = THREE.MathUtils.clamp((dv - 1.5) / 7, 0, 1), reach = 16 + 22 * k;
     for (const w of this.people) {
-      if (w.away || w.fleeing || w.floored || (w.mode !== "walk" && w.mode !== "stand")) continue;
+      if (w.away || w.cared || w.fleeing || w.floored || (w.mode !== "walk" && w.mode !== "stand")) continue;
       const p = w.c.root.position, d = Math.hypot(p.x - x, p.z - z), who = w.persona;
       if (d > reach) continue;
       this.alertTo(w, x, z, 1.6 + 3 * k + 2.5 * Math.random(), d < 10 ? 0.55 + 0.45 * k : 0.3);
@@ -2258,7 +2286,7 @@ export class Crowd {
 
   /** Something at (x, z) they can't help looking at for `secs`; `k`, how much it makes them jump. */
   alertTo(w: Walker, x: number, z: number, secs: number, k: number): void {
-    if (this.time < (w.calmAt ?? 0)) return;
+    if (w.cared || this.time < (w.calmAt ?? 0)) return;
     w.calmAt = this.time + 2.5;
     const p = w.c.root.position;
     (w.alert ??= new THREE.Vector3()).set(x, p.y + 1.1, z);
@@ -2377,7 +2405,7 @@ export class Crowd {
   struckBy(at: THREE.Vector3, r: number, j: THREE.Vector3, s: FightSettings = FIGHT, came?: THREE.Vector3): Walker | null {
     let who: Walker | null = null, zone: ReturnType<typeof bodyZone> = null;
     for (const w of this.people) {
-      if (w.away || w.mode === "getup" || w.mode === "held") continue;
+      if (w.away || w.cared || w.mode === "getup" || w.mode === "held") continue;
       const p = w.c.root.position;
       if (Math.hypot(p.x - at.x, p.z - at.z) > 1.2) continue;
       const z = bodyZone(w.c, at, r, 0.05, came);
@@ -2418,7 +2446,7 @@ export class Crowd {
     // the fist and forearm drive through: what's touching the line from the elbow to the fist
     for (const w of this.people) {
       // (not whoever's being edited in the panel: they stand still for it)
-      if (w.away || w.mode === "held" || (w.active && w.active.state !== "balance")) continue;
+      if (w.away || w.cared || w.mode === "held" || (w.active && w.active.state !== "balance")) continue;
       const p = w.c.root.position;
       if (Math.hypot(p.x - fist.x, p.z - fist.z) > 1.2) continue;
       const z = strikeZone(w.c, fist, elbow);
@@ -2451,7 +2479,7 @@ export class Crowd {
     const speed = Math.hypot(vel.x, vel.z);
     if (speed < 2.2) return null;
     for (const w of this.people) {
-      if (w.away || w.bumped > 0 || w.mode === "getup" || w.mode === "held" || (w.active && w.active.state !== "balance")) continue;
+      if (w.away || w.cared || w.bumped > 0 || w.mode === "getup" || w.mode === "held" || (w.active && w.active.state !== "balance")) continue;
       const p = w.c.root.position;
       const dx = p.x - at.x, dz = p.z - at.z, d = Math.hypot(dx, dz);
       const cap = capsuleFor(w.c.params.height / 100, w.c.params.weight, w.c.params.muscle, w.c.mass);
@@ -2478,7 +2506,7 @@ export class Crowd {
   /** A blow lands: their body becomes physics (if it isn't), takes the push and loses balance. */
   /** Pushed away from `from`, both hands on the chest, with `n` N·s: back a step or two, seldom down. */
   shove(w: Walker, from: THREE.Vector3, n: number): void {
-    if (w.away || w.mode === "getup" || w.mode === "held" || (w.active && w.active.state !== "balance")) return;
+    if (w.away || w.cared || w.mode === "getup" || w.mode === "held" || (w.active && w.active.state !== "balance")) return;
     const p = w.c.root.position, d = Math.hypot(p.x - from.x, p.z - from.z) || 1;
     w.bumped = 1.2;
     w.from.copy(from);
@@ -2490,13 +2518,14 @@ export class Crowd {
 
   /** Done for: driven back the way of `dir` at `v` m/s into what's behind them, and down it they go. */
   finish(w: Walker, dir: THREE.Vector3, v: number): void {
-    if (w.away || w.mode === "held") return;
+    if (w.away || w.cared || w.mode === "held") return;
     const chest = w.c.bone("spine_03")?.getWorldPosition(new THREE.Vector3()) ?? w.c.root.position.clone().setY(w.c.root.position.y + 1.3);
     w.balance = 0;
     this.blow(w, new THREE.Vector3(dir.x, 0, dir.z).normalize().multiplyScalar(w.c.mass * v), chest, 1);
   }
 
   private blow(w: Walker, j: THREE.Vector3, at: THREE.Vector3, stun: number): void {
+    if (w.cared) return;
     this.alarm(w.c.root.position, w);
     w.punch?.cancel();
     w.punch?.undo();
@@ -2506,7 +2535,7 @@ export class Crowd {
 
   /** From animation to physics: an active ragdoll in the pose they're in, moving as they were. */
   private goPhysical(w: Walker): void {
-    if (!this.world) return;
+    if (!this.world || w.cared) return;
     const c = w.c;
     c.wake();
     const moving = w.mode === "walk" || w.mode === "lineup";
@@ -2533,7 +2562,7 @@ export class Crowd {
   /** Out of the way of something coming: a quick few steps to (x, z), away from (fromX, fromZ). */
   scare(w: Walker, x: number, z: number, fromX: number, fromZ: number): void {
     const led = this.led, p = w.c.root.position;
-    if (!led || w.fleeing || !this.restful(w)) return;
+    if (!led || w.cared || w.fleeing || !this.restful(w)) return;
     w.from.set(fromX, p.y, fromZ);
     const to = led.fleeTo(w, x - p.x, z - p.z);
     if (!to) return;
@@ -2554,7 +2583,7 @@ export class Crowd {
    */
   private alarm(at: THREE.Vector3, hurt: Walker): void {
     for (const o of this.people) {
-      if (o === hurt || o.away || (o.mode !== "walk" && o.mode !== "stand") || o.fleeing) continue;
+      if (o === hurt || o.away || o.cared || (o.mode !== "walk" && o.mode !== "stand") || o.fleeing) continue;
       const d = o.c.root.position.distanceTo(at);
       if (d > 11 || d < 0.5) continue;
       if (o.persona.onFight === "flee" || (o.persona.onFight === "watch" && d < 2.5)) {
@@ -2604,6 +2633,7 @@ export class Crowd {
 
   /** Run off, away from whoever hit them. */
   private flee(w: Walker): void {
+    if (w.cared) return;
     const p = w.c.root.position;
     const away = new THREE.Vector2(p.x - w.from.x, p.z - w.from.z);
     if (away.lengthSq() < 1e-4) away.set(Math.random() - 0.5, Math.random() - 0.5);

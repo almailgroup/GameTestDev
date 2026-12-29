@@ -7,7 +7,7 @@ import type { Player } from "../../engine/player/Player";
 import type { Crowd, Walker } from "../../playground/crowd/Crowd";
 import type { Hall } from "../../playground/crowd/CityLife";
 import type { FootMap } from "../../playground/crowd/footmap";
-import { eveningOfThem, HANDING, handing, seating, type Person, type Stay } from "../../world/real/diwaniyas/company";
+import { eveningOfThem, HANDING, goodPlace, seating, type Person, type Stay } from "../../world/real/diwaniyas/company";
 import { eveningOf, TODAY } from "../../world/real/diwaniyas/keepers";
 import type { BuiltSpot, BuiltStorey } from "../../world/real/interiors/build";
 import { WalkGrid } from "../../world/real/interiors/walk";
@@ -76,9 +76,9 @@ class Room implements Hall {
     const mine = (s: BuiltSpot): boolean => inRing(s.x, s.z, room.ring);
     for (const s of st.spots) if ((s.kind === "seat" || s.kind === "table") && mine(s)) this.seats.push({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, up: s.up ?? 0.43, low: !!s.low, tight: s.kind === "table", tag: s.tag });
     this.mat = [d.x - d.nx * 0.95, d.z - d.nz * 0.95]; this.step = [d.x + d.nx * 1.0, d.z + d.nz * 1.0];
-    // (a corner nobody could be served in is nobody's place, as long as there are others)
-    const good = this.seats.filter(s => s.tight || handing(this.grid, { x: this.mat[0], z: this.mat[1] }, s));
-    if (good.length >= 5) this.seats.splice(0, this.seats.length, ...good);
+    // (a corner with no way out of it but over the table isn't one of the company's places, as long as there are others: yours, if you like)
+    const good = this.seats.filter(s => s.tight || goodPlace(this.grid, { x: this.mat[0], z: this.mat[1] }, s));
+    if (good.length >= 3) this.seats.splice(0, this.seats.length, ...good);
     const c = st.spots.find(s => s.tag === "coffee" && mine(s));
     this.coffee = c ? { x: c.x, z: c.z } : null;
   }

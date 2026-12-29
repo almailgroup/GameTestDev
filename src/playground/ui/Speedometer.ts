@@ -16,6 +16,8 @@ export interface Gauged {
   gear: string;
   /** the engine's revs, 0 … 1 of its most */
   revs: number;
+  /** the top of the scale, if it isn't a car's */
+  top?: number;
 }
 
 /** the dial's middle, its arcs' radii, and where they start and how far they go, degrees (0 to the right, clockwise) */
@@ -57,9 +59,9 @@ export class Speedometer {
   update(dt: number, g: Gauged | null): void {
     if (this.el.hidden !== !g) this.el.hidden = !g;
     if (!g) { this.now.speed = this.now.revs = 0; return; }
-    const s = this.said, scale = SCALE[g.unit];
-    if (s.unit !== g.unit) {
-      s.unit = g.unit;
+    const s = this.said, scale = g.top ? { ...SCALE[g.unit], top: g.top } : SCALE[g.unit];
+    if (s.unit !== `${g.unit}${scale.top}`) {
+      s.unit = `${g.unit}${scale.top}`;
       this.unit.textContent = scale.name;
       let d = "";
       for (let v = 0; v <= scale.top; v += scale.step) { const a = FROM + SWEEP * v / scale.top; d += `M${at(SPEED_R - 2.5, a)}L${at(SPEED_R + 2.5, a)}`; }

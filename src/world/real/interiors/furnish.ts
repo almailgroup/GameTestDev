@@ -18,6 +18,7 @@ import * as I from "./items";
 import type { Item, Palette, SpotKind } from "./items";
 import * as X from "./pieces";
 import { gatherHome, gathering } from "./gatherings";
+import { ROW } from "./walk";
 import { shop, shopTaste } from "./stores";
 import { clinicOf, classOf, common, corridorOf, lobbyOf, mosqueOf, officeOf, receptionOf, shedOf } from "./works";
 export { homeFor, homeOf, type Home } from "./homes";
@@ -844,7 +845,8 @@ function prayer(f: Furnisher, p: Plan, out: Furnished, P: Palette): void {
     for (const low of [false, true]) for (let o = 0; o < e.len / 2 - 1.6 && t0 < 0; o += 0.25) for (const t of [e.len / 2 + o, e.len / 2 - o]) if (t0 < 0 && (low || !e.windows.some(v => t + 1.45 > v.t0 && t - 1.45 < v.t1)) && f.on(low ? { ...mih, h: 0.9 } : mih, e, t)) t0 = t;
     // (along the face runs to the left of somebody facing it)
     if (t0 >= 0) for (const t of [t0 - 2.4, t0 + 2.4]) if (f.on({ ...bar, h: 0.95 }, e, t, 0.05)) break;
-    at = [e.a[0] + e.ux * e.len / 2, e.a[1] + e.uz * e.len / 2];
+    const t = t0 < 0 ? e.len / 2 : t0;
+    at = [e.a[0] + e.ux * t, e.a[1] + e.uz * t];
   } else {
     // on its own pier, as far forward as it goes and near the middle of the hall
     const tries: [number, number, number][] = [], R = Math.hypot(f.b.x1 - f.b.x0, f.b.z1 - f.b.z0);
@@ -864,12 +866,15 @@ function prayer(f: Furnisher, p: Plan, out: Furnished, P: Palette): void {
     const one: Item = { w: 0.62, d: 0.62, h: H, draw: e => { e.cyl(0, 0.6, 0.31, 0.22, 0.2, H - 1.3, 12, col, false); e.box(0, 0, 0.31, 0.6, 0.6, 0.6, L.foot); e.box(0, H - 0.7, 0.31, 0.62, 0.7, 0.62, mat("#e6dac0", Layer.Marble, 0.4)); } };
     for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { if (!(i % 2) || !(j % 2)) continue; const x = m[0] + ux * i * st / 2 - uz * j * st / 2, z = m[1] + uz * i * st / 2 + ux * j * st / 2; if (inside(x, z, f.shape.pts) && edgeDistance(x, z, f.shape.pts) > 1.3) f.put(one, x, z - 0.31, 0); }
   }
-  // the rows, as spots to stand in: every 1.2 m back, clear of the columns
+  // the rows, as spots to stand in, one to a niche of the carpet: whoever leads by himself before the mihrab, then
+  // row after row behind him, clear of the minbar and the columns
   const spots: NonNullable<Item["spots"]> = [], cx = at[0], cz = at[1];
-  for (let j = 0; j < (square ? 8 : 12); j++) for (let k = -8; k <= 8; k++) {
-    const x = cx + rx * k * 0.75 - to[0] * (1.7 + j * 1.2), z = cz + rz * k * 0.75 - to[1] * (1.7 + j * 1.2), c = f.grid.at(x, z);
-    if (spots.length < 130 && c >= 0 && f.grid.cell[c] !== 2 && inside(x, z, f.shape.pts) && edgeDistance(x, z, f.shape.pts) > 0.5) spots.push({ kind: "prayer", x, z, yaw: yaw + Math.PI });
-  }
+  const place = (j: number, k: number): void => {
+    const x = cx + rx * k * ROW.wide - to[0] * (ROW.lead + j * ROW.deep), z = cz + rz * k * ROW.wide - to[1] * (ROW.lead + j * ROW.deep), c = f.grid.at(x, z);
+    if (spots.length < 170 && c >= 0 && f.grid.cell[c] !== 2 && inside(x, z, f.shape.pts) && edgeDistance(x, z, f.shape.pts) > 0.5) spots.push({ kind: "prayer", x, z, yaw: yaw + Math.PI });
+  };
+  place(0, 0);
+  for (let j = 1; j < (square ? 9 : 13); j++) for (let k = -14; k <= 14; k++) place(j, k);
   f.placed.push({ item: { w: 0, d: 0, h: 0, solid: null, draw: () => {}, spots }, x: 0, z: 0, yaw: 0 });
   // (the prayer times where everybody sees them as they stand: beside the mihrab, if there's room)
   clock(f, out, (e, t) => -(e.nx * to[0] + e.nz * to[1]) * 8 - Math.hypot(e.a[0] + e.ux * t - cx, e.a[1] + e.uz * t - cz) * 0.3);

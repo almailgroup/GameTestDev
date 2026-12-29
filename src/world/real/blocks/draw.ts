@@ -43,6 +43,8 @@ export interface BlockSpots {
   /** parked cars (blocks/life.ts), and where people gather */
   cars: CarPlace[];
   people: Hangout[];
+  /** the balconies' open rails (for the season's lights: season/SeasonStreets.ts), seven numbers each: x, z of its one end and of its other (the street's on the right going from the first to the second), its top, and a number of the building's own and of its own */
+  rails: number[];
 }
 
 // ---- the palettes (the rest: look.ts) ------------------------------------------------------------------
@@ -163,7 +165,7 @@ class Ctx {
   /** the houses' parking strips and ramps, as what wheels and feet stand on (world, 9 numbers a triangle) */
   readonly pads: number[] = [];
   readonly guests: { x: number; z: number; nx: number; nz: number; lot: P2[] }[] = [];
-  readonly spots: BlockSpots = { trees: [], props: [], lamps: [], flags: [], sounds: [], cars: [], people: [] };
+  readonly spots: BlockSpots = { trees: [], props: [], lamps: [], flags: [], sounds: [], cars: [], people: [], rails: [] };
   /** road points by 32 m cell (for which way a shop faces) */
   private roadCells: Map<number, number[]> | null = null;
 
@@ -624,6 +626,9 @@ function drawBalconies(c: Ctx, p: Plan): void {
   for (const b of all) {
     if (b.edge !== last) { w = onWall(p.ring, b.edge); last = b.edge; }
     const D = b.depth, y = b.y, h = y + 1.02, A = w.at(b.u0, 0), B = w.at(b.u0, D), C = w.at(b.u1, D), E = w.at(b.u1, 0);
+    const shut = !!glazed && ((p.seed + 1) * 0.6180339 + b.storey * 0.7548776 + b.bay * 0.5698402) % 1 < glazed;
+    // (going from one end to the other, out over the street is to the right: (−dz, dx))
+    if (c.lod === 0 && as !== 3 && as !== 1 && !shut) { const right = -(C[1] - B[1]) * (B[0] - A[0]) + (C[0] - B[0]) * (B[1] - A[1]) > 0, [P, Q] = right ? [B, C] : [C, B]; c.spots.rails.push(P[0] + c.ox, P[1] + c.oz, Q[0] + c.ox, Q[1] + c.oz, h, p.seed % 9973, (b.storey * 31 + b.bay * 7) % 997); }
     // (the parapet and the slab's edge are one face; its floor's drawn where you could see it from the street or a house across it)
     // (a phone's: no ends to them high up)
     const y0 = y - 0.2, ends = !phone || y - p.f0 < 13, side = (P: P2, Q: P2, lo: number, hi: number, spec: number, pt: Paint): void => { if (spec) g.panel(P[0], P[1], Q[0], Q[1], lo, hi, spec, pt, 0.2); else g.wall(P[0], P[1], Q[0], Q[1], lo, lo, hi, hi, pt); };
@@ -657,7 +662,7 @@ function drawBalconies(c: Ctx, p: Plan): void {
     // (the lowest ones: over the pavement, and the door)
     if (b.storey === 1) overhead(c, w, b.u0, b.u1, D, y0);
     if (as === 3) continue;
-    if (glazed && ((p.seed + 1) * 0.6180339 + b.storey * 0.7548776 + b.bay * 0.5698402) % 1 < glazed) {
+    if (shut) {
       const t = y + p.sh - 0.2;
       side(A, B, h, t, SPEC.glazed, solid); side(C, E, h, t, SPEC.glazed, solid); side(B, C, h, t, SPEC.glazed, solid);
       if (b.storey === top) g.quad([A[0], t, A[1]], [B[0], t, B[1]], [C[0], t, C[1]], [E[0], t, E[1]], [0, 1, 0], slab);

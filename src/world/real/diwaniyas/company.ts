@@ -124,6 +124,14 @@ export const HANDING: readonly (readonly [number, number])[] = [1, 1.05, 1.1, 1.
 function far([a, d]: readonly [number, number]): number { return Math.abs(a) * 0.3 + Math.abs(d - 1.05) * 1.6; }
 /** where somebody would stand to hand him it, on ground that can be got to from the door (null: there's no room to) */
 export function handing(grid: { same(ax: number, az: number, bx: number, bz: number): boolean }, door: { x: number; z: number }, s: { x: number; z: number; yaw: number; low: boolean }): [number, number] | null {
-  for (const [a, d] of HANDING) { const l = d + (s.low ? 0.12 : 0), x = s.x + Math.sin(s.yaw + a) * l, z = s.z + Math.cos(s.yaw + a) * l; if (grid.same(door.x, door.z, x, z)) return [x, z]; }
+  // (from where he sits on it, a hand's breadth forward of the seat's own point)
+  const bx = s.x + Math.sin(s.yaw) * ON_IT, bz = s.z + Math.cos(s.yaw) * ON_IT;
+  for (const [a, d] of HANDING) { const l = d + (s.low ? 0.12 : 0), x = bx + Math.sin(s.yaw + a) * l, z = bz + Math.cos(s.yaw + a) * l; if (grid.same(door.x, door.z, x, z)) return [x, z]; }
   return null;
+}
+const ON_IT = 0.16;
+/** Is a place one of the company's own: can he get up off it and walk away, and be handed a cup in it? (The very corner of two sofas, a table before it, isn't.) */
+export function goodPlace(grid: { same(ax: number, az: number, bx: number, bz: number): boolean; on(x: number, z: number): number }, door: { x: number; z: number }, s: { x: number; z: number; yaw: number; low: boolean }): boolean {
+  const at = grid.on(door.x, door.z);
+  return at > 0 && grid.on(s.x + Math.sin(s.yaw) * ON_IT, s.z + Math.cos(s.yaw) * ON_IT) === at && !!handing(grid, door, s);
 }

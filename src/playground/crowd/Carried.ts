@@ -16,13 +16,17 @@ import { sendFirst } from "../../world/traffic/upload";
 const BAGS = ["#c9a676", "#e9ece4", "#2f8f52", "#1d1d20", "#efe4cc", "#c98a94", "#c8a24a", "#4d6f9a"].map(c => new THREE.Color(c));
 /** the plastic ones: white, a grocery's yellow and blue, black, clear green, pink */
 const THIN = ["#f2f2ee", "#e8d27a", "#3d6fb0", "#26262a", "#9fcf9b", "#e0a0b4"].map(c => new THREE.Color(c));
-const COFFEE = new THREE.Color("#f1ede4"), TEA = new THREE.Color("#a8461c");
+/** the children's: dyed cotton */
+const CLOTH = ["#b3293c", "#1f7a80", "#e0a132", "#5c3a86", "#2f7d4a", "#d0587c"].map(c => new THREE.Color(c));
+const COFFEE = new THREE.Color("#f1ede4"), TEA = new THREE.Color("#a8461c"), WATER = new THREE.Color("#d3e8f0");
 /** the beads: amber, black, turquoise, sandalwood, bone, green jade */
 const BEADS = ["#c8872a", "#17171a", "#2f8c8a", "#7a4a2a", "#e6dcc4", "#3f7a4a"].map(c => new THREE.Color(c));
 
 export class Carried {
   readonly bags: THREE.InstancedMesh;
   readonly thin: THREE.InstancedMesh;
+  /** the children's, of cloth, for Gergean */
+  readonly cloth: THREE.InstancedMesh;
   readonly cups: THREE.InstancedMesh;
   /** the little coffee cups and the finger glasses of tea (the camps', the diwaniyas') */
   readonly finjans: THREE.InstancedMesh;
@@ -39,6 +43,8 @@ export class Carried {
     const cup = new THREE.CylinderGeometry(0.036, 0.026, 0.09, 8, 1, false).translate(0, 0.045, 0).toNonIndexed();
     this.bags = this.make(scene, tote(), max, 0.8, "bags");
     this.thin = this.make(scene, plastic(), max, 0.42, "thin bags");
+    this.cloth = this.make(scene, pouch(), Math.min(max, 12), 0.9, "children's cloth bags");
+    (this.cloth.material as THREE.MeshStandardMaterial).vertexColors = true;
     this.cups = this.make(scene, cup, max, 0.45, "cups in hand");
     this.finjans = this.make(scene, finjan(), Math.min(max, 24), new THREE.MeshStandardMaterial({ roughness: 0.3, vertexColors: true }), "finjans in hand");
     this.glasses = this.make(scene, istikan(), Math.min(max, 24), new THREE.MeshStandardMaterial({ roughness: 0.12, vertexColors: true }), "tea glasses in hand");
@@ -68,7 +74,7 @@ export class Carried {
   }
 
   update(people: Iterable<Walker>): void {
-    let nb = 0, nt = 0, nc = 0, np = 0, nk = 0, nf = 0, ng = 0;
+    let nb = 0, nt = 0, nc = 0, np = 0, nk = 0, nf = 0, ng = 0, no = 0;
     const most = this.bags.instanceMatrix.count;
     for (const w of people) {
       if (w.away) { if (w.sip) w.sip.live = false; continue; }
@@ -80,6 +86,10 @@ export class Carried {
           // (it hangs straight down, turned as they are, swinging a little with the stride)
           this.e.set(Math.sin(w.v * 3 + h.hand.x * 2 + h.hand.z * 2) * 0.06 * Math.min(1, w.v), h.yaw + Math.PI / 2 + 0.15, 0, "YXZ");
           this.q.setFromEuler(this.e);
+          if (w.cloth) {
+            if (no < this.cloth.instanceMatrix.count) { this.cloth.setMatrixAt(no, this.m.compose(h.hand, this.q, this.s.setScalar(0.82))); this.cloth.setColorAt(no++, CLOTH[Math.floor((w.bagHue ?? 0) * CLOTH.length) % CLOTH.length]!); }
+            continue;
+          }
           // (a paper one or a plastic one, no two the same size, the full ones the fuller; the handles in the fingers' hook)
           const hue = w.bagHue ?? 0.3, own = (hue * 97) % 1, slack = own < 0.42, full = 0.75 + 0.5 * h.load, m = slack ? this.thin : this.bags, i = slack ? nt++ : nb++;
           m.setMatrixAt(i, this.m.compose(h.hand, this.q, this.s.set((0.85 + 0.3 * ((own * 7) % 1)) * k, (0.88 + 0.22 * ((own * 13) % 1)) * k, full * k)));
@@ -116,11 +126,11 @@ export class Carried {
           this.e.set(-s.tilt, s.yaw, 0, "YXZ");
           this.q.setFromEuler(this.e);
           this.cups.setMatrixAt(nc, this.m.compose(s.cup, this.q, this.s.setScalar(1)));
-          this.cups.setColorAt(nc++, w.cup === "tea" ? TEA : COFFEE);
+          this.cups.setColorAt(nc++, w.cup === "tea" ? TEA : w.cup === "water" ? WATER : COFFEE);
         }
       }
     }
-    for (const [m, n] of [[this.bags, nb], [this.thin, nt], [this.cups, nc], [this.finjans, nf], [this.glasses, ng], [this.phones, np], [this.beads, nk]] as const) {
+    for (const [m, n] of [[this.bags, nb], [this.thin, nt], [this.cloth, no], [this.cups, nc], [this.finjans, nf], [this.glasses, ng], [this.phones, np], [this.beads, nk]] as const) {
       m.count = n;
       m.visible = n > 0;
       if (!n) continue;
@@ -160,6 +170,16 @@ function rings(list: readonly (readonly [number, number, number, number])[], sof
 function tote(): THREE.BufferGeometry {
   const y = -0.17, half = (z: number) => cord([[-0.062, y - 0.03, z * 0.05], [-0.056, y + 0.05, z * 0.036], [-0.036, -0.012, z * 0.008], [0, 0, z * 0.004], [0.036, -0.012, z * 0.008], [0.056, y + 0.05, z * 0.036], [0.062, y - 0.03, z * 0.05]], 0.0028);
   return merge([rings([[y - 0.075, 0.13, 0.049, 0.026], [y, 0.132, 0.049, 0.032], [y, 0.134, 0.051, 0.032], [y - 0.2, 0.134, 0.054, 0.004], [y - 0.31, 0.134, 0.055, 0]]), half(1), half(-1)]);
+}
+/** A child's cloth bag, a drawstring one 19 by 24 cm: full below, gathered at the neck, a woven band round it, its two cords' tops at the origin. */
+function pouch(): THREE.BufferGeometry {
+  const loop = (z: number) => cord([[-0.028, -0.115, z * 0.012], [-0.022, -0.05, z * 0.01], [0, 0, z * 0.004], [0.022, -0.05, z * 0.01], [0.028, -0.115, z * 0.012]], 0.0035);
+  const parts = [rings([[-0.092, 0.05, 0.03, 0.006], [-0.118, 0.024, 0.017, 0], [-0.15, 0.062, 0.036, 0.004], [-0.185, 0.083, 0.047, 0]], true), rings([[-0.185, 0.084, 0.048, 0], [-0.222, 0.0945, 0.0545, 0]], true), rings([[-0.222, 0.094, 0.054, 0], [-0.28, 0.097, 0.056, 0], [-0.322, 0.082, 0.047, 0], [-0.342, 0.045, 0.026, 0]], true), loop(1), loop(-1)];
+  // (dyed all over but for the band and the cords, which are cream; the middle ring darkens into the gathers)
+  const own = [1, 2.6, 1, 2.2, 2.2], n = parts.map(p => p.getAttribute("position").count), g = merge(parts), c = new Float32Array(g.getAttribute("position").count * 3), y = g.getAttribute("position");
+  for (let i = 0, k = 0, end = n[0]!; i < y.count; i++) { while (i >= end) end += n[++k]!; const v = own[k]! * (k === 0 && y.getY(i) < -0.105 && y.getY(i) > -0.13 ? 0.6 : 1); c.set([v, v, v], i * 3); }
+  g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+  return g;
 }
 /** A thin plastic bag, half full: it bellies out below and gathers into two loops at the fingers. */
 function plastic(): THREE.BufferGeometry {

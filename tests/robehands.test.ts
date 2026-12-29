@@ -125,4 +125,22 @@ describe("the robe of somebody sitting", () => {
     expect(most).toBeLessThan(0.13);
     b.p.dispose();
   }, 90000);
+
+  it("has the hands lying on it: neither up in the air nor in under it", async () => {
+    for (const body of [playerBody("dishdasha", 965, false), personFor(12, { dress: "dishdasha", winter: false }), personFor(41, { dress: "dishdasha", winter: true })]) {
+      const b = await Bench.make(assets, body), p = b.start(-10, 0.95, 0), robe = new RobeOverHands(p.character), see = () => { robe.frame(); return false; };
+      b.hold(0.4, {}, "stand", see);
+      expect(p.sitDown({ x: -10, y: 0, z: 0, yaw: 0 })).toBe(true);
+      b.hold(5, {}, "sit", see);
+      expect(Math.max(...robe.under()), `${body.weight}`).toBeLessThan(0.12);
+      const net = (p.character as unknown as { person: { cloak: { p: Float64Array } } }).person.cloak.p, root = p.character.root.position;
+      for (const side of ["l", "r"]) {
+        const palm = p.character.bone(`middle_01_${side}`)!.getWorldPosition(new THREE.Vector3()).sub(root);
+        let near = Infinity;
+        for (let i = 0; i < net.length; i += 3) near = Math.min(near, Math.hypot(net[i]! - palm.x, net[i + 1]! - palm.y, net[i + 2]! - palm.z));
+        expect(near, `${body.weight} ${side}`).toBeLessThan(0.07);
+      }
+      b.p.dispose();
+    }
+  }, 120000);
 });

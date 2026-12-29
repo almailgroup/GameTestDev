@@ -36,7 +36,7 @@ vec3 turnAbout(vec3 v, vec3 x, float a) { return v * cos(a) + cross(x, v) * sin(
 vec3 liftOf(int i, float is) { vec4 t = texelFetch(uLift, ivec2(i % ${LIFT_WIDE}, i / ${LIFT_WIDE}), 0); return t.xyz * (t.w * is); }
 void scarf(vec2 id) {
 #ifdef USE_SKINNING
-  scarfed = aMeta.y > 2.5 && aMeta.w < 2.5;
+  scarfed = aMeta.y > 2.5 && aMeta.y < 8.5 && aMeta.w < 2.5;
   if (!scarfed) return;
   vec4 v = bindMatrix * vec4(position, 1.0), m = bindMatrix * vec4(normal, 0.0);
   vec3 p = vec3(0.0), n = vec3(0.0);
@@ -90,13 +90,16 @@ void scarf(vec2 id) {
 }
 `;
 
+/** What a strap's points say in aMeta.y: sorted a centimetre nearer than it is for each above 8. A back bends, the cloth and what lies close on it each a little differently, and a few millimetres cut it in two. */
+export const STRAP = { near: 9, far: 11 } as const;
 /**
  * What of a headcloth, or a woman's scarf, lies on a robe is as good as in it: a sleeve's fold a centimetre too far out came through it as a
  * hole. So from the shoulders down it's sorted this much nearer than it is; it is drawn where it is.
  */
 export const OVER_ROBE = /* glsl */ `#include <project_vertex>
-if (aMeta.x > 5.5 && aMeta.x < 6.5) {
-  vec4 nearer = projectionMatrix * vec4(mvPosition.xyz * (1.0 - 0.028 * (1.0 - smoothstep(1.44, 1.52, position.y)) / max(length(mvPosition.xyz), 0.2)), 1.0);
+float over_ = aMeta.x > 5.5 && aMeta.x < 6.5 ? 0.028 - 0.028 * smoothstep(1.44, 1.52, position.y) : aMeta.y > 8.5 && aMeta.w < 2.5 ? 0.01 * aMeta.y - 0.08 : 0.0;
+if (over_ > 0.0) {
+  vec4 nearer = projectionMatrix * vec4(mvPosition.xyz * (1.0 - over_ / max(length(mvPosition.xyz), 0.2)), 1.0);
   gl_Position.z = nearer.z / nearer.w * gl_Position.w;
 }`;
 

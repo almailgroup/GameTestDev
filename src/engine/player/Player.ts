@@ -16,6 +16,7 @@ import { Sip } from "../../world/life/Sip";
 import { IN_HAND, phoneIn, phoneShape, phoneStuff } from "../animation/phone";
 import { tiltHips, uprightFor } from "../animation/Posture";
 import { FloorSit } from "../animation/FloorSit";
+import { LapHands } from "../animation/LapHands";
 import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe, type StrideWarp } from "../animation/FootIK";
 import { forPlayer, type CharacterAssets } from "../character/assets";
 import { Character } from "../character/Character";
@@ -385,6 +386,7 @@ export class Player {
   /** sat on something, or on his way down onto it or up off it */
   perch: SeatMove | null = null;
   private floorSit: FloorSit | null = null;
+  private lap: LapHands | null = null;
   private floorAt = 0;
   private lowBy = 0;
   private legsBy = 0;
@@ -1592,7 +1594,7 @@ export class Player {
     this.ik.undo();
     this.clamp.undo();
     this.punch.undo();
-    this.floorSit?.undo();
+    this.floorSit?.undo(); this.lap?.undo();
     c.update(dt);
     // walking, a little straighter than the sample's walk (it stoops): eased, so a stop or a run
     // brings it back gently
@@ -1697,6 +1699,12 @@ export class Player {
         if (this.perch && low !== undefined) { this.floorAt = this.perch.seat.y; this.lowBy = low; this.legsBy = this.perch.seat.legs ?? 0; }
         this.floorSit.apply(dt, low !== undefined && this.perch!.state !== "up" && this.sat > 0.25, this.floorAt + this.lowBy, this.floorAt + this.legsBy + 0.02, c.root.rotation.y);
         if (this.floorSit.weight <= 0 && !this.perch) this.floorSit = null;
+      }
+      // (on a bench: his hands down on his thighs)
+      if (this.perch && low === undefined && !this.lap) this.lap = new LapHands(c);
+      if (this.lap) {
+        this.lap.apply(dt, !!this.perch && low === undefined && this.perch.state !== "up" && this.sat > 0.6 && !bear.doing && !this.phoneOut, c.root.rotation.y);
+        if (this.lap.weight <= 0 && !this.perch) this.lap = null;
       }
       // (with somebody: a hand on the heart, a hand shaken)
       // (sat down as well as stood: the seat has him then, not the ground)

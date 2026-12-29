@@ -6,6 +6,7 @@ import { keepsOf } from "../src/world/real/blocks/keeps";
 import { occupancy } from "../src/world/real/blocks/parking";
 import { eveningOf, fullness, keeperOf, keepsNight, type Keeper } from "../src/world/real/diwaniyas/keepers";
 import { packRoads, unpackRoads } from "../src/world/real/packedRoads";
+import { TILE } from "../src/world/real/geo";
 import { env, planned } from "./helpers/rooms";
 
 /** Who keeps a diwaniya, and when (src/world/real/diwaniyas/keepers.ts), over real districts: new ones and old. */
@@ -58,21 +59,25 @@ describe("the houses that keep a diwaniya", () => {
     expect(cars.filter(c => c.stay < occupancy("guests", 21)).length / cars.length).toBeGreaterThan(0.95);
   }, 60000);
 
-  it("nothing of the house it belongs to stands in its room: no car shade, no post, no gate, no tree", () => {
-    const at = (a: number[], b: number[], c: number[], u: number, v: number): number[] => [0, 1, 2].map(k => a[k]! + (b[k]! - a[k]!) * u + (c[k]! - a[k]!) * v);
+  it("nothing of the yard it's built in stands in its room: no car shade or post of one, no gate, wall, paving, tree or lamp, no car", () => {
+    let seen = 0;
     for (const [name, i, j] of DISTRICTS) {
-      const { local, tile, bt } = planned(i, j), d = drawArrays(tile, bt, env, 0), P = d.mesh!.pos, I = d.mesh!.idx, bad = new Map<number, number>();
-      const rooms = local.flatMap(l => (l.plan?.kind === "diwaniya" ? [{ k: l.b.seed, ring: l.ring, y0: l.plan.f0 + 0.4, y1: l.plan.f0 + 2.9, x0: Math.min(...l.ring.map(q => q[0])), x1: Math.max(...l.ring.map(q => q[0])), z0: Math.min(...l.ring.map(q => q[1])), z1: Math.max(...l.ring.map(q => q[1])) }] : []));
-      expect(rooms.length, name).toBeGreaterThan(0);
-      for (const k of ["tree", "palm"] as const) { const v = d.inst[k] ?? []; for (let q = 0; q < v.length; q += 6) for (const r of rooms) if (inside(v[q]!, v[q + 2]!, r.ring)) bad.set(r.k, 1); }
+      const { local, tile, bt } = planned(i, j), d = drawArrays(tile, bt, env, 0, unpackRoads(packRoads(tile)!)), P = d.mesh!.pos, I = d.mesh!.idx, bad: string[] = [];
+      // (just over its floor to just under its ceiling, its own walls and what's on them left out)
+      const rooms = local.flatMap((l, k) => (l.plan?.kind === "diwaniya" ? [{ k, ring: l.ring, y0: l.plan.f0 + 0.03, y1: l.plan.f0 + 2.9, x0: Math.min(...l.ring.map(q => q[0])), x1: Math.max(...l.ring.map(q => q[0])), z0: Math.min(...l.ring.map(q => q[1])), z1: Math.max(...l.ring.map(q => q[1])) }] : []));
+      const look = (what: string, x: number, y: number, z: number): void => { for (const r of rooms) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && y > r.y0 && y < r.y1 && inside(x, z, r.ring) && distToRing(x, z, r.ring) > 0.6 && !bad.includes(`${r.k} ${what}`)) bad.push(`${r.k} ${what}`); };
+      seen += rooms.length;
+      for (const [what, v] of Object.entries(d.inst)) for (let q = 0; q < v!.length; q += 6) for (const y of [0.1, 1.2, 2.4]) look(what, v![q]!, v![q + 1]! + y, v![q + 2]!);
+      for (const c of d.spots.cars) for (const a of [-2, 0, 2]) for (const y of [0.4, 1]) look("car", c.x - i * TILE + Math.sin(c.yaw) * a, env.ground(c.x, c.z) + y, c.z - j * TILE + Math.cos(c.yaw) * a);
       for (let t = 0; t < I.length; t += 3) {
-        const [a, b, c] = [0, 1, 2].map(q => [P[I[t + q]! * 3]!, P[I[t + q]! * 3 + 1]!, P[I[t + q]! * 3 + 2]!]) as [number[], number[], number[]];
-        for (const [u, v] of [[0, 0], [1, 0], [0, 1], [0.33, 0.33], [0.5, 0], [0, 0.5], [0.5, 0.5]] as const) {
-          const [x, y, z] = at(a, b, c, u, v) as [number, number, number];
-          for (const r of rooms) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && y > r.y0 && y < r.y1 && inside(x, z, r.ring) && distToRing(x, z, r.ring) > 0.6) bad.set(r.k, (bad.get(r.k) ?? 0) + 1);
-        }
+        const a = I[t]! * 3, b = I[t + 1]! * 3, c = I[t + 2]! * 3, x0 = Math.min(P[a]!, P[b]!, P[c]!), x1 = Math.max(P[a]!, P[b]!, P[c]!), z0 = Math.min(P[a + 2]!, P[b + 2]!, P[c + 2]!), z1 = Math.max(P[a + 2]!, P[b + 2]!, P[c + 2]!);
+        if (!rooms.some(r => x1 > r.x0 && x0 < r.x1 && z1 > r.z0 && z0 < r.z1)) continue;
+        // (a point every 0.4 m or so of it: a shade's cloth is wider than the room's a corner)
+        const n = Math.max(1, Math.min(24, Math.ceil(Math.max(x1 - x0, z1 - z0) / 0.4)));
+        for (let u = 0; u <= n; u++) for (let v = 0; u + v <= n; v++) { const [e, f] = [u / n, v / n], at = (k: number): number => P[a + k]! + (P[b + k]! - P[a + k]!) * e + (P[c + k]! - P[a + k]!) * f; look("walls", at(0), at(1), at(2)); }
       }
-      expect([...bad], name).toEqual([]);
+      expect(bad, name).toEqual([]);
     }
+    expect(seen).toBeGreaterThan(60);
   }, 90000);
 });

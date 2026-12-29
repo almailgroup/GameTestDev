@@ -142,7 +142,7 @@ interface Near extends Laid { grid: GroundGrid; chunks: Chunk[]; piers: PierBuil
 interface Far extends Laid { grid: GroundGrid; mesh: THREE.Mesh }
 
 /** a tile's buildings, drawn */
-interface Drawn { lod: 0 | 1 | 2; build: BlockBuild; bytes: number; spots: Pick<BlockSpots, "cars" | "people"> | null }
+interface Drawn { lod: 0 | 1 | 2; build: BlockBuild; bytes: number; spots: Pick<BlockSpots, "cars" | "people" | "rails"> | null }
 
 /** a tile's buildings' lamps go to the night lights by square of the tile, this many a side (250 m), each a group: only a square where something's changed is put in again */
 const LAMP_SQUARES = 4;
@@ -555,7 +555,7 @@ export class RealWorld {
    * Each near tile, for the life layers (traffic, parked cars, people, street lamps): its roads, whether
    * its ground's in and shown, and (its buildings drawn in full) where cars are parked and people gather.
    */
-  *lifeTiles(): Generator<{ key: string; i: number; j: number; tile: RealTile; ready: boolean; dist: number; spots: Pick<BlockSpots, "cars" | "people"> | null; owner: THREE.Object3D | null; laid: StreetLife | null }> {
+  *lifeTiles(): Generator<{ key: string; i: number; j: number; tile: RealTile; ready: boolean; dist: number; spots: Pick<BlockSpots, "cars" | "people" | "rails"> | null; owner: THREE.Object3D | null; laid: StreetLife | null }> {
     for (const s of this.slots.values()) {
       if (!s.near || s.level === null) continue;
       const t = this.data.get(s.key);
@@ -1182,7 +1182,7 @@ export class RealWorld {
     for (const v of Object.values(r.arrays.inst)) if (v) bytes += v.byteLength * (64 / 24);
     if (old) old.build.dispose();
     s.homes = lod === 0 && r.arrays.homes.length ? { homes: r.arrays.homes, doors: r.arrays.doors } : null;
-    s.blocks = { lod, build, bytes, spots: again ? old!.spots : lod === 0 ? { cars: r.arrays.spots.cars ?? [], people: r.arrays.spots.people ?? [] } : null };
+    s.blocks = { lod, build, bytes, spots: again ? old!.spots : lod === 0 ? { cars: r.arrays.spots.cars ?? [], people: r.arrays.spots.people ?? [], rails: r.arrays.spots.rails ?? [] } : null };
     // (drawn again in full while some are open: hidden in the new drawing too; drawn plainer: nobody's in them)
     if (lod === 0) for (const row of [...s.opened.keys()]) s.opened.set(row, this.hide(s, row));
     else { s.opened.clear(); s.openedIds.clear(); }

@@ -164,7 +164,7 @@ export class Trouble {
     law.did(what);
     if (!law.worth || law.calls.size > 1 || law.stars > 1) return;
     const me = o.player.character.root.position, most = o.indoors() ? EYES.in : EYES.out;
-    const saw = o.crowd.people.filter(w => w !== who && !w.away && !w.active && w.mode !== "fight" && w.mode !== "held" && w.persona.kind !== "jogger" && !this.callers.has(w.seed) && w.c.root.position.distanceTo(me) < most && this.sees(w))
+    const saw = o.crowd.people.filter(w => w !== who && !w.away && !w.cared && !w.active && w.mode !== "fight" && w.mode !== "held" && w.persona.kind !== "jogger" && !this.callers.has(w.seed) && w.c.root.position.distanceTo(me) < most && this.sees(w))
       .sort((a, b) => b.persona.is.careful - a.persona.is.careful);
     const w = saw[0];
     if (!w) return;

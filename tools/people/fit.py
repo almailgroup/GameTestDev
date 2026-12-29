@@ -9,6 +9,7 @@ from scipy.spatial import cKDTree
 
 import bake
 import cloth
+import collars
 import cuts
 import hats
 import headcloth
@@ -418,6 +419,10 @@ def recipes(w, out):
         shaped(n, lambda P: settled(w, P, cuts.clear(w, P, ("abaya", "abaya_open"), 0.006).pose))
     after("suit_m", lambda made: tie_over(w, made))
     then["tie_m"] = [lambda made: tie(w)]
+    for n in collars.ROUND:
+        shaped(n, lambda P: collars.proud(w, P))
+    for n, (kind, slot) in collars.OF.items():
+        after(n, lambda made, kind=kind, slot=slot: collars.collared(w, made, kind, slot))
 
     def make(name, fn):
         def fitted():
