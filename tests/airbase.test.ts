@@ -107,7 +107,7 @@ describe("Al-Bariq Air Base", () => {
     expect(baseEase(...toWorldUV(0, RUN.v))).toBe(0); expect(baseEase(...toWorldUV(0, 4000))).toBe(1); expect(baseEase(0, 0)).toBe(1);
   });
   it("is joined to the map's own streets by one paved road, whole from tile to tile", () => {
-    const index = structuredClone(INDEX), had = new Set(INDEX.tiles.map(t => `${t[0]}_${t[1]}`)); listBase(index);
+    const index = structuredClone(INDEX), had = new Set(INDEX.tiles.map(t => `${t[0]}_${t[1]}`)); const ours = listBase(index); expect([...ours].sort()).toEqual(index.tiles.map(t => `${t[0]}_${t[1]}`).filter(k => !had.has(k)).sort());
     const at = (x: number, z: number) => grid.heightAt(x, z), nodes = new Map<number, { x: number; z: number; y: number; n: number }>();
     let len = 0, joined = false, made = 0, steep = 0;
     for (const [i, j] of index.tiles) {

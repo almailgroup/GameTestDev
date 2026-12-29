@@ -9,7 +9,8 @@
  * from beside it, 36.4 pixels a metre, the left over the right, the engines' in the strip below
  * (tools/plane-liveries.html paints it, one for each airline). See src/world/real/airfield/planeModel.ts.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { writePlane } from "./fleet/write.mjs";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { MeshoptSimplifier } from "meshoptimizer";
@@ -206,23 +207,21 @@ for (const b of bones) if (b.name === "gear") {
 const low = lods[0].verts.reduce((m, v) => Math.min(m, v[1]), 9);
 const wheel = (test) => { const q = lods[0].verts.filter(v => bones[v[13]].name === "gear" && test(v[2])), y = Math.min(...q.map(v => v[1])), f = q.filter(v => v[1] < y + 0.08); return { y, z: f.reduce((s, v) => s + v[2], 0) / f.length }; };
 const nose = wheel(z => z > 12), main = wheel(z => z < 4);
+// (its fin stands 1.3 m too tall: 17.7 m from the ground to its top, as the maker has it, sat on all its wheels; drawn in above the engine through it)
+const LEAN = Math.atan2(nose.y - main.y, nose.z - main.z), stood = v => v[1] * Math.cos(LEAN) - (v[2] - main.z) * Math.sin(LEAN), ENGINE = 12.4;
+{
+  const top = lods[0].verts.reduce((a, v) => (stood(v) > stood(a) ? v : a)), k = (17.7 - stood([0, ENGINE, top[2]])) / (stood(top) - stood([0, ENGINE, top[2]])), down = y => (y > ENGINE ? ENGINE + (y - ENGINE) * k : y);
+  for (const l of lods) for (const v of l.verts) if (v[2] < -10) v[1] = down(v[1]);
+  for (const b of bones) if (b.name === "rudder") { const q = b.point.map((p, i) => p + b.axis[i] * 4), a = [b.point[0], down(b.point[1]), b.point[2]], c = [q[0], down(q[1]), q[2]], d = c.map((p, i) => p - a[i]), L = Math.hypot(...d); b.point = a; b.axis = d.map(p => p / L); }
+}
+const box = [0, 1, 2].map(k => lods[0].verts.reduce((a, v) => [Math.min(a[0], v[k]), Math.max(a[1], v[k])], [99, -99])), find = (f, test = () => true) => lods[0].verts.filter(test).reduce((a, v) => (f(v) > f(a) ? v : a)).slice(0, 3), fixed = v => v[13] === 0 && Math.abs(v[0] + 0.25) < 0.9 && v[2] > -8 && v[2] < 13;
+const at = (v, dy = 0) => [v[0], v[1] + dy, v[2]].map(q => +q.toFixed(3)), crown = find(v => v[1], fixed), foot = find(v => (v[1] > 2 ? -v[1] : -99), fixed);
 const head = {
+  type: "dc10", size: [box[2][1] - box[2][0], box[0][1] - box[0][0], Math.max(...lods[0].verts.map(stood))].map(q => +q.toFixed(3)), radius: 34,
+  lamps: { left: at(find(v => v[0])), right: at(find(v => -v[0])), tail: at(find(v => -v[2])), top: at(crown, 0.12), belly: at(foot, -0.12), landing: [4.85, 4.2, 3.1], taxi: [-0.25, 1.9, 16.8] },
   bones: bones.map(({ node, ...b }) => ({ ...b, ...(b.point ? { point: b.point.map(q => +q.toFixed(3)), axis: b.axis.map(q => +q.toFixed(4)) } : {}) })), poses: POSES, scale: 1 / 1100,
   lods: lods.map(l => ({ verts: l.verts.length, index: l.index.length, ranges: l.ranges })), ground: +low.toFixed(3), nose: [+nose.z.toFixed(2), +nose.y.toFixed(3)], main: [+main.z.toFixed(2), +main.y.toFixed(3)],
 };
-// ---- written: a header, then the poses, then each level's corners and triangles ----------------------------
-const text = new TextEncoder().encode(JSON.stringify(head)), chunks = [];
-const push = a => { const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); chunks.push(b); const pad = (4 - b.length % 4) % 4; if (pad) chunks.push(new Uint8Array(pad)); };
-push(new Uint32Array([0x504c4e31, text.length])); push(text); push(pose);
-const u16 = q => Math.max(0, Math.min(65535, Math.round(q * 65535))), u8 = q => Math.max(0, Math.min(255, Math.round(q * 255))), i8 = q => Math.round(q * 127);
-for (const { verts, index } of lods) {
-  const n = verts.length, pos = new Int16Array(n * 4), nor = new Int8Array(n * 4), uv = new Uint16Array(n * 2), col = new Uint8Array(n * 4), sf = new Uint8Array(n * 4);
-  verts.forEach((v, i) => {
-    pos.set([v[0], v[1], v[2]].map(q => Math.round(q * 1100)), i * 4); nor.set([v[3], v[4], v[5]].map(i8), i * 4);
-    uv.set([u16(v[6]), u16(v[7])], i * 2); col.set([u8(v[8]), u8(v[9]), u8(v[10]), 255], i * 4); sf.set([u8(v[11]), u8(v[12]), 0, v[13]], i * 4);
-  });
-  push(pos); push(nor); push(uv); push(col); push(sf); push(n > 65535 ? new Uint32Array(index) : new Uint16Array(index));
-}
-writeFileSync(out, Buffer.concat(chunks));
-console.log(JSON.stringify({ ground: head.ground, nose: head.nose, main: head.main, bones: bones.length }), `${(chunks.reduce((s, c) => s + c.length, 0) / 1024).toFixed(0)} KB`);
+writePlane(out, head, pose, lods, { places: 1100, small: true });
+console.log(JSON.stringify({ size: head.size, ground: head.ground, nose: head.nose, main: head.main, bones: bones.length }));
 console.log(head.bones.filter(b => b.point).map(b => `${b.name} ${b.side ?? ""} ${b.point} | ${b.axis}`).join("\n"));

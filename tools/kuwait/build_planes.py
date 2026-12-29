@@ -10,21 +10,24 @@ for it. Written to src/world/real/airfield/routes.json; what drives along them i
 import heapq
 import json
 import math
+import re
 from pathlib import Path
 
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
+from shapely.geometry import Polygon
+from shapely.ops import unary_union
+
+from fleet import fits, num
 
 HERE = Path(__file__).resolve().parents[2] / "src/world/real/airfield"
 F = json.loads((HERE / "field.json").read_text())
 STEP = 3.0                 # metres between points of the network
-LENGTH, SPAN = 55.6, 50.7  # the plane (a stand's own size is the longest and widest it takes)
 BEND = math.radians(24)    # the most a way turns from one step to the next
 SHARP = math.radians(105)   # ... and at a corner with no curve painted for it
 CORNER = 90.0              # what one of those costs, m a radian
 TIGHT = 32.0               # the tightest a way may turn, m
-RADIUS = 36.0              # of the curve between a stand's line and the taxiway, m
 
 # ---- the network: points along every line, those of two lines that meet made one ------------------------
 raw, runs = [], []
@@ -177,58 +180,105 @@ arrive = ways(astart, lambda i: i in SETS[DN] or i in SETS[RW16])
 # (the ways out found from the runway's end back: the same lines, the other way along them)
 depart = ways([(i, dh + math.pi) for i in dgoal], lambda i: i in SETS[AN] or i in SETS[RW16])
 
+def first(ways, p, h, loose):
+    """the way by the nearest point of a taxiway to `p` that has one"""
+    d, near = ttree.query(p, k=24)
+    for e in (int(taxi[k]) for q, k in sorted(zip(d, near))[:24 if loose else 1] if q < 14):
+        w, cost = ways(e, h)
+        if w: return w, cost
+    return None, None
+
 out = []
 for s in F["stands"]:
-    if s["len"] < LENGTH or s["span"] < 52: continue
+    RADIUS = 30.0 if s["size"] == "C" else 36.0                    # of the curve between its line and the taxiway, m
     p, t = np.array([s["x"], s["z"]]), math.radians(s["turn"])
     f = np.array([math.sin(t), math.cos(t)])                      # the way it faces, parked
-    # (the taxiway behind it: where the stand's own line, gone back along, first comes to one)
-    hits = []
-    for k in np.arange(45, 230, 1.5):
-        d, j = ttree.query(p - f * k)
-        if d < 1.6: hits.append(int(taxi[j])); break
-    if not hits: continue
-    j = hits[0]; row = {"name": s["name"], "x": s["x"], "z": s["z"], "turn": s["turn"], "bridge": s["bridge"]}
-    near = [int(taxi[i]) for i in ttree.query_ball_point(raw[j], 60)]
-    # ---- in: along the taxiway to it, the curve off it, straight up to the stand
-    best = None
-    for n in adj[j]:
-        if owner[n] != owner[j]: continue
-        h = heading(n, j); v = np.array([math.sin(h), math.cos(h)])
-        c = corner(p, -f, raw[j], -v, RADIUS)
-        if c is None: continue
-        pts, end = c
-        _, e = ttree.query(end); e = int(taxi[e])
-        if np.hypot(*(raw[e] - end)) > 9: continue
-        w, cost = arrive(e, h)
-        if w and (best is None or cost < best[0]): best = (cost, w, pts)
-    if best:
-        w = raw[best[1]]; q = smooth(np.r_[w[:-1], best[2][::-1]]); row["in"] = q; row["from"] = round(along(w[0], A0, AU), 1)
-    # ---- out: pushed back off the stand round onto the taxiway, tail first, then along it to the runway
-    best = None
-    for n in adj[j]:
-        if owner[n] != owner[j]: continue
-        h = heading(n, j); v = np.array([math.sin(h), math.cos(h)])          # the way it will taxi off
-        c = corner(p, -f, raw[j], -v, RADIUS)
-        if c is None: continue
-        pts, end = c
-        # (it goes on back along the line till its nose is on it too)
-        tail = end - v * 46
-        d, e = ttree.query(tail); e = int(taxi[e])
-        if d > 14: continue
-        w, cost = depart(e, h + math.pi); w = w and w[::-1]
-        if w and (best is None or cost < best[0]): best = (cost, w, np.r_[pts, [tail]])
-    if best:
-        push, away = smooth(best[2], 3.0), smooth(raw[best[1]])
-        # (it must drive off the way it was left pointing)
-        u, v = push[-12] - push[-1], away[12] - away[0]
-        if u @ v > 0.85 * np.hypot(*u) * np.hypot(*v): row["push"], row["out"] = push, away
+    # (the taxiways behind it: wherever the stand's own line, gone back along, crosses one)
+    hits, had = [], None
+    for k in np.arange(30, 230, 1.5):
+        d, j = ttree.query(p - f * k); j = int(taxi[j])
+        if d > 1.6 or (had is not None and k - had < 9): continue
+        n = max((n for n in adj[j] if owner[n] == owner[j]), key=lambda n: np.hypot(*(raw[n] - raw[j])), default=None)
+        if n is None or abs(math.sin(heading(j, n) - t)) < 0.45: continue
+        hits.append(j); had = k
+    row = {"name": s["name"], "x": s["x"], "z": s["z"], "turn": s["turn"], "bridge": s["bridge"]}
+    for loose, j in [(l, j) for l in (False, True) for j in hits]:
+        # ---- in: along the taxiway to it, the curve off it, straight up to the stand
+        best = None
+        for n in adj[j]:
+            if owner[n] != owner[j]: continue
+            h = heading(n, j); v = np.array([math.sin(h), math.cos(h)])
+            c = corner(p, -f, raw[j], -v, RADIUS)
+            if c is None: continue
+            pts, end = c
+            w, cost = first(arrive, end, h, loose)
+            if w and (best is None or cost < best[0]): best = (cost, w, pts)
+        if best and "in" not in row:
+            w = raw[best[1]]; on = along(w[0], A0, AU) - 45; q = smooth(np.r_[[A0 + AU * on], w[:-1], best[2][::-1]]); row["in"] = q; row["from"] = round(on, 1)   # (off the runway's middle without a jerk)
+        # ---- out: pushed back off the stand round onto the taxiway, tail first, then along it to the runway
+        best = None
+        for n in adj[j]:
+            if owner[n] != owner[j]: continue
+            h = heading(n, j); v = np.array([math.sin(h), math.cos(h)])          # the way it will taxi off
+            c = corner(p, -f, raw[j], -v, RADIUS)
+            if c is None: continue
+            pts, end = c
+            # (it goes on back along the line till its nose is on it too)
+            for far in (30, 22) if s["size"] == "C" else (46, 36):
+                tail = end - v * far; w, cost = first(depart, tail, h + math.pi, loose)
+                if w: break
+            w = w and w[::-1]
+            if w and (best is None or cost < best[0]): best = (cost, w, np.r_[pts, [tail]])
+        if best and "out" not in row:
+            push, away = smooth(best[2], 3.0), smooth(raw[best[1]])
+            # (it must drive off the way it was left pointing)
+            u, v = push[-12] - push[-1], away[12] - away[0]
+            if u @ v > 0.85 * np.hypot(*u) * np.hypot(*v): row["push"], row["out"] = push, away
     if "in" in row and "out" in row: out.append(row)
-    else: print("no way", s["name"], "in" in row, "out" in row)
+    else: out.append({k: row[k] for k in ("name", "x", "z", "turn", "bridge")}); print("no way", s["name"], "in" in row, "out" in row, len(hits))
 
-print(len(out), "stands")
+# ---- does the biggest that stands there sweep over anything on its way: a building, or the biggest at any other stand? ----
+sites = re.sub(r"\s+", " ", (HERE.parent / "sitesAirport.ts").read_text())
+built = [Polygon(np.array(num(m)).reshape(-1, 2)).buffer(0) for m in re.findall(r"flat\(([-\d., ]+)\)", sites) if m.count(",") > 5]
+SIZE = {s["name"]: s["size"] for s in F["stands"]}
+stood = {s["name"]: unary_union([t.stood(s["x"], s["z"], s["turn"]) for t in fits(s["size"])]) for s in F["stands"]}
+def drawn(t, way, back):
+    """the plane every 6 m of its way: its nose wheel on it and the rest after it; or pushed, its main wheels on it"""
+    b = t.base; a = way[0]; q = a - (way[8] - a) / np.hypot(*(way[8] - a)) * b
+    if back: k = int(b); q, a = way[k], way[0]
+    for i in range(int(b) if back else 0, len(way)):
+        if back: q = way[i]; a = q + (a - q) / np.hypot(*(a - q)) * b
+        else: a = way[i]; q = a + (q - a) / np.hypot(*(q - a)) * b
+        if i % 6 == 0: f = (a - q) / b; yield t.at(*q, f)
+worst, ways = [], [r for r in out if "out" in r]
+for r in ways:
+    # (at Terminal 2 two of the widest are never side by side: ops.ts)
+    room = fits("D" if len(r["name"]) == 3 and r["name"][0] == "2" else SIZE[r["name"]])
+    for t in {max(room, key=lambda t: t.span), max(room, key=lambda t: t.length)}:
+        near = {}
+        for k in ("in", "push", "out"):
+            for g in drawn(t, r[k], k == "push"):
+                x, z = g.centroid.coords[0]
+                for n, o in stood.items():
+                    if n == r["name"] or math.dist((o.centroid.x, o.centroid.y), (x, z)) > 120: continue
+                    d = g.distance(o)
+                    if d < near.get(n, (9.0,))[0]: near[n] = (round(d, 1), k, round(x), round(z))
+                for i, o in enumerate(built):
+                    if math.dist((o.centroid.x, o.centroid.y), (x, z)) > 900: continue
+                    d = g.distance(o)
+                    if d < near.get(f"built {i}", (6.0,))[0]: near[f"built {i}"] = (round(d, 1), k, round(x), round(z))
+        for n, v in near.items(): worst.append((v[0], r["name"], t.id, n, *v[1:]))
+# (who can't get by the others without brushing them stays where it stands all day)
+for d, name, _, o, *_ in worst:
+    if d < (2.5 if name[0] == o[0] == "2" and len(name) == 3 else 5.15):
+        r = next(r for r in out if r["name"] == name)
+        if r.pop("out", None) is not None: del r["in"], r["push"], r["from"]; print("stays", name, "for", o, d)
+ways = [r for r in ways if "out" in r]
+worst.sort(); print("comes nearer than 9 m to:", *worst[:60], sep="\n  ")
+
+print(len(out), "stands,", len(ways), "with ways")
 for k in ("in", "push", "out"):
-    L = [len(r[k]) for r in out]; T = [tightest(r[k]) for r in out]
+    L = [len(r[k]) for r in ways]; T = [tightest(r[k]) for r in ways]
     print(k, "m", min(L), sorted(L)[len(L) // 2], max(L), " tightest bend m", round(min(T), 1), round(sorted(T)[len(T) // 2], 1))
 def pack(p):
     """a line as few points as it can be, 5 cm out at the most: whole tenths of a metre, each from the one before"""
@@ -240,7 +290,7 @@ def pack(p):
         d = p[b] - p[a]; L = hypot(*d) or 1; e = np.abs((p[a:b + 1] - p[a]) @ np.array([d[1], -d[0]]) / L); m = int(e.argmax())
         if e[m] > 0.05 or b - a > 60: m = m if e[m] > 0.05 and 0 < m < b - a else (b - a) // 2; keep.add(a + m); st += [(a, a + m), (a + m, b)]
     q = np.round(p[sorted(keep)] * 10).astype(int); return np.r_[q[:1], np.diff(q, axis=0)].ravel().tolist()
-for r in out:
+for r in ways:
     for k in ("in", "push", "out"): r[k] = pack(r[k])
 text = json.dumps({"depart": DN, "arrive": AN, "stands": out}, separators=(",", ":"))
 (HERE / "routes.json").write_text(text + "\n"); print(len(text) // 1024, "KB")

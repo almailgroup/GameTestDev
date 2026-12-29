@@ -50,10 +50,13 @@ function cut(): Piece[] {
   return pieces = out;
 }
 
-/** the tiles the road needs that the map has none for (nothing's there): listed, so they're asked for */
-export function listBase(index: RealIndex): void {
+/** the tiles the road needs that the map has none for (nothing's there): listed, so they're asked for. What's returned: which those are, so that nobody
+ *  sends for a file that isn't there */
+export function listBase(index: RealIndex): ReadonlySet<string> {
+  const ours = new Set<string>();
   const had = new Map(index.tiles.map(t => [`${t[0]}_${t[1]}`, t]));
-  for (const p of cut()) { const t = had.get(`${p.i}_${p.j}`); if (t) t[3]++; else { const n: [number, number, number, number] = [p.i, p.j, 0, 1]; index.tiles.push(n); had.set(`${p.i}_${p.j}`, n); } }
+  for (const p of cut()) { const t = had.get(`${p.i}_${p.j}`); if (t) t[3]++; else { const n: [number, number, number, number] = [p.i, p.j, 0, 1]; index.tiles.push(n); had.set(`${p.i}_${p.j}`, n); ours.add(`${p.i}_${p.j}`); } }
+  return ours;
 }
 /** a street tile with its share of the road (null where the map has none and the road doesn't need one) */
 export function withBaseRoad(i: number, j: number, tile: RealTile | null, heightAt: (x: number, z: number) => number): RealTile | null {

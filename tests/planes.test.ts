@@ -3,20 +3,24 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { planeLoudness } from "../src/engine/audio/PlaneSound";
 import { decodePlane, Rig } from "../src/world/real/airfield/planeModel";
-import { ARRIVE, BASE, DEPART, Ops, standsOf, type Plane, type Stage } from "../src/world/real/airfield/ops";
+import { TYPES } from "../src/world/real/airfield/fleet";
+import { ARRIVE, DEPART, fits, Ops, placeOf, standsOf, type Place, type Plane, type Stage } from "../src/world/real/airfield/ops";
 
 const random = (k: number) => () => (k = (k * 16807) % 2147483647) / 2147483647;
-const ops = (seed: number, planes = 14, busy = 7) => new Ops({ planes, busy, heightAt: () => 3, random: random(seed) });
-const nose = (p: Plane) => ({ x: p.x + Math.sin(p.yaw) * BASE, z: p.z + Math.cos(p.yaw) * BASE });
+const ops = (seed: number, planes = 54, busy = 9) => new Ops({ planes, busy, heightAt: () => 3, random: random(seed) });
+const nose = (p: Plane) => ({ x: p.x + Math.sin(p.yaw) * TYPES[p.type].base, z: p.z + Math.cos(p.yaw) * TYPES[p.type].base });
 const turn = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
-/** a plane's outline as points: nose, tail, wing tips, engines */
-const outline = (p: Plane): [number, number][] => ([[0, 30], [0, -24], [25, -9], [-25, -9], [13, 0], [-13, 0], [0, 10], [0, -8]] as const).map(([l, f]) => [p.x + Math.sin(p.yaw) * f + Math.cos(p.yaw) * l, p.z + Math.cos(p.yaw) * f - Math.sin(p.yaw) * l]);
+/** a plane's outline as points: nose, tail, wing tips, along its wings, engines */
+const outline = (p: Plane): [number, number][] => { const t = TYPES[p.type], w = t.wing, m = [(w.root[0] + w.tip[0]) / 2, (w.root[2] + w.tip[2]) / 2] as const, at: [number, number][] = [[0, t.nose], [0, t.nose - t.size[0]], [0, t.base * 0.6], [0, -t.base * 0.4]]; for (const g of [1, -1]) at.push([g * t.size[1] / 2, w.tip[2]], [g * m[0], m[1]], [g * t.tailplane.span / 2, t.tailplane.at[2]]); for (const e of t.engines) at.push([e.at[0], e.at[2]]); return at.map(([l, f]) => [p.x + Math.sin(p.yaw) * f + Math.cos(p.yaw) * l, p.z + Math.cos(p.yaw) * f - Math.sin(p.yaw) * l]); };
 
 describe("the ways a plane goes at the airport", () => {
-  it("has a way in, a push back and a way out for many stands, some of them the freight's", () => {
-    const all = standsOf();
-    expect(all.length).toBeGreaterThan(25); expect(all.filter(s => s.cargo).length).toBeGreaterThan(2);
+  it("has a stand for every terminal's planes, and a way in, a push back and a way out for most", () => {
+    const all = standsOf(), at = (k: Place) => all.filter(s => placeOf(s.name) === k), ways = (k: Place) => at(k).filter(s => s.moves).length;
+    expect(all.length).toBeGreaterThan(70); expect(at("t1").length).toBeGreaterThanOrEqual(16); expect(at("t2").length).toBe(39); expect(at("t4").length).toBeGreaterThanOrEqual(12); expect(at("t5").length).toBeGreaterThanOrEqual(7); expect(at("cargo").length).toBeGreaterThanOrEqual(4);
+    expect(ways("t1")).toBeGreaterThanOrEqual(10); expect(ways("t2")).toBeGreaterThanOrEqual(30); expect(ways("t4")).toBeGreaterThanOrEqual(11); expect(ways("t5")).toBeGreaterThanOrEqual(6); expect(ways("cargo")).toBeGreaterThanOrEqual(4);
     for (const s of all) {
+      expect(fits(s).length, s.name).toBeGreaterThan(0); for (const { t } of fits(s)) { expect(TYPES[t].size[0]).toBeLessThanOrEqual(s.len); expect(TYPES[t].size[1]).toBeLessThanOrEqual(s.span); }
+      if (!s.moves) continue;
       const a = { x: 0, z: 0 };
       s.in.at(s.in.length, a); expect(Math.hypot(a.x - s.x, a.z - s.z), s.name).toBeLessThan(0.3);
       s.push.at(0, a); expect(Math.hypot(a.x - s.x, a.z - s.z), s.name).toBeLessThan(0.3);
@@ -46,8 +50,8 @@ describe("a working day", () => {
         if (p.stage === "out" || p.stage === "in" || p.stage === "push") { const q = p.speed < 0.05 ? (wait.get(p.id) ?? 0) + dt : 0; wait.set(p.id, q); if (q > worst.still) worst.still = q; }
       }
       if (Math.round(t / dt) % 10 === 0) {
-        const on = o.planes.filter(p => p.y < 4).map(p => outline(p));
-        for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) for (const a of on[i]!) for (const b of on[j]!) { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d < worst.gap) { worst.gap = d; if (d < 8) log.push(`near ${d.toFixed(1)} t=${t.toFixed(0)}`); } }
+        const down = o.planes.filter(p => p.y < 4), on = down.map(p => outline(p)), who = (p: Plane) => `${standsOf()[(p as unknown as { stand: number }).stand]!.name} ${p.type} ${p.stage}`;
+        for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length; j++) for (const a of on[i]!) for (const b of on[j]!) { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d < worst.gap) { worst.gap = d; if (d < 8) log.push(`near ${d.toFixed(1)} t=${t.toFixed(0)} ${who(down[i]!)}, ${who(down[j]!)}`); } }
       }
       was = now;
     }
@@ -69,7 +73,7 @@ describe("a working day", () => {
 
   it("keeps the gates one sees from inside the terminal busy: three or four of them with a plane, all day", () => {
     const seen = new Set(["229", "230", "231", "232"]), all = standsOf(); expect(all.filter(s => seen.has(s.name)).length).toBe(4);
-    for (const [planes, busy, seed] of [[14, 7, 3], [14, 7, 41], [9, 5, 11]] as const) {
+    for (const [planes, busy, seed] of [[54, 9, 3], [54, 9, 41], [42, 7, 11]] as const) {
       const o = ops(seed, planes, busy); let least = 9, most = 0, off = 0; const was = new Map<number, Stage>();
       for (let t = 0; t < 5400; t += 0.1) {
         o.update(0.1); most = Math.max(most, o.planes.length);
@@ -77,7 +81,7 @@ describe("a working day", () => {
         for (const p of o.planes) { if (p.stage === "climb" && was.get(p.id) === "roll") off++; was.set(p.id, p.stage); }
       }
       // (no more planes for it, and they come and go as they did)
-      expect(least, `${planes}, ${seed}`).toBeGreaterThanOrEqual(3); expect(most).toBeLessThanOrEqual(planes + 3); expect(off).toBeGreaterThan(planes === 14 ? 20 : 13);
+      expect(least, `${planes}, ${seed}`).toBeGreaterThanOrEqual(3); expect(most).toBeLessThanOrEqual(planes + 3); expect(off).toBeGreaterThan(planes === 54 ? 20 : 13);
     }
   }, 60000);
 
@@ -110,18 +114,12 @@ describe("a working day", () => {
 
 describe("the plane itself", () => {
   const file = readFileSync("public/assets/planes/dc10.bin"), m = decodePlane(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
-  const box = (g: THREE.BufferGeometry) => new THREE.Box3().setFromBufferAttribute(g.getAttribute("position") as THREE.BufferAttribute);
   /** the lowest corner of its wheels with the bones as they are now */
   const lowest = (rig: Rig): number => {
-    const g = m.lods[2]!.full, P = g.getAttribute("position"), B = g.getAttribute("skinIndex"), v = new THREE.Vector3(); let y = 1e9;
+    const g = m.far.full, P = g.getAttribute("position"), B = g.getAttribute("skinIndex"), v = new THREE.Vector3(); let y = 1e9;
     for (let i = 0; i < P.count; i++) { const b = B.getX(i); if (m.bones[b]!.name !== "gear") continue; y = Math.min(y, v.fromBufferAttribute(P, i).applyMatrix4(rig.skeleton.bones[b]!.matrixWorld).y); }
     return y;
   };
-  it("is an airliner's size, on its wheels, at three levels of detail", () => {
-    for (const l of m.lods) { const b = box(l.full), s = b.getSize(new THREE.Vector3()); expect(s.z).toBeGreaterThan(54); expect(s.z).toBeLessThan(57); expect(s.x).toBeGreaterThan(49); expect(s.x).toBeLessThan(52); expect(Math.abs(b.min.y)).toBeLessThan(0.08); }
-    const n = m.lods.map(l => l.full.groups.reduce((a, g) => a + g.count / 3, 0)); expect(n[0]).toBeLessThan(60000); expect(n[1]).toBeLessThan(13000); expect(n[2]).toBeLessThan(5000);
-    for (const l of m.lods) expect(l.clean.groups.reduce((a, g) => a + g.count, 0)).toBeLessThan(l.full.groups.reduce((a, g) => a + g.count, 0));
-  });
   it("puts its wheels away, and down again, a little at a time", () => {
     const rig = new Rig(m); rig.set(0, 1, 0, 0, 0, 0); expect(Math.abs(lowest(rig))).toBeLessThan(0.1);
     let y = lowest(rig), most = 0; for (let g = 1; g >= 0; g -= 0.02) { rig.set(0, g, 0, 0, 0, 0); const n = lowest(rig); most = Math.max(most, Math.abs(n - y)); y = n; }

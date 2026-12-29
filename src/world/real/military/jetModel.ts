@@ -141,8 +141,8 @@ const X = new THREE.Vector3(1, 0, 0), Q = new THREE.Quaternion(), ease = (t: num
 // ---- the launcher, and the weapons -----------------------------------------------------------------------------------------------------
 let arms: Promise<Map<WeaponId, THREE.Object3D>> | null = null, sam: Promise<THREE.Group> | null = null;
 const lights = (g: THREE.Object3D): void => g.traverse(o => { if (o instanceof THREE.Mesh) { const m = o.material as THREE.MeshStandardMaterial; m.envMap = carEnvMap(); m.envMapIntensity = 0.6; lit(m); o.castShadow = o.receiveShadow = true; } });
-/** each weapon by its name, about its own middle, nose +z, metres. Copy (`clone()`) what's returned. */
-export const loadWeapons = (): Promise<Map<WeaponId, THREE.Object3D>> => arms ??= glb("weapons").then(g => { lights(g); return new Map(g.children.map(c => [c.name as WeaponId, c])); });
+/** each weapon by its name, about its own middle, nose +z (the file has them the other way about), metres. Copy (`clone()`) what's returned. */
+export const loadWeapons = (): Promise<Map<WeaponId, THREE.Object3D>> => arms ??= glb("weapons").then(g => { lights(g); return new Map(g.children.map(c => { c.rotation.y = Math.PI; return [c.name as WeaponId, c] as const; })); });
 /** the Patriot launcher with its lorry, its cab towards +z, on the ground */
 export const loadPatriot = (): Promise<THREE.Group> => sam ??= glb("patriot").then(g => { lights(g); return g; });
 /** the soldiers' rifles: the muzzle +z, up +y, the middle of the grip (where the right hand closes) at 0; 84 and 88 cm long, some 9,000 triangles
