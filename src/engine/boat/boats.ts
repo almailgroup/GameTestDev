@@ -41,6 +41,8 @@ export interface BoatSpec {
   cuts: number;
   /** how far under its drawn waterline it sits with somebody on it, m (none: right at it) */
   sits?: number;
+  /** its bottom as it's drawn, over that waterline: along the keel at five places from its stern to its bow, and out to the side there, m (none: as it floats) */
+  floor?: [keel: readonly number[], side: readonly number[]];
   /** where whoever's at the helm has their hips or feet (y over the still waterline), and how they are: sat, standing, astride */
   helm: { at: [number, number, number]; way: "sit" | "stand" | "astride" };
 }
@@ -49,17 +51,17 @@ export const BOATS: Record<BoatKind, BoatSpec> = {
   speedboat: {
     kind: "speedboat", name: { en: "Speedboat", ar: "طرّاد سريع" }, length: 7.4, beam: 2.45, mass: 1750, draft: 0.42, rail: 0.86, top: 23.5, hump: 4.3,
     push: 0.4, fade: 0.42, astern: 0.3, spool: 0.55, rpm: [750, 5400], drive: { z: -3.75, y: -0.5, swing: 0.5 }, rudder: 0.8, turn: [0.62, 0.72, 1.5], grip: 0.17, hold: 1, steady: [0.5, 0.02],
-    lean: 0.42, plane: 0.8, squat: 0.075, cuts: 0.72, helm: { at: [-0.52, 0.72, -0.36], way: "sit" },
+    lean: 0.42, plane: 0.8, squat: 0.05, cuts: 0.72, floor: [[-0.42, -0.43, -0.43, -0.32, 0.29], [-0.17, -0.15, -0.1, 0.13, 0.65]], helm: { at: [-0.52, 0.72, -0.36], way: "sit" },
   },
   jetski: {
     kind: "jetski", name: { en: "Jet Ski", ar: "جت سكي" }, length: 3.3, beam: 1.2, mass: 430, draft: 0.26, rail: 0.42, top: 27, hump: 3.1,
     push: 0.62, fade: 0.46, astern: 0.2, spool: 0.28, rpm: [1300, 7600], drive: { z: -1.55, y: -0.3, swing: 0.42 }, rudder: 0.12, turn: [1.25, 0.95, 3.4], grip: 0.2, hold: 1.2, steady: [0.9, 0.02],
-    lean: 0.5, plane: 0.78, squat: 0.09, cuts: 0.86, sits: 0.08, helm: { at: [0, 0.62, -0.32], way: "astride" },
+    lean: 0.5, plane: 0.78, squat: 0.06, cuts: 0.86, sits: 0.08, floor: [[-0.24, -0.27, -0.26, -0.12, 0.22], [-0.1, -0.1, -0.05, 0.1, 0.35]], helm: { at: [0, 0.62, -0.32], way: "astride" },
   },
   skiff: {
     kind: "skiff", name: { en: "Fishing Boat", ar: "طرّاد صيد" }, length: 6.4, beam: 2.05, mass: 980, draft: 0.3, rail: 0.7, top: 14, hump: 3.9,
     push: 0.27, fade: 0.4, astern: 0.32, spool: 0.7, rpm: [800, 5000], drive: { z: -3.3, y: -0.42, swing: 0.55 }, rudder: 0.6, turn: [0.6, 0.5, 1.1], grip: 0.21, hold: 0.8, steady: [0.5, 0.03],
-    lean: 0.24, plane: 0.7, squat: 0.085, cuts: 0.6, helm: { at: [0, 0.02, -0.72], way: "stand" },
+    lean: 0.24, plane: 0.7, squat: 0.05, cuts: 0.6, floor: [[-0.3, -0.32, -0.31, -0.23, 0.37], [-0.12, -0.12, -0.06, 0.13, 0.65]], helm: { at: [0, 0.02, -0.72], way: "stand" },
   },
   dhow: {
     kind: "dhow", name: { en: "Wooden Dhow", ar: "بوم خشبي" }, length: 14.5, beam: 4.3, mass: 21000, draft: 1.15, rail: 1.45, top: 5.4, hump: 0,

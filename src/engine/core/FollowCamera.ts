@@ -45,6 +45,9 @@ export class FollowCamera {
   /** 0 … 1: aiming (the left trigger) brings the camera in over the shoulder */
   aim = 0;
   private aimNow = 0;
+  /** 0 … 1: stood well to the side of the view, a little more of it from above (fishing: what he's looking at isn't behind him) */
+  apart = 0;
+  private apartNow = 0;
   /**
    * A shot to move to instead of following (looking at the phone in your hand): where the camera
    * goes, what it looks at and its field of view. Set it each frame (it moves with the hand); null
@@ -175,10 +178,11 @@ export class FollowCamera {
     // (back from their eyes, looking further up or down than it can from here: it comes round to where it can)
     if (!this.eyes && dt > 0) this.pitch += (THREE.MathUtils.clamp(this.pitch, MIN_PITCH, MAX_PITCH) - this.pitch) * (1 - Math.exp(-dt * 10));
     this.aimNow += (this.aim - this.aimNow) * (dt > 0 ? 1 - Math.exp(-dt * 9) : 1);
+    this.apartNow += (this.apart - this.apartNow) * (dt > 0 ? 1 - Math.exp(-dt * 2.6) : 1);
     this.downNow += (this.down - this.downNow) * (dt > 0 ? 1 - Math.exp(-dt * 4) : 1);
     // looks at the chest standing, at the body (a little above it) lying down
     const lookH = personHeight * (s.height + (0.32 - s.height) * this.downNow);
-    const want = this.want.set(target.x, target.y + lookH, target.z);
+    const want = this.want.set(target.x, target.y + lookH + 0.32 * this.apartNow, target.z);
     if (!this.placed || dt <= 0) { this.pivot.copy(want); this.placed = true; }
     else {
       const h = 1 - Math.exp(-dt * s.follow), v = 1 - Math.exp(-dt * s.follow * 0.55);
@@ -194,7 +198,7 @@ export class FollowCamera {
     // closer in while the body is down, so it fills the view (and indoors, so a room does)
     const open = s.distance * this.zoom * (1 - 0.42 * this.aimNow) * (1 - 0.2 * this.downNow), dist = open + (Math.min(open, 1.35 + 0.35 * this.zoom) - open) * this.indoorsNow;
     // the point looked at sits over the shoulder (but never inside a wall beside the player)
-    let shoulder = s.shoulder * (1 + 0.35 * this.aimNow) * (1 - this.downNow);
+    let shoulder = s.shoulder * (1 + 0.35 * this.aimNow) * (1 - this.downNow) + 0.75 * this.apartNow;
     if ((solids.length || probed) && shoulder > 0.01) {
       const hit = this.cast(this.pivot, A.set(rx, 0, rz), shoulder + 0.3, solids);
       if (hit !== null) shoulder = Math.max(0, hit - 0.3);

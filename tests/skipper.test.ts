@@ -11,6 +11,7 @@ import { readUnrealPack } from "../src/engine/character/unrealPack";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
 import { Player } from "../src/engine/player/Player";
 import { BoatCams, type Ride } from "../src/playground/sea/BoatCams";
+import { FISHES } from "../src/playground/sea/Boats";
 import { Skipper, type Going } from "../src/playground/sea/Skipper";
 import { shapeOf } from "../src/world/real/sea/models";
 import { playerAssets } from "./helpers/character";
@@ -55,6 +56,12 @@ describe("getting on and off a boat", () => {
       const k = aboard(kind, new THREE.Vector3(), 0), p = k.p, head = () => { p.character.root.updateMatrixWorld(true); return p.character.bone("Head")!.getWorldPosition(new THREE.Vector3()); }; k.s.place(new THREE.Vector3(), new THREE.Quaternion()); k.s.atHelm(); through(k, 0.5); k.s.stepOff(1, null, h.z); const r = through(k, 24, 0); expect(r.most, r.which).toBeLessThan(6.5);
       const was = head(), at = p.character.root.position.clone(); at.y = Math.max(at.y, h.rail + 0.03); p.respawn(at, Math.PI / 2); p.character.root.position.copy(at); p.frame(DT, 1, () => null); expect(head().distanceTo(was)).toBeLessThan(0.09);
     });
+    if (kind !== "jetski") it(`${kind}: from the helm to where it's fished from, round to face the line, and back`, () => {
+      const k = aboard(kind, new THREE.Vector3(), 0), { at } = FISHES[kind]!, y = at[1] || sh.board.floor, feet = () => { k.p.character.root.updateMatrixWorld(true); const l = k.p.character.bone("foot_l")!.getWorldPosition(new THREE.Vector3()), q = k.p.character.bone("foot_r")!.getWorldPosition(new THREE.Vector3()); return l.add(q).multiplyScalar(0.5); }; k.s.place(new THREE.Vector3(), new THREE.Quaternion()); k.s.atHelm(); through(k, 0.5);
+      k.s.toFish([at[0], y, at[2]], 1.4); let r = through(k, 24, 0); expect(r.most, r.which).toBeLessThan(6.5); expect(r.t).toBeLessThan(kind === "dhow" ? 14 : 8); let f = feet(); expect(Math.hypot(f.x - at[0], f.z - at[2])).toBeLessThan(0.2); expect(Math.abs(f.y - y)).toBeLessThan(0.16);
+      k.s.faceTo(-0.2); r = through(k, 6, 0); k.s.faceTo(-0.2); r = through(k, 6, 0); expect(r.most, r.which).toBeLessThan(6.5); f = feet(); expect(Math.hypot(f.x - at[0], f.z - at[2])).toBeLessThan(0.25);
+      k.s.fromFish(); r = through(k, 24, 0); expect(r.most, r.which).toBeLessThan(6.5); expect(r.t).toBeLessThan(kind === "dhow" ? 14 : 8);
+    }, 30000);
     it(`${kind}: at the helm the hands are on it, and the hips where they belong, steering and in a sea`, () => {
       const k = aboard(kind, new THREE.Vector3(), 0), g = { ...still }; k.s.place(new THREE.Vector3(), new THREE.Quaternion()); k.s.atHelm(); const w = new THREE.Vector3(...sh.wheel.at), hip = new THREE.Vector3(...BOATS[kind].helm.at); let off = 0, sat = 0;
       for (let i = 0; i < 400; i++) { g.steer = Math.sin(i * 0.02); g.ahead = 8; g.heave = 5 * Math.sin(i * 0.11); g.turning = 0.4 * g.steer; k.s.update(DT, g); if (i < 60) continue; k.p.character.root.updateMatrixWorld(true); const near = Math.min(...(["hand_l", "hand_r"] as const).map(b => k.p.character.bone(b)!.getWorldPosition(new THREE.Vector3()).distanceTo(w))); off = Math.max(off, near - sh.wheel.radius); const p = k.p.character.bone("pelvis")!.getWorldPosition(new THREE.Vector3()); sat = Math.max(sat, Math.hypot(p.x - hip.x, p.z - hip.z)); }
