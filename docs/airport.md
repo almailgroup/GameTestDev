@@ -131,28 +131,37 @@ jumps, stands stuck, goes on the apron or through anybody; queues go through and
 
 ### What it costs
 
-Draw calls and triangles of a frame at 960 by 540, before (`&terminal=0&folk=0`) and after, from the same place at 14h unless said:
+Draw calls and triangles of a frame at 960 by 540, from the same places at 14h unless said: the terminal as first built → as it is now,
+furnished and with its people where you are; both in the same city, with the camera the game culls by looking the same way as the picture.
 
 | where | computer | phone |
 | --- | --- | --- |
-| departures hall (the way in to check-in) | 213 → 256, 625k → 830k | 184 → 225, 476k → 561k |
-| security | 178 → 223, 623k → 835k | 111 → 164, 423k → 584k |
-| passports out | 190 → 215, 679k → 773k | 142 → 175, 450k → 572k |
-| duty free | 164 → 182, 533k → 625k | 133 → 147, 452k → 518k |
-| souq | 170 → 219, 612k → 811k | 113 → 184, 476k → 639k |
-| passports in | 191 → 219, 654k → 771k | 114 → 152, 489k → 578k |
-| baggage hall | 313 → 371, 682k → 858k | 267 → 298, 594k → 643k |
-| arrivals hall | 349 → 402, 684k → 857k | 297 → 321, 573k → 590k |
-| departures hall, 21h | 226 → 250, 709k → 822k | 174 → 220, 531k → 620k |
-| kerb | 366 → 418, 854k → 1034k | 301 → 342, 648k → 696k |
-| forecourt | 394 → 452, 1002k → 893k | 298 → 350, 641k → 680k |
-| forecourt, 21h | 403 → 465, 1065k → 1016k | 308 → 352, 616k → 642k |
-| apron, by the bridges | 323 → 356, 633k → 714k | 284 → 304, 593k → 616k |
+| departures hall | 232 → 259, 779k → 919k | 195 → 215, 546k → 637k |
+| check-in | 240 → 260, 719k → 830k | 214 → 221, 523k → 558k |
+| security | 212 → 216, 784k → 803k | 155 → 159, 549k → 537k |
+| passports out | 205 → 217, 708k → 791k | 167 → 173, 526k → 555k |
+| duty free | 184 → 181, 664k → 688k | 138 → 138, 534k → 541k |
+| souq | 202 → 214, 729k → 860k | 157 → 164, 574k → 627k |
+| food court | 291 → 305, 767k → 883k | 254 → 261, 580k → 648k |
+| gates | 373 → 376, 807k → 859k | 306 → 321, 643k → 712k |
+| corridor from the bridges | 267 → 270, 744k → 714k | 253 → 252, 530k → 524k |
+| passports in | 208 → 212, 677k → 753k | 150 → 150, 568k → 579k |
+| baggage hall | 351 → 340, 770k → 821k | 295 → 291, 623k → 638k |
+| arrivals, to customs | 393 → 393, 757k → 798k | 321 → 326, 572k → 621k |
+| arrivals, to the doors | 228 → 242, 776k → 915k | 176 → 193, 606k → 684k |
+| departures hall, 21h | 252 → 274, 804k → 901k | 209 → 225, 590k → 700k |
+| arrivals hall, 21h | 261 → 274, 798k → 970k | 206 → 218, 630k → 701k |
+| kerb, at a door | 413 → 432, 885k → 1190k | 339 → 371, 672k → 934k |
+| along the kerb | 331 → 318, 834k → 793k | 252 → 272, 591k → 672k |
+| taxi rank | 276 → 283, 1127k → 933k | 251 → 227, 992k → 771k |
+| forecourt, 21h | 492 → 522, 1146k → 1390k | 366 → 369, 684k → 733k |
+| apron, by the bridges | 351 → 347, 707k → 712k | 304 → 310, 610k → 652k |
 
-"Before" inside is the empty shell with the airport and the town round it. The halls are 147 pieces: 303,000 triangles, 20 MB of
-arrays (a phone 263,000 and 18 MB), put on the card over some seconds as you come near. The people's sums take about 1 ms a frame (half that in the phone
-build, on the same machine), placing them under 0.4 ms. Nothing more is downloaded: no new model, picture or sound. Page memory with it in: about 845 MB against 803. The
-longest single step while it's put in was 15 to 94 ms on a machine busy several times over (making things solid, and making the people); on a quiet one it's to be measured. All this on a machine without a graphics card, so no
+Most of a frame in here is the world outside (the ground, the streets, the planes, the airfield: 700k triangles and more of what's asked for), and
+the cars that happen to be by the kerb make its numbers go up and down by 100k and more. The phone's were taken before the last trims. The halls are 152 pieces: 466,000 triangles, 30 MB of
+arrays (a phone 365,000 and 24 MB), put on the card over some seconds as you come near. The people's sums take about 1 ms a frame, placing them 0.1 to 0.4 ms.
+Nothing more is downloaded but the city's own tree models, that it has already. Page memory in the terminal: about 910 MB against 905 as first built. The longest single step while it's
+put in was 27 to 70 ms on a machine busy several times over; on a quiet one it's to be measured. All this on a machine without a graphics card, so no
 frame rates here: those are for a real computer and phone to say.
 
 To compare: `&terminal=0` (no inside), `&folk=0` (nobody in it).
