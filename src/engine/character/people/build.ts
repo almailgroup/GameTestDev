@@ -704,6 +704,10 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       pos[(at + i) * 3]! -= x * by; pos[(at + i) * 3 + 2]! -= z * by;
       shade[(at + i) * 4] = shade[(at + i) * 4]! * (1 - 0.45 * k);
     }
+    // (and the next points of a brow after those: with a scarf's few long edges straight across it, two of them stood out over it as teeth)
+    const brow = new Set<number>();
+    if (hide && hooded && !near && p === skin) { const ix = p.lods[lod]!; for (let t = 0; t < ix.length; t += 3) if (hide[ix[t]!] || hide[ix[t + 1]!] || hide[ix[t + 2]!]) for (let c = 0; c < 3; c++) { const i = ix[t + c]!; if (!hide[i] && p.pos[i * 3 + 1]! > mouth + 0.085 && p.pos[i * 3 + 2]! > 0.02) brow.add(i); } }
+    for (const i of brow) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * 0.006;
     // (a boy's chest is flat: a man's, and the fold his shirt has under it, looked like a woman's on one so small)
     if (f.face === BOYISH) for (let i = 0; i < n; i++) {
       const x = Math.abs(p.pos[i * 3]!), y = p.pos[i * 3 + 1]!, z = p.pos[i * 3 + 2]!, q = (at + i) * 4;
