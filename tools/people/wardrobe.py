@@ -577,7 +577,7 @@ class Wardrobe:
         P.faces12 = []
         for h in faces.heads(fig):
             v = h["st"]
-            P.faces12.append((v.rest(follow(h["dm"], v), w) - h["by"] - r)[P.src])
+            P.faces12.append((h["mid"] + (v.rest(follow(h["dm"], v), w) - h["by"] - h["mid"]) * h["large"] - r)[P.src])
         # the bag's edge moves as the lips do, being theirs; the lower row with the jaw, and the floor with it
         lips = faces.mimes(at0[rim], [(face(v["dm"], v["st"]) - at0)[rim] for v in mimed], self.eye_middles(sex, True), self.hinge(sex))
         lips[:, 0] = 0

@@ -762,16 +762,19 @@ export class Crop {
 /** does a path turn back on itself (where hair is combed two ways side by side) */
 const kinked = (p: V3[]): boolean => { for (let k = 2; k < p.length; k++) { const a = p[k - 2]!, b = p[k - 1]!, c = p[k]!; if (dot(unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), unit([c[0] - b[0], c[1] - b[1], c[2] - b[2]])) < 0.5) return true; } return false; };
 
-export const seedOf = (f: Figure): number => { let h = 0x2f6b1d + f.face; for (const w of f.ways) h = Math.imul(h ^ Math.round(w * 1000), 0x5bd1e995) + 0x3c6ef; return h >>> 0; };
+/** (how many of the kit's ways are anybody's: a child's come after them, and count only on a child) */
+const ANYBODYS = 38;
+export const seedOf = (f: Figure): number => { let h = 0x2f6b1d + f.face; f.ways.forEach((w, i) => { if (i < ANYBODYS || w) h = Math.imul(h ^ Math.round(w * 1000), 0x5bd1e995) + 0x3c6ef; }); return h >>> 0; };
 
 /** what's one's own in a cut, of who they are: an old man's hairline has mostly gone back */
 const partSide = (seed: number): 1 | -1 => ((seed >>> 7) % 100 < 72 ? 1 : -1);
 function varyOf(ways: readonly string[], f: Figure, seed: number): Vary {
   const r = rng(seed ^ 0x51ed27), old = Math.min(1, Math.max(0, f.ways[ways.indexOf("old")] ?? 0));
   const long = r() * 2 - 1, back = r(), thin = r(), low = r(), round = r(), peak = r(), soon = r();
+  const way = (n: string) => f.ways[ways.indexOf(n)] ?? 0, young = way("child") + way("little") > 0.5 ? 1 : 0;
   // (a young man's is where it was, but for one in seven; from forty on it goes, sooner with some)
-  const gone = mix(soon < 0.14 ? 0.25 + 0.3 * back : 0.10 * back, Math.min(1, 0.12 + 0.88 * back), ease(0.15, 0.85, old));
-  return { long, part: partSide(seed), back: gone, thin: old * thin * 0.5, pale: old, low: low * (1 - 0.35 * old), round, peak: peak < 0.24 ? 0.4 + 2.4 * peak : 0 };
+  const gone = young ? 0 : mix(soon < 0.14 ? 0.25 + 0.3 * back : 0.10 * back, Math.min(1, 0.12 + 0.88 * back), ease(0.15, 0.85, old));
+  return { long, part: partSide(seed), back: gone, thin: old * thin * 0.5, pale: old, low: young ? 0.7 + 0.8 * low : low * (1 - 0.35 * old), round, young, peak: peak < 0.24 ? 0.4 + 2.4 * peak : 0 };
 }
 
 /** the styles among what someone wears that are grown here */

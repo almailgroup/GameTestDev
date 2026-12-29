@@ -38,9 +38,9 @@ describe("builds", () => {
   });
   it("the ways and the shapes are those look.ts names, in this order", () => {
     expect(kit.header.shapes).toEqual(["heavy", "thin", "muscle", "belly", "frame", "aged"]);
-    expect(kit.header.ways).toHaveLength(38);
+    expect(kit.header.ways).toHaveLength(40);
     expect(kit.header.ways.slice(0, 12)).toEqual(["old", "african", "asian", "nose", "noseWide", "jaw", "round", "long", "cheeks", "eyes", "lips", "chin"]);
-    expect(kit.header.ways.slice(-12)).toEqual(["askewBrow", "askewEye", "askewNose", "askewMouth", "askewJaw", "squint", "smile", "press", "frown", "tilt", "size", "own"]);
+    expect(kit.header.ways.slice(26)).toEqual(["askewBrow", "askewEye", "askewNose", "askewMouth", "askewJaw", "squint", "smile", "press", "frown", "tilt", "size", "own", "child", "little"]);
     expect(lite.header.ways).toEqual(kit.header.ways);
   });
 

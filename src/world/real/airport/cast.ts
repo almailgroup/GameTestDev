@@ -15,7 +15,7 @@ const WOMEN: Record<string, readonly DressName[]> = {
   local: ["abaya", "abayaColour", "abayaOpen", "abaya", "niqab", "tunicHijab", "longBlouseHijab"], resident: ["tunicHijab", "blouseHijab", "salwar", "cardiganHijab", "shirtDressHijab", "teeJeansF", "saree", "longBlouse"],
   tourist: ["teeJeansF", "dress", "shirtDress", "cardigan", "longBlouse", "tunicHijab"], business: ["blouse", "blouseHijab", "abayaOpen", "longBlouse"], pilgrim: ["abaya", "dressHijab", "abaya", "salwar", "abayaRas"], student: ["teeJeansF", "cardiganHijab", "sportF", "longBlouseHijab"],
 };
-const KIDS: { girls: readonly GirlDress[]; boys: readonly DressName[] } = { girls: ["girlTee", "girlFrock", "girlShirtDress", "girlSkirt", "girlScarf"], boys: ["teeJeans", "hoodie", "polo", "shirt", "capTee", "tracksuit"] };
+const KIDS: { girls: readonly GirlDress[]; boys: readonly DressName[] } = { girls: ["girlTee", "girlTunic", "girlFrock", "girlCardigan", "girlShirtDress", "girlSkirt", "girlScarf"], boys: ["teeJeans", "sport", "hoodie", "polo", "shirt", "capTee", "tracksuit"] };
 const fits = (d: DressName, g: Group): boolean => !!(DRESSES[d].groups as Partial<Record<Group, number>>)[g];
 /** the airport's own cloth, by who wears it: above, below */
 const LIVERY = { clerk: [["#1d6a70", "#f0ede4"], "#20303a"], gate: [["#1f3f63"], "#1b2430"], officer: [["#24384f"], "#1c2530"], cleaner: [["#5f7f74"], "#39433f"], crew: [["#1d2a44"], "#1a2338"] } as const;

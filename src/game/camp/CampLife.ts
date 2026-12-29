@@ -67,7 +67,7 @@ export function castOf(p: CampPlan, most: number, hour: number): Part[] {
     const s = order[i]!, woman = p.who === "family" && (s.tent > 0 ? r() < 0.85 : s.tent === 0 ? r() < 0.3 : r() < 0.35);
     out.push({ who: woman ? "woman" : "man", seat: s, at: [s.x, s.z], yaw: s.yaw, dress: woman ? pick(["abaya", "abaya", "abaya", "dress"] as const) : man(), way: woman ? (r() < 0.7 ? "side" : "crossed") : r() < 0.6 ? "crossed" : "knee", flip: r() < 0.5, seed: p.seed * 131 + i * 17 + 5 });
   }
-  for (let i = 0; i < kids; i++) { const a = i * 2.1 + r(); out.push({ who: "child", seat: null, at: [p.play[0] + Math.sin(a) * 2.2, p.play[1] + Math.cos(a) * 2.2], yaw: r() * 6.28, dress: (p.seed + i) % 2 ? pick(["girlShirtDress", "girlSkirt", "girlFrock", "girlTee"] as const) : pick(["dishdashaBare", "teeJeans", "sweater"] as const), way: "crossed", flip: false, seed: p.seed * 211 + i * 29 + 3, tall: 112 + Math.floor(r() * 34) }); }
+  for (let i = 0; i < kids; i++) { const a = i * 2.1 + r(); out.push({ who: "child", seat: null, at: [p.play[0] + Math.sin(a) * 2.2, p.play[1] + Math.cos(a) * 2.2], yaw: r() * 6.28, dress: (p.seed + i) % 2 ? pick(["girlShirtDress", "girlSkirt", "girlFrock", "girlTee", "girlTunic", "girlCardigan"] as const) : pick(["dishdashaBare", "teeJeans", "sweater", "hoodie", "tracksuit"] as const), way: "crossed", flip: false, seed: p.seed * 211 + i * 29 + 3, tall: 112 + Math.floor(r() * 34) }); }
   return out;
 }
 

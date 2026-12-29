@@ -75,14 +75,15 @@ describe("two thousand people off the street", () => {
     expect(single.size).toBeGreaterThanOrEqual(36);
     for (const p of street) {
       const ways = p.look.wear!.figure.ways, k = about(p).known === "even" ? 0 : about(p).known.split(" ").length;
-      expect(ways).toHaveLength(38);
+      expect(ways).toHaveLength(40);
       // (never past what the kit's shapes were made for, nor past how far a man's or a woman's goes)
       WAYS.forEach((w, i) => {
         expect(Math.abs(ways[i]!), w).toBeLessThanOrEqual(1);
         expect(Math.abs(ways[i]!), w).toBeLessThanOrEqual(reach(w, p.sex === "female", ways[i]!) + 0.005);
       });
-      // (what every face starts from is always all there)
-      expect(way(p, "own")).toBe(1);
+      // (what every man's face starts from is always all there; a woman has six tenths of the average one's at least)
+      if (p.sex === "female") { expect(way(p, "own")).toBeGreaterThanOrEqual(0.6); expect(way(p, "own")).toBeLessThanOrEqual(1); } else expect(way(p, "own")).toBe(1);
+      expect(way(p, "child") + way(p, "little")).toBe(0);
       // the features they're known by stand out from the rest
       const named = about(p).known === "even" ? [] : about(p).known.split(" ").map(n => Math.abs(way(p, n.slice(0, -1) as (typeof WAYS)[number])));
       expect(named).toHaveLength(k);
@@ -126,7 +127,8 @@ describe("two thousand people off the street", () => {
       const up = far(-1), lo = far(1), gap = (f: (i: number) => number) => mean(up.map(f)) - mean(lo.map(f)), open = gap(i => p.pos[i * 3 + 1]!);
       expect(open, name).toBeGreaterThan(0.005);
       // what the generator reckons with is what the kit does (a way it leaves out moves the lids by under a twentieth)
-      WAYS.forEach((w, k) => expect(gap(i => dy(p.faces![k]!, i)) / open, `${name} ${w}`).toBeCloseTo(OPENS[w] ?? 0, 0.9));
+      // (a child's head has larger eyes by itself, and childFace.ts keeps them by the ways put on top of it)
+      WAYS.forEach((w, k) => w === "child" || w === "little" || expect(gap(i => dy(p.faces![k]!, i)) / open, `${name} ${w}`).toBeCloseTo(OPENS[w] ?? 0, 0.9));
       // and nobody's eyes are less than half open: not the narrowest-eyed of 2,000, not one of the cast
       const share = (ways: readonly number[]) => 1 + ways.reduce((a, v, k) => a + (v * gap(i => dy(p.faces![k]!, i))) / open, 0);
       const sex = name === "skin_f" ? "female" : "male";
@@ -438,7 +440,7 @@ describe("the pieces the kit hasn't yet", () => {
   });
 
   it("every way of a face is passed by the kit's own name, in its order", () => {
-    expect(WAYS).toHaveLength(38);
+    expect(WAYS).toHaveLength(40);
     expect(kit.header.ways).toEqual(WAYS.slice(0, kit.header.ways.length));
   });
 });

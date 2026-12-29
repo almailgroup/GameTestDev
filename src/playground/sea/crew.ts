@@ -27,7 +27,7 @@ function dice(seed: number): () => number { let s = seed | 0; return () => { s =
 export const seedOf = (id: string, day: number): number => { let h = 2166136261 ^ Math.imul(day + 7, 0x9e3779b1); for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return (h ^ (h >>> 13)) >>> 0; };
 
 /** A family's child: a boy in what's said, or as often a girl. */
-const OUTING: readonly GirlDress[] = ["girlTee", "girlShirtDress", "girlFrock", "girlSkirt", "girlScarf"];
+const OUTING: readonly GirlDress[] = ["girlTee", "girlTunic", "girlShirtDress", "girlFrock", "girlSkirt", "girlScarf"];
 const kidOf = (seed: number, boys: DressName, tall: number, girls: boolean): BodyParams => { const of = girlsFor(tall, OUTING); return childOf(seed, girls && (seed >>> 3) % 2 ? of[(seed >>> 5) % of.length]! : boys, tall); };
 
 /** The ferry's passengers on its open deck: on the benches, by the rails, at the stern; families together. Fewer by night. */

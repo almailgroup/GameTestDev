@@ -23,6 +23,13 @@ WARP = [([0, 0.38, 1], [0, 0.26, 1]), ([0, 0.31, 0.69, 1], [0, 0.20, 0.80, 1])]
 
 both = lambda t, k: [(f"{t.split('/')[0]}/{s}-{t.split('/')[1]}", k) for s in "lr"]
 LOOK = "expression/units/caucasian/"
+GIRL = {"f": 0.7, "m": 1.0}
+def young(k):
+    """what a child's face has besides MakeHuman's: larger eyes, a small nose, a grown-up's lips made a child's"""
+    return [("mouth/mouth-lowerlip-volume-decr", 0.35), ("mouth/mouth-lowerlip-height-decr", 0.45), ("mouth/mouth-scale-horiz-decr", 0.15), *both("eyes/eye-scale-incr", 1.4 * k), *both("eyes/eye-height2-incr", 0.8 * k),
+            ("nose/nose-scale-horiz-decr", 1.5 * k), ("nose/nose-scale-depth-decr", 0.8 * k), ("nose/nose-point-up", 0.7 * k), ("nose/nose-volume-decr", 1.2 * k), ("forehead/forehead-scale-vert-decr", 0.9 * k)]
+
+
 # ways a face can differ, each used from -1 to 1 (see faceFor in src/engine/character/people/face.ts, which also says how
 # far each may go on a man and on a woman); MakeHuman's own targets, or its sliders for age and origin. The features (nose,
 # lips, eyes, brow) are strong and the skull's outlines gentle: the other way round, everybody was a box or an egg with the
@@ -82,7 +89,13 @@ FACES = [
               ("chin/chin-bones-decr", 0.2), ("chin/chin-prominent-incr", 0.25), ("head/head-oval", 0.25), *both("cheek/cheek-bones-incr", 0.3), *both("cheek/cheek-inner-decr", 0.3),
               ("nose/nose-width3-decr", 0.45), ("nose/nose-scale-vert-decr", 0.2), ("nose/nose-hump-incr", 0.2), ("nose/nose-point-width-decr", 0.35), ("nose/nose-volume-decr", 0.2), ("nose/nose-width1-incr", 0.15),
               ("mouth/mouth-philtrum-volume-incr", 0.2), ("mouth/mouth-cupidsbow-incr", 0.3), ("mouth/mouth-lowerlip-volume-incr", 0.2), *both("ears/ear-wing-decr", 0.4), *both("ears/ear-scale-decr", 0.2)]}),
+    # a child's head, in place of `own`: of about eleven, and of about four (MakeHuman's own children; those between are some of each).
+    # Its shape only: as large as the grown one's, for what's worn on it; how large a head is, is the skeleton's (BodyParams.head)
+    # (theirs have a grown-up's lips and rather small eyes; and a girl's is nearly a boy's, without the full lips and the small chin the women are given)
+    ("child", dict(age=0.1875, gender=GIRL, calm="m"), young(0.35)),
+    ("little", dict(age=0.065, gender=GIRL, calm="m"), young(0.5)),
 ]
+CHILDREN = ("child", "little")
 
 SKINS = {
     "m": ["young_caucasian_male/young_lightskinned_male_diffuse.png", "middleage_caucasian_male/middleage_lightskinned_male_diffuse.png",
@@ -165,10 +178,14 @@ def heads(fig):
     if not hasattr(fig, "heads"):
         fig.heads = []
         on = (fig.neck[:13380] > 0.95) & (fig.st.v[:13380, 1] > fig.st.a["neck_01"][1] + 0.06)
-        for _, sliders, targets in FACES:
-            v = fig.variant(fig.human(**(sliders or {}), extra=list(targets[fig.sex] if isinstance(targets, dict) else targets)))
+        much = lambda x: np.sqrt(((x[:13380][on] - x[:13380][on].mean(0)) ** 2).sum(1).mean())
+        for name, sliders, targets in FACES:
+            sliders = {k: x[fig.sex] if isinstance(x, dict) else x for k, x in (sliders or {}).items()}
+            v = fig.variant(fig.human(**sliders, extra=list(targets[fig.sex] if isinstance(targets, dict) else targets)))
             v["by"] = (v["rest"] - fig.rest)[:13380][on].mean(0) if sliders else np.zeros(3)
             v["rest"] = v["rest"] - v["by"]
+            v["mid"], v["large"] = fig.rest[:13380][on].mean(0), much(fig.rest) / much(v["rest"]) if name in CHILDREN else 1.0
+            v["rest"] = v["mid"] + (v["rest"] - v["mid"]) * v["large"]
             fig.heads.append(v)
     return fig.heads
 

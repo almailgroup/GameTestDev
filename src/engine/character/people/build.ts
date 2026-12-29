@@ -54,8 +54,9 @@ export interface Figure {
 
 /** the photographed face of an old woman */
 export const HER_OLD = 4;
-/** a boy's face: her smoothest one, laid out as his are, and the only sort with no beard's shadow in it */
+/** a boy's face: one of her young ones (from here on: BOYS), laid out as his are, and the only sort with no beard's shadow in it */
 export const BOYISH = 4;
+const BOYS = ["face_f0", "face_f3", "face_f2"] as const;
 
 /**
  * Where a face's photograph lies in the skin's picture. An old woman's is her own once the kit has one; till then
@@ -63,7 +64,7 @@ export const BOYISH = 4;
  * brows and any beard are painted apart from it).
  */
 export function faceTile(tiles: Readonly<Record<string, readonly number[]>>, sex: Sexed, face: number): readonly number[] {
-  return tiles[`face_${sex}${face}`] ?? (sex === "f" && face === HER_OLD ? tiles.face_m2 : sex === "m" && face === BOYISH ? tiles.face_f0 : undefined) ?? tiles[`face_${sex}0`]!;
+  return tiles[`face_${sex}${face}`] ?? (sex === "f" && face === HER_OLD ? tiles.face_m2 : sex === "m" && face >= BOYISH ? tiles[BOYS[face - BOYISH] ?? BOYS[0]] : undefined) ?? tiles[`face_${sex}0`]!;
 }
 
 /** every point's place moved by a share of a set of moves */
@@ -77,7 +78,7 @@ function shift(out: Float32Array, m: { by: number; d: Int8Array }, k: number, n:
   }
 }
 
-function moved(p: Piece, f: Figure, n: number, shapes: readonly string[]): Float32Array {
+export function moved(p: Piece, f: Figure, n: number, shapes: readonly string[]): Float32Array {
   const v = p.pos.slice(0, n * 3);
   p.moves?.forEach((m, k) => { if (m) shift(v, m, (f as unknown as Record<string, number | undefined>)[shapes[k]!] ?? 0, n); });
   if (p.faces) for (let k = 0; k < p.faces.length; k++) shift(v, p.faces[k]!, f.ways[k] ?? 0, n);
@@ -740,7 +741,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       if (by) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * by;
     }
     // (a boy's chest is flat: a man's, and the fold his shirt has under it, looked like a woman's on one so small)
-    if (f.face === BOYISH) for (let i = 0; i < n; i++) {
+    if (f.face >= BOYISH && f.sex === "m") for (let i = 0; i < n; i++) {
       const x = Math.abs(p.pos[i * 3]!), y = p.pos[i * 3 + 1]!, z = p.pos[i * 3 + 2]!, q = (at + i) * 4;
       if (z < 0 || x > 0.2 || y < 1.08 || y > 1.44) continue;
       const by = ramp(0.2, 0.15, x) * ramp(1.08, 1.17, y) * ramp(1.44, 1.38, y) * ramp(0, 0.04, z);
