@@ -43,6 +43,7 @@ export interface Boat {
   /** as it's drawn; at the last step but one */
   at: THREE.Vector3; rot: THREE.Quaternion; was: THREE.Vector3; wasRot: THREE.Quaternion;
   /** on its own water now, step by step (else only put on it) */ live: boolean; away: boolean; wheel: number; far: number;
+  /** lying at its lines it's hardly moving: what's solid by it as it was last felt, and how many frames ago */ felt: Fend[]; since: number;
 }
 /** how each is seen from behind */
 const SEEN: Record<BoatKind, CamPlace> = { speedboat: { back: 9.4, over: 1.75, down: 0.2, bow: [0, 1.55, 2.5] }, jetski: { back: 5.7, over: 1.15, down: 0.2, bow: [0, 1.02, 0.95] }, skiff: { back: 8.6, over: 1.7, down: 0.21, bow: [0, 1.5, 2.4] }, dhow: { back: 19.5, over: 3.6, down: 0.2, bow: [0.55, 3.4, 5.2] } };
@@ -77,7 +78,7 @@ export class Boats {
   onSound: ((what: "slam" | "knock" | "step" | "start" | "stop", at: THREE.Vector3, k: number) => void) | null = null;
 
   constructor(private readonly o: BoatsOptions) {
-    for (const b of o.berths) { const spec = BOATS[b.kind], model = new BoatModel(spec, { surface: (x, z) => this.sea(x, z), bed: o.bed }), y = 0; this.all.push({ berth: b, kind: b.kind, spec, model, draw: null, body: null, at: new THREE.Vector3(b.x, y, b.z), rot: new THREE.Quaternion().setFromAxisAngle(UP, b.yaw), was: new THREE.Vector3(b.x, y, b.z), wasRot: new THREE.Quaternion().setFromAxisAngle(UP, b.yaw), live: false, away: false, wheel: 0, far: 1e9 }); }
+    for (const b of o.berths) { const spec = BOATS[b.kind], model = new BoatModel(spec, { surface: (x, z) => this.sea(x, z), bed: o.bed }), y = 0; this.all.push({ berth: b, kind: b.kind, spec, model, draw: null, body: null, at: new THREE.Vector3(b.x, y, b.z), rot: new THREE.Quaternion().setFromAxisAngle(UP, b.yaw), was: new THREE.Vector3(b.x, y, b.z), wasRot: new THREE.Quaternion().setFromAxisAngle(UP, b.yaw), live: false, away: false, wheel: 0, far: 1e9, felt: [], since: 0 }); }
     this.floats = new Floats(o.scene, o.world, this.shapes.material, o.mobile ? 180 : 260); this.lamps = new Lamps(o.mobile ? 24 : 40); this.wake = new Wake(o.mobile ? 40 : 64, (x, z) => o.surface(x, z, o.clock())); this.spray = new Spray(o.mobile ? 64 : 150); this.shades = new Shades(o.mobile ? 4 : 7, (x, z) => o.surface(x, z, o.clock())); o.scene.add(this.lamps.points, this.wake.mesh, this.spray.mesh, this.shades.mesh);
     this.cams = new BoatCams({ /* (a pier's deck is only there from above: looked for from the far end too) */ cast: (f, d, far) => { const a = o.probe.cast(f, d, far); if (a !== null) return a; const b = o.probe.cast(BACK.copy(f).addScaledVector(d, far), AWAY.copy(d).negate(), far); return b === null ? null : Math.max(0, far - b); }, floor: (x, z) => Math.max(o.surface(x, z, o.clock()), o.bed(x, z)) }); this.dial = new Speedometer(o.stage); this.hint.className = "flight-hint boat"; this.hint.hidden = true; o.stage.append(this.hint);
     let kept: unknown = {}; try { kept = JSON.parse(localStorage.getItem("boats-learned") ?? "{}"); } catch { /* (nowhere to keep it: told afresh) */ } this.learned = kept && typeof kept === "object" ? kept as Record<string, number> : {};
@@ -139,7 +140,8 @@ export class Boats {
       else if (b.far > 130 && !mine) { b.live = false; continue; }
       if (dt > 0) {
         if (mine) this.command(b, dt); else { m.helm.throttle = m.helm.steer = 0; }
-        const touch = this.close(b, dt), k = m.update(dt, () => { this.simT += STEP; m.origin(b.was); b.wasRot.copy(m.rot); m.fends.length = 0; if (touch) this.feel(b); this.others(b); }); after = Math.max(after, this.simT);
+        const idle = !mine && m.speed < 0.6, look = !idle || ++b.since > 5, touch = look && this.close(b, dt); if (idle && look) { b.since = 0; m.fends.length = 0; if (touch) this.feel(b); b.felt = m.fends.map(f => ({ ...f })); }
+        const k = m.update(dt, () => { this.simT += STEP; m.origin(b.was); b.wasRot.copy(m.rot); m.fends.length = 0; if (idle) m.fends.push(...b.felt); else if (touch) this.feel(b); this.others(b); }); after = Math.max(after, this.simT);
         m.origin(V); b.at.lerpVectors(b.was, V, k); b.rot.slerpQuaternions(b.wasRot, m.rot, k);
       }
       if (mine && this.phase !== "to") this.aboardFrame(b, dt); else b.wheel *= Math.exp(-dt * 2);
