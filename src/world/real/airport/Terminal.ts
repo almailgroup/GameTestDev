@@ -15,7 +15,7 @@ import { Boards } from "./boards";
 import type { TerminalData } from "./data";
 import { HALLS, type Hall, type Level, type Place } from "./draft";
 import { Flights } from "./flights";
-import { F0, G, MID, toLocal, toWorld, TURN, U, type P2 } from "./frame";
+import { F0, G, glassOf, MID, toLocal, toWorld, TURN, U, type P2 } from "./frame";
 import { CLEAR } from "./glass";
 import { Greens } from "./greens";
 import type { FloorMap } from "./floormap";
@@ -169,7 +169,9 @@ export class Terminal {
     if (u > 15.5 && u < 116.5 && v > -4 && v <= 36) return "duty";
     if (u > -150.5 && u < -19.5 && v > 37.5 && v < 98) return "immi";
     if (u <= -150 && u > -260 && v > -80 && v < 75) return "corr";
-    return u > 28 && v <= -4 && v > -230 ? "air" : null;
+    if (u > 28 && v <= -4 && v > -230) return "air";
+    // (the pier's northern end, past the shops: as deep as it is behind its glass)
+    if (u > 116.5 && v > -4) { const p = GATES.near([u, v]); return p.a < 710 && p.d > 0 && p.d < 62 ? "air" : null; } return null;
   }
 
   update(dt: number, at: V3, facing: { x: number; z: number }, free: boolean, night: number, camera: THREE.Camera, people: readonly V3[] = []): void {
@@ -254,5 +256,6 @@ export class Terminal {
   }
   dispose(): void { this.clear(); this.group.removeFromParent(); }
 }
+const GATES = glassOf(0).line;
 const L0 = -260, L1 = 330, V0 = -230, V1 = 212;
 export { F0, HALLS };

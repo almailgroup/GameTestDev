@@ -7,6 +7,7 @@ import { G, toLocal, toWorld, TURN, U, type P2 } from "../src/world/real/airport
 import { kerbSpots } from "../src/world/real/airport/kerb";
 import { run, type NavFloor } from "../src/world/real/airport/nav";
 import { Offers } from "../src/world/real/airport/offers";
+import { Terminal } from "../src/world/real/airport/Terminal";
 import { signBoards } from "../src/world/real/airport/signs";
 
 let d: TerminalData, nav: NavFloor[];
@@ -41,6 +42,11 @@ describe("Terminal 2's halls", () => {
       for (let j = h - 2; j > 0; j--) for (let i = w - 2; i > 0; i--) { const k = j * w + i; near(k, k + 1, 1); near(k, k + w, 1); near(k, k + w - 1, 1.414); near(k, k + w + 1, 1.414); }
       for (let k = 0; k < c.length; k++) if (c[k] === 2 && D[k]! < 1e8) { const m = n.mid(k); if (D[k]! / 2 > 13) throw new Error(`bare at ${m[0].toFixed(0)},${m[1].toFixed(0)} (${zone(m[0], m[1], n.level)}): ${(D[k]! / 2).toFixed(1)} m`); }
     }
+  });
+  it("know themselves: a place to sit or stand is in a hall, and a gate's seats are by the gates", () => {
+    const t = Terminal.prototype;
+    for (const p of d.places) if (/seat|table|counter|desk/.test(p.kind) && p.hall !== "land") expect(t.hallAt.call(t, p.u, p.v, p.y), `${p.of} ${p.u.toFixed(0)},${p.v.toFixed(0)}`).toBe(p.hall);
+    for (const p of d.places) if (p.of.startsWith("wait:")) expect(zone(p.u, p.v, p.level)).toBe("gate");
   });
   it("have all their signs in one picture, on a phone too", () => {
     const ctx = new Proxy({}, { get: (_t, k) => k === "measureText" ? () => ({ width: 10 }) : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}, set: () => true });

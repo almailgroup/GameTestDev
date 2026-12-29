@@ -90,12 +90,12 @@ export function bustle(h: number): number { const b = (at: number, w: number): n
 
 /** the part of the building a place is in, as people are counted */
 export type Zone = "kerb" | "dep" | "arr" | "bag" | "sec" | "duty" | "souq" | "food" | "gate" | "immi" | "corr";
-export const zone = (u: number, v: number, level: number): Zone => level ? (u < -20 ? (u < -150 ? "corr" : "immi") : v <= -4 ? (u > 54 && u < 124 && v < -50 ? "food" : u > 160 || v < -50 ? "gate" : "souq") : v > 90 ? "dep" : v <= 36 && u > 15 ? "duty" : "sec") : v <= 98 ? "bag" : v > 163 && v > GLASS.p(GLASS.near([u, v]).a)[1] + 0.6 ? "kerb" : u > -20 ? "dep" : "arr";
+export const zone = (u: number, v: number, level: number): Zone => level ? (u < -20 ? (u < -150 ? "corr" : "immi") : u > 116.5 && v > -4 ? "gate" : v <= -4 ? (u > 54 && u < 124 && v < -50 ? "food" : u > 160 || v < -50 ? "gate" : "souq") : v > 90 ? "dep" : v <= 36 && u > 15 ? "duty" : "sec") : v <= 98 ? "bag" : v > 163 && v > GLASS.p(GLASS.near([u, v]).a)[1] + 0.6 ? "kerb" : u > -20 ? "dep" : "arr";
 const GLASS = glassOf(1).line;
 /** how many travellers a part has when you're in it, and whose they are; and where you're likely to go from it, that should be as full when you get there */
 const SHARE: Record<Zone, readonly [number, readonly Soul["role"][], readonly Zone[]]> = {
   kerb: [46, ["leaves", "lands"], ["dep", "arr"]], dep: [86, ["leaves", "crew"], ["sec", "kerb"]], arr: [62, ["lands", "greets"], ["kerb", "bag"]], bag: [52, ["lands"], ["arr"]], sec: [68, ["leaves"], ["duty"]], duty: [48, ["leaves"], ["souq"]],
-  souq: [62, ["leaves", "crew"], ["food", "gate"]], food: [74, ["leaves"], ["souq"]], gate: [68, ["leaves"], ["souq"]], immi: [58, ["lands"], ["bag"]], corr: [24, ["lands"], ["immi"]],
+  souq: [74, ["leaves", "crew"], ["food", "gate"]], food: [74, ["leaves"], ["souq"]], gate: [68, ["leaves"], ["souq"]], immi: [58, ["lands"], ["bag"]], corr: [24, ["lands"], ["immi"]],
 };
 /** how far on they are when you come upon them (a day's stages, in `leaves` and `lands`): so many up to each */
 const LEAVES = [[0.17, 0.8, 1], [0.4, 1, 2], [0.56, 2, 3], [0.69, 3, 4], [0.78, 4, 5], [1, 5, 6.9]] as const, LANDS = [[0.18, 1, 2], [0.48, 2, 3], [0.82, 3, 4], [1, 4, 5.4]] as const;
