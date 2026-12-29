@@ -53,6 +53,8 @@ The terminals can't be entered yet.
   pictures; its lamps from miles off, its shadow, its tyres' smoke; solid to walk or drive into when you're beside it.
 - **Where two meet:** of two planes whose ways run together, the nearer to where they meet goes first and the other holds
   12 m short of it; so nobody waits for somebody who's waiting for them.
+  The gates seen from inside Terminal 2 (its 29 to 32, stands 229 to 232) are filled first and left one at a time, so three or
+  four of them always have a plane.
 - **The player's:** any plane on its stand can be taken (docs/flying.md); the others hold, wait or go around for it.
 - `tests/planes.test.ts` works through hours of it: nobody touches anybody, nothing jumps or jerks, every landing's soft.
 - `&planes=0` on the game's address leaves them out, to compare.

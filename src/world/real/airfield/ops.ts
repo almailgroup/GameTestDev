@@ -114,6 +114,10 @@ export interface OpsOptions { /** how many are at the airport at once, and how m
 export interface Yours { plane: Plane; flown: boolean; /** still where it stood */ atStand: boolean; /** seconds he's been out of it and well away */ left: number }
 /** at least so many are left at their stands, for the player to have */
 const KEEP = 4;
+/** the gates of the terminal one can walk about in (its 29 to 32): kept busy, so there's something at its windows */
+const SEEN = new Set(["229", "230", "231", "232"]);
+/** … and a plane stays longer there (s) */
+const STAY = 900;
 
 /** Somebody in the way: a person, a car. */
 export interface InTheWay { x: number; z: number }
@@ -136,7 +140,9 @@ export class Ops {
     const all = standsOf(), order = all.map((_, i) => i).sort(() => this.rnd() - 0.5);
     // (the freight stands first for FedEx, so there's always one there)
     order.sort((a, b) => Number(all[b]!.cargo) - Number(all[a]!.cargo));
-    const cargo = order.filter(i => all[i]!.cargo).slice(0, 2), rest = order.filter(i => !all[i]!.cargo).slice(0, Math.max(0, o.planes - cargo.length));
+    // (then the gates seen from inside, all but one of them)
+    const gates = order.filter(i => SEEN.has(all[i]!.name)).slice(1);
+    const cargo = order.filter(i => all[i]!.cargo).slice(0, 2), rest = [...gates, ...order.filter(i => !all[i]!.cargo && !gates.includes(i))].slice(0, Math.max(0, o.planes - cargo.length));
     cargo.forEach((i, k) => this.park(i, k ? undefined : "fedex")); for (const i of rest) this.park(i);
   }
 
@@ -154,7 +160,7 @@ export class Ops {
   private park(i: number, airline?: Airline): Moving {
     const s = standsOf()[i]!, p = this.make("parked", i, airline);
     p.yaw = s.yaw; p.nx = s.x; p.nz = s.z; p.x = s.x - Math.sin(s.yaw) * BASE; p.z = s.z - Math.cos(s.yaw) * BASE; p.y = this.flat(p.x, p.z);
-    p.wait = 10 + this.rnd() * 200;
+    p.wait = 10 + this.rnd() * (SEEN.has(s.name) ? STAY : 200);
     return p;
   }
 
@@ -221,7 +227,9 @@ export class Ops {
     const go = () => {
       // (always some left standing, for the player)
       if (planes.filter(p => p.stage === "parked").length <= KEEP) return false;
-      const ready = planes.filter(p => p.stage === "parked" && p.wait <= 0).sort((a, b) => a.wait - b.wait);
+      // (and of the gates seen from inside, one's left only when a plane stands at all of them: they're never empty together)
+      const seen = (p: Moving) => SEEN.has(all[p.stand]!.name), full = planes.filter(p => p.stage === "parked" && seen(p)).length >= SEEN.size;
+      const ready = planes.filter(p => p.stage === "parked" && p.wait <= 0 && (full || !seen(p))).sort((a, b) => a.wait - b.wait);
       for (const p of ready.slice(0, 5)) if (this.free(all[p.stand]!.out, true, p)) { p.stage = "push"; p.way = all[p.stand]!.push; p.s = BASE; p.speed = 0; p.acc = 0; p.clear = 0; p.look = 0; p.beacon = true; this.onto(p, p.x, p.z); return true; }
       return false;
     };
@@ -229,6 +237,8 @@ export class Ops {
       if (this.yoursOn(ARRIVE, 9000)) return false;
       if (this.lastIn < 95 || planes.filter(p => p.stage !== "climb").length > this.o.planes) return false;
       const taken = new Set(planes.filter(p => p.stage !== "yours" || this.yours?.atStand).map(p => p.stand)), open = all.map((_, i) => i).filter(i => !taken.has(i)).sort(() => this.rnd() - 0.5);
+      // (the gates seen from inside the terminal first)
+      open.sort((a, b) => Number(SEEN.has(all[b]!.name)) - Number(SEEN.has(all[a]!.name)));
       for (const i of open.slice(0, 6)) if (this.free(all[i]!.in, false, null)) { this.approach(i); return true; }
       return false;
     };
@@ -358,7 +368,7 @@ export class Ops {
           const t = p.s - p.d - 120; p.rudder = t > 0 && t < 90 ? Math.sin(t / 90 * Math.PI * 2) * 0.8 : p.rudder * (1 - dt); p.elevator = t > 90 && t < 180 ? Math.sin((t - 90) / 90 * Math.PI * 2) * 0.8 : p.elevator * (1 - dt);
         }
         if (p.way!.length - p.s < 0.25 && p.speed < 0.15) {
-          if (p.stage === "in") { p.stage = "parked"; p.speed = 0; p.acc = 0; p.wait = 150 + this.rnd() * 420; p.way = null; }
+          if (p.stage === "in") { p.stage = "parked"; p.speed = 0; p.acc = 0; p.wait = (SEEN.has(standsOf()[p.stand]!.name) ? STAY : 150) + this.rnd() * 420; p.way = null; }
           else { if (!this.yoursOn(DEPART, 4000)) p.wait += dt; if (p.wait > 5) { p.stage = "roll"; p.landing = true; p.d = (p.nx - DEPART.x) * DEPART.ux + (p.nz - DEPART.z) * DEPART.uz; p.side = (p.nx - DEPART.x) * DEPART.uz - (p.nz - DEPART.z) * DEPART.ux; p.hold = p.d; p.rot = 0; p.turn = 0; p.vy = 0; } }
         } else if (p.stage === "out" && p.wait !== 0) p.wait = 0;
         break;
