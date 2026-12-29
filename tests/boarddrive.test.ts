@@ -566,4 +566,12 @@ describe("getting into a car and out, in the game", () => {
       expect(Math.hypot(c.x - 4, c.z - 5)).toBeGreaterThan(24); expect(Math.hypot(c.x, c.z)).toBeLessThan(48);
     } finally { o.camps = was; }
   }, 60000);
+
+  it("asked to get out while it's going backwards, it's stopped and got out of", () => {
+    beside("lc300"); frame({}, "KeyE"); until(s => s.phase === "seated"); run(30);
+    const from = drive.debug.find(v => v.driven)!; held.add("KeyS"); run(200); held.delete("KeyS");
+    const c = drive.debug.find(v => v.driven)!, z = c.z, x = c.x; expect(Math.hypot(x - from.x, z - from.z)).toBeGreaterThan(5);
+    frame({}, "KeyE"); until(s => s.phase === "foot", 600);
+    const n = drive.debug.at(-1)!; expect(Math.hypot(n.x - x, n.z - z)).toBeLessThan(9); expect(drive.driving).toBe(false);
+  }, 60000);
 });

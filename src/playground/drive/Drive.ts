@@ -621,10 +621,11 @@ export class Drive {
     const throttle = Math.max(key("KeyW", "ArrowUp") ? 1 : 0, rt);
     const brake = Math.max(key("KeyS", "ArrowDown") ? 1 : 0, lt);
     this.foot.rt = rt; this.foot.lt = lt;
-    const stopping = this.leaving || paused;
+    // (going backwards it's the other pedal that stops it: this one would only take it back the faster)
+    const stopping = this.leaving || paused, back = stopping && (this.driven.live?.forwardSpeed ?? 0) < -CREEP;
     this.wish = {
-      throttle: stopping ? 0 : throttle,
-      brake: stopping ? 1 : brake,
+      throttle: stopping ? (back ? 1 : 0) : throttle,
+      brake: stopping ? (back ? 0 : 1) : brake,
       steer: paused ? 0 : ctl.steer,
       handbrake: !paused && (input.keyHeld("Space") || input.padHeld("A")),
     };
