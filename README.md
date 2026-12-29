@@ -183,8 +183,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     starter, its door, a horn, tyres that crunch on gravel and squeal when they slide; and on foot
     your steps sound on paving or sand. At the day's five prayer times, worked out for Kuwait City from
     the date (`src/world/life/prayer.ts`: the mosques' boards and the phone's weather app say the same),
-    the mosques about you call to prayer, faint and dull from far off and clear as you come nearer
-    (`CallToPrayer.ts`; a volume of its own on the Sound page, down to off). Nearly all of it is recordings, built into loops by
+    and the men near a mosque go in to pray. The call itself is built and waits for its recordings
+    (`CallToPrayer.ts`, `RECORDINGS`: with none, there's no call and no slider for it). Nearly all of it is recordings, built into loops by
     `tools/audio/build.py`. Each is heard from its side. `N` (or the speaker in a phone's top bar,
     or the menu's Sound page) turns it off and on; it starts with your first click, tap or key
     (browsers ask for one), fades down while the game is paused and stops while the tab is hidden.

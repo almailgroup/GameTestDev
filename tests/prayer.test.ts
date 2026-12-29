@@ -1,7 +1,7 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { inRows } from "../src/world/real/interiors/visits";
 import { describe, expect, it, vi } from "vitest";
-import { callersFor, CallToPrayer, CARRIES, clearTo, loudAt, RECORDINGS } from "../src/engine/audio/CallToPrayer";
+import { callersFor, CallToPrayer, CARRIES, clearTo, loudAt, RECORDINGS, type Recording } from "../src/engine/audio/CallToPrayer";
 import { Today, savedDay } from "../src/game/season/today";
 import { SAVE_KEY } from "../src/game/services/save";
 import { atPrayer } from "../src/playground/crowd/agenda";
@@ -66,7 +66,7 @@ describe("the date", () => {
 describe("who goes, and for how long", () => {
   it("they come in as it's called, and are in there past the end of the call; for Maghrib and Isha together, when the day's quick", () => {
     const { times } = dayOf(0), s = 120, at = (h: number) => prayerPull(h, leadFor(s), times, callFor(s), stayFor(s));
-    expect(stayFor(s) * s).toBeGreaterThan(Math.min(...RECORDINGS.map(r => r.secs)));
+    expect(stayFor(s) * s).toBeGreaterThan(202);
     for (const p of ["fajr", "dhuhr", "asr"] as const) {
       expect(at(times[p] + 0.3)).toMatchObject({ go: 1, pray: true, next: p });
       expect(at(times[p] + stayFor(s) + 0.02).pray, p).toBe(false);
@@ -133,7 +133,7 @@ describe("the call", () => {
   });
 
   /** a sound system that only counts */
-  const rig = () => {
+  const rig = (list: readonly Recording[] = LIST) => {
     const param = () => ({ value: 0, setTargetAtTime(v: number) { this.value = v; } }), log: { at: number; from: number; rate: number }[] = [];
     const node = () => ({ connect: (n: unknown) => n, disconnect() {}, gain: param(), frequency: param(), Q: param(), pan: param() });
     const ctx = {
@@ -143,7 +143,7 @@ describe("the call", () => {
     };
     const get = vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }));
     vi.stubGlobal("fetch", get);
-    const c = new CallToPrayer(ctx as unknown as AudioContext, "/", "ogg", {} as AudioNode, () => all, 3);
+    const c = new CallToPrayer(ctx as unknown as AudioContext, "/", "ogg", {} as AudioNode, () => all, 3, list);
     const run = async (hour: number, secs: number, o: { paused?: boolean; x?: number } = {}) => { let h = hour; for (let t = 0; t < secs; t += 0.25) { c.update(0.25, { hour: h, dayMinutes: 48, x: o.x ?? 3000, z: 2000, panOf: () => 0, paused: !!o.paused, dull: 0 }); ctx.currentTime += 0.25; if (!o.paused) h += 0.25 / 120; await Promise.resolve(); if (t < 2) await new Promise(r => setTimeout(r, 0)); } return h; };
     return { c, ctx, log, get, run };
   };
@@ -163,6 +163,14 @@ describe("the call", () => {
     expect(log).toHaveLength(6);
     expect(log[3]!.from).toBeCloseTo(heard, 0);
     expect(log.every(l => l.rate === 1)).toBe(true);
+    vi.unstubAllGlobals();
+  });
+  it("is there with the recordings and only with them: every one listed has its files, and with none nothing's fetched, played or in the menu", async () => {
+    for (const q of RECORDINGS) for (const ext of ["ogg", "m4a"]) expect(existsSync(`public/assets/audio/${q.file}.${ext}`), q.file).toBe(true);
+    setToday(0);
+    const { c, get, log, run } = rig([]);
+    for (const p of ["fajr", "dhuhr", "asr", "maghrib", "isha"] as const) await run(TODAY.times[p] - 0.05, 20);
+    expect(c.calling).toHaveLength(0); expect(get).not.toHaveBeenCalled(); expect(log).toHaveLength(0);
     vi.unstubAllGlobals();
   });
   it("isn't called when the clock's set by hand, nor fetched with its volume at nothing, nor over one still going on", async () => {

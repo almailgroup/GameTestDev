@@ -1,6 +1,7 @@
 import { TODAY } from "../../world/life/prayer";
 import { choiceOf, ownChoice, PICTURE_ROWS, type OptionName, type Options, type OptionValues, type PictureRow } from "../../engine/core/options";
 import { kitKnows } from "../../engine/character/people/look";
+import { RECORDINGS } from "../../engine/audio/CallToPrayer";
 import type { GraphicsEngine, GraphicsValues } from "./engine";
 
 /**
@@ -174,7 +175,7 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
     { id: "sound", title: "Sound", rows: [
       sw("sound.on", "Sound", f.phone ? "Everything you hear. The speaker along the top does the same." : "Everything you hear. N does the same at any time."),
       slider("sound.volume", "Volume", "How loud it all is.", { min: 0, max: 1, step: 0.05, show: percent }),
-      slider("sound.prayer", "Call to prayer", "How loud the call from the mosques is, against the rest. All the way down, it isn't heard.", { min: 0, max: 1, step: 0.05, show: v => (v < 0.005 ? "Off" : percent(v)) }),
+      slider("sound.prayer", "Call to prayer", "How loud the call from the mosques is, against the rest. All the way down, it isn't heard.", { min: 0, max: 1, step: 0.05, show: v => (v < 0.005 ? "Off" : percent(v)) }, () => !RECORDINGS.length),
     ] },
     { id: "controls", title: "Controls", rows: [
       { kind: "action", id: "controls.list", label: "All controls", about: "Every key, button and touch, for each way to play.", act: f.controls },

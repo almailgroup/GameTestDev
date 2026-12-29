@@ -8,7 +8,7 @@ import { Bank } from "./bank";
 import { PlaneSound, type PlaneNear } from "./PlaneSound";
 import { OwnPlane, type PlaneHeardFrom } from "./OwnPlane";
 import { OwnCar, TrafficSound, type CarHeard, type Passing } from "./CarSounds";
-import { CallToPrayer } from "./CallToPrayer";
+import { CallToPrayer, RECORDINGS } from "./CallToPrayer";
 import type { Mosques } from "../../world/real/mosques";
 import { plain, soundOf, type CarSound } from "./engines";
 
@@ -578,7 +578,7 @@ export class Soundscape {
     this.own = new OwnCar(ctx, this.bank, master);
     this.passing = new TrafficSound(ctx, this.bank, glass, this.world.mobile ? 3 : 6);
     this.jets = new PlaneSound(ctx, this.bank, master, this.world.mobile ? 2 : 4);
-    if (this.world.mosques) { this.calls = new CallToPrayer(ctx, `${import.meta.env.BASE_URL}assets/audio/`, this.fileExt, master, this.world.mosques, this.world.mobile ? 2 : 3); this.calls.volume = options.get("sound.prayer"); }
+    if (this.world.mosques && RECORDINGS.length) { this.calls = new CallToPrayer(ctx, `${import.meta.env.BASE_URL}assets/audio/`, this.fileExt, master, this.world.mosques, this.world.mobile ? 2 : 3); this.calls.volume = options.get("sound.prayer"); }
     this.settle();
   }
 

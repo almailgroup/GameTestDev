@@ -15,12 +15,12 @@ import { falloff } from "./mix";
  * it's over; with its own volume at nothing, none is.
  */
 export interface Recording { file: string; /** how long, s */ secs: number; /** it has the words that are only said at dawn ("prayer is better than sleep"), so it's Fajr's and no other's */ dawn?: boolean }
-export const RECORDINGS: readonly Recording[] = [
-  { file: "adhan-noon", secs: 248 },
-  { file: "adhan-evening", secs: 234 },
-  { file: "adhan-birds", secs: 183 },
-  { file: "adhan-dawn", secs: 202, dawn: true },
-];
+/**
+ * The recordings there are (public/assets/audio/<file>.ogg and .m4a). This list is the one place that says so: with
+ * none in it nothing's fetched or played, and the menu has no slider for it (settingsModel.ts); the times, the
+ * boards, the phone's line and who goes to pray are as they are either way.
+ */
+export const RECORDINGS: readonly Recording[] = [];
 
 /** heard this far, m; and in full this near */
 export const CARRIES = 1500, CLOSE = 45;
@@ -67,7 +67,7 @@ export class CallToPrayer {
   /** the player's own volume for it, 0 … 1 */
   volume = 1;
 
-  constructor(private readonly ctx: AudioContext, private readonly base: string, private readonly ext: "ogg" | "m4a", out: AudioNode, private readonly mosques: () => Mosques | null, private readonly most: number) {
+  constructor(private readonly ctx: AudioContext, private readonly base: string, private readonly ext: "ogg" | "m4a", out: AudioNode, private readonly mosques: () => Mosques | null, private readonly most: number, private readonly recordings = RECORDINGS) {
     this.out = ctx.createGain();
     this.out.connect(out);
   }
@@ -101,7 +101,7 @@ export class CallToPrayer {
     const list = this.mosques();
     this.next = null;
     if (!list) return;
-    for (const who of callersFor(p, list, o.x, o.z, { day: Math.max(0, TODAY.day), most: this.most, quick: o.dayMinutes < 90 })) {
+    for (const who of callersFor(p, list, o.x, o.z, { day: Math.max(0, TODAY.day), most: this.most, quick: o.dayMinutes < 90, recordings: this.recordings })) {
       const { ctx } = this, far = ctx.createBiquadFilter(), gain = ctx.createGain(), pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
       far.type = "lowpass"; far.Q.value = 0.2; gain.gain.value = 0;
       far.connect(gain); if (pan) gain.connect(pan).connect(this.out); else gain.connect(this.out);
