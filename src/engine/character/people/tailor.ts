@@ -17,6 +17,8 @@ export interface SewJob {
   net: readonly [number, number] | null;
   /** and the net, if they have it already */
   drape: Drape | null;
+  /** how much the body's drawn in under a robe (not said: as the crowd's is) */
+  slim?: number;
 }
 export interface Sewn {
   streams: { name: string; array: THREE.TypedArray; size: number; norm: boolean }[];
@@ -28,7 +30,7 @@ export interface Sewn {
 /** put a job's mesh together, as plain arrays */
 export function sew(kit: PeopleKit, job: SewJob): Sewn {
   const own = job.net && !job.drape ? drapeOf(kit, job.figure, job.net[0], job.net[1]) : null;
-  const g = buildFigure(kit, job.figure, job.level, job.net ? own ?? (job.drape && whole(job.drape)) : null);
+  const g = buildFigure(kit, job.figure, job.level, job.net ? own ?? (job.drape && whole(job.drape)) : null, job.slim);
   return {
     streams: Object.entries(g.attributes).map(([name, a]) => ({ name, array: (a as THREE.BufferAttribute).array, size: a.itemSize, norm: a.normalized })),
     index: g.index!.array as Uint16Array | Uint32Array,
@@ -86,6 +88,9 @@ export class Tailor {
     this.send({ file: kit.buffer, fine: kit.fine });
     for (const b of kit.joined) this.join(b);
   }
+
+  /** done with for good */
+  close(): void { this.w.terminate(); this.lost = true; for (const done of this.waiting.values()) done(null); this.waiting.clear(); }
 
   /** more pieces have come (PeopleKit.join) */
   join(more: ArrayBuffer): void { this.send({ more }); }

@@ -7,7 +7,7 @@ import { PIC, PIC_ROWS, Layer } from "../blocks/textures";
 import { mat, Pat, pic, type Mat, type Mesher } from "./mesher";
 import { basinOf, bedOf, chairOf, coffeeOf, kitchenOf, robeOf, seatOf, sofaOf, tvOf } from "./pieces";
 
-export type SpotKind = "counter" | "till" | "table" | "seat" | "prayer" | "browse" | "desk" | "bed" | "work" | "tap";
+export type SpotKind = "counter" | "till" | "table" | "seat" | "prayer" | "browse" | "desk" | "bed" | "work" | "tap" | "shoes";
 /** `high`: a cupboard up on a wall, that the camera mustn't go into */
 export interface Solid { x: number; z: number; w: number; d: number; y0?: number; h: number; high?: boolean }
 export interface Item {
@@ -18,7 +18,7 @@ export interface Item {
   /** what stops you (left out: its whole size; none: nothing) */
   solid?: Solid[] | null;
   /** x, z, which way they face (yaw: 0 its +z) */
-  spots?: { kind: SpotKind; x: number; z: number; yaw: number }[];
+  spots?: { kind: SpotKind; x: number; z: number; yaw: number; /** at a shoe rack: how high the shelf with room for a pair is, m */ up?: number }[];
   /** the ground it needs before it, m */
   clear?: number;
   /** a lamp of its own: x, y, z, how bright */
@@ -268,8 +268,17 @@ export function console_(p: Palette): Item {
     vase(m, -0.4, 0.84, 0.19, 0.26, p.pillow); dallah(m, 0.38, 0.84, 0.19); mabkhara(m, 0.16, 0.84, 0.2); if (!m.lite) books(m, -0.1, 0.18, 0.18, 4, p);
   } };
 }
+/** the shoe racks' boards: how far apart, and how tall a pair fits between two, m (the tallest there are stand 25 cm) */
+const BOARD = 0.3;
+export const RACK = { room: BOARD - 0.02 } as const;
+/** where a rack's nth place across is, m from its middle, and its empty shelf's height: one in three has nothing on it */
+const across = (w: number, k: number): number => -w / 2 + 0.15 + k * 0.26, gap = (k: number): number => 0.06 + (k % 3) * BOARD;
+/** one shoe of a pair put away, its toe out: a sole, a low rounded toe, the back of it higher, open at the top */
+function pair(m: Mesher, x: number, y: number, z: number, c: Mat): void {
+  m.box(x, y, z, 0.078, 0.014, 0.25, BLACK); m.soft(x, y + 0.012, z + 0.055, 0.08, 0.048, 0.145, c, 0.022); m.soft(x, y + 0.012, z - 0.065, 0.074, 0.07, 0.12, c, 0.02); m.box(x, y + 0.081, z - 0.06, 0.046, 0.003, 0.082, BLACK);
+}
 export function shoeRack(p: Palette, w = 1.2): Item {
-  return { w, d: 0.34, h: 0.95, clear: 0.7, draw: m => { m.box(0, 0, 0.17, w, 0.95, 0.34, p.wood, { skip: "f" }); for (let j = 0; j < 4; j++) { m.box(0, 0.04 + j * 0.23, 0.17, w - 0.04, 0.02, 0.32, p.wood); const n = Math.floor(w / 0.26); for (let k = 0; k < n; k++) if ((k * 7 + j * 3) % 4) { const x = -w / 2 + 0.15 + k * 0.26, c = [BLACK, p.dark, WHITE, mat("#7a4a2a")][(k + j) % 4]!; if (m.lite) m.box(x, 0.06 + j * 0.23, 0.19, 0.18, 0.075, 0.25, c, { skip: "b" }); else for (const s of [-0.05, 0.05]) m.soft(x + s, 0.06 + j * 0.23, 0.19, 0.085, 0.075, 0.25, c, 0.03); } } } };
+  return { w, d: 0.34, h: 0.95, clear: 0.7, spots: Array.from({ length: Math.floor(w / 0.26) }, (_, k) => ({ kind: "shoes" as const, x: across(w, k), z: 0.72, yaw: Math.PI, up: gap(k) })), draw: m => { m.box(0, 0, 0.17, w, 0.95, 0.34, p.wood, { skip: "f" }); for (let j = 0; j < 3; j++) { m.box(0, 0.04 + j * BOARD, 0.17, w - 0.04, 0.02, 0.32, p.wood); const n = Math.floor(w / 0.26); for (let k = 0; k < n; k++) if (j !== k % 3) { const x = across(w, k), c = [BLACK, mat("#3b2a1f"), mat("#cfc8b8"), mat("#7a4a2a")][(k + j) % 4]!; if (m.lite) for (const s of [-0.047, 0.047]) m.box(x + s, 0.06 + j * BOARD, 0.19, 0.08, 0.07, 0.25, c, { skip: "b" }); else for (const s of [-0.047, 0.047]) pair(m, x + s, 0.06 + j * BOARD, 0.19, c); } } } };
 }
 
 // ---- kitchens, bathrooms, bedrooms ----------------------------------------------------------------------
@@ -492,7 +501,7 @@ export const carLift = (r: R): Item => {
 /** the mihrab: a niche in a tiled, arched surround, on the wall or on a pier of its own `pier` deep */
 export const mihrab = (h: number, col: Mat, pier = 0, inner: Mat = mat("#1f5a4a", Layer.SmallTile, 0.5)): Item => { const w = 3.0, H = Math.min(3.6, h - 0.5); return { w, d: pier + 0.4, h: H, solid: [{ x: 0, z: pier / 2 + 0.1, w, d: pier + 0.2, h: H }], draw: m0 => { if (pier) m0.box(0, 0, pier / 2, w + 0.12, H + 0.16, pier, col); m0.at(0, 0, pier, 0, () => { const m = m0; const tile = mat("#e9e2d0", Layer.SmallTile, 0.5), n = 10, R = 0.75, y0 = H - 1.35; m.box(0, 0, 0.09, w, H, 0.18, col); m.box(0, H, 0.12, w + 0.2, 0.16, 0.28, GOLD, { under: true }); for (const s of [-1, 1]) { m.cyl(s * 1.02, 0, 0.27, 0.11, 0.1, y0, 10, mat("#f3efe6", Layer.Marble, 0.7), false); m.box(s * 1.02, y0, 0.27, 0.28, 0.12, 0.28, GOLD, { under: true }); } for (let k = 0; k < n; k++) { const a0 = k / n * Math.PI, a1 = (k + 1) / n * Math.PI, p = (a: number, r: number): number[] => [Math.cos(a) * r, y0 + 0.12 + Math.sin(a) * r * 1.05, 0.2]; m.quad(p(a0, R + 0.35), p(a1, R + 0.35), p(a1, R), p(a0, R), tile); m.quad([0, y0 + 0.12, 0.186], [p(a0, R)[0]!, p(a0, R)[1]!, 0.186], [p(a1, R)[0]!, p(a1, R)[1]!, 0.186], [0, y0 + 0.12, 0.186], inner); } m.quad([-R, 0, 0.186], [R, 0, 0.186], [R, y0 + 0.12, 0.186], [-R, y0 + 0.12, 0.186], inner); m.quad([-0.5, H - 0.42, 0.184], [0.5, H - 0.42, 0.184], [0.5, H - 0.1, 0.184], [-0.5, H - 0.1, 0.184], GOLD); }); } }; };
 /** the minbar: steps up to a seat under a small canopy, along the qibla wall */
-export const minbar = (p: Palette): Item => ({ w: 1.0, d: 3.2, h: 3.0, solid: [{ x: 0, z: 0.55, w: 1.0, d: 1.1, h: 1.35 }, { x: 0, z: 2.0, w: 1.0, d: 1.9, h: 0.75 }], draw: m => { m.box(0, 0, 0.5, 0.95, 1.25, 1.0, p.wood); for (let k = 0; k < 5; k++) m.box(0, 0, 1.2 + k * 0.38, 0.86, 1.05 - k * 0.21, 0.38, p.wood, { top: mat("#8e2f2a", Layer.Weave) }); for (const s of [-1, 1]) { m.bar([s * 0.45, 2.1, 1.0], [s * 0.45, 0.95, 3.05], 0.06, p.dark); m.box(s * 0.45, 0, 3.08, 0.08, 1.1, 0.08, p.dark); for (const z of [0.08, 0.95]) m.box(s * 0.43, 1.25, z, 0.07, 1.35, 0.07, p.dark); m.quad(s > 0 ? [0.45, 0.2, 3.0] : [-0.45, 1.25, 1.0], s > 0 ? [0.45, 1.25, 1.0] : [-0.45, 0.2, 3.0], s > 0 ? [0.45, 2.05, 1.0] : [-0.45, 0.92, 3.0], s > 0 ? [0.45, 0.92, 3.0] : [-0.45, 2.05, 1.0], mat("#8a6a45", Layer.Screen)); } m.box(0, 2.6, 0.51, 1.0, 0.1, 1.0, p.dark, { under: true }); m.cyl(0, 2.7, 0.51, 0.42, 0.02, 0.6, 8, p.wood); m.soft(0, 1.25, 0.3, 0.7, 0.12, 0.45, mat("#2f5f4a", Layer.Weave)); } });
+export const minbar = (p: Palette): Item => ({ w: 1.0, d: 2.5, h: 3.0, solid: [{ x: 0, z: 0.55, w: 1.0, d: 1.1, h: 1.35 }, { x: 0, z: 1.75, w: 1.0, d: 1.4, h: 0.75 }], draw: m => { m.box(0, 0, 0.5, 0.95, 1.25, 1.0, p.wood); for (let k = 0; k < 5; k++) m.box(0, 0, 1.135 + k * 0.27, 0.86, 1.05 - k * 0.21, 0.27, p.wood, { top: mat("#8e2f2a", Layer.Weave) }); for (const s of [-1, 1]) { m.bar([s * 0.45, 2.1, 1.0], [s * 0.45, 0.95, 2.4], 0.06, p.dark); m.box(s * 0.45, 0, 2.43, 0.08, 1.1, 0.08, p.dark); for (const z of [0.08, 0.95]) m.box(s * 0.43, 1.25, z, 0.07, 1.35, 0.07, p.dark); m.quad(s > 0 ? [0.45, 0.2, 2.36] : [-0.45, 1.25, 1.0], s > 0 ? [0.45, 1.25, 1.0] : [-0.45, 0.2, 2.36], s > 0 ? [0.45, 2.05, 1.0] : [-0.45, 0.92, 2.36], s > 0 ? [0.45, 0.92, 2.36] : [-0.45, 2.05, 1.0], mat("#8a6a45", Layer.Screen)); } m.box(0, 2.6, 0.51, 1.0, 0.1, 1.0, p.dark, { under: true }); m.cyl(0, 2.7, 0.51, 0.42, 0.02, 0.6, 8, p.wood); m.soft(0, 1.25, 0.3, 0.7, 0.12, 0.45, mat("#2f5f4a", Layer.Weave)); } });
 /** ablution: a run of taps over a trough, a stone seat before each */
 export const taps = (n: number): Item => ({ w: n * 0.8, d: 1.15, h: 1.2, solid: [{ x: 0, z: 0.16, w: n * 0.8, d: 0.32, h: 1.1 }, ...Array.from({ length: n }, (_, k) => ({ x: (k - (n - 1) / 2) * 0.8, z: 0.92, w: 0.36, d: 0.34, h: 0.42 }))], clear: 0.5, spots: Array.from({ length: n }, (_, k) => ({ kind: "tap" as const, x: (k - (n - 1) / 2) * 0.8, z: 0.95, yaw: Math.PI })), draw: m => { const s = mat("#d8d2c4", Layer.Marble, 0.6), t = mat("#8fb3a9", Layer.SmallTile, 0.6); m.box(0, 0, 0.12, n * 0.8, 1.1, 0.24, t); m.box(0, 1.1, 0.14, n * 0.8, 0.05, 0.3, s); m.box(0, 0, 0.55, n * 0.8, 0.06, 0.06, s); for (let k = 0; k < n; k++) { const x = (k - (n - 1) / 2) * 0.8; m.bar([x, 0.78, 0.24], [x, 0.78, 0.36], 0.035, CHROME); m.bar([x, 0.79, 0.35], [x, 0.7, 0.36], 0.03, CHROME); m.cyl(x, 0.8, 0.28, 0.03, 0.03, 0.05, 6, CHROME); m.cyl(x, 0, 0.92, 0.17, 0.18, 0.42, 12, s); } } });
 export const quranShelf = (p: Palette, w = 1.6): Item => bookcase(p, w, 1.35, Layer.Books, false);

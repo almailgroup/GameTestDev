@@ -110,7 +110,8 @@ describe("getting about in it", () => {
     const was = v.get();
     p.step(-1);
     expect(v.get()).toBeLessThan(was);
-    p.move(1);
+    // (past the call to prayer's own volume, when there are recordings of it)
+    for (let i = 0; i < 2 && name(p.row) !== "reset"; i++) p.move(1);
     expect(name(p.row)).toBe("reset");
     expect(p.step(1)).toBe(false);
     p.step(0);

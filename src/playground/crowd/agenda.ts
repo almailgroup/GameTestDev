@@ -1,4 +1,5 @@
 import { activityWeight, curve, type P2 } from "../../world/life/rhythm";
+import { isRamadan, ramadanWants } from "../../world/life/season";
 import type { Hangout, What } from "../../world/kuwait/metro/hangouts";
 
 /**
@@ -67,10 +68,19 @@ export function wants(what: What | null, who: Who, hour: number, heat = 1, pull 
   // (while the call's out, less of everything else)
   const calm = 1 - pull * (who.woman ? 0.15 : 0.45);
   const base = what === null ? 0.5 * activityWeight("promenade", hour, heat) + 0.25
-    : what === "souq" ? activityWeight("souq", hour, heat) : what === "corniche" ? activityWeight("promenade", hour, heat) : curve(DAY[what], hour);
+    : what === "souq" ? activityWeight("souq", hour, heat) : what === "corniche" ? activityWeight("promenade", hour, heat) : isRamadan() ? ramadanWants(what, hour, curve(DAY[what], hour)) : curve(DAY[what], hour);
   const noon = heat > 0 && hour > 11 && hour < 15.5 && (what === "park" || what === "corniche" || what === null) ? 1 - 0.7 * heat : 1;
   const elder = who.elder ? (what === "work" || what === "school" ? 0.1 : what === "mall" ? 0.6 : what === "park" || what === "cafe" ? 1.4 : 1) : 1;
   return Math.max(0, base) * (what ? KIND[who.kind][what] ?? 1 : 1) * calm * noon * elder;
+}
+
+/** the small shops: many a man who keeps one goes to pray himself */
+const SMALL = new Set<What | null>(["shop", "baqala", "souq"]);
+/** Has a small shop nobody going in just now, its keeper at his prayers? Some do each time, not always the same ones: `seed` the shop's own, `prayer` which one it is (0 … 4). */
+export function atPrayer(what: What | null, seed: number, prayer: number, pull: { go: number; pray: boolean }): boolean {
+  if (!SMALL.has(what) || (pull.go < 0.95 && !pull.pray)) return false;
+  const x = Math.sin((seed + prayer * 17.3) * 12.9898) * 43758.5453;
+  return x - Math.floor(x) < 0.45;
 }
 
 /** How long somebody's in there (or at it), s: a word at the baqala is quick, a film at the mall isn't (nor do you wait to see). */

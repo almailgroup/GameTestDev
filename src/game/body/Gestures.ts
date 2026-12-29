@@ -131,7 +131,7 @@ export class Gestures {
     const p = player.character.root.position, h = player.move.heading;
     let best: Walker | null = null, near = 9;
     for (const w of crowd.people) {
-      if (w.away || w.active || (w.mode !== "walk" && w.mode !== "stand") || w.fleeing) continue;
+      if (w.away || w.cared || w.active || (w.mode !== "walk" && w.mode !== "stand") || w.fleeing) continue;
       const q = w.c.root.position, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
       if (d < near && (dx * Math.sin(h) + dz * Math.cos(h)) / (d || 1) > 0.6) { near = d; best = w; }
     }

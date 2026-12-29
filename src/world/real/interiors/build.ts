@@ -18,7 +18,7 @@ import { boundsOf, drawIn, splitPoly } from "./poly";
 import { flightOf, layoutStorey, type Doorway, type Room, type RoomKind, type Storey } from "./layout";
 import { furnish, homeFor, type Face, type Furnished, type Home, type Shape } from "./furnish";
 import { mat, Mesher, Pat, RoomLight, type InteriorArrays, type Mat, type Pane } from "./mesher";
-import { walkOf, type Walk } from "./walk";
+import { ROW, walkOf, type Walk } from "./walk";
 
 /** how a door that opens looks and moves */
 export const LEAVES = ["timber", "glass", "steel", "gate", "shutter", "lift", "slide"] as const;
@@ -42,7 +42,7 @@ export interface BuiltDoor {
   /** a gate's colour (0xrrggbb) */
   paint?: number;
 }
-export interface BuiltSpot { kind: string; x: number; y: number; z: number; yaw: number; room: RoomKind; shop: string | null }
+export interface BuiltSpot { kind: string; x: number; y: number; z: number; yaw: number; room: RoomKind; shop: string | null; /** at a shoe rack: its shelf's height over the floor, m */ up?: number }
 /** a room you can be in (world): its outline, its floor and ceiling */
 export interface BuiltRoom { kind: RoomKind; unit: number; ring: Float32Array; y0: number; y1: number; shop: string | null; windows: number }
 
@@ -455,9 +455,9 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
     const solidF = sh.faces.filter(f => f.kind !== "open");
     const dark = (x: number, z: number): number => { let d = 9; for (const f of solidF) { const t = Math.max(0, Math.min(f.len, (x - f.a[0]) * f.ux + (z - f.a[1]) * f.uz)); d = Math.min(d, hyp(f.a[0] + f.ux * t - x, f.a[1] + f.uz * t - z)); } return 1 - 0.34 * Math.exp(-d / 0.3); };
     const isStair = room.kind === "stairs", floorPieces: P2[][] = isStair && st.down ? splitPoly(sh.pts, "z", zA).hi : [sh.pts];
-    // (a mosque's carpet runs as it's prayed on: its niches point to Mecca, its rows' lines just behind the feet)
-    const R = F.rows, back = R ? 1.82 - R.at[0] * R.to[0] - R.at[1] * R.to[1] : 0;
-    for (const piece of floorPieces) tiles(piece, 0, true, F.floor, dark, R ? (x, z) => [x * R.to[1] - z * R.to[0], x * R.to[0] + z * R.to[1] + back] : undefined);
+    // (a mosque's carpet runs as it's prayed on: its niches point to Mecca, its rows' lines just behind the feet, a niche to each man)
+    const R = F.rows, back = R ? ROW.lead + 0.12 - R.at[0] * R.to[0] - R.at[1] * R.to[1] : 0, side = R ? ROW.wide / 2 - R.at[0] * R.to[1] + R.at[1] * R.to[0] : 0;
+    for (const piece of floorPieces) tiles(piece, 0, true, F.floor, dark, R ? (x, z) => [x * R.to[1] - z * R.to[0] + side, x * R.to[0] + z * R.to[1] + back] : undefined);
     if (F.border && !isStair) band(sh.faces, F.border.in, F.border.m);
     const ceilings: P2[][] = isStair && st.up ? splitPoly(sh.pts, "z", zA).hi : tall && room.kind === "prayer" ? roundOpen(sh.pts, tall) : [sh.pts];
     for (const piece of ceilings) tiles(piece, st.ceil, false, F.ceil, dark);
@@ -474,7 +474,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
       const c = Math.cos(it.yaw), sn = Math.sin(it.yaw), so = it.item.solid === undefined ? [{ x: 0, z: it.item.d / 2, w: it.item.w, d: it.item.d, h: it.item.h, y0: 0 }] : it.item.solid ?? [];
       // (never so low that you'd step up onto it: a sofa's not a stair; the tall things are as walls to the camera, the low ones it looks over)
       for (const b of so) if (b.w > 0.01) { const y0 = b.y0 ?? 0, y1 = y0 + (y0 > 0.4 ? b.h : Math.max(b.h, 0.62)); box(y1 > 1.5 && (y0 < 0.4 || b.high) ? boxes : things, it.x + b.x * c + b.z * sn, it.z - b.x * sn + b.z * c, b.w / 2, b.d / 2, y0, y1, it.yaw); }
-      for (const e of it.item.spots ?? []) { const [x, z] = W(it.x + e.x * c + e.z * sn, it.z - e.x * sn + e.z * c); spots.push({ kind: e.kind, x, y: Y, z, yaw: yaw + it.yaw + e.yaw, room: room.kind, shop: room.shop?.type ?? null }); }
+      for (const e of it.item.spots ?? []) { const [x, z] = W(it.x + e.x * c + e.z * sn, it.z - e.x * sn + e.z * c); spots.push({ kind: e.kind, x, y: Y, z, yaw: yaw + it.yaw + e.yaw, room: room.kind, shop: room.shop?.type ?? null, ...(e.up === undefined ? {} : { up: e.up }) }); }
     }
     // (up to 80 of them, room for all of a long row's open shops: with fewer, which shops had theirs went by where the open part began, and the light in one that stayed open moved as you walked along)
     for (const l of F.lamps) if (lampXYZ.length < 240) { const [x, z] = W(l.x, l.z); lampXYZ.push(x, Y + l.y - st.y, z); }

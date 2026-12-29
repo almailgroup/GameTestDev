@@ -8,6 +8,8 @@ import { Bank } from "./bank";
 import { PlaneSound, type PlaneNear } from "./PlaneSound";
 import { OwnPlane, type PlaneHeardFrom } from "./OwnPlane";
 import { OwnCar, TrafficSound, type CarHeard, type Passing } from "./CarSounds";
+import { CallToPrayer, RECORDINGS } from "./CallToPrayer";
+import type { Mosques } from "../../world/real/mosques";
 import { plain, soundOf, type CarSound } from "./engines";
 
 /**
@@ -17,7 +19,7 @@ import { plain, soundOf, type CarSound } from "./engines";
  * at the Gulf Road seawall and gulls over it, birds at first light, crickets after dark, and out at
  * the winter camps a diesel generator now and then and the fire pits crackling. Then the car you
  * drive (`car`: engines.ts says what each has, its door, its starter; `tyres`: TyreSound.ts; `horn`), your footsteps,
- * and now and then a crash (`play`).
+ * and now and then a crash (`play`). And five times a day the call to prayer, from the mosques about (CallToPrayer.ts).
  *
  * Nearly all of it is CC0 recordings (public/assets/audio, see its CREDITS.md), fetched as they're
  * first wanted (bank.ts). Where each is heard from and how loud is worked out ~15 times a second
@@ -47,12 +49,14 @@ export interface Surroundings {
   bustleAt?(x: number, z: number): number;
   /** people sat talking close by at a camp, 0 … 1 */
   company?(): number;
+  /** where the mosques are, once they're known: the call to prayer comes from them */
+  mosques?(): Mosques | null;
   /** a phone: fewer of the cars going by have a voice of their own */
   mobile?: boolean;
 }
 
 /** the weather and the hour, as Environment has them */
-export interface Sky { timeOfDay: number; now: { wind: number; windX: number; windZ: number; dust: number; rain?: number } }
+export interface Sky { timeOfDay: number; /** how long a day lasts, real minutes */ dayMinutes?: number; now: { wind: number; windX: number; windZ: number; dust: number; rain?: number } }
 
 const HORNS = ["hornA", "hornB", "hornC"] as const;
 const NO_PLANES: readonly PlaneNear[] = [];
@@ -92,6 +96,8 @@ export class Soundscape {
   private readonly beds: { voice: keyof Mix; file: string; key: string; bus: GainNode; rate: number; from: number; wait: boolean }[] = [];
   private passing: TrafficSound | null = null;
   private jets: PlaneSound | null = null;
+  /** the call to prayer, from the mosques about (CallToPrayer.ts) */
+  calls: CallToPrayer | null = null;
   private flown: OwnPlane | null = null;
   private own: OwnCar | null = null;
   private readonly notes = new Map<string, { sound: CarSound; big: number }>();
@@ -157,6 +163,7 @@ export class Soundscape {
     const was = this.on;
     this.on = options.get("sound.on");
     this.volume = options.get("sound.volume");
+    if (this.calls) this.calls.volume = options.get("sound.prayer");
     if (this.on && !was) this.start();
     this.settle();
     if (this.on !== was) for (const b of this.buttons) this.label(b);
@@ -200,6 +207,7 @@ export class Soundscape {
     const h = this.hearing, since = this.clock - this.lastPass;
     this.lastPass = this.clock;
     this.passing?.update(this.paused ? 0 : Math.min(0.3, since), h.alt < 90 ? this.near : NONE, h.lx, h.lz, (x, z) => panOf(h, x, z));
+    this.calls?.update(this.paused ? 0 : Math.min(0.3, since), { hour: sky.timeOfDay, dayMinutes: sky.dayMinutes ?? 48, x: h.lx, z: h.lz, panOf: (x, z) => panOf(h, x, z), paused: this.paused, dull: this.driving });
     const eye = camera.position;
     this.jets?.update(this.paused ? 0 : Math.min(0.3, since), this.world.planes?.heard ?? NO_PLANES, eye.x, eye.y, eye.z, (x, z) => panOf(h, x, z));
   }
@@ -575,6 +583,7 @@ export class Soundscape {
     this.own = new OwnCar(ctx, this.bank, master);
     this.passing = new TrafficSound(ctx, this.bank, glass, this.world.mobile ? 3 : 6);
     this.jets = new PlaneSound(ctx, this.bank, master, this.world.mobile ? 2 : 4);
+    if (this.world.mosques && RECORDINGS.length) { this.calls = new CallToPrayer(ctx, `${import.meta.env.BASE_URL}assets/audio/`, this.fileExt, master, this.world.mosques, this.world.mobile ? 2 : 3); this.calls.volume = options.get("sound.prayer"); }
     this.settle();
   }
 
