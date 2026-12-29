@@ -64,6 +64,8 @@ export class Iftar {
   private greeted = false;
   private wished = false;
   private fed = false;
+  /** dates and water are held out to him: the button's for them, not for getting up */
+  offering = false;
   private readonly none = new Map<string, number>();
   private readonly shapes = new Map<number, THREE.BufferGeometry>();
   stage: Stage = "away";
@@ -157,7 +159,7 @@ export class Iftar {
       this.o.lamps?.removeGroup(t.key);
     }
     this.at = null;
-    this.o.prompt("iftar", null);
+    this.o.prompt("iftar", null); this.offering = false;
   }
   private home(g: Guest, pray = false): void {
     if (!g.e) return;
@@ -234,6 +236,7 @@ export class Iftar {
     if (near > GONE / 2) this.greeted = false;
     if (who && near < 6 && !this.greeted && st === "waiting") { this.greeted = true; crowd.mannersOf(who.w).start("heart", 1.7); crowd.mannersOf(who.w).nod(1.2); who.w.eyes = undefined; who.w.gaze = p.clone().setY(p.y + 1.4); tell("them", WELCOME[n % WELCOME.length]!); }
     const offer = free && !this.fed && near < 2.6 && (st === "eating" || st === "after") && player.cupLeft === 0;
+    this.offering = offer;
     prompt("iftar", offer ? { text: DATES, at: () => p, r: 3, act: () => {
       prompt("iftar", null);
       if (!player.takeCup(3)) return;

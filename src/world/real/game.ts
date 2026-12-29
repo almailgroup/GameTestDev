@@ -977,7 +977,7 @@ export async function startReal(s: Shared): Promise<void> {
       const atCar = pushing && !onEdge ? pushing.update(paused ? 0 : raw * timeScale, real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && !player.crouched && player.gettingUp <= 0 && !player.perch && !rest?.resting && !rest?.cover && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !byDoor && !fly?.prompting && !trouble?.yielded && !drive.boarding, ctl, move) : null;
       const kept = onEdge ?? atCar ?? rest?.update(paused ? 0 : raw * timeScale, real, {
         free: game && !read && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !folk?.still && !byDoor && !fly?.prompting && !drive.prompting,
-        wary: !!trouble?.close, indoors: !!rooms?.inside, asked: !!camps?.offering,
+        wary: !!trouble?.close, indoors: !!rooms?.inside, asked: !!camps?.offering || !!iftar?.offering,
       }, ctl, move) ?? null;
       // (by a table where people are breaking their fast: no jumping, and no swinging at anybody)
       const dining = !player.perch && !!iftar?.over(player.character.root.position.x, player.character.root.position.z, 1.6);
