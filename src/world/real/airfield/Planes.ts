@@ -5,6 +5,7 @@ import { SMOKE, TyreDust } from "../../traffic/tyreDust";
 import { paintIndex, PAINTS, solidOf, TYPE_IDS, TYPES, type Airline, type TypeId } from "./fleet";
 import { FIELD_BOX } from "./near";
 import { Ops, standsOf, type Plane } from "./ops";
+import { Apron } from "./Apron";
 import { bareOf, loadFine, loadPaint, loadPlane, manyOf, paintOf, Pile, Rig, shades, SHADOW, type Lod, type PlaneModel } from "./planeModel";
 
 /**
@@ -17,7 +18,7 @@ import { bareOf, loadFine, loadPaint, loadPlane, manyOf, paintOf, Pile, Rig, sha
  * only close by.
  */
 type Solids = { addBoxes(boxes: { size: V3; pos: V3; yaw: number }[], o?: BodyOptions): Body; moveKinematic(b: Body, pos: V3, rot: Q4, dt: number): void; remove(b: Body): void };
-export interface PlanesOptions { scene: THREE.Scene; physics: Solids | null; mobile: boolean; heightAt(x: number, z: number): number; base?: string; /** has an object's shaders made ready off the frame (`renderer.compileAsync`) */ compile?: (o: THREE.Object3D) => Promise<unknown> }
+export interface PlanesOptions { scene: THREE.Scene; physics: Solids | null; mobile: boolean; heightAt(x: number, z: number): number; /** of the day, 0 … 24 */ hour?: () => number; base?: string; /** has an object's shaders made ready off the frame (`renderer.compileAsync`) */ compile?: (o: THREE.Object3D) => Promise<unknown> }
 /** a plane as it's heard */
 export interface PlaneHeard { id: number; x: number; y: number; z: number; thrust: number; speed: number; airborne: boolean }
 
@@ -97,6 +98,8 @@ export class Planes {
   private readonly most: number;
   private time = 0;
   private readonly _heard: PlaneHeard[] = [];
+  /** the bridges and the ground crew's vehicles round them */
+  apron: Apron | null = null;
   /** seen from its own flight deck: its outside isn't drawn */
   within: Plane | null = null;
 
@@ -117,10 +120,11 @@ export class Planes {
     const eye = camera.position, away = Math.hypot(Math.max(FIELD_BOX.x0 - eye.x, eye.x - FIELD_BOX.x1, 0), Math.max(FIELD_BOX.z0 - eye.z, eye.z - FIELD_BOX.z1, 0));
     const mine = this.ops?.yours?.flown ? this.ops.yours.plane : null, far = away >= REACH;
     this.group.visible = !far || !!mine;
-    if (!this.group.visible) { for (const id of this.solids.keys()) this.unsolid(id); return; }
+    if (!this.group.visible) { for (const id of this.solids.keys()) this.unsolid(id); this.apron?.hide(); return; }
     if (!this.asked) { this.asked = true; this.set(); }
     // (a working day already under way when you first see it: a little of it worked through each frame)
-    if (!this.ops) { this.ops = new Ops({ planes: this.most, busy: this.o.mobile ? 7 : 9, heightAt: (x, z) => this.o.heightAt(x, z) + 0.02 }); return; }
+    if (!this.ops) { this.ops = new Ops({ planes: this.most, busy: this.o.mobile ? 7 : 9, heightAt: (x, z) => this.o.heightAt(x, z) + 0.02, hour: this.o.hour?.() }); return; }
+    this.ops.hour = this.o.hour?.() ?? 12;
     if (this.warmth < 900) { const end = performance.now() + 3; while (this.warmth < 900 && performance.now() < end) { this.ops.warm(5); this.warmth += 5; } return; }
     this.time += dt;
     if (!far) this.ops.update(dt, bodies); else if (mine) mine.touched += dt;
@@ -129,6 +133,7 @@ export class Planes {
     this.u.uDay.value = 0.35 + 0.65 * ENV.night.value;
     camera.updateMatrixWorld(); SEEN.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.choose(eye, mine, far);
+    if (!far) { this.apron ??= new Apron({ scene: this.group, physics: this.o.physics, mobile: this.o.mobile, heightAt: this.o.heightAt }); if (this.apron.build(this.o.compile)) this.apron.update(dt, this.ops, eye, SEEN, bodies); }
     for (const k of this.kinds.values()) if (k) k.mid.count = k.far.count = 0;
     this.shade!.clear(); this.pool!.clear();
     let lamp = 0;
@@ -290,6 +295,8 @@ export class Planes {
   boardable(x: number, z: number): Plane | null { return this.stats.ready && this.group.visible ? this.ops!.boardable(x, z) : null; }
   /** how it's drawn, for what's fixed to it (the flight deck, the wing's mist): its middle point's place and turn */
   drawn(p: Plane): THREE.Object3D | null { return this.shown.get(p.id)?.at ?? null; }
+  /** its type's shape and bones, once they're here */
+  modelOf(p: Plane): PlaneModel | null { return this.kind(p.type)?.model ?? null; }
 
   /** where planes stand, and how many are in: for the tools and the tests */
   get stands(): number { return standsOf().length; }

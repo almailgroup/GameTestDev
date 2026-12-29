@@ -86,3 +86,7 @@ export function solidOf(id: TypeId): [number, number, number, number, number, nu
     [off, (crown + H) / 2 - 0.6, t.fin[2] + (L > 50 ? 3.4 : 2), 0.9, H - crown, L > 50 ? 8 : 5, 0], [off, t.tailplane.at[1], t.tailplane.at[2], t.tailplane.span, 0.5, t.tailplane.deep, 0],
   ];
 }
+
+/** which terminal a stand's name says it's of (cargo: the freighters' apron) */
+export type Place = "t1" | "t2" | "t4" | "t5" | "cargo";
+export const placeOf = (stand: string): Place => stand.length === 1 || stand[0] === "8" ? "t1" : stand[0] === "2" ? "t2" : stand[0] === "4" ? "t4" : stand[0] === "5" ? "t5" : "cargo";

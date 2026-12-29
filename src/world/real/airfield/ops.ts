@@ -11,11 +11,10 @@
  */
 import ROUTES from "./routes.json";
 import { AIRFIELD } from "./data";
-import { FLIES, TYPES, type Airline, type PlaneType, type TypeId } from "./fleet";
+import { FLIES, TYPES, type Airline, type PlaneType, type TypeId, placeOf, type Place } from "./fleet";
+export { placeOf, type Place } from "./fleet";
 
 /** whose stands they are, by the first figure of their names (one figure alone, and the eighties: Terminal 1's), and how often each airline's met there */
-export type Place = "t1" | "t2" | "t4" | "t5" | "cargo";
-export const placeOf = (stand: string): Place => stand.length === 1 || stand[0] === "8" ? "t1" : stand[0] === "2" ? "t2" : stand[0] === "4" ? "t4" : stand[0] === "5" ? "t5" : "cargo";
 const SHARE: Record<Place, Partial<Record<Airline, number>>> = {
   t1: { emirates: 0.24, qatar: 0.2, etihad: 0.16, saudia: 0.18, turkish: 0.12, indigo: 0.1 },
   t2: { kuwait: 0.42, emirates: 0.15, qatar: 0.14, etihad: 0.09, saudia: 0.12, turkish: 0.08 },
@@ -124,7 +123,7 @@ const G = 9.81;
 /** how far to the side of the centre line an approach is, `d` metres before the threshold: in from one side, turned on to it by 6 km out */
 const aside = (d: number, side: number) => side * SWING * ease((d - 6000) / 8500);
 
-export interface OpsOptions { /** how many are at the airport at once, and how many of those may be moving */ planes: number; busy: number; /** the pavement's height */ heightAt(x: number, z: number): number; random?: () => number }
+export interface OpsOptions { /** how many are at the airport at once, and how many of those may be moving */ planes: number; busy: number; /** the pavement's height */ heightAt(x: number, z: number): number; hour?: number; random?: () => number }
 /** what the traffic's told of the one the player has (or left standing somewhere): `flown`, he's in it */
 export interface Yours { plane: Plane; flown: boolean; /** still where it stood */ atStand: boolean; /** seconds he's been out of it and well away */ left: number }
 /** at least so many are left at their stands, for the player to have */
@@ -153,7 +152,7 @@ export class Ops {
   private readonly flat: (x: number, z: number) => number;
 
   constructor(private readonly o: OpsOptions) {
-    this.rnd = o.random ?? Math.random; this.flat = o.heightAt;
+    this.rnd = o.random ?? Math.random; this.flat = o.heightAt; this.hour = o.hour ?? 12;
     // each terminal as full as the next, whichever of its stands (the gates seen from inside, all but one of them, first)
     const all = standsOf(), by = new Map<Place, number[]>(); for (let i = 0; i < all.length; i++) { const k = placeOf(all[i]!.name), l = by.get(k); if (l) l.push(i); else by.set(k, [i]); }
     const part = Math.min(1, this.want() / all.length);

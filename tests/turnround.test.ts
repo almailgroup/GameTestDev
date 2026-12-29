@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { TYPES } from "../src/world/real/airfield/fleet";
+import { fits, Ops, standsOf } from "../src/world/real/airfield/ops";
+import { bridges, reach, type P2 } from "../src/world/real/airfield/bridges";
+import { KINDS, SIZE, spots, standing, Turnround, Turnrounds } from "../src/world/real/airfield/turnround";
+import { inPoly } from "../src/world/real/sites";
+
+/** What's round the planes at their stands: the bridges to their doors, the ground crew's vehicles (turnround.ts). */
+const random = (k: number) => () => (k = (k * 16807) % 2147483647) / 2147483647;
+describe("the jet bridges", () => {
+  it("reach the front door of every type that can stand there, square to it, no further than their tunnels go, and draw back clear of the plane", () => {
+    expect(bridges().length).toBeGreaterThan(50);
+    for (const b of bridges()) {
+      const s = standsOf().find(q => q.name === b.stand)!;
+      for (const { t: id } of fits(s)) {
+        const t = TYPES[id], out = reach(b, t, 1), back = reach(b, t, 0), at = (r: typeof out): P2 => [b.pivot[0] + Math.sin(r.yaw) * r.long, b.pivot[1] + Math.cos(r.yaw) * r.long], c = at(out), d = t.doors[0]!;
+        const door: P2 = [s.x + Math.cos(s.yaw) * d[0] + Math.sin(s.yaw) * (d[2] - t.base), s.z - Math.sin(s.yaw) * d[0] + Math.cos(s.yaw) * (d[2] - t.base)];
+        expect(Math.hypot(c[0] - door[0], c[1] - door[1]), `${b.stand} ${id}`).toBeCloseTo(2.35, 1); expect(Math.abs(out.floor - d[1])).toBeLessThan(0.1);
+        for (const r of [out, back]) { expect(r.long, `${b.stand} ${id}`).toBeGreaterThan(8.5); expect(r.long, `${b.stand} ${id}`).toBeLessThan(17.8); }
+        const q = at(back); for (const ring of standing(t, s)) for (let a = 0; a < 6.3; a += 0.4) expect(inPoly(q[0] + Math.cos(a) * 3, q[1] + Math.sin(a) * 3, ring), `${b.stand} ${id} drawn back`).toBe(false);
+      }
+    }
+  });
+});
+describe("the vehicles round a plane", () => {
+  it("find their places at nearly every stand", () => {
+    
+    const left: string[] = []; let n = 0;
+    for (const s of standsOf()) { const t = new Turnround(s), had = new Set<string>(); t.each(d => had.add(d.kind)); for (const k of ["power", "tractor", "fuel", "tug", s.len < 50 ? "belt" : "loader"]) { n++; if (!had.has(k)) left.push(`${s.name} ${k}`); } if (!s.bridge && !had.has("steps")) left.push(`${s.name} steps`); }
+    expect(left.length, left.join(", ")).toBeLessThan(n * 0.15);
+  });
+  it("touch neither the plane nor each other, waiting, coming, working or leaving", () => {
+    const bad = new Set<string>();
+    for (const s of standsOf().filter(q => ["1", "4", "6", "210", "229", "405", "501", "503", "602", "801", "802"].includes(q.name))) for (const id of new Set(fits(s).map(q => q.t))) { const a = fits(s).find(q => q.t === id)!.a;
+      const t = new Turnround(s), plane = { stage: "parked", type: id, airline: a, thrust: 0, yaw: s.yaw, x: s.x - Math.sin(s.yaw) * TYPES[id].base, z: s.z - Math.cos(s.yaw) * TYPES[id].base, speed: 0 } as never, rings = standing(TYPES[id], s);
+      const look = (when: number): void => {
+        const all: { kind: string; x: number; z: number; yaw: number }[] = []; t.each(d => all.push({ kind: d.kind, x: d.x, z: d.z, yaw: d.yaw }));
+        const boxes = all.map(d => { const [L, W] = SIZE[d.kind as "fuel"], q = (l: number, w: number): P2 => [d.x + Math.sin(d.yaw) * l + Math.cos(d.yaw) * w, d.z + Math.cos(d.yaw) * l - Math.sin(d.yaw) * w]; return [q(L / 2, W / 2), q(L / 2, -W / 2), q(-L / 2, -W / 2), q(-L / 2, W / 2)]; });
+        // (the fuel stands under the wing, the tug under the nose: with room over them)
+        all.forEach(d => { if (d.kind !== "fuel" && d.kind !== "tug") for (const p of spots(d.x, d.z, d.yaw, SIZE[d.kind as "fuel"][0], SIZE[d.kind as "fuel"][1])) rings.forEach((r, n) => { if (inPoly(p[0], p[1], r)) bad.add(`${id}: ${d.kind} in ring ${n}`); }); });
+        all.forEach((d, i) => { for (const p of spots(d.x, d.z, d.yaw, SIZE[d.kind as "fuel"][0], SIZE[d.kind as "fuel"][1])) boxes.forEach((r, n) => { if (n !== i && !(/tractor|cart|dolly/.test(d.kind) && /tractor|cart|dolly/.test(all[n]!.kind)) && inPoly(p[0], p[1], r)) bad.add(`${s.len < 50 ? "small" : "big"} ${id}: ${d.kind} in ${all[n]!.kind} (${when < 100 ? "coming" : "leaving"})`); }); });
+      };
+      for (let k = 0; k < 90; k++) { t.step(1, plane, 1000, false, false); if (k % 3 === 0) look(k); }
+      for (let k = 0; k < 90; k++) { t.step(1, plane, 90 - k, false, false); if (k % 3 === 0) look(100 + k); }
+      t.each(d => { if (d.kind !== "tug") expect(d.moving, `${s.name} ${id} ${d.kind} away in time`).toBe(false); }); expect(t.out).toBe(0);
+    }
+    expect([...bad].slice(0, 40)).toEqual([]);
+  }, 60000);
+  it("keep up with the traffic without a jump: the tug pushes, lets go and comes home; everybody's away before a plane moves", () => {
+    const o = new Ops({ planes: 54, busy: 9, heightAt: () => 3, random: random(3) }), all = new Turnrounds(); o.warm(300);
+    const was = new Map<string, { x: number; z: number; yaw: number; type: string }>(); let worst = 0, turn = 0, pushed = 0, home = 0, at = "", tat = "";
+    for (let t = 0; t < 3000; t += 0.1) {
+      o.update(0.1); all.step(0.1, o); if (!all.ready) continue;
+      all.all.forEach((q, i) => {
+        let n = 0; q!.each(d => { const k = `${i}:${n++}`, w = was.get(k), go = w ? Math.hypot(d.x - w.x, d.z - w.z) : 0, y = w ? Math.abs(Math.atan2(Math.sin(d.yaw - w.yaw), Math.cos(d.yaw - w.yaw))) : 0; if (w && w.type === q!.type) { if (go > worst) { worst = go; at = `${q!.stand.name} ${d.kind} ${q!.plane?.stage} ${t.toFixed(0)}`; } if (y > turn) { turn = y; tat = `${q!.stand.name} ${d.kind} ${q!.plane?.stage} ${t.toFixed(0)}`; } } was.set(k, { x: d.x, z: d.z, yaw: d.yaw, type: q!.type }); });
+        const p = q!.plane; if (p?.stage === "push") { pushed++; expect(q!.out, q!.stand.name).toBeLessThan(0.02); for (const v of q!.vehicles) expect(v.s, `${q!.stand.name} ${v.job.kind}`).toBeLessThan(0.05); }
+        if (q!.away) home++;
+      });
+    }
+    expect(pushed).toBeGreaterThan(100); expect(home).toBeGreaterThan(100); expect(worst, at).toBeLessThan(0.62); expect(turn, tat).toBeLessThan(0.15);
+    expect(KINDS.length).toBe(10);
+  }, 120000);
+});
