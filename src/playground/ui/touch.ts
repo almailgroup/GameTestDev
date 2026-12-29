@@ -26,6 +26,8 @@ export interface TouchState {
   photo?: boolean;
   /** at a plane's controls: on the ground, and stopped (so he can get out) */
   plane?: { ground: boolean; stopped: boolean } | null;
+  /** aboard a boat (`off`: he can get off it) */
+  boat?: { off: boolean } | null;
   /** a plane's near enough to get into */
   byPlane?: boolean;
   /** what the action button does on foot, if it isn't getting in a vehicle ("Open", "Lift"…) */
@@ -97,7 +99,7 @@ export function onStickSide(x: number, width: number): boolean {
   return x < width * 0.45;
 }
 
-type Mode = "walk" | "drive" | "plane" | "phone" | "map" | "hover" | "photo";
+type Mode = "walk" | "drive" | "plane" | "boat" | "phone" | "map" | "hover" | "photo";
 
 export function modeOf(s: TouchState): Mode {
   if (s.map) return "map";
@@ -105,13 +107,14 @@ export function modeOf(s: TouchState): Mode {
   if (s.hover) return "hover";
   if (s.phone) return "phone";
   if (s.plane) return "plane";
+  if (s.boat) return "boat";
   if (s.driving) return "drive";
   return "walk";
 }
 
 /** Does a thumb that's looking round carry on doing so when the controls change from one lot to another? Between walking and driving, yes. */
 export function keepsLook(from: Mode | null, to: Mode): boolean {
-  const game = (m: Mode | null) => m === "walk" || m === "drive" || m === "plane";
+  const game = (m: Mode | null) => m === "walk" || m === "drive" || m === "plane" || m === "boat";
   return game(from) && game(to);
 }
 
@@ -137,6 +140,7 @@ const ICON = {
   pocket: '<path d="M5.5 5h13v8.5a6.5 6.5 0 0 1-13 0zM5.5 9h13"/>',
   block: '<path d="M12 3.5l7 2.6v5.4c0 4.3-2.9 7.4-7 9-4.1-1.6-7-4.7-7-9V6.1z"/>',
   push: '<path d="M4 12h12M11.5 6.5 17 12l-5.5 5.5M20.5 5v14"/>',
+  lamp: '<path d="M12 3.5a5.6 5.6 0 0 0-3.2 10.2c.7.6 1 1.2 1 2v.6h4.4v-.6c0-.8.3-1.4 1-2A5.6 5.6 0 0 0 12 3.5ZM10 18.6h4M10.7 21h2.6"/>',
   handbrake: '<circle cx="12" cy="12" r="8.2"/><path d="M10 16.5v-9h3.2a2.7 2.7 0 0 1 0 5.4H10"/>',
 };
 
@@ -172,6 +176,13 @@ const GROUPS: Record<Mode, ButtonSpec[]> = {
     { label: "Brake", key: "KeyS", hold: true, cls: "pedal brake" },
     { label: "Power", key: "KeyW", hold: true, cls: "pedal gas" },
   ],
+  // (the stick steers it, on the left)
+  boat: [
+    { label: "Get off", key: "KeyE", icon: ICON.door, cls: "accent small out", when: s => !!s.boat?.off },
+    { label: "Lights", key: "KeyL", icon: ICON.lamp, cls: "small lights" },
+    { label: "Astern", key: "KeyS", hold: true, cls: "pedal brake" },
+    { label: "Gas", key: "KeyW", hold: true, cls: "pedal gas" },
+  ],
   // (its own screen's touched: the stick on the left still walks)
   phone: [],
   hover: [
@@ -189,15 +200,15 @@ const GROUPS: Record<Mode, ButtonSpec[]> = {
 
 /** the top bar: [label, key, shown in which modes] */
 const TOP: { label: string; title: string; key: string; modes: Mode[] }[] = [
-  { label: "Map", title: "Map of Kuwait", key: "Tab", modes: ["walk", "drive", "plane", "map"] },
+  { label: "Map", title: "Map of Kuwait", key: "Tab", modes: ["walk", "drive", "plane", "boat", "map"] },
   { label: "Phone", title: "Phone", key: "KeyM", modes: ["walk", "phone"] },
   { label: "Car", title: "Bring a vehicle", key: "KeyB", modes: ["walk"] },
-  { label: "View", title: "First person, or from behind", key: "KeyV", modes: ["walk", "drive", "plane"] },
+  { label: "View", title: "First person, or from behind", key: "KeyV", modes: ["walk", "drive", "plane", "boat"] },
   { label: "Gesture", title: "Wave, thumbs up, one moment…", key: "KeyT", modes: ["walk"] },
   { label: "Video", title: "YouTube on the car's screen", key: "KeyU", modes: ["drive"] },
   { label: "Fly", title: "Hover over the map", key: "KeyO", modes: ["walk", "drive", "hover"] },
-  { label: "Photo", title: "Photo mode", key: "KeyK", modes: ["walk", "drive", "plane", "photo"] },
-  { label: "Menu", title: "Menu", key: "KeyP", modes: ["walk", "drive", "plane"] },
+  { label: "Photo", title: "Photo mode", key: "KeyK", modes: ["walk", "drive", "plane", "boat", "photo"] },
+  { label: "Menu", title: "Menu", key: "KeyP", modes: ["walk", "drive", "plane", "boat"] },
 ];
 
 export class TouchControls {

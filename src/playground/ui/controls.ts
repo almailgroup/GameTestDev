@@ -65,6 +65,10 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["A", "D"], "Rudder, and the nose wheel"], [["Space"], "Wheel brakes"], [["G"], "Gear up or down"], [["R", "F"], "Flaps in or out"], [["B"], "Spoilers"], [["X"], "Autopilot; before a runway it lands; on the ground, to the runway"],
       [["Drag"], "Look round"], [["V"], "The view: behind, closer, flight deck, wing, tail, fly-by"], [["L"], "Lights"], [["H"], "Landing cross on or off"], [["E"], "Enter Plane; stopped, get out"],
     ] },
+    { title: "Driving a boat", controls: [
+      [["W"], "Go"], [["S"], "Slow down; astern"], [["A", "D"], "Steer"], [["Drag"], "Look round"], [["Scroll"], "Camera nearer or further"],
+      [["V"], "The view: behind, at the helm, over the bow"], [["L"], "Lights"], [["E"], "Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water"],
+    ] },
     { title: "Anywhere", controls: [
       [["P", "Esc"], "Menu: settings, viewpoints, controls"],
       [["Tab"], "Map"],
@@ -137,6 +141,10 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["LB", "RB"], "Rudder, and the nose wheel"], [["A"], "Wheel brakes"], [["↑"], "Gear up or down"], [["← →"], "Flaps in or out"], [["↓"], "Spoilers"], [["X"], "Autopilot; before a runway it lands; on the ground, to the runway"],
       [["RS"], "Look round"], [["Touchpad", "R3"], "The view: behind, closer, flight deck, wing, tail, fly-by"], [["L3"], "Lights"], [["B"], "Landing cross on or off"], [["Y"], "Enter Plane; stopped, get out"],
     ] },
+    { title: "Driving a boat", controls: [
+      [["RT"], "Go"], [["LT"], "Slow down; astern"], [["LS"], "Steer"], [["RS"], "Look round"], [["RB"], "Camera nearer or further"],
+      [["Touchpad", "R3"], "The view: behind, at the helm, over the bow"], [["L3"], "Lights"], [["Y"], "Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water"],
+    ] },
     { title: "Anywhere", controls: [[["Menu"], "Menu: settings, viewpoints, controls, photo mode, flying"], [["View"], "Map"]] },
     { title: "Map", controls: map("controller") },
     { title: "Flying", controls: [[["LS"], "Fly"], [["RS"], "Look round"], [["RT"], "Up"], [["LT"], "Down"], [["L3"], "Faster (hold)"], [["LB", "RB"], "Speed"], [["X"], "Place names on or off"], [["A"], "Land here"], [["B"], "Back to where you were"]] },
@@ -181,11 +189,15 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["◀", "▶"], "Rudder, and the nose wheel (hold)"], [["Gear"], "Gear up or down"], [["Flaps −", "Flaps +"], "Flaps in or out"], [["Spoilers"], "Spoilers"], [["Auto", "Runway"], "The autopilot; on the ground, to the runway"],
       [["Right side"], "Drag to look round"], [["Enter Plane", "Get out"], "There by a plane's nose, and once it's stopped"],
     ] },
+    { title: "Driving a boat", controls: [
+      [["Left side"], "Touch and move sideways: steer"], [["Gas"], "Go (hold)"], [["Astern"], "Slow down; astern (hold)"], [["Lights"], "Lights"],
+      [["Get on", "Get off"], "By a boat or in the water beside it; off onto a pier, a beach or into the water"], [["Right side"], "Drag to look round"],
+    ] },
     { title: "Along the top", controls: [
       [["Map"], "Drag to move, pinch to zoom; tap a place to make it your destination"],
       [["Phone"], "Your phone: use its screen as your own; Phone again puts it away"],
       [["Car"], "Bring a vehicle"],
-      [["View"], "First person, or from behind (walking and driving); flying a plane, the next view"],
+      [["View"], "First person, or from behind (walking and driving); flying a plane or in a boat, the next view"],
       [["Fly"], "Fly over the map: the stick, Up, Down, Fast, Land"],
       [["Photo"], "Photo mode: the stick, Up and Down; tap the screen to bring the panel back"],
       [["Menu"], "Map, viewpoints, settings, controls"],

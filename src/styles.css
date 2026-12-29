@@ -252,6 +252,8 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .t-btn.gas { width: 66px; height: 132px; }
 .t-btn.pedal.held { transform: perspective(300px) rotateX(16deg) scale(0.97); transform-origin: bottom; background: repeating-linear-gradient(180deg, rgb(255 255 255 / 0.16) 0 3px, transparent 3px 11px), var(--ui-bg-held); }
 /* flying a plane: the power and the brake under the thumb, the rest in rows over and beside them */
+.t-boat { grid-template-areas: "lights out" "brake gas"; gap: 12px 14px; }
+.t-boat .lights { grid-area: lights; } .t-boat .out { grid-area: out; } .t-boat .brake { grid-area: brake; } .t-boat .gas { grid-area: gas; }
 .t-plane { grid-template-columns: repeat(4, auto); grid-template-areas: ". . out auto" "spoil gear less more" "left right brake gas"; gap: 8px 7px; }
 .t-plane .pl-out { grid-area: out; } .t-plane .pl-auto { grid-area: auto; } .t-plane .pl-spoil { grid-area: spoil; } .t-plane .pl-gear { grid-area: gear; } .t-plane .pl-less { grid-area: less; } .t-plane .pl-more { grid-area: more; }
 .t-plane .pl-left { grid-area: left; } .t-plane .pl-right { grid-area: right; } .t-plane .brake { grid-area: brake; } .t-plane .gas { grid-area: gas; }

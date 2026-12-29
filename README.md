@@ -165,6 +165,9 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     taxiing, taking off and landing by themselves all day and night (docs/airport.md). Walk up to one and fly it: a real
     flight model with help for the thumbs, six views with a working flight deck, the whole country from 10 km up
     ([docs/flying.md](docs/flying.md)).
+  - **Boats** (`src/engine/boat/`, `src/playground/sea/`, `src/world/real/sea/`): speedboats, jet skis, fishing boats and wooden
+    dhows at the marinas, the harbours, Failaka, Kubbar and Khiran: step aboard, drive them on the sea as it moves, and get off
+    onto a pier, a beach or into the water ([docs/boats.md](docs/boats.md)).
   - **Sound** (`src/engine/audio/`): a soundscape that follows the place, the hour and the weather.
     Desert wind over the sand (with a thin whistle over the dunes, and a roar in a dust storm),
     softer in the city; the ring roads' distant hum, heaviest in the morning and afternoon rushes;
@@ -280,6 +283,17 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `L` | Lights |
 | `H` | Landing cross on or off |
 | `E` | Enter Plane; stopped, get out |
+
+| Driving a boat | |
+| --- | --- |
+| `W` | Go |
+| `S` | Slow down; astern |
+| `A`, `D` | Steer |
+| `Drag` | Look round |
+| `Scroll` | Camera nearer or further |
+| `V` | The view: behind, at the helm, over the bow |
+| `L` | Lights |
+| `E` | Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water |
 
 | Anywhere | |
 | --- | --- |
@@ -412,6 +426,17 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | B | Landing cross on or off |
 | Y | Enter Plane; stopped, get out |
 
+| Driving a boat | |
+| --- | --- |
+| RT | Go |
+| LT | Slow down; astern |
+| Left stick | Steer |
+| Right stick | Look round |
+| RB | Camera nearer or further |
+| Touchpad, Right stick pressed | The view: behind, at the helm, over the bow |
+| Left stick pressed | Lights |
+| Y | Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water |
+
 | Anywhere | |
 | --- | --- |
 | Menu | Menu: settings, viewpoints, controls, photo mode, flying |
@@ -515,12 +540,21 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Right side | Drag to look round |
 | Enter Plane, Get out | There by a plane's nose, and once it's stopped |
 
+| Driving a boat | |
+| --- | --- |
+| Left side | Touch and move sideways: steer |
+| Gas | Go (hold) |
+| Astern | Slow down; astern (hold) |
+| Lights | Lights |
+| Get on, Get off | By a boat or in the water beside it; off onto a pier, a beach or into the water |
+| Right side | Drag to look round |
+
 | Along the top | |
 | --- | --- |
 | Map | Drag to move, pinch to zoom; tap a place to make it your destination |
 | Phone | Your phone: use its screen as your own; Phone again puts it away |
 | Car | Bring a vehicle |
-| View | First person, or from behind (walking and driving); flying a plane, the next view |
+| View | First person, or from behind (walking and driving); flying a plane or in a boat, the next view |
 | Fly | Fly over the map: the stick, Up, Down, Fast, Land |
 | Photo | Photo mode: the stick, Up and Down; tap the screen to bring the panel back |
 | Menu | Map, viewpoints, settings, controls |
