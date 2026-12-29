@@ -78,7 +78,8 @@ a runway, and says left or right, high or low against the three degrees down (`c
 air: the runway's own lamps do the rest, its approach lights and the four beside it, white and red: two of each on the way
 down, more red too low, more white too high. By day too. Then close the throttles over the threshold and lift the nose a little.
 The autopilot does it all by itself from some 18 km out: it slows down with the spoilers if it must, and climbs away again
-rather than come in too fast, off the line or without its wheels.
+rather than come in too fast, off the line or without its wheels. Then it flies a circuit (up to 600 m, across, back past the
+runway 4.6 km to its side, in again from 12.5 km out) and lands. A push at the stick, and it's the player's.
 
 ## The other planes
 

@@ -140,6 +140,19 @@ describe("flown", () => {
     }
     expect(seen).toEqual(["down", "down", "round", "round", "round"]);
   });
+  it("having broken off a landing it flies round by itself, clear of the ground and never steeply, and lands on the same runway", () => {
+    for (const [k, back, out, h, v, right, mass, wx, wz] of [[0, false, 8500, 640, 195, 0, 178e3, 0, 0], [1, true, 4000, 280, 150, 300, 150e3, 6, -4], [2, false, 3000, 170, 90, -700, 190e3, -5, 5]] as const) {
+      const s = strip(runways[k]!, back), c = new Crew(flat, blow(wx, wz)), m = c.model; m.mass = mass; m.launch(s.x - Math.sin(s.yaw) * out - Math.cos(s.yaw) * right, s.y + h, s.z - Math.cos(s.yaw) * out + Math.sin(s.yaw) * right, s.yaw, v); m.levers.gear = false; m.gear = 0; m.levers.flaps = 0; m.flapDeg = 0; c.strips = runways.flatMap(r => [strip(r, false), strip(r, true)]); c.take(); c.parked = false; c.step(FLIGHT_STEP);
+      c.pilot.hold(m, c.law); c.pilot.land(m, c.law, s); let rounds = 0, low = 1e9, bank = 0, far = 0, t = 0; const legs: string[] = [];
+      for (; t < 900 && !(m.settled && m.speed < 0.2); t += FLIGHT_STEP) {
+        c.step(FLIGHT_STEP); if (c.pilot.wentRound) { c.pilot.wentRound = false; rounds++; } const R = c.pilot.round; if (R && legs.at(-1) !== R.leg) legs.push(R.leg);
+        if (R) { low = Math.min(low, m.above); bank = Math.max(bank, Math.abs(m.roll)); far = Math.max(far, Math.hypot(m.pos.x - s.x, m.pos.z - s.z)); }
+      }
+      const at = `${s.name}: ${t.toFixed(0)} s, rounds ${rounds}, ${legs}, low ${low.toFixed(0)}, bank ${(bank / D).toFixed(0)}, far ${far.toFixed(0)}, sink ${m.touch?.sink.toFixed(2)}`;
+      expect(m.broke, at).toBeNull(); expect(rounds, at).toBe(1); expect(legs, at).toEqual(["up", "across", "back"]); expect(low, at).toBeGreaterThan(35); expect(bank, at).toBeLessThan(29 * D); expect(far, at).toBeLessThan(15000); expect(t, at).toBeLessThan(620);
+      expect(m.touch!.sink, at).toBeLessThan(1.9); const p = onto(s, m.pos.x, 0, m.pos.z); expect(Math.abs(p.right), at).toBeLessThan(6); expect(p.along, at).toBeGreaterThan(100); expect(p.along, at).toBeLessThan(s.length); if (process.env.SHOW) (globalThis as { shown?: string[] }).shown = [...((globalThis as { shown?: string[] }).shown ?? []), at];
+    }
+  });
   it("is brought in and set down softly by an ordinary player: late, coarse thumbs on the stick, nobody at the triggers", () => {
     const sinks: number[] = [];
     for (let i = 0; i < 6; i++) {

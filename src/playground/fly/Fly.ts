@@ -240,8 +240,8 @@ export class Fly {
     const thin = Math.sqrt(1.225 / m.airNow.density); s.want = m.grounded && !m.touch ? c.rotate * thin : !m.grounded && L.gear && this.flew ? c.approach * thin : null;
     s.power = clamp((m.engine - IDLE) / (1 - IDLE), 0, 1); s.lever = L.thrust; s.reverse = m.doors > 0.5; s.height = this.at.y; s.above = m.above; s.climb = m.vel.y; s.heading = compass(m.yaw);
     s.gear = m.gear; s.gearDown = L.gear; s.flaps = L.flaps; s.flapDeg = m.flapDeg; s.spoilers = m.spoilers; s.brake = m.grounded && L.brake > 0.2; s.parked = c.parked && m.grounded; s.lights = this.lights;
-    if (c.pilot.wentRound) { c.pilot.wentRound = false; this.o.toast("Not ready to land: it climbs away. Turn back for another go"); }
-    s.pilot = c.turningBack ? "TURN" : c.pilot.on ? (c.pilot.strip ? "LAND" : "AUTO") : c.autoThrust ? "A·THR" : "";
+    if (c.pilot.wentRound) { c.pilot.wentRound = false; this.o.toast("Not ready to land: it flies round for another go"); }
+    s.pilot = c.turningBack ? "TURN" : c.pilot.on ? (c.pilot.strip ? "LAND" : c.pilot.round ? "CIRCUIT" : "AUTO") : c.autoThrust ? "A·THR" : "";
     this.hud.deck = this.cams.inside; this.hud.update(dt, on ? s : null);
     this.hints(dt, on);
   }
@@ -268,7 +268,7 @@ export class Fly {
   private coming(): Strip | null {
     const m = this.crew.model, held = this.held;
     if (held) { const p = onto(held, m.pos.x, 0, m.pos.z), off = Math.abs(wrap(m.track - held.yaw)); if (p.out > -200 && p.out < 27000 && off < 80 * D && Math.abs(p.right) < 900 + p.out * 0.6) return held; }
-    return this.held = this.crew.pilot.strip ?? (this.flew && m.pos.y < 3500 ? this.crew.ahead4landing() : null);
+    return this.held = this.crew.pilot.strip ?? this.crew.pilot.round?.strip ?? (this.flew && m.pos.y < 3500 ? this.crew.ahead4landing() : null);
   }
   private held: Strip | null = null;
 

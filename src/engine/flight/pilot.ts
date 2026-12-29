@@ -12,6 +12,8 @@ const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? 
 
 /** a runway to land on: its threshold (the start of it), its height, the way it goes (rad), how long and wide (m) */
 export interface Strip { name: string; x: number; z: number; y: number; yaw: number; length: number; width: number }
+/** flown round for another go: how high over the runway, how far to its side, and how far out before it turns in again (m) */
+const ROUND = { up: 600, aside: 4600, out: 12500 } as const;
 /** the glide path: how steep, and how far in from the threshold it meets the ground, m */
 export const GLIDE = 3 * D, AIM = 330;
 /** Where a point is against a runway: metres before its aim point (− past it), to the right of its middle, and over the glide path. */
@@ -51,15 +53,17 @@ export class AutoPilot {
   private slowing = false;
   /** it broke off the last landing (for a word about it) */
   wentRound = false;
+  /** flying round to land on this one after all: straight on and up, across, back past it, and in again. `side`: 1 to its right */
+  round: { strip: Strip; side: number; leg: "up" | "across" | "back" } | null = null;
 
   /** Keep what it's doing now. */
   hold(m: FlightModel, law: FlightLaw): void {
-    this.on = true; this.strip = null; this.speed = Math.max(m.cas, m.stallSpeed() * 1.3); this.sum = 0; this.lever = m.levers.thrust;
+    this.on = true; this.strip = null; this.round = null; this.speed = Math.max(m.cas, m.stallSpeed() * 1.3); this.sum = 0; this.lever = m.levers.thrust;
     this.heading = m.track - Math.sin(m.roll) * 0.35; this.height = m.pos.y + m.vel.y * 6;
     law.auto = { path: m.path, bank: m.roll };
   }
-  land(m: FlightModel, law: FlightLaw, strip: Strip): void { if (!this.on) this.hold(m, law); this.strip = strip; this.wentRound = false; }
-  off(law: FlightLaw): void { this.on = false; this.strip = null; law.auto = null; law.along = null; }
+  land(m: FlightModel, law: FlightLaw, strip: Strip): void { if (!this.on) this.hold(m, law); this.strip = strip; this.round = null; this.wentRound = false; }
+  off(law: FlightLaw): void { this.on = false; this.strip = null; this.round = null; law.auto = null; law.along = null; }
 
   /** Each step, before the law's: what it asks, and its hand on the levers (and, on the ground after landing, the brakes and the wheel). */
   step(dt: number, m: FlightModel, law: FlightLaw, stick: Stick): void {
@@ -67,6 +71,16 @@ export class AutoPilot {
     const L = m.levers; law.auto ??= { path: m.path, bank: m.roll };
     const V = Math.max(40, m.speed);
     let heading = this.heading, path: number, speed = this.speed;
+    if (this.round) {
+      const R = this.round, r = R.strip, p = onto(r, m.pos.x, 0, m.pos.z, P);
+      if (R.leg === "up" && m.above > 280 && p.along > 0) R.leg = "across";
+      // (turned before it's as far out as it means to be: the turn takes the rest)
+      if (R.leg === "across" && p.right * R.side > ROUND.aside - V * V / 4.6) R.leg = "back";
+      if (R.leg === "back" && p.out > ROUND.out) { this.strip = r; this.round = null; }
+      heading = this.heading = R.leg === "up" ? r.yaw + clamp(p.right / 1500, -0.2, 0.2) : R.leg === "across" ? r.yaw - R.side * Math.PI / 2 : r.yaw + Math.PI - clamp((p.right - R.side * ROUND.aside) / 2200, -0.5, 0.5);
+      for (const f of [1, 2]) if (L.flaps < f && m.cas < AIRLINER.flaps[f]!.most * 0.94) L.flaps = f;
+      if (L.flaps > 2 && m.above > 60) L.flaps = 2;
+    }
     if (this.strip) {
       const r = this.strip, p = onto(r, m.pos.x, m.pos.y - AIRLINER.cg.up, m.pos.z, P);
       if (m.settled) { this.roll(m, stick, r, p.right); return; }
@@ -78,7 +92,7 @@ export class AutoPilot {
       law.along = r.yaw;
       const slow = approachSpeed(m);
       // (low, and still too fast, or not over the line, or the wheels not down: up again and round, not on to the runway like that)
-      if (m.above < 130 && m.above > 12 && far > 250 && (m.cas > slow + 16 || Math.abs(p.right) > 40 + far * 0.03 || m.gear < 0.9)) { this.strip = null; this.wentRound = true; this.height = m.pos.y + 600 - m.above; this.heading = r.yaw; this.speed = 105; law.along = null; L.gear = false; this.brakes(m, false); law.auto.path = Math.max(0, m.path); return; }
+      if (m.above < 130 && m.above > 12 && far > 250 && (m.cas > slow + 16 || Math.abs(p.right) > 40 + far * 0.03 || m.gear < 0.9)) { this.strip = null; this.wentRound = true; this.round = { strip: r, side: p.right < 0 ? -1 : 1, leg: "up" }; this.height = r.y + AIRLINER.cg.up + ROUND.up; this.heading = r.yaw; this.speed = 105; law.along = null; L.gear = false; this.brakes(m, false); law.auto.path = Math.max(0, m.path); return; }
       speed = far > 14000 ? Math.max(110, slow) : far > 9000 ? Math.max(slow + 10, 92) : slow + (m.above > 20 ? 2 : 0);
       // (each notch of flap, and the gear, once it's slow enough for them)
       const next = L.flaps + 1; if (next < 5 && far < [0, 15000, 12000, 9000, 7500][next]! && m.cas < AIRLINER.flaps[next]!.most * 0.97) L.flaps = next; if (far < 9500 && m.cas < AIRLINER.gearMost * 0.95) L.gear = true;
