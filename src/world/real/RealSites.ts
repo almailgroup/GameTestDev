@@ -55,7 +55,7 @@ export interface SitesWorld {
 /** what the lamps at night need (env/NightLights) */
 export interface SiteLamps {
   /** x, y, z of each lamp's bulb, flat; how high what it stands on is; `kind`: what they're on (env/lampMap `LampKind`) */
-  addGroup(key: string, flat: ArrayLike<number>, ground?: LampGround, kind?: LampKind): void;
+  addGroup(key: string, flat: ArrayLike<number>, ground?: LampGround, kind?: LampKind, glow?: boolean): void;
   removeGroup(key: string): void;
 }
 
@@ -423,7 +423,7 @@ export class RealSites {
       // (those on a deck or a terrace, up over the ground or the water, aren't a garden's or a gate's: they're all it's lit by)
       const on = standsOn(p.solids, (x, z) => w.heightAt(x, z)), up = life.lamps.map(([x, y, z]) => on(x, z, y) - Math.max(w.heightAt(x, z), SEA) > DECK);
       const posts = life.lamps.filter((_, q) => !up[q]), decks = life.lamps.filter((_, q) => up[q]);
-      if (posts.length) this.o.lamps.addGroup(`site ${s.id}`, posts.flat(), on);
+      if (posts.length) this.o.lamps.addGroup(`site ${s.id}`, posts.flat(), on, "post", s.build !== "camp"); // (a camp's bulbs glow by themselves: campFires.ts)
       if (decks.length) this.o.lamps.addGroup(`site ${s.id} decks`, decks.flat(), on, "deck");
       if (life.floods.length) this.o.lamps.addGroup(`site ${s.id} floods`, life.floods.flat(), (x, z) => w.heightAt(x, z), "mast");
     }

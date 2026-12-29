@@ -1,3 +1,4 @@
+import { DugIn } from "../src/game/camp/SandHire";
 import { appendFileSync } from "node:fs";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -545,5 +546,49 @@ describe("getting into a car and out, in the game", () => {
     drive.update(1 / 60, true, false, "inside");
     tapped.clear();
     expect(drive.debug.map(v => [v.x, v.z])).toEqual(before);
+  }, 60000);
+  it.each(["dune-buggy", "quad-bike"])("%s: got onto over the side, sat on, and off again: the camera and the body never jump", kind => {
+    beside(kind);
+    const inn = [...run(10), frame({}, "KeyE"), ...until(s => s.phase === "seated"), ...run(60)];
+    const c = drive.debug.find(v => v.driven)!, top = Math.max(...inn.map(s => s.hips.y)), hands = ["hand_l", "hand_r"].map(b => player.character.bone(b)!.getWorldPosition(new THREE.Vector3()));
+    // (both hands before them, on the wheel or the bars; sat between the wheels)
+    for (const h of hands) { expect(h.distanceTo(inn.at(-1)!.hips)).toBeGreaterThan(0.4); expect(h.y).toBeGreaterThan(inn.at(-1)!.hips.y); }
+    expect(Math.hypot(inn.at(-1)!.hips.x - c.x, inn.at(-1)!.hips.z - c.z)).toBeLessThan(0.9);
+    if (kind === "quad-bike") expect(top).toBeGreaterThan(inn.at(-1)!.hips.y + 0.05);
+    const shots = [...inn, frame({}, "KeyE"), ...until(s => s.phase === "foot"), ...run(60)], j = jumps(shots);
+    expect(j.dv, j.at).toBeLessThan(0.6); expect(j.dw, j.at).toBeLessThan(0.12); expect(j.hips).toBeLessThan(0.09); expect(j.head).toBeLessThan(0.085);
+    expect(drive.driving).toBe(false);
+  }, 60000);
+
+  it("a car brought to a camp stands outside its ground", () => {
+    const o = (drive as unknown as { o: { camps?: unknown } }).o, was = o.camps;
+    o.camps = [{ x: 4, z: 5, r: 24 }];
+    try {
+      beside("lc300"); const c = drive.debug.at(-1)!;
+      expect(Math.hypot(c.x - 4, c.z - 5)).toBeGreaterThan(24); expect(Math.hypot(c.x, c.z)).toBeLessThan(48);
+    } finally { o.camps = was; }
+  }, 60000);
+
+  it("asked to get out while it's going backwards, it's stopped and got out of", () => {
+    beside("lc300"); frame({}, "KeyE"); until(s => s.phase === "seated"); run(30);
+    const from = drive.debug.find(v => v.driven)!; held.add("KeyS"); run(200); held.delete("KeyS");
+    const c = drive.debug.find(v => v.driven)!, z = c.z, x = c.x; expect(Math.hypot(x - from.x, z - from.z)).toBeGreaterThan(5);
+    frame({}, "KeyE"); until(s => s.phase === "foot", 600);
+    const n = drive.debug.at(-1)!; expect(Math.hypot(n.x - x, n.z - z)).toBeLessThan(9); expect(drive.driving).toBe(false);
+  }, 60000);
+
+  it("a quad on its back isn't got onto till it's been heaved over onto its wheels", () => {
+    beside("quad-bike"); run(30);
+    const s = drive.services, id = s.near(0, 0, 9)[0]!.id, c = (drive as unknown as { cars: { id: number; pos: THREE.Vector3; rot: THREE.Quaternion; prevPos: THREE.Vector3; prevRot: THREE.Quaternion }[] }).cars.find(c => c.id === id)!;
+    expect(drive.prompting).toBe(true);
+    c.rot.set(0.02, 0.05, 0.99, 0.08).normalize(); c.pos.y += 1.1; c.prevRot.copy(c.rot); c.prevPos.copy(c.pos); run(20);
+    expect(s.get(id)!.up).toBeLessThan(-0.5); expect(drive.prompting).toBe(false);
+    let ask: { act: () => void } | null = null;
+    const d = new DugIn({ car: () => s.get(id), freed: s.freed, model: s.model, turn: s.turn, hold: s.hold, carry: s.carry, ground: () => 0, prompt: (k, p) => { if (k === "right-it") ask = p; }, toast: () => {}, dig: () => {}, you: () => player.character.root.position });
+    for (let i = 0; i < 20; i++) { d.update(1 / 60, true); frame(); }
+    (ask as { act: () => void } | null)!.act();
+    let low = 9; for (let i = 0; i < 120; i++) { d.update(1 / 60, true); frame(); low = Math.min(low, c.pos.y); }
+    expect(s.get(id)!.up).toBeGreaterThan(0.97); expect(low).toBeGreaterThan(-0.05); expect(Math.abs(c.pos.y)).toBeLessThan(0.2); expect(drive.prompting).toBe(true);
+    frame({}, "KeyE"); until(s => s.phase === "seated"); run(20); expect(drive.driving).toBe(true);
   }, 60000);
 });

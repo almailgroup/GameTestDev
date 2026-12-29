@@ -15,6 +15,8 @@ export interface ReadingWorld {
   /** each landmark's way in; `arrive` is where you're put down going there, and the way it's from that */
   places: readonly { id: string; x: number; z: number }[];
   arrive: (id: string) => { x: number; z: number; heading: number } | null;
+  /** its ground and whatever stands on it in the physics: known what there's room for */
+  ready: (x: number, z: number) => boolean;
   ground: (x: number, z: number) => number;
   /** room for it there: off the road, nothing stood on it, not in the sea */
   clear: (x: number, y: number, z: number) => boolean;
@@ -74,7 +76,7 @@ export class Reading {
       if (!have) {
         let to = this.ways.get(at.id);
         if (!to && Math.hypot(at.x - p.x, at.z - p.z) < WIDE) { to = o.arrive(at.id) ?? undefined; if (to) this.ways.set(at.id, to); }
-        if (to && Math.hypot(to.x - p.x, to.z - p.z) < NEAR) this.raise(at.id, to, words);
+        if (to && Math.hypot(to.x - p.x, to.z - p.z) < NEAR && o.ready(to.x, to.z)) this.raise(at.id, to, words);
       } else if (Math.hypot(have.x - p.x, have.z - p.z) > GONE) { have.mesh.removeFromParent(); have.free(); this.up.delete(at.id); }
     }
     let near: Stone | null = null;

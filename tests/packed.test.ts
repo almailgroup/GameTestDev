@@ -111,7 +111,7 @@ describe("near models in a few draw calls", () => {
     const sh = { uniforms: {}, vertexShader: L.vertexShader, fragmentShader: L.fragmentShader };
     m.onBeforeCompile(sh as never, null as never);
     for (const s of ["_tint.rgb * _tint.rgb", "uPackPaint.rgb", "uPackLamps[kind]"]) expect(sh.vertexShader).toContain(s);
-    for (const s of ["diffuseColor *= vPackTint", "roughnessFactor *= vPackLook.x", "metalnessFactor *= vPackLook.y", "vPackLamp.rgb *", "0.04 * vPackMore.x", "smoothstep(0.025, 0.06, length(mapN.xy))"]) expect(sh.fragmentShader).toContain(s);
+    for (const s of ["diffuseColor *= vPackMore.y < -0.5 ?", "roughnessFactor *= vPackLook.x", "metalnessFactor *= vPackLook.y", "vPackLamp.rgb *", "float shine = painted ? 1.0 : vPackMore.x", "smoothstep(0.025, 0.06, length(mapN.xy))"]) expect(sh.fragmentShader).toContain(s);
   });
 });
 

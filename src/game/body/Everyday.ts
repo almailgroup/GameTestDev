@@ -86,7 +86,7 @@ export class Everyday {
   /** Each frame at the wheel. */
   drive(dt: number, v: Vehicle, hit: boolean): void {
     let sand = 0, on = 0, slide = 0;
-    for (let i = 0; i < v.spec.wheels.length; i++) { const c = v.contact(i, this.under); if (!c.on) continue; on++; if (c.ground === "sand" || c.ground === "dirt") sand++; slide = Math.max(slide, c.slide); }
+    for (let i = 0; i < v.spec.wheels.length; i++) { const c = v.contact(i, this.under); if (!c.on) continue; on++; if (c.ground === "sand" || c.ground === "dune" || c.ground === "dirt") sand++; slide = Math.max(slide, c.slide); }
     const soft = sand * 2 > on, s = this.skills;
     s.drive(on ? dt : 0, Math.abs(v.forwardSpeed), soft, slide, hit);
     v.skill = s.hold(soft);

@@ -56,6 +56,8 @@ import { Traffic } from "./world/traffic/Traffic";
 import { TrafficCabs } from "./playground/drive/TrafficCabs";
 import { beamsIn, buildRig } from "./world/traffic/vehicleRig";
 import { WHEEL_DETAIL } from "./world/traffic/wheels";
+import { LACQUER } from "./world/traffic/carLook";
+import { HULLS } from "./world/traffic/carShadows";
 import { ParkedCars } from "./world/traffic/ParkedCars";
 import { SignalLamps } from "./world/traffic/SignalLamps";
 import { splitAtJunctions } from "./world/traffic/roadnet";
@@ -128,7 +130,8 @@ const began = graphics.start(quality, stage.clientWidth * stage.clientHeight);
 if (quality.mobile) document.body.classList.add("touch-ui");
 // (and fewer robes that move by themselves; and the vehicles' wheels in full detail for fewer, plain ones less far)
 if (quality.mobile) Character.robes = 2;
-if (quality.mobile) Object.assign(WHEEL_DETAIL, { near: 22, nearMax: 6, far: 140 });
+if (quality.mobile) Object.assign(WHEEL_DETAIL, { near: 34, nearMax: 6, far: 140 });
+LACQUER.on = HULLS.fine = !quality.mobile;
 // the vehicles in play: some of the catalog's models at a time, the rest in their turn (world/traffic/carPool.ts)
 // (`?cars=all`: every model at once, to compare; `&carseed=7`: the same ones again)
 const carPool = devOption("cars") === "all" ? null : startCarPool({ phone: quality.mobile, seed: Number(devOption("carseed")) || undefined });

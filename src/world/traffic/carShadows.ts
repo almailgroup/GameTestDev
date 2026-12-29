@@ -10,8 +10,8 @@ import { wheelGeometry, wheelMatrix } from "./wheels";
 
 /**
  * The shadows of every vehicle: the traffic's, the parked ones', the ones to drive. Each casts its
- * model's plainest shape and wheels (about 3,700 triangles; a rig with its cabin has 230,000, and its
- * shadow, a corner every few centimetres, looks the same), one instanced mesh a model, and only those
+ * model's middling shape and plain wheels (about 11,000 triangles, a phone 3,700; a rig with its cabin has
+ * 230,000, and its shadow, a corner every few centimetres, looks the same), one instanced mesh a model, and only those
  * the sun's shadow map takes in: it reaches 45 m round the player, the traffic half a kilometre.
  *
  * Whoever draws vehicles puts a source in `sources`: asked just before the shadow map is drawn, it
@@ -27,9 +27,12 @@ const BEAM = 55;
 
 const shapes = new WeakMap<THREE.BufferGeometry, Shape>();
 
+/** cast by the middling shape rather than the plainest (a computer): it lies closer to the car's own, whose sides it shades too */
+export const HULLS = { fine: true };
+
 /** A model's plain shape (made the first time). */
 function shapeOf(l: CarLods): Shape {
-  const body = l.geometries[l.geometries.length - 1]!;
+  const last = l.geometries.length - 1, close = l.geometries[last - 1], body = HULLS.fine && close?.index && close.index.count <= 36000 ? close : l.geometries[last]!;
   let s = shapes.get(body);
   if (s) return s;
   const P = body.getAttribute("position"), I = body.index!, part = body.getAttribute("aPart");

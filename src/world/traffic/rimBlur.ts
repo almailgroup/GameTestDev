@@ -47,7 +47,7 @@ export function rimLook(source: THREE.Object3D, radius: number): RimLook {
   const had = looks.get(source);
   if (had) return had;
   let out = 0, r = 0, g = 0, b = 0, w = 0;
-  let painted = 0;
+  let painted = 0, faced = 0;
   const faces: number[] = [], front = [0, 0, 0, 0], metal = [0, 0, 0, 0], reach = radius * RIM * 0.9, c1 = new THREE.Vector3(), c2 = new THREE.Vector3();
   const v = new THREE.Vector3(), inv = new THREE.Matrix4(), m4 = new THREE.Matrix4();
   source.updateWorldMatrix(true, true);
@@ -57,6 +57,7 @@ export function rimLook(source: THREE.Object3D, radius: number): RimLook {
     if (!mesh.isMesh) return;
     m4.multiplyMatrices(inv, mesh.matrixWorld);
     const p = mesh.geometry.getAttribute("position"), n = mesh.geometry.getAttribute("normal"), col = mesh.geometry.getAttribute("color"), mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material], I = mesh.geometry.index;
+    const surf = mesh.geometry.getAttribute("aSurf"), roots = !!surf;
     for (const gr of mesh.geometry.groups.length ? mesh.geometry.groups : [{ start: 0, count: I ? I.count : p.count, materialIndex: 0 }]) {
       const mat = mats[gr.materialIndex ?? 0] as THREE.MeshStandardMaterial;
       // (what its texture has isn't known here: a middling grey of its tint)
@@ -75,7 +76,11 @@ export function rimLook(source: THREE.Object3D, radius: number): RimLook {
         const area = ((c1.y - v.y) * (c2.z - v.z) - (c1.z - v.z) * (c2.y - v.y)) / 2, x = (v.x + c1.x + c2.x) / 3;
         if (area > 0) { const k = Math.min(3, Math.floor((Math.hypot(v.y + c1.y + c2.y, v.z + c1.z + c2.z) / 3 / reach) * 4)); faces.push(k, x, area); front[k] = Math.max(front[k]!, x); }
         if (n && n.getX(j) < 0.4) continue;
-        r += mat.color.r * k * (col ? col.getX(j) : 1); g += mat.color.g * k * (col ? col.getY(j) : 1); b += mat.color.b * k * (col ? col.getZ(j) : 1); w++;
+        // (as much of it as it covers; the traffic's shapes keep their colours as square roots)
+        const cr = col ? col.getX(j) : 1, cg = col ? col.getY(j) : 1, cb = col ? col.getZ(j) : 1, big = Math.max(1e-7, Math.abs(area));
+        // (bare metal's as bright as what it mirrors, much of it the dark road: the disc, which is matt, is darker for that)
+        const lit = k * (surf ? 1 - 0.5 * surf.getZ(j) : 1);
+        r += mat.color.r * lit * (roots ? cr * cr : cr) * big; g += mat.color.g * lit * (roots ? cg * cg : cg) * big; b += mat.color.b * lit * (roots ? cb * cb : cb) * big; w += big; faced++;
       }
     }
   });
@@ -83,7 +88,7 @@ export function rimLook(source: THREE.Object3D, radius: number): RimLook {
   for (let i = 0; i < faces.length; i += 3) if (faces[i + 1]! > front[faces[i]!]! - 0.03) metal[faces[i]!]! += faces[i + 2]!;
   const ring = (k: number) => { const a = (reach * k) / 4, z = (reach * (k + 1)) / 4; return Math.max(0.12, Math.min(1, metal[k]! / (Math.PI * (z * z - a * a)))); };
   // (spokes painted in a picture on a plain disc: not to be told from its shape)
-  const full: RimLook["full"] = metal.some(q => q > 0) && !(painted > w / 2 && metal.every((_, k) => ring(k) > 0.8)) ? [ring(0), ring(1), ring(2), ring(3)] : SPOKED;
+  const full: RimLook["full"] = metal.some(q => q > 0) && !(painted > faced / 2 && metal.every((_, k) => ring(k) > 0.8)) ? [ring(0), ring(1), ring(2), ring(3)] : SPOKED;
   const look = w ? { out, r: r / w, g: g / w, b: b / w, full } : { out, r: 0.2, g: 0.2, b: 0.2, full };
   looks.set(source, look);
   return look;

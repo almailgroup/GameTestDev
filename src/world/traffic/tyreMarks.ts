@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { ENV } from "../env/shared";
 import { send } from "./upload";
 
 /**
@@ -13,6 +14,8 @@ import { send } from "./upload";
 export const RUBBER = 0, TRACK = 1;
 /** how long each lasts, s: rubber fading all the while, a track holding, then blown over */
 const LIFE = [55, 80] as const;
+/** and one pressed into a dune, laid in longer lengths, seen from further off, and there till the wind's had a good while at it: its own mesh (`deep`) */
+const DEEP = { life: 420, step: 0.5, far: 260 } as const;
 /** a new length is laid once the wheel's gone this far, m; and one's never stretched further than this (it's been put somewhere) */
 const STEP = 0.16, JUMP = 2.5;
 
@@ -24,6 +27,7 @@ varying float vKind;
 varying float vAge;
 varying float vFar;
 uniform float uTime;
+uniform float uOut;
 void main() {
   // (across −1 … 1, along m, how dark)
   vM = aMark.xyz;
@@ -32,7 +36,7 @@ void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   float far = distance(wp.xyz, cameraPosition);
   vFar = far;
-  vM.z *= 1.0 - smoothstep(70.0, 130.0, far);
+  vM.z *= 1.0 - smoothstep(uOut * 0.54, uOut, far);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
 const FRAG = /* glsl */ `
@@ -40,6 +44,9 @@ varying vec3 vM;
 varying float vKind;
 varying float vAge;
 varying float vFar;
+uniform float uLast;
+uniform float uDeep;
+uniform float uDay;
 void main() {
   float x = abs(vM.x), a;
   vec3 c;
@@ -56,9 +63,10 @@ void main() {
     float lug = smoothstep(-0.35, 0.35, sin((vM.y + x * 0.07) * 74.0 + step(0.0, vM.x) * 3.14159)) * smoothstep(0.04, 0.12, x);
     lug = mix(lug, 0.5, smoothstep(9.0, 26.0, vFar));
     float bed = 1.0 - smoothstep(0.74, 0.84, x), ridge = smoothstep(0.78, 0.88, x) * (1.0 - smoothstep(0.9, 1.0, x));
-    a = bed * (0.5 + 0.24 * lug) + ridge * 0.42;
-    a *= 1.0 - smoothstep(${(LIFE[1] * 0.6).toFixed(1)}, ${LIFE[1].toFixed(1)}, vAge);
-    c = mix(vec3(0.07, 0.05, 0.03), vec3(0.62, 0.5, 0.34), ridge * 0.8);
+    a = bed * (0.5 + 0.24 * lug) + ridge * (0.42 + 0.3 * uDeep);
+    a *= 1.0 - smoothstep(uLast * 0.6, uLast, vAge);
+    // (the ridges are lit sand: dark as the rest of it is at night)
+    c = mix(vec3(0.07, 0.05, 0.03) + 0.05 * uDeep, vec3(0.62, 0.5, 0.34) * uDay, ridge * 0.8) * (0.25 + 0.75 * uDay);
     a *= 0.62;
   }
   a *= vM.z;
@@ -77,6 +85,8 @@ export class TyreMarks {
   private readonly mark: THREE.BufferAttribute;
   private readonly kind: THREE.BufferAttribute;
   private readonly time = { value: 0 };
+  private readonly step: number;
+  private readonly day = { value: 1 };
   private at = 0;
   /** lengths laid in all, and how many there are now */
   laid = 0;
@@ -84,7 +94,8 @@ export class TyreMarks {
   private hi = -1;
 
   /** `max`: how many lengths there's room for */
-  constructor(parent: THREE.Object3D, readonly max: number) {
+  constructor(parent: THREE.Object3D, readonly max: number, deep = false) {
+    this.step = deep ? DEEP.step : STEP;
     const g = new THREE.BufferGeometry(), n = max * 4;
     this.pos = new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
     this.mark = new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage);
@@ -97,11 +108,11 @@ export class TyreMarks {
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.setDrawRange(0, 0);
     const m = new THREE.ShaderMaterial({
-      vertexShader: VERT, fragmentShader: FRAG, uniforms: { uTime: this.time }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: VERT, fragmentShader: FRAG, uniforms: { uTime: this.time, uDay: this.day, uDeep: { value: deep ? 1 : 0 }, uLast: { value: deep ? DEEP.life : LIFE[1] }, uOut: { value: deep ? DEEP.far : 130 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -8, toneMapped: false,
     });
     this.mesh = new THREE.Mesh(g, m);
-    this.mesh.name = "tyre marks";
+    this.mesh.name = deep ? "tracks in the dunes" : "tyre marks";
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2;
     this.mesh.visible = false;
@@ -129,7 +140,7 @@ export class TyreMarks {
       t.on = true; t.kind = kind; t.dark = 0; t.along %= 100; t.open = -1;
     } else {
       // (begun only once there's a hand's length of it: a moment's scrub leaves nothing)
-      if (d < (t.open < 0 && t.dark === 0 ? STEP * 0.8 : 0.01)) return;
+      if (d < (t.open < 0 && t.dark === 0 ? this.step * 0.8 : 0.01)) return;
       if (t.open < 0) { t.open = this.at; this.at = (this.at + 1) % this.max; this.laid++; }
       const i = t.open, along = t.along + d;
       this.corner(i, 0, t.lx, t.ly, t.lz, -1, t.along, t.dark, now, kind);
@@ -137,7 +148,7 @@ export class TyreMarks {
       this.corner(i, 2, ax, ay, az, -1, along, dark, now, kind);
       this.corner(i, 3, bx, by, bz, 1, along, dark, now, kind);
       this.lo = Math.min(this.lo, i); this.hi = Math.max(this.hi, i);
-      if (d < STEP) return;
+      if (d < this.step) return;
       t.along = along; t.dark = dark; t.open = -1;
     }
     t.x = x; t.y = y; t.z = z;
@@ -154,6 +165,7 @@ export class TyreMarks {
   /** Once a frame: what's been laid goes to the graphics card (only that), and the clock on. */
   update(now: number): void {
     this.time.value = now;
+    this.day.value = 1 - 0.93 * ENV.night.value;
     if (this.hi < 0) return;
     const from = this.lo * 4, n = (this.hi - this.lo + 1) * 4;
     for (const a of [this.pos, this.mark, this.kind]) send(a, from * a.itemSize, n * a.itemSize);

@@ -57,7 +57,7 @@ describe("the services' side of the world", () => {
   /** two vehicles by themselves, on ground that slopes a little */
   function yard(car: Partial<ServiceCar>, truck: Partial<ServiceCar>) {
     const ground = (x: number, z: number) => 0.02 * x + 0.1 * Math.sin(z * 0.15);
-    const make = (id: number, o: Partial<ServiceCar>): ServiceCar => ({ id, x: 0, y: 0, z: 0, yaw: 0, speed: 0, up: 1, deep: 0, bogged: false, driven: false, length: 4.8, width: 1.9, height: 1.7, ...o });
+    const make = (id: number, o: Partial<ServiceCar>): ServiceCar => ({ id, x: 0, y: 0, z: 0, yaw: 0, speed: 0, up: 1, deep: 0, bogged: false, sunk: 0, driven: false, length: 4.8, width: 1.9, height: 1.7, ...o });
     const all = new Map([[1, make(1, truck)], [2, make(2, car)]]), held = new Set<number>(), turns = new Map<number, THREE.Quaternion>();
     return { all, held, turns, ground, get: (id: number) => all.get(id) ?? null, hold: (id: number, on: boolean) => { if (on) held.add(id); else held.delete(id); return true; }, carry: (id: number, at: { x: number; y: number; z: number }, q: THREE.Quaternion) => { const c = all.get(id)!; c.x = at.x; c.y = at.y; c.z = at.z; turns.set(id, q.clone()); } };
   }

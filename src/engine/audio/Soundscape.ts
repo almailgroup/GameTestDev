@@ -6,6 +6,7 @@ import { Density, nearestOf, SegmentIndex } from "./places";
 import { TyreSound, type TyreHeard } from "./TyreSound";
 import { Bank } from "./bank";
 import { PlaneSound, type PlaneNear } from "./PlaneSound";
+import { OwnPlane, type PlaneHeardFrom } from "./OwnPlane";
 import { OwnCar, TrafficSound, type CarHeard, type Passing } from "./CarSounds";
 import { plain, soundOf, type CarSound } from "./engines";
 
@@ -44,6 +45,8 @@ export interface Surroundings {
   planes?: { readonly heard: readonly PlaneNear[] } | null;
   /** how busy it is with people round a point, 0 … 1 (instead of `hangouts`, where they come and go) */
   bustleAt?(x: number, z: number): number;
+  /** people sat talking close by at a camp, 0 … 1 */
+  company?(): number;
   /** a phone: fewer of the cars going by have a voice of their own */
   mobile?: boolean;
 }
@@ -87,6 +90,7 @@ export class Soundscape {
   private readonly beds: { voice: keyof Mix; file: string; key: string; bus: GainNode; rate: number; from: number; wait: boolean }[] = [];
   private passing: TrafficSound | null = null;
   private jets: PlaneSound | null = null;
+  private flown: OwnPlane | null = null;
   private own: OwnCar | null = null;
   private readonly notes = new Map<string, { sound: CarSound; big: number }>();
   /** the car you're in (null: in none), and what's between its cabin and the street: open from outside */
@@ -217,6 +221,16 @@ export class Soundscape {
     if (s && s.shut !== shut) { s.shut = shut; s.glass.frequency.setTargetAtTime(shut ? 1500 : 18000, this.ctx!.currentTime, 0.06); s.gain.gain.setTargetAtTime(shut ? 0.6 : 1, this.ctx!.currentTime, 0.06); }
     this.own?.update(dt, this.on ? c : null, c ? Math.hypot(c.x - h.lx, c.z - h.lz) : 0, c ? panOf(h, c.x, c.z) : 0);
   }
+
+  /** The plane the player's flying, once a frame (null: in none), and what happens to it. */
+  plane(h: PlaneHeardFrom | null): void {
+    if (this.ctx?.state !== "running" || !this.bank || !this.master) return;
+    if (h && !this.flown) this.flown = new OwnPlane(this.ctx, this.bank, this.master, (this.crunch ??= noise(this.ctx, 1, 0x1b873593)));
+    this.flown?.update(h);
+  }
+  planeTouch(sink: number, speed: number): void { this.flown?.touch(sink, speed); }
+  planeStruck(): void { this.flown?.struck(); }
+  planeClick(): void { this.flown?.click(); }
 
   private steps = 0;
   /** A foot put down at (x, z): `soft` on sand or loose ground, `hard` on paving; `loud` 0 … 1 (a walk … a landing). */
@@ -433,6 +447,7 @@ export class Soundscape {
     if (en > 0) { h.cars.x = cx / en; h.cars.z = cz / en; }
     const busy = w.bustleAt ? w.bustleAt(p.x, p.z) : Math.min(1, this.shops.at(p.x, p.z, 140) / 18);
     h.driving = this.driving;
+    h.company += ((w.company?.() ?? 0) - h.company) * 0.05;
     h.commercial += (busy - h.commercial) * (w.bustleAt ? 0.05 : 1);
     // the souq, its grill, the camps (as the builders wrote them down)
     if (this.spotsVersion !== SOUND_SPOTS.version) {

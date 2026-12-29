@@ -5,6 +5,7 @@ import { Character } from "../../engine/character/Character";
 import { rng, type BodyParams } from "../../engine/character/params";
 import { personUnlike, wearFor, womenShare, type Place, type Where, runs } from "../../engine/character/people/look";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
+import type { FloorSit } from "../../engine/animation/FloorSit";
 import { FOOT_IK, FootIK, type GroundProbe, type StrideWarp } from "../../engine/animation/FootIK";
 import { handsOf } from "../../engine/animation/Hands";
 import { STANDS, stanceFor, StanceLayer } from "../../engine/animation/Stance";
@@ -251,6 +252,8 @@ export interface Walker {
   stepping?: boolean;
   /** sitting (standing's the mode): the clip they hold */
   seat?: string;
+  /** the seat's a cushion on the ground (engine/animation/FloorSit): how they fold their legs; the cushion's top and the ground before it (world y) */
+  low?: { sit: FloorSit; seat: number; floor: number };
   /** a coffee or a tea in hand (their director gives them one), sipped now and then (see world/life/Sip) */
   cup?: "coffee" | "tea";
   sip?: Sip;
@@ -739,7 +742,7 @@ export class Crowd {
       undefined, carry: undefined, phone: undefined, phoneTill: undefined, phoneNext: undefined, roveYaw: undefined, rovePitch: undefined, roveTill:
       undefined, roveNext: undefined, broke: undefined, did: undefined, offbeat: undefined, beatAt: undefined, seatIn: undefined, seatOut: undefined,
       seatRise: undefined, seatUp: undefined, seatWay: undefined, late: undefined, keen: undefined, waiting: undefined, bagHue: undefined, near2:
-      undefined, glance: undefined, glanceTill: undefined, near: undefined, ease: undefined, face: undefined, post: undefined, slack: undefined, gaze:
+      undefined, glance: undefined, glanceTill: undefined, near: undefined, low: undefined, ease: undefined, face: undefined, post: undefined, slack: undefined, gaze:
       undefined, eyes: undefined, fidget: undefined, stepping: undefined, seat: undefined, cup: undefined, sip: undefined, away: undefined, task:
       undefined,
     };
@@ -1040,7 +1043,8 @@ export class Crowd {
     w.dodge = undefined;
     w.hold = w.ghost = w.onRoad = w.floored = false;
     w.gave = 0;
-    w.seat = w.seatWay = undefined;
+    w.low?.sit.undo();
+    w.seat = w.seatWay = w.low = undefined;
     w.face = undefined;
     w.post = undefined;
     w.gaze = undefined;
@@ -1074,7 +1078,8 @@ export class Crowd {
     w.fleeing = false;
     w.watch = undefined;
     w.hold = w.ghost = w.onRoad = w.floored = false;
-    w.seat = w.seatWay = undefined;
+    w.low?.sit.undo();
+    w.seat = w.seatWay = w.low = undefined;
     w.manners?.reset();
     w.c.root.visible = false;
     w.c.root.position.y = -1000;
@@ -1153,6 +1158,7 @@ export class Crowd {
     w.spring?.undo();
     w.ik?.undo();
     w.clamp?.undo();
+    w.low?.sit.undo();
     make();
     w.face2?.rest();
     w.ik = undefined; w.stance = undefined; w.face2 = undefined; w.clamp = undefined; w.spring = undefined; w.sip = undefined; w.manners = undefined; w.bearing = undefined; w.own = undefined; w.gaitLate = undefined;
@@ -1593,7 +1599,7 @@ export class Crowd {
       dt = w.took = w.owed;
       w.owed = 0;
       // (nobody sees them, nor could touch them: they go about, but aren't posed)
-      w.c.resting = calm && !w.c.inView && Math.hypot(p.x - this.avoid.x, p.z - this.avoid.z) > UNSEEN;
+      w.c.resting = calm && !w.low && !w.c.inView && Math.hypot(p.x - this.avoid.x, p.z - this.avoid.z) > UNSEEN;
       me.set(p.x, p.z);
       // (motion matching has them only while something below hands them to it, frame by frame)
       if (!w.matchedNow) w.matching = false;
@@ -1607,6 +1613,7 @@ export class Crowd {
       w.spring?.undo();
       w.ik?.undo();
       w.clamp?.undo();
+      w.low?.sit.undo();
       // a dodge is of someone standing about: hit, alarmed or sent off mid-step, it's over
       if (w.dodge && w.mode !== "stand") w.dodge = undefined;
       if (w.seat && w.mode !== "stand") w.seat = w.seatWay = undefined;
@@ -1811,6 +1818,8 @@ export class Crowd {
         // further off, only someone walking needs their feet placed (on level ground at their feet:
         // cheap), so the feet keep pace with the ground on the shorter stride; further still, nothing
         const far = d2 > 30 * 30;
+        // (on a cushion on the ground, however far off: they'd hang in the air as high as a bench)
+        if (w.low) { const l = w.low; l.sit.apply(dt, !!w.seat && !w.seatUp, l.seat, l.floor, w.heading); if (!w.seat && l.sit.weight <= 0) w.low = undefined; }
         if (far && (d2 > 90 * 90 || !w.matching || w.v < 0.2 || w.seat || w.mode === "getup")) { w.ik?.leave(dt); continue; }
         if (!far) {
           // looking at what interests them: a fight they're watching, or you passing close

@@ -135,8 +135,12 @@ export function decodeField(bytes: ArrayBuffer): FieldCell[] {
 const LIGHT_VERT = /* glsl */ `
 attribute vec3 aCol;
 attribute vec3 aAim;
+attribute float aDay;
 uniform float uScale, uTime;
+uniform vec4 uFrom;
 varying vec3 vCol;
+varying vec3 vHue;
+varying float vDay;
 #include <fog_pars_vertex>
 void main() {
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
@@ -145,20 +149,26 @@ void main() {
   gl_Position.z -= 0.0004 * gl_Position.w;
   // (near, a small bright lamp; far off, never less than a point)
   float s = 1.1 * uScale / depth;
-  gl_PointSize = clamp(s, 2.6, 26.0);
+  bool slope = aAim.y > 0.5;
+  gl_PointSize = clamp(slope ? s * 1.6 : s, slope ? 5.0 : aDay > 0.5 ? 3.2 : 2.6, 26.0);
   float k = clamp(0.35 + s * 0.5, 0.35, 1.0);
   vec3 to = normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz);
   vec3 col = aCol;
   // (a threshold's are green coming in and red from the runway's side)
   if (aAim.y < 0.5 && abs(aAim.x) + abs(aAim.z) > 0.5) col = dot(to.xz, aAim.xz) > 0.0 ? vec3(0.1, 1.0, 0.35) : vec3(1.0, 0.12, 0.06);
-  // (the slope's: white from over its angle, red from under it)
-  else if (aAim.y > 0.5) col = to.y > sin(radians(2.0 + aAim.x * 0.33)) ? vec3(1.0, 0.95, 0.85) : vec3(1.0, 0.12, 0.06);
-  vCol = col * k;
+  // (the slope's: white from over its angle, red from under it; the one next to the runway the steepest: two of each at three degrees.
+  // Seen from behind a plane he's flying they say what the plane itself sees)
+  else if (slope) col = (uFrom.w > 0.5 ? normalize(uFrom.xyz - (modelMatrix * vec4(position, 1.0)).xyz) : to).y > sin(radians(3.5 - aAim.x * 0.333)) ? vec3(1.0, 0.95, 0.85) : vec3(1.0, 0.12, 0.06);
+  // (by day a lamp far off is a paler point, not a darker one; the slope's lamps can't be seen from behind)
+  float ahead = slope ? smoothstep(-0.05, 0.12, dot(to.xz, vec2(sin(aAim.z), cos(aAim.z)))) : 1.0;
+  vCol = col * k * ahead; vHue = col; vDay = aDay * ahead * k;
   #include <fog_vertex>
 }`;
 const LIGHT_FRAG = /* glsl */ `
 uniform float uNight;
 varying vec3 vCol;
+varying vec3 vHue;
+varying float vDay;
 #include <fog_pars_fragment>
 void main() {
   vec2 c = gl_PointCoord * 2.0 - 1.0;
@@ -168,7 +178,11 @@ void main() {
 #ifdef USE_FOG
   f = fogAmount();
 #endif
-  gl_FragColor = vec4((vCol * exp(-r2 * 3.5) + vec3(0.7) * vCol * exp(-r2 * 22.0)) * 1.5 * uNight * (1.0 - f), 1.0);
+  gl_FragColor = vec4((vCol * exp(-r2 * 3.5) + vec3(0.7) * vCol * exp(-r2 * 22.0)) * 1.5 * uNight * (1.0 - f), 0.0);
+  // (those that lead a plane down burn by day too: they cover what's behind them, as light added to bright sand wouldn't show)
+  float d = vDay * (1.0 - uNight) * (1.0 - f) * smoothstep(1.0, 0.45, r2);
+  gl_FragColor += vec4(min(vHue * 1.15, 1.0) * d, d);
+  if (gl_FragColor.a + gl_FragColor.r + gl_FragColor.g + gl_FragColor.b < 0.004) discard;
 }`;
 
 const LIGHT_COL: Record<string, [number, number, number]> = {
@@ -193,9 +207,12 @@ export class Airfield {
   private asked = false;
   private kit: Kit | null = null;
   private lights: THREE.Points | null = null;
-  private readonly u = { uScale: { value: 700 }, uNight: ENV.night, uTime: ENV.time };
+  private readonly u = { uScale: { value: 700 }, uNight: ENV.night, uTime: ENV.time, uFrom: { value: new THREE.Vector4() } };
   private readonly solids = new Map<string, KitSolid[]>();
   private readonly bodies = new Map<string, unknown>();
+
+  /** the plane he flies, seen from outside: the lamps beside the runway show what's seen from it (null: from the camera) */
+  set seenFrom(at: { x: number; y: number; z: number } | null) { if (at) this.u.uFrom.value.set(at.x, at.y + 8, at.z, 1); else this.u.uFrom.value.w = 0; }
 
   constructor(private readonly o: AirfieldOptions) {
     this.group.name = "airfield";
@@ -217,7 +234,8 @@ export class Airfield {
     if (!this.group.visible) return;
     this.kit?.update(eye);
     if (this.lights) {
-      this.lights.visible = ENV.night.value > 0.02;
+      // (by day only the ones that lead down are left alight, and only near enough to be seen)
+      const night = ENV.night.value > 0.02; this.lights.visible = night || d < 12000; this.lights.geometry.setDrawRange(0, night ? Infinity : this.leading);
       this.u.uScale.value = viewHeight / (2 * Math.tan(camera.fov * Math.PI / 360));
     }
     if (by < 200 && this.o.physics) this.solidsBy(bodies);
@@ -272,23 +290,28 @@ export class Airfield {
     yield* this.furniture();
   }
 
+  /** how many of them burn by day: the first ones */
+  private leading = 0;
   /** every light of the field's, in one draw */
   private lightPoints(): void {
-    const pos: number[] = [], col: number[] = [], aim: number[] = [];
-    for (const [kind, flat] of Object.entries(AIRFIELD.lights)) {
+    const pos: number[] = [], col: number[] = [], aim: number[] = [], day: number[] = [], leads = (k: string) => (k === "papi" || k === "approach" || k === "threshold" ? 1 : 0);
+    // (a slope's lamps look the way the threshold by them does)
+    const gate = AIRFIELD.lights.threshold ?? [], facing = (x: number, z: number): number => { let d = Infinity, a = 0; for (let k = 0; k + 4 <= gate.length; k += 4) { const q = Math.hypot(gate[k]! - x, gate[k + 1]! - z); if (q < d) { d = q; a = Math.atan2(gate[k + 2]!, gate[k + 3]!); } } return a; };
+    for (const [kind, flat] of Object.entries(AIRFIELD.lights).sort((a, b) => leads(b[0]) - leads(a[0]))) {
       const st = STEP[kind] ?? 2, c = LIGHT_COL[kind] ?? [1, 1, 1];
       for (let k = 0; k + st <= flat.length; k += st) {
         const x = flat[k]!, z = flat[k + 1]!;
         pos.push(x, this.o.heightAt(x, z) + (kind === "centre" || kind === "touch" ? 0.06 : kind === "approach" ? 0.9 : kind === "papi" ? 0.7 : 0.4), z);
-        col.push(c[0], c[1], c[2]);
-        if (kind === "threshold") aim.push(flat[k + 2]!, 0, flat[k + 3]!); else if (kind === "papi") aim.push(flat[k + 2]!, 1, 0); else aim.push(0, 0, 0);
+        col.push(c[0], c[1], c[2]); day.push(leads(kind));
+        if (kind === "threshold") aim.push(flat[k + 2]!, 0, flat[k + 3]!); else if (kind === "papi") aim.push(flat[k + 2]!, 1, facing(x, z)); else aim.push(0, 0, 0);
       }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute("aCol", new THREE.Float32BufferAttribute(col, 3));
     g.setAttribute("aAim", new THREE.Float32BufferAttribute(aim, 3));
-    const m = new THREE.ShaderMaterial({ vertexShader: LIGHT_VERT, fragmentShader: LIGHT_FRAG, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]), fog: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+    g.setAttribute("aDay", new THREE.Float32BufferAttribute(day, 1)); this.leading = day.reduce((a, b) => a + b, 0);
+    const m = new THREE.ShaderMaterial({ vertexShader: LIGHT_VERT, fragmentShader: LIGHT_FRAG, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]), fog: true, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, toneMapped: false });
     Object.assign(m.uniforms, this.u);
     this.lights = new THREE.Points(g, m);
     this.lights.name = "airfield: lights";

@@ -20,6 +20,7 @@ import { KINDS, LAND_MIN, ROCK, ROCK_CREST, SAND, SEA_MIN, fieldDist, kindWeight
 
 import { harbourCap } from "./harbour";
 import { levelled, padsOver, type Pad } from "./sitePads";
+import { dunesAt } from "./dunes";
 import { dug } from "./wildLand";
 
 /** fine cells along a tile's side (1.953 m each: ≤ 2 m, and a power of two, for the levels of detail) */
@@ -531,6 +532,9 @@ export class Ground {
           const crest = Math.pow(1 - Math.abs(Math.sin(qd * Math.PI)), 1.6);
           r += dune * (0.4 + 2.6 * crest) * (0.6 + 0.8 * fbm(x / 300 + 5, z / 300));
         }
+        // (and the dunes by the camps, dunes.ts)
+        const d = dunesAt(x, z);
+        if (d.share > 0) { r += d.h; dune = Math.max(dune, d.share); }
         h += r * fade;
       }
     }

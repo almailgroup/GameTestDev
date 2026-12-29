@@ -7,6 +7,7 @@ import { addCarInstances, carGlassMaterial, carMaterialDouble, GLASS_WITHIN, LAM
 import { blinkAt, CarGlow, lampDark, lampLevel, stepLamp, type LampLevels } from "./carGlow";
 import { signalSpots } from "./signalSpots";
 import { cyberMade } from "./cybertruck";
+import { linkMatrix, sandMade, type SandMade } from "./sandCars";
 import { envLevel, holdNear, letNearGo, modelMade, type LampKind } from "./modelCars";
 import { squashWheel, type Flat } from "./tyreSquash";
 import { rimLook, rimLookOf, type RimLook } from "./rimBlur";
@@ -73,6 +74,8 @@ export interface VehicleRig {
     standAt: THREE.Vector3;           // model frame: where a person stands to open it (feet, outside, beside the door's front edge)
     top?: number;                     // the top of its frame, m
   };
+  /** ridden astride (a quad) */
+  saddle?: boolean;
   /** the driver's door's outside handle (model frame), whether or not the door opens (none known: null) */
   handle?: THREE.Vector3 | null;
   /** the top of its gear lever's knob (model frame), if it has one between the seats (levers.ts) */
@@ -95,6 +98,8 @@ export interface VehicleRig {
   };
   /** its number plates' number (one of its own until it's given one: a traffic car's, a parked one's) */
   plate: PlateNo;
+  /** how long since it was washed, 0 … 1 (carLook.ts; clean until it's said) */
+  wear: number;
   /** whether its own shape casts its shadow (as made), not a plain stand-in (carShadows.ts) */
   ownShadow: boolean;
   /** As much of its shape as shows from where the eye is (lighter.ts): all of it from up close. */
@@ -136,6 +141,8 @@ interface Made {
   /** where its number plates go */
   plates: PlateSpot[];
   known?: Measures | null;
+  /** the arms and springs that go up and down with its wheels (a sand car's), and whether it's ridden astride; no door nor handle */
+  sand?: SandMade;
 }
 
 /** the drawn steering wheels of the models without their own (one each size) */
@@ -168,6 +175,10 @@ function partsFor(kind: VehicleKind, variant: number): { made: Made; wheels: Whe
       plates: carLods(kind, variant)?.plates[0] ?? [],
     };
     return { made: mm, wheels: c.spots, paint: null };
+  }
+  if (kind.model.format === "made") {
+    const c = sandMade(kind.name)!, n: V3 = [0, 0, 0];
+    return { made: { body: c.body, door: null, steer: c.steer, lamps: c.lamps, hinge: n, handleOut: n, handleIn: n, standAt: c.standAt, wheel: { at: c.wheelAt, r: c.r, tilt: c.tilt }, hip: c.hip, feet: c.feet, swing: 0, wheelMesh: c.wheel, lock: c.lock, plates: [], sand: c }, wheels: c.spots, paint: paintOf(kind.model, variant) };
   }
   const c = modelMade(kind.name);
   if (!c) throw new Error(`the ${kind.name}'s model isn't loaded yet`);
@@ -250,7 +261,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   let gone = false;
   const owned: THREE.BufferGeometry[] = [];
   const ownMats: THREE.Material[] = [];
-  const lampAttrs: THREE.InstancedBufferAttribute[] = [];
+  const lampAttrs: THREE.InstancedBufferAttribute[] = [], cars: THREE.InstancedBufferAttribute[] = [];
   /** every material of the model's this rig shows (to dim their reflections at night) */
   const shown = new Set<THREE.MeshStandardMaterial>();
   /** its glass as it's looked out through: each one's clear copy */
@@ -259,6 +270,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   const packs: { look: PackedLook; lamps: LampKind[] }[] = [];
   const copies = new Map<THREE.Material, THREE.Material>();
   const paint = own ? new THREE.Color(own) : null;
+  let wear = 0;
 
   /** a part: a geometry drawn with the car material (one instance: its lamps and paint), or a model's object (its materials, this rig's own copies: its paint and lamps are its own) */
   const part = (src: THREE.BufferGeometry | THREE.Object3D, name: string, glass: boolean): THREE.Object3D => {
@@ -288,7 +300,8 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     }
     const g = src.clone();
     owned.push(g);
-    const { lamp, paint: pa } = addCarInstances(g, 1);
+    const { lamp, paint: pa, car } = addCarInstances(g, 1);
+    cars.push(car);
     if (paint) { pa.array[0] = paint.r; pa.array[1] = paint.g; pa.array[2] = paint.b; pa.array[3] = 0; }
     lampAttrs.push(lamp);
     const mesh = new THREE.InstancedMesh(g, glass ? [carMaterialDouble(), carGlassMaterial()] : carMaterialDouble(), 1);
@@ -297,7 +310,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     return mesh;
   };
 
-  root.add(part(mm.body, "body", true));
+  root.add(part(mm.body, "body", !mm.sand)); // (a sand car has no glass)
   if (mm.cabin) root.add(part(mm.cabin, "cabin", false));
   const plates = new PlatePair(plateFor(++rigs, kind.category), mm.plates);
   root.add(plates.mesh);
@@ -333,6 +346,26 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     m.position.set(w.x, w.radius, w.z);
     if (w.side < 0) m.rotation.y = Math.PI;
     root.add(m);
+  }
+
+  // a sand car's arms and springs, from its frame to wherever its wheels are
+  if (mm.sand) {
+    const { list, arm, spring } = mm.sand.links;
+    for (const springs of [false, true]) {
+      const these = list.filter(l => !!l.spring === springs), g = (springs ? spring : arm).clone(), n = these.length * 4;
+      owned.push(g);
+      lampAttrs.push(addCarInstances(g, n).lamp);
+      const mesh = new THREE.InstancedMesh(g, carMaterialDouble(), n), own = mesh.updateMatrix, M = new THREE.Matrix4();
+      mesh.name = springs ? "springs" : "arms";
+      mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.updateMatrix = function () {
+        wheels.forEach((w, i) => these.forEach((l, k) => mesh.setMatrixAt(i * these.length + k, linkMatrix(l, order[i]!.side, order[i]!.z, w.position.x, w.position.y, w.position.z, M))));
+        mesh.instanceMatrix.needsUpdate = true;
+        own.call(this);
+      };
+      root.add(mesh);
+    }
   }
 
   // the driver's door, on its hinge at its front edge (opening outwards: the back edge swings to +x)
@@ -435,18 +468,17 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       // (a model's lamps lit, each by its number on the corners)
       if (packs.length) {
         const blink = blinkAt(ENV.time.value);
-        const level = (k: LampKind): number => k === "head" ? lit * LAMP_POWER.head * 0.6
-          : k === "drl" ? Math.max(now.drl, now.head) * LAMP_POWER.drl * 0.8
-          : k === "tail" ? Math.max(now.head * 0.35, now.brake) * 1.8
-          : k === "brake" ? now.brake * 2.2
-          : k === "reverse" ? now.reverse * LAMP_POWER.reverse * 0.6
-          : (k === "indL" ? now.indicator > 0 : now.indicator < 0 || now.indicator > 1.5) ? blink * 3 : 0;
+        const level = (k: LampKind): number => k === "head" ? lit * LAMP_POWER.head
+          : k === "drl" ? Math.max(now.drl, now.head) * LAMP_POWER.drl
+          : k === "tail" ? Math.max(now.head * LAMP_POWER.tail, now.brake * LAMP_POWER.brake)
+          : k === "brake" ? now.brake * LAMP_POWER.brake * 1.2
+          : k === "reverse" ? now.reverse * LAMP_POWER.reverse
+          : (k === "indL" ? now.indicator > 0 : now.indicator < 0 || now.indicator > 1.5) ? blink * LAMP_POWER.indicator : 0;
         for (const { look, lamps: has } of packs) for (const k of has) look.lamps[PACKED_LAMPS.indexOf(k)] = level(k);
       }
-      // (the reflections dimmed at night)
-      const env = envLevel();
-      for (const m of shown) m.envMapIntensity = (m.userData.role === "glass" ? 1.6 : 1) * env;
-      for (const { look } of packs) look.daylight(env);
+      // (less daylight in the cabin at night; and where the ground is, for the dust on it)
+      const env = envLevel(), ground = root.matrixWorld.elements[13]!;
+      for (const { look } of packs) { look.daylight(env); look.wear.y = ground; }
       const dark = lampDark();
       // the halos round the lit lamps
       const byDay = now.flash > 0.01 || now.indicator !== 0;
@@ -499,11 +531,17 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   const shapes: { m: THREE.Mesh; full: THREE.BufferGeometry }[] = [];
 
   return {
-    root, wheels, tyres, rim: mm.known?.rim ?? rimOf(kind.name, mm.wheelMesh, order[0]!), door, steering, handle: new THREE.Vector3(...mm.handleOut), lever: LEVERS[kind.name] ? new THREE.Vector3(...LEVERS[kind.name]!) : null,
+    root, wheels, tyres, rim: mm.known?.rim ?? rimOf(kind.name, mm.wheelMesh, order[0]!), door, steering, handle: mm.sand ? null : new THREE.Vector3(...mm.handleOut), saddle: mm.sand?.saddle, lever: LEVERS[kind.name] ? new THREE.Vector3(...LEVERS[kind.name]!) : null,
     seat: { hip: new THREE.Vector3(...mm.hip), feet: new THREE.Vector3(...mm.feet) },
     lights,
     get plate() { return plates.plate; },
     set plate(p: PlateNo) { plates.plate = p; },
+    get wear() { return wear; },
+    set wear(k: number) {
+      wear = k;
+      for (const { look } of packs) look.wear.x = k;
+      for (const a of cars) { a.array[0] = k; a.needsUpdate = true; }
+    },
     get ownShadow() { return ownShadow; },
     set ownShadow(on: boolean) {
       if (on === ownShadow) return;

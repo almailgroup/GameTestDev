@@ -6,8 +6,11 @@ import { MODELS, catalogModel, type CatalogModel } from "./catalog";
 import { fetchRetry } from "../real/fetchRetry";
 import { PART, type LampSpot, type Part, type V3 } from "./carMesh";
 import { cyberMade, cyberSource, loadCybertruck } from "./cybertruck";
+import { sandMade } from "./sandCars";
 import { fitPlates, plateSpot, type PlateSpot } from "./plates";
 import { WHEEL_DETAIL, type WheelLevel, type WheelSpot } from "./wheels";
+import { carEnvMap } from "./carSky";
+import { cabinRow, dropCabin, type CabinColours } from "./cabins";
 import { dressPacked, PACKED_LAMPS, packedKind } from "./packed";
 import { lighterOf, makeLighter, onWorker } from "./lighter";
 import { dropWheelShapes, setWheelShapes } from "./wheelShapes";
@@ -38,8 +41,8 @@ import { measuresOf, type Measures } from "./measures";
  * The Cybertruck is its own (cybertruck.ts): it has no cabin of its own, so one's built inside it.
  */
 
-/** a piece of a model: plain arrays in the vehicle frame */
-export interface Piece { pos: Float32Array; nor: Float32Array; col: Uint8Array; fx: Uint8Array; part: Uint8Array; idx: Uint32Array }
+/** a piece of a model: plain arrays in the vehicle frame; its colours as their square roots, and its surfaces: how much it glows at night, how rough and how much of a metal it is */
+export interface Piece { pos: Float32Array; nor: Float32Array; col: Uint8Array; surf: Uint8Array; part: Uint8Array; idx: Uint32Array }
 
 export const LOD_PIECES = ["lod.body", "mid.body", "far.body"] as const;
 export type LodPiece = (typeof LOD_PIECES)[number];
@@ -55,11 +58,13 @@ export interface ModelInfo {
   steer: { at: V3; tilt: number; radius: number; own: boolean };
   door: { lo: V3; hi: V3 } | null;
   triangles: Record<string, number>;
+  /** its cabin's colours, for the traffic's windows (cabins.ts) */
+  cabin?: CabinColours;
 }
 
 /** a model's traffic file, read (the game's own, fetched: its bodies' `pieces` are let go, left empty, once its shapes are made of them) */
 export interface ModelSource { id: string; pieces: Record<LodPiece, Piece>; wheels: Record<WheelLevel, Piece>; info: ModelInfo }
-const NOTHING: Piece = { pos: new Float32Array(0), nor: new Float32Array(0), col: new Uint8Array(0), fx: new Uint8Array(0), part: new Uint8Array(0), idx: new Uint32Array(0) };
+const NOTHING: Piece = { pos: new Float32Array(0), nor: new Float32Array(0), col: new Uint8Array(0), surf: new Uint8Array(0), part: new Uint8Array(0), idx: new Uint32Array(0) };
 const NO_PIECES: Record<LodPiece, Piece> = { "lod.body": NOTHING, "mid.body": NOTHING, "far.body": NOTHING };
 
 const sources = new Map<string, ModelSource>();
@@ -117,6 +122,7 @@ export function forgetModel(id: string): void {
   loading.delete(id);
   settled.delete(id);
   dropWheelShapes(id);
+  dropCabin(id);
 }
 
 /** Did a model's traffic file fail to come (asked for, and not there)? */
@@ -131,6 +137,7 @@ export const modelsHeld = (): string[] => [...sources.keys()];
 export function modelReady(id: string): boolean {
   const m = catalogModel(id);
   if (!m) return false;
+  if (m.format === "made") return true;
   return m.format === "cyber" ? !!cyberSource() : sources.has(id);
 }
 
@@ -188,6 +195,7 @@ export function loadModel(id: string, gently = first !== null): Promise<boolean>
   if (was) return was;
   const m = catalogModel(id);
   if (!m) return Promise.resolve(false);
+  if (m.format === "made") return Promise.resolve(true);
   let p: Promise<boolean>;
   if (m.format === "cyber") p = loadCybertruck(modelUrl(m, "file")).finally(() => { cyberSettled = true; });
   else p = fetchModel(m, gently).catch(e => {
@@ -246,7 +254,7 @@ function* sceneSteps(id: string, scene: THREE.Object3D): Generator<void, ModelSo
     const piece = byName.get(m.name.replace(".", ""))!;
     const g = m.geometry, p = g.getAttribute("position"), n = g.getAttribute("normal"), c = g.getAttribute("color"), f = g.getAttribute("_fx");
     const count = p.count;
-    const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Uint8Array(count * 3), fx = new Uint8Array(count * 2), part = new Uint8Array(count);
+    const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Uint8Array(count * 3), surf = new Uint8Array(count * 3), part = new Uint8Array(count);
     nm.getNormalMatrix(m.matrixWorld);
     for (let i = 0; i < count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
@@ -254,9 +262,9 @@ function* sceneSteps(id: string, scene: THREE.Object3D): Generator<void, ModelSo
       v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize();
       nor[i * 3] = v.x; nor[i * 3 + 1] = v.y; nor[i * 3 + 2] = v.z;
       col[i * 3] = Math.round(c.getX(i) * 255); col[i * 3 + 1] = Math.round(c.getY(i) * 255); col[i * 3 + 2] = Math.round(c.getZ(i) * 255);
-      fx[i * 2] = f.getX(i); fx[i * 2 + 1] = f.getY(i); part[i] = f.getZ(i);
+      surf[i * 3] = f.getX(i); surf[i * 3 + 1] = f.getY(i); surf[i * 3 + 2] = f.getW(i); part[i] = f.getZ(i);
     }
-    pieces[piece] = { pos, nor, col, fx, part, idx: Uint32Array.from(g.index!.array as ArrayLike<number>) };
+    pieces[piece] = { pos, nor, col, surf, part, idx: Uint32Array.from(g.index!.array as ArrayLike<number>) };
   }
   const missing = all.filter(r => !pieces[r]);
   if (missing.length) throw new Error(`the ${id} model has no ${missing.join(", ")}`);
@@ -269,14 +277,15 @@ function* sceneSteps(id: string, scene: THREE.Object3D): Generator<void, ModelSo
 function geometryOf(list: Piece[]): THREE.BufferGeometry {
   let nv = 0, ni = 0;
   for (const p of list) { nv += p.pos.length / 3; ni += p.idx.length; }
-  const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 3), col = new Uint8Array(nv * 3), fx = new Uint8Array(nv * 2), part = new Uint8Array(nv);
+  const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 3), col = new Uint8Array(nv * 3), surf = new Uint8Array(nv * 3), part = new Uint8Array(nv);
   const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
   let vo = 0, io = 0;
   for (const p of list) {
     const n = p.pos.length / 3;
     for (let i = 0; i < n; i++) {
       for (let a = 0; a < 3; a++) { pos[(vo + i) * 3 + a] = p.pos[i * 3 + a]!; nor[(vo + i) * 3 + a] = Math.round(p.nor[i * 3 + a]! * 127); col[(vo + i) * 3 + a] = p.col[i * 3 + a]!; }
-      fx[(vo + i) * 2] = p.fx[i * 2]!; fx[(vo + i) * 2 + 1] = p.fx[i * 2 + 1]!; part[vo + i] = p.part[i]!;
+      for (let a = 0; a < 3; a++) surf[(vo + i) * 3 + a] = p.surf[i * 3 + a]!;
+      part[vo + i] = p.part[i]!;
     }
     for (let t = 0; t < p.idx.length; t++) idx[io++] = p.idx[t]! + vo;
     vo += n;
@@ -285,7 +294,7 @@ function geometryOf(list: Piece[]): THREE.BufferGeometry {
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.BufferAttribute(nor, 3, true));
   g.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
-  g.setAttribute("aFx", new THREE.BufferAttribute(fx, 2, true));
+  g.setAttribute("aSurf", new THREE.BufferAttribute(surf, 3, true));
   g.setAttribute("aPart", new THREE.BufferAttribute(part, 1));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeBoundingBox();
@@ -389,7 +398,14 @@ export function modelLods(id: string): ModelLods | null {
     if (!c) return null;
     const at = fitPlates(id, use => { for (const t of geometryCorners(c.far)) use(t); }, c.spots[0]?.radius ?? 0.45, m.size);
     l = { geometries: [c.far, c.far, c.far], wheels: c.spots.map(w => ({ ...w })), lamps: c.lamps, plates: [at, at, at] };
+    c.far.userData.cabin = cabinRow(id, c.far, m.size);
     lodsOf.set(id, l);
+    return l;
+  }
+  if (m?.format === "made") {
+    // (made here: nothing to fetch; no number plates on a camp's own)
+    const c = sandMade(id)!;
+    lodsOf.set(id, l = { geometries: c.lods, wheels: c.spots.map(w => ({ ...w })), lamps: c.lamps, plates: [[], [], []] });
     return l;
   }
   const src = sources.get(id);
@@ -418,6 +434,8 @@ function* shapeSteps(src: ModelSource): Generator<void, ModelLods> {
     const right = (s: PlateSpot | undefined, end: 1 | -1) => { const k = s && known?.plates.find(q => q.end === end); return k && (k.z - s.z) * end > 0.06 ? plateSpot(k.shape, end, k.x, k.y, k.z, k.tilt) : s; };
     l.plates.push(before = ([1, -1] as const).flatMap(end => right(at.find(s => s.end === end), end) ?? was.find(s => s.end === end) ?? []));
   }
+  const row = cabinRow(id, l.geometries[0]!, src.info.size, src.info.cabin);
+  for (const g of l.geometries) g.userData.cabin = row;
   return l;
 }
 
@@ -455,7 +473,7 @@ export function nearSource(id: string): NearSource | null {
  * unpacked, its faces: tools/model-cars/pack.mjs's `room` sees to the pictures), so they're fetched when a car of theirs is wanted close by, and those longest
  * out of use go when there are more than this. (One that's on show, or put by for a moment, stays.)
  */
-export const NEAR_KEPT = { desktop: 16, phone: 7 } as const;
+export const NEAR_KEPT = { desktop: 20, phone: 7 } as const;
 /** fetched (not put here by a test); how many rigs are made of each; and when each was last wanted */
 const fetched = new Set<string>(), held = new Map<string, number>(), lastUse = new Map<string, number>();
 let use = 0;
@@ -534,7 +552,7 @@ function forgetNear(id: string): void {
       // (every picture of its own: not the sky they all reflect)
       for (const v of Object.values(mat)) {
         const t = v as THREE.Texture | null;
-        if (!t?.isTexture || t === envTex || done.has(t)) continue;
+        if (!t?.isTexture || t === carEnvMap() || done.has(t)) continue;
         done.add(t);
         const im = t.image as { close?: () => void } | null;
         t.dispose();
@@ -589,31 +607,7 @@ export function loadNear(id: string): Promise<boolean> {
   return p;
 }
 
-/** the reflections' sky: overhead blue, the haze at the horizon, the ground (equirectangular; the renderer makes it a prefiltered map) */
-let envTex: THREE.DataTexture | null = null;
-export function carEnvMap(): THREE.Texture {
-  if (envTex) return envTex;
-  const W = 64, H = 32, d = new Uint8Array(W * H * 4);
-  const sky = new THREE.Color("#5b8fcf"), haze = new THREE.Color("#dfe6ec"), ground = new THREE.Color("#6a5f4e"), c = new THREE.Color();
-  for (let y = 0; y < H; y++) {
-    const up = 1 - (y + 0.5) / H * 2;
-    if (up > 0) c.copy(haze).lerp(sky, Math.pow(up, 0.55)); else c.copy(haze).multiplyScalar(0.6).lerp(ground, Math.min(1, -up * 4));
-    // (the sun's glare low in the east: a highlight for chrome to catch)
-    for (let x = 0; x < W; x++) {
-      const o = (y * W + x) * 4, sun = up > 0.15 && up < 0.5 && Math.abs(x - W * 0.3) < 3 ? 1.5 : 1;
-      d[o] = Math.min(255, c.r * 255 * sun); d[o + 1] = Math.min(255, c.g * 255 * sun); d[o + 2] = Math.min(255, c.b * 255 * sun); d[o + 3] = 255;
-    }
-  }
-  envTex = new THREE.DataTexture(d, W, H);
-  envTex.mapping = THREE.EquirectangularReflectionMapping;
-  envTex.colorSpace = THREE.SRGBColorSpace;
-  envTex.magFilter = envTex.minFilter = THREE.LinearFilter;
-  envTex.flipY = true;
-  envTex.needsUpdate = true;
-  return envTex;
-}
-
-/** how bright the reflections are now (dim at night) */
+/** how much daylight there is in a cabin now */
 export function envLevel(): number {
   return 1 - 0.85 * Math.min(1, ENV.night.value);
 }
@@ -634,7 +628,6 @@ export function nearFromScene(id: string, scene: THREE.Object3D): NearSource {
     g.add(n);
     return g;
   };
-  const env = carEnvMap();
   const done = new Set<THREE.Material>();
   scene.traverse(o => {
     const mesh = o as THREE.Mesh;
@@ -644,12 +637,9 @@ export function nearFromScene(id: string, scene: THREE.Object3D): NearSource {
       if (done.has(mat)) continue;
       done.add(mat);
       const role = mat.userData.role as string | undefined;
-      mat.envMap = env;
-      mat.envMapIntensity = 1;
       if (role === "glass") {
         mat.transparent = true;
         mat.depthWrite = false;
-        mat.envMapIntensity = 1.6;
         mesh.castShadow = false;
       }
       // (see-through and seen from both sides: drawn once, not its back and then its front)

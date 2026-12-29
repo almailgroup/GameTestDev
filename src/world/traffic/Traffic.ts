@@ -4,7 +4,9 @@ import { CrashCar, HIT, headingRot, reaction, type CarBody, type Reaction } from
 import { rng } from "../kit/Kit";
 import { DRIFT_MOST, Drift, Driver, NEVER_SIGNALS, SIGNALS, drawDriver, hurried, laneLiked, speedLiked, luck } from "./drivers";
 import { measuresOf } from "./measures";
-import { aboardFor, UNMEASURED_SEATS } from "./occupants";
+import { aboardFor, partyOf, UNMEASURED_SEATS } from "./occupants";
+import { aboardBits, DRIVER_BIT } from "./cabins";
+import { wearOf } from "./carLook";
 import type { Road } from "./roads";
 import { Errand, wayTo, type Aim, type Hire } from "./hire";
 import { STOP_LINE, cycleFor, cycleLength, lightAt, phasesOf, type Cycle, type Light, type SignalPoint } from "./signals";
@@ -405,7 +407,12 @@ interface Piece { path: Path; s0: number; s1: number; w: number; cls: number }
 interface Cell { pieces: Piece[]; w: number; wk: Float64Array; bw: number }
 /** roads put in together and taken away together (`addRoads`): their paths, where their pieces are filed, the lights and junctions they brought */
 interface Group { paths: Path[]; filed: { key: number; piece: Piece }[]; signals: Signal[]; nodes: number[] }
-interface Fleet { mesh: THREE.InstancedMesh; /** its model's id */ model: string; n: number; wheels: WheelSpot[]; base: number; lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute }
+interface Fleet { mesh: THREE.InstancedMesh; /** its model's id */ model: string; n: number; wheels: WheelSpot[]; base: number; lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute; car: THREE.InstancedBufferAttribute }
+/** which of a vehicle's seats are taken (the same ones as close by: Riders.ts) */
+function seatsTaken(uid: number, kind: VehicleKind, aboard: number): number {
+  const seats = aboard > 1 ? measuresOf(kind.name)?.cabin.cabin.seats : null;
+  return DRIVER_BIT | (seats?.length ? aboardBits(partyOf(uid, kind.category, seats, aboard, "male").riders.map(r => seats[r.seat]!)) : aboard > 1 ? 2 : 0);
+}
 /** a kind's look: its shapes at each level of detail, and the fleets drawing them (made when first wanted); its lamp spots, with a turn signal at every corner */
 interface Look { lods: CarLods; lamps: LampSpot[]; fleets: (Fleet | null)[]; wheels: WheelSpot[]; base: number; front: number; rear: number; spread: number }
 interface Solid { body: CrashCar | null; car: Car | null }
@@ -537,6 +544,8 @@ class Car {
   bendK = 1;
   /** how many are in it, the driver counted (occupants.ts) */
   aboard = 1;
+  /** how long since it was washed (carLook.ts), which seats are taken (cabins.ts), and a number 0 … 1 of its own: for how it's drawn */
+  wear = 0; bits = DRIVER_BIT; own = 0;
   /**
    * Changing lane: 0 not; 1 indicating, and looking for its gap; 2 moving over; 3 there, the
    * indicator on a moment more. Seconds of that; the lane it's going for (1) or came from (2);
@@ -1162,6 +1171,8 @@ export class Traffic {
   private viewing = false;
   /** draw those out of the camera's view too (another one's looking: the phone's) */
   allRound = false;
+  /** a car's driver at a glance, by its number (cabins.ts `glance`): set by what draws the ones close by, so they're dressed the same */
+  glance: ((uid: number) => number) | null = null;
   private readonly found: Seen[] = [];
   private readonly wheels: WheelBatch;
   /** the time between frames, smoothed, s (how much the wheels blur) */
@@ -3653,6 +3664,7 @@ export class Traffic {
     c.accel = c.pulls * c.who.pull;
     c.bendK = Math.sqrt(c.who.corner);
     c.aboard = aboardFor(uid, kind.category, p.road.kind, this.hour, measuresOf(kind.name)?.cabin.cabin.seats?.length ?? (kind.model?.format === "cyber" ? UNMEASURED_SEATS.cyber : UNMEASURED_SEATS.other));
+    c.wear = wearOf(uid); c.own = (uid * 0.61803) % 1; c.bits = seatsTaken(uid, kind, c.aboard) + (this.glance?.(uid) ?? 0);
     c.v = Math.min(v0 * 0.9, Math.sqrt(aheadV * aheadV + 2 * BRAKE * Math.max(0, Math.min(ahead, 1e4) - 4)));
     // (and not flat out at a red light)
     const st = p.stops[dir > 0 ? 1 : 0];
@@ -3749,7 +3761,7 @@ export class Traffic {
       for (const [name, a] of Object.entries(shape.attributes)) g.setAttribute(name, a);
       g.setIndex(shape.index);
       g.boundingSphere = shape.boundingSphere?.clone() ?? null;
-      const n = Math.max(1, this.max), { lamp, paint } = addCarInstances(g, n);
+      const n = Math.max(1, this.max), { lamp, paint, car } = addCarInstances(g, n, shape.userData.cabin as number);
       const mesh = new THREE.InstancedMesh(g, carMaterial(), n);
       mesh.name = `traffic ${key}`;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -3757,7 +3769,7 @@ export class Traffic {
       mesh.receiveShadow = true;
       mesh.count = 0;
       this.scene.add(mesh);
-      this.fleetOf.set(key, f = { mesh, model: l.lods.key, n: 0, wheels: l.wheels, base: l.base, lamp, paint });
+      this.fleetOf.set(key, f = { mesh, model: l.lods.key, n: 0, wheels: l.wheels, base: l.base, lamp, paint, car });
       this.fleets.push(f);
     }
     return (l.fleets[i] = f!);
@@ -3765,7 +3777,7 @@ export class Traffic {
 
   private draw(dt: number, fx: number, fz: number): void {
     for (const f of this.fleets) f.n = 0;
-    const near = WHEEL_DETAIL.near, far = WHEEL_DETAIL.far, close = this.closest, mid2 = (far * 0.5) ** 2;
+    const near = WHEEL_DETAIL.near, far = WHEEL_DETAIL.far, close = this.closest, mid2 = (far * WHEEL_DETAIL.mid) ** 2;
     close.length = 0;
     // (how dark it is for lamps, and whether the halos and pools are wanted)
     const dark = lampDark(), glowing = dark > 0.04, all = this.allRound || !this.viewing, eye = this.eye;
@@ -3853,7 +3865,8 @@ export class Traffic {
       // its lamps (x head, y brake, z reverse, w indicator + 1, the daytime lights always on) and paint
       const head = lampLevel(c.head), brake = lampLevel(c.brakeT), p = c.look!.lods.paint;
       if (f) {
-        const la = f.lamp.array, pa = f.paint.array;
+        const la = f.lamp.array, pa = f.paint.array, ca = f.car.array;
+        ca[i * 4] = c.wear; ca[i * 4 + 1] = c.wreck ? 0 : c.bits; ca[i * 4 + 2] = c.own;
         la[i * 4] = Math.max(head, flashing(c.flash)); la[i * 4 + 1] = brake; la[i * 4 + 2] = 0; la[i * 4 + 3] = c.ind + 1;
         if (p) { pa[i * 4] = p.r; pa[i * 4 + 1] = p.g; pa[i * 4 + 2] = p.b; pa[i * 4 + 3] = 0; }
         else pa[i * 4 + 3] = 1;
@@ -3892,6 +3905,7 @@ export class Traffic {
         sendFirst(f.mesh.instanceMatrix, Math.max(1, f.n));
         sendFirst(f.lamp, Math.max(1, f.n));
         sendFirst(f.paint, Math.max(1, f.n));
+        sendFirst(f.car, Math.max(1, f.n));
       }
       f.mesh.count = f.n;
       f.mesh.visible = f.n > 0;

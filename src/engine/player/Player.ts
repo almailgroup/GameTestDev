@@ -15,6 +15,7 @@ import { Manners } from "../animation/Manners";
 import { Sip } from "../../world/life/Sip";
 import { IN_HAND, phoneIn, phoneShape, phoneStuff } from "../animation/phone";
 import { tiltHips, uprightFor } from "../animation/Posture";
+import { FloorSit } from "../animation/FloorSit";
 import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe, type StrideWarp } from "../animation/FootIK";
 import { forPlayer, type CharacterAssets } from "../character/assets";
 import { Character } from "../character/Character";
@@ -371,6 +372,10 @@ export class Player {
   traverse: TraversalMove | null = null;
   /** sat on something, or on his way down onto it or up off it */
   perch: SeatMove | null = null;
+  private floorSit: FloorSit | null = null;
+  private floorAt = 0;
+  private lowBy = 0;
+  private legsBy = 0;
   private perchClip = "";
   /** leaning back on a wall, or over a rail (its top this `high` over his feet, m) */
   propped: { kind: "wall" | "rail"; high: number } | null = null;
@@ -383,6 +388,8 @@ export class Player {
   private propK = 0;
   private propRail = false;
   /** 0 … 1: down on a seat (the camera comes down with him) */
+  /** 0 … 1: how far down on a cushion on the ground */
+  get low(): number { return this.floorSit?.weight ?? 0; }
   get seated(): number { return this.perch ? this.sat : this.sat *= 0.94; }
   private sat = 0;
   /** the sea, where there's one to swim in (null: none, and nothing of it costs anything) */
@@ -1573,6 +1580,7 @@ export class Player {
     this.ik.undo();
     this.clamp.undo();
     this.punch.undo();
+    this.floorSit?.undo();
     c.update(dt);
     // walking, a little straighter than the sample's walk (it stoops): eased, so a stop or a run
     // brings it back gently
@@ -1670,6 +1678,14 @@ export class Player {
       if (bear.doing && (v > 0.3 || !free || this.phoneOut || this.crouched || this.fromEyes)) bear.drop();
       bear.apply(dt, { yaw: c.root.rotation.y, v, turn: this.matching ? this.turnRate : 0, on: free ? 1 : 0, arms: !free || !!this.override, stood: this.stance?.weight ?? 0 });
       if (this.propped && this.propRail) { const g = this.manners; if (g.doing === "rail") g.keepOn(1); else if (!g.busy) g.start("rail", 1.5, undefined, this.propped.high); } else if (this.greets?.doing === "rail") this.greets.drop();
+      // (on a cushion on the ground: his legs folded)
+      const low = this.perch?.seat.low;
+      if (low !== undefined && !this.floorSit) this.floorSit = new FloorSit(c, "crossed");
+      if (this.floorSit) {
+        if (this.perch && low !== undefined) { this.floorAt = this.perch.seat.y; this.lowBy = low; this.legsBy = this.perch.seat.legs ?? 0; }
+        this.floorSit.apply(dt, low !== undefined && this.perch!.state !== "up" && this.sat > 0.25, this.floorAt + this.lowBy, this.floorAt + this.legsBy + 0.02, c.root.rotation.y);
+        if (this.floorSit.weight <= 0 && !this.perch) this.floorSit = null;
+      }
       // (with somebody: a hand on the heart, a hand shaken)
       if (this.greets) { if (free && !this.phoneOut) { this.greets.leftFree = !bear.doing; this.greets.apply(dt, c.root.rotation.y); } else this.greets.reset(); }
       if (this.sip && (this.sipFor > 0 || this.sip.weight > 0 || this.cupLeft > 0)) {

@@ -41,6 +41,8 @@ export interface Hearing {
   sea: Source;
   /** how commercial it is round here, 0 … 1 (cafés, shops, co-ops, queues) */
   commercial: number;
+  /** people sat talking close by, out in the desert round a camp's fire or in its tents, 0 … 1 */
+  company: number;
   /** 0 on foot … 1 in a car: nobody's talk is heard in one */
   driving: number;
   /** the souq's two nearest alleys, its grill, the nearest camp's fire pit and generator (`gen` numbers that one) */
@@ -95,7 +97,7 @@ export function emptyHearing(): Hearing {
   const s = (): Source => ({ d: Infinity, x: 0, z: 0 });
   return {
     hour: 12, t: 0, wind: 16, windX: 1, windZ: 0, dust: 0, rain: 0, urban: 1, alt: 1.7, lx: 0, lz: 0, fx: 0, fz: -1,
-    highway: s(), main: s(), cars: { energy: 0, x: 0, z: 0 }, sea: s(), commercial: 0, driving: 0,
+    highway: s(), main: s(), cars: { energy: 0, x: 0, z: 0 }, sea: s(), commercial: 0, company: 0, driving: 0,
     chatter: [s(), s()], grill: s(), fire: s(), generator: s(), gen: 0,
   };
 }
@@ -217,7 +219,8 @@ export function mixAt(h: Hearing, out: Mix): Mix {
   const afoot = 1 - clamp01(h.driving), shops = clamp01(h.commercial);
   set(out.city, 0.3 * clamp01(h.urban) * farGround * clamp01(city) * (0.45 + 0.55 * afoot), 0, afoot * (0.12 + 0.88 * shops));
   // people's talk: a crowd's, not a passer-by's, and never from in a car
-  set(out.talk, 0.34 * afoot * nearGround * smoothstep(shops, CROWD.from, CROWD.full), 0, 0);
+  // (a camp's, a few of them, low: under the fire)
+  set(out.talk, afoot * nearGround * Math.max(0.34 * smoothstep(shops, CROWD.from, CROWD.full), 0.13 * clamp01(h.company)), 0, 0);
 
   // the souq: two alleys talking at once, the grill
   const souq = daily(DAY.souq, hour) * nearGround * afoot;
