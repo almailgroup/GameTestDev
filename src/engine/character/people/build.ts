@@ -646,7 +646,19 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       if (p.name.startsWith("ghutra")) { if (laid) layCloth(v, n, laid); hood.push({ v, n, bone: p.bone, wgt: p.wgt }); }
       else if (p.name === "agal_tail") { const from = at; tails.push(() => { if (!hood[0]) return; layTail(v, n, bone.subarray(from * 4), wgt.subarray(from * 4), hood[0]); pos.set(v, from * 3); }); }
       else if (laid?.cord && p.name.startsWith("agal")) layCord(v, n, laid.cord);
-      else if (bare && p.name === "dishdasha") noCollar(v, n);
+      else if (bare && p.name === "dishdasha") {
+        noCollar(v, n);
+        // (and it lies under the band, not in it: on a stout man, and further off on anybody, it came through the band in spikes)
+        for (let i = 0; i < n; i++) {
+          const x = v[i * 3]!, z = v[i * 3 + 2]!, by = (z > 0.05 || !near ? 0.004 : 0.006) * ramp(seamAt(x, z) - 0.04, seamAt(x, z) - 0.018, v[i * 3 + 1]!) * ramp(0.15, 0.125, Math.abs(x));
+          if (by) for (let c = 0; c < 3; c++) v[i * 3 + c] = v[i * 3 + c]! - (c === 1 ? Math.max(0.5, p.nrm[i * 4 + 1]! / 127) : p.nrm[i * 4 + c]! / 127) * by;
+        }
+      } else if (!near && p.name.startsWith("neck_")) for (let i = 0; i < n; i++) {
+        // (further off the band's a little wider too, down over the robe's few triangles)
+        const x = v[i * 3]!, z = v[i * 3 + 2]!, r = Math.hypot(x, z) || 1, low = ramp(0.004, 0.014, seamAt(x, z) - v[i * 3 + 1]!) * ramp(0.05, 0.03, seamAt(x, z) - v[i * 3 + 1]!) * 0.012;
+        for (let c = 0; c < 3; c++) v[i * 3 + c] = v[i * 3 + c]! + (p.nrm[i * 4 + c]! / 127) * 0.004;
+        v[i * 3] = v[i * 3]! + (x / r) * low * 0.8; v[i * 3 + 1] = v[i * 3 + 1]! - low * 0.7; v[i * 3 + 2] = v[i * 3 + 2]! + (z / r) * low * 0.8;
+      }
       pos.set(v, at * 3);
       // (hair keeps its own: it is lit as the head under it is)
       if (!last && p.own !== 3) turned(p, p.lods[lod]!, v, n, nrm, at);
@@ -704,10 +716,11 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       pos[(at + i) * 3]! -= x * by; pos[(at + i) * 3 + 2]! -= z * by;
       shade[(at + i) * 4] = shade[(at + i) * 4]! * (1 - 0.45 * k);
     }
-    // (and the next points of a brow after those: with a scarf's few long edges straight across it, two of them stood out over it as teeth)
-    const brow = new Set<number>();
-    if (hide && hooded && !near && p === skin) { const ix = p.lods[lod]!; for (let t = 0; t < ix.length; t += 3) if (hide[ix[t]!] || hide[ix[t + 1]!] || hide[ix[t + 2]!]) for (let c = 0; c < 3; c++) { const i = ix[t + c]!; if (!hide[i] && p.pos[i * 3 + 1]! > mouth + 0.085 && p.pos[i * 3 + 2]! > 0.02) brow.add(i); } }
-    for (const i of brow) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * 0.006;
+    // (and his shoulders under a robe that's pressed under its neck band)
+    if (bare && p === skin) for (let i = 0; i < n; i++) {
+      const x = p.pos[i * 3]!, z = p.pos[i * 3 + 2]!, under = seamAt(x, z) - p.pos[i * 3 + 1]!, by = (near ? 0.008 : 0.014) * ramp(-0.002, 0.012, under) * ramp(0.09, 0.05, under) * ramp(0.2, 0.16, Math.abs(x));
+      if (by) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * by;
+    }
     // (a boy's chest is flat: a man's, and the fold his shirt has under it, looked like a woman's on one so small)
     if (f.face === BOYISH) for (let i = 0; i < n; i++) {
       const x = Math.abs(p.pos[i * 3]!), y = p.pos[i * 3 + 1]!, z = p.pos[i * 3 + 2]!, q = (at + i) * 4;
