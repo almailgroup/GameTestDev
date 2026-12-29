@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { inRows } from "../src/world/real/interiors/visits";
 import { describe, expect, it, vi } from "vitest";
 import { callersFor, CallToPrayer, CARRIES, clearTo, loudAt, RECORDINGS } from "../src/engine/audio/CallToPrayer";
 import { Today, savedDay } from "../src/game/season/today";
@@ -180,5 +181,15 @@ describe("the call", () => {
     expect(h).toBeGreaterThan(isha);
     expect(c.calling.map(q => q.who)).toEqual([first]);
     vi.unstubAllGlobals();
+  });
+
+  it("fills the hall in rows: one ahead of the rest, then side by side from the middle", () => {
+    const hall: { x: number; z: number; yaw: number }[] = [], yaw = -0.79, s = Math.sin(yaw), c = Math.cos(yaw);
+    for (let j = 0; j < 4; j++) for (let k = -8; k <= 8; k++) hall.push({ x: 40 + c * k * 0.75 - s * j * 1.2, z: -9 - s * k * 0.75 - c * j * 1.2, yaw });
+    const l = inRows([...hall]).slice(0, 18), depth = (q: { x: number; z: number }) => q.x * s + q.z * c, side = (q: { x: number; z: number }) => q.x * c - q.z * s;
+    for (const q of l.slice(1)) expect(depth(l[0]!) - depth(q)).toBeCloseTo(1.2, 4);
+    // (each next to somebody already there)
+    for (let k = 2; k < l.length; k++) expect(Math.min(...l.slice(1, k).map(o => Math.abs(side(o) - side(l[k]!))))).toBeCloseTo(0.75, 4);
+    expect(Math.abs(side(l[1]!) - side(l[0]!))).toBeLessThan(0.01);
   });
 });

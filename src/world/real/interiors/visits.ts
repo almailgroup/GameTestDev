@@ -38,6 +38,22 @@ const STANDS: P2 = [7, 16], APART = 0.75;
 const BACK = new Set<string>(["stock", "kitchen", "corridor", "ablution", "store", "passage", "pantry", "bath", "stairs", "laundry"]);
 const AS: Record<string, string> = { baqala: "shop", coop: "shop", mall: "shop", souq: "shop", cafe: "eat", clinic: "home", school: "work" };
 
+/**
+ * The places in a prayer hall in the order they're taken: whoever's first in leads, alone before the mihrab;
+ * then the row behind him from its middle out, shoulder to shoulder, and the next once that's full.
+ */
+export function inRows<T extends { x: number; z: number; yaw: number }>(l: T[]): T[] {
+  if (!l.length) return l;
+  const s = Math.sin(l[0]!.yaw), c = Math.cos(l[0]!.yaw), ahead = (q: T) => q.x * s + q.z * c, along = (q: T) => q.x * c - q.z * s;
+  let front = -Infinity, mid = 0, n = 0;
+  for (const q of l) front = Math.max(front, ahead(q));
+  for (const q of l) { mid += along(q); n++; }
+  mid /= n;
+  const of = (q: T): number => { const row = Math.round((front - ahead(q)) / 1.2), off = Math.abs(along(q) - mid); return row === 0 ? (off < 0.5 ? -1 + off : 1e4 + off) : row * 100 + off; };
+  const by = new Map(l.map(q => [q, of(q)]));
+  return l.sort((a, b) => by.get(a)! - by.get(b)!);
+}
+
 export class Visits implements Indoors {
   private readonly grids = new WeakMap<BuiltStorey, WalkGrid>();
   /** the places somebody's at or on their way to, by where they are, and until when */
@@ -215,9 +231,12 @@ export class Visits implements Indoors {
         const any = spots.filter(s => (!of || of.includes(s.kind)) && !gone.includes(s));
         // (beside whoever they're with, if they're with somebody)
         if (by) any.sort((a, b) => Math.hypot(a.x - by[0], a.z - by[1]) - Math.hypot(b.x - by[0], b.z - by[1]));
+        // (at a prayer: side by side, in rows)
+        const rows = does === DOES.mosque && !!how.secs;
+        if (rows) inRows(any);
         // (looked at one by one, as they come up: a mosque has hundreds, and its rows fill from the front, as they're listed)
         for (let tries = 0; tries < 3 && any.length;) {
-          const s = any.splice(by ? 0 : Math.floor(rnd() * (does === DOES.mosque ? Math.min(any.length, 12) : any.length)), 1)[0]!;
+          const s = any.splice(by || rows ? 0 : Math.floor(rnd() * (does === DOES.mosque ? Math.min(any.length, 12) : any.length)), 1)[0]!;
           gone.push(s);
           const [px, pz] = before(s);
           if (this.taken.has(place(s)) || g.on(px, pz) !== here) continue;
