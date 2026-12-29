@@ -3,6 +3,7 @@ import type { Kit } from "../kit/Kit";
 import type { WheelSpot } from "./wheels";
 import type { LampSpot } from "./carMesh";
 import { MODELS, CRUISE, MIX, bodyWidth, catalogModel, mixOf, paintOf, pickModel, seeded, variantsOf, type CatalogModel, type Category, type RoadKind, type Want } from "./catalog";
+import { SAND_KINDS } from "./sandKinds";
 import { modelLods, modelReady, modelsPending } from "./modelCars";
 import { modelsInPlay } from "./carPool";
 import type { PlateSpot } from "./plates";
@@ -37,7 +38,7 @@ function kindOf(m: CatalogModel): VehicleKind {
 }
 
 export const VEHICLES: readonly VehicleKind[] = MODELS.map(kindOf);
-const BY_NAME = new Map(VEHICLES.map(v => [v.name, v]));
+const BY_NAME = new Map([...VEHICLES, ...SAND_KINDS.map(kindOf)].map(v => [v.name, v]));
 
 /** The vehicle kind of that model id. */
 export function vehicleKind(name: string): VehicleKind {

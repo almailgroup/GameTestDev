@@ -16,6 +16,8 @@ import * as sky from "../kit/lib/skyline";
 import * as H from "../kit/lib/heritage";
 import * as places from "../kit/lib/places";
 import * as desert from "../kit/lib/desert";
+import { camp as winterCamp } from "../kit/lib/camp/build";
+import { campOf } from "./camps";
 import * as props from "../kit/lib/props";
 import * as malls from "../kit/lib/malls";
 import type { Life } from "../kit/lib/places";
@@ -23,7 +25,6 @@ import { sitePoint, type P2, type Site } from "./sites";
 import { ASSIMA_STREET, MARINA_BASIN, MARINA_BRIDGE, MARINA_FINGERS } from "./sitesCity";
 import { ROADSIDE_BUILDERS } from "./roadside/stations";
 import { EXTRA_BUILDERS, greenIsland, mubarakiya, nationalMuseum } from "./siteBuildersExtra";
-import { parked } from "../traffic/vehicles";
 import { oilFieldPlan } from "./infra/fields";
 import { NUWAISEEB_BUILDERS } from "./infra/border";
 import { soorGardens } from "./siteShaheed";
@@ -92,12 +93,12 @@ function seaClub(name: { ar: string; en: string }, seed: number): Builder {
   };
 }
 
-function camp(seed: number, i: number): Builder {
+function camp(s: Site): Builder {
   return (k, c) => {
-    desert.camp(k, 50, 40, seed);
-    const rnd = rng(seed * 7 + 1);
-    for (let j = 0; j < 3; j++) about(k, c, 34 + j * 3, (rnd() - 0.5) * 30, rnd() * 6, () => { rnd(); parked(k, "desert"); });
-    if (i % 3 === 0) about(k, c, -36, 8, rnd() * 6, () => desert.waterTanker(k));
+    const p = campOf(s)!, r = rng(p.seed * 7 + 1), side = p.things.find(t => t.what === "tank")!;
+    winterCamp(k, p, c.life.lamps);
+    // now and then the water lorry's by, filling the tank
+    if (p.seed % 5 === 0) about(k, c, side.x + Math.sign(side.x) * 5, side.z + 2 + r(), 0.1, () => desert.waterTanker(k));
   };
 }
 
@@ -224,7 +225,7 @@ const BUILDERS: Record<string, Builder> = {
 
 /** the builder for a site (null: none by that name) */
 export function builderOf(s: Site): Builder | null {
-  if (s.build === "camp") return camp(s.seed ?? 100, Number(s.id.replace(/\D/g, "")) - 1);
+  if (s.build === "camp") return camp(s);
   return BUILDERS[s.build] ?? ROADSIDE_BUILDERS[s.build] ?? null;
 }
 

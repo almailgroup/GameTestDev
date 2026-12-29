@@ -9,6 +9,7 @@
  * No three.js and no physics in here (tested on its own).
  */
 
+import { BUGGY as SAND_BUGGY, isSandKind } from "../../world/traffic/sandKinds";
 import { MODELS, catalogModel, bodyWidth, type CatalogModel, type Handling } from "../../world/traffic/catalog";
 import { pairShare, TYRES, type TyreKind } from "./tyres";
 
@@ -21,7 +22,7 @@ export type DriveableName = string;
 
 /** Can this be driven (a catalog id, or one of the categories that stand for their typical vehicle)? */
 export function isDriveable(name: string): boolean {
-  return DRIVEABLE.includes(name) || (TYPICAL_NAMES as readonly string[]).includes(name);
+  return DRIVEABLE.includes(name) || isSandKind(name) || (TYPICAL_NAMES as readonly string[]).includes(name);
 }
 
 import { axle, rollAxisHeight, rollStiffness, setBars, G, compressionFor, type Axle, type AxleData } from "./suspension";
@@ -117,7 +118,7 @@ export interface DriveSpec {
   rolling: number;
   /** where the driver sits (in its own frame), m: what the world sees as "the player" while driving */
   seat: [number, number, number];
-  /** open to the air: the rider shows (none of the catalog's now) */
+  /** open to the air: the rider shows (the camps' buggies and quads) */
   open: boolean;
   /** how far behind it, and how high, the chase camera sits (m) */
   chase: { distance: number; height: number };
@@ -245,6 +246,40 @@ const AIR_TRUCK: Springs = {
   roll: 4.5,
 };
 /**
+ * the camps' buggy: a long-travel sand car (0.42 m in front, 0.45 behind): dual-rate coilovers, bypass shocks that stiffen
+ * deep in their stroke and digress past a high knee, so that a dune's foot is soaked up and not kicked back
+ */
+const LONG_TRAVEL = { kind: "coilover", springBase: 1, knee: 0.18, digress: 0.35, bypass: 2.5, friction: 0, rise: 1.6, stop: 0.05, stopForce: 4.5, bumpZeta: 0.33, reboundZeta: 0.68, tyre: 125e3, tyreTravel: 0.09 } as const;
+const BUGGY: Springs = {
+  front: { ...LONG_TRAVEL, hz: 1.2, unsprung: 32, droop: 0.15, bump: 0.2, riseAt: 0.09, rc: 0.15, anti: 0.25 },
+  rear: { ...LONG_TRAVEL, hz: 1.35, unsprung: 38, droop: 0.16, bump: 0.22, riseAt: 0.1, rc: 0.2, anti: 0.35 },
+  roll: 6,
+};
+/** and its quad, with its rider: short stiff-ish coilovers on soft low-pressure tyres that give nearly as much */
+const QUAD: Springs = {
+  front: { ...COIL, kind: "coilover", hz: 1.5, unsprung: 18, droop: 0.07, bump: 0.11, stop: 0.03, stopForce: 4, rise: 1.2, riseAt: 0.05, knee: 0.15, bumpZeta: 0.32, reboundZeta: 0.64, rc: 0.15, anti: 0.3, tyre: 55e3, tyreTravel: 0.07 },
+  rear: { ...COIL, kind: "coilover", hz: 1.65, unsprung: 22, droop: 0.07, bump: 0.13, stop: 0.035, stopForce: 4, rise: 1.2, riseAt: 0.05, knee: 0.15, bumpZeta: 0.32, reboundZeta: 0.64, rc: 0.17, anti: 0.4, tyre: 55e3, tyreTravel: 0.07 },
+  roll: 6,
+};
+/**
+ * The camps' own two (world/traffic/sandKinds.ts): light, geared short, all four wheels driven, soft wide tyres that ride up
+ * on sand. A small engine that likes revs through a belt (its four ratios close together, hardly felt changing).
+ */
+function sandSpec(m: CatalogModel): RawSpec {
+  const r = m.specs, big = m.id === SAND_BUGGY, { radius, width } = m.wheel;
+  return {
+    name: m.id, label: m.label, mass: r.kg + 80, width: big ? 1.62 : 1.0, length: big ? 3.1 : 1.86, bottom: big ? 0.36 : 0.32, top: big ? 1.72 : 1.0, mid: 0, massY: big ? 0.5 : 0.43, massZ: big ? -0.06 : -0.02,
+    wheels: m.wheels.map(([x, z]) => W(x, z, radius, width, z > 0)),
+    springs: big ? BUGGY : QUAD, ...PLAIN, lsd: { front: 1.6, rear: 1.03, centre: 1.3 }, slip: 1.7, esc: big ? 0.5 : 0.42, shift: 0.12, stall: 1.9, lag: 0.03, launch: 1,
+    turns: big ? 1.6 : 0.3, steer: big ? 0.56 : 0.6, pad: big ? 0.74 : 0.66, stop: big ? 46 : 50, under: big ? 2 : 2.4, spare: 0.04,
+    torque: r.nm, rpm: r.redline, idle: 1300, engineInertia: big ? 0.06 : 0.03, curve: torqueCurve(r.engine, r.kw, r.nm, r.redline),
+    gears: r.gears, reverse: -r.reverse, final: r.final, shiftUp: Math.round(r.redline * 0.9), shiftDown: Math.round(r.redline * 0.42),
+    drive: "all", split: big ? 0.36 : 0.42, top_speed: r.top / 3.6, brake: big ? 1050 : 400, brakeFront: 0.6, handbrake: big ? 1700 : 640, tyre: "dune",
+    wheelInertia: big ? 1.3 : 0.5, drag: big ? 1.0 : 0.62, rolling: TYRES.dune.roll,
+    seat: big ? [0.35, 0.95, -0.3] : [0, 1.0, -0.28], open: true, chase: { distance: big ? 5.9 : 4.7, height: big ? 2.35 : 1.95 },
+  };
+}
+/**
  * The driving spec of a catalog model (by its id), or of a category's typical vehicle ("suv",
  * "pickup", "sedan", "taxi"). Throws for what can't be driven. (`variant`, a look, changes nothing.)
  */
@@ -309,6 +344,7 @@ const PLAIN = { rearSteer: 0, slack: 0, shift: 0.34, stall: 1.6, lag: 0.05, laun
 
 function rawSpec(name: string): RawSpec {
   const m = catalogModel(name);
+  if (m?.category === "sand") return sandSpec(m);
   if (m && m.category !== "motorbike") return fromCatalog(m);
   switch (name) {
     case "suv":

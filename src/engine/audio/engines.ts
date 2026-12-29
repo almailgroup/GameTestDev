@@ -114,6 +114,9 @@ const CARS: Record<string, Row> = {
   "avalon": ["I4", 2.5, "na", 900, 6000, 6, "four", HYBRID, { loud: 0.6, pipe: [300, 1.5], edge: -5 }, 1],
   "es300h": ["I4", 2.5, "na", 900, 6000, 6, "four", HYBRID, { loud: 0.55, pipe: [280, 1], edge: -6 }, 1],
   "lc250": ["I4", 2.4, "turbo", 700, 6000, 8, "mini", TURBO4, { loud: 0.84, pipe: [150, 3], low: 1.5, edge: -3, spool: 0.55, motor: [4, 0.25] }, 1],
+  // the camps' own: a small four behind the seats through hardly any silencer, and the quad's twin under its rider, higher and thinner
+  "dune-buggy": ["I4", 1.4, "na", 1300, 8200, 4, "four", FOUR, { loud: 0.98, rasp: 1.3, pipe: [230, 5], low: 1.5, edge: 1.5, pops: 0.6 }],
+  "quad-bike": ["I2", 0.7, "na", 1300, 8600, 4, "four", FOUR, { loud: 0.8, rasp: 1.1, pipe: [170, 5.5], low: 0, edge: -1, beat: [1, 3], pops: 0.3 }],
   // motors
   "cybertruck": ["motors", 0, "electric", 0, 15000, 1, "electric", { loud: 1, rasp: 0, pipe: [900, 0], low: 0, edge: 0, motor: [4, 1] }],
   "hummer-ev": ["motors", 0, "electric", 0, 13000, 1, "electric", { loud: 1.1, rasp: 0, pipe: [260, 4], low: 3, edge: -3, motor: [3, 1] }],
@@ -139,7 +142,7 @@ export function engineNote(kind: string, kw: number, nm: number): EngineNote {
   return kw >= 205 ? "v6" : "four";
 }
 
-const CYLINDERS: Record<string, number> = { V8: 8, V12: 12, W12: 12, V6: 6, VR6: 6, I6: 6, I4: 4 };
+const CYLINDERS: Record<string, number> = { V8: 8, V12: 12, W12: 12, V6: 6, VR6: 6, I6: 6, I4: 4, I2: 2 };
 const known = new Map<string, CarSound>();
 
 /** How the car of that id (catalog.json's) sounds; one that isn't listed by its figures (`or`; none: a lorry's diesel). */

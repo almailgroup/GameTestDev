@@ -10,7 +10,7 @@ import { join, kd, T, type Text } from "../services/text";
  * put in the back of your car: a cardboard box, a crate, a pack of water, a tyre. The water's the shop's: it's
  * paid for at the till, or he's walked off with it.
  */
-export type ThingKind = "box" | "crate" | "water" | "tyre" | "basket" | "bags";
+export type ThingKind = "box" | "crate" | "water" | "tyre" | "basket" | "bags" | "wood";
 interface Kind { name: Text; w: number; h: number; d: number; kg: number; fils: number }
 export const THINGS: Readonly<Record<ThingKind, Kind>> = {
   box: { name: T("the box", "الكرتون"), w: 0.42, h: 0.3, d: 0.32, kg: 4, fils: 0 },
@@ -19,6 +19,7 @@ export const THINGS: Readonly<Record<ThingKind, Kind>> = {
   tyre: { name: T("the tyre", "التاير"), w: 0.6, h: 0.19, d: 0.6, kg: 12, fils: 0 },
   basket: { name: T("the basket", "السلة"), w: 0.44, h: 0.24, d: 0.3, kg: 4, fils: 0 },
   bags: { name: T("the shopping", "الأغراض"), w: 0.42, h: 0.34, d: 0.26, kg: 6, fils: 0 },
+  wood: { name: T("the wood", "الحطب"), w: 0.52, h: 0.2, d: 0.26, kg: 6, fils: 0 },
 };
 /** what's on a co-op's shelves: each shelf's its own */
 export const GOODS: readonly { name: Text; fils: number; color: string }[] = [
@@ -98,6 +99,11 @@ export class Things {
   get owing(): boolean { return !!this.held?.owed; }
   get busy(): boolean { return !!this.held || !!this.move; }
   get inBoot(): number { let n = 0; for (const k of KIND_LIST) n += this.boot[k] ?? 0; return n; }
+
+  /** Something of theirs put in his arms (a camp's firewood); false: they're full, or he's busy. */
+  give(kind: ThingKind): boolean { if (this.busy || this.o.player.manners.busy || this.o.player.phoneOut) return false; this.handed(kind); return true; }
+  /** What he's carrying is used up (the wood, on the fire). */
+  use(): void { const t = this.held; if (!t || this.move) return; this.held = null; this.gone(t); this.o.player.manners.drop(); }
 
   /** What he can't do with his arms full is taken out of what's asked. */
   hold(ctl: Controls, back: boolean): void {
@@ -259,7 +265,7 @@ export class Things {
           m.position.set((i % 4 - 1.5) * 0.095, y + 0.04 + (i * 7 % 3) * 0.012, (Math.floor(i / 4) - 0.5) * 0.125); m.castShadow = true; h.mesh.add(m);
         } });
       } else if (h.owed && n.till || behind && this.inBoot < BOOT && h.kind !== "basket") off("thing");
-      else prompt("thing", { text: join(T("Put down ", "نزّل "), k.name), at: () => p, r: 1, act: () => this.putDown() });
+      else prompt("thing", { text: join(T("Put down ", "نزّل "), k.name), at: () => ({ x: p.x + 0.4, z: p.z }), r: 1, act: () => this.putDown() });
       return;
     }
     off("pay");
@@ -295,6 +301,13 @@ export class Things {
       add(new THREE.BoxGeometry(k.w + 0.002, 0.002, 0.05), std("#c9b07c", { roughness: 0.3 }), 0, k.h / 2 + 0.001, 0);
       for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.002, 0.07, 0.05), std("#c9b07c", { roughness: 0.3 }), s * (k.w / 2 + 0.001), k.h / 2 - 0.035, 0);
       add(new THREE.BoxGeometry(0.12, 0.08, 0.002), std("#eee9dc"), 0.09, 0.02, k.d / 2 + 0.001);
+    } else if (kind === "wood") {
+      // (six split logs, two and three and one)
+      const bark = std("#5b4430", { roughness: 1 }), cut = std("#b98f5f", { roughness: 0.95 });
+      [[-0.085, -0.062, 0.2], [0, -0.066, 1.4], [0.085, -0.06, 2.6], [-0.044, 0.004, 0.9], [0.046, 0.002, 2], [0.004, 0.066, 0.4]].forEach(([z, y, a], i) => {
+        const L = k.w * (0.88 + 0.12 * ((i * 0.37) % 1)), geo = new THREE.CylinderGeometry(0.046, 0.05, L, 5, 1).rotateX(a!).rotateZ(Math.PI / 2); add(geo, bark, ((i % 3) - 1) * 0.012, y!, z!);
+        for (const e of [-1, 1]) add(new THREE.CircleGeometry(0.044, 5).rotateY(e * Math.PI / 2), cut, ((i % 3) - 1) * 0.012 + e * (L / 2 + 0.001), y!, z!);
+      });
     } else if (kind === "crate") {
       const m = std("#2f6aa3", { roughness: 0.55 }), t = 0.014;
       add(new THREE.BoxGeometry(k.w, t, k.d), m, 0, -k.h / 2 + t / 2, 0);

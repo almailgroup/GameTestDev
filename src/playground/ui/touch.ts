@@ -30,8 +30,16 @@ export interface TouchState {
   byPlane?: boolean;
   /** what the action button does on foot, if it isn't getting in a vehicle ("Open", "Lift"…) */
   action?: string | null;
+  /** … and it's a door's: the button has the door on it, and "Open" */
+  door?: boolean;
   /** somebody's squared up to him, or an officer's by: a guard and a push instead of the crouch and the pocket */
   fight?: boolean;
+}
+
+/** What the action button says: the prompt's own verb ("Take the coffee": Take), or "Use" if that's too long for it. */
+export function verbOf(text: string): string {
+  const w = text.trim().split(/[\s:،,]+/)[0] ?? "";
+  return w && w.length <= 8 ? w : "Use";
 }
 
 /** how far the stick's knob goes from its middle, CSS px */
@@ -132,6 +140,7 @@ const ICON = {
   jump: '<path d="M12 19V6M6 11.5 12 5.5l6 6"/>',
   punch: '<rect x="4.5" y="7" width="14" height="10.5" rx="3.2"/><path d="M9 7v4.2M13.5 7v4.2M4.5 12.5h5"/>',
   crouch: '<path d="M6 9.5l6 6 6-6"/><path d="M6 4.5l6 6 6-6" opacity=".55"/>',
+  hand: '<path d="M7.5 12.5V7a1.4 1.4 0 0 1 2.8 0v4M10.3 11V5a1.4 1.4 0 0 1 2.8 0v6M13.1 11V6a1.4 1.4 0 0 1 2.8 0v5.5M15.9 11.5V8.5a1.3 1.3 0 0 1 2.6 0V14a6 6 0 0 1-6 6c-2.7 0-4-1.2-5.2-3.2L4.700 13.600a1.3 1.3 0 0 1 2.1-1.5l.7.9"/>',
   door: '<path d="M6 20.5V4h9.5l2.5 2.5v14M4 20.5h16M13 12.5h2"/>',
   plane: '<path d="M12 3c1.1 0 1.6 1.3 1.6 3v3.6l7 4.4v2l-7-2.2v3.7l2.1 1.7v1.5L12 19.9l-3.7.8v-1.5l2.1-1.7v-3.7l-7 2.2v-2l7-4.4V6c0-1.7.5-3 1.6-3Z"/>',
   pocket: '<path d="M5.5 5h13v8.5a6.5 6.5 0 0 1-13 0zM5.5 9h13"/>',
@@ -148,7 +157,8 @@ const GROUPS: Record<Mode, ButtonSpec[]> = {
     { label: "Push", key: "KeyL", icon: ICON.push, cls: "pocket", when: s => !!s.fight },
     { label: "Get in", key: "KeyE", icon: ICON.door, cls: "accent getin", when: s => s.prompting && !s.action && !s.byPlane },
     { label: "Enter Plane", key: "KeyE", icon: ICON.plane, cls: "accent getin", when: s => !!s.byPlane },
-    { label: "Open", key: "KeyE", icon: ICON.door, cls: "accent getin act", when: s => !!s.action && !s.byPlane },
+    { label: "Open", key: "KeyE", icon: ICON.door, cls: "accent getin act", when: s => !!s.action && !!s.door && !s.byPlane },
+    { label: "Use", key: "KeyE", icon: ICON.hand, cls: "accent getin act does", when: s => !!s.action && !s.door && !s.byPlane },
     { label: "Punch", key: "punch", icon: ICON.punch, cls: "big punch" },
     { label: "Jump", key: "Space", icon: ICON.jump, cls: "big jump" },
   ],
@@ -286,6 +296,7 @@ export class TouchControls {
   }
 
   private away = false;
+  private verb = "";
   private readonly topBar: HTMLElement;
 
   /** Another button for the end of the top bar, shown always; `f` runs on the press itself. */
@@ -313,6 +324,8 @@ export class TouchControls {
       for (const t of this.tops) t.b.hidden = !t.modes.includes(mode);
     }
     // (only what's changed is told to the page)
+    const verb = s.action && !s.door ? verbOf(s.action) : null;
+    if (verb && verb !== this.verb) { this.verb = verb; const b = this.el.querySelector<HTMLElement>(".t-btn.does"); if (b) { b.querySelector("span")!.textContent = verb; b.setAttribute("aria-label", s.action!); } }
     for (const [b, when] of this.shown) { const hide = !when(s); if (b.hidden !== hide) b.hidden = hide; }
     if (this.paused !== s.paused) this.topBar.classList.toggle("paused", this.paused = s.paused);
   }

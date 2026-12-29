@@ -122,6 +122,10 @@ export function cabinOf(rig: VehicleRig, kind: string): CabinParts {
 function measure(rig: VehicleRig, kind: string, solids: THREE.Object3D[]): CabinParts {
   const root = rig.root, door = rig.door, handle = rig.handle ?? null;
   const hip = rig.seat.hip.toArray() as V3, feet = rig.seat.feet.toArray() as V3;
+  if (rig.saddle) {
+    // (a quad: its mudguards to swing a leg over, a footboard to each side)
+    return { cabin: { style: "straddle", side: hip[0] + 0.52, hip, feet, sill: hip[1] + 0.08, top: Infinity, roof: Infinity, rests: 0.31 }, handleOut: null, gripIn: null };
+  }
   if (kind === "motorbike") {
     return { cabin: { style: "straddle", side: hip[0] + 0.34, hip, feet, sill: hip[1] + 0.05, top: Infinity, roof: Infinity, rests: 0.27 }, handleOut: null, gripIn: null };
   }

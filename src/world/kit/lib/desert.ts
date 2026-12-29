@@ -9,7 +9,7 @@ import { parked } from "../../traffic/vehicles";
  * Lots are centred on the origin with the track on +z.
  */
 
-type V3 = [number, number, number];
+export type V3 = [number, number, number];
 type P2 = readonly [number, number];
 type Rnd = () => number;
 
@@ -22,7 +22,7 @@ const pick = <T>(r: Rnd, a: readonly T[]): T => a[Math.floor(r() * a.length)]!;
 const span = (r: Rnd, a: number, b: number): number => a + (b - a) * r();
 
 /** A strut with `n` sides between two points, open at the ends (3: the cheapest rod or cable). */
-function tube(k: Kit, a: V3, b: V3, thick: number, col: Col, n = 3, o?: Shape): void {
+export function tube(k: Kit, a: V3, b: V3, thick: number, col: Col, n = 3, o?: Shape): void {
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz);
   if (L < 1e-5) return;
   const ux = dx / L, uy = dy / L, uz = dz / L;
@@ -39,18 +39,18 @@ function tube(k: Kit, a: V3, b: V3, thick: number, col: Col, n = 3, o?: Shape): 
 }
 
 /** A cable hanging between two points, `drop` m low in the middle, in `n` straight lengths; `from` … `to` keeps part of it. */
-function cable(k: Kit, a: V3, b: V3, drop: number, n: number, thick: number, col: Col, from = 0, to = 1): void {
+export function cable(k: Kit, a: V3, b: V3, drop: number, n: number, thick: number, col: Col, from = 0, to = 1): void {
   const at = (t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - drop * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
   for (let i = 0; i < n; i++) tube(k, at(from + ((to - from) * i) / n), at(from + ((to - from) * (i + 1)) / n), thick, col);
 }
 
 /** A cylinder lying along x, the middle of its −x end at x, y, z (the Kit's own "x" cylinders come out inside-out). */
-function cylX(k: Kit, x: number, y: number, z: number, r: number, h: number, col: Col, o?: Shape & { top?: number; seg?: number; caps?: boolean; smooth?: boolean }): void {
+export function cylX(k: Kit, x: number, y: number, z: number, r: number, h: number, col: Col, o?: Shape & { top?: number; seg?: number; caps?: boolean; smooth?: boolean }): void {
   k.place(x, y, z, Math.PI / 2, () => k.cyl(0, 0, 0, r, h, col, { ...o, axis: "z" }));
 }
 
 /** A shape with the outline `pts` pushed along x (outline in z, y) or along z (outline in x, y), from t0 to t1. */
-function prism(k: Kit, axis: "x" | "z", t0: number, t1: number, pts: readonly P2[], col: Col, o?: Shape): void {
+export function prism(k: Kit, axis: "x" | "z", t0: number, t1: number, pts: readonly P2[], col: Col, o?: Shape): void {
   const n = pts.length;
   let area = 0;
   for (let i = 0; i < n; i++) { const p = pts[i]!, q = pts[(i + 1) % n]!; area += p[0] * q[1] - q[0] * p[1]; }
@@ -64,7 +64,7 @@ function prism(k: Kit, axis: "x" | "z", t0: number, t1: number, pts: readonly P2
 }
 
 /** A cone with `n` sides (a flat disc when `h` is 0): centre x, base y, centre z; radius, height. */
-function cone(k: Kit, x: number, y: number, z: number, r: number, h: number, col: Col, n = 6, o?: Shape & { both?: boolean }): void {
+export function cone(k: Kit, x: number, y: number, z: number, r: number, h: number, col: Col, n = 6, o?: Shape & { both?: boolean }): void {
   for (let i = 0; i < n; i++) {
     const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
     k.tri([x + Math.cos(a0) * r, y, z + Math.sin(a0) * r], [x, y + h, z], [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r], col, o);
@@ -72,17 +72,17 @@ function cone(k: Kit, x: number, y: number, z: number, r: number, h: number, col
 }
 
 /** A level face looking up: centre x, height y, centre z; width, depth. */
-function flat(k: Kit, x: number, y: number, z: number, w: number, d: number, col: Col, o?: Shape & { both?: boolean }): void {
+export function flat(k: Kit, x: number, y: number, z: number, w: number, d: number, col: Col, o?: Shape & { both?: boolean }): void {
   k.quad([x - w / 2, y, z + d / 2], [x + w / 2, y, z + d / 2], [x + w / 2, y, z - d / 2], [x - w / 2, y, z - d / 2], col, o);
 }
 
 /** An upright face looking to +z: centre x, base y, z; width, height. */
-function face(k: Kit, x: number, y: number, z: number, w: number, h: number, col: Col, o?: Shape & { both?: boolean }): void {
+export function face(k: Kit, x: number, y: number, z: number, w: number, h: number, col: Col, o?: Shape & { both?: boolean }): void {
   k.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], col, o);
 }
 
 /** A box without its underside: centre x, base y, centre z; width, height, depth. */
-function block(k: Kit, x: number, y: number, z: number, w: number, h: number, d: number, col: Col, o?: Shape): void {
+export function block(k: Kit, x: number, y: number, z: number, w: number, h: number, d: number, col: Col, o?: Shape): void {
   const x0 = x - w / 2, x1 = x + w / 2, y1 = y + h, z0 = z - d / 2, z1 = z + d / 2;
   k.quad([x0, y, z1], [x1, y, z1], [x1, y1, z1], [x0, y1, z1], col, o);
   k.quad([x1, y, z0], [x0, y, z0], [x0, y1, z0], [x1, y1, z0], col, o);
@@ -92,7 +92,7 @@ function block(k: Kit, x: number, y: number, z: number, w: number, h: number, d:
 }
 
 /** A flame: a pointed lick, fattest low down, its tip blown `lean` m along x. */
-function flame(k: Kit, x: number, y: number, z: number, r: number, h: number, lean: number, col: Col, n: number): void {
+export function flame(k: Kit, x: number, y: number, z: number, r: number, h: number, lean: number, col: Col, n: number): void {
   const yb = y + h * 0.3, cx = x + lean * 0.25, o = { always: 1 };
   for (let i = 0; i < n; i++) {
     const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2;
@@ -138,13 +138,13 @@ const nearest = (col: string, list: readonly string[]): number => {
 };
 
 /** A parked four-wheel-drive, nose to +z (the catalog's SUVs: catalog.ts), in its own colour or (dark ones) the one given. */
-function suv(k: Kit, col: Col): void {
+export function suv(k: Kit, col: Col): void {
   const c = String(col), white = nearest(c, ["#eceae2", "#3a3b3e", "#b8a988", "#8f9498"]);
   parked(k, "suv", undefined, { paint: white === 0 ? undefined : c });
 }
 
 /** A parked pickup, nose to +z. */
-function pickup(k: Kit, col: Col): void {
+export function pickup(k: Kit, col: Col): void {
   parked(k, "pickup", undefined, { paint: String(col) === "#e9e6dc" ? undefined : String(col) });
 }
 
@@ -369,7 +369,7 @@ function saduTent(k: Kit, L: number, r: Rnd): void {
 }
 
 /** A white plastic chair, facing +z. */
-function chair(k: Kit): void {
+export function chair(k: Kit): void {
   k.prop("chair", 0, 0, 0, 0, 0.86, 0, () => chairShape(k));
 }
 
@@ -380,7 +380,7 @@ function chairShape(k: Kit): void {
 }
 
 /** A raised water tank on a steel stand. */
-function waterTank(k: Kit, rad: number, h: number, stand: number, col: Col): void {
+export function waterTank(k: Kit, rad: number, h: number, stand: number, col: Col): void {
   // (close by, a real ribbed plastic tank: see env/Props)
   k.prop("tank", 0, stand, 0, 0, [rad * 2, h + rad * 0.25, rad * 2], 0, () => {
     k.lod(0);
@@ -398,7 +398,7 @@ function waterTank(k: Kit, rad: number, h: number, stand: number, col: Col): voi
 }
 
 /** A portable diesel generator on its trailer, tow bar to +z. */
-function generator(k: Kit, col: Col): void {
+export function generator(k: Kit, col: Col): void {
   // (close by, a real canopied generator set, its long side along the trailer: see env/Props)
   k.prop("generator", 0, 0, 0, Math.PI / 2, [2.4, 1.55, 1.2], 0, () => generatorShape(k, col));
   k.sound("generator", 0, 1, 0);
@@ -418,7 +418,7 @@ function generatorShape(k: Kit, col: Col): void {
 }
 
 /** A gas cylinder (for the camp's stove), 0.6 m. */
-function gasCylinder(k: Kit): void {
+export function gasCylinder(k: Kit): void {
   k.prop("gas", 0, 0, 0, 0, 0.62, 0, () => {
     k.lod(2);
     k.cyl(0, 0, 0, 0.15, 0.55, "#3a3d42", { seg: 6 });

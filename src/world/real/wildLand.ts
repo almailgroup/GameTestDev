@@ -10,6 +10,7 @@
  * own, a few dozen corners each, laid out from looking at the place from above.
  */
 import { toWorld } from "./geo";
+import { DUNE_FIELDS, dunesAt } from "./dunes";
 
 export type P2 = [number, number];
 
@@ -235,11 +236,13 @@ export function sandTrack(x: number, z: number): boolean {
   return u > -900 && u < 1300 && v > -650 && v < (u > -100 && u < 60 ? 600 : 700);
 }
 
+/** how far past a field of dunes nothing's grown, m */
+const DUNES_BARE = 90;
 /** the tiles (i, j) that any of this touches (the rest are left as their file has them) */
 export function wildTile(i: number, j: number): boolean {
   const x0 = i * 1000 - 16, z0 = j * 1000 - 16, x1 = x0 + 1032, z1 = z0 + 1032;
   const over = (a: number, b: number, c: number, d: number) => a < x1 && c > x0 && b < z1 && d > z0;
-  return over(flats.x0, flats.z0, flats.x1, flats.z1) || over(...FAILAKA) || over(KUBBAR[0] - 320, KUBBAR[1] - 320, KUBBAR[0] + 320, KUBBAR[1] + 320);
+  return over(flats.x0, flats.z0, flats.x1, flats.z1) || over(...FAILAKA) || DUNE_FIELDS.some(f => over(f.x - f.r - DUNES_BARE, f.z - f.r - DUNES_BARE, f.x + f.r + DUNES_BARE, f.z + f.r + DUNES_BARE)) || over(KUBBAR[0] - 320, KUBBAR[1] - 320, KUBBAR[0] + 320, KUBBAR[1] + 320);
 }
 
 /**
@@ -264,6 +267,8 @@ export function wildClass(cls: string, x: number, z: number): string {
     if (ringEdge(KUBBAR_SCRUB, x, z) < 30 && u - v > -190 && u * 0.6 + v < 130) return n < -1.6 ? "bush" : "thicket";
     return n > 0.75 ? "thicket" : n < -2 ? "scrub" : "bush";
   }
+  // (blown sand's bare, whatever the picture from space took it for, and nobody farms right up to it)
+  if (green) for (const f of DUNE_FIELDS) if (Math.hypot(x - f.x, z - f.z) < f.r + DUNES_BARE) return dunesAt(x, z).share > 0 ? "sand" : "scrub";
   if (!inRing(flats, x, z)) return cls;
   const w = openWater(x, z);
   // (the pools' own bottoms bare mud, the reeds only along their edges)
