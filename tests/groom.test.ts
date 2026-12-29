@@ -262,6 +262,15 @@ describe("hair and beards grown on the head", () => {
     }
   }, 30000);
 
+  it("under a rucksack long hair lies against her back, not out over the bag", () => {
+    for (const cut of ["hair_long", "hair_wave"]) for (const k of [kit, lite]) {
+      const far = (parts: string[]) => { const { pos, of } = grown(k, { ...man([cut, "tshirt_f", ...parts]), sex: "f" }, 0); return Math.min(...of(2).filter(i => pos[i * 3 + 1]! < 1.50).map(i => pos[i * 3 + 2]!)); };
+      // (it stood out to 0.23 m behind her)
+      expect(far(["backpack_f"]), cut).toBeGreaterThan(-0.135);
+      expect(far(["backpack_f"]), cut).toBeGreaterThan(far([]) - 0.005);
+    }
+  });
+
   it("the hairline thins out: its lowest hairs are sparser than those a finger's breadth up", () => {
     for (const cut of ["hair_b", "hair_crop", "hair_slick"]) {
       const { pos, meta, of } = grown(kit, man([cut]), 0), much = (up: number, down: number) => {

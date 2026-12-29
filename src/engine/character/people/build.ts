@@ -374,6 +374,7 @@ function clearOf(pieces: readonly Piece[], lod: number, f: Figure, kit: PeopleKi
   if ((HANGS[grownOf(f).scalp ?? ""]?.kind ?? "none") === "none") return null;
   pieces = pieces.filter(p => /^(?!eyes|hair|beard|glasses|shades|ring|watch)/.test(p.name));
   const { ways: WAYS, top: TOP, step: STEP, rows: ROWS } = ROUND, far = new Float32Array(WAYS * ROWS), v3 = [0, 0, 0];
+  let under = ROWS;
   const put = () => {
     const [x, y, z] = v3 as [number, number, number], r = Math.floor((TOP - y) / STEP);
     if (r < 0 || r >= ROWS || Math.abs(x) > 0.21) return;
@@ -384,9 +385,11 @@ function clearOf(pieces: readonly Piece[], lod: number, f: Figure, kit: PeopleKi
     const ix = p.lods[lod]!, n = pointsOf(ix), v = moved(p, f, n, kit.header.shapes), bag = p.name.startsWith("backpack");
     for (let t = 0; t < ix.length; t += 3) for (const w of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.34, 0.33, 0.33], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]) {
       for (let c = 0; c < 3; c++) v3[c] = v[ix[t]! * 3 + c]! * w[0]! + v[ix[t + 1]! * 3 + c]! * w[1]! + v[ix[t + 2]! * 3 + c]! * w[2]!;
-      if (!bag || v3[2]! > -0.105) put();
+      if (!bag || v3[2]! > -0.070) put(); else if (Math.abs(v3[0]!) < 0.09) under = Math.min(under, Math.floor((TOP - v3[1]!) / STEP));
     }
   }
+  // (a bag presses it flat: a finger's breadth of hair is more than the thin top of one hides)
+  for (let r = Math.max(0, under); r < ROWS; r++) for (let a = 0; a < WAYS; a++) if (Math.cos(((a + 0.5) / WAYS) * Math.PI * 2) > 0.4) far[r * WAYS + a]! *= 0.8;
   return far;
 }
 /**
