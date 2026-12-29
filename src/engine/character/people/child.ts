@@ -25,8 +25,8 @@ const LONG_TOPS = [
   "top #3a4f7a/#e9e4d8:dots ; low #8a94a0 trousers_f ; shoe #b03a3a/#e6e6e4 sneakers_f", "top #a9adb3 ; low #22252b trousers_f ; shoe #d9a0ac/#e6e6e4 sneakers_f", "top #f0e3b8/#4a8a86:print ; low #48618a jeans_f ; shoe #e6e6e4/#d5d2ca sneakers_f",
 ] as const;
 const CARDIGANS = [
-  "over #c8707e ; top #efe9e2 ; low #48618a jeans_f ; shoe #e6e6e4/#d9a0ac sneakers_f", "over #e4dccb ; top #6f9ac4 ; low #33486b jeans_f ; shoe #e6e6e4/#d5d2ca sneakers_f", "over #3f5f86 ; top #efe9e2/#c84a4a:dots ; low #6b7078 skirt_f ; shoe #4a2f1c flats_f_strap|flats_f",
-  "over #5f8a72 ; top #f0e8d4 ; low #5a4a3c skirt_f ; shoe #4a2f1c flats_f", "over #8a94a0 ; top #e0b84e ; low #22293a jeans_f ; shoe #e6e6e4/#8b8f94 sneakers_f", "over #7a4a7a ; top #ecdff0 ; low #5c7599 jeans_f ; shoe #e6e6e4/#a58cc0 sneakers_f",
+  "over #c8707e ; top #efe9e2 ; low #48618a jeans_f ; shoe #e6e6e4/#d9a0ac sneakers_f", "over #e4dccb ; top #6f9ac4 ; low #33486b jeans_f ; shoe #e6e6e4/#d5d2ca sneakers_f", "over #3f5f86 ; top #efe9e2/#c84a4a:dots ; low #6b7078 trousers_f ; shoe #4a2f1c flats_f_strap|flats_f",
+  "over #5f8a72 ; top #f0e8d4 ; low #5a4a3c trousers_f ; shoe #4a2f1c flats_f", "over #8a94a0 ; top #e0b84e ; low #22293a jeans_f ; shoe #e6e6e4/#8b8f94 sneakers_f", "over #7a4a7a ; top #ecdff0 ; low #5c7599 jeans_f ; shoe #e6e6e4/#a58cc0 sneakers_f",
 ] as const;
 // (most of them to the calf, over leggings; the rest long)
 const FROCKS = [

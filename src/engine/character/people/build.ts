@@ -118,9 +118,8 @@ function straight(v: Float32Array, n: number): void {
 function childs(p: Piece, f: Figure, v: Float32Array, n: number): void {
   straight(v, n);
   if (f.short && SHORT.test(p.name)) for (let i = 0; i < n; i++) if (v[i * 3 + 1]! < WAIST) v[i * 3 + 1] = WAIST - (WAIST - v[i * 3 + 1]!) * f.short;
-  // (drawn in, a top lay as far out as the cardigan over it, and came through at the neck and under the arms; a skirt, through its hem)
+  // (drawn in, a top lay as far out as the cardigan over it, and came through at the neck and under the arms)
   if (p.name === "cardigan_f") for (let i = 0; i < n; i++) { const by = 0.010 * smooth(0.62, 0.5, Math.abs(v[i * 3]!)); for (let c = 0; c < 3; c++) v[i * 3 + c] = v[i * 3 + c]! + (p.nrm[i * 4 + c]! / 127) * by; }
-  if (p.name === "skirt_f" && f.parts.includes("cardigan_f")) for (let i = 0; i < n; i++) { const k = 1 - 0.2 * smooth(0.95, 0.75, v[i * 3 + 1]!); v[i * 3] = v[i * 3]! * k; v[i * 3 + 2] = v[i * 3 + 2]! * k; }
 }
 
 /** how many of a piece's points a level uses (they're in order: the far level's first) */
@@ -582,6 +581,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       // (but not an ankle, seen between a hem and a sandal, each hiding one end of it: that has to be all under one thing)
       const ankle = p === skin && Math.min(p.pos[a * 3 + 1]!, p.pos[b * 3 + 1]!, p.pos[c * 3 + 1]!) < 0.2;
       if (hide && (ankle ? all(p, a, b, c) : (hide[a]! >> 1) + (hide[b]! >> 1) + (hide[c]! >> 1) > (last && most && !ROBES.includes(p.name) ? 1 : 2))) continue;
+      // (leggings under a frock are there from above the knee: at the hips they came through it)
+      if (cut && p !== skin && p !== skirt && /^(jeans|trousers)_/.test(p.name) && Math.min(p.pos[a * 3 + 1]!, p.pos[b * 3 + 1]!, p.pos[c * 3 + 1]!) > cut.y + 0.15) continue;
       left.push(a, b, c);
     }
     return { hide, left };
