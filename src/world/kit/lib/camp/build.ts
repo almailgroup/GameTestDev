@@ -1,7 +1,7 @@
 import type { Kit, Col } from "../../Kit";
 import { cable, chair, cone, face, flat, gasCylinder, generator, pickup, suv, tube, waterTank, type V3 as V } from "../desert";
 import { Cloth, type Piece } from "./cloth";
-import { benches, seeded, type CampPlan, type Fire, type Thing } from "./plan";
+import { benches, rideBulbs, seeded, signBulbs, stringOf, stringsOf, type CampPlan, type Fire, type Thing } from "./plan";
 import { dallah, flask, tent, tray } from "./tents";
 
 /**
@@ -272,7 +272,7 @@ function put(k: Kit, c: Cloth, p: CampPlan, t: Thing, r: () => number, lamps?: [
     } else if (t.what === "line") {
       const w = t.w ?? 5; k.lod(2); for (const s of [-1, 1]) tube(k, [s * w / 2, 0, 0], [s * w / 2, 1.8, 0], 0.06, TIMBER, 4); cable(k, [-w / 2, 1.75, 0], [w / 2, 1.75, 0], 0.1, 6, 0.012, "#e9e6dc");
       for (let i = 0; i < 6; i++) { const x = -w / 2 + 0.6 + i * (w - 1.2) / 5, hh = span(r, 0.5, 1.05), y = 1.66, ww = span(r, 0.35, 0.6); c.sheet({ weave: i % 3 === 0 ? "stripes" : "canvas", dye: (["plain", "white", "sky", "plain", "cream", "wine"] as const)[i], both: true }, 3, 2, (u, v) => [x + (u - 0.5) * ww, y - (1 - v) * hh, 0.05 * Math.sin(u * 7 + i) * (1 - v)]); } c.put(2);
-    } else if (t.what === "sign") sign(k, c, p);
+    } else if (t.what === "rides") rides(k, c, t, p, r, lamps); else if (t.what === "sign") sign(k, c, p);
     else if (t.what === "tyres") { k.lod(2); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) k.place(s * (t.w! / 2 + 0.1), 0, -1 - i * 0.95, 0, () => k.cyl(0, -0.02, 0, 0.36, 0.2, "#26262a", { axis: "x", seg: 10 })); }
     else if (t.what === "mat") { c.rug({ weave: "mat", dye: "red", across: 5, up: 5 }, 0, 0.012, 0, t.w!, t.d!, 0.1, 4, 4); c.rug({ weave: "stripes", across: 2, up: 1 }, -t.w! * 0.3, 0.022, -0.6, 2.7, 1.8, 1.45, 2, 2); c.rug({ weave: "kilim", across: 2, up: 1 }, t.w! * 0.3, 0.022, 0.4, 2.7, 1.8, 1.7, 2, 2); c.put(1); }
     else if (t.what === "trailer") {
@@ -284,6 +284,42 @@ function put(k: Kit, c: Cloth, p: CampPlan, t: Thing, r: () => number, lamps?: [
   });
 }
 
+/** where its buggies and quads are hired: a table under a bit of canvas, a board, helmets, fuel; and behind the row of them old tyres and a line of pennants and bulbs */
+function rides(k: Kit, c: Cloth, t: Thing, p: CampPlan, r: () => number, lamps?: [number, number, number][] | null): void {
+  const s = t.n ?? 1, W = t.w!, end = s * W;
+  k.lod(1);
+  // the canvas over the table, on four poles, and its ropes
+  for (const x of [-1.15, 1.15]) for (const z of [-1.05, 1.05]) { const y = z > 0 ? 2.45 : 2.2; tube(k, [x, 0, z], [x, y, z], 0.06, TIMBER, 5); k.solid(x, z, 0.1, 0.1, 0, y); }
+  c.sheet({ weave: "canvas", dye: "white", across: 2, up: 2, both: true }, 4, 4, (u, v) => [(u - 0.5) * 2.6, 2.2 + 0.27 * v - 0.12 * Math.sin(u * Math.PI) * Math.sin(v * Math.PI), (v - 0.5) * 2.4]);
+  c.sheet({ weave: "saduA", across: 3, both: true, glow: 0.2 }, 4, 1, (u, v) => [(u - 0.5) * 2.6, 2.27 + 0.2 * v, 1.2]);
+  c.put(1);
+  // the table, its cloth, the cash box, two helmets, a flask
+  c.block({ weave: "saduB", across: 2, up: 1 }, 0, 0, -0.1, 1.5, 0.76, 0.62, 0, 0.01); c.put(1);
+  k.lod(2);
+  k.box(-0.5, 0.77, -0.12, 0.3, 0.13, 0.22, "#3d5a45"); k.cyl(0.05, 0.77, -0.2, 0.05, 0.24, "#a8262a", { seg: 9 });
+  for (const [x, z, col] of [[0.32, -0.12, "#e8e4da"], [0.58, -0.02, "#1f2226"]] as const) { k.ball(x, 0.9, z, 0.135, col, { seg: 10 }); k.box(x, 0.86, z + 0.09, 0.19, 0.09, 0.09, "#0f1012"); }
+  k.solid(0, -0.1, 1.5, 0.62, 0, 0.78);
+  k.place(-s * 0.1, 0, -0.85, 0.2, () => chair(k));
+  for (let i = 0; i < 3; i++) k.box(-s * 1.0 + s * i * 0.24, 0, -0.75, 0.18, 0.46, 0.34, i === 1 ? "#4d5a34" : "#a5241c", { yaw: span(r, -0.12, 0.12) });
+  // the board: what's for hire
+  k.lod(1);
+  const bx = -s * 1.95;
+  for (const e of [-1, 1]) tube(k, [bx + e * 0.62, 0, 0.55], [bx + e * 0.62, 1.95, 0.4], 0.055, TIMBER, 5);
+  k.sign(bx, 0.95, 0.53, 1.5, 0.92, { ar: "تأجير بقيات وكوادات", en: "Buggies & quads for hire", style: "shop" }, { double: true, night: 0.35 });
+  k.solid(bx, 0.47, 1.4, 0.16, 0, 1.95);
+  // behind the row: tyres sunk in the sand, a line between two posts with pennants and bulbs on it
+  k.lod(2);
+  for (const q of p.rides) k.cyl(q.x - t.x - 0.1, -0.1, q.z - t.z - 2.1, 0.34, 0.2, "#26262a", { axis: "x", seg: 10 });
+  k.lod(1);
+  const a: V = [s * 1.2, 2.35, -1.15], b: V = [end, 2.35, -1.15];
+  for (const q of [a, b]) { tube(k, [q[0], 0, q[2]], q, 0.07, TIMBER, 5); k.solid(q[0], q[2], 0.1, 0.1, 0, 2.35); }
+  cable(k, a, b, 0.3, 10, 0.012, WIRE);
+  k.lod(2);
+  const flags = Math.round(W * 1.9), COLS = ["#c23a2b", "#e8e2d2", "#2f7a4b", "#26262a", "#d99a22"] as const;
+  for (let i = 1; i < flags; i++) { const u = i / flags, x = a[0] + (b[0] - a[0]) * u, y = 2.35 - 1.2 * u * (1 - u), n = span(r, -0.06, 0.06); k.quad([x - 0.01, y - 0.27, -1.15 + n], [x + 0.01, y - 0.27, -1.15 + n], [x + 0.1, y, -1.15], [x - 0.1, y, -1.15], COLS[i % 5]!, { both: true }); }
+  rideBulbs(t).forEach(([x, y, z], i) => { k.ball(x, y, z, 0.038, LIT, { night: 1, seg: 6 }); if (i % 2 === 0) k.lampLight(lamps, x, y, z); });
+}
+
 /** its name over the gate, bulbs along it */
 function sign(k: Kit, c: Cloth, p: CampPlan): void {
   const w = p.gap, y = 3.3;
@@ -292,33 +328,25 @@ function sign(k: Kit, c: Cloth, p: CampPlan): void {
   k.sign(0, y - 0.75, 0.08, w - 0.5, 0.92, { ar: p.name.ar, en: p.name.en, style: "shop" }, { double: true, night: 0.7 });
   c.sheet({ weave: "saduA", across: Math.round(w / 0.9), both: true, glow: 0.35 }, 6, 1, (u, v) => [(u - 0.5) * w, y - 1.22 + v * 0.36, 0.02]); c.put(1);
   k.lod(2);
-  for (let i = 0; i <= 12; i++) k.ball((i / 12 - 0.5) * w, y + 0.4, 0, 0.045, LIT, { night: 1, seg: 5 });
+  for (const x of signBulbs(p)) k.ball(x, y + 0.4, 0, 0.045, LIT, { night: 1, seg: 5 });
 }
 
 /** the bulbs on their poles, fed by a cable from the generator outside */
-function bulbs(k: Kit, p: CampPlan, r: () => number, lamps?: [number, number, number][] | null): void {
-  const H = p.kind === "hire" ? 4 : 3.3, tops = p.poles.map(([x, z]) => [x + span(r, -0.08, 0.08), H + span(r, -0.2, 0.2), z] as V);
+function bulbs(k: Kit, p: CampPlan, lamps?: [number, number, number][] | null): void {
+  const { tops, bulbs: all } = stringsOf(p);
   k.lod(1);
-  p.poles.forEach(([x, z], i) => { const t = tops[i]!; tube(k, [x, 0, z], t, 0.075, POLE, 5); k.solid(x, z, 0.12, 0.12, 0, H); k.cyl(x, 0, z, 0.2, 0.16, "#a7a08f", { seg: 7, top: 0.15 }); });
-  const string = (a: V, b: V, glow: boolean): void => {
-    const L = Math.hypot(a[0] - b[0], a[2] - b[2]), n = Math.max(2, Math.round(L / 1.05)), sag = 0.05 * L * 0.9;
-    k.lod(2); cable(k, a, b, sag, Math.min(8, n), 0.014, WIRE); k.lod(1);
-    if (!glow) return;
-    for (let j = 1; j < n; j++) {
-      const t = j / n, x = mix(a[0], b[0], t), y = mix(a[1], b[1], t) - sag * 4 * t * (1 - t) - 0.07, z = mix(a[2], b[2], t);
-      k.ball(x, y, z, 0.038, LIT, { night: 1, seg: 6 });
-      // (every other one's on the lamps' map: they light the sand under them, and each has its glow)
-      if (j % 2 === 1) k.lampLight(lamps, x, y, z);
-    }
-  };
-  for (const [a, b] of p.strings) string(tops[a]!, tops[b]!, true);
+  p.poles.forEach(([x, z], i) => { const t = tops[i]!; tube(k, [x, 0, z], t, 0.075, POLE, 5); k.solid(x, z, 0.12, 0.12, 0, t[1]); k.cyl(x, 0, z, 0.2, 0.16, "#a7a08f", { seg: 7, top: 0.15 }); });
+  const wire = (a: V, b: V): void => { const { n, sag } = stringOf(a, b); k.lod(2); cable(k, a, b, sag, Math.min(8, n), 0.014, WIRE); k.lod(1); };
+  for (const [a, b] of p.strings) wire(tops[a]!, tops[b]!);
+  // (every one of them glows, all alike: campFires.ts draws that; every other one's on the lamps' map, and lights the sand under it)
+  all.forEach(([x, y, z], i) => { k.ball(x, y, z, 0.038, LIT, { night: 1, seg: 6 }); if (i % 2) k.lampLight(lamps, x, y, z); });
   const g = p.things.find(t => t.what === "generator");
   if (!g) return;
   let near = tops[0]!, far = Infinity;
   for (const t of tops) { const d = Math.hypot(t[0] - g.x, t[2] - g.z); if (d < far) { far = d; near = t; } }
   const e = Math.sign(g.x) * (p.w / 2 - 0.4), post: V = [e, 3.6, g.z * 0.8];
   k.lod(1); tube(k, [post[0], 0, post[2]], post, 0.08, POLE, 5); k.lod(2);
-  tube(k, [g.x - Math.sign(g.x) * 0.7, 0.5, g.z], [post[0] + Math.sign(g.x) * 0.1, 0.04, post[2]], 0.035, WIRE); tube(k, [post[0], 0.04, post[2]], post, 0.03, WIRE); string(post, near, false);
+  tube(k, [g.x - Math.sign(g.x) * 0.7, 0.5, g.z], [post[0] + Math.sign(g.x) * 0.1, 0.04, post[2]], 0.035, WIRE); tube(k, [post[0], 0.04, post[2]], post, 0.03, WIRE); wire(post, near);
   k.box(post[0], 1.3, post[2] + 0.08, 0.34, 0.46, 0.14, "#9aa0a4");
 }
 
@@ -339,7 +367,7 @@ export function camp(k: Kit, p: CampPlan, lamps?: [number, number, number][] | n
   const f = p.fire;
   k.lod(1); k.box(f.x + f.r + 0.75, 0, f.z - 0.55, 0.62, 0.4, 0.42, "#7a5638", { gloss: 0.15 }); k.lod(2); tray(k, f.x + f.r + 0.72, f.z - 0.55, 0.4, 5, p.seed); k.solid(f.x + f.r + 0.75, f.z - 0.55, 0.62, 0.42, 0, 0.42);
   for (const t of p.things) put(k, c, p, t, r, lamps);
-  bulbs(k, p, r, lamps);
+  bulbs(k, p, lamps);
   k.lod(1);
   for (const v of p.cars) k.place(v.x, 0, v.z, v.yaw, () => { if (v.what === "suv") suv(k, v.paint as Col); else pickup(k, v.paint as Col); });
   // sandals left by the doors of the tents they've gone into

@@ -15,6 +15,7 @@
  *   shoreAtlas.ts: the water's edge, its depth by the shore, where the surf breaks); the ground's
  *   material reads the same field for the shore's own look.
  */
+import { dunesAt } from "./dunes";
 import * as THREE from "three";
 import { airfieldDist } from "./airfield/near";
 import { TILE, tileKey, tileOf } from "./geo";
@@ -454,6 +455,7 @@ export class RealWorld {
    */
   groundKind(x: number, z: number): Ground {
     if (airfieldDist(x, z) < 0) return "tarmac";
+    if (dunesAt(x, z).share > 0.3) return "dune";
     const [i, j] = tileOf(x, z), g = this.gridOf(i, j), c = this.covers.get(tileKey(i, j));
     if (c) {
       const [paved, green, asphalt, soft] = coverAt(c.tile, c.weights, x, z, this.coverNow) as [number, number, number, number];

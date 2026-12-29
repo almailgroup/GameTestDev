@@ -1,4 +1,5 @@
 import data from "./catalog.json";
+import { SAND_KINDS } from "./sandKinds";
 
 /**
  * The game's vehicles: every one made from a model on Sketchfab, listed in catalog.json (written by
@@ -16,7 +17,8 @@ import data from "./catalog.json";
  */
 
 export const CATEGORIES = ["suv", "luxury_suv", "pickup", "sedan", "hatchback", "coupe", "van", "taxi", "bus", "truck", "motorbike"] as const;
-export type Category = (typeof CATEGORIES)[number];
+/** ("sand": the camps' own buggies and quads, sandKinds.ts: never picked for the road or a car park) */
+export type Category = (typeof CATEGORIES)[number] | "sand";
 
 /**
  * How a vehicle drives, beside its engine and size (tools/model-cars/handling.mjs, which says what
@@ -38,13 +40,17 @@ export interface CatalogModel {
   lods?: string;
   /** a short mark of each file's bytes (`file`'s, `phone`'s, `lods`'s), for its address: a file that's changed has another, so a browser fetches it rather than put the old one it kept with new code */
   v?: string;
-  /** "model": made by build-model-cars (the generic one); "cyber": the Cybertruck's own (cybertruck.ts) */
-  format: "model" | "cyber";
+  /** "model": made by build-model-cars (the generic one); "cyber": the Cybertruck's own (cybertruck.ts); "made": drawn in code, no file (sandCars.ts) */
+  format: "model" | "cyber" | "made";
   category: Category;
   /** its share of its category's traffic (1: as common as any other of its kind) */
   weight: number;
   /** whether the traffic and the car parks may paint it other colours */
   recolour: boolean;
+  /** the colours it comes in, if not the traffic's */
+  paints?: readonly string[];
+  /** ridden astride, holding its bars (a quad) */
+  saddle?: boolean;
   /** what the game calls it ("full-size pickup") */
   label: string;
   /** the real vehicle's: power kW, torque N·m, kerb mass kg, wheelbase m, the gearbox, 0–100 km/h s, top speed km/h, which wheels drive, the engine's kind, its red line, its suspension's kind */
@@ -69,7 +75,7 @@ export interface CatalogModel {
 /** every model, as catalog.json lists them */
 export const MODELS: readonly CatalogModel[] = (data as unknown as { models: CatalogModel[] }).models;
 
-const BY_ID = new Map(MODELS.map(m => [m.id, m]));
+const BY_ID = new Map([...MODELS, ...SAND_KINDS].map(m => [m.id, m]));
 
 /** The model of that id, or null. */
 export function catalogModel(id: string): CatalogModel | null {
@@ -166,17 +172,18 @@ export const PAINTS: readonly (string | null)[] = [null, "#eeede8", "#eeede8", "
 
 /** how many looks a model has: its own paint, and the others if it may be repainted */
 export function variantsOf(m: CatalogModel): number {
-  return m.recolour ? PAINTS.length : 1;
+  return m.recolour ? (m.paints ?? PAINTS).length : 1;
 }
 
 /** the paint of a model's variant (null: its own) */
 export function paintOf(m: CatalogModel, variant: number): string | null {
-  return m.recolour ? PAINTS[variant % PAINTS.length] ?? null : null;
+  const p = m.paints ?? PAINTS;
+  return m.recolour ? p[variant % p.length] ?? null : null;
 }
 
 /** how fast each kind goes, as a share of the road's speed */
 export const CRUISE: Record<Category, number> = {
-  suv: 1, luxury_suv: 1, pickup: 0.96, sedan: 0.98, hatchback: 0.95, coupe: 1.06, van: 0.86, taxi: 0.92, bus: 0.7, truck: 0.65, motorbike: 0.85,
+  suv: 1, luxury_suv: 1, pickup: 0.96, sedan: 0.98, hatchback: 0.95, coupe: 1.06, van: 0.86, taxi: 0.92, bus: 0.7, truck: 0.65, motorbike: 0.85, sand: 0.8,
 };
 
 /** the body's width (wheels and tyres, not its mirrors), m */

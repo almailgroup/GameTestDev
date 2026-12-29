@@ -48,7 +48,7 @@ function toss(a: number, b: number): number {
 /** how many are aboard each kind of vehicle, the driver counted: the share with one, with two, and so on */
 const ABOARD: Record<Category, readonly number[]> = {
   suv: [34, 24, 15, 12, 8, 4, 3], luxury_suv: [36, 26, 14, 11, 7, 4, 2], pickup: [48, 28, 11, 8, 5], sedan: [45, 27, 13, 10, 5],
-  hatchback: [50, 30, 12, 8], coupe: [58, 37, 4, 1], van: [38, 44, 18], taxi: [34, 36, 20, 10], bus: [100], truck: [70, 30], motorbike: [93, 7],
+  hatchback: [50, 30, 12, 8], coupe: [58, 37, 4, 1], van: [38, 44, 18], taxi: [34, 36, 20, 10], bus: [100], truck: [70, 30], motorbike: [93, 7], sand: [100],
 };
 
 /** how many seats besides the driver's a vehicle has whose model isn't measured beforehand (measured.ts): the Cybertruck's four; anything else, the one beside the driver */

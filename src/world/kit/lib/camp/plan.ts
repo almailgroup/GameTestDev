@@ -41,8 +41,10 @@ export interface Tent {
 /** a place to sit: its middle, which way you face, how high the seat is off the ground */
 export interface CampSeat { x: number; z: number; yaw: number; high: number; on: "cushion" | "chair" | "log"; /** the tent it's in (its place in `tents`), or −1: round the fire */ tent: number }
 export interface Fire { x: number; z: number; /** how wide the hearth is, m */ r: number; kind: "bricks" | "stones" | "drum" | "pit" }
-export interface Thing { what: "tank" | "toilets" | "generator" | "wood" | "net" | "goals" | "swings" | "slide" | "grill" | "dish" | "cabin" | "floodlight" | "flag" | "gas" | "jugs" | "line" | "sign" | "tyres" | "mat" | "trampoline" | "trailer"; x: number; z: number; yaw: number; w?: number; d?: number; dye?: Dye; n?: number }
+export interface Thing { what: "tank" | "toilets" | "generator" | "wood" | "net" | "goals" | "swings" | "slide" | "grill" | "dish" | "cabin" | "floodlight" | "flag" | "gas" | "jugs" | "line" | "sign" | "tyres" | "mat" | "rides" | "trampoline" | "trailer"; x: number; z: number; yaw: number; w?: number; d?: number; dye?: Dye; n?: number }
 export interface Car { x: number; z: number; yaw: number; what: "suv" | "pickup"; paint?: string }
+/** a buggy or a quad for hire, stood by its camp's gate */
+export interface Ride { x: number; z: number; yaw: number; what: "buggy" | "quad"; paint: number }
 export interface CampPlan {
   kind: CampKind; seed: number;
   /** the plot inside the fence */
@@ -57,6 +59,8 @@ export interface CampPlan {
   name: { ar: string; en: string };
   /** where the host pours the tea (by the coals), and where the children play */
   tea: { x: number; z: number; yaw: number }; play: P2;
+  /** what it hires out, in a row outside the fence (most have none), and where whoever sees to them stands */
+  rides: Ride[]; keeper: { x: number; z: number; yaw: number };
   /** whether it's a men's gathering, or a family's */
   who: "men" | "family";
 }
@@ -81,6 +85,40 @@ export const inTent = (t: { x: number; z: number; yaw: number }, u: number, v: n
 /** which tent (its place in `tents`) the plan's (x, z) is in, or −1 */
 export function tentAt(p: CampPlan, x: number, z: number): number {
   return p.tents.findIndex(t => { const c = Math.cos(t.yaw), s = Math.sin(t.yaw), dx = x - t.x, dz = z - t.z; return Math.abs(dx * c - dz * s) < t.w / 2 && Math.abs(dx * s + dz * c) < t.d / 2; });
+}
+
+/** where a tent's lamps hang (its own metres) */
+export function lampsOf(t: Tent): (readonly [x: number, y: number, z: number, k: number])[] {
+  if (!t.lit) return [];
+  if (t.kind === "bell") return [[0, t.top - 0.75, 0, 1.4]];
+  const n = Math.max(1, Math.round(t.w / 5)), y = t.kind === "hair" ? t.top - 0.55 : t.wall + 0.35;
+  return Array.from({ length: n }, (_, i) => [((i + 0.5) / n - 0.5) * t.w * 0.86, y, t.kind === "hair" ? 0.15 : 0, 2.1] as const);
+}
+/** the bulbs along the sign over the gate, off its middle */
+export const signBulbs = (p: CampPlan): number[] => Array.from({ length: 13 }, (_, i) => (i / 12 - 0.5) * p.gap);
+/** the bulbs by the buggies for hire: over the table, and along the posts behind them (the thing's own metres) */
+export const rideBulbs = (t: { w?: number; n?: number }): [number, number, number][] => [[0, 2.22, 0.1], ...[0.22, 0.42, 0.62, 0.82].map((k): [number, number, number] => [(t.n ?? 1) * (1.2 + (t.w! - 1.2) * k), 2.35 - 0.3 * Math.sin(k * Math.PI), -1.15])];
+/** Every bare bulb of a camp's, all of which glow alike after dark: its strings', its sign's, and the ones hung in its tents (the plan's metres). */
+export function bulbsOf(p: CampPlan): [number, number, number][] {
+  const out = stringsOf(p).bulbs, turned = (t: { x: number; z: number; yaw: number }, x: number, y: number, z: number): void => { const c = Math.cos(t.yaw), s = Math.sin(t.yaw); out.push([t.x + x * c + z * s, y, t.z - x * s + z * c]); };
+  for (const t of p.things) if (t.what === "rides") { for (const [x, y, z] of rideBulbs(t)) turned(t, x, y, z); } else if (t.what === "sign") for (const x of signBulbs(p)) turned(t, x, 3.7, 0); else if (t.what === "cabin") turned(t, 0, 2.5, (t.d ?? 2.5) / 2 + 0.3);
+  for (const t of p.tents) if (t.door > 0) for (const [x, y, z] of lampsOf(t)) turned(t, x, y, z);
+  return out;
+}
+
+/** the strings of bulbs: each pole's top, and every bulb on each string between two of them (the plan's metres; the same each time) */
+export function stringsOf(p: CampPlan): { tops: [number, number, number][]; bulbs: [number, number, number][] } {
+  const r = seeded(p.seed * 29 + 11), H = p.kind === "hire" ? 4 : 3.3, tops = p.poles.map(([x, z]) => [x + span(r, -0.08, 0.08), H + span(r, -0.2, 0.2), z] as [number, number, number]), bulbs: [number, number, number][] = [];
+  for (const [i, j] of p.strings) {
+    const a = tops[i]!, b = tops[j]!, { n, sag } = stringOf(a, b);
+    for (let k = 1; k < n; k++) { const t = k / n; bulbs.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t) - 0.07, a[2] + (b[2] - a[2]) * t]); }
+  }
+  return { tops, bulbs };
+}
+/** a string from a to b: how many spaces between its bulbs, and how far it hangs down in the middle */
+export function stringOf(a: readonly number[], b: readonly number[]): { n: number; sag: number } {
+  const L = Math.hypot(a[0]! - b[0]!, a[2]! - b[2]!);
+  return { n: Math.max(2, Math.round(L / 1.05)), sag: 0.045 * L };
 }
 
 /** where the light in a tent comes from for somebody at the plan's (x, z): by its middle, over them or as near as its lamps hang */
@@ -148,7 +186,7 @@ export function campPlan(kind: CampKind, seed: number): CampPlan {
   const j = () => span(r, -0.05, 0.05), F = (x: number) => x * flip, back = -d / 2;
   const p: CampPlan = {
     kind, seed, w, d, fence: "none", fenceDye: "plain", gate: 0, gap: 4.6, tents: [], seats: [], fire: { x: 0, z: 0, r: 0.6, kind: "bricks" }, things: [], cars: [], poles: [], strings: [],
-    name: NAMES[(seed * 5) % NAMES.length]!, tea: { x: 0, z: 0, yaw: 0 }, play: [0, 0], who: "family",
+    name: NAMES[(seed * 5) % NAMES.length]!, tea: { x: 0, z: 0, yaw: 0 }, play: [0, 0], rides: [], keeper: { x: 0, z: 0, yaw: 0 }, who: "family",
   };
   const thing = (what: Thing["what"], x: number, z: number, yaw = 0, o: Partial<Thing> = {}) => { p.things.push({ what, x, z, yaw, ...o }); };
   const sleep = (x: number, z: number, yaw: number, o: Partial<Tent> = {}) => p.tents.push(tent({ use: "sleep", x, z, yaw: yaw + j(), w: span(r, 3.6, 4.6), d: span(r, 3.8, 4.8), wall: 1.75, door: r() < 0.6 ? 1.1 : 0, lit: r() < 0.55, ...o }));
@@ -231,6 +269,14 @@ export function campPlan(kind: CampKind, seed: number): CampPlan {
   const side = kind === "hire" ? -flip : flip;
   thing("generator", side * (w / 2 + 4.2), span(r, -d * 0.2, d * 0.1), span(r, -0.3, 0.3)); thing("tank", side * (w / 2 + 3.6), back + 3.4, 0, { n: r() < 0.4 ? 2 : 1 });
   if (kind === "hire") cars(2, F(-14), d / 2 + 5, F(-3.4), 0); else if (r() < 0.7) cars(1, p.gate - F(8), d / 2 + 4.6, 0, 1.4);
+  // the ones let by the night, and a yard here and there, have buggies and quads out in front, on the side away from the parked cars
+  if (kind === "hire" || (kind === "yard" && seed % 2 === 0)) {
+    const at = p.gate + flip * (p.gap / 2 + 2.6), z = d / 2 + 4.4, row = kind === "hire" ? ["buggy", "quad", "quad", "buggy", "quad"] as const : ["quad", "buggy", "quad", "quad"] as const;
+    let x = at + flip * 2.4;
+    row.forEach((what, i) => { const half = what === "buggy" ? 1.35 : 1; x += flip * half; p.rides.push({ x, z: z + ((seed * 7 + i * 5) % 4) * 0.12, yaw: (((seed + i * 3) % 5) - 2) * 0.035, what, paint: (seed + i * (what === "buggy" ? 2 : 1)) % 6 }); x += flip * half; });
+    thing("rides", at, z - 1, 0, { w: Math.abs(x - at), n: flip });
+    p.keeper = { x: at - flip * 0.1, z: z + 0.35, yaw: 0 };
+  }
   p.seats = seatsOf(p, r);
   // the host sits on his heels by the coals of the first sitting tent, his back to a side, not to his guests
   const t = p.tents[0]!, [hx, hz] = hearthOf(t), [x, z] = inTent(t, hx + 1.05, hz + 0.1);

@@ -73,7 +73,7 @@ const knot = (w: Driver): number => (luck(w) * 2 - 1) * DRIFT_MOST;
 /** how each kind of vehicle's drivers lean: the middle of how bold they are, how far either side of it they go, and the share of them who are learners or elderly */
 const LEAN: Record<Category, readonly [mid: number, spread: number, slow: number]> = {
   suv: [0.5, 0.42, 0.07], luxury_suv: [0.66, 0.34, 0.03], pickup: [0.52, 0.42, 0.04], sedan: [0.46, 0.42, 0.1], hatchback: [0.36, 0.34, 0.2], coupe: [0.76, 0.24, 0.01],
-  van: [0.42, 0.3, 0.02], taxi: [0.5, 0.3, 0], bus: [0.28, 0.16, 0], truck: [0.22, 0.18, 0], motorbike: [0.66, 0.3, 0],
+  van: [0.42, 0.3, 0.02], taxi: [0.5, 0.3, 0], bus: [0.28, 0.16, 0], truck: [0.22, 0.18, 0], motorbike: [0.66, 0.3, 0], sand: [0.6, 0.3, 0],
 };
 
 /** how a driver signals: in good time; only as they start across; not at all */

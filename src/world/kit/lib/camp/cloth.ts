@@ -45,6 +45,7 @@ function* steps(): Generator<void, void, unknown> {
 function clothMaterial(name: string, wire: boolean): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, transparent: wire, depthWrite: !wire, side: wire ? THREE.DoubleSide : THREE.FrontSide });
   m.name = name;
+  m.defines = { ...m.defines, CAMP_CLOTH: 1 };
   m.onBeforeCompile = sh => {
     if (!TEX.value) for (const s = steps(); !s.next().done;);
     sh.uniforms.campTex = TEX;

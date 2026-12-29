@@ -93,6 +93,8 @@ import { RealInteriors } from "./interiors/RealInteriors";
 import { DoorPrompt } from "./interiors/prompt";
 import { BodyLife } from "../../game/body/BodyLife";
 import { CampLife } from "../../game/camp/CampLife";
+import { DugIn, SandHire } from "../../game/camp/SandHire";
+import { parkedPlate } from "../traffic/plates";
 import { hemmed, InHand } from "../../game/body/InHand";
 import { People } from "../../game/body/People";
 import { Things } from "../../game/body/Things";
@@ -493,7 +495,9 @@ export async function startReal(s: Shared): Promise<void> {
   const sound = new Soundscape({
     roads, floorAt, coastAt: (x, z) => rw.coastAt(x, z), traffic, planes, mobile: quality.mobile,
     // (how busy a street sounds: by who's about in it)
-    bustleAt: (x, z) => { let n = 0; for (const w of crowd?.people ?? []) { const q = w.c.root.position; if ((q.x - x) ** 2 + (q.z - z) ** 2 < 60 * 60) n++; } return Math.min(1, n / 14); },
+    bustleAt: (x, z) => { if (camps?.company) return 0; let n = 0; for (const w of crowd?.people ?? []) { const q = w.c.root.position; if ((q.x - x) ** 2 + (q.z - z) ** 2 < 60 * 60) n++; } return Math.min(1, n / 14); },
+    // (at a camp it's the few by its fire that are heard, low, not a street's crowd)
+    company: () => camps?.company ?? 0,
     urbanAt: (x, z) => { const [i, j] = tileOf(x, z), k = tileKey(i, j); let u = urbanCache.get(k); if (u === undefined) urbanCache.set(k, u = urbanAt(x, z)); return u; },
   });
   // (rain, and thunder after its lightning)
@@ -574,7 +578,7 @@ export async function startReal(s: Shared): Promise<void> {
   /** your own cars, standing, on the people's map */
   const stoodCars = new StoodCars(foot, (q, r) => drive.near(q, r));
   // what he leaves behind him: wet footprints after a swim, his shoes' marks in the sand
-  const SOFT = new Set(["sand", "dirt", "sabkha"]), traces = new Traces(scene, player, (x, z) => !rooms?.inside && SOFT.has(underWheel(x, player.character.root.position.y, z))), _toe = new THREE.Vector3(), _heel = new THREE.Vector3();
+  const SOFT = new Set(["sand", "dune", "dirt", "sabkha"]), traces = new Traces(scene, player, (x, z) => !rooms?.inside && SOFT.has(underWheel(x, player.character.root.position.y, z))), _toe = new THREE.Vector3(), _heel = new THREE.Vector3();
   player.onStep = (x, z, loud, foot) => {
     if (foot !== undefined) { const s = foot ? "r" : "l", ball = player.character.bone(`ball_${s}`), ankle = player.character.bone(`foot_${s}`); if (ball && ankle) { ball.getWorldPosition(_toe).lerp(ankle.getWorldPosition(_heel), 0.42); _toe.y = player.character.root.position.y; traces.step(s, _toe); } }
     const g = underWheel(x, player.character.root.position.y, z); sound.step(x, z, g !== "tarmac" && g !== "paving" && !rooms?.inside, loud);
@@ -666,6 +670,8 @@ export async function startReal(s: Shared): Promise<void> {
   const inHand = new InHand(scene);
   /** the people at the winter camps, and what they pour you (game/camp) */
   let camps: CampLife | null = null;
+  /** the buggies and quads some of them hire out, and a car dug in in the sand dug out again */
+  let sandHire: SandHire | null = null, dugIn: DugIn | null = null;
   const campLook = new THREE.Vector3();
   if (!source.fixture) void import("../../game/services/live/start").then(m => {
     services = m.startServices({
@@ -714,8 +720,19 @@ export async function startReal(s: Shared): Promise<void> {
       dropped: (x, y, z) => { for (const w of crowd.people) { const at = w.c.root.position; if (!w.away && w.mode === "walk" && at.y < y && Math.hypot(at.x - x, at.z - z) < 4) crowd.stay(w, 2.5, Math.atan2(x - at.x, z - at.z)); } } });
     camps = lifeOn ? new CampLife({
       fires: campFires, crowd, player, foot, prompt: (key, p) => mine.world.prompt(key, p), come: (at, face, women) => mine.world.camper(at, face, women),
-      tell: (who, t) => f.tell(who, t), hour: () => env.timeOfDay, mobile: quality.mobile, seen: (x, z) => { const c = camera.position, d = camera.getWorldDirection(campLook), a = x - c.x, b = z - c.z, l = Math.hypot(a, b); return l < 110 && (a * d.x + b * d.z) / Math.max(l, 0.1) > 0.45 * Math.hypot(d.x, d.z); }, hold: what => { inHand.what = what; },
+      tell: (who, t) => f.tell(who, t), hour: () => env.timeOfDay, mobile: quality.mobile, things: () => things, seen: (x, z) => { const c = camera.position, d = camera.getWorldDirection(campLook), a = x - c.x, b = z - c.z, l = Math.hypot(a, b); return l < 110 && (a * d.x + b * d.z) / Math.max(l, 0.1) > 0.45 * Math.hypot(d.x, d.z); }, hold: what => { inHand.what = what; },
     }) : null;
+    const onScreen = (x: number, z: number, far: number): boolean => { const c = camera.position, d = camera.getWorldDirection(campLook), a = x - c.x, b = z - c.z, l = Math.hypot(a, b); return l < far && (a * d.x + b * d.z) / Math.max(l, 0.1) > 0.45 * Math.hypot(d.x, d.z); };
+    sandHire = new SandHire({
+      camps: campFires.all, put: (id, variant, plate, x, z, yaw) => drive.services.put(id, variant, plate, x, z, yaw, true), plate: (x, z) => parkedPlate(x, z, "sand"),
+      take: id => drive.services.take(id), get: id => drive.services.get(id), keep: (id, on) => drive.services.keep(id, on), prompt: (key, p) => mine.world.prompt(key, p),
+      pay: (what, fils) => own.money.pay(own.money.ref("hire"), what, fils), come: (at, face) => mine.world.camper(at, face, false), tell: t => f.tell("them", t), toast: t => hud.toast(own.settings.pick(t)),
+      give: () => player.manners.start("give", 1.4), you: () => player.character.root.position, hour: () => env.timeOfDay, seen: (x, z) => onScreen(x, z, 75),
+    });
+    dugIn = new DugIn({
+      car: () => drive.services.last(), freed: id => drive.services.freed(id), prompt: (key, p) => mine.world.prompt(key, p), toast: t => hud.toast(own.settings.pick(t)),
+      dig: secs => player.manners.start("knees", secs), you: () => player.character.root.position,
+    });
     rest = new Rest({ input, player, life, camp: (x, z, r) => camps?.seat(x, z, r) ?? null, inside: (x, z, r) => rooms?.spotsNear(x, z, r, ["seat", "table"]) ?? [], cast: (from, dir, far) => probe.cast(from, dir, far), prompt: (key, p) => mine.world.prompt(key, p) });
     const d = day = new Everyday({
       player, vitals: b.vitals, life, save: own.save, toast: t => hud.toast(t), say: t => own.settings.pick(t), pay: (what, fils) => own.money.pay(own.money.ref("cup"), what, fils),
@@ -751,7 +768,7 @@ export async function startReal(s: Shared): Promise<void> {
       } : null);
     };
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures, rest, ledges, pushing, reading, day, things, stranded, traces, camps });
+    if (pg) Object.assign(pg, { services, body, folk, trouble, gestures, rest, ledges, pushing, reading, day, things, stranded, traces, camps, sandHire });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -979,6 +996,7 @@ export async function startReal(s: Shared): Promise<void> {
         services.world.prompt("towel", rear && Math.hypot(rear.x - me.x, rear.z - me.z) < 1.5 ? { text: both("Dry off", "نشّف"), at: () => rear, r: 1.8, act: () => { if (!player.manners.busy) { player.manners.start("brush", 2.1); traces.wet = 0; services?.world.prompt("towel", null); } } } : null);
       }
     }
+    if (!paused) { const free = !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !player.perch; sandHire?.update(animDt, free); dugIn?.update(animDt, free); }
     if (!paused) camps?.update(animDt, !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !folk?.on);
     if (!paused) things?.update(animDt, raw, { free: !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !player.perch, building: rooms?.inside?.kind ?? null, till: here.till });
     if (gestures && body) gestures.update(paused ? 0 : animDt, real, {

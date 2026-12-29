@@ -32,7 +32,8 @@ export interface CampWorld {
   seen: (x: number, z: number) => boolean;
   /** what he's been given to drink */
   hold: (what: Pour) => void;
-  sound?: (x: number, z: number) => void;
+  /** what he can carry in his arms (game/body/Things) */
+  things?: () => { readonly busy: boolean; readonly carrying: string | null; give(kind: "wood"): boolean; use(): void } | null;
 }
 
 /** how full they are through the day, 0 … 1 */
@@ -90,7 +91,7 @@ const HEALTH = [T("Good health to you.", "بالعافية"), T("Your health.", 
 const WARM = [T("God give you strength!", "عساك على القوة"), T("That's it, that's a fire!", "إي هذي النار ولا بلاش"), T("Well done. Come, sit by it.", "كفو، تعال اقعد يمها")];
 const BYE = [T("Go safely. The camp's yours.", "بحفظ الله، المخيم مخيمك"), T("Come again, any night.", "لا تقطعنا، حياك أي ليلة")];
 const TAKE: Record<Pour, Text> = { gahwa: T("Take the coffee", "خذ القهوة"), tea: T("Take the tea", "خذ الچاي"), karak: T("Take the karak", "خذ الكرك") };
-const SIT_FIRE = T("Sit by the fire", "اقعد يم النار"), SIT = T("Sit down", "اقعد"), LOG = T("Put wood on the fire", "حط حطب على النار");
+const SIT_FIRE = T("Sit by the fire", "اقعد يم النار"), SIT = T("Sit down", "اقعد"), LOG = T("Put wood on the fire", "حط حطب على النار"), TAKE_WOOD = T("Take some firewood", "خذ حطب");
 
 interface Someone { part: Part; e: Extra | null; wait: number; was: BodyParams | null; run: number; x: number; z: number }
 type Serving = { step: "pour" | "come" | "offer" | "back"; t: number; what: Pour } | null;
@@ -153,7 +154,7 @@ export class CampLife {
     const f = this.at;
     this.took -= dt;
     this.inTent = this.byTent = false;
-    if (!f) return;
+    if (!f) { this.company = 0; return; }
     const [u, v] = this.plan(f, p.x, p.z);
     this.inTent = tentAt(f.plan, u, v) >= 0;
     this.byTent = this.inTent || f.plan.tents.some(t => { const c = Math.cos(t.yaw), s = Math.sin(t.yaw), a = u - t.x, b = v - t.z; return Math.abs(a * c - b * s) < t.w / 2 + 4 && Math.abs(a * s + b * c) < t.d / 2 + 4; });
@@ -165,13 +166,31 @@ export class CampLife {
     if ((this.cast += step) > 12) { this.cast = 0; this.recast(f); }
     this.slow = 0;
     this.fill(step, p);
+    let talk = 0;
+    for (const s of this.people) if (s.e?.here && s.part.who !== "child") talk += Math.max(0, 1 - Math.hypot(s.e.x - p.x, s.e.z - p.z) / 24);
+    this.company = Math.min(1, Math.max(0, talk - 0.8) / 4);
     this.talk(step);
     this.host(step, free, p);
     this.greet(p);
-    // a log on the fire
-    const d = Math.hypot(f.x - p.x, f.z - p.z);
-    this.o.prompt("camp-fire", free && !player.perch && d < f.plan.fire.r + 1.5 && fires.fedFor(f) > 45 && this.log < 0 ? { text: LOG, at: () => d < f.plan.fire.r + 0.95 ? p : f, r: f.plan.fire.r + 1.5, act: () => { this.o.prompt("camp-fire", null); player.manners.start("give", 1.2); this.log = 0; } } : null);
+    this.wood(f, p, free, u, v);
   }
+  /**
+   * Wood for the fire: a stick or two from where he stands by it (unless a chair he'd rather sit on is nearer than the
+   * flames), or an armful from the pile, carried over.
+   */
+  private wood(f: CampFire, p: THREE.Vector3, free: boolean, u: number, v: number): void {
+    const { fires, player, prompt, things } = this.o, d = Math.hypot(f.x - p.x, f.z - p.z), r = f.plan.fire.r, arms = things?.() ?? null, laden = arms?.carrying === "wood";
+    const by = free && !player.perch && this.log < 0 && d < r + 1.9, chair = by && !laden ? this.seat(p.x, p.z, 0.72) : null;
+    prompt("camp-fire", by && (laden || !arms?.busy && fires.fedFor(f) > 45 && !chair) ? { text: LOG, at: () => p, r: r + 1.9, act: () => {
+      prompt("camp-fire", null);
+      if (laden) arms!.use();
+      player.manners.start("give", 1.2); this.log = 0;
+    } } : null);
+    const pile = f.plan.things.find(t => t.what === "wood"), far = pile ? Math.hypot(pile.x - u, pile.z - v) : Infinity;
+    prompt("camp-wood", pile && free && !player.perch && arms && !arms.busy && far < 1.9 ? { text: TAKE_WOOD, at: () => p, r: 2, act: () => { if (arms.give("wood")) prompt("camp-wood", null); } } : null);
+  }
+  /** how much talk there is to hear from where he is, 0 … 1: those who aren't children, near by and awake to it */
+  company = 0;
 
   private plan(f: CampFire, x: number, z: number): [number, number] {
     const c = Math.cos(f.site.yaw), n = Math.sin(f.site.yaw), dx = x - f.site.x, dz = z - f.site.z;
@@ -202,7 +221,7 @@ export class CampLife {
   private go(f: CampFire | null): void {
     for (const s of this.people) this.home(s);
     this.people = []; this.at = f; this.serving = null; this.greeted = false; this.thirsty = 0; this.served = 0; this.bye = 0; this.here = 0; this.cast = 0;
-    this.o.prompt("camp-fire", null); this.o.prompt("camp-tea", null);
+    this.o.prompt("camp-fire", null); this.o.prompt("camp-tea", null); this.o.prompt("camp-wood", null);
     if (f) this.people = this.casting(f).map(part => this.someone(f, part));
   }
   private casting(f: CampFire): Part[] { return castOf(f.plan, this.o.mobile ? 8 : 14, this.o.hour()); }

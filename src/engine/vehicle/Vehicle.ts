@@ -185,7 +185,7 @@ export class Vehicle {
       this.abs.push(0);
       this.tyreState.push({
         ground: "tarmac", grip: 1, roll: this.kind.roll, gx: s.gripLong, gy: s.gripLat[w.front ? 0 : 1], rest: a.load, felt: 1, step: -1, long: 0, lat: 0, usedX: 0, usedY: 0,
-        kappa: 0, alpha: 0, slip: 0, slide: 0, load: a.load, squash: tyreSquash(a, a.load), wait: this.tyreState.length * 2,
+        kappa: 0, alpha: 0, slip: 0, slide: 0, load: a.load, squash: tyreSquash(a, a.load), wait: this.tyreState.length * 2, sunk: 0,
       });
     }
     cs.mDifferentials.clear();
@@ -430,7 +430,8 @@ export class Vehicle {
       // (how much the driven wheels are spinning: under power, faster than the ground)
       if (d.forward !== 0 && contact && (ws.front ? s.split > 0 : s.split < 1)) { slips += Math.max(0, (Math.sign(d.forward) * (w.GetAngularVelocity() * ws.radius - v)) / Math.max(4, fast)); driven++; }
       // (sand ploughed aside drags the more the faster it's done)
-      most += t.roll * t.load * (contact ? (t.ground === "sand" ? 1 + (fast / 20) ** 2 : 1) : 0);
+      most += t.roll * t.load * (contact ? (t.ground === "sand" || t.ground === "dune" ? 1 + (fast / 20) ** 2 : 1) : 0);
+      if (contact || t.sunk > 0) most += this.sinkIn(i, t, contact, fast, dt) * t.load;
       // (what the axle's tyres can put down)
       if (contact) hold[ws.front ? 0 : 1]! += t.load * loadShare(t.felt, this.kind.load) * t.grip * t.gx * Math.sqrt(Math.max(0.1, 1 - Math.min(1, t.usedY) ** 2)) * ws.radius * bite;
     }
@@ -589,6 +590,7 @@ export class Vehicle {
 
   /** What each wheel's on: one of them asked about each step or two, in turn. */
   private surfaces(): void {
+    if (this.boards > 0 && Math.abs(this.forwardSpeed) > 0.5) this.boards -= 1 / 60;
     for (let i = 0; i < this.tyreState.length; i++) {
       const t = this.tyreState[i]!;
       if (--t.wait > 0) continue;
@@ -597,8 +599,37 @@ export class Vehicle {
       if (this.ground && w.HasContact()) { const p = w.GetContactPosition(); t.ground = this.ground(p.GetX(), p.GetY(), p.GetZ()); }
       const g = onGround(this.kind, t.ground, this.wet);
       t.grip = g.grip; t.roll = g.roll;
+      // (a dune's slip face, at the steepest sand will lie: it runs away from under a wheel, and the car goes down with it)
+      if (t.ground === "dune") { const lean = this.up().y, steep = Math.min(1, Math.max(0, (0.914 - lean) / 0.05)); t.grip *= 1 - 0.38 * steep; }
+      // (on the boards)
+      if (this.boards > 0 && w.HasContact()) { t.grip = Math.max(t.grip, 0.62); t.roll = Math.min(t.roll, 0.05); }
     }
   }
+
+  /**
+   * How a wheel stands in deep sand (a dune's, "dune"): a little way in rolling over it, further in the harder it's pressed and
+   * the narrower its tyre, and digging itself down where it spins and the car doesn't go; it comes up out of its own hole as it
+   * rolls on. The wheel's nearer the ground by as much, and is dragged by the sand banked up before it (× its load, what's given back).
+   */
+  private sinkIn(i: number, t: TyreState, contact: boolean, fast: number, dt: number): number {
+    const ws = this.spec.wheels[i]!;
+    if (contact && t.ground === "dune" && this.boards <= 0) {
+      const soft = this.kind === TYRES.dune, stood = Math.min(0.14, (t.load / (ws.width * ws.radius)) * SINKS) * (soft ? 0.6 : this.kind === TYRES.at ? 0.8 : 1);
+      // (planing: fast enough and it rides up over it)
+      const rest = stood * (1 - 0.6 * Math.min(1, fast / 12)), dig = Math.max(0, t.slide - 1.5) * Math.max(0, 1 - fast / 5) * (soft ? 0.006 : 0.014);
+      t.sunk += dig * dt + (rest - t.sunk) * Math.min(1, dt * (t.sunk < rest ? 3 : 0.05 + fast * 0.9));
+      t.sunk = Math.min(ws.radius * (soft ? 0.42 : 0.55), t.sunk);
+    } else t.sunk = Math.max(0, t.sunk - dt * (contact ? 0.6 : 0.3));
+    this.wheelSettings[i]!.mRadius = ws.radius - t.sunk;
+    return contact ? (t.sunk / ws.radius) * BANKED : 0;
+  }
+  /** How far a wheel's sunk in the sand now, m. */
+  sunk(i: number): number { return this.tyreState[i]!.sunk; }
+  /** As deep as it was left standing. */
+  sinkTo(d: readonly number[]): void { this.tyreState.forEach((t, i) => { t.sunk = d[i] ?? 0; }); }
+  /** Dug out: its wheels up on the sand again, boards under them to drive off on (a few seconds of rolling, and they're behind it). */
+  freed(): void { this.boards = 5; for (const t of this.tyreState) { t.sunk = 0; t.wait = 0; } }
+  private boards = 0;
 
   /** how fast the treads are going round in a burnout, m/s (0: not in one) */
   private whirled = 0;
@@ -774,8 +805,12 @@ export const newContact = (): TyreContact => ({ on: false, x: 0, y: 0, z: 0, nx:
 interface TyreState {
   ground: Ground; grip: number; roll: number; gx: number; gy: number; rest: number; felt: number; step: number;
   long: number; lat: number; usedX: number; usedY: number; kappa: number; alpha: number; slip: number; slide: number; load: number; squash: number; wait: number;
+  /** how far down in the sand it is, m */
+  sunk: number;
 }
 
+/** how far a wheel stands in deep sand for each N on each m² of its tyre's shadow, m; and what the sand banked before one sunk to its hub drags it by, × its load */
+const SINKS = 1.3e-6, BANKED = 0.42;
 /** the air's density, kg/m³ (a warm day) */
 const AIR = 1.18;
 /** traction control eases the throttle past this much slip */

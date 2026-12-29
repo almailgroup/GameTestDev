@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { ENV } from "../env/shared";
 import type { NightLights } from "../env/NightLights";
 import { campOf } from "./camps";
-import { lampBy, tentAt, type CampPlan } from "../kit/lib/camp/plan";
+import { LAMPS, TENTS } from "../env/lampMap";
+import { bulbsOf, hearthOf, lampBy, tentAt, type CampPlan, type Tent } from "../kit/lib/camp/plan";
 import { sitePoint, type Site } from "./sites";
 
 /**
@@ -14,6 +15,10 @@ import { sitePoint, type Site } from "./sites";
  * They're lit at dusk and let die after midnight; wood put on one (`feed`) makes it leap up, whatever the hour.
  */
 const MOST = 5, FLAMES = 3, SPARKS = 12, PUFFS = 9;
+/** how far off the bulbs are seen to glow, m (fading over the last third) */
+const BULBS_SEEN = 1500;
+/** how brightly a lit tent's lamps light whatever's in it, at night, all round (lampMap.ts); and its coals */
+const TENT_LIGHT = 1.15, COALS = 0.55;
 /** how far off a fire's still drawn, m */
 const SEEN = 420;
 /** how high they burn through the day (as the sound of them goes: engine/audio/mix.ts `fire`) */
@@ -127,6 +132,37 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+/** a bulb's glow: the same for every one of them, about half a metre across; far off a point of light, fainter the further */
+const BULB_VERT = /* glsl */ `
+uniform float uScale;
+varying float vK;
+#include <fog_pars_vertex>
+void main() {
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  float off = length(mvPosition.xyz), s = 0.56 * uScale / max(-mvPosition.z, 0.1);
+  // (drawn a little nearer than the bulb, or the bulb hides it)
+  mvPosition.xyz *= max(off - 0.2, 0.05) / max(off, 0.05);
+  gl_Position = off < ${BULBS_SEEN.toFixed(1)} && position.y > -9000.0 ? projectionMatrix * mvPosition : vec4(2.0, 2.0, 2.0, 1.0);
+  // (never smaller than its few dots can show: as much light in all as it had, down to a tenth)
+  vK = clamp(s * s / 9.0, 0.10, 1.0) * (1.0 - smoothstep(${(BULBS_SEEN * 0.66).toFixed(1)}, ${BULBS_SEEN.toFixed(1)}, off));
+  gl_PointSize = clamp(s, 3.0, 96.0);
+  #include <fog_vertex>
+}`;
+const BULB_FRAG = /* glsl */ `
+uniform float uNight;
+varying float vK;
+#include <fog_pars_fragment>
+void main() {
+  vec2 c = gl_PointCoord * 2.0 - 1.0;
+  float r2 = dot(c, c);
+  if (r2 > 1.0) discard;
+  float a = 0.62 * exp(-r2 * 5.0) * (1.0 - r2) + 0.5 * exp(-r2 * 60.0);
+  #ifdef USE_FOG
+  a *= 1.0 - 0.85 * fogAmount();
+  #endif
+  gl_FragColor = vec4(vec3(1.0, 0.62, 0.30) * (a * vK * uNight), 1.0);
+}`;
+
 /** soft noise that repeats, two of it: three sizes of lumps in each */
 function noise(n = 128): THREE.DataTexture {
   const out = new Uint8Array(n * n * 2), fade = (t: number) => t * t * (3 - 2 * t);
@@ -154,6 +190,11 @@ export class CampFires {
   private look = 0;
   private now = 0;
   private readonly lamp = { x: 0, y: 0, z: 0, i: 0 };
+  /** every camp's bulbs' glow, in one draw */
+  readonly bulbs: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private readonly strung: { f: CampFire; from: number; n: number; y: number }[] = [];
+  /** the lit tents nearest you */
+  private tents: { t: Tent; f: CampFire; x: number; z: number; d: number }[] = [];
 
   constructor(private readonly o: { scene: THREE.Scene; lamps: NightLights; sites: readonly Site[]; ground: (s: Site) => number }) {
     for (const s of o.sites) {
@@ -179,6 +220,49 @@ export class CampFires {
     this.mesh.renderOrder = 7;
     this.mesh.visible = false;
     o.scene.add(this.mesh);
+    // the bulbs (their camp's ground is known once you've come near it: till then they aren't drawn)
+    const at: number[] = [];
+    for (const f of this.all) { const l = bulbsOf(f.plan); this.strung.push({ f, from: at.length / 3, n: l.length, y: NaN }); for (const [x, , z] of l) { const [a, b] = sitePoint(f.site, x, z); at.push(a, -1e4, b); } }
+    const bg = new THREE.BufferGeometry();
+    bg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(at), 3));
+    this.bulbs = new THREE.Points(bg, new THREE.ShaderMaterial({ vertexShader: BULB_VERT, fragmentShader: BULB_FRAG, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uNight: ENV.night, uScale: { value: 500 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: true }));
+    this.bulbs.name = "camp bulbs"; this.bulbs.frustumCulled = false; this.bulbs.renderOrder = 3; this.bulbs.visible = false; this.bulbs.raycast = () => {};
+    const size = new THREE.Vector2();
+    this.bulbs.onBeforeRender = (r, _s, cam) => { this.bulbs.material.uniforms.uScale!.value = (r.getRenderTarget()?.height ?? r.getDrawingBufferSize(size).y) / 2 * cam.projectionMatrix.elements[5]!; };
+    o.scene.add(this.bulbs);
+  }
+
+  /** The bulbs of the camps within sight, each at its own height once its ground's known; and which tents are lit round you. */
+  private string(you: { x: number; z: number }): void {
+    const pos = this.bulbs.geometry.getAttribute("position") as THREE.BufferAttribute;
+    let any = false;
+    for (const s of this.strung) {
+      if (Math.hypot(s.f.x - you.x, s.f.z - you.z) > BULBS_SEEN) continue;
+      any = true;
+      const y = this.o.ground(s.f.site);
+      if (Math.abs(y - s.y) < 0.02) continue;
+      s.y = y;
+      bulbsOf(s.f.plan).forEach((b, i) => pos.setY(s.from + i, y + b[1]));
+      pos.addUpdateRange(s.from * 3, s.n * 3); pos.needsUpdate = true;
+    }
+    this.bulbs.visible = any && ENV.night.value > 0.02;
+    this.tents = [];
+    for (const f of this.near) if (Math.hypot(f.x - you.x, f.z - you.z) < 90) for (const t of f.plan.tents) if (t.lit) { const [x, z] = sitePoint(f.site, t.x, t.z); this.tents.push({ t, f, x, z, d: Math.max(0, Math.hypot(x - you.x, z - you.z) - t.w / 2) }); }
+    this.tents.sort((a, b) => a.d - b.d);
+  }
+  /** what's in the lit tents nearest you is lit by them, not only their cloth */
+  private light(): void {
+    const night = ENV.night.value, k = TENT_LIGHT * (0.1 + 0.9 * night), C = LAMPS.uTentCoals.value;
+    C.w = 0;
+    for (let i = 0; i < TENTS; i++) {
+      const A = LAMPS.uTentAt.value[i]!, B = LAMPS.uTentIn.value[i]!, q = this.tents[i];
+      if (!q) { B.w = 0; continue; }
+      const yaw = q.f.site.yaw + q.t.yaw;
+      A.set(q.x, q.z, Math.cos(yaw), Math.sin(yaw)); B.set(q.t.w / 2 + (q.t.kind === "hair" ? 0.1 : 0), q.t.d / 2, q.f.y, k);
+      if (C.w || q.t.heat !== "coals") continue;
+      const [u, v] = hearthOf(q.t);
+      C.set(q.x + u * A.z + v * A.w, q.f.y + 0.4, q.z - u * A.w + v * A.z, COALS * (0.3 + 0.7 * night) * (0.92 + 0.08 * Math.sin(this.now * 2.3) * Math.sin(this.now * 0.9 + 1)));
+    }
   }
 
   /** wood on it */
@@ -198,8 +282,10 @@ export class CampFires {
       this.look = 20;
       this.near = this.all.filter(f => Math.hypot(f.x - you.x, f.z - you.z) < SEEN).sort((a, b) => Math.hypot(a.x - you.x, a.z - you.z) - Math.hypot(b.x - you.x, b.z - you.z)).slice(0, MOST);
       for (const f of this.near) f.y = this.o.ground(f.site);
+      this.string(you);
     }
     this.mesh.visible = this.near.length > 0;
+    this.light();
     if (!this.near.length) { this.lamp.i = 0; return; }
     const u = this.uniforms, F = u.uFire!.value as THREE.Vector4[], H = u.uHow!.value as THREE.Vector4[], base = burnAt(hour);
     u.uNoise!.value ??= noise();
@@ -240,6 +326,7 @@ export class CampFires {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
+    this.bulbs.removeFromParent(); this.bulbs.geometry.dispose(); this.bulbs.material.dispose();
     (this.uniforms.uNoise!.value as THREE.Texture | null)?.dispose();
   }
 }

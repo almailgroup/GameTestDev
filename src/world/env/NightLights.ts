@@ -185,14 +185,14 @@ export class NightLights implements LampSource {
   /**
    * Lamps that come and go together (a streamed tile's): x, y, z of each head's bulb, flat. Again
    * under the same key, they replace the ones there were. (The very same lamps, as when a far tile comes near and its
-   * posts are put up: nothing's touched, and the map isn't drawn again for them.)
+   * posts are put up: nothing's touched, and the map isn't drawn again for them.) `glow`: as `add`'s.
    */
-  addGroup(key: string, flat: ArrayLike<number>, ground?: LampGround, kind: LampKind = "post"): void {
+  addGroup(key: string, flat: ArrayLike<number>, ground?: LampGround, kind: LampKind = "post", glow = true): void {
     if (this.stands(key, flat, ground, kind)) return;
     this.removeGroup(key);
     this.room(this.count + Math.max(0, flat.length / 3 - this.free));
     const ids: number[] = [];
-    for (let k = 0; k + 2 < flat.length; k += 3) ids.push(this.place(flat[k]!, flat[k + 1]!, flat[k + 2]!, ground, true, kind));
+    for (let k = 0; k + 2 < flat.length; k += 3) ids.push(this.place(flat[k]!, flat[k + 1]!, flat[k + 2]!, ground, glow, kind));
     this.groups.set(key, ids);
     this.touched(ids);
   }

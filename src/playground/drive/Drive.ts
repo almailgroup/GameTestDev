@@ -18,7 +18,8 @@ import { rng } from "../../world/kit/Kit";
 import type { Road } from "../../world/traffic/roads";
 import type { CarSpot } from "../../world/env/carSpots";
 import { carLods, kindOrNull, pickVariant, vehicleKind, type CarLods, type VehicleKind } from "../../world/traffic/vehicles";
-import { MODELS, mixOf, pickModel, type Want } from "../../world/traffic/catalog";
+import { catalogModel, MODELS, mixOf, pickModel, type Want } from "../../world/traffic/catalog";
+import { isSandKind } from "../../world/traffic/sandKinds";
 import { addCarInstances, carMaterial } from "../../world/traffic/carMaterial";
 import { WHEEL_DETAIL, WheelBatch, type WheelSpot } from "../../world/traffic/wheels";
 import { parkedPlate, PlatePair, plateFor, plateText, type PlateNo } from "../../world/traffic/plates";
@@ -202,6 +203,10 @@ interface Car {
   running?: boolean;
   /** a service has it in hand (a recovery truck at work, a car on its hook): moved by `carry`, held by nothing */
   carried?: boolean;
+  /** somebody's, for hire: not his to get into till he's paid for it (game/camp/SandHire.ts) */
+  kept?: boolean;
+  /** how deep its wheels stood in the sand when it was left, m; `boards`: dug clear since, boards laid under them to drive off on */
+  sunk?: number[]; boards?: boolean;
 }
 
 /** A vehicle as the phone's services see one (`Drive.services`). */
@@ -211,6 +216,8 @@ export interface ServiceCar {
   up: number;
   /** the water it's standing in, m, and whether it's digging itself in: its wheels turning in sand and it going nowhere */
   deep: number; bogged: boolean;
+  /** how far down in soft sand its deepest wheel is, m */
+  sunk: number;
   driven: boolean; length: number; width: number; height: number;
 }
 
@@ -251,6 +258,8 @@ const WALK_UP = 9;
 const STUCK = 1.6;
 /** at the door, its detailed model (its door, its cabin) not in yet: wait for it this long, s, then in without */
 const WAIT_FOR = 3;
+/** ground a wheel can dig itself into */
+const SINKS: ReadonlySet<Ground> = new Set<Ground>(["sand", "dune"]);
 /** (no vehicles near) */
 const NONE: Drive["debug"] = [];
 
@@ -1550,7 +1559,7 @@ export class Drive {
   private nearest(p: THREE.Vector3, heading: number): Car | null {
     const list: VehicleSpot[] = [], cars: Car[] = [];
     for (const c of this.cars) {
-      if (c.carried || (c.pos.x - p.x) ** 2 + (c.pos.z - p.z) ** 2 > 100) continue;
+      if (c.carried || c.kept || (c.pos.x - p.x) ** 2 + (c.pos.z - p.z) ** 2 > 100) continue;
       list.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, yaw: yawOf(c.rot), length: c.spec.length, width: c.spec.width, speed: this.speedOf(c) });
       cars.push(c);
     }
@@ -1581,6 +1590,9 @@ export class Drive {
     c.pos.y += 0.04;
     c.live = new Vehicle(world, c.spec, c.pos, yaw, stood ? c.rot : null);
     c.live.ground = this.o.ground ?? null;
+    if (c.sunk) c.live.sinkTo(c.sunk);
+    if (c.boards) { c.live.freed(); c.boards = false; }
+    c.sunk = undefined;
     c.unsettled = false;
     if (!stood) c.rot.setFromAxisAngle(UPV, yaw);
     c.prevPos.copy(c.pos);
@@ -1595,6 +1607,7 @@ export class Drive {
     if (!c.live) return;
     c.live.read(c.pos, c.rot);
     for (let i = 0; i < c.pose.length; i++) { c.live.wheel(i, c.pose[i]!); c.pose[i]!.spin = 0; Object.assign(c.prevPose[i]!, c.pose[i]!); }
+    if (c.pose.some((_, i) => c.live!.sunk(i) > 0.01)) c.sunk = c.pose.map((_, i) => c.live!.sunk(i));
     c.live.dispose();
     c.live = null;
     c.prevPos.copy(c.pos);
@@ -1717,7 +1730,7 @@ export class Drive {
 
   /** a driveable kind whose model is in: that model (an id; asked for, if it isn't held), or one of a category or mix from those in play, by a random number; null if there's none */
   private pick(want: DriveableName | Want, r: number): VehicleKind | null {
-    const m = MODELS.find(x => x.id === want);
+    const m = MODELS.find(x => x.id === want) ?? (isSandKind(want) ? catalogModel(want) : undefined);
     if (m && !modelReady(m.id)) wantModel(m.id);
     if (m) return modelReady(m.id) && isDriveableModel(m.id) ? vehicleKind(m.id) : null;
     const got = pickModel(r, mixOf(want as Want), x => modelReady(x.id) && isDriveableModel(x.id), modelsInPlay());
@@ -1748,13 +1761,19 @@ export class Drive {
     const rx = -Math.cos(h), rz = Math.sin(h), fx = Math.sin(h), fz = Math.cos(h);
     const side = spec.width / 2 + 1.6;
     const tries: [number, number][] = [[side, 0], [-side, 0], [0, spec.length / 2 + 2], [0, -spec.length / 2 - 2], [side + 2, 0], [-side - 2, 0], [side, 4], [-side, 4], [side, -4], [-side, -4], [side + 4, 2], [-side - 4, 2]];
-    for (const [a, b] of tries) {
-      const x = p.x + rx * a + fx * b, z = p.z + rz * a + fz * b;
-      if (!this.fits(x, z, h, spec, true)) continue;
-      const c = this.add(kind, variant, x, this.groundAt(x, z)!, z, h);
+    const places = tries.map(([a, b]) => ({ x: p.x + rx * a + fx * b, z: p.z + rz * a + fz * b, yaw: h }));
+    // (never on a camp's own ground, among its tents: outside its fence, as near him as there's room)
+    const camp = this.o.camps?.find(c => Math.hypot(c.x - p.x, c.z - p.z) < (c.r ?? 22) + 3);
+    if (camp) {
+      const r = camp.r ?? 22;
+      places.splice(0, places.length, ...parkingCandidates(camp.x, camp.z, Math.atan2(p.x - camp.x, p.z - camp.z), r + 3, r + 16, 77, 60).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)));
+    }
+    for (const { x, z, yaw } of places) {
+      if (!this.fits(x, z, yaw, spec, true)) continue;
+      const c = this.add(kind, variant, x, this.groundAt(x, z)!, z, yaw);
       c.summoned = true;
       const by = this.o.input.lastDevice;
-      this.o.toast(`A ${spec.label} is here: ${by === "touch" ? "tap Get in" : by === "controller" ? "press Y" : "press E"} beside it`);
+      this.o.toast(camp ? `A ${spec.label} is outside the camp` : `A ${spec.label} is here: ${by === "touch" ? "tap Get in" : by === "controller" ? "press Y" : "press E"} beside it`);
       return;
     }
     this.o.toast("No room for a vehicle here");
@@ -1993,6 +2012,10 @@ export class Drive {
     get: (id: number): ServiceCar | null => { const c = this.byId(id); return c ? this.serviceCar(c) : null; },
     /** the one the player's in, or was in last */
     last: (): ServiceCar | null => { if (this.driven) this.lastDriven = this.driven.id; const c = this.byId(this.lastDriven); return c ? this.serviceCar(c) : null; },
+    /** Somebody's (`on`): he can't get into it; or his to drive, from now. */
+    keep: (id: number, on: boolean): void => { const c = this.byId(id); if (c) c.kept = on; },
+    /** Its wheels dug out of the sand and boards put under them: it'll go, if it's got going before it's off them. */
+    freed: (id: number): void => { const c = this.byId(id); if (!c) return; if (c.live) c.live.freed(); else { c.sunk = undefined; c.boards = true; } if (id === this.lastDriven) this.digging = 0; },
     /** its hazard lights, left on by whoever parked it */
     hazards: (id: number, on: boolean): void => { const c = this.byId(id); if (c) c.hazards = on; },
     /** those stood about within `r` */
@@ -2033,7 +2056,7 @@ export class Drive {
     /** Is the driven car's engine digging it in? (looked at a few times a second) */
     dig: (dt: number): void => {
       const c = this.driven, live = c?.live;
-      const stuck = !!live && !this.board && Math.abs(this.lastIn.forward) > 0.4 && Math.abs(live.forwardSpeed) < 0.8 && uprightness(c.rot) > 0.6 && (this.o.ground ?? ON_TARMAC)(c.pos.x, c.pos.y, c.pos.z) === "sand";
+      const stuck = !!live && !this.board && Math.abs(this.lastIn.forward) > 0.4 && Math.abs(live.forwardSpeed) < 0.8 && uprightness(c.rot) > 0.6 && SINKS.has((this.o.ground ?? ON_TARMAC)(c.pos.x, c.pos.y, c.pos.z));
       this.digging = stuck ? this.digging + dt : live && Math.abs(live.forwardSpeed) < 1.5 ? this.digging : 0;
     },
   };
@@ -2042,7 +2065,7 @@ export class Drive {
     const s = c.spec;
     return {
       id: c.id, x: c.pos.x, y: c.pos.y, z: c.pos.z, yaw: yawOf(c.rot), speed: this.speedOf(c), up: uprightness(c.rot), deep: this.depthAt(c.pos.x, c.pos.y, c.pos.z),
-      bogged: c.id === this.lastDriven && this.digging > 4, driven: c === this.driven, length: s.length, width: s.width, height: s.top,
+      bogged: c.id === this.lastDriven && this.digging > 4, sunk: c.live ? Math.max(...c.pose.map((_, i) => c.live!.sunk(i))) : Math.max(0, ...(c.sunk ?? [])), driven: c === this.driven, length: s.length, width: s.width, height: s.top,
     };
   }
 

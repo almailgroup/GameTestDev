@@ -1,7 +1,7 @@
 import type { Kit } from "../../Kit";
 import { cone, face, tube, type V3 as V } from "../desert";
-import { Cloth, type Lamp, type Piece } from "./cloth";
-import { benches, hearthOf, SEAT, seeded, type Tent } from "./plan";
+import { Cloth, type Piece } from "./cloth";
+import { benches, hearthOf, lampsOf, SEAT, seeded, type Tent } from "./plan";
 
 /**
  * A camp's tents, and what's in them. Each in its own frame, its door on +z: canvas on poles, a peak or two, walls that
@@ -12,13 +12,6 @@ const WOOD = "#8f6f47", ROPE = "#cfc3a4", STEEL = "#b9bfc3", DARK = "#2b2a2c", B
 const span = (r: () => number, a: number, b: number): number => a + (b - a) * r();
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-/** where a tent's lamps hang (its own metres) */
-export function lampsOf(t: Tent): Lamp[] {
-  if (!t.lit) return [];
-  if (t.kind === "bell") return [[0, t.top - 0.75, 0, 1.4]];
-  const n = Math.max(1, Math.round(t.w / 5)), y = t.kind === "hair" ? t.top - 0.55 : t.wall + 0.35;
-  return Array.from({ length: n }, (_, i) => [((i + 0.5) / n - 0.5) * t.w * 0.86, y, t.kind === "hair" ? 0.15 : 0, 2.1] as const);
-}
 /** half as long as its ridge */
 const ridge = (t: Tent): number => t.peaks > 1 ? Math.max(0.6, (t.w - t.d) / 2 * 0.86) : 0;
 

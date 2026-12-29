@@ -62,6 +62,9 @@ const EDGE = [0.45, 0.49] as const;
 /** where the coarse half's light fades out, off its middle, in its sides */
 const FADE = [0.42, 0.49] as const;
 
+/** how many tents are lit inside at once (a camp's sitting tents, and one more) */
+export const TENTS = 3;
+
 /** the uniforms every program shares (fog3d.ts puts them in) */
 export const LAMPS = {
   uLampMap: { value: null as THREE.Texture | null },
@@ -76,6 +79,11 @@ export const LAMPS = {
   uLampIn: { value: new THREE.Vector4(0, 0, 0, 0) },
   /** the lamp of the room you're in: x, y, z, how bright (0: none) */
   uLampRoom: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** the camps' lit tents nearest you: the middle of each and which way it's turned (x, z, cos, sin); half its width and depth, its floor's height, how bright (0: none) */
+  uTentAt: { value: Array.from({ length: TENTS }, () => new THREE.Vector4(0, 0, 1, 0)) },
+  uTentIn: { value: Array.from({ length: TENTS }, () => new THREE.Vector4(0, 0, 0, 0)) },
+  /** the coals in the nearest of them: x, y, z, how bright */
+  uTentCoals: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
 
 const PARS = /* glsl */ `
@@ -83,6 +91,7 @@ const PARS = /* glsl */ `
   uniform sampler2D uLampMap, uLampLow;
   uniform vec4 uLampNear, uLampFar, uLampIn, uLampRoom;
   uniform vec3 uLampColor;
+  uniform vec4 uTentAt[ ${TENTS} ], uTentIn[ ${TENTS} ], uTentCoals;
   // the map at (x, z): xy the way to the lamps, z their light's strength, w their height, each × the strength; low: how much stronger it is 4 m under them; k: how much of it is the coarse half's
   vec4 lampMapAt( vec2 p, out float low, out float k ) {
     vec2 a = ( p - uLampNear.xy ) * uLampNear.z, b = ( p - uLampFar.xy ) * uLampFar.z;
@@ -159,6 +168,27 @@ const LIGHT = /* glsl */ `
       RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
     }
   }
+  // in a camp's tent: what its lamps throw back off all that pale cloth, and its coals (the cloth itself has its light worked out already: camp/cloth.ts)
+  #ifndef CAMP_CLOTH
+  if ( uTentIn[ 0 ].w > 0.0 ) {
+    vec3 tentP = cameraPosition + vFogRay, tentN = ( vec4( geometryNormal, 0.0 ) * viewMatrix ).xyz;
+    for ( int i = 0; i < ${TENTS}; i ++ ) {
+      vec4 tentA = uTentAt[ i ], tentB = uTentIn[ i ];
+      vec2 q = tentP.xz - tentA.xy, t = vec2( q.x * tentA.z - q.y * tentA.w, q.x * tentA.w + q.y * tentA.z );
+      vec2 inn = 1.0 - smoothstep( vec2( - 0.35 ), vec2( 0.05 ), abs( t ) - tentB.xy );
+      float k = tentB.w * inn.x * inn.y * step( tentB.z - 0.5, tentP.y ) * step( tentP.y, tentB.z + 4.5 );
+      if ( k <= 0.0 ) continue;
+      // (the lamps hang in a row along its ridge: from the nearest of them)
+      vec2 to = vec2( clamp( t.x, - 0.7 * tentB.x, 0.7 * tentB.x ), 0.0 ) - t;
+      vec3 l = normalize( vec3( to.x * tentA.z + to.y * tentA.w, max( tentB.z + 2.5 - tentP.y, 0.4 ), - to.x * tentA.w + to.y * tentA.z ) );
+      float w = 0.5 + 0.5 * dot( tentN, l );
+      vec3 e = vec3( 1.0, 0.761, 0.479 ) * ( k * ( 0.34 + 0.66 * w * w ) );
+      if ( uTentCoals.w > 0.0 ) { vec3 c = uTentCoals.xyz - tentP; float d2 = dot( c, c ); e += vec3( 1.0, 0.40, 0.13 ) * ( uTentCoals.w * ( 0.35 + 0.65 * max( dot( tentN, c ) * inversesqrt( d2 + 1e-4 ), 0.0 ) ) / ( 0.35 + d2 ) ); }
+      reflectedLight.indirectDiffuse += LAMP_ALBEDO * e;
+      break;
+    }
+  }
+  #endif
 #endif
 
 `;

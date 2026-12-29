@@ -169,7 +169,7 @@ export class LiveWorld implements ServicesWorld {
   }
   loaded(at: Spot): boolean { return this.o.loaded(at.x, at.z); }
   street(at: Spot, within: number): (Spot & { yaw: number; off: number }) | null { return streetNear(this.o.roads(), at.x, at.z, within); }
-  desert(at: Spot): boolean { const g = this.o.groundKind(at.x, at.z); return (g === "sand" || g === "gravel" || g === "dirt" || g === "sabkha") && !this.street(at, 45); }
+  desert(at: Spot): boolean { const g = this.o.groundKind(at.x, at.z); return (g === "sand" || g === "dune" || g === "gravel" || g === "dirt" || g === "sabkha") && !this.street(at, 45); }
 
   handOver(from: Spot | null, _what: Text, done: (taken: boolean) => void): { cancel(): void } {
     const h = new HandOver({ extras: this.extras, foot: this.o.foot, you: () => this.you(), door: () => this.out }, from, done);
