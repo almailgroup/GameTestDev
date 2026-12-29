@@ -54,6 +54,8 @@ function paint(skin: Skin): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map: skin.map, roughnessMap: skin.orm, metalnessMap: skin.orm, normalMap: skin.normal, roughness: skin.orm ? 1 : 0.55, metalness: skin.orm ? 1 : 0, side: THREE.DoubleSide, envMap: carEnvMap(), envMapIntensity: 0.9 });
   return lit(m);
 }
+let bareOf: THREE.MeshStandardMaterial | null = null;
+const bare = () => bareOf ??= new THREE.MeshStandardMaterial({ color: 0x8a8f92, roughness: 0.6, side: THREE.DoubleSide });
 let glassOf: THREE.MeshPhysicalMaterial | null = null, hudOf: THREE.MeshBasicMaterial | null = null, lampOf: THREE.MeshBasicMaterial | null = null;
 /** its canopy: clear, faintly gold, the sky across it */
 const glass = () => glassOf ??= lit(new THREE.MeshPhysicalMaterial({ color: 0x2b2414, transparent: true, opacity: 0.3, roughness: 0.04, metalness: 0, envMap: carEnvMap(), envMapIntensity: 1.5, side: THREE.DoubleSide, depthWrite: false }));
@@ -123,7 +125,8 @@ export class Jet {
   }
   private want(size: "sharp" | "half" | null): void {
     if (this.wanted === size) return; this.wanted = size;
-    if (!size) { const h = this.held; this.held = null; this.mat?.dispose(); this.mat = null; if (h) dropSkin(this.model.id, h); return; }
+    if (!size) { const h = this.held; this.held = null; this.mat?.dispose(); this.mat = null; for (const m of this.skinned) m.material = bare(); // (nothing holds on to pictures that are gone)
+      if (h) dropSkin(this.model.id, h); return; }
     void takeSkin(this.model.id, size).then(s => {
       if (this.gone || this.wanted !== size) { dropSkin(this.model.id, size); return; }
       const h = this.held; this.mat?.dispose(); this.mat = paint(s); for (const m of this.skinned) m.material = this.mat; this.held = size; if (h) dropSkin(this.model.id, h); this.dress();
