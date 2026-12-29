@@ -165,7 +165,7 @@ import { swellAt } from "./harbour";
 import { Splashes } from "../kuwait/splash";
 import { shoaled, waveAt } from "../kuwait/waves";
 import { Ferry } from "../../playground/world/ferry";
-import { ferryName, ferryShape } from "./sea/ferryShape";
+import { ferryFlag, ferryName, ferryShape } from "./sea/ferryShape";
 import { Fitting } from "../../playground/wardrobe/Fitting";
 import { createActivities } from "../../playground/photo/activities";
 import type { LiveServices } from "../../game/services/live/start";
@@ -683,7 +683,7 @@ export async function startReal(s: Shared): Promise<void> {
   const doorPrompt = rooms ? new DoorPrompt(stage) : null;
   const ferry: Ferry | null = piers.length === 2 ? new Ferry({ scene, world, stage, input, player, follow, toast: t => hud.toast(t), seaAt: () => SEA, cruise: 30,
     // (on a timetable of their own; they wait for whoever's ahead of them on the water)
-    runs: { dwell: 150, pace: 18, seen: quality.mobile ? 1200 : 1900, surface: (x, z) => waveAt(x, z, rw.seaTime, swellHere(x, z)), shape: ferryShape, name: ferryName, blocked: (b, v): boolean => { const m: THREE.Vector3 | null | undefined = boats?.aboard ? boats.boat?.at : player.swimming ? player.character.root.position : null; if (!m) return false; const s = Math.sin(b.yaw), c = Math.cos(b.yaw), x = m.x - b.x, z = m.z - b.z, on = x * s + z * c; return on > 0 && on < 24 + v * 6 && Math.abs(x * c - z * s) < 11; } } }, [piers.find(p => p.name === "Ras Salmiya")!, piers.find(p => p.name === "Failaka")!]) : null;
+    runs: { dwell: 150, pace: 18, seen: quality.mobile ? 1200 : 1900, surface: (x, z) => waveAt(x, z, rw.seaTime, swellHere(x, z)), shape: ferryShape, dress: n => [ferryName(n), ferryFlag()], blocked: (b, v): boolean => { const m: THREE.Vector3 | null | undefined = boats?.aboard ? boats.boat?.at : player.swimming ? player.character.root.position : null; if (!m) return false; const s = Math.sin(b.yaw), c = Math.cos(b.yaw), x = m.x - b.x, z = m.z - b.z, on = x * s + z * c; return on > 0 && on < 24 + v * 6 && Math.abs(x * c - z * s) < 11; } } }, [piers.find(p => p.name === "Ras Salmiya")!, piers.find(p => p.name === "Failaka")!]) : null;
 
   // any of the airport's planes, flown by the player (playground/fly/Fly.ts)
   const flyAir = { wet: 0, damp: 0, windX: 0, windZ: 0 };

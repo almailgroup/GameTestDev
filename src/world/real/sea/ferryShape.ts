@@ -62,9 +62,7 @@ export function ferryShape(k: Kit): P3 {
   k.box(0, H + 3.18, 3.9, 0.14, 0.16, 0.14, "#fff6dd", { always: 1 }); k.box(2.95, H - 0.35, 6.4, 0.12, 0.16, 0.22, "#e0402e", { always: 0.8 }); k.box(-2.95, H - 0.35, 6.4, 0.12, 0.16, 0.22, "#2fbf62", { always: 0.8 }); s.turned(0.7, H + 0.32, 6.6, [[0.03, 0], [0.04, 0.3], [0.12, 0.42]], "#c9a33a", { seg: 10, lie: true });
   for (const side of [-1, 1]) { s.pad(side * 2.75, D + 1.15, 2.05, 0.95, 2.3, 1.5, (_u, v) => (v > 0.62 && v < 0.8 ? BLUE : v >= 0.8 ? "#2a2c2e" : WHITE), { hard: 7, nu: 18, nv: 14, tilt: -0.1 }); s.tube([[side * 2.75, D + 2.1, 1.85], [side * 2.75, D + 2.65, 1.72]], 0.13, "#3a3a3a", { seg: 8 }); for (const z of [4.6, 5.9]) { s.turned(side * 3.35, D + 0.42, z - 0.52, [[0, 0], [0.27, 0.03], [0.3, 0.12], [0.3, 0.92], [0.27, 1.01], [0, 1.04]], WHITE, { seg: 12, lie: true }); k.box(side * 3.35, D, z, 0.5, 0.16, 0.6, GREY); } }
   // the flag at the stern
-  s.tube([[0, D, B - 0.36], [0, D + 2.4, B - 0.95]], [0.035, 0.022], "#e6e3da", { seg: 6 }); const flag = (a: number, b: number, c: string): void => s.skin((u, v) => { const x = u, y = mix(a, b, v); return [Math.sin(x * 6.5) * 0.09 * x, D + 1.35 + y * 0.9 - 0.12 * x, B - 0.72 - (y * 0.9) * 0.24 - x * 1.7]; }, 10, 1, c, { both: true, exact: true });
-  flag(0.667, 1, "#1d7a45"); flag(0.333, 0.667, "#f4f4f0"); flag(0, 0.333, "#b8252c");
-  for (const off of [0.026, -0.03]) s.skin((u, v) => { const x = u * 0.27 * (1 - Math.max(0, Math.abs(v - 0.5) - 0.1667) * 3); return [Math.sin(x * 6.5) * 0.09 * x + off, D + 1.35 + v * 0.9 - 0.12 * x, B - 0.72 - v * 0.216 - x * 1.7]; }, 3, 6, "#17181a", { both: true, exact: true });
+  s.tube([[0, D, B - 0.36], [0, D + 2.4, B - 0.95]], [0.035, 0.022], "#e6e3da", { seg: 6 });
   return [0, D, -12.4];
 }
 
@@ -76,4 +74,15 @@ export function ferryName(n: number): THREE.Mesh {
   const c = document.createElement("canvas"), g = c.getContext("2d")!; c.width = 512; c.height = 84; g.fillStyle = BLUE; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 58px Cairo, 'Noto Sans Arabic', 'Segoe UI', Arial, sans-serif"; g.fillText(`FAILAKA ${n}`, 172, 45, 320); g.fillText(n === 1 ? "فيلكا ١" : "فيلكا ٢", 428, 41, 160);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const q = new THREE.BufferGeometry(); q.setIndex(idx); q.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); q.computeVertexNormals();
   const m = new THREE.Mesh(q, new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 })); m.name = "ferry's name"; return m;
+}
+
+/** The flag at the stern, flying from its staff: a wave runs out along it, more towards its fly. */
+export function ferryFlag(): THREE.Mesh {
+  const g = new THREE.PlaneGeometry(1.8, 0.9, 22, 8), at = { value: 0 }; g.translate(0.9, 0.45, 0); g.rotateY(Math.PI / 2); g.computeBoundingSphere(); g.boundingSphere!.radius += 0.6;
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }); m.onBeforeCompile = s => {
+    s.uniforms.at = at; const wave = "float out1 = uv.x, q = out1 * 5.6 - at * 6.2 + uv.y * 0.9, amp = 0.13 * out1 * (1.3 - 0.3 * out1);";
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float at; varying vec2 vFlag;").replace("#include <beginnormal_vertex>", `${wave} float slope = amp * 5.6 / 1.8 * cos(q); vec3 objectNormal = normalize(vec3(1.0, 0.0, slope));`)
+      .replace("#include <begin_vertex>", "vFlag = uv; vec3 transformed = position; transformed.x += amp * sin(q) + 0.05 * out1 * sin(at * 2.3); transformed.y += -0.12 * out1 - 0.03 * out1 * sin(q * 0.5 + 1.0); transformed.z += -0.24 * position.y + 0.05 * out1;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vFlag;").replace("#include <color_fragment>", "vec3 band = vFlag.y > 0.6667 ? vec3(0.0, 0.196, 0.063) : vFlag.y > 0.3333 ? vec3(0.9) : vec3(0.462, 0.019, 0.03); if (vFlag.x < 0.25 * min(1.0, 1.0 - (abs(vFlag.y - 0.5) - 0.16667) * 3.0)) band = vec3(0.009); diffuseColor.rgb = band;");
+  }; m.customProgramCacheKey = () => "ferry-flag"; const f = new THREE.Mesh(g, m); f.position.set(0, FERRY.deck + 1.38, FERRY.stern - 0.76); f.name = "ferry's flag"; f.onBeforeRender = () => { at.value = (performance.now() / 1000) % 1000; }; return f;
 }

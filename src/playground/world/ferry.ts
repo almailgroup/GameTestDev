@@ -226,7 +226,7 @@ export interface Runs {
   /** the boat's shape; where a passenger stands on its deck */
   shape(k: Kit): [number, number, number];
   /** what else is on it */
-  name?(n: number): THREE.Object3D;
+  dress?(n: number): THREE.Object3D[];
   /** whether something's in its way just ahead: it waits */
   blocked?(b: Pose, v: number): boolean;
   /** seen from how far, m */
@@ -269,7 +269,7 @@ export class Ferry {
       mesh.name = `ferry ${i + 1}`;
       mesh.matrixAutoUpdate = false;
       mesh.castShadow = true;
-      if (o.runs?.name) mesh.add(o.runs.name(i + 1));
+      if (o.runs?.dress) mesh.add(...o.runs.dress(i + 1));
       o.scene.add(mesh);
       const b = berthOf(p);
       this.boats.push({ mesh, at: i, trip: null, t: 0, pose: { x: b.x, z: b.z, yaw: b.yaw }, turnAround: false, phase: i * 2.1, at3: new THREE.Vector3(b.x, 0, b.z), rot: new THREE.Quaternion(), v: 0, turning: 0, was: { x: b.x, z: b.z, yaw: b.yaw }, lie: [0, 0, 0], rate: [0, 0, 0], way: 1 });
