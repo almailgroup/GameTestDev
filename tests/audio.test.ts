@@ -75,6 +75,12 @@ describe("the mix", () => {
     expect(mix(quiet({ hour: 22, commercial: 1, urban: 0 })).city.gain).toBe(0);
   });
 
+  it("has a camp's talk low round its fire, on foot only", () => {
+    const fire = mix(quiet({ hour: 20, company: 1 })).talk.gain;
+    expect(fire).toBeGreaterThan(0.05); expect(fire).toBeLessThan(mix(quiet({ hour: 20, commercial: 1 })).talk.gain * 0.5);
+    expect(mix(quiet({ hour: 20, company: 1, driving: 1 })).talk.gain).toBe(0); expect(mix(quiet({ hour: 20, company: 0 })).talk.gain).toBe(0);
+  });
+
   it("has people talking only on foot, in a crowd: never in a car, whatever the hour", () => {
     for (const hour of [9, 14, 20, 23]) {
       const h = { hour, chatter: [at(10), at(20)] as [ReturnType<typeof at>, ReturnType<typeof at>] };
