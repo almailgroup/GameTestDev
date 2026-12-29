@@ -29,8 +29,12 @@ export const STAND_CLIP = "M_Neutral_Stand_Idle_Loop";
 const BOW_BACK = 1.5;
 /** the last bit of a lean, for what's just out of reach: how far, radians, and how fast it comes, radians a second */
 const STRETCH = 0.06, STRETCH_IN = 0.4;
-/** how far a bowed back comes up in a moment: sat at the wheel, gently over the last of it (at one speed all the way, it stopped with a jerk); getting in or out, straight up, to be on their feet with it */
-const comesUp = (bend: number, dt: number, sat: boolean): number => Math.min(bend, Math.max(0, (sat ? Math.min(BOW_BACK, 0.12 + 5 * bend) : BOW_BACK) * dt));
+/** and how fast it goes getting out of the seat (as fast as the rest of the back, it was gone in a frame: hauled out by the door with a hand off the wheel, the head 4 cm with it) */
+const STRETCH_OUT = 0.5;
+/** how quickly it gets up to that, getting out of the seat, radians a second a second (at once, the head was off at 1.8 m/s from one frame to the next) */
+const BOW_UP = 15;
+/** how far a bowed back comes up in a moment: sat at the wheel, gently over the last of it (at one speed all the way, it stopped with a jerk); getting in or out, straight up (`up`, radians a second), to be on their feet with it */
+const comesUp = (bend: number, dt: number, up: number | null): number => Math.min(bend, Math.max(0, (up ?? Math.min(BOW_BACK, 0.12 + 5 * bend)) * dt));
 /** how far a seated driver leans back against the seat, radians */
 const RECLINE = 0.3;
 /** how far the toes come up resting on the floor or a pedal, radians */
@@ -268,6 +272,8 @@ export class DriverBody {
   /** and the last bit of it, for what the hand's after just out of reach */
   private readonly stretched = [{ bend: 0, ax: new THREE.Vector3(1, 0, 0) }, { bend: 0, ax: new THREE.Vector3(1, 0, 0) }];
   private bowedIn: VehicleRig | null = null;
+  /** how fast the back's coming up, out of the seat, radians a second */
+  private rising = 0;
 
   /**
    * How high the vehicle stood (its root, in the world) as they began getting in, or null: what's on the
@@ -568,6 +574,8 @@ export class DriverBody {
     const fresh = rig !== this.bowedIn || dt > 0.5;
     if (fresh) for (const b of [...this.bowed, ...this.stretched]) b.bend = 0;
     this.bowedIn = rig;
+    this.rising = drive ? 0 : Math.min(BOW_BACK, this.rising + BOW_UP * Math.max(0, dt));
+    const rises = drive ? null : this.rising;
     for (const [i, side] of [[0, "l"], [1, "r"]] as const) {
       const arm = this.limb(`upperarm_${side}`, `lowerarm_${side}`, `hand_${side}`);
       if (!arm) continue;
@@ -593,7 +601,7 @@ export class DriverBody {
         this.elbow[side] = null; this.behind[side] = 0;
         // (nothing in the hand: the back comes up from what it was bowed to)
         for (const b of [kept, stretch]) {
-          b.bend -= comesUp(b.bend, dt, !!drive);
+          b.bend -= comesUp(b.bend, dt, b === stretch && !drive ? STRETCH_OUT : rises);
           if (b.bend > 0) { turnWorld(s1, b.ax, b.bend * 0.55); turnWorld(s2, b.ax, b.bend * 0.45); }
         }
         continue;
@@ -634,7 +642,7 @@ export class DriverBody {
           if (ax.lengthSq() >= 1e-8) { ax.normalize(); bend = Math.min(most, over / Math.max(0.2, W.distanceTo(V))) * w; }
         }
         // (less to reach for than a moment ago: up from it as a back comes up, not as the hand let go)
-        const left = keep.bend - comesUp(keep.bend, dt, !!drive);
+        const left = keep.bend - comesUp(keep.bend, dt, keep === stretch && !drive ? STRETCH_OUT : rises);
         if (bend < left) { if (bend > 0) ax.lerp(keep.ax, 1 - bend / left).normalize(); else ax.copy(keep.ax); bend = left; }
         else if (!fresh && quick < Infinity) bend = Math.min(bend, keep.bend + quick * Math.max(0, dt));
         keep.bend = bend;
@@ -646,7 +654,7 @@ export class DriverBody {
       const short0 = W.distanceTo(wrist) - 0.93 * L;
       bow(set, 0.42, kept);
       const short = set === wrist ? short0 : arm.a.getWorldPosition(W).distanceTo(wrist) - 0.93 * L;
-      if (set !== wrist || stretch.bend > 0) bow(wrist, set !== wrist ? STRETCH : 0, stretch, drive ? STRETCH_IN : Infinity);
+      if (set !== wrist || stretch.bend > 0) bow(wrist, set !== wrist ? STRETCH : 0, stretch, STRETCH_IN);
       if (short > 0) {
         if (clav) {
           clav.getWorldPosition(V);
