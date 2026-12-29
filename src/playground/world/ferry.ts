@@ -223,8 +223,10 @@ export interface Runs {
   dwell: number; pace: number;
   /** the sea's moving surface */
   surface(x: number, z: number): number;
-  /** the boat's shape (`n`: the first, the second); where a passenger stands on its deck */
-  shape(k: Kit, n: number): [number, number, number];
+  /** the boat's shape; where a passenger stands on its deck */
+  shape(k: Kit): [number, number, number];
+  /** what else is on it */
+  name?(n: number): THREE.Object3D;
   /** whether something's in its way just ahead: it waits */
   blocked?(b: Pose, v: number): boolean;
   /** seen from how far, m */
@@ -261,13 +263,13 @@ export class Ferry {
 
   constructor(private readonly o: FerryOptions, readonly piers: [PierSpot, PierSpot]) {
     let spot: [number, number, number] = [0, 5.1, -12.6];
-    const plain = o.runs ? null : Kit.geometry(k => { spot = ferryBoat(k); }), material = Kit.material();
+    const geometry = Kit.geometry(k => { spot = o.runs ? o.runs.shape(k) : ferryBoat(k); }), material = Kit.material();
     piers.forEach((p, i) => {
-      const geometry = plain ?? Kit.geometry(k => { spot = o.runs!.shape(k, i + 1); });
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = `ferry ${i + 1}`;
       mesh.matrixAutoUpdate = false;
       mesh.castShadow = true;
+      if (o.runs?.name) mesh.add(o.runs.name(i + 1));
       o.scene.add(mesh);
       const b = berthOf(p);
       this.boats.push({ mesh, at: i, trip: null, t: 0, pose: { x: b.x, z: b.z, yaw: b.yaw }, turnAround: false, phase: i * 2.1, at3: new THREE.Vector3(b.x, 0, b.z), rot: new THREE.Quaternion(), v: 0, turning: 0, was: { x: b.x, z: b.z, yaw: b.yaw }, lie: [0, 0, 0], rate: [0, 0, 0], way: 1 });
@@ -298,7 +300,7 @@ export class Ferry {
     this.clock += dt; this.waits = -1;
     const pressed = game && (input.tapped("KeyE") || input.padTapped("Y"));
     if (this.ride) {
-      if (pressed) { this.fast = !this.fast; this.o.toast(this.fast ? "Speeding up the crossing (E to slow)" : "Crossing at the ferry's own pace"); }
+      if (pressed) { this.fast = !this.fast; this.o.toast(this.fast ? "Speeding up the crossing" : "Crossing at the ferry's own pace"); }
       this.near = -1;
     } else {
       this.fast = false;
@@ -336,7 +338,7 @@ export class Ferry {
     this.ride = b;
     this.fast = false;
     const mins = Math.round(this.way(pier, true).duration / 60);
-    this.o.toast(`All aboard for ${this.piers[other].name}: about ${mins} minutes (E to speed up)`);
+    this.o.toast(`All aboard for ${this.piers[other].name}: about ${mins} minutes`);
   }
 
   private sail(b: Boat, to: number): void {

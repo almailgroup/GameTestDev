@@ -39,7 +39,7 @@ describe("the ferries' timetable", () => {
 
 describe("the ferry itself", () => {
   it("is sound: no broken numbers, not heavy, its passengers' places on its deck, no two in one", () => {
-    let at: number[] = []; const g = Kit.geometry(k => { at = ferryShape(k, 1); }), pos = g.getAttribute("position"); for (let i = 0; i < pos.count * 3; i += 7) expect(Number.isFinite(pos.array[i])).toBe(true); expect(g.index!.count / 3).toBeLessThan(16000); g.computeBoundingBox(); expect(g.boundingBox!.max.z - g.boundingBox!.min.z).toBeLessThan(36); expect(at[1]).toBe(FERRY.deck);
+    let at: number[] = []; const g = Kit.geometry(k => { at = ferryShape(k); }), pos = g.getAttribute("position"); for (let i = 0; i < pos.count * 3; i += 7) expect(Number.isFinite(pos.array[i])).toBe(true); expect(g.index!.count / 3).toBeLessThan(16000); g.computeBoundingBox(); expect(g.boundingBox!.max.z - g.boundingBox!.min.z).toBeLessThan(36); expect(at[1]).toBe(FERRY.deck);
     for (let t = 0; t < 12; t++) for (const few of [false, true]) { const m = passengers(t % 2, t, t * 2, t % 3 === 0, false, few); expect(m.length).toBeGreaterThan(0); expect(m.length).toBeLessThanOrEqual(few ? 4 : 12); for (const [i, q] of m.entries()) { expect(Math.abs(q.place.at[0])).toBeLessThan(FERRY.side); expect(q.place.at[2]).toBeGreaterThan(FERRY.stern); for (let j = 0; j < i; j++) expect(Math.hypot(q.place.at[0] - m[j]!.place.at[0], q.place.at[2] - m[j]!.place.at[2])).toBeGreaterThan(0.6); } }
   });
 });

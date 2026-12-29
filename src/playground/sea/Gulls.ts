@@ -45,10 +45,14 @@ export class Gulls {
       g.dip = Math.max(0, g.dip - dt / 3.4); if (g.dip === 0 && this.r() < dt / (lying ? 11 : 22)) g.dip = 1; const x = g.side + Math.cos(g.k) * g.wide, z = -g.back + Math.sin(g.k) * g.wide * (lying ? 1 : 0.75), down = Math.sin(g.dip * Math.PI) ** 2;
       let y = to.at.y + (g.high + Math.sin(this.clock * 0.43 + g.size * 40) * 1.3) * (1 - down) + 0.5 * down; const px = to.at.x + c * x + s * z, pz = to.at.z - s * x + c * z;
       // (over the boat itself, clear of its mast and its people)
-      if (Math.hypot(px - to.at.x, pz - to.at.z) < 11 || Math.hypot(g.at.x - to.at.x, g.at.z - to.at.z) < 11) y = Math.max(y, to.at.y + 10.5);
+      if (Math.hypot(px - to.at.x, pz - to.at.z) < 11 || Math.hypot(g.at.x + g.vel.x - to.at.x, g.at.z + g.vel.z - to.at.z) < 11) y = Math.max(y, to.at.y + 10.5);
       const wx = -Math.sin(g.k) * g.wide * g.pace, wz = Math.cos(g.k) * g.wide * g.pace * (lying ? 1 : 0.75); v.set(s * to.v + c * wx + s * wz + (px - g.at.x) * 0.55, (y - g.at.y) * 0.9, c * to.v - s * wx + c * wz + (pz - g.at.z) * 0.55);
+      // (lower than that, it goes round it)
+      const ox = g.at.x + g.vel.x * 0.5 - to.at.x, oz = g.at.z + g.vel.z * 0.5 - to.at.z, o = Math.hypot(ox, oz); if (g.at.y < to.at.y + 10 && o < 8.5) { v.x += (ox / Math.max(0.5, o)) * (8.5 - o) * 2.2; v.z += (oz / Math.max(0.5, o)) * (8.5 - o) * 2.2; }
     } else { v.set(g.at.x - 0, 0, g.at.z).set(Math.sin(g.size * 90), 0, Math.cos(g.size * 90)).multiplyScalar(10); v.y = g.at.y < 24 ? 1.4 : 0; }
-    for (const q of f.gulls) if (q !== g && q.here) { W.subVectors(g.at, q.at); const d = W.length(); if (d < 2.4 && d > 1e-3) v.addScaledVector(W, ((2.4 - d) * 3) / d); }
+    // (two about to cross: whichever's higher goes over, the other under)
+    for (const q of f.gulls) if (q !== g && q.here) { const rx = q.at.x - g.at.x, rz = q.at.z - g.at.z, ux = q.vel.x - g.vel.x, uz = q.vel.z - g.vel.z, uu = ux * ux + uz * uz + 0.01, t = clamp(-(rx * ux + rz * uz) / uu, 0, 1.6), miss = Math.hypot(rx + ux * t, rz + uz * t), dy = g.at.y - q.at.y; if (miss < 1.8 && Math.abs(dy) < 1.7) v.y += (dy > 0 || (dy === 0 && g.size > q.size) ? 1 : -1) * (1.7 - Math.abs(dy)) * 3; }
+    for (const q of f.gulls) if (q !== g && q.here) { W.subVectors(g.at, q.at); const d = W.length(); if (d < 3.4 && d > 1e-3) v.addScaledVector(W, ((3.4 - d) * 4.5) / d); }
     const flat = Math.hypot(v.x, v.z), want = clamp(flat, CAN.least, CAN.most), now = Math.hypot(g.vel.x, g.vel.z); let d = Math.atan2(v.x, v.z) - was; d = Math.atan2(Math.sin(d), Math.cos(d)); const most = 15 / Math.max(5, now), turn = clamp(d * 2.2, -most, most);
     // (it leans first, and the lean turns it)
     const lean = Math.atan((turn * now) / 9.81); g.lean += (-lean - g.lean) * (1 - Math.exp(-dt * 4)); const w = (-Math.tan(clamp(g.lean, -1.1, 1.1)) * 9.81) / Math.max(4, now), y = was + w * dt, sp = now + clamp(want - now, -3 * dt, 4 * dt), up = clamp(v.y, -4.2, 2.6); g.vel.y += clamp(up - g.vel.y, -5 * dt, 5 * dt); g.vel.x = Math.sin(y) * sp; g.vel.z = Math.cos(y) * sp;

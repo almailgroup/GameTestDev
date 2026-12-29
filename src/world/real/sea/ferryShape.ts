@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import type { Kit } from "../../kit/Kit";
 import { fair, mix, rise, Shapes, type P3 } from "./shape";
 
@@ -9,10 +10,12 @@ import { fair, mix, rise, Shapes, type P3 } from "./shape";
 export const FERRY = { deck: 5.12, seat: 0.46, rows: [-8.6, -6.6, -4.6, -2.6, -0.6], rail: 1.02, side: 4.1, stern: -14 } as const;
 const WHITE = "#f1f1ec", BLUE = "#1f4f8a", RED = "#8e2c28", GREY = "#aab0b4", STEEL = "#cfd3d6", GLASS = "#22313d", DECK = "#4f6f66", RUBBER = "#1c1d1f", BUFF = "#d9cfb6", ORANGE = "#d8571f";
 
-export function ferryShape(k: Kit, n = 1): P3 {
-  const s = new Shapes(k), top = fair([[-17, 4.15], [-9, 4.5], [3, 4.48], [9, 3.75], [13.5, 2.15], [17.2, 0.1]]), water = fair([[-17, 3.7], [-9, 4.15], [2, 4.05], [8, 2.85], [12.5, 1.15], [15.4, 0.06]]), sheer = fair([[-17, 2.4], [-4, 2.4], [6, 2.52], [12, 3.0], [17.2, 3.75]]);
-  // the hull: from the waterline up it leans out, more and more towards the bow; its stem raked
-  const at = (u: number, h: number): P3 => { const z = mix(-17, 17.2, u), bow = rise(0.72, 1, u), up = Math.max(0, h) / sheer(z), zz = z - (1 - Math.min(1, up)) * 1.8 * bow, w = mix(water(Math.min(15.4, z * (1 - 0.105 * bow))), top(z), Math.min(1, up) ** (1 + 0.8 * bow)); return [Math.max(0.03, w), h, zz]; };
+const top = fair([[-17, 4.15], [-9, 4.5], [3, 4.48], [9, 3.75], [13.5, 2.15], [17.2, 0.1]]), water = fair([[-17, 3.7], [-9, 4.15], [2, 4.05], [8, 2.85], [12.5, 1.15], [15.4, 0.06]]), sheer = fair([[-17, 2.4], [-4, 2.4], [6, 2.52], [12, 3.0], [17.2, 3.75]]);
+// the hull: from the waterline up it leans out, more and more towards the bow; its stem raked
+const at = (u: number, h: number): P3 => { const z = mix(-17, 17.2, u), bow = rise(0.72, 1, u), up = Math.max(0, h) / sheer(z), zz = z - (1 - Math.min(1, up)) * 1.8 * bow, w = mix(water(Math.min(15.4, z * (1 - 0.105 * bow))), top(z), Math.min(1, up) ** (1 + 0.8 * bow)); return [Math.max(0.03, w), h, zz]; };
+
+export function ferryShape(k: Kit): P3 {
+  const s = new Shapes(k);
   s.sides((u, v) => { const w = at(u, 0.24 * v), y = mix(-1.4 * (1 - 0.5 * rise(0.8, 1, u)), 0.24, v); return [w[0] * (0.25 + 0.75 * Math.sin(v * Math.PI / 2) ** 0.7), y, w[2] - (1 - v) * 1.6 * rise(0.75, 1, u)]; }, 26, 5, RED, { flip: true, exact: true });
   s.sides((u, v) => at(u, mix(0.24, sheer(mix(-17, 17.2, u)) - 0.62, v)), 30, 5, WHITE, { flip: true, exact: true, gloss: 0.35 }); s.sides((u, v) => { const z = mix(-17, 17.2, u); return at(u, mix(sheer(z) - 0.62, sheer(z) - 0.12, v)); }, 30, 1, BLUE, { flip: true, exact: true, gloss: 0.35 });
   s.sides((u, v) => { const z = mix(-17, 17.2, u); return at(u, mix(sheer(z) - 0.12, sheer(z), v)); }, 30, 1, WHITE, { flip: true, exact: true });
@@ -62,7 +65,15 @@ export function ferryShape(k: Kit, n = 1): P3 {
   s.tube([[0, D, B - 0.36], [0, D + 2.4, B - 0.95]], [0.035, 0.022], "#e6e3da", { seg: 6 }); const flag = (a: number, b: number, c: string): void => s.skin((u, v) => { const x = u, y = mix(a, b, v); return [Math.sin(x * 6.5) * 0.09 * x, D + 1.35 + y * 0.9 - 0.12 * x, B - 0.72 - (y * 0.9) * 0.24 - x * 1.7]; }, 10, 1, c, { both: true, exact: true });
   flag(0.667, 1, "#1d7a45"); flag(0.333, 0.667, "#f4f4f0"); flag(0, 0.333, "#b8252c");
   for (const off of [0.026, -0.03]) s.skin((u, v) => { const x = u * 0.27 * (1 - Math.max(0, Math.abs(v - 0.5) - 0.1667) * 3); return [Math.sin(x * 6.5) * 0.09 * x + off, D + 1.35 + v * 0.9 - 0.12 * x, B - 0.72 - v * 0.216 - x * 1.7]; }, 3, 6, "#17181a", { both: true, exact: true });
-  // its name on the bows, and on the stern
-  for (const side of [-1, 1]) k.sign(side * (top(8.6) + 0.02), 1.55, 8.6, 3.6, 0.62, { ar: n === 1 ? "فيلكا ١" : "فيلكا ٢", en: `FAILAKA ${n}`, style: "plate", bg: WHITE, fg: BLUE }, { yaw: side * (Math.PI / 2 - 0.13) }); k.sign(0, 1.75, -17.03, 3.2, 0.55, { ar: n === 1 ? "فيلكا ١" : "فيلكا ٢", en: `FAILAKA ${n}`, style: "plate", bg: WHITE, fg: BLUE }, { yaw: Math.PI });
   return [0, D, -12.4];
+}
+
+/** The island's name and the boat's own number, painted on both bows and across the stern: laid to the hull, in a picture of its own. */
+export function ferryName(n: number): THREE.Mesh {
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [], N = 8, strip = (f: (u: number) => [P3, P3]): void => { const b = pos.length / 3; for (let i = 0; i <= N; i++) { const [p, q] = f(i / N); pos.push(...p, ...q); uv.push(i / N, 0, i / N, 1); if (i) { const a = b + i * 2; idx.push(a - 2, a, a + 1, a - 2, a + 1, a - 1); } } };
+  // (read from beside it, bow to the right of one side and to the left of the other)
+  for (const side of [-1, 1]) strip(u => { const z = 8.4 - side * (u - 0.5) * 4.4, k = (z + 17) / 34.2, a = at(k, 1.2), b = at(k, 1.92); return [[side * (a[0] + 0.03), a[1], a[2]], [side * (b[0] + 0.03), b[1], b[2]]]; }); strip(u => [[1.9 - u * 3.8, 1.2, -17.03], [1.9 - u * 3.8, 1.82, -17.03]]);
+  const c = document.createElement("canvas"), g = c.getContext("2d")!; c.width = 512; c.height = 84; g.fillStyle = BLUE; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 58px Cairo, 'Noto Sans Arabic', 'Segoe UI', Arial, sans-serif"; g.fillText(`FAILAKA ${n}`, 172, 45, 320); g.fillText(n === 1 ? "فيلكا ١" : "فيلكا ٢", 428, 41, 160);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const q = new THREE.BufferGeometry(); q.setIndex(idx); q.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); q.computeVertexNormals();
+  const m = new THREE.Mesh(q, new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 })); m.name = "ferry's name"; return m;
 }

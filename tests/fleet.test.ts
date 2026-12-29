@@ -1,8 +1,10 @@
+import * as THREE from "three";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BoatModel } from "../src/engine/boat/BoatModel";
 import { BOATS } from "../src/engine/boat/boats";
 import { crewOf } from "../src/playground/sea/crew";
+import { Gulls } from "../src/playground/sea/Gulls";
 import { course, Pilot, type Thing } from "../src/playground/sea/pilot";
 import { waveAt } from "../src/world/kuwait/waves";
 import { isOut, LANES, Round } from "../src/world/real/sea/lanes";
@@ -67,5 +69,15 @@ describe("who's aboard", () => {
     const say = (id: string, d: number) => LANES.filter(l => l.id + l.errand === id).map(l => crewOf(l, d, false).map(m => `${m.params.look.wear!.dress}${m.params.height}`).join())[0]!; const seen = new Set<string>();
     for (const l of LANES) { const c = crewOf(l, 3, false); expect(c[0]!.place.how, l.id).toBe("helm"); expect(c.length).toBeGreaterThan(l.kind === "jetski" ? 0 : 1); const at = c.map(m => m.place.at.join()); expect(new Set(at).size, l.id).toBe(at.length); const k = say(l.id + l.errand, 3); if (l.kind !== "jetski") expect(seen.has(k), l.id).toBe(false); seen.add(k); }
     expect(say("baytrip", 3)).not.toBe(say("baytrip", 4)); expect(say("baydhow", 3)).toBe(say("baydhow", 3));
+  });
+});
+
+describe("the gulls behind a dhow", () => {
+  it("fly after it, clear of the water, its mast and each other, leaning into turns with no jerk; go off when it's gone, and none by night", () => {
+    let t = 0; const sea = (x: number, z: number) => waveAt(x, z, t, 1), g = new Gulls(new THREE.Scene(), sea, false), at = new THREE.Vector3(), to = { at, yaw: 0.6, v: 3.6 }, key = {}, eye = new THREE.Vector3(30, 5, 0), dt = 1 / 60, was = new Map<object, THREE.Vector3>(); let far = 0, low = 1e9, jerk = 0, hit = 1e9, slow = 1e9, on = 0, lean = 0, inMast = 1e9;
+    const step = (fed: boolean, day = true): void => { t += dt; to.v = t > 70 ? 0 : 3.6; at.x += Math.sin(0.6) * to.v * dt; at.z += Math.cos(0.6) * to.v * dt; eye.set(at.x + 30, 5, at.z); at.y = sea(at.x, at.z); g.update(dt, fed ? [{ key, to }] : [], eye, day); };
+    for (let i = 0; i < 60 * 130; i++) { step(true); const l = g.flocks[0]!.gulls.filter(q => q.here); on = l.length; for (const q of l) { const w = was.get(q); if (w) jerk = Math.max(jerk, w.distanceTo(q.vel) / dt); was.set(q, (w ?? new THREE.Vector3()).copy(q.vel)); lean = Math.max(lean, Math.abs(q.lean)); if (t < 45) continue; far = Math.max(far, q.at.distanceTo(at)); low = Math.min(low, q.at.y - sea(q.at.x, q.at.z)); slow = Math.min(slow, Math.hypot(q.vel.x, q.vel.z)); if (Math.hypot(q.at.x - at.x, q.at.z - at.z) < 1.5) inMast = Math.min(inMast, q.at.y - at.y); for (const o of l) if (o !== q) hit = Math.min(hit, o.at.distanceTo(q.at)); } }
+    expect(on).toBe(13); expect(far).toBeLessThan(75); expect(low).toBeGreaterThan(0.1); expect(jerk).toBeLessThan(26); expect(slow).toBeGreaterThan(4); expect(lean).toBeLessThan(1.15); expect(inMast).toBeGreaterThan(9.4); expect(hit).toBeGreaterThan(0.25);
+    for (let i = 0; i < 60 * 70; i++) step(false); expect(g.flocks[0]!.gulls.some(q => q.here)).toBe(false); expect(g.mesh.visible).toBe(false); for (let i = 0; i < 300; i++) step(true, false); expect(g.mesh.visible).toBe(false);
   });
 });
