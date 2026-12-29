@@ -205,7 +205,7 @@ export class Flown {
 
 /** The airport's drawing of a plane, for that: null while it isn't in yet. */
 export function flownFrom(planes: Planes, p: Plane, mobile: boolean): FlownFrom | null {
-  const near = planes.drawn(p)?.children[0]?.children[0] as THREE.SkinnedMesh | undefined, model = planes["model"], mats = near?.material as THREE.MeshStandardMaterial[] | undefined;
-  if (!near || !model || !mats?.[0]?.isMeshStandardMaterial) return null;
-  return { geometry: model.lods[mobile ? 1 : 0]!.full, bones: model.bones, skeleton: near.skeleton, materials: () => near.material as THREE.MeshStandardMaterial[], main: model.main, lamps: { ...model.lamps, landing: new THREE.Vector3(4.6, 4.2, 6), taxi: new THREE.Vector3(-0.25, 1.9, 19.7) }, jets: [{ at: new THREE.Vector3(7.98, 3.06, 1.6), wide: 0.75 }, { at: new THREE.Vector3(-8.48, 3.06, 1.6), wide: 0.75 }, { at: new THREE.Vector3(-0.25, 10.2, -27), wide: 0.75 }] };
+  const near = planes.drawn(p)?.children[0]?.children[0] as THREE.SkinnedMesh | undefined, model = planes.modelOf(p), lod = mobile ? model?.mid : model?.fine, mats = near?.material as THREE.MeshStandardMaterial[] | undefined;
+  if (!near || !model || !lod || !mats?.[0]?.isMeshStandardMaterial) return null;
+  return { geometry: lod.full, bones: model.bones, skeleton: near.skeleton, materials: () => near.material as THREE.MeshStandardMaterial[], main: model.main, lamps: { ...model.lamps, landing: new THREE.Vector3(4.6, 4.2, 6), taxi: new THREE.Vector3(-0.25, 1.9, 19.7) }, jets: [{ at: new THREE.Vector3(7.98, 3.06, 1.6), wide: 0.75 }, { at: new THREE.Vector3(-8.48, 3.06, 1.6), wide: 0.75 }, { at: new THREE.Vector3(-0.25, 10.2, -27), wide: 0.75 }] };
 }

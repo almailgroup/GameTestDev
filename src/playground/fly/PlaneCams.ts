@@ -12,6 +12,7 @@ export const PLANE_VIEWS = ["chase", "close", "cockpit", "wing", "tail", "flyby"
 export type PlaneView = (typeof PLANE_VIEWS)[number];
 export const VIEW_NAMES: Record<PlaneView, string> = { chase: "Behind the plane", close: "Closer behind", cockpit: "Flight deck", wing: "Over the wing", tail: "From the tail", flyby: "Fly-by" };
 
+type Spot = readonly [number, number, number];
 export interface Flown {
   /** the ground point under its main wheels, how it's turned; its heading, its climb and bank (rad); over the ground, m/s */
   at: THREE.Vector3; rot: THREE.Quaternion; yaw: number; path: number; roll: number; speed: number; vel: THREE.Vector3;
@@ -20,13 +21,8 @@ export interface Flown {
 }
 
 const D = Math.PI / 180;
-/** where the captain's eyes are, and the cabin window over the wing, and the camera on the fin (the plane's frame, over the main wheels' ground point) */
-export const EYES = new THREE.Vector3(0.28, 6.95, 27.42);
-export const WINDOW = new THREE.Vector3(2.3, 7.05, -8.4);
-const FIN = new THREE.Vector3(-0.25, 19.3, -21.2);
-/** the outside ones: how far back, how far over its middle it looks, down by how much, the field of view */
+/** the outside ones, for a plane 55 m long: how far back, how far over its middle it looks, down by how much, the field of view */
 const OUT = { chase: { back: 62, over: 7.5, down: 0.17, fov: 50, low: 7 }, close: { back: 41, over: 5.2, down: 0.12, fov: 58, low: 4 } } as const;
-const MIDDLE = new THREE.Vector3(-0.25, 5.4, 2);
 /** s the look's left alone before it comes back, and how long that takes about */
 const IDLE = 1.6, HOME = 0.55;
 const clamp = THREE.MathUtils.clamp;
@@ -51,6 +47,8 @@ export class PlaneCams {
   private stood = false;
   private side = 1;
   private clock = 0;
+  /** where the captain's eyes are, the cabin window over the wing, the camera on the fin, the middle that's looked at (the plane's frame, over the main wheels' ground point); how big it is beside a DC-10 */
+  private readonly eyes = new THREE.Vector3(0.28, 6.95, 27.42); private readonly window = new THREE.Vector3(2.3, 7.05, -8.4); private readonly fin = new THREE.Vector3(-0.25, 19.3, -21.2); private readonly middle = new THREE.Vector3(-0.25, 5.4, 2); private big = 1;
   readonly pos = new THREE.Vector3();
   readonly quat = new THREE.Quaternion();
   fov = 50;
@@ -60,6 +58,8 @@ export class PlaneCams {
 
   get inside(): boolean { return this.view === "cockpit"; }
   private get aboard(): boolean { return this.view === "cockpit" || this.view === "wing" || this.view === "tail"; }
+  /** The plane they're on from now on. */
+  fit(p: { eye: Spot; window: Spot; fin: Spot; middle: Spot; big: number }): void { this.eyes.set(...p.eye); this.window.set(...p.window); this.fin.set(...p.fin); this.middle.set(...p.middle); this.big = p.big; }
   /** On to the next view. */
   next(): PlaneView { this.set(PLANE_VIEWS[(PLANE_VIEWS.indexOf(this.view) + 1) % PLANE_VIEWS.length]!); return this.view; }
   set(v: PlaneView): void {
@@ -98,8 +98,8 @@ export class PlaneCams {
       const w = f.onGround ? 1.9 : 1.55; for (let left = dt; left > 1e-5;) { const h = Math.min(left, 0.02); left -= h; this.yawV += (w * w * wrap(f.yaw - this.yaw) - 2 * w * this.yawV) * h; this.yaw = wrap(this.yaw + this.yawV * h); this.tiltV += (1.7 * 1.7 * (f.path * 0.72 - this.tilt) - 2 * 1.7 * this.tiltV) * h; this.tilt += this.tiltV * h; }
       const fast = clamp((f.speed - 40) / 210, 0, 1);
       this.back += (clamp(f.push * 1.5, -5, 6) - this.back) * (1 - Math.exp(-dt / 0.9));
-      const reach = (o.back + 5 * fast + this.back) * this.zoom, yaw = this.yaw - this.lookYaw, down = clamp(o.down - this.tilt + this.lookPitch, -0.9, 1.35);
-      P.copy(MIDDLE).applyQuaternion(f.rot).add(f.at); P.y += o.over;
+      const reach = ((o.back + 5 * fast) * this.big + this.back) * this.zoom, yaw = this.yaw - this.lookYaw, down = clamp(o.down - this.tilt + this.lookPitch, -0.9, 1.35);
+      P.copy(this.middle).applyQuaternion(f.rot).add(f.at); P.y += o.over * this.big;
       this.pos.set(P.x - Math.sin(yaw) * Math.cos(down) * reach, P.y + Math.sin(down) * reach, P.z - Math.cos(yaw) * Math.cos(down) * reach);
       const floor = ground(this.pos.x, this.pos.z) + 2.4; if (this.pos.y < floor) this.pos.y = floor;
       this.pos.y += shake * 0.16 * Math.sin(n * 31) * Math.sin(n * 7.3); P.y += shake * 0.1 * Math.sin(n * 27 + 1);
@@ -114,18 +114,18 @@ export class PlaneCams {
       const near = this.stood ? Math.hypot(this.stand.x - f.at.x, this.stand.y - f.at.y, this.stand.z - f.at.z) : 1e9, past = (f.at.x - this.stand.x) * Math.sin(f.yaw) + (f.at.z - this.stand.z) * Math.cos(f.yaw);
       if (!this.stood || past > Math.max(130, f.speed * 3.4) || near > Math.max(420, f.speed * 9)) {
         // (a few seconds ahead of it, off to one side, then the other)
-        const ahead = Math.max(75, f.speed * 4.4), off = 34 + Math.min(34, f.speed * 0.16); this.side = -this.side; this.stood = true;
+        const ahead = Math.max(75, f.speed * 4.4), off = (34 + Math.min(34, f.speed * 0.16)) * Math.max(0.7, this.big); this.side = -this.side; this.stood = true;
         this.stand.set(f.at.x + Math.sin(f.yaw) * ahead + Math.cos(f.yaw) * off * this.side, f.at.y + f.vel.y * ahead / Math.max(30, f.speed), f.at.z + Math.cos(f.yaw) * ahead - Math.sin(f.yaw) * off * this.side);
         const g = ground(this.stand.x, this.stand.z); this.stand.y = Math.max(g + 2.2, f.onGround ? g + 2.2 : this.stand.y + (Math.sin(this.clock * 3) * 7 + 1));
       }
-      this.pos.copy(this.stand); P.copy(MIDDLE).applyQuaternion(f.rot).add(f.at);
+      this.pos.copy(this.stand); P.copy(this.middle).applyQuaternion(f.rot).add(f.at);
       const d = this.pos.distanceTo(P); M.lookAt(this.pos, P, UP); this.quat.setFromRotationMatrix(M);
       this.quat.multiply(Q.setFromAxisAngle(Y, -this.lookYaw)).multiply(Q.setFromAxisAngle(X, -this.lookPitch));
-      this.fov = clamp(2 * Math.atan(46 / Math.max(30, d)) / D, 13, 62) * this.zoom;
+      this.fov = clamp(2 * Math.atan(46 * this.big / Math.max(30, d)) / D, 13, 62) * this.zoom;
       return;
     }
     // ---- fixed to it ----
-    const at = v === "cockpit" ? EYES : v === "wing" ? WINDOW : FIN;
+    const at = v === "cockpit" ? this.eyes : v === "wing" ? this.window : this.fin;
     if (v === "cockpit") {
       // the head gives a little: pressed back, pressed down, and settles
       for (let left = dt; left > 1e-5;) { const h = Math.min(left, 0.02); left -= h; W.set(0, -(f.g - 1) * 0.035, -clamp(f.push, -4, 4) * 0.009); this.headV.addScaledVector(W.sub(this.head), 60 * h).multiplyScalar(Math.exp(-h * 13)); this.head.addScaledVector(this.headV, h); }

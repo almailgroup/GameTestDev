@@ -36,7 +36,8 @@ export const FLIGHT_STEP = 1 / 120;
 const SLIP = 0.55;
 
 export class FlightModel {
-  readonly spec: Airliner = AIRLINER;
+  /** which airliner it is: changed only standing (`stand`, after) */
+  spec: Airliner = AIRLINER;
   /** the centre of gravity, how fast that goes, which way the plane's turned and how fast (its own axes) */
   readonly pos = new THREE.Vector3();
   readonly vel = new THREE.Vector3();
@@ -110,7 +111,7 @@ export class FlightModel {
   /** Stood on its wheels at the ground point (x, z), facing `yaw`, its engines off. */
   stand(x: number, z: number, yaw: number): void {
     this.vel.set(0, 0, 0); this.spin.set(0, 0, 0);
-    this.rot.setFromEuler(E.set(0.0237, yaw, 0, "YXZ"));
+    this.rot.setFromEuler(E.set(Math.atan2(this.spec.legs[0]!.y, this.spec.legs[0]!.z), yaw, 0, "YXZ"));
     this.place(x, this.ground.height(x, z), z);
     this.engine = 0; this.running = false; this.gear = 1; this.flapDeg = 0; this.spoilers = 0; this.doors = 0; this.noseWheel = 0;
     Object.assign(this.levers, { thrust: 0, reverse: false, brake: 1, steer: 0, gear: true, flaps: 0, spoilers: 0 });

@@ -1,0 +1,153 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- Each airline's paint on each of its types, drawn in metres on the plane's own sides (tools/fleet/shapes.mjs says where they lie on the picture). Painted by tools/build-plane-liveries.cjs. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=Philosopher:wght@700&family=Cairo:wght@700&family=Tajawal:wght@700&family=Quicksand:wght@700&display=block">
+<script type="module">
+import { layout, settle, windowsOf } from "./shapes.mjs";
+const lerp = (a, b, t) => a + (b - a) * t;
+await Promise.all(["800 40px Montserrat", "700 40px Montserrat", "600 40px Montserrat", "500 40px Montserrat", "700 40px Philosopher", "700 40px Quicksand"].map(f => document.fonts.load(f, "Aa")).concat(["700 40px Cairo", "700 40px Tajawal"].map(f => document.fonts.load(f, "طيران"))));
+
+/**
+ * One side of a plane. `shape` draws in metres: how far behind the nose's tip, and how high; the right side is the left's mirror, but
+ * its writing (`at`, `write`, in centimetres about their own middle) is the right way round on both.
+ */
+class Side {
+  constructor(g, l, s, left, px) {
+    Object.assign(this, { g, l, s, left, px, tip: s.tip[0], long: s.length });
+    const b = s.body, F = s.fin; this.crown = Math.max(...b.map(r => r[4])); this.foot = Math.min(...b.map(r => r[2])); this.win = s.rows[0][2] + s.tilt * s.rows[0][0];
+    this.winAt = d => s.rows[0][2] + s.tilt * (this.tip - d); this.door = this.tip - s.doors[0][0]; this.root = this.tip - s.wing[0][1]; this.d = z => this.tip - z;
+    this.fin = { root: F[2][0], top: F.at(-1)[0], front: this.d(F[2][1]), tipFront: this.d(F.at(-4)[1]), tipBack: this.d(F.at(-4)[2]), back: this.d(F[2][2]) };
+    const a = this.door + 1.1, w = this.long; this.A = [a, a + w * 0.265]; this.B = [a + w * 0.3, a + w * 0.52]; this.mid = r => (r[0] + r[1]) / 2;
+    const f = this.fin; this.badge = [lerp(lerp(f.front, f.tipFront, 0.56), lerp(f.back, f.tipBack, 0.56), 0.49), lerp(f.root, f.top, 0.56), (f.top - f.root) / 225];
+  }
+  shape(fill, draw) { const { g, l } = this; g.save(); const [x, y] = this.px(0, 0); g.translate(x, y); g.scale(this.left ? l.k : -l.k, -l.k); g.beginPath(); draw(g); g.fillStyle = fill; g.fill(); g.restore(); }
+  clip(draw) { const { g, l } = this, [x, y] = this.px(0, 0); g.translate(x, y); g.scale(this.left ? l.k : -l.k, -l.k); g.beginPath(); draw(g); g.scale(1 / (this.left ? l.k : -l.k), -1 / l.k); g.translate(-x, -y); g.clip(); }
+  at(d, y, draw, k = 0.01) { const { g, l } = this, [x, t] = this.px(d, y); g.save(); g.translate(x, t); g.scale(l.k * k, l.k * k); draw(g); g.restore(); }
+  /** `size` in cm; no wider than `max` metres */
+  write(t, d, y, size, font, fill, o = {}) { this.at(d, y, g => { g.font = font.replace("*", size); g.fillStyle = fill; g.textAlign = "center"; g.textBaseline = "alphabetic"; if (o.space) g.letterSpacing = `${o.space}px`; const w = g.measureText(t).width * (o.wide ?? 1), k = o.max ? Math.min(1, o.max * 100 / w) : 1; g.scale((o.wide ?? 1) * k, k); g.fillText(t, 0, 0); }); }
+  all(fill) { this.shape(fill, g => g.rect(-2, -2, this.long + 4, 40)); }
+  belly(fill, y) { this.shape(fill, g => g.rect(-2, -2, this.long + 4, y + 2)); }
+  /** all behind a curve from the belly at `a` up to `b` ahead of the fin's foot */
+  tail(a, b = 0.6) { const f = this.fin; return g => { const x = f.front - b, y = this.crown; g.moveTo(a, this.foot - 1); g.bezierCurveTo(a + (x - a) * 0.5, this.foot + 0.6, x - (x - a) * 0.18, lerp(this.foot, y, 0.55), x, y); g.lineTo(f.tipFront - b, f.top + 1); g.lineTo(this.long + 3, f.top + 1); g.lineTo(this.long + 3, -2); g.lineTo(a, -2); g.closePath(); }; }
+  emblem(draw, size = 1) { this.at(this.badge[0], this.badge[1], g => { g.scale(size, size); draw(g); }, this.badge[2]); }
+}
+const flag = { // small, beside the registration; 30 x 15
+  kw: g => { [["#007a3d", 0], ["#fff", 1], ["#ce1126", 2]].forEach(([c, i]) => { g.fillStyle = c; g.fillRect(0, i * 5, 30, 5); }); g.fillStyle = "#111"; g.beginPath(); g.moveTo(0, 0); g.lineTo(8, 5); g.lineTo(8, 10); g.lineTo(0, 15); g.fill(); },
+  ae: g => { [["#00732f", 0], ["#fff", 1], ["#111", 2]].forEach(([c, i]) => { g.fillStyle = c; g.fillRect(8, i * 5, 22, 5); }); g.fillStyle = "#e00"; g.fillRect(0, 0, 8, 15); },
+  qa: g => { g.fillStyle = "#fff"; g.fillRect(0, 0, 30, 15); g.fillStyle = "#8a1538"; g.beginPath(); g.moveTo(8, 0); for (let i = 0; i < 5; i++) { g.lineTo(12, i * 3 + 1.5); g.lineTo(8, i * 3 + 3); } g.lineTo(30, 15); g.lineTo(30, 0); g.fill(); },
+  sa: g => { g.fillStyle = "#006c35"; g.fillRect(0, 0, 30, 15); g.fillStyle = "#fff"; g.fillRect(7, 5, 16, 2.4); g.fillRect(8, 9.6, 14, 1.2); },
+  tr: g => { g.fillStyle = "#e30a17"; g.fillRect(0, 0, 30, 15); g.fillStyle = "#fff"; g.beginPath(); g.arc(11, 7.5, 4.4, 0, 7); g.fill(); g.fillStyle = "#e30a17"; g.beginPath(); g.arc(12.2, 7.5, 3.5, 0, 7); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(17, 7.5, 1.6, 0, 7); g.fill(); },
+  in: g => { [["#ff9933", 0], ["#fff", 1], ["#138808", 2]].forEach(([c, i]) => { g.fillStyle = c; g.fillRect(0, i * 5, 30, 5); }); g.strokeStyle = "#000088"; g.lineWidth = 0.7; g.beginPath(); g.arc(15, 7.5, 2, 0, 7); g.stroke(); },
+};
+const reg = (s, t, f, ink, back = 0.13, up = 0) => { const d = s.fin.front - s.long * back, y = s.winAt(d) + (up ? 0.62 : -s.crown * 0.115); s.write(t, d, y, s.crown > 7 ? 52 : 36, "600 *px Montserrat", ink); if (f) s.at(d, y - 0.15, g => { const k = s.crown > 7 ? 2.6 : 1.8; g.scale(k, k); g.translate(-15, 0); flag[f](g); }); };
+/** a title of two lines' worth above the windows: English ahead, Arabic behind it; or both great, across them */
+const above = (s, en, ar, ink, o = {}) => { const h = s.crown - s.win, y = d => s.winAt(d) + h * 0.26, c = h * 41 * (o.size ?? 1); s.write(en, s.mid(s.A), y(s.mid(s.A)), c, o.font ?? "700 *px Montserrat", ink, { space: c * 0.05, max: s.A[1] - s.A[0], ...o }); s.write(ar, s.mid(s.B), y(s.mid(s.B)) + h * 0.03, c * 1.04, o.arabic ?? "700 *px Cairo", ink, { max: s.B[1] - s.B[0] }); };
+const great = (s, en, ar, ink, o = {}) => { const h = (s.crown - s.foot) * 42 * (o.size ?? 1), y = s.win - h * 0.0036; s.write(en, s.mid(s.A), y, h, o.font ?? "700 *px Montserrat", ink, { max: (s.A[1] - s.A[0]) * 1.04, ...o }); s.write(ar, s.mid(s.B) + (o.gap ?? 0), y + h * 0.0006, h * 0.95, o.arabic ?? "700 *px Tajawal", ink, { max: s.B[1] - s.B[0] }); };
+
+const AIR = {
+  kuwait: { cowl: "#0a5ea8", tip: "#0a5ea8", flag: "kw", ink: "#0a4f94", regs: { b777: "9K-AOC", a330: "9K-APB", a320: "9K-AKC" }, s(s) {
+    const f = s.fin, gr = s.g.createLinearGradient(...s.px(f.front - 8, 2), ...s.px(f.tipBack, f.top)); gr.addColorStop(0, "#0a4f94"); gr.addColorStop(1, "#1273c4");
+    s.belly("#d3d8dd", lerp(s.foot, s.crown, 0.17)); const a = f.front - s.long * 0.14; s.shape("#5fb1e6", s.tail(a - 1.5, 2.1)); s.shape("#ffffff", s.tail(a - 0.7, 1.3)); s.shape(gr, s.tail(a, 0.6));
+    // the bird on the fin
+    s.emblem(g => { g.scale(s.left ? 1 : -1, 1); g.translate(-12, 4); g.fillStyle = "#fff"; g.beginPath(); g.moveTo(-62, 26); g.bezierCurveTo(-30, 14, -8, 2, 12, -26); g.bezierCurveTo(26, -48, 52, -64, 92, -68); g.bezierCurveTo(70, -52, 60, -34, 54, -14); g.bezierCurveTo(48, 10, 30, 28, 6, 34); g.bezierCurveTo(26, 40, 44, 40, 62, 34); g.bezierCurveTo(44, 56, 10, 62, -16, 46); g.bezierCurveTo(-30, 38, -46, 30, -62, 26); g.fill(); });
+    above(s, "KUWAIT AIRWAYS", "الخطوط الجوية الكويتية", "#0a5ea8");
+  }, pod: ["KUWAIT", "#fff", "700 *px Montserrat"] },
+  jazeera: { cowl: "#0b3f92", back: 0.235, tip: "#19a3dc", flag: "kw", ink: "#0b3f92", regs: { a320: "9K-CBB" }, s(s) {
+    const f = s.fin, a = f.front - s.long * 0.2; s.belly("#dfe5ea", lerp(s.foot, s.crown, 0.12));
+    s.shape("#bfe4f5", s.tail(a - 1.7, 2.5)); s.shape("#19a3dc", s.tail(a - 1, 1.7)); s.shape("#0b3f92", s.tail(a, 0.7));
+    // light blue sweeps up through the fin
+    for (const [k, c] of [[0, "#19a3dc"], [0.34, "#8fd3f0"]]) s.shape(c, g => { const w = f.back - f.front; g.moveTo(f.front + w * (0.1 + k), s.foot); g.bezierCurveTo(f.front + w * (0.35 + k), s.crown, f.front + w * (0.5 + k), lerp(f.root, f.top, 0.4), f.tipFront + (f.tipBack - f.tipFront) * (0.35 + k), f.top + 0.5); g.lineTo(f.tipFront + (f.tipBack - f.tipFront) * (0.52 + k), f.top + 0.5); g.bezierCurveTo(f.front + w * (0.66 + k), lerp(f.root, f.top, 0.4), f.front + w * (0.47 + k), s.crown, f.front + w * (0.36 + k), s.foot); g.closePath(); });
+    great(s, "jazeera", "الجزيرة", "#0b3f92", { font: "700 *px Quicksand", size: 0.92 });
+    s.write("AIRWAYS", s.mid(s.A), s.win - 1.12, 34, "600 *px Montserrat", "#19a3dc", { space: 6 });
+  }, pod: ["jazeera", "#fff", "700 *px Quicksand"] },
+  emirates: { cowl: "#ffffff", tip: "#ffffff", flag: "ae", ink: "#444", regs: { b777: "A6-EPX", a380: "A6-EUV" }, s(s) {
+    const f = s.fin, w = f.back - f.front, h = f.top - f.root, at = (u, v) => [lerp(lerp(f.front, f.tipFront, v), lerp(f.back, f.tipBack, v), u), lerp(f.root, f.top, v)]; s.belly("#d9dbdc", lerp(s.foot, s.crown, 0.14));
+    // the flag's colours up the fin and down round the tail, waving
+    const wave = (c, pts) => s.shape(c, g => { const p = pts.map(q => at(...q)); g.moveTo(...p[0]); for (let i = 1; i < p.length; i += 3) g.bezierCurveTo(...p[i], ...p[i + 1], ...p[i + 2]); g.closePath(); });
+    wave("#d71a21", [[-0.12, 1.1], [-0.14, 0.7], [-0.05, 0.3], [-0.1, 0], [-0.18, -0.25], [-0.34, -0.5], [-0.52, -0.95], [-0.3, -0.95], [-0.1, -0.95], [0.1, -0.95], [0.3, -0.5], [0.42, -0.2], [0.36, 0.1], [0.3, 0.4], [0.42, 0.7], [0.4, 1.1]]);
+    wave("#0a7a3c", [[0.46, 1.1], [0.46, 0.92], [0.4, 0.84], [0.42, 0.74], [0.7, 0.68], [0.85, 0.84], [1.2, 0.74], [1.2, 0.9], [1.2, 1], [1.2, 1.1]]);
+    wave("#151515", [[0.42, 0.4], [0.7, 0.32], [0.85, 0.48], [1.2, 0.38], [1.2, 0.2], [1.2, 0.05], [1.2, -0.3], [0.9, -0.28], [0.6, -0.4], [0.4, -0.35], [0.5, -0.05], [0.48, 0.15], [0.42, 0.4]]);
+    void w; void h;
+    great(s, "Emirates", "الإمارات", "#b8862f", { font: "700 *px Philosopher", wide: 1.1, size: 1.02 });
+  }, pod: ["Emirates", "#d71a21", "700 *px Philosopher"] },
+  qatar: { cowl: "#d3cfca", back: 0.17, tip: "#d3cfca", flag: "qa", ink: "#5c0d34", door: "#a39f98", regs: { a320: "A7-AHT", b787: "A7-BCK", a350: "A7-ALQ" }, s(s) {
+    const f = s.fin; s.all("#e4e1dc"); s.belly("#c9c5bf", lerp(s.foot, s.crown, 0.18)); s.shape("#d3cfca", s.tail(f.front - s.long * 0.16, 1.2));
+    s.shape("#5c0d34", g => { const a = f.front - s.long * 0.09; g.moveTo(a, s.foot - 1); g.bezierCurveTo(a + (f.front - a) * 0.6, s.foot + 0.5, f.front - 0.2, lerp(s.foot, s.crown, 0.5), f.front + 0.6, s.crown - 0.2); g.bezierCurveTo(f.front + 2, lerp(s.foot, s.crown, 0.62), lerp(f.front, f.back, 0.7), lerp(s.foot, s.crown, 0.52), s.long + 1, lerp(s.foot, s.crown, 0.6)); g.lineTo(s.long + 1, -2); g.lineTo(a, -2); });
+    // the oryx
+    s.emblem(g => { g.scale(s.left ? 1 : -1, 1); g.translate(-14, 2); g.fillStyle = "#5c0d34"; g.beginPath(); g.moveTo(-58, 74); g.bezierCurveTo(-52, 46, -36, 34, -24, 10); g.bezierCurveTo(-18, -4, -10, -12, 2, -16); g.bezierCurveTo(20, -60, 52, -92, 100, -104); g.bezierCurveTo(62, -80, 38, -52, 22, -14); g.bezierCurveTo(40, -50, 70, -76, 108, -88); g.bezierCurveTo(74, -62, 50, -32, 34, -4); g.bezierCurveTo(48, 2, 58, 10, 66, 22); g.bezierCurveTo(50, 20, 42, 22, 38, 30); g.bezierCurveTo(44, 56, 30, 84, 2, 104); g.bezierCurveTo(10, 76, 4, 58, -14, 50); g.bezierCurveTo(-28, 58, -40, 76, -58, 74); g.fill(); g.fillStyle = "#d3cfca"; g.beginPath(); g.ellipse(6, 8, 5, 3, 0.4, 0, 7); g.fill(); });
+    great(s, "QATAR", "القطرية", "#5c0d34", { font: "700 *px Montserrat", arabic: "700 *px Cairo", space: 10, size: 0.95 });
+  }, pod: ["QATAR", "#5c0d34", "700 *px Montserrat"] },
+  etihad: { cowl: "#c9b48a", back: 0.215, tip: "#b8975a", flag: "ae", ink: "#5a4a30", door: "#b3a88f", regs: { a320: "A6-EIQ", b787: "A6-BLA" }, s(s) {
+    const f = s.fin; s.all("#efe9dd"); s.belly("#d8cdb6", lerp(s.foot, s.crown, 0.16));
+    // the facets, gold and sand and white, thicker to the tail
+    s.g.save(); s.clip(s.tail(f.front - s.long * 0.2, 1));
+    const ink = ["#b8975a", "#d6bf90", "#8f6f3c", "#f4ead6", "#c7a86c", "#e5d5b1", "#7d5c30"], h = (f.top - f.root) / 4.6, w = h * 1.15; let k = 7; const rnd = () => (k = (k * 16807) % 2147483647) / 2147483647;
+    for (let j = 0; j * h < f.top + 2; j++) for (let i = 0; f.front - s.long * 0.3 + i * w < s.long + 3; i++) { const x = f.front - s.long * 0.3 + (i + (j % 2) / 2) * w, y = j * h, e = 0.02; for (const up of [0, 1]) s.shape(ink[Math.floor(rnd() * ink.length)], g => { if (up) { g.moveTo(x - e, y - e); g.lineTo(x + w / 2, y + h + e); g.lineTo(x + w + e, y - e); } else { g.moveTo(x + w / 2 - e, y + h + e); g.lineTo(x + w * 1.5 + e, y + h + e); g.lineTo(x + w, y - e); } }); }
+    s.g.restore();
+    great(s, "ETIHAD", "الاتحاد", "#5a4a30", { font: "700 *px Montserrat", space: 12, size: 0.9 });
+  }, pod: ["ETIHAD", "#5a4a30", "700 *px Montserrat"] },
+  saudia: { cowl: "#f3ecdc", back: 0.1, up: 1, tip: "#0b5c3b", flag: "sa", ink: "#0b5c3b", regs: { a320: "HZ-ASF", a330: "HZ-AQ14" }, s(s) {
+    const f = s.fin, y = s.win - (s.win - s.foot) * 0.2, h = s.crown * 0.035; s.all("#fbf7ee"); s.belly("#e2d9c4", lerp(s.foot, s.crown, 0.18));
+    s.shape("#0d7a4c", g => g.rect(0.6, y - h, s.long, h)); s.shape("#1b74b5", g => g.rect(0.6, y - h * 2.1, s.long, h * 0.75)); s.shape("#0b5c3b", s.tail(f.front - s.long * 0.13, 0.7));
+    // the palm and the crossed swords
+    s.emblem(g => { g.scale(0.95, 0.95); g.translate(0, -4); g.strokeStyle = "#e9d9a4"; g.lineWidth = 6; g.lineCap = "round"; g.beginPath(); g.moveTo(0, 26); g.quadraticCurveTo(3, 0, 0, -26); g.stroke(); g.lineWidth = 5; for (const [x, y] of [[-34, -16], [34, -16], [-30, -42], [30, -42], [-14, -58], [14, -58], [0, -62]]) { g.beginPath(); g.moveTo(0, -26); g.quadraticCurveTo(x * 0.6, y - 8, x, y + 6); g.stroke(); } g.lineWidth = 5.5; for (const k of [-1, 1]) { g.beginPath(); g.moveTo(-46 * k, 18); g.quadraticCurveTo(-8 * k, 60, 46 * k, 66); g.stroke(); g.beginPath(); g.moveTo(34 * k, 74); g.lineTo(42 * k, 56); g.stroke(); } });
+    above(s, "SAUDIA", "السعودية", "#0b5c3b", { space: 12 });
+  }, pod: ["SAUDIA", "#0b5c3b", "700 *px Montserrat"] },
+  turkish: { cowl: "#e9ebed", tip: "#c8102e", flag: "tr", ink: "#23262b", regs: { a330: "TC-JNK", a320: "TC-JPO" }, s(s) {
+    const f = s.fin; s.belly("#cfd4d8", lerp(s.foot, s.crown, 0.15));
+    // grey tulips, faint, behind the wing; the red fin with its round and the flying goose
+    s.g.save(); s.g.globalAlpha = 0.5; for (let i = 0; i < 5; i++) s.shape("#dde1e5", g => { const x = f.front - s.long * (0.21 - i * 0.035), y = lerp(s.foot, s.crown, 0.18); g.moveTo(x, y); g.bezierCurveTo(x + 0.8, y + 1.2, x + 1.7, y + 2.2, x + 3.6, s.crown); g.bezierCurveTo(x + 2.6, y + 2.2, x + 1.6, y + 1, x + 0.7, y); }); s.g.restore();
+    s.shape("#c8102e", s.tail(f.front + 1.1, 0.5));
+    s.emblem(g => { g.scale(s.left ? 0.8 : -0.8, 0.8); g.strokeStyle = g.fillStyle = "#fff"; g.lineWidth = 8; g.beginPath(); g.arc(0, 0, 62, 0, 7); g.stroke(); g.beginPath(); g.moveTo(-56, 8); g.bezierCurveTo(-28, 2, -8, -8, 6, -26); g.bezierCurveTo(16, -40, 30, -50, 52, -34); g.bezierCurveTo(34, -34, 26, -24, 20, -10); g.bezierCurveTo(14, 10, -4, 26, -34, 40); g.bezierCurveTo(-24, 24, -18, 18, -14, 10); g.bezierCurveTo(-28, 14, -42, 14, -56, 8); g.fill(); });
+    above(s, "TURKISH AIRLINES", "", "#c8102e", { font: "700 *px Montserrat" });
+  }, pod: ["TURKISH", "#c8102e", "700 *px Montserrat"] },
+  indigo: { cowl: "#1a2f7a", back: 0.16, up: 1, tip: "#1a2f7a", flag: "in", ink: "#1a2f7a", regs: { a320: "VT-IWQ" }, s(s) {
+    const f = s.fin; s.all("#fafbfc"); s.shape("#1a2f7a", g => { g.moveTo(1.5, s.foot - 1); g.bezierCurveTo(4, lerp(s.foot, s.crown, 0.24), 9, lerp(s.foot, s.crown, 0.32), s.long * 0.5, lerp(s.foot, s.crown, 0.32)); g.bezierCurveTo(s.long * 0.7, lerp(s.foot, s.crown, 0.33), s.long * 0.8, lerp(s.foot, s.crown, 0.4), f.front - 0.6, s.crown); g.lineTo(f.tipFront - 0.6, f.top + 1); g.lineTo(s.long + 2, f.top + 1); g.lineTo(s.long + 2, -2); g.lineTo(1.5, -2); });
+    // a plane of round dots
+    s.emblem(g => { g.scale(s.left ? 1 : -1, 1); g.fillStyle = "#fff"; const put = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }; for (let i = -4; i <= 4; i++) put(i * 14, -i * 9, 5.4); for (const k of [1, -1]) for (let i = 1; i <= 4; i++) { put(i * -2 + 8 + (k > 0 ? 8 : -10) * i * 0.7, k * i * 12 - 4, 4.8 - i * 0.4); } put(-56, 14, 4); put(-44, 44, 4); });
+    above(s, "IndiGo", "", "#1a2f7a", { font: "800 *px Montserrat", space: 0, size: 1.25 });
+  }, pod: ["IndiGo", "#fff", "800 *px Montserrat"] },
+  // (a freighter: its windows plugged, its great door behind the flight deck)
+  dhl: { cowl: "#ffcc00", tip: "#ffcc00", flag: "", ink: "#3b3b3b", freight: true, back: 0.2, regs: { a330: "D-ACVG" }, s(s) {
+    const f = s.fin, red = "#d40511", y = lerp(s.foot, s.crown, 0.3), mark = (g, h) => { // the three letters, leaning, and the lines that run through them
+      g.save(); g.transform(1, 0, -0.27, 1, 0, 0); g.font = `800 ${h}px Montserrat`; g.textAlign = "center"; g.textBaseline = "alphabetic"; const w = g.measureText("DHL").width; g.save(); g.scale(1.22, 1); g.fillStyle = red; g.fillText("DHL", 0, h * 0.36); g.restore();
+      for (let k = 0; k < 3; k++) for (const d of [1, -1]) g.fillRect(d * w * 0.67 + (d > 0 ? 0 : -h * 0.62), h * (0.03 + k * 0.125), h * 0.62, h * 0.07); g.restore(); };
+    s.all("#ffcc00"); s.belly("#e0b000", lerp(s.foot, s.crown, 0.13));
+    s.shape(red, g => g.rect(s.A[0] - 7, y, s.long, 0.16)); s.shape(red, g => g.rect(s.A[0] - 7, y - 0.34, s.long, 0.16));
+    s.emblem(g => mark(g, 58)); s.at(s.mid(s.B) + 3.5, s.win + 0.25, g => mark(g, 330)); s.write("EXPRESS", s.mid(s.B) + 3.5, s.win - 1.95, 62, "700 *px Montserrat", red, { space: 12 });
+    s.shape("#c79c00", g => { for (const [a, b, c, d] of [[s.A[0] + 2, s.win - 1.5, 3.7, 0.05], [s.A[0] + 2, s.win + 1.2, 3.7, 0.05], [s.A[0] + 2, s.win - 1.5, 0.05, 2.7], [s.A[0] + 5.7, s.win - 1.5, 0.05, 2.75]]) if (s.left) g.rect(a, b, c, d); });
+  }, pod: ["DHL", "#d40511", "800 *px Montserrat"] },
+};
+window.jobs = Object.entries(AIR).flatMap(([id, a]) => Object.keys(a.regs).map(t => [t, id]));
+
+const made = new Map();
+function whole(type, id) {
+  const key = type + id; if (made.has(key)) return made.get(key);
+  const s = settle(type), l = layout(s), c = Object.assign(document.createElement("canvas"), { width: l.W, height: l.H }), g = c.getContext("2d"), a = AIR[id], z1 = l.z1, tip = s.tip[0]; g.fillStyle = "#fff"; g.fillRect(0, 0, l.W, l.H);
+  const region = (x, y, w, h, side, draw) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); draw(side); g.restore(); };
+  const windows = windowsOf(s); let seed = type.charCodeAt(1) * 7 + id.length * 31; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const left of [true, false]) {
+    const y0 = left ? l.bodyL : l.bodyR, B = new Side(g, l, s, left, (d, y) => [(left ? z1 - (tip - d) : tip - d - l.z0) * l.k + 4, y0 + (l.y1 - y) * l.k]);
+    region(0, y0 - 2, l.W, l.bh + 4, B, side => {
+      a.s(side); reg(side, a.regs[type], a.flag, a.regInk ?? a.ink, a.back, a.up);
+      // its plates' joints, faint; the dust and oil underneath
+      g.save(); g.globalAlpha = 0.07; for (let d = 6; d < s.length - 5; d += s.length / 13) side.shape("#1c2126", q => q.rect(d, side.foot, 0.025, side.crown)); side.shape("#1c2126", q => q.rect(3.4, side.win + 0.62, s.length - 12, 0.025)); side.shape("#1c2126", q => q.rect(3.4, side.win - 0.85, s.length - 12, 0.025)); g.restore();
+      { const gr = g.createLinearGradient(...side.px(0, side.foot - 0.4), ...side.px(0, lerp(side.foot, side.crown, 0.26))); gr.addColorStop(0, "rgba(58,54,48,.34)"); gr.addColorStop(1, "rgba(58,54,48,0)"); side.shape(gr, q => q.rect(3, -1, s.length, 9)); }
+      const out = (d, y, h, w, r) => side.at(d, y + h / 2, q => { q.strokeStyle = a.door ?? "#9aa1a8"; q.lineWidth = 5; q.beginPath(); q.roundRect(-w * 50, -h * 50, w * 100, h * 100, r); q.stroke(); });
+      for (const [z, y, h, w] of [...s.doors, ...s.exits]) out(tip - z, y, h, w, 13); if (!left) for (const [z, y, h, w] of s.cargo) out(tip - z, y, h, w, 15);
+      if (!a.freight) for (const [z, y] of windows) {
+        const [w, h] = s.window, on = rnd() > 0.2; side.at(tip - z, y, q => { q.fillStyle = "rgba(195,200,204,.9)"; q.beginPath(); q.roundRect(-w * 62, -h * 60, w * 124, h * 120, w * 55); q.fill();
+          // (a window with its lamp on behind it is half seen through: the shader lights it by that after dark)
+          q.beginPath(); q.roundRect(-w * 50, -h * 50, w * 100, h * 100, w * 42); if (on) { q.globalCompositeOperation = "destination-out"; q.fillStyle = "#000"; q.fill(); q.globalCompositeOperation = "source-over"; } q.fillStyle = on ? "rgba(20,24,29,.5)" : "#14181d"; q.fill(); });
+      }
+      for (const p of s.panes.side) side.shape("#0d1115", q => p.forEach(([z, y], i) => q[i ? "lineTo" : "moveTo"](tip - z, y)));
+    });
+    const f = l.fin, [fx, fy] = left ? f.L : f.R, F = new Side(g, l, s, left, (d, y) => [fx + (left ? f.z1 - (tip - d) : tip - d - f.z0) * l.k, fy + (f.y1 - y) * l.k]);
+    region(fx - 4, fy - 4, f.w + 8, f.h + 7, F, side => a.s(side));
+    const p = l.pod, [x, y] = left ? p.L : p.R;
+    region(x - 2, y - 2, p.w + 4, p.h + 4, null, () => { g.fillStyle = a.cowl; g.fillRect(x - 2, y - 2, p.w + 4, p.h + 4); const [t, ink, font] = a.pod, m = p.long * 0.5; g.translate(x + 2 + (left ? m : p.long - m) * l.k, y + p.h * 0.47); g.scale(l.k * 0.01, l.k * 0.01); g.font = font.replace("*", p.big * 34); const k = Math.min(1, p.long * 58 / g.measureText(t).width); g.scale(k, k); g.fillStyle = ink; g.textAlign = "center"; g.fillText(t, 0, 0); });
+  }
+  g.fillStyle = a.tip; g.fillRect(...l.tip); made.clear(); made.set(key, c); return c;
+}
+window.paint = (type, id, width) => { const c = whole(type, id), o = Object.assign(document.createElement("canvas"), { width, height: Math.round(c.height * width / c.width / 4) * 4 }), q = o.getContext("2d"); q.imageSmoothingQuality = "high"; q.drawImage(c, 0, 0, o.width, o.height); return [o.toDataURL("image/webp", width > 1000 ? 0.86 : 0.9), c.width]; };
+</script>

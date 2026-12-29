@@ -4,11 +4,12 @@ import { describe, expect, it } from "vitest";
 import { Bend, wingSet } from "../src/playground/fly/Flown";
 import { trailStrength } from "../src/playground/fly/Vapour";
 import { bent, DC10_WING, lineAt, STATIONS, steep, work } from "../src/playground/fly/Wing";
-import { decodePlane } from "../src/world/real/airfield/planeModel";
+import { decodeFine, decodePlane } from "../src/world/real/airfield/planeModel";
 
 /* The plane the player flies, from outside: its wing cut into the parts that move, and how they do. */
 
-const file = readFileSync("public/assets/planes/dc10.bin"), model = decodePlane(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer), plan = DC10_WING, mid = plan.middle;
+const read = (name: string): ArrayBuffer => { const f = readFileSync(`public/assets/planes/${name}.bin`); return f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer; };
+const model = decodePlane(read("dc10")), lods = [decodeFine(read("dc10-fine")), model.mid], plan = DC10_WING, mid = plan.middle;
 const area = (g: THREE.BufferGeometry, take: (i: number) => boolean): number => {
   const P = g.getAttribute("position"), I = g.getIndex()!, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); let sum = 0;
   for (let t = 0; t < I.count; t += 3) if (take(t)) { a.fromBufferAttribute(P, I.getX(t)); b.fromBufferAttribute(P, I.getX(t + 1)).sub(a); c.fromBufferAttribute(P, I.getX(t + 2)).sub(a); sum += b.cross(c).length() / 2; }
@@ -17,7 +18,7 @@ const area = (g: THREE.BufferGeometry, take: (i: number) => boolean): number => 
 
 describe("the wing at work", () => {
   for (const level of [0, 1]) it(`is all of the airport's model, level ${level}, cut and closed, nothing lost and nothing torn`, () => {
-    const g = model.lods[level]!.full, w = work(g, model.bones, plan, level > 0), P = w.geometry.getAttribute("position"), I = w.geometry.getIndex()!, S = w.geometry.getAttribute("skinIndex"), W = w.geometry.getAttribute("skinWeight"), C = w.geometry.getAttribute("color");
+    const g = lods[level]!.full, w = work(g, model.bones, plan, level > 0), P = w.geometry.getAttribute("position"), I = w.geometry.getIndex()!, S = w.geometry.getAttribute("skinIndex"), W = w.geometry.getAttribute("skinWeight"), C = w.geometry.getAttribute("color");
     for (const n of ["position", "normal", "uv"]) expect((w.geometry.getAttribute(n).array as Float32Array).every(Number.isFinite)).toBe(true);
     // its own skin has the size it had: what's new (undersides, wells, ends) is only the plain part's
     const painted = (q: THREE.BufferGeometry) => { const r = q.groups[0]!; return area(q, t => t >= r.start && t < r.start + r.count); }; expect(painted(w.geometry) / painted(g)).toBeCloseTo(1, 3);
@@ -35,7 +36,7 @@ describe("the wing at work", () => {
   }, 30000);
 
   it("hinges where the panels meet the wing, level across it", () => {
-    const w = work(model.lods[1]!.full, model.bones, plan, true);
+    const w = work(lods[1]!.full, model.bones, plan, true);
     for (const h of w.hinges) {
       const u0 = (h.at.x - mid) * h.side; expect(u0).toBeCloseTo(h.panel.u0, 2); expect(h.axis.x * h.side).toBeGreaterThan(0.7); expect(Math.abs(h.axis.y)).toBeLessThan(0.2);
       expect(h.at.y).toBeGreaterThan(lineAt(plan.under, u0) - 0.1); expect(h.at.y).toBeLessThan(lineAt(plan.under, u0) + 1.3);

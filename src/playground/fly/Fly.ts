@@ -3,7 +3,6 @@ import type { Controls, Input } from "../../engine/core/Input";
 import type { FollowCamera } from "../../engine/core/FollowCamera";
 import { COMFORT } from "../../engine/core/FollowCamera";
 import type { Options, SpeedUnit } from "../../engine/core/options";
-import { AIRLINER } from "../../engine/flight/airliner";
 import { Crew } from "../../engine/flight/crew";
 import { IDLE, type Broke } from "../../engine/flight/FlightModel";
 import { cueFor, onto, type Cue, type Strip } from "../../engine/flight/pilot";
@@ -16,9 +15,8 @@ import type { Planes } from "../../world/real/airfield/Planes";
 import type { Plane } from "../../world/real/airfield/ops";
 import type { PlaneHeardFrom } from "../../engine/audio/OwnPlane";
 import { handIcon, handKind } from "../ui/padIcons";
-import { DECKS } from "./Panels";
 import { Flown as Drawn, flownFrom } from "./Flown";
-import { DC10_WING } from "./Wing";
+import { over, rideOf, type Ride } from "./types";
 import { FlightDeck } from "./FlightDeck";
 import { InnerView } from "../../engine/core/innerView";
 import { Captain } from "./Captain";
@@ -55,16 +53,12 @@ export interface FlyOptions {
   prepare?(things: THREE.Object3D[]): Promise<void>;
 }
 type Phase = "none" | "in" | "fly" | "out" | "moving" | "broken";
-/** where the door is, and where he's put down from it (left of, ahead of the main wheels) */
-const DOOR = { left: 7.2, ahead: 24.4 };
 /** about where the hands are (the flight deck's frame) */
 const LAP = new THREE.Vector3(0.53, -0.45, 0.42);
 /** how much of the sky's light gets in to them */
 const SKY = 0.55;
 const KNOB = new THREE.Vector3(), ENGINES = new THREE.Vector3(), BACK = new THREE.Quaternion();
 const REST = 0.04, D = Math.PI / 180, clamp = THREE.MathUtils.clamp;
-/** the points of it that mustn't meet anything, each with how far round it counts */
-const EDGES: readonly (readonly [number, number, number])[] = [[-0.25, 5.4, 30.4], [24.8, 5.7, -9], [-25.3, 5.7, -9], [8.7, 3, 8.5], [-9.2, 3, 8.5], [-0.25, 17.5, -22], [-0.25, 7, -23]];
 const WHY: Record<Broke, string> = { hard: "That was too hard a landing", "gear up": "Down without its wheels", wing: "A wing touched the ground", tail: "The tail touched the ground", nose: "Nose first", sea: "Down in the sea", struck: "It hit something" };
 
 export class Fly {
@@ -74,6 +68,8 @@ export class Fly {
   readonly strips: Strip[] = [];
   phase: Phase = "none";
   plane: Plane | null = null;
+  /** what kind it is */
+  ride: Ride = rideOf("dc10");
   /** drawn: between the model's last two steps */
   readonly at = new THREE.Vector3();
   readonly rot = new THREE.Quaternion();
@@ -206,13 +202,13 @@ export class Fly {
       this.solid();
       if (m.broke && this.phase === "fly") this.break();
     }
-    const w = trailStrength(m.pos.y, m.engine, m.g, m.air, m.flapDeg / 35, Math.max(m.wet, this.o.air().damp)); this.vapour.update(dt, this.at, this.rot, w.engines, w.tips, w.flaps, this.drawn.tips);
+    const w = trailStrength(m.pos.y, m.engine, m.g, m.air, m.flapDeg / m.spec.flaps.at(-1)!.deg, Math.max(m.wet, this.o.air().damp)); this.vapour.update(dt, this.at, this.rot, w.engines, w.tips, w.flaps, this.drawn.tips);
     if (dt > 0 && m.grounded && this.phase === "fly") this.vapour.roll(dt, this.at, this.rot, m.vel, this.soft, m.wet);
     this.push += ((dt > 0 ? (m.air - this.wasV) / dt : 0) - this.push) * Math.min(1, dt * 2.5); this.wasV = m.air;
     // ---- as it's drawn, and told to the airport ----
     E.setFromQuaternion(this.rot, "YXZ");
     p.x = this.at.x; p.y = this.at.y; p.z = this.at.z; p.pitch = -E.x; p.yaw = E.y; p.roll = E.z; p.speed = m.speed;
-    p.gear = m.gear; p.flaps = m.flapDeg / 35; p.thrust = m.engine < 0.01 ? 0 : m.engine < IDLE ? 0.12 * m.engine / IDLE : 0.12 + 0.88 * (m.engine - IDLE) / (1 - IDLE); p.brake = m.doors;
+    p.gear = m.gear; p.flaps = m.flapDeg / m.spec.flaps.at(-1)!.deg; p.thrust = m.engine < 0.01 ? 0 : m.engine < IDLE ? 0.12 * m.engine / IDLE : 0.12 + 0.88 * (m.engine - IDLE) / (1 - IDLE); p.brake = m.doors;
     p.elevator = m.surfaces.elevator; p.rudder = m.surfaces.rudder; p.beacon = m.running; p.strobe = m.running && (!m.grounded || m.speed > 25); p.landing = this.lights && m.running && p.stage === "yours" && (m.speed > 0.5 || !m.grounded);
     if (m.touch && m.touch !== this.touchSeen) { this.touchSeen = m.touch; p.touched = 0; this.landed(m.touch.sink); }
     if (m.above > 40) this.flew = true;
@@ -251,9 +247,9 @@ export class Fly {
   /** The plane from outside: the airport's drawing of it till ours is ready, then ours. */
   private outside(dt: number, camera: THREE.PerspectiveCamera): void {
     const p = this.plane, d = this.drawn, seen = !this.cams.inside || this.strayed; if (!p) return;
-    if (!d.mesh) {
+    if (!d.mesh && this.ride.wing) {
       const from = flownFrom(this.o.planes, p, this.o.mobile);
-      if (from) { const mesh = d.take(from, DC10_WING); this.drawnReady = !this.o.prepare; d.settle(!this.crew.model.grounded); void this.o.prepare?.([mesh]).catch(() => { /* (they'll be made as it's drawn, then) */ }).then(() => { if (d.mesh === mesh) this.drawnReady = true; }); }
+      if (from) { const mesh = d.take(from, this.ride.wing); this.drawnReady = !this.o.prepare; d.settle(!this.crew.model.grounded); void this.o.prepare?.([mesh]).catch(() => { /* (they'll be made as it's drawn, then) */ }).then(() => { if (d.mesh === mesh) this.drawnReady = true; }); }
     }
     const ours = d.mesh !== null && this.drawnReady; this.o.planes.within = ours || !seen ? p : null;
     d.update(dt, this.at, this.rot, this.crew.model, { seen: seen && ours, near: camera.position.distanceTo(this.at), lights: this.lights, tall: innerHeight, fov: camera.fov });
@@ -261,7 +257,9 @@ export class Fly {
 
   /** the flight deck: made while it's dark on the way in, and its shaders with it, so the view's there at once whenever it's asked for */
   private fit(): FlightDeck {
-    if (!this.deck) { const d = this.deck = new FlightDeck(new Displays(this.strips, { heightAt: this.o.heightAt, ...this.o.bounds }, { engines: DECKS.dc10.engines, fine: this.o.mobile ? 0.75 : 1 }), DECKS.dc10, this.o.mobile); this.inner.things.push(d.group); void this.o.prepare?.([d.group]); }
+    const kind = this.ride.deck ?? { stick: false, engines: 2 }; if (this.deck && (this.deck.kind.engines !== kind.engines || this.deck.kind.stick !== kind.stick)) { this.captain?.leave(); this.captain = null; this.inner.things.splice(this.inner.things.indexOf(this.deck.group), 1); this.deck.dispose(); this.deck = null; }
+    if (this.deck) this.deck.place(this.ride.eye);
+    if (!this.deck) { const d = this.deck = new FlightDeck(new Displays(this.strips, { heightAt: this.o.heightAt, ...this.o.bounds }, { engines: kind.engines, fine: this.o.mobile ? 0.75 : 1 }), kind, this.o.mobile); d.place(this.ride.eye); this.inner.things.push(d.group); void this.o.prepare?.([d.group]); }
     return this.deck;
   }
   private trim = 0;
@@ -299,7 +297,7 @@ export class Fly {
   private tell(): Told {
     const c = this.crew, m = c.model, s = this.told, p = c.pilot;
     s.pitch = m.pitch; s.roll = m.roll; s.heading = compass(m.yaw); s.track = m.speed > 3 ? compass(m.track) : s.heading; s.cas = m.cas; s.tas = m.speed; s.mach = m.mach; s.height = this.at.y; s.above = m.above; s.climb = m.vel.y;
-    s.engines = clamp((m.engine - IDLE) / (1 - IDLE), 0, 1); s.lever = m.levers.thrust; s.reverse = m.doors > 0.5; s.gear = m.gear; s.flapDeg = m.flapDeg; s.spoilers = m.spoilers; s.slow = m.grounded ? 0 : m.stallSpeed() * 1.08; s.fast = Math.min(AIRLINER.flaps[m.levers.flaps]!.most, m.levers.gear ? AIRLINER.gearMost : AIRLINER.most);
+    s.engines = clamp((m.engine - IDLE) / (1 - IDLE), 0, 1); s.lever = m.levers.thrust; s.reverse = m.doors > 0.5; s.gear = m.gear; s.flapDeg = m.flapDeg; s.spoilers = m.spoilers; s.slow = m.grounded ? 0 : m.stallSpeed() * 1.08; s.fast = Math.min(m.spec.flaps[m.levers.flaps]!.most, m.levers.gear ? m.spec.gearMost : m.spec.most);
     s.want = m.grounded && !m.touch ? c.rotate : m.levers.gear ? c.approach : null; s.unit = this.o.options.get("gameplay.speed"); s.x = m.pos.x; s.z = m.pos.z; s.pilot = this.data.pilot;
     if (p.on) { this.holds.speed = p.strip ? p.asked : p.speed; this.holds.heading = compass(p.strip ? p.strip.yaw : p.heading); this.holds.height = p.strip ? p.strip.y : p.height; s.hold = this.holds; } else s.hold = null;
     s.guide = this.cue; s.hour = this.o.hour?.() ?? 12; return s;
@@ -324,7 +322,7 @@ export class Fly {
   /** as it's heard from the camera (null: in none) */
   heard(camera: THREE.Camera): PlaneHeardFrom | null {
     if (!this.plane || this.phase === "none") return null;
-    const m = this.crew.model, h = this.ears, L = m.levers, e = ENGINES.set(0, 4, 0).applyQuaternion(this.rot).add(this.at).sub(camera.position), flaps = m.flapDeg / 35;
+    const m = this.crew.model, h = this.ears, L = m.levers, e = ENGINES.set(0, 4, 0).applyQuaternion(this.rot).add(this.at).sub(camera.position), flaps = m.flapDeg / m.spec.flaps.at(-1)!.deg;
     h.inside = this.cams.inside; h.far = e.length(); h.side = e.applyQuaternion(BACK.copy(camera.quaternion).invert()).x / Math.max(1, h.far);
     h.engine = clamp((m.engine - IDLE) / (1 - IDLE), 0, 1) * 0.86 + 0.14 * clamp(m.engine / IDLE, 0, 1); h.running = m.running; h.reverse = m.doors; h.air = m.cas; h.ground = m.speed; h.onGround = m.grounded;
     h.gearMoves = m.gear > 0.01 && m.gear < 0.99 && !m.broke; h.gear = m.gear; h.flapsMove = Math.abs(flaps - h.flaps) > 1e-5 && !m.broke; h.flaps = flaps; h.spoilers = m.spoilers; h.buffet = m.buffet; h.scrape = m.scrape; h.soft = this.soft; h.brake = L.brake;
@@ -337,9 +335,9 @@ export class Fly {
     this.phase = "in"; this.near = null; this.onBoard?.(); this.showPrompt();
     this.fade(0.42, 0.7, () => {
       const { player, world, planes } = this.o, c = this.crew, m = c.model;
-      planes.ops!.take(p); this.plane = p;
+      planes.ops!.take(p); this.plane = p; this.is(rideOf(p.type));
       m.stand(p.x, p.z, p.yaw);
-      m.mass = AIRLINER.usual; m.running = true; m.levers.flaps = 2; c.take(); c.parked = true; this.flew = false; this.touchSeen = null; this.held = null; this.lights = true;
+      m.running = true; m.levers.flaps = 2; c.take(); c.parked = true; this.flew = false; this.touchSeen = null; this.held = null; this.lights = true;
       this.settle();
       for (const part of player.rag.ragdoll.parts) world.setLayer(part.body, LAYER_GHOST);
       for (const part of player.rag.ragdoll.parts) world.bodies.DeactivateBody(part.body.GetID());
@@ -347,6 +345,8 @@ export class Fly {
       this.phase = "fly";
     });
   }
+  /** What it is from now on (standing, before `stand`). */
+  private is(ride: Ride): void { const m = this.crew.model; this.ride = ride; m.spec = ride.spec; m.mass = ride.spec.usual; this.cams.fit(ride); this.vapour.fit(ride.trails); }
   /** the drawn place and the cameras at once where the model is */
   private settle(): void {
     this.fit();
@@ -360,8 +360,8 @@ export class Fly {
   }
   /** beside the front door, or the nearest clear ground to it */
   private door(): { at: THREE.Vector3; yaw: number } {
-    const p = this.plane!, s = Math.sin(p.yaw), c = Math.cos(p.yaw);
-    for (const [l, a] of [[DOOR.left, DOOR.ahead], [-DOOR.left, DOOR.ahead], [8, 14], [-8, 14], [0, 36], [12, 30]] as const) {
+    const p = this.plane!, s = Math.sin(p.yaw), c = Math.cos(p.yaw), DOOR = this.ride.door, big = this.ride.big;
+    for (const [l, a] of [[DOOR.left, DOOR.ahead], [-DOOR.left, DOOR.ahead], [8 * big, 14 * big], [-8 * big, 14 * big], [0, 36 * big], [12 * big, 30 * big]] as const) {
       const x = p.x + c * l + s * a, z = p.z - s * l + c * a, q = this.o.footing(x, p.y, z, p.yaw); if (q) return { at: q, yaw: Math.atan2(-c * Math.sign(l || 1), s * Math.sign(l || 1)) };
     }
     const x = p.x + c * DOOR.left + s * DOOR.ahead, z = p.z - s * DOOR.left + c * DOOR.ahead; return { at: new THREE.Vector3(x, this.o.heightAt(x, z) + 0.05, z), yaw: p.yaw };
@@ -407,7 +407,7 @@ export class Fly {
     const m = this.crew.model; if (m.broke || m.above > 420) return;
     const v = m.vel, s = v.length(); if (s < 0.25) return;
     DIR.copy(v).divideScalar(s); const far = Math.max(0.9, s * 0.06);
-    for (const [x, y, z] of EDGES) {
+    for (const [x, y, z] of this.ride.edges) {
       if (m.above < 1 && y < 4) continue;
       FROM.set(x, y, z).applyQuaternion(this.rot).add(this.at); if (m.grounded) { DIR.y = 0; DIR.normalize(); }
       const d = this.o.cast(FROM, DIR, far); if (d === null) continue;
@@ -418,11 +418,11 @@ export class Fly {
     }
     // (another plane)
     if (s > 0.3) for (const q of this.o.planes.ops?.planes ?? []) {
-      if (q === this.plane || Math.abs(q.y - this.at.y) > 13 || Math.hypot(q.x - this.at.x, q.z - this.at.z) > 62) continue;
-      const qs = Math.sin(q.yaw), qc = Math.cos(q.yaw);
-      for (const [x, y, z] of EDGES) {
+      if (q === this.plane || Math.abs(q.y - this.at.y) > 13 || Math.hypot(q.x - this.at.x, q.z - this.at.z) > 85) continue;
+      const qs = Math.sin(q.yaw), qc = Math.cos(q.yaw), { shape } = rideOf(q.type);
+      for (const [x, y, z] of this.ride.edges) {
         FROM.set(x, y, z).applyQuaternion(this.rot).add(this.at).addScaledVector(DIR, 1.5); const dx = FROM.x - q.x, dz = FROM.z - q.z, a = dx * qs + dz * qc, l = Math.abs(dx * qc - dz * qs);
-        if ((l < 3.4 && a > -22 && a < 29) || (l < 25.5 && a > 9 - l * 0.8 && a < 15 - l * 0.85 && a > -14) || (l < 11 && a > -25 && a < -17)) {
+        if (over(shape, l, a)) {
           if (s > 9) m.breaks("struck", s); else { m.vel.set(0, 0, 0); m.levers.thrust = 0; if (this.struckT <= 0) { this.struckT = 4; this.o.toast("There's another plane in the way"); } }
           return;
         }
@@ -475,7 +475,7 @@ export class Fly {
 
   // ---- felt, and said ------------------------------------------------------------------------------------------------
   private landed(sink: number): void {
-    const t = AIRLINER.touch; this.jolt = clamp(sink / 4, 0.08, 1); this.touchT = 0; this.o.input.rumble(clamp(sink / 5, 0.12, 1), clamp(sink / 7, 0.08, 0.7), 160 + sink * 40); this.onTouch?.(sink, this.at); this.vapour.touch(this.at, this.rot, this.crew.model.vel, sink, this.soft > 0.5, this.crew.model.wet);
+    const t = this.crew.model.spec.touch; this.jolt = clamp(sink / 4, 0.08, 1); this.touchT = 0; this.o.input.rumble(clamp(sink / 5, 0.12, 1), clamp(sink / 7, 0.08, 0.7), 160 + sink * 40); this.onTouch?.(sink, this.at); this.vapour.touch(this.at, this.rot, this.crew.model.vel, sink, this.soft > 0.5, this.crew.model.wet);
     if (this.flew && !this.crew.model.broke) { this.o.toast(sink < t.soft ? "A landing you'd hardly feel" : sink < t.firm ? "Good landing" : sink < 3.6 ? "Firm landing" : "Hard landing"); this.learn("landed"); }
   }
   private feel(dt: number): void {

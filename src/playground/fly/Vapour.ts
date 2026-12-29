@@ -6,9 +6,10 @@ import { ENV } from "../../world/env/shared";
  * off its wingtips when it pulls hard or comes in slowly through damp air, and the puffs its wheels raise. The trails are
  * one drawing, the puffs another; neither's there when there's nothing to see.
  */
-const TRAILS = 7, NODES = 90, PUFFS = 140;
-/** where they begin (plane frame): the two wing engines, the tail's, the wingtips, the outer flaps' ends */
-const FROM: readonly (readonly [number, number, number])[] = [[8.55, 2.7, -4.5], [-9.05, 2.7, -4.5], [-0.25, 9.8, -24], [24.9, 5.9, -11.4], [-25.4, 5.9, -11.4], [17.2, 5.1, -8.4], [-17.7, 5.1, -8.4]];
+const TRAILS = 8, NODES = 90, PUFFS = 140;
+type Spot = readonly [number, number, number];
+/** where a plane leaves them (its frame): behind each engine (four at most), off its left wingtip and the end of its outer flaps, and how far its wheels are from its middle */
+export interface TrailsFrom { engines: readonly Spot[]; tips: Spot; flaps: Spot; wheels: number; middle: number }
 const clamp = THREE.MathUtils.clamp, AT = new THREE.Vector3(), LIGHT = new THREE.Color();
 
 /** how thick each kind of trail is just now, 0 … 1 (pure): engines' by the cold up high, wingtips' by the lift asked of them and the damp */
@@ -27,7 +28,7 @@ export class Vapour {
 
   constructor(scene: THREE.Scene) {
     const g = new THREE.BufferGeometry(), ix: number[] = []; g.setAttribute("position", new THREE.BufferAttribute(this.pos, 3)); g.setAttribute("aDir", new THREE.BufferAttribute(this.dir, 3)); g.setAttribute("aBorn", new THREE.BufferAttribute(this.born, 4)); // (side, born, strength, kind)
-    for (let t = 0; t < TRAILS; t++) for (let n = 0; n < NODES; n++) { const a = (t * NODES + n) * 2; for (const q of [0, 1]) { this.born[(a + q) * 4] = q ? 1 : -1; this.born[(a + q) * 4 + 1] = -1e6; this.born[(a + q) * 4 + 3] = t < 3 ? 0 : t < 5 ? 1 : 0.8; } if (n + 1 < NODES) ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+    for (let t = 0; t < TRAILS; t++) for (let n = 0; n < NODES; n++) { const a = (t * NODES + n) * 2; for (const q of [0, 1]) { this.born[(a + q) * 4] = q ? 1 : -1; this.born[(a + q) * 4 + 1] = -1e6; this.born[(a + q) * 4 + 3] = t < 4 ? 0 : t < 6 ? 1 : 0.8; } if (n + 1 < NODES) ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
     g.setIndex(ix);
     this.trails = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.time, uLit: this.lit }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
@@ -78,6 +79,12 @@ export class Vapour {
     for (const m of [this.trails, this.puffs]) { m.frustumCulled = false; m.matrixAutoUpdate = false; m.visible = false; m.renderOrder = 6; scene.add(m); }
   }
 
+  private readonly from = Array.from({ length: TRAILS }, () => new THREE.Vector3()); private engines = 0; private wheels: [number, number] = [5.1, -5.6];
+  /** The plane they're off from now on. */
+  fit(f: TrailsFrom): void {
+    this.engines = Math.min(4, f.engines.length); f.engines.slice(0, 4).forEach((e, i) => this.from[i]!.set(...e)); this.wheels = [f.middle + f.wheels, f.middle - f.wheels];
+    for (const [i, p, s] of [[4, f.tips, 1], [5, f.tips, -1], [6, f.flaps, 1], [7, f.flaps, -1]] as const) this.from[i]!.set(f.middle + s * (p[0] - f.middle), p[1], p[2]);
+  }
   /** Forgets the trails: it's been put somewhere else. */
   clear(): void { for (let i = 1; i < this.born.length; i += 4) this.born[i] = -1e6; this.any = false; this.trails.geometry.attributes.aBorn!.needsUpdate = true; }
 
@@ -91,7 +98,7 @@ export class Vapour {
     if (this.any && this.last.distanceTo(at) > 1500) this.clear();
     this.step += dt; const add = !this.any || this.step > 0.09; if (add) this.step = 0; const fresh = !this.any; this.any = true;
     for (let t = 0; t < TRAILS; t++) {
-      const s = t < 3 ? engines : t < 5 ? tips : flaps, base = t * NODES * 2; AT.set(...(FROM[t] as [number, number, number])); AT.y += lift * (t < 3 ? 0 : t < 5 ? 1 : 0.45); AT.applyQuaternion(rot).add(at);
+      const s = t < 4 ? (t < this.engines ? engines : 0) : t < 6 ? tips : flaps, base = t * NODES * 2; AT.copy(this.from[t]!); AT.y += lift * (t < 4 ? 0 : t < 6 ? 1 : 0.45); AT.applyQuaternion(rot).add(at);
       if (fresh) for (let n = 0; n < NODES * 2; n++) AT.toArray(this.pos, (base + n) * 3);
       if (add) { this.pos.copyWithin((base + 2) * 3, base * 3, (base + (NODES - 1) * 2) * 3); this.dir.copyWithin((base + 2) * 3, base * 3, (base + (NODES - 1) * 2) * 3); this.born.copyWithin((base + 2) * 4, base * 4, (base + (NODES - 1) * 2) * 4); }
       // (the newest points follow the wing itself; the one before them says which way it runs)
@@ -112,12 +119,12 @@ export class Vapour {
   touch(at: THREE.Vector3, rot: THREE.Quaternion, vel: THREE.Vector3, sink: number, soft: boolean, wet: number): void {
     const n = 9 + Math.round(Math.min(5, sink) * 4), [r, g, b] = soft ? [0.62, 0.5, 0.34] : [0.78, 0.78, 0.8];
     // (off each set of four, all at once and then trailing: little of the plane's own way on it, so it's left behind)
-    for (const x of [5.1, -5.6]) for (let i = 0; i < n; i++) { const late = i / n, k = 0.08 + Math.random() * 0.22; AT.set(x + (Math.random() - 0.5) * 2, 0.45, 1 - late * 7).applyQuaternion(rot).add(at); this.puff(AT.x, AT.y, AT.z, vel.x * k, 0.6 + Math.random() * 1.6, vel.z * k, 0.9, 2.6, 1.3 + Math.random() * 1.7, r!, g!, b!, (0.3 + 0.07 * Math.min(5, sink)) * (1 - 0.6 * wet)); }
+    for (const x of this.wheels) for (let i = 0; i < n; i++) { const late = i / n, k = 0.08 + Math.random() * 0.22; AT.set(x + (Math.random() - 0.5) * 2, 0.45, 1 - late * 7).applyQuaternion(rot).add(at); this.puff(AT.x, AT.y, AT.z, vel.x * k, 0.6 + Math.random() * 1.6, vel.z * k, 0.9, 2.6, 1.3 + Math.random() * 1.7, r!, g!, b!, (0.3 + 0.07 * Math.min(5, sink)) * (1 - 0.6 * wet)); }
   }
   /** rolling where it's soft, or through the wet: raised behind the wheels, so many a second */
   roll(dt: number, at: THREE.Vector3, rot: THREE.Quaternion, vel: THREE.Vector3, soft: number, wet: number): void {
     const v = Math.hypot(vel.x, vel.z); if (v < 8 || (soft < 0.1 && wet < 0.2)) return; this.due += dt * clamp(v / 4, 2, 14); 
-    while (this.due > 1) { this.due -= 1; const dust = soft > 0.1; AT.set((Math.random() < 0.5 ? 5.1 : -5.6) + (Math.random() - 0.5) * 3, 0.5, -3).applyQuaternion(rot).add(at); this.puff(AT.x, AT.y, AT.z, vel.x * 0.35, 1.2 + Math.random() * 2, vel.z * 0.35, 1.4, dust ? 3.4 : 1.6, dust ? 3.2 : 1, ...(dust ? [0.66, 0.53, 0.36] : [0.8, 0.84, 0.88]) as [number, number, number], dust ? 0.34 : 0.16 * wet); }
+    while (this.due > 1) { this.due -= 1; const dust = soft > 0.1; AT.set(this.wheels[Math.random() < 0.5 ? 0 : 1]! + (Math.random() - 0.5) * 3, 0.5, -3).applyQuaternion(rot).add(at); this.puff(AT.x, AT.y, AT.z, vel.x * 0.35, 1.2 + Math.random() * 2, vel.z * 0.35, 1.4, dust ? 3.4 : 1.6, dust ? 3.2 : 1, ...(dust ? [0.66, 0.53, 0.36] : [0.8, 0.84, 0.88]) as [number, number, number], dust ? 0.34 : 0.16 * wet); }
   }
   private due = 0;
   /** a hard end: a cloud of dust, or of water */

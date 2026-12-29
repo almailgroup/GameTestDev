@@ -214,10 +214,15 @@ export class FlightDeck {
     for (const s of [1, -1]) { h.box(0.2, 0.16, 0.34, "trim", [STICK.x * s, STICK.y - 0.085, STICK.z - 0.03], { r: 0.02, gloss: 0.2 }).add(new THREE.CylinderGeometry(0.034, 0.05, 0.03, h.round(18)), "black", { at: [STICK.x * s, STICK.y + 0.01, STICK.z] }).box(0.09, 0.05, 0.28, "dark", [STICK.x * s, STICK.y + 0.045, STICK.z - 0.3], { r: 0.024, gloss: 0.2 }); h.box(0.42, 0.02, 0.05, "grey", facing(0.53 * s, -0.215, -0.02).toArray() as [number, number, number], { r: 0.008, gloss: 0.3 }); }
   }
 
+  private readonly where = DECK.clone();
+  /** Where the captain's eyes are in this plane. */
+  place(eye: readonly [number, number, number]): void { this.where.set(eye[0] - SEAT.x, eye[1], eye[2]); }
+  dispose(): void { const seen = new Set<{ dispose(): void }>(this.mats); this.group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) seen.add(m.geometry); }); for (const m of this.mats) for (const u of Object.values(m.uniforms)) if ((u.value as THREE.Texture | null)?.isTexture) seen.add(u.value as THREE.Texture); for (const x of seen) x.dispose(); }
+
   // ---- each frame it's in sight ------------------------------------------------------------------------------------
   /** `plane`: its drawn place (at `at`, turned `rot`); the camera's place in the world; what to show; the hands' own moves. */
   update(dt: number, at: THREE.Vector3, rot: THREE.Quaternion, eye: THREE.Vector3, s: Told, hands: { pitch: number; roll: number; flaps: number; gearDown: boolean; /** the tailplane's trim, −1 … 1 */ trim: number }): void {
-    const g = this.group; g.position.copy(DECK).applyQuaternion(rot).add(at); g.quaternion.copy(rot); g.updateMatrixWorld(true);
+    const g = this.group; g.position.copy(this.where).applyQuaternion(rot).add(at); g.quaternion.copy(rot); g.updateMatrixWorld(true);
     Q.copy(rot).invert(); this.u.uSun.value.copy(ENV.lightDir.value).applyQuaternion(Q).normalize(); this.u.uSunCol.value.copy(ENV.lightCol.value); this.u.uSky.value.copy(ENV.lightSky.value); this.u.uEye.value.copy(eye).sub(g.position).applyQuaternion(Q);
     const dusk = this.u.uGlow.value = THREE.MathUtils.smoothstep(ENV.night.value, 0.04, 0.55); this.u.uShown.value = 0.95 - 0.38 * dusk;
     const k = 1 - Math.exp(-dt * 9), h = this.shown; h.pitch += (hands.pitch - h.pitch) * k; h.roll += (hands.roll - h.roll) * k; h.lever += (s.lever - h.lever) * k; h.flap += (hands.flaps / 4 - h.flap) * Math.min(1, dt * 5); h.spoil += (s.spoilers - h.spoil) * k; h.gear += ((hands.gearDown ? 1 : 0) - h.gear) * Math.min(1, dt * 6); h.back += ((s.reverse ? 1 : 0) - h.back) * Math.min(1, dt * 5); h.trim += (hands.trim - h.trim) * Math.min(1, dt * 4);

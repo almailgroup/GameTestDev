@@ -449,13 +449,23 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
 
 ## The planes at the airport (`public/assets/planes/`)
 
-- **`dc10.bin`, `fedex.webp`:** **"DC-10-30 FedEx" by mudkipz321** (https://sketchfab.com/3d-models/dc-10-30-fedex-b71df28e7cf1464dadd04b6f0e076c77),
+- **`dc10.bin`, `dc10-fine.bin`, `dc10-fedex.webp`:** **"DC-10-30 FedEx" by mudkipz321** (https://sketchfab.com/3d-models/dc-10-30-fedex-b71df28e7cf1464dadd04b6f0e076c77),
   licence **CC BY 4.0**, given by the project's owner as a GLB (not committed). Changed: cut to three levels of detail
   in the game's own packed form (`tools/build-planes.mjs`), its gear, flaps, fans, elevators and rudder tied to bones,
   its body's paint gathered into one picture seen from the side.
-- **`kuwait.webp`, `emirates.webp`, `qatar.webp`, `etihad.webp`, `saudia.webp`** (and every `-far.webp`): painted for
-  the game by `tools/build-plane-liveries.cjs` in the airlines' colours, on the same plane. The names and emblems are
-  their owners' trademarks, FedEx's too: the game isn't connected with or endorsed by any of them.
+- **`b777`, `a330`, `a320`, `b787`, `a350`, `a380`** (each a `.bin` and a `-fine.bin`): built for the game by `tools/build-fleet.mjs`
+  to each type's published size, on shapes worked out in `tools/fleet/shapes.mjs`. Their proportions (the body's and the nose's line, the
+  wing's plan, where engines, doors, windows and wheels are) were measured off these models, given by the project's owner as GLBs, all
+  under **CC BY 4.0**; none of their triangles or pictures is in the game:
+  - Boeing 777-300ER: **"boeing 777 aeroflot" by tnikita** (https://sketchfab.com/3d-models/32c3ca1705bc4c05b5ea3b9052241491)
+  - Airbus A330-300: **"airbus a330" by 1883** (https://sketchfab.com/3d-models/9f40c75533df4faf9de1854fb36add80)
+  - Airbus A320: **"Airbus A320-200 V2" by fDlruosne** (https://sketchfab.com/3d-models/c078f9af15884a6b820c7e778831b110)
+  - Boeing 787-8: **"Boeing787" by manilov.ap** (https://sketchfab.com/3d-models/b6984cf34f894d3d9ca3b696dca1c77a)
+  - Airbus A350-900: **"Delta Airlines Airbus A350-900" by Tyler_Dave** (https://sketchfab.com/3d-models/b108d460122f4113960e000fc6f2ad44)
+  - Airbus A380-800: **"Airbus-A380" by davidmarton1987** (https://sketchfab.com/3d-models/49687e726121405d96c7d5be03b5673a)
+- **`<type>-<airline>.webp`** (with `-mid` and `-far`): painted for the game by `tools/build-plane-liveries.cjs`
+  (`tools/fleet/liveries.html`) after the airlines' colours, on each type's own shape; the FedEx one from the DC-10's own picture. The names and
+  emblems are their owners' trademarks: the game isn't connected with or endorsed by any of them.
 - Their ways round the airport (`src/world/real/airfield/routes.json`) come from OpenStreetMap's taxiways
   (`tools/kuwait/build_planes.py`), © OpenStreetMap contributors, ODbL.
 
