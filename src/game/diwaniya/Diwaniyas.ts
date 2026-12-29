@@ -1,26 +1,47 @@
 import { TODAY } from "../../world/real/diwaniyas/keepers";
 import { Doorsteps, type DoorstepsWorld } from "./Doorsteps";
+import { Gathering, type GatheringWorld } from "./Gathering";
 
 /**
  * Real-size Kuwait's diwaniyas in the running game: which houses have one tonight (houses.ts), what the street sees
- * of it (Doorsteps.ts).
+ * of it (Doorsteps.ts), and the one you're near, with its people in it (Gathering.ts).
  */
-export interface DiwaniyasWorld extends DoorstepsWorld {
+export interface DiwaniyasWorld extends DoorstepsWorld, Omit<GatheringWorld, keyof DoorstepsWorld> {
   /** the day of the week, 0 Sunday (null: not known yet) */
   weekday: () => number | null;
   you: () => { x: number; z: number };
 }
 /** a gathering's on the mini map only from this near, m */
 const MARKED = 90;
+/** its people come this near, and go this far off, m */
+const COME = [40, 25] as const, GO = [58, 42] as const;
 
 export class Diwaniyas {
   readonly steps: Doorsteps;
+  /** the one you're at */
+  at: Gathering | null = null;
   constructor(private readonly o: DiwaniyasWorld) { this.steps = new Doorsteps(o); }
 
-  update(dt: number): void {
+  /** an evening at a house whose people keep to its room: nobody else goes in there meanwhile (interiors/visits.ts) */
+  keeps(key: string): boolean { return this.steps.now.some(t => t.house.key === key); }
+  /** the door of a house that has people in, stood open for them all evening */
+  open(x: number, z: number): boolean { return this.steps.now.some(t => Math.hypot(t.house.door.x - x, t.house.door.z - z) < 0.9); }
+  get offering(): boolean { return this.at?.offering ?? false; }
+  /** in one of their rooms? */
+  get inside(): boolean { return this.at?.inside ?? false; }
+  salam(): boolean { return this.at?.salam() ?? false; }
+  turn(): number | null { return this.at?.turn() ?? null; }
+  taken(x: number, z: number): boolean { return this.at?.taken(x, z) ?? false; }
+
+  update(dt: number, free = false): void {
     const day = this.o.weekday();
     if (day !== null) TODAY.weekday = day;
-    this.steps.update(dt, this.o.you());
+    const you = this.o.you(), k = this.o.mobile ? 1 : 0;
+    this.steps.update(dt, you);
+    const a = this.at, near = this.steps.now[0];
+    if (a) { const d = Math.hypot(a.house.door.x - you.x, a.house.door.z - you.z); if (!a.inside && (d > GO[k]! || near && near.house.key !== a.house.key && near.d + 12 < d)) { a.dispose(); this.at = null; } }
+    if (!this.at && near && near.d < COME[k]!) this.at = new Gathering(this.o, near.house, this.steps.pairs);
+    this.at?.update(dt, free);
   }
 
   /** On the mini map: a little coffee pot at each house nearby that's open tonight. */

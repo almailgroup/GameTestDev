@@ -24,6 +24,9 @@ export class Carried {
   readonly bags: THREE.InstancedMesh;
   readonly thin: THREE.InstancedMesh;
   readonly cups: THREE.InstancedMesh;
+  /** the little coffee cups and the finger glasses of tea (the camps', the diwaniyas') */
+  readonly finjans: THREE.InstancedMesh;
+  readonly glasses: THREE.InstancedMesh;
   readonly phones: THREE.InstancedMesh;
   readonly beads: THREE.InstancedMesh;
   private readonly m = new THREE.Matrix4();
@@ -37,6 +40,8 @@ export class Carried {
     this.bags = this.make(scene, tote(), max, 0.8, "bags");
     this.thin = this.make(scene, plastic(), max, 0.42, "thin bags");
     this.cups = this.make(scene, cup, max, 0.45, "cups in hand");
+    this.finjans = this.make(scene, finjan(), Math.min(max, 24), new THREE.MeshStandardMaterial({ roughness: 0.3, vertexColors: true }), "finjans in hand");
+    this.glasses = this.make(scene, istikan(), Math.min(max, 24), new THREE.MeshStandardMaterial({ roughness: 0.12, vertexColors: true }), "tea glasses in hand");
     this.phones = this.make(scene, phoneShape(), max, phoneStuff(), "phones");
     // (a string of beads hanging in a loop from the origin, 12 cm long, the big one and its tassel at the bottom)
     const string: THREE.BufferGeometry[] = [];
@@ -63,7 +68,7 @@ export class Carried {
   }
 
   update(people: Iterable<Walker>): void {
-    let nb = 0, nt = 0, nc = 0, np = 0, nk = 0;
+    let nb = 0, nt = 0, nc = 0, np = 0, nk = 0, nf = 0, ng = 0;
     const most = this.bags.instanceMatrix.count;
     for (const w of people) {
       if (w.away) { if (w.sip) w.sip.live = false; continue; }
@@ -99,7 +104,15 @@ export class Carried {
       const s = w.sip;
       if (s?.live) {
         s.live = false;
-        if (s.shown && nc < most) {
+        if (w.cup === "gahwa" || w.cup === "chai") {
+          const m = w.cup === "gahwa" ? this.finjans : this.glasses, i = w.cup === "gahwa" ? nf : ng;
+          if (s.weight > 0.3 && !w.empty && i < m.instanceMatrix.count) {
+            this.e.set(-s.tilt, s.yaw, s.roll, "YXZ");
+            this.p.copy(s.cup).y += w.cup === "gahwa" ? 0.02 : 0.012;
+            m.setMatrixAt(i, this.m.compose(this.p, this.q.setFromEuler(this.e), this.s.setScalar(1)));
+            if (w.cup === "gahwa") nf++; else ng++;
+          }
+        } else if (s.shown && nc < most) {
           this.e.set(-s.tilt, s.yaw, 0, "YXZ");
           this.q.setFromEuler(this.e);
           this.cups.setMatrixAt(nc, this.m.compose(s.cup, this.q, this.s.setScalar(1)));
@@ -107,7 +120,7 @@ export class Carried {
         }
       }
     }
-    for (const [m, n] of [[this.bags, nb], [this.thin, nt], [this.cups, nc], [this.phones, np], [this.beads, nk]] as const) {
+    for (const [m, n] of [[this.bags, nb], [this.thin, nt], [this.cups, nc], [this.finjans, nf], [this.glasses, ng], [this.phones, np], [this.beads, nk]] as const) {
       m.count = n;
       m.visible = n > 0;
       if (!n) continue;
@@ -167,4 +180,21 @@ function merge(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
   }
   for (const l of list) l.dispose();
   return g;
+}
+/** turned round its height: [radius, height, its colour] from the foot up and down the inside */
+function turned(list: readonly (readonly [number, number, string])[], n: number): THREE.BufferGeometry {
+  const g = new THREE.LatheGeometry(list.map(p => new THREE.Vector2(p[0], p[1])), n), col = new Float32Array(g.getAttribute("position").count * 3), c = new THREE.Color();
+  for (let i = 0; i <= n; i++) for (let j = 0; j < list.length; j++) c.set(list[j]![2]).toArray(col, (i * list.length + j) * 3);
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+/** the little white cup with no handle, a gold line round it, a third full; its foot at the origin */
+function finjan(): THREE.BufferGeometry {
+  const w = "#f4f1ea", o = "#b98a3a", in1 = "#8a5a22";
+  return turned([[0, 0, w], [0.013, 0, w], [0.0145, 0.004, w], [0.022, 0.016, w], [0.0268, 0.031, w], [0.0272, 0.033, o], [0.0282, 0.037, o], [0.0285, 0.039, w], [0.0295, 0.046, w], [0.028, 0.0465, w], [0.0245, 0.0265, w], [0.0243, 0.026, in1], [0, 0.026, in1]], 14);
+}
+/** the finger glass of tea: waisted, the tea showing red through it, clear at the lip with a gold line */
+function istikan(): THREE.BufferGeometry {
+  const t = "#7a2a0e", d = "#5a1c08", g = "#dfe6e4", o = "#c79a3a";
+  return turned([[0, 0, g], [0.02, 0, g], [0.0215, 0.003, g], [0.025, 0.012, t], [0.024, 0.026, t], [0.0205, 0.038, d], [0.0225, 0.052, t], [0.0228, 0.054, g], [0.0258, 0.067, g], [0.0262, 0.0685, o], [0.0265, 0.07, o], [0.0235, 0.0562, g], [0.0232, 0.056, t], [0, 0.056, t]], 14);
 }

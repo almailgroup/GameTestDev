@@ -420,10 +420,11 @@ export async function startReal(s: Shared): Promise<void> {
   // (who's about goes by the neighbourhood and the hour too, and the people with names are at their places)
   crowd.whereAt = residentsAt(peopleAt(rw, sites, () => isCool(env.weather), () => env.now.dust > 0.2), { hour: () => env.timeOfDay, out: () => crowd.people.filter(themselves).map(w => w.c.params) });
   crowd.fill(lifeOn ? quality.crowd : 0, 1);
+  const visits = rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25), () => crowd.now) : null;
   const life = new CityLife(crowd, {
     ground: peopleGround, sense: peopleSense, sight: peopleSight, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),
     // (in at the buildings' real doors, and about in the ones that are open)
-    indoors: rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25), () => crowd.now) : null,
+    indoors: visits,
     land: (x, z) => rw.coastAt(x, z) > 1.5, shut: fieldOn ? airside : undefined, paved: (x, z) => !!realLife?.paved(x, z),
     yours: (to, x, z, r) => drive.standing(to, x, z, r),
   });
@@ -802,6 +803,8 @@ export async function startReal(s: Shared): Promise<void> {
     diwaniyas = rooms && lifeOn ? new Diwaniyas({
       scene, mobile: quality.mobile, tiles: () => rw.homeTiles(), doors: (x, z, r) => rooms.doorsNear(x, z, r), ground: (x, y, z) => probe.groundY(x, y, z, 2), hour: () => env.timeOfDay,
       weekday: () => mine.services.clock.weekday, you: () => player.character.root.position, seen: (x, z) => onScreen(x, z, 120),
+      crowd, player, foot, prompt: (key, p) => mine.world.prompt(key, p), come: (at, face, women) => mine.world.camper(at, face, women), tell: (who, t) => f.tell(who, t), storey: key => rooms.storeyAt(key, 0),
+      openAt: (x, y, z, from) => rooms.openAt(x, y, z, from), hold: (what, full, coming) => { inHand.what = what; inHand.full = full; inHand.coming = !!coming; }, cool: () => isCool(env.weather),
     }) : null;
     const onScreen = (x: number, z: number, far: number): boolean => { const c = camera.position, d = camera.getWorldDirection(campLook), a = x - c.x, b = z - c.z, l = Math.hypot(a, b); return l < far && (a * d.x + b * d.z) / Math.max(l, 0.1) > 0.45 * Math.hypot(d.x, d.z); };
     sandHire = new SandHire({
@@ -814,7 +817,10 @@ export async function startReal(s: Shared): Promise<void> {
       car: () => drive.services.last(), freed: id => drive.services.freed(id), model: id => drive.services.model(id), turn: id => drive.services.turn(id), hold: (id, on) => drive.services.hold(id, on), carry: (id, at, q) => drive.services.carry(id, at, q), ground: floorAt, prompt: (key, p) => mine.world.prompt(key, p), toast: t => hud.toast(own.settings.pick(t)),
       dig: secs => player.manners.start("knees", secs), you: () => player.character.root.position,
     });
-    rest = new Rest({ input, player, life, camp: (x, z, r) => camps?.seat(x, z, r) ?? null, inside: (x, z, r) => [...(rooms?.inside ? rooms.spotsNear(x, z, r, ["seat", "table"]) : []), ...(terminal?.seatsNear(x, player.character.root.position.y, z, r) ?? [])], cast: (from, dir, far) => probe.cast(from, dir, far), prompt: (key, p) => mine.world.prompt(key, p) });
+    f.room = () => diwaniyas?.salam() ?? false;
+    if (visits) visits.kept = key => diwaniyas?.keeps(key) ?? false;
+    if (rooms) rooms.stands = (x, z) => diwaniyas?.open(x, z) ?? false;
+    rest = new Rest({ input, player, life, camp: (x, z, r) => camps?.seat(x, z, r) ?? null, inside: (x, z, r) => [...(rooms?.inside ? rooms.spotsNear(x, z, r, ["seat", "table"]).filter(s => !diwaniyas?.taken(s.x, s.z)) : []), ...(terminal?.seatsNear(x, player.character.root.position.y, z, r) ?? [])], cast: (from, dir, far) => probe.cast(from, dir, far), prompt: (key, p) => mine.world.prompt(key, p) });
     const d = day = new Everyday({
       player, vitals: b.vitals, life, save: own.save, toast: t => hud.toast(t), say: t => own.settings.pick(t), pay: (what, fils) => own.money.pay(own.money.ref("cup"), what, fils),
       prompt: (key, p) => mine.world.prompt(key, p), cup: () => { inHand.what = "cup"; }, doors: (x, z, r) => rooms?.doorsNear(x, z, r) ?? [],
@@ -987,7 +993,7 @@ export async function startReal(s: Shared): Promise<void> {
       const atCar = pushing && !onEdge ? pushing.update(paused ? 0 : raw * timeScale, real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && !player.crouched && player.gettingUp <= 0 && !player.perch && !rest?.resting && !rest?.cover && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !byDoor && !fly?.prompting && !trouble?.yielded && !drive.boarding, ctl, move) : null;
       const kept = onEdge ?? atCar ?? rest?.update(paused ? 0 : raw * timeScale, real, {
         free: game && !read && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !folk?.still && !byDoor && !fly?.prompting && !drive.prompting,
-        wary: !!trouble?.close, indoors: inRooms(), asked: !!camps?.offering,
+        wary: !!trouble?.close, indoors: inRooms(), asked: !!camps?.offering || !!diwaniyas?.offering,
       }, ctl, move) ?? null;
       if (kept) player.control({ x: kept.x, z: kept.z, mode: "walk", jump: false, aim: false, aimYaw: kept.yaw, face: true });
       else player.control({
@@ -1089,8 +1095,9 @@ export async function startReal(s: Shared): Promise<void> {
       }
     }
     if (!paused) { const free = !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !player.perch; sandHire?.update(animDt, free); dugIn?.update(animDt, free); }
-    if (!paused) diwaniyas?.update(animDt);
-    if (!paused) camps?.update(animDt, !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !folk?.on);
+    const afootNow = !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !folk?.on;
+    if (!paused) diwaniyas?.update(animDt, afootNow);
+    if (!paused) camps?.update(animDt, afootNow);
     if (!paused) things?.update(animDt, raw, { free: !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !player.perch, building: rooms?.inside?.kind ?? null, till: here.till });
     if (gestures && body) gestures.update(paused ? 0 : animDt, real, {
       free: game && !paused && !hold && !riding && !drive.driving && !drive.boarding && !player.active && !player.swimming && player.gettingUp <= 0 && !folk?.on && !folk?.still && !trouble?.close && !things?.busy,
@@ -1172,7 +1179,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (indoors, and by an opened building, the camera keeps to the room: close in over the shoulder)
     // (and to a camp's tent; sat down there, it comes round to where he's best seen from)
     follow.indoors = (rooms?.inside || camps?.inTent) && !drive.driving ? 1 : 0;
-    const round = ctl.lookX || ctl.lookY || drive.driving ? null : camps?.turn() ?? null;
+    const round = ctl.lookX || ctl.lookY || drive.driving ? null : camps?.turn() ?? diwaniyas?.turn() ?? null;
     if (round !== null) follow.trail(raw, round, false);
     follow.probe = (byRooms(p.x, p.z, 4) || camps?.byTent) && !drive.driving ? (from, dir, far) => probe.cast(from, dir, far) : null;
     const lying = follow.down === 1, afoot = !drive.driving && !drive.boarding;

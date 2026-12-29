@@ -78,7 +78,7 @@ export interface DoorInfo {
   ready: boolean;
   open(): void;
 }
-export interface SpotInfo { kind: string; x: number; y: number; z: number; yaw: number; room: string; shop: string | null }
+export interface SpotInfo { kind: string; x: number; y: number; z: number; yaw: number; room: string; shop: string | null; /** a cushion on the floor, its top this far above it */ low?: number }
 
 interface In { built: BuiltStorey; meshes: StoreyMeshes | null; bodies: unknown[]; doors: Door[] }
 interface Open {
@@ -122,6 +122,8 @@ export class RealInteriors {
   inside: { room: BuiltRoom; kind: BuildingKind; key: string } | null = null;
   /** the door (or lift) the player could use right here: what to say, null none */
   prompt: string | null = null;
+  /** doors that stand open and aren't the player's to shut (a diwaniya's, while there are people in it) */
+  stands: ((x: number, z: number) => boolean) | null = null;
   /** the player's in a building whose storey isn't in yet: hold still a moment */
   waiting = false;
   private readonly opens = new Map<string, Open>();
@@ -192,7 +194,7 @@ export class RealInteriors {
     this.door = null; this.lift = null; this.prompt = null;
     if (free) {
       for (const p of this.opens.values()) if (p.shown && p.lift) { const say = p.lift.say(at, facing); if (say) { this.lift = p.lift; this.prompt = say; break; } }
-      if (!this.prompt) { const d = this.doors.reach(at.x, at.y, at.z, facing.x, facing.z); if (d && !d.auto) { this.door = d; this.prompt = `${d.want ? "close" : "open"} the ${d.leaf === "gate" ? "gate" : d.leaf === "shutter" ? "shutter" : "door"}`; } }
+      if (!this.prompt) { const d = this.doors.reach(at.x, at.y, at.z, facing.x, facing.z); if (d && !d.auto && !(d.want && this.stands?.(d.x, d.z))) { this.door = d; this.prompt = `${d.want ? "close" : "open"} the ${d.leaf === "gate" ? "gate" : d.leaf === "shutter" ? "shutter" : "door"}`; } }
     }
     this.lamp(at, night);
     const s = this.stats;
@@ -591,7 +593,7 @@ export class RealInteriors {
   spotsNear(x: number, z: number, r: number, kinds?: readonly string[]): SpotInfo[] {
     const out: { s: BuiltSpot; d: number }[] = [];
     for (const p of this.opens.values()) if (p.shown) for (const e of p.storeys.values()) for (const s of e.built.spots) { const d = Math.hypot(s.x - x, s.z - z); if (d <= r && (!kinds || kinds.includes(s.kind))) out.push({ s, d }); }
-    return out.sort((a, b) => a.d - b.d).map(({ s }) => ({ kind: s.kind, x: s.x, y: s.y, z: s.z, yaw: s.yaw, room: s.room, shop: s.shop }));
+    return out.sort((a, b) => a.d - b.d).map(({ s }) => ({ kind: s.kind, x: s.x, y: s.y, z: s.z, yaw: s.yaw, room: s.room, shop: s.shop, ...(s.low ? { low: s.up } : {}) }));
   }
 
   /** the room at a point, if it's in a building that's open: its kind, its floor's and ceiling's levels, its outline (world x, z) */

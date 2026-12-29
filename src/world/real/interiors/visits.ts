@@ -46,6 +46,9 @@ export class Visits implements Indoors {
   /** `yard`: is it a clear walk in the open from a to b? (between the gate and the house); `now`: the clock, s (the people's own, so that a place isn't free again because the game's been paused) */
   constructor(private readonly rooms: RealInteriors, private readonly yard: (ax: number, az: number, bx: number, bz: number) => boolean, private readonly now: () => number) {}
 
+  /** a house whose front room's for its guests this evening (game/diwaniya): whoever else goes in keeps to the back of it */
+  kept: ((key: string) => boolean) | null = null;
+
   door(x: number, z: number, r: number): { x: number; z: number; nx: number; nz: number } | null {
     return this.rooms.doorsNear(x, z, r).find(d => d.kind !== "gate") ?? null;
   }
@@ -196,7 +199,7 @@ export class Visits implements Indoors {
       return { at, legs: [...legs, ...w.map(([a, b]) => ({ x: a, z: b })), { x: s[2]!, z: s[3]! }], gone: true };
     }
     // (on through a room at the back, out of sight)
-    if (how.aside) {
+    if (how.aside || this.kept?.(at.key)) {
       const w = this.back(st, g, from[0], from[1], rnd);
       return w && { at, legs: [...legs, ...w.map(([a, b]) => ({ x: a, z: b }))], gone: true };
     }

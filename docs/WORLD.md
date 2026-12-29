@@ -199,3 +199,17 @@ kind of room it is all follow from the house's own seed (`diwaniyas/keepers.ts`;
 same house is the same every evening. More of them open from Thursday to Saturday. The street sees the open door,
 the light on the step, the shoes left on either side of it and the guests' cars along the wall
 (`game/diwaniya/Doorsteps.ts`); on the mini map there's a coffee pot at one that's open within 90 m.
+
+Who comes is the house's own as well (`diwaniyas/company.ts`, tests/gathering.test.ts): the host, whoever pours, the
+eldest, the regulars and the now-and-then guests, each with a name (a kunya), an age, clothes and a way of sitting that
+stay his, and the hours he keeps that evening. `game/diwaniya/Gathering.ts` brings them, borrowed from the crowd like
+the people of the winter camps, when you're within 40 m (25 on a phone): sat in their places if you've only just come
+up, from the street after that. They step out of their shoes, say their salam to the room, take the eldest's hand and
+sit; they talk, laugh, are poured for, and leave. They walk on the room's own grid (`interiors/walk.ts`) through
+`Hall`, which `CityLife` asks for the way and for who's in it.
+
+You: the host gets up as you come to the door, your shoes come off as you step in, and the greeting (its own button,
+or the action button there) is for the whole room. Those you walk up to get up and take your hand. Sat down, a finjan's
+put in your hand from the one who pours; it's filled again for as long as you don't shake it, and then there's tea. The
+cups are really in the hands (`Sip`: held out, shaken, empty), the pot really in the left hand of whoever pours
+(`game/diwaniya/Pot.ts`).

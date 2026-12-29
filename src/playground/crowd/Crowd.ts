@@ -255,7 +255,13 @@ export interface Walker {
   /** the seat's a cushion on the ground (engine/animation/FloorSit): how they fold their legs; the cushion's top and the ground before it (world y) */
   low?: { sit: FloorSit; seat: number; floor: number };
   /** a coffee or a tea in hand (their director gives them one), sipped now and then (see world/life/Sip) */
-  cup?: "coffee" | "tea";
+  cup?: "coffee" | "tea" | "gahwa" | "chai";
+  /** (a little cup of coffee from a pot, or a finger glass of tea, at somebody's: Carried.ts); held out to somebody */
+  offers?: boolean;
+  /** (and his own hand's still empty, held out for one) */
+  empty?: boolean;
+  /** something else laid over the arms after all the rest: the coffee pot in the hand of whoever goes round with it (game/diwaniya/Pot.ts) */
+  layer?: { undo(): void; before?(dt: number, yaw: number): void; apply(dt: number, yaw: number): void };
   sip?: Sip;
   /** not out just now (fewer people are about at night): not drawn, not moved, not solid */
   away?: boolean;
@@ -743,7 +749,7 @@ export class Crowd {
       undefined, roveNext: undefined, broke: undefined, did: undefined, offbeat: undefined, beatAt: undefined, seatIn: undefined, seatOut: undefined,
       seatRise: undefined, seatUp: undefined, seatWay: undefined, late: undefined, keen: undefined, waiting: undefined, bagHue: undefined, near2:
       undefined, glance: undefined, glanceTill: undefined, near: undefined, low: undefined, ease: undefined, face: undefined, post: undefined, slack: undefined, gaze:
-      undefined, eyes: undefined, fidget: undefined, stepping: undefined, seat: undefined, cup: undefined, sip: undefined, away: undefined, task:
+      undefined, eyes: undefined, fidget: undefined, stepping: undefined, seat: undefined, offers: undefined, empty: undefined, layer: undefined, cup: undefined, sip: undefined, away: undefined, task:
       undefined,
     };
   }
@@ -1045,6 +1051,8 @@ export class Crowd {
     w.gave = 0;
     w.low?.sit.undo();
     w.seat = w.seatWay = w.low = undefined;
+    w.offers = w.empty = false;
+    w.layer?.undo(); w.layer = undefined;
     w.face = undefined;
     w.post = undefined;
     w.gaze = undefined;
@@ -1153,6 +1161,7 @@ export class Crowd {
 
   /** Give someone another body (`make`), with everything that poses it starting afresh on its new bones, in the pose they're in. */
   private remade(w: Walker, make: () => void): void {
+    w.layer?.undo();
     w.sip?.undo();
     w.manners?.undo();
     w.spring?.undo();
@@ -1614,6 +1623,7 @@ export class Crowd {
       w.bumped = Math.max(0, w.bumped - dt);
       // their punch's pose and foot placement come off before the animation moves on
       w.punch?.undo();
+      w.layer?.undo();
       w.sip?.undo();
       w.manners?.undo();
       w.spring?.undo();
@@ -1884,7 +1894,10 @@ export class Crowd {
           m.apply(dt, w.heading);
         } else m?.reset();
         const holding = !far && !!w.cup && (w.mode === "stand" || w.mode === "walk") && !w.watch && !w.fleeing && !m?.busy;
+        if (w.sip) { w.sip.offer = !!w.offers; if (w.cup) w.sip.small = w.cup === "gahwa" || w.cup === "chai"; }
+        if (!far) w.layer?.before?.(dt, w.heading);
         if (holding || w.sip?.weight) (w.sip ??= new Sip(w.c)).apply(dt, holding, !!w.seat, w.heading);
+        if (!far) w.layer?.apply(dt, w.heading);
       }
     }
     // (the shade under everybody's feet)

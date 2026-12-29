@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Look } from "../../engine/character/params";
 
 /** What's left on a step: sandals, shoes, trainers, each a pair in one shape, its toes towards +z, standing on y = 0. The strap's or the leather's own colour is the instance's; the sole's darker. */
 type Ring = readonly [z: number, half: number, top: number];
@@ -68,6 +69,14 @@ function shut(high: number, white: boolean): THREE.BufferGeometry {
     const [zz, hh, tt, ii] = up[up.length - 1]!; m.quad(P(hh, 0.014, zz), P(ii, tt, zz), P(-ii, tt, zz), P(-hh, 0.014, zz), 0.9);
   }
   return m.done();
+}
+
+const ON_FEET = /^(sandals|slides|shoes|oxford|monk|loafers|sneakers|boots|flats|heels|pumps)(_|$)/;
+/** somebody as they are, with nothing on their feet */
+export function unshod(look: Look): Look {
+  const l = structuredClone(look), f = l.wear?.figure;
+  if (f) f.parts = f.parts.filter(n => !ON_FEET.test(n));
+  return l;
 }
 
 export const SHOES = ["sandals", "shoes", "trainers"] as const;

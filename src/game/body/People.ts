@@ -101,7 +101,10 @@ export class People {
   /** a hand's being shaken: he stands for it */
   get still(): boolean { return !!this.meeting; }
 
+  /** a room full of people he's come into, and hasn't greeted: the greeting's to all of them (game/diwaniya; true: it's been said) */
+  room: (() => boolean) | null = null;
   private act(what: "greet" | "ask" | "sorry", w: Walker): void {
+    if (what === "greet" && this.room?.()) { this.wait = 1.5; return; }
     const { player, crowd } = this.o, me = player.character.root.position, at = w.c.root.position, t = this.themOf(w), mine = player.manners, theirs = crowd.mannersOf(w), luck = Math.random();
     this.wait = 1.5;
     const back = Math.atan2(me.x - at.x, me.z - at.z);
