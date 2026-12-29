@@ -182,17 +182,17 @@ export class Boats {
   private gap(b: Boat, p: THREE.Vector3): number { const l = this.local(b, p, W), dx = Math.abs(l.x) - b.spec.beam / 2, dz = Math.abs(l.z) - b.spec.length / 2; return dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz); }
   /** half its breadth along it, m: `t` 0 at the stern, 1 at the stem */
   private half(b: Boat, t: number): number { return b.spec.beam * 0.5 * (1 - Math.max(0, (t - 0.45) / 0.55) ** 2.2) * (b.kind === "dhow" ? 1 - 0.8 * Math.max(0, (0.2 - t) / 0.2) ** 1.6 : 1); }
-  /** is there anything solid it could touch in the next moment? */
-  private close(b: Boat, dt: number): boolean { const v = b.model.speed * dt + 0.5, s = b.spec; return this.o.probe.boxHits(V.set(b.at.x, b.at.y + 1.35, b.at.z), s.beam + v * 2, 2.5, s.length + v * 2, yawOf(b.rot)); }
-  private readonly pool: Fend[] = Array.from({ length: 48 }, () => ({ x: 0, y: 0, z: 0, nx: 0, nz: 0, deep: 0 }));
+  /** is there anything solid it could touch in the next moment? (its middle over any pier's deck: from under one there's none) */
+  private close(b: Boat, dt: number): boolean { const v = b.model.speed * dt + 0.5, on = b.model.speed * 0.95 + 0.5, s = b.spec; return this.o.probe.boxHits(V.set(b.at.x, b.at.y + 2.2, b.at.z), s.beam + v * 2, 4.2, s.length + on * 2, yawOf(b.rot)); }
+  private readonly pool: Fend[] = Array.from({ length: 48 }, () => ({ x: 0, y: 0, z: 0, nx: 0, nz: 0, deep: 0, gap: 0 }));
   /** From inside the hull out to its sides, its bow and its stern: what's come in past them. */
   private feel(b: Boat): void {
     const m = b.model, s = b.spec, n = Math.max(5, Math.round(s.length)), L = s.length; let k = 0; m.origin(V); const base = V.clone();
     for (const [j, h] of FELT[b.kind].entries()) for (let i = 0; i <= n; i++) {
       const t = 0.03 + 0.92 * i / n, z = (t - 0.5) * L, w = this.half(b, t) + 0.07;
-      for (const side of [-1, 1]) { D.set(side, 0, 0).applyQuaternion(m.rot); D.y = 0; D.normalize(); W.set(0, h, z).applyQuaternion(m.rot).add(base); const d = this.wall(b, W, D, w, j === 0); if (d === null || k >= this.pool.length) continue; const f = this.pool[k++]!; f.x = W.x + D.x * d; f.y = W.y; f.z = W.z + D.z * d; f.nx = -D.x; f.nz = -D.z; f.deep = Math.min(0.5, w - d) * (4 / n); m.fends.push(f); }
+      for (const side of [-1, 1]) { D.set(side, 0, 0).applyQuaternion(m.rot); D.y = 0; D.normalize(); W.set(0, h, z).applyQuaternion(m.rot).add(base); const d = this.wall(b, W, D, w, j === 0); if (d === null || k >= this.pool.length) continue; const f = this.pool[k++]!; f.x = W.x + D.x * d; f.y = W.y; f.z = W.z + D.z * d; f.nx = -D.x; f.nz = -D.z; f.deep = Math.min(0.5, w - d) * (4 / n); f.gap = 0; m.fends.push(f); }
       if (i) continue;
-      for (const end of [-1, 1]) { D.set(0, 0, end).applyQuaternion(m.rot); D.y = 0; D.normalize(); W.set(0, h, end * L * 0.2).applyQuaternion(m.rot).add(base); const w2 = L * 0.3 + 0.1, d = this.wall(b, W, D, w2, j === 0); if (d === null || k >= this.pool.length) continue; const f = this.pool[k++]!; f.x = W.x + D.x * d; f.y = W.y; f.z = W.z + D.z * d; f.nx = -D.x; f.nz = -D.z; f.deep = Math.min(0.7, w2 - d); m.fends.push(f); }
+      for (const end of [-1, 1]) { D.set(0, 0, end).applyQuaternion(m.rot); D.y = 0; D.normalize(); W.set(0, h, end * L * 0.2).applyQuaternion(m.rot).add(base); const w2 = L * 0.3 + 0.1, ahead = m.ahead * end, far = w2 + (j === 0 && ahead > 2 ? ahead * 0.95 : 0), d = this.wall(b, W, D, far, j === 0); if (d === null || k >= this.pool.length) continue; const f = this.pool[k++]!; f.x = W.x + D.x * d; f.y = W.y; f.z = W.z + D.z * d; f.nx = -D.x; f.nz = -D.z; f.deep = clamp(w2 - d, 0, 0.7); /* (still short of it: it comes in on an easy hand, not at a run) */ f.gap = d > w2 ? d - w2 : 0; m.fends.push(f); }
     }
   }
   /** how far to something solid that way; or (`decks`) to where a pier's deck begins over it, a deck being only there from above */

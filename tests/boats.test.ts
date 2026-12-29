@@ -40,6 +40,9 @@ describe("a boat on the water", () => {
   it("something solid turns it aside without a jolt back", () => {
     const { w } = sea(0), m = new BoatModel(BOATS.speedboat, w); m.put(0, 0, 0); m.running = true; let back = 0; for (let t = 0; t < 14; t += STEP) { m.helm.throttle = 0.25; m.update(STEP, () => { m.fends.length = 0; const o = m.origin(new THREE.Vector3()), nose = o.z + 3.6; if (nose > 30) m.fends.push({ x: o.x, y: 0.4, z: 30, nx: 0, nz: -1, deep: nose - 30 }); }); if (t > 3) back = Math.min(back, m.vel.z); } const o = m.origin(new THREE.Vector3()); expect(o.z + 3.6).toBeLessThan(30.6); expect(back).toBeGreaterThan(-1.6);
   });
+  it("flat out at a wall it comes in gently: no more than a hard brake's worth of slowing, and it never goes through", () => {
+    for (const kind of BOAT_KINDS) { const { w } = sea(0), m = new BoatModel(BOATS[kind], w), half = BOATS[kind].length / 2, end = 400; m.put(0, 0, 0); m.running = true; m.helm.throttle = 1; let hard = 0, far = 0; const was = new THREE.Vector3(), o = new THREE.Vector3(); for (let t = 0; t < (kind === "dhow" ? 120 : 45); t += STEP) { was.copy(m.vel); m.update(STEP, () => { m.fends.length = 0; const nose = m.origin(o).z + half, gap = end - nose; if (gap < Math.max(0, m.ahead) * 0.95) m.fends.push({ x: o.x, y: 0.4, z: Math.min(end, nose), nx: 0, nz: -1, deep: Math.max(0, -gap), gap: Math.max(0, gap) }); }); if (t > 2) hard = Math.max(hard, Math.hypot(m.vel.x - was.x, m.vel.z - was.z) / STEP); far = Math.max(far, m.origin(o).z + half); } expect(far, kind).toBeLessThan(end + 0.6); expect(far, kind).toBeGreaterThan(end - 3); expect(hard, kind).toBeLessThan(32); }
+  });
   it("two level lines' nearest points", () => { const n = nearest({ ax: 0, az: 0, bx: 0, bz: 10 }, { ax: 3, az: 5, bx: 9, bz: 5 }); expect(n.d).toBeCloseTo(3, 5); expect(nearest({ ax: 0, az: 0, bx: 0, bz: 10 }, { ax: 4, az: 12, bx: 4, bz: 20 }).d).toBeCloseTo(Math.hypot(4, 2), 5); });
 });
 

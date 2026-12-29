@@ -19,7 +19,7 @@ export interface Water {
 }
 export interface Helm { /** −1 full astern … 1 full ahead */ throttle: number; /** + to the left */ steer: number }
 /** something solid against the hull: where (the world), the way it pushes (level, away from it), how deep it's in */
-export interface Fend { x: number; y: number; z: number; nx: number; nz: number; deep: number; /** which way it's going itself, m/s */ vx?: number; vz?: number }
+export interface Fend { x: number; y: number; z: number; nx: number; nz: number; deep: number; /** still short of it by this much, m: it only slows, to come in gently */ gap?: number; /** which way it's going itself, m/s */ vx?: number; vz?: number }
 
 export const STEP = 1 / 120;
 const RHO = 1025, G = 9.81, clamp = THREE.MathUtils.clamp, sat = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -199,6 +199,7 @@ export class BoatModel {
     for (const e of this.fends) {
       R.set(e.x - this.pos.x, clamp(e.y - this.pos.y, -0.3, 0.3), e.z - this.pos.z);
       const vx = this.vel.x + this.spin.y * R.z - (e.vx ?? 0), vz = this.vel.z - this.spin.y * R.x - (e.vz ?? 0), into = -(vx * e.nx + vz * e.nz), n = clamp(m * (e.deep * 46 + Math.max(0, into) * 7.5), 0, m * 52);
+      if (e.gap) { const a = clamp((into * into - 0.6) / (2 * e.gap), 0, 20); if (into > 0) { F.set(e.nx * a * m, 0, e.nz * a * m); this.force.add(F); } continue; }
       if (into > 0.4) this.knock = Math.max(this.knock, into);
       const rx = vx + e.nx * into, rz = vz + e.nz * into, v = Math.hypot(rx, rz), rub = 0.22 * n * Math.min(1, v / 0.4);
       F.set(e.nx * n - (v > 1e-4 ? (rx / v) * rub : 0), 0, e.nz * n - (v > 1e-4 ? (rz / v) * rub : 0)); this.push(F, R);
