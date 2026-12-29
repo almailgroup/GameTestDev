@@ -1,5 +1,5 @@
 import type { FlightModel } from "./FlightModel";
-import type { Jet } from "./jets";
+import type { Jet } from "./jet";
 
 /**
  * The hands on the airliner: what a thumb on a stick asks for, made into where the elevator, the ailerons and the rudder

@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { airAt } from "../src/engine/flight/airliner";
 import { Crew } from "../src/engine/flight/crew";
 import { FLIGHT_STEP as DT, FlightModel, type Ground } from "../src/engine/flight/FlightModel";
-import { JET_IDS, jetSpec, PUBLISHED, type JetId } from "../src/engine/flight/jets";
+import { jetSpec, published } from "../src/world/real/military/flown";
+import { JET_IDS, type JetId } from "../src/world/real/military/types";
 import { onto, takeoffFlaps, type Strip } from "../src/engine/flight/pilot";
 
-/** The six of the air force: each against its published figures (engine/flight/jets.ts), and flown. */
+/** The six of the air force: each against its published figures (world/real/military/types.ts), and flown. */
 const D = Math.PI / 180, KT = 0.514444, W = 9.80665, flat: Ground = { height: () => 0, sea: () => false };
 const near = (v: number, want: number, by: number, what = "") => { expect(v, what).toBeGreaterThan(want - by); expect(v, what).toBeLessThan(want + by); };
 const FIGHTERS = JET_IDS.filter(id => jetSpec(id).jet!.fights);
@@ -23,7 +24,7 @@ const go = (c: Crew, s: number, each?: (t: number) => void) => { for (let t = 0;
 
 describe("each by its published figures", () => {
   for (const id of JET_IDS) it(id, () => {
-    const p = PUBLISHED[id], s = jetSpec(id);
+    const p = published(id), s = jetSpec(id);
     expect(s.usual).toBeGreaterThan(p.empty); expect(s.usual).toBeLessThan(p.takeoff);
     // as fast as it's said to go, high up and low down, and no faster
     near(fastest(id, p.high[1]), p.high[0], p.high[0] * 0.05, "top speed high up"); near(fastest(id, p.low[1]), p.low[0], p.low[0] * 0.05, "top speed low down");
@@ -46,7 +47,7 @@ describe("each by its published figures", () => {
   });
   it("reaches its top speed by flying there", () => {
     for (const [id, h, from] of [["f16", 12_200, 1.7], ["f18", 12_200, 1.35], ["a10", 100, 0.45]] as const) {
-      const c = inAir(id, h, from), m = c.model, p = PUBLISHED[id]; m.levers.burner = m.spec.jet!.burner ? 1 : 0; m.burner = m.levers.burner; c.law.path = 0; let most = 0; go(c, 420, () => { most = Math.max(most, m.mach); m.pos.x = m.pos.z = 0; });
+      const c = inAir(id, h, from), m = c.model, p = published(id); m.levers.burner = m.spec.jet!.burner ? 1 : 0; m.burner = m.levers.burner; c.law.path = 0; let most = 0; go(c, 420, () => { most = Math.max(most, m.mach); m.pos.x = m.pos.z = 0; });
       near(most, p.high[0], p.high[0] * 0.06, id); near(m.mach, p.high[0], p.high[0] * 0.06, id); expect(Math.abs(m.pos.y - h)).toBeLessThan(400);
     }
   }, 60000);

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { AIRLINER, airAt, needle, thrustLeft } from "./airliner";
-import { along, type Warplane } from "./jets";
+import { along, type Warplane } from "./jet";
 
 /**
  * How the airliner flies: a rigid body with six ways to move, worked out in short even steps (the picture's drawn
