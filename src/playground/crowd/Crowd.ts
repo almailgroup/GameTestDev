@@ -254,7 +254,7 @@ export interface Walker {
   /** the seat's a cushion on the ground (engine/animation/FloorSit): how they fold their legs; the cushion's top and the ground before it (world y) */
   low?: { sit: FloorSit; seat: number; floor: number };
   /** a coffee or a tea in hand (their director gives them one), sipped now and then (see world/life/Sip) */
-  cup?: "coffee" | "tea";
+  cup?: "coffee" | "tea" | "water";
   sip?: Sip;
   /** not out just now (fewer people are about at night): not drawn, not moved, not solid */
   away?: boolean;

@@ -16,7 +16,7 @@ import { sendFirst } from "../../world/traffic/upload";
 const BAGS = ["#c9a676", "#e9ece4", "#2f8f52", "#1d1d20", "#efe4cc", "#c98a94", "#c8a24a", "#4d6f9a"].map(c => new THREE.Color(c));
 /** the plastic ones: white, a grocery's yellow and blue, black, clear green, pink */
 const THIN = ["#f2f2ee", "#e8d27a", "#3d6fb0", "#26262a", "#9fcf9b", "#e0a0b4"].map(c => new THREE.Color(c));
-const COFFEE = new THREE.Color("#f1ede4"), TEA = new THREE.Color("#a8461c");
+const COFFEE = new THREE.Color("#f1ede4"), TEA = new THREE.Color("#a8461c"), WATER = new THREE.Color("#d3e8f0");
 /** the beads: amber, black, turquoise, sandalwood, bone, green jade */
 const BEADS = ["#c8872a", "#17171a", "#2f8c8a", "#7a4a2a", "#e6dcc4", "#3f7a4a"].map(c => new THREE.Color(c));
 
@@ -99,7 +99,7 @@ export class Carried {
           this.e.set(-s.tilt, s.yaw, 0, "YXZ");
           this.q.setFromEuler(this.e);
           this.cups.setMatrixAt(nc, this.m.compose(s.cup, this.q, this.s.setScalar(1)));
-          this.cups.setColorAt(nc++, w.cup === "tea" ? TEA : COFFEE);
+          this.cups.setColorAt(nc++, w.cup === "tea" ? TEA : w.cup === "water" ? WATER : COFFEE);
         }
       }
     }

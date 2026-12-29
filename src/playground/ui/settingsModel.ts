@@ -208,6 +208,8 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
       },
       choice("world.weather", "Weather", "From a clear summer's day to rain, thunder, fog and dust.",
         [["clear", "Clear summer"], ["few", "A few clouds"], ["partly", "Partly cloudy"], ["cloudy", "Cloudy"], ["overcast", "Overcast"], ["winter", "Winter rain"], ["storm", "Thunderstorm"], ["mist", "Fog"], ["haze", "Dusty haze"], ["toz", "Dust storm"]]),
+      choice("world.season", "Season", "Ramadan evenings: lanterns and lit arches in the streets, tables set by the mosques at sunset, and the city up till late. By the calendar, it comes with the real one.",
+        [["auto", "By the calendar"], ["off", "Off"], ["ramadan", "Ramadan"]]),
     ] },
     { id: "access", title: "Accessibility", rows: [
       slider("access.shake", "Camera shake", "How much speed, rough ground, a crash or a blow moves the view. Off, it stays still.", { min: 0, max: 1, step: 0.1, show: v => (v < 0.005 ? "Off" : percent(v)) }),

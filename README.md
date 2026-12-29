@@ -165,6 +165,11 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     taxiing, taking off and landing by themselves all day and night (docs/airport.md). Walk up to one and fly it: a real
     flight model with help for the thumbs, six views with a working flight deck, the whole country from 10 km up
     ([docs/flying.md](docs/flying.md)).
+  - **Ramadan** (`src/world/life/season.ts`; the menu's World page, `Season`: by the real calendar, off, or on): lit
+    arches with crescents and lanterns over the main streets, strings of bulbs, tin lanterns and crescents on
+    some of the balconies; the streets all but empty at sunset, when people break the fast with dates and
+    water at tables by some of the mosques (there's a place for you), then lively till long after midnight.
+    Nobody in the street eats or drinks by day; you do as you like.
   - **Sound** (`src/engine/audio/`): a soundscape that follows the place, the hour and the weather.
     Desert wind over the sand (with a thin whistle over the dunes, and a roar in a dust storm),
     softer in the city; the ring roads' distant hum, heaviest in the morning and afternoon rushes;
@@ -560,7 +565,7 @@ At the wheel you look through a lens ([lens.ts](src/engine/core/lens.ts)): the f
 | `H`, `J` | Hide the line of keys; the haze |
 | `F`, `T`, right-click | In the small world: a ball at you (LB; with `Shift` the medicine ball), a ball where you look (Y), choose someone to edit. D-pad left and right go round its places |
 
-The address's other options (`world`, `time`, `day`, `weather`, `clouds`, `fog`, `dof`, `blur`, `sound`, `graphics`, `mobile`, `people`, `player`, `cars`, `carseed`, and the real world's `fixture`, `sites`, `flora`, `life`, `rooms`, `signs`, `infra`) work on the development server as they are, and on the published game together with `dev=1`. `window.playground` is there in both.
+The address's other options (`world`, `time`, `day`, `season` (`auto`, `off`, `ramadan`), `weather`, `clouds`, `fog`, `dof`, `blur`, `sound`, `graphics`, `mobile`, `people`, `player`, `cars`, `carseed`, and the real world's `fixture`, `sites`, `flora`, `life`, `rooms`, `signs`, `infra`) work on the development server as they are, and on the published game together with `dev=1`. `window.playground` is there in both.
 
 ### On a phone
 

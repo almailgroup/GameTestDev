@@ -7,6 +7,7 @@ import type { Hangout, What } from "../../world/kuwait/metro/hangouts";
 import type { Road } from "../../world/traffic/roads";
 import type { Light } from "../../world/traffic/signals";
 import { activityWeight } from "../../world/life/rhythm";
+import { fasting } from "../../world/life/season";
 import { callFor, leadFor, prayerPull, PRAYERS, stayFor, TODAY, type Prayer } from "../../world/life/prayer";
 import { atPrayer, carries, company, staysFor, wants, whatOf, type Who } from "./agenda";
 import type { Crowd, Director, Persona, Walker } from "./Crowd";
@@ -516,6 +517,8 @@ export class CityLife implements Director {
       for (const p of this.live) this.tick(p);
       for (const w of people) { const t = w.away ? task(w) : undefined; if (t?.kind === "inside" && now >= t.until && !(t.at!.what === "mosque" && this.pull.pray)) this.comeOut(w, t); }
       this.watchLights();
+      // (in Ramadan nobody has a glass in their hand by day)
+      if (fasting(hour)) for (const w of people) if (w.cup) w.cup = undefined;
     }
   }
 
@@ -675,13 +678,18 @@ export class CityLife implements Director {
     // (some set out at the first of it, some only as it's called)
     if (this.pull.go < 0.34 + 0.42 * k) return false;
     this.heard.set(w, { for: this.pull.next, at: now });
-    const who = this.who(w), p = w.c.root.position;
+    const who = this.who(w);
     if (who.immodest) return false;
     if (bond(w.seed + 13, PRAYERS.indexOf(this.pull.next) * 104729 + 5) > (who.woman ? 0.2 : who.elder ? 0.92 : who.kind === "jogger" ? 0.3 : 0.74)) return false;
     // (not everybody: the streets go on)
     let ins = 0;
     for (const o of this.crowd.people) if (task(o)?.at?.what === "mosque" || task(o)?.goal?.place?.what === "mosque") ins++;
     if (ins >= Math.max(5, this.crowd.people.length * AT_PRAYER)) return false;
+    return this.toMosque(w, t);
+  }
+  /** Off to the nearest mosque there's a way to; false: there's none. */
+  toMosque(w: Walker, t = task(w)): boolean {
+    const p = w.c.root.position, now = this.crowd.now;
     let best: Place | null = null, bd = 170;
     for (const q of this.placesNear(p.x, p.z, 170)) {
       if (q.what !== "mosque" || q.h.kind !== "enter" || (q.checked && !q.ok) || now < q.later || q.inside >= q.h.room) continue;
@@ -689,7 +697,7 @@ export class CityLife implements Director {
       if (d < bd && Math.hypot(q.h.x - this.px, q.h.z - this.pz) < 140) { bd = d; best = q; }
     }
     if (!best || !this.usable(best) || !this.joins(this.from(w), this.accessOf(best))) return false;
-    if (t.at) this.drop(w);
+    if (t?.at) this.drop(w);
     this.resume(w, { place: best, x: best.x, z: best.z });
     // (the prayer won't wait for them)
     w.keen = now + 300;

@@ -3,6 +3,7 @@ import { bool, num, obj } from "./save";
 import { luckOf, Service, type Shared } from "./service";
 import { clockText, join, T, type Text } from "./text";
 import { dayOf, nextPrayer, PRAYER_NAMES } from "../../world/life/prayer";
+import { isRamadan } from "../../world/life/season";
 
 /**
  * The weather: a plan for every day, made from the day's number alone, so what's forecast is what
@@ -107,6 +108,8 @@ export class Weather extends Service {
   /** The next prayer and when it is, by the hour the sky has (tomorrow's Fajr, after tonight's Isha). */
   get prayer(): { name: Text; at: Text } {
     const { clock, world } = this.s, hour = world.hour(), p = nextPrayer(hour, dayOf(clock.day).times), late = p === "fajr" && hour > 12;
+    // (in Ramadan sunset's is when the fast is broken too)
+    if (p === "maghrib" && isRamadan()) return { name: T("Maghrib and iftar", "المغرب والإفطار"), at: clockText(dayOf(clock.day).times[p]) };
     return { name: T(PRAYER_NAMES[p].en, PRAYER_NAMES[p].ar), at: clockText(dayOf(clock.day + (late ? 1 : 0)).times[p]) };
   }
 

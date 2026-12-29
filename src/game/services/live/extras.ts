@@ -35,6 +35,8 @@ export class Extra {
   sit(face: number): void { if (!this.crowd.sit(this.w, 1e8, face, SEAT)) this.stand(face); }
   /** holding something out, or taking it */
   give(): void { this.crowd.mannersOf(this.w).start("give", 1.3); }
+  /** Done with, where they are: they're the city's again, and go about their own affairs from there. */
+  release(): void { if (this.w.task === this.task) this.w.task = undefined; }
   /** They're gone. */
   leave(): void { if (this.w.task === this.task) { this.w.task = undefined; this.w.carry = null; if (!this.w.away) this.crowd.park(this.w); } }
 }

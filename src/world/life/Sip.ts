@@ -129,6 +129,7 @@ export class Cups {
   private readonly small = new THREE.Vector3(0.68, 0.72, 0.68);
   private readonly coffee = new THREE.Color("#f1ede4");
   private readonly tea = new THREE.Color("#a8461c");
+  private readonly water = new THREE.Color("#d3e8f0");
 
   constructor(scene: THREE.Scene, max: number) {
     // (a cup 9 cm tall, its foot at the origin, wider at the rim)
@@ -145,7 +146,7 @@ export class Cups {
   }
 
   /** Draw a cup in each hand that has one (`who`: each person's sip and what's in the cup). */
-  update(who: Iterable<{ sip?: Sip; cup?: "coffee" | "tea"; away?: boolean }>): void {
+  update(who: Iterable<{ sip?: Sip; cup?: "coffee" | "tea" | "water"; away?: boolean }>): void {
     let n = 0;
     for (const w of who) {
       const s = w.sip;
@@ -154,9 +155,9 @@ export class Cups {
       // tipped towards the lips about the body's right
       this.e.set(-s.tilt, s.yaw, 0, "YXZ");
       this.q.setFromEuler(this.e);
-      this.m.compose(s.cup, this.q, w.cup === "tea" ? this.small : this.one);
+      this.m.compose(s.cup, this.q, w.cup === "tea" || w.cup === "water" ? this.small : this.one);
       this.mesh.setMatrixAt(n, this.m);
-      this.mesh.setColorAt(n, w.cup === "tea" ? this.tea : this.coffee);
+      this.mesh.setColorAt(n, w.cup === "tea" ? this.tea : w.cup === "water" ? this.water : this.coffee);
       n++;
     }
     this.mesh.count = n;

@@ -11,6 +11,7 @@ import type { CampFire, CampFires } from "../../world/real/campFires";
 import { sitePoint } from "../../world/real/sites";
 import type { Extra } from "../services/live/extras";
 import { T, type Text } from "../services/text";
+import { fasting } from "../../world/life/season";
 
 /**
  * Who's at the camps. The one you're near has its people: round the fire and on the cushions in its tents, talking over
@@ -259,7 +260,7 @@ export class CampLife {
       else w.c.wear(personFor(part.seed, { dress: part.dress, winter: true }).look);
       w.fidget = 0;
       if (part.host) this.settle(s); else if (part.seat) this.seatAt(s, part.seat, yaw);
-      if (part.seat && part.who !== "child" && part.seed % 3 !== 0) w.cup = "tea";
+      if (part.seat && part.who !== "child" && part.seed % 3 !== 0 && !fasting(this.o.hour())) w.cup = "tea";
       return;
     }
   }
@@ -330,7 +331,8 @@ export class CampLife {
   private host(dt: number, free: boolean, p: THREE.Vector3): void {
     const { player, crowd, foot, prompt } = this.o, s = this.maker, f = this.at!, e = s?.e;
     const guest = free && (!!player.perch?.sat || this.inTent && player.move.vx ** 2 + player.move.vz ** 2 < 0.04 || Math.hypot(p.x - f.x, p.z - f.z) < 4.5 && player.move.vx ** 2 + player.move.vz ** 2 < 0.04);
-    this.thirsty = guest && player.cupLeft === 0 ? this.thirsty + dt : guest ? 0 : Math.max(0, this.thirsty - dt);
+    // (nobody pours anything by day in Ramadan)
+    this.thirsty = fasting(this.o.hour()) ? 0 : guest && player.cupLeft === 0 ? this.thirsty + dt : guest ? 0 : Math.max(0, this.thirsty - dt);
     if (!s || !e?.here || e.busy) { if (this.serving) { this.serving = null; prompt("camp-tea", null); } return; }
     const w = e.w, home = sitePoint(f.site, f.plan.tea.x, f.plan.tea.z), S = this.serving;
     if (!S) {

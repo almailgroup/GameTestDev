@@ -159,6 +159,13 @@ out in the small hours and the midday heat, most in the evening.
 - **The five prayers** (`src/world/life/prayer.ts`: Kuwait's angles, and the game's own sun): from a
   while before each, most of the men drop what they're about and make for the nearest mosque; they
   stay in till it's over and come out together.
+- **Ramadan** (`src/world/life/season.ts`; the setting `world.season`): the curves of who's out and what for change
+  with it, by the day's own dawn and sunset. By day there's no cup in anybody's hand and no café is wanted;
+  a quarter of an hour either side of sunset hardly anybody's out; cafés are wanted till after two. The street arches
+  are planned with the streets, in their worker (`src/world/real/season/arches.ts`: over named main streets, clear of
+  crossings, lamps and signals, a hundred metres apart); `SeasonStreets.ts` puts up those and the
+  balconies' lights tile by tile, and takes them all down when it's over. The tables by the mosques are
+  `src/game/season/` (`iftarPlan.ts` where and when, `Iftar.ts` who). Another season is a name in `SEASONS`.
 - **The way there** (`routes.ts`, `walks.ts`, `footmap.ts`): along pavements and the edges of side
   streets, crossing where there's a crossing if one's near. Nobody crosses a highway or a roundabout
   on foot. `FootMap` is a map of everything solid at walking height, on a 25 cm grid, drawn from the

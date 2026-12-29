@@ -1,5 +1,6 @@
 import { devOption } from "./dev";
 import type { Quality } from "./device";
+import { SEASONS, type SeasonChoice } from "../../world/life/season";
 
 /**
  * Everything the player sets, kept on this device under one key and holding only what they changed:
@@ -78,6 +79,8 @@ export interface OptionValues {
   /** how long a day lasts, minutes (0: the clock stands) */
   "world.day": number;
   "world.weather": Weather;
+  /** the time of year in the city (world/life/season.ts): auto: Ramadan when it really is */
+  "world.season": SeasonChoice;
   /** × the game's own */
   "access.shake": number;
   "access.widen": boolean;
@@ -133,6 +136,7 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "world.time": [null, num(0, 24)],
   "world.day": [48, num(0, 1440)],
   "world.weather": ["clear", one("clear", "few", "partly", "cloudy", "overcast", "winter", "storm", "mist", "haze", "toz")],
+  "world.season": ["auto", one("auto", "off", ...SEASONS)],
   "access.shake": [1, num(0, 1)],
   "access.widen": [true, bool],
   "access.gentleFlash": [false, bool],
@@ -317,6 +321,7 @@ export class Options {
     say("time", "world.time", s => { const h = Number(s) || 0; return h >= 0 && h <= 24 ? h : (h % 24 + 24) % 24; });
     say("day", "world.day", s => Math.max(0, Number(s) || 0));
     say("weather", "world.weather", s => s);
+    say("season", "world.season", s => s);
     say("clouds", "graphics.clouds", s => s);
     say("fog", "graphics.fog", switched);
     say("dof", "graphics.dof", switched);
