@@ -10,13 +10,13 @@ import type { FieldLight } from "./surface";
 
 const STEEL = "#8d9395", CREAM = "#d9cba9", OLIVE = "#7f7a63", PI = Math.PI;
 
-/** a watchtower: four raking legs, a cabin with glass all round, its ladder in a cage, a searchlight */
+/** a watchtower: four raking legs, a cabin open all round over its walls, its ladder in a cage, a searchlight */
 export function watchtower(k: Kit): void {
   const legs = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const, wide = (y: number): number => 1.9 - y * 0.068;
   skinned(k, () => {
     for (const [x, z] of legs) { k.box(x * 1.9, -0.4, z * 1.9, 0.9, 0.65, 0.9, "#b5ab97", mil("cast", 0.6)); k.beam(x * 1.9, 0.2, z * 1.9, x * 1.45, 6.6, z * 1.45, 0.2, OLIVE, mil("steel", 0.6)); }
     k.box(0, 6.5, 0, 4.3, 0.22, 4.3, OLIVE, mil("steel", 0.6));
-    k.box(0, 6.72, 0, 3.4, 1.1, 3.4, CREAM, mil("ribs", 0.6));
+    for (const q of [-1, 1]) { k.box(0, 6.72, q * 1.65, 3.4, 1.05, 0.1, CREAM, mil("ribs", 0.6)); k.box(q * 1.65, 6.72, 0, 0.1, 1.05, 3.2, CREAM, mil("ribs", 0.6)); k.box(0, 7.77, q * 1.65, 3.5, 0.07, 0.2, "#6f6b57", mil("steel", 0.6)); k.box(q * 1.65, 7.77, 0, 0.2, 0.07, 3.1, "#6f6b57", mil("steel", 0.6)); }
     k.box(0, 9.05, 0, 4.4, 0.16, 4.4, "#8d8566", mil("ribs", 0.7));
     k.lod(1);
     for (const y of [2.4, 4.6]) for (const s of [-1, 1]) { const w = wide(y); k.beam(-w, y, s * w, w, y, s * w, 0.09, OLIVE, mil("steel", 0.6)); k.beam(s * w, y, -w, s * w, y, w, 0.09, OLIVE, mil("steel", 0.6)); }
@@ -25,7 +25,8 @@ export function watchtower(k: Kit): void {
     for (const s of [-1, 1]) k.box(s * 1.1, 0, 3.4, 0.55, 1.05, 2.2, "#b79f76", mil("bags", 0.7));
   });
   k.lod(1);
-  for (const [x, z, w, d] of [[0, 1.66, 3.1, 0.03], [0, -1.66, 3.1, 0.03], [1.66, 0, 0.03, 3.1], [-1.66, 0, 0.03, 3.1]] as const) k.box(x, 7.84, z, w, 1.2, d, "#24343b", { gloss: 0.9, night: 0.25 });
+  // (open all round over its walls: whoever's on watch in it sees, and is seen; a shelf, a lamp under the roof)
+  k.box(0, 7.55, -1.4, 2.6, 0.05, 0.42, "#7a6a4c"); k.box(0.7, 7.6, -1.4, 0.34, 0.26, 0.2, OLIVE); k.box(0, 8.95, 0, 0.5, 0.08, 0.2, "#fff1d6", { night: 0.8 });
   for (const s of [-1, 1]) { k.box(s * 2.1, 6.72, 0, 0.05, 1, 4.2, STEEL); k.box(0, 7.68, s * 2.1, 4.2, 0.05, 0.05, STEEL); k.box(0, 7.2, s * 2.1, 4.2, 0.04, 0.04, STEEL); k.beam(s * 2.1, 6.72, 2.1, s * 2.1, 7.7, 2.1, 0.06, STEEL); }
   k.lod(2);
   for (const s of [-0.28, 0.28]) k.beam(s, 0, 2.35, s, 7.6, 2.25, 0.05, STEEL);
@@ -34,7 +35,7 @@ export function watchtower(k: Kit): void {
   k.lod(1);
   k.cyl(1.3, 9.2, 1.3, 0.08, 0.7, STEEL, { seg: 6 });
   k.place(1.3, 10.1, 1.3, PI, () => { k.cyl(0, 0, -0.3, 0.34, 0.55, "#4d5357", { seg: 10, axis: "z" }); k.cyl(0, 0, 0.26, 0.31, 0.03, "#fff6df", { seg: 10, axis: "z", night: 1 }); });
-  k.solid(0, 0, 4.2, 4.2, 0, 1.2); k.solid(0, 0, 4.3, 4.3, 6.4, 9.2);
+  k.solid(0, 0, 4.2, 4.2, 0, 1.2); k.solid(0, 0, 4.3, 4.3, 6.4, 6.72);
 }
 
 /** a windsock on its mast, streaming down the shamal */

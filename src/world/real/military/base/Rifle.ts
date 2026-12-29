@@ -35,22 +35,23 @@ export class Lumps implements Thing {
 interface Form {
   /** what's there of it for the right hand and the left, and the rest (drawn plain from far off) */
   grip: Lump[]; fore: Lump[]; rest: Lump[];
-  /** how the grip leans, rad; where the middle of the palm goes on it, and under the handguard (y, z) */
-  lean: number; hold: [number, number]; under: [number, number];
+  /** how the grip leans, rad; where the middle of the palm goes on it, and under the handguard (y, z); how far the fingers tip up across it, for the first to lie along the frame, rad */
+  lean: number; hold: [number, number]; tip: number; under: [number, number];
   /** where its sling's fixed: behind and in front (y, z) */
   sling: [[number, number], [number, number]];
   plain: string;
 }
 export const FORMS: Record<RifleId, Form> = {
   m4a1: {
-    lean: 0.51, hold: [-0.022, -0.0135], under: [0.063, 0.25], sling: [[0.03, -0.27], [0.055, 0.36]], plain: "#24262a",
+    lean: 0.51, hold: [-0.027, -0.0165], tip: 0.38, under: [0.063, 0.25], sling: [[0.03, -0.27], [0.055, 0.36]], plain: "#24262a",
     grip: [[0, -0.032, -0.0185, 0.012, 0.056, 0.0195, 0.0105, 0.51], [0, 0.052, 0.06, 0.016, 0.028, 0.12, 0.005], [0, -0.012, 0.062, 0.004, 0.003, 0.03, 0.002]],
     fore: [[0, 0.063, 0.255, 0.029, 0.029, 0.076, 0.0285], [0, -0.03, 0.12, 0.012, 0.075, 0.055, 0.004]],
     rest: [[0, 0.055, -0.17, 0.014, 0.03, 0.12, 0.006], [0, 0.065, 0.42, 0.009, 0.009, 0.12, 0.008], [0, 0.11, 0.05, 0.012, 0.016, 0.07, 0.004]],
   },
   ak47: {
-    lean: 0.03, hold: [-0.006, -0.001], under: [0.079, 0.327], sling: [[0.03, -0.24], [0.06, 0.4]], plain: "#4a3322",
-    grip: [[0, -0.008, -0.001, 0.0118, 0.034, 0.0205, 0.0095, 0.03], [0, 0.076, 0.05, 0.016, 0.052, 0.16, 0.006], [0, -0.004, 0.056, 0.004, 0.003, 0.034, 0.002]],
+    lean: 0.03, hold: [-0.028, -0.002], tip: 0.25, under: [0.079, 0.327], sling: [[0.03, -0.24], [0.06, 0.4]], plain: "#4a3322",
+    // (its grip's a short one: the last two fingers close as they would if it went on)
+    grip: [[0, -0.025, -0.0015, 0.0118, 0.051, 0.0205, 0.0095, 0.03], [0, 0.076, 0.05, 0.016, 0.052, 0.16, 0.006], [0, -0.004, 0.056, 0.004, 0.003, 0.034, 0.002]],
     fore: [[0, 0.079, 0.327, 0.0185, 0.0215, 0.06, 0.012], [0, -0.03, 0.195, 0.012, 0.09, 0.055, 0.004], [0, 0.113, 0.33, 0.012, 0.014, 0.06, 0.01]],
     rest: [[0, 0.05, -0.2, 0.014, 0.028, 0.09, 0.006], [0, 0.085, 0.47, 0.009, 0.009, 0.1, 0.008]],
   },
@@ -64,8 +65,8 @@ const turned = (fingers: THREE.Vector3, palm: THREE.Vector3, left: boolean): THR
 export function ways(id: RifleId): [Taking, Taking] {
   const f = FORMS[id], c = Math.cos(f.lean), s = Math.sin(f.lean), on = new V(0, -s, c);
   // the right: the palm on the back of the grip and its right side, the fingers round its front
-  const bear = 0.5, palm = new V(Math.cos(bear), 0, 0).addScaledVector(on, Math.sin(bear)), fingers = on.clone().multiplyScalar(Math.cos(bear)).add(new V(-Math.sin(bear), 0, 0));
-  const right: Taking = { turn: turned(fingers, palm, false), on: new V(0, f.hold[0], f.hold[1]), along: 0.7, across: 0.006, leave: [0], spread: [0.16, 0, -0.03, -0.06], thumb: { way: new V(0.1, -0.12, 1), touch: 1 } };
+  const bear = 0.24, palm = new V(Math.cos(bear), 0, 0).addScaledVector(on, Math.sin(bear)), fingers = on.clone().multiplyScalar(Math.cos(bear)).add(new V(-Math.sin(bear), 0, 0));
+  const right: Taking = { turn: turned(fingers, palm, false).premultiply(new THREE.Quaternion().setFromAxisAngle(new V(1, 0, 0), -f.tip)), on: new V(0, f.hold[0], f.hold[1]), along: 0.92, across: 0.004, leave: [0], spread: [0.24, 0, -0.03, -0.06], thumb: { way: new V(0.35, -0.15, 0.9), from: [0.1, 0.2, 0.3, 0.6, 0] } };
   // the left: under the handguard and a little to its left, the fingers across and forward
   const roll = 0.42, skew = 0.5, up = new V(-Math.sin(roll), Math.cos(roll), 0), over = new V(-Math.cos(roll), -Math.sin(roll), 0).multiplyScalar(Math.cos(skew)).add(new V(0, 0, Math.sin(skew)));
   const left: Taking = { turn: turned(over, up, true), on: new V(0, f.under[0], f.under[1]), along: 0.82, across: 0, thumb: { way: new V(0.12, 0.35, 1), touch: 1 } };
@@ -103,7 +104,7 @@ function rough(id: RifleId): [Hold, Hold] {
 // ---- the carry -------------------------------------------------------------------------------------------
 /** the grip from between the shoulders (ahead, to the right, up: m, for somebody 1.8 m tall), and which way the muzzle and the rifle's top are (right, up, ahead) */
 export const READY = { at: [0.215, 0.115, -0.275], muzzle: [-0.68, -0.6, 0.42], top: [-0.36, 0.72, 0.6] } as const;
-const BACK = { at: [-0.185, 0.03, -0.2], muzzle: [-0.55, -0.83, 0], top: [0.83, -0.55, -0.1] } as const;
+const BACK = { at: [-0.148, 0.03, -0.2], muzzle: [-0.55, -0.83, 0], top: [0.83, -0.55, -0.1] } as const;
 const BONES = ["upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r", "clavicle_l", "clavicle_r", ...["l", "r"].flatMap(s => ["index", "middle", "ring", "pinky", "thumb"].flatMap(f => [1, 2, 3].map(j => `${f}_0${j}_${s}`)))];
 const F = new V(), R = new V(), U = new V(), O = new V(), P = new V(), D = new V(), T = new V(), X = new V(), POLE = new V(), Q = new THREE.Quaternion(), H = new THREE.Quaternion(), M = new THREE.Matrix4();
 

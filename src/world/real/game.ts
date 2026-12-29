@@ -33,6 +33,7 @@ import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
 import { Base } from "./military/base/Base";
 import { basePaved, baseRects } from "./military/base/ground";
 import { FIELD } from "./military/base/field";
+import { Soldiers } from "./military/base/Soldiers";
 import { AirForce } from "./military/AirForce";
 import { baseOverview, listBase, withBaseRoad } from "./military/base/road";
 import { loadCharacters } from "../../engine/character/assets";
@@ -801,6 +802,7 @@ export async function startReal(s: Shared): Promise<void> {
   const inHand = new InHand(scene);
   /** the people at the winter camps, and what they pour you (game/camp) */
   let camps: CampLife | null = null;
+  let soldiers: Soldiers | null = null;
   /** the rod and what's caught with it, and the stalls that buy it (game/fishing) */
   let fishing: Fishing | null = null, stalls: FishStalls | null = null;
   /** the houses that keep a diwaniya, of an evening (game/diwaniya) */
@@ -876,6 +878,10 @@ export async function startReal(s: Shared): Promise<void> {
       openAt: (x, y, z, from) => rooms.openAt(x, y, z, from), hold: (what, full, coming) => { inHand.what = what; inHand.full = full; inHand.coming = !!coming; }, cool: () => isCool(env.weather),
     }) : null;
     const onScreen = (x: number, z: number, far: number): boolean => { const c = camera.position, d = camera.getWorldDirection(campLook), a = x - c.x, b = z - c.z, l = Math.hypot(a, b); return l < far && (a * d.x + b * d.z) / Math.max(l, 0.1) > 0.45 * Math.hypot(d.x, d.z); };
+    // (the air base's own people: its guards, ground crew and pilots)
+    soldiers = airBase && lifeOn ? new Soldiers({
+      scene, crowd, foot, mobile: quality.mobile, come: (at, face) => mine.world.camper(at, face, false), hour: () => env.timeOfDay, tell: t => f.tell("them", t), seen: (x, z) => onScreen(x, z, 110), driving: () => drive.driving,
+    }) : null;
     sandHire = new SandHire({
       camps: campFires.all, put: (id, variant, plate, x, z, yaw) => drive.services.put(id, variant, plate, x, z, yaw, true), plate: (x, z) => parkedPlate(x, z, "sand"),
       take: id => drive.services.take(id), get: id => drive.services.get(id), keep: (id, on) => drive.services.keep(id, on), prompt: (key, p) => mine.world.prompt(key, p),
@@ -957,7 +963,7 @@ export async function startReal(s: Shared): Promise<void> {
       } : null);
     };
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, towns, body, folk, trouble, gestures, rest, ledges, pushing, reading, probe, day, things, stranded, traces, camps, diwaniyas, sandHire, iftar, gergean, seasonal, fishing, stalls });
+    if (pg) Object.assign(pg, { services, towns, body, folk, trouble, gestures, rest, ledges, pushing, reading, probe, day, things, stranded, traces, camps, soldiers, diwaniyas, sandHire, iftar, gergean, seasonal, fishing, stalls });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -1244,6 +1250,7 @@ export async function startReal(s: Shared): Promise<void> {
     crowd.gravity = settings.gravity;
     const tc = performance.now();
     crowd.update(animDt, camera);
+    if (!paused) soldiers?.update(animDt, focus, pp.y, camera.position);
     lifeMs.crowd += (performance.now() - tc - lifeMs.crowd) * 0.1;
     lifeMs.peak.crowd = Math.max(lifeMs.peak.crowd * 0.995, performance.now() - tc);
     const t0 = performance.now();
