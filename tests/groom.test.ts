@@ -14,7 +14,7 @@ const kit = read("people.bin"), lite = read("people-lite.bin");
 const man = (parts: string[], more: Partial<Figure> = {}): Figure => ({ sex: "m", parts, face: 0, ways: kit.header.ways.map(() => 0), heavy: 0, thin: 0, muscle: 0, hair: 0.004, beard: 0.004, tache: 0.004, ...more });
 /** a woman's own cuts */
 const HERS = ["hair_pixie", "hair_cloud", "hair_ringlets", "hair_pony", "hair_braid", "hair_bun", "hair_long", "hair_wave", "hair_bob", "hair_under"];
-const aged = () => man(["hair_b", "beard_full"], { ways: kit.header.ways.map((_, i) => (i === 0 ? 0.9 : i % 5 === 0 ? 0.6 : -0.2)) });
+const aged = () => man(["hair_b", "beard_full"], { ways: kit.header.ways.map((w, i) => (i === 0 ? 0.9 : ["tilt", "size", "own"].includes(w) ? 0 : i % 5 === 0 ? 0.6 : -0.2)) });
 
 interface Look { g: THREE.BufferGeometry; pos: ArrayLike<number>; meta: ArrayLike<number>; tris: number[]; of(slot: number): number[] }
 /** what's grown of a figure: its triangles, and its points on the scalp (2) or the face (14) */

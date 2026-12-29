@@ -385,7 +385,7 @@ RULES = {
     "sneakers": ("trainers", dict()), "sneakers_m_slip": ("trainers", dict()),
 }
 # (kept pictures are painted again when this, or a garment's own rule, changes: raise it with every change to how `paint` works)
-WAY = 5
+WAY = 6
 # as they are: a few plain tones that what's carried and what's worn on a wrist or a nose are coloured from
 PLAIN = ("carry", "specs")
 # but these are large enough to have a picture each: name, texels, and how much its corners are rubbed

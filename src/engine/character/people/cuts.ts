@@ -91,7 +91,7 @@ const fullBeard = (by: number, more: Partial<Style> = {}): Style => ({
     const k = Math.hypot(ax / 0.0262, (p.y - 1.5895) / 0.0086), mouth = ((k - 1) * k) / Math.max(1, Math.hypot(ax / 0.0262 ** 2, (p.y - 1.5895) / 0.0086 ** 2)), round = ease(0.092, 0.102, p.z) * ease(1.548, 1.556, p.y);
     const beard = Math.min(mix((p.beard - 0.3) * 0.014, 0.012, round), (along(CHEEK, p.z) - p.y) * 0.85, p.z > 0.09 ? mouth : 1);
     // the lip's own: from its border up to the nose, out to where it joins the beard
-    const tache = p.z < 0.09 ? -1 : Math.min(p.y - 1.5970 + 0.0025 * Math.min(1, ax / 0.028) ** 2, 1.6095 + 0.0015 * ease(0.016, 0.022, ax) - 0.42 * Math.max(0, ax - 0.022) - p.y, (0.041 - ax) * 0.7) * 1.25;
+    const tache = p.z < 0.09 ? -1 : Math.min(p.y - 1.5963 + 0.0025 * Math.min(1, ax / 0.028) ** 2, 1.6095 + 0.0015 * ease(0.016, 0.022, ax) - 0.42 * Math.max(0, ax - 0.022) - p.y, (0.041 - ax) * 0.7) * 1.25;
     // (one runs into the other, with no gap between; and it stops short of the ear)
     const both = Math.max(0, 0.009 - Math.abs(beard - tache));
     out.edge = Math.min(Math.max(beard, tache) + both * both * 28, p.y > 1.596 ? p.z - 0.0245 : 1);
@@ -457,7 +457,7 @@ export const SCALPS: Record<string, (v: Vary) => Style> = {
 
 /** only some of a full beard: `where` how far in from the edge of that a place is, m */
 const partOf = (whole: Style, where: (p: Place) => number, more: Partial<Style> = {}): Style => ({ ...whole, lay(p, out) { whole.lay(p, out); out.edge = Math.min(out.edge, where(p)); out.thick *= mix(0.45, 1, ease(0, 0.008, out.edge)); }, cover: p => whole.cover(p) * ease(-0.004, 0.006, where(p)), ...more });
-const lipOnly = (p: Place): number => (p.z < 0.085 ? -0.02 : Math.min(p.y - 1.5935 + 0.12 * Math.max(0, Math.abs(p.x) - 0.024), 0.0355 - Math.abs(p.x)));
+const lipOnly = (p: Place): number => (p.z < 0.085 ? -0.02 : Math.min(p.y - 1.5930 + 0.12 * Math.max(0, Math.abs(p.x) - 0.024), 0.0355 - Math.abs(p.x)));
 /** round the mouth and on the chin */
 const chinOnly = (p: Place): number => (p.z < 0.075 ? -0.02 : mix(0.033, 0.028, ease(1.58, 1.555, p.y)) - Math.abs(p.x));
 /** down the jaw's edge in a band, none on the lip */

@@ -1008,7 +1008,7 @@ ${near ? `  if (uFreckles > 0.0) {
   for (int i = 0; i < 3; i++) if (uMoles[i].z > 0.0) diffuseColor.rgb *= mix(vec3(1.0), vec3(0.34, 0.24, 0.2), 0.85 * smoothstep(1.35, 0.6, length((vMapUv - uMoles[i].xy) * uSkinIs * vec2(0.63, 0.4)) / uMoles[i].z));
 ` : ""}  float lips = clamp(b.g * uLips.a, 0.0, 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, uLips.rgb, lips);
-  rough = mix(rough, 0.34, b.g);
+  rough = mix(rough, 0.46, b.g);
   a.gb *= vTintB.r; b.b *= vTintB.r;
   a.g = a.g * uGrow.y + vTintB.g;
   float low = max(a.b * uGrow.z, b.b * uGrow.w), brow = mix(a.r, b.r, uBrows) * uGrow.x;

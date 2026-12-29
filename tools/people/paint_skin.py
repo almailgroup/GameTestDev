@@ -140,7 +140,7 @@ def skin(tiles, bodies, eyes, say):
         lips = big(f"second_{sex}", 1)
         (ex, ey, _), (ax, y) = eyes[sex], (np.abs(P[..., 0]), P[..., 1])
         round_eyes = step(1.5, 0.9, np.sqrt(((ax - ex) / 0.0205) ** 2 + ((y - ey) / 0.0135) ** 2))
-        keep = (0.55 - 0.32 * round_eyes) * (1 - lips) + (0.45 if sex == "m" else 0.75) * lips
+        keep = (0.55 - 0.32 * round_eyes) * (1 - lips) + (0.30 if sex == "m" else 0.70) * lips
         ahead = step(P[..., 2][on].max() - 0.10, P[..., 2][on].max() - 0.06, P[..., 2])
         for i, much in enumerate(LINED[sex]):
             colour, lean, blood = tiles[f"face_{sex}{i}"]
@@ -154,6 +154,9 @@ def skin(tiles, bodies, eyes, say):
                 c = c * np.clip(1 - (m * by * much)[..., None] * (1 - np.array(tone)) * 1.6, 0.2, 1)
             usual = np.median((c / np.maximum(c @ [0.2126, 0.7152, 0.0722], 1e-4)[..., None])[on & (ahead > 0.9) & (lips < 0.1)], 0)
             c = evened(c, usual, keep)
+            # (and lips a little less deep: at the photograph's they read as painted)
+            depth = np.maximum(c @ [0.2126, 0.7152, 0.0722], 1e-4)
+            c = c * (np.clip(depth, 0, 1) ** (-lips * (0.12 if sex == "m" else 0.18)))[..., None]
             slope = np.stack([-np.gradient(high, axis=1) / mu, -np.gradient(high, axis=0) / mv], -1) * (0.5 + 0.5 * much)
             lean = np.concatenate([np.clip(lean[..., :2] + slope * 0.5, 0.02, 0.98), lean[..., 2:]], -1)
             out[f"face_{sex}{i}"] = (bake.srgb(np.clip(c * bake.NEUTRAL, 0.004, 1)), lean, np.clip(blood * 0.75, 0, 1))
