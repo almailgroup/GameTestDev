@@ -303,7 +303,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     return mesh;
   };
 
-  root.add(part(mm.body, "body", true));
+  root.add(part(mm.body, "body", !mm.sand)); // (a sand car has no glass)
   if (mm.cabin) root.add(part(mm.cabin, "cabin", false));
   const plates = new PlatePair(plateFor(++rigs, kind.category), mm.plates);
   root.add(plates.mesh);

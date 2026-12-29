@@ -70,7 +70,8 @@ export function dunesAt(x: number, z: number, fields: readonly DuneField[] = DUN
       // (a crest that bends is crossed askew: its slip face no steeper for that)
       const e = (crestOf(f, n, c + 2, heightOf(f, n, c + 2)) - crestOf(f, n, c - 2, heightOf(f, n, c - 2))) / 4, k = SLIP / Math.sqrt(1 + e * e);
       const a = Math.min(1, Math.max(0, -d / (H * LEE))), up = H * (1 - a) * (1 - a) * (1 + 2 * a), down = H * 1.02 - k * d;
-      const y = Math.min(smin(up, down, 0.5), H);
+      // (the brink rounded over a few metres, as the wind leaves it: a sharp one would be a saw's edge on the ground's two-metre grid)
+      const y = Math.min(smin(up, down, Math.min(1.7, H * 0.35)), H);
       // (its foot run out into what it stands on; nothing where it isn't)
       if (y > 0) h = h > 0 ? smax(h, y, Math.min(1.2, y, h)) : y;
     }

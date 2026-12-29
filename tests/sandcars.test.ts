@@ -1,3 +1,4 @@
+import type * as THREE from "three";
 import { Box3, Matrix4, Vector3, type BufferGeometry } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
@@ -60,6 +61,8 @@ describe("the camps' buggy and quad", () => {
   it("are got into over the side, and astride; their arms and springs reach their wheels wherever those are", () => {
     for (const [id, style] of [["dune-buggy", "climb"], ["quad-bike", "straddle"]] as const) {
       const rig = buildRig(vehicleKind(id), 1), parts = cabinOf(rig, "sand"); expect(parts.cabin.style).toBe(style); expect(rig.door).toBeNull(); expect(rig.handle).toBeNull();
+      // (several materials draw nothing of a shape without groups to share out among them)
+      rig.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && Array.isArray(m.material)) expect(m.geometry.groups.length, m.name).toBeGreaterThan(0); });
       expect(parts.cabin.hip[1] - parts.cabin.feet[1]).toBeGreaterThan(0.3);
       const l = sandMade(id)!.links.list[0]!, M = new Matrix4(), w = catalogModel(id)!.wheels[0]!, a = new Vector3(), end = (y: number) => a.set(0, 1, 0).applyMatrix4(linkMatrix(l, 1, w[1], w[0], y, w[1], M));
       for (const y of [0.2, 0.37, 0.6]) { end(y); expect(a.distanceTo(new Vector3(w[0] + l.to[0], y + l.to[1], w[1] + l.to[2]))).toBeLessThan(1e-3); }
