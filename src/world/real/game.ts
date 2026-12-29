@@ -819,7 +819,7 @@ export async function startReal(s: Shared): Promise<void> {
     });
     f.room = () => diwaniyas?.salam() ?? false;
     if (visits) visits.kept = key => diwaniyas?.keeps(key) ?? false;
-    if (rooms) rooms.stands = (x, z) => diwaniyas?.open(x, z) ?? false;
+    if (rooms) { rooms.stands = (x, z) => diwaniyas?.open(x, z) ?? false; rooms.lit = key => diwaniyas?.keeps(key) ?? false; }
     rest = new Rest({ input, player, life, camp: (x, z, r) => camps?.seat(x, z, r) ?? null, inside: (x, z, r) => [...(rooms?.inside ? rooms.spotsNear(x, z, r, ["seat", "table"]).filter(s => !diwaniyas?.taken(s.x, s.z)) : []), ...(terminal?.seatsNear(x, player.character.root.position.y, z, r) ?? [])], cast: (from, dir, far) => probe.cast(from, dir, far), prompt: (key, p) => mine.world.prompt(key, p) });
     const d = day = new Everyday({
       player, vitals: b.vitals, life, save: own.save, toast: t => hud.toast(t), say: t => own.settings.pick(t), pay: (what, fils) => own.money.pay(own.money.ref("cup"), what, fils),

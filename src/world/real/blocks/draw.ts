@@ -1714,8 +1714,15 @@ export function planTile(tile: Pick<RealTile, "i" | "j">, bt: BuildingTile, env:
   const cast = castTile(bt.buildings);
   out.forEach((l, k) => { if (l.ring.length >= 3 && !PLANLESS.has(l.b.kind) && (only < 0 || only === k)) l.plan = planOf(l.b, l.ring, l.lot, penv, hostOf(l), cast[k]); });
   for (const { plan: p } of out) {
-    if (!p?.host || !p.enter) continue;
-    const house = out.find(o => o.lot === p.host)?.plan, d = outerDoors(p)[0];
+    if (!p?.host) continue;
+    const house = out.find(o => o.lot === p.host)?.plan, d = p.enter ? outerDoors(p)[0] : null;
+    if (house && house.gate >= 0) {
+      const a = p.host[house.gate]!, b = p.host[(house.gate + 1) % p.host.length]!, L = hyp(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L] as const, w = edgeNormal(p.host, house.gate);
+      for (let k = 0; k < p.ring.length; k++) for (const m of [0, 0.5]) {
+        const q = p.ring[k]!, r = p.ring[(k + 1) % p.ring.length]!, x = q[0] + (r[0] - q[0]) * m - a[0], z = q[1] + (r[1] - q[1]) * m - a[1], t = (x * u[0] + z * u[1]) / L;
+        if (Math.abs(x * w[0] + z * w[1]) < 3.4 && t > 0 && t < 1) house.built = house.built ? [Math.min(house.built[0], t), Math.max(house.built[1], t)] : [t, t];
+      }
+    }
     if (!house || house.gate < 0 || !d) continue;
     const a = p.host[house.gate]!, b = p.host[(house.gate + 1) % p.host.length]!, ex = b[0] - a[0], ez = b[1] - a[1], den = d.nx * ez - d.nz * ex, t = ((a[0] - d.x) * d.nz - (a[1] - d.z) * d.nx) / (den || 1);
     if (Math.abs(den) > hyp(ex, ez) * 0.5 && ((a[0] - d.x) * ez - (a[1] - d.z) * ex) / den > -0.4 && t > 0 && t < 1) house.guest = t;

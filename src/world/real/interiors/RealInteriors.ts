@@ -124,6 +124,8 @@ export class RealInteriors {
   prompt: string | null = null;
   /** doors that stand open and aren't the player's to shut (a diwaniya's, while there are people in it) */
   stands: ((x: number, z: number) => boolean) | null = null;
+  /** buildings with people in this evening, by key: their lamps are lit whoever's come in */
+  lit: ((key: string) => boolean) | null = null;
   /** the player's in a building whose storey isn't in yet: hold still a moment */
   waiting = false;
   private readonly opens = new Map<string, Open>();
@@ -186,7 +188,7 @@ export class RealInteriors {
     }
     this.doors.update(dt, free ? [at, ...people] : people, cars);
     for (const p of this.opens.values()) {
-      const on = this.inside?.key === p.key ? 1 : 0;
+      const on = this.inside?.key === p.key || this.lit?.(p.key) ? 1 : 0;
       if (p.lamps !== on) { p.lamps = Math.abs(on - p.lamps) < 0.02 ? on : p.lamps + (on - p.lamps) * Math.min(1, dt * (on ? 5 : 0.8)); if (!this.o.bare && p.slot >= 0) (roomMaterial(p.slot).userData.on as { value: number }).value = p.lamps; }
       p.lift?.update(dt, at, free);
     }
@@ -194,7 +196,7 @@ export class RealInteriors {
     this.door = null; this.lift = null; this.prompt = null;
     if (free) {
       for (const p of this.opens.values()) if (p.shown && p.lift) { const say = p.lift.say(at, facing); if (say) { this.lift = p.lift; this.prompt = say; break; } }
-      if (!this.prompt) { const d = this.doors.reach(at.x, at.y, at.z, facing.x, facing.z); if (d && !d.auto && !(d.want && this.stands?.(d.x, d.z))) { this.door = d; this.prompt = `${d.want ? "close" : "open"} the ${d.leaf === "gate" ? "gate" : d.leaf === "shutter" ? "shutter" : "door"}`; } }
+      if (!this.prompt) { const d = this.doors.reach(at.x, at.y, at.z, facing.x, facing.z); if (d && !d.auto && !(d.leaf === "gate" && this.inside) && !(d.want && this.stands?.(d.x, d.z))) { this.door = d; this.prompt = `${d.want ? "close" : "open"} the ${d.leaf === "gate" ? "gate" : d.leaf === "shutter" ? "shutter" : "door"}`; } }
     }
     this.lamp(at, night);
     const s = this.stats;
@@ -556,7 +558,7 @@ export class RealInteriors {
     if (!S) return;
     let best: V3 | null = null, d = this.inside ? 7 : 12;
     if (this.inside || !this.o.mobile) for (const p of this.opens.values()) if (this.inside ? p.key === this.inside.key : p.shown) for (const e of p.storeys.values()) {
-      if (!this.inside && !e.built.rooms.some(r => r.shop)) continue;
+      if (!this.inside && !e.built.rooms.some(r => r.shop) && !this.lit?.(p.key)) continue;
       const l = e.built.lamps;
       for (let k = 0; k < l.length; k += 3) { const q = Math.hypot(l[k]! - at.x, l[k + 2]! - at.z) + Math.abs(l[k + 1]! - at.y - 2.8) * 2; if (q < d) { d = q; best = { x: l[k]!, y: l[k + 1]!, z: l[k + 2]! }; } }
     }

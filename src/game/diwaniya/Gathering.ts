@@ -103,6 +103,8 @@ export class Gathering {
   private job: Job = null;
   private readonly pot: Pot;
   private rest = 14;
+  /** (your finjan's been taken back: the tea's not long after it) */
+  private teaIn = 0;
   /** the talk: how long till somebody else has something to say, and who spoke last */
   private turnIn = 2;
   private last: Someone | null = null;
@@ -404,9 +406,10 @@ export class Gathering {
     const w = s.e!.w, sits = !!player.perch?.sat, J = this.job;
     if (!J) {
       if (s.at !== "sat") { if (s.at === "up" && s.t > 1) this.home(s); return; }
+      this.rest -= dt;
       const you = y.in && sits && y.salam && y.sat > 2.2 && (!c && (y.poured === 0 || y.poured > 0 && y.teas === 0 && y.sat > 6 && this.rest < 0) || c && c.empty && c.t > (c.enough ? 1.8 : 3.5));
       if (you) { this.start(s, "you", c ? c.what : y.poured === 0 ? "gahwa" : "chai"); return; }
-      if ((this.rest -= dt) > 0) return;
+      if (this.rest > 0) return;
       const n = this.thirsty();
       if (n && !y.in || n && y.salam && (y.poured > 0 || !sits)) this.start(s, n, "gahwa"); else this.rest = 8;
       return;
@@ -449,7 +452,7 @@ export class Gathering {
       if (c?.enough) {
         // (taken back from you, with a word)
         if (J.t < 0.2) { const sip = player.cup; if (sip) sip.offer = true; w.offers = true; w.empty = true; }
-        if (J.t > 1) { y.cup = null; player.cupLeft = 0; player.dropCup(); w.empty = false; w.offers = false; this.rest = 16; this.o.tell("them", HEALTH[(this.house.keeper.seed + y.poured) % HEALTH.length]!); crowd.mannersOf(w).nod(); this.back(s, J); }
+        if (J.t > 1) { y.cup = null; player.cupLeft = 0; player.dropCup(); w.empty = false; w.offers = false; this.teaIn = 9; this.o.tell("them", HEALTH[(this.house.keeper.seed + y.poured) % HEALTH.length]!); crowd.mannersOf(w).nod(); this.back(s, J); }
         return;
       }
       if (J.t > 0.45) {
@@ -524,7 +527,7 @@ export class Gathering {
     if (sip && this.you.reach < 0) sip.offer = false;
     if (!w || !s.e!.here) { this.job = null; return; }
     w.offers = false; w.gaze = undefined; w.eyes = undefined;
-    const c = this.room!.coffee, down = () => { this.pot.on = false; w.cup = undefined; w.empty = false; this.after(0.5, () => { if (w.layer === this.pot) { w.layer = undefined; this.pot.hide(); } this.job = null; this.rest = this.you.in ? 14 + Math.random() * 10 : 30 + Math.random() * 30; if (s.e?.here) this.home(s); }); };
+    const c = this.room!.coffee, down = () => { this.pot.on = false; w.cup = undefined; w.empty = false; this.after(0.5, () => { if (w.layer === this.pot) { w.layer = undefined; this.pot.hide(); } this.job = null; this.rest = this.teaIn || (this.you.in ? 14 + Math.random() * 10 : 30 + Math.random() * 30); this.teaIn = 0; if (s.e?.here) this.home(s); }); };
     if (!c || !this.walk(s, c.x, c.z, () => { s.e?.stand(); down(); })) down();
   }
 
