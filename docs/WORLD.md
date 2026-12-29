@@ -164,7 +164,9 @@ out in the small hours and the midday heat, most in the evening.
   by side from the middle, a new row once the last is full.
 - **Ramadan** (`src/world/life/season.ts`; the setting `world.season`): the curves of who's out and what for change
   with it, by the day's own dawn and sunset. By day there's no cup in anybody's hand and no café is wanted;
-  a quarter of an hour either side of sunset hardly anybody's out; cafés are wanted till after two. The street arches
+  a quarter of an hour either side of sunset hardly anybody's out; cafés are wanted till after two. From nine, by shops and
+  cafés (`lateOut`), whoever's out turns up and walks before you and near rather than behind you or far off
+  (`CityLife.drawn`): no more people, more of them where you are. The street arches
   are planned with the streets, in their worker (`src/world/real/season/arches.ts`: over named main streets, clear of
   crossings, lamps and signals, a hundred metres apart); `SeasonStreets.ts` puts up those and the
   balconies' lights tile by tile, and takes them all down when it's over. The tables by the mosques are

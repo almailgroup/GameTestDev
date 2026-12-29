@@ -9,7 +9,8 @@ import type { Walker } from "../src/playground/crowd/Crowd";
 import { FootMap, REACH } from "../src/playground/crowd/footmap";
 import { bond, greeting } from "../src/playground/crowd/social";
 import { Bodies, Boxes, steer, Way, type Footing, type Goer, type Stride } from "../src/playground/crowd/steer";
-import type { Crossing } from "../src/playground/crowd/walks";
+import { seen, type Crossing } from "../src/playground/crowd/walks";
+import { setSeason } from "../src/world/life/season";
 import { declination, leadFor, PRAYERS, prayerPull, prayerTimes, STAY, stayFor } from "../src/world/life/prayer";
 import type { Hangout } from "../src/world/kuwait/metro/hangouts";
 import { splitAtJunctions } from "../src/world/traffic/roadnet";
@@ -805,5 +806,32 @@ describe("late for the bus", () => {
     for (const [w, v] of walked) if (!ran.has(w)) expect(v).toBeLessThan(2.1);
     // (and once they're anywhere they stand like anybody)
     for (const w of q.crowd.people) if (task(w)?.kind !== "trip") expect(w.late).toBe(undefined);
+  }, 60_000);
+});
+
+describe("a late evening in Ramadan", () => {
+  it("has whoever's out about the shops and before you, not more people", () => {
+    const watch = (seed: number, late: boolean) => {
+      const q = quarter(40, seed, null), L = q.life as unknown as { late: number; out: number; view: { x: number; z: number; fx: number; fz: number; cos: number } };
+      q.life.add([], [18, 24, 38, 46].map(x => ({ kind: "enter", what: x % 4 ? "shop" : "cafe", x, y: 0, z: 12, heading: 0, r: 1, room: 9 }) as Hangout), []);
+      if (!late) Object.defineProperty(L, "late", { get: () => 0, set: () => {} });
+      let n = 0, out = 0, k = 0;
+      for (let t = 0; t < 150; t += 0.05) {
+        q.step(0.05, 21.6);
+        if (t < 60) continue;
+        k++; out += L.out;
+        for (const w of q.crowd.people) { const p = w.c.root.position; if (!w.away && Math.hypot(p.x - q.me.x, p.z - q.me.z) < 50 && seen(L.view as never, p.x, p.z)) n++; }
+      }
+      return { n: n / k, out: out / k };
+    };
+    setSeason("ramadan");
+    try {
+      let was = 0, now = 0, outWas = 0, out = 0;
+      for (const seed of [3, 11, 21, 34]) { const a = watch(seed, false), b = watch(seed, true); was += a.n; outWas += a.out; now += b.n; out += b.out; }
+      const what = JSON.stringify({ was, now, outWas, out });
+      console.log("LATE", what);
+      expect(now, what).toBeGreaterThan(was * 1.35);
+      expect(out, what).toBeLessThan(outWas * 1.08);
+    } finally { setSeason(null); }
   }, 60_000);
 });

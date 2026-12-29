@@ -58,6 +58,10 @@ export function fasting(hour: number, day: Sun = TODAY): boolean { return isRama
 export function ramadanOut(hour: number, { times: { fajr, maghrib: m } }: Sun = TODAY): number {
   return along([[0, 1], [1.5, 0.85], [3, 0.5], [fajr, 0.35], [fajr + 1, 0.12], [8, 0.35], [11, 0.5], [15, 0.6], [m - 1.2, 0.8], [m - 0.6, 0.35], [m - 0.25, 0.08], [m + 0.25, 0.08], [m + 0.8, 0.45], [m + 2, 1], [24, 1]], hour);
 }
+/** How much a Ramadan evening's the late kind, 0 … 1, when everybody's out about the shops and the cafés: from nine or so till after one. */
+export function lateOut(hour: number, { times: { maghrib: m } }: Sun = TODAY): number {
+  return isRamadan() ? along([[0, 1], [1, 1], [2.3, 0], [m + 1.6, 0], [21, 1], [24, 1]], hour) : 0;
+}
 /** and how many cars: the rush home before sunset, and the empty road at it */
 export function ramadanTraffic(hour: number, { times: { fajr, maghrib: m } }: Sun = TODAY): number {
   return along([[0, 0.88], [1.5, 0.65], [3, 0.35], [fajr, 0.25], [fajr + 1, 0.1], [7.5, 0.5], [9.5, 0.95], [11, 0.6], [13, 0.7], [15, 1], [m - 1, 1], [m - 0.5, 0.5], [m - 0.2, 0.1], [m + 0.3, 0.07], [m + 0.8, 0.35], [m + 2, 0.95], [23, 0.95], [24, 0.88]], hour);

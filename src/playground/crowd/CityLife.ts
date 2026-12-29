@@ -7,7 +7,7 @@ import type { Hangout, What } from "../../world/kuwait/metro/hangouts";
 import type { Road } from "../../world/traffic/roads";
 import type { Light } from "../../world/traffic/signals";
 import { activityWeight } from "../../world/life/rhythm";
-import { fasting } from "../../world/life/season";
+import { fasting, lateOut } from "../../world/life/season";
 import { callFor, leadFor, prayerPull, PRAYERS, stayFor, TODAY, type Prayer } from "../../world/life/prayer";
 import { atPrayer, carries, company, staysFor, wants, whatOf, type Who } from "./agenda";
 import type { Crowd, Director, Persona, Walker } from "./Crowd";
@@ -100,6 +100,8 @@ const WINDOWS: ReadonlySet<string> = new Set(["shop", "mall", "souq", "eat", "ca
 const GONE = 150, LOST = 84;
 /** how long somebody's kept inside for your watching the door, before they've left some other way, s */
 const KEPT = 20;
+/** what's open late on a Ramadan evening, and draws people out */
+const NIGHTLIFE = new Set<string>(["cafe", "eat", "shop", "mall", "souq", "baqala", "promenade"]);
 /** the most of them who are at the mosque at once, as a share of everybody */
 const AT_PRAYER = 0.35;
 /** where somebody waits by a door for the others: how far to one side of the step in front of it, how far out, m; and how far off it they're out of the way */
@@ -576,7 +578,18 @@ export class CityLife implements Director {
   private lively(): number {
     let n = 0;
     for (const p of this.placesNear(this.px, this.pz, 120)) n += p.h.kind === "enter" && p.what === "home" ? 0.45 : 1;
+    // (a late Ramadan evening by the shops and the cafés: whoever's out is out here, before you, and not off down the side streets)
+    const l = lateOut(this.hour);
+    if (l > 0) { let open = 0; for (const p of this.placesNear(this.px, this.pz, 75)) if (p.what && NIGHTLIFE.has(p.what)) open++; this.late = l * Math.min(1, open / 6); } else this.late = 0;
     return Math.min(1, 0.4 + n / 45);
+  }
+  /** 0 … 1: how much of that it is just now, here */
+  private late = 0;
+  /** how much sooner than elsewhere somebody turns up, or sets out for, (x, z) then: before you and near, not behind you or far off (1: no sooner) */
+  private drawn(x: number, z: number): number {
+    if (!this.late) return 1;
+    const dx = x - this.px, dz = z - this.pz, d = Math.hypot(dx, dz), on = (dx * this.view.fx + dz * this.view.fz) / Math.max(d, 1), k = (d < 10 || on > 0.6 ? 3 : on > 0 ? 1.2 : 0.4) * (d < 48 ? 1 : d < 70 ? 0.6 : 0.2);
+    return 1 + (k - 1) * this.late;
   }
 
   /** The vehicles near, for the steering and for looking out: the traffic's, and yours as you drive it. */
@@ -681,7 +694,7 @@ export class CityLife implements Director {
     // (at a doorway, or going along with somebody who isn't left behind: not now)
     if (t.kind === "door" || t.kind === "with" || t.kind === "meet") { if (d < GONE + 30) return; }
     // (nearly where they were going, near you: let them get there)
-    const g = t.kind === "trip" ? t.goal : undefined, lost = g && Math.hypot(g.x - this.px, g.z - this.pz) < 85 ? LOST + 32 : LOST;
+    const g = t.kind === "trip" ? t.goal : undefined, lost = g && Math.hypot(g.x - this.px, g.z - this.pz) < 85 ? LOST + 32 : LOST - 22 * this.late;
     if ((d > GONE && !inView) || d > GONE + 50 || (d > lost && !inView) || (!inView && d > 30 && ((t.kind === "idle" && now > t.until) || (over && d > 40)))) this.retire(w);
   }
 
@@ -781,11 +794,11 @@ export class CityLife implements Director {
     const rnd = this.rnd, kind = w.persona.kind;
     // out of a door: in view or not (nobody sees who's behind it)
     if (rnd() < (fresh ? 0.12 : 0.62) && this.outOfDoor(w)) { this.gather(w); return true; }
-    const band: Band = fresh ? FRESH : BAND;
+    const was = fresh ? FRESH : BAND, band: Band = this.late ? { ...was, far: was.far - 45 * this.late } : was;
     type Cand = { x: number; z: number; w: number; place?: Place; spot?: Spot };
     const places: Cand[] = [], walks: Cand[] = [];
     // (not where they'd be left behind at once: far off and out of view)
-    const lost = (x: number, z: number) => Math.hypot(x - this.px, z - this.pz) > LOST - 4 && !seen(this.view, x, z);
+    const lost = (x: number, z: number) => Math.hypot(x - this.px, z - this.pz) > LOST - 4 - 22 * this.late && !seen(this.view, x, z);
     const near = this.placesNear(this.px, this.pz, band.far), who = this.who(w);
     // (the parties already sat down somewhere: the rest of them join them)
     const parties = new Set<number>();
@@ -799,6 +812,7 @@ export class CityLife implements Director {
       // (someone talking to nobody wants company)
       if (p.h.kind === "chat" && p.who.length === 1) wt *= 4;
       if (p === this.pair) wt = Math.max(wt, 0.3) * 20;
+      wt *= this.drawn(p.x, p.z);
       if (wt > 0) places.push({ x: p.x, z: p.z, w: wt, place: p });
     }
     const ws = this.net.near(this.px, this.pz, band.far, true);
@@ -809,7 +823,7 @@ export class CityLife implements Director {
       for (const o of ws) { k = o; at -= o.len; if (at < 0) break; }
       const i = Math.floor(rnd() * k.pts.length), [x, z] = k.pts[i]!;
       if (k.cross[i] || (k.links && !k.links.length && k.len < 60) || lost(x, z) || this.crowded(x, z, 2.5)) continue;
-      walks.push({ x, z, w: ROADS[kind][k.road.kind], spot: { walk: k, i, dir: rnd() < 0.5 ? 1 : -1 } });
+      walks.push({ x, z, w: ROADS[kind][k.road.kind] * this.drawn(x, z), spot: { walk: k, i, dir: rnd() < 0.5 ? 1 : -1 } });
     }
     // walking somewhere, or standing about? by who they are, the hour, and what there's most room for
     // (fewer, with a busy pocket near by at its hours: they'd rather be there)
@@ -856,7 +870,7 @@ export class CityLife implements Director {
       if (p.what === "mosque" && !over) continue;
       // (whoever went in an hour ago; from home, about as many as are out and about; a mosque's, once they've prayed)
       // (whose way out of a mosque it'd be: a man's, mostly)
-      const k = (p.what === "home" ? 0.35 : p.what === "mosque" ? (who.kind === "jogger" ? 0 : who.woman ? 0.2 : 1.6) : 0.15 + wants(p.what, who, this.hour - 0.7, this.heat, 0)) * Math.exp(-d / 48);
+      const k = (p.what === "home" ? 0.35 : p.what === "mosque" ? (who.kind === "jogger" ? 0 : who.woman ? 0.2 : 1.6) : 0.15 + wants(p.what, who, this.hour - 0.7, this.heat, 0)) * Math.exp(-d / 48) * this.drawn(p.x, p.z);
       near.push(p); ws.push(k); total += k;
     }
     for (let tries = 0; tries < 3 && total > 1e-6; tries++) {
@@ -1412,7 +1426,7 @@ export class CityLife implements Director {
       // (in the rain, whoever minds it makes for a door: not a bench, a stall or a walk in the park)
       const like = q.h.kind === "enter" ? 1 : placeWeight(q.h, kind, this.hour, free, q.h.group !== undefined && groups.has(q.h.group), this.heat) * (q.what === "bus" ? 1 : wet);
       // (not off where nobody'd see them)
-      const away = Math.hypot(q.h.x - this.px, q.h.z - this.pz), k = like * Math.exp(-d / 75) * (away > 105 ? 0.08 : away > 78 ? 0.35 : 1);
+      const away = Math.hypot(q.h.x - this.px, q.h.z - this.pz), k = like * Math.exp(-d / 75) * (away > 105 ? 0.08 : away > 78 ? 0.35 : 1) * this.drawn(q.h.x, q.h.z);
       if (!(k > 1e-5)) continue;
       let b = by.get(q.what);
       if (!b) by.set(q.what, b = { w: wants(q.what, who, this.hour, this.heat, this.pull.go), sum: 0, list: [], ks: [] });
@@ -1450,7 +1464,7 @@ export class CityLife implements Director {
       const [x, z] = q.pts[i]!, d = Math.hypot(x - p.x, z - p.z), away = Math.hypot(x - this.px, z - this.pz);
       if (d < 35 || away > 115) continue;
       // (a good step off, and the kind of road they like)
-      const s = (away > 80 ? 0.5 : 1) * (1 - Math.abs(d - 100) / 160) * ROADS[w.persona.kind][q.road.kind] * (0.6 + 0.8 * rnd());
+      const s = (away > 80 ? 0.5 : 1) * (1 - Math.abs(d - 100) / 160) * ROADS[w.persona.kind][q.road.kind] * (0.6 + 0.8 * rnd()) * this.drawn(x, z);
       if (s > bs) { bs = s; best = { place: null, x, z }; }
     }
     return best;
