@@ -1097,6 +1097,7 @@ function villaLot(c: Ctx, p: Plan, r: () => number): void {
       const u = f.len * (0.08 + r() * 0.84), q = W(u, Math.max(1.3, Math.min(set * 0.5, 4)));
       if (G?.car && Math.abs(u - cu) < 3.4 || G?.door && Math.abs(u - (G.door[0] + G.door[1]) / 2 * f.len) < 1.7) continue;
       if (!inside(q[0], q[1], lot) || inside(q[0], q[1], ring) || distToRing(q[0], q[1], ring) < 1.2) continue;
+      if (c.inYards.some(o => o !== ring && (inside(q[0], q[1], o) || distToRing(q[0], q[1], o) < 1.2))) continue;
       if (c.drum && hyp(q[0] - c.drum.x, q[1] - c.drum.z) < c.drum.R + 0.8) continue;
       if (c.env.trees !== false) {
         if (r() < 0.55) c.put("palm", q[0], c.env.ground(q[0] + c.ox, q[1] + c.oz), q[1], r() * 6, 7 + r() * 3);

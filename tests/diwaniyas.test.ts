@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { drawArrays, HOME } from "../src/world/real/blocks/draw";
+import { distToRing } from "../src/world/real/blocks/life";
+import { inside } from "../src/world/real/blocks/mesh";
 import { keepsOf } from "../src/world/real/blocks/keeps";
 import { occupancy } from "../src/world/real/blocks/parking";
 import { eveningOf, fullness, keeperOf, keepsNight, type Keeper } from "../src/world/real/diwaniyas/keepers";
@@ -55,4 +57,22 @@ describe("the houses that keep a diwaniya", () => {
     for (const c of cars) expect(c.where).toBe("guests");
     expect(cars.filter(c => c.stay < occupancy("guests", 21)).length / cars.length).toBeGreaterThan(0.95);
   }, 60000);
+
+  it("nothing of the house it belongs to stands in its room: no car shade, no post, no gate, no tree", () => {
+    const at = (a: number[], b: number[], c: number[], u: number, v: number): number[] => [0, 1, 2].map(k => a[k]! + (b[k]! - a[k]!) * u + (c[k]! - a[k]!) * v);
+    for (const [name, i, j] of DISTRICTS) {
+      const { local, tile, bt } = planned(i, j), d = drawArrays(tile, bt, env, 0), P = d.mesh!.pos, I = d.mesh!.idx, bad = new Map<number, number>();
+      const rooms = local.flatMap(l => (l.plan?.kind === "diwaniya" ? [{ k: l.b.seed, ring: l.ring, y0: l.plan.f0 + 0.4, y1: l.plan.f0 + 2.9, x0: Math.min(...l.ring.map(q => q[0])), x1: Math.max(...l.ring.map(q => q[0])), z0: Math.min(...l.ring.map(q => q[1])), z1: Math.max(...l.ring.map(q => q[1])) }] : []));
+      expect(rooms.length, name).toBeGreaterThan(0);
+      for (const k of ["tree", "palm"] as const) { const v = d.inst[k] ?? []; for (let q = 0; q < v.length; q += 6) for (const r of rooms) if (inside(v[q]!, v[q + 2]!, r.ring)) bad.set(r.k, 1); }
+      for (let t = 0; t < I.length; t += 3) {
+        const [a, b, c] = [0, 1, 2].map(q => [P[I[t + q]! * 3]!, P[I[t + q]! * 3 + 1]!, P[I[t + q]! * 3 + 2]!]) as [number[], number[], number[]];
+        for (const [u, v] of [[0, 0], [1, 0], [0, 1], [0.33, 0.33], [0.5, 0], [0, 0.5], [0.5, 0.5]] as const) {
+          const [x, y, z] = at(a, b, c, u, v) as [number, number, number];
+          for (const r of rooms) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && y > r.y0 && y < r.y1 && inside(x, z, r.ring) && distToRing(x, z, r.ring) > 0.6) bad.set(r.k, (bad.get(r.k) ?? 0) + 1);
+        }
+      }
+      expect([...bad], name).toEqual([]);
+    }
+  }, 90000);
 });
