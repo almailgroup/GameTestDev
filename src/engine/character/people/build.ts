@@ -551,7 +551,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     const cloth: Garments = [by[0] & scarves[0], by[1] & scarves[1]], other = without(by, cloth); let inner = 0;
     if (hide && p !== skin) { for (let i = 0; i < p.n; i++) { const o = over(p, i, other); if (o[0] || o[1]) inner++; } }
     // (down an open collar the skin is a few long triangles from one side to the other: with only their ends covered they're seen; left out, the shirt was open on nothing)
-    if (hide && p === skin && !near && !last) { const kept = hiddenBy(p, ix, by, 1, scarves, mouth)!; for (let i = 0; i < p.n; i++) { const y = p.pos[i * 3 + 1]!; if (y > 1.2 && y < mouth - 0.02 && Math.abs(p.pos[i * 3]!) < 0.1 && (y > 1.42 || p.pos[i * 3 + 2]! > 0.03)) hide[i] = kept[i]!; } }
+    // (so is what's worn between the two sides of a jacket or an open robe)
+    if (hide && (p === skin || inner > p.n * 0.4) && !near && !last) { const kept = hiddenBy(p, ix, by, 1, p === skin ? scarves : undefined, mouth)!; for (let i = 0; i < p.n; i++) { const y = p.pos[i * 3 + 1]!; if (y > (p === skin ? 1.2 : 0.7) && y < mouth - 0.02 && Math.abs(p.pos[i * 3]!) < (p === skin ? 0.1 : 0.075) && (y > 1.42 || p.pos[i * 3 + 2]! > 0.03)) hide[i] = kept[i]!; } }
     const most = p === skin || inner > p.n * 0.4, more = hide && !most && (cloth[0] || cloth[1]) ? hiddenBy(p, ix, by, rings + 1) : null;
     if (more) for (let i = 0; i < p.n; i++) { const c = over(p, i, cloth); if (c[0] || c[1]) hide![i] = more[i]!; }
     if (hide && bare && p === skin) for (let i = 0; i < p.n; i++) if (p.pos[i * 3 + 1]! > seamAt(p.pos[i * 3]!, p.pos[i * 3 + 2]!) - 0.006 && p.pos[i * 3 + 1]! < 1.58 && Math.abs(p.pos[i * 3]!) < 0.12) hide[i] = 0;
@@ -649,7 +650,12 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
         v[i * 3] = v[i * 3]! * (1 - by); v[i * 3 + 2] = v[i * 3 + 2]! * (1 - by);
       }
       // (nor a suit's own shirt, which is the same piece, through its lapel)
-      if (lod && p.name === "suit_m") for (let i = 0; i < n; i++) if (p.nrm[i * 4 + 3] === SHIRT) v[i * 3 + 2] = v[i * 3 + 2]! - 0.036 * ramp(0, 0.02, Math.abs(v[i * 3]!) - 0.015 - Math.max(0, v[i * 3 + 1]! - 1.35) * 0.3) * ramp(1.47, 1.44, v[i * 3 + 1]!);
+      if (lod && p.name === "suit_m") for (let i = 0; i < n; i++) if (p.nrm[i * 4 + 3] === SHIRT) v[i * 3 + 2] = v[i * 3 + 2]! - 0.045 * ramp(0, 0.02, Math.abs(v[i * 3]!) - 0.022 - Math.max(0, v[i * 3 + 1]! - 1.35) * 0.3) * ramp(1.47, 1.44, v[i * 3 + 1]!);
+      if (lod && coat && (p === coat || /^(shirt|tshirt|blouse|dress)/.test(p.name))) for (let i = 0; i < n; i++) {
+        if (p === coat && p.nrm[i * 4 + 3] !== SHIRT) continue;
+        const y = v[i * 3 + 1]!, x = Math.abs(v[i * 3]!), by = (lod === 1 ? 0.018 : 0.034) * (v[i * 3 + 2]! < 0 ? 1 : ramp(0.055, 0.09, x)) * Math.max(ramp(1.50, 1.46, y), ramp(0.088, 0.105, x)) * ramp(0.9, 1, y);
+        for (let c = 0; c < 3; c++) v[i * 3 + c] = v[i * 3 + c]! - (p.nrm[i * 4 + c]! / 127) * by;
+      }
       if (p.name === "ghutra_back") overCloak(v, n, f.parts.includes("bisht") ? 0.026 : 0.011);
       if (p.name.startsWith("ghutra")) { if (laid) layCloth(v, n, laid); hood.push({ v, n, bone: p.bone, wgt: p.wgt }); }
       else if (p.name === "agal_tail") { const from = at; tails.push(() => { if (!hood[0]) return; layTail(v, n, bone.subarray(from * 4), wgt.subarray(from * 4), hood[0]); pos.set(v, from * 3); }); }
@@ -704,12 +710,16 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     // (what's covered but drawn, inside a sleeve or under a hem, is drawn in a little: close-fitting cloth is thinner than its folds)
     // (and dark: it's where a wrist goes into its cuff, a neck into its collar; further off, where both are coarse, a forehead goes in deeper under its scarf, or it came through the edge in teeth)
     const loose = p !== skin && pieces.some(q => q.lift >= 0);
+    // (and the next points of a brow after those: with a scarf's few long edges straight across it, two of them stood out over it as teeth)
+    const brow = new Set<number>();
+    if (hide && hooded && !near && p === skin) { const ix = p.lods[lod]!; for (let t = 0; t < ix.length; t += 3) if (hide[ix[t]!] || hide[ix[t + 1]!] || hide[ix[t + 2]!]) for (let c = 0; c < 3; c++) { const i = ix[t + c]!; if (!hide[i] && p.pos[i * 3 + 1]! > mouth + 0.085 && p.pos[i * 3 + 2]! > 0.02) brow.add(i); } }
+    for (const i of brow) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * 0.006;
     if (hide) for (let i = 0; i < n; i++) if (hide[i]) shade[(at + i) * 4] = shade[(at + i) * 4]! * (loose && p.pos[i * 3 + 1]! > 1.1 ? UNDER_SCARF : COVERED);
     if (hide) for (let i = 0; i < n; i++) if (hide[i]) {
       const face = p === skin && p.pos[i * 3 + 1]! > mouth, q = i * 4;
       // (what's inside a head, behind its lids and in its nose, faces the other way: drawn in, it came out through the skin)
       if (face && p.nrm[q]! * p.pos[i * 3]! + p.nrm[q + 1]! * (p.pos[i * 3 + 1]! - mouth - 0.05) + p.nrm[q + 2]! * p.pos[i * 3 + 2]! < 127 * 0.04) continue;
-      for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[q + c]! / 127) * (hooded && !near && face ? 2.2 : jacketed && p !== skin && p !== coat ? (near ? 1.3 : 2.6) : 1) * DRAWN_IN;
+      for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[q + c]! / 127) * (hooded && !near && face ? 2.2 : jacketed && p !== skin && p !== coat ? 1.3 : 1) * DRAWN_IN;
     }
     // (inside a scarf the neck and the underside of the jaw are in its shade: lit, they were pale chips beside the face)
     if (hooded && p === skin) for (let i = 0; i < n; i++) {
