@@ -287,7 +287,7 @@ export class Folk {
   /** a party's day taken up in that part of the building, somewhere not far from you */
   private scene(y: Party, z: Zone): void {
     const r = this.r, x = r(), Y = this.you, set = (k: string, v: unknown): void => { y.sees.set(k, v); }, solo = y.all.length === 1;
-    const by = (l: readonly Place[], reach = 62): Place | null => { let f = l.filter(a => !this.taken.has(a) && zone(a.u, a.v, a.level) === z && !this.plain(a.u, a.v, a.y)), g = f.filter(a => Math.hypot(a.u - Y.u, a.v - Y.v) < reach); if (g.length) f = g; return f[Math.floor(r() * f.length)] ?? null; };
+    const by = (l: readonly Place[], reach = 62): Place | null => { let f = l.filter(a => !this.taken.has(a) && zone(a.u, a.v, a.level) === z && !this.plain(a.u, a.v, a.y)), g = f.filter(a => Math.hypot(a.u - Y.u, a.v - Y.v) < reach), h = r() < 0.7 ? g.filter(a => Math.hypot(a.u - Y.u, a.v - Y.v) < 27) : g; if (h.length) f = h; else if (g.length) f = g; return f[Math.floor(r() * f.length)] ?? null; };
     const seat = (test: (of: string) => boolean = of => of === "seat" || of.startsWith("wait:") || of === "kerbseat" || of === "taxirank"): P2 | null => { const a = by(this.all("seat", test)); return a ? [a.u, a.v] : null; };
     const stroll = (stage: number): void => { const at = this.somewhere(z); this.begin(y, stage); if (at) set("start", at); };
     if (y.all[0]!.role === "crew") { stroll(z === "dep" ? 0 : 2); return; }
@@ -298,8 +298,12 @@ export class Folk {
         return;
       }
       case "dep": {
-        if (x < 0.5) { this.begin(y, 1 + r() * 0.99); return; }
-        if (x < 0.72) { const s = seat(of => of === "seat"); if (s) { this.begin(y, 0.9); set("early", s); return; } }
+        // (mostly in the line nearest you that isn't long already)
+        if (x < 0.46) {
+          const line = (row: number): number => { const a = this.places(`checkin:${row}`, "desk")[0]; return a ? Math.hypot(a.u - Y.u, a.v - Y.v) + ((this.queues.get(`checkin:${row}`)?.members.length ?? 0) > 13 ? 90 : 0) : 999; };
+          if (r() < 0.72) set("row", [1, 2, 3, 4, 5, 6].reduce((a, b) => line(b) < line(a) ? b : a)); this.begin(y, 1 + r() * 0.99); return;
+        }
+        if (x < 0.66) { const s = seat(of => of === "seat"); if (s) { this.begin(y, 0.9); set("early", s); return; } }
         stroll(0); if (x > 0.84 && solo) set("first", ["shop:kiosk1", "cart:scarves", "cart:nuts", "gold", "info2", "shop:cafe", "cart:pearls"][Math.floor(r() * 7)]); return;
       }
       case "arr": { if (x < 0.4) { this.begin(y, 4 + r()); return; } const s = x < 0.68 ? by([...this.all("seat", of => of === "seat"), ...this.all("table", of => of === "shop:kiosk2" || of === "shop:arrcafe")]) : null; stroll(4); if (s) set("rest", [s.u, s.v]); return; }
@@ -733,7 +737,7 @@ export class Folk {
       let d = this.desk("egate", p); if (!d) { yield* this.go(p, 82 + p.side, 85, 2); while (!d) { this.halt(p); yield; d = this.desk("egate", p); } }
       yield* this.go(p, d.at.u - 1.1, d.at.v, 0.6, 0); yield* this.turn(p, Math.PI / 2); p.stance = "reach"; yield* this.wait(p, 2 + this.r() * 2); p.stance = "easy"; yield* this.go(p, d.at.u + 2.6, d.at.v, 0.8, 0); this.free_(p);
     } else { const d = yield* this.queue(p, id); if (d) { yield* this.counter(p, d, 7 + this.r() * 12); this.heard?.("stamp", p.u, p.v, p.y); this.free_(p); } }
-    yield* this.go(p, 103 + p.side + this.r() * 3, 50 + this.r() * 8, 2); yield* this.together(p, "pass"); return true;
+    yield* this.go(p, 97 + p.side + this.r() * 3, 49.5 + this.r() * 7, 2); yield* this.together(p, "pass"); return true;
   }
   private *duty(p: Soul, here: boolean): Generator<void, void, void> {
     const l = this.places("duty", "browse"), r = this.r; let near = this.shared(p, "scent", () => { const a = l[Math.floor(r() * l.length)]!; return [a.u, a.v] as P2; });

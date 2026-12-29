@@ -13,7 +13,7 @@ export const FLOOR = 40 as Pat, LIGHTS = 41 as Pat, BELT = 42 as Pat, COFFER = 4
 export const STONE = mat("#a3937d", Layer.Plain, 0.9, 0, FLOOR), DARK_STONE = mat("#6b5c4a", Layer.Plain, 0.95, 0, FLOOR), WHITE_STONE = mat("#c9bfab", Layer.Plain, 0.95, 0, FLOOR);
 export const TIMBER = mat("#a8794c", Layer.Wood, 0.25), OAK = mat("#c79f6c", Layer.Wood, 0.25), SLATS = mat("#8a5c35", Layer.Plain, 0.15, 0, BOARDS), WALNUT = mat("#5d3d26", Layer.Wood, 0.35);
 export const CREAM = mat("#e9e2d3", Layer.Plain, 0.1), WHITE = mat("#f2f0ea", Layer.Plain, 0.4), GREY = mat("#8d9296", Layer.Plain, 0.4), CHAR = mat("#2b2e33", Layer.Plain, 0.4), BLACK = mat("#16171a", Layer.Plain, 0.6);
-export const STEEL = mat("#b7bcbf", Layer.Plain, 0.8), BRONZE = mat("#9c7a42", Layer.Plain, 0.75), GOLD = mat("#c9a552", Layer.Plain, 0.85), TEAL = mat("#125a63", Layer.Plain, 0.45), TEAL_SOFT = mat("#2f7f86", Layer.Weave), SAND = mat("#cdb48a", Layer.Weave), RUST = mat("#8c3b2c", Layer.Weave), NAVY = mat("#1c2f4a", Layer.Weave);
+export const STEEL = mat("#b7bcbf", Layer.Plain, 0.8), BRONZE = mat("#9c7a42", Layer.Plain, 0.75), GOLD = mat("#c9a552", Layer.Plain, 0.85), TEAL = mat("#125a63", Layer.Plain, 0.45), TEAL_SOFT = mat("#3b757a", Layer.Weave), SAND = mat("#cdb48a", Layer.Weave), RUST = mat("#74453a", Layer.Weave), NAVY = mat("#1c2f4a", Layer.Weave);
 export const SADU = pic(Layer.Sadu, 0.1), GLASSY = mat("#a9c4cc", Layer.Plain, 0.9), GLOW = mat("#fff2dc", Layer.Plain, 0, 0.95), SCREEN = mat("#1e4f86", Layer.Plain, 0.6, 0.75), RED = mat("#a8231f", Layer.Plain, 0.4), GREEN = mat("#1d7a4c", Layer.Plain, 0.4);
 const MOVING = mat("#2a2c30", Layer.Plain, 0.2, 0, BELT);
 type R = () => number;

@@ -190,7 +190,9 @@ export class Terminal {
     // which halls can be seen: from the one the camera's in; from outside, those behind the glass it faces
     const c = toLocal(camera.position.x, camera.position.z), from = this.hallAt(c[0], c[1], camera.position.y) ?? (near ? this.inside : null), see = new Set<Hall>();
     if (this.data) { if (from) for (const h of SEES[from]) see.add(h); else { if (c[1] > 120) see.add("land"); if (c[0] > 40 && c[1] < 170) see.add("air"); if (c[0] < -120 && c[1] < 120) see.add("corr"); } }
-    if (from === "land" && camera.position.y < U) see.delete("sec"); if (from === "land" && !(c[0] < -40)) see.delete("bag");
+    if (from === "land" && camera.position.y < U) see.delete("sec");
+    // (from the security lanes the shop's door is round the corner of the wall between, till you're near its end)
+    if (from === "sec" && c[0] < 58 && c[1] - (c[1] - 36) * (58 - c[0]) / (113 - c[0]) < 61.5) see.delete("duty"); if (from === "land" && !(c[0] < -40)) see.delete("bag");
     if (see.size !== this.halls.size || [...see].some(h => !this.halls.has(h))) { this.halls.clear(); for (const h of see) this.halls.add(h); for (const m of this.meshes) m.mesh.visible = see.has(m.hall); }
     if (!this.data) return;
     const here = (u: number, v: number): boolean => Math.hypot(u - c[0], v - c[1]) < 90 && !!from;

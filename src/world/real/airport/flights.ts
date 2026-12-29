@@ -60,7 +60,7 @@ export class Flights {
       }
     }
     // (several may be ready to go at once and wait for each other: the doors of two are shut, the rest still call)
-    dep.filter(f => f.state === "closed").sort((a, b) => a.at - b.at || a.id - b.id).forEach((f, k) => { if (k > 1) f.state = "final"; });
+    dep.filter(f => f.state === "closed").sort((a, b) => a.at - b.at || a.id - b.id).forEach((f, k) => { if (k > 1) f.state = k < 4 ? "final" : "boarding"; });
     // (of those that have left their stands the last two: the board's for who's still to go)
     away.sort((a, b) => (this.given.get(b.plane)?.left ?? 0) - (this.given.get(a.plane)?.left ?? 0) || b.id - a.id); dep.push(...away.slice(0, 2));
     // the rest of the page: the next few hours', every ten or twenty minutes, by the clock (the same whenever you look)
