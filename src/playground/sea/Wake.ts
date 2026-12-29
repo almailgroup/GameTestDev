@@ -44,7 +44,7 @@ export class Wake {
           // the churned middle, breaking up into lace; the ridges either side, thin lines of white
           float web = 1.0 - 0.6 * abs(2.0 * noise(vP * 1.7 + 3.0) - 1.0) - 0.4 * abs(2.0 * noise(vP * 4.6) - 1.0), wander = noise(vP * 0.55 + 19.0), fresh = exp(-u * 13.0), old = (1.0 - u) * (1.0 - u);
           float mid = smoothstep(0.62, 0.1, s + 0.24 * (wander - 0.5)) * old, arm = smoothstep(0.24, 0.0, abs(s - 0.82 + 0.16 * (wander - 0.5))) * (1.0 - u) * smoothstep(0.3, 0.72, wander) * 0.8;
-          float d = max(mid * (0.42 + 0.5 * fresh), arm * 0.5), lace = web * 0.62 + n * 0.55;
+          float d = max(mid * (0.42 + 0.5 * fresh), arm * 0.8), lace = web * 0.62 + n * 0.55;
           a = smoothstep(0.98 - 0.78 * d, 1.24 - 0.66 * d, lace + 0.1) * smoothstep(0.0, 0.2, d) * (0.45 + 0.5 * fresh + 0.2 * mid);
           a = max(a, mid * 0.2 * (0.35 + fresh));
         } else {

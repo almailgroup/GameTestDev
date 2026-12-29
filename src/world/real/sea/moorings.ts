@@ -2,7 +2,7 @@ import type { BoatKind } from "../../../engine/boat/boats";
 
 /**
  * Where the boats that can be taken out lie: beside the piers of the real marinas and harbours, each found by feeling along the map's own
- * piers for one with the water to float it, room to come away and its deck beside the boat's rail; and off the beaches with no pier, in
+ * piers for one with the water to float it, its deck beside the boat's rail, nothing that's drawn there in its way (the marinas' own yachts), 18 m clear ahead and a way out to the open sea; and off the beaches with no pier, in
  * water that's waded. (tests/moorings.test.ts tries every one against the ground, the piers and the bed as the game has them.)
  */
 export interface Float { /** the pier's edge there, the way out from it, the pier's deck over the sea */ x: number; z: number; yaw: number; top: number }
@@ -17,13 +17,13 @@ const ski = (id: string, place: string, look: number, x: number, z: number, yaw:
 
 export const BERTHS: readonly Berth[] = [
   // Souq Sharq's marina
-  { id: "sharq-speed", place: "Souq Sharq", kind: "speedboat", look: 0, x: 615, z: -1642.5, yaw: 3.665 },
+  { id: "sharq-speed", place: "Souq Sharq", kind: "speedboat", look: 0, x: 593.26, z: -1622.69, yaw: 2.185 },
   { id: "sharq-skiff", place: "Souq Sharq", kind: "skiff", look: 0, x: 608.75, z: -1651.25, yaw: 0.524 },
-  ski("sharq-ski", "Souq Sharq", 3, 528.97, -1575.97, 2.269, 1.6),
-  { id: "sharq-dhow", place: "Souq Sharq", kind: "dhow", look: 0, x: 583.75, z: -1600, yaw: 0.175 },
+  ski("sharq-ski", "Souq Sharq", 3, 577.33, -1599.06, 4.875, 1.6),
+  { id: "sharq-dhow", place: "Souq Sharq", kind: "dhow", look: 0, x: 529.13, z: -1700.77, yaw: 5.32 },
   // Marina Crescent
-  { id: "crescent-speed", place: "Marina Crescent", kind: "speedboat", look: 1, x: 8487.5, z: 3333.75, yaw: 2.967 },
-  ski("crescent-ski", "Marina Crescent", 1, 8495.32, 3305.06, 4.538, 1.6),
+  { id: "crescent-speed", place: "Marina Crescent", kind: "speedboat", look: 1, x: 8442.05, z: 3344.2, yaw: 1.359 },
+  ski("crescent-ski", "Marina Crescent", 1, 8462.07, 3288.63, 6.09, 1.6),
   // the yacht club
   { id: "yacht-speed", place: "Yacht Club", kind: "speedboat", look: 2, x: 7528.75, z: 3430, yaw: 5.76 },
   { id: "yacht-skiff", place: "Yacht Club", kind: "skiff", look: 1, x: 7511.25, z: 3458.75, yaw: 2.618 },
@@ -32,9 +32,9 @@ export const BERTHS: readonly Berth[] = [
   { id: "ard-speed", place: "Ras Al-Ard Sea Club", kind: "speedboat", look: 3, x: 11940, z: 2487.5, yaw: 3.84 },
   { id: "ard-skiff", place: "Ras Al-Ard Sea Club", kind: "skiff", look: 2, x: 11932.5, z: 2495, yaw: 3.84 },
   // Fahaheel: Al Kout's marina, and the fishing harbour below it
-  { id: "kout-speed", place: "Al Kout, Fahaheel", kind: "speedboat", look: 1, x: 16083.75, z: 32128.75, yaw: 0.524 },
-  { id: "kout-skiff", place: "Al Kout, Fahaheel", kind: "skiff", look: 0, x: 16090, z: 32108.75, yaw: 3.665 },
-  ski("kout-ski", "Al Kout, Fahaheel", 0, 16082.03, 32084.98, 5.236, 0.94),
+  { id: "kout-speed", place: "Al Kout, Fahaheel", kind: "speedboat", look: 1, x: 16125.48, z: 32059.47, yaw: 2.057 },
+  { id: "kout-skiff", place: "Al Kout, Fahaheel", kind: "skiff", look: 0, x: 16076.26, z: 32068.64, yaw: 3.618 },
+  ski("kout-ski", "Al Kout, Fahaheel", 0, 16022.51, 32121.32, 5.03, 1.6),
   { id: "fahaheel-dhow", place: "Fahaheel's harbour", kind: "dhow", look: 1, x: 16305, z: 32355, yaw: 2.094 },
   // Failaka's harbour
   { id: "failaka-dhow", place: "Failaka", kind: "dhow", look: 1, x: 28480, z: -6391.25, yaw: 5.411 },

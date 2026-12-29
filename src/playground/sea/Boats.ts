@@ -330,7 +330,7 @@ export class Boats {
     if (v > 3.2 && b.kind !== "dhow" || v > 4) {
       this.owed.mist += dt * much * clamp((v - 2.5) * 3.4, 0, 46) * (0.4 + 0.6 * m.wet) * (1 + Math.abs(m.turning) * 0.8); while (this.owed.mist >= 1) {
         this.owed.mist--; const side = r() < 0.5 + 0.35 * clamp(-m.turning, -1, 1) ? 1 : -1, t = 0.86 - 0.42 * m.planing - r() * 0.12, x = side * this.half(b, t) * 0.92; W.set(x, 0, (t - 0.5) * s.length).applyQuaternion(b.rot).add(b.at); const out = (0.16 + 0.12 * r()) * v, along = (0.5 + 0.2 * r()) * m.ahead, up = (0.08 + 0.12 * r()) * v, size = s.beam * (0.08 + 0.13 * r()), fine = r();
-        this.spray.throw(W.x, sea(W.x, W.z) + 0.05, W.z, w.dz * side * out + w.dx * along, up, -w.dx * side * out + w.dz * along, size * (0.6 + fine), 0.5 + 2.4 * fine, 0.34 + 0.24 * (1 - fine), 0.55 + 0.6 * r());
+        this.spray.throw(W.x, sea(W.x, W.z) + 0.05, W.z, w.dz * side * out + w.dx * along, up, -w.dx * side * out + w.dz * along, size * (0.75 + fine), 0.5 + 2.4 * fine, 0.5 + 0.26 * (1 - fine), 0.55 + 0.6 * r());
       }
     }
     // the jet's own tail, or the screw's boil
