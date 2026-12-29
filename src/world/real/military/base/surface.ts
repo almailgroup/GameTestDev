@@ -200,8 +200,10 @@ export class Surface {
     way([-1010, 1060], [-900, 1060], 8); way([-1010, 1140], [-900, 1140], 8);
     for (const p of PLOTS) {
       if (p.what === "igloo") way([p.u, p.v + Math.cos(p.turn) * 17], [p.u, 840 - Math.cos(p.turn) * 26], 12, K.apron);
-      else if (p.what === "barracks") way([p.u - 22, p.v + Math.cos(p.turn) * 8], [p.u - 22, p.turn ? 623 : 957], 3, K.paving);
+      else if (p.what === "barracks") way([p.u - 22, p.v + Math.cos(p.turn) * 8], [p.u - 22, 790], 3, K.paving);
     }
+    // (the barracks give on to a walk between their two rows)
+    way([-1557, 790], [-1243, 790], 4, K.paving); way([-1237, 790], [-985, 790], 4, K.paving);
     way([1130, 840], [1330, 840], 9, K.apron); way([1000, -150], [1000, -36], 9, K.apron); way([1070, -150], [1070, -36], 9, K.apron);
     way([315, -240], [315, -305], 26, K.apron); way([420, 420], [420, 440], 12, K.apron);
     // (the way out to each battery off the road round the edge)

@@ -1,6 +1,7 @@
 /**
  * Al-Bariq Air Base (قاعدة البارق الجوية), what of it isn't a building: its pavement and lights (Pavement.ts), its fences
- * (Fence.ts), the lamps' bodies, the signs by the taxiways, the windsocks, the watchtowers and the floodlights round it (edge.ts).
+ * (Fence.ts), the lamps' bodies, the signs by the taxiways, the windsocks, the watchtowers and the floodlights round it (edge.ts),
+ * what's on its racks and in its launchers' places (Arms.ts).
  * The buildings are sites, made in the sites' worker as you come near (sites.ts and the builders here). Its plan's layout.ts, for the jets field.ts.
  *
  * Nothing of it is loaded, made or drawn until you're within a few kilometres.
@@ -9,6 +10,7 @@ import * as THREE from "three";
 import type { PhysicsLike } from "../../physicsStream";
 import type { SiteLamps } from "../../RealSites";
 import { Kit, type KitSolid } from "../../../kit/Kit";
+import { Arms } from "./Arms";
 import { edge } from "./edge";
 import { Fence } from "./Fence";
 import { baseOut } from "./ground";
@@ -29,6 +31,7 @@ export class Base {
   readonly group = new THREE.Group();
   readonly pavement = new Pavement();
   readonly fence: Fence;
+  readonly arms: Arms;
   readonly stats = { ready: false, solids: 0, triangles: 0, ms: 0, worst: 0 };
   private steps: Generator<void, void, unknown> | null = null;
   private asked = false;
@@ -37,9 +40,9 @@ export class Base {
   private readonly bodies = new Map<string, unknown>();
 
   constructor(private readonly o: BaseOptions) {
-    this.fence = new Fence(o.mobile);
+    this.fence = new Fence(o.mobile); this.arms = new Arms(o.mobile);
     this.group.name = "air base"; this.group.matrixAutoUpdate = false; this.group.visible = false;
-    this.group.add(this.pavement.group, this.fence.group);
+    this.group.add(this.pavement.group, this.fence.group, this.arms.group);
     o.scene.add(this.group);
   }
 
@@ -54,7 +57,7 @@ export class Base {
     }
     this.group.visible = this.asked && d < Math.min(SEEN, camera.far);
     if (!this.group.visible) return;
-    this.pavement.update(camera, viewHeight); this.fence.update(eye); this.kit?.update(eye);
+    this.pavement.update(camera, viewHeight); this.fence.update(eye); this.arms.update(eye); this.kit?.update(eye);
     if (this.o.physics && baseOut(at.x, at.z) < 200) this.solidsBy(bodies);
   }
 
@@ -64,7 +67,7 @@ export class Base {
   };
   private *build(): Generator<void, void, unknown> {
     yield* this.pavement.build();
-    yield* this.fence.build(this.solid);
+    yield* this.fence.build(this.solid); Arms.solids(this.solid);
     const kit = new Kit("air base: edge", this.solid, 400, [BASE.x, BASE.z]), lamps: number[] = [], floods: number[] = [];
     yield* edge(kit, this.pavement.fieldLights, lamps, floods);
     yield* kit.finishing();

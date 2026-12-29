@@ -78,7 +78,7 @@ export function shelter(k: Kit, life: Life, name: string, open: boolean, seed: n
   k.place(-side * 9.2, 0, -26, side * PI / 2, () => { k.lod(1); k.box(0, 0, 0, 3.4, 0.9, 0.7, "#6d7061"); k.box(0, 0.9, 0, 3.5, 0.06, 0.8, "#3a3c3b"); k.box(-0.8, 0.96, 0, 0.5, 0.3, 0.35, "#a4a8a5"); k.box(0.7, 0.96, 0.05, 0.9, 0.05, 0.4, "#c9c0a4"); k.box(0, 1.5, -0.3, 3.2, 0.9, 0.06, "#7b8074"); k.solid(0, 0, 3.4, 0.8, 0, 1); });
   // (chocks waiting by the wheels' place, the ladder pulled back against the wall)
   for (const s of [-1, 1]) for (const z of [-19.2, -20.9]) k.box(s * 2.6, 0.02, z, 0.42, 0.16, 0.2, "#d8a81c");
-  k.place(side * 7.6, 0, -4.4, -side * 0.5, () => crewLadder(k, 2.5));
+  k.place(side * 9.4, 0, -33, 0, () => crewLadder(k, 2.5));
   k.lod(0);
   // ---- what's solid ----
   const W2 = SHELTER.width / 2, C2 = SHELTER.clear / 2;
@@ -87,8 +87,8 @@ export function shelter(k: Kit, life: Life, name: string, open: boolean, seed: n
   if (!open) k.solid(0, 0.75, SHELTER.clear + 1, 0.5, 0, 8.6);
 }
 const D8 = 8.75;
-export function* shelters(k: Kit, life: Life, at: At, from: number, to: number): Steps {
-  for (let i = from; i < to; i++) {
+export function* shelters(k: Kit, life: Life, at: At, which: readonly number[]): Steps {
+  for (const i of which) {
     const s = SHELTERS[i]!;
     at(s.u, s.v, s.turn, () => shelter(k, life, s.name, s.open, i + 1)); yield;
     // (blast walls between it and the next, sandbags by a sentry's place)
@@ -186,7 +186,7 @@ export function* hangar(k: Kit, life: Life, h: (typeof HANGARS)[number], open: b
   for (let i = 0; i < 7; i++) { const z = -8 - i * 8.6; k.place(-X + 2.4, 0, z, PI / 2, () => { k.lod(1); k.box(0, 0.05, 0, 4.2, 0.85, 0.8, i % 2 ? "#59645a" : "#4f5a66"); k.box(0, 0.9, 0, 4.4, 0.07, 0.95, "#8d7a5c"); k.box(-1.2, 0.97, 0, 0.5, 0.32, 0.4, "#a4a8a5"); k.box(0.9, 0.97, 0.1, 0.8, 0.1, 0.5, "#c0b48f"); k.box(0, 1.6, -0.42, 4.2, 1.1, 0.05, "#7d8a80"); for (let q = 0; q < 7; q++) k.box(-1.8 + q * 0.6, 1.8, -0.38, 0.06, 0.5, 0.04, "#c9cdcc"); k.solid(0, 0, 4.4, 1, 0, 1); }); if (i % 2) k.place(X - 2.6, 0, z, -PI / 2, () => toolChest(k, i)); else k.place(X - 2.6, 0, z, 0, () => drums(k, 4, i)); }
   // (an engine out on its stand: its cans, its pipes)
   k.place(24, 0, -16, 0.2, () => engine(k)); k.place(31, 0, -21, 0.1, () => engine(k));
-  for (const [x, z, t, hh] of [[-6.4, -30, 0.1, 2.6], [8.6, -40, PI, 3.4], [6.2, -21, -PI / 2, 2.4]] as const) k.place(x, 0, z, t, () => crewLadder(k, hh));
+  for (const [x, z, t, hh] of [[-11.6, -24, 0.1, 2.6], [12.4, -40, PI, 3.4], [11.8, -19, -PI / 2, 2.4]] as const) k.place(x, 0, z, t, () => crewLadder(k, hh));
   k.place(-20, 0, -14, 0.6, () => tug(k)); k.place(-16, 0, -50, 1.4, () => powerCart(k)); k.place(16, 0, -52, 0, () => dock(k));
   // (the crane that runs the length of it)
   skinned(k, () => { k.box(0, H - 1.6, -46, w - 3, 0.9, 1.0, "#c8a63a", mil("steel", 0.35)); k.box(9, H - 2.2, -46, 1.6, 0.7, 1.6, "#5b5f58", mil("steel", 0.4)); }); round(k, [9, H - 2.2, -46], [9, 7, -46], 0.05, DARK, 5); k.box(9, 6.6, -46, 0.5, 0.45, 0.3, "#c8a63a");
@@ -228,7 +228,6 @@ export function tower(k: Kit, life: Life): void {
   k.cyl(0, 34.9, 0, 0.16, 5.2, STEEL, { seg: 6, top: 0.08 }); for (const [x, z, h] of [[3, 2, 3.2], [-3.4, 1, 2.6], [2, -3.6, 3.8], [-2, -3, 2.2]] as const) { k.cyl(x, 34.9, z, 0.05, h, "#c9cdcc", { seg: 5 }); } k.box(0, 38.2, 0, 2.2, 0.08, 0.08, STEEL); k.box(0, 37.4, 0, 0.08, 0.08, 1.8, STEEL);
   k.place(0, 36.1, 0, 0.6, () => { k.box(0, 0, 0.5, 2.6, 1.0, 0.12, "#d9d6cb"); k.box(0, 0.3, 0.2, 0.4, 0.4, 0.5, DARK); }); k.box(0, 40.1, 0, 0.26, 0.3, 0.26, "#ff3a26", { night: 1 }); k.halo(0, 40.3, 0, 2.6, "#ff3a26", 0.8);
   for (const s of [-1, 1]) { k.box(s * 2.4, 34.9, 3.4, 1.5, 1.1, 1.1, "#c4c6c2"); }
-  k.place(0, 0, 0, 0, () => { for (const t of [PI / 2, -PI / 2]) k.place(Math.sin(t) * 6.6, 28.7, 0, t, () => k.lampLight(life.lamps, 0, 0, 0.5)); });
   k.lod(0); k.solid(0, 0, 8.4, 8.4, 0, 29); k.solid(0, 0, 13, 13, 29.4, 35);
   board(k, -9, 9.6, 4.6, { ar: "برج المراقبة", en: "Control Tower" });
 }
@@ -245,7 +244,7 @@ export function* flightLine(k: Kit, life: Life, at: At): Steps {
     block(k, { w, d, h, floors: 2, seed: 12, lit: 0.6, front: [{ x: -12, w: 3, h: 2.6, what: "glass" }, { x: 20, w: 1.4, h: 2.3 }], back: [{ x: 5, w: 1.6, h: 2.3 }], life });
     k.sign(-12, 4.2, d / 2 + 0.2, 7, 1.1, { ar: "السرب", en: "SQUADRON", style: "street", bg: "#3d4a33", fg: "#f1ead6" }, { night: 0.5, thick: 0.1 });
     // (a shaded bench or two where they wait to be called)
-    k.place(6, 0, d / 2 + 5, 0, () => { slab(k, 0, 3.0, 0, 9, 0.14, 4.4, "#9b8f6d", "ribs", 0.5); for (const x of [-4.2, 4.2]) for (const z of [-2, 2]) k.box(x, 0, z, 0.12, 3, 0.12, OLIVE); for (const x of [-2.4, 0.2, 2.8]) k.place(x, 0, -0.8, 0, () => { props.bench(k); life.hangouts.push(...hang(k, "sit")); }); k.solid(0, 0, 9, 4.4, 2.9, 3.2); });
+    k.place(6, 0, d / 2 + 5, 0, () => { slab(k, 0, 3.0, 0, 9, 0.14, 4.4, "#9b8f6d", "ribs", 0.5); for (const x of [-4.2, 4.2]) for (const z of [-2, 2]) k.box(x, 0, z, 0.12, 3, 0.12, OLIVE); for (const x of [-2.4, 0.2, 2.8]) k.place(x, 0, -0.8, 0, () => { props.bench(k); }); k.solid(0, 0, 9, 4.4, 2.9, 3.2); });
   }); yield;
   put("workshops", (w, d, h) => { block(k, { w, d, h, kind: "ribs", col: "#c4b99b", seed: 13, roof: "sheet", pitch: 30, win: [2, 1], sill: 6.5, front: [-20, -7, 7, 20].map(x => ({ x, w: 7.6, h: 6, what: "roller" as const })), back: [{ x: -14, w: 1.2, h: 2.2 }], life }); k.sign(0, h - 1.9, d / 2 + 0.2, 12, 1.3, { ar: "ورش الصيانة", en: "MAINTENANCE", style: "street", bg: "#3d4a33", fg: "#f1ead6" }, { night: 0.4, thick: 0.1 }); k.place(w / 2 + 4, 0, 6, PI / 2, () => drums(k, 8, 4)); k.place(-13.5, 0, d / 2 + 5, 0.4, () => tug(k)); k.place(13, 0, d / 2 + 6, 0.2, () => engine(k)); }); yield;
   put("fire", (w, d, h) => {
@@ -254,7 +253,6 @@ export function* flightLine(k: Kit, life: Life, at: At): Steps {
     k.sign(-4.4, 5.5, d / 2 + 0.55, 9, 1.0, { ar: "الإطفاء والإنقاذ", en: "FIRE & RESCUE", style: "street", bg: "#a8261f", fg: "#ffffff" }, { night: 0.6, thick: 0.1 });
     k.place(-13, 0, d / 2 + 9, 0, () => crashTender(k)); k.place(-4.2, 0, d / 2 + 8.4, 0.02, () => crashTender(k));
   }); yield;
-  yield* fuel(k, life, at);
 }
 /** a lattice mast `h` high */
 export function mastLattice(k: Kit, h: number, w = 0.8, col = "#b7bab5"): void {
@@ -263,10 +261,8 @@ export function mastLattice(k: Kit, h: number, w = 0.8, col = "#b7bab5"): void {
   k.lod(1); const st = h > 18 ? 1.5 : 1.1; for (let y = 0, n = 0; y < h - 0.1; y += st, n++) for (let i = 0; i < 3; i++) { k.beam(...at(i, y), ...at((i + 1) % 3, Math.min(h, y + st)), 0.035, col); if (n % 2) k.beam(...at(i, y), ...at((i + 1) % 3, y), 0.035, col); } k.lod(0);
   k.lod(1); k.box(0, h, 0, 0.2, 0.26, 0.2, "#ff3a26", { night: 1 }); k.lod(0); k.solid(0, 0, w, w, 0, h);
 }
-/** a place to sit or stand told to the people's director */
-export function hang(k: Kit, kind: Life["hangouts"][number]["kind"], x = 0, z = 0.1, turn = 0, room = 2): Life["hangouts"] { const p = k.toWorld(x, 0, z); return [{ kind, x: p.x, y: p.y, z: p.z, heading: k.yaw + turn, r: 0.8, room }]; }
 
-function* fuel(k: Kit, life: Life, at: At): Steps {
+export function* fuel(k: Kit, life: Life, at: At): Steps {
   const p = plot("fuel");
   at(p.u, p.v, 0, () => {
     // ---- three tanks in their bund, stairs winding up them ----
