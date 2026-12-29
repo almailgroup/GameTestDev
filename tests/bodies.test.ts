@@ -188,16 +188,38 @@ describe("people's meshes made out of the game's way", async () => {
     // but they've changed: what was being made is nobody's now
     const other = personFor(4242, { place: "street" } as never);
     c.wear(other.look);
+    const last = A.people!.kit.levels - 1, had = inside.meshes[0]!.geometry;
     jobs[1]!.then(sent(jobs[1]!.job));
     inside.person.want = 1;
-    step();
-    expect(inside.person.level).toBe(A.people!.kit.levels - 1);
+    // (how they look from afar now is made elsewhere too: they keep what they had on till it comes, and nothing nearer's asked for meanwhile)
+    step(); step();
+    expect(inside.meshes[0]!.geometry).toBe(had);
     expect(jobs.length).toBe(3);
+    expect(jobs[2]!.job).toMatchObject({ level: last, net: null });
+    // changed once more before it's come: that one's nobody's either
+    c.wear(personFor(977, { place: "street" } as never).look);
+    jobs[2]!.then(sent(jobs[2]!.job));
+    expect(inside.meshes[0]!.geometry).toBe(had);
+    jobs[3]!.then(sent(jobs[3]!.job));
+    expect(inside.meshes[0]!.geometry).not.toBe(had);
+    expect(inside.person.level).toBe(last);
+    step();
+    expect(jobs.length).toBe(5);
+    expect(jobs[4]!.job).toMatchObject({ level: 1 });
     // and a worker that falls over: made here
     tailor.lost = true;
-    jobs[2]!.then(null);
+    jobs[4]!.then(null);
     step();
     expect(inside.person.level).toBe(1);
+  });
+
+  it("a photograph doesn't wait: somebody who's changing is in their new clothes at once", () => {
+    const tailor = { lost: false, free: true, make: () => {} };
+    const c = new Character({ ...A, people: { ...A.people!, tailor } } as unknown as CharacterAssets, p), shape = () => (c as unknown as { meshes: THREE.SkinnedMesh[] }).meshes[0]!.geometry, had = shape();
+    c.wear(personFor(4242, { place: "street" } as never).look);
+    expect(shape()).toBe(had);
+    c.showDetail(1);
+    expect(shape()).not.toBe(had);
   });
 
   it("the player keeps what he has on till his hair's been grown elsewhere, and never waits long for it", () => {

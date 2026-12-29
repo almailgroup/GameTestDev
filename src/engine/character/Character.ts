@@ -256,6 +256,8 @@ export class Character {
     me.key = key;
     // (the player's head of hair is grown elsewhere first: a tenth of a second or two he'd see. He keeps what he has on till then)
     if (this.finest === 0 && me.shapes[me.level] && this.sendForHair(f, key)) return;
+    // (anybody else's far shape, likewise: a cut of hair nobody's had yet is a tenth of a second)
+    if (this.finest !== 0 && me.shapes[me.level] && this.sendForFar(f, key)) return;
     me.hair = "";
     this.redress(f);
   }
@@ -285,8 +287,25 @@ export class Character {
     return true;
   }
 
-  /** other clothes, or another body: their meshes made again */
-  private redress(f: Figure): void {
+  /** Somebody of the crowd in other clothes, or somebody else now: the tailor makes how they look from afar, and they keep what they have on till it's here. False if there's no tailor. */
+  private sendForFar(f: Figure, key: string): boolean {
+    const me = this.person!, { kit, tailor } = this.assets.people!, last = kit.levels - 1;
+    if (!tailor || tailor.lost) return false;
+    me.hair = key;
+    tailor.make({ figure: f, level: last, net: null, drape: null }, sewn => {
+      const shape = sewn && this.made(unpack(sewn).shape);
+      // (they've changed again since, or gone)
+      if (me !== this.person || me.hair !== key) { shape?.dispose(); return; }
+      me.hair = "";
+      const want = me.want;
+      this.redress(f, shape);
+      me.want = want;
+    });
+    return true;
+  }
+
+  /** other clothes, or another body: their meshes made again (`far`: the far one, if it's been made) */
+  private redress(f: Figure, far: THREE.BufferGeometry | null = null): void {
     const me = this.person!, kit = this.assets.people!.kit;
     this.colours(f);
     for (const g of me.shapes) g?.dispose();
@@ -297,6 +316,7 @@ export class Character {
     // the far one at once (it's quick to make); nearer ones as they're needed
     me.shapes = Array.from({ length: kit.levels }, () => null);
     me.level = kit.levels - 1;
+    me.shapes[me.level] = far;
     me.want = Math.min(me.want, me.level);
     this.showLevel(me.level);
   }
@@ -346,6 +366,8 @@ export class Character {
     if (!me) return;
     const tailor = this.finest === 0 ? null : this.assets.people!.tailor;
     if (tailor && !tailor.lost) {
+      // (in what they had on, till what they've changed into is here)
+      if (me.hair) return;
       if (!me.shapes[me.want]) this.ask(me.want, tailor);
       else if (!me.shapes[me.next]) this.ask(me.next, tailor);
       // (till it's here, the finest they have that's no finer than that)
@@ -374,6 +396,7 @@ export class Character {
   /** Have this level of detail now, whatever the distance (0 the finest: a photograph, a line-up). */
   showDetail(level: number): void {
     const me = this.person;
+    if (me?.hair && this.finest !== 0) { me.hair = ""; this.redress(this.figure()); }
     if (me) this.showLevel(me.want = Math.min(level, me.shapes.length - 1));
   }
 
