@@ -37,6 +37,9 @@ const Q = { out: 0, right: 0, over: 0, along: 0 };
 export function approachSpeed(m: FlightModel): number { return m.stallSpeed() * 1.3; }
 export function rotateSpeed(m: FlightModel): number { return m.stallSpeed() * 1.14; }
 
+/** the flap lever's place to take off with */
+export const takeoffFlaps = (m: FlightModel): number => (m.spec.flaps.length < 5 ? 1 : 2);
+
 export class AutoPilot {
   on = false;
   /** m, rad, m/s by the needle */
@@ -78,8 +81,8 @@ export class AutoPilot {
       if (R.leg === "across" && p.right * R.side > ROUND.aside - V * V / 4.6) R.leg = "back";
       if (R.leg === "back" && p.out > ROUND.out) { this.strip = r; this.round = null; }
       heading = this.heading = R.leg === "up" ? r.yaw + clamp(p.right / 1500, -0.2, 0.2) : R.leg === "across" ? r.yaw - R.side * Math.PI / 2 : r.yaw + Math.PI - clamp((p.right - R.side * ROUND.aside) / 2200, -0.5, 0.5);
-      for (const f of [1, 2]) if (L.flaps < f && m.cas < m.spec.flaps[f]!.most * 0.94) L.flaps = f;
-      if (L.flaps > 2 && m.above > 60) L.flaps = 2;
+      for (const f of m.spec.flaps.length < 5 ? [1] : [1, 2]) if (L.flaps < f && m.cas < m.spec.flaps[f]!.most * 0.94) L.flaps = f;
+      if (L.flaps > takeoffFlaps(m) && m.above > 60) L.flaps = takeoffFlaps(m);
     }
     if (this.strip) {
       const r = this.strip, p = onto(r, m.pos.x, m.pos.y - m.spec.cg.up, m.pos.z, P);
@@ -95,7 +98,7 @@ export class AutoPilot {
       if (m.above < 130 && m.above > 12 && far > 250 && (m.cas > slow + 16 || Math.abs(p.right) > 40 + far * 0.03 || m.gear < 0.9)) { this.strip = null; this.wentRound = true; this.round = { strip: r, side: p.right < 0 ? -1 : 1, leg: "up" }; this.height = r.y + m.spec.cg.up + ROUND.up; this.heading = r.yaw; this.speed = 105; law.along = null; L.gear = false; this.brakes(m, false); law.auto.path = Math.max(0, m.path); return; }
       speed = far > 14000 ? Math.max(110, slow) : far > 9000 ? Math.max(slow + 10, 92) : slow + (m.above > 20 ? 2 : 0);
       // (each notch of flap, and the gear, once it's slow enough for them)
-      const next = L.flaps + 1; if (next < 5 && far < [0, 15000, 12000, 9000, 7500][next]! && m.cas < m.spec.flaps[next]!.most * 0.97) L.flaps = next; if (far < 9500 && m.cas < m.spec.gearMost * 0.95) L.gear = true;
+      const next = L.flaps + 1, all = m.spec.flaps.length; if (next < all && far < (all < 5 ? [0, 12000, 8000] : [0, 15000, 12000, 9000, 7500])[next]! && m.cas < m.spec.flaps[next]!.most * 0.97) L.flaps = next; if (far < 9500 && m.cas < m.spec.gearMost * 0.95) L.gear = true;
     } else path = clamp((this.height - (m.pos.y)) / (V * 9), -0.07, 0.12);
     // (coming down with next to no thrust it wouldn't slow: the spoilers half up till it has)
     if (m.cas > speed + 14 && this.lever < 0.12 && path < 0.02 && m.above > 90) this.brakes(m, true); else if (this.slowing && (m.cas < speed + 4 || m.above < 75 || path > 0.03)) this.brakes(m, false);
@@ -119,8 +122,8 @@ export class AutoPilot {
   /** Down: the spoilers up, the engines turned round, the brakes, along the middle line, till it stands. */
   private roll(m: FlightModel, stick: Stick, r: Strip, right: number): void {
     const L = m.levers, v = m.speed; L.spoilers = 1;
-    L.reverse = v > 32 && !m.legs.every(l => !l.down); L.thrust = L.reverse ? 0.75 : 0; this.lever = 0;
-    L.brake = m.legs[0]!.down ? clamp(0.25 + (v < 3 ? 0.4 : 0), 0, 1) : 0;
+    L.reverse = m.spec.reverse > 0 && v > 32 && !m.legs.every(l => !l.down); L.thrust = L.reverse ? 0.75 : 0; this.lever = 0;
+    L.brake = m.legs[0]!.down ? clamp((m.spec.jet?.fights ? 0.6 : 0.25) + (v < 3 ? 0.4 : 0), 0, 1) : 0;
     stick.pitch = 0; stick.roll = 0;
     const off = wrap(m.yaw - r.yaw - clamp(right / Math.max(60, v * 4), -0.25, 0.25));
     stick.yaw = Math.sign(off) * clamp(Math.abs(off) * 9, 0, 1) ** 0.625;
