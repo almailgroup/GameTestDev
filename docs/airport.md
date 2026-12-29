@@ -72,6 +72,14 @@ Of the terminals only Terminal 2 can be entered; the others are fronts.
 - **The player's:** any plane on its stand can be taken (docs/flying.md); the others hold, wait or go around for it.
 - `tests/planes.test.ts` works through hours of it: nobody touches anybody, nothing jumps or jerks, every landing's soft.
 - `&planes=0` on the game's address leaves them out, to compare.
+- **What it all costs** (draw calls, thousands of triangles asked for; before: 14 planes, all at Terminal 2 but two; now 57, on a phone 48):
+
+  | seen from | computer | phone |
+  | --- | --- | --- |
+  | over Terminal 2's apron | 326 → 350, 1121 → 1097 | 296 → 307, 713 → 716 |
+  | on foot by a nose there | 375 → 404, 1120 → 1261 | 341 → 347, 697 → 725 |
+  | Terminal 1's apron, empty before | 233 → 276, 706 → 911 | 190 → 212, 464 → 534 |
+  | Terminal 4's, empty before | 359 → 386, 824 → 1047 | 282 → 306, 527 → 615 |
 
 ## Inside the fence: nobody on foot
 
