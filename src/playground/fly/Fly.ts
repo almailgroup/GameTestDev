@@ -399,7 +399,7 @@ export class Fly {
   private readonly told_ = { at: this.at, rot: this.rot } as FlownJet;
   /** seen from on the plane: what's written on the glass, as the eye is now */
   private aboardJet(): void {
-    const g = this.glass, m = this.crew.model, c = this.crew, s = this.glassTold; if (!g) return; g.seen = this.cams.inside; if (!this.cams.inside) return;
+    const g = this.glass, m = this.crew.model, c = this.crew, s = this.glassTold; if (!g) return; g.seen = this.cams.inside; this.inner.sky = this.cams.inside ? 1.8 : 1; if (!this.cams.inside) return;
     const thin = Math.sqrt(1.225 / m.airNow.density);
     s.pitch = m.pitch; s.roll = m.roll; s.alpha = m.speed > 20 ? m.alpha : 0; s.beta = m.speed > 20 ? m.beta : 0; s.heading = compass(m.yaw); s.speed = m.grounded ? m.speed : m.air; s.mach = m.mach; s.g = m.g; s.height = this.at.y; s.above = m.above; s.climb = m.vel.y; s.burner = m.levers.burner; s.gear = m.gear; s.flaps = m.flapDeg; s.brake = m.spoilers > 0.05 || (m.grounded && m.levers.brake > 0.2);
     s.warn = c.told === "slow" ? "SLOW" : c.told === "sink" ? "PULL UP" : c.told === "gear" ? "GEAR" : c.told === "fast" ? "FAST" : ""; s.pilot = this.data.pilot; s.unit = this.o.options.get("gameplay.speed"); s.cue = this.cue; s.want = m.grounded && !m.touch ? c.rotate * thin : !m.grounded && m.levers.gear && this.flew ? c.approach * thin : null;
