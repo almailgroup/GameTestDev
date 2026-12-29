@@ -10,6 +10,7 @@ import { standKit } from "../src/engine/character/people/stand";
 import { readUnrealPack } from "../src/engine/character/unrealPack";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
 import { Player } from "../src/engine/player/Player";
+import { BoatCams, type Ride } from "../src/playground/sea/BoatCams";
 import { Skipper, type Going } from "../src/playground/sea/Skipper";
 import { shapeOf } from "../src/world/real/sea/models";
 import { playerAssets } from "./helpers/character";
@@ -49,4 +50,16 @@ describe("getting on and off a boat", () => {
       expect(off, "nearer hand from the wheel").toBeLessThan(0.16); expect(sat, "hips").toBeLessThan(0.45);
     });
   }
+});
+
+describe("the camera behind a boat", () => {
+  const ride = (): Ride => ({ at: new THREE.Vector3(0, 0, 0), rot: new THREE.Quaternion(), yaw: 0, speed: 0, turning: 0, push: 0, head: new THREE.Vector3(0, 1.3, 0), person: null }), place = { back: 7, over: 1.1, down: 0.24, bow: [0, 1.5, 2.8] as const };
+  /** a pier's deck across behind it, 1.6 m up, from z = -1.5 back */
+  const pier = (f: THREE.Vector3, d: THREE.Vector3, far: number): number | null => { const t = (1.6 - f.y) / d.y; if (!(t > 0) || t > far) return null; const z = f.z + d.z * t; return z < -1.5 && z > -9 ? t : null; };
+  it("goes where the boat's seen from past a pier, without a jerk, and back behind it once it's clear and under way", () => {
+    let there = true; const c = new BoatCams({ cast: (f, d, far) => (there ? pier(f, d, far) : null), floor: () => 0 }), r = ride(); c.place(r); const was = new THREE.Vector3(), v = new THREE.Vector3(), v1 = new THREE.Vector3(); let jerk = 0;
+    const run = (secs: number): void => { for (let i = 0; i < secs * 60; i++) { if (there === false) { r.speed = Math.min(12, r.speed + 0.05); r.at.z += r.speed / 60; } c.update(1 / 60, r, place); v1.copy(c.pos).sub(was).multiplyScalar(60); if (was.lengthSq() && v.lengthSq() < 1e6) jerk = Math.max(jerk, v1.distanceTo(v)); v.copy(v1); was.copy(c.pos); } };
+    c.update(1 / 60, r, place); was.copy(c.pos); v.set(0, 0, 0); run(6); const f = new THREE.Vector3(0, 1.1, 0), d = c.pos.clone().sub(f), far = d.length(); expect(pier(f, d.normalize(), far)).toBeNull(); expect(far).toBeGreaterThan(6); expect(c.pos.y).toBeLessThan(5.5); expect(jerk, "in").toBeLessThan(1.6);
+    there = false; jerk = 0; run(12); expect(Math.abs(c.pos.x - r.at.x)).toBeLessThan(0.3); expect(c.pos.z).toBeLessThan(r.at.z - 5); expect(jerk, "in").toBeLessThan(1.6);
+  });
 });

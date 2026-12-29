@@ -30,6 +30,8 @@ export interface TouchState {
   boat?: { off: boolean } | null;
   /** a plane's near enough to get into */
   byPlane?: boolean;
+  /** … or a boat it can get on */
+  byBoat?: boolean;
   /** what the action button does on foot, if it isn't getting in a vehicle ("Open", "Lift"…) */
   action?: string | null;
   /** somebody's squared up to him, or an officer's by: a guard and a push instead of the crouch and the pocket */
@@ -137,6 +139,7 @@ const ICON = {
   crouch: '<path d="M6 9.5l6 6 6-6"/><path d="M6 4.5l6 6 6-6" opacity=".55"/>',
   door: '<path d="M6 20.5V4h9.5l2.5 2.5v14M4 20.5h16M13 12.5h2"/>',
   plane: '<path d="M12 3c1.1 0 1.6 1.3 1.6 3v3.6l7 4.4v2l-7-2.2v3.7l2.1 1.7v1.5L12 19.9l-3.7.8v-1.5l2.1-1.7v-3.7l-7 2.2v-2l7-4.4V6c0-1.7.5-3 1.6-3Z"/>',
+  boat: '<path d="M3.5 14.5h17l-2.4 4.5H6.2zM11 12V4l6 8zM3 21.5c1.5 0 1.5-.8 3-.8s1.5.8 3 .8 1.5-.8 3-.8 1.5.8 3 .8 1.5-.8 3-.8 1.5.8 3 .8"/>',
   pocket: '<path d="M5.5 5h13v8.5a6.5 6.5 0 0 1-13 0zM5.5 9h13"/>',
   block: '<path d="M12 3.5l7 2.6v5.4c0 4.3-2.9 7.4-7 9-4.1-1.6-7-4.7-7-9V6.1z"/>',
   push: '<path d="M4 12h12M11.5 6.5 17 12l-5.5 5.5M20.5 5v14"/>',
@@ -152,7 +155,8 @@ const GROUPS: Record<Mode, ButtonSpec[]> = {
     { label: "Push", key: "KeyL", icon: ICON.push, cls: "pocket", when: s => !!s.fight },
     { label: "Get in", key: "KeyE", icon: ICON.door, cls: "accent getin", when: s => s.prompting && !s.action && !s.byPlane },
     { label: "Enter Plane", key: "KeyE", icon: ICON.plane, cls: "accent getin", when: s => !!s.byPlane },
-    { label: "Open", key: "KeyE", icon: ICON.door, cls: "accent getin act", when: s => !!s.action && !s.byPlane },
+    { label: "Open", key: "KeyE", icon: ICON.door, cls: "accent getin act", when: s => !!s.action && !s.byPlane && !s.byBoat },
+    { label: "Get on", key: "KeyE", icon: ICON.boat, cls: "accent getin", when: s => !!s.byBoat && !s.byPlane },
     { label: "Punch", key: "punch", icon: ICON.punch, cls: "big punch" },
     { label: "Jump", key: "Space", icon: ICON.jump, cls: "big jump" },
   ],

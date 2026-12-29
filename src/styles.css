@@ -267,6 +267,7 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .touch-ui .fl-cue { padding: 5px 0 4px; } .touch-ui .fl-cue.on { width: 92px; } .touch-ui .fl-cue svg { width: 78px; height: 78px; } .touch-ui .fl-cue .where { font-size: 11px; }
 .touch-ui .fl-chips { font-size: 10px; gap: 1px 8px; margin-top: 3px; }
 .touch-ui .flight-hint { top: calc(max(10px, env(safe-area-inset-top)) + 124px); bottom: auto; left: 50%; font-size: 13px; background: var(--ui-bg); }
+.touch-ui .flight-hint.boat { left: calc(50% + 34px); }
 .touch-ui .flight-hint.warn { background: rgb(120 66 20 / 0.7); }
 .t-top { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); z-index: 1001; display: flex; align-items: center; gap: 6px; touch-action: none; user-select: none; -webkit-user-select: none; }
 .t-top-btn { min-width: 44px; height: 38px; padding: 0 11px; border-radius: 2px; border: 1px solid var(--ui-line); background: var(--ui-bg); color: var(--ui-ink); font: 600 13px/1 system-ui, sans-serif; touch-action: none; box-shadow: var(--ui-shadow); }

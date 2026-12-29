@@ -141,13 +141,16 @@ export class BoatModel {
         const steep = clamp(this.pitch + 0.055 - sink / Math.max(fast, 4), -0.02, 0.24) / 0.09;
         up += lifts * c.share * 1.28 * steep * Math.min(1, soak * 1.3);
       }
-      F.set(0, clamp(up, -c.share * weight * 0.8, c.share * weight * 1.9), 0); this.push(F, R);
+      // (no water over the sand, none under the hull)
+      const bed = this.water.bed(px, pz), some = clamp((there - bed) / 0.22 + 0.25, 0, 1);
+      F.set(0, clamp(up * some, -c.share * weight * 0.8, c.share * weight * 1.9), 0); this.push(F, R);
       // the ground
-      const bed = this.water.bed(px, pz), deep = bed - py; c.bed = bed; under = Math.min(under, -deep);
+      const deep = bed - py; c.bed = bed; under = Math.min(under, -deep);
       if (deep > 0) {
         const n = clamp(c.share * m * (deep * 95 - 9 * Math.min(0, vy)), 0, c.share * weight * 7), vx = this.vel.x + this.spin.y * R.z - this.spin.z * R.y, vz = this.vel.z + this.spin.x * R.y - this.spin.y * R.x, v = Math.hypot(vx, vz);
         // (backed off it, it comes: whoever's aboard has shifted their weight aft)
-        const rub = (0.42 + 0.35 * (this.water.rock?.(px, pz) ?? 0)) * (ask < -0.2 && u < 0.6 ? 0.3 : 1) * n * Math.min(1, v / 0.35);
+        // (and sand that's out of the water holds harder than what's awash)
+        const off = ask < -0.2 && u < 0.6, dry = off ? 0 : clamp((bed - there + 0.12) / 0.4, 0, 1), rub = (0.42 + 0.75 * dry + 0.35 * (this.water.rock?.(px, pz) ?? 0)) * (off ? 0.3 : 1) * n * Math.min(1, v / 0.35);
         F.set(v > 1e-4 ? (-vx / v) * rub : 0, n, v > 1e-4 ? (-vz / v) * rub : 0); this.push(F, R); held += (c.share * n) / (c.share * weight);
       }
     }
@@ -160,6 +163,8 @@ export class BoatModel {
       let drag = s.hump ? 0.062 * x2 * Math.exp(1 - x2) + 0.05 * (1 - Math.exp(-x2)) + (this.most - 0.05) * t * t : this.most * (0.42 * t * t + 0.58 * t ** 6);
       drag = weight * drag * shoal * inIt + m * 0.035 * fast * inIt;
       if (u < 0) drag *= 2.2;
+      // (with next to nothing under it, it drags the water along the bottom with it)
+      drag += weight * Math.min(0.26, s.push * 0.5) * Math.exp(-Math.max(0, under) / 0.45) * Math.tanh(fast / 4) * inIt;
       F.set(fx * -Math.sign(u) * drag, 0, fz * -Math.sign(u) * drag); this.force.add(F);
       // sideways: the hull holding its line at its bow and its stern
       for (const [z, part] of [[0.28, 0.485], [-0.3, 0.515]] as const) {
@@ -178,10 +183,10 @@ export class BoatModel {
       const about = this.spin.dot(f); this.torque.addScaledVector(f, -about * this.inertia.z * (s.hump ? 4.6 : 3.2) * inIt); const nod = this.spin.dot(this.port); this.torque.addScaledVector(this.port, -nod * this.inertia.x * (s.hump ? 3.4 : 1.4) * inIt);
     }
     // (run up on the sand, it's shoved off with a foot over the side: the screw alone, out of the water, wouldn't)
-    if (ask < -0.2 && this.aground > 0.02 && u > -1) { const q = weight * 0.26 * Math.min(1, this.aground * 8) * Math.min(1, 1 + u) * -ask; F.set(-fx * q, 0, -fz * q); this.force.add(F); }
+    if (ask < -0.2 && this.aground > 0.02 && u > -2) { const q = weight * 0.26 * Math.min(1, this.aground * 8) * Math.min(1, 2 + u) * -ask; F.set(-fx * q, 0, -fz * q); this.force.add(F); }
     // ---- the screw (or the jet): as long as it's in the water ----
     R.set(0, s.drive.y - this.up, s.drive.z - this.along).applyQuaternion(this.rot);
-    { const y = this.water.surface(this.pos.x + R.x, this.pos.z + R.z) * through - (this.pos.y + R.y); this.bite += ((y > 0.06 ? 1 : y > -0.1 ? (y + 0.1) / 0.16 : 0) - this.bite) * Math.min(1, dt * 14); }
+    { const px = this.pos.x + R.x, pz = this.pos.z + R.z, there = this.water.surface(px, pz) * through, y = Math.min(there - (this.pos.y + R.y), there - this.water.bed(px, pz) - 0.1); this.bite += ((y > 0.06 ? 1 : y > -0.1 ? (y + 0.1) / 0.16 : 0) - this.bite) * Math.min(1, dt * 14); }
     { const e = this.engine, back = e < 0, t = clamp(back ? -u / (s.top * 0.35) : u / s.top, 0, 1.2), pull = weight * s.push * (back ? s.astern : 1) * Math.sign(e) * Math.abs(e) ** 1.25 * (1 - s.fade * t) * this.bite;
       F.set(fx * pull, 0, fz * pull); R.y *= 0.35; this.push(F, R);
       // whoever's steering puts the stern over as much as the turn they're after takes, no more: as hard round as the boat can hold at this

@@ -102,6 +102,8 @@ export class Boats {
     for (const b of this.all) { if (b.far > 24 || !b.draw?.ready) continue; const d = this.gap(b, me); if (d < best && Math.abs(me.y - b.at.y) < 2.6 && this.how(b, me)) { best = d; this.near = b; } }
     if (!this.near) return null; const n = this.near, l = this.local(n, me, V); l.x = clamp(l.x, -n.spec.beam * 0.42, n.spec.beam * 0.42); l.z = clamp(l.z, -n.spec.length * 0.45, n.spec.length * 0.45); const w = l.applyQuaternion(n.rot).add(n.at); this.spot.x = w.x; this.spot.z = w.z; this.offered.name = n.spec.name; this.offered.act = () => this.begin(n); return this.offered;
   }
+  /** whether what the world asks (`text`) is to get on one of these */
+  offers(text: string | null | undefined): boolean { const n = this.near?.spec.name; return !!n && !!text && (text.includes(n.en) || text.includes(n.ar)); }
   private readonly spot = { x: 0, z: 0 }; private readonly offered = { name: BOATS.skiff.name, at: this.spot, r: 2.6, act: (): void => {} };
   /** Before the controls are read: the buttons. */
   update(game: boolean): void {
@@ -165,10 +167,11 @@ export class Boats {
   private wakeUp(b: Boat): void { const m = b.model; m.from(b.at, b.rot); m.origin(b.at); b.was.copy(b.at); b.wasRot.copy(b.rot); m.anchor = b.away ? { x: b.at.x, z: b.at.z, yaw: yawOf(b.rot) } : { x: b.berth.x, z: b.berth.z, yaw: b.berth.yaw }; b.live = true; }
   /** something for feet and hands to meet, of those close by */
   private solidOf(b: Boat, me: THREE.Vector3, dt: number): void {
-    const want = b.far < 26 && !(b === this.boat && this.phase !== "to" && this.phase !== "none"); if (!want) { if (b.body && (b.far > 34 || b === this.boat)) this.unsolid(b); return; }
+    const want = b.far < 26 && !(b === this.boat && this.phase !== "to" && this.phase !== "none") && !(b === this.jumped && (this.jumpT -= dt) > 0); if (!want) { if (b.body && (b.far > 34 || b === this.boat || b === this.jumped)) this.unsolid(b); return; }
     if (!b.body) { if (this.gap(b, me) < 0.05 && !this.o.player.swimming && me.y < b.at.y + 0.1) return; b.body = { b: this.o.world.addBoxes(SOLID[b.kind].map(([x, y, z, w, h, l]) => ({ pos: { x, y, z }, size: { x: w, y: h, z: l }, yaw: 0 })), { motion: "kinematic", layer: LAYER_MOVING, friction: 0.8 }) }; this.o.world.teleport(b.body.b, b.at, b.rot); return; }
     if (dt > 0) this.o.world.moveKinematic(b.body.b, b.at, b.rot, Math.max(dt, 1 / 120));
   }
+  private jumped: Boat | null = null; private jumpT = 0;
   private unsolid(b: Boat): void { if (b.body) { this.o.world.remove(b.body.b); b.body = null; } }
 
   // ---- what's about the hull ------------------------------------------------------------------------------------
@@ -265,8 +268,8 @@ export class Boats {
   }
   /** The end of getting off: they have their body back. */
   private stand(b: Boat): void {
-    const { player, world, follow } = this.o, h = b.draw!.shape.board, yaw = yawOf(b.rot) + this.side * Math.PI / 2, at = this.ashore ? this.ashore.clone() : this.world(b, this.side * (h.half + 0.34), h.rail + 0.04, this.cross); if (this.ashore) { at.copy(player.character.root.position); at.y = this.ashore.y + 0.02; }
-    for (const part of player.rag.ragdoll.parts) world.setLayer(part.body, LAYER_FOLLOW); player.respawn(at, yaw); player.character.root.position.copy(at); player.character.root.visible = true; if (!this.ashore) { player.move.vx = Math.sin(yaw) * 1.6; player.move.vz = Math.cos(yaw) * 1.6; }
+    const { player, world, follow } = this.o, h = b.draw!.shape.board, yaw = yawOf(b.rot) + this.side * Math.PI / 2, at = player.character.root.position.clone(); /* (into the water: off the rail from where they stand on it, the boat no wall to them till they're clear) */ if (this.ashore) at.y = this.ashore.y + 0.02; else { at.y = Math.max(at.y, this.world(b, this.side * h.half, h.rail, this.cross).y + 0.03); this.jumped = b; this.jumpT = 0.9; }
+    for (const part of player.rag.ragdoll.parts) world.setLayer(part.body, LAYER_FOLLOW); player.respawn(at, yaw); player.character.root.position.copy(at); player.character.root.visible = true; if (!this.ashore) { player.move.vx = Math.sin(yaw) * 2.4; player.move.vz = Math.cos(yaw) * 2.4; }
     follow.takeOver(this.cams.shown()); this.cams.leave(); this.phase = "none"; this.boat = null; this.skipper = null; this.ashore = null; this.dial.update(0, null); this.say(null);
   }
   /** Being moved elsewhere (a teleport): the body back, the boat left where it is. */

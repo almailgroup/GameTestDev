@@ -21,16 +21,26 @@ export interface Ride {
 }
 const IDLE = 1.8, clamp = THREE.MathUtils.clamp, wrap = (a: number): number => a - Math.PI * 2 * Math.round(a / (Math.PI * 2)), smooth = (u: number): number => { const x = clamp(u, 0, 1); return x * x * (3 - 2 * x); };
 
+/** goes to where it's sent without a start or a stop to be seen (critically damped) */
+class Ease {
+  v = 0;
+  constructor(public x = 0) {}
+  set(x: number): void { this.x = x; this.v = 0; }
+  to(want: number, w: number, dt: number): void { for (let left = Math.min(dt, 0.25); left > 1e-5;) { const h = Math.min(left, 0.02); left -= h; this.v += (w * w * (want - this.x) - 2 * w * this.v) * h; this.x += this.v * h; } }
+}
+/** what's tried when something's in the way: how far round, how far up, rad */
+const ROUND = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.25, -1.25, 1.6, -1.6], UPS = [0, 0.15, 0.3, 0.45, 0.6];
+
 export class BoatCams {
   view: BoatView = "chase";
   /** the settings': how much it shakes 0 … 1; the field of view (55 is the game's); wider with speed */
   shake = 1; setting = 55; widen = true;
   readonly pos = new THREE.Vector3(); readonly quat = new THREE.Quaternion(); fov = 55;
   private lookYaw = 0; private lookPitch = 0; private idle = 9; private zoom = 1;
-  private yaw = 0; private yawV = 0; private y = 0; private yV = 0; private near = 1; private lean = 0; private pull = 0; private jolt = 0; private joltV = 0; private clock = 0;
+  private yaw = 0; private yawV = 0; private y = 0; private yV = 0; private lean = 0; private pull = 0; private jolt = 0; private joltV = 0; private clock = 0;
   private readonly head = new THREE.Vector3(); private nod = 0; private roll = 0; private placed = false; private from = 0;
   /** how much higher than it would be it has gone, to see over a pier or a wall (rad), and off a floor under it (m) */
-  private lift = 0; private want = 0; private clear = 9; private over0 = 0;
+  private readonly lift = new Ease(); private readonly round = new Ease(); private readonly near = new Ease(1); private readonly raise = new Ease(); private wantUp = 0; private wantRound = 0; private clear = 9; private asked = 9; private shut = false;
   private readonly look = new THREE.Vector3(); private readonly picture = new Picture(); private readonly over = new Handover();
   /** solid things between it and the boat: how far along the ray, or null; the lowest it may be there */
   constructor(private readonly o: { cast(from: THREE.Vector3, dir: THREE.Vector3, far: number): number | null; floor(x: number, z: number): number }) {}
@@ -42,7 +52,7 @@ export class BoatCams {
   private fresh = true;
   /** On from what the walking camera shows. */
   begin(v: View, r: Ride): void { this.place(r); this.from = wrap(v.yaw); this.yaw = this.from; this.over.start(v, 0.9); }
-  place(r: Ride): void { this.yaw = r.yaw; this.yawV = 0; this.y = r.at.y; this.yV = 0; this.near = 1; this.lift = this.want = this.over0 = 0; this.lean = this.pull = this.jolt = this.joltV = this.nod = this.roll = 0; this.lookYaw = this.lookPitch = 0; this.idle = 9; this.zoom = 1; this.placed = true; this.fresh = true; this.over.clear(); this.picture.cut(); }
+  place(r: Ride): void { this.yaw = r.yaw; this.yawV = 0; this.y = r.at.y; this.yV = 0; this.near.set(1); this.lift.set(0); this.round.set(0); this.raise.set(0); this.wantUp = this.wantRound = 0; this.lean = this.pull = this.jolt = this.joltV = this.nod = this.roll = 0; this.lookYaw = this.lookPitch = 0; this.idle = 9; this.zoom = 1; this.placed = true; this.fresh = true; this.over.clear(); this.picture.cut(); }
   /** (a button's worth: near, further, furthest and round again) */
   zoomNext(): void { this.zoomTo = this.zoomTo < 0.9 ? 1 : this.zoomTo < 1.2 ? 1.4 : 0.75; this.zooming = true; }
   private zoomTo = 1; private zooming = false;
@@ -71,16 +81,25 @@ export class BoatCams {
     // (what of the deck's own tipping the ones aboard take)
     E.setFromQuaternion(r.rot, "YXZ"); this.nod += (E.x - this.nod) * e(0.16); this.roll += (E.z - this.roll) * e(0.16);
     if (v === "chase") {
-      const k = r.person ? smooth(r.person.k) : 1, yaw = this.yaw - this.lookYaw, down0 = clamp(THREE.MathUtils.lerp(0.2, p.down, k) + this.lookPitch, -0.35, 1.3), aim = (up: number): THREE.Vector3 => { const down = Math.min(1.35, down0 + up); return D.set(-Math.sin(yaw) * Math.cos(down), Math.sin(down), -Math.cos(yaw) * Math.cos(down)); };
+      const k = r.person ? smooth(r.person.k) : 1, yaw = this.yaw - this.lookYaw, down0 = clamp(THREE.MathUtils.lerp(0.2, p.down, k) + this.lookPitch, -0.35, 1.3), aim = (up: number, round: number): THREE.Vector3 => { const down = Math.min(1.35, down0 + up), y = yaw + round; return D.set(-Math.sin(y) * Math.cos(down), Math.sin(down), -Math.cos(y) * Math.cos(down)); };
       F.set(r.at.x, this.y + p.over, r.at.z); if (r.person) F.lerpVectors(r.person.at, F, k);
       let reach = THREE.MathUtils.lerp(3.7, (p.back + this.pull + 1.6 * wide) * this.zoom, k);
-      // (a pier or a wall in the way: up, to look over it, and down again a while after it's clear; only what there's no seeing over brings it in)
-      const sees = (up: number): boolean => this.o.cast(F, aim(up), reach + 0.4) === null; let want = 0; while (want < 0.95 && !sees(want)) want += 0.19;
-      if (want >= this.want) { this.want = want; this.clear = 0; } else if ((this.clear += dt) > 1.2) { this.want = want; this.clear = 0; }
-      this.lift += (this.want - this.lift) * e(this.want > this.lift ? 0.4 : 1.1);
-      const hit = this.o.cast(F, aim(this.lift), reach + 0.4), room = hit === null ? 1 : clamp((hit - 0.4) / reach, 0.3, 1); this.near += (room - this.near) * e(room < this.near ? 0.3 : 0.9); reach *= this.near;
-      this.pos.copy(F).addScaledVector(D, reach); const floor = this.o.floor(this.pos.x, this.pos.z) + 0.55; { const need = Math.max(0, floor - this.pos.y); this.over0 += (need - this.over0) * e(need > this.over0 ? 0.16 : 0.6); this.pos.y += this.over0; }
-      this.look.copy(F); this.look.y += this.jolt * 0.6 * this.shake; this.fov = THREE.MathUtils.lerp(55, 54 + 8 * wide, k) * set; this.fov = this.over.apply(dt, this.pos, this.look, this.fov, yaw); this.picture.note(dt, this.pos, this.look, this.fov, yaw);
+      // (a pier or a wall in the way: up a little or round a little, whichever's least, to where the boat's seen from, and back a while after it's
+      // clear; under way only up, the bow being what's looked at; what there's no seeing round brings it in)
+      // (seen: down to the deck, not only as far as what it looks at)
+      const low = Math.max(r.at.y + 0.25, F.y - 0.65), sees = (up: number, round: number): boolean => { S.copy(aim(up, round)).multiplyScalar(reach + 0.4); S.y += F.y - low; const far = S.length(); return this.o.cast(H.set(F.x, low, F.z), S.divideScalar(far), far) === null; }, slow = 1 - smooth((fast - 1.5) / 3);
+      if (sees(0, 0)) { if ((this.clear += dt) > 1.1) this.wantUp = this.wantRound = 0; this.shut = false; }
+      else {
+        this.clear = 0; if ((this.asked += dt) > 0.25 || !sees(this.wantUp, this.wantRound)) {
+          this.asked = 0; let best = Infinity; const side = this.wantRound < 0 ? -1 : 1;
+          for (const [i, r] of ROUND.entries()) { if (r && (slow < 0.5 || this.idle < IDLE)) break; for (const up of UPS) { const cost = Math.abs(r) * 0.42 + up * 1.5 + i * 1e-3 + (this.wantRound && r * side < 0 ? 0.25 : 0); if (cost < best && sees(up, r)) { best = cost; this.wantUp = up; this.wantRound = r; } } }
+          this.shut = best === Infinity; if (this.shut) { this.wantUp = 0.6; this.wantRound = 0; }
+        }
+      }
+      this.lift.to(this.wantUp, 2.6, dt); this.round.to(this.wantRound * slow, 1.9, dt);
+      const hit = this.o.cast(F, aim(this.lift.x, this.round.x), reach + 0.4), room = hit === null || !this.shut ? 1 : clamp((hit - 0.4) / reach, 0.35, 1); this.near.to(room, room < this.near.x ? 3 : 1.4, dt); reach *= this.near.x;
+      this.pos.copy(F).addScaledVector(D, reach); const floor = this.o.floor(this.pos.x, this.pos.z) + 0.55; { const need = Math.max(0, floor - this.pos.y); this.raise.to(need, need > this.raise.x ? 9 : 2, dt); this.pos.y += this.raise.x; }
+      this.look.copy(F); this.look.y += this.jolt * 0.6 * this.shake; this.fov = THREE.MathUtils.lerp(55, 54 + 8 * wide, k) * set; this.fov = this.over.apply(dt, this.pos, this.look, this.fov, yaw + this.round.x); this.picture.note(dt, this.pos, this.look, this.fov, yaw + this.round.x);
       M.lookAt(this.pos, this.look, UP); this.quat.setFromRotationMatrix(M); const s = 0.0022 * wide * this.shake; this.quat.multiply(Q.setFromAxisAngle(Z, this.lean * k + hum(this.clock * 7, 3) * s)).multiply(Q.setFromAxisAngle(X, hum(this.clock * 8, 1) * s));
       this.fresh = true; return;
     }
@@ -94,4 +113,4 @@ export class BoatCams {
   /** what it shows, for the walking camera to take over from */
   shown(): View { return this.picture.view(); }
 }
-const F = new THREE.Vector3(), D = new THREE.Vector3(), H = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, "YXZ"), UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+const F = new THREE.Vector3(), S = new THREE.Vector3(), D = new THREE.Vector3(), H = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, "YXZ"), UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
