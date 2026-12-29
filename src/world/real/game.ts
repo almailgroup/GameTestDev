@@ -1242,7 +1242,7 @@ export async function startReal(s: Shared): Promise<void> {
     const tp = performance.now();
     if (lifeOn && !unseen) { realLife.update(focus, raw); wildlife.update(animDt, _focus, camera); }
     const tr = performance.now();
-    if (!unseen) { parkedRigs.update(raw, camera, hovering ? camera.position : p); parked.update(camera); trees.update(camera); props.update(camera); }
+    if (!unseen) { parkedRigs.update(raw, camera, hovering ? camera.position : p); parked.behindGlass = !!terminal?.inside && !drive.driving; parked.update(camera); trees.update(camera); props.update(camera); }
     flora?.update(camera);
     roadside?.update(camera.position);
     speedCams?.update(animDt, p, !!mapScreen?.open || phone.shown || acts.photo.active);

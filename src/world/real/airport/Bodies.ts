@@ -127,14 +127,16 @@ vWho = int(getIndirectIndex(gl_DrawID)); pNow = texelFetch(uNow, ivec2(0, vWho),
 
 /** what's known of how somebody stands just now */
 interface Now { clip: string; from: number; was: number; fade: number; high: number; x: number; z: number }
-interface Drawn { id: number; at: number; body: Body; figure: Figure; scale: number; look: BodyParams; far: THREE.BufferGeometry | null; drape: THREE.Vector4; slot: Slot | null; asked: number; now: Now; seen: boolean }
+interface Drawn { id: number; at: number; body: Body; figure: Figure; scale: number; look: BodyParams; far: THREE.BufferGeometry | null; drape: THREE.Vector4; slot: Slot | null; asked: number; now: Now; seen: boolean; /** when they were sewn, by `clock`, s: seen just then, they come in gently */ since: number }
 /** a place for somebody's finer mesh: its shape in the batch, whose it is; how many points and triangles it has room for */
 interface Slot { at: number; id: number; level: number; of: Drawn | null; room: readonly [number, number] }
 interface Batch { mesh: THREE.BatchedMesh; who: THREE.DataTexture; now: THREE.DataTexture; mat: PersonMaterial }
+/** room for everybody's plainest mesh, on average: points and triangles */
+const PLAIN = [1290, 1210] as const;
 /** the finer meshes: how near somebody has them, m, how many at once, and how large they come (tests hold the people here to it) */
 export const FINER = [
-  { below: 2, reach: 3.6, phone: 0, many: 0, computer: 3, room: [25500, 30500] },
-  { below: 1, reach: 11, phone: 6, many: 4, computer: 10, room: [5200, 6400] },
+  { below: 2, reach: 3.4, phone: 0, many: 0, computer: 2, room: [25500, 30500] },
+  { below: 1, reach: 9, phone: 6, many: 4, computer: 9, room: [5200, 6400] },
 ] as const;
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -146,6 +148,9 @@ const FADE = 0.38;
 /** (as the material has it for a bare head) */
 const NO_BRIM = new THREE.Vector4(2, 0, 10, 10);
 
+/** what a piece of the making ends with: is it waiting for somebody else (the tailor, a file)? */
+export type Wait = boolean;
+
 export class Bodies {
   readonly group = new THREE.Group();
   readonly poses = new Poses();
@@ -154,6 +159,8 @@ export class Bodies {
   readonly batches: Batch[] = [];
   readonly slots: Slot[] = [];
   ready = false;
+  /** the time, s, as `place` is told it */
+  clock = 0;
   /** the near ones' shader is made: till then everyone's drawn with the rest */
   warm = false;
   /** drawn just now; meshes made */
@@ -162,43 +169,48 @@ export class Bodies {
   private probe: PersonMaterial | null = null; private u: Uniforms = {}; private rows: Row[] = []; private wide = 0;
   constructor(private readonly assets: CharacterAssets, private readonly o: { mobile: boolean }) { this.group.name = "terminal people"; }
 
-  /** everything it takes: the poses, everybody's mesh, the two batches (a piece at each `next()`) */
-  *make(lookOf: (k: number) => BodyParams, children: readonly boolean[]): Generator<void, void, void> {
+  /** everything it takes: the poses, everybody's mesh, the two batches (a piece at each `next()`: true if there's nothing to do till something comes) */
+  *make(lookOf: (k: number) => BodyParams, children: readonly boolean[]): Generator<Wait, void, void> {
     const kit = this.assets.people!.kit, tailor = this.assets.people!.tailor, far = kit.levels - 1;
-    let more = false; void this.assets.more.then(() => { more = true; }, () => { more = true; }); while (!more) { yield; if (this.gone) return; }
+    let more = false; void this.assets.more.then(() => { more = true; }, () => { more = true; }); while (!more) { yield true; if (this.gone) return; }
     yield* this.poses.bake(this.assets); if (this.gone) { this.poses.dispose(); return; }
-    let left = children.length;
+    // (the pictures' rows and the meshes first, with room for everybody: each is there as soon as they're sewn, the staff before the rest)
+    const probe = this.probe = new PersonMaterial(kit), n = children.length; this.u = uniformsOf(probe); Object.assign(this, rowOf(this.u));
+    const all = this.batch(kit, n, n * PLAIN[0], n * PLAIN[1] * 3, false), a = all.who.image.data as Float32Array; yield false;
+    const come: Drawn[] = []; let left = n;
     for (const [id, kid] of children.entries()) {
-      const look = lookOf(id); yield; if (this.gone) return;
+      const look = lookOf(id); yield false; if (this.gone) return;
       const figure = figureOf(look, wearOf(look)), body: Body = look.sex === "male" ? (kid ? "boy" : "m") : kid ? "girl" : "f", scale = look.height / 100 / this.poses.of[body].tall;
-      const d: Drawn = { id, at: -1, body, figure, scale, look, far: null, drape: new THREE.Vector4(), slot: null, asked: 0, now: { clip: "", from: 0, was: 0, fade: 0, high: 1, x: 0, z: 0 }, seen: false };
+      const d: Drawn = { id, at: -1, body, figure, scale, look, far: null, drape: new THREE.Vector4(), slot: null, asked: 0, now: { clip: "", from: 0, was: 0, fade: 0, high: 1, x: 0, z: 0 }, seen: false, since: 0 };
       this.people.push(d);
-      const take = (g: THREE.BufferGeometry): void => { d.far = g; left--; this.stats.sewn++; };
+      const take = (g: THREE.BufferGeometry): void => { d.far = g; come.push(d); this.stats.sewn++; };
       if (tailor && !tailor.lost) {
-        while (!tailor.free && !tailor.lost) { yield; if (this.gone) return; }
+        while (!tailor.free && !tailor.lost) { if (come.length) left -= yield* this.settle(come, all, a); else yield true; if (this.gone) return; }
         tailor.make({ figure, level: far, net: null, drape: null }, s => { if (this.gone) return; take(unpack(s ?? sew(kit, { figure, level: far, net: null, drape: null })).shape); });
-      } else { take(unpack(sew(kit, { figure, level: far, net: null, drape: null })).shape); yield; }
+      } else { take(unpack(sew(kit, { figure, level: far, net: null, drape: null })).shape); yield false; }
       if (this.gone) return;
+      if (come.length) left -= yield* this.settle(come, all, a); if (this.gone) return;
     }
-    while (left > 0) { yield; if (this.gone) return; }
-    // the pictures' rows and the meshes
-    const probe = this.probe = new PersonMaterial(kit), n = this.people.length; this.u = uniformsOf(probe);
-    Object.assign(this, rowOf(this.u));
-    let v = 0, i = 0; for (const d of this.people) { v += d.far!.attributes.position!.count; i += d.far!.index!.count; }
-    const all = this.batch(kit, n, v, i, false), a = all.who.image.data as Float32Array; yield;
-    for (const [k, d] of this.people.entries()) {
-      d.drape.copy(drapedAt(d.far!)); d.at = all.mesh.addInstance(all.mesh.addGeometry(d.far!)); all.mesh.setVisibleAt(d.at, false);
-      this.dress(d, d.far!, a, d.at); if (k < n - 1) { d.far!.dispose(); d.far = null; }
-      if (k % 4 === 3) { yield; if (this.gone) return; }
+    while (left > 0) { if (come.length) left -= yield* this.settle(come, all, a); else yield true; if (this.gone) return; }
+  }
+  /** those who've been sewn, put in with the rest (the first of them all: and the finer meshes' places made); how many */
+  private *settle(come: Drawn[], all: Batch, a: Float32Array): Generator<Wait, number, void> {
+    let n = 0;
+    for (let d = come.shift(); d; d = come.shift(), n++) {
+      const g = d.far!, v = g.attributes.position!.count, i = g.index!.count; d.drape.copy(drapedAt(g));
+      // (nobody's so large; if somebody were, there'd be room made)
+      if (v > all.mesh.unusedVertexCount || i > all.mesh.unusedIndexCount) all.mesh.setGeometrySize(all.mesh.geometry.attributes.position!.count + v * 8, all.mesh.geometry.index!.count + i * 8);
+      const at = all.mesh.addInstance(all.mesh.addGeometry(g)); all.mesh.setVisibleAt(at, false); this.dress(d, g, a, at); all.who.needsUpdate = true; d.at = at; d.since = this.clock;
+      if (!this.ready) { yield* this.finer(d, whole(g)); if (this.gone) return n; for (const b of this.batches) this.group.add(b.mesh); this.ready = true; }
+      g.dispose(); d.far = null; yield false; if (this.gone) return n;
     }
-    // (a place each for the finer meshes: anything stands in it till it's wanted)
-    const some = this.people[n - 1]!, fine = FINER.filter(f => far >= f.below).flatMap(f => Array.from({ length: this.o.mobile ? f.many : f.computer }, () => f));
-    if (fine.length) {
-      const near = this.batch(kit, fine.length, fine.reduce((q, f) => q + f.room[0], 0), fine.reduce((q, f) => q + f.room[1] * 3, 0), true), g = whole(some.far!); yield; if (this.gone) return;
-      for (const f of fine) { const id = near.mesh.addGeometry(g, f.room[0], f.room[1] * 3), at = near.mesh.addInstance(id); near.mesh.setVisibleAt(at, false); this.dress(some, g, near.who.image.data as Float32Array, at); this.slots.push({ at, id, level: far - f.below, of: null, room: f.room }); }
-    }
-    some.far!.dispose(); some.far = null; for (const b of this.batches) this.group.add(b.mesh);
-    this.ready = true;
+    return n;
+  }
+  /** a place each for the finer meshes: anybody's (`g`) stands in it till it's wanted */
+  private *finer(d: Drawn, g: THREE.BufferGeometry): Generator<Wait, void, void> {
+    const kit = this.assets.people!.kit, far = kit.levels - 1, fine = FINER.filter(f => far >= f.below).flatMap(f => Array.from({ length: this.o.mobile ? f.many : f.computer }, () => f)); if (!fine.length) return;
+    const near = this.batch(kit, fine.length, fine.reduce((q, f) => q + f.room[0], 0), fine.reduce((q, f) => q + f.room[1] * 3, 0), true); yield false; if (this.gone) return;
+    for (const f of fine) { const id = near.mesh.addGeometry(g, f.room[0], f.room[1] * 3), at = near.mesh.addInstance(id); near.mesh.setVisibleAt(at, false); this.dress(d, g, near.who.image.data as Float32Array, at); this.slots.push({ at, id, level: far - f.below, of: null, room: f.room }); }
   }
   private batch(kit: PeopleKit, n: number, v: number, i: number, near: boolean): Batch {
     const picture = (w: number): THREE.DataTexture => { const t = new THREE.DataTexture(new Float32Array(w * n * 4), w, n, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; };
@@ -231,13 +243,15 @@ export class Bodies {
 
   /** everybody not said to be anywhere (place) isn't drawn */
   begin(): void { this.stats.drawn = 0; for (const b of this.batches) b.mesh.visible = false; }
-  hide(id: number): void { const d = this.people[id]!; if (d.at >= 0) this.batches[0]?.mesh.setVisibleAt(d.at, false); if (d.slot) this.batches[1]!.mesh.setVisibleAt(d.slot.at, false); d.seen = false; d.now.clip = ""; d.now.fade = 0; }
+  /** is somebody sewn yet, to be placed? */
+  has(id: number): boolean { return (this.people[id]?.at ?? -1) >= 0; }
+  hide(id: number): void { const d = this.people[id]; if (!d) return; if (d.at >= 0) this.batches[0]?.mesh.setVisibleAt(d.at, false); if (d.slot) this.batches[1]!.mesh.setVisibleAt(d.slot.at, false); d.seen = false; d.now.clip = ""; d.now.fade = 0; }
   /**
    * Somebody, there (from the group's own middle), facing `yaw`, this way: `name` a way of pose.ts; `sat` 0 … 1 on
    * the way down to a seat; how much of the sun and of themselves shows.
    */
   place(id: number, x: number, y: number, z: number, yaw: number, name: string, sat: number, t: number, dt: number, gone: number, sun: number, show: number): void {
-    const d = this.people[id]!; if (!this.ready || d.at < 0) return;
+    const d = this.people[id]; if (!this.ready || !d || d.at < 0) return;
     const n = d.now, b = this.batches[d.slot ? 1 : 0]!, at = d.slot ? d.slot.at : d.at, a = b.now.image.data as Float32Array, o = at * 8;
     // (come into sight, or been put somewhere else: as they are, not on their way there from how they last stood)
     if (Math.abs(n.x - x) + Math.abs(n.z - z) > 1.5) { n.clip = ""; n.fade = 0; } n.x = x; n.z = z;
@@ -248,7 +262,7 @@ export class Bodies {
       row = this.rowAt(d, this.clip(d, name), t, gone); n.from = row;
       if (n.fade > 0) { n.fade = Math.max(0, n.fade - dt / FADE); k = n.fade * n.fade * (3 - 2 * n.fade); was = n.was; }
     }
-    a[o] = row; a[o + 1] = was; a[o + 2] = k; a[o + 3] = sun; a[o + 4] = show; b.now.needsUpdate = true;
+    a[o] = row; a[o + 1] = was; a[o + 2] = k; a[o + 3] = sun; a[o + 4] = Math.min(show, Math.max(0, t - d.since) / 0.8); b.now.needsUpdate = true;
     M.compose(P.set(x, y, z), Q.setFromAxisAngle(UP, yaw), S.setScalar(d.scale)); b.mesh.setMatrixAt(at, M); if (!d.seen) { b.mesh.setVisibleAt(at, true); d.seen = true; } b.mesh.visible = true;
     this.stats.drawn++;
   }

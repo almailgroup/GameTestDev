@@ -66,7 +66,7 @@ export class Poses {
   picture: THREE.DataTexture | null = null;
   rows = 0;
 
-  *bake(assets: CharacterAssets): Generator<void, void, void> {
+  *bake(assets: CharacterAssets): Generator<boolean, void, void> {
     const bodies: readonly Body[] = ["m", "f", "boy", "girl"];
     for (const b of bodies) for (const w of WAYS) if (b === "m" || b === "f" || w.kids) this.rows += w.n + 1;
     const out = new Uint16Array(this.rows * ACROSS * 4), H = THREE.DataUtils.toHalfFloat; this.hands = new Float32Array(this.rows * HELD);
@@ -74,10 +74,10 @@ export class Poses {
     for (const b of bodies) {
       const kid = b === "boy" || b === "girl", man = b === "m" || b === "boy", p = structuredClone(man ? personFor(965, { sex: "male", dress: "teeJeans" }) : personFor(12, { sex: "female", dress: "teeJeansF" }));
       // (only their bones are wanted: in as little as can be, unpacked a piece at a time)
-      p.look.wear!.figure.parts = man ? ["tshirt_m", "jeans_m", "sneakers_m"] : ["tshirt_f", "jeans_f", "sneakers_f"]; if (assets.people) for (const n of p.look.wear!.figure.parts) { assets.people.kit.piece(n); yield; }
+      p.look.wear!.figure.parts = man ? ["tshirt_m", "jeans_m", "sneakers_m"] : ["tshirt_f", "jeans_f", "sneakers_f"]; if (assets.people) for (const n of p.look.wear!.figure.parts) { assets.people.kit.piece(n); yield false; }
       Object.assign(p, { height: kid ? 156 : b === "m" ? 175 : 162, weight: 0, muscle: 0.1, shoulders: kid ? -0.6 : 0, legs: kid ? -1 : 0, arms: kid ? -0.7 : 0, head: 0, belly: 0, frame: 0, aged: 0 });
       const c = new Character(assets, p), kept: Kept = { clips: new Map(), tall: p.height / 100, s: c.scale }; this.of[b] = kept;
-      yield;
+      yield false;
       let mesh: THREE.SkinnedMesh | null = null; c.root.traverse(o => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) mesh ??= o as THREE.SkinnedMesh; });
       const sk = mesh!.skeleton, s = c.scale, head = c.bone("Head"), arms = (["l", "r"] as const).map(q => ({ thigh: c.bone(`upperarm_${q}`)!, calf: c.bone(`lowerarm_${q}`)!, foot: c.bone(`hand_${q}`)! })) as [Arm, Arm];
       for (const w of WAYS) {
@@ -95,7 +95,7 @@ export class Poses {
           if (kid && head) { head.scale.setScalar(1.3); head.updateMatrixWorld(true); }
         };
         for (let k = 0; k < 14; k++) pose(0, 0.1);
-        yield;
+        yield false;
         const clip: Clip = { row, n: w.n, time: span, stride: w.v ? c.strideOf(name) : 0, loop: !w.once }; kept.clips.set(w.name, clip);
         for (let k = 0; k <= w.n; k++) {
           pose(w.once ? k / w.n * 0.999 : (k % w.n) / w.n, 0);
@@ -104,13 +104,13 @@ export class Poses {
           phoneIn(arms[0].foot, s, T, Q1); T.applyMatrix4(INV); Q1.premultiply(Q2.setFromRotationMatrix(INV)); this.hands.set([T.x, T.y, T.z, Q1.x, Q1.y, Q1.z, Q1.w], row * HELD);
           gripAt(arms[1].foot, false, "cup", s, T).applyMatrix4(INV); this.hands.set([T.x, T.y, T.z], row * HELD + 7);
           row++;
-          if (k % 3 === 2) yield;
+          if (k % 3 === 2) yield false;
         }
         if (kid && head) head.scale.setScalar(1);
-        yield;
+        yield false;
       }
       c.dispose();
-      yield;
+      yield false;
     }
     const t = this.picture = new THREE.DataTexture(out, ACROSS, this.rows, THREE.RGBAFormat, THREE.HalfFloatType);
     t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;

@@ -34,7 +34,7 @@ export interface Soul {
   speed: number; gone: number;
   stance: Stance; /** sat down: 0 … 1 */ sat: number; sits: boolean;
   /** a case on wheels, a backpack, a trolley with bags on it; a board with a name */
-  case_: boolean; pack: boolean; trolley: boolean; board: string | null; /** a cleaner's cart before them; what's on the table before them */ cart: boolean; meal: "" | "tray" | "cup";
+  case_: boolean; pack: boolean; trolley: boolean; board: string | null; /** a cleaner's cart before them; what's on the table before them */ cart: boolean; meal: "" | "tray" | "cup"; /** the seat they have, or had last, is a chair at a table */ table: boolean;
   pace: number; dodge: number; side: number; stuck: number; /** keeping close to their way, s; where they were a moment ago, and when */ hug: number; mu: number; mv: number; mt: number; q: { of: Queue; s: number; du: number; dv: number; lag: number } | null;
   path: P2[]; seg: number; script: Generator<void, void, void> | null; /** on a moving stair or walk */ ride: number; busy: string; /** brought to where you are, and not seen yet */ moved: boolean;
 }
@@ -168,7 +168,7 @@ export class Folk {
   private soul(role: Role, sort: Sort, party: Party, r: () => number): Soul {
     const id = this.souls.length, s: Soul = {
       id, seed: Math.floor(r() * 1e9), role, sort, party, nth: party.all.length, child: false, woman: r() < 0.42, on: false, show: 0, going: false, level: 0, u: 0, v: 0, y: G, yaw: 0, speed: 0, gone: r() * 5,
-      stance: "easy", sat: 0, sits: false, case_: false, pack: false, trolley: false, board: null, cart: false, meal: "", pace: 1.1, dodge: 0, side: 0, stuck: 0, hug: 0, mu: 0, mv: 0, mt: 0, q: null, path: [], seg: 0, script: null, ride: -1, busy: "", moved: false,
+      stance: "easy", sat: 0, sits: false, case_: false, pack: false, trolley: false, board: null, cart: false, meal: "", table: false, pace: 1.1, dodge: 0, side: 0, stuck: 0, hug: 0, mu: 0, mv: 0, mt: 0, q: null, path: [], seg: 0, script: null, ride: -1, busy: "", moved: false,
     };
     party.all.push(s); this.souls.push(s); return s;
   }
@@ -589,13 +589,13 @@ export class Folk {
   /** sit down there, for as long as `till` says, and up again */
   private *sit(p: Soul, a: Place, till: (t: number) => boolean, snap = false): Generator<void, void, void> {
     const su = Math.sin(a.yaw), sv = Math.cos(a.yaw), at: P2 = [a.u + su * 0.16, a.v + sv * 0.16];
-    if (snap) { this.put(p, at[0], at[1], a.level, a.yaw); p.sat = 1; p.on = true; p.show = 1; }
+    if (snap) { this.put(p, at[0], at[1], a.level, a.yaw); p.table = a.kind === "table"; p.sat = 1; p.on = true; p.show = 1; }
     else {
       const f = this.front(a); if (!(yield* this.go(p, f[0], f[1], 0.35, 0)) || Math.hypot(p.u - f[0], p.v - f[1]) > 0.8) { this.let_(p, a); return; }
       yield* this.turn(p, a.yaw);
     }
     // (a case stands beside them; down they go, backwards onto it)
-    p.sits = true; p.busy = "sit"; const u0 = p.u, v0 = p.v; const table = a.kind === "table", h = this.o.hour(), doze = !table && !p.child && this.r() < (h < 6 || h > 23 ? 0.34 : 0.1), how = (): Stance => { const x = this.r(); return doze ? "doze" : table ? (x < 0.62 ? "eat" : x < 0.72 ? "phone" : "easy") : x < 0.5 ? "phone" : "easy"; };
+    p.sits = true; p.busy = "sit"; const u0 = p.u, v0 = p.v; const table = p.table = a.kind === "table", h = this.o.hour(), doze = !table && !p.child && this.r() < (h < 6 || h > 23 ? 0.34 : 0.1), how = (): Stance => { const x = this.r(); return doze ? "doze" : table ? (x < 0.62 ? "eat" : x < 0.72 ? "phone" : "easy") : x < 0.5 ? "phone" : "easy"; };
     p.stance = doze ? "easy" : how(); if (table && snap) p.meal = a.of === "food" ? "tray" : "cup";
     while (p.sat < 1) { const e = ease(p.sat); p.u = u0 + (at[0] - u0) * e; p.v = v0 + (at[1] - v0) * e; this.halt(p); this.face(p, a.yaw); yield; }
     p.u = at[0]; p.v = at[1]; p.speed = 0; if (table) p.meal = a.of === "food" ? "tray" : "cup"; if (doze) p.stance = "doze";

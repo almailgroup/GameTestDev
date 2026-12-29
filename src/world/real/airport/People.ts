@@ -29,8 +29,8 @@ export class People implements Dweller {
   private readonly kept: Kept[];
   private readonly near: [number, number][] = [];
   private readonly frustum = new THREE.Frustum();
-  private making: Generator<void, void, void> | null;
-  private t = 0; private fine = 0; private filled = false;
+  private making: Generator<boolean, void, void> | null;
+  private t = 0; private fine = 0; private filled = false; private made = false;
   private readonly sphere = new THREE.Sphere(new THREE.Vector3(), 1.15);
   private readonly solids: Solids | null; private live = false; private readonly me = { u: 0, v: 0, y: 0 };
   private hum: HallSound | null = null; private heardFor = 0; private readonly ear = { u: 0, v: 0, y: 0 };
@@ -61,8 +61,10 @@ export class People implements Dweller {
   }
   update(dt: number, now: { at: V3; camera: THREE.Camera; night: number; halls: ReadonlySet<Hall>; inside: Hall | null }): void {
     const t0 = performance.now(); this.camera = now.camera; this.halls = now.halls;
-    if (this.making && this.o.assets.people) {
-      if (this.making.next().done) { this.making = null; void this.o.compile?.(this.bodies.group).catch(() => {}); }
+    this.bodies.clock = this.t; if (this.making && this.o.assets.people) {
+      // (a slice a frame, so that whoever comes straight here finds them about soon; no longer when it's the tailor they wait for)
+      for (let r; ;) { r = this.making.next(); if (r.done) { this.making = null; break; } if (r.value || performance.now() - t0 > 2.5) break; }
+      if (this.bodies.ready && !this.made) { this.made = true; void this.o.compile?.(this.bodies.group).catch(() => {}); }
       this.stats.makeMaxMs = Math.max(this.stats.makeMaxMs, performance.now() - t0);
     }
     this.frustum.setFromProjectionMatrix(PV.multiplyMatrices(now.camera.projectionMatrix, now.camera.matrixWorldInverse));
@@ -93,7 +95,7 @@ export class People implements Dweller {
   private draw(dt: number, now: { camera: THREE.Camera; at: V3 }): void {
     const B = this.bodies, L = this.bags, C = now.camera.position, reach = this.o.mobile ? 62 : 125, T = this.t; B.group.visible = L.group.visible = true; B.begin(); L.begin(); this.near.length = 0;
     for (const p of this.folk.souls) {
-      const k = this.kept[p.id]!, w = p.on ? toWorld(p.u, p.v) : null; let see = false, d = 0;
+      const k = this.kept[p.id]!; if (!B.has(p.id)) continue; const w = p.on ? toWorld(p.u, p.v) : null; let see = false, d = 0;
       if (w) { d = Math.hypot(w[0] - C.x, w[1] - C.z, p.y + 1 - C.y); if (d < reach) { this.sphere.center.set(w[0], p.y + 0.95, w[1]); if (this.frustum.intersectsSphere(this.sphere)) { const h = this.terminal.hallAt(p.u, p.v, p.y); see = h ? this.halls.has(h) || d < 14 : true; } } }
       if (!see || !w) { if (k.seen) { B.hide(p.id); k.seen = false; } continue; }
       const x = w[0] - MID[0], z = w[1] - MID[1], yaw = p.yaw + TURN, out = p.level === 0 && p.v > 176 ? 0.6 : 0, s = Math.sin(yaw), c = Math.cos(yaw);
@@ -106,8 +108,8 @@ export class People implements Dweller {
       const size = B.people[p.id]!.scale, own = B.reachOf(p.id);
       L.put("dark", x + s * 0.16 * sat, p.y + 0.012, z + c * 0.16 * sat, yaw, 0, 0, 0.74 * size, 1, (0.74 + 0.25 * sat) * size);
       if (p.case_ && !p.child) {
-        // (pulled along behind, tipped; stood up beside them when they stop, or by the seat: its handle where their hand is, pose.ts HANDLES)
-        const pull = sat > 0 ? 0 : k.walk ? 1 : 0; k.tilt += (pull - k.tilt) * Math.min(1, dt * 5); const e = k.tilt, [r0, , a0] = HANDLES.stand, [r1, , a1] = HANDLES.pull, back = (-a0 - 0.1) * (1 - e) + (-a1 + 0.51) * e, side = sat > 0 ? 0.52 : r0 + (r1 - r0) * e;
+        // (pulled along behind, tipped; stood up beside them when they stop, by their chair, or before their knee where there's a bench: its handle where their hand is, pose.ts HANDLES)
+        const pull = sat > 0 ? 0 : k.walk ? 1 : 0; k.tilt += (pull - k.tilt) * Math.min(1, dt * 5); const e = k.tilt, [r0, , a0] = HANDLES.stand, [r1, , a1] = HANDLES.pull, up = (-a0 - 0.1) * (1 - e) + (-a1 + 0.51) * e, over = r0 + (r1 - r0) * e, back = up + ((p.table ? up : -0.68) - up) * sat, side = over + ((p.table ? 0.52 : 0.3) - over) * sat;
         const cx = x - (s * back + c * side) * own, cz = z - (c * back - s * side) * own; k.cyaw = yaw;
         L.put("case", cx, p.y, cz, k.cyaw, 0.62 * e, 0, own, own, own, k.case_); if (d < 45) L.put("dark", cx, p.y + 0.013, cz, k.cyaw, 0, 0, 0.62, 1, 0.5);
       }

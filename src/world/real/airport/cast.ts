@@ -25,14 +25,15 @@ export function looksOf(p: Soul): BodyParams {
   const r = rng(p.seed ^ 0x51ed27), family = p.party.all.length > 1 && p.sort !== "staff" && p.sort !== "crew", sex = p.woman ? "female" as const : "male" as const;
   const pick = <T>(l: readonly T[]): T => l[Math.floor(r() * l.length)]!;
   let dress: DressName;
-  // (everybody of a party is of one people, and dressed as they dress)
-  const lead = p.role === "leaves" || p.role === "lands" || p.role === "greets" ? groupOf(p) : undefined, of = (l: readonly DressName[]): DressName => { const mine = lead ? l.filter(d => fits(d, lead)) : l; return pick(mine.length ? mine : l); };
+  // (everybody of a party is of one people, and dressed as they dress; those who wait at the rail stand side by side for long: by turns, so that no two next to each other wear the same)
+  const lead = p.role === "leaves" || p.role === "lands" || p.role === "greets" ? groupOf(p) : undefined, of = (l: readonly DressName[]): DressName => { const mine = lead ? l.filter(d => fits(d, lead)) : l; const all = mine.length ? mine : l; return p.role === "greets" ? all[p.id % all.length]! : pick(all); };
   if (p.role === "clerk" || p.role === "keeper" && r() < 0.4) dress = p.woman ? (r() < 0.6 ? "blouseHijab" : "blouse") : "office";
   else if (p.role === "keeper") dress = p.woman ? pick(["tunicHijab", "longBlouse", "blouseHijab"]) : pick(["retail", "polo", "retail", "shirt"]);
   else if (p.role === "officer") dress = p.woman ? "blouseHijab" : "office";
   else if (p.role === "cleaner") dress = p.woman ? pick(["uniformF", "uniformHijab"]) : "cleaner";
   else if (p.role === "crew") dress = p.woman ? "blouse" : p.nth === 0 ? "suit" : "office";
-  else dress = p.child ? (p.woman ? of(["teeJeansF", "dress", "shirtDress"]) : of(["teeJeans", "hoodie", "teeJeans"])) : of((p.woman ? WOMEN : MEN)[p.sort] ?? MEN.resident!);
+  // (a bisht's for being received in: its cloth would be over the hands on a case or a trolley)
+  else dress = p.child ? (p.woman ? of(["teeJeansF", "dress", "shirtDress"]) : of(["teeJeans", "hoodie", "teeJeans"])) : of(((p.woman ? WOMEN : MEN)[p.sort] ?? MEN.resident!).filter(d => d !== "bisht" || p.role === "greets"));
   const traveller = p.role === "leaves" || p.role === "lands" || p.role === "greets", elder = p.sort === "pilgrim" && r() < 0.5, staff = !traveller && p.role !== "keeper";
   // (indoors: few have their dark glasses on still)
   const where = { sex, dress, place: "mall" as const, hour: 12, ...(lead ? { group: lead } : {}), ...(p.child ? { years: 18 } : elder ? { elder } : family && !elder ? { elder: false } : {}), travellers: traveller && p.role !== "greets" };
@@ -42,8 +43,8 @@ export function looksOf(p: Soul): BodyParams {
   if (!staff) for (let k = 1; k < 6 && [...kin.values()].some(o => sameLook(b, o)); k++) b = personFor((p.seed + Math.imul(k, 0x9e3779b1)) >>> 0, where);
   b = structuredClone(b); kin.set(p.id, b);
   const w = b.look.wear!;
-  // (what they carry is luggage.ts's: a pack on their back would be a second one)
-  w.figure.parts = w.figure.parts.filter(n => !(staff ? /^(backpack|crossbag|shoulderbag|toolbelt)_/ : /^backpack_/).test(n));
+  // (what they carry is luggage.ts's: a pack on their back would be a second one; and a bag at the hip's where the case's handle is)
+  w.figure.parts = w.figure.parts.filter(n => !(staff ? /^(backpack|crossbag|shoulderbag|toolbelt)_/ : p.role === "greets" ? /^backpack_/ : /^(backpack|shoulderbag)_/).test(n));
   if (staff) {
     const l = LIVERY[p.role === "clerk" ? (p.id % 5 === 0 ? "gate" : "clerk") : p.role as "officer" | "cleaner" | "crew"];
     b.look.top.color = w.dress === "suit" ? b.look.top.color : pick(l[0]); b.look.bottom.color = w.figure.parts.includes("coverall_m") ? b.look.top.color : l[1]; b.look.shoes = "#17181b";
