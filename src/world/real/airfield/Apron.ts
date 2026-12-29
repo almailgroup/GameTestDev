@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { LAYER_TRAFFIC, type Body, type BodyOptions, type Q4, type V3 } from "../../../engine/physics/PhysicsWorld";
 import { Kit } from "../../kit/Kit";
-import { bridges, reach, T_LONG, type Bridge } from "./bridges";
+import { reach, T_LONG, type Bridge } from "./bridges";
 import { TYPES } from "./fleet";
 import { standsOf, type Ops } from "./ops";
 import { SIZE, TUG, Turnrounds, type Drawn, type Kind } from "./turnround";
@@ -167,7 +167,7 @@ export class Apron {
 
   /** Each frame, after the traffic's moved. `seen`: what the camera sees */
   update(dt: number, ops: Ops, eye: THREE.Vector3, seen: THREE.Frustum, bodies: readonly { x: number; z: number }[]): void {
-    this.rounds.step(dt, ops, bodies); if (!this.rounds.ready || this.left.length) return;
+    this.rounds.step(dt, ops, bodies); if (!this.rounds.ready || this.left.length) return; this.group.visible = true;
     for (const m of this.many.values()) m.count = 0;
     this.stats.things = this.stats.kinds = 0;
     const scale = this.o.mobile ? 0.6 : 1, H = this.o.heightAt;
@@ -215,8 +215,7 @@ export class Apron {
     if (!had) this.bodies.set(i, list); else if (dt > 0) now.forEach((q, n) => { P.set(q.x, this.o.heightAt(q.x, q.z), q.z); w.moveKinematic(list[n]!.b, P, Q.setFromAxisAngle(UP, q.yaw), Math.max(dt, 1 / 120)); });
   }
   /** nothing of it there any more (the airport's far behind) */
-  hide(): void { for (const i of [...this.bodies.keys()]) this.solid(i, false, 0); }
-  get bridged(): number { return bridges().length; }
+  hide(): void { if (!this.group.visible) return; this.group.visible = false; for (const i of [...this.bodies.keys()]) this.solid(i, false, 0); }
 }
 const X = new THREE.Vector3(1, 0, 0), QX = new THREE.Quaternion();
 const HIGH: Record<Kind, number> = { power: 1.8, catering: 3.2, loader: 2.8, belt: 1.8, tractor: 2, cart: 2, dolly: 2.1, fuel: 2.6, steps: 2.4, tug: 1.5, lowtug: 0.7 };

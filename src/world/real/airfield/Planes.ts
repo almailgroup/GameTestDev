@@ -133,7 +133,7 @@ export class Planes {
     this.u.uDay.value = 0.35 + 0.65 * ENV.night.value;
     camera.updateMatrixWorld(); SEEN.setFromProjectionMatrix(PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.choose(eye, mine, far);
-    if (!far) { this.apron ??= new Apron({ scene: this.group, physics: this.o.physics, mobile: this.o.mobile, heightAt: this.o.heightAt }); if (this.apron.build(this.o.compile)) this.apron.update(dt, this.ops, eye, SEEN, bodies); }
+    if (!far) { this.apron ??= new Apron({ scene: this.group, physics: this.o.physics, mobile: this.o.mobile, heightAt: this.o.heightAt }); if (this.apron.build(this.o.compile)) this.apron.update(dt, this.ops, eye, SEEN, bodies); } else this.apron?.hide();
     for (const k of this.kinds.values()) if (k) k.mid.count = k.far.count = 0;
     this.shade!.clear(); this.pool!.clear();
     let lamp = 0;
