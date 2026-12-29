@@ -62,6 +62,7 @@ describe("sitting down", () => {
   it("is one way of sitting for every seat: a camp's cushions and chairs, a street's and a room's, and never two asked at once", () => {
     for (const [out, camp] of [[true, true], [false, true], [true, false]] as const) {
       const p = b.start(0, 0.9, 0), up = new Map<string, { text: { en: string }; act: () => void }>(), place = { yours: false };
+      b.hold(0.4);
       const rest = new Rest({
         input: { padHeld: () => false, keyHeld: () => false, padTapped: () => false, tapped: () => false, lastDevice: "keyboard" } as never, player: p, inside: () => [], cast: () => null,
         life: { freeSeat: () => (out ? { x: 0, z: 0, yaw: 0, place } : null) } as never, camp: () => (camp ? { x: 0.1, y: 0, z: 0, yaw: 0, low: 0.2, text: { en: "Sit by the fire", ar: "" } } : null),
