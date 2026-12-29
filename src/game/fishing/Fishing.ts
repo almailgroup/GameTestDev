@@ -58,7 +58,7 @@ export class Fishing {
   private spot: Spot | null = null; private place = { x: 0, z: 0 }; private yaw = 0; private aim = 0; private crouched = false; private packs = false;
   private fish: FishMesh | null = null; private caught: Caught | null = null; private readonly from = new THREE.Vector3(); private readonly fromQ = new THREE.Quaternion(); private kick = 0; private clock = 0; private turning = 0; private rumbleT = 0; private lookIn = 0; private near: Spot | null = null; private idle = 0; private rnd = Math.random;
   private readonly boxAt = new THREE.Vector3(); private readonly boxQ = new THREE.Quaternion(); private readonly ears: FishingHeard = { x: 0, z: 0, winds: 0, gives: 0, strain: 0, tension: 0 };
-  private readonly hint = document.createElement("div"); private hinted = ""; private readonly buttons = { reel: "Cast", busy: false, held: false, room: true };
+  private readonly hint = document.createElement("div"); private hinted = ""; private readonly buttons = { reel: "Cast", busy: false, held: false, room: true, on: false };
 
   constructor(private readonly o: FishingWorld) {
     this.state = o.save.part<Kept>({ name: "fishing", fresh: () => ({ box: [], knows: {}, told: false }), mend: raw => { const r = obj(raw), k = obj(r.knows); return { box: list(r.box, (c): Caught | null => { const id = FISH_IDS.find(i => i === c.id); return id ? { id, kg: num(c.kg, FISH[id].kg[1], 0.05, FISH[id].kg[2]) } : null; }).slice(0, BOX), knows: Object.fromEntries(Object.keys(k).slice(0, 12).map(n => [n, num(k[n], 0, 0, 99)])), told: r.told === true }; } });
@@ -73,7 +73,7 @@ export class Fishing {
   /** All of it handed over. */
   empty(): Caught[] { const all = this.state.box; this.state.box = []; this.o.save.touch(); this.box?.fill([]); return all; }
   /** the phone's buttons (null: he isn't fishing) */
-  get touch(): { reel: string; busy: boolean; held: boolean; room: boolean } | null { if (!this.on) return null; const b = this.buttons, s = this.tackle.stage; b.busy = this.phase !== "rod" && this.phase !== "held"; b.held = this.phase === "held"; b.room = this.state.box.length < BOX; b.reel = s === "up" || s === "back" ? "Cast" : s === "out" && this.tackle.taken ? "Strike" : "Reel"; return b; }
+  get touch(): { reel: string; busy: boolean; held: boolean; room: boolean; on: boolean } | null { if (!this.on) return null; const b = this.buttons, s = this.tackle.stage; b.busy = this.phase !== "rod" && this.phase !== "held"; b.held = this.phase === "held"; b.on = this.phase === "rod" && s === "fight"; b.room = this.state.box.length < BOX; b.reel = s === "up" || s === "back" ? "Cast" : s === "out" && this.tackle.taken ? "Strike" : "Reel"; return b; }
   heard(): FishingHeard | null { if (this.phase !== "rod") return null; const e = this.ears, k = this.tackle, p = this.o.player.character.root.position; e.x = p.x; e.z = p.z; e.winds = k.stage === "flying" ? 0 : k.winds; e.gives = k.stage === "flying" ? 0 : k.gives; e.strain = k.strain; e.tension = k.tension; return e; }
 
   // ---- beginning, and leaving off ------------------------------------------------------------------------------------
@@ -212,7 +212,7 @@ export class Fishing {
   private know(what: string): void { const n = this.state.knows[what] ?? 0; if (n < 9) { this.state.knows[what] = n + 1; this.o.save.touch(); } }
   private hints(k: Tackle, real: number): void {
     const { o } = this, dev = o.input.lastDevice, i = (p: Parameters<typeof handIcon>[0], key: string, t: string) => (dev === "controller" ? handIcon(p) : dev === "touch" ? `<b>${t}</b>` : `<kbd>${key}</kbd>`), new_ = (what: string, n = 3) => o.hints() && (this.state.knows[what] ?? 0) < n, s = k.stage; this.wordT -= real; let say: string | null = null;
-    if (this.phase === "held" && this.caught) { const c = this.caught, f = FISH[c.id]; say = `<span><strong>${o.say(f.name)}</strong> ${o.say(weighs(c.kg))}, ${Math.round(longOf(c))} cm</span>${this.t > 0.5 ? `${this.state.box.length < BOX ? "" : `<span>${o.say(T("the box is full", "الثلاجة متروسة"))}</span>`}<span>${i("B", "Z", "Let go")} ${dev === "touch" ? "" : o.say(T("Let it go", "هدها"))}</span>` : ""}`; }
+    if (this.phase === "held" && this.caught) { const c = this.caught, f = FISH[c.id]; say = `<span><strong>${o.say(f.name)}</strong> ${o.say(weighs(c.kg))}, ${Math.round(longOf(c))} cm</span>${this.t > 0.5 ? `${this.state.box.length < BOX ? "" : `<span>${o.say(T("the box is full", "الثلاجة متروسة"))}</span>`}${dev === "touch" ? "" : `<span>${i("B", "Z", "Let go")} ${o.say(T("Let it go", "هدها"))}</span>`}` : ""}`; }
     else if (this.wordT > 0 && this.word) say = o.say(this.word);
     else if (this.phase === "rod" && !this.fresh && !this.packs) {
       if ((s === "up" || s === "back") && new_("cast")) say = s === "up" ? `Hold ${i("RT", "Space", "Cast")} to draw back, let go to cast` : "The further back, the further out"; else if (s === "out" && new_("set")) say = k.taken ? `${i("RT", "Space", "Strike")} now, while it's under` : "Wait till the float goes under"; else if (s === "fight" && new_("keep", 2) && new_("let", 2)) say = k.strain > 0.35 ? "Ease off: let it run" : `Hold ${i("RT", "Space", "Reel")} to reel it in${dev === "touch" ? "" : `, ${i("LS", "A D", "")} leans the rod`}`; else if (s === "up" && this.t < 12 && new_("cast", 6)) say = `${i("B", "Z", "Put away")} puts the rod away`;

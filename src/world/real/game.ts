@@ -857,7 +857,7 @@ export async function startReal(s: Shared): Promise<void> {
     });
  const beside = (id: string, u: number, v: number, yaw: number) => { const s = sites.find(q => q.id === id); if (!s) return []; const [x, z] = sitePoint(s, u, v); return [{ x, z, yaw: s.yaw + yaw }]; };
     stalls = new FishStalls({
-      scene, player, stalls: [...beside("fishmarket", -24, 23, 0), ...beside("fahaheel-fish", 86, 60, 0)], ready: (x, z) => rw.isLoaded(x, z), ground: (x, z) => { const y = floorAt(x, z); return probe.groundY(x, y + 1.6, z, 3) ?? y; },
+      scene, player, stalls: [...beside("fishmarket", -24, 23, 0), ...beside("fahaheel-fish", 93, 67.5, 0)], ready: (x, z) => rw.isLoaded(x, z), ground: (x, z) => { const y = floorAt(x, z); return probe.groundY(x, y + 1.6, z, 3) ?? y; },
       solid: (at, yaw, w, h, d) => { const b = solids.addBox({ x: w, y: h, z: d }, { x: at.x, y: at.y + h / 2, z: at.z }, { rotation: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) } }); return () => solids.remove(b); },
       come: (at, face) => mine.world.stranger(at, face), tell: t => f.tell("them", t), toast: t => hud.toast(own.settings.pick(t)), prompt: (key, p) => mine.world.prompt(key, p), day: () => own.clock.day, hour: () => env.timeOfDay,
       catch: () => fishing?.catch ?? [], sold: () => fishing?.empty() ?? [], rods: () => own.stuff.has("rod"), rod: () => own.stuff.add("rod"), pay: (what, fils) => own.money.pay(own.money.ref("fish"), what, fils), earn: (what, fils) => { own.money.earn(own.money.ref("fish"), what, fils); },

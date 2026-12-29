@@ -29,7 +29,7 @@ export interface TouchState {
   /** aboard a boat (`off`: he can get off it) */
   boat?: { off: boolean; fish?: boolean } | null;
   /** the rod's in his hands: what holding the reel's button does now, whether there's a catch held up, and room in the box for it */
-  fish?: { reel: string; busy: boolean; held: boolean; room: boolean } | null;
+  fish?: { reel: string; busy: boolean; held: boolean; room: boolean; /** one's on the line */ on?: boolean } | null;
   /** aboard the ferry: there's looking round, and hurrying it along */
   ferry?: boolean;
   /** a plane's near enough to get into */
@@ -207,8 +207,8 @@ const GROUPS: Record<Mode, ButtonSpec[]> = {
   ],
   // (one button under the thumb, held and let go of: it says what it does)
   fish: [
-    { label: "Put away", key: "KeyZ", cls: "small away", when: s => !!s.fish && !s.fish.held && !s.fish.busy },
-    { label: "Let go", key: "KeyZ", cls: "small away", when: s => !!s.fish?.held },
+    { label: "Put away", key: "KeyZ", cls: "small away", when: s => !!s.fish && !s.fish.held && !s.fish.busy && !s.fish.on },
+    { label: "Let go", key: "KeyZ", cls: "small away", when: s => !!s.fish && (s.fish.held || !!s.fish.on) },
     { label: "Keep", key: "KeyE", icon: ICON.fish, cls: "accent small keep", when: s => !!s.fish?.held && s.fish.room },
     { label: "Cast", key: "Space", hold: true, cls: "big reel", when: s => !!s.fish && !s.fish.held && !s.fish.busy },
   ],
