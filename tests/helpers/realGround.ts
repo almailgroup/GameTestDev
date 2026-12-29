@@ -6,19 +6,22 @@ import { decodeBuildings } from "../../src/world/real/blocks";
 import { InlineBuilder } from "../../src/world/real/builder";
 import { RealWorld, type RealSource } from "../../src/world/real/RealWorld";
 import { decodeTile, TerrainGrid } from "../../src/world/real/tiles";
+import { RealSites } from "../../src/world/real/RealSites";
+import { decodeShore } from "../../src/world/real/shore";
+import { allSites } from "../../src/world/real/sites";
 import type { RealIndex } from "../../src/world/real/types";
 
 const DIR = "public/assets/real/";
 
-/** Real-size Kuwait round a point, headless: the streamed world itself with the real tiles, on a real physics world. */
-export async function realGround(x: number, z: number, blocks = true): Promise<{ rw: RealWorld; physics: PhysicsWorld; scene: THREE.Scene }> {
+/** Real-size Kuwait round a point, headless: the streamed world itself with the real tiles, on a real physics world. `sea`: with its kinds of shore, its breakwaters and piers, and the landmarks (whose builders lay their own). */
+export async function realGround(x: number, z: number, blocks = true, sea = false): Promise<{ rw: RealWorld; physics: PhysicsWorld; scene: THREE.Scene }> {
   const index = JSON.parse(readFileSync(DIR + "index.json", "utf8")) as RealIndex;
   const grid = TerrainGrid.fromBytes(index.terrain, readFileSync(DIR + "terrain.bin"));
   const bidx = JSON.parse(readFileSync(DIR + "buildings/index.json", "utf8")) as { tiles: [number, number][] };
   const load = async (i: number, j: number) => { try { return decodeBuildings(readFileSync(`${DIR}buildings/${i}_${j}.bin`)); } catch { return null; } };
   const source: RealSource = {
     index, grid, overview: null, loadTile: async (i, j) => { try { return decodeTile(readFileSync(`${DIR}tiles/${i}_${j}.bin`)); } catch { return null; } },
-    bare: { kind: "grid", terrain: index.terrain, heights: grid.heights }, fixture: false, buildings: blocks ? new Set(bidx.tiles.map(([i, j]) => `${i}_${j}`)) : null, loadBuildings: load,
+    bare: { kind: "grid", terrain: index.terrain, heights: grid.heights }, fixture: false, ...(sea ? { shore: decodeShore(readFileSync(DIR + "shore.bin")) } : {}), buildings: blocks ? new Set(bidx.tiles.map(([i, j]) => `${i}_${j}`)) : null, loadBuildings: load,
   };
   const physics = await PhysicsWorld.create(), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, 0.1, 4000);
   cam.position.set(x, grid.heightAt(x, z) + 3, z);
@@ -26,9 +29,11 @@ export async function realGround(x: number, z: number, blocks = true): Promise<{
     scene, physics: physics as never, renderer: null, mobile: false, source, builder: new InlineBuilder((a, b) => grid.heightAt(a, b)),
     blocks: blocks ? new InlineBlocks(load) : null, rings: { near: 500, far: 700, hysteresis: 100 }, blockRings: { lod0: 350, give: 100 }, budget: 1000, physicsAdd: 260, physicsKeep: 420,
   });
+  const rs = sea ? new RealSites({ scene, world: rw, physics: physics as never, lamps: null, near: 700, mid: 700, physicsRange: 400, budget: 1000 }, allSites([], index.borders)) : null;
   let quiet = 0;
   for (let k = 0; k < 900 && quiet < 12; k++) {
     rw.update({ x, z }, cam, 1 / 60, [{ x, z }]);
+    rs?.update({ x, z }, [{ x, z }], cam.position);
     await new Promise(r => setTimeout(r));
     quiet = rw.isLoaded(x, z) && rw.stats.pending === 0 && rw.stats.blocksPending === 0 && rw.stats.fetching === 0 ? quiet + 1 : 0;
   }

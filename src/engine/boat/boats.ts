@@ -47,7 +47,7 @@ export const BOATS: Record<BoatKind, BoatSpec> = {
   speedboat: {
     kind: "speedboat", name: { en: "Speedboat", ar: "طرّاد سريع" }, length: 7.4, beam: 2.45, mass: 1750, draft: 0.42, rail: 0.86, top: 23.5, hump: 4.3,
     push: 0.4, fade: 0.42, astern: 0.3, spool: 0.55, rpm: [750, 5400], drive: { z: -3.75, y: -0.5, swing: 0.5 }, rudder: 0.8, turn: [0.62, 0.72, 1.5], grip: 0.17, hold: 1, steady: [0.5, 0.02],
-    lean: 0.42, plane: 0.8, squat: 0.075, cuts: 0.72, helm: { at: [-0.52, 0.62, -0.35], way: "sit" },
+    lean: 0.42, plane: 0.8, squat: 0.075, cuts: 0.72, helm: { at: [-0.52, 0.72, -0.36], way: "sit" },
   },
   jetski: {
     kind: "jetski", name: { en: "Jet Ski", ar: "جت سكي" }, length: 3.3, beam: 1.2, mass: 430, draft: 0.26, rail: 0.42, top: 27, hump: 3.1,
