@@ -363,7 +363,8 @@ export class Manners {
         break;
       }
       case "heart":
-        chest.getWorldPosition(T).addScaledVector(F, 0.135 * s).addScaledVector(R, 0.055 * s).y -= 0.01 * s;
+        // (flat on the cloth over it, not in it: a woman's stands further off the bone)
+        chest.getWorldPosition(T).addScaledVector(F, (c.params.sex === "female" ? 0.262 : 0.236) * s).addScaledVector(R, 0.055 * s).y -= 0.01 * s;
         FING.copy(R).negate().addScaledVector(UP, 0.45);
         PALM.copy(F).negate();
         POLE.copy(R).addScaledVector(UP, -0.9);

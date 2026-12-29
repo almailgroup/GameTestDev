@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Character } from "../src/engine/character/Character";
 import type { CharacterAssets } from "../src/engine/character/assets";
 import { personFor } from "../src/engine/character/people/look";
+import type { Cloak } from "../src/engine/character/people/cloak";
 import { playerBody } from "../src/engine/character/people/player";
 import { Crowd, IDLE_BREAKS } from "../src/playground/crowd/Crowd";
 import { actAssets, Bench } from "./helpers/bench";
@@ -108,4 +109,20 @@ describe("the hands of somebody in a robe", () => {
     const bad = clips.map((c, k) => [Math.max(...most[k]!), Math.max(...sum[k]!) / n, `${c} ${crowd.people[k]!.c.params.look.wear!.dress}`] as const).filter(([m, a]) => m > 0.15 || a > 0.05);
     expect(bad).toEqual([]);
   }, 180000);
+});
+
+describe("the robe of somebody sitting", () => {
+  it("goes over the knees and down, with the feet drawn back too: no lump of it hung on the front of a shin", async () => {
+    const b = await Bench.make(assets, playerBody("dishdasha", 965, false)), p = b.start(-10, 0.95, 0), robe = new RobeOverHands(p.character), see = () => { robe.frame(); return false; };
+    b.hold(0.4, {}, "stand", see);
+    expect(p.sitDown({ x: -10, y: 0, z: 0, yaw: 0 })).toBe(true);
+    b.hold(5, {}, "sit", see);
+    // (over the thighs and the knees it lies as they do: 19 cm from there, a hand's length down the shin, before)
+    const { p: at, aim, drape: { cols } } = (p.character as unknown as { person: { cloak: { p: Float64Array; aim: Float64Array; drape: Cloak["drape"] } } }).person.cloak, y = (q: number) => at[(5 * cols + q) * 3 + 1]!;
+    let mean = 0, most = 0;
+    for (let q = 0; q < cols; q++) mean += y(q) / cols;
+    for (let q = 0; q < cols; q++) if (y(q) > mean) for (let i = (4 * cols + q) * 3; i < 9 * cols * 3; i += cols * 3) most = Math.max(most, Math.hypot(at[i]! - aim[i]!, at[i + 1]! - aim[i + 1]!, at[i + 2]! - aim[i + 2]!));
+    expect(most).toBeLessThan(0.13);
+    b.p.dispose();
+  }, 90000);
 });

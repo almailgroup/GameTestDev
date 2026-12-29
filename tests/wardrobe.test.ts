@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { describe, expect, it } from "vitest";
+import { DRESSES } from "../src/engine/character/people/dresses";
 import { PeopleKit } from "../src/engine/character/people/kit";
 
 const people = "public/assets/characters/people/";
@@ -230,7 +231,7 @@ describe("the abaya's cuts", () => {
 describe("what is worn and carried", () => {
   it.skipIf(!now)("is cheap: under 400 triangles near, 60 on a phone, a box or nothing far off", () => {
     const carried = kit.names.filter(n => /^(watch|ring|lanyard|crossbag|backpack|toolbelt|shoulderbag|pen)_/.test(n));
-    expect(carried.length).toBe(15);
+    expect(carried.length).toBe(14);
     for (const n of carried) {
       const t = triangles(kit, n);
       expect(t[0], n).toBeLessThanOrEqual(400);
@@ -295,7 +296,7 @@ describe("what is worn and carried", () => {
   it.skipIf(!now)("an open abaya's sleeves end past every cuff worn in them, near and in the middle distance", () => {
     for (const l of [0, 1]) for (const S of [1, -1]) {
       const end = (n: string) => Math.max(...points(n, l).filter(p => p[0] * S > 0.3).map(p => p[0] * S));
-      for (const n of ["dress_f_shirt", "tunic_f", "blouse_f_long"]) expect(end(n), `${n}, level ${l}`).toBeLessThan(end("abaya_open") - 0.004);
+      for (const n of DRESSES.abayaOpen.oneOf![1]!.flatMap(([, p]) => p).map(p => p.split("?")[0]!).filter(n => /^(dress|blouse|tunic|shirt)/.test(n))) expect(end(n), `${n}, level ${l}`).toBeLessThan(end("abaya_open") - 0.004);
     }
   });
 

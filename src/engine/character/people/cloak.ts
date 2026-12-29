@@ -670,7 +670,8 @@ export class Cloak {
             // through the leg: back out on its own side, straight off the leg (not down it: a stride too long
             // for the robe draws its hem up the shin, and it mustn't slip under the foot instead)
             // (the front of the thigh, over a calf thrown up behind, isn't through that calf)
-            if (part === 1 && y > knee && en < -R - 0.05) continue;
+            // (nor, sitting with the feet drawn back, is what lies over the knee: pushed out by the shin, it was a lump hung on the front of that)
+            if (part === 1 && y > knee && (en < -R - 0.05 || (this.seat > 0.5 && along < 0))) continue;
             // (nor is the skirt below the knee through the raised thigh it hangs from: that lifted all of it, down to the hem,
             // into a lump on top of the knee. The thread or so just below still is: a knee swung up fast takes that with it)
             if (part === 0 && y < knee - 0.06 && en < -R * 0.3) continue;
