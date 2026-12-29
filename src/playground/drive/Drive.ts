@@ -1560,6 +1560,8 @@ export class Drive {
     const list: VehicleSpot[] = [], cars: Car[] = [];
     for (const c of this.cars) {
       if (c.carried || c.kept || (c.pos.x - p.x) ** 2 + (c.pos.z - p.z) ** 2 > 100) continue;
+      // (a buggy or a quad gone over: back on its wheels first, game/camp/SandHire.ts)
+      if (isSandKind(c.kind.name) && uprightness(c.rot) < 0.5) continue;
       list.push({ x: c.pos.x, y: c.pos.y, z: c.pos.z, yaw: yawOf(c.rot), length: c.spec.length, width: c.spec.width, speed: this.speedOf(c) });
       cars.push(c);
     }

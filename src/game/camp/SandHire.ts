@@ -98,7 +98,7 @@ export class SandHire {
     if (row.who || !open || d > 85 || (row.wait -= dt) > 0) return;
     row.wait = 2;
     const { x, z, yaw } = row.keeper, you = this.o.you();
-    if (Math.hypot(x - you.x, z - you.z) < 1.5 || d < 60 && this.since > 4 && this.o.seen(x, z)) return; // (come upon all at once, by the map: he's there already)
+    if (Math.hypot(x - you.x, z - you.z) < 1.5 || d < 60 && this.since > 8 && this.o.seen(x, z)) return; // (come upon all at once, by the map: he's there already)
     row.who = this.o.come({ x, z }, yaw);
     row.who?.stand(yaw);
   }
