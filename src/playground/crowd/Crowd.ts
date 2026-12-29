@@ -12,6 +12,7 @@ import { FACE_SEEN, FaceLife, faceHabitOf, type FaceNow } from "../../engine/cha
 import { Bearing, BRIEF, covered, habitFor, type Habit, type Rest } from "../../engine/animation/Bearing";
 import { GaitLayer, type GaitNow } from "../../engine/motion/GaitLayer";
 import { tiltHips, uprightFor } from "../../engine/animation/Posture";
+import { SEAT_HZ, seatPath } from "../../engine/character/seat";
 import { Awareness, type Threat } from "../../engine/animation/Awareness";
 import { GroundClamp } from "../../engine/animation/GroundClamp";
 import { HitSpring } from "../../engine/animation/HitSpring";
@@ -320,7 +321,7 @@ const GAIT_SEEN = 45;
 /** somebody out of sight this far from you isn't posed at all, m */
 const UNSEEN = 5;
 /** how often a second the path of somebody sitting down is kept; an angle brought within half a turn */
-const SEAT_HZ = 15, wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 const LOOK = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
 /**
@@ -972,29 +973,10 @@ export class Crowd {
     return true;
   }
 
-  /**
-   * A sitting-down (or getting-up) clip's own path over the ground, as the seat sees it: [to the sitter's left,
-   * ahead of them, turned from how they'll sit] `SEAT_HZ` times a second, in metres for somebody of the rig's own
-   * height and radians. A sitting-down clip's is from where it ends; a getting-up clip's from where it begins.
-   */
+  /** a sitting-down (or getting-up) clip's own path over the ground (seat.ts) */
   private seatPath(w: Walker, name: string, up = false): Float32Array | null {
     let path = this.seatPaths.get(name);
-    if (path !== undefined) return path;
-    const clip = w.c.clip(name), u = clip?.userData as { root?: { p: ArrayLike<number>; yaw: ArrayLike<number> }; fps?: number } | undefined;
-    path = null;
-    if (clip && u?.root && u.root.yaw.length > 1) {
-      const { p, yaw } = u.root, fps = u.fps ?? 30, last = yaw.length - 1, o = up ? 0 : last, n = Math.floor(clip.duration * SEAT_HZ) + 1;
-      const c = Math.cos(yaw[o]!), sn = Math.sin(yaw[o]!);
-      path = new Float32Array(n * 3);
-      let turn = 0;
-      // (from the end it's measured from, so the turn's counted on round and never jumps by a whole one)
-      for (let j = 0; j < n; j++) {
-        const i = up ? j : n - 1 - j, f = Math.min(last, Math.round(i / SEAT_HZ * fps)), x = p[f * 3]! - p[o * 3]!, z = p[f * 3 + 2]! - p[o * 3 + 2]!;
-        turn += wrap(yaw[f]! - yaw[o]! - turn);
-        path[i * 3] = x * c - z * sn; path[i * 3 + 1] = x * sn + z * c; path[i * 3 + 2] = turn;
-      }
-    }
-    this.seatPaths.set(name, path);
+    if (path === undefined) this.seatPaths.set(name, path = seatPath(w.c, name, up));
     return path;
   }
 
@@ -2444,6 +2426,26 @@ export class Crowd {
   }
 
   /** A blow lands: their body becomes physics (if it isn't), takes the push and loses balance. */
+  /** Pushed away from `from`, both hands on the chest, with `n` N·s: back a step or two, seldom down. */
+  shove(w: Walker, from: THREE.Vector3, n: number): void {
+    if (w.away || w.mode === "getup" || w.mode === "held" || (w.active && w.active.state !== "balance")) return;
+    const p = w.c.root.position, d = Math.hypot(p.x - from.x, p.z - from.z) || 1;
+    w.bumped = 1.2;
+    w.from.copy(from);
+    w.balance += 0.2;
+    const chest = w.c.bone("spine_03")?.getWorldPosition(new THREE.Vector3()) ?? p.clone().setY(p.y + 1.3);
+    this.blow(w, new THREE.Vector3((p.x - from.x) / d, 0.06, (p.z - from.z) / d).multiplyScalar(n), chest, w.balance >= 1 ? 1 : 0.45);
+    if (w.balance >= 1) w.balance = 0;
+  }
+
+  /** Done for: driven back the way of `dir` at `v` m/s into what's behind them, and down it they go. */
+  finish(w: Walker, dir: THREE.Vector3, v: number): void {
+    if (w.away || w.mode === "held") return;
+    const chest = w.c.bone("spine_03")?.getWorldPosition(new THREE.Vector3()) ?? w.c.root.position.clone().setY(w.c.root.position.y + 1.3);
+    w.balance = 0;
+    this.blow(w, new THREE.Vector3(dir.x, 0, dir.z).normalize().multiplyScalar(w.c.mass * v), chest, 1);
+  }
+
   private blow(w: Walker, j: THREE.Vector3, at: THREE.Vector3, stun: number): void {
     this.alarm(w.c.root.position, w);
     w.punch?.cancel();

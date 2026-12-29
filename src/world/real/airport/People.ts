@@ -37,7 +37,7 @@ export class People implements Dweller {
   private camera: THREE.Camera | null = null; private halls: ReadonlySet<Hall> = new Set();
   readonly stats = { drawn: 0, simMs: 0, drawMs: 0, makeMaxMs: 0 };
 
-  constructor(private readonly terminal: Terminal, private readonly o: { assets: CharacterAssets; mobile: boolean; hour(): number; prays?(): boolean; sound?(): { ctx: AudioContext; out: AudioNode } | null; physics?: PhysicsWorld; compile?: (o: THREE.Object3D) => Promise<unknown> }) {
+  constructor(private readonly terminal: Terminal, private readonly o: { assets: CharacterAssets; mobile: boolean; hour(): number; /** where you're sat, if you are */ perch?(): { x: number; y: number; z: number } | null; prays?(): boolean; sound?(): { ctx: AudioContext; out: AudioNode } | null; physics?: PhysicsWorld; compile?: (o: THREE.Object3D) => Promise<unknown> }) {
     const d = terminal.data!;
     this.folk = new Folk(d, { max: o.mobile ? 160 : 340, seed: 77, ways: { ask: (level, a, b, taste, then) => terminal.way(level, a, b, taste, then) }, flights: terminal.flights, hour: o.hour, seen: (u, v, y) => this.sees(u, v, y), ...(o.prays ? { prays: o.prays } : {}) });
     this.bodies = new Bodies(o.assets, { mobile: o.mobile });
@@ -48,6 +48,11 @@ export class People implements Dweller {
     terminal.group.add(this.bodies.group, this.bags.group);
   }
 
+  /** seats within `r` nobody has, for you to sit on */
+  seats(x: number, y: number, z: number, r: number): { kind: string; x: number; y: number; z: number; yaw: number }[] {
+    if (!this.live || !this.filled) return []; const p = toLocal(x, z);
+    return this.folk.spare(p[0], p[1], y, r).map(a => { const w = toWorld(a.u, a.v); return { kind: a.kind, x: w[0], y: a.y, z: w[1], yaw: a.yaw + TURN }; });
+  }
   /** is that place before the camera, in a hall that's drawn, and near enough to be noticed? */
   private sees(u: number, v: number, y: number): boolean {
     const c = this.camera; if (!c) return false;
@@ -66,6 +71,7 @@ export class People implements Dweller {
     this.live = live; if (!live) { this.bodies.group.visible = this.bags.group.visible = false; return; }
     if (!this.filled) { this.filled = true; this.folk.fill(); this.terminal.stats.slow.push(`fill ${(performance.now() - t0).toFixed(0)}`); }
     Object.assign(this.me, { u: p[0], v: p[1], y: now.at.y });
+    const sat = this.o.perch?.() ?? null, q = sat && toLocal(sat.x, sat.z); this.folk.have(sat && q && { u: q[0], v: q[1], y: sat.y });
     this.t += dt; this.folk.tick(dt, { u: p[0], v: p[1], y: now.at.y }); this.stats.simMs += (performance.now() - t0 - this.stats.simMs) * 0.05;
     this.light(now.night); this.listen(dt, p, now.at.y, !!now.inside);
     const t1 = performance.now(); if (this.bodies.ready) this.draw(dt, now); this.stats.drawMs += (performance.now() - t1 - this.stats.drawMs) * 0.05;

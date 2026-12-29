@@ -9,7 +9,7 @@ export const C = {
   paving: "#c9c1b0",
   pavingGrey: "#b4b0a8",
   sand: "#c2ab80",
-  gravel: "#b9a27a",
+  gravel: "#b3a287",
   grass: "#5d6e34",
   /** kerbs, painted yellow and black, or plain */
   kerbYellow: "#d9b62c",
@@ -78,6 +78,37 @@ export function hash(n: number): number {
   h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** a street's own number: the same all along it (its name's, or its way's where it has none) */
+export function streetHash(r: TileRoad): number {
+  if (!r.name) return hash(r.way);
+  let h = 7;
+  for (let i = 0; i < r.name.length; i++) h = (Math.imul(h, 31) + r.name.charCodeAt(i)) | 0;
+  return hash(h);
+}
+
+/** how old a street's asphalt looks, 1 (just laid) to 14; 15: broken away at its edges (nobody keeps it up). The main roads are relaid more often */
+export function ageOf(r: TileRoad, urban: boolean): number {
+  const st = styleOf(r.cls), h = streetHash(r);
+  if (r.cls === "service") return urban ? 5 + Math.floor(h * 8.9) : 15;
+  if (!urban && !st.fast && st.rank >= 5) return h < 0.6 ? 15 : 11;
+  const [lo, hi] = st.fast ? [2, 7] : st.rank < 4 ? [2, 9] : st.rank < 5 ? [3, 11] : [2, 13];
+  return lo + Math.floor(h * (hi - lo + 0.99));
+}
+
+/**
+ * How the blocks of a pavement are laid (roadLook.ts): 1 … 7 plain with a border, 8 … 15 with a band across it
+ * every few metres; odd ones in herringbone, even in rows; and by pairs grey, buff with red, grey with red, sand with dark grey.
+ */
+export function pavingOf(n: number): number {
+  const h = hash(n ^ 0x51ab), way = h < 0.4 ? 0 : h < 0.62 ? 1 : h < 0.82 ? 2 : 3, look = way * 2 + (hash(n + 77) < 0.55 ? 1 : 0) + (hash(n + 191) < 0.3 ? 8 : 0);
+  return look || 2;
+}
+/** what's planted in a bed: 1 … 5 grass, 6 … 10 gravel, 11 … 15 watered soil */
+export function bedOf(n: number): number {
+  const h = hash(n ^ 0x3c5e);
+  return h < 0.42 ? 3 : h < 0.55 ? 7 : h < 0.68 ? 9 : 13;
 }
 
 /** a residential street has a centre line about half the time (the same street the same everywhere) */

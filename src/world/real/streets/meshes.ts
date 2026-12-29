@@ -6,7 +6,7 @@
  */
 import * as THREE from "three";
 import { lit } from "../../env/shared";
-import { ROAD_SPAN, roadMaterial, Surface, surfaceOf } from "../../kuwait/roadLook";
+import { ROAD_SPAN, roadCode, roadMaterial, roadTextures, Surface, surfaceOf } from "../../kuwait/roadLook";
 import { type Poly, S } from "./poly";
 import { H, KERB_W } from "./style";
 
@@ -49,6 +49,10 @@ export interface MeshArrays {
   cast: boolean;
 }
 
+/** how a flat piece looks (roadLook.ts): its kind (else by its colour), its look (style.ts ageOf, pavingOf, bedOf), how far on along the band its pattern starts, how worn it is by braking at a place along it (0 … 1) */
+export interface Finish { kind?: Surface; look?: number; along?: number; wear?: (s: number) => number }
+const PLAINLY: Finish = {};
+
 /** the flat surfaces, lowest layer first (drawn in that order, so far off the later one wins) */
 export class FlatBuilder {
   private readonly pos = f32(1 << 15);
@@ -59,21 +63,23 @@ export class FlatBuilder {
   constructor(n: number) { for (let i = 0; i < n; i++) this.idx.push(u32(1 << 13)); }
   triangles = 0;
 
-  /** a convex polygon (y as stored), facing up, in a colour; `w`: its band's width (0: none) */
-  add(p: Poly, layer: number, colour: string, w: number): void {
+  /** a convex polygon (y as stored), facing up, in a colour; `w`: its band's width (0: none); `f`: how it looks */
+  add(p: Poly, layer: number, colour: string, w: number, f: Finish = PLAINLY): void {
     const v = p.v, n = v.length / S;
     if (n < 3) return;
-    const [r, g, b, kind] = colourOf(colour), wq = w > ROAD_SPAN || w <= 0 ? 0 : w;
+    const [r, g, b, kind0] = colourOf(colour), wq = w > ROAD_SPAN || w <= 0 ? 0 : w;
+    // (its widths in sixteenths of a metre where they fit, in quarters where they don't)
+    const fine = wq > 0 && wq < 15.9, unit = fine ? 16 : 4, kind = roadCode(f.kind ?? kind0 as Surface, f.look ?? 0, fine), along = f.along ?? 0, wear = f.wear;
     const P = this.pos, Cc = this.col, R = this.road, Ss = this.s, I = this.idx[layer]!;
     const base = P.n / 3;
     P.reserve(n * 3); Cc.reserve(n * 3); R.reserve(n * 4); Ss.reserve(n); I.reserve((n - 2) * 3);
-    const cr = Math.round(Math.min(1, r) * 255), cg = Math.round(Math.min(1, g) * 255), cb = Math.round(Math.min(1, b) * 255), w4 = Math.round(wq * 4);
+    const cr = Math.round(Math.min(1, r) * 255), cg = Math.round(Math.min(1, g) * 255), cb = Math.round(Math.min(1, b) * 255), w4 = Math.max(wq > 0 ? 1 : 0, Math.round(wq * unit));
     for (let i = 0; i < n; i++) {
       const o = i * S;
       P.a[P.n++] = v[o]!; P.a[P.n++] = v[o + 2]!; P.a[P.n++] = v[o + 1]!;
       Cc.a[Cc.n++] = cr; Cc.a[Cc.n++] = cg; Cc.a[Cc.n++] = cb;
-      R.a[R.n++] = kind; R.a[R.n++] = wq > 0 ? Math.round(Math.max(0, Math.min(wq, v[o + 5]!)) * 4) : 0; R.a[R.n++] = w4; R.a[R.n++] = 0;
-      Ss.a[Ss.n++] = v[o + 4]!;
+      R.a[R.n++] = kind; R.a[R.n++] = wq > 0 ? Math.round(Math.max(0, Math.min(wq, v[o + 5]!)) * unit) : 0; R.a[R.n++] = w4; R.a[R.n++] = wear ? Math.round(255 * wear(v[o + 4]!)) : 0;
+      Ss.a[Ss.n++] = v[o + 4]! + along;
     }
     // (anticlockwise in x, z is clockwise seen from above: wind it the other way to face up)
     for (let i = 1; i + 1 < n; i++) { I.a[I.n++] = base; I.a[I.n++] = base + i + 1; I.a[I.n++] = base + i; }
@@ -95,12 +101,18 @@ export class FlatBuilder {
   }
 }
 
-/** a kerb's edge to the road is rounded, as a cast one's is: its radius, m; and what an unpainted kerb's corners have for their stripe (other things: -1) */
-export const KERB_ROUND = 0.05, PLAIN = -2;
+/** a kerb's edge to the road is rounded, as a cast one's is: its radius, m */
+export const KERB_ROUND = 0.05;
+/**
+ * What a kerb's corners have for their stripe (other things: -1): how far along it they are, so its stones and
+ * their paint are a metre each. A bare one's: that, less than nothing (from -10 on). A painted one's: that, and
+ * how worn its paint is (0 fresh … 15 all but gone) in steps of WORN.
+ */
+export const WORN = 8192, bareStone = (s: number): number => -10 - s, paintedStone = (s: number, worn: number): number => s + worn * WORN;
 /** how far a kerb's face goes down past the road's top, m: two roads that meet aren't always quite level */
 export const KERB_FOOT = 0.15;
 
-/** solid things: quads and triangles with their own (flat) normals, strips with shared (round) ones, colours, and kerb paint (stripe ≥ 0: a metre yellow, a metre black) */
+/** solid things: quads and triangles with their own (flat) normals, strips with shared (round) ones, colours, and kerbs' stones (their stripe: bareStone, paintedStone) */
 export class SolidBuilder {
   private readonly pos = f32(1 << 14);
   private readonly nor = new Buf(new Int8Array(1 << 14), m => new Int8Array(m));
@@ -231,10 +243,10 @@ export function materials(): { flat: THREE.Material; solid: THREE.Material } {
       .replace("#include <common>", "#include <common>\nattribute float aStripe;\nvarying float vStripe;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvStripe = aStripe;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vStripe;")
+      .replace("#include <common>", "#include <common>\nuniform sampler2D uKerbTex;\nvarying float vStripe;")
       // (a kerb's edge, rounded by its light: its face's normal is level at its foot and half way up at the edge, its top's from there to upright at its back; both turned only within the curve)
       .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
-        if (vStripe > -0.5 || vStripe < -1.5) {
+        if (vStripe > -0.5 || vStripe < -9.0) {
           vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
           float y = max(dot(normal, up), 0.0);
           vec3 side = normal - up * y;
@@ -243,12 +255,25 @@ export function materials(): { flat: THREE.Material; solid: THREE.Material } {
           float a = y > x ? 1.5708 - turned : turned;
           normal = normalize(side / x * cos(a) + up * sin(a));
         }`)
-      // (painted kerbs: a metre of the vertex's colour, a metre black; soft-edged so it doesn't shimmer far off)
+      // (kerbs: stones a metre long, each its own shade, a joint between them; painted, one yellow, one black, the
+      // paint chipped and rubbed away to the concrete, more at the edge where tyres scrape it)
       .replace("#include <color_fragment>", `#include <color_fragment>
-        if (vStripe >= 0.0) {
-          float fw = min(0.25, fwidth(vStripe) * 0.5 + 0.004), d = abs(fract(vStripe * 0.5 - 0.25) - 0.5);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), 1.0 - smoothstep(0.25 - fw, 0.25 + fw, d));
+        if (vStripe >= 0.0 || vStripe < -9.0) {
+          float worn = vStripe < 0.0 ? 0.0 : floor(vStripe / ${WORN}.0), run = vStripe < 0.0 ? -10.0 - vStripe : vStripe - worn * ${WORN}.0;
+          float px = fwidth(run), stone = floor(run), own = fract(sin(mod(stone, 977.0) * 12.9898) * 43758.5453), f = abs(fract(run) - 0.5);
+          vec3 grit = texture2D(uKerbTex, vEnvWP.xz * 0.9 + vEnvWP.y * 0.7).rgb, soft = texture2D(uKerbTex, vEnvWP.xz * 0.11).rgb;
+          vec3 bare = vec3(0.33, 0.31, 0.27) * (0.84 + 0.28 * own) * (0.82 + 0.4 * grit.r) * (0.86 + 0.28 * soft.b);
+          if (vStripe >= 0.0) {
+            float w = min(0.25, px * 0.5 + 0.004), black = 1.0 - smoothstep(0.25 - w, 0.25 + w, abs(fract(run * 0.5 - 0.25) - 0.5));
+            float age = worn / 15.0;
+            vec3 paint = mix(mix(vec3(0.62, 0.42, 0.03), vec3(0.56, 0.45, 0.16), age), mix(vec3(0.018), vec3(0.07, 0.068, 0.064), age), black);
+            float gone = smoothstep(0.92 - 0.62 * age, 1.02 - 0.5 * age, grit.g * 0.5 + soft.b * 0.42 + grit.b * 0.2 + 0.1 * own);
+            bare = mix(paint * (0.85 + 0.3 * grit.r), bare, gone * 0.9);
+          }
+          float gap = max(1.0 - smoothstep(0.004, 0.008 + px, 0.5 - f), 0.0) * min(1.0, 0.03 / (px + 1e-4));
+          diffuseColor.rgb = bare * (1.0 - 0.55 * gap);
         }`);
+    sh.uniforms.uKerbTex = { value: roadTextures().pack };
     before.call(solid, sh, r);
   };
   solid.customProgramCacheKey = () => `${key.call(solid)}|kerb`;

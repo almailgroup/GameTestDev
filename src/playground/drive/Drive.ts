@@ -693,6 +693,7 @@ export class Drive {
     if (dt > 0) this.frameMean += (Math.min(0.1, dt) - this.frameMean) * 0.1;
     this.holdParked(dt);
     this.settleParked();
+    if (this.driven?.live && !this.board && dt > 0) this.onDrive?.(dt, this.driven.live, this.knock > 1.5);
     if (this.knock > 0) {
       const k = this.knock;
       this.knock = 0;
@@ -1075,6 +1076,11 @@ export class Drive {
     this.startApproach(c);
   }
 
+  /** a car's being taken from whoever's driving it */
+  onTake: (() => void) | null = null;
+  /** each frame at the wheel: the car, and whether it's just hit something */
+  onDrive: ((dt: number, v: Vehicle, hit: boolean) => void) | null = null;
+
   /** Waiting for the car being taken to stop (given up if it's gone, too long, or the player can't now). */
   private waitToTake(dt: number, able: boolean): void {
     const jack = this.o.jack!, k = this.taking!, speed = jack.speed(k.uid);
@@ -1085,6 +1091,7 @@ export class Drive {
     const tk = jack.take(k.uid);
     if (!tk) return;
     this.taking = null;
+    this.onTake?.();
     this.startApproach(this.fromTraffic(tk));
   }
 
@@ -1976,11 +1983,33 @@ export class Drive {
       if (y === null || (!exact && !this.fits(x, z, yaw, driveSpec(id, variant), true))) return null;
       return this.add(kind, variant, x, y, z, yaw, plate).id;
     },
+    /** Somebody's car, whichever comes, stood there (null: no room, or no model's in yet). */
+    leave: (want: Want, x: number, z: number, yaw: number): number | null => {
+      const got = pickModel(Math.random(), mixOf(want), m => modelReady(m.id) && isDriveableModel(m.id), modelsInPlay());
+      return got ? this.services.put(got.id, Math.floor(Math.random() * 6), parkedPlate(x, z, got.category), x, z, yaw) : null;
+    },
     /** Out of the world (not one being driven). */
     take: (id: number): void => { const c = this.byId(id); if (c && c !== this.driven && c !== this.approach?.car) { if (c.npc?.inside) c.npc.pull(true); this.remove(c); } },
     get: (id: number): ServiceCar | null => { const c = this.byId(id); return c ? this.serviceCar(c) : null; },
     /** the one the player's in, or was in last */
     last: (): ServiceCar | null => { if (this.driven) this.lastDriven = this.driven.id; const c = this.byId(this.lastDriven); return c ? this.serviceCar(c) : null; },
+    /** its hazard lights, left on by whoever parked it */
+    hazards: (id: number, on: boolean): void => { const c = this.byId(id); if (c) c.hazards = on; },
+    /** those stood about within `r` */
+    near: (x: number, z: number, r: number): ServiceCar[] => this.cars.filter(c => !c.carried && c !== this.approach?.car && (c.pos.x - x) ** 2 + (c.pos.z - z) ** 2 < r * r).map(c => this.serviceCar(c)),
+    /** Were it there: is there nothing against its front (`way` 1) or its back (−1)? */
+    clear: (id: number, x: number, z: number, yaw: number, way: number): boolean => {
+      const c = this.byId(id), g = this.groundAt(x, z);
+      if (!c || g === null) return false;
+      const e = c.spec.length / 2 + 0.12, sx = Math.sin(yaw), sz = Math.cos(yaw), cx = x + sx * (c.spec.mid + e * way), cz = z + sz * (c.spec.mid + e * way), h = c.spec.top - 0.45;
+      if (waterDepth(g, this.o.seaAt(cx, cz)) > 0.2 || this.probe.boxHits(V.set(cx, g + 0.45 + h / 2, cz), c.spec.width * 0.94, h, 0.24, yaw)) return false;
+      for (const s of [-1, 0, 1]) {
+        const px = cx + sz * s * c.spec.width * 0.42, pz = cz - sx * s * c.spec.width * 0.42;
+        for (const o of this.cars) if (o !== c && (o.pos.x - x) ** 2 + (o.pos.z - z) ** 2 < 144 && distanceToBox(px, pz, { x: o.pos.x, z: o.pos.z, yaw: yawOf(o.rot), length: o.spec.length, width: o.spec.width }) < 0.15) return false;
+        if (this.o.traffic?.near(x, z, 9).some(t => Math.hypot(t.x - px, t.z - pz) < 1.3)) return false;
+      }
+      return true;
+    },
     turn: (id: number): THREE.Quaternion | null => this.byId(id)?.rot.clone() ?? null,
     model: (id: number): { model: string; variant: number } | null => { const c = this.byId(id); return c ? { model: c.kind.name, variant: c.variant } : null; },
     /** One of the traffic's, its driver and all, taken in hand (null: it can't be: no rig for it here). */

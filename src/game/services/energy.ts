@@ -25,7 +25,11 @@ export class Energy extends Service {
   get left(): number { return Math.max(0, this.state.until - this.s.clock.now); }
   get text(): Text { return this.now > 1 ? T(`Full of energy: ${minutesText(this.left).en}`, `نشيط: ${minutesText(this.left).ar}`) : T("Rested", "مرتاح"); }
 
+  /** told of everything eaten and drunk (the player's body, game/body) */
+  onHave: ((what: Food) => void) | null = null;
+
   have(what: Food): void {
+    this.onHave?.(what);
     const g = GOOD[what], on = this.now > 1;
     // (a coffee after a meal doesn't take the meal away)
     if (!on || g.k >= this.state.k) { this.state.k = g.k; this.state.until = Math.max(on ? this.state.until : 0, this.s.clock.now + g.minutes); }

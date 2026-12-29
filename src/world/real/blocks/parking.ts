@@ -53,6 +53,8 @@ const TAKEN = {
   shop: [0, 0.3, 6, 0.2, 9, 0.5, 12, 0.72, 15, 0.55, 18, 0.85, 20.5, 1, 22.5, 0.8, 24, 0.3],
   // (before a diwaniya: from after sunset till past midnight)
   guests: [0, 0.6, 1.5, 0.1, 16.5, 0.12, 19.5, 0.75, 21, 1, 23, 0.9, 24, 0.6],
+  // (the workshops': by day)
+  work: [0, 0.35, 6, 0.35, 9, 0.9, 13, 0.8, 18, 1, 21, 0.5, 24, 0.35],
   // (the mosque's and the co-op's own lots, empty at night)
   lot: [0, 0.08, 4.5, 0.2, 9, 0.5, 12, 0.85, 15, 0.6, 18.5, 1, 21, 0.85, 24, 0.08],
 } as const;
@@ -109,15 +111,20 @@ export class Kerbs {
   }
 
   near(x: number, z: number): NearKerb | null {
-    let best = REACH, at = -1, bt = 0;
+    let best = REACH, at = -1, bt = 0, round = false;
     for (const id of this.segs.get(cellOf(x, z)) ?? []) {
       const q = this.S[id]!, dx = q.bx - q.ax, dz = q.bz - q.az, t = Math.max(0, Math.min(1, ((x - q.ax) * dx + (z - q.az) * dz) / (q.l * q.l)));
       const d = Math.hypot(q.ax + dx * t - x, q.az + dz * t - z) - q.r.width / 2;
-      if (d < best) { best = d; at = id; bt = t; }
+      if (d < best) { best = d; at = id; bt = t; round = false; }
+      // (a dead end's turning circle, wider than its street)
+      for (const [r, k] of [[q.r.ca, 0], [q.r.cb, 1]] as const) if (r && (k ? q.s + q.l > q.len - 0.01 : q.s < 0.01)) {
+        const c = Math.hypot((k ? q.bx : q.ax) - x, (k ? q.bz : q.az) - z) - r;
+        if (c < best) { best = c; at = id; bt = k; round = true; }
+      }
     }
     if (at < 0) return null;
     const q = this.S[at]!, s = q.s + q.l * bt;
-    return { gap: best, y: q.ya + (q.yb - q.ya) * bt, tx: (q.bx - q.ax) / q.l, tz: (q.bz - q.az) / q.l, end: Math.min(q.r.ja ? s : Infinity, q.r.jb ? q.len - s : Infinity), road: q.r };
+    return { gap: best, y: q.ya + (q.yb - q.ya) * bt, tx: (q.bx - q.ax) / q.l, tz: (q.bz - q.az) / q.l, end: round ? 0 : Math.min(q.r.ja ? s : Infinity, q.r.jb ? q.len - s : Infinity), road: q.r };
   }
 }
 

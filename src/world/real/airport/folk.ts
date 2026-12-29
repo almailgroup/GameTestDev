@@ -122,6 +122,19 @@ export class Folk {
   readonly stats = { squeezed: 0, noWay: 0 };
   private readonly by = new Map<string, Place[]>();
   private readonly taken = new Set<Place>();
+  /** the seat whoever's playing has */
+  private yours: Place | null = null;
+  /** seats and places at tables within `r` that nobody has, nearest first */
+  spare(u: number, v: number, y: number, r: number): Place[] {
+    const d = (a: Place): number => Math.hypot(a.u - u, a.v - v);
+    return this.d.places.filter(a => (a.kind === "seat" || a.kind === "table") && Math.abs(a.y - y) < 0.7 && d(a) < r && !this.taken.has(a) && !this.souls.some(p => p.on && Math.abs(p.y - y) < 1 && Math.hypot(p.u - a.u, p.v - a.v) < 0.45)).sort((a, b) => d(a) - d(b));
+  }
+  /** nobody else sits there while you do (null: you're up) */
+  have(at: { u: number; v: number; y: number } | null): void {
+    if (!at) { if (this.yours) { this.taken.delete(this.yours); this.yours = null; } return; }
+    if (this.yours) return;
+    const a = this.spare(at.u, at.v, at.y, 0.6)[0]; if (a) { this.yours = a; this.taken.add(a); }
+  }
   private readonly pool: Party[] = [];
   private readonly grid = new Map<number, Soul[]>();
   private readonly r: () => number;

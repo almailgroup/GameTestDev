@@ -31,7 +31,7 @@ export interface TerminalOptions {
   hour(): number;
 }
 /** what else there is of it once it's in: its people (People.ts), its sounds */
-export interface Dweller { update(dt: number, now: { at: V3; camera: THREE.Camera; night: number; halls: ReadonlySet<Hall>; inside: Hall | null }): void; fixedStep?(dt: number): void; dispose(): void; doorsFor?(u: number, v: number): boolean }
+export interface Dweller { update(dt: number, now: { at: V3; camera: THREE.Camera; night: number; halls: ReadonlySet<Hall>; inside: Hall | null }): void; fixedStep?(dt: number): void; dispose(): void; doorsFor?(u: number, v: number): boolean; seats?(x: number, y: number, z: number, r: number): { kind: string; x: number; y: number; z: number; yaw: number }[] }
 
 /** how near it's made, and how far it's let go, m from its middle */
 const NEAR = 760, FAR = 1150;
@@ -212,7 +212,9 @@ export class Terminal {
   }
   fixedStep(dt: number): void { this.carriers?.fixedStep(dt, this.at); for (const w of this.dwellers) w.fixedStep?.(dt); }
 
-  /** somebody you can talk to, sit by, buy from… (People's and the counters' own), asked before the lifts */
+  /** seats nobody has within `r` of a place, in its halls and before its doors (game/body/Rest.ts sits you down) */
+  seatsNear(x: number, y: number, z: number, r: number): { kind: string; x: number; y: number; z: number; yaw: number }[] { return this.near(x, z) ? this.dwellers.flatMap(w => w.seats?.(x, y, z, r) ?? []) : []; }
+  /** somebody you can talk to, buy from… (People's and the counters' own), asked before the lifts */
   readonly offers: { what(at: V3, facing: { x: number; z: number }): string | null; act(): void }[] = [];
   private offer: { act(): void } | null = null;
   private lift(dt: number, p: readonly [number, number], at: V3, facing: { x: number; z: number }, free: boolean): void {

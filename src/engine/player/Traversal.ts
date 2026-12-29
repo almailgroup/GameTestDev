@@ -95,6 +95,11 @@ export class TraversalMove {
   private minY = -Infinity;
   /** a climb that hangs by the hands before it's up */
   hangs = false;
+  /** when in the clip the hands have the edge and the body hangs, and when it's up on the top, s */
+  hangAt = 0;
+  topAt = 0;
+  /** up over it; stopped as it hangs; or from the top, back down to that */
+  way: "up" | "hang" | "down" = "up";
   /** how high the top of what's climbed is (world) */
   readonly top: number;
 
@@ -155,6 +160,7 @@ export class TraversalMove {
     let clipTop = 0, topTime = 0;
     for (let i = 0; i < this.p.length / 3; i++) if (this.p[i * 3 + 1]! > clipTop + 1e-3) { clipTop = this.p[i * 3 + 1]!; topTime = i / this.fps; }
     const mantle = clip.kind === "mantle" && clipTop > 0.3;
+    this.topAt = topTime;
     const front0 = byTarget.get("FrontLedge");
     if (mantle && front0) {
       // Hanging by its hands (its feet off the ground when the window ends), the body is as far below
@@ -166,6 +172,7 @@ export class TraversalMove {
       // didn't come with them). Put at the edge itself, the knees and feet were inside the wall.
       const hang = this.raw(front0.end).y, hung = hang > 0.2 && clipTop - hang > 1.1;
       this.hangs = hung;
+      this.hangAt = front0.end;
       targets.FrontLedge = new THREE.Vector3(0, hung ? Math.max(0, hang - (clipTop - front.y)) : hang * (front.y / clipTop), front.z - (hung ? HANG_BACK : 0));
     }
     // Over something thin the same holds: a hurdle's FrontLedge window can end with the body still on its
@@ -279,8 +286,25 @@ export class TraversalMove {
   /** how much of the last step's time was left over when the move ended (s): the body goes on through it at the speed it left with */
   spare = 0;
 
+  /** where he really was as it set off from the top, from where the clip has him: gone over the first of the way down */
+  private readonly lead = new THREE.Vector3();
+  /** From the top, where he's stood (`at`), back down to hang. */
+  down(at: THREE.Vector3): void { this.way = "down"; this.t = this.topAt; this.lead.copy(at).sub(this.at(this.t, new THREE.Vector3())); }
+
+  /** hanging there, by the hands */
+  get hanging(): boolean { return this.way !== "up" && this.t === this.hangAt; }
+  /** along the edge, sideways: all of the move goes with it */
+  slide(x: number, z: number): void { this.start.x += x; this.start.z += z; }
+
   /** move on by dt; true while it's still going */
   step(dt: number, out: THREE.Vector3): boolean {
+    if (this.way !== "up") {
+      this.t = this.t > this.hangAt ? Math.max(this.hangAt, this.t - dt) : Math.min(this.hangAt, this.t + dt);
+      this.at(this.t, out);
+      const u = THREE.MathUtils.clamp((this.topAt - this.t) / 0.55, 0, 1);
+      if (this.way === "down" && u < 1) out.addScaledVector(this.lead, 1 - u * u * (3 - 2 * u));
+      return true;
+    }
     this.spare = Math.max(0, this.t + dt - this.duration);
     this.t = Math.min(this.duration, this.t + dt);
     this.at(this.t, out);

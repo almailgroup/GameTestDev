@@ -425,4 +425,27 @@ describe("the people riding in the traffic's cars", () => {
     d.c.dispose();
     o.crowd = undefined;
   });
+
+  it("nobody of a dozen pulled out jumps in the first moments, whatever their hands were at", () => {
+    const o = (cabs as unknown as { o: { crowd: unknown } }).o, done = new Set<number>();
+    o.crowd = { adopt: () => ({ walker: { mode: "physical", active: {}, balance: 1, fleeing: false, away: false, c: { root: new THREE.Object3D() } }, spare: null }), stay() {}, scare() {} };
+    let first = 0, step = 0;
+    for (let i = 0; done.size < 12 && i < 30 * 300; i++) {
+      frame();
+      const cab = all().find(c => c.driver && !done.has(c.uid) && Math.abs(c.rig.root.position.z + 12) < 16), taken = cab && cabs.take(cab.uid);
+      if (!cab || !taken) continue;
+      const wait = 5 + (done.size * 7) % 60, d = cab.driver!, head = () => inCar(cab.rig, d.c.bone("Head")!);
+      done.add(cab.uid);
+      // (left sitting there a different while each: a hand on the wheel, in the lap, on the way between)
+      for (let k = 0; k < wait; k++) frame();
+      let was = head(), last = 0;
+      taken.driver.pull();
+      for (let k = 0; k < 6; k++) { frame(); const h = head(), m = h.distanceTo(was); if (k) step = Math.max(step, Math.abs(m - last)); else first = Math.max(first, m); last = m; was = h; }
+      for (let k = 0; k < 100 && taken.driver.inside; k++) frame();
+    }
+    o.crowd = undefined;
+    expect(done.size).toBe(12);
+    // (a hand off the wheel, the last of the lean was gone in a frame: 46 mm in the first, 47 more in the next)
+    expect(first).toBeLessThan(0.03); expect(step).toBeLessThan(0.04);
+  });
 });

@@ -11,10 +11,11 @@ import { mitres, thinned } from "./curves";
 import type { Layout, Rd } from "./layout";
 import { Seg } from "./layout";
 import { inside, S, sampleAt, segmentInside, Tag } from "./poly";
+import type { Mark } from "./paint";
 import type { Chain } from "./sides";
-import { C, H, KERB_W } from "./style";
+import { C, H, hash, KERB_W, streetHash } from "./style";
 import type { FragSet, Item, Surface } from "./surface";
-import { KERB_FOOT, KERB_ROUND, PLAIN, type SolidBuilder } from "./meshes";
+import { bareStone, KERB_FOOT, KERB_ROUND, paintedStone, type SolidBuilder } from "./meshes";
 
 export interface Solids {
   /** concrete: decks, piers, walls, barriers (casts shadows) */
@@ -47,7 +48,9 @@ function physTop(out: number[], v: ArrayLike<number>): void {
 }
 
 /** the asphalt on the ground and on banks (a deck's and a cutting's are `phys`'s: bridges, walls), and the verges, for the physics */
-export function laid(surf: Surface, set: FragSet, items: (Item & { raised: boolean })[], o: Solids): void {
+export function laid(surf: Surface, set: FragSet, items: (Item & { raised: boolean })[], o: Solids, marks: Mark[] = []): void {
+  // (and the speed humps, which are the paint's: paint.ts)
+  for (const m of marks) if (m.layer === 1) physTop(o.laid, m.p.v);
   for (const f of surf.set.frags) if (surf.items[f.item]!.seg === Seg.Ground || surf.items[f.item]!.seg === Seg.Bank) physTop(o.laid, f.p.v);
   for (const f of set.frags) if (!items[f.item]!.raised) physTop(o.laid, f.p.v);
 }
@@ -76,32 +79,94 @@ function rolled(cs: Chain[], o: Solids): void {
   }
 }
 
+/** where a kerb is painted, m along it: [from, to, how worn (0 … 15)]. Yellow and black is for where nobody may stop: round the corners of junctions, the noses of islands, roundabouts, a few metres to each side; and all along one main road in five */
+const REACH = 7, CURVED = 0.09;
+function painted(c: Chain): [number, number, number][] {
+  if (!c.paintedKerb || !c.rd) return [];
+  const n = c.pts.length, own = streetHash(c.rd.r), worn = (k: number) => Math.min(15, Math.floor(16 * (0.15 + 0.85 * hash(Math.floor(own * 1e6) + k * 131))));
+  let L = 0;
+  const s = c.pts.map((p, k) => { if (k) L += Math.hypot(p[0] - c.pts[k - 1]![0], p[1] - c.pts[k - 1]![1]); return L; });
+  if (c.closed) L += Math.hypot(c.pts[0]![0] - c.pts[n - 1]![0], c.pts[0]![1] - c.pts[n - 1]![1]);
+  if (c.rd.r.roundabout || (c.rd.st.rank <= 3.5 && own < 0.2)) return [[0, L, worn(0)]];
+  const out: [number, number, number][] = [];
+  for (let k = c.closed ? 0 : 1; k < (c.closed ? n : n - 1); k++) {
+    const a = c.pts[(k + n - 1) % n]!, b = c.pts[k]!, d = c.pts[(k + 1) % n]!, ux = b[0] - a[0], uz = b[1] - a[1], vx = d[0] - b[0], vz = d[1] - b[1];
+    // (a corner's curve: its points are close and turn; a road's own wide bend turns as much, but over a long way)
+    if (Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)) < CURVED || Math.min(Math.hypot(ux, uz), Math.hypot(vx, vz)) > 2.6) continue;
+    const from = Math.max(0, s[k]! - REACH), to = Math.min(L, s[k]! + REACH), last = out[out.length - 1];
+    if (last && from <= last[1] + 4) last[1] = to; else out.push([from, to, worn(out.length + 1)]);
+  }
+  // (some corners were never painted)
+  return out.filter((_, k) => hash(Math.floor(own * 1e6) + k * 977) < (c.rd!.st.rank <= 4.5 ? 0.85 : 0.6)).map(([p, q, w]) => [Math.ceil(p), Math.max(Math.ceil(p) + 1, Math.floor(q)), w]);
+}
+
 export function kerbs(cs: Chain[], o: Solids, lod: 0 | 1): void {
   if (lod) return;
   rolled(cs, o);
-  for (const c of cs) {
-    if (c.kind !== "kerb") continue;
+  for (const c0 of cs) {
+    if (c0.kind !== "kerb") continue;
+    const paint = painted(c0), c = paint.length ? withPoints(c0, paint.flatMap(([a, b]) => [a, b])) : c0;
     const n = c.pts.length, m = c.closed ? n : n - 1;
-    const colour = c.paintedKerb ? C.kerbYellow : C.kerbPlain;
     const seg = (k: number): [number, number, number] => { const a = c.pts[k]!, b = c.pts[(k + 1) % n]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / l, -(b[0] - a[0]) / l, l]; };
-    // (a ring's paint meets itself: its metres a hair longer or shorter)
+    // (a ring's stones meet: its metres a hair longer or shorter)
     let run = 0, metre = 1;
     if (c.closed) { let L = 0; for (let k = 0; k < m; k++) L += seg(k)[2]; metre = Math.max(1, Math.round(L / 2)) * 2 / L; }
+    const look = (at: number): number => { const w = paint.find(([a, b]) => at > a && at < b); return w ? w[2] : -1; };
     // a cross-section at each point, its corners shared by the stretches either side: the light runs smoothly along the bend (but not round a sharp corner) and over the edge
-    const row = (p: V3[], nx: number, nz: number): number => {
+    const row = (p: V3[], nx: number, nz: number, worn: number): number => {
       let last = 0;
-      for (let q = 0; q < 3; q++) { const [x, y, z] = p[q]!, s = SHAPE[q]!; last = o.small.corner(x, y, z, -nx * s[3], s[4], -nz * s[3], colour, c.paintedKerb ? run * metre : PLAIN); }
+      for (let q = 0; q < 3; q++) { const [x, y, z] = p[q]!, s = SHAPE[q]!; last = o.small.corner(x, y, z, -nx * s[3], s[4], -nz * s[3], C.kerbPlain, worn < 0 ? bareStone(run * metre) : paintedStone(run * metre, worn)); }
       return last - 2;
     };
-    let was = -1, u = c.closed ? seg(n - 1) : seg(0);
+    let was = -1, u = c.closed ? seg(n - 1) : seg(0), is = look(0.01);
     for (let k = 0; k <= m; k++) {
       const i = k % n, v = k < m || c.closed ? seg(k % m) : u, sharp = u[0] * v[0] + u[1] * v[1] < 0.85;
-      const x = u[0] + v[0], z = u[1] + v[1], l = Math.hypot(x, z) || 1, p = section(c.pts[i]!, c.nrm[i]!, c.lift[i]!);
-      let r = sharp ? row(p, u[0], u[1]) : row(p, x / l, z / l);
+      const x = u[0] + v[0], z = u[1] + v[1], l = Math.hypot(x, z) || 1, p = section(c.pts[i]!, c.nrm[i]!, c.lift[i]!), next = k < m ? look(run + v[2] / 2) : is;
+      let r = sharp ? row(p, u[0], u[1], is) : row(p, x / l, z / l, is);
       if (was >= 0) for (let q = 0; q < 2; q++) o.small.face(was + q, r + q, r + q + 1, was + q + 1);
       if (k === m) break;
-      if (sharp) r = row(p, v[0], v[1]);
-      was = r; u = v; run += v[2];
+      if (sharp) r = row(p, v[0], v[1], next); else if (next !== is) r = row(p, x / l, z / l, next);
+      was = r; u = v; is = next; run += v[2];
+    }
+  }
+}
+
+/** a line with more points in it, at these distances along */
+function withPoints(c: Chain, at: number[]): Chain {
+  const n = c.pts.length, out: Chain = { ...c, pts: [], nrm: [], lift: [] }, want = at.slice().sort((a, b) => a - b);
+  let s = 0, w = 0;
+  for (let k = 0; k < n; k++) {
+    const a = c.pts[k]!, b = c.pts[(k + 1) % n]!, u = c.nrm[k]!, v = c.nrm[(k + 1) % n]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    out.pts.push(a); out.nrm.push(u); out.lift.push(c.lift[k]!);
+    if (k === n - 1 && !c.closed) break;
+    while (w < want.length && want[w]! < s + l - 0.02) {
+      const f = (want[w++]! - s) / l;
+      if (f * l < 0.02) continue;
+      out.pts.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]);
+      out.nrm.push([u[0] + (v[0] - u[0]) * f, u[1] + (v[1] - u[1]) * f]);
+      out.lift.push(c.lift[k]! + (c.lift[(k + 1) % n]! - c.lift[k]!) * f);
+    }
+    s += l;
+  }
+  return out;
+}
+
+/** a drive's or a car park's edge: a flush concrete edging, its top just over the asphalt, its outer side down to the ground. (Out in the sand there's none: the asphalt just breaks off.) */
+const EDGING = 0.16, EDGING_THIN = 0.07;
+export function edgings(cs: Chain[], o: Solids): void {
+  for (const c of cs) {
+    if (c.kind !== "verge" || c.side > 0 || !c.edging) continue;
+    const on = thinned(c.pts, c.closed, EDGING_THIN), pts = on.map(k => c.pts[k]!), n = pts.length, nrm = mitres(pts, c.closed);
+    if (n < 2) continue;
+    let was = -1, run = 0;
+    for (let k = 0; k <= (c.closed ? n : n - 1); k++) {
+      const p = pts[k % n]!, m = nrm[k % n]!, l = Math.hypot(m[0], m[1]) || 1, y = p[2] + H.road, s = bareStone(run);
+      const K = (out: number, up: number, side: number, ny: number) => o.small.corner(p[0] + m[0] * out, y + up, p[1] + m[1] * out, m[0] / l * side, ny, m[1] / l * side, C.kerbPlain, s);
+      const r = K(-0.01, 0.004, 0, 1); K(EDGING, 0.028, 0.25, 0.97); K(EDGING + 0.01, -H.road - 0.06, 0.97, 0.25);
+      if (was >= 0) for (let q = 0; q < 2; q++) o.small.face(was + q, r + q, r + q + 1, was + q + 1);
+      was = r;
+      const b = pts[(k + 1) % n]!;
+      run += Math.hypot(b[0] - p[0], b[1] - p[1]);
     }
   }
 }
