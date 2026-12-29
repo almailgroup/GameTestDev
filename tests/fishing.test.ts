@@ -33,6 +33,8 @@ describe("the line", () => {
 describe("where it can be done", () => {
   const sea = { bed: (_: number, z: number) => (z > 0 ? -2.5 : 1.2), coast: (_: number, z: number) => -z, cast: () => null, soft: () => true, reef: () => false };
   it("facing the water from its edge, not with your back to it, nor from far inland or high over it", () => { const at = (z: number, y = 1.2) => new THREE.Vector3(0, y, z); expect(spotAt(sea, at(-1), 0)?.yaw).toBeCloseTo(0); expect(spotAt(sea, at(-1), Math.PI)).toBeNull(); expect(spotAt(sea, at(-30), 0)).toBeNull(); expect(spotAt(sea, at(-1, 12), 0)).toBeNull(); });
+  it("from the top of a stone bank or a wall's very edge, never on the steep of it, where he'd slide in", () => { const bank = { ...sea, bed: (_: number, z: number) => Math.max(-3, Math.min(1.6, -1.1 * z)), coast: (_: number, z: number) => -z }, wall = { ...sea, bed: (_: number, z: number) => (z < 0 ? 1.9 : -2.5), coast: (_: number, z: number) => -z }, at = (y: number, z: number) => new THREE.Vector3(0, y, z);
+    expect(spotAt(bank, at(0.77, -0.7), 0)).toBeNull(); expect(spotAt(bank, at(1.6, -1.6), 0)).not.toBeNull(); expect(spotAt(wall, at(1.9, -0.2), 0)).not.toBeNull(); expect(spotAt(bank, at(1.6, -0.7), 0), "a pier over it").not.toBeNull(); });
   it("not through a wall, nor in a puddle", () => { expect(spotAt({ ...sea, cast: () => 3 }, new THREE.Vector3(0, 1.2, -1), 0)).toBeNull(); expect(spotAt({ ...sea, bed: (_, z) => (z > 0 ? -0.2 : 1) }, new THREE.Vector3(0, 1.2, -1), 0)).toBeNull(); });
 });
 

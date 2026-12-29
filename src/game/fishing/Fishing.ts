@@ -35,9 +35,13 @@ const ease = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * 
 const V = new THREE.Vector3(), W = new THREE.Vector3(), UP = new THREE.Vector3(), SIDE = new THREE.Vector3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Vector3();
 const HIGH = 6.5, REACH = 8.5;
 
+/** is this on the steep of a bank: up behind and down before within a step (not at the top edge of a wall or at its foot, where it's only one of them)? */
+const steepAt = (bed: (x: number, z: number) => number, x: number, z: number): boolean => { const y = bed(x, z); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, u = Math.sin(a) * 0.7, v = Math.cos(a) * 0.7; if (bed(x + u, z + v) - y > 0.36 && y - bed(x - u, z - v) > 0.36) return true; } return false; };
 /** Where he can fish from here, going by the way he faces: the water's near enough ahead, deep enough, and nothing's in the way of a cast. */
 export function spotAt(o: Pick<FishingWorld, "bed" | "coast" | "cast" | "soft" | "reef">, p: THREE.Vector3, heading: number, sea = 0): Spot | null {
   if (p.y > sea + HIGH || p.y < sea - 0.6) return null; const wet = (x: number, z: number, deep: number) => o.coast(x, z) < -0.4 && o.bed(x, z) < sea - deep;
+  // (stood on the ground itself, not a deck: not on the steep of a stone bank, where he'd slide in; its top's the place)
+  if (Math.abs(p.y - o.bed(p.x, p.z)) < 0.5 && steepAt(o.bed, p.x, p.z)) return null;
   for (const a of [0, 0.5, -0.5]) {
     const yaw = heading + a, sx = Math.sin(yaw), sz = Math.cos(yaw), over = wet(p.x, p.z, 0.3); let d = 0.8; while (d < REACH && !wet(p.x + sx * d, p.z + sz * d, 0.35)) d += 0.6; if (d >= REACH) continue;
     // (stood out over the water he's to be at the edge of what he stands on: the line's not to go down through it)
