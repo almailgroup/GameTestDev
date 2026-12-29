@@ -40,7 +40,7 @@ const MORE = /* glsl */ `
     else { b = day < 0.1 ? vec4(30.0, -50.0, 190.0, -14.0) : vec4(p - 70.0, p + 70.0); H = day < 0.1 ? 8.2 : 13.0; coffer = true; float o = dot(rl, vec2(0.87, -0.49)); if (o > 0.0) tg = -19.0 * log(clamp((day - 0.03) / 0.7, 0.01, 0.99)) / o; }
     vec2 t2 = vec2(rl.x > 0.0 ? b.z - p.x : p.x - b.x, rl.y > 0.0 ? b.w - p.y : p.y - b.y) / max(abs(rl), vec2(1e-4)); float tw = max(0.05, min(t2.x, t2.y)), tc = H / dn;
     vec2 hc = p + rl * tc; vec3 roof;
-    if (coffer) { vec2 q = vec2(hc.x + hc.y, hc.x - hc.y) / 4.2, a = abs(fract(q) - 0.5); float e = 0.22 + w * 0.4, d = length(a); roof = vec3(0.2, 0.17, 0.13) + vec3(1.0, 0.88, 0.68) * 1.7 * smoothstep(0.08 + e, 0.0, d) * min(1.0, 0.012 / (e * e)) * mix(step(0.45, rH(floor(q))), 0.55, clamp(e * 2.2 - 0.3, 0.0, 1.0)); }
+    if (coffer) { vec2 q = vec2(hc.x + hc.y, hc.x - hc.y) / 4.2, a = abs(fract(q) - 0.5); float e = 0.28 + w * 0.36, d = length(a); roof = vec3(0.2, 0.17, 0.13) + vec3(1.0, 0.88, 0.68) * 1.7 * smoothstep(0.08 + e, 0.0, d) * min(1.0, 0.012 / (e * e)) * mix(step(0.45, rH(floor(q))), 0.55, clamp(e * 2.2 - 0.3, 0.0, 1.0)); }
     else roof = vec3(0.21, 0.185, 0.15) + vec3(1.0, 0.92, 0.78) * 1.5 * tLamp(hc, w * 1.4);
     float t = min(tw, tg), y = t * dn, z = tw == t2.x ? p.y + rl.y * t : p.x + rl.x * t; vec3 side;
     if (tg < tw) { float m = 0.62 + 0.38 * smoothstep(0.06 - min(w, 0.05), 0.12 + w * 0.3, abs(fract((p.x * 0.5 + p.y * 0.5 + (rl.x + rl.y) * 0.5 * t) / 2.55) - 0.5)); side = uEnvSky * 0.95 * m + vec3(0.015); }
@@ -131,6 +131,6 @@ export function terminalMaterial(): THREE.MeshLambertMaterial {
           rIrr += 3.14159 * vec3(0.62, 0.41, 0.2) * un.b * mix(0.6, 1.0, flat1) * smoothstep(3.4, 0.6, th) * (vRLit.x > 0.7 ? uEnvNight : 1.0); } }`)
       .replace("totalEmissiveRadiance += diffuseColor.rgb * k * step(0.01, g) * 1.7; }", "totalEmissiveRadiance += diffuseColor.rgb * (k * step(0.01, g) * 1.7 + tGlow * 1.35); }");
   };
-  m.customProgramCacheKey = () => "airportRoom7";
+  m.customProgramCacheKey = () => "airportRoom8";
   return room;
 }

@@ -103,7 +103,10 @@ and its roof is a shell with a hall's height under it. `src/world/real/airport/`
 - `escalator.ts`, `moving.ts`: stairs and travelators that run and carry you, doors that slide.
 - `offers.ts`: a coffee, a sandwich, a meal from the phone's wallet; the hospitality corner's cup and date for nothing.
   The door button does it (E, Y, the button on the screen), as the lifts do.
-- `kerb.ts`: the taxi rank and the cars setting down.
+- `kerb.ts`: the taxi rank and the cars setting down. The taxis are white saloons (`cab` in `bayCars.ts`: the catalogue has no taxi of its own), and
+  `rank.ts` puts the lit sign on each one's roof, for as long as the car's there.
+- Sitting down is the game's own (`src/game/body/Rest.ts`): it's told the seats here (`Terminal.seatsNear`), nobody else takes the one
+  you're in, and while you sit the counters don't ask anything.
 - `sound.ts`: the murmur (as much as there are people about you), the chime and the call, the stairs' hum, a scanner, a stamp.
   All worked out, no recordings.
 
@@ -116,7 +119,7 @@ and its roof is a shell with a hall's height under it. `src/world/real/airport/`
   another way. Bags come up out of the carousels where there's a gap, and go round till whoever they belong to has them.
   The building is far bigger than there are people for, so parties a long way off and out of sight take up their day in the hall
   you're in (`company`, `scene`), and it has its share; those you're likely to go to next have half of theirs. In the food court that's people at the tables with
-  their trays, in duty free shoppers and assistants, by the gates some asleep, at the kerb goodbyes and people waiting for a taxi. They come and go at the doors, the metro, the car park, the bridges and the piers' ends, not in front of you.
+  their trays, at check-in the line nearest you kept going (`lines`), in duty free shoppers and assistants, by the gates some asleep, at the kerb goodbyes and people waiting for a taxi. They come and go at the doors, the metro, the car park, the bridges and the piers' ends, not in front of you.
 - `cast.ts` says who they are: the existing people kit's clothes and faces by where they're from and what they do.
 - `pose.ts` keeps every stance and walk as rows of a picture (the game's own clips, with hands put on handles, phones, desks);
   `Bodies.ts` draws everybody from it in two draws, each person at their own place in it, the near ones in finer meshes;

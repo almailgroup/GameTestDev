@@ -292,10 +292,13 @@ export class Folk {
     // (there's always somebody at the rail for those who land)
     if (z === "arr" || z === "bag") { let rail = 0; for (const p of this.souls) if (p.on && p.role === "greets" && !p.party.sees.has("here")) rail++; if (rail < 15 * full) { const y = this.pool.find(q => q.all[0]!.role === "greets" && (!q.all[0]!.script || (q.sees.has("here") && !this.plain(q.all[0]!.u, q.all[0]!.v, q.all[0]!.y)))); if (y) { this.away(y); this.begin(y, this.r() < 0.4 ? 0 : 1); y.all[0]!.moved = true; } } }
     if (z === "dep") this.lines(y => !y.sees.has("host") && !y.sees.has("met") && y.all.every(p => !p.on || (!p.q && !p.sits && Math.hypot(p.u - Y.u, p.v - Y.v) > 40 && !this.o.seen(p.u, p.v, p.y))));
-    let want = z, n = less(z, 1); if (n < 3) { want = next[this.n % next.length]!; n = less(want, 0.62); } if (n < 3) return;
+    // (the long halls: enough of them by you, not all at the other end; so some of those there come over)
+    let by = 99; if (z === "gate" || z === "dep") { by = 0; for (const [p, q] of of) if (q === z && Math.hypot(p.u - Y.u, p.v - Y.v) < 32) by++; }
+    const thin = Math.round(SHARE[z][0] * full * 0.32) - by;
+    const room = less(z, 1) >= 3; let want = z, n = Math.max(less(z, 1), thin); if (n < 3) { want = next[this.n % next.length]!; n = less(want, 0.62); } if (n < 3) return;
     let out = 0, all = 0; for (const y of this.pool) { all += y.all.length; if (y.all.some(p => p.script)) out += y.all.length; }
-    const roles = SHARE[want][1], more = out < all * bustle(this.o.hour()), free = (y: Party): boolean => roles.includes(y.all[0]!.role) && (more || y.all.some(p => p.script)) && !y.sees.has("host") && !y.sees.has("met") && y.all.every(p => !p.on || (of.get(p) !== z && of.get(p) !== want && Math.hypot(p.u - Y.u, p.v - Y.v) > 40 && !this.o.seen(p.u, p.v, p.y)));
-    const l = this.pool.filter(free);
+    const roles = SHARE[want][1], more = out < all * bustle(this.o.hour()), free = (y: Party): boolean => roles.includes(y.all[0]!.role) && (more || y.all.some(p => p.script)) && !y.sees.has("host") && !y.sees.has("met") && y.all.every(p => !p.on || ((of.get(p) !== z || (thin >= 3 && !p.q)) && (of.get(p) !== want || (want === z && thin >= 3)) && Math.hypot(p.u - Y.u, p.v - Y.v) > 40 && !this.o.seen(p.u, p.v, p.y)));
+    const l = this.pool.filter(y => free(y) && (room || want !== z || y.all.some(p => of.get(p) === z)));
     for (let k = 0; k < (this.fresh > 0 ? 40 : 5) && n > 2 && l.length; k++) { const y = l.splice(Math.floor(this.r() * l.length), 1)[0]!; this.away(y); this.scene(y, want); for (const p of y.all) p.moved = true; n -= y.all.length; }
   }
   /** a party's day taken up in that part of the building, somewhere not far from you */
