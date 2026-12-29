@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import * as THREE from "three";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Bank, CLIPS } from "../src/engine/audio/bank";
 import { airCut, JET_VOICES, jetLevels, jetLoudness, jetPitch, JetSound, spool, type JetHeard } from "../src/engine/audio/JetSound";
 import { JetPath, SOUND, emptyThen } from "../src/engine/audio/jetPath";
@@ -64,12 +65,12 @@ describe("how loud", () => {
     const at = (deg: number) => jetLoudness("f16", 1, 1, 300, Math.cos(deg * Math.PI / 180), jetLevels());
     expect(at(10).whine).toBeGreaterThan(at(170).whine * 3);
     for (const k of ["roar", "burner", "crackle"] as const) { const l = Array.from({ length: 37 }, (_, i) => at(i * 5)[k]), top = l.indexOf(Math.max(...l)) * 5; expect(top, k).toBeGreaterThanOrEqual(130); expect(top, k).toBeLessThanOrEqual(150); }
-    expect(at(140).burner / at(20).burner).toBeGreaterThan(3); expect(at(140).crackle / at(20).crackle).toBeGreaterThan(8);
+    expect(at(140).burner / at(20).burner).toBeGreaterThan(2.4); expect(at(140).crackle / at(20).crackle).toBeGreaterThan(8);
   });
   it("falls off with the distance, loses its top to the air first, and is gone past the horizon", () => {
     const at = (d: number) => jetLoudness("f15", 1, 1, d, -0.77, jetLevels()); let was = Infinity;
     for (let d = 30; d < 14000; d *= 1.15) { const l = at(d), s = l.roar + l.burner; expect(s).toBeLessThanOrEqual(was); was = s; }
-    expect(at(13500).burner).toBe(0); expect(airCut(100)).toBeGreaterThan(5000); expect(airCut(5000)).toBeLessThan(450);
+    expect(at(13500).burner).toBe(0); expect(airCut(100)).toBeGreaterThan(5000); expect(airCut(5000)).toBeLessThan(500);
   });
   it("has a burner only where there is one, and engines off are silent", () => {
     for (const id of JET_IDS) { const l = jetLoudness(id, 0, 0, 40, 0, jetLevels()); expect(l.whine + l.roar + l.burner).toBe(0); }
@@ -85,14 +86,14 @@ describe("how loud", () => {
 /** an audio context that keeps count: what's connected, what's playing, and every value each thing is led to */
 interface Param { value: number; sets: number[]; set: number[] }
 function rig(have = true) {
-  const params: Param[] = [], live = new Set<object>(), asked = new Set<string>(), made: string[] = [], started: string[] = [];
+  const params: Param[] = [], live = new Set<object>(), asked = new Set<string>(), made: string[] = [], started: string[] = [], when = new Map<string, number>();
   const ctx = { currentTime: 0, sampleRate: 100 } as Record<string, unknown> & { currentTime: number };
   const param = (value = 1) => { const p = { value, sets: [] as number[], set: [] as number[], setTargetAtTime(v: number) { p.sets.push(v); p.value = v; }, setValueAtTime(v: number) { p.set.push(v); p.value = v; }, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} }; params.push(p); return p; };
   const node = (kind: string) => () => { made.push(kind); const n: Record<string, unknown> = { kind, connect: (to: unknown) => to, disconnect() {}, start() { live.add(n); }, stop(at: number) { n.until = at; }, onended: null, buffer: null, loop: false, type: "", getChannelData: () => new Float32Array(10) }; for (const k of ["gain", "frequency", "Q", "pan", "playbackRate", "delayTime", "threshold", "knee", "ratio", "attack", "release"]) n[k] = param(); return n; };
-  for (const k of ["Gain", "BiquadFilter", "StereoPanner", "Oscillator", "BufferSource", "Delay", "DynamicsCompressor"]) ctx[`create${k}`] = node(k);
-  const bank = { ready: (f: string) => { asked.add(f); return have ? {} : null; }, start(f: string, k: string) { asked.add(f); if (!have) return null; started.push(`${f}.${k}`); const s = node("BufferSource")() as { start(): void; until?: number }; s.start(); if (!CLIPS[f]![k]!.loop) s.until = ctx.currentTime + CLIPS[f]![k]!.secs; return s; } } as unknown as Bank;
+  for (const k of ["Gain", "BiquadFilter", "StereoPanner", "Oscillator", "BufferSource", "Delay", "DynamicsCompressor", "WaveShaper"]) ctx[`create${k}`] = node(k);
+  const bank = { ready: (f: string) => { asked.add(f); return have ? {} : null; }, start(f: string, k: string, _out: unknown, o: { at?: number } = {}) { asked.add(f); if (!have) return null; started.push(`${f}.${k}`); when.set(`${f}.${k}`, o.at ?? ctx.currentTime); const s = node("BufferSource")() as { start(): void; until?: number }; s.start(); if (!CLIPS[f]![k]!.loop) s.until = ctx.currentTime + CLIPS[f]![k]!.secs; return s; } } as unknown as Bank;
   const run = (secs: number, fn: (dt: number, t: number) => void) => { for (let i = 0, n = Math.round(secs * 60); i < n; i++) { ctx.currentTime += 1 / 60; fn(1 / 60, ctx.currentTime); for (const s of [...live] as { until?: number; onended: (() => void) | null }[]) if (s.until !== undefined && s.until <= ctx.currentTime) { live.delete(s); s.onended?.(); } } };
-  return { ctx: ctx as unknown as BaseAudioContext, bank, params, live, asked, made, started, run };
+  return { ctx: ctx as unknown as BaseAudioContext, bank, params, live, asked, made, started, when, run };
 }
 const side = (): number => 0;
 
@@ -132,9 +133,9 @@ describe("the jets' voices", () => {
     expect(when).toBeGreaterThan(4.9); expect(when).toBeLessThan(5.15); expect(r.started.filter(q => q === "jet.light").length).toBe(1);
   });
   it("is silent before a jet faster than sound, then one boom, then its roar; slower ones have none", () => {
-    const go = (v: number) => { const r = rig(), s = new JetSound(r.ctx, r.bank, {} as AudioNode, 4); let loud0 = 0, boom = NaN, after = 0; r.run(24, (dt, t) => { s.update(dt, [pass(v, 900, 0, t - 12, { burner: 1 })], 0, 0, 0, side); const l = s.report()[0]?.loud ?? 0; if (Number.isNaN(boom)) loud0 = Math.max(loud0, l); else after = Math.max(after, l); if (Number.isNaN(boom) && r.started.includes("jet.boom")) { boom = t - 12; loud0 = 0; } }); return { boom, loud0, after, booms: r.started.filter(q => q === "jet.boom").length }; };
-    const f = go(480); expect(f.booms).toBe(1); expect(f.boom).toBeCloseTo(900 * Math.sqrt((480 / SOUND) ** 2 - 1) / 480, 1); expect(f.after).toBeGreaterThan(0.3);
-    expect(go(320).booms).toBe(0);
+    const go = (v: number) => { const r = rig(), s = new JetSound(r.ctx, r.bank, {} as AudioNode, 4); let loud0 = 0, boom = NaN, after = 0; r.run(24, (dt, t) => { s.update(dt, [pass(v, 900, 0, t - 12, { burner: 1 })], 0, 0, 0, side); const l = s.report()[0]?.loud ?? 0; if (Number.isNaN(boom) && r.started.includes("jet.boom")) boom = r.when.get("jet.boom")! - 12; if (Number.isNaN(boom)) loud0 = Math.max(loud0, l); else after = Math.max(after, l); }); return { boom, loud0, after, booms: r.started.filter(q => q === "jet.boom").length }; };
+    const f = go(480); expect(f.booms).toBe(1); expect(f.boom).toBeCloseTo(900 * Math.sqrt((480 / SOUND) ** 2 - 1) / 480, 1); expect(f.loud0).toBe(0); expect(f.after).toBeGreaterThan(0.3);
+    const slow = go(320); expect(slow.booms).toBe(0); expect(slow.loud0).toBeGreaterThan(0.3);
   });
   it("does without what it can on a phone", () => {
     const r = rig(), s = new JetSound(r.ctx, r.bank, {} as AudioNode, 2, true); r.run(4, dt => s.update(dt, [jet({ z: 200, burner: 1, type: "f15" })], 0, 1.7, 0, side));
@@ -156,13 +157,33 @@ describe("the jet you're flying", () => {
   });
   it("comes up over half a second with a thump as its burner's lit, and lets everything go when it's left", () => {
     const r = rig(), s = new OwnJet(r.ctx, r.bank, {} as AudioNode, {} as AudioBuffer); r.run(2, () => s.update(at({ engine: 1 })));
-    expect(r.started).not.toContain("jet.light"); r.run(0.25, () => s.update(at({ engine: 1, burner: 1 }))); expect(s.mix.burner).toBeGreaterThan(0.2); expect(s.mix.burner).toBeLessThan(0.5);
-    r.run(0.5, () => s.update(at({ engine: 1, burner: 1 }))); expect(s.mix.burner).toBeCloseTo(0.72, 2); expect(r.started.filter(q => q === "jet.light").length).toBe(1);
+    expect(r.started).not.toContain("jet.light"); r.run(0.25, () => s.update(at({ engine: 1, burner: 1 }))); expect(s.mix.burner).toBeGreaterThan(0.2); expect(s.mix.burner).toBeLessThan(0.6);
+    r.run(0.5, () => s.update(at({ engine: 1, burner: 1 }))); expect(s.mix.burner).toBeCloseTo(0.85, 2); expect(r.started.filter(q => q === "jet.light").length).toBe(1);
     r.run(4, () => s.update(null)); expect(r.live.size).toBe(0);
   });
   it("changes engines with the aircraft", () => {
     const r = rig(), s = new OwnJet(r.ctx, r.bank, {} as AudioNode, {} as AudioBuffer); r.run(1, () => s.update(at())); r.run(1, () => s.update(at({ type: "b52" })));
     expect(r.started).toContain("bomber.whine"); expect(r.started).toContain("jet.whine");
+  });
+});
+
+describe("in the game's sound", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it("hears the world's jets and the one you fly, fetches nothing without them, and goes silent when it's paused", async () => {
+    const r = rig(), fetched: string[] = [], ears: Record<string, () => void> = {}, gains: { gain: Param }[] = [];
+    const ctx = Object.assign(r.ctx as unknown as { currentTime: number }, { sampleRate: 1000, state: "running", destination: {}, addEventListener() {}, resume: () => Promise.resolve(), suspend: () => Promise.resolve(), createBuffer: (_: number, n: number, rate: number) => ({ sampleRate: rate, length: n, numberOfChannels: 1, getChannelData: () => new Float32Array(n) }), decodeAudioData: (_: unknown, ok: (b: unknown) => void) => { ok({ sampleRate: 1000, length: 60000, numberOfChannels: 1, getChannelData: () => new Float32Array(60000) }); return Promise.resolve(); } }) as Record<string, unknown> & { currentTime: number };
+    const make = ctx.createGain as () => { gain: Param }; ctx.createGain = () => { const g = make(); gains.push(g); return g; };
+    const on = (e: string, f: () => void) => { ears[e] = f; };
+    vi.stubGlobal("window", { addEventListener: on, AudioContext: function () { return ctx; }, matchMedia: () => ({ matches: false, addEventListener() {} }) }); vi.stubGlobal("document", { hidden: false, addEventListener: on });
+    vi.stubGlobal("fetch", (u: string) => { fetched.push(u.split("/").pop()!.split(".")[0]!); return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) }); });
+    const { Soundscape } = await import("../src/engine/audio/Soundscape");
+    const list: JetHeard[] = [], s = new Soundscape({ roads: [], coastAt: () => 5000, urbanAt: () => 0, floorAt: () => 0, jets: { heard: list } }), cam = new THREE.PerspectiveCamera(); cam.position.y = 1.7;
+    const sky = { timeOfDay: 14, now: { wind: 0, windX: 1, windZ: 0, dust: 0 } }, go = async (secs: number, paused = false, own: JetHeardFrom | null = null) => { for (let i = 0; i < secs * 60; i++) { ctx.currentTime += 1 / 60; s.update(1 / 60, cam, sky, paused); s.jet(paused ? null : own); if (i % 20 === 0) await new Promise(q => setTimeout(q, 0)); } };
+    ears.pointerdown!(); await go(2); const master = gains[0]!;
+    for (const f of ["jet", "bomber", "cockpit"]) expect(fetched).not.toContain(f);
+    list.push(jet({ z: 250 })); await go(2); expect(fetched).toContain("jet"); expect(fetched).not.toContain("bomber"); expect(fetched).not.toContain("cockpit");
+    await go(1, false, { type: "f16", inside: true, far: 0, side: 0, engine: 1, running: true, reverse: 0, air: 100, ground: 0, onGround: false, gear: 0, gearMoves: false, flaps: 0, flapsMove: false, spoilers: 0, buffet: 0, scrape: 0, soft: 0, brake: 0, burner: 0, mach: 0.3, g: 1 }); expect(fetched).toContain("cockpit");
+    expect(master.gain.value).toBeGreaterThan(0.5); await go(0.1, true); expect(master.gain.value).toBe(0); const n = r.made.length; await go(1, true); expect(r.made.length).toBe(n);
   });
 });
 

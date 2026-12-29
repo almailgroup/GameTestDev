@@ -20,18 +20,18 @@ const IDLE = 0.14;
 
 /** How loud each part of it is (pure: the tests run it). `burner`: as far as it has come up. */
 export function jetMix(h: JetHeardFrom, burner: number, out: JetMix): JetMix {
-  const v = JET_VOICES[h.type], e = h.running || h.engine > 0.02 ? clamp(h.engine) : 0, near = h.inside ? 1 : (45 / Math.max(45, h.far)) ** 0.7, q = sq(Math.min(1.35, h.air / 230)), b = clamp(burner) * v.burn;
+  const v = JET_VOICES[h.type], e = clamp(h.engine), near = h.inside ? 1 : (45 / Math.max(45, h.far)) ** 0.7, q = sq(Math.min(1.35, h.air / 230)), b = clamp(burner) * v.burn;
   const ahead = h.ahead ?? -0.78, back = Math.exp(-sq((Math.acos(Math.min(1, Math.max(-1, ahead))) * 180 / Math.PI - 140) / 42)), front = smooth(-0.4, 0.7, ahead);
   // (faster than sound, outside: ahead of its cone there's next to nothing of it to hear)
   const cone = h.inside || h.mach <= 1 || h.ahead === undefined ? 1 : 0.1 + 0.9 * smooth(-0.12, 0.05, -ahead - Math.sqrt(1 - 1 / sq(h.mach)));
   const wound = Math.min(1, e / IDLE), up = clamp((e - IDLE) / (1 - IDLE));
   out.spin = 0.28 + 0.57 * wound + 0.33 * up ** 0.7;
-  out.whine = v.sing * Math.sqrt(wound) * (h.inside ? 0.16 - 0.06 * up : (0.26 + 0.42 * front) * (1 - 0.35 * up) * near * cone);
+  out.whine = v.sing * Math.sqrt(wound) * (h.inside ? 0.34 - 0.16 * up : (0.26 + 0.42 * front) * (1 - 0.35 * up) * near * cone);
   out.roar = v.loud * (wound > 0.3 ? 1 : 0) * (0.04 * wound + up ** 1.4) * (h.inside ? 0.34 : 1.15 * (0.35 + 0.65 * back) * near * cone);
-  out.burner = b * (h.inside ? 0.72 : 1.7 * (0.35 + 0.65 * back) * near * cone);
+  out.burner = b * (h.inside ? 0.85 : 1.7 * (0.35 + 0.65 * back) * near * cone);
   out.crackle = b * (h.inside ? 0.05 : 1.05 * (0.1 + 0.9 * back) * near * cone);
   // (inside: what comes through the frame of it, whatever the lever says)
-  out.hum = h.inside ? 0.05 * wound + 0.3 * up : 0;
+  out.hum = h.inside ? 0.16 * wound + 0.22 * up : 0;
   // (the air tearing over the canopy, and loudest of all as it's pushed to the speed of sound)
   out.wind = (h.inside ? 0.42 : 0.2) * q * (1 + 0.35 * Math.exp(-sq((h.mach - 0.99) / 0.05)));
   out.rush = (h.inside ? 0.22 : 0.26) * q * (0.75 * h.gear + 0.4 * h.flaps + 0.85 * h.spoilers) * near;
@@ -44,7 +44,7 @@ export function jetMix(h: JetHeardFrom, burner: number, out: JetMix): JetMix {
 
 type Part = "hum" | "burner" | "crackle";
 const PARTS: readonly Part[] = ["hum", "burner", "crackle"], SHARED: readonly (keyof PlaneMix)[] = ["whine", "roar", "wind", "rush", "roll", "motor", "shake"];
-interface Extra { g: Record<Part, GainNode>; src: Record<Part, AudioBufferSourceNode | null>; low: BiquadFilterNode }
+interface Extra { g: Record<Part, GainNode>; src: Record<Part, AudioBufferSourceNode | null>; low: BiquadFilterNode; judder: GainNode; stop: AudioScheduledSourceNode[] }
 
 /**
  * A jet flown from inside or seen from outside: OwnPlane's air, wheels, gear and shaking, with a fighter's
@@ -79,27 +79,31 @@ export class OwnJet extends OwnPlane {
     s.roll?.playbackRate.setTargetAtTime(0.45 + 0.55 * clamp(h.ground / 95), t, 0.15);
     s.windTone.frequency.setTargetAtTime(300 + 7 * h.air, t, 0.2); s.motorNote.frequency.setTargetAtTime(h.gearMoves ? 186 : 240, t, 0.08);
     s.shell.frequency.setTargetAtTime(h.inside ? 1500 : 260 + 15000 * Math.exp(-h.far / 900), t, 0.1); s.pan?.pan.setTargetAtTime(h.inside ? 0 : h.side * 0.5, t, 0.12);
-    x.low.gain.setTargetAtTime(h.inside ? 5 : 1.5, t, 0.1);
+    x.judder.gain.setTargetAtTime(m.shake, t, 0.12); x.low.gain.setTargetAtTime(h.inside ? 5 : 1.5, t, 0.1);
     if (h.burner > 0.03 && this.was.burner <= 0.03 && v.burn) this.lit(h);
     else if (h.burner <= 0.03 && this.was.burner > 0.03 && v.burn) this.thump(h.inside ? 0.16 : 0.1, 34, 0.25);
     // (its fuel catching, as it's wound up)
-    if (h.running && !this.was.running && h.engine < IDLE) this.thump(h.inside ? 0.14 : 0.2, 44, 0.5);
+    if (h.running && !this.was.running && h.engine < IDLE) this.thump(h.inside ? 0.05 : 0.09, 44, 0.5);
     this.clunk(h);
     this.was.t = t; this.was.far = h.far; this.was.burner = h.burner; this.was.running = h.running; this.was.type = h.type;
   }
 
   private lit(h: JetHeardFrom): void {
-    const c = this.ctx, g = c.createGain(), s = this.bank.start("jet", "light", g); g.gain.value = h.inside ? 0.75 : 0.95; g.connect(this.more!.low); if (s) s.onended = () => g.disconnect(); else g.disconnect();
-    this.thump(h.inside ? 0.55 : 0.4, 36, 0.4);
+    const c = this.ctx, g = c.createGain(), s = this.bank.start("jet", "light", g); g.gain.value = h.inside ? 0.42 : 0.7; g.connect(this.more!.low); if (s) s.onended = () => g.disconnect(); else g.disconnect();
+    this.thump(h.inside ? 0.4 : 0.3, 36, 0.4);
   }
   private extra(): Extra {
     const c = this.ctx, low = c.createBiquadFilter(), gain = (to: AudioNode) => { const g = c.createGain(); g.gain.value = 0; g.connect(to); return g; };
     low.type = "lowshelf"; low.frequency.value = 130; low.gain.value = 1.5; low.connect(this.on!.shell);
-    return { g: { hum: gain(this.on!.all), burner: gain(low), crackle: gain(low) }, src: { hum: null, burner: null, crackle: null }, low };
+    // (the shaking: a low rumble, coming and going a dozen times a second)
+    const rough = c.createBufferSource(), band = c.createBiquadFilter(), beat = c.createGain(), judder = gain(this.on!.all), wing = c.createOscillator(), deep = c.createGain();
+    rough.buffer = this.hiss; rough.loop = true; rough.playbackRate.value = 0.47; band.type = "bandpass"; band.frequency.value = 95; band.Q.value = 0.7; beat.gain.value = 9; wing.frequency.value = 12.5; deep.gain.value = 6;
+    rough.connect(band); band.connect(beat); beat.connect(judder); wing.connect(deep); deep.connect(beat.gain); rough.start(); wing.start();
+    return { judder, stop: [rough, wing], g: { hum: gain(this.on!.all), burner: gain(low), crackle: gain(low) }, src: { hum: null, burner: null, crackle: null }, low };
   }
   protected override off(): void {
     const x = this.more, t = this.ctx.currentTime; this.more = null; this.was.t = -1; this.was.far = -1; this.shift = 1;
-    if (x) for (const k of PARTS) x.src[k]?.stop(t + 2.2);
+    if (x) for (const n of [...x.stop, x.src.hum, x.src.burner, x.src.crackle]) n?.stop(t + 2.2);
     super.off();
   }
 }

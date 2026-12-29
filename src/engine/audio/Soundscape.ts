@@ -23,7 +23,7 @@ import { plain, soundOf, type CarSound } from "./engines";
  * at the Gulf Road seawall and gulls over it, birds at first light, crickets after dark, and out at
  * the winter camps a diesel generator now and then and the fire pits crackling. Then the car you
  * drive (`car`: engines.ts says what each has, its door, its starter; `tyres`: TyreSound.ts; `horn`), your footsteps,
- * and now and then a crash (`play`). And five times a day the call to prayer, from the mosques about (CallToPrayer.ts).
+ * and now and then a crash (`play`); the air force's jets going over (JetSound.ts) or flown (OwnJet.ts). And five times a day the call to prayer, from the mosques about (CallToPrayer.ts).
  *
  * Nearly all of it is CC0 recordings (public/assets/audio, see its CREDITS.md), fetched as they're
  * first wanted (bank.ts). Where each is heard from and how loud is worked out ~15 times a second

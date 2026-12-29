@@ -4,15 +4,15 @@ import { JetPath, SOUND, emptyThen, type JetHeard, type Then } from "./jetPath";
 
 export type { JetHeard } from "./jetPath";
 
-/** Which recordings a jet's engines are played by, how high they sing, how loud each part is, and whether there are two of them side by side. */
-export const JET_VOICES: Record<JetId, { whine: "jet" | "bomber" | "plane"; roar: "jet" | "bomber" | "plane"; pitch: number; sing: number; loud: number; burn: number; twin: boolean }> = {
-  f16: { whine: "jet", roar: "jet", pitch: 1, sing: 1, loud: 1, burn: 1, twin: false },
-  f15: { whine: "jet", roar: "jet", pitch: 0.93, sing: 1.1, loud: 1.2, burn: 1.25, twin: true },
-  f18: { whine: "jet", roar: "jet", pitch: 1.07, sing: 1.1, loud: 1.12, burn: 1.12, twin: true },
+/** Which recordings a jet's engines are played by, how high they sing, how loud each part is (the whine as if from `off` m: big fans carry), and whether there are two of them side by side. */
+export const JET_VOICES: Record<JetId, { whine: "jet" | "bomber" | "plane"; roar: "jet" | "bomber" | "plane"; pitch: number; sing: number; off: number; loud: number; burn: number; twin: boolean }> = {
+  f16: { whine: "jet", roar: "jet", pitch: 1, sing: 1, off: 45, loud: 1, burn: 1, twin: false },
+  f15: { whine: "jet", roar: "jet", pitch: 0.93, sing: 1.1, off: 45, loud: 1.2, burn: 1.25, twin: true },
+  f18: { whine: "jet", roar: "jet", pitch: 1.07, sing: 1.1, off: 45, loud: 1.12, burn: 1.12, twin: true },
   // (the A-10's are big, slow fans: an airliner's, only smaller; the E-767's are an airliner's)
-  a10: { whine: "plane", roar: "plane", pitch: 1.24, sing: 1.1, loud: 0.42, burn: 0, twin: true },
-  b52: { whine: "bomber", roar: "bomber", pitch: 1, sing: 0.8, loud: 1.3, burn: 0, twin: true },
-  e767: { whine: "plane", roar: "plane", pitch: 0.92, sing: 0.9, loud: 0.62, burn: 0, twin: true },
+  a10: { whine: "plane", roar: "plane", pitch: 1.24, sing: 1.1, off: 100, loud: 0.42, burn: 0, twin: true },
+  b52: { whine: "bomber", roar: "bomber", pitch: 1, sing: 1.5, off: 210, loud: 1.3, burn: 0, twin: true },
+  e767: { whine: "plane", roar: "plane", pitch: 0.92, sing: 0.9, off: 90, loud: 0.62, burn: 0, twin: true },
 };
 
 export interface JetLevels { whine: number; roar: number; burner: number; crackle: number; /** how much of its bass is heard, dB */ low: number; /** the highest the air lets through, Hz */ cut: number }
@@ -23,7 +23,7 @@ const IDLE = 0.06;
 const clamp = (x: number): number => Math.min(1, Math.max(0, x)), bell = (x: number): number => Math.exp(-x * x);
 
 /** the highest note that's still there after `d` m of dry air, Hz: it takes the top off first */
-export const airCut = (d: number): number => Math.min(15000, Math.max(110, 1000 * (1200 / Math.max(1, d)) ** 0.72));
+export const airCut = (d: number): number => Math.min(15000, Math.max(110, 1000 * (1500 / Math.max(1, d)) ** 0.62));
 
 /**
  * How loud each part of a jet is `d` m off, `ahead` the cosine of how far off its nose you are (1 dead ahead, −1 behind).
@@ -34,12 +34,12 @@ export function jetLoudness(type: JetId, thrust: number, burner: number, d: numb
   const v = JET_VOICES[type], off = Math.acos(Math.min(1, Math.max(-1, ahead))) * 180 / Math.PI, t = clamp(thrust), b = clamp(burner) * v.burn;
   // (over the horizon it's gone; close by it's still growing, but not by what it truly would)
   const u = clamp((d - 9000) / 4000), far = 1 - u * u * (3 - 2 * u), w = clamp((ahead + 0.4) / 1.1);
-  const k = (d > 130 ? (130 / d) ** 0.65 : (130 / Math.max(25, d)) ** 0.35) * far, back = bell((off - 140) / 38);
-  out.whine = 1.35 * v.sing * clamp(t / IDLE) ** 0.7 * (1 - 0.35 * t) * (45 / Math.max(30, d)) * (0.2 + 0.8 * w * w * (3 - 2 * w)) * far;
-  out.roar = 3 * v.loud * Math.max(0, t - 0.03) ** 1.15 * k * (0.24 + 0.76 * back);
-  out.burner = 3.4 * b * k * (0.24 + 0.76 * back);
+  const k = (d > 160 ? (160 / d) ** 0.6 : (160 / Math.max(25, d)) ** 0.3) * far, back = bell((off - 140) / 38);
+  out.whine = 1.35 * v.sing * clamp(t / IDLE) ** 0.7 * (1 - 0.35 * t) * (v.off / Math.max(v.off * 0.7, d)) ** 0.8 * (0.2 + 0.8 * w * w * (3 - 2 * w)) * far;
+  out.roar = 3.6 * v.loud * Math.max(0, t - 0.03) ** 1.15 * k * (0.36 + 0.64 * back);
+  out.burner = 3.6 * b * k * (0.36 + 0.64 * back);
   out.crackle = 2.3 * b * k * (0.06 + 0.94 * bell((off - 140) / 25));
-  out.low = -8 + 11 * back; out.cut = airCut(d);
+  out.low = -6 + 9 * back; out.cut = airCut(d);
   return out;
 }
 
@@ -56,7 +56,7 @@ const OPEN: Around = { alt: 1.7, urban: 0.5 };
 interface Track {
   id: number; type: JetId; airborne: boolean; path: JetPath; then: Then; levels: JetLevels;
   /** its burner coming up or going out; how much of it was last heard (−1: nothing yet), and how many of its moments */
-  burn: number; heardBurn: number; many: number; boomed: number;
+  lead: number; burn: number; heardBurn: number; many: number; boomed: number;
   loud: number; seen: number; wander: number; seed: number; voice: Voice | null;
 }
 interface Voice {
@@ -65,8 +65,11 @@ interface Voice {
   shelf: BiquadFilterNode; air: BiquadFilterNode; bounce: DelayNode | null; bounced: GainNode | null; pan: StereoPannerNode | null; tail: GainNode | null; end: AudioNode;
 }
 
+/** turned down to 0.56, and rounded off below 0.78: nothing of it goes past that */
+const SOFT = Float32Array.from({ length: 1025 }, (_, i) => { const x = (i - 512) / 512 * 0.56 * 2, a = Math.abs(x); return Math.sign(x) * (a < 0.4 ? a : 0.4 + 0.38 * Math.tanh((a - 0.4) / 0.38)); });
+
 /** how often it's worked out, s; how quickly a voice follows, s */
-const TICK = 1 / 30, TC = 0.05;
+const TICK = 1 / 30, TC = 0.05, LEAD = TC + TICK / 2;
 /** nearer than this a jet's followed, m; quieter than this it isn't played */
 const REACH = 16000, LEAST = 0.012;
 
@@ -76,7 +79,7 @@ const REACH = 16000, LEAST = 0.012;
  * the crackle of its burner, dulled by the air between, a little of it off the ground under you (the
  * hollow sweep of a jet going over) and a rumble left rolling about the buildings. Its burner lights
  * with a thump and comes up over half a second. One faster than sound isn't heard at all till its
- * boom gets here, then all of it at once.
+ * boom gets here, and its roar behind it.
  * They have a limit of their own, so four burners don't drown out the game or break up.
  * On a phone (`simple`): no ground, no rumble, no separate crackle.
  */
@@ -87,7 +90,7 @@ export class JetSound {
   private wait = 0;
   private since = 0;
   private quiet = 0;
-  private bus: { in: GainNode; hold: DynamicsCompressorNode; trim: GainNode; echo: GainNode | null; on: boolean } | null = null;
+  private bus: { in: GainNode; trim: WaveShaperNode; echo: GainNode | null; on: boolean } | null = null;
   private lx = NaN; private ly = 0; private lz = 0; private ux = 0; private uy = 0; private uz = 0;
   /** its voices playing */
   count = 0;
@@ -138,7 +141,7 @@ export class JetSound {
     const d = Math.hypot(j.x - x, j.y - y, j.z - z); let k = this.tracks.get(j.id);
     if (!k) {
       if (d > REACH || (j.thrust <= 0 && j.burner <= 0)) return;
-      this.tracks.set(j.id, k = { id: j.id, type: j.type, airborne: j.airborne, path: new JetPath(), then: emptyThen(), levels: jetLevels(), burn: j.burner, heardBurn: -1, many: -1, boomed: -9, loud: 0, seen: now, wander: 0, seed: (Math.imul(j.id + 7, 0x9e3779b1) >>> 0) || 1, voice: null });
+      this.tracks.set(j.id, k = { id: j.id, type: j.type, airborne: j.airborne, path: new JetPath(), then: emptyThen(), levels: jetLevels(), lead: 0, burn: j.burner, heardBurn: -1, many: -1, boomed: -99, loud: 0, seen: now, wander: 0, seed: (Math.imul(j.id + 7, 0x9e3779b1) >>> 0) || 1, voice: null });
     } else if (d > REACH * 1.15 && !k.voice) { this.tracks.delete(j.id); return; }
     k.type = j.type; k.airborne = j.airborne; k.seen = now;
     // (lit, it takes half a second to come up; cut, a little less to go)
@@ -150,34 +153,34 @@ export class JetSound {
 
   /** What reaches the ear of it now. */
   private listen(k: Track, step: number, now: number, x: number, y: number, z: number): void {
-    const h = k.path.hear(now, x, y, z, this.ux, this.uy, this.uz, k.then), was = k.many; k.many = h.many;
+    // (what'll be heard by the time its voice has got there: it's on its way already, unless it's right beside you)
+    const soon = k.lead = Math.min(LEAD, k.then.d / 900), h = k.path.hear(now + soon, x + this.ux * soon, y + this.uy * soon, z + this.uz * soon, this.ux, this.uy, this.uz, k.then), was = k.many; k.many = h.many;
     if (!h.many) { k.loud = 0; return; }
     const d = h.d, l = jetLoudness(k.type, h.thrust, h.burner, d, d > 0.01 ? ((x - h.x) * h.fx + (y - h.y) * h.fy + (z - h.z) * h.fz) / d : 0, k.levels);
-    // (what's coming is a little louder than what's going, however loud it is; and more air than a mile or so makes it come and go)
-    k.wander += -k.wander * Math.min(1, step / 1.1) + (this.random(k) - 0.5) * 3.4 * Math.sqrt(step / 1.1);
-    const on = Math.min(1.8, Math.max(0.6, h.shift)) ** 0.6 * 10 ** (k.wander * Math.min(4.5, 0.5 + d / 600) / 20) * (1 + 0.1 * Math.sin(now * (3.6 + 2.2 * (k.id * 0.618 % 1)) + k.id)) * (h.shift < 0.12 ? 0 : 1);
-    l.whine *= on; l.roar *= on; l.burner *= on; l.crackle *= on;
-    k.loud = l.whine + l.roar + l.burner;
     // several of its moments at once, where there were none (or one): it's gone by faster than sound, and here's its wave
     if (was >= 0 && h.many > was && now - k.boomed > 1.2 && Math.hypot(h.vx, h.vy, h.vz) > SOUND * 0.95) { k.boomed = now; this.boom(k); }
+    // (what's coming is a little louder than what's going, however loud it is; and more air than a mile or so makes it come and go)
+    k.wander += -k.wander * Math.min(1, step / 1.1) + (this.random(k) - 0.5) * 3.4 * Math.sqrt(step / 1.1);
+    const on = Math.min(1.8, Math.max(0.6, h.shift)) ** 0.6 * 10 ** (k.wander * Math.min(4.5, 0.5 + d / 600) / 20) * (1 + 0.1 * Math.sin(now * (3.6 + 2.2 * (k.id * 0.618 % 1)) + k.id)) * (h.shift < 0.12 ? 0 : 1) * clamp(0.2 + (now - k.boomed) / 1.1);
+    l.whine *= on; l.roar *= on; l.burner *= on; l.crackle *= on;
+    k.loud = l.whine + l.roar + l.burner;
     if (h.burner > 0.02 && k.heardBurn >= 0 && k.heardBurn <= 0.02) this.light(k);
     k.heardBurn = h.burner;
   }
 
   private play(k: Track, panOf: (x: number, z: number) => number, y: number, around: Around): void {
-    const { bank } = this, c = JET_VOICES[k.type], t = this.ctx.currentTime, h = k.then, l = k.levels, v = k.voice ??= this.take(), from = k.id * 0.37 % 1, now = this.clock;
+    const { bank } = this, c = JET_VOICES[k.type], t = this.ctx.currentTime, h = k.then, l = k.levels, fresh = !k.voice, v = k.voice ??= this.take(), from = k.id * 0.37 % 1, now = this.clock;
     const rich = !this.simple, lit = h.burner > 0 || k.burn > 0;
-    v.whine ??= bank.start(c.whine, "whine", v.g.whine, { from }); v.roar ??= bank.start(c.roar, "roar", v.g.roar, { from: k.id * 0.61 % 1 });
-    if (c.twin && rich) v.second ??= bank.start(c.whine, "whine", v.g.whine, { from: (from + 0.43) % 1 });
-    if (lit) { v.burner ??= bank.start("jet", "burner", v.g.burner, { from }); if (rich) v.crackle ??= bank.start("jet", "crackle", v.g.crackle, { from: (from + 0.29) % 1 }); }
-    // (just after its boom it's all there at once)
-    const tc = now - k.boomed < 0.3 ? 0.012 : TC;
-    v.g.whine.gain.setTargetAtTime(l.whine * (v.second ? 0.71 : 1), t, tc); v.g.roar.gain.setTargetAtTime(l.roar, t, tc);
-    v.g.burner.gain.setTargetAtTime(l.burner * (rich ? 1 : 1.2), t, tc); v.g.crackle.gain.setTargetAtTime(l.crackle, t, tc);
     // (no two engines turn quite alike: a pair's whines beat against each other, slowly)
-    const own = 1 + 0.0025 * ((k.seed % 1000) / 1000 - 0.5) + 0.0012 * Math.sin(now * 0.31 + k.id), pitch = jetPitch(h.shift) * own, spun = spool(h.thrust) * c.pitch * pitch;
+    const own = 1 + 0.0025 * ((k.id * 0.618 + 0.1) % 1 - 0.5) + 0.0012 * Math.sin(now * 0.31 + k.id), pitch = jetPitch(h.shift) * own, spun = spool(h.thrust) * c.pitch * pitch, roars = (0.82 + 0.18 * h.thrust) * pitch;
+    if (fresh) { v.shelf.gain.value = l.low; v.air.frequency.value = l.cut; if (v.pan) v.pan.pan.value = panOf(h.x, h.z); }
+    v.whine ??= bank.start(c.whine, "whine", v.g.whine, { from, rate: spun }); v.roar ??= bank.start(c.roar, "roar", v.g.roar, { from: k.id * 0.61 % 1, rate: roars });
+    if (c.twin && rich) v.second ??= bank.start(c.whine, "whine", v.g.whine, { from: (from + 0.43) % 1, rate: spun });
+    if (lit) { v.burner ??= bank.start("jet", "burner", v.g.burner, { from, rate: pitch }); if (rich) v.crackle ??= bank.start("jet", "crackle", v.g.crackle, { from: (from + 0.29) % 1, rate: pitch }); }
+    v.g.whine.gain.setTargetAtTime(l.whine * (v.second ? 0.71 : 1), t, TC); v.g.roar.gain.setTargetAtTime(l.roar, t, TC);
+    v.g.burner.gain.setTargetAtTime(l.burner * (rich ? 1 : 1.2), t, TC); v.g.crackle.gain.setTargetAtTime(l.crackle, t, TC);
     v.whine?.playbackRate.setTargetAtTime(spun, t, TC); v.second?.playbackRate.setTargetAtTime(spun * 1.0017, t, TC);
-    v.roar?.playbackRate.setTargetAtTime((0.82 + 0.18 * h.thrust) * pitch, t, TC); v.burner?.playbackRate.setTargetAtTime((0.9 + 0.1 * h.burner) * pitch, t, TC); v.crackle?.playbackRate.setTargetAtTime(pitch, t, TC);
+    v.roar?.playbackRate.setTargetAtTime(roars, t, TC); v.burner?.playbackRate.setTargetAtTime((0.9 + 0.1 * h.burner) * pitch, t, TC); v.crackle?.playbackRate.setTargetAtTime(pitch, t, TC);
     v.shelf.gain.setTargetAtTime(l.low, t, 0.1); v.air.frequency.setTargetAtTime(l.cut, t, 0.1); v.pan?.pan.setTargetAtTime(panOf(h.x, h.z), t, 0.08);
     if (v.bounce && v.bounced) {
       // (what comes up off the ground is that much later: less and less as it gets low)
@@ -191,17 +194,17 @@ export class JetSound {
   private line(): NonNullable<JetSound["bus"]> {
     const c = this.ctx; this.quiet = 0;
     if (!this.bus) {
-      const all = c.createGain(), hold = c.createDynamicsCompressor(), trim = c.createGain(); let echo: GainNode | null = null;
+      const all = c.createGain(), hold = c.createDynamicsCompressor(), half = c.createGain(), trim = c.createWaveShaper(); let echo: GainNode | null = null;
       hold.threshold.value = -12; hold.knee.value = 8; hold.ratio.value = 9; hold.attack.value = 0.003; hold.release.value = 0.22;
-      // (a compressor turns itself up by as much as it may take off: not wanted)
-      trim.gain.value = 0.56; all.connect(hold); hold.connect(trim);
+      // (a compressor turns itself up by as much as it may take off: not wanted; and it lets the first few thousandths of a second of a boom by)
+      trim.curve = SOFT; half.gain.value = 0.5; all.connect(hold); hold.connect(half); half.connect(trim);
       if (!this.simple) {
         echo = c.createGain(); const dull = c.createBiquadFilter(); dull.type = "lowpass"; dull.frequency.value = 520; dull.Q.value = 0.3; echo.connect(dull);
         for (const [late, back] of [[0.23, 0.42], [0.41, 0.5], [0.67, 0.46]] as const) {
           const d = c.createDelay(1), g = c.createGain(); d.delayTime.value = late; g.gain.value = back; dull.connect(d); d.connect(g); g.connect(d); d.connect(all);
         }
       }
-      this.bus = { in: all, hold, trim, echo, on: false };
+      this.bus = { in: all, trim, echo, on: false };
     }
     if (!this.bus.on) { this.bus.trim.connect(this.out); this.bus.on = true; }
     return this.bus;
@@ -210,7 +213,7 @@ export class JetSound {
   private take(): Voice {
     const c = this.ctx, bus = this.line(), gain = (to: AudioNode) => { const g = c.createGain(); g.gain.value = 0; g.connect(to); return g; };
     const air = c.createBiquadFilter(), shelf = c.createBiquadFilter(), pan = c.createStereoPanner ? c.createStereoPanner() : null, end = pan ?? air;
-    air.type = "lowpass"; air.Q.value = 0.2; air.frequency.value = 1500; shelf.type = "lowshelf"; shelf.frequency.value = 170; shelf.gain.value = -8; shelf.connect(air);
+    air.type = "lowpass"; air.Q.value = 0.2; air.frequency.value = 1500; shelf.type = "lowshelf"; shelf.frequency.value = 170; shelf.gain.value = -6; shelf.connect(air);
     if (pan) { air.connect(pan); pan.connect(bus.in); } else air.connect(bus.in);
     let bounce: DelayNode | null = null, bounced: GainNode | null = null, tail: GainNode | null = null;
     if (!this.simple) { bounce = c.createDelay(0.3); bounced = gain(end === air ? bus.in : end); air.connect(bounce); bounce.connect(bounced); if (bus.echo) { tail = gain(bus.echo); air.connect(tail); } }
@@ -231,7 +234,7 @@ export class JetSound {
   private shot(k: Track, key: "boom" | "light", loud: number, rate: number): void {
     if (this.shots >= 3 || loud < 0.01) return;
     if (!this.bank.ready("jet")) return;
-    const c = this.ctx, bus = this.line(), s = c.createGain(), f = c.createBiquadFilter(), src = this.bank.start("jet", key, f, { rate }); if (!src) return;
+    const c = this.ctx, bus = this.line(), s = c.createGain(), f = c.createBiquadFilter(), src = this.bank.start("jet", key, f, { rate, at: c.currentTime + k.lead }); if (!src) return;
     f.type = "lowpass"; f.Q.value = 0.2; f.frequency.value = Math.max(key === "boom" ? 900 : 200, k.levels.cut); s.gain.value = loud; f.connect(s); s.connect(bus.in); if (bus.echo) s.connect(bus.echo);
     this.shots++; src.onended = () => { this.shots--; s.disconnect(); f.disconnect(); };
   }
