@@ -23,7 +23,7 @@ export class NavFloor {
     for (const p of floors) n.lay(p);
     for (const s of d.soft) if (s.level === level) n.box(s.u, s.v, s.w, s.d, s.yaw, k => { if (c[k]! >= 2) c[k] = Math.min(60, c[k]! + 8); });
     // (dearer close by a wall: people keep an arm's length from one if they can)
-    const hard = d.solids.filter(s => s.y1 > LEVEL[level]! + 0.25 && s.y0 < LEVEL[level]! + 1.7);
+    const hard = d.solids.filter(s => s.y1 > Math.min(LEVEL[level]!, Math.max(s.y0, LEVEL[level]! - 0.6)) + 0.25 && s.y0 < LEVEL[level]! + 1.7);
     for (const s of hard) n.box(s.u, s.v, s.w + 1.7, s.d + 1.7, s.yaw, k => { if (c[k]! >= 2 && c[k]! < 5) c[k] = 5; });
     for (const s of hard) n.stop(s);
     // (and the moving stairs' and walks' places: nobody walks across them)

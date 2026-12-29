@@ -103,7 +103,7 @@ const pal = (seed: number): I.Palette => I.palette(rng(seed));
 
 export function plan(): Draft {
   const d = new Draft(), P = pal(5), r = rng(29);
-  land(d, P); security(d, P); duty(d, P); souq(d, P, r); gates(d, P); corridor(d); passportsIn(d); baggage(d, P);
+  land(d, P); security(d, P); duty(d, P); souq(d, P, r); gates(d, P); corridor(d); passportsIn(d); baggage(d, P); between(d);
   return d;
 }
 
@@ -272,7 +272,27 @@ function kerbside(d: Draft, aE: number, aW: number): void {
   // (where the taxis wait, a shelter with its line; where cars put down, three; the buses)
   for (const [u, w, ar, en, icon] of [[-92, 13, "سيارات الأجرة", "Taxis", "taxi"], [-66, 9, "سيارات الأجرة", "Taxis", "taxi"], [-26, 9, "الحافلات · الفنادق", "Buses · Hotels", "park"], [40, 9, "إنزال الركاب 1", "Drop-off 1", "dep"], [76, 9, "إنزال الركاب 2", "Drop-off 2", "dep"]] as const) at(u, 20, () => { d.put(K.shelter(w), 0, -1, 0, { of: icon === "taxi" ? "taxirank" : "kerbseat" }); d.sign(ar, en, 0, 2.94, 1.12, Math.min(w - 1, 7), 0.56, { icon }); d.sign(ar, en, 0, 2.94, -1.12, Math.min(w - 1, 7), 0.56, { icon, yaw: Math.PI }); d.pool(0, 0.4, 4, 0.8); });
   for (const u of [-112, -44, 6, 57, 100]) at(u, 20.6, () => { d.draw(0, 0, 0, m => { m.box(0, 0, 0, 1.5, 3.4, 0.24, T.CHAR); m.box(0, 3.4, 0, 1.56, 0.06, 0.3, T.BRONZE); }); d.block(0, 0, 1.5, 0.3, 3.4); const dep = u > -20; for (const y of [0, Math.PI]) { d.sign(dep ? "المغادرون" : "القادمون", dep ? "Departures" : "Arrivals", 0, 2.9, y ? -0.13 : 0.13, 1.4, 0.34, { yaw: y, icon: dep ? "dep" : "arr" }); d.screen(dep ? "dep" : "arr", 0, 1.7, y ? -0.13 : 0.13, 1.3, 1.7, { yaw: y }); } });
+  for (const [u, q, n] of [[-126, 6.6, 1], [-96, 8.4, 0], [-41, 7.4, 1], [18, 7.6, 0], [73, 8, 1], [92, 12, 0], [107, 9, 1]] as const) at(u, q, () => { bed(d, 0, 0, 5.4, 0, n ? GROVE : LOW); for (const z of [1.15, -1.75]) d.put(K.block(3.6), 0, z, 0, { of: "kerbseat" }); });
   at(-104, 17, () => d.put(K.chairs(4), 0, 0, 0)); at(26, 17, () => d.put(K.chairs(4), 0, 0, 0));
+}
+/** somewhere to sit in the middle of a floor: a rug, seats back to back, green at both ends, a light over it */
+function nook(d: Draft, u: number, v: number, yaw: number, c: Mat, n = 4, light = 0): void { d.at(u, v, yaw, () => { const w = n * 0.62 + 4.4; rug(d, 0, 0, w, 4.4, 0, c === T.RUST ? T.TEAL_SOFT : T.RUST); d.put(T.seats(n, c), 0, -0.85, 0, { of: "seat" }); for (const s of [-1, 1]) bed(d, s * (n * 0.31 + 1.25), 0, 2.4, Math.PI / 2, LOW); }); if (light) halo(d, u, v, 2.4, light, 5); else d.pool(u, v, 3.4, 0.5); }
+/** what stands between the great things of each hall, wherever a floor was left bare */
+function between(d: Draft): void {
+  const N = Math.PI / 2, C = [T.RUST, T.TEAL_SOFT, T.SAND];
+  d.in("land", 0, () => {
+    isle(d, 3.5, 141, T.TEAL_SOFT, "young", 3.4, T.RUST); halo(d, 3.5, 141, 3.4, 6.6, 6); nook(d, -8.4, 132, 0.5, T.RUST, 5); nook(d, -8, 151, -0.3, T.TEAL_SOFT, 5); d.put(K.standing(3), 4, 130.6, 0.2); tub(d, 11.4, 134.6, 1, "young", 3.1);
+    for (const s of [-1, 1]) tub(d, -99.5 + s * 8.6, 104.5, 1.1, "palm", 5.6); inlay(d, [[-99.5, 99], [-99.5, 118]], 7, T.DARK_STONE); d.draw(-99.5, 112, 0, K.roundRug(2.9, T.TEAL_SOFT, T.SADU), 0.022);
+    nook(d, -110.6, 131.4, 0.2, T.RUST, 5, 6.8); nook(d, -57, 134.6, -0.12, T.TEAL_SOFT, 5, 6.8); isle(d, -39.4, 119, T.RUST, "young", 3.2, T.TEAL_SOFT); d.put(K.standing(3), -69, 130, 0.1); nook(d, -84, 145.6, 0.15, T.SAND, 4); nook(d, -128.6, 131, N, T.TEAL_SOFT, 4); nook(d, -128.6, 106, N, T.RUST, 4); bay(d, -24.4, 119, N, 8);
+    nook(d, 97.6, 163.4, -0.2, T.RUST, 5); nook(d, 54.6, 160, -0.15, T.TEAL_SOFT, 4); tub(d, -57, 140.4, 1, "young", 3); ad(d, -93, 131, 0.4, 5);
+  });
+  d.in("bag", 0, () => { nook(d, -139.4, 49.2, 0, T.RUST, 5); nook(d, -69, 46.8, 0, T.TEAL_SOFT, 5); nook(d, -97, 46.8, 0, T.RUST, 5); tub(d, -55.4, 60.4, 0.9, "young", 2.7); });
+  d.in("immi", 1, () => { tub(d, -65.5, 50.4, 1.1, "young", 3.1); ad(d, -61.6, 57, N, 6); nook(d, -56, 45.6 + 1.6, N, T.RUST, 4); nook(d, -36, 86.4, 0, T.TEAL_SOFT, 6); nook(d, -107.4, 86.2, 0, T.RUST, 4); tub(d, -141, 55.6, 1, "fan", 1.8); d.put(K.standing(2), -121, 46.4, 0); tub(d, -104.6, 47.4, 1, "young", 2.9); nook(d, -41, 72.4, 0, T.SAND, 4); });
+  d.in("sec", 1, () => { d.put(K.standing(2), 1.6, 83, N); tub(d, -3.4, 78.4, 0.95, "young", 2.8); nook(d, 105, 50.4, N, T.RUST, 4); tub(d, 67.6, 70, 0.9, "fan", 1.7); });
+  d.in("air", 1, () => {
+    nook(d, 163.4, -29.4, 0.9, T.RUST, 6); isle(d, 170.6, -37, T.TEAL_SOFT, "palm", 6.4, T.RUST); tub(d, 155.8, -22.2, 1.1, "young", 3.2); nook(d, 159, -110.6, -1.17, C[1]!, 5); nook(d, 197, -33.6, 1.05, C[0]!, 5); nook(d, 133.4, -187.4, -1.28, C[0]!, 5); nook(d, 249, 38, 0.72, C[1]!, 5); nook(d, 164, -51.6, -1.17, C[2]!, 4); nook(d, 187, -11.6, 0.95, C[2]!, 4);
+    nook(d, 67.4, -43.6, 0, T.TEAL_SOFT, 6); d.put(K.standing(2), 62.4, -20.6); nook(d, 39.4, -42.6, 0, T.RUST, 4); nook(d, 40, -21.4, 0, T.TEAL_SOFT, 4); nook(d, 95, -45, 0, T.RUST, 4);
+  });
 }
 /** the town's hall made somewhere to be: what stands on its floor between the desks, the doors and the stairs (and the ways between them left free) */
 function furnished(d: Draft, P: I.Palette): void {
@@ -498,11 +518,15 @@ function foodcourt(d: Draft, P: I.Palette, r: () => number, H: number): void {
   const kitchens: [string, string, string, Layer][] = [["تنور الديرة", "Tannour Al Deera", "#d9765a", Layer.Produce], ["مجبوس", "Machboos House", "#e2b65a", Layer.Produce], ["بحر وشبك", "Bahar & Shabak · Fish", "#5fa8b0", Layer.Cans], ["برجر المطار", "Runway Burger", "#c8322b", Layer.Drinks], ["نودلز الشرق", "Eastern Noodle", "#8fbf9a", Layer.Produce], ["حلا", "Hala Sweets", "#e59ab0", Layer.Groceries]];
   for (const [k, [ar, en, c, l]] of kitchens.entries()) d.at(u0 + 5.5 + k * 11, v0, 0, () => { d.put(I.counter(P, 9, { glass: l, stone: mat(c, Layer.Plain, 0.4) }), 0, -2.6, 0, { of: `food:${k}` }); d.sign(ar, en, 0, 4.6, 0.12, 7.4, 0.95, { style: "shop", col: c }); d.draw(-3 + (k % 3), -4.95, 0, m => { I.picture(m, PIC.menu, 0, 2.2, 0.02, 2.4, 1.3, 0.55); I.picture(m, PIC.menu, 2.8, 2.2, 0.02, 2.4, 1.3, 0.55); }); if (k) { d.wall([-5.5, -5], [-5.5, 0], 4, T.OAK, { back: T.OAK }); } d.draw(3, -4.9, 0, m => m.box(0, 0, 0.35, 5, 0.9, 0.6, T.STEEL)); });
   d.of = "food";
-  for (let i = 0; i < 12; i++) for (let j = 0; j < 5; j++) { if ((i === 5 || i === 6) && j > 1) continue; d.put(I.cafeTable(P, 2 + Math.floor(r() * 3), r), u0 + 4.6 + i * 5.2 + r() * 0.5, v0 + 6.4 + j * 5.4 + r() * 0.5, (r() - 0.5) * 0.4); }
+  // (rows of tables, every third place in them a long one that's shared; booths along the walls; lamps low over them)
+  const MID_ = (x: number, z: number): boolean => Math.abs(x - 32.5) < 6 && z > 15; for (let j = 0; j < 6; j++) for (let i = 0; i < 12; i++) {
+    const x = 6.6 + i * 4.8 + (j % 2) * 0.5, z = 5.6 + j * 4.75; if (MID_(x, z)) continue; const long = (i + j * 2) % 4 === 1, y = 2.3 + (i % 3) * 0.12;
+    if (long) { d.put(K.longtable(3.2, [T.RUST, T.TEAL_SOFT, T.SAND][(i + j) % 3]!), u0 + x, v0 + z, 0); d.draw(u0 + x, v0 + z + 0.95, 0, m => { for (const s of m.lite ? [0] : [-0.8, 0.8]) K.lamp(m, s, h, 0, h - y, T.BRONZE, 0.25); }); }
+    else { d.put(I.cafeTable(P, 2 + Math.floor(r() * 3), r), u0 + x + (r() - 0.5) * 0.5, v0 + z + r() * 0.4, (r() - 0.5) * 0.4); if ((i + j) % 2) d.draw(u0 + x, v0 + z + 1, 0, m => { if (!m.lite) K.lamp(m, 0, h, 0, h - y, i % 2 ? T.BRONZE : T.RUST, 0.27); }); }
+  }
+  for (const z of [6.4, 8.6, 13.8, 16, 23.2, 25.2, 30.6]) if (Math.abs(z - 27) > 1.4) { d.put(K.booth(z % 4 < 2 ? T.RUST : T.TEAL_SOFT), u0 + 0.15, v0 + z, N3); d.put(K.booth(z % 4 < 2 ? T.TEAL_SOFT : T.RUST), u1 - 0.15, v0 + z, -N3); }
   bed(d, u0 + 32.5, v0 + 23, 7, 0, GROVE); bed(d, u0 + 32.5, v0 + 32.2, 7, 0, GROVE);
-  // (lamps low over the tables; troughs between them; where trays go back; a counter to stand at)
-  for (let i = 0; i < 12; i++) for (let j = 0; j < 5; j++) if (!((i === 5 || i === 6) && j > 1)) d.draw(u0 + 4.8 + i * 5.2, v0 + 7.2 + j * 5.4, 0, m => { if (!m.lite || (i + j) % 2) K.lamp(m, 0, h, 0, h - 2.35, i % 3 ? T.BRONZE : T.RUST, 0.27); });
-  for (const i of [2, 9]) for (const j of [0, 2]) bed(d, u0 + 7.4 + i * 5.2 - 5.2, v0 + 9.9 + j * 8.1, 3.6, 0, LOW); for (const [x, z] of [[0.35, 11], [0.35, 27]] as const) { d.put(K.trayback(), u0 + x, v0 + z, N3); d.put(K.trayback(), u1 - x, v0 + z, -N3); } for (const [k, z] of [14.6, 23.4, 31].entries()) { poster(d, u0 + 0.14, v0 + z, N3, k + 2, 3, 2.4, 1.6); poster(d, u1 - 0.14, v0 + z, -N3, k + 5, 3, 2.4, 1.6); } d.put(K.standing(2), u0 + 32.5, v0 + 28); rug(d, u0 + 32.5, v0 + 27.6, 9, 14, 0, T.TEAL_SOFT); tub(d, u0 + 2, v1 - 1.6, 1, "young", 3.2); tub(d, u1 - 2, v1 - 1.6, 1, "young", 3.2); d.put(T.bin3(), u0 + 1.2, v0 + 20, Math.PI / 2); d.put(T.bin3(), u1 - 1.2, v0 + 20, -Math.PI / 2);
+  for (const x of [15, 49]) for (const z of [8.9, 18.4]) bed(d, u0 + x, v0 + z, 3.4, 0, LOW); for (const [x, z] of [[0.35, 11], [0.35, 27]] as const) { d.put(K.trayback(), u0 + x, v0 + z, N3); d.put(K.trayback(), u1 - x, v0 + z, -N3); } for (const [k, z] of [14.6, 23.4, 31].entries()) { poster(d, u0 + 0.14, v0 + z, N3, k + 2, 3, 2.4, 1.6); poster(d, u1 - 0.14, v0 + z, -N3, k + 5, 3, 2.4, 1.6); } d.put(K.standing(2), u0 + 32.5, v0 + 28); rug(d, u0 + 32.5, v0 + 27.6, 9, 14, 0, T.TEAL_SOFT); tub(d, u0 + 2, v1 - 1.6, 1, "young", 3.2); tub(d, u1 - 2, v1 - 1.6, 1, "young", 3.2); d.put(T.bin3(), u0 + 0.2, v0 + 19.6, N3); d.put(T.bin3(), u1 - 0.2, v0 + 19.6, -N3);
 }
 
 // ---- the gates --------------------------------------------------------------------------------------------------

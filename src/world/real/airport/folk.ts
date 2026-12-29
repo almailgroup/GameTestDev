@@ -305,7 +305,7 @@ export class Folk {
       case "duty": { this.begin(y, 4.5); if (x < 0.85) { const a = by(this.places("duty", "browse"), 44); if (a) set("scent", [a.u, a.v]); } else { const at = this.somewhere(z); if (at) set("start", at); } return; }
       case "food": {
         this.begin(y, 5.5); y.gate = 0; set("plan", ["food"]);
-        if (x < 0.86) { const a = by(this.places("food", "table")); if (a) set("tfood", [a.u, a.v]); return; }
+        if (x < 0.86) { const a = by(this.places("food", "table"), 34); if (a) set("tfood", [a.u, a.v]); return; }
         const k = Math.floor(r() * 6), c = this.places(`food:${k}`, "counter")[0]; if (c) { set("atfood", `food:${k}`); set("start", [c.u + (r() - 0.5) * 3, c.v + 2 + r() * 3]); } return;
       }
       case "souq": {
