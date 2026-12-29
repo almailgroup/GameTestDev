@@ -34,7 +34,7 @@ function stallGeometry(): THREE.BufferGeometry {
   for (const x of [-0.92, 0.92]) p.push(paint(new THREE.CylinderGeometry(0.016, 0.016, 2.3, 7).translate(x, 1.15, -0.36), "#8b9296")); const g = mergeGeometries(p)!; g.computeVertexNormals(); return g;
 }
 function board(): THREE.Mesh {
-  const c = document.createElement("canvas"); c.width = 512; c.height = 128; const g = c.getContext("2d")!; g.fillStyle = "#1d5f99"; g.fillRect(0, 0, 512, 128); g.strokeStyle = "#f3f1e6"; g.lineWidth = 5; g.strokeRect(8, 8, 496, 112); g.fillStyle = "#ffffff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 46px Tahoma, Arial, sans-serif"; g.direction = "rtl"; g.fillText("نشتري السمك · عدة حداق", 256, 46); g.direction = "ltr"; g.font = "600 30px Tahoma, Arial, sans-serif"; g.fillText("We buy fish · Rods and line", 256, 92);
+  const c = document.createElement("canvas"); c.width = 512; c.height = 128; const g = c.getContext("2d")!; g.fillStyle = "#1d5f99"; g.fillRect(0, 0, 512, 128); g.strokeStyle = "#f3f1e6"; g.lineWidth = 5; g.strokeRect(8, 8, 496, 112); g.fillStyle = "#ffffff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "700 40px Tahoma, Arial, sans-serif"; g.direction = "rtl"; g.fillText("نشتري السمك · عدة حداق", 256, 46); g.direction = "ltr"; g.font = "600 30px Tahoma, Arial, sans-serif"; g.fillText("We buy fish · Rods and line", 256, 92);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const m = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.475), new THREE.MeshStandardMaterial({ map, roughness: 0.7, side: THREE.DoubleSide })); m.position.set(0, 2.06, -0.335); return m;
 }
 const NEAR = 75, P = new THREE.Vector3();

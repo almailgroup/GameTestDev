@@ -195,6 +195,8 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 2p
 .flight.deck .fl-chips { display: flex; gap: 10px; margin: 0; }
 .stage:has(> .flight.deck:not([hidden])) .toasts { top: 64px; }
 .flight-hint.deck { bottom: max(18px, env(safe-area-inset-bottom)); }
+/* (keeping it, asked over what it is: clear of the fish he's holding up) */
+body:not(.touch-ui) .stage:has(> .flight-hint.held:not([hidden])) .drive-prompt { top: auto; bottom: 72px; }
 .flight-hint.fishing { bottom: max(26px, calc(env(safe-area-inset-bottom) + 10px)); gap: 14px; }
 .flight-hint.warn { background: rgb(120 66 20 / 0.82); font-weight: 600; }
 .flight-dark { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 5; }

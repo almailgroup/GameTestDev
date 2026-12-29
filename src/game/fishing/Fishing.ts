@@ -219,7 +219,7 @@ export class Fishing {
     }
     this.say(say);
   }
-  private say(html: string | null): void { const k = `${this.o.input.lastDevice === "controller" ? handKind() : ""}${html ?? ""}`; if (k === this.hinted) return; this.hinted = k; this.hint.hidden = !html; if (html) this.hint.innerHTML = html; }
+  private say(html: string | null): void { const k = `${this.o.input.lastDevice === "controller" ? handKind() : ""}${html ?? ""}`; if (k === this.hinted) return; this.hinted = k; this.hint.hidden = !html; this.hint.classList.toggle("held", this.phase === "held"); if (html) this.hint.innerHTML = html; }
 }
 /** the month a day of the game's falls in, January 0 (its first day's the first of March) */
 export function monthOf(day: number): number { let d = (((Math.floor(day) + 59) % 365) + 365) % 365, m = 0; for (const n of [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]) { if (d < n) break; d -= n; m++; } return m; }
