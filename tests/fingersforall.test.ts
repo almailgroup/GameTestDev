@@ -109,6 +109,8 @@ describe("everybody's fingers", () => {
         const p = personFor(seed * 37, { dress }), parts = p.look.wear!.figure.parts, clothes = parts.filter(n => !/^(hair|beard|brow|glasses|cap_|gahfiya|earring)/.test(n)).sort().join();
         if (done.has(p.sex + clothes)) continue;
         done.add(p.sex + clothes); parts.forEach(n => worn.add(n));
+        // (without their hair and beards, which are grown lock by lock: most of the time this took)
+        p.look.wear!.figure.parts = parts.filter(n => !/^(hair|beard)_/.test(n));
         const c = new Character(kit, p);
         // (a phone's kit begins at the middle level; far off nobody has separate fingers)
         for (const level of lite ? [0] : [0, 1]) {

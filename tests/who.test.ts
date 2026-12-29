@@ -404,7 +404,7 @@ describe("what people cost to draw", () => {
     // Round fingertips and creased knuckles near by add 870 a person, bare hands or not, and nothing further off.)
     // (Men's hair, beards and eyebrows grown lock by lock add 2,800 near and 700 on a phone a person; the most a man has of
     // them is 10,000 and 2,600.)
-    expect(mean[0]).toBeLessThan(20700);
+    expect(mean[0]).toBeLessThan(21570); // (20,700 with the hair, and the fingers' 870)
     expect(mean[1]).toBeLessThan(4920);
     expect(mean[2]).toBeLessThan(1140);
     expect(mean[3]).toBeLessThan(5750);
