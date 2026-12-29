@@ -279,7 +279,7 @@ function kerbside(d: Draft, aE: number, aW: number): void {
   const at = (u: number, q: number, fn: () => void): void => { const a = f.near([u, 166]).a, p = f.off(a, -q), t = f.dir(a); d.at(p[0], p[1], Math.atan2(t[1], -t[0]), fn, fall(q, u)); };
   const door = DOORS.map(k => f.p((f.at[k]! + f.at[k + 1]!) / 2)[0]), clear = (u: number, w: number): boolean => door.every(e => Math.abs(e - u) > w);
   // (none in the way straight to a door)
-  for (let u = -146; u < 113; u += 3.4) { const a = f.near([u, 166]).a; at(DOORS.every(k => Math.abs((f.at[k]! + f.at[k + 1]!) / 2 - a) > 1.4) ? u : u + 1.7, 23.6, () => d.put(K.bollard(), 0, -0.12)); }
+  for (let u = -146; u < 113; u += 3.4) { const free = (x: number): boolean => DOORS.every(k => Math.abs((f.at[k]! + f.at[k + 1]!) / 2 - f.near([x, 166]).a) > 1.4), x = [0, 0.7, -0.7, 1.4, -1.4, 2.1].map(e => u + e).find(free); if (x !== undefined) at(x, 23.6, () => d.put(K.bollard(), 0, -0.12)); }
   // (between the doors: green, seats, light boxes; nothing before them)
   let k = 0; for (let u = -141; u < 112; u += 9.4) { if (!clear(u, 7.4)) continue; const j = k++; at(u, 12 + (j % 2) * 0.6, () => { if (j % 4 === 0) { d.put(K.tub(1.25), 0, -1.25); d.green("palm", 0, 0, 0.5, 7.2 + (j % 3) * 0.6, u); for (const s of [-1, 1]) d.put(K.block(2.6), s * 3.2, -0.3, 0, { of: "kerbseat" }); } else if (j % 4 === 1) { bed(d, 0, 0, 6.4, 0, GROVE); d.put(K.block(3), 0, 1.2, 0, { of: "kerbseat" }); } else if (j % 4 === 2) { ad(d, -2.4, 0, 0.2 * (j % 3 - 1), j, 2, 2.6); d.put(T.bin3(), 1, -0.2); bed(d, 4, 0, 2.6, 0, LOW); } else bay(d, 0, 0, 0, 9); }); }
   // (where the taxis wait, a shelter with its line; where cars put down, three; the buses)
