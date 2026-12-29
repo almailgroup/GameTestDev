@@ -188,7 +188,7 @@ export class Folk {
     about("cleaner", [[1, 84, -40], [1, 88, -56], [1, 150, -28], [1, 74, -70], [1, 108, -60]], true); about("keeper", [[1, 50, 18], [1, 72, 20], [1, 98, 22], [1, 30, 18]], false); about("cleaner", [[0, -76, 58], [0, -106, 84], [0, -52, 80]], true);
     if (!lite) { about("officer", [[1, 96, -24], [1, 168, -60], [1, 210, 0], [1, 44, -34]], false); about("officer", [[1, -100, 90], [1, -60, 70], [1, -66, 46]], false); about("cleaner", [[1, 246, 40], [1, 226, 20], [1, 252, 56]], true); about("cleaner", [[1, 172, -60], [1, 158, -100], [1, 196, -10]], true); about("keeper", [[1, 60, 6], [1, 84, 16], [1, 40, 20]], false); about("keeper", [[1, 104, 14], [1, 92, 28], [1, 76, 8]], false); }
     // everybody else, in parties
-    const left = N - this.souls.length, crew = lite ? 4 : 12, greeters = Math.round(left * 0.075);
+    const left = N - this.souls.length, crew = lite ? 4 : 12, greeters = Math.round(left * 0.09);
     const make = (role: Role, sort: Sort, size: number): Party => {
       const y = this.party(r, sort);
       for (let q = 0; q < size; q++) {
@@ -273,6 +273,8 @@ export class Folk {
     const Y = this.you, z = zone(Y.u, Y.v, Y.y > U - 1.5 ? 1 : 0), next = SHARE[z][2], full = Math.min(1.1, bustle(this.o.hour())) * this.o.max / 340, count = new Map<Zone, number>(), of = new Map<Soul, Zone>();
     for (const p of this.souls) if (p.on && p.sort !== "staff") { const q = zone(p.u, p.v, p.level); of.set(p, q); count.set(q, (count.get(q) ?? 0) + 1); }
     const less = (q: Zone, k: number): number => Math.round(SHARE[q][0] * full * k) - (count.get(q) ?? 0);
+    // (there's always somebody at the rail for those who land)
+    if (z === "arr" || z === "bag") { let rail = 0; for (const p of this.souls) if (p.on && p.role === "greets" && !p.party.sees.has("here")) rail++; if (rail < 15 * full) { const y = this.pool.find(q => q.all[0]!.role === "greets" && (!q.all[0]!.script || (q.sees.has("here") && !this.plain(q.all[0]!.u, q.all[0]!.v, q.all[0]!.y)))); if (y) { this.away(y); this.begin(y, this.r() < 0.4 ? 0 : 1); y.all[0]!.moved = true; } } }
     let want = z, n = less(z, 1); if (n < 3) { want = next[this.n % next.length]!; n = less(want, 0.5); } if (n < 3) return;
     let out = 0, all = 0; for (const y of this.pool) { all += y.all.length; if (y.all.some(p => p.script)) out += y.all.length; }
     const roles = SHARE[want][1], more = out < all * bustle(this.o.hour()), free = (y: Party): boolean => roles.includes(y.all[0]!.role) && (more || y.all.some(p => p.script)) && !y.sees.has("host") && !y.sees.has("met") && y.all.every(p => !p.on || (of.get(p) !== z && of.get(p) !== want && Math.hypot(p.u - Y.u, p.v - Y.v) > 40 && !this.o.seen(p.u, p.v, p.y)));
@@ -845,7 +847,7 @@ export class Folk {
       if (rest) { const a = this.spot(p, [...this.all("seat", of => of === "seat" || of === "kerbseat" || of === "taxirank"), ...this.all("table", of => of === "shop:kiosk2" || of === "shop:arrcafe")].filter(q => q.level === 0 && Math.hypot(q.u - rest[0], q.v - rest[1]) < 5), rest, 1); if (a) { yield* this.sit(p, a, t => t > stay + p.nth * 0.8, true); this.shown(p, true, a); } else yield* this.talk(p, stay * 0.6); if (from >= 5) { yield* this.out(p, `kerb:${1 + y.seed % 6}`); return; } }
     }
     // out: somebody's there for them, or they see to themselves
-    if (first && !y.sees.has("rest")) { const g = this.souls.find(o => o.role === "greets" && o.on && o.busy === "greets" && !o.party.sees.has("met")); if (g && r() < 0.72) { g.party.sees.set("met", p); y.sees.set("host", g); } y.sees.set("look", true); }
+    if (first && !y.sees.has("rest")) { const g = this.souls.find(o => o.role === "greets" && o.on && o.busy === "greets" && !o.party.sees.has("met")); if (g && r() < 0.5) { g.party.sees.set("met", p); y.sees.set("host", g); } y.sees.set("look", true); }
     else for (let t = 0; t < 5 && !y.sees.get("look"); t += this.dt) { this.halt(p); yield; }
     const g = y.sees.get("host") as Soul | undefined; const door = this.shared(p, "way", () => { const x = r(); return x < 0.68 ? `kerb:${4 + Math.floor(r() * 3)}` : x < 0.86 ? "metro" : "carpark"; });
     if (g) {
