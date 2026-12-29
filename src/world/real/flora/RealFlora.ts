@@ -87,6 +87,25 @@ function placed(mesh: THREE.Mesh): THREE.BufferGeometry {
   return g;
 }
 
+/**
+ * Leaves cut out of a picture, as many far off as near: in the picture's smaller copies a little leaf's
+ * edges fade into the clear round it till none of it's over the cut, and a bush is bare twigs a few
+ * metres off. So the smaller the copy, the more of it counts.
+ */
+function leafy<T extends THREE.Material>(m: T): T {
+  const before = m.onBeforeCompile, key = m.customProgramCacheKey;
+  m.onBeforeCompile = (sh, r) => {
+    before.call(m, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+#ifdef USE_MAP
+  { vec2 px = vMapUv * vec2(textureSize(map, 0)), ex = dFdx(px), ey = dFdy(px);
+    diffuseColor.a *= 1.0 + 0.45 * clamp(0.5 * log2(max(dot(ex, ex), dot(ey, ey)) + 1e-6), 0.0, 5.0); }
+#endif`);
+  };
+  m.customProgramCacheKey = () => `${key.call(m)}|leafy`;
+  return m;
+}
+
 export class RealFlora implements FloraLayer {
   readonly group = new THREE.Group();
   /** last frame: instances drawn in full, lighter; impostors in range (counted twice a second); their triangles; what's held */
@@ -155,6 +174,7 @@ export class RealFlora implements FloraLayer {
         // (leaves are cut out of their pictures: alpha to coverage gives them soft edges; `twoFaced`: the model has its cards' backs)
         if (mat.alphaTest > 0) { mat.alphaToCoverage = true; mat.side = mat.userData.twoFaced ? THREE.FrontSide : THREE.DoubleSide; }
         inBreeze(lit(mat));
+        if (mat.alphaTest > 0) leafy(mat);
       }
       const box = levels[0]!.geo.boundingBox!;
       const w = Math.max(Math.abs(box.min.x), Math.abs(box.max.x), Math.abs(box.min.z), Math.abs(box.max.z), 0.1);
@@ -212,6 +232,7 @@ export class RealFlora implements FloraLayer {
       if (!mat) {
         const src = lv.mat as THREE.MeshStandardMaterial;
         mat = new THREE.MeshBasicMaterial({ map: src.map, color: src.color, alphaTest: src.alphaTest > 0 ? 0.45 : 0, side: THREE.DoubleSide });
+        if (src.alphaTest > 0) leafy(mat);
         shared.set(lv.mat, mat);
       }
       const mesh = new THREE.Mesh(lv.geo, mat);

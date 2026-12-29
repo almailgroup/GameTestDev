@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { modest, type Place as PlaceKind } from "../../engine/character/people/look";
 import type { GroundProbe } from "../../engine/animation/FootIK";
+import { RISE, RISE_GO, SEAT, SEAT_FWD, SIT } from "../../engine/character/seat";
 import type { RayProbe } from "../../engine/player/Mantle";
 import type { Hangout, What } from "../../world/kuwait/metro/hangouts";
 import type { Road } from "../../world/traffic/roads";
@@ -88,20 +89,6 @@ const ROADS: Record<Kind, Record<Road["kind"], number>> = {
 };
 const WALKS: Record<Kind, number> = { stroller: 0.9, commuter: 1.5, loiterer: 0.45, jogger: 2.1, nervous: 1.2 };
 
-/** sitting on a bench: the sample's clip */
-const SEAT = "M_interaction_bench_idle_loop";
-/**
- * Sitting down on it, ten ways (the sample's clips: each a walk up to the bench and then down onto it), and how
- * far in each they start to lower themselves, s; getting up to stand, and to walk straight off, and when in each
- * they're on their feet.
- */
-const SIT: readonly (readonly [string, number])[] = ([
-  ["BL_LFoot", 4.03], ["BL_RFoot", 4], ["BR_LFoot", 4.47], ["BR_RFoot", 3.93], ["F_Lfoot", 3.4], ["F_Rfoot", 3.37],
-  ["L_090_Lfoot", 3.6], ["L_090_Rfoot", 3.9], ["R_090_Lfoot", 3.57], ["R_090_Rfoot", 3.27],
-] as const).map(([n, t]) => [`M_interaction_bench_into_${n}`, t] as const);
-const RISE = "M_interaction_bench_out_to_stand", RISE_GO = "M_interaction_bench_out_to_walk";
-/** sitting: how far in front of the hips (over the seat) the clip's own origin is, m, for someone 1.75 m tall */
-const SEAT_FWD = 0.16;
 /** does the rain bother them? (as in `Crowd`: the careful and the timid; the hardy shrug it off) */
 const minds = (w: Walker): boolean => w.persona.is.careful > 0.55 || w.persona.is.bold < 0.4;
 /** what has a window worth a look on the way in */
@@ -149,6 +136,8 @@ export interface Place {
   z: number;
   /** a seat by the point (looked for when first wanted) */
   seat?: P2 | null;
+  /** you're sat there */
+  yours?: boolean;
   /** its way in (looked for when first wanted; null: none) */
   door?: Door | null;
   /** when somebody last came out, and how many are inside */
@@ -314,7 +303,7 @@ export class CityLife implements Director {
   /** what's happened so far, for the readout and the tests: trips set out on, ended where they were meant to, given up; in at doors, out of them; ways searched for, and the slowest, ms */
   readonly tally = { trips: 0, arrived: 0, gaveUp: 0, ins: 0, outs: 0, ways: 0, wayMs: 0, wayMax: 0, greetings: 0, waits: 0, hails: 0, windows: 0 };
 
-  constructor(private readonly crowd: Crowd, private readonly probes: LifeProbes) {
+  constructor(readonly crowd: Crowd, private readonly probes: LifeProbes) {
     const foot = (this.foot = probes.foot ?? null);
     this.rnd = probes.random ?? Math.random;
     this.terrain = {
@@ -1035,6 +1024,26 @@ export class CityLife implements Director {
     return p.seat = [h.x - sx * d, h.z - sz * d];
   }
 
+  /** The nearest seat to (x, z) nobody has, or is on their way to: on the ground at `y` or near it. */
+  freeSeat(x: number, y: number, z: number, r = 1.6): { x: number; z: number; yaw: number; tight: boolean; place: Place } | null {
+    let best: ReturnType<CityLife["freeSeat"]> = null, least = r;
+    for (const p of this.placesNear(x, z, r + 1.6)) {
+      if (p.h.kind !== "sit" || p.yours || Math.abs(p.h.y - y) > 1.2 || p.who.some(o => task(o)?.seated)) continue;
+      const s = this.seatAt(p);
+      if (!s) continue;
+      const d = Math.hypot(s[0] - x, s[1] - z);
+      if (d < least) { least = d; best = { x: s[0], z: s[1], yaw: p.h.heading, tight: !!p.h.seat, place: p }; }
+    }
+    return best;
+  }
+
+  /** The hatch of a tea stall within `r`: where its queue starts, people sat by it with a cup. */
+  hatch(x: number, y: number, z: number, r = 2.5): { x: number; z: number } | null {
+    const near = this.placesNear(x, z, r + 4.5);
+    for (const p of near) if (p.h.kind === "queue" && Math.abs(p.h.y - y) < 1.2 && Math.hypot(p.x - x, p.z - z) < r && near.some(q => q.h.cup === "tea" && q.h.kind === "sit" && Math.hypot(q.x - p.x, q.z - p.z) < 4)) return { x: p.x, z: p.z };
+    return null;
+  }
+
   /**
    * Have someone take up a place: at once (`there`: they turn up at it) or by walking to it. False
    * if there's nowhere left to stand (`ok`, if given, must allow where they'd turn up).
@@ -1056,7 +1065,7 @@ export class CityLife implements Director {
       }
     } else if (h.kind === "stroll") {
       slot = this.strollPoint(p, there ? undefined : [w.c.root.position.x, w.c.root.position.z]);
-    } else if (h.kind === "sit" && this.seatAt(p) && !p.who.some(o => task(o)?.seated)) {
+    } else if (h.kind === "sit" && !p.yours && this.seatAt(p) && !p.who.some(o => task(o)?.seated)) {
       // they walk up to stand in front of it, turn, and sit (the clip's own origin is a little in front of the hips)
       const s = p.seat!, f = SEAT_FWD * w.c.scale;
       t.seated = [s[0] + Math.sin(h.heading) * f, s[1] + Math.cos(h.heading) * f];

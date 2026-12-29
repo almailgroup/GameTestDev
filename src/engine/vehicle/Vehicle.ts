@@ -265,12 +265,16 @@ export class Vehicle {
     t.usedY = Math.abs(w.GetLateralLambda()) / was / Math.max(0.05, gy);
     limits(this.kind, t.ground, gx, gy, t.kappa, t.alpha, v, t.usedX, t.usedY, this.lim);
     t.long = this.lim.long * more; t.lat = this.lim.lat * more; t.slip = this.lim.slip;
+    // (a practised hand: some of what it's lost past its best is had back)
+    if (this.skill > 0 && t.slip > 1 && !burn) { const k = 1 + this.skill * Math.min(1, t.slip - 1); t.long *= k; t.lat *= k; }
     // (its rubber's melting: it runs on that, and pushes less than the held axle holds)
     // (and holds next to nothing sideways: all its grip's going into the spin)
     if (burn) { const k = Math.min(1, rub / 4); t.long *= 1 - 0.55 * k; t.lat *= 1 - 0.88 * k; }
     // (how fast its tread's really rubbing over the ground, m/s: nothing until it's past its grip)
     t.slide = t.slip > 1 ? Math.hypot(rub, v > 1 ? v * Math.sin(slipLat) : 0) : 0;
   }
+  /** 0 … 0.15: how much of its lost grip the driver's skill has back (game/body/skills.ts) */
+  skill = 0;
   private speedNow = 0;
   /** the weight each axle's roll centre carries across, N (front, back; + on to the left wheel), and its links along (+ on to a back wheel) */
   private readonly carried: [number, number] = [0, 0];

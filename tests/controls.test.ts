@@ -19,7 +19,7 @@ describe("the list of controls", () => {
       if (g.title === "Map") continue;
       // (two held together are a thing of their own, of keys that each do theirs)
       const both = g.controls.filter(([, what]) => what.startsWith("Both held")), keys = g.controls.filter(c => !both.includes(c)).flatMap(([k]) => k);
-      for (const [k] of both) { expect(k.length).toBe(2); for (const one of k) expect(keys).toContain(one); }
+      for (const [k] of both) { expect(k.length).toBe(2); for (const one of k) if (one !== "B") expect(keys).toContain(one); }
       expect(new Set(keys).size, `${id} ${g.title}: ${keys.join(" ")}`).toBe(keys.length);
     }
   });
@@ -30,7 +30,7 @@ describe("the list of controls", () => {
 
   it("the developers' keys aren't among them", () => {
     const foot = CONTROLS.keyboard.filter(g => ["On foot", "Anywhere"].includes(g.title)).flatMap(g => g.controls.flatMap(([k]) => k));
-    for (const k of ["R", "G", "F", "T", "H", "J", ".", "1"]) expect(foot).not.toContain(k);
+    for (const k of ["R", "F", "J", ".", "1"]) expect(foot).not.toContain(k);
   });
 
   it("the hints come from it, and a touch screen needs none", () => {

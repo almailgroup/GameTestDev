@@ -93,12 +93,12 @@ export function mountDev(d: DevDeps) {
     tools, panel, view, hud,
     keys(k: DevKeys): void {
       if (k.world && input.tapped("KeyR")) d.goTo(0);
-      if (k.world) d.spots.forEach((s, i) => { if (s.key && input.tapped(`Digit${s.key}`)) d.goTo(i); });
+      if (k.world) d.spots.forEach((s, i) => { if (s.key && input.tappedShift(`Digit${s.key}`)) d.goTo(i); });
       if (!k.driving && (input.tapped("Semicolon"))) tools.togglePhysicsView();
       if (k.world && input.tapped("Period")) { pause.setPaused(true); d.step(); }
-      if (input.tapped("KeyH")) hud.toggleHelp();
+      if (input.tappedShift("KeyH")) hud.toggleHelp();
       if (input.tapped("KeyJ")) d.notices.toast(d.fog.toggle() ? "Haze on" : "Haze off");
-      if (k.world && (input.tapped("KeyG") || k.pad("B")) && !k.paused && !k.driving && !k.riding) { player.trip(); input.rumble(0.45, 0.35, 160); }
+      if (k.world && input.tappedShift("KeyG") && !k.paused && !k.driving && !k.riding) { player.trip(); input.rumble(0.45, 0.35, 160); }
     },
     frame(f: DevFrame): void {
       hud.setDevice(f.device, f.driving, input.padId);

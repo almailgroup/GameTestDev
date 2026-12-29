@@ -231,7 +231,8 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 
 .t-group { position: absolute; right: max(16px, calc(env(safe-area-inset-right) + 6px)); bottom: max(16px, calc(env(safe-area-inset-bottom) + 6px)); display: grid; grid-template-columns: repeat(2, auto); gap: 12px; align-items: end; justify-items: center; }
 .t-group[hidden] { display: none; }
-.t-walk { grid-template-areas: "crouch getin" "punch jump"; }
+.t-walk { grid-template-columns: repeat(3, auto); grid-template-areas: ". crouch getin" "pocket punch jump"; }
+.t-walk .pocket { grid-area: pocket; }
 .t-walk .crouch { grid-area: crouch; } .t-walk .getin { grid-area: getin; } .t-walk .punch { grid-area: punch; } .t-walk .jump { grid-area: jump; }
 .t-walk .jump { margin-bottom: 18px; }
 .t-btn { min-width: 62px; height: 62px; padding: 0 12px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 31px; border: 1.5px solid var(--ui-line); background: var(--ui-bg); color: var(--ui-ink); font: 650 11px/1 system-ui, sans-serif; letter-spacing: 0.02em; touch-action: none; box-shadow: var(--ui-shadow); transition: transform 0.06s, background 0.06s; }

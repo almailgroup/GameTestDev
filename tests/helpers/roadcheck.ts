@@ -180,6 +180,8 @@ export function streetFaults(i: number, j: number, p: Parts): Fault[] {
   }
   // ---- the paint ----
   for (const m of p.marks) {
+    // (a speed hump's asphalt, not paint: it comes down to the road all round)
+    if (m.layer) continue;
     const v = m.p.v, n = v.length / S;
     let low = Infinity, x = 0, z = 0;
     for (let k = 0; k < n; k++) {

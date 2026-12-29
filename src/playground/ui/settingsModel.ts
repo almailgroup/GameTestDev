@@ -183,6 +183,8 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
       choice("gameplay.flightHelp", "Flying help", "Full: the plane holds its climb and its bank by itself, keeps from stalling and helps you land. Less: it goes where you point it, and you see to the rest.", [["full", "Full"], ["less", "Less"]]),
       sw("gameplay.landingGuide", "Landing cross", "Two small lines by the speed, once you're lined up with a runway: fly towards them and you come down right. In a plane: B (Circle) on a controller, H on a keyboard."),
       choice("gameplay.speed", "Speed", "What the speedometer reads in.", [["kmh", "km/h"], ["mph", "mph"]]),
+      sw("gameplay.needs", "Thirst, hunger and heat", "You need a drink, something to eat, and shade on a hot day. Off: only your breath and your health count."),
+      sw("gameplay.bars", "Body bars", "The small bars by the mini map, there when you're tired, hurt, thirsty, hungry or hot."),
       sw("gameplay.miniMap", "Mini map", "The map in the corner, with the way to where you're going."),
       sw("gameplay.areaNames", "Area and street names", "The name of each area and street as you come into it."),
       sw("gameplay.carScreen", "YouTube on the car's screen", "Videos and songs while you drive: press U, or up on the D-pad."),

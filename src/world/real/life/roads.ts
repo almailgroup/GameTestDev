@@ -11,13 +11,13 @@ import type { Road } from "../../traffic/roads";
 import { STOP_LINE, type SignalHead, type SignalPoint } from "../../traffic/signals";
 import { TILE } from "../geo";
 import { layout } from "../streets/layout";
-import { H, KERB_W, hash, styleOf } from "../streets/style";
+import { wayIn } from "../streets/waysIn";
+import { H, KERB_W, styleOf } from "../streets/style";
 import { onFailaka } from "../wildLand";
 import type { RealTile, RoadClass, TileNode, TileRoad } from "../types";
-import { lampStations } from "./lampPlan";
+import { lampPhase, lampStations } from "./lampPlan";
 
-/** where a way's lamps start, 0 … 1 of a gap (the same for every piece of it) */
-export const lampPhase = (way: number): number => hash(way * 7 + 3);
+export { lampPhase };
 
 const KIND: Partial<Record<RoadClass, Road["kind"]>> = {
   motorway: "highway", trunk: "highway", motorway_link: "highway", trunk_link: "highway",
@@ -206,7 +206,8 @@ export interface TileCrossing { x: number; z: number; hx: number; hz: number; li
 
 /**
  * The crossings on foot, where the zebras are painted (streets/paint.ts): on each way into a junction
- * with traffic lights, just past its stop line, and wherever the map has a crossing.
+ * with traffic lights, just past its stop line, across some of the side streets that come out on to a
+ * bigger one (streets/waysIn.ts), and wherever the map has a crossing.
  */
 export function crossingsOf(tile: RealTile): TileCrossing[] {
   const lay = layout(tile), out: TileCrossing[] = [];
@@ -214,14 +215,16 @@ export function crossingsOf(tile: RealTile): TileCrossing[] {
     const [x, z, hx, hz] = along({ pts: rd.pts, ys: rd.ys }, s);
     out.push({ x: x + lay.ox, z: z + lay.oz, hx, hz, lit });
   };
-  for (const j of lay.junctions) if (j.node.signals) for (const a of j.arms) {
+  for (const j of lay.junctions) for (const a of j.arms) {
+    const way = wayIn(j, a);
+    if (!way.zebra) continue;
     const rd = a.rd, e0 = rd.ends[0].kind === "junction" ? rd.ends[0].t : 0, e1 = rd.L - (rd.ends[1].kind === "junction" ? rd.ends[1].t : 0);
     if (e1 - e0 < 10 || !rd.urban) continue;
     // (on the zebra; or on the near edge of it, where the cars' line comes that close to the junction)
     let wide = 0;
     for (const b of j.arms) if (b !== a && Math.abs(a.d[0] * b.d[0] + a.d[1] * b.d[1]) < 0.8) wide = Math.max(wide, b.h * 2);
     const t = a.end === 0 ? e0 : rd.L - e1, s = Math.max(t + 0.7, Math.min(t + 2.4, wide ? wide / 2 + STOP_LINE - 1.5 : t + 2.4));
-    add(rd, a.end === 0 ? s : rd.L - s, true);
+    add(rd, a.end === 0 ? s : rd.L - s, way.lights);
   }
   for (const p of tile.points) {
     if (p.kind !== "crossing") continue;

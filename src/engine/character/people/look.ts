@@ -13,7 +13,7 @@ import type { PatternName, SlotName } from "./material";
  * Kuwaitis, wear what people wear anywhere. The mix below is per kind of place.
  */
 
-export type Place = "street" | "souq" | "corniche" | "mall" | "homes" | "offices" | "works" | "mosque";
+export type Place = "street" | "souq" | "corniche" | "mall" | "homes" | "offices" | "works" | "mosque" | "patrol";
 export type Group = "gulf" | "arab" | "southAsian" | "seAsian" | "african" | "western";
 type Weighted<T> = readonly (readonly [number, T])[];
 
@@ -236,6 +236,11 @@ export const DRESSES = {
       over: { of: ["#c6e01c", "#ff6a1a"], second: ["#d9dcde"], rough: 0.6 }, head: { of: ["#e8c22a", "#f0f0ee", "#2f62b0"], rough: 0.45, cloth: "none" }, shoe: LEATHERS,
     },
   },
+  // (a patrol's officer: plain navy, of no country's)
+  officer: {
+    sex: "male", groups: [[3, "gulf"], [1, "arab"]], parts: ["shirt_m", "chinos_m", "shoes_m", "cap_m"], hair: "cap",
+    slots: { top: { of: ["#27324a"], rough: 0.88 }, low: { of: ["#1b2233"], rough: 0.86 }, head: { of: ["#1b2233"], rough: 0.9 }, shoe: { of: ["#141416"], rough: 0.45 } },
+  },
   rider: {
     sex: "male", groups: [[6, "southAsian"], [1, "seAsian"], [0.6, "arab"]], parts: ["polo_m", "helmet_m", "sneakers_m"], hair: "covered",
     oneOf: [[[1, ["jeans_m"]], [1, ["chinos_m"]]]],
@@ -308,6 +313,7 @@ export type DressName = keyof typeof DRESSES;
  * of the people out on foot are women; at the works nearly none.
  */
 export const MIX: Record<Place, Partial<Record<DressName, number>>> = {
+  patrol: { officer: 1 },
   street: {
     dishdasha: 9, dishdashaShemagh: 5, dishdashaCap: 1.5, dishdashaBare: 3,
     teeJeans: 10, polo: 9, shirt: 9, office: 4, suit: 1, sweater: 2, sport: 1, kameez: 4, coverall: 2, hiVis: 2, rider: 2, capTee: 4,

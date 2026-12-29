@@ -1,3 +1,4 @@
+import { SEAT } from "../../../engine/character/seat";
 import type { CityLife } from "../../../playground/crowd/CityLife";
 import type { Crowd } from "../../../playground/crowd/Crowd";
 import type { FootMap } from "../../../playground/crowd/footmap";
@@ -13,7 +14,6 @@ import type { Spot } from "../world";
 type Dress = Parameters<Crowd["place"]>[5];
 type Walker = Crowd["people"][number];
 /** the clip a seat's sat in with */
-const SEAT = "M_interaction_bench_idle_loop";
 
 export class Extra {
   constructor(readonly w: Walker, private readonly task: object, private readonly crowd: Crowd) {}

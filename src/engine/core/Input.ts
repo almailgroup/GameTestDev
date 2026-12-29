@@ -382,6 +382,11 @@ export class Input {
   /** Was this button pressed this frame, for the panel that keeps it? */
   keptTapped(b: PadButton): boolean { const i = PAD[b]; return this.kept.includes(b) && (this.held[i] ?? 0) > 0.5 && (this.was[i] ?? 0) <= 0.5; }
 
+  /** RB's a push here, not another punch (Trouble.ts reads it) */
+  pushes = false;
+  /** the button that punches, held down */
+  get punchHeld(): boolean { return (this.buttons & 1) > 0 || this.padHeld("X"); }
+
   padHeld(b: PadButton): boolean {
     const i = PAD[b];
     if (this.kept.includes(b)) return false;
@@ -529,7 +534,7 @@ export class Input {
       else if (ls && this.padDash) crouch = true;
       else if (ls) this.padDash = true;
       dash ||= this.padDash;
-      punch ||= this.padTapped("X") || this.padTapped("RB");
+      punch ||= this.padTapped("X") || (!this.pushes && this.padTapped("RB"));
       jump ||= this.padTapped("A");
       aim = Math.max(aim, (this.padValue("LT") - 0.1) / 0.9);
     }

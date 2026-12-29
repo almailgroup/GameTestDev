@@ -70,6 +70,19 @@ export const FLORA: readonly FloraModel[] = [
   { file: "jersey", dir: "props", lod0: 30, lod1: 150, far: 420, shadow: true, solid: [0.3, 1] },
   { file: "bench", dir: "props", lod0: 25, lod1: 100, far: 250, shadow: true },
   { file: "bus-shelter", dir: "props", lod0: 40, lod1: 160, far: 600, shadow: true },
+  // the streets' own (ours: tools/build-street-props.mjs); the little ones drawn close by only
+  { file: "litter-bin", dir: "props", lod0: 25, lod1: 90, far: 0, shadow: true },
+  { file: "power-box", dir: "props", lod0: 25, lod1: 130, far: 0, shadow: true, solid: [0.45, 1] },
+  { file: "planter", dir: "props", lod0: 110, lod1: 110, far: 0, shadow: true, solid: [0.4, 1] },
+  { file: "bollard", dir: "props", lod0: 25, lod1: 80, far: 0, shadow: true, solid: [0.12, 1] },
+  { file: "water-cooler", dir: "props", lod0: 25, lod1: 120, far: 0, shadow: true, solid: [0.5, 0.65] },
+  { file: "skip", dir: "props", lod0: 30, lod1: 170, far: 0, shadow: true, solid: [1, 1] },
+  { file: "tree-pit", dir: "props", lod0: 80, lod1: 80, far: 0, shadow: false },
+  { file: "end-board", dir: "props", lod0: 160, lod1: 160, far: 0, shadow: true, solid: [0.1, 1] },
+  { file: "mupi-a", dir: "props", lod0: 180, lod1: 180, far: 0, shadow: true, solid: [0.12, 1] },
+  { file: "mupi-b", dir: "props", lod0: 180, lod1: 180, far: 0, shadow: true, solid: [0.12, 1] },
+  { file: "billboard-a", dir: "props", lod0: 90, lod1: 450, far: 1200, shadow: true, solid: [0.3, 0.6] },
+  { file: "billboard-b", dir: "props", lod0: 90, lod1: 450, far: 1200, shadow: true, solid: [0.3, 0.6] },
   // the shore
   { file: "beach-umbrella", dir: "props", lod0: 40, lod1: 150, far: 600, shadow: true, topAt: 0.85 },
   { file: "fishing-boat", dir: "props", lod0: 60, lod1: 250, far: 1200, shadow: true },
@@ -82,6 +95,7 @@ export type FloraName =
   | "tamarisk-adult" | "tamarisk-old" | "fig" | "bauhinia" | "frangipani" | "willow-hedge" | "duranta" | "hibiscus" | "bottlebrush"
   | "scrub-dry" | "grass-dry" | "rock-tan" | "rock-red" | "rock-pale" | "camel" | "camel-dark" | "bedouin-tent" | "generator"
   | "ac-unit" | "water-tank" | "dish" | "dumpster" | "plastic-chair" | "gas-cylinder" | "tyres" | "traffic-cone" | "jersey" | "bench" | "bus-shelter"
+  | "litter-bin" | "power-box" | "planter" | "bollard" | "water-cooler" | "skip" | "tree-pit" | "end-board" | "mupi-a" | "mupi-b" | "billboard-a" | "billboard-b"
   | "beach-umbrella" | "fishing-boat" | "reeds";
 
 /** a model's index by its name */
@@ -102,5 +116,7 @@ export const MODEL_H: Record<FloraName, number> = {
   "canary-palm": 12.18, "tamarisk-adult": 2.97, "tamarisk-old": 4.16, fig: 3.48, bauhinia: 5.07, frangipani: 2.98, "willow-hedge": 1.55, duranta: 1.79,
   hibiscus: 2.51, bottlebrush: 0.93, "scrub-dry": 0.9, "grass-dry": 0.7, "rock-tan": 0.7, "rock-red": 0.55, "rock-pale": 0.6, camel: 2.1, "camel-dark": 2.2,
   "bedouin-tent": 4.1, generator: 1.55, "ac-unit": 0.66, "water-tank": 1.6, dish: 1, dumpster: 1.3, "plastic-chair": 0.83, "gas-cylinder": 0.62, tyres: 0.24,
-  "traffic-cone": 0.72, jersey: 0.81, bench: 0.9, "bus-shelter": 2.9, "beach-umbrella": 2.5, "fishing-boat": 6.5, reeds: 3.2,
+  "traffic-cone": 0.72, jersey: 0.81, bench: 0.9, "bus-shelter": 2.9,
+  "litter-bin": 1.1, "power-box": 1.42, planter: 0.5, bollard: 0.8, "water-cooler": 2.17, skip: 1.25, "tree-pit": 0.07, "end-board": 1.2, "mupi-a": 2.5, "mupi-b": 2.5, "billboard-a": 10.2, "billboard-b": 10.2,
+  "beach-umbrella": 2.5, "fishing-boat": 6.5, reeds: 3.2,
 };

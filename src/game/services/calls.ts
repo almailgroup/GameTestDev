@@ -96,6 +96,11 @@ export class Calls extends Service {
   // ---- 112 ----------------------------------------------------------------------------------------------
 
   get helper(): { kind: "medic" | "patrol"; at: Spot; minutes: number } | null { return this.help && { kind: this.help.kind, at: this.help.r, minutes: Math.max(1, Math.ceil(this.help.r.secs / 60)) }; }
+  /** A patrol sent for him by somebody else. */
+  patrol(): Run {
+    const { world, roads, clock, places } = this.s, you = world.you(), from = places.nearest(places.areas, you, 1, 900)[0] ?? { x: you.x + 1500, z: you.z };
+    return new Run({ role: "patrol", look: { model: "", variant: 0 }, from, to: () => world.you(), most: 35 }, world, roads, clock);
+  }
   private send(kind: "medic" | "patrol"): Text | null {
     const { world, roads, clock, places } = this.s, you = world.you();
     if (this.help) return T("They're already on their way", "هم في الطريق إليك");

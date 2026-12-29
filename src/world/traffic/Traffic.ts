@@ -2839,6 +2839,12 @@ export class Traffic {
     c.flashNext = this.clock + 2;
   }
 
+  /** Thanked by somebody they've stopped for: a flash of the lights back, or a touch of the horn. */
+  greet(uid: number): void {
+    const i = this.indexOf(uid);
+    if (i >= 0) this.tellYou(this.cars[i]!, 0.12);
+  }
+
   /** a light that isn't green just ahead */
   private redNear(c: Car): boolean {
     return this.redIn(c) < 40;

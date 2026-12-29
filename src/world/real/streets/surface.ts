@@ -11,7 +11,8 @@ import { Grid } from "./grid";
 import { junctionShape } from "./junctions";
 import { bendBy, halfAt, type Junction, type Layout, type Rd, Seg, yAt } from "./layout";
 import { area, boxOf, type Box, clipHalf, convexParts, intersect, overlaps, type Poly, poly, S, sampleAt, subtract, Tag, yRange } from "./poly";
-import { H } from "./style";
+import type { Finish } from "./meshes";
+import { ageOf, H, streetHash } from "./style";
 import { weld } from "./weld";
 import { sandTrack } from "../wildLand";
 
@@ -40,6 +41,8 @@ export interface Item {
   /** the band's width (the shader's lanes), 0 for none */
   w: number;
   colour: string;
+  /** how it looks (meshes.ts Finish) */
+  finish?: Finish;
 }
 
 export interface Frag { p: Poly; item: number; box: Box; y0: number; y1: number; whole: boolean; /** what's cut against it is tagged so (C if nothing's said) */ cut?: number }
@@ -59,9 +62,13 @@ export interface Surface {
   stations: Stations[];
 }
 
+const service = (rd: Rd) => rd.r.cls === "service";
+/** how far before a junction cars brake, m */
+const BRAKES = 24;
+
 const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
 
-export function stations(rd: Rd): Stations {
+export function stations(rd: Rd, brakes = false): Stations {
   const { pts, len, L } = rd, n = pts.length;
   const st: Stations = { s: [], x: [], z: [], cx: [], cz: [], q: [], y: [], item: [] };
   const segN = (k: number): [number, number] => {
@@ -80,6 +87,11 @@ export function stations(rd: Rd): Stations {
   for (const [e, sg] of [[e0, 1], [e1, -1]] as const) if (e.taper) for (const f of rd.h - e.half > 0.5 ? [0.25, 0.5, 0.75, 1] : [1]) {
     const s = sg > 0 ? e.taper * f : L - e.taper * f;
     if (bendBy(rd, s) === null && Math.abs(s - e0.t) > 0.3 && Math.abs(s - L + e1.t) > 0.3) brk.push(s);
+  }
+  // (and where cars begin to brake for a junction: the asphalt's more worn from there on)
+  if (brakes && !service(rd)) for (const [e, sg] of [[e0, 1], [e1, -1]] as const) if (e.kind === "junction" && L > e0.t + e1.t + BRAKES * 1.5) {
+    const s = sg > 0 ? e.t + BRAKES : L - e.t - BRAKES;
+    if (bendBy(rd, s) === null && brk.every(b => Math.abs(b - s) > 0.3)) brk.push(s);
   }
   brk.sort((a, b) => a - b);
   // the start
@@ -279,7 +291,7 @@ export interface SurfaceOpts { arc: number; lod: 0 | 1 }
 /** every road surface of the tile, laid */
 export function buildSurface(lay: Layout, lod: 0 | 1 = 0, mobile = false): Surface {
   const items: Item[] = [];
-  const within = new Set(lay.junctions.flatMap(j => j.inner)), all: Stations[] = lay.rds.map(rd => lod && !within.has(rd) ? fewer(stations(rd), rd) : stations(rd));
+  const within = new Set(lay.junctions.flatMap(j => j.inner)), all: Stations[] = lay.rds.map(rd => lod && !within.has(rd) ? fewer(stations(rd), rd) : stations(rd, !lod));
   // (a wild place's service roads are packed sand: the Jahra reserve's round)
   const sandy = (rd: Rd) => { const p = rd.pts[rd.pts.length >> 1]!; return svc(rd) && sandTrack(p[0] + lay.ox, p[1] + lay.oz); };
   const asph = (rd: Rd) => svc(rd) ? sandy(rd) ? "#a5977b" : "#4d4c4b" : rd.r.cls.endsWith("_link") || rd.r.cls === "living_street" ? "#4a4a4c" : "#47474a";
@@ -288,6 +300,22 @@ export function buildSurface(lay: Layout, lod: 0 | 1 = 0, mobile = false): Surfa
   const svc = (rd: Rd) => rd.r.cls === "service";
   const jCol = (j: Junction) => j.arms.length && j.arms.every(a => sandy(a.rd)) ? "#a5977b" : "#47474a";
   const jPrio = (j: Junction) => j.arms.every(a => svc(a.rd)) && j.inner.every(svc) ? 190 : j.rank;
+  // how each road's asphalt looks: its age, its own patches, how worn it is where cars wait to come out
+  const looks = new Map<Rd, Finish>();
+  const look = (rd: Rd): Finish => {
+    let f = looks.get(rd);
+    if (f) return f;
+    const ends = junctionOf.get(rd), worn = ([0, 1] as const).map(e => {
+      const j = ends?.[e];
+      if (!j || (rd.r.oneWay && e === 0)) return 0;
+      return j.node.signals ? 1 : j.arms.some(a => a.rd !== rd && a.rd.st.rank < rd.st.rank - 0.4) ? 0.7 : 0.2;
+    });
+    const { L, anchor } = rd, t0 = rd.ends[0].t, t1 = L - rd.ends[1].t;
+    f = { look: ageOf(rd.r, rd.inTown), along: Math.floor(streetHash(rd.r) * 400) * 10, ...(worn[0]! + worn[1]! > 0 ? { wear: (s: number) => Math.max(worn[0]! * (1 - Math.abs(s - anchor - t0) / BRAKES), worn[1]! * (1 - Math.abs(t1 - s + anchor) / BRAKES), 0) } : {}) };
+    looks.set(rd, f);
+    return f;
+  };
+  const jLook = (j: Junction): Finish => ({ look: ageOf(...(a => [a.rd.r, a.rd.inTown] as const)(j.arms.reduce((m, a) => a.rd.st.rank < m.rd.st.rank ? a : m, j.arms[0]!))) });
   // the junctions: each one outline (its arms' cross-sections, the kerbs' curves between), cut into
   // triangles; where that outline isn't a simple one (a tangle of short pieces), each arm's stub and
   // each corner laid on its own, overlaps cut away
@@ -301,8 +329,8 @@ export function buildSurface(lay: Layout, lod: 0 | 1 = 0, mobile = false): Surfa
     const tris = junctionShape(j, all, lod ? 1 : mobile ? 2 : 0);
     if (!tris) continue;
     outlined.add(j);
-    const seg = j.deck ? Seg.Deck : Seg.Ground;
-    for (const p0 of tris) { const p = clipTile(p0); if (p) items.push({ poly: p, prio: jPrio(j), rd: null, junction: j, seg, w: 0, colour: jCol(j) }); }
+    const seg = j.deck ? Seg.Deck : Seg.Ground, f = jLook(j);
+    for (const p0 of tris) { const p = clipTile(p0); if (p) items.push({ poly: p, prio: jPrio(j), rd: null, junction: j, seg, w: 0, colour: jCol(j), finish: f }); }
   }
   for (const rd of lay.rds) {
     const st = all[rd.idx]!;
@@ -316,12 +344,12 @@ export function buildSurface(lay: Layout, lod: 0 | 1 = 0, mobile = false): Surfa
       const seg = rd.seg[Math.max(0, Math.min(rd.seg.length - 1, segAt(rd, mid)))]!;
       const tagA = i === 0 ? (e0.kind === "dead" || (stub0 && sa < 0.05) ? Tag.K : Tag.X) : Tag.X;
       const tagB = i + 2 === n ? (e1.kind === "dead" || (stub1 && sb > rd.L - 0.05) ? Tag.K : Tag.X) : Tag.X;
-      const blunt = (e: typeof e0) => e.kind === "dead" && !e.circle && rd.urban && sb - sa > 0.5;
+      const blunt = (e: typeof e0) => e.kind === "dead" && !e.circle && (rd.urban || svc(rd)) && sb - sa > 0.5;
       const p = clipTile(i === 0 && blunt(e0) ? roundEnd(st, i, sa, sb, h, rd.anchor, [Tag.L, tagB, Tag.R]) : i + 2 === n && blunt(e1) ? roundEnd(st, i, sb, sa, h, rd.anchor, [Tag.L, tagA, Tag.R]) : bandQuad(st, i, sa, sb, -h, h, rd.anchor, H.road, [Tag.L, tagB, Tag.R, tagA]));
       if (!p) continue;
       const junction = stub0 ? j0 : stub1 ? j1 : null;
       st.item[i] = items.length;
-      items.push({ poly: p, prio: junction ? jPrio(junction) : (svc(rd) ? 200 : 100) + rd.st.rank, rd, junction, seg, w: junction ? 0 : rd.r.width, colour: asph(rd) });
+      items.push({ poly: p, prio: junction ? jPrio(junction) : (svc(rd) ? 200 : 100) + rd.st.rank, rd, junction, seg, w: junction ? 0 : rd.r.width, colour: asph(rd), finish: junction ? jLook(junction) : look(rd) });
     }
     // a dead end's turning circle
     for (const end of [0, 1] as const) {
@@ -330,7 +358,7 @@ export function buildSurface(lay: Layout, lod: 0 | 1 = 0, mobile = false): Surfa
       const c = end ? rd.pts[rd.pts.length - 1]! : rd.pts[0]!, y = end ? rd.ys[rd.ys.length - 1]! : rd.ys[0]!, k = lod ? 20 : Math.max(20, Math.ceil(Math.PI * 2 / Math.sqrt(8 * (mobile ? 0.07 : 0.04) / e.circle))), corners: number[][] = [], tags: number[] = [];
       for (let q = 0; q < k; q++) { const a = q / k * Math.PI * 2; corners.push([c[0] + Math.cos(a) * e.circle, c[1] + Math.sin(a) * e.circle, y + H.road, y + H.road, 0, 0]); tags.push(Tag.K); }
       const p = clipTile(poly(corners, tags));
-      if (p) items.push({ poly: p, prio: (svc(rd) ? 200 : 0) + rd.st.rank, rd, junction: null, seg: Seg.Ground, w: 0, colour: asph(rd) });
+      if (p) items.push({ poly: p, prio: (svc(rd) ? 200 : 0) + rd.st.rank, rd, junction: null, seg: Seg.Ground, w: 0, colour: asph(rd), finish: { look: ageOf(rd.r, rd.inTown) } });
     }
   }
   // (the corners of the junctions laid piece by piece: a fan from the node)
@@ -340,15 +368,79 @@ export function buildSurface(lay: Layout, lod: 0 | 1 = 0, mobile = false): Surfa
     for (const c of j.corners) for (let q = 0; q + 1 < c.pts.length; q++) {
       const a = c.pts[q]!, b = c.pts[q + 1]!;
       const p = clipTile(poly([[j.x, j.z, j.y + H.road, j.y + H.road, 0, 0], [a[0], a[1], a[2] + H.road, a[2] + H.road, 0, 0], [b[0], b[1], b[2] + H.road, b[2] + H.road, 0, 0]], [Tag.X, Tag.K, Tag.X]));
-      if (p) items.push({ poly: p, prio: jPrio(j) + 0.01, rd: null, junction: j, seg, w: 0, colour: jCol(j) });
+      if (p) items.push({ poly: p, prio: jPrio(j) + 0.01, rd: null, junction: j, seg, w: 0, colour: jCol(j), finish: jLook(j) });
     }
   }
+  if (!lod) mouths(lay, items, mobile, asph);
   const set = new FragSet();
   // (far off, as they are: where two overlap it's asphalt on asphalt, too far to see)
   const byItem = lod ? place(items, set) : resolve(items, set, [], HEADROOM);
   const surf = { items, byItem, set, stations: all };
   if (!lod) weld(surf);
   return surf;
+}
+
+/** how wide the curve is where a drive comes out into a street, m; and how far in under the street its asphalt goes */
+const FLARE = 3, IN = 0.35;
+/** the corners of the drives' and car parks' ways out into the streets, rounded: a street isn't cut into at a service road (layout.ts), whose straight end only goes in under its edge */
+function mouths(lay: Layout, items: Item[], mobile: boolean, colour: (rd: Rd) => string): void {
+  const grid = new Grid(16), segs: { rd: Rd; k: number }[] = [], buf: number[] = [];
+  for (const rd of lay.rds) if (!service(rd) && !rd.st.fast) for (let k = 0; k + 1 < rd.pts.length; k++) {
+    const [ax, az] = rd.pts[k]!, [bx, bz] = rd.pts[k + 1]!;
+    grid.add(segs.length, { x0: Math.min(ax, bx), z0: Math.min(az, bz), x1: Math.max(ax, bx), z1: Math.max(az, bz) });
+    segs.push({ rd, k });
+  }
+  if (!segs.length) return;
+  const corners: { rd: Rd; x: number; z: number; y: number }[] = [];
+  for (const rd of lay.rds) if (service(rd)) for (const end of [0, 1] as const) {
+    const n = rd.pts.length, P = rd.pts[end ? n - 1 : 0]!, Q = rd.pts[end ? n - 2 : 1]!, l = Math.hypot(Q[0] - P[0], Q[1] - P[1]);
+    if (rd.seg[end ? n - 2 : 0] !== Seg.Ground || l < 0.5) continue;
+    let on: { rd: Rd; k: number } | null = null, near = 0.4;
+    for (const id of grid.query({ x0: P[0] - 1, z0: P[1] - 1, x1: P[0] + 1, z1: P[1] + 1 }, buf)) {
+      const g = segs[id]!, [ax, az] = g.rd.pts[g.k]!, [bx, bz] = g.rd.pts[g.k + 1]!, dx = bx - ax, dz = bz - az, f = Math.max(0, Math.min(1, ((P[0] - ax) * dx + (P[1] - az) * dz) / (dx * dx + dz * dz || 1)));
+      const d = Math.hypot(ax + dx * f - P[0], az + dz * f - P[1]);
+      if (d < near) { near = d; on = g; }
+    }
+    if (!on || on.rd.seg[on.k] !== Seg.Ground) continue;
+    const A = on.rd.pts[on.k]!, B = on.rd.pts[on.k + 1]!, sl = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, H0 = halfAt(on.rd, on.rd.len[on.k]!);
+    const dx = (Q[0] - P[0]) / l, dz = (Q[1] - P[1]) / l;
+    // (along the street, and square to it on the drive's side)
+    const tx = (B[0] - A[0]) / sl, tz = (B[1] - A[1]) / sl, into = dx * -tz + dz * tx, nx = into > 0 ? -tz : tz, nz = into > 0 ? tx : -tx;
+    const sin = Math.abs(into);
+    if (sin < 0.35) continue;
+    // (how the street falls along there)
+    const slope = (on.rd.ys[on.k + 1]! - on.rd.ys[on.k]!) / sl;
+    for (const way of [1, -1]) {
+      // the drive's edge on this side: from the node, its own half width over towards `way` along the street
+      const ux = tx * way, uz = tz * way, cos = ux * dx + uz * dz, edge = rd.h / sin;
+      // (where the two edges cross; how far the curve starts from there along each, drawn in where they meet sharply or the drive's short)
+      const along = H0 / sin, C: [number, number] = [P[0] + ux * edge + dx * along, P[1] + uz * edge + dz * along], phi = Math.acos(Math.max(-1, Math.min(1, cos)));
+      const t = Math.min(FLARE / Math.tan(phi / 2), 5, l - along - 0.3), r = t * Math.tan(phi / 2);
+      if (t < 0.6) continue;
+      // the curve's middle: off both edges by r
+      const m = Math.hypot(ux + dx, uz + dz), far = Math.hypot(t, r), ox = C[0] + (ux + dx) / m * far, oz = C[1] + (uz + dz) / m * far;
+      const a0 = Math.atan2(C[1] + uz * t - oz, C[0] + ux * t - ox), a1 = Math.atan2(C[1] + dz * t - oz, C[0] + dx * t - ox);
+      let da = a1 - a0;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      const k = mobile ? 3 : 5, s0 = along + edge * cos;
+      // (as high as the street along its edge, and as the drive again by the curve's end)
+      const high = (x: number, z: number): number => {
+        const vx = x - C[0], vz = z - C[1], b = Math.max(0, (vx * nx + vz * nz) / sin), street = on!.rd.ys[on!.k]! + ((x - dx * b - A[0]) * tx + (z - dz * b - A[1]) * tz) * slope, d0 = Math.max(0, s0), s = d0 + b;
+        return yAt(rd, end ? rd.L - s : s) + (street - yAt(rd, end ? rd.L - d0 : d0)) * Math.max(0, 1 - b / t) + H.road;
+      };
+      // (another drive's corner over this one, and not as high: a step)
+      const y0 = high(C[0], C[1]);
+      if (corners.some(o => o.rd !== rd && Math.hypot(o.x - C[0], o.z - C[1]) < 6 && Math.abs(o.y - y0) > 0.035)) continue;
+      corners.push({ rd, x: C[0], z: C[1], y: y0 });
+      const pt = (x: number, z: number): number[] => { const y = high(x, z); return [x, z, y, y, 0, 0]; };
+      const arc = Array.from({ length: k + 1 }, (_, q) => { const a = a0 + da * q / k; return [ox + Math.cos(a) * r, oz + Math.sin(a) * r] as const; });
+      const put = (pts: number[][], tags: number[]) => { const p = clipTile(poly(pts, tags)); if (p) items.push({ poly: p, prio: 198, rd, junction: null, seg: Seg.Ground, w: 0, colour: colour(rd), finish: { look: ageOf(rd.r, rd.inTown) } }); };
+      for (let q = 0; q < k; q++) put([pt(C[0], C[1]), pt(arc[q]![0], arc[q]![1]), pt(arc[q + 1]![0], arc[q + 1]![1])], [Tag.X, Tag.K, Tag.X]);
+      const e = arc[0]!;
+      put([pt(C[0], C[1]), pt(C[0] - nx * IN, C[1] - nz * IN), pt(e[0] - nx * IN, e[1] - nz * IN), pt(e[0], e[1])], [Tag.X, Tag.X, Tag.X, Tag.X]);
+    }
+  }
 }
 
 /** which segment of a piece s falls in */

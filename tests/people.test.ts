@@ -87,7 +87,8 @@ describe("who people are", () => {
   });
 
   it("at every kind of place there's variety among the men and among the women, and hardly any women at the works", () => {
-    for (const place of PLACES) for (const sex of ["male", "female"] as const) for (const winter of [false, true]) {
+    // (a patrol's officers are in uniform, all of them)
+    for (const place of PLACES.filter(p => p !== "patrol")) for (const sex of ["male", "female"] as const) for (const winter of [false, true]) {
       const mix = mixAt({ place, sex, winter }), sum = mix.reduce((a, [w]) => a + w, 0);
       expect(mix.filter(([w]) => w > 0).length, `${place}, ${sex}`).toBeGreaterThanOrEqual(4);
       expect(Math.max(...mix.map(([w]) => w)) / sum, `${place}, ${sex}`).toBeLessThan(0.55);

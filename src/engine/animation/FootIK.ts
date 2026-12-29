@@ -698,7 +698,7 @@ export function solveTwoBone(leg: Limb, target: THREE.Vector3, left: THREE.Vecto
   leg.thigh.updateMatrixWorld(true);
 }
 
-interface Limb { thigh: THREE.Object3D; calf: THREE.Object3D; foot: THREE.Object3D }
+export interface Limb { thigh: THREE.Object3D; calf: THREE.Object3D; foot: THREE.Object3D }
 
 /** The same, for a limb whose three joints (and what they hang from) are already where they should be; what hangs from the last isn't brought along. */
 export function bend(leg: Limb, target: THREE.Vector3, left: THREE.Vector3, spread = Infinity): void {
