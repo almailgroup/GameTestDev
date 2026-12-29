@@ -18,9 +18,6 @@ import { detailAt, type Detail } from "./far/detail";
 import { FarGround } from "./far/FarGround";
 import { FarTowns } from "./far/FarTowns";
 import { Fly } from "../../playground/fly/Fly";
-import type { JetStand } from "../../playground/fly/hangar";
-import { AIRFIELD } from "./airfield/data";
-import { standIn } from "../../playground/fly/standIn";
 import { Boats } from "../../playground/sea/Boats";
 import { BERTHS } from "./sea/moorings";
 import { repaintBoard } from "./blocks/textures";
@@ -33,6 +30,12 @@ import { PrayerCars } from "./life/prayerCars";
 import { savedDay, Today } from "../../game/season/today";
 import { airside } from "./airfield/airside";
 import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
+import { Base } from "./military/base/Base";
+import { basePaved, baseRects } from "./military/base/ground";
+import { FIELD } from "./military/base/field";
+import { Soldiers } from "./military/base/Soldiers";
+import { AirForce } from "./military/AirForce";
+import { baseOverview, listBase, withBaseRoad } from "./military/base/road";
 import { loadCharacters } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import { residentsAt, themselves } from "./residents";
@@ -276,6 +279,9 @@ export async function startReal(s: Shared): Promise<void> {
   // (and every street cut back to the airfield's edge)
   const fieldOn = sitesOn && devOption("airfield") !== "0";
   if (fieldOn) { const load = source.loadTile.bind(source); source.loadTile = async (i, j) => { const t = await load(i, j); return t && trimFieldRoads(t); }; trimFieldOverview(source.overview); }
+  // (the air base in the desert north of the bay, and the paved way to it: military/base; `&base=0`: none, to compare)
+  const baseOn = sitesOn && devOption("base") !== "0";
+  if (baseOn) { const ours = listBase(source.index), load = source.loadTile.bind(source), at = (x: number, z: number) => source.grid.heightAt(x, z); source.loadTile = async (i, j) => withBaseRoad(i, j, ours.has(`${i}_${j}`) ? null : await load(i, j), at); baseOverview(source.overview); }
   // (the service roads that run on into a landmark cut back to its walls: siteStreets.ts)
   if (sites.length) { const load = source.loadTile.bind(source); source.loadTile = async (i, j) => { const t = await load(i, j); return t && trimServiceRoads(t, sites); }; }
   // the trees, shrubs and small things on every near tile, planted by a worker from the map (`&flora=0`: none, to compare)
@@ -283,7 +289,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (what's solid on foot, for the people: a map of everything the physics is given to stand there)
   const foot = new FootMap((x, z) => rw.floorAt(x, z)), solids = foot.tap(world);
   const rw: RealWorld = new RealWorld({
-    scene, physics: solids, renderer, mobile: quality.mobile, rings: ringsNow, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j, fieldOn ? fieldRects(i, j) : undefined) : undefined, pierClear: pierClear(sites),
+    scene, physics: solids, renderer, mobile: quality.mobile, rings: ringsNow, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j, [...(fieldOn ? fieldRects(i, j) : []), ...(baseOn ? baseRects(i, j) : [])]) : undefined, pierClear: pierClear(sites),
     flora: flora ? { layer: flora, builder: typeof Worker !== "undefined" ? new WorkerFlora(REAL_BASE) : new InlineFlora(fetchSource(REAL_BASE)) } : null,
   });
   // the haze (fog3d.ts): on a clear day it hides all but a little at two and a half times the drawn
@@ -495,6 +501,8 @@ export async function startReal(s: Shared): Promise<void> {
   // the airport's runways, taxiways and aprons, their lights and fence
   const airfield = fieldOn ? new Airfield({ scene, physics: solids, lamps, mobile: quality.mobile, heightAt: (x, z) => source.grid.heightAt(x, z) }) : null;
   // the planes there, coming and going by themselves
+  // (the air base in the desert: its pavement, fences and lights; its buildings are sites)
+  const airBase = baseOn ? new Base({ scene, physics: solids, lamps, mobile: quality.mobile }) : null;
   const planes = airfield && devOption("planes") !== "0" ? new Planes({ scene, physics: world, mobile: quality.mobile, compile: o => renderer.compileAsync(o, camera, scene), heightAt: (x, z) => source.grid.heightAt(x, z), hour: () => env.timeOfDay }) : null;
   // Terminal 2's halls, that you can walk through (`&terminal=0`: none, to compare)
   terminal = airfield && devOption("terminal") !== "0" ? new Terminal({ scene, physics: world, mobile: quality.mobile, lamps, planes, furniture: LAYER_FURNITURE, compile: o => renderer.compileAsync(o, camera, scene), hour: () => env.timeOfDay }) : null;
@@ -569,6 +577,8 @@ export async function startReal(s: Shared): Promise<void> {
   const urbanCache = new Map<string, number>();
   const sound = new Soundscape({
     roads, floorAt, coastAt: (x, z) => rw.coastAt(x, z), traffic, planes, mobile: quality.mobile,
+    // (made further down: asked for once it's all running)
+    get jets() { return airForce; },
     // (how busy a street sounds: by who's about in it)
     bustleAt: (x, z) => { if (camps?.company) return 0; let n = 0; for (const w of crowd?.people ?? []) { const q = w.c.root.position; if ((q.x - x) ** 2 + (q.z - z) ** 2 < 60 * 60) n++; } return Math.min(1, n / 14); },
     // (at a camp it's the few by its fire that are heard, low, not a street's crowd)
@@ -702,12 +712,13 @@ export async function startReal(s: Shared): Promise<void> {
 
   // any of the airport's planes, flown by the player (playground/fly/Fly.ts)
   const flyAir = { wet: 0, damp: 0, windX: 0, windZ: 0 };
-  const airForce: JetStand | null = (which => { if (!planes || !which) return null; const { a, b } = AIRFIELD.runways[0]!, yaw = Math.atan2(b[0]! - a[0]!, b[1]! - a[1]!), at = (l: number, d: number) => ({ x: a[0]! + Math.cos(yaw) * l + Math.sin(yaw) * d, z: a[1]! - Math.sin(yaw) * l + Math.cos(yaw) * d }); return standIn(scene, which, { ...at(62, 30), yaw }, (x, z) => source.grid.heightAt(x, z) + 0.02); })(devOption("jet"));
+  // the air force: its aircraft at Al-Bariq and over the city, each for the taking (world/real/military/AirForce.ts)
+  const airForce = planes && devOption("jets") !== "0" ? new AirForce({ scene, physics: world, mobile: quality.mobile, heightAt: (x, z) => basePaved(x, z) ? FIELD.top : Math.max(rw.heightAt(x, z), SEA), damp: () => { const n = env.now; return Math.min(1, Math.max(0.3, n.wet, n.mist, n.cover * 0.75)); } }) : null;
   const fly = planes ? new Fly({
-    jets: () => airForce,
+    jets: () => airForce, strips: airForce ? [false, true].map(back => { const R = FIELD.runway, [a, b] = back ? [R.b, R.a] : [R.a, R.b]; return { name: R.names[back ? 1 : 0]!, x: a.x, z: a.z, y: FIELD.top, yaw: Math.atan2(b.x - a.x, b.z - a.z), length: R.length, width: R.width }; }) : [],
     scene, stage, input, player, follow, world, planes, options, toast: t => hud.toast(t), mobile: quality.mobile, prepare: list => sight.ready(list), hour: () => env.timeOfDay, air: () => { const a = airNow(env), n = env.now; flyAir.wet = a.wet; flyAir.windX = a.windX; flyAir.windZ = a.windZ; flyAir.damp = Math.min(1, Math.max(n.wet, n.mist, n.cover * 0.75)); return flyAir; },
     // (at the airport on the pavement as it's laid; elsewhere on the land, or the sea)
-    heightAt: (x, z) => x > FIELD_BOX.x0 && x < FIELD_BOX.x1 && z > FIELD_BOX.z0 && z < FIELD_BOX.z1 ? source.grid.heightAt(x, z) + 0.02 : Math.max(rw.heightAt(x, z), SEA),
+    heightAt: (x, z) => x > FIELD_BOX.x0 && x < FIELD_BOX.x1 && z > FIELD_BOX.z0 && z < FIELD_BOX.z1 ? source.grid.heightAt(x, z) + 0.02 : basePaved(x, z) ? FIELD.top : Math.max(rw.heightAt(x, z), SEA),
     seaAt: (x, z) => rw.coastAt(x, z) < 0 && rw.heightAt(x, z) < SEA + 0.05, cast: (from, dir, far) => probe.cast(from, dir, far),
     bounds: (T => ({ x0: T.x0, z0: T.z0, x1: T.x0 + (T.n - 1) * T.cell, z1: T.z0 + (T.m - 1) * T.cell }))(source.index.terrain), ready: (x, z) => { hold = { x, z }; return rw.ready(x, z).finally(() => { hold = null; }); },
     footing: (x, y, z, yaw) => {
@@ -793,6 +804,7 @@ export async function startReal(s: Shared): Promise<void> {
   const inHand = new InHand(scene);
   /** the people at the winter camps, and what they pour you (game/camp) */
   let camps: CampLife | null = null;
+  let soldiers: Soldiers | null = null;
   /** the rod and what's caught with it, and the stalls that buy it (game/fishing) */
   let fishing: Fishing | null = null, stalls: FishStalls | null = null;
   /** the houses that keep a diwaniya, of an evening (game/diwaniya) */
@@ -868,6 +880,10 @@ export async function startReal(s: Shared): Promise<void> {
       openAt: (x, y, z, from) => rooms.openAt(x, y, z, from), hold: (what, full, coming) => { inHand.what = what; inHand.full = full; inHand.coming = !!coming; }, cool: () => isCool(env.weather),
     }) : null;
     const onScreen = (x: number, z: number, far: number): boolean => { const c = camera.position, d = camera.getWorldDirection(campLook), a = x - c.x, b = z - c.z, l = Math.hypot(a, b); return l < far && (a * d.x + b * d.z) / Math.max(l, 0.1) > 0.45 * Math.hypot(d.x, d.z); };
+    // (the air base's own people: its guards, ground crew and pilots)
+    soldiers = airBase && lifeOn ? new Soldiers({
+      scene, crowd, foot, mobile: quality.mobile, come: (at, face) => mine.world.camper(at, face, false), hour: () => env.timeOfDay, tell: t => f.tell("them", t), seen: (x, z) => onScreen(x, z, 110), driving: () => drive.driving,
+    }) : null;
     sandHire = new SandHire({
       camps: campFires.all, put: (id, variant, plate, x, z, yaw) => drive.services.put(id, variant, plate, x, z, yaw, true), plate: (x, z) => parkedPlate(x, z, "sand"),
       take: id => drive.services.take(id), get: id => drive.services.get(id), keep: (id, on) => drive.services.keep(id, on), prompt: (key, p) => mine.world.prompt(key, p),
@@ -949,7 +965,7 @@ export async function startReal(s: Shared): Promise<void> {
       } : null);
     };
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, towns, body, folk, trouble, gestures, rest, ledges, pushing, reading, probe, day, things, stranded, traces, camps, diwaniyas, sandHire, iftar, gergean, seasonal, fishing, stalls });
+    if (pg) Object.assign(pg, { services, towns, body, folk, trouble, gestures, rest, ledges, pushing, reading, probe, day, things, stranded, traces, camps, soldiers, diwaniyas, sandHire, iftar, gergean, seasonal, fishing, stalls });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -957,9 +973,10 @@ export async function startReal(s: Shared): Promise<void> {
     life: realLife, traffic, crowd, people: life, foot, parked, cabs, costs: lifeMs,
     goTo: (lat: number, lon: number) => { const [x, z] = toWorld(lat, lon); return teleport(x, z); },
     goToXZ: (x: number, z: number) => teleport(x, z),
+    airForce,
     places: PLACES,
     /** the buildings' insides: the doors near a point, places to stand and sit in the open ones (docs/interiors.md) */
-    rooms, terminal,
+    rooms, terminal, airBase,
     sites: realSites, campFires, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts,
     /** the road signs and flagpoles; the fuel stations' and the bus station's bays, for the vehicles to park in */
     roadside, speedCams, bays: allBays(sites), bayCars, skin, floors, standAt, underWheel,
@@ -1159,6 +1176,7 @@ export async function startReal(s: Shared): Promise<void> {
     infra?.update(focus, camera, bodies, pipeline.renderHeight);
     if (airfield) airfield.seenFrom = fly?.aboard && !fly.inside ? fly.at : null;
     airfield?.update(focus, camera, pipeline.renderHeight, bodies);
+    airBase?.update(focus, camera, pipeline.renderHeight, bodies);
     bayCars.update(raw, focus.x, focus.z);
     rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.near(pp, 40));
     shoesLeft?.update(pp);
@@ -1177,6 +1195,7 @@ export async function startReal(s: Shared): Promise<void> {
     const animDt = paused ? steps * STEP : dt;
     fly?.frame(animDt);
     planes?.update(animDt, camera, pipeline.renderHeight, bodies);
+    airForce?.update(animDt, camera, pipeline.renderHeight, bodies, fly?.jet ?? null);
     // running into people knocks them about
     if (!player.active && !paused && !drive.driving && !riding) {
       const hit = crowd.barge(pp, _barge.set(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
@@ -1233,6 +1252,7 @@ export async function startReal(s: Shared): Promise<void> {
     crowd.gravity = settings.gravity;
     const tc = performance.now();
     crowd.update(animDt, camera);
+    if (!paused) soldiers?.update(animDt, focus, pp.y, camera.position);
     lifeMs.crowd += (performance.now() - tc - lifeMs.crowd) * 0.1;
     lifeMs.peak.crowd = Math.max(lifeMs.peak.crowd * 0.995, performance.now() - tc);
     const t0 = performance.now();
@@ -1391,7 +1411,7 @@ export async function startReal(s: Shared): Promise<void> {
     lifeMs.max = Math.max(lifeMs.max * 0.995, te - tl);
     const peak = lifeMs.peak, decay = (k: keyof typeof peak, v: number) => { peak[k] = Math.max(peak[k] * 0.995, v); };
     decay("traffic", tc2 - tl); decay("cabs", tt - tc2); decay("people", tp - tt); decay("tiles", tr - tp); decay("parked", te - tr);
-    if (fly) sound.plane(paused ? null : fly.heard(camera));
+    if (fly) { const jet = paused ? null : fly.heardJet(camera); sound.jet(jet); sound.plane(paused || jet ? null : fly.heard(camera)); }
     if (boats) sound.boat(paused ? null : boats.heard(camera));
     sound.update(real, camera, env, paused);
     dev?.frame({ dt: animDt, real, fps, physicsMs, paused, driving: drive.driving, device: ctl.device, people: crowd.people.length, capsules: crowd.capsules, bodies: [player.rag, ...crowd.bodies], drawn: { people: 0, ground: { chunks: rw.stats.near, of: rw.stats.near + rw.stats.far, triangles: rw.stats.triangles } } });

@@ -132,7 +132,8 @@ export function decodeField(bytes: ArrayBuffer): FieldCell[] {
   return out;
 }
 
-const LIGHT_VERT = /* glsl */ `
+/** a field's lights, all in one draw of points (the air base's are drawn by the same: military/base/Pavement.ts) */
+export const LIGHT_VERT = /* glsl */ `
 attribute vec3 aCol;
 attribute vec3 aAim;
 attribute float aDay;
@@ -164,7 +165,7 @@ void main() {
   vCol = col * k * ahead; vHue = col; vDay = aDay * ahead * k;
   #include <fog_vertex>
 }`;
-const LIGHT_FRAG = /* glsl */ `
+export const LIGHT_FRAG = /* glsl */ `
 uniform float uNight;
 varying vec3 vCol;
 varying vec3 vHue;

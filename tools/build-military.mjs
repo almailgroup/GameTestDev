@@ -10,7 +10,7 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { Document, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS, EXTTextureWebP } from "@gltf-transform/extensions";
-import { meshopt, prune } from "@gltf-transform/functions";
+import { flatten, join, meshopt, prune } from "@gltf-transform/functions";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import sharp from "sharp";
 import * as THREE from "three";
@@ -163,6 +163,7 @@ const PROPS = {
   patriot: { src: "b303", names: null, frame: [0, 0, -0.75, 0, 0, 0.75, 0, 0, 0.75, 0, 0, 1.8, 0, 0, 0, 1], ground: true },
   // (the soldiers' rifle: 84 cm, its muzzle +z, where the hand holds its grip at 0)
   m4a1: { src: "6b5c", names: null, frame: [0, 0, 0.04474, 0, 0, 0.04474, 0, 0.1342, -0.04474, 0, 0, 0.1275, 0, 0, 0, 1] },
+  ak47: { src: "ak47", names: null, frame: [0, 0, -0.88, -0.009, 0, 0.88, 0, 0.009, 0.88, 0, 0, 0.1514, 0, 0, 0, 1] },
   weapons: { src: "37f8", names: { "JDAM (2)_0": "jdam2", JDAM_1: "jdam", "Kh-29_2": "kh29", "KAB-500L_3": "kab500", "AGM-65 Maverick_4": "maverick", "R-27 (2)_5": "r27b", "PL-11 (2)_6": "pl11b", "PL-11_7": "pl11", "AIM-7 Sparrow_8": "sparrow", "R-77_9": "r77", "GBU-12 Paveway II_10": "paveway", "R-27_11": "r27", "AIM-9 Sidewinder_12": "sidewinder", "TY-90_13": "ty90", "HJ-10_14": "hj10", "AGM-114 Hellfire_15": "hellfire" } },
 };
 async function prop(id) {
@@ -175,6 +176,7 @@ async function prop(id) {
   old.dispose(); root.setDefaultScene(scene); for (const a of root.listAnimations()) a.dispose();
   for (const t of root.listTextures()) t.setImage(new Uint8Array(await sharp(t.getImage()).webp({ quality: 92, smartSubsample: true }).toBuffer())).setMimeType("image/webp");
   doc.createExtension(EXTTextureWebP).setRequired(true);
+  if (id === "ak47") await doc.transform(flatten(), join());
   await doc.transform(prune(), meshopt({ encoder: MeshoptEncoder, level: "high", quantizePosition: 16, quantizeNormal: 12, quantizeTexcoord: 14 }));
   const bytes = await io.writeBinary(doc); writeFileSync(`${OUT}/${id}.glb`, bytes); console.log(`  ${id}.glb: ${(bytes.length / 1024).toFixed(0)} KB`);
 }

@@ -27,7 +27,7 @@ const REACH = 14000, NEAR = 190, FINE = 170, MID = 520, SOLID = 80;
 /** the most drawn whole at once; the most paints kept whole */
 const MOST = { computer: 7, phone: 4 }, WHOLE = 4;
 
-const LAMP_VERT = /* glsl */ `
+export const LAMP_VERT = /* glsl */ `
 attribute vec4 aLamp;
 attribute vec4 aAim;
 uniform float uScale;
@@ -49,7 +49,7 @@ void main() {
   if (power <= 0.003) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   #include <fog_vertex>
 }`;
-const LAMP_FRAG = /* glsl */ `
+export const LAMP_FRAG = /* glsl */ `
 uniform float uDay;
 varying vec3 vCol;
 varying float vHard;

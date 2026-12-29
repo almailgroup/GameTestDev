@@ -54,6 +54,8 @@ function paint(skin: Skin): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map: skin.map, roughnessMap: skin.orm, metalnessMap: skin.orm, normalMap: skin.normal, roughness: skin.orm ? 1 : 0.55, metalness: skin.orm ? 1 : 0, side: THREE.DoubleSide, envMap: carEnvMap(), envMapIntensity: 0.9 });
   return lit(m);
 }
+let bareOf: THREE.MeshStandardMaterial | null = null;
+const bare = () => bareOf ??= new THREE.MeshStandardMaterial({ color: 0x8a8f92, roughness: 0.6, side: THREE.DoubleSide });
 let glassOf: THREE.MeshPhysicalMaterial | null = null, hudOf: THREE.MeshBasicMaterial | null = null, lampOf: THREE.MeshBasicMaterial | null = null;
 /** its canopy: clear, faintly gold, the sky across it */
 const glass = () => glassOf ??= lit(new THREE.MeshPhysicalMaterial({ color: 0x2b2414, transparent: true, opacity: 0.3, roughness: 0.04, metalness: 0, envMap: carEnvMap(), envMapIntensity: 1.5, side: THREE.DoubleSide, depthWrite: false }));
@@ -123,7 +125,8 @@ export class Jet {
   }
   private want(size: "sharp" | "half" | null): void {
     if (this.wanted === size) return; this.wanted = size;
-    if (!size) { const h = this.held; this.held = null; this.mat?.dispose(); this.mat = null; if (h) dropSkin(this.model.id, h); return; }
+    if (!size) { const h = this.held; this.held = null; this.mat?.dispose(); this.mat = null; for (const m of this.skinned) m.material = bare(); // (nothing holds on to pictures that are gone)
+      if (h) dropSkin(this.model.id, h); return; }
     void takeSkin(this.model.id, size).then(s => {
       if (this.gone || this.wanted !== size) { dropSkin(this.model.id, size); return; }
       const h = this.held; this.mat?.dispose(); this.mat = paint(s); for (const m of this.skinned) m.material = this.mat; this.held = size; if (h) dropSkin(this.model.id, h); this.dress();
@@ -139,11 +142,17 @@ export class Jet {
 const X = new THREE.Vector3(1, 0, 0), Q = new THREE.Quaternion(), ease = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
 
 // ---- the launcher, and the weapons -----------------------------------------------------------------------------------------------------
-let arms: Promise<Map<WeaponId, THREE.Object3D>> | null = null, sam: Promise<THREE.Group> | null = null, rifle: Promise<THREE.Object3D> | null = null;
+let arms: Promise<Map<WeaponId, THREE.Object3D>> | null = null, sam: Promise<THREE.Group> | null = null;
 const lights = (g: THREE.Object3D): void => g.traverse(o => { if (o instanceof THREE.Mesh) { const m = o.material as THREE.MeshStandardMaterial; m.envMap = carEnvMap(); m.envMapIntensity = 0.6; lit(m); o.castShadow = o.receiveShadow = true; } });
-/** each weapon by its name, about its own middle, nose +z, metres. Copy (`clone()`) what's returned. */
-export const loadWeapons = (): Promise<Map<WeaponId, THREE.Object3D>> => arms ??= glb("weapons").then(g => { lights(g); return new Map(g.children.map(c => [c.name as WeaponId, c])); });
+/** each weapon by its name, about its own middle, nose +z (the file has them the other way about), metres. Copy (`clone()`) what's returned. */
+export const loadWeapons = (): Promise<Map<WeaponId, THREE.Object3D>> => arms ??= glb("weapons").then(g => { lights(g); return new Map(g.children.map(c => { c.rotation.y = Math.PI; return [c.name as WeaponId, c] as const; })); });
 /** the Patriot launcher with its lorry, its cab towards +z, on the ground */
 export const loadPatriot = (): Promise<THREE.Group> => sam ??= glb("patriot").then(g => { lights(g); return g; });
-/** the soldiers' rifle: its muzzle +z, up +y, the middle of its grip (where the right hand closes) at 0, 84 cm long, 9,170 triangles: share its geometry between everyone who carries one */
-export const loadRifle = (): Promise<THREE.Object3D> => rifle ??= glb("m4a1").then(g => { lights(g); g.traverse(o => { if (o instanceof THREE.Mesh) { const m = o.material as THREE.MeshStandardMaterial; m.metalness = 0.55; m.envMapIntensity = 1.6; m.color.setScalar(1.9); } }); return g; });
+/** the soldiers' rifles: the muzzle +z, up +y, the middle of the grip (where the right hand closes) at 0; 84 and 88 cm long, some 9,000 triangles
+ *  each: share the geometry between everyone who carries one */
+const rifles = new Map<"m4a1" | "ak47", Promise<THREE.Object3D>>();
+export function loadRifle(which: "m4a1" | "ak47" = "m4a1"): Promise<THREE.Object3D> {
+  let r = rifles.get(which);
+  if (!r) rifles.set(which, r = glb(which).then(g => { lights(g); if (which === "m4a1") g.traverse(o => { if (o instanceof THREE.Mesh) { const m = o.material as THREE.MeshStandardMaterial; m.metalness = 0.55; m.envMapIntensity = 1.6; m.color.setScalar(1.9); } }); return g; }));
+  return r;
+}

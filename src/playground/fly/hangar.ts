@@ -18,6 +18,6 @@ export interface JetStand {
 }
 /** How the player's own is doing, once a frame. `burner` and `thrust` 0 … 1, as its engines have them now (they take their time after the throttle). */
 export interface FlownJet {
-  id: JetId; jet: Jet; at: Vector3; rot: Quaternion; vel: Vector3; thrust: number; burner: number; running: boolean; gear: number; /** its landing lights asked for */ lights: boolean; onGround: boolean; mach: number;
+  id: JetId; jet: Jet; at: Vector3; rot: Quaternion; vel: Vector3; thrust: number; burner: number; running: boolean; gear: number; /** its landing lights asked for */ lights: boolean; onGround: boolean; mach: number; /** how hard it's turning, g's; through the air, m/s; how long since the last, s (0: paused) */ g: number; air: number; dt: number;
   /** m over the sea */ height: number; /** seen from its own cockpit (there it's drawn over the world, by itself: what's hung on `jet.root` comes with it) */ inside: boolean;
 }

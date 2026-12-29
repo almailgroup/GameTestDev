@@ -45,6 +45,12 @@ themselves have been recorded under CC0: most are played by another car's engine
 | `rain` | rain on a roof | "Rain on roofs" (<https://freesound.org/s/669487/>) by xkeril |
 | `plane` | a jet taxiing | "R02-39-Airplane Taxi In.wav" (<https://freesound.org/s/479506/>) by craigsmith |
 | `plane` | a jet with its power on | "Boeing 727-223(F). Flyby" (<https://freesound.org/s/828887/>) by MarioV360 |
+| `jet` | a fighter's engine idling (its whine) | "F16 fighter jet start up.aif" (<https://freesound.org/s/322178/>) by ikbenraar (a Belgian F-16) |
+| `jet` | a fighter with its power on | "Afterburner sound.wav" (<https://freesound.org/s/104883/>) by StoneyJ (an F-4 Phantom taking off) |
+| `jet` | an afterburner: its body, its crackle, and it lighting | "F-15 Launch.flac" (<https://freesound.org/s/187708/>) by qubodup (from a video by a US government agency); "Eurofighter at Dunsfold 2009.wav" (<https://freesound.org/s/78559/>) by tc@guildburys; "Afterburner" (<https://freesound.org/s/413312/>) by TiesWijnen |
+| `jet` | a sonic boom (a rocket's coming home; played faster, as a smaller thing's is) | "Sonic boom from Falcon 9 rocket landing" (<https://freesound.org/s/668561/>) by g0ggs |
+| `bomber` | a B-52: its whine as it comes, its roar as it goes | "G11-24_B-52 Jet Fly By.wav" (<https://freesound.org/s/437930/>) by craigsmith |
+| `cockpit` | a jet from inside | "G10-07-Constant Jet Noise - Interior.wav" (<https://freesound.org/s/437922/>) by craigsmith |
 | `thunder` | thunder close by | "Thunderclap" (<https://freesound.org/s/534023/>) by Fission9 |
 | `thunder` | thunder further off | "210828 Thunder, two big claps" (<https://freesound.org/s/585151/>) by TRP |
 
