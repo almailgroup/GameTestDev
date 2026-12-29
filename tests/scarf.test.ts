@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { Character } from "../src/engine/character/Character";
-import { personFor } from "../src/engine/character/people/look";
+import { figureOf, personFor, wearOf } from "../src/engine/character/people/look";
 import { playerBody } from "../src/engine/character/people/player";
 import { liftId, SCARF, Scarf } from "../src/engine/character/people/scarf";
 import { kitAssets } from "./helpers/kitPerson";
@@ -98,5 +98,33 @@ describe("a headcloth over a lifted arm", () => {
     expect(said.length).toBeGreaterThan(30);
     expect(said.filter(s => +/: (\d+)/.exec(s)![1]! > 0)).toEqual([]);
     expect(said.filter(s => +/, ([-\d.]+) cm/.exec(s)![1]! > 10)).toEqual([]);
+  }, 120000);
+
+  it("is whole on every covered woman, near and further off: no hair, ear or gap over the crown, behind or at the sides", async () => {
+    const said: string[] = []; let seen = 0;
+    for (const lite of [false, true]) {
+      const kit = await kitAssets(lite);
+      for (const dress of ["abaya", "abayaOpen", "niqab", "abayaColour", "tunicHijab", "blouseHijab", "dressHijab"] as const) for (const seed of [13, 41, 104, 260]) {
+        const c = new Character(kit, personFor(seed, { dress })); c.root.updateMatrixWorld(true);
+        const worn = figureOf(c.params, wearOf(c.params)).parts.join();
+        for (const level of lite ? [0] : [0, 1]) {
+          c.showDetail(level);
+          const m = c.drawnAs!, g = new THREE.BufferGeometry(), meta = m.geometry.attributes.aMeta!, at = m.geometry.attributes.position!, P = new THREE.Vector3(), put = new Float32Array(at.count * 3);
+          for (let i = 0; i < at.count; i++) P.fromBufferAttribute(at, i).toArray(put, i * 3);
+          g.setAttribute("position", new THREE.BufferAttribute(put, 3)); g.setIndex(m.geometry.index);
+          const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), ray = new THREE.Raycaster(), top = new THREE.Box3().setFromBufferAttribute(g.attributes.position as THREE.BufferAttribute).max.y;
+          // from above, behind and either side, at the skull and at the ears' height
+          for (const [x, y, z] of [[0, 1, 0], [0, 1, -0.35], [0.35, 1, 0], [-0.35, 1, 0], [0, 0.4, -1], [0.5, 0.3, -1], [-0.5, 0.3, -1], [1, 0.4, -0.15], [-1, 0.4, -0.15], [1, 0, -0.3], [-1, 0, -0.3]] as const) {
+            const to = new THREE.Vector3(0, top - 0.13, -0.01), way = new THREE.Vector3(x, y, z).normalize();
+            ray.set(to.clone().addScaledVector(way, 0.6), way.negate());
+            const hit = ray.intersectObject(mesh)[0]; seen++;
+            if (!hit || meta.getW(hit.face!.a) !== 0) said.push(`${lite ? "lite" : "full"} ${dress}:${seed} ${worn} level ${level}, from ${[x, y, z]}: ${hit ? meta.getW(hit.face!.a) : "nothing"}`);
+          }
+        }
+        c.dispose();
+      }
+    }
+    expect(seen).toBeGreaterThan(500);
+    expect(said).toEqual([]);
   }, 120000);
 });

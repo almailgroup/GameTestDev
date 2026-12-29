@@ -535,11 +535,16 @@ def covers(w, made, say):
                     armpit = (np.abs(q[:, 0]) > 0.10) & (np.abs(q[:, 0]) < 0.32) & (q[:, 1] < 1.42) & ((d[:, 1] < -0.2) | (d[:, 2] < 0.1))
                     pit &= ~armpit
 
+                # (from point to point of a scarf's fine mesh only: along its coarse ones' long edges a face veil hid the
+                # whole of the hood round it, further off, crown and shoulders)
+                short = np.linalg.norm(q[a] - q[b], axis=2) < (0.03 if g == "niqab" and inner in SCARVES else np.inf)
+
                 def ring(x, join):
                     y = x.copy()
                     for i in range(3):
-                        join.at(y, a[:, i], x[b[:, i]])
-                        join.at(y, b[:, i], x[a[:, i]])
+                        k = short[:, i]
+                        join.at(y, a[k, i], x[b[k, i]])
+                        join.at(y, b[k, i], x[a[k, i]])
                     return y
 
                 # a stray point missed here and there is hidden with those round it
