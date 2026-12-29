@@ -147,7 +147,7 @@ export class Fishing {
     if (!deck && Math.hypot(p.x - this.place.x, p.z - this.place.z) > 6 && s === "up") this.packs = true; if (this.packs && s === "up") { this.phase = "pack"; this.t = 0; this.stoop = Math.hypot(p.x - this.place.x, p.z - this.place.z) < 1.6; this.crouched = true; return; }
     // the fish on it, as it's seen: under the water when it's near, and up out of it
     if (k.fish && (s === "fight" || s === "lift" || s === "ready")) { if (this.caught !== k.fish) { this.drop(); this.caught = k.fish; this.fish = new FishMesh(k.fish.id, longOf(k.fish) / 100); o.scene.add(this.fish.mesh); this.kick = 1; } this.hangs(k, rod, s === "fight"); } else if (this.fish) this.drop();
-    if (s === "ready" && this.t - this.readied > 0.3) { this.phase = "held"; this.t = 0; this.from.copy(this.fish!.mesh.position); this.fromQ.copy(this.fish!.mesh.quaternion); this.armed = false; this.asks(); if (this.caught!.kg > 0.9) o.landed(this.caught!.kg); }
+    if (s === "ready" && this.t - this.readied > 0.3) { this.phase = "held"; this.soon = null; this.t = 0; this.from.copy(this.fish!.mesh.position); this.fromQ.copy(this.fish!.mesh.quaternion); this.armed = false; this.asks(); if (this.caught!.kg > 0.9) o.landed(this.caught!.kg); }
     if (s !== "ready") this.readied = this.t; if (s === "back" || s === "up") this.threw = this.t;
   }
   private threw = 0; private readied = 0;
@@ -165,9 +165,11 @@ export class Fishing {
   private asks(): void { const c = this.caught!, { o } = this, f = FISH[c.id]; o.prompt("keep", this.state.box.length < BOX ? { text: join(T("Keep the ", "خذ ال"), f.name), at: () => this.boxAt, r: 2.6, act: () => this.keep() } : null); }
   /** Held up by the line at its mouth, turned a little this way and that, kicking now and then. */
   private shows(a: Angler): void {
-    const f = this.fish!, k = ease(this.t / 0.55), m = f.mesh; a.want = "hold"; W.copy(a.fist).y -= 0.035; m.position.lerpVectors(this.from, W, k); const sw = 0.1 * Math.sin(this.clock * 1.7) * Math.exp(-this.t * 0.35) + 0.03 * Math.sin(this.clock * 0.9); V.set(Math.sin(this.yaw) * sw, 1, Math.cos(this.yaw) * sw).normalize(); UP.set(-Math.cos(this.yaw + 0.35), 0, Math.sin(this.yaw + 0.35)); this.lie(Q, V, UP, 1); m.quaternion.slerpQuaternions(this.fromQ, Q, k); this.kick = Math.max(0.05, this.kick * 0.996); f.flex(0.1 + 0.6 * this.kick * Math.sin(this.clock * 13) * Math.max(0, Math.sin(this.clock * 1.35) - 0.35)); if (this.back && this.t > 0.5) this.letGo();
+    const f = this.fish!, k = ease(this.t / 0.55), m = f.mesh; a.want = "hold"; W.copy(a.fist).y -= 0.035; m.position.lerpVectors(this.from, W, k); const sw = 0.1 * Math.sin(this.clock * 1.7) * Math.exp(-this.t * 0.35) + 0.03 * Math.sin(this.clock * 0.9); V.set(Math.sin(this.yaw) * sw, 1, Math.cos(this.yaw) * sw).normalize(); UP.set(-Math.cos(this.yaw + 0.35), 0, Math.sin(this.yaw + 0.35)); this.lie(Q, V, UP, 1); m.quaternion.slerpQuaternions(this.fromQ, Q, k); this.kick = Math.max(0.05, this.kick * 0.996); f.flex(0.1 + 0.6 * this.kick * Math.sin(this.clock * 13) * Math.max(0, Math.sin(this.clock * 1.35) - 0.35)); if (this.back) this.soon = "let"; if (this.soon && this.t > 0.5) { if (this.soon === "keep") this.keep(); else this.letGo(); }
   }
-  keep(): void { if (this.phase !== "held" || this.t < 0.45) return; const { o } = this; o.prompt("keep", null); this.phase = "box"; this.t = 0; this.from.copy(this.fish!.mesh.position); this.fromQ.copy(this.fish!.mesh.quaternion); if (!o.deck() && !o.player.crouched) { this.crouched = false; o.player.toggleCrouch(); } }
+  /** asked for as his hand was still going to it: done once he has it */
+  private soon: "keep" | "let" | null = null;
+  keep(): void { if (this.phase !== "held") return; if (this.t < 0.5) { this.soon = "keep"; return; } const { o } = this; o.prompt("keep", null); this.phase = "box"; this.t = 0; this.from.copy(this.fish!.mesh.position); this.fromQ.copy(this.fish!.mesh.quaternion); if (!o.deck() && !o.player.crouched) { this.crouched = false; o.player.toggleCrouch(); } }
   /** Down onto the ice, tail over the edge if it's a long one. */
   private stows(a: Angler): void {
     const { o } = this, f = this.fish, box = this.box!; if (f) { const u = ease((this.t - 0.3) / 0.6), m = f.mesh; box.slot(this.state.box.length, f.long, W, Q); W.applyQuaternion(this.boxQ).add(this.boxAt); Q.premultiply(this.boxQ); m.position.lerpVectors(this.from, W, u); m.position.y += 0.16 * Math.sin(Math.PI * u) - 0.25 * ease(this.t / 0.3) * (1 - u); m.quaternion.slerpQuaternions(this.fromQ, Q, u); f.flex(0.12 + 0.2 * u);
