@@ -5,7 +5,7 @@ import type { BoatHeardFrom } from "../../engine/audio/OwnBoat";
 import { COMFORT, type FollowCamera } from "../../engine/core/FollowCamera";
 import type { Controls, Input } from "../../engine/core/Input";
 import type { Options, SpeedUnit } from "../../engine/core/options";
-import { LAYER_FOLLOW, LAYER_GHOST, LAYER_MOVING, type PhysicsWorld } from "../../engine/physics/PhysicsWorld";
+import { LAYER_FOLLOW, LAYER_GHOST, LAYER_VEHICLE, type PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import type { Player } from "../../engine/player/Player";
 import { heldPush, pushedAway, type HeldPush } from "../../engine/vehicle/logic";
 import type { StaticProbe } from "../../engine/vehicle/probe";
@@ -168,7 +168,7 @@ export class Boats {
   /** something for feet and hands to meet, of those close by */
   private solidOf(b: Boat, me: THREE.Vector3, dt: number): void {
     const want = b.far < 26 && !(b === this.boat && this.phase !== "to" && this.phase !== "none") && !(b === this.jumped && (this.jumpT -= dt) > 0); if (!want) { if (b.body && (b.far > 34 || b === this.boat || b === this.jumped)) this.unsolid(b); return; }
-    if (!b.body) { if (this.gap(b, me) < 0.05 && !this.o.player.swimming && me.y < b.at.y + 0.1) return; b.body = { b: this.o.world.addBoxes(SOLID[b.kind].map(([x, y, z, w, h, l]) => ({ pos: { x, y, z }, size: { x: w, y: h, z: l }, yaw: 0 })), { motion: "kinematic", layer: LAYER_MOVING, friction: 0.8 }) }; this.o.world.teleport(b.body.b, b.at, b.rot); return; }
+    if (!b.body) { if (this.gap(b, me) < 0.05 && !this.o.player.swimming && me.y < b.at.y + 0.1) return; b.body = { b: this.o.world.addBoxes(SOLID[b.kind].map(([x, y, z, w, h, l]) => ({ pos: { x, y, z }, size: { x: w, y: h, z: l }, yaw: 0 })), { motion: "kinematic", layer: LAYER_VEHICLE, friction: 0.8 }) }; this.o.world.teleport(b.body.b, b.at, b.rot); return; }
     if (dt > 0) this.o.world.moveKinematic(b.body.b, b.at, b.rot, Math.max(dt, 1 / 120));
   }
   private jumped: Boat | null = null; private jumpT = 0;
@@ -243,14 +243,14 @@ export class Boats {
     if (how === "pier") { let best = 1e9; for (const side of [1, -1] as const) for (const z of CROSS[b.kind]) { const f = this.footing(b, side, z); if (!f) continue; const d = Math.hypot(f.x - me.x, f.z - me.z); if (d < best) { best = d; this.side = side; this.cross = z; } } this.way.push(new THREE.Vector3(this.side * (b.draw!.shape.board.half + 0.36), 0, this.cross)); }
     else if (how === "water") {
       this.skipper = this.make(b); const L = b.spec.length / 2, w = b.spec.beam / 2 + 0.8, sd: 1 | -1 = l.x > 0 ? 1 : -1; this.side = sd; const e = this.skipper.climb(sd);
-      if (e.out[0]) this.way.push(new THREE.Vector3(e.at[0] + e.out[0] * 0.85, 0, e.at[2])); else { if (l.z > -L) this.way.push(new THREE.Vector3(sd * w, 0, Math.min(l.z, -L * 0.5)), new THREE.Vector3(sd * w, 0, -L - 0.7)); this.way.push(new THREE.Vector3(e.at[0], 0, e.at[2] - 0.55)); }
+      if (e.out[0]) { /* (from off an end: round the corner of it, clear of its side, and along) */ const out = b.spec.beam / 2 + 0.9; if (Math.abs(l.x) < out) { if (Math.abs(l.z) < L) this.way.push(new THREE.Vector3(sd * out, 0, l.z)); else this.way.push(new THREE.Vector3(sd * out, 0, Math.sign(l.z) * (L + 0.4))); } this.way.push(new THREE.Vector3(sd * out, 0, e.at[2] + Math.sign(l.z - e.at[2]) * 0.8), new THREE.Vector3(e.at[0] + e.out[0] * 0.85, 0, e.at[2])); } else { if (l.z > -L) this.way.push(new THREE.Vector3(sd * w, 0, Math.min(l.z, -L * 0.5)), new THREE.Vector3(sd * w, 0, -L - 0.7)); this.way.push(new THREE.Vector3(e.at[0], 0, e.at[2] - 0.55)); }
     }
   }
   private make(b: Boat): Skipper { const s = new Skipper(this.o.player.character, b.spec, b.draw!.shape); s.place(b.at, b.rot); s.onFoot = (at, ashore) => this.onSound?.("step", at, ashore ? 0.5 : 0.7); return s; }
   private walkUp(dt: number, me: THREE.Vector3): void {
     const b = this.boat!, p = this.o.player; this.toT += dt; this.wish.set(0, 0); if (p.active || p.gettingUp > 0 || !b.draw) { this.phase = "none"; this.boat = null; return; }
     const wet = this.from === "water", close = wet ? 0.45 : 0.2; while (this.way.length) { const t = this.world(b, this.way[0]!.x, 0, this.way[0]!.z, V), dx = t.x - me.x, dz = t.z - me.z, d = Math.hypot(dx, dz); if (d > (this.way.length > 1 ? 0.7 : close)) { const k = Math.min(1, 0.35 + d * 0.8) / d; this.wish.set(dx * k, dz * k); break; } this.way.shift(); }
-    if (this.way.length && this.toT < 14) return; if (this.way.length && Math.hypot(this.wish.x, this.wish.y) > 0) { const t = this.world(b, this.way[this.way.length - 1]!.x, 0, this.way[this.way.length - 1]!.z, V); if (Math.hypot(t.x - me.x, t.z - me.z) > 1.4) { this.phase = "none"; this.boat = null; return; } }
+    if (this.way.length && this.toT < 20) return; if (this.way.length && Math.hypot(this.wish.x, this.wish.y) > 0) { const t = this.world(b, this.way[this.way.length - 1]!.x, 0, this.way[this.way.length - 1]!.z, V); if (Math.hypot(t.x - me.x, t.z - me.z) > 1.4) { this.phase = "none"; this.boat = null; return; } }
     this.stepAboard(b);
   }
   private stepAboard(b: Boat): void {
