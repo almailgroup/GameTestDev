@@ -141,7 +141,7 @@ export function tabs(names: readonly Words[], at: number, go: (i: number) => voi
   const n = names.length;
   return col({ h: 46, r: 15, bg: "well", ...look },
     new Moving({ at: { top: 0, bottom: 0, start: 0, end: 0 } }, at, (b, w, h, v) => { const s = (w - 8) / n, x = 4 + s * (rtl() ? n - 1 - v : v); b.shadow(x, 6, s, h - 8, 11, 5, 0x0000001c); b.box(x, 4, s, h - 8, 11, theme.dark ? 0x565b66ff : theme.card); }),
-    row({ at: { top: 4, bottom: 4, start: 4, end: 4 }, align: "fill" }, ...names.map((w, i) => col({ grow: 1, r: 11, align: "center", spread: "center", on: () => go(i), feel: "none", name: w }, text(w, { size: "note", weight: i === at ? 700 : 550, ink: i === at ? "ink" : "soft", lines: 1 })))));
+    row({ at: { top: 4, bottom: 4, start: 4, end: 4 }, align: "fill" }, ...names.map((w, i) => col({ grow: 1, r: 11, align: "center", spread: "center", on: () => go(i), chosen: i === at, feel: "none", name: w }, text(w, { size: "note", weight: i === at ? 700 : 550, ink: i === at ? "ink" : "soft", lines: 1 })))));
 }
 /** Ready answers, or filters: small buttons, one after another, as many lines as they need. */
 export function chips(names: readonly Words[], pick: (i: number) => void, on = -1): Node {
@@ -206,7 +206,7 @@ export const search = (get: () => string, set: (s: string) => void, look: Look =
 
 // ---- a conversation ---------------------------------------------------------------------------------------------------
 export interface Say { mine?: boolean; text?: Words; when?: string; who?: Words; /** a place sent: its name; pressed, `on` */ place?: Words; on?: () => void }
-/** What's been said, as bubbles, the newest at the bottom; a place that's sent is a card to press. */
+/** What's been said, as bubbles (`who`: over it, in a group), the newest at the bottom; a place that's sent is a card to press. */
 export function talk(list: readonly Say[]): Node {
   return col({ gap: 8, align: "start" }, ...list.map((s, i) => {
     const bg: Tint = s.mine ? "accent" : "card", ink: Ink = s.mine ? theme.on : theme.ink, next = list[i + 1], last = !next || next.mine !== s.mine;
@@ -218,7 +218,7 @@ export function talk(list: readonly Say[]): Node {
           b.mark(iconMark("pin", 40), w / 2 - 20, 6, theme.bad);
         }), row({ pad: [12, 9], gap: 6 }, text(s.place, { grow: 1, size: "note", weight: 650, lines: 2 }), icon("next", "faint", 18)))
       : col({ bg, r: 19, pad: [14, 9] }, text(s.text ?? "", { ink, size: "body" }));
-    return row({ w: 268, spread: s.mine ? "end" : "start", pad: [0, 0, last ? 6 : 0, 0] }, new Shrink(body, 214));
+    return row({ w: 268, spread: s.mine ? "end" : "start", pad: [0, 0, last ? 6 : 0, 0] }, new Shrink(s.who !== undefined ? col({ gap: 3, align: "start" }, text(s.who, { size: 16, weight: 650, ink: "soft", pad: [8, 0] }), body) : body, 214));
   }));
 }
 /** as wide as it needs, `most` at most */

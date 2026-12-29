@@ -2,7 +2,7 @@ import type { AppCard } from "../kit/app";
 import type { Node } from "../kit/node";
 import { theme } from "../kit/theme";
 import { appIcon, art, badge, col, gap, icon, Ltr, note, row, scroll, slider, spring, text, words } from "../kit/widgets";
-import { both, clock, MONTHS, say, speaking, type Words } from "../kit/words";
+import { both, clock, MONTHS, say, speaking, widthOf, type Words } from "../kit/words";
 import { GROUPS } from "../apps/index";
 import type { PhoneUI } from "../PhoneUI";
 import type { HomeItem } from "./arrange";
@@ -32,7 +32,7 @@ export interface Parts {
 }
 
 /** an app's icon on the home screen, across, and the glass things stand on */
-export const ICON = 62;
+export const ICON = 62, DOCKED = 58;
 const GLASS = 0x0c1b2f47;
 
 const DAYS = [both("Sunday", "الأحد"), both("Monday", "الاثنين"), both("Tuesday", "الثلاثاء"), both("Wednesday", "الأربعاء"), both("Thursday", "الخميس"), both("Friday", "الجمعة"), both("Saturday", "السبت")];
@@ -40,11 +40,16 @@ const DAYS = [both("Sunday", "الأحد"), both("Monday", "الاثنين"), bo
 export const today = (short = false, d = new Date()): Words => both(`${say2(DAYS[d.getDay()]!, 0).slice(0, short ? 3 : 9)} ${d.getDate()} ${say2(MONTHS[d.getMonth()]!, 0).slice(0, short ? 3 : 9)}`, `${say2(DAYS[d.getDay()]!, 1)} ${d.getDate()} ${say2(MONTHS[d.getMonth()]!, 1)}`);
 const say2 = (w: Words, i: 0 | 1): string => (typeof w === "string" ? w : i ? w.ar : w.en);
 
-function appCell(p: Parts, a: AppCard, label = true, first = false): Node {
+/** a name on the wallpaper, a soft shade behind it: it reads over whatever's painted there */
+const label = (w: Words): Node => col({ align: "fill" },
+  art({ h: 21, at: { top: 0, start: 0, end: 0 } }, (b, W) => { const w_ = Math.min(W, widthOf(say(w), 16, 600)); b.shadow((W - w_) / 2 - 1, 5, w_ + 2, 12, 6, 13, 0x0a1a2cc0); }),
+  text(w, { size: 16, weight: 600, lines: 1, side: "center", ink: 0xffffffff }));
+
+function appCell(p: Parts, a: AppCard, named = true, first = false, size = ICON): Node {
   const n = p.counts.get(a.id) ?? 0;
-  const me: Node = col({ key: `icon-${a.id}`, align: "center", gap: 5, on: () => p.openFrom(a.id, me), name: a.name, halo: 20, first, pad: label ? [0, 2] : 0 },
-    appIcon(a.icon, ICON), label && text(a.name, { size: 16, weight: 600, lines: 1, side: "center", ink: 0xffffffff }),
-    n > 0 && badge(n, { at: { top: -5, end: label ? 6 : -7 } }));
+  const me: Node = col({ key: `icon-${a.id}`, align: "center", gap: 5, on: () => p.openFrom(a.id, me), name: a.name, halo: 20, first, pad: named ? [0, 2] : 0 },
+    appIcon(a.icon, size), named && label(a.name),
+    n > 0 && badge(n, { at: { top: -5, end: named ? 6 : -7 } }));
   return me;
 }
 function folderCell(p: Parts, it: HomeItem): Node {
@@ -52,7 +57,7 @@ function folderCell(p: Parts, it: HomeItem): Node {
   const mini = (i: number) => (four[i] ? appIcon(four[i]!.icon, 23) : col({ w: 23, h: 23 }));
   const me: Node = col({ key: `folder-${it.folder!}`, align: "center", gap: 5, on: () => p.folder(it, me), name: GROUPS[it.folder!], halo: 20, pad: [0, 2] },
     col({ w: ICON, h: ICON, r: -15, bg: GLASS, pad: 5.5, gap: 5 }, row({ gap: 5 }, mini(0), mini(1)), row({ gap: 5 }, mini(2), mini(3))),
-    text(GROUPS[it.folder!], { size: 16, weight: 600, lines: 1, side: "center", ink: 0xffffffff }),
+    label(GROUPS[it.folder!]),
     n > 0 && badge(n, { at: { top: -5, end: 6 } }));
   return me;
 }
@@ -60,8 +65,8 @@ function folderCell(p: Parts, it: HomeItem): Node {
 /** the weather, in a line: how hot, and what the sky's doing */
 function weather(p: Parts): Node {
   const { c, icon: i, words: w } = p.ui.weather();
-  return row({ h: 74, r: 22, bg: GLASS, pad: [18, 0], gap: 12 },
-    icon(i, 0xffffffff, 36), col({ grow: 1 }, text(w, { weight: 650, ink: 0xffffffff, lines: 1 }), text(today(true), { size: 16, ink: 0xffffffe0, lines: 1 })), text(`${c}°`, { size: "large", weight: 600, ink: 0xffffffff }));
+  return row({ h: 74, r: 22, bg: 0x0c1b2f8c, pad: [18, 0], gap: 12 },
+    icon(i, 0xffffffff, 36), col({ grow: 1 }, text(w, { weight: 650, ink: 0xffffffff, lines: 1 }), text(today(true, p.ui.day()), { size: 16, ink: 0xffffffe0, lines: 1 })), text(`${c}°`, { size: "large", weight: 600, ink: 0xffffffff }));
 }
 
 export function homeView(p: Parts): Node {
@@ -71,12 +76,12 @@ export function homeView(p: Parts): Node {
     for (let r = 0; r < cells.length; r += 3) lines.push(row({ align: "start" }, ...[0, 1, 2].map(c => (cells[r + c] ? col({ grow: 1, align: "fill" }, cells[r + c]) : col({ grow: 1 })))));
     return col({ key: `page-${i}`, pad: [12, 8], gap: 14 }, i === 0 && col({ pad: [4, 4, 6, 4] }, weather(p)), ...lines);
   });
-  const find: Node = row({ key: "search", h: 38, r: 19, bg: 0x0c1b2f78, pad: [16, 0], gap: 8, spread: "center", on: () => p.search(find), name: both("Search", "بحث") }, icon("search", 0xffffffff, 18), text(both("Search", "بحث"), { size: 16, weight: 600, ink: 0xffffffff }));
+  const find: Node = row({ key: "search", h: 38, r: 19, bg: 0x0c1b2f9c, pad: [16, 0], gap: 8, spread: "center", on: () => p.search(find), name: both("Search", "بحث") }, icon("search", 0xffffffff, 18), text(both("Search", "بحث"), { size: 16, weight: 600, ink: 0xffffffff }));
   return col({ h: H }, gap(TOP),
     scroll({ key: "pages", sideways: true, pages: true, grow: 1 }, ...pages),
     row({ spread: "center", gap: 14, h: 46 }, find, pages.length > 1 && p.ui.dots(pages.length)),
-    row({ pad: [16, 11], h: ICON + 22, r: 30, bg: 0xffffff3d, spread: p.dock.length > 3 ? "between" : "center", gap: p.dock.length > 3 ? 0 : 22, at: { bottom: BOTTOM + 2, start: 8, end: 8 } }, ...p.dock.map(a => appCell(p, a, false, !p.items.length))),
-    gap(ICON + 26 + BOTTOM));
+    row({ pad: [14, 12], h: DOCKED + 24, r: 30, bg: 0xffffff3d, spread: p.dock.length > 3 ? "between" : "center", gap: p.dock.length > 3 ? 0 : 22, at: { bottom: BOTTOM + 2, start: 8, end: 8 } }, ...p.dock.map(a => appCell(p, a, false, !p.items.length, DOCKED))),
+    gap(DOCKED + 28 + BOTTOM));
 }
 
 export function folderView(p: Parts, it: HomeItem): Node {
@@ -108,7 +113,7 @@ export function lockView(p: Parts): Node {
   const { c, icon: i } = p.ui.weather(), n = p.notes.slice(0, 2);
   return col({ h: H, align: "center" }, gap(58),
     icon("lock", 0xffffffff, 22), gap(12),
-    text(today(), { size: 20, weight: 600, ink: 0xffffffff }),
+    text(today(false, p.ui.day()), { size: 20, weight: 600, ink: 0xffffffff }),
     text(clock(p.ui.hour(), false), { size: 88, weight: 650, ink: 0xffffffff }),
     row({ gap: 7 }, icon(i, 0xffffffff, 24), text(`${c}°`, { size: 20, weight: 600, ink: 0xffffffff })),
     gap(18), n.length > 0 && col({ w: W - 24, gap: 9 }, ...n.map((q, k) => noteCard(p, q, k, true))),

@@ -64,7 +64,8 @@ function surfacesOverlap(k: string, p: Parts): string[] {
 }
 
 function paintOverlaps(k: string, p: Parts): string[] {
-  const frags: Frag[] = p.marks.map((m, i) => {
+  // (a speed hump's asphalt's no paint: its stripes lie on it)
+  const frags: Frag[] = p.marks.filter(m => m.layer !== 1).map((m, i) => {
     const v = m.p.v, n = v.length / S;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (let q = 0; q < n; q++) { x0 = Math.min(x0, v[q * S]!); x1 = Math.max(x1, v[q * S]!); z0 = Math.min(z0, v[q * S + 1]!); z1 = Math.max(z1, v[q * S + 1]!); y0 = Math.min(y0, v[q * S + 2]!); y1 = Math.max(y1, v[q * S + 2]!); }

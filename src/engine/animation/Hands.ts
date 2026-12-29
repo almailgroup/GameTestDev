@@ -10,7 +10,7 @@ import { ANGLES, type HandAngles, jointTurn, MOST } from "./HandShape";
  */
 
 /** What a hand has in it: nothing, a bag's handle, a phone to read, a cup, a string of beads, a strap at the shoulder; or it's open, or points, or pulls through water. */
-export type Grip = "rest" | "fist" | "handle" | "phone" | "cup" | "beads" | "strap" | "open" | "point" | "paddle";
+export type Grip = "rest" | "fist" | "handle" | "phone" | "cup" | "beads" | "strap" | "open" | "point" | "paddle" | "flat" | "thumb" | "pinch";
 
 /** A hand by its angles (HandShape.ts), said in degrees: knuckle, middle and tip of the four fingers, the thumb's three, how the fingers are spread, and the thumb's swing out of the palm and roll. */
 const hand = (index: number[], middle: number[], ring: number[], pinky: number[], thumb: number[], spread: number[], out: number, roll: number): HandAngles =>
@@ -29,6 +29,10 @@ export const SHAPES: Record<Grip, HandAngles> = {
   // (talking, giving, held up to somebody: open and easy; and one finger out at something, the rest folded)
   open: hand([8, 13, 6], [11, 17, 8], [14, 19, 9], [15, 17, 8], [-14, 10, 8], [5, 1, -3, -8], 8, 6),
   point: hand([8, 10, 5], [66, 82, 46], [74, 88, 48], [78, 84, 46], [16, 30, 36], [1, 0, 1, 3], 34, 26),
+  // (pressed on something, or held up to somebody: straight and a little apart; a fist with the thumb up; the five fingertips together)
+  flat: hand([4, 7, 4], [5, 8, 4], [6, 9, 5], [7, 9, 5], [-14, 6, 4], [6, 1, -4, -10], 2, 6),
+  thumb: hand([80, 96, 58], [84, 100, 60], [87, 100, 60], [88, 96, 58], [-20, -4, -8], [0, 0, 2, 5], -8, 0),
+  pinch: hand([54, 26, 10], [52, 32, 12], [54, 30, 12], [58, 24, 8], [6, 16, 14], [-4, -1, 3, 8], 40, 20),
   // (swimming: a hand to pull water with, nearly flat, the fingers together)
   paddle: hand([8, 11, 5], [9, 13, 6], [11, 14, 6], [13, 13, 6], [-14, 10, 8], [-2, 0, 1, 4], 2, 8),
   strap: hand([44, 52, 34], [48, 56, 36], [52, 56, 36], [54, 52, 34], [16, 26, 28], [1, 0, 0, 1], 24, 20),

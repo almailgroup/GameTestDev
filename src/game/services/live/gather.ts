@@ -34,7 +34,7 @@ export function setOut(kind: string, night: boolean): Set {
 }
 
 export class Gather {
-  private readonly on: { key: string; x: number; z: number; yaw: number; things: string[]; who: { at: Place; e: Extra | null; wait: number }[]; music: boolean; home: boolean }[] = [];
+  private readonly on: { key: string; x: number; z: number; yaw: number; things: string[]; who: { at: Place; e: Extra | null; wait: number }[]; music: boolean }[] = [];
 
   constructor(private readonly o: {
     extras: Extras | null; things: Things; foot: Pick<FootMap, "gap">; you: () => You; night: () => boolean;
@@ -65,7 +65,7 @@ export class Gather {
       const p = set.people(n), x = c.x + p.x * k + p.z * s, z = c.z - p.x * s + p.z * k, tx = c.x + p.to[0] * k + p.to[1] * s, tz = c.z - p.to[0] * s + p.to[1] * k;
       return { at: { x, z, face: Math.atan2(tx - x, tz - z), sit: p.sit && !!spot }, e: null, wait: 0 };
     });
-    this.on.push({ key, x: c.x, z: c.z, yaw, things, who, music: w.kind === "concert", home: w.kind === "camp" || w.kind === "diwaniya" });
+    this.on.push({ key, x: c.x, z: c.z, yaw, things, who, music: w.kind === "concert" });
   }
 
   /** where it is, really (a hall's own door may have no room before it) */
@@ -95,7 +95,7 @@ export class Gather {
         // (nobody appears before your eyes, or in a wall)
         if (Math.hypot(p.at.x - you.x, p.at.z - you.z) < 5 || this.o.foot.gap(p.at.x, p.at.z) < (p.at.sit ? 0 : 0.28)) { p.wait = 4; continue; }
         brought = true;
-        p.e = this.o.extras?.come(p.at, p.at.face, { as: g.home ? "homes" : "corniche" }) ?? null;
+        p.e = this.o.extras?.come(p.at, p.at.face, { as: "corniche" }) ?? null;
         if (!p.e) p.wait = 3; else if (p.at.sit) p.e.sit(p.at.face); else p.e.w.fidget = 1 / 9;
       }
     }

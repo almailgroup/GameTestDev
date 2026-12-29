@@ -6,6 +6,7 @@ import type { Character } from "../character/Character";
 import { shareTwist } from "../animation/HandHold";
 import { shapesOf } from "../animation/HandShape";
 import { reach } from "../animation/Seated";
+import { phoneIn } from "../animation/phone";
 import { LIT } from "./body";
 import { LIGHT } from "./finish";
 import { PHONE, PHONE_LAYER, PhoneModel } from "./PhoneModel";
@@ -41,7 +42,7 @@ function handTurn(fingers: THREE.Vector3, palm: THREE.Vector3, out: THREE.Quater
 const THUMB = new THREE.Vector3(), TURN = new THREE.Matrix4(), HAND = new THREE.Matrix4().makeBasis(FINGER, PALM, new THREE.Vector3().crossVectors(FINGER, PALM)).transpose();
 
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
-const UP = new THREE.Vector3(0, 1, 0), POLE = new THREE.Vector3(), LEG = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0), AIM = new THREE.Vector3(), POLE = new THREE.Vector3(), LEG = new THREE.Vector3();
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
 
 /** which way a body faces, however it's been turned (in a car's seat it leans and tips with the car: its `rotation.y` alone isn't it) */
@@ -58,6 +59,8 @@ const STANDS = [[0.41, 0.42, -0.05], [-0.5, 0.36, -0.03], [0.02, -0.07, 0.02]] a
 const OFF = { side: 0.15, up: 0.1 };
 /** where it's held up, from the eyes of someone 1.75 m tall, m */
 const HELD = { fwd: 0.32, down: 0.24 };
+/** the same in a seat: higher and nearer, clear of the lap and the robe over it, the road ahead past its top */
+const SAT = { fwd: 0.28, down: 0.11 };
 
 export class Phone {
   readonly model: PhoneModel;
@@ -84,6 +87,8 @@ export class Phone {
   private readonly view = { pos: new THREE.Vector3(), via: new THREE.Vector3(), eye: new THREE.Vector3() };
   /** the camera's place from the eyes now (right, back, up), on its way to the stand there's room for */
   private readonly stand = new THREE.Vector3(...STANDS[0]);
+  /** whoever holds it is sitting (in the back of a taxi) */
+  sat = false;
   /** (the stands: for trying others) */
   stands: readonly (readonly [number, number, number])[] = STANDS;
   private placed = false;
@@ -192,6 +197,8 @@ export class Phone {
     n.press = input.tapped("Enter") || input.tapped("Space") || input.padTapped("A");
     n.pressUp = r.a && !a; r.a = a || n.press;
     n.extra = input.tapped("KeyX") || input.padTapped("X");
+    // (as on the game's big map)
+    n.me = input.tapped("Home") || input.padTapped("RS");
     // B: back as it's let go of quickly, home if it's held
     n.back = input.tapped("Escape") || input.tapped("Backspace"); n.home = false;
     if (input.padHeld("B") || input.padTapped("B")) { if (r.b >= 0 && (r.b += dt) > 0.5) { n.home = true; r.b = -1; } }
@@ -245,6 +252,14 @@ export class Phone {
     return this.out && this.t >= 1 && this.lit > 0.9;
   }
 
+  /**
+   * Shown in this hand, a left one, before `pose` this frame: read as somebody left standing reads theirs, not
+   * used. The one phone: it isn't there while it's out to be used.
+   */
+  reading(hand: THREE.Object3D, s: number): void { this.readIn = hand; this.readBy = s; }
+  private readIn: THREE.Object3D | null = null;
+  private readBy = 1;
+
   /** (used again each frame) */
   private readonly tmp = {
     fwd: new THREE.Vector3(), right: new THREE.Vector3(), eye: new THREE.Vector3(), at: new THREE.Vector3(), fingers: new THREE.Vector3(), palm: new THREE.Vector3(), pp: new THREE.Vector3(), handAt: new THREE.Vector3(),
@@ -276,8 +291,11 @@ export class Phone {
     this.clockAt = now;
     this.look = this.eyes ? THREE.MathUtils.clamp(this.look + (this.out && this.t >= REACH_T + 0.05 ? this.due : -this.due) / 0.55, 0, 1) : 0;
     const g = this.model.group;
+    const read = this.readIn;
+    this.readIn = null;
     if (this.t <= 0) {
-      g.visible = false;
+      // (away; or only out in the other hand, as people have theirs out while they stand about)
+      if ((g.visible = read !== null)) { phoneIn(read!, this.readBy, g.position, g.quaternion); g.updateMatrixWorld(true); }
       if (this.wasOut) { this.wasOut = false; this.ui.sleep(); this.glow(0); if (this.canvas) this.canvas.style.cursor = ""; }
       return;
     }
@@ -299,7 +317,7 @@ export class Phone {
 
     // held up: in front of the chest and a little to the right (one hand), a forearm from the eyes, facing them
     head.getWorldPosition(eye).addScaledVector(UP, 0.07 * s).addScaledVector(fwd, 0.07 * s);
-    const p = this.held.p.copy(eye).addScaledVector(fwd, HELD.fwd * s).addScaledVector(UP, -HELD.down * s).addScaledVector(right, 0.03 * s);
+    const hold = this.sat ? SAT : HELD, p = this.held.p.copy(eye).addScaledVector(fwd, hold.fwd * s).addScaledVector(UP, -hold.down * s).addScaledVector(right, 0.03 * s);
     this.view.eye.copy(eye);
     this.standAt(eye, fwd, right, s, dt);
     this.view.via.copy(eye).addScaledVector(right, (this.stand.x < 0 ? -1.1 : 1.1) * s).addScaledVector(fwd, -0.9 * s).addScaledVector(UP, 0.4 * s);
@@ -459,9 +477,10 @@ export class Phone {
   /** (a picture that's taller than it's wide has it by its width: all of the phone's always there) */
   private shareAt(aspect: number): number { return Math.min(this.small ? SHARE.small : this.eyes ? SHARE.eyes : SHARE.desk, (aspect * 0.8 * PHONE.h) / PHONE.w); }
 
-  /** How the camera stands this frame (after it's moved): what a finger's ray is reckoned by. */
-  see(camera: THREE.PerspectiveCamera): void {
+  /** How the camera stands this frame (after it's moved): what a finger's ray is reckoned by. `body`: whoever holds it is seen (a phone they only read is hidden with them). */
+  see(camera: THREE.PerspectiveCamera, body = true): void {
     this.camera = camera;
+    if (!body && this.t <= 0) this.model.group.visible = false;
     if (!this.model.group.visible) return;
     camera.updateMatrixWorld();
     this.model.closely = camera.position.distanceToSquared(this.model.group.position) < 4;
@@ -471,6 +490,8 @@ export class Phone {
   drawScreen(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
     if (!this.model.group.visible) return;
     const ui = this.ui, cam = ui.camera, night = ENV.night.value;
+    // (only read: what was last on it, and no work)
+    if (this.t <= 0) { this.model.show(ui.target?.texture ?? null, 0.75 - 0.35 * night); return; }
     ui.size(renderer, this.high);
     if (cam.active) {
       this.placeLens();
@@ -498,6 +519,8 @@ export class Phone {
   /** its picture's height: as many pixels as it's seen with, and a third more (it's seen at a slant, and never quite pixel on pixel) */
   private get high(): number { return THREE.MathUtils.clamp(Math.ceil(((this.canvas?.height ?? 1080) * this.share * 1.35) / 160) * 160, 640, 2720); }
 
+  /** which way its camera looks over the ground, radians (0: +z) */
+  get facing(): number { this.lens.getWorldDirection(AIM); return Math.atan2(AIM.x, AIM.z); }
   private placeLens(): void {
     const g = this.model.group, cam = this.ui.camera;
     this.lens.position.copy(cam.selfie ? this.model.frontLens : this.model.rearLens).applyMatrix4(g.matrixWorld);

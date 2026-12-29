@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SEAT, SeatMove, type SeatAt } from "../character/seat";
 import { faceOn, type FaceLife, type FaceNow } from "../character/faceLife";
 import { gaitOf, PLAYER_GAIT } from "../character/gait";
 import { GaitLayer, type GaitNow } from "../motion/GaitLayer";
@@ -10,6 +11,8 @@ import { PUNCH, Punch, type PunchSettings } from "../combat/Punch";
 import { ClipLayer, ClipPose } from "../animation/ClipLayer";
 import { Bearing, covered } from "../animation/Bearing";
 import { handsOf } from "../animation/Hands";
+import { Manners } from "../animation/Manners";
+import { Sip } from "../../world/life/Sip";
 import { IN_HAND, phoneIn, phoneShape, phoneStuff } from "../animation/phone";
 import { tiltHips, uprightFor } from "../animation/Posture";
 import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe, type StrideWarp } from "../animation/FootIK";
@@ -29,6 +32,7 @@ import { GroundClamp } from "../animation/GroundClamp";
 import { CrouchPose } from "../animation/CrouchPose";
 import { Idles } from "./idles";
 import { findLedge, MANTLE, type Ledge, type MantleSettings, type RayProbe } from "./Mantle";
+import { Hang, hangClip, type Drop } from "./Hang";
 import { pickTraversal, traversalClips, TraversalMove, type TraversalClip } from "./Traversal";
 import { Swimming, type Sea } from "./Swim";
 import { ActiveRagdoll, REFLEXES, type Reflex, type ReflexSettings } from "../ragdoll/ActiveRagdoll";
@@ -69,7 +73,7 @@ export interface MoveIntent {
 }
 
 /** What the player is doing, for the readout and the animations. */
-export type Action = Gait | "jump" | "fall" | "land" | "slide" | "physical" | "getup" | "mantle" | "crouch" | "swim";
+export type Action = Gait | "jump" | "fall" | "land" | "slide" | "physical" | "getup" | "mantle" | "crouch" | "swim" | "sit";
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -298,6 +302,41 @@ export class Player {
   private poseLayer: PoseLayer | null = null;
   /** where they look, how they breathe, what their hands do standing about */
   private bearing: Bearing | null = null;
+  /** what he does with somebody he meets, made the first time (Manners.ts, as everybody's) */
+  private greets: Manners | null = null;
+  get manners(): Manners { if (this.greets && this.greetsFor === this.character) return this.greets; this.greetsFor = this.character; return (this.greets = new Manners(this.character)); }
+  private greetsFor: Character | null = null;
+  /** has he a Manners yet? (made only once he needs one) */
+  get greeted(): boolean { return !!this.greets; }
+  /** what he's drinking or eating out of his hand, and for how long yet */
+  private sip: Sip | null = null;
+  private sipFor = 0;
+  /** where it is, while it's to be seen (world), and how far it's tipped; null: nothing in his hand */
+  get cup(): Sip | null { return this.sip?.shown ? this.sip : null; }
+  /** Bring the hand up to the mouth, once. False if his hands are full. */
+  drink(): boolean {
+    if (this.active || this.phoneOut || this.inWater || this.traverse || this.punch.busy || this.sipFor > 0 || this.greets?.busy) return false;
+    if (this.cupLeft > 0) { this.sip?.now(); return true; }
+    this.sip = this.sip && this.sipOf === this.character ? this.sip : new Sip(this.character);
+    this.sipOf = this.character;
+    this.sip.now();
+    this.sipFor = 3.6;
+    return true;
+  }
+  private sipOf: Character | null = null;
+  /** a cup to carry about: sips left in it (he takes one of himself now and then, and one when he's asked) */
+  cupLeft = 0;
+  private sipping = false;
+  /** Take a cup of something, `sips` in it. */
+  takeCup(sips = 4): boolean {
+    if (!this.drink()) return false;
+    this.sipFor = 0; this.cupLeft = sips;
+    return true;
+  }
+  /** a sip had from the cup */
+  onSip: (() => void) | null = null;
+  /** 0 … 1: out of breath (vitals.ts) */
+  winded = 0;
   /** seen from their own eyes: the head goes with the view, not after it, and the hands stay down */
   fromEyes = false;
   /** who they are (engine/character/persona): how restless standing about, how often on their phone */
@@ -309,6 +348,10 @@ export class Player {
     if (this.bearing) this.bearing.habit = { ...this.bearing.habit, breath: this.own.gait.breath };
   }
   get persona(): Persona | null { return this.idles.persona; }
+  /** the phone that's used is in their hand (the game's own: phone/Phone.ts), or on its way there or back: nothing else is done with the hands, nor any fidget */
+  phoneOut = false;
+  /** shows their own phone in this hand of theirs, on a body so many times the ordinary size: asked each frame they've it out to read (null: a light one's shown) */
+  showsPhone: ((hand: THREE.Object3D, s: number) => void) | null = null;
   /** their phone's out, to read */
   get onPhone(): boolean { return this.phoneFor > 0; }
   /** someone or something close by worth a look, while the view's straight ahead (world), or nothing */
@@ -326,6 +369,22 @@ export class Player {
   mantle: MantleSettings = { ...MANTLE };
   /** a mantle, vault or hurdle under way */
   traverse: TraversalMove | null = null;
+  /** sat on something, or on his way down onto it or up off it */
+  perch: SeatMove | null = null;
+  private perchClip = "";
+  /** leaning back on a wall, or over a rail (its top this `high` over his feet, m) */
+  propped: { kind: "wall" | "rail"; high: number } | null = null;
+  /**
+   * Held to a spot (x, z), or `d` m along (nx, nz) from the origin with only what's across that his own, and none
+   * of it the way `stop` says (+ (−nz, nx), −, 0 neither): his legs start and stop by half a metre, and by a wall
+   * that's through it or away from it.
+   */
+  kept: { x: number; z: number; /** and going along with it, m/s */ vx?: number; vz?: number } | { nx: number; nz: number; d: number; stop: number } | null = null;
+  private propK = 0;
+  private propRail = false;
+  /** 0 … 1: down on a seat (the camera comes down with him) */
+  get seated(): number { return this.perch ? this.sat : this.sat *= 0.94; }
+  private sat = 0;
   /** the sea, where there's one to swim in (null: none, and nothing of it costs anything) */
   sea: Sea | null = null;
   /** swimming, wading, and getting out again (Swim.ts) */
@@ -344,6 +403,7 @@ export class Player {
   private lastTraversal = "";
   /** the climb under way began in the water */
   private hauled = false;
+  private wasHung = false;
   /** how high the hips were a step ago, while the body's physics (NaN: it wasn't) */
   private hipsWere = NaN;
   crouched = false;
@@ -485,7 +545,7 @@ export class Player {
   }
 
   /** told as each foot's put down: where, and how hard (0.2 creeping … 1 a heavy landing) */
-  onStep: ((x: number, z: number, loud: number) => void) | null = null;
+  onStep: ((x: number, z: number, loud: number, /** which: 0 the left; none: both at once */ foot?: 0 | 1) => void) | null = null;
   private readonly wasDown: [boolean, boolean] = [true, true];
   private readonly sinceStep: [number, number] = [9, 9];
   /** the feet put down since the last frame (`landing`: how fast it came down, m/s, if it's just landed; `v` its pace) */
@@ -495,7 +555,7 @@ export class Player {
     for (const i of [0, 1] as const) {
       const down = this.contact[i], since = (this.sinceStep[i] += dt);
       if (down === null) continue;
-      if (down && !this.wasDown[i] && since > 0.2 && grounded && v > 0.35) { this.sinceStep[i] = 0; this.onStep?.(p.x, p.z, Math.min(0.9, 0.24 + v * 0.1)); }
+      if (down && !this.wasDown[i] && since > 0.2 && grounded && v > 0.35) { this.sinceStep[i] = 0; this.onStep?.(p.x, p.z, Math.min(0.9, 0.24 + v * 0.1), i); }
       this.wasDown[i] = down;
     }
   }
@@ -507,7 +567,7 @@ export class Player {
 
   /** Crouch, or stand back up (if there's room). */
   toggleCrouch(): void {
-    if (this.active || this.traverse || this.gettingUp > 0 || this.slide) return;
+    if (this.active || this.traverse || this.perch || this.gettingUp > 0 || this.slide) return;
     // in the water: down under it, and up again
     if (this.swim.on) { this.swim.diving = !this.swim.diving && !this.swim.out; return; }
     // crouching at a run: a slide (the sample's), if its clips are here
@@ -589,16 +649,29 @@ export class Player {
   }
 
   /** Throw a punch (on the ground only). */
-  attack(): void {
+  attack(heavy = false): void {
     if (this.body.ground !== "ground" || this.landTimer > 0 || this.active || this.gettingUp > 0) return;
     // (a climb or a slide has the whole body: the capsule still reads as on the ground through them)
-    if (this.traverse || this.slide) return;
+    if (this.traverse || this.slide || this.perch) return;
     // rocked by a blow, you can't throw one straight back
-    if (this.reeling) return;
-    this.punch.start();
+    if (this.reeling || this.blocking) return;
+    this.punch.start(heavy);
     // pick the target now, so the body can square up and step in from the start
     const c = this.character, m = this.move;
     if (this.aim) this.aimPoint = this.aim(c.root.position, new THREE.Vector3(Math.sin(m.heading), 0, Math.cos(m.heading)), this.punch.reach(c));
+  }
+
+  /** his guard's up: the fists by the chin, and he goes slower */
+  blocking = false;
+  /** A quick step aside, the way (x, z) the controls point. */
+  dodge(x: number, z: number): void {
+    if (this.active || this.gettingUp > 0 || this.traverse || this.slide || this.perch || this.body.ground !== "ground") return;
+    const d = Math.hypot(x, z) || 1;
+    this.punch.cancel();
+    this.shove.x += (x / d) * 4.2;
+    this.shove.y += (z / d) * 4.2;
+    const h = this.move.heading, side = (x * Math.cos(h) - z * Math.sin(h)) / d;
+    (this.spring ??= new HitSpring(this.character)).kick(new THREE.Vector3(x / d, 0, z / d).multiplyScalar(20), 1.6, side > 0 ? 0.6 : 0.6);
   }
 
   /**
@@ -748,7 +821,9 @@ export class Player {
     this.legBlend?.reset();
     this.aimPoint = null;
     // whatever move was under way is over: it mustn't carry on when the body gets back up
-    this.traverse = null;
+    this.perch = null;
+    this.traverse = this.climbing = this.hang = null;
+    this.wasHung = false;
     this.slide = null;
     this.idleBreak = null;
     this.landing = 0;
@@ -761,6 +836,8 @@ export class Player {
     // (and nothing of what he was at with his hands: his phone isn't left out, hung in the air where his hand was)
     this.putAway();
     this.bearing?.reset();
+    this.greets?.reset();
+    this.sip?.reset(); this.sipFor = this.cupLeft = 0;
     this.action = "physical";
   }
 
@@ -829,6 +906,66 @@ export class Player {
   /** the wall he's up to, as high as his eyes; null: none */
   get facing(): Face | null { return this.headRoom.face; }
 
+  /** hanging by his hands, or on his way there (Hang.ts) */
+  hang: Hang | null = null;
+  private hangK = 0;
+  /** what's being climbed */
+  private climbing: Ledge | null = null;
+
+  /** On his way up a high wall: stop there, hanging by the hands. False: it isn't that kind of climb, or he's past it. */
+  hangOn(): boolean {
+    const t = this.traverse;
+    if (!t?.hangs || this.hang || !this.sense || !this.climbing || t.t > t.hangAt + 0.12) return false;
+    t.way = "hang";
+    this.hang = new Hang(this.character, t, this.climbing, this.sense);
+    return true;
+  }
+  /** Stood at the edge with his back to the drop (`drop.stand`, `drop.yaw`): down over it, to hang by his hands. */
+  hangDown(drop: Drop): boolean {
+    const c = this.character;
+    if (this.active || this.gettingUp > 0 || this.traverse || this.slide || this.perch || !this.sense || this.body.ground !== "ground") return false;
+    const clip = hangClip(this.climbs());
+    if (!clip || (this.crouched && !this.setCrouch(false))) return false;
+    const { ledge } = drop, foot = ledge.edge.clone().addScaledVector(ledge.normal, ledge.dist);
+    foot.y -= clip.height;
+    ledge.rise = clip.height;
+    const move = new TraversalMove(clip, foot, drop.yaw, ledge, c.clipLength(clip.name));
+    if (!move.hangs) return false;
+    this.move.heading = this.prevHeading = drop.yaw;
+    this.climbBy(move);
+    this.hauled = false;
+    this.travStarted = true;
+    move.down(this.cur);
+    this.climbing = ledge;
+    this.hang = new Hang(c, move, ledge, this.sense);
+    this.matching = false;
+    this.landing = 0;
+    this.punch.cancel();
+    return true;
+  }
+  /** Pull up, where there's room to stand. */
+  hangUp(): boolean {
+    if (!this.hang?.move.hanging || !this.hang.canClimb(this.character.params.height / 100, this.body.size.radius)) return false;
+    this.hang.move.way = "up";
+    this.hang.undo();
+    this.hang = null;
+    return true;
+  }
+  /** Let go: down it is. */
+  hangOff(): void {
+    if (!this.hang) return;
+    const n = this.hang.ledge.normal, b = this.body;
+    this.hang.undo();
+    this.hang = this.traverse = this.climbing = null;
+    this.cur.set(b.position.x + n.x * 0.1, b.position.y, b.position.z + n.z * 0.1);
+    b.teleport(this.cur);
+    this.move.vx = n.x * 0.4;
+    this.move.vz = n.z * 0.4;
+    this.wasHung = false;
+    this.action = "fall";
+    this.letGo(0.3);
+  }
+
   /** up out of the water by its hands: the climb has the body from here */
   climbBy(move: TraversalMove): void {
     this.traverse = move;
@@ -851,6 +988,21 @@ export class Player {
     this.squaring = 0;
   }
 
+  /** Sit down there (if he's free to). */
+  sitDown(at: SeatAt): boolean {
+    const b = this.body;
+    if (this.perch || this.active || this.gettingUp > 0 || this.traverse || this.slide || this.swim.on || b.ground !== "ground" || !(this.character.clipLength(SEAT) > 0)) return false;
+    this.setCrouch(false);
+    this.punch.cancel();
+    this.idleBreak = null; this.landing = this.landTimer = 0; this.landName = this.preLand = null;
+    this.perch = new SeatMove(this.character, at, { x: b.position.x, y: b.position.y, z: b.position.z, heading: this.move.heading });
+    this.perchClip = "";
+    this.matching = false;
+    return true;
+  }
+  /** Up off it, and straight off if he's `going`. */
+  standUp(going = false): void { this.perch?.rise(going); }
+
   /** Back to where it started, standing still. */
   respawn(at: THREE.Vector3 = this.start, heading?: number): void {
     if (this.active) this.rag.follow(0);
@@ -858,7 +1010,10 @@ export class Player {
     this.rag.resync();
     this.gettingUp = 0;
     this.getupMove = null;
-    this.traverse = null;
+    this.traverse = this.climbing = this.hang = null;
+    this.wasHung = false;
+    this.perch = null;
+    this.propped = this.kept = null;
     this.slide = null;
     this.idleBreak = null;
     this.landing = this.landTimer = this.jumpTimer = 0;
@@ -926,6 +1081,7 @@ export class Player {
     if (this.traverse) {
       const at = new THREE.Vector3();
       this.prev.set(b.position.x, b.position.y, b.position.z);
+      if (this.hang) { const { side, go } = this.hang.goAlong(dt, this.intent.x, this.intent.z); this.traverse.slide(side.x * go, side.z * go); }
       const going = this.traverse.step(dt, at);
       // carry on at the speed it finished at (a run over a wall keeps running), and through what's left
       // of this step: the move ends part of the way into one, and a runner all but stood still for it
@@ -936,13 +1092,27 @@ export class Player {
       if (v) {
         m.vx = v.x;
         m.vz = v.z;
-        this.traverse = null;
+        this.traverse = this.climbing = null;
         this.action = "idle";
       } else {
         m.vx = m.vz = 0;
       }
       this.intent.jump = false;
       this.jumpBuffer = 0;
+      this.stepBody(dt);
+      return;
+    }
+    // sat down: the seat has him
+    if (this.perch) {
+      const p = this.perch, going = p.step(dt);
+      this.prev.set(b.position.x, b.position.y, b.position.z);
+      this.cur.set(p.x, p.y, p.z);
+      b.teleport(this.cur);
+      m.heading = p.heading;
+      m.vx = m.vz = 0;
+      this.intent.jump = false;
+      this.jumpBuffer = this.airTime = this.sinceGround = 0;
+      if (!going) { this.perch = null; this.action = "idle"; }
       this.stepBody(dt);
       return;
     }
@@ -1043,11 +1213,12 @@ export class Player {
     }
     // stopped for a moment: the weight comes off the front foot and they stand at ease, feet side by side
     // (the sample's Neutral stand is a runner's, one foot forward and the arms held off, as if still mid-stride)
+    if (this.phoneOut && this.idleBreak && this.idleBreak.end !== Infinity) this.idleBreak = null;
     if (!this.idleBreak && quiet && !this.crouched && this.stillTime > AT_EASE.after && (this.matching || this.eased) && c.clipLength(AT_EASE.clip) > 0) this.idleBreak = { name: AT_EASE.clip, t: 0, end: Infinity };
     this.eased = this.idleBreak !== null;
     const still = quiet && (this.idleBreak ? this.idleBreak.end === Infinity : this.matching);
     // (not with a foot in the air: it's put down first)
-    if (still && this.stillTime > this.nextBreak && !this.bearing?.doing && this.phoneFor <= 0 && (this.stance?.stepping ?? -1) < 0) {
+    if (still && this.stillTime > this.nextBreak && !this.bearing?.doing && this.phoneFor <= 0 && !this.phoneOut && (this.stance?.stepping ?? -1) < 0) {
       // (a fidget, something with the hands, their phone: which and how soon is who they are)
       const act = this.idles.next({ has: n => c.clipLength(n) > 0, easy: !!this.idleBreak, crouched: this.crouched, hands: !!this.bearing && !this.fromEyes && !this.inWater, phone: !this.fromEyes && !this.inWater });
       if (act?.kind === "hands" && this.bearing) {
@@ -1111,8 +1282,8 @@ export class Player {
       m.heading += Math.sign(d) * Math.min(Math.abs(d), 12 * dt);
       const gap = Math.hypot(this.aimPoint.x - b.position.x, this.aimPoint.z - b.position.z) - this.punchRange;
       if (gap > 0 && this.punch.ext < 0.9) {
-        // a step in: up to 2.5 m/s, just enough to close the gap
-        const v = Math.min(2.5, gap / 0.12);
+        // a step in: up to 3 m/s, just enough to close the gap
+        const v = Math.min(3, gap / 0.12);
         m.vx = Math.sin(want) * v;
         m.vz = Math.cos(want) * v;
       }
@@ -1143,6 +1314,16 @@ export class Player {
     this.prev.set(b.position.x, b.position.y, b.position.z);
     // coyote time: a jump just after running off an edge still counts
     // a blow's shove carries the body on top of where you're going, dying away (the legs absorb it)
+    if (this.kept && grounded) {
+      const k = this.kept, q = b.position;
+      if ("x" in k) { const dx = k.x - q.x, dz = k.z - q.z, d = Math.hypot(dx, dz), v = d < 1e-3 ? 0 : Math.min(0.7, d / 0.2) / d; m.vx = dx * v + (k.vx ?? 0); m.vz = dz * v + (k.vz ?? 0); }
+      else {
+        const out = THREE.MathUtils.clamp((k.d - (q.x * k.nx + q.z * k.nz)) / 0.15, -0.8, 0.8);
+        let go = m.vz * k.nx - m.vx * k.nz;
+        if (go * k.stop > 0) go = 0;
+        m.vx = k.nx * out - k.nz * go; m.vz = k.nz * out + k.nx * go;
+      }
+    }
     const askX = m.vx + this.shove.x + at.feelX, askZ = m.vz + this.shove.y + at.feelZ;
     const jumped = b.step(dt, askX, askZ, jump, this.sinceGround > 0);
     at.touched(b.walls, askX, askZ, dt);
@@ -1264,6 +1445,7 @@ export class Player {
     this.squared = 0;
     this.prevHeading = m.heading;
     this.hauled = false;
+    this.climbing = ledge;
     this.traverse = new TraversalMove(clip, foot, m.heading, ledge, c.clipLength(clip.name));
     this.lastTraversal = clip.name;
     this.travStarted = false;
@@ -1376,11 +1558,17 @@ export class Player {
     this.alpha = alpha;
     // leaning into a turn tips the whole body over the feet; leaning into speeding up or slowing
     // down bends at the hips (below, after the animation), so the feet stay where they are
-    c.body.rotation.set(0, 0, -m.leanSide);
+    if (this.propped) this.propRail = this.propped.kind === "rail";
+    this.propK += ((this.propped ? 1 : 0) - this.propK) * (1 - Math.exp(-dt / 0.22));
+    if (this.perch) this.sat += ((this.perch.state === "up" ? 0 : this.perch.sat ? 1 : 0) - this.sat) * (1 - Math.exp(-dt / 0.35));
+    c.body.rotation.set(this.propK > 0.002 ? (this.propRail ? 0.07 : -0.1) * this.propK : 0, 0, -m.leanSide);
 
+    this.hang?.undo();
     this.animate(dt);
     this.rag.undoOverlay();
     this.reactLayer.undo();
+    this.sip?.undo();
+    this.greets?.undo();
     this.spring?.undo();
     this.ik.undo();
     this.clamp.undo();
@@ -1422,6 +1610,8 @@ export class Player {
       this.aimPoint = this.punch.busy && this.aim ? this.aim(c.root.position, fwd, this.punch.reach(c)) : null;
     }
     this.punch.eyes = this.fromEyes;
+    this.punch.ready = this.blocking;
+    this.punch.short = !!this.aimPoint && Math.hypot(this.aimPoint.x - b.position.x, this.aimPoint.z - b.position.z) - this.punchRange > 0.06;
     const landed = this.punch.update(dt);
     // a punch starting (or the next in a combo) blends in from wherever the arms are going
     if (this.punch.starts !== this.punchStarts) { this.punchStarts = this.punch.starts; this.smooth.start(0.16); }
@@ -1464,19 +1654,33 @@ export class Player {
       const round = this.fromEyes || this.intent.aimYaw === undefined ? 0 : Math.atan2(Math.sin(this.intent.aimYaw - c.root.rotation.y), Math.cos(this.intent.aimYaw - c.root.rotation.y));
       // (less the faster they go: a runner watches where they're running)
       const much = this.fromEyes ? 0 : 1 - 0.75 * THREE.MathUtils.smoothstep(v / c.scale, 1, 5.5);
+      bear.winded = this.winded;
       // (his own way of walking and running, first)
       const now = this.gaitNow;
       now.yaw = c.root.rotation.y; now.v = v; now.on = free && this.matching && !this.crouched ? 1 : 0; now.arms = this.override || bear.doing ? 0 : 1; now.stride = this.strideK;
       this.own.pose(dt, now);
-      if (this.notice && !this.fromEyes && Math.abs(round) < 0.35) bear.look(this.notice, much * 0.8, c.root.rotation.y);
+      if (this.notice && !this.fromEyes && !this.phoneOut && Math.abs(round) < 0.35) bear.look(this.notice, much * 0.8, c.root.rotation.y);
       else bear.turnTo(round, this.aimPitch * 0.7, much * 0.9);
       // their phone out to read, standing about: put away the moment they move or anything happens
       // (held as everybody's is: the hand's the bearing's)
-      if (this.phoneFor > 0 && (v > 0.3 || !free || this.crouched || this.fromEyes || this.active || (this.phoneFor -= dt) <= 0)) this.phoneFor = 0;
-      if (this.phoneFor > 0) { if (!bear.doing || bear.doing === "phone") bear.hands("phone", 0.8); else bear.drop(); }
+      if (this.phoneFor > 0 && (v > 0.3 || !free || this.phoneOut || this.crouched || this.fromEyes || this.active || (this.phoneFor -= dt) <= 0)) this.phoneFor = 0;
+      if (this.propped && !this.propRail && !this.fromEyes) { if (!bear.doing || bear.doing === "fold") bear.hands("fold", 0.8); else bear.drop(); }
+      else if (this.phoneFor > 0) { if (!bear.doing || bear.doing === "phone") bear.hands("phone", 0.8); else bear.drop(); }
       else if (bear.doing === "phone") bear.drop();
-      if (bear.doing && (v > 0.3 || !free || this.crouched || this.fromEyes)) bear.drop();
+      if (bear.doing && (v > 0.3 || !free || this.phoneOut || this.crouched || this.fromEyes)) bear.drop();
       bear.apply(dt, { yaw: c.root.rotation.y, v, turn: this.matching ? this.turnRate : 0, on: free ? 1 : 0, arms: !free || !!this.override, stood: this.stance?.weight ?? 0 });
+      if (this.propped && this.propRail) { const g = this.manners; if (g.doing === "rail") g.keepOn(1); else if (!g.busy) g.start("rail", 1.5, undefined, this.propped.high); } else if (this.greets?.doing === "rail") this.greets.drop();
+      // (with somebody: a hand on the heart, a hand shaken)
+      if (this.greets) { if (free && !this.phoneOut) { this.greets.leftFree = !bear.doing; this.greets.apply(dt, c.root.rotation.y); } else this.greets.reset(); }
+      if (this.sip && (this.sipFor > 0 || this.sip.weight > 0 || this.cupLeft > 0)) {
+        // (hitting out, or in the water: whatever he was holding's gone; running, or on the phone, it waits)
+        if (this.punch.busy || this.inWater || this.traverse) this.cupLeft = 0;
+        if (!free || this.phoneOut || this.greets?.busy) { this.sipFor = 0; this.sip.reset(); this.sipping = false; }
+        else this.sip.apply(dt, (this.sipFor -= dt) > 0 || (this.cupLeft > 0 && v < 3.2), !!this.perch, c.root.rotation.y);
+        const lips = this.sip.lift > 0.95;
+        if (lips && !this.sipping && this.cupLeft > 0) { this.onSip?.(); if (--this.cupLeft === 0) this.sipFor = 2.4; }
+        this.sipping = lips;
+      }
       this.showPhone(bear);
     }
     // aiming: the sample's aim offsets turn the chest, head and arms to where you aim
@@ -1490,13 +1694,15 @@ export class Player {
     this.aware.see(this.punch.busy || this.action === "getup" ? [] : this.threats, this.world.gravity, dt);
     this.aware.apply(dt);
     this.faceIt(dt, this.bearing, b.ground !== "air");
+    this.hangK = this.hang ? Math.min(1, this.hangK + dt / 0.2) : 0;
+    if (this.hang) this.hang.pose(dt, this.hang.move.hanging ? this.hangK : 0);
     // in the water: the strokes, over all of it
     if (this.sea) this.swim.draw(dt);
     // sudden changes in the layers above, smoothed; then the feet put on the ground (exactly)
     this.smooth.apply(dt);
     // (not sliding: he isn't on his feet, and a leg laid out ahead of him along the ground was stood up on
     // its foot, knee in the air)
-    const wantIK = this.footIK && b.ground !== "air" && this.action !== "getup" && !this.traverse && !this.slide ? 1 : 0;
+    const wantIK = this.footIK && b.ground !== "air" && this.action !== "getup" && !this.traverse && !this.slide && !this.perch ? 1 : 0;
     this.ikWeight += (wantIK - this.ikWeight) * (1 - Math.exp(-dt / 0.08));
     // the clip's own foot contacts, and the stride warp the shorter root motion needs (see STRIDE)
     const st = this.stride, v = Math.hypot(m.vx, m.vz);
@@ -1558,7 +1764,16 @@ export class Player {
       return;
     }
     if (this.traverse) {
+      // (stopped, or going back down: shown where it is in the clip; and on from there as he pulls up)
+      if (this.hang) { c.playAt(this.traverse.clip.name, this.traverse.t, 0.25); this.wasHung = true; return; }
+      if (this.wasHung) { this.wasHung = false; c.play(this.traverse.clip.name, 0.12, 1, this.traverse.t, true); this.travStarted = true; }
       if (!this.travStarted) { c.play(this.traverse.clip.name, 0.15, 1, this.traverse.begin); this.travStarted = true; }
+      return;
+    }
+    if (this.perch) {
+      const { name, from, fade } = this.perch.playing;
+      if (name !== this.perchClip) { this.perchClip = name; c.play(name, fade, 1, from); }
+      this.action = "sit";
       return;
     }
     // sliding: its clips are played as it goes (see slideStep)
@@ -1779,13 +1994,14 @@ export class Player {
   }
 
   /**
-   * The phone in their hand, the same as everybody's (engine/animation/phone), its screen lit. It's hung on the
-   * hand itself: it goes where that goes, is hidden with the body (the camera close) and gone with it.
+   * The phone in their hand as they read it: their own (`showsPhone`), or a light one as everybody's is
+   * (engine/animation/phone), its screen lit. That's hung on the hand itself: it goes where that goes, is hidden with the body (the camera close) and gone with it.
    */
   private showPhone(mn: Bearing): void {
     if (mn.phoneShown <= 0.5) { if (this.phone) this.phone.visible = false; return; }
     const hand = this.character.bone("hand_l");
     if (!hand) return;
+    if (this.showsPhone) { this.showsPhone(hand, this.character.scale); return; }
     const ph = (this.phone ??= new THREE.Mesh(phoneShape(), phoneStuff()));
     ph.castShadow = ph.visible = true;
     if (ph.parent !== hand) hand.add(ph);

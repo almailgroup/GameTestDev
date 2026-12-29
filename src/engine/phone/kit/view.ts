@@ -46,6 +46,7 @@ export class View implements Host {
   tree(): Node {
     if (this.stale) {
       this.stale = false;
+      if (this.root && this.focus !== null) { this.order.length = 0; this.root.walk(n => { if (n.presses) this.order.push(n.key); return false; }); }
       this.dress?.();
       this.root = this.build();
       this.root.mount(this, "");
@@ -92,15 +93,40 @@ export class View implements Host {
     this.tree().walk(n => (n.presses && n.key === key ? ((f = n), true) : false));
     return f;
   }
-  /** what's highlighted: what was last, or where the page says to start, or the first thing there is (not the way back) */
+  /** what could be pressed before it was last built, in order: where to go on from when what was highlighted is gone */
+  private readonly order: string[] = [];
+  /** the highlight was put where it is for want of anything better (what it was on went): it goes where the page says to start as soon as there's that */
+  private loose = false;
+  /**
+   * What's highlighted: what was last, or where the page says to start, or the first thing there is. When what
+   * was highlighted has gone (it was pressed, and done), the next of its kind (the next in the list), then where
+   * the page says to start, then whatever's in sight. Never the way back by itself: pressed again, A would throw
+   * them out of the page. With nothing else there, nothing is.
+   */
   focused(): Node | null {
-    const f = this.find(this.focus);
-    if (f) return f;
-    let first: Node | null = null, any: Node | null = null;
-    this.tree().walk(n => { if (n.presses) { if (!any || any.key === "back") any = n; if (n.look.first) { first = n; return true; } } return false; });
-    const n = (first ?? any) as Node | null;
+    const f = this.find(this.focus), lost = !f && (this.focus !== null || this.loose);
+    if (f && !this.loose) return f;
+    let first: Node | null = null, any: Node | null = null, chosen: Node | null = null;
+    const all = new Map<string, Node>();
+    this.tree().walk(n => { if (n.presses && n.key !== "back") { any ??= n; if (n.look.first) first ??= n; if (n.look.chosen) chosen ??= n; if (lost) all.set(n.key, n); } return false; });
+    if (f) { if (!first) return f; this.loose = false; this.focus = (first as Node).key; return first; }
+    if (chosen && (any as Node | null)?.parent === (chosen as Node).parent) any = chosen;
+    let n: Node | null = first ?? any;
+    if (lost) {
+      const kind = (k: string) => k.split("-")[0], gone = this.focus ?? "", was = this.order.indexOf(gone), k = kind(gone), near = (l: string[]) => l.find(o => kind(o) === k && all.has(o));
+      const next = was < 0 ? undefined : (near(this.order.slice(was + 1)) ?? near(this.order.slice(0, was).reverse()));
+      n = next !== undefined ? all.get(next)! : first;
+      if (!n) { for (const a of all.values()) if (this.inSight(a)) { n = a; break; } }
+      this.loose = !first && next === undefined;
+    }
     this.focus = n?.key ?? null;
+    if (n && lost) n.reveal(Math.min(70, (this.h || 400) * 0.12));
     return n;
+  }
+  private inSight(n: Node): boolean {
+    n.place(R);
+    for (let p = n.parent; p; p = p.parent) if (p instanceof Scroll) { p.place(Q); if (R[1]! < Q[1]! || R[1]! + R[3]! > Q[1]! + Q[3]!) return false; }
+    return true;
   }
   /** The highlight on this node (moved into view); it slides there from where it was. */
   setFocus(n: Node, now = false): void {
@@ -110,17 +136,25 @@ export class View implements Host {
       this.gx.x += R[0]! - Q[0]!; this.gy.x += R[1]! - Q[1]!; this.gw.x += R[2]! - Q[2]!; this.gh.x += R[3]! - Q[3]!;
     }
     this.focus = n.key;
+    this.loose = false;
     n.reveal(Math.min(70, (this.h || 400) * 0.12), now);
     if (n.parent instanceof MapView) n.parent.show(n);
     this.stirred = true;
     this.wake();
   }
   /** The page is another one now (what it follows has moved on): from its top, the highlight where it says to start. */
-  top(): void { this.focus = null; for (const k of this.list) k.scroll?.jump(0); }
+  top(): void { this.focus = null; this.loose = false; for (const k of this.list) k.scroll?.jump(0); }
   /** The nearest thing that way; false if there's none (the page's edge). */
   go(dx: number, dy: number): boolean {
     const cur = this.focused();
-    if (!cur) return this.scrollOn(dy);
+    if (!cur) {
+      if (this.scrollOn(dy)) return true;
+      let back: Node | null = null;
+      this.tree().walk(n => (n.presses ? ((back = n), true) : false));
+      if (!back) return false;
+      this.setFocus(back, true);
+      return true;
+    }
     if (dx && cur.look.nudge?.(dx as 1 | -1)) { this.wake(); return true; }
     cur.place(R);
     const cx = R[0]! + R[2]! / 2, cy = R[1]! + R[3]! / 2, cw = R[2]!, ch = R[3]!;

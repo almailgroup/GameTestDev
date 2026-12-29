@@ -3,8 +3,8 @@ import { LIT, PHONE } from "../phone/body";
 import { gripAt } from "./Hands";
 
 /**
- * The phone, the one everybody has: the player, people in the street, riders in cars. How it's made, and how it
- * lies in a left hand.
+ * The light phone of people in the street and riders in cars, and how a phone lies in a left hand. (The player's own,
+ * the one that's used, is phone/PhoneModel.ts: as large as this one, and held the same when it's only being read.)
  */
 
 /** its face is its z, its long side its y, the middle of it at the origin: a dark slab the size of the player's own (phone/body.ts), and a lit screen a hair in from its edges */

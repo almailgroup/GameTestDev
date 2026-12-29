@@ -32,6 +32,9 @@ export function minutesText(min: number): Text {
   return T(`${n} min`, n === 1 ? "دقيقة" : n === 2 ? "دقيقتين" : n <= 10 ? `${n} دقايق` : `${n} دقيقة`);
 }
 
+/** "1 day", "3 days" */
+export function daysText(n: number): Text { return T(`${n} day${n === 1 ? "" : "s"}`, n === 1 ? "يوم واحد" : n === 2 ? "يومين" : `${n} ${n <= 10 ? "أيام" : "يوم"}`); }
+
 /** "850 m", "12 km" */
 export function distanceText(m: number): Text {
   if (m < 950) { const r = Math.max(10, Math.round(m / 10) * 10); return T(`${r} m`, `${r} متر`); }

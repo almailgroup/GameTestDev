@@ -15,7 +15,9 @@ import { kerbLine } from "./kerbline";
 import { groundLimit } from "../ground";
 import { clearOf, type Junction, type Layout, type Rd, Seg } from "./layout";
 import { area, type Box, boxOf, inside, lines, type Poly, poly, S, sampleAt, segmentInside, Tag, yRange } from "./poly";
-import { C, H, hash, KERB_W } from "./style";
+import { Surface as Kind } from "../../kuwait/roadLook";
+import type { Finish } from "./meshes";
+import { bedOf, C, H, hash, KERB_W, pavingOf, streetHash } from "./style";
 import { clipTile, type Frag, type FragSet, HEADROOM, type Item, resolve, type Surface } from "./surface";
 
 export type EdgeKind = "kerb" | "verge" | "parapet" | "wall";
@@ -38,6 +40,8 @@ export interface Chain {
   side: number;
   paved: boolean;
   paintedKerb: boolean;
+  /** a service road's in town: it has a concrete edging */
+  edging: boolean;
   rd: Rd | null;
 }
 
@@ -51,6 +55,7 @@ const PAVED_RANK = 7.5;
 
 /** (Failaka's streets: nobody has painted a kerb there since 1990) */
 const fresh = (rd: Rd): boolean => { const p = rd.r.pts[0]; return !p || !onFailaka(p[0], p[1]); };
+const edged = (rd: Rd): boolean => rd.r.cls === "service" && rd.inTown && fresh(rd);
 /** a road this much higher than the ground right beside it has a retaining wall there, m: any less, and its side slopes down to it */
 const HELD = 0.3;
 /** and less than this, nothing need lean: the ground's as good as level with it, m */
@@ -103,20 +108,20 @@ const within = (x: number, z: number, m: number): boolean => x > m - PAD && z > 
 /** how wide a gap in a kerb's line is still closed, m */
 const GAP = 1.1;
 
-interface Src { kind: EdgeKind; side: number; paved: boolean; paintedKerb: boolean; rd: Rd | null }
+interface Src { kind: EdgeKind; side: number; paved: boolean; paintedKerb: boolean; edging: boolean; rd: Rd | null }
 
 function srcOf(it: Item): Src {
   if (it.rd && !it.junction) {
     const rd = it.rd;
     const kind: EdgeKind = it.seg === Seg.Deck ? "parapet" : it.seg === Seg.Cut ? "wall" : rd.urban ? "kerb" : "verge";
-    return { kind, side: rd.r.roundabout ? 1.5 : rd.st.side, paved: rd.st.rank <= PAVED_RANK, paintedKerb: (rd.st.rank <= 4.5 || hash(rd.r.way) < 0.3) && fresh(rd), rd };
+    return { kind, side: rd.r.roundabout ? 1.5 : rd.st.side, paved: rd.st.rank <= PAVED_RANK, paintedKerb: (rd.st.rank <= 4.5 || hash(rd.r.way) < 0.3) && fresh(rd), edging: edged(rd), rd };
   }
   const j = it.junction!;
   const urban = j.arms.some(a => a.rd.urban), fast = j.arms.every(a => a.rd.st.fast);
   const cut = j.arms.some(a => a.rd.seg[a.end ? a.rd.seg.length - 1 : 0] === Seg.Cut);
   const kind: EdgeKind = j.deck ? "parapet" : cut ? "wall" : urban && !fast ? "kerb" : "verge";
   const best = j.arms.reduce((m, a) => (a.rd.urban ? a.rd.st.rank : 99) < (m.rd.urban ? m.rd.st.rank : 99) ? a : m, j.arms[0]!);
-  return { kind, side: best.rd.st.side, paved: best.rd.st.rank <= PAVED_RANK, paintedKerb: (j.rank <= 4.5 || hash(best.rd.r.way) < 0.3) && fresh(best.rd), rd: best.rd };
+  return { kind, side: best.rd.st.side, paved: best.rd.st.rank <= PAVED_RANK, paintedKerb: (j.rank <= 4.5 || hash(best.rd.r.way) < 0.3) && fresh(best.rd), edging: j.arms.some(a => edged(a.rd)), rd: best.rd };
 }
 
 /** the asphalt's open edges, joined into lines */
@@ -321,7 +326,7 @@ export function chains(surf: Surface, structuresOnly = false, mobile = false): C
       if (r) { pts.length = 0; pts.push(...r); thin(); }
     }
     const nrm = mitres(pts, closed);
-    const c: Chain = { kind: s.kind, pts, nrm, closed, lift: pts.map(() => 1), side: s.side, paved: s.paved, paintedKerb: s.paintedKerb, rd: s.rd, low };
+    const c: Chain = { kind: s.kind, pts, nrm, closed, lift: pts.map(() => 1), side: s.side, paved: s.paved, paintedKerb: s.paintedKerb, edging: s.edging, rd: s.rd, low };
     if (held.size) {
       // (a little into the ground; and in on its own road where the lower one's asphalt comes right up to it)
       c.drop = pts.map((p, k) => held.has(p) ? dropAt(surf, s.rd, set.near({ x0: p[0] - ROUND, z0: p[1] - ROUND, x1: p[0] + ROUND, z1: p[1] + ROUND }, buf), p[0], p[1], p[2], nrm[k]![0], nrm[k]![1]) + 0.25 : 0);
@@ -503,6 +508,10 @@ function kerbed(): (it: Item) => boolean {
   return it => { let k = is.get(it); if (k === undefined) is.set(it, k = srcOf(it).kind === "kerb"); return k; };
 }
 
+/** a median at least this wide at its widest has a planted bed in its middle, m */
+const BED = 3;
+const widest = (m: Layout["medians"][number]): number => { let w = 0; for (let k = 0; k < m.s.length; k++) w = Math.max(w, m.o1[k]! - m.o0[k]!); return w; };
+
 /** how far back from a kerb's face the paving behind it stays, m (it goes under the kerb's top, a little higher) */
 const BACK = 0.2;
 /** the asphalt as what's beside it is cut to it: with a kerb along it, so much wider, and the cut's side never seen */
@@ -536,8 +545,9 @@ export interface SideItem extends Item { raised: boolean }
 /** the pavements, verges, medians and islands, laid round the asphalt (none of them over it, or over each other) */
 export function sideItems(lay: Layout, surf: Surface, cs: Chain[], lod: 0 | 1): { items: SideItem[]; set: FragSet; byItem: number[][] } {
   const items: SideItem[] = [], buf: number[] = [];
-  const band = (c: Chain, o0: number, o1: number, top0: number, top1: number, colour: string, raised: boolean, prio: number, tags: [number, number, number, number]) => {
-    const n = c.pts.length, m = c.closed ? n : n - 1;
+  const band = (c: Chain, o0: number, o1: number, top0: number, top1: number, colour: string, raised: boolean, prio: number, tags: [number, number, number, number], finish?: Finish) => {
+    const n = c.pts.length, m = c.closed ? n : n - 1, w = finish ? o1 - o0 : 0;
+    let s = 0;
     const off = (o: number) => c.pts.map((p, k) => [p[0] + c.nrm[k]![0] * o, p[1] + c.nrm[k]![1] * o]);
     const I = off(o0), O = off(o1), y = c.pts.map(p => p[2]), up = (top: number, k: number) => 0.02 + (top - 0.02) * c.lift[k]!;
     // (round the inside of a tight bend the far edge would fold back on itself: draw it in to a point, at one height)
@@ -566,15 +576,18 @@ export function sideItems(lay: Layout, surf: Surface, cs: Chain[], lod: 0 | 1): 
     const low = c.low ? O.map((q, k) => dropAt(surf, c.rd, surf.set.near({ x0: q[0]! - ROUND, z0: q[1]! - ROUND, x1: q[0]! + ROUND, z1: q[1]! + ROUND }, buf), q[0]!, q[1]!, y[k]!, c.nrm[k]![0], c.nrm[k]![1])) : null;
     for (let k = 0; k < m; k++) {
       const j = (k + 1) % n, a = c.pts[k]!, b = c.pts[j]!, lk = low ? low[k]! : 0, lj = low ? low[j]! : 0, sl = raised ? 0 : 1;
+      const s0 = s, s1 = s += len2(b[0] - a[0], b[1] - a[1]);
       const p = clipTile(poly([
-        [I[k]![0], I[k]![1], a[2] + up(top0, k), a[2] - 0.05, 0, 0],
-        [I[j]![0], I[j]![1], b[2] + up(top0, j), b[2] - 0.05, 0, 0],
-        [O[j]![0], O[j]![1], y[j]! + up(top1, j) - lj * sl, y[j]! - FOOT - lj, 0, 0],
-        [O[k]![0], O[k]![1], y[k]! + up(top1, k) - lk * sl, y[k]! - FOOT - lk, 0, 0],
+        [I[k]![0], I[k]![1], a[2] + up(top0, k), a[2] - 0.05, s0, 0],
+        [I[j]![0], I[j]![1], b[2] + up(top0, j), b[2] - 0.05, s1, 0],
+        [O[j]![0], O[j]![1], y[j]! + up(top1, j) - lj * sl, y[j]! - FOOT - lj, s1, w],
+        [O[k]![0], O[k]![1], y[k]! + up(top1, k) - lk * sl, y[k]! - FOOT - lk, s0, w],
       ], tags));
-      if (p) items.push({ poly: p, prio, rd: c.rd, junction: null, seg: Seg.Ground, w: 0, colour, raised });
+      if (p) items.push({ poly: p, prio, rd: c.rd, junction: null, seg: Seg.Ground, w, colour, raised, ...(finish ? { finish } : {}) });
     }
   };
+  /** how its blocks are laid: the same all along a street */
+  const laidOut = (c: Chain): Finish => ({ look: pavingOf(c.rd ? Math.floor(streetHash(c.rd.r) * 1e6) : 1) });
   /** a small traffic island is paved all over in one piece (the strips from its two sides would meet in the middle, not quite as high) */
   const island = (c: Chain): boolean => {
     if (!c.closed) return false;
@@ -585,7 +598,7 @@ export function sideItems(lay: Layout, surf: Surface, cs: Chain[], lod: 0 | 1): 
     const o = KERB_W - UNDER, ring = c.pts.map((p, k) => [p[0] + c.nrm[k]![0] * o, p[1] + c.nrm[k]![1] * o, p[2]] as const);
     for (const t of THREE.ShapeUtils.triangulateShape(ring.map(q => new THREE.Vector2(q[0], q[1])), [])) {
       const p = clipTile(poly(t.map(k => ring[k]!).map(([x, z, y]) => [x, z, y + H.road + H.raised, y - FOOT, 0, 0]), [Tag.X, Tag.X, Tag.X]));
-      if (p) items.push({ poly: p, prio: 0, rd: c.rd, junction: null, seg: Seg.Ground, w: 0, colour: C.paving, raised: true });
+      if (p) items.push({ poly: p, prio: 0, rd: c.rd, junction: null, seg: Seg.Ground, w: 0, colour: C.paving, raised: true, finish: laidOut(c) });
     }
     return true;
   };
@@ -595,7 +608,7 @@ export function sideItems(lay: Layout, surf: Surface, cs: Chain[], lod: 0 | 1): 
     const c: Chain = on.length < c0.pts.length ? { ...c0, pts, nrm: mitres(pts, c0.closed), lift: on.map(k => c0.lift[k]!) } : c0;
     if (c.kind === "kerb") {
       if (c.paved && island(c)) continue;
-      if (c.paved) band(c, KERB_W - UNDER, KERB_W + c.side, H.road + H.raised, H.road + H.raised, C.paving, true, 0, [Tag.X, Tag.X, Tag.O, Tag.X]);
+      if (c.paved) band(c, KERB_W - UNDER, KERB_W + c.side, H.road + H.raised, H.road + H.raised, C.paving, true, 0, [Tag.X, Tag.X, Tag.O, Tag.X], laidOut(c));
       else band(c, KERB_W - UNDER, KERB_W + c.side, H.road + H.raised, 0.02, C.sand, false, 0.5, [Tag.X, Tag.X, Tag.X, Tag.X]);
     } else if (c.kind === "verge" && c.side > 0) {
       band(c, 0, c.side, H.road - 0.012, 0.015, c.rd?.st.fast ? C.gravel : C.sand, false, 3, [Tag.X, Tag.X, Tag.X, Tag.X]);
@@ -614,23 +627,30 @@ export function sideItems(lay: Layout, surf: Surface, cs: Chain[], lod: 0 | 1): 
       };
       const top = m.raised ? H.road + H.raised : 0.03;
       const wide = (m.o1[q]! - m.o0[q]!);
-      const colour = m.raised ? (wide < 4 ? C.pavingGrey : C.sand) : C.gravel;
-      const a0 = P(q, m.o0[q]!), b0 = P(q + 1, m.o0[q + 1]!), b1 = P(q + 1, m.o1[q + 1]!), a1 = P(q, m.o1[q]!);
+      const bed = m.raised && widest(m) >= BED, colour = m.raised ? C.pavingGrey : C.gravel;
+      // (its paving goes in under its kerbs)
+      const under = m.raised && rd.urban ? UNDER : 0, a0 = P(q, m.o0[q]! - under), b0 = P(q + 1, m.o0[q + 1]! - under), b1 = P(q + 1, m.o1[q + 1]! + under), a1 = P(q, m.o1[q]! + under);
+      const s0 = m.s[q]! + rd.anchor, s1 = m.s[q + 1]! + rd.anchor, w = m.raised ? wide + under * 2 : 0, own = Math.floor(streetHash(rd.r) * 1e6);
       const p = clipTile(poly([
-        [a0[0], a0[1], m.y0[q]! + top, m.y0[q]! - 0.05, 0, 0],
-        [b0[0], b0[1], m.y0[q + 1]! + top, m.y0[q + 1]! - 0.05, 0, 0],
-        [b1[0], b1[1], m.y1[q + 1]! + top, m.y1[q + 1]! - 0.05, 0, 0],
-        [a1[0], a1[1], m.y1[q]! + top, m.y1[q]! - 0.05, 0, 0],
+        [a0[0], a0[1], m.y0[q]! + top, m.y0[q]! - 0.05, s0, 0],
+        [b0[0], b0[1], m.y0[q + 1]! + top, m.y0[q + 1]! - 0.05, s1, 0],
+        [b1[0], b1[1], m.y1[q + 1]! + top, m.y1[q + 1]! - 0.05, s1, w],
+        [a1[0], a1[1], m.y1[q]! + top, m.y1[q]! - 0.05, s0, w],
       ], [Tag.X, Tag.X, Tag.X, Tag.X]));
-      if (p) items.push({ poly: p, prio: 1, rd, junction: null, seg: Seg.Ground, w: 0, colour, raised: m.raised });
+      // (a raised one is laid before the pavements of the roads beside it: it has its own paving round its bed)
+      if (p) items.push({ poly: p, prio: m.raised ? -1 : 1, rd, junction: null, seg: Seg.Ground, w, colour, raised: m.raised, ...(m.raised ? { finish: bed ? { kind: Kind.Bed, look: bedOf(own) } : { look: pavingOf(own) & 7 || 2 } } : {}) });
     }
   }
   // the islands
   for (const is of lay.islands) {
-    const grass = hash(Math.round(is.cx * 7 + is.cz * 13)) < 0.45;
-    const corners = is.ring.map(([x, z]) => { const y = is.y + (x - is.cx) * is.gx + (z - is.cz) * is.gz; return [x, z, y + H.road + H.raised + 0.04, y - 0.05, 0, 0]; });
-    const p = clipTile(poly(corners, corners.map(() => Tag.O)));
-    if (p) items.push({ poly: p, prio: 2, rd: null, junction: null, seg: Seg.Ground, w: 0, colour: grass ? C.grass : C.sand, raised: true });
+    // (a bed with paving round it: in wedges from the middle, so how far in from its edge a place is comes of itself)
+    const n = is.ring.length, high = (x: number, z: number) => is.y + (x - is.cx) * is.gx + (z - is.cz) * is.gz, r = Math.hypot(is.ring[0]![0] - is.cx, is.ring[0]![1] - is.cz), look = bedOf(Math.round(is.cx * 7 + is.cz * 13));
+    const at = (x: number, z: number, s: number, u: number) => { const y = high(x, z); return [x, z, y + H.road + H.raised + 0.04, y - 0.05, s, u]; };
+    for (let k = 0; k < n; k++) {
+      const a = is.ring[k]!, b = is.ring[(k + 1) % n]!, l = r * Math.PI * 2 / n;
+      const p = clipTile(poly([at(is.cx, is.cz, (k + 0.5) * l, Math.min(r, 30)), at(a[0], a[1], k * l, 0), at(b[0], b[1], (k + 1) * l, 0)], [Tag.X, Tag.O, Tag.X]));
+      if (p) items.push({ poly: p, prio: 2, rd: null, junction: null, seg: Seg.Ground, w: Math.min(r * 2, 60), colour: look < 6 ? C.grass : C.sand, raised: true, finish: { kind: Kind.Bed, look } });
+    }
   }
   const set = new (surf.set.constructor as new () => FragSet)();
   const has = kerbed(), byItem = resolve(items, set, [lod ? surf.set : widened(surf, has)], HEADROOM, underKerb(surf, has));

@@ -10,6 +10,8 @@ export interface Shell {
   stir(): void;
   back(): void;
   goHome(): void;
+  /** put away */
+  away(): void;
   open(id: string, given?: unknown): void;
   given(name: string): unknown;
   notify(app: string, n: { title: Words; text?: Words; on?: () => void }): void;

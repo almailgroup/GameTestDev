@@ -65,6 +65,8 @@ export class Photos extends Service {
     this.version++;
     return of;
   }
+  /** The last one's small copy, once it's made. */
+  picture(): (thumb: string) => void { const p = this.last; return thumb => { if (p && this.last === p && thumb.length <= THUMB_MOST && thumb.startsWith("data:image/")) { p.thumb = thumb; this.version++; } }; }
   get ready(): { place: Text; thumb: string } | null { return this.last && { place: T(this.last.en, this.last.ar), thumb: this.last.thumb }; }
 
   /** How well a picture will do. */

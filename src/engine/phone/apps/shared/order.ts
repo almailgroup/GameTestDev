@@ -6,7 +6,7 @@ import { app, both, button, card, cell, col, dinars, gap, group, icon, money, no
 import { streetsIn } from "./country";
 import { OnWay } from "./onway";
 import { withServices } from "./ready";
-import { big, fromNow, lately, wont } from "./say";
+import { big, fromNow, lately, ok, wont } from "./say";
 
 /**
  * Something brought to you: the same pages for meals, for coffee and for the co-op.
@@ -26,25 +26,27 @@ function pages(a: App, s: Services, d: Delivery, k: Kind): PageDef {
   const home: PageDef = {
     title: () => (d.state === "idle" ? k.title : d.text),
     get fixed() { return d.state !== "idle"; },
+    get go() { return d.state !== "idle"; },
     watch: () => [d, streetsIn(s)],
     shown: page => { s.notices.seen(k.which); map.start(page); },
     build: page => { const idle = d.state === "idle"; if (idle !== was) { was = idle; page.top(); } return idle ? choose(page) : onWay(); },
-    action: page => (d.state === "making" || d.state === "coming" ? { label: both("Cancel order", "إلغاء الطلب"), bad: true, on: () => {
+    action: () => (d.state === "idle" ? null : ok(a)),
+    also: page => (d.state === "making" || d.state === "coming" ? { label: both("Cancel order", "إلغاء الطلب"), on: () => {
       const o = d.now!, back = d.state === "making" ? o.fils : null;
-      page.ask({ title: both("Cancel this order?", "إلغاء هذا الطلب؟"), note: back === null ? both("It's on the road: the delivery is still paid", "صار بالطريج: التوصيل ما يرجع") : both(`You get back ${dinars(back)}`, `يرجع لك ${money(back)} د.ك`), yes: both("Cancel order", "إلغاء الطلب"), bad: true, on: () => { const no = d.cancel(); if (no) wont(page, no); } });
+      page.ask({ title: both("Cancel this order?", "إلغاء هذا الطلب؟"), note: back === null ? both("It's on the road: the delivery is still paid", "صار في الطريق: رسوم التوصيل لا ترجع") : both(`You get back ${dinars(back)}`, `يرجع لك ${money(back)} د.ك`), yes: both("Cancel order", "إلغاء الطلب"), bad: true, on: () => { const no = d.cancel(); if (no) wont(page, no); } });
     } } : null),
   };
 
   function choose(page: Page): Node {
-    const u = d.usual(), near = d.list();
+    const u = d.usual(), near = d.list(), told = lately(a, s, news);
     return col({ gap: 14 },
-      lately(a, s, news),
+      told,
       card({ gap: 4 },
         row({ gap: 8 }, icon("star", "accent", 20), note(both("The usual", "طلبي المعتاد"), { weight: 650, ink: "accent" })),
-        text(u.text, { size: "head", weight: 700, lines: 2 }), note(u.shop.name, { lines: 1 }), gap(6),
-        button(both(`Order · ${dinars(u.fils)}`, `اطلب · ${dinars(u.fils)}`), () => order(page, d.orderUsual()), { key: "usual", name: both("Order the usual", "اطلب المعتاد"), first: true })),
+        text(u.text, { size: "head", weight: 700, lines: 2 }), note(u.shop.name, { lines: 2 }), gap(6),
+        button(both(`Order · ${dinars(u.fils)}`, `اطلب · ${dinars(u.fils)}`), () => order(page, d.orderUsual()), { key: "usual", name: both("Order the usual", "اطلب المعتاد"), /* (just had one: a press more than was meant isn't another) */ first: !told })),
       text(k.shops, { weight: 700, size: 20, pad: [4, 4, 0, 4] }),
-      group(...near.map(b => cell(b.shop.name, { key: `shop-${b.shop.id}`, lead: icon("bag", "accent"), note: join(distanceText(b.metres), " · ", minutesText(minutes(b.metres))), more: true, on: () => page.push(menu(b.shop)) }))));
+      group(...near.map((b, i) => cell(b.shop.name, { key: `shop-${b.shop.id}`, first: !!told && !i, lead: icon("bag", "accent"), note: join(distanceText(b.metres), " · ", minutesText(minutes(b.metres))), more: true, on: () => page.push(menu(b.shop)) }))));
   }
   /** (as the service reckons it) */
   const minutes = (m: number) => 1 + Math.min(100, m * 1.3 / 11) / 60;

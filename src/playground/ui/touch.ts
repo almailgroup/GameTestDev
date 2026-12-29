@@ -26,6 +26,8 @@ export interface TouchState {
   photo?: boolean;
   /** what the action button does on foot, if it isn't getting in a vehicle ("Open", "Lift"…) */
   action?: string | null;
+  /** somebody's squared up to him, or an officer's by: a guard and a push instead of the crouch and the pocket */
+  fight?: boolean;
 }
 
 /** how far the stick's knob goes from its middle, CSS px */
@@ -126,12 +128,18 @@ const ICON = {
   punch: '<rect x="4.5" y="7" width="14" height="10.5" rx="3.2"/><path d="M9 7v4.2M13.5 7v4.2M4.5 12.5h5"/>',
   crouch: '<path d="M6 9.5l6 6 6-6"/><path d="M6 4.5l6 6 6-6" opacity=".55"/>',
   door: '<path d="M6 20.5V4h9.5l2.5 2.5v14M4 20.5h16M13 12.5h2"/>',
+  pocket: '<path d="M5.5 5h13v8.5a6.5 6.5 0 0 1-13 0zM5.5 9h13"/>',
+  block: '<path d="M12 3.5l7 2.6v5.4c0 4.3-2.9 7.4-7 9-4.1-1.6-7-4.7-7-9V6.1z"/>',
+  push: '<path d="M4 12h12M11.5 6.5 17 12l-5.5 5.5M20.5 5v14"/>',
   handbrake: '<circle cx="12" cy="12" r="8.2"/><path d="M10 16.5v-9h3.2a2.7 2.7 0 0 1 0 5.4H10"/>',
 };
 
 const GROUPS: Record<Mode, ButtonSpec[]> = {
   walk: [
-    { label: "Crouch", key: "KeyC", icon: ICON.crouch, cls: "crouch" },
+    { label: "Crouch", key: "KeyC", icon: ICON.crouch, cls: "crouch", when: s => !s.fight },
+    { label: "Block", key: "KeyZ", hold: true, icon: ICON.block, cls: "crouch", when: s => !!s.fight },
+    { label: "Pocket", key: "KeyX", hold: true, icon: ICON.pocket, cls: "pocket", when: s => !s.fight },
+    { label: "Push", key: "KeyL", icon: ICON.push, cls: "pocket", when: s => !!s.fight },
     { label: "Get in", key: "KeyE", icon: ICON.door, cls: "accent getin", when: s => s.prompting && !s.action },
     { label: "Open", key: "KeyE", icon: ICON.door, cls: "accent getin act", when: s => !!s.action },
     { label: "Punch", key: "punch", icon: ICON.punch, cls: "big punch" },
@@ -164,6 +172,7 @@ const TOP: { label: string; title: string; key: string; modes: Mode[] }[] = [
   { label: "Phone", title: "Phone", key: "KeyM", modes: ["walk", "phone"] },
   { label: "Car", title: "Bring a vehicle", key: "KeyB", modes: ["walk"] },
   { label: "View", title: "First person, or from behind", key: "KeyV", modes: ["walk", "drive"] },
+  { label: "Gesture", title: "Wave, thumbs up, one moment…", key: "KeyT", modes: ["walk"] },
   { label: "Video", title: "YouTube on the car's screen", key: "KeyU", modes: ["drive"] },
   { label: "Fly", title: "Hover over the map", key: "KeyO", modes: ["walk", "drive", "hover"] },
   { label: "Photo", title: "Photo mode", key: "KeyK", modes: ["walk", "drive", "photo"] },

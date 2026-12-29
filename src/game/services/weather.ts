@@ -120,7 +120,7 @@ export class Weather extends Service {
       // (what the day will be remembered for: its worst, else its middle)
       const w = this.skyAt(at(12)), sky = !this.auto ? w : (["storm", "toz", "winter", "mist", "haze"] as Sky[]).find(x => plan.includes(x)) ?? plan[4]!;
       const temps = Array.from({ length: 12 }, (_, k) => tempAt(at(k * 2), this.skyAt(at(k * 2))));
-      return { day, name: i === 0 ? T("Today", "اليوم") : i === 1 ? T("Tomorrow", "باجر") : WEEKDAYS[day % 7]!, sky, text: SKY_NAMES[sky], high: Math.max(...temps), low: Math.min(...temps) };
+      return { day, name: i === 0 ? T("Today", "اليوم") : i === 1 ? T("Tomorrow", "غداً") : WEEKDAYS[day % 7]!, sky, text: SKY_NAMES[sky], high: Math.max(...temps), low: Math.min(...temps) };
     });
   }
 

@@ -11,7 +11,7 @@ import { Node, Scroll } from "./kit/node";
 import { setTheme, theme, tint } from "./kit/theme";
 import { View } from "./kit/view";
 import { art, setTypist, Slider, words, type Typing } from "./kit/widgets";
-import { both, clock, forgetLines, rtl, say, setTongue, speaking, tryFonts, type Tongue, type Words } from "./kit/words";
+import { both, breakLines, clock, forgetLines, rtl, say, setTongue, speaking, tryFonts, type Tongue, type Words } from "./kit/words";
 import { APPS, type Entry } from "./apps/index";
 import { homeView, ICON, lockView, shadeView, searchView, folderView, keyboardView, type Note, type Parts } from "./os/screens";
 import { arrange, type HomeItem } from "./os/arrange";
@@ -21,13 +21,14 @@ import { Photo } from "./photos";
 import { Bank } from "./bank";
 import { Settings } from "./os/settings";
 import { H, W, type Shell } from "./os/shell";
+import { aboutHow, skyIcon, skyName } from "./os/sky";
 import { moodAt, smallWallpaper, Wallpaper, WALLPAPERS } from "./os/wallpaper";
 import { loadFonts } from "./os/fonts";
 
 export const SCREEN = { w: W, h: H };
 
 /** what a controller (or the keys) says this frame */
-export interface PadNews { dx: number; dy: number; press: boolean; pressUp: boolean; /** X, or a PlayStation's square: the page's second thing to do */ extra: boolean; back: boolean; home: boolean; tab: number; recents: boolean; quick: boolean; scroll: number; pan: number; zoom: number; kind: PadKind | null }
+export interface PadNews { dx: number; dy: number; press: boolean; pressUp: boolean; /** X, or a PlayStation's square: the page's second thing to do */ extra: boolean; /** the right stick pressed: back to you on a map */ me?: boolean; back: boolean; home: boolean; tab: number; recents: boolean; quick: boolean; scroll: number; pan: number; zoom: number; kind: PadKind | null }
 
 /** a finger (or the mouse) on the screen, from its coming down to its lifting */
 interface Finger {
@@ -42,11 +43,6 @@ interface Finger {
   px: Pace; py: Pace;
   held: number;
 }
-/** the skies that aren't clear: how the phone says them, and how much cooler they are */
-const SKIES: Record<string, readonly [Words, IconName, number]> = {
-  partly: [both("Partly cloudy", "غائم جزئيًا"), "cloud", 1], cloudy: [both("Cloudy", "غائم"), "cloud", 2], overcast: [both("Cloudy", "غائم"), "cloud", 4], winter: [both("Rain", "مطر"), "rain", 5], storm: [both("Thunder", "رعد"), "rain", 5],
-  mist: [both("Fog", "ضباب"), "cloud", 4], haze: [both("Hazy", "ضباب خفيف"), "wind", 0], toz: [both("Dust", "غبار"), "wind", 0],
-};
 const SLOP = 7;
 /** a card's size in the row of running apps, and from one to the next */
 const CARD = 0.68, STEP = W * CARD + 16, CARD_Y = 92;
@@ -155,10 +151,12 @@ export class PhoneUI implements Shell {
     this.give("bank", this.bank);
     this.give("settings", this.settings);
     this.give("camera", {
-      state: this.camera, finder: this.finder, photos: this.photos,
+      state: this.camera, finder: this.finder, photos: this.photos, seen: () => this.landmark(),
       take: (then: () => void) => void this.onShutter?.().then(c => {
         if (!c) return;
-        this.photos.unshift(new Photo(c));
+        const p = new Photo(c);
+        this.photos.unshift(p);
+        this.onPhoto?.(p);
         if (this.photos.length > 24) this.photos.pop()!.dispose();
         then();
       }),
@@ -171,10 +169,17 @@ export class PhoneUI implements Shell {
 
   /** what the sky's doing, as the game calls it */
   sky: () => string = () => "clear";
-  /** the weather: that, and how warm it is about this hour of this month in Kuwait */
+  /** how warm it is, and what day: the game's own forecast and calendar, once it has them */
+  degrees: (() => number) | null = null;
+  day: () => Date = () => new Date();
+  /** the landmark the camera's lens is on, if the game knows one there */
+  landmark: () => Words | null = () => null;
+  /** a photo's just been taken */
+  onPhoto: ((p: Photo) => void) | null = null;
+  /** the weather, for the home and lock screens */
   weather(): { c: number; icon: IconName; words: Words } {
-    const h = this.hour(), night = h < 5.8 || h >= 17.8, c = [19, 22, 27, 33, 40, 45, 46, 46, 43, 37, 28, 21][new Date().getMonth()]!, now = SKIES[this.sky()];
-    return { c: Math.round(c - 5 * (1 - Math.cos(((h - 15) / 12) * Math.PI)) - (now?.[2] ?? 0)), icon: now?.[1] ?? (night ? "moon" : "sun"), words: now?.[0] ?? (night ? both("Clear night", "ليلة صافية") : both("Sunny", "مشمس")) };
+    const h = this.hour(), sky = this.sky();
+    return { c: this.degrees?.() ?? aboutHow(h, sky, this.day().getMonth()), icon: skyIcon(sky, h), words: skyName(sky, h) };
   }
   /** how light it is about the phone, 0 … 1: what the screen's brightness follows if it isn't set */
   around = 0.7;
@@ -288,6 +293,8 @@ export class PhoneUI implements Shell {
   /** the app in front, or null: the home screen */
   get front(): string | null { return this.now_?.card.id ?? null; }
   /** what has the controls now (for the tests), and how far down the screen its top is */
+  /** what the page in front is of (a chat) */
+  get about(): string | undefined { return this.now_?.top?.def.about; }
   get page(): View | null { return this.active(); }
   drop_(): number { const v = this.active(); return v ? this.lift(v) : 0; }
 
@@ -316,6 +323,9 @@ export class PhoneUI implements Shell {
     r.seen = ++this.count;
     this.trim();
     this.counts.delete(id);
+    if (this.banner?.app === id) this.bannerUp.to = 0;
+    // (what it had told is seen now)
+    if (this.notes.some(n => n.app === id)) { for (let i = this.notes.length - 1; i >= 0; i--) if (this.notes[i]!.app === id) this.notes.splice(i, 1); this.lock.refresh(); this.shade.refresh(); }
     this.home.refresh();
     this.stir();
   }
@@ -342,6 +352,7 @@ export class PhoneUI implements Shell {
     r.badge_.to = 1;
   }
   goHome(): void { this.toHome(false); }
+  away(): void { this.onClose?.(); }
   private toHome(now: boolean): void {
     this.endTyping();
     this.closeOver();
@@ -459,10 +470,12 @@ export class PhoneUI implements Shell {
     if (this.notes.length > 20) this.notes.pop();
     if (this.front !== n.app) this.counts.set(n.app, (this.counts.get(n.app) ?? 0) + 1);
     this.home.refresh(); this.lock.refresh(); this.shade.refresh();
-    if (!this.isLocked && this.shaded.to === 0) { this.banner = n; this.bannerLeft = 4; this.bannerUp.to = 1; }
+    if (!this.isLocked && this.shaded.to === 0 && this.settings.get("banners")) { this.banner = n; this.bannerLeft = 4; this.bannerUp.to = 1; }
     this.buzz(30);
     this.stir();
   }
+  /** the count on an app's icon */
+  count_(app: string): number { return this.counts.get(app) ?? 0; }
   badge(app: string, n: number): void { if (n > 0) this.counts.set(app, n); else this.counts.delete(app); this.home.refresh(); }
   private answer(n: Note): void {
     const i = this.notes.indexOf(n);
@@ -555,7 +568,7 @@ export class PhoneUI implements Shell {
 
   /** The controller and the keys, once a frame. */
   control(n: PadNews, dt: number): void {
-    const used = n.dx || n.dy || n.press || n.extra || n.back || n.home || n.tab || n.recents || n.quick || n.scroll || n.pan || n.zoom;
+    const used = n.dx || n.dy || n.press || n.extra || n.me || n.back || n.home || n.tab || n.recents || n.quick || n.scroll || n.pan || n.zoom;
     if (used) this.use(n.kind ?? "keys");
     else if (this.pad && this.pad !== "keys" && n.kind && n.kind !== this.pad) this.use(n.kind);
     if (this.pressed && (n.pressUp || !n.press)) { if (n.pressUp) { this.pressed.node.kept && (this.pressed.node.kept.press.to = 0); this.pressed = null; this.lastTouch.pressed = false; this.stir(); } }
@@ -596,6 +609,7 @@ export class PhoneUI implements Shell {
       const f = v.focused();
       if (f?.key.startsWith("icon-")) this.fetch(f.key.slice(5));
     }
+    if (n.me && this.mapIn(v)?.home()) this.buzz(6);
     if (n.extra && v === app) { const a = app.def.also?.(app); if (a) { this.tapOn(v, k => k.key === "also"); a.on(); this.buzz(6); } }
     if (n.press) {
       const f = v.focused();
@@ -920,6 +934,8 @@ export class PhoneUI implements Shell {
     if (see > 0.004) {
       p.save();
       p.dim(see);
+      // (the picture goes quieter where the apps stand on it: their names are what's read here; on the lock screen it's whole)
+      p.blend(0, 0, W, 210, 0, 0x0c223a00, 0x0c223a70, 0, 1); p.box(0, 210, W, 250, 0, 0x0c223a70); p.blend(0, 460, W, 100, 0, 0x0c223a70, 0x0c223a00, 0, 1);
       p.zoom((1 - 0.09 * f) * (1.16 - 0.16 * up) * (1 - 0.06 * back), W / 2, H / 2);
       this.home.draw(p, lit);
       p.restore();
@@ -1020,7 +1036,7 @@ export class PhoneUI implements Shell {
     const r = this.now_, light = !(r?.top?.def.dark || this.dark), onApp = whole || (r && this.filled > 0.9);
     const ink: Ink = (this.shaded.x > 0.5 || this.keysUp.x > 0.5 ? !this.dark : onApp && light && this.locked.x < 0.5) ? 0x12151aff : 0xffffffff;
     if (this.pad && this.pad !== "keys") {
-      const w = this.where(), inApp = w === "app" || w === "tabs", own = inApp ? r?.top?.hints : null;
+      const w = this.where(), inApp = w === "app" || w === "tabs", own = (inApp || w === "map") && this.active() === r?.top ? r?.top?.hints : null;
       // (a long page fades out behind them)
       const k = inApp && r?.top?.under ? (whole ? 1 : Math.max(0, (this.filled - 0.9) * 10)) : 0;
       if (k > 0) { setTheme(!light, r!.card.accent); p.blend(0, H - 66, W, 26, 0, fade(theme.page, 0), fade(theme.page, k), 0, 1); p.box(0, H - 40, W, 40, 0, fade(theme.page, k)); }
@@ -1053,10 +1069,8 @@ export class PhoneUI implements Shell {
     const s = 40, ix = rtl() ? x + w - 13 - s : x + 13, iy = y + (h - s) / 2, room = w - s - 40;
     if (c) { const g = ART[c.icon]; p.blend(ix, iy, s, s, -s * 0.24, tint(g.ground[0]), tint(g.ground[1]), 0.25, 1); p.mark(artMark(c.icon, s), ix, iy, tint(artInk(c.icon) as `#${string}`)); }
     const tx = rtl() ? ix - 12 : ix + s + 12, side = rtl() ? "right" : "left";
-    p.save(); p.clip(rtl() ? tx - room : tx, y, room, h);
-    words(p, say(n.title), tx, y + (n.text !== undefined ? 11 : 16), 18, 700, theme.ink, side);
-    if (n.text !== undefined) words(p, say(n.text), tx, y + 37, 17, 500, theme.soft, side);
-    p.restore();
+    words(p, breakLines(say(n.title), 18, 700, room, 1)[0] ?? "", tx, y + (n.text !== undefined ? 11 : 16), 18, 700, theme.ink, side);
+    if (n.text !== undefined) words(p, breakLines(say(n.text), 17, 500, room, 1)[0] ?? "", tx, y + 37, 17, 500, theme.soft, side);
   }
 
   /** bytes it has on the graphics card now */

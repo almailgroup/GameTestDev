@@ -17,7 +17,7 @@ import { buildSurface, trimmed } from "./streets/surface";
 import { buildPaint } from "./streets/paint";
 import { parkingBays } from "./streets/bays";
 import { chains, sideItems, trimmedChains } from "./streets/sides";
-import { barriers, bridges, kerbs, laid, raisedSides, walls, type Solids } from "./streets/structures";
+import { barriers, bridges, edgings, kerbs, laid, raisedSides, walls, type Solids } from "./streets/structures";
 import { FlatBuilder, SolidBuilder, streetMesh, type MeshArrays } from "./streets/meshes";
 import { C, H, KERB_W } from "./streets/style";
 
@@ -151,14 +151,15 @@ export function streetCorridors(tile: RealTile, ground?: (x: number, z: number) 
 export function streetParts(tile: RealTile, env: StreetEnv, lod: 0 | 1, near: readonly RealTile[] = []) {
   const lay = layoutBeside(tile, near, env.ground);
   const over = buildSurface(lay, lod, env.mobile);
-  const marks = buildPaint(lay, over, lod);
+  const marks = buildPaint(lay, over, lod, env.mobile);
   const lines = chains(over, lod === 1, env.mobile);
   const sides = sideItems(lay, over, lines, lod);
   // (all of it worked out a little past the tile's edges, so it's the same as the next tile's there; and cut to them)
   const surf = { ...over, set: trimmed(over.set) }, cs = trimmedChains(lines), side = { items: sides.items, set: trimmed(sides.set) };
   const o: Solids = { big: new SolidBuilder(), small: new SolidBuilder(), phys: [], laid: [], piers: [] };
   kerbs(cs, o, lod);
-  if (!lod) { laid(surf, side.set, side.items, o); raisedSides(side.set, side.items, o, env.mobile); }
+  if (!lod) edgings(cs, o);
+  if (!lod) { laid(surf, side.set, side.items, o, marks); raisedSides(side.set, side.items, o, env.mobile); }
   bridges(lay, surf, cs, env.ground, o, lod);
   walls(lay, surf, cs, env.ground, o, side.set);
   barriers(lay, surf, o, lod);
@@ -182,10 +183,10 @@ export function streetArrays(tile: RealTile, env: StreetEnv, lod: 0 | 1, near: r
 
   // the flat surfaces: sand and gravel, asphalt, paint, raised paving (in that order)
   const flat = new FlatBuilder(4);
-  for (const f of surf.set.frags) { const it = surf.items[f.item]!; flat.add(f.p, 1, it.colour, it.w); }
-  for (const m of marks) flat.add(m.p, 2, m.colour, m.w);
+  for (const f of surf.set.frags) { const it = surf.items[f.item]!; flat.add(f.p, 1, it.colour, it.w, it.finish); }
+  for (const m of marks) flat.add(m.p, m.layer ?? 2, m.colour, m.w, m.finish);
   if (!lod) for (const b of parkingBays(lay, (x, z) => env.surface ? env.surface(x, z) : env.ground(x, z), [surf.set, side.set], env.mobile ? 2500 : 6000)) flat.add(b.p, 2, b.colour, 0);
-  for (const f of side.set.frags) { const it = side.items[f.item]!; flat.add(f.p, it.raised ? 3 : 0, it.colour, 0); }
+  for (const f of side.set.frags) { const it = side.items[f.item]!; flat.add(f.p, it.raised ? 3 : 0, it.colour, it.w, it.finish); }
 
   const meshes = [flat.arrays("streets: surfaces"), o.big.arrays("streets: concrete", true), o.small.arrays("streets: kerbs", false)].filter((m): m is MeshArrays => !!m);
   // (the decks' triangles, then the laid ones, in world metres: one array between them)

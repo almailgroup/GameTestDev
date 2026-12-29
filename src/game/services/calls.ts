@@ -17,7 +17,7 @@ export interface Contact { id: string; name: Text; line: Text; service: boolean 
 interface Choice { say: Text; answer: Text; act: () => Text | null | void }
 
 export const SERVICES: readonly Contact[] = [
-  { id: "112", name: T("112 Emergency", "١١٢ الطوارئ"), line: T("Ambulance and patrol", "إسعاف ودورية"), service: true },
+  { id: "112", name: T("112 Emergency", "112 الطوارئ"), line: T("Ambulance and patrol", "إسعاف ودورية"), service: true },
   { id: "taxi", name: T("Yammak taxis", "تاكسي يمّك"), line: T("A taxi to where you are", "تاكسي لمكانك"), service: true },
   { id: "winch", name: T("Shilni recovery", "ونش شيلني"), line: T("For a car that's stuck", "للسيارة الغارزة"), service: true },
 ];
@@ -70,10 +70,10 @@ export class Calls extends Service {
     this.state = "talking"; this.secs = 0;
     const bye: Choice = { say: T("Just saying hello", "بس حبيت أسلم"), answer: T("You've made my day. Take care!", "يومي صار أحلى. دير بالك على نفسك!"), act: () => undefined };
     if (id === "112") {
-      this.says = T("112, what's happened?", "الطوارئ ١١٢، شنو صار؟");
+      this.says = T("112, what's happened?", "الطوارئ 112، شنو صار؟");
       this.choices = [
-        { say: T("Someone's hurt", "في إصابة"), answer: T("An ambulance is on its way. Stay where you are", "الإسعاف بالطريج. خلك مكانك"), act: () => this.send("medic") },
-        { say: T("There's been a crash", "صار حادث"), answer: T("A patrol's on its way. Stand clear of the road", "الدورية بالطريج. ابتعد عن الشارع"), act: () => this.send("patrol") },
+        { say: T("Someone's hurt", "في إصابة"), answer: T("An ambulance is on its way. Stay where you are", "الإسعاف في الطريق. خلك مكانك"), act: () => this.send("medic") },
+        { say: T("There's been a crash", "صار حادث"), answer: T("A patrol's on its way. Stand clear of the road", "الدورية في الطريق. ابتعد عن الشارع"), act: () => this.send("patrol") },
       ];
     } else if (id === "taxi") {
       const home = this.o.goHome();
@@ -96,9 +96,14 @@ export class Calls extends Service {
   // ---- 112 ----------------------------------------------------------------------------------------------
 
   get helper(): { kind: "medic" | "patrol"; at: Spot; minutes: number } | null { return this.help && { kind: this.help.kind, at: this.help.r, minutes: Math.max(1, Math.ceil(this.help.r.secs / 60)) }; }
+  /** A patrol sent for him by somebody else. */
+  patrol(): Run {
+    const { world, roads, clock, places } = this.s, you = world.you(), from = places.nearest(places.areas, you, 1, 900)[0] ?? { x: you.x + 1500, z: you.z };
+    return new Run({ role: "patrol", look: { model: "", variant: 0 }, from, to: () => world.you(), most: 35 }, world, roads, clock);
+  }
   private send(kind: "medic" | "patrol"): Text | null {
     const { world, roads, clock, places } = this.s, you = world.you();
-    if (this.help) return T("They're already on their way", "هم بالطريج لك");
+    if (this.help) return T("They're already on their way", "هم في الطريق إليك");
     const from = places.nearest(places.areas, you, 1, 900)[0] ?? { x: you.x + 1500, z: you.z };
     this.help = { kind, t: 0, here: 0, r: new Run({ role: kind, look: { model: "", variant: 0 }, from, to: () => world.you(), most: HELP.most }, world, roads, clock) };
     return null;

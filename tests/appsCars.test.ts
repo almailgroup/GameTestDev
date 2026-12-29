@@ -58,7 +58,7 @@ describe("cars, by a controller alone", () => {
     await p.launch("cars"); await h.reach(`car-${mine.id}`); await h.pad({ press: true }, 1);
     expect(p.s.cars.coming?.id).toBe(mine.id);
     expect(p.fils).toBe(had - fee);
-    await h.reach("action");
+    await h.reach("Stop it"); await h.reach("Stop it");
     expect(p.fils).toBe(had);
     h.ui.bank.state.balances.current = 1;
     await h.reach("action");

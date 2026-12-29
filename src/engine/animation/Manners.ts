@@ -13,18 +13,28 @@ import { orientHand, reach } from "./Seated";
  */
 
 /** what the right arm may be doing */
-export type ArmAct = "shake" | "heart" | "wave" | "point" | "talk" | "give";
+export type ArmAct = "shake" | "heart" | "wave" | "point" | "talk" | "give" | "push" | "up" | "thumb" | "wait" | "shrug" | "watch" | "knees" | "shield" | "rail" | "brush" | "carry" | "brace";
 /** how two lean in */
 export type LeanAct = "nose" | "cheek";
 
 /** the seconds an act takes to come in and to let go */
-const IN: Record<ArmAct, number> = { shake: 0.4, heart: 0.4, wave: 0.35, point: 0.45, talk: 0.5, give: 0.45 };
+const IN: Record<ArmAct, number> = { shake: 0.4, heart: 0.4, wave: 0.35, point: 0.45, talk: 0.5, give: 0.45, push: 0.16, up: 0.7, thumb: 0.35, wait: 0.35, shrug: 0.35, watch: 0.45, knees: 0.6, shield: 0.5, rail: 0.6, brush: 0.4, carry: 0.35, brace: 0.4 };
+/** what the left hand does too, as the right */
+const BOTH: ReadonlySet<ArmAct> = new Set(["push", "up", "shrug", "knees", "rail", "carry", "brace"]);
 const OUT = 0.45;
 
 const F = new THREE.Vector3(), R = new THREE.Vector3(), T = new THREE.Vector3(), P = new THREE.Vector3(), POLE = new THREE.Vector3(), FING = new THREE.Vector3(), PALM = new THREE.Vector3(), D = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), QB = new THREE.Quaternion();
 const FINGERS = ["index", "middle", "ring", "pinky", "thumb"];
+/** how the hand is in each, and × how closed that is; both hands alike where both do it (the rest say so themselves, as they go) */
+const OPEN = ["open", 1] as const;
+const HANDS: Partial<Record<ArmAct, readonly [Grip, number]>> = {
+  push: ["flat", 1], brace: ["flat", 1], up: ["open", 0.6], shrug: ["open", 0.8], knees: ["open", 2], carry: ["open", 1.3],
+  rail: ["strap", 0.8], watch: ["strap", 0.9], thumb: ["thumb", 1], wait: ["pinch", 1], shield: ["open", 1.2], brush: ["open", 0.9],
+};
+/** brushing the dust off: the right hand at the left shoulder first, then the sleeve; the head after it */
+const a0 = (a: { t: number }) => a.t < 1.1;
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 interface Doing<A> { act: A; t: number; secs: number; other?: Character; yaw: number }
@@ -42,6 +52,14 @@ export class Manners {
   private laughFor = 1;
   /** is the left hand free to talk with too (nothing in it)? Then the liveliest do, some of the time */
   leftFree = true;
+  /** −1 … 1: slipping between people, that shoulder first (1 their left), the arms in; eased */
+  slip = 0;
+  private slipK = 0;
+  /** what's carried in both hands: half as wide and as deep as it is, m; and how far down to the ground he is with it, 0 … 1 */
+  pack = { w: 0.2, d: 0.15, low: 0 };
+  /** 0 … 1: hunched up against the rain, the head down in the shoulders; eased */
+  huddle = 0;
+  private huddleK = 0;
   private both = false;
   /** in the left hand (eased in and out) */
   holds: "bag" | null = null;
@@ -81,6 +99,10 @@ export class Manners {
     this.both = act === "talk" && this.lively > 1.08 && Math.sin(this.ph * 7 + this.t * 0.37) > -0.2;
     this.arm = { act, t: this.arm ? Math.min(0.15, this.armK * 0.2) : 0, secs, other, yaw };
   }
+  /** Whatever the arm's at, let it down now, gently. */
+  drop(): void { if (this.arm) this.arm.secs = Math.min(this.arm.secs, this.arm.t + OUT); }
+  /** Keep on with it a while more. */
+  keepOn(secs: number): void { if (this.arm) this.arm.secs = Math.max(this.arm.secs, this.arm.t + secs); }
   /** Lean in to `other`: nose to nose, or cheek to cheek one side then the other. */
   leanIn(act: LeanAct, secs: number, other: Character): void { this.lean = { act, t: 0, secs, other, yaw: 0 }; }
   nod(secs = 0.9): void { this.nodding = Math.max(this.nodding, secs); }
@@ -93,7 +115,7 @@ export class Manners {
     this.undo();
     this.arm = this.lean = null;
     this.nodding = this.laughing = this.speaking = 0;
-    this.bagK = this.armK = 0;
+    this.bagK = this.armK = this.slip = this.slipK = this.huddle = this.huddleK = 0;
     this.holds = null;
   }
 
@@ -105,7 +127,7 @@ export class Manners {
 
   /** anything to do at all? */
   get idle(): boolean {
-    return !this.arm && !this.lean && this.nodding <= 0 && this.laughing <= 0 && this.speaking <= 0 && !this.holds && this.bagK < 0.01 && this.armK < 0.01;
+    return !this.arm && !this.lean && this.nodding <= 0 && this.laughing <= 0 && this.speaking <= 0 && !this.holds && this.bagK < 0.01 && this.armK < 0.01 && !this.slip && Math.abs(this.slipK) < 0.01 && !this.huddle && this.huddleK < 0.01;
   }
 
   private keep(b: THREE.Object3D): THREE.Object3D {
@@ -135,8 +157,35 @@ export class Manners {
     F.set(Math.sin(yaw), 0, Math.cos(yaw));
     // (the body's right: a model facing +z has its right hand on −x)
     R.set(-F.z, 0, F.x);
+    // ---- side on, between two people: the hips a little, the shoulders most of the way, the face where it was
+    this.slipK += (this.slip - this.slipK) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(this.slipK) > 0.01) {
+      const k = this.slipK, m = Math.abs(k);
+      for (const n of ["spine_01", "spine_02", "spine_03"]) this.turn(n, UP, -0.27 * k);
+      this.turn("neck_01", UP, 0.36 * k); this.turn("Head", UP, 0.36 * k);
+      this.turn("upperarm_r", F, 0.1 * m); this.turn("upperarm_l", F, -0.1 * m);
+    }
     // ---- the back: leaning in, laughing
     let bend = 0, tip = 0, crane = 0;
+    this.huddleK += (this.huddle - this.huddleK) * (1 - Math.exp(-dt * 2.5));
+    if (this.huddleK > 0.01) {
+      const k = this.huddleK;
+      bend = 0.16 * k; crane = -0.3 * k;
+      this.turn("clavicle_l", F, 0.22 * k); this.turn("clavicle_r", F, -0.22 * k);
+      this.turn("upperarm_l", F, -0.1 * k); this.turn("upperarm_r", F, 0.1 * k);
+    }
+    // (out of breath, down over the knees; in the dust, the head down behind the arm; at the time, a look down)
+    if (this.arm && this.armK > 0.004) {
+      const k = this.armK, act = this.arm.act;
+      if (act === "knees") { bend += (1.06 + 0.035 * Math.sin(this.t * 6.5)) * k; crane = 0.4 * k; }
+      else if (act === "rail") { bend += 0.3 * k; crane = 0.24 * k; }
+      else if (act === "brace") { bend += (0.42 + 0.02 * Math.sin(this.t * 3.1)) * k; crane = 0.34 * k; }
+      else if (act === "carry") { bend += (0.62 * this.pack.low - 0.05) * k; crane = -0.25 * this.pack.low * k; }
+      else if (act === "shield") { bend += 0.12 * k; crane = -0.22 * k; }
+      else if (act === "brush") { crane = -0.25 * k; this.turn("Head", UP, 0.45 * k * (a0(this.arm) ? 1 : -1)); }
+      else if (act === "watch") { crane = -0.42 * k; this.turn("Head", UP, 0.25 * k); }
+      else if (act === "shrug") { this.turn("clavicle_l", F, 0.2 * k); this.turn("clavicle_r", F, -0.2 * k); this.turn("Head", F, 0.1 * k); }
+    }
     const l = this.lean;
     if (l) {
       // (as far as it takes for the two heads to meet, from how far apart they stand)
@@ -146,14 +195,14 @@ export class Manners {
       if (l.act === "nose") {
         // (in, and in again: two light touches)
         const twice = 0.9 + 0.1 * Math.abs(Math.cos(Math.PI * Math.max(0, l.t - 0.45) / 0.6));
-        bend = lean * k * twice; crane = lean * 0.45 * k;
+        bend += lean * k * twice; crane += lean * 0.45 * k;
       } else {
         // one cheek, then the other (each to their own right first)
         const u = (l.t - 0.3) / Math.max(0.1, l.secs - 0.6), side = Math.cos(Math.PI * Math.min(1, Math.max(0, u)) * 2 * 0.98) > 0 ? 1 : -1;
         this.side += (side - this.side) * (1 - Math.exp(-dt * 9));
         // (back a little between the two, so as not to go through each other)
         k *= 0.5 + 0.5 * Math.abs(this.side);
-        bend = lean * k; crane = lean * 0.35 * k; tip = 0.2 * k * this.side;
+        bend += lean * k; crane += lean * 0.35 * k; tip = 0.2 * k * this.side;
       }
       if (l.t >= l.secs) this.lean = null;
     } else this.side = 0;
@@ -194,7 +243,20 @@ export class Manners {
     this.bagK += ((this.holds === "bag" ? 1 : 0) - this.bagK) * Math.min(1, dt * 4);
     const ul = c.bone("upperarm_l"), ll = c.bone("lowerarm_l"), hl = c.bone("hand_l"), hips = c.bone("spine_01");
     if (ul && ll && hl) {
-      if (a?.act === "talk" && this.both && this.leftFree && this.holds === null && this.bagK < 0.02 && this.armK > 0.004 && hips) {
+      if (a && (BOTH.has(a.act) || (a.act === "watch" && this.leftFree)) && this.armK > 0.004) {
+        // (both hands: the left as the right)
+        for (const b of [ul, ll, hl]) this.keep(b);
+        for (const f of FINGERS) for (let j = 1; j <= 3; j++) { const b = c.bone(`${f}_0${j}_l`); if (b) this.keep(b); }
+        R.negate();
+        this.bothHands(a.act, ul, s);
+        R.negate();
+        reach(ul, ll, hl, T, POLE);
+        orientHand(hl, "l", FING, PALM);
+        const [grip, much] = HANDS[a.act] ?? OPEN;
+        handsOf(c).pose(0, grip, 1, 0, much);
+        this.blend(this.armK);
+        ul.updateMatrixWorld(true);
+      } else if (a?.act === "talk" && this.both && this.leftFree && this.holds === null && this.bagK < 0.02 && this.armK > 0.004 && hips) {
         // (the other hand's own time: they don't move as one)
         for (const b of [ul, ll, hl]) this.keep(b);
         for (const f of FINGERS) for (let j = 1; j <= 3; j++) { const b = c.bone(`${f}_0${j}_l`); if (b) this.keep(b); }
@@ -234,6 +296,36 @@ export class Manners {
   }
   private side = 0;
 
+  /** Where one hand goes when both do the same (R, that hand's side): pushed out flat at the chest; or up by the head, palms out. */
+  private bothHands(act: ArmAct, shoulder: THREE.Object3D, s: number): void {
+    shoulder.getWorldPosition(T);
+    PALM.copy(F);
+    if (act === "shrug") { T.addScaledVector(R, 0.2 * s).addScaledVector(F, 0.24 * s).y -= 0.27 * s; FING.copy(F).multiplyScalar(0.5).addScaledVector(R, 0.9); PALM.copy(UP).addScaledVector(F, 0.15); POLE.set(0, -1, 0).addScaledVector(F, -0.3); }
+    else if (act === "watch") { T.addScaledVector(F, 0.24 * s).addScaledVector(R, -0.14 * s).y -= 0.13 * s; FING.copy(R).negate().addScaledVector(F, 0.1); PALM.copy(F).negate().addScaledVector(UP, -0.5); POLE.set(0, -1, 0).addScaledVector(R, 0.9); }
+    else if (act === "carry") {
+      // (a hand on each side of it, against his belly; or down where it lies)
+      const { w, d, low } = this.pack;
+      this.c.bone("spine_01")!.getWorldPosition(P);
+      P.y += (0.1 * s) * (1 - low); P.y += (this.c.root.position.y + 0.2 - P.y) * low;
+      T.copy(this.c.bone("spine_01")!.getWorldPosition(D)).setY(P.y).addScaledVector(F, 0.17 * s + d + 0.22 * low).addScaledVector(R, w + 0.015);
+      FING.copy(F).addScaledVector(UP, -0.55); PALM.copy(R).negate().addScaledVector(UP, 0.25); POLE.copy(R).multiplyScalar(0.5).addScaledVector(UP, -0.7).addScaledVector(F, -0.6);
+    } else if (act === "rail") {
+      // (a hand on the top of it either side, the weight on them; `yaw`: how high it is over his feet)
+      T.addScaledVector(R, 0.09 * s).addScaledVector(F, 0.3 * s).y = this.c.root.position.y + (this.arm?.yaw ?? 1) + 0.075 * s;
+      FING.copy(F).addScaledVector(UP, -0.35).addScaledVector(R, 0.15); PALM.copy(UP).negate().addScaledVector(F, -0.3); POLE.copy(R).addScaledVector(UP, -0.4).addScaledVector(F, -0.5);
+    } else if (act === "brace") {
+      // (flat against it, the arms nearly straight; `yaw`: how high)
+      T.addScaledVector(F, 0.47 * s).addScaledVector(R, -0.02 * s).y = this.c.root.position.y + (this.arm?.yaw ?? 1);
+      FING.copy(UP).addScaledVector(F, 0.35).addScaledVector(R, -0.12); PALM.copy(F).addScaledVector(UP, -0.25); POLE.set(0, -1, 0).addScaledVector(R, 0.6);
+    } else if (act === "knees") {
+      // (on that knee's thigh, just above it, the elbow out)
+      const knee = this.c.bone(shoulder.name.endsWith("_l") ? "calf_l" : "calf_r");
+      if (knee) knee.getWorldPosition(T).addScaledVector(F, 0.05 * s).y += 0.1 * s;
+      FING.copy(F).addScaledVector(UP, -0.9); PALM.copy(F).negate().addScaledVector(UP, -0.9); POLE.copy(R).addScaledVector(F, -0.5);
+    } else if (act === "push") { T.addScaledVector(F, 0.46 * s).addScaledVector(R, -0.05 * s).y -= 0.1 * s; FING.copy(UP).addScaledVector(F, 0.25); POLE.set(0, -1, 0).addScaledVector(R, 0.8); }
+    else { T.addScaledVector(R, 0.19 * s).addScaledVector(F, 0.1 * s).y += 0.27 * s; FING.copy(UP).addScaledVector(R, 0.12); POLE.copy(R).addScaledVector(UP, -0.7); }
+  }
+
   /** the bones just moved, by `k` of the way from where they were kept */
   private blend(k: number, right = false): void {
     if (k > 0.999) return;
@@ -247,7 +339,7 @@ export class Manners {
     for (const f of FINGERS) for (let j = 1; j <= 3; j++) { const b = c.bone(`${f}_0${j}_r`); if (b) this.keep(b); }
     POLE.set(0, -1, 0).addScaledVector(R, 0.6).addScaledVector(F, -0.25);
     // (the hand open, `curl` × as closed as that; or a finger out)
-    let curl = 1, grip: Grip = "open";
+    let [grip, curl] = HANDS[a.act] ?? OPEN;
     switch (a.act) {
       case "shake": {
         // the same spot for both: between the two, a little above the waist
@@ -288,6 +380,38 @@ export class Manners {
         grip = "point";
         break;
       }
+      case "thumb":
+        up.getWorldPosition(T).addScaledVector(F, 0.4 * s).addScaledVector(R, 0.04 * s).y -= 0.16 * s;
+        FING.copy(R).negate().multiplyScalar(0.8).addScaledVector(F, 0.6);
+        PALM.copy(F).negate().addScaledVector(R, -0.7);
+        break;
+      case "wait": {
+        // the five fingertips together, pointing up, and a little shake of it: a moment
+        up.getWorldPosition(T).addScaledVector(F, 0.36 * s).addScaledVector(R, 0.02 * s).y -= (0.17 + Math.sin(a.t * 9) * 0.022) * s;
+        FING.copy(UP).addScaledVector(F, 0.12);
+        PALM.copy(F).negate();
+        break;
+      }
+      case "shield":
+        // the forearm across, over the eyes
+        c.bone("Head")!.getWorldPosition(T).addScaledVector(F, 0.2 * s).addScaledVector(R, -0.07 * s).y += 0.06 * s;
+        FING.copy(R).negate().addScaledVector(UP, 0.35);
+        PALM.copy(F).negate();
+        POLE.copy(R).addScaledVector(UP, -0.35).addScaledVector(F, 0.3);
+        break;
+      case "brush": {
+        // the other shoulder, three quick strokes down off it; then down that sleeve
+        const l = c.bone("upperarm_l")!, k2 = ease((a.t - 0.95) / 0.3), stroke = 0.5 - 0.5 * Math.cos(a.t * 12);
+        l.getWorldPosition(T).addScaledVector(F, (0.1 + 0.02 * stroke) * s).addScaledVector(R, (0.03 - 0.07 * stroke) * s).y += (0.04 - 0.05 * stroke - 0.16 * k2 - 0.06 * k2 * stroke) * s;
+        FING.copy(R).negate().addScaledVector(F, 0.15).addScaledVector(UP, 0.25 - 0.4 * k2);
+        PALM.copy(F).negate().multiplyScalar(0.8).addScaledVector(UP, -0.6 * (1 - k2));
+        POLE.copy(R).addScaledVector(UP, -0.7).addScaledVector(F, 0.5);
+        break;
+      }
+      case "watch": return;
+      case "push": case "up": case "shrug": case "knees": case "rail": case "carry": case "brace":
+        this.bothHands(a.act, up, s);
+        break;
       case "give":
         hips.getWorldPosition(T).addScaledVector(F, 0.46 * s).addScaledVector(R, 0.1 * s).y += 0.13 * s;
         FING.copy(F).addScaledVector(UP, 0.1);

@@ -9,9 +9,11 @@ export interface PhoneSettings {
   wallpaper: number;
   /** 0 … 1, or as light as it is about you */
   bright: number | null;
+  /** what's told: shown over what you're doing, and heard (the count on its icon is there either way) */
+  banners: boolean; sounds: boolean;
 }
 const KEY = "nation965.phone.v1";
-const FRESH: PhoneSettings = { tongue: "en", look: "auto", wallpaper: 0, bright: null };
+const FRESH: PhoneSettings = { tongue: "en", look: "auto", wallpaper: 0, bright: null, banners: true, sounds: true };
 const store = (): Storage | null => { try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; } };
 
 export class Settings {
@@ -24,6 +26,8 @@ export class Settings {
       if (s?.look === "light" || s?.look === "dark") this.v.look = s.look;
       if (typeof s?.wallpaper === "number" && s.wallpaper >= 0 && s.wallpaper < 3) this.v.wallpaper = Math.floor(s.wallpaper);
       if (typeof s?.bright === "number" && s.bright >= 0 && s.bright <= 1) this.v.bright = s.bright;
+      if (typeof s?.banners === "boolean") this.v.banners = s.banners;
+      if (typeof s?.sounds === "boolean") this.v.sounds = s.sounds;
     } catch { /* as new */ }
   }
   get<K extends keyof PhoneSettings>(k: K): PhoneSettings[K] { return this.v[k]; }

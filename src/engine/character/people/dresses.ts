@@ -197,6 +197,7 @@ const GUARDS = [
   "top #cfdbe8 ; low #1e2636 ; head #1e2636 ; shoe #15120f", "top #e8ebf0 ; low #22252c ; head #22252c ; shoe #15120f",
   "top #b9b08f ; low #4a4636 ; head #4a4636 ; shoe #2a1b12", "top #5a7192 ; low #1e2636 ; head #1e2636 ; shoe #15120f",
 ] as const;
+const OFFICERS = ["top #27324a ; low #1b2233 ; head #1b2233 ; shoe #141416"] as const;
 // (and the fuel stations, car washes and supermarkets: made up too)
 const ATTENDANTS = [
   "top #1f7a4a/#e8c22a:hoops ; low #23262d ; head #1f7a4a ; shoe #2a2b2e/#2a2b2e", "top #1f5fa0/#f0f0ee ; low #2b3448 ; head #1f5fa0 ; shoe #15120f",
@@ -335,6 +336,8 @@ export const DRESSES = {
   capTee: { sex: "male", groups: { southAsian: 0.6, seAsian: 1, arab: 0.5, gulf: 0.2, western: 0.8, african: 0.7 }, ages: [1.6, 1, 0.6, 0.3], parts: ["tshirt_m", "cap_m"], hair: "cap", ways: CASUAL_M.map((w, i) => `${w} ; head ${["#22252b", "#2e3f5c", "#e9e7e1", "#5b1f24", "#54575c", "#39523e", "#c7bfae"][i % 7]!}`), cloth: { top: { rough: 0.9 }, low: { rough: 0.9 }, head: { rough: 0.9 }, shoe: { rough: 0.7 } } },
   // ---- men at their work
   guard: { sex: "male", groups: { southAsian: 0.5, arab: 0.5, african: 1 }, ages: [0.8, 1.2, 1, 0.2], parts: ["guard_m|shirt_m", "chinos_m", "cap_m", "belt_m?guard_m", "boots_m|shoes_m", "lanyard_m?lanyard_m"], hair: "cap", trade: "guard", ways: GUARDS, cloth: { top: { rough: 0.85 }, low: { rough: 0.85 }, head: { rough: 0.9 }, shoe: { rough: 0.5 } } },
+  // (a patrol's officer: plain navy, of no country's)
+  officer: { sex: "male", groups: { gulf: 1, arab: 0.33 }, ages: [1, 1.2, 0.5, 0], parts: ["guard_m|shirt_m", "chinos_m", "cap_m", "belt_m?guard_m", "boots_m|shoes_m"], hair: "cap", trade: "guard", ways: OFFICERS, cloth: { top: { rough: 0.88 }, low: { rough: 0.86 }, head: { rough: 0.9 }, shoe: { rough: 0.45 } } },
   attendant: { sex: "male", groups: { southAsian: 1, seAsian: 0.8, arab: 0.2, african: 0.5 }, ages: [1.3, 1, 0.5, 0.05], parts: ["station_m|polo_m", "chinos_m", "cap_m", "belt_m?station_m", "sneakers_m"], hair: "cap", trade: "service", ways: ATTENDANTS, cloth: { top: { rough: 0.85 }, head: { rough: 0.9 }, shoe: { rough: 0.7 } }, dust: [0.1, 0.4] },
   cleaner: { sex: "male", groups: { southAsian: 1, african: 0.15 }, ages: [1, 1.1, 0.8, 0.1], parts: ["coverall_m", "cap_m", "boots_m|shoes_m"], hair: "cap", trade: "labour", ways: CLEANERS, cloth: { top: { rough: 0.92 }, head: { rough: 0.9 }, shoe: { rough: 0.6 } }, dust: [0.3, 0.8] },
   retail: { sex: "male", groups: { southAsian: 1, seAsian: 1, arab: 0.8, african: 0.5 }, ages: [1.4, 1, 0.5, 0.1], parts: ["polo_m", "chinos_m", "lanyard_m?lanyard_m"], hair: "shown", trade: "service", ways: RETAIL, cloth: { top: { rough: 0.85 }, shoe: { rough: 0.6 } } },

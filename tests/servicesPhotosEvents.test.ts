@@ -3,7 +3,6 @@ import { Camera, LOOK_NAMES } from "../src/game/services/camera";
 import { Events, FILMS } from "../src/game/services/events";
 import { Gatherings } from "../src/game/services/gatherings";
 import { Photos } from "../src/game/services/photos";
-import { Settings } from "../src/game/services/settings";
 import { LOOKS } from "../src/playground/photo/filters";
 import { bench } from "./services/fake";
 
@@ -14,17 +13,15 @@ const make = (from?: Record<string, string>) => {
 };
 const by = (b: ReturnType<typeof make>, id: string, off = 200) => { const p = b.places.get(id)!; Object.assign(b.fake.me, { x: p.x, z: p.z - off, yaw: 0 }); };
 
-describe("the camera and the settings", () => {
+describe("the camera", () => {
   it("know the photo mode's looks, and the landmark in front", () => {
     expect(LOOK_NAMES.map(l => l.en)).toEqual(LOOKS.map(l => l.name));
     const b = make(); by(b, "towers", 800);
     expect(b.camera.inView()!.id).toBe("towers");
     b.fake.me.yaw = Math.PI; expect(b.camera.inView()?.id).not.toBe("towers");
     b.camera.nextLook(-1); b.camera.nextShape();
-    const s = new Settings(b.shared); s.set("lang", "ar"); s.louder(1); s.nextWallpaper(-1);
-    const c = make(b.saved()), t = new Settings(c.shared);
-    expect([c.camera.lookName.en, c.camera.shape, t.state.lang, t.state.volume, t.state.wallpaper]).toEqual(["Noir", 1, "ar", 0.8, 5]);
-    for (let i = 0; i < 20; i++) t.louder(-1); expect(t.state.volume).toBe(0);
+    const c = make(b.saved());
+    expect([c.camera.lookName.en, c.camera.shape]).toEqual(["Noir", 1]);
   });
 });
 

@@ -41,6 +41,9 @@ export class Sip {
     this.next = 2 + rnd() * 6;
   }
 
+  /** A sip straight away. */
+  now(): void { if (this.t <= 0) this.next = 0; }
+
   get shown(): boolean {
     return this.weight > 0.5;
   }

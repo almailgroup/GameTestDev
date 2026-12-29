@@ -45,6 +45,7 @@ import { HOME } from "./blocks/draw";
 import { setPhone } from "./blocks/material";
 import { resendSurfaces } from "./blocks/textures";
 import type { RealIndex, RealTile } from "./types";
+import { streetsTurn } from "./coverShader";
 import { coverAt, coverTexture, coverWeights, loadCover, loadCoverIndex, wildMask, wildTexture, type CoverTile } from "./cover";
 import type { FloraBuilder } from "./flora/builder";
 import type { FloraPlan } from "./flora/plan";
@@ -759,7 +760,7 @@ export class RealWorld {
       // (gone by the time it came: let go)
       if (!t || !this.covers.has(k) || this.disposed) return;
       const weights = coverWeights(t), mask = wildMask(t.i, t.j), texture = coverTexture(weights), wild = mask && wildTexture(mask);
-      const material = terrainMaterial(this.o.renderer!, this.time, this.o.mobile, texture, this.shoreLook, wild);
+      const material = terrainMaterial(this.o.renderer!, this.time, this.o.mobile, texture, this.shoreLook, wild, streetsTurn(this.data.get(k)?.roads ?? []));
       this.covers.set(k, { texture, wild, material, tile: t, weights });
       // (its meshes drawn so far with the plain one)
       const s = this.slots.get(k);
@@ -774,7 +775,12 @@ export class RealWorld {
     if (!this.listed.has(k) || this.data.has(k)) return true;
     if (!this.fetching.has(k) && this.fetching.size < 8) {
       this.fetching.add(k);
-      this.o.source.loadTile(i, j).then(t => this.data.set(k, t), e => { console.warn(`tile ${k}`, e); this.data.set(k, null); })
+      this.o.source.loadTile(i, j).then(t => {
+        this.data.set(k, t);
+        // (the paving's laid square to its streets)
+        const turn = this.covers.get(k)?.material.userData.coverTurn as { value: THREE.Vector2 } | undefined, a = t && turn ? streetsTurn(t.roads) : 0;
+        turn?.value.set(Math.cos(a), Math.sin(a));
+      }, e => { console.warn(`tile ${k}`, e); this.data.set(k, null); })
         .finally(() => { this.fetching.delete(k); this.dirty = true; });
     }
     return false;

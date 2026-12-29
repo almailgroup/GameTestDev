@@ -56,7 +56,7 @@ export class Taxi extends Service {
   get text(): Text {
     const r = this.saved.ride;
     switch (this.state) {
-      case "coming": return T("On its way to you", "بالطريج لك");
+      case "coming": return T("On its way to you", "في الطريق إليك");
       case "here": return T("Waiting for you", "ناطرك");
       case "riding": return T(`On the way to ${r?.en}`, `رايحين ${r?.ar}`);
       default: return T("Where to?", "وين رايح؟");

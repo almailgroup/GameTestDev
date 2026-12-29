@@ -123,7 +123,7 @@ export class Cars extends Service {
     if (!c) return T("It isn't yours", "مو سيارتك");
     if (c.until) return T("It's hired: give it back instead", "هذي مستأجرة، رجعها");
     if (world.you().ownCar === id) return T("Step out of it first", "انزل منها أول");
-    if (this.run?.id === id) return T("It's on its way to you", "السيارة بالطريج لك");
+    if (this.run?.id === id) return T("It's on its way to you", "السيارة في الطريق إليك");
     money.earn(money.ref("sold"), T(`Sold: ${carName(c.model).en}`, `بيع: ${carName(c.model).ar}`), this.offer(id));
     this.drop(c);
     return null;
@@ -182,13 +182,13 @@ export class Cars extends Service {
     const c = this.car(id), { world, money, roads, clock, notices } = this.s, you = world.you();
     if (!c) return T("It isn't yours", "مو سيارتك");
     if (you.ownCar === id) return T("You're in it", "انت فيها");
-    if (this.run) return this.run.id === id ? T("It's already on its way", "السيارة بالطريج") : T("One's already on its way", "في سيارة بالطريج لك");
+    if (this.run) return this.run.id === id ? T("It's already on its way", "السيارة في الطريق") : T("One's already on its way", "في سيارة في الطريق إليك");
     if (!free && Math.hypot(c.x - you.x, c.z - you.z) < HERE) { world.mark({ x: c.x, z: c.z, name: carName(c.model) }); return T("It's close by: it's on your map", "قريبة منك: علّمنا لك عليها بالخريطة"); }
     const ref = money.ref("bring");
     if (!free) { const no = money.pay(ref, T("Car brought to you", "توصيل السيارة"), this.bringFee(id)); if (no) return no; }
     this.bringing.ref = free ? "" : ref;
     this.run = { id, ref, tries: 0, r: new Run({ role: "valet", look: { model: c.model, variant: c.variant }, from: { x: c.x, z: c.z }, to: () => world.you(), most: BRING.most }, world, roads, clock) };
-    notices.post({ app: "cars", title: T("Your car's on its way", "سيارتك بالطريج"), text: carName(c.model), about: id, loud: false });
+    notices.post({ app: "cars", title: T("Your car's on its way", "سيارتك في الطريق"), text: carName(c.model), about: id, loud: false });
     this.changed();
     return null;
   }

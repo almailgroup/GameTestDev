@@ -45,6 +45,8 @@ export interface Rd {
   h: number;
   /** kerbs and pavements (else sand or gravel shoulders) */
   urban: boolean;
+  /** a town's round it (a service road's never `urban`: it has no kerbs) */
+  inTown: boolean;
   /** what each segment (point k to k + 1) stands on (Seg) */
   seg: Uint8Array;
   ends: [End, End];
@@ -195,6 +197,9 @@ function inRing(ring: [number, number][], x: number, z: number): boolean {
   return c;
 }
 
+/** how big a dead end's turning circle is, on a street so wide */
+export const turningRadius = (width: number): number => Math.max(Math.max(1.2, width / 2) + 3.5, 7);
+
 /**
  * Which of a tile's roads are in town (kerbs and pavements beside them): where there are streets about
  * (the map has few town areas: a stretch of the tile, 250 m square, with 600 m or more of streets in it or
@@ -283,7 +288,7 @@ function plan(tile: RealTile, ground?: (x: number, z: number) => number, town: b
     const urban = town[k0]!;
     const h = Math.max(1.2, r.width / 2);
     const end = (): End => ({ kind: "open", node: null, t: 0, cut: null, ext: 0, circle: 0, half: h, taper: 0 });
-    rds.push({ idx: rds.length, r, st, pts, ys, len, L, h, urban, seg: new Uint8Array(pts.length - 1), ends: [end(), end()], anchor: 0 });
+    rds.push({ idx: rds.length, r, st, pts, ys, len, L, h, urban, inTown: urban, seg: new Uint8Array(pts.length - 1), ends: [end(), end()], anchor: 0 });
   }
 
   // what each stretch stands on
@@ -299,6 +304,10 @@ function plan(tile: RealTile, ground?: (x: number, z: number) => number, town: b
     }
   }
   overCuts(rds);
+  // (a service road's in town where the streets round it are)
+  const streets = new Grid(100), about: number[] = [];
+  rds.forEach((rd, k) => { if (rd.urban) for (const p of rd.pts) streets.add(k, { x0: p[0], z0: p[1], x1: p[0], z1: p[1] }); });
+  for (const rd of rds) if (service(rd)) { const p = rd.pts[rd.pts.length >> 1]!; rd.inTown = streets.query({ x0: p[0] - 90, z0: p[1] - 90, x1: p[0] + 90, z1: p[1] + 90 }, about).length > 0; }
 
   // the ends
   const armsAt = new Map<number, { rd: Rd; end: 0 | 1 }[]>();
@@ -320,7 +329,7 @@ function plan(tile: RealTile, ground?: (x: number, z: number) => number, town: b
       else if (!node || node.degree <= 1 || node.kind === "end") {
         e.kind = "dead";
         const tc = turning.find(p => Math.hypot(p[0] - fp[0], p[1] - fp[1]) < 6);
-        if (tc) e.circle = Math.max(first.rd.h + 3.5, 7);
+        if (tc) e.circle = turningRadius(first.rd.r.width);
       }
       continue;
     }

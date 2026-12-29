@@ -2,7 +2,7 @@
  * Where along a road its street lamps stand (shared by life/roads.ts, which puts them up, and
  * blocks/life.ts in the buildings' worker, which parks the cars along the kerbs clear of them).
  */
-import { styleOf } from "../streets/style";
+import { hash, styleOf } from "../streets/style";
 import type { RoadClass } from "../types";
 
 export interface LampRoad {
@@ -16,6 +16,9 @@ export interface LampRoad {
   ja: boolean;
   jb: boolean;
 }
+
+/** where a way's lamps start, 0 … 1 of a gap (the same for every piece of it) */
+export const lampPhase = (way: number): number => hash(way * 7 + 3);
 
 /** a lamp's place: s along the road, and its side (1: right of the points, −1: left) */
 export interface LampStation { s: number; side: number }

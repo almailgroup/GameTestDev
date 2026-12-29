@@ -35,7 +35,7 @@ export { WAYS };
  * (dresses.ts). The shares are from general knowledge of the country, not from a census.
  */
 
-export type Place = "street" | "souq" | "corniche" | "mall" | "homes" | "offices" | "works" | "mosque";
+export type Place = "street" | "souq" | "corniche" | "mall" | "homes" | "offices" | "works" | "mosque" | "patrol";
 export type Group = Kin;
 /** what a neighbourhood is like: where Kuwaiti families live, where Arab or Asian families and bachelors rent, where labour is housed, the towers */
 export type District = "kuwaiti" | "arab" | "asian" | "labour" | "city" | "mixed";
@@ -153,6 +153,8 @@ export const POP: Record<Place, Record<Group, readonly [men: number, women: numb
   corniche: { gulf: [14, 10], arab: [16, 10], southAsian: [17, 5], seAsian: [4, 8], african: [1.5, 1], western: [2.5, 2] },
   offices: { gulf: [24, 13], arab: [22, 10], southAsian: [16, 4], seAsian: [2, 3.5], african: [0.6, 0.4], western: [2.2, 1] },
   works: { gulf: [3, 0.1], arab: [14, 0.4], southAsian: [70, 0.3], seAsian: [5, 0.3], african: [4, 0.05], western: [0.5, 0] },
+  // (a patrol's officers)
+  patrol: { gulf: [75, 0], arab: [25, 0], southAsian: [0, 0], seAsian: [0, 0], african: [0, 0], western: [0, 0] },
 };
 
 /** what a district does to that: times as many of each */
@@ -179,7 +181,7 @@ export const AGES: Record<Group, Record<Sex, readonly [number, number, number, n
 /** and what the kind of place does to that */
 const PLACE_AGES: Record<Place, readonly [number, number, number, number]> = {
   street: [1, 1, 1, 1], homes: [1, 1, 1, 1.3], souq: [0.8, 1, 1.2, 1.5], mosque: [0.7, 1, 1.3, 1.8],
-  mall: [1.4, 1, 0.8, 0.6], corniche: [1.3, 1, 0.9, 0.8], offices: [0.9, 1.2, 1, 0.3], works: [1.1, 1, 0.8, 0.15],
+  mall: [1.4, 1, 0.8, 0.6], corniche: [1.3, 1, 0.9, 0.8], offices: [0.9, 1.2, 1, 0.3], works: [1.1, 1, 0.8, 0.15], patrol: [1, 1.2, 0.5, 0],
 };
 
 /** the parts of a day: who's out changes with them */
@@ -207,6 +209,7 @@ const HOURS: Record<Hours, ByHour> = {
  * dresses.ts `groups` and `ages`): relative weights.
  */
 export const MIX: Record<Place, Partial<Record<DressName, number>>> = {
+  patrol: { officer: 1 },
   street: {
     dishdasha: 9, dishdashaShemagh: 5, dishdashaCap: 1.5, dishdashaBare: 3, galabeya: 2,
     teeJeans: 10, polo: 9, shirt: 9, office: 4, suit: 1, sweater: 2, sport: 1, kameez: 4, coverall: 2, hiVis: 2, rider: 2, capTee: 4,

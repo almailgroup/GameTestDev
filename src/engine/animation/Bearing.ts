@@ -166,6 +166,8 @@ export class Bearing {
   wantPitch = 0;
   /** 0 … 1: out of breath */
   effort = 0;
+  /** 0 … 1: blown, whatever they're doing now (the player's vitals): they breathe at least this hard */
+  winded = 0;
   private lung: number;
   private lean = 0;
   private leanV = 0;
@@ -292,7 +294,7 @@ export class Bearing {
     this.shows += (now.on - this.shows) * (1 - Math.exp(-dt / 0.15));
     this.armsOn += ((now.arms ? 0 : 1) - this.armsOn) * (1 - Math.exp(-dt / 0.15));
     // out of breath a while after a run
-    const hard = THREE.MathUtils.smoothstep(u, 2.6, 6);
+    const hard = Math.max(this.winded, THREE.MathUtils.smoothstep(u, 2.6, 6));
     this.effort += (hard - this.effort) * (1 - Math.exp(-dt / (hard > this.effort ? 7 : 11)));
     this.lung += dt * 6.283 * h.breath * (1 + 1.5 * this.effort);
     // into a turn: what the speed and the turn ask for, as far as a person goes

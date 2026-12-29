@@ -419,6 +419,7 @@ async function start(): Promise<void> {
   // (the lights there will be, before any shader's made: they're in all of them)
   beamsIn(scene);
   phone.warm(scene, camera, player.character);
+  player.showsPhone = (hand, s) => phone.reading(hand, s);
   camera.layers.enable(PHONE_LAYER);
 
   let timeScale = 1;
@@ -787,6 +788,7 @@ async function start(): Promise<void> {
     const alpha = paused ? 1 : acc / STEP;
     // (on the ferry, the boat poses the player)
     ferry?.pose(animDt);
+    player.phoneOut = phone.out || phone.shown;
     if (!drive.driving && !ferry?.riding) player.frame(animDt, alpha, groundAt);
     drive.frame(animDt, alpha);
     roundCars();
@@ -815,7 +817,7 @@ async function start(): Promise<void> {
     const near = THREE.MathUtils.clamp(alt * 0.02, nearBase, 10);
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
     const reach = (fogBase.far + alt * 2) * 1.6;
-    phone.see(camera);
+    phone.see(camera, player.character.root.visible);
     // the hour moves on: the sun, the sky, the haze and the lights with it (its shadows stay round the player)
     env.update(paused ? 0 : raw * timeScale, p, reach, camera.far * 0.97);
     env.gentle = options.get("access.gentleFlash");

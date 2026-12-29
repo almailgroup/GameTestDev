@@ -104,6 +104,7 @@ export const MORE_MIX: Record<Place, Partial<Record<MoreName, number>>> = {
   corniche: { shirtOpen: 4, hoodie: 3, jacket: 1, tracksuit: 5, longBlouse: 1.5, longBlouseHijab: 3, cardigan: 1.5, cardiganHijab: 2.5, shirtDress: 1.5, shirtDressHijab: 2 },
   offices: { bisht: 1.2, shirtOpen: 0.5, jacket: 2, longBlouse: 4, longBlouseHijab: 5, cardigan: 2, cardiganHijab: 3, shirtDress: 1.5, shirtDressHijab: 2 },
   works: { kurta: 0.8, jacket: 1, hoodie: 0.5, longBlouseHijab: 0.2 },
+  patrol: {},
 };
 
 /** how much more or less they're worn in the cooler months and in the rest of the year */
