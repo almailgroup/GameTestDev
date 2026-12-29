@@ -138,7 +138,8 @@ Draw calls and triangles of a frame at 960 by 540, before (`&terminal=0&folk=0`)
 
 "Before" inside is the empty shell with the airport and the town round it. The halls are 147 pieces: 303,000 triangles, 20 MB of
 arrays (a phone 263,000 and 18 MB), put on the card over some seconds as you come near. The people's sums take about 1 ms a frame (half that in the phone
-build, on the same machine), placing them under 0.4 ms. Nothing more is downloaded: no new model, picture or sound. All this on a machine without a graphics card, so no
+build, on the same machine), placing them under 0.4 ms. Nothing more is downloaded: no new model, picture or sound. Page memory with it in: about 845 MB against 803. The
+longest single step while it's put in was 15 to 94 ms on a machine busy several times over (making things solid, and making the people); on a quiet one it's to be measured. All this on a machine without a graphics card, so no
 frame rates here: those are for a real computer and phone to say.
 
 To compare: `&terminal=0` (no inside), `&folk=0` (nobody in it).
