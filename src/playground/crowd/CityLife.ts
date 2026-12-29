@@ -61,6 +61,8 @@ export interface LifeProbes {
   yours?: (to: Boxes, x: number, z: number, r: number) => boolean;
   /** its buildings' insides, if they've any (indoors.ts) */
   indoors?: Indoors | null;
+  /** somebody's left his shoes on a mosque's rack at (x, y, z), its front the way he faced (`yaw`) the other way round; or (null) has them on again */
+  shoes?: (w: Walker, at: { x: number; y: number; z: number; yaw: number } | null) => void;
   /** most time a frame spends on learning the ground somewhere just come to, ms (5, if not given) */
   haste?: number;
   /** chance (the tests give their own) */
@@ -1555,8 +1557,29 @@ export class CityLife implements Director {
 
   /** On with what they came in for (`Task.visit`): to the next thing, or out again by the door. */
   private onward(w: Walker, t: Task): void {
-    const p = t.at!, d = t.door!, v = t.visit!, real = this.probes.indoors!, leg = v.legs[t.leg!], q = w.c.root.position, there = real.there(v, q.x, q.z);
+    const p = t.at!, d = t.door!, v = t.visit!, real = this.probes.indoors!, q = w.c.root.position, there = real.there(v, q.x, q.z);
+    let leg = v.legs[t.leg!];
     t.seated = undefined;
+    const did = v.legs[t.leg! - 1]?.stop;
+    // (at the racks: out of his shoes, or into them, once it can be done; a moment more there, and on)
+    if (there && did?.shoes) {
+      const off = did.shoes === "off";
+      if (w.c.barefoot !== off) {
+        if (!w.c.feet(off, true) && (t.stuck = (t.stuck ?? 0) + 1) < 40) { this.crowd.stay(w, 0.15, did.yaw); return; }
+        if (w.c.barefoot !== off) w.c.feet(off, true, true);
+        t.stuck = 0;
+        this.probes.shoes?.(w, off && did.shelf ? { x: did.shelf[0], y: did.shelf[1], z: did.shelf[2], yaw: did.yaw } : null);
+        this.crowd.stay(w, did.secs * 0.4, did.yaw);
+        return;
+      }
+    }
+    // (done praying: up and out behind whoever isn't yet, never before them; till there's a way he stays in his place)
+    if (there && did?.pray && !real.leave(v, t.leg!)) { this.crowd.stay(w, 1 + this.rnd() * 2, did.yaw); return; }
+    w.quiet = undefined;
+    leg = v.legs[t.leg!];
+    // (his other feet are made ready as he walks up to the racks)
+    const rack = v.legs.slice(t.leg!, t.leg! + 5).find(l => l.stop)?.stop?.shoes;
+    if (rack) w.c.feet(rack === "off", false);
     // (let go of behind them, or they've gone up the stairs: out of sight then, as everywhere)
     if ((!there || (!leg && v.gone)) && !this.before(q.x, q.y, q.z)) { t.visit = undefined; p.inside = Math.max(0, p.inside - 1); this.vanish(w, t); return; }
     // (up the stairs, and you can see them there: on up, and in at their own door; you're after them: they wait till you aren't, and in the end go back down)
@@ -1578,6 +1601,8 @@ export class CityLife implements Director {
     if (this.crowd.now - p.let < 1.2 || this.crowded(d.fx, d.fz, 0.7)) { this.crowd.stay(w, 0.8); return; }
     p.inside = Math.max(0, p.inside - 1);
     this.tally.outs++;
+    // (whatever kept him from the racks: nobody goes out into the street barefoot)
+    if (w.c.barefoot) { if (!w.c.feet(false, true) && (t.stuck = (t.stuck ?? 0) + 1) < 40) { p.inside++; this.tally.outs--; this.crowd.stay(w, 0.15); return; } if (w.c.barefoot) w.c.feet(false, true, true); this.probes.shoes?.(w, null); }
     this.give(w, carries(p.what, this.rnd));
     this.goOut(w, t);
   }
@@ -1656,13 +1681,15 @@ export class CityLife implements Director {
     // (and somebody's at the seat they were going to)
     if (stop) t.rounds = 0;
     if (!stop || (stop.seat && off > 0.7)) { this.onward(w, t); return; }
-    w.fidget = stop.still ? 0 : undefined;
+    w.fidget = stop.still || stop.shoes ? 0 : undefined;
+    w.quiet = stop.pray ? "prayer" : stop.shoes ? "shoes" : undefined;
     if (stop.still) { w.carry = null; w.cup = undefined; }
     t.seated = stop.seat;
     // (down onto it as anybody sits down, and up off it where they sat: there's a table in front as often as not)
     if (stop.seat && this.crowd.sit(w, stop.secs, stop.yaw, SEAT, SIT, 0, RISE, 1.9, stop.seat, false)) return;
     t.seated = undefined;
-    this.crowd.stay(w, stop.secs, stop.yaw);
+    // (in the rows, right on his place: the last hand's breadth shuffled, as men close up a row)
+    this.crowd.stay(w, stop.shoes ? stop.secs * 0.6 : stop.secs, stop.yaw, stop.pray ? [leg!.x, leg!.z] : undefined, stop.pray ? 0.03 : undefined);
   }
 
   /** How long somebody who's come to pray is in there, s: till the prayer's over, and a moment more or less than the next man; undefined: it isn't time. */
@@ -1713,6 +1740,7 @@ export class CityLife implements Director {
     const p = t.at!, door = t.door!, now = this.crowd.now, by = t.kind === "with";
     p.inside++;
     if (!w.away) this.out--;
+    if (w.c.barefoot) this.probes.shoes?.(w, null);
     this.crowd.park(w);
     w.carry = w.carry === "phone" ? "phone" : null;
     w.cup = undefined;

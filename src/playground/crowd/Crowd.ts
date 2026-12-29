@@ -205,6 +205,8 @@ export interface Walker {
   rovePitch?: number;
   roveTill?: number;
   roveNext?: number;
+  /** at prayer in a mosque: hands folded, eyes down, not looking about; or with his mind on his shoes at its racks */
+  quiet?: "prayer" | "shoes";
   /** how many idle breaks they've had (they go through them in their own order) */
   broke?: number;
   /** what their hands were last at, standing about (not the same thing twice running) */
@@ -743,7 +745,7 @@ export class Crowd {
       undefined, roveNext: undefined, broke: undefined, did: undefined, offbeat: undefined, beatAt: undefined, seatIn: undefined, seatOut: undefined,
       seatRise: undefined, seatUp: undefined, seatWay: undefined, late: undefined, keen: undefined, waiting: undefined, bagHue: undefined, near2:
       undefined, glance: undefined, glanceTill: undefined, near: undefined, low: undefined, ease: undefined, face: undefined, post: undefined, slack: undefined, gaze:
-      undefined, eyes: undefined, fidget: undefined, stepping: undefined, seat: undefined, cup: undefined, sip: undefined, away: undefined, task:
+      undefined, quiet: undefined, eyes: undefined, fidget: undefined, stepping: undefined, seat: undefined, cup: undefined, sip: undefined, away: undefined, task:
       undefined,
     };
   }
@@ -1083,6 +1085,8 @@ export class Crowd {
     w.manners?.reset();
     w.c.root.visible = false;
     w.c.root.position.y = -1000;
+    w.quiet = undefined;
+    if (w.c.barefoot) w.c.feet(false, true, true);
     if (w.body) { this.world?.remove(w.body); w.body = undefined; }
   }
 
@@ -1949,7 +1953,7 @@ export class Crowd {
 
   /**
    * Nobody stands inside anybody else: people (and you) closer than their bodies allow are eased
-   * apart, each by their share (someone held still doesn't move; you don't either). Small and gradual,
+   * apart, each by their share (someone held still doesn't move, nor one in a row at prayer, shoulder to shoulder; you don't either). Small and gradual,
    * so it reads as a sidestep, and the feet step to follow.
    */
   private separate(dt: number): void {
@@ -2009,6 +2013,7 @@ export class Crowd {
   private lookAround(w: Walker): void {
     const p = w.c.root.position;
     let at: THREE.Vector3 | null = null, want = 0;
+    if (w.quiet && w.mode === "stand") { this.bearingOf(w).turnTo(0, w.quiet === "prayer" ? -0.36 : -0.55, 1); return; }
     if (w.alert && this.time < (w.alertTill ?? 0)) { at = w.alert; want = 1; }
     else if (w.watch && w.mode === "stand") { at = w.watch; want = 1; }
     else if (w.mode === "walk" || w.mode === "stand" || w.mode === "lineup") {
@@ -2087,7 +2092,8 @@ export class Crowd {
     const phone = w.phone ?? (w.carry === "phone" && w.mode === "stand" && !w.gaze ? "read" : null);
     const held: Rest | null = phone && (upright || seated) && !w.fleeing && !w.dodge && !w.watch ? (phone === "call" ? "call" : "phone") : null;
     const free = upright && !held && !w.fleeing && !w.dodge && !w.cup && !w.carry && !w.watch && !m?.busy && (w.fidgetUntil ?? 0) <= this.time;
-    if (held) { if (!bear.doing || bear.doing === held) bear.hands(held, 1.2); else bear.drop(); }
+    if (w.quiet === "prayer" && upright && w.v < 0.15) { if (!bear.doing || bear.doing === "clasp") bear.hands("clasp", 1.2); else bear.drop(); }
+    else if (held) { if (!bear.doing || bear.doing === held) bear.hands(held, 1.2); else bear.drop(); }
     else if (bear.doing && !free) bear.drop();
     else if (free && !w.floored && this.dust > 0.5 && who.is.bold < 0.72) {
       // (a dust storm: a hand over the nose and mouth, all but the hardiest)
@@ -2141,7 +2147,7 @@ export class Crowd {
   private phoning(w: Walker, dt: number): void {
     const who = w.persona;
     if (who.own !== "phone") return;
-    const now = this.time, can = (w.mode === "walk" || w.mode === "stand") && !w.fleeing && now >= (w.late ?? 0) && !w.watch && !w.eyes && !w.near2 && !(w.seat && (w.seatIn !== undefined || w.seatUp)) && !w.carry && !w.cup;
+    const now = this.time, can = !w.quiet && (w.mode === "walk" || w.mode === "stand") && !w.fleeing && now >= (w.late ?? 0) && !w.watch && !w.eyes && !w.near2 && !(w.seat && (w.seatIn !== undefined || w.seatUp)) && !w.carry && !w.cup;
     if (w.phone) {
       // (put away to cross a road, if it's being read; and when somebody they know turns up)
       if (!can || now > (w.phoneTill ?? 0) || (w.phone === "read" && (w.onRoad || (w.mode === "walk" && !who.reads)))) { w.phone = null; w.phoneNext = now + 15 + 70 * Math.random(); }

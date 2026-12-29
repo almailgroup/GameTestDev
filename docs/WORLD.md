@@ -158,7 +158,10 @@ out in the small hours and the midday heat, most in the evening.
   shopping bag or a coffee, and go on to something else.
 - **The five prayers** (`src/world/life/prayer.ts`: Kuwait's angles, and the game's own sun): from a
   while before each, most of the men drop what they're about and make for the nearest mosque; they
-  stay in till it's over and come out together.
+  stay in till it's over and come out together. Inside (`interiors/visits.ts`) they leave their shoes on the racks by
+  the hall (`shoesLeft.ts` draws the very pairs; `Character.feet` is who's barefoot, the player too), go round by
+  the back and sides, and stand in rows on the carpet's own lines (`walk.ts` `ROW`): one before the mihrab, then side
+  by side from the middle, a new row once the last is full.
 - **Ramadan** (`src/world/life/season.ts`; the setting `world.season`): the curves of who's out and what for change
   with it, by the day's own dawn and sunset. By day there's no cup in anybody's hand and no café is wanted;
   a quarter of an hour either side of sunset hardly anybody's out; cafés are wanted till after two. The street arches

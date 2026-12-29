@@ -9,6 +9,9 @@ type P2 = [number, number];
 /** a grid: its corner (world x, z), its squares each way and their size, m; and which of them are clear (0: not; else which of the floor's parts it's in, 1 … 255: there's a way between any two squares of a part) */
 export interface Walk { x0: number; z0: number; n: number; h: number; c: number; free: Uint8Array }
 
+/** a mosque's carpet, m: how far from the wall whoever leads stands, from row to row, and from one man's middle to the next's (a niche of the carpet: shoulder to shoulder) */
+export const ROW = { lead: 2.5, deep: 1.2, wide: 0.6 } as const;
+
 /** half a person's width, and a bit; the grid's cells, m */
 const WIDE = 0.24, CELL = 0.2;
 
@@ -149,6 +152,18 @@ export class WalkGrid {
     const w = this.way(ax, az, bx, bz);
     for (const [k, v] of was) f[k] = v;
     return w;
+  }
+  /** `find` something with some of the floor out of bounds: rectangles, each before (`fore`), behind and to the sides of a point somebody faces `yaw` at */
+  without<T>(there: readonly { x: number; z: number; yaw: number; fore: number; back: number; side: number }[], find: () => T): T {
+    const f = this.free, n = this.n, was: [number, number][] = [];
+    for (const q of there) {
+      const s = Math.sin(q.yaw), c = Math.cos(q.yaw), r = Math.hypot(Math.max(q.fore, q.back), q.side);
+      for (let j = Math.max(0, this.j(q.z - r)); j <= Math.min(this.h - 1, this.j(q.z + r)); j++) for (let i = Math.max(0, this.i(q.x - r)); i <= Math.min(n - 1, this.i(q.x + r)); i++) {
+        const k = j * n + i, dx = this.x(i) - q.x, dz = this.z(j) - q.z, on = dx * s + dz * c;
+        if (f[k] && on < q.fore && on > -q.back && Math.abs(dx * c - dz * s) < q.side) { was.push([k, f[k]!]); f[k] = 0; }
+      }
+    }
+    try { return find(); } finally { for (const [k, v] of was) f[k] = v; }
   }
   private has(x: number, z: number): boolean { const i = this.i(x), j = this.j(z); return i >= 0 && j >= 0 && i < this.n && j < this.h; }
   /** can somebody be at b, and get there straight from a (wherever they are)? */

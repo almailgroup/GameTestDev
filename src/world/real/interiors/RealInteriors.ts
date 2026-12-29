@@ -78,7 +78,7 @@ export interface DoorInfo {
   ready: boolean;
   open(): void;
 }
-export interface SpotInfo { kind: string; x: number; y: number; z: number; yaw: number; room: string; shop: string | null }
+export interface SpotInfo { kind: string; x: number; y: number; z: number; yaw: number; room: string; shop: string | null; up?: number }
 
 interface In { built: BuiltStorey; meshes: StoreyMeshes | null; bodies: unknown[]; doors: Door[] }
 interface Open {
@@ -591,7 +591,7 @@ export class RealInteriors {
   spotsNear(x: number, z: number, r: number, kinds?: readonly string[]): SpotInfo[] {
     const out: { s: BuiltSpot; d: number }[] = [];
     for (const p of this.opens.values()) if (p.shown) for (const e of p.storeys.values()) for (const s of e.built.spots) { const d = Math.hypot(s.x - x, s.z - z); if (d <= r && (!kinds || kinds.includes(s.kind))) out.push({ s, d }); }
-    return out.sort((a, b) => a.d - b.d).map(({ s }) => ({ kind: s.kind, x: s.x, y: s.y, z: s.z, yaw: s.yaw, room: s.room, shop: s.shop }));
+    return out.sort((a, b) => a.d - b.d).map(({ s }) => ({ kind: s.kind, x: s.x, y: s.y, z: s.z, yaw: s.yaw, room: s.room, shop: s.shop, up: s.up }));
   }
 
   /** the room at a point, if it's in a building that's open: its kind, its floor's and ceiling's levels, its outline (world x, z) */

@@ -94,6 +94,7 @@ kind and its `shop`:
 | `browse` | before a shelf, a rail, a fridge |
 | `table`, `seat` | a chair at a table; a sofa's or a diwaniya's seat |
 | `prayer` | a place in a mosque's row, facing Mecca (within 8°, square to the wall that looks there) |
+| `shoes` | before a mosque's shoe racks, a place on them each (`up`: how high its shelf is) |
 | `tap` | a basin, an ablution tap |
 | `desk`, `work`, `bed` | a desk; a bench, a barber's side of the chair, a cooker; a bed |
 

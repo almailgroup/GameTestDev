@@ -125,6 +125,7 @@ import { Rest } from "../../game/body/Rest";
 import { Roadside } from "../../game/body/Roadside";
 import { Gestures } from "../../game/body/Gestures";
 import { join, kd, T as both } from "../../game/services/text";
+import { ShoesLeft } from "./interiors/shoesLeft";
 import { Visits } from "./interiors/visits";
 import { allBays } from "./roadside/stations";
 import { pierClear } from "./piers";
@@ -423,10 +424,13 @@ export async function startReal(s: Shared): Promise<void> {
   // (who's about goes by the neighbourhood and the hour too, and the people with names are at their places)
   crowd.whereAt = residentsAt(peopleAt(rw, sites, () => isCool(env.weather), () => env.now.dust > 0.2), { hour: () => env.timeOfDay, out: () => crowd.people.filter(themselves).map(w => w.c.params) });
   crowd.fill(lifeOn ? quality.crowd : 0, 1);
+  // (and who prays in a mosque leaves his shoes on its racks, you as well)
+  const inside = rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25), () => crowd.now, () => (drive.driving ? null : player.character.root.position)) : null;
+  const shoesLeft = rooms && inside ? new ShoesLeft(scene, { rooms, visits: inside, kit: () => assets.people?.kit ?? null, compile: o => renderer.compileAsync(o, camera, scene), you: () => ({ character: player.character, free: !drive.driving && !player.swimming }) }) : null;
   const life = new CityLife(crowd, {
     ground: peopleGround, sense: peopleSense, sight: peopleSight, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),
     // (in at the buildings' real doors, and about in the ones that are open)
-    indoors: rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25), () => crowd.now) : null,
+    indoors: inside, shoes: shoesLeft?.left,
     land: (x, z) => rw.coastAt(x, z) > 1.5, paved: (x, z) => !!realLife?.paved(x, z),
     yours: (to, x, z, r) => drive.standing(to, x, z, r),
   });
@@ -1056,6 +1060,7 @@ export async function startReal(s: Shared): Promise<void> {
     airfield?.update(focus, camera, pipeline.renderHeight, bodies);
     bayCars.update(raw, focus.x, focus.z);
     rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.near(pp, 40));
+    shoesLeft?.update(pp);
     campFires.update(paused ? 0 : raw * timeScale, pp, env.timeOfDay, env.now.windX * env.now.wind * 0.1, env.now.windZ * env.now.wind * 0.1);
     sitesMax = Math.max(sitesMax * 0.995, sitesMs);
 
