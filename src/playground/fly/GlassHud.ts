@@ -44,10 +44,11 @@ export class GlassHud {
         uniform sampler2D uPic; uniform vec3 uEye; uniform float uGlow; varying vec3 vP;
         void main() { vec3 d = vP - uEye; if (d.z < 0.05) discard; vec2 at = vec2(-d.x, d.y) / d.z, uv = vec2(0.5 + at.x / ${(2 * HALF).toFixed(6)}, 0.5 + (at.y + ${DOWN.toFixed(6)}) / ${(2 * HALF).toFixed(6)});
           float a = texture2D(uPic, uv).a;
-          // (and the pane itself, the least bit green)
-          gl_FragColor = vec4(vec3(0.05, 0.95, 0.24) * a * uGlow + vec3(0.004, 0.014, 0.008) * uGlow, 0.05 + a * 0.85);
+          gl_FragColor = vec4(vec3(0.0, 1.0, 0.1) * uGlow, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+          // (over what's behind, as much as there's a line there; and the pane itself, the least bit darker)
+          a *= 0.94; gl_FragColor = vec4(gl_FragColor.rgb * a, 0.035 + a * 0.965);
         }`,
     });
     for (const n of ["canopy", "screen", "hud"]) jet.part(n)?.traverse(o => { if (o instanceof THREE.Mesh && (o.material as THREE.Material).transparent) this.panes.push(o); });
@@ -81,8 +82,8 @@ export class GlassHud {
 
   /** `eye`: where the camera is, in the plane's own frame */
   update(eye: THREE.Vector3, s: GlassTold, t: number): void {
-    const { g, n } = this, k = n / (2 * HALF) * D; /* px a degree, near the middle */ this.eye.value.copy(eye); this.material.uniforms.uGlow!.value = 1.15 - 0.65 * ENV.night.value;
-    const cx = n / 2, cy = n * (1 - onPicture(0, 0)[1]), W = this.wide, size = Math.min(1.15, W * 0.145) * k, mid = (this.low + Math.min(this.high, 2)) / 2;
+    const { g, n } = this, k = n / (2 * HALF) * D; /* px a degree, near the middle */ this.eye.value.copy(eye); this.material.uniforms.uGlow!.value = 0.42 + 0.02 * ENV.night.value;
+    const cx = n / 2, cy = n * (1 - onPicture(0, 0)[1]), W = this.wide * (CLEAR[this.jet.model.id] ?? 0.96), size = Math.min(1.15, this.wide * 0.155) * k, mid = (this.low + Math.min(this.high, 2)) / 2;
     const X = (deg: number) => cx + deg * k, Y = (deg: number) => cy - deg * k;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, n, n); g.strokeStyle = g.fillStyle = "#fff"; g.lineWidth = Math.max(1.5, 0.085 * k); g.lineCap = "round"; g.textBaseline = "middle"; g.font = `600 ${size.toFixed(1)}px Inter, "DejaVu Sans Mono", monospace`;
     const say = (w: string, x: number, y: number, align: CanvasTextAlign = "left") => { g.textAlign = align; g.fillText(w, x, y); };
@@ -124,6 +125,8 @@ export class GlassHud {
   dispose(): void { this.seen = false; for (const m of this.glass) m.removeFromParent(); this.own.removeFromParent(); this.own.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.texture.dispose(); this.material.dispose(); }
 }
 const clamp = THREE.MathUtils.clamp;
+/** how much of the pane's width there is between what holds it, as the seat sees it */
+const CLEAR: Partial<Record<string, number>> = { f16: 0.8, f18: 0.84 };
 /** what the board before it hides of the pane's foot from the seat: nothing's written lower than this, degrees */
 const HIDDEN: Partial<Record<string, number>> = { f15: -5.4, a10: -10.5 };
 /** the F/A-18F's: half its width; its foot, up and ahead; its top */
