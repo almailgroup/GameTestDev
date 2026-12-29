@@ -10,7 +10,7 @@ import { FootMap, REACH } from "../src/playground/crowd/footmap";
 import { bond, greeting } from "../src/playground/crowd/social";
 import { Bodies, Boxes, steer, Way, type Footing, type Goer, type Stride } from "../src/playground/crowd/steer";
 import type { Crossing } from "../src/playground/crowd/walks";
-import { declination, leadFor, PRAYERS, prayerPull, prayerTimes, STAY } from "../src/world/life/prayer";
+import { declination, leadFor, PRAYERS, prayerPull, prayerTimes, STAY, stayFor } from "../src/world/life/prayer";
 import type { Hangout } from "../src/world/kuwait/metro/hangouts";
 import { splitAtJunctions } from "../src/world/traffic/roadnet";
 import { Traffic } from "../src/world/traffic/Traffic";
@@ -501,18 +501,19 @@ describe("a day in the quarter", () => {
     return { n, h, q };
   };
 
-  it("before Maghrib the mosque fills; nobody comes out till the prayer's over, and then they do, together", () => {
-    const maghrib = prayerTimes().maghrib, { n, q } = goIns(maghrib - 1.4, 1.4 * 120 + 20);
+  it("before a prayer the mosque fills; nobody comes out till it's over, and then they do, together", () => {
+    const dhuhr = prayerTimes().dhuhr, stay = stayFor(120), { n, q } = goIns(dhuhr - 1.4, 1.4 * 120 + 20);
     const p = [...(q.life as unknown as { places: Map<number, { what: string; inside: number }[]> }).places.values()].flat().find(o => o.what === "mosque")!;
-    expect(n.mosque ?? 0, JSON.stringify(n)).toBeGreaterThan(5);
+    expect(n.mosque ?? 0, JSON.stringify(n)).toBeGreaterThan(4);
     expect(p.inside).toBeGreaterThan(2);
     let full = p.inside;
-    // the prayer (a third of an hour: forty seconds), and a minute after
-    for (let t = 20; t < STAY * 120 - 2; t += 0.05) { q.step(0.05, maghrib + t / 120); expect(p.inside).toBeGreaterThanOrEqual(full); full = p.inside; }
+    // the call and the prayer (as many real minutes as they take), and a minute after
+    for (let t = 20; t < stay * 120 - 2; t += 0.05) { q.step(0.05, dhuhr + t / 120); expect(p.inside).toBeGreaterThanOrEqual(full); full = p.inside; }
     expect(full).toBeGreaterThan(6);
-    // (the emptiest it gets: with the day this quick, people are soon setting out for Isha)
+    // (never the whole street of them)
+    expect(full).toBeLessThanOrEqual(24);
     let least = full;
-    for (let t = STAY * 120; t < STAY * 120 + 70; t += 0.05) { q.step(0.05, maghrib + t / 120); least = Math.min(least, p.inside); }
+    for (let t = stay * 120; t < stay * 120 + 60; t += 0.05) { q.step(0.05, dhuhr + t / 120); least = Math.min(least, p.inside); }
     expect(least).toBeLessThan(full * 0.35);
     // and in the middle of the morning hardly anyone goes
     expect(goIns(9, 150).n.mosque ?? 0).toBe(0);
@@ -750,7 +751,8 @@ describe("late for the bus", () => {
     q.crowd.people.forEach((w, i) => { w.persona = { ...w.persona, elder: i % 4 === 0, is: { ...w.persona.is, hurry: i % 2 ? 0.95 : 0.2 }, gait: { ...w.persona.gait, runs: (["trot", "jog", "dash"] as const)[i % 5 % 3]!, run: [2.75, 3.3, 4.1][i % 5 % 3]! } }; });
     const ran = new Map<Walker, number>(), walked = new Map<Walker, number>();
     for (let t = 0; t < 900; t += 0.05) {
-      q.step(0.05, 18);
+      // (not while they're at Maghrib)
+      q.step(0.05, 16.8);
       for (const w of q.crowd.people) {
         const k = task(w);
         if (w.away || k?.kind !== "trip" || k.thinking || w.mode !== "walk" || w.fleeing) continue;

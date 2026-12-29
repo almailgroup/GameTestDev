@@ -17,6 +17,10 @@ import { detailAt, type Detail } from "./far/detail";
 import { FarGround } from "./far/FarGround";
 import { FarTowns } from "./far/FarTowns";
 import { Fly } from "../../playground/fly/Fly";
+import { repaintBoard } from "./blocks/textures";
+import { loadMosques, type Mosques } from "./mosques";
+import { PrayerCars } from "./life/prayerCars";
+import { savedDay, Today } from "../../game/season/today";
 import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
 import { loadCharacters } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
@@ -220,6 +224,10 @@ export async function startReal(s: Shared): Promise<void> {
   const settings = load();
   world.setGravity(settings.gravity);
   status.textContent = "Loading Kuwait…";
+  // (the date: the sun, and the prayers' times by it. And where the mosques are, for the call)
+  const today = new Today(env, repaintBoard, savedDay(typeof localStorage === "undefined" ? null : localStorage));
+  let mosques: Mosques | null = null;
+  void loadMosques().then(m => { mosques = m; });
   // (the real tiles, or, with ?fixture=1 or before they're built, the made-up ones)
   let source = await loadRealSource(devOption("fixture") === "1").catch(e => { console.warn("real tiles", e); return null; });
   let note = "";
@@ -408,6 +416,10 @@ export async function startReal(s: Shared): Promise<void> {
   // (the bags, cups and phones in their hands)
   const carried = new Carried(scene, quality.crowd + 8);
   realLife = new RealLife({ scene, world: rw, traffic, life, foot, lamps, solids, hour: () => env.timeOfDay, mobile: quality.mobile });
+  // (those who come to a prayer by car)
+  const prayerCars = new PrayerCars(() => mosques, env);
+  traffic.stopsBy = (x, z) => prayerCars.stops(x, z);
+  realLife.parking.more = (x, z) => prayerCars.parked(x, z);
   const parked = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
   parked.standOn = s => (s.ground ? standAt : null);
   // (those by you in full, see-through windows and all, before you get to them)
@@ -506,6 +518,7 @@ export async function startReal(s: Shared): Promise<void> {
     bustleAt: (x, z) => { if (camps?.company) return 0; let n = 0; for (const w of crowd?.people ?? []) { const q = w.c.root.position; if ((q.x - x) ** 2 + (q.z - z) ** 2 < 60 * 60) n++; } return Math.min(1, n / 14); },
     // (at a camp it's the few by its fire that are heard, low, not a street's crowd)
     company: () => camps?.company ?? 0,
+    mosques: () => mosques,
     urbanAt: (x, z) => { const [i, j] = tileOf(x, z), k = tileKey(i, j); let u = urbanCache.get(k); if (u === undefined) urbanCache.set(k, u = urbanAt(x, z)); return u; },
   });
   // (rain, and thunder after its lightning)
@@ -901,6 +914,7 @@ export async function startReal(s: Shared): Promise<void> {
     ferry?.update(raw * (paused ? 0 : timeScale), game && !paused && !drive.driving && !hold, drive.prompting || drive.driving || phone.out || phone.shown);
     fly?.update(raw, game && !paused && !hold, drive.prompting || drive.driving || !!drive.boarding || !!ferry?.prompting || !!ferry?.riding || !!services?.riding || atDoor || phone.out || phone.shown || !!things?.busy || !!rest?.resting || !!folk?.on || !!trouble?.yielded || !!body?.picking);
     services?.early(raw * (paused ? 0 : timeScale), real, game && !paused && !hold);
+    if (services) today.set(services.services.clock.day);
     // the doors (and the lifts) to hand: E, Y or the button
     const byDoor = atDoor && !drive.prompting && !riding && !fly?.prompting && !ferry?.prompting && game && !paused && !hold;
     if (byDoor && (input.tapped("KeyE") || input.padTapped("Y"))) rooms!.act(player.character.root.position);

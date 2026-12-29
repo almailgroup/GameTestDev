@@ -224,7 +224,7 @@ export class Visits implements Indoors {
           tries++;
           const w = g.way(on[0], on[1], px, pz);
           if (!w) continue;
-          const [a, b] = does.secs[k]!, secs = a + rnd() * (b - a);
+          const [a, b] = does.secs[k]!, secs = how.secs ?? a + rnd() * (b - a);
           go(w, { yaw: s.yaw, secs, ...(SITS.has(s.kind) ? { seat: [s.x, s.z] as P2 } : {}), still: s.kind === "prayer" });
           keep(s, secs);
           spots.splice(spots.indexOf(s), 1);
@@ -237,7 +237,7 @@ export class Visits implements Indoors {
       const s = this.stands(st, g, from, room?.ring ?? st.rooms.find(r => inRing(from[0], from[1], r.ring))?.ring, rnd), w = s && g.way(from[0], from[1], s.x, s.z);
       if (!s || !w) return null;
       // (at prayers: standing with the rest)
-      const row = does === DOES.mosque ? st.spots.find(q => q.kind === "prayer") : undefined, [a, b] = row ? does.secs[0]! : STANDS, secs = a + rnd() * (b - a);
+      const row = does === DOES.mosque ? st.spots.find(q => q.kind === "prayer") : undefined, [a, b] = row ? does.secs[0]! : STANDS, secs = (row && how.secs) || a + rnd() * (b - a);
       go(w, { yaw: row?.yaw ?? s.yaw, secs, still: !!row });
       keep({ x: s.x, y: floorOf(st), z: s.z }, secs);
     }

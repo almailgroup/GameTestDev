@@ -27,7 +27,7 @@ export interface Visit extends Inside {
 }
 
 /** how somebody comes in: from the step in front of the door at `front`; with somebody who's in there before them, and is making for (or at) `beside`; on through, to a room at the back (`aside`) */
-export interface Coming { front?: [number, number]; beside?: [number, number]; aside?: boolean }
+export interface Coming { front?: [number, number]; beside?: [number, number]; aside?: boolean; /** how long they'll be at what they came for, s (not said: as long as people are) */ secs?: number }
 
 export interface Indoors {
   /** the real door nearest (x, z), within `r` m: its middle, and the way out */

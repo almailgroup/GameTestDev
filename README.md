@@ -174,7 +174,10 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     going by each have an engine and tyres of their own, their pitch dropping as they pass. Your own
     has its engine (a V8, a six, a four, a diesel or an electric motor, by what it really has), its
     starter, its door, a horn, tyres that crunch on gravel and squeal when they slide; and on foot
-    your steps sound on paving or sand. Nearly all of it is recordings, built into loops by
+    your steps sound on paving or sand. At the day's five prayer times, worked out for Kuwait City from
+    the date (`src/world/life/prayer.ts`: the mosques' boards and the phone's weather app say the same),
+    the mosques about you call to prayer, faint and dull from far off and clear as you come nearer
+    (`CallToPrayer.ts`; a volume of its own on the Sound page, down to off). Nearly all of it is recordings, built into loops by
     `tools/audio/build.py`. Each is heard from its side. `N` (or the speaker in a phone's top bar,
     or the menu's Sound page) turns it off and on; it starts with your first click, tap or key
     (browsers ask for one), fades down while the game is paused and stops while the tab is hidden.
@@ -804,5 +807,5 @@ and **Readex Pro** (© 2019 The Readex Pro Project Authors), under the same lice
 
 The sounds (`public/assets/audio/`) are cut from field recordings on [Freesound](https://freesound.org),
 all released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (no attribution needed; given
-anyway), and modified: mixed to mono, levelled, cut to loops, re-encoded. Every one is listed in
+anyway), and modified: mixed to mono, levelled, cut to loops, re-encoded (the calls to prayer aren't cut: each is whole, at its own pace and pitch). Every one is listed in
 [`public/assets/audio/CREDITS.md`](public/assets/audio/CREDITS.md).

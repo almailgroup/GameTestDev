@@ -7,8 +7,8 @@ import type { Hangout, What } from "../../world/kuwait/metro/hangouts";
 import type { Road } from "../../world/traffic/roads";
 import type { Light } from "../../world/traffic/signals";
 import { activityWeight } from "../../world/life/rhythm";
-import { leadFor, prayerPull, PRAYERS, type Prayer } from "../../world/life/prayer";
-import { carries, company, staysFor, wants, whatOf, type Who } from "./agenda";
+import { callFor, leadFor, prayerPull, PRAYERS, stayFor, TODAY, type Prayer } from "../../world/life/prayer";
+import { atPrayer, carries, company, staysFor, wants, whatOf, type Who } from "./agenda";
 import type { Crowd, Director, Persona, Walker } from "./Crowd";
 import type { FootMap } from "./footmap";
 import type { Indoors, Inside, Leg, Visit } from "./indoors";
@@ -97,6 +97,8 @@ const WINDOWS: ReadonlySet<string> = new Set(["shop", "mall", "souq", "eat", "ca
 const GONE = 150, LOST = 84;
 /** how long somebody's kept inside for your watching the door, before they've left some other way, s */
 const KEPT = 20;
+/** the most of them who are at the mosque at once, as a share of everybody */
+const AT_PRAYER = 0.35;
 /** where somebody waits by a door for the others: how far to one side of the step in front of it, how far out, m; and how far off it they're out of the way */
 const ASIDE = [[1.4, 0.3], [-1.4, 0.3], [1.2, 1.2], [-1.2, 1.2], [2.2, 0.4], [-2.2, 0.4], [0.6, 1.8], [-0.6, 1.8]] as const, CLEAR = 1;
 /** and how long somebody done in there waits for whoever they came with, s */
@@ -517,17 +519,18 @@ export class CityLife implements Director {
     }
   }
 
+  private pullAt(hour: number): ReturnType<typeof prayerPull> { const s = this.hourSecs; return prayerPull(hour, leadFor(s), TODAY.times, callFor(s), stayFor(s)); }
   /** The hour, and how fast the day's going (for how early people set out for the prayers). */
   private clockOn(dt: number, hour: number): void {
     this.hour = hour;
-    if ((this.pullIn -= dt) <= 0) { this.pullIn = 0.25; this.pull = prayerPull(hour, leadFor(this.hourSecs)); }
+    if ((this.pullIn -= dt) <= 0) { this.pullIn = 0.25; this.pull = this.pullAt(hour); }
     if (Number.isNaN(this.hourWas)) this.hourWas = hour;
     this.hourAt += dt;
     if (this.hourAt < 4) return;
     let d = hour - this.hourWas;
     if (d < -12) d += 24;
-    // (the clock set by hand, or stood still: a day of 48 minutes)
-    if (d > 1e-4 && d < 0.5) this.hourSecs = this.hourAt / d; else this.hourSecs = 120;
+    // (the clock set by hand: a day of 48 minutes; stood still: a prayer's only as long as it is, or it'd never end)
+    if (d > 1e-4 && d < 0.5) this.hourSecs = this.hourAt / d; else this.hourSecs = Math.abs(d) < 1e-6 ? 3600 : 120;
     this.hourWas = hour;
     this.hourAt = 0;
   }
@@ -675,6 +678,10 @@ export class CityLife implements Director {
     const who = this.who(w), p = w.c.root.position;
     if (who.immodest) return false;
     if (bond(w.seed + 13, PRAYERS.indexOf(this.pull.next) * 104729 + 5) > (who.woman ? 0.2 : who.elder ? 0.92 : who.kind === "jogger" ? 0.3 : 0.74)) return false;
+    // (not everybody: the streets go on)
+    let ins = 0;
+    for (const o of this.crowd.people) if (task(o)?.at?.what === "mosque" || task(o)?.goal?.place?.what === "mosque") ins++;
+    if (ins >= Math.max(5, this.crowd.people.length * AT_PRAYER)) return false;
     let best: Place | null = null, bd = 170;
     for (const q of this.placesNear(p.x, p.z, 170)) {
       if (q.what !== "mosque" || q.h.kind !== "enter" || (q.checked && !q.ok) || now < q.later || q.inside >= q.h.room) continue;
@@ -815,7 +822,7 @@ export class CityLife implements Director {
   private outOfDoor(w: Walker): boolean {
     const who = this.who(w), rnd = this.rnd;
     let total = 0;
-    const near: Place[] = [], ws: number[] = [], over = !this.pull.pray && prayerPull(this.hour - 0.3).pray;
+    const near: Place[] = [], ws: number[] = [], over = !this.pull.pray && this.pullAt(this.hour - 0.3).pray;
     for (const p of this.placesNear(this.px, this.pz, 95)) {
       if (p.h.kind !== "enter" || p.h.shut || (p.checked && !p.ok) || this.crowd.now - p.let < 5 || this.crowd.now < p.later) continue;
       const d = Math.hypot(p.x - this.px, p.z - this.pz);
@@ -1369,7 +1376,7 @@ export class CityLife implements Director {
   private choose(w: Walker, from: Access[]): Goal | null {
     const p = w.c.root.position, who = this.who(w), kind = w.persona.kind, rnd = this.rnd, now = this.crowd.now;
     const size = w.party ? this.parties.get(w.party)?.who.length ?? 1 : 1, last = this.lately.get(w), wet = minds(w) ? 1 - 0.9 * Math.min(1, this.rain * 1.6) : 1 - 0.4 * this.rain;
-    const near = this.placesNear(p.x, p.z, FAR).filter(q => q !== last && !q.h.shut && now >= q.later && !(q.checked && !q.ok));
+    const near = this.placesNear(p.x, p.z, FAR).filter(q => q !== last && !q.h.shut && now >= q.later && !(q.checked && !q.ok) && !(q.h.kind === "enter" && this.keeperOut(q)));
     const by = new Map<What | null, { w: number; sum: number; list: Place[]; ks: number[] }>();
     const groups = new Set<number>();
     for (const q of near) if (q.h.group !== undefined && q.who.length) groups.add(q.h.group);
@@ -1403,6 +1410,9 @@ export class CityLife implements Director {
     }
     return this.elsewhere(w, from);
   }
+
+  /** the shop's quiet for a few minutes: its keeper's gone to pray */
+  private keeperOut(q: Place): boolean { const { pull } = this; return (pull.pray || pull.go > 0) && atPrayer(q.what, Math.round(q.h.x + q.h.z * 3), PRAYERS.indexOf(pull.next), pull); }
 
   /** Somewhere along the pavements a minute or two's walk off, near enough to you. */
   private elsewhere(w: Walker, from: Access[]): Goal | null {
@@ -1631,6 +1641,9 @@ export class CityLife implements Director {
     this.crowd.stay(w, stop.secs, stop.yaw);
   }
 
+  /** How long somebody who's come to pray is in there, s: till the prayer's over, and a moment more or less than the next man; undefined: it isn't time. */
+  private amen(): number | undefined { const { pray, left, go } = this.pull; return pray ? Math.min(420, left * this.hourSecs) + this.rnd() * 16 : go > 0 ? Math.min(300, stayFor(this.hourSecs) * this.hourSecs) + 20 + this.rnd() * 20 : undefined; }
+
   /** They've gone in: out of sight till they've done what they came for. */
   private inside(w: Walker, t: Task): void {
     const p = t.at!, door = t.door!, real = this.probes.indoors, by = t.kind === "with";
@@ -1640,7 +1653,7 @@ export class CityLife implements Director {
       const lead = by ? this.leads(w) : null, lt = lead && task(lead), off = by && (lt?.at !== p || !!lt.out || this.leaving(lead!, lt));
       const stop = lt?.visit?.legs.slice(Math.max(0, lt.leg! - 1)).find(l => l.stop);
       // (a mosque's hall is the men's: a woman goes on to the women's, out of sight)
-      const visit = off ? null : real.visit(door.ix, door.iz, p.what, this.rnd, { front: [door.fx, door.fz], beside: by ? stop?.stop?.seat ?? (stop ? [stop.x, stop.z] : [door.ix, door.iz]) : undefined, aside: p.what === "mosque" && w.c.params.sex === "female" });
+      const visit = off ? null : real.visit(door.ix, door.iz, p.what, this.rnd, { front: [door.fx, door.fz], beside: by ? stop?.stop?.seat ?? (stop ? [stop.x, stop.z] : [door.ix, door.iz]) : undefined, aside: p.what === "mosque" && w.c.params.sex === "female", secs: p.what === "mosque" ? this.amen() : undefined });
       if (visit) {
         this.tally.ins++;
         p.inside++;

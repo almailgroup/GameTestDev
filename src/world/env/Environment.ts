@@ -70,8 +70,8 @@ export const WEATHER_NAMES: Record<WeatherName, string> = {
 /** Weather to dress warmly in: nobody's in the shade of a wall from the sun, windows are up. */
 export const isCool = (w: WeatherName): boolean => w === "winter" || w === "storm" || w === "overcast" || w === "mist";
 
-/** Kuwait's latitude; the sun's tilt (near an equinox: the day runs from about 05:50 to 17:50); the hour of high noon */
-const LAT = 29.3 * Math.PI / 180, TILT = 2 * Math.PI / 180, NOON = 11.85;
+/** Kuwait's latitude */
+const LAT = 29.3 * Math.PI / 180;
 const SHADOW = 45;
 /** the sky's north pole (x east, z south) */
 const POLE = new THREE.Vector3(0, Math.sin(LAT), -Math.cos(LAT));
@@ -295,6 +295,9 @@ export class Environment {
     return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   }
 
+  /** the sun's day: its tilt (degrees), the hour it's highest, and when it rises and sets. Near an equinox till it's told the date's (world/life/prayer.ts `TODAY`) */
+  sunDay: { tilt: number; noon: number; rise: number; set: number } = { tilt: 2, noon: 11.85, rise: 5.78, set: 17.92 };
+
   /** where a light that circles the sky stands, `hours` after its high point */
   private circle(hours: number, tilt: number, out: THREE.Vector3): THREE.Vector3 {
     const h = hours / 24 * Math.PI * 2;
@@ -324,8 +327,9 @@ export class Environment {
     const wl = Math.hypot(w.windX, w.windZ) || 1;
 
     // ---- the sun and the moon -------------------------------------------------------------------
-    const sun = this.circle(this.timeOfDay - NOON, TILT, this.sunDir);
-    const moon = this.circle(this.timeOfDay - NOON + 12.9, -0.2, this.moonDir);
+    const { noon, tilt, rise, set } = this.sunDay;
+    const sun = this.circle(this.timeOfDay - noon, tilt * Math.PI / 180, this.sunDir);
+    const moon = this.circle(this.timeOfDay - noon + 12.9, -0.2, this.moonDir);
     const day = smooth(-0.1, 0.1, sun.y);
     this.night = 1 - smooth(-0.12, 0.12, sun.y);
     const moonUp = smooth(-0.05, 0.12, moon.y) * (1 - day);
@@ -456,9 +460,9 @@ export class Environment {
 
     // ---- what the world's materials hear of it ------------------------------------------------------
     ENV.night.value = this.night;
-    // (the towers' crown lights and beacons: on at 18:00, off at 05:30, by the clock)
+    // (the towers' crown lights and beacons: on as the sun's down, off a quarter of an hour before it's up)
     const hr = this.timeOfDay;
-    ENV.crown.value = hr >= 12 ? smooth(17.84, 18, hr) : 1 - smooth(5.34, 5.5, hr);
+    ENV.crown.value = hr >= 12 ? smooth(set - 0.08, set + 0.08, hr) : 1 - smooth(rise - 0.44, rise - 0.28, hr);
     // (and their glow on the clouds' undersides over the city: less of it through dust)
     ENV.skylineGlow.value.w = ENV.crown.value * (1 - 0.5 * w.dust);
     ENV.time.value += dt;

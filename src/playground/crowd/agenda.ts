@@ -73,6 +73,15 @@ export function wants(what: What | null, who: Who, hour: number, heat = 1, pull 
   return Math.max(0, base) * (what ? KIND[who.kind][what] ?? 1 : 1) * calm * noon * elder;
 }
 
+/** the small shops: many a man who keeps one goes to pray himself */
+const SMALL = new Set<What | null>(["shop", "baqala", "souq"]);
+/** Has a small shop nobody going in just now, its keeper at his prayers? Some do each time, not always the same ones: `seed` the shop's own, `prayer` which one it is (0 … 4). */
+export function atPrayer(what: What | null, seed: number, prayer: number, pull: { go: number; pray: boolean }): boolean {
+  if (!SMALL.has(what) || (pull.go < 0.95 && !pull.pray)) return false;
+  const x = Math.sin((seed + prayer * 17.3) * 12.9898) * 43758.5453;
+  return x - Math.floor(x) < 0.45;
+}
+
 /** How long somebody's in there (or at it), s: a word at the baqala is quick, a film at the mall isn't (nor do you wait to see). */
 export function staysFor(what: What | null, rnd: () => number): number {
   const [a, b] = what === "baqala" ? [8, 22] : what === "shop" ? [12, 40] : what === "home" ? [25, 90] : what === "cafe" || what === "eat" ? [15, 45] : what === "coop" ? [20, 55] : what === "mosque" ? [6, 14] : [25, 80];

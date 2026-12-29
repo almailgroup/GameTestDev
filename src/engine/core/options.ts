@@ -40,6 +40,8 @@ export interface OptionValues {
   "sound.on": boolean;
   /** 0 … 1 */
   "sound.volume": number;
+  /** the call to prayer's own volume, 0 (off) … 1 */
+  "sound.prayer": number;
   /** how fast the view turns, × the game's own */
   "controls.mouse": number;
   "controls.touch": number;
@@ -106,6 +108,7 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "display.awake": [false, bool],
   "sound.on": [true, bool],
   "sound.volume": [0.8, num(0, 1)],
+  "sound.prayer": [1, num(0, 1)],
   "controls.mouse": [1, num(0.2, 3)],
   "controls.touch": [1, num(0.2, 3)],
   "controls.stick": [1, num(0.2, 3)],
