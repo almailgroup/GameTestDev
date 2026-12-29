@@ -254,9 +254,9 @@ export class Furnisher {
     return got;
   }
   /** in the middle of the room, or as near it as it'll go */
-  centre(item: Item, yaw: number, at: P2 = this.mid): boolean {
+  centre(item: Item, yaw: number, at: P2 = this.mid, gap = 0): boolean {
     const s = Math.sin(yaw), c = Math.cos(yaw);
-    for (const [a, b] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]] as const) if (this.put(item, at[0] + a - s * item.d / 2, at[1] + b - c * item.d / 2, yaw)) return true;
+    for (const [a, b] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]] as const) if (this.put(item, at[0] + a - s * item.d / 2, at[1] + b - c * item.d / 2, yaw, gap)) return true;
     return false;
   }
   corner(item: Item): boolean { return !!this.wall(item, (f, t) => -Math.min(t - item.w / 2, f.len - t - item.w / 2) * 10 + this.r()); }

@@ -7,7 +7,7 @@ import type { Player } from "../../engine/player/Player";
 import type { Crowd, Walker } from "../../playground/crowd/Crowd";
 import type { Hall } from "../../playground/crowd/CityLife";
 import type { FootMap } from "../../playground/crowd/footmap";
-import { eveningOfThem, seating, type Person, type Stay } from "../../world/real/diwaniyas/company";
+import { eveningOfThem, HANDING, handing, seating, type Person, type Stay } from "../../world/real/diwaniyas/company";
 import { eveningOf, TODAY } from "../../world/real/diwaniyas/keepers";
 import type { BuiltSpot, BuiltStorey } from "../../world/real/interiors/build";
 import { WalkGrid } from "../../world/real/interiors/walk";
@@ -76,6 +76,9 @@ class Room implements Hall {
     const mine = (s: BuiltSpot): boolean => inRing(s.x, s.z, room.ring);
     for (const s of st.spots) if ((s.kind === "seat" || s.kind === "table") && mine(s)) this.seats.push({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, up: s.up ?? 0.43, low: !!s.low, tight: s.kind === "table", tag: s.tag });
     this.mat = [d.x - d.nx * 0.95, d.z - d.nz * 0.95]; this.step = [d.x + d.nx * 1.0, d.z + d.nz * 1.0];
+    // (a corner nobody could be served in is nobody's place, as long as there are others)
+    const good = this.seats.filter(s => s.tight || handing(this.grid, { x: this.mat[0], z: this.mat[1] }, s));
+    if (good.length >= 5) this.seats.splice(0, this.seats.length, ...good);
     const c = st.spots.find(s => s.tag === "coffee" && mine(s));
     this.coffee = c ? { x: c.x, z: c.z } : null;
   }
@@ -205,6 +208,8 @@ export class Gathering {
       if (s.at === "off" && s.e && (s.t > 45 || s.t > 4 && Math.hypot(s.e.x - you.x, s.e.z - you.z) > 30 && !this.o.seen(s.e.x, s.e.z))) this.gone(s);
       // (left standing, whatever it was he got up for: he sits again)
       if (s.at === "up" && s.t > 6 && s !== this.up && s.who.role !== "host" && s.who.role !== "pours" && !this.goal.has(s) && !s.e!.busy) this.sitDown(s);
+      // (jostled up out of his place, not by his own doing: his cup's down, and he sits again)
+      if (s.at === "sat" && s.t > 1.5 && s.e && !s.e.w.seat && s.e.w.mode === "stand" && !s.e.busy) { const q = room.seats[s.seat]!; s.e.w.cup = undefined; s.had = -1; if (Math.hypot(s.e.x - q.x, s.e.z - q.z) < 1.3) this.sitDown(s); else { s.at = "up"; s.t = 5; } }
       // (stuck on the way for good: there, once nobody's looking)
       if ((s.at === "in" || s.at === "street") && s.t > 60 && !this.o.seen(s.e!.x, s.e!.z)) { this.gone(s); s.wait = 1; }
       if (s.had >= 0) s.had += dt;
@@ -507,7 +512,7 @@ export class Gathering {
     const legs = (who === "you" ? player.perch?.seat.low !== undefined : room.seats[who.seat]?.low) ? 0.12 : 0;
     // (before you, he keeps to the side away from the view: you see the cup go from hand to hand)
     const from = who === "you" && this.side ? [[-0.55 * this.side, 1.02], [-0.8 * this.side, 1.04], [-0.3 * this.side, 1.02]] as const : [];
-    for (const [a, d] of [...from, [0, 1.02], [0.4, 1.02], [-0.4, 1.02], [0.75, 1.05], [-0.75, 1.05], [1.1, 1.05], [-1.1, 1.05], [0.3, 1.3], [-0.3, 1.3], [1.4, 1.1], [-1.4, 1.1]] as const) {
+    for (const [a, d] of [...from, ...HANDING]) {
       const x = p.x + Math.sin(yaw + a) * (d + legs), z = p.z + Math.cos(yaw + a) * (d + legs);
       if (!room.grid.clear([x, z], [x, z])) continue;
       if (this.walk(s, x, z, () => {
@@ -519,6 +524,8 @@ export class Gathering {
         if (mine && !this.you.cup?.enough) mine.offer = true;
       })) return;
     }
+    // (no getting to him: he's left as he is a while)
+    if (who === "you") { this.rest = 25; this.you.poured = Math.max(1, this.you.poured); if (this.best()) this.o.tell("them", SIT_HERE); } else who.had = Math.max(0, who.had);
     this.back(s, J);
   }
   private back(s: Someone, J: NonNullable<Job>): void {

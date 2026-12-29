@@ -117,3 +117,13 @@ export function seating(places: readonly Place[], door: { x: number; z: number }
   by.forEach((i, k) => (k % 4 === 3 ? later : rest).push(i));
   return { eldest, host, pours, rest: [...rest, ...later, ...kept] };
 }
+
+/** where whoever pours can stand to hand somebody sitting his cup: how far round from straight before him, and how far off, the best first */
+export const HANDING: readonly (readonly [number, number])[] = [1, 1.05, 1.1, 1.15, 1.2, 1.3, 1.4, 1.5].flatMap(d => [0, 0.2, 0.4, 0.6, 0.75, 0.9, 1, 1.1, 1.25, 1.4].flatMap(a => (a ? [[a, d], [-a, d]] : [[a, d]]) as [number, number][]))
+  .sort((p, q) => far(p) - far(q));
+function far([a, d]: readonly [number, number]): number { return Math.abs(a) * 0.3 + Math.abs(d - 1.05) * 1.6; }
+/** where somebody would stand to hand him it, on ground that can be got to from the door (null: there's no room to) */
+export function handing(grid: { same(ax: number, az: number, bx: number, bz: number): boolean }, door: { x: number; z: number }, s: { x: number; z: number; yaw: number; low: boolean }): [number, number] | null {
+  for (const [a, d] of HANDING) { const l = d + (s.low ? 0.12 : 0), x = s.x + Math.sin(s.yaw + a) * l, z = s.z + Math.cos(s.yaw + a) * l; if (grid.same(door.x, door.z, x, z)) return [x, z]; }
+  return null;
+}

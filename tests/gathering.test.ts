@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { companyOf, eveningOfThem, seating, thereAt, type Place } from "../src/world/real/diwaniyas/company";
+import { companyOf, eveningOfThem, handing, seating, thereAt, type Place } from "../src/world/real/diwaniyas/company";
 import { keeperOf, keepsFrom, keepsNight, SORTS, type Keeper } from "../src/world/real/diwaniyas/keepers";
+import { keepsOf } from "../src/world/real/blocks/keeps";
+import { inside } from "../src/world/real/blocks/mesh";
+import { TILE } from "../src/world/real/geo";
+import { buildStorey } from "../src/world/real/interiors/build";
+import { WalkGrid } from "../src/world/real/interiors/walk";
+import { planned } from "./helpers/rooms";
 
 // Who comes to a diwaniya, when, and where they sit (src/world/real/diwaniyas/company.ts).
 const keepers: Keeper[] = [];
@@ -57,4 +63,26 @@ describe("where they sit", () => {
       expect(Math.hypot(last.x - e.x, last.z - e.z)).toBeLessThan(1.1);
     }
   });
+});
+
+describe("the rooms, with people in them", () => {
+  it("can be gone round with a pot of coffee: no part of the floor's shut off by what stands on it, and nearly everybody can be handed a cup", () => {
+    let seats = 0, served = 0;
+    for (const [i, j] of [[-12, 13], [9, 6], [5, 6]] as const) planned(i, j).local.forEach((l, n) => {
+      const k = l.plan && keeperOf(keepsOf(l.plan));
+      if (!k) return;
+      const st = buildStorey(l.plan!, 0, i * TILE, j * TILE, false)!, g = new WalkGrid(st.walk);
+      for (const r of st.rooms.filter(q => q.kind === "majlis")) {
+        const ring = Array.from({ length: r.ring.length / 2 }, (_, q) => [r.ring[q * 2]!, r.ring[q * 2 + 1]!] as [number, number]), here = st.spots.filter(s => s.kind === "seat" && inside(s.x, s.z, ring)), parts = new Map<number, { n: number; x: number; z: number }>();
+        if (here.length < 5) continue;
+        const { x0, z0, n: w, h, c, free } = st.walk;
+        for (let q = 0; q < w * h; q++) { const x = x0 + (q % w + 0.5) * c, z = z0 + (Math.floor(q / w) + 0.5) * c; if (free[q] && inside(x, z, ring)) { const p = parts.get(free[q]!); if (p) p.n++; else parts.set(free[q]!, { n: 1, x, z }); } }
+        const all = [...parts.values()].sort((a, b) => b.n - a.n), ok = here.filter(s => handing(g, all[0]!, { x: s.x, z: s.z, yaw: s.yaw, low: !!s.low })).length;
+        expect((all[1]?.n ?? 0) * c * c, `${i}_${j} ${n} ${k.sort}`).toBeLessThan(1);
+        expect(ok / here.length, `${i}_${j} ${n} ${k.sort}`).toBeGreaterThan(0.65);
+        seats += here.length; served += ok;
+      }
+    });
+    expect(served / seats).toBeGreaterThan(0.97);
+  }, 90000);
 });

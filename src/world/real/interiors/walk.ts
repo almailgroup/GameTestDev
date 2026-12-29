@@ -150,6 +150,8 @@ export class WalkGrid {
     for (const [k, v] of was) f[k] = v;
     return w;
   }
+  /** is there room to stand at b, on ground that can be got to from (or from by) a? */
+  same(ax: number, az: number, bx: number, bz: number): boolean { const p = this.on(ax, az); return p > 0 && this.has(bx, bz) && this.free[this.j(bz) * this.n + this.i(bx)] === p; }
   private has(x: number, z: number): boolean { const i = this.i(x), j = this.j(z); return i >= 0 && j >= 0 && i < this.n && j < this.h; }
   /** can somebody be at b, and get there straight from a (wherever they are)? */
   clear(a: P2, b: P2): boolean { return this.has(a[0], a[1]) && this.has(b[0], b[1]) && !!this.free[this.j(b[1]) * this.n + this.i(b[0])] && this.straight(a, b); }
