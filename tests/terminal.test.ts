@@ -2,11 +2,12 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { dataOf, draftOf, navOf, type TerminalData } from "../src/world/real/airport/data";
 import { lengthOf } from "../src/world/real/airport/escalator";
 import { Flights } from "../src/world/real/airport/flights";
-import { Folk, loop, type Soul } from "../src/world/real/airport/folk";
+import { Folk, loop, zone, type Soul } from "../src/world/real/airport/folk";
 import { G, toLocal, toWorld, TURN, U, type P2 } from "../src/world/real/airport/frame";
 import { kerbSpots } from "../src/world/real/airport/kerb";
 import { run, type NavFloor } from "../src/world/real/airport/nav";
 import { Offers } from "../src/world/real/airport/offers";
+import { signBoards } from "../src/world/real/airport/signs";
 
 let d: TerminalData, nav: NavFloor[];
 beforeAll(() => { d = dataOf(draftOf()); nav = d.nav.map(navOf); }, 60000);
@@ -27,6 +28,23 @@ describe("Terminal 2's floors", () => {
     const from: [P2, P2] = [[20, 150], [50, -20]], arrivals: P2 = [-140, 50];
     for (const q of d.queues) { const e = q.pts[q.pts.length - 1]!; expect(way(q.level, q.level ? (q.hall === "immi" ? arrivals : from[1]) : from[0], e), q.id).not.toBeNull(); }
     for (const p of d.places) if (/counter|tray|collect|belt|gate/.test(p.kind)) expect(nav[p.level]!.near(p.u, p.v, 1.6), `${p.of} ${p.kind}`).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("Terminal 2's halls", () => {
+  it("are furnished: no floor inside where you'd stand 13 m from anything", () => {
+    for (const n of nav) {
+      // (how far each open square is from the nearest thing, wall or line of people)
+      const { w, h, c } = n, D = new Float32Array(w * h).fill(1e9), near = (k: number, q: number, e: number) => { if (D[q]! + e < D[k]!) D[k] = D[q]! + e; };
+      for (let k = 0; k < c.length; k++) if (c[k] !== 2 && c[k] !== 5) D[k] = 0;
+      for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) { const k = j * w + i; near(k, k - 1, 1); near(k, k - w, 1); near(k, k - w - 1, 1.414); near(k, k - w + 1, 1.414); }
+      for (let j = h - 2; j > 0; j--) for (let i = w - 2; i > 0; i--) { const k = j * w + i; near(k, k + 1, 1); near(k, k + w, 1); near(k, k + w - 1, 1.414); near(k, k + w + 1, 1.414); }
+      for (let k = 0; k < c.length; k++) if (c[k] === 2 && D[k]! < 1e8) { const m = n.mid(k); if (D[k]! / 2 > 13) throw new Error(`bare at ${m[0].toFixed(0)},${m[1].toFixed(0)} (${zone(m[0], m[1], n.level)}): ${(D[k]! / 2).toFixed(1)} m`); }
+    }
+  });
+  it("have all their signs in one picture, on a phone too", () => {
+    const ctx = new Proxy({}, { get: (_t, k) => k === "measureText" ? () => ({ width: 10 }) : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}, set: () => true });
+    for (const phone of [false, true]) { const g = signBoards(d.signs, phone, (w, h) => ({ width: w, height: h, getContext: () => ctx }) as never); let r = g.next(); while (!r.done) r = g.next(); for (const [, m] of r.value.halls) for (const q of m.uv) { expect(q).toBeGreaterThanOrEqual(0); expect(q).toBeLessThanOrEqual(1); } }
   });
 });
 
@@ -82,6 +100,12 @@ describe("the people in it", () => {
     for (let n = 0; n < 20; n++) f.tick(0.05, null); const before = air(); for (const p of f.souls) if (p.on) was.add(p);
     for (let n = 0; n < 20 * 45; n++) { f.tick(0.05, you); for (const p of f.souls) { if (p.on && !was.has(p) && p.show > 0.5 && near(p) < (p.u < you.u ? 40 : 17) && Math.abs(p.y - you.y) < 3) throw new Error(`${p.role} from nowhere at ${p.u.toFixed(0)},${p.v.toFixed(0)}`); if (p.on) was.add(p); else was.delete(p); } }
     expect(air()).toBeGreaterThan(before + 15); expect(f.wrong).toBe(false);
+  });
+  it("the food court has people eating at its tables, duty free has shoppers, and somebody's asleep by the gates at night", { timeout: 60000 }, () => {
+    const at = (u: number, v: number, hour: number): Folk => { const f: Folk = new Folk(d, { max: 340, flights: new Flights(), hour: () => hour, seen: () => false, ways: { ask: (l, a, b, t, then) => then(run(f.nav[l]!.way(a, b, t))) } }); f.fill(); for (let n = 0; n < 20 * 30; n++) f.tick(0.05, { u, v, y: U }); expect(f.wrong).toBe(false); return f; };
+    expect(at(98, -60, 14).souls.filter(p => p.meal === "tray" && p.sits).length).toBeGreaterThan(30);
+    expect(at(60, 16, 14).souls.filter(p => p.on && p.sort !== "staff" && zone(p.u, p.v, p.level) === "duty").length).toBeGreaterThan(22);
+    expect(at(190, -30, 2).souls.some(p => p.stance === "doze")).toBe(true);
   });
   it("there are fewer in the small hours than in the evening", () => {
     const count = (h: number) => live(150, 0.2, h, () => {}).souls.filter(p => p.on && p.sort !== "staff").length;

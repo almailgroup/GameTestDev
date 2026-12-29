@@ -84,13 +84,22 @@ and its roof is a shell with a hall's height under it. `src/world/real/airport/`
     washrooms, a lounge, a play corner; travelators to the gates (29 to 32) and three piers.
   - *Landing:* the corridor from the bridges, the visa desk and passports, down to three belts, the red and green
     channels, the arrivals hall with whoever's meeting you, car hire, SIM cards, exchange, coffee, the taxi rank.
+- `pieces.ts` has what furnishes the floors between: round seats under palms, tubs and troughs, clad columns, coffee bars, barrows, the
+  gold draw, light boxes (nine invented advertisements, drawn in `signs.ts`), booths and long tables, loungers and a work bar at the glass, hoops and rows of lamps;
+  before the doors bollards, shelters, benches. In `plan.ts`, `furnished`, `between`, `kerbside` and `core` (a block of washrooms and rooms that
+  breaks up a hall that's too long) put them about. A test keeps any floor inside from being bare for 13 m round.
+- `greens.ts`: palms, figs, hedges and flowers are the city's own tree models, instanced, in the halls' light (on the kerb in the sun's).
+- `floormap.ts`: the floors seen from above, worked out with the rest: how dark by what stands there, how high that is, where lamps hang low. The floor's
+  shader (`materials.ts`) reads it for the shade under things, the warm pools and the feet of things in the polish; the ceiling's lamps, the glass and the shops' fronts
+  in the polish are worked out from the hall's own box, so there's no second drawing of anything.
 - `worker.ts` does all the sums off the page's thread: the halls' meshes (`build.ts`, merged by hall and place, their light worked
   out at each corner for day and for night), where one can walk (`nav.ts`), the signs' picture, the sounds, and everybody's
   ways while it's in.
 - `Terminal.ts` takes it in when you're within 330 m, a slice a frame (up to 2 ms, 1.2 on a phone), and draws only the
   halls that can be seen from the one you're in. `materials.ts` lights them from the corner light, not from lamps.
 - `boards.ts` with `flights.ts`: the boards are the planes of `ops.ts`: what's at a stand leaves, what's on its way lands, at the
-  minute it does; the rest of the day's list is made up round them (invented flights of the painted airlines).
+  minute it does; the rest of the day's list is made up round them (invented flights of the painted airlines), each in the state its time to go
+  gives it (check-in, go to gate, boarding, final call, closed; one now and then late); of those gone only the last two stay up.
 - `escalator.ts`, `moving.ts`: stairs and travelators that run and carry you, doors that slide.
 - `offers.ts`: a coffee, a sandwich, a meal from the phone's wallet; the hospitality corner's cup and date for nothing.
   The door button does it (E, Y, the button on the screen), as the lifts do.
@@ -106,11 +115,12 @@ and its roof is a shell with a hall's height under it. `src/world/real/airport/`
   Queues are places in a line that move up at a walk, with places behind its end for those who don't fit in it yet; people pass each other on their own side, and one who can't get by finds
   another way. Bags come up out of the carousels where there's a gap, and go round till whoever they belong to has them.
   The building is far bigger than there are people for, so parties a long way off and out of sight take up their day in the hall
-  you're in (`company`), and it has its share. They come and go at the doors, the metro, the car park, the bridges and the piers' ends, not in front of you.
+  you're in (`company`, `scene`), and it has its share; those you're likely to go to next have half of theirs. In the food court that's people at the tables with
+  their trays, in duty free shoppers and assistants, by the gates some asleep, at the kerb goodbyes and people waiting for a taxi. They come and go at the doors, the metro, the car park, the bridges and the piers' ends, not in front of you.
 - `cast.ts` says who they are: the existing people kit's clothes and faces by where they're from and what they do.
 - `pose.ts` keeps every stance and walk as rows of a picture (the game's own clips, with hands put on handles, phones, desks);
   `Bodies.ts` draws everybody from it in two draws, each person at their own place in it, the near ones in finer meshes;
-  `luggage.ts` their cases, rucksacks, trolleys and name boards, instanced.
+  `luggage.ts` their cases, rucksacks, trolleys, name boards, trays and cups, and the cleaners' carts, instanced.
 - `People.ts` runs it while you're within 460 m.
 
 `tests/terminal.test.ts` walks the floors, checks every counter and queue can be reached, and lives through some minutes of it: nobody
