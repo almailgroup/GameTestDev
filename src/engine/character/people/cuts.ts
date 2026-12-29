@@ -382,20 +382,22 @@ const onHer = (v: Vary, s: Style, low = 0): Style => {
 /** a number of a place's own, 0 … 1: no two locks beside each other are of one width */
 const some = (p: V3): number => { const s = Math.sin(p[0] * 9301.7 + p[1] * 4931.3 + p[2] * 7129.9) * 43758.5453; return s - Math.floor(s); };
 /** where a ponytail is tied, a plait starts, a bun sits: on the kit's own (his) head, as everything here */
-export const TIES = { pony: [0, 1.690, -0.088], braid: [0, 1.622, -0.088], bun: [0, 1.668, -0.096] } as const satisfies Record<string, V3>;
+export const TIES = { pony: [0, 1.690, -0.088], braid: [0, 1.622, -0.088], bun: [0, 1.668, -0.096], bunch: [0.066, 1.678, -0.036], plaits: [0.058, 1.628, -0.052] } as const satisfies Record<string, V3>;
 /** combed off the face to where it's tied (`to`) */
 const drawn = (v: Vary, to: readonly [number, number, number], thick: number): Style => {
+  // (tied on both sides: each half to its own, from a parting all the way down the middle)
+  const two = to[0] > 0, middle = (p: Place, wide: number) => (two ? Math.exp(-((p.x / wide) ** 2)) : 0);
   const s = onHer(v, cut(v, { fade: [1.55, 1.56, 1], side: thick, more: 0.05, top: () => thick, way: () => [0, 0, -1], style: {
     furrow: 0.2, bunch: 80, loose: 0.08, past: 0.0008, mass: 0.92, free: 0.0013, shine: () => 0.95, strays: 0.036, up: 1, own: 0.5, even: 6, shade: 0.7,
     wide: p => 0.0115 * mix(0.45, 1.5, some(p)), gap: 0.0145, apart: () => 1, taper: () => [0.12, 0.030], rim: () => [1, 0.001], over: () => 0.004,
   } }));
   return { ...s, lay(p, out) {
     s.lay(p, out);
-    const d: V3 = [to[0] - p.x, to[1] - p.y, to[2] - p.z], far = Math.hypot(d[0], d[1], d[2]), up = upper(p);
+    const d: V3 = [(two && p.x < 0 ? -to[0] : to[0]) - p.x, to[1] - p.y, to[2] - p.z], far = Math.hypot(d[0], d[1], d[2]), up = upper(p);
     out.way = [d[0] / far, d[1] / far, d[2] / far];
     // (loosely: it stands up over the crown behind the line, and full at the temples, where a tight one would leave a man's crop to be seen from the front; gathered in at the tie)
-    out.thick = thick * (1 + 0.15 * v.long) * mix(1.05, 2.15, up * ease(0.095, 0.045, p.z) * mix(1, 0.8, ease(-0.03, -0.07, p.z))) * mix(0.8, 1, ease(0.01, 0.04, far)) * (1 - 0.4 * parted(p, v, 0.014) * up * ease(-0.02, 0.03, p.z));
-  } };
+    out.thick = thick * (1 + 0.15 * v.long) * mix(1.05, 2.15, up * ease(0.095, 0.045, p.z) * mix(1, 0.8, ease(-0.03, -0.07, p.z))) * mix(0.8, 1, ease(0.01, 0.04, far)) * (1 - 0.4 * (two ? 0 : parted(p, v, 0.014) * up * ease(-0.02, 0.03, p.z))) * (1 - 0.65 * middle(p, 0.0045));
+  }, ...(two ? { cover: (p: Place) => s.cover(p) * (1 - 0.8 * middle(p, 0.0022)) } : {}) };
 };
 /** let down from a parting `at` m to one side, over the ears */
 const loose = (v: Vary, at: number, thick: number, more: Partial<Style> = {}): Style => {
@@ -452,6 +454,8 @@ export const SCALPS: Record<string, (v: Vary) => Style> = {
   // (off the forehead up and back: combed over its edge the curls were cut there, and the front of it was bare)
   hair_ringlets: v => { const s = onHer(v, curls(v, { side: 0.028, top: 0.034, fade: [1.590, 1.630, 1], curl: CURLY }), 0.004); return { ...s, lay(p, out) { s.lay(p, out); const k = 0.85 * ease(0.050, 0.015, out.edge) * ease(0.01, 0.04, p.z); out.way = [mix(out.way[0], p.x * 9, k), mix(out.way[1], 1, k), mix(out.way[2], -0.4, k)]; } }; },
   hair_pony: v => drawn(v, TIES.pony, 0.0105), hair_braid: v => drawn(v, TIES.braid, 0.0105), hair_bun: v => drawn(v, TIES.bun, 0.0105),
+  // (little girls': in two, over the ears or behind them)
+  hair_bunches: v => drawn(v, TIES.bunch, 0.0095), hair_plaits: v => drawn(v, TIES.plaits, 0.0095),
   hair_long: v => loose(v, 0.002, 0.0115), hair_wave: v => loose(v, 0.022, 0.0140, { curl: WAVY, loose: 0.2 }), hair_bob: v => loose(v, 0.018, 0.0140),
 };
 

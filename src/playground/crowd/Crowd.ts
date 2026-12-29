@@ -1,3 +1,4 @@
+import { isChild } from "../../engine/character/people/child";
 import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
 import { HUNG } from "../../engine/character/people/cloak";
@@ -322,7 +323,7 @@ const IN_STEP = 0.2, AHEAD = 3;
 /** The body a walk is made in (gait.ts), from how somebody's built and dressed. */
 function bodyOf(q: BodyParams): GaitBody {
   const parts = q.look?.wear?.figure.parts ?? [];
-  return { height: q.height, weight: q.weight, woman: q.sex === "female", robe: parts.some(n => HUNG.has(n)), shoes: parts.includes("sandals_m") ? "sandals" : "flat" };
+  return { height: q.height, weight: q.weight, woman: q.sex === "female" && !isChild(q), robe: parts.some(n => HUNG.has(n)), shoes: parts.includes("sandals_m") ? "sandals" : "flat" };
 }
 
 /** how fast somebody plays their walk where the clip isn't paced to the ground (lined up, wandering a square far off): 1 at an ordinary pace */
@@ -2069,7 +2070,7 @@ export class Crowd {
   private stanceOf(w: Walker): StanceLayer {
     if (w.stance) return w.stance;
     const q = w.c.params as BodyParams & { belly?: number }, f = q.look?.wear?.figure as { parts: readonly string[]; belly?: number } | undefined;
-    const s = stanceFor(w.persona.is, { weight: q.weight, muscle: q.muscle, woman: q.sex === "female", belly: q.belly ?? f?.belly, robe: !!f?.parts.some(n => HUNG.has(n)) });
+    const s = stanceFor(w.persona.is, { weight: q.weight, muscle: q.muscle, woman: q.sex === "female" && !isChild(q), belly: q.belly ?? f?.belly, robe: !!f?.parts.some(n => HUNG.has(n)) });
     handsOf(w.c).belongTo(s.curl, w.seed);
     return (w.stance = new StanceLayer(w.c, s, w.seed));
   }
@@ -2100,7 +2101,7 @@ export class Crowd {
   }
   private habitOf(w: Walker, r: () => number): Habit {
     const who = w.persona;
-    return habitFor(who.gait, r, { kind: who.is.kind, elder: who.elder, woman: w.c.params.sex === "female", covered: covered(w.c), walk: who.walks });
+    return habitFor(who.gait, r, { kind: who.is.kind, elder: who.elder, woman: w.c.params.sex === "female" && !isChild(w.c.params), covered: covered(w.c), walk: who.walks });
   }
 
   /** Their bearing over the clip, near enough to see; standing about, now and then something for the hands to do. */

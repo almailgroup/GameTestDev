@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { FloorSit, type FloorWay } from "../../engine/animation/FloorSit";
-import { BOYISH } from "../../engine/character/people/build";
-import { WAYS, type Way } from "../../engine/character/people/face";
+import { childOf, isGirls, type ChildDress } from "../../engine/character/people/child";
 import { personFor, type DressName } from "../../engine/character/people/look";
 import type { BodyParams } from "../../engine/character/params";
 import type { SeatAt } from "../../engine/character/seat";
@@ -48,7 +47,7 @@ export function busyAt(hour: number): number {
 const NEAR = 135, GONE = 175;
 
 /** Somebody's part there. */
-export interface Part { who: "man" | "woman" | "child"; seat: CampSeat | null; /** pours the tea */ host?: boolean; at: readonly [number, number]; yaw: number; dress: DressName; way: FloorWay; flip: boolean; seed: number; tall?: number }
+export interface Part { who: "man" | "woman" | "child"; seat: CampSeat | null; /** pours the tea */ host?: boolean; at: readonly [number, number]; yaw: number; dress: ChildDress; way: FloorWay; flip: boolean; seed: number; tall?: number }
 
 /** Who's there, by the plan: the host first, then round the fire and in the tents in turn, a place left free between them here and there for you; `most` people when it's fullest. (The same ones, more or fewer of them, all through the day; the children till half past ten.) */
 export function castOf(p: CampPlan, most: number, hour: number): Part[] {
@@ -68,26 +67,8 @@ export function castOf(p: CampPlan, most: number, hour: number): Part[] {
     const s = order[i]!, woman = p.who === "family" && (s.tent > 0 ? r() < 0.85 : s.tent === 0 ? r() < 0.3 : r() < 0.35);
     out.push({ who: woman ? "woman" : "man", seat: s, at: [s.x, s.z], yaw: s.yaw, dress: woman ? pick(["abaya", "abaya", "abaya", "dress"] as const) : man(), way: woman ? (r() < 0.7 ? "side" : "crossed") : r() < 0.6 ? "crossed" : "knee", flip: r() < 0.5, seed: p.seed * 131 + i * 17 + 5 });
   }
-  for (let i = 0; i < kids; i++) { const a = i * 2.1 + r(); out.push({ who: "child", seat: null, at: [p.play[0] + Math.sin(a) * 2.2, p.play[1] + Math.cos(a) * 2.2], yaw: r() * 6.28, dress: pick(["dishdashaBare", "teeJeans", "sweater"] as const), way: "crossed", flip: false, seed: p.seed * 211 + i * 29 + 3, tall: 124 + Math.floor(r() * 22) }); }
+  for (let i = 0; i < kids; i++) { const a = i * 2.1 + r(); out.push({ who: "child", seat: null, at: [p.play[0] + Math.sin(a) * 2.2, p.play[1] + Math.cos(a) * 2.2], yaw: r() * 6.28, dress: (p.seed + i) % 2 ? pick(["girlShirtDress", "girlSkirt", "girlFrock", "girlTee"] as const) : pick(["dishdashaBare", "teeJeans", "sweater"] as const), way: "crossed", flip: false, seed: p.seed * 211 + i * 29 + 3, tall: 112 + Math.floor(r() * 34) }); }
   return out;
-}
-
-const BOY: Partial<Record<Way, number>> = { old: 0, nose: -0.6, noseWide: -0.2, noseUp: 0.45, noseTip: 0, jaw: -1, round: 0.6, long: -0.5, cheeks: -0.3, eyes: 0.85, chin: -0.6, mouthWide: -0.45, forehead: 0.35, bags: -0.6, brow: -0.6, browLow: -0.4, full: 0.45, size: 0.2, smile: 0.25, press: 0, frown: 0, squint: 0 };
-
-/** a boy of about eight to eleven: small, slight, big in the head for his height, no beard, no glasses */
-export function childOf(seed: number, dress: DressName, tall: number): BodyParams {
-  let p = personFor(seed, { dress, winter: true, sex: "male", years: 18 });
-  for (let k = 1; k < 24 && !(p.look.wear!.group === "gulf" || p.look.wear!.group === "arab"); k++) p = personFor(seed + k * 101, { dress, winter: true, sex: "male", years: 18 });
-  p.height = tall; p.weight = -0.3; p.muscle = 0; p.belly = 0; p.frame = -0.6; p.aged = 0; p.shoulders = -0.9; p.legs = /dishdasha/.test(dress) ? -0.1 : -0.9; p.arms = -0.7; p.head = 3.4;
-  const w = p.look.wear!, f = w.figure, paint = w.paint;
-  // (a beard is a piece of its own, close by, and so are a man's eyebrows)
-  f.parts = f.parts.filter(n => !/glasses|shades|beard|tache|^ring|^watch/.test(n)).map(n => n.replace(/^(tshirt_m)_fit$/, "$1"));
-  f.beard = 0; f.tache = 0; f.face = BOYISH; f.brow = undefined;
-  // (a soft, round face: little nose, jaw and chin, big eyes, nothing hollow under them)
-  f.ways = f.ways.map((v, i) => { const w = WAYS[i]!; return w in BOY ? BOY[w]! + v * 0.25 : v * 0.5; });
-  paint.beard = 0; paint.tache = 0; paint.brows = 0.5; paint.smooth = 7;
-  paint.moles = 0; paint.marks = 0; paint.flush = Math.max(0.5, paint.flush ?? 0);
-  return p;
 }
 
 const HELLO = [T("Hala, welcome! Come in.", "يا هلا ومرحبا، تفضل"), T("Welcome, brother. Come and sit with us.", "حياك الله، اقعد ويانا"), T("Peace be upon you too. The fire's warm, come.", "وعليكم السلام، تعال النار دافية"), T("You've brought light to the camp!", "نوّرت المخيم"), T("Come in, come in, it's cold out there.", "تفضل تفضل، الجو بارد برع")];
@@ -258,12 +239,12 @@ export class CampLife {
       // (nobody comes out of the air before your eyes: they're there as you come, or once you look away)
       const d = Math.hypot(s.x - you.x, s.z - you.z);
       if (d < 1.2 || this.here > 6 && d < 70 && this.o.seen(s.x, s.z)) { s.wait = 1.5; continue; }
-      const { part } = s, yaw = f.site.yaw + part.yaw, e = this.o.come({ x: s.x, z: s.z }, yaw, part.who === "woman");
+      const { part } = s, yaw = f.site.yaw + part.yaw, e = this.o.come({ x: s.x, z: s.z }, yaw, part.who === "woman" || isGirls(part.dress));
       if (!e) { s.wait = 2; return; }
       s.e = e;
       const w = e.w, { crowd } = this.o;
       if (part.who === "child") { s.was = structuredClone(w.c.params); w.c.apply(childOf(part.seed, part.dress, part.tall!)); crowd.place(w, s.x, s.z, yaw, f.y, "same"); e.stand(yaw); }
-      else w.c.wear(personFor(part.seed, { dress: part.dress, winter: true }).look);
+      else w.c.wear(personFor(part.seed, { dress: part.dress as DressName, winter: true }).look);
       w.fidget = 0;
       if (part.host) this.settle(s); else if (part.seat) this.seatAt(s, part.seat, yaw);
       if (part.seat && part.who !== "child" && part.seed % 3 !== 0 && !fasting(this.o.hour())) w.cup = "tea";

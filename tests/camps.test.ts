@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { BOYISH } from "../src/engine/character/people/build";
-import { busyAt, CampLife, castOf, childOf } from "../src/game/camp/CampLife";
+import { childOf } from "../src/engine/character/people/child";
+import { busyAt, CampLife, castOf } from "../src/game/camp/CampLife";
 import { Kit, type KitSolid } from "../src/world/kit/Kit";
 import { camp } from "../src/world/kit/lib/camp/build";
 import { bulbsOf, campPlan, SEAT, stringOf, stringsOf, SIZES, tentAt, type CampKind } from "../src/world/kit/lib/camp/plan";

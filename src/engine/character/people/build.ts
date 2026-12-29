@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Drape, HUNG, OFFSET } from "./cloak";
 import { finenessAt, grownOf, hairKey, hairOf, hasHair, type HairJob } from "./groom";
 import { HANGS, ROUND } from "./falls";
+import { goldOn, GOLD_ROOM } from "./gold";
 import type { PeopleKit, Piece, Sexed } from "./kit";
 import { layCloth, layCord, layTail, hiddenAcross, mirrored, noCollar, seamAt, type Laid } from "./laid";
 import { FLIPPED, SCARF_FLAG, STRAP } from "./scarf";
@@ -40,6 +41,10 @@ export interface Figure {
   hair: number;
   beard: number;
   tache: number;
+  /** a girl: the kit's woman's body, and all that's worn on it, as straight as a child's (`straight`) */
+  small?: boolean;
+  /** a feast's gold on her hair, and which of its patterns (gold.ts) */
+  gold?: number;
   /** how a man has his headcloth laid, past which way it's worn */
   laid?: Laid;
   /** a man's eyebrows, close by: how strong they are, 0 … 1, and which of the two shapes */
@@ -76,6 +81,31 @@ function moved(p: Piece, f: Figure, n: number, shapes: readonly string[]): Float
   p.moves?.forEach((m, k) => { if (m) shift(v, m, (f as unknown as Record<string, number | undefined>)[shapes[k]!] ?? 0, n); });
   if (p.faces) for (let k = 0; k < p.faces.length; k++) shift(v, p.faces[k]!, f.ways[k] ?? 0, n);
   return v;
+}
+
+const shaped = (p: Piece, f: Figure, n: number, shapes: readonly string[]): Float32Array => { const v = moved(p, f, n, shapes); if (f.small) straight(v, n); return v; };
+/** a child's trunk, by height: how far it comes to either side of the middle, to the front and to the back, m (as tall as the kit's woman stands) */
+const TRUNK = [[0.62, 0.160, 0.115, -0.080], [0.80, 0.150, 0.118, -0.076], [0.92, 0.146, 0.128, -0.080], [1.00, 0.140, 0.138, -0.064], [1.10, 0.134, 0.144, -0.046], [1.20, 0.131, 0.142, -0.042], [1.30, 0.134, 0.136, -0.050], [1.38, 0.146, 0.124, -0.085], [1.46, 0.150, 0.110, -0.095]] as const;
+/** how much of what comes out past that is left (none of it, and what lies over something else came through it) */
+const PAST = 0.28;
+/**
+ * A child's body is straight from the shoulders to the hips: what the kit's woman has out past such a trunk, and what she wears over
+ * it, is drawn in to it, all of it alike, so cloth stays over skin.
+ */
+function straight(v: Float32Array, n: number): void {
+  for (let i = 0; i < n; i++) {
+    const x = v[i * 3]!, y = v[i * 3 + 1]!, z = v[i * 3 + 2]!;
+    // (not her neck, nor her arms, which are straight out to the sides; a skirt widens again below the hips)
+    const by = smooth(0.62, 0.86, y) * smooth(1.46, 1.38, y) * (1 - smooth(0.155, 0.215, Math.abs(x)) * smooth(1.10, 1.24, y));
+    if (by <= 0) continue;
+    let k = 0;
+    while (k + 2 < TRUNK.length && y > TRUNK[k + 1]![0]) k++;
+    const a = TRUNK[k]!, b = TRUNK[k + 1]!, t = Math.min(1, Math.max(0, (y - a[0]) / (b[0] - a[0]))), at = (c: 1 | 2 | 3) => a[c] + (b[c] - a[c]) * t;
+    const mid = (at(2) + at(3)) / 2, dx = x / at(1), dz = (z - mid) / ((at(2) - at(3)) / 2), r = Math.hypot(dx, dz);
+    if (r <= 1) continue;
+    const to = 1 + ((1 + (r - 1) * PAST) / r - 1) * by;
+    v[i * 3] = x * to; v[i * 3 + 2] = mid + (z - mid) * to;
+  }
 }
 
 /** how many of a piece's points a level uses (they're in order: the far level's first) */
@@ -260,7 +290,7 @@ export function drapeOf(kit: PeopleKit, f: Figure, cols: number, rows: number): 
   const robe = f.parts.find(n => HUNG.has(n) && kit.has(n));
   if (!robe) return null;
   const p = kit.piece(robe);
-  const points = (q: Piece) => ({ pos: moved(q, f, q.n, kit.header.shapes), bone: q.bone, wgt: q.wgt, n: q.n, triangles: q.lods[0]! });
+  const points = (q: Piece) => ({ pos: shaped(q, f, q.n, kit.header.shapes), bone: q.bone, wgt: q.wgt, n: q.n, triangles: q.lods[0]! });
   return new Drape(kit, f.sex, cols, rows, points(p), [`skin_${f.sex}`, ...f.parts.filter(n => !HUNG.has(n) && kit.has(n))].map(n => points(kit.piece(n))));
 }
 
@@ -431,6 +461,8 @@ function hangCard(g: Ground, held: { lo: [number, number, number]; hi: [number, 
   held.lo[2] += by; held.hi[2] += by;
 }
 
+/** (material.ts SLOT.detail: what's of metal) */
+const GOLD_SLOT = 11;
 /** left out from afar: a collar turned down over a stand that's there anyway, two cords, the band round a neck without one */
 const SMALL = new Set(["collar_sa", "agal_tail", "neck_ae", "neck_om"]);
 
@@ -474,7 +506,7 @@ function clearOf(pieces: readonly Piece[], lod: number, f: Figure, kit: PeopleKi
     if (d > far[r * WAYS + a]!) far[r * WAYS + a] = d;
   };
   for (const p of pieces) {
-    const ix = p.lods[lod]!, n = pointsOf(ix), v = moved(p, f, n, kit.header.shapes), bag = p.name.startsWith("backpack");
+    const ix = p.lods[lod]!, n = pointsOf(ix), v = shaped(p, f, n, kit.header.shapes), bag = p.name.startsWith("backpack");
     for (let t = 0; t < ix.length; t += 3) for (const w of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.34, 0.33, 0.33], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]) {
       for (let c = 0; c < 3; c++) v3[c] = v[ix[t]! * 3 + c]! * w[0]! + v[ix[t + 1]! * 3 + c]! * w[1]! + v[ix[t + 2]! * 3 + c]! * w[2]!;
       if (!bag || v3[2]! > -0.070) put(); else if (Math.abs(v3[0]!) < 0.09) under = Math.min(under, Math.floor((TOP - v3[1]!) / STEP));
@@ -495,6 +527,8 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   const bare = pieces.some(p => p.name.startsWith("neck_"));
   const skinMove = new Float32Array(skinAt.length);
   for (let i = 0; i < skinMove.length; i++) skinMove[i] = skinAt[i]! - skin.pos[i]!;
+  // (what's tied to the skin goes with it first, and then in with it)
+  if (f.small) straight(skinAt, skin.n);
   // (painted hair standing off the skin is all of it far off; nearer, a hair or beard piece lies over that, which only fills it)
   const under = (kind: string, high: number) => (!last && f.parts.some(n => n.startsWith(kind)) ? Math.min(high, 0.0014) : high);
   // ---- what of each piece is covered, and so how many triangles are left for hair
@@ -530,7 +564,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   }
   const counts = pieces.map(p => pointsOf(p.lods[lod]!));
   // (and room for the straps that are made on them)
-  let total = counts.reduce((a, b) => a + b, 0) + (grown?.hair.n ?? 0) + (last ? 0 : pieces.reduce((a, p) => a + (TAUT.test(p.name) ? ROOM[p.name.slice(0, p.name.indexOf("_"))]! : 0), 0));
+  let total = counts.reduce((a, b) => a + b, 0) + (grown?.hair.n ?? 0) + (last ? 0 : pieces.reduce((a, p) => a + (TAUT.test(p.name) ? ROOM[p.name.slice(0, p.name.indexOf("_"))]! : 0), 0)) + (f.gold ? GOLD_ROOM : 0);
   const pos = new Float32Array(total * 3), nrm = new Int8Array(total * 4), uv = new Uint16Array(total * 2);
   const bone = new Uint8Array(total * 4), wgt = new Uint8Array(total * 4), meta = new Uint8Array(total * 4);
   const shade = new Uint8Array(total * 4);
@@ -582,6 +616,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
           }
         }
       }
+      if (f.small) straight(v, n);
       if (cloth && /^(glasses|shades)_/.test(p.name)) underCloth(v, n);
       // (further off, a cloak and the robe under it have a few triangles each across a chest, and the white of one came
       // through the black of the other: all of it but what's seen down the cloak's open front is drawn in)
@@ -690,6 +725,18 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     at += n;
   });
   if (pieces.length < 3) comb();
+  // (a feast's gold, on whatever hair she has: cut and coloured as the kit's own ring is)
+  const metal = f.gold ? ["ring_f", "watch_f", "underscarf"].find(n => kit.names.includes(n)) : undefined;
+  if (metal) {
+    const like = kit.piece(metal), H = kit.header.bones.indexOf("Head"), mid = mouth + 0.092, gold = goldOn(pos, index, [0, mid, kit.header.skeletons[f.sex].p[H]![2] + 0.012], f.gold!, last ? 2 : near ? 0 : 1);
+    gold.at.forEach((p, i) => {
+      const o = at + i;
+      pos.set(p, o * 3); for (let c = 0; c < 3; c++) nrm[o * 4 + c] = Math.round(gold.n[i]![c]! * 127);
+      nrm[o * 4 + 3] = like.nrm[3]!; meta.set([GOLD_SLOT, 0, like.weave, 0], o * 4); uv.set(like.uv.subarray(0, 2), o * 2); bone[o * 4] = H; wgt[o * 4] = 255; shade[o * 4] = 255;
+    });
+    for (const i of gold.tris) index.push(at + i);
+    at += gold.at.length;
+  }
   for (const lay of tails) lay();
   const from = index.length;
   for (const w of straps) {
