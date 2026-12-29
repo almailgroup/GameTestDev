@@ -22,7 +22,9 @@ export interface ReadingWorld {
 }
 interface Stone { p: Plaque; x: number; y: number; z: number; yaw: number; mesh: THREE.Object3D; free: () => void }
 /** put up when he's this near, m, and away again */
-const NEAR = 130, GONE = 170;
+const NEAR = 70, GONE = 110;
+/** a landmark's middle may be this far from the way in to it, m */
+const WIDE = 420;
 const W = 0.62, H = 0.92, D = 0.3;
 
 /** where one may stand: m on from where you come to it, and to the side (never right in your way) */
@@ -37,6 +39,8 @@ const TRIES = 14;
 
 export class Reading {
   private readonly up = new Map<string, Stone>();
+  /** where each is come to from */
+  private readonly ways = new Map<string, { x: number; z: number; heading: number }>();
   /** how far down the list of places it's been looked for */
   private readonly tried = new Map<string, number>();
   private readonly card = document.createElement("div");
@@ -65,10 +69,13 @@ export class Reading {
     if ((this.look -= real) > 0) return;
     this.look = 0.4;
     for (const at of o.places) {
-      const words = PLAQUES[at.id], have = this.up.get(at.id), d = Math.hypot(at.x - p.x, at.z - p.z);
+      const words = PLAQUES[at.id], have = this.up.get(at.id);
       if (!words) continue;
-      if (!have && d < NEAR) { const to = o.arrive(at.id); if (to) this.raise(at.id, to, words); }
-      else if (have && d > GONE) { have.mesh.removeFromParent(); have.free(); this.up.delete(at.id); }
+      if (!have) {
+        let to = this.ways.get(at.id);
+        if (!to && Math.hypot(at.x - p.x, at.z - p.z) < WIDE) { to = o.arrive(at.id) ?? undefined; if (to) this.ways.set(at.id, to); }
+        if (to && Math.hypot(to.x - p.x, to.z - p.z) < NEAR) this.raise(at.id, to, words);
+      } else if (Math.hypot(have.x - p.x, have.z - p.z) > GONE) { have.mesh.removeFromParent(); have.free(); this.up.delete(at.id); }
     }
     let near: Stone | null = null;
     if (free) for (const s of this.up.values()) {

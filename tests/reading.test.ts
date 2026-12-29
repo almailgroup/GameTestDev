@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Controls } from "../src/engine/core/Input";
 import { PLAQUES } from "../src/game/body/plaques";
 import { Reading } from "../src/game/body/Reading";
-import { SITE_DEFS } from "../src/world/real/sites";
+import { allSites, approach, footCentre, onFoot, SITE_DEFS } from "../src/world/real/sites";
 
 interface El { tag: string; textContent: string; className: string; hidden: boolean; children: El[]; dir: string; fire: () => void }
 const el = (tag: string): El => {
@@ -35,9 +35,16 @@ describe("the plaques", () => {
   });
   it("one's put up by the landmark as you come, off to a side of where you arrive, solid; and away again behind you", () => {
     const s = at(); s.pos.set(300, 2, 0); s.step(1); expect(s.scene.children.length).toBe(0);
-    s.pos.set(100, 2, 0); s.step(1); expect(s.scene.children.length).toBe(1); expect(s.solid.size).toBe(1);
+    s.pos.set(60, 2, 0); s.step(1); expect(s.scene.children.length).toBe(1); expect(s.solid.size).toBe(1);
     const [q] = s.r.stones; expect(Math.abs(q!.x)).toBeGreaterThan(1); expect(q!.y).toBe(2);
     s.pos.set(300, 2, 0); s.step(1); expect(s.scene.children.length).toBe(0); expect(s.solid.size).toBe(0);
+  });
+  it("a big landmark's is by its own edge, not by its middle nor far off on the road", () => {
+    const jacc = allSites().find(q => q.id === "jacc")!, from: [number, number] = [-1760, 1489], [x, z] = approach(jacc, from), [cx, cz] = footCentre(jacc);
+    expect(Math.hypot(cx - from[0], cz - from[1])).toBeGreaterThan(150);
+    expect(onFoot(jacc, x, z, 12)).toBe(false); expect(onFoot(jacc, x, z, 16)).toBe(true);
+    // (come to it close by: there)
+    const near: [number, number] = [x + (x - cx) * 0.05, z + (z - cz) * 0.05]; expect(approach(jacc, near)).toEqual(near);
   });
   it("where there's no room it's further round; nowhere, there's none", () => {
     const s = at({ clear: x => x < 0 }); s.step(1); expect(s.r.stones[0]!.x).toBeLessThan(0);

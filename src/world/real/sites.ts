@@ -252,6 +252,14 @@ export function footCentre(s: Site): P2 {
   return sitePoint(s, s.foot[2] ?? 0, s.foot[3] ?? 0);
 }
 
+/** where one stands before a site who comes from there: just off its footprint, or where they are if that's as near */
+export function approach(s: Site, from: P2): P2 {
+  const [cx, cz] = footCentre(s), far = Math.hypot(cx - from[0], cz - from[1]), at = (d: number): P2 => [from[0] + (cx - from[0]) * d / far, from[1] + (cz - from[1]) * d / far];
+  let d = 0;
+  while (d + 2 < far && !onFoot(s, ...at(d + 2), 12)) d += 2;
+  return d < 24 ? from : at(d);
+}
+
 /** how far the footprint reaches from its middle, m */
 export function footRadius(s: Site): number {
   return Math.hypot(s.foot[0], s.foot[1]) / 2;

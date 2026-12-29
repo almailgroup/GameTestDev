@@ -27,6 +27,10 @@ export const STAND_CLIP = "M_Neutral_Stand_Idle_Loop";
 
 /** how fast a back that was bowed to reach something comes up again, radians a second */
 const BOW_BACK = 1.5;
+/** the last bit of a lean, for what's just out of reach: how far, radians, and how fast it comes, radians a second */
+const STRETCH = 0.06, STRETCH_IN = 0.4;
+/** how far a bowed back comes up in a moment: sat at the wheel, gently over the last of it (at one speed all the way, it stopped with a jerk); getting in or out, straight up, to be on their feet with it */
+const comesUp = (bend: number, dt: number, sat: boolean): number => Math.min(bend, Math.max(0, (sat ? Math.min(BOW_BACK, 0.12 + 5 * bend) : BOW_BACK) * dt));
 /** how far a seated driver leans back against the seat, radians */
 const RECLINE = 0.3;
 /** how far the toes come up resting on the floor or a pedal, radians */
@@ -261,6 +265,8 @@ export class DriverBody {
 
   /** how far the back's bowed for each arm's reach, and about what: let go of what it reached for, it comes back no faster than a back does */
   private readonly bowed = [{ bend: 0, ax: new THREE.Vector3(1, 0, 0) }, { bend: 0, ax: new THREE.Vector3(1, 0, 0) }];
+  /** and the last bit of it, for what the hand's after just out of reach */
+  private readonly stretched = [{ bend: 0, ax: new THREE.Vector3(1, 0, 0) }, { bend: 0, ax: new THREE.Vector3(1, 0, 0) }];
   private bowedIn: VehicleRig | null = null;
 
   /**
@@ -559,8 +565,8 @@ export class DriverBody {
     const solve: { arm: Limb; side: "l" | "r"; wrist: THREE.Vector3; fingers: THREE.Vector3; palm: THREE.Vector3; w: number; curl: number }[] = [];
     // (in another car, or not posed for a while: whatever it was bowed for is long over. By the game's time, not
     // the clock on the wall: a stall in the middle of a reach would have the back straight in one frame)
-    const eased = Math.max(0, BOW_BACK * dt);
-    if (rig !== this.bowedIn || dt > 0.5) for (const b of this.bowed) b.bend = 0;
+    const fresh = rig !== this.bowedIn || dt > 0.5;
+    if (fresh) for (const b of [...this.bowed, ...this.stretched]) b.bend = 0;
     this.bowedIn = rig;
     for (const [i, side] of [[0, "l"], [1, "r"]] as const) {
       const arm = this.limb(`upperarm_${side}`, `lowerarm_${side}`, `hand_${side}`);
@@ -582,12 +588,14 @@ export class DriverBody {
       const wsum = targets.reduce((a, t) => a + t.w, 0);
       // (a free arm hangs, however the body's leaning)
       if (lean > 0.02 && wsum < 1) turnWorld(arm.a, axis, -lean * 0.7 * (1 - Math.min(1, wsum)) * (1 - sit));
-      const kept = this.bowed[i]!;
+      const kept = this.bowed[i]!, stretch = this.stretched[i]!;
       if (wsum <= 0.001) {
         this.elbow[side] = null; this.behind[side] = 0;
         // (nothing in the hand: the back comes up from what it was bowed to)
-        kept.bend = Math.max(0, kept.bend - eased);
-        if (kept.bend > 0) { turnWorld(s1, kept.ax, kept.bend * 0.55); turnWorld(s2, kept.ax, kept.bend * 0.45); }
+        for (const b of [kept, stretch]) {
+          b.bend -= comesUp(b.bend, dt, !!drive);
+          if (b.bend > 0) { turnWorld(s1, b.ax, b.bend * 0.55); turnWorld(s2, b.ax, b.bend * 0.45); }
+        }
         continue;
       }
       const to = new THREE.Vector3(), fingers = new THREE.Vector3(), palm = new THREE.Vector3();
@@ -616,7 +624,7 @@ export class DriverBody {
         set = side9.at.addScaledVector(side9.fingers, -0.82 * len).addScaledVector(side9.palm, -0.3 * len);
         if (wheels < 1) set.lerpVectors(wrist, set, wheels);
       }
-      const bow = (to: THREE.Vector3, most: number, keep?: { bend: number; ax: THREE.Vector3 }) => {
+      const bow = (to: THREE.Vector3, most: number, keep: { bend: number; ax: THREE.Vector3 }, quick = Infinity) => {
         const over = arm.a.getWorldPosition(W).distanceTo(to) - 0.93 * L;
         let bend = 0;
         const ax = new THREE.Vector3();
@@ -625,13 +633,12 @@ export class DriverBody {
           ax.crossVectors(W.clone().sub(V), to.clone().sub(V));
           if (ax.lengthSq() >= 1e-8) { ax.normalize(); bend = Math.min(most, over / Math.max(0.2, W.distanceTo(V))) * w; }
         }
-        if (keep) {
-          // (less to reach for than a moment ago: up from it as a back comes up, not as the hand let go)
-          const left = keep.bend - eased;
-          if (bend < left) { if (bend > 0) ax.lerp(keep.ax, 1 - bend / left).normalize(); else ax.copy(keep.ax); bend = left; }
-          keep.bend = bend;
-          if (bend > 0) keep.ax.copy(ax);
-        }
+        // (less to reach for than a moment ago: up from it as a back comes up, not as the hand let go)
+        const left = keep.bend - comesUp(keep.bend, dt, !!drive);
+        if (bend < left) { if (bend > 0) ax.lerp(keep.ax, 1 - bend / left).normalize(); else ax.copy(keep.ax); bend = left; }
+        else if (!fresh && quick < Infinity) bend = Math.min(bend, keep.bend + quick * Math.max(0, dt));
+        keep.bend = bend;
+        if (bend > 0) keep.ax.copy(ax);
         if (bend <= 0) return;
         turnWorld(s1, ax, bend * 0.55);
         turnWorld(s2, ax, bend * 0.45);
@@ -639,8 +646,8 @@ export class DriverBody {
       const short0 = W.distanceTo(wrist) - 0.93 * L;
       bow(set, 0.42, kept);
       const short = set === wrist ? short0 : arm.a.getWorldPosition(W).distanceTo(wrist) - 0.93 * L;
+      if (set !== wrist || stretch.bend > 0) bow(wrist, set !== wrist ? STRETCH : 0, stretch, drive ? STRETCH_IN : Infinity);
       if (short > 0) {
-        if (set !== wrist) bow(wrist, 0.06);
         if (clav) {
           clav.getWorldPosition(V);
           arm.a.getWorldPosition(W);
