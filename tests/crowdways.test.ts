@@ -311,7 +311,10 @@ describe("greeting", () => {
     const a = person(0, 0), m = new Manners(a.c, () => 0.5);
     m.start("heart", 1.5);
     for (let k = 0; k < 45; k++) { m.undo(); m.apply(1 / 60, 0); }
-    expect(a.at("middle_01_r").distanceTo(a.at("spine_03"))).toBeLessThan(0.24);
+    // (on it, not in it: the cloth's 19 to 23 cm before that bone)
+    const heart = a.at("middle_01_r").sub(a.at("spine_03"));
+    expect(heart.length()).toBeLessThan(0.28);
+    expect(heart.z).toBeGreaterThan(0.18);
     m.reset();
     m.start("point", 2, undefined, -1.2);
     for (let k = 0; k < 60; k++) { m.undo(); m.apply(1 / 60, 0); }

@@ -642,10 +642,8 @@ export class Bearing {
     }
     face(a.hand, QA);
     // (from across the street nobody sees a finger, or the forearm rolled over)
-    // (but a hand that holds the other, which is the pose: laid open on each other they hold nothing)
-    if (this.nearK < 1 && (what === "behind" || what === "clasp")) this.fingers.pose(a.left ? 0 : 1, "fist", k, 0, grip * 1.35);
     // (a phone has its own hold: the thumb at work on it by fits and starts, reading)
-    else if (this.nearK > 0) {
+    if (this.nearK > 0) {
       if (what === "phone" || what === "call") this.fingers.pose(0, "phone", k * this.nearK, what === "call" ? 0 : Math.max(0, Math.sin(this.restT * 0.9 + this.lung * 0.2)) * Math.sin(this.restT * 9));
       // (the beads: from finger to finger by the thumb, one and then the next)
       else if (what === "beads") this.fingers.pose(1, "beads", k * this.nearK, Math.sin(t * 2.6));

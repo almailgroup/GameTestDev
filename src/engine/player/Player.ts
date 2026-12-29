@@ -1694,8 +1694,8 @@ export class Player {
     this.aware.see(this.punch.busy || this.action === "getup" ? [] : this.threats, this.world.gravity, dt);
     this.aware.apply(dt);
     this.faceIt(dt, this.bearing, b.ground !== "air");
-    this.hangK = this.hang ? Math.min(1, this.hangK + dt / 0.2) : 0;
-    if (this.hang) this.hang.pose(dt, this.hang.move.hanging ? this.hangK : 0);
+    this.hangK = this.hang ? THREE.MathUtils.clamp(this.hangK + (this.hang.move.hanging ? dt : -dt) / 0.2, 0, 1) : 0;
+    if (this.hang) this.hang.pose(dt, this.hangK);
     // in the water: the strokes, over all of it
     if (this.sea) this.swim.draw(dt);
     // sudden changes in the layers above, smoothed; then the feet put on the ground (exactly)
