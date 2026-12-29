@@ -48,6 +48,13 @@ describe("Terminal 2's halls", () => {
     for (const p of d.places) if (/seat|table|counter|desk/.test(p.kind) && p.hall !== "land") expect(t.hallAt.call(t, p.u, p.v, p.y), `${p.of} ${p.u.toFixed(0)},${p.v.toFixed(0)}`).toBe(p.hall);
     for (const p of d.places) if (p.of.startsWith("wait:")) expect(zone(p.u, p.v, p.level)).toBe("gate");
   });
+  it("have nothing standing in the way from the road straight to a door", () => {
+    const solids = draftOf().solids; // (the way out of a door is along its own yaw)
+    for (const s of d.sliders) for (let q = 1; q < 25; q += 0.2) {
+      const u = s.u + Math.sin(s.yaw) * q, v = s.v + Math.cos(s.yaw) * q;
+      for (const b of solids) if (Math.abs(b.v - v) < 0.3 && b.w < 3 && b.d < 3) expect(Math.abs(b.u - u), `door ${s.u.toFixed(0)}, ${q.toFixed(1)} m out`).toBeGreaterThan(0.6 + b.w / 2);
+    }
+  });
   it("have all their signs in one picture, on a phone too", () => {
     const ctx = new Proxy({}, { get: (_t, k) => k === "measureText" ? () => ({ width: 10 }) : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}, set: () => true });
     for (const phone of [false, true]) { const g = signBoards(d.signs, phone, (w, h) => ({ width: w, height: h, getContext: () => ctx }) as never); let r = g.next(); while (!r.done) r = g.next(); for (const [, m] of r.value.halls) for (const q of m.uv) { expect(q).toBeGreaterThanOrEqual(0); expect(q).toBeLessThanOrEqual(1); } }

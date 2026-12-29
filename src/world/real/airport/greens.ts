@@ -34,7 +34,7 @@ export class Greens {
     const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder);
     for (const kind of new Set(this.all.map(g => g.kind))) {
       try {
-        const got = await l.loadAsync(`${base}${FILE[kind]}.glb`); if (this.gone) return;
+        const from = `${base}${FILE[kind]}.glb`, got = await l.loadAsync(from).catch(() => new Promise(r => setTimeout(r, 4000)).then(() => l.loadAsync(from))); if (this.gone) return;
         const many = this.all.filter(g => g.kind === kind).length, made: THREE.InstancedMesh[] = []; let h = 1, mat: THREE.Material | null = null;
         for (const name of ["lod0", "lod1"]) {
           let e: THREE.Mesh | null = null; got.scene.updateMatrixWorld(true); (got.scene.getObjectByName(name) ?? got.scene).traverse(c => { if (!e && (c as THREE.Mesh).isMesh) e = c as THREE.Mesh; });
