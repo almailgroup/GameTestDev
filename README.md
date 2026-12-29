@@ -308,6 +308,10 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `L` | Lights |
 | `E` | Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water |
 
+| The ferry | |
+| --- | --- |
+| `E` | At the end of its pier, get on it, to Failaka or back; aboard, hurry the crossing along |
+
 | Anywhere | |
 | --- | --- |
 | `P`, `Esc` | Menu: settings, viewpoints, controls |
@@ -450,6 +454,10 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Left stick pressed | Lights |
 | Y | Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water |
 
+| The ferry | |
+| --- | --- |
+| Y | At the end of its pier, get on it, to Failaka or back; aboard, hurry the crossing along |
+
 | Anywhere | |
 | --- | --- |
 | Menu | Menu: settings, viewpoints, controls, photo mode, flying |
@@ -561,6 +569,10 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Lights | Lights |
 | Get on, Get off | By a boat or in the water beside it; off onto a pier, a beach or into the water |
 | Right side | Drag to look round |
+
+| The ferry | |
+| --- | --- |
+| Get in | At the end of its pier, get on it, to Failaka or back; aboard, hurry the crossing along |
 
 | Along the top | |
 | --- | --- |

@@ -69,6 +69,9 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["W"], "Go"], [["S"], "Slow down; astern"], [["A", "D"], "Steer"], [["Drag"], "Look round"], [["Scroll"], "Camera nearer or further"],
       [["V"], "The view: behind, at the helm, over the bow"], [["L"], "Lights"], [["E"], "Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water"],
     ] },
+    { title: "The ferry", controls: [
+      [["E"], "At the end of its pier, get on it, to Failaka or back; aboard, hurry the crossing along"],
+    ] },
     { title: "Anywhere", controls: [
       [["P", "Esc"], "Menu: settings, viewpoints, controls"],
       [["Tab"], "Map"],
@@ -145,6 +148,9 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["RT"], "Go"], [["LT"], "Slow down; astern"], [["LS"], "Steer"], [["RS"], "Look round"], [["RB"], "Camera nearer or further"],
       [["Touchpad", "R3"], "The view: behind, at the helm, over the bow"], [["L3"], "Lights"], [["Y"], "Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water"],
     ] },
+    { title: "The ferry", controls: [
+      [["Y"], "At the end of its pier, get on it, to Failaka or back; aboard, hurry the crossing along"],
+    ] },
     { title: "Anywhere", controls: [[["Menu"], "Menu: settings, viewpoints, controls, photo mode, flying"], [["View"], "Map"]] },
     { title: "Map", controls: map("controller") },
     { title: "Flying", controls: [[["LS"], "Fly"], [["RS"], "Look round"], [["RT"], "Up"], [["LT"], "Down"], [["L3"], "Faster (hold)"], [["LB", "RB"], "Speed"], [["X"], "Place names on or off"], [["A"], "Land here"], [["B"], "Back to where you were"]] },
@@ -192,6 +198,9 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
     { title: "Driving a boat", controls: [
       [["Left side"], "Touch and move sideways: steer"], [["Gas"], "Go (hold)"], [["Astern"], "Slow down; astern (hold)"], [["Lights"], "Lights"],
       [["Get on", "Get off"], "By a boat or in the water beside it; off onto a pier, a beach or into the water"], [["Right side"], "Drag to look round"],
+    ] },
+    { title: "The ferry", controls: [
+      [["Get in"], "At the end of its pier, get on it, to Failaka or back; aboard, hurry the crossing along"],
     ] },
     { title: "Along the top", controls: [
       [["Map"], "Drag to move, pinch to zoom; tap a place to make it your destination"],

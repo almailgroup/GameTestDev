@@ -20,6 +20,9 @@ import { handIcon, handKind } from "../ui/padIcons";
  * in, and the player is set down on that pier with their body back. The other boat leaves the
  * other end at the same time on its own lane, so there's always one waiting at each end.
  *
+ * In the real-size world (`runs`) they keep a timetable of their own, whoever's aboard: they lie a while at the piers, then both cross
+ * at once, at a ferry's own pace, on the moving sea, with passengers. Come near a pier with no boat in sight and one's on its way.
+ *
  * The voyage itself (`Voyage`) is plain arithmetic: the way out (a curve from one berth to a point
  * off the other pier), the swing round, the backing in; the boats' and the rider's poses come from it.
  */
@@ -39,6 +42,8 @@ export const BACK = 2.5;
 const BACK_ACCEL = 0.4;
 /** the crossing run faster, while asked */
 export const FAST = 8;
+/** with nobody of ours aboard, how soon one's in once somebody's by its pier, s */
+export const DUE = 160;
 
 export interface Pose { x: number; z: number; yaw: number }
 export interface Berth { x: number; z: number; yaw: number; dir: [number, number]; end: [number, number] }
@@ -209,6 +214,23 @@ interface Boat {
   /** leave again once in (the other boat's coming here) */
   turnAround: boolean;
   phase: number;
+  /** as it's drawn; its pace and its turning, m/s, rad/s */
+  at3: THREE.Vector3; rot: THREE.Quaternion; v: number; turning: number; was: Pose; /** how it lies on the waves: height, pitch, roll, and how fast each is changing */ lie: [number, number, number]; rate: [number, number, number]; way: number;
+}
+/** the real-size world's: how they run by themselves, and what they're seen as */
+export interface Runs {
+  /** how long they lie at the piers, s; the pace with nobody of ours aboard, m/s */
+  dwell: number; pace: number;
+  /** the sea's moving surface */
+  surface(x: number, z: number): number;
+  /** the boat's shape; where a passenger stands on its deck */
+  shape(k: Kit): [number, number, number];
+  /** what else is on it */
+  dress?(n: number): THREE.Object3D[];
+  /** whether something's in its way just ahead: it waits */
+  blocked?(b: Pose, v: number): boolean;
+  /** seen from how far, m */
+  seen: number;
 }
 
 export interface FerryOptions {
@@ -223,6 +245,7 @@ export interface FerryOptions {
   seaAt: (x: number, z: number) => number;
   /** cruising speed, m/s (default CRUISE: the small world's) */
   cruise?: number;
+  runs?: Runs;
 }
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, "YXZ"), _v = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
@@ -232,7 +255,7 @@ export class Ferry {
   /** the boat the player's on */
   private ride: Boat | null = null;
   private fast = false;
-  private near = -1;
+  private near = -1; /** at that pier's end, with no boat in */ private waits = -1;
   private clock = 0;
   private readonly prompt = document.createElement("div");
   private promptKey = "";
@@ -240,18 +263,18 @@ export class Ferry {
 
   constructor(private readonly o: FerryOptions, readonly piers: [PierSpot, PierSpot]) {
     let spot: [number, number, number] = [0, 5.1, -12.6];
-    const geometry = Kit.geometry(k => { spot = ferryBoat(k); });
-    this.deck = new THREE.Vector3(...spot);
-    const material = Kit.material();
+    const geometry = Kit.geometry(k => { spot = o.runs ? o.runs.shape(k) : ferryBoat(k); }), material = Kit.material();
     piers.forEach((p, i) => {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = `ferry ${i + 1}`;
       mesh.matrixAutoUpdate = false;
       mesh.castShadow = true;
+      if (o.runs?.dress) mesh.add(...o.runs.dress(i + 1));
       o.scene.add(mesh);
       const b = berthOf(p);
-      this.boats.push({ mesh, at: i, trip: null, t: 0, pose: { x: b.x, z: b.z, yaw: b.yaw }, turnAround: false, phase: i * 2.1 });
+      this.boats.push({ mesh, at: i, trip: null, t: 0, pose: { x: b.x, z: b.z, yaw: b.yaw }, turnAround: false, phase: i * 2.1, at3: new THREE.Vector3(b.x, 0, b.z), rot: new THREE.Quaternion(), v: 0, turning: 0, was: { x: b.x, z: b.z, yaw: b.yaw }, lie: [0, 0, 0], rate: [0, 0, 0], way: 1 });
     });
+    this.deck = new THREE.Vector3(...spot); this.lies = o.runs?.dwell ?? 0;
     this.prompt.className = "drive-prompt";
     this.prompt.hidden = true;
     o.stage.append(this.prompt);
@@ -274,23 +297,24 @@ export class Ferry {
    */
   update(dt: number, game: boolean, busy: boolean): void {
     const { input, player } = this.o;
-    this.clock += dt;
+    this.clock += dt; this.waits = -1;
     const pressed = game && (input.tapped("KeyE") || input.padTapped("Y"));
     if (this.ride) {
-      if (pressed) { this.fast = !this.fast; this.o.toast(this.fast ? "Speeding up the crossing (E to slow)" : "Crossing at the ferry's own pace"); }
+      if (pressed) { this.fast = !this.fast; this.o.toast(this.fast ? "Speeding up the crossing" : "Crossing at the ferry's own pace"); }
       this.near = -1;
     } else {
       this.fast = false;
       const p = player.character.root.position;
       const onFeet = !player.active && player.gettingUp <= 0 && player.body.ground !== "air";
       this.near = -1;
-      if (game && !busy && onFeet) this.piers.forEach((pier, i) => { if (this.docked(i) && atBoarding(pier, p.x, p.y, p.z)) this.near = i; });
+      if (game && !busy && onFeet) this.piers.forEach((pier, i) => { if (atBoarding(pier, p.x, p.y, p.z)) { if (this.docked(i)) this.near = i; else if (this.o.runs) this.waits = i; } });
       if (pressed && this.near >= 0) this.board(this.near);
     }
-    const rate = this.ride && this.fast ? FAST : 1;
+    const rate = this.ride && this.fast ? FAST : 1; if (this.o.runs) this.run(dt * rate, this.o.runs, player.character.root.position);
     for (const b of this.boats) {
       if (!b.trip) continue;
-      b.t += dt * rate;
+      // (it doesn't run anyone down: it eases off till they're out of the way)
+      const wait = this.o.runs?.blocked?.(b.pose, b.v); { const to = (wait ? 0 : 1) - b.way, step = (dt * (wait ? 1.7 : 1.1)) / (this.o.runs?.pace ?? 1); b.way += Math.max(-step, Math.min(step, to)); } b.t += dt * rate * (this.o.runs ? b.way : 1);
       b.trip.at(Math.min(b.t, b.trip.duration), b.pose);
       if (b.t >= b.trip.duration) this.arrive(b);
     }
@@ -301,28 +325,47 @@ export class Ferry {
   board(pier: number): void {
     const b = this.docked(pier);
     if (!b || this.ride) return;
-    const other = 1 - pier, { player, world } = this.o;
-    this.sail(b, other);
-    const o = this.boats.find(x => x !== b)!;
-    if (!o.trip && o.at === other) this.sail(o, pier);
-    else if (o.trip && o.at === other) o.turnAround = true;
+    const other = 1 - pier, { player, world, runs } = this.o, o = this.boats.find(x => x !== b)!;
+    if (runs) this.lies = Math.min(this.lies, 7); else {
+      this.sail(b, other);
+      if (!o.trip && o.at === other) this.sail(o, pier);
+      else if (o.trip && o.at === other) o.turnAround = true;
+    }
     // the body handed to the boat: its physics put away, the body itself stood on the deck
     for (const part of player.rag.ragdoll.parts) world.setLayer(part.body, LAYER_GHOST);
     for (const part of player.rag.ragdoll.parts) world.bodies.DeactivateBody(part.body.GetID());
     player.character.play("M_Neutral_Stand_Idle_Loop", 0.3);
     this.ride = b;
     this.fast = false;
-    const mins = Math.round(b.trip!.duration / 60);
-    this.o.toast(`All aboard for ${this.piers[other].name}: about ${mins} minutes (E to speed up)`);
+    const mins = Math.round(this.way(pier, true).duration / 60);
+    this.o.toast(`All aboard for ${this.piers[other].name}: about ${mins} minutes`);
   }
 
   private sail(b: Boat, to: number): void {
     // (each keeps to its own side of the way: the boats pass well apart)
-    b.trip = new Voyage(this.piers[b.at]!, this.piers[to]!, 1, this.o.cruise ?? CRUISE);
+    b.trip = this.way(b.at, !this.o.runs || this.ride !== null); b.way = 1;
     b.at = to;
     b.t = 0;
     b.turnAround = false;
   }
+
+  /** the crossing from that pier; `ours`: with the player aboard one of them */
+  private way(from: number, ours: boolean): Voyage { const cruise = ours ? this.o.cruise ?? CRUISE : this.o.runs!.pace, key = `${from}|${cruise}`; let v = this.ways.get(key); if (!v) this.ways.set(key, v = new Voyage(this.piers[from]!, this.piers[1 - from]!, 1, cruise)); return v; }
+  private readonly ways = new Map<string, Voyage>();
+  /** how long yet till they leave, s (both lying) */
+  private lies = 0;
+  /** The timetable: both lie, both leave, both come in; and with the player near a pier, no boat in sight and none due, one's a couple of minutes off. */
+  private run(dt: number, r: Runs, me: { x: number; z: number }): void {
+    const [a, b] = this.boats as [Boat, Boat]; if (!a.trip && !b.trip) { if ((this.lies -= dt) <= 0) { this.lies = r.dwell; this.sail(a, 1 - a.at); this.sail(b, 1 - b.at); } return; }
+    if (this.ride || a.t < 40 || b.t < 40) return; const near = this.piers.findIndex(p => Math.hypot(p.x - me.x, p.z - me.z) < 900); if (near < 0) return; const c = this.boats.find(q => q.at === near)!; if (!c.trip || c.trip.duration - c.t < DUE) return;
+    // (put on from where nobody can see it, the other as well)
+    const t = c.trip.duration - DUE; if (this.boats.some(q => Math.hypot(q.pose.x - me.x, q.pose.z - me.z) < r.seen + 50)) return; for (const q of this.boats) if (q.trip) q.t = Math.min(q.trip.duration - 1, Math.max(q.t, t)); this.fresh = true;
+  }
+  private fresh = true;
+  /** when there's next a boat at that pier, s (0: there is one now) */
+  due(pier: number): number { if (this.docked(pier)) return 0; const c = this.boats.find(q => q.at === pier), r = this.o.runs; if (!c?.trip) return 0; const left = c.trip.duration - c.t; if (!r) return left;
+    // (sooner than that: once the last one's out of sight, `run` has the next one on its way in)
+    const p = this.piers[pier]!, gone = Math.max(40 - c.t, ...this.boats.map(q => (r.seen + 50 - Math.hypot(q.pose.x - p.x, q.pose.z - p.z)) / r.pace)); return Math.min(left, Math.max(0, gone) + DUE); }
 
   private arrive(b: Boat): void {
     b.trip = null;
@@ -356,7 +399,7 @@ export class Ferry {
   /** Each frame, drawing: the boats on the water, the player on the deck (instead of the player's own frame). */
   pose(dt: number): void {
     for (const b of this.boats) {
-      const { x, z, yaw } = b.pose, t = this.clock + b.phase;
+      const { x, z, yaw } = b.pose, t = this.clock + b.phase; if (this.o.runs) { this.float(b, dt, this.o.runs); continue; }
       const sea = this.o.seaAt(x, z);
       // (riding the swell: a little heave, roll and pitch)
       _e.set(0.006 * Math.sin(t * 0.63), yaw, 0.014 * Math.sin(t * 0.81), "YXZ");
@@ -377,14 +420,23 @@ export class Ferry {
     c.update(dt);
   }
 
+  /** on the sea as it is: five places along and across it, and a big boat's slow way of following them */
+  private float(b: Boat, dt: number, r: Runs): void {
+    const { x, z, yaw } = b.pose, s = Math.sin(yaw), c = Math.cos(yaw), me = this.o.player.character.root.position, jump = this.fresh || Math.hypot(x - b.was.x, z - b.was.z) > 60, far = Math.hypot(x - me.x, z - me.z); b.mesh.visible = far < r.seen;
+    if (dt > 0) { const v = jump ? 0 : ((x - b.was.x) * s + (z - b.was.z) * c) / dt, w = jump ? 0 : wrap(yaw - b.was.yaw) / dt, e = 1 - Math.exp(-dt * 3); b.v += (v - b.v) * e; b.turning += (w - b.turning) * e; b.was.x = x; b.was.z = z; b.was.yaw = yaw; }
+    if (far < 700) { const h = (f: number, q: number) => r.surface(x + s * f + c * q, z + c * f - s * q), bow = h(11, 0), aft = h(-11, 0), port = h(0, 3.4), star = h(0, -3.4), want = [(bow + aft + port + star + h(0, 0)) / 5 * 0.8, -Math.atan((bow - aft) / 22) * 0.7 - 0.012 * Math.min(1, b.v / 15), -Math.atan((port - star) / 6.8) * -0.45 + b.turning * b.v * 0.02], stiff = [2.6, 1.7, 1.9]; for (let i = 0, d = Math.min(0.05, dt); i < 3; i++) { const k = stiff[i]!; b.rate[i] += ((want[i]! - b.lie[i]!) * k * k - 2 * 0.55 * k * b.rate[i]!) * d; b.lie[i] += b.rate[i]! * d; } }
+    b.at3.set(x, b.lie[0], z); b.rot.setFromEuler(_e.set(b.lie[1], yaw, b.lie[2], "YXZ")); b.mesh.matrix.compose(b.at3, b.rot, _one); b.mesh.matrixWorldNeedsUpdate = true; if (b === this.boats[1]) this.fresh = false;
+  }
+
   private showPrompt(): void {
     const device = this.o.input.lastDevice === "controller" ? handKind() : this.o.input.lastDevice, pad = this.o.input.lastDevice === "controller";
-    const what = this.ride ? (this.fast ? "slow" : "fast") : this.near >= 0 ? `board${this.near}` : "";
+    const soon = !this.ride && this.near < 0 && this.waits >= 0, wait = soon ? Math.max(1, Math.round(this.due(this.waits) / 60)) : 0, what = soon ? `soon${wait}` : this.ride ? (this.fast ? "slow" : "fast") : this.near >= 0 ? `board${this.near}` : "";
     const key = what ? `${what}|${device}` : "";
     if (key === this.promptKey) return;
     this.promptKey = key;
     this.prompt.hidden = !what;
     if (!what) return;
+    if (soon) { this.prompt.innerHTML = `The next ferry to ${this.piers[1 - this.waits]!.name} is in ${wait <= 1 ? "about a minute" : `about ${wait} minutes`}`; return; }
     const to = this.near >= 0 ? this.piers[1 - this.near].name : "";
     const act = this.ride ? (this.fast ? "cross at the ferry's pace" : "speed up the crossing") : `board the ferry to ${to}`;
     this.prompt.innerHTML = pad ? `${handIcon("Y")} ${act}` : device === "touch" ? `Tap <b>Get in</b> to ${act}` : `Press <kbd>E</kbd> to ${act}`;

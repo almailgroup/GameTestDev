@@ -11,6 +11,7 @@ export interface BoatHeardFrom {
   running: boolean; revs: number; load: number; wet: number;
   /** m/s, and the most it does; up on the plane 0 … 1; how fast it's turning, rad/s */
   speed: number; top: number; planing: number; turning: number;
+  /** somebody else's, going by: the water round it is heard from as far off as it is */ passing?: boolean;
 }
 export interface BoatMix { engine: number; pipe: number; rush: number; slosh: number; hull: number; wind: number }
 /** whose engine: a big four-stroke outboard, a buzzing little one, a jet ski's, and a slow old diesel under the dhow's deck; its idle and most, rpm; how loud, how muffled by the water */
@@ -31,7 +32,7 @@ export function boatMix(h: BoatHeardFrom, out: BoatMix): BoatMix {
   out.slosh = 0.11 * (1 - 0.75 * clamp(h.speed / 5));
   out.hull = 0.2 * clamp(h.speed / 6) * (1 - 0.35 * h.planing);
   out.wind = 0.16 * clamp(h.speed / 26) ** 2 * (0.5 + 0.5 * v);
-  return out;
+  if (h.passing) { const q = near * near; out.rush *= q; out.slosh *= q; out.hull *= q; out.wind = 0; } return out;
 }
 
 /** Its engine out of the recordings the cars have, and the sea round its hull: hiss, shaped; and the thumps, knocks and creaks. */

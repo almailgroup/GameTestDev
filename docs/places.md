@@ -129,7 +129,8 @@ Every place records its benches, café terraces, lawns, picnic spots, queues and
 ## The ferry
 
 In real-size Kuwait a pier may have a way out of its own (`out`: points from the berth to the open sea):
-Failaka's goes round by the harbour's mouth, and the ferry keeps to it both ways.
+Failaka's goes round by the harbour's mouth, and the ferry keeps to it both ways. There the boats also run by themselves,
+on a timetable, with passengers, on the moving sea, and look otherwise (docs/boats.md, "The others out there").
 
 Two boats (34 m, white with a blue band, a glazed saloon below, an open upper deck with benches and
 the bridge), one waiting at each pier, stern to the pier's end, bows out to sea.

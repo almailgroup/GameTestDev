@@ -8,6 +8,7 @@ import { figureOf, sameLook, wearOf } from "../src/engine/character/people/look"
 import { SLOT } from "../src/engine/character/people/material";
 import { People } from "../src/world/real/airport/People";
 import { BAND_ROOM, bandOn } from "../src/engine/character/people/neckline";
+import { crewOf, passengers } from "../src/playground/sea/crew";
 import { castOf } from "../src/game/camp/CampLife";
 import { campPlan } from "../src/world/kit/lib/camp/plan";
 import { kitAssets } from "./helpers/kitPerson";
@@ -81,6 +82,11 @@ describe("girls among the children", () => {
     let girls = 0, boys = 0;
     for (let s = 0; s < 40; s++) for (const c of castOf(campPlan("family", s), 14, 19)) if (c.who === "child") { if (isGirls(c.dress)) girls++; else boys++; }
     expect(girls).toBeGreaterThan(10); expect(boys).toBeGreaterThan(10);
+  });
+  it("and out with their families on the ferry and the boats", () => {
+    let girls = 0, boys = 0;
+    for (let t = 0; t < 40; t++) for (const m of [...passengers(1, t, 17, true, true, false), ...crewOf({ id: `b${t}`, kind: "speedboat", errand: "cruise" } as never, t, true)]) if (m.child) { expect(isChild(m.params)).toBe(true); if (m.params.sex === "female") girls++; else boys++; }
+    expect(girls).toBeGreaterThan(8); expect(boys).toBeGreaterThan(8);
   });
   it("the airport's children out on the kerb are kept from the cars", () => {
     const soul = (over: object) => ({ id: 1, child: true, on: true, level: 0, u: 5, v: 180, y: 3, ...over }), into: THREE.Vector3[] = [];

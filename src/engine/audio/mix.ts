@@ -51,6 +51,8 @@ export interface Hearing {
   fire: Source;
   generator: Source;
   gen: number;
+  /** how far the nearest gull of a flock out at sea is, m (none: not given) */
+  flock?: number;
 }
 
 export interface Voice { gain: number; pan: number; tone: number }
@@ -247,7 +249,7 @@ export function mixAt(h: Hearing, out: Mix): Mix {
   // the animals: quiet in a strong wind and in the rain, and under a busy street's noise
   const calm = (1 - 0.8 * smoothstep(windN, 0.35, 0.9)) * (1 - 0.95 * wet);
   set(out.birds, onSea ? 0 : 0.26 * daily(DAY.birds, hour) * calm * nearGround * clamp01(h.urban * 1.2) * (1 - 0.6 * shops), 0, 0);
-  set(out.gulls, 0.34 * daily(DAY.gulls, hour) * calm * (1 - smoothstep(h.alt, 80, 400)) * (onSea ? 1 - smoothstep(-sd, 150, 1500) : 1 - smoothstep(sd, 40, 260)), onSea ? 0 : panOf(h, h.sea.x, h.sea.z, 0.4), 0);
+  set(out.gulls, 0.34 * daily(DAY.gulls, hour) * calm * (1 - smoothstep(h.alt, 80, 400)) * Math.max(onSea ? 1 - smoothstep(-sd, 150, 1500) : 1 - smoothstep(sd, 40, 260), 1 - smoothstep(h.flock ?? 1e9, 15, 190)), onSea ? 0 : panOf(h, h.sea.x, h.sea.z, 0.4), 0);
   set(out.crickets, onSea ? 0 : 0.2 * daily(DAY.crickets, hour) * calm * nearGround * (1 - 0.75 * clamp01(h.urban) * (0.4 + 0.6 * shops)), 0, 0);
   return out;
 }

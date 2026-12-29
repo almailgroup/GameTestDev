@@ -165,6 +165,7 @@ import { swellAt } from "./harbour";
 import { Splashes } from "../kuwait/splash";
 import { shoaled, waveAt } from "../kuwait/waves";
 import { Ferry } from "../../playground/world/ferry";
+import { ferryFlag, ferryName, ferryShape } from "./sea/ferryShape";
 import { Fitting } from "../../playground/wardrobe/Fitting";
 import { createActivities } from "../../playground/photo/activities";
 import type { LiveServices } from "../../game/services/live/start";
@@ -564,7 +565,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (how busy a street sounds: by who's about in it)
     bustleAt: (x, z) => { if (camps?.company) return 0; let n = 0; for (const w of crowd?.people ?? []) { const q = w.c.root.position; if ((q.x - x) ** 2 + (q.z - z) ** 2 < 60 * 60) n++; } return Math.min(1, n / 14); },
     // (at a camp it's the few by its fire that are heard, low, not a street's crowd)
-    company: () => camps?.company ?? 0,
+    company: () => camps?.company ?? 0, flock: () => boats?.gulls?.near ?? 1e9,
     mosques: () => mosques,
     urbanAt: (x, z) => { const [i, j] = tileOf(x, z), k = tileKey(i, j); let u = urbanCache.get(k); if (u === undefined) urbanCache.set(k, u = urbanAt(x, z)); return u; },
   });
@@ -680,7 +681,9 @@ export async function startReal(s: Shared): Promise<void> {
   // the Failaka ferry: a boat waiting at each end (Ras Salmiya, Failaka's pier), boarded at the pier's end (E, or Y)
   const piers = [...realSites.piers.values()];
   const doorPrompt = rooms ? new DoorPrompt(stage) : null;
-  const ferry = piers.length === 2 ? new Ferry({ scene, world, stage, input, player, follow, toast: t => hud.toast(t), seaAt: () => SEA, cruise: 30 }, [piers.find(p => p.name === "Ras Salmiya")!, piers.find(p => p.name === "Failaka")!]) : null;
+  const ferry: Ferry | null = piers.length === 2 ? new Ferry({ scene, world, stage, input, player, follow, toast: t => hud.toast(t), seaAt: () => SEA, cruise: 30,
+    // (on a timetable of their own; they wait for whoever's ahead of them on the water)
+    runs: { dwell: 150, pace: 18, seen: quality.mobile ? 1200 : 1900, surface: (x, z) => waveAt(x, z, rw.seaTime, swellHere(x, z)), shape: ferryShape, dress: n => [ferryName(n), ferryFlag()], blocked: (b, v): boolean => { const m: THREE.Vector3 | null | undefined = boats?.aboard ? boats.boat?.at : player.swimming ? player.character.root.position : null; if (!m) return false; const s = Math.sin(b.yaw), c = Math.cos(b.yaw), x = m.x - b.x, z = m.z - b.z, on = x * s + z * c; return on > 0 && on < 24 + v * 6 && Math.abs(x * c - z * s) < 11; } } }, [piers.find(p => p.name === "Ras Salmiya")!, piers.find(p => p.name === "Failaka")!]) : null;
 
   // any of the airport's planes, flown by the player (playground/fly/Fly.ts)
   const flyAir = { wet: 0, damp: 0, windX: 0, windZ: 0 };
@@ -697,10 +700,12 @@ export async function startReal(s: Shared): Promise<void> {
   }) : null;
 
   // the boats lying at the piers and off the beaches, driven by the player (playground/sea/Boats.ts)
-  const boats = devOption("boats") !== "0" ? new Boats({
+  const boats: Boats | null = devOption("boats") !== "0" ? new Boats({
     scene, stage, input, player, follow, world, options, probe: new StaticProbe(world), berths: BERTHS, mobile: quality.mobile, toast: t => hud.toast(t), compile: o => renderer.compileAsync(o, camera, scene),
     surface: (x, z, t) => waveAt(x, z, t, swellHere(x, z)), clock: () => rw.seaTime, bed: (x, z) => rw.heightAt(x, z), night: () => env.night, splash: (x, z, k, y) => splashes.splash(x, z, k, y),
     bounds: (T => ({ x0: T.x0, z0: T.z0, x1: T.x0 + (T.n - 1) * T.cell, z1: T.z0 + (T.m - 1) * T.cell }))(source.index.terrain),
+    // (and those that go about by themselves: fishermen, families, jet skis off the beaches)
+    fleet: devOption("fleet") === "0" ? undefined : { assets, camera, big: ferry?.boats, now: () => { const c = services?.services.clock; return { day: c?.day ?? 0, weekend: c?.weekend ?? false, hour: env.timeOfDay, rough: env.weather === "storm" || env.weather === "toz", winter: isCool(env.weather) }; } },
   }) : null;
   if (boats) boats.onSound = (what, _at, k) => sound.boatStruck(what, k);
 
