@@ -4,6 +4,7 @@
  */
 import * as THREE from "three";
 import { LIGHT_HEAD, lightOf } from "./Bodies";
+import { LIT, PHONE } from "../../../engine/phone/body";
 import { rng } from "./folk";
 
 /** boxes with their edges taken off, wheels and bars, put together as one shape; `tint`: how much of the colour each part takes (the rest's its own) */
@@ -18,6 +19,14 @@ class Shape {
     const rows = [ring(-b, r), ring(-b + r, 0), ring(b - r, 0), ring(b, r)];
     for (let j = 0; j < 3; j++) for (let i = 0; i < 8; i++) { const i1 = (i + 1) % 8, A = rows[j]![i]!, B = rows[j]![i1]!, D = rows[j + 1]![i1]!, E = rows[j + 1]![i]!; const u = [B[0]! - A[0]!, B[1]! - A[1]!, B[2]! - A[2]!], v = [E[0]! - A[0]!, E[1]! - A[1]!, E[2]! - A[2]!], n = [v[1]! * u[2]! - v[2]! * u[1]!, v[2]! * u[0]! - v[0]! * u[2]!, v[0]! * u[1]! - v[1]! * u[0]!], l = Math.hypot(n[0]!, n[1]!, n[2]!) || 1, m = (A[0]! + D[0]!) / 2 - x, o = (A[2]! + D[2]!) / 2 - z, s = n[0]! * m + n[2]! * o < 0 ? -1 : 1; this.face(s > 0 ? [A, E, D, B] : [A, B, D, E], [n[0]! / l * s, n[1]! / l * s, n[2]! / l * s], q); }
     this.face([...rows[3]!].reverse(), [0, 1, 0], q); this.face(rows[0]!, [0, -1, 0], q);
+    return this;
+  }
+  /** round, about the upright middle: its outline as [how far out, how high], from below and inwards */
+  turned(line: readonly (readonly [number, number])[], n: number, c: string, tint = 0): this {
+    const C = new THREE.Color(c); for (let i = 0; i + 1 < line.length; i++) {
+      const [r0, y0] = line[i]!, [r1, y1] = line[i + 1]!, l = Math.hypot(r1 - r0, y1 - y0) || 1, out = (y1 - y0) / l, up = (r0 - r1) / l, k = this.pos.length / 3;
+      for (let q = 0; q <= n; q++) { const a = q / n * Math.PI * 2, x = Math.sin(a), z = Math.cos(a); for (const [r, y] of [[r0, y0], [r1, y1]] as const) { this.pos.push(x * r, y, z * r); this.nor.push(x * out, up, z * out); this.col.push(C.r, C.g, C.b, tint); } if (q < n) this.idx.push(k + q * 2, k + q * 2 + 2, k + q * 2 + 3, k + q * 2, k + q * 2 + 3, k + q * 2 + 1); }
+    }
     return this;
   }
   done(): THREE.BufferGeometry {
@@ -47,10 +56,12 @@ const trolleyShape = (): THREE.BufferGeometry => {
 };
 /** a cleaner's cart, pushed from (0, 0, 0): a bucket and mop before, a yellow sack behind, sprays and cloths on its shelf */
 const cartShape = (): THREE.BufferGeometry => { const s = new Shape(); s.box(0, 1.03, 0.36, 0.5, 0.035, 0.035, GREY, 0, 0.012).box(0, 0.2, 0.84, 0.5, 0.05, 1.0, GREY).box(0, 0.62, 0.58, 0.46, 0.7, 0.4, "#d9a92c", 0, 0.05).box(0, 0.985, 0.58, 0.49, 0.03, 0.43, GREY).box(0, 0.36, 1.08, 0.4, 0.3, 0.42, "#1f6f78", 0, 0.03).box(0, 0.6, 1.02, 0.3, 0.12, 0.16, "#d9a92c", 0, 0.02).box(0.12, 0.95, 1.12, 0.03, 1.2, 0.03, STEEL).box(0.12, 0.44, 1.12, 0.12, 0.12, 0.16, "#d8d8d8", 0, 0.02).box(-0.18, 0.78, 0.86, 0.12, 0.2, 0.14, "#7fb6bd", 0, 0.02).box(0.02, 0.74, 0.86, 0.09, 0.22, 0.09, "#f3f1ea", 0, 0.02); for (const x of [-0.24, 0.24]) for (const z of [0.42, 1.26]) s.box(x, 0.08, z, 0.04, 0.16, 0.16, RUBBER, 0, 0.03); return s.done(); };
-/** a tray with a plate, a bowl, a cup and a napkin on it; a cup on its saucer */
-const trayShape = (): THREE.BufferGeometry => new Shape().box(0, 0.006, 0, 0.27, 0.012, 0.21, "#7a4a2c", 0, 0).box(-0.035, 0.02, 0.0, 0.15, 0.014, 0.15, "#f6f2ea", 0, 0.004).box(-0.035, 0.038, 0.0, 0.095, 0.03, 0.09, "#c98a3c", 0, 0.01).box(-0.05, 0.055, 0.02, 0.04, 0.012, 0.04, "#6f8f3c").box(0.09, 0.055, 0.05, 0.055, 0.085, 0.055, "#ffffff", 0.7, 0.006).box(0.09, 0.017, -0.045, 0.06, 0.008, 0.09, "#ffffff").box(0.09, 0.023, -0.045, 0.012, 0.004, 0.085, STEEL).done();
-const cupShape = (): THREE.BufferGeometry => new Shape().box(0, 0.006, 0, 0.13, 0.01, 0.13, "#f6f2ea", 0, 0.003).box(0, 0.045, 0, 0.075, 0.07, 0.075, "#ffffff", 0.35, 0.012).box(0, 0.077, 0, 0.055, 0.006, 0.055, "#3a2416").done();
-const phoneShape = (): THREE.BufferGeometry => new Shape().box(0, 0, 0, 0.074, 0.15, 0.009, "#16181b", 0, 0).box(0, 0, 0.0052, 0.066, 0.138, 0.001, "#9fc4d6").done();
+/** a tray with a plate, a bowl and a napkin on it; a cup, held at (0, 0, 0) (`CUP` over what it stands on); and its saucer */
+const trayShape = (): THREE.BufferGeometry => new Shape().box(0, 0.006, 0, 0.27, 0.012, 0.21, "#7a4a2c", 0, 0).box(-0.035, 0.02, 0.0, 0.15, 0.014, 0.15, "#f6f2ea", 0, 0.004).box(-0.035, 0.038, 0.0, 0.095, 0.03, 0.09, "#c98a3c", 0, 0.01).box(-0.05, 0.055, 0.02, 0.04, 0.012, 0.04, "#6f8f3c").box(0.09, 0.017, -0.045, 0.06, 0.008, 0.09, "#ffffff").box(0.09, 0.023, -0.045, 0.012, 0.004, 0.085, STEEL).done();
+export const CUP = 0.055;
+const saucerShape = (): THREE.BufferGeometry => new Shape().box(0, 0.006, 0, 0.13, 0.01, 0.13, "#f6f2ea", 0, 0.003).done();
+const cupShape = (): THREE.BufferGeometry => new Shape().turned([[0, -0.045], [0.025, -0.045], [0.028, -0.041], [0.036, 0.045], [0.033, 0.045], [0.031, 0.036]], 14, "#ffffff", 0.35).turned([[0.032, 0.037], [0, 0.037]], 14, "#3a2416").done();
+const phoneShape = (): THREE.BufferGeometry => new Shape().box(0, 0, 0, PHONE.w, PHONE.h, PHONE.d, "#16181b", 0, 0).box(0, 0, PHONE.d / 2 + 0.0002, LIT.w, LIT.h, 0.0005, "#9fc4d6").done();
 const plateShape = (): THREE.BufferGeometry => { const g = new THREE.PlaneGeometry(0.46, 0.3), n = g.attributes.position!.count; g.setAttribute("aCol", new THREE.Float32BufferAttribute(new Array(n * 4).fill(0).map((_, i) => i % 4 === 3 ? 0 : 1), 4)); return g; };
 
 /** lit as the halls are, each one its own colour (instanceColor) where the shape says so */
@@ -86,7 +97,7 @@ function soft(): THREE.Texture {
   const n = 32, a = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) { const x = (i % n + 0.5) / n * 2 - 1, y = (Math.floor(i / n) + 0.5) / n * 2 - 1, d = Math.max(0, 1 - Math.hypot(x, y)); a[i * 4 + 3] = 255 * d * d * (3 - 2 * d); } const t = new THREE.DataTexture(a, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
 }
 
-export type Thing = "case" | "lying" | "pack" | "trolley" | "phone" | "board" | "cart" | "tray" | "cup" | "dark";
+export type Thing = "case" | "lying" | "pack" | "trolley" | "phone" | "board" | "cart" | "tray" | "cup" | "saucer" | "dark";
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
 export class Luggage {
   readonly group = new THREE.Group();
@@ -101,7 +112,7 @@ export class Luggage {
       const e = new THREE.InstancedMesh(g, mat, many[k]); e.name = `terminal ${k}`; e.count = 0; e.frustumCulled = false; e.castShadow = e.receiveShadow = false; e.instanceMatrix.setUsage(THREE.DynamicDrawUsage); e.visible = false;
       if (colour) { e.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(many[k] * 3).fill(1), 3); e.instanceColor.setUsage(THREE.DynamicDrawUsage); } this.of.set(k, e); this.group.add(e); return e;
     };
-    add("case", caseShape(), m, true); add("lying", lyingShape(), m, true); add("pack", packShape(), m, true); add("trolley", trolleyShape(), m, true); add("phone", phoneShape(), m, true); add("cart", cartShape(), m, true); add("tray", trayShape(), m, true); add("cup", cupShape(), m, true);
+    add("case", caseShape(), m, true); add("lying", lyingShape(), m, true); add("pack", packShape(), m, true); add("trolley", trolleyShape(), m, true); add("phone", phoneShape(), m, true); add("cart", cartShape(), m, true); add("tray", trayShape(), m, true); add("cup", cupShape(), m, true); add("saucer", saucerShape(), m, false);
     const names_ = material(namesTile(names, this.todo)); names_.roughness = 0.8; this.mats.push(names_); const b = add("board", plateShape(), names_, false); b.geometry.setAttribute("aTile", new THREE.InstancedBufferAttribute(new Float32Array(many.board), 1));
     const dark = new THREE.MeshBasicMaterial({ color: 0x0c0a08, map: soft(), transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); this.mats.push(dark);
     const q = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), d = add("dark", q, dark, false); d.renderOrder = 1;
@@ -112,6 +123,8 @@ export class Luggage {
     const e = this.of.get(k)!; if (e.count >= e.instanceMatrix.count) return;
     M.compose(P.set(x, y, z), Q.setFromEuler(E.set(pitch, yaw, roll, "YXZ")), S.set(sx, sy, sz)); e.setMatrixAt(e.count, M); if (e.instanceColor && colour) e.setColorAt(e.count, colour); if (k === "board") (e.geometry.attributes.aTile!.array as Float32Array)[e.count] = tile; e.count++;
   }
+  /** the same, turned any way */
+  lay(k: Thing, at: THREE.Vector3, turn: THREE.Quaternion, size = 1, colour: THREE.Color | null = null): void { const e = this.of.get(k)!; if (e.count >= e.instanceMatrix.count) return; e.setMatrixAt(e.count, M.compose(at, turn, S.setScalar(size))); if (e.instanceColor && colour) e.setColorAt(e.count, colour); e.count++; }
   end(): void { this.triangles = 0; for (const [k, e] of this.of) { e.visible = e.count > 0; if (!e.count) continue; e.instanceMatrix.needsUpdate = true; if (e.instanceColor) e.instanceColor.needsUpdate = true; if (k === "board") e.geometry.attributes.aTile!.needsUpdate = true; this.triangles += e.count * (e.geometry.index!.count / 3); } }
   dispose(): void { for (const e of this.of.values()) { e.geometry.dispose(); e.dispose(); } for (const m of this.mats) { (m as THREE.MeshBasicMaterial).map?.dispose(); m.dispose(); } this.group.removeFromParent(); }
 }

@@ -11,14 +11,14 @@ import { looksOf } from "./cast";
 import type { Hall } from "./draft";
 import { boardsNames, Folk, type Soul } from "./folk";
 import { G, MID, toLocal, toWorld, TURN } from "./frame";
-import { caseColour, Luggage, packColour } from "./luggage";
-import { wayOf } from "./pose";
+import { caseColour, CUP, Luggage, packColour } from "./luggage";
+import { HANDLES, wayOf } from "./pose";
 import { Solids } from "./solid";
 import { HallSound } from "./sound";
 import type { PhysicsWorld } from "../../../engine/physics/PhysicsWorld";
 import type { Dweller, Terminal } from "./Terminal";
 
-const V = new THREE.Vector3(), PV = new THREE.Matrix4(), HAND = new THREE.Vector3();
+const V = new THREE.Vector3(), PV = new THREE.Matrix4(), HAND = new THREE.Vector3(), LIES = new THREE.Quaternion(), LEAN = new THREE.Euler();
 const near2 = (a: readonly [number, number], b: readonly [number, number]): number => a[1] - b[1];
 interface Kept { cx: number; cz: number; cyaw: number; tilt: number; case_: THREE.Color; pack: THREE.Color; seen: boolean; walk: boolean }
 
@@ -42,7 +42,7 @@ export class People implements Dweller {
     this.folk = new Folk(d, { max: o.mobile ? 160 : 340, seed: 77, ways: { ask: (level, a, b, taste, then) => terminal.way(level, a, b, taste, then) }, flights: terminal.flights, hour: o.hour, seen: (u, v, y) => this.sees(u, v, y), ...(o.prays ? { prays: o.prays } : {}) });
     this.bodies = new Bodies(o.assets, { mobile: o.mobile });
     this.solids = o.physics ? new Solids(o.physics) : null;
-    this.bags = new Luggage(boardsNames, { case: 200, lying: 90, pack: 120, trolley: 30, phone: 80, board: 24, cart: 8, tray: 80, cup: 40, dark: 400 });
+    this.bags = new Luggage(boardsNames, { case: 200, lying: 90, pack: 120, trolley: 30, phone: 80, board: 24, cart: 8, tray: 80, cup: 90, saucer: 40, dark: 400 });
     this.kept = this.folk.souls.map(p => ({ cx: 0, cz: 0, cyaw: 0, tilt: 0, case_: caseColour(p.seed), pack: packColour(p.seed), seen: false, walk: false }));
     this.making = this.bodies.make(k => looksOf(this.folk.souls[k]!), this.folk.souls.map(p => p.child));
     terminal.group.add(this.bodies.group, this.bags.group);
@@ -103,20 +103,25 @@ export class People implements Dweller {
       B.place(p.id, x, p.y, z, yaw, way, sat, T, dt, p.gone, out, Math.min(p.show, d > reach - 8 ? (reach - d) / 8 : 1)); k.seen = true;
       if (d < 16) this.near.push([p.id, d]);
       if (p.show < 0.5) continue;
-      const size = B.people[p.id]!.scale;
+      const size = B.people[p.id]!.scale, own = B.reachOf(p.id);
       L.put("dark", x + s * 0.16 * sat, p.y + 0.012, z + c * 0.16 * sat, yaw, 0, 0, 0.74 * size, 1, (0.74 + 0.25 * sat) * size);
       if (p.case_ && !p.child) {
-        // (pulled along behind, tipped; stood up beside them when they stop, or by the seat)
-        const pull = sat > 0 ? 0 : k.walk ? 1 : 0; k.tilt += (pull - k.tilt) * Math.min(1, dt * 5); const e = k.tilt, back = 0.12 + 0.62 * e, side = sat > 0 ? 0.52 : 0.3 + 0.08 * (1 - e);
-        const cx = x - s * back - c * side, cz = z - c * back + s * side; k.cyaw = yaw;
-        L.put("case", cx, p.y, cz, k.cyaw, 0.62 * e, 0, 1, 1, 1, k.case_); if (d < 45) L.put("dark", cx, p.y + 0.013, cz, k.cyaw, 0, 0, 0.62, 1, 0.5);
+        // (pulled along behind, tipped; stood up beside them when they stop, or by the seat: its handle where their hand is, pose.ts HANDLES)
+        const pull = sat > 0 ? 0 : k.walk ? 1 : 0; k.tilt += (pull - k.tilt) * Math.min(1, dt * 5); const e = k.tilt, [r0, , a0] = HANDLES.stand, [r1, , a1] = HANDLES.pull, back = (-a0 - 0.1) * (1 - e) + (-a1 + 0.51) * e, side = sat > 0 ? 0.52 : r0 + (r1 - r0) * e;
+        const cx = x - (s * back + c * side) * own, cz = z - (c * back - s * side) * own; k.cyaw = yaw;
+        L.put("case", cx, p.y, cz, k.cyaw, 0.62 * e, 0, own, own, own, k.case_); if (d < 45) L.put("dark", cx, p.y + 0.013, cz, k.cyaw, 0, 0, 0.62, 1, 0.5);
       }
-      if (p.cart) L.put("cart", x, p.y, z, yaw);
-      if (p.meal && sat > 0.9 && d < 48) L.put(p.meal, x + s * 0.24 - c * (p.meal === "cup" ? 0.1 : 0), p.y + 0.748, z + c * 0.24 + s * (p.meal === "cup" ? 0.1 : 0), yaw, 0, 0, 1, 1, 1, k.pack);
-      if (p.trolley) L.put("trolley", x + s * 0.3 * sat, p.y, z + c * 0.3 * sat, yaw, 0, 0, 1, 1, 1, k.case_);
+      if (p.cart) L.put("cart", x, p.y, z, yaw, 0, 0, own);
+      if (p.meal && sat > 0.9 && d < 48) {
+        L.put(p.meal === "cup" ? "saucer" : "tray", x + s * 0.27 - c * (p.meal === "cup" ? 0.15 * own : 0), p.y + 0.748, z + c * 0.27 + s * (p.meal === "cup" ? 0.15 * own : 0), yaw);
+        // (the cup's in their hand, down to the table and up to the mouth, tipped as it gets there)
+        if (way === "eat") { B.held(p.id, "cup", x, p.y, z, yaw, HAND); const up = Math.max(0, HAND.y - p.y - 0.748 - CUP); HAND.y = Math.max(HAND.y, p.y + 0.748 + CUP); L.lay("cup", HAND, LIES.setFromEuler(LEAN.set(-Math.min(0.75, up * 2.2), yaw, 0, "YXZ")), 1, k.pack); }
+      }
+      if (p.trolley) L.put("trolley", x + s * 0.3 * sat, p.y, z + c * 0.3 * sat, yaw, 0, 0, own, own, own, k.case_);
       if (p.pack && d < 60) { if (sat > 0.5) L.put("pack", x + s * 0.42 + c * 0.3, p.y + 0.23, z + c * 0.42 - s * 0.3, yaw + 0.5, 0, 0, 1, 1, 1, k.pack); else L.put("pack", x - s * 0.1 * size, p.y + 1.2 * size, z - c * 0.1 * size, yaw, 0.06, 0, size * (p.child ? 1.05 : 1), size, size, k.pack); }
-      if ((way === "phone" || way === "sit1" || way === "walkPhone" || way === "call" || way === "walkCall") && d < 22) { const call = way === "call" || way === "walkCall", h = B.hand(p.id, 0, x, p.y, z, yaw, HAND); L.put("phone", h.x, h.y, h.z, call ? yaw + 1.5 : yaw + Math.PI, call ? 0.2 : -0.85, 0); }
-      if (p.board && way === "board") { const a = B.hand(p.id, 0, x, p.y, z, yaw, HAND), ax = a.x, ay = a.y, az = a.z, b = B.hand(p.id, 1, x, p.y, z, yaw, HAND); L.put("board", (ax + b.x) / 2 + s * 0.02, (ay + b.y) / 2 + 0.05, (az + b.z) / 2 + c * 0.02, yaw, -0.12, 0, 1, 1, 1, null, Math.max(0, boardsNames.indexOf(p.board))); }
+      if ((way === "phone" || way === "sit1" || way === "walkPhone" || way === "call" || way === "walkCall") && d < 22) L.lay("phone", B.held(p.id, "phone", x, p.y, z, yaw, HAND, LIES), LIES);
+      // (stood on its lower edge in both hands)
+      if (p.board && way === "board") { const up = HANDLES.board[1] * own + 0.145, f = HANDLES.board[2] * own; L.put("board", x + s * f, p.y + up, z + c * f, yaw, -0.06, 0, 1, 1, 1, null, Math.max(0, boardsNames.indexOf(p.board))); }
     }
     for (const b of this.folk.loose) {
       if (b.s < 0 && !b.belt) continue; const w = toWorld(b.u, b.v); if (Math.hypot(w[0] - C.x, w[1] - C.z) > 70) continue; const h = this.terminal.hallAt(b.u, b.v, b.y); if (h && !this.halls.has(h)) continue;
