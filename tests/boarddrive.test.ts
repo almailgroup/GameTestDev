@@ -1,3 +1,4 @@
+import { DugIn } from "../src/game/camp/SandHire";
 import { appendFileSync } from "node:fs";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -573,5 +574,20 @@ describe("getting into a car and out, in the game", () => {
     const c = drive.debug.find(v => v.driven)!, z = c.z, x = c.x; expect(Math.hypot(x - from.x, z - from.z)).toBeGreaterThan(5);
     frame({}, "KeyE"); until(s => s.phase === "foot", 600);
     const n = drive.debug.at(-1)!; expect(Math.hypot(n.x - x, n.z - z)).toBeLessThan(9); expect(drive.driving).toBe(false);
+  }, 60000);
+
+  it("a quad on its back isn't got onto till it's been heaved over onto its wheels", () => {
+    beside("quad-bike"); run(30);
+    const s = drive.services, id = s.near(0, 0, 9)[0]!.id, c = (drive as unknown as { cars: { id: number; pos: THREE.Vector3; rot: THREE.Quaternion; prevPos: THREE.Vector3; prevRot: THREE.Quaternion }[] }).cars.find(c => c.id === id)!;
+    expect(drive.prompting).toBe(true);
+    c.rot.set(0.02, 0.05, 0.99, 0.08).normalize(); c.pos.y += 1.1; c.prevRot.copy(c.rot); c.prevPos.copy(c.pos); run(20);
+    expect(s.get(id)!.up).toBeLessThan(-0.5); expect(drive.prompting).toBe(false);
+    let ask: { act: () => void } | null = null;
+    const d = new DugIn({ car: () => s.get(id), freed: s.freed, model: s.model, turn: s.turn, hold: s.hold, carry: s.carry, ground: () => 0, prompt: (k, p) => { if (k === "right-it") ask = p; }, toast: () => {}, dig: () => {}, you: () => player.character.root.position });
+    for (let i = 0; i < 20; i++) { d.update(1 / 60, true); frame(); }
+    (ask as { act: () => void } | null)!.act();
+    let low = 9; for (let i = 0; i < 120; i++) { d.update(1 / 60, true); frame(); low = Math.min(low, c.pos.y); }
+    expect(s.get(id)!.up).toBeGreaterThan(0.97); expect(low).toBeGreaterThan(-0.05); expect(Math.abs(c.pos.y)).toBeLessThan(0.2); expect(drive.prompting).toBe(true);
+    frame({}, "KeyE"); until(s => s.phase === "seated"); run(20); expect(drive.driving).toBe(true);
   }, 60000);
 });
