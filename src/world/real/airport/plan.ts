@@ -659,9 +659,11 @@ function corridor(d: Draft): void {
     // (over the glass's head, the ceiling's edge)
     d.wall(f.off(a1, 0.2), f.off(a1, W), h + 1.6, T.CREAM);
     { const c = f.off(a1 - 2.2, W / 2), t = f.dir(a1), yaw = Math.atan2(-t[0], -t[1]); d.at(c[0], c[1], yaw, () => { d.draw(0, 2.6, 0, m => m.box(0, 0, 0, 7, 3.2, 0.24, T.TEAL)); d.block(0, 2.6, 7, 0.3, 3.2); d.portal("planes", 0, 0.6, 0, 5); d.sign("القادمون · الجوازات", "Arrivals · Passport control", 0, 2.6, 2.75, 6, 0.8, { icon: "arr" }); }); }
+    // (a dark way down the middle of the stone, on along the straight to the passports)
+    { const P: P2[] = []; for (let k = 0; k <= 12; k++) P.push(f.off(a1 - 5 + (a0 - 2 - a1 + 5) * k / 12, 5.6)); inlay(d, P, 2.6); inlay(d, [leg(0.06, 0.42), leg(0.98, 0.42)], 2.6); }
     const m1 = f.off((a0 + a1) / 2, 6.5), t = f.dir((a0 + a1) / 2);
     d.at(m1[0], m1[1], Math.atan2(-t[0], -t[1]), () => { d.sign("القادمون · استلام الحقائب", "Arrivals · Baggage reclaim", 0, 3.9, 0, 7, 0.9, { icon: "arr", double: true }); d.of = "seat"; d.put(T.seats(5, T.TEAL_SOFT, false), 5.6, 16, -Math.PI / 2); bed(d, 5.35, -14, 5, Math.PI / 2, LOW); });
-    for (const [k, t] of [0.12, 0.3, 0.48, 0.66, 0.84].entries()) { const A2 = a0 + (a1 - a0) * t, p2 = f.off(A2, 2.2), t2 = f.dir(A2); d.at(p2[0], p2[1], Math.atan2(t2[1], -t2[0]), () => { if (k % 2) d.put(K.loungers(4, T.SAND), 0, -1.4, 0, { of: "seat" }); else bed(d, 0, 0.4, 5.4, 0, LOW); }); const w2 = f.off(A2 + 5, W - 0.16); poster(d, w2[0], w2[1], Math.atan2(-t2[1], t2[0]), k + 3, 3, 2.7, 1); }
+    for (const [k, t] of [0.12, 0.3, 0.48, 0.66, 0.84].entries()) { const A2 = a0 + (a1 - a0) * t, p2 = f.off(A2, 2.2), t2 = f.dir(A2); d.at(p2[0], p2[1], Math.atan2(t2[1], -t2[0]), () => { if (k % 2) d.put(K.loungers(4, T.SAND), 0, -1.4, 0, { of: "seat" }); else bed(d, 0, 0.4, 5.4, 0, LOW); }); const w2 = f.off(A2 + 5, W - 0.16); const g2 = f.off(A2 + 5, 0); poster(d, w2[0], w2[1], Math.atan2(g2[0] - w2[0], g2[1] - w2[1]), k + 3, 3, 2.7, 1); }
     // a moving walk along the glass, and one across
     const A = a0 + 12, B = a1 - 16, k2 = 5; for (let k = 0; k < k2; k++) d.mover(f.off(B + (A - B) * k / k2, 9.4), f.off(B + (A - B) * (k + 1) / k2, 9.4), U, U, 1.2, 1);
     for (let k = 0; k < 4; k++) d.mover(leg(0.2 + 0.15 * k, 0.76), leg(0.35 + 0.15 * k, 0.76), U, U, 1.2, 1);
