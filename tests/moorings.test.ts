@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { BOATS } from "../src/engine/boat/boats";
 import { StaticProbe } from "../src/engine/vehicle/probe";
 import { Floats } from "../src/world/real/sea/floats";
-import { shapeOf } from "../src/world/real/sea/models";
+import { Kit } from "../src/world/kit/Kit";
+import { hull, making, shapeOf } from "../src/world/real/sea/models";
 import { BERTHS, type Berth } from "../src/world/real/sea/moorings";
 import { realGround } from "./helpers/realGround";
 
@@ -27,4 +28,8 @@ describe("the boats' berths", () => {
     }
     physics.dispose();
   }, 90000);
+});
+
+it("a hull made a piece at a time between frames is the whole of it", () => {
+  for (const kind of ["speedboat", "skiff", "jetski", "dhow"] as const) { const whole = Kit.geometry(k => { hull(k, kind, 0, 0.6); }), run = making(kind, 0, 0.6); let r = run.next(), n = 0; while (!r.done) { n++; r = run.next(); } expect(n).toBeGreaterThan(8); expect(r.value.getAttribute("position").count, kind).toBe(whole.getAttribute("position").count); }
 });

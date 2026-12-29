@@ -208,7 +208,7 @@ function dhow(q: Shapes, c: BoatLook): BoatShape {
   const STR = 13;
   // planked: each strake its own piece of teak with its seam; lime-white below the water, a painted band under the rail
   for (let s = 0; s < STR; s++) { const v0 = 0.44 + (s / STR) * 0.5, v1 = 0.44 + ((s + 1) / STR) * 0.5; q.sides((u, v) => { const p = at(u, mix(v0, v1, v)); return [p[0] + 0.012 * Math.sin(v * Math.PI), p[1], p[2]]; }, 24, 2, (u, v) => (v < 0.09 ? "#4b2f1a" : wood(s * 3 + Math.floor((u * 5 + s * 0.37) % 5), c.hull)), { flip: true, gloss: 0.16, exact: q.fine > 0.7 }); }
-  q.sides((u, v) => at(u, v * 0.44), 22, 7, (_u, v) => (v > 0.93 ? "#7a3b2c" : "#d8d2c2"), { flip: true, gloss: 0.08 });
+  q.sides((u, v) => at(u, v * 0.44), 22, 7, (_u, v) => (v > 0.93 ? "#7a3b2c" : v > 0.74 ? "#d8d2c2" : "#77766c"), { flip: true, gloss: 0.08 });
   q.sides((u, v) => at(u, 0.94 + v * 0.06), 24, 1, c.accent, { flip: true, gloss: 0.25 });
   q.sides((u, v) => { const a = v * Math.PI * 2, p = at(u, 1); return [p[0] - 0.02 + 0.075 * Math.cos(a), p[1] + 0.03 + 0.05 * Math.sin(a), p[2]]; }, 26, 6, c.trim, { flip: true, gloss: 0.25 });
   q.sides((u, v) => { const a = v * Math.PI - Math.PI / 2, p = at(u, 0.66); return [p[0] + 0.05 * Math.cos(a), p[1] + 0.07 * Math.sin(a), p[2]]; }, 24, 3, c.trim, { flip: true, gloss: 0.2 });

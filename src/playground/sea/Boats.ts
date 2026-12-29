@@ -124,7 +124,7 @@ export class Boats {
     }
     stand(); this.steered = true; const h = this.hand; if (paused || this.phase !== "sail") { h.throttle = h.steer = 0; if (!paused) this.cams.turn(ctl.lookX, ctl.lookY, ctl.zoom); return true; }
     const key = (a: string, b: string) => (input.keyHeld(a) || input.keyHeld(b) ? 1 : 0), pull = (b: "RT" | "LT") => Math.max(0, (input.padValue(b) - REST) / (1 - REST)), go = Math.max(key("KeyW", "ArrowUp"), pull("RT")), back = Math.max(key("KeyS", "ArrowDown"), pull("LT"));
-    h.throttle = go - back; h.steer = clamp(-ctl.steer, -1, 1); if (this.leaving && go > 0.3) this.leaving = false; if (go > 0.5) this.learn("go"); if (Math.abs(h.steer) > 0.6) this.learn("steer"); if (back > 0.5) this.learn("back"); this.cams.turn(ctl.lookX, ctl.lookY, ctl.zoom); return true;
+    h.throttle = go - back; { /* (a thumb's stick on the glass by itself: its pedals stand for W and S, which hide it) */ const x = input.touchStickNow.x; h.steer = clamp(-(Math.abs(x) > Math.abs(ctl.steer) ? Math.sign(x) * Math.abs(x) ** 1.4 : ctl.steer), -1, 1); } if (this.leaving && go > 0.3) this.leaving = false; if (go > 0.5) this.learn("go"); if (Math.abs(h.steer) > 0.6) this.learn("steer"); if (back > 0.5) this.learn("back"); this.cams.turn(ctl.lookX, ctl.lookY, ctl.zoom); return true;
   }
 
   /** The game goes on by `dt` (0: it's waiting); `real` seconds went by. After the player's own walking's worked out, before anything's drawn. */
