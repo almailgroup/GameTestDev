@@ -302,8 +302,11 @@ def main():
         x, z, a, L, W = st["x"], st["z"], math.radians(st["turn"]), st["len"], st["span"]
         f = (math.sin(a), math.cos(a))                      # the way the nose points (the game's own turn: 0 is +z)
         at, back = own[st["name"]]
-        yellow.append(LineString([(x, z), at(back)]).buffer(0.18, cap_style="flat"))
-        black.append(LineString([(x + f[0] * .3, z + f[1] * .3), at(back)]).buffer(0.34, cap_style="flat"))
+        # (and over the last of it across to the map's own line, that's never quite on it)
+        end = [at(back)]; q = shapely.ops.nearest_points(on_taxi, Point(at(back)))[0]
+        if q.distance(Point(at(back))) < 4: end = [at(back - 14), (q.x, q.y)]
+        yellow.append(LineString([(x, z), *end]).buffer(0.18, cap_style="flat"))
+        black.append(LineString([(x + f[0] * .3, z + f[1] * .3), *end]).buffer(0.34, cap_style="flat"))
         yellow.append(rect(x - f[0] * 5, z - f[1] * 5, f, .4, 5)); yellow.append(rect(x - f[0] * 7.4, z - f[1] * 7.4, f, .4, 3))
         n = (-f[1], f[0]); half = W / 2 + 3.2
         for sd in (-1, 1):                                  # its sides, in red, dashed
@@ -531,6 +534,13 @@ def write_field(field, runways, taxis, stands, holds, pavement, taxi, strip, apr
             for a in range(0, 360, 15):
                 c = Point(m.x + 5 * math.cos(math.radians(a)), m.y + 5 * math.sin(math.radians(a)))
                 if c.distance(pavement) > 3 and c.distance(built) > 5 and c.distance(hangars) > 4 and all(math.dist((c.x, c.y), o) > 110 for o in masts): masts.append((c.x, c.y)); break
+    # (Terminal 2's own: before its glass, between every other two stands)
+    face = [s for s in stands if len(s["name"]) == 3 and s["name"][0] == "2"]; lit = None
+    for a, b in zip(face, face[1:]):
+        t = [(math.sin(math.radians(q["turn"])), math.cos(math.radians(q["turn"]))) for q in (a, b)]
+        c = ((a["x"] + b["x"]) / 2 + (t[0][0] + t[1][0]) * 6.5, (a["z"] + b["z"]) / 2 + (t[0][1] + t[1][1]) * 6.5)
+        if math.dist((a["x"], a["z"]), (b["x"], b["z"])) > 85 or (lit and math.dist(c, lit) < 105) or Point(c).distance(built) < 5: continue
+        masts.append(c); lit = c
     field["masts"] = [R(v) for m in masts for v in m]
 
     # the fence: 45 m out, or as near as the town's buildings and streets leave room for; a gate where a service road runs in

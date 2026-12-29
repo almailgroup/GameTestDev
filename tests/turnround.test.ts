@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
+import { AIRFIELD } from "../src/world/real/airfield/data";
 import { TYPES } from "../src/world/real/airfield/fleet";
 import { fits, Ops, standsOf } from "../src/world/real/airfield/ops";
 import { bridges, reach, toward, type P2 } from "../src/world/real/airfield/bridges";
@@ -36,6 +37,15 @@ describe("the stands", () => {
       }
     }));
     expect(pairs).toBeGreaterThan(200);
+  });
+  it("have no floodlight mast in a plane's way there, or a vehicle's", () => {
+    const M = AIRFIELD.masts; let by = 0;
+    for (const s of standsOf()) for (let k = 0; k < M.length; k += 2) {
+      const m: P2 = [M[k]!, M[k + 1]!]; if (Math.hypot(m[0] - s.x, m[1] - s.z) > 110) continue; by++;
+      for (const t of new Set(fits(s).map(q => q.t))) for (const r of standing(TYPES[t], s)) { expect(inPoly(m[0], m[1], r), `${s.name} ${t}`).toBe(false); r.forEach((v, i) => expect(toward(m, v, r[(i + 1) % r.length]!).d, `${s.name} ${t}`).toBeGreaterThan(3)); }
+      const t = new Turnround(s); for (const v of t.vehicles) for (let u = 0; u <= v.track.long; u += 1) { const p = v.track.at(u); expect(Math.hypot(p[0] - m[0], p[1] - m[1]), `${s.name} ${v.job.kind}`).toBeGreaterThan(2.4); }
+    }
+    expect(by).toBeGreaterThan(60);
   });
 });
 describe("the vehicles round a plane", () => {
