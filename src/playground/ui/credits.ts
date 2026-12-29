@@ -21,6 +21,7 @@ Borders: [Natural Earth](https://www.naturalearthdata.com), public domain.
 
 The heights of the land are made up to look like Kuwait's.` },
   { title: "Vehicles", folder: "vehicles" },
+  { title: "The air force", folder: "military" },
   { title: "People", folder: "characters/people" },
   { title: "Movement", text: `
 The motion-captured walking, running, jumping and climbing, and the orange mannequin: Epic Games' Game Animation Sample.

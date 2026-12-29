@@ -657,6 +657,8 @@ The game finds this by itself, on a computer as on a phone ([graphics.ts](src/en
 
 The menu's **Graphics** page chooses instead: Automatic, High, Medium or Low, or each part by itself. `?graphics=high` (or `auto`, `medium`, `low`) in the address sets it for one visit, which is what a script taking pictures wants.
 
+Only what you can see is drawn. Before each frame the buildings round you are turned into a skyline ([skyline.ts](src/engine/core/skyline.ts)): for every direction, how high the walls hide the world, and from how far off. Whatever lies wholly behind it is left out: ground, streets and buildings [a square at a time](src/engine/core/cells.ts), cars, people, trees, street lamps and signs ([sight.ts](src/engine/core/sight.ts)). In a street of villas that's most of what's in front of the camera. It never hides anything a straight line could reach (the tests check it against the real streets' own walls), nothing within 80 m whose shadow might show loses it, and from high up or with the phone's camera out it's all drawn.
+
 ## Unreal's Game Animation Sample
 
 Epic's Game Animation Sample (about 1,900 motion-capture clips: locomotion, starts, stops, pivots,

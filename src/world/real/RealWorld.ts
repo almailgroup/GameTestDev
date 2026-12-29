@@ -15,6 +15,7 @@
  *   shoreAtlas.ts: the water's edge, its depth by the shore, where the surf breaks); the ground's
  *   material reads the same field for the shore's own look.
  */
+import { COVER_FAR, coverOf, type Cover } from "../../engine/core/sight";
 import { dunesAt } from "./dunes";
 import * as THREE from "three";
 import { airfieldDist } from "./airfield/near";
@@ -183,6 +184,8 @@ interface Slot {
   opened: Map<number, { first: number; idx: Uint32Array | Uint16Array }[]>;
   /** the same by their place in the tile (+ 1), for the physics */
   openedIds: Set<number>;
+  /** its buildings as what they hide from view */
+  cover: Cover | null;
   /** its buildings' outlines (the mini map) */
   outlines: Float32Array | null;
   /** what its ground's used for (blocks/landUse.ts); undefined: its buildings aren't in yet to tell */
@@ -726,7 +729,7 @@ export class RealWorld {
       if (!s) {
         s = {
           i: w.i, j: w.j, key: w.key, around: Array.from({ length: 9 }, (_, k) => tileKey(w.i + (k % 3) - 1, w.j + Math.floor(k / 3) - 1)), level: w.level, dist: w.dist, near: null, far: null, fineGrid: null, coarseGrid: null, pendingFine: false, pendingCoarse: false,
-          blocks: null, blocksIn: null, blocksUp: null, blocksJob: null, blocksWant: null, lit: null, lampsIn: null, noBlocks: !this.o.source.buildings?.has(w.key), redraw: false, solids: null, solidsJob: false, needSolids: false, pads: null, paved: null, homes: null, opened: new Map(), openedIds: new Set(), outlines: null, uses: undefined,
+          blocks: null, cover: null, blocksIn: null, blocksUp: null, blocksJob: null, blocksWant: null, lit: null, lampsIn: null, noBlocks: !this.o.source.buildings?.has(w.key), redraw: false, solids: null, solidsJob: false, needSolids: false, pads: null, paved: null, homes: null, opened: new Map(), openedIds: new Set(), outlines: null, uses: undefined,
           flora: null, floraJob: false, floraSolids: null, merged: null,
         };
         this.slots.set(w.key, s);
@@ -1176,6 +1179,7 @@ export class RealWorld {
     const t0 = performance.now(), lod = r.arrays.lod, old = s.blocks, again = s.redraw && old?.lod === lod;
     s.redraw = false;
     this.group.add(build.group);
+    s.cover = r.arrays.covers.length ? coverOf(r.arrays.covers, s.openedIds) : null;
     let bytes = 0;
     const m = r.arrays.mesh;
     if (m) bytes += m.pos.byteLength + m.nor.byteLength + m.col.byteLength + m.fx.byteLength + m.win.byteLength + m.wal.byteLength + m.mat.byteLength + m.idx.byteLength;
@@ -1256,7 +1260,7 @@ export class RealWorld {
 
   private dropBlocks(s: Slot): void {
     s.redraw = false;
-    if (s.blocks) { s.blocks.build.dispose(); s.blocks = null; }
+    if (s.blocks) { s.blocks.build.dispose(); s.blocks = null; s.cover = null; }
     s.blocksUp?.dispose();
     s.blocksUp = null;
     this.unlight(s);
@@ -1329,6 +1333,14 @@ export class RealWorld {
     });
     s.merged = { b, f, out };
     return out;
+  }
+
+  /** the buildings drawn round a place, as what they hide from it (engine/core/sight.ts) */
+  *hiders(x: number, z: number): Generator<Cover> {
+    for (let j = Math.floor((z - COVER_FAR) / TILE); j <= Math.floor((z + COVER_FAR) / TILE); j++) for (let i = Math.floor((x - COVER_FAR) / TILE); i <= Math.floor((x + COVER_FAR) / TILE); i++) {
+      const s = this.slotAt(i, j);
+      if (s?.cover && s.blocks?.build.group.visible) yield s.cover;
+    }
   }
 
   /** what the tiles hold (their grids and geometry; the buildings' too), bytes */

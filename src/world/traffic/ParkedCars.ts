@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SIGHT } from "../../engine/core/sight";
 import { CAR_SPOTS, type CarSpot } from "../env/carSpots";
 import { carLods, kindOrNull, type CarLods } from "./vehicles";
 import { wantModel } from "./carPool";
@@ -252,7 +253,7 @@ export class ParkedCars {
         if (!look || !this.shown(s.owner)) continue;
         _sphere.center.set(s.x, s.y + look.mid, s.z);
         _sphere.radius = look.radius;
-        if (!_frustum.intersectsSphere(_sphere)) continue;
+        if (!_frustum.intersectsSphere(_sphere) || SIGHT.far(_sphere)) continue;
         const o = this.pool[used] ??= { s, look, d2, lod: 3 };
         used++;
         o.s = s; o.look = look; o.d2 = d2;

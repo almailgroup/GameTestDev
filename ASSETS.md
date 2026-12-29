@@ -469,6 +469,15 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
 - Their ways round the airport (`src/world/real/airfield/routes.json`) come from OpenStreetMap's taxiways
   (`tools/kuwait/build_planes.py`), © OpenStreetMap contributors, ODbL.
 
+## The air force (`public/assets/military/`)
+
+- Six aircraft, a launcher and sixteen weapons, each credited in `public/assets/military/CREDITS.md` (shown on the
+  credits page): models by **bohmerang** (CC BY-NC-SA 4.0, the B-52 CC BY 4.0) and **Muhamad Mirza Arrafi** (CC BY 4.0),
+  and the guards' rifle by **TORI106** (CC BY 4.0),
+  given by the project's owner. **CC BY-NC-SA: not for commercial use, and changed copies stay under the same licence.**
+- Built by `tools/build-military.mjs` (what it knows of each: `tools/military/spec.mjs`) with every triangle and texture
+  at the size it came; the two big ones' landing gear is ours (`tools/military/legs.mjs`).
+
 ## The moon (`public/assets/sky/`)
 
 - **`moon.webp`:** the surface of **"The Moon" by SebastianSosnowski**

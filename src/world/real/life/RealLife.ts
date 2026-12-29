@@ -16,6 +16,7 @@
  * Each frame it spends at most `budget` ms (one step at least while any's waiting): a tile's traffic,
  * its poles, its lamps, its walks, its cars and places, each a step of its own.
  */
+import { InSight } from "../../../engine/core/inSight";
 import * as THREE from "three";
 import { Kit } from "../../kit/Kit";
 import { streetLamp, trafficLight } from "../../kit/lib/props";
@@ -85,9 +86,9 @@ interface TileLife {
   dist: number;
   traffic: boolean;
   heads: number;
-  poles: THREE.InstancedMesh | null;
+  poles: InSight | null;
   lights: SignalLamps | null;
-  posts: THREE.InstancedMesh[];
+  posts: InSight[];
   lamps: number;
   lampsDone: boolean;
   walks: Road[] | null;
@@ -130,7 +131,7 @@ export interface LifeStats {
   queued: number;
 }
 
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _up = new THREE.Vector3(0, 1, 0);
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _up = new THREE.Vector3(0, 1, 0), _view = new THREE.Frustum();
 /** those of them that aren't inside the airfield's fence (the same list again, each time it's asked) */
 const kept = new WeakMap<object, unknown>();
 function outside<T extends { x: number; z: number }>(list: T[]): T[] {
@@ -252,8 +253,8 @@ export class RealLife {
     const range = this.o.postsRange ?? (this.o.mobile ? 600 : 900);
     for (const l of this.tiles.values()) {
       l.lights?.update();
-      for (const m of l.posts) m.visible = l.dist < range;
-      if (l.poles) l.poles.visible = l.dist < range;
+      for (const p of l.posts) p.mesh.visible = l.dist < range;
+      if (l.poles) l.poles.mesh.visible = l.dist < range;
       if (l.lights) l.lights.mesh.visible = l.dist < range + 300;
     }
     this.parking.update(focus, dt);
@@ -262,11 +263,19 @@ export class RealLife {
     let roads = 0, sig = 0, poles = 0, posts = 0, lights = 0, walks = 0, places = 0, parked = 0;
     for (const l of this.tiles.values()) {
       if (l.traffic) roads += l.tile.roads.length;
-      sig += Math.max(0, l.heads); poles += l.poles?.count ?? 0; for (const m of l.posts) posts += m.count; lights += l.lamps;
+      sig += Math.max(0, l.heads); poles += l.poles?.total ?? 0; for (const p of l.posts) posts += p.total; lights += l.lamps;
       walks += l.walks?.length ?? 0; places += l.places.length + (l.stops?.length ?? 0); parked = this.parking.count;
     }
     st.roads = roads; st.signals = sig; st.poles = poles; st.posts = posts; st.lights = lights; st.walks = walks; st.places = places; st.parked = parked;
     st.ms = performance.now() - t0;
+  }
+
+  /** Leave in the posts and signals only what the player's camera can see (once it's where it'll be, before it's drawn). */
+  look(camera: THREE.PerspectiveCamera): void {
+    camera.updateMatrixWorld();
+    _view.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    _p.setFromMatrixPosition(camera.matrixWorld);
+    for (const l of this.tiles.values()) { l.poles?.update(_view, _p); for (const p of l.posts) p.update(_view, _p); }
   }
 
   /** the next step a tile's waiting for (null: none) */
@@ -329,11 +338,10 @@ export class RealLife {
       _q.setFromAxisAngle(_up, h.yaw);
       m.setMatrixAt(k, _m.compose(_p.set(h.x, h.y, h.z), _q, _s));
     });
-    m.computeBoundingSphere();
     m.name = `signals ${l.key}`;
     m.castShadow = false;
     this.o.scene.add(m);
-    l.poles = m;
+    l.poles = new InSight(m);
     if (this.o.foot) l.solid.push(this.o.foot.posts(heads.map(h => ({ x: h.x, z: h.z, y: h.y, r: 0.12 }))));
     const traffic = this.o.traffic;
     if (traffic) {
@@ -352,10 +360,9 @@ export class RealLife {
         _q.setFromAxisAngle(_up, p.yaw);
         m.setMatrixAt(k, _m.compose(_p.set(p.x, p.y, p.z), _q, _s));
       });
-      m.computeBoundingSphere();
       m.name = `street lamps ${l.key}`;
       this.o.scene.add(m);
-      l.posts.push(m);
+      l.posts.push(new InSight(m));
     }
     if (this.o.foot) l.solid.push(this.o.foot.posts(posts.map(p => ({ x: p.x, z: p.z, y: p.y, r: 0.12 }))));
     if (this.o.lamps) {
@@ -425,14 +432,14 @@ export class RealLife {
   private dropSome(l: TileLife): boolean {
     l.leaving = true;
     if (l.poles || l.lights || l.heads) {
-      if (l.poles) { this.o.scene.remove(l.poles); l.poles.dispose(); l.poles = null; }
+      if (l.poles) { this.o.scene.remove(l.poles.mesh); l.poles.mesh.dispose(); l.poles = null; }
       if (l.lights) { l.lights.dispose(); l.lights = null; }
       l.heads = 0;
       return false;
     }
     if (l.traffic) { this.o.traffic?.removeRoads(l.key); l.traffic = false; return false; }
     if (l.lampsDone) {
-      for (const m of l.posts) { this.o.scene.remove(m); m.dispose(); }
+      for (const p of l.posts) { this.o.scene.remove(p.mesh); p.mesh.dispose(); }
       l.posts = [];
       // (their lights stay for as long as the tile's drawn at all: farLights)
       l.lamps = 0;

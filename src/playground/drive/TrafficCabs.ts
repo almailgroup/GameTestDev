@@ -1,4 +1,5 @@
 import { standRig } from "../../world/traffic/stance";
+import { SIGHT } from "../../engine/core/sight";
 import { spokeBlur } from "../../world/traffic/tyreSquash";
 import { RimBlur } from "../../world/traffic/rimBlur";
 import * as THREE from "three";
@@ -688,7 +689,7 @@ export class TrafficCabs implements Jacker {
       // (a wreck nobody's watching: they've got out of it, as its driver does)
       cab.unseen = s.wrecked && !visible ? cab.unseen + dt : 0;
       if (cab.unseen > UNSEEN) { this.outOf(party, rig, s.kind.width / 2); cab.party = null; }
-      else if (this.riders.update(party, rig, dt, s.wrecked ? 0 : s.roll, s.wrecked ? 0 : s.dip, far, visible, this.canMake)) this.canMake = false;
+      else if (this.riders.update(party, rig, dt, s.wrecked ? 0 : s.roll, s.wrecked ? 0 : s.dip, far, visible && !SIGHT.far(SPHERE), this.canMake)) this.canMake = false;
     }
     cab.hit = s.wrecked;
     const d = cab.driver;

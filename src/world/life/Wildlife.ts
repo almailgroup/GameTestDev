@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SIGHT } from "../../engine/core/sight";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { sendFirst } from "../traffic/upload";
@@ -376,7 +377,7 @@ export class Wildlife {
       if (d2 > far * far || n >= h.mesh.instanceMatrix.count) continue;
       _sphere.center.set(b.x, b.y + 1, b.z);
       _sphere.radius = b.kind === "camel" ? 2.5 : 1.2;
-      if (!_frustum.intersectsSphere(_sphere)) continue;
+      if (!_frustum.intersectsSphere(_sphere) || SIGHT.far(_sphere)) continue;
       // (a gull banks into its turn)
       if (b.kind === "gull" && b.state === "fly") _q.setFromEuler(new THREE.Euler(0, b.yaw, -b.turn * 0.35, "YXZ"));
       else _q.setFromAxisAngle(_up, b.yaw);
