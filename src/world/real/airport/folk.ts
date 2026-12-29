@@ -323,7 +323,7 @@ export class Folk {
         stroll(0); if (x > 0.84 && solo) set("first", ["shop:kiosk1", "cart:scarves", "cart:nuts", "gold", "info2", "shop:cafe", "cart:pearls"][Math.floor(r() * 7)]); return;
       }
       case "arr": { if (x < 0.4) { this.begin(y, 4 + r()); return; } const s = x < 0.68 ? by([...this.all("seat", of => of === "seat"), ...this.all("table", of => of === "shop:kiosk2" || of === "shop:arrcafe")]) : null; stroll(4); if (s) set("rest", [s.u, s.v]); return; }
-      case "bag": if (x < 0.8) this.begin(y, 3 + r() * 0.99); else stroll(4); return;
+      case "bag": if (x < 0.86) { this.begin(y, 3 + r() * 0.99); if (r() < 0.6) { const a = by([1, 2, 3].flatMap(k => this.places(`belt:${k}`, "belt")), 34); if (a) { set("belt", +a.of.slice(5)); set("by", [a.u, a.v]); } } } else stroll(4); return;
       case "immi": if (x < 0.8) this.begin(y, 1 + r() * 1.9); else { this.begin(y, 2.95); set("start", [-64 + r() * 36, 44 + r() * 46]); } return;
       case "corr": stroll(0.5); return;
       case "sec": if (x < 0.8) this.begin(y, 2 + r() * 1.99); else { this.begin(y, 3.95); set("start", [94 + r() * 16, 44 + r() * 38]); } return;
