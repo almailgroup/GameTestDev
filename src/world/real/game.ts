@@ -689,7 +689,7 @@ export async function startReal(s: Shared): Promise<void> {
   // any of the airport's planes, flown by the player (playground/fly/Fly.ts)
   const flyAir = { wet: 0, damp: 0, windX: 0, windZ: 0 };
   const fly = planes ? new Fly({
-    scene, stage, input, player, follow, world, planes, options, toast: t => hud.toast(t), mobile: quality.mobile, air: () => { const a = airNow(env), n = env.now; flyAir.wet = a.wet; flyAir.windX = a.windX; flyAir.windZ = a.windZ; flyAir.damp = Math.min(1, Math.max(n.wet, n.mist, n.cover * 0.75)); return flyAir; },
+    scene, stage, input, player, follow, world, planes, options, toast: t => hud.toast(t), mobile: quality.mobile, prepare: list => sight.ready(list), air: () => { const a = airNow(env), n = env.now; flyAir.wet = a.wet; flyAir.windX = a.windX; flyAir.windZ = a.windZ; flyAir.damp = Math.min(1, Math.max(n.wet, n.mist, n.cover * 0.75)); return flyAir; },
     // (at the airport on the pavement as it's laid; elsewhere on the land, or the sea)
     heightAt: (x, z) => x > FIELD_BOX.x0 && x < FIELD_BOX.x1 && z > FIELD_BOX.z0 && z < FIELD_BOX.z1 ? source.grid.heightAt(x, z) + 0.02 : Math.max(rw.heightAt(x, z), SEA),
     seaAt: (x, z) => rw.coastAt(x, z) < 0 && rw.heightAt(x, z) < SEA + 0.05, cast: (from, dir, far) => probe.cast(from, dir, far),
@@ -932,7 +932,7 @@ export async function startReal(s: Shared): Promise<void> {
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
-  if (import.meta.env.DEV || dev) Object.assign(window, { playground: { planes, fly, boats, flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools: dev?.tools ?? pause, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, carPool: pool, parkedRigs, renderer, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV || dev) Object.assign(window, { playground: { planes, fly, boats, flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, graphics, pipeline, tools: dev?.tools ?? pause, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, carPool: pool, parkedRigs, renderer, slowMo: (v: number) => { timeScale = v; } } });
   input.onPad = (name, on, using) => {
     hud.toast(!on ? `${name} disconnected` : input.known ? `${name} connected` : `${name}: this browser doesn't know its buttons. Try Chrome, Edge or Safari`, on && !input.known ? 7 : undefined);
     // (its batteries gone at the wheel: the game waits)
@@ -1273,6 +1273,7 @@ export async function startReal(s: Shared): Promise<void> {
     sound.indoors += ((inRooms() && !hovering ? 1 : 0) - sound.indoors) * Math.min(1, raw * 4);
     if (hovering) hover.apply(camera);
     acts.photo.apply(camera);
+    fly?.photo(photoOn ? camera.position : null);
     arrival.pose(camera, p, player.params.height / 100);
     const aloft = hovering || arrival.aloft || !!fly?.aboard;
     const alt = aloft ? Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z)) : 0;
@@ -1360,8 +1361,10 @@ export async function startReal(s: Shared): Promise<void> {
     else if (!mapScreen?.open && !arrival.hidden) {
       env.render(real);
       drawCarSky(renderer, quality.mobile);
-      lens.update({ dt: raw, camera, drive, traffic, heat: ENV.heat.value, night: ENV.night.value, photo: acts.photoOn ? acts.photo.blur : null, away: aloft });
-      pipeline.render(scene, camera);
+      // (the flight deck round the eye, drawn by itself over the world; a photo's blur, which goes by the world's depth, isn't for there)
+      const indoors = !hovering && fly?.indoors || null;
+      lens.update({ dt: raw, camera, drive, traffic, heat: ENV.heat.value, night: ENV.night.value, photo: acts.photoOn ? (indoors ? 0 : acts.photo.blur) : null, away: aloft });
+      pipeline.render(scene, camera, indoors);
     }
     acts.photo.afterRender();
     input.endFrame();

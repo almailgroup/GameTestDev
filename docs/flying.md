@@ -71,6 +71,15 @@ near the ground it eases the last metre. With it off the stick moves the surface
 Pull the stick back to lift the nose; **Invert pitch** in the settings turns that round. A first flight has a line of help
 for each step, which stops once it's been done twice.
 
+## The flight deck
+
+Drawn by itself over the finished world (`engine/core/innerView.ts`): same eye, the depth wiped, its own camera from 4 cm
+off, the world's own lamps with as much of them as gets indoors. So the deck and the captain aren't in the world's scene, no
+shader squeezes its depth, and edge smoothing and enlarging come after both. Photo mode's camera, once it has left the seat,
+sees the plane from outside. The captain is held by the same code as a car's driver: the yoke has to look like a steering
+wheel to it (`steering.pivot` with a spinning part inside), and if they ever can't be posed the view goes on without them.
+Tests: `tests/flightdeck.test.ts`.
+
 **Take-off:** flaps are set already. Hold power, pull back at about 260 km/h, a little more when it's heavy (the mark on the speed display), gear up, flaps
 in as it gathers speed. **Landing:** slow to about 270 km/h with the flaps out and the gear down, fly towards the
 two lines of the landing cross. It comes up by the speed (on the flight deck, on the main screen) once the plane's lined up with
