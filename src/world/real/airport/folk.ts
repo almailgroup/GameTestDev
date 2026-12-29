@@ -95,7 +95,7 @@ const GLASS = glassOf(1).line;
 /** how many travellers a part has when you're in it, and whose they are; and where you're likely to go from it, that should be as full when you get there */
 const SHARE: Record<Zone, readonly [number, readonly Soul["role"][], readonly Zone[]]> = {
   kerb: [46, ["leaves", "lands"], ["dep", "arr"]], dep: [86, ["leaves", "crew"], ["sec", "kerb"]], arr: [62, ["lands", "greets"], ["kerb", "bag"]], bag: [52, ["lands"], ["arr"]], sec: [68, ["leaves"], ["duty"]], duty: [48, ["leaves"], ["souq"]],
-  souq: [74, ["leaves", "crew"], ["food", "gate"]], food: [74, ["leaves"], ["souq"]], gate: [68, ["leaves"], ["souq"]], immi: [58, ["lands"], ["bag"]], corr: [24, ["lands"], ["immi"]],
+  souq: [74, ["leaves", "crew"], ["food", "gate"]], food: [74, ["leaves"], ["souq"]], gate: [80, ["leaves"], ["souq"]], immi: [58, ["lands"], ["bag"]], corr: [24, ["lands"], ["immi"]],
 };
 /** how far on they are when you come upon them (a day's stages, in `leaves` and `lands`): so many up to each */
 const LEAVES = [[0.17, 0.8, 1], [0.4, 1, 2], [0.56, 2, 3], [0.69, 3, 4], [0.78, 4, 5], [1, 5, 6.9]] as const, LANDS = [[0.18, 1, 2], [0.48, 2, 3], [0.82, 3, 4], [1, 4, 5.4]] as const;
@@ -300,7 +300,7 @@ export class Folk {
   /** a party's day taken up in that part of the building, somewhere not far from you */
   private scene(y: Party, z: Zone): void {
     const r = this.r, x = r(), Y = this.you, set = (k: string, v: unknown): void => { y.sees.set(k, v); }, solo = y.all.length === 1;
-    const by = (l: readonly Place[], reach = 62): Place | null => { let f = l.filter(a => !this.taken.has(a) && zone(a.u, a.v, a.level) === z && !this.plain(a.u, a.v, a.y)), g = f.filter(a => Math.hypot(a.u - Y.u, a.v - Y.v) < reach), h = r() < 0.7 ? g.filter(a => Math.hypot(a.u - Y.u, a.v - Y.v) < 27) : g; if (h.length) f = h; else if (g.length) f = g; return f[Math.floor(r() * f.length)] ?? null; };
+    const by = (l: readonly Place[], reach = 62): Place | null => { let f = l.filter(a => !this.taken.has(a) && zone(a.u, a.v, a.level) === z && !this.plain(a.u, a.v, a.y)), g = f.filter(a => Math.hypot(a.u - Y.u, a.v - Y.v) < reach), h = r() < 0.8 ? g.filter(a => Math.hypot(a.u - Y.u, a.v - Y.v) < 27) : g; if (h.length) f = h; else if (g.length) f = g; return f[Math.floor(r() * f.length)] ?? null; };
     const seat = (test: (of: string) => boolean = of => of === "seat" || of.startsWith("wait:") || of === "kerbseat" || of === "taxirank"): P2 | null => { const a = by(this.all("seat", test)); return a ? [a.u, a.v] : null; };
     const stroll = (stage: number): void => { const at = this.somewhere(z); this.begin(y, stage); if (at) set("start", at); };
     if (y.all[0]!.role === "crew") { stroll(z === "dep" ? 0 : 2); return; }
@@ -337,8 +337,8 @@ export class Folk {
         set("plan", []); const s = seat(); if (s) set("by", s); return;
       }
       case "gate": {
-        if (x > 0.8) { stroll(5.5); return; } this.begin(y, 5.5); if (y.gate && x < 0.3) return; y.gate = 0;
-        if (x < 0.38) { const a = by(this.places("shop:gatecafe", "table")); if (a) { set("plan", ["coffee"]); set("atcoffee", "shop:gatecafe"); set("tcoffee", [a.u, a.v]); return; } }
+        if (x > 0.8) { stroll(5.5); return; } this.begin(y, 5.5); if (y.gate && x < 0.16) return; y.gate = 0;
+        if (x < 0.38) { const a = by(this.places("shop:gatecafe", "table")); if (a && Math.hypot(a.u - Y.u, a.v - Y.v) < 40) { set("plan", ["coffee"]); set("atcoffee", "shop:gatecafe"); set("tcoffee", [a.u, a.v]); return; } }
         set("plan", []); const s = seat(); if (s) set("by", s);
       }
     }
