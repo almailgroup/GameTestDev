@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { LAYER_PEOPLE, PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
@@ -7,6 +8,10 @@ import type { Visit } from "../src/playground/crowd/indoors";
 import type { Task } from "../src/playground/crowd/CityLife";
 import { StaticProbe } from "../src/engine/vehicle/probe";
 import { Visits } from "../src/world/real/interiors/visits";
+import { RACK } from "../src/world/real/interiors/items";
+import { pairOf } from "../src/world/real/interiors/shoesLeft";
+import { shoesIn } from "../src/engine/character/unshod";
+import { PeopleKit } from "../src/engine/character/people/kit";
 import { seeded, street } from "./helpers/puppets";
 import { planned, terrain, WalkWorld } from "./helpers/rooms";
 
@@ -859,6 +864,18 @@ describe("people in the buildings, with you there", () => {
 });
 
 describe("at prayer in a mosque", () => {
+  it("puts every kind of shoe between two boards of the rack, and never one pair into the next", () => {
+    for (const lite of [false, true]) {
+      const b = readFileSync(`public/assets/characters/people/people${lite ? "-lite" : ""}.bin`), blank = new THREE.Texture();
+      const kit = PeopleKit.read(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, { colour: blank, normal: blank, mask: blank }), all = shoesIn(kit.names);
+      expect(all.length).toBeGreaterThan(lite ? 0 : 4);
+      for (const n of all) {
+        const g = pairOf(kit, n)!; g.computeBoundingBox(); const q = g.boundingBox!;
+        expect(q.min.y, n).toBeCloseTo(0, 5); expect(q.max.x - q.min.x, n).toBeLessThan(0.255); expect(q.max.z - q.min.z, n).toBeLessThan(0.34);
+        expect(q.max.y, n).toBeLessThan(RACK.room - 0.02);
+      }
+    }
+  });
   type Stop = NonNullable<Visit["legs"][number]["stop"]> & { x: number; z: number };
   const prays = (v: Visit): Stop => { const l = v.legs.find(l => l.stop?.pray)!; return { ...l.stop!, x: l.x, z: l.z }; };
   /** does a way go over the carpet just before somebody at prayer? (m clear of him to the side, and how far before him) */

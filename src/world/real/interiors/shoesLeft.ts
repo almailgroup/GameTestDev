@@ -21,7 +21,7 @@ interface Pair { piece: string; colour: THREE.Color; at: THREE.Matrix4; x: numbe
 interface Kind { mesh: THREE.InstancedMesh; n: number; ready: boolean }
 
 /** a pair of shoes as they stand on a shelf: its two brought together, soles down, middle over the origin, toes to +z */
-function pairOf(kit: PeopleKit, name: string): THREE.BufferGeometry | null {
+export function pairOf(kit: PeopleKit, name: string): THREE.BufferGeometry | null {
   if (!kit.has(name)) return null;
   const p = kit.piece(name), ix = p.lods[Math.max(0, p.lods.length - 2)]!, use = new Map<number, number>(), pos: number[] = [], index: number[] = [];
   for (const i of ix) { let k = use.get(i); if (k === undefined) { use.set(i, (k = use.size)); pos.push(p.pos[i * 3]!, p.pos[i * 3 + 1]!, p.pos[i * 3 + 2]!); } index.push(k); }
