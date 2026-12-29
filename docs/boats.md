@@ -39,6 +39,7 @@ the other on the deck, and walks to the helm; from the water they come up over t
 they wade out. Every foot is planned beforehand (`Steps`), stays where it's put, and is kept in the boat's own frame, so nobody
 slides about on a deck that moves. Getting off looks for footing on either side: a pier first, then a beach, then the water.
 
+Headed for a pier, a boat comes in on an easy hand by itself; steered away from one it lies along, its bow's shoved off.
 A boat that's left stays where it was left. Once it's far off and out of sight it's back at its berth.
 
 ## Controls
@@ -59,7 +60,7 @@ The view a boat's first in is a setting (Boat view). There's no race and nothing
 ## Adding one
 
 A new berth is a line in `BERTHS` (`moorings.ts`); `tests/moorings.test.ts` checks that there's water under all of it, nothing
-solid in it, a way out to sea, and somewhere to stand beside it (or `wade: true`, off a beach). A new kind needs its figures in
+solid or drawn in it (the marinas' own yachts aren't solid), room to come away, water enough all the way out to sea, and somewhere to stand beside it (or `wade: true`, off a beach). A new kind needs its figures in
 `boats.ts`, a shape in `models.ts` that says where its helm, rails and steps are, and an engine in `OwnBoat.ts`.
 
 `?dev=1` has `playground.boats`; `boats.take(boat)` puts the player at a boat's helm at once. `?boats=0` leaves them all out.

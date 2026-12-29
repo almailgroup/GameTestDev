@@ -43,6 +43,12 @@ describe("a boat on the water", () => {
   it("flat out at a wall it comes in gently: no more than a hard brake's worth of slowing, and it never goes through", () => {
     for (const kind of BOAT_KINDS) { const { w } = sea(0), m = new BoatModel(BOATS[kind], w), half = BOATS[kind].length / 2, end = 400; m.put(0, 0, 0); m.running = true; m.helm.throttle = 1; let hard = 0, far = 0; const was = new THREE.Vector3(), o = new THREE.Vector3(); for (let t = 0; t < (kind === "dhow" ? 120 : 45); t += STEP) { was.copy(m.vel); m.update(STEP, () => { m.fends.length = 0; const nose = m.origin(o).z + half, gap = end - nose; if (gap < Math.max(0, m.ahead) * 0.95) m.fends.push({ x: o.x, y: 0.4, z: Math.min(end, nose), nx: 0, nz: -1, deep: Math.max(0, -gap), gap: Math.max(0, gap) }); }); if (t > 2) hard = Math.max(hard, Math.hypot(m.vel.x - was.x, m.vel.z - was.z) / STEP); far = Math.max(far, m.origin(o).z + half); } expect(far, kind).toBeLessThan(end + 0.6); expect(far, kind).toBeGreaterThan(end - 3); expect(hard, kind).toBeLessThan(32); }
   });
+  it("steered off a pier it lies along, it slides along it and away: never held there", () => {
+    for (const kind of BOAT_KINDS) { const { w } = sea(0), sp = BOATS[kind], m = new BoatModel(sp, w), wall = sp.beam / 2 + 0.24, q = new THREE.Vector3(); m.put(0, 0, 0); m.running = true; m.helm.throttle = 0.7; let t = 0, clear = 0;
+      // (the pier's to port, +x; its side felt along the hull as the game does)
+      for (; t < 30 && !clear; t += STEP) { m.helm.steer = -1; m.update(STEP, () => { m.fends.length = 0; const o = m.origin(new THREE.Vector3()); for (let i = 0; i <= 8; i++) { q.set(sp.beam / 2, 0, (i / 8 - 0.5) * sp.length * 0.92).applyQuaternion(m.rot).add(o); if (q.x > wall) m.fends.push({ x: wall, y: 0.4, z: q.z, nx: -1, nz: 0, deep: Math.min(0.5, q.x - wall) * 0.5 }); } }); const o = m.origin(new THREE.Vector3()); if (o.x < wall - sp.length / 2 - 0.5) clear = t; }
+      expect(clear, kind).toBeGreaterThan(0); expect(clear, kind).toBeLessThan(kind === "dhow" ? 16 : 9); }
+  });
   it("two level lines' nearest points", () => { const n = nearest({ ax: 0, az: 0, bx: 0, bz: 10 }, { ax: 3, az: 5, bx: 9, bz: 5 }); expect(n.d).toBeCloseTo(3, 5); expect(nearest({ ax: 0, az: 0, bx: 0, bz: 10 }, { ax: 4, az: 12, bx: 4, bz: 20 }).d).toBeCloseTo(Math.hypot(4, 2), 5); });
 });
 

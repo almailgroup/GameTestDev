@@ -54,6 +54,8 @@ export class BoatModel {
   anchor: { x: number; z: number; yaw: number } | null = null;
   readonly columns: Column[] = [];
   readonly fends: Fend[] = [];
+  /** the way off what it last touched, and how lately, s */
+  private offX = 0; private offZ = 0; private offT = 0;
   /** the hull's frame over its weight's middle */
   readonly up: number; readonly along: number;
   private readonly inertia = new THREE.Vector3();
@@ -196,13 +198,18 @@ export class BoatModel {
       const by = clamp(this.inertia.y * 3.6 * (want - this.turning) - this.torque.y, -this.inertia.y * s.turn[2], this.inertia.y * s.turn[2]) * flow * inIt * Math.min(1, Math.abs(this.drive) * 6), arm = s.drive.z - this.along;
       F.set((fz * by) / arm, 0, (-fx * by) / arm); R.set(fx * arm, 0, fz * arm); this.push(F, R); }
     // ---- against something solid: pushed off it, softly at first ----
-    for (const e of this.fends) {
+    let ax = 0, az = 0; for (const e of this.fends) {
       R.set(e.x - this.pos.x, clamp(e.y - this.pos.y, -0.3, 0.3), e.z - this.pos.z);
       const vx = this.vel.x + this.spin.y * R.z - (e.vx ?? 0), vz = this.vel.z - this.spin.y * R.x - (e.vz ?? 0), into = -(vx * e.nx + vz * e.nz), n = clamp(m * (e.deep * 46 + Math.max(0, into) * 7.5), 0, m * 52);
       if (e.gap) { const a = clamp((into * into - 0.6) / (2 * e.gap), 0, 20); if (into > 0) { F.set(e.nx * a * m, 0, e.nz * a * m); this.force.add(F); } continue; }
-      if (into > 0.4) this.knock = Math.max(this.knock, into);
-      const rx = vx + e.nx * into, rz = vz + e.nz * into, v = Math.hypot(rx, rz), rub = 0.22 * n * Math.min(1, v / 0.4);
+      ax += e.nx; az += e.nz; if (into > 0.4) this.knock = Math.max(this.knock, into);
+      const rx = vx + e.nx * into, rz = vz + e.nz * into, v = Math.hypot(rx, rz), rub = 0.07 * n * Math.min(1, v / 0.4);
       F.set(e.nx * n - (v > 1e-4 ? (rx / v) * rub : 0), 0, e.nz * n - (v > 1e-4 ? (rz / v) * rub : 0)); this.push(F, R);
+    }
+    // (Steered away from what it lies along, its bow's shoved off it: a long keel can't swing its stern into a pier to turn from one.)
+    if (ax || az) { const l = Math.hypot(ax, az); this.offX = ax / l; this.offZ = az / l; this.offT = 1.6; } else this.offT = Math.max(0, this.offT - dt);
+    if (this.offT > 0 && Math.abs(this.helm.throttle) > 0.1 && this.speed < 4) {
+      const c = Math.cos(this.yaw), q = Math.sin(this.yaw), away = this.helm.steer * (c * this.offX - q * this.offZ); if (away > 0.15) { const k = 0.32 * m * away * Math.min(1, this.offT); F.set(this.offX * k, 0, this.offZ * k); R.set(q * s.length * 0.36, 0, c * s.length * 0.36); this.push(F, R); }
     }
     // ---- its lines, or its anchor ----
     if (this.anchor) {
