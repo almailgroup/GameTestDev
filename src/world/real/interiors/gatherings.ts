@@ -114,7 +114,7 @@ export function gathering(F: Fit, k: Keeper): void {
     if (rw > 1.2 && rd > 0.9) for (let q = 0; q < nr; q++) f.rug(...at((q - (nr - 1) / 2) * (L / nr)), rw, rd, longYaw, of);
   };
   /** something in the middle of the floor, if there's the room round it */
-  const middle = (it: Item, need = 4.7): boolean => short > need && (f.centre(it, longYaw, at(long > 6.4 ? -long * 0.12 : 0), ROUND) || f.centre(it, longYaw, undefined, ROUND));
+  const middle = (it: Item, need = 4.7, round = ROUND): boolean => short > need && (f.centre(it, longYaw, at(long > 6.4 ? -long * 0.12 : 0), round) || f.centre(it, longYaw, undefined, round));
   const wallOf = (w: number, y0: number, y1: number, draw: (m: Mesher) => void, end = false): boolean => !!f.fix(w, y0, y1, end ? seen : (q, t) => q.len * 0.3 - Math.abs(t - q.len / 2) * 0.2 - (f.high.some(e => e.f === q) ? 3 : 0), draw);
   const bar = (): void => { f.wall(G.coffeeBar(P, v), by); };
   const lamp = (l: LampKind, gap = 4.4, i = 1.5): void => f.light(l, gap, i);
@@ -142,14 +142,14 @@ export function gathering(F: Fit, k: Keeper): void {
     case "young": {
       out.accent = undefined; for (const w of [Math.min(3.2, short - 0.6), 2.5, 2.1]) if ((shown = f.wall(G.bigScreen(P, w, v), seen, 0.1))) break;
       if (v % 2 === 0) also(() => f.wall(G.tableFootball(v), (q, t) => -away(q) + bare(q) * 0.4 - Math.abs(t - q.len / 2) * 0.3));
-      if (v % 3 === 1) also(() => f.wall(X.gaming(), by)); if (A > 30 && shown) for (const e of [-0.62, 0.62]) { const q = shown.f; f.put(G.beanbag(pick(v + (e > 0 ? 1 : 0), [weave("#c2452f"), weave("#2f5f8a"), weave("#d9a02f"), weave("#3a3d42")])), q.a[0] + q.ux * (shown.t + e) + q.nx * 2.8, q.a[1] + q.uz * (shown.t + e) + q.nz * 2.8, Math.atan2(-q.nx, -q.nz)); }
-      seat(); bar(); if (!middle(G.cardTable(P, [weave("#3a3d42"), P.cloth2, P.pillow]), 5.4)) middle(I.coffeeTable(P, 1.1, 0.65), 3.7);
+      if (v % 3 === 1) also(() => f.wall(X.gaming(), by)); if (A > 30 && shown) for (const e of [-0.5, 0.5]) { const q = shown.f; f.put(G.beanbag(pick(v + (e > 0 ? 1 : 0), [weave("#c2452f"), weave("#2f5f8a"), weave("#d9a02f"), weave("#3a3d42")])), q.a[0] + q.ux * (shown.t + e) + q.nx * 2.8, q.a[1] + q.uz * (shown.t + e) + q.nz * 2.8, Math.atan2(-q.nx, -q.nz)); }
+      seat(); bar(); if (!middle(G.cardTable(P, [weave("#3a3d42"), P.cloth2, P.pillow]), 5.4, 0.3)) middle(I.coffeeTable(P, 1.1, 0.65), 3.7);
       wallOf(1.4, 1.3 * Y, 2.25 * Y, m => G.scarves(m, 1.4 * Y, v)); wallOf(0.95, 1.2 * Y, 2.25 * Y, m => G.shirt(m, 1.22 * Y, P, v)); hangs = ["shelf", "abstract", "stripes"]; hung = 2; over = pick(v, [Ceil.Cove, Ceil.Slats, Ceil.Plain]); lamps = pick(v, ["track", "ring", "cluster"]); carpet(); break;
     }
     case "club": {
       out.accent = undefined; for (const w of [Math.min(2.9, short - 0.6), 2.3, 1.9]) if ((shown = f.wall(G.bigScreen(P, w, v + 1), seen, 0.1))) break;
       seat(); bar(); wallOf(1.3, 1.3 * Y, 2.2 * Y, m => G.cups(m, 1.32 * Y, P, v)); wallOf(1.5, 1.25 * Y, 2.25 * Y, m => G.scarves(m, 1.36 * Y, v)); for (let q = 0; q < (lite ? 1 : 3); q++) wallOf(0.95, 1.2 * Y, 2.25 * Y, m => G.shirt(m, 1.22 * Y, P, v + q));
-      if (!middle(G.cardTable(P, [P.cloth2, P.pillow, weave("#3b4652")]), 5.2)) middle(I.coffeeTable(P, 1.0, 0.6), 3.7); hung = 1; hangs = ["shelf", "stripes"]; over = pick(v, [Ceil.Crown, Ceil.Plain, Ceil.Cove]); lamps = pick(v, ["disc", "track", "fan"]); carpet(); break;
+      if (!middle(G.cardTable(P, [P.cloth2, P.pillow, weave("#3b4652")]), 5.2, 0.3)) middle(I.coffeeTable(P, 1.0, 0.6), 3.7); hung = 1; hangs = ["shelf", "stripes"]; over = pick(v, [Ceil.Crown, Ceil.Plain, Ceil.Cove]); lamps = pick(v, ["disc", "track", "fan"]); carpet(); break;
     }
     case "books": {
       out.wall = pick(v, [home.paper, home.wall, home.accent]); const h = Math.min(2.45, f.ceil - 0.2);

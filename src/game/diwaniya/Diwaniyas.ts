@@ -25,7 +25,7 @@ export class Diwaniyas {
   /** an evening at a house whose people keep to its room: nobody else goes in there meanwhile (interiors/visits.ts) */
   keeps(key: string): boolean { return this.steps.now.some(t => t.house.key === key); }
   /** the door of a house that has people in, stood open for them all evening */
-  open(x: number, z: number): boolean { return this.steps.now.some(t => Math.hypot(t.house.door.x - x, t.house.door.z - z) < 0.9); }
+  open(x: number, z: number): boolean { return this.steps.now.some(t => [t.house.door, t.house.gate].some(w => !!w && Math.hypot(w.x - x, w.z - z) < 0.9)); }
   get offering(): boolean { return this.at?.offering ?? false; }
   /** in one of their rooms? */
   get inside(): boolean { return this.at?.inside ?? false; }
