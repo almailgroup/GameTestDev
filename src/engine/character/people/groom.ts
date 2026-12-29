@@ -2,7 +2,7 @@ import { rng } from "../params";
 import type { Figure } from "./build";
 import type { Piece } from "./kit";
 import { SCALPS, BEARDS, brows, type Lay, type Place, type Style, type Vary } from "./cuts";
-import { clearBy, fall, HANGS } from "./falls";
+import { clearBy, fall, HANGS, partsOf } from "./falls";
 
 /**
  * Hair and beards with a shape: grown on a person's own head when they're put together (build.ts), not fetched.
@@ -762,7 +762,7 @@ export class Crop {
 /** does a path turn back on itself (where hair is combed two ways side by side) */
 const kinked = (p: V3[]): boolean => { for (let k = 2; k < p.length; k++) { const a = p[k - 2]!, b = p[k - 1]!, c = p[k]!; if (dot(unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), unit([c[0] - b[0], c[1] - b[1], c[2] - b[2]])) < 0.5) return true; } return false; };
 
-const seedOf = (f: Figure): number => { let h = 0x2f6b1d + f.face; for (const w of f.ways) h = Math.imul(h ^ Math.round(w * 1000), 0x5bd1e995) + 0x3c6ef; return h >>> 0; };
+export const seedOf = (f: Figure): number => { let h = 0x2f6b1d + f.face; for (const w of f.ways) h = Math.imul(h ^ Math.round(w * 1000), 0x5bd1e995) + 0x3c6ef; return h >>> 0; };
 
 /** what's one's own in a cut, of who they are: an old man's hairline has mostly gone back */
 const partSide = (seed: number): 1 | -1 => ((seed >>> 7) % 100 < 72 ? 1 : -1);
@@ -823,12 +823,12 @@ const farther = new WeakMap<object, Map<string, { c: Coiffure; by: Uint16Array }
 function farHair(g: Ground, f: Figure, at: Float32Array, worn: Worn, clear: Float32Array | null): Coiffure | null {
   const has = grownOf(f), { skin } = g;
   if (!has.scalp && !has.beard) return null;
-  const seed = seedOf(f), part = partSide(seed), old = (f.ways[g.ways.indexOf("old")] ?? 0) > 0.4, key = `${has.scalp} ${has.beard} ${part} ${old} ${onHead(skin, worn)}`;
+  const seed = seedOf(f), part = partSide(seed), old = (f.ways[g.ways.indexOf("old")] ?? 0) > 0.4, over = HANGS[has.scalp ?? ""]?.kind === "down" ? partsOf(seed) : [2, 2] as [number, number], key = `${has.scalp} ${has.beard} ${part} ${old} ${onHead(skin, worn)} ${over}`;
   let all = farther.get(skin);
   if (!all) farther.set(skin, (all = new Map()));
   let it = all.get(key);
   if (!it) {
-    const c = grow(g, { ...f, ways: [], face: 0 }, skin.pos, worn, null, FINE.far, false, { long: 0, part, back: old ? 0.6 : 0.15, thin: old ? 0.4 : 0, pale: old ? 1 : 0, low: 0.5, round: 0.5, peak: 0 }), by = new Uint16Array(c.hair.n), P = c.hair.pos, Q = skin.pos, neck = asHers(skin.sex === "f", [0, 1.49, 0])[1];
+    const c = grow(g, { ...f, ways: [], face: 0 }, skin.pos, worn, null, FINE.far, false, { long: 0, part, back: old ? 0.6 : 0.15, thin: old ? 0.4 : 0, pale: old ? 1 : 0, low: 0.5, round: 0.5, peak: 0 }, over), by = new Uint16Array(c.hair.n), P = c.hair.pos, Q = skin.pos, neck = asHers(skin.sex === "f", [0, 1.49, 0])[1];
     for (let i = 0; i < by.length; i++) {
       let near = 1;
       for (let j = 0; j < skin.n; j++) { const y = Q[j * 3 + 1]!; if (y < neck) continue; const d = (Q[j * 3]! - P[i * 3]!) ** 2 + (y - P[i * 3 + 1]!) ** 2 + (Q[j * 3 + 2]! - P[i * 3 + 2]!) ** 2; if (d < near) { near = d; by[i] = j; } }
@@ -859,7 +859,7 @@ export function hairOf(g: Ground, f: Figure, at: Float32Array, worn: Worn, clear
  * Someone's hair and beard, grown on `skin` as their face and build have it (`at`). `worn`: what they have on, by
  * their bits: nothing grows out through it. `clear`: how far out it lies, for what hangs (falls.ts). `close`: near enough for eyebrows to have hairs.
  */
-export function grow({ skin, bones, ways }: Ground, f: Figure, at: Float32Array, worn: Worn, clear: Float32Array | null, fine: Fineness, close = false, as?: Vary): Coiffure {
+export function grow({ skin, bones, ways }: Ground, f: Figure, at: Float32Array, worn: Worn, clear: Float32Array | null, fine: Fineness, close = false, as?: Vary, over = partsOf(seedOf(f))): Coiffure {
   const has = grownOf(f), head = new Head(skin, at, worn, [bones.indexOf("neck_01"), bones.indexOf("neck_02")], bones.map((b, i) => (b.startsWith("spine") ? i : -1)).filter(i => i >= 0));
   const to = new Mesh(), seed = seedOf(f), vary = as ?? varyOf(ways, f, seed), parts: [number, number, number] = [0, 0, 0], crops: (Crop | null)[] = [null, null];
   for (const k of [0, 1]) {
@@ -875,7 +875,7 @@ export function grow({ skin, bones, ways }: Ground, f: Figure, at: Float32Array,
   // (a head and a beard both, or a great deal of curls: fewer locks, and wider)
   const both = !!crops[0] && !!crops[1], less = Math.sqrt(Math.max(1, crops.reduce((a, c) => a + (c?.plan(fine) ?? 0), 0) / Math.max(1, most * (both ? 0.79 : hangs ? hangs.head : 1))));
   for (const c of crops) c?.fill(to, { ...fine, gap: fine.gap * less, wide: fine.wide * less ** (c!.curly ? 0.35 : 0.8), mass: fine.mass * (both && fine.layers.length <= 1 && crops[0]!.style.curl.strands === 3 ? 1.22 : both && fine.layers.length === 1 ? 1.16 : (both || hangs) && fine.layers.length > 1 ? 1.1 : 1), strays: fine.strays / less }).forEach((many, q) => { parts[q]! += many; });
-  if (hangs) { const t = to.index.length / 3; fall(to, crops[0]!, hangs, fine, most * (fine.layers.length > 1 ? 1.1 : 0.75) * (1 - hangs.head), seed + 31, clear && clearBy(clear), vary.long * 0.5 + 0.5); parts[1] += to.index.length / 3 - t; }
+  if (hangs) { const t = to.index.length / 3; fall(to, crops[0]!, hangs, fine, most * (fine.layers.length > 1 ? 1.1 : 0.75) * (1 - hangs.head), seed + 31, clear && clearBy(clear), vary.long * 0.5 + 0.5, over); parts[1] += to.index.length / 3 - t; }
   // (few enough hairs that each is one of them: the paint under them is their mass)
   if (close && f.brow && f.sex === "m") new Crop(head, brows(...f.brow, vary), seed + 31, 2).fill(to, { ...fine, across: 2, layers: [1], steps: 3 }).forEach((many, q) => { parts[q]! += many; });
   const n = to.n, H = bones.indexOf("Head"), N = bones.indexOf("neck_01"), C = Math.max(bones.indexOf("spine_05"), bones.indexOf("spine_03"));

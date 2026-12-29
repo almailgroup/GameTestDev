@@ -16,10 +16,10 @@ export function ferryShape(k: Kit, n = 1): P3 {
   s.sides((u, v) => { const w = at(u, 0.24 * v), y = mix(-1.4 * (1 - 0.5 * rise(0.8, 1, u)), 0.24, v); return [w[0] * (0.25 + 0.75 * Math.sin(v * Math.PI / 2) ** 0.7), y, w[2] - (1 - v) * 1.6 * rise(0.75, 1, u)]; }, 26, 5, RED, { flip: true, exact: true });
   s.sides((u, v) => at(u, mix(0.24, sheer(mix(-17, 17.2, u)) - 0.62, v)), 30, 5, WHITE, { flip: true, exact: true, gloss: 0.35 }); s.sides((u, v) => { const z = mix(-17, 17.2, u); return at(u, mix(sheer(z) - 0.62, sheer(z) - 0.12, v)); }, 30, 1, BLUE, { flip: true, exact: true, gloss: 0.35 });
   s.sides((u, v) => { const z = mix(-17, 17.2, u); return at(u, mix(sheer(z) - 0.12, sheer(z), v)); }, 30, 1, WHITE, { flip: true, exact: true });
-  s.skin((u, v) => [mix(4.15, -4.15, u) * mix(0.55, 1, Math.min(1, v * 1.6)) * (v > 0.5 ? 1 : 0.96), mix(-1.3, 2.4, v), -17], 6, 6, (_u, v) => (v < 0.4 ? RED : WHITE), { flip: true, exact: true });
+  s.skin((u, v) => [mix(4.15, -4.15, u) * mix(0.55, 1, Math.min(1, v * 1.6)) * (v > 0.5 ? 1 : 0.96), mix(-1.3, 2.4, v), -17], 6, 6, (_u, v) => (v < 0.4 ? RED : WHITE), { exact: true });
   for (const side of [-1, 1]) { const l: P3[] = []; for (let i = 0; i <= 16; i++) { const p = at(i / 16 * 0.985, 0); const z = mix(-17, 17.2, i / 16 * 0.985); p[0] = top(z) + 0.05; l.push([side * p[0], sheer(z) - 0.02, z]); } s.tube(l, 0.085, RUBBER, { seg: 5, along: 26 }); }
   // the main deck, and the foredeck inside the bulwarks: a windlass, bollards, the anchor in its pocket
-  s.skin((u, v) => { const z = mix(-17, 16.4, v); return [mix(1, -1, u) * (top(z) - 0.05), 2.4 - (z < 6 ? 0.03 : 0), z]; }, 2, 20, DECK, { flip: true, exact: true });
+  s.skin((u, v) => { const z = mix(-17, 16.4, v); return [mix(1, -1, u) * (top(z) - 0.05), 2.4 - (z < 6 ? 0.03 : 0), z]; }, 2, 20, DECK, { exact: true });
   s.sides((u, v) => { const z = mix(7, 17, u); return [Math.max(0.02, top(z) - 0.1), mix(2.36, sheer(z), v), z]; }, 10, 1, WHITE, { exact: true });
   s.pad(0, 2.75, 12.2, 1.1, 0.6, 0.7, GREY, { hard: 5, nu: 12, nv: 6 }); s.turned(0.75, 2.75, 12.2, [[0.0, -0.1], [0.24, -0.1], [0.16, 0.1], [0.24, 0.3], [0, 0.3]], "#6d7276", { seg: 10 });
   for (const x of [-1, 1]) for (const [z, w] of [[10.2, 2.5], [-15.6, 3.6]] as const) for (const d of [-0.22, 0.22]) s.turned(x * w, 2.38, z + d, [[0.09, 0], [0.09, 0.3], [0.13, 0.32], [0.13, 0.38], [0, 0.38]], "#2b2d30", { seg: 8 });
@@ -33,7 +33,7 @@ export function ferryShape(k: Kit, n = 1): P3 {
   for (let i = -3; i <= 3; i++) { const x = i * 1.12, z = F - 0.42 + 1.52 * (1 - Math.abs(x / W) ** 2.6); s.tube([[x, 3.2, z + 0.14], [x, 4.4, z - 0.22]], 0.05, WHITE, { seg: 4, ends: false }); }
   k.quad([-W, 2.4, B], [W, 2.4, B], [W, 5, B], [-W, 5, B], WHITE, { both: true }); for (const x of [-2.2, 2.2]) { k.box(x, 2.42, B - 0.04, 1.35, 2.05, 0.06, "#33485a", { gloss: 0.8, night: 0.5 }); k.box(x, 2.42, B - 0.02, 1.6, 2.2, 0.05, BLUE); }
   // the open deck over it, and its edge
-  s.skin((u, v) => { const x = mix(1, -1, u), z = mix(B - 0.5, F + 0.75, v) + (v > 0.5 ? (v - 0.5) * 2 * 1.35 * (1 - Math.abs(x) ** 2.6) : 0); return [x * 4.22, FERRY.deck, z]; }, 12, 8, DECK, { flip: true, exact: true });
+  s.skin((u, v) => { const x = mix(1, -1, u), z = mix(B - 0.5, F + 0.75, v) + (v > 0.5 ? (v - 0.5) * 2 * 1.35 * (1 - Math.abs(x) ** 2.6) : 0); return [x * 4.22, FERRY.deck, z]; }, 12, 8, DECK, { exact: true });
   s.sides((u, v) => [4.22 + 0.03 * v, mix(4.92, FERRY.deck + 0.04, v), mix(B - 0.5, F + 0.75, u)], 6, 1, BLUE, { flip: true, exact: true }); s.skin((u, v) => { const x = mix(1, -1, u); return [x * 4.25, mix(4.92, FERRY.deck + 0.04, v), F + 0.75 + 1.35 * (1 - Math.abs(x) ** 2.6)]; }, 14, 1, BLUE, { flip: true, exact: true });
   k.box(0, 4.92, B - 0.52, 8.46, 0.24, 0.05, BLUE);
   // rails: posts, two lines, a wooden top one; along both sides and across the stern, and round the wheelhouse
@@ -47,7 +47,7 @@ export function ferryShape(k: Kit, n = 1): P3 {
     const x = side * 1.95; for (let i = 0; i < 4; i++) k.box(x, D + FERRY.seat - 0.05, z - 0.18 + i * 0.12, 2.5, 0.045, 0.095, i % 2 ? "#a87445" : "#9c6a3e"); for (let i = 0; i < 3; i++) k.box(x, D + 0.6 + i * 0.13, z - 0.3 - i * 0.035, 2.5, 0.1, 0.035, i % 2 ? "#a87445" : "#9c6a3e");
     for (const q of [-1.1, 1.1]) { s.tube([[x + q, D, z + 0.18], [x + q, D + 0.41, z + 0.16], [x + q, D + 0.41, z - 0.22], [x + q, D + 0.95, z - 0.41]], 0.022, "#5d6468", { seg: 5, along: 8 }); s.tube([[x + q, D, z - 0.3], [x + q, D + 0.41, z - 0.2]], 0.022, "#5d6468", { seg: 5 }); }
   }
-  s.skin((u, v) => { const x = mix(1, -1, u), z = mix(-9.9, 0.6, v), sag = Math.abs(Math.sin(v * Math.PI * 4)); return [x * 3.7, D + 2.62 - 0.3 * x * x - 0.07 * (1 - sag) + 0.02, z]; }, 8, 20, (u) => (u < 0.13 || u > 0.87 ? BLUE : BUFF), { flip: true, both: true, exact: true });
+  s.skin((u, v) => { const x = mix(1, -1, u), z = mix(-9.9, 0.6, v), sag = Math.abs(Math.sin(v * Math.PI * 4)); return [x * 3.7, D + 2.62 - 0.3 * x * x - 0.07 * (1 - sag) + 0.02, z]; }, 8, 20, (u) => (u < 0.13 || u > 0.87 ? BLUE : BUFF), { both: true, exact: true });
   for (let i = 0; i <= 4; i++) { const z = -9.9 + i * 2.625, arc: P3[] = [-1, -0.6, 0, 0.6, 1].map(x => [x * 3.7, D + 2.6 - 0.3 * x * x, z]); s.tube(arc, 0.026, STEEL, { seg: 5, along: 8 }); for (const x of [-3.7, 3.7]) s.tube([[x, D, z], [x, D + 2.3, z]], 0.03, STEEL, { seg: 5, ends: false }); }
   // the wheelhouse: its windows leaning out over the bow, a visor, wings either side
   const H = D + 2.5, w0 = 2.75, house = (y0: number, y1: number, out: number, c: string, o: object = {}) => { const lean = (y: number) => (y - D) * 0.1; s.sides((u, v) => { const y = mix(y0, y1, v); return [w0 + out, y, mix(3.6, 6.7 + lean(y), u)]; }, 2, 1, c, { flip: true, exact: true, ...o }); s.skin((u, v) => { const y = mix(y0, y1, v), x = mix(1, -1, u); return [x * (w0 + out), y, 6.7 + lean(y) + 0.75 * (1 - Math.abs(x) ** 2.4)]; }, 12, 1, c, { flip: true, exact: true, ...o }); };

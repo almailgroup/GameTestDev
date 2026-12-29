@@ -9,6 +9,7 @@ import { Cloak, HUNG } from "./people/cloak";
 import { FINE_WITHIN } from "./people/fine";
 import { keepHair, type Coiffure } from "./people/groom";
 import { afresh, figureOf, paintOf, wearOf } from "./people/look";
+import { toGround, unshod } from "./unshod";
 import { PersonMaterial, shadowOf } from "./people/material";
 import { unpack, type Tailor } from "./people/tailor";
 import { partSegment, type PartDef } from "../ragdoll/Ragdoll";
@@ -200,9 +201,55 @@ export class Character {
     } else this.material?.setLook(look);
   }
 
+  /** what they're made of, in what they have on: their shoes too, unless those are off */
+  private figure(bare = this.barefoot): ReturnType<typeof figureOf> { const f = figureOf(this.params, wearOf(this.params)); return bare ? unshod(f) : f; }
+
+  /** their shoes are off (left at the door of a mosque) */
+  barefoot = false;
+  /** the same person with their shoes off, or on again, being made: at which level, and whether it's been sent for */
+  private spare: { bare: boolean; key: string; level: number; shapes: (THREE.BufferGeometry | null)[]; sent: number } | null = null;
+  /**
+   * Shoes off, or on again. The other mesh is made out of the game's way, so ask (`now` false) as they walk up to
+   * where it's done; then, `now`, they change if it's there. True once their feet are as asked. `force`: whatever
+   * it takes, at once (out of sight).
+   */
+  feet(bare: boolean, now: boolean, force = false): boolean {
+    if (bare === this.barefoot) { this.letGo(); return true; }
+    const me = this.person;
+    if (!me || force) { this.barefoot = bare; this.letGo(); if (me) this.dress(); return true; }
+    const people = this.assets.people!, last = people.kit.levels - 1, key = JSON.stringify(this.figure(bare));
+    if (this.spare?.key !== key) { this.letGo(); this.spare = { bare, key, level: me.level, shapes: Array.from({ length: people.kit.levels }, () => null), sent: -1 }; }
+    const it = this.spare!, tailor = this.finest === 0 ? (people.fitter ? people.fitter() : people.tailor) : people.tailor;
+    // (as they're seen now, and the far one, that everybody always has)
+    const next = [it.level, last].find(l => !it.shapes[l]);
+    if (next !== undefined && it.sent < 0) {
+      const f = this.figure(bare), net = this.netFor(f, next), drape = net ? me.cloak?.drape ?? null : null;
+      if (!tailor || tailor.lost) { if (now) it.shapes[next] = this.made(buildFigure(people.kit, f, next, drape, this.finest === 0 && drape ? 0 : undefined), bare); }
+      else if (tailor.free) {
+        it.sent = next;
+        tailor.make({ figure: f, level: next, net: drape ? net : null, drape, ...(this.finest === 0 && drape ? { slim: 0 } : {}) }, sewn => {
+          it.sent = -1;
+          if (!sewn) return;
+          const { shape } = unpack(sewn);
+          if (it !== this.spare || me !== this.person) shape.dispose(); else it.shapes[next] = this.made(shape, bare);
+        });
+      }
+    }
+    if (!now || !it.shapes[it.level] || !it.shapes[last]) return false;
+    for (const g of me.shapes) g?.dispose();
+    me.shapes = it.shapes; me.key = key;
+    this.spare = null; this.barefoot = bare;
+    if (this.finest === 0 && bare === false) people.fitted?.();
+    this.showLevel(it.level);
+    return true;
+  }
+  /** a mesh just made: on its bare feet, if it has them */
+  private made(g: THREE.BufferGeometry, bare = this.barefoot): THREE.BufferGeometry { return bare ? toGround(g) : g; }
+  private letGo(): void { for (const g of this.spare?.shapes ?? []) g?.dispose(); this.spare = null; }
+
   /** the kit's person: the colours now, the mesh again if the body or what they wear has changed */
   private dress(): void {
-    const me = this.person!, p = this.params, f = figureOf(p, wearOf(p)), key = JSON.stringify(f);
+    const me = this.person!, f = this.figure(), key = JSON.stringify(f);
     this.robed = f.parts.some(n => HUNG.has(n));
     if (key === me.key) { if (!me.hair) this.colours(f); return; }
     me.key = key;
@@ -262,13 +309,13 @@ export class Character {
   private showLevel(level: number): void {
     const me = this.person!;
     if (!me.shapes[level]) {
-      const kit = this.assets.people!.kit, f = figureOf(this.params, wearOf(this.params)), net = this.netFor(f, level);
+      const kit = this.assets.people!.kit, f = this.figure(), net = this.netFor(f, level);
       if (net && me.cloak === undefined) {
         const drape = drapeOf(kit, f, net[0], net[1]);
         me.cloak = drape && new Cloak(drape, this.finest !== 0);
       }
       // (the player's robe always hangs, clear of whole legs)
-      me.shapes[level] = this.finest === 0 && net && me.cloak ? buildFigure(kit, f, level, me.cloak.drape, 0) : buildFigure(kit, f, level, net ? me.cloak?.drape : null);
+      me.shapes[level] = this.made(this.finest === 0 && net && me.cloak ? buildFigure(kit, f, level, me.cloak.drape, 0) : buildFigure(kit, f, level, net ? me.cloak?.drape : null));
     }
     me.level = level;
     this.meshes[0]!.geometry = me.shapes[level]!;
@@ -278,7 +325,7 @@ export class Character {
   private ask(level: number, tailor: Tailor): void {
     const me = this.person!, key = me.key;
     if (me.asked || !tailor.free) return;
-    const f = figureOf(this.params, wearOf(this.params));
+    const f = this.figure();
     me.asked = true;
     tailor.make({ figure: f, level, net: me.cloak === null ? null : this.netFor(f, level), drape: me.cloak?.drape ?? null }, sewn => {
       me.asked = false;
@@ -287,7 +334,7 @@ export class Character {
       const { shape, drape } = unpack(sewn);
       if (level < me.shapes.length - 1) me.cloak ??= drape && new Cloak(drape, true);
       me.shapes[level]?.dispose();
-      me.shapes[level] = shape;
+      me.shapes[level] = this.made(shape);
       if (me.level === level) this.showLevel(level);
     });
   }
@@ -436,7 +483,7 @@ export class Character {
     me.far = d;
     // (their clothes in full, the first time they're near)
     const { kit } = this.assets.people!;
-    if (kit.textures?.fine && d < FINE_WITHIN && me.fine !== me.key) { me.fine = me.key; kit.textures.fine.want(kit.tiles(figureOf(this.params, wearOf(this.params)).parts)); }
+    if (kit.textures?.fine && d < FINE_WITHIN && me.fine !== me.key) { me.fine = me.key; kit.textures.fine.want(kit.tiles(this.figure().parts)); }
     // (the phones' file starts at the middle one)
     const skip = LEVELS.length - me.shapes.length, finest = Math.min(this.finest ?? this.assets.people?.finest ?? 0, me.shapes.length - 1);
     let want = 0;
@@ -498,6 +545,12 @@ export class Character {
     if (net) net.wet = k;
   }
 
+  /** How far their legs are folded under them, sat on the ground, 0 … 1: their robe lies over them (Cloak.folded). */
+  fold(k: number): void {
+    const net = this.person?.cloak;
+    if (net) net.folded = k;
+  }
+
   /** The level of the sea they're in, m (null: on land): what's under it is seen through the water. */
   sea(level: number | null): void {
     this.person?.paint.sea(level);
@@ -509,6 +562,7 @@ export class Character {
     if (this.person) HUNG_NOW.delete(this.person);
     this.person?.paint.dispose();
     for (const g of this.person?.shapes ?? []) g?.dispose();
+    this.letGo();
     this.person = null;
   }
 
@@ -815,7 +869,7 @@ export class Character {
       seg.set(s.name, { a, b });
     }
     // (someone in clothes: the body under them; a sleeve, a shawl or a robe's skirt is no thicker a limb)
-    const mesh = this.meshes[0], worn = mesh?.geometry, bare = this.person ? buildFigure(this.assets.people!.kit, { ...figureOf(this.params, wearOf(this.params)), parts: [] }, Math.max(0, this.assets.people!.kit.levels - 2)) : null;
+    const mesh = this.meshes[0], worn = mesh?.geometry, bare = this.person ? buildFigure(this.assets.people!.kit, { ...this.figure(), parts: [] }, Math.max(0, this.assets.people!.kit.levels - 2)) : null;
     if (bare) mesh!.geometry = bare;
     const dists = new Map<string, number[]>();
     const v = new THREE.Vector3(), line = new THREE.Line3(), near = new THREE.Vector3();

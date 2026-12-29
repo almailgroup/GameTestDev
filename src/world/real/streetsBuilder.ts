@@ -5,6 +5,7 @@
  * tile's layout, so one worker does it, each tile sent once and kept there with its layout: tens of
  * milliseconds a tile that mustn't hold up a frame. In the tests, right here.
  */
+import { archSpots, type ArchSpot } from "./season/arches";
 import { Decks } from "./decks";
 import { gridHeight, packCorridors, type GroundGrid } from "./ground";
 import { crossingsOf, lampPosts, walksOf, type LampPost, type TileCrossing, type Walk } from "./life/roads";
@@ -22,7 +23,7 @@ export type StreetGround = Pick<GroundGrid, "i" | "j" | "cells" | "apron" | "hei
 export interface StreetPacks { corridors: Float64Array; roads: Float32Array }
 
 /** what the life layers want of a tile's streets (life/RealLife.ts) */
-export interface StreetLife { lamps: LampPost[]; walks: Walk[]; crossings: TileCrossing[] }
+export interface StreetLife { lamps: LampPost[]; walks: Walk[]; crossings: TileCrossing[]; /** where the season's arches would stand (season/arches.ts) */ arches: ArchSpot[] }
 
 /** a tile's streets, worked out */
 export interface StreetResult {
@@ -64,7 +65,7 @@ export function runStreets(tile: RealTile, lod: 0 | 1, ground: Height, fine: Str
   const all = new Float32Array(arrays.deckTris.buffer as ArrayBuffer);
   return {
     arrays, decks: all.length ? new Decks(all) : null, squares: arrays.laidTris.length ? streetSquares(tile.i, tile.j, arrays.laidTris) : null,
-    life: { lamps: lampPosts(tile, mobile), walks: walksOf(tile), crossings: crossingsOf(tile) }, ms: performance.now() - t0,
+    life: { lamps: lampPosts(tile, mobile), walks: walksOf(tile), crossings: crossingsOf(tile), arches: archSpots(tile, mobile) }, ms: performance.now() - t0,
   };
 }
 

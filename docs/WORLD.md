@@ -158,7 +158,23 @@ out in the small hours and the midday heat, most in the evening.
   shopping bag or a coffee, and go on to something else.
 - **The five prayers** (`src/world/life/prayer.ts`: Kuwait's angles, and the game's own sun): from a
   while before each, most of the men drop what they're about and make for the nearest mosque; they
-  stay in till it's over and come out together.
+  stay in till it's over and come out together. Inside (`interiors/visits.ts`) they leave their shoes on the racks by
+  the hall (`shoesLeft.ts` draws the very pairs; `Character.feet` is who's barefoot, the player too), go round by
+  the back and sides, and stand in rows on the carpet's own lines (`walk.ts` `ROW`): one before the mihrab, then side
+  by side from the middle, a new row once the last is full.
+- **Ramadan** (`src/world/life/season.ts`; the setting `world.season`): the curves of who's out and what for change
+  with it, by the day's own dawn and sunset. By day there's no cup in anybody's hand and no café is wanted;
+  a quarter of an hour either side of sunset hardly anybody's out; cafés are wanted till after two. From nine, by shops and
+  cafés (`lateOut`), whoever's out turns up and walks before you and near rather than behind you or far off
+  (`CityLife.drawn`): no more people, more of them where you are. The street arches
+  are planned with the streets, in their worker (`src/world/real/season/arches.ts`: over named main streets, clear of
+  crossings, lamps and signals, a hundred metres apart); `SeasonStreets.ts` puts up those and the
+  balconies' lights tile by tile, and takes them all down when it's over. The tables by the mosques are
+  `src/game/season/` (`iftarPlan.ts` where and when, `Iftar.ts` who).
+  **Gergean** is there too: `gergeanPlan.ts` (which doors, and where everybody stands: nothing within 0.6 m of a road),
+  `gergeanDoor.ts` (the lights and the table), `Gergean.ts` (a family of children and a parent from door to door).
+  Whoever has `Walker.cared` can't be struck, pushed, frightened or put on a road (`Crowd.ts`), and any car of
+  the player's stops short of them (`drive/spare.ts`). Another season is a name in `SEASONS`.
 - **The way there** (`routes.ts`, `walks.ts`, `footmap.ts`): along pavements and the edges of side
   streets, crossing where there's a crossing if one's near. Nobody crosses a highway or a roundabout
   on foot. `FootMap` is a map of everything solid at walking height, on a 25 cm grid, drawn from the

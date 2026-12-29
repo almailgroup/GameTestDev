@@ -1,5 +1,7 @@
+import { TODAY } from "../../world/life/prayer";
 import { choiceOf, ownChoice, PICTURE_ROWS, type OptionName, type Options, type OptionValues, type PictureRow } from "../../engine/core/options";
 import { kitKnows } from "../../engine/character/people/look";
+import { RECORDINGS } from "../../engine/audio/CallToPrayer";
 import type { GraphicsEngine, GraphicsValues } from "./engine";
 
 /**
@@ -173,6 +175,7 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
     { id: "sound", title: "Sound", rows: [
       sw("sound.on", "Sound", f.phone ? "Everything you hear. The speaker along the top does the same." : "Everything you hear. N does the same at any time."),
       slider("sound.volume", "Volume", "How loud it all is.", { min: 0, max: 1, step: 0.05, show: percent }),
+      slider("sound.prayer", "Call to prayer", "How loud the call from the mosques is, against the rest. All the way down, it isn't heard.", { min: 0, max: 1, step: 0.05, show: v => (v < 0.005 ? "Off" : percent(v)) }, () => !RECORDINGS.length),
     ] },
     { id: "controls", title: "Controls", rows: [
       { kind: "action", id: "controls.list", label: "All controls", about: "Every key, button and touch, for each way to play.", act: f.controls },
@@ -204,7 +207,7 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
     { id: "wardrobe", title: "Wardrobe", rows: [
       choice("you.wears", "Outfit", "What you wear: the dishdasha, or everyday clothes.",
         [["dishdasha", "Dishdasha"], ["shirt", "Shirt and trousers"], ["polo", "Polo shirt"], ["teeJeans", "T-shirt and jeans"], ["office", "Office shirt"], ["suit", "Suit"], ["sweater", "Sweater"], ["sport", "Sports kit"]]),
-      { ...choice("you.head", "On your head", "A white ghutra or a red-checked shemagh under the agal, a gahfiya cap, or nothing.", [["ghutra", "Ghutra and agal"], ["shemagh", "Shemagh and agal"], ["cap", "Gahfiya"], ["bare", "Bare-headed"]]), hidden: () => !robed() },
+      { ...choice("you.head", "On your head", "A ghutra or a shemagh under the agal, a gahfiya, an Omani's kumma or his turban, or nothing.", [["ghutra", "Ghutra and agal"], ["shemagh", "Shemagh and agal"], ["cap", "Gahfiya"], ...(kitKnows("gahfiya_kumma") ? [["kumma", "Omani kumma"], ["massar", "Omani massar"]] as ["kumma" | "massar", string][] : []), ["bare", "Bare-headed"]]), hidden: () => !robed() },
       {
         ...choice("you.cloth", "Its cloth", "The headcloth itself: plain, woven in its own white, cream, or a winter wool with a worked border; a red check fine, bold, bordered or with a wide worked edge.", []), hidden: () => !clothed(),
         choices: () => cloths().map(([value, label]) => ({ value, label })), get: () => (cloths().some(([v]) => v === o.get("you.cloth")) ? o.get("you.cloth") : "own"),
@@ -213,6 +216,7 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
         [["classic", "Evenly"], ["soft", "Soft point"], ["peak", "Peaked"], ["flat", "Flat front"], ["back", "Pushed back"], ["side", "One end back"], ["over", "Over the shoulder"], ["up", "One end folded up"], ["cross", "Crossed on top"], ["wrap", "Round the neck"], ["cobra", "Starched"], ["loose", "Without the agal"], ["turban", "Wound as a turban"]]), hidden: () => !clothed() },
       { ...choice("you.agal", "Agal", "The cord on the headcloth: the usual, thin, thick, with two long cords down the back, or the old gold and black.", [["own", "Usual"], ["thin", "Thin"], ["thick", "Thick"], ["cords", "With long cords"], ["gold", "Gold and black"]]), hidden: () => !clothed() || /loose|turban/.test(o.get("you.drape")) },
       { ...choice("you.colour", "Dishdasha", "White for the summer; cream, grey, navy, brown or olive when it's cooler.", [["white", "White"], ["cream", "Cream"], ["grey", "Grey"], ["navy", "Navy"], ["brown", "Brown"], ["olive", "Olive"]]), hidden: () => !robed() },
+      { ...choice("you.cut", "Its cut", "With a stand collar, as in Kuwait; bare-necked with a long tassel, as in the Emirates; or with a short one and coloured thread, as in Oman.", [["kuwait", "Kuwaiti"], ["uae", "Emirati"], ["oman", "Omani"]]), hidden: () => !robed() || !kitKnows("neck_ae") },
       { ...choice("you.set", "Colours", "Six sets of colours for each outfit, chosen to go together.", [["1", "First"], ["2", "Second"], ["3", "Third"], ["4", "Fourth"], ["5", "Fifth"], ["6", "Sixth"]]), hidden: robed },
       choice("you.shoes", "On your feet", "What the outfit comes with, or sandals, leather shoes or trainers.", [["own", "As it comes"], ["sandals", "Sandals"], ["shoes", "Leather shoes"], ["trainers", "Trainers"]]),
       choice("you.beard", "Beard", "Trimmed, full, a moustache, a goatee, stubble, or clean-shaven.", [["trimmed", "Trimmed"], ["full", "Full"], ["tache", "Moustache"], ["goatee", "Goatee"], ["stubble", "Stubble"], ["none", "Clean-shaven"]]),
@@ -223,10 +227,10 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
       { kind: "slider", id: "world.time", label: "Time of day", about: "The hour in the game. It moves on from here.", min: 0, max: 24, step: 0.25, round: true, get: () => f.hour.get(), set: h => f.hour.set(h), show: clock },
       {
         kind: "choice", id: "world.moment", label: "Go to", about: "A time of day to see Kuwait in.",
-        choices: () => [{ value: "5.6", label: "Dawn" }, { value: "12", label: "Midday" }, { value: "17.4", label: "Sunset" }, { value: "22", label: "Night" }],
-        get: () => String(MOMENTS.reduce((a, b) => (apart(b, f.hour.get()) < apart(a, f.hour.get()) ? b : a))),
-        instead: () => (MOMENTS.some(m => apart(m, f.hour.get()) < 0.1) ? null : "—"), set: v => f.hour.set(Number(v)),
-        next: by => { const h = f.hour.get(); return String(by < 0 ? MOMENTS.filter(m => m < h).at(-1) ?? MOMENTS.at(-1) : MOMENTS.find(m => m > h) ?? MOMENTS[0]); },
+        choices: () => [{ value: String(moments()[0]), label: "Dawn" }, { value: "12", label: "Midday" }, { value: String(moments()[2]), label: "Sunset" }, { value: "22", label: "Night" }],
+        get: () => String(moments().reduce((a, b) => (apart(b, f.hour.get()) < apart(a, f.hour.get()) ? b : a))),
+        instead: () => (moments().some(m => apart(m, f.hour.get()) < 0.1) ? null : "—"), set: v => f.hour.set(Number(v)),
+        next: by => { const h = f.hour.get(), l = moments(); return String(by < 0 ? l.filter(m => m < h).at(-1) ?? l.at(-1) : l.find(m => m > h) ?? l[0]); },
       },
       {
         kind: "choice", id: "world.day", label: "Length of a day", about: "How long the game's day and night take together.",
@@ -234,6 +238,8 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
       },
       choice("world.weather", "Weather", "From a clear summer's day to rain, thunder, fog and dust.",
         [["clear", "Clear summer"], ["few", "A few clouds"], ["partly", "Partly cloudy"], ["cloudy", "Cloudy"], ["overcast", "Overcast"], ["winter", "Winter rain"], ["storm", "Thunderstorm"], ["mist", "Fog"], ["haze", "Dusty haze"], ["toz", "Dust storm"]]),
+      choice("world.season", "Season", "Ramadan evenings: lanterns and lit arches in the streets, tables set by the mosques at sunset, the city up till late, and Gergean's three nights in the middle, or Gergean every evening. By the calendar, it comes with the real one.",
+        [["auto", "By the calendar"], ["off", "Off"], ["ramadan", "Ramadan"], ["gergean", "Ramadan, Gergean nights"]]),
     ] },
     { id: "access", title: "Accessibility", rows: [
       slider("access.shake", "Camera shake", "How much speed, rough ground, a crash or a blow moves the view. Off, it stays still.", { min: 0, max: 1, step: 0.1, show: v => (v < 0.005 ? "Off" : percent(v)) }),
@@ -244,7 +250,8 @@ export function buildPages(o: Options, e: GraphicsEngine, f: MenuFacts): Page[] 
   return pages;
 }
 
-const MOMENTS = [5.6, 12, 17.4, 22];
+/** a little before the sun's up and down on the day it is */
+const moments = (): number[] => [Math.round((TODAY.rise - 0.2) * 10) / 10, 12, Math.round((TODAY.set - 0.5) * 10) / 10, 22];
 const DAYS = [["24", "24 minutes"], ["48", "48 minutes"], ["120", "2 hours"], ["1440", "24 hours"], ["0", "Time stands still"]] as const;
 /** hours between two times of day, the short way round */
 const apart = (a: number, b: number): number => { const d = Math.abs(a - b) % 24; return Math.min(d, 24 - d); };

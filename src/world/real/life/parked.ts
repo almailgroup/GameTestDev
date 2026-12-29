@@ -79,6 +79,9 @@ export class ParkedPlaces {
   /** the solid squares in (for a readout, tests) */
   get bodies(): number { return this.live.size; }
 
+  /** more of the places about (x, z) are taken than the hour says, by this much of them all (round a mosque, at a prayer) */
+  more: ((x: number, z: number) => number) | null = null;
+
   /** how many of a kind of place are taken now (worked out once for the hour) */
   private readonly shares = new Map<string, number>();
   private share(where: string): number {
@@ -88,7 +91,7 @@ export class ParkedPlaces {
   }
 
   private wanted(e: Entry): boolean {
-    return !e.gone && (!this.clock || e.at.stay < this.share(e.at.where));
+    return !e.gone && (!this.clock || e.at.stay < this.share(e.at.where) + (this.more?.(e.at.x, e.at.z) ?? 0));
   }
 
   /**

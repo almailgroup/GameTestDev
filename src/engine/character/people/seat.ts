@@ -63,9 +63,10 @@ function offOf(pos: Float32Array, on: ArrayLike<number>, out: number[]): (x: num
 /**
  * `pos`: everybody's points; the piece's own are `n` from `at`, joined by `tris` (by its own numbers). `on`: the triangles
  * (three numbers each, by `pos`) that it can lie on. `over`: a scarf's, that hangs over it. A `ribbon` goes round
- * the neck inside whatever collar there is: there it stays as it's made. Gives which of its points are under that (1), and which lie on the cloth (2).
+ * the neck inside whatever collar there is: there it stays as it's made. `solid`: it's
+ * the bag alone (its strap is made elsewhere: strap.ts). Gives which of its points are under that (1), and which lie on the cloth (2).
  */
-export function seat(pos: Float32Array, at: number, n: number, tris: ArrayLike<number>, on: ArrayLike<number>, over: ArrayLike<number> = [], ribbon = false): Uint8Array {
+export function seat(pos: Float32Array, at: number, n: number, tris: ArrayLike<number>, on: ArrayLike<number>, over: ArrayLike<number> = [], ribbon = false, solid = false): Uint8Array {
   const out = [0, 0, 0], off = offOf(pos, on, out), veil = over.length ? offOf(pos, over, [0, 0, 0]) : null;
 
   // ---- its pieces, each joined up
@@ -88,7 +89,7 @@ export function seat(pos: Float32Array, at: number, n: number, tris: ArrayLike<n
   for (const p of parts.values()) {
     const lo = [9, 9, 9], hi = [-9, -9, -9];
     for (const i of p) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c]!, P(i, c)); hi[c] = Math.max(hi[c]!, P(i, c)); }
-    if (!lump(p, lo, hi)) { strap.push(...p); continue; }
+    if (!solid && !lump(p, lo, hi)) { strap.push(...p); continue; }
     // (a pocket, a flap, a clasp go with the bag they're on)
     const it = { p, lo, hi };
     for (let k = bags.length - 1; k >= 0; k--) {

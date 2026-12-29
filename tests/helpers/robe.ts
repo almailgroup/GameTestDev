@@ -132,4 +132,15 @@ export class RobeOverHands {
     }
     return { share, deep };
   }
+
+  /** The share (0 … 1) of the left and the right hand with cloth more than `by` m over it: of somebody sitting, whose hands lie on their robe. */
+  under(by = 0): [number, number] {
+    this.lay();
+    const T = this.tris, P = this.at, v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), up = new THREE.Ray(v, new THREE.Vector3(0, 1, 0)), hit = new THREE.Vector3();
+    return this.hands.map(hand => hand.filter(i => {
+      this.mesh.getVertexPosition(i, v);
+      for (let t = 0; t < T.length; t += 3) if (up.intersectTriangle(a.fromArray(P, T[t]! * 3), b.fromArray(P, T[t + 1]! * 3), c.fromArray(P, T[t + 2]! * 3), false, hit) && hit.y - v.y > by) return true;
+      return false;
+    }).length / Math.max(1, hand.length)) as [number, number];
+  }
 }

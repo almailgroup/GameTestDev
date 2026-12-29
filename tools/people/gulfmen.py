@@ -12,9 +12,10 @@ from scipy.spatial import cKDTree
 import bake
 import hats
 import parts
+import robes
 from robes import smoothstep as step
 
-SEAM = 1.495                   # where the robe's collar is set on, m (as he stands; people/build.ts has the same)
+SEAM = 1.495                   # where the robe's collar is set on at the side of the neck, m, as he stands
 
 
 def like(w, piece, V, near=6):
@@ -195,11 +196,6 @@ def tail(w):
 
 # ------------------------------------------------------------------------------------------- robes without a collar
 
-def seam(x):
-    """the height a collar is sewn on at, by how far out from the middle (laid.ts, seamAt)"""
-    return SEAM + 0.016 * step(0.015, 0.05, np.abs(x))
-
-
 def ring(w, a, start, wide, off, rows):
     """a band lying on the robe round the neck: from where the collar was sewn, `wide` m down the cloth, whichever way that slopes"""
     tree = parts.tree(*w.surface("dishdasha"))
@@ -207,7 +203,7 @@ def ring(w, a, start, wide, off, rows):
     far = lambda y, k: outside(tree, np.array([0, y, 0.040]), k, 0.25)
     out = []
     for k in d:
-        y0 = seam(k[0] * 0.055) + start
+        y0 = robes.collar_foot(np.array([k[0] * 0.06, 1.48, robes.NECK_Z(1.48) + k[2] * 0.06])) + start
         ys = y0 - np.arange(0, 60) * 0.0008
         r = np.array([far(y, k) or np.nan for y in ys])
         ok = ~np.isnan(r)
@@ -232,11 +228,11 @@ def neck(w, name, long, aside, wide):
     def level(cols, sides, fine, thick):
         S = hats.Sheets()
         # (over where the collar was pressed flat, and in to the neck behind it)
-        R = ring(w, np.linspace(-np.pi, np.pi, cols + 1), 0.003, wide, 0.0026, (0, 0.5, 1))
+        R = ring(w, np.linspace(-np.pi, np.pi, cols + 1), 0.003, wide, 0.0052, (0, 0.5, 1))
         top, mid, low = R[:, 0], R[:, 1] + [0, 0.0008, 0], R[:, 2]
         up = top + (np.array([0, 0, 0.040]) - top) * [0.10, 0, 0.10] + [0, 0.0012, 0]
         rows = [up, top, mid, low] if fine else [top + [0, thick, 0], low]
-        S.add(np.stack(rows, 1), (0.0, 0.0, 1.0, 0.40), np.array([0, SEAM - 0.03, 0.03]))
+        S.add(np.stack(rows, 1), (0.0, 0.0, 1.0, 0.40), np.array([0, SEAM - 0.055, 0.03]))
         i = int(np.argmin(np.abs(low[:, 0] + aside) + (low[:, 2] < 0.06)))
         start = low[i] * [1, 1, 1]
         start[0] = -aside
@@ -246,7 +242,7 @@ def neck(w, name, long, aside, wide):
         z[0] = max(z[0], start[2] - 0.003)   # (at the throat the robe is open)
         for _ in range(8):
             z[1:-1] = np.maximum(z[1:-1], (z[:-2] + z[2:]) / 2)
-        line = np.stack([np.full(n, -aside), y, z + 0.0052 + thick], 1)
+        line = np.stack([np.full(n, -aside), y, z + 0.0078 + thick], 1)
         if not fine:   # (from across the room: one bunch, drawn in at the top)
             cord(S, line[[0, 1, -1]], np.array([0.0022, 0.0040, 0.0068]) * (1.0 if long > 0.12 else 0.8), sides, (0.0, 0.64, 1.0, 1.0))
             return S
@@ -259,7 +255,13 @@ def neck(w, name, long, aside, wide):
         r = np.interp(k, [0, 0.05, 0.12, 0.17, 0.35, 1.0], np.array([0.0025, 0.0052, 0.0052, 0.0034, 0.0058, 0.0072])) * (1.0 if long > 0.12 else 0.8)
         cord(S, P, r, sides + 1, (0.0, 0.64, 1.0, 1.0))
         return S
-    made = hats.build(w, name, fig, parts.TRIM, (96, 64), [level(40, 5, True, 0.0), level(11, 3, False, 0.0025), level(6, 3, False, 0.005)], ao=(0.65, 0.35), weigh=lambda V: like(w, "dishdasha", V))
+    def weigh(V):
+        W = like(w, "dishdasha", V)
+        # (the tassel goes with the chest as one thing: point by point, it had kinks)
+        hung = (V[:, 1] < 1.454) & (np.abs(V[:, 0] + aside) < 0.010) & (V[:, 2] > 0.08)
+        W[hung] = W[hung].mean(0)
+        return W
+    made = hats.build(w, name, fig, parts.TRIM, (96, 64), [level(40, 5, True, 0.0), level(11, 3, False, 0.0025), level(6, 3, False, 0.005)], ao=(0.65, 0.35), weigh=weigh)
     threads(made, (0.0, 0.70, 1.0, 1.0))
     return made
 
@@ -336,5 +338,5 @@ def collar(w):
 
 def recipes(w):
     return [("gahfiya_turban", lambda: turban(w)), ("gahfiya_kumma", lambda: kumma(w)), ("agal_tail", lambda: tail(w)),
-            ("neck_ae", lambda: neck(w, "neck_ae", 0.30, 0.0, 0.010)), ("neck_om", lambda: neck(w, "neck_om", 0.075, 0.030, 0.016)),
+            ("neck_ae", lambda: neck(w, "neck_ae", 0.24, 0.0, 0.012)), ("neck_om", lambda: neck(w, "neck_om", 0.075, 0.030, 0.016)),
             ("collar_sa", lambda: collar(w))]

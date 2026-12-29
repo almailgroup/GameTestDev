@@ -10,6 +10,8 @@
  * one or two in the morning. 02:00–05:00 the roads are almost empty.
  */
 
+import { isRamadan, ramadanOut, ramadanTraffic, ramadanWants } from "./season";
+
 export type P2 = [number, number];
 
 /** A curve through (hour, value) keys, 0 … 24 (the last key should be the first again, at 24). */
@@ -39,7 +41,7 @@ const LEVEL: P2[] = [
 
 /** The share of the traffic fleet on the roads at an hour (0.1 … 1). */
 export function trafficLevel(hour: number): number {
-  return curve(LEVEL, hour);
+  return isRamadan() ? ramadanTraffic(hour) : curve(LEVEL, hour);
 }
 
 /** Rush hour: 07:00–09:00, 13:30–15:00, 17:00–19:30. */
@@ -128,6 +130,7 @@ const ACTIVITY: Record<Activity, P2[]> = {
  */
 export function activityWeight(a: Activity, hour: number, heat = 1): number {
   const w = curve(ACTIVITY[a], hour);
+  if (isRamadan()) return ramadanWants(a, hour, w);
   // (a mild winter's day: people are out at midday too)
   if (heat < 1 && within(hour, 10, 16.5) && a !== "picnic") return w + (1 - heat) * 0.7;
   if (heat < 1 && a === "picnic" && within(hour, 12, 17)) return w + (1 - heat) * 0.9;
@@ -136,6 +139,7 @@ export function activityWeight(a: Activity, hour: number, heat = 1): number {
 
 /** The share of the crowd out on the streets at an hour: fewer in the small hours, and (on a hot day) in the midday heat; most in the evening. */
 export function streetsOut(hour: number, heat = 1): number {
+  if (isRamadan()) return ramadanOut(hour);
   const K: P2[] = [[0, 0.6], [1, 0.3], [5, 0.3], [7, 0.6], [9, 0.75], [11, 0.55], [12.5, 0.36], [14.5, 0.36], [16, 0.6], [17, 1], [23, 1], [24, 0.6]];
   const v = curve(K, hour);
   // (in winter the midday is no emptier than the morning)

@@ -42,7 +42,7 @@ export function seatPath(c: Character, name: string, up = false): Float32Array |
 }
 
 /** somewhere to sit: where the hips go, on the floor under them, and which way it faces; `tight`: a chair at a table, no room to walk up in front */
-export interface SeatAt { x: number; y: number; z: number; yaw: number; tight?: boolean; /** a cushion on the ground, its top this far above the floor, m: sat on with the legs folded (engine/animation/FloorSit) */ low?: number; /** and what the folded legs lie on (a mattress as deep as they are), as far above it (default: the floor) */ legs?: number }
+export interface SeatAt { x: number; y: number; z: number; yaw: number; tight?: boolean; /** a bench drawn up to a table: getting up, this far back over it, m, to where there's room to stand */ back?: number; /** a cushion on the ground, its top this far above the floor, m: sat on with the legs folded (engine/animation/FloorSit) */ low?: number; /** and what the folded legs lie on (a mattress as deep as they are), as far above it (default: the floor) */ legs?: number }
 
 /** One person sitting down, sat, and getting up: which clip they're in, and where it has them. */
 export class SeatMove {
@@ -90,7 +90,7 @@ export class SeatMove {
   /** Up, and off (`go`: straight into a walk). */
   rise(go = false): void {
     if (this.state === "up") return;
-    const up = go && this.c.clipLength(RISE_GO) > 0 ? RISE_GO : RISE;
+    const up = go && !this.seat.back && this.c.clipLength(RISE_GO) > 0 ? RISE_GO : RISE;
     if (!(this.c.clipLength(up) > 0)) { this.state = "up"; this.clip = SEAT; this.t = 1e3; return; }
     this.state = "up"; this.clip = up; this.t = this.from = 0; this.path = this.seat.tight ? null : seatPath(this.c, up, true);
   }
@@ -111,6 +111,8 @@ export class SeatMove {
       x += this.off[0]! * left; z += this.off[1]! * left; turn += this.off[2]! * left;
       if (this.from + this.t > c.clipLength(this.clip) - 0.45) { this.state = "sat"; this.clip = SEAT; }
     }
+    // (on his feet first, near enough, then back over the bench)
+    if (this.state === "up" && seat.back) { const q = Math.min(1, Math.max(0, (this.t - 0.7) / 1.15)); z -= seat.back / c.scale * q * q * (3 - 2 * q); }
     const k = c.scale, cs = Math.cos(seat.yaw), sn = Math.sin(seat.yaw);
     this.x = this.at.x + (x * cs + z * sn) * k;
     this.z = this.at.z + (z * cs - x * sn) * k;

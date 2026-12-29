@@ -62,6 +62,8 @@ export interface Tones {
   dust?: number;
   /** how freckled they are, 0 … 1; how many moles their face has (0 … 3), and the number that places them. Close up only */
   freckles?: number;
+  /** a child's skin (and their clothes' folds, a man's as they're drawn, are shallower): its picture is seen through a blur so many texels wide, which leaves the features and takes a grown man's pores and lines */
+  smooth?: number;
   moles?: number;
   marks?: number;
 }
@@ -585,6 +587,7 @@ ${near ? "uniform sampler2DArray uClose;" : ""}
 uniform sampler2D uSkin;
 uniform sampler2D uSkinBumps;
 uniform vec2 uSkinIs;
+uniform vec2 uSmooth;
 uniform vec4 uEye;
 uniform sampler2D uRobe;
 uniform vec4 uRobeIs;
@@ -832,6 +835,7 @@ ${near ? /* glsl */ `    // (hair has no picture: its uv are metres, across the 
     clothBump = vec2( 0.5 );`}
     clothAt = vMapUv * 1000.0;
   } else if (vWeave.y > 1.5) {
+    sx.x += uSmooth.x; sy.y += uSmooth.y;
     pic = textureGrad( uSkin, vMapUv, sx, sy );
     clothBump = textureGrad( uSkinBumps, vMapUv, sx, sy ).xy;
     clothAt = vMapUv * uSkinIs;
@@ -1031,6 +1035,10 @@ ${near ? `  clothBump = mix(clothBump, clothBump * 0.3 + h.wz * 0.9, h.x);
 }
 }
 shadeOpen = vTintA.w;
+// (the inside of a hood, a collar, a sleeve is out of the light: grey-blue slivers beside a jaw)
+if (!gl_FrontFacing && hairy < 0.5 && dot(vNormal, vViewPosition) < 0.0) diffuseColor.rgb *= 0.42;
+// (and so is skin that's shut in deep: a neck in a scarf, under a jaw)
+diffuseColor.rgb *= 0.4 + 0.6 * max( 1.0 - skinny, smoothstep( 0.5, 0.68, shadeOpen ) );
 // (skin is never shut in by more than half: under a brim, in a hood, it's the sky overhead that's hidden, not the
 // ground's light from below, and skin passes light along inside itself)
 clothHollow *= max( shadeOpen, 0.5 * skinny );
@@ -1228,7 +1236,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
 
   private readonly u: {
     uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>; uFabric: U<THREE.Vector4[]>; uYarn: U<THREE.Vector2[]>;
-    uDrape: U<THREE.Vector4>; uMask: U<THREE.Texture>; uClose: U<THREE.Texture>; uSkin: U<THREE.Texture>; uSkinBumps: U<THREE.Texture>; uSkinIs: U<THREE.Vector2>; uEye: U<THREE.Vector4>; uRobe: U<THREE.Texture>; uRobeIs: U<THREE.Vector4>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uGrey: U<THREE.Vector4>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
+    uDrape: U<THREE.Vector4>; uMask: U<THREE.Texture>; uClose: U<THREE.Texture>; uSkin: U<THREE.Texture>; uSkinBumps: U<THREE.Texture>; uSmooth: U<THREE.Vector2>; uSkinIs: U<THREE.Vector2>; uEye: U<THREE.Vector4>; uRobe: U<THREE.Texture>; uRobeIs: U<THREE.Vector4>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uGrey: U<THREE.Vector4>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
     uBrows: U<number>; uMiddle: U<number>; uSea: U<number>; uEyes: U<THREE.Vector3>; uNeck: U<THREE.Vector3>; uSun: U<number>;
     uMimeEyes: U<THREE.Vector3[]>; uMimeHinge: U<THREE.Vector2>; uFace: U<THREE.Vector4>; uGaze: U<THREE.Vector2>; uGloss: U<THREE.Vector4[]>; uSkinRound: U<THREE.Vector3>; uBlood: U<THREE.Vector4>; uIris: U<THREE.Vector4>; uIris2: U<THREE.Color>; uSclera: U<THREE.Color>; uBrow: U<THREE.Color>; uDust: U<number>; uClothIs: U<THREE.Vector2>; uWear: U<THREE.Vector3>; uLens: U<THREE.Vector2>; uFreckles: U<number>; uMoles: U<THREE.Vector3[]>; uBrim: U<THREE.Vector4>; uBrimBy: U<number>; uSunWay: U<THREE.Vector3>; uGround: U<number>; uDim: U<number>;
   } & Hanging & Limbs;
@@ -1269,6 +1277,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       uClose: { value: closeUp() },
       uSkin: { value: t.skin ?? plain() },
       uSkinBumps: { value: t.skinNormal ?? plain() },
+      uSmooth: { value: new THREE.Vector2() },
       uSkinIs: { value: new THREE.Vector2(...(kit.header.skin ?? [1, 1])) },
       uEye: { value: new THREE.Vector4(...(kit.header.tiles.eyes ?? [0, 0, 1, 1])) },
       uRobe: { value: t.robe ?? plain() },
@@ -1508,7 +1517,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     u.uDust.value = p.dust ?? 0;
     // (no two alike, and each always the same: by the colours that are theirs)
     const own = hashed(JSON.stringify([p.slots, p.melanin, p.iris]));
-    u.uWear.value.set(0.78 + 0.5 * (own & 255) / 255, 0.03 + 0.09 * ((own >>> 8) & 255) / 255, ((own >>> 16) & 1023) / 160);
+    u.uWear.value.set(p.smooth ? 0.4 : 0.78 + 0.5 * (own & 255) / 255, 0.03 + 0.09 * ((own >>> 8) & 255) / 255, ((own >>> 16) & 1023) / 160);
     const eyes = eyeLine(this.kit, sex);
     u.uLens.value.set(eyes - 0.02, eyes + 0.022);
     const f = faceTile(this.tiles, sex, face), m = this.tiles[`masks_${sex}`]!, s = this.tiles[`second_${sex}`]!;
@@ -1517,6 +1526,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
     u.uMiddle.value = m[1] + m[3] / 2;
     u.uFaceTile.value.set(f[0], f[1], m[2] / f[2], m[3] / f[3]);
     u.uFreckles.value = p.freckles ?? 0;
+    u.uSmooth.value.set((p.smooth ?? 0) / u.uSkinIs.value.x, (p.smooth ?? 0) / u.uSkinIs.value.y);
     u.uMoles.value.forEach((at, i) => {
       if (i >= (p.moles ?? 0)) { at.set(0, 0, 0); return; }
       // (one of the places people have them, somewhere in it, on one side of the face or the other; and its half width, mm)

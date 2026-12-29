@@ -83,15 +83,13 @@ export function layCord(v: Float32Array, n: number, cord: NonNullable<Laid["cord
   }
 }
 
-/** where the robe's collar is set on, and how much of its height is left of it pressed flat under a neck band (gulfmen.py SEAM) */
-const SEAM = 1.494, FLAT = 0.14;
-/** how high the collar's sewn on, by how far out from the middle: higher on the shoulders than at the throat (gulfmen.py, seam) */
-export const seamAt = (x: number): number => { const t = Math.min(1, Math.max(0, (Math.abs(x) - 0.015) / 0.035)); return SEAM + 0.016 * t * t * (3 - 2 * t); };
+/** how high the collar's sewn on, round the neck: lowest at the throat (tools/people/robes.py, collar_foot, as his points are given: with his neck held straight) */
+export const seamAt = (x: number, z: number): number => { const a = Math.atan2(x, z - 0.023), c = Math.cos(a); return 1.494 - 0.0041 * c + 0.0016 * (1 - c * c); };
 /** a robe cut without a collar: what stands round the neck, laid down */
 export function noCollar(v: Float32Array, n: number): void {
   for (let i = 0; i < n; i++) {
-    const y = v[i * 3 + 1]!, seam = seamAt(v[i * 3]!);
-    if (y > seam && Math.abs(v[i * 3]!) < 0.12) v[i * 3 + 1] = seam + (y - seam) * FLAT;
+    const y = v[i * 3 + 1]!, seam = seamAt(v[i * 3]!, v[i * 3 + 2]!);
+    if (y > seam && Math.abs(v[i * 3]!) < 0.12) v[i * 3 + 1] = seam;
   }
 }
 

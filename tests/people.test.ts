@@ -255,8 +255,8 @@ describe("the people kit", () => {
       const f = figureOf(p, p.look.wear!);
       const t = [0, 1, 2].map(l => buildFigure(kit, f, l).index!.count / 3);
       expect(t[0], `${d} near`).toBeLessThan(28000); // (hair, a beard and eyebrows grown lock by lock are 6,000 to 10,000 of them: groom.test.ts; a dishdasha's skirt has to bend: 1400 of them are its net; and lids, fingers and a ghutra's folds take some)
-      // (a man in a dishdasha, ghutra, agal and sandals is 5,250; his beard 150 to 220 more, his glasses 130)
-      expect(t[1], `${d} middle`).toBeLessThan(5500);
+      // (a man in a dishdasha, ghutra, agal and sandals is 5,250; his beard 150 to 220 more, his glasses 130; and 30 more of his neck, inside the collar, are drawn since)
+      expect(t[1], `${d} middle`).toBeLessThan(5550);
       expect(t[2], `${d} far`).toBeLessThan(1520);
       const far = [0, 1].map(l => buildFigure(lite, f, l).index!.count / 3);
       expect(far[0], `${d} on a phone`).toBeLessThan(7100); // (hair and a beard on a phone: to 2,600)
@@ -278,7 +278,8 @@ describe("the people kit", () => {
     expect(sum(["people-lite-more.bin"]), "a phone, later").toBeLessThan(0.16e6);
     // (and once, if he changes into something else)
     // (each of a headcloth's three other ways keeps how it lies over a lifted arm, 6 kB of it)
-    expect(sum(["people-own-more.bin"])).toBeLessThan(0.52e6);
+    // (and shirts' and polos' collars are cloth folded over since, 4 kB more than there was room for)
+    expect(sum(["people-own-more.bin"])).toBeLessThan(0.525e6);
   });
 
   it("a computer's larger picture of the clothes: each garment in a place of its own, and nothing else of it changed", () => {

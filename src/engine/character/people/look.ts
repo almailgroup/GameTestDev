@@ -98,6 +98,8 @@ export interface Paint {
   beardGrey?: number;
   /** freckles 0 … 1; how many moles (0 … 3) and a number to place them by */
   freckles?: number;
+  /** a child's skin (material.ts) */
+  smooth?: number;
   moles?: number;
   marks?: number;
   /** how dusty their clothes are from the ground up, 0 … 1 */

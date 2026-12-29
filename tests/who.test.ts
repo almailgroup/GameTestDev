@@ -629,11 +629,20 @@ describe("the player", () => {
 
   it("the menu's wardrobe is kept, and read back as what he wears", () => {
     const o = new Options(mem());
-    expect([playerWears("", o), playerStyle(o)]).toEqual(["dishdasha", { head: "ghutra", cloth: "own", drape: "classic", agal: "own", colour: "white", set: 0, shoes: "own", watch: true, beard: "trimmed", eyewear: "none" }]);
+    expect([playerWears("", o), playerStyle(o)]).toEqual(["dishdasha", { head: "ghutra", cut: "kuwait", cloth: "own", drape: "classic", agal: "own", colour: "white", set: 0, shoes: "own", watch: true, beard: "trimmed", eyewear: "none" }]);
     o.set("you.head", "shemagh");
     expect(playerWears("", o)).toBe("dishdashaShemagh");
     o.set("you.head", "bare");
     expect(playerWears("", o)).toBe("dishdashaBare");
+    // (as an Emirati has it, and an Omani: no collar, their own neck, his embroidered cap or his turban)
+    o.set("you.head", "kumma");
+    o.set("you.cut", "oman");
+    expect(playerWears("", o)).toBe("dishdashaCap");
+    const as = (head: "ghutra" | "kumma" | "massar", cut: "uae" | "oman") => playerBody(head === "ghutra" ? "dishdasha" : "dishdashaCap", PLAYER_SEED, true, { head, cut }).look.wear!.figure.parts.join(" ");
+    expect(as("kumma", "oman")).toMatch(/gahfiya_kumma.*neck_om|neck_om.*gahfiya_kumma/);
+    expect(as("massar", "oman")).toMatch(/neck_om/);
+    expect(as("massar", "oman")).not.toMatch(/\bagal\b/);
+    expect(as("ghutra", "uae")).toMatch(/ghutra.*neck_ae|neck_ae.*ghutra/);
     o.set("you.wears", "suit");
     o.set("you.set", "3");
     o.set("you.beard", "goatee");

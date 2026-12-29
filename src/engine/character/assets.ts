@@ -59,6 +59,9 @@ export interface PeopleBodies {
   tailor?: Tailor | null;
   /** who grows the player's hair out of the game's way, where that's not the crowd's tailor */
   barber?: Tailor | null;
+  /** who makes the player's mesh with his shoes off and on again out of the game's way (his own, where his clothes are: started when it's first wanted, and `fitted` lets it go); not said: the crowd's tailor has his clothes too */
+  fitter?: () => Tailor | null;
+  fitted?: () => void;
 }
 
 /** how long the start waits for the people kit once everything else is here, ms */
@@ -164,13 +167,13 @@ export interface UnrealClipData {
 
 /** The same, as the player's body is to see them: on a phone their kit is his own, once it's here. */
 export function forPlayer(assets: CharacterAssets): CharacterAssets {
-  let had: PeopleBodies | null = null, his: PeopleBodies | null = null;
+  let had: PeopleBodies | null = null, his: PeopleBodies | null = null, fits: Tailor | null = null;
   return Object.create(assets, {
     people: {
       get: () => {
         const p = assets.people;
         if (!p?.own) return p;
-        if (had !== p || his?.kit !== p.own) { had = p; his = { ...p, kit: p.own, finest: 0, tailor: null, barber: p.tailor }; }
+        if (had !== p || his?.kit !== p.own) { had = p; his = { ...p, kit: p.own, finest: 0, tailor: null, barber: p.tailor, fitter: () => (fits ??= tailorFor(p.own!)), fitted: () => { fits?.close(); fits = null; } }; }
         return his;
       },
     },
