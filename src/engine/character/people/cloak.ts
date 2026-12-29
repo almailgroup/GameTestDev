@@ -492,6 +492,24 @@ export class Cloak {
     return true;
   }
 
+  /**
+   * How far out to one side the robe stands beside a hand (`x`, `y`, `z` from where the person stands), along `side`:
+   * less than nothing, the cloth is short of it. Null: none there. (Cloth further up, down, before or behind counts for
+   * less the further it is, so that it changes smoothly as either moves.)
+   */
+  beside(x: number, y: number, z: number, side: THREE.Vector3, ahead: THREE.Vector3): number | null {
+    if (!this.started) return null;
+    const { p } = this;
+    let most = -Infinity;
+    for (let i = 0; i < p.length; i += 3) {
+      const dy = p[i + 1]! - y;
+      if (dy > 0.2 || dy < -0.2) continue;
+      const dx = p[i]! - x, dz = p[i + 2]! - z, u = dx * ahead.x + dz * ahead.z, off = dx * side.x + dz * side.z - 8 * u * u - 3 * dy * dy;
+      if (off > most) most = off;
+    }
+    return most > -0.4 ? most : null;
+  }
+
   /** that's where everything was at the last move */
   private keep(sx: number, sy: number, sz: number): void {
     this.owed = 0;

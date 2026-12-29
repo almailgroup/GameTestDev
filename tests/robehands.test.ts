@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { Character } from "../src/engine/character/Character";
 import type { CharacterAssets } from "../src/engine/character/assets";
 import { personFor } from "../src/engine/character/people/look";
 import { playerBody } from "../src/engine/character/people/player";
@@ -66,14 +67,18 @@ describe("the hands of somebody in a robe", () => {
     sum.forEach((s, k) => expect(Math.max(...s) / n, `person ${k}: ${s.map(x => (x / n).toFixed(2))}`).toBeLessThan(0.15));
   }, 90000);
 
-  it("and through every fidget, look round and stretch they're given while they stand", () => {
+  it.each([["on the flat", 0], ["with a foot up on a step", 0.16]] as const)("and through every fidget, look round and stretch they're given while they stand, %s", (_, step) => {
     const chance = vi.spyOn(Math, "random").mockImplementation(seeded(11)), up = new THREE.Vector3(0, 1, 0), eye = new THREE.PerspectiveCamera(60, 1.7, 0.1, 500), crowd = new Crowd(new THREE.Scene(), assets);
-    crowd.ground = () => ({ y: 0, normal: up });
+    // (the step's under one foot, or under the toes: a leg that's up spreads the robe)
+    crowd.ground = (x: number, z: number) => { const k = Math.round(x / 1.6 + 4.5), dx = x - (k - 4.5) * 1.6, dz = z - Math.round(z / 1.6) * 1.6; return { y: (k % 2 ? dx > 0.02 : dz > 0.05) ? step : 0, normal: up }; };
     crowd.zone = { x0: -400, x1: 400, z0: -5000, z1: 5000 };
     crowd.avoid.set(0, 0, -3000);
     const clips = IDLE_BREAKS.filter(n => assets.clips.has(n)), N = clips.length;
     expect(N).toBeGreaterThan(15);
     crowd.fill(N, 3);
+    // (every robe hangs, not just the eight nearest)
+    const hung = Character.robes;
+    Character.robes = N;
     const robes = crowd.people.map((w, i) => {
       const p = personFor(300 + i * 7, { dress: (["abaya", "dishdasha", "niqab"] as const)[i % 3]! });
       w.c.apply(p);
@@ -98,7 +103,9 @@ describe("the hands of somebody in a robe", () => {
       if (i > 120 && i % 30 === 0) { n++; robes.forEach((r, k) => r.hidden().share.forEach((x, s) => { sum[k]![s]! += x; most[k]![s] = Math.max(most[k]![s]!, x); })); }
     }
     chance.mockRestore();
+    Character.robes = hung;
     // (as the clips have them, up to 84 of each hundred points of a hand went in)
-    clips.forEach((c, k) => { expect(Math.max(...most[k]!), c).toBeLessThan(0.15); expect(Math.max(...sum[k]!) / n, c).toBeLessThan(0.05); });
+    const bad = clips.map((c, k) => [Math.max(...most[k]!), Math.max(...sum[k]!) / n, `${c} ${crowd.people[k]!.c.params.look.wear!.dress}`] as const).filter(([m, a]) => m > 0.15 || a > 0.05);
+    expect(bad).toEqual([]);
   }, 180000);
 });

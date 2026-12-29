@@ -486,6 +486,12 @@ export class Character {
     return !!me?.cloak && me.hangs > 0.5 && me.cloak.over(at.x - e[12]!, at.y - e[13]!, at.z - e[14]!, up, on, side, out);
   }
 
+  /** How far the robe stands out past a hand hanging beside it (Cloak.beside; null: none hangs there now). */
+  robeBeside(at: THREE.Vector3, side: THREE.Vector3, ahead: THREE.Vector3): number | null {
+    const me = this.person, e = this.root.matrixWorld.elements;
+    return me?.cloak && me.hangs > 0.5 ? me.cloak.beside(at.x - e[12]!, at.y - e[13]!, at.z - e[14]!, side, ahead) : null;
+  }
+
   /** How much their robe is under water, 0 … 1 (it floats and trails there: Cloak.wet). */
   soak(k: number): void {
     const net = this.person?.cloak;

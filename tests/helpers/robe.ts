@@ -9,6 +9,7 @@ import type { CharacterAssets } from "../../src/engine/character/assets";
 import type { Character } from "../../src/engine/character/Character";
 import { OFFSET, type Cloak } from "../../src/engine/character/people/cloak";
 import { PeopleKit } from "../../src/engine/character/people/kit";
+import { kitHas } from "../../src/engine/character/people/look";
 import { standKit } from "../../src/engine/character/people/stand";
 
 const bufOf = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
@@ -31,6 +32,8 @@ export async function withPeople(assets: CharacterAssets): Promise<CharacterAsse
   await MeshoptDecoder.ready;
   const f = readFileSync("public/assets/characters/people/people.bin"), blank = new THREE.Texture(), male = await maleScene();
   const kit = PeopleKit.read(bufOf(f), { colour: blank, normal: blank, mask: blank } as never);
+  // (as in the game: the newer pieces are worn, a wide abaya among them)
+  kitHas(n => kit.wears(n));
   return { ...assets, people: { kit, finest: 0, m: standKit(kit, "m", male), f: standKit(kit, "f", male) } } as unknown as CharacterAssets;
 }
 
