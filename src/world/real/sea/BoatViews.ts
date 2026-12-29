@@ -2,8 +2,9 @@ import * as THREE from "three";
 import type { BoatKind } from "../../../engine/boat/boats";
 import { Kit } from "../../kit/Kit";
 import { making, makingPart, shapeOf, type BoatShape } from "./models";
+import type { ShapeJob, ShapeMade } from "./shapesWorker";
 
-/** The boats as they're drawn: shapes made a piece at a time between frames and shared by every boat of that kind and paint, a boat's own parts, and all their lamps in one draw. */
+/** The boats as they're drawn: shapes made in a worker (where there's none, a piece at a time between frames) and shared by every boat of that kind and paint, a boat's own parts, and all their lamps in one draw. */
 type Part = "helm" | "drive" | "glass" | "lid";
 interface Kept { geo: THREE.BufferGeometry | null; users: number; seen: number }
 export class BoatShapes {
@@ -11,10 +12,12 @@ export class BoatShapes {
   readonly glass = new THREE.MeshStandardMaterial({ color: "#a9c3ca", transparent: true, opacity: 0.26, roughness: 0.06, metalness: 0.1, depthWrite: false, side: THREE.DoubleSide });
   /** what keeps the sea out of a boat's inside: nothing drawn, only its depth, before the water's */
   readonly lid = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true, side: THREE.DoubleSide });
-  private readonly kept = new Map<string, Kept>(); private readonly small = new Map<string, THREE.BufferGeometry | null>(); private going: { key: string; small: boolean; run: Generator<void, THREE.BufferGeometry, void> } | null = null; private readonly queue: { key: string; small: boolean; make: () => Generator<void, THREE.BufferGeometry, void> }[] = []; private clock = 0;
+  private readonly kept = new Map<string, Kept>(); private readonly small = new Map<string, THREE.BufferGeometry | null>(); private going: { key: string; small: boolean; run: Generator<void, THREE.BufferGeometry, void> } | null = null; private readonly queue: ShapeJob[] = []; private clock = 0;
+  /** the worker, there while there's something to make and a little after; what it's at; since when it's had nothing to do, s; and whether it's let us down */
+  private hand: Worker | null = null; private readonly out = new Map<string, ShapeJob>(); private rest = 0; private lost = typeof Worker === "undefined";
   /** the hull in that detail, or null till it's made */
   hull(kind: BoatKind, look: number, fine: number): THREE.BufferGeometry | null {
-    const key = `${kind}|${look}|${fine}`; let k = this.kept.get(key); if (!k) { this.kept.set(key, k = { geo: null, users: 0, seen: 0 }); this.queue.push({ key, small: false, make: () => making(kind, look, fine) }); } k.seen = this.clock; return k.geo;
+    const key = `${kind}|${look}|${fine}`; let k = this.kept.get(key); if (!k) { this.kept.set(key, k = { geo: null, users: 0, seen: 0 }); this.queue.push({ key, part: null, kind, look, fine }); } k.seen = this.clock; return k.geo;
   }
   /** its smaller parts, all there? If not they're made too: a boat's only put in the world once they are */
   ready(kind: BoatKind, look: number): boolean { let all = true; for (const n of ["helm", "drive", "glass", "lid"] as const) if (!this.ask(n, kind, look)) all = false; return all; }
@@ -22,19 +25,36 @@ export class BoatShapes {
   private ask(name: Part, kind: BoatKind, look: number): THREE.BufferGeometry | null {
     const key = `${name}|${kind}|${name === "glass" || name === "lid" ? 0 : look}`, g = this.small.get(key); if (g !== undefined) return g; let made: THREE.BufferGeometry | null = null;
     if (name === "lid") { const s = shapeOf(kind), pos: number[] = [], idx: number[] = []; s.lid.forEach((l, i) => { pos.push(l.half, s.lidY, l.z, -l.half, s.lidY, l.z); if (i) { const a = i * 2; idx.push(a - 2, a - 1, a + 1, a - 2, a + 1, a); } }); made = new THREE.BufferGeometry(); if (pos.length) { made.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); made.setIndex(idx); } }
-    else if (name === "drive" && !shapeOf(kind).drive || name === "glass" && kind === "dhow") made = new THREE.BufferGeometry(); else this.queue.unshift({ key, small: true, make: () => makingPart(name, kind, look) });
+    else if (name === "drive" && !shapeOf(kind).drive || name === "glass" && kind === "dhow") made = new THREE.BufferGeometry(); else this.queue.unshift({ key, part: name, kind, look, fine: 1 });
     this.small.set(key, made); return made;
   }
-  /** Go on making what's wanted, for `ms`; and let go of what's not been asked for in a while. */
+  /** Go on making what's wanted (here, for `ms`, if there's no worker); and let go of what's not been asked for in a while. */
   work(ms: number, dt: number): void {
-    this.clock += dt; const end = performance.now() + ms;
-    while (performance.now() < end) {
-      if (!this.going) { const q = this.queue.shift(); if (!q) break; this.going = { key: q.key, small: q.small, run: q.make() }; }
-      const r = this.going.run.next(); if (r.done && this.going.small) { this.small.set(this.going.key, r.value); this.going = null; } else if (r.done) { const k = this.kept.get(this.going!.key); if (k) k.geo = r.value; else r.value.dispose(); this.going = null; }
+    this.clock += dt; if (!this.lost) this.send(dt); else for (const end = performance.now() + ms; performance.now() < end;) {
+      if (!this.going) { const q = this.queue.shift(); if (!q) break; this.going = { key: q.key, small: !!q.part, run: q.part ? makingPart(q.part, q.kind, q.look) : making(q.kind, q.look, q.fine) }; }
+      const r = this.going.run.next(); if (r.done) { this.keep(this.going.key, this.going.small, r.value); this.going = null; }
     }
     if (this.kept.size > 9) for (const [key, k] of this.kept) if (k.geo && this.clock - k.seen > 40) { k.geo.dispose(); this.kept.delete(key); break; }
   }
-  get busy(): boolean { return !!this.going || this.queue.length > 0; }
+  private keep(key: string, small: boolean, g: THREE.BufferGeometry): void { if (small) this.small.set(key, g); else { const k = this.kept.get(key); if (k) k.geo = g; else g.dispose(); } }
+  /** the next to the worker, one ahead of the one it's at; let go once there's been nothing for it for a while */
+  private send(dt: number): void {
+    if (!this.queue.length && !this.out.size) { if (this.hand && (this.rest += dt) > 25) { this.hand.terminate(); this.hand = null; } return; }
+    this.rest += this.out.size ? dt : 0; if (this.out.size && this.rest > 20) { this.fail("no answer"); return; }
+    if (this.queue.length && this.out.size < 2) try {
+      if (!this.hand) { const w = this.hand = new Worker(new URL("./shapesWorker.ts", import.meta.url), { type: "module" }); w.onmessage = (e: MessageEvent<ShapeMade>) => this.made(e.data); w.onerror = e => { e.preventDefault?.(); this.fail(e.message); }; }
+      const j = this.queue.shift()!; this.out.set(j.key, j); this.rest = 0; this.hand.postMessage(j);
+    } catch (e) { this.fail(String(e)); }
+  }
+  private made(m: ShapeMade): void {
+    const j = this.out.get(m.key); if (!j) return; this.rest = 0; if (m.error) { this.fail(m.error); return; } this.out.delete(m.key);
+    const g = new THREE.BufferGeometry(); for (const s of m.streams!) g.setAttribute(s.name, new THREE.BufferAttribute(s.array as THREE.TypedArray, s.size, s.norm)); g.setIndex(new THREE.BufferAttribute(m.index!, 1)); const [x, y, z, r] = m.round!; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y, z), r); this.keep(m.key, !!j.part, g);
+  }
+  /** it couldn't start, or fell over: what it had, and all after it, is made here */
+  private fail(why: string): void { if (this.lost) return; console.warn("boats' shapes:", why); this.lost = true; this.hand?.terminate(); this.hand = null; this.queue.unshift(...this.out.values()); this.out.clear(); }
+  get busy(): boolean { return !!this.going || this.queue.length > 0 || this.out.size > 0; }
+  /** a worker kept, to be let go of in time */
+  get hired(): boolean { return !!this.hand; }
   /** one of everything, for the shaders to be made ready from */
   sample(): THREE.Group { const g = new THREE.Group(), b = new THREE.BoxGeometry(0.1, 0.1, 0.1); g.add(new THREE.Mesh(b, this.glass), new THREE.Mesh(b, this.lid)); return g; }
 }

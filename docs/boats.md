@@ -10,12 +10,12 @@ take any of them out: walk up (or swim up), **Get on**, drive, and get off again
 | `src/engine/boat/boats.ts` | the four boats' figures: size, weight, power, how each planes, turns and slides |
 | `src/engine/boat/BoatModel.ts` | how a boat floats and goes: no drawing, the tests drive it |
 | `src/world/real/sea/shape.ts`, `models.ts` | the boats themselves, made in code: hulls from their lines, decks, seats, wheels, engines |
-| `src/world/real/sea/BoatViews.ts` | their shapes shared by all of a kind and made over several frames; every boat's lamps in one draw |
+| `src/world/real/sea/BoatViews.ts`, `shapesWorker.ts` | their shapes, shared by all of a kind and made in a worker (hired as you come near, let go after); every boat's lamps in one draw |
 | `src/world/real/sea/moorings.ts`, `floats.ts` | where each lies, and the jet skis' own floats with their steps |
 | `src/playground/sea/Boats.ts` | the tie to the game: getting on and off, the controls, what's solid, hints, rumble |
 | `src/playground/sea/Skipper.ts`, `steps.ts` | whoever's aboard: foot by foot over the rail, up out of the water, at the helm |
 | `src/playground/sea/BoatCams.ts` | the three views: behind, at the helm, over the bow |
-| `src/playground/sea/Wake.ts` | wake and spray |
+| `src/playground/sea/Wake.ts`, `Shade.ts` | wake and spray; the shade a hull gives the water |
 | `src/engine/audio/OwnBoat.ts` | what a boat sounds like |
 
 ## How a boat floats
@@ -27,9 +27,13 @@ take any of them out: walk up (or swim up), **Get on**, drive, and get off again
   comes up first, then it levels and runs easier. A dhow never does: it pushes the water aside at its own pace.
 - **Turning.** An engine turns its thrust, a rudder only bites with way on. The boat leans in, swings its stern out and slides,
   more or less by its kind.
-- **Shallows and sand.** Close over the bottom the water drags; on it the sand takes the weight a little at a time, and the boat
-  slows to a stand. Astern gets it off (whoever's aboard puts a foot down and shoves).
+- **Shallows and sand.** Close over the bottom the water drags. Headed straight for a beach at speed, it's slowed over the last
+  of the water (`sandAhead`), as late as it can be without a jolt; then the bow rides up and the sand holds it, the more of it is
+  up there the harder, so it stops with its stern still at the water's edge. Astern gets it off (whoever's aboard puts a foot
+  down and shoves).
 - **Piers and other boats** push it off softly, by how far it's in and how fast it's coming.
+- **Its shade.** `Shade.ts` lays a soft shade on the moving water under and against every hull near by, all in one draw; the
+  sun's own shadow of a boat is let go of on a bed deeper than about a metre and a half (`terrainMesh.ts`), where it lay metres off to one side.
 - Fixed steps of 1/120 s, drawn between the last two.
 
 ## Getting on and off

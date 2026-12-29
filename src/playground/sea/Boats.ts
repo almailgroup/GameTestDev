@@ -163,7 +163,7 @@ export class Boats {
       if (!b.draw && b.far < far && n < most) { let nearer = 0; for (const q of this.all) if (q.far < b.far) nearer++; if (nearer < most && this.shapes.ready(b.kind, b.berth.look) && !one) { one = true; b.draw = new BoatDraw(this.shapes, b.kind, b.berth.look); o.scene.add(b.draw.root); n++; } }
       else if (b.draw && n >= most && b !== this.boat && b.far > 60) { let nearer = 0; for (const q of this.all) if (q !== b && q.far < b.far) nearer++; if (nearer >= most) { b.draw.dispose(); b.draw = null; b.live = false; this.unsolid(b); n--; } }
     }
-    if (any) this.shapes.work(o.mobile ? 1.2 : 1.6, real);
+    if (any || this.shapes.hired) this.shapes.work(o.mobile ? 1.2 : 1.6, real);
   }
   private wakeUp(b: Boat): void { const m = b.model; m.from(b.at, b.rot); m.origin(b.at); b.was.copy(b.at); b.wasRot.copy(b.rot); m.anchor = b.away ? { x: b.at.x, z: b.at.z, yaw: yawOf(b.rot) } : { x: b.berth.x, z: b.berth.z, yaw: b.berth.yaw }; b.live = true; }
   /** something for feet and hands to meet, of those close by */
@@ -203,11 +203,13 @@ export class Boats {
     const d = this.o.probe.cast(from, dir, far); if (d !== null || !decks) return d; const y0 = b.at.y + 0.15, y1 = b.at.y + (b.kind === "dhow" ? 3.3 : 2.5);
     return edgeOf(far, u => { const x = from.x + dir.x * u, z = from.z + dir.z * u, y = this.o.probe.groundY(x, y1, z, y1 - y0); return y !== null && y - this.o.bed(x, z) > 0.5; });
   }
-  /** and the other boats: each as long and as round as it is */
+  /** and the other boats: each as long and as round as it is (headed for one, it comes in on an easy hand too) */
   private others(b: Boat): void {
+    const v = b.model.vel, on = Math.max(0, b.model.speed * 0.95);
     for (const q of this.all) {
-      if (q === b || !q.draw || Math.hypot(q.at.x - b.at.x, q.at.z - b.at.z) > (q.spec.length + b.spec.length) / 2 + 1) continue; const a = ends(b), c = ends(q), hit = nearest(a, c), deep = b.spec.beam * 0.48 + q.spec.beam * 0.48 - hit.d; if (deep <= 0 || hit.d < 1e-3) continue;
-      const nx = (hit.ax - hit.bx) / hit.d, nz = (hit.az - hit.bz) / hit.d; b.model.fends.push({ x: hit.ax - nx * b.spec.beam * 0.48, y: b.at.y + 0.4, z: hit.az - nz * b.spec.beam * 0.48, nx, nz, deep, vx: q.model.vel.x, vz: q.model.vel.z });
+      if (q === b || !q.draw || Math.hypot(q.at.x - b.at.x, q.at.z - b.at.z) > (q.spec.length + b.spec.length) / 2 + 1 + on) continue; const hit = nearest(ends(b), ends(q)), deep = b.spec.beam * 0.48 + q.spec.beam * 0.48 - hit.d; if (hit.d < 1e-3) continue;
+      const nx = (hit.ax - hit.bx) / hit.d, nz = (hit.az - hit.bz) / hit.d, to = -(v.x * nx + v.z * nz); if (deep <= 0 && (to < 0.8 || -deep > to * 0.95)) continue;
+      b.model.fends.push({ x: hit.ax - nx * b.spec.beam * 0.48, y: b.at.y + 0.4, z: hit.az - nz * b.spec.beam * 0.48, nx, nz, deep: Math.max(0, deep), gap: Math.max(0, -deep), vx: q.model.vel.x, vz: q.model.vel.z });
     }
   }
   /** Whoever's steering doesn't run it into a wall: with something solid ahead they ease off, and go astern if it's close. */

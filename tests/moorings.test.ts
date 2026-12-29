@@ -6,6 +6,7 @@ import { StaticProbe } from "../src/engine/vehicle/probe";
 import { Floats } from "../src/world/real/sea/floats";
 import { Kit } from "../src/world/kit/Kit";
 import { hull, making, shapeOf } from "../src/world/real/sea/models";
+import { make } from "../src/world/real/sea/shapesWorker";
 import { BERTHS, type Berth } from "../src/world/real/sea/moorings";
 import { realGround } from "./helpers/realGround";
 
@@ -54,4 +55,6 @@ describe("the boats' berths", () => {
 
 it("a hull made a piece at a time between frames is the whole of it", () => {
   for (const kind of ["speedboat", "skiff", "jetski", "dhow"] as const) { const whole = Kit.geometry(k => { hull(k, kind, 0, 0.6); }), run = making(kind, 0, 0.6); let r = run.next(), n = 0; while (!r.done) { n++; r = run.next(); } expect(n).toBeGreaterThan(8); expect(r.value.getAttribute("position").count, kind).toBe(whole.getAttribute("position").count); }
+  // (and off the page's thread: the same thing, as plain arrays)
+  const whole = Kit.geometry(k => { hull(k, "skiff", 1, 0.4); }), m = make({ key: "a", part: null, kind: "skiff", look: 1, fine: 0.4 }); expect(m.index!.length).toBe(whole.index!.count); expect(m.streams!.map(s => s.name).sort()).toEqual(Object.keys(whole.attributes).sort()); expect(m.round![3]).toBeGreaterThan(2);
 });
