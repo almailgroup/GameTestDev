@@ -160,7 +160,7 @@ const SPEC: { [K in OptionName]: [OptionValues[K], Check<NonNullable<OptionValue
   "world.time": [null, num(0, 24)],
   "world.day": [48, num(0, 1440)],
   "world.weather": ["clear", one("clear", "few", "partly", "cloudy", "overcast", "winter", "storm", "mist", "haze", "toz")],
-  "world.season": ["auto", one("auto", "off", ...SEASONS)],
+  "world.season": ["auto", one("auto", "off", "gergean", ...SEASONS)],
   "access.shake": [1, num(0, 1)],
   "access.widen": [true, bool],
   "access.gentleFlash": [false, bool],

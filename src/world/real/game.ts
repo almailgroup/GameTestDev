@@ -243,8 +243,8 @@ export async function startReal(s: Shared): Promise<void> {
   const today = new Today(env, repaintBoard, savedDay(typeof localStorage === "undefined" ? null : localStorage));
   let mosques: Mosques | null = null;
   // (the time of year: by the calendar, or as it's set)
-  setSeason(seasonOf(options.get("world.season"), new Date()));
-  options.on("world.season", () => { setSeason(seasonOf(options.get("world.season"), new Date())); });
+  setSeason(seasonOf(options.get("world.season"), new Date()), options.get("world.season") === "gergean");
+  options.on("world.season", () => { setSeason(seasonOf(options.get("world.season"), new Date()), options.get("world.season") === "gergean"); });
   void loadMosques().then(m => { mosques = m; });
   // (the real tiles, or, with ?fixture=1 or before they're built, the made-up ones)
   let source = await loadRealSource(devOption("fixture") === "1").catch(e => { console.warn("real tiles", e); return null; });

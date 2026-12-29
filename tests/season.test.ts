@@ -16,6 +16,16 @@ import { Iftar } from "../src/game/season/Iftar";
 import { BACK, ROOM, seated, outOf, seatOf, setsTables, stageAt, tableAt, TABLE, type TableSpot } from "../src/game/season/iftarPlan";
 
 afterEach(() => { setSeason(null); });
+
+describe("Gergean every evening, for whoever chooses it", () => {
+  it("is on any night of the month in its hours, and back to its three nights without", () => {
+    const nights = () => Array.from({ length: 30 }, (_, d) => isGergean(d, 20)).filter(Boolean).length;
+    setSeason("ramadan"); expect(nights()).toBe(3);
+    setSeason("ramadan", true); expect(nights()).toBe(30); expect(isGergean(9, 12)).toBe(false); expect(isGergean(9, 23.5)).toBe(false);
+    setSeason("ramadan"); expect(nights()).toBe(3);
+    setSeason(null, true); expect(nights()).toBe(0);
+  });
+});
 const boxOf = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox!; };
 
 describe("the season's switch", () => {
@@ -29,6 +39,7 @@ describe("the season's switch", () => {
     expect(seasonOf("auto", new Date("2026-03-01T12:00:00Z"))).toBe("ramadan");
     expect(seasonOf("off", new Date("2026-03-01T12:00:00Z"))).toBe(null);
     expect(seasonOf("ramadan", new Date("2026-08-01T12:00:00Z"))).toBe("ramadan");
+    expect(seasonOf("gergean", new Date("2026-08-01T12:00:00Z"))).toBe("ramadan");
   });
   it("tells whoever asks, once a change", () => {
     const v = SEASON.version;

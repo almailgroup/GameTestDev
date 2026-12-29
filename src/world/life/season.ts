@@ -13,10 +13,11 @@ import { TODAY, type SunDay } from "./prayer";
  */
 export const SEASONS = ["ramadan"] as const;
 export type Season = (typeof SEASONS)[number];
-export type SeasonChoice = "auto" | "off" | Season;
+/** (`gergean`: Ramadan, with the children's three nights every evening, for whoever doesn't want to wait for them) */
+export type SeasonChoice = "auto" | "off" | "gergean" | Season;
 
-/** the season there is now, for everybody; `version`: goes up as it changes */
-export const SEASON: { id: Season | null; version: number } = { id: null, version: 0 };
+/** the season there is now, for everybody; `version`: goes up as it changes; `everyNight`: Gergean every evening of it */
+export const SEASON: { id: Season | null; version: number; everyNight: boolean } = { id: null, version: 0, everyNight: false };
 
 /** Is it Ramadan on a real day? (false where the browser doesn't know the calendar) */
 export function realRamadan(when: Date): boolean {
@@ -26,9 +27,10 @@ export function realRamadan(when: Date): boolean {
   } catch { return false; }
 }
 export function seasonOf(choice: SeasonChoice, when: Date): Season | null {
-  return choice === "off" ? null : choice === "auto" ? (realRamadan(when) ? "ramadan" : null) : choice;
+  return choice === "off" ? null : choice === "auto" ? (realRamadan(when) ? "ramadan" : null) : choice === "gergean" ? "ramadan" : choice;
 }
-export function setSeason(id: Season | null): boolean {
+export function setSeason(id: Season | null, everyNight = false): boolean {
+  SEASON.everyNight = everyNight;
   if (id === SEASON.id) return false;
   SEASON.id = id; SEASON.version++;
   return true;
@@ -90,5 +92,5 @@ export function ramadanWants(what: string | null, hour: number, base: number, da
 /** the evening three nights in the middle of the month are the children's (Gergean): the 13th, the 14th and the 15th */
 export function isGergean(day: number, hour: number, sun: Sun = TODAY): boolean {
   const n = nightOf(day, hour);
-  return isRamadan() && n >= 13 && n <= 15 && hour > sun.times.maghrib + 0.7 && hour < 23;
+  return isRamadan() && (SEASON.everyNight || (n >= 13 && n <= 15)) && hour > sun.times.maghrib + 0.7 && hour < 23;
 }
