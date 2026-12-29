@@ -198,7 +198,7 @@ const GUARDS = [
   "top #b9b08f ; low #4a4636 ; head #4a4636 ; shoe #2a1b12", "top #5a7192 ; low #1e2636 ; head #1e2636 ; shoe #15120f",
 ] as const;
 // (the air base's, made up as it is: sand and drab, of no country's; its pilots' flying suits, its ground crew's overalls)
-const SOLDIERS = ["top #a8946c ; low #9c8862 ; head #9c8862 ; shoe #6f5638", "top #ab9871 ; low #9a8763 ; head #8f7d5a ; shoe #6f5638", "top #a08c66 ; low #97835e ; head #97835e ; shoe #5f4a32"] as const;
+const SOLDIERS = ["top #a8946c/#8f7d5a ; low #9c8862 ; head #9c8862 ; shoe #6f5638", "top #ab9871/#94825d ; low #9a8763 ; head #8f7d5a ; shoe #6f5638", "top #a08c66/#8a7853 ; low #97835e ; head #97835e ; shoe #5f4a32"] as const;
 const PILOTS = ["top #5d6649 ; shoe #1a1714", "top #626b4e ; shoe #1a1714", "top #586145 ; shoe #211b16"] as const;
 const GROUND_CREW = ["top #6f7057 ; head #5b5d47 ; shoe #211b16", "top #77775c ; head #5b5d47 ; shoe #1a1714", "top #6a6c55 ; head #2f3a4a ; shoe #211b16"] as const;
 const OFFICERS = ["top #27324a ; low #1b2233 ; head #1b2233 ; shoe #141416"] as const;

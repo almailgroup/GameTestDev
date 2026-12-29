@@ -11,6 +11,7 @@
  * the place names (places.ts) coming in as you zoom: the cities, the towns, then the suburbs, the
  * areas and the landmarks. © OpenStreetMap contributors, in the corner.
  */
+import { APRONS, BASE, RUN, TAXIWAYS, toWorldUV } from "./military/base/layout";
 import { AIRFIELD } from "./airfield/data";
 import { FIELD_BOX, fieldRows } from "./airfield/near";
 import { KIND_WORDS } from "../kuwait/mapPad";
@@ -251,13 +252,18 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
 const MINI = new WeakMap<Site, { cx: number; cz: number; R: number; foot: Path2D | null }>();
 
 let field: { apron: Path2D; taxi: Path2D; runs: Path2D } | null = null;
-/** the airport's aprons, taxiways and runways, in world metres (`scale`: metres a pixel) */
+/** the airports' aprons, taxiways and runways (Al-Bariq's with them), in world metres (`scale`: metres a pixel) */
 function drawField(g: CanvasRenderingContext2D, scale: number, apron: string, taxi: string, runway: string): void {
   if (!field) {
     field = { apron: new Path2D(), taxi: new Path2D(), runs: new Path2D() };
     for (const [x, z, w, d] of fieldRows()) field.apron.rect(x, z, w, d);
     for (const t of AIRFIELD.taxiways) for (let k = 0; k + 1 < t.pts.length; k += 2) if (k) field.taxi.lineTo(t.pts[k]!, t.pts[k + 1]!); else field.taxi.moveTo(t.pts[k]!, t.pts[k + 1]!);
     for (const r of AIRFIELD.runways) { field.runs.moveTo(r.a[0]!, r.a[1]!); field.runs.lineTo(r.b[0]!, r.b[1]!); }
+    // (the air base's: laid out along its own runway, so turned)
+    const along = (p: Path2D, pts: readonly (readonly [number, number])[]) => pts.forEach(([u, v], k) => { const [x, z] = toWorldUV(u, v); if (k) p.lineTo(x, z); else p.moveTo(x, z); });
+    for (const { box: [u0, v0, u1, v1] } of APRONS) { along(field.apron, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]); field.apron.closePath(); }
+    for (const t of TAXIWAYS) along(field.taxi, t.pts);
+    along(field.runs, [[RUN.u0, RUN.v], [RUN.u1, RUN.v]]);
   }
   g.save();
   g.fillStyle = apron;
@@ -271,7 +277,8 @@ function drawField(g: CanvasRenderingContext2D, scale: number, apron: string, ta
 
 /** the sites on the mini map: their ground, and a dot with a letter for the landmarks (in world metres) */
 export function drawSitesMini(g: CanvasRenderingContext2D, sites: readonly Site[], x: number, z: number, reach: number, s: number): void {
-  if (x + reach > FIELD_BOX.x0 && x - reach < FIELD_BOX.x1 && z + reach > FIELD_BOX.z0 && z - reach < FIELD_BOX.z1) drawField(g, 1 / s, "rgba(150,156,164,0.35)", "rgba(190,196,204,0.5)", "rgba(222,226,232,0.75)");
+  const near = Math.abs(x - BASE.x) < reach + 2400 && Math.abs(z - BASE.z) < reach + 2400;
+  if (near || x + reach > FIELD_BOX.x0 && x - reach < FIELD_BOX.x1 && z + reach > FIELD_BOX.z0 && z - reach < FIELD_BOX.z1) drawField(g, 1 / s, "rgba(150,156,164,0.35)", "rgba(190,196,204,0.5)", "rgba(222,226,232,0.75)");
   for (const site of sites) {
     let on = MINI.get(site);
     if (!on) { const [cx, cz] = footCentre(site); MINI.set(site, on = { cx, cz, R: footRadius(site), foot: null }); }
