@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { beforeAll, expect, it } from "vitest";
 import type { CharacterAssets } from "../src/engine/character/assets";
 import { Character } from "../src/engine/character/Character";
-import { figureOf, wearOf } from "../src/engine/character/people/look";
+import type { BodyParams } from "../src/engine/character/params";
+import { figureOf, kitHas, sameLook, wearOf } from "../src/engine/character/people/look";
+import { phoneHair } from "../src/engine/character/people/groom";
+import { PeopleKit } from "../src/engine/character/people/kit";
 import { mimeOf } from "../src/engine/character/people/build";
 import type { PersonMaterial } from "../src/engine/character/people/material";
 import { sew, unpack } from "../src/engine/character/people/tailor";
@@ -103,6 +107,19 @@ it("hands are on what's pushed or pulled for as long as they walk with it, and o
   for (const stance of ["easy", "phone", "call", "behind", "pull", "push"] as const) { expect(way({ stance, trolley: true }, true)).toBe("walkPush"); expect(way({ stance, case_: true }, true)).toBe("walkPull"); }
   expect(way({ stance: "push", cart: true }, true)).toBe("walkPush"); expect(way({ stance: "push", cart: true }, false)).toBe("push"); expect(way({ stance: "pull", case_: true }, false)).toBe("pull");
   expect(way({ stance: "pull" }, false)).toMatch(/^easy/); expect(way({ stance: "push" }, true)).toMatch(/^walk\d/);
+});
+
+it("a phone's near mesh, with its own hair, has a place it fits in too", { timeout: 60000 }, () => {
+  const file = (n: string): ArrayBuffer => { const f = readFileSync(`public/assets/characters/people/${n}`); return f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer; };
+  const blank = new THREE.Texture(), kit = PeopleKit.read(file("people-lite.bin"), { colour: blank, normal: blank, mask: blank } as never), r = FINER.find(f => f.many > 0)!; kit.join(file("people-lite-more.bin")); expect(kit.levels).toBe(2);
+  phoneHair(true); kitHas(n => kit.wears(n));
+  try { for (let id = 0; id < 40; id++) { const p = looksOf(who(300 + id, SORTS[id % 6]!, ["leaves", "clerk", "lands", "keeper"][id % 4]!)), s = sew(kit, { figure: figureOf(p, wearOf(p)), level: 0, net: null, drape: null }); expect(s.streams[0]!.array.length / 3).toBeLessThan(r.onPhone[0]); expect(s.index.length / 3).toBeLessThan(r.onPhone[1]); } }
+  finally { phoneHair(false); const own = assets.people!.kit; kitHas(n => own.wears(n)); }
+});
+
+it("of all who travel through or wait there, no two look alike", { timeout: 60000 }, () => {
+  const all: BodyParams[] = []; for (let id = 0; id < 260; id++) looksOf({ ...(who(id, SORTS[id % 6]!, id < 50 ? "greets" : id % 3 ? "leaves" : "lands") as object), child: id >= 50 && id % 5 === 1, party: { all: [1, 2], sort: SORTS[id % 6], seed: 1 + (id >> 2) } } as never, all);
+  expect(all.length).toBe(260); const pairs: string[] = []; for (let a = 0; a < all.length; a++) for (let c = 0; c < a; c++) if (sameLook(all[a]!, all[c]!)) pairs.push(`${a} ${c} ${all[a]!.look.wear!.dress}`); expect(pairs).toEqual([]);
 });
 
 it("one who sat when last seen, and stands when seen again (or somewhere else at once), stands: a change of stance in sight goes gently", () => {

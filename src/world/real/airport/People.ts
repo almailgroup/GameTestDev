@@ -12,6 +12,7 @@ import type { Hall } from "./draft";
 import { boardsNames, Folk, type Soul } from "./folk";
 import { G, MID, toLocal, toWorld, TURN } from "./frame";
 import { caseColour, CUP, Luggage, packColour } from "./luggage";
+import type { BodyParams } from "../../../engine/character/params";
 import { HANDLES, wayOf } from "./pose";
 import { Solids } from "./solid";
 import { HallSound } from "./sound";
@@ -44,7 +45,7 @@ export class People implements Dweller {
     this.solids = o.physics ? new Solids(o.physics) : null;
     this.bags = new Luggage(boardsNames, { case: 200, lying: 90, pack: 120, trolley: 30, phone: 80, board: 24, cart: 8, tray: 80, cup: 90, saucer: 40, dark: 400 });
     this.kept = this.folk.souls.map(p => ({ cx: 0, cz: 0, cyaw: 0, tilt: 0, case_: caseColour(p.seed), pack: packColour(p.seed), seen: false, walk: false }));
-    this.making = this.bodies.make(k => looksOf(this.folk.souls[k]!), this.folk.souls.map(p => p.child));
+    const dressed: BodyParams[] = []; this.making = this.bodies.make(k => looksOf(this.folk.souls[k]!, dressed), this.folk.souls.map(p => p.child));
     terminal.group.add(this.bodies.group, this.bags.group);
   }
 

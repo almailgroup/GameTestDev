@@ -127,16 +127,16 @@ vWho = int(getIndirectIndex(gl_DrawID)); pNow = texelFetch(uNow, ivec2(0, vWho),
 
 /** what's known of how somebody stands just now */
 interface Now { clip: string; from: number; was: number; fade: number; high: number; x: number; z: number }
-interface Drawn { id: number; at: number; body: Body; figure: Figure; scale: number; look: BodyParams; far: THREE.BufferGeometry | null; drape: THREE.Vector4; slot: Slot | null; asked: number; now: Now; seen: boolean; /** when they were sewn, by `clock`, s: seen just then, they come in gently */ since: number }
+interface Drawn { id: number; at: number; body: Body; figure: Figure; scale: number; look: BodyParams; far: THREE.BufferGeometry | null; drape: THREE.Vector4; slot: Slot | null; asked: number; /** too large for a place at the levels below this one: not asked for again */ over: number; now: Now; seen: boolean; /** when they were sewn, by `clock`, s: seen just then, they come in gently */ since: number }
 /** a place for somebody's finer mesh: its shape in the batch, whose it is; how many points and triangles it has room for */
 interface Slot { at: number; id: number; level: number; of: Drawn | null; room: readonly [number, number] }
 interface Batch { mesh: THREE.BatchedMesh; who: THREE.DataTexture; now: THREE.DataTexture; mat: PersonMaterial }
 /** room for everybody's plainest mesh, on average: points and triangles */
 const PLAIN = [1290, 1210] as const;
-/** the finer meshes: how near somebody has them, m, how many at once, and how large they come (tests hold the people here to it) */
+/** the finer meshes: how near somebody has them, m, how many at once, and how large they come, here and in a phone's kit, whose near one has other hair (tests hold the people here to it) */
 export const FINER = [
-  { below: 2, reach: 3.4, phone: 0, many: 0, computer: 2, room: [25500, 30500] },
-  { below: 1, reach: 9, phone: 6, many: 4, computer: 9, room: [5200, 6400] },
+  { below: 2, reach: 3.4, phone: 0, many: 0, computer: 2, room: [25500, 30500], onPhone: [0, 0] },
+  { below: 1, reach: 9, phone: 6, many: 4, computer: 9, room: [5200, 6400], onPhone: [6500, 7300] },
 ] as const;
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -181,7 +181,7 @@ export class Bodies {
     for (const [id, kid] of children.entries()) {
       const look = lookOf(id); yield false; if (this.gone) return;
       const figure = figureOf(look, wearOf(look)), body: Body = look.sex === "male" ? (kid ? "boy" : "m") : kid ? "girl" : "f", scale = look.height / 100 / this.poses.of[body].tall;
-      const d: Drawn = { id, at: -1, body, figure, scale, look, far: null, drape: new THREE.Vector4(), slot: null, asked: 0, now: { clip: "", from: 0, was: 0, fade: 0, high: 1, x: 0, z: 0 }, seen: false, since: 0 };
+      const d: Drawn = { id, at: -1, body, figure, scale, look, far: null, drape: new THREE.Vector4(), slot: null, asked: 0, over: 0, now: { clip: "", from: 0, was: 0, fade: 0, high: 1, x: 0, z: 0 }, seen: false, since: 0 };
       this.people.push(d);
       const take = (g: THREE.BufferGeometry): void => { d.far = g; come.push(d); this.stats.sewn++; };
       if (tailor && !tailor.lost) {
@@ -209,8 +209,8 @@ export class Bodies {
   /** a place each for the finer meshes: anybody's (`g`) stands in it till it's wanted */
   private *finer(d: Drawn, g: THREE.BufferGeometry): Generator<Wait, void, void> {
     const kit = this.assets.people!.kit, far = kit.levels - 1, fine = FINER.filter(f => far >= f.below).flatMap(f => Array.from({ length: this.o.mobile ? f.many : f.computer }, () => f)); if (!fine.length) return;
-    const near = this.batch(kit, fine.length, fine.reduce((q, f) => q + f.room[0], 0), fine.reduce((q, f) => q + f.room[1] * 3, 0), true); yield false; if (this.gone) return;
-    for (const f of fine) { const id = near.mesh.addGeometry(g, f.room[0], f.room[1] * 3), at = near.mesh.addInstance(id); near.mesh.setVisibleAt(at, false); this.dress(d, g, near.who.image.data as Float32Array, at); this.slots.push({ at, id, level: far - f.below, of: null, room: f.room }); }
+    const room = (f: (typeof FINER)[number]): readonly [number, number] => this.o.mobile ? f.onPhone : f.room, near = this.batch(kit, fine.length, fine.reduce((q, f) => q + room(f)[0], 0), fine.reduce((q, f) => q + room(f)[1] * 3, 0), true); yield false; if (this.gone) return;
+    for (const f of fine) { const id = near.mesh.addGeometry(g, room(f)[0], room(f)[1] * 3), at = near.mesh.addInstance(id); near.mesh.setVisibleAt(at, false); this.dress(d, g, near.who.image.data as Float32Array, at); this.slots.push({ at, id, level: far - f.below, of: null, room: room(f) }); }
   }
   private batch(kit: PeopleKit, n: number, v: number, i: number, near: boolean): Batch {
     const picture = (w: number): THREE.DataTexture => { const t = new THREE.DataTexture(new Float32Array(w * n * 4), w, n, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; };
@@ -283,7 +283,7 @@ export class Bodies {
       const reach = this.o.mobile ? f.phone : f.reach, want = near.filter(([, m]) => m < reach).slice(0, slots.length).map(([id]) => this.people[id]!);
       for (const s of slots) if (s.of && !want.includes(s.of) && (near.find(q => q[0] === s.of!.id)?.[1] ?? 99) > reach * 1.25) this.release(s);
       for (const d of want) {
-        if (d.slot && d.slot.level <= level || d.asked || !tailor.free) continue;
+        if (d.slot && d.slot.level <= level || d.asked || d.over > level || !tailor.free) continue;
         const s = slots.find(q => !q.of) ?? slots.find(q => !want.includes(q.of!)); if (!s) continue;
         d.asked = 1;
         if (s.of) this.release(s); s.of = d;
@@ -291,7 +291,7 @@ export class Bodies {
         tailor.make({ figure: d.figure, level, net: null, drape: null }, sewn => {
           d.asked = 0; if (this.gone || !sewn || s.of !== d) { if (s.of === d) s.of = null; return; }
           const g = whole(unpack(sewn).shape);
-          if (g.attributes.position!.count > s.room[0] || g.index!.count > s.room[1] * 3) { s.of = null; g.dispose(); return; }
+          if (g.attributes.position!.count > s.room[0] || g.index!.count > s.room[1] * 3) { s.of = null; d.over = level + 1; g.dispose(); return; }
           b.mesh.setGeometryAt(s.id, g); this.dress(d, g, b.who.image.data as Float32Array, s.at); b.who.needsUpdate = true;
           g.dispose(); this.move(d, s); this.stats.sewn++;
         });
