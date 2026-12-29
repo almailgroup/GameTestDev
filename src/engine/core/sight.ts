@@ -55,7 +55,12 @@ export class Sight {
   readonly stats = { ms: 0, covers: 0, hidden: 0 };
 
   /** what's hidden from a camera (null: nothing, as far as it's known) */
-  of(camera: THREE.Camera): Skyline | null { return this.enabled && camera === this.camera && this.skyline.on ? this.skyline : null; }
+  of(camera: THREE.Camera): Skyline | null {
+    if (!this.enabled || camera !== this.camera || !this.skyline.on) return null;
+    // (it's been moved since: whatever was hidden may not be)
+    const e = camera.matrixWorld.elements, i = this.skyline.eye, dx = e[12]! - i.x, dy = e[13]! - i.y, dz = e[14]! - i.z;
+    return dx * dx + dy * dy + dz * dz < 0.0025 ? this.skyline : null;
+  }
 
   /** Is a thing (in a ball) wholly behind buildings, and too far off for its shadow to show? For what's drawn in the picture and the shadows both, and for what needn't move unseen. */
   far(ball: THREE.Sphere): boolean {
@@ -102,10 +107,13 @@ export class Sight {
   done(): void { this.drawing = false; this.view = null; }
 
   /** in this camera's picture, asked through this view: may a mesh be left out? (the first view asked about is the picture's; the shadows' are others) */
-  leaves(view: THREE.Frustum, ball: THREE.Sphere): boolean {
+  leaves(view: THREE.Frustum, ball: THREE.Sphere, box?: () => THREE.Box3 | null): boolean {
     if (!this.drawing) return false;
     if (view !== (this.view ??= view)) return false;
-    const c = ball.center, hid = this.skyline.hides(c.x, c.z, ball.radius, c.y + ball.radius);
+    const c = ball.center, s = this.skyline;
+    let hid = s.hides(c.x, c.z, ball.radius, c.y + ball.radius);
+    // (a wide flat thing, such as a piece of the ground, isn't as high as it's wide)
+    if (!hid && box && ball.radius > 4) { const b = box(); hid = !!b && s.hidesBox(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y); }
     if (hid) this.stats.hidden++;
     return hid;
   }
@@ -115,7 +123,18 @@ export class Sight {
 }
 export const SIGHT = new Sight();
 
-const F = new THREE.Vector3(), BALL = new THREE.Sphere();
+const F = new THREE.Vector3(), BALL = new THREE.Sphere(), BOX = new THREE.Box3();
+let asked: THREE.Mesh | null = null;
+/** the box round the mesh that's asked about, in the world (null: it moves by its bones, or it's many) */
+const boxOf = (): THREE.Box3 | null => {
+  const m = asked as THREE.Mesh & { isSkinnedMesh?: boolean; isInstancedMesh?: boolean };
+  if (m.isSkinnedMesh || m.isInstancedMesh || m.geometry.type === "InstancedBufferGeometry" || m.morphTargetInfluences) return null;
+  if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+  // (a mesh that its shader spreads out has a wider ball than its corners say)
+  const b = m.geometry.boundingBox!, s = m.geometry.boundingSphere;
+  if (b.isEmpty() || !s || s.radius > b.min.distanceTo(b.max) * 0.51 + 0.01) return null;
+  return BOX.copy(b).applyMatrix4(m.matrixWorld);
+};
 /** which way a camera looks over the ground (as an angle from x to z), and how far to either side it sees (π: all round) */
 export function across(camera: THREE.PerspectiveCamera): [mid: number, half: number] {
   const m = camera.matrixWorld.elements, up = Math.tan(THREE.MathUtils.degToRad(camera.getEffectiveFOV()) / 2), side = up * camera.aspect;
@@ -146,6 +165,7 @@ export function fitSight(scene: THREE.Scene): void {
     if (!was.call(this, view)) return false;
     // (its ball as three.js has it: it's just made sure there is one)
     const own = this.boundingSphere !== undefined ? this.boundingSphere : this.geometry.boundingSphere;
-    return !own || !SIGHT.leaves(view, BALL.copy(own).applyMatrix4(this.matrixWorld));
+    asked = this;
+    return !own || !SIGHT.leaves(view, BALL.copy(own).applyMatrix4(this.matrixWorld), boxOf);
   };
 }

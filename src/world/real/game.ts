@@ -637,6 +637,12 @@ export async function startReal(s: Shared): Promise<void> {
   const names = [...placeNames, ...landmarkNames(sites, KIND_COLOUR, placeNames)];
   const terrainAt = (x: number, z: number) => Math.max(SEA, source!.grid.heightAt(x, z));
   fitSight(scene);
+  /** what can be seen from where the camera is now (with the phone's camera out: all of it, its lens looks from elsewhere) */
+  const lookOut = () => {
+    const c = camera.position;
+    SIGHT.look(camera, rw.hiders(c.x, c.z), phone.ui.camera.active ? Infinity : c.y - terrainAt(c.x, c.z));
+    realLife?.look(camera);
+  };
   const flyLabels = new FlyLabels(stage, names, terrainAt, { mobile: quality.mobile });
   // (by the start, the Cybertruck and the full-size SUVs in a row, as in the small world: kept off the roads round it)
   const startRoads = [...rw.nearTiles()].flatMap(t => townRoads(t).roads);
@@ -1286,8 +1292,7 @@ export async function startReal(s: Shared): Promise<void> {
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
     phone.see(camera, player.character.root.visible);
     // what the buildings hide from here: left out of all that follows
-    SIGHT.look(camera, rw.hiders(camera.position.x, camera.position.z), camera.position.y - terrainAt(camera.position.x, camera.position.z));
-    realLife?.look(camera);
+    lookOut();
     if (far) {
       const high = hovering || aboard && !!fly?.aboard; detailAt(high ? alt : 0, aboard ? fly!.speed : 0, rings, edge, clearDay, detail); env.overClouds = high && detail.far > 0.5;
       const reach = high ? farBase + (19000 - farBase) * detail.far : farBase; if (Math.abs(camera.far - reach) > 50) { camera.far = reach; camera.updateProjectionMatrix(); }
@@ -1325,7 +1330,7 @@ export async function startReal(s: Shared): Promise<void> {
     services?.late(animDt);
     if (services?.riding) {
       phone.pose(player.character, animDt);
-      if (!hovering && !photoOn && !arrival.busy) { services.view(raw, phone.shot()); phone.see(camera); }
+      if (!hovering && !photoOn && !arrival.busy) { services.view(raw, phone.shot()); phone.see(camera); lookOut(); }
     }
     const tt = performance.now();
     life.heat = isCool(env.weather) ? 0 : 1;

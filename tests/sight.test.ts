@@ -36,6 +36,14 @@ describe("what's behind the buildings", () => {
     expect(s.of(cam)).toBe(null);
   });
 
+  it("isn't known any more once the camera's been moved", () => {
+    const s = new Sight(), c = looking(0, 2, 0, 100, 2, 0);
+    s.look(c, [coverOf(rows)]);
+    expect(s.of(c)).not.toBe(null);
+    c.position.z = 1; c.updateMatrixWorld();
+    expect(s.of(c)).toBe(null);
+  });
+
   it("isn't, once the building's opened, and nothing is from high up", () => {
     const s = new Sight();
     s.look(cam, [coverOf(rows, new Set([1]))]);
@@ -73,6 +81,23 @@ describe("what's behind the buildings", () => {
     scene.onAfterRender(no, scene, cam, no, no, no);
     SIGHT.forget();
     SIGHT.enabled = before;
+  });
+
+  it("goes by a wide flat thing's own box, not the ball round it, and by the ball where the box isn't all of it", () => {
+    const scene = new THREE.Scene(), view = new THREE.Frustum(), no = null as never;
+    fitSight(scene);
+    const plate = (y: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(60, 1, 60).translate(0, y, 0)); m.position.set(250, 0, 0); m.updateMatrixWorld(); return m; };
+    view.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const asks = (m: THREE.Mesh) => (m as unknown as { intersectsFrustum(f: THREE.Frustum): boolean }).intersectsFrustum(view);
+    const wide = plate(0), many = new THREE.InstancedMesh(wide.geometry.clone(), wide.material, 1), spread = plate(0);
+    many.setMatrixAt(0, wide.matrixWorld);
+    spread.geometry.computeBoundingBox();
+    spread.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 90);
+    SIGHT.look(cam, [coverOf(new Float32Array(house(60, 0, 7, 1, 25)))]);
+    scene.onBeforeRender(no, scene, cam, no, no, no);
+    expect([asks(wide), asks(plate(60)), asks(many), asks(spread)]).toEqual([false, true, true, true]);
+    scene.onAfterRender(no, scene, cam, no, no, no);
+    SIGHT.forget();
   });
 
   it("knows how wide a camera sees: all that's in its picture is within", () => {
