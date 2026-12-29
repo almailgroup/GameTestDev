@@ -16,6 +16,7 @@ import type { Planes } from "../../world/real/airfield/Planes";
 import type { Plane } from "../../world/real/airfield/ops";
 import type { PlaneHeardFrom } from "../../engine/audio/OwnPlane";
 import { handIcon, handKind } from "../ui/padIcons";
+import { DECKS } from "./Panels";
 import { FlightDeck } from "./FlightDeck";
 import { InnerView } from "../../engine/core/innerView";
 import { Captain } from "./Captain";
@@ -46,6 +47,8 @@ export interface FlyOptions {
   /** where somebody can stand by (x, z), or null: dry, open ground */
   footing(x: number, y: number, z: number, yaw: number): THREE.Vector3 | null;
   mobile: boolean;
+  /** the time of day, 0 … 24 */
+  hour?(): number;
   /** have these things' shaders made, on the side */
   prepare?(things: THREE.Object3D[]): Promise<void>;
 }
@@ -226,7 +229,9 @@ export class Fly {
     const within = this.cams.inside ? this.plane : null; this.o.planes.within = this.strayed ? null : within;
     // (the yoke goes with whoever's hands it's in: the autopilot moves it by the surfaces; in the player's it follows the stick, and what's being done for them shows only a little)
     const by = (surface: number, hand: number) => (this.crew.pilot.on || this.crew.turningBack ? surface : hand * 0.8 + surface * 0.2);
-    if (within) this.fit().update(dt, this.at, this.rot, this.cams.pos, this.tell(), { pitch: by(m.surfaces.elevator, this.crew.hands.pitch), roll: by(m.surfaces.aileron, this.crew.hands.roll), flaps: m.levers.flaps, gearDown: m.levers.gear });
+    // (the trim's wheels take up, slowly, whatever's being held)
+    if (!m.grounded) this.trim += (m.surfaces.elevator - this.trim) * Math.min(1, dt / 3);
+    if (within) this.fit().update(dt, this.at, this.rot, this.cams.pos, this.tell(), { pitch: by(m.surfaces.elevator, this.crew.hands.pitch), roll: by(m.surfaces.aileron, this.crew.hands.roll), flaps: m.levers.flaps, gearDown: m.levers.gear, trim: this.trim });
     if (within) {
       // (the right hand stays on the throttles taking off and low down coming in, and a moment after they're moved)
       const L = m.levers, v = L.thrust - (L.reverse ? 1 : 0); if (Math.abs(v - this.leverWas) > 0.004) this.leverT = 0; else this.leverT += dt; this.leverWas = v;
@@ -241,9 +246,10 @@ export class Fly {
 
   /** the flight deck: made while it's dark on the way in, and its shaders with it, so the view's there at once whenever it's asked for */
   private fit(): FlightDeck {
-    if (!this.deck) { const d = this.deck = new FlightDeck(new Displays(this.strips, { heightAt: this.o.heightAt, ...this.o.bounds })); this.inner.things.push(d.group); void this.o.prepare?.([d.group]); }
+    if (!this.deck) { const d = this.deck = new FlightDeck(new Displays(this.strips, { heightAt: this.o.heightAt, ...this.o.bounds }, { engines: DECKS.dc10.engines, fine: this.o.mobile ? 0.75 : 1 }), DECKS.dc10, this.o.mobile); this.inner.things.push(d.group); void this.o.prepare?.([d.group]); }
     return this.deck;
   }
+  private trim = 0;
   private readonly inner = new InnerView();
   /** What's drawn by itself over the world: the flight deck and the captain, seen from there (null: from anywhere else). */
   get indoors(): InnerView | null { return this.inside && this.deck && !this.strayed ? this.inner : null; }
@@ -281,9 +287,9 @@ export class Fly {
     s.engines = clamp((m.engine - IDLE) / (1 - IDLE), 0, 1); s.lever = m.levers.thrust; s.reverse = m.doors > 0.5; s.gear = m.gear; s.flapDeg = m.flapDeg; s.spoilers = m.spoilers; s.slow = m.grounded ? 0 : m.stallSpeed() * 1.08; s.fast = Math.min(AIRLINER.flaps[m.levers.flaps]!.most, m.levers.gear ? AIRLINER.gearMost : AIRLINER.most);
     s.want = m.grounded && !m.touch ? c.rotate : m.levers.gear ? c.approach : null; s.unit = this.o.options.get("gameplay.speed"); s.x = m.pos.x; s.z = m.pos.z; s.pilot = this.data.pilot;
     if (p.on) { this.holds.speed = p.strip ? p.asked : p.speed; this.holds.heading = compass(p.strip ? p.strip.yaw : p.heading); this.holds.height = p.strip ? p.strip.y : p.height; s.hold = this.holds; } else s.hold = null;
-    s.guide = this.cue; return s;
+    s.guide = this.cue; s.hour = this.o.hour?.() ?? 12; return s;
   }
-  private readonly told: Told = { pitch: 0, roll: 0, heading: 0, track: 0, cas: 0, tas: 0, mach: 0, height: 0, above: 0, climb: 0, engines: 0, lever: 0, reverse: false, gear: 1, flapDeg: 0, spoilers: 0, slow: 0, fast: 200, want: null, unit: "kmh", x: 0, z: 0, pilot: "", hold: null, guide: null };
+  private readonly told: Told = { hour: 12, pitch: 0, roll: 0, heading: 0, track: 0, cas: 0, tas: 0, mach: 0, height: 0, above: 0, climb: 0, engines: 0, lever: 0, reverse: false, gear: 1, flapDeg: 0, spoilers: 0, slow: 0, fast: 200, want: null, unit: "kmh", x: 0, z: 0, pilot: "", hold: null, guide: null };
   private readonly holds = { speed: 0, heading: 0, height: 0 };
   private readonly path: Cue = { right: 0, over: 0, out: 0, name: "" };
   /** the landing cross, while it's lined up with a runway in front of it */

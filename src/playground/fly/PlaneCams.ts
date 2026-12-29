@@ -77,7 +77,7 @@ export class PlaneCams {
     if (x || y) { this.idle = 0; }
     const k = this.aboard ? 0.8 : 1; this.lookYaw += x * k; this.lookPitch += y * k;
     const v = this.view;
-    if (v === "cockpit") { this.lookYaw = clamp(this.lookYaw, -2.35, 2.35); this.lookPitch = clamp(this.lookPitch, -0.75, 0.85); }
+    if (v === "cockpit") { this.lookYaw = clamp(this.lookYaw, -2.1, 2.1); this.lookPitch = clamp(this.lookPitch, -1.05, 0.85); }
     else if (v === "wing") { this.lookYaw = clamp(this.lookYaw, -0.75, 0.85); this.lookPitch = clamp(this.lookPitch, -0.4, 0.55); }
     else if (v === "tail") { this.lookYaw = clamp(this.lookYaw, -1.9, 1.9); this.lookPitch = clamp(this.lookPitch, -0.5, 0.75); }
     else if (v === "flyby") { this.lookYaw = clamp(this.lookYaw, -0.6, 0.6); this.lookPitch = clamp(this.lookPitch, -0.4, 0.4); }
@@ -131,7 +131,10 @@ export class PlaneCams {
       for (let left = dt; left > 1e-5;) { const h = Math.min(left, 0.02); left -= h; W.set(0, -(f.g - 1) * 0.035, -clamp(f.push, -4, 4) * 0.009); this.headV.addScaledVector(W.sub(this.head), 60 * h).multiplyScalar(Math.exp(-h * 13)); this.head.addScaledVector(this.headV, h); }
       this.head.clampLength(0, 0.07);
     } else this.head.set(0, 0, 0);
-    this.pos.copy(at).add(this.head); this.pos.y += shake * 0.012 * Math.sin(n * 41) * Math.sin(n * 11);
+    this.pos.copy(at).add(this.head);
+    // (to look behind them they lean out to that side and off the seat's back, clear of their own shoulder)
+    if (v === "cockpit") { const far = 0.5 - 0.5 * Math.cos(clamp((Math.abs(this.lookYaw) - 0.8) / 1.3, 0, 1) * Math.PI); this.pos.x -= Math.sign(this.lookYaw) * 0.07 * far; this.pos.z += 0.13 * far; this.pos.y += 0.02 * far; }
+    this.pos.y += shake * 0.012 * Math.sin(n * 41) * Math.sin(n * 11);
     this.pos.applyQuaternion(f.rot).add(f.at);
     // (a camera looks down −z: turned about to look along the nose; the wing's out of the left side, a little ahead)
     const yaw = Math.PI - this.lookYaw + (v === "wing" ? 1.22 : 0), pitch = -this.lookPitch + (v === "wing" ? -0.13 : v === "tail" ? -0.33 : -0.2);

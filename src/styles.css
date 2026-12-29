@@ -193,7 +193,9 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 2p
 .flight.deck .fl-side { display: flex; width: max-content; max-width: none; white-space: nowrap; align-items: center; gap: 20px; padding: 6px 16px; background: rgb(20 23 27 / 0.5); border-color: rgb(230 233 237 / 0.2); }
 .flight.deck .fl-row { min-width: 0; gap: 7px; } .flight.deck .fl-row b { font-size: 15px; min-width: 62px; white-space: nowrap; } .flight.deck .fl-row.fast { display: flex; } .flight.deck .fl-row.fast b { min-width: 78px; }
 .flight.deck .fl-chips { display: flex; gap: 10px; margin: 0; }
-.stage:has(> .flight.deck:not([hidden])) .toasts { top: 64px; }
+/* (at a computer the deck's own screens say all of it; a phone's are too small to read) */
+body:not(.touch-ui) .flight.deck .fl-side { display: none; }
+.touch-ui .stage:has(> .flight.deck:not([hidden])) .toasts { top: 64px; }
 .flight-hint.deck { bottom: max(18px, env(safe-area-inset-bottom)); }
 .flight-hint.warn { background: rgb(120 66 20 / 0.82); font-weight: 600; }
 .flight-dark { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 5; }
