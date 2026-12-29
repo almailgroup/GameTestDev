@@ -45,6 +45,29 @@ function icon(g: G, name: string, x: number, y: number, s: number): void {
   }
 }
 
+/** an advertisement: a picture of what it's for, drawn in a few strokes, its name under it */
+function poster(g: G, s: Sign, x: number, y: number, w: number, h: number): void {
+  const c = s.col ?? "#123", X = (t: number): number => x + w * t, Y = (t: number): number => y + h * t, gold = "#e8c26a", pale = "#f6ecd6";
+  const sky = g.createLinearGradient(0, y, 0, y + h); sky.addColorStop(0, c); sky.addColorStop(0.62, "#00000000"); g.fillStyle = "#1a1410"; g.fillRect(x, y, w, h); g.fillStyle = c; g.globalAlpha = 0.72; g.fillRect(x, y, w, h); g.globalAlpha = 1; g.fillStyle = sky; g.fillRect(x, y, w, h);
+  const glow = (a: number, b: number, r: number, q: string): void => { const o = g.createRadialGradient(X(a), Y(b), 0, X(a), Y(b), r * w); o.addColorStop(0, q); o.addColorStop(1, "#00000000"); g.fillStyle = o; g.fillRect(x, y, w, h); }, disc = (a: number, b: number, r: number, q: string): void => { g.fillStyle = q; g.beginPath(); g.arc(X(a), Y(b), r * w, 0, 7); g.fill(); }, poly = (q: string, ...p: number[]): void => { g.fillStyle = q; g.beginPath(); for (let k = 0; k < p.length; k += 2) if (k) g.lineTo(X(p[k]!), Y(p[k + 1]!)); else g.moveTo(X(p[0]!), Y(p[1]!)); g.closePath(); g.fill(); }, line = (q: string, t: number, ...p: number[]): void => { g.strokeStyle = q; g.lineWidth = t * w; g.lineCap = "round"; g.beginPath(); for (let k = 0; k < p.length; k += 2) if (k) g.lineTo(X(p[k]!), Y(p[k + 1]!)); else g.moveTo(X(p[0]!), Y(p[1]!)); g.stroke(); };
+  /** the sea: bands, lighter as they go down */
+  const sea = (from: number, a: string, b: string): void => { for (let k = 0; k < 7; k++) { const t = from + (0.76 - from) * k / 7; g.fillStyle = k % 2 ? a : b; g.beginPath(); g.moveTo(X(0), Y(0.78)); for (let q = 0; q <= 12; q++) g.lineTo(X(q / 12), Y(t + 0.006 * Math.sin(q * 1.9 + k * 2))); g.lineTo(X(1), Y(0.78)); g.fill(); } };
+  g.save(); g.beginPath(); g.rect(x, y, w, h * 0.76); g.clip();
+  switch (s.icon) {
+    case "watch": { glow(0.5, 0.36, 0.7, "#5f8fb0aa"); line("#8a6a3a", 0.2, 0.5, -0.05, 0.5, 0.8); line("#6b4f28", 0.02, 0.44, -0.05, 0.44, 0.8); disc(0.5, 0.37, 0.33, gold); disc(0.5, 0.37, 0.285, "#0c1b28"); for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; line(pale, k % 3 ? 0.012 : 0.026, 0.5 + Math.sin(a) * 0.24, 0.37 - Math.cos(a) * 0.24 * w / h, 0.5 + Math.sin(a) * 0.265, 0.37 - Math.cos(a) * 0.265 * w / h); } line(pale, 0.024, 0.5, 0.37, 0.4, 0.37 - 0.13 * w / h); line(pale, 0.018, 0.5, 0.37, 0.6, 0.37 - 0.2 * w / h); line("#e0563f", 0.008, 0.46, 0.4, 0.56, 0.3); disc(0.5, 0.37, 0.022, gold); break; }
+    case "scent": { glow(0.5, 0.4, 0.8, "#d98aa0aa"); for (const [a, b, r] of [[0.16, 0.66, 0.13], [0.86, 0.6, 0.16], [0.78, 0.72, 0.1]] as const) for (let k = 4; k > 0; k--) disc(a, b, r * k / 4, k % 2 ? "#8c1f3c" : "#c24a62"); g.fillStyle = "#e9b5a0"; g.beginPath(); g.roundRect(X(0.3), Y(0.32), w * 0.4, h * 0.34, w * 0.05); g.fill(); g.fillStyle = "#c98268"; g.beginPath(); g.roundRect(X(0.34), Y(0.42), w * 0.32, h * 0.22, w * 0.03); g.fill(); poly(pale, 0.36, 0.34, 0.41, 0.34, 0.38, 0.64, 0.34, 0.64); g.fillStyle = gold; g.fillRect(X(0.42), Y(0.2), w * 0.16, h * 0.11); break; }
+    case "dhow": { disc(0.7, 0.24, 0.13, "#f4c878"); glow(0.7, 0.24, 0.5, "#f4c87888"); sea(0.55, "#1f8a90", "#176a74"); poly("#4a2c18", 0.12, 0.54, 0.9, 0.49, 0.78, 0.61, 0.26, 0.61); poly(pale, 0.5, 0.1, 0.84, 0.47, 0.3, 0.5); poly("#d8c39a", 0.5, 0.1, 0.3, 0.5, 0.4, 0.49); line("#4a2c18", 0.016, 0.49, 0.08, 0.5, 0.55); break; }
+    case "dunes": { disc(0.32, 0.22, 0.11, "#fff0c8"); glow(0.32, 0.22, 0.6, "#ffe2a088"); for (const [k, q] of ["#d9964a", "#c07a34", "#a05f28", "#7f4619"].entries()) { g.fillStyle = q; g.beginPath(); g.moveTo(x, Y(0.8)); for (let a = 0; a <= 16; a++) g.lineTo(X(a / 16), Y(0.44 + k * 0.08 - 0.05 * Math.sin(a * 0.36 + k * 1.9))); g.lineTo(X(1), Y(0.8)); g.fill(); } line("#3a2412", 0.022, 0.76, 0.7, 0.73, 0.42); for (let k = 0; k < 7; k++) { const a = -0.3 - k * 0.42; line("#2f4a24", 0.02, 0.73, 0.42, 0.73 + Math.cos(a) * 0.16, 0.42 + Math.sin(a) * 0.09, 0.73 + Math.cos(a) * 0.24, 0.45 + Math.sin(a) * 0.05); } break; }
+    case "gold": { glow(0.5, 0.42, 0.75, "#e8b43caa"); for (let j = 0; j < 4; j++) for (let k = 0; k < 4 - j; k++) { const a = 0.5 + (k - (3 - j) / 2) * 0.22, b = 0.64 - j * 0.1; poly("#d9a02c", a - 0.105, b, a + 0.105, b, a + 0.08, b - 0.075, a - 0.08, b - 0.075); poly("#ffe08a", a - 0.08, b - 0.075, a + 0.08, b - 0.075, a + 0.06, b - 0.092, a - 0.06, b - 0.092); } for (let k = 0; k < 9; k++) disc(0.1 + (k * 0.37) % 0.85, 0.08 + (k * 0.23) % 0.2, 0.012 + 0.01 * (k % 3), "#fff2c0"); break; }
+    case "coffee": { glow(0.5, 0.45, 0.7, "#e0a860aa"); poly("#c9973e", 0.34, 0.3, 0.6, 0.3, 0.56, 0.44, 0.66, 0.66, 0.28, 0.66, 0.38, 0.44); poly("#a87a2c", 0.6, 0.36, 0.86, 0.24, 0.84, 0.29, 0.6, 0.45); poly("#e8c26a", 0.4, 0.3, 0.47, 0.17, 0.54, 0.3); line("#a87a2c", 0.034, 0.36, 0.36, 0.2, 0.4, 0.22, 0.56, 0.32, 0.6); disc(0.47, 0.16, 0.022, "#e8c26a"); poly(pale, 0.72, 0.58, 0.9, 0.58, 0.87, 0.67, 0.75, 0.67); break; }
+    case "island": { disc(0.24, 0.16, 0.09, "#fff4cf"); sea(0.4, "#2fa4b8", "#2790a8"); poly("#e3c58c", 0.1, 0.45, 0.3, 0.38, 0.62, 0.36, 0.92, 0.44, 0.6, 0.49, 0.3, 0.49); for (const [a, b] of [[0.42, 0.2], [0.56, 0.24], [0.68, 0.22]] as const) { line("#5a4020", 0.014, a, 0.4, a + 0.01, b); for (let k = 0; k < 6; k++) { const t = -0.2 - k * 0.55; line("#2f6a3a", 0.016, a + 0.01, b, a + Math.cos(t) * 0.09, b + Math.sin(t) * 0.05 + 0.02); } } poly("#cfa86a", 0.3, 0.42, 0.3, 0.33, 0.33, 0.33, 0.33, 0.36, 0.38, 0.36, 0.38, 0.42); break; }
+    case "lantern": { for (let k = 0; k < 16; k++) disc((k * 0.618) % 1, 0.03 + (k * 0.27) % 0.4, 0.008, "#d9d2ff"); for (const [a, b, r] of [[0.28, 0.3, 0.15], [0.7, 0.42, 0.19], [0.5, 0.18, 0.1]] as const) { glow(a, b, r * 2.4, "#ffb84a99"); line(gold, 0.01, a, 0, a, b - r * 0.9); poly("#e8962e", a - r, b, a, b - r * 0.62, a + r, b, a, b + r * 0.72); poly("#ffdc8a", a - r * 0.5, b, a, b - r * 0.4, a + r * 0.5, b, a, b + r * 0.45); } break; }
+    default: { glow(0.5, 0.4, 0.8, "#7fc4c899"); sea(0.62, "#1d5f6a", "#174c56"); poly("#c9a98a", 0.16, 0.6, 0.5, 0.68, 0.84, 0.6, 0.5, 0.52); poly("#efe0cc", 0.2, 0.59, 0.5, 0.65, 0.8, 0.59, 0.5, 0.55); disc(0.5, 0.46, 0.17, "#efe9de"); disc(0.46, 0.43, 0.11, "#fbf8f1"); disc(0.44, 0.415, 0.04, "#ffffff"); }
+  }
+  g.restore(); g.fillStyle = "#f7f0e0"; g.fillRect(x, Y(0.76), w, h * 0.24); g.fillStyle = c; g.fillRect(x, Y(0.76), w, h * 0.012);
+  write(g, s.ar, X(0.5), Y(0.835), w * 0.86, h * 0.075, true, "center"); write(g, s.en, X(0.5), Y(0.925), w * 0.88, h * 0.05, false, "center");
+}
+
 function draw(g: G, s: Sign, x: number, y: number, w: number, h: number): void {
   const p = h * 0.14;
   if (s.style === "way" || s.style === "info" || s.style === "small") {
@@ -59,6 +82,7 @@ function draw(g: G, s: Sign, x: number, y: number, w: number, h: number): void {
     write(g, s.en, x + p * 1.2, y + h * 0.48, half, h * 0.44, false, "left"); write(g, s.ar, x + w - p * 1.2, y + h * 0.46, half, h * 0.5, true, "right");
     return;
   }
+  if (s.style === "ad") { poster(g, s, x, y, w, h); return; }
   g.fillStyle = s.col ?? "#f2e6c8";
   if (!s.ar || !s.en) { write(g, s.en || s.ar, x + w / 2, y + h / 2, w * 0.94, h * 0.9, !s.en, "center", 700); return; }
   if (w / h > 5.2) { const a = write(g, s.ar, x + w - p, y + h * 0.48, w * 0.46, h * 0.74, true, "right"); write(g, s.en, x + p, y + h * 0.52, Math.min(w - a - 4 * p, w * 0.54), h * 0.56, false, "left"); } else { write(g, s.ar, x + w / 2, y + h * 0.3, w * 0.94, h * 0.5, true, "center"); write(g, s.en, x + w / 2, y + h * 0.77, w * 0.94, h * 0.34, false, "center"); }
@@ -83,7 +107,7 @@ export function flat(o: { pos: number[]; uv: number[]; idx: number[] }, turn: (u
 /** the signs' picture, a few drawn at each step, and their meshes' arrays by hall */
 export function* signBoards<C extends HTMLCanvasElement | OffscreenCanvas>(signs: readonly Sign[], phone: boolean, paper: (w: number, h: number) => C): Generator<void, { canvas: C; halls: Map<Hall, SignMesh> }, void> {
   const W = 2048, per = phone ? 52 : 84, jobs = new Map<string, { s: Sign; w: number; h: number; at?: [number, number] }>();
-  for (const s of signs) { const key = `${s.ar}|${s.en}|${s.style}|${s.icon ?? ""}|${s.col ?? ""}|${(s.w / s.h).toFixed(1)}`; if (jobs.has(key)) continue; const h = Math.round(Math.max(phone ? 28 : 44, Math.min(130, s.h * per))); jobs.set(key, { s, h, w: Math.min(W - 4, Math.round(h * s.w / s.h)) }); }
+  for (const s of signs) { const key = `${s.ar}|${s.en}|${s.style}|${s.icon ?? ""}|${s.col ?? ""}|${(s.w / s.h).toFixed(1)}`; if (jobs.has(key)) continue; const h = s.style === "ad" ? (phone ? 190 : 380) : Math.round(Math.max(phone ? 28 : 44, Math.min(130, s.h * per))); jobs.set(key, { s, h, w: Math.min(W - 4, Math.round(h * s.w / s.h)) }); }
   let x = 0, y = 0, row = 0;
   for (const j of [...jobs.values()].sort((a, b) => b.h - a.h)) { if (x + j.w + 4 > W) { x = 0; y += row + 4; row = 0; } j.at = [x + 2, y + 2]; x += j.w + 4; row = Math.max(row, j.h); }
   const canvas = paper(W, Math.min(4096, 2 ** Math.ceil(Math.log2(y + row + 4))));

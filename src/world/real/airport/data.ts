@@ -4,7 +4,7 @@ import { drawMovers } from "./escalator";
 import type { P2 } from "./frame";
 import { NavFloor } from "./nav";
 import { plan } from "./plan";
-import type { Draft } from "./draft";
+import type { Draft, Green } from "./draft";
 
 export interface QueueData { id: string; hall: Hall; level: Level; pts: P2[]; desks: string }
 export interface NavData { level: Level; u0: number; v0: number; w: number; h: number; c: Uint8Array }
@@ -13,7 +13,7 @@ export interface TerminalData {
   wall: Float32Array; low: Float32Array; glass: Float32Array;
   /** the floors and ceilings as triangles (u, y, v), by hall */
   floors: { hall: Hall; tris: Float32Array }[];
-  nav: NavData[]; places: Place[]; queues: QueueData[]; movers: Mover[]; portals: Portal[]; sliders: Slider[]; signs: Sign[]; screens: Screen[];
+  nav: NavData[]; places: Place[]; queues: QueueData[]; movers: Mover[]; portals: Portal[]; sliders: Slider[]; signs: Sign[]; screens: Screen[]; greens: Green[];
 }
 export function draftOf(): Draft { const d = plan(); drawMovers(d); return d; }
 export function dataOf(d: Draft): TerminalData {
@@ -29,6 +29,6 @@ export function dataOf(d: Draft): TerminalData {
     floors.push({ hall, tris: Float32Array.from(t) });
   }
   const nav = ([0, 1] as const).map(l => { const n = NavFloor.of(d, l); return { level: l, u0: n.u0, v0: n.v0, w: n.w, h: n.h, c: n.c }; });
-  return { wall: by("wall"), low: by("low"), glass: by("glass"), floors, nav, places: d.places, queues: d.queues.map(q => ({ id: q.id, hall: q.hall, level: q.level, pts: [...q.line.pts], desks: q.desks })), movers: d.movers, portals: d.portals, sliders: d.sliders, signs: d.signs, screens: d.screens };
+  return { wall: by("wall"), low: by("low"), glass: by("glass"), floors, nav, places: d.places, queues: d.queues.map(q => ({ id: q.id, hall: q.hall, level: q.level, pts: [...q.line.pts], desks: q.desks })), movers: d.movers, portals: d.portals, sliders: d.sliders, signs: d.signs, screens: d.screens, greens: d.greens };
 }
 export const navOf = (n: NavData): NavFloor => new NavFloor(n.level, n.u0, n.v0, n.w, n.h, n.c);

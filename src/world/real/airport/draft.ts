@@ -14,12 +14,12 @@ export type Level = 0 | 1;
 export const LEVEL: readonly [number, number] = [G, U];
 
 export interface Patch { hall: Hall; y: number; nu: number; nv: number; /** its corners by row and column, 0 … 1 */ at: (s: number, t: number) => readonly [number, number, number?]; m: Mat; up: boolean; /** where it is on its surface (its own u, v in metres, if not given) */ uv?: (s: number, t: number) => P2; /** walked on (its place in the nav, the physics) */ walk?: boolean }
-export interface Wall { hall: Hall; a: P2; b: P2; y0: number; y1: number; m: Mat; /** its back (none: it's not seen) */ back?: Mat | null; thick: number }
+export interface Wall { hall: Hall; a: P2; b: P2; y0: number; y1: number; /** how far along a longer one it starts, m */ s: number; m: Mat; /** its back (none: it's not seen) */ back?: Mat | null; thick: number }
 export interface Draw { hall: Hall; u: number; v: number; y: number; yaw: number; f: (m: Mesher) => void }
 export type SolidKind = "wall" | "low" | "glass";
 export interface PlanSolid { u: number; v: number; w: number; d: number; y0: number; y1: number; yaw: number; kind: SolidKind }
 export type Board = "dep" | "arr" | "gate" | "belt";
-export interface Sign { hall: Hall; u: number; v: number; y: number; yaw: number; w: number; h: number; ar: string; en: string; style: "way" | "name" | "shop" | "info" | "small"; icon?: string; double?: boolean; col?: string }
+export interface Sign { hall: Hall; u: number; v: number; y: number; yaw: number; w: number; h: number; ar: string; en: string; style: "way" | "name" | "shop" | "info" | "small" | "ad"; icon?: string; double?: boolean; col?: string }
 export interface Screen { hall: Hall; u: number; v: number; y: number; yaw: number; w: number; h: number; board: Board; /** which gate, or belt */ n?: number; double?: boolean }
 export interface Place { kind: string; hall: Hall; level: Level; u: number; v: number; y: number; yaw: number; /** whose it is: "checkin:2", "gate:30", "shop:3" */ of: string }
 /** where people wait in turn: the line they stand along, its head first; and the places they go to from its head, in `of` */
@@ -28,6 +28,10 @@ export interface Queue { id: string; hall: Hall; level: Level; line: Line; desks
 export interface Mover { hall: Hall; a: P2; b: P2; ya: number; yb: number; w: number; /** +1: it runs from a to b; 0: it stands (a stair) */ run: number }
 export interface Portal { id: string; hall: Hall; level: Level; u: number; v: number; /** where they're first seen from */ mouth: P2 }
 export interface Slider { u: number; v: number; y: number; yaw: number; w: number; h: number; hall: Hall }
+
+export interface Green { hall: Hall; kind: GreenKind; u: number; v: number; y: number; h: number; yaw: number }
+/** the plants there are (greens.ts): a tall date palm, a young one, a palmetto, a fig, a hedge, hibiscus */
+export type GreenKind = "palm" | "young" | "fan" | "fig" | "hedge" | "flower";
 
 interface Frame { u: number; v: number; y: number; yaw: number; c: number; s: number }
 
@@ -39,6 +43,10 @@ export class Draft {
   readonly patches: Patch[] = []; readonly walls: Wall[] = []; readonly draws: Draw[] = []; readonly solids: PlanSolid[] = [];
   readonly signs: Sign[] = []; readonly screens: Screen[] = []; readonly places: Place[] = []; readonly queues: Queue[] = [];
   readonly movers: Mover[] = []; readonly portals: Portal[] = []; readonly sliders: Slider[] = [];
+  /** lamps that hang low, or light let into a floor: warm pools on it */
+  readonly pools: { level: Level; u: number; v: number; r: number; k: number }[] = [];
+  /** what grows: a kind of plant (greens.ts), where its foot is, how high it stands, how it's turned */
+  readonly greens: Green[] = [];
   /** ground nobody chooses to walk over, but may (the space before a desk, a queue's own): a cost */
   readonly soft: { level: Level; u: number; v: number; w: number; d: number; yaw: number }[] = [];
   private f: Frame = { u: 0, v: 0, y: 0, yaw: 0, c: 1, s: 0 };
@@ -63,13 +71,13 @@ export class Draft {
   patch(nu: number, nv: number, at: Patch["at"], m: Mat, up: boolean, o: { y?: number; walk?: boolean; uv?: Patch["uv"] } = {}): void { this.patches.push({ hall: this.hall, y: this.y + (o.y ?? 0), nu, nv, at, m, up, walk: o.walk ?? up, ...(o.uv ? { uv: o.uv } : {}) }); }
 
   /** a wall from one point to another, facing right of the way it runs; `gaps`: openings along it, [where its middle is, how wide, how high] */
-  wall(a: P2, b: P2, h: number, m: Mat, o: { y?: number; back?: Mat | null; thick?: number; gaps?: [number, number, number][]; solid?: boolean; kind?: SolidKind } = {}): void {
+  wall(a: P2, b: P2, h: number, m: Mat, o: { y?: number; back?: Mat | null; thick?: number; gaps?: [number, number, number][]; solid?: boolean; kind?: SolidKind; s?: number } = {}): void {
     const A = this.p(...a), B = this.p(...b), L = Math.hypot(B[0] - A[0], B[1] - A[1]), y0 = this.y + this.f.y + (o.y ?? 0), thick = o.thick ?? 0.25, yaw = Math.atan2(-(B[1] - A[1]), B[0] - A[0]);
     const put = (s: number, e: number, lo: number, hi: number, solid: boolean): void => {
       if (e - s < 0.02 || hi - lo < 0.02) return;
       const P: P2 = [A[0] + (B[0] - A[0]) * s / L, A[1] + (B[1] - A[1]) * s / L], Q: P2 = [A[0] + (B[0] - A[0]) * e / L, A[1] + (B[1] - A[1]) * e / L];
       // (one that starts over a doorway or a shop comes down past the ceiling it meets there: not two faces in one plane)
-      this.walls.push({ hall: this.hall, a: P, b: Q, y0: lo > this.y + this.f.y + 1 ? lo - 0.012 : lo, y1: this.level === 0 && Math.abs(hi - U) < 0.03 ? U - 0.015 : hi, m, back: o.back === undefined ? null : o.back, thick });
+      this.walls.push({ hall: this.hall, a: P, b: Q, y0: lo > this.y + this.f.y + 1 ? lo - 0.012 : lo, y1: this.level === 0 && Math.abs(hi - U) < 0.03 ? U - 0.015 : hi, m, back: o.back === undefined ? null : o.back, thick, s: s + (o.s ?? 0) });
       if (solid && o.solid !== false) this.solids.push({ u: (P[0] + Q[0]) / 2, v: (P[1] + Q[1]) / 2, w: e - s, d: thick, y0: lo, y1: hi, yaw, kind: o.kind ?? "wall" });
     };
     let s = 0;
@@ -89,6 +97,8 @@ export class Draft {
     }
     if (o.kinds !== false) for (const q of it.spots ?? []) this.places.push({ kind: q.kind, hall: this.hall, level: this.level, u: u + q.x * c + q.z * s, v: v - q.x * s + q.z * c, y, yaw: w + q.yaw, of: o.of ?? this.of });
   }
+  pool(x: number, z: number, r: number, k: number): void { const [u, v] = this.p(x, z); this.pools.push({ level: this.level, u, v, r, k }); }
+  green(kind: GreenKind, x: number, z: number, y: number, h: number, yaw = 0): void { const [u, v] = this.p(x, z); this.greens.push({ hall: this.hall, kind, u, v, y: this.y + this.f.y + y, h, yaw: this.f.yaw + yaw }); }
   place(kind: string, x: number, z: number, yaw: number, of = this.of): void { const [u, v] = this.p(x, z); this.places.push({ kind, hall: this.hall, level: this.level, u, v, y: this.y + this.f.y, yaw: this.f.yaw + yaw, of }); }
   sign(ar: string, en: string, x: number, y: number, z: number, w: number, h: number, o: { yaw?: number; style?: Sign["style"]; icon?: string; double?: boolean; col?: string } = {}): void {
     const [u, v] = this.p(x, z);

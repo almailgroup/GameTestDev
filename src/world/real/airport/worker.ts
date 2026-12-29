@@ -2,6 +2,7 @@
 import { buildHall } from "./build";
 import { dataOf, draftOf, navOf } from "./data";
 import { HALLS, type Level } from "./draft";
+import { floorMap } from "./floormap";
 import type { P2 } from "./frame";
 import { run, type NavFloor } from "./nav";
 import { signBoards } from "./signs";
@@ -17,6 +18,7 @@ ctx.onmessage = e => {
     const d = draftOf(), data = dataOf(d);
     nav = data.nav.map(n => navOf({ ...n, c: n.c.slice() }));
     ctx.postMessage({ data }, [data.wall.buffer, data.low.buffer, data.glass.buffer, ...data.floors.map(f => f.tris.buffer), ...data.nav.map(n => n.c.buffer)]);
+    const under = floorMap(d, e.data.lite ? 0.6 : 0.4); ctx.postMessage({ under }, [under.px.buffer]);
     // (the signs: drawn here too, where there's a canvas to be had off the page)
     let made: { bitmap: ImageBitmap; halls: unknown } | null = null;
     try { if (typeof OffscreenCanvas !== "undefined") { const s = run(signBoards(data.signs, !!e.data.lite, (w, h) => new OffscreenCanvas(w, h))); made = { bitmap: s.canvas.transferToImageBitmap(), halls: [...s.halls] }; } } catch { made = null; }

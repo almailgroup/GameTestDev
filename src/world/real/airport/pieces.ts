@@ -28,7 +28,7 @@ export const trough = (w: number, d = 1.1): Item => ({ w, d, h: 0.62, solid: [{ 
 /** seats all round a palm's tub: a deep cushion, a back to lean on, small tables let in between */
 export function banquette(c: Mat, r = 2.35): Item {
   const seats = 10, z = r, at = (k: number): number => (k + 0.5) / seats * TAU;
-  return { w: r * 2, d: r * 2, h: 1.0, solid: [{ x: 0, z, w: r * 1.72, d: r * 1.72, h: 0.46 }, { x: 0, z, w: r * 1.16, d: r * 1.16, h: 0.95 }],
+  return { w: r * 2, d: r * 2, h: 1.0, solid: [{ x: 0, z, w: r * 1.86, d: r * 0.8, h: 0.46 }, { x: 0, z, w: r * 0.8, d: r * 1.86, h: 0.46 }, { x: 0, z, w: r * 1.36, d: r * 1.36, h: 0.46 }, { x: 0, z, w: r * 1.16, d: r * 1.16, h: 0.95 }],
     spots: Array.from({ length: seats }, (_, k) => k % 5 === 2 ? null : { kind: "seat" as const, x: Math.sin(at(k)) * (r - 0.42), z: z + Math.cos(at(k)) * (r - 0.42), yaw: at(k) }).filter(q => q !== null),
     draw: m => {
       const n = round(m, 30, 20); ring(m, z, r - 0.16, 0, r - 0.16, 0.1, n, INK); ring(m, z, r - 0.02, 0.1, r, 0.38, n, c, 2.3); ring(m, z, r, 0.38, r - 0.1, 0.46, n, c, 2.3); ring(m, z, r - 0.1, 0.46, r - 0.72, 0.44, n, c, 2.3);
@@ -94,6 +94,11 @@ export const goldDraw = (): Item => ({ w: 7, d: 7, h: 4.4, solid: [{ x: 0, z: 3.
   m.box(2.75, 0, 5.5, 1.3, 1.05, 0.5, T.WALNUT, { front: T.SADU }); m.box(2.75, 1.05, 5.5, 1.4, 0.05, 0.62, T.GOLD, { under: true }); m.cyl(2.45, 1.1, 5.5, 0.16, 0.2, 0.34, 12, T.GLASSY); m.box(3.05, 1.1, 5.45, 0.26, 0.03, 0.18, CUP);
   for (const x of [-1.6, 1.6]) m.box(x, 0, z - 2.0, 0.09, 4.3, 0.09, T.BRONZE);
 } });
+/** what a shop's proudest of, heaped up in a round tower: scent (0), sweets (1), or gifts (2) */
+export const tower = (k: number): Item => ({ w: 2.2, d: 2.2, h: 2.7, solid: [{ x: 0, z: 1.1, w: 1.9, d: 1.9, h: 1.9 }], spots: [{ kind: "browse", x: 0, z: 2.75, yaw: Math.PI }, { kind: "browse", x: 1.7, z: 1.1, yaw: -Math.PI / 2 }, { kind: "browse", x: -1.7, z: 1.1, yaw: Math.PI / 2 }], draw: m => {
+  const z = 1.1, n = round(m, 24, 14), hue = [["#c9a552", "#5c1f3a", "#d9b8a0"], ["#6b3a1c", "#d9a441", "#a8432f"], ["#125a63", "#8c3b2c", "#cdb48a"]][k % 3]!; for (const [j, r] of [1.05, 0.82, 0.58, 0.34].entries()) { const y = j * 0.48; ring(m, z, r, y, r, y + 0.1, n, j ? T.GOLD : INK); ring(m, z, r - 0.02, y + 0.1, r - 0.02, y + 0.12, n, WARM); ring(m, z, r, y + 0.12, 0.05, y + 0.12, n, T.WALNUT); const c = Math.round((m.lite ? 7 : 15) * r); for (let i = 0; i < c; i++) { const a = i / c * TAU + j, R = r - 0.13, h = 0.16 + (i * 5 + j) % 3 * 0.05, q = mat(hue[(i + j) % 3]!, k === 0 ? Layer.Plain : Layer.Weave, k === 0 ? 0.95 : 0.3); m.at(Math.sin(a) * R, y + 0.12, z + Math.cos(a) * R, a, () => { m.box(0, 0, 0, 0.13, h, 0.09, q); if (!m.lite) m.box(0, h, 0, 0.05, 0.05, 0.05, T.GOLD); }); } ring(m, z, r * 0.62, y + 0.12, Math.max(0.05, r - 0.24), y + 0.48, n, IVORY); }
+  m.cyl(0, 1.92, z, 0.1, 0.02, 0.5, 8, T.GOLD); m.ball(0, 2.46, z, 0.12, T.GOLD, 10);
+} });
 /** a high table to stand at: writing a form, eating off a tray */
 export const standing = (n = 1): Item => ({ w: 0.75 + (n - 1) * 1.5, d: 0.75, h: 1.08, solid: [{ x: 0, z: 0.38, w: 0.5 + (n - 1) * 1.5, d: 0.5, h: 1.05 }], spots: Array.from({ length: n * 2 }, (_, k) => ({ kind: "browse" as const, x: (Math.floor(k / 2) - (n - 1) / 2) * 1.5, z: k % 2 ? 0.38 - 0.78 : 0.38 + 0.78, yaw: k % 2 ? 0 : Math.PI })), draw: m => { for (let k = 0; k < n; k++) { const x = (k - (n - 1) / 2) * 1.5; m.cyl(x, 0, 0.38, 0.24, 0.22, 0.03, 12, T.CHAR); m.cyl(x, 0.03, 0.38, 0.04, 0.04, 0.99, 7, T.BRONZE, false); m.cyl(x, 1.02, 0.38, 0.36, 0.36, 0.045, round(m, 18, 10), T.OAK); m.box(x - 0.1, 1.065, 0.42, 0.2, 0.012, 0.28, CUP); m.box(x + 0.16, 1.065, 0.3, 0.1, 0.09, 0.07, INK); } } });
 /** a machine for cash, or (`cold`) for drinks */
@@ -111,6 +116,11 @@ export const trayback = (): Item => ({ w: 1.5, d: 0.6, h: 1.35, draw: m => { m.b
 export const wet = (): Item => ({ w: 0.35, d: 0.4, h: 0.66, draw: m => { for (const s of [-1, 1]) m.quad([-0.16 * s, 0, 0.2 + s * 0.17], [0.16 * s, 0, 0.2 + s * 0.17], [0.11 * s, 0.64, 0.2 + s * 0.02], [-0.11 * s, 0.64, 0.2 + s * 0.02], YELLOW); m.box(0, 0.3, 0.32, 0.12, 0.12, 0.004, INK); } });
 /** wheelchairs waiting for whoever needs one, `n` in a row */
 export const chairs = (n: number): Item => ({ w: n * 0.75, d: 1.05, h: 0.95, draw: m => { for (let k = 0; k < n; k++) m.at((k - (n - 1) / 2) * 0.75, 0, 0.5, 0, () => { m.box(0, 0.46, 0.02, 0.44, 0.05, 0.42, T.NAVY, { under: true }); m.box(0, 0.5, -0.2, 0.44, 0.42, 0.04, T.NAVY); for (const s of [-1, 1]) { m.at(s * 0.27, 0, 0, Math.PI / 2, () => { const N = m.lite ? 9 : 14; for (let q = 0; q < N; q++) { const a = q / N * TAU, b = (q + 1) / N * TAU; m.bar([Math.cos(a) * 0.29, 0.3 + Math.sin(a) * 0.29, 0], [Math.cos(b) * 0.29, 0.3 + Math.sin(b) * 0.29, 0], 0.03, T.BLACK); } }); m.box(s * 0.23, 0.66, 0.02, 0.04, 0.04, 0.38, T.BLACK, { under: true }); m.bar([s * 0.22, 0.9, -0.2], [s * 0.22, 0.88, -0.34], 0.03, T.BLACK); m.box(s * 0.13, 0.08, 0.44, 0.14, 0.02, 0.16, T.STEEL, { under: true }); m.cyl(s * 0.2, 0, 0.36, 0.05, 0.05, 0.05, 7, T.BLACK); } }); } });
+
+/** a hoop of light hung from the roof: `r` wide, its cords up `l` */
+export const halo = (r: number, l: number): ((m: Mesher) => void) => m => { const n = m.lite ? 18 : 34; ring(m, 0, r, 0, r, 0.3, n, T.BRONZE); ring(m, 0, r - 0.34, 0.3, r - 0.34, 0, n, T.BRONZE); ring(m, 0, r - 0.34, 0.001, r, 0.001, n, WARM); for (let k = 0; k < 3; k++) { const a = k * TAU / 3; m.bar([Math.sin(a) * (r - 0.17), 0.3, Math.cos(a) * (r - 0.17)], [0, l, 0], 0.03, INK); } };
+/** a carpet let into the floor, round, a border of its own */
+export const roundRug = (r: number, c: Mat, edge: Mat): ((m: Mesher) => void) => m => { const n = m.lite ? 20 : 36; const flat = (r0: number, r1: number, y: number, q: Mat): void => { for (let k = 0; k < n; k++) { const a = k / n * TAU, b = (k + 1) / n * TAU, P = (t: number, s: number): number[] => [Math.sin(t) * s, y, Math.cos(t) * s]; const l = [P(a, r1), P(b, r1), P(b, r0), P(a, r0)]; m.quad(l[0]!, l[1]!, l[2]!, l[3]!, q, l.flatMap(p => [p[0]!, p[2]!])); } }; flat(0.01, r - 0.45, 0.022, c); flat(r - 0.45, r - 0.38, 0.024, T.BRONZE); flat(r - 0.38, r, 0.022, edge); };
 
 // ---- outside, before the doors -------------------------------------------------------------------------------
 

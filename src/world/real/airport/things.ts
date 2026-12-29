@@ -5,12 +5,12 @@
  * fronts, a dhow under sail. Nothing here moves: belts, steps, trays' bags and doors are movers.ts's.
  */
 import { Layer } from "../blocks/textures";
-import { dallah, mabkhara, plant, type Item } from "../interiors/items";
+import { dallah, mabkhara, type Item } from "../interiors/items";
 import { mat, Pat, pic, type Mat, type Mesher } from "../interiors/mesher";
 
 /** surfaces of the terminal's own, after the houses' patterns (materials.ts draws them) */
-export const FLOOR = 40 as Pat, LIGHTS = 41 as Pat, BELT = 42 as Pat, COFFER = 44 as Pat, SEA = 45 as Pat, FLOOR_HIGH = 46 as Pat, BOARDS = 43 as Pat;
-export const STONE = mat("#94897a", Layer.Plain, 0.9, 0, FLOOR), DARK_STONE = mat("#7d7364", Layer.Plain, 0.95, 0, FLOOR), WHITE_STONE = mat("#c2bcae", Layer.Plain, 0.95, 0, FLOOR);
+export const FLOOR = 40 as Pat, LIGHTS = 41 as Pat, BELT = 42 as Pat, COFFER = 44 as Pat, SEA = 45 as Pat, FLOOR_HIGH = 46 as Pat, BOARDS = 43 as Pat, RELIEF = 47 as Pat;
+export const STONE = mat("#a3937d", Layer.Plain, 0.9, 0, FLOOR), DARK_STONE = mat("#6b5c4a", Layer.Plain, 0.95, 0, FLOOR), WHITE_STONE = mat("#c9bfab", Layer.Plain, 0.95, 0, FLOOR);
 export const TIMBER = mat("#a8794c", Layer.Wood, 0.25), OAK = mat("#c79f6c", Layer.Wood, 0.25), SLATS = mat("#8a5c35", Layer.Plain, 0.15, 0, BOARDS), WALNUT = mat("#5d3d26", Layer.Wood, 0.35);
 export const CREAM = mat("#e9e2d3", Layer.Plain, 0.1), WHITE = mat("#f2f0ea", Layer.Plain, 0.4), GREY = mat("#8d9296", Layer.Plain, 0.4), CHAR = mat("#2b2e33", Layer.Plain, 0.4), BLACK = mat("#16171a", Layer.Plain, 0.6);
 export const STEEL = mat("#b7bcbf", Layer.Plain, 0.8), BRONZE = mat("#9c7a42", Layer.Plain, 0.75), GOLD = mat("#c9a552", Layer.Plain, 0.85), TEAL = mat("#125a63", Layer.Plain, 0.45), TEAL_SOFT = mat("#2f7f86", Layer.Weave), SAND = mat("#cdb48a", Layer.Weave), RUST = mat("#8c3b2c", Layer.Weave), NAVY = mat("#1c2f4a", Layer.Weave);
@@ -152,8 +152,6 @@ export function trolley(m: Mesher): void {
   m.box(0, 0, 0.36, 0.035, 0.12, 0.12, BLACK); m.box(0, 0.17, 0, 0.44, 0.02, 0.8, STEEL, { under: true }); m.bar([-0.26, 1.0, -0.52], [0.26, 1.0, -0.52], 0.045, TEAL); m.box(0, 0.72, -0.44, 0.44, 0.2, 0.1, STEEL); m.box(0, 0.45, -0.435, 0.46, 0.03, 0.02, STEEL);
 }
 export const bin3 = (): Item => ({ w: 1.2, d: 0.42, h: 1.05, draw: m => { for (let k = 0; k < 3; k++) { m.box((k - 1) * 0.4, 0, 0.21, 0.38, 1.0, 0.4, STEEL, { front: [CHAR, TEAL, OAK][k]! }); m.box((k - 1) * 0.4, 0.78, 0.415, 0.24, 0.1, 0.01, BLACK); } } });
-/** a planter: a long stone trough with palms and leaves */
-export const planter = (r: R, w: number): Item => { const a = plant(r, 2.6), b = plant(r, 1.5); return { w, d: 1.1, h: 3, solid: [{ x: 0, z: 0.55, w, d: 1.1, h: 0.62 }], draw: m => { m.box(0, 0, 0.55, w, 0.5, 1.1, mat("#cfc4b0", Layer.Marble, 0.5)); m.box(0, 0.5, 0.55, w - 0.12, 0.03, 0.98, mat("#5b4630", Layer.Plain)); for (let x = -w / 2 + 0.7, k = 0; x < w / 2 - 0.3; x += 1.25, k++) m.at(x, 0.4, k % 2 ? 0.3 : 0.15, k, () => (k % 2 ? b : a).draw(m)); } }; };
 /** an information desk, round: two clerks inside it */
 export const roundDesk = (c: Mat): Item => ({ w: 5, d: 5, h: 1.15, solid: [0, 1, 2, 3, 4, 5, 6, 7].map(k => { const a = k * Math.PI / 4; return { x: Math.sin(a) * 2.05, z: 2.5 + Math.cos(a) * 2.05, w: k % 2 ? 1.0 : k % 4 ? 0.7 : 1.75, d: k % 2 ? 1.0 : k % 4 ? 1.75 : 0.7, h: 1.12 }; }), spots: [{ kind: "desk", x: 0, z: 3.3, yaw: 0 }, { kind: "desk", x: 0, z: 1.7, yaw: Math.PI }, { kind: "counter", x: 0, z: 5.35, yaw: Math.PI }, { kind: "counter", x: 0, z: -0.35, yaw: 0 }], draw: m => {
   const n = m.lite ? 16 : 28;

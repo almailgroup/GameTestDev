@@ -1,12 +1,14 @@
 /**
  * The terminal's materials: its rooms are drawn in the houses' room material (../interiors/material.ts) with
- * six patterns more: a polished stone floor with the lamps and the daylight in it, the lamps in the ceilings,
- * belts that run, the coffered shell, the sea on the murals.
+ * seven patterns more: a polished stone floor with the lamps and the daylight in it, the lamps in the ceilings,
+ * belts that run, the coffered shell, the high walls' cut stone, the sea on the murals.
  */
 import * as THREE from "three";
 import { roomMaterial } from "../interiors/material";
-import { TURN } from "./frame";
-import { BELT, BOARDS, COFFER, FLOOR, FLOOR_HIGH, LIGHTS } from "./things";
+import { Layer } from "../blocks/textures";
+import { HIGH_M, type FloorMap } from "./floormap";
+import { G, MID, TURN, U } from "./frame";
+import { BELT, BOARDS, COFFER, FLOOR, FLOOR_HIGH, LIGHTS, RELIEF } from "./things";
 
 /** which of the room materials is the terminal's (the houses use the first few) */
 const SLOT = 90;
@@ -21,27 +23,56 @@ const MORE = /* glsl */ `
     return clamp((0.075 + w - abs(u)) / (2.0 * w + 0.01), 0.0, 1.0) * clamp((3.3 + w - v) / (2.0 * w + 0.01), 0.0, 1.0) * min(1.0, 0.15 / (2.0 * w + 0.001));
   }
   float tGlow = 0.0; vec3 tMirror = vec3(0.0);
+  /** the floors from over them (floormap.ts): r how dark, g how high what stands there is, b the warm pools */
+  uniform sampler2D uUnder; uniform vec4 uSheet0, uSheet1;
+  vec2 tTurn(vec2 d) { return vec2(d.x * ${f(Math.cos(TURN))} - d.y * ${f(Math.sin(TURN))}, d.x * ${f(Math.sin(TURN))} + d.y * ${f(Math.cos(TURN))}); }
+  vec2 tPlan() { return tTurn(vEnvWP.xz - vec2(${f(MID[0])}, ${f(MID[1])})); }
+  vec3 tUnder(vec2 q, bool up) { vec4 s = up ? uSheet1 : uSheet0; return textureLod(uUnder, q * s.xy + s.zw, 0.0).rgb; }
+  /** what a ray off the floor meets: the ceiling with its lamps, the glass and the sky in it, the shops' lit fronts and the timber over them. \`w\`: how blurred */
+  vec3 tRoom(vec2 p, bool up, vec2 rl, float dn, float w) {
+    vec4 b; float H = 5.0, tg = 1e5, day = clamp(vRLit.x, 0.0, 1.0); bool coffer = false;
+    if (!up) { if (p.y > 97.6) { b = vec4(-150.0, 98.0, 116.0, 400.0); H = 15.0; coffer = true; tg = rl.y > 0.0 ? max(0.5, 172.0 - p.y) / rl.y : 1e5; } else b = vec4(-150.0, 38.0, -20.0, 90.6); }
+    else if (p.x < -150.0) { b = vec4(p - 60.0, p + 60.0); float o = dot(rl, vec2(-0.72, -0.69)); if (o > 0.0) tg = -9.0 * log(clamp((day - 0.06) / 0.8, 0.01, 0.99)) / o; }
+    else if (p.y > 89.9) { b = vec4(-150.0, 90.0, 116.0, 400.0); H = 10.0; coffer = true; tg = rl.y > 0.0 ? (172.0 - p.y) / rl.y : 1e5; }
+    else if (p.x < -14.0) { b = vec4(-150.0, 38.0, -20.0, 97.5); coffer = true; }
+    else if (p.y > 36.0) { b = p.x > 58.0 ? vec4(58.0, 36.0, 116.0, 90.0) : vec4(-14.0, 62.0, 58.0, 90.0); coffer = p.x > 58.0; }
+    else if (p.y > -4.0) b = vec4(16.0, -4.0, 116.0, 36.0);
+    else { b = day < 0.1 ? vec4(30.0, -50.0, 190.0, -14.0) : vec4(p - 70.0, p + 70.0); H = day < 0.1 ? 8.2 : 13.0; coffer = true; float o = dot(rl, vec2(0.87, -0.49)); if (o > 0.0) tg = -19.0 * log(clamp((day - 0.03) / 0.7, 0.01, 0.99)) / o; }
+    vec2 t2 = vec2(rl.x > 0.0 ? b.z - p.x : p.x - b.x, rl.y > 0.0 ? b.w - p.y : p.y - b.y) / max(abs(rl), vec2(1e-4)); float tw = max(0.05, min(t2.x, t2.y)), tc = H / dn;
+    vec2 hc = p + rl * tc; vec3 roof;
+    if (coffer) { vec2 q = vec2(hc.x + hc.y, hc.x - hc.y) / 4.2, a = abs(fract(q) - 0.5); float e = 0.05 + w * 0.34, d = length(a); roof = vec3(0.2, 0.17, 0.13) + vec3(1.0, 0.88, 0.68) * 1.7 * smoothstep(0.08 + e, 0.0, d) * min(1.0, 0.012 / (e * e)) * mix(step(0.45, rH(floor(q))), 0.55, clamp(e * 2.2 - 0.3, 0.0, 1.0)); }
+    else roof = vec3(0.21, 0.185, 0.15) + vec3(1.0, 0.92, 0.78) * 1.5 * tLamp(hc, w * 1.4);
+    float t = min(tw, tg), y = t * dn, z = tw == t2.x ? p.y + rl.y * t : p.x + rl.x * t; vec3 side;
+    if (tg < tw) { float m = 0.62 + 0.38 * smoothstep(0.06 - min(w, 0.05), 0.12 + w * 0.3, abs(fract((p.x * 0.5 + p.y * 0.5 + (rl.x + rl.y) * 0.5 * t) / 2.55) - 0.5)); side = uEnvSky * 0.95 * m + vec3(0.015); }
+    else { float shop = 0.5 + 0.5 * sin(z * 0.42 + 1.3 * sin(z * 0.17)); side = mix(vec3(0.62, 0.42, 0.22) * (0.42 + 0.7 * shop), vec3(0.17, 0.125, 0.085), smoothstep(3.6, 5.4, y)); side = mix(side * 0.5, side, smoothstep(0.0, 1.2, y)); }
+    return mix(side, roof, smoothstep(-0.06, 0.06, (t - tc) / max(tc, 0.1)));
+  }
   vec3 rBase(int pt, vec2 p, vec2 dx, vec2 dy, vec3 c, inout float gloss);
   vec3 rPattern(int pt, vec2 p, vec2 dx, vec2 dy, vec3 c, inout float gloss) {
     if (pt < 40) return rBase(pt, p, dx, dy, c, gloss);
     vec2 fw = abs(dx) + abs(dy) + 1e-5; float f = max(fw.x, fw.y);
     if (pt == ${FLOOR} || pt == ${FLOOR_HIGH}) {
-      // slabs 1.2 m by 1.2, a dark line every sixth; clouded, no two alike
-      vec2 q = p / 1.2, i = floor(q), g = (0.5 - abs(fract(q) - 0.5)) * 1.2; float h = rH(i), near = clamp(1.4 - f * 9.0, 0.0, 1.0);
-      vec2 v = p * 0.8 + h * 31.0; float cl = sin(v.x + 1.7 * sin(v.y * 1.1 + 2.0 * sin(v.x * 0.6))) * 0.5 + 0.5, vein = abs(sin(v.y * 1.6 + 2.2 * sin(v.x * 0.9 + sin(v.y * 2.1))));
-      c *= 0.95 + 0.07 * h * near + 0.05 * cl * near; c *= 1.0 - 0.1 * smoothstep(0.08, 0.0, vein) * near;
-      float speck = rH(floor(p * 55.0)); c *= 1.0 - 0.13 * step(0.84, speck) * clamp(1.3 - f * 45.0, 0.0, 1.0);
-      vec2 b = abs(mod(i + 0.5, 6.0) - 3.0); float band = max(rLine(g.x, 0.05, f) * step(2.4, b.x), rLine(g.y, 0.05, f) * step(2.4, b.y));
-      c = mix(c, c * vec3(0.55, 0.5, 0.44), band * 0.8);
-      c *= 1.0 - 0.25 * max(rLine(g.x, 0.0018, f), rLine(g.y, 0.0018, f));
-      // what's mirrored in it: the ceiling's lamps, or the bright front
-      vec3 V = normalize(vEnvWP - cameraPosition); float dn = max(0.03, -V.y), F = 0.06 + 0.72 * pow(1.0 - dn, 4.5);
-      float a = ${f(TURN)}; vec2 rl = vec2(V.x * cos(a) - V.z * sin(a), V.x * sin(a) + V.z * cos(a));
-      float H = pt == ${FLOOR} ? 5.0 : 17.0; vec2 hit = p + rl / dn * H; float w = 0.02 + f * 1.4 + 0.012 * H / dn;
-      vec3 sky = uEnvSky * 1.05 + vec3(0.02);
-      if (pt == ${FLOOR}) tMirror = F * (vec3(1.0, 0.93, 0.8) * tLamp(hit, w) * 1.5 + vec3(0.42, 0.38, 0.32));
-      else { float m = 0.72 + 0.28 * smoothstep(0.1, 0.3, abs(fract((p.x + rl.x / max(0.12, abs(rl.y)) * 24.0) / 5.1) - 0.5)); tMirror = F * (sky * (0.18 + 0.85 * vRLit.x) * m * smoothstep(-0.5, 0.35, abs(rl.y) + 0.4 * vRLit.x) + vec3(0.12, 0.11, 0.09)); }
+      // slabs 1.2 m by 1.2 of a clouded stone, each cut from another place in it; a strip of bronze round every six by six
+      vec2 q = p / 1.2, i = floor(q), g = (0.5 - abs(fract(q) - 0.5)) * 1.2; float h = rH(i), near = clamp(1.5 - f * 4.0, 0.0, 1.0);
+      vec2 o = h > 0.5 ? p.yx : p, ox = h > 0.5 ? dx.yx : dx, oy = h > 0.5 ? dy.yx : dy; vec3 st = textureGrad(uSurf, vec3((o + vec2(h * 7.0, fract(h * 13.0) * 5.0)) * SURF[${Layer.Marble}], ${Layer.Marble}.0), ox * SURF[${Layer.Marble}], oy * SURF[${Layer.Marble}]).rgb * 1.4;
+      c *= mix(vec3(1.0), st * st * 1.12, 0.75) * (0.955 + 0.09 * h * near);
+      vec2 b = abs(mod(i + 0.5, 6.0) - 3.0); float band = max(rLine(g.x, 0.028, f) * step(2.4, b.x), rLine(g.y, 0.028, f) * step(2.4, b.y));
+      c = mix(c, vec3(0.3, 0.2, 0.09), band * 0.75); c *= 1.0 - 0.3 * max(rLine(g.x, 0.0018, f), rLine(g.y, 0.0018, f));
+      gloss = 0.12;
+      // what's in its polish: the hall (each slab lies a hair out of true), and the foot of whatever stands near by
+      vec3 V = normalize(vEnvWP - cameraPosition); vec2 rl = tTurn(V.xz) + (vec2(h, fract(h * 57.0)) - 0.5) * 0.012 * near; float dn = max(0.035, -V.y), fr = 0.045 + 0.5 * pow(1.0 - dn, 4.0);
+      vec2 at = tPlan(); bool up = vEnvWP.y > ${f(U - 0.7)};
+      vec3 seen = tRoom(at, up, rl, dn, 0.02 + f * 1.4 + 0.014 / dn);
+      if (f < 0.09) { float l = max(length(rl), 1e-3), k = 0.0; vec2 e = rl / l; for (int n = 0; n < 3; n++) { float d = n == 0 ? 0.3 : n == 1 ? 0.8 : 1.9; k = max(k, smoothstep(-0.05, 0.4 + d * 0.15, tUnder(at + e * d, up).g * ${f(HIGH_M)} - d * dn / l)); } seen = mix(seen, vec3(0.15, 0.125, 0.1), k * 0.85 * clamp(1.6 - f * 14.0, 0.0, 1.0)); }
+      tMirror = fr * seen;
       return c;
+    }
+    if (pt == ${RELIEF}) {
+      // a high wall's stone: panels 2.4 m by 3.2, fluted and cut in diamonds by turns, a light let in along every other course
+      vec2 q = p / vec2(2.4, 3.2), i = floor(q), a = fract(q), g = (0.5 - abs(a - 0.5)) * vec2(2.4, 3.2); float h = rH(i), odd = mod(i.x + i.y, 2.0), k = clamp(1.5 - f * 5.0, 0.0, 1.0);
+      vec2 t = fract(vec2(p.x + p.y, p.x - p.y) / 0.8); float cut = odd < 0.5 ? 0.13 * sin(p.x * 20.944) : 0.2 * (abs(t.x - 0.5) + abs(t.y - 0.5) - 0.5) + 0.09 * sign(t.x - t.y);
+      c *= (0.9 + 0.14 * h) * (1.0 + cut * k) * (1.0 - 0.4 * max(rLine(g.x, 0.02, f), rLine(g.y, 0.02, f)));
+      float y = a.y * 3.2, on = mod(i.y, 2.0); tGlow = on * (0.62 * exp(-y * 1.9) + 1.1 * smoothstep(0.07 + f, 0.04, y)) * (0.75 + 0.25 * uEnvNight); return c * mix(vec3(1.0), vec3(1.0, 0.86, 0.66), on * exp(-y * 1.9));
     }
     if (pt == ${LIGHTS}) {
       // boards along the ceiling, the lamps set in between
@@ -73,6 +104,16 @@ const MORE = /* glsl */ `
       return s + 0.1 * smoothstep(0.86, 0.98, k) * step(up, 0.33); }
   }`;
 
+const blank = (): THREE.DataTexture => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); t.needsUpdate = true; return t; };
+const UNDER = { uUnder: { value: blank() }, uSheet0: { value: new THREE.Vector4() }, uSheet1: { value: new THREE.Vector4() } };
+/** the floors' picture, in place (or, null, let go) */
+export function layFloor(m: FloorMap | null): void {
+  UNDER.uUnder.value.dispose();
+  if (!m) { UNDER.uUnder.value = blank(); return; }
+  const t = UNDER.uUnder.value = new THREE.DataTexture(m.px, m.w, m.h); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  for (const [k, s] of m.sheets.entries()) (k ? UNDER.uSheet1 : UNDER.uSheet0).value.set(1 / (m.step * m.w), 1 / (m.step * m.h), -s.u0 / (m.step * m.w), (s.row - s.v0 / m.step) / m.h);
+}
+
 let room: THREE.MeshLambertMaterial | null = null;
 /** everything solid in the terminal (`userData.on.value`: how lit it is, always 1) */
 export function terminalMaterial(): THREE.MeshLambertMaterial {
@@ -80,12 +121,16 @@ export function terminalMaterial(): THREE.MeshLambertMaterial {
   const m = room = roomMaterial(SLOT), was = m.onBeforeCompile;
   (m.userData.on as { value: number }).value = 1;
   m.onBeforeCompile = (sh, r) => {
-    was.call(m, sh, r);
+    was.call(m, sh, r); Object.assign(sh.uniforms, UNDER);
     sh.fragmentShader = sh.fragmentShader
       .replace("vec3 rPattern(int pt, vec2 p, vec2 dx, vec2 dy, vec3 c, inout float gloss) {", `${MORE}\nvec3 rBase(int pt, vec2 p, vec2 dx, vec2 dy, vec3 c, inout float gloss) {`)
       .replace("#include <opaque_fragment>", "outgoingLight += tMirror;\n#include <opaque_fragment>")
+      // (darker under what stands on the floor; warm where a lamp hangs low)
+      .replace("vRLit.z * vec3(0.64, 0.59, 0.515));", `vRLit.z * vec3(0.64, 0.59, 0.515));
+        { bool up = vEnvWP.y > ${f(U - 0.7)}; float th = vEnvWP.y - (up ? ${f(U)} : ${f(G)}); if (th < 3.4) { vec3 un = tUnder(tPlan(), up); float flat1 = step(th, 0.05); rIrr *= 1.0 - un.r * mix(0.32 * smoothstep(0.7, 0.0, th), 0.66, flat1);
+          rIrr += 3.14159 * vec3(0.62, 0.41, 0.2) * un.b * mix(0.6, 1.0, flat1) * smoothstep(3.4, 0.6, th) * (vRLit.x > 0.7 ? uEnvNight : 1.0); } }`)
       .replace("totalEmissiveRadiance += diffuseColor.rgb * k * step(0.01, g) * 1.7; }", "totalEmissiveRadiance += diffuseColor.rgb * (k * step(0.01, g) * 1.7 + tGlow * 1.35); }");
   };
-  m.customProgramCacheKey = () => "airportRoom2";
+  m.customProgramCacheKey = () => "airportRoom3";
   return room;
 }

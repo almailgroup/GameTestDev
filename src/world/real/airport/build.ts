@@ -17,12 +17,12 @@ class HallLight extends RoomLight {
   override at(x: number, y: number, z: number, nx: number, ny: number, nz: number, out: number[]): void {
     void this.m;
     const h = this.hall, lift = 0.78 + 0.22 * ny;
-    let day = 0.03, lamp = 0.62;
-    if (h === "land") { const d = Math.max(0, FRONT.line.near([x, z]).d), out1 = z > 162 && d < 0.3; day = (out1 ? 0.9 : 0.09 + 0.56 * Math.exp(-d / 20)) * (0.86 + 0.14 * nz); lamp = 0.66 + (y > U ? -0.12 : 0.06); if (y > F0 + 11) { day *= 1.1; lamp *= 0.78; } }
-    else if (h === "air") { const p = GATES.line.near([x, z]).d; day = 0.03 + 0.7 * Math.exp(-p / 19); lamp = 0.62; if (y > U + 9) lamp = 0.46; else if (p > 45) lamp = 0.68; if (nx < -0.5 && p < 45) day *= 0.7; }
-    else if (h === "corr") { const p = WEST.line.near([x, z]).d; day = 0.06 + 0.8 * Math.exp(-p / 9); lamp = 0.56; }
-    else if (h === "duty") lamp = 0.74;
-    else if (h === "bag") lamp = 0.62;
+    let day = 0.03, lamp = 0.55;
+    if (h === "land") { const d = Math.max(0, FRONT.line.near([x, z]).d), out1 = z > 162 && d < 0.3; day = (out1 ? 0.9 : 0.09 + 0.56 * Math.exp(-d / 20)) * (0.86 + 0.14 * nz); lamp = 0.58 + (y > U ? -0.12 : 0.05); if (y > F0 + 11) { day *= 1.1; lamp *= 0.78; } }
+    else if (h === "air") { const p = GATES.line.near([x, z]).d; day = 0.03 + 0.7 * Math.exp(-p / 19); lamp = 0.54; if (y > U + 9) lamp = 0.38; else if (p > 45) lamp = 0.58; if (nx < -0.5 && p < 45) day *= 0.7; }
+    else if (h === "corr") { const p = WEST.line.near([x, z]).d; day = 0.06 + 0.8 * Math.exp(-p / 9); lamp = 0.5; }
+    else if (h === "duty") lamp = 0.62;
+    else if (h === "bag") lamp = 0.56;
     // (a little uneven from lamp to lamp, less under the ceiling; dimmer low down on what stands upright)
     const f = (h === "bag" || h === "land" && z > 90 && y < U - 1 ? G : U), low = Math.min(1, 0.8 + Math.max(0, y - f) * 0.11);
     lamp *= (1 + 0.07 * Math.cos(x * 2.094) * Math.cos(z * 1.4)) * (ny > 0.5 ? 1 : ny < -0.5 ? 0.82 : low);
@@ -58,7 +58,7 @@ export function* buildHall(d: Draft, hall: Hall, lite: boolean): Generator<Chunk
         const o = w.thick / 2;
         for (let i = 0; i + 1 < ys.length; i++) {
           const y0 = ys[i]!, y1 = ys[i + 1]!;
-          m.quad(P(s0, y0, o), P(s1, y0, o), P(s1, y1, o), P(s0, y1, o), w.m, [s0, y0 - w.y0, s1, y0 - w.y0, s1, y1 - w.y0, s0, y1 - w.y0], i ? 1 : 0.92);
+          m.quad(P(s0, y0, o), P(s1, y0, o), P(s1, y1, o), P(s0, y1, o), w.m, [w.s + s0, y0 - w.y0, w.s + s1, y0 - w.y0, w.s + s1, y1 - w.y0, w.s + s0, y1 - w.y0], i ? 1 : 0.92);
           if (w.back) m.quad(P(s1, y0, -o), P(s0, y0, -o), P(s0, y1, -o), P(s1, y1, -o), w.back, [s1, y0 - w.y0, s0, y0 - w.y0, s0, y1 - w.y0, s1, y1 - w.y0]);
         }
         m.quad(P(s0, w.y1, o), P(s1, w.y1, o), P(s1, w.y1, -o), P(s0, w.y1, -o), w.back ?? w.m);

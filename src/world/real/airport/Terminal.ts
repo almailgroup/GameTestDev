@@ -17,7 +17,8 @@ import { HALLS, type Hall, type Level, type Place } from "./draft";
 import { Flights } from "./flights";
 import { F0, G, MID, toLocal, toWorld, TURN, U, type P2 } from "./frame";
 import { CLEAR } from "./glass";
-import { terminalMaterial } from "./materials";
+import type { FloorMap } from "./floormap";
+import { layFloor, terminalMaterial } from "./materials";
 import { Carriers, SlidingDoors, Steps } from "./moving";
 import { flat, signBoards, type SignMesh } from "./signs";
 import type { HallSounds } from "./sound";
@@ -81,10 +82,11 @@ export class Terminal {
   private start(): void {
     this.asked = performance.now();
     const w = this.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    w.onmessage = (e: MessageEvent<{ data?: TerminalData; chunk?: Chunk; done?: boolean; error?: string; way?: { id: number; pts: P2[] | null }; sounds?: HallSounds; signs?: Signs | null }>) => {
+    w.onmessage = (e: MessageEvent<{ data?: TerminalData; chunk?: Chunk; done?: boolean; error?: string; way?: { id: number; pts: P2[] | null }; sounds?: HallSounds; signs?: Signs | null; under?: FloorMap }>) => {
       if (this.worker !== w) return;
       const m = e.data;
       if (m.signs !== undefined) { this.signs = m.signs; return; }
+      if (m.under) { layFloor(m.under); return; }
       if (m.sounds) { this.sounds = m.sounds; return; }
       if (m.way) { const f = this.asks.get(m.way.id); this.asks.delete(m.way.id); f?.(m.way.pts); return; }
       if (m.error) { console.warn("terminal", m.error); w.terminate(); this.worker = null; return; }
@@ -236,7 +238,7 @@ export class Terminal {
 
   /** all of it let go */
   clear(): void {
-    this.worker?.terminate(); this.worker = null; this.asks.clear(); this.asked = 0; this.done = this.ready = false; this.todo.length = 0; this.steps = null; this.data = null; CLEAR.value = 0;
+    this.worker?.terminate(); this.worker = null; this.asks.clear(); this.asked = 0; layFloor(null); this.done = this.ready = false; this.todo.length = 0; this.steps = null; this.data = null; CLEAR.value = 0;
     for (const w of this.dwellers) w.dispose(); this.dwellers.length = 0; this.offers.length = 0;
     for (const m of this.meshes) { m.mesh.geometry.dispose(); m.mesh.removeFromParent(); } this.meshes.length = 0; this.halls.clear(); this.inside = null; this.prompt = null; this.stats.chunks = this.stats.triangles = 0;
     this.stepsOf?.mesh.removeFromParent(); this.stepsOf?.dispose(); this.stepsOf = null; this.doors?.mesh.removeFromParent(); this.doors?.dispose(); this.doors = null; this.boards?.dispose(); this.boards = null;
