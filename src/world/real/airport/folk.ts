@@ -291,6 +291,7 @@ export class Folk {
     const less = (q: Zone, k: number): number => Math.round(SHARE[q][0] * full * k) - (count.get(q) ?? 0);
     // (there's always somebody at the rail for those who land)
     if (z === "arr" || z === "bag") { let rail = 0; for (const p of this.souls) if (p.on && p.role === "greets" && !p.party.sees.has("here")) rail++; if (rail < 15 * full) { const y = this.pool.find(q => q.all[0]!.role === "greets" && (!q.all[0]!.script || (q.sees.has("here") && !this.plain(q.all[0]!.u, q.all[0]!.v, q.all[0]!.y)))); if (y) { this.away(y); this.begin(y, this.r() < 0.4 ? 0 : 1); y.all[0]!.moved = true; } } }
+    if (z === "dep") this.lines(y => !y.sees.has("host") && !y.sees.has("met") && y.all.every(p => !p.on || (!p.q && !p.sits && Math.hypot(p.u - Y.u, p.v - Y.v) > 40 && !this.o.seen(p.u, p.v, p.y))));
     let want = z, n = less(z, 1); if (n < 3) { want = next[this.n % next.length]!; n = less(want, 0.62); } if (n < 3) return;
     let out = 0, all = 0; for (const y of this.pool) { all += y.all.length; if (y.all.some(p => p.script)) out += y.all.length; }
     const roles = SHARE[want][1], more = out < all * bustle(this.o.hour()), free = (y: Party): boolean => roles.includes(y.all[0]!.role) && (more || y.all.some(p => p.script)) && !y.sees.has("host") && !y.sees.has("met") && y.all.every(p => !p.on || (of.get(p) !== z && of.get(p) !== want && Math.hypot(p.u - Y.u, p.v - Y.v) > 40 && !this.o.seen(p.u, p.v, p.y)));
@@ -313,8 +314,7 @@ export class Folk {
       case "dep": {
         // (mostly in the line nearest you that isn't long already)
         if (x < 0.46) {
-          const line = (row: number): number => { const a = this.places(`checkin:${row}`, "desk")[0]; return a ? Math.hypot(a.u - Y.u, a.v - Y.v) + ((this.queues.get(`checkin:${row}`)?.members.length ?? 0) > 13 ? 90 : 0) : 999; };
-          if (r() < 0.72) set("row", [1, 2, 3, 4, 5, 6].reduce((a, b) => line(b) < line(a) ? b : a)); this.begin(y, 1 + r() * 0.99); return;
+          const row = r() < 0.72 ? this.row() : 0; this.begin(y, 1 + r() * 0.99); if (row) set("row", row); return;
         }
         if (x < 0.66) { const t = x > 0.57 ? by(this.all("table", of => of === "shop:kiosk1" || of === "shop:cafe")) : null, s = t ? [t.u, t.v] as P2 : seat(of => of === "seat"); if (s) { this.begin(y, 0.9); set("early", s); return; } }
         stroll(0); if (x > 0.84 && solo) set("first", ["shop:kiosk1", "cart:scarves", "cart:nuts", "gold", "info2", "shop:cafe", "cart:pearls"][Math.floor(r() * 7)]); return;
@@ -345,6 +345,21 @@ export class Folk {
   }
   /** in plain sight, and near: nobody's put there */
   private plain(u: number, v: number, y: number): boolean { const e = Math.hypot(u - this.you.u, v - this.you.v); return this.fresh > 0 ? e < 3 : e < 18 || (e < 48 && this.o.seen(u, v, y)); }
+  /** the check-in line nearest you that isn't long already */
+  private row(): number {
+    const Y = this.you, line = (n: number): number => { const a = this.places(`checkin:${n}`, "desk")[0]; return a ? Math.hypot(a.u - Y.u, a.v - Y.v) + (this.queues.get(`checkin:${n}`)!.members.length > 13 ? 90 : 0) : 999; };
+    return [1, 2, 3, 4, 5, 6].reduce((a, b) => line(b) < line(a) ? b : a);
+  }
+  /** that line kept going: one more party at its end, or on their way to it if you'd see them come to be there */
+  private lines(free: (y: Party) => boolean): void {
+    const row = this.row(), q = this.queues.get(`checkin:${row}`)!, r = this.r; if (q.members.length + q.late.length > 9) return;
+    let to = 0; for (const p of this.souls) if (p.on && !p.q && p.party.sees.get("lined") === row) to++; if (q.members.length + to > 11) return;
+    const l = this.pool.filter(y => y.all[0]!.role === "leaves" && y.all.length < 5 && free(y)), y = l[Math.floor(r() * l.length)]; if (!y) return;
+    const m = q.members[q.members.length - 1], e = q.line.p(Math.min(q.L, m?.q ? m.q.s + q.room(m) : 0)), here = !this.plain(e[0], e[1], G), at = here ? null : this.somewhere("dep"); if (!here && (!at || this.plain(at[0], at[1], G))) return;
+    this.away(y); this.begin(y, here ? 1 : 0); y.sees.set("row", row); y.sees.set("lined", row);
+    if (at) { y.sees.set("start", at); y.sees.set("early", null); y.sees.set("kiosk", false); y.sees.set("wrap", false); }
+    for (const p of y.all) p.moved = true;
+  }
   /** open floor in that part, not in a line's way, near you if there's some */
   private somewhere(z: Zone): P2 | null {
     const Y = this.you, lvl: Level = z === "kerb" || z === "dep" || z === "arr" || z === "bag" ? 0 : 1, nav = this.nav[lvl]!;
@@ -643,7 +658,7 @@ export class Folk {
 
   private *leaves(p: Soul, from: number): Generator<void, void, void> {
     const y = p.party, r = this.r, first = p.nth === 0;
-    const row = this.shared(p, "row", () => 1 + Math.floor(r() * 6)), kiosk = this.shared(p, "kiosk", () => r() < 0.3), wraps = this.shared(p, "wrap", () => r() < 0.1);
+    const row = this.shared(p, "row", () => this.you.on && r() < 0.4 ? this.row() : 1 + Math.floor(r() * 6)), kiosk = this.shared(p, "kiosk", () => r() < 0.3), wraps = this.shared(p, "wrap", () => r() < 0.1);
     if (from < 1) {
       // (early: a seat in the hall till they've a mind to go; or they've sat there a while when you come)
       const seats = [...this.all("seat", of => of === "seat"), ...this.all("table", of => of === "shop:kiosk1" || of === "shop:cafe")].filter(a => a.hall === "land" && a.level === 0 && a.u > -20), sat = from >= 0.8;
