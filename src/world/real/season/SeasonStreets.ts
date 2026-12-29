@@ -32,6 +32,11 @@ export interface SeasonOptions {
 /** how far off the bulbs are seen, m; and the lanterns; how many of those at once */
 const FAR = { desktop: { bulbs: 420, hung: 130, most: 150, gap: 0.2 }, phone: { bulbs: 200, hung: 70, most: 50, gap: 0.34 } } as const;
 
+/** this many balconies are done in a frame */
+const SOME = 120;
+/** shapes of arches kept, at most, before those not up anywhere are let go */
+const KEPT = 160;
+
 export type RailWear = { kind: "swag" | "drops" | "lantern" | "crescent" | null; hue: number };
 const frac = (x: number) => x - Math.floor(x);
 /** What a balcony has on: by its building's number and its own (blocks/draw.ts `rails`). More than half the buildings have made an evening of it; on the others a flat here and there has. */
@@ -130,6 +135,8 @@ export class SeasonStreets {
   private bulbMat: THREE.ShaderMaterial | null = null;
   private wireMat: THREE.LineBasicMaterial | null = null;
   private hung: THREE.InstancedMesh[] = [];
+  /** what's still to be made, a little a frame: an arch, a stretch of balconies */
+  private readonly jobs: (() => void)[] = [];
   private look = 0;
   private hx = NaN;
   private hz = NaN;
@@ -152,6 +159,7 @@ export class SeasonStreets {
     if (!this.on) { this.on = true; this.o.scene.add(this.group); }
     this.time = (this.time + dt) % 4096;
     if (this.bulbMat) this.bulbMat.uniforms.uTime!.value = this.time;
+    if (this.jobs.length) { this.jobs.shift()!(); if (!this.jobs.length) this.count(); return; }
     if ((this.look -= dt) > 0) return;
     this.look = 0.12;
     // (a tile a time: what's new of the nearest that has something new)
@@ -167,8 +175,16 @@ export class SeasonStreets {
       if (u?.wires) u.wires.visible = t.dist < 40;
     }
     for (const [key, u] of this.tiles) if (!here.has(key)) { this.down(key, u); this.tiles.delete(key); this.stale = true; }
+    if (this.shapes.size > KEPT) this.forget();
     if (next) this.put(next);
     if (this.stale || Math.hypot(focus.x - this.hx, focus.z - this.hz) > 14) this.hang(focus);
+  }
+
+  /** the arches of streets long left behind: their shapes let go */
+  private forget(): void {
+    const used = new Set<unknown>(this.hung.map(m => m.geometry));
+    for (const u of this.tiles.values()) for (const m of u.meshes) used.add(m.geometry);
+    for (const [k, g] of this.shapes) if (!used.has(g)) { g.dispose(); this.shapes.delete(k); }
   }
 
   private put(t: Tile): void {
@@ -176,7 +192,7 @@ export class SeasonStreets {
     if (!u) this.tiles.set(t.key, u = { rails: null, arches: null, meshes: [], body: null, points: null, wires: null, hung: [] });
     const arches = t.laid?.arches ?? null, rails = t.spots?.rails ?? null;
     if (u.arches !== arches && this.planted(t.key)) { this.archesDown(t.key, u); u.arches = arches; if (arches?.length) this.archesUp(t.key, u, arches); }
-    if (u.rails !== rails) { this.railsDown(u); u.rails = rails; if (rails?.length) this.railsUp(t.key, u, rails); this.stale = true; }
+    if (u.rails !== rails) { this.railsDown(u); u.rails = rails; if (rails?.length) this.railsUp(t.key, u, rails); }
     this.count();
   }
 
@@ -191,9 +207,9 @@ export class SeasonStreets {
   private archesUp(key: string, u: Up, list: ArchSpot[]): void {
     const boxes: Parameters<SeasonSolids["addBoxes"]>[0] = [], lamps: number[] = [];
     const planted = this.planted(key)!;
-    for (const one of list) {
-      const a = clearSpot(one, planted);
-      if (!a) continue;
+    for (const one of list) this.jobs.push(() => {
+      const a = u.arches === list && clearSpot(one, planted);
+      if (!a) return;
       const m = new THREE.Mesh(this.shape(`arch ${a.w} ${a.look % 420}`, k => arch(k, a.w, a.look % 420)), Kit.material());
       m.position.set(a.x, Math.min(a.ya, a.yb), a.z); m.rotation.y = a.yaw; m.updateMatrix(); m.updateMatrixWorld(true); m.matrixAutoUpdate = false;
       m.name = "a lit arch"; m.castShadow = !this.o.mobile;
@@ -202,10 +218,13 @@ export class SeasonStreets {
       for (const s of [-0.5, 0.5]) { const x = a.x + cx * a.w * s, z = a.z + cz * a.w * s; boxes.push({ size: { x: 0.5, y: 3.4, z: 0.4 }, pos: { x, y: y + 1.6, z }, yaw: a.yaw }); }
       // (what it lights: the road under it, softly)
       for (const s of a.w > 20 ? [-0.27, 0.27] : [0]) lamps.push(a.x + cx * a.w * s, y + 7.2, a.z + cz * a.w * s);
-    }
-    u.body = this.o.solids?.addBoxes(boxes, { friction: 0.6 }) ?? null;
-    // (no glow of its own: the arch is what's seen to be lit)
-    this.o.lamps?.addGroup(`season ${key}`, lamps, undefined, "post", false);
+    });
+    this.jobs.push(() => {
+      if (u.arches !== list || !boxes.length) return;
+      u.body = this.o.solids?.addBoxes(boxes, { friction: 0.6 }) ?? null;
+      // (no glow of its own: the arch is what's seen to be lit)
+      this.o.lamps?.addGroup(`season ${key}`, lamps, undefined, "post", false);
+    });
   }
   private archesDown(key: string, u: Up): void {
     for (const m of u.meshes) this.group.remove(m);
@@ -217,7 +236,7 @@ export class SeasonStreets {
 
   private railsUp(key: string, u: Up, r: number[]): void {
     const at: number[] = [], wires: number[] = [];
-    for (let i = 0; i + 6 < r.length; i += 7) {
+    for (let from = 0; from < r.length; from += SOME * 7) this.jobs.push(() => { if (u.rails === r) for (let i = from; i + 6 < r.length && i < from + SOME * 7; i += 7) {
       const w = wears(r[i + 5]!, r[i + 6]!);
       if (!w.kind || (this.o.mobile && r[i + 6]! % 3 === 0)) continue;
       const ax = r[i]!, az = r[i + 1]!, dx = r[i + 2]! - ax, dz = r[i + 3]! - az, L = Math.hypot(dx, dz);
@@ -225,8 +244,12 @@ export class SeasonStreets {
       if (w.kind === "swag" || w.kind === "drops") { bulbs(r, i, w, this.far.gap, at, wires); continue; }
       const yaw = Math.atan2(-dz, dx), n = w.kind === "lantern" && L > 2.2 ? 2 : 1;
       for (let k = 0; k < n; k++) { const t = n === 1 ? 0.5 : 0.16 + 0.68 * k; u.hung.push({ kind: w.kind, hue: (w.hue + k) % HUES.length, x: ax + dx * t, y: r[i + 4]!, z: az + dz * t, yaw }); }
-    }
-    if (!at.length) return;
+    } });
+    this.jobs.push(() => { if (u.rails === r) { this.stale = true; if (at.length) this.string(key, u, at, wires); } });
+  }
+
+  /** the bulbs and their wires, as they're drawn */
+  private string(key: string, u: Up, at: number[], wires: number[]): void {
     const n = at.length / 4, pos = new Float32Array(n * 3), hue = new Uint8Array(n * 3), c = new THREE.Color();
     // (in numbers near nought, about the first of them)
     const ox = at[0]!, oz = at[2]!;
@@ -304,7 +327,7 @@ export class SeasonStreets {
 
   /** The season's over: all of it down. */
   private clear(): void {
-    this.on = false; this.stale = true; this.hx = NaN;
+    this.on = false; this.stale = true; this.jobs.length = 0; this.hx = NaN;
     for (const [key, u] of this.tiles) this.down(key, u);
     this.tiles.clear();
     for (const m of this.hung) { this.group.remove(m); m.dispose(); }

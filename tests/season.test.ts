@@ -133,8 +133,8 @@ describe("the lights", () => {
     run(5);
     expect(scene.children).toHaveLength(0);
     setSeason("ramadan");
-    run(1); expect(s.stats.arches).toBe(1);
-    run(3); expect(s.stats.arches).toBe(2); expect(s.stats.bulbs).toBeGreaterThan(100); expect(s.stats.hung).toBeGreaterThan(0);
+    run(12); expect(s.stats.arches).toBeGreaterThan(0);
+    run(20); expect(s.stats.arches).toBe(2); expect(s.stats.bulbs).toBeGreaterThan(100); expect(s.stats.hung).toBeGreaterThan(0);
     expect(lamps.size).toBe(2); expect(solid.size).toBe(2);
     setSeason(null); run(1);
     expect(scene.children).toHaveLength(0); expect(lamps.size).toBe(0); expect(solid.size).toBe(0); expect(s.stats).toEqual({ arches: 0, bulbs: 0, hung: 0, tiles: 0 });

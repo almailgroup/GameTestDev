@@ -422,7 +422,8 @@ export async function startReal(s: Shared): Promise<void> {
   // (the bags, cups and phones in their hands)
   const carried = new Carried(scene, quality.crowd + 8);
   realLife = new RealLife({ scene, world: rw, traffic, life, foot, lamps, solids, hour: () => env.timeOfDay, mobile: quality.mobile });
-  // (what the streets have on in Ramadan)
+  // (what the streets have on in Ramadan; and the tables by the mosques at sunset)
+  let iftar: Iftar | null = null;
   const seasonal = new SeasonStreets({ scene, world: rw, mobile: quality.mobile, lamps, solids, trees: flora && (key => flora.planted(key)) });
   // (those who come to a prayer by car)
   const prayerCars = new PrayerCars(() => mosques, env);
@@ -462,7 +463,7 @@ export async function startReal(s: Shared): Promise<void> {
   // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays
   const bayCars = new BayCars(sites, { sites: realSites, spots: infra, ground: rw, solids });
   // (parked cars are solid as plain boxes: climbed, he stood on the box, in the air over the bonnet)
-  player.unclimbed = (x, z, y) => (realLife ? realLife.parking.under(x, z, y) !== null : false) || bayCars.under(x, z, y);
+  player.unclimbed = (x, z, y) => (realLife ? realLife.parking.under(x, z, y) !== null : false) || bayCars.under(x, z, y) || !!iftar?.over(x, z);
   // the camels, sheep and sea birds where the real ones are
   const wildlife = new RealWildlife({ scene, sites, world: rw, mobile: quality.mobile });
   const cabs = new TrafficCabs({ scene, traffic, assets, crowd, phone: quality.mobile, winter: () => isCool(env.weather) });
@@ -721,8 +722,6 @@ export async function startReal(s: Shared): Promise<void> {
   const inHand = new InHand(scene);
   /** the people at the winter camps, and what they pour you (game/camp) */
   let camps: CampLife | null = null;
-  /** the tables by the mosques at sunset in Ramadan */
-  let iftar: Iftar | null = null;
   /** the buggies and quads some of them hire out, and a car dug in in the sand dug out again */
   let sandHire: SandHire | null = null, dugIn: DugIn | null = null;
   const campLook = new THREE.Vector3();
