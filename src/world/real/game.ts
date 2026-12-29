@@ -53,9 +53,11 @@ import { DriveLens } from "../../playground/drive/driveLens";
 import { Kit } from "../kit/Kit";
 import { modelsLoaded } from "../traffic/modelCars";
 import { carPool } from "../traffic/carPool";
+import { drawCarSky } from "../traffic/carSky";
 import { Traffic } from "../traffic/Traffic";
 import { ParkedCars } from "../traffic/ParkedCars";
 import { ParkedRigs } from "../../playground/drive/ParkedRigs";
+import { carsInFull, RigRoom } from "../traffic/rigRoom";
 import { TrafficCabs } from "../../playground/drive/TrafficCabs";
 import { beamsIn } from "../traffic/vehicleRig";
 import { SPEED_CAMERAS } from "./roadside/cameras";
@@ -399,7 +401,7 @@ export async function startReal(s: Shared): Promise<void> {
   const parked = new ParkedCars(scene, { range: quality.lod[0], nearMax: quality.mobile ? 4 : 12 });
   parked.standOn = s => (s.ground ? standAt : null);
   // (those by you in full, see-through windows and all, before you get to them)
-  const parkedRigs = new ParkedRigs(scene, parked, quality.mobile);
+  const parkedRigs = new ParkedRigs(scene, parked, quality.mobile), rigRoom = new RigRoom();
   // the landmarks' and sites' trees, props, flags and the towers' lights against the night sky (as the small world draws them)
   const trees = new Trees(scene, quality.treesNear, quality.treesFar);
   const props = new Props(scene, quality.mobile ? 0.55 : 1, !quality.mobile);
@@ -767,7 +769,7 @@ export async function startReal(s: Shared): Promise<void> {
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
-  if (import.meta.env.DEV || dev) Object.assign(window, { playground: { planes, flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools: dev?.tools ?? pause, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, carPool: pool, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV || dev) Object.assign(window, { playground: { planes, flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools: dev?.tools ?? pause, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, carPool: pool, parkedRigs, renderer, slowMo: (v: number) => { timeScale = v; } } });
   input.onPad = (name, on, using) => {
     hud.toast(!on ? `${name} disconnected` : input.known ? `${name} connected` : `${name}: this browser doesn't know its buttons. Try Chrome, Edge or Safari`, on && !input.known ? 7 : undefined);
     // (its batteries gone at the wheel: the game waits)
@@ -1104,6 +1106,8 @@ export async function startReal(s: Shared): Promise<void> {
     traffic.update(animDt, _focus, camera);
     pool?.update(animDt, _focus.x, _focus.z);
     const tc2 = performance.now();
+    cabs.room = parkedRigs.room = rigRoom.update(raw, scaler.every / scaler.target, scaler.look.full);
+    if (!quality.mobile) carsInFull(cabs.room, parked.options);
     cabs.update(animDt, camera);
     // (recovery trucks at work, fires; in the back of a taxi, the body in its seat and the picture from it, now the car's drawn where it is)
     services?.late(animDt);
@@ -1146,6 +1150,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (under the map there's nothing to see: the game isn't drawn)
     if (!mapScreen?.open && !arrival.hidden) {
       env.render(real);
+      drawCarSky(renderer, quality.mobile);
       lens.update({ dt: raw, camera, drive, traffic, heat: ENV.heat.value, night: ENV.night.value, photo: acts.photoOn ? acts.photo.blur : null, away: aloft });
       pipeline.render(scene, camera);
     }

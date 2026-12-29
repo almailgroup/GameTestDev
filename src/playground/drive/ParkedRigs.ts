@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { isDriveable } from "../../engine/vehicle/specs";
 import type { CarSpot } from "../../world/env/carSpots";
 import { CarShadows } from "../../world/traffic/carShadows";
-import { restSpin, type ParkedCars } from "../../world/traffic/ParkedCars";
+import { parkedWear, restSpin, type ParkedCars } from "../../world/traffic/ParkedCars";
+import { roomFor } from "../../world/traffic/rigRoom";
 import { standRig } from "../../world/traffic/stance";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
 import { carLods, kindOrNull, type CarLods } from "../../world/traffic/vehicles";
@@ -18,10 +19,10 @@ import { cabinOf, type CabinParts } from "./DriverBody";
  * fast past a street of them, none are: each model's file would be here only after its car had gone.
  */
 
-/** how many at most, and how near the player they're made and let go, m: a desktop's, a phone's */
+/** how many at most, and how near the player they're made and let go, m: a desktop's, a phone's (`least`: on one that's short of time) */
 export const PARKED_RIGS = {
-  desktop: { max: 5, near: 24, out: 32 },
-  phone: { max: 3, near: 11, out: 16 },
+  desktop: { max: 12, near: 36, out: 45, least: { max: 5, near: 22 } },
+  phone: { max: 4, near: 13, out: 18, least: { max: 3, near: 11 } },
 };
 /** none is made going faster than this, m/s */
 const PASSING = 9;
@@ -37,12 +38,15 @@ export class ParkedRigs {
   /** the models that can't be made as rigs just now, and when to try them again */
   private readonly failed = new Map<string, number>();
   private readonly limits: { max: number; near: number; out: number };
+  /** how much time there is for them (RigRoom.share; 1: for the most) */
+  room = 1;
   private readonly was = new THREE.Vector3(NaN, 0, 0);
   private speed = 0;
   private clock = 0;
 
-  constructor(private readonly scene: THREE.Scene, private readonly cars: ParkedCars, phone = false) {
-    this.limits = { ...(phone ? PARKED_RIGS.phone : PARKED_RIGS.desktop) };
+  constructor(private readonly scene: THREE.Scene, private readonly cars: ParkedCars, private readonly phone = false) {
+    const { max, near, out } = phone ? PARKED_RIGS.phone : PARKED_RIGS.desktop;
+    this.limits = { max, near, out };
     CarShadows.in(scene).sources.add(this.cast);
   }
 
@@ -56,7 +60,10 @@ export class ParkedRigs {
 
   /** Once a frame, before the parked-car layer draws the rest. `by`: who may get into one (the player; else whoever's looking). */
   update(dt: number, camera: THREE.Camera, by: THREE.Vector3 = camera.position): void {
-    const eye = camera.position, L = this.limits;
+    const eye = camera.position, L = this.limits, most = this.phone ? PARKED_RIGS.phone : PARKED_RIGS.desktop;
+    L.max = Math.round(roomFor(most.least.max, most.max, this.room));
+    L.near = roomFor(most.least.near, most.near, this.room);
+    L.out = L.near + most.out - most.near;
     this.clock += dt;
     if (dt > 0 && !Number.isNaN(this.was.x)) this.speed += (Math.min(60, this.was.distanceTo(by) / dt) - this.speed) * Math.min(1, dt * 4);
     this.was.copy(by);
@@ -82,6 +89,7 @@ export class ParkedRigs {
     rig.root.name = `parked ${s.kind}`;
     rig.door?.open(0);
     rig.plate = this.cars.number(s);
+    rig.wear = parkedWear(s);
     rig.steering.set((s.steer ?? 0) / 0.6 * rig.steering.lockAngle);
     this.scene.add(rig.root);
     rig.lights.set(DARK, 10);

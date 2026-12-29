@@ -35,8 +35,12 @@ export interface WheelSpot {
   shade?: number;
 }
 
-/** How near wheels are drawn in full, m, and the most vehicles at once that get them; plain ones out to `far` (a phone draws less). */
-export const WHEEL_DETAIL = { near: 40, nearMax: 16, far: 230 };
+/**
+ * How near a car's wheels, and the car itself, are drawn as they are close by, m, and the most vehicles
+ * at once that get them (past the ones that are their real models: TrafficCabs.ts, ParkedRigs.ts);
+ * plain ones out to `far`, their bodies the middling ones as far as `mid` of the way there (a phone draws less).
+ */
+export const WHEEL_DETAIL = { near: 40, nearMax: 16, far: 230, mid: 0.5 };
 
 /** How many triangles a kind of wheel has at a level of detail. */
 export function wheelTriangles(id: string, level: WheelLevel): number {

@@ -92,8 +92,8 @@ describe("the vehicles' shadows", () => {
     const all = t.near(0, 0, 1e5), at = new THREE.Vector3(), m = new THREE.Matrix4(), got: string[] = [];
     for (const h of hulls(scene)) {
       expect(h.castShadow && h.frustumCulled === false && !camera.layers.test(h.layers)).toBe(true);
-      // (four or five thousand triangles at most, its wheels with it)
-      expect(h.geometry.drawRange.count / 3).toBeLessThan(5500);
+      // (its middling shape, its wheels with it)
+      expect(h.geometry.drawRange.count / 3).toBeLessThan(13000);
       for (let i = 0; i < h.count; i++) { h.getMatrixAt(i, m); at.setFromMatrixPosition(m); got.push(`${at.x.toFixed(2)} ${at.z.toFixed(2)}`); }
     }
     // (all well inside it and in view are there)

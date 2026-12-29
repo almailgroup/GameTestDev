@@ -92,6 +92,8 @@ export interface VehicleRig {
   };
   /** its number plates' number (one of its own until it's given one: a traffic car's, a parked one's) */
   plate: PlateNo;
+  /** how long since it was washed, 0 … 1 (carLook.ts; clean until it's said) */
+  wear: number;
   /** whether its own shape casts its shadow (as made), not a plain stand-in (carShadows.ts) */
   ownShadow: boolean;
   /** As much of its shape as shows from where the eye is (lighter.ts): all of it from up close. */
@@ -247,7 +249,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   let gone = false;
   const owned: THREE.BufferGeometry[] = [];
   const ownMats: THREE.Material[] = [];
-  const lampAttrs: THREE.InstancedBufferAttribute[] = [];
+  const lampAttrs: THREE.InstancedBufferAttribute[] = [], cars: THREE.InstancedBufferAttribute[] = [];
   /** every material of the model's this rig shows (to dim their reflections at night) */
   const shown = new Set<THREE.MeshStandardMaterial>();
   /** its glass as it's looked out through: each one's clear copy */
@@ -256,6 +258,7 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
   const packs: { look: PackedLook; lamps: LampKind[] }[] = [];
   const copies = new Map<THREE.Material, THREE.Material>();
   const paint = own ? new THREE.Color(own) : null;
+  let wear = 0;
 
   /** a part: a geometry drawn with the car material (one instance: its lamps and paint), or a model's object (its materials, this rig's own copies: its paint and lamps are its own) */
   const part = (src: THREE.BufferGeometry | THREE.Object3D, name: string, glass: boolean): THREE.Object3D => {
@@ -285,7 +288,8 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     }
     const g = src.clone();
     owned.push(g);
-    const { lamp, paint: pa } = addCarInstances(g, 1);
+    const { lamp, paint: pa, car } = addCarInstances(g, 1);
+    cars.push(car);
     if (paint) { pa.array[0] = paint.r; pa.array[1] = paint.g; pa.array[2] = paint.b; pa.array[3] = 0; }
     lampAttrs.push(lamp);
     const mesh = new THREE.InstancedMesh(g, glass ? [carMaterialDouble(), carGlassMaterial()] : carMaterialDouble(), 1);
@@ -432,18 +436,17 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
       // (a model's lamps lit, each by its number on the corners)
       if (packs.length) {
         const blink = blinkAt(ENV.time.value);
-        const level = (k: LampKind): number => k === "head" ? lit * LAMP_POWER.head * 0.6
-          : k === "drl" ? Math.max(now.drl, now.head) * LAMP_POWER.drl * 0.8
-          : k === "tail" ? Math.max(now.head * 0.35, now.brake) * 1.8
-          : k === "brake" ? now.brake * 2.2
-          : k === "reverse" ? now.reverse * LAMP_POWER.reverse * 0.6
-          : (k === "indL" ? now.indicator > 0 : now.indicator < 0 || now.indicator > 1.5) ? blink * 3 : 0;
+        const level = (k: LampKind): number => k === "head" ? lit * LAMP_POWER.head
+          : k === "drl" ? Math.max(now.drl, now.head) * LAMP_POWER.drl
+          : k === "tail" ? Math.max(now.head * LAMP_POWER.tail, now.brake * LAMP_POWER.brake)
+          : k === "brake" ? now.brake * LAMP_POWER.brake * 1.2
+          : k === "reverse" ? now.reverse * LAMP_POWER.reverse
+          : (k === "indL" ? now.indicator > 0 : now.indicator < 0 || now.indicator > 1.5) ? blink * LAMP_POWER.indicator : 0;
         for (const { look, lamps: has } of packs) for (const k of has) look.lamps[PACKED_LAMPS.indexOf(k)] = level(k);
       }
-      // (the reflections dimmed at night)
-      const env = envLevel();
-      for (const m of shown) m.envMapIntensity = (m.userData.role === "glass" ? 1.6 : 1) * env;
-      for (const { look } of packs) look.daylight(env);
+      // (less daylight in the cabin at night; and where the ground is, for the dust on it)
+      const env = envLevel(), ground = root.matrixWorld.elements[13]!;
+      for (const { look } of packs) { look.daylight(env); look.wear.y = ground; }
       const dark = lampDark();
       // the halos round the lit lamps
       const byDay = now.flash > 0.01 || now.indicator !== 0;
@@ -501,6 +504,12 @@ export function buildRig(kind: VehicleKind, variant: number): VehicleRig {
     lights,
     get plate() { return plates.plate; },
     set plate(p: PlateNo) { plates.plate = p; },
+    get wear() { return wear; },
+    set wear(k: number) {
+      wear = k;
+      for (const { look } of packs) look.wear.x = k;
+      for (const a of cars) { a.array[0] = k; a.needsUpdate = true; }
+    },
     get ownShadow() { return ownShadow; },
     set ownShadow(on: boolean) {
       if (on === ownShadow) return;

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { lit } from "../env/shared";
-import { carEnvMap } from "./modelCars";
+import { carEnvMap } from "./carSky";
 import { CarMesh, PART, type Look, type V3 } from "./carMesh";
 
 /**

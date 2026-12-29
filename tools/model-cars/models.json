@@ -373,27 +373,27 @@
       "model": "Land Cruiser 300 VX.R",
       "known": true,
       "triangles": {
-        "near.body": 199740,
+        "near.body": 199744,
         "near.door": 11827,
         "near.steer": 4975,
         "near.wheel": 8986,
-        "lod.body": 29968,
-        "mid.body": 9954,
-        "far.body": 3246,
+        "lod.body": 30172,
+        "mid.body": 9939,
+        "far.body": 3429,
         "lod.wheel": 1680,
-        "mid.wheel": 420,
+        "mid.wheel": 560,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 128880,
+        "near.body": 128884,
         "near.door": 11827,
         "near.steer": 4975,
         "near.wheel": 7985
       },
       "bytes": {
-        "near": 1925444,
-        "phone": 1521180,
-        "lods": 459996
+        "near": 1942376,
+        "phone": 1523052,
+        "lods": 467152
       },
       "sourceTriangles": 408529,
       "meta": {
@@ -721,27 +721,28 @@
       "model": "RAV4 Hybrid",
       "known": true,
       "triangles": {
-        "near.body": 199909,
+        "near.body": 199949,
         "near.door": 15973,
         "near.steer": 5000,
         "near.wheel": 8909,
-        "lod.body": 29975,
-        "mid.body": 9998,
+        "near.caliper": 1198,
+        "lod.body": 30239,
+        "mid.body": 9996,
         "far.body": 3200,
         "lod.wheel": 1680,
-        "mid.wheel": 420,
+        "mid.wheel": 560,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 129390,
+        "near.body": 129395,
         "near.door": 11961,
         "near.steer": 5000,
         "near.wheel": 7967
       },
       "bytes": {
-        "near": 2077192,
-        "phone": 1622488,
-        "lods": 456320
+        "near": 2091236,
+        "phone": 1606676,
+        "lods": 459876
       },
       "sourceTriangles": 399174,
       "meta": {
@@ -980,11 +981,11 @@
         "near.steer": 262,
         "near.wheel": 2715,
         "near.caliper": 156,
-        "lod.body": 18922,
-        "mid.body": 9453,
-        "far.body": 3196,
-        "lod.wheel": 1680,
-        "mid.wheel": 420,
+        "lod.body": 25134,
+        "mid.body": 10992,
+        "far.body": 3297,
+        "lod.wheel": 2297,
+        "mid.wheel": 560,
         "far.wheel": 120
       },
       "phoneTriangles": {
@@ -994,9 +995,9 @@
         "near.wheel": 2715
       },
       "bytes": {
-        "near": 513900,
-        "phone": 457484,
-        "lods": 362648
+        "near": 514556,
+        "phone": 458556,
+        "lods": 432104
       },
       "sourceTriangles": 38277,
       "meta": {
@@ -1486,28 +1487,28 @@
       "model": "Range Rover Sport SVR",
       "known": true,
       "triangles": {
-        "near.body": 93278,
-        "near.door": 4908,
+        "near.body": 93270,
+        "near.door": 4916,
         "near.steer": 1654,
         "near.wheel": 4505,
         "near.caliper": 118,
-        "lod.body": 30203,
+        "lod.body": 30202,
         "mid.body": 10000,
         "far.body": 3199,
         "lod.wheel": 1680,
-        "mid.wheel": 420,
+        "mid.wheel": 560,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 93278,
-        "near.door": 4908,
+        "near.body": 93270,
+        "near.door": 4916,
         "near.steer": 1654,
         "near.wheel": 4505
       },
       "bytes": {
-        "near": 1534464,
-        "phone": 1350040,
-        "lods": 475676
+        "near": 1533352,
+        "phone": 1349992,
+        "lods": 478624
       },
       "sourceTriangles": 135089,
       "meta": {
@@ -1686,11 +1687,12 @@
         "near.door": 1913,
         "near.steer": 342,
         "near.wheel": 2249,
-        "lod.body": 20482,
+        "near.caliper": 68,
+        "lod.body": 20510,
         "mid.body": 9995,
-        "far.body": 3199,
+        "far.body": 3197,
         "lod.wheel": 1680,
-        "mid.wheel": 420,
+        "mid.wheel": 560,
         "far.wheel": 120
       },
       "phoneTriangles": {
@@ -1700,9 +1702,9 @@
         "near.wheel": 2249
       },
       "bytes": {
-        "near": 353440,
-        "phone": 318100,
-        "lods": 327044
+        "near": 347888,
+        "phone": 314640,
+        "lods": 328284
       },
       "sourceTriangles": 33373,
       "meta": {
@@ -1765,27 +1767,28 @@
       "model": "Gladiator",
       "known": true,
       "triangles": {
-        "near.body": 147363,
+        "near.body": 147367,
         "near.door": 9023,
         "near.steer": 4433,
         "near.wheel": 8982,
-        "lod.body": 29925,
-        "mid.body": 9965,
-        "far.body": 3235,
+        "near.caliper": 1084,
+        "lod.body": 30102,
+        "mid.body": 9973,
+        "far.body": 3241,
         "lod.wheel": 1680,
-        "mid.wheel": 420,
+        "mid.wheel": 560,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 129997,
+        "near.body": 129845,
         "near.door": 9023,
         "near.steer": 4433,
         "near.wheel": 7926
       },
       "bytes": {
-        "near": 1713796,
-        "phone": 1600452,
-        "lods": 499616
+        "near": 1731860,
+        "phone": 1591340,
+        "lods": 503516
       },
       "sourceTriangles": 301477,
       "meta": {
@@ -1846,27 +1849,28 @@
       "model": "1500 TRX",
       "known": true,
       "triangles": {
-        "near.body": 152718,
+        "near.body": 152722,
         "near.door": 11990,
         "near.steer": 4999,
         "near.wheel": 8856,
-        "lod.body": 29928,
-        "mid.body": 9992,
+        "near.caliper": 258,
+        "lod.body": 30080,
+        "mid.body": 9988,
         "far.body": 3190,
         "lod.wheel": 1680,
-        "mid.wheel": 420,
+        "mid.wheel": 560,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 129824,
+        "near.body": 129828,
         "near.door": 11990,
         "near.steer": 4999,
         "near.wheel": 7949
       },
       "bytes": {
-        "near": 1846524,
-        "phone": 1595288,
-        "lods": 465380
+        "near": 1858312,
+        "phone": 1574524,
+        "lods": 469380
       },
       "sourceTriangles": 264223,
       "meta": {
@@ -2620,27 +2624,28 @@
       "model": "Charger SRT Hellcat",
       "known": true,
       "triangles": {
-        "near.body": 76034,
+        "near.body": 76038,
         "near.door": 4656,
         "near.steer": 1858,
         "near.wheel": 5584,
-        "lod.body": 29999,
-        "mid.body": 9990,
-        "far.body": 3195,
-        "lod.wheel": 1680,
-        "mid.wheel": 420,
+        "near.caliper": 205,
+        "lod.body": 25981,
+        "mid.body": 10996,
+        "far.body": 3296,
+        "lod.wheel": 2288,
+        "mid.wheel": 560,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 76034,
+        "near.body": 76038,
         "near.door": 4656,
         "near.steer": 1858,
         "near.wheel": 5584
       },
       "bytes": {
-        "near": 1038740,
-        "phone": 832888,
-        "lods": 422400
+        "near": 1034452,
+        "phone": 847784,
+        "lods": 446364
       },
       "sourceTriangles": 127915,
       "meta": {
@@ -3215,27 +3220,28 @@
       "model": "S 580",
       "known": true,
       "triangles": {
-        "near.body": 97856,
-        "near.door": 5921,
+        "near.body": 97860,
+        "near.door": 5909,
         "near.steer": 2836,
-        "near.wheel": 8969,
-        "lod.body": 29994,
-        "mid.body": 9989,
+        "near.wheel": 8966,
+        "near.caliper": 1198,
+        "lod.body": 30112,
+        "mid.body": 9985,
         "far.body": 3200,
         "lod.wheel": 1680,
-        "mid.wheel": 420,
+        "mid.wheel": 560,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 97856,
-        "near.door": 5921,
+        "near.body": 97860,
+        "near.door": 5909,
         "near.steer": 2836,
-        "near.wheel": 7995
+        "near.wheel": 7999
       },
       "bytes": {
-        "near": 1359380,
-        "phone": 1134472,
-        "lods": 435432
+        "near": 1398588,
+        "phone": 1148512,
+        "lods": 439292
       },
       "sourceTriangles": 293331,
       "meta": {
@@ -3731,11 +3737,11 @@
         "near.steer": 512,
         "near.wheel": 1759,
         "near.caliper": 34,
-        "lod.body": 12935,
-        "mid.body": 6468,
-        "far.body": 3198,
-        "lod.wheel": 1680,
-        "mid.wheel": 420,
+        "lod.body": 16451,
+        "mid.body": 10999,
+        "far.body": 3299,
+        "lod.wheel": 1733,
+        "mid.wheel": 560,
         "far.wheel": 120
       },
       "phoneTriangles": {
@@ -3745,9 +3751,9 @@
         "near.wheel": 1759
       },
       "bytes": {
-        "near": 790144,
-        "phone": 572984,
-        "lods": 269480
+        "near": 804716,
+        "phone": 590104,
+        "lods": 320344
       },
       "sourceTriangles": 36352,
       "meta": {
@@ -4160,28 +4166,28 @@
       "model": "S 65 Coupé",
       "known": true,
       "triangles": {
-        "near.body": 12007,
+        "near.body": 12019,
         "near.door": 1452,
         "near.steer": 326,
         "near.wheel": 6547,
         "near.caliper": 205,
-        "lod.body": 8657,
-        "mid.body": 4326,
+        "lod.body": 8656,
+        "mid.body": 4324,
         "far.body": 2000,
         "lod.wheel": 1680,
-        "mid.wheel": 420,
+        "mid.wheel": 560,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 12007,
+        "near.body": 12019,
         "near.door": 1452,
         "near.steer": 326,
         "near.wheel": 6547
       },
       "bytes": {
-        "near": 540336,
-        "phone": 512384,
-        "lods": 198004
+        "near": 540572,
+        "phone": 512592,
+        "lods": 201060
       },
       "sourceTriangles": 41486,
       "meta": {
@@ -4247,27 +4253,28 @@
       "model": "Express 2500",
       "known": true,
       "triangles": {
-        "near.body": 18182,
+        "near.body": 18190,
         "near.door": 2093,
         "near.steer": 542,
         "near.wheel": 2986,
-        "lod.body": 16283,
-        "mid.body": 8136,
-        "far.body": 3199,
+        "near.caliper": 68,
+        "lod.body": 16292,
+        "mid.body": 8140,
+        "far.body": 3197,
         "lod.wheel": 1680,
-        "mid.wheel": 420,
+        "mid.wheel": 560,
         "far.wheel": 120
       },
       "phoneTriangles": {
-        "near.body": 18182,
+        "near.body": 18190,
         "near.door": 2093,
         "near.steer": 542,
         "near.wheel": 2986
       },
       "bytes": {
-        "near": 428080,
-        "phone": 324220,
-        "lods": 261928
+        "near": 453136,
+        "phone": 343788,
+        "lods": 262660
       },
       "sourceTriangles": 31240,
       "meta": {

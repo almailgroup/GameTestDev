@@ -3,6 +3,7 @@ import { CAR_SPOTS, type CarSpot } from "../env/carSpots";
 import { carLods, kindOrNull, type CarLods } from "./vehicles";
 import { wantModel } from "./carPool";
 import { addCarInstances, carMaterial } from "./carMaterial";
+import { wearOf } from "./carLook";
 import { parkedPlate, PlateBatch, type PlateNo } from "./plates";
 import { WHEEL_DETAIL, WheelBatch } from "./wheels";
 import { CarShadows } from "./carShadows";
@@ -33,7 +34,7 @@ export interface ParkedOptions {
 }
 
 interface Look { lods: CarLods; radius: number; mid: number; /** its fleets' names, by level of detail */ keys: string[] }
-interface Fleet { mesh: THREE.InstancedMesh; model: string; n: number; lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute }
+interface Fleet { mesh: THREE.InstancedMesh; model: string; n: number; lamp: THREE.InstancedBufferAttribute; paint: THREE.InstancedBufferAttribute; car: THREE.InstancedBufferAttribute }
 interface Seen { s: CarSpot; look: Look; d2: number; lod: number }
 
 const CELL = 64;
@@ -48,6 +49,8 @@ const _pv = new THREE.Matrix4();
 const _frustum = new THREE.Frustum();
 const _sphere = new THREE.Sphere();
 
+/** how long since a parked car was washed (carLook.ts; one with no wheels has been there for years) */
+export const parkedWear = (s: CarSpot): number => s.bare ? 1 : wearOf(Math.round(s.x * 37) ^ Math.round(s.z * 53));
 /** how far round a spot's car's wheels stopped: each with its spokes somewhere else, rad */
 export const restSpin = (s: CarSpot): number => ((s.x * 7.13 + s.z * 3.71) % 6.2832 + 6.2832) % 6.2832;
 
@@ -136,11 +139,11 @@ export class ParkedCars {
     let f = this.fleets.get(key);
     if (f && f.mesh.instanceMatrix.count >= need) return f;
     const shape = l.lods.geometries[i]!, g = new THREE.BufferGeometry();
-    for (const [name, a] of Object.entries(shape.attributes)) if (name !== "iLamp" && name !== "iPaint") g.setAttribute(name, a);
+    for (const [name, a] of Object.entries(shape.attributes)) if (name !== "iLamp" && name !== "iPaint" && name !== "iCar") g.setAttribute(name, a);
     g.setIndex(shape.index);
     g.boundingSphere = shape.boundingSphere?.clone() ?? null;
     const size = Math.max(8, need * 2, f ? f.mesh.instanceMatrix.count * 2 : 0);
-    const { lamp, paint } = addCarInstances(g, size);
+    const { lamp, paint, car } = addCarInstances(g, size, shape.userData.cabin as number);
     const mesh = new THREE.InstancedMesh(g, carMaterial(), size);
     mesh.name = `parked ${key}`;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -151,8 +154,8 @@ export class ParkedCars {
       this.scene.remove(f.mesh);
       f.mesh.geometry.dispose();
       f.mesh.dispose();
-      f.mesh = mesh; f.lamp = lamp; f.paint = paint;
-    } else this.fleets.set(key, f = { mesh, model: l.lods.key, n: 0, lamp, paint });
+      f.mesh = mesh; f.lamp = lamp; f.paint = paint; f.car = car;
+    } else this.fleets.set(key, f = { mesh, model: l.lods.key, n: 0, lamp, paint, car });
     this.scene.add(mesh);
     return f;
   }
@@ -255,7 +258,7 @@ export class ParkedCars {
     // how much of each is drawn: the nearest few in full, then less and less (as the traffic is)
     // (they stand still, so nearer than the traffic's: the middling shape and plain wheels to 0.3 of
     // the wheels' range, then the far shape with the plainest wheels to its end, then no wheels)
-    const near = WHEEL_DETAIL.near, far = WHEEL_DETAIL.far, mid2 = (far * 0.3) ** 2;
+    const near = WHEEL_DETAIL.near, far = WHEEL_DETAIL.far, mid2 = (far * WHEEL_DETAIL.mid * 0.75) ** 2;
     seen.sort((a, b) => a.d2 - b.d2);
     let full = 0;
     for (const o of seen) {
@@ -294,6 +297,7 @@ export class ParkedCars {
         (f.mesh.instanceMatrix.array as Float32Array).set(m, i * 16);
         const p = s.paint ? this.colour(s.paint) : o.look.lods.paint, pa = f.paint.array;
         if (p) { pa[i * 4] = p.r; pa[i * 4 + 1] = p.g; pa[i * 4 + 2] = p.b; pa[i * 4 + 3] = 0; } else pa[i * 4 + 3] = 1;
+        f.car.array[i * 4] = parkedWear(s);
         tris += (f.mesh.geometry.index?.count ?? 0) / 3;
       }
       // (its number: a wreck up on blocks has lost its plates)
@@ -314,6 +318,7 @@ export class ParkedCars {
       if (f.n || f.mesh.count) {
         sendFirst(f.mesh.instanceMatrix, Math.max(1, f.n));
         sendFirst(f.paint, Math.max(1, f.n));
+        sendFirst(f.car, Math.max(1, f.n));
       }
       f.mesh.count = f.n;
       f.mesh.visible = f.n > 0;
