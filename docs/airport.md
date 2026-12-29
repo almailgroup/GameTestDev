@@ -160,7 +160,7 @@ furnished and with its people where you are; both in the same city, with the cam
 Most of a frame in here is the world outside (the ground, the streets, the planes, the airfield: 700k triangles and more of what's asked for), and
 the cars that happen to be by the kerb make its numbers go up and down by 100k and more. The phone's were taken before the last trims. The halls are 152 pieces: 466,000 triangles, 30 MB of
 arrays (a phone 365,000 and 24 MB), put on the card over some seconds as you come near. The people's sums take about 1 ms a frame, placing them 0.1 to 0.4 ms.
-Nothing more is downloaded but the city's own tree models, that it has already. Page memory in the terminal: about 910 MB against 905 as first built. The longest single step while it's
+Nothing more is downloaded but the city's own tree models, that it has already. Page memory in the terminal: up to 918 MB against 905 as first built. The longest single step while it's
 put in was 27 to 70 ms on a machine busy several times over; on a quiet one it's to be measured. All this on a machine without a graphics card, so no
 frame rates here: those are for a real computer and phone to say.
 
