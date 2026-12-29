@@ -11,6 +11,7 @@ the airport itself and the planes that fly by themselves.
 | `src/engine/flight/airliner.ts` | an aeroplane's figures, all told: the DC-10-30's; `src/world/real/airfield/flown.ts` works out every other type's from the table in `fleet.ts` |
 | `src/engine/flight/FlightModel.ts` | the flight model: forces, moments, engines, gear, the ground. No drawing: the tests fly it |
 | `src/engine/flight/law.ts` | what turns a thumb into surfaces: the flight assistance, and the plainer law without it |
+| `src/engine/flight/jet.ts`, `src/world/real/military/flown.ts` | what a warplane adds (thrust and drag by Mach, an afterburner, a limit of g); the six in those numbers, from the table in `military/types.ts` |
 | `src/engine/flight/pilot.ts` | the autopilot: height, heading, speed, the approach and the landing |
 | `src/engine/flight/crew.ts` | the two put together at a fixed 120 steps a second, warnings, the map's edge |
 | `src/playground/fly/Fly.ts` | the tie to the game: in and out, the controls, what's solid, crashes, hints, rumble |
@@ -19,6 +20,8 @@ the airport itself and the planes that fly by themselves.
 | `src/playground/fly/Wing.ts`, `Flown.ts`, `Vapour.ts` | the plane from outside, as flown: its wing cut into the parts that move; those moved, the wing bent, its lamps; what it leaves in the air |
 | `src/playground/fly/Displays.ts`, `Captain.ts` | its working screens, the player's own hands on the yoke |
 | `src/playground/fly/FlightHud.ts`, `Vapour.ts` | the display with its landing cross, trails and tyre smoke |
+| `src/playground/fly/types.ts` | every kind of plane as the flying needs it: seat, door, cameras, edges |
+| `src/playground/fly/hangar.ts`, `GlassHud.ts`, `Cloud.ts` | the warplanes': whom they're had from; what's written on the glass; the cloud in a hard turn |
 | `src/engine/audio/OwnPlane.ts` | what it sounds like |
 | `src/world/real/airfield/ops.ts` | the other planes: they hold for the player's, go around, and take its stand back into use |
 | `src/world/real/far/` | the country from high up |
@@ -117,6 +120,41 @@ The autopilot does it all by itself from some 18 km out: it slows down with the 
 rather than come in too fast, off the line or without its wheels. Then it flies a circuit (up to 600 m, across, back past the
 runway 4.6 km to its side, in again from 12.5 km out) and lands. A push at the stick, and it's the player's.
 
+## The warplanes
+
+Six of the air force's can be flown the same way, with the same buttons: F-16C, F-15E, F/A-18F, A-10C, B-52H, E-767. Nothing on
+them fires.
+
+| | Mach high up | Mach low down | climb, m/s | ceiling, m | most g | empty / most, kg | thrust, kN (with burner) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| F-16C | 2.05 | 1.2 | 254 | 15,240 | 9 | 8,570 / 19,187 | 76 (131) |
+| F-15E | 2.5 | 1.2 | 254 | 18,200 | 9 | 15,690 / 36,741 | 2 × 79 (130) |
+| F/A-18F | 1.6 | 1.07 e | 228 | 15,940 | 7.5 | 14,552 / 29,937 | 2 × 62 (98) |
+| A-10C | 0.58 | 0.58 | 30 | 13,700 | 7.3 | 11,321 / 20,865 | 2 × 40 |
+| B-52H | 0.885 at 6,100 m | | 31.85 | 15,000 | 2 | 83,250 / 221,323 | 8 × 76 |
+| E-767 | 0.86 | | not published | 12,200 | 2.5 | 85,595 / 174,635 | 2 × 274 |
+
+The figures are the makers' and the air force's own sheets as Wikipedia gives them (December 2026); `e` is an estimate. The B-52's
+published 1,047 km/h and Mach 0.86 can't both be at one height; it's held to between the two.
+
+**What's published and what isn't.** The thrust at speed and the drag aren't published: they're worked back from the climb and the top
+speeds above, so that the tests for those (within 5%) show the sum comes out, not that it was foretold. Where the wing lets go, how
+it's balanced and damped, the roll rates of all but the F-16, the runs to take off and to stop are estimates.
+
+- **The throttle** has a stop at full. Kept pushed there for a moment, it goes past it: a click, a kick in the hand, a mark past the
+  stop on the dial, and the afterburner lights about a second later. Drawn back, it's out before the throttle itself comes back.
+- **The hands** of the four fighters ask for g and a rate of roll. With full help it holds the bank and the height it's let go in, won't
+  be pulled past its g or its wing's angle, and pulls itself out before the ground; with less it only keeps to the limits. The B-52 and
+  the E-767 are flown as the airliners are.
+- **The views**: the camera behind a fighter goes right over with it, a little late, its up the sky's while the plane's more or less
+  upright and the plane's own when it isn't. From the seat it's the model's own cockpit. The glass there has the horizon, the rungs of the
+  climb and the way the plane's really going lying on the land they're about, and speed, height, Mach, g and heading beside them. The
+  jet's drawn over the world by itself in those views (`innerView.ts`), so nothing near the eye is cut.
+- **In the air**: threads off the wingtips and cloud over the wings in hard turns, more in damp air and none high up; a skirt of cloud by the
+  speed of sound; the edge of sight greys near the most g (Settings, Gameplay, *Hard turns felt*).
+
+`tests/jets.test.ts` flies all six against the table; `tests/warplane.test.ts` has the seats, cameras, glass and cloud.
+
 ## The other planes
 
 The player's plane is one of the airport's own, taken out of its timetable (`Ops.take`). While it's about, nobody is
@@ -148,4 +186,5 @@ At the map's edge the controls turn it gently back.
 ## To try things
 
 `?dev=1` gives `playground.fly`: `fly.crew.model` is the flight model, `fly.phase` where the flight's at. `&far=0` leaves the
-far country out, to compare.
+far country out, to compare. `&jet=f16,b52` stands
+warplanes by the head of the first runway.
