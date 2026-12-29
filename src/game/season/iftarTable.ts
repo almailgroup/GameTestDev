@@ -10,7 +10,7 @@ import { PLACES, TABLE } from "./iftarPlan";
  */
 const CLOTHS = [["#8e2430", "#e9d9b4"], ["#1f5a5e", "#ecd9a6"], ["#e9e1cf", "#a8322a"], ["#2d4a7c", "#e8d6a8"]] as const;
 export function iftarTable(k: Kit, look: number): void {
-  const { long: L, deep: D, bench } = TABLE, [cloth, band] = CLOTHS[look % CLOTHS.length]!, top = 0.75, rnd = (n: number) => { const s = Math.sin((look + 1) * 57.3 + n * 12.9898) * 43758.5453; return s - Math.floor(s); };
+  const { long: L, deep: D, bench, top } = TABLE, [cloth, band] = CLOTHS[look % CLOTHS.length]!, rnd = (n: number) => { const s = Math.sin((look + 1) * 57.3 + n * 12.9898) * 43758.5453; return s - Math.floor(s); };
   // the table: legs, top, the cloth hanging a hand down over it with a band round its edge
   for (const x of [-L / 2 + 0.14, L / 2 - 0.14]) for (const z of [-D / 2 + 0.1, D / 2 - 0.1]) k.box(x, 0, z, 0.045, top - 0.03, 0.045, "#7d7f82", { sat: true });
   k.box(0, top - 0.17, 0, L + 0.012, 0.17, D + 0.012, cloth);

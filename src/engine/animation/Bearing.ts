@@ -16,7 +16,7 @@ import { ROBE } from "./Stance";
  * a phone read or held to the ear; and for a moment: putting the headdress straight, a look at the watch,
  * a yawn behind the hand, the brow wiped in the heat, a rub at the back of the neck, a stretch with the
  * hands joined over the head, the back eased with both hands on it; a hand over the mouth in blowing dust,
- * an arm up over the head in rain). At a run the arms are carried as that person carries them.
+ * an arm up over the head in rain; the forearms along the edge of the table they sit at). At a run the arms are carried as that person carries them.
  *
  * Everyone plays the same few clips: this is most of what tells one from the next. The clip's own pose is
  * put back each frame (Character.update), so nothing here is undone; call `apply` once after that, before
@@ -25,7 +25,7 @@ import { ROBE } from "./Stance";
  */
 
 /** What the hands are at. */
-export type Rest = "behind" | "clasp" | "hips" | "chin" | "headdress" | "watch" | "fold" | "beads" | "yawn" | "brow" | "neck" | "stretch" | "arch" | "shield" | "mouth" | "phone" | "call";
+export type Rest = "behind" | "clasp" | "hips" | "chin" | "headdress" | "watch" | "fold" | "beads" | "yawn" | "brow" | "neck" | "stretch" | "arch" | "shield" | "mouth" | "phone" | "call" | "table";
 /** the ones done in a moment and over, and how long each takes, s (the others are held as long as they're asked for) */
 export const BRIEF: Partial<Record<Rest, number>> = { headdress: 2.5, watch: 2.5, yawn: 3, brow: 2.6, neck: 3.4, stretch: 4.2, arch: 3.6 };
 
@@ -135,6 +135,8 @@ export interface Now {
   stood?: number;
   /** sitting: how far forward (+) or back they lean from the seat's own clip, radians, in place of how they stand */
   sit?: number;
+  /** sat up to a table: how far forward their back's to be from straight up, radians, however the seat's clip has it */
+  up?: number;
 }
 
 /** m from the middle of the hips to where a robe's front leaves a hand clear of it */
@@ -164,6 +166,13 @@ export class Bearing {
   /** and where they'd look (the eyes are there first: FaceLife) */
   wantYaw = 0;
   wantPitch = 0;
+  /** sat at a table: how high its top is (world y), and whether the right hand's wanted for something else just now (a glass) */
+  top = 0;
+  /** and how far before their feet's middle the wrists lie on it, m */
+  edge = 0.4;
+  lone = false;
+  /** 0 … 1: how much of the right arm's on it */
+  private both = 1;
   /** 0 … 1: out of breath */
   effort = 0;
   /** 0 … 1: blown, whatever they're doing now (the player's vitals): they breathe at least this hard */
@@ -323,16 +332,16 @@ export class Bearing {
     for (const a of this.arms) { put(a.clav); put(a.upper); put(a.lower); }
     const swayed = this.arms[0]!, other = this.arms[1]!;
     const fl = swingOf(swayed), fr = swingOf(other), step = walking * (1 - running) * h.roll * THREE.MathUtils.clamp((fl - fr) * 1.6, -1, 1);
-    const own = 1 - (now.stood ?? 0), chin = h.chin * own, up = -this.lookPitch, stoop = (now.sit ?? h.stoop * own * (1 - 0.7 * running) + (h.runLean ?? 0) * running) + this.effort * 0.05 * (1 - running) - shock * 0.2 * this.fromX.dot(F) - this.arch;
+    const own = 1 - (now.stood ?? 0), chin = h.chin * own, up = -this.lookPitch, stoop = (now.sit ?? h.stoop * own * (1 - 0.7 * running) + (h.runLean ?? 0) * running) + this.effort * 0.05 * (1 - running) - shock * 0.2 * this.fromX.dot(F) - this.arch, sat = now.up === undefined ? 0 : this.straighten(low, neck, now.up), bent = stoop + sat;
     const yawS = this.lookYaw, tip = -this.lean + shock * 0.22 * this.fromX.dot(L);
-    this.twist(low, stoop * 0.5 - swell * 0.4, 0, tip * 0.5 + step * 0.5, on);
+    this.twist(low, stoop * 0.5 + sat - swell * 0.4, 0, tip * 0.5 + step * 0.5, on);
     put(chest);
     this.twist(chest, stoop * 0.5 - swell, yawS * SHARE[0], tip * 0.5 + step * 0.5, on);
     // (the head stays level over a back that leans, and turns into a bend ahead of the body)
     put(neck);
-    this.twist(neck, (swell - stoop) * 0.6 + up * 0.4 + chin * 0.5 + this.bow * 0.4, yawS * SHARE[1] + this.lean * 0.5, -(tip + step) * 0.5, on);
+    this.twist(neck, (swell - bent) * 0.6 + up * 0.4 + chin * 0.5 + this.bow * 0.4, yawS * SHARE[1] + this.lean * 0.5, -(tip + step) * 0.5, on);
     put(head);
-    this.twist(head, (swell - stoop) * 0.4 + up * 0.6 + chin * 0.5 + this.bow * 0.6, yawS * SHARE[2] + this.lean * 0.7, -(tip + step) * 0.35 - this.cock, on);
+    this.twist(head, (swell - bent) * 0.4 + up * 0.6 + chin * 0.5 + this.bow * 0.6, yawS * SHARE[2] + this.lean * 0.7, -(tip + step) * 0.35 - this.cock, on);
 
     // ---- the arms
     if (this.c.robed && !now.far && now.sit === undefined && walking < 0.99) this.offRobe(on * (1 - walking), s, dt);
@@ -407,6 +416,12 @@ export class Bearing {
   }
 
   /** Turn a joint: forward by `pitch`, round to the left by `yaw`, over to its right by `roll`, all in the world. */
+  /** how much further forward a back wants to go to be at `up`, by how the clip has it now */
+  private straighten(low: THREE.Object3D, neck: THREE.Object3D, up: number): number {
+    put(neck);
+    A.setFromMatrixPosition(neck.matrixWorld).sub(B.setFromMatrixPosition(low.matrixWorld));
+    return THREE.MathUtils.clamp(up - Math.atan2(A.dot(F), A.y), -0.4, 0.8);
+  }
   private twist(o: THREE.Object3D, pitch: number, yaw: number, roll: number, on: number): void {
     Q.setFromAxisAngle(L, pitch * on).multiply(QA.setFromAxisAngle(F, roll * on)).premultiply(QA.setFromAxisAngle(UP, yaw * on));
     face(o, Q.multiply(turned(o, QB)));
@@ -417,6 +432,15 @@ export class Bearing {
     const side = a.left ? 1 : -1, right = !a.left, chest = this.back[1]!, head = this.back[3]!, low = this.back[0]!, t = this.restT;
     let grip = 0.25;
     switch (what) {
+      case "table":
+        // sat at a table: the wrists on its edge either side of the plate, the hands lying easy on it, elbows down beside
+        if (right) { this.both = THREE.MathUtils.clamp(this.both + (this.lone ? -this.step : this.step) / 0.45, 0, 1); k *= ease(this.both); if (k < 0.004) return; }
+        T.copy(this.c.root.position).addScaledVector(F, this.edge + (right ? 0 : 0.02)).addScaledVector(L, side * 0.165 * s).y = this.top + 0.045 * s;
+        P.copy(L).multiplyScalar(side * 0.55).addScaledVector(F, -0.25).y = -0.8;
+        FING.copy(F).multiplyScalar(0.8).addScaledVector(L, -side * (right ? 0.55 : 0.45)).y = -0.04;
+        PALM.copy(UP).negate();
+        grip = 0.22;
+        break;
       case "behind":
         // one hand holding the other, in the small of the back
         T.setFromMatrixPosition(low.matrixWorld).addScaledVector(F, (right ? -0.2 : -0.17) * s).addScaledVector(L, side * 0.055 * s).y -= (right ? 0.17 : 0.2) * s;

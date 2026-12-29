@@ -4,8 +4,8 @@ import { TODAY, type SunDay } from "../../world/life/prayer";
  * The tables set out by some of the mosques for whoever's near at sunset: where one can stand, who sits
  * where, and what goes on at them hour by hour. (Sums only: Iftar.ts puts them there.)
  */
-/** a table's length and depth, how far out its benches' middles are, and how high they are to sit on, m */
-export const TABLE = { long: 3.3, deep: 0.76, bench: 0.86, seat: 0.45 } as const;
+/** a table's length and depth, how far out its benches' middles are, how high they are to sit on, and how high it is itself, m */
+export const TABLE = { long: 3.3, deep: 0.76, bench: 0.82, seat: 0.45, top: 0.75 } as const;
 /** the ground it wants, half its length and half its depth, m: with room to get in behind the benches */
 export const ROOM = { u: 2.35, v: 1.75 } as const;
 /** getting up from one, the player steps back this far over it, m: clear of the bench, within the room it was given */
@@ -58,7 +58,7 @@ export function seatOf(t: TableSpot, i: number): { x: number; z: number; yaw: nu
 
 /** The way out from a place, between the bench and the table to the nearer end: whoever's nearest it first (`turn`). */
 export function outOf(t: TableSpot, i: number): { x: number; z: number; turn: number } {
-  const side = i % 2 ? 1 : -1, at = PLACES[Math.floor(i / 2) % 4]!, u = Math.sign(at) * (TABLE.long / 2 + 0.85), c = Math.cos(t.yaw), s = Math.sin(t.yaw), v = side * 0.62;
+  const side = i % 2 ? 1 : -1, at = PLACES[Math.floor(i / 2) % 4]!, u = Math.sign(at) * (TABLE.long / 2 + 0.85), c = Math.cos(t.yaw), s = Math.sin(t.yaw), v = side * 0.6;
   return { x: t.x + u * c + v * s, z: t.z - u * s + v * c, turn: Math.abs(at) > 0.7 ? 0 : 1 };
 }
 

@@ -205,6 +205,8 @@ export interface Walker {
   rovePitch?: number;
   roveTill?: number;
   roveNext?: number;
+  /** sat at a table: how high its top is (world y), and how far before them the wrists lie on it, m; they sit up to it, forearms on its edge */
+  table?: { top: number; edge: number };
   /** at prayer in a mosque: hands folded, eyes down, not looking about; or with his mind on his shoes at its racks */
   quiet?: "prayer" | "shoes";
   /** how many idle breaks they've had (they go through them in their own order) */
@@ -297,6 +299,8 @@ export interface Director {
 
 /** the ground speeds the sample's walks go at (m/s, a 1.75 m body): what a stride and a beat of the clip are measured by; and the pace they look most like it at */
 const GAIT = { Neutral: 1.95, Relaxed: 1.61, run: 4.9 } as const, AMBLE = 1.4;
+/** sat up to a table: how far forward their back is, radians */
+const AT_TABLE = 0.12;
 /** indoors: how long they wait for somebody who's in their way, s (you; anybody else: twice that of stepping about them, and they go straight on by), how fast they squeeze past you then, m/s, and how long they may nudge you doing it, s (the first of them: nobody again for `AGAIN` s); and how near they come to you before they wait, m */
 const WAITS = { you: 5, them: 2 }, SQUEEZE = 0.4, NUDGE = 0.35, AGAIN = 20, BY = 0.45;
 /** (the steering's own, used again for each) */
@@ -745,7 +749,7 @@ export class Crowd {
       undefined, roveNext: undefined, broke: undefined, did: undefined, offbeat: undefined, beatAt: undefined, seatIn: undefined, seatOut: undefined,
       seatRise: undefined, seatUp: undefined, seatWay: undefined, late: undefined, keen: undefined, waiting: undefined, bagHue: undefined, near2:
       undefined, glance: undefined, glanceTill: undefined, near: undefined, low: undefined, ease: undefined, face: undefined, post: undefined, slack: undefined, gaze:
-      undefined, quiet: undefined, eyes: undefined, fidget: undefined, stepping: undefined, seat: undefined, cup: undefined, sip: undefined, away: undefined, task:
+      undefined, quiet: undefined, table: undefined, eyes: undefined, fidget: undefined, stepping: undefined, seat: undefined, cup: undefined, sip: undefined, away: undefined, task:
       undefined,
     };
   }
@@ -1086,6 +1090,7 @@ export class Crowd {
     w.c.root.visible = false;
     w.c.root.position.y = -1000;
     w.quiet = undefined;
+    w.table = undefined;
     if (w.c.barefoot) w.c.feet(false, true, true);
     if (w.body) { this.world?.remove(w.body); w.body = undefined; }
   }
@@ -2093,6 +2098,7 @@ export class Crowd {
     const held: Rest | null = phone && (upright || seated) && !w.fleeing && !w.dodge && !w.watch ? (phone === "call" ? "call" : "phone") : null;
     const free = upright && !held && !w.fleeing && !w.dodge && !w.cup && !w.carry && !w.watch && !m?.busy && (w.fidgetUntil ?? 0) <= this.time;
     if (w.quiet === "prayer" && upright && w.v < 0.15) { if (!bear.doing || bear.doing === "clasp") bear.hands("clasp", 1.2); else bear.drop(); }
+    else if (seated && w.table !== undefined && !held) { bear.top = w.table.top; bear.edge = w.table.edge; bear.lone = !!w.cup || !!m?.busy; if (!bear.doing || bear.doing === "table") bear.hands("table", 1.2); else bear.drop(); }
     else if (held) { if (!bear.doing || bear.doing === held) bear.hands(held, 1.2); else bear.drop(); }
     else if (bear.doing && !free) bear.drop();
     else if (free && !w.floored && this.dust > 0.5 && who.is.bold < 0.72) {
@@ -2108,7 +2114,7 @@ export class Crowd {
       else bear.drop();
     } else if (free && !bear.doing && w.mode === "stand" && w.v < 0.15 && Math.random() < dt * who.busy) this.fiddle(w, bear);
     // (sat down: the back as they sit, at their ease or on the edge of the seat; the head still looks about)
-    bear.apply(dt, { yaw: w.heading, v: w.v, turn, on: upright || seated ? 1 : 0, arms: !free && !bear.doing, far: d2 > 13 * 13, sit: seated ? who.sits : undefined, stood: w.stance?.weight ?? 0 });
+    bear.apply(dt, { yaw: w.heading, v: w.v, turn, on: upright || seated ? 1 : 0, arms: !free && !bear.doing, far: d2 > 13 * 13, sit: seated ? (w.table ? 0 : who.sits) : undefined, up: seated && w.table ? AT_TABLE + 0.4 * who.sits : undefined, stood: w.stance?.weight ?? 0 });
   }
 
   /**
@@ -2147,7 +2153,7 @@ export class Crowd {
   private phoning(w: Walker, dt: number): void {
     const who = w.persona;
     if (who.own !== "phone") return;
-    const now = this.time, can = !w.quiet && (w.mode === "walk" || w.mode === "stand") && !w.fleeing && now >= (w.late ?? 0) && !w.watch && !w.eyes && !w.near2 && !(w.seat && (w.seatIn !== undefined || w.seatUp)) && !w.carry && !w.cup;
+    const now = this.time, can = !w.quiet && w.table === undefined && (w.mode === "walk" || w.mode === "stand") && !w.fleeing && now >= (w.late ?? 0) && !w.watch && !w.eyes && !w.near2 && !(w.seat && (w.seatIn !== undefined || w.seatUp)) && !w.carry && !w.cup;
     if (w.phone) {
       // (put away to cross a road, if it's being read; and when somebody they know turns up)
       if (!can || now > (w.phoneTill ?? 0) || (w.phone === "read" && (w.onRoad || (w.mode === "walk" && !who.reads)))) { w.phone = null; w.phoneNext = now + 15 + 70 * Math.random(); }

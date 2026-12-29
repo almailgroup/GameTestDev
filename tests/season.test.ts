@@ -171,7 +171,7 @@ describe("iftar by the mosque", () => {
     const i = new Iftar({} as never), t = { x: 10, z: -4, yaw: 0.6 }, at = (u: number, v: number): [number, number] => [t.x + u * Math.cos(t.yaw) + v * Math.sin(t.yaw), t.z - u * Math.sin(t.yaw) + v * Math.cos(t.yaw)];
     expect(i.over(...at(0, 0))).toBe(false);
     (i as unknown as { at: unknown }).at = { door: {}, tables: [{ spot: t }] };
-    for (const [u, v] of [[0, 0], [1.6, 0.86], [-1.6, -0.86], [0, 1.1]] as const) expect(i.over(...at(u, v))).toBe(true);
+    for (const [u, v] of [[0, 0], [1.6, TABLE.bench], [-1.6, -TABLE.bench], [0, 1.05]] as const) expect(i.over(...at(u, v))).toBe(true);
     for (const [u, v] of [[3, 0], [0, 2.2]] as const) { expect(i.over(...at(u, v))).toBe(false); expect(i.over(...at(u, v), 1.6)).toBe(true); }
     expect(i.over(...at(5, 0), 1.6)).toBe(false);
     // (and getting up from it leaves him clear of the bench, on the ground the table was given)

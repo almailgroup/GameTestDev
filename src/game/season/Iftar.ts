@@ -199,13 +199,14 @@ export class Iftar {
     const w = g.e!.w, o = outOf(t.spot, g.i);
     if (g.out < 0) {
       if ((g.wait -= dt) > 0 || g.e!.busy) return;
-      g.out = 0; w.cup = undefined; w.eyes = w.gaze = undefined;
+      g.out = 0; w.table = undefined; w.cup = undefined; w.eyes = w.gaze = undefined;
       this.o.crowd.through(w, o.x, o.z);
     } else if ((g.out += dt) > 9 || Math.hypot(w.c.root.position.x - o.x, w.c.root.position.z - o.z) < 0.3) this.home(g, true);
   }
   private sitAt(t: Laid, g: Guest, e: Extra): void {
     const s = seatOf(t.spot, g.i), fwd = SEAT_FWD * e.w.c.scale;
     this.o.crowd.place(e.w, s.x + Math.sin(s.yaw) * fwd, s.z + Math.cos(s.yaw) * fwd, s.yaw, t.y, "same");
+    e.w.table = { top: t.y + TABLE.top, edge: TABLE.bench - TABLE.deep / 2 + 0.05 - fwd };
     e.sit(s.yaw);
   }
   /** The call: a date first, then water. */
