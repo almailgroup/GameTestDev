@@ -215,15 +215,21 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
       for (let i = from; i < deepest; i++) for (let j = 1, was = falls[0]![i]!; j + 1 < ACROSS; j++) { const a = was, b = was = falls[j]![i]!, c = falls[j + 1]![i]!; if (fore(across(j - 1)) === fore(across(j + 1))) falls[j]![i] = [(a[0] + 2 * b[0] + c[0]) / 4, b[1], (a[2] + 2 * b[2] + c[2]) / 4]; }
       falls.forEach((line, j) => line.forEach(p => { if (asHis(hers, 0, p[1], 0)[1] < 1.600) clearOff(p, across(j), lies); }));
     }
+    // (in front of a shoulder it's no strip cut off straight: it draws together towards its end, bends out over the shoulder's round, each side its own way, and every lock is as long as it is)
+    const own = rng(seed ^ 0x77), bends = [0, 1].map(() => ({ out: 0.008 + 0.022 * own(), wind: 0.005 + 0.006 * own(), from: own() * TAU, long: 0.05 * (own() - 0.6) }));
+    const drawn = (u: number, v: number): number => { const apart = apartOf(u), k = (Math.min(1, Math.abs(u)) - apart) / (1 - apart); return Math.sign(u) * (apart + (1 - apart) * mix(k, 0.42, 0.5 * ease(0.45, 1, v))); };
     /** where it hangs: `u` -1 … 1 across, `v` 0 … 1 down, so far off its own surface */
     const at = (u: number, v: number, out: number, y1 = end(u)): V3 => {
+      const ahead = !bob && fore(u) ? bends[u < 0 ? 0 : 1]! : null, was = u;
+      if (ahead) { u = drawn(u, v); y1 += ahead.long; }
       // (between two of those lines, both on its own side of the shoulder; or a little on from the last two there)
       const y = mix(y0, y1, v), k = (Math.min(1, Math.abs(u)) + 1) / 2 * (ACROSS - 1), apart = apartOf(u), edge = ((apart + 1) / 2) * (ACROSS - 1), j = apart > 1 ? Math.min(ACROSS - 2, Math.floor(k)) : fore(u) ? Math.min(ACROSS - 2, Math.max(Math.ceil(edge), Math.floor(k))) : Math.min(Math.floor(edge) - 1, Math.floor(k)), f = k - j;
       const own = (n: number) => falls[u < 0 ? ACROSS - 1 - n : n]!, l = own(j), m = own(j + 1), g = Math.min(deepest - 1.001, Math.max(0, (top - y) / DOWN)), i = Math.floor(g);
       const p = [0, 2].map(q => mix(mix(l[i]![q]!, l[i + 1]![q]!, g - i), mix(m[i]![q]!, m[i + 1]![q]!, g - i), f)), front = fore(u);
       const swing = h.wave * Math.sin((TAU * (y0 - y)) / h.each + phase + 2.4 * Math.sin(u * 5 + seed)) * ease(0, 0.25, v) * (front ? 0.6 : 1 - 0.5 * ease(0.6, 1, Math.min(1, Math.abs(u) / apart))), full = (bob ? 0.007 : mix(0.006, 0.002, ease(0.25, 0.5, v))) * h.full * Math.sin(Math.PI * Math.min(1, v * 1.05)) * ease(0, 0.4, v);
       const a = Math.atan2(p[0]!, z0 - p[1]!), q = Math.hypot(p[0]!, p[1]! - z0) + full + out + swing, w: V3 = [Math.sin(a + (swing * 1.5) / q) * q, y, z0 - Math.cos(a + (swing * 1.5) / q) * q];
-      if (h.wave > 0.005 && asHis(hers, 0, y, 0)[1] < 1.580) clearOff(w, u, lies + out * 0.5);
+      if (ahead) { w[0] += Math.sign(was) * (ahead.out * ease(0.5, 1, v) ** 1.5 + ahead.wind * Math.sin(v * 5.2 + ahead.from) * ease(0.15, 0.5, v)); clearOff(w, was, lies + out * 0.5); }
+      else if (h.wave > 0.005 && asHis(hers, 0, y, 0)[1] < 1.580) clearOff(w, u, lies + out * 0.5);
       return w;
     };
     // (lit as one body of hair: up by the crown as the head's own is, which goes over into it there, and not by every bend of it)
@@ -232,14 +238,14 @@ export function fall(to: Mesh, crop: Crop, h: Hang, fine: Fineness, most: number
     const [inner, outer] = bob ? [[18, 12, 9, 7][level]!, 0] : [[10, 6, 4, 3][level]!, [6, 3, 2, 1][level]!], gaps = new Set<number>(), us: number[] = [];
     for (const [a, b, n] of [[-1, -parts[0]! - 0.04, outer], [-Math.min(1, parts[0]!), Math.min(1, parts[1]!), inner], [parts[1]! + 0.04, 1, outer]] as const) if (b > a) { if (us.length) gaps.add(us.length - 1); for (let j = 0; j <= n; j++) us.push(mix(a, b, j / n)); }
     const cols = us.length - 1, rows = bob ? [5, 3, 2, 2][level]! : [12, 8, 5, 6][level]!, fold = us.map(() => (r() - 0.5) * 2);
-    surface(Array.from({ length: rows + 1 }, (_, i) => us.map((u, j) => { const v = mix(level < 3 ? -0.10 : 0, 1, i / rows); return at(u, v, level < 3 ? fold[j]! * (bob ? 0.0028 : 0.0016) * ease(0, 0.2, v) - mix(0.009, bob ? 0.003 : 0.001, ease(-0.05, bob ? 0.5 : 0.24, v)) : 0); })),
+    surface(Array.from({ length: rows + 1 }, (_, i) => us.map((u, j) => { const v = mix(level < 3 ? -0.10 : 0, 1, i / rows); return at(u, v, level < 3 ? fold[j]! * (bob ? 0.0028 : 0.0016) * ease(0, 0.2, v) - mix(0.009, bob ? 0.003 : 0.001, ease(-0.05, bob ? 0.5 : 0.24, v)) : 0, fore(u) ? end(u) + 0.02 + 0.022 * fold[j]! : end(u)); })),
       (i, j) => (level === 3 ? 1 : mix(1, 0.42, ease(rows - 1.2, rows, i)) * (j === 0 || j === cols ? 0.6 : 1)), (i, j) => (0.70 + 0.14 * fold[j]!) * (bob ? mix(0.72, 1, ease(0.5, rows * 0.8, i)) : 1), undefined, false, facing, (j, p, q) => !gaps.has(j) || Math.hypot(...less(p, q)) < 0.045 || Math.min(asHis(hers, 0, p[1], 0)[1], asHis(hers, 0, q[1], 0)[1]) > 1.520);
     if (level === 3) return;
     // every lock in one piece, from the parting over the head and down to its end; some start further on
     const each = [0.030, 0.045, 0.065][level]!, hang = bob ? [3, 2, 2][level]! : h.wave > 0.005 ? [10, 7, 4][level]! : [8, 6, 4][level]!, w = (bob ? 0.016 : 0.018) * [1, 1.45, 2.1][level]!, v0 = -0.012 / (y0 - end(0));
     for (let k = 0; left() > (hang + 5) * 2; k++) {
       // (evenly over it, not in rows: by the golden section; the first few beside the face)
-      const face = k < 6 - level * 2, u0 = face ? (k % 2 ? 1 : -1) * mix(0.96, 1.07, r()) : ((k * 0.618034 + 0.2 * r()) % 1) * 2 - 1, apart = apartOf(u0), u = Math.abs(Math.abs(u0) - apart) < 0.04 ? Math.sign(u0) * (apart + (fore(u0) ? 0.04 : -0.04)) : u0, out = 0.0010 + 0.0045 * r(), drift = (r() - 0.5) * 0.09, y1 = end(u) + (bob ? 0.012 : 0.040) * (r() - 0.62) + (fore(u) ? 0.03 : 0);
+      const face = k < 6 - level * 2, u0 = face ? (k % 2 ? 1 : -1) * mix(0.96, 1.07, r()) : ((k * 0.618034 + 0.2 * r()) % 1) * 2 - 1, apart = apartOf(u0), u = Math.abs(Math.abs(u0) - apart) < 0.04 ? Math.sign(u0) * (apart + (fore(u0) ? 0.04 : -0.04)) : u0, out = 0.0010 + 0.0045 * r(), drift = (r() - 0.5) * 0.09, y1 = end(u) + (bob ? 0.012 : fore(u) ? 0.105 : 0.040) * (r() - (fore(u) ? 0.25 : 0.62));
       const start = at(u, v0, 0), up = crop.follow(start, -0.006, face || r() < 0.62 ? 0.30 : 0.02 + 0.10 * r()).reverse(), n = Math.max(1, Math.round((up.length * 0.006) / each));
       const over = up.length > 2 ? fewer(up, n).slice(0, -1).map((p, i) => above(p, i ? out * 0.6 : -0.0025)) : [], join = up.length > 2 ? less(up[up.length - 1]!, start) : [0, 0, 0] as V3;
       // (hair has no elbows: looked at three times as finely, evened out, and only then as few points as asked for)
