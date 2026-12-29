@@ -79,7 +79,7 @@ export class Boats {
 
   constructor(private readonly o: BoatsOptions) {
     for (const b of o.berths) { const spec = BOATS[b.kind], model = new BoatModel(spec, { surface: (x, z) => this.sea(x, z), bed: o.bed }), y = 0; this.all.push({ berth: b, kind: b.kind, spec, model, draw: null, body: null, at: new THREE.Vector3(b.x, y, b.z), rot: new THREE.Quaternion().setFromAxisAngle(UP, b.yaw), was: new THREE.Vector3(b.x, y, b.z), wasRot: new THREE.Quaternion().setFromAxisAngle(UP, b.yaw), live: false, away: false, wheel: 0, far: 1e9, felt: [], since: 0 }); }
-    this.floats = new Floats(o.scene, o.world, this.shapes.material, o.mobile ? 180 : 260); this.lamps = new Lamps(o.mobile ? 24 : 40); this.wake = new Wake(o.mobile ? 40 : 64, (x, z) => o.surface(x, z, o.clock())); this.spray = new Spray(o.mobile ? 64 : 150); this.shades = new Shades(o.mobile ? 4 : 7, (x, z) => o.surface(x, z, o.clock())); o.scene.add(this.lamps.points, this.wake.mesh, this.spray.mesh, this.shades.mesh);
+    this.floats = new Floats(o.scene, o.world, this.shapes.material, o.mobile ? 180 : 260); this.lamps = new Lamps(o.mobile ? 24 : 40); this.wake = new Wake(o.mobile ? 40 : 64, (x, z) => o.surface(x, z, o.clock())); this.spray = new Spray(o.mobile ? 64 : 150); this.shades = new Shades(o.mobile ? 4 : 7, (x, z) => o.surface(x, z, o.clock()), o.bed); o.scene.add(this.lamps.points, this.wake.mesh, this.spray.mesh, this.shades.mesh);
     this.cams = new BoatCams({ /* (a pier's deck is only there from above: looked for from the far end too) */ cast: (f, d, far) => { const a = o.probe.cast(f, d, far); if (a !== null) return a; const b = o.probe.cast(BACK.copy(f).addScaledVector(d, far), AWAY.copy(d).negate(), far); return b === null ? null : Math.max(0, far - b); }, floor: (x, z) => Math.max(o.surface(x, z, o.clock()), o.bed(x, z)) }); this.dial = new Speedometer(o.stage); this.hint.className = "flight-hint boat"; this.hint.hidden = true; o.stage.append(this.hint);
     let kept: unknown = {}; try { kept = JSON.parse(localStorage.getItem("boats-learned") ?? "{}"); } catch { /* (nowhere to keep it: told afresh) */ } this.learned = kept && typeof kept === "object" ? kept as Record<string, number> : {};
   }
@@ -133,10 +133,10 @@ export class Boats {
   frame(dt: number, real: number, eye: THREE.Vector3): void {
     const o = this.o, me = o.player.character.root.position; this.clock += dt; this.look(real, me); if (this.phase === "to") this.walkUp(dt, me);
     // the boats' own steps run on the sea's clock
-    const now = o.clock(); if (!(Math.abs(this.simT - now) < 0.12)) this.simT = now; const t0 = this.simT; let after = t0;
+    const now = o.clock(); if (!(Math.abs(this.simT - now) < 0.12)) this.simT = now; const t0 = this.simT; let after = t0, woke = false;
     for (const b of this.all) {
       if (!b.draw) continue; const m = b.model, mine = b === this.boat; this.simT = t0;
-      if (!b.live) { if (b.far < 110) this.wakeUp(b); else { const y = o.surface(b.at.x, b.at.z, now) - (b.spec.sits ?? 0); b.at.y += (y - b.at.y) * Math.min(1, dt * 1.5); b.draw.set(b.at, b.rot, b.at.distanceTo(eye), 0, 0, b.spec.drive.swing, o.mobile ? 0.3 : 0.4); continue; } }
+      if (!b.live) { if (b.far < 110 && (!woke || b.far < 40)) { woke = true; this.wakeUp(b); } else { const y = o.surface(b.at.x, b.at.z, now) - (b.spec.sits ?? 0); b.at.y += (y - b.at.y) * Math.min(1, dt * 1.5); b.draw.set(b.at, b.rot, b.at.distanceTo(eye), 0, 0, b.spec.drive.swing, o.mobile ? 0.3 : 0.4); continue; } }
       else if (b.far > 130 && !mine) { b.live = false; continue; }
       if (dt > 0) {
         if (mine) this.command(b, dt); else { m.helm.throttle = m.helm.steer = 0; }
@@ -154,8 +154,8 @@ export class Boats {
 
   /** which are near enough to be there */
   private look(real: number, me: THREE.Vector3): void {
-    this.floats.update(me.x, me.z);
-    const o = this.o, reach = o.mobile ? 230 : 330, most = o.mobile ? 4 : 7; let n = 0, any = false, one = false; for (const b of this.all) { b.far = Math.hypot(b.at.x - me.x, b.at.z - me.z); if (b.draw) n++; if (b.far < 700) any = true; }
+    // (one new thing a frame: a float, a boat, or a hull drawn for the first time)
+    const made = this.floats.update(me.x, me.z), o = this.o, reach = o.mobile ? 230 : 330, most = o.mobile ? 4 : 7; let n = 0, any = false, one = made; for (const b of this.all) { b.far = Math.hypot(b.at.x - me.x, b.at.z - me.z); if (b.draw) n++; if (b.far < 700) any = true; }
     if (any && !this.compiled) { this.compiled = true; const g = this.shapes.sample(); g.add(this.shades.mesh.clone(), this.wake.mesh.clone(), this.spray.mesh.clone(), this.lamps.points.clone()); g.traverse(q => { q.visible = true; }); void o.compile?.(g); }
     for (const b of this.all) {
       const far = b.kind === "dhow" ? reach * 1.7 : reach;
@@ -165,7 +165,7 @@ export class Boats {
       if (!b.draw && b.far < far && n < most) { let nearer = 0; for (const q of this.all) if (q.far < b.far) nearer++; if (nearer < most && this.shapes.ready(b.kind, b.berth.look) && !one) { one = true; b.draw = new BoatDraw(this.shapes, b.kind, b.berth.look); o.scene.add(b.draw.root); n++; } }
       else if (b.draw && n >= most && b !== this.boat && b.far > 60) { let nearer = 0; for (const q of this.all) if (q !== b && q.far < b.far) nearer++; if (nearer >= most) { b.draw.dispose(); b.draw = null; b.live = false; this.unsolid(b); n--; } }
     }
-    if (any || this.shapes.hired) this.shapes.work(o.mobile ? 1.2 : 1.6, real);
+    this.shapes.turn = !one; if (any || this.shapes.hired) this.shapes.work(o.mobile ? 1.2 : 1.6, real);
   }
   private wakeUp(b: Boat): void { const m = b.model; m.from(b.at, b.rot); m.origin(b.at); b.was.copy(b.at); b.wasRot.copy(b.rot); m.anchor = b.away ? { x: b.at.x, z: b.at.z, yaw: yawOf(b.rot) } : { x: b.berth.x, z: b.berth.z, yaw: b.berth.yaw }; b.live = true; }
   /** something for feet and hands to meet, of those close by */
@@ -185,8 +185,8 @@ export class Boats {
   private gap(b: Boat, p: THREE.Vector3): number { const l = this.local(b, p, W), dx = Math.abs(l.x) - b.spec.beam / 2, dz = Math.abs(l.z) - b.spec.length / 2; return dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz); }
   /** half its breadth along it, m: `t` 0 at the stern, 1 at the stem */
   private half(b: Boat, t: number): number { return b.spec.beam * 0.5 * (1 - Math.max(0, (t - 0.45) / 0.55) ** 2.2) * (b.kind === "dhow" ? 1 - 0.8 * Math.max(0, (0.2 - t) / 0.2) ** 1.6 : 1); }
-  private readonly lying: Hull & { b: Boat | null } = { b: null, at: V, rot: Q, length: 1, far: 0, half: t => this.half(this.lying.b!, t) * (this.lying.b!.kind === "dhow" ? 0.86 : 0.9) };
-  private hullOf(b: Boat): Hull { const h = this.lying; h.b = b; h.at = b.at; h.rot = b.rot; h.length = b.spec.length * 0.96; h.far = b.far; return h; }
+  private readonly lying: Hull & { b: Boat | null } = { b: null, at: V, rot: Q, length: 1, far: 0, draft: 0, ashore: false, half: t => this.half(this.lying.b!, t) * (this.lying.b!.kind === "dhow" ? 0.86 : 0.9) };
+  private hullOf(b: Boat): Hull { const h = this.lying; h.b = b; h.at = b.at; h.rot = b.rot; h.length = b.spec.length * 0.96; h.far = b.far; h.draft = b.spec.draft; h.ashore = b.live && b.model.under < 0.35; return h; }
   /** is there anything solid it could touch in the next moment? (its middle over any pier's deck: from under one there's none) */
   private close(b: Boat, dt: number): boolean { const v = b.model.speed * dt + 0.5, on = b.model.speed * 0.95 + 0.5, s = b.spec; return this.o.probe.boxHits(V.set(b.at.x, b.at.y + 2.2, b.at.z), s.beam + v * 2, 4.2, s.length + on * 2, yawOf(b.rot)); }
   private readonly pool: Fend[] = Array.from({ length: 48 }, () => ({ x: 0, y: 0, z: 0, nx: 0, nz: 0, deep: 0, gap: 0 }));
