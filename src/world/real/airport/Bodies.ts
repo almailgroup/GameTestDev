@@ -210,7 +210,7 @@ export class Bodies {
   private *finer(d: Drawn, g: THREE.BufferGeometry): Generator<Wait, void, void> {
     const kit = this.assets.people!.kit, far = kit.levels - 1, fine = FINER.filter(f => far >= f.below).flatMap(f => Array.from({ length: this.o.mobile ? f.many : f.computer }, () => f)); if (!fine.length) return;
     const room = (f: (typeof FINER)[number]): readonly [number, number] => this.o.mobile ? f.onPhone : f.room, near = this.batch(kit, fine.length, fine.reduce((q, f) => q + room(f)[0], 0), fine.reduce((q, f) => q + room(f)[1] * 3, 0), true); yield false; if (this.gone) return;
-    for (const f of fine) { const id = near.mesh.addGeometry(g, room(f)[0], room(f)[1] * 3), at = near.mesh.addInstance(id); near.mesh.setVisibleAt(at, false); this.dress(d, g, near.who.image.data as Float32Array, at); this.slots.push({ at, id, level: far - f.below, of: null, room: room(f) }); }
+    for (const f of fine) { const id = near.mesh.addGeometry(g, room(f)[0], room(f)[1] * 3), at = near.mesh.addInstance(id); near.mesh.setVisibleAt(at, false); this.dress(d, g, near.who.image.data as Float32Array, at); this.slots.push({ at, id, level: far - f.below, of: null, room: room(f) }); yield false; if (this.gone) return; }
   }
   private batch(kit: PeopleKit, n: number, v: number, i: number, near: boolean): Batch {
     const picture = (w: number): THREE.DataTexture => { const t = new THREE.DataTexture(new Float32Array(w * n * 4), w, n, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; };

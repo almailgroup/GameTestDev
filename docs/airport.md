@@ -125,9 +125,14 @@ and its roof is a shell with a hall's height under it. `src/world/real/airport/`
   The building is far bigger than there are people for, so parties a long way off and out of sight take up their day in the hall
   you're in (`company`, `scene`), and it has its share; those you're likely to go to next have half of theirs. In the food court that's people at the tables with
   their trays, at check-in the line nearest you kept going (`lines`), in duty free shoppers and assistants, by the gates some asleep, at the kerb goodbyes and people waiting for a taxi. They come and go at the doors, the metro, the car park, the bridges and the piers' ends, not in front of you.
-- `cast.ts` says who they are: the existing people kit's clothes and faces by where they're from and what they do.
+- `cast.ts` says who they are: the people kit's clothes and faces by where they're from and what they do, a party of one people, and nobody dressed as
+  anybody else there (staff aside, who wear what they're given).
 - `pose.ts` keeps every stance and walk as rows of a picture (the game's own clips, with hands put on handles, phones, desks);
-  `Bodies.ts` draws everybody from it in two draws, each person at their own place in it, the near ones in finer meshes;
+  `Bodies.ts` draws everybody from it in two draws: one has everyone's plainest mesh (about 1,000 triangles each), the other the finer meshes of
+  whoever's near (on a computer the two within 3.4 m in full and nine more within 9 m, with the streets' close-up shader; on a phone four within 6 m).
+  What the people's material asks of each person comes from a row of a picture instead of uniforms. Every uniform it has is taken for a person's own and gets
+  its place there by itself, unless it's in `SHARED`; `tests/terminalbodies.test.ts` compares each with what a `Character` of the same person has.
+  They're sewn off the page's thread as you come near, the staff first, and each is there as soon as they're done;
   `luggage.ts` their cases, rucksacks, trolleys, name boards, trays and cups, and the cleaners' carts, instanced.
 - `People.ts` runs it while you're within 460 m.
 
@@ -136,36 +141,39 @@ jumps, stands stuck, goes on the apron or through anybody; queues go through and
 
 ### What it costs
 
-Draw calls and triangles of a frame at 960 by 540, from the same places at 14h unless said: the terminal as first built → as it is now,
-furnished and with its people where you are; both in the same city, with the camera the game culls by looking the same way as the picture.
+Draw calls and triangles of a frame at 960 by 540, from the same places at 14h unless said: the terminal as first built → furnished and with its people
+where you are → with the new characters, cars and planes in the city (where it was taken again); with the camera the game culls by looking the same way as the picture.
 
 | where | computer | phone |
 | --- | --- | --- |
-| departures hall | 232 → 259, 779k → 919k | 195 → 215, 546k → 637k |
-| check-in | 240 → 260, 719k → 830k | 214 → 221, 523k → 558k |
-| security | 212 → 216, 784k → 803k | 155 → 159, 549k → 537k |
+| departures hall | 232 → 259 → 251, 779k → 919k → 903k | 195 → 215 → 212, 546k → 637k → 634k |
+| check-in | 240 → 260 → 256, 719k → 830k → 826k | 214 → 221 → 220, 523k → 558k → 562k |
+| security | 212 → 216 → 216, 784k → 803k → 801k | 155 → 159 → 165, 549k → 537k → 553k |
 | passports out | 205 → 217, 708k → 791k | 167 → 173, 526k → 555k |
 | duty free | 184 → 181, 664k → 688k | 138 → 138, 534k → 541k |
-| souq | 202 → 214, 729k → 860k | 157 → 164, 574k → 627k |
-| food court | 291 → 305, 767k → 883k | 254 → 261, 580k → 648k |
-| gates | 373 → 376, 807k → 859k | 306 → 321, 643k → 712k |
+| souq | 202 → 214 → 217, 729k → 860k → 874k | 157 → 164 → 172, 574k → 627k → 670k |
+| food court | 291 → 305 → 297, 767k → 883k → 969k | 254 → 261 → 261, 580k → 648k → 638k |
+| gates | 373 → 376 → 379, 807k → 859k → 1044k | 306 → 321 → 321, 643k → 712k → 737k |
 | corridor from the bridges | 267 → 270, 744k → 714k | 253 → 252, 530k → 524k |
 | passports in | 208 → 212, 677k → 753k | 150 → 150, 568k → 579k |
 | baggage hall | 351 → 340, 770k → 821k | 295 → 291, 623k → 638k |
-| arrivals, to customs | 393 → 393, 757k → 798k | 321 → 326, 572k → 621k |
-| arrivals, to the doors | 228 → 242, 776k → 915k | 176 → 193, 606k → 684k |
-| departures hall, 21h | 252 → 274, 804k → 901k | 209 → 225, 590k → 700k |
-| arrivals hall, 21h | 261 → 274, 798k → 970k | 206 → 218, 630k → 701k |
-| kerb, at a door | 413 → 432, 885k → 1190k | 339 → 371, 672k → 934k |
-| along the kerb | 331 → 318, 834k → 793k | 252 → 272, 591k → 672k |
-| taxi rank | 276 → 283, 1127k → 933k | 251 → 227, 992k → 771k |
-| forecourt, 21h | 492 → 522, 1146k → 1390k | 366 → 369, 684k → 733k |
+| arrivals, to customs | 393 → 393 → 374, 757k → 798k → 807k | 321 → 326 → 320, 572k → 621k → 600k |
+| arrivals, to the doors | 228 → 242 → 247, 776k → 915k → 989k | 176 → 193 → 207, 606k → 684k → 686k |
+| departures hall, 21h | 252 → 274 → 272, 804k → 901k → 942k | 209 → 225 → 223, 590k → 700k → 621k |
+| arrivals hall, 21h | 261 → 274 → 270, 798k → 970k → 998k | 206 → 218 → 222, 630k → 701k → 707k |
+| kerb, at a door | 413 → 432 → 429, 885k → 1190k → 1227k | 339 → 371 → 375, 672k → 934k → 968k |
+| along the kerb | 331 → 318 → 325, 834k → 793k → 1097k | 252 → 272 → 271, 591k → 672k → 678k |
+| taxi rank | 276 → 283 → 269, 1127k → 933k → 1076k | 251 → 227 → 230, 992k → 771k → 816k |
+| forecourt, 21h | 492 → 522 → 481, 1146k → 1390k → 1524k | 366 → 369 → 370, 684k → 733k → 718k |
 | apron, by the bridges | 351 → 347, 707k → 712k | 304 → 310, 610k → 652k |
+
+The people are 40 to 90 thousand of a computer's triangles (32 at most on a phone); what has grown since is the cars outside (at the kerb twice what
+they were) and the planes by the gates. Parked cars seen through the hall's glass are drawn in full from nearer than in the street (`ParkedCars.behindGlass`).
 
 Most of a frame in here is the world outside (the ground, the streets, the planes, the airfield: 700k triangles and more of what's asked for), and
 the cars that happen to be by the kerb make its numbers go up and down by 100k and more. The phone's were taken before the last trims. The halls are 152 pieces: 466,000 triangles, 30 MB of
 arrays (a phone 365,000 and 24 MB), put on the card over some seconds as you come near. The people's sums take about 1 ms a frame, placing them 0.1 to 0.4 ms.
-Nothing more is downloaded but the city's own tree models, that it has already. Page memory in the terminal: up to 918 MB against 905 as first built. The longest single step while it's
+Nothing more is downloaded but the city's own tree models, that it has already. Page memory in the terminal: up to 1003 MB against 905 as first built (918 before the new characters). The longest single step while it's
 put in was 27 to 70 ms on a machine busy several times over; on a quiet one it's to be measured. All this on a machine without a graphics card, so no
 frame rates here: those are for a real computer and phone to say.
 
