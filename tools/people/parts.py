@@ -1,6 +1,7 @@
 """A piece of a person (the skin, a garment, hair, a hat ...) as a mesh, and what is done to every one:
 split at the uv seams, shaded, thinned for each distance, tied to the skin under it."""
 import ctypes
+import hashlib, types
 import numpy as np
 import meshoptimizer as mo
 from meshoptimizer.simplifier import lib as _lib
@@ -136,6 +137,42 @@ def tree(v, faces):
     return BVHTree.FromPolygons([tuple(map(float, x)) for x in v], [tuple(map(int, f)) for f in faces], all_triangles=False)
 
 
+def shading(P, own, skin, store, open_=False):
+    """what the light can't work out by itself, four bytes a point: how much of the sky it sees (255: all), how thin
+    it is there (skin: an ear, a nostril's wing, a finger's side), how deep in a crease, and one to spare.
+    open_: a cloth that hangs free and is seen from either side: lit as its more open side is"""
+    n = P.n
+    key = hashlib.sha1(np.round(P.pose, 5).tobytes() + P.lods[0].tobytes() + b"open" * open_ + b"even" * (own is not skin)).hexdigest()
+    if key not in store:
+        # (each place once)
+        _, one, back = np.unique(P.place, return_index=True, return_inverse=True)
+        at, d = P.pose[one], n[one]
+        trees = [own] if own is skin else [own, skin]
+        sky = occlusion(at, d, trees, rays=30, reach=0.16, lift=0.003)
+        if open_:
+            sky = np.maximum(sky, occlusion(at, -d, trees, rays=30, reach=0.16, lift=0.003))
+        if own is not skin:
+            # (a point down in an armpit's crease is black and its neighbours aren't: the triangles between them came out
+            # as a hard black patch. A shade is as soft as the cloth is coarse)
+            near = back.ravel()[P.lods[0]]
+            for _ in range(2):
+                total, many = np.zeros(len(one)), np.zeros(len(one))
+                for a, b in ((0, 1), (1, 2), (2, 0)):
+                    for i, j in ((near[:, a], near[:, b]), (near[:, b], near[:, a])):
+                        np.add.at(total, i, sky[j])
+                        np.add.at(many, i, 1)
+                sky = np.where(many > 0, 0.5 * sky + 0.5 * total / np.maximum(1, many), sky)
+            sky = 0.12 + 0.88 * sky
+        fold = 1 - occlusion(at, d, [own], rays=24, reach=0.014, lift=0.0012)
+        thin = np.zeros(len(one))
+        if own is skin:
+            for i, (p, k) in enumerate(zip(at, d)):
+                h = own.ray_cast((p - k * 0.0012).tolist(), (-k).tolist(), 0.03)
+                thin[i] = 0 if h[3] is None else np.clip(1 - (h[3] - 0.003) / 0.017, 0, 1)
+        store[key] = np.round(np.clip(np.stack([sky, thin, fold, np.zeros(len(one))], 1), 0, 1) * 255).astype(np.uint8)[back.ravel()]
+    return store[key]
+
+
 def occlusion(v, n, trees, rays=28, reach=0.22, lift=0.004, seed=1):
     """how much of the sky each point sees (0..1), past the meshes in `trees`"""
     r = np.random.default_rng(seed)
@@ -193,9 +230,35 @@ def push_out(v, tr, gap, M, hold=None, reach=0.10, wide=6, spread=16, close=4):
     return v
 
 
-def bind_to(part, skin):
+def limbs(names):
+    """the bones of each limb, and of the rest"""
+    arm, leg = ("upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky"), ("thigh", "calf", "foot", "ball")
+    of = lambda b, s: [i for i, n in enumerate(names) if n.startswith(b) and n.endswith("_" + s)]
+    out = [of(arm, "l"), of(arm, "r"), of(leg, "l"), of(leg, "r")]
+    return out + [[i for i in range(len(names)) if not any(i in o for o in out)]]
+
+
+def bind_to(part, skin, names=None):
     """tie each point of a part to the skin's nearest triangle (its three points and how much of each):
-    what the face and body do, hair and hats and glasses do with them"""
+    what the face and body do, hair and hats, glasses and close-fitting clothes do with them.
+    names: the bones', where a sleeve must go with its arm and not with the ribs it hangs beside"""
+    if names is not None:
+        groups = limbs(names)
+        mine = np.argmax(np.stack([part.W[:, g].sum(1) for g in groups], 1), 1)
+        ids, w = np.zeros((len(part.pose), 3), int), np.zeros((len(part.pose), 3))
+        for k, g in enumerate(groups):
+            on = np.nonzero(mine == k)[0]
+            if not len(on):
+                continue
+            much = skin.W[:, g].sum(1)
+            few = types.SimpleNamespace(pose=skin.pose, lods=[skin.lods[0][much[skin.lods[0]].max(1) > 0.12]])
+            bit = types.SimpleNamespace(pose=part.pose[on])
+            ids[on], w[on] = bind_to(bit, few).bind
+        # (where the picture's cut, and where a sleeve is sewn on, both edges go with the same skin)
+        _, one, back = np.unique(part.place, return_index=True, return_inverse=True)
+        ids, w = ids[one][back.ravel()], w[one][back.ravel()]
+        part.bind = (ids, w)
+        return part
     tr = tree(skin.pose, skin.lods[0])
     ids = np.zeros((len(part.pose), 3), int)
     w = np.zeros((len(part.pose), 3))

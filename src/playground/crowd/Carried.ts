@@ -40,8 +40,12 @@ export class Carried {
     this.phones = this.make(scene, phoneShape(), max, phoneStuff(), "phones");
     // (a string of beads hanging in a loop from the origin, 12 cm long, the big one and its tassel at the bottom)
     const string: THREE.BufferGeometry[] = [];
-    for (let i = 0; i < 14; i++) { const a = (i + 0.5) / 14 * Math.PI * 2; string.push(new THREE.OctahedronGeometry(0.0062).translate(Math.sin(a) * 0.017 * (1 - 0.5 * Math.cos(a)), -0.052 + Math.cos(a) * 0.046, 0)); }
-    string.push(new THREE.OctahedronGeometry(0.009).translate(0, -0.108, 0), box(0.005, 0.04, 0.005, 0, -0.136, 0));
+    // (round, and each against the next: with gaps between them they were diamonds in the air)
+    const bead = (r: number, x: number, y: number) => new THREE.SphereGeometry(r, 6, 4).translate(x, y, 0).toNonIndexed(), way = (a: number) => new THREE.Vector2(Math.sin(a) * 0.017 * (1 - 0.5 * Math.cos(a)), -0.052 + Math.cos(a) * 0.046);
+    const line = Array.from({ length: 241 }, (_, i) => way((i / 240) * Math.PI * 2)), gone = [0];
+    for (let i = 1; i <= 240; i++) gone.push(gone[i - 1]! + line[i]!.distanceTo(line[i - 1]!));
+    for (let i = 0, k = 0; i < 24; i++) { while (gone[k]! < ((i + 0.5) / 24) * gone[240]!) k++; string.push(bead(0.0051, line[k]!.x, line[k]!.y)); }
+    string.push(bead(0.008, 0, -0.106), box(0.005, 0.04, 0.005, 0, -0.132, 0));
     this.beads = this.make(scene, merge(string), max, 0.35, "prayer beads");
   }
 

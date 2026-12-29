@@ -6,7 +6,7 @@ import * as THREE from "three";
  * - `reach`: two-bone IK (shoulder–elbow–wrist, hip–knee–ankle) with the elbow or knee pointing
  *   where it's told (a hand on a steering wheel keeps its elbow down and out; a seated knee points
  *   up), so arms never flip or twist through themselves.
- * - `orientHand` / `curlFingers`: the hand turned to hold a rim, a bar or a handle, its fingers
+ * - `orientHand`: the hand turned to hold a rim, a bar or a handle (its fingers: Hands.ts), its fingers
  *   closed round it.
  * - `wheelAngle`: the steering wheel's turn from the road wheels', at a fixed ratio.
  * - `SteeringHands`: where each hand is as the wheel turns: going round with the rim, letting go and
@@ -104,31 +104,6 @@ export function orientHand(hand: THREE.Object3D, side: "l" | "r", fingers: THREE
   setWorldQuaternion(hand, QW);
 }
 
-const FINGERS = ["index", "middle", "ring", "pinky"] as const;
-/** how far each finger joint closes for a full grip, radians (knuckle, middle, tip) */
-const CURL = [1.05, 1.2, 0.75];
-
-/** Close the fingers (and thumb) by `amount` (0 open as animated … 1 a grip round a bar). */
-export function curlFingers(bone: (name: string) => THREE.Object3D | undefined, side: "l" | "r", amount: number): void {
-  if (amount <= 1e-3) return;
-  const X = U.set(1, 0, 0);
-  for (const f of FINGERS) {
-    for (let j = 0; j < 3; j++) {
-      const b = bone(`${f}_0${j + 1}_${side}`);
-      if (!b) continue;
-      // (a little less for the index: a hand on a wheel has it a touch more open)
-      Q.setFromAxisAngle(X, CURL[j]! * amount * (f === "index" ? 0.85 : f === "pinky" ? 1.08 : 1));
-      b.quaternion.multiply(Q);
-    }
-  }
-  for (let j = 0; j < 3; j++) {
-    const b = bone(`thumb_0${j + 1}_${side}`);
-    if (!b) continue;
-    Q.setFromAxisAngle(X, [0.25, 0.45, 0.4][j]! * amount);
-    b.quaternion.multiply(Q);
-  }
-}
-
 // ---- the steering wheel --------------------------------------------------------------------------
 
 /**
@@ -150,17 +125,19 @@ export interface HandHold {
   grip: number;
   /** 0 on the wheel … 1 resting on the thigh */
   rest: number;
+  /** an easy hold: the thumb open along the rim, not closed over it */
+  loose?: boolean;
 }
 
-/** A way of holding the wheel while there's little to do: how far up from 9 and 3 each hand is, radians (− down; null: resting on the thigh). */
-interface Hold { l: number | null; r: number | null; often: number; fast: number }
+/** A way of holding the wheel while there's little to do: how far up from 9 and 3 each hand is, radians (− down; null: resting on the thigh), and whether the thumb's left open. */
+interface Hold { l: number | null; r: number | null; often: number; fast: number; loose?: true }
 const HOLDS: readonly Hold[] = [
   { l: 0.05, r: 0.05, often: 2.4, fast: 3 },     // 9 and 3
   { l: 0.5, r: 0.45, often: 2, fast: 2.4 },      // 10 and 2
-  { l: -0.6, r: -0.55, often: 1.8, fast: 1 },    // low, 8 and 4
+  { l: -0.6, r: -0.55, often: 1.8, fast: 1, loose: true }, // low, 8 and 4
   { l: 0.2, r: -0.85, often: 1.4, fast: 1 },     // one up, one down
   { l: 0.4, r: null, often: 2.6, fast: 0.8 },    // the left alone, at 10
-  { l: 1.25, r: null, often: 1.3, fast: 0.3 },   // the left alone, over the top
+  { l: 1.25, r: null, often: 1.3, fast: 0.3, loose: true }, // the left alone, over the top
   { l: null, r: 0.5, often: 1.8, fast: 0.6 },    // the right alone, at 2
 ];
 
@@ -232,7 +209,7 @@ export class SteeringHands {
     const h = this.hands[i], sign = i === 0 ? -1 : 1, m = h.move;
     if (this.bar) return { angle: this.wheel, lift: 0, grip: 1, rest: 0 };
     const off = m ? Math.sin(Math.PI * smoother(m.t)) : 0;
-    return { angle: sign * h.u, lift: m ? m.lift * off : 0, grip: h.grip, rest: h.rest };
+    return { angle: sign * h.u, lift: m ? m.lift * off : 0, grip: h.grip, rest: h.rest, loose: !!this.want.loose && this.quiet > 0.35 };
   }
 
   /** how far up hand `i` can go, for the other one */
@@ -285,7 +262,9 @@ export class SteeringHands {
       du *= 1 - slide * slide;
       h.u += du;
       const loose = Math.min(1, Math.abs(rate) / 1.5) * slide;
-      h.grip += (1 - 0.35 * loose - h.grip) * (1 - Math.exp(-dt / 0.08));
+      // (and lying easy on it, going along with one hand: the wheel isn't clutched)
+      const easy = this.quiet > 0.8 && this.hands[1 - i]!.rest > 0.5 ? 0.13 : 0;
+      h.grip += (1 - 0.35 * loose - easy - h.grip) * (1 - Math.exp(-dt / (easy ? 0.4 : 0.08)));
     }
     if (this.bar) return;
     // a proper turn: both hands to it

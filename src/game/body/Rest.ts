@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Controls, Input } from "../../engine/core/Input";
+import type { SeatAt } from "../../engine/character/seat";
 import type { Player } from "../../engine/player/Player";
 import type { CityLife, Place } from "../../playground/crowd/CityLife";
 import { T, type Text } from "../services/text";
@@ -17,6 +18,8 @@ export interface RestWorld {
   inside: (x: number, z: number, r: number) => { kind: string; x: number; y: number; z: number; yaw: number }[];
   /** how far to something solid that way, m, or null */
   cast: (from: THREE.Vector3, dir: THREE.Vector3, far: number) => number | null;
+  /** a free seat in a camp within `r` m (its cushions and chairs), or null */
+  camp?: (x: number, z: number, r: number) => (SeatAt & { text: Text }) | null;
   prompt: (key: string, p: { text: Text; at: () => { x: number; z: number }; r: number; act: () => void } | null) => void;
 }
 export interface RestNow {
@@ -25,6 +28,8 @@ export interface RestNow {
   /** in a fight or near the police: B's for that */
   wary: boolean;
   indoors: boolean;
+  /** the action button's for something else just now (a glass held out to him) */
+  asked?: boolean;
 }
 
 interface Lean { kind: "wall" | "rail"; x: number; z: number; yaw: number; high: number }
@@ -74,7 +79,7 @@ export class Rest {
     const speed = Math.hypot(player.move.vx, player.move.vz);
     this.still = speed < 0.25 && asked < 0.2 ? this.still + dt : 0;
     if (player.perch) {
-      const off = asked > 0.4 || ctl.jump || ctl.crouch || ctl.punch || input.tapped("KeyE") || input.padTapped("Y") || input.padTapped("B");
+      const off = asked > 0.4 || ctl.jump || ctl.crouch || ctl.punch || !n.asked && (input.tapped("KeyE") || input.padTapped("Y")) || input.padTapped("B");
       if (off && player.perch.sat) player.standUp(asked > 0.4);
       ctl.moveX = ctl.moveY = 0; ctl.jump = ctl.punch = ctl.crouch = false; ctl.aim = 0;
       this.o.prompt("rest", null);
@@ -117,10 +122,12 @@ export class Rest {
     const { player, life, prompt, inside } = this.o, p = player.character.root.position;
     // a seat nobody has
     const out = n.indoors ? null : life?.freeSeat(p.x, p.y, p.z, 1.35) ?? null;
-    const room = n.indoors ? inside(p.x, p.z, 1.35).find(s => (s.kind === "seat" || s.kind === "table") && Math.abs(s.y - p.y) < 0.7 && !this.taken(s.x, s.z)) : undefined;
-    const seat = out ? { x: out.x, y: p.y, z: out.z, yaw: out.yaw, tight: out.tight } : room ? { x: room.x, y: room.y, z: room.z, yaw: room.yaw, tight: room.kind === "table" } : null;
+    // (a terminal's benches stand before its doors too)
+    const room = !out ? inside(p.x, p.z, 1.35).find(s => (s.kind === "seat" || s.kind === "table") && Math.abs(s.y - p.y) < 0.7 && !this.taken(s.x, s.z)) : undefined;
+    const camp = out || room || n.indoors ? null : this.o.camp?.(p.x, p.z, 1.45) ?? null;
+    const seat: SeatAt | null = camp ?? (out ? { x: out.x, y: p.y, z: out.z, yaw: out.yaw, tight: out.tight } : room ? { x: room.x, y: room.y, z: room.z, yaw: room.yaw, tight: room.kind === "table" } : null);
     if (seat) {
-      prompt("rest", { text: T("Sit down", "اقعد"), at: () => seat, r: 1.5, act: () => {
+      prompt("rest", { text: camp?.text ?? T("Sit down", "اقعد"), at: () => seat, r: 1.6, act: () => {
         if (!player.sitDown(seat)) return;
         if (out) { this.place = out.place; out.place.yours = true; }
         prompt("rest", null);

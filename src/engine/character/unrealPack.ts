@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { clipFingers, fingerOf } from "../animation/clipFingers";
 import { smooth } from "./smoothTurns";
 
 /**
@@ -46,7 +47,12 @@ export async function readUnrealPack(buffer: ArrayBuffer): Promise<THREE.Animati
       const raw = new Uint8Array(qn * 8);
       MeshoptDecoder.decodeVertexBuffer(raw, qn, 8, slice(c.q), "QUATERNION");
       const q = new Int16Array(raw.buffer);
+      const joints = c.tracks.map(bi => fingerOf(header.bones[bi]!)), at = new Int16Array(30).fill(-1);
+      joints.forEach((j, k) => { if (j >= 0) at[j] = k; });
+      const fingers = clipFingers(q, at, n);
       c.tracks.forEach((bi, k) => {
+        const own = joints[k]! >= 0 ? fingers[joints[k]!] : null;
+        if (own) { const name = `${header.bones[bi]}.quaternion`; tracks.push(own.length > 4 ? smooth(new THREE.QuaternionKeyframeTrack(name, times, own)) : new THREE.QuaternionKeyframeTrack(name, times.subarray(0, 1), own)); return; }
         const v = new Float32Array(n * 4);
         for (let i = 0; i < n * 4; i++) v[i] = q[k * n * 4 + i]! / 32767;
         tracks.push(smooth(new THREE.QuaternionKeyframeTrack(`${header.bones[bi]}.quaternion`, times, v)));

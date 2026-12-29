@@ -26,7 +26,7 @@ const ABS_SMOKES = 13;
 
 /** each soft ground: how deep a track is (0 … 1), the dust it gives (puffs a second for each 10 m/s), its colour */
 const SOFT: Partial<Record<Ground, readonly [number, number, number]>> = {
-  sand: [1, 17, 0xd8b27a], dirt: [0.5, 12, 0xc9a672], gravel: [0.28, 8, 0xbfae92], sabkha: [0.55, 4, 0xd9d3c6],
+  sand: [1, 17, 0xd8b27a], dune: [1, 24, 0xe0bd86], dirt: [0.5, 12, 0xc9a672], gravel: [0.28, 8, 0xbfae92], sabkha: [0.55, 4, 0xd9d3c6],
 };
 
 /** How dark a mark a tyre leaves now (0: none), and of which kind. Tested on its own. */
@@ -42,7 +42,7 @@ export function markOf(ground: Ground, slide: number, abs: number, speed: number
 /** what's heard of the tyres: how fast they're rolling, the hardest one's sliding on tarmac, how much of them's on loose ground (0 … 1), m/s; and where */
 export interface Heard { speed: number; slide: number; loose: number; x: number; z: number }
 
-interface Wheels { trails: Trail[]; owe: Float32Array; hot: Float32Array }
+interface Wheels { trails: Trail[]; owe: Float32Array; hot: Float32Array; deep: Uint8Array }
 
 export class TyreFx {
   readonly marks: TyreMarks;
@@ -67,13 +67,19 @@ export class TyreFx {
   private hz = 1;
   private side = 0;
 
+  private readonly scene: THREE.Object3D;
   constructor(scene: THREE.Object3D, mobile: boolean) {
     this.marks = new TyreMarks(scene, mobile ? 700 : 2600);
     this.dust = new TyreDust(scene, mobile ? 90 : 260);
     this.smoke = new TyreSmoke(scene, SMOKE_SIZE[mobile ? "phone" : "computer"]);
     this.few = mobile ? 0.45 : 1;
+    this.deepRoom = mobile ? 2200 : 6000;
+    this.scene = scene;
   }
   private readonly few: number;
+  private readonly deepRoom: number;
+  /** the tracks in the dunes (dunes.ts), which last: made the first time there are any */
+  private deep: TyreMarks | null = null;
 
   private rnd(): number {
     this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0;
@@ -89,7 +95,7 @@ export class TyreFx {
 
   private wheels(key: object, n: number): Wheels {
     let w = this.of.get(key);
-    if (!w) this.of.set(key, w = { trails: Array.from({ length: n }, newTrail), owe: new Float32Array(n), hot: new Float32Array(n) });
+    if (!w) this.of.set(key, w = { trails: Array.from({ length: n }, newTrail), owe: new Float32Array(n), hot: new Float32Array(n), deep: new Uint8Array(n) });
     return w;
   }
 
@@ -136,10 +142,14 @@ export class TyreFx {
   }
 
   private tyre(w: Wheels, i: number, dt: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, vx: number, vz: number, sp: number, ground: Ground, slide: number, abs: number, press: number, width: number, radius: number, front: boolean): void {
-    const t = w.trails[i]!, m = markOf(ground, slide, abs, sp, press, this.wet);
+    const t = w.trails[i]!, m = markOf(ground, slide, abs, sp, press, this.wet), dune = ground === "dune";
+    // (a trail goes on in the one mesh: off the dune onto hard ground, it's begun again)
+    if (dune !== !!w.deep[i]) { this.marks.lift(t); w.deep[i] = dune ? 1 : 0; }
+    // (in a dune the back wheels run over the front ones' tracks and leave their own: the front ones' show only where it slides)
+    if (dune && front && slide < 1.5) this.marks.lift(t); else
     if (m.dark > 0.02 && sp > 0.06) {
       // (across the way it's going; as wide as its tread that way: a wheel sliding sideways drags a wider one)
-      this.marks.lay(t, m.kind, x, y, z, vz / sp, -vx / sp, nx, ny, nz, width * 0.46, m.dark, this.now);
+      (dune ? this.deep ??= new TyreMarks(this.scene, this.deepRoom, true) : this.marks).lay(t, m.kind, x, y, z, vz / sp, -vx / sp, nx, ny, nz, width * 0.46, m.dark, this.now);
     } else if (m.dark > 0.02 && slide > SLIDE_SHOWS) {
       // (spinning on the spot: nothing to draw out)
       this.marks.lift(t);
@@ -150,7 +160,7 @@ export class TyreFx {
     const hot = w.hot[i] = Math.max(0, Math.min(1, w.hot[i]! + (!soft && slide > 6 ? dt / 1.3 : -dt / 2)));
     let rate = 0, kind = DUST, colour = 0xffffff, size = 0.3, life = 1.4, up = 0.5, back = 0.25;
     if (soft) {
-      if (this.wet < 0.6 && (sp > 2 || slide > 1.5)) { rate = soft[1] * (Math.min(26, sp) + slide * 1.4) / 10 * (front ? 0.45 : 1) * (1 - this.wet); colour = soft[2]; size = 0.26 + Math.min(0.5, sp * 0.02 + slide * 0.03); life = 1.5 + this.rnd() * 1.4; up = 0.6 + Math.min(1.6, slide * 0.18); }
+      if (this.wet < 0.6 && (sp > 2 || slide > 1.5)) { rate = soft[1] * (Math.min(26, sp) + slide * 1.4) / 10 * (front ? 0.45 : 1) * (1 - this.wet); colour = soft[2]; size = 0.26 + Math.min(0.5, sp * 0.02 + slide * 0.03); life = 1.5 + this.rnd() * 1.4; up = 0.6 + Math.min(1.6, slide * 0.18); if (dune) { size *= 1.2; up *= 1.35; rate *= 1 + Math.min(1, slide / 6); back = 0.4; } }
     } else if (this.wet > 0.3) {
       if (sp > 5 || slide > 5) { rate = this.wet * Math.min(18, Math.max(sp, slide) * 0.6) * (front ? 0.7 : 1); kind = SPRAY; colour = 0xc9d2da; size = 0.16 + sp * 0.007; life = 0.45 + this.rnd() * 0.3; up = 1 + sp * 0.05; back = 0.5; }
     } else if (slide > SLIDE_SMOKES) { rate = Math.min(34, (slide - SLIDE_SMOKES) * 4.2 + 5) * Math.min(1.2, press); kind = SMOKE; colour = 0xdfe0e3; size = 0.22 + Math.min(0.34, slide * 0.03) + 0.14 * hot; life = 1.3 + 1.3 * hot + this.rnd() * 1.5; up = 0.4; back = 0.15; rate *= 1 + 0.5 * hot; }
@@ -205,12 +215,13 @@ export class TyreFx {
   /** The frame's done: what's new goes to be drawn. */
   end(): void {
     this.marks.update(this.now);
+    this.deep?.update(this.now);
     this.dust.update(this.now, this.windX, this.windZ);
     this.smoke.update(this.now, this.windX, this.windZ);
   }
 
   dispose(): void {
-    this.marks.dispose();
+    this.marks.dispose(); this.deep?.dispose();
     this.dust.dispose();
     this.smoke.dispose();
   }

@@ -2,7 +2,8 @@ import type * as THREE from "three";
 import type { PhysicsWorld } from "../../engine/physics/PhysicsWorld";
 import { parkCar, unparkCars, type CarSpot } from "../env/carSpots";
 import { parkedKind, vehicleKind } from "../traffic/vehicles";
-import type { Want } from "../traffic/catalog";
+import { MODELS, pickModel, seeded, type Want } from "../traffic/catalog";
+import { modelsInPlay } from "../traffic/carPool";
 import { onCar } from "./life/parked";
 import { stationBays } from "./roadside/stations";
 import type { Site } from "./sites";
@@ -21,7 +22,7 @@ export interface BaySites {
   readonly built: ReadonlyMap<string, { y: number; dy: number; group: THREE.Object3D }>;
 }
 export interface BaySpots {
-  spots(x?: number, z?: number, r?: number): { x: number; z: number; heading: number; category: "car" | "pickup" | "truck" }[];
+  spots(x?: number, z?: number, r?: number): { x: number; z: number; heading: number; category: "car" | "pickup" | "truck" | "taxi" }[];
 }
 export interface BayGround {
   floorAt(x: number, z: number): number;
@@ -31,9 +32,9 @@ export interface BayGround {
 type Body = ReturnType<PhysicsWorld["addBox"]>;
 
 /** how many of each kind of bay are taken */
-const FULL: Record<string, number> = { car: 0.6, bus: 0.7, pickup: 0.85, truck: 0.7 };
+const FULL: Record<string, number> = { car: 0.6, taxi: 0.9, bus: 0.7, pickup: 0.85, truck: 0.7 };
 /** what each bay wants: the city's parked mix for a car's, else its category */
-const WANT: Record<string, Want> = { car: "car", bus: "bus", pickup: "pickup", truck: "truck" };
+const WANT: Record<string, Want> = { car: "car", taxi: "taxi", bus: "bus", pickup: "pickup", truck: "truck" };
 /** the stations' slabs: their top over the site's 0 */
 const SLAB = 0.06;
 /** how near (m) the outskirts' spots are filled */
@@ -47,15 +48,21 @@ function at(x: number, z: number, n: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** a taxi, while the catalog has none of its own: a white family saloon, all of a rank's the same (as what the phone's app sends) */
+function cab(): { kind: { name: string }; variant: number } | null {
+  const fits = (m: { label: string }): boolean => /family saloon|full-size saloon/.test(m.label), m = pickModel(seeded(5), { sedan: 1 }, fits, modelsInPlay()) ?? pickModel(seeded(5), { sedan: 1 }, fits, MODELS);
+  return m && { kind: { name: m.id }, variant: m.recolour ? 1 : 0 };
+}
+
 /** what's parked at a bay (null: it's left empty, or the catalog has nothing of its kind) */
 export function bayCar(b: { x: number; z: number; heading: number; category: string }, y: number, owner: THREE.Object3D | null): CarSpot | null {
   if (at(b.x, b.z, 1) >= (FULL[b.category] ?? 0.6)) return null;
-  const p = parkedKind(WANT[b.category] ?? "car", Math.floor(at(b.x, b.z, 2) * 2 ** 31));
+  const p = parkedKind(WANT[b.category] ?? "car", Math.floor(at(b.x, b.z, 2) * 2 ** 31)) ?? (b.category === "taxi" ? cab() : null);
   if (!p) return null;
   // (left as people leave them, a painted bay round them or not: a touch off its middle, a degree or two off its line, now and then more)
   const n = (k: number) => at(b.x, b.z, k) + at(b.x, b.z, k + 1) - 1, off = n(4) * 0.12, along = n(6) * 0.3, turn = n(8) * (at(b.x, b.z, 10) < 0.1 ? 0.08 : 0.035), sn = Math.sin(b.heading), cs = Math.cos(b.heading);
   return {
-    kind: p.kind.name, variant: p.variant, paint: null, bare: false, x: b.x + sn * along + cs * off, y, z: b.z + cs * along - sn * off, yaw: b.heading + turn, owner, ...(owner ? null : { ground: true }),
+    kind: p.kind.name, variant: p.variant, paint: b.category === "taxi" ? "#f4f2ec" : null, bare: false, x: b.x + sn * along + cs * off, y, z: b.z + cs * along - sn * off, yaw: b.heading + turn, owner, ...(owner ? null : { ground: true }),
     ...(at(b.x, b.z, 11) < 0.25 ? { steer: n(12) * 0.4 } : null),
   };
 }

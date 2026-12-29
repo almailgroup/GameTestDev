@@ -52,6 +52,8 @@ describe("hanging", () => {
     over(g);
     expect(Math.max(...g.fast)).toBeLessThan(4.5);
     for (const h of ["hand_l", "hand_r"]) { const w = at(p, h); expect(w.y, h).toBeGreaterThan(3.0); expect(w.y, h).toBeLessThan(3.42); expect(Math.abs(w.z), h).toBeLessThan(0.25); }
+    // (laid on the top, neither over it nor in it: the clip's hands were 5 to 18 cm up in the air)
+    for (const h of ["hand_l", "hand_r", "middle_01_l", "middle_01_r", "middle_03_l", "middle_03_r"]) { const y = at(p, h).y - 3.2; expect(y, h).toBeGreaterThan(-0.01); expect(y, h).toBeLessThan(0.045); }
     expect(at(p, "Head").y).toBeLessThan(3.45); expect(at(p, "pelvis").z).toBeGreaterThan(0.12);
     for (const f of ["foot_l", "foot_r"]) { expect(at(p, f).y, f).toBeGreaterThan(0.4); expect(at(p, f).y, f).toBeLessThan(2.4); }
     const y = p.character.root.position.y; g.go(2); expect(Math.abs(p.character.root.position.y - y)).toBeLessThan(0.02);

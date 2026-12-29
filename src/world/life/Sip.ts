@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Character } from "../../engine/character/Character";
-import { handsOf } from "../../engine/animation/Hands";
+import { gripAt, handsOf } from "../../engine/animation/Hands";
 import { orientHand, reach } from "../../engine/animation/Seated";
 import { sendFirst } from "../traffic/upload";
 
@@ -85,7 +85,7 @@ export class Sip {
     hips.getWorldPosition(A);
     A.addScaledVector(F, (seated ? 0.3 : 0.24) * s).addScaledVector(R, 0.1 * s).y += (seated ? 0.12 : 0.2) * s;
     head.getWorldPosition(B);
-    B.addScaledVector(F, 0.14 * s).addScaledVector(R, 0.03 * s).y -= 0.12 * s;
+    B.addScaledVector(F, 0.105 * s).addScaledVector(R, 0.069 * s).y -= 0.12 * s;
     const k = this.lift;
     T.copy(A).lerp(B, k);
     POLE.set(0, -1, 0).addScaledVector(R, 0.7).addScaledVector(F, -0.2);
@@ -100,8 +100,8 @@ export class Sip {
     if (w < 0.999) for (const [b, q] of this.saved) b.quaternion.slerpQuaternions(q, QS.copy(b.quaternion), w);
     up.updateMatrixWorld(true);
     // the cup: in the palm
-    hand.getWorldPosition(this.cup);
-    this.cup.addScaledVector(FING, 0.07 * s).addScaledVector(PALM.normalize(), 0.045 * s).y -= 0.05 * s;
+    hand.updateWorldMatrix(true, false);
+    gripAt(hand, false, "cup", s, this.cup).y -= 0.05 * s;
     this.tilt = 0.9 * k;
   }
 
@@ -125,6 +125,8 @@ export class Cups {
   private readonly q = new THREE.Quaternion();
   private readonly e = new THREE.Euler();
   private readonly one = new THREE.Vector3(1, 1, 1);
+  /** (a finger glass: two thirds of a paper cup) */
+  private readonly small = new THREE.Vector3(0.68, 0.72, 0.68);
   private readonly coffee = new THREE.Color("#f1ede4");
   private readonly tea = new THREE.Color("#a8461c");
 
@@ -152,7 +154,7 @@ export class Cups {
       // tipped towards the lips about the body's right
       this.e.set(-s.tilt, s.yaw, 0, "YXZ");
       this.q.setFromEuler(this.e);
-      this.m.compose(s.cup, this.q, this.one);
+      this.m.compose(s.cup, this.q, w.cup === "tea" ? this.small : this.one);
       this.mesh.setMatrixAt(n, this.m);
       this.mesh.setColorAt(n, w.cup === "tea" ? this.tea : this.coffee);
       n++;

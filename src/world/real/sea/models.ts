@@ -287,6 +287,9 @@ function* pieces(draw: (q: Shapes) => void, fine: number): Generator<void, THREE
   all.boundingSphere = new THREE.Sphere().makeEmpty(); for (const p of parts) { if (!p.boundingSphere) p.computeBoundingSphere(); all.boundingSphere.union(p.boundingSphere!); yield; } return all;
 }
 export function drive(k: Kit, kind: BoatKind, look: number): void { driveOf(new Shapes(k), kind, look); }
+/** a wheel's rim and spokes as hands feel them, its own frame (a dhow's without the handles past its rim: they take the rim between them) */
+const RIMS = new Map<BoatKind, THREE.BufferGeometry>();
+export function rimFor(kind: BoatKind): THREE.BufferGeometry { let g = RIMS.get(kind); if (!g) RIMS.set(kind, g = Kit.geometry(k => { const q = new Shapes(k); if (kind === "dhow") q.wheel(0.36, BLACK, 8, { hub: BLACK, spoke: BLACK, thick: 0.024 }); else helmOf(q, kind, LOOKS[kind][0]!); })); return g; }
 function driveOf(q: Shapes, kind: BoatKind, look: number): void { if (kind === "skiff") outboard(q, LOOKS.skiff[look % LOOKS.skiff.length]!.trim); else if (kind === "speedboat") leg(q); }
 export function glass(k: Kit, kind: BoatKind): void { glassOf(new Shapes(k), kind); }
 const SHAPES = new Map<BoatKind, BoatShape>(), NOTHING = new Proxy({}, { get: () => () => undefined }) as unknown as Kit;

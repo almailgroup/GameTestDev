@@ -3,7 +3,7 @@ import { newSample, type BoardSample, type Cabin, type Person } from "../../engi
 import { type HandHold, SteeringHands, WheelTurn } from "../../engine/animation/Seated";
 import type { BoatSpec } from "../../engine/boat/boats";
 import type { Character } from "../../engine/character/Character";
-import type { BoatShape } from "../../world/real/sea/models";
+import { rimFor, type BoatShape } from "../../world/real/sea/models";
 import type { VehicleRig } from "../../world/traffic/vehicleRig";
 import { DriverBody, personOf, type CabinParts, type Driving } from "../drive/DriverBody";
 import { Steps, stroll, type Foothold, type Moment, type V3 } from "./steps";
@@ -37,6 +37,7 @@ export class Skipper {
   private readonly ashore = new Map<Foothold, THREE.Vector3>();
   /** climbing: the hands are on the edge, not the wheel */
   private edge: { l: THREE.Vector3; r: THREE.Vector3 } | null = null;
+  private pivot: THREE.Group | null = null;
   /** told as a foot comes down aboard or ashore */
   onFoot: ((at: THREE.Vector3, ashore: boolean) => void) | null = null;
   private landed = -1;
@@ -53,7 +54,9 @@ export class Skipper {
       else { const s = Math.sin(a) * W.radius, k = Math.cos(a) * W.radius; out.left.set(k, -s, 0); out.right.set(-k, s, 0); }
       out.left.applyQuaternion(tip).add(center); out.right.applyQuaternion(tip).add(center);
     };
-    this.rig = { root: this.root, wheels: [], tyres: [], door: null, handle: null, steering: { center, axis, radius: W.radius, grips, lockAngle: W.lock, set: () => {} }, seat: { hip: new THREE.Vector3(...hip), feet: new THREE.Vector3(...feet) } } as unknown as VehicleRig;
+    // (the wheel as its rim's felt for: the column toward whoever's steering is its z, as a car's has it)
+    if (!bar) { const pivot = this.pivot = new THREE.Group(); pivot.position.copy(center); pivot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axis); const spin = new THREE.Group(), felt = new THREE.Mesh(rimFor(spec.kind)); felt.quaternion.copy(pivot.quaternion).invert().multiply(tip); spin.add(felt); pivot.add(spin); }
+    this.rig = { root: this.root, wheels: [], tyres: [], door: null, handle: null, steering: { pivot: this.pivot, center, axis, radius: W.radius, grips, lockAngle: W.lock, set: () => {} }, seat: { hip: new THREE.Vector3(...hip), feet: new THREE.Vector3(...feet) } } as unknown as VehicleRig;
     this.hands = new Held(way === "stand"); this.hands.bar = bar;
   }
 
@@ -135,10 +138,10 @@ export class Skipper {
   // ---- once a frame ------------------------------------------------------------------------------------------------
   /** On by `dt`; the boat's already placed. True while there's more of getting on or off to come. */
   update(dt: number, g: Going): boolean {
-    const s = this.sample, w = this.shape.wheel; this.wheel.update(clamp(g.steer, -1, 1) * w.lock, dt); this.hands.update(this.wheel.at, dt, g.ahead); this.t += dt; const h = this.helm(dt, g);
+    const s = this.sample, w = this.shape.wheel; this.wheel.update(clamp(g.steer, -1, 1) * w.lock, dt); this.hands.update(this.wheel.at, dt, g.ahead); if (this.pivot) this.pivot.children[0]!.rotation.z = this.wheel.at; this.t += dt; const h = this.helm(dt, g);
     for (const [f, p] of this.ashore) { const q = this.local(p); f.at[0] = q[0]; f.at[1] = q[1]; f.at[2] = q[2]; }
     let i = 0; while (i < this.plan.length && this.t >= this.plan[i]!.ends) i++; const on = i < this.plan.length, p = this.plan[i], t0 = i ? this.plan[i - 1]!.ends : 0; this.edge = null;
-    if (!p) { this.body.hands = this.hands; this.drive.hands = this.hands; const last = this.plan[this.plan.length - 1]; if (last && last.kind === "steps") this.moment(last.steps.at(last.steps.total), s); else this.copy(h, s); if (last && !(last.kind === "settle" && last.back)) this.plan = last.kind === "steps" ? this.plan : []; this.body.pose(dt, this.rig, this.parts, s, last?.kind === "steps" ? null : this.drive); return false; }
+    if (!p) { (this.rig.steering as { pivot: THREE.Object3D | null }).pivot = this.pivot; this.body.hands = this.hands; this.drive.hands = this.hands; const last = this.plan[this.plan.length - 1]; if (last && last.kind === "steps") this.moment(last.steps.at(last.steps.total), s); else this.copy(h, s); if (last && !(last.kind === "settle" && last.back)) this.plan = last.kind === "steps" ? this.plan : []; this.body.pose(dt, this.rig, this.parts, s, last?.kind === "steps" ? null : this.drive); return false; }
     if (p.kind === "steps") { const m = p.steps.at(this.t - t0); this.moment(m, s); this.heard(p.steps, this.t - t0, i); }
     else if (p.kind === "climb") this.climbing(p, this.t - t0, p.ends - t0, s);
     else {
@@ -147,7 +150,7 @@ export class Skipper {
       for (const f of [0, 1] as const) { const late = smooth(f === 0 ? u * 1.5 : u * 1.5 - 0.5), far = s.foot[f].distanceTo(h.foot[f]); s.foot[f].lerp(h.foot[f], late); s.foot[f].y += Math.sin(Math.PI * late) * (arc === "astride" && f === 1 ? 0.62 : Math.min(0.1, far * 0.4)); s.footYaw[f] += (h.footYaw[f] - s.footYaw[f]) * late; s.rest[f] = h.rest[f] * late; if (arc === "astride" && f === 1) s.foot[f].z -= 0.42 * Math.sin(Math.PI * late); }
       s.hands.lWheel = s.hands.rWheel = hold; this.body.hands = this.hands;
     }
-    this.body.pose(dt, this.rig, this.parts, s, null); return on;
+    (this.rig.steering as { pivot: THREE.Object3D | null }).pivot = this.edge ? null : this.pivot; this.body.pose(dt, this.rig, this.parts, s, null); return on;
   }
   private heard(steps: Steps, t: number, part: number): void { const n = steps.falls.filter(f => f.t1 <= t).length - 1 + part * 100; if (n > this.landed && n % 100 >= 0) { const f = steps.falls[n % 100]; if (f) this.onFoot?.(V.set(...f.to.at).applyMatrix4(this.root.matrixWorld), !!f.to.ashore); } this.landed = Math.max(this.landed, n); }
   private blank(s: BoardSample): void { s.hipW = 1; s.heel[0] = s.heel[1] = s.tip[0] = s.tip[1] = s.rest[0] = s.rest[1] = 0; s.seatedFeet = 0; s.tilt.set(0, 0); s.twist = 0; s.duck = 0; s.sit = 0; s.door = 0; const h = s.hands; h.lOut = h.lIn = h.lWheel = h.rOut = h.rWheel = h.rNear = h.rGrab = h.rStart = 0; }

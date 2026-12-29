@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { lit } from "../env/shared";
 import { caustics } from "../kuwait/water";
 import { CELLS, FINE, SEA, gridCoast, type GroundGrid } from "./ground";
+import { DUNE_FIELDS } from "./dunes";
 import { TILE } from "./geo";
 import { coverUniforms, patchCover } from "./coverShader";
 import { SHORE_FRAGMENT, type ShoreMaterial } from "./shoreLook";
@@ -15,6 +16,9 @@ import { SHORE_FRAGMENT, type ShoreMaterial } from "./shoreLook";
 /** chunks along a near tile's side (16 in all), and their cells */
 export const CHUNKS = 4;
 export const CHUNK_CELLS = CELLS / CHUNKS;
+
+/** the dune fields, for the shader: the middle, how far out */
+const DUNES = DUNE_FIELDS.map(f => new THREE.Vector3(f.x, f.z, f.r));
 
 let photos: { sand: THREE.Texture; relief: THREE.Texture } | null = null;
 
@@ -52,12 +56,13 @@ export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { va
     shader.uniforms.seaLevel = { value: SEA };
     shader.uniforms.causticsTex = { value: caustics() };
     shader.uniforms.time = time;
+    shader.uniforms.uDunes = { value: DUNES };
     if (shore) Object.assign(shader.uniforms, shore.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec2 aBiome;\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vLocal;\nvarying vec2 vBiome;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec4 wp = modelMatrix * vec4(transformed, 1.0); vY = wp.y; vXZ = wp.xz; vLocal = transformed.xz; vBiome = aBiome; }");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nuniform sampler2D sand, causticsTex;\nuniform vec3 sandMean;\nuniform float seaLevel, time;\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vLocal;\nvarying vec2 vBiome;\nvec3 photo;\n#ifdef SHORE\n${shore?.glsl ?? ""}\n#endif`)
+      .replace("#include <common>", `#include <common>\nuniform sampler2D sand, causticsTex;\nuniform vec3 sandMean;\nuniform float seaLevel, time;\nuniform vec3 uDunes[${DUNES.length}];\nvarying float vY;\nvarying vec2 vXZ;\nvarying vec2 vLocal;\nvarying vec2 vBiome;\nvec3 photo;\n#ifdef SHORE\n${shore?.glsl ?? ""}\n#endif`)
       .replace("#include <map_fragment>", /* glsl */ `
         #include <map_fragment>
         {
@@ -118,6 +123,27 @@ export function terrainMaterial(renderer: THREE.WebGLRenderer | null, time: { va
         }`);
     // (what's afloat or stands over deep water throws no shadow on the bed, metres off to one side of it: the water's scattered the sun's light by then)
     shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_begin>", `float bedSun = 1.0 - smoothstep(0.6, 1.6, seaLevel - vY);\n${THREE.ShaderChunk.lights_fragment_begin.replace("directionalLightShadow.shadowIntensity", "directionalLightShadow.shadowIntensity * bedSun")}`);
+    // the dunes' sand, rippled by the wind (dunes.ts): fine ripples by your feet, broad ones as far as they show, none on a slip face
+    shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_maps>", /* glsl */ `
+      #include <normal_fragment_maps>
+      vec2 fw = fwidth(vXZ);
+      float fs = (fw.x + fw.y) * 0.7071;
+      for (int k = 0; k < ${DUNES.length}; k++) {
+        vec2 d = vXZ - uDunes[k].xy;
+        float r = length(d), on = 1.0 - smoothstep(0.62 * uDunes[k].z, 0.86 * uDunes[k].z, r);
+        if (on > 0.0) {
+          const vec2 W = vec2(0.70710678);
+          float s = dot(d, W), c = d.y * W.x - d.x * W.y, face = smoothstep(0.90, 0.955, dot(nonPerturbedNormal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+          // (they fork and wander, never ruled lines)
+          float bend = 0.09 * sin(c * 1.9 + 1.7 * sin(s * 0.8)) + 0.23 * sin(c * 0.61 + 2.1 * sin(s * 0.27 + 1.0)) + 0.5 * sin(c * 0.13 + s * 0.05);
+          float p1 = (s + bend) / 0.17, p2 = (s + 2.6 * bend + 0.4 * sin(c * 0.33)) / 1.9;
+          float f1 = 1.0 - smoothstep(0.16, 0.42, fs / 0.17), f2 = 1.0 - smoothstep(0.16, 0.42, fs / 1.9);
+          float patchy = 0.55 + 0.45 * sin(d.x * 0.11 + 1.3 * sin(d.y * 0.07)) * sin(d.y * 0.093 + 1.1);
+          float a1 = p1 * 6.2831853, a2 = p2 * 6.2831853;
+          float g = 0.30 * patchy * f1 * (cos(a1) + 0.32 * cos(2.0 * a1 + 0.7)) + 0.075 * (1.25 - patchy) * f2 * (cos(a2) + 0.3 * cos(2.0 * a2 + 0.7));
+          normal = normalize(normal - on * face * g * (viewMatrix * vec4(W.x, 0.0, W.y, 0.0)).xyz);
+        }
+      }`);
     patchCover(shader, coverU, lite);
   };
   return lit(mat);

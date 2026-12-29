@@ -28,10 +28,11 @@ export function phoneStuff(): THREE.MeshStandardMaterial {
 }
 
 /**
- * Aslant across the palm, its back to it: its face is the way the palm is (a left hand's x), its top between the
- * thumb's side (z) and the way the fingers point (y), which has it upright before the eyes, and from the ear to the mouth.
+ * Aslant across the fingers, its back to them, as PhoneHold.ts works it out for a hand (the numbers are a left hand's
+ * of ordinary size): its face is about the way the palm is, its top between the thumb's side and the way the fingers
+ * point, which has it upright before the eyes, and from the ear to the mouth.
  */
-export const IN_HAND = new THREE.Quaternion(0.5, 0.5, 0.5, 0.5).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.6));
+export const IN_HAND = new THREE.Quaternion(0.3954, 0.5862, 0.0739, 0.7032).normalize();
 
 const S = new THREE.Vector3(), P = new THREE.Vector3();
 /** Where it is in this left hand, in the world (the hand's matrix brought up to date for it), on a body `s` times the ordinary size. */

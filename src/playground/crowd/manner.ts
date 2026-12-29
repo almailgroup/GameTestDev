@@ -78,10 +78,10 @@ export function roleOf(p: Self, walking = false): Role {
 /**
  * The person with this seed, as they go about. What's known of their body makes it fit: `woman`, `build`
  * (−1 thin … 1 heavy), `height` (cm), `robe` (anything long that hangs to the feet), `shoes`: what their walk's
- * made in (gait.ts); `robed` (a dishdasha and headdress: the men who carry prayer beads); `walking`: not out
+ * made in (gait.ts); `robed` (a dishdasha and headdress: the men who carry prayer beads); `beads`: he has some on him; `walking`: not out
  * for a run; `age` (0 … 1, old from gait.ts's OLD up) where the body was made by somebody else and looks it.
  */
-export function mannerOf(seed: number, o: { woman?: boolean; build?: number; robed?: boolean; walking?: boolean; age?: number; height?: number; robe?: boolean; shoes?: GaitBody["shoes"] } = {}): Persona {
+export function mannerOf(seed: number, o: { woman?: boolean; build?: number; robed?: boolean; beads?: boolean; walking?: boolean; age?: number; height?: number; robe?: boolean; shoes?: GaitBody["shoes"] } = {}): Persona {
   const is = personaOf(seed, o.age === undefined ? {} : { age: o.age }), kind = roleOf(is, o.walking);
   // (their one walk and run, in the body they have: out for a run, a runner's)
   const gait = gaitOf(is, { height: o.height, weight: o.build, woman: o.woman, robe: o.robe, shoes: o.shoes, doing: kind === "jogger" ? "jog" : undefined });
@@ -93,7 +93,7 @@ export function mannerOf(seed: number, o: { woman?: boolean; build?: number; rob
     : is.hurry > 0.56 ? (is.energy > 0.5 ? "paces" : "clock") : is.energy > 0.58 ? "shifts" : r() < 0.45 ? "still" : r() < 0.6 ? "shifts" : "clock";
   const man = !o.woman, x = r(), y = r();
   // (prayer beads: men in a dishdasha, the older the likelier, and now and then an older man in anything else; a phone: mostly the young)
-  const own = jog ? null : man && x < (o.robed ? 0.1 + 0.45 * is.age : is.age > 0.45 ? 0.12 * is.age : 0) ? "beads" : y < 0.5 - 0.5 * is.age + 0.1 * S ? "phone" : null;
+  const own = jog ? null : o.beads ? "beads" : man && x < (o.robed ? 0.1 + 0.45 * is.age : is.age > 0.45 ? 0.12 * is.age : 0) ? "beads" : y < 0.5 - 0.5 * is.age + 0.1 * S ? "phone" : null;
   return {
     kind,
     stops: jog ? 0.1 : clamp(0.08 + 0.85 * idle, 0.05, 0.9),

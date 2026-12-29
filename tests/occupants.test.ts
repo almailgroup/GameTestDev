@@ -122,9 +122,13 @@ describe("who they are, and where they sit", () => {
       // (the same every time the car comes near)
       expect(unalike(party.riders.map(r => r.seed), (s, i) => key(s, where[i]))).toEqual(seeds);
     }
-    // (it's seldom needed: the generator hardly ever makes two so alike; and it's needed sometimes, or this proves nothing)
+    // (it's seldom needed: the generator hardly ever makes two so alike, in over a thousand cars sometimes not one; so it's given twins as well, or this proves nothing)
     expect(redrawn / people).toBeLessThan(0.05);
-    expect(redrawn).toBeGreaterThan(0);
+    for (let uid = 1; uid < 200; uid++) {
+      const where = { place: "street" as const, sex: uid % 2 ? "male" as const : "female" as const }, given = [uid * 31, uid * 31, uid * 31 + 1, uid * 31], seeds = unalike(given, s => key(s, where));
+      expect(seeds[0]).toBe(given[0]);
+      expect(new Set(seeds.map(s => key(s, where))).size, `twins ${uid}`).toBe(4);
+    }
   });
 });
 

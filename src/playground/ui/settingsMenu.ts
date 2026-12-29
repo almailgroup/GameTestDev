@@ -3,6 +3,7 @@ import type { Input } from "../../engine/core/Input";
 import { buildTabs, MenuPlace, type Entry, type MenuHooks, type Show, type TabId } from "./menuModel";
 import { keysHtml } from "./notices";
 import type { PickRow, Row } from "./settingsModel";
+import { lookFor } from "../wardrobe/mirror";
 
 export type { MenuHooks, MenuSettings } from "./menuModel";
 
@@ -63,6 +64,8 @@ export class GameMenu {
   private readonly wait = button("gm-wait");
   private readonly hints = make("footer", "gm-hints");
   private readonly map = make("canvas", "gm-map");
+  /** where you stand, beside the wardrobe's rows: the game draws you there (wardrobe/Dressing.ts) */
+  private readonly you = make("div", "gm-you");
   private readonly place: MenuPlace;
   private readonly credits: Entry[] = [];
   private entries: HTMLElement[] = [];
@@ -87,6 +90,7 @@ export class GameMenu {
   constructor(stage: HTMLElement, private readonly input: Input, private readonly h: MenuHooks) {
     this.place = new MenuPlace(buildTabs(h, { leave: then => { this.left = true; this.close(then); }, device: () => input.lastDevice, credits: this.credits }));
     this.el.hidden = true;
+    this.el.classList.toggle("mirrored", !!h.mirror);
     const frame = make("section", "gm-frame"), info = make("div", "gm-info"), top = make("div", "gm-top"), tabs = make("nav", "gm-tabs"), side = make("div", "gm-side"), resume = button("gm-resume");
     frame.setAttribute("role", "dialog");
     frame.setAttribute("aria-label", "Menu");
@@ -110,7 +114,8 @@ export class GameMenu {
     const name = make("h1"), logo = make("img");
     logo.src = `${import.meta.env.BASE_URL}assets/ui/logo.webp`; logo.alt = "Nation 965"; logo.width = 1100; logo.height = 527; logo.draggable = false;
     name.append(logo);
-    frame.append(name, info, top, this.cats.el, this.body.el, side, this.hints);
+    frame.append(name, info, top, this.cats.el, this.body.el, side, this.you, this.hints);
+    this.turning();
     this.el.append(frame);
     // (the game behind it isn't played through it)
     this.el.addEventListener("pointerdown", e => e.stopPropagation());
@@ -134,6 +139,7 @@ export class GameMenu {
     if (!want) return;
     if (this.fresh) { this.fresh = false; return; }
     const nav = this.input.menuNav(dt), p = this.place;
+    this.mirrored(dt);
     if (!nav.sideways) this.crossed = false;
     if (nav.page) this.turn(nav.page);
     if (nav.dy) { if (p.move(nav.dy)) this.draw(true); else this.body.list.scrollBy({ top: nav.dy * 70 }); }
@@ -153,6 +159,7 @@ export class GameMenu {
     this.input.gameplay = false;
     this.el.hidden = false;
     document.body.classList.add("menu-open");
+    this.h.mirror?.show(false);
     this.place.restart(this.left);
     this.left = false;
     this.drawnTab = this.drawnBody = this.mapped = "";
@@ -164,6 +171,36 @@ export class GameMenu {
     this.shown = false;
     this.el.hidden = true;
     document.body.classList.remove("menu-open");
+    this.h.mirror?.show(false);
+  }
+
+  /** The wardrobe: told where there's room for you, and what's being chosen; the right stick turns you and comes nearer. */
+  private mirrored(dt: number): void {
+    const m = this.h.mirror, p = this.place;
+    if (!m) return;
+    m.show(p.tab.id === "wardrobe");
+    if (!m.on) return;
+    const r = this.you.getBoundingClientRect(), s = this.input.padStick("R");
+    m.box = { x: r.left, y: r.top, w: r.width, h: r.height };
+    m.see(lookFor(p.row?.id ?? (p.entry?.rows?.length ? (p.entry.id === "wardrobe.clothes" ? undefined : p.entry.rows.find((q): q is PickRow => q.kind !== "note" && !q.hidden?.())?.id) : undefined)));
+    if (Math.abs(s.x) > Math.abs(s.y)) m.turn(s.x * dt * 3.2); else if (s.y) m.zoom(-s.y * dt * 1.6);
+  }
+
+  /** dragged, you turn; the wheel, or two fingers, come nearer */
+  private turning(): void {
+    const { you } = this, m = this.h.mirror, at = new Map<number, { x: number; y: number }>();
+    if (!m) return;
+    const apart = () => { const [a, b] = [...at.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
+    you.addEventListener("pointerdown", e => { at.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { you.setPointerCapture(e.pointerId); } catch { /* (gone already) */ } });
+    you.addEventListener("pointermove", e => {
+      const was = at.get(e.pointerId);
+      if (!was) return;
+      const before = apart();
+      at.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (at.size > 1) m.zoom((apart() - before) / 220); else m.turn((e.clientX - was.x) * 0.011);
+    });
+    for (const k of ["pointerup", "pointercancel"] as const) you.addEventListener(k, e => at.delete(e.pointerId));
+    you.addEventListener("wheel", e => { e.preventDefault(); m.zoom(-Math.sign(e.deltaY) * 0.14); }, { passive: false });
   }
 
   /** close it, then do something (the game has the controls again from the next frame) */
@@ -385,7 +422,8 @@ export class GameMenu {
   /** What the keys or buttons do here, bottom right (a finger needs none). */
   private drawHints(): void {
     const d = this.input.lastDevice, p = this.place, row = p.row, changes = !!row && row.kind !== "action", slides = row?.kind === "slider", reads = p.inside && !row;
-    const key = `${d}|${this.input.padId}|${p.inside}|${changes}|${slides}|${reads}`;
+    const dress = !!this.h.mirror && p.tab.id === "wardrobe";
+    const key = `${d}|${this.input.padId}|${p.inside}|${changes}|${slides}|${reads}|${dress}`;
     if (key === this.hinted) return;
     this.hinted = key;
     const pad = d === "controller";
@@ -393,6 +431,7 @@ export class GameMenu {
       [pad ? ["↑↓"] : ["↑", "↓"], reads ? "Scroll" : "Choose"],
       ...(changes ? [[pad ? ["← →"] : ["←", "→"], "Change"]] as [string[], string][] : []),
       ...(reads || slides ? [] : [[pad ? ["A"] : ["Enter"], "Select"]] as [string[], string][]),
+      ...(dress ? [[pad ? ["RS"] : ["Drag"], "Turn round"]] as [string[], string][] : []),
       [pad ? ["LB", "RB"] : ["Q", "E"], "Tabs"],
       [pad ? ["B"] : ["Esc"], p.inside ? "Back" : "Resume"],
     ];

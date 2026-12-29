@@ -145,8 +145,8 @@ def one(fig, s, V, F, U):
     sheet(V, F, U, strap * m, "strap", (line[n // 2] - [0, 0.02, 0]) * m, u=np.linspace(0.5, 1, n))
 
 
-def sandals(w):
-    fig = w.figs["m"]
+def sandals(w, name="sandals_m", sex="m"):
+    fig = w.figs[sex]
     V, F, U = [], [], []
     for s in (1, -1):
         one(fig, s, V, F, U)
@@ -187,11 +187,12 @@ def sandals(w):
     on, t = inside("strap")
     for at in (0.16, 0.84):
         stitched(on, (t - at) * 0.7, u * 60)
-    made = w.shaped("sandals_m", "m", V, F, U, W, parts.SHOE, size, (1300, 420, 150), ao=(0.35, 0.65), metres=0.28)
+    made = w.shaped(name, sex, V, F, U, W, parts.SHOE, size, (1300, 420, 150), ao=(0.35, 0.65), metres=0.28)
     on, t = inside("bed")
     c = np.where(on, c * 0.95, c)
     lin = np.clip(bake.linear(made.colour) * c[..., None], 0, 1)
     made.colour = bake.srgb(lin)
     mx = 0.28 / size[0]
+    made.tile = "sandals_m"    # (hers and his from one picture)
     made.normal = bake.encode_normal(np.clip(np.stack([-np.gradient(h, axis=1), -np.gradient(h, axis=0)], -1) / mx, -0.7, 0.7))
     return made

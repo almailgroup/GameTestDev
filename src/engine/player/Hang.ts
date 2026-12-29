@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { solveTwoBone, type Limb } from "../animation/FootIK";
+import { handsOf } from "../animation/Hands";
+import { orientHand } from "../animation/Seated";
 import type { Character } from "../character/Character";
 import type { Ledge, RayProbe } from "./Mantle";
 import { TraversalMove, type TraversalClip } from "./Traversal";
@@ -18,7 +20,7 @@ const HAND = 0.26;
 /** how far to a side of him the edge must go on, m */
 const SPAN = 0.34;
 const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
-const A = new THREE.Vector3(), T = new THREE.Vector3(), L = new THREE.Vector3(), Q = new THREE.Quaternion();
+const A = new THREE.Vector3(), E = new THREE.Vector3(), T = new THREE.Vector3(), L = new THREE.Vector3(), Q = new THREE.Quaternion();
 
 /** The climb that hangs by the hands, among the ones that are loaded. */
 export function hangClip(clips: readonly TraversalClip[]): TraversalClip | null {
@@ -125,7 +127,7 @@ export class Hang {
   /** Put back what `pose` turned (before the clip's drawn again: a still clip writes nothing). */
   undo(): void { for (const [b, q] of this.was) b.quaternion.copy(q); this.was.length = 0; }
 
-  /** Over the clip: each hand stays on the edge till it's its turn to go, and the legs hang behind the way he's going. */
+  /** Over the clip: each hand laid on the top, over the edge, where it stays till it's its turn to go; and the legs hang behind the way he's going. */
   pose(dt: number, on: number): void {
     if (on < 0.01) return;
     const keep = (b: THREE.Bone) => this.was.push([b, b.quaternion.clone()]);
@@ -143,11 +145,15 @@ export class Hang {
       if (g.t < 1) { g.t = Math.min(1, g.t + dt / HAND); const u = g.t; g.at = g.from + (g.to - g.from) * (u * u * (3 - 2 * u)); }
       // (the one ahead goes first, then the one behind comes after it)
       else if (other.t >= 1 && Math.abs(off) > REACH * ((i === 1) === off > 0 ? 0.35 : 0.75)) { g.from = g.at; g.to = this.along + Math.sign(off) * REACH * 0.55; g.t = 0; }
-      const lift = Math.sin(Math.PI * g.t) * 0.06 * (g.t < 1 ? 1 : 0), d = (g.at - this.along) * on;
-      if (Math.abs(d) < 1e-4 && !lift) return;
+      const lift = Math.sin(Math.PI * g.t) * 0.06 * (g.t < 1 ? 1 : 0), d = g.at - this.along, n = this.ledge.normal, e = this.ledge.edge, z = this.c.scale;
       for (const b of [g.limb.thigh, g.limb.calf, g.limb.foot]) keep(b as THREE.Bone);
-      g.wrist.getWorldPosition(T).addScaledVector(this.side, d).addScaledVector(UP, lift * on);
-      solveTwoBone(g.limb, T, A.copy(left).multiplyScalar(i ? -1 : 1));
+      // (the clip's own hands are over a ledge a hand higher, and further on: over this one they lay on the air)
+      g.wrist.getWorldPosition(T);
+      E.copy(T).addScaledVector(n, 0.004 * z - (T.x - e.x) * n.x - (T.z - e.z) * n.z).addScaledVector(this.side, d);
+      E.y = e.y + 0.028 * z + lift;
+      solveTwoBone(g.limb, T.lerp(E, on), A.copy(left).multiplyScalar(i ? -1 : 1));
+      orientHand(g.wrist, i ? "r" : "l", E.copy(n).negate(), A.set(0, -1, 0), on);
+      handsOf(this.c).pose(i ? 1 : 0, "flat", on, 0, 1.7);
     });
   }
 }

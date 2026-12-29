@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import { newSample, seatedScript, type BoardSample } from "../../../engine/animation/Boarding";
+import { BACK_AT, newSample, seatedScript, type BoardSample, type Seat } from "../../../engine/animation/Boarding";
 import { SteeringHands, type HandHold } from "../../../engine/animation/Seated";
+import type { Character } from "../../../engine/character/Character";
 import type { FollowCamera } from "../../../engine/core/FollowCamera";
 import { LAYER_FOLLOW, LAYER_GHOST, type PhysicsWorld } from "../../../engine/physics/PhysicsWorld";
 import type { Player } from "../../../engine/player/Player";
@@ -36,16 +37,49 @@ export interface RideWorld {
 
 /** the back seat behind the front one, m; how far the knees are from the hips there; and how much lower the roof is */
 const BEHIND = 0.84, LEGS = 0.46, LOWER = 0.05;
+/** where the car's own back seat's been measured, the feet are a little further, under the seat in front */
+const UNDER = 0.52;
 /** both hands lying in the lap */
 class Lap extends SteeringHands { override hand(_i: 0 | 1): HandHold { return LAP; } }
 const LAP: HandHold = { angle: 0, lift: 0, grip: 0.18, rest: 1 };
 
 const P = new THREE.Vector3(), V = new THREE.Vector3(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
-/** The cabin as it is round the back seat on the other side from the driver. */
+/** the back seat on the other side from the driver, if the car's model has one that's been measured */
+const measured = (parts: CabinParts): Seat | undefined => parts.cabin.seats?.find(s => s.row === 1 && s.side < 0);
+
+/** The cabin as it is round the back seat on the other side from the driver: the seat its model has, or else about where one is. */
 export function backSeat(parts: CabinParts): CabinParts {
-  const c = parts.cabin, hip: [number, number, number] = [-Math.max(0.3, Math.abs(c.hip[0])), c.hip[1] + 0.02, c.hip[2] - BEHIND];
-  return { cabin: { ...c, style: "step", hip, feet: [hip[0] + 0.02, c.feet[1], hip[2] + LEGS], roof: c.roof - LOWER, over: undefined, door: undefined, handle: undefined }, handleOut: null, gripIn: null };
+  const c = parts.cabin, there = measured(parts), at = { ...c, style: "step" as const, over: undefined, door: undefined, handle: undefined, seats: undefined };
+  if (there) {
+    // (the floor's the same both sides of the car: under one of them there may be the seat's rail)
+    const floor = Math.min(...c.seats!.filter(s => s.row === 1).map(s => s.feet[1]));
+    return { cabin: { ...at, hip: [...there.hip], feet: [there.hip[0], Math.max(floor, there.hip[1] - 0.42), there.hip[2] + UNDER], roof: there.roof }, handleOut: null, gripIn: null };
+  }
+  const hip: [number, number, number] = [-Math.max(0.3, Math.abs(c.hip[0])), c.hip[1] + 0.02, c.hip[2] - BEHIND];
+  return { cabin: { ...at, hip, feet: [hip[0] + 0.02, c.feet[1], hip[2] + LEGS], roof: c.roof - LOWER }, handleOut: null, gripIn: null };
+}
+
+/**
+ * How far forward of the clip's own slouch they sit there, radians: enough for the shoulders and the head to be
+ * against the seat's back and not in it (as the traffic's own passengers do: Riders.ts `settle`). `pose` sits them with a lean.
+ */
+export function sitUp(parts: CabinParts, c: Character, rig: VehicleRig, pose: (lean: number, dt: number) => void): number {
+  const seat = measured(parts), back = seat?.back ?? [seat ? seat.hip[2] - 0.2 : parts.cabin.hip[2] - BEHIND - 0.2, seat ? seat.hip[2] - 0.26 : parts.cabin.hip[2] - BEHIND - 0.26];
+  const hip = seat?.hip[1] ?? parts.cabin.hip[1], bones = [c.bone("neck_01"), c.bone("Head")], TRY = 0.2;
+  const short = bones.map(() => [0, 0]);
+  // (sat down first: what they were doing a moment ago is still in their back)
+  for (let i = 0; i < 8; i++) pose(0, 0.1);
+  for (const k of [0, 1]) {
+    pose(k * TRY, 1 / 60);
+    bones.forEach((b, i) => {
+      if (!b) return;
+      rig.root.worldToLocal(b.getWorldPosition(P));
+      const up = Math.max(BACK_AT[0] - 0.1, Math.min(BACK_AT[1] + 0.06, P.y - hip));
+      short[i]![k] = back[0]! + ((back[1]! - back[0]!) / (BACK_AT[1] - BACK_AT[0])) * (up - BACK_AT[0]) + 0.095 * c.scale - P.z;
+    });
+  }
+  return Math.min(0.55, Math.max(...short.map(([a, b]) => (a! <= 0 ? 0 : a! - b! > 0.005 ? (TRY * a!) / (a! - b!) : TRY))));
 }
 
 export class Ride {
@@ -55,7 +89,7 @@ export class Ride {
   private body: DriverBody | null = null;
   private rig: VehicleRig | null = null;
   private seat: { parts: CabinParts; sample: BoardSample } | null = null;
-  private readonly driving: Driving = { wheel: 0, hands: new Lap(), throttle: 0, brake: 0, look: 0 };
+  private readonly driving: Driving = { wheel: 0, hands: new Lap(), throttle: 0, brake: 0, look: 0, free: true };
   private readonly eyes: SeatCam;
   private readonly chase: ChaseCam;
   private readonly feel = new CamFeel();
@@ -129,7 +163,9 @@ export class Ride {
       if (got) {
         const parts = backSeat(got.parts);
         this.rig = got.rig;
-        this.seat = { parts, sample: seatedScript(parts.cabin, personOf(player.character)).sample(1, newSample()) };
+        const sample = seatedScript(parts.cabin, personOf(player.character)).sample(1, newSample()), { rig } = got;
+        this.seat = { parts, sample };
+        sample.tilt.set(0, sitUp(got.parts, player.character, rig, (lean, step) => { sample.tilt.set(0, lean); this.body!.pose(step, rig, parts, sample, this.driving); player.character.root.updateMatrixWorld(true); }));
       }
     }
     player.move.heading = c.yaw;

@@ -52,6 +52,8 @@ export interface LifeProbes {
   known?: (x: number, z: number) => boolean;
   /** dry land? (everywhere, if not given) */
   land?: (x: number, z: number) => boolean;
+  /** ground nobody's to be on (an airfield inside its fence)? nobody goes or runs in, no place there is anybody's, and whoever's got there all the same is gone */
+  shut?: (x: number, z: number) => boolean;
   /** raised paving beside a kerb? (a town whose sidewalks are; none, if not given) */
   paved?: (x: number, z: number) => boolean;
   /** the traffic: what to look out for before crossing a road, and the lights that hold it */
@@ -183,6 +185,8 @@ export interface Task {
   goal?: Goal;
   stuck?: number;
   thinking?: boolean;
+  /** in a mosque: they were there for a prayer, and it's over */
+  prayed?: boolean;
   /** a door: going in, or coming out */
   out?: boolean;
   door?: Door;
@@ -317,7 +321,7 @@ export class CityLife implements Director {
     this.router = new Router(this.net, foot, (ax, az, bx, bz) => this.way(ax, az, bx, bz));
     if (foot) foot.onChange = (x0, z0, x1, z1) => this.net.invalidate(x0, z0, x1, z1);
     this.footing = {
-      gap: (x, z) => (probes.land && !probes.land(x, z) ? 0 : foot ? foot.gap(x, z) : this.clear(x, z) ? 1 : 0),
+      gap: (x, z) => ((probes.land && !probes.land(x, z)) || probes.shut?.(x, z) ? 0 : foot ? foot.gap(x, z) : this.clear(x, z) ? 1 : 0),
       road: (x, z) => !!this.net.onRoad(x, z, 0),
     };
     this.social = new Social(crowd, this, this.rnd);
@@ -329,6 +333,7 @@ export class CityLife implements Director {
     if (crossings.length) this.net.addCrossings(crossings);
     if (roads.length) this.net.add(roads);
     for (const h of hangouts) {
+      if (this.probes.shut?.(h.x, h.z)) continue;
       const key = cellKey(Math.floor(h.x / CELL), Math.floor(h.z / CELL)), list = this.places.get(key);
       const p: Place = { h, what: whatOf(h), who: [], checked: false, ok: false, x: h.x, z: h.z, let: -99, inside: 0, turnAt: 0, failed: 0, later: 0 };
       if (list) list.push(p); else this.places.set(key, [p]);
@@ -384,7 +389,7 @@ export class CityLife implements Director {
   /** Can someone stand at (x, z)? Not in the sea, on a wall, a car or a counter, or inside a building (under a roof is fine). */
   clear(x: number, z: number): boolean {
     const pr = this.probes;
-    if (pr.land && !pr.land(x, z)) return false;
+    if ((pr.land && !pr.land(x, z)) || pr.shut?.(x, z)) return false;
     if (this.foot) return this.foot.gap(x, z) >= 0.3;
     const base = pr.floor(x, z), low = pr.ground(x, z, base + 1.9, 2.6);
     if (!low || low.y > base + 0.45) return false;
@@ -512,11 +517,22 @@ export class CityLife implements Director {
     if (this.tickIn <= 0) {
       this.tickIn = 0.25;
       for (const p of this.live) this.tick(p);
-      for (const w of people) { const t = w.away ? task(w) : undefined; if (t?.kind === "inside" && now >= t.until && !(t.at!.what === "mosque" && this.pull.pray)) this.comeOut(w, t); }
+      // (in a mosque they stay through the prayer: and whoever's there early waits for it, rather than walk out again before
+      // the call. But not whoever's still in there from the last one, waiting their turn at the door: a full mosque takes
+      // longer to empty than the next call is off, and half of Maghrib's stood in there till Isha)
+      const early = this.pull.go > 0;
+      for (const w of people) {
+        const t = w.away ? task(w) : undefined;
+        if (t?.kind !== "inside") continue;
+        const mosque = t.at!.what === "mosque";
+        if (mosque && this.pull.pray) t.prayed = true;
+        if (now >= t.until && !(mosque && (this.pull.pray || (early && !t.prayed)))) this.comeOut(w, t);
+      }
       this.watchLights();
     }
   }
 
+  private hourSaid = NaN;
   /** The hour, and how fast the day's going (for how early people set out for the prayers). */
   private clockOn(dt: number, hour: number): void {
     this.hour = hour;
@@ -527,7 +543,10 @@ export class CityLife implements Director {
     let d = hour - this.hourWas;
     if (d < -12) d += 24;
     // (the clock set by hand, or stood still: a day of 48 minutes)
-    if (d > 1e-4 && d < 0.5) this.hourSecs = this.hourAt / d; else this.hourSecs = 120;
+    // (and a pace is believed once it's been seen twice running: a clock that skipped a few seconds isn't a quicker day, and sent people off to the next prayer early)
+    const secs = d > 1e-4 && d < 0.5 ? this.hourAt / d : 120;
+    if (Number.isNaN(this.hourSaid) || Math.abs(secs - this.hourSaid) < 0.1 * secs) this.hourSecs = secs;
+    this.hourSaid = secs;
     this.hourWas = hour;
     this.hourAt = 0;
   }
@@ -636,6 +655,7 @@ export class CityLife implements Director {
     const crowd = this.crowd, now = crowd.now;
     if (w.away || crowd.busy(w)) return;
     const t = task(w), p = w.c.root.position;
+    if (!w.floored && t?.kind !== "serve" && this.probes.shut?.(p.x, p.z)) { this.retire(w); return; }
     if (!t) { this.think(w); return; }
     // walking but getting nowhere (someone's standing where they're headed, or there's no way through after all)
     if (w.mode !== "walk" || w.hold || w.ghost || !t.was || Math.hypot(p.x - t.was[0], p.z - t.was[1]) > 0.5) t.was = [p.x, p.z, now];
@@ -1706,6 +1726,8 @@ export class CityLife implements Director {
     if (far < 60 && seen(this.view, d.ix, d.iz) && !this.hidden(d.ix, d.iz)) { this.keptIn(w, t); return false; }
     p.inside = Math.max(0, p.inside - 1);
     this.tally.outs++;
+    // (and somebody who's just prayed goes about their evening: with a quick day people are already setting out for the next one, and they'd turn round on the step)
+    if (t.prayed && this.pull.go > 0) for (const o of this.crowd.people) if (o === w || (w.party && o.party === w.party)) this.heard.set(o, { for: this.pull.next, at: now });
     // (whoever went in comes out; or it's somebody who was in there all along; on the floor in there, not the pavement's)
     this.crowd.place(w, d.ix, d.iz, d.yaw + Math.PI, real?.floor(d.ix, d.iz, front) ?? this.probes.floor(d.fx, d.fz), t.self ? "same" : placeOf(p));
     this.out++;

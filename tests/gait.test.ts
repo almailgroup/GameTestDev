@@ -121,6 +121,8 @@ describe("how somebody goes about", () => {
     const robed = all.filter((_, i) => i % 5 > 2);
     expect(share(robed, m => m.own === "beads")).toBeGreaterThan(0.12);
     expect(share(robed, m => m.own === "beads")).toBeLessThan(0.4);
+    // (whoever's known to have beads on him has those, unless he's out for a run)
+    for (let i = 0; i < 50; i++) { const m = mannerOf(i * 7919 + 13, { robed: true, beads: true }); expect(m.own).toBe(m.kind === "jogger" ? null : "beads"); }
     // (beads are a man's: in a dishdasha mostly, in anything else only the older and far fewer of them; nobody out for a run has anything in their hands)
     expect(all.some((m, i) => m.own === "beads" && i % 5 < 2)).toBe(false);
     const plain = all.filter((_, i) => i % 5 === 2);

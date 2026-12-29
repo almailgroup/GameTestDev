@@ -2,6 +2,7 @@ import { SEAT } from "../../../engine/character/seat";
 import type { CityLife } from "../../../playground/crowd/CityLife";
 import type { Crowd } from "../../../playground/crowd/Crowd";
 import type { FootMap } from "../../../playground/crowd/footmap";
+import { airside } from "../../../world/real/airfield/airside";
 import type { Spot } from "../world";
 
 /**
@@ -42,10 +43,12 @@ export class Extra {
 export class Extras {
   constructor(private readonly crowd: Crowd, private readonly floorAt: (x: number, z: number) => number, private readonly lend: CityLife["lend"] = () => null) {}
 
-  /** Somebody to stand at a place (null: there's nobody to be had; ask again). `men`: only a man will do. */
-  come(at: Spot, face: number, o: { carry?: "bag" | null; men?: boolean; as?: Dress } = {}): Extra | null {
+  /** Somebody to stand at a place (null: there's nobody to be had; ask again). `men`, `women`: only a man will do, or only a woman. */
+  come(at: Spot, face: number, o: { carry?: "bag" | null; men?: boolean; women?: boolean; as?: Dress } = {}): Extra | null {
     const { crowd } = this;
-    const fits = (p: Walker) => p.persona.kind !== "jogger" && (!o.men || p.c.params.sex !== "female");
+    // (nobody comes in at the airfield's fence: they wait till you're out of it)
+    if (airside(at.x, at.z)) return null;
+    const fits = (p: Walker) => p.persona.kind !== "jogger" && (!o.men || p.c.params.sex !== "female") && (!o.women || p.c.params.sex === "female");
     // (of those at home; in a busy street nobody is: then somebody from round the corner)
     const w = crowd.people.find(p => p.away && !p.task && p.mode !== "held" && p.mode !== "lineup" && fits(p)) ?? this.lend(fits);
     if (!w) return null;

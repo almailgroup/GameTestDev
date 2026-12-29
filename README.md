@@ -189,6 +189,9 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   highways and the causeway, bump into buildings, barriers and traffic, knock people over, and stop
   at the water's edge. The traffic brakes for you; headlights light the road at night; a chase
   camera follows, swinging round late into a corner, so the car shows its side, and back behind it after.
+  Some winter camps hire out dune buggies and quad bikes (`src/game/camp/SandHire.ts`), and two have a
+  field of real dunes beside them (`src/world/real/dunes.ts`): deep sand that wheels sink in, that
+  takes a run to climb, and that keeps tracks for some minutes; a car dug in can be dug out.
 - **Kuwaiti number plates** (`src/world/traffic/plates.ts`) on every vehicle, front and back: the real
   ones' design, sizes and codes, each with a random number of its own that it keeps when it's taken,
   and a lamp over the back one at night. One draw call for a whole street's.
@@ -229,7 +232,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `Scroll` | Camera nearer or further |
 | `Click` | Punch |
 | `Q`, `Right mouse` | Aim (hold); the right button with mouse look on |
-| `E` | Open a door, use a lift, get in a vehicle, push one from behind, pick things up, read a menu or a plaque, sit down, lean on a wall or a rail, board the ferry |
+| `E` | Open a door, use a lift, get in a vehicle, push one from behind, pick things up, read a menu or a plaque, sit down, take the glass you're offered, put wood on a camp's fire, hire a buggy, dig a stuck car out of the sand, lean on a wall or a rail, board the ferry |
 | `V` | First person, or from behind |
 | `B` | Bring a vehicle |
 | `M` | Phone |
@@ -374,7 +377,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | B | Guard: up just as a punch comes, it's turned aside; with the stick, a step out of the way; held near the police, hands up; tapped by a wall, keep close along it; carrying something, put it down; hanging from an edge, let go |
 | LT | Aim (hold) |
 | Touchpad, LB | First person, or from behind |
-| Y | Open a door, use a lift, get in a vehicle, push one from behind, pick things up, read a menu or a plaque, sit down, lean on a wall or a rail, board the ferry |
+| Y | Open a door, use a lift, get in a vehicle, push one from behind, pick things up, read a menu or a plaque, sit down, take the glass you're offered, put wood on a camp's fire, hire a buggy, dig a stuck car out of the sand, lean on a wall or a rail, board the ferry |
 | D-pad up | Phone; in a lift, a floor up |
 | D-pad left | Use what's to hand from your pocket; held, choose with the right stick |
 | D-pad right | Your last gesture (a wave to start with); held, choose with the right stick |
@@ -509,7 +512,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Gesture | Wave, thumbs up, one moment, and others |
 | Greet, Ask, Sorry | By whoever you walk up to |
 | Block, Push | In a fight; Block held near the police, hands up |
-| Get in, Open | There when a vehicle, a door, a seat or a rail is |
+| Get in, Open | There when a vehicle, a door, a seat, a glass held out to you, a fire or a rail is |
 
 | In the water | |
 | --- | --- |
@@ -721,8 +724,8 @@ The people (`public/assets/characters/people/`) have bodies, faces and much of t
 [MakeHuman](https://static.makehumancommunity.org) (CC0), and these pieces licensed under
 [CC BY](https://creativecommons.org/licenses/by/4.0/), refitted, re-draped and simplified:
 
-- Two hijabs, by [lam_m_zack](https://sketchfab.com/lam_m_zack) and [JMUHIST (witmerad)](https://sketchfab.com/witmerad), on Sketchfab
-- Trousers by [Mindfront](http://www.makehumancommunity.org/node/1497), a long tunic by [janexx](http://www.makehumancommunity.org/node/2767), running shoes by [punkduck](http://www.makehumancommunity.org/node/570), and a long hairstyle ([2816](http://www.makehumancommunity.org/node/2816)) and a man's quiff ([1639](http://www.makehumancommunity.org/node/1639)) by Elvaerwyn, from the MakeHuman Community
+- A hijab, by [JMUHIST (witmerad)](https://sketchfab.com/witmerad), on Sketchfab
+- Trousers, a [cardigan](http://www.makehumancommunity.org/node/1528) and [dress](http://www.makehumancommunity.org/node/620) [shoes](http://www.makehumancommunity.org/node/619) by [Mindfront](http://www.makehumancommunity.org/node/1497), [trousers](http://www.makehumancommunity.org/node/1796), a [shirt and tie](http://www.makehumancommunity.org/node/1799) and an [open shirt](http://www.makehumancommunity.org/node/1800) by Elvaerwyn, a long tunic by [janexx](http://www.makehumancommunity.org/node/2767), and running shoes, [slip-ons](http://www.makehumancommunity.org/node/438) and [jeans](http://www.makehumancommunity.org/node/1655) by [punkduck](http://www.makehumancommunity.org/node/570), from the MakeHuman Community
 
 Each piece's own page, maker and licence is in
 [`public/assets/characters/people/CREDITS.md`](public/assets/characters/people/CREDITS.md).

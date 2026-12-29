@@ -6,6 +6,7 @@ import { MODELS, catalogModel, type CatalogModel } from "./catalog";
 import { fetchRetry } from "../real/fetchRetry";
 import { PART, type LampSpot, type Part, type V3 } from "./carMesh";
 import { cyberMade, cyberSource, loadCybertruck } from "./cybertruck";
+import { sandMade } from "./sandCars";
 import { fitPlates, plateSpot, type PlateSpot } from "./plates";
 import { WHEEL_DETAIL, type WheelLevel, type WheelSpot } from "./wheels";
 import { carEnvMap } from "./carSky";
@@ -136,6 +137,7 @@ export const modelsHeld = (): string[] => [...sources.keys()];
 export function modelReady(id: string): boolean {
   const m = catalogModel(id);
   if (!m) return false;
+  if (m.format === "made") return true;
   return m.format === "cyber" ? !!cyberSource() : sources.has(id);
 }
 
@@ -193,6 +195,7 @@ export function loadModel(id: string, gently = first !== null): Promise<boolean>
   if (was) return was;
   const m = catalogModel(id);
   if (!m) return Promise.resolve(false);
+  if (m.format === "made") return Promise.resolve(true);
   let p: Promise<boolean>;
   if (m.format === "cyber") p = loadCybertruck(modelUrl(m, "file")).finally(() => { cyberSettled = true; });
   else p = fetchModel(m, gently).catch(e => {
@@ -397,6 +400,12 @@ export function modelLods(id: string): ModelLods | null {
     l = { geometries: [c.far, c.far, c.far], wheels: c.spots.map(w => ({ ...w })), lamps: c.lamps, plates: [at, at, at] };
     c.far.userData.cabin = cabinRow(id, c.far, m.size);
     lodsOf.set(id, l);
+    return l;
+  }
+  if (m?.format === "made") {
+    // (made here: nothing to fetch; no number plates on a camp's own)
+    const c = sandMade(id)!;
+    lodsOf.set(id, l = { geometries: c.lods, wheels: c.spots.map(w => ({ ...w })), lamps: c.lamps, plates: [[], [], []] });
     return l;
   }
   const src = sources.get(id);

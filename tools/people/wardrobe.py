@@ -1,6 +1,7 @@
 """What people are made of: every piece's recipe. Each makes a Part (parts.py) and its pictures."""
 import glob
 import os
+import types
 import numpy as np
 from scipy import ndimage
 from scipy.spatial import cKDTree
@@ -37,12 +38,43 @@ class Made:
         self.extra = extra or {}
 
 
+def lips_edge(hole, at):
+    """the points round the opening of the mouth's inside, in order: the free edge of its faces that's furthest forward"""
+    e, n = np.unique(np.sort(np.array([[q[k], q[k - 1]] for q in hole for k in range(len(q))]), 1), axis=0, return_counts=True)
+    to = {}
+    for a, b in e[n == 1].tolist():
+        to.setdefault(a, []).append(b)
+        to.setdefault(b, []).append(a)
+    loops, left = [], set(to)
+    while left:
+        a = min(left)
+        loop = [a]
+        left.discard(a)
+        while True:
+            go = [b for b in to[loop[-1]] if b in left]
+            if not go:
+                break
+            loop.append(go[0])
+            left.discard(go[0])
+        loops.append(loop)
+    return np.array(max(loops, key=lambda l: at[l][:, 2].mean()))
+
+
 class Wardrobe:
     def __init__(self, mpfb, packs, sketchfab, rig_json, cache, say):
         self.packs, self.sketchfab, self.cache, self.say = packs, sketchfab, cache, say
         self.figs, self.poses = figure.load(os.path.join(mpfb, "data"), rig_json)
         self.base = self.figs["m"].base
-        self.memo = {}
+        self.memo, self.fines = {}, {}
+        self.allowed()
+
+    def allowed(self):
+        """what the pictures of skin and the models may be used under (the clothes are asked as each is opened: mh.Clothes)"""
+        for f in [self.system("skins", s) for of in faces.SKINS.values() for s in of] + [os.path.join(self.packs, "skins02_cc0", "skins", "mindfront_aksel_skin", "Aksel_Skin_NRM.png")]:
+            mh.licence(f)
+        import outfits
+        for uid in outfits.MODELS:
+            mh.model_licence(os.path.join(self.sketchfab, uid, "model.glb"))
 
     def clothes(self, name):
         f = glob.glob(os.path.join(self.packs, "*", "*", name, "*.mhclo"))
@@ -55,68 +87,126 @@ class Wardrobe:
 
     # ---------------------------------------------------------------- skin
 
-    def skin(self, sex):
-        """head, neck, hands, feet and the rest of the body; what clothes cover is left out person by person"""
-        fig = self.figs[sex]
-        base = self.base
+    def fine(self, sex):
+        """the skin with every quad cut in four and rounded (Catmull and Clark's way, as MakeHuman's own pictures
+        of it are): the figure's points, as it stands and at rest, weights and moves, all carried along alike"""
+        if sex in self.fines:
+            return self.fines[sex]
+        fig, base = self.figs[sex], self.base
         keep, uvs, face = [], [], []
-        for q in base.group_faces("body"):
+        shut = lambda q, lo, hi: (hi[0] < 0.16 and lo[1] > 0.35 and hi[1] < 0.47) or (lo[0] > 0.75 and lo[1] > 0.855)
+        pad = lambda q: fig.hand[[c[0] for c in q]].max() >= 0.01
+        # (that pad last: a thinned face depends on the order it's gone through in)
+        for q in sorted(base.group_faces("body"), key=lambda q: bool(shut(q, *(f(base.vt[[c[1] for c in q]] * [1, -1] + [0, 1], 0) for f in (np.min, np.max))) and pad(q))):
             uv = base.vt[[c[1] for c in q]] * [1, -1] + [0, 1]
             lo, hi = uv.min(0), uv.max(0)
-            if (hi[0] < 0.16 and lo[1] > 0.35 and hi[1] < 0.47) or (lo[0] > 0.75 and lo[1] > 0.855):
-                continue  # inside the eye sockets and the mouth
+            # (inside the eye sockets and the mouth; not the pad of the left middle finger, which lies beside the mouth's)
+            if shut(q, lo, hi) and not pad(q):
+                continue
             # (the left arm's piece reaches in beside it)
             f = lo[0] > 0.634 and hi[1] < 0.862 and fig.neck[[c[0] for c in q]].mean() > 0.3
             keep.append([c[0] for c in q])
-            r = 0 if f else 3 if hi[1] < 0.862 else 1 if lo[0] > 0.355 else 2
+            # (which picture it's in: by what it is, as the pieces lie among each other)
+            low = fig.st.v[[c[0] for c in q]][:, 1].max() < 0.16
+            is_hand = fig.hand[[c[0] for c in q]].mean() > 0.2 and lo[1] > 0.799
+            r = 0 if f else 1 if is_hand else 2 if (low and lo[1] > 0.828) or (hi[1] >= 0.862 and lo[0] <= 0.355) else 3 if hi[1] < 0.862 else 1
             uvs.append((faces.face_uv(uv) if f else faces.area_uv(uv, REGIONS[r])) + [2 * r, 0])
             face.append(f)
-        n = len(fig.rest)
-        P = Part(f"skin_{sex}", sex, fig.rest, keep, uvs, fig.w, SKIN, "skin", pose=fig.easy,
-                 moves={k: fig.shape[k]["rest"] - fig.rest for k in fig.shape})
+        cols = dict(easy=fig.easy, stand=fig.st.v, w=fig.w, neck=fig.neck[:, None], hand=fig.hand[:, None], arm=fig.arm[:, None], leg=fig.leg[:, None],
+                    **{"move_" + k: fig.shape[k]["rest"] - fig.rest for k in fig.shape}, **{f"face_{i}": m for i, m in enumerate(faces.face_moves(fig))}, **{f"mime_{i}": m for i, m in enumerate(faces.mime_moves(fig))})
+        n = [c.shape[1] for c in cols.values()]
+        whole = keep, uvs
+        v, keep, uvs, _ = cloth.subdivide(np.concatenate(list(cols.values()), 1), keep, uvs)
+        o = types.SimpleNamespace(faces=[list(map(int, q)) for q in keep], uvs=uvs, whole=whole)
+        for k, c in zip(cols, np.split(v, np.cumsum(n)[:-1], 1)):
+            setattr(o, k, c[:, 0] if c.shape[1] == 1 else c)
+        o.w = np.clip(o.w, 0, None)
+        o.w /= np.maximum(1e-9, o.w.sum(1, keepdims=True))
+        o.rest = fig.st.rest(o.easy, o.w, fig.easy_mats)
+        o.moves = {k: getattr(o, "move_" + k) for k in fig.shape}
+        o.ways = faces.lips_shut(fig, o.stand, o.faces, [getattr(o, f"face_{i}") for i in range(len(faces.FACES))])
+        o.mime = faces.mimes(o.stand, [o.mime_0, o.mime_1, o.mime_2], self.eye_middles(sex, True), self.hinge(sex)) * np.clip(o.neck * 1.15 - 0.15, 0, 1)[:, None]
+        self.fines[sex] = o
+        return o
+
+    def skin(self, sex):
+        """head, neck, hands, feet and the rest of the body; what clothes cover is left out person by person"""
+        fig, o = self.figs[sex], self.fine(sex)
+        P = Part(f"skin_{sex}", sex, o.rest, o.faces, o.uvs, o.w, SKIN, "skin", pose=o.easy, moves=o.moves)
+        P.leg = o.leg[P.src]
         P.region = np.floor(P.uv[:, 0] / 2 + 0.25).astype(int)
         P.uv[:, 0] -= 2 * P.region
         on_face = P.region == 0
         folded = self.lid_edges(P, on_face)
         P.lid_rim = np.unique(folded[1])
+        P.mime = o.mime[P.src]
+        P.mime[folded[0]] = P.mime[folded[1]]
         P.flags = np.where(on_face, FLAG_FACE, 0)
         # which part of the body each triangle is, thinned on its own (joined along unthinned edges)
-        hand, neck, y = fig.hand[P.src], fig.neck[P.src], fig.st.v[P.src, 1]
+        hand, neck, y = o.hand[P.src], o.neck[P.src], o.stand[P.src, 1]
         region = np.where(neck > 0.5, 0, np.where(hand > 0.5, 1, np.where(y < 0.13, 2, 3)))
         tr = region[P.tris].max(1)
         # the lids and what's round them keep nearly all theirs: it's there a face is looked at
-        at, eye = fig.st.v[P.src], faces.landmarks(fig)["eye"]
+        at, eye = o.stand[P.src], faces.landmarks(fig)["eye"]
         lids = (np.abs(at[:, 1] - eye) < 0.017) & (np.abs(np.abs(at[:, 0]) - 0.033) < 0.022) & (at[:, 2] > 0.08)
         tr[lids[P.tris].all(1) & (tr == 0)] = 4
         nrm = P.shade(P.tris)
+        # (a nail's cut edge is the picture's: thinned, the body's own left dents of light across the plate)
+        tips = o.w[P.src][:, [i for i, n in enumerate(fig.skel.names) if n.startswith(("thumb", "index", "middle", "ring", "pinky")) and "_03_" in n]].sum(1)
+        ends = np.nonzero(tips > 0.5)[0]
+        near = cKDTree(P.pose[ends]).query_ball_point(P.pose[ends], 0.005)
+        was = nrm[ends]
+        for i, js in zip(ends, near):
+            k = np.exp(-(np.linalg.norm(P.pose[ends[js]] - P.pose[i], axis=1) / 0.0022) ** 2) * np.maximum(0, was[js] @ nrm[i])
+            to = k @ was[js]
+            to = nrm[i] + (to / np.linalg.norm(to) - nrm[i]) * min(1, (tips[i] - 0.5) / 0.35)
+            nrm[i] = to / np.linalg.norm(to)
         P.set_normals(nrm, fig.easy_mats)
+        # (further off, thinned from the quads as they were: the fine ones round the lids are too many knots to undo)
+        key = lambda i, u: (int(i), *np.round(np.asarray(u) * 16384).astype(int))
+        at_ = {key(i, u): k for k, (i, u) in enumerate(zip(P.src, P.uv + np.stack([2 * P.region, 0 * P.region], 1)))}
+        whole = np.array([[at_[key(q[j], u[j])] for j in (0, k, k + 1)] for q, u in zip(*o.whole) for k in range(1, len(q) - 1)])
+        P.uv = np.clip(P.uv, 0.001, 0.999)
+        tr_ = region[whole].max(1)
+        tr_[lids[whole].all(1) & (tr_ == 0)] = 4
+        # (near, the fingers' ends and the thumb are thinned on their own: round where they're seen edge on, and held up close)
+        tr[(tr == 1) & (tips[P.tris].min(1) > 0.5)] = 5
+        # (and what a wide sleeve shows of the forearm is thinned with the hand: with the body's, it had five flat sides)
+        names = fig.skel.names
+        fore = o.w[P.src][:, [i for i, n in enumerate(names) if n.startswith("lowerarm")]].sum(1) > 0.5
+        wrist = np.min([np.linalg.norm(P.pose - np.median(P.pose[(np.abs(o.w[P.src][:, names.index(f"hand_{x}")] - 0.5) < 0.2)], 0), axis=1) for x in "lr"], 0)
+        tr[(tr == 3) & (fore & (wrist < 0.12))[P.tris].all(1)] = 1
         lods = [[], [], []]
-        goal = {0: (2350, 860, 175), 1: (1560, 350, 50), 2: (700, 200, 44), 3: (2200, 760, 215), 4: (780, 240, 16)}
-        for r in range(5):
+        goal = {0: (3400, 1000, 175), 1: (2225, 500, 50), 2: (1100, 200, 44), 3: (1325, 450, 215), 4: (1200, 380, 16), 5: (1350, 0, 0)}
+        for r in range(6):
             t = P.tris[tr == r]
             others = np.unique(P.place[P.tris[tr != r]])
             lock = np.isin(P.place, others)
-            idx = t
-            for k in range(3):
+            for k in range(3 if r < 5 else 1):
+                if k < 2:
+                    idx = whole[tr_ == r] if k else t
+                    lock = np.isin(P.place, np.unique(P.place[whole[tr_ != r]])) if k else lock
+                if k == 2 and r == 4:
+                    idx = idx[~np.isin(idx, folded[0]).any(1)]  # (nobody sees the lids' own thickness from there)
                 idx = parts.simplify(P.pose, idx, nrm, goal[r][k], (0.01, 0.04, 0.2)[k], lock if k < 2 else None, (0.6, 0.6, 0.6))
                 lods[k].append(idx)
         P.lods = [np.concatenate(l) for l in lods]
         self.say("  skin", [len(l) for l in P.lods], [[len(x) for x in l] for l in lods])
-        P.faces12 = [m[P.src] for m in faces.face_moves(fig)]
+        P.faces12 = [m[P.src] for m in o.ways]
         for m in (*P.faces12, *P.moves.values()):
             m[folded[0]] = m[folded[1]]
         # the pictures
         return P, on_face
 
     def skin_made(self, sex):
-        fig = self.figs[sex]
+        fig, o = self.figs[sex], self.fine(sex)
         P, on_face = self.skin(sex)
         nrm = P.shade(P.tris)
         F = P.tris[on_face[P.tris].all(1)]
         half = lambda x: bake.Image.fromarray((np.clip(x, 0, 1) * 255 + 0.5).astype(np.uint8)).resize(MASK_SIZE, bake.Image.LANCZOS)
         B = P.tris[~on_face[P.tris].any(1)]
-        stand = fig.st.v[P.src]
-        body = parts.tree(fig.easy[:figure.BODY], fig.faces)
+        stand = o.stand[P.src]
+        body = parts.tree(o.easy, o.faces)
         ao = parts.occlusion(P.pose, nrm, [body], reach=0.10)
         pos, nor, sh, on = bake.raster(P.uv, F, FACE_SIZE, stand, nrm, ao[:, None])
         nor = bake.unit(nor)
@@ -156,6 +246,13 @@ class Wardrobe:
             c = c / np.maximum(0.4, lit / np.median(lit[cheeks]))[..., None] ** 0.75
             near = np.stack([ndimage.gaussian_filter(np.where(on, c[..., k], 0), 18) / np.maximum(1e-3, soft) for k in range(3)], -1)
             c = np.clip(c / (1 - by + by * near) * bake.NEUTRAL, 0, 1) * shade
+            # (the head they shaved is redder than their face, and speckled: a bald man's is his own skin all over, and so is
+            # a neck under cropped hair. What's left of it is its light and dark, faintly)
+            shaved = np.maximum(faces.step(L["ear"][2] + 0.004, L["ear"][2] - 0.012, pos[..., 2]) * (np.abs(pos[..., 0]) < L["ear"][0] - 0.006), faces.step(L["eye"] + 0.050, L["eye"] + 0.066, pos[..., 1]))
+            shaved = ndimage.gaussian_filter(np.where(on, shaved, 0), 9)[..., None] / np.maximum(1e-3, ndimage.gaussian_filter(on.astype(float), 9))[..., None]
+            grain = (c / np.maximum(1e-3, bake.NEUTRAL)) @ [0.3, 0.6, 0.1]
+            grain = np.clip(grain / np.maximum(1e-3, ndimage.gaussian_filter(np.where(on, grain, 1), 12)), 0.7, 1.3)
+            c = c * (1 - shaved) + bake.NEUTRAL * shade * (1 + 0.25 * (grain[..., None] - 1)) * shaved
             if sex == "m":
                 # (their lips a little less red than these young men's)
                 c = c * (1 - 0.6 * ndimage.gaussian_filter(M["lips"], 1.5)[..., None] * (1 - np.array([0.86, 1.02, 0.98])))
@@ -173,14 +270,24 @@ class Wardrobe:
             return fill_(bake.encode_normal(np.stack([-np.gradient(h, axis=1) / m[0], -np.gradient(h, axis=0) / m[1]], -1)), on)
         fill_ = bake.fill
         normals = [bumps(p, pos, on, 0.0034) for p in photos]
+        # how red the blood under the skin makes it: lips most, then ears, nose and cheeks, round the eyes, the chin
+        x_, y_, z_ = np.abs(pos[..., 0]), pos[..., 1], pos[..., 2]
+        blob = lambda p, r: np.exp(-(((x_ - p[0]) / r[0]) ** 2 + ((y_ - p[1]) / r[1]) ** 2)) * (z_ > L["front"] - 0.075)
+        ear = faces.step(L["ear"][0] - 0.010, L["ear"][0] - 0.002, x_) * (np.abs(y_ - L["ear"][1]) < 0.04) * (np.abs(z_ - L["ear"][2]) < 0.035)
+        blood = np.max([M["lips"], 0.55 * blob((0.040, L["nose"] + 0.006), (0.021, 0.017)), 0.62 * blob((0.0, L["nose"] + 0.006), (0.017, 0.011)), 0.58 * ear,
+                        0.30 * blob((0.031, L["eye"] - 0.008), (0.017, 0.008)), 0.25 * blob((0.0, L["chin"] + 0.012), (0.017, 0.012)), np.full(on.shape, 0.04)], 0)
+        blood = fill(ndimage.gaussian_filter(np.where(on, blood, 0.04), 2.0) * (1 - by[..., 0]) + 0.04 * by[..., 0])
         # the rest of the skin: hands and feet from the photo; what's always under clothes left plain
-        rest = {}
+        rest, sculpt = {}, os.path.join(self.packs, "skins02_cc0", "skins", "mindfront_aksel_skin")
         for r, n in enumerate(REGIONS[1:], 1):
-            size = faces.AREAS[n][1]
+            size = faces.SMALLER.get((n, sex), faces.AREAS[n][1])
             here = (P.region == r) & ((stand[:, 0] < 0) | (n == "body"))
             T = P.tris[here[P.tris].all(1)]
-            at, uv2, ys, sh2, arm, on2 = bake.raster(P.uv, T, size, stand, own, stand[:, 1:2], ao[:, None], fig.arm[P.src][:, None])
-            ph = laid(whole[0], uv2, on2)
+            at, uv2, ys, sh2, arm, on2 = bake.raster(P.uv, T, size, stand, own, stand[:, 1:2], ao[:, None], o.arm[P.src][:, None])
+            # (hands and feet: the creases, tendons and nails a sculptor cut, Mindfront's, over the photograph)
+            cut = n in ("hand", "foot")
+            hand = n == "hand"
+            ph = laid(whole[0] if not hand or sex == "m" else load(faces.SKINS["m"][0]), uv2, on2)
             lin = bake.linear(ph.astype(float))
             wide = 9 if n == "body" else 40
             around = lambda x: ndimage.gaussian_filter(np.where(on2, x, 0), wide) / np.maximum(1e-3, ndimage.gaussian_filter(on2.astype(float), wide))
@@ -196,25 +303,84 @@ class Wardrobe:
                 by = np.exp(-(gap / 45.0) ** 2)
                 c = lin / np.median(lin[on2], 0)
                 c = c / (1 - by + by * np.stack([around(c[..., k]) for k in range(3)], -1))
+            if hand:
+                # (one even skin: what's left of the photograph's own blotches and studio light mostly out again, the
+                # palm still a little the lighter, and nothing bluer than the rest)
+                mid = np.stack([ndimage.gaussian_filter(np.where(on2, c[..., k], 0), 7) / np.maximum(1e-3, ndimage.gaussian_filter(on2.astype(float), 7)) for k in range(3)], -1)
+                grey = (mid @ [0.3, 0.6, 0.1])[..., None]
+                c = c / mid * (0.25 * (mid / grey - 1) + 1) * (1 + 0.42 * (np.clip(grey, 0.5, 1.5) - 1))
             meets = np.exp(-(gap / (9.0 if n == "body" else 22.0)) ** 2)
             c = c * (1 - meets) + meets
             c = np.clip(c, 0.3, 1.6) * bake.NEUTRAL
             plain = np.clip((ys[..., 0] - 0.45) / 0.1, 0, 1) * np.clip(1 - arm[..., 0] * 2, 0, 1) if n == "body" else 0 * ys[..., 0]
             plain = ndimage.gaussian_filter(np.where(on2, plain, 0), 3)[..., None]
             c = c * (1 - plain) + bake.NEUTRAL * plain
-            flat = 0.5 * plain + (1 - plain) * bumps(ph, at, on2, 0.0060 if n == "hand" else 0.0030)
-            rest[f"{n}_{sex}"] = (bake.fill(bake.srgb(c * np.clip(0.4 + 0.6 * sh2, 0, 1)), on2), flat)
+            red = np.full(on2.shape, 0.04)
+            if cut:
+                deep = np.clip(laid(bake.load(os.path.join(sculpt, "Aksel_Skin_SPEC.png")), uv2, on2)[..., 0], 0, 1)
+                level = lambda x, s: ndimage.gaussian_filter(np.where(on2, x, 0), s) / np.maximum(1e-3, ndimage.gaussian_filter(on2.astype(float), s))
+                crease = np.clip(1 - deep / np.maximum(0.02, level(deep, 7)), 0, 0.6) * (1 - meets[..., 0])
+                c = c * (1 - ((0.6 if sex == "m" else 0.42) if hand else 1.1 if sex == "m" else 0.75) * crease[..., None] * [0.75, 1.0, 1.0])
+                # (blood nearer the outside where it's bent and pressed: fingertips, knuckles, the heel of the hand)
+                tips = np.zeros(on2.shape)
+                for b_ in [k for k, x in enumerate(fig.skel.names) if x.endswith(("_03_r", "_02_r", "ball_r"))]:
+                    far = np.linalg.norm(at - fig.st.a[fig.skel.names[b_]], axis=-1)
+                    tips = np.maximum(tips, np.exp(-(far / (0.013 if hand else 0.03)) ** 2) * (0.8 if fig.skel.names[b_].endswith("_03_r") else 0.5))
+                red = 0.10 + 0.35 * tips
+            if hand:
+                nail, along, rim = faces.nails(size)
+                own_ = bake.NEUTRAL * np.array([1.16, 1.04, 1.02])
+                pale = faces.step(0.70, 0.86, along)[..., None]
+                moon = np.exp(-(((along + 0.95) / 0.30) ** 2))[..., None] * 0.22
+                plate = own_ * (1 - pale) + bake.NEUTRAL * np.array([1.26, 1.28, 1.27]) * pale
+                plate = plate * (1 - moon) + bake.NEUTRAL * np.array([1.34, 1.32, 1.32]) * moon
+                c = c * (1 - 0.13 * rim[..., None] * [0.6, 1, 1])
+                c = c * (1 - nail[..., None]) + plate * nail[..., None]
+                red = red * (1 - nail) + nail * 0.34 * (1 - pale[..., 0])
+            red = bake.fill(ndimage.gaussian_filter(np.where(on2, red, 0.04), 1.5), on2) * (1 - meets[..., 0]) + 0.04 * meets[..., 0]
+            flat = 0.5 * plain + (1 - plain) * bumps(ph, at, on2, 0.0014 if n == "hand" else 0.0030)
+            if cut:
+                n3 = laid(bake.load(os.path.join(sculpt, "Aksel_Skin_NRM.png")), uv2, on2)
+                lean = bake.decode_normal(n3, {"m": 0.85, "f": 0.42}[sex])
+                if hand:
+                    # (dry skin: the creases as deep as they were cut, the grain between them, which glinted all over as if
+                    # it were wet, a third of that)
+                    soft_ = np.stack([level(lean[..., k], 2.2) for k in range(2)], -1)
+                    lean = (soft_ + 0.3 * (lean - soft_)) * {"m": 0.95, "f": 1.0}[sex]
+                if hand:  # (a nail's plate is smooth, and curved from side to side by the hand's own shape)
+                    flesh = 1 - np.clip(ndimage.gaussian_filter(np.where(on2, nail, 0), 1.5) * 1.6, 0, 1)[..., None]
+                    lean, flat = lean * flesh, 0.5 + (flat - 0.5) * flesh
+                    lean = lean + bake.slope(np.where(on2, nail * 0.00022 - rim * 0.00012, 0), 0.30, size) * 0.9
+                lean = lean * (1 - meets) + (flat * 2 - 1)
+                flat = bake.fill(bake.encode_normal(np.clip(lean, -1.2, 1.2)), on2)
+            rest[f"{n}_{sex}"] = (bake.fill(bake.srgb(c * np.clip(0.4 + 0.6 * sh2, 0, 1)), on2), flat, red)
         # how much hair grows at each point (for its thickness)
         at = lambda m: ndimage.map_coordinates(fill(m), [P.uv[:, 1] * FACE_SIZE[1] - 0.5, P.uv[:, 0] * FACE_SIZE[0] - 0.5], order=1, mode="nearest") * on_face
         blur = lambda m, s: ndimage.gaussian_filter(m, s)
         P.paint = np.stack([at(blur(M["scalp"], 6)), at(blur(M["beard"], 5)), at(blur(M["tache"], 3))], 1)
         P.compact_faces = True
-        return Made(P, "skin", FACE_SIZE, None, None, None, dict(faces=tiles, masks=masks, second=second, face_normals=normals, rest=rest))
+        return Made(P, "skin", FACE_SIZE, None, None, None, dict(faces=tiles, masks=masks, second=second, face_normals=normals, rest=rest, blood=blood))
 
-    def eye_middles(self, sex):
-        """the middles of the eyeballs, as the figure stands easy: the left one's, the right one's"""
+    def hinge(self, sex):
+        """what the jaw turns about: under the ear (y, z), as the figure stands"""
+        e = faces.landmarks(self.figs[sex])["ear"]
+        return e[1] - 0.012, e[2] + 0.012
+
+    def mime_about(self, sex):
+        """what the lids and the jaw turn about, at rest (the kit's header)"""
+        fig, (y, z) = self.figs[sex], self.hinge(sex)
+        v = np.array([*self.eye_middles(sex, True), [0, y, z]])
+        w = np.zeros((3, len(fig.skel.names)))
+        w[:, fig.bone("Head")] = 1
+        v = fig.st.rest(v, w)
+        return dict(eyes=[[round(float(x), 5) for x in p] for p in v[:2]], hinge=[round(float(x), 5) for x in v[2, 1:]])
+
+    def eye_middles(self, sex, stand=False):
+        """the middles of the eyeballs, as the figure stands easy (or as it was made): the left one's, the right one's"""
         fig = self.figs[sex]
         v = mh.Clothes(self.system("eyes", "low-poly", "low-poly.mhclo")).fit(fig.body_dm) * fig.st.scale + fig.st.shift
+        if stand:
+            return [(v[i].min(0) + v[i].max(0)) / 2 for i in (v[:, 0] > 0, v[:, 0] < 0)]
         w = np.zeros((len(v), len(fig.skel.names)))
         w[:, fig.bone("Head")] = 1
         v = rig.skin(fig.st.rest(v, w), w, fig.easy_mats)
@@ -248,31 +414,151 @@ class Wardrobe:
 
     def lids(self, sex):
         """the skin's faces round the eyes (not the sockets' insides)"""
-        fig, y = self.figs[sex], faces.landmarks(self.figs[sex])["eye"]
-        for q in self.base.group_faces("body"):
-            i = [c[0] for c in q]
-            uv = self.base.vt[[c[1] for c in q]]
-            p = fig.st.v[i].mean(0)
-            if uv[:, 0].min() > 0.6 and abs(p[1] - y) < 0.03 and abs(abs(p[0]) - 0.033) < 0.035 and p[2] > 0.05:
-                yield i, p
+        o, y = self.fine(sex), faces.landmarks(self.figs[sex])["eye"]
+        p = np.array([o.stand[q].mean(0) for q in o.faces])
+        near = (np.abs(p[:, 1] - y) < 0.03) & (np.abs(np.abs(p[:, 0]) - 0.033) < 0.035) & (p[:, 2] > 0.05)
+        return [o.faces[i] for i in np.nonzero(near)[0]]
 
     def eyes(self, sex):
-        fig = self.figs[sex]
+        """the eyeballs; and, for whoever is near enough to be seen talking, the dark inside of the mouth and the teeth"""
+        fig, base = self.figs[sex], self.base
         c = mh.Clothes(self.system("eyes", "low-poly", "low-poly.mhclo"))
-        r, w, mv = fig.wear(c)
-        w[:] = 0
+        # ---- the mouth: two rows of teeth, each a band bent to the jaw and moved as one thing (as so many loose teeth, each
+        # carried by the skin in front of it, they sheared into splinters), inside a bag that starts at the lips' own edge
+        hole = []
+        outside = []
+        for q in base.group_faces("body"):
+            uv = base.vt[[x[1] for x in q]] * [1, -1] + [0, 1]
+            if uv[:, 0].min() > 0.75 and uv[:, 1].min() > 0.855 and np.abs(fig.body_dm[[x[0] for x in q], 0]).max() < 1:
+                hole.append([x[0] for x in q])
+            else:
+                outside.append([x[0] for x in q])
+        face = lambda dm, st: dm * st.scale + st.shift
+        at0 = face(fig.body_dm, fig.st)
+        near_ = at0[np.unique(np.concatenate(hole))]
+        rim = lips_edge(hole, at0)
+        outside = [q for q in outside if at0[q].min(0)[1] > near_[:, 1].min() - 0.06 and at0[q].max(0)[1] < near_[:, 1].max() + 0.05 and at0[q].mean(0)[2] > 0.02]
+        T = np.concatenate([[[q[0], q[k], q[k + 1]] for k in range(1, len(q) - 1)] for q in outside])
+        mimed = [fig.variant(fig.human(extra=x)) for x in faces.MIMES]
+        # (which half of the edge is the lower lip's: what the jaw takes down)
+        falls = (at0 - face(mimed[1]["dm"], mimed[1]["st"]))[rim][:, 1]
+        nr, ends = len(rim), sorted([int(np.argmax(at0[rim][:, 0])), int(np.argmin(at0[rim][:, 0]))])
+        one, two = np.arange(ends[0], ends[1] + 1), np.append(np.arange(ends[1], nr), np.arange(0, ends[0] + 1))
+        lower, upper = (one, two) if falls[one].mean() > falls[two].mean() else (two, one)
+        lower = lower[1:-1]
+        half = np.abs(at0[rim][:, 0]).max()
+        lip = np.median(at0[rim][upper][np.abs(at0[rim][upper][:, 0]) < 0.4 * half][:, 1])
+        # the rows: how wide each tooth is, from the middle out; the row's bend, off MakeHuman's own teeth
+        wide = np.cumsum([0, 0.0042, 0.0042, 0.0033, 0.0033, 0.0037, 0.0037, 0.0033, 0.0033]) * (half / 0.0250)
+        arch = 11.0
+        x_ = np.concatenate([-wide[:0:-1], wide])
+        x_ = np.sign(x_) * (np.abs(x_) - 3.2 * np.abs(x_) ** 2)  # (along the bend, not straight across)
+        gap = np.abs(np.arange(len(x_)) - len(wide) + 1) % 2 == 0
+        seat = np.interp(0.0, *zip(*sorted((float(q[0]), float(q[2])) for q in at0[rim][upper])))
+        def row(up):
+            """(its gum, its edge, and that edge turned in, or it would be as thin as paper from below)"""
+            g = 1 if up else -1
+            z = seat - 0.0050 - (0 if up else 0.0016) - arch * (x_ * (1 if up else 1.03)) ** 2
+            bite = lip - 0.0038 if up else lip - 0.0016
+            bite = bite + g * (0.0003 + np.where(gap, 0.0004, 0) + 3.4 * x_ ** 2)
+            return np.concatenate([np.stack([x_, bite + g * (0.0085 if up else 0.0060), z - 0.0016], 1), np.stack([x_, bite, z], 1), np.stack([x_ * 0.94, bite + g * 0.0004, z - 0.0042], 1)])
+        rows = np.concatenate([row(True), row(False)])
+        nx = len(x_)
+        def band(o, up):
+            q = [[o + r * nx + i, o + (r + 1) * nx + i, o + (r + 1) * nx + i + 1, o + r * nx + i + 1] for r in range(2) for i in range(nx - 1)]
+            return q if up else [k[::-1] for k in q]
+        tooth = band(0, True) + band(3 * nx, False)
+        # behind the face by enough, smiling or not
+        smiles = face(mimed[2]["dm"], mimed[2]["st"])
+        def back(v, tree, want):
+            """how much further back these must go to lie that deep behind the skin, looked at from the front"""
+            by = np.zeros(len(v))
+            for i, p in enumerate(v):
+                h = tree.ray_cast((p + [0, 0, 0.06]).tolist(), (0, 0, -1), 0.12)
+                if h[0] is not None:
+                    # (the skin turns away towards the cheeks: deeper there for the same clearance)
+                    by[i] = max(0, p[2] - h[0][2] + want / max(0.5, h[1][2]))
+            return by
+        skin_tree = parts.tree(at0, T)
+        for tree in (skin_tree, parts.tree(smiles, T)):
+            for o in (0, 3 * nx):  # (each point as its column needs, both sides alike)
+                k = np.maximum.reduce([back(rows[o + r * nx: o + (r + 1) * nx], tree, 0.0030) for r in range(2)])
+                k = np.maximum(k, k[::-1])
+                k = np.maximum(k, ndimage.gaussian_filter1d(k, 1.5, mode="nearest"))
+                rows[o: o + 3 * nx, 2] -= np.tile(k, 3)
+        nt, small = len(rows), np.arange(0, nr, 2)
+        side_ = np.where(np.isin(small, lower), -1.0, 1.0)
+        def bag(edge, tree):
+            """the dark of it: from the lips' edge up (or down) between them and the teeth, over the teeth, and shut behind"""
+            e = edge[small]
+            g = side_ * np.clip((half - np.abs(at0[rim][small][:, 0])) / (0.3 * half), 0.15, 1)
+            a = np.stack([e[:, 0] * 1.05, e[:, 1] + g * np.where(g > 0, 0.0070, 0.0085), e[:, 2] - 0.0010], 1)
+            a[:, 2] -= back(a, tree, 0.0014)
+            mid = edge.mean(0)
+            b = np.stack([e[:, 0] * 0.8, e[:, 1] + g * 0.0135, np.minimum(a[:, 2], mid[2] + 0.004) - 0.030], 1)
+            return np.concatenate([edge, a, b, [mid - [0, 0, 0.045]]])
+        def before(v, b, up):
+            """how much further back a row's points must go to be behind the front of the bag there, edge to fold"""
+            by = np.zeros(len(v))
+            a = b[nr: nr + len(small)]
+            for k in (b[rim_of(up)], a[side_ > 0 if up else side_ < 0]):
+                k = k[np.argsort(k[:, 0])]
+                by = np.maximum(by, v[:, 2] + 0.0013 - np.interp(v[:, 0], k[:, 0], k[:, 2]))
+            return by
+        rim_of = lambda up: upper if up else lower
+        first = bag(at0[rim], skin_tree)
+        for o, up in ((0, True), (3 * nx, False)):
+            k = np.maximum.reduce([before(rows[o + r * nx: o + (r + 1) * nx], first, up) for r in range(2)])
+            k = np.maximum(k, k[::-1])
+            rows[o: o + 3 * nx, 2] -= np.tile(np.maximum(k, ndimage.gaussian_filter1d(k, 1.5, mode="nearest")), 3)
+        ne = len(c.fit(fig.body_dm))
+        fit = lambda dm, st: np.concatenate([face(c.fit(dm), st), rows, bag(face(dm, st)[rim], parts.tree(face(dm, st), T))])
+        stand = fit(fig.body_dm, fig.st)
+        nt += ne
+        def follow(dm, st):
+            """on another face: the bag from its own lips; the rows whole, by as much as the lips' edge, and clear of the skin"""
+            v = fit(dm, st)
+            by = v[nt: nt + nr] - stand[nt: nt + nr]
+            by = by[np.abs(stand[nt: nt + nr, 0]) < 0.6 * half].mean(0)
+            tree = parts.tree(face(dm, st), T)
+            for o, up in ((ne, True), (ne + 3 * nx, False)):
+                v[o: o + 3 * nx] = rows[o - ne: o - ne + 3 * nx] + by
+                q = v[o: o + 2 * nx]
+                v[o: o + 3 * nx, 2] -= max(back(q, tree, 0.0022).max(), before(q, v[nt:], up).max())
+            return v
+        ns = len(small)
+        ring = lambda o, n: [(o + i, o + (i + 1) % n) for i in range(n)]
+        hole = []
+        for i in range(nr):  # (its edge has twice the points of the rest)
+            j = (i + 1) % nr
+            a, b = nt + nr + (i // 2) % ns, nt + nr + ((i + 1) // 2 if i % 2 else i // 2) % ns
+            hole += [[nt + i, nt + j, b, a]] if a != b else [[nt + i, nt + j, a]]
+        hole += [[a, b, b + ns, a + ns] for a, b in ring(nt + nr, ns)] + [[a, b, len(stand) - 1] for a, b in ring(nt + nr + ns, ns)]
+        q = hole[nr + ns // 4]  # (turned to be seen from inside)
+        n_ = np.cross(stand[q[1]] - stand[q[0]], stand[q[2]] - stand[q[0]])
+        if n_ @ (stand[nt: nt + nr].mean(0) - [0, 0, 0.015] - stand[q].mean(0)) < 0:
+            hole = [q[::-1] for q in hole]
+        q = tooth[nx // 2]
+        flip = np.cross(rows[q[1]] - rows[q[0]], rows[q[2]] - rows[q[0]])[2] < 0
+        tooth = [q[::-1] for q in tooth] if flip else tooth
+        w = np.zeros((len(stand), len(fig.skel.names)))
         w[:, fig.bone("Head")] = 1
-        r = fig.st.rest(c.fit(fig.body_dm) * fig.st.scale + fig.st.shift, w)
-        mv = {k: s["st"].rest(c.fit(s["dm"]) * s["st"].scale + s["st"].shift, w) - r for k, s in fig.shape.items()}
+        r = fig.st.rest(stand, w)
+        mv = {k: s["st"].rest(follow(s["dm"], s["st"]), w) - r for k, s in fig.shape.items()}
+        mv.update({k: mv[k] * 0 for k in figure.BELOW_NECK})
         # (the photograph has two eyes, both alike: one picture for both, with the pupil in its middle)
         def one(f):
             uv = c.vt[[q[1] for q in f]] * [1, -1] + [0, 1]
             return (uv - EYES[0 if uv[:, 0].mean() > 0.5 else 1]) / (2 * EYE) + 0.5
-        P = Part(f"eyes_{sex}", sex, r, [[q[0] for q in f] for f in c.faces], [one(f) for f in c.faces],
-                 w, RAW, "eyes", pose=rig.skin(r, w, fig.easy_mats), moves=mv)
+        F = [[q[0] for q in f] for f in c.faces] + [[q + ne for q in f] for f in tooth] + hole
+        # (teeth are as white as the eyes, duller between one and the next, and the mouth as dark as their pupils)
+        shade_ = np.tile(np.where(gap, 0.980, 0.845), 6)
+        U = [one(f) for f in c.faces] + [np.stack([shade_[f], np.full(4, 0.5)], 1) for f in tooth] + [np.tile([[0.5, 0.5]], (len(q), 1)) for q in hole]
+        P = Part(f"eyes_{sex}", sex, r, F, U, w, RAW, "eyes", pose=rig.skin(r, w, fig.easy_mats), moves=mv)
+        ball, teeth = P.src < ne, (P.src >= ne) & (P.src < nt)
         # kept inside the lids, which it would come through between one corner of its own and the next
-        skin = parts.tree(fig.easy[:figure.BODY], [q for q, _ in self.lids(sex)])
-        for i in (P.pose[:, 0] > 0, P.pose[:, 0] < 0):
+        skin = parts.tree(self.fine(sex).easy, self.lids(sex))
+        for i in (ball & (P.pose[:, 0] > 0), ball & (P.pose[:, 0] < 0)):
             mid = (P.pose[i].min(0) + P.pose[i].max(0)) / 2
             d = P.pose[i] - mid
             long_ = np.linalg.norm(d, axis=1)
@@ -280,12 +566,31 @@ class Wardrobe:
             P.pose[i] = mid + d * (np.minimum(long_, np.maximum(room - 0.0015, long_ * 0.88)) / long_)[:, None]
         P.p = fig.st.rest(P.pose, P.W, fig.easy_mats)
         P.set_normals(P.shade(P.tris), fig.easy_mats)
+        whole = P.tris
+        P.tris = whole[(P.src >= nt)[whole[:, 0]]]
+        near = [whole[teeth[whole[:, 0]]], P.tris]
+        self.say("    teeth and mouth:", [len(x) for x in near])
+        P.tris = whole[ball[whole[:, 0]]]
         P.thin((260, 100, 24), errors=(0.01, 0.2, 0.9))
+        P.lods[0] = np.concatenate([P.lods[0], *near])
+        P.tris = whole
         P.faces12 = []
-        for name, sl, tg in faces.FACES:
-            dm = fig.human(**(sl or {}), extra=list(tg))
-            v = fig.variant(dm)["st"]
-            P.faces12.append((v.rest(c.fit(dm) * v.scale + v.shift, w) - r)[P.src])
+        for h in faces.heads(fig):
+            v = h["st"]
+            P.faces12.append((v.rest(follow(h["dm"], v), w) - h["by"] - r)[P.src])
+        # the bag's edge moves as the lips do, being theirs; the lower row with the jaw, and the floor with it
+        lips = faces.mimes(at0[rim], [(face(v["dm"], v["st"]) - at0)[rim] for v in mimed], self.eye_middles(sex, True), self.hinge(sex))
+        lips[:, 0] = 0
+        jaw = lips[lower][:, 1].max()
+        P.mime = np.zeros((len(stand), 4))
+        P.mime[:ne, 3] = 1
+        P.mime[ne + 3 * nx: nt, 1] = jaw
+        P.mime[nt: nt + nr] = lips
+        for k in (0, 1):
+            in_ = np.clip((half - np.abs(at0[rim][small][:, 0])) / (0.3 * half), 0, 1)
+            P.mime[nt + nr + k * ns: nt + nr + (k + 1) * ns, 1] = np.where(np.isin(small, lower), lips[small, 1] * (1 - in_) + jaw * in_, lips[small, 1])
+        P.mime[-1, 1] = jaw * 0.5
+        P.mime = P.mime[P.src]
         im = bake.load(self.system("eyes", "materials", "brown_eye.png"))
         n, (u, v) = im.shape[0], EYES[0]
         cut = im[round((v - EYE) * n): round((v + EYE) * n), round((u - EYE) * n): round((u + EYE) * n)]
@@ -359,6 +664,8 @@ class Wardrobe:
             # a point takes the slot of the triangles round it (they're split where it matters)
             P = split_slots(P, s)
         P.thin(lods)
+        # (it lies on the skin, and goes where that goes as bodies differ)
+        P.fitted, P.moves = True, {}
         if colour is not None:
             pic = colour(photo, on)
         else:
@@ -373,7 +680,14 @@ class Wardrobe:
             nm = bake.encode_normal(bake.decode_normal(bake.load(f, size, box), bump))
             nm = bake.fill(nm, on)
         mk = mask(photo, on) if mask else None
-        return Made(P, tile or name, size, bake.fill(pic, on), nm, None if mk is None else bake.fill(mk, on))
+        whole = bake.fill(pic, on)
+        if flat and colour is None:
+            # (between the pieces of its pattern a thinned garment's triangles run over the gaps, and what its darkest
+            # edges had been spread out there was a toothed grey patch on the shoulder: plain cloth, a few texels out)
+            from scipy import ndimage as nd
+            k = np.clip((nd.distance_transform_edt(~on) - 1) / 3, 0, 1)[..., None]
+            whole = whole * (1 - k) + np.median(pic[on], 0) * k
+        return Made(P, tile or name, size, whole, nm, None if mk is None else bake.fill(mk, on))
 
     def stand_collar(self, fig, high, o, v, T, W, mv, f, u, fell):
         """a band standing round the neck, `high` at the back, sewn to the edge the garment is cut to there"""
@@ -493,7 +807,7 @@ class Wardrobe:
             np.save(keyfile, dict(sig=sig, v=o))
         # (simulated at about 2 cm; the finer mesh the bumps are taken from is that, rounded)
         for _ in range(finer):
-            k = [W.shape[1]] + [3] * 4 + [T.shape[1]]
+            k = [W.shape[1]] + [3] * (len(mv) + 1) + [T.shape[1]]
             o, f, u, X = cloth.subdivide(o, f, u, np.concatenate([W, *mv, v, T], 1))
             W, *mv, v, T = np.split(X, np.cumsum(k)[:-1], 1)
         if collar is not None:
@@ -516,10 +830,11 @@ class Wardrobe:
                     o[L_, 1] += np.clip(waistband - v[L_, 1], -0.01, 0.02)
         if neckline:
             # the neck's opening, a round one: (where the neck's middle is, z; how far out from it, m)
-            z0, r0 = neckline
+            z0, r0, *most = neckline   # (and, if given, how high it may stand: what climbs the nape above that is cut off)
             top = (T[:, 0] < 0.02) & (o[:, 1] > 1.40)
             r_ = np.hypot(o[:, 0], o[:, 2] - z0)
-            keep_ = [k for k, q in enumerate(f) if not (top[q] & (r_[q] < r0 - 0.003)).any()]
+            gone = top & ((r_ < r0 - 0.003) | ((o[:, 1] > most[0]) & (np.abs(o[:, 0]) < 0.055) & (o[:, 2] < z0) if most else False))
+            keep_ = [k for k, q in enumerate(f) if not gone[q].any()]
             f, u = [f[k] for k in keep_], [u[k] for k in keep_]
             for loop_ in cloth.loops([list(q) for q in f]):
                 L_ = np.array(loop_)
@@ -527,6 +842,14 @@ class Wardrobe:
                     k_ = np.clip(r0 / np.maximum(r_[L_], 1e-3), 0.8, 1.2)
                     o[L_, 0] *= k_
                     o[L_, 2] = z0 + (o[L_, 2] - z0) * k_
+                    if most:
+                        # (and the line of it even)
+                        a_ = np.arctan2(o[L_, 0], o[L_, 2] - z0)
+                        g_ = np.linspace(-np.pi, np.pi, 73)
+                        i_ = np.argsort(a_)
+                        for c_ in (0, 1, 2):
+                            v_ = np.interp(g_, a_[i_], o[L_[i_], c_], period=2 * np.pi)
+                            o[L_, c_] = np.interp(a_, g_, ndimage.gaussian_filter1d(v_[:-1], 2.5, mode="wrap")[np.r_[0:72, 0]])
         M = cloth.neighbours(len(o), f)
         W = cloth.smooth(W, M, 6, 0.6)
         W /= W.sum(1, keepdims=True)
@@ -538,7 +861,12 @@ class Wardrobe:
             o, v, T, W, mv, f, u, fell = self.stand_collar(fig, collar, o, v, T, W, mv, f, u, fell)
             M = cloth.neighbours(len(o), f)
         rest = fig.st.rest(o, W, fig.easy_mats)
-        mv = {k: cloth.smooth(m, M, 8, 0.6) for k, m in zip(("heavy", "thin", "muscle"), mv)}
+        mv = {k: cloth.smooth(m, M, 8, 0.6) for k, m in zip(fig.shape, mv)}
+        if sex == "m" and "frame" in mv:
+            # (broad or narrow shoulders don't reach the skirt under them: it hangs over the same hips and trousers)
+            arm = W[:, [i for i, n in enumerate(fig.skel.names) if n.startswith(("upperarm", "lowerarm", "hand"))]].sum(1)
+            t_ = np.clip((o[:, 1] - 0.85) / 0.30, 0, 1)
+            mv["frame"] = mv["frame"] * np.maximum(0.1 + 0.9 * t_ * t_ * (3 - 2 * t_), np.clip(arm * 1.5, 0, 1))[:, None]
         # (moves are given as it stands easy: turned back to rest with each point's own matrix)
         A = np.linalg.inv(np.einsum("nb,bij->nij", W, fig.easy_mats[:, :3, :3]))
         mv = {k: np.einsum("nij,nj->ni", A, m) for k, m in mv.items()}
@@ -701,7 +1029,14 @@ class Wardrobe:
         if f and os.path.exists(f):
             nm = bake.encode_normal(bake.decode_normal(bake.load(f, size, box), 0.7))
         mk = alpha if cards else (mask(rgb, on) if mask else None)
-        return Made(P, tile or name, size, bake.fill(pic, on), nm, mk, dict(cards=cards))
+        whole = bake.fill(pic, on)
+        if flat and colour is None:
+            # (between the pieces of its pattern a thinned garment's triangles run over the gaps, and what its darkest
+            # edges had been spread out there was a toothed grey patch on the shoulder: plain cloth, a few texels out)
+            from scipy import ndimage as nd
+            k = np.clip((nd.distance_transform_edt(~on) - 1) / 3, 0, 1)[..., None]
+            whole = whole * (1 - k) + np.median(pic[on], 0) * k
+        return Made(P, tile or name, size, whole, nm, mk, dict(cards=cards))
 
     def model(self, name, sex, uid, fit, slot, size, lods, weights, pick=None, avoid=(), gap=0.006, colour=None, mask=None, slot_of=None,
               keep=None, ao=(0.3, 0.7), bumps=1.0, settle=None, flat=True, cut=None, layers=0.02):

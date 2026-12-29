@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OPTION_NAMES, Options } from "../src/engine/core/options";
 import type { GraphicsEngine, GraphicsValues } from "../src/playground/ui/engine";
 import { buildPages, clock, hzText, resetPage, restartWatch, stepRow, type MenuFacts, type PickRow } from "../src/playground/ui/settingsModel";
+import { kitHas } from "../src/engine/character/people/look";
 import { ringsFor, RINGS } from "../src/world/real/ring";
 
 /** a picture that can be set in every way (what the frame pipeline brings), or only its quality */
@@ -142,4 +143,43 @@ it("the view distances grow, the device's own among them", () => {
   expect(far).toEqual([...far].sort((a, b) => a - b));
   expect(ringsFor("near")).toBe(RINGS.phone);
   expect(ringsFor("far")).toBe(RINGS.desktop);
+});
+
+describe("the wardrobe", () => {
+  it("shows a dishdasha's rows with a dishdasha and an outfit's with an outfit; the drape and the watch once the kit has them", () => {
+    const { opts, seen, row } = setup(), ids = () => seen().map(r => r.id).filter(id => id.startsWith("you."));
+    kitHas(() => false);
+    expect(ids()).toEqual(["you.wears", "you.head", "you.colour", "you.shoes", "you.beard", "you.eyewear"]);
+    kitHas(n => n === "ghutra_back" || n === "watch_m");
+    expect(ids()).toEqual(["you.wears", "you.head", "you.cloth", "you.drape", "you.agal", "you.colour", "you.shoes", "you.beard", "you.eyewear", "you.watch"]);
+    opts.set("you.head", "cap");
+    for (const id of ["you.cloth", "you.drape", "you.agal"]) expect(ids()).not.toContain(id);
+    // (wound as a turban or just laid on, there's no cord to choose; a red check has other cloths than a white)
+    opts.set("you.head", "shemagh");
+    opts.set("you.drape", "turban");
+    expect(ids()).not.toContain("you.agal");
+    opts.set("you.cloth", "selfCheck");
+    const cloth = row("you.cloth");
+    if (cloth.kind !== "choice") throw new Error("you.cloth");
+    expect(cloth.get()).toBe("own");
+    for (const head of ["shemagh", "ghutra"] as const) { opts.set("you.head", head); for (const c of cloth.choices()) { cloth.set(c.value); expect(cloth.get()).toBe(c.value); } }
+    opts.set("you.drape", "classic");
+    opts.set("you.wears", "polo");
+    expect(ids()).toEqual(["you.wears", "you.set", "you.shoes", "you.beard", "you.eyewear", "you.watch"]);
+    // every choice offered is one the option takes, and is kept
+    for (const id of ["you.wears", "you.drape", "you.agal", "you.head", "you.colour", "you.set", "you.shoes", "you.beard", "you.eyewear"] as const) {
+      const r = row(id);
+      if (r.kind !== "choice") throw new Error(id);
+      for (const c of r.choices()) { r.set(c.value); expect(opts.get(id), `${id} ${c.value}`).toBe(c.value); }
+      expect(r.choices().length).toBeGreaterThan(2);
+      // (and a stick or the arrows come by every one of them, there and back)
+      r.set(r.choices()[0]!.value);
+      const went = [r.get()], all = r.choices().map(c => c.value);
+      while (stepRow(r, 1)) went.push(r.get());
+      expect(went, id).toEqual(all);
+      while (stepRow(r, -1)) went.pop();
+      expect(went.length, id).toBe(1);
+    }
+    kitHas(null);
+  });
 });

@@ -259,7 +259,7 @@ describe("greeting", () => {
   const person = (z: number, yaw: number) => {
     const bones = skeleton(), root = bones.get("pelvis")!.parent!;
     root.position.set(0, 0, z); root.rotation.y = yaw; root.updateMatrixWorld(true);
-    return { c: { root, scale: 1, bone: (n: string) => bones.get(n) } as unknown as Character, at: (n: string) => bones.get(n)!.getWorldPosition(new THREE.Vector3()), all: () => [...bones.values()].map(b => b.quaternion.toArray()).flat() };
+    return { c: { root, body: root, scale: 1, bone: (n: string) => bones.get(n) } as unknown as Character, at: (n: string) => bones.get(n)!.getWorldPosition(new THREE.Vector3()), all: () => [...bones.values()].map(b => b.quaternion.toArray()).flat() };
   };
 
   it("suits who's meeting: a hand on the heart between a man and a woman, nose to nose only for close friends", () => {
@@ -311,7 +311,10 @@ describe("greeting", () => {
     const a = person(0, 0), m = new Manners(a.c, () => 0.5);
     m.start("heart", 1.5);
     for (let k = 0; k < 45; k++) { m.undo(); m.apply(1 / 60, 0); }
-    expect(a.at("middle_01_r").distanceTo(a.at("spine_03"))).toBeLessThan(0.24);
+    // (on it, not in it: the cloth's 19 to 23 cm before that bone)
+    const heart = a.at("middle_01_r").sub(a.at("spine_03"));
+    expect(heart.length()).toBeLessThan(0.28);
+    expect(heart.z).toBeGreaterThan(0.18);
     m.reset();
     m.start("point", 2, undefined, -1.2);
     for (let k = 0; k < 60; k++) { m.undo(); m.apply(1 / 60, 0); }
@@ -638,6 +641,25 @@ describe("who goes in, and who comes out", () => {
     expect(p.crowd.people.filter(w => !w.away).length).toBeGreaterThan(8);
   }, 60_000);
 
+  it("somebody with a name never turns up on a runner's legs, and walks as their own years have them", () => {
+    const q = quarter(40, 5, null);
+    // (everywhere is the spice seller's stand: he's 58, in a dishdasha; whoever turns up there who could be him, is)
+    q.crowd.whereAt = () => ({ place: "souq", cast: "spice-seller" });
+    // (and every third pair of legs waiting to turn up is a runner's)
+    q.crowd.people.forEach((w, i) => { if (i % 3 === 0) w.persona = { ...w.persona, kind: "jogger", elder: false, speed: 2.9 }; });
+    let named = 0, joggers = 0;
+    for (let t = 0; t < 90; t += 0.05) {
+      q.step(0.05, 17 + t / 120);
+      for (const w of q.crowd.people) {
+        if (w.away) continue;
+        if (w.persona.kind === "jogger") { joggers++; expect(w.c.params.look.wear?.cast).toBeUndefined(); }
+        if (w.c.params.look.wear?.cast) { named++; expect(w.persona.elder).toBe(true); expect(w.persona.speed).toBeLessThanOrEqual(1.08); }
+      }
+    }
+    expect(named).toBeGreaterThan(100);
+    expect(joggers).toBeGreaterThan(100);
+  }, 60_000);
+
   it("a driver put out of their car doesn't go for a run", () => {
     const q = quarter(4, 3, null), p = q.crowd.people[0]!;
     for (let s = 0; s < 400; s++) { q.crowd.park(p); expect(q.crowd.adopt(p.c, s * 7919 + 3).walker.persona.kind).not.toBe("jogger"); }
@@ -748,13 +770,17 @@ describe("late for the bus", () => {
     const q = quarter(40, 7, null);
     // (the hurried among them a trotter, a jogger and a sprinter by turns)
     q.crowd.people.forEach((w, i) => { w.persona = { ...w.persona, elder: i % 4 === 0, is: { ...w.persona.is, hurry: i % 2 ? 0.95 : 0.2 }, gait: { ...w.persona.gait, runs: (["trot", "jog", "dash"] as const)[i % 5 % 3]!, run: [2.75, 3.3, 4.1][i % 5 % 3]! } }; });
-    const ran = new Map<Walker, number>(), walked = new Map<Walker, number>();
+    const ran = new Map<Walker, number>(), walked = new Map<Walker, number>(), fresh = new Set<Walker>();
     for (let t = 0; t < 900; t += 0.05) {
       q.step(0.05, 18);
       for (const w of q.crowd.people) {
         const k = task(w);
         if (w.away || k?.kind !== "trip" || k.thinking || w.mode !== "walk" || w.fleeing) continue;
         const to = (w.late ?? 0) > q.crowd.now ? ran : walked;
+        // (just late: given two seconds to get going)
+        if (to === ran && w.late! - q.crowd.now > 118) { walked.delete(w); fresh.add(w); continue; }
+        if (to === walked && fresh.delete(w)) continue;
+        fresh.delete(w);
         to.set(w, Math.max(to.get(w) ?? 0, w.v));
       }
     }

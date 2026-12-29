@@ -65,7 +65,8 @@ describe("mass", () => {
   });
 
   it("stays human across the whole range", () => {
-    expect(massOf({ height: HEIGHT.min, weight: -1, muscle: 0 })).toBeGreaterThan(40);
+    // (the smallest are 1.44 m now, not 1.55: as thin as anyone gets, she weighs 37 kg)
+    expect(massOf({ height: HEIGHT.min, weight: -1, muscle: 0 })).toBeGreaterThan(36);
     expect(massOf({ height: HEIGHT.max, weight: 1, muscle: 1 })).toBeLessThan(140);
   });
 });

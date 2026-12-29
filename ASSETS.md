@@ -35,12 +35,20 @@ The people out in the street: bodies, faces, hair, clothes and headwear, made by
 Who made what, with links and licences (all **CC0** or **CC BY**), is in
 [`CREDITS.md`](public/assets/characters/people/CREDITS.md) beside the files. In short:
 
-- **Bodies, faces, skins, hair and much of the everyday clothing** are from **MakeHuman**
+- **Bodies, faces, skins and much of the everyday clothing** are from **MakeHuman**
   (<https://static.makehumancommunity.org>): its base mesh, targets and skin weights as shipped in the
   MPFB extension, and the MakeHuman Community's asset packs. MakeHuman's asset licence is CC0; the
   single pieces from the CC BY packs are credited one by one. (The Debian/Ubuntu package of the same
   data is marked AGPL, so it isn't used.)
-- **The two hijabs** are Sketchfab models under CC BY 4.0, by lam_m_zack and witmerad.
+- **All hair and beards** are grown here, in the game itself: lock by lock on each person's own head, from a page of numbers
+  a style (`src/engine/character/people/cuts.ts`, `groom.ts`; what hangs, `falls.ts`). Nothing of them is downloaded. What
+  the kit is made of must say CC0 or CC BY in every file that says anything (`mh.licence`), or the build stops.
+- **The clothes' pictures** are painted by `tools/people/paint.py` as the kit is packed, over what each garment was made
+  with: folds, creases, seams, stitches and wear are worked out there, by what kind of garment it is; the cloth's grain is
+  from two CC0 photographs, ambientCG's "Fabric 001" and Poly Haven's "Denim Fabric". `paint_skin.py` does the same for
+  faces, hands and the dishdasha. A computer fetches each garment's own in full (`fine/`) when somebody near first wears it.
+- **The wrapped hijab** is a Sketchfab model under CC BY 4.0, by witmerad; the one wound twice round the neck, the pinned
+  one and the shayla are made here (`gulf.py`).
 - **The dishdasha, ghutra and agal, abaya, shalwar kameez, saree, long dress, loose trousers, niqab, gahfiya,
   sandals, hi-vis vest and hard hat** are made here: cut in code and hung on the bodies by Blender's cloth simulation.
   The dishdasha is made as a tailor would (`tools/people/tailor.py`): a flat pattern (front, back, sleeves,
@@ -50,22 +58,32 @@ Who made what, with links and licences (all **CC0** or **CC BY**), is in
   (`tailor.finish`). The ghutra is a square folded corner to corner, laid over the head, held where the agal
   sits and let fall (`headcloth.py`); its picture is the cloth laid flat, so a shemagh's checks (drawn by the
   shader) run with the threads into every fold.
+- **The second wave's clothes**: made here are the bisht, the open abaya, the abaya worn from the head, the shayla, the
+  pinned hijab (`gulf.py`), the long skirt, blouse and hood, the belt, the ghutra's pressed peak and the gahfiya's worked
+  rim. The trousers, loose jeans, tucked and open shirts, cardigan, laced shoes, loafers and slip-ons are MakeHuman
+  Community pieces, CC BY, each credited in `CREDITS.md`, re-cut, thinned and given new pictures (`cuts.py`, `shoes.py`).
+  Work clothes, the tracksuit and the kurta (`work.py`) are cut like another piece, point for point, and have only a small picture of
+  their own: the kit writes them as `like` and a place in the pictures. No maker's marks and no real company's colours.
 
 The files: `people.bin` (every mesh, three levels of detail) and `people-lite.bin` (phones: without
-the nearest), three pictures the clothes share, `colour` (light and dark only: they're dyed), `normal` and
+the nearest), `people-own.bin` and `people-own-more.bin` (phones: what the player comes in, whole, and the rest of the
+menu's wardrobe for when he changes), three pictures the clothes share, `colour` (light and dark only: they're dyed), `normal` and
 `mask` (`-half` for phones), two of the skin's, `skin` (faces, hands, feet, eyes, and where hair grows) and
 `skin-normal`, and `robe`, the dishdasha's own at 0.8 mm a texel (1.6 on a phone): one grey picture of three, one above the
 other, the bumps across, the bumps down and the shade. The weave, the fuzz and the sheen of each cloth
 are worked out as it's drawn (`fabric.ts`, `material.ts`), from no picture, and so are pores and single
 hairs (`skin.ts`).
+The numbers in the .bin files are no finer than can be seen (`squeeze.py`: places to a tenth of a millimetre or half that,
+facings in two bytes, places in a picture to a quarter of a texel) and stand in the order that packs best. What comes over
+the line for people is held by `tests/people.test.ts`: under 5.5 MB on a computer, 1.6 MB on a phone.
 `src/engine/character/people/` reads them (`kit.ts`), puts a person together (`build.ts`), colours them
 (`material.ts`) and decides who wears what (`look.ts`: the outfits, colours and the mix per kind of
 place are plain tables there). `people.html` (with `npm run dev`) is a line-up of all of them.
 
 The player's own body wears it too: the outfit `PLAYER_WEARS` in `src/engine/character/people/player.ts`
 names, a dishdasha. `?player=suit` (or `abaya` and so on, the names in `look.ts`; `mannequin` for the
-orange mannequin) tries another. A phone then fetches the whole
-`people.bin` rather than the lighter one, as the player is always seen close.
+orange mannequin) tries another. (A phone asked for one that isn't in the menu's wardrobe fetches the whole
+`people.bin` rather than the lighter one, as the player is always seen close.)
 
 ### Rebuilding them
 
@@ -73,7 +91,7 @@ orange mannequin) tries another. A phone then fetches the whole
 2. Download once and keep (the MakeHuman site asks bots not to fetch its packs over and over):
    MPFB (<https://extensions.blender.org/add-ons/mpfb/>), unzipped; these packs from
    <https://static.makehumancommunity.org/assets/assetpacks.html>, each unzipped in a folder of its own:
-   system assets, shirts 01 and 02, pants 02, shoes 01 and 02, suits 01, hats 01 and 02, hair 02, glasses 01;
+   system assets, shirts 01 and 02, pants 02, shoes 01 and 02, suits 01, skins 02;
    and the two Sketchfab models as `<folder>/<model id>/model.glb`.
 3. `node tools/people/export-rig.mjs rig.json`, `python tools/people/unpack_models.py <folder>/*`, then
    `python tools/people/build.py --mpfb ... --packs ... --sketchfab ... --rig rig.json --cache ...`
@@ -160,7 +178,8 @@ others), then a model of that kind by weight; the car parks, camps and yards ask
 and so do the fuel stations' pumps and bays, the bus station's bays and the outskirts' farm and lorry
 spots (`src/world/real/bayCars.ts`; a bus or lorry bay stays empty while the catalog has no bus or
 lorry). Each traffic car crashes with its real mass (the kind's `mass`, read by `crash.ts`).
-The game calls each by its kind ("full-size SUV"), never its maker's name.
+The game calls each by its kind ("full-size SUV"), never its maker's name. The winter camps' dune
+buggy and quad bike are made in code (`src/world/traffic/sandCars.ts`), after no maker's.
 
 The licences: each model's is in the catalog and in
 [`public/assets/vehicles/CREDITS.md`](public/assets/vehicles/CREDITS.md) (written from the catalog,
@@ -293,7 +312,7 @@ Four short loops cut from field recordings on Freesound, each released under **C
 in Doha's Souq Waqif (for Souq Al-Mubarakiya), steaks sizzling on a grill, waves lapping at a
 concrete pier (for the Gulf Road seawall) and a small fire crackling (the camps' fire pits). Each
 is mono, 14–29 s, as Opus in Ogg (36 kbps) and AAC in MP4 (48 kbps, for Safari): 870 KB in all.
-Everything else the soundscape plays (wind, traffic, the city's hum, generators) is synthesised.
+Everything else the soundscape plays (wind, traffic, the city's hum, generators, and all of Terminal 2: its murmur, chimes, calls and moving stairs) is synthesised.
 
 The phone's radio (`radio-*.mp3`, 13 MB in all, each fetched only while it's played) is ten pieces from
 OpenGameArt, all **CC0 1.0**, credited one by one in the same CREDITS.md.
