@@ -100,7 +100,7 @@ export function laid(m: Mesher, y: number, z: number, w: number, d: number, k: n
   const a = w * 0.3, b = d * 0.22, tray = k % 2 ? GILT : STEEL;
   switch (k % 6) {
     case 0: dish(m, 0, y, z - b * 0.4, 0.085, 0, CHINA); finjan(m, -a, y, z + b); finjan(m, a, y, z + b * 0.4); break;
-    case 1: m.cyl(-a * 0.35, y, z, 0.13, 0.14, 0.012, 14, tray); istikan(m, -a * 0.35 - 0.055, y + 0.012, z - 0.03); istikan(m, -a * 0.35 + 0.055, y + 0.012, z - 0.02); m.cyl(-a * 0.35, y + 0.012, z + 0.07, 0.026, 0.034, 0.04, 8, CHINA); dish(m, a, y, z, 0.07, 1, CHINA); break;
+    case 1: m.cyl(-a * 0.35, y, z, 0.13, 0.14, 0.012, 14, tray); istikan(m, -a * 0.35 - 0.055, y + 0.012, z - 0.03); istikan(m, -a * 0.35 + 0.055, y + 0.012, z - 0.02); m.cyl(-a * 0.35, y + 0.012, z + 0.07, 0.026, 0.034, 0.04, 8, CHINA); dish(m, a * 0.9, y, z + 0.11, 0.06, 1, CHINA); break;
     case 2: I.tissues(m, -a * 0.7, y, z - b * 0.5, 0.16, p.pillow); dish(m, a * 0.6, y, z, 0.075, 3, p.trim); istikan(m, 0, y, z + b); break;
     case 3: for (const e of [-1, 1]) { m.cyl(e * a, y, z - b, 0.031, 0.031, 0.13, 8, C("#cfe3ea", 0.7), false); m.cyl(e * a, y + 0.13, z - b, 0.031, 0.012, 0.03, 8, C("#cfe3ea", 0.7), false); m.cyl(e * a, y + 0.16, z - b, 0.014, 0.014, 0.018, 7, C("#2f6fae", 0.4)); } dish(m, 0, y, z, 0.09, 2, CHINA); break;
     case 4: dish(m, -a * 0.6, y, z, 0.075, 0, p.trim); I.mabkhara(m, a * 0.9, y, z - b * 0.4); finjan(m, 0.02, y, z + b); break;
@@ -109,14 +109,14 @@ export function laid(m: Mesher, y: number, z: number, w: number, d: number, k: n
 }
 /** a little table by people's knees. `make` 0 a brass tray on crossed legs; 1 a timber stool, carved; 2 stone and gilt; 3 a drum's shape in Sadu; 4 black and square */
 export function lowTable(p: Palette, make: number, k: number, high: boolean): Item {
-  const w = make === 2 || make === 4 ? 0.6 : 0.5, d = make === 2 || make === 4 ? 0.42 : 0.5, h = high ? 0.42 : 0.29;
+  const w = 0.46, d = make === 2 || make === 4 ? 0.56 : 0.46, h = high ? 0.42 : 0.29;
   return { w, d, h: h + 0.05, clear: 0.05, solid: [{ x: 0, z: d / 2, w, d, h }], draw: m => {
     const z = d / 2;
-    if (make === 0) { m.cyl(0, h - 0.015, z, 0.24, 0.25, 0.02, 18, BRASS); if (!m.lite) wheelFlat(m, h + 0.0055, z, 0.19, 0.2, BRASS); for (const a of [0.6, 2.17, 3.74, 5.31]) m.bar([Math.cos(a) * 0.19, 0, z + Math.sin(a) * 0.19], [-Math.cos(a) * 0.1, h - 0.02, z - Math.sin(a) * 0.1], 0.02, p.wood); }
-    else if (make === 1) { m.cyl(0, h - 0.035, z, 0.24, 0.25, 0.035, 8, p.wood); for (let q = 0; q < 6; q++) { const a = q * Math.PI / 3 + 0.3; m.at(Math.sin(a) * 0.19, 0, z + Math.cos(a) * 0.19, a, () => { m.box(-0.07, 0, 0, 0.03, h - 0.03, 0.02, p.wood, { skip: "t" }); m.box(0.07, 0, 0, 0.03, h - 0.03, 0.02, p.wood, { skip: "t" }); m.box(0, h - 0.12, 0, 0.17, 0.09, 0.018, p.dark, { under: true }); }); } }
+    if (make === 0) { m.cyl(0, h - 0.015, z, 0.22, 0.23, 0.02, 18, BRASS); if (!m.lite) wheelFlat(m, h + 0.0055, z, 0.19, 0.2, BRASS); for (const a of [0.6, 2.17, 3.74, 5.31]) m.bar([Math.cos(a) * 0.19, 0, z + Math.sin(a) * 0.19], [-Math.cos(a) * 0.1, h - 0.02, z - Math.sin(a) * 0.1], 0.02, p.wood); }
+    else if (make === 1) { m.cyl(0, h - 0.035, z, 0.22, 0.23, 0.035, 8, p.wood); for (let q = 0; q < 6; q++) { const a = q * Math.PI / 3 + 0.3; m.at(Math.sin(a) * 0.19, 0, z + Math.cos(a) * 0.19, a, () => { m.box(-0.07, 0, 0, 0.03, h - 0.03, 0.02, p.wood, { skip: "t" }); m.box(0.07, 0, 0, 0.03, h - 0.03, 0.02, p.wood, { skip: "t" }); m.box(0, h - 0.12, 0, 0.17, 0.09, 0.018, p.dark, { under: true }); }); } }
     else if (make === 2) { m.box(0, h - 0.025, z, w, 0.03, d, p.stone, { under: true }); for (const x of [-1, 1]) { m.box(x * (w / 2 - 0.03), 0, z, 0.022, h - 0.025, d - 0.06, p.trim, { skip: "t" }); } }
-    else if (make === 3) { m.cyl(0, 0, z, 0.22, 0.24, h - 0.04, 14, SADU, false); m.cyl(0, h - 0.04, z, 0.25, 0.25, 0.045, 14, p.wood); }
-    else { m.box(0, h - 0.04, z, w, 0.045, d, p.dark, { under: true }); m.box(0, 0, z, w - 0.14, h - 0.04, d - 0.12, BLACK, { skip: "t" }); }
+    else if (make === 3) { m.cyl(0, 0, z, 0.18, 0.2, h - 0.04, 14, SADU, false); m.cyl(0, h - 0.04, z, 0.23, 0.23, 0.045, 14, p.wood); }
+    else { m.box(0, h - 0.04, z, w, 0.045, d, p.dark, { under: true }); m.box(0, 0, z, w - 0.22, h - 0.04, d - 0.16, BLACK, { skip: "t" }); }
     laid(m, h + 0.006, z, w, d, k, p);
   } };
 }

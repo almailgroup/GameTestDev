@@ -101,7 +101,8 @@ export function gathering(F: Fit, k: Keeper): void {
     const T = pick(v >> 1, low ? [0, 1, 3, 0] : [2, 4, 1, 2]), mine = f.placed.slice(before).filter(q => q.item.spots?.length); let left = lite ? 4 : 8, laid = v;
     for (const q of mine) for (const u of q.item.w > 2.4 ? [-0.25, 0.25] : [0]) {
       if (left <= 0) break;
-      const N = q.item.spots!.length, x = N > 1 ? (Math.round((u + 0.5) * N) / N - 0.5) * q.item.w : q.item.w / 2 - 0.1, cy = Math.cos(q.yaw), sy = Math.sin(q.yaw), o = q.item.d + 0.1;
+      // (midway between two of them, and out by their toes: nobody's feet are in it)
+      const S = q.item.spots!, N = S.length, e = Math.min(N - 1, Math.max(1, Math.round((u + 0.5) * N))), x = N > 1 ? (S[e - 1]!.x + S[e]!.x) / 2 : q.item.w / 2 - 0.02, cy = Math.cos(q.yaw), sy = Math.sin(q.yaw), o = q.item.d + (low ? 0.16 : 0.24);
       if (f.put(G.lowTable(P, T, laid, !low), q.x + x * cy + o * sy, q.z - x * sy + o * cy, q.yaw)) { left--; laid++; }
     }
     for (const g of more.splice(0)) g();

@@ -1066,6 +1066,8 @@ function villaLot(c: Ctx, p: Plan, r: () => number): void {
   if (d0 && porch && porch.deep > 0) { const du = (d0.x - f.o[0]) * f.u[0] + (d0.z - f.o[1]) * f.u[1], dv = (d0.x - f.o[0]) * f.v[0] + (d0.z - f.o[1]) * f.v[1]; if (Math.abs(du - cu) < (cw + porch.wide) / 2 + 0.4) v1 = Math.min(v1, dv - porch.deep - 0.25); }
   // (and short of a round stair)
   if (c.drum) { const x = c.drum.x - f.o[0], z = c.drum.z - f.o[1]; if (Math.abs(x * f.u[0] + z * f.u[1] - cu) < cw / 2 + c.drum.R + 0.3) v1 = Math.min(v1, x * f.v[0] + z * f.v[1] - c.drum.R - 0.3); }
+  // (and short of the diwaniya built in the yard: its posts and cloth would stand in the room)
+  for (let v = 0.6; v < v1; v += 0.4) if ([-0.5, -0.25, 0, 0.25, 0.5].some(k => { const [x, z] = W(cu + k * cw, v + 0.4); return c.inYards.some(o => o !== ring && (inside(x, z, o) || distToRing(x, z, o) < 0.25)); })) { v1 = v; break; }
   /** a car in the yard, before the car gate */
   const inYard = (v: number): void => {
     const k = sit(r, 0.6), q = W(cu + k.along, v), yaw = Math.atan2(f.v[0], f.v[1]) + (k.back ? Math.PI : 0) + k.yaw;
