@@ -9,7 +9,7 @@ import { ENV } from "../../world/env/shared";
 const TRAILS = 8, NODES = 90, PUFFS = 140;
 type Spot = readonly [number, number, number];
 /** where a plane leaves them (its frame): behind each engine (four at most), off its left wingtip and the end of its outer flaps, and how far its wheels are from its middle */
-export interface TrailsFrom { engines: readonly Spot[]; tips: Spot; flaps: Spot; wheels: number; middle: number }
+export interface TrailsFrom { engines: readonly Spot[]; tips: Spot; flaps: Spot; wheels: number; middle: number; /** how wide the engines' trails begin, against an airliner's */ thin?: number }
 const clamp = THREE.MathUtils.clamp, AT = new THREE.Vector3(), LIGHT = new THREE.Color();
 
 /** how thick each kind of trail is just now, 0 … 1 (pure): engines' by the cold up high, wingtips' by the lift asked of them and the damp */
@@ -20,10 +20,15 @@ export function trailStrength(height: number, thrust: number, g: number, speed: 
     flaps: speed < 58 ? 0 : clamp((flaps - 0.55) * 3, 0, 1) * clamp((damp - 0.3) * 1.8, 0, 1) * clamp((1500 - height) / 700, 0, 1) * clamp(g * 0.9, 0, 1.3) };
 }
 
+/** the same for a fighter: thin threads off its wingtips once it's turned hard */
+export function jetTrails(height: number, thrust: number, g: number, most: number, speed: number, damp: number): { engines: number; tips: number; flaps: number } {
+  return { engines: clamp((height - 7200) / 1300, 0, 1) * clamp(thrust * 3, 0, 1), tips: speed < 80 ? 0 : clamp((g - 0.4 * most) / (0.35 * most), 0, 1) * (0.55 + 0.45 * damp) * (1 - clamp((height - 6000) / 4000, 0, 1)), flaps: 0 };
+}
+
 export class Vapour {
   readonly trails: THREE.Mesh; readonly puffs: THREE.Points;
   private readonly pos = new Float32Array(TRAILS * NODES * 2 * 3); private readonly dir = new Float32Array(TRAILS * NODES * 2 * 3); private readonly born = new Float32Array(TRAILS * NODES * 2 * 4);
-  private readonly time = { value: 0 }; private readonly lit = { value: new THREE.Color(1, 1, 1) };
+  private readonly time = { value: 0 }; private readonly thin = { value: 1 }; private readonly lit = { value: new THREE.Color(1, 1, 1) };
   private seen = 0; private step = 0; private last = new THREE.Vector3(); private any = false; private at = 0; private readonly pp = new Float32Array(PUFFS * 3); private readonly pv = new Float32Array(PUFFS * 3); private readonly pd = new Float32Array(PUFFS * 4); private readonly pc = new Float32Array(PUFFS * 4); private until = 0;
 
   constructor(scene: THREE.Scene) {
@@ -31,13 +36,13 @@ export class Vapour {
     for (let t = 0; t < TRAILS; t++) for (let n = 0; n < NODES; n++) { const a = (t * NODES + n) * 2; for (const q of [0, 1]) { this.born[(a + q) * 4] = q ? 1 : -1; this.born[(a + q) * 4 + 1] = -1e6; this.born[(a + q) * 4 + 3] = t < 4 ? 0 : t < 6 ? 1 : 0.8; } if (n + 1 < NODES) ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
     g.setIndex(ix);
     this.trails = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.time, uLit: this.lit }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.time, uLit: this.lit, uThin: this.thin }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
       vertexShader: /* glsl */ `
-        attribute vec3 aDir; attribute vec4 aBorn; uniform float uTime; varying float vA, vS;
+        attribute vec3 aDir; attribute vec4 aBorn; uniform float uTime, uThin; varying float vA, vS;
         #include <fog_pars_vertex>
         void main() {
           float age = uTime - aBorn.y, tip = aBorn.w; vec3 eye = normalize(cameraPosition - position), s = cross(aDir, eye); s /= max(length(s), 1e-4);
-          float w = mix(1.1 + 1.9 * sqrt(max(age, 0.0)), 0.10 + 0.22 * age, tip); vS = aBorn.x;
+          float w = mix(1.1 * uThin + 1.9 * mix(uThin, 1.0, 0.5) * sqrt(max(age, 0.0)), 0.10 + 0.22 * age, tip); vS = aBorn.x;
           vA = aBorn.z * mix(smoothstep(0.06, 0.5, age) * exp(-age / 14.0) * (1.0 - smoothstep(26.0, 34.0, age)), 0.55 * exp(-age / 0.7) * (1.0 - smoothstep(1.6, 2.2, age)), tip);
           vec4 mvPosition = viewMatrix * vec4(position + s * aBorn.x * w, 1.0); gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
@@ -82,7 +87,7 @@ export class Vapour {
   private readonly from = Array.from({ length: TRAILS }, () => new THREE.Vector3()); private engines = 0; private wheels: [number, number] = [5.1, -5.6];
   /** The plane they're off from now on. */
   fit(f: TrailsFrom): void {
-    this.engines = Math.min(4, f.engines.length); f.engines.slice(0, 4).forEach((e, i) => this.from[i]!.set(...e)); this.wheels = [f.middle + f.wheels, f.middle - f.wheels];
+    this.thin.value = f.thin ?? 1; this.engines = Math.min(4, f.engines.length); f.engines.slice(0, 4).forEach((e, i) => this.from[i]!.set(...e)); this.wheels = [f.middle + f.wheels, f.middle - f.wheels];
     for (const [i, p, s] of [[4, f.tips, 1], [5, f.tips, -1], [6, f.flaps, 1], [7, f.flaps, -1]] as const) this.from[i]!.set(f.middle + s * (p[0] - f.middle), p[1], p[2]);
   }
   /** Forgets the trails: it's been put somewhere else. */
