@@ -48,6 +48,8 @@ export class SandHire {
   /** the one that's out: whose, which, what's been paid for it */
   private out: { row: Row; slot: Slot; paid: number; ridden: boolean } | null = null;
   private slow = 0;
+  /** how long he's been in reach of the row he's by, s */
+  private since = 0;
   private said = 0;
   constructor(private readonly o: SandHireWorld) {
     this.rows = o.camps.filter(c => c.plan.rides.length).map(({ site, plan }) => {
@@ -66,7 +68,8 @@ export class SandHire {
     this.slow = 0;
     let near: Row | null = null, d = this.at ? FAR : NEAR;
     for (const r of this.rows) { const q = Math.hypot(r.x - you.x, r.z - you.z); if (q < d) { d = q; near = r; } }
-    if (near !== this.at) { if (this.at) this.away(this.at); this.at = near; }
+    if (near !== this.at) { if (this.at) this.away(this.at); this.at = near; this.since = 0; }
+    this.since += step;
     if (near) { this.stand(near, step); this.man(near, step, d); }
     this.returned(you);
     this.offer(near, free, you);
@@ -94,7 +97,7 @@ export class SandHire {
     if (row.who || !open || d > 85 || (row.wait -= dt) > 0) return;
     row.wait = 2;
     const { x, z, yaw } = row.keeper, you = this.o.you();
-    if (Math.hypot(x - you.x, z - you.z) < 1.5 || d < 60 && this.o.seen(x, z)) return;
+    if (Math.hypot(x - you.x, z - you.z) < 1.5 || d < 60 && this.since > 4 && this.o.seen(x, z)) return; // (come upon all at once, by the map: he's there already)
     row.who = this.o.come({ x, z }, yaw);
     row.who?.stand(yaw);
   }

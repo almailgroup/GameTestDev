@@ -273,7 +273,7 @@ export function campPlan(kind: CampKind, seed: number): CampPlan {
   if (kind === "hire" || (kind === "yard" && seed % 2 === 0)) {
     const at = p.gate + flip * (p.gap / 2 + 2.6), z = d / 2 + 4.4, row = kind === "hire" ? ["buggy", "quad", "quad", "buggy", "quad"] as const : ["quad", "buggy", "quad", "quad"] as const;
     let x = at + flip * 2.4;
-    row.forEach((what, i) => { const half = what === "buggy" ? 1.35 : 1; x += flip * half; p.rides.push({ x, z: z + ((seed * 7 + i * 5) % 4) * 0.12, yaw: (((seed + i * 3) % 5) - 2) * 0.035, what, paint: (seed + i * (what === "buggy" ? 2 : 1)) % 6 }); x += flip * half; });
+    row.forEach((what, i) => { const half = what === "buggy" ? 1.35 : 1; x += flip * half; p.rides.push({ x, z: z + ((seed * 7 + i * 5) % 4) * 0.12, yaw: (((seed + i * 3) % 5) - 2) * 0.035, what, paint: (seed + i) % 6 }); x += flip * half; });
     thing("rides", at, z - 1, 0, { w: Math.abs(x - at), n: flip });
     p.keeper = { x: at - flip * 0.1, z: z + 0.35, yaw: 0 };
   }

@@ -10,7 +10,7 @@ export const BUGGY = "dune-buggy", QUAD = "quad-bike";
 
 /** their paints: the first is the one they're made in */
 const PAINT: Record<string, readonly string[]> = {
-  [BUGGY]: ["#c4401c", "#2f6d8e", "#d9a21b", "#e9e4d6", "#3f7a49", "#7d2433"],
+  [BUGGY]: ["#c4401c", "#2f6d8e", "#d9a21b", "#e9e4d6", "#3f7a49", "#1c7f80"],
   [QUAD]: ["#a81f24", "#2a5fa5", "#e0b21e", "#2f8c52", "#1d1f22", "#e36a1c"],
 };
 
