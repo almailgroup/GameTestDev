@@ -437,7 +437,7 @@ function* terminal2(k: Kit, c: SiteCtx): Steps {
     const cab: P2 = [nose[0] + l[0] * 13 + f[0] * 1, nose[1] + l[1] * 13 + f[1] * 1], from = ringNearest(wall, nose[0] + l[0] * 17 + f[0] * 14, nose[1] + l[1] * 17 + f[1] * 14), w = from.p, q: P2 = mix(w, [nose[0] + l[0] * 17 + f[0] * 13, nose[1] + l[1] * 17 + f[1] * 13], Math.min(1, 24 / Math.max(24, dist(w, nose))));
     const yaw = Math.atan2(q[0] - w[0], q[1] - w[1]), L = dist(w, q);
     if (L > 60) continue;
-    k.place(w[0], F + 4.4, w[1], yaw, () => { k.cyl(0, 2.1, -1, 2.9, L + 1.5, WHITE, { axis: "z", seg: 14, smooth: true }); k.box(0, 1.6, 0, 5.86, 1.1, L - 1, GLASS, GLAZING); });
+    k.place(w[0], F + 4.4, w[1], yaw, () => { k.cyl(0, 2.1, -1, 2.9, L + 1.5, WHITE, { axis: "z", seg: 14, smooth: true }); k.box(0, 1.6, L / 2, 5.86, 1.1, L - 1, GLASS, GLAZING); });
     for (const t of [0.45, 0.93]) { const p = mix(w, q, t), g = c.ground(p[0], p[1]); k.box(p[0], g - 0.3, p[1], 1.4, F + 4.2 - g + 0.3, 1.4, CREAM, { yaw }); k.solid(p[0], p[1], 1.4, 1.4, g, F + 4); }
     jetway(k, c, [q, cab], F + 5.2);
     if (n % 5 === 4) yield;

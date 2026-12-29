@@ -12,9 +12,9 @@ export const CITIES: readonly City[] = [C("Dubai", "دبي"), C("Riyadh", "ال�
 /** the letters before each airline's numbers (ours, not theirs), and its colour on the board */
 const CODE: Record<string, [string, string]> = { kuwait: ["KW", "#2f86c9"], emirates: ["EM", "#c8322b"], qatar: ["QT", "#8a2050"], saudia: ["SD", "#2c8a5a"], etihad: ["ET", "#c9a552"], fedex: ["FX", "#6b4bb0"] };
 
-export type State = "scheduled" | "checkin" | "boarding" | "final" | "closed" | "departed" | "expected" | "approach" | "landed" | "bags" | "delayed";
+export type State = "scheduled" | "checkin" | "gate" | "boarding" | "final" | "closed" | "departed" | "expected" | "approach" | "landed" | "bags" | "delayed";
 export const SAYS: Record<State, [string, string, string]> = {
-  scheduled: ["On time", "في الموعد", "#cfd8d8"], checkin: ["Check-in open", "التسجيل مفتوح", "#8fd0ff"], boarding: ["Boarding", "الصعود للطائرة", "#7be08f"], final: ["Final call", "النداء الأخير", "#ffb84a"], closed: ["Gate closed", "البوابة مغلقة", "#ff8468"], departed: ["Departed", "غادرت", "#93a1a5"],
+  scheduled: ["On time", "في الموعد", "#cfd8d8"], checkin: ["Check-in open", "التسجيل مفتوح", "#8fd0ff"], gate: ["Go to gate", "توجّه إلى البوابة", "#b9e08a"], boarding: ["Boarding", "الصعود للطائرة", "#7be08f"], final: ["Final call", "النداء الأخير", "#ffb84a"], closed: ["Gate closed", "البوابة مغلقة", "#ff8468"], departed: ["Departed", "غادرت", "#93a1a5"],
   expected: ["Expected", "متوقعة", "#cfd8d8"], approach: ["Approaching", "تقترب", "#8fd0ff"], landed: ["Landed", "هبطت", "#7be08f"], bags: ["Bags on belt", "الحقائب على الحزام", "#ffb84a"], delayed: ["Delayed", "متأخرة", "#ff8468"],
 };
 export interface Flight { id: number; dep: boolean; code: string; colour: string; city: City; /** minutes of the day */ at: number; state: State; /** its stand's number, less 200: 31 */ gate: number; belt: number; plane: number }
@@ -35,7 +35,7 @@ export class Flights {
 
   /** `gateOf`: a stand's name; `minute`: of the day; `rate`: minutes of the day that go by in a second */
   update(planes: readonly PlaneSeen[], gateOf: (stand: number) => string, minute: number, rate: number): void {
-    const dep: Flight[] = [], arr: Flight[] = [], now = Math.floor(minute), r = Math.max(rate, 1 / 60);
+    const dep: Flight[] = [], away: Flight[] = [], arr: Flight[] = [], now = Math.floor(minute), r = Math.max(rate, 1 / 60);
     for (const p of planes) {
       const name = gateOf(p.stand);
       if (!/^2\d\d$/.test(name) || p.airline === "fedex") continue;
@@ -55,16 +55,20 @@ export class Flights {
           let at = five(minute + (under ? -2 - h * 16 : Math.max(2, soon + 3))); for (let k = 0; k < 6 && taken(at); k++) at = (at + (under ? 1435 : 5)) % 1440; g.depAt = at;
         }
         if (p.stage !== "parked" && g.left < 0) g.left = minute;
-        const state: State = p.stage === "parked" ? (p.wait > 150 ? "checkin" : p.wait > 45 ? "boarding" : p.wait > 12 ? "final" : "closed") : p.stage === "climb" ? "departed" : "closed";
-        dep.push({ id: p.id * 2, dep: true, code: `${code[0]} ${num + 1}`, city: CITIES[g.dep]!, at: g.depAt, state, ...base });
+        const state: State = p.stage === "parked" ? (p.wait > 150 ? "checkin" : p.wait > 45 ? "boarding" : p.wait > 12 ? "final" : "closed") : p.stage === "push" ? "closed" : "departed";
+        (p.stage === "parked" ? dep : away).push({ id: p.id * 2, dep: true, code: `${code[0]} ${num + 1}`, city: CITIES[g.dep]!, at: g.depAt, state, ...base });
       }
     }
+    // (of those that have left their stands the last two: the board's for who's still to go)
+    away.sort((a, b) => (this.given.get(b.plane)?.left ?? 0) - (this.given.get(a.plane)?.left ?? 0) || b.id - a.id); dep.push(...away.slice(0, 2));
     // the rest of the page: the next few hours', every ten or twenty minutes, by the clock (the same whenever you look)
+    // (from gates that aren't this part's, so what they're at goes by the clock alone; a late one says so from the start)
+    const goes = (left: number, h: number): State => left > 20 && h < 0.1 ? "delayed" : left > 95 ? "scheduled" : left > 58 ? "checkin" : left > 34 ? "gate" : left > 13 ? "boarding" : left > 7 ? "final" : "closed";
     const airlines = ["kuwait", "kuwait", "emirates", "kuwait", "qatar", "saudia", "kuwait", "etihad"], rest = (into: Flight[], salt: number): void => {
-      for (let k = Math.floor(now / 15) + 2; into.length < 14; k++) { const h = hash(k * 13 + salt), c = CODE[airlines[Math.floor(h * 8)]!]!; if (hash(k * 5 + salt + 3) < 0.25) continue; into.push({ id: 1e6 + k * 2 + salt, dep: salt === 0, code: `${c[0]} ${100 + Math.floor(hash(k * 17 + salt) * 890)}`, colour: c[1], city: CITIES[Math.floor(hash(k * 29 + salt) * CITIES.length)]!, at: (k * 15 + 5 * Math.floor(h * 3)) % 1440, state: salt ? (h < 0.07 ? "delayed" : "expected") : h < 0.07 ? "delayed" : "scheduled", gate: 1 + Math.floor(hash(k * 41 + salt) * 38), belt: 1 + (k % 3), plane: 0 }); }
+      for (let k = Math.floor(now / 15) + (salt ? 2 : 0), n = 0; into.length < 14 || (!salt && n < 6); k++) { const h = hash(k * 13 + salt), c = CODE[airlines[Math.floor(h * 8)]!]!; if (hash(k * 5 + salt + 3) < 0.25) continue; const at = k * 15 + 5 * Math.floor(h * 3), left = at - now; if (left < 4) continue; n++; into.push({ id: 1e6 + k * 2 + salt, dep: salt === 0, code: `${c[0]} ${100 + Math.floor(hash(k * 17 + salt) * 890)}`, colour: c[1], city: CITIES[Math.floor(hash(k * 29 + salt) * CITIES.length)]!, at: at % 1440, state: salt ? (h < 0.07 ? "delayed" : "expected") : goes(left, h), gate: (g => g > 28 && g < 33 ? g - 20 : g)(1 + Math.floor(hash(k * 41 + salt) * 38)), belt: 1 + (k % 3), plane: 0 }); }
     };
     const order = (l: Flight[]): Flight[] => l.sort((a, b) => ahead(a.at, now) - ahead(b.at, now));
-    order(dep); order(arr); rest(dep, 0); rest(arr, 1);
+    rest(dep, 0); rest(arr, 1); order(dep); order(arr);
     if (this.given.size > 80) for (const k of this.given.keys()) if (!planes.some(p => p.id === k)) this.given.delete(k);
     const key = [...dep, ...arr].map(f => `${f.id}${f.state}${f.at}`).join() + Math.floor(now);
     if (key === this.was) return;
