@@ -161,8 +161,8 @@ async function build(id) {
 /** the launcher and the weapons: as they came, in metres, nose (or launcher's front) +z; each weapon a part of its own about its own middle */
 const PROPS = {
   patriot: { src: "b303", names: null, frame: [0, 0, -0.75, 0, 0, 0.75, 0, 0, 0.75, 0, 0, 1.8, 0, 0, 0, 1], ground: true },
-  // (the soldiers' rifle: 84 cm, its muzzle +z, where the hand holds its grip at 0; and a light copy of it, `m4a1-far`)
-  m4a1: { src: "6b5c", names: null, frame: [0, 0, 0.04474, 0, 0, 0.04474, 0, 0.1342, -0.04474, 0, 0, 0.1275, 0, 0, 0, 1], far: 2200 },
+  // (the soldiers' rifle: 84 cm, its muzzle +z, where the hand holds its grip at 0)
+  m4a1: { src: "6b5c", names: null, frame: [0, 0, 0.04474, 0, 0, 0.04474, 0, 0.1342, -0.04474, 0, 0, 0.1275, 0, 0, 0, 1] },
   weapons: { src: "37f8", names: { "JDAM (2)_0": "jdam2", JDAM_1: "jdam", "Kh-29_2": "kh29", "KAB-500L_3": "kab500", "AGM-65 Maverick_4": "maverick", "R-27 (2)_5": "r27b", "PL-11 (2)_6": "pl11b", "PL-11_7": "pl11", "AIM-7 Sparrow_8": "sparrow", "R-77_9": "r77", "GBU-12 Paveway II_10": "paveway", "R-27_11": "r27", "AIM-9 Sidewinder_12": "sidewinder", "TY-90_13": "ty90", "HJ-10_14": "hj10", "AGM-114 Hellfire_15": "hellfire" } },
 };
 async function prop(id) {
@@ -172,13 +172,6 @@ async function prop(id) {
   const box = new Map(); for (const [k, mesh, m] of found) for (const p of mesh.listPrimitives()) { const A = p.getAttribute("POSITION"), e = [], v = new THREE.Vector3(), b = box.get(k) ?? new THREE.Box3(); for (let i = 0; i < A.getCount(); i++) b.expandByPoint(v.fromArray(A.getElement(i, e)).applyMatrix4(m)); box.set(k, b); }
   for (const [k, mesh, m] of found) { const c = P.names ? box.get(k).getCenter(new THREE.Vector3()) : new THREE.Vector3(0, P.ground ? box.get(k).min.y : 0, 0), t = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); m.clone().setPosition(new THREE.Vector3().setFromMatrixPosition(m).sub(c)).decompose(t, q, s); const h = doc.createNode(k).setMesh(mesh); scene.addChild(P.names ? doc.createNode(k).addChild(h.setName("").setTranslation(t.toArray()).setRotation(q.toArray()).setScale(s.toArray())) : h.setTranslation(t.toArray()).setRotation(q.toArray()).setScale(s.toArray())); }
   for (const [k, b] of box) console.log(" ", k, b.getSize(new THREE.Vector3()).toArray().map(x => x.toFixed(2)).join(" "));
-  if (P.far) for (const n of scene.listChildren()) {
-    const mesh = doc.createMesh(`${id}-far`); for (const p of n.getMesh().listPrimitives()) {
-      const pos = new Float32Array(p.getAttribute("POSITION").getArray()), ix = new Uint32Array(p.getIndices().getArray()), [out] = MeshoptSimplifier.simplify(ix, pos, 3, Math.round(P.far * ix.length / 27510) * 3, 0.004, ["Permissive"]);
-      const q = doc.createPrimitive().setMaterial(p.getMaterial()).setIndices(doc.createAccessor().setArray(out).setType("SCALAR").setBuffer(root.listBuffers()[0])); for (const a of p.listSemantics()) q.setAttribute(a, p.getAttribute(a).clone()); mesh.addPrimitive(q); console.log(`  far: ${out.length / 3} triangles`);
-    }
-    scene.addChild(doc.createNode(`${id}-far`).setMesh(mesh).setTranslation(n.getTranslation()).setRotation(n.getRotation()).setScale(n.getScale())); n.setName(id);
-  }
   old.dispose(); root.setDefaultScene(scene); for (const a of root.listAnimations()) a.dispose();
   for (const t of root.listTextures()) t.setImage(new Uint8Array(await sharp(t.getImage()).webp({ quality: 92, smartSubsample: true }).toBuffer())).setMimeType("image/webp");
   doc.createExtension(EXTTextureWebP).setRequired(true);

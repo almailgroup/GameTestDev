@@ -19,7 +19,7 @@ const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshS
 const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.05, 2000);
 let jet: Jet | null = null;
 if (id === "patriot") scene.add(await loadPatriot());
-else if (id === "rifle") { const r = await loadRifle(); r.near.position.set(0, 1, 0); r.far.position.set(0, 1.4, 0); scene.add(r.near, r.far); }
+else if (id === "rifle") { const r = await loadRifle(); r.position.y = 1; scene.add(r); }
 else if (id === "weapons") { let x = -7; for (const [, w] of await loadWeapons()) { w.position.set(x, 1, 0); x += 0.95; scene.add(w); } }
 else { jet = new Jet(await loadJet(id as JetId)); scene.add(jet.root); }
 interface View { az?: number; el?: number; dist?: number; at?: [number, number, number]; fov?: number; level?: "near" | "mid" | "far"; size?: "sharp" | "half"; pose?: Partial<JetPose>; y?: number }
