@@ -6,15 +6,17 @@ import { ENV } from "../../world/env/shared";
  * off its wingtips when it pulls hard or comes in slowly through damp air, and the puffs its wheels raise. The trails are
  * one drawing, the puffs another; neither's there when there's nothing to see.
  */
-const TRAILS = 5, NODES = 90, PUFFS = 140;
-/** where they begin (plane frame): the two wing engines, the tail's, the wingtips */
-const FROM: readonly (readonly [number, number, number])[] = [[8.55, 2.7, -4.5], [-9.05, 2.7, -4.5], [-0.25, 9.8, -24], [24.9, 5.9, -11.4], [-25.4, 5.9, -11.4]];
+const TRAILS = 7, NODES = 90, PUFFS = 140;
+/** where they begin (plane frame): the two wing engines, the tail's, the wingtips, the outer flaps' ends */
+const FROM: readonly (readonly [number, number, number])[] = [[8.55, 2.7, -4.5], [-9.05, 2.7, -4.5], [-0.25, 9.8, -24], [24.9, 5.9, -11.4], [-25.4, 5.9, -11.4], [17.2, 5.1, -8.4], [-17.7, 5.1, -8.4]];
 const clamp = THREE.MathUtils.clamp, AT = new THREE.Vector3(), LIGHT = new THREE.Color();
 
 /** how thick each kind of trail is just now, 0 … 1 (pure): engines' by the cold up high, wingtips' by the lift asked of them and the damp */
-export function trailStrength(height: number, thrust: number, g: number, speed: number, flaps: number, damp: number): { engines: number; tips: number } {
+export function trailStrength(height: number, thrust: number, g: number, speed: number, flaps: number, damp: number): { engines: number; tips: number; flaps: number } {
   const cold = clamp((height - 7200) / 1300, 0, 1);
-  return { engines: cold * clamp(thrust * 3, 0, 1), tips: speed < 60 ? 0 : clamp((g - 1.55) * 1.3, 0, 1) * (0.45 + 0.55 * damp) + flaps * 0.5 * clamp((damp - 0.35) * 2, 0, 1) * clamp((1200 - height) / 600, 0, 1) };
+  return { engines: cold * clamp(thrust * 3, 0, 1), tips: speed < 60 ? 0 : clamp((g - 1.55) * 1.3, 0, 1) * (0.45 + 0.55 * damp) + flaps * 0.5 * clamp((damp - 0.35) * 2, 0, 1) * clamp((1200 - height) / 600, 0, 1),
+    // (off the ends of the flaps when they're well out, slow and heavy, in damp air)
+    flaps: speed < 58 ? 0 : clamp((flaps - 0.55) * 3, 0, 1) * clamp((damp - 0.3) * 1.8, 0, 1) * clamp((1500 - height) / 700, 0, 1) * clamp(g * 0.9, 0, 1.3) };
 }
 
 export class Vapour {
@@ -25,7 +27,7 @@ export class Vapour {
 
   constructor(scene: THREE.Scene) {
     const g = new THREE.BufferGeometry(), ix: number[] = []; g.setAttribute("position", new THREE.BufferAttribute(this.pos, 3)); g.setAttribute("aDir", new THREE.BufferAttribute(this.dir, 3)); g.setAttribute("aBorn", new THREE.BufferAttribute(this.born, 4)); // (side, born, strength, kind)
-    for (let t = 0; t < TRAILS; t++) for (let n = 0; n < NODES; n++) { const a = (t * NODES + n) * 2; for (const q of [0, 1]) { this.born[(a + q) * 4] = q ? 1 : -1; this.born[(a + q) * 4 + 1] = -1e6; this.born[(a + q) * 4 + 3] = t < 3 ? 0 : 1; } if (n + 1 < NODES) ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+    for (let t = 0; t < TRAILS; t++) for (let n = 0; n < NODES; n++) { const a = (t * NODES + n) * 2; for (const q of [0, 1]) { this.born[(a + q) * 4] = q ? 1 : -1; this.born[(a + q) * 4 + 1] = -1e6; this.born[(a + q) * 4 + 3] = t < 3 ? 0 : t < 5 ? 1 : 0.8; } if (n + 1 < NODES) ix.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
     g.setIndex(ix);
     this.trails = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.time, uLit: this.lit }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
@@ -44,7 +46,7 @@ export class Vapour {
         #include <common>
         #include <fog_pars_fragment>
         void main() {
-          float a = vA * (1.0 - vS * vS) * (1.0 - vS * vS); if (a < 0.004) discard; gl_FragColor = vec4(uLit, a * 0.75);
+          float a = vA * (1.0 - vS * vS) * (1.0 - vS * vS); if (a < 0.004) discard; gl_FragColor = vec4(uLit * 1.45, a * 0.85);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           #include <fog_fragment>
@@ -82,14 +84,14 @@ export class Vapour {
   /** Nobody's flying: what was raised still settles. */
   rest(dt: number): void { this.trails.visible = false; this.any = false; this.time.value += dt; this.puffs.visible = this.time.value < this.until; }
   /** Each frame, `dt` on (0: paused). */
-  update(dt: number, at: THREE.Vector3, rot: THREE.Quaternion, engines: number, tips: number): void {
+  update(dt: number, at: THREE.Vector3, rot: THREE.Quaternion, engines: number, tips: number, flaps = 0, lift = 0): void {
     this.time.value += dt; const now = this.time.value; LIGHT.copy(ENV.lightCol.value).multiplyScalar(0.26).add(ENV.lightSky.value).multiplyScalar(0.8); this.lit.value.copy(LIGHT);
     this.puffs.visible = now < this.until;
-    if (engines > 0.01 || tips > 0.01) this.seen = now; const on = now - this.seen < 34 && this.seen > 0; this.trails.visible = on; if (!on || dt <= 0) return;
+    if (engines > 0.01 || tips > 0.01 || flaps > 0.01) this.seen = now; const on = now - this.seen < 34 && this.seen > 0; this.trails.visible = on; if (!on || dt <= 0) return;
     if (this.any && this.last.distanceTo(at) > 1500) this.clear();
     this.step += dt; const add = !this.any || this.step > 0.09; if (add) this.step = 0; const fresh = !this.any; this.any = true;
     for (let t = 0; t < TRAILS; t++) {
-      const s = t < 3 ? engines : tips, base = t * NODES * 2; AT.set(...(FROM[t] as [number, number, number])).applyQuaternion(rot).add(at);
+      const s = t < 3 ? engines : t < 5 ? tips : flaps, base = t * NODES * 2; AT.set(...(FROM[t] as [number, number, number])); AT.y += lift * (t < 3 ? 0 : t < 5 ? 1 : 0.45); AT.applyQuaternion(rot).add(at);
       if (fresh) for (let n = 0; n < NODES * 2; n++) AT.toArray(this.pos, (base + n) * 3);
       if (add) { this.pos.copyWithin((base + 2) * 3, base * 3, (base + (NODES - 1) * 2) * 3); this.dir.copyWithin((base + 2) * 3, base * 3, (base + (NODES - 1) * 2) * 3); this.born.copyWithin((base + 2) * 4, base * 4, (base + (NODES - 1) * 2) * 4); }
       // (the newest points follow the wing itself; the one before them says which way it runs)
@@ -108,8 +110,9 @@ export class Vapour {
 
   /** the wheels touching: smoke off the tyres (or dust, off the paving) */
   touch(at: THREE.Vector3, rot: THREE.Quaternion, vel: THREE.Vector3, sink: number, soft: boolean, wet: number): void {
-    const n = 5 + Math.round(Math.min(5, sink) * 2), [r, g, b] = soft ? [0.62, 0.5, 0.34] : [0.72, 0.72, 0.74];
-    for (const x of [5.1, -5.6]) for (let i = 0; i < n; i++) { AT.set(x + (Math.random() - 0.5) * 2.4, 0.4, -Math.random() * 5).applyQuaternion(rot).add(at); this.puff(AT.x, AT.y, AT.z, vel.x * (0.22 + Math.random() * 0.2), 0.8 + Math.random() * 1.4, vel.z * (0.22 + Math.random() * 0.2), 1.1, 1.9, 1.2 + Math.random() * 1.2, r!, g!, b!, (0.2 + 0.05 * Math.min(5, sink)) * (1 - 0.5 * wet)); }
+    const n = 9 + Math.round(Math.min(5, sink) * 4), [r, g, b] = soft ? [0.62, 0.5, 0.34] : [0.78, 0.78, 0.8];
+    // (off each set of four, all at once and then trailing: little of the plane's own way on it, so it's left behind)
+    for (const x of [5.1, -5.6]) for (let i = 0; i < n; i++) { const late = i / n, k = 0.08 + Math.random() * 0.22; AT.set(x + (Math.random() - 0.5) * 2, 0.45, 1 - late * 7).applyQuaternion(rot).add(at); this.puff(AT.x, AT.y, AT.z, vel.x * k, 0.6 + Math.random() * 1.6, vel.z * k, 0.9, 2.6, 1.3 + Math.random() * 1.7, r!, g!, b!, (0.3 + 0.07 * Math.min(5, sink)) * (1 - 0.6 * wet)); }
   }
   /** rolling where it's soft, or through the wet: raised behind the wheels, so many a second */
   roll(dt: number, at: THREE.Vector3, rot: THREE.Quaternion, vel: THREE.Vector3, soft: number, wet: number): void {
