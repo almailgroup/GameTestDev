@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TYPES } from "../src/world/real/airfield/fleet";
 import { fits, Ops, standsOf } from "../src/world/real/airfield/ops";
-import { bridges, reach, type P2 } from "../src/world/real/airfield/bridges";
+import { bridges, reach, toward, type P2 } from "../src/world/real/airfield/bridges";
 import { KINDS, SIZE, spots, standing, Turnround, Turnrounds } from "../src/world/real/airfield/turnround";
 import { inPoly } from "../src/world/real/sites";
 
@@ -20,6 +20,21 @@ describe("the jet bridges", () => {
         const q = at(back); for (const ring of standing(t, s)) for (let a = 0; a < 6.3; a += 0.4) expect(inPoly(q[0] + Math.cos(a) * 3, q[1] + Math.sin(a) * 3, ring), `${b.stand} ${id} drawn back`).toBe(false);
       }
     }
+  });
+});
+describe("the stands", () => {
+  it("fit what may stand on them: nobody's wing within four metres of a neighbour's, three at Terminal 2", () => {
+    const gap = (a: P2[], b: P2[]): number => { let d = 1e9; for (const [p, q] of [[a, b], [b, a]] as const) for (const v of p) { if (inPoly(v[0], v[1], q)) return 0; for (let k = 0; k < q.length; k++) d = Math.min(d, toward(v, q[k]!, q[(k + 1) % q.length]!).d); } return d; };
+    const all = standsOf(), of = all.map(s => [...new Set(fits(s).map(q => q.t))].map(id => ({ id, rings: standing(TYPES[id], s) }))); let pairs = 0;
+    all.forEach((s, i) => all.forEach((q, j) => {
+      if (j <= i || Math.hypot(s.x - q.x, s.z - q.z) > 160) return; const t2 = s.name[0] === "2" && s.name.length === 3 && q.name[0] === "2";
+      for (const a of of[i]!) for (const b of of[j]!) {
+        // (ops.ts never puts two of the widest side by side there)
+        if (t2 && (TYPES[a.id].size[1] + TYPES[b.id].size[1]) / 2 >= Math.hypot(s.x - Math.sin(s.yaw) * 34 - q.x + Math.sin(q.yaw) * 34, s.z - Math.cos(s.yaw) * 34 - q.z + Math.cos(q.yaw) * 34) - 8) continue;
+        pairs++; let d = 1e9; for (const u of a.rings) for (const v of b.rings) d = Math.min(d, gap(u, v)); expect(d, `${s.name} ${a.id}, ${q.name} ${b.id}`).toBeGreaterThan(t2 ? 3 : 4);
+      }
+    }));
+    expect(pairs).toBeGreaterThan(200);
   });
 });
 describe("the vehicles round a plane", () => {

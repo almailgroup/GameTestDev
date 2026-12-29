@@ -8,7 +8,7 @@ the airport itself and the planes that fly by themselves.
 
 | | |
 | --- | --- |
-| `src/engine/flight/airliner.ts` | the aeroplane's figures: a DC-10-30-class three-engined airliner (the one the game's model is) |
+| `src/engine/flight/airliner.ts` | an aeroplane's figures, all told: the DC-10-30's; `src/world/real/airfield/flown.ts` works out every other type's from the table in `fleet.ts` |
 | `src/engine/flight/FlightModel.ts` | the flight model: forces, moments, engines, gear, the ground. No drawing: the tests fly it |
 | `src/engine/flight/law.ts` | what turns a thumb into surfaces: the flight assistance, and the plainer law without it |
 | `src/engine/flight/pilot.ts` | the autopilot: height, heading, speed, the approach and the landing |
