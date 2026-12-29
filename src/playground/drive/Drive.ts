@@ -30,6 +30,7 @@ import { ENV } from "../../world/env/shared";
 import { loadNear, modelReady, modelsPending } from "../../world/traffic/modelCars";
 import { inPlay, modelsInPlay, wantModel } from "../../world/traffic/carPool";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts, type Driving } from "./DriverBody";
+import { spare } from "./spare";
 import { handIcon, handKind } from "../ui/padIcons";
 import { speedText, type SpeedUnit } from "../../engine/core/options";
 import type { Gauged } from "../ui/Speedometer";
@@ -122,7 +123,7 @@ export interface DriveOptions {
     readonly crashedNear?: readonly CrashCar[];
   } | null;
   /** the crowd: knocked over by a vehicle driven into them */
-  crowd?: { barge(at: THREE.Vector3, vel: THREE.Vector3, mass: number, radius: number): unknown } | null;
+  crowd?: { barge(at: THREE.Vector3, vel: THREE.Vector3, mass: number, radius: number): unknown; /** the children about, and whoever's with them: no car of his is ever driven into one (spare.ts) */ cared?: readonly THREE.Vector3[] } | null;
   /** taking a car from the traffic (its driver pulled out): TrafficCabs.ts */
   jack?: Jacker | null;
   /** the world's parked cars about (x, z), and one of them handed over: gone from where it stood (real/life/parked.ts) */
@@ -657,11 +658,26 @@ export class Drive {
         if (h.at !== this.steerNow) { h.at = this.steerNow; h.rate = 0; }
         this.steerNow = d.right = steerSmooth(h, wish.steer, live.forwardSpeed, dt, c.spec, live.slide);
         this.stalk.step(dt, c.pos.x, c.pos.z, yawOf(c.rot), live.forwardSpeed, this.steerNow);
+        if (this.spared(c, live, dt)) { d.forward = 0; d.brake = 1; }
         live.input(d);
         this.lastIn = d;
       } else live.input({ forward: 0, right: 0, brake: 1, handBrake: 1 });
+      if (c !== this.driven) this.spared(c, live, dt);
       this.keepDry(c, live, dt);
     }
+  }
+
+  /** A child ahead of it: slowed as it must be to stop short of them. */
+  private spared(c: Car, live: NonNullable<Car["live"]>, dt: number): boolean {
+    const near = this.o.crowd?.cared;
+    if (!near?.length) return false;
+    live.velocity(V2);
+    const yaw = yawOf(c.rot), turned = yaw - yawOf(c.prevRot);
+    if (V2.x * V2.x + V2.z * V2.z < 1e-6 && Math.abs(turned) < 1e-5) return false;
+    const k = spare({ x: c.pos.x, z: c.pos.z, yaw, hw: c.spec.width / 2, hl: c.spec.length / 2, vx: V2.x, vz: V2.z, spin: Math.atan2(Math.sin(turned), Math.cos(turned)) / dt }, near.filter(p => Math.abs(p.y - c.pos.y) < 3));
+    if (k >= 1) return false;
+    live.setVelocity({ x: V2.x * k, y: V2.y, z: V2.z * k }, k < 0.5 ? { x: 0, y: 0, z: 0 } : undefined);
+    return true;
   }
 
   /** After each physics step: the pose to draw between. */

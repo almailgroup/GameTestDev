@@ -170,7 +170,11 @@ out in the small hours and the midday heat, most in the evening.
   are planned with the streets, in their worker (`src/world/real/season/arches.ts`: over named main streets, clear of
   crossings, lamps and signals, a hundred metres apart); `SeasonStreets.ts` puts up those and the
   balconies' lights tile by tile, and takes them all down when it's over. The tables by the mosques are
-  `src/game/season/` (`iftarPlan.ts` where and when, `Iftar.ts` who). Another season is a name in `SEASONS`.
+  `src/game/season/` (`iftarPlan.ts` where and when, `Iftar.ts` who).
+  **Gergean** is there too: `gergeanPlan.ts` (which doors, and where everybody stands: nothing within 0.6 m of a road),
+  `gergeanDoor.ts` (the lights and the table), `Gergean.ts` (a family of children and a parent from door to door).
+  Whoever has `Walker.cared` can't be struck, pushed, frightened or put on a road (`Crowd.ts`), and any car of
+  the player's stops short of them (`drive/spare.ts`). Another season is a name in `SEASONS`.
 - **The way there** (`routes.ts`, `walks.ts`, `footmap.ts`): along pavements and the edges of side
   streets, crossing where there's a crossing if one's near. Nobody crosses a highway or a roundabout
   on foot. `FootMap` is a map of everything solid at walking height, on a 25 cm grid, drawn from the

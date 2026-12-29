@@ -169,7 +169,9 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
     arches with crescents and lanterns over the main streets, strings of bulbs, tin lanterns and crescents on
     some of the balconies; the streets all but empty at sunset, when people break the fast with dates and
     water at tables by some of the mosques (there's a place for you), then lively till long after midnight.
-    Nobody in the street eats or drinks by day; you do as you like.
+    Nobody in the street eats or drinks by day; you do as you like. On the three evenings in the middle of it,
+    **Gergean**: children with cloth bags go along the houses with their mother or father, to doors lit and laid
+    with nuts and sweets for them, and for you. They're off the road, and nothing anybody does can harm them.
   - **Sound** (`src/engine/audio/`): a soundscape that follows the place, the hour and the weather.
     Desert wind over the sand (with a thin whistle over the dunes, and a roar in a dust storm),
     softer in the city; the ring roads' distant hum, heaviest in the morning and afternoon rushes;

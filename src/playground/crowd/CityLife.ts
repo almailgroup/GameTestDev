@@ -2046,6 +2046,8 @@ export class CityLife implements Director {
     for (const w of this.crowd.people) {
       if (w.away || n > 60) continue;
       const p = w.c.root.position, t = task(w);
+      // (a child by the road: drivers know they're there, wherever they are)
+      if (w.cared) { put(p.x, p.y, p.z, 0.35); continue; }
       // (no lights, and a while at the kerb: a driver lets them over; not for ever, if they don't take it, nor over a wide road)
       let waits = false;
       if (w.hold && t?.kerb !== undefined && !t.lit && w.way) {
