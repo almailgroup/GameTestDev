@@ -89,3 +89,24 @@ describe("girls among the children", () => {
     People.prototype.kerbside.call({ ...those, live: false } as never, into); expect(into).toHaveLength(1);
   });
 });
+
+describe("what was weak from a few metres off", () => {
+  const seen = (parts: string[], sex: "m" | "f", lod: number) => {
+    const p = childOf(1, "teeJeans", 130), f = { ...figureOf(p, wearOf(p)), parts, sex, ways: p.look.wear!.figure.ways.map(() => 0), face: 0, small: undefined, shape: {} };
+    const g = buildFigure(kit, f as never, lod), P = g.attributes.position!, M = g.attributes.aMeta!, ix = g.index!.array, ray = new THREE.Ray(), v = [0, 1, 2].map(() => new THREE.Vector3()), hit = new THREE.Vector3();
+    /** the slot of the first thing there, looking straight at them, or from `behind` (-1: nothing on this side of them) */
+    return (x: number, y: number, behind = false): number => {
+      const to = behind ? -1 : 1; ray.set(new THREE.Vector3(x, y, to), new THREE.Vector3(0, 0, -to)); let z = 0, slot = -1;
+      for (let t = 0; t < ix.length; t += 3) { v.forEach((q, k) => q.fromBufferAttribute(P, ix[t + k]!)); if (ray.intersectTriangle(v[0]!, v[1]!, v[2]!, false, hit) && hit.z * to > z) { z = hit.z * to; slot = M.getX(ix[t]!); } }
+      return slot;
+    };
+  };
+  it("no shirt shows through a jacket's chest or shoulders", () => {
+    for (const [piece, lod] of [["suit_m", 1], ["jacket_m", 0], ["jacket_m", 1]] as const) { const at = seen([piece], "m", lod); let through = 0; for (let x = 0.08; x <= 0.17; x += 0.01) for (let y = 1.34; y <= 1.48; y += 0.01) for (const s of [-1, 1]) if (at(x * s, y) === SLOT.top) through++; expect(through, `${piece} ${lod}`).toBeLessThan(2); }
+  });
+  it("a blouse is whole down the back under a scarf thrown over, from afar too", () => {
+    const at = seen(["blouse_f_long", "trousers_f", "shayla", "underscarf"], "f", 2); let gone = 0;
+    for (let x = -0.08; x <= 0.08; x += 0.02) for (let y = 1.0; y <= 1.4; y += 0.03) if (at(x, y, true) < 0) gone++;
+    expect(gone).toBe(0);
+  });
+});
