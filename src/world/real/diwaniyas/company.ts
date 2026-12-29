@@ -48,7 +48,7 @@ export function companyOf(k: Keeper): Person[] {
   let l = known.get(k.keeps);
   if (l) return l;
   l = [];
-  const r = rng(k.seed * 53 + 11), [lo, hi] = YEARS[k.sort], n = Math.max(5, k.guests + 4), start = Math.floor(r() * FIRST.length), step = pick(r, [3, 5, 7, 9, 11, 13]);
+  const r = rng(k.seed * 53 + 11), [lo, hi] = YEARS[k.sort], n = Math.max(5, k.guests + 4) + 6, start = Math.floor(r() * FIRST.length), step = pick(r, [3, 5, 7, 9, 11, 13]);
   for (let i = 0; i < n; i++) {
     const role: Role = i === 0 ? "host" : i === 1 ? "pours" : i === 2 ? "eldest" : i < 3 + Math.ceil(k.guests * 0.55) ? "regular" : "guest";
     const host = l[0]?.years ?? 0, own = lo + r() * (hi - lo);
@@ -72,9 +72,9 @@ const pickGirl = (r: () => number): Person["name"] => { const g = pick(r, GIRLS)
  * the host and whoever pours are there throughout; the eldest comes early and leaves before the last; the others
  * over the first hour or so, a few later on, and each goes when he's had enough.
  */
-export function eveningOfThem(k: Keeper, day: number, week = 0): Stay[] {
+export function eveningOfThem(k: Keeper, day: number, week = 0, more = 0): Stay[] {
   const all = companyOf(k), r = rng((k.seed * 17 + day * 7 + week * 131 + 3) >>> 0), out: Stay[] = [], long = k.to - k.from;
-  let room = k.guests - 2;
+  let room = k.guests - 2 + more;
   for (const who of all) {
     const a = r(), b = r(), c = r();
     if (who.role === "host" || who.role === "pours") { out.push({ who, from: k.from - 0.2, to: k.to }); continue; }
@@ -93,6 +93,11 @@ export function thereAt(k: Keeper, weekday: number, hour: number, week = 0): Per
   return eveningOfThem(k, e.day, week).filter(s => e.hour >= s.from && e.hour < s.to).map(s => s.who);
 }
 
+/** how far from the head of the room the company sits, m: near enough to talk across */
+const TOGETHER = 6;
+/** how many more there's room for, by how many can sit: a big hall has more of them */
+export const moreFor = (seats: number): number => Math.max(0, Math.min(5, Math.floor((seats - 12) / 3)));
+
 /** a place to sit, in the room's own terms */
 export interface Place { x: number; z: number; yaw: number; tag?: string }
 /**
@@ -105,13 +110,15 @@ export function seating(places: readonly Place[], door: { x: number; z: number }
   for (let i = 0; i < n; i++) if (places[i]!.tag !== "cards") left.add(i);
   if (left.size < 5) for (let i = 0; i < n; i++) left.add(i);
   const best = (score: (i: number) => number): number => { let b = -1, s = -Infinity; for (const i of left) { const q = score(i); if (q > s) { s = q; b = i; } } if (b >= 0) left.delete(b); return b; };
-  // (facing the door, and well away from it)
+  // (the head of the room: the far end of it from the door, and looking at who comes in)
   const looks = (i: number): number => { const p = places[i]!; return (Math.sin(p.yaw) * (door.x - p.x) + Math.cos(p.yaw) * (door.z - p.z)) / Math.max(0.3, d[i]!); };
-  const eldest = best(i => d[i]! / far + looks(i) * 2);
-  const host = best(i => -Math.abs(d[i]! - 2.4) / far + looks(i) * 0.1);
-  const pours = best(i => coffee ? -Math.hypot(places[i]!.x - coffee.x, places[i]!.z - coffee.z) : -d[i]!);
+  const eldest = best(i => (d[i]! > 0.75 * far ? 3 : 0) + d[i]! / far + looks(i) * 2);
+  // (the host's by the door, whoever pours by the coffee; but in a long hall not off by themselves: the company's all at the one end)
+  const e = places[Math.max(0, eldest)]!, off = (i: number): number => Math.max(0, Math.hypot(places[i]!.x - e.x, places[i]!.z - e.z) - TOGETHER);
+  const host = best(i => -Math.abs(d[i]! - 2.4) / far + looks(i) * 0.1 - off(i) * 0.6 - (d[i]! > d[eldest]! ? 1 : 0));
+  const pours = best(i => (coffee ? -Math.hypot(places[i]!.x - coffee.x, places[i]!.z - coffee.z) : -d[i]!) - off(i) * 2);
   // out from the head of the room, some of them left empty (the place by the eldest is: it's a guest's)
-  const h = places[Math.max(0, eldest)]!, by = [...left].map(i => ({ i, s: Math.hypot(places[i]!.x - h.x, places[i]!.z - h.z) + r() * 1.6 + (places[i]!.tag === "cards" ? 50 : 0) })).sort((a, b) => a.s - b.s).map(q => q.i);
+  const h = e, by = [...left].map(i => ({ i, s: Math.hypot(places[i]!.x - h.x, places[i]!.z - h.z) + r() * (far > 8 ? 0.8 : 1.6) + (places[i]!.tag === "cards" ? 50 : 0) })).sort((a, b) => a.s - b.s).map(q => q.i);
   const beside = by.findIndex(i => Math.hypot(places[i]!.x - h.x, places[i]!.z - h.z) < 1.05), kept = beside >= 0 ? by.splice(beside, 1) : [];
   const rest: number[] = [], later: number[] = [];
   by.forEach((i, k) => (k % 4 === 3 ? later : rest).push(i));

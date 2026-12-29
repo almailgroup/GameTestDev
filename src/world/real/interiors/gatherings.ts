@@ -67,7 +67,7 @@ function slung(F: Fit, a: Mat, b: Mat): boolean {
 }
 
 /** Set out the room for the house's evenings. */
-export function gathering(F: Fit, k: Keeper): void {
+export function gathering(F: Fit, k: Keeper, plainly = false): void {
   const { f, out, room, home, P, r, lite, A, short, long, longYaw, away, facing, bare } = F, sh = f.shape, s = k.seed, v = s >>> 3, sort = k.sort, ART = [4, 5, 7, 16, 17, 18, 23], who = home.who;
   const c = Math.cos(longYaw), n = -Math.sin(longYaw), at = (t: number, o = 0): P2 => [f.mid[0] + c * t - n * o, f.mid[1] + n * t + c * o];
   const seen = (q: Face, t: number): number => facing(q) * 4 - q.windows.length * 2.5 - Math.abs(t - q.len / 2) - q.doors.length * 2;
@@ -96,11 +96,13 @@ export function gathering(F: Fit, k: Keeper): void {
       default: low = false; depth = v % 3 === 1 || A < 33 ? 0.82 : 0.94; min = depth < 0.9 ? 0.9 : 1.3; max = 2.7; make = depth < 0.9 ? w => G.banquette(P, w, 2, P.silk, { ...P.pillow, pat: Pat.Damask }) : w => I.sofa(P, Math.max(1, Math.floor((w - 0.42) / 0.72)), r, true);
     }
     const runs = sort === "books" && A > 45 ? 3 : 9, before = f.placed.length; let got = 0;
-    for (const q of faces) { if (got >= runs) break; if (f.run(q, depth, min, max, 0, make)) got++; }
+    // (in a narrow one, along one wall of the two: between knees and knees there'd be no way for the coffee)
+    const used: Face[] = [], over = (q: Face): boolean => plainly && used.some(u => u.nx * q.nx + u.nz * q.nz < -0.6 && Math.abs((q.a[0] + q.b[0] - u.a[0] - u.b[0]) / 2 * u.nx + (q.a[1] + q.b[1] - u.a[1] - u.b[1]) / 2 * u.nz) < 2 * depth + 2.2);
+    for (const q of faces) { if (got >= runs) break; if (!over(q) && f.run(q, depth, min, max, 0, make)) { got++; used.push(q); } }
     // (and in what a long one couldn't go in, a short one)
-    if (sort !== "books" || A < 34) for (const q of faces) f.run(q, depth, min, min + 0.45, 0, make);
+    if (sort !== "books" || A < 34) for (const q of faces) if (!over(q)) f.run(q, depth, min, min + 0.45, 0, make);
     // (little tables between people's knees, one to every two or three; the way to each seat left open beside them)
-    const T = pick(v >> 1, low ? [0, 1, 3, 0] : [2, 4, 1, 2]), mine = f.placed.slice(before).filter(q => q.item.spots?.length); let left = lite ? 4 : 8, laid = v;
+    const T = pick(v >> 1, low ? [0, 1, 3, 0] : [2, 4, 1, 2]), mine = f.placed.slice(before).filter(q => q.item.spots?.length); let left = plainly ? 0 : lite ? 4 : 8, laid = v;
     for (const q of mine) for (const u of q.item.w > 2.4 ? [-0.25, 0.25] : [0]) {
       if (left <= 0) break;
       // (midway between two of them, and out by their toes: nobody's feet are in it)
@@ -114,7 +116,7 @@ export function gathering(F: Fit, k: Keeper): void {
     if (rw > 1.2 && rd > 0.9) for (let q = 0; q < nr; q++) f.rug(...at((q - (nr - 1) / 2) * (L / nr)), rw, rd, longYaw, of);
   };
   /** something in the middle of the floor, if there's the room round it */
-  const middle = (it: Item, need = 4.7, round = ROUND): boolean => short > need && (f.centre(it, longYaw, at(long > 6.4 ? -long * 0.12 : 0), round) || f.centre(it, longYaw, undefined, round));
+  const middle = (it: Item, need = 4.7, round = ROUND): boolean => !plainly && short > need && (f.centre(it, longYaw, at(long > 6.4 ? -long * 0.12 : 0), round) || f.centre(it, longYaw, undefined, round));
   const wallOf = (w: number, y0: number, y1: number, draw: (m: Mesher) => void, end = false): boolean => !!f.fix(w, y0, y1, end ? seen : (q, t) => q.len * 0.3 - Math.abs(t - q.len / 2) * 0.2 - (f.high.some(e => e.f === q) ? 3 : 0), draw);
   const bar = (): void => { f.wall(G.coffeeBar(P, v), by); };
   const lamp = (l: LampKind, gap = 4.4, i = 1.5): void => f.light(l, gap, i);

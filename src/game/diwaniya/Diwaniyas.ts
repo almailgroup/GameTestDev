@@ -1,4 +1,5 @@
 import { TODAY } from "../../world/real/diwaniyas/keepers";
+import type { House } from "./houses";
 import { Doorsteps, type DoorstepsWorld } from "./Doorsteps";
 import { Gathering, type GatheringWorld } from "./Gathering";
 
@@ -20,12 +21,15 @@ export class Diwaniyas {
   readonly steps: Doorsteps;
   /** the one you're at */
   at: Gathering | null = null;
-  constructor(private readonly o: DiwaniyasWorld) { this.steps = new Doorsteps(o); }
+  constructor(private readonly o: DiwaniyasWorld) { this.steps = new Doorsteps(o); this.steps.shuts = h => this.others(h); }
+  /** the women's evening, and you're a man: the door's to for you (their guests are let in as they come) */
+  private others(h: House): boolean { return h.keeper.women && this.o.player.character.params.sex !== "female"; }
+  shut(x: number, z: number): boolean { return this.steps.now.some(t => this.others(t.house) && Math.hypot(t.house.door.x - x, t.house.door.z - z) < 0.9); }
 
   /** an evening at a house whose people keep to its room: nobody else goes in there meanwhile (interiors/visits.ts) */
   keeps(key: string): boolean { return this.steps.now.some(t => t.house.key === key); }
   /** the door of a house that has people in, stood open for them all evening */
-  open(x: number, z: number): boolean { return this.steps.now.some(t => [t.house.door, t.house.gate].some(w => !!w && Math.hypot(w.x - x, w.z - z) < 0.9)); }
+  open(x: number, z: number): boolean { return this.steps.now.some(t => [this.others(t.house) ? null : t.house.door, t.house.gate].some(w => !!w && Math.hypot(w.x - x, w.z - z) < 0.9)); }
   get offering(): boolean { return this.at?.offering ?? false; }
   /** in one of their rooms? */
   get inside(): boolean { return this.at?.inside ?? false; }

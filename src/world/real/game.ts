@@ -862,7 +862,7 @@ export async function startReal(s: Shared): Promise<void> {
     });
     f.room = () => diwaniyas?.salam() ?? false;
     if (visits) visits.kept = key => diwaniyas?.keeps(key) ?? false;
-    if (rooms) { rooms.stands = (x, z) => diwaniyas?.open(x, z) ?? false; rooms.lit = key => diwaniyas?.keeps(key) ?? false; }
+    if (rooms) { rooms.stands = (x, z) => diwaniyas?.open(x, z) ?? false; rooms.shut = (x, z) => diwaniyas?.shut(x, z) ?? false; rooms.lit = key => diwaniyas?.keeps(key) ?? false; }
     rest = new Rest({ input, player, life, camp: (x, z, r) => camps?.seat(x, z, r) ?? iftar?.seat(x, z, r) ?? null, inside: (x, z, r) => [...(rooms?.inside ? rooms.spotsNear(x, z, r, ["seat", "table"]).filter(s => !diwaniyas?.taken(s.x, s.z)) : []), ...(terminal?.seatsNear(x, player.character.root.position.y, z, r) ?? [])], cast: (from, dir, far) => probe.cast(from, dir, far), prompt: (key, p) => mine.world.prompt(key, p) });
     iftar = lifeOn ? new Iftar({
       scene, crowd, player, foot, solids, lamps, clock: env, mobile: quality.mobile, doors: () => realLife.doorsOf("mosque"), ready: (x, z) => rw.isLoaded(x, z) && foot.gap(x, z) >= 0,
@@ -1098,7 +1098,7 @@ export async function startReal(s: Shared): Promise<void> {
       if (!arrival.busy) areaLabel.update(real, inArea, onStreet, options.get("gameplay.areaNames") && !paused && !hover.active && !mapScreen?.open, options.get("gameplay.miniMap"));
     }
     runCarScreen(carScreen, drive, camera, input, !paused && !phone.out && !hover.active && !photoOn, !!touch);
-    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, byPlane: !!fly?.prompting, byBoat: !!boats?.offers(services?.action), plane: aboard ? fly!.touch : null, boat: afloat ? boats!.touch : null, action: byDoor ? rooms?.prompt ?? terminal?.prompt ?? null : services?.action ?? null, door: byDoor && !!rooms?.prompt, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn, fight: !!trouble?.close && !aboard && !afloat });
+    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, byPlane: !!fly?.prompting, byBoat: !!boats?.offers(services?.action), plane: aboard ? fly!.touch : null, boat: afloat ? boats!.touch : null, action: byDoor ? rooms?.prompt ?? terminal?.prompt ?? null : services?.action ?? null, door: byDoor && !!rooms?.prompt, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn, fight: !!trouble?.close && !aboard && !afloat, seated: !!player.perch?.sat });
     if (!mapScreen?.open && !arrival.busy) scaler.update(real);
 
     // the world streams round where you are (the car you drive, the hover camera, a teleport's

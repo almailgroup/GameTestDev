@@ -87,10 +87,14 @@ export class Doorsteps {
     }
   }
 
+  /** a house whose door isn't stood open to you: it's the women's evening */
+  shuts: ((h: House) => boolean) | null = null;
+
   /** The house's door open, and its gate; true once there's a room to see behind it. */
   private hold(h: House): boolean {
     let open = false;
-    for (const w of h.gate ? [h.door, h.gate] : [h.door]) for (const d of this.o.doors(w.x + w.nx * 0.3, w.z + w.nz * 0.3, 0.6)) if (d.id.startsWith(`${h.key}_`)) { d.open(); if (w === h.door) open = d.isOpen; }
+    const ways = [...(this.shuts?.(h) ? [] : [h.door]), ...(h.gate ? [h.gate] : [])];
+    for (const w of ways) for (const d of this.o.doors(w.x + w.nx * 0.3, w.z + w.nz * 0.3, 0.6)) if (d.id.startsWith(`${h.key}_`)) { d.open(); if (w === h.door) open = d.isOpen; }
     return open;
   }
 
@@ -123,7 +127,7 @@ export class Doorsteps {
     this.pile.clear();
     for (const s of [...this.steps.values()].sort((a, b) => a.d - b.d)) {
       const d = s.house.door, face = Math.atan2(d.nx, d.nz), k = s.lit, turn = this.q.setFromEuler(this.e.set(0, face, 0));
-      if (!s.open && k > 0 && g < this.glow.instanceMatrix.count) {
+      if (!s.open && k > 0 && !this.shuts?.(s.house) && g < this.glow.instanceMatrix.count) {
         this.glow.setMatrixAt(g, this.m.compose(this.v.set(d.x + d.nx * 0.03, d.y + d.h / 2, d.z + d.nz * 0.03), turn, this.s.set(d.w / DOOR.w, d.h / DOOR.h, 1)));
         this.glow.setColorAt(g++, this.c.setScalar(k));
       }

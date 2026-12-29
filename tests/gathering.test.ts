@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { byLeaf, companyOf, eveningOfThem, goodPlace, handing, seating, thereAt, type Place } from "../src/world/real/diwaniyas/company";
 import { keeperOf, keepsFrom, keepsNight, SORTS, type Keeper } from "../src/world/real/diwaniyas/keepers";
-import { keepsOf } from "../src/world/real/blocks/keeps";
 import { inside } from "../src/world/real/blocks/mesh";
 import { TILE } from "../src/world/real/geo";
 import { buildStorey } from "../src/world/real/interiors/build";
-import { WalkGrid } from "../src/world/real/interiors/walk";
 import { sill } from "../src/game/diwaniya/Doorsteps";
 import { Room } from "../src/game/diwaniya/Gathering";
 import { housesOf } from "../src/game/diwaniya/houses";
@@ -71,32 +69,26 @@ describe("where they sit", () => {
 });
 
 describe("the rooms, with people in them", () => {
-  it("can be gone round with a pot of coffee: no part of the floor's shut off by what stands on it, and nearly everybody can be handed a cup", () => {
-    let seats = 0, served = 0;
-    const few: string[] = [];
-    let rooms = 0;
-    for (const [i, j] of [[-12, 13], [9, 6], [5, 6]] as const) planned(i, j).local.forEach((l, n) => {
-      const k = l.plan && keeperOf(keepsOf(l.plan));
-      if (!k) return;
-      const st = buildStorey(l.plan!, 0, i * TILE, j * TILE, false)!, g = new WalkGrid(st.walk);
-      for (const r of st.rooms.filter(q => q.kind === "majlis")) {
-        const ring = Array.from({ length: r.ring.length / 2 }, (_, q) => [r.ring[q * 2]!, r.ring[q * 2 + 1]!] as [number, number]), here = st.spots.filter(s => s.kind === "seat" && inside(s.x, s.z, ring)), parts = new Map<number, { n: number; x: number; z: number }>();
-        if (here.length < 5) continue;
-        const { x0, z0, n: w, h, c, free } = st.walk;
-        for (let q = 0; q < w * h; q++) { const x = x0 + (q % w + 0.5) * c, z = z0 + (Math.floor(q / w) + 0.5) * c; if (free[q] && inside(x, z, ring)) { const p = parts.get(free[q]!); if (p) p.n++; else parts.set(free[q]!, { n: 1, x, z }); } }
-        const all = [...parts.values()].sort((a, b) => b.n - a.n), ok = here.filter(s => handing(g, all[0]!, { x: s.x, z: s.z, yaw: s.yaw, low: !!s.low })).length;
-        expect((all[1]?.n ?? 0) * c * c, `${i}_${j} ${n} ${k.sort}`).toBeLessThan(1);
-        expect(ok / here.length, `${i}_${j} ${n} ${k.sort}`).toBeGreaterThan(0.65);
-        const good = here.filter(s => goodPlace(g, all[0]!, { x: s.x, z: s.z, yaw: s.yaw, low: !!s.low })).length;
-        expect(good, `${i}_${j} ${n} ${k.sort}`).toBeGreaterThanOrEqual(3);
-        rooms++;
-        if (good < 5) few.push(`${i}_${j} ${n} ${k.sort} ${good} of ${here.length}`);
-        seats += here.length; served += ok;
+  it("can be gone round with a pot of coffee: every place somebody's to sit in can be got to, got up from and handed a cup in, enough of them for company; the eldest's at the head of the room", () => {
+    const wrong: string[] = [];
+    let rooms = 0, seats = 0, kept = 0;
+    for (const [i, j] of [[-12, 13], [9, 6], [5, 6], [9, 63], [10, 23]] as const) {
+      const t = planned(i, j), a = drawArrays(t.tile, t.bt, env, 0, []);
+      for (const h of housesOf({ i, j, homes: a.homes, doors: a.doors })) {
+        const st = buildStorey(t.local[a.homes[+h.key.split("_")[2]! * HOME.SIZE + HOME.index]!]!.plan!, 0, i * TILE, j * TILE, false)!, room = new Room(st, h, new FootMap(() => 0)), door = { x: room.mat[0], z: room.mat[1] }, what = `${h.key} ${h.keeper.sort}`;
+        rooms++; seats += room.seats.length + room.shut.length; kept += room.seats.length;
+        if (room.seats.length < 5) wrong.push(`${what}: ${room.seats.length} places of ${room.seats.length + room.shut.length}`);
+        for (const s of room.seats) if (!handing(room.grid, door, s) || !goodPlace(room.grid, door, s)) wrong.push(`${what}: one out of reach`);
+        const s = seating(room.seats, door, room.coffee, h.keeper.seed), d = (q: number) => Math.hypot(room.seats[q]!.x - door.x, room.seats[q]!.z - door.z), most = Math.max(...room.seats.map((_, q) => d(q)));
+        if (d(s.eldest) < 0.7 * most || d(s.eldest) < d(s.host) - 0.3) wrong.push(`${what}: the eldest ${d(s.eldest).toFixed(1)} of ${most.toFixed(1)} m from the door, the host ${d(s.host).toFixed(1)}`);
+        // (and the company together, however long the hall)
+        const e = room.seats[s.eldest]!, apart = [s.host, ...s.rest.slice(0, 6)].map(q => Math.hypot(room.seats[q]!.x - e.x, room.seats[q]!.z - e.z));
+        if (Math.max(...apart) > 9.5) wrong.push(`${what}: company ${Math.max(...apart).toFixed(1)} m apart`);
       }
-    });
-    // (five or more of them's a gathering: only the odd smallest room has fewer)
-    expect(few.length / rooms, few.join()).toBeLessThan(0.02);
-    expect(served / seats).toBeGreaterThan(0.97);
+    }
+    expect(wrong).toEqual([]);
+    expect(rooms).toBeGreaterThan(40);
+    expect(kept / seats).toBeGreaterThan(0.75);
   }, 90000);
 
   it("are gone into by their guests, not by whoever's passing the open door; and nobody sits where the door stands open", () => {

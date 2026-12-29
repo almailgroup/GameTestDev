@@ -19,6 +19,8 @@ export const BYE = {
   goes: T("Excuse me, all. Good night.", "اسمحوا لي يا جماعة، تصبحون على خير"),
   host: [T("Go safely. Come any night, the door's open.", "بحفظ الله، حياك أي ليلة والباب مفتوح"), T("You've honoured us. Don't be a stranger.", "شرفتنا، لا تقطعنا"), T("In God's keeping. We'll expect you.", "في أمان الله، ننطرك المرة الياية")] as readonly Text[],
 };
+/** at the door of the women's evening, to a man */
+export const WOMENS = T("It's the women's evening here. Go safely, brother.", "الليلة ديوانية النسوان، الله يحفظك يا أخوي");
 export const greetText = (_who: Person): Text => T("As-salamu alaykum", "السلام عليكم");
 
 const common: readonly Text[] = [

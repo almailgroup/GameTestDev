@@ -185,4 +185,5 @@ men's with the big television, the poets' books, a seafaring family's dhows and 
 the musicians', a football club's, the old men's, one hung as a tent), and the house's own luck picks the colours,
 the weave, the carpets, the pieces and where they stand. There are seats all round the walls and little tables
 between them; `Item.spots` says how high each is, whether it's a cushion on the floor (`low`) and what it's for
-(`tag`: a card player's, before the coffee).
+(`tag`: a card player's, before the coffee). A room that its little tables
+would cut up so that the coffee couldn't be brought round is furnished again without them.

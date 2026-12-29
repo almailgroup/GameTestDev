@@ -15,6 +15,7 @@ import { Manners } from "../animation/Manners";
 import { Sip } from "../../world/life/Sip";
 import { IN_HAND, phoneIn, phoneShape, phoneStuff } from "../animation/phone";
 import { tiltHips, uprightFor } from "../animation/Posture";
+import { ChairSit } from "../animation/ChairSit";
 import { FloorSit } from "../animation/FloorSit";
 import { LapHands } from "../animation/LapHands";
 import { FOOT_IK, FootIK, type FootIKSettings, type GroundProbe, type StrideWarp } from "../animation/FootIK";
@@ -387,6 +388,7 @@ export class Player {
   perch: SeatMove | null = null;
   private floorSit: FloorSit | null = null;
   private lap: LapHands | null = null;
+  private chair: ChairSit | null = null;
   private floorAt = 0;
   private lowBy = 0;
   private legsBy = 0;
@@ -1594,7 +1596,7 @@ export class Player {
     this.ik.undo();
     this.clamp.undo();
     this.punch.undo();
-    this.floorSit?.undo(); this.lap?.undo();
+    this.lap?.undo(); this.floorSit?.undo(); this.chair?.undo();
     c.update(dt);
     // walking, a little straighter than the sample's walk (it stoops): eased, so a stop or a run
     // brings it back gently
@@ -1694,6 +1696,8 @@ export class Player {
       if (this.propped && this.propRail) { const g = this.manners; if (g.doing === "rail") g.keepOn(1); else if (!g.busy) g.start("rail", 1.5, undefined, this.propped.high); } else if (this.greets?.doing === "rail") this.greets.drop();
       // (on a cushion on the ground: his legs folded)
       const low = this.perch?.seat.low;
+      if (this.perch && !this.chair) this.chair = new ChairSit(c, 1);
+      if (this.chair) { this.chair.apply(dt, !!this.perch, !!this.perch && low === undefined && this.perch.state !== "up", c.root.position.y, c.root.rotation.y, low !== undefined); if (!this.perch && this.chair.over) this.chair = null; }
       if (low !== undefined && !this.floorSit) this.floorSit = new FloorSit(c, "crossed");
       if (this.floorSit) {
         if (this.perch && low !== undefined) { this.floorAt = this.perch.seat.y; this.lowBy = low; this.legsBy = this.perch.seat.legs ?? 0; }

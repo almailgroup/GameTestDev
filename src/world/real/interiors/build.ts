@@ -9,8 +9,11 @@
  * Geometry is in the tile's own coordinates (as the tile's buildings are), solids and spots in the world's.
  */
 import { Geo, type GeoArrays, type P2, type Paint, rgb, triangulate, ringArea } from "../blocks/mesh";
+import { FEWEST, placesIn } from "../diwaniyas/places";
+import { keeperOf } from "../diwaniyas/keepers";
+import { keepsOf } from "../blocks/keeps";
 import { ROOF_DROP, roofOf, TOWER_H, wallFaces, domeOf, minaretOf, type WallFace } from "../blocks/draw";
-import { balconies, edgeLength, floorY, frameYaw, fromFrame, fullLevels, LANDING, OUTER_T, toFrame, WALL_T, type Plan } from "../blocks/plan";
+import { balconies, edgeLength, floorY, frameYaw, fromFrame, fullLevels, LANDING, OUTER_T, outerDoors, toFrame, WALL_T, type Plan } from "../blocks/plan";
 import { doorTint, Fill, grilleOf, SPEC, SPECS, windowHash, type DoorName, type Opening } from "../blocks/specs";
 import { Layer } from "../blocks/textures";
 import { SHOP_TYPES } from "../blocks/signs";
@@ -285,7 +288,7 @@ function swingOf(st: Storey, d: Doorway, shapes: (Shape | null)[], id: number): 
 export { doorTint };
 
 /** one storey of an opened building */
-export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: boolean, focus = -1): BuiltStorey | null {
+export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: boolean, focus = -1, plainly = false): BuiltStorey | null {
   const t0 = typeof performance !== "undefined" ? performance.now() : 0;
   const st = layoutStorey(p, s, focus);
   if (!st) return null;
@@ -305,7 +308,7 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
     f.leaves.push(on ? { t0: e.t1, t1: e.t1 + d.w + 0.03 } : { t0: e.t0 - d.w - 0.03, t1: e.t0 });
   });
   const homes = new Map<number, Home>(), home = (u: number): Home => homes.get(u) ?? homes.set(u, homeFor(p, u, s)).get(u)!;
-  const fur: (Furnished | null)[] = st.rooms.map((r, k) => { const sh = shapes[k]; return sh ? furnish(p, st, r, sh, home(r.unit), lite) : null; });
+  const fur: (Furnished | null)[] = st.rooms.map((r, k) => { const sh = shapes[k]; return sh ? furnish(p, st, r, sh, home(r.unit), lite, plainly) : null; });
   // (rooms open to each other share their light)
   const panes: Pane[][] = shapes.map(sh => (sh ? sh.faces.flatMap(f => f.windows.map(w => ({ x: f.a[0] + f.ux * (w.t0 + w.t1) / 2, y: (w.y0 + w.y1) / 2, z: f.a[1] + f.uz * (w.t0 + w.t1) / 2, nx: f.nx, nz: f.nz, area: (w.t1 - w.t0) * (w.y1 - w.y0) }))) : []));
   st.doors.forEach(d => { if (d.b < 0 && (d.kind === "balcony" || DOORS_GLASS.has(d.kind!))) panes[d.a]!.push({ x: d.x, y: 1.2, z: d.z, nx: d.uz, nz: -d.ux, area: d.w * d.h * 0.8 }); });
@@ -715,11 +718,17 @@ export function buildStorey(p: Plan, s: number, ox: number, oz: number, lite: bo
   }
   void big;
   const solid = { rooms, boxes: new Float32Array(boxes), clear: new Float32Array(clear), things: new Float32Array(things) };
-  return {
+  const all: BuiltStorey = {
     s, outer: g.arrays(), inner: m.arrays(), glass: gl.arrays(), ...solid, tris: new Float32Array(tris), doors, spots, lamps: new Float32Array(lampXYZ), walk: walkOf(solid), part: focus >= 0,
     climb: up ? [...W((up.x0 + up.mid) / 2, up.zA + 0.6), ...W((up.x0 + up.mid) / 2, up.zB - 0.5), ...W((up.mid + up.x1) / 2, up.zB - 0.5), ...W((up.mid + up.x1) / 2, up.zA + 0.6)] as NonNullable<BuiltStorey["climb"]> : null,
     ms: (typeof performance !== "undefined" ? performance.now() : 0) - t0,
   };
+  // (a diwaniya so cut up by its little tables that coffee can't be brought round to a company of them: again without those)
+  if (s === 0 && !plainly && focus < 0 && keeperOf(keepsOf(p))) {
+    const d = outerDoors(p)[0], few = (b: BuiltStorey): number => { const q = placesIn(b, { ...d!, x: d!.x + ox, z: d!.z + oz }); return q.good.length / Math.min(FEWEST + 1, q.all.length); };
+    if (d && few(all) < 1) { const again = buildStorey(p, s, ox, oz, lite, focus, true); if (again && few(again) > few(all)) return again; }
+  }
+  return all;
 }
 
 const RAIL = mat("#f1ede3", Layer.Plain, 0.3);

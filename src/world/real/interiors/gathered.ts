@@ -41,7 +41,7 @@ export interface Covers { seat: Mat; back: Mat; rest: Mat; braid: Mat }
 export function cushions(w: number, c: Covers, make: number): Item {
   const d = 0.86, n = Math.max(1, Math.round(w / 0.86)), s = w / n, up = make ? 0.17 : 0.26;
   return {
-    w, d, h: 0.66, solid: [{ x: 0, z: d / 2, w, d, h: up }], clear: 0.4, spots: places(n, w, 0.52, up, true),
+    w, d, h: 0.66, solid: [{ x: 0, z: d / 2, w, d, h: up }], clear: 0.4, spots: places(n, w, make ? 0.52 : 0.47, up, true),
     draw: m => {
       if (!make) m.box(0, 0, d / 2, w, 0.09, d, mat("#3a2a20", Layer.Wood, 0.3), { skip: "tb" });
       m.soft(0, make ? 0 : 0.09, d / 2 + 0.015, w - 0.01, up - (make ? 0 : 0.09), d - 0.04, c.seat, 0.045);
@@ -65,7 +65,7 @@ export function cushions(w: number, c: Covers, make: number): Item {
 export function banquette(p: Palette, w: number, make: number, cloth: Mat, pillow: Mat): Item {
   const d = 0.82, n = Math.max(1, Math.round(w / 0.68)), s = w / n;
   return {
-    w, d, h: 0.92, clear: 0.55, solid: [{ x: 0, z: d / 2, w, d, h: 0.42 }], spots: places(n, w, 0.52, 0.43, false),
+    w, d, h: 0.92, clear: 0.55, solid: [{ x: 0, z: d / 2, w, d, h: 0.42 }], spots: places(n, w, 0.45, 0.43, false),
     draw: m => {
       if (make === 2) { m.box(0, 0.05, d / 2 - 0.01, w, 0.23, d - 0.05, cloth, { skip: "tb" }); m.box(0, 0, d / 2 - 0.05, w - 0.04, 0.05, d - 0.12, BLACK, { skip: "tb" }); m.box(0, 0.05, d - 0.028, w, 0.02, 0.012, p.trim, { skip: "b" }); }
       else {
@@ -76,7 +76,7 @@ export function banquette(p: Palette, w: number, make: number, cloth: Mat, pillo
       m.soft(0, 0.28, d / 2 + 0.01, w - 0.01, 0.15, d - 0.02, cloth, 0.05);
       for (let k = 0; k < n; k++) m.puff((k - (n - 1) / 2) * s, 0.42, 0.13, s - 0.015, 0.42, 0.2, make === 2 ? { ...cloth, pat: Pat.Quilt } : cloth, 0.2);
       if (make !== 2) m.box(0, 0.84, 0.04, w, 0.045, 0.08, p.wood, { skip: "b" });
-      for (let k = make % 2; k < n; k += 2) m.at((k - (n - 1) / 2) * s + (k % 4 ? 0.06 : -0.07), 0.44, 0.31, k % 4 ? 0.2 : -0.16, () => m.puff(0, 0, 0, 0.42, 0.36, 0.14, k % 4 ? pillow : p.pillow, 0.62));
+      for (let k = make % 2; k < n; k += 2) m.at((k - (n - 1) / 2) * s + (k < n - 1 ? s / 2 : -0.1), 0.44, 0.31, k % 4 ? 0.2 : -0.16, () => m.puff(0, 0, 0, 0.42, 0.36, 0.14, k % 4 ? pillow : p.pillow, 0.62));
     },
   };
 }

@@ -7,16 +7,17 @@ import type { Player } from "../../engine/player/Player";
 import type { Crowd, Walker } from "../../playground/crowd/Crowd";
 import type { Hall } from "../../playground/crowd/CityLife";
 import type { FootMap } from "../../playground/crowd/footmap";
-import { eveningOfThem, HANDING, byLeaf, goodPlace, seating, type Person, type Stay } from "../../world/real/diwaniyas/company";
+import { eveningOfThem, HANDING, moreFor, seating, type Person, type Stay } from "../../world/real/diwaniyas/company";
 import { eveningOf, TODAY } from "../../world/real/diwaniyas/keepers";
-import type { BuiltSpot, BuiltStorey } from "../../world/real/interiors/build";
+import type { BuiltStorey } from "../../world/real/interiors/build";
+import { inRing, placesIn } from "../../world/real/diwaniyas/places";
 import { WalkGrid } from "../../world/real/interiors/walk";
 import type { Extra } from "../services/live/extras";
 import type { Text } from "../services/text";
 import type { House } from "./houses";
 import { Pot } from "./Pot";
 import { unshod } from "./shoes";
-import { BYE, CHAT, COFFEE, DATE, ENOUGH, HAVE_DATE, HEALTH, HELLO, MORE, REPLY, SALAM, SAY_SALAM, SHAKE, SIT_HERE, TAKE_COFFEE, TAKE_TEA, TEA, greetText } from "./words";
+import { BYE, WOMENS, CHAT, COFFEE, DATE, ENOUGH, HAVE_DATE, HEALTH, HELLO, MORE, REPLY, SALAM, SAY_SALAM, SHAKE, SIT_HERE, TAKE_COFFEE, TAKE_TEA, TEA, greetText } from "./words";
 
 /**
  * An evening at one house: its own people (world/real/diwaniyas/company.ts) in its own room, and you among them if
@@ -58,7 +59,6 @@ interface Someone {
   met: boolean;
 }
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
-const inRing = (x: number, z: number, r: Float32Array): boolean => { let i = false; for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) if ((r[k + 1]! > z) !== (r[j + 1]! > z) && x < ((r[j]! - r[k]!) * (z - r[k + 1]!)) / (r[j + 1]! - r[k + 1]!) + r[k]!) i = !i; return i; };
 
 /** the room as it's walked and sat in */
 export class Room implements Hall {
@@ -69,19 +69,17 @@ export class Room implements Hall {
   /** just inside its street door, and on the step before it */
   readonly mat: P2; readonly step: P2;
   readonly coffee: { x: number; z: number } | null;
+  /** the seats nobody has of an evening */
+  readonly shut: { x: number; z: number }[];
   constructor(readonly st: BuiltStorey, readonly house: House, private readonly foot: FootMap) {
     this.grid = new WalkGrid(st.walk);
-    const d = house.door, room = st.rooms.filter(r => r.kind === "majlis").sort((a, b) => far(a.ring, d) - far(b.ring, d))[0] ?? st.rooms[0]!;
-    this.ring = room.ring; this.y = room.y0;
-    const mine = (s: BuiltSpot): boolean => inRing(s.x, s.z, room.ring);
-    for (const s of st.spots) if ((s.kind === "seat" || s.kind === "table") && mine(s)) this.seats.push({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, up: s.up ?? 0.43, low: !!s.low, tight: s.kind === "table", tag: s.tag });
-    this.mat = [d.x - d.nx * 0.95, d.z - d.nz * 0.95]; this.step = [d.x + d.nx * 1.0, d.z + d.nz * 1.0];
-    // (a corner with no way out of it but over the table isn't one of the company's places, as long as there are others: yours, if you like)
-    const clear = this.seats.filter(s => !byLeaf(d, s));
-    if (clear.length >= 3) this.seats.splice(0, this.seats.length, ...clear);
-    const good = this.seats.filter(s => s.tight || goodPlace(this.grid, { x: this.mat[0], z: this.mat[1] }, s));
-    if (good.length >= 3) this.seats.splice(0, this.seats.length, ...good);
-    const c = st.spots.find(s => s.tag === "coffee" && mine(s));
+    const d = house.door, { room, mat, all, good } = placesIn(st, d, this.grid);
+    this.ring = room.ring; this.y = room.y0; this.mat = mat; this.step = [d.x + d.nx * 1.0, d.z + d.nz * 1.0];
+    // (a corner with no way out of it but over the table isn't one of the company's places, nor yours while they're here)
+    const some = good.length >= 3 ? good : all;
+    for (const s of some) this.seats.push({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, up: s.up ?? 0.43, low: !!s.low, tight: s.kind === "table", tag: s.tag });
+    this.shut = all.filter(s => !some.includes(s));
+    const c = st.spots.find(s => s.tag === "coffee" && inRing(s.x, s.z, room.ring));
     this.coffee = c ? { x: c.x, z: c.z } : null;
   }
   inside(x: number, y: number, z: number): boolean { return Math.abs(y - this.y) < 1.2 && inRing(x, z, this.ring); }
@@ -129,13 +127,14 @@ export class Gathering {
   constructor(private readonly o: GatheringWorld, readonly house: House, readonly pairs: Map<string, number>) {
     this.pot = new Pot(o.scene);
     const k = house.keeper, day = eveningOf(TODAY.weekday, o.hour()).day;
-    for (const stay of eveningOfThem(k, day, o.week?.() ?? 0)) {
+    for (const stay of eveningOfThem(k, day, o.week?.() ?? 0, 5)) {
       const look = personFor(stay.who.seed, { dress: stay.who.wears, sex: stay.who.woman ? "female" : "male", years: stay.who.years, winter: o.cool(), group: "gulf" }).look;
       this.people.push({ who: stay.who, stay, e: null, seat: -1, at: "none", wait: 0, t: 0, look, bare: unshod(look), had: -1, met: false });
     }
   }
 
   get inside(): boolean { return this.you.in; }
+  private get closed(): boolean { return this.house.keeper.women && this.o.player.character.params.sex !== "female"; }
   /** the action button's for something of theirs just now */
   get offering(): boolean { const c = this.you.cup; return this.you.took > 0 || this.asks || !!c?.empty && !c.enough || this.job?.for === "you" && this.job.step === "wait"; }
   private asks = false;
@@ -157,6 +156,8 @@ export class Gathering {
     if ((this.slow += dt) < 0.1) return;
     const step = this.slow;
     this.slow = 0; this.here += step;
+    // (the women's, and he's a man: the door's to, and opened for each of them as she comes and goes)
+    if (this.closed) for (const d of st.doors) if (d.outer && Math.hypot(d.x - this.house.door.x, d.z - this.house.door.z) < 0.9) for (const q of this.people) if (q.e?.here && (q.at === "street" || q.at === "step" || q.at === "in" || q.at === "out") && Math.hypot(q.e.x - d.x, q.e.z - d.z) < 2) { this.o.openAt(d.x, d.y, d.z, { x: q.e.x, z: q.e.z }); break; }
     if ((this.doors -= step) < 0) { this.doors = 0.8; for (const d of st.doors) if (!d.outer && (d.into === "majlis" || far(room.ring, d) < 0.4) && d.leaf !== "timber") this.o.openAt(d.x, d.y, d.z, { x: d.x + d.nx, z: d.z + d.nz }); }
     this.coming(step, p);
     this.talk(step);
@@ -169,7 +170,7 @@ export class Gathering {
 
   private enter(st: BuiltStorey): void {
     const room = this.room = new Room(st, this.house, this.o.foot), s = seating(room.seats, { x: room.mat[0], z: room.mat[1] }, room.coffee, this.house.keeper.seed), rest = [...s.rest];
-    const most = Math.max(3, Math.min(this.o.mobile ? 8 : 14, room.seats.length - 2));
+    const more = moreFor(room.seats.length), most = Math.max(3, Math.min(this.o.mobile ? (more > 1 ? 10 : 8) : 15, this.house.keeper.guests + more, room.seats.length - 2));
     for (const q of this.people) q.seat = q.who.role === "host" ? s.host : q.who.role === "pours" ? s.pours : q.who.role === "eldest" ? s.eldest : -1;
     let n = 3;
     for (const q of this.people) if (q.seat < 0 && n < most && rest.length) { q.seat = rest.shift()!; n++; }
@@ -566,7 +567,7 @@ export class Gathering {
   /** The greeting (its own button, or the room's prompt): to all of them. True if it's been taken as that. */
   salam(): boolean {
     const y = this.you, { crowd, player } = this.o;
-    if (!y.in || y.salam) return false;
+    if (!y.in || y.salam || this.closed) return false;
     y.salam = true; y.since = 0;
     this.o.prompt("diwan-salam", null);
     player.manners.start("heart", 1.6); player.manners.nod(1.1);
@@ -587,7 +588,7 @@ export class Gathering {
     return b;
   }
   /** is this place somebody's? (those not back in it yet, too) */
-  taken(x: number, z: number): boolean { const r = this.room; return !!r && r.seats.some((s, i) => Math.hypot(s.x - x, s.z - z) < 0.3 && this.people.some(q => q.seat === i && q.e && q.at !== "off")); }
+  taken(x: number, z: number): boolean { const r = this.room; return !!r && (r.shut.some(s => Math.hypot(s.x - x, s.z - z) < 0.3) || r.seats.some((s, i) => Math.hypot(s.x - x, s.z - z) < 0.3 && this.people.some(q => q.seat === i && q.e && q.at !== "off"))); }
 
   private guest(dt: number, p: THREE.Vector3, free: boolean): void {
     const { player, crowd, prompt } = this.o, y = this.you, h = this.hostMan, d = this.house.door, sits = !!player.perch?.sat;
@@ -595,6 +596,13 @@ export class Gathering {
     y.sat = sits && y.in ? y.sat + dt : 0;
     if (sits && y.in) { y.ever = true; y.upFor = 0; } else if (y.in) y.upFor += dt;
     const out = Math.hypot(p.x - d.x, p.z - d.z);
+    // (a word at the door, if he stands at it)
+    if (this.closed) {
+      y.upFor = free && out < 1.7 ? y.upFor + dt : 0;
+      if (y.upFor > 1.1 && !y.bye) { y.bye = true; this.o.tell("them", WOMENS); }
+      if (out > 14) y.bye = false;
+      return;
+    }
     // ---- the host: up as you come to the door, and by you when you're in
     if (h) {
       const w = h.e!.w, comes = !y.ever && !y.hello && (y.in || out < 4.5 && (p.x - d.x) * d.nx + (p.z - d.z) * d.nz > 0) && free;

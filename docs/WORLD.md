@@ -224,6 +224,12 @@ up, from the street after that. They step out of their shoes, say their salam to
 sit; they talk, laugh, are poured for, and leave. They walk on the room's own grid (`interiors/walk.ts`) through
 `Hall`, which `CityLife` asks for the way and for who's in it.
 
+Which of the seats they have is `diwaniyas/places.ts`: only those that can be walked to and handed a cup in, and
+the few houses whose majlis hasn't five such places keep none (`blocks/keeps.ts` lists them). The eldest is at the
+head of the room, far from its door, the others near him; a big hall has a few more of them. On sofas, chairs and
+benches everybody (the player too) sits with a lap and knees (`engine/animation/ChairSit.ts`, laid over the clips).
+At the women's, the door's kept to for a man, with a word if he stands at it.
+
 You: the host gets up as you come to the door, your shoes come off as you step in, and the greeting (its own button,
 or the action button there) is for the whole room. Those you walk up to get up and take your hand. Sat down, a finjan's
 put in your hand from the one who pours; it's filled again for as long as you don't shake it, and then there's tea. The

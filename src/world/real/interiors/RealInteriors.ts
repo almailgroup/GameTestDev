@@ -124,6 +124,8 @@ export class RealInteriors {
   prompt: string | null = null;
   /** doors that stand open and aren't the player's to shut (a diwaniya's, while there are people in it) */
   stands: ((x: number, z: number) => boolean) | null = null;
+  /** a door you're not offered this evening (somebody else's gathering) */
+  shut: ((x: number, z: number) => boolean) | null = null;
   /** buildings with people in this evening, by key: their lamps are lit whoever's come in */
   lit: ((key: string) => boolean) | null = null;
   /** the player's in a building whose storey isn't in yet: hold still a moment */
@@ -196,7 +198,7 @@ export class RealInteriors {
     this.door = null; this.lift = null; this.prompt = null;
     if (free) {
       for (const p of this.opens.values()) if (p.shown && p.lift) { const say = p.lift.say(at, facing); if (say) { this.lift = p.lift; this.prompt = say; break; } }
-      if (!this.prompt) { const d = this.doors.reach(at.x, at.y, at.z, facing.x, facing.z); if (d && !d.auto && !(d.leaf === "gate" && this.inside) && !(d.want && this.stands?.(d.x, d.z))) { this.door = d; this.prompt = `${d.want ? "close" : "open"} the ${d.leaf === "gate" ? "gate" : d.leaf === "shutter" ? "shutter" : "door"}`; } }
+      if (!this.prompt) { const d = this.doors.reach(at.x, at.y, at.z, facing.x, facing.z); if (d && !d.auto && !(d.leaf === "gate" && this.inside) && !(d.want ? this.stands?.(d.x, d.z) : this.shut?.(d.x, d.z))) { this.door = d; this.prompt = `${d.want ? "close" : "open"} the ${d.leaf === "gate" ? "gate" : d.leaf === "shutter" ? "shutter" : "door"}`; } }
     }
     this.lamp(at, night);
     const s = this.stats;

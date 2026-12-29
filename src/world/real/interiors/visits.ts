@@ -133,7 +133,7 @@ export class Visits implements Indoors {
       let cx = 0, cz = 0;
       const n = r.ring.length / 2;
       for (let k = 0; k < n; k++) { cx += r.ring[k * 2]! / n; cz += r.ring[k * 2 + 1]! / n; }
-      if (here && Math.hypot(cx - x, cz - z) > 2 && g.on(cx, cz) === here) l.push({ x: cx, z: cz, by: rnd() });
+      if (here && Math.hypot(cx - x, cz - z) > 2 && g.on(cx, cz) === here) l.push({ x: cx, z: cz, by: rnd() + (r.kind === "bath" ? 1 : 0) }); // (the washroom only if there's nowhere else)
     }
     l.sort((a, b) => a.by - b.by);
     for (const c of l) { const w = g.way(x, z, c.x, c.z), e = w?.[w.length - 1]; if (e && Math.hypot(e[0] - x, e[1] - z) > 2) return w; }

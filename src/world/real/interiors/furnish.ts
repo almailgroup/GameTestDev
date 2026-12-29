@@ -515,7 +515,7 @@ const ART = [PIC.calligraphy, PIC.desert, PIC.tower, PIC.sea, PIC.dallah, PIC.ma
 const PRINT = [Pat.None, Pat.Sand, Pat.None, Pat.None, Pat.Teal, Pat.None, Pat.Sand, Pat.None, Pat.Blue] as const;
 
 /** what's in a room */
-export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Home, lite: boolean): Furnished {
+export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Home, lite: boolean, plainly = false): Furnished {
   const own = room.kind === "shop" ? shopTaste(room.shop?.type ?? "baqala") : TASTE[room.kind], n0 = p.nth + st.s * 3 + (room.shop?.bay ?? 0) * 2;
   if (own) home = homeOf((room.shop?.seed ?? p.b.seed) * 5 + st.s * 131 + n0 * 17 + 3, own[(n0 + (room.shop ? room.shop.seed : p.seed) % 2) % own.length]!);
   // (the room its evenings are held in is done up for them)
@@ -539,7 +539,7 @@ export function furnish(p: Plan, st: Storey, room: Room, shape: Shape, home: Hom
   const instead = (kind: Room["kind"]): Furnished => { room.kind = kind; return furnish(p, st, room, shape, home, lite); };
 
   switch (room.kind) {
-    case "majlis": if (keeper) gathering(F, keeper); else majlis(F); break;
+    case "majlis": if (keeper) gathering(F, keeper, plainly); else majlis(F); break;
     case "living": case "family": case "landing": living(F); break;
     case "dining": {
       const great = A > 30 && long > 8 && short > 3.4, ring = !great && (home.round || home.seed % 3 === 0) && short > 3, seats = great ? 12 : A > 18 && long > 4.6 ? 8 : A > 10 && long > 3.8 ? 6 : 4;
