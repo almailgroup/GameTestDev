@@ -11,7 +11,7 @@ export interface Leg {
   z: number;
   door?: [number, number] | [number, number, number];
   /** there: stand (or sit, on the seat at `seat`) for `secs`, facing `yaw`; `still`: with nothing in hand (at prayer) */
-  stop?: { yaw: number; secs: number; seat?: [number, number]; still?: boolean };
+  stop?: { yaw: number; secs: number; seat?: [number, number]; still?: boolean; /** in the rows, at prayer */ pray?: boolean; /** at the racks: out of their shoes, or into them; and where the pair's left (world) */ shoes?: "off" | "on"; shelf?: [number, number, number] };
 }
 
 /** whose inside it is, and which floor of it (see `there`) */
@@ -27,7 +27,7 @@ export interface Visit extends Inside {
 }
 
 /** how somebody comes in: from the step in front of the door at `front`; with somebody who's in there before them, and is making for (or at) `beside`; on through, to a room at the back (`aside`) */
-export interface Coming { front?: [number, number]; beside?: [number, number]; aside?: boolean }
+export interface Coming { front?: [number, number]; beside?: [number, number]; aside?: boolean; /** how long they'll be at what they came for, s (not said: as long as people are) */ secs?: number }
 
 export interface Indoors {
   /** the real door nearest (x, z), within `r` m: its middle, and the way out */
@@ -42,6 +42,8 @@ export interface Indoors {
   from(x: number, z: number, rnd: () => number, front?: [number, number]): { x: number; y: number; z: number; visit: Visit } | null;
   /** the real floor's height just inside a door, at (x, z) (null: there's none open) */
   floor(x: number, z: number, front: [number, number]): number | null;
+  /** somebody's done praying (they're to go on to `leg` of their visit): their way out worked out afresh, never before anybody who still is (false: they can't be got past just now) */
+  leave(v: Visit, leg: number): boolean;
   /** is the inside a visit's to there, now (at (x, z), if it's asked)? (let go of, and opened again, it's the same one) */
   there(v: Inside, x?: number, z?: number): boolean;
   /** somebody at the end of a visit that takes them out of sight (`gone`), but still in view: on from there (the rest of the stairs, in at a flat's own door); null: nowhere */

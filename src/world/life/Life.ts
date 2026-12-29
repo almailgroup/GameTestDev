@@ -253,7 +253,7 @@ export class Life {
   }
 
   /** Each frame, after the crowd: the pockets, the cups and the animals. */
-  update(dt: number, camera: THREE.Camera, focus: THREE.Vector3, hour: number, heat: number, people: Iterable<{ sip?: Sip; cup?: "coffee" | "tea"; away?: boolean }>, inCity: boolean): void {
+  update(dt: number, camera: THREE.Camera, focus: THREE.Vector3, hour: number, heat: number, people: Iterable<{ sip?: Sip; cup?: "coffee" | "tea" | "water"; away?: boolean }>, inCity: boolean): void {
     if (inCity) this.pockets?.update(camera, focus, hour, heat);
     else if (this.pockets) this.pockets.group.visible = false;
     if (this.pockets && inCity) this.pockets.group.visible = true;

@@ -5,7 +5,8 @@ import { list, num, obj, str } from "./save";
 import { luckOf, pickOf, Service, type Shared } from "./service";
 import { T, type Text } from "./text";
 import { DAY } from "./clock";
-import { SKY_NAMES, SUN, type Sky } from "./weather";
+import { dayOf } from "../../world/life/prayer";
+import { SKY_NAMES, type Sky } from "./weather";
 import type { Place } from "./places";
 import type { Spot } from "./world";
 
@@ -30,8 +31,9 @@ const KEEP = 24, THUMBS = 6, THUMB_MOST = 24_000;
 /** game minutes for two thirds of the likes to come */
 const PACE = 150;
 
-const golden = (h: number) => Math.abs(h - SUN.rise) < 0.9 || Math.abs(h - SUN.set) < 0.9;
-const night = (h: number) => h < SUN.rise - 0.7 || h > SUN.set + 0.7;
+/** (by the sun of the day it was taken: `at`, game minutes) */
+const golden = (h: number, at: number) => { const sun = dayOf(Math.floor(at / DAY)); return Math.abs(h - sun.rise) < 0.9 || Math.abs(h - sun.set) < 0.9; };
+const night = (h: number, at: number) => { const sun = dayOf(Math.floor(at / DAY)); return h < sun.rise - 0.7 || h > sun.set + 0.7; };
 
 /** where people take pictures, and what they write under them */
 const SPOTS: [id: string, en: string, ar: string][] = [
@@ -72,7 +74,7 @@ export class Photos extends Service {
   /** How well a picture will do. */
   private worth(p: Omit<Mine, "id" | "goal">): number {
     const kind = p.place ? this.s.places.get(p.place)?.kind : null;
-    let n = 18 + 30 * luckOf("likes", p.at, p.x) + (kind ? 45 : 0) + (golden(p.hour) ? 60 : night(p.hour) && kind ? 25 : 0) + (p.sky === "toz" || p.sky === "storm" ? 55 : p.sky === "mist" ? 40 : 0);
+    let n = 18 + 30 * luckOf("likes", p.at, p.x) + (kind ? 45 : 0) + (golden(p.hour, p.at) ? 60 : night(p.hour, p.at) && kind ? 25 : 0) + (p.sky === "toz" || p.sky === "storm" ? 55 : p.sky === "mist" ? 40 : 0);
     if (p.place && this.trending().some(t => t.id === p.place)) n *= 1.6;
     // (the same again, the same day)
     const again = this.saved.posts.filter(q => p.at - q.at < DAY && Math.hypot(q.x - p.x, q.z - p.z) < 150).length;
@@ -101,13 +103,13 @@ export class Photos extends Service {
     const say = (who: string, en: string, ar: string) => { if (who !== but && !out.some(c => c.who === who)) out.push({ who, name: person(who)!.name, text: T(en, ar) }); };
     if (p.sky === "toz") { say("grandmother-mubarakiya", "Come inside before you eat the dust!", "ادخل داخل قبل لا تاكل الطوز!"); say("photographer", "The light in a toz is unreal", "إضاءة الطوز خيال"); }
     if (p.sky === "storm" || p.sky === "winter") say("walker", "Rain! The smell of it...", "مطر! يا حلو ريحته");
-    if (golden(p.hour)) say("photographer", "That light. You waited for it", "هالإضاءة. انت ناطر لها");
+    if (golden(p.hour, p.at)) say("photographer", "That light. You waited for it", "هالإضاءة. انت ناطر لها");
     if (of === "fishmarket" || of === "sharq" || kind === "coast" || kind === "island") say("dhow-captain", "The sea looks well today", "البحر اليوم زين");
     if (of === "souq") say("grandmother-mubarakiya", "You were at the souq and didn't come to see me?", "كنت بالسوق وما مريت علي؟");
     if (kind === "desert" || !kind) say("kout-family-man", "Is there space for one more tent?", "في مكان لخيمة زيادة؟");
     if (kind === "tower") say("young-professional", "I can see my office from here. Sadly", "أشوف مكتبي من هني. للأسف");
     if (kind === "heritage") say("elder", "My father knew this place", "الوالد يعرف هالمكان");
-    if (night(p.hour)) say("nurse", "Go to sleep!", "روح نام!");
+    if (night(p.hour, p.at)) say("nurse", "Go to sleep!", "روح نام!");
     say(pickOf(PEOPLE, "c1", id).id, "Lovely", "حلوة وايد"); say(pickOf(PEOPLE, "c2", id).id, "Where's this?", "وين هالمكان؟");
     return out.slice(0, 4).filter((_, i) => this.s.clock.now > p.at + 25 + i * 55);
   }
@@ -122,7 +124,7 @@ export class Photos extends Service {
   private others(): Post[] {
     const { clock, places } = this.s, out: Post[] = [];
     for (let day = clock.day; day >= Math.max(0, clock.day - 1); day--) for (let i = 0; i < 5; i++) {
-      const id = `p${day}:${i}`, hour = [7, 11, 16, SUN.set, 21][i]! + luckOf("h", id) * 0.8, at = day * DAY + hour * 60;
+      const id = `p${day}:${i}`, hour = [7, 11, 16, dayOf(day).set, 21][i]! + luckOf("h", id) * 0.8, at = day * DAY + hour * 60;
       if (at > clock.now) continue;
       const [pid, en, ar] = pickOf(SPOTS, "spot", id), p = places.get(pid);
       if (!p) continue;

@@ -53,6 +53,18 @@ describe("sitting down", () => {
     expect(p.perch).toBe(null); expect(at(p, "Head").y).toBeGreaterThan(1.45);
     for (const [n, l] of was) if (n !== "pelvis") expect(p.character.bone(n)!.position.length()).toBeCloseTo(l, 4);
   }, 60000);
+  it("at a bench by a table: up again, and back over it to where he can walk off, gently", () => {
+    const p = b.start(0, -1, 0), back = 0.78;
+    b.hold(0.4); expect(p.sitDown({ x: 0, y: 0, z: 0, yaw: 0, tight: true, back })).toBe(true);
+    for (let t = 0; t < 4; t += STEP) b.tick();
+    // (even pushed to go: he gets up first)
+    p.standUp(true);
+    const was = p.character.root.position.clone(); let quick = 0;
+    for (let t = 0; t < 2.6; t += STEP) { b.tick(); const q = p.character.root.position; quick = Math.max(quick, q.distanceTo(was) / STEP); was.copy(q); }
+    expect(p.perch).toBe(null); expect(quick).toBeLessThan(1.6);
+    // (the bench's own half depth and his own, clear)
+    expect(p.character.root.position.z).toBeLessThan(-0.5); expect(Math.abs(p.character.root.position.x)).toBeLessThan(0.1);
+  }, 60000);
   it("on a mattress as deep as his folded legs, they lie on it", () => {
     const p = b.start(0, 0.9, 0), low = 0.21, legs = 0.16;
     b.hold(0.3); expect(p.sitDown({ x: 0, y: 0, z: 0, yaw: 0, low, legs })).toBe(true);

@@ -7,6 +7,7 @@
  * (shelves, carpets) in their own colours, over a near-white vertex.
  */
 import * as THREE from "three";
+import { PRAYER_NAMES, PRAYERS, timeText, TODAY } from "../../life/prayer";
 
 export const enum Layer {
   Plain = 0, Render = 1, Stucco = 2, Blocks = 3, Panels = 4, Split = 5, SmallTile = 6, Metal = 7, Concrete = 8,
@@ -346,10 +347,11 @@ export const PIC = {
 export const PIC_ROWS = 6;
 
 type P = readonly [number, number];
-function pictures(g: G, S: number): void {
+/** (`only`: that one picture) */
+function pictures(g: G, S: number, only = -1): void {
   const c = S / 4, r = rnd(71);
   // (each drawn as a square and pressed into its cell: shown on something wider than high, it comes out as drawn)
-  const cell = (k: number, f: () => void) => { g.save(); g.translate((k % 4) * c, Math.floor(k / 4) * S / PIC_ROWS); g.scale(1, 4 / PIC_ROWS); g.beginPath(); g.rect(0, 0, c, c); g.clip(); f(); g.restore(); };
+  const cell = (k: number, f: () => void) => { if (only >= 0 && k !== only) return; g.save(); g.translate((k % 4) * c, Math.floor(k / 4) * S / PIC_ROWS); g.scale(1, 4 / PIC_ROWS); g.beginPath(); g.rect(0, 0, c, c); g.clip(); f(); g.restore(); };
   const fill = (col: string, x = 0, y = 0, w = 1, h = 1) => { g.fillStyle = col; g.fillRect(x * c, y * c, w * c, h * c); };
   const grad = (a: string, b: string, y0 = 0, y1 = 1) => { const s = g.createLinearGradient(0, y0 * c, 0, y1 * c); s.addColorStop(0, a); s.addColorStop(1, b); g.fillStyle = s; g.fillRect(0, y0 * c, c, (y1 - y0) * c); };
   const text = (t: string, x: number, y: number, px: number, col: string, al: CanvasTextAlign = "center") => { g.fillStyle = col; g.textAlign = al; g.textBaseline = "middle"; g.font = `700 ${px * c}px "Noto Kufi Arabic","Noto Sans Arabic","Geeza Pro",Tahoma,Arial,sans-serif`; g.fillText(t, x * c, y * c); };
@@ -363,7 +365,7 @@ function pictures(g: G, S: number): void {
   cell(PIC.tower, () => { grad("#2b3f77", "#f29a5c", 0, 0.75); fill("#24506b", 0, 0.75, 1, 0.25); g.fillStyle = "#141a2c"; g.beginPath(); g.moveTo(c * 0.44, c * 0.76); g.lineTo(c * 0.5, c * 0.08); g.lineTo(c * 0.56, c * 0.76); g.fill(); g.beginPath(); g.arc(c * 0.5, c * 0.45, c * 0.09, 0, 7); g.fill(); g.beginPath(); g.arc(c * 0.5, c * 0.27, c * 0.045, 0, 7); g.fill(); g.beginPath(); g.moveTo(c * 0.66, c * 0.76); g.lineTo(c * 0.7, c * 0.24); g.lineTo(c * 0.74, c * 0.76); g.fill(); g.beginPath(); g.arc(c * 0.7, c * 0.5, c * 0.07, 0, 7); g.fill(); g.beginPath(); g.moveTo(c * 0.285, c * 0.76); g.lineTo(c * 0.31, c * 0.36); g.lineTo(c * 0.335, c * 0.76); g.fill(); });
   cell(PIC.sea, () => { grad("#a9d3ea", "#eef3ea", 0, 0.5); grad("#2f86a8", "#175a78", 0.5, 1); for (let k = 0; k < 12; k++) fill("rgba(255,255,255,0.5)", r(), 0.55 + r() * 0.4, 0.08 + r() * 0.1, 0.006); g.fillStyle = "#6a4526"; g.beginPath(); g.moveTo(c * 0.28, c * 0.52); g.lineTo(c * 0.72, c * 0.49); g.lineTo(c * 0.64, c * 0.6); g.lineTo(c * 0.36, c * 0.6); g.fill(); g.fillStyle = "#f6efe0"; g.beginPath(); g.moveTo(c * 0.5, c * 0.14); g.lineTo(c * 0.7, c * 0.47); g.lineTo(c * 0.42, c * 0.48); g.fill(); });
   cell(PIC.mailbox, () => { fill("#8f979d"); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { fill("#c3cace", 0.02 + i * 0.245, 0.02 + j * 0.245, 0.225, 0.225); fill("#3a4045", 0.06 + i * 0.245, 0.07 + j * 0.245, 0.145, 0.03); fill("#5f676d", 0.19 + i * 0.245, 0.15 + j * 0.245, 0.02, 0.03); fill("#f3f3ee", 0.07 + i * 0.245, 0.15 + j * 0.245, 0.07, 0.045); } });
-  cell(PIC.prayerTimes, () => { fill("#14302a"); text("مواقيت الصلاة", 0.5, 0.11, 0.12, "#e9d08a"); ["الفجر", "الظهر", "العصر", "المغرب", "العشاء"].forEach((t, k) => { text(t, 0.9, 0.27 + k * 0.15, 0.1, "#f2ead6", "right"); fill("#0a1512", 0.1, 0.215 + k * 0.15, 0.3, 0.11); text(["4:52", "11:49", "3:14", "5:41", "7:02"][k]!, 0.25, 0.275 + k * 0.15, 0.1, "#ff5b3a"); }); });
+  cell(PIC.prayerTimes, () => { fill("#14302a"); text("مواقيت الصلاة", 0.5, 0.11, 0.12, "#e9d08a"); PRAYERS.forEach((p, k) => { text(PRAYER_NAMES[p].ar, 0.9, 0.27 + k * 0.15, 0.1, "#f2ead6", "right"); fill("#0a1512", 0.1, 0.215 + k * 0.15, 0.3, 0.11); text(timeText(TODAY.times[p]), 0.25, 0.275 + k * 0.15, 0.1, "#ff5b3a"); }); });
   cell(PIC.notice, () => { fill("#b48a5a"); for (let k = 0; k < 9; k++) { fill(["#fdfdf8", "#fbf1b5", "#d6ecf7", "#f8d9d4"][k % 4]!, 0.05 + (k % 3) * 0.31 + r() * 0.03, 0.06 + Math.floor(k / 3) * 0.31 + r() * 0.03, 0.24, 0.25); for (let q = 0; q < 4; q++) fill("#7c838a", 0.08 + (k % 3) * 0.31, 0.12 + Math.floor(k / 3) * 0.31 + q * 0.045, 0.16, 0.012); } });
   cell(PIC.whiteboard, () => { fill("#f6f8f8"); text("أهلاً وسهلاً", 0.7, 0.2, 0.12, "#24508a"); g.strokeStyle = "#24508a"; g.lineWidth = c * 0.01; for (let k = 0; k < 5; k++) { g.beginPath(); g.moveTo(c * 0.9, c * (0.38 + k * 0.1)); g.quadraticCurveTo(c * 0.6, c * (0.35 + k * 0.1), c * (0.3 + r() * 0.3), c * (0.385 + k * 0.1)); g.stroke(); } g.strokeStyle = "#b8322b"; g.beginPath(); g.moveTo(c * 0.07, c * 0.8); g.lineTo(c * 0.25, c * 0.8); g.lineTo(c * 0.16, c * 0.55); g.closePath(); g.stroke(); });
   // Kuwait, its bay and its islands, the Gulf to the east, its neighbours' desert round it (longitudes and latitudes)
@@ -433,7 +435,26 @@ export function surfaceTexture(mobile = false): THREE.DataArrayTexture {
   return t;
 }
 
-/** are all the layers drawn? */
+/** The board of the prayers' times in every mosque, as it is today (world/life/prayer.ts `TODAY`): its own small piece of the pictures drawn again. */
+export function repaintBoard(): void {
+  const m = made;
+  // (not drawn yet: it'll be today's when it is)
+  if (!m || m.next <= Layer.Pictures) return;
+  const { S } = m, canvas = document.createElement("canvas"), c = S / 4, x0 = (PIC.prayerTimes % 4) * c, y0 = Math.floor(Math.floor(PIC.prayerTimes / 4) * S / PIC_ROWS), h = Math.ceil(S / PIC_ROWS) + 1;
+  canvas.width = canvas.height = S;
+  const g = canvas.getContext("2d", { willReadFrequently: true })!;
+  pictures(g, S, PIC.prayerTimes);
+  const px = g.getImageData(x0, y0, c, h).data, data = m.texture.image.data as Uint8Array, at = Layer.Pictures * S * S * 4;
+  for (let y = 0; y < h; y++) for (let x = 0; x < c; x++) {
+    const s = (y * c + x) * 4;
+    // (the rest of the canvas is bare)
+    if (px[s + 3]! < 250) continue;
+    data.set(px.subarray(s, s + 4), at + ((S - 1 - y0 - y) * S + x0 + x) * 4);
+  }
+  m.texture.addLayerUpdate(Layer.Pictures);
+  m.texture.needsUpdate = true;
+}
+
 /** (the graphics card's lost everything it had: every surface again, not only the ones painted since) */
 export function resendSurfaces(): void {
   if (!made) return;
@@ -441,6 +462,7 @@ export function resendSurfaces(): void {
   made.texture.needsUpdate = true;
 }
 
+/** are all the layers drawn? */
 export const surfacesReady = (): boolean => !!made && made.next >= LAYERS;
 
 /** a layer drawn on the canvas, its grain laid on, into the array */

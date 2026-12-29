@@ -71,8 +71,12 @@ export function basinWall(x0: number, z0: number, x1: number, z1: number): boole
 /** the sheltered water inside the breakwaters: its middle (world) and how far round it the sea's calm, m */
 export const SHELTER = (() => { const u = 5, v = -120; return [X + u * C + v * N, Z - u * N + v * C, 178] as const; })();
 
+/** Every harbour's sheltered water, the same way: [x, z, how far round]. Failaka's; then the yacht harbours and dhow harbours along the coast. */
+export const SHELTERS: readonly (readonly [number, number, number])[] = [SHELTER,
+  [615, -1705, 215], [160, -1405, 190], [8505, 3350, 190], [7480, 3325, 240], [7120, 3180, 90], [11945, 2475, 130], [12160, 2875, 55], [12075, 3205, 140], [16100, 32128, 140], [16255, 32440, 150], [40170, 82000, 400], [40200, 82900, 500]];
+
 /** how much of the open sea's swell gets to (x, z), 0 … 1 (as the water's shader has it: shore.ts's shoreSwell) */
 export function swellAt(x: number, z: number): number {
-  const k = Math.min(1, Math.max(0, (Math.hypot(x - SHELTER[0], z - SHELTER[1]) - SHELTER[2] + 12) / 30));
-  return 0.12 + 0.88 * k * k * (3 - 2 * k);
+  let least = 1; for (const [cx, cz, r] of SHELTERS) { const dx = x - cx, dz = z - cz, far = r + 18; if (dx * dx + dz * dz >= far * far) continue; const k = Math.min(1, Math.max(0, (Math.hypot(dx, dz) - r + 12) / 30)); least = Math.min(least, k * k * (3 - 2 * k)); }
+  return 0.12 + 0.88 * least;
 }

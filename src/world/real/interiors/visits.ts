@@ -8,7 +8,7 @@
 import type { Coming, Indoors, Inside, Leg, Visit } from "../../../playground/crowd/indoors";
 import type { BuiltSpot, BuiltStorey } from "./build";
 import { inRing, keyOf, type DoorInfo, type RealInteriors } from "./RealInteriors";
-import { WalkGrid } from "./walk";
+import { ROW, WalkGrid } from "./walk";
 
 type P2 = [number, number];
 /** whose inside: a building's key and which of its storeys (not the storey itself: let go and opened again, it's another, just like it) */
@@ -38,13 +38,30 @@ const STANDS: P2 = [7, 16], APART = 0.75;
 const BACK = new Set<string>(["stock", "kitchen", "corridor", "ablution", "store", "passage", "pantry", "bath", "stairs", "laundry"]);
 const AS: Record<string, string> = { baqala: "shop", coop: "shop", mall: "shop", souq: "shop", cafe: "eat", clinic: "home", school: "work" };
 
+/**
+ * The places in a prayer hall in the order they're taken: whoever's first in leads, alone before the mihrab;
+ * then the row behind him from its middle out, shoulder to shoulder, and the next once that's full.
+ */
+export function inRows<T extends { x: number; z: number; yaw: number }>(l: T[]): T[] {
+  if (!l.length) return l;
+  const s = Math.sin(l[0]!.yaw), c = Math.cos(l[0]!.yaw), ahead = (q: T) => q.x * s + q.z * c, along = (q: T) => q.x * c - q.z * s;
+  // (whoever leads has the one place in front of all the rest: the rows' middle is behind him)
+  const lead = l.reduce((a, b) => (ahead(b) > ahead(a) + 0.1 ? b : a)), front = ahead(lead), mid = along(lead);
+  const by = new Map(l.map(q => [q, Math.round((front - ahead(q)) / ROW.deep) * 100 + Math.abs(along(q) - mid)]));
+  return l.sort((a, b) => by.get(a)! - by.get(b)!);
+}
+/** how much of the carpet somebody praying has to himself, that nobody walks over: before him, behind him, to each side, m */
+const HIS = { fore: 1.25, back: 0.22, side: 0.42 } as const;
+/** how long at the racks, taking shoes off or putting them on, s; how near one another there, m */
+const AT_RACK = 3.2, ELBOW = 0.6;
+
 export class Visits implements Indoors {
   private readonly grids = new WeakMap<BuiltStorey, WalkGrid>();
   /** the places somebody's at or on their way to, by where they are, and until when */
-  private readonly taken = new Map<string, { x: number; y: number; z: number; until: number }>();
+  private readonly taken = new Map<string, { x: number; y: number; z: number; until: number; /** praying there: the way they face */ pray?: number }>();
 
-  /** `yard`: is it a clear walk in the open from a to b? (between the gate and the house); `now`: the clock, s (the people's own, so that a place isn't free again because the game's been paused) */
-  constructor(private readonly rooms: RealInteriors, private readonly yard: (ax: number, az: number, bx: number, bz: number) => boolean, private readonly now: () => number) {}
+  /** `yard`: is it a clear walk in the open from a to b? (between the gate and the house); `now`: the clock, s (the people's own, so that a place isn't free again because the game's been paused); `you`: where you stand */
+  constructor(private readonly rooms: RealInteriors, private readonly yard: (ax: number, az: number, bx: number, bz: number) => boolean, private readonly now: () => number, private readonly you?: () => { x: number; y: number; z: number } | null) {}
 
   door(x: number, z: number, r: number): { x: number; z: number; nx: number; nz: number } | null {
     return this.rooms.doorsNear(x, z, r).find(d => d.kind !== "gate") ?? null;
@@ -202,12 +219,16 @@ export class Visits implements Indoors {
     }
     const as = AS[what ?? "shop"] ?? what ?? "shop", does = (how.beside && WITH[as]) || (DOES[as] ?? DOES.shop!), room = d.shop ? st.rooms.find(r => r.shop && inRing(from[0], from[1], r.ring)) : null;
     for (const [k, q] of this.taken) if (q.until < t) this.taken.delete(k);
+    const hall = does === DOES.mosque;
     let some = 0, on = from, ends = t, last: P2[] = [];
     const go = (w: P2[], stop: Leg["stop"]): void => { w.forEach(([wx, wz], i) => legs.push(i < w.length - 1 ? { x: wx, z: wz } : { x: wx, z: wz, stop })); on = w[w.length - 1]!; last = w; some++; };
-    const keep = (s: { x: number; y: number; z: number }, secs: number): void => { ends += secs + (how.beside ? 85 : 25); this.taken.set(place(s), { x: s.x, y: s.y, z: s.z, until: ends }); };
+    const keep = (s: { x: number; y: number; z: number; yaw?: number }, secs: number): void => { ends += secs + (how.beside ? 85 : 25); this.taken.set(place(s), { x: s.x, y: s.y, z: s.z, until: ends, pray: hall ? s.yaw : undefined }); };
     // (in this shop, not the one next door; not in the stockroom: that's for whoever works there; and only what can be got to)
     const before = (s: BuiltSpot): P2 => { const f = SITS.has(s.kind) ? 0.55 : 0; return [s.x + Math.sin(s.yaw) * f, s.z + Math.cos(s.yaw) * f]; };
-    const here = g.on(from[0], from[1]), spots = st.spots.filter(s => s.room !== "stock" && s.room !== "store" && s.kind !== "till" && (s.kind !== "work" || does === DOES.work) && s.kind !== "bed" && s.kind !== "tap" && (!room || inRing(s.x, s.z, room.ring)));
+    const here = g.on(from[0], from[1]), spots = st.spots.filter(s => s.room !== "stock" && s.room !== "store" && s.kind !== "till" && (s.kind !== "work" || does === DOES.work) && s.kind !== "bed" && s.kind !== "tap" && s.kind !== "shoes" && (!room || inRing(s.x, s.z, room.ring)));
+    // (to pray: his shoes left at the racks by the door first)
+    const rack = hall ? this.rack(st, g, from, here, rnd, t + (how.secs ?? 150) + 400) : null, off = rack && g.way(on[0], on[1], rack.x, rack.z);
+    if (rack && off) { go(off, { yaw: rack.yaw, secs: AT_RACK, shoes: "off", ...(rack.up === undefined ? {} : { shelf: [rack.x, rack.y + rack.up, rack.z] as [number, number, number] }) }); some = 0; ends += AT_RACK; }
     does.at.forEach((kinds, k) => {
       const by = how.beside, gone: BuiltSpot[] = [];
       // (nothing of the kind, and nothing else done there: anything will do)
@@ -215,38 +236,108 @@ export class Visits implements Indoors {
         const any = spots.filter(s => (!of || of.includes(s.kind)) && !gone.includes(s));
         // (beside whoever they're with, if they're with somebody)
         if (by) any.sort((a, b) => Math.hypot(a.x - by[0], a.z - by[1]) - Math.hypot(b.x - by[0], b.z - by[1]));
+        // (at a prayer: side by side, in rows)
+        const rows = hall && !!how.secs;
+        if (hall) inRows(any);
+        // (the place before them all is whoever leads's: nobody prays there by himself)
+        if (hall && !rows) any.shift();
         // (looked at one by one, as they come up: a mosque has hundreds, and its rows fill from the front, as they're listed)
         for (let tries = 0; tries < 3 && any.length;) {
-          const s = any.splice(by ? 0 : Math.floor(rnd() * (does === DOES.mosque ? Math.min(any.length, 12) : any.length)), 1)[0]!;
+          const s = any.splice(by || rows ? 0 : Math.floor(rnd() * (hall ? Math.min(any.length, 12) : any.length)), 1)[0]!;
           gone.push(s);
           const [px, pz] = before(s);
-          if (this.taken.has(place(s)) || g.on(px, pz) !== here) continue;
-          tries++;
-          const w = g.way(on[0], on[1], px, pz);
-          if (!w) continue;
-          const [a, b] = does.secs[k]!, secs = a + rnd() * (b - a);
-          go(w, { yaw: s.yaw, secs, ...(SITS.has(s.kind) ? { seat: [s.x, s.z] as P2 } : {}), still: s.kind === "prayer" });
+          if (this.taken.has(place(s)) || g.on(px, pz) !== here || (hall && this.yours(s))) continue;
+          if (!hall) tries++;
+          const w = hall ? this.behind(st, g, on, s) : g.way(on[0], on[1], px, pz);
+          if (!w) { if (hall) tries += 0.2; continue; }
+          const [a, b] = does.secs[k]!, secs = how.secs ?? a + rnd() * (b - a);
+          go(w, { yaw: s.yaw, secs, ...(SITS.has(s.kind) ? { seat: [s.x, s.z] as P2 } : {}), still: s.kind === "prayer", ...(hall ? { pray: true } : {}) });
           keep(s, secs);
           spots.splice(spots.indexOf(s), 1);
           return;
         }
       }
     });
+    // (a hall that's full, or no way to a place but across in front of somebody praying: not now)
+    if (!some && hall) return null;
     if (!some) {
       // (every place taken, or none to be had: on their feet a while, behind whoever's at the counter or wherever there's room)
       const s = this.stands(st, g, from, room?.ring ?? st.rooms.find(r => inRing(from[0], from[1], r.ring))?.ring, rnd), w = s && g.way(from[0], from[1], s.x, s.z);
       if (!s || !w) return null;
-      // (at prayers: standing with the rest)
-      const row = does === DOES.mosque ? st.spots.find(q => q.kind === "prayer") : undefined, [a, b] = row ? does.secs[0]! : STANDS, secs = a + rnd() * (b - a);
-      go(w, { yaw: row?.yaw ?? s.yaw, secs, still: !!row });
+      const [a, b] = STANDS, secs = a + rnd() * (b - a);
+      go(w, { yaw: s.yaw, secs });
       keep({ x: s.x, y: floorOf(st), z: s.z }, secs);
     }
     // (one thing to do there: back the way they came)
-    const home = some === 1 ? last.slice(0, -1).reverse() : g.way(on[0], on[1], from[0], from[1]);
+    // (out of a mosque by the racks, and into his shoes)
+    if (hall) this.homeward(st, g, on, from, rack, legs);
+    const home = hall ? null : some === 1 ? last.slice(0, -1).reverse() : g.way(on[0], on[1], from[0], from[1]);
     if (home) for (const [a, b] of home) legs.push({ x: a, z: b });
     legs.push(...back);
     return { at, legs };
   }
+  /** a place at a mosque's shoe racks with room for a pair on its shelf, an arm's length from anybody at one (or any, if there's none such: with no room, `up` isn't said), or null: it has none */
+  private rack(st: BuiltStorey, g: WalkGrid, from: P2, here: number, rnd: () => number, until: number): BuiltSpot | null {
+    const t = this.now(), y = floorOf(st), l = st.spots.filter(s => s.kind === "shoes" && g.on(s.x, s.z) === here && Math.hypot(s.x - from[0], s.z - from[1]) > 0.7);
+    for (const [k, q] of this.pairs) if (q.until < t) this.pairs.delete(k);
+    for (let k = this.racks.length - 1; k >= 0; k--) if (this.racks[k]!.until < t) this.racks.splice(k, 1);
+    const room = l.filter(s => !this.pairs.has(place(s))), clear = room.filter(s => !this.racks.some(q => Math.abs(q.y - y) < 1 && Math.hypot(q.x - s.x, q.z - s.z) < ELBOW));
+    const of = clear.length ? clear : room.length ? room : l, s = of[Math.floor(rnd() * of.length)];
+    if (!s) return null;
+    this.racks.push({ x: s.x, y, z: s.z, until: t + AT_RACK + 9 });
+    if (!room.length) return { ...s, up: undefined };
+    this.pairs.set(place(s), { until });
+    return s;
+  }
+  /** who's at the racks just now, and which shelves have somebody's pair on them, and until when at the longest */
+  private readonly racks: { x: number; y: number; z: number; until: number }[] = [];
+  private readonly pairs = new Map<string, { until: number }>();
+  /** your own pair: the free shelf nearest (x, z), within `r` m of it, kept for you; and given back */
+  shelve(x: number, y: number, z: number, r: number): { x: number; y: number; z: number; yaw: number; up: number } | null {
+    const s = this.rooms.spotsNear(x, z, r, ["shoes"]).find(s => Math.abs(s.y - y) < 1 && s.up !== undefined && !this.pairs.has(place(s)));
+    if (s) this.pairs.set(place(s), { until: Infinity });
+    return s ? { x: s.x, y: s.y, z: s.z, yaw: s.yaw, up: s.up! } : null;
+  }
+  unshelve(s: { x: number; y: number; z: number }): void { this.pairs.delete(place(s)); }
+
+  /** is that place in the rows taken by you, standing there? */
+  private yours(s: BuiltSpot): boolean { const u = this.you?.(); return !!u && Math.abs(u.y - s.y) < 1 && Math.hypot(u.x - s.x, u.z - s.z) < 0.5; }
+
+  /** the way to a place in the rows, or from one: never over the carpet before anybody praying; the last step to it (or first from it) straight up from behind. Null: there's none just now. */
+  private behind(st: BuiltStorey, g: WalkGrid, from: P2, s: { x: number; z: number; yaw: number }): P2[] | null {
+    const y = floorOf(st), sn = Math.sin(s.yaw), cs = Math.cos(s.yaw), u = this.you?.();
+    const there: { x: number; z: number; yaw: number }[] = [];
+    for (const q of this.taken.values()) if (q.pray !== undefined && Math.abs(q.y - y) < 1 && Math.hypot(q.x - s.x, q.z - s.z) > 0.1) there.push({ x: q.x, z: q.z, yaw: q.pray });
+    // (you, standing in the rows with them)
+    if (u && Math.abs(u.y - y) < 1 && st.rooms.some(r => r.kind === "prayer" && inRing(u.x, u.z, r.ring))) there.push({ x: u.x, z: u.z, yaw: s.yaw });
+    for (const step of [ROW.deep / 2, 0.35]) {
+      const at: P2 = [s.x - sn * step, s.z - cs * step];
+      const w = g.without(there.map(q => ({ x: q.x, z: q.z, yaw: q.yaw, ...HIS })), () => (g.roomy(at[0], at[1], 0) ? g.way(from[0], from[1], at[0], at[1]) : null));
+      if (w) { w[w.length - 1] = at; w.push([s.x, s.z]); return w; }
+    }
+    return null;
+  }
+  /** the rest of the way out for somebody who's prayed at `on`: round behind whoever's still praying, to where his shoes are, and to the door */
+  private homeward(st: BuiltStorey, g: WalkGrid, on: P2, to: P2, rack: { x: number; z: number; yaw: number } | null, legs: Leg[], yaw?: number): boolean {
+    const via: P2 = rack ? [rack.x, rack.z] : to;
+    const w = yaw === undefined ? g.way(on[0], on[1], via[0], via[1]) : this.behind(st, g, via, { x: on[0], z: on[1], yaw })?.reverse();
+    if (!w) return false;
+    w.forEach(([x, z], k) => legs.push({ x, z, ...(rack && k === w.length - 1 ? { stop: { yaw: rack.yaw, secs: AT_RACK, shoes: "on" as const } } : {}) }));
+    if (rack) for (const [x, z] of g.way(rack.x, rack.z, to[0], to[1]) ?? []) legs.push({ x, z });
+    return true;
+  }
+  leave(v: Visit, leg: number): boolean {
+    const st = this.storey(v), k = v.legs.findIndex(l => l.stop?.pray), at = v.legs[k], his = v.legs.find(l => l.stop?.shoes === "off"), end = v.legs[v.legs.length - 1];
+    if (!st || !at || !end || leg <= k) return true;
+    const legs: Leg[] = [], g = this.grid(st), own = place({ x: at.x, y: floorOf(st), z: at.z });
+    if (!this.homeward(st, g, [at.x, at.z], [end.x, end.z], his ? { x: his.x, z: his.z, yaw: his.stop!.yaw } : null, legs, at.stop!.yaw)) return false;
+    this.taken.delete(own);
+    const pair = his && this.pairs.get(place({ x: his.x, y: floorOf(st), z: his.z }));
+    if (pair) pair.until = this.now() + 90;
+    v.legs.splice(leg, v.legs.length - leg, ...legs, { x: end.x, z: end.z });
+    return true;
+  }
+
   /** somewhere in a room to stand about, out of the doorway and an arm's length from anybody: in line for the counter, or anywhere */
   private stands(st: BuiltStorey, g: WalkGrid, from: P2, ring: Float32Array | undefined, rnd: () => number): { x: number; z: number; yaw: number } | null {
     if (!ring) return null;

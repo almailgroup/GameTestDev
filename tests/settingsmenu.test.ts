@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { OPTION_NAMES, Options } from "../src/engine/core/options";
 import type { GraphicsEngine, GraphicsValues } from "../src/playground/ui/engine";
+import { RECORDINGS } from "../src/engine/audio/CallToPrayer";
 import { buildPages, clock, hzText, resetPage, restartWatch, stepRow, type MenuFacts, type PickRow } from "../src/playground/ui/settingsModel";
 import { kitHas } from "../src/engine/character/people/look";
 import { ringsFor, RINGS } from "../src/world/real/ring";
@@ -107,6 +108,10 @@ describe("what waits for a restart", () => {
     e.set({ aa: "msaa" });
     expect(waits()).toBe(true);
   });
+});
+
+it("has the call to prayer's volume only with recordings of it in the game", () => {
+  for (const phone of [false, true]) expect(!setup({ facts: { phone } }).row("sound.prayer").hidden?.()).toBe(RECORDINGS.length > 0);
 });
 
 describe("stepping", () => {
