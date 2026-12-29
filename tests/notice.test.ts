@@ -55,14 +55,19 @@ describe("people notice", () => {
     // from their left, close by each: the first of them
     const w = still[0]!, p = w.c.root.position, h = w.heading;
     crowd.horn(p.x + Math.sin(h + 1) * 4, p.z + Math.cos(h + 1) * 4, 0);
-    let most = 0, round = 0;
+    // (somebody who sets off meanwhile turns as their recorded start has it, head first: quick, but it gathers and dies down
+    // over a third of a second. A jump is a speed that's there all at once, for anybody)
+    const went = new Map<object, number>();
+    let most = 0, round = 0, jolt = 0;
     for (let i = 0; i < 60; i++) {
       crowd.update(1 / 60, cam);
       scene.updateMatrixWorld(true);
-      for (const [x, o] of was) { x.c.bone("Head")!.getWorldQuaternion(q); most = Math.max(most, q.angleTo(o) * 57.3 * 60); o.copy(q); }
+      for (const [x, o] of was) { x.c.bone("Head")!.getWorldQuaternion(q); const v = q.angleTo(o) * 57.3 * 60; if (x.mode === "stand") most = Math.max(most, v); jolt = Math.max(jolt, Math.abs(v - (went.get(x) ?? 0))); went.set(x, v); o.copy(q); }
       round = Math.max(round, w.bearing?.lookYaw ?? 0);
     }
     expect(round).toBeGreaterThan(0.6);
     expect(most).toBeLessThan(500);
+    // (setting off is the quickest there is: some 270)
+    expect(jolt).toBeLessThan(300);
   });
 });
