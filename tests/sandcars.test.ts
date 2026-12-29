@@ -1,4 +1,4 @@
-import { Box3, Vector3, type BufferGeometry } from "three";
+import { Box3, Matrix4, Vector3, type BufferGeometry } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { PhysicsWorld } from "../src/engine/physics/PhysicsWorld";
 import { driverInput, uprightness, type DriverWish } from "../src/engine/vehicle/logic";
@@ -6,7 +6,9 @@ import { driveSpec, isDriveable, DRIVEABLE } from "../src/engine/vehicle/specs";
 import { Vehicle } from "../src/engine/vehicle/Vehicle";
 import type { Ground } from "../src/engine/vehicle/tyres";
 import { MODELS, catalogModel, variantsOf } from "../src/world/traffic/catalog";
-import { sandMade } from "../src/world/traffic/sandCars";
+import { cabinOf } from "../src/playground/drive/DriverBody";
+import { buildRig } from "../src/world/traffic/vehicleRig";
+import { linkMatrix, sandMade } from "../src/world/traffic/sandCars";
 import { SAND_KINDS } from "../src/world/traffic/sandKinds";
 import { modelLods, modelReady } from "../src/world/traffic/modelCars";
 import { vehicleKind } from "../src/world/traffic/vehicles";
@@ -53,6 +55,15 @@ describe("the camps' buggy and quad", () => {
       const b = new Box3(), at = c.body.attributes.position!, v3 = new Vector3(); for (let i = 0; i < at.count; i++) { v3.fromBufferAttribute(at, i); if (v3.y < m.size.height - 0.05) b.expandByPoint(v3); }
       expect(b.min.y).toBeGreaterThan(0.2); expect(b.max.z - b.min.z).toBeLessThan(m.size.length + 0.3); expect(b.max.x - b.min.x).toBeLessThan(m.size.width + 0.02);
       for (const g of [c.body, c.wheel, c.steer, ...l.geometries]) for (const v of g.attributes.position!.array as Float32Array) if (!Number.isFinite(v)) throw new Error("a corner nowhere");
+    }
+  });
+  it("are got into over the side, and astride; their arms and springs reach their wheels wherever those are", () => {
+    for (const [id, style] of [["dune-buggy", "climb"], ["quad-bike", "straddle"]] as const) {
+      const rig = buildRig(vehicleKind(id), 1), parts = cabinOf(rig, "sand"); expect(parts.cabin.style).toBe(style); expect(rig.door).toBeNull(); expect(rig.handle).toBeNull();
+      expect(parts.cabin.hip[1] - parts.cabin.feet[1]).toBeGreaterThan(0.3);
+      const l = sandMade(id)!.links.list[0]!, M = new Matrix4(), w = catalogModel(id)!.wheels[0]!, a = new Vector3(), end = (y: number) => a.set(0, 1, 0).applyMatrix4(linkMatrix(l, 1, w[1], w[0], y, w[1], M));
+      for (const y of [0.2, 0.37, 0.6]) { end(y); expect(a.distanceTo(new Vector3(w[0] + l.to[0], y + l.to[1], w[1] + l.to[2]))).toBeLessThan(1e-3); }
+      rig.dispose();
     }
   });
   it("stand on their wheels, sunk a little in a dune and not on a road", async () => {

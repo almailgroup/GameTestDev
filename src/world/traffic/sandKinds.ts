@@ -21,7 +21,7 @@ export const SAND_KINDS: readonly CatalogModel[] = [
     id: BUGGY, file: "", format: "made", category: "sand", weight: 0, recolour: true, paints: PAINT[BUGGY]!, label: "dune buggy",
     specs: { ...none, kw: 108, nm: 152, kg: 760, wheelbase: 2.26, gears: [3.1, 2.05, 1.45, 1.06], reverse: 3.1, final: 5.6, to100: 6.2, top: 125, redline: 8200 },
     size: { length: 3.36, width: 1.78, height: 1.82 }, wheelbase: 2.26, wheel: { radius: 0.37, width: 0.29 },
-    wheels: [[0.74, 1.2], [-0.74, 1.2], [0.74, -1.06], [-0.74, -1.06]], steer: { at: [0.35, 1.04, 0.36], own: true }, door: false,
+    wheels: [[0.74, 1.2], [-0.74, 1.2], [0.74, -1.06], [-0.74, -1.06]], steer: { at: [0.35, 1.02, 0.22], own: true }, door: false,
   },
   {
     id: QUAD, file: "", format: "made", category: "sand", weight: 0, recolour: true, paints: PAINT[QUAD]!, saddle: true, label: "quad bike",

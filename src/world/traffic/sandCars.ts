@@ -79,19 +79,19 @@ function seat(s: Shop, x: number, y: number, z: number, lean: number, trim: stri
   const up = (h: number, out: number): V3 => [x, y + 0.06 + h * Math.cos(lean) + out * Math.sin(lean), z - 0.19 - h * Math.sin(lean) + out * Math.cos(lean)];
   s.box([x, y - 0.03, z + 0.05], [0.2, 0.07, 0.245], 0.05, VINYL, { pitch: -0.1 });
   for (const e of [-1, 1]) s.box([x + e * 0.205, y + 0.025, z + 0.06], [0.045, 0.075, 0.22], 0.04, VINYL, { pitch: -0.1 });
-  const b = up(0.31, -0.07);
-  s.box(b, [0.19, 0.33, 0.055], 0.05, VINYL, { pitch: -lean });
-  for (const e of [-1, 1]) s.box([x + e * 0.2, b[1] - 0.03, b[2] + 0.045], [0.045, 0.25, 0.075], 0.04, VINYL, { pitch: -lean });
-  const h = up(0.72, -0.06);
+  const b = up(0.29, -0.07);
+  s.box(b, [0.19, 0.3, 0.055], 0.05, VINYL, { pitch: -lean });
+  for (const e of [-1, 1]) s.box([x + e * 0.2, b[1] - 0.03, b[2] + 0.045], [0.045, 0.23, 0.075], 0.04, VINYL, { pitch: -lean });
+  const h = up(0.665, -0.06);
   s.box(h, [0.12, 0.085, 0.05], 0.04, VINYL, { pitch: -lean });
   if (s.fine > 1) return;
   // (its middle in the trim's colour, stitched panels)
   const T: Look = { color: trim, gloss: 0.15, part: PART.INTERIOR };
-  for (let i = 0; i < 3; i++) s.box(up(0.14 + i * 0.165, -0.022), [0.115, 0.07, 0.012], 0.011, T, { pitch: -lean });
+  for (let i = 0; i < 3; i++) s.box(up(0.13 + i * 0.155, -0.022), [0.115, 0.066, 0.012], 0.011, T, { pitch: -lean });
   s.box([x, y + 0.043, z + 0.08], [0.125, 0.01, 0.15], 0.009, T, { pitch: -0.1 });
   if (s.fine > 0) return;
   for (const e of [-1, 1]) {
-    const p = [up(0.6, 0.0), up(0.42, 0.012), up(0.12, 0.012), [x, y + 0.075, z - 0.02] as V3].map((q, i): V3 => [x + e * [0.085, 0.1, 0.075, 0.03][i]!, q[1], q[2]]);
+    const p = [up(0.55, 0.0), up(0.4, 0.012), up(0.12, 0.012), [x, y + 0.075, z - 0.02] as V3].map((q, i): V3 => [x + e * [0.085, 0.1, 0.075, 0.03][i]!, q[1], q[2]]);
     const P: V3[][] = [-1, 1].map(w => p.map((q): V3 => [q[0] + w * 0.021, q[1], q[2]]));
     s.sheet(P, { color: "#b52a20", gloss: 0.1, part: PART.INTERIOR }, [x, y - 1, z - 1]);
   }
@@ -147,6 +147,8 @@ function buggy(fine: Fine, links: boolean): CarMesh {
     for (let i = 0; i < 5; i++) s.box([0.02 + i * 0.034, 0.905, 0.53], [0.01, 0.016, 0.006], 0.004, { color: i === 1 ? "#a8201c" : "#4b4e52", gloss: 0.4, part: PART.INTERIOR });
     s.tube([[-0.18, 0.99, 0.56], [-0.18, 1.03, 0.5], [-0.42, 1.03, 0.5], [-0.42, 0.99, 0.56]], 0.013, BLACK, 0.03);
   }
+  // (its steering column)
+  s.rod([0.35, 0.86, 0.6], [0.35, 1.005, 0.255], 0.016, DARK);
   s.box([0, 0.46, -0.05], [0.055, 0.12, 0.33], 0.03, { color: "#232528", gloss: 0.25, part: PART.INTERIOR });
   s.rod([0.0, 0.56, 0.12], [0.012, 0.73, 0.07], 0.008, METAL); s.box([0.012, 0.745, 0.066], [0.02, 0.028, 0.02], 0.019, BLACK);
   if (fine === 0) for (const [x, z] of [[0.24, 0.9], [0.36, 0.92], [0.45, 0.93]] as const) { s.rod([x, 0.62, z], [x, 0.48, z - 0.02], 0.007, METAL); s.box([x, 0.47, z - 0.03], [0.028, 0.038, 0.007], 0.006, METAL, { pitch: 0.5 }); }
@@ -370,7 +372,7 @@ export function sandMade(id: string): SandMade | null {
     spots: info.wheels.map(([x, z]) => ({ x, z, radius, width, front: z > front - 0.3, style: id, side: x > 0 ? 1 : -1, shade: 1 })),
     links: { list: LINKS[id]!, ...linkShapes() },
     wheelAt: [...at], r: q ? 0.33 : 0.165, tilt: q ? 1.05 : 0.42, lock: q ? 0.62 : 2.1,
-    hip: q ? [0, 0.955, -0.3] : [0.35, 0.68, -0.33], feet: q ? [0, 0.375, 0.06] : [0.35, 0.4, 0.62], standAt: q ? [0.85, 0, -0.2] : [1.25, 0, 0.0], saddle: q, tris: near.triCount,
+    hip: q ? [0, 0.875, -0.3] : [0.35, 0.665, -0.41], feet: q ? [0, 0.375, 0.06] : [0.35, 0.4, 0.62], standAt: q ? [0.85, 0, -0.2] : [1.25, 0, 0.0], saddle: q, tris: near.triCount,
   };
   made.set(id, k);
   return k;

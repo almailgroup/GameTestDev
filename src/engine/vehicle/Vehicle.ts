@@ -614,7 +614,7 @@ export class Vehicle {
   private sinkIn(i: number, t: TyreState, contact: boolean, fast: number, dt: number): number {
     const ws = this.spec.wheels[i]!;
     if (contact && t.ground === "dune" && this.boards <= 0) {
-      const soft = this.kind === TYRES.dune, stood = Math.min(0.14, (t.load / (ws.width * ws.radius)) * SINKS) * (soft ? 0.6 : this.kind === TYRES.at ? 0.8 : 1);
+      const soft = this.kind === TYRES.dune, stood = Math.min(0.14, (t.load / (ws.width * ws.radius)) * SINKS) * (soft ? 0.6 : this.kind === TYRES.at ? 0.6 : this.kind === TYRES.highway ? 0.72 : 1);
       // (planing: fast enough and it rides up over it)
       const rest = stood * (1 - 0.6 * Math.min(1, fast / 12)), dig = Math.max(0, t.slide - 1.5) * Math.max(0, 1 - fast / 5) * (soft ? 0.006 : 0.014);
       t.sunk += dig * dt + (rest - t.sunk) * Math.min(1, dt * (t.sunk < rest ? 3 : 0.05 + fast * 0.9));
@@ -810,7 +810,7 @@ interface TyreState {
 }
 
 /** how far a wheel stands in deep sand for each N on each m² of its tyre's shadow, m; and what the sand banked before one sunk to its hub drags it by, × its load */
-const SINKS = 1.3e-6, BANKED = 0.42;
+const SINKS = 1.3e-6, BANKED = 0.36;
 /** the air's density, kg/m³ (a warm day) */
 const AIR = 1.18;
 /** traction control eases the throttle past this much slip */

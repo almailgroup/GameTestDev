@@ -55,11 +55,11 @@ export const TYRES: Record<TyreKind, Tyre> = {
   },
   highway: {
     peakLat: 8.5 * deg, peakLong: 0.13, fall: 1.35, load: 0.22, roll: 0.0125, wet: 0.77, bite: 1,
-    on: { tarmac: [1, 0], paving: [0.96, 0.001], gravel: [0.65, 0.022], dirt: [0.71, 0.013], sabkha: [0.65, 0.025], sand: [0.47, 0.09], dune: [0.47, 0.1] },
+    on: { tarmac: [1, 0], paving: [0.96, 0.001], gravel: [0.65, 0.022], dirt: [0.71, 0.013], sabkha: [0.65, 0.025], sand: [0.47, 0.09], dune: [0.48, 0.088] },
   },
   at: {
     peakLat: 10.5 * deg, peakLong: 0.16, fall: 1.27, load: 0.23, roll: 0.017, wet: 0.72, bite: 1.02,
-    on: { tarmac: [1, 0], paving: [0.96, 0.001], gravel: [0.8, 0.017], dirt: [0.84, 0.01], sabkha: [0.78, 0.018], sand: [0.63, 0.06], dune: [0.62, 0.068] },
+    on: { tarmac: [1, 0], paving: [0.96, 0.001], gravel: [0.8, 0.017], dirt: [0.84, 0.01], sabkha: [0.78, 0.018], sand: [0.63, 0.06], dune: [0.62, 0.058] },
   },
   dune: {
     peakLat: 12 * deg, peakLong: 0.2, fall: 1.22, load: 0.2, roll: 0.024, wet: 0.7, bite: 1.02,
