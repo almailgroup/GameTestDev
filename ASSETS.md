@@ -314,6 +314,11 @@ concrete pier (for the Gulf Road seawall) and a small fire crackling (the camps'
 is mono, 14–29 s, as Opus in Ogg (36 kbps) and AAC in MP4 (48 kbps, for Safari): 870 KB in all.
 Everything else the soundscape plays (wind, traffic, the city's hum, generators, fishing (the reel, the line, the float), and all of Terminal 2: its murmur, chimes, calls and moving stairs) is synthesised.
 
+The air force's jets (`jet`, `bomber`, `cockpit`: 36 s, 11 s and 9 s of loops and moments, 0.9 MB in all, both kinds; fetched the first
+time one can be heard) are cut from eight more CC0 recordings, by `python3 tools/audio/build.py DIR jets`: an F-16 idling, an F-4 with its
+power on, an F-15 taking off, a Eurofighter's crackle, a burner lighting, a sonic boom, a B-52 going over and a jet from inside.
+`src/engine/audio/jetPath.ts` works out where each was when what's heard now left it; `JetSound.ts` plays them, `OwnJet.ts` the one you fly.
+
 The phone's radio (`radio-*.mp3`, 13 MB in all, each fetched only while it's played) is ten pieces from
 OpenGameArt, all **CC0 1.0**, credited one by one in the same CREDITS.md.
 
