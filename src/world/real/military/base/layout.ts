@@ -92,7 +92,7 @@ export const APRONS: { name: string; box: [number, number, number, number] }[] =
 /** the way in from the highway: from where the map's own side road by the Subiya road's flyover ends (`STUB`) to the turning place before the gate; then the base's own */
 export const GATE = { u: -900, v: 1260 } as const;
 export const ROADS: { name: string; width: number; pts: P2[]; /** laid with kerbs and lamps */ town?: true }[] = [
-  { name: "avenue", width: 8, town: true, pts: [[-900, 1330], [-900, 300]] },
+  { name: "avenue", width: 8, town: true, pts: [[-900, 1402], [-900, 300]] },
   { name: "main", width: 8, town: true, pts: [[-1750, 300], [1700, 300]] },
   { name: "ops", width: 7.5, town: true, pts: [[120, 300], [120, -40]] },
   { name: "flight", width: 7, pts: [[-440, -40], [1130, -40]] },

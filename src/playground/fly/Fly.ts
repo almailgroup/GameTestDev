@@ -12,6 +12,7 @@ import { LAYER_FOLLOW, LAYER_GHOST, type PhysicsWorld } from "../../engine/physi
 import type { Player } from "../../engine/player/Player";
 import { AIRFIELD } from "../../world/real/airfield/data";
 import { FIELD_BOX } from "../../world/real/airfield/near";
+import { basePaved } from "../../world/real/military/base/ground";
 import type { Planes } from "../../world/real/airfield/Planes";
 import type { Plane } from "../../world/real/airfield/ops";
 import type { PlaneHeardFrom } from "../../engine/audio/OwnPlane";
@@ -503,6 +504,7 @@ export class Fly {
 
 /** pavement under a plane here: a runway, a taxiway, a stand */
 export function hard(x: number, z: number): boolean {
+  if (basePaved(x, z)) return true;
   if (x < FIELD_BOX.x0 || x > FIELD_BOX.x1 || z < FIELD_BOX.z0 || z > FIELD_BOX.z1) return false;
   const by = (ax: number, az: number, bx: number, bz: number, w: number) => { const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / Math.max(1, dx * dx + dz * dz), 0, 1); return Math.hypot(x - ax - dx * t, z - az - dz * t) < w; };
   for (const r of AIRFIELD.runways) if (by(r.a[0]!, r.a[1]!, r.b[0]!, r.b[1]!, r.width / 2 + 8)) return true;

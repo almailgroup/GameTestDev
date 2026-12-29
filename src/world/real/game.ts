@@ -30,6 +30,9 @@ import { PrayerCars } from "./life/prayerCars";
 import { savedDay, Today } from "../../game/season/today";
 import { airside } from "./airfield/airside";
 import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
+import { basePaved, baseRects } from "./military/base/ground";
+import { FIELD } from "./military/base/field";
+import { baseOverview, listBase, withBaseRoad } from "./military/base/road";
 import { loadCharacters } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import { residentsAt, themselves } from "./residents";
@@ -273,6 +276,9 @@ export async function startReal(s: Shared): Promise<void> {
   // (and every street cut back to the airfield's edge)
   const fieldOn = sitesOn && devOption("airfield") !== "0";
   if (fieldOn) { const load = source.loadTile.bind(source); source.loadTile = async (i, j) => { const t = await load(i, j); return t && trimFieldRoads(t); }; trimFieldOverview(source.overview); }
+  // (the air base in the desert north of the bay, and the paved way to it: military/base; `&base=0`: none, to compare)
+  const baseOn = sitesOn && devOption("base") !== "0";
+  if (baseOn) { const load = source.loadTile.bind(source), at = (x: number, z: number) => source.grid.heightAt(x, z); source.loadTile = async (i, j) => withBaseRoad(i, j, await load(i, j), at); listBase(source.index); baseOverview(source.overview); }
   // (the service roads that run on into a landmark cut back to its walls: siteStreets.ts)
   if (sites.length) { const load = source.loadTile.bind(source); source.loadTile = async (i, j) => { const t = await load(i, j); return t && trimServiceRoads(t, sites); }; }
   // the trees, shrubs and small things on every near tile, planted by a worker from the map (`&flora=0`: none, to compare)
@@ -280,7 +286,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (what's solid on foot, for the people: a map of everything the physics is given to stand there)
   const foot = new FootMap((x, z) => rw.floorAt(x, z)), solids = foot.tap(world);
   const rw: RealWorld = new RealWorld({
-    scene, physics: solids, renderer, mobile: quality.mobile, rings: ringsNow, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j, fieldOn ? fieldRects(i, j) : undefined) : undefined, pierClear: pierClear(sites),
+    scene, physics: solids, renderer, mobile: quality.mobile, rings: ringsNow, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j, [...(fieldOn ? fieldRects(i, j) : []), ...(baseOn ? baseRects(i, j) : [])]) : undefined, pierClear: pierClear(sites),
     flora: flora ? { layer: flora, builder: typeof Worker !== "undefined" ? new WorkerFlora(REAL_BASE) : new InlineFlora(fetchSource(REAL_BASE)) } : null,
   });
   // the haze (fog3d.ts): on a clear day it hides all but a little at two and a half times the drawn
@@ -702,7 +708,7 @@ export async function startReal(s: Shared): Promise<void> {
   const fly = planes ? new Fly({
     scene, stage, input, player, follow, world, planes, options, toast: t => hud.toast(t), mobile: quality.mobile, prepare: list => sight.ready(list), air: () => { const a = airNow(env), n = env.now; flyAir.wet = a.wet; flyAir.windX = a.windX; flyAir.windZ = a.windZ; flyAir.damp = Math.min(1, Math.max(n.wet, n.mist, n.cover * 0.75)); return flyAir; },
     // (at the airport on the pavement as it's laid; elsewhere on the land, or the sea)
-    heightAt: (x, z) => x > FIELD_BOX.x0 && x < FIELD_BOX.x1 && z > FIELD_BOX.z0 && z < FIELD_BOX.z1 ? source.grid.heightAt(x, z) + 0.02 : Math.max(rw.heightAt(x, z), SEA),
+    heightAt: (x, z) => x > FIELD_BOX.x0 && x < FIELD_BOX.x1 && z > FIELD_BOX.z0 && z < FIELD_BOX.z1 ? source.grid.heightAt(x, z) + 0.02 : basePaved(x, z) ? FIELD.top : Math.max(rw.heightAt(x, z), SEA),
     seaAt: (x, z) => rw.coastAt(x, z) < 0 && rw.heightAt(x, z) < SEA + 0.05, cast: (from, dir, far) => probe.cast(from, dir, far),
     bounds: (T => ({ x0: T.x0, z0: T.z0, x1: T.x0 + (T.n - 1) * T.cell, z1: T.z0 + (T.m - 1) * T.cell }))(source.index.terrain), ready: (x, z) => { hold = { x, z }; return rw.ready(x, z).finally(() => { hold = null; }); },
     footing: (x, y, z, yaw) => {

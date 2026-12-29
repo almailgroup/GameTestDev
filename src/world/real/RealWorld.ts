@@ -19,6 +19,7 @@ import { COVER_FAR, coverOf, type Cover } from "../../engine/core/sight";
 import { dunesAt } from "./dunes";
 import * as THREE from "three";
 import { airfieldDist } from "./airfield/near";
+import { basePaved } from "./military/base/ground";
 import { TILE, tileKey, tileOf } from "./geo";
 import { bareCoast, bareHeight, CELLS, FINE, SEA, coarsen, fbm, gridCoast, gridHeight, packTile, type GroundGrid, type PackedInput, type PackedTile } from "./ground";
 import { InlineBuilder, WorkerBuilder, type BareSpec, type GroundBuilder } from "./builder";
@@ -464,7 +465,7 @@ export class RealWorld {
    * and firm desert between.
    */
   groundKind(x: number, z: number): Ground {
-    if (airfieldDist(x, z) < 0) return "tarmac";
+    if (airfieldDist(x, z) < 0 || basePaved(x, z)) return "tarmac";
     if (dunesAt(x, z).share > 0.3) return "dune";
     const [i, j] = tileOf(x, z), g = this.gridOf(i, j), c = this.covers.get(tileKey(i, j));
     if (c) {
