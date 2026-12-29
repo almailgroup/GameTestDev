@@ -545,4 +545,25 @@ describe("getting into a car and out, in the game", () => {
     tapped.clear();
     expect(drive.debug.map(v => [v.x, v.z])).toEqual(before);
   }, 60000);
+  it.each(["dune-buggy", "quad-bike"])("%s: got onto over the side, sat on, and off again: the camera and the body never jump", kind => {
+    beside(kind);
+    const inn = [...run(10), frame({}, "KeyE"), ...until(s => s.phase === "seated"), ...run(60)];
+    const c = drive.debug.find(v => v.driven)!, top = Math.max(...inn.map(s => s.hips.y)), hands = ["hand_l", "hand_r"].map(b => player.character.bone(b)!.getWorldPosition(new THREE.Vector3()));
+    // (both hands before them, on the wheel or the bars; sat between the wheels)
+    for (const h of hands) { expect(h.distanceTo(inn.at(-1)!.hips)).toBeGreaterThan(0.4); expect(h.y).toBeGreaterThan(inn.at(-1)!.hips.y); }
+    expect(Math.hypot(inn.at(-1)!.hips.x - c.x, inn.at(-1)!.hips.z - c.z)).toBeLessThan(0.9);
+    if (kind === "quad-bike") expect(top).toBeGreaterThan(inn.at(-1)!.hips.y + 0.05);
+    const shots = [...inn, frame({}, "KeyE"), ...until(s => s.phase === "foot"), ...run(60)], j = jumps(shots);
+    expect(j.dv, j.at).toBeLessThan(0.6); expect(j.dw, j.at).toBeLessThan(0.12); expect(j.hips).toBeLessThan(0.09); expect(j.head).toBeLessThan(0.085);
+    expect(drive.driving).toBe(false);
+  }, 60000);
+
+  it("a car brought to a camp stands outside its ground", () => {
+    const o = (drive as unknown as { o: { camps?: unknown } }).o, was = o.camps;
+    o.camps = [{ x: 4, z: 5, r: 24 }];
+    try {
+      beside("lc300"); const c = drive.debug.at(-1)!;
+      expect(Math.hypot(c.x - 4, c.z - 5)).toBeGreaterThan(24); expect(Math.hypot(c.x, c.z)).toBeLessThan(48);
+    } finally { o.camps = was; }
+  }, 60000);
 });
