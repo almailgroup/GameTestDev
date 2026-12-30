@@ -57,7 +57,7 @@ const COLOUR = /* glsl */ `
       col *= (0.93 + 0.12 * mix(0.5, mlHash(id), close)) * (0.88 + 0.24 * cloud) * mix(1.0, 0.92 + 0.09 * grain, close);
       col *= 1.0 - 0.55 * g;
       mlRise = -0.018 * g + 0.001 * grain;
-      col = mix(col, col * vec3(0.60, 0.57, 0.52), drip * 0.7);
+      col = mix(col, col * vec3(0.72, 0.69, 0.64), drip * 0.45);
     } else if (kind < 2.5) {
       // render, painted: mottled, hair cracks, streaks under every edge
       float hair = (1.0 - smoothstep(0.0, 0.03, abs(texture2D(uMlPack, q * 0.12 + 0.6).b - 0.5))) * smoothstep(0.5, 0.75, cloud) * worn * close;
@@ -72,8 +72,10 @@ const COLOUR = /* glsl */ `
       float lap = mlLine(s, 1.0, 0.012, px), row = mlLine(t, 1.5, 0.012, px);
       col *= 1.0 - 0.3 * lap - 0.22 * row * smoothstep(0.3, 0.5, rib) * close;
       col *= 0.9 + 0.2 * cloud;
-      float rust = smoothstep(0.60, 0.82, streak * 0.7 + fine * 0.3 + worn * 0.16) * worn;
-      col = mix(col, vec3(0.24, 0.10, 0.04) * (0.7 + 0.6 * fine), rust * 0.75);
+      // (only by a lap, and thin; the sheet between them's just washed a little darker)
+      float beside = 1.0 - smoothstep(0.02, 0.16, (0.5 - abs(fract(s) - 0.5))), rust = smoothstep(0.62, 0.86, streak * 0.7 + fine * 0.3 + worn * 0.12) * worn * beside;
+      col = mix(col, col * vec3(0.86, 0.82, 0.76), drip * 0.5);
+      col = mix(col, vec3(0.27, 0.14, 0.07) * (0.7 + 0.6 * fine), rust * 0.5 * (1.0 - smoothstep(0.03, 0.12, px)));
       mlRough = mix(0.58, 0.92, rust); dust = 0.35;
     } else if (kind < 4.5) {
       // painted steel: chipped along its life, rust in the chips
@@ -85,8 +87,8 @@ const COLOUR = /* glsl */ `
     } else if (kind < 5.5) {
       // a bank of earth: gravel, runnels washed down it, sand settled on it
       float run = texture2D(uMlPack, vec2(s * 0.13, t * 0.03)).b, peb = texture2D(uMlPack, vMlP.xz * 0.9 + t).r;
-      col *= (0.72 + 0.4 * cloud) * (0.72 + 0.62 * peb) * (0.86 + 0.24 * smoothstep(0.35, 0.65, run));
-      col = mix(col, vec3(0.52, 0.40, 0.25), 0.35 * smoothstep(0.5, 0.75, texture2D(uMlPack, vMlP.xz * 0.05).b));
+      col *= (0.84 + 0.3 * cloud) * (0.8 + 0.45 * peb) * (0.9 + 0.16 * smoothstep(0.35, 0.65, run));
+      col = mix(col, vec3(0.60, 0.46, 0.27), 0.5 + 0.35 * smoothstep(0.45, 0.7, texture2D(uMlPack, vMlP.xz * 0.05).b));
       mlRise = 0.05 * peb + 0.06 * run; mlRough = 1.0; dust = 0.25;
     } else if (kind < 6.5) {
       // sandbags, laid like bricks: 60 by 18 cm, each bulging, its own shade

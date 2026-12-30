@@ -6,6 +6,7 @@ import type { Kit } from "../../../kit/Kit";
 import type { SiteCtx } from "../../siteBuilders";
 import { M_PER_LAT, M_PER_LON, ORIGIN } from "../../geo";
 import type { SiteDef } from "../../sites";
+import { OUTLINE, RANGE, rangeToPlan } from "../range";
 import { BASE, BATTERY, GATE, toUV, toWorldUV, type P2 } from "./layout";
 import { ARRIVE } from "./road";
 
@@ -23,6 +24,12 @@ export const BASE_SITES: SiteDef[] = AREAS.map(([id, u, v, w, d, height]): SiteD
   const [x, z] = toWorldUV(u, v), at = toUV(ARRIVE.x, ARRIVE.z);
   return { id, name: id === "airbase" ? BASE.name : `${BASE.name} (${id.slice(8)})`, lat: ORIGIN.lat - z / M_PER_LAT, lon: ORIGIN.lon + x / M_PER_LON, rot: BASE.yaw * 180 / Math.PI, height, build: id, scale: 1, foot: [w, d], kind: "landmark", overlay: true, ...(id === "airbase" ? { spot: [at[0] - u, at[1] - v] as P2 } : { listed: false }) };
 });
+
+/** the firing range out west (../range.ts): its ground on the map, its name, and where you're put down, by its tower. What stands on it's drawn by ../RangeGround.ts */
+export const RANGE_SITE: SiteDef = {
+  id: "range", name: RANGE.name, lat: ORIGIN.lat - RANGE.z / M_PER_LAT, lon: ORIGIN.lon + RANGE.x / M_PER_LON, rot: RANGE.yaw * 180 / Math.PI, height: 12, build: "range", scale: 1, foot: [RANGE.hu * 2, RANGE.hv * 2],
+  poly: OUTLINE.map(p => { const q = rangeToPlan(p[0], p[1]); return [q[0], q[1]] as P2; }), spot: [3196, 318], kind: "landmark", overlay: true,
+};
 
 /** builds in the plan's own coordinates, each thing in a patch of its own */
 const inPlan = (id: string, build: (k: Kit, c: SiteCtx, at: (u: number, v: number, turn: number, build: () => void) => void) => Generator<void, void, unknown>) => (k: Kit, c: SiteCtx): Generator<void, void, unknown> => {

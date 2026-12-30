@@ -27,7 +27,7 @@ export function watchtower(k: Kit): void {
   k.lod(1);
   // (open all round over its walls: whoever's on watch in it sees, and is seen; a shelf, a lamp under the roof)
   k.box(0, 7.55, -1.4, 2.6, 0.05, 0.42, "#7a6a4c"); k.box(0.7, 7.6, -1.4, 0.34, 0.26, 0.2, OLIVE); k.box(0, 8.95, 0, 0.5, 0.08, 0.2, "#fff1d6", { night: 0.8 });
-  for (const s of [-1, 1]) { k.box(s * 2.1, 6.72, 0, 0.05, 1, 4.2, STEEL); k.box(0, 7.68, s * 2.1, 4.2, 0.05, 0.05, STEEL); k.box(0, 7.2, s * 2.1, 4.2, 0.04, 0.04, STEEL); k.beam(s * 2.1, 6.72, 2.1, s * 2.1, 7.7, 2.1, 0.06, STEEL); }
+  for (const s of [-1, 1]) { for (const [y, t] of [[7.68, 0.05], [7.2, 0.04]] as const) { k.box(s * 2.1, y, 0, t, t, 4.2, GREY); k.box(0, y, s * 2.1, 4.2, t, t, GREY); } for (const a of [-2.1, -0.7, 0.7]) { k.box(s * 2.1, 6.72, a, 0.045, 0.96, 0.045, GREY); k.box(a, 6.72, s * 2.1, 0.045, 0.96, 0.045, GREY); } k.beam(s * 2.1, 6.72, 2.1, s * 2.1, 7.7, 2.1, 0.06, GREY); }
   k.lod(2);
   for (const s of [-0.28, 0.28]) k.beam(s, 0, 2.35, s, 7.6, 2.25, 0.05, STEEL);
   for (let y = 0.35; y < 6.6; y += 0.32) k.box(0, y, 2.33, 0.56, 0.03, 0.03, STEEL);
@@ -65,8 +65,9 @@ export function lampPost(k: Kit, out: number[], h = 7.5): void {
   const p = k.toWorld(0, h, 1.8); out.push(p.x, p.y, p.z);
 }
 
+const GREY = "#7f8078";
 /** where the masts stand: along the aprons, clear of every wing's way */
-export const MASTS: P2[] = [[-352, -252], [-150, -248], [52, -252], [140, -296], [372, -160], [595, -160], [812, -160], [900, -128], [1090, -128], [-700, -38], [-1000, -38], [-1270, -38], [320, 430], [520, 555], [1180, 780], [1570, 780], [1180, 900], [1570, 900]];
+export const MASTS: P2[] = [[-352, -252], [-150, -248], [52, -252], [140, -296], [372, -160], [595, -160], [812, -160], [356, -290], [356, -410], [826, -290], [826, -410], [900, -128], [1090, -128], [-700, -38], [-1000, -38], [-1270, -38], [320, 430], [520, 555], [1180, 780], [1570, 780], [1180, 900], [1570, 900]];
 
 const near = (u: number, v: number, a: P2, b: P2): number => { const x = b[0] - a[0], z = b[1] - a[1], t = Math.min(1, Math.max(0, ((u - a[0]) * x + (v - a[1]) * z) / (x * x + z * z || 1))); return Math.hypot(u - a[0] - x * t, v - a[1] - z * t); };
 

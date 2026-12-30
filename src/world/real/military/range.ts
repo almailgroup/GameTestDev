@@ -77,3 +77,21 @@ export function nearestTarget(x: number, z: number): { target: Target; away: num
   for (const t of TARGETS) { const d = Math.hypot(t.x - x, t.z - z); if (d < away) { away = d; target = t; } }
   return { target, away };
 }
+
+/** the tracks worn between them, each a line of points in the world, and how wide, m */
+export const TRACKS: readonly { pts: readonly V2[]; width: number }[] = ([
+  [[3180, 300], [2300, 180], [1500, 210], [600, 158], [160, 152], [-150, 146], [-420, 152], [-900, 420], [-1420, 960]],
+  [[1500, 210], [1530, 560], [1510, 880]], [[600, 158], [760, -300], [1180, -900]], [[-420, 152], [-700, -300], [-1080, -830]], [[-150, 146], [-190, -500], [-190, -1440]],
+] as [number, number][][]).map((l, i) => ({ pts: l.map(([u, v]) => rangeToWorld(u, v)), width: i ? 3.4 : 5 }));
+
+/** where the desert's ripples and dunes are smoothed out, so that what's painted on it lies true: the circles, and round the rest */
+const SMOOTH: readonly (readonly [x: number, z: number, r: number])[] = [
+  ...TARGETS.filter(t => t.kind === "circle").map(t => [t.x, t.z, 100] as const),
+  ...([[-15, 150, 175], [-1385, 1085, 130], [1505, 925, 80], [-190, -1510, 120], [3180, 300, 40]] as const).map(([u, v, r]) => { const [x, z] = rangeToWorld(u, v); return [x, z, r] as const; }),
+];
+/** 0 where it's smoothed … 1 the desert's own (the ground's worker asks) */
+export function rangeEase(x: number, z: number): number {
+  const dx = x - RANGE.x, dz = z - RANGE.z; if (dx * dx + dz * dz > RANGE.reach * RANGE.reach) return 1;
+  let e = 1; for (const [a, b, r] of SMOOTH) { const t = Math.min(1, Math.max(0, (Math.hypot(x - a, z - b) - r) / 70)); e = Math.min(e, t * t * (3 - 2 * t)); }
+  return e;
+}

@@ -13,7 +13,7 @@ import { blastWall, block, board, cargoTruck, CONC, DARK, extinguisher, GALV, lo
 import { mil, skinned } from "./skin";
 
 type Steps = Generator<void, void, unknown>;
-const EARTH = "#b99f75";
+const EARTH = "#d2b684";
 
 /** a bank of earth along points, its crest `h` up and `top` wide, `foot` out each side (in: the inner side's own) */
 export function bank(k: Kit, p: readonly [number, number][], h: number, top: number, foot: number, inner = foot, seed = 1, closed = false): void {

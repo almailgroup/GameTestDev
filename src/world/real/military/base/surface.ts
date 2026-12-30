@@ -197,7 +197,7 @@ export class Surface {
     for (const b of BATTERY) this.rect(b.u, b.v, 44, 44, K.gravel, b.turn);
     // (short ways from the roads to what stands off them)
     const way = (a: P2, b: P2, w: number, kind: number = K.road): void => this.strip(a, b, w, kind);
-    way([-1010, 1060], [-900, 1060], 8); way([-1010, 1140], [-900, 1140], 8);
+    way([-700, 502], [-700, 452], 14, K.paving); way([-1010, 1060], [-900, 1060], 8); way([-1010, 1140], [-900, 1140], 8);
     for (const p of PLOTS) {
       if (p.what === "igloo") way([p.u, p.v + Math.cos(p.turn) * 17], [p.u, 840 - Math.cos(p.turn) * 26], 12, K.apron);
       else if (p.what === "barracks") way([p.u - 22, p.v + Math.cos(p.turn) * 8], [p.u - 22, 790], 3, K.paving);
