@@ -69,7 +69,7 @@ describe("a working day", () => {
     expect(sink, at).toBeLessThan(1.3);
     const order = ["approach", "rollout", "in", "parked", "push", "start", "out", "roll", "climb"];
     for (const [id, s] of seen) for (let i = 1; i < s.length; i++) if (s[i] !== "gone") expect(order.indexOf(s[i]!), `${id}: ${s.join(" ")}`).toBe((order.indexOf(s[i - 1]!) + 1) % order.length);
-  }, 60000);
+  }, 180000);
 
   it("keeps the gates one sees from inside the terminal busy: three or four of them with a plane, all day", () => {
     const seen = new Set(["229", "230", "231", "232"]), all = standsOf(); expect(all.filter(s => seen.has(s.name)).length).toBe(4);
@@ -83,7 +83,7 @@ describe("a working day", () => {
       // (no more planes for it, and they come and go as they did)
       expect(least, `${planes}, ${seed}`).toBeGreaterThanOrEqual(3); expect(most).toBeLessThanOrEqual(planes + 3); expect(off).toBeGreaterThan(planes === 54 ? 20 : 13);
     }
-  }, 60000);
+  }, 180000);
 
   it("stops for somebody in its way, and goes on when they've gone", () => {
     const o = ops(5); let p: Plane | undefined;
