@@ -11,7 +11,7 @@ export const ARMS: readonly Arm[] = ["cannon", "missile", "bomb"];
 export const ARM_NAMES: Record<Arm, string> = { cannon: "Cannon", missile: "Missile", bomb: "Bomb" };
 /** the shells it goes up with (brochure figures), how many a second leave it, and about where from, in its own frame (+x its left) */
 export const CANNON: Partial<Record<JetId, { rounds: number; rate: number; at: readonly [number, number, number] }>> = {
-  f16: { rounds: 510, rate: 100, at: [0.6, 2.55, 3.9] }, f15: { rounds: 940, rate: 100, at: [-2.2, 2.9, 4.2] }, f18: { rounds: 578, rate: 100, at: [0, 2.75, 7.6] }, a10: { rounds: 1174, rate: 65, at: [0, 1.75, 7.6] },
+  f16: { rounds: 510, rate: 100, at: [0.6, 2.55, 3.9] }, f15: { rounds: 940, rate: 100, at: [-1.8, 2.85, 4.2] }, f18: { rounds: 578, rate: 100, at: [0, 2.75, 7.6] }, a10: { rounds: 1174, rate: 65, at: [0, 1.75, 7.6] },
 };
 const BOMBS: readonly WeaponId[] = ["jdam", "jdam2", "kab500", "paveway"];
 export const armOf = (w: WeaponId): Arm => (BOMBS.includes(w) ? "bomb" : "missile");

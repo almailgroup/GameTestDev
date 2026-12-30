@@ -8,7 +8,7 @@ import { ENV } from "../../env/shared";
  * there's nothing.
  */
 const LINES = 24, V = new THREE.Vector3();
-const FIRE = 1, SMOKE = 0;
+const GLOW = 2, FIRE = 1, SMOKE = 0;
 export class Blasts {
   readonly group = new THREE.Group();
   private readonly n: number; private readonly marks: number;
@@ -31,13 +31,15 @@ export class Blasts {
         attribute vec4 aAt, aVel, aLife, aLook; uniform float uTime; uniform vec2 uWind; varying vec2 vP; varying vec4 vC; varying float vK, vHot, vSeed; varying vec3 vR, vU;
         #include <fog_pars_vertex>
         void main() {
-          float age = uTime - aAt.w, k = age / max(aLife.x, 0.01); vP = position.xy; vK = k; vHot = step(1.0, aLook.w); vSeed = fract(aAt.w * 7.31 + aAt.x * 0.37 + aAt.z * 0.61) * 60.0;
+          float age = uTime - aAt.w, k = age / max(aLife.x, 0.01); vP = position.xy; vK = k; vHot = floor(aLook.w); vSeed = fract(aAt.w * 7.31 + aAt.x * 0.37 + aAt.z * 0.61) * 60.0;
           if (k < 0.0 || k >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-          vec3 at = aAt.xyz + aVel.xyz * (1.0 - exp(-age * aVel.w)) / max(aVel.w, 0.01); at.y += aLife.w * age; at.xz += uWind * age * (1.0 - vHot) * smoothstep(0.0, 4.0, age);
+          vec3 at = aAt.xyz + aVel.xyz * (1.0 - exp(-age * aVel.w)) / max(aVel.w, 0.01); at.y += aLife.w * age; at.xz += uWind * age * (1.0 - min(1.0, vHot)) * smoothstep(0.0, 4.0, age);
           float r = aLife.y + aLife.z * (1.0 - exp(-age * 3.0 / aLife.x)); vec4 mv = viewMatrix * vec4(at, 1.0);
           float turn = vSeed + (fract(vSeed * 3.7) - 0.5) * age * 0.35, c = cos(turn), s = sin(turn); vec2 q = vec2(position.x * c - position.y * s, position.x * s + position.y * c); mv.xy += q * r;
+          // (a glow lies over the ground, not cut by it: drawn a good way nearer along the same line)
+          float far = length(mv.xyz); if (vHot > 1.5) mv.xyz *= clamp(1.0 - r * 1.1 / far, 0.2, 0.35);
           // (up close it thins away rather than filling the eye)
-          vC = vec4(aLook.rgb, fract(aLook.w)); vC.a *= smoothstep(r * 0.4, r * 1.6, -mv.z); vR = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); vU = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); vP = position.xy; vec4 mvPosition = mv; gl_Position = projectionMatrix * mv;
+          vC = vec4(aLook.rgb, fract(aLook.w)); vC.a *= smoothstep(r * 0.4, r * 1.6, far); vR = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); vU = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); vP = position.xy; vec4 mvPosition = mv; gl_Position = projectionMatrix * mv;
           vR = vR * c + vU * s; vU = cross(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), vR);
           #include <fog_vertex>
         }`,
@@ -48,7 +50,14 @@ export class Blasts {
         float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
         void main() {
-          float r = length(vP); if (r > 1.0) discard; vec2 q = vP * 2.1 + vSeed; float n = vn(q) * 0.55 + vn(q * 2.3 + 7.0) * 0.3 + vn(q * 5.1 - 3.0) * 0.15;
+          float r = length(vP); if (r > 1.0) discard; if (vHot > 1.5) {
+            // what a fire lights round it by night
+            float dark = 1.0 - smoothstep(0.03, 0.3, dot(uSky + uSun * max(0.0, uDir.y), vec3(0.33))), g = (1.0 - r) * (1.0 - r); gl_FragColor = vec4(vec3(1.0, 0.42, 0.12) * 1.3, g * vC.a * dark * (1.0 - vK) * smoothstep(0.0, 0.1, vK + 0.05));
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+            return;
+          }
+          vec2 q = vP * 2.1 + vSeed; float n = vn(q) * 0.55 + vn(q * 2.3 + 7.0) * 0.3 + vn(q * 5.1 - 3.0) * 0.15;
           float body = smoothstep(0.0, 0.42, 1.0 - r - (1.0 - n) * 0.62); if (body < 0.01) discard;
           if (vHot > 0.5) {
             // from white through orange to the dark of its own smoke, the middle the last to go
@@ -115,7 +124,7 @@ export class Blasts {
   /** `k`: 1 a bomb's, less for less; `burns`: something there was hit, and burns on for a while */
   blast(x: number, y: number, z: number, k: number, burns: boolean): void {
     const m = this.mobile ? 0.45 : 1, r = Math.random, R = 9 * k, many = (n: number) => Math.max(1, Math.round(n * m * Math.min(1, 0.4 + k * 0.6)));
-    this.puff(FIRE, x, y + R * 0.5, z, 0, 0, 0, 1, 0.16, R * 1.9, R * 0.8, 0, [1, 1, 1], 0.95);
+    this.puff(FIRE, x, y + R * 0.5, z, 0, 0, 0, 1, 0.16, R * 1.9, R * 0.8, 0, [1, 1, 1], 0.95); this.puff(GLOW, x, y + R * 0.4, z, 0, 0, 0, 1, 1.5 + k * 0.5, R * 7, 0, 0, [1, 1, 1], 0.6);
     for (let i = many(12); i--;) { const a = r() * 6.28, u = 0.25 + r() * 0.9, s = R * (2.2 + r() * 2.4); this.puff(FIRE, x, y + R * 0.3, z, Math.cos(a) * s, u * s * 1.1, Math.sin(a) * s, 3.2, 0.5 + r() * 0.55 * (0.5 + k), R * (0.3 + r() * 0.25), R * 0.6, 3 * k, [1, 1, 1], 0.9); }
     // (the smoke over it, dark first; the sand flung up and out, low and wide)
     for (let i = many(20); i--;) { const a = r() * 6.28, s = R * (0.5 + r() * 1.5), g = 0.1 + r() * 0.09; this.puff(SMOKE, x, y + R * 0.4, z, Math.cos(a) * s, R * (1.2 + r() * 3.2), Math.sin(a) * s, 1.3, 11 + r() * 13 * (0.5 + k * 0.5), R * (0.45 + r() * 0.4), R * (1.3 + r()), 1.1 + r() * 1.7, [g * 1.12, g, g * 0.9], 0.62, 0.05 + r() * 0.3); }
@@ -146,7 +155,7 @@ export class Blasts {
   update(dt: number): void {
     const t = this.time.value += dt; this.wind.value.set(ENV.dust.value.x, ENV.dust.value.y).multiplyScalar(2.2);
     for (let i = this.burning.length; i--;) { const b = this.burning[i]!; if (t > b.until) { this.burning.splice(i, 1); continue; } if (t < b.next) continue; const left = (b.until - t) / 26, r = Math.random, g = 0.07 + r() * 0.05; b.next = t + (this.mobile ? 0.5 : 0.22);
-      this.puff(FIRE, b.x + (r() - 0.5) * 2, b.y, b.z + (r() - 0.5) * 2, 0, 2, 0, 1, 0.5 + r() * 0.3, 0.9 * b.k * (0.5 + left), 0.8, 1.5, [1, 1, 1], 0.75 * Math.min(1, left * 2)); this.puff(SMOKE, b.x + (r() - 0.5), b.y + 1.5, b.z + (r() - 0.5), (r() - 0.5), 2.4, (r() - 0.5), 0.6, 9 + r() * 5, 1.3 * b.k, 7 * b.k, 2.6 + r(), [g * 1.1, g, g * 0.92], 0.55 * Math.min(1, left * 2)); }
+      this.puff(FIRE, b.x + (r() - 0.5) * 2, b.y, b.z + (r() - 0.5) * 2, 0, 2, 0, 1, 0.5 + r() * 0.3, 0.9 * b.k * (0.5 + left), 0.8, 1.5, [1, 1, 1], 0.75 * Math.min(1, left * 2)); this.puff(GLOW, b.x, b.y + 1, b.z, 0, 0, 0, 1, 0.9, 13 * b.k * (0.85 + r() * 0.3), 0, 0, [1, 1, 1], 0.26 * Math.min(1, left * 2)); this.puff(SMOKE, b.x + (r() - 0.5), b.y + 1.5, b.z + (r() - 0.5), (r() - 0.5), 2.4, (r() - 0.5), 0.6, 9 + r() * 5, 1.3 * b.k, 7 * b.k, 2.6 + r(), [g * 1.1, g, g * 0.92], 0.55 * Math.min(1, left * 2)); }
     if (this.changed) { this.changed = false; for (const a of [this.at, this.vel, this.life, this.look]) a.needsUpdate = true; }
     this.puffs.visible = t < this.until; this.scars.visible = t < this.scarred; this.lines.visible = this.drawn > 0;
     if (this.drawn) { const g = this.lines.geometry; g.setDrawRange(0, this.drawn * 6); g.getAttribute("position").needsUpdate = g.getAttribute("aDir").needsUpdate = true; }

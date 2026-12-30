@@ -129,8 +129,10 @@ export class GlassHud {
     const hy = Y(this.high > 3 ? this.high - 1.7 : this.low + 1.25), step = W * 0.052; g.save(); g.beginPath(); g.rect(X(-W * 0.62), hy - 2 * k, W * 1.24 * k, 3.4 * k); g.clip();
     for (let a = Math.ceil((s.heading - 16) / 5) * 5; a <= s.heading + 16; a += 5) { const x = X((a - s.heading) * step), ten = a % 10 === 0; line(x, hy - 0.5 * k, x, hy - (ten ? 0.95 : 0.75) * k); if (ten && Math.abs(a - s.heading) > 4.2) say(String(((a / 10) % 36 + 36) % 36).padStart(2, "0"), x, hy + 0.05 * k, "center"); }
     g.restore(); say(String(Math.round(s.heading) % 360).padStart(3, "0"), X(0), hy + 0.05 * k, "center"); line(X(-0.25), hy - 1.35 * k, X(0), hy - 1.05 * k, X(0.25), hy - 1.35 * k);
-    if (s.pilot) say(s.pilot, R, Y(this.low + 2.6), "right"); if (s.gear > 0.02 && s.gear < 0.98) say("GEAR", L, Y(this.low + 2.6)); else if (s.gear >= 0.98) say(s.flaps > 1 ? `GR F${Math.round(s.flaps)}` : "GR DN", L, Y(this.low + 2.6)); else if (s.flaps > 1) say(`F${Math.round(s.flaps)}`, L, Y(this.low + 2.6));
-    if (s.arms && !(s.gear > 0.02)) say(s.arms.safe ? "SAFE" : `${ARM[s.arms.name] ?? ""} ${s.arms.left}`, L, Y(this.low + 2.6));
+    // (at the glass's foot, or under the lines above where that's no lower)
+    const foot = (rows: number): number => Math.max(Y(this.low + 2.6), y0 + rows * row - size * 0.3);
+    if (s.pilot) say(s.pilot, R, foot(3), "right"); if (s.gear > 0.02 && s.gear < 0.98) say("GEAR", L, foot(3)); else if (s.gear >= 0.98) say(s.flaps > 1 ? `GR F${Math.round(s.flaps)}` : "GR DN", L, foot(3)); else if (s.flaps > 1) say(`F${Math.round(s.flaps)}`, L, foot(s.arms ? 4 : 3));
+    if (s.arms && !(s.gear > 0.02)) say(s.arms.safe ? "SAFE" : `${ARM[s.arms.name] ?? ""} ${s.arms.left}`, L, y0 + 3 * row - size * 0.3);
     if (s.warn && t % 0.5 < 0.32) { g.font = `700 ${(size * 1.35).toFixed(1)}px Inter, monospace`; say(s.warn, X(0), Y(mid - 1.6), "center"); }
     this.texture.needsUpdate = true;
   }
