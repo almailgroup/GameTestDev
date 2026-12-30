@@ -24,7 +24,7 @@ CACHE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "assets-src/map
 LAT0, LON0 = 29.3727, 47.9758
 MLAT, MLON = 110600.0, 97078.75140714366
 # name, the tiles' level, x0, z0, x1, z1 (m; z goes south), pixels across on a computer and on a phone
-WANT = [("far-land", 11, -144000, -88000, 88000, 100000, 2816, 1408), ("far-city", 12, -26000, -21000, 26000, 31000, 3072, 2048)]
+WANT = [("far-land", 11, -144000, -148000, 88000, 116000, 2816, 1408), ("far-city", 12, -26000, -21000, 26000, 31000, 3072, 2048)]
 
 
 def mosaic(z, w, s, e, n):

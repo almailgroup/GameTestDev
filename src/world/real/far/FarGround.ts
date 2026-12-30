@@ -52,8 +52,8 @@ const FRAG = /* glsl */ `
     vec2 a = (vAt.xz - uLandAt.xy) * uLandAt.zw, b = (vAt.xz - uCityAt.xy) * uCityAt.zw;
     vec4 p = texture2D(uLand, clamp(a, 0.001, 0.999)); vec2 q = min(b, 1.0 - b); float k = smoothstep(0.0, 0.05, min(q.x, q.y));
     if (k > 0.0) p = mix(p, texture2D(uCity, b), k);
-    // (past the map's own edge the picture's last row is drawn out: evened there)
-    vec2 o = max(max(-a, a - 1.0), 0.0); float past = smoothstep(0.0, 0.05, max(o.x, o.y)); p.rgb = mix(p.rgb, p.a > 0.5 ? vec3(0.42, 0.36, 0.26) : vec3(0.025, 0.045, 0.06), past);
+    // (it goes over into plain desert, or deep sea, before the picture's own edge: its last row would be drawn out to the horizon)
+    vec2 o = max(max(-a, a - 1.0), 0.0); vec2 rim = min(a, 1.0 - a); float past = 1.0 - smoothstep(0.002, 0.03, min(rim.x, rim.y)); p.rgb = mix(p.rgb, p.a > 0.5 ? vec3(0.42, 0.36, 0.26) : vec3(0.025, 0.045, 0.06), past);
     // close to, its own grain, where the picture has run out of any
     float grain = texture2D(uWeatherTex, vAt.xz / 640.0).r * 0.6 + texture2D(uWeatherTex, vAt.zx / 147.0).r * 0.4 - 0.5; p.rgb *= 1.0 + grain * 0.34 * (1.0 - smoothstep(2500.0, 9000.0, d)) * p.a;
     vec2 cs = (vAt.xz + uCloudShadow.xy) * uCloudMap.z + uCloudMap.xy; float sun = 1.0 - uCloudShadow.z * smoothstep(1.0 - uCloudMap.w - 0.12, 1.0 - uCloudMap.w + 0.22, texture2D(uWeatherTex, cs).r);
@@ -80,7 +80,7 @@ const FRAG = /* glsl */ `
       vec4 lay = vec4(gl_FragColor.rgb * uOver, uOver);
       // the towns' lights, over the tiles too: from where the street lamps' own light on the ground (env/lampMap.ts) leaves off
       if (uNight > 0.01) {
-        vec4 l = texture2D(uLit, clamp(a, 0.001, 0.999)); if (k > 0.0) l = mix(l, texture2D(uLitCity, b), k);
+        vec4 l = texture2D(uLit, clamp(a, 0.001, 0.999)) * (1.0 - smoothstep(0.0, 0.004, max(o.x, o.y))); if (k > 0.0) l = mix(l, texture2D(uLitCity, b), k);
         vec2 fx = fwidth(vAt.xz), m = abs(vAt.xz - uLampFar.xy) * uLampFar.z; float px = max(1.0, 0.5 * (fx.x + fx.y)), from = uLampNear.w > 0.0 ? smoothstep(${FADE[0].toFixed(2)}, ${FADE[1].toFixed(2)}, max(m.x, m.y)) : smoothstep(1500.0, 2600.0, d);
         // (no town's as bright all over: busier quarters and quieter ones; and its lamps in no rows of ours)
         vec2 wob = vec2(texture2D(uWeatherTex, vAt.xz / 1900.0).r, texture2D(uWeatherTex, vAt.zx / 1700.0).r); float busy = clamp(0.25 + 1.5 * texture2D(uWeatherTex, vAt.xz / 5200.0).r * (0.4 + 1.2 * wob.x), 0.25, 1.7);

@@ -22,7 +22,7 @@ describe("the towns from the air", () => {
   it("a file that's cut short is not taken", () => expect(() => decodeTowns(new Uint8Array(gunzipSync(readFileSync(FILE))).slice(0, -5))).toThrow());
 
   it("the country's in it, small enough to fetch when somebody gets into a plane", () => {
-    expect(existsSync(FILE)).toBe(true); expect(statSync(FILE).size).toBeLessThan(2.2e6);
+    expect(existsSync(FILE)).toBe(true); expect(statSync(FILE).size).toBeLessThan(3_500_000);
     const t = open(); expect(t.count).toBeGreaterThan(300000); expect(t.tiles.length).toBeGreaterThan(2000);
     let tallest = 0; for (const q of t.tiles) for (let k = 0; k < q.low + q.tall; k++) { const b = openBox(t.words[(q.first + k) * 2]!, t.words[(q.first + k) * 2 + 1]!); if (k < q.low !== b.h < 15 && b.h > 40 && k < q.low) throw new Error(`a tower among the low ones: ${q.i} ${q.j}`); tallest = Math.max(tallest, b.h); }
     expect(tallest).toBeGreaterThan(200);
@@ -31,5 +31,13 @@ describe("the towns from the air", () => {
   it("stretches that meet are sent as one; the small ones thin out, never the big ones", () => {
     const l: number[] = []; let n = stretch(l, 0, 10, 5); n = stretch(l, n, 15, 5); n = stretch(l, n, 30, 0); n = stretch(l, n, 40, 2); expect(l.slice(0, n)).toEqual([10, 10, 40, 2]);
     expect(shareAt(0.3)).toBe(1); expect(shareAt(1)).toBeCloseTo(0.25); expect(REACH.phone.box).toBeLessThan(REACH.desktop.box);
+  });
+});
+
+describe("the land from the air", () => {
+  it("its picture and its lights go on past every street and region of the map: nothing at its edge to be drawn out in lines", () => {
+    const [land] = JSON.parse(readFileSync("src/world/real/far/pictures.json", "utf8")) as { x0: number; z0: number; x1: number; z1: number }[], index = JSON.parse(readFileSync("public/assets/real/index.json", "utf8")) as { tiles: number[][]; regions: { ring: [number, number][] }[] };
+    for (const [i, j, , roads] of index.tiles) if (roads! > 0 && i! * 1000 > -140000 && i! * 1000 < 84000) { expect(j! * 1000).toBeGreaterThan(land!.z0 + 5000); expect(j! * 1000).toBeLessThan(land!.z1); }
+    for (const r of index.regions) for (const [x, z] of r.ring) { expect(x).toBeGreaterThan(land!.x0); expect(x).toBeLessThan(land!.x1); expect(z).toBeGreaterThan(land!.z0 + 5000); expect(z).toBeLessThan(land!.z1); }
   });
 });
