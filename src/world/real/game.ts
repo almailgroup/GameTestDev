@@ -1,3 +1,4 @@
+import { startOnline } from "../../playground/online";
 import { Battery, EVERY, FIRST_EVERY, launchEntries, LaunchPanel } from "./military/launchPanel";
 import { CELL, Desert } from "./military/desert";
 import { RocketCams } from "./military/RocketCams";
@@ -824,6 +825,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     map: map && { open: () => map.screen.toggle(), fly: toggleHover, you: () => map.screen.you, going: () => { const d = minimap.destination, at = map.screen.you; return d && { name: d.name, far: Math.hypot(d.x - at.x, d.z - at.z) }; }, clear: () => minimap.setDestination(null), picture: map.picture },
     mirror: fitting.mirror,
     launches: baseOn && devOption("drill") !== "0" ? launchEntries(() => launching) : [],
+    online: startOnline(input, t => hud.toast(t)),
     area: () => { const at = (fly?.aboard ? fly.at : boats?.aboard ? boats.at : drive.at) ?? player.character.root.position; return areaName(names, at.x, at.z); },
     busy: () => !!mapScreen?.open || away() || phone.out || phone.shown,
   });

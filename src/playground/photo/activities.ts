@@ -48,6 +48,8 @@ export interface ActivityDeps {
   mirror?: Mirror | null;
   /** the air base's launches, for the menu */
   launches?: MenuHooks["launches"];
+  /** your account, for the menu */
+  online?: MenuHooks["online"];
 }
 
 export function createActivities(o: ActivityDeps) {
@@ -96,7 +98,7 @@ export function createActivities(o: ActivityDeps) {
     visit: v => { o.pause.setPaused(false); visit(v); },
     photo: () => { o.pause.setPaused(false); photo.enter(); },
     resume: () => o.pause.setPaused(false),
-    settings: o.settings, area: o.area, mirror: o.mirror ?? null, launches: o.launches,
+    settings: o.settings, area: o.area, mirror: o.mirror ?? null, launches: o.launches, online: o.online,
     map: o.map && { ...o.map, open: after(o.map.open), fly: after(o.map.fly) },
   });
 

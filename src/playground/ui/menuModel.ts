@@ -2,6 +2,7 @@ import type { Device } from "../../engine/core/Input";
 import type { Viewpoint } from "../photo/viewpoints";
 import { another, GROUPS, type Mirror } from "../wardrobe/mirror";
 import { surprise } from "../wardrobe/surprise";
+import type { Online } from "../online";
 import { CONTROL_TABS, CONTROLS, type ControlGroup } from "./controls";
 import { stepRow, type Page, type PickRow, type Row } from "./settingsModel";
 
@@ -39,6 +40,8 @@ export interface MenuHooks {
   mirror?: Mirror | null;
   /** the air base's launches (none: no such tab) */
   launches?: readonly Entry[];
+  /** your account, for playing online (none: no such tab) */
+  online?: Online | null;
   /** the area you're in, by name ("" for none) */
   area?: () => string;
 }
@@ -56,7 +59,7 @@ export interface MenuSettings {
   onChange: (f: () => void) => void;
 }
 
-export type TabId = "map" | "wardrobe" | "viewpoints" | "launch" | "photo" | "settings" | "controls" | "credits";
+export type TabId = "map" | "online" | "wardrobe" | "viewpoints" | "launch" | "photo" | "settings" | "controls" | "credits";
 
 /** what an entry has beside it, when it isn't rows */
 export type Show =
@@ -114,6 +117,7 @@ export function buildTabs(h: MenuHooks, n: TabsNeed): Tab[] {
       beside({ id: "map.clear", title: "Clear destination", about: () => `${going()} This puts that aside.`, hidden: () => !map.going(), act: map.clear }, "Map"),
     ] });
   }
+  if (h.online) out.push({ id: "online", title: "Online", entries: h.online.entries });
   const wardrobe = wardrobeEntries(s);
   if (wardrobe.length) out.push({ id: "wardrobe", title: "Wardrobe", entries: wardrobe });
   if (h.viewpoints.length) out.push({ id: "viewpoints", title: "Viewpoints", entries: h.viewpoints.map((v): Entry => ({

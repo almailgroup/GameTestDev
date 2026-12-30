@@ -124,6 +124,11 @@ export class GameMenu {
     this.map.addEventListener("click", () => { if (this.place.tab.id === "map") this.place.tab.entries[0]!.act?.(); });
     new ResizeObserver(() => { if (this.shown) this.refresh(); }).observe(this.body.el);
     h.settings.onChange(() => { if (this.shown) this.refresh(); });
+    if (h.online) {
+      this.el.append(h.online.form.el);
+      // (signed in or out: other entries, and your name on one)
+      h.online.onChange(() => { if (this.place.tab.id !== "online") return; this.drawnTab = ""; if (this.shown) this.draw(); });
+    }
     stage.append(this.el);
   }
 
@@ -138,6 +143,8 @@ export class GameMenu {
     }
     if (!want) return;
     if (this.fresh) { this.fresh = false; return; }
+    const form = this.h.online?.form;
+    if (form?.open) { form.update(dt); return; }
     const nav = this.input.menuNav(dt), p = this.place;
     this.mirrored(dt);
     if (!nav.sideways) this.crossed = false;
@@ -169,6 +176,7 @@ export class GameMenu {
 
   private hide(): void {
     this.shown = false;
+    this.h.online?.form.close();
     this.el.hidden = true;
     document.body.classList.remove("menu-open");
     this.h.mirror?.show(false);
