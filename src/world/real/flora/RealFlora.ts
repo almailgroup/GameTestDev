@@ -14,6 +14,7 @@
  *
  * Every material is a standard one (the fog, the lights and the clouds' shadows apply as anywhere).
  */
+import { PICTURES_BACK } from "../../../engine/core/thriftyPictures";
 import { SIGHT } from "../../../engine/core/sight";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -145,6 +146,7 @@ export class RealFlora implements FloraLayer {
     this.reach = Math.max(...this.lod1);
     // (after three's own listener, made with the renderer: it's ready to draw again by then)
     renderer?.domElement?.addEventListener?.("webglcontextrestored", this.repaint);
+    renderer?.domElement?.addEventListener?.(PICTURES_BACK, this.repaint);
     void this.load(base);
   }
 
@@ -548,6 +550,7 @@ export class RealFlora implements FloraLayer {
     for (const i of this.imps) if (i) { i.geo.dispose(); (i.mesh.material as THREE.Material).dispose(); }
     this.atlas?.dispose();
     this.renderer?.domElement?.removeEventListener?.("webglcontextrestored", this.repaint);
+    this.renderer?.domElement?.removeEventListener?.(PICTURES_BACK, this.repaint);
     this.fairy.dispose();
     this.group.removeFromParent();
   }

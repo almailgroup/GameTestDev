@@ -1,3 +1,4 @@
+import { lastStart } from "../../engine/core/lastStart";
 import type * as THREE from "three";
 import type { Soundscape } from "../../engine/audio/Soundscape";
 import type { Quality } from "../../engine/core/device";
@@ -97,8 +98,8 @@ export function createSettings(d: SettingsDeps, o: Options = options) {
   };
 
   // ---- the start that worked, and the page going away ----
-  let played = 0, told = !o.safe;
-  const worked = () => { if (played >= 0) { played = -1; o.started(); } };
+  let played = 0, told = !o.safe, closed = !phone;
+  const worked = () => { if (played >= 0) { played = -1; o.started(); lastStart().step("playing"); } };
   window.addEventListener("pagehide", () => { d.sky.leave(); if (played > 1) worked(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) d.sky.leave(); });
 
@@ -110,6 +111,7 @@ export function createSettings(d: SettingsDeps, o: Options = options) {
       if (f.paused) d.sky.comeOver(f.real);
       // (told once the game's in sight, over the loading nobody would read it)
       if (!told) notices.toast(o.safe === "tries" ? "The game failed to start twice, so your graphics settings are left out this time" : "Started without your graphics settings", 7);
+      if (!closed) { closed = true; const l = lastStart(); if (l.light) notices.toast(l.stopped ? `Your phone closed the game last time (${l.stopped}), so it started lighter` : "Started lighter, to be easy on your phone's memory", 9); }
       told = true;
       if (played >= 0 && (played += Math.min(f.real, 0.5)) > WORKED) worked();
       notices.update(f.real, { device: input.lastDevice, padId: input.padId, driving: f.driving, quiet: f.quiet || f.paused, fps: f.fps, hz: engine.status().hz });

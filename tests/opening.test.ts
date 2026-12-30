@@ -97,6 +97,9 @@ describe("the opening's files", () => {
     const seen = new Set<string>(), look = (f: string) => {
       if (seen.has(f)) return; seen.add(f);
       for (const m of readFileSync(f, "utf8").matchAll(/^import\s(?!type)(?:[^;"']*from\s)?["']([^"']+)["']/gm)) {
+        // (and the two that say it's a phone, and how its last visit ended: small, and bringing nothing)
+        const small = /^\.\.\/engine\/core\/(device|lastStart)$/.exec(m[1]!)?.[1];
+        if (small) { for (const n of readFileSync(`src/engine/core/${small}.ts`, "utf8").matchAll(/^import\s(?!type)[^;\n]*from "([^"]+)"/gm)) expect(n[1], small).toBe("./dev"); continue; }
         expect(m[1], f).toMatch(/^\.\//);
         if (!/\.(css|json)$/.test(m[1]!)) look(`src/intro/${m[1]!.split("/").pop()}.ts`);
       }
