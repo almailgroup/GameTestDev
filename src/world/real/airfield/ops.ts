@@ -47,6 +47,7 @@ export interface Plane {
 }
 interface Moving extends Plane {
   t: PlaneType; way: Way | null; s: number; nx: number; nz: number; acc: number; wait: number; clear: number; look: number; /** seconds stood waiting for somebody */ still: number;
+  /** how long it's been ready to go, s; and has its turn come? */ over: number; called: boolean;
   /** runway and air: metres along the runway from its threshold, metres to its side, the climb's angle, the turn's */
   d: number; side: number; vy: number; bank: number; turn: number; rot: number; hold: number;
 }
@@ -139,6 +140,8 @@ const KEEP = 4;
 const SEEN = new Set(["229", "230", "231", "232"]);
 /** … and a plane stays longer there (s) */
 const STAY = 900;
+/** a plane that's ready waits for its turn with this long to go, s: its bridge on and its vehicles about it, till it's called; and how many may be called at once */
+const HOLD = 160, CALLED = 5;
 
 /** Somebody in the way: a person, a car. */
 export interface InTheWay { x: number; z: number }
@@ -183,7 +186,7 @@ export class Ops {
   private make(stage: Stage, stand: number): Moving {
     const { a, t: type } = this.pick(stand), t: PlaneType = TYPES[type];
     const p: Moving = { id: ++this.id, airline: a, type, t, stage, stand, x: 0, y: 0, z: 0, yaw: 0, pitch: t.lean, roll: 0, speed: 0, gear: 1, flaps: 0, thrust: 0, brake: 0, elevator: 0, rudder: 0,
-      beacon: false, strobe: false, landing: false, touched: 1e3, way: null, s: 0, nx: 0, nz: 0, acc: 0, wait: 0, still: 0, clear: 1e9, look: this.rnd() * 0.3, d: 0, side: 0, vy: 0, bank: 0, turn: 0, rot: 0, hold: 0 };
+      beacon: false, strobe: false, landing: false, touched: 1e3, way: null, s: 0, nx: 0, nz: 0, acc: 0, wait: 0, still: 0, over: 0, called: false, clear: 1e9, look: this.rnd() * 0.3, d: 0, side: 0, vy: 0, bank: 0, turn: 0, rot: 0, hold: 0 };
     this.planes.push(p);
     return p;
   }
@@ -221,7 +224,7 @@ export class Ops {
     if (y.flown) return;
     const who = inTheWay[0], far = !who || Math.hypot(who.x - p.x, who.z - p.z) > (y.atStand ? 250 : 900);
     y.left = far ? y.left + dt : 0;
-    if (y.left > 40) { if (y.atStand) { p.stage = "parked"; (p as Moving).wait = 200 + this.rnd() * 200; } else p.stage = "gone"; this.yours = null; }
+    if (y.left > 40) { if (y.atStand) { p.stage = "parked"; (p as Moving).wait = 200 + this.rnd() * 200; (p as Moving).called = false; (p as Moving).over = 0; } else p.stage = "gone"; this.yours = null; }
   }
   /** Is the player's plane on this runway, over it, or coming down to it, so nobody else may use it? `reach` how far before its start counts, in the air */
   private yoursOn(r: Strip, reach: number): boolean {
@@ -258,10 +261,8 @@ export class Ops {
     const go = () => {
       // (always some left standing, for the player)
       if (planes.filter(p => p.stage === "parked").length <= KEEP) return false;
-      // (and of the gates seen from inside, one's left only when a plane stands at all of them: they're never empty together)
-      const seen = (p: Moving) => SEEN.has(all[p.stand]!.name), full = planes.filter(p => p.stage === "parked" && seen(p)).length >= SEEN.size;
-      const ready = planes.filter(p => p.stage === "parked" && p.wait <= 0 && all[p.stand]!.moves && (full || !seen(p))).sort((a, b) => a.wait - b.wait);
-      for (const p of ready.slice(0, 5)) if (this.free(all[p.stand]!.out, true, p)) { p.stage = "push"; p.way = all[p.stand]!.push; p.s = p.t.base; p.speed = 0; p.acc = 0; p.clear = 0; p.look = 0; p.beacon = true; this.onto(p, p.x, p.z); return true; }
+      // (those whose turn's come, once they've nothing about them any more)
+      for (const p of planes.filter(p => p.stage === "parked" && p.called && p.wait <= 0).sort((a, b) => a.wait - b.wait).slice(0, 5)) if (this.free(all[p.stand]!.out, true, p)) { p.called = false; p.over = 0; p.stage = "push"; p.way = all[p.stand]!.push; p.s = p.t.base; p.speed = 0; p.acc = 0; p.clear = 0; p.look = 0; p.beacon = true; this.onto(p, p.x, p.z); return true; }
       return false;
     };
     const come = () => {
@@ -275,6 +276,14 @@ export class Ops {
       for (const i of open.slice(0, 6)) if (this.free(all[i]!.in, false, null)) { this.approach(i); return true; }
       return false;
     };
+    // (whose turn's next: the longest ready, and no two beside each other; of the gates seen from inside, one's left only when a plane stands
+    // at all of them: they're never empty together)
+    const called = planes.filter(p => p.stage === "parked" && p.called);
+    if (called.length < CALLED) {
+      const seen = (p: Moving) => SEEN.has(all[p.stand]!.name), full = planes.filter(p => p.stage === "parked" && !p.called && seen(p)).length >= SEEN.size;
+      const p = planes.filter(p => p.stage === "parked" && !p.called && p.wait <= HOLD && all[p.stand]!.moves && (full || !seen(p)) && !called.some(q => near(all[q.stand]!, all[p.stand]!) < 150)).sort((a, b) => b.over - a.over)[0];
+      if (p && planes.filter(q => q.stage === "parked" && !q.called).length > KEEP) p.called = true;
+    }
     if (leaving <= coming ? go() || come() : come() || go()) this.next = 10 + this.rnd() * 25;
   }
   /** Does nobody's way run against this one? (`leaving`: it starts by backing out, with nobody near.) */
@@ -371,7 +380,7 @@ export class Ops {
   private move(p: Moving, dt: number): void {
     const st = standsOf()[p.stand]!;
     switch (p.stage) {
-      case "parked": p.wait -= dt; p.thrust = toward(p.thrust, 0, dt * 0.05); p.beacon = p.thrust > 0.02; p.flaps = toward(p.flaps, 0, dt * 0.08); break;
+      case "parked": if (p.called || p.wait > HOLD) p.wait -= dt; else { p.wait = HOLD; p.over += dt; } p.thrust = toward(p.thrust, 0, dt * 0.05); p.beacon = p.thrust > 0.02; p.flaps = toward(p.flaps, 0, dt * 0.08); break;
       case "push": {
         this.along(p, dt, 0.22, p.way!.length);
         // the main wheels lead, the nose comes after

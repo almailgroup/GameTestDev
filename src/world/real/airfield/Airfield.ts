@@ -384,6 +384,9 @@ export class Airfield {
       if (++n % 8 === 0) yield;
     }
     this.o.lamps?.addGroup("airfield", lamps, (a, b) => h(a, b), "mast");
+    // (the light they throw out over the big aprons' middles; no lamp hangs there)
+    const aimed: number[] = [], A = AIRFIELD.aimed; for (let k = 0; k + 1 < A.length; k += 2) aimed.push(A[k]!, h(A[k]!, A[k + 1]!) + 17, A[k + 1]!);
+    this.o.lamps?.addGroup("airfield floodlit", aimed, (a, b) => h(a, b), "mast", false);
     // ---- a windsock by each runway's end ----
     for (const r of AIRFIELD.runways) for (const e of [0, 1]) {
       const dx = (r.b[0]! - r.a[0]!) / r.length, dz = (r.b[1]! - r.a[1]!) / r.length, s = e ? r.length - 330 : 330, u = (e ? 1 : -1) * (r.width / 2 + 52);

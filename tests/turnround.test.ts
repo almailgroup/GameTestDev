@@ -59,6 +59,15 @@ describe("the vehicles round a plane", () => {
     for (const s of standsOf()) { const t = new Turnround(s), had = new Set<string>(); t.each(d => had.add(d.kind)); for (const k of ["power", "tractor", "fuel", s.len < 50 ? "belt" : "loader"]) { n++; if (!had.has(k)) left.push(`${s.name} ${k}`); } n++; if (!had.has("tug") && !had.has("lowtug")) left.push(`${s.name} tug`); if (!s.bridge && !had.has("steps")) left.push(`${s.name} steps`); }
     expect(left.length, left.join(", ")).toBeLessThan(n * 0.05);
   });
+  it("stay at a plane till it's called to go: an hour on, most have their bridge on, and planes still leave", () => {
+    let k = 77; const o = new Ops({ planes: 58, busy: 9, heightAt: () => 3, random: () => (k = (k * 16807) % 2147483647) / 2147483647 }), all = new Turnrounds(), was = new Map<number, string>(); let gone = 0, on = 0, n = 0;
+    for (let t = 0; t < 2700; t += 0.1) {
+      o.update(0.1); all.step(0.1, o);
+      for (const p of o.planes) { if (all.ready && p.stage === "push" && was.get(p.id) === "parked") { gone++; expect(all.all[p.stand]!.out, "pushed off its bridge").toBe(0); } was.set(p.id, p.stage); }
+      if (t > 900 && Math.round(t * 10) % 600 === 0) for (const p of o.planes) if (p.stage === "parked" && all.all[p.stand]!.bridge) { n++; on += Number(all.all[p.stand]!.out > 0.99); }
+    }
+    expect(on / n).toBeGreaterThan(0.65); expect(gone).toBeGreaterThan(14);
+  }, 120000);
   it("touch neither the plane nor each other, waiting, coming, working or leaving", () => {
     const bad = new Set<string>();
     for (const s of standsOf().filter(q => ["1", "4", "6", "401", "404", "804", "210", "229", "405", "501", "503", "602", "801", "802"].includes(q.name))) for (const id of new Set(fits(s).map(q => q.t))) { const a = fits(s).find(q => q.t === id)!.a;

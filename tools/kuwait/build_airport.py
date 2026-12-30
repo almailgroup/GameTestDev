@@ -542,6 +542,13 @@ def write_field(field, runways, taxis, stands, holds, pavement, taxi, strip, apr
         if math.dist((a["x"], a["z"]), (b["x"], b["z"])) > 85 or (lit and math.dist(c, lit) < 105) or Point(c).distance(built) < 5: continue
         masts.append(c); lit = c
     field["masts"] = [R(v) for m in masts for v in m]
+    # where their floodlights are pointed, out over the big aprons' middles that none of them stands by (the light's there, no lamp)
+    aimed = []; within = aprons.buffer(-24).difference(built.buffer(32)).difference(hangars.buffer(20)); x0, z0, x1, z1 = within.bounds
+    for i in range(int((z1 - z0) / 56) + 1):
+        for j in range(int((x1 - x0) / 65) + 2):
+            c = (x0 + (j - .5 * (i % 2)) * 65, z0 + i * 56)
+            if within.contains(Point(c)) and all(math.dist(c, m) > 52 for m in masts): aimed.append(c)
+    field["aimed"] = [round(v) for c in aimed for v in c]
 
     # the fence: 45 m out, or as near as the town's buildings and streets leave room for; a gate where a service road runs in
     town = unary_union([Polygon(p).buffer(0) for _, _, p in src["building"]] + [built, hangars])

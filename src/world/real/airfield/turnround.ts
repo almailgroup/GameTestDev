@@ -127,20 +127,25 @@ export class Turnround {
     if (p && (p.stage === "push" || p.stage === "start")) {
       const b = TYPES[p.type].base + this.on, x = p.x + Math.sin(p.yaw) * b, z = p.z + Math.cos(p.yaw) * b;
       if (p.stage === "push") {
-        if (atOnce) this.trail = [this.at(0, this.off)];
+        if (atOnce) {
+          // (come upon half way: the way back is the way it's been pushed)
+          this.trail = [this.at(0, this.off)]; const w = this.stand.push, a = { x: 0, z: 0 }; let most = Infinity, to = 0;
+          for (let u = 0; u <= w.length; u += 2) { w.at(u, a); const d = Math.hypot(a.x - x, a.z - z); if (d < most) { most = d; to = u; } }
+          for (let u = 0; u < to - 3; u += 2) { w.at(u, a); this.trail.push([a.x, a.z]); }
+        }
         const t = this.trail, e = t[t.length - 1]; if (!e || Math.hypot(e[0] - x, e[1] - z) > 1.2) t.push([x, z]);
         g.x = x; g.z = z; g.yaw = p.yaw + Math.PI; g.moving = p.speed > 0.05; this.hook = 1; this.near = 0; this.back = null; return;
       }
     }
-    if (this.hook === 1 && this.trail.length > 3) {
+    if (this.hook === 1 && this.trail.length > 1) {
       // let go: back the way it came
       this.hook = 0; const t = [[g.x, g.z] as P2, ...this.trail.reverse().slice(1), this.at(0, this.off)]; this.trail = [];
       // (its first metres and its last run together with where it is and where it waits)
-      this.back = new Track(smooth(t)); this.bs = 0; this.bv = 0;
+      this.back = new Track(smooth(t)); this.bs = 0; this.bv = 0; const y = g.yaw - this.back.yaw(0, 5) - Math.PI; this.off0 = Math.atan2(Math.sin(y), Math.cos(y));
     }
     if (this.back) {
       const L = this.back.long, d = L - this.bs; this.bv += clamp(Math.min(5, Math.sqrt(2 * 0.5 * d) + 0.03) - this.bv, -0.8 * dt, 0.7 * dt); this.bs = Math.min(L, this.bs + this.bv * dt);
-      const q = this.back.at(this.bs); g.x = q[0]; g.z = q[1]; g.yaw = this.back.yaw(this.bs, 5) + Math.PI; g.moving = d > 0.05;
+      const q = this.back.at(this.bs); g.x = q[0]; g.z = q[1]; g.yaw = this.back.yaw(this.bs, 5) + Math.PI + this.off0 * (1 - ease(this.bs / 9)); g.moving = d > 0.05;
       if (d < 0.05) { this.back = null; this.trail = []; }
       return;
     }
@@ -150,6 +155,8 @@ export class Turnround {
     const q = this.at(0, this.off + (this.on - this.off) * ease(this.near)); g.x = q[0]; g.z = q[1]; g.yaw = this.stand.yaw + Math.PI; g.moving = this.near > 0 && this.near < 1; if (this.trail.length) this.trail = [];
   }
   private near = 0;
+  /** how far from its way back it was turned as it let go, rad: steered out over its first metres */
+  private off0 = 0;
   /** is the tug still out on the taxiway? */
   get away(): boolean { return !!this.back; }
 

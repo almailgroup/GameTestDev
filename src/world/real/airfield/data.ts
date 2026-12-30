@@ -10,5 +10,5 @@ export interface Taxiway { ref?: string; pts: number[] }
 export interface Stand { name: string; x: number; z: number; turn: number; len: number; span: number; size: string; bridge: boolean }
 export const AIRFIELD = FIELD as unknown as {
   runways: Runway[]; taxiways: Taxiway[]; stands: Stand[]; holds: [number, number, number, number, string][];
-  lights: Record<string, number[]>; masts: number[]; shades: number[]; fence: number[][]; gates: number[][];
+  lights: Record<string, number[]>; masts: number[]; /** where their light is pointed out over the aprons' middles */ aimed: number[]; shades: number[]; fence: number[][]; gates: number[][];
 };

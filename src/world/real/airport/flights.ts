@@ -55,6 +55,8 @@ export class Flights {
           const under = p.stage !== "parked", taken = (at: number): boolean => { let n = 0; for (const o of this.given.values()) if (o.depAt === at) n++; return n > 1; };
           let at = five(minute + (under ? -2 - h * 16 : Math.max(2, soon + 3))); for (let k = 0; k < 6 && taken(at); k++) at = (at + (under ? 1435 : 5)) % 1440; g.depAt = at;
         }
+        // (still waiting for its turn when it should have gone: a new time)
+        else if (p.stage === "parked" && p.wait > 45 && (minute - g.depAt + 1440) % 1440 < 720) g.depAt = five(minute + soon + 7);
         if (p.stage !== "parked" && g.left < 0) g.left = minute;
         const state: State = p.stage === "parked" ? (p.wait > 150 ? "checkin" : p.wait > 45 ? "boarding" : p.wait > 12 ? "final" : "closed") : p.stage === "push" ? "closed" : "departed";
         (p.stage === "parked" ? dep : away).push({ id: p.id * 2, dep: true, code: `${code[0]} ${num + 1}`, city: CITIES[g.dep]!, at: g.depAt, state, ...base });
