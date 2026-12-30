@@ -5,7 +5,7 @@ character physics and animation (everything below), and is now in full game deve
 is the weighty, grounded feel of a modern open-world crime game: real gravity, momentum, feet that
 stay planted. Built with three.js, Jolt Physics (WebAssembly), TypeScript and Vite.
 
-Live build: <https://almailgroup.github.io/GameTestDev/> (every push to `main` redeploys it).
+Live build: <https://almailgroup.github.io/Nation965/> (every push to `main` redeploys it).
 
 The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
 [`docs/RESEARCH.md`](docs/RESEARCH.md).
