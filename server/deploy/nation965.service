@@ -1,0 +1,25 @@
+[Unit]
+Description=Nation 965 session server
+Requires=nation965.socket
+After=network-online.target nation965.socket
+
+[Service]
+User=nation965
+WorkingDirectory=/opt/nation965/server
+ExecStart=/opt/nation965/node/bin/node server.mjs
+Environment=NODE_ENV=production EMPTY_MINUTES=5
+Restart=on-failure
+RestartSec=2
+# (it can't get at, nor crowd out, anything else that runs here)
+MemoryMax=1G
+CPUQuota=200%
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=

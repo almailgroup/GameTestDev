@@ -8,7 +8,7 @@ import { WebSocketServer } from "ws";
 import { MOST, Session, TURNS, VERSION } from "./session.mjs";
 import { Who } from "./who.mjs";
 
-const env = process.env, PORT = Number(env.PORT) || 9650, EMPTY = (Number(env.EMPTY_MINUTES) || 5) * 60_000;
+const env = process.env, PORT = Number(env.PORT) || 7100, EMPTY = (Number(env.EMPTY_MINUTES) || 5) * 60_000;
 const FROM = (env.ORIGINS || "https://almailgroup.github.io,https://nation965.com,https://www.nation965.com").split(",").map(s => s.trim());
 const who = new Who({ url: env.SUPABASE_URL || "https://iisnswubgndzlhuxvdpo.supabase.co", key: env.SUPABASE_KEY || "sb_publishable_-I-OT0nZRFtGTJNFiHWhnQ_LzhgxkU4" });
 const session = new Session(), say = (...a) => console.log(new Date().toISOString(), ...a);

@@ -1,0 +1,10 @@
+# Holds the port while the server isn't running, and starts it as the first player comes
+[Unit]
+Description=Nation 965 session server (its port)
+
+[Socket]
+ListenStream=127.0.0.1:7100
+NoDelay=true
+
+[Install]
+WantedBy=sockets.target
