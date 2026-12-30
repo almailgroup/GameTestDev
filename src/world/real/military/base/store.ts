@@ -118,7 +118,11 @@ export function* rifles(k: Kit, life: Life, at: At): Steps {
     for (const x of FIRE.lanes) k.place(x, 0, FIRE.far, PI, () => {
       const y = FIRE.high; for (const s of [-1, 1]) { k.box(s * 0.58, 0, -0.03, 0.06, 2.15, 0.05, "#8a6a43"); k.beam(s * 0.58, 1.1, -0.05, s * 0.58, 0, -0.8, 0.05, "#7d5f3b"); } for (const q of [0.78, 2.1]) k.box(0, q, -0.03, 1.2, 0.06, 0.04, "#8a6a43");
       k.box(0, y - 0.6, -0.005, 1.08, 1.2, 0.012, "#efe7d2");
-      ([[0.46, "#23211f"], [0.44, "#efe7d2"], [0.36, "#23211f"], [0.34, "#efe7d2"], [0.26, "#23211f"], [0.13, "#d9d2be"], [0.12, "#23211f"], [0.03, "#efe7d2"]] as const).forEach(([r, c], i) => { const n = 20, z = 0.008 + i * 0.0012; for (let a = 0; a < n; a++) { const p = (q: number): V3 => [Math.sin(q / n * 2 * PI) * r, y + Math.cos(q / n * 2 * PI) * r, z]; k.tri([0, y, z], p(a + 1), p(a), c); } });
+      ([[0.46, "#23211f"], [0.44, "#efe7d2"], [0.36, "#23211f"], [0.34, "#efe7d2"], [0.26, "#23211f"], [0.13, "#d9d2be"], [0.12, "#23211f"], [0.03, "#efe7d2"]] as const).forEach(([r, c], i, all) => {
+        // (each only its own ring, none lying on another: from the line they'd show through each other)
+        if (c === "#efe7d2") return; const n = 28, z = 0.011, inner = all[i + 1]?.[0] ?? 0, p = (q: number, R: number): V3 => [Math.sin(q / n * 2 * PI) * R, y + Math.cos(q / n * 2 * PI) * R, z];
+        for (let a = 0; a < n; a++) { k.tri(p(a, inner), p(a + 1, r), p(a, r), c); k.tri(p(a, inner), p(a + 1, inner), p(a + 1, r), c); }
+      });
       k.solid(0, -0.02, 1.2, 0.08, 0, 2.1);
     });
     // ---- the earth: the bank behind, one down either side ----
