@@ -25,7 +25,7 @@ export interface TouchState {
   /** photo mode is on */
   photo?: boolean;
   /** at a plane's controls: on the ground, and stopped (so he can get out) */
-  plane?: { ground: boolean; stopped: boolean } | null;
+  plane?: { ground: boolean; stopped: boolean; /** a warplane by the firing range, its weapons to hand */ range?: boolean } | null;
   /** aboard a boat (`off`: he can get off it) */
   boat?: { off: boolean; fish?: boolean } | null;
   /** the rod's in his hands: what holding the reel's button does now, whether there's a catch held up, and room in the box for it */
@@ -188,6 +188,8 @@ const GROUPS: Record<Mode, ButtonSpec[]> = {
   // (the stick flies it, on the left; the power and the brake as pedals under the right thumb, the rest round them)
   plane: [
     { label: "Get out", key: "KeyE", icon: ICON.door, cls: "accent small pl-out", when: s => !!s.plane?.stopped },
+    { label: "Weapon", key: "KeyC", cls: "small pl-arm", when: s => !!s.plane?.range },
+    { label: "Fire", key: "Space", hold: true, cls: "accent small pl-fire", when: s => !!s.plane?.range },
     { label: "Runway", key: "KeyX", icon: ICON.plane, cls: "small pl-auto", when: s => !!s.plane?.ground },
     { label: "Auto", key: "KeyX", icon: ICON.plane, cls: "small pl-auto", when: s => !s.plane?.ground },
     { label: "Spoilers", key: "KeyB", cls: "small pl-spoil" },
