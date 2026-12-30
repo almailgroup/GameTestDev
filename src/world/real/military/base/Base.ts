@@ -68,10 +68,10 @@ export class Base {
   private *build(): Generator<void, void, unknown> {
     yield* this.pavement.build();
     yield* this.fence.build(this.solid); Arms.solids(this.solid);
-    const kit = new Kit("air base: edge", this.solid, 400, [BASE.x, BASE.z]), lamps: number[] = [], floods: number[] = [];
-    yield* edge(kit, this.pavement.fieldLights, lamps, floods);
+    const kit = new Kit("air base: edge", this.solid, 400, [BASE.x, BASE.z]), lamps: number[] = [], floods: number[] = [], aimed: number[] = [];
+    yield* edge(kit, this.pavement.fieldLights, lamps, floods, aimed);
     yield* kit.finishing();
-    this.o.lamps?.addGroup("air base", lamps, () => BASE.y, "post"); this.o.lamps?.addGroup("air base floods", floods, () => BASE.y, "mast");
+    this.o.lamps?.addGroup("air base", lamps, () => BASE.y, "post"); this.o.lamps?.addGroup("air base floods", floods, () => BASE.y, "mast"); this.o.lamps?.addGroup("air base floodlit", aimed, () => BASE.y, "mast", false); // (light on the concrete, no lamp hanging there)
     if (this.o.mobile) kit.group.traverse(m => { m.castShadow = false; });
     this.kit = kit; this.group.add(kit.group); kit.group.updateMatrixWorld(true);
     this.stats.triangles = kit.triangles;

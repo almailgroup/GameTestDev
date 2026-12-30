@@ -73,7 +73,7 @@ export const MASTS: P2[] = [[-352, -252], [-150, -248], [52, -252], [140, -296],
 
 const near = (u: number, v: number, a: P2, b: P2): number => { const x = b[0] - a[0], z = b[1] - a[1], t = Math.min(1, Math.max(0, ((u - a[0]) * x + (v - a[1]) * z) / (x * x + z * z || 1))); return Math.hypot(u - a[0] - x * t, v - a[1] - z * t); };
 
-export function* edge(kit: Kit, lights: readonly FieldLight[], lamps: number[], floods: number[]): Generator<void, void, unknown> {
+export function* edge(kit: Kit, lights: readonly FieldLight[], lamps: number[], floods: number[], aimed: number[]): Generator<void, void, unknown> {
   // (each thing stood by itself, so it's in the square it stands in)
   const C = Math.cos(BASE.yaw), S = Math.sin(BASE.yaw), at = (u: number, v: number, turn: number, build: () => void): void => kit.place(BASE.x + u * C + v * S, BASE.y, BASE.z - u * S + v * C, BASE.yaw + turn, build);
   let n = 0;
@@ -99,7 +99,7 @@ export function* edge(kit: Kit, lights: readonly FieldLight[], lamps: number[], 
   // ---- watchtowers, their ladders to the base's side ----
   for (const [u, v] of TOWERS) { const iu = Math.abs(u) > 1900 ? Math.sign(u) * 1963 : u, iv = Math.abs(v) > 1200 ? Math.sign(v) * 1213 : v; at(iu, iv, Math.atan2(-u / BASE.hu, -v / BASE.hv), () => watchtower(kit)); yield; }
   for (const [u, v] of MASTS) { at(u, v, 0, () => mast(kit, floods)); yield; }
-  for (const [u, v] of AIMED) at(u, v, 0, () => { const p = kit.toWorld(0, 19, 0); floods.push(p.x, p.y, p.z); });
+  for (const [u, v] of AIMED) at(u, v, 0, () => { const p = kit.toWorld(0, 19, 0); aimed.push(p.x, p.y, p.z); });
   // ---- the lights along the fence, on the patrol road's inner side ----
   const { hu, hv } = BASE, along = (a: number, b: number, c: number, d: number, turn: number, every: number): void => { const L = Math.hypot(c - a, d - b); for (let q = every / 2; q < L; q += every) { const u = a + (c - a) * q / L, v = b + (d - b) * q / L; if (Math.abs(u - GATE.u) < 14 && v > 1000) continue; at(u, v, turn, () => lampPost(kit, lamps, 8)); } };
   along(-hu + 70, -hv + 70, hu - 70, -hv + 70, PI, 95); along(-hu + 70, hv - 70, hu - 70, hv - 70, 0, 95); along(-hu + 70, -hv + 100, -hu + 70, hv - 100, -PI / 2, 95); along(hu - 70, -hv + 100, hu - 70, hv - 100, PI / 2, 95);
