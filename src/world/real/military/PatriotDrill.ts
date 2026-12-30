@@ -10,8 +10,8 @@ import { ENV } from "../../env/shared";
 import type { Arms } from "./base/Arms";
 import { BASE, BATTERY, toWorldUV } from "./base/layout";
 import { SIRENS } from "./base/edge";
-import { Burst, Glows, Trail } from "./drillAir";
-import { clearOf, DrillClock, emptyAt, FIRES_AT, LAUNCHERS, MISSILE, plan, PLAN, roundAt, upAt, whereAt, type Flight, type Flying, type Launch } from "./drill";
+import { Bits, Burst, Glows, Grit, Trail } from "./drillAir";
+import { clearOf, DrillClock, emptyAt, FIRES_AT, INSIDE, LAUNCHERS, MISSILE, plan, PLAN, recoil, rocks, roundAt, shaken, SOUND, upAt, whereAt, working, type Flight, type Flying, type Launch } from "./drill";
 import { SAM } from "./patriotParts";
 import { SamRig } from "./SamRig";
 
@@ -26,10 +26,12 @@ export interface DrillWorld {
   wind: () => { windX: number; windZ: number };
   /** you're on foot at (x, z): shoved this way */
   push: (x: number, z: number, how: number) => void;
+  /** the ground shakes under you: how hard, 0 … 1; `jolt`: the blow as the blast gets to you, else it's rolling on (ten times a second) */
+  shake?: (k: number, jolt: boolean) => void;
   /** a flash that lights everything about, 0 … 1 */
   flash: (k: number) => void;
 }
-interface Shot { f: Flight; tube: number; /** when it was fired and when it burst, s into the drill */ fired: number | null; burst: number | null; mesh: THREE.Mesh | null }
+interface Shot { f: Flight; tube: number; /** when it was fired and when it burst, s into the drill */ fired: number | null; burst: number | null; mesh: THREE.Mesh | null; /** its blast has got to you */ felt?: boolean }
 
 const P = { x: 0, y: 0, z: 0 }, Q = { x: 0, y: 0, z: 0 }, D = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 export class PatriotDrill {
@@ -40,8 +42,8 @@ export class PatriotDrill {
   now: Launch | null = null; heard: DrillHeard | null = null;
   readonly stats = { drills: 0, held: 0, dropped: 0 };
   private readonly group = new THREE.Group(); private shots: Shot[] = []; private readonly bangs: Bang[] = []; private readonly fired: { t: number; f: Flight }[] = [];
-  private rig: SamRig | null = null; private trails: Trail[] = []; private bursts: Burst[] = []; private glows: Glows | null = null; private smoke: TyreSmoke | null = null; private missile: THREE.Mesh | null = null;
-  private owed = 0; private kick = 0; private look = 0;
+  private rig: SamRig | null = null; private trails: Trail[] = []; private bursts: Burst[] = []; private bits: Bits[] = []; private grit: Grit | null = null; private lids: Lid | null = null; private glows: Glows | null = null; private smoke: TyreSmoke | null = null; private missile: THREE.Mesh | null = null;
+  private owed = 0; private shook = 0; private look = 0;
   /** `every`: how often by itself, s (Infinity: only when it's asked to) */
   constructor(private readonly o: DrillWorld, every?: number) { this.clock = new DrillClock(every); this.group.name = "patriot drill"; this.group.visible = false; o.scene.add(this.group); }
 
@@ -101,24 +103,24 @@ export class PatriotDrill {
   }
   private begun(l: Launch): void {
     this.haste = 1; this.back = this.asked = this.gone = this.quick = false; this.now = l; this.stats.drills++; this.shots = l.shots.map(f => ({ f, tube: f.tube, fired: null, burst: null, mesh: null }));
-    if (!this.glows) { const m = this.o.mobile; this.glows = new Glows(this.group); this.trails = [new Trail(this.group, m), new Trail(this.group, m)]; this.bursts = [new Burst(this.group, m), new Burst(this.group, m)]; }
+    if (!this.glows) { const m = this.o.mobile; this.glows = new Glows(this.group); this.trails = [new Trail(this.group, m), new Trail(this.group, m)]; this.bursts = [new Burst(this.group, m), new Burst(this.group, m)]; this.bits = [new Bits(this.group, m), new Bits(this.group, m)]; this.grit = new Grit(this.group, m); this.lids = new Lid(this.group, m); }
     const by = LAUNCHERS.map(q => ({ x: q.x, z: q.z })), here = LAUNCHERS.findIndex(q => q.name === l.site); this.told_.sirens = [by[here]!, ...SIRENS.map(([u, v]) => { const [x, z] = toWorldUV(u, v); return { x, z }; })]; this.told_.n++;
   }
   private end(keep = false): void {
     if (this.now && this.rig && !this.gone) { this.rig.group.visible = false; const s = this.o.arms.launcher(this.now.site); if (s) s.away = false; }
-    for (const s of this.shots) s.mesh?.removeFromParent(); this.shots = []; this.fired.length = this.bangs.length = 0; this.now = null; this.heard = null; for (const q of [...this.trails, ...this.bursts]) q.hide(); this.glows?.begin(1); this.glows?.done(); if (this.smoke) this.smoke.mesh.visible = false; this.group.visible = false; if (!keep) this.clock.drop();
+    for (const s of this.shots) s.mesh?.removeFromParent(); this.shots = []; this.fired.length = this.bangs.length = 0; this.now = null; this.heard = null; for (const q of [...this.trails, ...this.bursts, ...this.bits]) q.hide(); this.grit?.hide(); this.lids?.hide(); this.glows?.begin(1); this.glows?.done(); if (this.smoke) this.smoke.mesh.visible = false; this.group.visible = false; if (!keep) this.clock.drop();
   }
 
   // ---- the missiles ----------------------------------------------------------------------------------------
   private fly(dt: number, t: number, near: number, you: { x: number; y: number; z: number }): void {
-    const { shots } = this, l = this.now!; this.kick *= Math.exp(-dt * 5); this.look -= dt; let all: Flying[] | null = null;
+    const { shots } = this, l = this.now!; this.look -= dt; this.feel(dt, t, l, you); let all: Flying[] | null = null;
     shots.forEach((s, i) => {
       const due = PLAN.fire + i * PLAN.second;
       // (something's come by meanwhile: it waits till that's gone, or isn't fired at all)
       if (s.fired === null && t >= due && t < due + 8) { if (!this.asked && !clearOf(s.f, all ??= this.o.flying(), 0)) { this.stats.held++; return; }
-        s.fired = t; this.kick = 1; this.trails[i]!.lay(s.f); this.fired.push({ t, f: s.f }); this.bangs.push({ t, x: s.f.from[0], y: s.f.from[1], z: s.f.from[2], what: "launch" });
+        s.fired = t; this.trails[i]!.lay(s.f); this.fired.push({ t, f: s.f }); this.bangs.push({ t, x: s.f.from[0], y: s.f.from[1], z: s.f.from[2], what: "launch" });
         const dx = you.x - l.x, dz = you.z - l.z, d = Math.hypot(dx, dz); if (d < BLAST && Math.abs(you.y - BASE.y) < 5) this.o.push(dx / (d || 1), dz / (d || 1), 1 - d / BLAST * 0.6);
-        if (near < CLOSE) { this.smoke ??= new TyreSmoke(this.group, this.o.mobile ? { puffs: 130, cells: [32, 16, 32], layers: 16, each: 6, scale: 4, tint: DUSTY } : { puffs: 320, cells: [48, 22, 48], layers: 32, each: 2.6, scale: 4, tint: DUSTY }); this.owed = 0; }
+        if (near < CLOSE) { this.smoke ??= new TyreSmoke(this.group, this.o.mobile ? { puffs: 130, cells: [32, 16, 32], layers: 16, each: 6, scale: 4, tint: DUSTY } : { puffs: 380, cells: [48, 22, 48], layers: 46, each: 2.4, scale: 4, tint: DUSTY }); this.owed = 0; }
       }
       if (s.fired === null || s.burst !== null) return; const a = t - s.fired;
       if (a < 1.1 && near < CLOSE) this.blow(s, a, dt);
@@ -128,14 +130,23 @@ export class PatriotDrill {
       if (end) { s.burst = s.fired + Math.min(a, s.f.time); whereAt(s.f, s.burst - s.fired, P); this.bangs.push({ t: s.burst, x: P.x, y: P.y, z: P.z, what: "burst" }); if (s.mesh) s.mesh.visible = false; }
     }); if (this.look <= 0) this.look = 0.2;
   }
+  /** the ground under you: the blow, and its rolling on while the motor's near enough to feel */
+  private feel(dt: number, t: number, l: Launch, you: { x: number; y: number; z: number }): void {
+    const go = this.o.shake; if (!go) return; const d = Math.hypot(you.x - l.x, you.z - l.z); if (d > 700 || you.y - BASE.y > 60) return; let k = 0;
+    for (const s of this.shots) {
+      if (s.fired === null) continue; const a = t - s.fired, then = a - d / SOUND; if (then < 0) continue; const on = then < s.f.burn && (s.burst === null || then < s.burst - s.fired);
+      if (on) whereAt(s.f, then, P); const now = shaken(d, a, on ? Math.hypot(P.x - you.x, P.y - you.y, P.z - you.z) : Infinity); if (!s.felt) { s.felt = true; go(now, true); } k = Math.max(k, now);
+    }
+    if ((this.shook -= dt) > 0) return; this.shook = 0.1; if (k > 0.02) go(k, false);
+  }
   /** The blast out of the back of its tube, down on the sand behind: it goes off along the ground all ways, mostly on, and up off the wall. */
   private blow(s: Shot, a: number, dt: number): void {
-    const l = this.now!, way = l.yaw + l.aim, bx = -Math.sin(way), bz = -Math.cos(way), m = this.o.mobile, hard = a < 0.55 ? 1 : 1 - (a - 0.55) / 0.55; this.owed += dt * (m ? 120 : 300) * hard; const ty = Math.tan(FIRES_AT), back = SAM.pin[0] / ty;
+    const l = this.now!, way = l.yaw + l.aim, bx = -Math.sin(way), bz = -Math.cos(way), m = this.o.mobile, hard = a < 0.55 ? 1 : 1 - (a - 0.55) / 0.55; this.owed += dt * (m ? 120 : 330) * hard * (a < 0.16 ? 1.8 : 1); const ty = Math.tan(FIRES_AT), back = SAM.pin[0] / ty;
     // (where the blast meets the ground: behind the tubes; then under the missile, till it's too high to)
-    whereAt(s.f, a, P); const r = Math.random; const hx = l.x + bx * back - Math.sin(l.yaw) * 6, hz = l.z + bz * back - Math.cos(l.yaw) * 6;
+    whereAt(s.f, a, P); const r = Math.random; const mx = s.f.from[0] - bx * INSIDE * Math.cos(FIRES_AT), my = s.f.from[1] + INSIDE * Math.sin(FIRES_AT), mz = s.f.from[2] - bz * INSIDE * Math.cos(FIRES_AT), hx = l.x + bx * back - Math.sin(l.yaw) * 6, hz = l.z + bz * back - Math.cos(l.yaw) * 6;
     while (this.owed >= 1) {
-      this.owed--; const sp = (r() + r() - 1) * 1.5, c = Math.cos(sp), q = Math.sin(sp), on = (7 + 22 * r()) * (0.45 + 0.55 * c), dx = bx * c - bz * q, dz = bz * c + bx * q; this.smoke!.puff(hx + dx * r() * 3, BASE.y + 0.5 + r() * 1.4, hz + dz * r() * 3, dx * on, 0.4 + r() * 3 + on * 0.09, dz * on, 1.7 + r() * 1.8, 14 + r() * 22, this.clock.t);
-      if (r() < 0.22) this.smoke!.puff(s.f.from[0] + (r() - 0.5), s.f.from[1] + (r() - 0.5), s.f.from[2] + (r() - 0.5), -bx * r() * 7 + (r() - 0.5) * 4, r() * 3, -bz * r() * 7 + (r() - 0.5) * 4, 0.7 + r() * 0.8, 4 + r() * 5, this.clock.t);
+      this.owed--; const sp = (r() + r() - 1) * 1.75, c = Math.cos(sp), q = Math.sin(sp), on = (8 + 32 * r()) * (0.45 + 0.55 * c), dx = bx * c - bz * q, dz = bz * c + bx * q; this.smoke!.puff(hx + dx * r() * 3, BASE.y + 0.5 + r() * 1.4, hz + dz * r() * 3, dx * on, 0.4 + r() * 3 + on * 0.09, dz * on, 1.7 + r() * 1.8, 14 + r() * 22, this.clock.t);
+      if (r() < 0.22) this.smoke!.puff(mx + (r() - 0.5), my + (r() - 0.5), mz + (r() - 0.5), -bx * r() * 7 + (r() - 0.5) * 4, r() * 3, -bz * r() * 7 + (r() - 0.5) * 4, 0.7 + r() * 0.8, 4 + r() * 5, this.clock.t);
     }
   }
 
@@ -143,30 +154,43 @@ export class PatriotDrill {
   private launcher(l: Launch, t: number, near: number): void {
     if (this.gone) return; const s = this.o.arms.launcher(l.site); if (!s?.group) return; const seen = near < 2400; if (!seen && !this.rig?.ready) return;
     const rig = this.rig ??= new SamRig(this.o.mobile); if (!rig.group.parent) this.group.add(rig.group);
-    if (!rig.build(s.group)) return; rig.group.matrix.copy(s.m); rig.group.visible = seen; s.away = seen;
-    // (it rocks back on its springs as one goes)
-    rig.pose(roundAt(l, t), upAt(t) + this.kick * 0.012 * Math.sin((1 - this.kick) * 14), i => emptyAt(l, i, t, this.shots[i]?.fired ?? Infinity));
+    if (!rig.build(s.group)) return; rig.group.visible = seen; s.away = seen;
+    // (it rocks on its jacks as its weight's stopped, and is thrown back as one goes; the tubes shiver on their pin)
+    let k = rocks(t); for (const q of this.shots) if (q.fired !== null) k += recoil(t - q.fired); const aim = roundAt(l, t); rig.stand(s.m, aim, k);
+    rig.pose(aim, upAt(t) + k * 0.45, i => emptyAt(l, i, t, this.shots[i]?.fired ?? Infinity));
   }
   private draw(dt: number, t: number, near: number, eye: THREE.Vector3, far: number, windX: number, windZ: number): void {
     const g = this.glows!, night = ENV.night.value; let lit = 0; g.begin(far);
     this.shots.forEach((s, i) => {
       if (s.fired === null) return; const a = t - s.fired, stop = (s.burst ?? Infinity) - s.fired; this.trails[i]!.update(s.f, a, stop, windX, windZ, far);
       if (s.burst === null) {
-        whereAt(s.f, a, P); whereAt(s.f, a + 0.03, Q); D.set(Q.x - P.x, Q.y - P.y, Q.z - P.z); if (D.lengthSq() < 1e-6) D.set(0, 1, 0); D.normalize(); const d = Math.hypot(P.x - eye.x, P.y - eye.y, P.z - eye.z);
-        if (d < 3500) { const m = s.mesh ??= this.body(); m.visible = true; m.position.set(P.x, P.y, P.z); m.quaternion.setFromUnitVectors(UP, D); } else if (s.mesh) s.mesh.visible = false;
+        whereAt(s.f, a, P); whereAt(s.f, a + 0.03, Q); D.set(Q.x - P.x, Q.y - P.y, Q.z - P.z); if (D.lengthSq() < 1e-6) { const w = this.now!.yaw + this.now!.aim, c = Math.cos(FIRES_AT); D.set(Math.sin(w) * c, Math.sin(FIRES_AT), Math.cos(w) * c); } D.normalize();
+        // (its fins feel for the way: it noses about a little as it's turned over to its point, less and less)
+        if (a > 0.35 && a < 4) { const w = 0.05 * Math.min(1, (a - 0.35) * 4) * Math.exp(-(a - 0.35) * 1.3); D.x += w * Math.sin(a * 12.5); D.y += w * 0.6 * Math.sin(a * 15 + 1); D.z += w * Math.cos(a * 11.2); D.normalize(); } const d = Math.hypot(P.x - eye.x, P.y - eye.y, P.z - eye.z);
+        if (d < 3500) { const m = s.mesh ??= this.body(); m.visible = true; m.position.set(P.x, P.y, P.z); m.quaternion.setFromUnitVectors(UP, D); m.rotateY(a * 0.9); } else if (s.mesh) s.mesh.visible = false;
         if (a < s.f.burn) {
           const f = 0.86 + 0.14 * Math.sin(this.clock.t * 71) * Math.sin(this.clock.t * 43), tail = MISSILE.long * 0.5, x = P.x - D.x * tail, y = P.y - D.y * tail, z = P.z - D.z * tail, high = y - BASE.y;
-          g.add("flame", x, y, z, 0.62, 9 * f, 0.55, D, 9 * f); g.add("star", x - D.x * 1.6, y - D.y * 1.6, z - D.z * 1.6, 4 + 9 * night, (1.5 + 2.6 * night) * f, 0.5);
+          const dies = Math.min(1, (s.f.burn - a) / 0.35), up = Math.min(1, a / 0.05), long = (8.5 + 2.5 * Math.min(1, a / 3) + Math.sin(this.clock.t * 97) * 0.5) * (0.35 + 0.65 * dies) * up;
+          // (higher up, in thinner air, its flame spreads)
+          g.add("flame", x, y, z, 0.75 + high / 5200, 4.4 * f * dies, 0.5, D, long); g.add("star", x - D.x * 1.6, y - D.y * 1.6, z - D.z * 1.6, 4.5 + 11 * night, (1.5 + 2.8 * night) * f * dies, 0.5);
           if (high < 700) g.add("pool", x, BASE.y + 0.12, z, 45 + high * 1.6, (0.25 + 1.5 * night) * f / (1 + (high / 60) ** 2), 0.6);
           lit = Math.max(lit, 0.5 * f * Math.exp(-near / 900) / (1 + (high / 160) ** 2)); this.smoke?.fire(i as 0 | 1, x, y, z, 2.6 * f, FLAME);
         } else this.smoke?.fire(i as 0 | 1, 0, 0, 0, 0);
         // the flash as it leaves
-        if (a < 0.3) g.add("star", s.f.from[0], s.f.from[1], s.f.from[2], 8, 2.4 * (1 - a / 0.3), 0.4);
+        if (a < 0.3) g.add("star", s.f.from[0] + D.x * INSIDE, s.f.from[1] + D.y * INSIDE, s.f.from[2] + D.z * INSIDE, 9, 3 * (1 - a / 0.3), 0.4);
       } else {
         const b = t - s.burst; whereAt(s.f, s.burst - s.fired, P); this.bursts[i]!.update(P.x, P.y, P.z, b, windX, windZ, far); this.smoke?.fire(i as 0 | 1, 0, 0, 0, 0);
-        if (b < 1.2) { const k = Math.exp(-b * 5.5), q = Math.exp(-b * 16), d = Math.hypot(P.x - eye.x, P.y - eye.y, P.z - eye.z); g.add("star", P.x, P.y, P.z, 34 + 40 * Math.min(1, b * 8), 9 * k, 0.55); g.add("star", P.x, P.y, P.z, 170 + 260 * night, 7 * q * (0.4 + night), 0.15); lit = Math.max(lit, 0.32 * k * Math.exp(-d / 9000)); }
+        whereAt(s.f, Math.max(0, s.burst - s.fired - 0.05), Q); this.bits[i]!.update(P.x, P.y, P.z, (P.x - Q.x) * 20, (P.y - Q.y) * 20, (P.z - Q.z) * 20, b, windX, windZ, far);
+        // (a flash whiter than the sun, a second one as what was left of its fuel goes, and the glow of the fire in the smoke after)
+        if (b < 2.6) { const k = Math.exp(-b * 4), q = Math.exp(-b * 15), again = b > 0.13 ? Math.exp(-(b - 0.13) * 7) : 0, d = Math.hypot(P.x - eye.x, P.y - eye.y, P.z - eye.z);
+          g.add("star", P.x, P.y, P.z, 80 + 90 * Math.min(1, b * 8), 8 * k, 0.55); g.add("star", P.x, P.y, P.z, 420 + 560 * night, 9 * q * (0.45 + night), 0.12); g.add("star", P.x + D.x, P.y - 22, P.z + 14, 120, 6 * again, 0.7);
+          lit = Math.max(lit, 0.5 * Math.max(k, again * 0.7) * Math.exp(-d / 11000)); }
       }
     }); g.done();
+    // the sand jumping, and the lid's bits
+    let last: Shot | null = null; for (const s of this.shots) if (s.fired !== null) last = s; const l = this.now!;
+    if (last && !this.gone && near < 500) { this.grit!.update(l.x, BASE.y, l.z, t - last.fired!, windX, windZ); } else this.grit?.hide();
+    if (last && near < 900) this.lids!.update(last.f, t - last.fired!, BASE.y); else this.lids?.hide();
     // (at night it lights the walls, the masts and the undersides of the clouds a little as well)
     if (lit * night > 0.02 && dt > 0) this.o.flash(lit * night);
     if (this.smoke) { if (near < CLOSE + 600) this.smoke.update(this.clock.t, windX * 0.7, windZ * 0.7); else this.smoke.mesh.visible = false; }
@@ -175,15 +199,41 @@ export class PatriotDrill {
   private body(): THREE.Mesh {
     if (!this.missile) {
       const R = MISSILE.wide / 2, L = MISSILE.long, prof: [number, number][] = [[0.001, -L / 2], [R * 0.7, -L / 2], [R, -L / 2 + 0.12]]; for (let i = 0; i <= 10; i++) { const k = i / 10; prof.push([Math.max(0.001, R * Math.sqrt(1 - k ** 1.8)), L / 2 - 1.15 + 1.15 * k]); }
+      { const [a, b] = [prof[2]!, prof[3]!], more: [number, number][] = [-0.81, -0.8, -0.7, -0.69, 0.49, 0.5, 0.6, 0.61].map(y => [R, y]); prof.splice(3, 0, ...more.filter(q => q[1] > a[1] && q[1] < b[1])); }
       const body = new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(...p)), 18).toNonIndexed(), at = [...body.getAttribute("position").array as Float32Array];
       for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, c = Math.cos(a), s = Math.sin(a), y0 = -L / 2 + 0.05, q = (r: number, y: number, e: number) => [c * r - s * e, y, s * r + c * e], A = q(R, y0, 0.012), B = q(R + 0.24, y0, 0.006), C = q(R + 0.24, y0 + 0.2, 0.006), E = q(R, y0 + 0.62, 0.012); at.push(...A, ...B, ...C, ...A, ...C, ...E); }
-      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.computeVertexNormals(); this.missile = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: "#d9d8d0", roughness: 0.55, side: THREE.DoubleSide })); this.missile.castShadow = !this.o.mobile;
+      // (its nose is of another stuff, two bands round it, its tail scorched)
+      const col: number[] = []; for (let i = 1; i < at.length; i += 3) { const y = at[i]!, c = y > L / 2 - 0.75 ? [0.42, 0.37, 0.3] : Math.abs(y - 0.55) < 0.06 || Math.abs(y + 0.75) < 0.06 ? [0.12, 0.12, 0.11] : y < -L / 2 + 0.05 ? [0.05, 0.045, 0.04] : [0.7, 0.69, 0.64]; col.push(...c); }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); this.missile = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide })); this.missile.castShadow = !this.o.mobile;
     }
     const m = this.missile.clone(); this.group.add(m); return m;
   }
-  private readonly told_: { n: number; t: number; sirens: { x: number; z: number }[]; fired: { t: number; f: Flight }[]; bangs: Bang[] } = { n: 0, t: 0, sirens: [], fired: this.fired, bangs: this.bangs };
-  private told(t: number): DrillHeard { this.told_.t = t; return this.told_; }
+  private readonly told_: { n: number; t: number; works?: DrillHeard["works"]; sirens: { x: number; z: number }[]; fired: { t: number; f: Flight }[]; bangs: Bang[] } = { n: 0, t: 0, sirens: [], fired: this.fired, bangs: this.bangs };
+  private told(t: number): DrillHeard {
+    const l = this.now!; this.told_.t = t; if (this.gone) this.told_.works = undefined; else { const w = working(l, t), k = this.asked ? 1.25 : 1; this.told_.works = { x: l.x, y: BASE.y + 3, z: l.z, turn: Math.min(1, w.turn * k), lift: Math.min(1, w.lift * k) }; }
+    return this.told_;
+  }
 }
+/** The lid of a tube as the missile goes out through it: torn to pieces, thrown ahead and to the sides, tumbling, and lying where they fall till the drill's over. */
+class Lid {
+  private readonly mesh: THREE.InstancedMesh; private readonly how: number[][] = [];
+  constructor(parent: THREE.Object3D, mobile: boolean) {
+    const n = mobile ? 9 : 18, g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, 0, -0.4, 0.45, 0, -0.5, 0.1, 0, 0.55, 0.45, 0, -0.5, 0.5, 0.06, 0.3, 0.1, 0, 0.55], 3)); g.computeVertexNormals();
+    this.mesh = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ color: "#5b5140", roughness: 0.9, side: THREE.DoubleSide }), n); this.mesh.name = "bits of a lid"; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.castShadow = !mobile; parent.add(this.mesh);
+    let s = 23; const r = () => (s = (s * 48271) % 2147483647) / 2147483647; for (let i = 0; i < n; i++) this.how.push([6 + r() * 22, (r() - 0.5) * 11, (r() - 0.35) * 9, 0.07 + 0.3 * r() ** 2, r() * 6.3, 5 + r() * 16, r() * 6.3, 0.5 + r() * 1.1]);
+  }
+  update(f: Flight, a: number, floor: number): void {
+    this.mesh.visible = a >= 0; if (a < 0) return; whereAt(f, 0, P); whereAt(f, 0.3, Q); D.set(Q.x - P.x, Q.y - P.y, Q.z - P.z).normalize(); const sx = D.z, sz = -D.x, h = Math.hypot(sx, sz) || 1, x0 = P.x + D.x * (INSIDE + 0.1), y0 = P.y + D.y * (INSIDE + 0.1), z0 = P.z + D.z * (INSIDE + 0.1);
+    this.how.forEach(([on, side, up, size, turn, spin, lie, drag], i) => {
+      const vx = D.x * on! + sx / h * side!, vy = D.y * on! + up!, vz = D.z * on! + sz / h * side!, at = (t: number): number => { const e = (1 - Math.exp(-drag! * t)) / drag!; return y0 + vy * e - 9.81 / drag! * (t - e); };
+      // (when it's down it stays there)
+      let t = a; if (at(a) < floor + 0.03) { let lo = 0, hi = a; for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; if (at(m) > floor + 0.03 || m < vy / 9.81) lo = m; else hi = m; } t = hi; }
+      const e = (1 - Math.exp(-drag! * t)) / drag!, down = t < a; E.set(down ? 0.06 : turn! + spin! * t, down ? lie! : lie! + spin! * 0.6 * t, 0); LQ.setFromEuler(E); LM.compose(LP.set(x0 + vx * e, down ? floor + 0.03 : at(t), z0 + vz * e), LQ, LS.set(size! * 1.4, size!, size! * 1.4)); this.mesh.setMatrixAt(i, LM);
+    }); this.mesh.instanceMatrix.needsUpdate = true;
+  }
+  hide(): void { this.mesh.visible = false; }
+}
+const E = new THREE.Euler(), LQ = new THREE.Quaternion(), LM = new THREE.Matrix4(), LP = new THREE.Vector3(), LS = new THREE.Vector3();
 /** at your own word: thirty seconds' getting ready in about twelve */
 const HASTE = 2.6;
 const DUSTY = [1.5, 1.38, 1.2] as const, FLAME = new THREE.Color(1.0, 0.5, 0.2);

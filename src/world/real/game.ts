@@ -841,6 +841,11 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
       return all;
     },
     push: (x, z, how) => { if (drive.driving || drive.boarding || fly?.aboard || services?.riding || player.active) return; const m = player.character.mass * 0.42 * how, at = player.character.root.position; player.takeHit(new THREE.Vector3(x * m, 0, z * m), new THREE.Vector3(at.x, at.y + 1.25, at.z), "chest", 0.5); follow.shake(0.6 * how); input.rumble(1, 0.8, 500); },
+    // (the blow, then its rolling on: held at as much as that is, against the camera's own dying down of 2.2 a second)
+    shake: (() => { let held = 0, was = 0; return (k: number, jolt: boolean) => {
+      if (fly?.aboard) return; const now = performance.now() / 1000, to = (jolt ? 0.95 : 0.8) * Math.sqrt(k) * (env.gentle ? 0.45 : 1); held = Math.max(0, held - (now - was) * 2.2); was = now; if (to > held) { follow.shake(to - held); held = to; }
+      if (jolt) input.rumble(k, k, 450); else input.hum(0.75 * k, 0.45 * k, 140);
+    }; })(),
   } : null;
   // (all five launchers at once, and each again while its last ones still fly; made as they're wanted. The first keeps the drill's own clock: launchPanel.ts, Y)
   const everyKept = (() => { try { const v = localStorage.getItem("nation965.drillEvery"); return v !== null && (EVERY as readonly number[]).includes(Number(v)) ? Number(v) : FIRST_EVERY; } catch { return FIRST_EVERY; } })();
