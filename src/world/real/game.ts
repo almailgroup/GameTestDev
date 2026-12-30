@@ -886,6 +886,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (the air base's own people: its guards, ground crew and pilots)
     soldiers = airBase && lifeOn ? new Soldiers({
       scene, crowd, foot, mobile: quality.mobile, come: (at, face) => mine.world.camper(at, face, false), hour: () => env.timeOfDay, tell: t => f.tell("them", t), seen: (x, z) => onScreen(x, z, 110), driving: () => drive.driving,
+      shot: (x, z) => sound.rifle(x, z), day: () => 1 - env.night,
     }) : null;
     sandHire = new SandHire({
       camps: campFires.all, put: (id, variant, plate, x, z, yaw) => drive.services.put(id, variant, plate, x, z, yaw, true), plate: (x, z) => parkedPlate(x, z, "sand"),

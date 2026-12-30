@@ -15,7 +15,7 @@ const AREAS: [id: string, u: number, v: number, w: number, d: number, h: number]
   ["airbase", GATE.u - 40, GATE.v - 70, 260, 320, 26],
   ["airbase-barracks", -1240, 790, 560, 190, 26], ["airbase-homes", -540, 605, 520, 580, 40], ["airbase-works", 350, 460, 900, 200, 40],
   ["airbase-tower", 0, -200, 760, 320, 40], ["airbase-fuel", 940, -90, 230, 360, 26], ["airbase-shades", -156, -330, 306, 34, 26], ["airbase-hangars", 595, -125, 230, 100, 30],
-  ["airbase-shelters-e", -830, -150, 440, 200, 26], ["airbase-shelters-w", -1200, -150, 290, 200, 26], ["airbase-store", 1375, 830, 520, 560, 26],
+  ["airbase-shelters-e", -830, -150, 440, 200, 26], ["airbase-shelters-w", -1200, -150, 290, 200, 26], ["airbase-rifles", 1285, 150, 116, 64, 26], ["airbase-store", 1375, 830, 520, 560, 26],
   ...BATTERY.map((b): [string, number, number, number, number, number] => [`airbase-${b.name.toLowerCase()}`, b.u, b.v, 50, 50, 28]),
 ];
 const middle = (id: string): P2 => { const a = AREAS.find(q => q[0] === id)!; return [a[1], a[2]]; };

@@ -192,7 +192,7 @@ export class Surface {
       for (const sd of [-1, 1]) { const o = sd * (s.w / 2 + 1.25), nu = dv * o, nv = -du * o; this.dashes([s.a[0] + nu, s.a[1] + nv], [s.b[0] + nu, s.b[1] + nv], 2.1, K.paving, 4, 0, (u, w) => this.paved(u, w, s.name, 1.4) || w > GATE.v - 40); }
     }
     yield;
-    const yard: Record<string, [number, number, number]> = { tower: [K.apron, 0, 0], fuel: [K.apron, 6, 6], motorpool: [K.apron, 10, 14], stores: [K.apron, 14, 24], racks: [K.apron, 6, 6], carpark: [K.road, 6, 8], power: [K.gravel, 0, 0], workshops: [K.apron, 8, 14], engines: [K.apron, 10, 16], fire: [K.apron, 6, 10], parade: [K.paving, 8, 8], pitch: [K.turf, 0, 0], igloo: [K.apron, 4, 0], barracks: [K.paving, 6, 7], watertower: [K.gravel, 0, 0], mosque: [K.paving, 12, 14] };
+    const yard: Record<string, [number, number, number]> = { tower: [K.apron, 0, 0], fuel: [K.apron, 6, 6], motorpool: [K.apron, 10, 14], stores: [K.apron, 14, 24], racks: [K.apron, 6, 6], rifles: [K.gravel, 0, 0], carpark: [K.road, 6, 8], power: [K.gravel, 0, 0], workshops: [K.apron, 8, 14], engines: [K.apron, 10, 16], fire: [K.apron, 6, 10], parade: [K.paving, 8, 8], pitch: [K.turf, 0, 0], igloo: [K.apron, 4, 0], barracks: [K.paving, 6, 7], watertower: [K.gravel, 0, 0], mosque: [K.paving, 12, 14] };
     for (const p of PLOTS) { const y = yard[p.id.replace(/\d+$/, "")] ?? yard[p.what] ?? [K.paving, 7, 8]; this.rect(p.u, p.v, p.w + y[1], p.d + y[2], y[0], p.turn); }
     for (const b of BATTERY) this.rect(b.u, b.v, 44, 44, K.gravel, b.turn);
     // (short ways from the roads to what stands off them)
@@ -204,7 +204,7 @@ export class Surface {
     }
     // (the barracks give on to a walk between their two rows)
     way([-1557, 790], [-1243, 790], 4, K.paving); way([-1237, 790], [-985, 790], 4, K.paving);
-    way([1130, 840], [1330, 840], 9, K.apron); way([1000, -150], [1000, -36], 9, K.apron); way([1070, -150], [1070, -36], 9, K.apron);
+    way([1130, 150], [1243, 150], 6); way([1130, 840], [1330, 840], 9, K.apron); way([1000, -150], [1000, -36], 9, K.apron); way([1070, -150], [1070, -36], 9, K.apron);
     way([315, -240], [315, -305], 26, K.apron); way([420, 420], [420, 440], 12, K.apron);
     // (the way out to each battery off the road round the edge)
     for (const b of BATTERY) { const v1 = b.what === "radar" ? 1200 : Math.abs(b.u) > 1700 ? b.v : b.v > 0 ? 1200 : -1200, u1b = Math.abs(b.u) > 1700 ? Math.sign(b.u) * 1950 : b.u; way([b.u, b.v], [u1b, v1], 6, K.gravel); }

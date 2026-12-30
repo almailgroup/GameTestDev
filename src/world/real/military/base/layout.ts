@@ -143,6 +143,8 @@ export const PLOTS: Plot[] = [
   // ---- the weapons store, away from everything ----
   ...[0, 1, 2].flatMap(i => [plot(`igloo${i + 1}`, "igloo", 1220 + i * 155, 680, 40, 34, 7, 0), plot(`igloo${i + 4}`, "igloo", 1220 + i * 155, 1000, 40, 34, 7, PI)]),
   plot("racks", "racks", 1375, 840, 110, 60, 8),
+  // ---- the rifle range, out by itself under the east fence (firing.ts) ----
+  plot("rifles", "rifles", 1290, 150, 96, 48, 6),
 ];
 /** the Patriots' places: earth walls round a launcher each; the radar's has its mast by it */
 export const BATTERY: { name: string; u: number; v: number; turn: number; what: "launcher" | "radar" }[] = [

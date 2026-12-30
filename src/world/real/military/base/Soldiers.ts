@@ -18,8 +18,10 @@ import { lit } from "../../../env/shared";
 import { loadRifle } from "../jetModel";
 import { baseOut } from "./ground";
 import { BASE, toWorldUV } from "./layout";
+import { FIRE, fireAt } from "./firing";
 import { onDuty, POSTS, squadAt, type Post } from "./posts";
 import { Bearer, FORMS, type RifleId } from "./Rifle";
+import { Shooting } from "./Shooting";
 
 export interface SoldiersWorld {
   scene: THREE.Scene; crowd: Crowd; foot: FootMap; mobile: boolean;
@@ -29,6 +31,8 @@ export interface SoldiersWorld {
   /** could you see somebody appear at (x, z)? */
   seen: (x: number, z: number) => boolean;
   driving: () => boolean;
+  /** a rifle fired at the range, at (x, z); how light it is, 0 … 1 */
+  shot: (x: number, z: number) => void; day: () => number;
 }
 interface Man {
   p: Post; x: number; z: number; yaw: number; e: Extra | null; b: Bearer | null; gun: THREE.Object3D | null; wait: number;
@@ -44,15 +48,23 @@ const WORDS: Record<Post["dress"], readonly Text[]> = {
   pilot: [T("Hello! Lovely day for flying.", "هلا! الجو اليوم زين حق الطيران."), T("Mind your ears when they light up.", "دير بالك على أذونك إذا شغّلوا.")],
   groundCrew: [T("Mind the wing, brother.", "انتبه من الجناح يا أخوي."), T("She's fuelled and ready.", "معبّاية وجاهزة."), T("God give you strength.", "الله يقويك.")],
 };
+const CEASE = [T("Cease fire! Come back behind the line, please.", "أوقف الرمي! ارجع ورا الخط لو سمحت."), T("Rifles down! Somebody's past the line.", "نزّلوا السلاح! في أحد متعدي الخط.")];
+const CARRY_ON = T("All clear. Carry on.", "الميدان خالي. كمّلوا.");
+const BEHIND = T("You're welcome to watch. Stay behind the red line.", "حياك تتفرج. بس خلك ورا الخط الأحمر.");
+/** each lane's paper, its middle */
+const MARKS = FIRE.lanes.map(x => { const [u, v] = fireAt(x, FIRE.far), [X, Z] = toWorldUV(u, v); return new THREE.Vector3(X, BASE.y + FIRE.high, Z); });
 const P = new THREE.Vector3();
 
 export class Soldiers {
   readonly stats = { here: 0, rifles: 0 };
   private readonly men: Man[];
-  private readonly guns = new Map<RifleId, { fine: THREE.Object3D | null; plain: THREE.Mesh; sling: THREE.Mesh }>();
+  private readonly guns = new Map<RifleId, { fine: THREE.Object3D | null; plain: THREE.Mesh; sling: THREE.Mesh; hung: THREE.Mesh }>();
   private readonly group = new THREE.Group();
   private asked = false; private march = 0; private said = 0; private beat = 0; private word = 0;
+  /** the rifle range at work */
+  readonly range: Shooting; private look0 = 0; private past = false;
   constructor(private readonly o: SoldiersWorld) {
+    this.range = new Shooting(o.scene, { sound: o.shot, day: o.day });
     this.men = POSTS.map(p => { const [x, z] = toWorldUV(p.u, p.v); return { p, x, z, yaw: BASE.yaw + p.turn, e: null, b: null, gun: null, wait: 0, leg: 1, rest: 3 + (p.u * 7 % 5 + 5) % 5, heed: 0, heeded: 99, spoke: false }; });
     this.group.name = "soldiers' rifles"; o.scene.add(this.group);
   }
@@ -63,12 +75,12 @@ export class Soldiers {
   update(dt: number, at: { x: number; z: number }, y: number, eye: THREE.Vector3): void {
     const you = this.you.set(at.x, y, at.z);
     const out = baseOut(you.x, you.z); if (this.last.distanceToSquared(you) > 3600) this.arrived(); this.last.copy(you);
-    if (out > GONE) { if (this.stats.here) { for (const m of this.men) this.home(m); this.stats.here = 0; } this.group.visible = false; return; }
+    if (out > GONE) { this.range.hide(); if (this.stats.here) { for (const m of this.men) this.home(m); this.stats.here = 0; } this.group.visible = false; return; }
     this.group.visible = true;
     if (!this.asked) { this.asked = true; for (const id of ["m4a1", "ak47"] as const) this.gun(id); }
     if ((this.beat -= dt) <= 0) { this.beat = 0.25; this.fill(you); }
     this.said -= dt; this.word -= dt;
-    this.drill(dt); let here = 0, rifles = 0;
+    this.drill(dt); this.shoot(dt, you); let here = 0, rifles = 0;
     for (const m of this.men) {
       if (!m.e) continue;
       if (!m.e.here) { this.home(m); m.wait = 4; continue; }
@@ -81,7 +93,7 @@ export class Soldiers {
   private wanted(p: Post, hour: number, pray: { go: number; pray: boolean }): boolean {
     if (p.does === "pray") return pray.pray || pray.go > 0.75;
     // (while it lasts those off duty are at it, and the drill waits)
-    if ((pray.pray || pray.go > 0.75) && (p.does === "drill" || p.id === "sergeant" || /^(quarters|mess|gym|racks|motor|stores)/.test(p.id))) return false;
+    if ((pray.pray || pray.go > 0.75) && (p.does === "drill" || p.does === "shoot" || p.id === "sergeant" || /^(rangeofficer|waiting|quarters|mess|gym|racks|motor|stores)/.test(p.id))) return false;
     return onDuty(p, hour);
   }
   private fill(you: THREE.Vector3): void {
@@ -140,7 +152,7 @@ export class Soldiers {
     if (m.heed > 0) {
       m.heed -= dt; w.gaze?.set(you.x, you.y + 1.5, you.z);
       if (!m.spoke && m.heed < (gate ? 3.9 : 2.6)) {
-        m.spoke = true; const h = this.o.hour() % 24, l = WORDS[p.dress];
+        m.spoke = true; const h = this.o.hour() % 24, l = p.id === "rangeofficer" ? [BEHIND] : WORDS[p.dress];
         // (one of them at a time, and not each one you pass)
         if (this.said <= 0) { this.said = gate ? 6 : 14; this.o.tell(gate ? (h > 18.4 || h < 5.2 ? NIGHT : HALT[Math.floor(Math.random() * HALT.length)]!) : l[Math.floor(Math.random() * l.length)]!); this.o.crowd.mannersOf(w).speak(2.2); }
         this.o.crowd.mannersOf(w).nod(1);
@@ -177,15 +189,31 @@ export class Soldiers {
     }
   }
 
+  /** The rifle range: rifles up by turns; down, all of them, while anybody's past the line. Nobody there ever turns to you with his up. */
+  private shoot(dt: number, you: THREE.Vector3): void {
+    const line = this.men.filter(m => m.p.does === "shoot" && m.e?.here && m.b); if (!line.length) { this.range.hide(); return; }
+    if ((this.look0 -= dt) <= 0) { this.look0 = 0.2; this.past = Shooting.blocked([you]) || Shooting.blocked(this.o.crowd.people.filter(w => !w.away).map(w => w.c.root.position)); }
+    else if (!this.past) this.past = Shooting.blocked([you]);
+    const was = this.range.stopped, at = (lane: number) => line.find(m => m.p.n === lane);
+    this.range.update(dt, this.past, lane => !!at(lane) && !at(lane)!.e!.busy, (lane, tip) => { const b = at(lane)!.b!; if (b.aim < 0.97) return false; tip.set(0, 0.066, 0.56).applyQuaternion(b.turn).add(b.at); return true; });
+    if (was !== this.range.stopped && this.men.some(m => m.p.id === "rangeofficer" && m.e?.here) && Math.hypot(you.x - line[0]!.e!.x, you.z - line[0]!.e!.z) < 90) { this.said = 5; this.o.tell(this.range.stopped ? CEASE[Math.floor(Math.random() * 2)]! : CARRY_ON); }
+    for (const m of line) {
+      const b = m.b!, up = this.range.up === m.p.n && Math.abs(Math.atan2(Math.sin(m.e!.w.heading - m.yaw), Math.cos(m.e!.w.heading - m.yaw))) < 0.25; b.mark = MARKS[m.p.n!]!; b.kick = this.range.kick[m.p.n!]!;
+      // (down at once when he's told; up in his own time)
+      b.aim = up ? Math.min(1, b.aim + dt / 1.1) : Math.max(0, b.aim - dt / (this.range.stopped ? 0.35 : 0.9));
+      m.e!.w.gaze = b.aim > 0.05 ? MARKS[m.p.n!]! : undefined;
+    }
+  }
+
   // ---- the rifles ------------------------------------------------------------------------------------------
-  private gun(id: RifleId): { fine: THREE.Object3D | null; plain: THREE.Mesh; sling: THREE.Mesh } {
+  private gun(id: RifleId): { fine: THREE.Object3D | null; plain: THREE.Mesh; sling: THREE.Mesh; hung: THREE.Mesh } {
     let g = this.guns.get(id);
     if (!g) {
       const f = FORMS[id], at: number[] = [], ix: number[] = [];
       for (const [x, y, z, a, b, c, , lean = 0] of [...f.grip, ...f.fore, ...f.rest]) { const q = new THREE.BoxGeometry(a * 2, b * 2, c * 2).rotateX(lean).translate(x, y, z), n = at.length / 3, i = q.index!; at.push(...q.attributes.position!.array as Float32Array); for (let k = 0; k < i.count; k++) ix.push(i.getX(k) + n); }
       const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); geo.setIndex(ix); geo.computeVertexNormals();
       const dark = new THREE.MeshStandardMaterial({ color: f.plain, roughness: 0.6 }), web = new THREE.MeshStandardMaterial({ color: "#4d4631", roughness: 0.95, side: THREE.DoubleSide }); lit(dark); lit(web);
-      g = { fine: null, plain: new THREE.Mesh(geo, dark), sling: new THREE.Mesh(slingOf(id), web) }; this.guns.set(id, g); const mine = g;
+      g = { fine: null, plain: new THREE.Mesh(geo, dark), sling: new THREE.Mesh(slingOf(id), web), hung: new THREE.Mesh(slingOf(id, true), web) }; this.guns.set(id, g); const mine = g;
       loadRifle(id).then(m => { mine.fine = m; if (this.o.mobile) m.traverse(q => { q.castShadow = false; }); }, e => console.warn("the soldiers' rifle didn't come", id, e));
     }
     return g;
@@ -197,19 +225,19 @@ export class Soldiers {
     if (!w.c.resting && d > 29.5) { b.apply(dt); w.c.root.updateMatrixWorld(true); }
     if (!m.gun) {
       const o = m.gun = new THREE.Object3D();
-      const plain = g.plain.clone(); plain.name = "plain"; o.add(plain); if (!m.p.slung) { const s = g.sling.clone(); s.name = "sling"; o.add(s); } this.group.add(o);
+      const plain = g.plain.clone(); plain.name = "plain"; o.add(plain); if (!m.p.slung) { const s = g.sling.clone(); s.name = "sling"; o.add(s); if (m.p.does === "shoot") { const h = g.hung.clone(); h.name = "hung"; o.add(h); } } this.group.add(o);
     }
     if (g.fine && !m.gun.getObjectByName("fine")) { const f = g.fine.clone(); f.name = "fine"; m.gun.add(f); }
-    const near = d < PLAIN && !!g.fine; for (const q of m.gun.children) q.visible = q.name === "fine" ? near : q.name === "plain" ? !near : d < 40;
+    const near = d < PLAIN && !!g.fine; for (const q of m.gun.children) q.visible = q.name === "fine" ? near : q.name === "plain" ? !near : d < 40 && (q.name === "hung") === (b.aim > 0.5);
     m.gun.position.copy(b.at); m.gun.quaternion.copy(b.turn); m.gun.visible = w.c.root.visible && P.copy(b.at).sub(root).lengthSq() < 5;
   }
 }
 
 /** a rifle's sling, hanging in a loop from its stock to its front as it's carried at the ready (the rifle's own frame) */
-function slingOf(id: RifleId): THREE.BufferGeometry {
+function slingOf(id: RifleId, level = false): THREE.BufferGeometry {
   const [[y0, z0], [y1, z1]] = FORMS[id].sling, N = 22, wide = 0.0135, at: number[] = [], ix: number[] = [], P0: number[][] = [];
   // (which way's down for it: Rifle.ts READY)
-  for (let i = 0; i <= N; i++) { const t = i / N, hang = 4 * t * (1 - t) * 0.17; P0.push([-0.02 - 0.03 * Math.sin(t * Math.PI), y0 + (y1 - y0) * t - hang * 0.78, z0 + (z1 - z0) * t + hang * 0.62]); }
+  for (let i = 0; i <= N; i++) { const t = i / N, hang = 4 * t * (1 - t) * 0.17; P0.push([-0.02 - 0.03 * Math.sin(t * Math.PI), y0 + (y1 - y0) * t - hang * (level ? 1 : 0.78), z0 + (z1 - z0) * t + hang * (level ? 0 : 0.62)]); }
   P0.forEach((p, i) => { const twist = 0.5 + 0.7 * Math.sin(i / N * Math.PI), c = Math.cos(twist) * wide, s = Math.sin(twist) * wide; at.push(p[0]! - s, p[1]! - c * 0.6, p[2]! - c * 0.6, p[0]! + s, p[1]! + c * 0.6, p[2]! + c * 0.6); if (i) { const k = i * 2; ix.push(k - 2, k - 1, k, k, k - 1, k + 1); } });
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
 }

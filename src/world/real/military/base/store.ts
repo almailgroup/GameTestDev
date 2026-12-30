@@ -8,6 +8,7 @@ import type { Life } from "../../../kit/lib/places";
 import { BEDS, SHED, shelfAt, SIZE, type Bed } from "./racks";
 import { mastLattice, type At } from "./flight";
 import { bags, crates } from "./homes";
+import { FIRE } from "./firing";
 import { BATTERY, PLOTS } from "./layout";
 import { blastWall, block, board, cargoTruck, CONC, DARK, extinguisher, GALV, lorry, OLIVE, PI, round, SAND, SAND2, slab, STEEL, tug, wallLamp, wheel, type V3 } from "./parts";
 import { mil, skinned } from "./skin";
@@ -87,6 +88,44 @@ export function* weapons(k: Kit, life: Life, at: At): Steps {
 }
 
 // ---- the launchers' places -----------------------------------------------------------------------------------
+/** the rifle range (firing.ts): a roof over the line, a bench and sandbags to each lane, the papers on their frames, earth round the far end */
+export function* rifles(k: Kit, life: Life, at: At): Steps {
+  at(FIRE.u, FIRE.v, FIRE.turn, () => {
+    const L = 24, D = 7, Z = -2.2;
+    // ---- the line: a slab, a sheet roof on steel posts, a lamp under it ----
+    slab(k, 0, 0, Z, L, 0.05, D, CONC, "cast", 0.7);
+    for (const x of [-11, -4, 4, 11]) for (const z of [Z - 3, Z + 3]) { k.box(x, 0.02, z, 0.36, 0.1, 0.36, CONC); k.box(x, 0.1, z, 0.13, z > Z ? 3.35 : 2.95, 0.13, STEEL); k.solid(x, z, 0.2, 0.2, 0, 3); }
+    skinned(k, () => k.quad([-L / 2, 3.08, Z - 3.6], [L / 2, 3.08, Z - 3.6], [L / 2, 3.56, Z + 3.7], [-L / 2, 3.56, Z + 3.7], SAND2, { ...mil("ribs", 0.5), both: true }));
+    k.box(0, 3.36, Z + 3, L, 0.14, 0.1, STEEL); k.box(0, 2.98, Z - 3, L, 0.14, 0.1, STEEL); for (const x of [-11, -4, 4, 11]) k.beam(x, 3.02, Z - 3.4, x, 3.46, Z + 3.5, 0.1, STEEL);
+    // (the line itself, red; each lane's number behind it on the slab and over it on the roof's edge)
+    k.box(0, 0.05, 0.55, L - 1, 0.012, 0.12, "#b3261f");
+    FIRE.lanes.forEach((x, i) => {
+      k.place(x + 1.25, 0.05, 0.1, 0, () => { k.box(0, 0.74, 0, 0.9, 0.05, 0.6, "#8a6a43"); for (const a of [-0.38, 0.38]) for (const c of [-0.24, 0.24]) k.box(a, 0, c, 0.05, 0.74, 0.05, STEEL); k.lod(1); k.box(-0.2, 0.79, 0.05, 0.3, 0.14, 0.18, OLIVE); k.box(0.2, 0.79, -0.05, 0.16, 0.03, 0.22, DARK); k.lod(0); k.solid(0, 0, 0.9, 0.6, 0, 0.8); });
+      skinned(k, () => { for (const [y, w] of [[0.05, 1.5], [0.24, 1.3]] as const) k.box(x, y, 1.05, w, 0.2, 0.42, "#b79f76", mil("bags", 0.7)); }); k.solid(x, 1.05, 1.5, 0.42, 0, 0.45);
+      k.sign(x, 3.05, Z + 3.72, 0.5, 0.42, { ar: ["١", "٢", "٣", "٤"][i]!, en: `${i + 1}`, style: "plate", bg: "#f1ead6", fg: "#15171a" }, { thick: 0.03, double: true });
+      if (i % 2) wallLamp(k, life, x, 3.0, Z - 2.9);
+    });
+    // ---- behind them: benches, chests, the board of rules, the red flag ----
+    for (const x of [-7, 0]) { k.box(x, 0.48, Z - 2.1, 2.6, 0.06, 0.36, "#8a6a43"); for (const s of [-1, 1]) k.box(x + s * 1.1, 0.05, Z - 2.1, 0.07, 0.43, 0.32, STEEL); k.solid(x, Z - 2.1, 2.6, 0.36, 0, 0.5); }
+    k.place(8.6, 0.05, Z - 1.9, 0, () => crates(k, 7));
+    k.place(-13.6, 0, Z - 1, 0.5 + PI, () => { for (const s of [-1, 1]) k.box(s * 1.25, 0, 0, 0.09, 2.5, 0.09, STEEL); k.sign(0, 1.15, 0.06, 2.7, 1.3, { ar: "ميدان الرماية · ممنوع تجاوز الخط الأحمر", en: "RIFLE RANGE - STAY BEHIND THE RED LINE", style: "plate", bg: "#7d241c", fg: "#ffffff" }, { thick: 0.05, double: true, night: 0.25 }); k.solid(0, 0, 2.7, 0.15, 0, 2.5); });
+    k.cyl(13.4, 0, -0.5, 0.05, 7, GALV, { seg: 7 }); for (let i = 0; i < 4; i++) { const w = (q: number) => 0.16 * Math.sin(q * 1.7) * q / 4; k.quad([13.45 + i * 0.36, 6.0, -0.5 + w(i)], [13.81 + i * 0.36, 6.0, -0.5 + w(i + 1)], [13.81 + i * 0.36, 6.9, -0.5 + w(i + 1)], [13.45 + i * 0.36, 6.9, -0.5 + w(i)], "#c3261d", { both: true }); } k.solid(13.4, -0.5, 0.15, 0.15, 0, 7);
+  });
+  yield;
+  at(FIRE.u, FIRE.v, FIRE.turn, () => {
+    // ---- the papers: rings on cream, on a frame of battens; marks of old holes in the wood ----
+    for (const x of FIRE.lanes) k.place(x, 0, FIRE.far, PI, () => {
+      const y = FIRE.high; for (const s of [-1, 1]) { k.box(s * 0.58, 0, -0.03, 0.06, 2.15, 0.05, "#8a6a43"); k.beam(s * 0.58, 1.1, -0.05, s * 0.58, 0, -0.8, 0.05, "#7d5f3b"); } for (const q of [0.78, 2.1]) k.box(0, q, -0.03, 1.2, 0.06, 0.04, "#8a6a43");
+      k.box(0, y - 0.6, -0.005, 1.08, 1.2, 0.012, "#efe7d2");
+      ([[0.46, "#23211f"], [0.44, "#efe7d2"], [0.36, "#23211f"], [0.34, "#efe7d2"], [0.26, "#23211f"], [0.13, "#d9d2be"], [0.12, "#23211f"], [0.03, "#efe7d2"]] as const).forEach(([r, c], i) => { const n = 20, z = 0.008 + i * 0.0012; for (let a = 0; a < n; a++) { const p = (q: number): V3 => [Math.sin(q / n * 2 * PI) * r, y + Math.cos(q / n * 2 * PI) * r, z]; k.tri([0, y, z], p(a + 1), p(a), c); } });
+      k.solid(0, -0.02, 1.2, 0.08, 0, 2.1);
+    });
+    // ---- the earth: the bank behind, one down either side ----
+    const H = FIRE.half + 2, N = 12; bank(k, Array.from({ length: N + 1 }, (_, i): [number, number] => [H - i / N * 2 * H, FIRE.bank]), 5.2, 1.8, 6.5, 6.5, 71);
+    for (const s of [-1, 1]) bank(k, Array.from({ length: 9 }, (_, i): [number, number] => [s * FIRE.half, 12 + i * 5.2]), 2.3, 0.9, 3, 3, 80 + s);
+  });
+  yield;
+}
 export function* battery(k: Kit, life: Life, at: At, which: string): Steps {
   const b = BATTERY.find(q => q.name === which)!, radar = b.what === "radar";
   // (which way the road to it comes in, in its own frame: the earth wall's open there)
