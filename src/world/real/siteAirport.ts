@@ -567,6 +567,7 @@ function* terminal4(k: Kit, c: SiteCtx): Steps {
   // ---- the footbridge over the road to the car parks: panels with the same pattern, a row of small diamond windows, on leaning concrete legs ----
   const a: P2 = at(0, Z - 6), L = 196, b: P2 = [a[0] + n[0] * L, a[1] + n[1] * L], Y = F + 6.6;
   k.place(a[0], 0, a[1], yaw, () => {
+    const L = 191.6; // (as far as the gateway's back wall)
     k.box(0, Y - 0.9, L / 2, 5, 0.9, L, "#6f6b63"); k.box(0, Y + 4, L / 2, 6.8, 0.4, L, "#d6d6d0");
     for (const s of [-1, 1]) {
       const x = s * 3.2, w = (u: number, v: number): V3 => [x + s * 0.04, v, u], out: V3 = [s, 0, 0]; k.box(s * 3.1, Y - 0.4, L / 2, 0.2, 4.4, L, PANEL);
