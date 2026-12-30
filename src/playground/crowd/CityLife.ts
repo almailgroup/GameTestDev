@@ -317,6 +317,8 @@ export class CityLife implements Director {
   /** how many are out, how many the hour wants out, and how lively the streets here are (0 … 1) */
   out = 0;
   want = 0;
+  /** playing online: is there anybody else nearer (x, z) than you, whose people turn up there? */
+  nearerOther: ((x: number, z: number) => boolean) | null = null;
   town = 1;
   /** what's happened so far, for the readout and the tests: trips set out on, ended where they were meant to, given up; in at doors, out of them; ways searched for, and the slowest, ms */
   readonly tally = { trips: 0, arrived: 0, gaveUp: 0, ins: 0, outs: 0, ways: 0, wayMs: 0, wayMax: 0, greetings: 0, waits: 0, hails: 0, windows: 0 };
@@ -747,6 +749,13 @@ export class CityLife implements Director {
   }
   private readonly heard = new WeakMap<Walker, { for: Prayer; at: number }>();
 
+  /** Playing online: whoever's nobody's business but their own now (strolling along, or far off) and nearer another player goes on in that one's game. */
+  handOver(w: Walker, always = false): boolean {
+    if (always && !w.away) { this.leaveParty(w, false); this.drop(w); w.task = undefined; return true; }
+    const t = task(w); if (w.away || w.guest || w.party || this.crowd.busy(w) || w.floored || w.ghost || (t && t.kind !== "trip" && t.kind !== "idle")) return false;
+    this.drop(w); w.task = undefined; return true;
+  }
+
   /** They go (out of sight), and whoever's with them; to turn up elsewhere, as someone's wanted. */
   private retire(w: Walker): void {
     const party = w.party ? this.parties.get(w.party) : undefined;
@@ -809,7 +818,7 @@ export class CityLife implements Director {
     type Cand = { x: number; z: number; w: number; place?: Place; spot?: Spot };
     const places: Cand[] = [], walks: Cand[] = [];
     // (not where they'd be left behind at once: far off and out of view)
-    const lost = (x: number, z: number) => Math.hypot(x - this.px, z - this.pz) > LOST - 4 - 22 * this.late && !seen(this.view, x, z);
+    const lost = (x: number, z: number) => Math.hypot(x - this.px, z - this.pz) > LOST - 4 - 22 * this.late && !seen(this.view, x, z) || !!this.nearerOther?.(x, z);
     const near = this.placesNear(this.px, this.pz, band.far), who = this.who(w);
     // (the parties already sat down somewhere: the rest of them join them)
     const parties = new Set<number>();
@@ -877,7 +886,7 @@ export class CityLife implements Director {
     for (const p of this.placesNear(this.px, this.pz, 95)) {
       if (p.h.kind !== "enter" || p.h.shut || (p.checked && !p.ok) || this.crowd.now - p.let < 5 || this.crowd.now < p.later) continue;
       const d = Math.hypot(p.x - this.px, p.z - this.pz);
-      if (d < 9) continue;
+      if (d < 9 || this.nearerOther?.(p.x, p.z)) continue;
       if (p.what === "mosque" && !over) continue;
       // (whoever went in an hour ago; from home, about as many as are out and about; a mosque's, once they've prayed)
       // (whose way out of a mosque it'd be: a man's, mostly)

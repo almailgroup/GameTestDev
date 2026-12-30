@@ -244,5 +244,12 @@ export class ParkedPlaces {
     return true;
   }
 
+  /** The one at (x, z) has been driven off by somebody else (playing online): its place is empty, now or once it's here. */
+  gone(x: number, z: number): void {
+    const at = { x, z }; this.taken.add(placeKey(at));
+    for (const e of this.cells.get(cellKey(x, z))?.entries ?? []) if (placeKey(e.at) === placeKey(at)) { if (e.here && e.spot) this.take(e.spot); e.gone = true; }
+    for (const t of this.tiles.values()) if (!t.in) for (const e of t.entries) if (placeKey(e.at) === placeKey(at)) e.gone = true;
+  }
+
   dispose(): void { for (const k of [...this.tiles.keys()]) this.drop(k); }
 }

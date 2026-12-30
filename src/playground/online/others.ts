@@ -8,6 +8,7 @@ import { contactShade } from "../crowd/ContactShade";
 import { loadNear } from "../../world/traffic/modelCars";
 import { standRig } from "../../world/traffic/stance";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
+import type { MateCar } from "../../world/traffic/Traffic";
 import { VEHICLES, type VehicleKind } from "../../world/traffic/vehicles";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts } from "../drive/DriverBody";
 import type { BoatSpec } from "../../engine/boat/boats";
@@ -22,7 +23,7 @@ import { LAMP, MODE, nameHash, type Told } from "./wire";
 export type HelmOf = (m: Mate) => { spec: BoatSpec; shape: BoatShape; at: THREE.Vector3; rot: THREE.Quaternion; steer: number; ahead: number; lent: { turned: number } } | null;
 interface Seen { skipper: { of: BoatShape; it: Skipper } | null; hoot: number; m: Mate; now: Told | null; far: number; look: string; body: Character | null; driver: { body: DriverBody; hands: SteeringHands; seated: BoardScript | null } | null; car: { key: string; rig: VehicleRig; parts: CabinParts; kind: VehicleKind; wheel: number; roll: number } | null; asked: string; tag: HTMLElement; words: string; clip: number; at: number }
 const GOING: Going = { ahead: 0, turning: 0, heave: 0, push: 0, planing: 0, steer: 0, heel: 0 };
-const P = new THREE.Vector3(), M = new THREE.Matrix4(), LOCK = 0.6;
+const Q = new THREE.Quaternion(), P = new THREE.Vector3(), M = new THREE.Matrix4(), LOCK = 0.6;
 
 export class Others {
   private readonly all = new Map<number, Seen>(); private readonly clips = new Map<number, string>(); private readonly kinds = new Map<number, VehicleKind>(VEHICLES.map(k => [nameHash(k.name), k]));
@@ -34,6 +35,16 @@ export class Others {
   /** where each is now, for the map and the list */
   get places(): { id: number; name: string; ping: number; x: number; y: number; z: number; mode: number }[] { return [...this.all.values()].flatMap(s => s.now ? [{ id: s.m.id, name: s.m.name, ping: s.m.ping, x: s.now.x, y: s.now.y, z: s.now.z, mode: s.now.mode }] : []); }
 
+  /** those at the wheel, for the traffic to keep clear of */
+  get driving(): MateCar[] {
+    const out: MateCar[] = [];
+    for (const s of this.all.values()) {
+      const t = s.now, kind = t && t.mode === MODE.car ? this.kinds.get(t.what) : undefined; if (!t || !kind) continue;
+      const d = P.set(0, 0, 1).applyQuaternion(Q.set(...t.q)), l = Math.hypot(d.x, d.z) || 1;
+      out.push({ id: s.m.id, kind, variant: t.variant < kind.variants ? t.variant : 0, x: t.x, y: t.y, z: t.z, hx: d.x / l, hz: d.z / l, slope: Math.max(-1, Math.min(1, d.y / l)), speed: (t.v[0] * d.x + t.v[2] * d.z) / l, braking: !!(t.lamps & LAMP.brake), ind: t.lamps & LAMP.left ? t.lamps & LAMP.right ? 2 : 1 : t.lamps & LAMP.right ? -1 : 0 });
+    }
+    return out;
+  }
   update(dt: number, camera: THREE.PerspectiveCamera, hidden: boolean): void {
     const mates = this.o.session.mates, now = performance.now(); let made = false;
     for (const [id, s] of this.all) if (mates.get(id) !== s.m) { this.strip(s); s.tag.remove(); this.all.delete(id); }
