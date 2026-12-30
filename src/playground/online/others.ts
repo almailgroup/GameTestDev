@@ -10,18 +10,24 @@ import { standRig } from "../../world/traffic/stance";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
 import { VEHICLES, type VehicleKind } from "../../world/traffic/vehicles";
 import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts } from "../drive/DriverBody";
+import type { BoatSpec } from "../../engine/boat/boats";
+import type { BoatShape } from "../../world/real/sea/models";
+import { Skipper, type Going } from "../sea/Skipper";
 import { readLook } from "./look";
 import type { Mate, OnlineSession } from "./session";
 import { LAMP, MODE, nameHash, type Told } from "./wire";
 
 /** The other players, as they're seen: walking about in what they wear, at the wheel of what they drive, their names over them. */
-interface Seen { m: Mate; now: Told | null; far: number; look: string; body: Character | null; driver: { body: DriverBody; hands: SteeringHands; seated: BoardScript | null } | null; car: { key: string; rig: VehicleRig; parts: CabinParts; kind: VehicleKind; wheel: number; roll: number } | null; asked: string; tag: HTMLElement; words: string; clip: number; at: number }
+/** the boat somebody's at the helm of, as it's drawn */
+export type HelmOf = (m: Mate) => { spec: BoatSpec; shape: BoatShape; at: THREE.Vector3; rot: THREE.Quaternion; steer: number; ahead: number; lent: { turned: number } } | null;
+interface Seen { skipper: { of: BoatShape; it: Skipper } | null; hoot: number; m: Mate; now: Told | null; far: number; look: string; body: Character | null; driver: { body: DriverBody; hands: SteeringHands; seated: BoardScript | null } | null; car: { key: string; rig: VehicleRig; parts: CabinParts; kind: VehicleKind; wheel: number; roll: number } | null; asked: string; tag: HTMLElement; words: string; clip: number; at: number }
+const GOING: Going = { ahead: 0, turning: 0, heave: 0, push: 0, planing: 0, steer: 0, heel: 0 };
 const P = new THREE.Vector3(), M = new THREE.Matrix4(), LOCK = 0.6;
 
 export class Others {
   private readonly all = new Map<number, Seen>(); private readonly clips = new Map<number, string>(); private readonly kinds = new Map<number, VehicleKind>(VEHICLES.map(k => [nameHash(k.name), k]));
   private readonly layer = document.createElement("div"); private readonly frustum = new THREE.Frustum(); private readonly sample = newSample(); private readonly near: number;
-  constructor(private readonly o: { scene: THREE.Scene; stage: HTMLElement; assets: CharacterAssets; phone: boolean; session: OnlineSession }) {
+  constructor(private readonly o: { scene: THREE.Scene; stage: HTMLElement; assets: CharacterAssets; phone: boolean; session: OnlineSession; helm?: HelmOf; horn?: (x: number, z: number) => void }) {
     for (const n of o.assets.clips.keys()) this.clips.set(nameHash(n), n);
     this.near = o.phone ? 70 : 160; this.layer.className = "name-tags"; o.stage.append(this.layer);
   }
@@ -35,10 +41,11 @@ export class Others {
     this.layer.hidden = hidden; const W = this.o.stage.clientWidth, H = this.o.stage.clientHeight;
     for (const m of mates.values()) {
       let s = this.all.get(m.id);
-      if (!s) { const tag = document.createElement("span"); tag.hidden = true; this.layer.append(tag); s = { m, now: null, far: Infinity, look: "", body: null, driver: null, car: null, asked: "", tag, words: "", clip: 0, at: 0 }; this.all.set(m.id, s); }
+      if (!s) { const tag = document.createElement("span"); tag.hidden = true; this.layer.append(tag); s = { skipper: null, hoot: 0, m, now: null, far: Infinity, look: "", body: null, driver: null, car: null, asked: "", tag, words: "", clip: 0, at: 0 }; this.all.set(m.id, s); }
       const t = s.now = m.track.at(now); if (!t) continue;
       s.far = camera.position.distanceTo(P.set(t.x, t.y, t.z));
-      if (s.far > this.near * 1.15 || t.mode === MODE.away) this.strip(s);
+      if (t.mode === MODE.car && t.lamps & LAMP.horn && s.far < 400) { if ((s.hoot -= dt) <= 0) { s.hoot = 0.5; this.o.horn?.(t.x, t.z); } } else s.hoot = 0;
+      if (s.far > this.near * 1.15 || t.mode === MODE.away || t.mode === MODE.plane) this.strip(s);
       else { if (s.far < this.near && !made && dt > 0) made = this.make(s, t); this.pose(s, t, dt, camera); }
       this.name(s, t, camera, W, H, hidden);
     }
@@ -48,7 +55,7 @@ export class Others {
     if (!s.body || s.look !== s.m.look) {
       const { wears, style } = readLook(s.m.look), p = playerBody(wears, PLAYER_SEED, false, style); s.look = s.m.look;
       if (s.body) s.body.apply(p); else { const c = s.body = new Character(this.o.assets, p); c.whenKitCame = () => { c.apply(c.params); s.driver = null; }; this.o.scene.add(c.root); contactShade(this.o.scene).others.push(this.shade(s)); }
-      s.driver = null; s.clip = 0; return true;
+      s.driver = null; s.skipper = null; s.clip = 0; return true;
     }
     const kind = t.mode === MODE.car ? this.kinds.get(t.what) : undefined, key = kind ? `${kind.name}/${t.variant}` : "";
     if (s.car && s.car.key !== key) this.noCar(s);
@@ -79,6 +86,12 @@ export class Others {
       const d = s.driver!; c.root.visible = true; d.seated ??= seatedScript(car.parts.cabin, personOf(c)); d.hands.bar = car.parts.cabin.style === "straddle"; d.hands.update(car.wheel, Math.max(dt, 1e-3), v);
       d.body.pose(Math.max(dt, 1e-3), car.rig, car.parts, d.seated.sample(1, this.sample), { wheel: car.wheel, hands: d.hands, throttle: t.lamps & LAMP.brake ? 0 : Math.min(0.5, v / 20), brake: t.lamps & LAMP.brake ? 0.6 : 0, look: 0 }); s.clip = 0; return;
     }
+    if (t.mode === MODE.boat) {
+      const h = this.o.helm?.(s.m); if (!h) { c.root.visible = false; return; } s.driver = null; const step = Math.max(dt, 1e-3);
+      if (s.skipper?.of !== h.shape) { c.root.position.set(0, -1000, 0); c.root.quaternion.identity(); c.body.position.set(0, 0, 0); c.body.quaternion.identity(); c.cullTo(null); c.play(STAND_CLIP, 0); c.update(1 / 60); const it = new Skipper(c, h.spec, h.shape); it.atHelm(); s.skipper = { of: h.shape, it }; }
+      const k = s.skipper.it, g = GOING; g.steer = h.steer; g.ahead = h.ahead; c.root.visible = true; k.place(h.at, h.rot); k.update(step, g); h.lent.turned = k.turned; s.clip = 0; return;
+    }
+    s.skipper = null;
     if (s.clip === 0) { c.body.position.set(0, 0, 0); c.body.quaternion.identity(); }
     c.root.visible = true; c.root.position.set(t.x, t.y, t.z); c.root.quaternion.set(...t.q);
     const name = this.clips.get(t.what) ?? STAND_CLIP, len = c.clipLength(name) || 1;
@@ -92,8 +105,10 @@ export class Others {
     const c = s.body!; c.root.position.set(0, -1000, 0); c.root.quaternion.identity(); c.body.position.set(0, 0, 0); c.body.quaternion.identity(); c.cullTo(null); c.play(STAND_CLIP, 0); c.update(1 / 60);
     const body = new DriverBody(c); body.calibrate(); s.driver = { body, hands: new SteeringHands(), seated: null };
   }
+  /** how far off a name's still over them, m: a plane's as far as one looks for it */
+  private reach(t: Told): number { return t.mode === MODE.plane ? 9000 : t.mode === MODE.boat ? 3000 : 1500; }
   private name(s: Seen, t: Told, camera: THREE.Camera, W: number, H: number, hidden: boolean): void {
-    const up = t.mode === MODE.foot ? 2.05 : (s.car?.kind.height ?? 1.8) + 0.35, on = !hidden && s.far < 1500 && P.set(t.x, t.y + up, t.z).project(camera).z < 1 && Math.abs(P.x) < 1.1 && Math.abs(P.y) < 1.1;
+    const up = t.mode === MODE.foot ? 2.05 : t.mode === MODE.plane ? 7 : t.mode === MODE.boat ? 3.4 : (s.car?.kind.height ?? 1.8) + 0.35, on = !hidden && s.far < this.reach(t) && P.set(t.x, t.y + up, t.z).project(camera).z < 1 && Math.abs(P.x) < 1.1 && Math.abs(P.y) < 1.1;
     if (s.tag.hidden === on) s.tag.hidden = !on; if (!on) return;
     const words = s.far > 60 ? `${s.m.name}  ${s.far < 1000 ? `${Math.round(s.far / 10) * 10} m` : `${(s.far / 1000).toFixed(1)} km`}` : s.m.name; if (words !== s.words) s.tag.textContent = s.words = words;
     s.tag.style.transform = `translate(${((P.x + 1) / 2 * W).toFixed(1)}px, ${((1 - P.y) / 2 * H).toFixed(1)}px) translate(-50%, -100%) scale(${Math.max(0.78, Math.min(1, 1.1 - s.far / 200)).toFixed(3)})`;
@@ -101,6 +116,6 @@ export class Others {
   private noCar(s: Seen): void { if (!s.car) return; s.car.rig.root.removeFromParent(); s.car.rig.dispose(); s.car = null; s.asked = ""; }
   private strip(s: Seen): void {
     this.noCar(s); if (!s.body) return; const it = this.shades.get(s), all = contactShade(this.o.scene).others; if (it) { const i = all.indexOf(it as never); if (i >= 0) all.splice(i, 1); this.shades.delete(s); }
-    s.body.root.removeFromParent(); s.body.dispose(); s.body = null; s.driver = null; s.clip = 0;
+    s.body.root.removeFromParent(); s.body.dispose(); s.body = null; s.driver = null; s.skipper = null; s.clip = 0;
   }
 }

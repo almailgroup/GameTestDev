@@ -11,7 +11,7 @@
  */
 import ROUTES from "./routes.json";
 import { AIRFIELD } from "./data";
-import { FLIES, TYPES, type Airline, type PlaneType, type TypeId, placeOf, type Place } from "./fleet";
+import { FLIES, TYPES, type Airline, type PlaneType, type TypeId, paintIndex, PAINTS, placeOf, type Place } from "./fleet";
 export { placeOf, type Place } from "./fleet";
 
 /** whose stands they are, by the first figure of their names (one figure alone, and the eighties: Terminal 1's), and how often each airline's met there */
@@ -146,6 +146,10 @@ const HOLD = 80, CALLED = 2;
 /** Somebody in the way: a person, a car. */
 export interface InTheWay { x: number; z: number }
 
+/** an airport's planes in a few numbers each (`pack`, `told`) */
+export interface Packed { all: number[]; clock: number[]; move: number[][]; stand: number[][] }
+const STAGES: readonly Stage[] = ["parked", "push", "start", "out", "roll", "climb", "approach", "rollout", "in", "yours", "gone"];
+const FIGURES = ["x", "y", "z", "yaw", "pitch", "roll", "speed", "gear", "flaps", "thrust", "brake", "elevator", "rudder", "touched", "s", "nx", "nz", "acc", "wait", "still", "over", "d", "side", "vy", "bank", "turn", "rot", "hold"] as const satisfies readonly (keyof Moving)[];
 export class Ops {
   readonly planes: Moving[] = [];
   private readonly rnd: () => number;
@@ -159,6 +163,8 @@ export class Ops {
   hour = 12;
   /** the player's own, if he has one */
   yours: Yours | null = null;
+  /** playing online, one player's airport is everybody's: does this one say who goes and who comes? And the stands other players' planes are at */
+  leads = true; readonly held = new Set<number>();
   private readonly flat: (x: number, z: number) => number;
 
   constructor(private readonly o: OpsOptions) {
@@ -183,18 +189,22 @@ export class Ops {
     for (const q of l) { k -= q.n; if (k <= 0) return q; }
     return l[0]!;
   }
-  private make(stage: Stage, stand: number): Moving {
-    const { a, t: type } = this.pick(stand), t: PlaneType = TYPES[type];
+  private make(stage: Stage, stand: number, as?: { a: Airline; t: TypeId }): Moving {
+    const { a, t: type } = as ?? this.pick(stand), t: PlaneType = TYPES[type];
     const p: Moving = { id: ++this.id, airline: a, type, t, stage, stand, x: 0, y: 0, z: 0, yaw: 0, pitch: t.lean, roll: 0, speed: 0, gear: 1, flaps: 0, thrust: 0, brake: 0, elevator: 0, rudder: 0,
       beacon: false, strobe: false, landing: false, touched: 1e3, way: null, s: 0, nx: 0, nz: 0, acc: 0, wait: 0, still: 0, over: 0, called: false, clear: 1e9, look: this.rnd() * 0.3, d: 0, side: 0, vy: 0, bank: 0, turn: 0, rot: 0, hold: 0 };
     this.planes.push(p);
     return p;
   }
   private park(i: number): Moving {
-    const s = standsOf()[i]!, p = this.make("parked", i), { base } = p.t;
-    p.yaw = s.yaw; p.nx = s.x; p.nz = s.z; p.x = s.x - Math.sin(s.yaw) * base; p.z = s.z - Math.cos(s.yaw) * base; p.y = this.flat(p.x, p.z);
+    const s = standsOf()[i]!, p = this.make("parked", i); this.stood(p);
     p.wait = 10 + this.rnd() * (SEEN.has(s.name) ? STAY : 60 * this.o.planes / Math.max(3, this.o.busy));
     return p;
+  }
+  /** put at its stand, still */
+  private stood(p: Moving): void {
+    const s = standsOf()[p.stand]!, { base } = p.t; p.speed = p.acc = p.roll = 0; p.pitch = p.t.lean; p.gear = 1; p.way = null;
+    p.yaw = s.yaw; p.nx = s.x; p.nz = s.z; p.x = s.x - Math.sin(s.yaw) * base; p.z = s.z - Math.cos(s.yaw) * base; p.y = this.flat(p.x, p.z);
   }
 
   // ---- the player's --------------------------------------------------------------------------------------
@@ -243,7 +253,7 @@ export class Ops {
   private step(dt: number, inTheWay: readonly InTheWay[]): void {
     this.mind(dt, inTheWay);
     this.clock += dt; this.lastOff += dt; this.lastIn += dt; this.next -= dt; this.tick += dt;
-    if (this.next <= 0) { this.next = 6; this.plan(); }
+    if (this.next <= 0) { this.next = 6; if (this.leads) this.plan(); }
     for (const p of this.planes) {
       if (p.stage === "push" || p.stage === "out" || p.stage === "in") { p.look -= dt; if (p.look <= 0) { p.look = 0.3; p.clear = this.room(p, inTheWay); }
         p.still = p.speed < 0.05 && p.clear < 20 ? p.still + dt : p.speed > 1 ? 0 : p.still; }
@@ -252,6 +262,43 @@ export class Ops {
     }
     for (let i = this.planes.length; i--;) if (this.planes[i]!.stage === "gone") this.planes.splice(i, 1);
   }
+
+  // ---- playing online ------------------------------------------------------------------------------------
+  /** All that's going on, for others to go on from: every plane by its number; those that move, whole; those that stand, in short. */
+  pack(parked: boolean): Packed {
+    const mine = this.planes.filter(p => p.stage !== "yours" && p.stage !== "gone"), r = (v: number) => Math.round(v * 1000) / 1000;
+    return {
+      all: mine.map(p => p.id), clock: [this.lining, r(Math.min(1e6, this.lastOff)), r(Math.min(1e6, this.lastIn))],
+      move: mine.filter(p => p.stage !== "parked").map(p => [p.id, p.stand, paintIndex(p.type, p.airline), STAGES.indexOf(p.stage), ...FIGURES.map(k => r(Math.min(1e6, p[k]))), (p.beacon ? 1 : 0) | (p.strobe ? 2 : 0) | (p.landing ? 4 : 0)]),
+      stand: parked ? mine.filter(p => p.stage === "parked").map(p => [p.id, p.stand, paintIndex(p.type, p.airline), Math.round(p.wait), Math.round(p.over), p.called ? 1 : 0]) : [],
+    };
+  }
+  /** Somebody else's airport, as they told it `late` seconds ago. What's no plane, stand or stage there is isn't taken in. */
+  told(w: Partial<Packed>, late = 0): void {
+    const all = standsOf(), num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v), known = (r: unknown): r is number[] => Array.isArray(r) && r.every(num) && Number.isInteger(r[0]) && r[0]! > 0 && !!all[r[1]!] && !!PAINTS[r[2]!];
+    const get = (r: number[]): Moving | null => {
+      const [t, a] = PAINTS[r[2]!]!; let p = this.planes.find(q => q.id === r[0]); if (p?.stage === "yours") return null;
+      if (p && (p.type !== t || p.airline !== a)) { this.planes.splice(this.planes.indexOf(p), 1); p = undefined; }
+      if (!p) { if (this.planes.length >= this.o.planes + 15) return null; p = this.make("parked", r[1]!, { a, t }); p.id = r[0]!; this.stood(p); } this.id = Math.max(this.id, r[0]!); return p;
+    };
+    if (Array.isArray(w.all)) { const on = new Set<unknown>(w.all); for (let i = this.planes.length; i--;) if (this.planes[i]!.stage !== "yours" && !on.has(this.planes[i]!.id)) this.planes.splice(i, 1); }
+    if (Array.isArray(w.clock) && w.clock.every(num) && w.clock.length === 3) { this.lining = w.clock[0]!; this.lastOff = w.clock[1]! + late; this.lastIn = w.clock[2]! + late; }
+    for (const r of Array.isArray(w.stand) ? w.stand : []) {
+      if (!known(r) || r.length !== 6) continue; const p = get(r); if (!p) continue;
+      if (p.stage !== "parked" || p.stand !== r[1] || p.way) { p.stage = "parked"; p.stand = r[1]!; this.stood(p); } p.wait = r[3]!; p.over = r[4]!; p.called = r[5] === 1;
+    }
+    for (const r of Array.isArray(w.move) ? w.move : []) {
+      const stage = known(r) && r.length === 5 + FIGURES.length ? STAGES[r[3]!] : undefined, st = stage && all[r[1]!]!; if (!stage || !st || stage === "parked" || stage === "yours" || stage === "gone" || Math.abs(r[4]!) > 150000 || Math.abs(r[6]!) > 150000) continue;
+      const p = get(r); if (!p) continue; const look = p.look, clear = p.stage === stage ? p.clear : stage === "in" || stage === "out" || stage === "push" ? 0 : 1e9;
+      p.stage = stage; p.stand = r[1]!; FIGURES.forEach((k, i) => { p[k] = r[4 + i]!; }); const bits = r[r.length - 1]!; p.beacon = !!(bits & 1); p.strobe = !!(bits & 2); p.landing = !!(bits & 4); p.called = false; p.clear = clear; p.look = clear ? look : 0;
+      p.way = stage === "push" || stage === "start" ? st.push : stage === "out" ? st.out : stage === "in" ? st.in : null;
+      for (let t = Math.min(3, late); t > 1e-3 && (p.stage as Stage) !== "gone"; t -= 0.05) this.move(p, Math.min(0.05, t));
+    }
+  }
+  /** its wheels on the ground (or as good as) */
+  onGround(p: Plane): boolean { return p.y - this.flat(p.x, p.z) < 0.6; }
+  /** One of them is somebody else's now: out of the traffic. */
+  lost(id: number): void { const i = this.planes.findIndex(p => p.id === id && p.stage !== "yours"); if (i >= 0) { if (this.lining === id) this.lining = 0; this.planes.splice(i, 1); } }
 
   // ---- who goes when ------------------------------------------------------------------------------------
   private plan(): void {
@@ -268,7 +315,7 @@ export class Ops {
     const come = () => {
       if (this.yoursOn(ARRIVE, 9000)) return false;
       if (this.lastIn < 95 || planes.filter(p => p.stage !== "climb").length > this.want()) return false;
-      const taken = new Set(planes.filter(p => p.stage !== "yours" || this.yours?.atStand).map(p => p.stand)), open = all.map((_, i) => i).filter(i => !taken.has(i) && all[i]!.moves).sort(() => this.rnd() - 0.5);
+      const taken = new Set(planes.filter(p => p.stage !== "yours" || this.yours?.atStand).map(p => p.stand)); for (const i of this.held) taken.add(i); const open = all.map((_, i) => i).filter(i => !taken.has(i) && all[i]!.moves).sort(() => this.rnd() - 0.5);
       // (the terminal that's emptiest just now, and the gates seen from inside a terminal before all)
       const share = new Map<Place, number>(); for (const k of ["t1", "t2", "t4", "t5", "cargo"] as const) { const l = all.filter(s => placeOf(s.name) === k); share.set(k, l.filter(s => taken.has(all.indexOf(s))).length / l.length / FULL[k]!); }
       open.sort((a, b) => share.get(placeOf(all[a]!.name))! - share.get(placeOf(all[b]!.name))!);

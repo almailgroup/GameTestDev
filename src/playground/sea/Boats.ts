@@ -45,6 +45,8 @@ type Phase = "none" | "to" | "on" | "sail" | "off" | "fish" | "back";
 /** where on the deck it's fished from, and where the box goes (the boat's frame; none: it can't be, astride) */
 export const FISHES: Partial<Record<BoatKind, { at: V3; box: V3 }>> = { speedboat: { at: [0, 0, -1.45], box: [0.62, 0, -1.75] }, skiff: { at: [0, 0, -1.5], box: [0.52, 0, -1.0] }, /* (amidships by the port rail: over the poop there's the awning) */ dhow: { at: [1.3, 0.78, -0.55], box: [1.5, 0.78, -1.5] } };
 interface Body3 { b: ReturnType<PhysicsWorld["addBoxes"]> }
+/** another player's boat, as he told of it: `up`, how high it rides over the sea there */
+export interface LentBoat { helm: boolean; x: number; z: number; up: number; q: [number, number, number, number]; v: [number, number, number]; steer: number; turned: number }
 export interface Boat {
   berth: Berth; kind: BoatKind; spec: BoatSpec; model: BoatModel; draw: BoatDraw | null; body: Body3 | null;
   /** as it's drawn; at the last step but one */
@@ -52,6 +54,7 @@ export interface Boat {
   /** on its own water now, step by step (else only put on it) */ live: boolean; away: boolean; wheel: number; far: number;
   /** lying at its lines it's hardly moving: what's solid by it as it was last felt, and how many frames ago */ felt: Fend[]; since: number;
   /** it sails itself */ pilot?: Sailing;
+  /** another player has it (playing online): how it goes; `helm`, he's aboard */ lent?: LentBoat | null; trail?: { wake: Wake; owed: { mist: number; jet: number } };
 }
 /** how each is seen from behind */
 const SEEN: Record<BoatKind, CamPlace> = { speedboat: { back: 9.4, over: 1.75, down: 0.2, bow: [0, 1.55, 2.5] }, jetski: { back: 5.7, over: 1.15, down: 0.2, bow: [0, 1.02, 0.95] }, skiff: { back: 8.6, over: 1.7, down: 0.21, bow: [0, 1.5, 2.4] }, dhow: { back: 19.5, over: 3.6, down: 0.2, bow: [0.55, 3.4, 5.2] } };
@@ -96,6 +99,19 @@ export class Boats {
   /** the sea as the boats' own steps have it */
   private sea(x: number, z: number): number { return this.o.surface(x, z, this.simT) + (this.phase === "sail" ? this.wake.bump(x, z) : 0); }
 
+  // ---- playing online ---------------------------------------------------------------------------------------------
+  /** The boat of berth `id` is another player's: where he has it, or has left it. */
+  lend(id: string, s: LentBoat): void {
+    const b = this.all.find(q => q.berth.id === id); if (!b || (b === this.boat && this.phase !== "to")) return; if (b === this.boat) { this.phase = "none"; this.boat = null; }
+    if (b.lent) s.turned = b.lent.turned; b.lent = s; b.live = false; b.away = true; b.at.set(s.x, this.o.surface(s.x, s.z, this.o.clock()) + s.up, s.z); b.rot.set(...s.q); b.model.vel.set(...s.v);
+  }
+  /** nobody else's any more: it lies where it was left, till nobody's by (then it's back at its berth) */
+  unlend(id: string): void { const b = this.all.find(q => q.berth.id === id); if (!b?.lent) return; b.lent = null; b.model.vel.set(0, 0, 0); if (b.trail) { b.trail.wake.clear(); b.trail.wake.mesh.removeFromParent(); delete b.trail; } }
+  /** those you've had out, for the others: `mine`, the one whose helm you're at */
+  get out(): { id: string; x: number; z: number; up: number; rot: THREE.Quaternion; mine: boolean; steer: number; vel: THREE.Vector3 }[] { return this.all.filter(b => b.away && !b.lent).map(b => ({ id: b.berth.id, x: b.at.x, z: b.at.z, up: b.at.y - this.o.surface(b.at.x, b.at.z, this.o.clock()), rot: b.rot, mine: b === this.boat && this.aboard, steer: b.model.drive, vel: b.model.vel })); }
+  /** the boat of that berth, for whoever's to be drawn at its helm (null: it isn't drawn) */
+  deckOf(id: string): Boat | null { const b = this.all.find(q => q.berth.id === id); return b?.lent?.helm && b.draw?.ready ? b : null; }
+
   /** aboard, or on the way on or off: the game's other controls are put by */
   /** one's near enough to get on */
   get offering(): boolean { return !!this.near; }
@@ -113,7 +129,7 @@ export class Boats {
   /** What there is to get on, for the game's own prompt (null: none). `free`: nothing else has them. */
   offer(free: boolean): { name: { en: string; ar: string }; at: { x: number; z: number }; r: number; act: () => void } | null {
     this.near = null; const p = this.o.player, me = p.character.root.position; if (!free || this.phase !== "none" || p.active || p.gettingUp > 0) return null; let best = 2.4;
-    for (const b of this.all) { if (b.far > 24 || !b.draw?.ready) continue; const d = this.gap(b, me); if (d < best && Math.abs(me.y - b.at.y) < 2.6 && this.how(b, me)) { best = d; this.near = b; } }
+    for (const b of this.all) { if (b.far > 24 || b.lent || !b.draw?.ready) continue; const d = this.gap(b, me); if (d < best && Math.abs(me.y - b.at.y) < 2.6 && this.how(b, me)) { best = d; this.near = b; } }
     if (!this.near) return null; const n = this.near, l = this.local(n, me, V); l.x = clamp(l.x, -n.spec.beam * 0.42, n.spec.beam * 0.42); l.z = clamp(l.z, -n.spec.length * 0.45, n.spec.length * 0.45); const w = l.applyQuaternion(n.rot).add(n.at); this.spot.x = w.x; this.spot.z = w.z; this.offered.name = n.spec.name; this.offered.act = () => this.begin(n); return this.offered;
   }
   /** whether what the world asks (`text`) is to get on one of these */
@@ -148,6 +164,7 @@ export class Boats {
     const now = o.clock(); if (!(Math.abs(this.simT - now) < 0.12)) this.simT = now; const t0 = this.simT; let after = t0, woke = false; this.fleet?.steer(dt, b => this.onIt(b, me));
     for (const b of this.every) {
       if (!b.draw) continue; const m = b.model, mine = b === this.boat; this.simT = t0;
+      if (b.lent) { const l = b.lent; b.wheel += (l.turned - b.wheel) * (1 - Math.exp(-dt * 10)); b.draw.set(b.at, b.rot, b.at.distanceTo(eye), b.wheel, l.steer, b.spec.drive.swing, o.mobile ? 0.3 : 0.4); this.solidOf(b, me, dt); continue; }
       if (b.pilot && !b.live) { b.draw.set(b.at, b.rot, b.at.distanceTo(eye), 0, 0, b.spec.drive.swing, o.mobile ? 0.25 : 0.32); continue; }
       if (!b.live) { if (b.far < 110 && (!woke || b.far < 40)) { woke = true; this.wakeUp(b); } else { const y = o.surface(b.at.x, b.at.z, now) - (b.spec.sits ?? 0); b.at.y += (y - b.at.y) * Math.min(1, dt * 1.5); b.draw.set(b.at, b.rot, b.at.distanceTo(eye), 0, 0, b.spec.drive.swing, o.mobile ? 0.3 : 0.4); continue; } }
       else if (b.far > 130 && !mine && !b.pilot) { b.live = false; continue; }
@@ -174,7 +191,7 @@ export class Boats {
       const far = b.kind === "dhow" ? reach * 1.7 : reach;
       if (b.draw && b.far > far + 40 && b !== this.boat) { b.draw.dispose(); b.draw = null; b.live = false; this.unsolid(b); n--; }
       // (left somewhere, and nobody by: back at its berth by the time anyone looks)
-      if (b.away && b !== this.boat && b.far > 420 && Math.hypot(b.berth.x - me.x, b.berth.z - me.z) > 420) { b.away = false; b.at.set(b.berth.x, 0, b.berth.z); b.rot.setFromAxisAngle(UP, b.berth.yaw); b.live = false; }
+      if (b.away && !b.lent && b !== this.boat && b.far > 420 && Math.hypot(b.berth.x - me.x, b.berth.z - me.z) > 420) { b.away = false; b.at.set(b.berth.x, 0, b.berth.z); b.rot.setFromAxisAngle(UP, b.berth.yaw); b.live = false; }
       if (!b.draw && b.far < far && n < most) { let nearer = 0; for (const q of this.all) if (q.far < b.far) nearer++; if (nearer < most && this.shapes.ready(b.kind, b.berth.look) && !one) { one = true; b.draw = new BoatDraw(this.shapes, b.kind, b.berth.look); o.scene.add(b.draw.root); n++; } }
       else if (b.draw && n >= most && b !== this.boat && b.far > 60) { let nearer = 0; for (const q of this.all) if (q !== b && q.far < b.far) nearer++; if (nearer >= most) { b.draw.dispose(); b.draw = null; b.live = false; this.unsolid(b); n--; } }
     }
@@ -360,6 +377,7 @@ export class Boats {
   // ---- the water it moves -----------------------------------------------------------------------------------------------
   private trail(dt: number): void {
     const mine = this.aboard ? this.boat : null; if (mine?.draw) this.foam(mine, dt, this.wake, this.owed, this.o.mobile ? 0.45 : 1); else this.wake.update(dt, null, null);
+    for (const b of this.all) if (b.lent && b.draw?.ready) { if (!b.trail) { if (Math.hypot(...b.lent.v) < 1) continue; b.trail = { wake: new Wake(this.o.mobile ? 14 : 24, (x, z) => this.o.surface(x, z, this.o.clock())), owed: { mist: 0, jet: 0 } }; this.o.scene.add(b.trail.wake.mesh); } this.foam(b, dt, b.trail.wake, b.trail.owed, b.far < 90 ? (this.o.mobile ? 0.2 : 0.6) : 0); }
     // (the others': coarser, no drops but close by, and further off looked after every third frame)
     if (this.fleet) for (const b of this.fleet.boats) { const p = b.pilot!; if (!b.draw?.ready) continue; const w = this.fleet.trail(b); if (!w) continue; p.tick++; p.late += dt; if (b.far > 170 && p.tick % 3) continue; this.foam(b, p.late, w, p.owed, b.far < 80 ? (this.o.mobile ? 0.15 : 0.45) : 0); p.late = 0; }
     if (this.fleet) for (const b of this.fleet.big) if (b.draw) { const w = this.fleet.trail(b); if (w) this.foam(b, dt, w, b.pilot!.owed, b.far < 90 ? (this.o.mobile ? 0.3 : 0.8) : 0); }
@@ -390,7 +408,7 @@ export class Boats {
   }
   private readonly feds = new Map<Boat, { key: Boat; to: Fed; far: number }>(); private readonly fed: { key: Boat; to: Fed; far: number }[] = []; private sailing = 0;
   /** one that's not on its own water, as its wake takes it */
-  private afar(b: Boat): typeof this.stood { const s = this.stood, v = b.pilot!.v; s.ahead = s.speed = v; s.turning = b.pilot!.turning; s.planing = b.spec.hump ? clamp((v / b.spec.hump - 1.05) / 0.9, 0, 1) : 0; s.engine = clamp(v / b.spec.top + 0.1, 0, 0.9); return s; }
+  private afar(b: Boat): typeof this.stood { const s = this.stood, v = b.lent ? Math.hypot(b.lent.v[0], b.lent.v[2]) : b.pilot!.v; s.ahead = s.speed = v; s.turning = b.pilot?.turning ?? 0; s.planing = b.spec.hump ? clamp((v / b.spec.hump - 1.05) / 0.9, 0, 1) : 0; s.engine = clamp(v / b.spec.top + 0.1, 0, 0.9); return s; }
   private readonly stood = { ahead: 0, speed: 0, turning: 0, planing: 0, engine: 0, bite: 1, wet: 1, drive: 0 };
   /** down hard: water out from under it on both sides */
   private burst(b: Boat, k: number): void { const n = Math.round((this.o.mobile ? 6 : 14) * (0.4 + k)), m = b.model; for (let i = 0; i < n; i++) { const side = i % 2 ? 1 : -1, t = 0.45 + Math.random() * 0.35; W.set(side * this.half(b, t), 0, (t - 0.5) * b.spec.length).applyQuaternion(b.rot).add(b.at); D.set(side, 0, 0).applyQuaternion(b.rot); const out = (1.6 + 3 * Math.random()) * (0.6 + k); this.spray.throw(W.x, this.o.surface(W.x, W.z, this.o.clock()) + 0.05, W.z, D.x * out + m.vel.x * 0.7, (1 + 2 * Math.random()) * (0.6 + k), D.z * out + m.vel.z * 0.7, 0.16 + 0.24 * Math.random(), 0.6 + 1.5 * Math.random(), 0.5, 0.6 + 0.5 * Math.random()); } }

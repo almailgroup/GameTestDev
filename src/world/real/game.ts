@@ -4,6 +4,7 @@ import { Battery, EVERY, FIRST_EVERY, launchEntries, LaunchPanel, newSeed } from
 import { aimGrid, CELL, Desert, mayAim } from "./military/desert";
 import { RocketCams } from "./military/RocketCams";
 import { Together } from "./together";
+import { SharedCraft } from "./shared";
 import { Himars, HOW_MANY, type HimarsWorld } from "./military/Himars";
 import { RadarWarning } from "./military/RadarWarning";
 import { Retaliation } from "./military/Retaliation";
@@ -756,7 +757,7 @@ export async function startReal(s: Shared): Promise<void> {
 wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz); if (d < 1e-3) return null; const n = { x: dx / d, y: dy / d, z: dz / d }, h = probe.cast(a, n, d); return h === null ? null : { x: a.x + n.x * h, y: a.y + n.y * h, z: a.z + n.z * h }; },
     sea: (x, z) => rw.coastAt(x, z) < 0 && rw.heightAt(x, z) < SEA + 0.05,
     fright: (x, z, r) => { for (const w of crowd.people) { const p = w.c.root.position, dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d < r) crowd.scare(w, p.x + dx / (d || 1) * 25, p.z + dz / (d || 1) * 25, x, z); } },
-    sound: { cannon: (on, rate) => sound.jetCannon(on, rate), let: arm => sound.jetLets(arm === "missile"), blast: (x, y, z, k) => sound.jetBlast(x, y, z, k) },
+    sound: { cannon: (on, rate) => sound.jetCannon(on, rate), let: arm => sound.jetLets(arm === "missile"), blast: (x, y, z, k) => sound.jetBlast(x, y, z, k), far: (x, z) => sound.rifle(x, z) },
   }) : null;
   const fly = planes ? new Fly({
     arms: () => firing, jets: () => airForce, strips: airForce ? [false, true].map(back => { const R = FIELD.runway, [a, b] = back ? [R.b, R.a] : [R.a, R.b]; return { name: R.names[back ? 1 : 0]!, x: a.x, z: a.z, y: FIELD.top, yaw: Math.atan2(b.x - a.x, b.z - a.z), length: R.length, width: R.width }; }) : [],
@@ -824,7 +825,9 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
   })) : null;
 
   // the others, playing online
-  const playing = startPlaying({ scene, stage, assets, phone: quality.mobile, say: t => hud.toast(t), body: () => player.character, car: () => drive.shown, away: () => (fly?.aboard ? fly.at : boats?.aboard ? boats.at : null) });
+  const playing = startPlaying({ scene, stage, assets, phone: quality.mobile, say: t => hud.toast(t), body: () => player.character, car: () => drive.shown, away: () => craft?.mine() ?? (fly?.aboard ? fly.at : boats?.aboard ? boats.at : null), helm: m => craft?.helmOf(m) ?? null, horn: (x, z) => sound.play("horn", x, z, 1, 0.55) });
+  // … the planes, jets and boats they have, the air force and the airport the same for everybody (shared.ts)
+  const craft: SharedCraft | null = playing ? new SharedCraft({ session: playing.session, airForce, planes, firing, fly: () => fly, boats: () => boats }) : null;
   if (playing && mapScreen) { const was = mapScreen.marksNow; mapScreen.marksNow = () => [...was?.() ?? [], ...playing.others.places.map(p => ({ x: p.x, z: p.z, player: p.name }))]; }
 
   // the menu (P): the viewpoints, photo mode, the settings, the controls
@@ -913,6 +916,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
       get: () => ({ hour: env.timeOfDay, day: env.dayMinutes, weather: env.weather }),
       put: s => { const w = WEATHER as Record<string, unknown>; if (Math.abs(env.timeOfDay - s.hour) > 0.004) env.timeOfDay = s.hour; env.dayMinutes = Math.max(0, Math.min(1440, s.day)); options.forNow("world.day", env.dayMinutes); if (Object.hasOwn(w, s.weather)) { env.weather = s.weather as typeof env.weather; options.forNow("world.weather", env.weather); } },
     } });
+    it.other = (w, at, from) => { craft?.told(w, at, from); };
     sky.changed = () => it.skyChanged(); for (const k of ["world.day", "world.weather"] as const) options.on(k, () => it.skyChanged());
   }
   const sendRockets = (x: number, z: number): void => { if (!himars) return; const n = himars.many, seed = newSeed(); if (himars.fire(x, z, undefined, seed) === "ok") { together?.fired(x, z, n, seed); if (!fly?.aboard && !boats?.aboard) { if (!cams?.active) openCams(); } hud.toast(`HIMARS: ${n === 1 ? "one rocket" : `${n} rockets`} to a target ${(Math.hypot(x - STANDS.x, z - STANDS.z) / 1000).toFixed(0)} km away`); } };
@@ -1312,15 +1316,17 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     stepOnce = false;
     const animDt = paused ? steps * STEP : dt;
     fly?.frame(animDt);
-    planes?.update(animDt, camera, pipeline.renderHeight, bodies);
-    airForce?.update(animDt, camera, pipeline.renderHeight, bodies, fly?.jet ?? null);
+    // (playing online it all goes on while you're in the menu)
+    const goes = together?.on ? Math.min(real, 1) : animDt; craft?.update(Math.min(real, 1));
+    planes?.update(goes, camera, pipeline.renderHeight, craft?.about(bodies) ?? bodies);
+    airForce?.update(goes, camera, pipeline.renderHeight, bodies, fly?.jet ?? null);
     const seenDt = cams?.active && !paused ? raw * timeScale : animDt;
     const launches = (a: number, b: number): void => { if (samDrill) { samDrill.tick(); for (const d of samDrill.all) d.update(a, camera, pp); } himars?.update(b, camera, pp); answer?.update(b, camera, pp); };
     if (!together?.advance(d => launches(d, d))) launches(animDt, seenDt);
     if (together?.on && !photoOn && (askSky -= real) <= 0) { askSky = 0.5; together.sky(); }
     if (samDrill) sound.drills = samDrill.all.map(d => d.heard);
     if (himars) { cams?.write(!paused && !phone.out && !photoOn && !arrival.busy); if (answer) { radar!.write(real, answer.tracks, answer.got, !paused && !phone.out && !photoOn && !arrival.busy); } sound.drills = [...sound.drills, answer?.heard ?? null, ...himars.heard]; }
-    if (firing && fly) { const t = fly.trigger(); firing.update(seenDt, fly.jet, t.pressed && !paused, t.held); }
+    if (firing && fly) { const t = fly.trigger(); firing.update(together?.on ? raw : seenDt, fly.jet, t.pressed && !paused, t.held && !paused); }
     // running into people knocks them about
     if (!player.active && !paused && !drive.driving && !riding) {
       const hit = crowd.barge(pp, _barge.set(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);

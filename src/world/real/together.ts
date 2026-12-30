@@ -24,6 +24,8 @@ const num = (v: unknown): v is number => typeof v === "number" && Number.isFinit
 export class Together {
   private last = 0; private period = -1; private every_ = 0; private on_ = false; private solo = 0;
   private readonly waiting: { at: number; run: () => void }[] = []; private readonly answered = new Set<number>();
+  /** what else is told of: planes, boats, what they let go (shared.ts) */
+  other: ((w: Record<string, unknown>, at: number, from: Mate | null) => void) | null = null;
   constructor(private readonly o: TogetherNeeds) {
     const s = o.session; s.onDo = (w, at, from) => this.told(w, at, from); s.onWorld = k => this.world(k, true); s.onJoined = () => this.joined();
   }
@@ -74,6 +76,7 @@ export class Together {
     else if (w.k === "raid" && answer && ok && (many === 1 || many === 2)) when(() => { if (this.answered.has(seed)) return; this.answered.add(seed); answer.landed(x, z, { seed, many }); });
     else if (w.k === "sam" && battery && num(seed) && (many === 1 || many === 2) && LAUNCHERS.some(l => l.name === site)) when(() => { if (battery.launch(site as string, { many, seed }) === "ok") say(`${who} is launching from Patriot launcher ${(site as string).slice(1)}`); });
     else if (w.k === "back" && battery) when(() => { battery.cancel(String(site), true); });
+    else this.other?.(w, at, from);
   }
 
   /**

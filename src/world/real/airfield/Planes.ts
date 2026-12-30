@@ -26,6 +26,8 @@ export interface PlaneHeard { id: number; x: number; y: number; z: number; thrus
 const REACH = 14000, NEAR = 190, FINE = 170, MID = 520, SOLID = 80;
 /** the most drawn whole at once; the most paints kept whole */
 const MOST = { computer: 7, phone: 4 }, WHOLE = 4;
+/** room kept for more than the airport's own: other players' */
+const ROOM = 24;
 
 export const LAMP_VERT = /* glsl */ `
 attribute vec4 aLamp;
@@ -100,6 +102,10 @@ export class Planes {
   private readonly _heard: PlaneHeard[] = [];
   /** the bridges and the ground crew's vehicles round them */
   apron: Apron | null = null;
+  /** the airport's going on (you're near enough to it) */
+  running = false;
+  /** the planes other players are flying, or have left standing (playing online): drawn like the rest, wherever they are */
+  readonly guests: Plane[] = [];
   /** seen from its own flight deck: its outside isn't drawn */
   within: Plane | null = null;
 
@@ -111,15 +117,18 @@ export class Planes {
   /** The planes with their engines running, for the sound. */
   get heard(): readonly PlaneHeard[] {
     this._heard.length = 0;
-    if (this.stats.ready && this.group.visible) for (const p of this.ops!.planes) if (p.thrust > 0.02 && p.stage !== "yours") this._heard.push({ id: p.id, x: p.x, y: p.y + 4, z: p.z, thrust: p.thrust, speed: p.speed, airborne: p.stage === "climb" || p.stage === "approach" });
+    if (this.stats.ready && this.group.visible) for (const p of this.everyone) if (p.thrust > 0.02 && p.stage !== "yours") this._heard.push({ id: p.id, x: p.x, y: p.y + 4, z: p.z, thrust: p.thrust, speed: p.speed, airborne: p.stage === "climb" || p.stage === "approach" });
     return this._heard;
   }
+
+  private get everyone(): readonly Plane[] { return this.guests.length ? [...this.ops!.planes, ...this.guests] : this.ops!.planes; }
 
   /** Each frame: `dt` 0 while the game's paused; `bodies` whoever a taxiing plane should stop for (and might be walked into by). */
   update(dt: number, camera: THREE.PerspectiveCamera, viewHeight: number, bodies: readonly { x: number; z: number }[]): void {
     const eye = camera.position, away = Math.hypot(Math.max(FIELD_BOX.x0 - eye.x, eye.x - FIELD_BOX.x1, 0), Math.max(FIELD_BOX.z0 - eye.z, eye.z - FIELD_BOX.z1, 0));
     const mine = this.ops?.yours?.flown ? this.ops.yours.plane : null, far = away >= REACH;
-    this.group.visible = !far || !!mine;
+    this.running = !far && this.warmth >= 900 && !!this.ops;
+    this.group.visible = !far || !!mine || this.guests.length > 0;
     if (!this.group.visible) { for (const id of this.solids.keys()) this.unsolid(id); this.apron?.hide(); return; }
     if (!this.asked) { this.asked = true; this.set(); }
     // (a working day already under way when you first see it: a little of it worked through each frame)
@@ -138,10 +147,10 @@ export class Planes {
     this.shade!.clear(); this.pool!.clear();
     let lamp = 0;
     // (away from the airport there's only the one the player's flying)
-    for (const p of this.ops.planes) if (!far || p === mine) lamp = this.pose(p, dt, eye, bodies, lamp); else this.unsolid(p.id);
+    const guests = this.guests; for (const p of this.everyone) if (!far || p === mine || guests.includes(p)) lamp = this.pose(p, dt, eye, bodies, lamp); else this.unsolid(p.id);
     for (const k of this.kinds.values()) if (k) for (const m of [k.mid, k.far]) { m.visible = m.count > 0; if (m.count) { this.stats.drawn++; part(m.instanceMatrix, m.count * 16); part(m.geometry.getAttribute("aSheet") as THREE.InstancedBufferAttribute, m.count); } }
     this.shade!.done(); this.pool!.done();
-    for (const id of this.solids.keys()) if (!this.ops.planes.some(p => p.id === id)) this.unsolid(id);
+    for (const id of this.solids.keys()) if (!this.everyone.some(p => p.id === id)) this.unsolid(id);
     const g = this.lamps!.geometry; g.setDrawRange(0, lamp);
     for (const n of ["position", "aLamp", "aAim"]) { const a = g.getAttribute(n) as THREE.BufferAttribute; part(a, lamp * a.itemSize); }
     this.smoke!.update(ENV.time.value, ENV.dust.value.x * 2.5, ENV.dust.value.y * 2.5);
@@ -152,13 +161,13 @@ export class Planes {
   private set(): void {
     const { mobile, base } = this.o;
     this.bare = bareOf(); this.pile = new Pile(PAINTS.length, mobile ? 512 : 1024, base); this.many = manyOf(this.pile);
-    const g = new THREE.BufferGeometry(), n = (this.most + 10) * LAMPS;
+    const g = new THREE.BufferGeometry(), n = (this.most + ROOM) * LAMPS;
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute("aLamp", new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage)); g.setAttribute("aAim", new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage));
     const mat = new THREE.ShaderMaterial({ vertexShader: LAMP_VERT, fragmentShader: LAMP_FRAG, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...this.u }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
     mat.uniforms.uScale = this.u.uScale; mat.uniforms.uDay = this.u.uDay;
     this.lamps = new THREE.Points(g, mat); this.lamps.frustumCulled = false; this.lamps.renderOrder = 7; this.lamps.name = "plane lamps"; this.group.add(this.lamps);
     this.smoke = new TyreDust(this.group, mobile ? 40 : 90); this.shadeTex = shades();
-    this.shade = new Flats(this.most + 10, 2, { color: 0x000000 }, this.shadeTex); this.pool = new Flats(16, 3, { color: 0xfff0d8, map: beam(), blending: THREE.AdditiveBlending }, null);
+    this.shade = new Flats(this.most + ROOM, 2, { color: 0x000000 }, this.shadeTex); this.pool = new Flats(16, 3, { color: 0xfff0d8, map: beam(), blending: THREE.AdditiveBlending }, null);
     this.shade.mesh.name = "planes' shadows"; this.group.add(this.shade.mesh, this.pool.mesh);
     void this.o.compile?.(this.lamps).catch(() => { /* (made as it's drawn, then) */ });
   }
@@ -171,8 +180,8 @@ export class Planes {
       const cast = !this.o.mobile, many = (l: Lod): THREE.InstancedMesh => {
         // (a geometry of its own, sharing the corners: the sheet each one's painted from goes with it)
         const g = new THREE.BufferGeometry(), full = l.full; for (const n of ["position", "normal", "uv", "color", "aSurf"]) g.setAttribute(n, full.getAttribute(n)); g.setIndex(full.getIndex()); g.boundingSphere = full.boundingSphere;
-        g.setAttribute("aSheet", new THREE.InstancedBufferAttribute(new Float32Array(this.most + 10), 1).setUsage(THREE.DynamicDrawUsage));
-        const q = new THREE.InstancedMesh(g, this.many!, this.most + 10); q.instanceMatrix.setUsage(THREE.DynamicDrawUsage); q.count = 0; q.frustumCulled = false; q.name = `planes ${t}`; this.group.add(q); return q;
+        g.setAttribute("aSheet", new THREE.InstancedBufferAttribute(new Float32Array(this.most + ROOM), 1).setUsage(THREE.DynamicDrawUsage));
+        const q = new THREE.InstancedMesh(g, this.many!, this.most + ROOM); q.instanceMatrix.setUsage(THREE.DynamicDrawUsage); q.count = 0; q.frustumCulled = false; q.name = `planes ${t}`; this.group.add(q); return q;
       };
       const k: Kind = { model: m, mid: many(m.mid), far: many(m.far), spare: [], fine: "no" }; k.mid.castShadow = cast; k.mid.receiveShadow = cast;
       (this.shadeTex!.image.data as Uint8Array).set(m.shade, TYPE_IDS.indexOf(t) * SHADOW * SHADOW); this.shadeTex!.needsUpdate = true;
@@ -202,8 +211,8 @@ export class Planes {
   /** which are drawn whole: the player's, those in the air or on the runway, and the nearest */
   private choose(eye: THREE.Vector3, mine: Plane | null, far: boolean): void {
     const list: { p: Plane; d: number }[] = [], room = this.o.mobile ? MOST.phone : MOST.computer;
-    for (const p of this.ops!.planes) {
-      if (far && p !== mine) continue;
+    for (const p of this.everyone) {
+      if (far && p !== mine && !this.guests.includes(p)) continue;
       const d = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z), up = p.stage === "climb" || p.stage === "approach" || p.stage === "roll" || p.stage === "rollout";
       if (p === mine) list.push({ p, d: -1 }); else if (d < NEAR + (this.shown.has(p.id) ? 25 : 0)) list.push({ p, d }); else if (up && d < 6000) list.push({ p, d: 500 + d });
     }

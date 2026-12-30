@@ -30,8 +30,11 @@ export interface JetHeard { id: number; type: JetId; x: number; y: number; z: nu
 type Stage = "stand" | "start" | "out" | "line" | "air" | "in" | "stop" | "yours" | "away";
 export interface Craft {
   readonly n: number; readonly id: JetId; readonly stand: MilStand; stage: Stage; at: Moment; canopy: number; /** engines turning, 0 … 1 */ spin: number;
-  jet: Jet | null; stores: THREE.Object3D | null; body: Body | null; vx: number; vy: number; vz: number; landed: number; crew: THREE.Object3D | null; level: "near" | "mid" | "far" | null; /** where it belongs, and is */ home: boolean; back: number; /** what it's wringing out of the air (Condensation.ts) */ mist: { wings: number; ropes: number; cone: number };
+  jet: Jet | null; stores: THREE.Object3D | null; body: Body | null; vx: number; vy: number; vz: number; landed: number; crew: THREE.Object3D | null; level: "near" | "mid" | "far" | null; /** where it belongs, and is */ home: boolean; back: number; /** another player has it (playing online) */ lent: boolean; /** what it's wringing out of the air (Condensation.ts) */ mist: { wings: number; ropes: number; cone: number };
 }
+/** another player's jet, as he told of it */
+export interface Lent { flown: boolean; x: number; y: number; z: number; q: [number, number, number, number]; v: [number, number, number]; thrust: number; burner: number; gear: number; g: number; running: boolean; ground: boolean }
+const NOBODY: readonly { x: number; z: number }[] = [];
 interface Flight { plan: Sortie; crafts: Craft[]; track: Track; out: Taxi[]; back: Taxi[]; done: boolean[]; /** when the first comes up to the runway */ enter: number; /** when each sets off, and when all are on the runway */ go: number[]; line: number; t: number; pace: number; wait: number[]; every: number }
 
 /** how far off each way of drawing it reaches, m; and how far they're drawn at all */
@@ -56,7 +59,7 @@ export class AirForce implements JetStand {
 
   constructor(private readonly o: AirForceOptions) {
     this.group.name = "jets"; o.scene.add(this.group);
-    const stand = (name: string) => STANDS.find(s => s.name === name)!, add = (id: JetId, name: string) => { const s = stand(name), at = moment(); this.crafts.push({ n: this.crafts.length + 1, id, stand: s, stage: "stand", at, canopy: 0, spin: 0, jet: null, stores: null, body: null, vx: 0, vy: 0, vz: 0, landed: 1e9, crew: null, level: null, home: true, back: 0, mist: { wings: 0, ropes: 0, cone: 0 } }); this.park(this.crafts[this.crafts.length - 1]!); };
+    const stand = (name: string) => STANDS.find(s => s.name === name)!, add = (id: JetId, name: string) => { const s = stand(name), at = moment(); this.crafts.push({ n: this.crafts.length + 1, id, stand: s, stage: "stand", at, canopy: 0, spin: 0, jet: null, stores: null, body: null, vx: 0, vy: 0, vz: 0, landed: 1e9, crew: null, level: null, home: true, back: 0, lent: false, mist: { wings: 0, ropes: 0, cone: 0 } }); this.park(this.crafts[this.crafts.length - 1]!); };
     for (const s of SORTIES) for (const n of s.stands) add(s.id, n);
     for (const s of STANDING) add(s.id, s.stand);
     // (one of a kind with its canopy left up, here and there)
@@ -67,6 +70,23 @@ export class AirForce implements JetStand {
     const mat = new THREE.ShaderMaterial({ vertexShader: LAMP_VERT, fragmentShader: LAMP_FRAG, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
     mat.uniforms.uScale = this.u.uScale; mat.uniforms.uDay = this.u.uDay; this.lamps = new THREE.Points(g, mat); this.lamps.frustumCulled = false; this.lamps.renderOrder = 7; this.lamps.name = "jets' lamps"; this.group.add(this.lamps);
   }
+
+  // ---- playing online: the same for everybody -----------------------------------------------------------------------------------------
+  /** the time everybody has, s (null: your own). By it alone the sorties go: nobody on the ground is waited for, or some would be behind the others */
+  time_: (() => number) | null = null; private shared = false;
+  /** all of them where they belong, those that fly started again from where they ought to be */
+  private afresh(): void { for (const f of this.flights) for (const c of f.crafts) if (c.home && !c.lent && c.stage !== "yours") this.park(c); this.flights.length = 0; this.flown_.clear(); }
+  /** Craft `n` is another player's: `s`, how he's flying it; or where he's left it standing; or it's just not here. */
+  lend(n: number, s: Lent | null, dt = 0): void {
+    const c = this.crafts.find(q => q.n === n); if (!c || c.stage === "yours") return; c.lent = true; c.home = false; c.back = 1e9; if (!s) { if (c.stage !== "away") { this.drop(c); c.stage = "away"; } return; }
+    const a = c.at, was = c.stage; E.setFromQuaternion(Q.set(...s.q), "YXZ"); const yaw = E.y, roll = E.z, k = dt > 0 ? 1 - Math.exp(-dt * 5) : 1, turn = Math.atan2(Math.sin(yaw - a.yaw), Math.cos(yaw - a.yaw));
+    a.x = s.x; a.y = s.y; a.z = s.z; a.pitch = -E.x; a.roll = roll; if (dt > 0) a.rate += (turn / dt - a.rate) * k; a.yaw = yaw; a.speed = Math.hypot(...s.v); a.thrust = s.thrust; a.burner = s.burner; a.gear = s.gear; a.g = s.g; a.flap = s.gear > 0.5 && s.running ? 0.5 : 0; [c.vx, c.vy, c.vz] = s.v;
+    c.spin = s.running ? 1 : 0; c.canopy = s.flown ? Math.max(0, c.canopy - dt / 2.6) : 1; c.stage = !s.flown ? "stand" : s.ground ? "line" : "air"; if (was === "air" && c.stage === "line") c.landed = 0; else c.landed += dt;
+  }
+  /** nobody else's any more: back where it belongs */
+  unlend(n: number): void { const c = this.crafts.find(q => q.n === n); if (!c?.lent) return; c.lent = false; this.drop(c); this.park(c); }
+  /** those you've had out of their stands: as they are now, for the others */
+  get yours(): readonly Craft[] { return this.crafts.filter(c => !c.home && !c.lent); }
 
   // ---- what they do ------------------------------------------------------------------------------------------------------------------
   private park(c: Craft): void { const s = c.stand; c.home = true; Object.assign(c.at, { x: s.x, y: FIELD.top, z: s.z, yaw: s.yaw, pitch: 0, roll: 0, speed: 0, thrust: 0, burner: 0, gear: 1, flap: 0, g: 1, rate: 0 }); c.stage = "stand"; c.vx = c.vy = c.vz = 0; c.spin = 0; }
@@ -84,7 +104,7 @@ export class AirForce implements JetStand {
     for (const plan of SORTIES) {
       const track = this.track(plan); if (!track) continue; const k = Math.floor((this.clock - plan.first) / plan.every); if (k < 0 || this.flown_.get(plan) === k) continue;
       if (this.flights.some(f => f.plan === plan)) continue;
-      const since = this.clock - plan.first - k * plan.every, crafts = this.crafts.filter(c => c.id === plan.id && plan.stands.includes(c.stand.name) && c.stage === "stand" && c.home); if (!crafts.length) continue;
+      const since = this.clock - plan.first - k * plan.every, crafts = this.crafts.filter(c => c.id === plan.id && plan.stands.includes(c.stand.name) && c.stage === "stand" && c.home && !c.lent); if (!crafts.length) continue;
       const heavy = crafts[0]!.stand.size === "heavy", pair = crafts.length > 1, out = crafts.map((c, i) => taxiOut(c.stand.name, c.stand.yaw, heavy, pair ? (i ? APART : -APART) : 0)), longest = Math.max(...out.map((w, i) => w.time - i * 9));
       // (each sets off so as to be at the runway nine seconds behind the one ahead)
       const go = out.map((w, i) => SPOOL + longest + i * 9 - w.time), line = SPOOL + longest + (out.length - 1) * 9 + 7;
@@ -101,10 +121,10 @@ export class AirForce implements JetStand {
   private busy(f: Flight): boolean { return this.flights.some(g => { if (g === f) return false; const last = g.crafts.length > 1 ? 15 : 0, u = g.t - g.line; return (g.t > g.enter + 2 && u < g.track.off + 12) || (u > g.track.on - 75 && u < g.track.time + last + 22); }); }
   private fly(f: Flight, dt: number, bodies: readonly { x: number; z: number }[]): boolean {
     // someone in front of one that's taxiing out: they all wait
-    const going = f.crafts.filter(c => c.stage === "out" && this.blocked(c, bodies)).length > 0; const held = going || Math.abs(f.t - f.enter) < 2 && this.busy(f); f.pace += ((held ? 0 : 1) - f.pace) * Math.min(1, dt * 1.4); if (held && f.pace < 0.02) f.pace = 0;
-    f.t += dt * (f.t < f.line ? f.pace : 1); let left = 0;
+    if (this.shared) bodies = NOBODY; const going = f.crafts.filter(c => c.stage === "out" && this.blocked(c, bodies)).length > 0; const held = going || Math.abs(f.t - f.enter) < 2 && this.busy(f); f.pace += ((held ? 0 : 1) - f.pace) * Math.min(1, dt * 1.4); if (held && f.pace < 0.02) f.pace = 0;
+    f.t += dt * (f.t < f.line ? f.pace : 1); if (this.shared) f.t = this.clock - f.plan.first - f.every * f.plan.every; let left = 0;
     f.crafts.forEach((c, i) => {
-      if (f.done[i]) return; left++;
+      if (f.done[i]) return; if (c.lent) { f.done[i] = true; return; } left++;
       const px = c.at.x, py = c.at.y, pz = c.at.z, t = f.t, u = t - f.line; let jump = false;
       if (t < f.go[i]!) { this.sit(c); c.stage = "start"; const k = t - (f.go[i]! - SPOOL); c.canopy = 1 - ease((k - 4) / 6); if (k < 0) c.canopy = 1; c.spin = ease((k - 2) / 18); c.at.thrust = 0.08 * c.spin; }
       else if (t < f.line) { along(f.out[i]!, t - f.go[i]!, c.at); c.stage = t - f.go[i]! >= f.out[i]!.time ? "line" : "out"; c.spin = 1; c.canopy = 0; c.at.flap = 0.5 * ease((t - f.go[i]! - 20) / 8);
@@ -118,7 +138,7 @@ export class AirForce implements JetStand {
           const tuck = ease((q - f.track.off - 3) / 12), apart = 1 - ease((u - (f.track.on - 185)) / 60), wide = JETS[c.id].size[0] * 0.5 + (c.id === "a10" ? 16 : 9), off = f.crafts.length < 2 ? 0 : i ? THREE.MathUtils.lerp(APART, wide, tuck) * apart : -APART * (1 - tuck);
           if (off) { const a = c.at, rx = -Math.cos(a.yaw), rz = Math.sin(a.yaw), tilt = tuck * 0.7; a.x += rx * off * Math.cos(a.roll * tilt); a.z += rz * off * Math.cos(a.roll * tilt); a.y += (i ? -off * Math.sin(a.roll * tilt) - 1.6 * tuck * apart : 0); if (a.y < FIELD.top) a.y = FIELD.top;
             // (holding formation's never perfectly still)
-            if (i) { const w = tuck * apart, s = this.time + i * 40; a.x += rx * w * 0.5 * Math.sin(s * 0.7); a.z += rz * w * 0.5 * Math.sin(s * 0.7); a.y += w * 0.35 * Math.sin(s * 0.9 + 1); a.roll += w * 0.018 * Math.sin(s * 0.8); } }
+            if (i) { const w = tuck * apart, s = (this.shared ? this.clock % 1e4 : this.time) + i * 40; a.x += rx * w * 0.5 * Math.sin(s * 0.7); a.z += rz * w * 0.5 * Math.sin(s * 0.7); a.y += w * 0.35 * Math.sin(s * 0.9 + 1); a.roll += w * 0.018 * Math.sin(s * 0.8); } }
         } else if (over < f.back[i]!.time) {
           if (over > 2 && this.blocked(c, bodies)) f.wait[i]! += dt;
           const b = f.back[i]!; when(f.track, f.track.time, A);
@@ -144,13 +164,14 @@ export class AirForce implements JetStand {
   // ---- each frame ----------------------------------------------------------------------------------------------------------------------
   /** `dt`: 0 while the game's paused; `bodies`: whoever a taxiing jet should stop for, and might be walked into by */
   update(dt: number, camera: THREE.PerspectiveCamera, viewHeight: number, bodies: readonly { x: number; z: number }[], flown: FlownJet | null = null): void {
+    if (this.time_) { const t = OPENS + this.time_(), by = t - this.clock; if (!this.shared || by < 0 || by > 20) { if (!this.shared || Math.abs(by) > 1) { this.afresh(); this.clock = t; dt = 0; } else dt = 0; } else dt = by; this.shared = true; } else if (this.shared) { this.shared = false; this.clock %= SORTIES[0]!.every * 12; this.clock += OPENS; this.afresh(); }
     this.flown = flown; this.time += dt; this.clock += dt; const eye = camera.position; if (dt > 0 || !this.flights.length) this.launch();
     for (let i = this.flights.length; i--;) if (!this.fly(this.flights[i]!, dt, bodies)) this.flights.splice(i, 1);
     this.u.uScale.value = viewHeight / (2 * Math.tan(camera.fov * Math.PI / 360)); this.u.uDay.value = 0.35 + 0.65 * ENV.night.value;
     this.stats.near = this.stats.drawn = this.stats.up = 0; let k = 0; this.burners.begin(); this.clouds.begin(); this.threads.begin(dt); this.damp = this.o.damp?.() ?? 0.3;
     // (the closest one has its pictures at their sharpest, on a computer)
     let close: Craft | null = null, least = 45; if (!this.o.mobile) for (const c of this.crafts) { const d = Math.hypot(c.at.x - eye.x, c.at.y - eye.y, c.at.z - eye.z); if (d < least) { least = d; close = c; } }
-    for (const c of this.crafts) if (!c.home && c.stage !== "yours") { c.back -= dt; if (c.back < 0 && Math.hypot(c.at.x - eye.x, c.at.z - eye.z) > 900 && Math.hypot(c.stand.x - eye.x, c.stand.z - eye.z) > 500) { this.drop(c); this.park(c); } }
+    for (const c of this.crafts) if (!c.home && !c.lent && c.stage !== "yours") { c.back -= dt; if (c.back < 0 && Math.hypot(c.at.x - eye.x, c.at.z - eye.z) > 900 && Math.hypot(c.stand.x - eye.x, c.stand.z - eye.z) > 500) { this.drop(c); this.park(c); } }
     for (const c of this.crafts) k = this.draw(c, dt, eye, bodies, c === close || c.stage === "yours", k);
     this.burners.done(); this.clouds.done(); this.threads.done(); this.stats.ready = true;
     const g = this.lamps.geometry; g.setDrawRange(0, k); this.lamps.visible = k > 0; if (k) for (const n of ["position", "aLamp", "aAim"]) { const a = g.getAttribute(n) as THREE.BufferAttribute; a.clearUpdateRanges(); a.addUpdateRange(0, k * a.itemSize); a.needsUpdate = true; }
@@ -243,7 +264,7 @@ export class AirForce implements JetStand {
   }
   /** one that's standing still with its engines off, whose nose (where its ladder goes) is near enough to (x, z) to climb in */
   nearest(x: number, z: number, reach = 7): StoodJet | null {
-    let best: Craft | null = null, least = reach; for (const c of this.crafts) { if (c.stage !== "stand" || !c.jet || (c.home && c.stand.shelter && !c.stand.open)) continue; const e = JETS[c.id].eye, big = JETS[c.id].size[0] > 30, s = Math.sin(c.at.yaw), k = Math.cos(c.at.yaw), f = big ? e[2] - 4 : e[2], d = Math.max(0, Math.hypot(x - c.at.x - s * f, z - c.at.z - k * f) - (big ? 4 : 1)); if (d < least) { least = d; best = c; } }
+    let best: Craft | null = null, least = reach; for (const c of this.crafts) { if (c.stage !== "stand" || c.lent || !c.jet || (c.home && c.stand.shelter && !c.stand.open)) continue; const e = JETS[c.id].eye, big = JETS[c.id].size[0] > 30, s = Math.sin(c.at.yaw), k = Math.cos(c.at.yaw), f = big ? e[2] - 4 : e[2], d = Math.max(0, Math.hypot(x - c.at.x - s * f, z - c.at.z - k * f) - (big ? 4 : 1)); if (d < least) { least = d; best = c; } }
     if (!best) return null; let s = this.stood.get(best); if (!s || s.jet !== best.jet) this.stood.set(best, s = { id: best.id, jet: best.jet!, x: 0, y: 0, z: 0, yaw: 0 }); s.x = best.at.x; s.y = best.at.y; s.z = best.at.z; s.yaw = best.at.yaw; return s;
   }
   private readonly stood = new Map<Craft, StoodJet>();
