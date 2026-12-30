@@ -71,9 +71,9 @@ const MAKE: Record<Shot, (k: Kit) => void> = {
     for (const x of [-W + 0.06, W - 0.06]) { for (const z of [-L + 0.06, L - 0.06]) k.box(x, 0, z, 0.14, H, 0.14, "#6c706d"); for (const y of [0, H - 0.14]) k.box(x, y, 0, 0.12, 0.14, 2 * L, "#6c706d"); } for (const z of [-L + 0.06, L - 0.06]) for (const y of [0, H - 0.14]) k.box(0, y, z, 2 * W, 0.14, 0.12, "#6c706d");
   },
   panel: k => {
-    // orange cloth with a white cross, laced between two poles, bellied by the wind; seen from either side
+    // cloth in quarters, orange and white, laced between two poles, bellied by the wind; seen from either side
     const N = 6, at = (i: number, j: number): [number, number, number] => { const x = -2.8 + 5.6 * i / N, y = 0.55 + 5.2 * j / N; return [x, y - 0.12 * Math.sin(i / N * PI) * (j / N), 0.34 * Math.sin(i / N * PI) * Math.sin((0.25 + 0.6 * j / N) * PI)]; };
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) k.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), i === 2 || i === 3 || j === 2 || j === 3 ? "#e9e4d6" : "#d8571f", { both: true });
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) k.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), (i < 3) === (j < 3) ? "#e9e4d6" : "#e0691f", { both: true });
     for (const s of [-1, 1]) { k.cyl(s * 3, -0.3, 0, 0.07, 6.4, "#6f6a5c", { seg: 7 }); k.beam(s * 3, 5.6, 0, s * 3.4, 0, -2.2, 0.03, "#4d4a42"); k.beam(s * 3, 5.6, 0, s * 3.4, 0, 2.2, 0.03, "#4d4a42"); for (let j = 0; j < 5; j++) k.beam(s * 2.8, 0.6 + j * 1.28, 0, s * 3, 0.7 + j * 1.28, 0, 0.02, "#ddd6c4"); }
   },
 };
@@ -117,8 +117,8 @@ function layMaterial(): THREE.MeshStandardMaterial {
       .replace("#include <color_fragment>", /* glsl */ `#include <color_fragment>
         {
           float n = texture2D(uRgPack, vLq * 0.031).b, f = texture2D(uRgPack, vLq * 0.21 + 0.4).b, g = texture2D(uRgPack, vLq * 0.6).r; vec3 col; float a;
-          if (vLay.z > 0.5) { col = (vLay.z > 1.5 ? vec3(0.52, 0.075, 0.04) : vec3(0.74, 0.72, 0.66)) * (0.8 + 0.4 * g); a = 0.93 * (1.0 - smoothstep(0.86, 1.0, abs(vLay.x) + 0.25 * (f - 0.5))) * (1.0 - 0.75 * smoothstep(0.5, 0.72, n * 0.6 + f * 0.4)); }
-          else { float w = abs(vLay.x), rut = 1.0 - smoothstep(0.12, 0.3, abs(w - 0.52)); col = vec3(0.33, 0.245, 0.145) * (0.8 + 0.45 * g); a = (0.3 * (1.0 - smoothstep(0.6, 1.0, w + 0.4 * (n - 0.5))) + 0.42 * rut) * (0.55 + 0.8 * smoothstep(0.35, 0.6, n)); a *= smoothstep(0.0, 25.0, vLay.y); }
+          if (vLay.z > 0.5) { col = (vLay.z > 1.5 ? vec3(0.52, 0.075, 0.04) : vec3(1.0, 0.98, 0.92)) * (0.85 + 0.4 * g); a = 0.93 * (1.0 - smoothstep(0.86, 1.0, abs(vLay.x) + 0.25 * (f - 0.5))) * (1.0 - 0.75 * smoothstep(0.5, 0.72, n * 0.6 + f * 0.4)); }
+          else { float w = abs(vLay.x), rut = 1.0 - smoothstep(0.12, 0.3, abs(w - 0.52)); col = vec3(0.42, 0.315, 0.19) * (0.8 + 0.45 * g); a = (0.3 * (1.0 - smoothstep(0.6, 1.0, w + 0.4 * (n - 0.5))) + 0.42 * rut) * (0.55 + 0.8 * smoothstep(0.35, 0.6, n)); a *= smoothstep(0.0, 25.0, vLay.y); }
           diffuseColor = vec4(col, clamp(a, 0.0, 0.95));
         }`);
   };
@@ -216,7 +216,7 @@ export class RangeGround {
     const kit = new Kit("firing range: edge", this.solid, 600, [RANGE.x, RANGE.z]), r = rng(41);
     kit.place(BANK.x, 0, BANK.z, BANK.yaw, () => {
       const N = 38, prof: [number, number][] = [[-BANK.deep / 2, -0.3], [-5, 0.72], [-1.6, 1], [1.6, 0.98], [4.5, 0.6], [BANK.deep / 2, -0.3]], row = Array.from({ length: N + 1 }, (_, i) => { const x = (i / N - 0.5) * BANK.long, end = Math.min(1, Math.min(i, N - i) / 3), top = BANK.high * end * (0.9 + 0.2 * r()), p = kit.toWorld(x, 0, 0), y = h(p.x, p.z); return prof.map(([z, k]): [number, number, number] => [x, y + (k < 0 ? k : k * top), z * (0.3 + 0.7 * end) + (r() - 0.5) * 0.9]); });
-      for (let i = 0; i < N; i++) for (let j = 0; j < prof.length - 1; j++) kit.quad(row[i]![j]!, row[i]![j + 1]!, row[i + 1]![j + 1]!, row[i + 1]![j]!, ["#d3b27a", "#c9a76f", "#d9ba84"][(i + j) % 3]!, { grain: "sand" });
+      for (let i = 0; i < N; i++) for (let j = 0; j < prof.length - 1; j++) kit.quad(row[i]![j]!, row[i]![j + 1]!, row[i + 1]![j + 1]!, row[i + 1]![j]!, "#d2b27c", { grain: "sand" });
       const p = kit.toWorld(0, 0, 0), y = h(p.x, p.z); kit.solid(0, 0, BANK.long - 8, 9, y - 1, y + BANK.high * 0.85);
     });
     yield;

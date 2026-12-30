@@ -66,12 +66,14 @@ export function lampPost(k: Kit, out: number[], h = 7.5): void {
 }
 
 const GREY = "#7f8078";
+/** where the masts' floodlights are pointed, out over the aprons: the light comes down on the concrete there, not only round their feet (plan) */
+export const AIMED: P2[] = [...[405, 470, 540, 610, 680, 750, 805].flatMap(u => [-225, -285, -345, -405].map((v): P2 => [u, v])), ...[-290, -230, -170, -110, -50, 10].map((u): P2 => [u, -285])];
 /** where the masts stand: along the aprons, clear of every wing's way */
 export const MASTS: P2[] = [[-352, -252], [-150, -248], [52, -252], [140, -296], [372, -160], [595, -160], [812, -160], [356, -290], [356, -410], [826, -290], [826, -410], [900, -128], [1090, -128], [-700, -38], [-1000, -38], [-1270, -38], [320, 430], [520, 555], [1180, 780], [1570, 780], [1180, 900], [1570, 900]];
 
 const near = (u: number, v: number, a: P2, b: P2): number => { const x = b[0] - a[0], z = b[1] - a[1], t = Math.min(1, Math.max(0, ((u - a[0]) * x + (v - a[1]) * z) / (x * x + z * z || 1))); return Math.hypot(u - a[0] - x * t, v - a[1] - z * t); };
 
-export function* edge(kit: Kit, lights: readonly FieldLight[], lamps: number[], floods: number[]): Generator<void, void, unknown> {
+export function* edge(kit: Kit, lights: readonly FieldLight[], lamps: number[], floods: number[], aimed: number[]): Generator<void, void, unknown> {
   // (each thing stood by itself, so it's in the square it stands in)
   const C = Math.cos(BASE.yaw), S = Math.sin(BASE.yaw), at = (u: number, v: number, turn: number, build: () => void): void => kit.place(BASE.x + u * C + v * S, BASE.y, BASE.z - u * S + v * C, BASE.yaw + turn, build);
   let n = 0;
@@ -97,6 +99,7 @@ export function* edge(kit: Kit, lights: readonly FieldLight[], lamps: number[], 
   // ---- watchtowers, their ladders to the base's side ----
   for (const [u, v] of TOWERS) { const iu = Math.abs(u) > 1900 ? Math.sign(u) * 1963 : u, iv = Math.abs(v) > 1200 ? Math.sign(v) * 1213 : v; at(iu, iv, Math.atan2(-u / BASE.hu, -v / BASE.hv), () => watchtower(kit)); yield; }
   for (const [u, v] of MASTS) { at(u, v, 0, () => mast(kit, floods)); yield; }
+  for (const [u, v] of AIMED) at(u, v, 0, () => { const p = kit.toWorld(0, 19, 0); aimed.push(p.x, p.y, p.z); });
   // ---- the lights along the fence, on the patrol road's inner side ----
   const { hu, hv } = BASE, along = (a: number, b: number, c: number, d: number, turn: number, every: number): void => { const L = Math.hypot(c - a, d - b); for (let q = every / 2; q < L; q += every) { const u = a + (c - a) * q / L, v = b + (d - b) * q / L; if (Math.abs(u - GATE.u) < 14 && v > 1000) continue; at(u, v, turn, () => lampPost(kit, lamps, 8)); } };
   along(-hu + 70, -hv + 70, hu - 70, -hv + 70, PI, 95); along(-hu + 70, hv - 70, hu - 70, hv - 70, 0, 95); along(-hu + 70, -hv + 100, -hu + 70, hv - 100, -PI / 2, 95); along(hu - 70, -hv + 100, hu - 70, hv - 100, PI / 2, 95);

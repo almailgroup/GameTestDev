@@ -108,7 +108,7 @@ export function* rifles(k: Kit, life: Life, at: At): Steps {
     // ---- behind them: benches, chests, the board of rules, the red flag ----
     for (const x of [-7, 0]) { k.box(x, 0.48, Z - 2.1, 2.6, 0.06, 0.36, "#8a6a43"); for (const s of [-1, 1]) k.box(x + s * 1.1, 0.05, Z - 2.1, 0.07, 0.43, 0.32, STEEL); k.solid(x, Z - 2.1, 2.6, 0.36, 0, 0.5); }
     k.place(8.6, 0.05, Z - 1.9, 0, () => crates(k, 7));
-    k.place(-13.6, 0, Z - 1, 0.5 + PI, () => { for (const s of [-1, 1]) k.box(s * 1.25, 0, 0, 0.09, 2.5, 0.09, STEEL); k.sign(0, 1.15, 0.06, 2.7, 1.3, { ar: "ميدان الرماية · ممنوع تجاوز الخط الأحمر", en: "RIFLE RANGE - STAY BEHIND THE RED LINE", style: "plate", bg: "#7d241c", fg: "#ffffff" }, { thick: 0.05, double: true, night: 0.25 }); k.solid(0, 0, 2.7, 0.15, 0, 2.5); });
+    k.place(-13.6, 0, Z - 1, 0.5 + PI, () => { for (const s of [-1, 1]) k.box(s * 1.25, 0, 0, 0.09, 2.5, 0.09, STEEL); k.sign(0, 1.15, 0.06, 2.7, 1.3, { ar: "قف خلف الخط الأحمر", en: "STAY BEHIND RED LINE", style: "plate", bg: "#7d241c", fg: "#ffffff" }, { thick: 0.05, double: true, night: 0.25 }); k.solid(0, 0, 2.7, 0.15, 0, 2.5); });
     k.cyl(13.4, 0, -0.5, 0.05, 7, GALV, { seg: 7 }); for (let i = 0; i < 4; i++) { const w = (q: number) => 0.16 * Math.sin(q * 1.7) * q / 4; k.quad([13.45 + i * 0.36, 6.0, -0.5 + w(i)], [13.81 + i * 0.36, 6.0, -0.5 + w(i + 1)], [13.81 + i * 0.36, 6.9, -0.5 + w(i + 1)], [13.45 + i * 0.36, 6.9, -0.5 + w(i)], "#c3261d", { both: true }); } k.solid(13.4, -0.5, 0.15, 0.15, 0, 7);
   });
   yield;

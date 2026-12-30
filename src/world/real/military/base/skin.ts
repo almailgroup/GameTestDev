@@ -88,7 +88,7 @@ const COLOUR = /* glsl */ `
       // a bank of earth: gravel, runnels washed down it, sand settled on it
       float run = texture2D(uMlPack, vec2(s * 0.13, t * 0.03)).b, peb = texture2D(uMlPack, vMlP.xz * 0.9 + t).r;
       col *= (0.84 + 0.3 * cloud) * (0.8 + 0.45 * peb) * (0.9 + 0.16 * smoothstep(0.35, 0.65, run));
-      col = mix(col, vec3(0.60, 0.46, 0.27), 0.5 + 0.35 * smoothstep(0.45, 0.7, texture2D(uMlPack, vMlP.xz * 0.05).b));
+      col = mix(col, vec3(0.70, 0.54, 0.33), 0.62 + 0.3 * smoothstep(0.45, 0.7, texture2D(uMlPack, vMlP.xz * 0.05).b));
       mlRise = 0.05 * peb + 0.06 * run; mlRough = 1.0; dust = 0.25;
     } else if (kind < 6.5) {
       // sandbags, laid like bricks: 60 by 18 cm, each bulging, its own shade
