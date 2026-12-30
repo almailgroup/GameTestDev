@@ -156,10 +156,9 @@ it's balanced and damped, the roll rates of all but the F-16, the runs to take o
 
 ### Their weapons
 
-They work over the Al-Sarab firing range and nowhere else. `mayFire` in `ordnance.ts` is the whole rule: the jet has to be over the range,
-and so has the place it'd come down, worked out again fifteen times a second; with anybody inside the edge nothing leaves the plane either.
-Whatever was foreseen, nothing happens where something lands outside. The trigger then only says "Safe: only at the range", and the
-display's line says the same.
+They work wherever the jet is, in the air with its wheels up. Where a missile finds none of the firing range's old iron ahead of it, it goes
+where the nose points. A building in the way stops what's fired (`wall` in `Firing.ts`; only where the buildings' own shapes are loaded).
+Nobody and nothing in the city is hurt: people near run off. A fighter's controls are listed at the left as it's flown (I puts them away).
 
 Fire is Space, A or Fire (held for the cannon; one press, one bomb or missile), the next weapon C, B or Weapon: only in the air with the
 wheels up, for on the ground the first is the wheel brakes. A press that began as something else fires nothing. The green cross stands

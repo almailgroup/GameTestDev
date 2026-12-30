@@ -25,7 +25,7 @@ export interface TouchState {
   /** photo mode is on */
   photo?: boolean;
   /** at a plane's controls: on the ground, and stopped (so he can get out) */
-  plane?: { ground: boolean; stopped: boolean; /** a warplane by the firing range, its weapons to hand */ range?: boolean } | null;
+  plane?: { ground: boolean; stopped: boolean; /** a warplane in the air, its weapons to hand */ range?: boolean } | null;
   /** aboard a boat (`off`: he can get off it) */
   boat?: { off: boolean; fish?: boolean } | null;
   /** the rod's in his hands: what holding the reel's button does now, whether there's a catch held up, and room in the box for it */

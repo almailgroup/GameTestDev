@@ -1,7 +1,7 @@
 /**
- * What a warplane fires at the range, as a game has it (made up, no more than it takes to look right): shells that fly where the nose
+ * What a warplane fires, as a game has it (made up, no more than it takes to look right): shells that fly where the nose
  * points, bombs that fall, missiles that light, speed up and bend towards what they were let go at. Where each goes and where it comes
- * down, and the one rule: nothing leaves a plane unless both it and the place it'd come down are over the range. Pure (no three.js).
+ * down. Pure (no three.js).
  */
 import { inRange, TARGETS, type Target } from "./range";
 import type { JetId, WeaponId } from "./types";
@@ -75,5 +75,3 @@ export function aimed(at: P3, to: P3, ground: Ground): Target | null {
   for (const t of SOLID) { const dx = t.x - at.x, dy = ground(t.x, t.z) + t.size[1] / 2 - at.y, dz = t.z - at.z, d = Math.hypot(dx, dy, dz); if (d < 700 || d > 9000) continue; const w = Math.acos(clamp((dx * to.x + dy * to.y + dz * to.z) / d, -1, 1)); if (w < least) { least = w; best = t; } }
   return best;
 }
-/** the rule: the plane over the range, and where it'd end over it too, with room to spare */
-export const mayFire = (from: { x: number; z: number }, end: { x: number; z: number }): boolean => inRange(from.x, from.z) && inRange(end.x, end.z, -120);

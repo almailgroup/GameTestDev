@@ -204,11 +204,10 @@ body:not(.touch-ui) .stage:has(> .flight-hint.held:not([hidden])) .drive-prompt 
 body.touch-ui .stage:has(> .flight-hint.held:not([hidden])) .drive-prompt { display: none; }
 .flight-hint.fishing { bottom: max(26px, calc(env(safe-area-inset-bottom) + 10px)); gap: 14px; }
 .flight-hint.warn { background: rgb(120 66 20 / 0.82); font-weight: 600; }
-.fl-arms { min-height: 1.45em; } .fl-arms.safe i { font-size: 11px; white-space: nowrap; } .touch-ui .fl-arms.safe i { font-size: 9.5px; } .fl-arms:not(.on) { display: none; } .fl-arms.safe b { color: rgb(255 255 255 / 0.6); }
+.fl-arms { min-height: 1.45em; } .fl-arms:not(.on) { display: none; }
 .flight-aim { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 2; } .flight-aim[hidden], .stage.phone-up .flight-aim { display: none; }
 .flight-aim svg { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; } .flight-aim path { fill: none; stroke: #8ff0a8; stroke-width: 1.8; stroke-linecap: round; filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.7)); }
-.flight-aim .box, .flight-aim.on-it .dot { display: none; } .flight-aim.on-it .box { display: inline; } .flight-aim.safe path { stroke: rgb(255 255 255 / 0.5); }
-.flight-g { position: absolute; inset: 0; pointer-events: none; z-index: 2; opacity: 0; background: radial-gradient(ellipse 62% 66% at 50% 48%, transparent 38%, rgb(46 48 52 / 0.72) 78%, rgb(24 25 28 / 0.94) 100%); } .flight-g[hidden] { display: none; }
+.flight-aim .box, .flight-aim.on-it .dot { display: none; } .flight-aim.on-it .box { display: inline; } .flight-g { position: absolute; inset: 0; pointer-events: none; z-index: 2; opacity: 0; background: radial-gradient(ellipse 62% 66% at 50% 48%, transparent 38%, rgb(46 48 52 / 0.72) 78%, rgb(24 25 28 / 0.94) 100%); } .flight-g[hidden] { display: none; }
 .flight-dark { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 5; }
 .flight-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 22px 26px; border-radius: 6px; background: rgb(46 52 60 / 0.92); color: #fff; text-align: center; z-index: 6; }
 .flight-card h2 { margin: 0 0 4px; font-size: 20px; font-weight: 650; }
@@ -394,3 +393,15 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .launch-panel kbd { min-width: 22px; padding: 2px 0; border-radius: 3px; background: rgb(255 255 255 / 0.18); font: inherit; font-size: 12px; text-align: center; }
 .launch-panel em { margin-left: auto; font-style: normal; opacity: 0.85; font-variant-numeric: tabular-nums; }
 @media (pointer: coarse) { .launch-panel kbd { display: none; } .launch-panel button { min-height: 40px; } }
+
+/* a fighter's controls, listed while it's flown */
+.flight-keys { position: absolute; left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); width: 262px; padding: 9px 12px 10px; border-radius: 6px; background: rgb(60 63 68 / 0.5); border: 1px solid rgb(230 233 237 / 0.24); color: #fff; font: 13px/1.25 Inter, system-ui, sans-serif; pointer-events: none; z-index: 3; }
+.flight-keys[hidden], .stage.phone-up .flight-keys, .touch-ui .flight-keys { display: none; }
+.flight-keys h3 { margin: 9px 0 4px; font-size: 12px; font-weight: 600; opacity: 0.75; } .flight-keys h3:first-child { margin-top: 0; }
+.flight-keys p { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; min-height: 22px; }
+.flight-keys p > span { display: flex; align-items: center; gap: 3px; flex: none; }
+.flight-keys kbd { min-width: 20px; padding: 1px 5px; border-radius: 3px; background: rgb(255 255 255 / 0.18); font: inherit; font-size: 12px; text-align: center; }
+.flight-keys .arms { display: flex; gap: 5px; margin: 2px 0 5px; } .flight-keys .arms b { flex: 1; padding: 4px 0; border-radius: 4px; background: rgb(255 255 255 / 0.1); font-size: 12px; font-weight: 500; text-align: center; }
+.flight-keys .arms b.on { background: rgb(214 120 40 / 0.62); } .flight-keys .arms i { display: block; font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.85; }
+.flight-keys .note { color: #ffcf8f; }
+@media (max-height: 680px) { .flight-keys { width: 236px; padding: 7px 10px; font-size: 11.5px; } .flight-keys p { min-height: 17.5px; } .flight-keys kbd { font-size: 10.5px; padding: 0 4px; } .flight-keys .arms b { padding: 2px 0; font-size: 11px; } .flight-keys h3 { margin: 5px 0 2px; } }

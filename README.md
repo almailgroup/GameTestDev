@@ -288,7 +288,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `W` | More power; in the air it stays where you leave it; a fighter's at full, kept held: the afterburner |
 | `S` | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
 | `A`, `D` | Rudder, and the nose wheel |
-| `Space` | Wheel brakes; a fighter with its wheels up: fire, at the firing range only |
+| `Space` | Wheel brakes; a fighter with its wheels up: fire (hold, for the cannon) |
 | `C` | A fighter's next weapon: cannon, missile, bomb |
 | `G` | Gear up or down |
 | `R`, `F` | Flaps in or out |
@@ -298,6 +298,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `V` | The view: behind, closer, flight deck, wing, tail, fly-by |
 | `L` | Lights |
 | `H` | Landing cross on or off |
+| `I` | A fighter's list of controls on or off |
 | `E` | Enter Plane; stopped, get out |
 
 | Driving a boat | |
@@ -445,7 +446,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | RT | More power; in the air it stays where you leave it; a fighter's at full, kept held: the afterburner |
 | LT | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
 | LB, RB | Rudder, and the nose wheel |
-| A | Wheel brakes; a fighter with its wheels up: fire, at the firing range only |
+| A | Wheel brakes; a fighter with its wheels up: fire (hold, for the cannon) |
 | D-pad up | Gear up or down |
 | D-pad left, right | Flaps in or out |
 | D-pad down | Spoilers |
@@ -580,7 +581,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Flaps −, Flaps + | Flaps in or out |
 | Spoilers | Spoilers |
 | Auto, Runway | The autopilot; on the ground, to the runway |
-| Fire, Weapon | In a fighter, by the firing range: fire (hold, for the cannon); the next weapon |
+| Fire, Weapon | In a fighter with its wheels up: fire (hold, for the cannon); the next weapon |
 | Right side | Drag to look round |
 | Enter Plane, Get out | There by a plane's nose, and once it's stopped |
 

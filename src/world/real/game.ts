@@ -40,7 +40,7 @@ import { PatriotDrill, type DrillWorld } from "./military/PatriotDrill";
 import type { Flying } from "./military/drill";
 import { RangeGround } from "./military/RangeGround";
 import { Firing } from "./military/Firing";
-import { inRange } from "./military/range";
+
 import { AirForce } from "./military/AirForce";
 import { baseOverview, listBase, withBaseRoad } from "./military/base/road";
 import { loadCharacters } from "../../engine/character/assets";
@@ -515,7 +515,7 @@ export async function startReal(s: Shared): Promise<void> {
   // the planes there, coming and going by themselves
   // (the air base in the desert: its pavement, fences and lights; its buildings are sites)
   const airBase = baseOn ? new Base({ scene, physics: solids, lamps, mobile: quality.mobile }) : null;
-  // the firing range out west (military/range.ts): the one place the jets' weapons work
+  // the firing range out west (military/range.ts): old iron to fire at
   const range = baseOn ? new RangeGround({ scene, physics: solids, mobile: quality.mobile, heightAt: (x, z) => rw.heightAt(x, z) }) : null;
   const planes = airfield && on("planes") ? new Planes({ scene, physics: world, mobile: quality.mobile, compile: o => renderer.compileAsync(o, camera, scene), heightAt: (x, z) => source.grid.heightAt(x, z), hour: () => env.timeOfDay }) : null;
   // the terminals' halls, that you can walk through, one terminal's at a time (`&terminal=0`: none, to compare)
@@ -729,10 +729,12 @@ export async function startReal(s: Shared): Promise<void> {
   // the air force: its aircraft at Al-Bariq and over the city, each for the taking (world/real/military/AirForce.ts)
   last.step("people and traffic");
   const airForce = planes && on("jets") ? new AirForce({ scene, physics: world, mobile: quality.mobile, heightAt: (x, z) => basePaved(x, z) ? FIELD.top : Math.max(rw.heightAt(x, z), SEA), damp: () => { const n = env.now; return Math.min(1, Math.max(0.3, n.wet, n.mist, n.cover * 0.75)); } }) : null;
-  // … its weapons, which work over the firing range and nowhere else, and never with anybody on it (military/Firing.ts)
+  // … its weapons (military/Firing.ts)
   const firing: Firing | null = airForce && range ? new Firing({
-    scene, stage, mobile: quality.mobile, heightAt: (x, z) => rw.heightAt(x, z), toast: t => hud.toast(t), rumble: (a, b, ms) => input.rumble(a, b, ms), scorch: (id, k) => range.scorch(id, k), shift: (id, o) => range.shift(id, o),
-    someone: () => crowd.people.some(w => { const p = w.c.root.position; return inRange(p.x, p.z, 60); }),
+    scene, stage, mobile: quality.mobile, heightAt: (x, z) => Math.max(rw.heightAt(x, z), SEA), toast: t => hud.toast(t), rumble: (a, b, ms) => input.rumble(a, b, ms), scorch: (id, k) => range.scorch(id, k), shift: (id, o) => range.shift(id, o),
+wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz); if (d < 1e-3) return null; const n = { x: dx / d, y: dy / d, z: dz / d }, h = probe.cast(a, n, d); return h === null ? null : { x: a.x + n.x * h, y: a.y + n.y * h, z: a.z + n.z * h }; },
+    sea: (x, z) => rw.coastAt(x, z) < 0 && rw.heightAt(x, z) < SEA + 0.05,
+    fright: (x, z, r) => { for (const w of crowd.people) { const p = w.c.root.position, dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz); if (d < r) crowd.scare(w, p.x + dx / (d || 1) * 25, p.z + dz / (d || 1) * 25, x, z); } },
     sound: { cannon: (on, rate) => sound.jetCannon(on, rate), let: arm => sound.jetLets(arm === "missile"), blast: (x, y, z, k) => sound.jetBlast(x, y, z, k) },
   }) : null;
   const fly = planes ? new Fly({

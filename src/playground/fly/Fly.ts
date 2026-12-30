@@ -43,7 +43,7 @@ export interface FlyOptions {
   /** the air force's planes, once they're there, and the runways of their base */
   jets?(): JetStand | null; strips?: readonly Strip[];
   toast(t: string): void;
-  /** a warplane's weapons (world/real/military/Firing.ts): they work at the firing range only */
+  /** a warplane's weapons (world/real/military/Firing.ts) */
   arms?(): Firing | null;
   /** the ground's (or the sea's) height, and whether that's sea; nothing under a plane's wheels is higher than its top */
   heightAt(x: number, z: number): number; seaAt(x: number, z: number): boolean;
@@ -145,7 +145,7 @@ export class Fly {
   /** the ground at the runway it's being taken to isn't in yet */
   get waiting(): boolean { return this.phase === "moving" && this.busyDark; }
   /** what a touch screen's buttons need to know */
-  get touch(): { ground: boolean; stopped: boolean; range: boolean } { const m = this.crew.model; this.felt.range = !!this.war && !!this.o.arms?.()?.near(this.jet); this.felt.ground = m.grounded; this.felt.stopped = m.settled && m.speed < 0.6; return this.felt; }
+  get touch(): { ground: boolean; stopped: boolean; range: boolean } { const m = this.crew.model; this.felt.range = !!this.war && !!this.o.arms?.()?.armed(this.jet); this.felt.ground = m.grounded; this.felt.stopped = m.settled && m.speed < 0.6; return this.felt; }
   private readonly felt = { ground: true, stopped: true, range: false };
   /** the trigger: gone down just now, in play; still down (read by `arms`, frame by frame) */
   private pulled = false; private pulling = false;
@@ -193,6 +193,7 @@ export class Fly {
       else if (input.padTapped("B")) this.cross();
       if (tap("KeyL", "LS")) { this.lights = !this.lights; this.onSwitch?.(); }
       if (input.tapped("KeyH")) this.cross();
+      if (this.war && input.tapped("KeyI")) { this.listing = !this.listing; try { localStorage.setItem("flight-list", this.listing ? "1" : "0"); } catch { /* (not kept) */ } }
     }
   }
 
@@ -324,6 +325,7 @@ export class Fly {
     s.pilot = c.turningBack ? "TURN" : c.pilot.on ? (c.pilot.strip ? "LAND" : c.pilot.round ? "CIRCUIT" : "AUTO") : c.autoThrust ? "A·THR" : "";
     s.jet = this.fighting();
     s.arms = this.war ? this.o.arms?.()?.told(this.jet) ?? null : null;
+    this.keysList(on);
     this.hud.deck = this.cams.inside; this.hud.update(dt, on ? s : null);
     this.hints(dt, on);
   }
@@ -602,6 +604,17 @@ export class Fly {
     if (key !== this.hintNow) { this.hintNow = key; this.hintT = 0; if (key === "lift") this.learn("up"); if (key === "taxi") this.learn("taxi"); if (key === "out") this.learn("out"); }
     this.hintT += dt;
     this.hud.say(wants && say && this.hintT > 0.4 && this.hintT < 14 ? say : null);
+  }
+
+  private listing = (() => { try { return localStorage.getItem("flight-list") !== "0"; } catch { return true; } })();
+  /** A fighter's controls down the left side, its weapons first: for the hands that fly it, keys or controller (a touch screen's buttons say it themselves). */
+  private keysList(on: boolean): void {
+    const dev = this.o.input.lastDevice, F = this.o.arms?.(); if (!on || !this.war || !this.jet || !this.listing || dev === "touch" || !this.o.options.get("controls.hints")) { this.hud.list(null); return; }
+    const pad = dev === "controller", i = (n: Parameters<typeof handIcon>[0]) => handIcon(n), k = (...n: string[]) => n.map(q => `<kbd>${q}</kbd>`).join(""), row = (what: string, a: string, b: string) => `<p>${what}<span>${pad ? a : b}</span></p>`;
+    const kit = F?.kit(this.jet) ?? [], ready = !!F?.armed(this.jet);
+    const arms = kit.length ? `<h3>Weapons</h3><div class="arms">${kit.map(q => `<b class="${q.on ? "on" : ""}">${q.name}<i>${q.left}</i></b>`).join("")}</div>${ready ? row("Fire (hold for the cannon)", i("A"), k("Space")) + row(kit.length > 1 ? "Change weapon" : "", i("B"), k("C")) : `<p class="note">Take off, then gear up to fire<span>${pad ? i("↑") : k("G")}</span></p>`}` : "";
+    this.hud.list(arms + "<h3>Flying</h3>" + row("Nose and bank", i("LS"), k("↑", "↓", "←", "→")) + row("Power; held, afterburner", i("RT"), k("W")) + row("Less power; brake", i("LT"), k("S")) + row("Rudder", i("LB") + i("RB"), k("A", "D"))
+      + row("Gear", i("↑"), k("G")) + row("Flaps in, out", i("← →"), k("R", "F")) + row("Autopilot", i("X"), k("X")) + row("Change view", i("Touchpad"), k("V")) + row("Get out, once stopped", i("Y"), k("E")) + (pad ? "" : row("Hide this list", "", k("I"))));
   }
 
   private showPrompt(): void {

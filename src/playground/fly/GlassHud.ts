@@ -16,7 +16,7 @@ export interface GlassTold {
   /** rad: nose up, right wing down; how far under the nose it's going, and how far to the right of it */
   pitch: number; roll: number; alpha: number; beta: number;
   /** degrees */ heading: number; /** m/s, as the display's */ speed: number; mach: number; g: number; /** m */ height: number; above: number; climb: number;
-  burner: number; gear: number; /** degrees */ flaps: number; brake: boolean; /** "" or one word */ warn: string; pilot: string; unit: "kmh" | "mph"; cue: Cue | null; /** its weapons: what's chosen, how many are left, and whether it's safe */ arms: { name: string; left: number; safe: boolean } | null; /** the speed to lift off or come in at, as `speed`'s, or null */ want: number | null;
+  burner: number; gear: number; /** degrees */ flaps: number; brake: boolean; /** "" or one word */ warn: string; pilot: string; unit: "kmh" | "mph"; cue: Cue | null; /** its weapons: what's chosen, how many are left */ arms: { name: string; left: number } | null; /** the speed to lift off or come in at, as `speed`'s, or null */ want: number | null;
 }
 const HALF = Math.tan(12 * Math.PI / 180), DOWN = Math.tan(5 * Math.PI / 180), D = Math.PI / 180;
 /** where on the picture (0 … 1, from its lower left) something lies that's `right` and `up` (tangents) of the nose (pure) */
@@ -132,7 +132,7 @@ export class GlassHud {
     // (at the glass's foot, or under the lines above where that's no lower)
     const foot = (rows: number): number => Math.max(Y(this.low + 2.6), y0 + rows * row - size * 0.3);
     if (s.pilot) say(s.pilot, R, foot(3), "right"); if (s.gear > 0.02 && s.gear < 0.98) say("GEAR", L, foot(3)); else if (s.gear >= 0.98) say(s.flaps > 1 ? `GR F${Math.round(s.flaps)}` : "GR DN", L, foot(3)); else if (s.flaps > 1) say(`F${Math.round(s.flaps)}`, L, foot(s.arms ? 4 : 3));
-    if (s.arms && !(s.gear > 0.02)) say(s.arms.safe ? "SAFE" : `${ARM[s.arms.name] ?? ""} ${s.arms.left}`, L, y0 + 3 * row - size * 0.3);
+    if (s.arms && !(s.gear > 0.02)) say(`${ARM[s.arms.name] ?? ""} ${s.arms.left}`, L, y0 + 3 * row - size * 0.3);
     if (s.warn && t % 0.5 < 0.32) { g.font = `700 ${(size * 1.35).toFixed(1)}px Inter, monospace`; say(s.warn, X(0), Y(mid - 1.6), "center"); }
     this.texture.needsUpdate = true;
   }

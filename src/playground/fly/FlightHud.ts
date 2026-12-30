@@ -17,7 +17,7 @@ export interface Shown {
   unit: SpeedUnit;
   /** a warplane's: how many times its weight (and the most), its Mach number, its afterburner 0 … 1 (null: it has none) and whether the throttle's past the stop; how fast its dial goes, km/h */
   jet: { g: number; most: number; mach: number; burner: number | null; past: number; top: number } | null;
-  /** its weapons: what's chosen, how many are left, whether they're safe (null: none, or on the ground) */ arms: { name: string; left: number; safe: boolean; over: boolean } | null;
+  /** its weapons: what's chosen, how many are left (null: none, or on the ground) */ arms: { name: string; left: number } | null;
   /** the runway it's lined up with */ cue: Cue | null;
 }
 const C = 100, R = 86, R2 = 75, FROM = 135, SWEEP = 270;
@@ -34,6 +34,7 @@ export function windName(deg: number): string { return WINDS[Math.round(deg / 45
 export class FlightHud {
   readonly el = document.createElement("div");
   readonly hint = document.createElement("div");
+  /** the list of controls, at the left */ readonly keys = document.createElement("div"); private listed = "";
   private readonly q: Record<string, HTMLElement & SVGElement> = {};
   private readonly said = new Map<string, string>();
   private now = { speed: 0, power: 0, right: 0, over: 0 };
@@ -49,7 +50,8 @@ export class FlightHud {
       <text class="sp-n" x="100" y="113">0</text><text class="sp-unit" x="100" y="134"></text><text class="fl-foot" x="100" y="180"></text></svg></div>`;
     for (const n of ["fl-arms", "ar", "fl-cue", "over", "right", "where", "v", "h", "c", "d", "m", "n", "gear", "flaps", "spoil", "brake", "lamp", "sp-marks", "sp-speed", "sp-revs", "fl-stop", "fl-lever", "fl-want", "sp-n", "sp-unit", "fl-foot"]) this.q[n] = this.el.querySelector(`.${n}`) as HTMLElement & SVGElement;
     this.hint.className = "flight-hint"; this.hint.hidden = true;
-    stage.append(this.el, this.hint);
+    this.keys.className = "flight-keys"; this.keys.hidden = true;
+    stage.append(this.el, this.hint, this.keys);
   }
   private text(n: string, t: string): void { if (this.said.get(n) !== t) { this.said.set(n, t); this.q[n]!.textContent = t; } }
   private cls(n: string, t: string): void { const k = `.${n}`; if (this.said.get(k) !== t) { this.said.set(k, t); this.q[n]!.setAttribute("class", `${n} ${t}`); } }
@@ -71,7 +73,7 @@ export class FlightHud {
     this.css("fl-lever", "transform", turn(arc_(s.lever, j?.past ?? 0))); this.css("fl-want", "opacity", s.want === null ? "0" : "1"); if (s.want !== null) this.css("fl-want", "transform", turn(s.want * u.k / u.top));
     this.text("fl-foot", s.pilot || ((j?.past ?? 0) > 0 ? "BURNER" : "")); this.cls("fl-foot", !s.pilot && (j?.past ?? 0) > 0 ? "hot" : "");
     if (j) { this.text("m", j.mach.toFixed(2)); this.text("n", j.g.toFixed(1)); this.cls("n", j.g > j.most * 0.92 ? "hot" : ""); }
-    this.cls("fl-arms", `fl-row${s.arms ? " on" : ""}${s.arms?.safe ? " safe" : ""}`); if (s.arms) { this.q["fl-arms"]!.firstElementChild!.textContent = s.arms.safe && !s.arms.over ? "Safe: only at the range" : s.arms.name; this.text("ar", s.arms.safe ? (s.arms.over ? "Safe" : "") : String(s.arms.left)); }
+    this.cls("fl-arms", `fl-row${s.arms ? " on" : ""}`); if (s.arms) { this.q["fl-arms"]!.firstElementChild!.textContent = s.arms.name; this.text("ar", String(s.arms.left)); }
     // the landing cross: a line stands where the way down is, seen from the plane in the middle
     this.cls("fl-cue", s.cue ? "on" : "");
     if (s.cue) {
@@ -85,6 +87,8 @@ export class FlightHud {
     this.cls("gear", s.gear > 0.01 && s.gear < 0.99 ? "going" : s.gear > 0.5 ? "on" : ""); this.text("flaps", s.flaps ? `Flaps ${Math.round(s.flapDeg)}` : "Flaps"); this.cls("flaps", s.flapDeg > 0.6 ? "on" : "");
     this.cls("spoil", s.spoilers > 0.05 ? "on" : ""); this.cls("brake", s.brake || s.parked ? "on" : ""); this.cls("lamp", s.lights ? "on" : "");
   }
+  /** The list of controls (null: put away). */
+  list(html: string | null): void { if (html === this.listed) return; this.listed = html ?? ""; this.keys.hidden = !html; if (html) this.keys.innerHTML = html; }
   /** A few words over the foot of the screen (null: none); `calm` for a warning's own colour. */
   say(html: string | null, warn = false): void {
     const k = `${warn}|${html ?? ""}`; if (k === this.hinted) return;
