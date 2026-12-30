@@ -17,7 +17,7 @@ state's pavilion, the control tower and the hangars, with planes that come and g
 | File | What |
 | --- | --- |
 | `public/assets/real/airfield.bin` | pavement and paint, in cells |
-| `src/world/real/airfield/field.json` | runways, taxiways, stands, holds, lights, masts, shades, fence |
+| `src/world/real/airfield/field.json` | runways, taxiways, stands, holds, lights, masts, where their light is thrown out over the aprons' middles (`aimed`), shades, fence |
 | `src/world/real/airfield/near.json` | how far each spot is from the pavement |
 
 ## In the game
@@ -67,7 +67,7 @@ Of the terminals only Terminal 2 can be entered; the others are fronts.
   four of them always have a plane.
 - **What's round them** (`turnround.ts` says where everything is, `Apron.ts` draws it): the jet bridges (`bridges.ts`: the gangways are `siteAirport.ts`'s) run
   out to the front door of whatever type's there and draw back before it goes; generator, catering lorry, container loader or belt, baggage train and fuel lorry wait ahead of the stand on its right, drive in
-  once the engines have stopped and back out before the push; steps where there's no bridge; the tug pushes, lets go and comes home by the way it went. Nobody walks there. Which of them
+  once the engines have stopped and back out before the push; steps where there's no bridge; the tug pushes, lets go and comes home by the way it went. A plane that's ready to leave keeps its bridge and its vehicles till it's called (two at a time, only when its way out is clear; it gives its turn back if it still can't go after two minutes). Nobody walks there. Which of them
   there's room for at a stand is worked out from the outlines; `tests/turnround.test.ts` watches them touch nothing.
 - **The player's:** any plane on its stand can be taken (docs/flying.md); the others hold, wait or go around for it.
 - `tests/planes.test.ts` works through hours of it: nobody touches anybody, nothing jumps or jerks, every landing's soft.
