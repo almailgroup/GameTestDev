@@ -1,0 +1,21 @@
+import { PASSWORD_LEAST, type Account } from "./account";
+import type { Asked, Field } from "./AccountForm";
+
+/** Each of the account's forms: what it asks, and what it does with it. */
+
+export const ALONE = "Only playing online needs an account. Playing solo never does.";
+const email: Field = { id: "email", label: "Email", type: "email", fill: "email" };
+const password = (label = "Password"): Field => ({ id: "password", label, type: "password", fill: "new-password", hint: `At least ${PASSWORD_LEAST} characters.` });
+const username = (label = "Username"): Field => ({ id: "username", label, type: "text", fill: "off", hint: "3 to 16 small letters, no numbers or signs. Your four numbers are added for you, like ahmad#4478." });
+
+export const createForm = (a: Account): Asked => ({ title: "Create your account", say: ALONE, fields: [username(), email, password()], go: "Create account", run: v => a.signUp(v.email!, v.password!, v.username!.trim()) });
+/** `then`: once you're signed in (it shows whose account it is) */
+export const signInForm = (a: Account, then: () => void): Asked => ({ title: "Sign in", fields: [
+  { id: "who", label: "Email or username", type: "text", fill: "username", hint: "A username goes with its four numbers, like ahmad#4478." },
+  { id: "password", label: "Password", type: "password", fill: "current-password" },
+], go: "Sign in", run: async v => { const r = await a.signIn(v.who!, v.password!); if (r.ok && a.name) then(); return r; } });
+export const forgotForm = (a: Account): Asked => ({ title: "Forgot your password?", say: "We'll send a link to your email to choose a new one.", fields: [email], go: "Send the link", run: v => a.forgot(v.email!) });
+export const renameForm = (a: Account): Asked => ({ title: "Change your username", say: "You can do this once every 30 days.", fields: [username("New username")], go: "Change it", run: v => a.rename(v.username!.trim()) });
+export const passwordForm = (a: Account): Asked => ({ title: "Choose a new password", fields: [password("New password")], go: "Save", run: v => a.newPassword(v.password!) });
+/** You're signed in, and as whom. */
+export const signedCard = (a: Account, go: string, then: () => void): Asked => ({ title: "Signed in", big: a.name, say: "The online session isn't open yet, so for now you play solo.", fields: [], go, run: async () => { then(); return { ok: true }; } });

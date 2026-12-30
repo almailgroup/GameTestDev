@@ -1126,7 +1126,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
       if (!away() && !acts.photoOn && !acts.menu.open && (mapScreen.open || !phone.out) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
       if (mapScreen.open) mapScreen.control(input);
     }
-    const paused = pause.paused || !!mapScreen?.open;
+    const paused = pause.paused || !!mapScreen?.open || arrival.waiting;
     if (!phone.out && !paused && !away() && !fishing?.on && !drive.driving && !fly?.aboard && !boats?.aboard && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || (input.padTapped("Up") && !rooms?.inLift(player.character.root.position)))) phone.takeOut();
     else if (phone.out && input.tapped("KeyM")) phone.putAway();
     if ((player.active || player.swimming) && (phone.out || phone.shown)) phone.drop();

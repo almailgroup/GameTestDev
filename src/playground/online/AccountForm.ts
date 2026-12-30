@@ -5,7 +5,19 @@ import type { Outcome } from "./account";
 
 /** One field of a form. */
 export interface Field { id: string; label: string; type: "text" | "email" | "password"; fill: AutoFill; hint?: string; value?: string }
-export interface Asked { title: string; say?: string; fields: readonly Field[]; go: string; run: (v: Record<string, string>) => Promise<Outcome> }
+export interface Asked {
+  title: string;
+  /** said large, under the title (whose account it is) */
+  big?: string;
+  say?: string;
+  fields: readonly Field[];
+  go: string;
+  run: (v: Record<string, string>) => Promise<Outcome>;
+  /** other ways on, in place of Cancel: one of them has to be chosen */
+  others?: readonly { label: string; act: () => void }[];
+  /** once it's shut */
+  after?: () => void;
+}
 
 /** the letters a controller writes with: ten to a row, then what the keyboard itself does */
 export const LETTERS = ["1234567890", "qwertyuiop", "asdfghjkl#", "zxcvbnm.-_", "@!?$%&*+=/"].map(r => [...r]);
@@ -40,7 +52,7 @@ export class AccountForm {
     this.el.hidden = true;
     // (typing is the form's: none of it reaches the game's keys)
     this.el.addEventListener("keydown", e => this.key(e));
-    this.el.addEventListener("pointerdown", e => { if (e.target === this.el) this.close(); });
+    this.el.addEventListener("pointerdown", e => { if (e.target === this.el) this.leave(); });
   }
 
   get open(): boolean { return !!this.asked; }
@@ -57,6 +69,7 @@ export class AccountForm {
     f.setAttribute("aria-label", a.title);
     h.textContent = a.title;
     f.append(h);
+    if (a.big) { const b = document.createElement("p"); b.className = "acct-big"; b.textContent = a.big; f.append(b); }
     if (a.say) { const p = document.createElement("p"); p.textContent = a.say; f.append(p); }
     this.fields = a.fields.map(d => {
       const l = document.createElement("label"), s = document.createElement("span"), i = document.createElement("input");
@@ -71,23 +84,30 @@ export class AccountForm {
     this.word = document.createElement("p");
     this.word.className = "acct-word";
     this.word.setAttribute("role", "status");
-    const row = document.createElement("div"), go = document.createElement("button"), back = document.createElement("button");
+    const row = document.createElement("div"), go = document.createElement("button"), backs = (a.others ?? [{ label: "Cancel", act: () => this.close() }]).map(o => {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = o.label;
+      b.addEventListener("click", o.act);
+      return b;
+    });
     row.className = "acct-row";
     go.type = "submit"; go.textContent = a.go; go.className = "acct-go";
-    back.type = "button"; back.textContent = "Cancel";
-    back.addEventListener("click", () => this.close());
-    row.append(go, back);
+    row.append(go, ...backs);
     this.hints = document.createElement("footer");
     f.append(this.word, row, this.hints);
     f.addEventListener("submit", e => { e.preventDefault(); void this.send(); });
-    this.stops = [...this.fields, go, back];
+    this.stops = [...this.fields, go, ...backs];
     this.stops.forEach((s, i) => s.addEventListener("focus", () => { this.at = i; this.mark(); }));
     this.el.replaceChildren(f);
     this.el.hidden = false;
     this.pick(0);
   }
 
+  /** Esc, B or a press beside it: away with it, where it needn't be answered */
+  private leave(): void { if (!this.asked?.others) this.close(); }
+
   close(): void {
+    const after = this.asked?.after;
     if (!this.asked) return;
     this.asked = null;
     this.turn++;
@@ -96,6 +116,7 @@ export class AccountForm {
     this.fields = []; this.stops = []; this.board = null;
     this.el.replaceChildren();
     this.el.hidden = true;
+    after?.();
   }
 
   /** Once a frame while it's open: the controller, and keys pressed with nothing of the form's in hand. */
@@ -103,7 +124,7 @@ export class AccountForm {
     const n = this.input.nav(dt), pad = this.input.lastDevice === "controller";
     this.hint(pad);
     if (this.board) { this.write(n); return; }
-    if (n.back) { this.close(); return; }
+    if (n.back) { this.leave(); return; }
     if (n.dy || n.dx) this.pick((this.at + (n.dy || n.dx) + this.stops.length) % this.stops.length);
     if (!n.select) return;
     const s = this.stops[this.at];
@@ -121,7 +142,7 @@ export class AccountForm {
   private key(e: KeyboardEvent): void {
     if (e.ctrlKey || e.metaKey || e.altKey) { e.stopPropagation(); return; }
     e.stopPropagation();
-    if (e.code === "Escape") { e.preventDefault(); if (this.board) this.shut(); else this.close(); }
+    if (e.code === "Escape") { e.preventDefault(); if (this.board) this.shut(); else this.leave(); }
     else if (e.code === "ArrowDown" || e.code === "ArrowUp") { e.preventDefault(); this.pick((this.at + (e.code === "ArrowDown" ? 1 : -1) + this.stops.length) % this.stops.length); }
     // (the press that opened this, still held)
     else if (e.repeat && e.key === "Enter") e.preventDefault();
@@ -147,8 +168,9 @@ export class AccountForm {
     this.done = true;
     for (const f of this.fields) { f.value = ""; f.closest("label")?.remove(); }
     this.fields = [];
-    const [go, back] = this.stops.slice(-2) as [HTMLElement, HTMLElement];
-    go.textContent = "OK"; back.remove();
+    const [go, ...backs] = this.stops.filter(s => !(s instanceof HTMLInputElement)) as [HTMLElement, ...HTMLElement[]];
+    go.textContent = "OK";
+    for (const b of backs) b.remove();
     this.stops = [go];
     this.tell(r.tell, false);
     this.pick(0);
@@ -200,7 +222,7 @@ export class AccountForm {
     if (!this.hints || key === this.hinted) return;
     this.hinted = key;
     this.hints.hidden = !pad;
-    const list: [string, string][] = this.board ? [["A", "Write"], ["X", "Delete"], ["Y", "Capitals"], ["B", "Done"]] : [["A", "Select"], ["B", "Cancel"]];
+    const list: [string, string][] = this.board ? [["A", "Write"], ["X", "Delete"], ["Y", "Capitals"], ["B", "Done"]] : [["A", "Select"], ...(this.asked?.others ? [] : [["B", "Cancel"]] as [string, string][])];
     this.hints.innerHTML = list.map(([k, w]) => `<span>${w} ${keysHtml([k], "controller", this.input.padId)}</span>`).join("");
   }
 }

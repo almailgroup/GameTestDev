@@ -17,6 +17,8 @@ export class Opening {
   readonly status = document.createElement("div");
   /** ms since 1970 when the fall began; 0: not yet */
   private fell = 0;
+  /** something to be chosen first (online/welcome.ts): the Earth turns until then */
+  gate: Promise<unknown> | null = null;
   private over = false;
   private failed = false;
   private tell: ((m: ToEarth) => void) | null = null;

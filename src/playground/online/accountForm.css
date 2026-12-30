@@ -3,6 +3,7 @@
 .acct form { box-sizing: border-box; width: min(30em, 100%); margin: auto; padding: 1.3em 1.4em 1.1em; background: rgb(38 44 52 / 0.97); border-top: 4px solid var(--gm-on); display: grid; gap: 0.75em; }
 .acct h2 { margin: 0; font-size: 1.4em; font-weight: 700; }
 .acct p { margin: 0; color: rgb(255 255 255 / 0.8); }
+.acct .acct-big { font-size: 1.9em; font-weight: 750; line-height: 1.15; color: var(--gm-on); overflow-wrap: anywhere; }
 .acct label { display: grid; gap: 0.25em; }
 .acct label > span { font-weight: 600; }
 .acct small { font-size: 0.85em; color: rgb(255 255 255 / 0.68); }
@@ -23,3 +24,12 @@
 .gm .acct-board button.wide { grid-column: span 5; }
 .gm .acct-board button.held { box-shadow: inset 0 -3px 0 var(--gm-on); }
 .gm .acct-board button.on { background: var(--gm-on); color: var(--gm-ink); }
+
+/* on its own, over the Earth, while the game loads (welcome.ts): the menu's colours, none of its page */
+.gm.acct-gate { position: fixed; z-index: 2001; background: none; animation: none; }
+.gm.acct-gate .acct { background: radial-gradient(closest-side, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.2)); animation: gm-in 0.35s; }
+.acct-as { position: absolute; top: max(22px, env(safe-area-inset-top)); right: max(24px, env(safe-area-inset-right)); padding: 8px 14px; background: rgb(20 24 32 / 0.55); color: rgb(255 255 255 / 0.85); transition: opacity 0.7s; }
+.acct-as b { color: #3fe0ff; }
+.opening.falling .acct-as { opacity: 0; }
+/* (beside the game's name, not on it) */
+@media (min-width: 640px) and (min-aspect-ratio: 23/20) { .gm.acct-gate .acct form { width: min(30em, 58vw); margin-right: clamp(0px, 14vw - 90px, 9vw); } }

@@ -91,7 +91,7 @@ export class Account {
     if (!r.ok) return no(r.code);
     if (!this.take(r.body)) return { ok: true, tell: "Nearly there: open the link we sent to your email, then sign in." };
     await this.who();
-    return { ok: true, tell: `Welcome! You're ${this.name}. Those four numbers are yours: you need them to sign in with your username.` };
+    return { ok: true, tell: `Signed in as ${this.name}. Those four numbers are yours: you need them to sign in with your username.` };
   }
 
   /** With an email, or a full username. */
@@ -106,7 +106,7 @@ export class Account {
     if (!r.ok) return no(r.code);
     if (!this.take(r.body)) return no("");
     await this.who();
-    return { ok: true, tell: `Welcome back, ${this.name}.` };
+    return { ok: true, tell: `Signed in as ${this.name}.` };
   }
 
   async rename(username: string): Promise<Outcome> {

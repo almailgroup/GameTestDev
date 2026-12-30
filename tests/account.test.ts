@@ -128,3 +128,21 @@ describe("the controller's letters", () => {
     expect(seen.size).toBe(LETTERS.length * 10 + 4);
   });
 });
+
+describe("opening the page", () => {
+  it("the pop-up's asked for as the page opens, and the way down waits for it", async () => {
+    const { readFileSync } = await import("node:fs");
+    const boot = readFileSync("src/boot.ts", "utf8"), arrival = readFileSync("src/intro/arrival.ts", "utf8");
+    expect(boot).toContain("opening.gate = import(\"./playground/online/welcome\")");
+    // (it can't keep anybody out: failing to load, it lets the game begin)
+    expect(boot).toMatch(/welcome\(opening\.el\)\)\.catch/);
+    expect(arrival.match(/await this\.chosen\(\)/g)?.length).toBe(2);
+  });
+  it("says whose account it is once signed in", async () => {
+    const { signedCard, signInForm } = await import("../src/playground/online/forms");
+    const s = setup({ "/functions/v1/login": [200, pass], [PROFILE]: ahmad }), then = vi.fn(), f = signInForm(s.account, then);
+    expect((await f.run({ who: "ahmad#4478", password: "pw" })).ok).toBe(true);
+    expect(then).toHaveBeenCalledOnce();
+    expect(signedCard(s.account, "Play", () => {})).toMatchObject({ title: "Signed in", big: "ahmad#4478" });
+  });
+});
