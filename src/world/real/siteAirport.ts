@@ -20,7 +20,7 @@ import * as THREE from "three";
 import type { Kit } from "../kit/Kit";
 import { inRing, offsetRing, ringArea, ringBand, ringFill, ringNearest, ringSolids, ringWalls, vault, type P2 } from "../kit/lib/malls";
 import { datePalm, flagpole, streetLamp } from "../kit/lib/props";
-import { frontGlass } from "./airport/glass";
+import { frontGlass, SHUT } from "./airport/glass";
 import { AIRFIELD } from "./airfield/data";
 import { ARMS4, bridges } from "./airfield/bridges";
 import { airfieldDist } from "./airfield/near";
@@ -411,7 +411,7 @@ function* terminal2(k: Kit, c: SiteCtx): Steps {
       const strip = (t0: number, t1: number, y0: number, y1: (t: number) => number, col: string, o?: Shape): void => { const p = mix(a, b, t0), q = mix(a, b, t1); face(k, [p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1(t1), q[1]], [p[0], y1(t0), p[1]], out, col, o); };
       if (seen) k.skin(frontGlass());
       const flatTop = (): number => F + 5.2;
-      if (si === 1) { if (door) { strip(0, 0.5 - g0, lo, flatTop, GLASS, GLAZING); strip(0.5 + g0, 1, lo, flatTop, GLASS, GLAZING); strip(0.5 - g0, 0.5 + g0, over, flatTop, GLASS, GLAZING); } else strip(0, 1, lo, flatTop, GLASS, GLAZING); }
+      if (si === 1) { if (door) { strip(0, 0.5 - g0, lo, flatTop, GLASS, GLAZING); strip(0.5 + g0, 1, lo, flatTop, GLASS, GLAZING); strip(0.5 - g0, 0.5 + g0, over, flatTop, GLASS, GLAZING); strip(0.5 - g0, 0.5 + g0, lo + 1.2, () => over, SHUT, GLAZING); } else strip(0, 1, lo, flatTop, GLASS, GLAZING); }
       strip(0, 1, F + 5.2, t => H(i) + (H(i + 1) - H(i)) * t, GLASS, GLAZING);
       if (seen) k.skin(null);
       if (si !== 1) strip(0, 1, lo, flatTop, STONE);
@@ -508,16 +508,35 @@ const palm = (k: Kit, h: number, seed: number): void => datePalm(k, h, Math.roun
 /** its frame, inside and out: the middle of its ring, how far its fronts are turned, how high its ground floor lies (just over the highest ground at its corners) */
 export const T4_FRAME = ((): { mid: P2; turn: number; floor: number } => { const r = T4 as [P2, P2, P2, P2]; return { mid: middle(r), turn: Math.atan2(r[1][0] - r[2][0], r[1][1] - r[2][1]), floor: 32.18 }; })();
 /** how high its paving meets the kerb, by where along it (the ground there falls evenly, and 0.13 of paving) */
+/** its gates with a plane at them: where along the apron's glass their door is (which side its desk stands) */
+export const T4_GATES = [{ n: 41, u: 139.4, s: -1 }, { n: 42, u: 82.5, s: 1 }, { n: 43, u: 1.9, s: 1 }, { n: 44, u: -78.6, s: 1 }] as const;
+/** its doorways along the kerb: where along it, how wide and high (airport/plan4.ts hangs doors in them) */
+export const T4_DOORS = { at: [-108, -72, -36, 0, 36, 72, 108], w: 7, h: 3.3 } as const;
 export const T4_KERB = (u: number): number => 31.87 - 0.00143 * u;
 
 function* terminal4(k: Kit, c: SiteCtx): Steps {
-  const r = own(c, T4) as [P2, P2, P2, P2], F = top(c, r) + 0.05, C = middle(r), LEN = dist(r[0], r[1]), DEEP = dist(r[1], r[2]), yaw = Math.atan2(r[1][0] - r[2][0], r[1][1] - r[2][1]);
+  const r = own(c, T4) as [P2, P2, P2, P2], F0 = top(c, r) + 0.05, F = Math.abs(F0 - T4_FRAME.floor) < 1.5 ? T4_FRAME.floor : F0 /* (on its real ground: just as its inside is laid out) */, C = middle(r), LEN = dist(r[0], r[1]), DEEP = dist(r[1], r[2]), yaw = Math.atan2(r[1][0] - r[2][0], r[1][1] - r[2][1]);
   // (its frame: +z out over the forecourt, x along its fronts)
   const Z = DEEP / 2, X = LEN / 2, DARKER = "#34393c", PANEL = "#c9cbc9", TEAL = "#1f3a4a";
   const n: P2 = [Math.sin(yaw), Math.cos(yaw)], at = (x: number, z: number): P2 => [C[0] + x * Math.cos(yaw) + z * n[0], C[1] - x * Math.sin(yaw) + z * n[1]];
-  const inner = offsetRing(r, -6), body = [at(X - 0.6, Z - 6), at(X - 0.6, 6 - Z), at(0.6 - X, 6 - Z), at(0.6 - X, Z - 6)];
-  yield* curtain(k, inner, c, F + 11.2, { bay: 4, floor: 5.6, fin: DARKER, glass: TEAL, plinth: "#5b6164" });
-  ringSolids(k, body, F - 1.5, F + 15, 14, 0.4);
+  const inner = offsetRing(r, -6), GU = X - 6, GV = Z - 6, D = T4_DOORS, low = Math.min(...r.map(p => c.ground(p[0], p[1]))) - F - 1;
+  // the glass: over the kerb down to the paving, a doorway left open at each of its seven porches; over the apron from the upper floor up,
+  // since there's nothing to see in under it (you see through both when the halls are there: airport/glass.ts)
+  k.place(C[0], F, C[1], yaw, () => {
+    const pane = (a: number, b: number, z: number, y0: number, y1: number, col = TEAL): void => face(k, [a, y0, z], [b, y0, z], [b, y1, z], [a, y1, z], [0, 0, Math.sign(z)], col, GLAZING), n = Math.round(2 * GU / 13), hole = D.w / 2;
+    k.skin(frontGlass());
+    let from = -GU; for (const u of [...D.at, GU + hole]) { const m = Math.max(1, Math.round((u - hole - from) / 13)); for (let i = 0; i < m; i++) pane(from + (u - hole - from) * i / m, from + (u - hole - from) * (i + 1) / m, GV, 0, 11.2); if (u < GU) { pane(u - hole, u + hole, GV, D.h, 11.2); pane(u - hole, u + hole, GV - 0.4, 0, D.h, SHUT); } from = u + hole; }
+    for (let i = 0; i < n; i++) pane(-GU + 2 * GU * i / n, -GU + 2 * GU * (i + 1) / n, -GV, 4.6, 12.6);
+    k.skin(null);
+    pane(-GU, GU, -GV, 0, 4.6); for (const s of [-1, 1]) { k.box(0, low, s * (GV - 0.1), 2 * GU, -low, 0.5, "#5b6164"); face(k, [s * GU, low, -GV], [s * GU, low, GV], [s * GU, 12, GV], [s * GU, 12, -GV], [s, 0, 0], "#5b6164"); }
+    k.box(0, 4.3, -GV - 0.1, 2 * GU, 0.9, 0.5, DARKER);
+    k.lod(1); k.box(0, 5.25, GV + 0.1, 2 * GU, 0.5, 0.3, FRAME); k.box(0, 9, -GV - 0.1, 2 * GU, 0.35, 0.3, FRAME);
+    for (let u = -GU + 1.6; u < GU; u += 4) { const y = D.at.some(q => Math.abs(q - u) < 5) ? 4.4 : 0; k.box(u, y, GV + 0.2, 0.16, 11.2 - y, 0.5, DARKER); k.box(u, 0.5, -GV - 0.2, 0.16, 12, 0.5, DARKER); } k.lod(0);
+    // (what stops you: the glass, a doorway open in it)
+    let e = -GU; for (const u of [...D.at, GU + hole]) { k.solid((e + u - hole) / 2, GV, u - hole - e, 0.3, -1.5, 15); if (u < GU) k.solid(u, GV, D.w, 0.3, D.h, 15); e = u + hole; }
+    k.solid(0, -GV, 2 * GU, 0.3, -1.5, 15); for (const s of [-1, 1]) k.solid(s * (GU + 2.8), 0, 5.6, 2 * GV, -1.5, 15);
+  });
+  yield;
   // Three long roofs, one behind the other, a step of glass between each and the next. The one over the forecourt is a great brow:
   // its edge stands 21 m up and 19 m out before the glass, dark ribbed boards run down from there to the glass's head, and the end walls,
   // of punched panels, lean out with it. (z, height: from the front edge back.)
@@ -562,11 +581,13 @@ function* terminal4(k: Kit, c: SiteCtx): Steps {
     // (the glass in the steps)
     for (const [z, a, b, s] of [[Z - 47, 13, 19.2, 1], [51 - Z, 13, 19.4, -1]] as const) face(k, [-X + 0.3, a, z], [X - 0.3, a, z], [X - 0.3, b, z], [-X + 0.3, b, z], [0, 0, s], GLASS, GLAZING);
     // the glass over the apron goes on up to the roof
-    face(k, [0.4 - X, 11.2, 6 - Z], [X - 0.4, 11.2, 6 - Z], [X - 0.4, BANDS[2]!.h(6 - Z) - 0.7, 6 - Z], [0.4 - X, BANDS[2]!.h(6 - Z) - 0.7, 6 - Z], [0, 0, -1], GLASS, GLAZING);
+    face(k, [0.4 - X, 12.6, 6 - Z], [X - 0.4, 12.6, 6 - Z], [X - 0.4, BANDS[2]!.h(6 - Z) - 0.7, 6 - Z], [0.4 - X, BANDS[2]!.h(6 - Z) - 0.7, 6 - Z], [0, 0, -1], GLASS, GLAZING);
     // its doors along the kerb, dark frames standing out of the glass, each with its number; the name by the middle ones
-    [-108, -72, -36, 0, 36, 72, 108].forEach((x, i) => {
-      k.box(x, 0, Z - 4.6, 9, 4.4, 2.8, DARKER); k.box(x, 0.1, Z - 3.14, 6.6, 2.9, 0.1, "#8fb4c4", { gloss: 0.9, night: 0.9 }); k.box(x, 0.1, Z - 3.06, 0.12, 2.9, 0.08, DARKER);
-      k.sign(x, 3.72, Z - 3.1, 6.4, 0.9, { ar: `بوابة ${i + 1}`, en: `Door ${i + 1}`, style: "street", bg: "#16252e", fg: "#ffffff" }, { night: 0.9, thick: 0.1 });
+    T4_DOORS.at.forEach((x, i) => {
+      for (const s of [-1, 1]) { k.box(x + s * 4, 0, Z - 4.6, 1, 4.4, 2.8, DARKER); k.solid(x + s * 4, Z - 4.6, 1, 2.8, 0, 4.4); }
+      k.box(x, 3.3, Z - 4.6, 9, 1.1, 2.8, DARKER); k.box(x, 3.27, Z - 4.2, 5.6, 0.04, 0.3, LAMP, { night: 1 });
+      const to = x > 0 ? ["المغادرون", "Departures"] : x < 0 ? ["القادمون", "Arrivals"] : ["المبنى 4", "Terminal 4"];
+      k.sign(x, 3.42, Z - 3.1, 7.4, 0.9, { ar: `باب ${i + 1} · ${to[0]}`, en: `Door ${i + 1} · ${to[1]}`, style: "street", bg: "#16252e", fg: "#ffffff" }, { night: 0.9, thick: 0.1 });
     });
     k.sign(0, 8.4, Z - 5.3, 26, 3.4, { ar: "مبنى الركاب 4 · الخطوط الجوية الكويتية", en: "Terminal 4 · Kuwait Airways", style: "neon", bg: "#14242e", fg: "#ffffff" }, { night: 1, thick: 0.3 });
   });
@@ -625,7 +646,7 @@ function* terminal4(k: Kit, c: SiteCtx): Steps {
   yield;
   // ---- its bridges: six fixed arms off the airside, two tunnels from the end of each ----
   for (const a of ARMS4) {
-    const l = own(c, a.arm), wallAt = ringNearest(inner, ...l[0]!).p; jetway(k, c, [wallAt, ...l], F + 5.2, { w: 3.8 });
+    const l = own(c, a.arm), door = T4_GATES.find(g => `4${String(g.n - 40).padStart(2, "0")}` === a.stand), wallAt = door ? at(door.u, -GV) : ringNearest(inner, ...l[0]!).p; jetway(k, c, [wallAt, ...l], F + 5.2, { w: 3.8 });
     const b = bridges().find(q => q.stand === a.stand); if (b) jetway(k, c, own(c, b.line), F + b.floor);
     yield;
   }

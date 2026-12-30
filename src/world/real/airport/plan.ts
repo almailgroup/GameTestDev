@@ -18,7 +18,7 @@ import type { GreenKind } from "./draft";
 import * as K from "./pieces";
 import * as T from "./things";
 
-const rng = (seed: number) => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+export const rng = (seed: number) => { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 
 /** the glass of the town's front (from the east round to the west), of the gates' front (from the north to the south), of the west */
 export const FRONT = glassOf(1), GATES = glassOf(0), WEST = glassOf(2);
@@ -37,7 +37,7 @@ const CEIL = mat("#b5a78f", Layer.Plain, 0.05, 0, T.LIGHTS), COFFER = mat("#a895
 const HIGH = mat("#c9bba2", Layer.Plain, 0.05, 0, T.RELIEF), PLASTER = mat("#cfc4b0", Layer.Stucco, 0.05), FROST = mat("#cfdcdc", Layer.Plain, 0.6, 0.12), DARK_TILE = mat("#5a4a3c", Layer.FloorTile, 0.6), PALE_TILE = mat("#dfe4e2", Layer.WallTile, 0.6), PRAY = pic(Layer.PrayerCarpet), OUD = mat("#3b2519", Layer.Wood, 0.4);
 
 /** where people wait: a line that runs to and fro, from (x, z): `n` runs of `len` along z (`dz` ±1), `pitch` apart along x (`dx` ±1); its head first */
-function snake(d: Draft, id: string, x: number, z: number, dx: number, dz: number, len: number, n: number, pitch: number, desks: string, ropes = true): void {
+export function snake(d: Draft, id: string, x: number, z: number, dx: number, dz: number, len: number, n: number, pitch: number, desks: string, ropes = true): void {
   const pts: P2[] = [];
   for (let k = 0; k < n; k++) { const a: P2 = d.p(x + dx * k * pitch, z), b: P2 = d.p(x + dx * k * pitch, z + dz * len); if (k % 2) pts.push(b, a); else pts.push(a, b); }
   d.queues.push({ id, hall: d.hall, level: d.level, line: new Line(pts), desks });
@@ -52,9 +52,9 @@ function snake(d: Draft, id: string, x: number, z: number, dx: number, dz: numbe
   }
 }
 
-interface UnitStyle { ar: string; en: string; front: Mat; floor: Mat; wall: Mat; name?: string }
+export interface UnitStyle { ar: string; en: string; front: Mat; floor: Mat; wall: Mat; name?: string }
 /** a shop or a room behind a hall's wall: its front along x at z = 0, itself behind (z to −deep); `fill` furnishes it (its frame's +z is out of the front) */
-function unit(d: Draft, x: number, w: number, deep: number, h: number, id: string, st: UnitStyle, fill: (r: () => number) => void, open = w * 0.62): void {
+export function unit(d: Draft, x: number, w: number, deep: number, h: number, id: string, st: UnitStyle, fill: (r: () => number) => void, open = w * 0.62): void {
   d.at(x, 0, 0, () => {
     d.flat(-w / 2, -deep, w / 2, 0, st.floor, { step: 3 }); d.flat(-w / 2, -deep, w / 2, 0, CEIL, { y: h, up: false, step: 3 });
     d.wall([-w / 2, -deep], [w / 2, -deep], h, st.wall); d.wall([-w / 2, 0], [-w / 2, -deep], h, st.wall); d.wall([w / 2, -deep], [w / 2, 0], h, st.wall);
@@ -69,20 +69,20 @@ function unit(d: Draft, x: number, w: number, deep: number, h: number, id: strin
 // ---- what fills a floor -------------------------------------------------------------------------------------------
 
 /** a palm (or another) in a round tub */
-function tub(d: Draft, u: number, v: number, r: number, kind: GreenKind, h: number): void { d.put(K.tub(r), u, v - r); d.green(kind, u, v, 0.5, h, u * 1.7 + v); if (r > 0.9) for (let k = 0; k < 3; k++) { const a = k * 2.1 + u; d.green("flower", u + Math.sin(a) * r * 0.55, v + Math.cos(a) * r * 0.55, 0.5, 0.8 + 0.2 * (k % 2), a); } d.pool(u, v, r + 1.6, 0.35); }
+export function tub(d: Draft, u: number, v: number, r: number, kind: GreenKind, h: number): void { d.put(K.tub(r), u, v - r); d.green(kind, u, v, 0.5, h, u * 1.7 + v); if (r > 0.9) for (let k = 0; k < 3; k++) { const a = k * 2.1 + u; d.green("flower", u + Math.sin(a) * r * 0.55, v + Math.cos(a) * r * 0.55, 0.5, 0.8 + 0.2 * (k % 2), a); } d.pool(u, v, r + 1.6, 0.35); }
 /** a long trough, `w` along the way `yaw` has it, planted by turns with `kinds` [kind, height] */
-function bed(d: Draft, u: number, v: number, w: number, yaw: number, kinds: readonly (readonly [GreenKind, number])[], step = 1.5): void { d.at(u, v, yaw, () => { d.put(K.trough(w), 0, -0.55); const n = Math.max(1, Math.round((w - 0.6) / step)); for (let k = 0; k < n; k++) { const [g, h] = kinds[k % kinds.length]!; d.green(g, (k - (n - 1) / 2) * (w - 0.8) / n, (k % 2 - 0.5) * 0.2, 0.45, h * (0.9 + 0.2 * ((k * 0.618) % 1)), k * 2.4 + u); } }); d.pool(u, v, 2.4, 0.25); }
-const LOW: readonly (readonly [GreenKind, number])[] = [["fan", 1.5], ["flower", 0.95], ["hedge", 0.9]], GROVE: readonly (readonly [GreenKind, number])[] = [["young", 2.9], ["flower", 1.0], ["fan", 1.6], ["flower", 0.9]];
+export function bed(d: Draft, u: number, v: number, w: number, yaw: number, kinds: readonly (readonly [GreenKind, number])[], step = 1.5): void { d.at(u, v, yaw, () => { d.put(K.trough(w), 0, -0.55); const n = Math.max(1, Math.round((w - 0.6) / step)); for (let k = 0; k < n; k++) { const [g, h] = kinds[k % kinds.length]!; d.green(g, (k - (n - 1) / 2) * (w - 0.8) / n, (k % 2 - 0.5) * 0.2, 0.45, h * (0.9 + 0.2 * ((k * 0.618) % 1)), k * 2.4 + u); } }); d.pool(u, v, 2.4, 0.25); }
+export const LOW: readonly (readonly [GreenKind, number])[] = [["fan", 1.5], ["flower", 0.95], ["hedge", 0.9]], GROVE: readonly (readonly [GreenKind, number])[] = [["young", 2.9], ["flower", 1.0], ["fan", 1.6], ["flower", 0.9]];
 /** seats in the round about a palm, on a carpet of their own */
-function isle(d: Draft, u: number, v: number, c: Mat, kind: GreenKind = "young", h = 3, rug: Mat | null = T.SAND): void { d.put(K.banquette(c), u, v - 2.35, 0, { of: "seat" }); d.green(kind, u, v, 0.66, h, u + v * 2.2); if (rug) d.draw(u, v, 0, K.roundRug(3.9, rug, T.SADU)); d.pool(u, v, 4.2, 0.55); }
+export function isle(d: Draft, u: number, v: number, c: Mat, kind: GreenKind = "young", h = 3, rug: Mat | null = T.SAND): void { d.put(K.banquette(c), u, v - 2.35, 0, { of: "seat" }); d.green(kind, u, v, 0.66, h, u + v * 2.2); if (rug) d.draw(u, v, 0, K.roundRug(3.9, rug, T.SADU)); d.pool(u, v, 4.2, 0.55); }
 /** advertisements, all of them nobody's */
 const ADS: readonly (readonly [string, string, string, string])[] = [["ساعات نجوم البحر", "Nujoom Al Bahar · Watches", "watch", "#0f2233"], ["عطر ليل وورد", "Layl & Ward · Parfum", "scent", "#4a1830"], ["بنك البوم", "Boom Bank · Set sail with us", "dhow", "#0f5560"], ["منتجع الكثبان السبعة", "Seven Dunes Resort", "dunes", "#c9803c"], ["سحب ذهب الديرة", "Deera Gold Draw · 1 kg a week", "gold", "#3a2a10"], ["رشفة · قهوة عربية", "Rashfa · Coffee as it was", "coffee", "#5a3a22"], ["زوروا فيلكا", "Failaka · An island of 4,000 years", "island", "#1f7f9a"], ["ليالي السوق", "Souq Nights · Every evening", "lantern", "#2a1f4a"], ["لؤلؤ الأجداد", "Pearls of the divers · Museum", "pearl", "#123a44"]];
-function ad(d: Draft, u: number, v: number, yaw: number, k: number, _w = 1.6, h = 2.4): void { const w = h * 0.75, [ar, en, icon, col] = ADS[k % ADS.length]!; d.at(u, v, yaw, () => { d.put(K.lightbox(w, h), 0, -0.15); for (const s of [1, -1]) { const [a, e, i, c] = s > 0 ? [ar, en, icon, col] : ADS[(k + 4) % ADS.length]!; d.sign(a, e, 0, 0.3 + h / 2, s * 0.09, w, h, { yaw: s > 0 ? 0 : Math.PI, style: "ad", icon: i, col: c }); } }); d.pool(u, v, 2.2, 0.35); }
+export function ad(d: Draft, u: number, v: number, yaw: number, k: number, _w = 1.6, h = 2.4): void { const w = h * 0.75, [ar, en, icon, col] = ADS[k % ADS.length]!; d.at(u, v, yaw, () => { d.put(K.lightbox(w, h), 0, -0.15); for (const s of [1, -1]) { const [a, e, i, c] = s > 0 ? [ar, en, icon, col] : ADS[(k + 4) % ADS.length]!; d.sign(a, e, 0, 0.3 + h / 2, s * 0.09, w, h, { yaw: s > 0 ? 0 : Math.PI, style: "ad", icon: i, col: c }); } }); d.pool(u, v, 2.2, 0.35); }
 /** another stone let into the floor along a way, thin bronze at its edges */
 function inlay(d: Draft, pts: readonly P2[], w: number, m: Mat = T.DARK_STONE, y = 0.01): void { const l = new Line(pts.map(p => [...p] as P2)), n = Math.max(2, Math.round(l.length / 5)); d.patch(n, 1, (s, t) => [...l.off(l.length * s, (t - 0.5) * w), y] as const, m, true, { walk: false }); for (const e of [-1, 1]) d.patch(n, 1, (s, t) => [...l.off(l.length * s, e * w / 2 + (t - 0.5) * 0.09), y + 0.004] as const, T.BRONZE, true, { walk: false }); }
-function rug(d: Draft, u: number, v: number, w: number, z: number, yaw = 0, m: Mat = T.SAND, edge: Mat = T.SADU): void { d.draw(u, v, yaw, q => { q.quad([-w / 2, 0.02, z / 2], [w / 2, 0.02, z / 2], [w / 2, 0.02, -z / 2], [-w / 2, 0.02, -z / 2], m, [0, 0, w, 0, w, z, 0, z]); for (const s of [-1, 1]) { q.quad([-w / 2, 0.026, s * (z / 2 - 0.25) + 0.25], [w / 2, 0.026, s * (z / 2 - 0.25) + 0.25], [w / 2, 0.026, s * (z / 2 - 0.25) - 0.25], [-w / 2, 0.026, s * (z / 2 - 0.25) - 0.25], edge, [0, 0, 0, w, 0.5, w, 0.5, 0]); } }); }
+export function rug(d: Draft, u: number, v: number, w: number, z: number, yaw = 0, m: Mat = T.SAND, edge: Mat = T.SADU): void { d.draw(u, v, yaw, q => { q.quad([-w / 2, 0.02, z / 2], [w / 2, 0.02, z / 2], [w / 2, 0.02, -z / 2], [-w / 2, 0.02, -z / 2], m, [0, 0, w, 0, w, z, 0, z]); for (const s of [-1, 1]) { q.quad([-w / 2, 0.026, s * (z / 2 - 0.25) + 0.25], [w / 2, 0.026, s * (z / 2 - 0.25) + 0.25], [w / 2, 0.026, s * (z / 2 - 0.25) - 0.25], [-w / 2, 0.026, s * (z / 2 - 0.25) - 0.25], edge, [0, 0, 0, w, 0.5, w, 0.5, 0]); } }); }
 /** a long carpet to walk along: a woven band down each side and across its ends, two lines of light yarn within */
-function runner(d: Draft, u: number, v: number, w: number, z: number, m: Mat, yaw = 0): void {
+export function runner(d: Draft, u: number, v: number, w: number, z: number, m: Mat, yaw = 0): void {
   rug(d, u, v, w, z, yaw, m); d.draw(u, v, yaw, q => { const strip = (x0: number, x1: number, c: Mat, y: number): void => q.quad([x0, y, z / 2], [x1, y, z / 2], [x1, y, -z / 2], [x0, y, -z / 2], c, [0, x0, 0, x1, z, x1, z, x0]); for (const s of [-1, 1]) { const e = s * w / 2; strip(Math.min(e, e - s * 0.5), Math.max(e, e - s * 0.5), T.SADU, 0.023); const g = e - s * 0.8; strip(g - 0.05, g + 0.05, T.SAND, 0.023); } });
 }
 /** a wind rose let into the stone: eight points, each half light, half dark, a ring of bronze round it */
@@ -96,7 +96,7 @@ function rose(d: Draft, u: number, v: number, r: number, yaw = 0): void {
 /** where trolleys wait to be taken, and are left: rows in a frame, a sign over it */
 function bay(d: Draft, u: number, v: number, yaw: number, n = 8): void { d.at(u, v, yaw, () => { for (const z of [-0.8, 0]) d.put(T.trolleys(n), 0, z); d.draw(0, 0, 0, m => { const w = n * 0.24 + 1.3; for (const s of [-1, 1]) { m.box(s * w / 2, 0, 0, 0.07, 2.5, 0.07, T.CHAR); m.box(s * w / 2, 0.55, 0, 0.05, 0.05, 1.7, T.STEEL, { under: true }); } m.box(0, 0.012, 0, w, 0.012, 1.9, T.TEAL); }); d.sign("عربات الحقائب", "Trolleys", 0, 2.3, 0.04, 2.6, 0.5, { icon: "bag", double: true }); }); }
 /** a block of rooms standing in a hall, up to its ceiling: timber outside, and in its sides doors to washrooms and stores, weavings and light boxes (`en`: what's in it) */
-function core(d: Draft, u0: number, v0: number, u1: number, v1: number, h: number, rooms: readonly (readonly [string, string, string, 0 | 1 | 2 | 3, number])[], hang_: readonly (readonly [0 | 1 | 2 | 3, readonly number[]])[], ads: readonly (readonly [0 | 1 | 2 | 3, number, number])[]): void {
+export function core(d: Draft, u0: number, v0: number, u1: number, v1: number, h: number, rooms: readonly (readonly [string, string, string, 0 | 1 | 2 | 3, number])[], hang_: readonly (readonly [0 | 1 | 2 | 3, readonly number[]])[], ads: readonly (readonly [0 | 1 | 2 | 3, number, number])[]): void {
   // (its sides: 0 looks to −v, 1 to −u, 2 to +v, 3 to +u; along each from its left as you look at it from behind)
   const S: [P2, P2, number][] = [[[u1, v0], [u0, v0], Math.PI], [[u0, v0], [u0, v1], -Math.PI / 2], [[u0, v1], [u1, v1], 0], [[u1, v1], [u1, v0], Math.PI / 2]], P = (k: number, s: number, o: number): P2 => { const [a, b, y] = S[k]!, L = Math.hypot(b[0] - a[0], b[1] - a[1]); return [a[0] + (b[0] - a[0]) * s / L + Math.sin(y) * o, a[1] + (b[1] - a[1]) * s / L + Math.cos(y) * o]; };
   for (const [a, b] of S) d.wall(a, b, h, T.SLATS);
@@ -105,13 +105,13 @@ function core(d: Draft, u0: number, v0: number, u1: number, v1: number, h: numbe
   for (const [k, s, n] of ads) poster(d, ...P(k, s, 0.12), S[k]![2], n);
 }
 /** a light box flat on a wall */
-function poster(d: Draft, u: number, v: number, yaw: number, n: number, w0 = 1.9, h = 2.8, y = 0.9): void { const w = h * (w0 < h ? 0.75 : 1.2), [ar, en, icon, col] = ADS[n % ADS.length]!; d.draw(u, v, yaw, m => { m.box(0, y - 0.06, 0.05, w + 0.14, h + 0.12, 0.12, T.CHAR, { under: true }); }); d.sign(ar, en, u + Math.sin(yaw) * 0.1, y + h / 2, v + Math.cos(yaw) * 0.1, w, h, { yaw, style: "ad", icon, col }); d.pool(u + Math.sin(yaw) * 1.4, v + Math.cos(yaw) * 1.4, 2.2, 0.45); }
+export function poster(d: Draft, u: number, v: number, yaw: number, n: number, w0 = 1.9, h = 2.8, y = 0.9): void { const w = h * (w0 < h ? 0.75 : 1.2), [ar, en, icon, col] = ADS[n % ADS.length]!; d.draw(u, v, yaw, m => { m.box(0, y - 0.06, 0.05, w + 0.14, h + 0.12, 0.12, T.CHAR, { under: true }); }); d.sign(ar, en, u + Math.sin(yaw) * 0.1, y + h / 2, v + Math.cos(yaw) * 0.1, w, h, { yaw, style: "ad", icon, col }); d.pool(u + Math.sin(yaw) * 1.4, v + Math.cos(yaw) * 1.4, 2.2, 0.45); }
 /** lamps on their cords in a row, `n` of them `gap` apart along x, down to `y` */
-function lamps(d: Draft, u: number, v: number, yaw: number, n: number, gap: number, top: number, y: number, c: Mat = T.BRONZE, r = 0.24): void { d.draw(u, v, yaw, m => { for (let k = 0; k < n; k++) K.lamp(m, (k - (n - 1) / 2) * gap, top, 0, top - y, c, r); }); }
+export function lamps(d: Draft, u: number, v: number, yaw: number, n: number, gap: number, top: number, y: number, c: Mat = T.BRONZE, r = 0.24): void { d.draw(u, v, yaw, m => { for (let k = 0; k < n; k++) K.lamp(m, (k - (n - 1) / 2) * gap, top, 0, top - y, c, r); }); }
 /** a hoop of light over a place, and what it throws on it */
-function halo(d: Draft, u: number, v: number, r: number, y: number, up: number): void { d.draw(u, v, 0, K.halo(r, up), y); d.pool(u, v, r + 2.2, 0.4); }
+export function halo(d: Draft, u: number, v: number, r: number, y: number, up: number): void { d.draw(u, v, 0, K.halo(r, up), y); d.pool(u, v, r + 2.2, 0.4); }
 
-const pal = (seed: number): I.Palette => I.palette(rng(seed));
+export const pal = (seed: number): I.Palette => I.palette(rng(seed));
 
 export function plan(): Draft {
   const d = new Draft(), P = pal(5), r = rng(29);
@@ -404,7 +404,7 @@ function totem(d: Draft, u: number, v: number, board: "dep" | "arr"): void {
 /** a sign hanging over the way, read from both sides */
 function way(d: Draft, u: number, v: number, yaw: number, ar: string, en: string, icon: string, y = 3.9, w = 6.4): void { d.sign(ar, en, u, y, v, w, 0.9, { yaw, icon, double: true }); d.draw(u, v, yaw, m => { for (const s of [-1, 1]) m.box(s * (w / 2 - 0.4), y + 0.45, 0, 0.03, 1.4, 0.03, T.CHAR); }); }
 /** a teller behind glass */
-const teller = (): I.Item => ({ w: 3.4, d: 1.5, h: 2.4, solid: [{ x: 0, z: 1.2, w: 3.4, d: 0.6, h: 2.3 }], spots: [{ kind: "desk", x: 0, z: 0.5, yaw: 0 }, { kind: "counter", x: 0, z: 2.1, yaw: Math.PI }], draw: m => { m.box(0, 0, 1.2, 3.4, 1.05, 0.5, T.OAK); m.box(0, 1.05, 1.2, 3.45, 0.05, 0.6, T.STEEL, { under: true }); for (const s of [-1, 1]) m.box(s * 1.66, 1.1, 1.2, 0.08, 1.2, 0.08, T.STEEL); m.box(0, 2.25, 1.2, 3.4, 0.1, 0.1, T.STEEL, { under: true }); m.box(-0.8, 1.1, 0.9, 0.44, 0.3, 0.04, T.CHAR); } });
+export const teller = (): I.Item => ({ w: 3.4, d: 1.5, h: 2.4, solid: [{ x: 0, z: 1.2, w: 3.4, d: 0.6, h: 2.3 }], spots: [{ kind: "desk", x: 0, z: 0.5, yaw: 0 }, { kind: "counter", x: 0, z: 2.1, yaw: Math.PI }], draw: m => { m.box(0, 0, 1.2, 3.4, 1.05, 0.5, T.OAK); m.box(0, 1.05, 1.2, 3.45, 0.05, 0.6, T.STEEL, { under: true }); for (const s of [-1, 1]) m.box(s * 1.66, 1.1, 1.2, 0.08, 1.2, 0.08, T.STEEL); m.box(0, 2.25, 1.2, 3.4, 0.1, 0.1, T.STEEL, { under: true }); m.box(-0.8, 1.1, 0.9, 0.44, 0.3, 0.04, T.CHAR); } });
 
 // ---- security, and the passports out ----------------------------------------------------------------------
 
@@ -449,7 +449,7 @@ function security(d: Draft, P: I.Palette): void {
 
 /** the shiny way that winds through the shop: from its door to the souq's */
 export const PATH = new Line(curve([[107.5, 36], [107, 28], [98, 19], [80, 20], [58, 22], [40, 17], [36, 8], [46, 3], [60, 1], [67, -4]]));
-function curve(p: P2[]): P2[] { const o: P2[] = []; for (let i = 0; i + 1 < p.length; i++) { const a = p[Math.max(0, i - 1)]!, b = p[i]!, c = p[i + 1]!, e = p[Math.min(p.length - 1, i + 2)]!; for (let k = 0; k < 6; k++) { const t = k / 6, f = (q: 0 | 1): number => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - e[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + e[q]) * t * t * t); o.push([f(0), f(1)]); } } o.push(p[p.length - 1]!); return o; }
+export function curve(p: P2[]): P2[] { const o: P2[] = []; for (let i = 0; i + 1 < p.length; i++) { const a = p[Math.max(0, i - 1)]!, b = p[i]!, c = p[i + 1]!, e = p[Math.min(p.length - 1, i + 2)]!; for (let k = 0; k < 6; k++) { const t = k / 6, f = (q: 0 | 1): number => 0.5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - e[q]) * t * t + (3 * b[q] - a[q] - 3 * c[q] + e[q]) * t * t * t); o.push([f(0), f(1)]); } } o.push(p[p.length - 1]!); return o; }
 const TOWERS = [[101.2, 26.8], [29.4, 13], [52, 28.4], [84, 12.6], [70, 28.6], [36.6, 24.4]] as const;
 function duty(d: Draft, P: I.Palette): void {
   d.in("duty", 1, () => {

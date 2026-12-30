@@ -4,6 +4,9 @@
  */
 import * as THREE from "three";
 import type { Hall, Sign } from "./draft";
+import { SITE } from "./sites";
+/** each terminal's signs have a colour of their own to know them by, and a ground */
+const LOOK = { t2: { mark: "#f2b83c", ground: "#10292f" }, t4: { mark: "#5db4f5", ground: "#14171a" } } as const;
 
 const AR = '"Noto Kufi Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, Arial, sans-serif', EN = '"Helvetica Neue", "Segoe UI", Arial, sans-serif';
 type G = CanvasRenderingContext2D;
@@ -23,7 +26,7 @@ export function planeIcon(g: G, x: number, y: number, s: number, t: number): voi
   g.moveTo(-0.46, -0.05); g.lineTo(-0.36, -0.05); g.lineTo(-0.25, 0.04); g.lineTo(0.02, 0.0); g.lineTo(-0.16, -0.3); g.lineTo(-0.06, -0.3); g.lineTo(0.2, -0.03); g.lineTo(0.38, -0.05); g.quadraticCurveTo(0.5, -0.02, 0.4, 0.05); g.lineTo(-0.34, 0.16); g.closePath(); g.fill(); g.restore();
 }
 function icon(g: G, name: string, x: number, y: number, s: number): void {
-  g.fillStyle = "#f2b83c"; g.beginPath(); g.roundRect(x, y, s, s, s * 0.14); g.fill(); g.fillStyle = "#10292f"; g.strokeStyle = "#10292f";
+  g.fillStyle = LOOK[SITE.id].mark; g.beginPath(); g.roundRect(x, y, s, s, s * 0.14); g.fill(); g.fillStyle = LOOK[SITE.id].ground; g.strokeStyle = LOOK[SITE.id].ground;
   const cx = x + s / 2, cy = y + s / 2, L = (w: number, ...p: number[]): void => { g.lineWidth = w * s; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath(); for (let k = 0; k < p.length; k += 2) if (k) g.lineTo(cx + p[k]! * s, cy + p[k + 1]! * s); else g.moveTo(cx + p[k]! * s, cy + p[k + 1]! * s); g.stroke(); }, dot = (a: number, b: number, r: number): void => { g.beginPath(); g.arc(cx + a * s, cy + b * s, r * s, 0, 7); g.fill(); }, box = (a: number, b: number, w: number, h: number, r = 0.03): void => { g.beginPath(); g.roundRect(cx + a * s, cy + b * s, w * s, h * s, r * s); g.fill(); };
   switch (name) {
     case "dep": planeIcon(g, cx, cy - s * 0.04, s * 0.72, -1); L(0.05, -0.3, 0.32, 0.3, 0.32); break;
@@ -35,10 +38,10 @@ function icon(g: G, name: string, x: number, y: number, s: number): void {
     case "taxi": box(-0.33, -0.02, 0.66, 0.2, 0.06); L(0.07, -0.2, -0.04, -0.12, -0.18, 0.12, -0.18, 0.2, -0.04); dot(-0.18, 0.2, 0.08); dot(0.18, 0.2, 0.08); box(-0.08, -0.31, 0.16, 0.08); break;
     case "exit": L(0.07, -0.28, 0, 0.26, 0); L(0.07, 0.08, -0.2, 0.28, 0, 0.08, 0.2); break;
     case "up": L(0.07, 0, 0.28, 0, -0.26); L(0.07, -0.2, -0.08, 0, -0.28, 0.2, -0.08); break;
-    case "pass": box(-0.22, -0.31, 0.44, 0.62, 0.05); g.strokeStyle = "#f2b83c"; g.lineWidth = s * 0.035; g.beginPath(); g.arc(cx, cy - s * 0.04, s * 0.12, 0, 7); g.moveTo(cx - s * 0.12, cy - s * 0.04); g.lineTo(cx + s * 0.12, cy - s * 0.04); g.moveTo(cx - s * 0.12, cy + s * 0.2); g.lineTo(cx + s * 0.12, cy + s * 0.2); g.stroke(); break;
-    case "customs": box(-0.28, -0.1, 0.56, 0.36, 0.05); L(0.05, -0.1, -0.1, -0.1, -0.24, 0.1, -0.24, 0.1, -0.1); g.fillStyle = "#f2b83c"; box(-0.28, 0.02, 0.56, 0.05, 0); break;
+    case "pass": box(-0.22, -0.31, 0.44, 0.62, 0.05); g.strokeStyle = LOOK[SITE.id].mark; g.lineWidth = s * 0.035; g.beginPath(); g.arc(cx, cy - s * 0.04, s * 0.12, 0, 7); g.moveTo(cx - s * 0.12, cy - s * 0.04); g.lineTo(cx + s * 0.12, cy - s * 0.04); g.moveTo(cx - s * 0.12, cy + s * 0.2); g.lineTo(cx + s * 0.12, cy + s * 0.2); g.stroke(); break;
+    case "customs": box(-0.28, -0.1, 0.56, 0.36, 0.05); L(0.05, -0.1, -0.1, -0.1, -0.24, 0.1, -0.24, 0.1, -0.1); g.fillStyle = LOOK[SITE.id].mark; box(-0.28, 0.02, 0.56, 0.05, 0); break;
     case "sec": L(0.06, -0.24, 0.3, -0.24, -0.28, 0.24, -0.28, 0.24, 0.3); dot(0, -0.1, 0.075); L(0.13, 0, 0.06, 0, 0.26); break;
-    case "card": box(-0.31, -0.17, 0.62, 0.34, 0.05); g.fillStyle = "#f2b83c"; box(0.1, -0.17, 0.03, 0.34, 0); break;
+    case "card": box(-0.31, -0.17, 0.62, 0.34, 0.05); g.fillStyle = LOOK[SITE.id].mark; box(0.1, -0.17, 0.03, 0.34, 0); break;
     case "kiosk": box(-0.17, -0.31, 0.34, 0.36, 0.04); L(0.08, 0, 0.05, 0, 0.28); L(0.06, -0.14, 0.3, 0.14, 0.3); break;
     case "food": L(0.05, -0.16, -0.28, -0.16, 0.3); L(0.05, -0.24, -0.28, -0.24, -0.1, -0.08, -0.1, -0.08, -0.28); L(0.06, 0.16, 0.3, 0.16, -0.28); dot(0.14, -0.16, 0.1); break;
     case "shop": box(-0.25, -0.12, 0.5, 0.42, 0.04); g.lineWidth = s * 0.05; g.beginPath(); g.arc(cx, cy - s * 0.12, s * 0.13, Math.PI, 0); g.stroke(); break;
@@ -71,11 +74,11 @@ function poster(g: G, s: Sign, x: number, y: number, w: number, h: number): void
 function draw(g: G, s: Sign, x: number, y: number, w: number, h: number): void {
   const p = h * 0.14;
   if (s.style === "way" || s.style === "info" || s.style === "small") {
-    g.fillStyle = s.col ?? (s.style === "small" ? "#f7f4ec" : "#10292f"); g.fillRect(x, y, w, h);
-    g.fillStyle = s.style === "small" ? "#10292f" : "#fbf8f0";
+    g.fillStyle = s.col ?? (s.style === "small" ? "#f7f4ec" : LOOK[SITE.id].ground); g.fillRect(x, y, w, h);
+    g.fillStyle = s.style === "small" ? LOOK[SITE.id].ground : "#fbf8f0";
     if (!s.en || !s.ar) { write(g, s.en || s.ar, x + w / 2, y + h / 2, w - 2 * p, h * 0.72, !s.en, "center", 700); return; }
     if (s.style === "small") { write(g, s.en, x + p, y + h / 2, w * 0.66, h * 0.42, false, "left", 600); write(g, s.ar, x + w - p, y + h / 2, w * 0.28, h * 0.5, true, "right"); return; }
-    g.fillStyle = "#f2b83c"; g.fillRect(x, y + h - h * 0.05, w, h * 0.05);
+    g.fillStyle = LOOK[SITE.id].mark; g.fillRect(x, y + h - h * 0.05, w, h * 0.05);
     const i = s.icon ? h * 0.7 : 0; if (s.icon) icon(g, s.icon, x + w / 2 - i / 2, y + h * 0.13, i);
     g.fillStyle = "#fbf8f0";
     const half = w / 2 - i / 2 - 2 * p;
@@ -106,8 +109,9 @@ export function flat(o: { pos: number[]; uv: number[]; idx: number[] }, turn: (u
 
 /** the signs' picture, a few drawn at each step, and their meshes' arrays by hall */
 export function* signBoards<C extends HTMLCanvasElement | OffscreenCanvas>(signs: readonly Sign[], phone: boolean, paper: (w: number, h: number) => C): Generator<void, { canvas: C; halls: Map<Hall, SignMesh> }, void> {
-  const W = 2048, per = phone ? 52 : 84, jobs = new Map<string, { s: Sign; w: number; h: number; at?: [number, number] }>();
-  for (const s of signs) { const key = `${s.ar}|${s.en}|${s.style}|${s.icon ?? ""}|${s.col ?? ""}|${(s.w / s.h).toFixed(1)}`; if (jobs.has(key)) continue; const h = s.style === "ad" ? (phone ? 180 : 330) : Math.round(Math.max(phone ? 28 : 44, Math.min(130, s.h * per))); jobs.set(key, { s, h, w: Math.min(W - 4, Math.round(h * s.w / s.h)) }); }
+  // (a phone's, so small that all of it goes in 2048 by 1024: 11 MB there with its smaller copies, not 22)
+  const W = 2048, per = phone ? 45 : 84, jobs = new Map<string, { s: Sign; w: number; h: number; at?: [number, number] }>();
+  for (const s of signs) { const key = `${s.ar}|${s.en}|${s.style}|${s.icon ?? ""}|${s.col ?? ""}|${(s.w / s.h).toFixed(1)}`; if (jobs.has(key)) continue; const h = s.style === "ad" ? (phone ? 156 : 330) : Math.round(Math.max(phone ? 26 : 44, Math.min(130, s.h * per))); jobs.set(key, { s, h, w: Math.min(W - 4, Math.round(h * s.w / s.h)) }); }
   let x = 0, y = 0, row = 0;
   for (const j of [...jobs.values()].sort((a, b) => b.h - a.h)) { if (x + j.w + 4 > W) { x = 0; y += row + 4; row = 0; } j.at = [x + 2, y + 2]; x += j.w + 4; row = Math.max(row, j.h); }
   if (y + row + 4 > 4096) console.warn("terminal signs: no room for them all", y + row);

@@ -125,14 +125,14 @@ const T2: Site = {
 };
 
 /** Terminal 4's halls' edges: the long hall along the kerb and the wall behind it, the middle; security's wall, the shop's, the gates' */
-export const E4 = { u: 143, front: 73, back: 33, mid: -14, sec: -4, duty: 58, gates: -38, immi: -22, bag: -12, west: -92, deep: -50, apron: -73 } as const;
+export const E4 = { u: 143, front: 73, back: 33, mid: -14, sec: -4, duty: 58, gates: -38, immi: -22, bag: -12, west: -92, deep: -50, shops: -42, apron: -73 } as const;
 const T4: Site = {
   id: "t4", here: { en: "Kuwait Airport · Terminal 4", ar: "مطار الكويت · مبنى الركاب ٤" }, box: [-150, 150, -80, 90],
   hallAt(u, v, y) {
     const E = E4; if (Math.abs(u) > E.u + 0.6 || v < E.apron - 0.6 || v > 76.4 || y < G - 0.4) return null;
     if (v > E.back) return "land";
     if (y < U - 0.7) return u < E.immi && v > E.bag ? "bag" : v > 25.5 && u > E.mid && u < 31 ? "land" : null;
-    if (u < E.immi) return v > E.bag ? "bag" : v > E.deep ? "immi" : u < E.west ? "corr" : "air";
+    if (u < E.immi) return v > E.bag ? "bag" : u < E.west ? (v > E.deep ? "immi" : "corr") : v > E.shops ? "immi" : "air";
     if (v > E.sec) return u < E.mid ? null : v > 24 && u < 31 ? "land" : "sec";
     return v > E.gates && u > E.duty ? "duty" : "air";
   },
@@ -148,7 +148,7 @@ const T4: Site = {
   within: (u, v) => Math.abs(u) < 143.5 && v < 77 && v > -73,
   zone: (u, v, level) => {
     const E = E4; if (!level) return v > 74.6 ? "kerb" : v <= E.back && u < E.immi ? "bag" : u > E.mid ? "dep" : "arr";
-    if (u < E.immi) return v > E.deep ? "immi" : u < E.west ? "corr" : "gate";
+    if (u < E.immi) return u < E.west ? (v > E.deep ? "immi" : "corr") : v > E.shops ? "immi" : "gate";
     if (v > E.sec) return v > 24 && u < 31 ? "dep" : "sec"; if (v <= E.gates) return "gate";
     return u > E.duty ? "duty" : u > 14 && v > -31 ? "food" : "souq";
   },
@@ -174,18 +174,18 @@ const T4: Site = {
       ["cleaner", [[1, 40, -44], [1, 90, -54], [1, 10, -36], [1, 60, -56]], true, false], ["keeper", [[1, 100, -20], [1, 76, -16], [1, 120, -24], [1, 88, -28]], false, false], ["cleaner", [[0, -110, 26], [0, -54, 20], [0, -46, -6]], true, false],
       ["officer", [[1, 20, -46], [1, -40, -58], [1, 104, -56], [1, 60, -46]], false, true], ["officer", [[1, -60, -18], [1, -48, -30], [1, -100, -44]], false, true], ["cleaner", [[1, -60, -60], [1, -30, -66], [1, -80, -56]], true, true], ["keeper", [[1, 116, -12], [1, 126, -28], [1, 96, -12]], false, true],
     ],
-    inSec: r => [108 + r() * 24, 2 + r() * 24], inImmi: r => [-66 + r() * 34, -44 + r() * 26],
-    goIn: seed => [40 + (seed % 5) * 14, 68], byKiosk: row => [row > 3 ? 98 : 52, 57], upThere: id => [-8.2 + (id % 4) * 0.4, 20], crewUp: [2, 52], crewIn: r => [70 + r(), -43 - r()],
-    early: u => u > -12, bagOut: u => [[u, 33.4]],
-    egate: { begin: r => [78 + r() * 5, 26 + r() * 4], wait: [83, 28.6], past: r => [104 + r() * 4, 6 + r() * 8] },
-    dutyOut: [68, -42], shops: LEAVE, ends: ["west", "north"], turnedAway: g => g > 42 ? "west" : "north",
-    land: { begin: r => [-134 + r() * 10, -46 + r() * 5], walks: [], foot: [-122, -66], at: [-130, -46], past: [-58, -26], booths: r => [-60, -32 + r() * 8], below: [-40, 5], meet: r => [-92 + r() * 20, 21.4 + r() * 1.6], customs: [[-82, 23], [-82, 38.5]], hall: r => [-88 + r() * 12, 40 + r() * 8] },
+    inSec: r => [106 + r() * 26, 3 + r() * 22], inImmi: r => [-70 + r() * 38, -39 + r() * 23],
+    goIn: seed => [40 + (seed % 5) * 14, 68], byKiosk: row => [row > 3 ? 90 : 54, 56.4], upThere: id => [-8.2 + (id % 4) * 0.4, 20], crewUp: [2, 50], crewIn: r => [68 + r(), -43 - r()],
+    early: u => u > -12, bagOut: u => { const f = 32.3 + 17 * Math.ceil((u - 32.3) / 17); return [[u, 33.72], [f, 33.72]]; },
+    egate: { begin: r => [76 + r() * 5, 27.4 + r() * 3.6], wait: [83, 29.4], past: r => [98 + r() * 4, 8 + r() * 8] },
+    dutyOut: [67.5, -42], shops: LEAVE.filter(k => k !== "shop:news"), ends: ["west", "north"], turnedAway: g => g > 42 ? "west" : "north",
+    land: { begin: r => [-136 + r() * 11, -48 + r() * 5], walks: [[4, 5, 6]], foot: [-128, -63], at: [-131, -47], past: [-58, -28], booths: r => [-82, -34 + r() * 12], below: [-39, 5], meet: r => [-94 + r() * 20, 19.6 + r() * 2.2], customs: [[-78.6, 21.6], [-78.6, 38.6]], hall: r => [-85 + r() * 6, 38 + r() * 8] },
     belts: { u: -68, du: -28, v: 4 },
   },
 };
 export const SITES: Record<TerminalId, Site> = { t2: T2, t4: T4 };
 /** those that are finished inside */
-export const OPEN: readonly TerminalId[] = ["t2"];
+export const OPEN: readonly TerminalId[] = ["t2", "t4"];
 /** the one that stands */
 export let SITE: Site = T2;
 export function stand(id: TerminalId): Site { turnTo(id); return SITE = SITES[id]; }
