@@ -13,8 +13,8 @@ await MeshoptDecoder.ready;
 const kit = read("people.bin"), lite = read("people-lite.bin");
 const man = (parts: string[], more: Partial<Figure> = {}): Figure => ({ sex: "m", parts, face: 0, ways: kit.header.ways.map(() => 0), heavy: 0, thin: 0, muscle: 0, hair: 0.004, beard: 0.004, tache: 0.004, ...more });
 /** a woman's own cuts */
-const HERS = ["hair_pixie", "hair_cloud", "hair_ringlets", "hair_pony", "hair_braid", "hair_bun", "hair_long", "hair_wave", "hair_bob", "hair_under"];
-const aged = () => man(["hair_b", "beard_full"], { ways: kit.header.ways.map((w, i) => (i === 0 ? 0.9 : ["tilt", "size", "own"].includes(w) ? 0 : i % 5 === 0 ? 0.6 : -0.2)) });
+const HERS = ["hair_pixie", "hair_cloud", "hair_ringlets", "hair_pony", "hair_braid", "hair_bun", "hair_long", "hair_wave", "hair_bob", "hair_under", "hair_bunches", "hair_plaits"];
+const aged = () => man(["hair_b", "beard_full"], { ways: kit.header.ways.map((w, i) => (i === 0 ? 0.9 : ["tilt", "size", "own", "child", "little"].includes(w) ? 0 : i % 5 === 0 ? 0.6 : -0.2)) });
 
 interface Look { g: THREE.BufferGeometry; pos: ArrayLike<number>; meta: ArrayLike<number>; tris: number[]; of(slot: number): number[] }
 /** what's grown of a figure: its triangles, and its points on the scalp (2) or the face (14) */
@@ -74,7 +74,7 @@ describe("hair and beards grown on the head", () => {
       const l = grown(kit, f, 0);
       return [0, 0.03, 0.046].map(x => { const y = l.of(2).filter(i => l.pos[i * 3 + 2]! > 0.03 && Math.abs(l.pos[i * 3]! - x) < 0.006).map(i => l.pos[i * 3 + 1]!).sort((a, b) => a - b); return y[Math.floor(y.length * 0.05)]!; });
     };
-    const young = [0, 1, 2, 3, 4, 5, 6, 7].map(face => line(man(["hair_crop"], { face, ways: kit.header.ways.map((_, i) => (i ? face * 0.03 : 0)) }))), old = line(aged());
+    const young = [0, 1, 2, 3, 4, 5, 6, 7].map(face => line(man(["hair_crop"], { face, ways: kit.header.ways.map((w, i) => (i && w !== "child" && w !== "little" ? face * 0.03 : 0)) }))), old = line(aged());
     expect(new Set(young.map(l => l.map(y => y.toFixed(3)).join())).size).toBe(8);
     const mid = young.map(l => l[0]!), mean = mid.reduce((a, b) => a + b, 0) / 8;
     expect(Math.max(...mid) - Math.min(...mid)).toBeGreaterThan(0.004);
@@ -128,7 +128,7 @@ describe("hair and beards grown on the head", () => {
       }
       let under = 0, all = 0;
       for (const i of near.of(2)) { const c = cloth.get(cell(...at(i))); if (c === undefined) continue; all++; if (Math.hypot(at(i)[0], at(i)[2]) < c - 0.004) under++; }
-      if (cut !== "hair_bob" && cut !== "hair_bun") expect(all, cut).toBeGreaterThan(20);
+      if (!["hair_bob", "hair_bun", "hair_bunches"].includes(cut)) expect(all, cut).toBeGreaterThan(20);
       expect(under, `${cut}: of ${all}`).toBeLessThanOrEqual(all * 0.02);
     }
   });
@@ -198,8 +198,8 @@ describe("hair and beards grown on the head", () => {
       // (the lowest hair over a place so far to either side)
       const low = (x: number) => { const y = all.filter(i => Math.abs(Math.abs(pos[i * 3]!) - x) < 0.007).map(i => pos[i * 3 + 1]!).sort((a, b) => a - b); return y[Math.floor(y.length * 0.03)]!; };
       const mid = low(0), temple = low(0.05);
-      // (it was at 1.749 with a phone's hair, and the finest of a computer's far down the forehead)
-      expect(mid, who).toBeGreaterThan(1.756);
+      // (it was over 1.756, and made a long forehead of every woman's: a finger's breadth lower at most now)
+      expect(mid, who).toBeGreaterThan(1.742); expect(mid, who).toBeLessThan(1.762);
       expect(mid - temple, who).toBeGreaterThan(0.010);
       const much = (from: number, to: number) => { const at = all.filter(i => Math.abs(pos[i * 3]!) < 0.03 && pos[i * 3 + 1]! - mid >= from && pos[i * 3 + 1]! - mid < to).map(i => (meta[i * 4 + 1]! - 4) / 251); return at.reduce((a, b) => a + b, 0) / Math.max(1, at.length); };
       expect(much(-0.01, 0.006), who).toBeLessThan(0.45);

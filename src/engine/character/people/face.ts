@@ -22,6 +22,8 @@ export const WAYS = [
   "browLow", "noseTip", "noseUp", "mouthWide", "mouthLow", "ears", "full", "forehead", "pointed",
   "askewBrow", "askewEye", "askewNose", "askewMouth", "askewJaw",
   "squint", "smile", "press", "frown", "tilt", "size", "own",
+  // (a child's head, in place of "own": childFace.ts)
+  "child", "little",
 ] as const;
 export type Way = (typeof WAYS)[number];
 export type Face = Record<Way, number>;
@@ -106,7 +108,7 @@ export const KIN: Record<Kin, readonly Mean[]> = {
 
 /** How a woman's face and a man's differ from their plain ones (`own`: the kit's average man and woman): hardly at all. */
 // (the kit's average woman has a small, very full mouth: most women's is wider and thinner)
-const HERS: Partial<Face> = { brow: -0.1, browLow: -0.08, lips: -0.42, mouthWide: 0.42, eyes: 0.15, bags: -0.2, jaw: -0.1, tilt: 0.1 };
+const HERS: Partial<Face> = { brow: -0.1, browLow: 0.05, forehead: -0.3, lips: -0.42, mouthWide: 0.42, eyes: 0.15, bags: -0.2, jaw: -0.1, tilt: 0.1 };
 const HIS: Partial<Face> = { jaw: 0.08, brow: 0.08 };
 
 /**
@@ -181,14 +183,16 @@ export function faceFor(r: () => number, o: FaceOf): Drawn {
   // ---- the bones of where they're from, and their own spread round them
   const mean = choose(r, KIN[o.kin].map(([k, m]) => [k, m] as const));
   for (const w of WAYS) {
-    if (ASKEW.includes(w) || RESTS.includes(w) || w === "old" || w === "size" || w === "own") continue;
+    if (ASKEW.includes(w) || RESTS.includes(w) || w === "old" || w === "size" || w === "own" || w === "child" || w === "little") continue;
     const m = mean[w] ?? 0;
     // (a share of the kit's whole faces: the East Asian one never all of it, which narrows the eyes to a line)
     if (WHOLE.includes(w)) { f[w] = clamp(m ? m + bell(r) * 0.3 : Math.max(0, bell(r) * 0.16 - 0.02), 0, reach(w, her, 1)); continue; }
     // (a woman's nose and brow lie nearer the middle than her brother's)
-    f[w] = (her && (w === "nose" || w === "brow" || w === "jaw") && m > 0 ? m * 0.5 : m) + ((her ? HERS : HIS)[w] ?? 0) + bell(r) * (OUTLINE.includes(w) ? 0.42 : 0.7);
+    f[w] = (her && (w === "nose" || w === "brow" || w === "jaw") && m > 0 ? m * 0.5 : m) + ((her ? HERS : HIS)[w] ?? 0) + bell(r) * (OUTLINE.includes(w) ? 0.42 : 0.7) * (her ? 1.25 : 1);
     // (three fifths of the way out at most: what's further is what they're known by)
-    f[w] = clamp(f[w], -0.62 * reach(w, her, -1), 0.62 * reach(w, her, 1));
+    // (a woman's a little further: her limits are nearer)
+    const most = her ? 0.75 : 0.62;
+    f[w] = clamp(f[w], -most * reach(w, her, -1), most * reach(w, her, 1));
   }
   // ---- what they're known by: one feature or two, far out
   const count = r() < 0.1 ? 0 : r() < 0.62 ? 1 : 2, n = o.plain ? 0 : count, known: number[] = [];
@@ -210,7 +214,8 @@ export function faceFor(r: () => number, o: FaceOf): Drawn {
   const heavy = o.heavy ?? 0, thin = o.thin ?? 0;
   f.full = clamp(heavy * (her ? 0.4 : 0.7) - thin * 0.45 + bell(r) * 0.25, -0.6, 0.8);
   f.size = clamp(headFor(heavy, o.frame ?? 0) + bell(r) * 0.2, -0.4, 1);
-  f.own = 1;
+  // (how much of the plain woman's own face she has: with all of it, every one had the same high arched brows over the same narrow jaw)
+  f.own = her ? 0.6 + 0.4 * r() : 1;
   f.round = clamp(f.round + heavy * (her ? 0.1 : 0.2) - thin * 0.15, -1, 1);
   f.cheeks = clamp(f.cheeks + thin * 0.3, -1, 1);
   // ---- no face is the same on both sides: a little everywhere, and mostly one thing more

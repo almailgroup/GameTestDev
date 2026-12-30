@@ -68,7 +68,7 @@ export class Boards {
       g.fillStyle = "#134b55"; g.fillRect(x, 0, 256, 30); g.fillStyle = "#f2b83c"; write(g, String(n), x + 24, 16, 40, 26, false, "center", 800); g.fillStyle = "#fbf8f0"; write(g, `Gate ${n}`, x + 46, 16, 90, 18, false, "left"); write(g, `بوابة ${n}`, x + 248, 15, 90, 18, true, "right");
       const e = q ?? a; if (!e) { g.fillStyle = "#7f9497"; write(g, "Next flight shortly", x + 128, 70, 230, 20, false, "center", 500); write(g, "الرحلة القادمة قريبا", x + 128, 98, 230, 20, true, "center"); continue; }
       const s = SAYS[e.state]; g.fillStyle = e.colour; g.fillRect(x + 8, 40, 6, 44); g.fillStyle = "#eef3f2"; write(g, e.city.en, x + 22, 52, 130, 24, false, "left"); write(g, e.city.ar, x + 248, 51, 96, 24, true, "right"); g.fillStyle = "#f2d27a"; write(g, `${e.code}   ${clock(e.at)}`, x + 22, 76, 140, 17, false, "left", 500); if (e.craft) { g.fillStyle = "#9fb6b8"; write(g, e.craft, x + 248, 76, 84, 15, false, "right", 500); }
-      g.fillStyle = s[2]; g.fillRect(x, 98, 256, 30); g.fillStyle = "#0b1518"; write(g, s[0], x + 10, 114, 130, 20, false, "left", 700); write(g, s[1], x + 246, 113, 110, 20, true, "right");
+      g.fillStyle = s[2]; g.fillRect(x, 98, 256, 30); g.fillStyle = "#0b1518"; write(g, s[0], x + 10, 114, 118, 20, false, "left", 700); write(g, s[1], x + 246, 113, 102, 20, true, "right");
     }
     for (let n = 1; n <= 3; n++) {
       const x = (n - 1) * 256, y = 256, l = f.arrivals.filter(e => e.belt === n && (e.state === "bags" || e.state === "landed" || !e.plane)).sort((a, b) => Number(!!b.plane) - Number(!!a.plane)).slice(0, 3);

@@ -1,7 +1,7 @@
 import type { BoatKind } from "../../engine/boat/boats";
 import type { BodyParams } from "../../engine/character/params";
 import { personFor, type DressName } from "../../engine/character/people/look";
-import { childOf } from "../../game/camp/CampLife";
+import { childOf, girlsFor, type GirlDress } from "../../engine/character/people/child";
 import { FERRY } from "../../world/real/sea/ferryShape";
 import type { Lane } from "../../world/real/sea/lanes";
 
@@ -26,10 +26,14 @@ export const PLACES: Record<BoatKind, readonly Place[]> = {
 function dice(seed: number): () => number { let s = seed | 0; return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export const seedOf = (id: string, day: number): number => { let h = 2166136261 ^ Math.imul(day + 7, 0x9e3779b1); for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return (h ^ (h >>> 13)) >>> 0; };
 
+/** A family's child: a boy in what's said, or as often a girl. */
+const OUTING: readonly GirlDress[] = ["girlTee", "girlTunic", "girlShirtDress", "girlFrock", "girlSkirt", "girlScarf"];
+const kidOf = (seed: number, boys: DressName, tall: number, girls: boolean): BodyParams => { const of = girlsFor(tall, OUTING); return childOf(seed, girls && (seed >>> 3) % 2 ? of[(seed >>> 5) % of.length]! : boys, tall); };
+
 /** The ferry's passengers on its open deck: on the benches, by the rails, at the stern; families together. Fewer by night. */
 export function passengers(boat: number, trip: number, hour: number, weekend: boolean, winter: boolean, few: boolean): Mate[] {
   const s0 = seedOf(`ferry-${boat}`, trip), r = dice(s0), D = FERRY.deck, out: Mate[] = [], pick = <T>(a: readonly T[]): T => a[Math.floor(r() * a.length)]!, busy = hour < 5.5 || hour > 21 ? 0.35 : weekend ? 1 : 0.75, most = Math.max(2, Math.round((few ? 4 : 12) * busy)), taken = new Set<string>();
-  const put = (place: Place, dress: DressName, years: number, child = false): void => { const seed = (s0 + 7919 * (out.length + 1)) >>> 0; out.push({ place, seed, child, params: child ? childOf(seed, dress, 108 + Math.floor(r() * 32)) : personFor(seed, { place: "corniche", dress, years, winter, hour }) }); };
+  const put = (place: Place, dress: DressName, years: number, child = false): void => { const seed = (s0 + 7919 * (out.length + 1)) >>> 0; out.push({ place, seed, child, params: child ? kidOf(seed, dress, 108 + Math.floor(r() * 32), true) : personFor(seed, { place: "corniche", dress, years, winter, hour }) }); };
   const bench = (): [number, number] => { for (let i = 0; i < 40; i++) { const z = pick(FERRY.rows), side = r() < 0.5 ? -1 : 1, key = `${z}|${side}`; if (!taken.has(key)) { taken.add(key); return [side, z]; } } return [0, 0]; }, seat = (side: number, z: number, k: number): Place => P("sit", side * (1.15 + k * 0.78), D + FERRY.seat, z);
   const rail = (z: number, side: number): Place => P("rail", side * (FERRY.side - 0.33), D, z, side * H, { rail: FERRY.rail });
   const he = ["dishdasha", "dishdashaCap", "teeJeans", "polo", "kameez", "capTee", "dishdashaBare"] as const, she = ["abaya", "abayaColour", "sportHijab", "tunicHijab"] as const, zs = [-12.6, -10.9, -9.2, -7.5, -5.7, -3.6, -1.4, 1.2].sort(() => r() - 0.5);
@@ -41,7 +45,7 @@ export function passengers(boat: number, trip: number, hour: number, weekend: bo
 }
 
 export function crewOf(lane: Pick<Lane, "id" | "kind" | "errand">, day: number, winter: boolean): Mate[] {
-  const s0 = seedOf(`${lane.id}/${lane.errand}`, day), r = dice(s0), pick = <T>(a: readonly T[]): T => a[Math.floor(r() * a.length)]!, out: Mate[] = [], put = (place: Place, dress: DressName, years: number, child = false) => { const seed = (s0 + 7919 * (out.length + 1)) >>> 0; out.push({ place, seed, child, params: child ? childOf(seed, dress, 108 + Math.floor(r() * 32)) : personFor(seed, { place: "corniche", dress, years, winter, hour: 12 }) }); }, p = PLACES[lane.kind];
+  const s0 = seedOf(`${lane.id}/${lane.errand}`, day), r = dice(s0), pick = <T>(a: readonly T[]): T => a[Math.floor(r() * a.length)]!, out: Mate[] = [], put = (place: Place, dress: DressName, years: number, child = false) => { const seed = (s0 + 7919 * (out.length + 1)) >>> 0; out.push({ place, seed, child, params: child ? kidOf(seed, dress, 108 + Math.floor(r() * 32), lane.kind !== "skiff") : personFor(seed, { place: "corniche", dress, years, winter, hour: 12 }) }); }, p = PLACES[lane.kind];
   if (lane.errand === "dhow") {
     put(HELM, pick(["dishdashaCap", "dishdashaShemagh", "kameez", "capTee"] as const), 38 + r() * 24); const work = ["capTee", "kameez", "teeJeans", "capTee", "kameez"] as const; const from = Math.floor(r() * 5), n = 3 + Math.floor(r() * 2.4), order = [0, ...[1, 2, 3, 4, 5].sort(() => r() - 0.5)];
     for (let i = 0; i < n; i++) put(p[order[i]!]!, p[order[i]!]!.how === "floor" ? pick(["kameez", "dishdashaCap", "teeJeans"] as const) : work[(from + i) % 5]!, 20 + r() * 34); return out;

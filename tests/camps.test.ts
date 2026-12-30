@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { BOYISH } from "../src/engine/character/people/build";
-import { busyAt, CampLife, castOf, childOf } from "../src/game/camp/CampLife";
+import { childOf } from "../src/engine/character/people/child";
+import { busyAt, CampLife, castOf } from "../src/game/camp/CampLife";
 import { Kit, type KitSolid } from "../src/world/kit/Kit";
 import { camp } from "../src/world/kit/lib/camp/build";
 import { bulbsOf, campPlan, SEAT, stringOf, stringsOf, SIZES, tentAt, type CampKind } from "../src/world/kit/lib/camp/plan";
@@ -87,7 +88,7 @@ describe("who's there", () => {
   it("children are small, and have no beards or glasses", () => {
     for (let s = 0; s < 30; s++) { const c = childOf(s, "dishdashaBare", 125), w = c.look.wear!; expect(c.height).toBe(125); expect(w.paint.beard + w.paint.tache + w.figure.beard + w.figure.tache).toBe(0); expect(w.figure.parts.some(p => /glasses|shades|beard|tache/.test(p))).toBe(false); expect(w.figure.brow).toBeUndefined(); expect(Math.max(w.paint.grey ?? 0, w.paint.beardGrey ?? 0)).toBeLessThan(0.05); }
     // (a boy's skin: no pores, lines, moles or stubble's shadow, on the smoothest of the faces; and a slight build)
-    for (let s = 0; s < 30; s++) { const c = childOf(s, "teeJeans", 130), w = c.look.wear!; expect(w.paint.smooth).toBeGreaterThan(4); expect(w.paint.moles! + w.paint.marks!).toBe(0); expect(w.figure.face).toBe(BOYISH); expect(c.muscle! + c.belly!).toBe(0); expect(w.figure.parts.join(" ")).not.toMatch(/_fit|beard|tache/); }
+    for (let s = 0; s < 30; s++) { const c = childOf(s, "teeJeans", 130), w = c.look.wear!; expect(w.paint.smooth).toBeGreaterThan(4); expect(w.paint.moles! + w.paint.marks!).toBe(0); expect([BOYISH, BOYISH + 1, BOYISH + 2]).toContain(w.figure.face); expect(c.muscle! + c.belly!).toBe(0); expect(w.figure.parts.join(" ")).not.toMatch(/_fit|beard|tache/); }
   });
 });
 
@@ -145,6 +146,8 @@ describe("a guest", () => {
     const v = visit("camp1");
     v.run(4);
     expect(v.life.who.filter(q => q.e).length).toBe(v.life.who.length);
+    // (the children, boys and girls, are nobody's to harm: Walker.cared)
+    for (const q of v.life.who) expect(!!(q.e!.w as { cared?: object }).cared).toBe(q.part.who === "child");
     expect(v.said).toEqual([]);
     const { x, z } = v.fire;
     let seat = null as ReturnType<CampLife["seat"]>;

@@ -69,6 +69,8 @@ export interface Paint {
   brows: number;
   /** the second of the two shapes of eyebrow there are */
   otherBrows?: boolean;
+  /** and how fine they are, 0 (as they grew) … 1 */
+  fineBrows?: number;
   scalp: number;
   /** what covers it, if it isn't hair: the band under a hijab */
   scalpColour?: string;
@@ -780,6 +782,8 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
     if (slot === "shoe" && s.second && "sole" in SLOT) slots.sole = { colour: paint.second!, rough: 0.8 };
     slots[slot] = paint;
   }
+  // (two pieces' pictures lie on their side: what goes round everybody else's shirt went up and down on these)
+  if (slots.top?.pattern && partsOf(parts).some(n => n === "tshirt_f" || n.startsWith("polo_m"))) slots.top.pattern = slots.top.pattern === "hoops" ? "stripes" : slots.top.pattern === "stripes" ? "hoops" : slots.top.pattern;
   // overalls are one cloth, top and bottom
   if (parts.some(n => n.startsWith("coverall_m")) && !slots.low) slots.low = { ...slots.top! };
   // what the piece itself has a second colour for (tape, a badge, a vest at the neck), where the colours name none
@@ -819,7 +823,7 @@ function draw(seed: number, where: Where, fix?: Fixed): Drawn {
     figure: { parts: partsOf(parts), face: tile, ways: face.ways, hair: cap, beard: bd.thick, tache: bd.lip, ...(fix?.laid ?? gulf?.laid ? { laid: fix?.laid ?? gulf!.laid } : {}) },
     paint: {
       // (an old woman's brows have thinned)
-      slots, hair: tone.hair, brows: Math.round((man ? 0.72 + x() * 0.28 : (1 + x() * 0.45) * (1 - 0.45 * clamp((years - 55) / 15))) * 100) / 100, otherBrows: x() < 0.4, scalp: wrapped ? 0 : scalp, beard: man ? bd.beard * frost : 0, tache: man ? bd.tache * frost : 0,
+      slots, hair: tone.hair, brows: Math.round((man ? 0.72 + x() * 0.28 : (1 + x() * 0.45) * (1 - 0.45 * clamp((years - 55) / 15))) * 100) / 100, otherBrows: x() < 0.4, ...(man ? {} : { fineBrows: Math.round(sub(seed, 0x51b7c3)() * 100) / 100 }), scalp: wrapped ? 0 : scalp, beard: man ? bd.beard * frost : 0, tache: man ? bd.tache * frost : 0,
       // (under a hijab laid over an underscarf, a band the colour of it; the wrapped one lies on the skin and leaves her
       // temples bare: no hair is painted there, or it shows inside the scarf's opening as shards of its colour)
       ...(d.hair === "covered" && !man && slots.head && !wrapped && !parts.includes("hair_under") ? { scalpColour: slots.head.colour } : {}),

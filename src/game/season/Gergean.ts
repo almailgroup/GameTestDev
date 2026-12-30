@@ -6,7 +6,7 @@ import type { Crowd } from "../../playground/crowd/Crowd";
 import type { FootMap } from "../../playground/crowd/footmap";
 import { Kit } from "../../world/kit/Kit";
 import { isGergean, nightOf } from "../../world/life/season";
-import { childOf } from "../camp/CampLife";
+import { childOf, girlsFor, type ChildDress } from "../../engine/character/people/child";
 import type { Extra } from "../services/live/extras";
 import { T, type Text } from "../services/text";
 import { gergeanDoor } from "./gergeanDoor";
@@ -52,10 +52,10 @@ const THANKS = [T("Thank you, a blessed month to you.", "مشكورين، مبا
 const YOURS = [T("And you! Nobody goes by without some.", "وانت بعد! محد يمر بدون قرقيعان"), T("Here, for you and yours. A happy Gergean.", "سم، لك ولأهلك. قرقيعان مبارك"), T("Take some, please. Every year may you be well.", "تفضل، كل عام وانت بخير")];
 const HOSTS: readonly (readonly [DressName, boolean])[] = [["daraa", true], ["dishdasha", false], ["daraa", true], ["dishdashaShemagh", false], ["daraa", true]];
 const WITH: readonly (readonly [DressName, boolean])[] = [["abaya", true], ["daraa", true], ["dishdasha", false], ["abayaColour", true], ["dishdashaShemagh", false]];
-const BOYS: readonly DressName[] = ["dishdashaCap", "dishdashaBare", "dishdashaCap", "dishdashaCap"];
+const BOYS: readonly DressName[] = ["dishdashaCap", "dishdashaBare", "dishdashaCap", "dishdashaCap"], GIRLS = ["girlDaraa", "girlThobe", "girlDaraa"] as const;
 
 /** somebody of ours: who they are, and how they were before (their own body, to be given back) */
-interface One { seed: number; dress: DressName; woman: boolean; /** how tall a child is, cm (0: not one) */ child: number; e: Extra | null; was: BodyParams | null; /** through the door, and where it leaves them; then on their feet */ out: P2 | null; t: number }
+interface One { seed: number; dress: ChildDress; woman: boolean; /** how tall a child is, cm (0: not one) */ child: number; e: Extra | null; was: BodyParams | null; /** through the door, and where it leaves them; then on their feet */ out: P2 | null; t: number }
 interface Stop { d: Doorway; look: number; mesh: THREE.Mesh; body: unknown; posts: unknown; key: string; host: One; wait: number; /** the player's had some here, tonight */ had: boolean; said: number }
 type Doing = "out" | "going" | "there" | "home" | "done";
 interface Family { n: number; kids: One[]; with: One; at: number; to: number[]; doing: Doing; t: number; /** who's next to be handed something; who's next to be sent on */ next: number; send: number; hello: boolean }
@@ -185,7 +185,7 @@ export class Gergean {
     const w = e.w, { crowd } = this.o;
     k.e = e; k.out = to; k.t = 0;
     k.was = structuredClone(w.c.params);
-    if (k.child) w.c.apply(childOf(k.seed, k.dress, k.child)); else w.c.wear(personFor(k.seed, { dress: k.dress, winter: false, sex: k.woman ? "female" : "male" }).look);
+    if (k.child) w.c.apply(childOf(k.seed, k.dress, k.child)); else w.c.wear(personFor(k.seed, { dress: k.dress as DressName, winter: false, sex: k.woman ? "female" : "male" }).look);
     crowd.place(w, at.x, at.z, d.heading + Math.PI, d.y, "same");
     w.cared = { x: d.x, z: d.z };
     w.fidget = 0; w.phone = null; w.cup = undefined;
@@ -240,7 +240,11 @@ export class Gergean {
     this.count++;
     const rest = S.map((_, i) => i).filter(i => i !== first), seed = 40013 + n * 977 + S[0]!.look * 13, [dress, woman] = WITH[(n + S[0]!.look) % WITH.length]!;
     if (first) rest.reverse();
-    const kids = Array.from({ length: this.o.mobile ? 3 : 3 + (seed % 2) }, (_, k): One => ({ seed: seed + k * 211, dress: BOYS[(seed + k * 3) % BOYS.length]!, woman: false, child: 112 + ((seed * 7 + k * 11) % 30), e: null, was: null, out: null, t: 0 }));
+    const kids = Array.from({ length: this.o.mobile ? 3 : 3 + (seed % 2) }, (_, k): One => {
+      // (girls and boys by turns)
+      const girl = (seed + k) % 2 === 0, child = 108 + ((seed * 7 + k * 11) % 36), own = girlsFor(child, GIRLS);
+      return { seed: seed + k * 211, dress: girl ? own[(seed + k * 3) % own.length]! : BOYS[(seed + k * 3) % BOYS.length]!, woman: girl, child, e: null, was: null, out: null, t: 0 };
+    });
     this.families.push({ n, kids, with: { seed: seed + 5003, dress, woman, child: 0, e: null, was: null, out: null, t: 0 }, at: first, to: rest, doing: "out", t: 0, next: 0, send: 0, hello: false });
     this.between = 50 + (n % 3) * 20;
   }

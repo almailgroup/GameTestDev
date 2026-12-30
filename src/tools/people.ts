@@ -12,7 +12,8 @@ import { Bearing, covered, habitOf, PLAIN } from "../engine/animation/Bearing";
 import { Manners } from "../engine/animation/Manners";
 import { StandPose } from "../engine/animation/StandPose";
 import { handsOf, type Grip } from "../engine/animation/Hands";
-import { DRESSES, personFor, type DressName, type Place, type Where } from "../engine/character/people/look";
+import { childOf, type ChildDress } from "../engine/character/people/child";
+import { DRESSES, personFor, type Group, type DressName, type Place, type Where } from "../engine/character/people/look";
 import { PLAYER_SEED, playerBody } from "../engine/character/people/player";
 import { rng, type BodyParams } from "../engine/character/params";
 import { Environment, WEATHER, type WeatherName } from "../world/env/Environment";
@@ -27,6 +28,7 @@ import { lit } from "../world/env/shared";
  *   ?dress=abaya,polo&n=6          these, six of each (other seeds)
  *   ?place=souq&n=24&winter=1      who's at a kind of place
  *   ?place=street&sex=f&n=12       only the women (m: the men) of those that come up
+ *   ?kids=girlDaraa,teeJeans&n=2   children in these (child.ts), of all heights (&tall=120: that)
  *   ?me=1                          the player (another seed, with `seed`; another dress, with `dress`)
  *   &hour=18.2                     the hour (15; 18.2 dusk; 21 night, under two street lamps: &lamps=0 without)
  *   &shade=1                       in a building's shade (the sky's light only)
@@ -119,7 +121,8 @@ const wearing = (dress: DressName, nth: number): BodyParams => personFor(seedFor
 
 const asked: BodyParams[] = [], seeds: number[] = [];
 const n = num("n", 1), from = num("seed", 0), me = !!q.get("me");
-if (me) asked.push(playerBody((q.get("dress") as DressName | null) ?? "dishdasha", num("seed", PLAYER_SEED), true));
+if (q.get("kids")) { const l = q.get("kids")!.split(",") as ChildDress[], of = q.get("from")?.split(","); for (let i = 0; i < l.length * n; i++) asked.push(childOf(from + i * 37, l[i % l.length]!, num("tall", 108 + ((i * 17) % 41)), of?.[i % of.length] as Group | undefined)); }
+else if (me) asked.push(playerBody((q.get("dress") as DressName | null) ?? "dishdasha", num("seed", PLAYER_SEED), true));
 else if (q.get("place") && !q.get("dress")) for (let i = 0; asked.length < n; i++) {
   const seed = from + i * 7919 + 1, p = personFor(seed, where);
   if (q.get("sex") && !p.sex.startsWith(q.get("sex")!)) continue;

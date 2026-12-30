@@ -525,7 +525,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (its counters: paid from the phone's wallet)
     t.offers.push(new TerminalOffers(t.data!, () => { const v = services?.services; return v ? { pay: (en, ar, fils) => !v.money.pay(v.money.ref("shop"), { en, ar }, fils), have: w => v.energy.have(w), toast: m => hud.toast(m) } : null; }));
     t.dwellers.push(new TaxiSigns(scene, (x, z, r, into) => bayCars.near(x, z, r, into)));
-    if (devOption("folk") !== "0") t.dwellers.push(new TerminalPeople(t, { assets, mobile: quality.mobile, perch: () => player.perch, physics: world, hour: () => env.timeOfDay, prays: () => prayerPull(env.timeOfDay).pray, sound: () => sound.room, compile: o => renderer.compileAsync(o, camera, scene) }));
+    if (devOption("folk") !== "0") { const folk = new TerminalPeople(t, { assets, mobile: quality.mobile, perch: () => player.perch, physics: world, hour: () => env.timeOfDay, prays: () => prayerPull(env.timeOfDay).pray, sound: () => sound.room, compile: o => renderer.compileAsync(o, camera, scene) }); t.dwellers.push(folk); crowd.alsoCared.push(into => folk.kerbside(into)); }
   };
   // the catalog's vehicles at the fuel stations' pumps and bays, the bus station's, and the outskirts' farms' and lorry bays
   const bayCars = new BayCars(sites, { sites: realSites, spots: airfield ? withKerb(infra) : infra, ground: rw, solids });

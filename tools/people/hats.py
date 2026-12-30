@@ -318,13 +318,13 @@ def cap(w, name="cap_m", sex="m"):
         G = np.zeros((cols + 1, rows + 1, 3))
         for i in range(cols + 1):
             o = np.array([0, rim[i], c[2]])
-            stiff = step(np.radians(62), np.radians(30), abs(a[i]))
+            stiff = step(np.radians(110), np.radians(5), abs(a[i]))
             for j in range(rows + 1):
                 el = h[j] ** 0.9 * np.pi / 2
                 d = np.array([np.sin(a[i]) * np.cos(el), np.sin(el), np.cos(a[i]) * np.cos(el)])
                 far = skin_at(tree, o, d) or 0.085
-                # (the front panels stand up off the forehead; the rest lies on the hair)
-                G[i, j] = o + d * (far + 0.0055 + 0.013 * stiff * np.sin(np.pi * min(1.0, h[j] * 1.25)) ** 0.8 + 0.004 * np.sin(np.pi * h[j]))
+                # (the front panels stand up off the forehead, and run into the rest with no step: that looked like a second crown; and all of it is highest at the button)
+                G[i, j] = o + d * (far + 0.0055 + 0.007 * stiff * np.sin(np.pi * min(1.0, h[j] / 0.85) ** 0.7) ** 1.3 + 0.013 * step(0.0, 0.95, h[j]))
         # (ears and all evened out, round and up)
         R = G - np.stack([0 * rim, rim, 0 * rim + c[2]], 1)[:, None]
         far = np.linalg.norm(R, axis=-1)

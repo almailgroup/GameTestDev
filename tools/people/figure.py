@@ -88,7 +88,7 @@ class Figure:
 
     def human(self, **more):
         k = {**self.sliders, **more}
-        k["extra"] = [*CALM[self.sex], *k.get("extra", ())]
+        k["extra"] = [*CALM[k.pop("calm", self.sex)], *k.get("extra", ())]
         return mh.human(self.base, k.pop("gender"), **k)
 
     def variant(self, dm):

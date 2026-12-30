@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { Drape, HUNG, OFFSET } from "./cloak";
 import { finenessAt, grownOf, hairKey, hairOf, hasHair, type HairJob } from "./groom";
 import { HANGS, ROUND } from "./falls";
+import { BAND_ROOM, bandOn, type Cloth } from "./neckline";
+import { goldOn, GOLD_ROOM } from "./gold";
 import type { PeopleKit, Piece, Sexed } from "./kit";
 import { layCloth, layCord, layTail, hiddenAcross, mirrored, noCollar, seamAt, type Laid } from "./laid";
 import { FLIPPED, SCARF_FLAG, STRAP } from "./scarf";
@@ -40,6 +42,12 @@ export interface Figure {
   hair: number;
   beard: number;
   tache: number;
+  /** a girl: the kit's woman's body, and all that's worn on it, as straight as a child's (`straight`) */
+  small?: boolean;
+  /** a frock or a skirt cut shorter, over leggings: how much of what hangs below the waist is left, 0 … 1 */
+  short?: number;
+  /** a feast's gold on her hair, and which of its patterns (gold.ts) */
+  gold?: number;
   /** how a man has his headcloth laid, past which way it's worn */
   laid?: Laid;
   /** a man's eyebrows, close by: how strong they are, 0 … 1, and which of the two shapes */
@@ -48,8 +56,9 @@ export interface Figure {
 
 /** the photographed face of an old woman */
 export const HER_OLD = 4;
-/** a boy's face: her smoothest one, laid out as his are, and the only sort with no beard's shadow in it */
+/** a boy's face: one of her young ones (from here on: BOYS), laid out as his are, and the only sort with no beard's shadow in it */
 export const BOYISH = 4;
+const BOYS = ["face_f0", "face_f3", "face_f2"] as const;
 
 /**
  * Where a face's photograph lies in the skin's picture. An old woman's is her own once the kit has one; till then
@@ -57,7 +66,7 @@ export const BOYISH = 4;
  * brows and any beard are painted apart from it).
  */
 export function faceTile(tiles: Readonly<Record<string, readonly number[]>>, sex: Sexed, face: number): readonly number[] {
-  return tiles[`face_${sex}${face}`] ?? (sex === "f" && face === HER_OLD ? tiles.face_m2 : sex === "m" && face === BOYISH ? tiles.face_f0 : undefined) ?? tiles[`face_${sex}0`]!;
+  return tiles[`face_${sex}${face}`] ?? (sex === "f" && face === HER_OLD ? tiles.face_m2 : sex === "m" && face >= BOYISH ? tiles[BOYS[face - BOYISH] ?? BOYS[0]] : undefined) ?? tiles[`face_${sex}0`]!;
 }
 
 /** every point's place moved by a share of a set of moves */
@@ -71,11 +80,46 @@ function shift(out: Float32Array, m: { by: number; d: Int8Array }, k: number, n:
   }
 }
 
-function moved(p: Piece, f: Figure, n: number, shapes: readonly string[]): Float32Array {
+export function moved(p: Piece, f: Figure, n: number, shapes: readonly string[]): Float32Array {
   const v = p.pos.slice(0, n * 3);
   p.moves?.forEach((m, k) => { if (m) shift(v, m, (f as unknown as Record<string, number | undefined>)[shapes[k]!] ?? 0, n); });
   if (p.faces) for (let k = 0; k < p.faces.length; k++) shift(v, p.faces[k]!, f.ways[k] ?? 0, n);
   return v;
+}
+
+const shaped = (p: Piece, f: Figure, n: number, shapes: readonly string[]): Float32Array => { const v = moved(p, f, n, shapes); if (f.small) childs(p, f, v, n); return v; };
+/** what's cut shorter for a girl, from where, m, and how far down it comes then */
+const SHORT = /^(dress_f|dress_f_shirt|skirt_f)$/, WAIST = 0.98;
+const shortTo = (f: Figure, p: Piece): number => { let hem = 9; for (let i = 0; i < p.n; i++) hem = Math.min(hem, p.pos[i * 3 + 1]!); return WAIST - (WAIST - hem) * f.short!; };
+/** a child's trunk, by height: how far it comes to either side of the middle, to the front and to the back, m (as tall as the kit's woman stands) */
+const TRUNK = [[0.62, 0.160, 0.115, -0.080], [0.80, 0.150, 0.118, -0.076], [0.92, 0.146, 0.128, -0.080], [1.00, 0.140, 0.138, -0.064], [1.10, 0.134, 0.144, -0.046], [1.20, 0.131, 0.142, -0.042], [1.30, 0.134, 0.136, -0.050], [1.38, 0.146, 0.124, -0.085], [1.46, 0.150, 0.110, -0.095]] as const;
+/** how much of what comes out past that is left (none of it, and what lies over something else came through it) */
+const PAST = 0.28;
+/**
+ * A child's body is straight from the shoulders to the hips: what the kit's woman has out past such a trunk, and what she wears over
+ * it, is drawn in to it, all of it alike, so cloth stays over skin.
+ */
+function straight(v: Float32Array, n: number): void {
+  for (let i = 0; i < n; i++) {
+    const x = v[i * 3]!, y = v[i * 3 + 1]!, z = v[i * 3 + 2]!;
+    // (not her neck, nor her arms, which are straight out to the sides; a skirt widens again below the hips)
+    const by = smooth(0.62, 0.86, y) * smooth(1.46, 1.38, y) * (1 - smooth(0.155, 0.215, Math.abs(x)) * smooth(1.10, 1.24, y));
+    if (by <= 0) continue;
+    let k = 0;
+    while (k + 2 < TRUNK.length && y > TRUNK[k + 1]![0]) k++;
+    const a = TRUNK[k]!, b = TRUNK[k + 1]!, t = Math.min(1, Math.max(0, (y - a[0]) / (b[0] - a[0]))), at = (c: 1 | 2 | 3) => a[c] + (b[c] - a[c]) * t;
+    const mid = (at(2) + at(3)) / 2, dx = x / at(1), dz = (z - mid) / ((at(2) - at(3)) / 2), r = Math.hypot(dx, dz);
+    if (r <= 1) continue;
+    const to = 1 + ((1 + (r - 1) * PAST) / r - 1) * by;
+    v[i * 3] = x * to; v[i * 3 + 2] = mid + (z - mid) * to;
+  }
+}
+/** a girl's clothes: drawn in as she is, a frock or a skirt as short as hers, and a cardigan over all of it, not in it */
+function childs(p: Piece, f: Figure, v: Float32Array, n: number): void {
+  straight(v, n);
+  if (f.short && SHORT.test(p.name)) for (let i = 0; i < n; i++) if (v[i * 3 + 1]! < WAIST) v[i * 3 + 1] = WAIST - (WAIST - v[i * 3 + 1]!) * f.short;
+  // (drawn in, a top lay as far out as the cardigan over it, and came through at the neck and under the arms)
+  if (p.name === "cardigan_f") for (let i = 0; i < n; i++) { const by = 0.010 * smooth(0.62, 0.5, Math.abs(v[i * 3]!)); for (let c = 0; c < 3; c++) v[i * 3 + c] = v[i * 3 + c]! + (p.nrm[i * 4 + c]! / 127) * by; }
 }
 
 /** how many of a piece's points a level uses (they're in order: the far level's first) */
@@ -229,13 +273,16 @@ const over = (p: Piece, i: number, g: Garments): Garments => [p.cover ? p.cover[
  * of points in from where that ends (a cuff needs an arm under its edge). 2: hidden; 1: covered, but
  * near enough to an edge to be drawn.
  */
-function hiddenBy(p: Piece, ix: Uint32Array, worn: Garments, rings: number, scarves: Garments = [0, 0], mouth = 0): Uint8Array | null {
+function hiddenBy(p: Piece, ix: Uint32Array, worn: Garments, rings: number, scarves: Garments = [0, 0], mouth = 0, cut: { y: number; by: Garments } | null = null): Uint8Array | null {
   if (!(p.cover && worn[0]) && !(p.cover2 && worn[1])) return null;
   const at = placesOf(p), hide = new Uint8Array(p.n);
   const shown = scarves[0] || scarves[1] ? without(worn, scarves) : null;
   let any = false;
   for (let i = 0; i < p.n; i++) {
-    const by = over(p, i, shown && atMouth(p, i, mouth) ? shown : worn);
+    let w = shown && atMouth(p, i, mouth) ? shown : worn;
+    // (nor does a shorter skirt hide what's below its hem)
+    if (cut && p.pos[i * 3 + 1]! < cut.y) w = without(w, cut.by);
+    const by = over(p, i, w);
     if (by[0] || by[1]) { hide[at[i]!] = 1; any = true; }
   }
   if (!any) return null;
@@ -260,7 +307,7 @@ export function drapeOf(kit: PeopleKit, f: Figure, cols: number, rows: number): 
   const robe = f.parts.find(n => HUNG.has(n) && kit.has(n));
   if (!robe) return null;
   const p = kit.piece(robe);
-  const points = (q: Piece) => ({ pos: moved(q, f, q.n, kit.header.shapes), bone: q.bone, wgt: q.wgt, n: q.n, triangles: q.lods[0]! });
+  const points = (q: Piece) => ({ pos: shaped(q, f, q.n, kit.header.shapes), bone: q.bone, wgt: q.wgt, n: q.n, triangles: q.lods[0]! });
   return new Drape(kit, f.sex, cols, rows, points(p), [`skin_${f.sex}`, ...f.parts.filter(n => !HUNG.has(n) && kit.has(n))].map(n => points(kit.piece(n))));
 }
 
@@ -431,6 +478,12 @@ function hangCard(g: Ground, held: { lo: [number, number, number]; hi: [number, 
   held.lo[2] += by; held.hi[2] += by;
 }
 
+/** (material.ts SLOT.top) */
+const SHIRT = 3;
+/** whose neck ends in its triangles' own edges */
+const BANDED = /^(blouse_f_long|dress_f_shirt|abaya_open)$/;
+/** (material.ts SLOT.detail: what's of metal) */
+const GOLD_SLOT = 11;
 /** left out from afar: a collar turned down over a stand that's there anyway, two cords, the band round a neck without one */
 const SMALL = new Set(["collar_sa", "agal_tail", "neck_ae", "neck_om"]);
 
@@ -474,7 +527,7 @@ function clearOf(pieces: readonly Piece[], lod: number, f: Figure, kit: PeopleKi
     if (d > far[r * WAYS + a]!) far[r * WAYS + a] = d;
   };
   for (const p of pieces) {
-    const ix = p.lods[lod]!, n = pointsOf(ix), v = moved(p, f, n, kit.header.shapes), bag = p.name.startsWith("backpack");
+    const ix = p.lods[lod]!, n = pointsOf(ix), v = shaped(p, f, n, kit.header.shapes), bag = p.name.startsWith("backpack");
     for (let t = 0; t < ix.length; t += 3) for (const w of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.34, 0.33, 0.33], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]) {
       for (let c = 0; c < 3; c++) v3[c] = v[ix[t]! * 3 + c]! * w[0]! + v[ix[t + 1]! * 3 + c]! * w[1]! + v[ix[t + 2]! * 3 + c]! * w[2]!;
       if (!bag || v3[2]! > -0.070) put(); else if (Math.abs(v3[0]!) < 0.09) under = Math.min(under, Math.floor((TOP - v3[1]!) / STEP));
@@ -495,26 +548,41 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   const bare = pieces.some(p => p.name.startsWith("neck_"));
   const skinMove = new Float32Array(skinAt.length);
   for (let i = 0; i < skinMove.length; i++) skinMove[i] = skinAt[i]! - skin.pos[i]!;
+  // (what's tied to the skin goes with it first, and then in with it)
+  if (f.small) straight(skinAt, skin.n);
   // (painted hair standing off the skin is all of it far off; nearer, a hair or beard piece lies over that, which only fills it)
   const under = (kind: string, high: number) => (!last && f.parts.some(n => n.startsWith(kind)) ? Math.min(high, 0.0014) : high);
   // ---- what of each piece is covered, and so how many triangles are left for hair
   const mouth = mouthOf(pieces[1]!), scarves: Garments = [0, 0];
   for (const q of f.parts) if (q.startsWith("ghutra") || q.startsWith("hijab") || q === "underscarf" || q === "shayla") addTo(scarves, kit.header.covers?.[q]);
+  const skirt = f.short ? pieces.find(p => SHORT.test(p.name)) : undefined, cut = skirt ? { y: shortTo(f, skirt) + 0.05, by: [0, 0] as Garments } : null;
+  if (cut) addTo(cut.by, kit.header.covers?.[skirt!.name]);
   // (all three under one and the same thing)
-  const all = (p: Piece, a: number, b: number, c: number) => { const [x, y] = over(p, a, over(p, b, over(p, c, worn))); return x || y; };
+  const all = (p: Piece, a: number, b: number, c: number) => { const [x, y] = over(p, a, over(p, b, over(p, c, cut ? without(worn, cut.by) : worn))); return x || y; };
   const kept = pieces.map(p => {
     const ix = p.lods[lod]!, itself: Garments = [0, 0];
     addTo(itself, kit.header.covers?.[p.name]);
     // (further off the points are far apart as it is: a ring there is half an arm)
-    const hide = hiddenBy(p, ix, without(worn, itself), near ? 1 : 0, p === skin ? scarves : undefined, mouth), left: number[] = [];
+    // (what's under a headcloth is drawn two rings in from its edge, and one further off: it swings, and its loose end lies wherever it falls)
+    const by = without(worn, itself), rings = near ? 1 : 0, hide = hiddenBy(p, ix, by, rings, p === skin ? scarves : undefined, mouth, cut), left: number[] = [];
+    // (whether it's worn under something else for the most of it, as a T-shirt in a jacket is)
+    const cloth: Garments = [by[0] & scarves[0], by[1] & scarves[1]], other = without(by, cloth); let inner = 0;
+    if (hide && p !== skin) { for (let i = 0; i < p.n; i++) { const o = over(p, i, other); if (o[0] || o[1]) inner++; } }
+    // (down an open collar the skin is a few long triangles from one side to the other: with only their ends covered they're seen; left out, the shirt was open on nothing)
+    // (so is what's worn between the two sides of a jacket or an open robe)
+    if (hide && (p === skin || inner > p.n * 0.4) && !near && !last) { const kept = hiddenBy(p, ix, by, 1, p === skin ? scarves : undefined, mouth, cut)!; for (let i = 0; i < p.n; i++) { const y = p.pos[i * 3 + 1]!; if (y > (p === skin ? 1.2 : 0.7) && y < mouth - 0.02 && Math.abs(p.pos[i * 3]!) < (p === skin ? 0.1 : 0.075) && (y > 1.42 || p.pos[i * 3 + 2]! > 0.03)) hide[i] = kept[i]!; } }
+    const most = p === skin || inner > p.n * 0.4, more = hide && !most && (cloth[0] || cloth[1]) ? hiddenBy(p, ix, by, rings + 1, undefined, undefined, cut) : null;
+    if (more) for (let i = 0; i < p.n; i++) { const c = over(p, i, cloth); if (c[0] || c[1]) hide![i] = more[i]!; }
     if (hide && bare && p === skin) for (let i = 0; i < p.n; i++) if (p.pos[i * 3 + 1]! > seamAt(p.pos[i * 3]!, p.pos[i * 3 + 2]!) - 0.006 && p.pos[i * 3 + 1]! < 1.58 && Math.abs(p.pos[i * 3]!) < 0.12) hide[i] = 0;
     for (let i = 0; i < ix.length; i += 3) {
       const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!;
-      // a triangle goes when all of it is hidden; far off, where everything is cut coarser, when most of it is
+      // a triangle goes when all of it is hidden; far off, where everything is cut coarser, when most of it is, if it's skin or under a jacket
       // (not a cloak's or a skirt's, whose triangles run from the shoulders to the hips or on to the feet: with half under a headcloth or a blouse, half its back was gone)
       // (but not an ankle, seen between a hem and a sandal, each hiding one end of it: that has to be all under one thing)
       const ankle = p === skin && Math.min(p.pos[a * 3 + 1]!, p.pos[b * 3 + 1]!, p.pos[c * 3 + 1]!) < 0.2;
-      if (hide && (ankle ? all(p, a, b, c) : (hide[a]! >> 1) + (hide[b]! >> 1) + (hide[c]! >> 1) > (last && !ROBES.includes(p.name) ? 1 : 2))) continue;
+      if (hide && (ankle ? all(p, a, b, c) : (hide[a]! >> 1) + (hide[b]! >> 1) + (hide[c]! >> 1) > (last && most && !ROBES.includes(p.name) ? 1 : 2))) continue;
+      // (leggings under a frock are there from above the knee: at the hips they came through it)
+      if (cut && p !== skin && p !== skirt && /^(jeans|trousers)_/.test(p.name) && Math.min(p.pos[a * 3 + 1]!, p.pos[b * 3 + 1]!, p.pos[c * 3 + 1]!) > cut.y + 0.15) continue;
       left.push(a, b, c);
     }
     return { hide, left };
@@ -529,8 +597,10 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     }
   }
   const counts = pieces.map(p => pointsOf(p.lods[lod]!));
+  // (a neckline of the kit's own ragged edge has a band sewn round it, unless a scarf's over it)
+  const banded = !last && !scarves[0] && !scarves[1] && pieces.some(p => BANDED.test(p.name) || (f.gold && p.name === "dress_f")), collars: { name: string; cloth: Cloth }[] = [];
   // (and room for the straps that are made on them)
-  let total = counts.reduce((a, b) => a + b, 0) + (grown?.hair.n ?? 0) + (last ? 0 : pieces.reduce((a, p) => a + (TAUT.test(p.name) ? ROOM[p.name.slice(0, p.name.indexOf("_"))]! : 0), 0));
+  let total = counts.reduce((a, b) => a + b, 0) + (grown?.hair.n ?? 0) + (last ? 0 : pieces.reduce((a, p) => a + (TAUT.test(p.name) ? ROOM[p.name.slice(0, p.name.indexOf("_"))]! : 0), 0)) + (f.gold ? GOLD_ROOM : 0) + (banded ? BAND_ROOM * 2 : 0);
   const pos = new Float32Array(total * 3), nrm = new Int8Array(total * 4), uv = new Uint16Array(total * 2);
   const bone = new Uint8Array(total * 4), wgt = new Uint8Array(total * 4), meta = new Uint8Array(total * 4);
   const shade = new Uint8Array(total * 4);
@@ -561,6 +631,10 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
   const straps: { at: number; n: number; left: number[]; piece: Piece; ribbon: boolean; under?: Uint8Array }[] = [], on: number[] = [], veil: number[] = [], bearing: number[] = [];
   const arms = new Set(kit.header.bones.map((b, i) => (/^(upperarm|lowerarm|hand)/.test(b) ? i : -1)));
   const onArm = (i: number, much = 150) => { let w = 0; for (let c = 0; c < 4; c++) if (arms.has(bone[i * 4 + c]!)) w += wgt[i * 4 + c]!; return w > much; };
+  const blouse = pieces.find(p => /^(blouse_f_long|tunic_f)/.test(p.name));
+  // (what's under a jacket or an open robe goes in deeper: further off it showed through the lapels)
+  const coat = pieces.find(p => /^(suit|jacket|blazer|cardigan|abaya_open|vest)/.test(p.name) && !/trousers|shirt/.test(p.name)), jacketed = !!coat;
+  let hem = 9; if (blouse) for (let i = 0; i < blouse.n; i++) hem = Math.min(hem, blouse.pos[i * 3 + 1]!);
   pieces.forEach((p, k) => {
     if (k === 2) comb();
     const n = counts[k]!;
@@ -582,6 +656,7 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
           }
         }
       }
+      if (f.small) childs(p, f, v, n);
       if (cloth && /^(glasses|shades)_/.test(p.name)) underCloth(v, n);
       // (further off, a cloak and the robe under it have a few triangles each across a chest, and the white of one came
       // through the black of the other: all of it but what's seen down the cloak's open front is drawn in)
@@ -589,11 +664,35 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
         const x = Math.abs(v[i * 3]!), y = v[i * 3 + 1]!, by = (lod === 1 ? 0.022 : 0.04) * (v[i * 3 + 2]! < 0 ? 1 : Math.min(1, Math.max(0, (x - 0.045) / 0.045))) * Math.min(1, Math.max(0, (1.52 - y) / 0.03));
         for (let c = 0; c < 3; c++) v[i * 3 + c] = v[i * 3 + c]! - (p.nrm[i * 4 + c]! / 127) * by;
       }
+      // (and a skirt under a long blouse: further off its folds came out through the blouse's hem, which hung in rags)
+      if (p.name === "skirt_f" && blouse) for (let i = 0; i < n; i++) {
+        const r = Math.hypot(v[i * 3]!, v[i * 3 + 2]!) || 1, by = Math.min(r * 0.4, (lod === 0 ? 0.004 : lod === 1 ? 0.018 : 0.034) * ramp(hem - 0.05, hem + 0.03, v[i * 3 + 1]!)) / r;
+        v[i * 3] = v[i * 3]! * (1 - by); v[i * 3 + 2] = v[i * 3 + 2]! * (1 - by);
+      }
+      // (nor a suit's own shirt, which is the same piece, through its lapel)
+      if (lod && p.name === "suit_m") for (let i = 0; i < n; i++) if (p.nrm[i * 4 + 3] === SHIRT) v[i * 3 + 2] = v[i * 3 + 2]! - 0.045 * ramp(0, 0.02, Math.abs(v[i * 3]!) - 0.022 - Math.max(0, v[i * 3 + 1]! - 1.35) * 0.3) * ramp(1.47, 1.44, v[i * 3 + 1]!);
+      if (lod && coat && (p === coat || /^(shirt|tshirt|blouse|dress)/.test(p.name))) for (let i = 0; i < n; i++) {
+        if (p === coat && p.nrm[i * 4 + 3] !== SHIRT) continue;
+        const y = v[i * 3 + 1]!, x = Math.abs(v[i * 3]!), by = (lod === 1 ? 0.018 : 0.034) * (v[i * 3 + 2]! < 0 ? 1 : ramp(0.055, 0.09, x)) * Math.max(ramp(1.50, 1.46, y), ramp(0.088, 0.105, x)) * ramp(0.9, 1, y);
+        for (let c = 0; c < 3; c++) v[i * 3 + c] = v[i * 3 + c]! - (p.nrm[i * 4 + c]! / 127) * by;
+      }
       if (p.name === "ghutra_back") overCloak(v, n, f.parts.includes("bisht") ? 0.026 : 0.011);
       if (p.name.startsWith("ghutra")) { if (laid) layCloth(v, n, laid); hood.push({ v, n, bone: p.bone, wgt: p.wgt }); }
       else if (p.name === "agal_tail") { const from = at; tails.push(() => { if (!hood[0]) return; layTail(v, n, bone.subarray(from * 4), wgt.subarray(from * 4), hood[0]); pos.set(v, from * 3); }); }
       else if (laid?.cord && p.name.startsWith("agal")) layCord(v, n, laid.cord);
-      else if (bare && p.name === "dishdasha") noCollar(v, n);
+      else if (bare && p.name === "dishdasha") {
+        noCollar(v, n);
+        // (and it lies under the band, not in it: on a stout man, and further off on anybody, it came through the band in spikes)
+        for (let i = 0; i < n; i++) {
+          const x = v[i * 3]!, z = v[i * 3 + 2]!, by = (z > 0.05 || !near ? 0.004 : 0.006) * ramp(seamAt(x, z) - 0.04, seamAt(x, z) - 0.018, v[i * 3 + 1]!) * ramp(0.15, 0.125, Math.abs(x));
+          if (by) for (let c = 0; c < 3; c++) v[i * 3 + c] = v[i * 3 + c]! - (c === 1 ? Math.max(0.5, p.nrm[i * 4 + 1]! / 127) : p.nrm[i * 4 + c]! / 127) * by;
+        }
+      } else if (!near && p.name.startsWith("neck_")) for (let i = 0; i < n; i++) {
+        // (further off the band's a little wider too, down over the robe's few triangles)
+        const x = v[i * 3]!, z = v[i * 3 + 2]!, r = Math.hypot(x, z) || 1, low = ramp(0.004, 0.014, seamAt(x, z) - v[i * 3 + 1]!) * ramp(0.05, 0.03, seamAt(x, z) - v[i * 3 + 1]!) * 0.012;
+        for (let c = 0; c < 3; c++) v[i * 3 + c] = v[i * 3 + c]! + (p.nrm[i * 4 + c]! / 127) * 0.004;
+        v[i * 3] = v[i * 3]! + (x / r) * low * 0.8; v[i * 3 + 1] = v[i * 3 + 1]! - low * 0.7; v[i * 3 + 2] = v[i * 3 + 2]! + (z / r) * low * 0.8;
+      }
       pos.set(v, at * 3);
       // (hair keeps its own: it is lit as the head under it is)
       if (!last && p.own !== 3) turned(p, p.lods[lod]!, v, n, nrm, at);
@@ -631,12 +730,16 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     // (what's covered but drawn, inside a sleeve or under a hem, is drawn in a little: close-fitting cloth is thinner than its folds)
     // (and dark: it's where a wrist goes into its cuff, a neck into its collar; further off, where both are coarse, a forehead goes in deeper under its scarf, or it came through the edge in teeth)
     const loose = p !== skin && pieces.some(q => q.lift >= 0);
+    // (and the next points of a brow after those: with a scarf's few long edges straight across it, two of them stood out over it as teeth)
+    const brow = new Set<number>();
+    if (hide && hooded && !near && p === skin) { const ix = p.lods[lod]!; for (let t = 0; t < ix.length; t += 3) if (hide[ix[t]!] || hide[ix[t + 1]!] || hide[ix[t + 2]!]) for (let c = 0; c < 3; c++) { const i = ix[t + c]!; if (!hide[i] && p.pos[i * 3 + 1]! > mouth + 0.085 && p.pos[i * 3 + 2]! > 0.02) brow.add(i); } }
+    for (const i of brow) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * 0.006;
     if (hide) for (let i = 0; i < n; i++) if (hide[i]) shade[(at + i) * 4] = shade[(at + i) * 4]! * (loose && p.pos[i * 3 + 1]! > 1.1 ? UNDER_SCARF : COVERED);
     if (hide) for (let i = 0; i < n; i++) if (hide[i]) {
       const face = p === skin && p.pos[i * 3 + 1]! > mouth, q = i * 4;
       // (what's inside a head, behind its lids and in its nose, faces the other way: drawn in, it came out through the skin)
       if (face && p.nrm[q]! * p.pos[i * 3]! + p.nrm[q + 1]! * (p.pos[i * 3 + 1]! - mouth - 0.05) + p.nrm[q + 2]! * p.pos[i * 3 + 2]! < 127 * 0.04) continue;
-      for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[q + c]! / 127) * (hooded && !near && face ? 2.2 : 1) * DRAWN_IN;
+      for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[q + c]! / 127) * (hooded && !near && face ? 2.2 : jacketed && p !== skin && p !== coat ? 1.3 : 1) * DRAWN_IN;
     }
     // (inside a scarf the neck and the underside of the jaw are in its shade: lit, they were pale chips beside the face)
     if (hooded && p === skin) for (let i = 0; i < n; i++) {
@@ -651,8 +754,13 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
       pos[(at + i) * 3]! -= x * by; pos[(at + i) * 3 + 2]! -= z * by;
       shade[(at + i) * 4] = shade[(at + i) * 4]! * (1 - 0.45 * k);
     }
+    // (and his shoulders under a robe that's pressed under its neck band)
+    if (bare && p === skin) for (let i = 0; i < n; i++) {
+      const x = p.pos[i * 3]!, z = p.pos[i * 3 + 2]!, under = seamAt(x, z) - p.pos[i * 3 + 1]!, by = (near ? 0.008 : 0.014) * ramp(-0.002, 0.012, under) * ramp(0.09, 0.05, under) * ramp(0.2, 0.16, Math.abs(x));
+      if (by) for (let c = 0; c < 3; c++) pos[(at + i) * 3 + c]! -= (p.nrm[i * 4 + c]! / 127) * by;
+    }
     // (a boy's chest is flat: a man's, and the fold his shirt has under it, looked like a woman's on one so small)
-    if (f.face === BOYISH) for (let i = 0; i < n; i++) {
+    if (f.face >= BOYISH && f.sex === "m") for (let i = 0; i < n; i++) {
       const x = Math.abs(p.pos[i * 3]!), y = p.pos[i * 3 + 1]!, z = p.pos[i * 3 + 2]!, q = (at + i) * 4;
       if (z < 0 || x > 0.2 || y < 1.08 || y > 1.44) continue;
       const by = ramp(0.2, 0.15, x) * ramp(1.08, 1.17, y) * ramp(1.44, 1.38, y) * ramp(0, 0.04, z);
@@ -687,9 +795,35 @@ export function buildFigure(kit: PeopleKit, f: Figure, level: number, drape: Dra
     // (a strap lies on bare shoulders and a neck as well)
     if (p === skin && pieces.some(q => TAUT.test(q.name))) for (let t = 0; t < left.length; t += 3) if ([0, 1, 2].every(c => { const i = left[t + c]!, y = p.pos[i * 3 + 1]!; return y > 0.8 && y < 1.58 && !onArm(at + i); })) bearing.push(at + left[t]!, at + left[t + 1]!, at + left[t + 2]!);
     if (!ON_STRAPS.test(p.name)) for (const i of left) index.push(at + i);
+    if (banded && (BANDED.test(p.name) || (p.name === "dress_f" && f.gold))) collars.push({ name: p.name, cloth: { pos: pos.subarray(at * 3, (at + n) * 3), bone: p.bone, wgt: p.wgt, tris: left } });
     at += n;
   });
   if (pieces.length < 3) comb();
+  const plain = ["ring_f", "watch_f", "underscarf"].find(n => kit.names.includes(n));
+  for (const { name, cloth } of collars) {
+    // (gold round a feast dress's neck, the cloth's own round all others')
+    const gold = !!f.gold && name === "dress_f" && !!plain, band = bandOn(cloth, gold ? 0.017 : 0.016, near ? 0.003 : 0.006, near ? 48 : 20, name === "abaya_open");
+    if (!band) continue;
+    const like = kit.piece(gold ? plain! : name), slot = gold ? GOLD_SLOT : like.nrm[3]!;
+    // (as light as a plain place of the cloth: behind a shoulder)
+    let spot = 0; if (!gold) for (let i = 1, best = 9; i < like.n; i++) { const d = Math.hypot(like.pos[i * 3]! - 0.09, like.pos[i * 3 + 1]! - 1.33, like.pos[i * 3 + 2]! + 0.12); if (d < best) { best = d; spot = i; } }
+    band.at.forEach((p, i) => { const o = at + i; pos.set(p, o * 3); for (let c = 0; c < 3; c++) nrm[o * 4 + c] = Math.round(band.n[i]![c]! * 127); nrm[o * 4 + 3] = slot; meta.set([slot, 0, like.weave, 0], o * 4); uv.set(like.uv.subarray(spot * 2, spot * 2 + 2), o * 2); shade[o * 4] = 255; });
+    bone.set(band.bone, at * 4); wgt.set(band.wgt, at * 4);
+    for (const i of band.tris) index.push(at + i);
+    at += band.at.length;
+  }
+  // (a feast's gold, on whatever hair she has: cut and coloured as the kit's own ring is)
+  const metal = f.gold ? plain : undefined;
+  if (metal) {
+    const like = kit.piece(metal), H = kit.header.bones.indexOf("Head"), mid = mouth + 0.092, gold = goldOn(pos, index, [0, mid, kit.header.skeletons[f.sex].p[H]![2] + 0.012], f.gold!, last ? 2 : near ? 0 : 1);
+    gold.at.forEach((p, i) => {
+      const o = at + i;
+      pos.set(p, o * 3); for (let c = 0; c < 3; c++) nrm[o * 4 + c] = Math.round(gold.n[i]![c]! * 127);
+      nrm[o * 4 + 3] = like.nrm[3]!; meta.set([GOLD_SLOT, 0, like.weave, 0], o * 4); uv.set(like.uv.subarray(0, 2), o * 2); bone[o * 4] = H; wgt[o * 4] = 255; shade[o * 4] = 255;
+    });
+    for (const i of gold.tris) index.push(at + i);
+    at += gold.at.length;
+  }
   for (const lay of tails) lay();
   const from = index.length;
   for (const w of straps) {

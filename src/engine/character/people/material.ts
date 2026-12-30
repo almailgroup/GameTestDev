@@ -644,7 +644,7 @@ uniform vec3 uHair;
 uniform vec4 uGrey;
 uniform vec3 uScalp;
 uniform vec4 uLips;
-uniform float uBrows;
+uniform vec2 uBrows;
 uniform float uMiddle;
 uniform float uSea;
 float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -738,7 +738,20 @@ float headcloth(float kind, float size, vec2 cloth, vec2 uv) {
   float w = max(fwidth(k.x), fwidth(k.y)) * 1.2, r = length(h), petals = within(abs(r - 0.27) - 0.07 - 0.05 * cos(8.0 * atan(h.y, h.x)), w);
   return mix(max(max(petals, within(r - 0.07, w)), within(0.46 - max(abs(h.x), abs(h.y)), w) * 0.8), 0.38, clamp(w * 1.2 - 0.3, 0.0, 1.0));
 }
-// how much of the second colour a pattern shows here: 'cloth', metres across and down the piece as it was cut
+${near ? `// a place on the cloth, from the middle of a flower or a dot, as it's seen: cloth that's drawn wider or narrower than it was cut
+// (a skirt over the knees, a fold) leaves it round, and as large as it was
+vec2 unstretched(vec2 d, vec2 cloth) {
+  vec3 px = dFdx(vViewPosition), py = dFdy(vViewPosition);
+  vec2 cx = dFdx(cloth), cy = dFdy(cloth);
+  float det = cx.x * cy.y - cx.y * cy.x;
+  if (abs(det) < 1e-14) return d;
+  vec3 u = (px * cy.y - py * cx.y) / det, v = (py * cx.x - px * cy.x) / det;
+  float E = max(dot(u, u), 1e-9), F = dot(u, v), area = sqrt(max(E * dot(v, v) - F * F, 1e-12)), k = 1.0 / sqrt(area), e = sqrt(E);
+  // (so far and no further: from one of the mesh's triangles to the next it isn't the same, and a flower lying over both was torn)
+  float much = clamp(e * k, 0.7, 1.7);
+  return vec2(d.x * much + clamp(F / e * k, -0.25, 0.25) * d.y, d.y / much);
+}
+` : ""}// how much of the second colour a pattern shows here: 'cloth', metres across and down the piece as it was cut
 float weave(float kind, float size, vec2 cloth) {
   float down = cloth.y, across = cloth.x;
   if (kind < 1.5) return stripe(down / size, 0.45);
@@ -773,15 +786,15 @@ ${near ? `    // a pinstripe: a thread's width, a finger apart
     // small flowers, scattered: one a cell, turned and moved about
     vec2 u = cloth / size, c = floor(u);
     float h = hash3(vec3(c, 3.0)), h2 = hash3(vec3(c, 9.0));
-    vec2 d = fract(u) - 0.5 - (vec2(h, h2) - 0.5) * 0.45;
+    vec2 d = fract(u) - 0.5 - (vec2(h, h2) - 0.5) * 0.45;${near ? "\n    d = unstretched(d, cloth);" : ""}
     float r = length(d), petals = 0.20 + 0.09 * cos(5.0 * atan(d.y, d.x) + h * 6.28), w = fwidth(u.x) + fwidth(u.y);
     float bloom = smoothstep(petals + w, petals - w, r) * (1.0 - smoothstep(0.075 + w, 0.055 - w, r));
     return mix(bloom * step(0.25, h2), 0.14, clamp(w * 1.4 - 0.25, 0.0, 1.0));
   }
   vec2 q = cloth / size;
   q.x += step(0.5, fract(q.y * 0.5)) * 0.5;
-  float w = fwidth(q.x) + fwidth(q.y);
-  return mix(smoothstep(0.24 + w, 0.24 - w, length(fract(q) - 0.5)), 0.18, clamp(w * 1.5 - 0.3, 0.0, 1.0));
+  float w = (fwidth(cloth.x) + fwidth(cloth.y)) / size;
+  return mix(smoothstep(0.24 + w, 0.24 - w, length(${near ? "unstretched(fract(q) - 0.5, cloth)" : "fract(q) - 0.5"})), 0.18, clamp(w * 1.5 - 0.3, 0.0, 1.0));
 }
 `;
 
@@ -837,6 +850,8 @@ ${near ? /* glsl */ `    // (hair has no picture: its uv are metres, across the 
   } else if (vWeave.y > 1.5) {
     sx.x += uSmooth.x; sy.y += uSmooth.y;
     pic = textureGrad( uSkin, vMapUv, sx, sy );
+    // (a child's is evener: no dark round the eyes, nor down the cheeks)
+    if ( uSmooth.x > 0.0 && vKind.x > 0.5 ) pic.rgb = 0.55 * pow( pic.rgb / 0.55, vec3( 0.55 ) );
     clothBump = textureGrad( uSkinBumps, vMapUv, sx, sy ).xy;
     clothAt = vMapUv * uSkinIs;
   } else if (vWeave.y < 0.5) {
@@ -992,6 +1007,8 @@ ${near ? /* glsl */ `  // skin: its pores and fine lines, a little lighter and d
   float wide = 0.5 * log2((dot(wx, wx) + dot(wy, wy)) / max(dot(ux, ux) + dot(uy, uy), 1e-12)), fine = exp2(floor(wide)) / ${PORES};
   vec4 p = mix(textureGrad(uClose, vec3(vMapUv * fine, float(${LAYER.pores})), ux * fine, uy * fine), textureGrad(uClose, vec3(vMapUv * fine * 2.0, float(${LAYER.pores})), ux * fine * 2.0, uy * fine * 2.0), fract(wide));
   float blotch = textureGrad(uClose, vec3(m / ${PORES * 5.3} + 0.31, float(${LAYER.pores})), dx / ${PORES * 5.3}, dy / ${PORES * 5.3}).a * 2.0 - 1.0;
+  // (a child's hardly has any)
+  if (uSmooth.x > 0.0) p = mix(vec4(0.5, 0.5, 0.6, 0.5), p, 0.3);
   clothBump += (p.xy * 2.0 - 1.0) * 0.75;
   diffuseColor.rgb *= (0.80 + 0.32 * p.b) * (1.0 + blotch * vec3(0.06, 0.09, 0.10));
   rough *= 1.0 + 0.25 * (0.5 - p.b);` : /* glsl */ `  // (skin: what its pores come to)
@@ -1015,7 +1032,9 @@ ${near ? `  if (uFreckles > 0.0) {
   rough = mix(rough, 0.46, b.g);
   a.gb *= vTintB.r; b.b *= vTintB.r;
   a.g = a.g * uGrow.y + vTintB.g;
-  float low = max(a.b * uGrow.z, b.b * uGrow.w), brow = mix(a.r, b.r, uBrows) * uGrow.x;
+  float low = max(a.b * uGrow.z, b.b * uGrow.w), brow = mix(a.r, b.r, uBrows.x);
+  // (finer ones, a child's all of them: the middle of a full one's)
+  brow = mix(brow, smoothstep(0.18, 0.85, brow), uBrows.y) * uGrow.x;
   float thick = clamp(max(max(low, brow), a.g), 0.0, 1.0);
 ${near ? /* glsl */ `  // (hair grows down the face, which is along the picture; brows, outwards from the middle)
   vec2 down = m.yx / ${HAIRS}, dnx = dx.yx / ${HAIRS}, dny = dy.yx / ${HAIRS};
@@ -1237,7 +1256,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
   private readonly u: {
     uTint: U<THREE.Color[]>; uTint2: U<THREE.Color[]>; uCloth: U<THREE.Vector3[]>; uFabric: U<THREE.Vector4[]>; uYarn: U<THREE.Vector2[]>;
     uDrape: U<THREE.Vector4>; uMask: U<THREE.Texture>; uClose: U<THREE.Texture>; uSkin: U<THREE.Texture>; uSkinBumps: U<THREE.Texture>; uSmooth: U<THREE.Vector2>; uSkinIs: U<THREE.Vector2>; uEye: U<THREE.Vector4>; uRobe: U<THREE.Texture>; uRobeIs: U<THREE.Vector4>; uTiles: U<THREE.Vector4>; uFaceTile: U<THREE.Vector4>; uGrow: U<THREE.Vector4>; uHair: U<THREE.Color>; uGrey: U<THREE.Vector4>; uScalp: U<THREE.Color>; uLips: U<THREE.Vector4>;
-    uBrows: U<number>; uMiddle: U<number>; uSea: U<number>; uEyes: U<THREE.Vector3>; uNeck: U<THREE.Vector3>; uSun: U<number>;
+    uBrows: U<THREE.Vector2>; uMiddle: U<number>; uSea: U<number>; uEyes: U<THREE.Vector3>; uNeck: U<THREE.Vector3>; uSun: U<number>;
     uMimeEyes: U<THREE.Vector3[]>; uMimeHinge: U<THREE.Vector2>; uFace: U<THREE.Vector4>; uGaze: U<THREE.Vector2>; uGloss: U<THREE.Vector4[]>; uSkinRound: U<THREE.Vector3>; uBlood: U<THREE.Vector4>; uIris: U<THREE.Vector4>; uIris2: U<THREE.Color>; uSclera: U<THREE.Color>; uBrow: U<THREE.Color>; uDust: U<number>; uClothIs: U<THREE.Vector2>; uWear: U<THREE.Vector3>; uLens: U<THREE.Vector2>; uFreckles: U<number>; uMoles: U<THREE.Vector3[]>; uBrim: U<THREE.Vector4>; uBrimBy: U<number>; uSunWay: U<THREE.Vector3>; uGround: U<number>; uDim: U<number>;
   } & Hanging & Limbs;
   private own: THREE.MeshDepthMaterial | null = null;
@@ -1292,7 +1311,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       uLips: { value: new THREE.Vector4() },
       ...legsOf(kit),
       ...notHanging(),
-      uBrows: { value: 0 },
+      uBrows: { value: new THREE.Vector2() },
       uMiddle: { value: 0 },
       uSea: { value: -1e5 },
       uEyes: { value: new THREE.Vector3() },
@@ -1534,7 +1553,7 @@ export class PersonMaterial extends THREE.MeshStandardMaterial {
       at.set(f[0] + f[2] * (down + r() * (to - down)), f[1] + f[3] * (0.5 + (r() < 0.5 ? -1 : 1) * (near + r() * (out - near))), 0.7 + r() * 0.8);
     });
     u.uGrow.value.set(p.brows, p.scalp, p.beard, p.tache);
-    u.uBrows.value = p.otherBrows ? 1 : 0;
+    u.uBrows.value.set(p.otherBrows ? 1 : 0, p.smooth ? 1 : p.fineBrows ?? 0);
     // (the painted beard and moustache: their own colour, greyer by the share of them that's grey; the brows keep theirs longest)
     paintFor(hue.set(p.greyHair ?? "#b9b6b0"));
     paintFor(u.uHair.value.set(p.beardHair ?? p.hair)).lerp(hue, 0.85 * grey.beard);
