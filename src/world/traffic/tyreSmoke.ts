@@ -14,7 +14,7 @@ import { ENV } from "../env/shared";
  */
 
 /** `each`: how much smoke a puff is (a phone has fewer, and as much smoke) */
-export interface SmokeSize { puffs: number; cells: readonly [number, number, number]; layers: number; each: number }
+export interface SmokeSize { puffs: number; cells: readonly [number, number, number]; layers: number; each: number; /** how many times a tyre's it is: a launch's cloud is as smoke of its own size (default 1); and its colour */ scale?: number; tint?: readonly [number, number, number] }
 export const SMOKE_SIZE: Record<"phone" | "computer", SmokeSize> = {
   phone: { puffs: 130, cells: [32, 16, 32], layers: 18, each: 2.4 },
   computer: { puffs: 340, cells: [48, 22, 48], layers: 30, each: 1 },
@@ -25,7 +25,7 @@ const SIGMA = 2.2;
 /** the thickest a cell's numbers go to */
 const FULL = 1.5;
 /** cells this wide, m (the smallest that has them all in it) */
-const CELL = [0.22, 0.28, 0.36, 0.46, 0.58, 0.74, 0.95];
+const CELLS = [0.22, 0.28, 0.36, 0.46, 0.58, 0.74, 0.95];
 
 const VERT = /* glsl */ `
 uniform vec4 uSeen;
@@ -45,7 +45,8 @@ const FRAG = /* glsl */ `
 precision highp sampler3D;
 uniform sampler3D uGrid, uNoise;
 uniform vec3 uMin, uSize, uWind, uDir, uSun, uSky, uBox, uMid, uGlow;
-uniform float uTurn;
+uniform float uTurn, uK;
+uniform vec3 uTint;
 uniform vec4 uLamps[2];
 uniform vec2 uSpan;
 uniform mat4 uCar, uEye, uProj;
@@ -70,14 +71,14 @@ void main() {
   if (clear <= 0.0) discard;
   // billows, and finer curls that fray them, carried and turned over as they rise: as thick as the cells say, less what's
   // worn away between them; and the same a little nearer the light, for each billow's own lit and shaded side
-  vec3 q = p - uWind * uTime * 0.8 - vec3(0.0, uTime * 0.5, 0.0);
+  vec3 q = (p - uWind * uTime * 0.8 - vec3(0.0, uTime * 0.5, 0.0)) / uK;
   // (looked at in two places of its depth: half the grain of one)
-  vec3 on = mat3(uEye) * vec3(vRay, -1.0) * uSpan.y * 0.25;
+  vec3 on = mat3(uEye) * vec3(vRay, -1.0) * uSpan.y * 0.25, near = on / uK;
   float full = texture(uGrid, at - on / uSize).r * ${FULL.toFixed(1)}, then = texture(uGrid, at + on / uSize).r * ${FULL.toFixed(1)}, small = texture(uNoise, q * 0.62 + vec3(0.0, uTime * 0.03, 0.0)).g;
   // (none finer than the layers are apart: it'd only be grain)
-  small = mix(small, 0.6, smoothstep(0.1, 0.42, uSpan.y));
-  float d = 0.5 * (billow(q - on, full, small) + billow(q + on, then, small)), side = billow(q + uDir * 0.24, texture(uGrid, at + uDir * 0.24 / uSize).r * ${FULL.toFixed(1)}, small);
-  float a = (1.0 - exp(-d * ${SIGMA.toFixed(1)} * uSpan.y * length(vec3(vRay, 1.0)))) * clear;
+  small = mix(small, 0.6, smoothstep(0.1, 0.42, uSpan.y / uK));
+  float d = 0.5 * (billow(q - near, full, small) + billow(q + near, then, small)), side = billow(q + uDir * 0.24, texture(uGrid, at + uDir * 0.24 * uK / uSize).r * ${FULL.toFixed(1)}, small);
+  float a = (1.0 - exp(-d * ${SIGMA.toFixed(1)} * uSpan.y / uK * length(vec3(vRay, 1.0)))) * clear;
   if (a < 0.004) discard;
   // the sun through it: what's left after all it's passed; some of it's been thrown about on the way
   float mu = dot(normalize(mat3(uEye) * v), uDir), thin = cell.g, soft = sqrt(sqrt(max(thin, 0.0)));
@@ -85,8 +86,8 @@ void main() {
   float lit = exp(-side * 1.7), sunk = 1.0 - 0.5 * smoothstep(0.1, 1.3, side);
   vec3 light = uSun * (0.95 * thin * lit * (0.7 + fore) + 0.2 * soft * sunk) + uSky * (0.55 + 0.45 * soft) * sunk;
   // the car's own tail lamps, glowing in it
-  for (int i = 0; i < 2; i++) { vec3 to = p - uLamps[i].xyz; light += uGlow * uLamps[i].w / (0.1 + 3.0 * dot(to, to)); }
-  gl_FragColor = vec4(vec3(0.93, 0.935, 0.95) * light, a);
+  for (int i = 0; i < 2; i++) { vec3 to = (p - uLamps[i].xyz) / uK; light += uGlow * uLamps[i].w / (0.1 + 3.0 * dot(to, to)); }
+  gl_FragColor = vec4(uTint * light, a);
   vec4 deep = uProj * vec4(v, 1.0);
   gl_FragDepth = clamp(0.5 + 0.5 * deep.z / deep.w, 0.0, 1.0);
   #include <tonemapping_fragment>
@@ -133,7 +134,7 @@ export class TyreSmoke {
     const lamp = () => new THREE.Vector4(0, 0, 0, 0);
     this.uniforms = {
       uGrid: { value: t }, uNoise: ENV.cloudNoise, uMin: { value: this.min }, uSize: { value: this.size }, uWind: { value: new THREE.Vector3() },
-      uDir: ENV.lightDir, uSun: ENV.lightCol, uSky: ENV.lightSky, uTime: { value: 0 }, uTurn: { value: 0 }, uLayers: { value: quality.layers },
+      uDir: ENV.lightDir, uSun: ENV.lightCol, uSky: ENV.lightSky, uTime: { value: 0 }, uTurn: { value: 0 }, uK: { value: quality.scale ?? 1 }, uTint: { value: new THREE.Vector3(...(quality.tint ?? [0.93, 0.935, 0.95])) }, uLayers: { value: quality.layers },
       uSeen: { value: new THREE.Vector4(-1, -1, 1, 1) }, uSpan: { value: new THREE.Vector2(1, 1) }, uEye: { value: new THREE.Matrix4() }, uProj: { value: new THREE.Matrix4() },
       uCar: { value: new THREE.Matrix4() }, uBox: { value: new THREE.Vector3(-1e4, -1e4, -1e4) }, uMid: { value: new THREE.Vector3() },
       uLamps: { value: [lamp(), lamp()] }, uGlow: { value: new THREE.Color(0.1, 0.006, 0.004) },
@@ -167,6 +168,9 @@ export class TyreSmoke {
     });
   }
 
+  /** Something burning in it or by it (not a car's lamps): where, how bright, and of what colour. */
+  fire(i: 0 | 1, x: number, y: number, z: number, how: number, colour?: THREE.Color): void { (this.uniforms.uLamps!.value as THREE.Vector4[])[i]!.set(x, y, z, how); if (colour) (this.uniforms.uGlow!.value as THREE.Color).copy(colour); }
+
   /** One ball of it: from where (world), thrown how (m/s), its half width at first (m), how long it lasts (s). */
   puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, now: number): void {
     const o = this.at * 9, P = this.puffs;
@@ -183,16 +187,16 @@ export class TyreSmoke {
     (this.uniforms.uWind!.value as THREE.Vector3).set(windX, 0, windZ);
     this.uniforms.uTime!.value = now;
     this.uniforms.uTurn!.value = (this.uniforms.uTurn!.value + 0.61803) % 1;
-    const P = this.puffs, W = this.where, [nx, ny, nz] = this.n;
+    const K = this.quality.scale ?? 1, P = this.puffs, W = this.where, [nx, ny, nz] = this.n, CELL = CELLS.map(c => c * K);
     // where each one is by now, how big and how thick
     let k = 0, x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
     for (let i = 0; i < this.max; i++) {
       const o = i * 9, age = now - P[o + 8]!, life = P[o + 7]!, u = age / life;
       if (!(u >= 0 && u < 1)) continue;
       // (thrown, then carried: the throw spent in half a second, the wind and its own rise taking over)
-      const t = 0.45 * (1 - Math.exp(-age / 0.45)), w = (age - t * 0.6) * 0.8, r = P[o + 6]! * (1 + 3 * Math.sqrt(u));
-      const x = P[o]! + P[o + 3]! * t + windX * w, y = P[o + 1]! + P[o + 4]! * t + 0.34 * age, z = P[o + 2]! + P[o + 5]! * t + windZ * w;
-      const a = Math.min(1, u / 0.05) * (1 - u) ** 1.3;
+      const t = 0.45 * K * (1 - Math.exp(-age / (0.45 * K))), w = Math.max(0, age - t * 0.6) * 0.8, r = P[o + 6]! * (1 + 3 * Math.sqrt(u));
+      const x = P[o]! + P[o + 3]! * t + windX * w, y = P[o + 1]! + P[o + 4]! * t + 0.34 * K * age, z = P[o + 2]! + P[o + 5]! * t + windZ * w;
+      const a = Math.min(1, K === 1 ? u / 0.05 : age / 0.18) * (1 - u) ** 1.3;
       W[k++] = x; W[k++] = y; W[k++] = z; W[k++] = r; W[k++] = a;
       if (a < 0.04) continue;
       x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); z0 = Math.min(z0, z - r); x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + r); z1 = Math.max(z1, z + r);
@@ -221,10 +225,10 @@ export class TyreSmoke {
 
   /** Every ball's smoke into the cells it's in: thick in its middle, none at its edge, and the thinner the more it's spread. */
   private gather(k: number, c: number): void {
-    const T = this.thick.fill(0), W = this.where, [nx, ny, nz] = this.n, m = this.min;
+    const K = this.quality.scale ?? 1, T = this.thick.fill(0), W = this.where, [nx, ny, nz] = this.n, m = this.min;
     for (let i = 0; i < k; i += 5) {
       const r = Math.max(W[i + 3]!, 1.1 * c), x = (W[i]! - m.x) / c - 0.5, y = (W[i + 1]! - m.y) / c - 0.5, z = (W[i + 2]! - m.z) / c - 0.5, R = r / c, R2 = R * R;
-      const a = W[i + 4]! * this.quality.each * Math.min(0.9, 0.2 / (0.12 + r * r * 0.55));
+      const a = W[i + 4]! * this.quality.each * Math.min(0.9, 0.2 / (0.12 + r * r * 0.55 / (K * K)));
       // (the block's edge is left empty)
       const xa = Math.max(1, Math.ceil(x - R)), xb = Math.min(nx - 2, Math.floor(x + R)), ya = Math.max(0, Math.ceil(y - R)), yb = Math.min(ny - 2, Math.floor(y + R)), za = Math.max(1, Math.ceil(z - R)), zb = Math.min(nz - 2, Math.floor(z + R));
       for (let l = za; l <= zb; l++) for (let j = ya; j <= yb; j++) {
@@ -243,7 +247,7 @@ export class TyreSmoke {
   private shine(c: number): void {
     const T = this.thick, L = this.lit, n = this.n, d = ENV.lightDir.value, D = [d.x, d.y, d.z], stride = [1, n[0], n[0] * n[1]];
     const A = Math.abs(D[0]!) > Math.abs(D[1]!) && Math.abs(D[0]!) > Math.abs(D[2]!) ? 0 : Math.abs(D[1]!) >= Math.abs(D[2]!) ? 1 : 2, U = A === 0 ? 1 : 0, V = A === 2 ? 1 : 2;
-    const s = D[A]! >= 0 ? 1 : -1, du = (D[U]! / Math.abs(D[A]!)), dv = (D[V]! / Math.abs(D[A]!)), far = Math.hypot(1, du, dv) * c * SIGMA, nu = n[U]!, nv = n[V]!, na = n[A]!, su = stride[U]!, sv = stride[V]!, sa = stride[A]!;
+    const s = D[A]! >= 0 ? 1 : -1, du = (D[U]! / Math.abs(D[A]!)), dv = (D[V]! / Math.abs(D[A]!)), far = Math.hypot(1, du, dv) * c * SIGMA / (this.quality.scale ?? 1), nu = n[U]!, nv = n[V]!, na = n[A]!, su = stride[U]!, sv = stride[V]!, sa = stride[A]!;
     const fu = Math.floor(du), wu = du - fu, fv = Math.floor(dv), wv = dv - fv;
     for (let e = 0; e < na; e++) {
       const a = s > 0 ? na - 1 - e : e, base = a * sa, before = (a + s) * sa;

@@ -16,7 +16,7 @@ export interface GlassTold {
   /** rad: nose up, right wing down; how far under the nose it's going, and how far to the right of it */
   pitch: number; roll: number; alpha: number; beta: number;
   /** degrees */ heading: number; /** m/s, as the display's */ speed: number; mach: number; g: number; /** m */ height: number; above: number; climb: number;
-  burner: number; gear: number; /** degrees */ flaps: number; brake: boolean; /** "" or one word */ warn: string; pilot: string; unit: "kmh" | "mph"; cue: Cue | null; /** the speed to lift off or come in at, as `speed`'s, or null */ want: number | null;
+  burner: number; gear: number; /** degrees */ flaps: number; brake: boolean; /** "" or one word */ warn: string; pilot: string; unit: "kmh" | "mph"; cue: Cue | null; /** its weapons: what's chosen, how many are left, and whether it's safe */ arms: { name: string; left: number; safe: boolean } | null; /** the speed to lift off or come in at, as `speed`'s, or null */ want: number | null;
 }
 const HALF = Math.tan(12 * Math.PI / 180), DOWN = Math.tan(5 * Math.PI / 180), D = Math.PI / 180;
 /** where on the picture (0 … 1, from its lower left) something lies that's `right` and `up` (tangents) of the nose (pure) */
@@ -129,7 +129,10 @@ export class GlassHud {
     const hy = Y(this.high > 3 ? this.high - 1.7 : this.low + 1.25), step = W * 0.052; g.save(); g.beginPath(); g.rect(X(-W * 0.62), hy - 2 * k, W * 1.24 * k, 3.4 * k); g.clip();
     for (let a = Math.ceil((s.heading - 16) / 5) * 5; a <= s.heading + 16; a += 5) { const x = X((a - s.heading) * step), ten = a % 10 === 0; line(x, hy - 0.5 * k, x, hy - (ten ? 0.95 : 0.75) * k); if (ten && Math.abs(a - s.heading) > 4.2) say(String(((a / 10) % 36 + 36) % 36).padStart(2, "0"), x, hy + 0.05 * k, "center"); }
     g.restore(); say(String(Math.round(s.heading) % 360).padStart(3, "0"), X(0), hy + 0.05 * k, "center"); line(X(-0.25), hy - 1.35 * k, X(0), hy - 1.05 * k, X(0.25), hy - 1.35 * k);
-    if (s.pilot) say(s.pilot, R, Y(this.low + 2.6), "right"); if (s.gear > 0.02 && s.gear < 0.98) say("GEAR", L, Y(this.low + 2.6)); else if (s.gear >= 0.98) say(s.flaps > 1 ? `GR F${Math.round(s.flaps)}` : "GR DN", L, Y(this.low + 2.6)); else if (s.flaps > 1) say(`F${Math.round(s.flaps)}`, L, Y(this.low + 2.6));
+    // (at the glass's foot, or under the lines above where that's no lower)
+    const foot = (rows: number): number => Math.max(Y(this.low + 2.6), y0 + rows * row - size * 0.3);
+    if (s.pilot) say(s.pilot, R, foot(3), "right"); if (s.gear > 0.02 && s.gear < 0.98) say("GEAR", L, foot(3)); else if (s.gear >= 0.98) say(s.flaps > 1 ? `GR F${Math.round(s.flaps)}` : "GR DN", L, foot(3)); else if (s.flaps > 1) say(`F${Math.round(s.flaps)}`, L, foot(s.arms ? 4 : 3));
+    if (s.arms && !(s.gear > 0.02)) say(s.arms.safe ? "SAFE" : `${ARM[s.arms.name] ?? ""} ${s.arms.left}`, L, y0 + 3 * row - size * 0.3);
     if (s.warn && t % 0.5 < 0.32) { g.font = `700 ${(size * 1.35).toFixed(1)}px Inter, monospace`; say(s.warn, X(0), Y(mid - 1.6), "center"); }
     this.texture.needsUpdate = true;
   }
@@ -138,6 +141,7 @@ export class GlassHud {
   dispose(): void { this.seen = false; for (const m of this.glass) m.removeFromParent(); this.own.removeFromParent(); this.own.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); for (const t of this.trimmed) t.less.dispose(); this.texture.dispose(); this.material.dispose(); }
 }
 const clamp = THREE.MathUtils.clamp;
+const ARM: Record<string, string> = { Cannon: "GUN", Missile: "MSL", Bomb: "BMB" };
 /** how much of the pane's width there is between what holds it, as the seat sees it */
 const CLEAR: Partial<Record<string, number>> = { f16: 0.8, f18: 0.84 };
 /** what the board before it hides of the pane's foot from the seat: nothing's written lower than this, degrees */

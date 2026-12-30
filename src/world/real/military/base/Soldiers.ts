@@ -17,7 +17,8 @@ import { prayerPull } from "../../../life/prayer";
 import { lit } from "../../../env/shared";
 import { loadRifle } from "../jetModel";
 import { baseOut } from "./ground";
-import { BASE, toWorldUV } from "./layout";
+import { BASE, BATTERY, toWorldUV } from "./layout";
+import { clearSpot } from "../PatriotDrill";
 import { FIRE, fireAt } from "./firing";
 import { onDuty, POSTS, squadAt, type Post } from "./posts";
 import { Bearer, FORMS, type RifleId } from "./Rifle";
@@ -33,11 +34,13 @@ export interface SoldiersWorld {
   driving: () => boolean;
   /** a rifle fired at the range, at (x, z); how light it is, 0 … 1 */
   shot: (x: number, z: number) => void; day: () => number;
+  /** the launcher whose place is to be kept clear just now (its drill) */ clearing?: () => string | null;
 }
 interface Man {
   p: Post; x: number; z: number; yaw: number; e: Extra | null; b: Bearer | null; gun: THREE.Object3D | null; wait: number;
   /** which end of his way he's making for, and how long he stands yet */ leg: number; rest: number;
   /** turned to you: how long yet, and since when he last was */ heed: number; heeded: number; spoke: boolean;
+  /** how far on he is on his way clear of the launcher (0: he's at his post) */ out: number;
 }
 
 const NEAR = 128, GONE = 165, PLAIN = 55, SEEN = 170;
@@ -65,7 +68,7 @@ export class Soldiers {
   readonly range: Shooting; private look0 = 0; private past = false;
   constructor(private readonly o: SoldiersWorld) {
     this.range = new Shooting(o.scene, { sound: o.shot, day: o.day });
-    this.men = POSTS.map(p => { const [x, z] = toWorldUV(p.u, p.v); return { p, x, z, yaw: BASE.yaw + p.turn, e: null, b: null, gun: null, wait: 0, leg: 1, rest: 3 + (p.u * 7 % 5 + 5) % 5, heed: 0, heeded: 99, spoke: false }; });
+    this.men = POSTS.map(p => { const [x, z] = toWorldUV(p.u, p.v); return { p, x, z, yaw: BASE.yaw + p.turn, e: null, b: null, gun: null, wait: 0, leg: 1, rest: 3 + (p.u * 7 % 5 + 5) % 5, heed: 0, heeded: 99, spoke: false, out: 0 }; });
     this.group.name = "soldiers' rifles"; o.scene.add(this.group);
   }
   /** who's there now, for the pictures and the tests */
@@ -123,7 +126,8 @@ export class Soldiers {
     return p;
   }
   private bring(m: Man): boolean {
-    const { o } = this, [x, z] = m.p.up ? [m.x, m.z] : this.clear(m.x, m.z), e = o.come({ x, z }, m.yaw);
+    const { o } = this, site = o.clearing?.() ?? null, gone = !!site && m.p.id.length === 3 && m.p.id.slice(0, 2) === site, s = gone ? toWorldUV(...clearSpot(site!, m.p.id[2] === "a" ? 0 : 1)[1] as [number, number]) : null; m.out = gone ? 2 : 0;
+    const [x, z] = m.p.up ? [m.x, m.z] : this.clear(s ? s[0] : m.x, s ? s[1] : m.z), e = o.come({ x, z }, m.yaw);
     if (!e) return false;
     const w = e.w; m.e = e; m.leg = 1; m.rest = 2 + Math.random() * 6; m.heed = 0; m.heeded = 99; m.spoke = false;
     if (m.p.up) { o.crowd.place(w, x, z, m.yaw, BASE.y + m.p.up, "same"); e.stand(m.yaw); }
@@ -144,6 +148,7 @@ export class Soldiers {
 
   // ---- what they do ----------------------------------------------------------------------------------------
   private go(m: Man, dt: number, you: THREE.Vector3): void {
+    if (this.stepClear(m)) return;
     const e = m.e!, w = e.w, { p } = m, d = Math.hypot(e.x - you.x, e.z - you.z), level = Math.abs(w.c.root.position.y - you.y) < 2.5;
     m.heeded += dt;
     if (e.busy) return;
@@ -174,6 +179,22 @@ export class Soldiers {
       if (mate?.e?.here && !w.eyes) w.eyes = mate.e.w; else if (!mate?.e?.here) w.eyes = undefined;
       if (mate?.e?.here && this.word <= 0) { this.word = 1.2 + Math.random() * 2.4; const n = this.o.crowd.mannersOf(w); if (!n.busy) { if (Math.random() < 0.55) n.start("talk", 2.6); else if (Math.random() < 0.5) n.nod(); else n.laugh(); } }
     }
+  }
+  /** A drill at his launcher: he goes out by the way in at a jog, and waits well off till it's over; then he walks back. */
+  private stepClear(m: Man): boolean {
+    const site = this.o.clearing?.() ?? null, off = !!site && m.p.id.slice(0, 2) === site && m.p.id.length === 3; if (!off && !m.out) return false;
+    const e = m.e!, w = e.w; if (e.busy) return true; if (w.gaze) w.gaze = undefined; m.heed = 0; if (m.b) m.b.palm = m.b.free = 0;
+    const [gate, spot] = clearSpot(m.p.id.slice(0, 2), m.p.id[2] === "a" ? 0 : 1), g = toWorldUV(gate[0], gate[1]), q0 = BATTERY.find(q => q.name === m.p.id.slice(0, 2))!, b = toWorldUV(q0.u, q0.v);
+    const go = (x: number, z: number) => { w.match = off ? 2.5 : 1.35; e.walk({ x, z }, this.o.foot, Math.atan2(x - e.x, z - e.z)); };
+    // (1: making for the wall's opening; 2: for the place outside; 3: there; and 4, 5 the same back. No way through just now: he tries again)
+    const home = toWorldUV(m.p.u, m.p.v), out = toWorldUV(spot[0], spot[1]), by = (q: readonly [number, number], r: number) => Math.hypot(e.x - q[0], e.z - q[1]) < r, stood = w.mode !== "walk" && (m.rest -= 0.02) <= 0;
+    const step = (n: number, q: readonly [number, number]) => { m.out = n; m.rest = 0.6; go(q[0], q[1]); };
+    if (off) {
+      if (m.out < 1 || m.out > 3) step(1, g); else if (m.out === 1 && by(g, 2.4)) step(2, out); else if (m.out === 1 && stood) step(1, g);
+      else if (m.out === 2 && w.mode !== "walk" && by(out, 3)) { m.out = 3; e.stand(Math.atan2(b[0] - e.x, b[1] - e.z)); } else if (m.out === 2 && stood) step(2, out);
+    } else if (m.out < 4) step(4, g); else if (m.out === 4 && by(g, 2.4)) step(5, home); else if (m.out === 4 && stood) step(4, g);
+    else if (m.out === 5 && w.mode !== "walk" && by(home, 2.6)) { m.out = 0; m.rest = 3; w.match = undefined; e.stand(m.yaw); } else if (m.out === 5 && stood) step(5, home);
+    return true;
   }
   /** The squad, marching: each makes for where he ought to be a moment from now, a little quicker if he's behind. */
   private drill(dt: number): void {

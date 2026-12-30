@@ -71,6 +71,11 @@ export const AIMED: P2[] = [...[405, 470, 540, 610, 680, 750, 805].flatMap(u => 
 /** where the masts stand: along the aprons, clear of every wing's way */
 export const MASTS: P2[] = [[-352, -252], [-150, -248], [52, -252], [140, -296], [372, -160], [595, -160], [812, -160], [356, -290], [356, -410], [826, -290], [826, -410], [900, -128], [1090, -128], [-700, -38], [-1000, -38], [-1270, -38], [320, 430], [520, 555], [1180, 780], [1570, 780], [1180, 900], [1570, 900]];
 
+/** the base's sirens: on two of the masts, by the tower and by the quarters (and one on the lamp post of each launcher's place) */
+export const SIRENS: P2[] = [[52, -252], [520, 555]];
+/** a siren's horns, four ways round, on a post at the middle */
+export function siren(k: Kit, y: number): void { k.lod(1); k.box(0, y - 0.1, 0, 0.34, 0.5, 0.34, "#8a8f90"); for (let i = 0; i < 4; i++) k.place(0, y, 0, i * Math.PI / 2, () => { k.beam(0, 0.12, 0.1, 0, 0.12, 0.42, 0.1, "#c9c6b8"); k.box(0, -0.04, 0.52, 0.5, 0.34, 0.2, "#c9c6b8"); k.box(0, 0, 0.625, 0.42, 0.26, 0.02, "#2b2c2a"); }); k.lod(0); }
+
 const near = (u: number, v: number, a: P2, b: P2): number => { const x = b[0] - a[0], z = b[1] - a[1], t = Math.min(1, Math.max(0, ((u - a[0]) * x + (v - a[1]) * z) / (x * x + z * z || 1))); return Math.hypot(u - a[0] - x * t, v - a[1] - z * t); };
 
 export function* edge(kit: Kit, lights: readonly FieldLight[], lamps: number[], floods: number[], aimed: number[]): Generator<void, void, unknown> {
@@ -98,7 +103,7 @@ export function* edge(kit: Kit, lights: readonly FieldLight[], lamps: number[], 
   for (const [u, v] of [[-1180, RUN.v + 70], [1180, RUN.v + 70], [240, -245]] as const) at(u, v, 2.6, () => windsock(kit));
   // ---- watchtowers, their ladders to the base's side ----
   for (const [u, v] of TOWERS) { const iu = Math.abs(u) > 1900 ? Math.sign(u) * 1963 : u, iv = Math.abs(v) > 1200 ? Math.sign(v) * 1213 : v; at(iu, iv, Math.atan2(-u / BASE.hu, -v / BASE.hv), () => watchtower(kit)); yield; }
-  for (const [u, v] of MASTS) { at(u, v, 0, () => mast(kit, floods)); yield; }
+  for (const [u, v] of MASTS) { at(u, v, 0, () => { mast(kit, floods); if (SIRENS.some(s => s[0] === u && s[1] === v)) siren(kit, 9); }); yield; }
   for (const [u, v] of AIMED) at(u, v, 0, () => { const p = kit.toWorld(0, 19, 0); aimed.push(p.x, p.y, p.z); });
   // ---- the lights along the fence, on the patrol road's inner side ----
   const { hu, hv } = BASE, along = (a: number, b: number, c: number, d: number, turn: number, every: number): void => { const L = Math.hypot(c - a, d - b); for (let q = every / 2; q < L; q += every) { const u = a + (c - a) * q / L, v = b + (d - b) * q / L; if (Math.abs(u - GATE.u) < 14 && v > 1000) continue; at(u, v, turn, () => lampPost(kit, lamps, 8)); } };

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Firing } from "../../world/real/military/Firing";
 import { ENV } from "../../world/env/shared";
 import type { Controls, Input } from "../../engine/core/Input";
 import type { FollowCamera } from "../../engine/core/FollowCamera";
@@ -42,6 +43,8 @@ export interface FlyOptions {
   /** the air force's planes, once they're there, and the runways of their base */
   jets?(): JetStand | null; strips?: readonly Strip[];
   toast(t: string): void;
+  /** a warplane's weapons (world/real/military/Firing.ts): they work at the firing range only */
+  arms?(): Firing | null;
   /** the ground's (or the sea's) height, and whether that's sea; nothing under a plane's wheels is higher than its top */
   heightAt(x: number, z: number): number; seaAt(x: number, z: number): boolean;
   /** something solid that stands there along a ray (m to it), or null */
@@ -137,12 +140,19 @@ export class Fly {
   /** low enough over the ground to need what's solid there */
   get low(): boolean { return this.crew.model.above < 420; }
   get speed(): number { return this.crew.model.speed; }
+  get velocity(): THREE.Vector3 { return this.crew.model.vel; }
   get above(): number { return this.crew.model.above; }
   /** the ground at the runway it's being taken to isn't in yet */
   get waiting(): boolean { return this.phase === "moving" && this.busyDark; }
   /** what a touch screen's buttons need to know */
-  get touch(): { ground: boolean; stopped: boolean } { const m = this.crew.model; this.felt.ground = m.grounded; this.felt.stopped = m.settled && m.speed < 0.6; return this.felt; }
-  private readonly felt = { ground: true, stopped: true };
+  get touch(): { ground: boolean; stopped: boolean; range: boolean } { const m = this.crew.model; this.felt.range = !!this.war && !!this.o.arms?.()?.near(this.jet); this.felt.ground = m.grounded; this.felt.stopped = m.settled && m.speed < 0.6; return this.felt; }
+  private readonly felt = { ground: true, stopped: true, range: false };
+  /** the trigger: gone down just now, in play; still down (read by `arms`, frame by frame) */
+  private pulled = false; private pulling = false;
+  private get arming(): boolean { return !!this.war && this.phase === "fly" && !!this.o.arms?.()?.armed(this.jet); }
+  /** the trigger, once a frame */
+  trigger(): { pressed: boolean; held: boolean } { const t = this.trig; t.pressed = this.pulled; t.held = this.pulling || this.pulled; this.pulled = false; return t; }
+  private readonly trig = { pressed: false, held: false };
   /** seen from inside it */
   get inside(): boolean { return this.phase !== "none" && !!this.plane && this.cams.inside; }
   /** what's looked at and streamed round: ahead of it the faster it goes */
@@ -178,17 +188,22 @@ export class Fly {
         if (m.settled && m.speed < 4) this.toRunway();
         else if (!m.grounded) { const on = c.pilot.on; c.toggle(); this.o.toast(on ? "You have it" : c.pilot.strip ? `Autopilot: landing on runway ${c.pilot.strip.name}` : c.pilot.on ? "Autopilot on: it keeps its height and heading" : "Too low for the autopilot"); this.learn("pilot"); }
       }
+      // (in the air with its wheels up: the wheel brakes' button fires, the landing cross's chooses what)
+      if (this.arming) { if (input.tapped("Space") || input.padTapped("A")) this.pulled = true; if (tap("KeyC", "B")) { this.onSwitch?.(); this.o.arms!()!.next(this.jet, this.inside && !this.glass); } }
+      else if (input.padTapped("B")) this.cross();
       if (tap("KeyL", "LS")) { this.lights = !this.lights; this.onSwitch?.(); }
-      if (tap("KeyH", "B")) { const on = !this.o.options.get("gameplay.landingGuide"); this.o.options.set("gameplay.landingGuide", on); this.o.toast(on ? "Landing cross on: it shows once you're lined up with a runway" : "Landing cross off"); }
+      if (input.tapped("KeyH")) this.cross();
     }
   }
+
+  private cross(): void { const on = !this.o.options.get("gameplay.landingGuide"); this.o.options.set("gameplay.landingGuide", on); this.o.toast(on ? "Landing cross on: it shows once you're lined up with a runway" : "Landing cross off"); }
 
   /** The controls: read each frame in place of walking. */
   steer(ctl: Controls, paused: boolean): void {
     const { input, player } = this.o, h = this.crew.hands, live = this.phase === "fly" && !paused;
     player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
     if (this.phase !== "in" || this.shade < 0.5) this.cams.turn(paused ? 0 : ctl.lookX, paused ? 0 : ctl.lookY, paused ? 0 : ctl.zoom);
-    if (!live) { h.pitch = h.roll = h.yaw = h.up = h.down = 0; h.brake = this.phase !== "fly"; return; }
+    if (!live) { this.pulling = false; h.pitch = h.roll = h.yaw = h.up = h.down = 0; h.brake = this.phase !== "fly"; return; }
     const key = (a: string) => (input.keyHeld(a) ? 1 : 0), pull = (b: "RT" | "LT") => Math.max(0, (input.padValue(b) - REST) / (1 - REST));
     const l = input.padStick("L"), t = input.touchStickNow, sign = this.o.options.get("controls.invertPitch") ? -1 : 1;
     // (the stick back lifts the nose; the controller gives down as +)
@@ -196,12 +211,12 @@ export class Fly {
     h.pitch = clamp(pick(l.y, -t.y, key("ArrowDown") - key("ArrowUp")) * sign, -1, 1);
     h.roll = clamp(pick(l.x, t.x, key("ArrowRight") - key("ArrowLeft")), -1, 1);
     h.yaw = clamp(pick(input.padValue("RB") - input.padValue("LB"), key("KeyD") - key("KeyA")), -1, 1);
-    h.up = Math.max(pull("RT"), key("KeyW")); h.down = Math.max(pull("LT"), key("KeyS")); h.brake = !!key("Space") || input.padHeld("A");
+    h.up = Math.max(pull("RT"), key("KeyW")); h.down = Math.max(pull("LT"), key("KeyS")); h.brake = !!key("Space") || input.padHeld("A"); this.pulling = h.brake;
   }
 
   /** Each frame the game goes on by `dt`: it flies, and the plane's put where it is (before the planes are drawn). */
   frame(dt: number): void {
-    const p = this.plane; if (!p || this.phase === "none") { this.vapour.rest(dt); return; }
+    const p = this.plane; if (!p || this.phase === "none") { this.vapour.rest(dt); this.pulled = this.pulling = false; return; }
     const c = this.crew, m = c.model;
     c.help = this.o.options.get("gameplay.flightHelp");
     if (dt > 0 && this.phase !== "broken") {
@@ -308,10 +323,11 @@ export class Fly {
     if (c.pilot.wentRound) { c.pilot.wentRound = false; this.o.toast("Not ready to land: it flies round for another go"); }
     s.pilot = c.turningBack ? "TURN" : c.pilot.on ? (c.pilot.strip ? "LAND" : c.pilot.round ? "CIRCUIT" : "AUTO") : c.autoThrust ? "A·THR" : "";
     s.jet = this.fighting();
+    s.arms = this.war ? this.o.arms?.()?.told(this.jet) ?? null : null;
     this.hud.deck = this.cams.inside; this.hud.update(dt, on ? s : null);
     this.hints(dt, on);
   }
-  private readonly data: Shown = { speed: 0, want: null, power: 0, lever: 0, reverse: false, height: 0, above: 0, climb: 0, heading: 0, gear: 1, gearDown: true, flaps: 0, flapDeg: 0, spoilers: 0, brake: false, parked: true, lights: true, pilot: "", unit: "kmh", cue: null, jet: null };
+  private readonly data: Shown = { speed: 0, want: null, power: 0, lever: 0, reverse: false, height: 0, above: 0, climb: 0, heading: 0, gear: 1, gearDown: true, flaps: 0, flapDeg: 0, spoilers: 0, brake: false, parked: true, lights: true, pilot: "", unit: "kmh", cue: null, jet: null, arms: null };
   /** what the flight deck's screens show */
   private tell(): Told {
     const c = this.crew, m = c.model, s = this.told, p = c.pilot;
@@ -403,10 +419,10 @@ export class Fly {
     const g = this.glass, m = this.crew.model, c = this.crew, s = this.glassTold; if (!g) return; g.seen = this.cams.inside; this.inner.sky = this.cams.inside ? 1.8 + 5 * ENV.night.value : 1; if (!this.cams.inside) return;
     const thin = Math.sqrt(1.225 / m.airNow.density);
     s.pitch = m.pitch; s.roll = m.roll; s.alpha = m.speed > 20 ? m.alpha : 0; s.beta = m.speed > 20 ? m.beta : 0; s.heading = compass(m.yaw); s.speed = m.grounded ? m.speed : m.air; s.mach = m.mach; s.g = m.g; s.height = this.at.y; s.above = m.above; s.climb = m.vel.y; s.burner = m.levers.burner; s.gear = m.gear; s.flaps = m.flapDeg; s.brake = m.spoilers > 0.05 || (m.grounded && m.levers.brake > 0.2);
-    s.warn = c.told === "slow" ? "SLOW" : c.told === "sink" ? "PULL UP" : c.told === "gear" ? "GEAR" : c.told === "fast" ? "FAST" : ""; s.pilot = this.data.pilot; s.unit = this.o.options.get("gameplay.speed"); s.cue = this.cue; s.want = m.grounded && !m.touch ? c.rotate * thin : !m.grounded && m.levers.gear && this.flew ? c.approach * thin : null;
+    s.warn = c.told === "slow" ? "SLOW" : c.told === "sink" ? "PULL UP" : c.told === "gear" ? "GEAR" : c.told === "fast" ? "FAST" : ""; s.pilot = this.data.pilot; s.unit = this.o.options.get("gameplay.speed"); s.arms = this.data.arms; s.cue = this.cue; s.want = m.grounded && !m.touch ? c.rotate * thin : !m.grounded && m.levers.gear && this.flew ? c.approach * thin : null;
     g.update(EYE.copy(this.cams.pos).sub(this.at).applyQuaternion(BACK.copy(this.rot).invert()), s, performance.now() / 1000);
   }
-  private readonly glassTold: GlassTold = { pitch: 0, roll: 0, alpha: 0, beta: 0, heading: 0, speed: 0, mach: 0, g: 1, height: 0, above: 0, climb: 0, burner: 0, gear: 1, flaps: 0, brake: false, warn: "", pilot: "", unit: "kmh", cue: null, want: null };
+  private readonly glassTold: GlassTold = { pitch: 0, roll: 0, alpha: 0, beta: 0, heading: 0, speed: 0, mach: 0, g: 1, height: 0, above: 0, climb: 0, burner: 0, gear: 1, flaps: 0, brake: false, warn: "", pilot: "", unit: "kmh", arms: null, cue: null, want: null };
   /** a warplane's own figures for the display */
   private fighting(): Shown["jet"] {
     const m = this.crew.model, j = m.spec.jet, s = this.figures; if (!j) return null;

@@ -46,6 +46,7 @@ import { USE, useAt } from "./blocks/landUse";
 import { InlineBlocks, WorkerBlocks, type BlocksBuilder, type BlocksGround, type BlocksResult, type OpenResult } from "./blocksBuilder";
 import { HOME } from "./blocks/draw";
 import { setPhone } from "./blocks/material";
+import { lastStart } from "../../engine/core/lastStart";
 import { resendSurfaces } from "./blocks/textures";
 import type { RealIndex, RealTile } from "./types";
 import { streetsTurn } from "./coverShader";
@@ -303,7 +304,7 @@ export class RealWorld {
     this.budget = o.budget ?? (o.mobile ? 3 : 4);
     this.streets = o.streets ?? (typeof Worker !== "undefined" ? new WorkerStreets(src.grid, o.mobile) : new InlineStreets((x, z) => src.grid.heightAt(x, z), o.mobile));
     const cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 2 : 2;
-    this.builder = o.builder ?? (typeof Worker !== "undefined" ? new WorkerBuilder(src.bare, cores >= 4 ? 2 : 1) : new InlineBuilder((x, z) => src.grid.heightAt(x, z)));
+    this.builder = o.builder ?? (typeof Worker !== "undefined" ? new WorkerBuilder(src.bare, cores >= 4 && !(o.mobile && lastStart().light) ? 2 : 1) : new InlineBuilder((x, z) => src.grid.heightAt(x, z)));
     this.fieldN = o.mobile ? FIELD_N.phone : FIELD_N.desktop;
     this.atlas = o.renderer ? new ShoreAtlas(this.fieldN) : null;
     this.shoreLook = this.atlas ? shoreMaterial(this.atlas.uniforms as unknown as Record<string, THREE.IUniform>) : undefined;
