@@ -4,7 +4,7 @@
  * empty desert.
  */
 import type { Launch } from "./drill";
-import { DRILL_EVERY, LAUNCHERS, PLAN } from "./drill";
+import { DRILL_EVERY, LAUNCHERS, meeting, PLAN } from "./drill";
 import type { PatriotDrill } from "./PatriotDrill";
 import type { Entry } from "../../../playground/ui/menuModel";
 
@@ -20,6 +20,8 @@ export class Battery {
   /** asked for again while it was still firing: next */
   private readonly next = new Set<string>();
   constructor(readonly all: readonly PatriotDrill[]) { all[0]!.taken = s => all.some(d => d !== all[0] && d.site === s); }
+  /** the sirens are going already (the base is being fired at) */
+  alarm: () => boolean = () => false;
   private on(site: string): PatriotDrill | undefined { return this.all.find(d => d.site === site); }
   get every(): number { const e = this.all[0]!.clock.every; return Number.isFinite(e) ? e : 0; }
   set every(s: number) { this.all[0]!.clock.set(s || Infinity); }
@@ -34,7 +36,13 @@ export class Battery {
     // (a place for it: a free one, or that of the launch that's longest over)
     const into = (d: PatriotDrill) => d.into ?? 0, rest = this.all.slice(1), d = rest.find(q => !q.now) ?? [...rest, this.all[0]!].filter(q => q !== was && q.allBurst).sort((a, b) => into(b) - into(a))[0] ?? (was?.allBurst ? was : null);
     if (!d) { this.next.add(site); return "ok"; }
-    const loud = !this.all.some(q => q !== d && q.now && into(q) < PLAN.quiet), on = was?.handOver() ?? null; return d.launch(site, this.many, on, loud);
+    const loud = !this.alarm() && !this.all.some(q => q !== d && q.now && into(q) < PLAN.quiet), on = was?.handOver() ?? null; return d.launch(site, this.many, on, loud);
+  }
+  /** Two sent up to meet something coming down on the base: from whichever launcher's free and can be there. False: none is. (From too far to see any of it: they're taken to have gone.) */
+  meet(to: Parameters<typeof meeting>[1], at: Parameters<typeof meeting>[2]): boolean {
+    if (this.all[0]!.tooFar) return true; const d = this.all.slice(1).find(q => !q.now); if (!d) return false;
+    for (const l of LAUNCHERS.filter(q => !this.on(q.name)).sort(() => Math.random() - 0.5)) { const m = meeting(l.name, to, at); if (m && d.meet(m.launch, m.fires)) return true; }
+    return false;
   }
   /** once a frame: what's been asked for meanwhile */
   tick(): void { for (const s of [...this.next]) { const d = this.on(s); if (!d || d.allFired) { this.next.delete(s); this.launch(s); } } }
@@ -111,13 +119,13 @@ export function launchEntries(panel: () => LaunchPanel | null): Entry[] {
       { kind: "choice", id: "launch.many", label: "Missiles", about: "How many a launcher fires, one after the other.", choices: () => [{ value: "1", label: "One" }, { value: "2", label: "Two" }], get: () => String(b()?.many ?? 2), set: v => { const q = b(); if (q) q.many = v === "1" ? 1 : 2; } },
       { kind: "choice", id: "launch.every", label: "Automatic drill", about: "How often there's a drill by itself.", choices: () => EVERY.map(e => ({ value: String(e), label: everyName(e) })), get: () => String(b()?.every ?? DRILL_EVERY), set: v => panel()?.every(Number(v)) },
     ] },
-    { id: "launch.himars", title: "HIMARS: choose a target", about: () => `${panel()?.himars?.state() ?? ""}. The map opens: pick a spot of empty desert, and the rockets go there. Towns, roads, farms, camps and the coast can't be picked.`, act: up(p => p.himars?.choose()) },
+    { id: "launch.himars", title: "HIMARS: choose a target", about: () => `${panel()?.himars?.state() ?? ""}. The map opens: pick a spot of Kuwait's empty desert, or anywhere in Iraq, and the rockets go there. Iraq fires back at the base, and the Patriots defend it.`, act: up(p => p.himars?.choose()) },
     { id: "launch.himarsmore", title: "HIMARS: rockets, watching", about: "How many rockets it fires at a target, the same target again, and going there to see them land.", rows: [
       { kind: "choice", id: "launch.himarsmany", label: "Rockets", about: "How many, one after the other.", choices: () => ["1", "2", "3", "6"].map(v => ({ value: v, label: v })), get: () => panel()?.himars?.many() ?? "1", set: v => { const d = panel()?.himars; for (let i = 0; d && i < 4 && d.many() !== v; i++) d.more(); } },
     ] },
     { id: "launch.himarsagain", title: "HIMARS: same target again", about: "At the last spot you picked.", act: up(p => p.himars?.again()) },
     { id: "launch.himarscams", title: "HIMARS: cameras", about: "One with the rocket, one at the target: the view button goes from one to the other, and back comes back to you.", act: up(p => p.himars?.cameras()) },
-    { id: "launch.himarswatch", title: "HIMARS: watch it land", about: "Takes you to the desert near the target, well clear of it, facing it.", act: up(p => p.himars?.watch()) },
+    { id: "launch.himarswatch", title: "HIMARS: watch it land", about: "Takes you near the target, well clear of it, facing it.", act: up(p => p.himars?.watch()) },
     { id: "launch.go", title: "Go to the air base", about: "Al-Bariq, in the desert north of the bay.", act: () => panel()?.go() },
   ];
 }

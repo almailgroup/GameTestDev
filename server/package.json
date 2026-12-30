@@ -1,0 +1,10 @@
+{
+  "name": "nation965-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The one session of up to 48 players in Nation 965",
+  "scripts": { "start": "node server.mjs" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "ws": "^8.18.0" }
+}

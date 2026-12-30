@@ -1,5 +1,5 @@
 /**
- * The HIMARS at Al-Bariq (الراجمة): sent a spot of empty desert, its pod turns and lifts and its rockets go, one after the other, up over
+ * The HIMARS at Al-Bariq (الراجمة): sent a spot of Kuwait's empty desert or anywhere in Iraq, its pod turns and lifts and its rockets go, one after the other, up over
  * the country and down onto it (rocket.ts has the flight, desert.ts where they may come down). Its motors' smoke and light are the
  * Patriots' (drillAir.ts); its noise comes when it gets to you. A game's launcher: no more to it than is seen.
  */

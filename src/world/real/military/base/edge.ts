@@ -71,8 +71,8 @@ export const AIMED: P2[] = [...[405, 470, 540, 610, 680, 750, 805].flatMap(u => 
 /** where the masts stand: along the aprons, clear of every wing's way */
 export const MASTS: P2[] = [[-352, -252], [-150, -248], [52, -252], [140, -296], [372, -160], [595, -160], [812, -160], [356, -290], [356, -410], [826, -290], [826, -410], [900, -128], [1090, -128], [-700, -38], [-1000, -38], [-1270, -38], [320, 430], [520, 555], [1180, 780], [1570, 780], [1180, 900], [1570, 900]];
 
-/** the base's sirens: on two of the masts, by the tower and by the quarters (and one on the lamp post of each launcher's place) */
-export const SIRENS: P2[] = [[52, -252], [520, 555]];
+/** the base's sirens, so there's one near wherever you stand: on masts all over it (and one on the lamp post of each launcher's place) */
+export const SIRENS: P2[] = [[52, -252], [520, 555], [-1270, -38], [-700, -38], [812, -160], [1570, 780]];
 /** a siren's horns, four ways round, on a post at the middle */
 export function siren(k: Kit, y: number): void { k.lod(1); k.box(0, y - 0.1, 0, 0.34, 0.5, 0.34, "#8a8f90"); for (let i = 0; i < 4; i++) k.place(0, y, 0, i * Math.PI / 2, () => { k.beam(0, 0.12, 0.1, 0, 0.12, 0.42, 0.1, "#c9c6b8"); k.box(0, -0.04, 0.52, 0.5, 0.34, 0.2, "#c9c6b8"); k.box(0, 0, 0.625, 0.42, 0.26, 0.02, "#2b2c2a"); }); k.lod(0); }
 

@@ -1,0 +1,44 @@
+// The session server tried out whole: a stand-in for Supabase with its own keys, then 48 players at once, a 49th, a false
+// pass, one account twice, and pings under load. `node tools/server/try.mjs [seconds]`
+import { spawn } from "node:child_process";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+const WebSocket = createRequire(new URL("../../server/server.mjs", import.meta.url))("ws");
+const secs = Number(process.argv[2]) || 12, API = 9651, PORT = 9652, wait = ms => new Promise(r => setTimeout(r, ms));
+const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" }), other = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
+const b = o => Buffer.from(JSON.stringify(o)).toString("base64url");
+const pass = (n, key = privateKey, exp = 3600) => { const s = `${b({ alg: "ES256", kid: "k" })}.${b({ iss: `http://127.0.0.1:${API}/auth/v1`, role: "authenticated", sub: `user-${n}`, exp: Date.now() / 1000 + exp })}`; return `${s}.${sign("sha256", Buffer.from(s), { key, dsaEncoding: "ieee-p1363" }).toString("base64url")}`; };
+const api = createServer((q, r) => { r.setHeader("Content-Type", "application/json"); if (q.url.includes("jwks")) r.end(JSON.stringify({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k", alg: "ES256" }] })); else { const n = +/user-(\d+)/.exec(decodeURIComponent(q.url))[1]; r.end(JSON.stringify([{ username: "player", tag: String(1000 + n) }])); } }).listen(API, "127.0.0.1");
+const srv = spawn(process.execPath, [new URL("../../server/server.mjs", import.meta.url).pathname], { env: { ...process.env, PORT, SUPABASE_URL: `http://127.0.0.1:${API}`, ORIGINS: "https://game.test" }, stdio: ["ignore", "ignore", "inherit"] });
+await wait(700);
+const join = (n, token = pass(n), origin = "https://game.test", v = 1) => new Promise(done => {
+  const ws = new WebSocket(`ws://127.0.0.1:${PORT}/play`, { origin }), p = { ws, n, bytes: 0, turns: 0, others: new Set(), pings: [], code: 0, players: null };
+  ws.on("open", () => ws.send(JSON.stringify({ t: "join", v, token })));
+  ws.on("error", () => { p.code ||= -1; done(p); }); ws.on("close", c => { p.code ||= c; done(p); });
+  ws.on("message", (d, bin) => { p.bytes += d.length; if (bin) { p.turns++; for (let i = 0; i < d[1]; i++) p.others.add(d[2 + i * 41]); return; } const m = JSON.parse(d); if (m.t === "welcome") { p.players = m.players.length; done(p); } if (m.t === "pong") p.pings.push(performance.now() - m.n); });
+});
+const bad = [];
+const ok = (what, yes, got = "") => { console.log(yes ? "ok  " : "FAIL", what, got); if (!yes) bad.push(what); };
+ok("a pass signed by somebody else is turned away", (await join(1, pass(1, other))).code === 4004);
+ok("a pass that's run out is turned away", (await join(1, pass(1, privateKey, -5))).code === 4004);
+ok("an older game is told so", (await join(1, pass(1), undefined, 0)).code === 4003);
+ok("another website can't connect", (await join(1, pass(1), "https://else.where")).code === -1);
+const all = await Promise.all(Array.from({ length: 48 }, (_, i) => join(i + 1)));
+ok("48 are in", all.every(p => p.players !== null && !p.code));
+ok("the 49th is told it's full", (await join(99)).code === 4005);
+const from = process.resourceUsage(), st = () => { const s = Buffer.alloc(40); s.writeFloatLE(Math.random() * 300, 4); s.writeFloatLE(3, 8); s.writeFloatLE(Math.random() * 300, 12); return s; };
+const move = setInterval(() => all.forEach(p => p.ws.readyState === 1 && p.ws.send(st())), 1000 / 15), ping = setInterval(() => all.forEach(p => p.ws.readyState === 1 && p.ws.send(JSON.stringify({ t: "ping", n: performance.now(), last: 40 }))), 1000);
+all.forEach(p => { p.bytes = 0; p.turns = 0; });
+await wait(secs * 1000);
+const pings = all.flatMap(p => p.pings).sort((x, y) => x - y);
+ok("everyone's told of all 47 others", all.every(p => p.others.size === 47));
+ok("turns a second", all.every(p => p.turns / secs > 12), (all.reduce((a, p) => a + p.turns, 0) / 48 / secs).toFixed(1));
+ok("ping inside the computer, ms (middle, 99th)", pings[Math.floor(pings.length * 0.99)] < 60, `${pings[pings.length >> 1].toFixed(1)}, ${pings[Math.floor(pings.length * 0.99)].toFixed(1)}`);
+console.log("     each player receives", (all.reduce((a, p) => a + p.bytes, 0) / 48 / secs / 1024).toFixed(1), "KB a second with all 48 in one place");
+const stat = (await import("node:fs")).readFileSync(`/proc/${srv.pid}/stat`, "utf8").split(" "); console.log("     server: processor", ((+stat[13] + +stat[14]) / secs).toFixed(0) + "% of one core, memory", Math.round(+stat[23] * 4096 / 1048576), "MB");
+const twice = await join(5); await wait(200);
+ok("the same account from elsewhere takes over", twice.players === 47, twice.players); ok("and the first is told", all[4].code === 4001);
+clearInterval(move); clearInterval(ping); all.forEach(p => p.ws.close()); twice.ws.close(); await wait(400);
+const s = await (await fetch(`http://127.0.0.1:${PORT}/status`)).json(); ok("empty again", s.players === 0, JSON.stringify(s));
+srv.kill("SIGTERM"); api.close(); await wait(500); console.log(bad.length ? `${bad.length} FAILED` : "all good"); process.exit(bad.length ? 1 : 0);

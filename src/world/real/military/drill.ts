@@ -26,7 +26,7 @@ export const SKIES: readonly (readonly [x: number, z: number, r: number])[] = [[
 /** how high they burst, m; how near to anything flying they may pass, m */
 export const HIGH = [2800, 5400] as const, WIDE_OF = 1800;
 
-export interface Launch { site: string; x: number; z: number; /** its trailer's own way round, and how far its tubes are turned from that */ yaw: number; aim: number; shots: Flight[] }
+export interface Launch { /** when each is fired, s after the first (else PLAN.second between them) */ due?: number[]; site: string; x: number; z: number; /** its trailer's own way round, and how far its tubes are turned from that */ yaw: number; aim: number; shots: Flight[] }
 /** a missile's flight, a sample every sixtieth of a second from its tube */
 export interface Flight { from: P3; to: P3; tube: number; at: Float32Array; n: number; /** how long it burns, and when it bursts, s after it's fired */ burn: number; time: number; top: number }
 export const STEP = 1 / 60;
@@ -76,6 +76,19 @@ export function clearOf(f: Flight, all: Iterable<Flying>, wait: number): boolean
   const p = { x: 0, y: 0, z: 0 };
   for (const o of all) for (let t = 0; t <= f.time + 2; t += 0.5) { whereAt(f, t, p); const q = wait + t; if (Math.hypot(p.x - o.x - o.vx * q, p.y - o.y - o.vy * q, p.z - o.z - o.vz * q) < WIDE_OF || Math.hypot(p.x - o.x, p.y - o.y, p.z - o.z) < WIDE_OF) return false; }
   return true;
+}
+
+/**
+ * One launcher's two sent up to meet something coming down: `to`, where, and `at`, when, s from now, for each. With when to fire
+ * each of them, s from now; null: it can't be there in time.
+ */
+export function meeting(site: string, to: readonly [P3, P3], at: readonly [number, number]): { launch: Launch; fires: number } | null {
+  const L = LAUNCHERS.find(l => l.name === site); if (!L) return null;
+  const aim = Math.max(-ROUND, Math.min(ROUND, wrap(Math.atan2(to[0][0] - L.x, to[0][2] - L.z) - L.yaw))), c = Math.cos(L.yaw), s = Math.sin(L.yaw);
+  const shots = to.map((p, i) => { const m = mouthAt(i, aim, FIRES_AT), h = Math.cos(FIRES_AT) * INSIDE, w = L.yaw + aim, from: P3 = [L.x + m[0] * c + m[2] * s - Math.sin(w) * h, BASE.y + m[1] - Math.sin(FIRES_AT) * INSIDE, L.z - m[0] * s + m[2] * c - Math.cos(w) * h]; return flight(from, w, FIRES_AT, p, i); });
+  for (const f of shots) { const e = (f.n - 1) * 3; if (Math.hypot(f.at[e]! - f.to[0], f.at[e + 1]! - f.to[1], f.at[e + 2]! - f.to[2]) > 60) return null; }
+  const a = at[0] - shots[0]!.time, b = at[1] - shots[1]!.time; if (a < 6) return null;
+  return { launch: { site, x: L.x, z: L.z, yaw: L.yaw, aim, shots, due: [0, Math.max(0.6, b - a)] }, fires: a };
 }
 
 /** (`again`: the launcher's still up from that one, and fires the same way, at a point near its own) */
@@ -163,8 +176,8 @@ export const bangCut = (d: number): number => Math.min(16000, Math.max(90, 1000 
 /** how loud the sirens are `d` m off: only at the base and about it, none in the city */
 export const sirenLoud = (d: number): number => 1 / (1 + d / 260) * (1 - smooth((d - 2600) / 2400));
 /** the siren's note `t` s into the drill, Hz, and how much of it there is: wound up, rising and falling, run down */
-export function sirenAt(t: number): { hz: number; loud: number } {
-  if (t < 0 || t > PLAN.quiet + 11) return { hz: 0, loud: 0 };
-  const up = 1 - Math.exp(-t / 1.9), down = t > PLAN.quiet ? Math.exp(-(t - PLAN.quiet) / 3.4) : 1, wail = 0.5 - 0.5 * Math.cos((t - 3) * 2 * Math.PI / 7.5), hz = (330 + 190 * (t > 3 ? wail : 0)) * up * down;
+export function sirenAt(t: number, quiet: number = PLAN.quiet): { hz: number; loud: number } {
+  if (t < 0 || t > quiet + 11) return { hz: 0, loud: 0 };
+  const up = 1 - Math.exp(-t / 1.9), down = t > quiet ? Math.exp(-(t - quiet) / 3.4) : 1, wail = 0.5 - 0.5 * Math.cos((t - 3) * 2 * Math.PI / 7.5), hz = (330 + 190 * (t > 3 ? wail : 0)) * up * down;
   return { hz: Math.max(20, hz), loud: Math.min(1, (hz / 300) ** 1.6) };
 }

@@ -80,6 +80,10 @@ export class PatriotDrill {
     if (this.tooFar) return "far"; const l = plan(Math.random, [], site, many, on?.again)!;
     this.end(); this.begun(l); this.haste = HASTE; this.asked = true; this.quick = !!on; if (!loud) this.told_.sirens = []; this.clock.go(on?.into ?? 0); return "ok";
   }
+  /** Sent up to meet something coming down on the base (raid.ts): it's fired in `fires` s. */
+  meet(l: Launch, fires: number): boolean {
+    if (this.tooFar) return false; this.end(); this.begun(l); this.asked = true; this.haste = Math.max(1, (PLAN.fire - 1) / Math.max(1, fires - 1)); this.told_.sirens = []; this.clock.go(0); return true;
+  }
   /** Call it back, if nothing's been fired: it turns home again. */
   cancel(): boolean { if (!this.recall) return false; this.back = true; return true; }
   /** (as far as was known last: nothing of it could be seen from there) */
@@ -105,7 +109,7 @@ export class PatriotDrill {
   private begun(l: Launch): void {
     this.haste = 1; this.back = this.asked = this.gone = this.quick = false; this.now = l; this.stats.drills++; this.shots = l.shots.map(f => ({ f, tube: f.tube, fired: null, burst: null, mesh: null }));
     if (!this.glows) { const m = this.o.mobile; this.glows = new Glows(this.group); this.trails = [new Trail(this.group, m), new Trail(this.group, m)]; this.bursts = [new Burst(this.group, m), new Burst(this.group, m)]; this.bits = [new Bits(this.group, m), new Bits(this.group, m)]; this.grit = new Grit(this.group, m); this.lids = new Lid(this.group, m); }
-    const by = LAUNCHERS.map(q => ({ x: q.x, z: q.z })), here = LAUNCHERS.findIndex(q => q.name === l.site); this.told_.sirens = [by[here]!, ...SIRENS.map(([u, v]) => { const [x, z] = toWorldUV(u, v); return { x, z }; })]; this.told_.n++;
+    this.told_.sirens = [...LAUNCHERS.map(q => ({ x: q.x, z: q.z })), ...SIRENS.map(([u, v]) => { const [x, z] = toWorldUV(u, v); return { x, z }; })]; this.told_.n++;
   }
   private end(keep = false): void {
     if (this.now && this.rig && !this.gone) { this.rig.group.visible = false; const s = this.o.arms.launcher(this.now.site); if (s) s.away = false; }
@@ -116,7 +120,7 @@ export class PatriotDrill {
   private fly(dt: number, t: number, near: number, you: { x: number; y: number; z: number }): void {
     const { shots } = this, l = this.now!; this.look -= dt; this.feel(dt, t, l, you); let all: Flying[] | null = null;
     shots.forEach((s, i) => {
-      const due = PLAN.fire + i * PLAN.second;
+      const due = PLAN.fire + (l.due?.[i] ?? i * PLAN.second);
       // (something's come by meanwhile: it waits till that's gone, or isn't fired at all)
       if (s.fired === null && t >= due && t < due + 8) { if (!this.asked && !clearOf(s.f, all ??= this.o.flying(), 0)) { this.stats.held++; return; }
         s.fired = t; this.trails[i]!.lay(s.f); this.fired.push({ t, f: s.f }); this.bangs.push({ t, x: s.f.from[0], y: s.f.from[1], z: s.f.from[2], what: "launch" });

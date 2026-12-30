@@ -14,7 +14,7 @@ import { bangCut, bangLoud, crackHeard, leftAt, sirenAt, sirenLoud, SOUND, where
  * at you faster than sound the first you hear of it is its crack. The launcher's pumps and gears are heard as they work, close by.
  */
 export interface Bang { /** s into the drill */ t: number; x: number; y: number; z: number; what: "launch" | "burst" | "hit" }
-export interface DrillHeard { /** which drill (a number of its own), and how far into it, s */ n: number; t: number; sirens: readonly { x: number; z: number }[]; fired: readonly { t: number; f: Flight }[]; bangs: readonly Bang[]; /** its motors and pumps, how hard they work, 0 … 1 */ works?: { x: number; y: number; z: number; turn: number; lift: number } }
+export interface DrillHeard { /** which drill (a number of its own), and how far into it, s */ n: number; t: number; sirens: readonly { x: number; z: number }[]; /** when they run down, if not when a drill's do */ quiet?: number; fired: readonly { t: number; f: Flight }[]; bangs: readonly Bang[]; /** its motors and pumps, how hard they work, 0 … 1 */ works?: { x: number; y: number; z: number; turn: number; lift: number } }
 
 const RATE = 32000, LOW = 16000, TWO = Math.PI * 2;
 export interface Samples { crack: Float32Array; body: Float32Array; rumble: Float32Array; roar: Float32Array; blast: Float32Array; works: Float32Array }
@@ -132,7 +132,7 @@ export class DrillSound {
   private wail(h: DrillHeard, e: Ear): void {
     const { x, z } = e, c = this.ctx, t = c.currentTime; let any = false;
     h.sirens.forEach((s, i) => {
-      const d = Math.hypot(s.x - x, s.z - z), far = sirenLoud(d), q = sirenAt(h.t - d / SOUND), loud = far * q.loud * 0.2; if (loud > 0.0008) any = true; let v = this.sirens[i];
+      const d = Math.hypot(s.x - x, s.z - z), far = sirenLoud(d), q = sirenAt(h.t - d / SOUND, h.quiet), loud = far * q.loud * 0.2; if (loud > 0.0008) any = true; let v = this.sirens[i];
       if (!v) { if (loud < 0.0008) return; const osc = [0, 1].map(() => { const o = c.createOscillator(); o.type = "sawtooth"; return o; }), band = c.createBiquadFilter(), gain = c.createGain(), pan = new Place(c, this.out, true).at(s.x, e.y + 8, s.z), horn = c.createBiquadFilter(); band.type = "lowpass"; band.Q.value = 0.5; horn.type = "bandpass"; horn.frequency.value = 780; horn.Q.value = 0.55; gain.gain.value = 0; for (const o of osc) { o.connect(horn); o.start(); } horn.connect(band).connect(gain); gain.connect(this.echoes()); gain.connect(pan.node); pan.hear(e, true); v = this.sirens[i] = { osc, band, horn, gain, pan }; }
       // (each its own motor, a hair apart, so they beat against each other; and on each two rings of slots, five for the other's six: a minor third)
       v.osc.forEach((o, k) => o.frequency.setTargetAtTime(Math.max(20, q.hz * (1 + i * 0.011) * (k ? 1.2 : 1)), t, 0.04)); v.band.frequency.setTargetAtTime(Math.min(airCut(d), 2600), t, 0.1); v.gain.gain.setTargetAtTime(loud, t, 0.05); v.pan.at(s.x, e.y + 8, s.z).hear(e);

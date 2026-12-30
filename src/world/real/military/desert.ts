@@ -1,5 +1,6 @@
 /**
- * Where a rocket may come down (the HIMARS' targets): Kuwait's empty desert and nothing else. A map of 200 m squares worked out
+ * Where a rocket may come down (the HIMARS' targets): Kuwait's empty desert, and anywhere at all in the game's part of Iraq
+ * (`mayAim`, with that land's own outline). The desert is a map of 200 m squares worked out
  * beforehand from everything the game has (tests/desert.test.ts makes it, UPDATE_DESERT=1, and holds it to that): roads and streets,
  * buildings, farms, camps, every site and town, parks and reserves, military areas, power lines and wells, the coast and the borders,
  * each with a wide belt left round it. Pure.
@@ -26,4 +27,16 @@ export class Desert {
     for (let j = 0; j < m; j++) { const k = v.getUint16(o, true); o += 2; let i = 0; for (let q = 0; q < k; q++, o += 2) { const l = v.getUint16(o, true); if (q & 1) c.fill(1, j * n + i, j * n + i + l); i += l; } }
     return new Desert(v.getInt32(4, true), v.getInt32(8, true), n, m, c);
   }
+}
+
+/** May a rocket be sent here? `iraq`: is that in Iraq (all of it may be), else the desert's map says. */
+export const mayAim = (d: Desert, iraq: (x: number, z: number) => boolean) => (x: number, z: number): boolean => iraq(x, z) || d.has(x, z);
+
+/** The map's shade over both: yes or no for each square of a grid wide enough for the desert's map and that land (its corners, [x, z]). */
+export function aimGrid(d: Desert, ring: readonly (readonly [number, number])[], iraq: (x: number, z: number) => boolean): Desert {
+  const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]), down = (v: number, from: number) => Math.min(0, Math.floor((v - from) / CELL)), up = (v: number, from: number, n: number) => Math.max(n, Math.ceil((v - from) / CELL));
+  const i0 = down(Math.min(...xs), d.x0), j0 = down(Math.min(...zs), d.z0), n = up(Math.max(...xs), d.x0, d.n) - i0, m = up(Math.max(...zs), d.z0, d.m) - j0;
+  const c = new Uint8Array(n * m), x0 = d.x0 + i0 * CELL, z0 = d.z0 + j0 * CELL;
+  for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) if (d.at(i + i0, j + j0) || iraq(x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL)) c[j * n + i] = 1;
+  return new Desert(x0, z0, n, m, c);
 }
