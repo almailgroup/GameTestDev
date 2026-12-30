@@ -52,6 +52,7 @@ export class GlassHud {
         }`,
     });
     for (const n of ["canopy", "screen", "hud"]) jet.part(n)?.traverse(o => { if (o instanceof THREE.Mesh && (o.material as THREE.Material).transparent) this.panes.push(o); });
+    if (jet.model.id === "f16") this.trim();
     const part = jet.part("hud"); if (!part) return;
     // (the F/A-18F's is the whole unit, with no pane of its own: ours stands in it, leant back as they are)
     if (jet.model.id === "f18") {
@@ -74,6 +75,18 @@ export class GlassHud {
     }
     this.reach(box, eye);
   }
+  /** what the F-16's canopy frame is made of, and without the display glass's top edge, which is modelled in with it: a centimetre of dark seen all but edge-on, that came out as a row of dots */
+  private readonly trimmed: { mesh: THREE.Mesh; whole: THREE.BufferGeometry; less: THREE.BufferGeometry }[] = [];
+  private trim(): void {
+    const part = this.jet.part("canopy"), V = new THREE.Vector3(), M = new THREE.Matrix4(); if (!part) return; part.updateWorldMatrix(true, true); const back = part.matrixWorld.clone().invert();
+    part.traverse(o => {
+      if (!(o instanceof THREE.Mesh) || (o.material as THREE.Material).transparent) return; const whole = o.geometry as THREE.BufferGeometry, ix = whole.index, p = whole.getAttribute("position"); if (!ix) return; M.multiplyMatrices(back, o.matrixWorld);
+      // (in the canopy's own frame, from its hinge, so it's the same with it up)
+      const rim = (i: number) => { V.fromBufferAttribute(p, i).applyMatrix4(M); return V.y > 0.37 && Math.abs(V.x) < 0.06 && V.z > 1.35 && V.z < 1.42; }, keep: number[] = [];
+      for (let t = 0; t < ix.count; t += 3) { const a = ix.getX(t), b = ix.getX(t + 1), c = ix.getX(t + 2); if (!rim(a) && !rim(b) && !rim(c)) keep.push(a, b, c); }
+      const less = new THREE.BufferGeometry(); for (const k of Object.keys(whole.attributes)) less.setAttribute(k, whole.getAttribute(k)); less.setIndex(keep); this.trimmed.push({ mesh: o, whole, less });
+    });
+  }
   /** how much of the picture shows on glass this big, from the seat */
   private reach(box: THREE.Box3, eye: THREE.Vector3): void {
     const far = (box.min.z + box.max.z) / 2 - eye.z, deg = (v: number) => Math.atan2(v, far) / D; if (far > 0.1) { this.wide = Math.min(10.5, deg(box.max.x)); this.low = Math.max(-16, deg(box.min.y - eye.y)); this.high = Math.min(6, deg(box.max.y - eye.y)); }
@@ -93,7 +106,7 @@ export class GlassHud {
     g.save(); g.beginPath(); g.rect(X(-in_), this.high > 3 ? Y(this.high - 2.6) : 0, 2 * in_ * k, this.high > 3 ? n : Y(this.low + 2.4)); g.clip();
     g.translate(cx, cy); g.rotate(-s.roll); const sway = clamp(off, -2, 2) * k;
     for (const a of rungs(s.pitch)) {
-      const y = -(a - s.pitch / D) * k, r = a === 0 ? W * 1.1 * k : W * 0.36 * k, gap = (a === 0 ? 1.05 : W * 0.17) * k, tick = (a > 0 ? 1 : -1) * 0.35 * k;
+      const y = -(a - s.pitch / D) * k, r = a === 0 ? W * 1.1 * k : W * 0.3 * k, gap = (a === 0 ? 1.05 : W * 0.17) * k, tick = (a > 0 ? 1 : -1) * 0.35 * k;
       if (a < 0) g.setLineDash([0.42 * k, 0.3 * k]);
       line(sway - r, y, sway - gap, y); line(sway + gap, y, sway + r, y); g.setLineDash([]);
       if (a) { line(sway - r, y, sway - r, y + tick); line(sway + r, y, sway + r, y + tick); g.font = `600 ${(size * 0.72).toFixed(1)}px Inter, monospace`; say(String(Math.abs(a)), sway + r + 0.25 * k, y + tick * 0.6); }
@@ -120,9 +133,9 @@ export class GlassHud {
     if (s.warn && t % 0.5 < 0.32) { g.font = `700 ${(size * 1.35).toFixed(1)}px Inter, monospace`; say(s.warn, X(0), Y(mid - 1.6), "center"); }
     this.texture.needsUpdate = true;
   }
-  set seen(on: boolean) { for (const m of this.glass) m.visible = on; this.own.visible = on; for (const p of this.panes) p.visible = !on; }
+  set seen(on: boolean) { for (const m of this.glass) m.visible = on; this.own.visible = on; for (const p of this.panes) p.visible = !on; for (const t of this.trimmed) t.mesh.geometry = on ? t.less : t.whole; }
   /** (the glass's own shapes are the model's: only what's ours goes) */
-  dispose(): void { this.seen = false; for (const m of this.glass) m.removeFromParent(); this.own.removeFromParent(); this.own.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); this.texture.dispose(); this.material.dispose(); }
+  dispose(): void { this.seen = false; for (const m of this.glass) m.removeFromParent(); this.own.removeFromParent(); this.own.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); for (const t of this.trimmed) t.less.dispose(); this.texture.dispose(); this.material.dispose(); }
 }
 const clamp = THREE.MathUtils.clamp;
 /** how much of the pane's width there is between what holds it, as the seat sees it */
