@@ -126,7 +126,7 @@ import { RealInteriors } from "./interiors/RealInteriors";
 import { withKerb } from "./airport/kerb";
 import { TaxiSigns } from "./airport/rank";
 import { Offers as TerminalOffers } from "./airport/offers";
-import { HERE, Terminal } from "./airport/Terminal";
+import { Terminal } from "./airport/Terminal";
 import { prayerPull } from "../life/prayer";
 import { People as TerminalPeople } from "./airport/People";
 import { DoorPrompt } from "./interiors/prompt";
@@ -511,7 +511,7 @@ export async function startReal(s: Shared): Promise<void> {
   // the firing range out west (military/range.ts): the one place the jets' weapons work
   const range = baseOn ? new RangeGround({ scene, physics: solids, mobile: quality.mobile, heightAt: (x, z) => rw.heightAt(x, z) }) : null;
   const planes = airfield && devOption("planes") !== "0" ? new Planes({ scene, physics: world, mobile: quality.mobile, compile: o => renderer.compileAsync(o, camera, scene), heightAt: (x, z) => source.grid.heightAt(x, z), hour: () => env.timeOfDay }) : null;
-  // Terminal 2's halls, that you can walk through (`&terminal=0`: none, to compare)
+  // the terminals' halls, that you can walk through, one terminal's at a time (`&terminal=0`: none, to compare)
   terminal = airfield && devOption("terminal") !== "0" ? new Terminal({ scene, physics: world, mobile: quality.mobile, lamps, planes, furniture: LAYER_FURNITURE, compile: o => renderer.compileAsync(o, camera, scene), hour: () => env.timeOfDay }) : null;
   if (terminal) terminal.move = (at, heading) => { player.respawn(new THREE.Vector3(at.x, at.y, at.z), heading); follow.snapBehind(player.character.root.position, heading, player.params.height / 100); };
   // (who's in it, once it's in: `&folk=0`, nobody)
@@ -1172,7 +1172,7 @@ export async function startReal(s: Shared): Promise<void> {
       minimap.el.classList.toggle("above-wheel", drive.driving || afloat);
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, world3d && options.get("gameplay.miniMap") && !fly?.inside);
       breeze(performance.now() / 1000);
-      if ((askArea -= real) <= 0) { askArea = 0.3; const at = car ?? pp; inArea = terminal?.inside ? HERE : areaAt(names, at.x, at.z).in; if (inArea && samDrill?.about(at.x, at.z)) inArea = DRILL; onStreet = aboard || afloat || terminal?.inside ? null : streetAt(rw.nearTiles(), at.x, at.y, at.z, onStreet?.en); }
+      if ((askArea -= real) <= 0) { askArea = 0.3; const at = car ?? pp; inArea = terminal?.inside ? terminal.here : areaAt(names, at.x, at.z).in; if (inArea && samDrill?.about(at.x, at.z)) inArea = DRILL; onStreet = aboard || afloat || terminal?.inside ? null : streetAt(rw.nearTiles(), at.x, at.y, at.z, onStreet?.en); }
       if (!arrival.busy) areaLabel.update(real, inArea, onStreet, options.get("gameplay.areaNames") && !paused && !hover.active && !mapScreen?.open, options.get("gameplay.miniMap"));
     }
     runCarScreen(carScreen, drive, camera, input, !paused && !phone.out && !hover.active && !photoOn, !!touch);

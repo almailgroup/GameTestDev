@@ -9,9 +9,9 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { lit } from "../../env/shared";
 import { LIGHT_HEAD, lightOf } from "./Bodies";
 import type { Green, GreenKind, Hall } from "./draft";
-import { glassOf, MID, toWorld, TURN } from "./frame";
+import { SITE } from "./sites";
+import { MID, toWorld, TURN } from "./frame";
 
-const FRONT = { line: glassOf(1).line };
 const FILE: Record<GreenKind, string> = { palm: "date-palm-adult", young: "date-palm-juvenile", fan: "date-palm-infant", fig: "fig", hedge: "willow-hedge", flower: "hibiscus" };
 interface Model { mesh: [THREE.InstancedMesh, THREE.InstancedMesh]; h: number }
 interface One { kind: GreenKind; hall: Hall; x: number; y: number; z: number; s: number; h: number; yaw: number; out: number }
@@ -27,7 +27,7 @@ export class Greens {
 
   constructor(greens: readonly Green[], private readonly mobile: boolean, base = `${import.meta.env.BASE_URL}assets/trees/`) {
     this.group.name = "terminal greens";
-    this.all = greens.map(g => { const w = toWorld(g.u, g.v), f = FRONT.line.near([g.u, g.v]); return { kind: g.kind, hall: g.hall, x: w[0] - MID[0], y: g.y, z: w[1] - MID[1], s: 1, h: g.h, yaw: g.yaw + TURN, out: g.hall === "land" && g.v > FRONT.line.p(f.a)[1] && f.d > 0.5 && g.v > 160 ? 1 : 0 }; });
+    this.all = greens.map(g => { const w = toWorld(g.u, g.v), f = g.hall === "land" && SITE.out(g.u, g.v); return { kind: g.kind, hall: g.hall, x: w[0] - MID[0], y: g.y, z: w[1] - MID[1], s: 1, h: g.h, yaw: g.yaw + TURN, out: f ? 1 : 0 }; });
     void this.load(base);
   }
   private async load(base: string): Promise<void> {

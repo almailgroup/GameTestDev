@@ -1,22 +1,32 @@
 /**
- * Terminal 2's own frame, that its inside is laid out in: `u` along its landward front (east, then a little
- * north), `v` out of that front towards the car park, metres from the building's middle; and its glass walls
- * in that frame, as the outside has them (../siteAirport.ts). Pure (no three.js).
+ * The frame a terminal's inside is laid out in: `u` along its landward front, `v` out of that front towards the
+ * car park, metres from the building's middle; whose it is just now, `stand` says (only one terminal's inside
+ * exists at a time, sites.ts). And Terminal 2's glass walls in its own, as the outside has them
+ * (../siteAirport.ts). Pure (no three.js).
  */
 import { T2_MID } from "../sitesAirport";
-import { shells, T2_GLASS, type Shell } from "../siteAirport";
+import { shells, T2_GLASS, T4_FRAME, type Shell } from "../siteAirport";
 
 export type P2 = [number, number];
-export const TURN = 29 * Math.PI / 180;
-const C = Math.cos(TURN), S = Math.sin(TURN);
-export const MID = T2_MID;
+/** a terminal's frame: its middle, how far it's turned, its ground floor, how high the gates' floor is over it, and what the outside's heights are counted from */
+export interface Frame { mid: P2; turn: number; g: number; up: number; f0: number }
+export const FRAMES = { t2: { mid: T2_MID, turn: 29 * Math.PI / 180, g: 34.66, up: 5.95, f0: 35.41 }, t4: { mid: T4_FRAME.mid, turn: T4_FRAME.turn, g: T4_FRAME.floor, up: 5.2, f0: T4_FRAME.floor } } as const satisfies Record<string, Frame>;
+export type TerminalId = keyof typeof FRAMES;
+export let TURN: number = FRAMES.t2.turn, MID: P2 = FRAMES.t2.mid;
+let C = Math.cos(TURN), S = Math.sin(TURN);
 /** the floors: the ground floor (halls on the town's side, the baggage hall), the upper one (level with the bridges to the planes), and what the outside's heights are counted from */
-export const F0 = 35.41, G = 34.66, U = F0 + 5.2;
+export let F0: number = FRAMES.t2.f0, G: number = FRAMES.t2.g, U = G + FRAMES.t2.up;
+/** the same two, by level */
+export const LEVEL: [number, number] = [G, U];
+/** from now on it's this terminal's (everything of the one before is let go of first) */
+export function turnTo(id: TerminalId): void { const f: Frame = FRAMES[id]; MID = f.mid; TURN = f.turn; C = Math.cos(TURN); S = Math.sin(TURN); F0 = f.f0; G = LEVEL[0] = f.g; U = LEVEL[1] = f.g + f.up; }
+/** a place in some terminal's frame, whichever is standing */
+export const localOf = (id: TerminalId, x: number, z: number): P2 => { const f: Frame = FRAMES[id], a = x - f.mid[0], b = z - f.mid[1], c = Math.cos(f.turn), s = Math.sin(f.turn); return [a * c - b * s, a * s + b * c]; };
 export const toWorld = (u: number, v: number): P2 => [MID[0] + u * C + v * S, MID[1] - u * S + v * C];
 export const toLocal = (x: number, z: number): P2 => { const a = x - MID[0], b = z - MID[1]; return [a * C - b * S, a * S + b * C]; };
 
 const lerp = (a: P2, b: P2, t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-const local = (p: readonly number[]): P2 => [p[0]! * C - p[1]! * S, p[0]! * S + p[1]! * C];
+const C2 = Math.cos(FRAMES.t2.turn), S2 = Math.sin(FRAMES.t2.turn), local = (p: readonly number[]): P2 => [p[0]! * C2 - p[1]! * S2, p[0]! * S2 + p[1]! * C2];
 
 /** a line with its length told off along it */
 export class Line {

@@ -1,6 +1,6 @@
 /**
- * Terminal 2's inside in the game: made off the page's thread as you come near (worker.ts), taken in a piece a
- * frame, let go when you're far; only the halls that can be seen from where the camera is are drawn. What's
+ * A terminal's inside in the game: whichever of them (sites.ts) you come up to, and never two at once; made off the
+ * page's thread as you come near (worker.ts), taken in a piece a frame, let go of, all of it, when you've left; only the halls that can be seen from where the camera is are drawn. What's
  * solid of it, its doors, moving stairs and walks, its screens and signs, and what the action key does in it.
  * docs/airport.md
  */
@@ -15,11 +15,12 @@ import { Boards } from "./boards";
 import type { TerminalData } from "./data";
 import { HALLS, type Hall, type Level, type Place } from "./draft";
 import { Flights } from "./flights";
-import { F0, G, glassOf, MID, toLocal, toWorld, TURN, U, type P2 } from "./frame";
+import { G, MID, toLocal, toWorld, TURN, U, type P2, type TerminalId } from "./frame";
+import { off, OPEN, SITE, stand } from "./sites";
 import { CLEAR } from "./glass";
 import { Greens } from "./greens";
 import type { FloorMap } from "./floormap";
-import { layFloor, terminalMaterial } from "./materials";
+import { dropMaterial, layFloor, terminalMaterial } from "./materials";
 import { Carriers, SlidingDoors, Steps } from "./moving";
 import { flat, signBoards, type SignMesh } from "./signs";
 import type { HallSounds } from "./sound";
@@ -33,16 +34,23 @@ export interface TerminalOptions {
 /** what else there is of it once it's in: its people (People.ts), its sounds */
 export interface Dweller { update(dt: number, now: { at: V3; camera: THREE.Camera; night: number; halls: ReadonlySet<Hall>; inside: Hall | null }): void; fixedStep?(dt: number): void; dispose(): void; doorsFor?(u: number, v: number): boolean; seats?(x: number, y: number, z: number, r: number): { kind: string; x: number; y: number; z: number; yaw: number }[] }
 
-/** how near it's made, and how far it's let go, m from its middle */
-const NEAR = 760, FAR = 1150;
-const SEES: Record<Hall, readonly Hall[]> = { land: ["land", "sec", "bag"], sec: ["sec", "land", "duty"], duty: ["duty", "sec", "air"], air: ["air", "duty"], corr: ["corr", "immi"], immi: ["immi", "corr", "bag"], bag: ["bag", "immi", "land"] };
-
-/** where you are, as it's said over the mini map */
-export const HERE = { en: "Kuwait Airport · Terminal 2", ar: "مطار الكويت · مبنى الركاب ٢" };
+/**
+ * How near one is made, how far it's let go of, and the same for what's solid of it, m from its walls. A phone holds nothing of it
+ * till you're all but at its door: with the town, the planes and the people it hasn't the memory (docs/airport.md, "What it takes").
+ */
+export const REACH = { phone: { near: 95, far: 170, solid: 60, drop: 120 }, computer: { near: 260, far: 420, solid: 140, drop: 230 } } as const;
+/** nobody looks in from up there (m over its floor), nor from a car or a plane that's only going by (m/s) */
+const HIGH_UP = 90, FAST = 34;
 interface Signs { bitmap: ImageBitmap; halls: [Hall, SignMesh][] }
 export class Terminal {
   readonly group = new THREE.Group();
   readonly flights = new Flights();
+  /** whose inside there is, or is being made; null none */
+  id: TerminalId | null = null;
+  /** how far you are from its walls, m */
+  off = 1e9;
+  /** where you are, as it's said over the mini map */
+  get here(): { en: string; ar: string } { return SITE.here; }
   /** the hall you're in, null none */
   inside: Hall | null = null;
   /** what the action key would do here */
@@ -77,11 +85,15 @@ export class Terminal {
   doorSound: ((at: V3) => void) | null = null;
 
   constructor(private readonly o: TerminalOptions) {
-    this.group.name = "airport terminal"; this.group.position.set(MID[0], 0, MID[1]);
+    this.group.name = "airport terminal";
     o.scene.add(this.group);
+    if (o.mobile && typeof document !== "undefined") document.addEventListener("webglcontextrestored", this.again, true);
   }
+  /** (a phone's graphics chip lost everything: made anew, since no copy's kept) */
+  private readonly again = (): void => { if (this.asked) this.clear(); };
 
-  private start(): void {
+  private start(id: TerminalId): void {
+    stand(id); this.id = id; CLEAR.value.set(0, MID[0], MID[1]); this.group.position.set(MID[0], 0, MID[1]); this.group.updateMatrixWorld(true);
     this.asked = performance.now();
     const w = this.worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     w.onmessage = (e: MessageEvent<{ data?: TerminalData; chunk?: Chunk; done?: boolean; error?: string; way?: { id: number; pts: P2[] | null }; sounds?: HallSounds; signs?: Signs | null; under?: FloorMap }>) => {
@@ -96,7 +108,7 @@ export class Terminal {
       if (m.chunk) { const c = m.chunk; this.todo.push(() => this.bring(c)); }
       if (m.done) { this.stats.workerMs = performance.now() - this.asked; this.done = true; }
     };
-    w.postMessage({ lite: this.o.mobile });
+    w.postMessage({ id, lite: this.o.mobile });
   }
   private signs: Signs | null | undefined;
   /** what it sounds like, once it's been worked out (People.ts plays it) */
@@ -110,6 +122,8 @@ export class Terminal {
   private bring(c: Chunk): void {
     const g = roomGeometry(c.arrays), e = new THREE.Mesh(g, terminalMaterial());
     e.name = `airport ${c.key}`; e.receiveShadow = true; e.matrixAutoUpdate = false; e.visible = this.halls.has(c.hall);
+    // (on a phone, once the graphics chip has them, not kept twice: a lost picture brings them again, `clear`)
+    if (this.o.mobile) for (const a of [...Object.values(g.attributes), g.index!]) (a as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) { (this as { array: unknown }).array = null; });
     this.group.add(e); this.meshes.push({ hall: c.hall, mesh: e }); this.stats.chunks++; this.stats.triangles += c.arrays.idx.length / 3;
   }
   private add(hall: Hall, mesh: THREE.Mesh): void { mesh.matrixAutoUpdate = false; mesh.visible = this.halls.has(hall); this.group.add(mesh); this.meshes.push({ hall, mesh }); }
@@ -120,7 +134,7 @@ export class Terminal {
       // (the worker drew them; where it couldn't, here, one a frame)
       while (self.signs === undefined) yield;
       let tex: THREE.Texture, halls: Iterable<readonly [Hall, SignMesh]>;
-      if (self.signs) { tex = new THREE.Texture(self.signs.bitmap as unknown as HTMLImageElement); tex.flipY = false; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true; halls = self.signs.halls; for (const [, a] of halls) for (let k = 1; k < a.uv.length; k += 2) a.uv[k] = 1 - a.uv[k]!; }
+      if (self.signs) { tex = new THREE.Texture(self.signs.bitmap as unknown as HTMLImageElement); tex.flipY = false; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.needsUpdate = true; if (self.o.mobile) { const sent = self.signs.bitmap; tex.onUpdate = () => sent.close(); } halls = self.signs.halls; for (const [, a] of halls) for (let k = 1; k < a.uv.length; k += 2) a.uv[k] = 1 - a.uv[k]!; }
       else { const s = yield* signBoards(d.signs, self.o.mobile, (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h })); tex = new THREE.CanvasTexture(s.canvas); halls = s.halls; }
       tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = self.o.mobile ? 2 : 8;
       self.signMat = new THREE.MeshBasicMaterial({ map: tex, color: 0xe2e2e2, transparent: true, alphaTest: 0.08 });
@@ -156,45 +170,37 @@ export class Terminal {
   private drop(): void { for (const b of this.bodies) this.o.physics.remove(b as never); this.bodies = []; this.carriers?.dispose(); this.carriers = null; this.solid = false; this.bodiesOf = null; }
 
   /** its floors, stairs and walls count for whoever's near (x, z) */
-  near(x: number, z: number, r = 0): boolean { if (!this.solid) return false; const p = toLocal(x, z); return p[0] > L0 - r && p[0] < L1 + r && p[1] > V0 - r && p[1] < V1 + r; }
+  near(x: number, z: number, r = 0): boolean { if (!this.solid) return false; const p = toLocal(x, z), b = SITE.box; return p[0] > b[0] - r && p[0] < b[1] + r && p[1] > b[2] - r && p[1] < b[3] + r; }
   /** you're on your way in and its floor isn't there yet: hold still a moment */
-  get waiting(): boolean { const p = toLocal(this.at.x, this.at.z); return !this.solid && !!this.asked && p[1] < 172 && p[0] > L0 && p[0] < L1 && p[1] > V0 && this.at.y > G - 0.5 && this.at.y < U + 9 && this.hallAt(p[0], p[1], this.at.y) !== null; }
+  get waiting(): boolean { const p = toLocal(this.at.x, this.at.z); return !this.solid && !!this.asked && SITE.within(p[0], p[1]) && this.at.y > G - 0.5 && this.at.y < U + 9 && this.hallAt(p[0], p[1], this.at.y) !== null; }
 
   /** the hall a place is in (u, v of the plan; `y` the world's) */
-  hallAt(u: number, v: number, y: number): Hall | null {
-    if (y < U - 0.7) { if (v > 97.4 && u > -150.5 && u < 116.5 && v < 184) return y > G - 0.4 ? "land" : null; if (u > -150.5 && u < -19.5 && v > 37 && v <= 98) return "bag"; return u > 16 && u < 116.5 && v > 90 && v <= 98 ? "land" : null; }
-    if (v > 89.9 && u > -14.5 && u < 116.5) return "land";
-    if (v > 97.6 && u > -151 && u < 117 && v < 184) return "land";
-    if (u > -14.5 && u < 116.5 && v > 36 && v <= 90) return u < 58 && v < 62 ? null : "sec";
-    if (u > 15.5 && u < 116.5 && v > -4 && v <= 36) return "duty";
-    if (u > -150.5 && u < -19.5 && v > 37.5 && v < 98) return "immi";
-    if (u <= -150 && u > -260 && v > -80 && v < 75) return "corr";
-    if (u > 28 && v <= -4 && v > -230) return "air";
-    // (the pier's northern end, past the shops: as deep as it is behind its glass)
-    if (u > 116.5 && v > -4) { const p = GATES.near([u, v]); return p.a < 710 && p.d > 0 && p.d < 62 ? "air" : null; } return null;
-  }
+  hallAt(u: number, v: number, y: number): Hall | null { return SITE.hallAt(u, v, y); }
+  private readonly last = { x: 0, z: 0, v: 0 };
 
   update(dt: number, at: V3, facing: { x: number; z: number }, free: boolean, night: number, camera: THREE.Camera, people: readonly V3[] = []): void {
     this.at = { x: at.x, y: at.y, z: at.z };
-    const far = Math.hypot(at.x - MID[0], at.z - MID[1]), p = toLocal(at.x, at.z);
-    if (!this.asked) { if (far < NEAR) this.start(); else return; }
-    else if (far > FAR) { this.clear(); return; }
+    const R = this.o.mobile ? REACH.phone : REACH.computer, went = Math.hypot(at.x - this.last.x, at.z - this.last.z) / Math.max(dt, 1e-3); this.last.x = at.x; this.last.z = at.z; if (went < 300) this.last.v += (went - this.last.v) * Math.min(1, dt * 3);
+    if (this.asked) { this.off = off(this.id!, at.x, at.z); if (this.off > R.far) { this.clear(); return; } }
+    else {
+      let id: TerminalId | null = null, d: number = R.near; for (const k of OPEN) { const e = off(k, at.x, at.z); if (e < d) { d = e; id = k; } }
+      if (!id || at.y > G + HIGH_UP || this.last.v > FAST) return;
+      this.off = d; this.start(id);
+    }
+    const p = toLocal(at.x, at.z), far = this.off;
     const t0 = performance.now(), mark = (what: string, t: number): void => { const ms = performance.now() - t; if (ms > 12 && this.stats.slow.length < 40) this.stats.slow.push(`${what} ${ms.toFixed(0)}`); };
     // (taken in a piece at a time; the building's glass clears when the halls are there)
-    const near = far < 330, budget = this.o.mobile ? 1.2 : 2;
+    const near = far < 120, budget = this.o.mobile ? 1.2 : 2;
     do { const t = performance.now(); if (this.steps) { if (this.steps.next().done) this.steps = null; mark(`step ${this.stepN++}`, t); } else { const f = this.todo.shift(); if (!f) break; f(); mark("mesh", t); } } while (performance.now() - t0 < budget * 0.5 && !(this.steps && this.signs === undefined && !this.todo.length));
     if (this.data && !this.steps && !this.todo.length && this.done && !this.ready) { const t = performance.now(); this.ready = true; this.onReady?.(this); mark("people", t); }
-    if (this.data && !this.solid && far < 420) { const t = performance.now(); this.bodiesOf ??= this.solids(this.data); if (this.bodiesOf.next().done) this.bodiesOf = null; mark("solid", t); }
-    else if (this.solid && far > 560) this.drop();
+    if (this.data && !this.solid && far < R.solid) { const t = performance.now(); this.bodiesOf ??= this.solids(this.data); if (this.bodiesOf.next().done) this.bodiesOf = null; mark("solid", t); }
+    else if (this.solid && far > R.drop) this.drop();
     this.stats.stepMaxMs = Math.max(this.stats.stepMaxMs, performance.now() - t0);
-    CLEAR.value += ((this.ready ? 1 : 0) - CLEAR.value) * Math.min(1, dt * 1.5);
+    CLEAR.value.x += ((this.ready ? 1 : 0) - CLEAR.value.x) * Math.min(1, dt * 1.5);
     this.inside = this.solid ? this.hallAt(p[0], p[1], at.y + 0.2) : null;
     // which halls can be seen: from the one the camera's in; from outside, those behind the glass it faces
     const c = toLocal(camera.position.x, camera.position.z), from = this.hallAt(c[0], c[1], camera.position.y) ?? (near ? this.inside : null), see = new Set<Hall>();
-    if (this.data) { if (from) for (const h of SEES[from]) see.add(h); else { if (c[1] > 120) see.add("land"); if (c[0] > 40 && c[1] < 170) see.add("air"); if (c[0] < -120 && c[1] < 120) see.add("corr"); } }
-    if (from === "land" && camera.position.y < U) see.delete("sec");
-    // (from the security lanes the shop's door is round the corner of the wall between, till you're near its end)
-    if (from === "sec" && c[0] < 58 && c[1] - (c[1] - 36) * (58 - c[0]) / (113 - c[0]) < 61.5) see.delete("duty"); if (from === "land" && !(c[0] < -40)) see.delete("bag");
+    if (this.data) { for (const h of from ? SITE.sees[from] : SITE.outside(c[0], c[1])) see.add(h); if (from) for (const h of SITE.hidden(from, c[0], c[1], camera.position.y)) see.delete(h); }
     if (see.size !== this.halls.size || [...see].some(h => !this.halls.has(h))) { this.halls.clear(); for (const h of see) this.halls.add(h); for (const m of this.meshes) m.mesh.visible = see.has(m.hall); }
     if (!this.data) return;
     const here = (u: number, v: number): boolean => Math.hypot(u - c[0], v - c[1]) < 90 && !!from;
@@ -239,23 +245,21 @@ export class Terminal {
   private lamp(p: readonly [number, number], at: V3, night: number): void {
     const S = this.o.lamps, L = this.light;
     if (!S) return;
-    void p;
     const on = !!this.inside;
-    if (on) { const y = at.y + (this.inside === "land" && at.y < U - 1 && p[1] > 98 || this.inside === "air" ? 5.4 : 4.1), k = L.i < 0.1 ? 1 : 0.12; L.x += (at.x + 0.6 - L.x) * k; L.y += (y - L.y) * k; L.z += (at.z + 0.4 - L.z) * k; }
+    if (on) { const y = at.y + SITE.lampY(this.inside!, p[0], p[1], at.y), k = L.i < 0.1 ? 1 : 0.12; L.x += (at.x + 0.6 - L.x) * k; L.y += (y - L.y) * k; L.z += (at.z + 0.4 - L.z) * k; }
     L.i += ((on ? 5.2 * (0.32 + 0.68 * night) : 0) - L.i) * 0.15;
     if (on || L.i > 0.02) S.lend = L.i > 0.02 ? L : null;
   }
 
   /** all of it let go */
   clear(): void {
-    this.worker?.terminate(); this.worker = null; this.asks.clear(); this.asked = 0; layFloor(null); this.done = this.ready = false; this.todo.length = 0; this.steps = null; this.data = null; CLEAR.value = 0;
+    this.worker?.terminate(); this.worker = null; this.asks.clear(); this.asked = 0; layFloor(null); this.done = this.ready = false; this.todo.length = 0; this.steps = null; this.data = null; CLEAR.value.x = 0;
     for (const w of this.dwellers) w.dispose(); this.dwellers.length = 0; this.offers.length = 0;
     for (const m of this.meshes) { m.mesh.geometry.dispose(); m.mesh.removeFromParent(); } this.meshes.length = 0; this.halls.clear(); this.inside = null; this.prompt = null; this.stats.chunks = this.stats.triangles = 0;
     this.stepsOf?.mesh.removeFromParent(); this.stepsOf?.dispose(); this.stepsOf = null; this.doors?.mesh.removeFromParent(); this.doors?.dispose(); this.doors = null; this.boards?.dispose(); this.boards = null;
+    dropMaterial(); this.id = null; this.off = 1e9; this.sounds = null; this.offer = null; this.stepN = 0; if (this.ride) { this.ride = null; this.veil?.remove(); this.veil = null; }
     this.greens?.dispose(); this.greens = null; this.signs?.bitmap.close(); this.signs = undefined; this.signMat?.map?.dispose(); this.signMat?.dispose(); this.signMat = null; if (this.o.lamps && this.light.i) { this.light.i = 0; this.o.lamps.lend = null; } this.drop();
   }
-  dispose(): void { this.clear(); this.group.removeFromParent(); }
+  dispose(): void { this.clear(); if (typeof document !== "undefined") document.removeEventListener("webglcontextrestored", this.again, true); this.group.removeFromParent(); }
 }
-const GATES = glassOf(0).line;
-const L0 = -260, L1 = 330, V0 = -230, V1 = 212;
-export { F0, HALLS };
+export { HALLS };

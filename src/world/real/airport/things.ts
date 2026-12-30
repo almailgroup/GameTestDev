@@ -9,7 +9,7 @@ import { dallah, mabkhara, type Item } from "../interiors/items";
 import { mat, Pat, pic, type Mat, type Mesher } from "../interiors/mesher";
 
 /** surfaces of the terminal's own, after the houses' patterns (materials.ts draws them) */
-export const FLOOR = 40 as Pat, LIGHTS = 41 as Pat, BELT = 42 as Pat, COFFER = 44 as Pat, SEA = 45 as Pat, FLOOR_HIGH = 46 as Pat, BOARDS = 43 as Pat, RELIEF = 47 as Pat;
+export const FLOOR = 40 as Pat, LIGHTS = 41 as Pat, BELT = 42 as Pat, COFFER = 44 as Pat, SEA = 45 as Pat, FLOOR_HIGH = 46 as Pat, BOARDS = 43 as Pat, RELIEF = 47 as Pat, AMBER = 48 as Pat, DIAMOND = 49 as Pat;
 export const STONE = mat("#a3937d", Layer.Plain, 0.9, 0, FLOOR), DARK_STONE = mat("#6b5c4a", Layer.Plain, 0.95, 0, FLOOR), WHITE_STONE = mat("#c9bfab", Layer.Plain, 0.95, 0, FLOOR);
 export const TIMBER = mat("#a8794c", Layer.Wood, 0.25), OAK = mat("#c79f6c", Layer.Wood, 0.25), SLATS = mat("#8a5c35", Layer.Plain, 0.15, 0, BOARDS), WALNUT = mat("#5d3d26", Layer.Wood, 0.35);
 export const CREAM = mat("#e9e2d3", Layer.Plain, 0.1), WHITE = mat("#f2f0ea", Layer.Plain, 0.4), GREY = mat("#8d9296", Layer.Plain, 0.4), CHAR = mat("#2b2e33", Layer.Plain, 0.4), BLACK = mat("#16171a", Layer.Plain, 0.6);

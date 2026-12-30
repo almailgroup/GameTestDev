@@ -1,5 +1,5 @@
 /**
- * Everybody in Terminal 2, as places on its floors: where each one is, which way they face, how fast they go
+ * Everybody in a terminal, as places on its floors: where each one is, which way they face, how fast they go
  * and what they're at. Travellers come to the kerb, check in, go up, through security and the passport desks,
  * look round the shops, sit down with a coffee, wait at their gate and board when it does; others land, queue,
  * wait at the belt till their own bag comes round, go out through customs, and some are met. The staff are at
@@ -12,10 +12,11 @@
 import type { TerminalData, QueueData } from "./data";
 import type { Level, Mover, Place } from "./draft";
 import { lengthOf, rise, RUN } from "./escalator";
-import { GATES_HERE, type Flights } from "./flights";
-import { G, glassOf, Line, U, type P2, fall } from "./frame";
+import type { Flights } from "./flights";
+import { G, Line, U, type P2 } from "./frame";
 import { navOf } from "./data";
 import type { NavFloor } from "./nav";
+import { SITE, type Zone } from "./sites";
 
 export type Role = "leaves" | "lands" | "greets" | "clerk" | "officer" | "keeper" | "cleaner" | "crew";
 /** how somebody stands or sits (a clip of Bodies.ts) */
@@ -89,9 +90,7 @@ export interface Desk { at: Place; staff: Soul | null; by: Soul | null; machine:
 export function bustle(h: number): number { const b = (at: number, w: number): number => Math.exp(-((((h - at + 36) % 24 - 12) / w) ** 2)); return Math.min(1, 0.54 + 0.46 * b(8, 2.6) + 0.58 * b(19.5, 3.4) + 0.42 * b(0.5, 2.6) + 0.25 * b(14, 2.4)); }
 
 /** the part of the building a place is in, as people are counted */
-export type Zone = "kerb" | "dep" | "arr" | "bag" | "sec" | "duty" | "souq" | "food" | "gate" | "immi" | "corr";
-export const zone = (u: number, v: number, level: number): Zone => level ? (u < -20 ? (u < -150 ? "corr" : "immi") : u > 116.5 && v > -4 ? "gate" : v <= -4 ? (u > 54 && u < 124 && v < -50 ? "food" : u > 160 || v < -50 ? "gate" : "souq") : v > 90 ? "dep" : v <= 36 && u > 15 ? "duty" : "sec") : v <= 98 ? "bag" : v > 163 && v > GLASS.p(GLASS.near([u, v]).a)[1] + 0.6 ? "kerb" : u > -20 ? "dep" : "arr";
-const GLASS = glassOf(1).line;
+export const zone = (u: number, v: number, level: number): Zone => SITE.zone(u, v, level);
 /** how many travellers a part has when you're in it, and whose they are; and where you're likely to go from it, that should be as full when you get there */
 const SHARE: Record<Zone, readonly [number, readonly Soul["role"][], readonly Zone[]]> = {
   kerb: [46, ["leaves", "lands"], ["dep", "arr"]], dep: [86, ["leaves", "crew"], ["sec", "kerb"]], arr: [62, ["lands", "greets"], ["kerb", "bag"]], bag: [52, ["lands"], ["arr"]], sec: [68, ["leaves"], ["duty"]], duty: [48, ["leaves"], ["souq"]],
@@ -143,7 +142,7 @@ export class Folk {
   private fresh = 0;
   private readonly last: number[] = [];
   private readonly up: number[] = []; private readonly down: number[] = [];
-  private readonly glass = glassOf(1).line;
+  private readonly to = SITE.folk;
   private dt = 0; private due = 0; private n = 0; private hourly = 0;
   /** which gates are boarding now */
   readonly boarding = new Set<number>();
@@ -193,15 +192,13 @@ export class Folk {
     for (let q = 0; q < 5; q++) if (q % 2 === 0) staff(`lane:${q}`, "desk", lite ? 1 : 2, "officer", false);
     staff("booth:a", "desk", 1, "officer"); staff("booth:b", "desk", n(3), "officer"); staff("in:a", "desk", 1, "officer"); staff("in:b", "desk", 2, "officer"); staff("in:c", "desk", n(2), "officer"); staff("visa", "desk", n(2), "officer");
     staff("customs", "desk", 2, "officer", false); staff("lost", "till", 1, "clerk"); staff("dutytill", "till", n(2), "keeper"); staff("lounge", "till", 1, "clerk");
-    for (const g of [29, 30, 31, 32]) staff(`gate:${g}`, "desk", lite ? 1 : 2, "clerk");
+    for (const g of SITE.gates) staff(`gate:${g}`, "desk", lite ? 1 : 2, "clerk");
     for (const of of [...new Set(this.d.places.map(p => p.of))]) if (/^shop:|^food:|^cart:/.test(of) && (!lite || r() < 0.55)) { staff(of, "till", of === "shop:tickets" || of === "shop:carhire" ? n(2) : 1, "keeper"); if (of === "shop:exchange") staff(of, "desk", n(2), "clerk"); }
     for (const c of this.places("kiosk", "counter")) this.desks.push({ at: c, staff: null, by: null, machine: true });
     for (const c of this.places("egate", "gate")) this.desks.push({ at: c, staff: null, by: null, machine: true });
     // cleaners and officers going about
-    const about = (role: Role, spots: [Level, number, number][], cart: boolean): void => { const p = this.soul(role, "staff", this.party(r, "staff"), r); p.pace = 0.72 + r() * 0.2; p.cart = cart; const s = spots[0]!; this.about(p, s[1], s[2], s[0], 0); if (cart) p.stance = "push"; p.script = this.rounds(p, spots); };
-    about("cleaner", [[0, 20, 146], [0, 92, 158], [0, 58, 104], [0, 8, 120]], true); about("officer", [[0, -46, 122], [0, -104, 116], [0, -80, 138], [0, 24, 142]], false);
-    about("cleaner", [[1, 84, -40], [1, 88, -56], [1, 150, -28], [1, 74, -70], [1, 108, -60]], true); about("keeper", [[1, 50, 18], [1, 72, 20], [1, 98, 22], [1, 30, 18]], false); about("cleaner", [[0, -76, 58], [0, -106, 84], [0, -52, 80]], true);
-    if (!lite) { about("officer", [[1, 96, -24], [1, 168, -60], [1, 210, 0], [1, 44, -34]], false); about("officer", [[1, -100, 90], [1, -73, 70], [1, -52, 56]], false); about("cleaner", [[1, 244, 38], [1, 226, 20], [1, 252, 56]], true); about("cleaner", [[1, 172, -60], [1, 158, -100], [1, 196, -10]], true); about("keeper", [[1, 60, 6], [1, 84, 16], [1, 40, 20]], false); about("keeper", [[1, 92, 28], [1, 104, 18], [1, 76, 19]], false); }
+    const about = (role: Role, spots: readonly (readonly [Level, number, number])[], cart: boolean): void => { const p = this.soul(role, "staff", this.party(r, "staff"), r); p.pace = 0.72 + r() * 0.2; p.cart = cart; const s = spots[0]!; this.about(p, s[1], s[2], s[0], 0); if (cart) p.stance = "push"; p.script = this.rounds(p, spots); };
+    for (const [role, spots, cart, many] of this.to.rounds) if (!many || !lite) about(role, spots, cart);
     // everybody else, in parties
     const left = N - this.souls.length, crew = lite ? 4 : 12, greeters = Math.round(left * 0.09);
     const make = (role: Role, sort: Sort, size: number): Party => {
@@ -227,9 +224,7 @@ export class Folk {
   }
   /** the floor's height (before the doors the paving falls to the road) */
   private ground(level: Level, u: number, v: number): number {
-    if (level) return U;
-    if (v < 163) return G;
-    const n = this.glass.near([u, v]), q = this.glass.p(n.a); return v > q[1] ? G + fall(n.d, u) : G;
+    return level ? U : SITE.floor(u, v);
   }
 
   // ---- the hall's day --------------------------------------------------------------------------------------------
@@ -324,9 +319,9 @@ export class Folk {
       }
       case "arr": { if (x < 0.4) { this.begin(y, 4 + r()); return; } const s = x < 0.68 ? by([...this.all("seat", of => of === "seat"), ...this.all("table", of => of === "shop:kiosk2" || of === "shop:arrcafe")]) : null; stroll(4); if (s) set("rest", [s.u, s.v]); return; }
       case "bag": if (x < 0.86) { this.begin(y, 3 + r() * 0.99); if (r() < 0.6) { const a = by([1, 2, 3].flatMap(k => this.places(`belt:${k}`, "belt")), 34); if (a) { set("belt", +a.of.slice(5)); set("by", [a.u, a.v]); } } } else stroll(4); return;
-      case "immi": if (x < 0.8) this.begin(y, 1 + r() * 1.9); else { this.begin(y, 2.95); set("start", [-64 + r() * 36, 44 + r() * 46]); } return;
+      case "immi": if (x < 0.8) this.begin(y, 1 + r() * 1.9); else { this.begin(y, 2.95); set("start", this.to.inImmi(r)); } return;
       case "corr": stroll(0.5); return;
-      case "sec": if (x < 0.8) this.begin(y, 2 + r() * 1.99); else { this.begin(y, 3.95); set("start", [94 + r() * 16, 44 + r() * 38]); } return;
+      case "sec": if (x < 0.8) this.begin(y, 2 + r() * 1.99); else { this.begin(y, 3.95); set("start", this.to.inSec(r)); } return;
       case "duty": { this.begin(y, 4.5); if (x < 0.85) { const a = by(this.places("duty", "browse"), 44); if (a) set("scent", [a.u, a.v]); } else { const at = this.somewhere(z); if (at) set("start", at); } return; }
       case "food": {
         this.begin(y, 5.5); y.gate = 0; set("plan", ["food"]);
@@ -664,15 +659,15 @@ export class Folk {
     const row = this.shared(p, "row", () => this.you.on && r() < 0.4 ? this.row() : 1 + Math.floor(r() * 6)), kiosk = this.shared(p, "kiosk", () => r() < 0.3), wraps = this.shared(p, "wrap", () => r() < 0.1);
     if (from < 1) {
       // (early: a seat in the hall till they've a mind to go; or they've sat there a while when you come)
-      const seats = [...this.all("seat", of => of === "seat"), ...this.all("table", of => of === "shop:kiosk1" || of === "shop:cafe")].filter(a => a.hall === "land" && a.level === 0 && a.u > -20), sat = from >= 0.8;
+      const seats = [...this.all("seat", of => of === "seat"), ...this.all("table", of => of === "shop:kiosk1" || of === "shop:cafe")].filter(a => a.hall === "land" && a.level === 0 && this.to.early(a.u)), sat = from >= 0.8;
       const early = this.shared(p, "early", () => { if (!sat && r() > 0.45) return null; const f = seats.filter(a => !this.taken.has(a)), a = f[Math.floor(r() * f.length)]; return a ? [a.u, a.v] as P2 : null; }), stay = this.shared(p, "stay", () => 30 + r() * 110);
-      const st = !sat && this.starts(p, 0); if (st) { const bye = y.sees.get("bye") as number | undefined; if (bye) { yield* this.talk(p, bye + p.nth * 0.6); yield* this.go(p, 24 + p.side + (y.seed % 5) * 9, 166, 3); } const f = y.sees.get("first") as string | undefined; if (f) yield* this.browse(p, f); }
+      const st = !sat && this.starts(p, 0); if (st) { const bye = y.sees.get("bye") as number | undefined; if (bye) { yield* this.talk(p, bye + p.nth * 0.6); const e = this.to.goIn(y.seed); yield* this.go(p, e[0] + p.side, e[1], 3); } const f = y.sees.get("first") as string | undefined; if (f) yield* this.browse(p, f); }
       if (!st && !(sat && early) && !(yield* this.enter(p, this.shared(p, "door", () => { const x = r(); return x < 0.7 ? `kerb:${1 + Math.floor(r() * 3)}` : x < 0.85 ? "carpark" : "metro"; })))) return;
       if (early) { const a = this.spot(p, seats, early, 1); if (a) yield* this.sit(p, a, t => t > stay + p.nth * 0.8, sat); this.shown(p, sat, a); if (!p.on) return; }
     }
     if (from < 2) {
       if (from >= 1) { if (!(yield* this.begins(p, `checkin:${row}`))) return; }
-      else if (kiosk || (!p.case_ && !p.trolley && y.all.length === 1)) { const d = first ? this.desk("kiosk", p) : null; if (d) { yield* this.counter(p, d, 6 + r() * 8); this.free_(p); } else if (!first) { yield* this.go(p, 54 + (row > 3 ? 32 : 0) + p.side * 1.6, 153.4, 2); yield* this.wait(p, 8); } }
+      else if (kiosk || (!p.case_ && !p.trolley && y.all.length === 1)) { const d = first ? this.desk("kiosk", p) : null; if (d) { yield* this.counter(p, d, 6 + r() * 8); this.free_(p); } else if (!first) { const e = this.to.byKiosk(row); yield* this.go(p, e[0] + p.side * 1.6, e[1], 2); yield* this.wait(p, 8); } }
       else if (wraps && first && p.case_) { const d = this.desk("wrap", p); if (d) { yield* this.counter(p, d, 14); this.free_(p); } }
       if (!p.q) yield* this.together(p, "in");
       if (p.q || p.case_ || p.trolley || y.all.length > 1) {
@@ -721,7 +716,7 @@ export class Folk {
   /** a bag onto the scale, along the belts and out through the flap */
   private checked(p: Soul, d: Desk): void {
     const yaw = d.at.yaw + Math.PI, c = Math.cos(yaw), s = Math.sin(yaw), at = (x: number, z: number): P2 => { const X = x + 0.5, Z = z - 1.95; return [d.at.u + X * c + Z * s, d.at.v - X * s + Z * c]; }, a = at(0.68, 1.1), b = at(0.68, 0.1), e = at(0.68, -0.75);
-    for (let k = 0; k < (p.trolley ? 3 : 1); k++) { const l = this.bag(p.seed + k * 77, [[...a, G + 0.33], [...b, G + 0.33], [...e, G + 0.45], [e[0], 111.4, G + 0.45]], 0.45); l.k = 0; l.s = -k * 2.4; l.tall = false; l.lie = true; l.owner = null; }
+    for (let k = 0; k < (p.trolley ? 3 : 1); k++) { const l = this.bag(p.seed + k * 77, [[...a, G + 0.33], [...b, G + 0.33], [...e, G + 0.45], ...this.to.bagOut(e[0]).map(q => [q[0], q[1], G + 0.45] as [number, number, number])], 0.45); l.k = 0; l.s = -k * 2.4; l.tall = false; l.lie = true; l.owner = null; }
   }
   private bag(seed: number, way: [number, number, number][], speed: number): Loose { const w = way[0]!, l: Loose = { u: w[0], v: w[1], y: w[2], yaw: 0, hue: seed % 997 / 997, tall: true, lie: true, way, k: 0, speed, belt: 0, s: 0, owner: null, gone: false, down: 1 }; const n = way[1]; if (n) l.yaw = Math.atan2(n[0] - w[0], n[1] - w[1]); this.loose.push(l); return l; }
   private carry(b: Loose, dt: number): void {
@@ -734,7 +729,7 @@ export class Folk {
     while (d > 0) { const w = b.way[b.k + 1]; if (!w) { b.gone = true; return; } const a = w[0] - b.u, c = w[1] - b.v, e = w[2] - b.y, l = Math.hypot(a, c, e); if (l <= d) { b.u = w[0]; b.v = w[1]; b.y = w[2]; d -= l; b.k++; } else { b.u += a / l * d; b.v += c / l * d; b.y += e / l * d; if (Math.abs(a) + Math.abs(c) > 0.05) b.yaw += clamp(wrap(Math.atan2(a, c) - b.yaw), -2.5 * dt, 2.5 * dt); d = 0; } }
   }
   /** up the moving stairs from the check-in hall */
-  private *climbs(p: Soul): Generator<void, void, void> { yield* this.together(p, "up"); yield* this.rides(p, this.up[(p.id + p.party.id) % this.up.length]!); yield* this.go(p, -8.2 + (p.id % 4) * 0.4, 86, 1.6); }
+  private *climbs(p: Soul): Generator<void, void, void> { yield* this.together(p, "up"); yield* this.rides(p, this.up[(p.id + p.party.id) % this.up.length]!); const e = this.to.upThere(p.id); yield* this.go(p, e[0], e[1], 1.6); }
 
   private *security(p: Soul, here: boolean): Generator<void, boolean, void> {
     if (here && !(yield* this.begins(p, "security"))) return false;
@@ -763,12 +758,12 @@ export class Folk {
   private *passport(p: Soul, here: boolean): Generator<void, boolean, void> {
     const gate = (p.sort === "local" || p.sort === "crew") && this.shared(p, "egate", () => this.r() < 0.75), id = p.sort === "local" || p.sort === "crew" ? "passport:gcc" : "passport:all";
     if (here && !gate && !(yield* this.begins(p, id))) return false;
-    if (gate && here) { this.about(p, 80 + this.r() * 3, 80 + this.r() * 8, 1, Math.PI / 2); }
+    if (gate && here) { const e = this.to.egate.begin(this.r); this.about(p, e[0], e[1], 1, Math.PI / 2); }
     if (gate) {
-      let d = this.desk("egate", p); if (!d) { yield* this.go(p, 82 + p.side, 85, 2); while (!d) { this.halt(p); yield; d = this.desk("egate", p); } }
+      let d = this.desk("egate", p); if (!d) { const e = this.to.egate.wait; yield* this.go(p, e[0] + p.side, e[1], 2); while (!d) { this.halt(p); yield; d = this.desk("egate", p); } }
       yield* this.go(p, d.at.u - 1.1, d.at.v, 0.6, 0); yield* this.turn(p, Math.PI / 2); p.stance = "reach"; yield* this.wait(p, 2 + this.r() * 2); p.stance = "easy"; yield* this.go(p, d.at.u + 2.6, d.at.v, 0.8, 0); this.free_(p);
     } else { const d = yield* this.queue(p, id); if (d) { yield* this.counter(p, d, 7 + this.r() * 12); this.heard?.("stamp", p.u, p.v, p.y); this.free_(p); } }
-    yield* this.go(p, 97 + p.side + this.r() * 3, 49.5 + this.r() * 7, 2); yield* this.together(p, "pass"); return true;
+    const e = this.to.egate.past(this.r); yield* this.go(p, e[0] + p.side, e[1], 2); yield* this.together(p, "pass"); return true;
   }
   private *duty(p: Soul, here: boolean): Generator<void, void, void> {
     const l = this.places("duty", "browse"), r = this.r; let near = this.shared(p, "scent", () => { const a = l[Math.floor(r() * l.length)]!; return [a.u, a.v] as P2; });
@@ -778,7 +773,7 @@ export class Folk {
       yield* this.looks(p, a, 5 + r() * 14); this.let_(p, a);
     }
     if (r() < 0.3) { const d = this.desk("dutytill", p); if (d) { yield* this.counter(p, d, 5); this.heard?.("coin", p.u, p.v, p.y); this.free_(p); } }
-    yield* this.go(p, 67 + p.side, -9, 2); yield* this.together(p, "duty");
+    yield* this.go(p, this.to.dutyOut[0] + p.side, this.to.dutyOut[1], 2); yield* this.together(p, "duty");
   }
   private stand(a: Place): P2 { const nav = this.nav[a.level]!; if (nav.open(a.u, a.v)) return [a.u, a.v]; const k = nav.near(a.u, a.v, 1.6); return k >= 0 ? nav.mid(k) : [a.u, a.v]; }
   /** a look at what's on a shelf, a hand out to it now and then */
@@ -797,7 +792,7 @@ export class Folk {
   /** past the desks: the souq, something to eat, the washroom, a prayer; then the gate, till it boards */
   private *airside(p: Soul, from: number): Generator<void, void, void> {
     const y = p.party, r = this.r, gate = y.gate, solo = y.all.length === 1;
-    const plan = this.shared(p, "plan", () => { const l: string[] = [], n = r() < 0.2 ? 0 : r() < 0.55 ? 1 : 2; for (let k = 0; k < n; k++) { const x = r(); l.push(x < 0.32 ? "coffee" : x < 0.62 ? "food" : ["shop:perfume", "shop:dates", "shop:gold", "shop:fashion", "shop:tech", "shop:toys", "shop:news", "shop:sadu", "shop:market", "cart:nuts2", "cart:scarves2", "cart:pearls2", "cart:scent2"][Math.floor(r() * 13)]!); } return l; });
+    const plan = this.shared(p, "plan", () => { const l: string[] = [], n = r() < 0.2 ? 0 : r() < 0.55 ? 1 : 2; for (let k = 0; k < n; k++) { const x = r(); l.push(x < 0.32 ? "coffee" : x < 0.62 ? "food" : this.to.shops[Math.floor(r() * this.to.shops.length)]!); } return l; });
     let here = from >= 5; if (here && this.starts(p, 1)) here = false;
     if (from < 6.2) for (const what of plan) {
       if (gate && this.boarding.has(gate)) break;
@@ -814,9 +809,9 @@ export class Folk {
     if ((solo || p.nth < 2) && !here && this.o.prays?.() && p.sort !== "tourist" && r() < 0.6) yield* this.prays(p);
     // the gate
     if (!gate) {
-      const id = this.shared(p, "end", () => ["west", "north", "south"][Math.floor(r() * 3)]!);
+      const id = this.shared(p, "end", () => this.to.ends[Math.floor(r() * this.to.ends.length)]!);
       // (a later flight, or another pier's: a seat by the great windows meanwhile, or near their way out)
-      const by = this.shared(p, "by", () => { if (!here && r() < 0.35) return null; const o = this.d.portals.find(q => q.id === id)!, f = r() < 0.7 ? GATES_HERE.flatMap(g => this.places(`wait:${g}`, "seat")).filter(a => !this.taken.has(a)) : [], a = f[Math.floor(r() * f.length)]; return a ? [a.u, a.v] as P2 : [o.mouth[0], o.mouth[1]] as P2; });
+      const by = this.shared(p, "by", () => { if (!here && r() < 0.35) return null; const o = this.d.portals.find(q => q.id === id)!, f = r() < 0.7 ? SITE.gates.flatMap(g => this.places(`wait:${g}`, "seat")).filter(a => !this.taken.has(a)) : [], a = f[Math.floor(r() * f.length)]; return a ? [a.u, a.v] as P2 : [o.mouth[0], o.mouth[1]] as P2; });
       if (by) { const a = this.spot(p, this.all("seat", of => of === "seat" || of.startsWith("wait:")).filter(q => q.level === 1 && q.hall === "air"), by, y.all.length > 1 ? 1 : 5), stay = this.shared(p, "sits", () => 50 + r() * 150); if (a) yield* this.sit(p, a, t => t > stay + p.nth * 0.7, here); this.shown(p, here, a); }
       if (p.on) yield* this.out(p, id); return;
     }
@@ -825,7 +820,7 @@ export class Folk {
     const a = near ? this.spot(p, seats, near, 1) : null, late = r() * 26;
     if (!this.boarding.has(gate) || here) { let open = 0; if (a) yield* this.sit(p, a, t => { t0 = t; open = this.boarding.has(gate) ? open + this.dt : 0; return open > late || t > patience; }, here); else if (!here) { const w = this.spot(p, this.places(`wait:${gate}`, "browse")); if (w) { yield* this.go(p, ...this.stand(w), 0.8, 0); yield* this.turn(p, w.yaw); while (!this.boarding.has(gate) && (t0 += this.dt) < patience) { this.halt(p); yield; } this.let_(p, w); } } this.shown(p, here, a); }
     if (!p.on) return;
-    if (!this.boarding.has(gate)) { yield* this.out(p, gate < 31 ? "south" : "north"); return; }
+    if (!this.boarding.has(gate)) { yield* this.out(p, this.to.turnedAway(gate)); return; }
     yield* this.together(p, "board");
     const d = yield* this.queue(p, `gate:${gate}`); if (d) this.free_(p);
     p.stance = "reach"; yield* this.wait(p, 0.9 + r() * 0.8); p.stance = "easy"; this.heard?.("stamp", p.u, p.v, p.y);
@@ -845,22 +840,22 @@ export class Folk {
     if (from < 1 && !along) { if (!(yield* this.enter(p, "planes"))) return; }
     if (from < 3) {
       const past = from > 2.9 && this.starts(p, 1);
-      if (past) { yield* this.go(p, -60 + p.side, 64, 4); }
+      if (past) { yield* this.go(p, this.to.land.past[0] + p.side, this.to.land.past[1], 4); }
       else if (from >= 2 || (from >= 1 && r() < 0.5)) { if (!(yield* this.begins(p, id))) return; }
-      else if (from >= 1) { this.about(p, -150 + r() * 14 + p.side, 44 + r() * 7, 1, Math.PI / 2); }
+      else if (from >= 1) { const e = this.to.land.begin(r); this.about(p, e[0] + p.side, e[1], 1, Math.PI / 2); }
       else {
         // (along the glass, some on the moving walks)
-        if (!along && this.shared(p, "walks", () => r() < 0.5)) { for (const run of [[34, 35, 36, 37, 38], [39, 40, 41, 42]]) for (const k of run) { if (k === run[0]) yield* this.rides(p, k); else yield* this.on(p, k); } }
-        else if (!along) yield* this.go(p, -198 + p.side, 28, 3);
-        yield* this.go(p, -146 + p.side, 48, 3);
+        if (!along && this.shared(p, "walks", () => r() < 0.5) && this.to.land.walks.length) { for (const run of this.to.land.walks) for (const k of run) { if (k === run[0]) yield* this.rides(p, k); else yield* this.on(p, k); } }
+        else if (!along) yield* this.go(p, this.to.land.foot[0] + p.side, this.to.land.foot[1], 3);
+        yield* this.go(p, this.to.land.at[0] + p.side, this.to.land.at[1], 3);
       }
       if (!past && id === "in:visit" && p.sort === "tourist" && first && !p.q && r() < 0.4) { const d = this.desk("visa", p); if (d) { yield* this.counter(p, d, 14 + r() * 12); this.free_(p); } }
       const d = past ? null : yield* this.queue(p, id); if (d) { yield* this.counter(p, d, 8 + r() * 13); this.heard?.("stamp", p.u, p.v, p.y); this.free_(p); }
-      yield* this.go(p, -63 + p.side, 54 + r() * 8, 2.5); yield* this.together(p, "in");
+      const e = this.to.land.booths(r); yield* this.go(p, e[0] + p.side, e[1], 2.5); yield* this.together(p, "in");
     }
     if (from < 4) {
       const places = this.places(`belt:${belt}`, "belt"), near = this.shared(p, "by", () => { const a = places[Math.floor(r() * places.length)]!; return [a.u, a.v] as P2; });
-      if (from < 3) { yield* this.rides(p, this.down[p.id % this.down.length]!); yield* this.go(p, -26, 60 + p.side, 2); }
+      if (from < 3) { yield* this.rides(p, this.down[p.id % this.down.length]!); yield* this.go(p, this.to.land.below[0], this.to.land.below[1] + p.side, 2); }
       else p.level = 0;
       const a = this.spot(p, places, near, 3);
       if (a) {
@@ -876,10 +871,10 @@ export class Folk {
         this.let_(p, a);
       }
       if (!p.on) return;
-      const mt = this.shared(p, "meet", () => [-100 + r() * 24, 81.5 + r() * 3.5] as P2); yield* this.go(p, mt[0] + p.side, mt[1], 2.5); yield* this.together(p, "bags");
-      yield* this.go(p, -98.6 + p.side * 0.8, 82, 1.5); yield* this.go(p, -98.6 + p.side * 0.8, 103.5, 2);
+      const mt = this.shared(p, "meet", () => this.to.land.meet(r)); yield* this.go(p, mt[0] + p.side, mt[1], 2.5); yield* this.together(p, "bags");
+      const [c0, c1] = this.to.land.customs; yield* this.go(p, c0[0] + p.side * 0.8, c0[1], 1.5); yield* this.go(p, c1[0] + p.side * 0.8, c1[1], 2);
     } else {
-      p.case_ = r() < 0.7; if (!this.starts(p, 0)) this.about(p, -104 + r() * 6 + p.side, 101 + r() * 9, 0, 0);
+      p.case_ = r() < 0.7; if (!this.starts(p, 0)) { const e = this.to.land.hall(r); this.about(p, e[0] + p.side, e[1], 0, 0); }
       // (waiting to be fetched, or for the others' taxi: a seat, or stood by their cases)
       const rest = y.sees.get("rest") as P2 | undefined, stay = this.shared(p, "stay", () => 40 + r() * 120);
       if (rest) { const a = this.spot(p, [...this.all("seat", of => of === "seat" || of === "kerbseat" || of === "taxirank"), ...this.all("table", of => of === "shop:kiosk2" || of === "shop:arrcafe")].filter(q => q.level === 0 && Math.hypot(q.u - rest[0], q.v - rest[1]) < 5), rest, 1); if (a) { yield* this.sit(p, a, t => t > stay + p.nth * 0.8, true); this.shown(p, true, a); } else yield* this.talk(p, stay * 0.6); if (from >= 5) { yield* this.out(p, `kerb:${1 + y.seed % 6}`); return; } }
@@ -916,10 +911,10 @@ export class Folk {
     this.let_(p, a); yield* this.out(p, (y.sees.get("door") as string | undefined) ?? `kerb:${4 + Math.floor(r() * 3)}`); p.side = 0;
   }
   private *crews(p: Soul, from: number): Generator<void, void, void> {
-    const y = p.party, r = this.r, gate = y.gate || 30; p.case_ = true;
-    if (from < 1 || from > 3) { if (!this.starts(p, 0) && !(yield* this.enter(p, this.shared(p, "door", () => `kerb:${1 + Math.floor(r() * 3)}`)))) return; yield* this.go(p, 14 + p.side, 122, 2.5); yield* this.climbs(p); yield* this.security(p, false); yield* this.passport(p, false); }
-    else if (!this.starts(p, 1)) { this.about(p, 75 + p.side + r(), -26 - r(), 1, Math.PI / 2); }
-    if (from < 1 || from > 3) yield* this.go(p, 67 + p.side, -9, 2.5);
+    const y = p.party, r = this.r, gate = y.gate || SITE.gates[1]!; p.case_ = true;
+    if (from < 1 || from > 3) { if (!this.starts(p, 0) && !(yield* this.enter(p, this.shared(p, "door", () => `kerb:${1 + Math.floor(r() * 3)}`)))) return; yield* this.go(p, this.to.crewUp[0] + p.side, this.to.crewUp[1], 2.5); yield* this.climbs(p); yield* this.security(p, false); yield* this.passport(p, false); }
+    else if (!this.starts(p, 1)) { const e = this.to.crewIn(r); this.about(p, e[0] + p.side, e[1], 1, Math.PI / 2); }
+    if (from < 1 || from > 3) yield* this.go(p, this.to.dutyOut[0] + p.side, this.to.dutyOut[1], 2.5);
     yield* this.together(p, "crew"); const a = this.queues.get(`gate:${gate}`)!.line.p(2); yield* this.go(p, a[0] + p.side, a[1], 3); yield* this.out(p, `gate:${gate}`);
   }
   private *serves(p: Soul, at: Place, d: Desk | null): Generator<void, void, void> {
@@ -930,7 +925,7 @@ export class Folk {
       else { this.face(p, at.yaw + Math.sin(this.n * 0.0031 + p.id) * 0.35, 0.8); p.stance = rest; if (r() < 0.0006) { p.stance = types ? "type" : "look"; const e = 4 + r() * 9; for (let t = 0; t < e && !(d?.by); t += this.dt) yield; } yield; }
     }
   }
-  private *rounds(p: Soul, spots: readonly [Level, number, number][]): Generator<void, void, void> {
+  private *rounds(p: Soul, spots: readonly (readonly [Level, number, number])[]): Generator<void, void, void> {
     for (let k = 0; ; k = (k + 1 + Math.floor(this.r() * (spots.length - 1))) % spots.length) { const s = spots[k]!; let u = s[1], v = s[2]; for (let n = 0; n < 9; n++) { u = s[1] + (this.r() - 0.5) * 7; v = s[2] + (this.r() - 0.5) * 5; if (this.nav[s[0]]!.free(u, v)) break; } yield* this.go(p, u, v, 2); p.stance = p.cart ? "push" : p.role === "officer" ? "behind" : p.role === "keeper" ? "clasp" : "easy"; yield* this.wait(p, 6 + this.r() * 22); p.stance = p.cart ? "push" : "easy"; yield; }
   }
 }
@@ -941,7 +936,7 @@ const ease = (t: number): number => t * t * (3 - 2 * t);
 const ROUND = 2 * 19.6 + TAU * 2.4;
 /** the belts' loop: where a bag is `s` m round carousel `n`, and which way it goes */
 export function loop(n: number, s: number): [number, number, number] {
-  const u = -34 - 28 * n, v = 68, L = 26, W = 6.4, r = W / 2 - 0.8, a = L - W, C = 2 * a + TAU * r; s = ((s % C) + C) % C;
+  const B = SITE.folk.belts, u = B.u + B.du * (n - 1), v = B.v, L = 26, W = 6.4, r = W / 2 - 0.8, a = L - W, C = 2 * a + TAU * r; s = ((s % C) + C) % C;
   // (its own frame: x along it, z across; the plan's u is z and v is −x)
   let x: number, z: number, dx: number, dz: number;
   if (s < a) { x = -a / 2 + s; z = -r; dx = 1; dz = 0; }

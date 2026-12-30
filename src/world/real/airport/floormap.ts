@@ -6,18 +6,18 @@
  */
 import type { Draft, Level } from "./draft";
 import { LEVEL } from "./draft";
+import { SITE } from "./sites";
 
 /** a floor's place on the plan, and in the picture (its first row) */
 export interface Sheet { u0: number; v0: number; w: number; h: number; row: number }
 export interface FloorMap { w: number; h: number; /** m a texel */ step: number; sheets: readonly [Sheet, Sheet]; px: Uint8Array }
 /** a height of 255 is so many metres */
 export const HIGH_M = 5;
-const AREA: readonly (readonly [number, number, number, number])[] = [[-152, 36, 118, 200], [-262, -204, 296, 100]];
 /** how far a lamp's pool goes, m, and how strong, by what it's over */
 const POOL: Record<string, readonly [number, number]> = { seat: [2.6, 0.2], table: [2.4, 0.42], till: [3, 0.6], desk: [2.8, 0.4], counter: [2.2, 0.3], browse: [2.2, 0.25] };
 
 export function floorMap(d: Draft, step: number): FloorMap {
-  const size = AREA.map(a => [Math.ceil((a[2] - a[0]) / step), Math.ceil((a[3] - a[1]) / step)] as const), w = Math.max(size[0]![0], size[1]![0]), h = size[0]![1] + size[1]![1];
+  const AREA = SITE.areas, size = AREA.map(a => [Math.ceil((a[2] - a[0]) / step), Math.ceil((a[3] - a[1]) / step)] as const), w = Math.max(size[0]![0], size[1]![0]), h = size[0]![1] + size[1]![1];
   const sheets = AREA.map((a, k) => ({ u0: a[0], v0: a[1], w: size[k]![0], h: size[k]![1], row: k ? size[0]![1] : 0 })) as unknown as [Sheet, Sheet];
   const n = w * h, dark = new Float32Array(n), high = new Float32Array(n), warm = new Float32Array(n);
   const spot = (l: Level, u: number, v: number, r: number, f: (u: number, v: number, i: number) => void): void => {

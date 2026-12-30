@@ -505,6 +505,11 @@ const palm = (k: Kit, h: number, seed: number): void => datePalm(k, h, Math.roun
 
 // ---- Terminal 4 ------------------------------------------------------------------------------------------
 
+/** its frame, inside and out: the middle of its ring, how far its fronts are turned, how high its ground floor lies (just over the highest ground at its corners) */
+export const T4_FRAME = ((): { mid: P2; turn: number; floor: number } => { const r = T4 as [P2, P2, P2, P2]; return { mid: middle(r), turn: Math.atan2(r[1][0] - r[2][0], r[1][1] - r[2][1]), floor: 32.18 }; })();
+/** how high its paving meets the kerb, by where along it (the ground there falls evenly, and 0.13 of paving) */
+export const T4_KERB = (u: number): number => 31.87 - 0.00143 * u;
+
 function* terminal4(k: Kit, c: SiteCtx): Steps {
   const r = own(c, T4) as [P2, P2, P2, P2], F = top(c, r) + 0.05, C = middle(r), LEN = dist(r[0], r[1]), DEEP = dist(r[1], r[2]), yaw = Math.atan2(r[1][0] - r[2][0], r[1][1] - r[2][1]);
   // (its frame: +z out over the forecourt, x along its fronts)

@@ -5,15 +5,15 @@
  */
 import type { Item } from "../interiors/items";
 import type { Mat, Mesher } from "../interiors/mesher";
-import { G, U, type Line, type P2 } from "./frame";
+import { LEVEL, U, type Line, type P2 } from "./frame";
 
 /** the town's side (check-in and arrivals); security and passports out; duty free; the souq and the gates; the way in from the planes; passports in; the baggage hall */
 export type Hall = "land" | "sec" | "duty" | "air" | "corr" | "immi" | "bag";
 export const HALLS: readonly Hall[] = ["land", "sec", "duty", "air", "corr", "immi", "bag"];
 export type Level = 0 | 1;
-export const LEVEL: readonly [number, number] = [G, U];
+export { LEVEL };
 
-export interface Patch { hall: Hall; y: number; nu: number; nv: number; /** its corners by row and column, 0 … 1 */ at: (s: number, t: number) => readonly [number, number, number?]; m: Mat; up: boolean; /** where it is on its surface (its own u, v in metres, if not given) */ uv?: (s: number, t: number) => P2; /** walked on (its place in the nav, the physics) */ walk?: boolean }
+export interface Patch { hall: Hall; y: number; nu: number; nv: number; /** its corners by row and column, 0 … 1 */ at: (s: number, t: number) => readonly [number, number, number?]; m: Mat; up: boolean; /** where it is on its surface (its own u, v in metres, if not given) */ uv?: (s: number, t: number) => P2; /** walked on (its place in the nav, the physics) */ walk?: boolean; /** the outside's own (paving it draws and makes solid): here only to be walked on */ there?: boolean }
 export interface Wall { hall: Hall; a: P2; b: P2; y0: number; y1: number; /** how far along a longer one it starts, m */ s: number; m: Mat; /** its back (none: it's not seen) */ back?: Mat | null; thick: number }
 export interface Draw { hall: Hall; u: number; v: number; y: number; yaw: number; f: (m: Mesher) => void }
 export type SolidKind = "wall" | "low" | "glass";
@@ -68,7 +68,7 @@ export class Draft {
     this.patches.push({ hall: this.hall, y: this.y + f.y + (o.y ?? 0), nu: Math.max(1, Math.round(Math.abs(x1 - x0) / st)), nv: Math.max(1, Math.round(Math.abs(z1 - z0) / st)), at: (s, t) => P(x0 + (x1 - x0) * s, z0 + (z1 - z0) * t), m, up, walk: o.walk ?? up });
   }
   /** a surface by its own rule */
-  patch(nu: number, nv: number, at: Patch["at"], m: Mat, up: boolean, o: { y?: number; walk?: boolean; uv?: Patch["uv"] } = {}): void { this.patches.push({ hall: this.hall, y: this.y + (o.y ?? 0), nu, nv, at, m, up, walk: o.walk ?? up, ...(o.uv ? { uv: o.uv } : {}) }); }
+  patch(nu: number, nv: number, at: Patch["at"], m: Mat, up: boolean, o: { y?: number; walk?: boolean; uv?: Patch["uv"]; there?: boolean } = {}): void { this.patches.push({ hall: this.hall, y: this.y + (o.y ?? 0), nu, nv, at, m, up, walk: o.walk ?? up, ...(o.uv ? { uv: o.uv } : {}), ...(o.there ? { there: true } : {}) }); }
 
   /** a wall from one point to another, facing right of the way it runs; `gaps`: openings along it, [where its middle is, how wide, how high] */
   wall(a: P2, b: P2, h: number, m: Mat, o: { y?: number; back?: Mat | null; thick?: number; gaps?: [number, number, number][]; solid?: boolean; kind?: SolidKind; s?: number } = {}): void {

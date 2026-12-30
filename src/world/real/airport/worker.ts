@@ -3,18 +3,20 @@ import { buildHall } from "./build";
 import { dataOf, draftOf, navOf } from "./data";
 import { HALLS, type Level } from "./draft";
 import { floorMap } from "./floormap";
-import type { P2 } from "./frame";
+import type { P2, TerminalId } from "./frame";
 import { run, type NavFloor } from "./nav";
 import { signBoards } from "./signs";
+import { stand } from "./sites";
 import { render } from "./sound";
 
 type Ask = { id: number; level: Level; a: P2; b: P2; taste: number };
-const ctx = self as unknown as { onmessage: ((e: MessageEvent<{ lite?: boolean; ask?: Ask }>) => void) | null; postMessage(m: unknown, transfer?: Transferable[]): void };
+const ctx = self as unknown as { onmessage: ((e: MessageEvent<{ id?: TerminalId; lite?: boolean; ask?: Ask }>) => void) | null; postMessage(m: unknown, transfer?: Transferable[]): void };
 let nav: NavFloor[] = [];
 ctx.onmessage = e => {
   const q = e.data.ask;
   if (q) { const w = nav[q.level] ? run(nav[q.level]!.way(q.a, q.b, q.taste)) : null; ctx.postMessage({ way: { id: q.id, pts: w } }); return; }
   try {
+    stand(e.data.id ?? "t2");
     const d = draftOf(), data = dataOf(d);
     nav = data.nav.map(n => navOf({ ...n, c: n.c.slice() }));
     ctx.postMessage({ data }, [data.wall.buffer, data.low.buffer, data.glass.buffer, ...data.floors.map(f => f.tris.buffer), ...data.nav.map(n => n.c.buffer)]);

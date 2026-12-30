@@ -136,8 +136,8 @@ export interface OpsOptions { /** how many are at the airport at once, and how m
 export interface Yours { plane: Plane; flown: boolean; /** still where it stood */ atStand: boolean; /** seconds he's been out of it and well away */ left: number }
 /** at least so many are left at their stands, for the player to have */
 const KEEP = 4;
-/** the gates of the terminal one can walk about in (its 29 to 32): kept busy, so there's something at its windows */
-const SEEN = new Set(["229", "230", "231", "232"]);
+/** the gates of the terminals one can walk about in (Terminal 2's 29 to 32, Terminal 4's 41 to 44): kept busy, so there's something at its windows */
+const SEEN = new Set(["229", "230", "231", "232", "401", "402", "403", "404"]);
 /** … and a plane stays longer there (s) */
 const STAY = 900;
 /** a plane that's ready waits for its turn with this long to go, s: its bridge on and its vehicles about it, till it's called; and how many may be called at once */
@@ -269,7 +269,7 @@ export class Ops {
       if (this.yoursOn(ARRIVE, 9000)) return false;
       if (this.lastIn < 95 || planes.filter(p => p.stage !== "climb").length > this.want()) return false;
       const taken = new Set(planes.filter(p => p.stage !== "yours" || this.yours?.atStand).map(p => p.stand)), open = all.map((_, i) => i).filter(i => !taken.has(i) && all[i]!.moves).sort(() => this.rnd() - 0.5);
-      // (the terminal that's emptiest just now, and the gates seen from inside Terminal 2 before all)
+      // (the terminal that's emptiest just now, and the gates seen from inside a terminal before all)
       const share = new Map<Place, number>(); for (const k of ["t1", "t2", "t4", "t5", "cargo"] as const) { const l = all.filter(s => placeOf(s.name) === k); share.set(k, l.filter(s => taken.has(all.indexOf(s))).length / l.length / FULL[k]!); }
       open.sort((a, b) => share.get(placeOf(all[a]!.name))! - share.get(placeOf(all[b]!.name))!);
       open.sort((a, b) => Number(SEEN.has(all[b]!.name)) - Number(SEEN.has(all[a]!.name)));
@@ -277,13 +277,13 @@ export class Ops {
       return false;
     };
     // (whose turn's next: the longest ready, and no two beside each other; of the gates seen from inside, one's left only when a plane stands
-    // at all of them: they're never empty together)
+    // at all of its terminal's: they're never empty together)
     // (one that's stood ready long, somebody always in its way, gives its turn back: its bridge out to it again)
     for (const p of planes) if (p.called && p.stage === "parked" && p.wait < -120) { p.called = false; p.over = 0; }
     const called = planes.filter(p => p.stage === "parked" && p.called);
     if (called.length < CALLED) {
-      const seen = (p: Moving) => SEEN.has(all[p.stand]!.name), full = planes.filter(p => p.stage === "parked" && !p.called && seen(p)).length >= SEEN.size;
-      const p = planes.filter(p => p.stage === "parked" && !p.called && p.wait <= HOLD && p.wait > HOLD - 1 && all[p.stand]!.moves && (full || !seen(p)) && !called.some(q => near(all[q.stand]!, all[p.stand]!) < 150)).sort((a, b) => b.over - a.over).slice(0, 8).find(p => this.free(all[p.stand]!.out, true, p));
+      const seen = (p: Moving) => SEEN.has(all[p.stand]!.name), full = (p: Moving) => { const t = all[p.stand]!.name[0]; return planes.filter(q => q.stage === "parked" && !q.called && seen(q) && all[q.stand]!.name[0] === t).length >= SEEN.size / 2; };
+      const p = planes.filter(p => p.stage === "parked" && !p.called && p.wait <= HOLD && p.wait > HOLD - 1 && all[p.stand]!.moves && (!seen(p) || full(p)) && !called.some(q => near(all[q.stand]!, all[p.stand]!) < 150)).sort((a, b) => b.over - a.over).slice(0, 8).find(p => this.free(all[p.stand]!.out, true, p));
       if (p && planes.filter(q => q.stage === "parked" && !q.called).length > KEEP) p.called = true;
     }
     if (leaving <= coming ? go() || come() : come() || go()) this.next = 10 + this.rnd() * 25;

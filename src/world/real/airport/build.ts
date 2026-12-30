@@ -6,8 +6,8 @@
 import type { InteriorArrays } from "../interiors/mesher";
 import { Mesher, RoomLight } from "../interiors/mesher";
 import { HALLS, type Draft, type Hall } from "./draft";
-import { F0, G, MID, TURN, U } from "./frame";
-import { FRONT, GATES, WEST } from "./plan";
+import { F0, G, TURN, U } from "./frame";
+import { SITE } from "./sites";
 import { FLOOR, FLOOR_HIGH } from "./things";
 
 const SQUARE = 48;
@@ -17,14 +17,9 @@ class HallLight extends RoomLight {
   override at(x: number, y: number, z: number, nx: number, ny: number, nz: number, out: number[]): void {
     void this.m;
     const h = this.hall, lift = 0.78 + 0.22 * ny;
-    let day = 0.03, lamp = 0.55;
-    if (h === "land") { const d = Math.max(0, FRONT.line.near([x, z]).d), out1 = z > 162 && d < 0.3; day = (out1 ? 0.9 : 0.09 + 0.56 * Math.exp(-d / 20)) * (0.86 + 0.14 * nz); lamp = 0.58 + (y > U ? -0.12 : 0.05); if (y > F0 + 11) { day *= 1.1; lamp *= 0.78; } }
-    else if (h === "air") { const p = GATES.line.near([x, z]).d; day = 0.03 + 0.7 * Math.exp(-p / 19); lamp = 0.54; if (y > U + 9) lamp = 0.38; else if (p > 45) lamp = 0.58; if (nx < -0.5 && p < 45) day *= 0.7; }
-    else if (h === "corr") { const p = WEST.line.near([x, z]).d; day = 0.06 + 0.8 * Math.exp(-p / 9); lamp = 0.5; }
-    else if (h === "duty") lamp = 0.62;
-    else if (h === "bag") lamp = 0.56;
+    let [day, lamp] = SITE.light(h, x, y, z, nx, nz);
     // (a little uneven from lamp to lamp, less under the ceiling; dimmer low down on what stands upright)
-    const f = (h === "bag" || h === "land" && z > 90 && y < U - 1 ? G : U), low = Math.min(1, 0.8 + Math.max(0, y - f) * 0.11);
+    const f = ((h === "bag" || h === "land") && y < U - 1 ? G : U), low = Math.min(1, 0.8 + Math.max(0, y - f) * 0.11);
     lamp *= (1 + 0.07 * Math.cos(x * 2.094) * Math.cos(z * 1.4)) * (ny > 0.5 ? 1 : ny < -0.5 ? 0.82 : low);
     out[0] = day * lift; out[1] = 0; out[2] = lamp * lift;
   }
@@ -37,7 +32,7 @@ export function* buildHall(d: Draft, hall: Hall, lite: boolean): Generator<Chunk
   const jobs = new Map<string, ((m: Mesher) => void)[]>();
   const job = (u: number, v: number, y: number, f: (m: Mesher) => void): void => { const k = `${Math.floor(u / SQUARE)},${Math.floor(v / SQUARE)},${y > F0 + 11 ? 2 : y > U - 0.9 ? 1 : 0}`; const l = jobs.get(k); if (l) l.push(f); else jobs.set(k, [f]); };
   const high = hall === "land" || hall === "air" || hall === "corr";
-  for (const p of d.patches) if (p.hall === hall) for (let i = 0; i < p.nu; i++) for (let j = 0; j < p.nv; j++) {
+  for (const p of d.patches) if (p.hall === hall && !p.there) for (let i = 0; i < p.nu; i++) for (let j = 0; j < p.nv; j++) {
     const q = (a: number, b: number): number[] => { const r = p.at((i + a) / p.nu, (j + b) / p.nv); return [r[0], p.y + (r[2] ?? 0), r[1]]; }, a = q(0, 0), b = q(1, 0), c = q(1, 1), e = q(0, 1);
     const t = p.uv, uv = t ? [...t(i / p.nu, j / p.nv), ...t((i + 1) / p.nu, j / p.nv), ...t((i + 1) / p.nu, (j + 1) / p.nv), ...t(i / p.nu, (j + 1) / p.nv)] : [a, b, c, e].flatMap(r => [r[0]!, r[2]!]);
     // (which way round its corners go, for it to face up, or down)
@@ -77,5 +72,4 @@ export function* buildHall(d: Draft, hall: Hall, lite: boolean): Generator<Chunk
     if (arrays) yield { hall, key: `${hall}|${k}`, arrays };
   }
 }
-export const ORIGIN = [MID[0], 0, MID[1]] as const;
 export { HALLS };

@@ -1,5 +1,5 @@
 /**
- * Terminal 2's people in the game: who's there and what they do (folk.ts), on the page; their ways found by the
+ * A terminal's people in the game: who's there and what they do (folk.ts), on the page; their ways found by the
  * terminal's own worker; drawn by Bodies.ts, with what they've got with them (luggage.ts). Only those in halls that
  * can be seen, before the camera, and not too far off, are drawn; the rest only live.
  */
@@ -15,6 +15,7 @@ import { caseColour, CUP, Luggage, packColour } from "./luggage";
 import type { BodyParams } from "../../../engine/character/params";
 import { HANDLES, wayOf } from "./pose";
 import { Solids } from "./solid";
+import { SITE } from "./sites";
 import { HallSound } from "./sound";
 import type { PhysicsWorld } from "../../../engine/physics/PhysicsWorld";
 import type { Dweller, Terminal } from "./Terminal";
@@ -70,7 +71,7 @@ export class People implements Dweller {
     }
     this.frustum.setFromProjectionMatrix(PV.multiplyMatrices(now.camera.projectionMatrix, now.camera.matrixWorldInverse));
     // (they live from the moment you could come upon them; from far off nobody's worked out)
-    const p = toLocal(now.at.x, now.at.z), far = Math.hypot(now.at.x - MID[0], now.at.z - MID[1]), live = far < 460;
+    const p = toLocal(now.at.x, now.at.z), live = this.terminal.off < (this.o.mobile ? 90 : 160);
     this.live = live; if (!live) { this.bodies.group.visible = this.bags.group.visible = false; return; }
     if (!this.filled) { this.filled = true; this.folk.fill(); this.terminal.stats.slow.push(`fill ${(performance.now() - t0).toFixed(0)}`); }
     Object.assign(this.me, { u: p[0], v: p[1], y: now.at.y });
@@ -99,7 +100,7 @@ export class People implements Dweller {
       const k = this.kept[p.id]!; if (!B.has(p.id)) continue; const w = p.on ? toWorld(p.u, p.v) : null; let see = false, d = 0;
       if (w) { d = Math.hypot(w[0] - C.x, w[1] - C.z, p.y + 1 - C.y); if (d < reach) { this.sphere.center.set(w[0], p.y + 0.95, w[1]); if (this.frustum.intersectsSphere(this.sphere)) { const h = this.terminal.hallAt(p.u, p.v, p.y); see = h ? this.halls.has(h) || d < 14 : true; } } }
       if (!see || !w) { if (k.seen) { B.hide(p.id); k.seen = false; } continue; }
-      const x = w[0] - MID[0], z = w[1] - MID[1], yaw = p.yaw + TURN, out = p.level === 0 && p.v > 176 ? 0.6 : 0, s = Math.sin(yaw), c = Math.cos(yaw);
+      const x = w[0] - MID[0], z = w[1] - MID[1], yaw = p.yaw + TURN, out = p.level === 0 && SITE.out(p.u, p.v) ? 0.6 : 0, s = Math.sin(yaw), c = Math.cos(yaw);
       // (walking from a step's speed up, till they're all but still)
       k.walk = p.ride >= 0 ? p.speed > 0.3 : k.walk ? p.speed > 0.05 : p.speed > 0.14;
       const sat = p.sat, way = sat >= 1 ? (p.child ? "sit0" : p.stance === "phone" ? "sit1" : p.stance === "eat" ? "eat" : p.stance === "doze" ? "doze" : "sit0") : wayOf(p, k.walk);
@@ -134,7 +135,7 @@ export class People implements Dweller {
     if ((this.fine -= dt) <= 0) { this.fine = 0.2; B.refine(this.near.sort(near2)); }
   }
   /** (the doors open for them too) */
-  doorsFor(u: number, v: number): boolean { for (const p of this.folk.souls) if (p.on && p.level === 0 && p.v > 168 && Math.abs(p.u - u) < 3.4 && Math.abs(p.v - v) < 3.4 && p.speed > 0.1) return true; return false; }
+  doorsFor(u: number, v: number): boolean { for (const p of this.folk.souls) if (p.on && p.level === 0 && p.v > SITE.doors && Math.abs(p.u - u) < 3.4 && Math.abs(p.v - v) < 3.4 && p.speed > 0.1) return true; return false; }
   /** who's within `r` of there, the nearest first (to be spoken to) */
   by(at: V3, r: number): Soul | null { const p = toLocal(at.x, at.z); let best: Soul | null = null, bd = r; for (const q of this.folk.souls) if (q.on && Math.abs(q.y - at.y) < 1.4) { const d = Math.hypot(q.u - p[0], q.v - p[1]); if (d < bd) { bd = d; best = q; } } return best; }
   dispose(): void { this.hum?.dispose(); this.hum = null; this.solids?.dispose(); this.bodies.dispose(); this.bags.dispose(); this.making = null; }
