@@ -10,7 +10,9 @@ const KEY = "sb_publishable_-I-OT0nZRFtGTJNFiHWhnQ_LzhgxkU4";
 const KEPT = "nation965.account.v1";
 export const PASSWORD_LEAST = 8;
 
-export interface Player { username: string; tag: string }
+export interface Player { username: string; tag: string; /** when the account was made, and the name last changed */ created_at?: string; username_changed_at?: string | null }
+/** days between one new username and the next (the database's own rule) */
+const NAME_DAYS = 30;
 interface Session { access: string; refresh: string; /** ms */ until: number }
 export type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 /** done, done but there's something to be told, or what went wrong */
@@ -65,6 +67,19 @@ export class Account {
   /** ahmad#4478 */
   get name(): string { return this.player ? `${this.player.username}#${this.player.tag}` : ""; }
   onChange(f: () => void): void { this.told.push(f); }
+  /** as the pass itself says; "" when it doesn't */
+  get email(): string {
+    try { return (JSON.parse(atob(this.session!.access.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))) as { email?: string }).email ?? ""; } catch { return ""; }
+  }
+  /** when the account was made */
+  get since(): Date | null { return this.player?.created_at ? new Date(this.player.created_at) : null; }
+  /** when the username may be changed again; null: now */
+  get nameWaits(): Date | null {
+    const at = this.player?.username_changed_at;
+    if (!at) return null;
+    const next = new Date(new Date(at).getTime() + NAME_DAYS * 86_400_000);
+    return next.getTime() > Date.now() ? next : null;
+  }
 
   /** At the start of a visit: `hash`, what an email's link left in the address. What there is to say of it, or null. */
   async start(hash = ""): Promise<string | null> {
@@ -74,7 +89,7 @@ export class Account {
       this.choosing = h.get("type") === "recovery";
       await this.who();
       if (!this.signedIn) return "That link didn't work. Ask for a new one.";
-      return this.choosing ? "Open the menu, then Online, to choose your new password" : `You're signed in as ${this.name}`;
+      return this.choosing ? "Open the menu, then Profile, to choose your new password" : `You're signed in as ${this.name}`;
     }
     if (h.get("error_code")) return "That link has run out. Ask for a new one.";
     if (this.session) await this.who();
@@ -115,7 +130,7 @@ export class Account {
     const r = await this.mine("/rest/v1/rpc/change_username", { name: username });
     if (!r.ok) return no(r.code);
     const p = r.body as Player;
-    this.player = { username: p.username, tag: p.tag };
+    this.player = { ...this.player, username: p.username, tag: p.tag, username_changed_at: new Date().toISOString() };
     this.keep(this.session);
     return { ok: true, tell: `You're ${this.name} now.` };
   }
@@ -145,7 +160,7 @@ export class Account {
 
   /** whose account this is */
   private async who(): Promise<void> {
-    const r = await this.mine("/rest/v1/profiles?select=username,tag", undefined, "GET");
+    const r = await this.mine("/rest/v1/profiles?select=username,tag,created_at,username_changed_at", undefined, "GET");
     const p = r.ok ? (r.body as Player[])[0] : undefined;
     if (p) { this.player = p; this.keep(this.session); }
     // (the account itself is gone. Not reached is another matter: you stay signed in)

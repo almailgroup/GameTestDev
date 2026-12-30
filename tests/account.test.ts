@@ -108,13 +108,13 @@ describe("an account", () => {
   });
 });
 
-describe("the Online tab", () => {
+describe("the Profile tab", () => {
   it("has what goes with being signed out, or in", async () => {
     const s = setup({ "/functions/v1/login": [200, pass], [PROFILE]: ahmad }), e = onlineEntries(s.account, () => {}), seen = () => e.filter(x => !x.hidden?.()).map(x => x.id);
     expect(seen()).toEqual(["online.create", "online.signin", "online.forgot"]);
     await s.account.signIn("ahmad#4478", "pw");
-    expect(seen()).toEqual(["online.you", "online.rename", "online.signout"]);
-    expect(e[0]!.title).toBe("ahmad#4478");
+    expect(seen()).toEqual(["online.you", "online.rename", "online.password", "online.signout"]);
+    expect(e[0]!.title).toBe("Your profile");
   });
 });
 
@@ -130,12 +130,12 @@ describe("the controller's letters", () => {
 });
 
 describe("opening the page", () => {
-  it("the pop-up's asked for as the page opens, and the way down waits for it", async () => {
+  it("the main menu's asked for as the page opens, and the way down waits for it", async () => {
     const { readFileSync } = await import("node:fs");
     const boot = readFileSync("src/boot.ts", "utf8"), arrival = readFileSync("src/intro/arrival.ts", "utf8");
     expect(boot).toContain("opening.gate = import(\"./playground/online/welcome\")");
     // (it can't keep anybody out: failing to load, it lets the game begin)
-    expect(boot).toMatch(/welcome\(opening\.el\)\)\.catch/);
+    expect(boot).toMatch(/welcome\(earth\)\)\.catch/);
     expect(arrival.match(/await this\.chosen\(\)/g)?.length).toBe(2);
   });
   it("says whose account it is once signed in", async () => {
@@ -143,6 +143,19 @@ describe("opening the page", () => {
     const s = setup({ "/functions/v1/login": [200, pass], [PROFILE]: ahmad }), then = vi.fn(), f = signInForm(s.account, then);
     expect((await f.run({ who: "ahmad#4478", password: "pw" })).ok).toBe(true);
     expect(then).toHaveBeenCalledOnce();
-    expect(signedCard(s.account, "Play", () => {})).toMatchObject({ title: "Signed in", big: "ahmad#4478" });
+    expect(signedCard(s.account, () => {})).toMatchObject({ title: "Signed in", big: "ahmad#4478" });
+  });
+});
+
+describe("the profile", () => {
+  const kept = (player: object, claims: object) => { const s = memory(); s.setItem("nation965.account.v1", JSON.stringify({ session: { access: `h.${btoa(JSON.stringify(claims))}.s`, refresh: "R", until: Date.now() + 1e7 }, player })); return setup({}, s).account; };
+  it("says who you are, since when, and when the name may change again", async () => {
+    const { facts } = await import("../src/playground/online/profile");
+    const a = kept({ username: "ahmad", tag: "4478", created_at: "2026-12-30T10:00:00Z", username_changed_at: null }, { email: "a@b.co" });
+    expect(facts(a)).toEqual([["Email", "a@b.co"], ["Playing since", "30 December 2026"], ["Username change", "Available now"]]);
+    expect(a.nameWaits).toBeNull();
+    const b = kept({ username: "ahmad", tag: "4478", username_changed_at: new Date(Date.now() - 86_400_000).toISOString() }, {});
+    expect(b.nameWaits!.getTime() - Date.now()).toBeGreaterThan(28 * 86_400_000);
+    expect([b.email, b.since]).toEqual(["", null]);
   });
 });

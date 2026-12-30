@@ -117,7 +117,7 @@ export function buildTabs(h: MenuHooks, n: TabsNeed): Tab[] {
       beside({ id: "map.clear", title: "Clear destination", about: () => `${going()} This puts that aside.`, hidden: () => !map.going(), act: map.clear }, "Map"),
     ] });
   }
-  if (h.online) out.push({ id: "online", title: "Online", entries: h.online.entries });
+  if (h.online) out.push({ id: "online", title: "Profile", entries: h.online.entries });
   const wardrobe = wardrobeEntries(s);
   if (wardrobe.length) out.push({ id: "wardrobe", title: "Wardrobe", entries: wardrobe });
   if (h.viewpoints.length) out.push({ id: "viewpoints", title: "Viewpoints", entries: h.viewpoints.map((v): Entry => ({

@@ -18,4 +18,6 @@ export const forgotForm = (a: Account): Asked => ({ title: "Forgot your password
 export const renameForm = (a: Account): Asked => ({ title: "Change your username", say: "You can do this once every 30 days.", fields: [username("New username")], go: "Change it", run: v => a.rename(v.username!.trim()) });
 export const passwordForm = (a: Account): Asked => ({ title: "Choose a new password", fields: [password("New password")], go: "Save", run: v => a.newPassword(v.password!) });
 /** You're signed in, and as whom. */
-export const signedCard = (a: Account, go: string, then: () => void): Asked => ({ title: "Signed in", big: a.name, say: "The online session isn't open yet, so for now you play solo.", fields: [], go, run: async () => { then(); return { ok: true }; } });
+export const signedCard = (a: Account, then: () => void): Asked => ({ title: "Signed in", big: a.name, say: "Those four numbers are part of your name: sign in with all of it, or with your email.", fields: [], go: "OK", run: async () => { then(); return { ok: true }; } });
+/** The online session, before it's open. */
+export const onlineSoon = (solo: () => void, back: () => void): Asked => ({ title: "Multiplayer is coming", say: "One session, up to 48 players in the same Kuwait. It isn't open yet. Your account is ready for it, and solo play is open now.", fields: [], go: "Play solo", back, run: async () => { solo(); return { ok: true }; }, others: [{ label: "Back", act: back }] });

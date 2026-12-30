@@ -47,8 +47,7 @@ export class Arrival {
   private async chosen(): Promise<void> {
     if (!this.opening.gate) return;
     this.waits = true;
-    this.opening.status.textContent = "Ready";
-    this.opening.el.classList.add("ready");
+    this.opening.status.textContent = "On the way to Kuwait…";
     await this.opening.gate;
     this.waits = false;
   }

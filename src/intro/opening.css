@@ -10,7 +10,8 @@ html, body { background: #000; }
 .op-line::after { content: ""; position: absolute; inset: 0; width: 38%; background: #fff; animation: op-run 1.9s cubic-bezier(0.5, 0, 0.5, 1) infinite; }
 @keyframes op-run { from { transform: translateX(-100%); } to { transform: translateX(265%); } }
 .op-status { min-height: 1.4em; color: rgb(255 255 255 / 0.72); }
-.opening.ready .op-line { visibility: hidden; }
+/* (behind the main menu, or before it's there) */
+.opening.held > * { visibility: hidden; }
 .opening.falling .op-words { opacity: 0; transform: translateY(18px); }
 .opening.trouble { cursor: auto; user-select: text; -webkit-user-select: text; }
 .opening.trouble .op-line { display: none; }

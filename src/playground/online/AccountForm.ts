@@ -10,11 +10,15 @@ export interface Asked {
   /** said large, under the title (whose account it is) */
   big?: string;
   say?: string;
+  /** more to see, under that */
+  body?: () => HTMLElement;
   fields: readonly Field[];
   go: string;
   run: (v: Record<string, string>) => Promise<Outcome>;
   /** other ways on, in place of Cancel: one of them has to be chosen */
-  others?: readonly { label: string; act: () => void }[];
+  others?: readonly { label: string; act: () => void; danger?: boolean }[];
+  /** Esc or B does this, where there are others */
+  back?: () => void;
   /** once it's shut */
   after?: () => void;
 }
@@ -71,6 +75,7 @@ export class AccountForm {
     f.append(h);
     if (a.big) { const b = document.createElement("p"); b.className = "acct-big"; b.textContent = a.big; f.append(b); }
     if (a.say) { const p = document.createElement("p"); p.textContent = a.say; f.append(p); }
+    if (a.body) f.append(a.body());
     this.fields = a.fields.map(d => {
       const l = document.createElement("label"), s = document.createElement("span"), i = document.createElement("input");
       s.textContent = d.label;
@@ -84,13 +89,14 @@ export class AccountForm {
     this.word = document.createElement("p");
     this.word.className = "acct-word";
     this.word.setAttribute("role", "status");
-    const row = document.createElement("div"), go = document.createElement("button"), backs = (a.others ?? [{ label: "Cancel", act: () => this.close() }]).map(o => {
+    const row = document.createElement("div"), go = document.createElement("button"), backs = (a.others ?? [{ label: "Cancel", act: () => this.close(), danger: false }]).map(o => {
       const b = document.createElement("button");
       b.type = "button"; b.textContent = o.label;
+      if (o.danger) b.className = "danger";
       b.addEventListener("click", o.act);
       return b;
     });
-    row.className = "acct-row";
+    row.className = `acct-row${backs.length > 2 ? " many" : ""}`;
     go.type = "submit"; go.textContent = a.go; go.className = "acct-go";
     row.append(go, ...backs);
     this.hints = document.createElement("footer");
@@ -104,7 +110,7 @@ export class AccountForm {
   }
 
   /** Esc, B or a press beside it: away with it, where it needn't be answered */
-  private leave(): void { if (!this.asked?.others) this.close(); }
+  private leave(): void { if (this.asked?.back) this.asked.back(); else if (!this.asked?.others) this.close(); }
 
   close(): void {
     const after = this.asked?.after;
@@ -222,7 +228,7 @@ export class AccountForm {
     if (!this.hints || key === this.hinted) return;
     this.hinted = key;
     this.hints.hidden = !pad;
-    const list: [string, string][] = this.board ? [["A", "Write"], ["X", "Delete"], ["Y", "Capitals"], ["B", "Done"]] : [["A", "Select"], ...(this.asked?.others ? [] : [["B", "Cancel"]] as [string, string][])];
+    const list: [string, string][] = this.board ? [["A", "Write"], ["X", "Delete"], ["Y", "Capitals"], ["B", "Done"]] : [["A", "Select"], ...(this.asked?.others && !this.asked.back ? [] : [["B", this.asked?.back ? "Back" : "Cancel"]] as [string, string][])];
     this.hints.innerHTML = list.map(([k, w]) => `<span>${w} ${keysHtml([k], "controller", this.input.padId)}</span>`).join("");
   }
 }

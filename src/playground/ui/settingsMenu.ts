@@ -127,7 +127,12 @@ export class GameMenu {
     if (h.online) {
       this.el.append(h.online.form.el);
       // (signed in or out: other entries, and your name on one)
-      h.online.onChange(() => { if (this.place.tab.id !== "online") return; this.drawnTab = ""; if (this.shown) this.draw(); });
+      // (who you are, in the corner on every page: a press opens your profile)
+      const me = button("gm-me"), on = h.online, face = () => { const b = on.badge(); me.replaceChildren(b ?? "Sign in"); me.title = b ? "Your profile" : "Sign in, or create an account"; };
+      me.addEventListener("click", () => this.go("online"));
+      info.prepend(me);
+      face();
+      h.online.onChange(() => { face(); if (this.place.tab.id !== "online") return; this.drawnTab = ""; if (this.shown) this.draw(); });
     }
     stage.append(this.el);
   }
