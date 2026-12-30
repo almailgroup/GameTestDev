@@ -3,7 +3,12 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  # (started by hand with `quick`: types and build only, for when the owner wants it up at once; a push always runs every test)
   workflow_dispatch:
+    inputs:
+      quick:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,6 +35,9 @@ jobs:
       - run: python3 -m pip install numpy==2.5.3
       - run: npm ci
       - run: npm run check
+        if: ${{ !inputs.quick }}
+      - run: npm run build
+        if: ${{ inputs.quick }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
