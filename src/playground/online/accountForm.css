@@ -1,5 +1,5 @@
 /* the account's windows (AccountForm.ts): a dark glossy title bar over a silver panel (settingsMenu.css has the colours) */
-.acct { position: absolute; inset: 0; z-index: 5; display: flex; overflow-y: auto; overscroll-behavior: contain; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: rgb(228 231 234 / 0.7); }
+.acct { position: absolute; inset: 0; z-index: 5; display: flex; overflow-y: auto; overscroll-behavior: contain; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
 .acct form { box-sizing: border-box; width: min(31em, 100%); margin: auto; padding: 0 1.4em 1.1em; border-radius: 5px; background: var(--panel); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.8), 0 2px 4px rgba(0,0,0,.2), 0 26px 50px -18px rgba(0,0,0,.5); display: grid; gap: 0.8em; color: var(--ink); }
 .acct h2 { margin: 0 -1.17em 0.2em; padding: 0.5em 1.17em; border-radius: 5px 5px 0 0; background: var(--dark); box-shadow: var(--gloss); color: #fff; text-shadow: var(--cut); font-size: 1.2em; font-weight: 700; }
 .acct p { margin: 0; color: var(--ink-2); line-height: 1.4; }

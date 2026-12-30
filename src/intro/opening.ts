@@ -19,6 +19,8 @@ export class Opening {
   private fell = 0;
   /** something to be chosen first (online/welcome.ts): the Earth turns until then */
   gate: Promise<unknown> | null = null;
+  /** how to play is chosen: the game isn't built until then. Building it stops the page for moments at a time, and a controller's button pressed in one of those is never seen */
+  chosen: Promise<void> | null = null;
   private over = false;
   private failed = false;
   private tell: ((m: ToEarth) => void) | null = null;

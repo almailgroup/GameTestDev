@@ -14,6 +14,7 @@
 .mm-top img { display: block; width: clamp(150px, 21vw, 380px); height: auto; filter: drop-shadow(0 4px 10px rgba(0,0,0,.28)); }
 .gm .mm-me { flex: none; min-height: 3em; padding: 0.35em 1.1em 0.35em 0.45em; background: var(--silver); box-shadow: var(--edge), var(--lift); color: var(--ink); font-weight: 650; }
 .gm .mm-me:not(:has(.pf-badge)) { padding-inline: 1.3em; }
+.gm .mm-me.on { box-shadow: var(--edge), 0 0 0 2px #fff, 0 0 12px 4px rgba(124,214,64,.6), 0 0 30px 8px rgba(111,210,60,.3); }
 .gm .mm-me:hover { background: var(--silver-hover); }
 .mm-list { align-self: center; display: grid; grid-template-columns: repeat(4, minmax(0, clamp(13.5em, 17vw, 19em))); justify-content: center; gap: clamp(14px, 1.7vw, 30px); }
 .gm .mm-list button { position: relative; display: grid; grid-template-rows: 1fr auto; aspect-ratio: 4 / 4.7; min-width: 0; padding: 0; border-radius: 6px; background: var(--panel); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.85), var(--lift); color: var(--on-silver); overflow: hidden; transition: transform 0.18s ease-out, box-shadow 0.18s; }
@@ -35,6 +36,7 @@
 .gm .mm-said { position: absolute; z-index: 6; left: 50%; top: max(24px, env(safe-area-inset-top)); margin: 0; padding: 0.7em 1.5em; border-radius: 2em; background: var(--dark); box-shadow: var(--gloss), var(--lift); color: #fff; text-shadow: var(--cut); font-weight: 650; white-space: nowrap; transform: translate(-50%, -20px); opacity: 0; pointer-events: none; }
 .mm-said.up { animation: mm-said 4.5s; }
 @keyframes mm-said { 8%, 86% { opacity: 1; transform: translate(-50%, 0); } }
+.gm.mm .acct { background: rgb(228 231 234 / 0.7); }
 .mm.asking main { opacity: 0.45; }
 /* a phone upright: two by two */
 @media (max-aspect-ratio: 1/1) {

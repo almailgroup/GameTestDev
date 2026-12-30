@@ -10,7 +10,9 @@ else {
   });
   // the main menu's what you see first, the Earth once you've chosen how to play (`?intro=0` goes straight in)
   if (new URLSearchParams(location.search).get("intro") !== "0") {
-    const earth = () => opening.el.classList.remove("held");
+    let go = () => {};
+    opening.chosen = new Promise(r => { go = r; });
+    const earth = () => { opening.el.classList.remove("held"); go(); };
     opening.el.classList.add("held");
     opening.gate = import("./playground/online/welcome").then(m => m.welcome(earth)).catch(e => { console.error(e); earth(); });
   }

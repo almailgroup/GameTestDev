@@ -62,9 +62,15 @@ export async function welcome(play: () => void): Promise<void> {
       else ask({ title: "Multiplayer", say: "Playing online needs a Nation 965 account. It's free, and takes a minute.", fields: [], go: "Create account", back: shut,
         run: async () => { ask(createForm(a)); return { ok: true }; }, others: [{ label: "Sign in", act: () => signIn(shut) }, { label: "Back", act: shut }] });
     };
-    const mark = (i: number) => { at = i; boxes.forEach((b, k) => b.classList.toggle("on", k === i)); about.textContent = choices[i]!.about; };
+    // (−1: the button in the corner)
+    const mark = (i: number) => {
+      at = i;
+      boxes.forEach((b, k) => b.classList.toggle("on", k === i));
+      me.classList.toggle("on", i < 0);
+      about.textContent = i < 0 ? (a.signedIn ? "Your username, your password and your account." : "With your email or your username.") : choices[i]!.about;
+    };
     const draw = () => {
-      const was = choices[at]?.id;
+      const corner = at < 0, was = choices[at]?.id;
       choices = [
         { id: "solo", title: "Play solo", about: a.signedIn ? "The whole of Kuwait, on your own." : "The whole of Kuwait, on your own. No account needed.", act: begin },
         { id: "online", title: "Multiplayer", tag: "Coming soon", about: "Up to 48 players in one Kuwait.", act: online },
@@ -89,9 +95,11 @@ export async function welcome(play: () => void): Promise<void> {
       list.replaceChildren(...boxes);
       me.replaceChildren(a.signedIn && a.name ? badge(a) : "Sign in");
       me.title = a.signedIn ? "Your profile" : "Sign in";
-      mark(Math.max(0, choices.findIndex(c => c.id === was)));
+      mark(corner ? -1 : Math.max(0, choices.findIndex(c => c.id === was)));
     };
-    me.addEventListener("click", () => (a.signedIn ? profile() : signIn(shut)));
+    const corner = () => { mark(-1); if (a.signedIn) profile(); else signIn(shut); };
+    me.addEventListener("click", corner);
+    me.addEventListener("pointermove", () => { if (at >= 0) mark(-1); });
     let named = a.name;
     a.onChange(() => {
       if (gone) return;
@@ -116,15 +124,18 @@ export async function welcome(play: () => void): Promise<void> {
       else {
         const n = input.nav(dt);
         // (two by two on a phone held upright: up and down go by a row)
-        const wide = boxes.filter(b => b.offsetTop === boxes[0]!.offsetTop).length, by = n.dx || (n.dy ? n.dy * (wide < choices.length ? wide : 1) : 0);
-        if (by) mark((at + by + choices.length) % choices.length);
-        if (n.select) choices[at]!.act();
+        const wide = boxes.filter(b => b.offsetTop === boxes[0]!.offsetTop).length, all = choices.length;
+        // (over the first row there's the corner's button)
+        if (at < 0) { if (n.dy > 0 || n.dx) mark(n.dx > 0 ? 0 : wide - 1); }
+        else if (n.dx) mark((at + n.dx + all) % all);
+        else if (n.dy) { const to = at + n.dy * wide; if (to < 0) mark(-1); else if (to < all) mark(to); }
+        if (n.select || input.padTapped("Menu")) { if (at < 0) corner(); else choices[at]!.act(); }
       }
       const d = input.lastDevice === "keyboard" && !typed ? "touch" : input.lastDevice, how = `${d}|${input.padId}`;
       if (how !== hinted) {
         hinted = how;
         hints.hidden = d === "touch";
-        hints.innerHTML = d === "touch" ? "" : (d === "controller" ? [["A", "Select"]] : [["Enter", "Select"], ["← →", "Choose"]]).map(([k, w]) => `<span>${w} ${keysHtml([k!], d, input.padId)}</span>`).join("");
+        hints.innerHTML = d === "touch" ? "" : (d === "controller" ? [["A", "Select"], ["← →", "Choose"]] : [["Enter", "Select"], ["← →", "Choose"]]).map(([k, w]) => `<span>${w} ${keysHtml([k!], d, input.padId)}</span>`).join("");
       }
       el.classList.toggle("asking", form.open);
       input.endFrame();

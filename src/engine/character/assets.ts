@@ -156,6 +156,23 @@ async function loadUnrealClips(loader: GLTFLoader, lazy: boolean): Promise<THREE
   return out;
 }
 
+/**
+ * The moves' files, the heaviest there are, into the browser's own cache while the main menu's up: one at a time, their
+ * bytes let go of as they come, and none begun once `stop`'s been given. The game asks for them again, and finds them there.
+ */
+export async function fetchAhead(stop: AbortSignal): Promise<void> {
+  if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  const index = await unrealIndex(), phone = touchFirst();
+  const files = index.groups.filter(g => index.formats[g] === "bin" && !(phone && SPARED.test(g))).sort((a, b) => +index.lazy.includes(a) - +index.lazy.includes(b)).map(g => `ue/${g}.bin`);
+  for (const f of files) {
+    if (stop.aborted) return;
+    try {
+      const r = (await fetch(url(f), { priority: "low" })).body?.getReader();
+      while (r && !(await r.read()).done);
+    } catch { return; }
+  }
+}
+
 /** What tools/import-ue.mjs keeps with each Unreal clip (in clip.userData). */
 export interface UnrealClipData {
   source: "ue-gasp";

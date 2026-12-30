@@ -159,3 +159,18 @@ describe("the profile", () => {
     expect([b.email, b.since]).toEqual(["", null]);
   });
 });
+
+describe("the main menu and the game behind it", () => {
+  it("doesn't build the game until how to play is chosen, so a controller's never missed", async () => {
+    const { readFileSync } = await import("node:fs"), main = readFileSync("src/main.ts", "utf8"), boot = readFileSync("src/boot.ts", "utf8");
+    const begin = main.slice(main.indexOf("async function start()"));
+    expect(begin.indexOf("await opening.chosen")).toBeGreaterThan(0);
+    expect(begin.indexOf("await opening.chosen")).toBeLessThan(begin.indexOf("startReal("));
+    // (chosen, or the menu couldn't be loaded: either way it goes on)
+    expect(boot).toMatch(/const earth = \(\) => \{[^}]*go\(\);/);
+  });
+  it("doesn't count a page left from the menu as a start that failed", async () => {
+    const { Options } = await import("../src/engine/core/options"), s = memory();
+    for (let i = 0; i < 6; i++) { const o = new Options(s); o.set("graphics.shadows", "high"); o.starting(); expect(o.safe).toBeFalsy(); o.left(); }
+  });
+});

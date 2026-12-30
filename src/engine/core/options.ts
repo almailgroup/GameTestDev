@@ -300,6 +300,12 @@ export class Options {
     this.save();
   }
 
+  /** The page was left before the game began to be built (from the main menu): that start doesn't count. */
+  left(): void {
+    this.boot = Math.max(0, this.boot - 1);
+    this.save();
+  }
+
   /** It got to playing. (With the saved picture left out because of the starts before, one more that fails is enough next time.) */
   started(): void {
     this.boot = this.safe === "tries" ? TRIES - 1 : 0;

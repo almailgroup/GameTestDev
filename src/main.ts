@@ -6,7 +6,7 @@ import { Arrival } from "./intro/arrival";
 import { lastStart } from "./engine/core/lastStart";
 import { thriftyPictures } from "./engine/core/thriftyPictures";
 import { opening } from "./intro/opening";
-import { hisClothes, loadCharacters } from "./engine/character/assets";
+import { hisClothes, fetchAhead, loadCharacters } from "./engine/character/assets";
 import type { Threat } from "./engine/animation/Awareness";
 import type { GroundProbe } from "./engine/animation/FootIK";
 import { Character } from "./engine/character/Character";
@@ -207,6 +207,15 @@ fit();
 new ResizeObserver(fit).observe(stage);
 
 async function start(): Promise<void> {
+  // (the main menu's up: the biggest files are fetched meanwhile, and the rest waits for the choice)
+  if (opening.chosen) {
+    const left = () => options.left(), stop = new AbortController();
+    window.addEventListener("pagehide", left);
+    void fetchAhead(stop.signal);
+    await opening.chosen;
+    stop.abort();
+    window.removeEventListener("pagehide", left);
+  }
   // (the screen's refresh, timed over a few blank frames while nothing else runs: 120 on a fast phone)
   scaler.target = await measureRefresh();
   opening.turn();
