@@ -15,8 +15,8 @@ import { clearOf, DrillClock, emptyAt, FIRES_AT, LAUNCHERS, MISSILE, plan, PLAN,
 import { SAM } from "./patriotParts";
 import { SamRig } from "./SamRig";
 
-/** seen from this far off at most, heard from this far, m; its launch smoke, and people clear of it, only from near */
-const SEEN = 48000, HEARD = 19000, CLOSE = 2600;
+/** seen from this far off at most (from the ground, and so much further for each metre up: the haze lies low; from the city there's nothing of it to see, so nothing's worked out there), heard from this far, m; its launch smoke, and people clear of it, only from near */
+const SEEN = 24000, HIGHER = 8, HEARD = 19000, CLOSE = 2600;
 /** pushed back by the blast this near, m */
 const BLAST = 26;
 export interface DrillWorld {
@@ -54,16 +54,16 @@ export class PatriotDrill {
   /** Each frame; `dt` 0 while the game's paused. `you`: where you're standing. */
   update(dt: number, camera: THREE.PerspectiveCamera, you: { x: number; y: number; z: number }): void {
     const eye = camera.position, off = Math.hypot(eye.x - BASE.x, eye.z - BASE.z);
-    if (this.clock.tick(dt)) this.start(off);
-    const l = this.now, t = this.clock.into; if (!l) return; if (t === null || off > SEEN + 4000) { this.end(); return; }
+    const most = Math.min(60000, SEEN + Math.max(0, eye.y) * HIGHER); if (this.clock.tick(dt)) this.start(off > most);
+    const l = this.now, t = this.clock.into; if (!l) return; if (t === null || off > most + 4000) { this.end(); return; }
     const near = Math.hypot(eye.x - l.x, eye.z - l.z), far = camera.far * 0.96, { windX, windZ } = this.o.wind(); this.group.visible = true;
     if (dt > 0) this.fly(dt, t, near, you);
     this.launcher(l, t, near); this.draw(dt, t, near, eye, far, windX, windZ);
     this.heard = Math.min(near, off) < HEARD ? this.told(t) : null;
   }
 
-  private start(off: number): void {
-    this.end(true); if (off > SEEN) { this.clock.drop(); return; }
+  private start(tooFar: boolean): void {
+    this.end(true); if (tooFar) { this.clock.drop(); return; }
     const l = plan(Math.random, this.o.flying()); if (!l) { this.clock.drop(); this.stats.dropped++; return; }
     this.now = l; this.stats.drills++; this.shots = l.shots.map(f => ({ f, tube: f.tube, fired: null, burst: null, mesh: null }));
     if (!this.glows) { const m = this.o.mobile; this.glows = new Glows(this.group); this.trails = [new Trail(this.group, m), new Trail(this.group, m)]; this.bursts = [new Burst(this.group, m), new Burst(this.group, m)]; }

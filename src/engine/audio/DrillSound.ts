@@ -69,7 +69,7 @@ export class DrillSound {
   private wail(h: DrillHeard, x: number, z: number, panOf: (x: number, z: number) => number): void {
     const c = this.ctx, t = c.currentTime; let any = false;
     h.sirens.forEach((s, i) => {
-      const d = Math.hypot(s.x - x, s.z - z), far = sirenLoud(d), q = sirenAt(h.t - d / SOUND), loud = far * q.loud * 0.2; if (loud > 0.0008) any = true; let v = this.sirens[i];
+      const d = Math.hypot(s.x - x, s.z - z), far = sirenLoud(d), q = sirenAt(h.t - d / SOUND), loud = far * q.loud * 0.12; if (loud > 0.0008) any = true; let v = this.sirens[i];
       if (!v) { if (loud < 0.0008) return; const osc = [0, 1].map(k => { const o = c.createOscillator(); o.type = k ? "square" : "sawtooth"; o.detune.value = k ? 9 : 0; return o; }), band = c.createBiquadFilter(), gain = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : null; band.type = "lowpass"; band.Q.value = 1.1; gain.gain.value = 0; for (const o of osc) { o.connect(band); o.start(); } band.connect(gain); if (pan) gain.connect(pan).connect(this.out); else gain.connect(this.out); v = this.sirens[i] = { osc, band, gain, pan }; }
       // (each its own motor: a hair apart, so they beat against each other)
       for (const o of v.osc) o.frequency.setTargetAtTime(Math.max(20, q.hz * (1 + i * 0.013)), t, 0.04); v.band.frequency.setTargetAtTime(Math.min(airCut(d), 2600), t, 0.1); v.gain.gain.setTargetAtTime(loud, t, 0.05); v.pan?.pan.setTargetAtTime(panOf(s.x, s.z), t, 0.08);

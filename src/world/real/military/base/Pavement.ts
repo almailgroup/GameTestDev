@@ -88,7 +88,7 @@ const NUDGE = "gl_Position.z += bpK * (projectionMatrix[3][2] * 0.003 - 6e-7 * g
 const DEFS = `#define BP_C ${Math.cos(BASE.yaw).toFixed(5)}\n#define BP_S ${Math.sin(BASE.yaw).toFixed(5)}\n`;
 
 function pavement(): THREE.MeshStandardMaterial {
-  const t = roadTextures(), m = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }), { wet: true });
+  const t = roadTextures(), m = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, depthFunc: THREE.LessDepth }), { wet: true }); // (two layers at one depth, far off: the upper, which is drawn first)
   const before = m.onBeforeCompile, key = m.customProgramCacheKey;
   m.onBeforeCompile = (sh, g) => {
     before.call(m, sh, g);

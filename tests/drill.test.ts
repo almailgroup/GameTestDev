@@ -1,7 +1,11 @@
 /** The Patriots' drill (military/drill.ts): how often, how it flies, where it bursts and when it's heard. */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { bangCut, bangLoud, clearOf, DRILL_EVERY, DrillClock, emptyAt, FIRES_AT, HIGH, LAUNCHERS, leftAt, MISSILE, mouthAt, PLAN, plan, ROUND, roundAt, sirenAt, sirenLoud, SKIES, SOUND, STEP, upAt, whereAt, WIDE_OF, type Launch } from "../src/world/real/military/drill";
+import { bangCut, bangLoud, clearOf, DRILL_EVERY, DrillClock, emptyAt, FIRES_AT, HIGH, LAUNCHERS, leftAt, MISSILE, mouthAt, PLAN, plan, ROUND, roundAt, sirenAt, sirenLoud, SKIES, SOUND, STEP, upAt, whereAt, WIDE_OF, type Flying, type Launch } from "../src/world/real/military/drill";
+import * as THREE from "three";
+import type { Arms } from "../src/world/real/military/base/Arms";
+import { BASE } from "../src/world/real/military/base/layout";
+import { PatriotDrill } from "../src/world/real/military/PatriotDrill";
 import { partsOf, SAM, SAM_PARTS } from "../src/world/real/military/patriotParts";
 import { TARGETS } from "../src/world/real/military/range";
 import { decodeTile } from "../src/world/real/tiles";
@@ -69,4 +73,23 @@ it("the launcher's pieces: all four tubes are lifted", () => { const n = { F: 0,
 it("the launcher's pieces: every triangle of its model, once", () => {
   const b = readFileSync("public/assets/military/patriot.glb"), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()) as { nodes: { mesh: number }[]; meshes: { primitives: { indices: number }[] }[]; accessors: { count: number }[] };
   expect(SAM_PARTS.length).toBe(j.nodes.length); SAM_PARTS.forEach((l, i) => expect(partsOf(l).reduce((n, p) => n + p[2], 0)).toBe(j.accessors[j.meshes[j.nodes[i]!.mesh]!.primitives[0]!.indices]!.count / 3));
+});
+
+describe("a drill going on", () => {
+  const cam = new THREE.PerspectiveCamera(60, 1.7, 0.1, 5300);
+  const world = (flying: () => Flying[] = () => []) => { const pushed: number[] = [], scene = new THREE.Scene(), d = new PatriotDrill({ scene, mobile: true, arms: { launcher: () => undefined } as unknown as Arms, flying, wind: () => ({ windX: 2, windZ: 1 }), push: (_x, _z, k) => pushed.push(k), flash: () => {} }); return { d, pushed, scene }; };
+  it("comes at three minutes, stops dead while the game's paused, and is all gone after", () => {
+    const { d, pushed } = world(), L = LAUNCHERS[0]!; cam.position.set(L.x + 60, 24, L.z); const you = { x: L.x + 60, y: 21, z: L.z };
+    for (let i = 0; i < 179 * 30; i++) d.update(1 / 30, cam, you); expect(d.now).toBeNull(); expect(d.heard).toBeNull();
+    for (let i = 0; i < 60; i++) d.update(1 / 30, cam, you); expect(d.now).not.toBeNull(); expect(d.clearing === null || d.clearing === d.now!.site).toBe(true); expect(d.about(BASE.x, BASE.z)).toBe(true); expect(d.about(15000, 0)).toBe(false);
+    while (d.into! < PLAN.fire + 1) d.update(1 / 30, cam, you); expect(d.clearing).toBe(d.now!.site); expect(d.heard!.bangs[0]!.what).toBe("launch"); expect(d.heard!.bangs[0]!.t).toBeCloseTo(PLAN.fire, 0); const t = d.into; for (let i = 0; i < 100; i++) d.update(0, cam, you); expect(d.into).toBe(t);
+    const bangs = d.heard!.bangs; let most = 0; while (d.now) { most = Math.max(most, bangs.length); d.update(1 / 30, cam, you); } expect(most === 2 || most === 4).toBe(true); expect(d.heard).toBeNull(); expect(d.clearing).toBeNull(); expect(d.stats.drills).toBe(1);
+    // (sixty metres off nobody's pushed)
+    if (Math.hypot(you.x - L.x, you.z - L.z) > 26) expect(pushed.length).toBe(0);
+  });
+  it("pushes you back only close by; fires nothing with a plane in the way; does nothing seen from the far side of the country", () => {
+    const { d, pushed } = world(); cam.position.set(BASE.x, 30, BASE.z); d.begin(); d.update(0.01, cam, { x: 0, y: 0, z: 0 }); const s = d.now!; while (d.into! < PLAN.fire + 1) d.update(1 / 30, cam, { x: s.x + 8, y: 21, z: s.z }); expect(pushed.length).toBe(1); expect(pushed[0]!).toBeGreaterThan(0.5);
+    let all: Flying[] = []; const w = world(() => all); w.d.begin(); w.d.update(0.01, cam, { x: 0, y: 0, z: 0 }); const m = w.d.now!.shots[0]!.at; all = [{ x: m[600]!, y: m[601]!, z: m[602]!, vx: 0, vy: 0, vz: 0 }]; while (w.d.into! < PLAN.fire + 10) { w.d.update(1 / 30, cam, { x: 0, y: 0, z: 0 }); } expect(w.d.heard!.bangs.length).toBe(0); expect(w.d.stats.held).toBeGreaterThan(0);
+    cam.position.set(20000, 30, 40000); const f = world(); f.d.begin(); f.d.update(0.01, cam, { x: 0, y: 0, z: 0 }); expect(f.d.now).toBeNull(); expect(f.scene.children[0]!.visible).toBe(false);
+  });
 });

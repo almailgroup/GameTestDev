@@ -15,7 +15,7 @@ export const KIND = { taxi: 0, runway: 1, runwayConcrete: 2, apron: 3, shoulder:
 /** … and of the stains lying over them */
 export const STAIN = { oil: 0, tyre: 1, sand: 2, soot: 3, tar: 4, patch: 5 } as const;
 /** which lies over which (more: nearer the eye) */
-const LAYER: Record<number, number> = { 4: 0, 7: 0.1, 6: 0.15, 12: 0.18, 5: 0.25, 0: 0.4, 3: 0.55, 1: 0.7, 2: 0.7, 8: 1, 9: 1, 10: 0.9, 11: 1 };
+const LAYER: Record<number, number> = { 4: 0, 7: 0.12, 6: 0.23, 12: 0.34, 5: 0.45, 0: 0.56, 3: 0.67, 1: 0.78, 2: 0.78, 8: 1, 9: 1, 10: 0.89, 11: 1 };
 
 /** triangles on their way to a mesh: u, v; the kind; how far up it lies among the others */
 export class Sheet {
