@@ -141,7 +141,7 @@ const SEEN = new Set(["229", "230", "231", "232"]);
 /** … and a plane stays longer there (s) */
 const STAY = 900;
 /** a plane that's ready waits for its turn with this long to go, s: its bridge on and its vehicles about it, till it's called; and how many may be called at once */
-const HOLD = 160, CALLED = 5;
+const HOLD = 80, CALLED = 2;
 
 /** Somebody in the way: a person, a car. */
 export interface InTheWay { x: number; z: number }
@@ -278,10 +278,12 @@ export class Ops {
     };
     // (whose turn's next: the longest ready, and no two beside each other; of the gates seen from inside, one's left only when a plane stands
     // at all of them: they're never empty together)
+    // (one that's stood ready long, somebody always in its way, gives its turn back: its bridge out to it again)
+    for (const p of planes) if (p.called && p.stage === "parked" && p.wait < -120) { p.called = false; p.over = 0; }
     const called = planes.filter(p => p.stage === "parked" && p.called);
     if (called.length < CALLED) {
       const seen = (p: Moving) => SEEN.has(all[p.stand]!.name), full = planes.filter(p => p.stage === "parked" && !p.called && seen(p)).length >= SEEN.size;
-      const p = planes.filter(p => p.stage === "parked" && !p.called && p.wait <= HOLD && all[p.stand]!.moves && (full || !seen(p)) && !called.some(q => near(all[q.stand]!, all[p.stand]!) < 150)).sort((a, b) => b.over - a.over)[0];
+      const p = planes.filter(p => p.stage === "parked" && !p.called && p.wait <= HOLD && p.wait > HOLD - 1 && all[p.stand]!.moves && (full || !seen(p)) && !called.some(q => near(all[q.stand]!, all[p.stand]!) < 150)).sort((a, b) => b.over - a.over).slice(0, 8).find(p => this.free(all[p.stand]!.out, true, p));
       if (p && planes.filter(q => q.stage === "parked" && !q.called).length > KEEP) p.called = true;
     }
     if (leaving <= coming ? go() || come() : come() || go()) this.next = 10 + this.rnd() * 25;
@@ -380,7 +382,7 @@ export class Ops {
   private move(p: Moving, dt: number): void {
     const st = standsOf()[p.stand]!;
     switch (p.stage) {
-      case "parked": if (p.called || p.wait > HOLD) p.wait -= dt; else { p.wait = HOLD; p.over += dt; } p.thrust = toward(p.thrust, 0, dt * 0.05); p.beacon = p.thrust > 0.02; p.flaps = toward(p.flaps, 0, dt * 0.08); break;
+      case "parked": if (p.called || p.wait > HOLD) p.wait -= dt; else { p.wait = Math.min(HOLD, p.wait + dt * 4); p.over += dt; } p.thrust = toward(p.thrust, 0, dt * 0.05); p.beacon = p.thrust > 0.02; p.flaps = toward(p.flaps, 0, dt * 0.08); break;
       case "push": {
         this.along(p, dt, 0.22, p.way!.length);
         // the main wheels lead, the nose comes after
