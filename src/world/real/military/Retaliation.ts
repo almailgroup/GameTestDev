@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import type { Bang, DrillHeard } from "../../../engine/audio/DrillSound";
 import { ENV } from "../../env/shared";
+import { rng } from "../../kit/Kit";
 import { SIRENS } from "./base/edge";
 import { toWorldUV } from "./base/layout";
 import { LAUNCHERS, SOUND, type Flight } from "./drill";
@@ -18,11 +19,11 @@ type P3 = readonly [number, number, number];
 /** how much of its way in is seen, s; how long its smoke and fire last after, s; how soon before they meet the launcher's told, s */
 const IN = 22, KEEPS = 62, WARNED = 25, UP = new THREE.Vector3(0, 1, 0), D = new THREE.Vector3(), P = { x: 0, y: 0, z: 0 }, Q = { x: 0, y: 0, z: 0 };
 export interface RaidWorld extends HimarsWorld {
-  /** two Patriots to be at those places at those times, s from now */ meet(to: readonly [P3, P3], at: readonly [number, number]): boolean;
+  /** two Patriots to be at those places at those times, s from now */ meet(to: readonly [P3, P3], at: readonly [number, number], r: () => number): boolean;
   iraq(x: number, z: number): boolean; say(text: string): void;
 }
 interface Missile {
-  from: P3; to: P3; at: number; /** when each Patriot's to meet it, s after it went */ met: readonly [number, number];
+  r: () => number; /** which way it's missed by */ wide: number; from: P3; to: P3; at: number; /** when each Patriot's to meet it, s after it went */ met: readonly [number, number];
   /** which of them stops it (0, 1; 2: neither), and whether they've been asked for */ stopped: 0 | 1 | 2; asked: boolean;
   up: Flight; down: Flight; /** its way in, as it's heard */ heard: { t: number; f: Flight }; smoke: Trail; tail: Trail; mesh: THREE.Object3D | null; /** when it was over, and how */ end: number; hit: boolean; told: boolean; b: Burst | null; bits: Bits | null; shock: Shock | null;
 }
@@ -50,21 +51,22 @@ export class Retaliation {
   get heard(): DrillHeard | null { return this.t < this.ends + 45 && this.n ? this.told : null; }
 
   /** One of the HIMARS' rockets has landed there. */
-  landed(x: number, z: number): void {
-    if (!this.o.iraq(x, z)) return;
-    const first = !this.alarm, many = first ? 2 : 1;
+  /** `by`: its number, and how many it was answered with elsewhere: the same missiles for everybody. How many it is. */
+  landed(x: number, z: number, by?: { seed: number; many?: number }): number {
+    if (!this.o.iraq(x, z)) return 0; const r = by ? rng(by.seed) : this.r;
+    const first = !this.alarm, many = by?.many ?? (first ? 2 : 1);
     if (first) { this.began = this.t; this.sent = this.through = 0; this.fired.length = this.bangs.length = 0; this.told.n = ++this.n; }
-    let went = 0; for (let i = 0; i < many && this.flying < RAID.most; i++, went++) this.go(x, z, i * 2.2);
-    if (first && went) this.o.say("Iraq has fired back at Al-Bariq Air Base. The Patriots are getting ready");
+    let went = 0; for (let i = 0; i < many && this.flying < RAID.most; i++, went++) this.go(x, z, i * 2.2, r);
+    if (first && went) this.o.say("Iraq has fired back at Al-Bariq Air Base. The Patriots are getting ready"); return many;
   }
 
-  private go(x: number, z: number, late: number): void {
-    const [fx, fz] = firedFrom(x, z, this.o.iraq, this.r), from: P3 = [fx, this.o.heightAt(fx, fz) + 4, fz], a = aimPoint(this.r), to: P3 = [a[0], this.o.heightAt(a[0], a[2]), a[2]];
-    const met = [downAt(from, to, RAID.met[0]), downAt(from, to, RAID.met[1])] as const, q = this.r(), stopped = q < STOPS[0] ? 0 : this.r() < STOPS[1] ? 1 : 2, over = stopped === 2 ? RAID.time : met[stopped]!, at = this.t + late;
+  private go(x: number, z: number, late: number, r: () => number): void {
+    const [fx, fz] = firedFrom(x, z, this.o.iraq, r), from: P3 = [fx, this.o.heightAt(fx, fz) + 4, fz], a = aimPoint(r), to: P3 = [a[0], this.o.heightAt(a[0], a[2]), a[2]];
+    const met = [downAt(from, to, RAID.met[0]), downAt(from, to, RAID.met[1])] as const, q = r(), q2 = r(), stopped = q < STOPS[0] ? 0 : q2 < STOPS[1] ? 1 : 2, over = stopped === 2 ? RAID.time : met[stopped]!, at = this.t + late;
     const up = stretch(from, to, 0, RAID.burn), down = stretch(from, to, RAID.time - IN, RAID.time), m = this.o.mobile, look = { last: 40, pieces: m ? 110 : 200 };
     const free = this.spare.pop() ?? { smoke: new Trail(this.group, m, look), tail: new Trail(this.group, m, { ...look, width: 0.5, thick: 0.45 }) }; free.smoke.lay(up); free.tail.lay(down);
     const s = at - this.began, heard = { t: s + RAID.time - IN, f: stopped === 2 ? down : stretch(from, to, RAID.time - IN, over) };
-    this.all.push({ heard, from, to, at, met, stopped: stopped as 0 | 1 | 2, asked: false, up, down, ...free, mesh: null, end: at + over, hit: stopped === 2, told: false, b: null, bits: null, shock: null });
+    this.all.push({ r, wide: r() * 6.283, heard, from, to, at, met, stopped: stopped as 0 | 1 | 2, asked: false, up, down, ...free, mesh: null, end: at + over, hit: stopped === 2, told: false, b: null, bits: null, shock: null });
     this.fired.push({ t: s, f: up }, heard); this.bangs.push({ t: s, x: from[0], y: from[1], z: from[2], what: "launch" });
     if (stopped === 2) this.bangs.push({ t: s + over, x: to[0], y: to[1], z: to[2], what: "hit" });
     this.sent++; this.stats.sent++; this.ends = Math.max(this.ends, at + RAID.time + 8); this.told.quiet = this.ends - this.began;
@@ -81,8 +83,8 @@ export class Retaliation {
       const m = this.all[i]!, a = this.t - m.at;
       if (!m.asked && a > m.met[0] - WARNED && a < m.met[0]) {
         // (one that isn't going to stop it goes by, a little wide)
-        const place = (k: 0 | 1): P3 => { arcAt(m.from, m.to, m.met[k]!, P); const w = m.stopped <= k ? 0 : 85; return [P.x + w * Math.cos(k * 2 + m.at), P.y + w * 0.4, P.z + w * Math.sin(k * 2 + m.at)]; };
-        m.asked = this.o.meet([place(0), place(1)], [m.met[0] - a, m.met[1] - a]);
+        const place = (k: 0 | 1): P3 => { arcAt(m.from, m.to, m.met[k]!, P); const w = m.stopped <= k ? 0 : 85; return [P.x + w * Math.cos(k * 2 + m.wide), P.y + w * 0.4, P.z + w * Math.sin(k * 2 + m.wide)]; };
+        m.asked = this.o.meet([place(0), place(1)], [m.met[0] - a, m.met[1] - a], m.r);
         // (none of them's free in time: nothing stops this one)
         if (!m.asked && a > m.met[0] - 14) { m.asked = true; if (m.stopped < 2) { m.stopped = 2; m.hit = true; m.end = m.at + RAID.time; m.heard.f = m.down; this.bangs.push({ t: m.end - this.began, x: m.to[0], y: m.to[1], z: m.to[2], what: "hit" }); } }
       }

@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import type { Bang, DrillHeard } from "../../../engine/audio/DrillSound";
 import { ENV } from "../../env/shared";
+import { rng } from "../../kit/Kit";
 import { BASE } from "./base/layout";
 import { whereAt } from "./drill";
 import { Bits, burning, Burst, Glows, Grit, Shock, Trail } from "./drillAir";
@@ -23,8 +24,10 @@ export interface HimarsWorld {
   /** you're on foot at (x, z): thrown this way */ push(x: number, z: number, how: number): void;
   /** a flash that lights everything about, 0 … 1 */ flash(k: number): void;
 }
-interface Order { x: number; y: number; z: number; many: number; gone: number; aim: number; up: number; next: number; held: number; hits: number }
-interface Shot { f: ReturnType<typeof rocketFlight>; at: number; down: number; mesh: THREE.Object3D | null; trail: Trail; told: boolean }
+/** a salvo as the others are told of it */
+export interface Salvoed { many: number; seed: number }
+interface Order { r: () => number; seed: number; mine: boolean; x: number; y: number; z: number; many: number; gone: number; aim: number; up: number; next: number; held: number; hits: number }
+interface Shot { seed: number; mine: boolean; f: ReturnType<typeof rocketFlight>; at: number; down: number; mesh: THREE.Object3D | null; trail: Trail; told: boolean }
 interface Salvo { began: number; ends: number; heard: { n: number; t: number; sirens: []; fired: { t: number; f: Shot["f"] }[]; bangs: Bang[] } }
 
 export class Himars {
@@ -36,16 +39,17 @@ export class Himars {
   private readonly aim = { at: 0, v: 0 }; private readonly lift = { at: POD.stowed as number, v: 0 }; private idle = 0; private readonly empty = [false, false, false, false, false, false]; private kick = 0;
   private readonly group = new THREE.Group(); private readonly truck = new THREE.Group(); private asked = false; private parts: Record<"turn" | "pod" | "barrel" | "rod", THREE.Object3D> | null = null; private caps: THREE.Mesh[] = []; private holes: THREE.Mesh[] = [];
   private readonly trails: Trail[] = []; private glows: Glows | null = null; private readonly bursts: { b: Burst; bits: Bits; s: Shot | null }[] = []; private grit: Grit | null = null; private readonly shocks: Shock[] = []; private dust: HitCloud | null = null; private smoke: LaunchCloud | null = null; private rocket: THREE.Group | null = null; private readonly waits: { at: number; k: number }[] = [];
-  constructor(private readonly o: HimarsWorld) { this.group.name = "himars"; o.scene.add(this.group); this.truck.position.set(STANDS.x, BASE.y, STANDS.z); this.truck.rotation.y = STANDS.yaw; this.truck.visible = false; this.group.add(this.truck); }
+  /** `landed`: one's come down at (x, z); its own number, and whether it was sent from here */
+  constructor(private readonly o: HimarsWorld & { landed?: (x: number, z: number, seed: number, mine: boolean) => void }) { this.group.name = "himars"; o.scene.add(this.group); this.truck.position.set(STANDS.x, BASE.y, STANDS.z); this.truck.rotation.y = STANDS.yaw; this.truck.visible = false; this.group.add(this.truck); }
 
   /** its place is to be kept clear just now */
   get clearing(): boolean { return this.orders.length > 0 || this.idle > 0 && this.idle < 9; }
   /** what's flying to where, for the map */
   get marks(): { x: number; z: number }[] { return [...this.orders, ...this.shots.filter(s => this.t < s.down).map(s => ({ x: s.f.to[0], z: s.f.to[2] }))]; }
-  /** Send `many` there. The caller's made sure it's empty desert. */
-  fire(x: number, z: number): "ok" | "near" {
+  /** Send `many` there. The caller's made sure it's empty desert. `by`: another player's. */
+  fire(x: number, z: number, by?: Salvoed, seed = Math.floor(Math.random() * 0x100000000)): "ok" | "near" {
     if (Math.hypot(x - STANDS.x, z - STANDS.z) < NEAR) return "near"; const y = this.o.heightAt(x, z);
-    this.target = { x, z }; this.orders.push({ x, y, z, many: this.many, gone: 0, aim: aimFor(x, z), up: liftFor([x, y, z]), next: 0, held: 0, hits: 0 }); return "ok";
+    if (!by) this.target = { x, z }; const s = by?.seed ?? seed; this.orders.push({ r: rng(s), seed: s, mine: !by, x, y, z, many: by?.many ?? this.many, gone: 0, aim: aimFor(x, z), up: liftFor([x, y, z]), next: 0, held: 0, hits: 0 }); return "ok";
   }
   get busy(): boolean { return this.waiting || this.shots.some(s => this.t < s.down); }
   /** one's still to go */
@@ -94,12 +98,12 @@ export class Himars {
     this.idle = 0; if (!o.gone && this.empty.filter(e => !e).length < o.many) this.empty.fill(false);
     this.bring(this.lift, this.aim, o, dt);
     if (this.aim.at !== o.aim || this.lift.at !== o.up) return; o.held += dt; if (o.held < 1.1 || this.t < o.next) return;
-    const i = this.empty.indexOf(false), a = Math.random() * 6.283, r = o.gone ? 18 + Math.random() * 34 : 0, x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r, to: P3 = [x, this.o.heightAt(x, z), z], f = rocketFlight(i, o.aim, o.up, to);
+    const i = this.empty.indexOf(false), a = o.r() * 6.283, far = 18 + o.r() * 34, r = o.gone ? far : 0, x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r, to: P3 = [x, this.o.heightAt(x, z), z], f = rocketFlight(i, o.aim, o.up, to);
     let s = this.salvos.at(-1); if (!s || o.gone === 0) { s = { began: this.t, ends: 0, heard: { n: ++this.count, t: 0, sirens: [], fired: [], bangs: [] } }; this.salvos.push(s); if (this.salvos.length > 4) this.salvos.shift(); }
     const t = this.t - s.began, down = this.t + f.time; s.ends = down + KEEPS; s.heard.fired.push({ t, f }); s.heard.bangs.push({ t, x: f.from[0], y: f.from[1], z: f.from[2], what: "launch" }, { t: t + f.time, x: to[0], y: to[1], z: to[2], what: "hit" });
     const m = this.o.mobile, most = m ? 3 : 8, used = this.shots.map(q => q.trail), trail = this.trails.find(q => !used.includes(q)) ?? (this.trails.length < most ? (this.trails.push(new Trail(this.group, m)), this.trails.at(-1)!) : this.shots[0]!.trail);
     for (const q of [...this.shots]) if (q.trail === trail) { if (this.t < q.down) continue; q.mesh?.removeFromParent(); this.shots.splice(this.shots.indexOf(q), 1); }
-    trail.lay(f); this.shots.push({ f, at: this.t, down, mesh: null, trail, told: false }); this.empty[i] = true; this.kick = 1; this.stats.fired++; o.gone++; o.next = this.t + EACH; if (o.gone >= o.many) this.orders.shift();
+    trail.lay(f); this.shots.push({ seed: (o.seed + o.gone) >>> 0, mine: o.mine, f, at: this.t, down, mesh: null, trail, told: false }); this.empty[i] = true; this.kick = 1; this.stats.fired++; o.gone++; o.next = this.t + EACH; if (o.gone >= o.many) this.orders.shift();
     if (off < 1500) this.waits.push({ at: this.t + off / SOUND, k: Math.exp(-off / 260) });
     const dx = you.x - STANDS.x, dz = you.z - STANDS.z, d = Math.hypot(dx, dz), bx = -Math.sin(STANDS.yaw + o.aim), bz = -Math.cos(STANDS.yaw + o.aim); if (d < 30 && Math.abs(you.y - BASE.y) < 5 && (dx * bx + dz * bz) / (d || 1) > 0.2) this.o.push(dx / (d || 1), dz / (d || 1), 1 - d / 60);
     if (off < CLOSE) { (this.smoke ??= new LaunchCloud(this.group, m)).begin(); }
@@ -108,7 +112,7 @@ export class Himars {
   private fly(eye: THREE.Vector3, you: { x: number; y: number; z: number }): void {
     for (let i = this.shots.length; i--;) {
       const s = this.shots[i]!; if (!s.told && this.t >= s.down) {
-        s.told = true; this.stats.landed++; this.hitAt = this.t; if (s.mesh) { s.mesh.removeFromParent(); s.mesh = null; } const [x, y, z] = s.f.to, d = Math.hypot(x - eye.x, y - eye.y, z - eye.z); this.o.blast(x, y, z);
+        s.told = true; this.stats.landed++; this.hitAt = this.t; if (s.mesh) { s.mesh.removeFromParent(); s.mesh = null; } const [x, y, z] = s.f.to, d = Math.hypot(x - eye.x, y - eye.y, z - eye.z); this.o.blast(x, y, z); this.o.landed?.(x, z, s.seed, s.mine);
         if (d < 6000) this.waits.push({ at: this.t + d / SOUND, k: 2.2 * Math.exp(-d / 1100) }); const dx = you.x - x, dz = you.z - z, h = Math.hypot(dx, dz); if (h < 110) this.o.push(dx / (h || 1), dz / (h || 1), 1.4 - h / 130); if (d < 5000) { (this.dust ??= new HitCloud(this.group, this.o.mobile)).hit(x, y, z, this.t); }
       }
       if (this.t > s.down + KEEPS) { s.trail.hide(); this.shots.splice(i, 1); }

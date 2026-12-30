@@ -15,7 +15,7 @@ import { rng } from "../src/world/kit/Kit";
 const some = (n: number): Launch[] => { const r = rng(77); return Array.from({ length: n }, () => plan(r, [])!); };
 describe("the drill's clock", () => {
   it("every three minutes of the game going on, none while it's paused, never two at once", () => {
-    expect(DRILL_EVERY).toBe(180); const c = new DrillClock(), at: number[] = []; let t = 0;
+    expect(DRILL_EVERY).toBe(3600); const c = new DrillClock(180), at: number[] = []; let t = 0;
     for (; t < 1000; t += 0.1) { if (c.tick(0.1)) at.push(t); for (let k = 0; k < 3; k++) expect(c.tick(0)).toBe(false); }
     expect(at.map(q => Math.round(q))).toEqual([180, 360, 540, 720, 900]);
     // (set quicker than a drill lasts, they still wait for each other)
@@ -78,7 +78,7 @@ it("the launcher's pieces: every triangle of its model, once", () => {
 
 describe("a drill going on", () => {
   const cam = new THREE.PerspectiveCamera(60, 1.7, 0.1, 5300);
-  const world = (flying: () => Flying[] = () => []) => { const pushed: number[] = [], scene = new THREE.Scene(), d = new PatriotDrill({ scene, mobile: true, arms: { launcher: () => undefined } as unknown as Arms, flying, wind: () => ({ windX: 2, windZ: 1 }), push: (_x, _z, k) => pushed.push(k), flash: () => {} }); return { d, pushed, scene }; };
+  const world = (flying: () => Flying[] = () => []) => { const pushed: number[] = [], scene = new THREE.Scene(), d = new PatriotDrill({ scene, mobile: true, arms: { launcher: () => undefined } as unknown as Arms, flying, wind: () => ({ windX: 2, windZ: 1 }), push: (_x, _z, k) => pushed.push(k), flash: () => {} }, 180); return { d, pushed, scene }; };
   it("comes at three minutes, stops dead while the game's paused, and is all gone after", () => {
     const { d, pushed } = world(), L = LAUNCHERS[0]!; cam.position.set(L.x + 60, 24, L.z); const you = { x: L.x + 60, y: 21, z: L.z };
     for (let i = 0; i < 179 * 30; i++) d.update(1 / 30, cam, you); expect(d.now).toBeNull(); expect(d.heard).toBeNull();

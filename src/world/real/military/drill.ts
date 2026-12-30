@@ -7,7 +7,7 @@ import { BASE, BATTERY, toWorldUV } from "./base/layout";
 import { SAM } from "./patriotParts";
 
 /** how often there's a drill, and when the first is, s of the game running (EASY TO CHANGE: this one number) */
-export const DRILL_EVERY = 180;
+export const DRILL_EVERY = 3600;
 /** when each thing happens, s after the sirens begin */
 export const PLAN = { clear: 1.5, turn: 9, aimed: 24, fire: 30, second: 3.4, quiet: 42, back: 53, home: 66, reload: 84, full: 88, over: 100 } as const;
 /** how high the tubes are tipped to fire, and how far round its trailer they turn either way, rad */

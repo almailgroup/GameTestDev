@@ -39,13 +39,15 @@ sockets.on("connection", ws => {
   ws.on("message", async (data, binary) => {
     heard = Date.now();
     if (--room < 0) { if (room < -400) ws.close(4002, "too much"); return; }
-    if (binary) { if (me) session.moved(me, data); return; }
+    if (binary) { if (me && !session.moved(me, data)) session.nearby(me, data); return; }
     let m;
     try { m = JSON.parse(data.toString()); } catch { return; }
     if (!m || typeof m !== "object") return;
     if (me) {
-      if (m.t === "ping") { me.ping = Math.max(0, Math.min(9999, Math.round(Number(m.last) || 0))); line.send(JSON.stringify({ t: "pong", n: Number(m.n) || 0 })); }
+      if (m.t === "ping") { me.ping = Math.max(0, Math.min(9999, Math.round(Number(m.last) || 0))); line.send(JSON.stringify({ t: "pong", n: Number(m.n) || 0, at: Date.now() })); }
       else if (m.t === "look") session.dressed(me, m.look);
+      else if (m.t === "do") session.did(me, m.what, m.near);
+      else if (m.t === "set") session.set(me, m.key, m.value);
       return;
     }
     if (m.t !== "join" || joining) return;

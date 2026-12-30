@@ -30,11 +30,15 @@ export class SkySetting {
   private weather(): void { this.env.weather = this.kept.get("world.weather"); }
   private clouds(): void { const c = this.kept.get("graphics.clouds"); this.env.clouds.picked = c ? CLOUD_QUALITY[c] : null; }
 
+  /** told when the player's chosen another hour */
+  changed: (() => void) | null = null;
+
   /** The hour set to `h` (kept: the next visit starts there). */
   setTime(h: number): void {
     const t = ((h % 24) + 24) % 24;
     this.kept.set("world.time", t);
     this.env.timeOfDay = t;
+    this.changed?.();
   }
 
   /** The page's going away: a player who chose the hour comes back to the hour they left. */

@@ -49,7 +49,7 @@ export interface LiveOptions {
   /** something else has the action button just now (a door, a car to get into, the ferry) */
   busy: () => boolean;
   sky: { timeOfDay: number; readonly dayMinutes: number; readonly weather: string; readonly night: number };
-  setWeather: (name: string) => void;
+  setWeather: (name: string) => void; weatherShared?: () => boolean;
   mark: { get: () => (Spot & { name: string }) | null; set: (d: (Spot & { name: string }) | null) => void };
   teleport: (x: number, z: number, name: string) => Promise<void>;
   loud: () => Loudness;
@@ -266,6 +266,7 @@ export class LiveWorld implements ServicesWorld {
 
   mark(to: (Spot & { name: Text }) | null): void { this.o.mark.set(to && { x: to.x, z: to.z, name: this.o.say(to.name) }); }
   marked(): (Spot & { name: string }) | null { return this.o.mark.get(); }
+  weatherShared(): boolean { return this.o.weatherShared?.() ?? false; }
   weather(): string { return this.o.sky.weather; }
   setWeather(name: string): void { this.o.setWeather(name); }
   setEnergy(k: number): void {

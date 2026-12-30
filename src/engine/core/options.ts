@@ -248,6 +248,9 @@ export class Options {
     if (this.get(name) !== was) this.tell(name);
   }
 
+  /** What it is for now, whatever's kept (the whole session's weather): nobody's told, nothing's kept. */
+  forNow<K extends OptionName>(name: K, value: OptionValues[K]): void { const v = SPEC[name][1](value); if (v !== undefined) this.visit.set(name, v); }
+
   /** The hour as it is, kept for the next visit where the player chose one (what the address says for this visit isn't theirs). */
   keepTime(hour: number): void {
     if (this.visit.has("world.time") || !this.set_.has("world.time") || !(hour >= 0 && hour <= 24)) return;

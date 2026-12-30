@@ -3,6 +3,7 @@
  * grey box at the side with the game going on behind it (Y), and the same in the menu. The missiles go where the drill's go: empty sky over
  * empty desert.
  */
+import { rng } from "../../kit/Kit";
 import type { Launch } from "./drill";
 import { DRILL_EVERY, LAUNCHERS, meeting, PLAN } from "./drill";
 import type { PatriotDrill } from "./PatriotDrill";
@@ -10,47 +11,55 @@ import type { Entry } from "../../../playground/ui/menuModel";
 
 export type Said = "ok" | "far";
 /** what the drill by itself can be set to, s (0: off) */
-export const EVERY = [0, 180, 300, 600, 1800] as const;
-export const everyName = (s: number): string => (s ? `Every ${s / 60} min` : "Off");
+export const EVERY = [0, 180, 600, 1800, 3600] as const;
+export const everyName = (s: number): string => (!s ? "Off" : s === 3600 ? "Every hour" : `Every ${s / 60} min`);
 export const WORDS: Record<Exclude<Said, "ok">, string> = { far: "Too far from the air base to see a launch. Go closer first" };
 
 /** Several drills at once, all five launchers if you like, each again as soon as it's fired: the first of them has the clock too. */
+/** a launch as the others are told of it: the same missiles go up for everybody */
+export interface By { many: 1 | 2; seed: number }
+export interface Told { launched(site: string, by: By): void; calledBack(site: string): void; every: number }
+export const newSeed = (): number => Math.floor(Math.random() * 0x100000000);
+
 export class Battery {
+  /** playing online: who's told, and how often the whole session has its drill */
+  told: Told | null = null;
   many: 1 | 2 = 2;
   /** asked for again while it was still firing: next */
-  private readonly next = new Set<string>();
+  private readonly next = new Map<string, By>();
   constructor(readonly all: readonly PatriotDrill[]) { all[0]!.taken = s => all.some(d => d !== all[0] && d.site === s); }
   /** the sirens are going already (the base is being fired at) */
   alarm: () => boolean = () => false;
   private on(site: string): PatriotDrill | undefined { return this.all.find(d => d.site === site); }
-  get every(): number { const e = this.all[0]!.clock.every; return Number.isFinite(e) ? e : 0; }
-  set every(s: number) { this.all[0]!.clock.set(s || Infinity); }
+  get every(): number { if (this.told) return this.told.every; const e = this.all[0]!.clock.every; return Number.isFinite(e) ? e : 0; }
+  set every(s: number) { if (this.told) this.told.every = s; else this.all[0]!.clock.set(s || Infinity); }
   get now(): Launch | null { return this.all.find(d => d.now)?.now ?? null; }
   about(x: number, z: number): boolean { return this.all.some(d => d.about(x, z)); }
   clearing(site: string): boolean { return this.all.some(d => d.clearing === site); }
   begin(): void { this.all[0]!.begin(); }
 
-  launch(site: string): Said {
-    if (this.all[0]!.tooFar) return "far"; const was = this.on(site);
-    if (was && !was.allFired) { if (!was.recall) this.next.add(site); return "ok"; }
+  /** `by`: somebody else's, or one that's waited; else it's yours, and the others are told */
+  launch(site: string, by?: By): Said {
+    if (this.all[0]!.tooFar) return "far"; if (!by) { by = { many: this.many, seed: newSeed() }; this.told?.launched(site, by); } const was = this.on(site);
+    if (was && !was.allFired) { if (!was.recall) this.next.set(site, by); return "ok"; }
     // (a place for it: a free one, or that of the launch that's longest over)
     const into = (d: PatriotDrill) => d.into ?? 0, rest = this.all.slice(1), d = rest.find(q => !q.now) ?? [...rest, this.all[0]!].filter(q => q !== was && q.allBurst).sort((a, b) => into(b) - into(a))[0] ?? (was?.allBurst ? was : null);
-    if (!d) { this.next.add(site); return "ok"; }
-    const loud = !this.alarm() && !this.all.some(q => q !== d && q.now && into(q) < PLAN.quiet), on = was?.handOver() ?? null; return d.launch(site, this.many, on, loud);
+    if (!d) { this.next.set(site, by); return "ok"; }
+    const loud = !this.alarm() && !this.all.some(q => q !== d && q.now && into(q) < PLAN.quiet), on = was?.handOver() ?? null; return d.launch(site, by.many, on, loud, rng(by.seed));
   }
   /** Two sent up to meet something coming down on the base: from whichever launcher's free and can be there. False: none is. (From too far to see any of it: they're taken to have gone.) */
-  meet(to: Parameters<typeof meeting>[1], at: Parameters<typeof meeting>[2]): boolean {
+  meet(to: Parameters<typeof meeting>[1], at: Parameters<typeof meeting>[2], r: () => number = Math.random): boolean {
     if (this.all[0]!.tooFar) return true; const d = this.all.slice(1).find(q => !q.now); if (!d) return false;
-    for (const l of LAUNCHERS.filter(q => !this.on(q.name)).sort(() => Math.random() - 0.5)) { const m = meeting(l.name, to, at); if (m && d.meet(m.launch, m.fires)) return true; }
+    for (const l of LAUNCHERS.map(q => ({ q, k: r() })).filter(o => !this.on(o.q.name)).sort((a, b) => a.k - b.k).map(o => o.q)) { const m = meeting(l.name, to, at); if (m && d.meet(m.launch, m.fires)) return true; }
     return false;
   }
   /** once a frame: what's been asked for meanwhile */
-  tick(): void { for (const s of [...this.next]) { const d = this.on(s); if (!d || d.allFired) { this.next.delete(s); this.launch(s); } } }
+  tick(): void { for (const [s, by] of [...this.next]) { const d = this.on(s); if (!d || d.allFired) { this.next.delete(s); this.launch(s, by); } } }
   random(): Said {
     const free = LAUNCHERS.filter(l => { const d = this.on(l.name); return !d || d.allFired; }), of = free.length ? free : LAUNCHERS; return this.launch(of[Math.floor(Math.random() * of.length)]!.name);
   }
   /** call one back that hasn't fired yet. True: it was. */
-  cancel(site: string): boolean { return this.on(site)?.cancel() ?? false; }
+  cancel(site: string, theirs = false): boolean { const did = this.on(site)?.cancel() ?? false; if (did && !theirs) this.told?.calledBack(site); return did; }
   /** what it says beside a launcher */
   state(site: string): string {
     const d = this.on(site), t = d?.into ?? null; if (!d || t === null) return "Ready"; if (d.back) return "Standing down";

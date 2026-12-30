@@ -115,6 +115,8 @@ export interface ServicesWorld {
 
   /** the weather now, and setting it (the forecast's plan) */
   weather(): string;
+  /** the weather's the whole session's (playing online): it's left as it is */
+  weatherShared?(): boolean;
   setWeather(name: string): void;
 
   /** What food does: how much quicker sprinting and swimming are (1: ordinary). */

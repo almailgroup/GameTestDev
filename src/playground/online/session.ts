@@ -13,6 +13,13 @@ export interface SessionOptions { address: string; pass: () => Promise<string | 
 /** Being in the one session there is: joined, told of the others, and joined again if the line drops. */
 export class OnlineSession {
   readonly mates = new Map<number, Mate>();
+  /** what the whole session has in common, each since when (the server's clock, ms) */
+  readonly world: Record<string, { value: unknown; at: number } | undefined> = {};
+  /** the server passes on what's done, too (an older one doesn't) */
+  shares = false;
+  /** told of what another's done, and of something in common changed */
+  onDo: (what: Record<string, unknown>, at: number, from: Mate | null) => void = () => {}; onWorld: (key: string) => void = () => {}; onJoined: () => void = () => {};
+  private readonly offs: { took: number; off: number }[] = []; private off = 0;
   where: Where = "joining"; most = 48; ping = 0; id = 0;
   private line: Line | null = null; private wait = 0; private tries = 0; private sent = -1e9; private pinged = -1e9; private n = 0; private readonly asked = new Map<number, number>(); private heard = 0; private worn = ""; private gone = false;
   private readonly now: () => number;
@@ -35,15 +42,27 @@ export class OnlineSession {
   private end(code: number): void { this.where = "over"; this.wait = Infinity; this.o.say(OVER[code]!); }
   private mate(p: { id: number; name: string; ping?: number; look?: string }): void { this.mates.set(p.id, { id: p.id, name: String(p.name).slice(0, 24), ping: Number(p.ping) || 0, look: typeof p.look === "string" ? p.look : "", track: new Track() }); }
   private told(text: string): void {
-    let m: { t?: string; id: number; most: number; players: Mate[]; player: Mate; look: string; of: [number, number][]; n: number };
+    let m: { t?: string; at?: number; world?: Record<string, { value: unknown; at: number }>; from: number; what: Record<string, unknown>; key: string; value: unknown; id: number; most: number; players: Mate[]; player: Mate; look: string; of: [number, number][]; n: number };
     try { m = JSON.parse(text) as typeof m; } catch { return; }
-    if (m.t === "welcome") { this.where = "in"; this.tries = 0; this.id = m.id; this.most = m.most; this.mates.clear(); m.players.forEach(p => this.mate(p)); this.pinged = -1e9; this.o.say(m.players.length ? `You're online with ${m.players.length} other${m.players.length > 1 ? "s" : ""}` : "You're online. Nobody else is here yet"); }
+    if (m.t === "welcome") { this.where = "in"; this.tries = 0; this.id = m.id; this.most = m.most; this.mates.clear(); m.players.forEach(p => this.mate(p)); this.pinged = -1e9; this.shares = !!m.world; for (const k of Object.keys(this.world)) delete this.world[k]; Object.assign(this.world, m.world); this.offs.length = 0; if (m.at) this.off = m.at - this.now(); this.onJoined(); this.o.say(m.players.length ? `You're online with ${m.players.length} other${m.players.length > 1 ? "s" : ""}` : "You're online. Nobody else is here yet"); }
     else if (m.t === "in") { this.mate(m.player); this.o.say(`${this.mates.get(m.player.id)!.name} joined`); }
     else if (m.t === "out") { const p = this.mates.get(m.id); this.mates.delete(m.id); if (p) this.o.say(`${p.name} left`); }
     else if (m.t === "look") { const p = this.mates.get(m.id); if (p) p.look = String(m.look); }
     else if (m.t === "pings") for (const [id, ms] of m.of) { const p = this.mates.get(id); if (p) p.ping = ms; }
-    else if (m.t === "pong") { const at = this.asked.get(m.n); this.asked.delete(m.n); if (at !== undefined) { const ms = this.now() - at; this.ping = this.ping ? this.ping + (ms - this.ping) * 0.4 : ms; } }
+    else if (m.t === "do") { if (m.what && typeof m.what === "object") this.onDo(m.what, Number(m.at) || this.clock, this.mates.get(m.from) ?? null); }
+    else if (m.t === "world") { this.world[m.key] = { value: m.value, at: Number(m.at) || this.clock }; this.onWorld(m.key); }
+    else if (m.t === "pong") { const at = this.asked.get(m.n); this.asked.delete(m.n); if (at !== undefined) { const ms = this.now() - at; if (m.at) this.timed(ms, m.at - at - ms / 2); this.ping = this.ping ? this.ping + (ms - this.ping) * 0.4 : ms; } }
   }
+  /** (the quickest answers say best what the server's clock is) */
+  private timed(took: number, off: number): void { this.offs.push({ took, off }); if (this.offs.length > 12) this.offs.shift(); this.off = this.offs.reduce((a, b) => (b.took < a.took ? b : a)).off; }
+  /** the server's clock, ms: the same for everybody */
+  get clock(): number { return this.now() + this.off; }
+  /** in the session, with a server that passes on what's done */
+  get together(): boolean { return this.where === "in" && this.shares; }
+  /** Tell the others of something done here (`near`: only those this near, m). */
+  do(what: Record<string, unknown>, near?: number): void { if (this.together) this.line?.send(JSON.stringify({ t: "do", what, near })); }
+  /** Something in common, changed here. */
+  set(key: string, value: unknown): void { if (!this.together) return; this.world[key] = { value, at: this.clock }; this.line?.send(JSON.stringify({ t: "set", key, value })); }
   /** Once a frame, paused or not: `me`, asked when it's time to tell the others again. */
   update(me: () => Told): void {
     const now = this.now(), line = this.line;

@@ -141,6 +141,7 @@ export class Weather extends Service {
   }
 
   override tick(dt: number): void {
+    if (this.s.world.weatherShared?.()) { this.set = ""; return; }
     if (!this.saved.auto || (this.look -= dt) > 0) return;
     this.look = 2;
     const { clock, world, notices } = this.s, w = world.weather();

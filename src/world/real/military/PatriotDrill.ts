@@ -76,10 +76,12 @@ export class PatriotDrill {
   /** s till it fires */
   get wait(): number { return Math.max(0, PLAN.fire - (this.into ?? 0)) / this.haste; }
   /** Fire that launcher's, one missile or two. */
-  launch(site: string, many: number, on: { again: Launch; into: number } | null = null, loud = true): "ok" | "far" {
-    if (this.tooFar) return "far"; const l = plan(Math.random, [], site, many, on?.again)!;
+  launch(site: string, many: number, on: { again: Launch; into: number } | null = null, loud = true, r: () => number = Math.random): "ok" | "far" {
+    if (this.tooFar) return "far"; const l = plan(r, [], site, many, on?.again)!;
     this.end(); this.begun(l); this.haste = HASTE; this.asked = true; this.quick = !!on; if (!loud) this.told_.sirens = []; this.clock.go(on?.into ?? 0); return "ok";
   }
+  /** The whole session's drill: the same for everybody by `r`. */
+  drill(r: () => number): void { if (this.tooFar) return; const l = plan(r, []); if (!l || this.taken?.(l.site)) return; this.end(true); this.begun(l); this.clock.go(0); }
   /** Sent up to meet something coming down on the base (raid.ts): it's fired in `fires` s. */
   meet(l: Launch, fires: number): boolean {
     if (this.tooFar) return false; this.end(); this.begun(l); this.asked = true; this.haste = Math.max(1, (PLAN.fire - 1) / Math.max(1, fires - 1)); this.told_.sirens = []; this.clock.go(0); return true;

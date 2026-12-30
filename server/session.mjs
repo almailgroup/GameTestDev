@@ -11,6 +11,10 @@ export const STATE = 40;
 export const SNAPSHOT = 2;
 /** those nearer than this are told of at every turn, the rest once a second: m */
 export const NEAR = 1500;
+/** what else is passed on as it came, to those near: the first byte of it (the game says what's in it), and the most of it, bytes */
+export const NEARBY = 3, NEARBY_MOST = 6000;
+/** what the whole session has in common (the hour and weather, how often there's a drill): each kept, and told to whoever comes */
+export const SHARED = ["sky", "every"];
 /** turns a second */
 export const TURNS = 15;
 
@@ -18,6 +22,8 @@ export class Session {
   /** @type {Map<number, any>} */
   players = new Map();
   turn = 0;
+  /** what's in common, and since when (the server's clock) */
+  world = {};
 
   get size() { return this.players.size; }
 
@@ -32,7 +38,7 @@ export class Session {
     let id = 1;
     while (this.players.has(id)) id++;
     const p = { id, line, user: who.user, name: who.name, look: typeof who.look === "string" ? who.look.slice(0, 1500) : "", ping: 0, state: null, x: 0, z: 0, fresh: false };
-    line.send(JSON.stringify({ t: "welcome", id, most: MOST, players: [...this.players.values()].map(q => this.card(q)) }));
+    line.send(JSON.stringify({ t: "welcome", id, at: Date.now(), world: this.world, most: MOST, players: [...this.players.values()].map(q => this.card(q)) }));
     this.players.set(id, p);
     this.tell({ t: "in", player: this.card(p) }, id);
     return p;
@@ -40,6 +46,8 @@ export class Session {
 
   leave(id) {
     if (this.players.delete(id)) this.tell({ t: "out", id });
+    // (the next to come begin afresh)
+    if (!this.players.size) this.world = {};
   }
 
   card(p) { return { id: p.id, name: p.name, ping: p.ping, look: p.look }; }
@@ -52,6 +60,28 @@ export class Session {
     if (![x, y, z].every(v => Number.isFinite(v) && Math.abs(v) < 150000)) return false;
     p.state = b; p.x = x; p.z = z; p.fresh = true;
     return true;
+  }
+
+  /** something done that the others are to see as well (a rocket sent, a shot): passed on as it is, with who and when; `near`: only to those this near, m */
+  did(p, what, near) {
+    if (!what || typeof what !== "object" || JSON.stringify(what).length > 1200) return;
+    const s = JSON.stringify({ t: "do", from: p.id, at: Date.now(), what }), far = Number(near) > 0 ? Number(near) ** 2 : Infinity;
+    for (const q of this.players.values()) if (q !== p && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < far) q.line.send(s);
+  }
+
+  /** something the whole session has in common, changed */
+  set(p, key, value) {
+    if (!SHARED.includes(key) || value === undefined || JSON.stringify(value).length > 300) return;
+    this.world[key] = { value, at: Date.now() };
+    this.tell({ t: "world", from: p.id, key, ...this.world[key] }, p.id);
+  }
+
+  /** what goes on round a player (traffic, people), for those near them */
+  nearby(p, /** @type {Buffer} */ b) {
+    if (b[0] !== NEARBY || b.length < 2 || b.length > NEARBY_MOST) return;
+    const out = Buffer.allocUnsafe(b.length + 1);
+    out[0] = NEARBY; out[1] = p.id; b.copy(out, 2, 1);
+    for (const q of this.players.values()) if (q !== p && (q.x - p.x) ** 2 + (q.z - p.z) ** 2 < NEAR * NEAR) q.line.send(out);
   }
 
   /** new clothes */
