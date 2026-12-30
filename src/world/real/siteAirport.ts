@@ -29,7 +29,7 @@ import { HANGARS_EAST, HANGARS_NORTH, HANGARS_STEP, T1, T1_PARK, T2, T2_MID, T3,
 
 type V3 = [number, number, number];
 type Steps = Generator<void, void, unknown>;
-type Shape = { night?: number; gloss?: number; both?: boolean; crown?: number };
+type Shape = { night?: number; gloss?: number; both?: boolean; crown?: number; grain?: "slab" };
 const WHITE = "#f1efe9", CREAM = "#ece3cf", SAND = "#d9cbaf", STONE = "#cbbb9b", GLASS = "#3f6277", FRAME = "#c4c9cc", STEEL = "#9aa1a5", DARK = "#4a5054", CONC = "#bdb7aa", LAMP = "#fff1d4";
 const GLAZING: Shape = { gloss: 0.85, night: 0.5 };
 
@@ -65,6 +65,21 @@ function skin(k: Kit, nu: number, nv: number, at: (i: number, j: number) => V3, 
     if (up !== !!o.under) idx.push(a, b, c, a, c, d); else idx.push(a, c, b, a, d, c);
   }
   k.mesh(pos, nor, cols, fx, idx);
+}
+
+/** paving over the ground from corner to corner of a frame (`at`), `up` over what `y` says there is, walked on as it's drawn: its squares left out where a road runs, a kerb's face round it */
+function paved(k: Kit, c: SiteCtx, at: (u: number, v: number) => P2, [u0, u1]: readonly [number, number], [v0, v1]: readonly [number, number], y: (u: number, v: number) => number, col: string, cell = 4): void {
+  const nu = Math.max(1, Math.round((u1 - u0) / cell)), nv = Math.max(1, Math.round((v1 - v0) / cell)), P = (i: number, j: number): V3 => { const u = u0 + (u1 - u0) * i / nu, v = v0 + (v1 - v0) * j / nv, p = at(u, v); return [p[0], y(u, v), p[1]]; }, W = new THREE.Vector3();
+  const has = Array.from({ length: nu * nv }, (_, n) => { const p = at(u0 + (u1 - u0) * (n % nu + 0.5) / nu, v0 + (v1 - v0) * (Math.floor(n / nu) + 0.5) / nv); return !c.onRoad(p[0], p[1], Math.max((u1 - u0) / nu, (v1 - v0) / nv) * 0.6); }), is = (i: number, j: number): boolean => i >= 0 && j >= 0 && i < nu && j < nv && has[j * nu + i]!;
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+    if (!is(i, j)) continue;
+    const a = P(i, j), b = P(i + 1, j), d = P(i + 1, j + 1), e = P(i, j + 1);
+    face(k, a, b, d, e, [0, 1, 0], col, { grain: "slab" });
+    // (its faces up, for whoever walks on it)
+    const up = (b[2] - a[2]) * (e[0] - a[0]) - (b[0] - a[0]) * (e[2] - a[2]) > 0, q = up ? [a, b, d, a, d, e] : [a, d, b, a, e, d]; if (c.floor) for (const p of q) { k.toWorld(...p, W); c.floor.push(W.x, W.y, W.z); }
+    const m: V3 = [(a[0] + d[0]) / 2, 0, (a[2] + d[2]) / 2];
+    for (const [s, t, on] of [[a, b, is(i, j - 1)], [b, d, is(i + 1, j)], [d, e, is(i, j + 1)], [e, a, is(i - 1, j)]] as const) if (!on) face(k, [s[0], s[1] - 0.6, s[2]], [t[0], t[1] - 0.6, t[2]], t, s, [(s[0] + t[0]) / 2 - m[0], 0, (s[2] + t[2]) / 2 - m[2]], CONC);
+  }
 }
 
 /** glass between fins, a floor's line every `floor` m, on a low plinth: round an outline from the ground to y */
@@ -552,6 +567,12 @@ function* terminal4(k: Kit, c: SiteCtx): Steps {
   });
   for (const s of [-1, 1]) { const p = at(s * (X - 0.5), Z - 2.5); k.solid(p[0], p[1], 1.4, 7.4, F - 1, F + 15, yaw); }
   yield;
+  // ---- paving: a fall from the doors to the kerb, the island over the road, and along both end walls ----
+  const lie = (u: number, v: number): number => { const p = at(u, v); return c.ground(p[0], p[1]); };
+  paved(k, c, at, [-X - 1, X + 1], [Z - 6, Z + 10], (u, v) => { const t = Math.max(0, (v - Z) / 10); return (F - 0.02) * (1 - t) + (lie(u, v) + 0.13) * t; }, "#b9b3a6"); yield;
+  paved(k, c, at, [-X + 8, X - 8], [Z + 14.5, Z + 28.5], (u, v) => lie(u, v) + 0.13, "#aea797", 3.5); yield;
+  paved(k, c, at, [-X - 12, -X + 0.2], [4 - Z, Z + 9], (u, v) => lie(u, v) + 0.1, "#b3ac9e"); paved(k, c, at, [X - 0.2, X + 24], [4 - Z, Z + 9], (u, v) => lie(u, v) + 0.1, "#b3ac9e");
+  yield;
   // ---- the dark pillars along the kerb, wider at the head, its name on the two at the ends ----
   for (const [x, z, tall] of [[X - 16, Z + 18, 12.5], [16 - X, Z + 18, 12.5], [X - 60, Z + 9.5, 5], [-36, Z + 9.5, 5], [60 - X, Z + 9.5, 5], [40, Z + 9.5, 5]] as const) {
     let p = at(x, z); for (let d = 0; d < 14 && c.onRoad(p[0], p[1], 2.2); d++) p = at(x + (d % 2 ? -d : d), z + (tall > 6 ? d * 0.8 : -d * 0.3)); if (c.onRoad(p[0], p[1], 1.6)) continue;
@@ -624,7 +645,7 @@ function* terminal5(k: Kit, c: SiteCtx): Steps {
     k.box(0, -1.5, 0, blk + 1.6, 20.7, blk + 1.6, "#807d77"); k.box(0, 19.2, 0, blk + 1.2, 0.5, blk + 1.2, "#6d6a65"); k.solid(0, 0, blk + 1.6, blk + 1.6, -1.5, 19);
     k.lod(1); for (let y = 1.1; y < 19; y += 1.2) for (let q = 0; q < 4; q++) k.place(0, 0, 0, q * Math.PI / 2, () => k.box(0, y, blk / 2 + 0.8, blk + 1.62, 0.04, 0.03, "#6f6c67")); k.lod(0);
   });
-  const name = (p: P2, y: number, turn: number, d: number, w: number): void => { k.place(p[0] + Math.sin(turn) * d, 0, p[1] + Math.cos(turn) * d, turn, () => k.sign(0, y, 0, w, w * 0.36, { ar: "طيران الجزيرة", en: "Jazeera Airways", style: "shop", bg: "#807d77", fg: "#ffffff" }, { night: 0.22, thick: 0.15 })); };
+  const name = (p: P2, y: number, turn: number, d: number, w: number): void => { k.place(p[0] + Math.sin(turn) * d, 0, p[1] + Math.cos(turn) * d, turn, () => k.sign(0, y, 0, w, w * 0.36, { ar: "طيران الجزيرة", en: "Jazeera Airways", style: "shop", bg: "#807d77", fg: "#ffffff" }, { night: 0.42, thick: 0.15 })); };
   name(e, F + 14.4, yaw, blk / 2 + 0.95, 8.4); name(e, F + 14.4, yne, blk / 2 + 0.95, 8.4);
   // (the slot of dark glass beside it, floor to roof)
   for (const [p, turn] of [[mix(corner, east, 11.6 / dist(east, corner)), yne], [mix(corner, west, 11.6 / dist(west, corner)), yaw]] as const) k.place(p[0], F, p[1], turn, () => k.box(0, 0, 0.1, 1.8, 14.4, 0.3, "#22313b", GLAZING));
@@ -636,7 +657,7 @@ function* terminal5(k: Kit, c: SiteCtx): Steps {
     for (const x of [-7.9, 7.9]) { k.box(x, -0.8, 3.7, 0.5, 5.4, 0.5, "#55585a"); k.solid(x, 3.7, 0.5, 0.5, -0.8, 4.6); }
     for (const x of [-3.6, 3.6]) { k.box(x, 0, 0.3, 4.6, 3.1, 0.2, "#3a4146"); k.box(x, 0.05, 0.42, 4, 2.8, 0.06, "#8fb4c4", { gloss: 0.9, night: 0.9 }); }
     k.sign(0, 5.05, 4.32, 9, 1.15, { ar: n === 1 ? "المغادرون · مبنى الركاب 5" : "القادمون · مبنى الركاب 5", en: n === 1 ? "Departures · Terminal 5" : "Arrivals · Terminal 5", style: "neon", bg: "#22313b", fg: "#ffffff" }, { night: 1, thick: 0.2 });
-    if (n === 1) k.sign(0, 10.4, 0.3, 11, 3.6, { ar: "طيران الجزيرة", en: "Jazeera Airways", style: "shop", bg: "#8d8a84", fg: "#ffffff" }, { night: 0.22, thick: 0.15 });
+    if (n === 1) k.sign(0, 10.4, 0.3, 11, 3.6, { ar: "طيران الجزيرة", en: "Jazeera Airways", style: "shop", bg: "#8d8a84", fg: "#ffffff" }, { night: 0.42, thick: 0.15 });
   });
   // (the white roof of its hall between the two strips of plant)
   const a = own(c, px(1112, 278, 1168, 250, 1222, 372, 1168, 398));
