@@ -48,21 +48,37 @@ export class PatriotDrill {
   /** s into the drill that's on (null: none) */
   get into(): number | null { return this.now ? this.clock.into : null; }
   /** the launcher whose place is to be kept clear just now */
-  get clearing(): string | null { const t = this.into; return this.now && t !== null && t > PLAN.clear && t < PLAN.home ? this.now.site : null; }
+  get clearing(): string | null { const t = this.into; return this.now && !this.gone && t !== null && t > PLAN.clear && t < PLAN.home ? this.now.site : null; }
   /** Is it on, for somebody at (x, z)? (the word on the area's bar) */
   about(x: number, z: number): boolean { const t = this.into; return t !== null && t < PLAN.home && Math.hypot(x - BASE.x, z - BASE.z) < 5000; }
   /** Begin one now (for a look). */
   begin(): void { this.end(); if (!Number.isFinite(this.clock.every)) this.clock.set(180); this.clock.next(); }
 
+  /** another has its launcher now: only its missiles and their smoke are left of it */
+  private gone = false; /** it begins already raised */ private quick = false;
+  /** what the others have taken (the drill by itself leaves them be) */
+  taken: ((site: string) => boolean) | null = null;
+  /** its launcher, as long as it has it */
+  get site(): string | null { return this.now && !this.gone ? this.now.site : null; }
+  get allFired(): boolean { return !!this.now && this.shots.every(s => s.fired !== null); }
+  get allBurst(): boolean { return !!this.now && this.shots.every(s => s.burst !== null); }
+  /** can it still be called back? */
+  get recall(): boolean { return !!this.now && !this.quick && !this.back && !this.gone && this.shots.every(s => s.fired === null) && (this.into ?? 99) < PLAN.fire; }
+  /** The launcher given up to the next launch from it: that one, and how far into it to begin, for the tubes to go on from where they are. */
+  handOver(): { again: Launch; into: number } | null {
+    const l = this.now, t = this.into; if (!l || t === null || t >= PLAN.home) { this.letGo(); return null; }
+    this.letGo(); return { again: l, into: t < PLAN.back ? PLAN.fire - 3 : PLAN.turn + (PLAN.aimed - 1.5 - PLAN.turn) * (1 - (t - PLAN.back) / (PLAN.home - PLAN.back)) };
+  }
+  private letGo(): void { this.gone = true; if (this.rig) this.rig.group.visible = false; }
   /** s till it fires */
   get wait(): number { return Math.max(0, PLAN.fire - (this.into ?? 0)) / this.haste; }
   /** Fire that launcher's, one missile or two. */
-  launch(site: string, many: number): "ok" | "far" {
-    if (this.tooFar) return "far"; const l = plan(Math.random, [], site, many)!;
-    this.end(); this.begun(l); this.haste = HASTE; this.asked = true; this.clock.go(); return "ok";
+  launch(site: string, many: number, on: { again: Launch; into: number } | null = null, loud = true): "ok" | "far" {
+    if (this.tooFar) return "far"; const l = plan(Math.random, [], site, many, on?.again)!;
+    this.end(); this.begun(l); this.haste = HASTE; this.asked = true; this.quick = !!on; if (!loud) this.told_.sirens = []; this.clock.go(on?.into ?? 0); return "ok";
   }
   /** Call it back, if nothing's been fired: it turns home again. */
-  cancel(): boolean { if (!this.now || this.back || this.shots.some(s => s.fired !== null) || (this.into ?? 99) >= PLAN.fire) return false; this.back = true; return true; }
+  cancel(): boolean { if (!this.recall) return false; this.back = true; return true; }
   /** (as far as was known last: nothing of it could be seen from there) */
   tooFar = false;
 
@@ -80,16 +96,16 @@ export class PatriotDrill {
 
   private start(tooFar: boolean): void {
     this.end(true); if (tooFar) { this.clock.drop(); return; }
-    const l = plan(Math.random, this.o.flying()); if (!l) { this.clock.drop(); this.stats.dropped++; return; }
+    const l = plan(Math.random, this.o.flying()); if (!l || this.taken?.(l.site)) { this.clock.drop(); this.stats.dropped++; return; }
     this.begun(l);
   }
   private begun(l: Launch): void {
-    this.haste = 1; this.back = this.asked = false; this.now = l; this.stats.drills++; this.shots = l.shots.map(f => ({ f, tube: f.tube, fired: null, burst: null, mesh: null }));
+    this.haste = 1; this.back = this.asked = this.gone = this.quick = false; this.now = l; this.stats.drills++; this.shots = l.shots.map(f => ({ f, tube: f.tube, fired: null, burst: null, mesh: null }));
     if (!this.glows) { const m = this.o.mobile; this.glows = new Glows(this.group); this.trails = [new Trail(this.group, m), new Trail(this.group, m)]; this.bursts = [new Burst(this.group, m), new Burst(this.group, m)]; }
     const by = LAUNCHERS.map(q => ({ x: q.x, z: q.z })), here = LAUNCHERS.findIndex(q => q.name === l.site); this.told_.sirens = [by[here]!, ...SIRENS.map(([u, v]) => { const [x, z] = toWorldUV(u, v); return { x, z }; })]; this.told_.n++;
   }
   private end(keep = false): void {
-    if (this.now && this.rig) { this.rig.group.visible = false; const s = this.o.arms.launcher(this.now.site); if (s) s.away = false; }
+    if (this.now && this.rig && !this.gone) { this.rig.group.visible = false; const s = this.o.arms.launcher(this.now.site); if (s) s.away = false; }
     for (const s of this.shots) s.mesh?.removeFromParent(); this.shots = []; this.fired.length = this.bangs.length = 0; this.now = null; this.heard = null; for (const q of [...this.trails, ...this.bursts]) q.hide(); this.glows?.begin(1); this.glows?.done(); if (this.smoke) this.smoke.mesh.visible = false; this.group.visible = false; if (!keep) this.clock.drop();
   }
 
@@ -125,7 +141,7 @@ export class PatriotDrill {
 
   // ---- what's seen -----------------------------------------------------------------------------------------
   private launcher(l: Launch, t: number, near: number): void {
-    const s = this.o.arms.launcher(l.site); if (!s?.group) return; const seen = near < 2400; if (!seen && !this.rig?.ready) return;
+    if (this.gone) return; const s = this.o.arms.launcher(l.site); if (!s?.group) return; const seen = near < 2400; if (!seen && !this.rig?.ready) return;
     const rig = this.rig ??= new SamRig(this.o.mobile); if (!rig.group.parent) this.group.add(rig.group);
     if (!rig.build(s.group)) return; rig.group.matrix.copy(s.m); rig.group.visible = seen; s.away = seen;
     // (it rocks back on its springs as one goes)

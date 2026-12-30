@@ -76,12 +76,13 @@ export function clearOf(f: Flight, all: Iterable<Flying>, wait: number): boolean
   return true;
 }
 
+/** (`again`: the launcher's still up from that one, and fires the same way, at a point near its own) */
 /** A drill: one launcher, one missile or two, a point of the sky for each. Null: nowhere's clear just now (there's none this time). */
-export function plan(r: () => number, flying: readonly Flying[], site?: string, many?: number): Launch | null {
+export function plan(r: () => number, flying: readonly Flying[], site?: string, many?: number, again?: Launch): Launch | null {
   const may = site ? LAUNCHERS.filter(l => l.name === site) : LAUNCHERS; if (!may.length) return null;
   for (let go = 0; go < 14; go++) {
-    const L = may[Math.floor(r() * may.length)]!, S = SKIES[r() < 0.6 ? 0 : 1]!, a = r() * 2 * Math.PI, d = Math.sqrt(r()) * S[2], X = S[0] + Math.sin(a) * d, Z = S[1] + Math.cos(a) * d, Y = HIGH[0] + r() * (HIGH[1] - HIGH[0]);
-    const aim = Math.max(-ROUND, Math.min(ROUND, wrap(Math.atan2(X - L.x, Z - L.z) - L.yaw))), two = many ? many > 1 : r() < 0.5, shots: Flight[] = [];
+    const L = may[Math.floor(r() * may.length)]!, S = SKIES[r() < 0.6 ? 0 : 1]!, a = r() * 2 * Math.PI, d = Math.sqrt(r()) * S[2], X = again ? again.shots[0]!.to[0] + (r() - 0.5) * 900 : S[0] + Math.sin(a) * d, Z = again ? again.shots[0]!.to[2] + (r() - 0.5) * 900 : S[1] + Math.cos(a) * d, Y = HIGH[0] + r() * (HIGH[1] - HIGH[0]);
+    const aim = again ? again.aim : Math.max(-ROUND, Math.min(ROUND, wrap(Math.atan2(X - L.x, Z - L.z) - L.yaw))), two = many ? many > 1 : r() < 0.5, shots: Flight[] = [];
     for (let i = 0; i < (two ? 2 : 1); i++) {
       const m = mouthAt(i, aim, FIRES_AT), c = Math.cos(L.yaw), s = Math.sin(L.yaw), to: P3 = i ? [X + (r() - 0.5) * 1400, Math.min(HIGH[1], Y + 300 + r() * 700), Z + (r() - 0.5) * 1400] : [X, Y, Z];
       shots.push(flight([L.x + m[0] * c + m[2] * s, BASE.y + m[1], L.z - m[0] * s + m[2] * c], L.yaw + aim, FIRES_AT, to, i));
@@ -106,7 +107,7 @@ export class DrillClock {
   /** how often from now on (Infinity: never), counted from now */
   set(every: number): void { this.every = every; this.skip(); }
   /** begin one now, not by the clock */
-  go(): void { this.from = this.t; this.own = true; }
+  go(into = 0): void { this.from = this.t - into; this.own = true; }
   /** put it on, or back, by so much */
   shift(by: number): void { if (this.from !== null) this.from -= by; }
   private skip(): void { this.base = this.t; this.n = 0; }

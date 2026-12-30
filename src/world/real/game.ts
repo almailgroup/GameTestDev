@@ -840,9 +840,9 @@ export async function startReal(s: Shared): Promise<void> {
     },
     push: (x, z, how) => { if (drive.driving || drive.boarding || fly?.aboard || services?.riding || player.active) return; const m = player.character.mass * 0.42 * how, at = player.character.root.position; player.takeHit(new THREE.Vector3(x * m, 0, z * m), new THREE.Vector3(at.x, at.y + 1.25, at.z), "chest", 0.5); follow.shake(0.6 * how); input.rumble(1, 0.8, 500); },
   } : null;
-  // (up to three launches at once, one on a phone; the first keeps the drill's own clock: launchPanel.ts, Y)
+  // (all five launchers at once, and each again while its last ones still fly; made as they're wanted. The first keeps the drill's own clock: launchPanel.ts, Y)
   const everyKept = (() => { try { const v = localStorage.getItem("nation965.drillEvery"); return v !== null && (EVERY as readonly number[]).includes(Number(v)) ? Number(v) : FIRST_EVERY; } catch { return FIRST_EVERY; } })();
-  const samDrill = drillWorld ? new Battery((quality.mobile ? [0] : [0, 1, 2]).map(i => new PatriotDrill(drillWorld, i ? Infinity : everyKept || Infinity))) : null;
+  const samDrill = drillWorld ? new Battery(Array.from({ length: quality.mobile ? 6 : 12 }, (_, i) => i).map(i => new PatriotDrill(drillWorld, i ? Infinity : everyKept || Infinity))) : null;
   const launching = samDrill ? new LaunchPanel({
     battery: samDrill, toast: t => hud.toast(t), stage, tooFar: () => samDrill.all[0]!.tooFar, keep: s => { try { localStorage.setItem("nation965.drillEvery", String(s)); } catch { /* (not kept) */ } },
     go: () => { const p = map?.places.find(q => q.site?.id === "airbase"); if (p) go(p); },
@@ -1242,7 +1242,7 @@ export async function startReal(s: Shared): Promise<void> {
     fly?.frame(animDt);
     planes?.update(animDt, camera, pipeline.renderHeight, bodies);
     airForce?.update(animDt, camera, pipeline.renderHeight, bodies, fly?.jet ?? null);
-    if (samDrill) { for (const d of samDrill.all) d.update(animDt, camera, pp); sound.drills = samDrill.all.map(d => d.heard); }
+    if (samDrill) { samDrill.tick(); for (const d of samDrill.all) d.update(animDt, camera, pp); sound.drills = samDrill.all.map(d => d.heard); }
     if (firing && fly) { const t = fly.trigger(); firing.update(animDt, fly.jet, t.pressed && !paused, t.held); }
     // running into people knocks them about
     if (!player.active && !paused && !drive.driving && !riding) {

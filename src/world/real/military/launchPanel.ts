@@ -8,19 +8,19 @@ import { DRILL_EVERY, LAUNCHERS, PLAN } from "./drill";
 import type { PatriotDrill } from "./PatriotDrill";
 import type { Entry } from "../../../playground/ui/menuModel";
 
-export type Said = "ok" | "far" | "busy" | "full";
+export type Said = "ok" | "far";
 /** what the drill by itself can be set to, s (0: off) */
 export const EVERY = [0, 180, 300, 600, 1800] as const;
 export const everyName = (s: number): string => (s ? `Every ${s / 60} min` : "Off");
-export const WORDS: Record<Exclude<Said, "ok">, string> = {
-  far: "Too far from the air base to see a launch. Go closer first", busy: "That launcher isn't ready yet", full: "Wait till one of the others has finished",
-};
+export const WORDS: Record<Exclude<Said, "ok">, string> = { far: "Too far from the air base to see a launch. Go closer first" };
 
-/** Several drills at once, a launcher each: the first of them has the clock too. */
+/** Several drills at once, all five launchers if you like, each again as soon as it's fired: the first of them has the clock too. */
 export class Battery {
   many: 1 | 2 = 2;
-  constructor(readonly all: readonly PatriotDrill[]) {}
-  private on(site: string): PatriotDrill | undefined { return this.all.find(d => d.now?.site === site); }
+  /** asked for again while it was still firing: next */
+  private readonly next = new Set<string>();
+  constructor(readonly all: readonly PatriotDrill[]) { all[0]!.taken = s => all.some(d => d !== all[0] && d.site === s); }
+  private on(site: string): PatriotDrill | undefined { return this.all.find(d => d.site === site); }
   get every(): number { const e = this.all[0]!.clock.every; return Number.isFinite(e) ? e : 0; }
   set every(s: number) { this.all[0]!.clock.set(s || Infinity); }
   get now(): Launch | null { return this.all.find(d => d.now)?.now ?? null; }
@@ -29,18 +29,24 @@ export class Battery {
   begin(): void { this.all[0]!.begin(); }
 
   launch(site: string): Said {
-    if (this.on(site)) return "busy";
-    const d = [...this.all].reverse().find(q => !q.now); return d ? d.launch(site, this.many) : "full";
+    if (this.all[0]!.tooFar) return "far"; const was = this.on(site);
+    if (was && !was.allFired) { if (!was.recall) this.next.add(site); return "ok"; }
+    // (a place for it: a free one, or that of the launch that's longest over)
+    const into = (d: PatriotDrill) => d.into ?? 0, rest = this.all.slice(1), d = rest.find(q => !q.now) ?? [...rest, this.all[0]!].filter(q => q !== was && q.allBurst).sort((a, b) => into(b) - into(a))[0] ?? (was?.allBurst ? was : null);
+    if (!d) { this.next.add(site); return "ok"; }
+    const loud = !this.all.some(q => q !== d && q.now && into(q) < PLAN.quiet), on = was?.handOver() ?? null; return d.launch(site, this.many, on, loud);
   }
+  /** once a frame: what's been asked for meanwhile */
+  tick(): void { for (const s of [...this.next]) { const d = this.on(s); if (!d || d.allFired) { this.next.delete(s); this.launch(s); } } }
   random(): Said {
-    const free = LAUNCHERS.filter(l => !this.on(l.name)); return free.length ? this.launch(free[Math.floor(Math.random() * free.length)]!.name) : "full";
+    const free = LAUNCHERS.filter(l => { const d = this.on(l.name); return !d || d.allFired; }), of = free.length ? free : LAUNCHERS; return this.launch(of[Math.floor(Math.random() * of.length)]!.name);
   }
-  /** call one back that hasn't fired yet (none named: all of them). True: there was one. */
-  cancel(site?: string): boolean { let any = false; for (const d of this.all) if (d.now && (!site || d.now.site === site)) any = d.cancel() || any; return any; }
+  /** call one back that hasn't fired yet. True: it was. */
+  cancel(site: string): boolean { return this.on(site)?.cancel() ?? false; }
   /** what it says beside a launcher */
   state(site: string): string {
     const d = this.on(site), t = d?.into ?? null; if (!d || t === null) return "Ready"; if (d.back) return "Standing down";
-    if (t < PLAN.fire) return `Firing in ${Math.max(1, Math.ceil(d.wait))} s`; if (t < PLAN.back) return "Fired"; if (t < PLAN.home) return "Turning back"; return "Reloading";
+    if (t < PLAN.fire) return `Firing in ${Math.max(1, Math.ceil(d.wait))} s`; return t < PLAN.back ? "Fired" : "Ready";
   }
 }
 

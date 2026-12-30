@@ -37,7 +37,8 @@ export function* bangs(seed = 11): Generator<void, Samples, void> {
 interface Siren { osc: OscillatorNode[]; band: BiquadFilterNode; gain: GainNode; pan: StereoPannerNode | null }
 interface Roar { src: AudioBufferSourceNode; cut: BiquadFilterNode; gain: GainNode; pan: StereoPannerNode | null }
 export class DrillSound {
-  private bufs: Record<keyof Samples, AudioBuffer> | null = null; private making: Generator<void, Samples, void> | null = null;
+  /** (made once, for however many of these there are) */
+  private static bufs: Record<keyof Samples, AudioBuffer> | null = null; private static making: Generator<void, Samples, void> | null = null;
   private n = -1; private readonly rung = new Set<Bang>(); private sirens: Siren[] = []; private readonly roars = new Map<Flight, Roar>(); private wait = 0;
   /** for a look in the console: the last bang heard, how far off it was and how long after */
   last: { what: string; d: number; late: number; loud: number } | null = null;
@@ -50,7 +51,7 @@ export class DrillSound {
     if (!h) { if (this.n >= 0) this.stop(); else if (this.on) { this.out.disconnect(); this.on = false; } return; }
     if (!this.on) { this.out.connect(this.to); this.on = true; }
     if (h.n !== this.n) { this.stop(); this.n = h.n; }
-    if (!this.bufs) { this.making ??= bangs(); const t0 = performance.now(); let q = this.making.next(); while (!q.done && performance.now() - t0 < 1) q = this.making.next(); if (q.done) { const v = q.value, buf = (s: Float32Array) => { const b = this.ctx.createBuffer(1, s.length, RATE); b.copyToChannel(s as Float32Array<ArrayBuffer>, 0); return b; }; this.bufs = { crack: buf(v.crack), body: buf(v.body), rumble: buf(v.rumble), roar: buf(v.roar) }; } }
+    if (!DrillSound.bufs) { DrillSound.making ??= bangs(); const t0 = performance.now(); let q = DrillSound.making.next(); while (!q.done && performance.now() - t0 < 1) q = DrillSound.making.next(); if (q.done) { const v = q.value, buf = (s: Float32Array) => { const b = this.ctx.createBuffer(1, s.length, RATE); b.copyToChannel(s as Float32Array<ArrayBuffer>, 0); return b; }; DrillSound.bufs = { crack: buf(v.crack), body: buf(v.body), rumble: buf(v.rumble), roar: buf(v.roar) }; } }
     if (dt <= 0) return;
     // ---- the bangs, each once, as it gets here ----
     for (const b of h.bangs) { if (this.rung.has(b)) continue; const d = Math.hypot(b.x - x, b.y - y, b.z - z), late = h.t - b.t; if (late * SOUND < d) continue; this.rung.add(b); if (late * SOUND - d < 900) this.bang(b, d, late, panOf(b.x, b.z)); }
@@ -59,7 +60,7 @@ export class DrillSound {
   }
 
   private bang(b: Bang, d: number, late: number, side: number): void {
-    const v = this.bufs, loud = bangLoud(d) * (b.what === "burst" ? 2.4 : 0.9); if (!v || loud < 0.004) return; const c = this.ctx, t = c.currentTime + 0.005; this.last = { what: b.what, d, late, loud };
+    const v = DrillSound.bufs, loud = bangLoud(d) * (b.what === "burst" ? 2.4 : 0.9); if (!v || loud < 0.004) return; const c = this.ctx, t = c.currentTime + 0.005; this.last = { what: b.what, d, late, loud };
     const layer = (buf: AudioBuffer, gain: number, cut: number, rate: number, pan: number): void => { if (gain < 0.004) return; const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; s.playbackRate.value = rate * (0.96 + Math.random() * 0.08); f.type = "lowpass"; f.Q.value = 0.2; f.frequency.value = cut; g.gain.value = gain; s.connect(f).connect(g); if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(this.out); } else g.connect(this.out); s.start(t); s.onended = () => g.disconnect(); };
     const cut = bangCut(d);
     layer(v.crack, 1.1 * loud * Math.exp(-d / 1500), cut, 1, side); layer(v.body, 1.6 * loud * (0.35 + 0.65 * Math.exp(-d / 3500)), Math.max(150, cut), 1, side);
@@ -77,7 +78,7 @@ export class DrillSound {
     if (!any && this.sirens.length && h.t > 45) this.hush();
   }
   private roar(h: DrillHeard, x: number, y: number, z: number, panOf: (x: number, z: number) => number): void {
-    const c = this.ctx, now = c.currentTime, v = this.bufs; if (!v) return;
+    const c = this.ctx, now = c.currentTime, v = DrillSound.bufs; if (!v) return;
     for (const { t, f } of h.fired) {
       const q = leftAt(f, h.t - t, x, y, z); let k = this.roars.get(f);
       const on = q !== null && q < f.burn; if (!on) { if (k) { k.gain.gain.setTargetAtTime(0, now, 0.12); k.src.stop(now + 0.8); this.roars.delete(f); } continue; }
