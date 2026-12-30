@@ -20,8 +20,8 @@ import * as T from "./things";
 
 const N = Math.PI / 2, W4 = 143;
 /** what it's made of: dark walls, white roofs, a pale floor crossed by dark lines (materials.ts), timber cut in diamonds, amber */
-const FLOOR = mat("#d3d2ce", Layer.Plain, 0.95, 0, T.FLOOR), WALL = mat("#3b3936", Layer.Plain, 0.3), PALE = mat("#dcdcd8", Layer.Plain, 0.2), FOLD = mat("#e4e5e5", Layer.Plain, 0.08), FLAT = mat("#cfd1d1", Layer.Plain, 0.05, 0, T.LIGHTS);
-const TIMBER = mat("#94683f", Layer.Plain, 0.25, 0, T.DIAMOND), AMBER = mat("#f0b062", Layer.Plain, 0.55, 0.5, T.AMBER), BAR = mat("#f7f8f6", Layer.Plain, 0, 0.98), INK = mat("#17191c", Layer.Plain, 0.55), BLUE = mat("#16345e", Layer.Plain, 0.25), SKY = mat("#2f6ea6", Layer.Weave), COAL = mat("#24262a", Layer.Weave), FELT = mat("#5a6068", Layer.Weave), CARPET = mat("#3d4a5c", Layer.Weave, 0, 0, Pat.CarpetTile);
+const FLOOR = mat("#d3d2ce", Layer.Plain, 0.95, 0, T.FLOOR), WALL = mat("#68645e", Layer.Plain, 0.3), PALE = mat("#dcdcd8", Layer.Plain, 0.2), FOLD = mat("#eef0f0", Layer.Plain, 0.08, 0.2), FLAT = mat("#e2e4e4", Layer.Plain, 0.05, 0.1, T.LIGHTS);
+const TIMBER = mat("#94683f", Layer.Plain, 0.25, 0, T.DIAMOND), AMBER = mat("#f0b062", Layer.Plain, 0.55, 0.5, T.AMBER), BAR = mat("#f7f8f6", Layer.Plain, 0, 0.98), INK = mat("#17191c", Layer.Plain, 0.55), BLUE = mat("#16345e", Layer.Plain, 0.25), SKYLINE = mat("#7fb2dc", Layer.Plain, 0.2), SKY = mat("#2f6ea6", Layer.Weave), COAL = mat("#24262a", Layer.Weave), FELT = mat("#5a6068", Layer.Weave), CARPET = mat("#3d4a5c", Layer.Weave, 0, 0, Pat.CarpetTile);
 const TILE = mat("#d9dedd", Layer.WallTile, 0.6), DARK_TILE = mat("#4a4b4c", Layer.FloorTile, 0.6), MARBLE = mat("#2f3034", Layer.Marble, 0.75), FROST = mat("#cfdcdc", Layer.Plain, 0.6, 0.12), PRAY = pic(Layer.PrayerCarpet), STAR = mat("#cdd6da", Layer.Plain, 0.2, 0, Pat.Star), LEAD = mat("#1f5d95", Layer.Plain, 0.45);
 type Fill = (q: () => number) => void;
 
@@ -48,16 +48,14 @@ function folded(d: Draft, u0: number, u1: number, v0: number, v1: number, y: (v:
 }
 /** a panel of cut timber on a dark wall, light round its edge; or a blue one */
 function panel(d: Draft, u: number, v: number, yaw: number, w: number, h = 3.4, m: Mat = TIMBER): void { d.draw(u + Math.sin(yaw) * 0.14, v + Math.cos(yaw) * 0.14, yaw, q => { q.box(0, 0.35, 0.03, w, h, 0.08, m, { under: true }); for (const s of [-1, 1]) q.box(s * (w / 2 + 0.07), 0.35, 0.03, 0.05, h, 0.05, BAR); }); }
-/** long strokes of white over dark blue, as a pen's */
+/** long ribbons of white over dark blue from end to end, thick where they turn and fine where they cross: as a pen's strokes, or the sea's */
 function strokes(d: Draft, u: number, v: number, yaw: number, w: number, y0: number, h: number, seed: number): void {
   d.draw(u + Math.sin(yaw) * 0.16, v + Math.cos(yaw) * 0.16, yaw, m => {
-    m.quad([-w / 2, y0, 0], [w / 2, y0, 0], [w / 2, y0 + h, 0], [-w / 2, y0 + h, 0], BLUE); const r = rng(seed), n = m.lite ? 9 : 16;
-    for (let k = 0, x = -w / 2 + 2; x < w / 2 - 3; k++) {
-      // (a stroke: thick where the pen turns, fine where it leaves; a dot or two over it)
-      const l = Math.min(w / 2 - 1 - x, 5 + r() * 9), b = y0 + h * (0.24 + 0.3 * r()), a = h * (0.12 + 0.2 * r()) * (k % 2 ? 1 : -1), up = h * (r() - 0.3) * 0.4, P = (t: number): [number, number] => [x + l * t, b + a * Math.sin(t * Math.PI * (1.1 + (k % 3) * 0.35)) + up * t * t], th = (t: number): number => h * (0.012 + 0.05 * Math.sin(Math.PI * Math.min(1, t * 1.25)) ** 1.6);
-      for (let i = 0; i < n; i++) { const p = P(i / n), q = P((i + 1) / n), e = th(i / n), f = th((i + 1) / n); m.quad([p[0], p[1] - e, 0.03], [q[0], q[1] - f, 0.03], [q[0], q[1] + f, 0.03], [p[0], p[1] + e, 0.03], PALE); }
-      for (let i = 0; i < 1 + k % 3; i++) { const c = P(0.4 + i * 0.09), e = h * 0.026, o = h * (0.13 + 0.03 * (i % 2)) * (k % 2 ? 1 : -1.2); m.quad([c[0], c[1] + o - e, 0.03], [c[0] + e, c[1] + o, 0.03], [c[0], c[1] + o + e, 0.03], [c[0] - e, c[1] + o, 0.03], PALE); }
-      x += l * (0.62 + r() * 0.3) + 0.6;
+    m.quad([-w / 2, y0, 0], [w / 2, y0, 0], [w / 2, y0 + h, 0], [-w / 2, y0 + h, 0], BLUE); const r = rng(seed), n = Math.round(w * (m.lite ? 0.45 : 1.7)), turns = Math.max(1, w / (17 + r() * 5)), way = r() * 6;
+    for (let k = 0; k < (m.lite ? 3 : 4); k++) {
+      const a = h * (0.27 - k * 0.055), off = way + k * (0.5 + r() * 0.3), b = y0 + h * (0.44 + 0.04 * k), wide = h * (0.062 - k * 0.012), W = turns * (1 + 0.05 * k);
+      const P = (t: number): [number, number, number] => { const g = t * Math.PI * 2 * W + off, up = b + a * Math.sin(g) + h * 0.07 * Math.sin(g * 0.37 + k); return [(t - 0.5) * (w - 0.3), up, wide * (0.12 + 0.88 * Math.sin(g) ** 2) * Math.min(1, 0.15 + Math.min(t, 1 - t) * 12)]; };
+      for (let i = 0; i < n; i++) { const p = P(i / n), q = P((i + 1) / n), z = 0.02 + k * 0.012; m.quad([p[0], p[1] - p[2], z], [q[0], q[1] - q[2], z], [q[0], q[1] + q[2], z], [p[0], p[1] + p[2], z], k % 2 ? SKYLINE : PALE); }
     }
     m.box(0, y0 - 0.08, 0.03, w, 0.08, 0.1, INK, { under: true }); m.box(0, y0 + h, 0.03, w, 0.08, 0.1, INK, { under: true });
   });
@@ -70,7 +68,7 @@ function slab(d: Draft, u: number, v: number, yaw: number, l: readonly (readonly
   });
 }
 /** a sign hanging over the way, read from both sides */
-function over(d: Draft, u: number, v: number, yaw: number, ar: string, en: string, icon: string, y = 3.9, w = 6.4, up = 1.6): void { d.sign(ar, en, u, y, v, w, 0.9, { yaw, icon, double: true }); d.draw(u, v, yaw, m => { m.box(0, y - 0.5, 0, w + 0.16, 1.0, 0.05, INK, { under: true }); for (const s of [-1, 1]) m.box(s * (w / 2 - 0.4), y + 0.5, 0, 0.03, up, 0.03, INK); }); }
+function over(d: Draft, u: number, v: number, yaw: number, ar: string, en: string, icon: string, y = 3.9, w = 6.4, up = 1.6): void { d.sign(ar, en, u, y, v, w, 0.9, { yaw, icon, double: true }); d.draw(u, v, yaw, m => { m.box(0, y - 0.5, 0, w + 0.16, 1.0, 0.04, INK, { under: true }); for (const s of [-1, 1]) m.box(s * (w / 2 - 0.4), y + 0.5, 0, 0.03, up, 0.03, INK); }); }
 /** a passage behind a black screen that people come out of and go into; (u, v): on the wall it's before, `yaw` out of it */
 function passage(d: Draft, id: string, u: number, v: number, yaw: number, ar: string, en: string, icon: string, w = 7): void {
   d.at(u, v, yaw, () => { d.draw(0, 0, 0, m => { m.box(0, 0, 4.4, w, 3.3, 0.24, INK); m.box(0, 3.3, 4.4, w + 0.1, 0.08, 0.3, BAR); m.box(0, 0, 0.2, 3, 2.6, 0.1, INK); }); d.block(0, 4.4, w, 0.3, 3.3); d.sign(ar, en, 0, 2.65, 4.55, w - 1.4, 0.8, { icon }); d.portal(id, 0, 2.6, 0, 7); });
@@ -117,9 +115,9 @@ function hall(d: Draft, P: I.Palette): void {
       d.draw(c + 7.8, 33.72, 0, m => { m.box(0, 0, 0, 0.9, 1.3, 1.15, INK); m.box(-0.46, 0.44, 0, 0.02, 0.62, 0.8, T.BLACK); });
       d.at(c - 6.5, 40, N, () => snake(d, id, 0, 0, -1, 1, 13, 3, 1.35, id));
     }
-    for (const u of [54, 90]) { for (let k = 0; k < 4; k++) for (const s of [0, 1]) d.put(T.kiosk(LEAD), u + (k - 1.5) * 1.15, 52 + (s ? 0.05 : -0.05), s ? 0 : Math.PI, { of: "kiosk" }); d.sign("سجّل بنفسك", "Self check-in", u, 2.85, 52, 3.6, 0.7, { double: true, icon: "kiosk" }); d.draw(u, 52, 0, m => { m.box(0, 2.46, 0, 4.9, 0.8, 0.06, INK, { under: true }); for (const s of [-1, 1]) m.box(s * 2.5, 0, 0, 0.08, 3.26, 0.08, INK); }); }
+    for (const u of [54, 90]) { for (let k = 0; k < 4; k++) for (const s of [0, 1]) d.put(T.kiosk(LEAD), u + (k - 1.5) * 1.15, 52 + (s ? 0.05 : -0.05), s ? 0 : Math.PI, { of: "kiosk" }); d.sign("سجّل بنفسك", "Self check-in", u, 2.85, 52, 3.6, 0.7, { double: true, icon: "kiosk" }); d.draw(u, 52, 0, m => { m.box(0, 2.46, 0, 4.9, 0.8, 0.04, INK, { under: true }); for (const s of [-1, 1]) m.box(s * 2.5, 0, 0, 0.08, 3.26, 0.08, INK); }); }
     d.put(T.wrapper(), 107, 48.6, 0, { of: "wrap" }); d.sign("تغليف الحقائب", "Bag wrapping", 107, 2.7, 48.8, 3.4, 0.6, { icon: "bag", double: true });
-    d.put(T.roundDesk(TIMBER), 5, 54.4, 0, { of: "info" }); d.sign("الاستعلامات", "Information", 5, 3.2, 56.9, 3.6, 0.8, { double: true, icon: "info" }); d.draw(5, 56.9, 0, m => { m.box(0, 2.78, 0, 3.8, 0.86, 0.06, INK, { under: true }); for (const s of [-1, 1]) m.box(s * 1.75, 0, 0, 0.1, 3.6, 0.1, INK); });
+    d.put(T.roundDesk(TIMBER), 5, 54.4, 0, { of: "info" }); d.sign("الاستعلامات", "Information", 5, 3.2, 56.9, 3.6, 0.8, { double: true, icon: "info" }); d.draw(5, 56.9, 0, m => { m.box(0, 2.78, 0, 3.8, 0.86, 0.04, INK, { under: true }); for (const s of [-1, 1]) m.box(s * 1.75, 0, 0, 0.1, 3.6, 0.1, INK); });
     d.put(K.coffeeBar(T.WALNUT), 24, 52.4, 0, { of: "shop:kiosk1" }); d.sign("قهوة رشفة", "Rashfa Coffee", 24, 2.77, 56.72, 5.2, 0.42, { style: "shop", col: "#f0dcae" }); for (const [k, u] of [20.4, 24, 27.6].entries()) d.put(I.cafeTable(P, 2 + k % 2, rng(k + 12)), u, 58.8 + (k % 2) * 0.5, 0.3 * k, { of: "shop:kiosk1" });
     d.put(K.goldDraw(), 123, 49.6, 0, { of: "gold" }); d.sign("سحب ذهب الديرة", "Deera Gold Draw", 123, 4.05, 51.2, 4.6, 0.8, { style: "shop", col: "#f3cf6a", double: true });
     // the shops: in the wall by the stairs, and along the hall's end
@@ -152,7 +150,7 @@ function hall(d: Draft, P: I.Palette): void {
     d.of = "seat"; for (const [u, v] of [[-104, 46.6], [-104, 50], [-60, 47], [-60, 50.4]] as const) wait(d, u, v, 0, 7);
     d.screen("arr", -103.4, 2.9, 44.05, 6, 2.6); d.draw(-103.4, 43.9, 0, m => { m.box(0, 1.5, 0, 6.3, 2.8, 0.2, INK, { under: true }); for (const s of [-1, 1]) m.box(s * 2.8, 0, 0, 0.12, 1.5, 0.16, INK); }); d.block(-103.4, 43.9, 6.3, 0.3, 4);
     d.put(K.coffeeBar(LEAD), -66, 54.6, 0, { of: "shop:kiosk2" }); d.sign("قهوة المجلس", "Majlis Coffee", -66, 2.77, 58.92, 5.2, 0.42, { style: "shop", col: "#cfe6ff" }); for (const [k, u] of [-69.6, -66, -62.4].entries()) d.put(I.cafeTable(P, 2 + k % 2, rng(k + 90)), u, 60.6 + (k % 2) * 0.5, 0.4 * k, { of: "shop:kiosk2" });
-    d.put(T.roundDesk(TIMBER), -99, 54.6, 0, { of: "info2" }); d.sign("زوروا الكويت", "Visit Kuwait", -99, 3.2, 57.1, 3.6, 0.8, { double: true, icon: "info" }); d.draw(-99, 57.1, 0, m => { m.box(0, 2.78, 0, 3.8, 0.86, 0.06, INK, { under: true }); for (const s of [-1, 1]) m.box(s * 1.75, 0, 0, 0.1, 3.6, 0.1, INK); });
+    d.put(T.roundDesk(TIMBER), -99, 54.6, 0, { of: "info2" }); d.sign("زوروا الكويت", "Visit Kuwait", -99, 3.2, 57.1, 3.6, 0.8, { double: true, icon: "info" }); d.draw(-99, 57.1, 0, m => { m.box(0, 2.78, 0, 3.8, 0.86, 0.04, INK, { under: true }); for (const s of [-1, 1]) m.box(s * 1.75, 0, 0, 0.1, 3.6, 0.1, INK); });
     d.put(T.gateDesk(T.GOLD), -139.4, 50.4, N, { of: "taxi" }); d.sign("مكتب سيارات الأجرة", "Taxis", -W4 + 0.2, 3, 50.4, 4, 0.8, { yaw: N, icon: "taxi" });
     // ---- what stands about: seats, slabs with the boards, green in black tubs, trolleys, barrows
     for (const [u, v] of [[41, 57.6], [68, 57.8], [78, 57.8], [102, 57.6], [116, 60.4], [-8, 66], [8, 66.4], [-22, 56.6], [-48, 65.6], [-82, 60.4], [-114, 62.4], [-124, 50.6]] as const) wait(d, u, v, 0, 6, u % 4 ? COAL : FELT);
@@ -275,7 +273,7 @@ function air(d: Draft, P: I.Palette): void {
     // down the middle: barrows under lanterns, a coffee bar, a Kuwaiti welcome, seats
     for (const [k, u, v, y, c] of [["nuts", -6, -21, 0, T.RUST], ["scarves", 6, -21, 0.1, T.NAVY], ["pearls", -6, -31, Math.PI, SKY], ["scent", 6, -31, 3.0, T.RUST]] as const) { d.put(K.barrow(k, c), u, v - 0.75 * Math.cos(y), y, { of: `cart:${k}2` }); lamps(d, u, v, 0, 3, 1.3, h, 3.4, T.GOLD, 0.24); d.pool(u, v, 2.8, 0.6); }
     d.put(K.coffeeBar(T.WALNUT), -8, -48.4, Math.PI, { of: "shop:coffee" }); d.sign("مجلس القهوة", "Majlis Coffee House", -8, 2.77, -52.72, 5.2, 0.42, { yaw: Math.PI, style: "shop", col: "#e7c27a" }); for (const [k, u] of [-12.4, -9, -5.4, -2].entries()) d.put(I.cafeTable(P, 2 + k % 2, rng(k + 31)), u, -56 + (k % 2) * 0.4, 0.3 * k, { of: "shop:coffee" });
-    d.put(K.coffeeBar(mat("#b23a5e", Layer.Plain, 0.3)), 112, -53.6, Math.PI, { of: "shop:snack" }); d.sign("رمانة", "Rummana Juices", 112, 2.77, -57.92, 5.2, 0.42, { yaw: Math.PI, style: "shop", col: "#ffffff" });
+    d.put(K.coffeeBar(mat("#b23a5e", Layer.Plain, 0.3)), 112, -56.5, Math.PI, { of: "shop:snack" }); d.sign("رمانة", "Rummana Juices", 112, 2.77, -60.82, 5.2, 0.42, { yaw: Math.PI, style: "shop", col: "#ffffff" });
     d.put(T.welcome(), 50, -41, Math.PI, { of: "welcome2" }); d.draw(50, -40.5, Math.PI, m => { m.box(0, 0, 0, 4, 2.6, 0.14, T.SADU); m.box(0, 2.6, 0, 4.2, 0.7, 0.2, INK); }); d.block(50, -40.5, 4.2, 0.3, 3.3); d.sign("ضيافة كويتية", "Kuwaiti welcome", 50, 2.95, -40.64, 3.8, 0.55, { yaw: Math.PI, style: "name" });
     // rooms: a lounge, washrooms, a corner for children; past gate 43 the other shops, and a room to pray in
     const D = (u: number, w: number, id: string, st: UnitStyle, deep: number, hh: number, fill: Fill, open?: number): void => d.at(u, -50, Math.PI, () => unit(d, 0, w, deep, hh, id, st, fill, open));
@@ -308,7 +306,7 @@ function foodcourt(d: Draft, P: I.Palette, r: () => number, h: number): void {
 
 function gates(d: Draft): void {
   d.in("air", 1, () => {
-    d.flat(E4.west + 1, -68, W4 - 1, -54.6, CARPET, { y: 0.012, walk: false, step: 6 });
+    d.flat(E4.west + 1, -68, W4 - 1, -54.6, CARPET, { y: 0.012, walk: false, step: 8 });
     for (const [k, g] of GATES4.entries()) d.at(g.u, -73, Math.PI, () => {
       const s = g.s;
       d.draw(0, 0, 0, m => { for (const e of [-1, 1]) m.box(e * 2.2, 0, -2.4, 0.12, 3, 4.6, FROST); m.box(0, 3, -2.4, 4.8, 0.3, 4.9, INK, { under: true }); m.box(0, 0, -0.3, 4.4, 3, 0.1, T.CHAR); m.box(0, 2.98, -4.86, 4.8, 0.36, 0.06, AMBER); for (const e of [-1, 1]) m.box(e * 1.5, 0, -4.7, 1.3, 3, 0.1, FROST); m.box(0, 2.94, -3, 2, 0.04, 0.2, BAR, { under: true }); });
@@ -318,11 +316,13 @@ function gates(d: Draft): void {
       for (const x of [-0.85, 0.85]) d.put(T.egate(), x, -8.2, 0, { kinds: false });
       d.queues.push({ id: `gate:${g.n}`, hall: "air", level: 1, line: new Line(([[0, -8.8], [0, -11], [1.6, -12.6], [11.6, -12.6], [11.6, -14], [2, -14]] as const).map(([x, z]) => d.p(x, z))), desks: `gate:${g.n}` }); d.avoid(6.6, -13.3, 11, 2.4);
       d.of = `wait:${g.n}`; for (const j of [-5, -4, -3, -2, 2, 3, 4, 5]) { const x = j * 6.4 + (j > 0 ? 1 : -0.6), u = g.u - x; if (u < E4.west + 9 || u > W4 - 3 || (u > 106 && u < 118) || (u < -1 && u > -15)) continue; d.at(x, -13, N, () => { d.put(T.seats(5, j % 2 ? COAL : FELT), 4.4, -0.75); if (Math.abs(j) !== 3) d.put(T.seats(5, j % 2 ? COAL : FELT), 0.8, -0.75); }); }
-      d.at(8 * (k % 2 ? 1 : -1) * (g.n === 41 ? -1 : 1) + (g.n === 41 ? 6 : 0), -21, 0, () => { d.sign(`البوابة ${g.n}`, `Gate ${g.n}`, 0, 4.3, 0, 5, 1.0, { double: true, icon: "gate" }); d.draw(0, 0, 0, m => { m.box(0, 3.74, 0, 5.2, 1.12, 0.06, INK, { under: true }); for (const e of [-1, 1]) m.box(e * 2.5, 0, 0, 0.1, 4.86, 0.1, INK); }); for (const e of [-1, 1]) d.block(e * 2.5, 0, 0.14, 0.14, 4); });
+      d.at(8 * (k % 2 ? 1 : -1) * (g.n === 41 ? -1 : 1) + (g.n === 41 ? 6 : 0), -21, 0, () => { d.sign(`البوابة ${g.n}`, `Gate ${g.n}`, 0, 4.3, 0, 5, 1.0, { double: true, icon: "gate" }); d.draw(0, 0, 0, m => { m.box(0, 3.74, 0, 5.2, 1.12, 0.04, INK, { under: true }); for (const e of [-1, 1]) m.box(e * 2.5, 0, 0, 0.1, 4.86, 0.1, INK); }); for (const e of [-1, 1]) d.block(e * 2.5, 0, 0.14, 0.14, 4); });
       d.of = "";
     });
     // by the glass: loungers and a long bar to work at; columns leaning; walks down the middle
-    for (const u of [-60, -46, -32, 24, 38, 52, 104, 118]) { if (u % 4) d.put(K.workbar(4.6), u, -71.6, 0); else d.put(K.loungers(4, u % 8 ? COAL : SKY), u, -71, Math.PI, { of: "seat" }); }
+    for (const u of [-60, -46, 24, 38, 52, 104]) { if (u % 4) d.put(K.workbar(4.6), u, -71.6, 0); else d.put(K.loungers(4, u % 8 ? COAL : SKY), u, -71, Math.PI, { of: "seat" }); }
+    // (between two gates: seats turned to the planes, green among them)
+    for (const [k, u] of [25, 34, 43, 52, 61, 98, 108, -20, -29, -38, -47].entries()) if (k % 4 === 2) bed(d, u, -67.4, 5, 0, LOW); else wait(d, u, -67.4, Math.PI, 7, k % 2 ? COAL : SKY);
     for (const u of [-68, -38, -18, 30, 60, 102, 126]) vee(d, u, -54.8, 7.6, 2.6);
     for (const [a, b] of [[14, 24], [24, 34], [34, 44]] as const) { d.mover([a, -51.2], [b, -51.2], U, U, 1.2, 1); d.mover([a, -53.2], [b, -53.2], U, U, 1.2, -1); }
     for (const [u, k] of [[66, 2], [-26, 4], [-52, 8]] as const) ad(d, u, -55, N, k, 2, 2.6); for (const u of [92, 48, 8, -70]) d.put(T.charger(), u, -53.4); for (const u of [97, 56, -34]) d.put(T.bin3(), u, -52.6);

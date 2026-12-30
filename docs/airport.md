@@ -122,7 +122,7 @@ and its roof is a shell with a hall's height under it. `src/world/real/airport/`
 - `worker.ts` does all the sums off the page's thread: the halls' meshes (`build.ts`, merged by hall and place, their light worked
   out at each corner for day and for night), where one can walk (`nav.ts`), the signs' picture, the sounds, and everybody's
   ways while it's in.
-- `Terminal.ts` takes it in when you're within 330 m, a slice a frame (up to 2 ms, 1.2 on a phone), and draws only the
+- `Terminal.ts` takes it in when you're near (see "What it takes"), a slice a frame (up to 2 ms, 1.2 on a phone), and draws only the
   halls that can be seen from the one you're in. `materials.ts` lights them from the corner light, not from lamps.
 - `boards.ts` with `flights.ts`: the boards are the planes of `ops.ts`: what's at a stand leaves, what's on its way lands, at the
   minute it does; the rest of the day's list is made up round them (invented flights of the painted airlines), each in the state its time to go
@@ -156,7 +156,7 @@ and its roof is a shell with a hall's height under it. `src/world/real/airport/`
   its place there by itself, unless it's in `SHARED`; `tests/terminalbodies.test.ts` compares each with what a `Character` of the same person has.
   They're sewn off the page's thread as you come near, the staff first, and each is there as soon as they're done;
   `luggage.ts` their cases, rucksacks, trolleys, name boards, trays and cups, and the cleaners' carts, instanced.
-- `People.ts` runs it while you're within 460 m.
+- `People.ts` runs it while its terminal's inside is there.
 
 `tests/terminal.test.ts` walks the floors, checks every counter and queue can be reached, and lives through some minutes of it: nobody
 jumps, stands stuck, goes on the apron or through anybody; queues go through and gates board.
@@ -200,6 +200,44 @@ put in was 27 to 70 ms on a machine busy several times over; on a quiet one it's
 frame rates here: those are for a real computer and phone to say.
 
 To compare: `&terminal=0` (no inside), `&folk=0` (nobody in it).
+
+## Inside Terminal 4
+
+What's each terminal's own is a record in `sites.ts` (`SITES`: its box, which hall is where, which can be seen from which, its light, gates and
+airlines, where its people do what); `OPEN` lists those finished inside. `frame.ts` turns to the one that stands (`stand(id)`), and all the rest (people, queues,
+boards, counters, sounds, the worker) is the same code for both. `plan4.ts` lays Terminal 4 out, in what it shares with nobody:
+
+- *Leaving:* one hall 286 m long under a white roof folded like paper, its creases lit; the 36 desks in a single row down the back wall, their fronts amber and
+  lit from inside, timber cut in diamonds behind them; white ribbons in the air over the middle; stairs up to security (five lanes), passports, a dark duty free with a bright
+  path winding through it, the souq and six kitchens, and the gates 41 to 44 along the glass, with bus gates and 45 to 52 behind screens at the ends.
+- *Landing:* a white corridor by the glass with moving walks, eight passport booths, then out on a balcony over the three belts, down, customs, and the hall's other half.
+- Seven doorways in the building's own front (`T4_DOORS` in `siteAirport.ts`): each shut by a dark pane that isn't there once the inside is (`SHUT` in `glass.ts`).
+- The floor's dark slanting lines, the amber and the diamonds are patterns in the shader (`materials.ts`), not pictures: Terminal 4 brings no picture of its own but its signs.
+
+`tests/terminal4.test.ts` walks its floors, checks every queue, counter and hall, lives through some minutes of it, and holds what it takes on a phone.
+
+### What it takes
+
+One terminal's inside exists at a time (`REACH` in `Terminal.ts`): on a phone it's asked for 95 m from the walls and let go of at 170 m, on a computer 260 and 420; not from the air
+nor from a car at speed. Letting go is all of it: the worker with its plan, meshes, pictures, solids, people and sounds. On a phone the arrays go as soon as the card has them.
+
+What a phone's build holds, by adding up every texture and buffer given to the card, the same moment before and after letting go, after a walk through every hall:
+
+| | textures | geometry |
+| --- | --- | --- |
+| Terminal 4 | 35 MB | 25 MB (15 of it the building) |
+| Terminal 2 | 52 MB | 32 MB |
+
+The signs' picture is 2048 by 1024 on a phone (11 MB). The rest of the game holds about 375 to 470 MB of textures there meanwhile, by the same count, most of it the city's.
+
+| where, Terminal 4 | computer, 1280 by 720 | phone |
+| --- | --- | --- |
+| the long hall | 288, 844k | 210, 485k |
+| check-in | 272, 800k | 218, 536k |
+| security | 268, 777k | 196, 446k |
+| gates | 274, 857k | 211, 576k |
+| baggage hall | 441, 1233k | 360, 636k |
+| the long hall, 21h | | 390, 624k |
 
 ## The outsides of Terminals 1, 4 and 5
 

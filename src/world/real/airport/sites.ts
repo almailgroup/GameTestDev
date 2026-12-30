@@ -142,7 +142,7 @@ const T4: Site = {
     const l: Hall[] = []; if (from === "land" && (y < U || u > 45)) l.push("sec"); if (from === "land" && !(u < -30 && y < U)) l.push("bag");
     if (from === "sec") { if (u < 56) l.push("duty"); if (v < 10 || u > 34) l.push("land"); }
     if (from === "duty") { if (v < -20) l.push("sec"); else l.push("air"); } if (from === "air" && !(u > 40 && u < 100)) l.push("duty");
-    if (from === "bag") { if (v < 12) l.push("land"); if (y < U && v < -6) l.push("immi"); } if (from === "immi") { if (u > -95) l.push("corr"); if (u < -75 || v < -34) l.push("bag"); }
+    if (from === "bag") { if (Math.abs(u + 82) > 7.2 + (E4.back - v) * 0.9) l.push("land"); if (y < U && v < -9.5) l.push("immi"); } if (from === "immi") { if (u > -95) l.push("corr"); if (u < -75 || v < -34) l.push("bag"); }
     return l;
   },
   within: (u, v) => Math.abs(u) < 143.5 && v < 77 && v > -73,

@@ -78,7 +78,13 @@ function paved(k: Kit, c: SiteCtx, at: (u: number, v: number) => P2, [u0, u1]: r
     // (its faces up, for whoever walks on it)
     const up = (b[2] - a[2]) * (e[0] - a[0]) - (b[0] - a[0]) * (e[2] - a[2]) > 0, q = up ? [a, b, d, a, d, e] : [a, d, b, a, e, d]; if (c.floor) for (const p of q) { k.toWorld(...p, W); c.floor.push(W.x, W.y, W.z); }
     const m: V3 = [(a[0] + d[0]) / 2, 0, (a[2] + d[2]) / 2];
-    for (const [s, t, on] of [[a, b, is(i, j - 1)], [b, d, is(i + 1, j)], [d, e, is(i, j + 1)], [e, a, is(i - 1, j)]] as const) if (!on) face(k, [s[0], s[1] - 0.6, s[2]], [t[0], t[1] - 0.6, t[2]], t, s, [(s[0] + t[0]) / 2 - m[0], 0, (s[2] + t[2]) / 2 - m[2]], CONC);
+    for (const [s, t, on] of [[a, b, is(i, j - 1)], [b, d, is(i + 1, j)], [d, e, is(i, j + 1)], [e, a, is(i - 1, j)]] as const) if (!on) {
+      const x = (s[0] + t[0]) / 2 - m[0], z = (s[2] + t[2]) / 2 - m[2], l = Math.hypot(x, z) || 1, dx = x / l * 0.5, dz = z / l * 0.5;
+      face(k, [s[0], s[1] - 0.6, s[2]], [t[0], t[1] - 0.6, t[2]], t, s, [x, 0, z], CONC);
+      // (a foot comes up over the kerb, not in under the paving: a short slope before it, felt and not seen)
+      const p: V3 = [s[0] + dx, s[1] - 0.35, s[2] + dz], q: V3 = [t[0] + dx, t[1] - 0.35, t[2] + dz], up = (t[2] - s[2]) * (p[0] - s[0]) - (t[0] - s[0]) * (p[2] - s[2]) > 0;
+      if (c.floor) for (const w of up ? [s, t, q, s, q, p] : [s, q, t, s, p, q]) { k.toWorld(...w, W); c.floor.push(W.x, W.y, W.z); }
+    }
   }
 }
 
