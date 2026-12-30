@@ -111,8 +111,8 @@ export function childOf(seed: number, dress: ChildDress, tall: number, from?: Gr
   p.height = tall; p.years = Math.round(yearsAt(tall) * 10) / 10; p.weight = -0.3; p.muscle = 0; p.belly = 0; p.frame = hers ? -0.8 : -0.6; p.aged = 0;
   p.shoulders = -0.7 - 0.3 * little; p.legs = (/^(dishdasha|girl(Frock|ShirtDress|Skirt|School|Daraa|Thobe))/.test(dress) ? 0.2 : -0.2) - 0.6 * little; p.arms = -0.3 - 0.6 * little; p.head = 1.4 + 3 * little;
   const w = p.look.wear!, f = w.figure, paint = w.paint;
-  // (a beard is a piece of its own, close by, and so are a man's eyebrows)
-  f.parts = f.parts.filter(n => !/^(glasses|shades)/.test(n) || (hers && n.startsWith("glasses"))).filter(n => !/beard|tache|^ring|^watch|bag_|^lanyard|^toolbelt/.test(n)).map(n => n.replace(/^(tshirt_m)_fit$/, "$1"));
+  // (a beard is a piece of its own, close by, and so are a man's eyebrows; and no child's head is shaved)
+  f.parts = f.parts.filter(n => !/^(glasses|shades)/.test(n) || (hers && n.startsWith("glasses"))).filter(n => !/beard|tache|^ring|^watch|bag_|^lanyard|^toolbelt/.test(n)).map(n => n.replace(/^(tshirt_m)_fit$/, "$1").replace(/^hair_(shaved|bald)$/, "hair_buzz"));
   // (one pair of shoes: those that came with the colours)
   const shoes = f.parts.filter(n => SHOES.test(n)); f.parts = f.parts.filter(n => !SHOES.test(n) || n === shoes[shoes.length - 1]);
   f.beard = 0; f.tache = 0; f.brow = undefined;

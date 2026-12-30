@@ -54,7 +54,7 @@ export function childFace(seed: number, girl: boolean, years: number, from: Kin)
   const some = 0.15 + 0.5 * r(), mean = KIN[from][Math.floor(r() * KIN[from].length)]![1];
   for (const [w, [lo, hi]] of Object.entries(REACH) as [Way, readonly [number, number]][]) {
     const kin = (mean[w] ?? 0) * (SOONER[w] ?? 0.6);
-    f[w] = strong * ((faces[names[a]!]![w] ?? 0) * (1 - some * 0.35) + (faces[names[b]!]![w] ?? 0) * some * 0.85) + kin + (hi - lo) * (w === "african" || w === "asian" ? 0.05 : 0.32) * bell(r);
+    f[w] = strong * ((faces[names[a]!]![w] ?? 0) * (1 - some * 0.35) + (faces[names[b]!]![w] ?? 0) * some * 0.85) + kin + (hi - lo) * (w === "african" || w === "asian" ? 0.05 : 0.38) * bell(r);
     f[w] = Math.min(hi, Math.max(lo, f[w]));
   }
   // (never pinched, tired or stern)
@@ -66,6 +66,12 @@ export function childFace(seed: number, girl: boolean, years: number, from: Kin)
   // (the little head is wide and round as it is, with hardly a nose, and a girl's lips are full already; thinner than this the lower one went in behind the teeth)
   for (const w of ["full", "round", "jaw", "cheeks", "noseUp"] as const) f[w] *= f[w] > 0 ? 1 - 0.55 * small : 1;
   if (girl) f.lips = Math.max(-0.35, Math.min(0.1, f.lips - 0.25));
+  // (a child's mouth is narrow on the kit's heads as it is: narrower still, it was pursed)
+  f.mouthWide = Math.min(0.8, Math.max(girl ? 0.05 : -0.1, f.mouthWide * 0.75 + (girl ? 0.35 : 0.15)));
+  // (a face a little long is a child's; much longer, with a long nose or hollow cheeks, it was a grown-up's)
+  const less = girl ? 0.45 : 0.6; for (const w of ["long", "nose", "mouthLow", "chin"] as const) f[w] *= f[w] > 0 ? less : 1;
+  f.nose = Math.min(girl ? 0.1 : 0.25, f.nose); f.noseUp = Math.max(girl ? 0 : -0.15, f.noseUp); f.full = Math.max(-0.1, f.full + 0.15 * (1 - small)); f.round = Math.max(-0.2, f.round);
+  if (girl) f.smile += 0.1;
   // (open eyes, never a stare)
   const ways = WAYS.map(w => Math.round(f[w] * 100) / 100), eye = WAYS.indexOf("wideEyes");
   for (let k = 0; k < 6 && eyeOpen(ways) > WIDEST; k++) ways[eye]! -= 0.1;
