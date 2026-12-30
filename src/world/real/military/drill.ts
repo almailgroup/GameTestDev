@@ -1,0 +1,134 @@
+/**
+ * The Patriots' drill at Al-Bariq, worked out: how often, what happens when, which way it goes and how it flies. A made-up exercise: a
+ * missile or two at a point of empty sky over empty desert, where they burst; nothing is ever shot at. The figures are a game's, from
+ * what any encyclopaedia gives (some 5.3 m long, 0.41 m through, 900 kg, several times the speed of sound). Pure.
+ */
+import { BASE, BATTERY, toWorldUV } from "./base/layout";
+import { SAM } from "./patriotParts";
+
+/** how often there's a drill, and when the first is, s of the game running (EASY TO CHANGE: this one number) */
+export const DRILL_EVERY = 180;
+/** when each thing happens, s after the sirens begin */
+export const PLAN = { clear: 1.5, turn: 7, aimed: 20, fire: 26, second: 3.4, quiet: 38, back: 50, home: 63, reload: 84, full: 88, over: 100 } as const;
+/** how high the tubes are tipped to fire, and how far round its trailer they turn either way, rad */
+export const FIRES_AT = 38 * Math.PI / 180, ROUND = 110 * Math.PI / 180;
+
+export const MISSILE = { long: 5.3, wide: 0.41, mass: 900, fuel: 480, thrust: 125000, burn: 6.5, drag: 0.25 } as const;
+/** sound goes this fast, m/s; the air's density by height, kg/m³ */
+export const SOUND = 343; const G = 9.81;
+export const airAt = (y: number): number => 1.2 * Math.exp(-Math.max(0, y) / 8500);
+
+type P3 = readonly [x: number, y: number, z: number];
+/** empty desert west of the base, with nobody living under it: x, z, how far round, m (tests/drill.test.ts goes over the map) */
+export const SKIES: readonly (readonly [x: number, z: number, r: number])[] = [[-15400, -26500, 3500], [-17500, -21000, 3200]];
+/** how high they burst, m; how near to anything flying they may pass, m */
+export const HIGH = [3200, 7000] as const, WIDE_OF = 1800;
+
+export interface Launch { site: string; x: number; z: number; /** its trailer's own way round, and how far its tubes are turned from that */ yaw: number; aim: number; shots: Flight[] }
+/** a missile's flight, a sample every sixtieth of a second from its tube */
+export interface Flight { from: P3; to: P3; tube: number; at: Float32Array; n: number; /** how long it burns, and when it bursts, s after it's fired */ burn: number; time: number; top: number }
+export const STEP = 1 / 60;
+
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+export const LAUNCHERS = BATTERY.filter(b => b.what === "launcher").map(b => { const [x, z] = toWorldUV(b.u, b.v); return { name: b.name, x, z, yaw: BASE.yaw + b.turn }; });
+
+/** where a point of the launcher's is once it's turned by `aim` and tipped to `up` (its own frame; then the world's) */
+export function mouthAt(tube: number, aim: number, up: number): P3 {
+  const [mx, my, mz] = SAM.mouths[tube]!, [py, pz] = SAM.pin, t = up - SAM.stands, c = Math.cos(t), s = Math.sin(t), dy = my - py, dz = mz - pz, y = py + dy * c + dz * s, z = pz + dz * c - dy * s, oz = z - SAM.turn;
+  return [mx * Math.cos(aim) + oz * Math.sin(aim), y, SAM.turn - mx * Math.sin(aim) + oz * Math.cos(aim)];
+}
+
+/**
+ * How it flies from `from`, pointed (yaw, up), to burst at `to`: thrown out of its tube by its motor, which goes on for six seconds and a
+ * half while it grows lighter; then it coasts. Its weight and the air's drag all the way; it comes round to its point in a smooth curve,
+ * no tighter than the air on its fins lets it, and bursts as it passes it.
+ */
+export function flight(from: P3, yaw: number, up: number, to: P3, tube = 0): Flight {
+  const at: number[] = []; let [x, y, z] = from, dx = Math.sin(yaw) * Math.cos(up), dy = Math.sin(up), dz = Math.cos(yaw) * Math.cos(up), v = 0, t = 0, top = 0, last = Infinity;
+  while (t < 40) {
+    at.push(x, y, z);
+    const wx = to[0] - x, wy = to[1] - y, wz = to[2] - z, off = Math.hypot(wx, wy, wz); if (off > last && t > 2 || off < v * STEP) break; last = off;
+    const mass = MISSILE.mass - MISSILE.fuel * Math.min(1, t / MISSILE.burn), push = t < MISSILE.burn ? MISSILE.thrust : 0, rho = airAt(y), drag = 0.5 * rho * v * v * MISSILE.drag * Math.PI * (MISSILE.wide / 2) ** 2;
+    // (out of the tube it goes straight on; then round to its point)
+    if (t > 0.45) {
+      const ux = wx / off, uy = wy / off, uz = wz / off, c = Math.min(1, Math.max(-1, ux * dx + uy * dy + uz * dz)), turn = Math.acos(c);
+      if (turn > 1e-5) { const most = Math.min(0.75, 0.0011 * rho * v), w = Math.min(1, STEP * Math.min(most * Math.min(1, (t - 0.45) / 0.8), turn * 1.8) / turn), s = Math.sin(turn), a = Math.sin((1 - w) * turn) / s, b = Math.sin(w * turn) / s; dx = dx * a + ux * b; dy = dy * a + uy * b; dz = dz * a + uz * b; }
+    }
+    v = Math.max(0, v + ((push - drag) / mass - G * dy) * STEP); top = Math.max(top, v);
+    // (its weight bends it down a little, but for what its fins hold up)
+    if (t > 0.45 && v > 30) { const k = G * STEP / v * 0.25; dy -= k; const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l; }
+    x += dx * v * STEP; y += dy * v * STEP; z += dz * v * STEP; t += STEP;
+  }
+  const n = at.length / 3; return { from, to, tube, at: Float32Array.from(at), n, burn: Math.min(MISSILE.burn, (n - 1) * STEP), time: (n - 1) * STEP, top };
+}
+/** where it is `t` s after it's fired */
+export function whereAt(f: Flight, t: number, out: { x: number; y: number; z: number }): typeof out {
+  const q = Math.min(f.n - 1, Math.max(0, t / STEP)), i = Math.min(f.n - 2, Math.floor(q)), k = q - i, o = i * 3, a = f.at;
+  out.x = a[o]! + (a[o + 3]! - a[o]!) * k; out.y = a[o + 1]! + (a[o + 4]! - a[o + 1]!) * k; out.z = a[o + 2]! + (a[o + 5]! - a[o + 2]!) * k; return out;
+}
+
+/** something flying: you, a patrol, an airliner */
+export interface Flying { x: number; y: number; z: number; vx: number; vy: number; vz: number }
+/** does it keep well clear of all of them, wherever they'll be by then? (`wait`: how long till it's fired, s) */
+export function clearOf(f: Flight, all: Iterable<Flying>, wait: number): boolean {
+  const p = { x: 0, y: 0, z: 0 };
+  for (const o of all) for (let t = 0; t <= f.time + 2; t += 0.5) { whereAt(f, t, p); const q = wait + t; if (Math.hypot(p.x - o.x - o.vx * q, p.y - o.y - o.vy * q, p.z - o.z - o.vz * q) < WIDE_OF || Math.hypot(p.x - o.x, p.y - o.y, p.z - o.z) < WIDE_OF) return false; }
+  return true;
+}
+
+/** A drill: one launcher, one missile or two, a point of the sky for each. Null: nowhere's clear just now (there's none this time). */
+export function plan(r: () => number, flying: readonly Flying[]): Launch | null {
+  for (let go = 0; go < 14; go++) {
+    const L = LAUNCHERS[Math.floor(r() * LAUNCHERS.length)]!, S = SKIES[r() < 0.6 ? 0 : 1]!, a = r() * 2 * Math.PI, d = Math.sqrt(r()) * S[2], X = S[0] + Math.sin(a) * d, Z = S[1] + Math.cos(a) * d, Y = HIGH[0] + r() * (HIGH[1] - HIGH[0]);
+    const aim = Math.max(-ROUND, Math.min(ROUND, wrap(Math.atan2(X - L.x, Z - L.z) - L.yaw))), two = r() < 0.5, shots: Flight[] = [];
+    for (let i = 0; i < (two ? 2 : 1); i++) {
+      const m = mouthAt(i, aim, FIRES_AT), c = Math.cos(L.yaw), s = Math.sin(L.yaw), to: P3 = i ? [X + (r() - 0.5) * 1400, Math.min(HIGH[1], Y + 300 + r() * 700), Z + (r() - 0.5) * 1400] : [X, Y, Z];
+      shots.push(flight([L.x + m[0] * c + m[2] * s, BASE.y + m[1], L.z - m[0] * s + m[2] * c], L.yaw + aim, FIRES_AT, to, i));
+    }
+    if (shots.every((f, i) => clearOf(f, flying, PLAN.fire + i * PLAN.second))) return { site: L.name, x: L.x, z: L.z, yaw: L.yaw, aim, shots };
+  }
+  return null;
+}
+
+const smooth = (t: number): number => { const k = Math.min(1, Math.max(0, t)); return k * k * k * (k * (k * 6 - 15) + 10); };
+/** how far round its tubes are, and how high, `t` s into the drill (it's slow to start and to stop: it's heavy) */
+export const roundAt = (l: Launch, t: number): number => l.aim * (t < PLAN.back ? smooth((t - PLAN.turn) / (PLAN.aimed - 1.5 - PLAN.turn)) : 1 - smooth((t - PLAN.back) / (PLAN.home - PLAN.back)));
+export const upAt = (t: number): number => SAM.stands + (FIRES_AT - SAM.stands) * (t < PLAN.back ? smooth((t - PLAN.aimed + 5) / 4.5) : 1 - smooth((t - PLAN.back) / 5));
+/** how much its lid's gone from the `i`th tube to be fired: 1 it's empty, 0 it's full again */
+export const emptyAt = (l: Launch, i: number, t: number): number => i >= l.shots.length || t < PLAN.fire + i * PLAN.second ? 0 : 1 - smooth((t - PLAN.reload) / (PLAN.full - PLAN.reload));
+
+/** The clock: seconds of the game going on, `dt` 0 while it's paused; what it is into the drill that's on (null: none is). */
+export class DrillClock {
+  t = 0; n = 0; private from: number | null = null;
+  constructor(readonly every = DRILL_EVERY) {}
+  /** true: a drill's begun just now */
+  tick(dt: number): boolean {
+    this.t += dt; if (this.from !== null && this.t - this.from >= PLAN.over) this.from = null;
+    if (this.from !== null || Math.floor(this.t / this.every) <= this.n) return false;
+    this.n = Math.floor(this.t / this.every); this.from = this.t; return true;
+  }
+  get into(): number | null { return this.from === null ? null : this.t - this.from; }
+  /** (nowhere was clear: not this time) */
+  drop(): void { this.from = null; }
+}
+
+// ---- what's heard, and when ------------------------------------------------------------------------------
+/** when what's heard at (x, y, z) at `now` left the missile, s after it was fired (null: nothing's got here yet, or it's all gone by) */
+export function leftAt(f: Flight, now: number, x: number, y: number, z: number): number | null {
+  const p = { x: 0, y: 0, z: 0 }, late = (t: number): number => { whereAt(f, t, p); return t + Math.hypot(p.x - x, p.y - y, p.z - z) / SOUND; };
+  if (now < late(0)) return null;
+  // (faster than sound and coming at you it'd all come at once: the last of it's what counts)
+  let hit: number | null = null; for (let t = f.time; t >= 0; t -= 0.1) if (late(t) <= now) { hit = t; break; }
+  return hit === null || hit >= f.time - 0.05 ? null : hit;
+}
+/** how loud a bang is `d` m off (1: beside it), and the highest of it the air lets through, Hz */
+export const bangLoud = (d: number): number => (140 / Math.max(140, d)) ** 0.55 * (1 - smooth((d - 11000) / 7000));
+export const bangCut = (d: number): number => Math.min(16000, Math.max(90, 1000 * (1400 / Math.max(1, d)) ** 0.8));
+/** how loud the sirens are `d` m off: only at the base and about it, none in the city */
+export const sirenLoud = (d: number): number => 1 / (1 + d / 260) * (1 - smooth((d - 2600) / 2400));
+/** the siren's note `t` s into the drill, Hz, and how much of it there is: wound up, rising and falling, run down */
+export function sirenAt(t: number): { hz: number; loud: number } {
+  if (t < 0 || t > PLAN.quiet + 11) return { hz: 0, loud: 0 };
+  const up = 1 - Math.exp(-t / 1.9), down = t > PLAN.quiet ? Math.exp(-(t - PLAN.quiet) / 3.4) : 1, wail = 0.5 - 0.5 * Math.cos((t - 3) * 2 * Math.PI / 7.5), hz = (330 + 190 * (t > 3 ? wail : 0)) * up * down;
+  return { hz: Math.max(20, hz), loud: Math.min(1, (hz / 300) ** 1.6) };
+}
