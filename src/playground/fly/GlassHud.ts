@@ -93,7 +93,7 @@ export class GlassHud {
     g.save(); g.beginPath(); g.rect(X(-in_), this.high > 3 ? Y(this.high - 2.6) : 0, 2 * in_ * k, this.high > 3 ? n : Y(this.low + 2.4)); g.clip();
     g.translate(cx, cy); g.rotate(-s.roll); const sway = clamp(off, -2, 2) * k;
     for (const a of rungs(s.pitch)) {
-      const y = -(a - s.pitch / D) * k, r = a === 0 ? W * 1.1 * k : W * 0.36 * k, gap = (a === 0 ? 1.05 : W * 0.17) * k, tick = (a > 0 ? 1 : -1) * 0.35 * k;
+      const y = -(a - s.pitch / D) * k, r = a === 0 ? W * 1.1 * k : W * 0.3 * k, gap = (a === 0 ? 1.05 : W * 0.17) * k, tick = (a > 0 ? 1 : -1) * 0.35 * k;
       if (a < 0) g.setLineDash([0.42 * k, 0.3 * k]);
       line(sway - r, y, sway - gap, y); line(sway + gap, y, sway + r, y); g.setLineDash([]);
       if (a) { line(sway - r, y, sway - r, y + tick); line(sway + r, y, sway + r, y + tick); g.font = `600 ${(size * 0.72).toFixed(1)}px Inter, monospace`; say(String(Math.abs(a)), sway + r + 0.25 * k, y + tick * 0.6); }
