@@ -125,6 +125,20 @@ export function inBasra(x: number, z: number): boolean {
   return false;
 }
 
+/** Al Khafji's houses: a Saudi Gulf town's, in cream and sand render and pale stone, square under tall parapets, the gates and doors tall and plain */
+const KHAFJI: readonly Style[] = [
+  { name: "cream render", era: 0.35, high: "villa", side: "villaSmall", layer: Render, edge: Edge.Plain, para: 1.4, portal: Portal.Frame, rail: Rail.Solid, balc: 0.3, mass: M.course, plinth: 0.4, ways: NONE, yard: { way: 2 },
+    tones: [t("#e6d7b9", "#f3ead6", "#7a5a3c", "#bba983"), t("#dfcaa4", "#efe2c6", "#8a5f38", "#b39c74"), t("#ece2cc", "#f7f1e2", "#6b5a48", "#c0b498"), t("#d8bf98", "#ecdfc4", "#74503a", "#a98f68")] },
+  { name: "Riyadh stone front", era: 0.65, high: "villaPair", side: "villaSmall", layer: Blocks, base: ["trim", Render], edge: Edge.Cornice, para: 1.2, portal: Portal.Piers, rail: Rail.Solid, balc: 0.35, mass: M.slab, plinth: 0.5, ways: QUOINS, yard: { way: 0, layer: Blocks },
+    tones: [t("#e3d3ae", "#f1e7cf", "#7d5a3e", "#b5a27a"), t("#d9c69c", "#ece0c2", "#6b4a34", "#a8956c"), t("#eadfc6", "#f6f0e0", "#8a6a48", "#bdb091")] },
+  { name: "arched render", era: 0.25, high: "villaArchPair", side: "villaSmall", layer: Stucco, edge: Edge.Merlons, para: 1.2, portal: Portal.Arch, rail: Rail.Bars, balc: 0.45, plinth: 0.4, ways: QUOINS, yard: { way: 0 },
+    tones: [t("#e9d8b6", "#f6eedc", "#8a5a34", "#bea680"), t("#dcc3a0", "#f0e4ce", "#7a4a32", "#ae9572"), t("#e8cfb4", "#f5e9d8", "#94583c", "#bd9f80")] },
+  { name: "white and brown", era: 0.8, high: "villaStrip", side: "villaSmall", layer: Render, base: ["accent", Split], edge: Edge.Frame, para: 1.1, portal: Portal.Slab, rail: Rail.Glass, balc: 0.4, mass: M.eyebrow, ways: NONE, yard: { way: 2 },
+    tones: [t("#efeae0", "#6e4e38", "#8a5f42", "#a99d8a"), t("#e6dfd0", "#59483c", "#7d5a40", "#9f9484"), t("#d9d2c4", "#4c443c", "#6f5a48", "#8f877a")] },
+];
+/** is (x, z) in Al Khafji, over the border by Nuwaiseeb? (it runs all but straight there) */
+export const inKhafji = (x: number, z: number): boolean => x > 34000 && x < 62000 && z > 92727 + (44128 - Math.min(x, 44128)) * 0.0124;
+
 /** the little houses in the yards (and on the farms) */
 const HUTS: readonly Style[] = [
   { name: "arched diwaniya", era: 0.4, high: "villaArch", layer: Stucco, edge: Edge.Cornice, portal: Portal.Arch, plinth: 0.5, ways: QUOINS, tones: CREAMS },
@@ -269,7 +283,7 @@ const KIOSKS: readonly Style[] = [
 /** what's built alike: a family of kinds and the styles there are for it */
 export function stylesFor(b: Pick<RealBuilding, "kind" | "levels"> & { ring?: RealBuilding["ring"] }): readonly Style[] {
   switch (b.kind) {
-    case "villa": { const p = b.ring?.[0]; return p && inBasra(p[0], p[1]) ? BASRA : VILLAS; }
+    case "villa": { const p = b.ring?.[0]; return !p ? VILLAS : inBasra(p[0], p[1]) ? BASRA : inKhafji(p[0], p[1]) ? KHAFJI : VILLAS; }
     case "diwaniya": case "farm": return HUTS;
     case "apartment": return FLATS;
     case "commercial": return b.levels < 3 ? LOWS : OFFICES;
@@ -284,7 +298,7 @@ export function stylesFor(b: Pick<RealBuilding, "kind" | "levels"> & { ring?: Re
     default: return CIVICS;
   }
 }
-export const ALL_STYLES = { VILLAS, BASRA, HUTS, FLATS, LOWS, OFFICES, TOWERS, CIVICS, HOSPITALS, SCHOOLS, MALLS, MOSQUES, SHEDS, COOPS, KIOSKS } as const;
+export const ALL_STYLES = { VILLAS, BASRA, KHAFJI, HUTS, FLATS, LOWS, OFFICES, TOWERS, CIVICS, HOSPITALS, SCHOOLS, MALLS, MOSQUES, SHEDS, COOPS, KIOSKS } as const;
 
 /** what a building's been given: its style, its colours, its number for the shader (0 … 255), and one no neighbour has, for its signs */
 /** `name`: for a building that's one shop (a baqala, a co-op): which of its trade's names (signFor), the one least used by its like for some streets round;

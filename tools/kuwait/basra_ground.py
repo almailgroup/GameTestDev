@@ -1,20 +1,31 @@
-"""Basra's ground cover (palm groves, fields, marsh, paved town, empty lots), in build_cover.py's own format and rules.
+"""Basra's (or Al Khafji's) ground cover (palm groves, fields, marsh, paved town, empty lots), in build_cover.py's own format and rules.
 
-    python3 tools/kuwait/basra_ground.py           (after build_basra.py; about 3 minutes)
+    python3 tools/kuwait/basra_ground.py [khafji]  (after build_basra.py or build_khafji.py; about 3 minutes)
 
-From ESA WorldCover 2021 (only the part over Basra is read, over HTTP; kept in assets-src/maps/.cache/, git-ignored) and
-Basra's OpenStreetMap sources. Adds the new tiles to public/assets/real/cover/ and its index; Kuwait's stay as they are, but
+From ESA WorldCover 2021 (only the part over it is read, over HTTP; kept in assets-src/maps/.cache/, git-ignored) and
+its OpenStreetMap sources. Adds the new tiles to public/assets/real/cover/ and its index; Kuwait's stay as they are, but
 for the strip two cells wide by which a border tile overlaps its new neighbour, copied from the neighbour so the two agree.
 """
-import json, os, pickle, urllib.request
+import json, os, pickle, sys, urllib.request
 import numpy as np
 import build_buildings as bb
+import build_basra as N0
 import build_cover as C
 from build_basra import src, wline
 from build_streets import OUT, ROAD, log
 
 BOX = (29.95, 30.68, 47.40, 48.20)              # lat0, lat1, lon0, lon1
 NPY = os.path.join(C.CACHE, "worldcover_basra.npy")
+WC = ((30, 45), (30, 48), (27, 45), (27, 48))   # WorldCover's own tiles
+PLACE = "basra"
+
+
+def at_place(name):
+    """work on another neighbour's sources"""
+    global BOX, NPY, WC, PLACE
+    if name == "khafji":
+        BOX, NPY, WC, PLACE = (28.32, 28.58, 48.30, 48.64), os.path.join(C.CACHE, "worldcover_khafji.npy"), ((27, 48),), name
+        N0.DIR = os.path.join(os.path.dirname(N0.DIR), name)
 
 
 class Far:
@@ -38,7 +49,7 @@ def crop():
     lat0, lat1, lon0, lon1 = BOX
     H, W = round((lat1 - lat0) * C.P), round((lon1 - lon0) * C.P)
     out = np.zeros((H, W), np.uint8)
-    for lat, lon in ((30, 45), (30, 48), (27, 45), (27, 48)):
+    for lat, lon in WC:
         f = Far(bb.WC_URL.format(f"N{lat}E{lon:03d}"))
         get = bb._tiff_tags(f)
         iw, ih, tw, th, comp = (get(k)[0] for k in (256, 257, 322, 323, 259))
@@ -94,8 +105,8 @@ def main():
     odir = os.path.join(OUT, "cover")
     cidx = json.load(open(os.path.join(odir, "index.json")))
     listed = {(i, j): [i, j, s] for i, j, s in cidx["tiles"]}
-    # the new tiles: those build_basra.py added
-    with open(os.path.join(C.CACHE, "..", "basra.pickle"), "rb") as f:
+    # the new tiles: those build_basra.py (or build_khafji.py) added
+    with open(os.path.join(C.CACHE, "..", PLACE + ".pickle"), "rb") as f:
         fresh = set(pickle.load(f)["fresh"])
     new = [(i, j) for i, j, g in idx["ground"] if g != 0 and (i, j) in fresh]
     got = {}
@@ -143,4 +154,5 @@ def main():
 
 
 if __name__ == "__main__":
+    at_place((sys.argv + ["basra"])[1])
     main()

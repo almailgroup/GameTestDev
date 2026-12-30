@@ -61,3 +61,18 @@ cover's overlap on the border itself):
 2. `tools/kuwait/basra_ground.py`: the land cover, from ESA WorldCover 2021 (as above; only the part it needs is read).
 3. `tools/kuwait/basra_buildings.py`: OpenStreetMap's outlines, and plots along the streets where WorldCover has the ground built on.
 4. `UPDATE_DESERT=1 npx vitest run tests/desert.test.ts`: the HIMARS' map of empty desert, which keeps to Kuwait.
+
+## Al Khafji (`khafji/`)
+
+The corner of Saudi Arabia over the Nuwaiseeb crossing: the border post and its customs, Al Khafji city, its
+creek and harbour, down to its southern edge. The files in `khafji/` are cut down the same way (`basra_sources.py
+RAW HGT khafji`) from OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0; Overpass API, the maps.mail.ru
+mirror, about 28.28,48.20,28.56,48.65, 2026-12-30), with the whole Kuwait-Saudi border line. Nothing tagged as
+military is taken in, nor the lanes and buildings inside such ground. Heights: SRTM, as Basra's.
+
+Build, after Basra's (these too only add to its files):
+
+1. `tools/kuwait/build_khafji.py`: as `build_basra.py`; Kuwait's whole border with Saudi Arabia becomes OpenStreetMap's.
+2. `tools/kuwait/basra_ground.py khafji`: the land cover.
+3. `tools/kuwait/basra_buildings.py khafji`: the buildings.
+4. `UPDATE_DESERT=1 npx vitest run tests/desert.test.ts`, once more.

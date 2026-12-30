@@ -75,8 +75,12 @@ export const SHELTER = (() => { const u = 5, v = -120; return [X + u * C + v * N
 export const SHELTERS: readonly (readonly [number, number, number])[] = [SHELTER,
   [615, -1705, 215], [160, -1405, 190], [8505, 3350, 190], [7480, 3325, 240], [7120, 3180, 90], [11945, 2475, 130], [12160, 2875, 55], [12075, 3205, 140], [16100, 32128, 140], [16255, 32440, 150], [40170, 82000, 400], [40200, 82900, 500]];
 
+/** the rivers by Basra (the Shatt al-Arab, its creeks and the khors up to Az Zubayr): silty and still, all the way north of the second z, the sea's own south of the first */
+export const RIVERS: readonly [number, number] = [-69600, -72600];
+
 /** how much of the open sea's swell gets to (x, z), 0 … 1 (as the water's shader has it: shore.ts's shoreSwell) */
 export function swellAt(x: number, z: number): number {
   let least = 1; for (const [cx, cz, r] of SHELTERS) { const dx = x - cx, dz = z - cz, far = r + 18; if (dx * dx + dz * dz >= far * far) continue; const k = Math.min(1, Math.max(0, (Math.hypot(dx, dz) - r + 12) / 30)); least = Math.min(least, k * k * (3 - 2 * k)); }
+  if (z < RIVERS[0]) { const k = Math.min(1, (z - RIVERS[0]) / (RIVERS[1] - RIVERS[0])); least = Math.min(least, 1 - k * k * (3 - 2 * k)); }
   return 0.12 + 0.88 * least;
 }

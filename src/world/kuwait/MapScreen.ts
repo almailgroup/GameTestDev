@@ -236,7 +236,7 @@ export class MapScreen {
   constructor(stage: HTMLElement, private readonly map: KuwaitMap, private readonly go: (x: number, z: number, name: string) => void, city: KuwaitMap | null = null, private readonly opts: MapScreenOptions = {}) {
     this.el = document.createElement("div");
     this.el.className = "mapscreen";
-    this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Kuwait</h2><div class="maplist"></div><button class="maphover"></button><p class="maphelp">Click a place or anywhere on land to set your destination or go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div><div class="mappicking"></div>`;
+    this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Map</h2><div class="maplist"></div><button class="maphover"></button><p class="maphelp">Click a place or anywhere on land to set your destination or go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div><div class="mappicking"></div>`;
     stage.appendChild(this.el);
     this.canvas = this.el.querySelector("canvas")!;
     this.list = this.el.querySelector(".maplist")!;

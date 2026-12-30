@@ -115,6 +115,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
       // depth buffer, and the water would show through it)
       bool overLand(vec2 xz, vec3 s) { return s.z < 0.5 ? -gridOffshoreAt(xz) > 0.5 : s.x > 0.3; }
       float swellAt(vec2 xz) { return shoreSwell(xz); }
+      float riverAt(vec2 xz) { return shoreRiver(xz); }
     #else
       vec3 shoreHere(vec2 xz) { return vec3(0.0); }
       float depthFrom(vec2 xz, vec3 s) { return gridDepthAt(xz); }
@@ -122,6 +123,7 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
       vec4 kindsFrom(vec3 s) { return vec4(1.0, 0.0, 0.0, 0.0); }
       bool overLand(vec2 xz, vec3 s) { return false; }
       float swellAt(vec2 xz) { return 1.0; }
+      float riverAt(vec2 xz) { return 0.0; }
     #endif
     float seaDepthAt(vec2 xz) { return depthFrom(xz, shoreHere(xz)); }`;
   const shader = {
@@ -233,12 +235,15 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
         // to the eye, and water soaks up red first, then green, so sand shows turquoise in the
         // shallows and the bed disappears into blue further out.
         float path = depth + depth / max(V.y, 0.12);
-        vec3 through = exp(-absorb * path);
+        // (a river's silt hides its bed within a metre, and gives the water its own olive brown)
+        float river = riverAt(vWorld.xz);
+        vec3 through = exp(-(absorb + river * vec3(1.5, 1.7, 2.6)) * path);
         // the light the water itself scatters back (its own colour), where the bed is lost
         vec3 ambient = mix(skyHorizon, skyTop, 0.5 + 0.5 * N.y);
         float wrap = clamp(dot(N, sunDir) * 0.5 + 0.5, 0.0, 1.0);
         vec3 light = sunColor * wrap * 0.75 + ambient * 0.5;
         vec3 body = mix(deep, ocean, smoothstep(6.0, 22.0, depth)) * light;
+        body = mix(body, vec3(0.2, 0.185, 0.11) * light, river);
         vec3 scatter = body * (1.0 - through) * 0.6;
         // the surface's mirror: the sky and a sharp sun glint (Schlick's Fresnel, with ShoreLine's
         // pale horizon colour at a slant)

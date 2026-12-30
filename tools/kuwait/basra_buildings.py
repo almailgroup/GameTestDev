@@ -1,14 +1,15 @@
-"""Basra's buildings, in build_buildings.py's own format, with its measures of what's clear of a street.
+"""Basra's (or Al Khafji's) buildings, in build_buildings.py's own format, with its measures of what's clear of a street.
 
-    python3 tools/kuwait/basra_buildings.py        (after build_basra.py and basra_ground.py; about 9 minutes)
+    python3 tools/kuwait/basra_buildings.py [khafji]  (after its streets and basra_ground.py; about 9 minutes, Khafji 1)
 
 OpenStreetMap has only some of them: its outlines stand where they are, but where one's in a street's way it's left out. The rest are
 lots along the streets, where WorldCover says the ground is built on: a Basra house's plot, 8 to 13 m wide (wider where the streets are closest) and 14 to 21 m deep, wall to
 wall with the next, a small forecourt behind its gate and one or two storeys; shops with a flat or an office over them on the main
-streets, sheds and workshops on industrial land. Mosques, schools, hospitals and fuel stations stand where the map has them. Nothing
+streets, sheds and workshops on industrial land. In Al Khafji the plots are a Saudi town's: 18 to 25 m wide and 22 to 28 m deep, a villa
+standing clear inside its wall. Mosques, schools, hospitals and fuel stations stand where the map has them. Nothing
 military is taken in. Kuwait's tiles aren't touched.
 """
-import json, math, os, pickle, time
+import json, math, os, pickle, sys, time
 from collections import Counter, defaultdict
 import numpy as np
 import shapely
@@ -54,8 +55,9 @@ class Placed:
 
 def main():
     t0 = time.time()
-    with open(os.path.join(bs.ROOT, "assets-src", "maps", ".cache", "basra.pickle"), "rb") as f:
+    with open(os.path.join(bs.ROOT, "assets-src", "maps", ".cache", G.PLACE + ".pickle"), "rb") as f:
         P = pickle.load(f)
+    gulf = G.PLACE == "khafji"
     fresh, region, land = set(P["fresh"]), P["region"], P["land"]
     shapely.prepare(region)
     shapely.prepare(land)
@@ -192,7 +194,7 @@ def main():
     for n, (k, r, p) in enumerate(roads):
         line = LineString(p)
         L = line.length
-        rnd = bb.Rnd(bb.h32("basra", r["way"], r["a"], r["b"]))
+        rnd = bb.Rnd(bb.h32(G.PLACE, r["way"], r["a"], r["b"]))
         main_ = r["cls"] in SHOPPING
         for side in ((1,) if r["one"] and r["cls"] in bb.DUAL else (1, -1)):
             s = 1.0 + 2 * rnd()
@@ -209,11 +211,17 @@ def main():
                 if built([(at[0] - 5, at[1] - 5), (at[0] + 5, at[1] - 5), (at[0] + 5, at[1] + 5), (at[0] - 5, at[1] + 5)], 3) < BUILT or in_any(shut, spot):
                     s += 9
                     continue
-                work, shops = in_any(works_t, spot), main_ or in_any(trade_t, spot)
+                # (Al Khafji's seafront: the sand between the coast road and the water stays open)
+                if gulf and land.boundary.distance(spot) < 90 and land.boundary.distance(spot) < land.boundary.distance(m):
+                    s += 9
+                    continue
+                work, shops = in_any(works_t, spot), (main_ and not (gulf and r["cls"] == "tertiary" and rnd() < 0.6)) or in_any(trade_t, spot)
                 if work:
                     kind, w, deep = "warehouse" if rnd() < 0.5 else "workshop", rnd.uni(18, 32), (rnd.uni(24, 34), 18.0)
                 elif shops:
                     kind, w, deep = "commercial", rnd.uni(10, 18) * wider[k], (rnd.uni(16, 22), 14.0, 11.5)
+                elif gulf:
+                    kind, w, deep = "villa", rnd.uni(18, 25), (rnd.uni(24, 28), 21.0, 17.5)
                 else:
                     kind, w, deep = "villa", rnd.uni(8.6, 13) * wider[k], (rnd.uni(18, 21), 16.5, 14.2)
                 got = False
@@ -240,7 +248,10 @@ def main():
                     continue
                 fr = lambda a, b, c, e: np.array([o + u * a + v * c, o + u * b + v * c, o + u * b + v * e, o + u * a + v * e])
                 seed = bb.h32("lot", r["way"], side, round(float(o[0]), 1), round(float(o[1]), 1))
-                if kind == "villa":
+                if kind == "villa" and gulf:
+                    sides = rnd.uni(1.6, 2.6)
+                    ring, flags, lv = fr(sides, tryw - sides, rnd.uni(3.6, 5.6), d - rnd.uni(1.6, 2.8)), bb.WALLED | (bb.TREE if rnd() < 0.5 else 0), 2 if rnd() < 0.72 else 3 if rnd() < 0.3 else 1
+                elif kind == "villa":
                     front = rnd.uni(2.6, 3.6) if d < 15 else rnd.uni(3.2, 5.4)
                     ring, flags, lv = fr(0.25, tryw - 0.25, front, d - rnd.uni(0.4, 1.4)), bb.WALLED | (bb.TREE if rnd() < 0.4 else 0), 1 if rnd() < 0.4 else 2
                 elif kind == "commercial":
@@ -273,4 +284,5 @@ def main():
 
 
 if __name__ == "__main__":
+    G.at_place((sys.argv + ["basra"])[1])
     main()

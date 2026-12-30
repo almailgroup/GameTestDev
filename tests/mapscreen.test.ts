@@ -326,7 +326,7 @@ describe("the sea's name", () => {
     const drawn = texts(kit.view(40000, 15000, 220)).filter(t => t.length === 1).join("");
     expect(drawn).toBe("PPEERRSSIIAANNGGUULLFFN");
     expect(texts(kit.canvas).join(" ")).not.toMatch(/arabian/i);
-    // nor is any place name on the map the old one (two districts over the Saudi border carry it in the data: they aren't shown)
+    // nor is any place name on the map the old one (two of Al Khafji's districts carry it in the data: they aren't shown)
     const names = (kit.screen as unknown as { names: { p: { en: string; ar: string } }[] }).names;
     expect(names.length).toBeGreaterThan(150);
     for (const n of names) { expect(n.p.en).not.toMatch(/arabian gulf/i); expect(n.p.ar).not.toMatch(/الخليج العربي/); }
@@ -520,14 +520,18 @@ describe("the legend", () => {
 });
 
 describe("the map's data", () => {
-  it("is what tools/kuwait/build_map.py writes, and Basra's after it", () => {
+  it("is what tools/kuwait/build_map.py writes, and Basra's and Al Khafji's after it", () => {
     const out = mkdtempSync(join(tmpdir(), "map-"));
     execFileSync("python3", ["tools/kuwait/build_map.py"], { env: { ...process.env, MAP_OUT: out }, stdio: "pipe" });
     const built = readFileSync(join(out, "map.json"), "utf8"), kept = readFileSync("public/assets/real/map.json", "utf8");
     const data = JSON.parse(kept) as { parks: number[][]; farms: number[][] } & Record<string, unknown[]>;
-    // (Basra's, by build_basra.py, only adds to it: all of Kuwait's are there, in their order, and what's between and after them is over the border)
+    // (Al Khafji's shore, by build_khafji.py, is sharper than the rough one the mainland had there: one ring, the same all along Kuwait)
+    const north = (r: number[]) => { const o: string[] = []; for (let k = 0; k < r.length; k += 2) if (r[k + 1]! < 92000 && Math.abs(r[k]!) < 1e5) o.push(`${r[k]},${r[k + 1]}`); return o; };
+    const long = (l: number[][]) => l.reduce((a, r) => (r.length > a.length ? r : a));
+    // (Basra's, by build_basra.py, and Al Khafji's only add to it: all of Kuwait's are there, in their order, and what's between and after them is over the border)
     for (const [k, v] of Object.entries(JSON.parse(built) as Record<string, unknown[]>)) {
       if (!Array.isArray(v)) { expect(data[k], k).toEqual(v); continue; }
+      if (k === "land") { const a = long(v as number[][]), b = data[k]!.reduce((x, r) => ((r as number[]).length > (x as number[]).length ? r : x)) as number[], has = new Set(north(b)); expect(north(a).filter(p => !has.has(p)).length).toBe(0); v.splice(v.indexOf(a), 1); }
       const own = new Set(v.map(e => JSON.stringify(e))), all = data[k]!.map(e => JSON.stringify(e));
       expect(all.filter(e => own.has(e)), k).toEqual(v.map(e => JSON.stringify(e)));
       expect(all.length - v.length, k).toBeLessThan(400);
