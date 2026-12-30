@@ -312,7 +312,12 @@ Four short loops cut from field recordings on Freesound, each released under **C
 in Doha's Souq Waqif (for Souq Al-Mubarakiya), steaks sizzling on a grill, waves lapping at a
 concrete pier (for the Gulf Road seawall) and a small fire crackling (the camps' fire pits). Each
 is mono, 14–29 s, as Opus in Ogg (36 kbps) and AAC in MP4 (48 kbps, for Safari): 870 KB in all.
-Everything else the soundscape plays (wind, traffic, the city's hum, generators, and all of Terminal 2: its murmur, chimes, calls and moving stairs) is synthesised.
+Everything else the soundscape plays (wind, traffic, the city's hum, generators, fishing (the reel, the line, the float), and all of Terminal 2: its murmur, chimes, calls and moving stairs) is synthesised.
+
+The air force's jets (`jet`, `bomber`, `cockpit`: 36 s, 11 s and 9 s of loops and moments, 0.9 MB in all, both kinds; fetched the first
+time one can be heard) are cut from eight more CC0 recordings, by `python3 tools/audio/build.py DIR jets`: an F-16 idling, an F-4 with its
+power on, an F-15 taking off, a Eurofighter's crackle, a burner lighting, a sonic boom, a B-52 going over and a jet from inside.
+`src/engine/audio/jetPath.ts` works out where each was when what's heard now left it; `JetSound.ts` plays them, `OwnJet.ts` the one you fly.
 
 The phone's radio (`radio-*.mp3`, 13 MB in all, each fetched only while it's played) is ten pieces from
 OpenGameArt, all **CC0 1.0**, credited one by one in the same CREDITS.md.
@@ -468,6 +473,15 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   emblems are their owners' trademarks: the game isn't connected with or endorsed by any of them.
 - Their ways round the airport (`src/world/real/airfield/routes.json`) come from OpenStreetMap's taxiways
   (`tools/kuwait/build_planes.py`), © OpenStreetMap contributors, ODbL.
+
+## The air force (`public/assets/military/`)
+
+- Six aircraft, a launcher and sixteen weapons, each credited in `public/assets/military/CREDITS.md` (shown on the
+  credits page): models by **bohmerang** (CC BY-NC-SA 4.0, the B-52 CC BY 4.0) and **Muhamad Mirza Arrafi** (CC BY 4.0),
+  and the guards' rifles by **TORI106** and **Billy Jackman** (CC BY 4.0),
+  given by the project's owner. **CC BY-NC-SA: not for commercial use, and changed copies stay under the same licence.**
+- Built by `tools/build-military.mjs` (what it knows of each: `tools/military/spec.mjs`) with every triangle and texture
+  at the size it came; the two big ones' landing gear is ours (`tools/military/legs.mjs`).
 
 ## The moon (`public/assets/sky/`)
 

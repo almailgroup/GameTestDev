@@ -8,6 +8,7 @@
  * In development, `playground.real.goTo(lat, lon)` (or `goToXZ(x, z)`) takes you anywhere: the world
  * streams in round there, and you're put down once the ground's in.
  */
+import { fitSight, SIGHT } from "../../engine/core/sight";
 import * as THREE from "three";
 import { Airfield } from "./airfield/Airfield";
 import { Planes } from "./airfield/Planes";
@@ -29,6 +30,13 @@ import { PrayerCars } from "./life/prayerCars";
 import { savedDay, Today } from "../../game/season/today";
 import { airside } from "./airfield/airside";
 import { fieldRects, trimFieldOverview, trimFieldRoads } from "./airfield/near";
+import { Base } from "./military/base/Base";
+import { basePaved, baseRects } from "./military/base/ground";
+import { FIELD } from "./military/base/field";
+import { Soldiers } from "./military/base/Soldiers";
+import { RangeGround } from "./military/RangeGround";
+import { AirForce } from "./military/AirForce";
+import { baseOverview, listBase, withBaseRoad } from "./military/base/road";
 import { loadCharacters } from "../../engine/character/assets";
 import { Character } from "../../engine/character/Character";
 import { residentsAt, themselves } from "./residents";
@@ -107,7 +115,7 @@ import { SEA } from "./ground";
 import { ringsFor, type Rings } from "./ring";
 import { RealWildlife } from "./wildlife";
 import { CampFires } from "./campFires";
-import { allSites, approach, footCentre, footprint, footRadius, polysOverlap, resolve, suppression, type Site } from "./sites";
+import { allSites, approach, footCentre, footprint, footRadius, polysOverlap, resolve, sitePoint, suppression, type Site } from "./sites";
 import { loadRoadsideIndex, roadsideSites } from "./roadside/data";
 import { RealRoadside } from "./roadside/RealRoadside";
 import { RealInteriors } from "./interiors/RealInteriors";
@@ -119,7 +127,10 @@ import { prayerPull } from "../life/prayer";
 import { People as TerminalPeople } from "./airport/People";
 import { DoorPrompt } from "./interiors/prompt";
 import { BodyLife } from "../../game/body/BodyLife";
+import { Diwaniyas } from "../../game/diwaniya/Diwaniyas";
 import { CampLife } from "../../game/camp/CampLife";
+import { Fishing } from "../../game/fishing/Fishing";
+import { FishStalls } from "../../game/fishing/FishStall";
 import { DugIn, SandHire } from "../../game/camp/SandHire";
 import { parkedPlate } from "../traffic/plates";
 import { hemmed, InHand } from "../../game/body/InHand";
@@ -269,6 +280,9 @@ export async function startReal(s: Shared): Promise<void> {
   // (and every street cut back to the airfield's edge)
   const fieldOn = sitesOn && devOption("airfield") !== "0";
   if (fieldOn) { const load = source.loadTile.bind(source); source.loadTile = async (i, j) => { const t = await load(i, j); return t && trimFieldRoads(t); }; trimFieldOverview(source.overview); }
+  // (the air base in the desert north of the bay, and the paved way to it: military/base; `&base=0`: none, to compare)
+  const baseOn = sitesOn && devOption("base") !== "0";
+  if (baseOn) { const ours = listBase(source.index), load = source.loadTile.bind(source), at = (x: number, z: number) => source.grid.heightAt(x, z); source.loadTile = async (i, j) => withBaseRoad(i, j, ours.has(`${i}_${j}`) ? null : await load(i, j), at); baseOverview(source.overview); }
   // (the service roads that run on into a landmark cut back to its walls: siteStreets.ts)
   if (sites.length) { const load = source.loadTile.bind(source); source.loadTile = async (i, j) => { const t = await load(i, j); return t && trimServiceRoads(t, sites); }; }
   // the trees, shrubs and small things on every near tile, planted by a worker from the map (`&flora=0`: none, to compare)
@@ -276,7 +290,7 @@ export async function startReal(s: Shared): Promise<void> {
   // (what's solid on foot, for the people: a map of everything the physics is given to stand there)
   const foot = new FootMap((x, z) => rw.floorAt(x, z)), solids = foot.tap(world);
   const rw: RealWorld = new RealWorld({
-    scene, physics: solids, renderer, mobile: quality.mobile, rings: ringsNow, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j, fieldOn ? fieldRects(i, j) : undefined) : undefined, pierClear: pierClear(sites),
+    scene, physics: solids, renderer, mobile: quality.mobile, rings: ringsNow, source, lamps, clearAt: sites.length ? (i, j) => suppression(sites, i, j, [...(fieldOn ? fieldRects(i, j) : []), ...(baseOn ? baseRects(i, j) : [])]) : undefined, pierClear: pierClear(sites),
     flora: flora ? { layer: flora, builder: typeof Worker !== "undefined" ? new WorkerFlora(REAL_BASE) : new InlineFlora(fetchSource(REAL_BASE)) } : null,
   });
   // the haze (fog3d.ts): on a clear day it hides all but a little at two and a half times the drawn
@@ -439,12 +453,12 @@ export async function startReal(s: Shared): Promise<void> {
   crowd.whereAt = residentsAt(peopleAt(rw, sites, () => isCool(env.weather), () => env.now.dust > 0.2), { hour: () => env.timeOfDay, out: () => crowd.people.filter(themselves).map(w => w.c.params) });
   crowd.fill(lifeOn ? quality.crowd : 0, 1);
   // (and who prays in a mosque leaves his shoes on its racks, you as well)
-  const inside = rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25), () => crowd.now, () => (drive.driving ? null : player.character.root.position)) : null;
-  const shoesLeft = rooms && inside ? new ShoesLeft(scene, { rooms, visits: inside, kit: () => assets.people?.kit ?? null, compile: o => renderer.compileAsync(o, camera, scene), you: () => ({ character: player.character, free: !drive.driving && !player.swimming }) }) : null;
+  const visits = rooms ? new Visits(rooms, (ax, az, bx, bz) => foot.way(ax, az, bx, bz, 0.25), () => crowd.now, () => (drive.driving ? null : player.character.root.position)) : null;
+  const shoesLeft = rooms && visits ? new ShoesLeft(scene, { rooms, visits, kit: () => assets.people?.kit ?? null, compile: o => renderer.compileAsync(o, camera, scene), you: () => ({ character: player.character, free: !drive.driving && !player.swimming }) }) : null;
   const life = new CityLife(crowd, {
     ground: peopleGround, sense: peopleSense, sight: peopleSight, floor: (x, z) => rw.floorAt(x, z), traffic, foot, known: (x, z) => rw.isLoaded(x, z),
     // (in at the buildings' real doors, and about in the ones that are open)
-    indoors: inside, shoes: shoesLeft?.left,
+    indoors: visits, shoes: shoesLeft?.left,
     land: (x, z) => rw.coastAt(x, z) > 1.5, shut: fieldOn ? airside : undefined, paved: (x, z) => !!realLife?.paved(x, z),
     yours: (to, x, z, r) => drive.standing(to, x, z, r),
   });
@@ -488,6 +502,10 @@ export async function startReal(s: Shared): Promise<void> {
   // the airport's runways, taxiways and aprons, their lights and fence
   const airfield = fieldOn ? new Airfield({ scene, physics: solids, lamps, mobile: quality.mobile, heightAt: (x, z) => source.grid.heightAt(x, z) }) : null;
   // the planes there, coming and going by themselves
+  // (the air base in the desert: its pavement, fences and lights; its buildings are sites)
+  const airBase = baseOn ? new Base({ scene, physics: solids, lamps, mobile: quality.mobile }) : null;
+  // the firing range out west (military/range.ts): the one place the jets' weapons work
+  const range = baseOn ? new RangeGround({ scene, physics: solids, mobile: quality.mobile, heightAt: (x, z) => rw.heightAt(x, z) }) : null;
   const planes = airfield && devOption("planes") !== "0" ? new Planes({ scene, physics: world, mobile: quality.mobile, compile: o => renderer.compileAsync(o, camera, scene), heightAt: (x, z) => source.grid.heightAt(x, z), hour: () => env.timeOfDay }) : null;
   // Terminal 2's halls, that you can walk through (`&terminal=0`: none, to compare)
   terminal = airfield && devOption("terminal") !== "0" ? new Terminal({ scene, physics: world, mobile: quality.mobile, lamps, planes, furniture: LAYER_FURNITURE, compile: o => renderer.compileAsync(o, camera, scene), hour: () => env.timeOfDay }) : null;
@@ -562,6 +580,8 @@ export async function startReal(s: Shared): Promise<void> {
   const urbanCache = new Map<string, number>();
   const sound = new Soundscape({
     roads, floorAt, coastAt: (x, z) => rw.coastAt(x, z), traffic, planes, mobile: quality.mobile,
+    // (made further down: asked for once it's all running)
+    get jets() { return airForce; },
     // (how busy a street sounds: by who's about in it)
     bustleAt: (x, z) => { if (camps?.company) return 0; let n = 0; for (const w of crowd?.people ?? []) { const q = w.c.root.position; if ((q.x - x) ** 2 + (q.z - z) ** 2 < 60 * 60) n++; } return Math.min(1, n / 14); },
     // (at a camp it's the few by its fire that are heard, low, not a street's crowd)
@@ -598,6 +618,7 @@ export async function startReal(s: Shared): Promise<void> {
     stranded?.abandon();
     services?.abandon();
     fly?.abandon();
+    fishing?.abandon();
     boats?.abandon();
     hud.toast(`Going to ${name ?? `${toLatLon(x, z).map(v => v.toFixed(4)).join(", ")}`}…`);
     const ms = await rw.ready(x, z).then(() => 0);
@@ -634,6 +655,13 @@ export async function startReal(s: Shared): Promise<void> {
   if (mapData && !source.fixture) phone.ui.give("map", { ...mapData, roads: rw.overview?.roads ?? [], names: placeNames, cameras: (x, z, r) => SPEED_CAMERAS.near(x, z, r) } satisfies Country);
   const names = [...placeNames, ...landmarkNames(sites, KIND_COLOUR, placeNames)];
   const terrainAt = (x: number, z: number) => Math.max(SEA, source!.grid.heightAt(x, z));
+  fitSight(scene);
+  /** what can be seen from where the camera is now (with the phone's camera out: all of it, its lens looks from elsewhere) */
+  const lookOut = () => {
+    const c = camera.position;
+    SIGHT.look(camera, rw.hiders(c.x, c.z), phone.ui.camera.active ? Infinity : c.y - terrainAt(c.x, c.z));
+    realLife?.look(camera);
+  };
   const flyLabels = new FlyLabels(stage, names, terrainAt, { mobile: quality.mobile });
   // (by the start, the Cybertruck and the full-size SUVs in a row, as in the small world: kept off the roads round it)
   const startRoads = [...rw.nearTiles()].flatMap(t => townRoads(t).roads);
@@ -687,10 +715,13 @@ export async function startReal(s: Shared): Promise<void> {
 
   // any of the airport's planes, flown by the player (playground/fly/Fly.ts)
   const flyAir = { wet: 0, damp: 0, windX: 0, windZ: 0 };
+  // the air force: its aircraft at Al-Bariq and over the city, each for the taking (world/real/military/AirForce.ts)
+  const airForce = planes && devOption("jets") !== "0" ? new AirForce({ scene, physics: world, mobile: quality.mobile, heightAt: (x, z) => basePaved(x, z) ? FIELD.top : Math.max(rw.heightAt(x, z), SEA), damp: () => { const n = env.now; return Math.min(1, Math.max(0.3, n.wet, n.mist, n.cover * 0.75)); } }) : null;
   const fly = planes ? new Fly({
-    scene, stage, input, player, follow, world, planes, options, toast: t => hud.toast(t), mobile: quality.mobile, air: () => { const a = airNow(env), n = env.now; flyAir.wet = a.wet; flyAir.windX = a.windX; flyAir.windZ = a.windZ; flyAir.damp = Math.min(1, Math.max(n.wet, n.mist, n.cover * 0.75)); return flyAir; },
+    jets: () => airForce, strips: airForce ? [false, true].map(back => { const R = FIELD.runway, [a, b] = back ? [R.b, R.a] : [R.a, R.b]; return { name: R.names[back ? 1 : 0]!, x: a.x, z: a.z, y: FIELD.top, yaw: Math.atan2(b.x - a.x, b.z - a.z), length: R.length, width: R.width }; }) : [],
+    scene, stage, input, player, follow, world, planes, options, toast: t => hud.toast(t), mobile: quality.mobile, prepare: list => sight.ready(list), hour: () => env.timeOfDay, air: () => { const a = airNow(env), n = env.now; flyAir.wet = a.wet; flyAir.windX = a.windX; flyAir.windZ = a.windZ; flyAir.damp = Math.min(1, Math.max(n.wet, n.mist, n.cover * 0.75)); return flyAir; },
     // (at the airport on the pavement as it's laid; elsewhere on the land, or the sea)
-    heightAt: (x, z) => x > FIELD_BOX.x0 && x < FIELD_BOX.x1 && z > FIELD_BOX.z0 && z < FIELD_BOX.z1 ? source.grid.heightAt(x, z) + 0.02 : Math.max(rw.heightAt(x, z), SEA),
+    heightAt: (x, z) => x > FIELD_BOX.x0 && x < FIELD_BOX.x1 && z > FIELD_BOX.z0 && z < FIELD_BOX.z1 ? source.grid.heightAt(x, z) + 0.02 : basePaved(x, z) ? FIELD.top : Math.max(rw.heightAt(x, z), SEA),
     seaAt: (x, z) => rw.coastAt(x, z) < 0 && rw.heightAt(x, z) < SEA + 0.05, cast: (from, dir, far) => probe.cast(from, dir, far),
     bounds: (T => ({ x0: T.x0, z0: T.z0, x1: T.x0 + (T.n - 1) * T.cell, z1: T.z0 + (T.m - 1) * T.cell }))(source.index.terrain), ready: (x, z) => { hold = { x, z }; return rw.ready(x, z).finally(() => { hold = null; }); },
     footing: (x, y, z, yaw) => {
@@ -731,7 +762,7 @@ export async function startReal(s: Shared): Promise<void> {
   if (mapScreen) mapScreen.onDestination = d => { minimap.setDestination(d); if (d) hud.toast(`Destination: ${d.name}`); };
   if (mapScreen) mapScreen.wayTo = () => minimap.wayFrom(mapScreen.you.x, mapScreen.you.z);
   // the sites on the mini map, over its roads
-  minimap.overlay = (g, x, z, reach, px) => { drawSitesMini(g, sites, x, z, reach, px); drawCamerasMini(g, x, z, reach, px); };
+  minimap.overlay = (g, x, z, reach, px) => { drawSitesMini(g, sites, x, z, reach, px); drawCamerasMini(g, x, z, reach, px); diwaniyas?.mini(g, x, z, reach, px); };
   // the speed cameras: who's past one too fast, its flash, its picture of you
   const speedCams = roadside ? new SpeedCameras({
     scene, renderer, stage, driven: () => drive.atWheel, traffic: (x, z, r) => traffic.near(x, z, r), beam: drive.spareBeam,
@@ -754,12 +785,12 @@ export async function startReal(s: Shared): Promise<void> {
   // the menu (P): the viewpoints, photo mode, the settings, the controls
   const aw = sites.length ? realActivityWorld(sites, (x, z) => source!.grid.heightAt(x, z)) : null;
   const acts = createActivities({
-    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), pause, drive, player, follow, floorAt, leave: () => { ferry?.abandon(); services?.abandon(); fly?.abandon(); boats?.abandon(); },
+    scene, stage, camera, renderer, env, input, toast: t => hud.toast(t), pause, drive, player, follow, floorAt, leave: () => { ferry?.abandon(); services?.abandon(); fly?.abandon(); fishing?.abandon(); boats?.abandon(); },
     terrainAt: (x, z) => source!.grid.heightAt(x, z), dry: (x, z) => source!.grid.heightAt(x, z) > 0.3 && !rw.abroadAt(x, z),
     sites: aw?.sites ?? {}, marks: aw?.marks ?? { spots: [], places: [] }, viewpointWorld: aw?.viewpointWorld ?? null, settings: own.menu,
     map: map && { open: () => map.screen.toggle(), fly: toggleHover, you: () => map.screen.you, going: () => { const d = minimap.destination, at = map.screen.you; return d && { name: d.name, far: Math.hypot(d.x - at.x, d.z - at.z) }; }, clear: () => minimap.setDestination(null), picture: map.picture },
     mirror: fitting.mirror,
-    area: () => { const at = (fly?.aboard ? fly.at : boats?.aboard ? boats.at : drive.at) ?? player.character.root.position; return areaName(placeNames, at.x, at.z); },
+    area: () => { const at = (fly?.aboard ? fly.at : boats?.aboard ? boats.at : drive.at) ?? player.character.root.position; return areaName(names, at.x, at.z); },
     busy: () => !!mapScreen?.open || hover.active || phone.out || phone.shown,
   });
   own.menu.onControls(() => acts.menu.go("controls"));
@@ -776,6 +807,11 @@ export async function startReal(s: Shared): Promise<void> {
   const inHand = new InHand(scene);
   /** the people at the winter camps, and what they pour you (game/camp) */
   let camps: CampLife | null = null;
+  let soldiers: Soldiers | null = null;
+  /** the rod and what's caught with it, and the stalls that buy it (game/fishing) */
+  let fishing: Fishing | null = null, stalls: FishStalls | null = null;
+  /** the houses that keep a diwaniya, of an evening (game/diwaniya) */
+  let diwaniyas: Diwaniyas | null = null;
   /** the buggies and quads some of them hire out, and a car dug in in the sand dug out again */
   let sandHire: SandHire | null = null, dugIn: DugIn | null = null;
   const campLook = new THREE.Vector3();
@@ -840,7 +876,18 @@ export async function startReal(s: Shared): Promise<void> {
       fires: campFires, crowd, player, foot, prompt: (key, p) => mine.world.prompt(key, p), come: (at, face, women) => mine.world.camper(at, face, women),
       tell: (who, t) => f.tell(who, t), hour: () => env.timeOfDay, mobile: quality.mobile, things: () => things, seen: (x, z) => { const c = camera.position, d = camera.getWorldDirection(campLook), a = x - c.x, b = z - c.z, l = Math.hypot(a, b); return l < 110 && (a * d.x + b * d.z) / Math.max(l, 0.1) > 0.45 * Math.hypot(d.x, d.z); }, hold: what => { inHand.what = what; },
     }) : null;
+    diwaniyas = rooms && lifeOn ? new Diwaniyas({
+      scene, mobile: quality.mobile, tiles: () => rw.homeTiles(), doors: (x, z, r) => rooms.doorsNear(x, z, r), ground: (x, y, z) => probe.groundY(x, y, z, 2), hour: () => env.timeOfDay,
+      weekday: () => mine.services.clock.weekday, you: () => player.character.root.position, seen: (x, z) => onScreen(x, z, 120),
+      crowd, player, foot, prompt: (key, p) => mine.world.prompt(key, p), come: (at, face, women) => mine.world.camper(at, face, women), tell: (who, t) => f.tell(who, t), storey: key => rooms.storeyAt(key, 0),
+      openAt: (x, y, z, from) => rooms.openAt(x, y, z, from), hold: (what, full, coming) => { inHand.what = what; inHand.full = full; inHand.coming = !!coming; }, cool: () => isCool(env.weather),
+    }) : null;
     const onScreen = (x: number, z: number, far: number): boolean => { const c = camera.position, d = camera.getWorldDirection(campLook), a = x - c.x, b = z - c.z, l = Math.hypot(a, b); return l < far && (a * d.x + b * d.z) / Math.max(l, 0.1) > 0.45 * Math.hypot(d.x, d.z); };
+    // (the air base's own people: its guards, ground crew and pilots)
+    soldiers = airBase && lifeOn ? new Soldiers({
+      scene, crowd, foot, mobile: quality.mobile, come: (at, face) => mine.world.camper(at, face, false), hour: () => env.timeOfDay, tell: t => f.tell("them", t), seen: (x, z) => onScreen(x, z, 110), driving: () => drive.driving,
+      shot: (x, z) => sound.rifle(x, z), day: () => 1 - env.night,
+    }) : null;
     sandHire = new SandHire({
       camps: campFires.all, put: (id, variant, plate, x, z, yaw) => drive.services.put(id, variant, plate, x, z, yaw, true), plate: (x, z) => parkedPlate(x, z, "sand"),
       take: id => drive.services.take(id), get: id => drive.services.get(id), keep: (id, on) => drive.services.keep(id, on), prompt: (key, p) => mine.world.prompt(key, p),
@@ -851,7 +898,26 @@ export async function startReal(s: Shared): Promise<void> {
       car: () => drive.services.last(), freed: id => drive.services.freed(id), model: id => drive.services.model(id), turn: id => drive.services.turn(id), hold: (id, on) => drive.services.hold(id, on), carry: (id, at, q) => drive.services.carry(id, at, q), ground: floorAt, prompt: (key, p) => mine.world.prompt(key, p), toast: t => hud.toast(own.settings.pick(t)),
       dig: secs => player.manners.start("knees", secs), you: () => player.character.root.position,
     });
-    rest = new Rest({ input, player, life, camp: (x, z, r) => camps?.seat(x, z, r) ?? iftar?.seat(x, z, r) ?? null, inside: (x, z, r) => [...(rooms?.inside ? rooms.spotsNear(x, z, r, ["seat", "table"]) : []), ...(terminal?.seatsNear(x, player.character.root.position.y, z, r) ?? [])], cast: (from, dir, far) => probe.cast(from, dir, far), prompt: (key, p) => mine.world.prompt(key, p) });
+ const beside = (id: string, u: number, v: number, yaw: number) => { const s = sites.find(q => q.id === id); if (!s) return []; const [x, z] = sitePoint(s, u, v); return [{ x, z, yaw: s.yaw + yaw }]; };
+    stalls = new FishStalls({
+      scene, player, stalls: [...beside("fishmarket", -24, 23, 0), ...beside("fahaheel-fish", 93, 67.5, 0)], ready: (x, z) => rw.isLoaded(x, z), ground: (x, z) => { const y = floorAt(x, z); return probe.groundY(x, y + 1.6, z, 3) ?? y; },
+      solid: (at, yaw, w, h, d) => { const b = solids.addBox({ x: w, y: h, z: d }, { x: at.x, y: at.y + h / 2, z: at.z }, { rotation: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) } }); return () => solids.remove(b); },
+      come: (at, face) => mine.world.stranger(at, face), tell: t => f.tell("them", t), toast: t => hud.toast(own.settings.pick(t)), prompt: (key, p) => mine.world.prompt(key, p), day: () => own.clock.day, hour: () => env.timeOfDay,
+      catch: () => fishing?.catch ?? [], sold: () => fishing?.empty() ?? [], rods: () => own.stuff.has("rod"), rod: () => own.stuff.add("rod"), pay: (what, fils) => own.money.pay(own.money.ref("fish"), what, fils), earn: (what, fils) => { own.money.earn(own.money.ref("fish"), what, fils); },
+    });
+    const reefs = sites.filter(s => s.id === "kubbar");
+    fishing = new Fishing({
+      scene, stage, input, player, camera, save: own.save, mobile: quality.mobile, has: () => own.stuff.has("rod") > 0, day: () => own.clock.day, hour: () => env.timeOfDay, sun: () => env.sunDay, light: () => 1 - env.night, prompt: (key, p) => mine.world.prompt(key, p), toast: t => hud.toast(own.settings.pick(t)), say: t => own.settings.pick(t), hints: () => options.get("controls.hints"),
+      top: seaRise, bed: (x, z) => rw.heightAt(x, z), coast: (x, z) => rw.coastAt(x, z), cast: (from, dir, far) => probe.cast(from, dir, far), soft: (x, z) => { const k = rw.groundKind(x, z); return k === "sand" || k === "dune"; }, reef: (x, z) => reefs.some(s => Math.hypot(s.x - x, s.z - z) < 900 && rw.heightAt(x, z) > -9),
+      look: () => { const { fx, fz } = follow.basis(); return Math.atan2(fx, fz); }, splash: (x, z, k) => splashes.splash(x, z, k, seaRise(x, z)), did: (what, at, k) => sound.fished(what, at.x, at.z, k), deck: () => boats?.deck ?? null, tall: () => pipeline.renderHeight,
+      landed: kg => { if (gestures?.seen()) f.tell("them", kg > 2.5 ? both("Mashallah! What a fish", "ما شاء الله! شنو هالسمجة") : both("Mashallah, that's a good one", "ما شاء الله، زينة هذي")); },
+    });
+    if (boats) boats.onFish = () => fishing?.begin(null);
+    if (things) things.also = () => !!fishing?.on;
+    f.room = () => diwaniyas?.salam() ?? false;
+    if (visits) visits.kept = key => diwaniyas?.keeps(key) ?? false;
+    if (rooms) { rooms.stands = (x, z) => diwaniyas?.open(x, z) ?? false; rooms.shut = (x, z) => diwaniyas?.shut(x, z) ?? false; rooms.lit = key => diwaniyas?.keeps(key) ?? false; }
+    rest = new Rest({ input, player, life, camp: (x, z, r) => camps?.seat(x, z, r) ?? iftar?.seat(x, z, r) ?? null, inside: (x, z, r) => [...(rooms?.inside ? rooms.spotsNear(x, z, r, ["seat", "table"]).filter(s => !diwaniyas?.taken(s.x, s.z)) : []), ...(terminal?.seatsNear(x, player.character.root.position.y, z, r) ?? [])], cast: (from, dir, far) => probe.cast(from, dir, far), prompt: (key, p) => mine.world.prompt(key, p) });
     iftar = lifeOn ? new Iftar({
       scene, crowd, player, foot, solids, lamps, clock: env, mobile: quality.mobile, doors: () => realLife.doorsOf("mosque"), ready: (x, z) => rw.isLoaded(x, z) && foot.gap(x, z) >= 0,
       height: (x, z) => { const y = floorAt(x, z); return probe.groundY(x, y + 1.2, z, 1.6) ?? y; }, taken: (x, z) => onRoads(rw.nearRoads(), x, z, 0.7) || realLife.parking.near(x, z, 3.2, []).length > 0, openings: (x, z, r) => [...rooms?.doorsNear(x, z, r) ?? [], ...realLife.placesBy(x, z, r)],
@@ -903,7 +969,7 @@ export async function startReal(s: Shared): Promise<void> {
       } : null);
     };
     const pg = (window as unknown as { playground?: object }).playground;
-    if (pg) Object.assign(pg, { services, towns, body, folk, trouble, gestures, rest, ledges, pushing, reading, probe, day, things, stranded, traces, camps, sandHire, iftar, gergean, seasonal });
+    if (pg) Object.assign(pg, { services, towns, body, folk, trouble, gestures, rest, ledges, pushing, reading, probe, day, things, stranded, traces, camps, soldiers, diwaniyas, sandHire, iftar, gergean, seasonal, fishing, stalls });
   }).catch(e => console.warn("services", e));
 
   const realApi = {
@@ -911,16 +977,17 @@ export async function startReal(s: Shared): Promise<void> {
     life: realLife, traffic, crowd, people: life, foot, parked, cabs, costs: lifeMs,
     goTo: (lat: number, lon: number) => { const [x, z] = toWorld(lat, lon); return teleport(x, z); },
     goToXZ: (x: number, z: number) => teleport(x, z),
+    airForce,
     places: PLACES,
     /** the buildings' insides: the doors near a point, places to stand and sit in the open ones (docs/interiors.md) */
-    rooms, terminal,
+    rooms, terminal, airBase, range,
     sites: realSites, campFires, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts,
     /** the road signs and flagpoles; the fuel stations' and the bus station's bays, for the vehicles to park in */
     roadside, speedCams, bays: allBays(sites), bayCars, skin, floors, standAt, underWheel,
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
-  if (import.meta.env.DEV || dev) Object.assign(window, { playground: { planes, fly, boats, flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, tools: dev?.tools ?? pause, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, carPool: pool, parkedRigs, renderer, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV || dev) Object.assign(window, { playground: { sight: SIGHT, planes, fly, boats, flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, graphics, pipeline, tools: dev?.tools ?? pause, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, carPool: pool, parkedRigs, renderer, slowMo: (v: number) => { timeScale = v; } } });
   input.onPad = (name, on, using) => {
     hud.toast(!on ? `${name} disconnected` : input.known ? `${name} connected` : `${name}: this browser doesn't know its buttons. Try Chrome, Edge or Safari`, on && !input.known ? 7 : undefined);
     // (its batteries gone at the wheel: the game waits)
@@ -974,7 +1041,7 @@ export async function startReal(s: Shared): Promise<void> {
       if (mapScreen.open) mapScreen.control(input);
     }
     const paused = pause.paused || !!mapScreen?.open;
-    if (!phone.out && !paused && !hover.active && !drive.driving && !fly?.aboard && !boats?.aboard && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || (input.padTapped("Up") && !rooms?.inLift(player.character.root.position)))) phone.takeOut();
+    if (!phone.out && !paused && !hover.active && !fishing?.on && !drive.driving && !fly?.aboard && !boats?.aboard && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || (input.padTapped("Up") && !rooms?.inLift(player.character.root.position)))) phone.takeOut();
     else if (phone.out && input.tapped("KeyM")) phone.putAway();
     if ((player.active || player.swimming) && (phone.out || phone.shown)) phone.drop();
     input.phoneMode = phone.out;
@@ -991,12 +1058,12 @@ export async function startReal(s: Shared): Promise<void> {
     // (facing a door within reach, the button's the door's: turn to the car parked by it for the car)
     const atDoor = !!(rooms?.prompt ?? terminal?.prompt) && !drive.driving && !drive.boarding;
     folk?.early(real, game && !paused && !hold && !riding && !drive.driving && !drive.boarding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking);
-    drive.update(raw, game && !paused && !hold && !riding, phone.out || phone.shown, inRooms() && !drive.driving && !drive.boarding ? "inside" : atDoor || services?.first ? "door" : null);
-    ferry?.update(raw * (paused ? 0 : timeScale), game && !paused && !drive.driving && !hold, drive.prompting || drive.driving || phone.out || phone.shown);
+    drive.update(raw, game && !paused && !hold && !riding && !fishing?.on, phone.out || phone.shown, inRooms() && !drive.driving && !drive.boarding ? "inside" : atDoor || services?.first ? "door" : null);
+    ferry?.update(raw * (paused ? 0 : timeScale), game && !paused && !drive.driving && !hold && !fishing?.on, drive.prompting || drive.driving || phone.out || phone.shown);
     fly?.update(raw, game && !paused && !hold, drive.prompting || drive.driving || !!drive.boarding || !!ferry?.prompting || !!ferry?.riding || !!services?.riding || afloat || atDoor || phone.out || phone.shown || !!things?.busy || !!rest?.resting || !!folk?.on || !!trouble?.yielded || !!body?.picking);
     // (a boat close by: its prompt's the world's, like any other thing to be done here)
     boats?.update(game && !paused && !hold);
-    services?.world.prompt("boat", (b => b && { text: both(`Get on · ${b.name.en}`, `اركب · ${b.name.ar}`), at: () => b.at, r: b.r, act: b.act })(boats?.offer(!hold && !drive.driving && !drive.boarding && !riding && !atDoor && !phone.out && !phone.shown && !things?.busy && !rest?.resting && !folk?.on && !trouble?.yielded && !body?.picking) ?? null));
+    services?.world.prompt("boat", (b => b && { text: both(`Get on · ${b.name.en}`, `اركب · ${b.name.ar}`), at: () => b.at, r: b.r, act: b.act })(boats?.offer(!hold && !fishing?.on && !drive.driving && !drive.boarding && !riding && !atDoor && !phone.out && !phone.shown && !things?.busy && !rest?.resting && !folk?.on && !trouble?.yielded && !body?.picking) ?? null));
     services?.early(raw * (paused ? 0 : timeScale), real, game && !paused && !hold);
     if (services) today.set(services.services.clock.day);
     // the doors (and the lifts) to hand: E, Y or the button
@@ -1015,6 +1082,7 @@ export async function startReal(s: Shared): Promise<void> {
     const ctl = input.read(raw);
     if (mapScreen?.open || arrival.busy) withheld(ctl);
     body?.hold(ctl);
+    fishing?.hold(ctl, game && !paused && !hold);
     if (photoOn) {
       acts.photo.update(raw, ctl);
       if (!drive.driving) player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
@@ -1044,9 +1112,9 @@ export async function startReal(s: Shared): Promise<void> {
       const move = { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX };
       const onEdge = ledges?.update(paused ? 0 : raw * timeScale, real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && player.gettingUp <= 0 && !player.perch && !rest?.resting && !rest?.cover && !body?.picking && !things?.busy && !folk?.on && !byDoor && !fly?.prompting && !drive.prompting, ctl, move) ?? null;
       const atCar = pushing && !onEdge ? pushing.update(paused ? 0 : raw * timeScale, real, game && !paused && !hold && !riding && !player.active && !player.swimming && !player.traverse && !player.crouched && player.gettingUp <= 0 && !player.perch && !rest?.resting && !rest?.cover && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !byDoor && !fly?.prompting && !trouble?.yielded && !drive.boarding, ctl, move) : null;
-      const kept = onEdge ?? atCar ?? rest?.update(paused ? 0 : raw * timeScale, real, {
+      const kept = fishing?.kept ?? onEdge ?? atCar ?? rest?.update(paused ? 0 : raw * timeScale, real, {
         free: game && !read && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !gestures?.picking && !things?.busy && !folk?.on && !folk?.still && !byDoor && !fly?.prompting && !drive.prompting,
-        wary: !!trouble?.close, indoors: inRooms(), asked: !!camps?.offering || !!iftar?.offering,
+        wary: !!trouble?.close, indoors: inRooms(), asked: !!camps?.offering || !!diwaniyas?.offering || !!iftar?.offering, fishing: !!fishing?.offering,
       }, ctl, move) ?? null;
       // (by a table where people are breaking their fast: no jumping, and no swinging at anybody)
       // (at a table set for iftar; and nobody swings or leaps about beside children)
@@ -1082,11 +1150,11 @@ export async function startReal(s: Shared): Promise<void> {
       minimap.el.classList.toggle("above-wheel", drive.driving || afloat);
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, world3d && options.get("gameplay.miniMap") && !fly?.inside);
       breeze(performance.now() / 1000);
-      if ((askArea -= real) <= 0) { askArea = 0.3; const at = car ?? pp; inArea = terminal?.inside ? HERE : areaAt(placeNames, at.x, at.z).in; onStreet = aboard || afloat || terminal?.inside ? null : streetAt(rw.nearTiles(), at.x, at.y, at.z, onStreet?.en); }
+      if ((askArea -= real) <= 0) { askArea = 0.3; const at = car ?? pp; inArea = terminal?.inside ? HERE : areaAt(names, at.x, at.z).in; onStreet = aboard || afloat || terminal?.inside ? null : streetAt(rw.nearTiles(), at.x, at.y, at.z, onStreet?.en); }
       if (!arrival.busy) areaLabel.update(real, inArea, onStreet, options.get("gameplay.areaNames") && !paused && !hover.active && !mapScreen?.open, options.get("gameplay.miniMap"));
     }
     runCarScreen(carScreen, drive, camera, input, !paused && !phone.out && !hover.active && !photoOn, !!touch);
-    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, byPlane: !!fly?.prompting, byBoat: !!boats?.offers(services?.action), plane: aboard ? fly!.touch : null, boat: afloat ? boats!.touch : null, action: byDoor ? rooms?.prompt ?? terminal?.prompt ?? null : services?.action ?? null, door: byDoor && !!rooms?.prompt, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn, fight: !!trouble?.close && !aboard && !afloat });
+    touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, byPlane: !!fly?.prompting, byBoat: !!boats?.offers(services?.action), plane: aboard ? fly!.touch : null, boat: afloat ? boats!.touch : null, fish: fishing?.touch ?? null, ferry: !!ferry?.riding, action: byDoor ? rooms?.prompt ?? terminal?.prompt ?? null : services?.action ?? null, door: byDoor && !!rooms?.prompt, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn, fight: !!trouble?.close && !aboard && !afloat, seated: !!player.perch?.sat });
     if (!mapScreen?.open && !arrival.busy) scaler.update(real);
 
     // the world streams round where you are (the car you drive, the hover camera, a teleport's
@@ -1112,6 +1180,8 @@ export async function startReal(s: Shared): Promise<void> {
     infra?.update(focus, camera, bodies, pipeline.renderHeight);
     if (airfield) airfield.seenFrom = fly?.aboard && !fly.inside ? fly.at : null;
     airfield?.update(focus, camera, pipeline.renderHeight, bodies);
+    airBase?.update(focus, camera, pipeline.renderHeight, bodies);
+    range?.update(focus, camera.position, bodies);
     bayCars.update(raw, focus.x, focus.z);
     rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.near(pp, 40));
     shoesLeft?.update(pp);
@@ -1130,6 +1200,7 @@ export async function startReal(s: Shared): Promise<void> {
     const animDt = paused ? steps * STEP : dt;
     fly?.frame(animDt);
     planes?.update(animDt, camera, pipeline.renderHeight, bodies);
+    airForce?.update(animDt, camera, pipeline.renderHeight, bodies, fly?.jet ?? null);
     // running into people knocks them about
     if (!player.active && !paused && !drive.driving && !riding) {
       const hit = crowd.barge(pp, _barge.set(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
@@ -1152,9 +1223,11 @@ export async function startReal(s: Shared): Promise<void> {
       }
     }
     if (!paused) { const free = !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !player.perch; sandHire?.update(animDt, free); dugIn?.update(animDt, free); }
-    if (!paused) camps?.update(animDt, !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !folk?.on);
-    if (!paused) iftar?.update(animDt, !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !folk?.on);
-    if (!paused) gergean?.update(animDt, !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !folk?.on);
+    const afootNow = !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !hovering && !folk?.on;
+    if (!paused) diwaniyas?.update(animDt, afootNow);
+    if (!paused) camps?.update(animDt, afootNow);
+    if (!paused) iftar?.update(animDt, afootNow);
+    if (!paused) gergean?.update(animDt, afootNow);
     if (!paused) things?.update(animDt, raw, { free: !player.active && !drive.driving && !drive.boarding && !riding && !player.swimming && !player.perch, building: rooms?.inside?.kind ?? null, till: here.till });
     if (gestures && body) gestures.update(paused ? 0 : animDt, real, {
       free: game && !paused && !hold && !riding && !drive.driving && !drive.boarding && !player.active && !player.swimming && player.gettingUp <= 0 && !folk?.on && !folk?.still && !trouble?.close && !things?.busy,
@@ -1184,6 +1257,7 @@ export async function startReal(s: Shared): Promise<void> {
     crowd.gravity = settings.gravity;
     const tc = performance.now();
     crowd.update(animDt, camera);
+    if (!paused) soldiers?.update(animDt, focus, pp.y, camera.position);
     lifeMs.crowd += (performance.now() - tc - lifeMs.crowd) * 0.1;
     lifeMs.peak.crowd = Math.max(lifeMs.peak.crowd * 0.995, performance.now() - tc);
     const t0 = performance.now();
@@ -1200,6 +1274,7 @@ export async function startReal(s: Shared): Promise<void> {
     const alpha = paused ? 1 : acc / STEP;
     // (on the ferry, the boat poses the player)
     ferry?.pose(animDt);
+    fishing?.undo();
     if (!hold) boats?.frame(animDt, raw, camera.position);
     // (nor in the very frame a boat takes them: they'd be drawn standing for it)
     if (!drive.driving && !riding && !services?.riding && !boats?.aboard) {
@@ -1210,6 +1285,10 @@ export async function startReal(s: Shared): Promise<void> {
       inHand.update(player.cup);
       things?.draw(animDt);
     } else inHand.update(null);
+    // (the rod in his hands, once he's drawn as he stands)
+    if (!paused) { const deck = !!boats?.deck, able = !player.active && !player.swimming && player.gettingUp <= 0 && !player.perch && !phone.out && !hold; fishing?.offer(raw, game && able && !drive.driving && !drive.boarding && !drive.prompting && !riding && !hovering && !player.crouched && !things?.busy && !folk?.on && !rest?.resting && !trouble?.close && !inRooms() && !boats?.offering); fishing?.frame(animDt, raw, able && (deck || !drive.driving && !drive.boarding && !riding)); stalls?.update(animDt, able && !riding && !drive.driving && !things?.busy); }
+    follow.apart = fishing?.apart ?? 0; if (fishing?.on) follow.aim = fishing.close;
+    sound.fishing(paused ? null : fishing?.heard() ?? null);
     drive.frame(animDt, alpha);
     crowd.draw(alpha);
     const p = player.character.root.position;
@@ -1238,7 +1317,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (indoors, and by an opened building, the camera keeps to the room: close in over the shoulder)
     // (and to a camp's tent; sat down there, it comes round to where he's best seen from)
     follow.indoors = (rooms?.inside || camps?.inTent) && !drive.driving ? 1 : 0;
-    const round = ctl.lookX || ctl.lookY || drive.driving ? null : camps?.turn() ?? null;
+    const round = ctl.lookX || ctl.lookY || drive.driving ? null : camps?.turn() ?? diwaniyas?.turn() ?? fishing?.turn() ?? null;
     if (round !== null) follow.trail(raw, round, false);
     follow.probe = (byRooms(p.x, p.z, 4) || camps?.byTent) && !drive.driving ? (from, dir, far) => probe.cast(from, dir, far) : null;
     const lying = follow.down === 1, afoot = !drive.driving && !drive.boarding;
@@ -1259,15 +1338,18 @@ export async function startReal(s: Shared): Promise<void> {
     sound.indoors += ((inRooms() && !hovering ? 1 : 0) - sound.indoors) * Math.min(1, raw * 4);
     if (hovering) hover.apply(camera);
     acts.photo.apply(camera);
+    fly?.photo(photoOn ? camera.position : null);
     arrival.pose(camera, p, player.params.height / 100);
     const aloft = hovering || arrival.aloft || !!fly?.aboard;
     const alt = aloft ? Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z)) : 0;
     // (behind a car nothing comes closer to it than half a metre, so what it can't see begins further out: near four times the depth to tell far things apart by)
-    const near = THREE.MathUtils.clamp(alt * 0.02, fly?.aboard ? 0.6 : drive.driving && camera.position.distanceToSquared(p) > 4 ? 0.3 : nearBase, 10);
+    const near = Math.min(THREE.MathUtils.clamp(alt * 0.02, fly?.aboard ? 0.6 : drive.driving && camera.position.distanceToSquared(p) > 4 ? 0.3 : nearBase, 10), fly?.aboard ? fly.clear : Infinity);
     fly?.display(raw, world3d && !paused && !arrival.busy, options.get("gameplay.speed"));
     boats?.display(raw, world3d && !paused && !arrival.busy, options.get("gameplay.speed"));
     if (Math.abs(camera.near - near) > 0.05 * near) { camera.near = near; camera.updateProjectionMatrix(); }
     phone.see(camera, player.character.root.visible);
+    // what the buildings hide from here: left out of all that follows
+    lookOut();
     if (far) {
       const high = hovering || aboard && !!fly?.aboard; detailAt(high ? alt : 0, aboard ? fly!.speed : 0, rings, edge, clearDay, detail); env.overClouds = high && detail.far > 0.5;
       const reach = high ? farBase + (19000 - farBase) * detail.far : farBase; if (Math.abs(camera.far - reach) > 50) { camera.far = reach; camera.updateProjectionMatrix(); }
@@ -1305,7 +1387,7 @@ export async function startReal(s: Shared): Promise<void> {
     services?.late(animDt);
     if (services?.riding) {
       phone.pose(player.character, animDt);
-      if (!hovering && !photoOn && !arrival.busy) { services.view(raw, phone.shot()); phone.see(camera); }
+      if (!hovering && !photoOn && !arrival.busy) { services.view(raw, phone.shot()); phone.see(camera); lookOut(); }
     }
     const tt = performance.now();
     life.heat = isCool(env.weather) ? 0 : 1;
@@ -1334,7 +1416,7 @@ export async function startReal(s: Shared): Promise<void> {
     lifeMs.max = Math.max(lifeMs.max * 0.995, te - tl);
     const peak = lifeMs.peak, decay = (k: keyof typeof peak, v: number) => { peak[k] = Math.max(peak[k] * 0.995, v); };
     decay("traffic", tc2 - tl); decay("cabs", tt - tc2); decay("people", tp - tt); decay("tiles", tr - tp); decay("parked", te - tr);
-    if (fly) sound.plane(paused ? null : fly.heard(camera));
+    if (fly) { const jet = paused ? null : fly.heardJet(camera); sound.jet(jet); sound.plane(paused || jet ? null : fly.heard(camera)); }
     if (boats) sound.boat(paused ? null : boats.heard(camera));
     sound.update(real, camera, env, paused);
     dev?.frame({ dt: animDt, real, fps, physicsMs, paused, driving: drive.driving, device: ctl.device, people: crowd.people.length, capsules: crowd.capsules, bodies: [player.rag, ...crowd.bodies], drawn: { people: 0, ground: { chunks: rw.stats.near, of: rw.stats.near + rw.stats.far, triangles: rw.stats.triangles } } });
@@ -1346,8 +1428,10 @@ export async function startReal(s: Shared): Promise<void> {
     else if (!mapScreen?.open && !arrival.hidden) {
       env.render(real);
       drawCarSky(renderer, quality.mobile);
-      lens.update({ dt: raw, camera, drive, traffic, heat: ENV.heat.value, night: ENV.night.value, photo: acts.photoOn ? acts.photo.blur : null, away: aloft });
-      pipeline.render(scene, camera);
+      // (the flight deck round the eye, drawn by itself over the world; a photo's blur, which goes by the world's depth, isn't for there)
+      const indoors = !hovering && fly?.indoors || null;
+      lens.update({ dt: raw, camera, drive, traffic, heat: ENV.heat.value, night: ENV.night.value, photo: acts.photoOn ? (indoors ? 0 : acts.photo.blur) : null, away: aloft });
+      pipeline.render(scene, camera, indoors);
     }
     acts.photo.afterRender();
     input.endFrame();

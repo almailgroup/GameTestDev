@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { AIRLINER, airAt, needle, thrustLeft, type Airliner } from "./airliner";
+import { AIRLINER, airAt, needle, thrustLeft } from "./airliner";
+import { along, type Warplane } from "./jet";
 
 /**
  * How the airliner flies: a rigid body with six ways to move, worked out in short even steps (the picture's drawn
@@ -15,6 +16,7 @@ export interface Levers {
   /** 0 … 1; engines turned round (on the ground); each brake pedal 0 … 1; the nose wheel's turn −1 … 1 (+ right) */
   thrust: number; reverse: boolean; brake: number; steer: number;
   gear: boolean; /** the flap lever's place, 0 … */ flaps: number; /** 0 … 1 */ spoilers: number;
+  /** past the throttles' stop: how much of the afterburner, 0 … 1 */ burner: number;
 }
 export interface Ground {
   /** the height of what it would stand on at (x, z): the sea's top over water */
@@ -28,6 +30,8 @@ export interface Touch { /** m/s down as the wheels met it, and along; how it wa
 export type Broke = "hard" | "gear up" | "wing" | "tail" | "nose" | "sea" | "struck";
 
 const G = 9.80665, RHO0 = 1.225;
+/** a thin wing's slope of lift by Mach, of what it is slowly: steeper as the air's squeezed, less and less past the speed of sound */
+const SLOPES = [[0, 1], [0.4, 1.04], [0.7, 1.14], [0.95, 1.3], [1.1, 1.28], [1.5, 0.98], [2, 0.74], [2.6, 0.56]] as const;
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 const smooth = (a: number, b: number, x: number): number => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** the longest step it's worked out in, s */
@@ -36,8 +40,8 @@ export const FLIGHT_STEP = 1 / 120;
 const SLIP = 0.55;
 
 export class FlightModel {
-  /** which airliner it is: changed only standing (`stand`, after) */
-  spec: Airliner = AIRLINER;
+  /** which plane it is: changed only standing (`stand`, after) */
+  spec: Warplane = AIRLINER;
   /** the centre of gravity, how fast that goes, which way the plane's turned and how fast (its own axes) */
   readonly pos = new THREE.Vector3();
   readonly vel = new THREE.Vector3();
@@ -47,11 +51,13 @@ export class FlightModel {
   /** how far over each surface is now (−1 … 1), and the tailplane's trim (as elevator) */
   readonly surfaces: Surfaces = { elevator: 0, aileron: 0, rudder: 0 };
   readonly asked: Surfaces = { elevator: 0, aileron: 0, rudder: 0 };
-  readonly levers: Levers = { thrust: 0, reverse: false, brake: 1, steer: 0, gear: true, flaps: 0, spoilers: 0 };
+  readonly levers: Levers = { thrust: 0, reverse: false, brake: 1, steer: 0, gear: true, flaps: 0, spoilers: 0, burner: 0 };
   /** the engines' speed 0 … 1 (0 stopped, IDLE idling), whether they've fuel, and the thrust reversers' doors 0 … 1 */
   engine = 0;
   running = false;
   doors = 0;
+  /** how much of the afterburner's lit, 0 … 1 */
+  burner = 0;
   /** what's out: gear 0 … 1, flaps in degrees, spoilers 0 … 1, the nose wheel's turn (rad, + right) */
   gear = 1;
   flapDeg = 0;
@@ -114,7 +120,7 @@ export class FlightModel {
     this.rot.setFromEuler(E.set(Math.atan2(this.spec.legs[0]!.y, this.spec.legs[0]!.z), yaw, 0, "YXZ"));
     this.place(x, this.ground.height(x, z), z);
     this.engine = 0; this.running = false; this.gear = 1; this.flapDeg = 0; this.spoilers = 0; this.doors = 0; this.noseWheel = 0;
-    Object.assign(this.levers, { thrust: 0, reverse: false, brake: 1, steer: 0, gear: true, flaps: 0, spoilers: 0 });
+    Object.assign(this.levers, { thrust: 0, reverse: false, brake: 1, steer: 0, gear: true, flaps: 0, spoilers: 0, burner: 0 }); this.burner = 0;
     Object.assign(this.surfaces, { elevator: 0, aileron: 0, rudder: 0 }); Object.assign(this.asked, this.surfaces);
     this.touch = null; this.broke = null; this.aloft = 0; this.scrape = 0; this.buffet = 0; this.shove = 0;
   }
@@ -147,7 +153,7 @@ export class FlightModel {
   /** how much of the wing's upwash the ground takes away: 1 high up, less within a span of it */
   private cushion(): number { const r = 16 * Math.max(1, this.above + 4) / this.spec.span; return r * r / (1 + r * r); }
   /** the wing's slope of lift at this Mach (air presses harder as it's squeezed) */
-  slope(): number { return this.spec.lift.slope / Math.sqrt(1 - Math.min(0.72, this.mach * this.mach * 0.75)); }
+  slope(): number { const j = this.spec.jet; if (j) return this.spec.lift.slope * along(SLOPES, this.mach); return this.spec.lift.slope / Math.sqrt(1 - Math.min(0.72, this.mach * this.mach * 0.75)); }
 
   /**
    * The turning the air does by itself (N·m; about left, up, nose), and what each surface at its full reach adds: worked
@@ -188,21 +194,31 @@ export class FlightModel {
   }
   private thrustNow(): number {
     const s = this.spec, n = this.engine, share = !n ? 0 : Math.max(0, s.idle + (1 - s.idle) * Math.max(0, (n - IDLE) / (1 - IDLE)) ** 1.55) * Math.min(1, n / IDLE);
+    if (s.jet) {
+      // (what's published for a height is as high as it goes: there the air's too thin to burn in)
+      const j = s.jet, h = this.pos.y / j.ceiling, dry = s.thrust * along(j.dry, this.mach) * share, wet = j.burner && this.burner ? this.burner * Math.max(0, j.burner * along(j.wet, this.mach) - s.thrust * along(j.dry, this.mach)) : 0;
+      return (dry + wet) * (this.airNow.density / 1.225) ** j.thin * (1 - 0.94 * smooth(0.95, 1.035, h)) * (1 - this.doors * (1 + s.reverse));
+    }
     return s.thrust * share * thrustLeft(this.mach, this.airNow.density) * (1 - this.doors * (1 + s.reverse));
   }
 
+  /** the wing's lift (as a coefficient) at an angle, as the plane is now (rad) */
+  liftAt(alpha: number): number {
+    const s = this.spec, f = this.flapNow(), over = smooth(f.stall - 0.025, f.stall + 0.05, Math.abs(alpha)), base = s.lift.zero + f.lift;
+    return (base + this.slope() * (1 + 0.06 * (1 - this.cushion())) * alpha) * (1 - over) + (s.lift.plate * Math.sin(2 * alpha) + 0.25 * base) * over;
+  }
   /** On by one step of at most FLIGHT_STEP. */
   step(dt: number): void {
     const s = this.spec, L = this.levers, q = this.sense(), S = s.area;
     this.machinery(dt, L);
     // ---- the air's forces, in its own frame ----
-    const f = this.flapNow(), over = smooth(f.stall - 0.025, f.stall + 0.05, Math.abs(this.alpha)), sin = Math.sin(this.alpha), cos = Math.cos(this.alpha);
+    const f = this.flapNow(), over = smooth(f.stall - 0.025, f.stall + 0.05, Math.abs(this.alpha)), jet = s.jet, sin = Math.sin(this.alpha), cos = Math.cos(this.alpha);
     const kick = this.cushion(), air = this.spoilers;
     const flying = s.lift.zero + f.lift + this.slope() * (1 + 0.06 * (1 - kick)) * this.alpha, plate = s.lift.plate * Math.sin(2 * this.alpha) + 0.25 * (s.lift.zero + f.lift);
-    const spoiled = 1 - air * (this.settled ? 0.85 : 0.32);
+    const spoiled = 1 - air * (jet?.fights ? (this.settled ? 0.4 : 0.04) : this.settled ? 0.85 : 0.32);
     this.cl = (flying * (1 - over) + plate * over) * spoiled;
-    const wave = Math.max(0, this.mach - (s.drag.wave - 0.1 * Math.max(0, this.cl - 0.45)));
-    this.cd = s.drag.clean + f.drag + s.drag.gear * this.gear + s.drag.induced * kick * this.cl * this.cl + (this.settled ? s.drag.ground : s.drag.spoilers) * air + 22 * wave * wave + over * 1.1 * sin * sin + 0.35 * this.beta * this.beta;
+    const wave = jet ? 0 : Math.max(0, this.mach - (s.drag.wave - 0.1 * Math.max(0, this.cl - 0.45)));
+    this.cd = (jet ? along(jet.clean, this.mach) : s.drag.clean) + f.drag + s.drag.gear * this.gear + s.drag.induced * (jet ? 1 + jet.grows * Math.max(0, this.mach - 1) : 1) * kick * this.cl * this.cl + (this.settled ? s.drag.ground : s.drag.spoilers) * air + 22 * wave * wave + over * 1.1 * sin * sin + 0.35 * this.beta * this.beta;
     this.lift = q * S * this.cl; this.drag = q * S * this.cd;
     const side = q * S * (s.side.beta * this.beta - s.side.rudder * this.surfaces.rudder * s.surfaces.rudder);
     // (lift stands on the air's way, drag lies along it; + side is to the right, −x)
@@ -235,15 +251,17 @@ export class FlightModel {
   private machinery(dt: number, L: Levers): void {
     const s = this.spec, to = (v: number, w: number, by: number) => v + clamp(w - v, -by, by);
     // (a big fan gathers speed slowly from idle, briskly once it's half way: six or seven seconds from one end to the other)
-    const back = L.reverse && this.settled, lever = back ? Math.max(0, L.thrust) * 0.85 : L.thrust, want = this.running ? IDLE + (1 - IDLE) * clamp(lever, 0, 1) : 0;
-    const n = this.engine, quick = !this.running ? 0.045 : n < IDLE ? 0.05 : 0.045 + 0.27 * smooth(IDLE, 0.72, n);
-    this.engine = to(n, want, dt * Math.min(quick, 0.02 + Math.abs(want - n) * 1.8));
+    const back = L.reverse && this.settled && s.reverse > 0, lever = back ? Math.max(0, L.thrust) * 0.85 : L.thrust, want = this.running ? IDLE + (1 - IDLE) * (back && s.jet && this.doors < 0.8 ? 0 : clamp(lever, 0, 1)) : 0;
+    const n = this.engine, jet = s.jet, quick = jet ? (n < IDLE ? 0.09 : (0.35 + 1.3 * smooth(IDLE, 0.7, n)) * (1 - IDLE) / jet.spool) : !this.running ? 0.045 : n < IDLE ? 0.05 : 0.045 + 0.27 * smooth(IDLE, 0.72, n);
+    this.engine = to(n, want, dt * Math.min(quick, 0.02 + Math.abs(want - n) * (jet ? 4 : 1.8)));
+    // (it only lights with the engine at its fullest)
+    this.burner = jet?.burner ? to(this.burner, L.thrust > 0.97 && n > 0.95 && this.running ? clamp(L.burner, 0, 1) : 0, dt / jet.light) : 0;
     // (the reversers only open with the engines near idle, and forward thrust only comes on with them shut)
-    this.doors = to(this.doors, back && this.engine < IDLE + 0.25 + this.doors ? 1 : 0, dt / 1.3);
+    this.doors = to(this.doors, back && s.reverse > 0 && this.engine < IDLE + 0.25 + this.doors ? 1 : 0, dt / 1.3);
     this.gear = to(this.gear, L.gear || this.settled ? 1 : 0, dt / s.gearTime);
     const deg = s.flaps[clamp(L.flaps, 0, s.flaps.length - 1)]!.deg;
     this.flapDeg = to(this.flapDeg, deg, dt * s.flapRate);
-    this.spoilers = to(this.spoilers, clamp(L.spoilers, 0, 1), dt * (this.settled ? 1.8 : 0.6));
+    this.spoilers = to(this.spoilers, clamp(L.spoilers, 0, 1), dt * (jet?.fights ? 0.7 : this.settled ? 1.8 : 0.6));
     const r = dt * s.surfaces.rate;
     for (const k of ["elevator", "aileron", "rudder"] as const) this.surfaces[k] = to(this.surfaces[k], clamp(this.asked[k], -1, 1), r / s.surfaces[k]);
     const v = Math.abs(this.speed), most = steerMost(v);
@@ -254,7 +272,7 @@ export class FlightModel {
   private stands(dt: number, L: Levers): void {
     const s = this.spec, o = this.origin(O), g = this.ground, hold = this.wet;
     this.legPitch = 0; this.scrape = 0;
-    if (this.above > 26) { for (const l of this.legs) { l.in = l.load = l.slip = 0; l.down = false; } this.aloft += dt; this.down = 0; return; }
+    if (this.above > 26 || this.above > 3 && this.gear < 0.01 && this.above > this.spec.span / 2) { for (const l of this.legs) { l.in = l.load = l.slip = 0; l.down = false; } this.aloft += dt; this.down = 0; return; }
     const brake = s.tyre.dry + (s.tyre.wet - s.tyre.dry) * hold, out = this.gear > 0.92;
     let any = false, sunk = 0;
     F.set(0, 0, 1).applyQuaternion(this.rot); const flat = Math.hypot(F.x, F.z) || 1, fx = F.x / flat, fz = F.z / flat;
@@ -309,7 +327,7 @@ export class FlightModel {
       else if (fall > 3.5 || press > 1.2) this.breaks(p.name === "wing" ? "wing" : p.name === "nose" ? "nose" : p.name === "tail" ? "tail" : "gear up", Math.hypot(v, fall));
       else if (p.name === "wing" && v > 25) this.breaks("wing", v);
       this.scrape = Math.max(this.scrape, smooth(1, 40, v));
-      const N = Math.max(0, 5e6 * press + 6e5 * clamp(fall, -2, 8)), m = 0.38 * N * Math.min(1, v / 0.5) / Math.max(v, 1e-3);
+      const N = this.mass / 178e3 * Math.max(0, 5e6 * press + 6e5 * clamp(fall, -2, 8)), m = 0.38 * N * Math.min(1, v / 0.5) / Math.max(v, 1e-3);
       N2.set(-A2.x * m, N, -A2.z * m); FW.add(N2);
       MB.add(T.copy(R).cross(N2).applyQuaternion(Q.copy(this.rot).invert()));
     }

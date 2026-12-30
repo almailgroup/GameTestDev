@@ -140,6 +140,13 @@ export class Gestures {
     this.answer = { w: best, in: 0.7 + Math.random() * 0.4, how: best.persona.is.sociable > 0.4 ? "wave" : "nod" };
   }
 
+  /** Something worth a look in his hands (a good fish): whoever's by looks over and nods. Is there anyone? */
+  seen(): boolean {
+    const { crowd, player } = this.o, p = player.character.root.position; let best: Walker | null = null, near = 11;
+    for (const w of crowd.people) { if (w.away || w.cared || w.active || (w.mode !== "walk" && w.mode !== "stand") || w.fleeing) continue; const q = w.c.root.position, d = Math.hypot(q.x - p.x, q.z - p.z); if (d < near && Math.abs(q.y - p.y) < 2.5) { near = d; best = w; } }
+    if (!best) return false; crowd.alertTo(best, p.x, p.z, 3, 0.9); this.answer = { w: best, in: 1, how: "nod" }; return true;
+  }
+
   private reach(real: number, free: boolean): void {
     const { input } = this.o, down = input.padHeld("Right") || input.keyHeld("KeyT");
     if (!free) { this.held = -1; this.close(); return; }

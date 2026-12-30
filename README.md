@@ -168,6 +168,8 @@ The plan and the research behind it are in [`docs/PLAN.md`](docs/PLAN.md) and
   - **Boats** (`src/engine/boat/`, `src/playground/sea/`, `src/world/real/sea/`): speedboats, jet skis, fishing boats and wooden
     dhows at the marinas, the harbours, Failaka, Kubbar and Khiran: step aboard, drive them on the sea as it moves, and get off
     onto a pier, a beach or into the water ([docs/boats.md](docs/boats.md)).
+  - **Fishing** (`src/game/fishing/`): with a rod, from piers, the corniche, beaches and your own boat, for eleven kinds of the Gulf's
+    fish by place, hour and month; keep them on ice and sell them by the fish markets, or let them go ([docs/fishing.md](docs/fishing.md)).
   - **Ramadan** (`src/world/life/season.ts`; the menu's World page, `Season`: by the real calendar, off, or on): lit
     arches with crescents and lanterns over the main streets, strings of bulbs, tin lanterns and crescents on
     some of the balconies; the streets all but empty at sunset, when people break the fast with dates and
@@ -242,7 +244,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `Scroll` | Camera nearer or further |
 | `Click` | Punch |
 | `Q`, `Right mouse` | Aim (hold); the right button with mouse look on |
-| `E` | Open a door, use a lift, get in a vehicle, push one from behind, pick things up, read a menu or a plaque, sit down, take the glass you're offered, put wood on a camp's fire, hire a buggy, dig a stuck car out of the sand, lean on a wall or a rail, board the ferry |
+| `E` | Open a door, use a lift, get in a vehicle, push one from behind, pick things up, read a menu or a plaque, sit down, take the coffee or tea you're offered (shake the cup when you've had enough), put wood on a camp's fire, hire a buggy, dig a stuck car out of the sand, lean on a wall or a rail, board the ferry |
 | `V` | First person, or from behind |
 | `B` | Bring a vehicle |
 | `M` | Phone |
@@ -250,7 +252,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `T` | Your last gesture (a wave to start with); held, choose one |
 | `Z` | Guard: up just as a punch comes, it's turned aside; with a way to go, a step aside; held near the police, hands up; tapped by a wall, keep close along it; carrying something, put it down; hanging from an edge, let go |
 | `L` | Push whoever's in front of you |
-| `G` | Greet whoever's in front of you |
+| `G` | Greet whoever's in front of you, or a whole diwaniya as you come in |
 | `I` | Ask them the way |
 | `H` | Say sorry, or goodbye |
 
@@ -283,7 +285,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | Flying a plane | |
 | --- | --- |
 | `↑`, `↓`, `←`, `→` | Fly: nose down or up; bank left or right; it holds what you leave |
-| `W` | More power; in the air it stays where you leave it |
+| `W` | More power; in the air it stays where you leave it; a fighter's at full, kept held: the afterburner |
 | `S` | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
 | `A`, `D` | Rudder, and the nose wheel |
 | `Space` | Wheel brakes |
@@ -306,7 +308,16 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `Scroll` | Camera nearer or further |
 | `V` | The view: behind, at the helm, over the bow |
 | `L` | Lights |
+| `F` | Stopped out on the water: fish from the deck |
 | `E` | Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water |
+
+| Fishing | |
+| --- | --- |
+| `Space`, `Click` | Hold to draw back, let go to cast; strike when the float goes under; hold to reel in, ease off when it pulls hard |
+| `A`, `D` | Lean the rod against a fish |
+| `E` | By the water with a rod, fish; with a catch held up, keep it |
+| `Z` | Let the catch go; with the line in, put the rod away |
+| `Drag` | Look round |
 
 | The ferry | |
 | --- | --- |
@@ -391,11 +402,11 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | B | Guard: up just as a punch comes, it's turned aside; with the stick, a step out of the way; held near the police, hands up; tapped by a wall, keep close along it; carrying something, put it down; hanging from an edge, let go |
 | LT | Aim (hold) |
 | Touchpad, LB | First person, or from behind |
-| Y | Open a door, use a lift, get in a vehicle, push one from behind, pick things up, read a menu or a plaque, sit down, take the glass you're offered, put wood on a camp's fire, hire a buggy, dig a stuck car out of the sand, lean on a wall or a rail, board the ferry |
+| Y | Open a door, use a lift, get in a vehicle, push one from behind, pick things up, read a menu or a plaque, sit down, take the coffee or tea you're offered (shake the cup when you've had enough), put wood on a camp's fire, hire a buggy, dig a stuck car out of the sand, lean on a wall or a rail, board the ferry |
 | D-pad up | Phone; in a lift, a floor up |
 | D-pad left | Use what's to hand from your pocket; held, choose with the right stick |
 | D-pad right | Your last gesture (a wave to start with); held, choose with the right stick |
-| LT, X | Both held, somebody in front of you: greet them |
+| LT, X | Both held, somebody in front of you: greet them (or a whole diwaniya, coming in) |
 | LT, Y | Both held: ask them the way |
 | LT, B | Both held: say sorry, or goodbye |
 | D-pad down | Camera nearer or further; in a lift, a floor down |
@@ -429,7 +440,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Flying a plane | |
 | --- | --- |
 | Left stick | Fly: nose down or up; bank left or right; it holds what you leave |
-| RT | More power; in the air it stays where you leave it |
+| RT | More power; in the air it stays where you leave it; a fighter's at full, kept held: the afterburner |
 | LT | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
 | LB, RB | Rudder, and the nose wheel |
 | A | Wheel brakes |
@@ -452,7 +463,16 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | RB | Camera nearer or further |
 | Touchpad, Right stick pressed | The view: behind, at the helm, over the bow |
 | Left stick pressed | Lights |
+| X | Stopped out on the water: fish from the deck |
 | Y | Get on, by a boat or in the water beside it; get off, onto a pier, a beach or into the water |
+
+| Fishing | |
+| --- | --- |
+| RT | Hold to draw back, let go to cast; strike when the float goes under; hold to reel in, ease off when it pulls hard |
+| Left stick | Lean the rod against a fish |
+| Y | By the water with a rod, fish; with a catch held up, keep it |
+| B | Let the catch go; with the line in, put the rod away |
+| Right stick | Look round |
 
 | The ferry | |
 | --- | --- |
@@ -528,7 +548,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Crouch | Crouch, or stand up; by a wall, keep close along it; at a run, slide; hanging from an edge, let go |
 | Pocket | Use what's to hand; held, choose |
 | Gesture | Wave, thumbs up, one moment, and others |
-| Greet, Ask, Sorry | By whoever you walk up to |
+| Greet, Ask, Sorry | By whoever you walk up to; coming into a diwaniya, Greet is for all of them |
 | Block, Push | In a fight; Block held near the police, hands up |
 | Get in, Open | There when a vehicle, a door, a seat, a glass held out to you, a fire or a rail is |
 
@@ -551,7 +571,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Flying a plane | |
 | --- | --- |
 | Left side | Touch and pull down: nose up; to the sides, bank |
-| Power | More power (hold); in the air it stays where you leave it |
+| Power | More power (hold); in the air it stays where you leave it; a fighter's at full, kept held: the afterburner |
 | Brake | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
 | ◀, ▶ | Rudder, and the nose wheel (hold) |
 | Gear | Gear up or down |
@@ -567,12 +587,24 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Gas | Go (hold) |
 | Astern | Slow down; astern (hold) |
 | Lights | Lights |
+| Fish | Stopped out on the water: fish from the deck |
 | Get on, Get off | By a boat or in the water beside it; off onto a pier, a beach or into the water |
+| Right side | Drag to look round |
+
+| Fishing | |
+| --- | --- |
+| Cast | Hold to draw back, let go to cast |
+| Strike | When the float goes under |
+| Reel | Hold to reel in, ease off when it pulls hard |
+| Left side | Touch and move sideways: lean the rod against a fish |
+| Keep, Let go | With a catch held up |
+| Put away | Put the rod away |
 | Right side | Drag to look round |
 
 | The ferry | |
 | --- | --- |
-| Get in | At the end of its pier, get on it, to Failaka or back; aboard, hurry the crossing along |
+| Get in | At the end of its pier, get on it, to Failaka or back |
+| Hurry | Aboard, hurry the crossing along |
 
 | Along the top | |
 | --- | --- |
@@ -624,6 +656,8 @@ Phones time the screen's refresh before loading (120 Hz on a ProMotion iPhone, w
 The game finds this by itself, on a computer as on a phone ([graphics.ts](src/engine/core/graphics.ts)). It times its frames against the screen's refresh and, when they fall short, goes down one ladder in a few large steps: fewer pixels, cheaper clouds, smaller shadows and a simpler lens (then none), then detail nearer and fewer cars. If fewer pixels don't help (the slow part isn't the picture) it takes them back. With time to spare it goes back up a step at a time, and a step that doesn't hold isn't tried again for a while. A fast screen it can't fill is drawn every second or third refresh instead (an even 60 on a 120 Hz screen). Where it settles is remembered for the next visit.
 
 The menu's **Graphics** page chooses instead: Automatic, High, Medium or Low, or each part by itself. `?graphics=high` (or `auto`, `medium`, `low`) in the address sets it for one visit, which is what a script taking pictures wants.
+
+Only what you can see is drawn. Before each frame the buildings round you are turned into a skyline ([skyline.ts](src/engine/core/skyline.ts)): for every direction, how high the walls hide the world, and from how far off. Whatever lies wholly behind it is left out: ground, streets and buildings [a square at a time](src/engine/core/cells.ts), cars, people, trees, street lamps and signs ([sight.ts](src/engine/core/sight.ts)). In a street of villas that's most of what's in front of the camera. It never hides anything a straight line could reach (the tests check it against the real streets' own walls), nothing within 80 m whose shadow might show loses it, and from high up or with the phone's camera out it's all drawn.
 
 ## Unreal's Game Animation Sample
 

@@ -142,6 +142,18 @@ const FRAG = /* glsl */ `
     gl_FragColor = res;
   }`;
 
+/**
+ * Where to look for a pixel's sky when there's no last frame to smooth it with (it's just come into view, or the clouds were just
+ * begun): the pixels round it that were drawn this frame, and how much each counts. A pixel that was drawn itself has them where
+ * dx + dy is even, the others where it's odd (pure).
+ */
+export function around(drawn: boolean): { dx: number; dy: number; w: number }[] {
+  const out: { dx: number; dy: number; w: number }[] = [];
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (((dx + dy) & 1) === (drawn ? 0 : 1)) out.push({ dx, dy, w: Math.exp(-(dx * dx + dy * dy) * 0.22) });
+  const all = out.reduce((a, t) => a + t.w, 0); for (const t of out) t.w /= all; return out;
+}
+const taps = (drawn: boolean): string => around(drawn).map(t => `half_(p + ivec2(${t.dx}, ${t.dy})) * ${t.w.toFixed(5)}`).join(" + ");
+
 /** the whole picture: this frame's half of it, laid into the last frame's, looked up where each bit of sky was then (which smooths the grain out too) */
 const WHOLE = /* glsl */ `
   uniform sampler2D uHalf, uHistory;
@@ -158,9 +170,10 @@ const WHOLE = /* glsl */ `
     vec2 was = pc.xy / pc.w * 0.5 + 0.5;
     bool seen = uBlend > 0.0 && pc.w > 0.0 && was.x > 0.0 && was.x < 1.0 && was.y > 0.0 && was.y < 1.0;
     vec4 last = texture2D(uHistory, was);
-    if (drawn) { vec4 now = half_(p); gl_FragColor = seen ? mix(now, last, uBlend) : now; }
-    // (not drawn this time, and out of view the last: from the four beside it, which were)
-    else gl_FragColor = seen ? last : 0.25 * (half_(p + ivec2(-1, 0)) + half_(p + ivec2(1, 0)) + half_(p + ivec2(0, -1)) + half_(p + ivec2(0, 1)));
+    // (out of view the last time, as at the picture's edge in a fast turn: from those round it, or the rays' grain and the
+    // draughtboard would show there till a few frames had smoothed them)
+    if (!seen) gl_FragColor = drawn ? ${taps(true)} : ${taps(false)};
+    else gl_FragColor = drawn ? mix(half_(p), last, uBlend) : last;
   }`;
 
 /**

@@ -27,7 +27,11 @@ export interface TouchState {
   /** at a plane's controls: on the ground, and stopped (so he can get out) */
   plane?: { ground: boolean; stopped: boolean } | null;
   /** aboard a boat (`off`: he can get off it) */
-  boat?: { off: boolean } | null;
+  boat?: { off: boolean; fish?: boolean } | null;
+  /** the rod's in his hands: what holding the reel's button does now, whether there's a catch held up, and room in the box for it */
+  fish?: { reel: string; busy: boolean; held: boolean; room: boolean; /** one's on the line */ on?: boolean } | null;
+  /** aboard the ferry: there's looking round, and hurrying it along */
+  ferry?: boolean;
   /** a plane's near enough to get into */
   byPlane?: boolean;
   /** … or a boat it can get on */
@@ -38,6 +42,8 @@ export interface TouchState {
   door?: boolean;
   /** somebody's squared up to him, or an officer's by: a guard and a push instead of the crouch and the pocket */
   fight?: boolean;
+  /** sat down: nothing to jump, crouch or hit with (the stick gets him up again) */
+  seated?: boolean;
 }
 
 /** What the action button says: the prompt's own verb ("Take the coffee": Take), or "Use" if that's too long for it. */
@@ -109,7 +115,7 @@ export function onStickSide(x: number, width: number): boolean {
   return x < width * 0.45;
 }
 
-type Mode = "walk" | "drive" | "plane" | "boat" | "phone" | "map" | "hover" | "photo";
+type Mode = "walk" | "drive" | "plane" | "boat" | "fish" | "ferry" | "phone" | "map" | "hover" | "photo";
 
 export function modeOf(s: TouchState): Mode {
   if (s.map) return "map";
@@ -117,14 +123,16 @@ export function modeOf(s: TouchState): Mode {
   if (s.hover) return "hover";
   if (s.phone) return "phone";
   if (s.plane) return "plane";
+  if (s.fish) return "fish";
   if (s.boat) return "boat";
+  if (s.ferry) return "ferry";
   if (s.driving) return "drive";
   return "walk";
 }
 
 /** Does a thumb that's looking round carry on doing so when the controls change from one lot to another? Between walking and driving, yes. */
 export function keepsLook(from: Mode | null, to: Mode): boolean {
-  const game = (m: Mode | null) => m === "walk" || m === "drive" || m === "plane" || m === "boat";
+  const game = (m: Mode | null) => m === "walk" || m === "drive" || m === "plane" || m === "boat" || m === "fish" || m === "ferry";
   return game(from) && game(to);
 }
 
@@ -149,6 +157,7 @@ const ICON = {
   door: '<path d="M6 20.5V4h9.5l2.5 2.5v14M4 20.5h16M13 12.5h2"/>',
   plane: '<path d="M12 3c1.1 0 1.6 1.3 1.6 3v3.6l7 4.4v2l-7-2.2v3.7l2.1 1.7v1.5L12 19.9l-3.7.8v-1.5l2.1-1.7v-3.7l-7 2.2v-2l7-4.4V6c0-1.7.5-3 1.6-3Z"/>',
   boat: '<path d="M3.5 14.5h17l-2.4 4.5H6.2zM11 12V4l6 8zM3 21.5c1.5 0 1.5-.8 3-.8s1.5.8 3 .8 1.5-.8 3-.8 1.5.8 3 .8 1.5-.8 3-.8 1.5.8 3 .8"/>',
+  fish: '<path d="M3 12c3-4.500 9.500-5.500 13.500-1.500L20.500 7v10l-4-3.500C12.500 17.500 6 16.500 3 12zM7.500 11h.1"/>',
   pocket: '<path d="M5.5 5h13v8.5a6.5 6.5 0 0 1-13 0zM5.5 9h13"/>',
   block: '<path d="M12 3.5l7 2.6v5.4c0 4.3-2.9 7.4-7 9-4.1-1.6-7-4.7-7-9V6.1z"/>',
   push: '<path d="M4 12h12M11.5 6.5 17 12l-5.5 5.5M20.5 5v14"/>',
@@ -158,7 +167,7 @@ const ICON = {
 
 const GROUPS: Record<Mode, ButtonSpec[]> = {
   walk: [
-    { label: "Crouch", key: "KeyC", icon: ICON.crouch, cls: "crouch", when: s => !s.fight },
+    { label: "Crouch", key: "KeyC", icon: ICON.crouch, cls: "crouch", when: s => !s.fight && !s.seated },
     { label: "Block", key: "KeyZ", hold: true, icon: ICON.block, cls: "crouch", when: s => !!s.fight },
     { label: "Pocket", key: "KeyX", hold: true, icon: ICON.pocket, cls: "pocket", when: s => !s.fight },
     { label: "Push", key: "KeyL", icon: ICON.push, cls: "pocket", when: s => !!s.fight },
@@ -167,8 +176,8 @@ const GROUPS: Record<Mode, ButtonSpec[]> = {
     { label: "Open", key: "KeyE", icon: ICON.door, cls: "accent getin act", when: s => !!s.action && !!s.door && !s.byPlane && !s.byBoat },
     { label: "Use", key: "KeyE", icon: ICON.hand, cls: "accent getin act does", when: s => !!s.action && !s.door && !s.byPlane && !s.byBoat },
     { label: "Get on", key: "KeyE", icon: ICON.boat, cls: "accent getin", when: s => !!s.byBoat && !s.byPlane },
-    { label: "Punch", key: "punch", icon: ICON.punch, cls: "big punch" },
-    { label: "Jump", key: "Space", icon: ICON.jump, cls: "big jump" },
+    { label: "Punch", key: "punch", icon: ICON.punch, cls: "big punch", when: s => !s.seated || !!s.fight },
+    { label: "Jump", key: "Space", icon: ICON.jump, cls: "big jump", when: s => !s.seated || !!s.fight },
   ],
   drive: [
     { label: "Handbrake", key: "Space", hold: true, icon: ICON.handbrake, cls: "small hand" },
@@ -194,9 +203,18 @@ const GROUPS: Record<Mode, ButtonSpec[]> = {
   boat: [
     { label: "Get off", key: "KeyE", icon: ICON.door, cls: "accent small out", when: s => !!s.boat?.off },
     { label: "Lights", key: "KeyL", icon: ICON.lamp, cls: "small lights" },
+    { label: "Fish", key: "KeyF", icon: ICON.fish, cls: "small fish", when: s => !!s.boat?.fish },
     { label: "Astern", key: "KeyS", hold: true, cls: "pedal brake" },
     { label: "Gas", key: "KeyW", hold: true, cls: "pedal gas" },
   ],
+  // (one button under the thumb, held and let go of: it says what it does)
+  fish: [
+    { label: "Put away", key: "KeyZ", cls: "small away", when: s => !!s.fish && !s.fish.held && !s.fish.busy && !s.fish.on },
+    { label: "Let go", key: "KeyZ", cls: "small away", when: s => !!s.fish && (s.fish.held || !!s.fish.on) },
+    { label: "Keep", key: "KeyE", icon: ICON.fish, cls: "accent small keep", when: s => !!s.fish?.held && s.fish.room },
+    { label: "Cast", key: "Space", hold: true, cls: "big reel", when: s => !!s.fish && !s.fish.held && !s.fish.busy },
+  ],
+  ferry: [{ label: "Hurry", key: "KeyE", icon: ICON.boat, cls: "accent", when: s => s.prompting }],
   // (its own screen's touched: the stick on the left still walks)
   phone: [],
   hover: [
@@ -214,15 +232,15 @@ const GROUPS: Record<Mode, ButtonSpec[]> = {
 
 /** the top bar: [label, key, shown in which modes] */
 const TOP: { label: string; title: string; key: string; modes: Mode[] }[] = [
-  { label: "Map", title: "Map of Kuwait", key: "Tab", modes: ["walk", "drive", "plane", "boat", "map"] },
+  { label: "Map", title: "Map of Kuwait", key: "Tab", modes: ["walk", "drive", "plane", "boat", "fish", "ferry", "map"] },
   { label: "Phone", title: "Phone", key: "KeyM", modes: ["walk", "phone"] },
   { label: "Car", title: "Bring a vehicle", key: "KeyB", modes: ["walk"] },
   { label: "View", title: "First person, or from behind", key: "KeyV", modes: ["walk", "drive", "plane", "boat"] },
   { label: "Gesture", title: "Wave, thumbs up, one moment…", key: "KeyT", modes: ["walk"] },
   { label: "Video", title: "YouTube on the car's screen", key: "KeyU", modes: ["drive"] },
   { label: "Fly", title: "Hover over the map", key: "KeyO", modes: ["walk", "drive", "hover"] },
-  { label: "Photo", title: "Photo mode", key: "KeyK", modes: ["walk", "drive", "plane", "boat", "photo"] },
-  { label: "Menu", title: "Menu", key: "KeyP", modes: ["walk", "drive", "plane", "boat"] },
+  { label: "Photo", title: "Photo mode", key: "KeyK", modes: ["walk", "drive", "plane", "boat", "fish", "ferry", "photo"] },
+  { label: "Menu", title: "Menu", key: "KeyP", modes: ["walk", "drive", "plane", "boat", "fish", "ferry"] },
 ];
 
 export class TouchControls {
@@ -312,6 +330,7 @@ export class TouchControls {
 
   private away = false;
   private verb = "";
+  private reel = "Cast";
   private readonly topBar: HTMLElement;
 
   /** Another button for the end of the top bar, shown always; `f` runs on the press itself. */
@@ -341,6 +360,7 @@ export class TouchControls {
     // (only what's changed is told to the page)
     const verb = s.action && !s.door ? verbOf(s.action) : null;
     if (verb && verb !== this.verb) { this.verb = verb; const b = this.el.querySelector<HTMLElement>(".t-btn.does"); if (b) { b.querySelector("span")!.textContent = verb; b.setAttribute("aria-label", s.action!); } }
+    const reel = s.fish?.reel; if (reel && reel !== this.reel) { this.reel = reel; const b = this.el.querySelector<HTMLElement>(".t-btn.reel"); if (b) { b.querySelector("span")!.textContent = reel; b.setAttribute("aria-label", reel); } }
     for (const [b, when] of this.shown) { const hide = !when(s); if (b.hidden !== hide) b.hidden = hide; }
     if (this.paused !== s.paused) this.topBar.classList.toggle("paused", this.paused = s.paused);
   }
@@ -454,7 +474,7 @@ export class TouchControls {
       return;
     }
     // (no stick on the map or the phone: a drag there looks round, or nothing)
-    if (this.mode !== "drive" && !this.stickTouch && onStickSide(x, r.width) && this.mode !== "map") {
+    if (this.mode !== "drive" && !this.stickTouch && onStickSide(x, r.width) && this.mode !== "map" && this.mode !== "ferry") {
       this.stickTouch = { id: e.pointerId, x, y };
       this.stick.style.left = `${x}px`;
       this.stick.style.top = `${y}px`;

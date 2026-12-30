@@ -15,7 +15,7 @@ export interface RestWorld {
   player: Player;
   life: CityLife | null;
   /** seats in the rooms round there */
-  inside: (x: number, z: number, r: number) => { kind: string; x: number; y: number; z: number; yaw: number }[];
+  inside: (x: number, z: number, r: number) => { kind: string; x: number; y: number; z: number; yaw: number; low?: number }[];
   /** how far to something solid that way, m, or null */
   cast: (from: THREE.Vector3, dir: THREE.Vector3, far: number) => number | null;
   /** a free seat in a camp within `r` m (its cushions and chairs), or null */
@@ -30,6 +30,8 @@ export interface RestNow {
   indoors: boolean;
   /** the action button's for something else just now (a glass held out to him) */
   asked?: boolean;
+  /** there's fishing to be done here: a rail's not leant on */
+  fishing?: boolean;
 }
 
 interface Lean { kind: "wall" | "rail"; x: number; z: number; yaw: number; high: number }
@@ -125,7 +127,7 @@ export class Rest {
     // (a terminal's benches stand before its doors too)
     const room = !out ? inside(p.x, p.z, 1.35).find(s => (s.kind === "seat" || s.kind === "table") && Math.abs(s.y - p.y) < 0.7 && !this.taken(s.x, s.z)) : undefined;
     const camp = out || room || n.indoors ? null : this.o.camp?.(p.x, p.z, 1.45) ?? null;
-    const seat: SeatAt | null = camp ?? (out ? { x: out.x, y: p.y, z: out.z, yaw: out.yaw, tight: out.tight } : room ? { x: room.x, y: room.y, z: room.z, yaw: room.yaw, tight: room.kind === "table" } : null);
+    const seat: SeatAt | null = camp ?? (out ? { x: out.x, y: p.y, z: out.z, yaw: out.yaw, tight: out.tight } : room ? { x: room.x, y: room.y, z: room.z, yaw: room.yaw, tight: room.kind === "table", ...(room.low ? { low: room.low } : {}) } : null);
     if (seat) {
       prompt("rest", { text: camp?.text ?? T("Sit down", "اقعد"), at: () => seat, r: 1.6, act: () => {
         if (!player.sitDown(seat)) return;
@@ -135,7 +137,7 @@ export class Rest {
       return;
     }
     // stood by a wall or a rail a moment, facing it or with his back to it
-    if (this.still > IDLE) {
+    if (this.still > IDLE && !n.fishing) {
       const h = player.move.heading;
       for (const s of [1, -1]) {
         const f = this.face(Math.sin(h) * s, Math.cos(h) * s, 0.95);

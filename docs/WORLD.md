@@ -206,3 +206,32 @@ something new; and they jump out of the way of a car coming at them fast. `CityL
 (`life.add(roads, hangouts, crossings)` and `life.remove(...)` take any number of towns, or a
 streamed tile's); `Crowd.ts` still moves the bodies. Where a door is, and going in at it and coming
 out, are `CityLife.doorOf`, `goIn` and `comeOut`: the only functions that need to know.
+
+## Diwaniyas (`src/world/real/diwaniyas`, `src/game/diwaniya`)
+
+Some of the family houses keep a diwaniya: the men's evening gathering in the reception room with its own street
+door (at a few houses, the women's). Which houses, on which nights, from when till when, how many come and what
+kind of room it is all follow from the house's own seed (`diwaniyas/keepers.ts`; tests/diwaniyas.test.ts), so the
+same house is the same every evening. More of them open from Thursday to Saturday. The street sees the open door,
+the light on the step, the shoes left on either side of it and the guests' cars along the wall
+(`game/diwaniya/Doorsteps.ts`); on the mini map there's a coffee pot at one that's open within 90 m.
+
+Who comes is the house's own as well (`diwaniyas/company.ts`, tests/gathering.test.ts): the host, whoever pours, the
+eldest, the regulars and the now-and-then guests, each with a name (a kunya), an age, clothes and a way of sitting that
+stay his, and the hours he keeps that evening. `game/diwaniya/Gathering.ts` brings them, borrowed from the crowd like
+the people of the winter camps, when you're within 40 m (25 on a phone): sat in their places if you've only just come
+up, from the street after that. They step out of their shoes, say their salam to the room, take the eldest's hand and
+sit; they talk, laugh, are poured for, and leave. They walk on the room's own grid (`interiors/walk.ts`) through
+`Hall`, which `CityLife` asks for the way and for who's in it.
+
+Which of the seats they have is `diwaniyas/places.ts`: only those that can be walked to and handed a cup in, and
+the few houses whose majlis hasn't five such places keep none (`blocks/keeps.ts` lists them). The eldest is at the
+head of the room, far from its door, the others near him; a big hall has a few more of them. On sofas, chairs and
+benches everybody (the player too) sits with a lap and knees (`engine/animation/ChairSit.ts`, laid over the clips).
+At the women's, the door's kept to for a man, with a word if he stands at it.
+
+You: the host gets up as you come to the door, your shoes come off as you step in, and the greeting (its own button,
+or the action button there) is for the whole room. Those you walk up to get up and take your hand. Sat down, a finjan's
+put in your hand from the one who pours; it's filled again for as long as you don't shake it, and then there's tea. The
+cups are really in the hands (`Sip`: held out, shaken, empty), the pot really in the left hand of whoever pours
+(`game/diwaniya/Pot.ts`).

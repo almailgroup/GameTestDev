@@ -206,9 +206,35 @@ def beds():
 def planes():
     # (a jet's whine as it taxis; the roar of one with its power on)
     write('plane',[('whine',bed(479506,46,16,3,hp=120,steady=3),1,{}),('roar',bed(828887,15.5,10,2.5,hp=35,steady=1.2),1,{})],'48k')
+def close(y,L,F):
+    """samples (L and F more) closed into a loop L long, the F after its end led into its start"""
+    r=np.linspace(0,np.pi/2,F); z=y[:L].copy(); z[:F]=z[:F]*np.sin(r)+y[L:L+F]*np.cos(r); return z
+def crackle(cuts,secs,fold=1.,hp=260):
+    """an afterburner's crackle: the sharp fronts of its loudest noise, from a jet going by. Each cut's held level, turned the right
+    way up (its fronts are pushes, not pulls), and led into the next"""
+    F=int(.6*OUT); out=np.zeros(0)
+    for i,a,b in cuts:
+        x=shape(load(i)[int(a*OUT):int(b*OUT)],hp); n=OUT//50; q=np.array([np.mean(x[k:k+n]**2) for k in range(0,len(x),n)]); e=np.interp(np.arange(len(x)),np.arange(len(q))*n+n/2,np.sqrt(gaussian_filter1d(q,12,mode='nearest'))); x=x/e
+        d=np.diff(x); x*=np.sign(np.mean((d-d.mean())**3)); r=np.sin(np.linspace(0,np.pi/2,F))
+        if len(out): x[:F]=x[:F]*r+out[-F:]*r[::-1]; out=np.concatenate([out[:-F],x])
+        else: out=x
+    return close(out,int(secs*OUT),int(fold*OUT))
+def jets():
+    # an F-16 idling; an F-4 with its power on; an F-15 taking off, its burner lit; a Eurofighter's crackle; a burner lighting; a sonic boom, its two claps
+    c=level(crackle([(78559,27.0,32.3),(78559,49.9,54.6)],8),-20,.98)
+    write('jet',[
+        ('whine',bed(322178,20,8,2.5,hp=220,steady=2,tilt=[(100,-6),(400,-5),(1500,0),(6000,5),(12000,6)]),1,{}),
+        ('roar',bed(104883,12,6.5,2,hp=45,steady=1),1,{}),
+        ('burner',level(bed(187708,0,8,2,hp=30,steady=.8)+.35*c,-20),1,{}),('crackle',c,1,{}),
+        ('light',shot(413312,.02,1.9,hp=28,lp=2500,peak=.9,fi=.012,fo=1.3),0,{}),
+        ('boom',shot(668561,1.888,3.9,hp=26,peak=.95,fi=.001,fo=1.5),0,{}),
+    ],'64k')
+    # (a bomber's eight old engines: their whine as it comes, their roar as it goes; and a jet from inside)
+    write('bomber',[('whine',bed(437930,17.2,5,2,hp=900,steady=.8),1,{}),('roar',bed(437930,36,5.5,2,hp=40,steady=1),1,{})],'48k')
+    write('cockpit',[('hum',bed(437922,20,9,2.5,hp=45,steady=2),1,{})],'40k')
 def storm():
     write('rain',[('loop',bed(321885,2,24,3,hp=90,steady=3),1,{}),('roof',bed(669487,4,16,2.5,hp=60,steady=3),1,{})],'40k')
     # (thunder: one close by, two rolling in from further off)
     write('thunder',[('near',shot(534023,0,9,hp=28,peak=.8,fo=2.5),0,{}),('far0',shot(585151,2,16,hp=24,peak=.7,fi=.05,fo=4),0,{}),('far1',shot(585151,53,68,hp=24,peak=.7,fi=.05,fo=4),0,{})],'48k')
 if __name__=='__main__':
-    for w in sys.argv[2:] or ['engines','parts','cars','people','beds','planes','storm']: w,*of=w.split(':'); globals()[w](*of)
+    for w in sys.argv[2:] or ['engines','parts','cars','people','beds','planes','jets','storm']: w,*of=w.split(':'); globals()[w](*of)

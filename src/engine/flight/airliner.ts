@@ -67,7 +67,6 @@ export const AIRLINER = {
 /** any airliner in the same numbers (src/world/real/airfield/flown.ts has the others') */
 type Any<T> = T extends number ? number : T extends string ? string : T extends boolean ? boolean : T extends readonly [number, number, number] ? readonly [number, number, number] : T extends readonly (infer U)[] ? readonly Any<U>[] : { readonly [K in keyof T]: Any<T[K]> };
 export type Airliner = Any<typeof AIRLINER>;
-export const FLAP_PLACES = AIRLINER.flaps.length;
 
 /** The air at a height (the standard day's): its density, how fast sound goes in it, its pressure against sea level's. */
 export function airAt(h: number, out = { density: 0, sound: 0, pressure: 0 }): { density: number; sound: number; pressure: number } {
@@ -77,14 +76,15 @@ export function airAt(h: number, out = { density: 0, sound: 0, pressure: 0 }): {
   out.sound = Math.sqrt(1.4 * 287.05 * t);
   return out;
 }
+/** how much harder the air presses into a tube pointing ahead than all round it, of that (past the speed of sound, behind its own shock); and the Mach number for that much */
+const rams = (m: number): number => (m <= 1 ? (1 + 0.2 * m * m) ** 3.5 - 1 : 166.9216 * m ** 7 / (7 * m * m - 1) ** 2.5 - 1);
+const machFor = (r: number): number => { if (r <= rams(1)) return Math.sqrt(5 * ((r + 1) ** (2 / 7) - 1)); let lo = 1, hi = 6; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (rams(m) < r) lo = m; else hi = m; } return (lo + hi) / 2; };
 /** What the airspeed needle shows (calibrated, m/s) for a Mach number where the air presses `pressure` of sea level's; and the other way about. */
 export function needle(mach: number, pressure: number): number {
-  const q = pressure * ((1 + 0.2 * mach * mach) ** 3.5 - 1);
-  return 340.294 * Math.sqrt(5 * ((q + 1) ** (2 / 7) - 1));
+  return 340.294 * machFor(pressure * rams(mach));
 }
 export function machOf(cas: number, pressure: number): number {
-  const q = (1 + 0.2 * (cas / 340.294) ** 2) ** 3.5 - 1;
-  return Math.sqrt(5 * ((q / pressure + 1) ** (2 / 7) - 1));
+  return machFor(rams(cas / 340.294) / pressure);
 }
 /** What's left of the engines' thrust (all of it at rest at sea level) at a Mach number, in air of this density. */
 export function thrustLeft(mach: number, density: number): number {

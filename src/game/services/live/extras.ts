@@ -1,5 +1,5 @@
 import { SEAT } from "../../../engine/character/seat";
-import type { CityLife } from "../../../playground/crowd/CityLife";
+import type { CityLife, Hall, Task } from "../../../playground/crowd/CityLife";
 import type { Crowd } from "../../../playground/crowd/Crowd";
 import type { FootMap } from "../../../playground/crowd/footmap";
 import { airside } from "../../../world/real/airfield/airside";
@@ -34,6 +34,31 @@ export class Extra {
   }
   stand(face?: number): void { this.crowd.stay(this.w, 1e8, face, [this.x, this.z], 0.6); }
   sit(face: number): void { if (!this.crowd.sit(this.w, 1e8, face, SEAT)) this.stand(face); }
+  /** Through a building's rooms by the points of `way`, one after another, on its real floor; then `done`. */
+  through(way: readonly (readonly [number, number])[], hall: Hall, done: () => void): void {
+    const t = this.task as Task, w = this.w;
+    let k = 0;
+    t.hall = hall;
+    t.next = () => {
+      const q = way[k++];
+      if (q) { t.slot = [q[0], q[1]]; this.crowd.through(w, q[0], q[1], true); return true; }
+      t.next = undefined;
+      this.crowd.stay(w, 1e8, undefined, undefined);
+      w.floored = true;
+      done();
+      return true;
+    };
+    t.next();
+  }
+  /** Along a way on the street, then `done`. */
+  along(way: readonly (readonly [number, number])[], near: number, ease: number, done: () => void): void {
+    const t = this.task as Task;
+    t.hall = undefined;
+    t.next = () => { t.next = undefined; this.crowd.stay(this.w, 1e8); done(); return true; };
+    this.crowd.go(this.w, way, near, ease);
+  }
+  /** On whatever floor's under them there: out of the city's own ways. */
+  within(hall: Hall | undefined, next?: () => boolean): void { const t = this.task as Task; t.hall = hall; t.next = next; if (hall) this.w.floored = true; }
   /** holding something out, or taking it */
   give(): void { this.crowd.mannersOf(this.w).start("give", 1.3); }
   /** Done with, where they are: they're the city's again, and go about their own affairs from there. */

@@ -63,6 +63,9 @@ export class Visits implements Indoors {
   /** `yard`: is it a clear walk in the open from a to b? (between the gate and the house); `now`: the clock, s (the people's own, so that a place isn't free again because the game's been paused); `you`: where you stand */
   constructor(private readonly rooms: RealInteriors, private readonly yard: (ax: number, az: number, bx: number, bz: number) => boolean, private readonly now: () => number, private readonly you?: () => { x: number; y: number; z: number } | null) {}
 
+  /** a house whose front room's for its guests this evening (game/diwaniya): whoever else goes in keeps to the back of it */
+  kept: ((key: string) => boolean) | null = null;
+
   door(x: number, z: number, r: number): { x: number; z: number; nx: number; nz: number } | null {
     return this.rooms.doorsNear(x, z, r).find(d => d.kind !== "gate") ?? null;
   }
@@ -130,7 +133,7 @@ export class Visits implements Indoors {
       let cx = 0, cz = 0;
       const n = r.ring.length / 2;
       for (let k = 0; k < n; k++) { cx += r.ring[k * 2]! / n; cz += r.ring[k * 2 + 1]! / n; }
-      if (here && Math.hypot(cx - x, cz - z) > 2 && g.on(cx, cz) === here) l.push({ x: cx, z: cz, by: rnd() });
+      if (here && Math.hypot(cx - x, cz - z) > 2 && g.on(cx, cz) === here) l.push({ x: cx, z: cz, by: rnd() + (r.kind === "bath" ? 1 : 0) }); // (the washroom only if there's nowhere else)
     }
     l.sort((a, b) => a.by - b.by);
     for (const c of l) { const w = g.way(x, z, c.x, c.z), e = w?.[w.length - 1]; if (e && Math.hypot(e[0] - x, e[1] - z) > 2) return w; }
@@ -213,7 +216,7 @@ export class Visits implements Indoors {
       return { at, legs: [...legs, ...w.map(([a, b]) => ({ x: a, z: b })), { x: s[2]!, z: s[3]! }], gone: true };
     }
     // (on through a room at the back, out of sight)
-    if (how.aside) {
+    if (how.aside || this.kept?.(at.key)) {
       const w = this.back(st, g, from[0], from[1], rnd);
       return w && { at, legs: [...legs, ...w.map(([a, b]) => ({ x: a, z: b }))], gone: true };
     }

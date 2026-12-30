@@ -19,6 +19,8 @@ import type { Hangout } from "../../kuwait/metro/hangouts";
 import type { PackedRoad } from "../blocksBuilder";
 import { FLAG, KINDS, type BlockEnv, type BuildingTile, type RealBuilding } from "./decode";
 import { ruin } from "./ruin";
+import { keeperOf } from "../diwaniyas/keepers";
+import { keepsOf } from "./keeps";
 import { gateDoor, hangoutsAt, kerbCars, lotCars, park as parkCar, prunePeople, Stood, type CarPlace } from "./life";
 import { centroidOf, Geo, type Facade, type GeoArrays, inset, inside, minRect, rectAt, rectYaw, rgb, ringArea, rng, shoelace, triangulate, type P2, type Paint, type Rect } from "./mesh";
 import { balconies, edgeLength, edgeNormal, floorY, frameYaw, fromFrame, fullLevels, gatesOf, outerDoors, planOf, POST, POST_OUT, yardAt, type OuterDoor, type Plan } from "./plan";
@@ -118,6 +120,8 @@ export interface BlockArrays {
   homes: Float32Array;
   doors: Float32Array;
   spots: BlockSpots;
+  /** the buildings as what they hide (engine/core/sight.ts), end to end: whose (as `boxOf`), corners, top, then the corners (world x, z) */
+  covers: Float32Array;
 }
 
 /**
@@ -126,7 +130,7 @@ export interface BlockArrays {
  * joined mesh's index that's its own walls and roof, and its gates' (first, count): what's hidden while
  * the opened building stands there instead.
  */
-export const HOME = { index: 0, kind: 1, x: 2, z: 3, r: 4, y: 5, levels: 6, first: 7, count: 8, gateFirst: 9, gateCount: 10, SIZE: 11 } as const;
+export const HOME = { index: 0, kind: 1, x: 2, z: 3, r: 4, y: 5, levels: 6, first: 7, count: 8, gateFirst: 9, gateCount: 10, keeps: 11, SIZE: 12 } as const;
 /** a door in `BlockArrays.doors`: whose (its row in `homes`), what it opens on (DOOR_NAMES; −1 a lot's gate for people, −2 for vehicles), its middle at the sill (world), which way is out, its width and height, its shop's kind (SHOP_TYPES; −1 none), its bay of the front, a gate's colour (0xrrggbb; −1 a door) */
 export const DOOR = { home: 0, kind: 1, x: 2, y: 3, z: 4, nx: 5, nz: 6, w: 7, h: 8, shop: 9, bay: 10, tint: 11, SIZE: 12 } as const;
 
@@ -151,6 +155,7 @@ class Ctx {
   readonly triOf: number[] = [];
   readonly homes: number[] = [];
   readonly doors: number[] = [];
+  readonly covers: number[] = [];
   /** the building being drawn (its place in the tile), and whose the next solids are (1 + its place; 0: nobody's) */
   at = 0;
   owner = 0;
@@ -188,12 +193,20 @@ class Ctx {
     this.boxOf.push(this.owner);
   }
 
+  /** what an outline hides, up to `top`: its walls stand all round it, from under the ground */
+  cover(r: P2[], top: number): void {
+    const back = shoelace(r) < 0, n = r.length;
+    if (n < 3) return;
+    this.covers.push(this.at + 1, n, top);
+    for (let k = 0; k < n; k++) { const p = r[back ? n - 1 - k : k]!; this.covers.push(p[0] + this.ox, p[1] + this.oz); }
+  }
+
   /** a building you can go into: written down with its doors, and what's hidden when it's opened */
   open(p: Plan, first: number, count: number): void {
     const [cx, cz] = centroidOf(p.ring), row = this.homes.length / HOME.SIZE;
     let r = 0;
     for (const [x, z] of p.ring) r = Math.max(r, hyp(x - cx, z - cz));
-    this.homes.push(this.at, KINDS.indexOf(p.kind), cx + this.ox, cz + this.oz, r, p.f0, p.levels, first, count, 0, 0);
+    this.homes.push(this.at, KINDS.indexOf(p.kind), cx + this.ox, cz + this.oz, r, p.f0, p.levels, first, count, 0, 0, keepsOf(p));
     for (const d of outerDoors(p)) this.doors.push(row, DOOR_NAMES.indexOf(d.kind), d.x + this.ox, d.y, d.z + this.oz, d.nx, d.nz, d.w, d.h, d.shop >= 0 ? SHOP_TYPES.indexOf(p.shops[d.shop]!.type) : -1, d.bay, -1);
   }
 
@@ -555,6 +568,8 @@ function body(c: Ctx, p: Plan): void {
     const a = w.ring[w.edge]!, b = w.ring[(w.edge + 1) % w.ring.length]!;
     g.facade(a, b, 0, hyp(b[0] - a[0], b[1] - a[1]), w.y0, w.y1, w.F, w.paint);
   }
+  c.cover(p.ring, p.top - ROOF_DROP);
+  if (p.ann) c.cover(p.ann.ring, p.ann.top - ROOF_DROP);
   g.flat(p.ring, triangulate(p.ring), p.top - ROOF_DROP, roof);
   if (p.ann) g.flat(p.ann.ring, triangulate(p.ann.ring), p.ann.top - ROOF_DROP, roof);
   if (p.tower && c.lod === 0) {
@@ -1069,6 +1084,8 @@ function villaLot(c: Ctx, p: Plan, r: () => number): void {
   if (d0 && porch && porch.deep > 0) { const du = (d0.x - f.o[0]) * f.u[0] + (d0.z - f.o[1]) * f.u[1], dv = (d0.x - f.o[0]) * f.v[0] + (d0.z - f.o[1]) * f.v[1]; if (Math.abs(du - cu) < (cw + porch.wide) / 2 + 0.4) v1 = Math.min(v1, dv - porch.deep - 0.25); }
   // (and short of a round stair)
   if (c.drum) { const x = c.drum.x - f.o[0], z = c.drum.z - f.o[1]; if (Math.abs(x * f.u[0] + z * f.u[1] - cu) < cw / 2 + c.drum.R + 0.3) v1 = Math.min(v1, x * f.v[0] + z * f.v[1] - c.drum.R - 0.3); }
+  // (and short of the diwaniya built in the yard: its posts and cloth would stand in the room)
+  for (let v = 0.6; v < v1; v += 0.4) if ([-0.5, -0.25, 0, 0.25, 0.5].some(k => { const [x, z] = W(cu + k * cw, v + 0.4); return c.inYards.some(o => o !== ring && (inside(x, z, o) || distToRing(x, z, o) < 0.25)); })) { v1 = v; break; }
   /** a car in the yard, before the car gate */
   const inYard = (v: number): void => {
     const k = sit(r, 0.6), q = W(cu + k.along, v), yaw = Math.atan2(f.v[0], f.v[1]) + (k.back ? Math.PI : 0) + k.yaw;
@@ -1098,6 +1115,7 @@ function villaLot(c: Ctx, p: Plan, r: () => number): void {
       const u = f.len * (0.08 + r() * 0.84), q = W(u, Math.max(1.3, Math.min(set * 0.5, 4)));
       if (G?.car && Math.abs(u - cu) < 3.4 || G?.door && Math.abs(u - (G.door[0] + G.door[1]) / 2 * f.len) < 1.7) continue;
       if (!inside(q[0], q[1], lot) || inside(q[0], q[1], ring) || distToRing(q[0], q[1], ring) < 1.2) continue;
+      if (c.inYards.some(o => o !== ring && (inside(q[0], q[1], o) || distToRing(q[0], q[1], o) < 1.2))) continue;
       if (c.drum && hyp(q[0] - c.drum.x, q[1] - c.drum.z) < c.drum.R + 0.8) continue;
       if (c.env.trees !== false) {
         if (r() < 0.55) c.put("palm", q[0], c.env.ground(q[0] + c.ox, q[1] + c.oz), q[1], r() * 6, 7 + r() * 3);
@@ -1645,7 +1663,10 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
       const D = c.doors, kind = D[q + DOOR.kind]!, deep = kind >= 0 ? 0.75 : 0.45, nx = D[q + DOOR.nx]!, nz = D[q + DOOR.nz]!;
       if (kind > -2) c.stood.keep(D[q + DOOR.x]! + nx * deep - ox, D[q + DOOR.z]! + nz * deep - oz, D[q + DOOR.w]! / 2 + 0.2, deep, Math.atan2(nx, nz));
     }
-    kerbCars(c, local, roads, tile.i * 7919 + tile.j * 104729);
+    // (whose guests they are, before a house that keeps a diwaniya, or has the room for it in its yard)
+    const nights = new Map<unknown, number>();
+    for (const { b, plan: p } of all) { const k = p && keeperOf(keepsOf(p)); if (k) { nights.set(b, k.nights); const h = p.host && all.find(l => l.lot === p.host); if (h) nights.set(h.b, k.nights); } }
+    kerbCars(c, local, roads, tile.i * 7919 + tile.j * 104729, b => nights.get(b) ?? 0);
   }
   if (lod === 0) prunePeople(c, local);
   const mesh = c.g.arrays();
@@ -1663,7 +1684,7 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
     i: tile.i, j: tile.j, lod, mesh, triangles: c.g.triangles,
     inst: Object.fromEntries(INST_KINDS.filter(k => lod === 0 && c.inst[k].length).map(k => [k, new Float32Array(c.inst[k])])) as Partial<Record<InstKind, Float32Array>>,
     boxes: new Float32Array(c.boxes), tris: new Float32Array(c.tris), pads: new Float32Array(c.pads), boxOf: new Uint16Array(c.boxOf), triOf: new Uint16Array(c.triOf),
-    homes: new Float32Array(c.homes), doors: new Float32Array(c.doors), spots: c.spots,
+    homes: new Float32Array(c.homes), doors: new Float32Array(c.doors), spots: c.spots, covers: new Float32Array(c.covers),
   };
 }
 
@@ -1712,8 +1733,15 @@ export function planTile(tile: Pick<RealTile, "i" | "j">, bt: BuildingTile, env:
   const cast = castTile(bt.buildings);
   out.forEach((l, k) => { if (l.ring.length >= 3 && !PLANLESS.has(l.b.kind) && (only < 0 || only === k)) l.plan = planOf(l.b, l.ring, l.lot, penv, hostOf(l), cast[k]); });
   for (const { plan: p } of out) {
-    if (!p?.host || !p.enter) continue;
-    const house = out.find(o => o.lot === p.host)?.plan, d = outerDoors(p)[0];
+    if (!p?.host) continue;
+    const house = out.find(o => o.lot === p.host)?.plan, d = p.enter ? outerDoors(p)[0] : null;
+    if (house && house.gate >= 0) {
+      const a = p.host[house.gate]!, b = p.host[(house.gate + 1) % p.host.length]!, L = hyp(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L] as const, w = edgeNormal(p.host, house.gate);
+      for (let k = 0; k < p.ring.length; k++) for (const m of [0, 0.5]) {
+        const q = p.ring[k]!, r = p.ring[(k + 1) % p.ring.length]!, x = q[0] + (r[0] - q[0]) * m - a[0], z = q[1] + (r[1] - q[1]) * m - a[1], t = (x * u[0] + z * u[1]) / L;
+        if (Math.abs(x * w[0] + z * w[1]) < 3.4 && t > 0 && t < 1) house.built = house.built ? [Math.min(house.built[0], t), Math.max(house.built[1], t)] : [t, t];
+      }
+    }
     if (!house || house.gate < 0 || !d) continue;
     const a = p.host[house.gate]!, b = p.host[(house.gate + 1) % p.host.length]!, ex = b[0] - a[0], ez = b[1] - a[1], den = d.nx * ez - d.nz * ex, t = ((a[0] - d.x) * d.nz - (a[1] - d.z) * d.nx) / (den || 1);
     if (Math.abs(den) > hyp(ex, ez) * 0.5 && ((a[0] - d.x) * ez - (a[1] - d.z) * ex) / den > -0.4 && t > 0 && t < 1) house.guest = t;

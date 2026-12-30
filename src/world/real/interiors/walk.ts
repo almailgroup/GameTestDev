@@ -153,6 +153,8 @@ export class WalkGrid {
     for (const [k, v] of was) f[k] = v;
     return w;
   }
+  /** is there room to stand at b, on ground that can be got to from (or from by) a? */
+  same(ax: number, az: number, bx: number, bz: number): boolean { const p = this.on(ax, az); return p > 0 && this.has(bx, bz) && this.free[this.j(bz) * this.n + this.i(bx)] === p; }
   /** `find` something with some of the floor out of bounds: rectangles, each before (`fore`), behind and to the sides of a point somebody faces `yaw` at */
   without<T>(there: readonly { x: number; z: number; yaw: number; fore: number; back: number; side: number }[], find: () => T): T {
     const f = this.free, n = this.n, was: [number, number][] = [];

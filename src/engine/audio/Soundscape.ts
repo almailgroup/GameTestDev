@@ -1,3 +1,4 @@
+import { rifleShot } from "./RifleSound";
 import * as THREE from "three";
 import { options } from "../core/options";
 import { SOUND_SPOTS, type SoundKind } from "../../world/env/soundSpots";
@@ -7,7 +8,10 @@ import { TyreSound, type TyreHeard } from "./TyreSound";
 import { Bank } from "./bank";
 import { PlaneSound, type PlaneNear } from "./PlaneSound";
 import { OwnPlane, type PlaneHeardFrom } from "./OwnPlane";
+import { JetSound, type JetHeard } from "./JetSound";
+import { OwnJet, type JetHeardFrom } from "./OwnJet";
 import { OwnBoat, type BoatHeardFrom } from "./OwnBoat";
+import { TackleSound, type TackleHeard } from "./TackleSound";
 import { OwnCar, TrafficSound, type CarHeard, type Passing } from "./CarSounds";
 import { CallToPrayer, RECORDINGS } from "./CallToPrayer";
 import type { Mosques } from "../../world/real/mosques";
@@ -20,7 +24,7 @@ import { plain, soundOf, type CarSound } from "./engines";
  * at the Gulf Road seawall and gulls over it, birds at first light, crickets after dark, and out at
  * the winter camps a diesel generator now and then and the fire pits crackling. Then the car you
  * drive (`car`: engines.ts says what each has, its door, its starter; `tyres`: TyreSound.ts; `horn`), your footsteps,
- * and now and then a crash (`play`). And five times a day the call to prayer, from the mosques about (CallToPrayer.ts).
+ * and now and then a crash (`play`); the air force's jets going over (JetSound.ts) or flown (OwnJet.ts). And five times a day the call to prayer, from the mosques about (CallToPrayer.ts).
  *
  * Nearly all of it is CC0 recordings (public/assets/audio, see its CREDITS.md), fetched as they're
  * first wanted (bank.ts). Where each is heard from and how loud is worked out ~15 times a second
@@ -46,6 +50,8 @@ export interface Surroundings {
   traffic?: { near(x: number, z: number, r: number): readonly { uid: number; x: number; z: number; speed: number; wrecked: boolean; kind: { name: string; mass: number } }[] } | null;
   /** the airport's planes with their engines running */
   planes?: { readonly heard: readonly PlaneNear[] } | null;
+  /** the air force's jets with their engines running (not the one you're flying: that's `jet`) */
+  jets?: { readonly heard: readonly JetHeard[] } | null;
   /** how busy it is with people round a point, 0 … 1 (instead of `hangouts`, where they come and go) */
   bustleAt?(x: number, z: number): number;
   /** people sat talking close by at a camp, 0 … 1 */
@@ -62,7 +68,7 @@ export interface Surroundings {
 export interface Sky { timeOfDay: number; /** how long a day lasts, real minutes */ dayMinutes?: number; now: { wind: number; windX: number; windZ: number; dust: number; rain?: number } }
 
 const HORNS = ["hornA", "hornB", "hornC"] as const;
-const NO_PLANES: readonly PlaneNear[] = [];
+const NO_PLANES: readonly PlaneNear[] = [], NO_JETS: readonly JetHeard[] = [];
 const NONE: readonly Passing[] = [];
 /** how often the mix is worked out, s */
 const TICK = 1 / 15;
@@ -99,9 +105,11 @@ export class Soundscape {
   private readonly beds: { voice: keyof Mix; file: string; key: string; bus: GainNode; rate: number; from: number; wait: boolean }[] = [];
   private passing: TrafficSound | null = null;
   private jets: PlaneSound | null = null;
+  private force: JetSound | null = null;
   /** the call to prayer, from the mosques about (CallToPrayer.ts) */
   calls: CallToPrayer | null = null;
   private flown: OwnPlane | null = null;
+  private flownJet: OwnJet | null = null;
   private sailed: OwnBoat | null = null;
   private own: OwnCar | null = null;
   private readonly notes = new Map<string, { sound: CarSound; big: number }>();
@@ -193,6 +201,8 @@ export class Soundscape {
     if (!this.ctx || this.ctx.state !== "running") return;
     // (a camera that's nowhere for a moment is heard from nowhere: nothing's changed till it's somewhere again)
     if (!Number.isFinite(camera.position.x + camera.position.y + camera.position.z)) return;
+    // (a jet goes by too fast for the rest's fifteen a second)
+    this.force?.update(this.paused ? 0 : Math.min(0.3, dt), this.world.jets?.heard ?? NO_JETS, camera.position.x, camera.position.y, camera.position.z, this.side, this.hearing);
     this.wait -= dt;
     if (this.wait > 0) return;
     this.wait = TICK;
@@ -224,6 +234,7 @@ export class Soundscape {
   }
 
   private lastPass = 0;
+  private readonly side = (x: number, z: number): number => panOf(this.hearing, x, z);
 
   /** The car you're in, once a frame (null: on foot): its engine, its door, its starter. */
   car(dt: number, c: CarHeard | null): void {
@@ -242,9 +253,15 @@ export class Soundscape {
     if (h && !this.flown) this.flown = new OwnPlane(this.ctx, this.bank, this.master, (this.crunch ??= noise(this.ctx, 1, 0x1b873593)));
     this.flown?.update(h);
   }
-  planeTouch(sink: number, speed: number): void { this.flown?.touch(sink, speed); }
-  planeStruck(): void { this.flown?.struck(); }
-  planeClick(): void { this.flown?.click(); }
+  /** The air force's jet the player's flying, once a frame (null: in none). What happens to it: as a plane's, below. */
+  jet(h: JetHeardFrom | null): void {
+    if (this.ctx?.state !== "running" || !this.bank || !this.master) return;
+    if (h && !this.flownJet) this.flownJet = new OwnJet(this.ctx, this.bank, this.master, (this.crunch ??= noise(this.ctx, 1, 0x1b873593)));
+    this.flownJet?.update(h);
+  }
+  planeTouch(sink: number, speed: number): void { this.flown?.touch(sink, speed); this.flownJet?.touch(sink, speed); }
+  planeStruck(): void { this.flown?.struck(); this.flownJet?.struck(); }
+  planeClick(): void { this.flown?.click(); this.flownJet?.click(); }
 
   /** The boat the player's aboard, once a frame (null: none), and what happens to it. */
   boat(h: BoatHeardFrom | null): void {
@@ -253,6 +270,13 @@ export class Soundscape {
     this.sailed?.update(h);
   }
   boatStruck(what: Parameters<OwnBoat["struck"]>[0], k: number): void { this.sailed?.struck(what, k); }
+
+  /** The player's rod and reel, once a frame (null: put away), and what happens at the end of the line; `at`, where. */
+  fishing(h: (TackleHeard & { x: number; z: number }) | null): void { if (!h && !this.angling) return; this.anglers()?.update(h, h ? this.nearTo(h.x, h.z) : 0); }
+  fished(what: string, x: number, z: number, k: number): void { this.anglers()?.did(what, k, this.nearTo(x, z)); if (what === "splash" || what === "clear" || what === "let") this.play("splash", x, z, (what === "splash" ? 0.35 : 0.5) * k); }
+  private nearTo(x: number, z: number): number { return 1 / (1 + Math.max(0, Math.hypot(x - this.hearing.lx, z - this.hearing.lz) - 4) / 12); }
+  private angling: TackleSound | null = null;
+  private anglers(): TackleSound | null { if (this.ctx?.state !== "running" || !this.master) return null; return this.angling ??= new TackleSound(this.ctx, this.master, (this.crunch ??= noise(this.ctx, 1, 0x1b873593))); }
 
   private steps = 0;
   /** A foot put down at (x, z): `soft` on sand or loose ground, `hard` on paving; `loud` 0 … 1 (a walk … a landing). */
@@ -285,6 +309,12 @@ export class Soundscape {
     f.frequency.value = 350 + 9000 * Math.exp(-far / 900);
     f.connect(g); g.connect(m);
     b.start("thunder", far < 1300 ? "near" : `far${Math.floor(Math.random() * 2)}`, f, { rate: 0.88 + Math.random() * 0.2, at: ctx.currentTime + Math.min(18, far / 340) });
+  }
+
+  /** a rifle fired at (x, z) (the soldiers' range): late by its distance */
+  rifle(x: number, z: number): void {
+    const ctx = this.ctx, m = this.master, h = this.hearing; if (!ctx || !m || ctx.state !== "running") return;
+    rifleShot(ctx, m, Math.hypot(x - h.lx, z - h.lz), panOf(h, x, z));
   }
 
   get state(): string { return this.ctx?.state ?? "not started"; }
@@ -595,6 +625,8 @@ export class Soundscape {
     this.own = new OwnCar(ctx, this.bank, master);
     this.passing = new TrafficSound(ctx, this.bank, glass, this.world.mobile ? 3 : 6);
     this.jets = new PlaneSound(ctx, this.bank, master, this.world.mobile ? 2 : 4);
+    // (through a car's glass, as the street is)
+    this.force = new JetSound(ctx, this.bank, glass, this.world.mobile ? 2 : 4, this.world.mobile);
     if (this.world.mosques && RECORDINGS.length) { this.calls = new CallToPrayer(ctx, `${import.meta.env.BASE_URL}assets/audio/`, this.fileExt, master, this.world.mosques, this.world.mobile ? 2 : 3); this.calls.volume = options.get("sound.prayer"); }
     this.settle();
   }

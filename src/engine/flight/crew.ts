@@ -1,4 +1,3 @@
-import { FLAP_PLACES } from "./airliner";
 import { FLIGHT_STEP, FlightModel, type Ground, type Wind } from "./FlightModel";
 import { FlightLaw, wrap, type Help, type Stick } from "./law";
 import { AutoPilot, approachSpeed, onto, rotateSpeed, type Strip } from "./pilot";
@@ -84,7 +83,8 @@ export class Crew {
     if (!p.strip) law.along = this.under();
     law.lean = full && !p.on ? this.lining() : null;
     // (its engines held back before it's faster than it may go)
-    if (full && !m.grounded) { const by = Math.max(m.cas / m.spec.most, m.mach / m.spec.mach) - 0.975; if (by > 0) L.thrust = Math.max(0.1, L.thrust - by * 22 * dt); }
+    if (full && !m.grounded) { const by = Math.max(m.cas / m.spec.most, m.mach / m.spec.mach) - 0.975; if (by > 0) { if (L.burner > 0) L.burner = Math.max(0, L.burner - by * 40 * dt); else L.thrust = Math.max(0.1, L.thrust - by * 22 * dt); } }
+    if (m.spec.jet && (p.on || L.thrust < 0.97)) L.burner = 0;
     law.step(dt, m, s);
     m.step(dt);
     this.tell();
@@ -127,6 +127,21 @@ export class Crew {
   }
 
   /** The two triggers. */
+  /** the throttle past its stop, into the afterburner, or back out of it: for a click, and the hand's buzz */
+  onStop: ((lit: boolean) => void) | null = null;
+  private pressed = 0;
+  /** The throttles by the triggers: up to the stop, a moment there, and with the trigger still held, past it; back the same way. */
+  private push(dt: number, h: Hands, dry: () => void): void {
+    const m = this.model, L = m.levers, j = m.spec.jet; if (!j?.burner) { L.burner = 0; dry(); return; }
+    if (L.burner > 0) {
+      const down = h.down > 0.03 || (m.settled && h.up < 0.5); this.pressed = down ? this.pressed + dt : 0;
+      if (h.up > 0.5) L.burner = Math.min(1, L.burner + h.up * dt * 0.9); else if (down) { L.burner = Math.max(0, L.burner - Math.max(h.down, 0.6) * dt * 1.6); if (L.burner <= 0.02) { L.burner = 0; this.pressed = -0.25; this.onStop?.(false); } }
+      return;
+    }
+    if (L.thrust >= 0.995 && h.up > 0.8) { this.pressed = Math.max(0, this.pressed) + dt; if (this.pressed > 0.4) { L.burner = 0.05; this.pressed = 0; this.onStop?.(true); } return; }
+    if (this.pressed < 0) this.pressed += dt; else this.pressed = 0;
+    if (this.pressed >= 0) dry();
+  }
   private levers(dt: number, h: Hands): void {
     const m = this.model, L = m.levers, full = this.law.help === "full", v = m.speed, ground = m.settled, along = m.vel.x * Math.sin(m.yaw) + m.vel.z * Math.cos(m.yaw);
     this.idle = h.up > 0.03 || h.down > 0.03 ? 0 : this.idle + dt;
@@ -134,8 +149,8 @@ export class Crew {
     if (!ground) {
       // in the air the levers stay where they're left
       L.reverse = false; L.brake = 0; this.back = 0;
-      L.thrust = clamp(L.thrust + (h.up * 0.42 - h.down * 0.5) * dt, 0, 1);
-      if (full && m.levers.gear && L.flaps >= 3 && L.thrust < 0.8 && this.idle > 0.6) {
+      this.push(dt, h, () => { L.thrust = clamp(L.thrust + (h.up * 0.42 - h.down * 0.5) * dt * (m.spec.jet?.fights ? 1.6 : 1), 0, 1); });
+      if (full && m.levers.gear && L.flaps >= last(m) && L.thrust < 0.8 && this.idle > 0.6) {
         this.autoThrust = true;
         const off = approachSpeed(m) + 2 - m.cas; this.sum = clamp(this.sum + off * dt * 0.005, -0.2, 0.3);
         const need = (m.drag + m.mass * 9.81 * Math.sin(this.law.path)) / (m.spec.thrust * 0.86);
@@ -153,11 +168,11 @@ export class Crew {
       if (this.back > 0.55 || along < -0.15) {
         L.reverse = false; L.thrust = clamp(L.thrust - dt, 0, 1); L.brake = 0; this.pushed = true;
         m.shove = -clamp((h.down * 2.6 + along) * 1.1, 0, 1) * m.mass * 0.42 - m.push - m.mass * 9.81 * 0.013;
-      } else { L.reverse = quick && (L.thrust < 0.3 || L.reverse); L.thrust = L.reverse ? clamp(L.thrust + dt * 0.8, 0, 0.75 * h.down + 0.1) : clamp(L.thrust - dt * 0.9, 0, 1); L.brake = h.down * (0.35 + 0.65 * h.down); }
+      } else { L.reverse = m.spec.reverse > 0 && quick && (L.thrust < 0.3 || L.reverse); L.thrust = L.reverse ? clamp(L.thrust + dt * 0.8, 0, 0.75 * h.down + 0.1) : clamp(L.thrust - dt * 0.9, 0, 1); L.brake = h.down * (0.35 + 0.65 * h.down); }
     } else {
       this.back = 0;
       if (L.reverse) { L.reverse = false; L.thrust = 0; }
-      if (h.up > 0.03) { this.parked = false; L.thrust += clamp(h.up - L.thrust, -0.5 * dt, 0.5 * dt); L.brake = along < -0.3 ? 0.6 : 0; }
+      if (h.up > 0.03) { this.parked = false; this.push(dt, h, () => { const by = (m.spec.jet?.fights ? 0.9 : 0.5) * dt; L.thrust += clamp(h.up - L.thrust, -by, by); }); L.brake = along < -0.3 ? 0.6 : 0; }
       else { if (v < 38 || this.landed) L.thrust = Math.max(0, L.thrust - 0.55 * dt); L.brake = v < 0.6 ? 1 : v < 12 ? 0.05 : 0; }
       // (landed, and nothing asked: it slows of itself)
       if (full && this.landed && h.up < 0.03) L.brake = Math.max(L.brake, 0.16);
@@ -169,14 +184,14 @@ export class Crew {
   /** Off the map: gently round and back, and then it's the player's again. */
   private edge(dt: number): void {
     const b = this.bounds, m = this.model; if (!b || m.grounded) { this.turningBack = false; return; }
-    const V = Math.max(60, m.speed), ahead = 2500 + V * V / 4; // (what the turn takes)
+    const jet = !!m.spec.jet?.fights, V = Math.max(60, m.speed), ahead = 2500 + V * V / (jet ? 14 : 4); // (what the turn takes)
     const out = Math.max(b.x0 - m.pos.x, m.pos.x - b.x1, b.z0 - m.pos.z, m.pos.z - b.z1), home = Math.atan2(clamp(m.pos.x, b.x0 + 2 * ahead, b.x1 - 2 * ahead) - m.pos.x, clamp(m.pos.z, b.z0 + 2 * ahead, b.z1 - 2 * ahead) - m.pos.z), off = wrap(m.track - home);
     if (!this.turningBack && out > 0 && Math.abs(off) > 60 * D) { this.turningBack = true; this.pilot.off(this.law); this.side = off >= 0 ? 1 : -1; this.law.auto = { path: Math.max(0, m.path * 0.5), bank: m.roll }; }
     if (!this.turningBack) return;
     if (Math.abs(off) < 20 * D) { this.turningBack = false; this.law.auto = null; return; }
     if (Math.abs(off) < 140 * D) this.side = off >= 0 ? 1 : -1;
     // (+ off: it points left of home… round to the right)
-    this.law.auto = { path: m.above < 500 ? 2 * D : 0, bank: this.side * 30 * D }; void dt;
+    this.law.auto = { path: m.above < 500 ? 2 * D : 0, bank: this.side * (jet ? 60 : 30) * D }; void dt;
     this.stick.pitch = this.stick.roll = this.stick.yaw = 0;
   }
   private side = 1;
@@ -196,6 +211,8 @@ export class Crew {
   /** the speed to lift the nose at, and to come in at (the needle's, m/s) */
   get rotate(): number { return rotateSpeed(this.model); }
   get approach(): number { return approachSpeed(this.model); }
-  flaps(by: number): void { const L = this.model.levers; L.flaps = clamp(L.flaps + by, 0, FLAP_PLACES - 1); }
+  flaps(by: number): void { const L = this.model.levers; L.flaps = clamp(L.flaps + by, 0, this.model.spec.flaps.length - 1); }
 }
+/** the flap lever's place to come in with (and the one before, on a big plane) */
+const last = (m: FlightModel): number => Math.max(1, m.spec.flaps.length - 2 + (m.spec.flaps.length < 5 ? 1 : 0));
 const P = { out: 0, right: 0, over: 0, along: 0 };

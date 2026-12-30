@@ -76,6 +76,14 @@ describe("a boat's cameras", () => {
 });
 
 describe("a boat's sound", () => {
+  for (const kind of ["speedboat", "skiff", "jetski"] as const) it(`${kind}: its bow goes up and down with the water, no more than it slopes; and run up a beach, its keel lies on the sand`, () => {
+    const s = BOATS[kind], { s: clock, w } = sea(1.1); let most = 0, slope = 0, sum = 0, n = 0; const m = new BoatModel(s, w); m.put(0, 0, 0); m.running = true;
+    for (let t = 0; t < 60; t += 1 / 60) { m.helm.throttle = (3 - m.ahead) * 0.3; m.update(1 / 60, () => { clock.t += STEP; }); if (t < 15) continue; const y = m.yaw, q = s.length * 0.36, by = Math.atan((w.surface(m.pos.x + Math.sin(y) * q, m.pos.z + Math.cos(y) * q) - w.surface(m.pos.x - Math.sin(y) * q, m.pos.z - Math.cos(y) * q)) / (2 * q)); slope = Math.max(slope, Math.abs(by)); most = Math.max(most, Math.abs(m.pitch)); sum += m.pitch - by; n++; }
+    expect(most).toBeLessThan(slope + 0.05); expect(Math.abs(sum / n)).toBeLessThan(0.03);
+    const a = run(kind, 0, 45, t => [t < 14 ? 1 : 0, 0], undefined, (_, z) => (z - 40) * 0.07), along = a.columns.filter(c => c.x === 0).map(c => new THREE.Vector3(0, c.floor - a.up, c.z - a.along).applyQuaternion(a.rot).add(a.pos).y - c.bed);
+    // (four of the five places along it: the fifth's its forefoot, which curves up out of it)
+    for (const y of along.slice(0, 4)) { expect(y).toBeLessThan(0.02); expect(y).toBeGreaterThan(-0.24); }
+  });
   it("each has an engine of its own, louder asked for more and fainter from afar", () => {
     expect(new Set(BOAT_KINDS.map(k => BOAT_ENGINES[k].note)).size).toBe(4); const h = { kind: "speedboat" as BoatKind, far: 5, side: 0, running: true, revs: 0.2, load: 0, wet: 1, speed: 2, top: 23, planing: 0, turning: 0 }, m = () => boatMix(h, { engine: 0, pipe: 0, rush: 0, slosh: 0, hull: 0, wind: 0 });
     const idle = m(); h.revs = 1; h.load = 1; h.speed = 22; const flat = m(); expect(flat.engine).toBeGreaterThan(idle.engine); expect(flat.rush).toBeGreaterThan(idle.rush); expect(flat.slosh).toBeLessThan(idle.slosh); h.far = 80; expect(m().engine).toBeLessThan(flat.engine * 0.3); h.running = false; expect(m().engine).toBe(0);

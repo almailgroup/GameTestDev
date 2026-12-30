@@ -370,6 +370,31 @@ const airport: Draw = () => {
   return p.art();
 };
 
+const airbase: Draw = () => {
+  const p = pen();
+  p.shadow = [50, 24];
+  // a fighter climbing, its burner lit
+  const rot = (pts: number[]): number[] => { const o: number[] = [], c = Math.cos(0.62), s = Math.sin(0.62); for (let k = 0; k < pts.length; k += 2) { const x = pts[k]! - 50, y = pts[k + 1]! - 47; o.push(50 + x * c - y * s, 48 + x * s + y * c); } return o; };
+  p.poly(rot([46, 82, 54, 82, 50, 99]), ORANGE).poly(rot([48, 82, 52, 82, 50, 91]), GOLD, { flat: true });
+  p.poly(rot([50, 34, 57, 42, 88, 66, 88, 72, 57, 70, 43, 70, 12, 72, 12, 66, 43, 42]), STEEL);
+  p.poly(rot([45, 72, 55, 72, 71, 84, 71, 88, 54, 84, 46, 84, 29, 88, 29, 84]), STEEL);
+  p.path(["M", ...rot([44, 82]), "L", ...rot([44, 30]), "Q", ...rot([46, 12]), ...rot([50, 3]), "Q", ...rot([54, 12]), ...rot([56, 30]), "L", ...rot([56, 82]), "Z"], STEEL_D);
+  p.path(["M", ...rot([47.5, 34]), "Q", ...rot([47, 24]), ...rot([50, 17]), "Q", ...rot([53, 24]), ...rot([52.5, 34]), "Z"], GOLD, { flat: true });
+  p.poly(rot([48.8, 56, 51.2, 56, 51.2, 82, 48.8, 82]), DARK, { flat: true });
+  return p.art();
+};
+
+const range: Draw = () => {
+  const p = pen();
+  p.shadow = [50, 34];
+  // a round target on two legs, a red flag by it
+  p.poly([30, 60, 36, 60, 30, 96, 24, 96], WOOD).poly([64, 60, 70, 60, 76, 96, 70, 96], WOOD);
+  p.oval(50, 48, 35, 35, CREAM).oval(50, 48, 25.5, 25.5, RED, { flat: true }).oval(50, 48, 16.5, 16.5, CREAM, { flat: true }).oval(50, 48, 8, 8, RED, { flat: true });
+  p.oval(61, 38, 2.4, 2.4, DARK, { flat: true }).oval(43, 57, 2.4, 2.4, DARK, { flat: true });
+  p.line([88, 96, 88, 14], STEEL_D, 4).poly([88, 14, 66, 21, 88, 30], ORANGE);
+  return p.art();
+};
+
 const oil: Draw = () => {
   const p = pen();
   p.shadow = [50, 40];
@@ -776,7 +801,7 @@ const bus: Draw = () => {
 /** the drawings by name: a landmark's own (its id), or a kind's */
 const DRAWINGS: Record<string, Draw> = {
   towers, liberation, hamra, mosque, seif, assembly, jacc, ascc, souq, dhow, science, shaheed, green: greenIsland, avenues, watertowers: waterTowers,
-  stadium, redfort: redFort, failaka, kubbar, causeway, ridge, airport, oil, camp, camel, farm, border, port, kout, canals, zoo: giraffe, fountain,
+  stadium, redfort: redFort, failaka, kubbar, causeway, ridge, airport, airbase, range, oil, camp, camel, farm, border, port, kout, canals, zoo: giraffe, fountain,
   waterpark: slide, golf, reserve, sail, ferry, fish, beach, tower: tower(0), tower1: tower(1), tower2: tower(2), nbk, cbk, arraya, tijaria, boursa, civic, museum, heritage, ruins, park, island,
   mall, market, fuel, bus, town, city,
 };
@@ -788,7 +813,7 @@ export const ART_NAMES: readonly string[] = Object.keys(DRAWINGS);
 const OWN: Record<string, string> = {
   towers: "towers", liberation: "liberation", hamra: "hamra", mosque: "mosque", seif: "seif", assembly: "assembly", jacc: "jacc", ascc: "ascc",
   souq: "souq", sharq: "dhow", science: "science", shaheed: "shaheed", shaheed1: "shaheed", shaheed2: "shaheed", green: "green", avenues: "avenues",
-  watertowers: "watertowers", redfort: "redfort", "failaka-village": "failaka", kubbar: "kubbar", causeway: "causeway", mutla: "ridge", airport: "airport",
+  watertowers: "watertowers", redfort: "redfort", "failaka-village": "failaka", kubbar: "kubbar", causeway: "causeway", mutla: "ridge", airport: "airport", airbase: "airbase", range: "range",
   kout: "kout", khiran: "canals", seacity: "canals", zoo: "zoo", fountain: "fountain", messila: "waterpark", golf: "golf", reserve: "reserve", "sabah-reserve": "reserve",
   maritime: "dhow", fishmarket: "fish", "fahaheel-fish": "fish", "kout-marina": "sail", yacht: "sail", ikaros: "ruins", dilmun: "ruins", "tell-saad": "ruins",
   museum: "museum", moma: "museum", tareq: "museum", qurain: "museum", quraintank: "museum", exhibition: "museum",

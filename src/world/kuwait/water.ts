@@ -252,6 +252,14 @@ export function makeWater(height: Float32Array, coast: Float32Array, n: number, 
         vec3 H = normalize(sunDir + V);
         float nh = clamp(dot(N, H), 0.0, 1.0);
         vec3 glint = sunColor * smoothstep(0.3, 0.7, pow(nh, exp2(10.0 * 0.85 + 1.0)));
+        // (from a plane: the waves are too small to see one by one, and their thousand mirrors, each tilted its own way, make one wide
+        // soft patch of glitter under the sun, not a disc. Cox and Munk's: slopes spread as the wind makes them)
+        float high = smoothstep(90.0, 420.0, cameraPosition.y) * smoothstep(150.0, 700.0, dist);
+        if (high > 0.0) {
+          vec2 lean = H.xz / max(H.y, 0.05); float spread = exp(-dot(lean, lean) / 0.045);
+          float twinkle = 0.75 + 0.5 * (N.x + N.z) * 4.0;
+          glint = mix(glint, sunColor * spread * clamp(twinkle, 0.35, 1.4) * 0.55 * (0.35 + 0.65 * clamp(fres * 6.0, 0.0, 1.0)), high);
+        }
 
         // foam: where the water meets the sand, on the crests, and bands rolling in to the shore
         vec2 p = vWorld.xz;
