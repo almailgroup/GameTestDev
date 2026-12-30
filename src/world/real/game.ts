@@ -1123,7 +1123,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     input.poll();
     holdPad(input.padId);
     if (arrival.busy) input.hush();
-    if (playing && input.gameplay && !away() && !mapScreen?.open && !pause.paused && input.take("KeyN")) playing.hud.toggle();
+    if (playing && input.gameplay && !away() && !mapScreen?.open && !pause.paused && input.take("Digit0")) playing.hud.toggle();
     launching?.keys(c => input.take(c), input.gameplay && !phone.out && !away() && !mapScreen?.open && !pause.paused && !acts.photoOn && !arrival.busy);
     acts.early(raw);
     const menuWas = away() || phone.out || !!mapScreen?.open;

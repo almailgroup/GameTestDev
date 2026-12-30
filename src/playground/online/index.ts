@@ -14,7 +14,7 @@ export function onlineEntries(a: Account, ask: (f: Asked) => void, shut: () => v
   const out = () => a.signedIn, away = () => !a.signedIn;
   const card = () => ask(signedCard(a, shut));
   return [
-    { id: "online.you", title: "Your profile", about: "The account you'll join the online session with, once it's open.", hidden: away, show: { kind: "text", fill: at => at.append(profileCard(a)) } },
+    { id: "online.you", title: "Your profile", about: "The account you play online with.", hidden: away, show: { kind: "text", fill: at => at.append(profileCard(a)) } },
     { id: "online.players", title: "Players online", about: "Who's in the session with you, how far off they are, and their ping.", hidden: () => !players?.(), show: { kind: "text", fill: at => { const e = players?.(); if (e) at.append(e); } } },
     { id: "online.choose", title: "Choose a new password", about: "You came by the link for a forgotten password.", hidden: () => !a.choosing, act: () => ask(passwordForm(a)) },
     { id: "online.create", title: "Create account", about: `A username of your own, for playing online. ${ALONE}`, hidden: out, act: () => ask(createForm(a)) },

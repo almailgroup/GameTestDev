@@ -13,11 +13,11 @@ export function playersCard(all: readonly Listed[], most: number): HTMLElement {
   return e;
 }
 
-/** In the corner of the screen all the while: your ping and how many are in; pressed (or N), who they are. */
+/** In the corner of the screen all the while: your ping and how many are in; pressed (or 0), who they are. */
 export class PlayersHud {
   readonly el = make("div", "online-hud"); private readonly chip = make("button", "online-chip") as HTMLButtonElement; private readonly list = make("div", "online-list"); private open = false; private words = ""; private next = 0;
   constructor(stage: HTMLElement, private readonly session: OnlineSession, private readonly all: () => Listed[]) {
-    this.chip.type = "button"; this.chip.tabIndex = -1; this.chip.title = "Players online (N)"; this.chip.addEventListener("click", () => this.toggle()); this.chip.addEventListener("mousedown", e => e.preventDefault()); this.list.hidden = true; this.el.append(this.chip, this.list); stage.append(this.el);
+    this.chip.type = "button"; this.chip.tabIndex = -1; this.chip.title = "Players online (0)"; this.chip.addEventListener("click", () => this.toggle()); this.chip.addEventListener("mousedown", e => e.preventDefault()); this.list.hidden = true; this.el.append(this.chip, this.list); stage.append(this.el);
   }
   toggle(): void { this.open = !this.open; this.list.hidden = !this.open; this.next = 0; }
   update(hidden: boolean): void {

@@ -15,8 +15,8 @@ export function theAccount(): { account: Account; begun: Promise<Begun> } {
   return (one = { account, begun: account.start(hash).then(say => ({ say, said: false })) });
 }
 
-/** Where the session server is ("": it isn't open yet, and the main menu says so). */
-const ADDRESS: string = "";
+/** Where the session server is (server/deploy; "": not open, and the main menu says so). */
+const ADDRESS: string = "wss://srv477337.hstgr.cloud/play";
 /** The server to join, and whether that was chosen. A server on this computer may be named in the address bar (`?server=ws://127.0.0.1:7100/play&pass=…`), to try it; nobody else's: it'd be given your pass. */
 export const play = { online: false, address: ADDRESS, pass: null as string | null };
 {
