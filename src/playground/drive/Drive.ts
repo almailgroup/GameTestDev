@@ -456,6 +456,13 @@ export class Drive {
     return { name: c.spec.label, speed: c.live.forwardSpeed, ...c.live.engine };
   }
 
+  /** The car the player has the wheel of as the other players online are to see it: what it is, how it stands and goes, its lamps (wire.ts `LAMP`). */
+  get shown(): { name: string; variant: number; pos: THREE.Vector3; rot: THREE.Quaternion; steer: number; lamps: number } | null {
+    const c = this.driven; if (!c || this.board) return null;
+    const from = c.rig?.root ?? c.mesh, l = c.rig?.lights.now, s = this.stalk.lamps, full = c.rig?.steering.lockAngle ?? 8;
+    return { name: c.kind.name, variant: c.variant, pos: from.position, rot: from.quaternion, steer: THREE.MathUtils.clamp(this.wheelTurn / Math.max(1, full), -1, 1), lamps: (l && l.brake > 0.5 ? 1 : 0) | (l && l.head > 0.5 ? 2 : 0) | (l && l.reverse > 0.5 ? 4 : 0) | (this.beam ? 8 : 0) | (s === 1 || s === 2 ? 16 : 0) | (s === -1 || s === 2 ? 32 : 0) };
+  }
+
   /** The car the player has the wheel of (not one they're getting in or out of), its number, and where and how it goes: for the speed cameras. */
   get atWheel(): { id: number; car: { x: number; y: number; z: number; yaw: number; speed: number; length: number; plate: string } } | null {
     const c = this.driven;

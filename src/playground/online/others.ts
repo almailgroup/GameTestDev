@@ -1,0 +1,106 @@
+import * as THREE from "three";
+import { newSample, seatedScript, type BoardScript } from "../../engine/animation/Boarding";
+import { SteeringHands } from "../../engine/animation/Seated";
+import type { CharacterAssets } from "../../engine/character/assets";
+import { Character } from "../../engine/character/Character";
+import { playerBody, PLAYER_SEED } from "../../engine/character/people/player";
+import { contactShade } from "../crowd/ContactShade";
+import { loadNear } from "../../world/traffic/modelCars";
+import { standRig } from "../../world/traffic/stance";
+import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
+import { VEHICLES, type VehicleKind } from "../../world/traffic/vehicles";
+import { cabinOf, DriverBody, personOf, STAND_CLIP, type CabinParts } from "../drive/DriverBody";
+import { readLook } from "./look";
+import type { Mate, OnlineSession } from "./session";
+import { LAMP, MODE, nameHash, type Told } from "./wire";
+
+/** The other players, as they're seen: walking about in what they wear, at the wheel of what they drive, their names over them. */
+interface Seen { m: Mate; now: Told | null; far: number; look: string; body: Character | null; driver: { body: DriverBody; hands: SteeringHands; seated: BoardScript | null } | null; car: { key: string; rig: VehicleRig; parts: CabinParts; kind: VehicleKind; wheel: number; roll: number } | null; asked: string; tag: HTMLElement; words: string; clip: number; at: number }
+const P = new THREE.Vector3(), M = new THREE.Matrix4(), LOCK = 0.6;
+
+export class Others {
+  private readonly all = new Map<number, Seen>(); private readonly clips = new Map<number, string>(); private readonly kinds = new Map<number, VehicleKind>(VEHICLES.map(k => [nameHash(k.name), k]));
+  private readonly layer = document.createElement("div"); private readonly frustum = new THREE.Frustum(); private readonly sample = newSample(); private readonly near: number;
+  constructor(private readonly o: { scene: THREE.Scene; stage: HTMLElement; assets: CharacterAssets; phone: boolean; session: OnlineSession }) {
+    for (const n of o.assets.clips.keys()) this.clips.set(nameHash(n), n);
+    this.near = o.phone ? 70 : 160; this.layer.className = "name-tags"; o.stage.append(this.layer);
+  }
+  /** where each is now, for the map and the list */
+  get places(): { id: number; name: string; ping: number; x: number; y: number; z: number; mode: number }[] { return [...this.all.values()].flatMap(s => s.now ? [{ id: s.m.id, name: s.m.name, ping: s.m.ping, x: s.now.x, y: s.now.y, z: s.now.z, mode: s.now.mode }] : []); }
+
+  update(dt: number, camera: THREE.PerspectiveCamera, hidden: boolean): void {
+    const mates = this.o.session.mates, now = performance.now(); let made = false;
+    for (const [id, s] of this.all) if (mates.get(id) !== s.m) { this.strip(s); s.tag.remove(); this.all.delete(id); }
+    camera.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    this.layer.hidden = hidden; const W = this.o.stage.clientWidth, H = this.o.stage.clientHeight;
+    for (const m of mates.values()) {
+      let s = this.all.get(m.id);
+      if (!s) { const tag = document.createElement("span"); tag.hidden = true; this.layer.append(tag); s = { m, now: null, far: Infinity, look: "", body: null, driver: null, car: null, asked: "", tag, words: "", clip: 0, at: 0 }; this.all.set(m.id, s); }
+      const t = s.now = m.track.at(now); if (!t) continue;
+      s.far = camera.position.distanceTo(P.set(t.x, t.y, t.z));
+      if (s.far > this.near * 1.15 || t.mode === MODE.away) this.strip(s);
+      else { if (s.far < this.near && !made && dt > 0) made = this.make(s, t); this.pose(s, t, dt, camera); }
+      this.name(s, t, camera, W, H, hidden);
+    }
+  }
+  /** A body or a car for them, one a frame: true if one was made. */
+  private make(s: Seen, t: Told): boolean {
+    if (!s.body || s.look !== s.m.look) {
+      const { wears, style } = readLook(s.m.look), p = playerBody(wears, PLAYER_SEED, false, style); s.look = s.m.look;
+      if (s.body) s.body.apply(p); else { const c = s.body = new Character(this.o.assets, p); c.whenKitCame = () => { c.apply(c.params); s.driver = null; }; this.o.scene.add(c.root); contactShade(this.o.scene).others.push(this.shade(s)); }
+      s.driver = null; s.clip = 0; return true;
+    }
+    const kind = t.mode === MODE.car ? this.kinds.get(t.what) : undefined, key = kind ? `${kind.name}/${t.variant}` : "";
+    if (s.car && s.car.key !== key) this.noCar(s);
+    if (!kind || s.car) return false;
+    if (s.asked !== key) { s.asked = key; void loadNear(kind.name); return false; }
+    let rig: VehicleRig; try { rig = buildRig(kind, t.variant); } catch { return false; }
+    rig.root.name = `player ${kind.name}`; rig.ownShadow = true; rig.root.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = o.name !== "number plates"; o.receiveShadow = true; } });
+    this.o.scene.add(rig.root); s.car = { key, rig, parts: cabinOf(rig, kind.category), kind, wheel: 0, roll: 0 }; if (s.driver) s.driver.seated = null; return true;
+  }
+  private readonly shades = new Map<Seen, { root: THREE.Object3D; onFoot: () => boolean; up: () => number }>();
+  private shade(s: Seen): { root: THREE.Object3D; onFoot: () => boolean; up: () => number } { const it = { root: s.body!.root as THREE.Object3D, onFoot: () => !!s.body?.root.visible && s.now?.mode === MODE.foot, up: () => 0 }; this.shades.set(s, it); return it; }
+
+  private pose(s: Seen, t: Told, dt: number, camera: THREE.Camera): void {
+    const c = s.body, car = s.car, v = Math.hypot(t.v[0], t.v[2]);
+    if (car) {
+      car.rig.root.visible = t.mode === MODE.car;
+      if (t.mode === MODE.car) {
+        const r = car.rig, ahead = P.set(0, 0, 1).applyQuaternion(r.root.quaternion.set(...t.q)), fwd = t.v[0] * ahead.x + t.v[2] * ahead.z; r.root.position.set(t.x, t.y, t.z); r.detail(camera.position); r.root.updateMatrixWorld(true);
+        car.roll = (car.roll + fwd / Math.max(0.2, r.tyres[0]?.hub.value.w ?? 0.35) * dt) % (Math.PI * 2); r.wheels.forEach((w, i) => { w.rotation.x = car.roll; w.rotation.y = i < 2 ? t.steer * LOCK : 0; }); standRig(r, 0, null, undefined, 0, 0);
+        car.wheel += (t.steer * r.steering.lockAngle - car.wheel) * (1 - Math.exp(-dt * 10)); r.steering.set(car.wheel);
+        const l = t.lamps, on = (b: number) => (l & b ? 1 : 0); if (dt > 0) r.lights.set({ head: on(LAMP.head), brake: on(LAMP.brake), reverse: on(LAMP.reverse), flash: on(LAMP.flash), indicator: on(LAMP.left) && on(LAMP.right) ? 2 : on(LAMP.left) ? 1 : on(LAMP.right) ? -1 : 0, drl: 1, beams: false }, dt);
+      }
+    }
+    if (!c) return;
+    if (t.mode === MODE.car) {
+      if (!car) { c.root.visible = false; return; }
+      if (!s.driver) this.measure(s);
+      const d = s.driver!; c.root.visible = true; d.seated ??= seatedScript(car.parts.cabin, personOf(c)); d.hands.bar = car.parts.cabin.style === "straddle"; d.hands.update(car.wheel, Math.max(dt, 1e-3), v);
+      d.body.pose(Math.max(dt, 1e-3), car.rig, car.parts, d.seated.sample(1, this.sample), { wheel: car.wheel, hands: d.hands, throttle: t.lamps & LAMP.brake ? 0 : Math.min(0.5, v / 20), brake: t.lamps & LAMP.brake ? 0.6 : 0, look: 0 }); s.clip = 0; return;
+    }
+    if (s.clip === 0) { c.body.position.set(0, 0, 0); c.body.quaternion.identity(); }
+    c.root.visible = true; c.root.position.set(t.x, t.y, t.z); c.root.quaternion.set(...t.q);
+    const name = this.clips.get(t.what) ?? STAND_CLIP, len = c.clipLength(name) || 1;
+    // (on by its own time, and gently to where they say it is: a jump only where theirs jumped)
+    s.at += dt; let off = t.at - s.at; if (Math.abs(off) > len / 2) off -= Math.sign(off) * len; const jump = s.clip !== t.what || Math.abs(off) > 0.25;
+    s.at = jump ? t.at : s.at + off * Math.min(1, dt * 6); c.playAt(name, ((s.at % len) + len) % len, s.clip === 0 ? 0 : 0.18, jump); s.clip = t.what || 1;
+    c.cullTo(this.frustum); c.update(dt);
+  }
+  /** how big they are at the wheel: measured standing, as the traffic's drivers are */
+  private measure(s: Seen): void {
+    const c = s.body!; c.root.position.set(0, -1000, 0); c.root.quaternion.identity(); c.body.position.set(0, 0, 0); c.body.quaternion.identity(); c.cullTo(null); c.play(STAND_CLIP, 0); c.update(1 / 60);
+    const body = new DriverBody(c); body.calibrate(); s.driver = { body, hands: new SteeringHands(), seated: null };
+  }
+  private name(s: Seen, t: Told, camera: THREE.Camera, W: number, H: number, hidden: boolean): void {
+    const up = t.mode === MODE.foot ? 2.05 : (s.car?.kind.height ?? 1.8) + 0.35, on = !hidden && s.far < 1500 && P.set(t.x, t.y + up, t.z).project(camera).z < 1 && Math.abs(P.x) < 1.1 && Math.abs(P.y) < 1.1;
+    if (s.tag.hidden === on) s.tag.hidden = !on; if (!on) return;
+    const words = s.far > 60 ? `${s.m.name}  ${s.far < 1000 ? `${Math.round(s.far / 10) * 10} m` : `${(s.far / 1000).toFixed(1)} km`}` : s.m.name; if (words !== s.words) s.tag.textContent = s.words = words;
+    s.tag.style.transform = `translate(${((P.x + 1) / 2 * W).toFixed(1)}px, ${((1 - P.y) / 2 * H).toFixed(1)}px) translate(-50%, -100%) scale(${Math.max(0.78, Math.min(1, 1.1 - s.far / 200)).toFixed(3)})`;
+  }
+  private noCar(s: Seen): void { if (!s.car) return; s.car.rig.root.removeFromParent(); s.car.rig.dispose(); s.car = null; s.asked = ""; }
+  private strip(s: Seen): void {
+    this.noCar(s); if (!s.body) return; const it = this.shades.get(s), all = contactShade(this.o.scene).others; if (it) { const i = all.indexOf(it as never); if (i >= 0) all.splice(i, 1); this.shades.delete(s); }
+    s.body.root.removeFromParent(); s.body.dispose(); s.body = null; s.driver = null; s.clip = 0;
+  }
+}

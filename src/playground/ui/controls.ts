@@ -28,6 +28,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["V"], "First person, or from behind"],
       [["B"], "Bring a vehicle"],
       [["M"], "Phone"],
+      [["N"], "Playing online: who's in the session, and their ping"],
       [["X"], "Use what's to hand from your pocket; held, see what there is (1 to 4 use one at once)"],
       [["T"], "Your last gesture (a wave to start with); held, choose one"],
       [["Z"], "Guard: up just as a punch comes, it's turned aside; with a way to go, a step aside; held near the police, hands up; tapped by a wall, keep close along it; carrying something, put it down; hanging from an edge, let go"],

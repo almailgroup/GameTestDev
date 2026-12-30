@@ -10,11 +10,12 @@ import { theAccount } from "./shared";
 export interface Online { entries: readonly Entry[]; form: Pick<AccountForm, "el" | "open" | "update" | "close">; onChange: (f: () => void) => void; /** who's signed in, for the menu's corner */ badge: () => HTMLElement | null }
 
 /** The Profile tab's entries: an account made or signed in to, or yours. */
-export function onlineEntries(a: Account, ask: (f: Asked) => void, shut: () => void = () => {}): Entry[] {
+export function onlineEntries(a: Account, ask: (f: Asked) => void, shut: () => void = () => {}, players: (() => HTMLElement | null) | null = null): Entry[] {
   const out = () => a.signedIn, away = () => !a.signedIn;
   const card = () => ask(signedCard(a, shut));
   return [
     { id: "online.you", title: "Your profile", about: "The account you'll join the online session with, once it's open.", hidden: away, show: { kind: "text", fill: at => at.append(profileCard(a)) } },
+    { id: "online.players", title: "Players online", about: "Who's in the session with you, how far off they are, and their ping.", hidden: () => !players?.(), show: { kind: "text", fill: at => { const e = players?.(); if (e) at.append(e); } } },
     { id: "online.choose", title: "Choose a new password", about: "You came by the link for a forgotten password.", hidden: () => !a.choosing, act: () => ask(passwordForm(a)) },
     { id: "online.create", title: "Create account", about: `A username of your own, for playing online. ${ALONE}`, hidden: out, act: () => ask(createForm(a)) },
     { id: "online.signin", title: "Sign in", about: "With your email, or your username and its four numbers.", hidden: out, act: () => ask(signInForm(a, card)) },
@@ -26,8 +27,8 @@ export function onlineEntries(a: Account, ask: (f: Asked) => void, shut: () => v
 }
 
 /** The account, for the game's menu. */
-export function startOnline(input: Input, toast: (t: string) => void): Online {
+export function startOnline(input: Input, toast: (t: string) => void, players: (() => HTMLElement | null) | null = null): Online {
   const { account, begun } = theAccount(), form = new AccountForm(input);
   void begun.then(b => { if (b.say && !b.said) { b.said = true; toast(b.say); } });
-  return { entries: onlineEntries(account, f => form.show(f), () => form.close()), form, onChange: f => account.onChange(f), badge: () => (account.name ? badge(account) : null) };
+  return { entries: onlineEntries(account, f => form.show(f), () => form.close(), players), form, onChange: f => account.onChange(f), badge: () => (account.name ? badge(account) : null) };
 }

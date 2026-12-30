@@ -19,5 +19,8 @@ export const renameForm = (a: Account): Asked => ({ title: "Change your username
 export const passwordForm = (a: Account): Asked => ({ title: "Choose a new password", fields: [password("New password")], go: "Save", run: v => a.newPassword(v.password!) });
 /** You're signed in, and as whom. */
 export const signedCard = (a: Account, then: () => void): Asked => ({ title: "Signed in", big: a.name, say: "Those four numbers are part of your name: sign in with all of it, or with your email.", fields: [], go: "OK", run: async () => { then(); return { ok: true }; } });
+/** The session, open: joined once it answers. */
+export const joinForm = (now: () => Promise<{ players: number; most: number } | null>, join: () => void, solo: () => void, back: () => void): Asked => ({ title: "Multiplayer", say: "One session, up to 48 players in the same Kuwait. You'll see each other walking and driving, with your names over you.", fields: [], go: "Join the session", back,
+  run: async () => { const n = await now(); if (!n) return { ok: false, why: "The session can't be reached just now. Try again in a minute, or play solo." }; if (n.players >= n.most) return { ok: false, why: `The session is full: ${n.players} are playing. Try again in a while.` }; join(); return { ok: true }; }, others: [{ label: "Play solo", act: solo }, { label: "Back", act: back }] });
 /** The online session, before it's open. */
 export const onlineSoon = (solo: () => void, back: () => void): Asked => ({ title: "Multiplayer is coming", say: "One session, up to 48 players in the same Kuwait. It isn't open yet. Your account is ready for it, and solo play is open now.", fields: [], go: "Play solo", back, run: async () => { solo(); return { ok: true }; }, others: [{ label: "Back", act: back }] });

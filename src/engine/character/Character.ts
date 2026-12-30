@@ -1004,6 +1004,12 @@ export class Character {
     return this.currentName;
   }
 
+  /** How far through that clip it is, s (of two blended, the stronger's). */
+  get playingAt(): number {
+    const p = this.blendPair;
+    return this.current?.time ?? (p ? (p.names[0] === this.currentName ? p.a : p.b).time : 0);
+  }
+
   /**
    * Which feet the clip in charge has on the ground right now, by the clip's own contact timings
    * (Unreal's foot-contact spans, kept with each clip): [left, right], null where it doesn't say.

@@ -4,9 +4,9 @@ import { Input } from "../../engine/core/Input";
 import { keysHtml } from "../ui/notices";
 import { AccountForm, type Asked } from "./AccountForm";
 import "./mainMenu.css";
-import { createForm, forgotForm, onlineSoon, passwordForm, signInForm } from "./forms";
+import { createForm, forgotForm, joinForm, onlineSoon, passwordForm, signInForm } from "./forms";
 import { badge, profilePage } from "./profile";
-import { theAccount } from "./shared";
+import { play as play_, sessionNow, theAccount } from "./shared";
 
 /** how long the Earth's seen before the way down, at least, ms: the menu's own going included */
 const EARTH = 2600;
@@ -58,7 +58,7 @@ export async function welcome(play: () => void): Promise<void> {
     const signIn = (then: () => void) => ask({ ...signInForm(a, then), back: shut, others: [{ label: "Forgot password", act: () => ask(forgotForm(a)) }, { label: "Back", act: shut }] });
     const profile = () => ask(profilePage(a, ask, shut));
     const online = () => {
-      if (a.signedIn) ask(onlineSoon(begin, shut));
+      if (a.signedIn) ask(play_.address ? joinForm(sessionNow, () => { play_.online = true; begin(); }, begin, shut) : onlineSoon(begin, shut));
       else ask({ title: "Multiplayer", say: "Playing online needs a Nation 965 account. It's free, and takes a minute.", fields: [], go: "Create account", back: shut,
         run: async () => { ask(createForm(a)); return { ok: true }; }, others: [{ label: "Sign in", act: () => signIn(shut) }, { label: "Back", act: shut }] });
     };
@@ -73,7 +73,7 @@ export async function welcome(play: () => void): Promise<void> {
       const corner = at < 0, was = choices[at]?.id;
       choices = [
         { id: "solo", title: "Play solo", about: a.signedIn ? "The whole of Kuwait, on your own." : "The whole of Kuwait, on your own. No account needed.", act: begin },
-        { id: "online", title: "Multiplayer", tag: "Coming soon", about: "Up to 48 players in one Kuwait.", act: online },
+        { id: "online", title: "Multiplayer", tag: play_.address ? undefined : "Coming soon", about: "Up to 48 players in one Kuwait.", act: online },
         ...(a.signedIn ? [
           { id: "profile", title: "Profile", about: "Your username, your password and your account.", act: profile },
           { id: "out", title: "Sign out", about: "On this device only.", act: () => { void a.signOut(); } },

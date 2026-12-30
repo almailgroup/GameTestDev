@@ -190,6 +190,12 @@ export class Account {
     }
     return this.call(path, body, method, this.session!.access);
   }
+  /** The pass to join the session with, good for a minute at least (null: signed out, or out of reach). */
+  async pass(): Promise<string | null> {
+    if (!this.session) return null;
+    if (this.session.until - Date.now() < 60_000) { this.fresh ??= this.renew().finally(() => { this.fresh = null; }); if (!(await this.fresh)) return null; }
+    return this.session?.access ?? null;
+  }
   private async renew(): Promise<boolean> {
     const r = await this.call("/auth/v1/token?grant_type=refresh_token", { refresh_token: this.session!.refresh });
     if (r.ok && this.take(r.body)) return true;

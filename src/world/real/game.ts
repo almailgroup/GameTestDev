@@ -1,4 +1,5 @@
 import { startOnline } from "../../playground/online";
+import { startPlaying } from "../../playground/online/playing";
 import { Battery, EVERY, FIRST_EVERY, launchEntries, LaunchPanel } from "./military/launchPanel";
 import { aimGrid, CELL, Desert, mayAim } from "./military/desert";
 import { RocketCams } from "./military/RocketCams";
@@ -821,6 +822,10 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     }),
   })) : null;
 
+  // the others, playing online
+  const playing = startPlaying({ scene, stage, assets, phone: quality.mobile, say: t => hud.toast(t), body: () => player.character, car: () => drive.shown, away: () => (fly?.aboard ? fly.at : boats?.aboard ? boats.at : null) });
+  if (playing && mapScreen) { const was = mapScreen.marksNow; mapScreen.marksNow = () => [...was?.() ?? [], ...playing.others.places.map(p => ({ x: p.x, z: p.z, player: p.name }))]; }
+
   // the menu (P): the viewpoints, photo mode, the settings, the controls
   const aw = sites.length ? realActivityWorld(sites, (x, z) => source!.grid.heightAt(x, z)) : null;
   const acts = createActivities({
@@ -830,7 +835,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     map: map && { open: () => map.screen.toggle(), fly: toggleHover, you: () => map.screen.you, going: () => { const d = minimap.destination, at = map.screen.you; return d && { name: d.name, far: Math.hypot(d.x - at.x, d.z - at.z) }; }, clear: () => minimap.setDestination(null), picture: map.picture },
     mirror: fitting.mirror,
     launches: baseOn && devOption("drill") !== "0" ? launchEntries(() => launching) : [],
-    online: startOnline(input, t => hud.toast(t)),
+    online: startOnline(input, t => hud.toast(t), () => playing?.card() ?? null),
     area: () => { const at = (fly?.aboard ? fly.at : boats?.aboard ? boats.at : drive.at) ?? player.character.root.position; return areaName(names, at.x, at.z); },
     busy: () => !!mapScreen?.open || away() || phone.out || phone.shown,
   });
@@ -1118,6 +1123,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     input.poll();
     holdPad(input.padId);
     if (arrival.busy) input.hush();
+    if (playing && input.gameplay && !away() && !mapScreen?.open && !pause.paused && input.take("KeyN")) playing.hud.toggle();
     launching?.keys(c => input.take(c), input.gameplay && !phone.out && !away() && !mapScreen?.open && !pause.paused && !acts.photoOn && !arrival.busy);
     acts.early(raw);
     const menuWas = away() || phone.out || !!mapScreen?.open;
@@ -1396,6 +1402,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     const p = player.character.root.position;
     if (player.waterDepth > 0 && !paused && !drive.driving && !riding) splashes.trail(animDt, p.x, p.z, player.move.heading, player.swimming, player.swim.strokes.crawl);
     splashes.update(paused ? 0 : animDt, rw.seaTime);
+    playing?.update(raw, camera, !!mapScreen?.open || phone.out || acts.photoOn || arrival.busy || acts.menu.open);
     if (drive.driving || hold || ferry?.riding || services?.riding || fly?.aboard || boats?.aboard) { /* (the vehicle, or the ferry, keeps itself on the map; a teleport's on its way) */ }
     else if (!player.active && player.body.ground === "ground" && p.y > WORLD_FLOOR + 20) { safe.at.copy(p); safe.heading = player.move.heading; }
     else if (p.y < WORLD_FLOOR || !Number.isFinite(p.y) || (grounded && p.y < rw.heightAt(p.x, p.z) - 3 && !player.active)) {

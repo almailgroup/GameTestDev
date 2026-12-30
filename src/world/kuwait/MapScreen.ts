@@ -185,7 +185,7 @@ export class MapScreen {
    */
   private spotFor: SpotFor | null = null;
   /** marks over the map that come and go (where rockets are going) */
-  marksNow: (() => readonly { x: number; z: number; /** (it's in the air there now) */ flying?: boolean }[]) | null = null;
+  marksNow: (() => readonly { x: number; z: number; /** (it's in the air there now) */ flying?: boolean; /** another player: their name */ player?: string }[]) | null = null;
   /** something picked that isn't of the list */
   private spot: Spot | null = null;
   /** the crosshair's out (a controller or the keys move the view under it); else the mouse or a finger points */
@@ -1406,7 +1406,7 @@ export class MapScreen {
     this.opts.labels?.(g, (x, z) => this.toScreen(x, z), this.scale, view, taken);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (dest) destPin(g, dest[0], dest[1]);
-    for (const m of this.marksNow?.() ?? []) { const [mx, my] = this.toScreen(m.x, m.z); if (m.flying) { g.fillStyle = "#ff3b24"; g.strokeStyle = "#fff"; g.lineWidth = 2; g.beginPath(); g.arc(mx, my, 6, 0, 7); g.fill(); g.stroke(); continue; } g.beginPath(); for (const [w, c] of [[4.5, "rgba(20,20,20,0.75)"], [2.2, "#ff5b3a"]] as const) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.arc(mx, my, 9, 0, 7); g.moveTo(mx - 14, my); g.lineTo(mx - 4, my); g.moveTo(mx + 4, my); g.lineTo(mx + 14, my); g.moveTo(mx, my - 14); g.lineTo(mx, my - 4); g.moveTo(mx, my + 4); g.lineTo(mx, my + 14); g.stroke(); } }
+    for (const m of this.marksNow?.() ?? []) { const [mx, my] = this.toScreen(m.x, m.z); if (m.player) { g.save(); g.fillStyle = "#3f9a1f"; g.strokeStyle = "#fff"; g.lineWidth = 2.5; g.beginPath(); g.arc(mx, my, 6.5, 0, 7); g.fill(); g.stroke(); g.font = "600 13px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.lineWidth = 3.5; g.strokeText(m.player, mx, my - 12); g.fillStyle = "#26292d"; g.fillText(m.player, mx, my - 12); g.restore(); continue; } if (m.flying) { g.fillStyle = "#ff3b24"; g.strokeStyle = "#fff"; g.lineWidth = 2; g.beginPath(); g.arc(mx, my, 6, 0, 7); g.fill(); g.stroke(); continue; } g.beginPath(); for (const [w, c] of [[4.5, "rgba(20,20,20,0.75)"], [2.2, "#ff5b3a"]] as const) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.arc(mx, my, 9, 0, 7); g.moveTo(mx - 14, my); g.lineTo(mx - 4, my); g.moveTo(mx + 4, my); g.lineTo(mx + 14, my); g.moveTo(mx, my - 14); g.lineTo(mx, my - 4); g.moveTo(mx, my + 4); g.lineTo(mx, my + 14); g.stroke(); } }
     youArrow(g, yx, yy, Math.PI - this.you.heading);
     // (on a phone the card docks where the compass is)
     if (!touch || !this.subject()) compass(g, left + 25, north);

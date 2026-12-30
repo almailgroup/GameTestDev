@@ -34,6 +34,7 @@ afterEach(() => { page.restore(); vi.unstubAllGlobals(); });
 describe("every control", () => {
   /** done another way with a controller: where */
   const ELSEWHERE: Record<string, [group: string, what: RegExp]> = {
+    "Playing online: who's in the session, and their ping": ["Anywhere", /^Menu/],
     "Use what's to hand from your pocket; held, see what there is (1 to 4 use one at once)": ["On foot", /^Use what's to hand from your pocket/], "Your last gesture (a wave to start with); held, choose one": ["On foot", /^Your last gesture/],
     "Guard: up just as a punch comes, it's turned aside; with a way to go, a step aside; held near the police, hands up; tapped by a wall, keep close along it; carrying something, put it down; hanging from an edge, let go": ["On foot", /^Guard/],
     "Greet whoever's in front of you, or a whole diwaniya as you come in": ["On foot", /greet them/], "Ask them the way": ["On foot", /ask them the way/], "Say sorry, or goodbye": ["On foot", /say sorry, or goodbye/],
