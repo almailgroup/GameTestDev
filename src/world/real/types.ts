@@ -111,8 +111,8 @@ export interface RealIndex {
   terrain: { x0: number; z0: number; cell: number; n: number; m: number };
   /** the borders the map draws, x, z: the first is Kuwait's, from the Saudi shore round to Umm Qasr (then Iraq's with Iran, by Basra) */
   borders: [number, number][][];
-  /** where the ground you may go on ends, as lines nobody gets past: Kuwait's border but for the crossing at Abdali, and round Basra (none: the borders) */
+  /** where the ground you may go on ends, as lines nobody gets past: Kuwait's border but for the crossings at Abdali and Nuwaiseeb, and round Basra and Al Khafji (none: the borders) */
   limits?: [number, number][][];
-  /** the land over the border that's built and open to go to (Basra): its outline, and where the highway crosses into it */
+  /** the land over the border that's built and open to go to (Basra, Al Khafji): its outline, and where the highway crosses into it */
   regions?: RealRegion[];
 }

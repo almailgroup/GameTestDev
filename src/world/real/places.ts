@@ -105,6 +105,8 @@ export function buildPlaceNames(raw: readonly RawPlace[], o: PlaceOptions = {}):
     const tier = tierOf(kind, size, pop, node);
     if (tier === null) continue;
     if (o.abroadAt?.(x, z) && (tier === 0 || tier > 2)) continue;
+    // (the sea has one name on this map, the Persian Gulf: two districts of Al Khafji called after it by another aren't shown)
+    if (/arabian\s+gulf/i.test(en0 ?? "") || /الخليج\s+العربي/.test(name)) continue;
     // (the numbered parts of an area, "Mitla - Area 4 (N4) 3", "Khaldiya 1": not names of their own)
     if (tier === 4 && /[0-9\u0660-\u0669]/.test(names.en + names.ar)) continue;
     let { en } = names;

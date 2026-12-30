@@ -71,7 +71,7 @@ export interface RealMapOptions {
   /** the terrain grid's square */
   bounds: { x0: number; z0: number; x1: number; z1: number };
   borders: readonly [number, number][][];
-  /** the land over the border that's in the game (Basra) */
+  /** the land over the border that's in the game (Basra, Al Khafji) */
   regions?: readonly RealRegion[];
   overview: RealOverview | null;
   sites: readonly Site[];
@@ -99,7 +99,7 @@ export function realMarks(sites: readonly Site[]): MapMark[] {
  * Which land is over the border, for the map's colours: outside the line the borders draw (closed
  * out to sea in the east; north of the bay the mainland east of Bubiyan is Iraq's), and not on an
  * island (the islands in these waters are all Kuwait's). `land`: the land's rings, the mainland the
- * biggest. Only Kuwait isn't abroad here (Basra is: `inRegions` says what's open to go to there).
+ * biggest. Only Kuwait isn't abroad here (Basra and Al Khafji are: `inRegions` says what's open to go to there).
  */
 export function abroadFrom(borders: readonly (readonly [number, number][])[], land: readonly (readonly number[])[]): ((x: number, z: number) => boolean) | null {
   const line = borders[0];
@@ -123,7 +123,7 @@ export function abroadFrom(borders: readonly (readonly [number, number][])[], la
   return (x, z) => !inPoly(x, z) && !onIsland(x, z);
 }
 
-/** whether a point's in one of the regions over the border that are in the game (Basra) */
+/** whether a point's in one of the regions over the border that are in the game (Basra, Al Khafji) */
 export function inRegions(regions: readonly RealRegion[] | undefined): (x: number, z: number) => boolean {
   const boxes = (regions ?? []).map(({ ring }) => ({ ring, x0: Math.min(...ring.map(p => p[0])), x1: Math.max(...ring.map(p => p[0])), z0: Math.min(...ring.map(p => p[1])), z1: Math.max(...ring.map(p => p[1])) }));
   return (x, z) => boxes.some(({ ring, x0, x1, z0, z1 }) => {

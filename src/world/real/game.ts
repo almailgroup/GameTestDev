@@ -234,6 +234,9 @@ export const PLACES: { name: string; lat: number; lon: number }[] = [
   { name: "Umm Qasr", lat: 30.036, lon: 47.92 },
   { name: "Az Zubayr", lat: 30.39, lon: 47.705 },
   { name: "Basra, the Corniche", lat: 30.5135, lon: 47.848 },
+  // (over the Nuwaiseeb crossing: tools/kuwait/build_khafji.py)
+  { name: "Al Khafji", lat: 28.4263, lon: 48.4935 },
+  { name: "Al Khafji, the Corniche", lat: 28.4286, lon: 48.5062 },
 ];
 
 const KIND: Record<string, Road["kind"]> = { motorway: "highway", trunk: "highway", motorway_link: "highway", trunk_link: "highway", primary: "main", secondary: "main", primary_link: "main", secondary_link: "main" };

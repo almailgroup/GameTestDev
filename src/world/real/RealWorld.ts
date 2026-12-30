@@ -374,7 +374,7 @@ export class RealWorld {
     return false;
   }
 
-  /** outside Kuwait, and Basra (a tile the index doesn't list, on land) */
+  /** outside Kuwait, Basra and Al Khafji (a tile the index doesn't list, on land) */
   abroadAt(x: number, z: number): boolean {
     const [i, j] = tileOf(x, z);
     return !this.flags.has(tileKey(i, j)) && this.o.source.grid.heightAt(x, z) > SEA;
