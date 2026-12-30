@@ -421,6 +421,9 @@ export class Input {
     return this.pressed.has(code);
   }
 
+  /** The same, and nobody after this one hears of it. */
+  take(code: string): boolean { return this.pressed.delete(code); }
+
   /** Was this key pressed since the last frame with Shift held as it went down? (Shift+F, however quick.) */
   tappedShift(code: string): boolean {
     return this.shifted.has(code);

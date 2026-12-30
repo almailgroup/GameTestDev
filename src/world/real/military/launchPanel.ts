@@ -1,0 +1,100 @@
+/**
+ * The launch panel: the Patriots' drill at your own word. Which launcher, how many missiles, how often the drill comes by itself; a small
+ * grey box at the side with the game going on behind it (Y), and the same in the menu. The missiles go where the drill's go: empty sky over
+ * empty desert.
+ */
+import type { Launch } from "./drill";
+import { DRILL_EVERY, LAUNCHERS, PLAN } from "./drill";
+import type { PatriotDrill } from "./PatriotDrill";
+import type { Entry } from "../../../playground/ui/menuModel";
+
+export type Said = "ok" | "far" | "busy" | "full" | "sky";
+/** what the drill by itself can be set to, s (0: off) */
+export const EVERY = [0, 180, 300, 600, 1800] as const;
+export const everyName = (s: number): string => (s ? `Every ${s / 60} min` : "Off");
+export const WORDS: Record<Exclude<Said, "ok">, string> = {
+  far: "Too far from the air base to see a launch. Go closer first", busy: "That launcher isn't ready yet", full: "Wait till one of the others has finished", sky: "Something's flying in the way. Try again in a moment",
+};
+
+/** Several drills at once, a launcher each: the first of them has the clock too. */
+export class Battery {
+  many: 1 | 2 = 2;
+  constructor(readonly all: readonly PatriotDrill[]) {}
+  private on(site: string): PatriotDrill | undefined { return this.all.find(d => d.now?.site === site); }
+  get every(): number { const e = this.all[0]!.clock.every; return Number.isFinite(e) ? e : 0; }
+  set every(s: number) { this.all[0]!.clock.set(s || Infinity); }
+  get now(): Launch | null { return this.all.find(d => d.now)?.now ?? null; }
+  about(x: number, z: number): boolean { return this.all.some(d => d.about(x, z)); }
+  clearing(site: string): boolean { return this.all.some(d => d.clearing === site); }
+  begin(): void { this.all[0]!.begin(); }
+
+  launch(site: string): Said {
+    if (this.on(site)) return "busy";
+    const d = [...this.all].reverse().find(q => !q.now); return d ? d.launch(site, this.many) : "full";
+  }
+  random(): Said {
+    const free = LAUNCHERS.filter(l => !this.on(l.name)); return free.length ? this.launch(free[Math.floor(Math.random() * free.length)]!.name) : "full";
+  }
+  /** call one back that hasn't fired yet (none named: all of them). True: there was one. */
+  cancel(site?: string): boolean { let any = false; for (const d of this.all) if (d.now && (!site || d.now.site === site)) any = d.cancel() || any; return any; }
+  /** what it says beside a launcher */
+  state(site: string): string {
+    const d = this.on(site), t = d?.into ?? null; if (!d || t === null) return "Ready"; if (d.back) return "Standing down";
+    if (t < PLAN.fire) return `Firing in ${Math.max(1, Math.ceil(d.wait))} s`; if (t < PLAN.back) return "Fired"; if (t < PLAN.home) return "Turning back"; return "Reloading";
+  }
+}
+
+export interface PanelNeeds { battery: Battery; toast: (t: string) => void; stage: HTMLElement; keep: (every: number) => void; tooFar: () => boolean; go: () => void }
+/** The box. Its keys are the number keys while it's up: `keys` takes them before anyone else does. */
+export class LaunchPanel {
+  open = false; private readonly el = document.createElement("section"); private readonly rows: { b: HTMLButtonElement; side: HTMLElement; say: () => string; was: string }[] = []; private readonly acts: (() => void)[] = [];
+  constructor(private readonly o: PanelNeeds) {
+    const { el } = this, b = o.battery; el.className = "launch-panel"; el.hidden = true; el.setAttribute("aria-label", "Launch panel"); const h = document.createElement("h2"); h.textContent = "Patriot launches"; el.append(h);
+    LAUNCHERS.forEach(l => this.row(`Launcher ${l.name.slice(1)}`, () => (o.tooFar() ? "Too far away" : b.state(l.name)), () => this.fire(l.name)));
+    this.row("Missiles", () => String(b.many), () => { b.many = b.many === 1 ? 2 : 1; });
+    this.row("Automatic drill", () => everyName(b.every), () => this.nextEvery());
+    this.row("Go to the air base", () => "", () => { this.toggle(false); o.go(); });
+    this.row("Close", () => "", () => this.toggle(false), "Y");
+    this.row("Any launcher", () => "", () => this.told(b.random()), "0", 5);
+    o.stage.append(el);
+  }
+  private row(name: string, say: () => string, act: () => void, key = String(this.rows.length + 1), at?: number): void {
+    const b = document.createElement("button"), k = document.createElement("kbd"), n = document.createElement("span"), side = document.createElement("em"); b.type = "button"; b.tabIndex = -1; k.textContent = key; n.textContent = name; b.append(k, n, side); b.addEventListener("click", act);
+    if (at !== undefined) this.el.insertBefore(b, this.rows[at]!.b); else this.el.append(b); this.rows.push({ b, side, say, was: "" }); if (/\d/.test(key)) this.acts[Number(key) || 10] = act;
+  }
+  private told(s: Said): void { if (s !== "ok") this.o.toast(WORDS[s]); }
+  /** fire it; pressed again before it's gone, call it back */
+  fire(site: string): void { if (!this.o.battery.cancel(site)) this.told(this.o.battery.launch(site)); }
+  any(): void { this.told(this.o.battery.random()); }
+  nextEvery(): void { this.every(EVERY[(EVERY.indexOf(this.battery.every as 0) + 1) % EVERY.length]!); }
+  every(s: number): void { this.battery.every = s; this.o.keep(s); }
+  get battery(): Battery { return this.o.battery; }
+  get tooFar(): boolean { return this.o.tooFar(); }
+  go(): void { this.o.go(); }
+  toggle(on = !this.open): void { this.open = on; this.el.hidden = !on; }
+  /** `free`: the keys are the game's just now. */
+  keys(take: (code: string) => boolean, free: boolean): void {
+    if (!free) return; if (take("KeyY")) this.toggle(); if (!this.open) return;
+    for (let i = 1; i <= 10; i++) if (this.acts[i] && take(`Digit${i % 10}`)) this.acts[i]!();
+  }
+  update(shown: boolean): void {
+    this.el.hidden = !this.open || !shown; if (this.el.hidden) return;
+    for (const r of this.rows) { const s = r.say(); if (s !== r.was) { r.side.textContent = r.was = s; r.b.classList.toggle("live", /^Firing|^Fired/.test(s)); } }
+  }
+}
+export const FIRST_EVERY = DRILL_EVERY;
+
+/** The same in the menu, for a controller or a phone: fired, and the menu's gone, with the box up to see it by. */
+export function launchEntries(panel: () => LaunchPanel | null): Entry[] {
+  const b = () => panel()?.battery ?? null, up = (f: (p: LaunchPanel) => void) => () => { const p = panel(); if (p) { p.toggle(true); f(p); } };
+  return [
+    { id: "launch.panel", title: "Show or hide the panel", about: "The small box at the side, with the game going on behind it. On a keyboard: Y, then the number keys.", act: () => panel()?.toggle() },
+    ...LAUNCHERS.map((l): Entry => ({ id: `launch.${l.name}`, title: `Launcher ${l.name.slice(1)}`, about: () => `${panel()?.tooFar ? WORDS.far : b()?.state(l.name) ?? ""}. Turns, raises its tubes and fires over the empty desert. Picked again before it's fired, it's called back.`, act: up(p => p.fire(l.name)) })),
+    { id: "launch.any", title: "Any launcher", about: "One of the five, whichever's ready.", act: up(p => p.any()) },
+    { id: "launch.set", title: "Missiles and drills", about: "How many missiles a launch fires, and how often there's a drill by itself.", rows: [
+      { kind: "choice", id: "launch.many", label: "Missiles", about: "How many a launcher fires, one after the other.", choices: () => [{ value: "1", label: "One" }, { value: "2", label: "Two" }], get: () => String(b()?.many ?? 2), set: v => { const q = b(); if (q) q.many = v === "1" ? 1 : 2; } },
+      { kind: "choice", id: "launch.every", label: "Automatic drill", about: "How often there's a drill by itself.", choices: () => EVERY.map(e => ({ value: String(e), label: everyName(e) })), get: () => String(b()?.every ?? DRILL_EVERY), set: v => panel()?.every(Number(v)) },
+    ] },
+    { id: "launch.go", title: "Go to the air base", about: "Al-Bariq, in the desert north of the bay.", act: () => panel()?.go() },
+  ];
+}

@@ -33,14 +33,17 @@ interface Shot { f: Flight; tube: number; /** when it was fired and when it burs
 
 const P = { x: 0, y: 0, z: 0 }, Q = { x: 0, y: 0, z: 0 }, D = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 export class PatriotDrill {
-  readonly clock = new DrillClock();
+  readonly clock: DrillClock;
+  /** at your own word it goes this much faster till it fires; and it's been called back, and turns home the way it came */
+  private haste = 1; back = false;
   /** what's going on (null: nothing): for the sound, the area's name and the people there */
   now: Launch | null = null; heard: DrillHeard | null = null;
   readonly stats = { drills: 0, held: 0, dropped: 0 };
   private readonly group = new THREE.Group(); private shots: Shot[] = []; private readonly bangs: Bang[] = []; private readonly fired: { t: number; f: Flight }[] = [];
   private rig: SamRig | null = null; private trails: Trail[] = []; private bursts: Burst[] = []; private glows: Glows | null = null; private smoke: TyreSmoke | null = null; private missile: THREE.Mesh | null = null;
   private owed = 0; private kick = 0; private look = 0;
-  constructor(private readonly o: DrillWorld) { this.group.name = "patriot drill"; this.group.visible = false; o.scene.add(this.group); }
+  /** `every`: how often by itself, s (Infinity: only when it's asked to) */
+  constructor(private readonly o: DrillWorld, every?: number) { this.clock = new DrillClock(every); this.group.name = "patriot drill"; this.group.visible = false; o.scene.add(this.group); }
 
   /** s into the drill that's on (null: none) */
   get into(): number | null { return this.now ? this.clock.into : null; }
@@ -49,12 +52,25 @@ export class PatriotDrill {
   /** Is it on, for somebody at (x, z)? (the word on the area's bar) */
   about(x: number, z: number): boolean { const t = this.into; return t !== null && t < PLAN.home && Math.hypot(x - BASE.x, z - BASE.z) < 5000; }
   /** Begin one now (for a look). */
-  begin(): void { this.end(); this.clock.t = (this.clock.n + 1) * this.clock.every; }
+  begin(): void { this.end(); if (!Number.isFinite(this.clock.every)) this.clock.set(180); this.clock.next(); }
+
+  /** s till it fires */
+  get wait(): number { return Math.max(0, PLAN.fire - (this.into ?? 0)) / this.haste; }
+  /** Fire that launcher's, one missile or two. */
+  launch(site: string, many: number): "ok" | "far" | "sky" {
+    if (this.tooFar) return "far"; const l = plan(Math.random, this.o.flying(), site, many); if (!l) return "sky";
+    this.end(); this.begun(l); this.haste = HASTE; this.clock.go(); return "ok";
+  }
+  /** Call it back, if nothing's been fired: it turns home again. */
+  cancel(): boolean { if (!this.now || this.back || this.shots.some(s => s.fired !== null) || (this.into ?? 99) >= PLAN.fire) return false; this.back = true; return true; }
+  /** (as far as was known last: nothing of it could be seen from there) */
+  tooFar = false;
 
   /** Each frame; `dt` 0 while the game's paused. `you`: where you're standing. */
   update(dt: number, camera: THREE.PerspectiveCamera, you: { x: number; y: number; z: number }): void {
     const eye = camera.position, off = Math.hypot(eye.x - BASE.x, eye.z - BASE.z);
-    const most = Math.min(60000, SEEN + Math.max(0, eye.y) * HIGHER); if (this.clock.tick(dt)) this.start(off > most);
+    const most = Math.min(60000, SEEN + Math.max(0, eye.y) * HIGHER); this.tooFar = off > most; if (this.clock.tick(dt)) this.start(off > most);
+    if (this.now && dt > 0) { const t = this.clock.into ?? 0; if (this.back) { this.clock.shift(-dt * (1 + this.haste)); if (t <= 0.05) { this.end(); return; } } else if (t < PLAN.fire - 1) this.clock.shift(dt * (this.haste - 1)); }
     const l = this.now, t = this.clock.into; if (!l) return; if (t === null || off > most + 4000) { this.end(); return; }
     const near = Math.hypot(eye.x - l.x, eye.z - l.z), far = camera.far * 0.96, { windX, windZ } = this.o.wind(); this.group.visible = true;
     if (dt > 0) this.fly(dt, t, near, you);
@@ -65,7 +81,10 @@ export class PatriotDrill {
   private start(tooFar: boolean): void {
     this.end(true); if (tooFar) { this.clock.drop(); return; }
     const l = plan(Math.random, this.o.flying()); if (!l) { this.clock.drop(); this.stats.dropped++; return; }
-    this.now = l; this.stats.drills++; this.shots = l.shots.map(f => ({ f, tube: f.tube, fired: null, burst: null, mesh: null }));
+    this.begun(l);
+  }
+  private begun(l: Launch): void {
+    this.haste = 1; this.back = false; this.now = l; this.stats.drills++; this.shots = l.shots.map(f => ({ f, tube: f.tube, fired: null, burst: null, mesh: null }));
     if (!this.glows) { const m = this.o.mobile; this.glows = new Glows(this.group); this.trails = [new Trail(this.group, m), new Trail(this.group, m)]; this.bursts = [new Burst(this.group, m), new Burst(this.group, m)]; }
     const by = LAUNCHERS.map(q => ({ x: q.x, z: q.z })), here = LAUNCHERS.findIndex(q => q.name === l.site); this.told_.sirens = [by[here]!, ...SIRENS.map(([u, v]) => { const [x, z] = toWorldUV(u, v); return { x, z }; })]; this.told_.n++;
   }
@@ -149,6 +168,8 @@ export class PatriotDrill {
   private readonly told_: { n: number; t: number; sirens: { x: number; z: number }[]; fired: { t: number; f: Flight }[]; bangs: Bang[] } = { n: 0, t: 0, sirens: [], fired: this.fired, bangs: this.bangs };
   private told(t: number): DrillHeard { this.told_.t = t; return this.told_; }
 }
+/** at your own word: thirty seconds' getting ready in about twelve */
+const HASTE = 2.6;
 const DUSTY = [1.5, 1.38, 1.2] as const, FLAME = new THREE.Color(1.0, 0.5, 0.2);
 
 /** where a launcher's men wait while it's fired: out by the way in and well clear (their number 0, 1): the wall's opening, then the place, plan */

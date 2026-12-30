@@ -331,6 +331,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `O` | Fly over the map |
 | `K` | Photo mode |
 | `N` | Sound on or off |
+| `Y` | The launch panel: fire the air base's Patriots, by the number keys |
 
 | Map | |
 | --- | --- |

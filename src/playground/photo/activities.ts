@@ -1,3 +1,4 @@
+import type { MenuHooks } from "../ui/menuModel";
 import type { Mirror } from "../wardrobe/mirror";
 import * as THREE from "three";
 import type { Input } from "../../engine/core/Input";
@@ -45,6 +46,8 @@ export interface ActivityDeps {
   area?: () => string;
   /** the wardrobe's, where there's a room to see yourself in */
   mirror?: Mirror | null;
+  /** the air base's launches, for the menu */
+  launches?: MenuHooks["launches"];
 }
 
 export function createActivities(o: ActivityDeps) {
@@ -93,7 +96,7 @@ export function createActivities(o: ActivityDeps) {
     visit: v => { o.pause.setPaused(false); visit(v); },
     photo: () => { o.pause.setPaused(false); photo.enter(); },
     resume: () => o.pause.setPaused(false),
-    settings: o.settings, area: o.area, mirror: o.mirror ?? null,
+    settings: o.settings, area: o.area, mirror: o.mirror ?? null, launches: o.launches,
     map: o.map && { ...o.map, open: after(o.map.open), fly: after(o.map.fly) },
   });
 

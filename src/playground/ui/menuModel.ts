@@ -37,6 +37,8 @@ export interface MenuHooks {
   map?: MenuMap | null;
   /** where the wardrobe says what's to be seen of you (none: its rows, without you beside them) */
   mirror?: Mirror | null;
+  /** the air base's launches (none: no such tab) */
+  launches?: readonly Entry[];
   /** the area you're in, by name ("" for none) */
   area?: () => string;
 }
@@ -54,7 +56,7 @@ export interface MenuSettings {
   onChange: (f: () => void) => void;
 }
 
-export type TabId = "map" | "wardrobe" | "viewpoints" | "photo" | "settings" | "controls" | "credits";
+export type TabId = "map" | "wardrobe" | "viewpoints" | "launch" | "photo" | "settings" | "controls" | "credits";
 
 /** what an entry has beside it, when it isn't rows */
 export type Show =
@@ -118,6 +120,7 @@ export function buildTabs(h: MenuHooks, n: TabsNeed): Tab[] {
     id: `view.${v.id}`, title: v.name, about: `${v.place}. Goes there, the camera set up for the view.`, act: () => n.leave(() => h.visit(v)),
     ...(map?.picture ? { show: { kind: "map", at: () => ({ x: v.eye[0], z: v.eye[2], heading: Math.atan2(v.look[0] - v.eye[0], v.look[2] - v.eye[2]), view: true }) } as const } : {}),
   })) });
+  if (h.launches?.length) out.push({ id: "launch", title: "Patriots", entries: h.launches.map(e => (e.act ? { ...e, act: () => n.leave(e.act!) } : e)) });
   out.push({ id: "photo", title: "Photo mode", entries: [keysNow({ id: "photo.start", title: "Take a photo", about: "The game stands still, and the camera comes off to look for the picture: the zoom, the hour and the look of it are yours.", act: () => n.leave(h.photo) }, "Photo mode")] });
   out.push({ id: "settings", title: "Settings", entries: settingsEntries(s) });
   out.push({ id: "controls", title: "Controls", wide: true, entries: CONTROL_TABS.map(t => ({ id: `controls.${t.id}`, title: t.title, show: { kind: "keys", device: t.id, groups: CONTROLS[t.id] } })) });

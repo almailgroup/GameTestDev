@@ -82,6 +82,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["O"], "Fly over the map"],
       [["K"], "Photo mode"],
       [["N"], "Sound on or off"],
+      [["Y"], "The launch panel: fire the air base's Patriots, by the number keys"],
     ] },
     { title: "Map", controls: map("keyboard") },
     { title: "Flying", controls: [

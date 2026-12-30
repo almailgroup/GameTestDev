@@ -1,3 +1,4 @@
+import { Battery } from "../src/world/real/military/launchPanel";
 /** The Patriots' drill (military/drill.ts): how often, how it flies, where it bursts and when it's heard. */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -91,5 +92,15 @@ describe("a drill going on", () => {
     const { d, pushed } = world(); cam.position.set(BASE.x, 30, BASE.z); d.begin(); d.update(0.01, cam, { x: 0, y: 0, z: 0 }); const s = d.now!; while (d.into! < PLAN.fire + 1) d.update(1 / 30, cam, { x: s.x + 8, y: 21, z: s.z }); expect(pushed.length).toBe(1); expect(pushed[0]!).toBeGreaterThan(0.5);
     let all: Flying[] = []; const w = world(() => all); w.d.begin(); w.d.update(0.01, cam, { x: 0, y: 0, z: 0 }); const m = w.d.now!.shots[0]!.at; all = [{ x: m[600]!, y: m[601]!, z: m[602]!, vx: 0, vy: 0, vz: 0 }]; while (w.d.into! < PLAN.fire + 10) { w.d.update(1 / 30, cam, { x: 0, y: 0, z: 0 }); } expect(w.d.heard!.bangs.length).toBe(0); expect(w.d.stats.held).toBeGreaterThan(0);
     cam.position.set(20000, 30, 40000); const f = world(); f.d.begin(); f.d.update(0.01, cam, { x: 0, y: 0, z: 0 }); expect(f.d.now).toBeNull(); expect(f.scene.children[0]!.visible).toBe(false);
+  });
+  it("at your own word: that launcher, so many missiles, three at once, called back before it's fired, and off", () => {
+    const L = LAUNCHERS[2]!; cam.position.set(L.x + 60, 24, L.z); const you = { x: L.x + 60, y: 21, z: L.z }, all = [world().d, world().d, world().d], b = new Battery(all), go = (s: number) => { for (let i = 0; i < s * 30; i++) for (const d of all) d.update(1 / 30, cam, you); };
+    // (only the first has the clock, as in the game)
+    all[1]!.clock.set(Infinity); all[2]!.clock.set(Infinity); b.every = 0; go(1); b.many = 1; expect(b.launch("P3")).toBe("ok"); expect(b.launch("P3")).toBe("busy"); expect(b.now!.site).toBe("P3"); expect(b.now!.shots.length).toBe(1); expect(b.state("P3")).toMatch(/^Firing in 1\d s$/);
+    go(14); expect(b.state("P3")).toBe("Fired"); expect(b.cancel("P3")).toBe(false);
+    b.many = 2; expect(b.launch("P1")).toBe("ok"); expect(b.launch("P2")).toBe("ok"); expect(b.launch("P4")).toBe("full"); go(6); expect(b.clearing("P1")).toBe(true); expect(b.cancel("P1")).toBe(true); expect(b.state("P1")).toBe("Standing down");
+    go(12); expect(b.state("P1")).toBe("Ready"); expect(b.state("P2")).toBe("Fired"); go(100); expect(LAUNCHERS.every(l => b.state(l.name) === "Ready")).toBe(true);
+    go(400); expect(b.now).toBeNull(); b.every = 180; expect(b.every).toBe(180); go(179); expect(b.now).toBeNull(); go(3); expect(b.now).not.toBeNull();
+    cam.position.set(20000, 30, 40000); go(1); expect(b.launch("P5")).toBe("far");
   });
 });

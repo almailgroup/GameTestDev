@@ -34,7 +34,7 @@ export interface SoldiersWorld {
   driving: () => boolean;
   /** a rifle fired at the range, at (x, z); how light it is, 0 … 1 */
   shot: (x: number, z: number) => void; day: () => number;
-  /** the launcher whose place is to be kept clear just now (its drill) */ clearing?: () => string | null;
+  /** the launcher whose place is to be kept clear just now (its drill) */ clearing?: (site: string) => boolean;
 }
 interface Man {
   p: Post; x: number; z: number; yaw: number; e: Extra | null; b: Bearer | null; gun: THREE.Object3D | null; wait: number;
@@ -126,7 +126,7 @@ export class Soldiers {
     return p;
   }
   private bring(m: Man): boolean {
-    const { o } = this, site = o.clearing?.() ?? null, gone = !!site && m.p.id.length === 3 && m.p.id.slice(0, 2) === site, s = gone ? toWorldUV(...clearSpot(site!, m.p.id[2] === "a" ? 0 : 1)[1] as [number, number]) : null; m.out = gone ? 2 : 0;
+    const { o } = this, site = m.p.id.slice(0, 2), gone = m.p.id.length === 3 && !!o.clearing?.(site), s = gone ? toWorldUV(...clearSpot(site, m.p.id[2] === "a" ? 0 : 1)[1] as [number, number]) : null; m.out = gone ? 2 : 0;
     const [x, z] = m.p.up ? [m.x, m.z] : this.clear(s ? s[0] : m.x, s ? s[1] : m.z), e = o.come({ x, z }, m.yaw);
     if (!e) return false;
     const w = e.w; m.e = e; m.leg = 1; m.rest = 2 + Math.random() * 6; m.heed = 0; m.heeded = 99; m.spoke = false;
@@ -182,7 +182,7 @@ export class Soldiers {
   }
   /** A drill at his launcher: he goes out by the way in at a jog, and waits well off till it's over; then he walks back. */
   private stepClear(m: Man): boolean {
-    const site = this.o.clearing?.() ?? null, off = !!site && m.p.id.slice(0, 2) === site && m.p.id.length === 3; if (!off && !m.out) return false;
+    const off = m.p.id.length === 3 && !!this.o.clearing?.(m.p.id.slice(0, 2)); if (!off && !m.out) return false;
     const e = m.e!, w = e.w; if (e.busy) return true; if (w.gaze) w.gaze = undefined; m.heed = 0; if (m.b) m.b.palm = m.b.free = 0;
     const [gate, spot] = clearSpot(m.p.id.slice(0, 2), m.p.id[2] === "a" ? 0 : 1), g = toWorldUV(gate[0], gate[1]), q0 = BATTERY.find(q => q.name === m.p.id.slice(0, 2))!, b = toWorldUV(q0.u, q0.v);
     const go = (x: number, z: number) => { w.match = off ? 2.5 : 1.35; e.walk({ x, z }, this.o.foot, Math.atan2(x - e.x, z - e.z)); };

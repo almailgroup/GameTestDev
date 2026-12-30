@@ -1,3 +1,4 @@
+import { Battery, EVERY, FIRST_EVERY, launchEntries, LaunchPanel } from "./military/launchPanel";
 /**
  * Real-size Kuwait, as a game (what the game opens; `?fixture=1` for the made-up tiles, `?world=small` for the older quarter-size map): the streamed world
  * (RealWorld) with the sky, the player, the vehicles (B brings one), the camera, the
@@ -35,7 +36,7 @@ import { Base } from "./military/base/Base";
 import { basePaved, baseRects } from "./military/base/ground";
 import { FIELD } from "./military/base/field";
 import { Soldiers } from "./military/base/Soldiers";
-import { PatriotDrill } from "./military/PatriotDrill";
+import { PatriotDrill, type DrillWorld } from "./military/PatriotDrill";
 import type { Flying } from "./military/drill";
 import { RangeGround } from "./military/RangeGround";
 import { Firing } from "./military/Firing";
@@ -807,6 +808,7 @@ export async function startReal(s: Shared): Promise<void> {
     sites: aw?.sites ?? {}, marks: aw?.marks ?? { spots: [], places: [] }, viewpointWorld: aw?.viewpointWorld ?? null, settings: own.menu,
     map: map && { open: () => map.screen.toggle(), fly: toggleHover, you: () => map.screen.you, going: () => { const d = minimap.destination, at = map.screen.you; return d && { name: d.name, far: Math.hypot(d.x - at.x, d.z - at.z) }; }, clear: () => minimap.setDestination(null), picture: map.picture },
     mirror: fitting.mirror,
+    launches: baseOn && devOption("drill") !== "0" ? launchEntries(() => launching) : [],
     area: () => { const at = (fly?.aboard ? fly.at : boats?.aboard ? boats.at : drive.at) ?? player.character.root.position; return areaName(names, at.x, at.z); },
     busy: () => !!mapScreen?.open || hover.active || phone.out || phone.shown,
   });
@@ -828,7 +830,7 @@ export async function startReal(s: Shared): Promise<void> {
   const DRILL = { en: "Al-Bariq Air Base: Drill", ar: "قاعدة البارق الجوية: تمرين" };
   // the Patriots' drill at the air base, every three minutes: wide of whatever's in the air (`&drill=0`: none)
   last.step("far country");
-  const samDrill = airBase && devOption("drill") !== "0" ? new PatriotDrill({
+  const drillWorld: DrillWorld | null = airBase && devOption("drill") !== "0" ? {
     scene, mobile: quality.mobile, arms: airBase.arms, wind: () => airNow(env), flash: k => { env.flash = Math.max(env.flash, k * (env.gentle ? 0.3 : 1)); },
     flying: () => {
       const all: Flying[] = []; if (fly?.aboard) { const v = fly.velocity; all.push({ x: fly.at.x, y: fly.at.y, z: fly.at.z, vx: v.x, vy: v.y, vz: v.z }); }
@@ -837,6 +839,13 @@ export async function startReal(s: Shared): Promise<void> {
       return all;
     },
     push: (x, z, how) => { if (drive.driving || drive.boarding || fly?.aboard || services?.riding || player.active) return; const m = player.character.mass * 0.42 * how, at = player.character.root.position; player.takeHit(new THREE.Vector3(x * m, 0, z * m), new THREE.Vector3(at.x, at.y + 1.25, at.z), "chest", 0.5); follow.shake(0.6 * how); input.rumble(1, 0.8, 500); },
+  } : null;
+  // (up to three launches at once, one on a phone; the first keeps the drill's own clock: launchPanel.ts, Y)
+  const everyKept = (() => { try { const v = localStorage.getItem("nation965.drillEvery"); return v !== null && (EVERY as readonly number[]).includes(Number(v)) ? Number(v) : FIRST_EVERY; } catch { return FIRST_EVERY; } })();
+  const samDrill = drillWorld ? new Battery((quality.mobile ? [0] : [0, 1, 2]).map(i => new PatriotDrill(drillWorld, i ? Infinity : everyKept || Infinity))) : null;
+  const launching = samDrill ? new LaunchPanel({
+    battery: samDrill, toast: t => hud.toast(t), stage, tooFar: () => samDrill.all[0]!.tooFar, keep: s => { try { localStorage.setItem("nation965.drillEvery", String(s)); } catch { /* (not kept) */ } },
+    go: () => { const p = map?.places.find(q => q.site?.id === "airbase"); if (p) go(p); },
   }) : null;
   /** the rod and what's caught with it, and the stalls that buy it (game/fishing) */
   let fishing: Fishing | null = null, stalls: FishStalls | null = null;
@@ -916,7 +925,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (the air base's own people: its guards, ground crew and pilots)
     soldiers = airBase && lifeOn ? new Soldiers({
       scene, crowd, foot, mobile: quality.mobile, come: (at, face) => mine.world.camper(at, face, false), hour: () => env.timeOfDay, tell: t => f.tell("them", t), seen: (x, z) => onScreen(x, z, 110), driving: () => drive.driving,
-      shot: (x, z) => sound.rifle(x, z), day: () => 1 - env.night, clearing: () => samDrill?.clearing ?? null,
+      shot: (x, z) => sound.rifle(x, z), day: () => 1 - env.night, clearing: site => !!samDrill?.clearing(site),
     }) : null;
     sandHire = new SandHire({
       camps: campFires.all, put: (id, variant, plate, x, z, yaw) => drive.services.put(id, variant, plate, x, z, yaw, true), plate: (x, z) => parkedPlate(x, z, "sand"),
@@ -1053,6 +1062,7 @@ export async function startReal(s: Shared): Promise<void> {
     input.poll();
     holdPad(input.padId);
     if (arrival.busy) input.hush();
+    launching?.keys(c => input.take(c), input.gameplay && !phone.out && !hover.active && !mapScreen?.open && !pause.paused && !acts.photoOn && !arrival.busy);
     acts.early(raw);
     const menuWas = hover.active || phone.out || !!mapScreen?.open;
     if (!phone.out && !acts.menu.open && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) { if (mapScreen?.open) mapScreen.toggle(); toggleHover(); }
@@ -1181,6 +1191,7 @@ export async function startReal(s: Shared): Promise<void> {
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, world3d && options.get("gameplay.miniMap") && !fly?.inside);
       breeze(performance.now() / 1000);
       if ((askArea -= real) <= 0) { askArea = 0.3; const at = car ?? pp; inArea = terminal?.inside ? terminal.here : areaAt(names, at.x, at.z).in; if (inArea && samDrill?.about(at.x, at.z)) inArea = DRILL; onStreet = aboard || afloat || terminal?.inside ? null : streetAt(rw.nearTiles(), at.x, at.y, at.z, onStreet?.en); }
+      launching?.update(!paused && !phone.out && !mapScreen?.open && !hover.active && !photoOn);
       if (!arrival.busy) areaLabel.update(real, inArea, onStreet, options.get("gameplay.areaNames") && !paused && !hover.active && !mapScreen?.open, options.get("gameplay.miniMap"));
     }
     runCarScreen(carScreen, drive, camera, input, !paused && !phone.out && !hover.active && !photoOn, !!touch);
@@ -1231,7 +1242,7 @@ export async function startReal(s: Shared): Promise<void> {
     fly?.frame(animDt);
     planes?.update(animDt, camera, pipeline.renderHeight, bodies);
     airForce?.update(animDt, camera, pipeline.renderHeight, bodies, fly?.jet ?? null);
-    if (samDrill) { samDrill.update(animDt, camera, pp); sound.drill = samDrill.heard; }
+    if (samDrill) { for (const d of samDrill.all) d.update(animDt, camera, pp); sound.drills = samDrill.all.map(d => d.heard); }
     if (firing && fly) { const t = fly.trigger(); firing.update(animDt, fly.jet, t.pressed && !paused, t.held); }
     // running into people knocks them about
     if (!player.active && !paused && !drive.driving && !riding) {
