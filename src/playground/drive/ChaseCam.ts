@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Handover, Picture, type View } from "../../engine/core/Handover";
-import { CAMERA, COMFORT, nextOf } from "../../engine/core/FollowCamera";
+import { CAMERA, COMFORT, nextOf, tiltUp } from "../../engine/core/FollowCamera";
 import { chaseYaw, turnToward } from "../../engine/vehicle/logic";
 import { CamFeel } from "./camFeel";
 
@@ -53,8 +53,8 @@ export interface Outside { length: number; width: number; top: number; mid: numb
 
 /** it looks back over the tail reversing faster than this (m/s), forwards again slower than that; and the seconds it takes to swing round */
 const AFT_AT = -4, AFT_OFF = -2, AFT_SWING = 1.1;
-/** how far down it looks, driving, left alone, and how far the look turns up and down from that */
-const PITCH = 0.16, LOOK = { min: -0.15, max: 0.9 };
+/** how far down it looks, driving, left alone, and how far the look turns up and down from that; it goes no lower than `LOWEST` behind the car: looking up further it tilts up from there */
+const PITCH = 0.16, LOOK = { min: -1.46, max: 0.9 }, LOWEST = 0.01;
 /** how far in the wheel zooms (a share of the distance): never further out than 1 */
 const NEAREST = 0.7;
 /** how much wider the view gets with speed, degrees: by this much a m/s, up to `most`; past `free` it comes in as it widens, so the car looks no smaller */
@@ -219,7 +219,7 @@ export class ChaseCam {
       const late = wrap(target - this.yaw);
       if (Math.abs(late) > SWING.most) this.yaw += (late - Math.sign(late) * SWING.most) * (1 - Math.exp(-dt * 6));
     } else if (!this.placed) { this.yaw = target; this.yawV = 0; }
-    const yawNow = this.yaw + this.lookYaw + Math.PI * THREE.MathUtils.smoothstep(this.aft, 0, 1), pitch = PITCH + this.lookPitch;
+    const yawNow = this.yaw + this.lookYaw + Math.PI * THREE.MathUtils.smoothstep(this.aft, 0, 1), tilt = PITCH + this.lookPitch, pitch = Math.max(tilt, LOWEST - 0.21 * (1 - s));
     // what it goes round: the vehicle's middle; getting in or out, from over the shoulder of whoever's doing it to that
     const want = this.want.set(at.x, at.y + height * 0.62, at.z);
     if (board) {
@@ -278,6 +278,7 @@ export class ChaseCam {
     // looks at are on the same upright line through the middle, so turning the view round swings it
     // evenly about the vehicle's centre, not about a point off its nose
     this.look.set(this.pivot.x, this.pivot.y + RAISE * s, this.pivot.z);
+    tiltUp(pos, this.look, pitch - tilt);
     let fov = base + wide;
     if (board) fov = board.fov + (fov - board.fov) * s;
     if (this.handover.active) {

@@ -53,7 +53,7 @@ describe("first person on foot", () => {
     follow.update(1 / 60, feet, 1.75, []);
     expect(Math.abs(follow.pitch - was)).toBeLessThan(0.12);
     for (let i = 0; i < 90; i++) follow.update(1 / 60, feet, 1.75, []);
-    expect(follow.pitch).toBeCloseTo(-0.55, 2);
+    expect(follow.pitch).toBeCloseTo(-1.3, 2);
   });
 
   it("the head's bob is mostly taken out of the picture, and a stair doesn't jolt it", () => {

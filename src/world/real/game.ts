@@ -1223,7 +1223,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
         // (from their own eyes the body goes the way you look: stepping sideways and back)
         face: (stepping = ownEyes.share > 0 && sidestep(ctl.moveX, ctl.moveY, stepping)) || (folk?.facing ?? null) !== null,
       });
-      player.aimPitch = -(follow.pitch - 0.22);
+      player.aimPitch = -(Math.max(follow.pitch, follow.eyes ? -1.05 : -0.55) - 0.22);
       trouble?.controls(real, game && !read && !paused && !hold && !riding && !player.active && !player.swimming && player.gettingUp <= 0 && !body?.picking && !things?.busy && !folk?.still, !folk?.on, { x: fx * ctl.moveY + rx * ctl.moveX, z: fz * ctl.moveY + rz * ctl.moveX }, ctl.punch && !paused);
       if (ctl.punch && !paused && !trouble?.yielded && !dining) player.attack();
       if (ctl.crouch && !paused) player.toggleCrouch();

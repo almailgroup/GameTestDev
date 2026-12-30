@@ -745,7 +745,7 @@ async function start(): Promise<void> {
         aimYaw: Math.atan2(fx, fz),
       });
       // the camera's tilt as an aim up or down (its resting tilt counts as level)
-      player.aimPitch = -(follow.pitch - 0.22);
+      player.aimPitch = -(Math.max(follow.pitch, follow.eyes ? -1.05 : -0.55) - 0.22);
       if (ctl.punch && !paused) player.attack();
       if (ctl.crouch && !paused) player.toggleCrouch();
     }

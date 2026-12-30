@@ -29,9 +29,16 @@ export const CAMERA: CameraSettings = { distance: 3.6, shoulder: 0.45, height: 0
  */
 export const COMFORT = { shake: 1, widen: true, fov: CAMERA.fov };
 
-const MIN_PITCH = -0.55, MAX_PITCH = 1.25;
+const MIN_PITCH = -1.3, MAX_PITCH = 1.25;
+/** it goes no lower behind the player than this; looking up further, it stays there and tilts up, to nearly overhead */
+const LOWEST = -0.2;
+/** `look`, turned up by `by` radians as seen from `pos` (as far off as it was, and never quite straight up) */
+export function tiltUp(pos: THREE.Vector3, look: THREE.Vector3, by: number): void {
+  if (by <= 0) return; const x = look.x - pos.x, y = look.y - pos.y, z = look.z - pos.z, flat = Math.hypot(x, z), far = Math.hypot(flat, y); if (flat < 1e-4) return;
+  const e = Math.min(1.48, Math.atan2(y, flat) + by), k = Math.cos(e) * far / flat; look.set(pos.x + x * k, pos.y + Math.sin(e) * far, pos.z + z * k);
+}
 /** seen from the player's own eyes (EyeCam.ts) you can look nearly straight up and down */
-export const EYE_PITCH = { least: -1.05, most: 1.5, level: 0.16 };
+export const EYE_PITCH = { least: -1.3, most: 1.5, level: 0.16 };
 
 export class FollowCamera {
   /** radians: 0 looks along -z (the camera sits on the +z side) */
@@ -225,18 +232,18 @@ export class FollowCamera {
     const pos = new THREE.Vector3();
     // (blocked or not is asked of where it would be with no lift: asked of where it is, lifted, the
     // answer is "room now", it comes down, is blocked again, and bobs up and down for ever)
-    const room = place(this.pitch, pos);
+    const orbit = Math.max(this.pitch, LOWEST), room = place(orbit, pos);
     // blocked: find how far up it has to swing to have room (a few tries), and ease there
     let want2 = 0;
     if (room < 0.75 && !(probed && this.indoors > 0.5)) {
-      want2 = 1.1 - this.pitch;
+      want2 = 1.1 - orbit;
       for (const up of [0.35, 0.6, 0.85]) {
-        if (place(this.pitch + up, E) > 0.75) { want2 = up; break; }
+        if (place(orbit + up, E) > 0.75) { want2 = up; break; }
       }
     }
-    want2 = Math.max(0, Math.min(want2, 1.35 - this.pitch));
+    want2 = Math.max(0, Math.min(want2, 1.35 - orbit));
     this.lift += (want2 - this.lift) * (dt > 0 ? 1 - Math.exp(-dt * (want2 > this.lift ? 8 : 3)) : 1);
-    const share = place(this.pitch + this.lift, pos);
+    const share = place(orbit + this.lift, pos);
     if (probed) {
       // (in at once, out again gently: walking past doorways and pillars doesn't make it jump)
       const now = share * dist;
@@ -245,6 +252,7 @@ export class FollowCamera {
     } else this.reachNow = Infinity;
     this.close = probed ? THREE.MathUtils.clamp((0.75 - Math.min(share * dist, this.reachNow)) / 0.25, 0, 1) : 0;
     pos.y = Math.max(pos.y, floor ? floor(pos.x, pos.z, this.pivot.y + 0.6) + 0.2 : 0.15);
+    tiltUp(pos, look, orbit - this.pitch);
     let fov = s.fov * (1 - 0.06 * this.aimNow) + 9 * this.indoorsNow;
     if (this.handover.active) {
       this.close = 0;
