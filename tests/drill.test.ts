@@ -2,7 +2,7 @@ import { Battery } from "../src/world/real/military/launchPanel";
 /** The Patriots' drill (military/drill.ts): how often, how it flies, where it bursts and when it's heard. */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { bangCut, bangLoud, clearOf, DRILL_EVERY, DrillClock, emptyAt, FIRES_AT, HIGH, LAUNCHERS, leftAt, MISSILE, mouthAt, PLAN, plan, ROUND, roundAt, sirenAt, sirenLoud, SKIES, SOUND, STEP, upAt, whereAt, WIDE_OF, type Flying, type Launch } from "../src/world/real/military/drill";
+import { bangCut, bangLoud, clearOf, crackHeard, DRILL_EVERY, DrillClock, emptyAt, FIRES_AT, HIGH, INSIDE, LAUNCHERS, leftAt, MISSILE, mouthAt, plan, PLAN, recoil, rocks, ROUND, roundAt, shaken, sirenAt, sirenLoud, SKIES, SOUND, STEP, type Flying, type Launch, upAt, whereAt, WIDE_OF } from "../src/world/real/military/drill";
 import * as THREE from "three";
 import type { Arms } from "../src/world/real/military/base/Arms";
 import { BASE } from "../src/world/real/military/base/layout";
@@ -112,5 +112,19 @@ describe("a drill going on", () => {
   it("at your own word it's fired whatever's flying about; the drill by itself still waits", () => {
     let all: Flying[] = []; const { d } = world(() => all), L = LAUNCHERS[0]!; cam.position.set(L.x + 60, 24, L.z); d.update(1 / 30, cam, { x: 0, y: 0, z: 0 }); all = [{ x: L.x, y: 300, z: L.z, vx: 0, vy: 0, vz: 0 }];
     expect(d.launch("P1", 2)).toBe("ok"); while (d.into! < PLAN.fire + PLAN.second + 1) d.update(1 / 30, cam, { x: 0, y: 0, z: 0 }); expect(d.stats.held).toBe(0); expect(d.heard!.bangs.filter(b => b.what === "launch").length).toBe(2);
+  });
+  it("starts inside its tube, its nose behind the lid", () => {
+    const l = plan(rng(3), [])!; for (const f of l.shots) { const way = l.yaw + l.aim, c = Math.cos(FIRES_AT), a = whereAt(f, 0, { x: 0, y: 0, z: 0 }), b = whereAt(f, 0.05, { x: 0, y: 0, z: 0 }); expect((b.x - a.x) * Math.sin(way) * c + (b.y - a.y) * Math.sin(FIRES_AT) + (b.z - a.z) * Math.cos(way) * c).toBeGreaterThan(0); }
+    expect(INSIDE).toBeGreaterThan(MISSILE.long / 2);
+  });
+  it("shakes the ground: hardest close by, not before it gets there, none far off, and only rolling on while the motor's near", () => {
+    expect(shaken(40, 0.2, 60)).toBeGreaterThan(shaken(300, 0.95, 60)); expect(shaken(40, 0.2, 60)).toBeGreaterThan(0.7);
+    expect(shaken(340, 0.9, 60)).toBe(0); expect(shaken(720, 3, 60)).toBe(0); expect(shaken(40, 4, 300)).toBeGreaterThan(shaken(40, 8, 3000)); expect(shaken(40, 8, Infinity)).toBeLessThan(0.01);
+  });
+  it("rocks the launcher as it goes, and comes to a stand", () => { let top = 0; for (let q = 0; q < 1; q += 0.01) top = Math.max(top, Math.abs(recoil(q))); expect(top).toBeGreaterThan(0.012); expect(top).toBeLessThan(0.04); expect(Math.abs(recoil(4))).toBeLessThan(0.0005); expect(rocks(0)).toBe(0); });
+  it("cracks only where it comes at you faster than its own sound", () => {
+    const f = plan(rng(1), [])!.shots[0]!, e = { x: 0, y: 0, z: 0 }; whereAt(f, f.time, e); expect(crackHeard(f, f.from[0], f.from[1], f.from[2])).toBeNull();
+    // (from under the way it goes)
+    const o = crackHeard(f, f.from[0] + (e.x - f.from[0]) * 0.8, BASE.y, f.from[2] + (e.z - f.from[2]) * 0.8)!; expect(o.left).toBeGreaterThan(1); expect(o.left).toBeLessThan(f.time); expect(o.at).toBeGreaterThan(o.left);
   });
 });

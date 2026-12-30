@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { partsOf, SAM, SAM_PARTS, type SamPart } from "./patriotParts";
 
 const PIVOT: Record<SamPart, readonly [y: number, z: number]> = { F: [0, 0], T: [0, SAM.turn], L: SAM.pin, B: SAM.low, R: SAM.high };
+const AX = new THREE.Vector3(), M4 = new THREE.Matrix4();
 export class SamRig {
   readonly group = new THREE.Group(); ready = false;
   private readonly turn = new THREE.Group(); private readonly on: Record<SamPart, THREE.Object3D>; private readonly holes: THREE.Mesh[]; private steps: Generator<void, void> | null = null;
@@ -41,6 +42,10 @@ export class SamRig {
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(o.at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(o.n, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(o.uv, 2)); g.setIndex(o.ix);
       const mesh = new THREE.Mesh(g, o.m); mesh.castShadow = !this.mobile; mesh.receiveShadow = true; this.on[o.part].add(mesh);
     }
+  }
+  /** Where it stands, the whole of it tipped by `rock` rad about its jacks, across the way its tubes point (`aim`). */
+  stand(m: THREE.Matrix4, aim: number, rock: number): void {
+    AX.set(Math.cos(aim), 0, -Math.sin(aim)); this.group.matrix.copy(m); if (rock) this.group.matrix.multiply(M4.makeTranslation(0, 0, SAM.turn)).multiply(M4.makeRotationAxis(AX, -rock)).multiply(M4.makeTranslation(0, 0, -SAM.turn));
   }
   /** Turned by `aim`, its tubes `up` from the level; how much of each tube's mouth is open (1: it's been fired). */
   pose(aim: number, up: number, open: (tube: number) => number): void {

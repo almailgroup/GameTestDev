@@ -14,6 +14,8 @@ export const PLAN = { clear: 1.5, turn: 9, aimed: 24, fire: 30, second: 3.4, qui
 export const FIRES_AT = 38 * Math.PI / 180, ROUND = 110 * Math.PI / 180;
 
 export const MISSILE = { long: 5.3, wide: 0.41, mass: 900, fuel: 500, thrust: 98000, burn: 9.5, drag: 0.25 } as const;
+/** how far in from its tube's mouth its middle is before it's fired, m */
+export const INSIDE = MISSILE.long / 2 + 0.12;
 /** sound goes this fast, m/s; the air's density by height, kg/m³ */
 export const SOUND = 343; const G = 9.81;
 export const airAt = (y: number): number => 1.2 * Math.exp(-Math.max(0, y) / 8500);
@@ -85,7 +87,9 @@ export function plan(r: () => number, flying: readonly Flying[], site?: string, 
     const aim = again ? again.aim : Math.max(-ROUND, Math.min(ROUND, wrap(Math.atan2(X - L.x, Z - L.z) - L.yaw))), two = many ? many > 1 : r() < 0.5, shots: Flight[] = [];
     for (let i = 0; i < (two ? 2 : 1); i++) {
       const m = mouthAt(i, aim, FIRES_AT), c = Math.cos(L.yaw), s = Math.sin(L.yaw), to: P3 = i ? [X + (r() - 0.5) * 1400, Math.min(HIGH[1], Y + 300 + r() * 700), Z + (r() - 0.5) * 1400] : [X, Y, Z];
-      shots.push(flight([L.x + m[0] * c + m[2] * s, BASE.y + m[1], L.z - m[0] * s + m[2] * c], L.yaw + aim, FIRES_AT, to, i));
+      // (it starts in its tube, its nose just inside the lid)
+      const way = L.yaw + aim, h = INSIDE * Math.cos(FIRES_AT);
+      shots.push(flight([L.x + m[0] * c + m[2] * s - Math.sin(way) * h, BASE.y + m[1] - INSIDE * Math.sin(FIRES_AT), L.z - m[0] * s + m[2] * c - Math.cos(way) * h], L.yaw + aim, FIRES_AT, to, i));
     }
     if (shots.every((f, i) => clearOf(f, flying, PLAN.fire + i * PLAN.second))) return { site: L.name, x: L.x, z: L.z, yaw: L.yaw, aim, shots };
   }
@@ -96,6 +100,21 @@ const smooth = (t: number): number => { const k = Math.min(1, Math.max(0, t)); r
 /** how far round its tubes are, and how high, `t` s into the drill (it's slow to start and to stop: it's heavy) */
 export const roundAt = (l: Launch, t: number): number => l.aim * (t < PLAN.back ? smooth((t - PLAN.turn) / (PLAN.aimed - 1.5 - PLAN.turn)) : 1 - smooth((t - PLAN.back) / (PLAN.home - PLAN.back)));
 export const upAt = (t: number): number => SAM.stands + (FIRES_AT - SAM.stands) * (t < PLAN.back ? smooth((t - PLAN.aimed + 5) / 4.5) : 1 - smooth((t - PLAN.back) / 5));
+/** how the whole launcher rocks on its jacks as its weight's set going and stopped, `t` s into the drill, rad: small, and gone in a second or two */
+export function rocks(t: number): number {
+  let a = 0; for (const [at, k] of [[PLAN.turn + 0.6, 0.7], [PLAN.aimed - 2.2, -1], [PLAN.aimed - 4.2, 0.6], [PLAN.aimed - 0.8, -1.1], [PLAN.back + 0.8, -0.8], [PLAN.back + 4.4, 1], [PLAN.home - 0.8, 0.7]] as const) { const q = t - at; if (q > 0 && q < 5) a += k * 0.0042 * Math.exp(-q * 1.5) * Math.sin(q * 8.2); }
+  return a;
+}
+/** … and as a missile goes, `q` s after: thrown back hard, then rocking to a stand */
+export const recoil = (q: number): number => (q < 0 || q > 5 ? 0 : 0.03 * Math.exp(-q * 1.7) * Math.sin(q * 10.5));
+/** how fast it's turning and raising, 0 … 1: what its motors and pumps are heard by */
+export function working(l: Launch, t: number): { turn: number; lift: number } { return { turn: Math.min(1, Math.abs(roundAt(l, t + 0.05) - roundAt(l, t - 0.05)) * 10 / 0.2), lift: Math.min(1, Math.abs(upAt(t + 0.05) - upAt(t - 0.05)) * 10 / 0.05) }; }
+/** how much the ground shakes `d` m from a launcher `t` s after a missile went, itself `off` m away by the time what's felt left it (Infinity: its motor's out), 0 … 1: none till it gets there */
+export function shaken(d: number, t: number, off: number): number {
+  const q = t - d / SOUND; if (q < 0) return 0; const k = 1 - smooth((d - 90) / 610);
+  return k * Math.min(1, 1.1 * Math.exp(-q * 2.4) + 0.62 / (1 + (off / 260) ** 2) * Math.min(1, q * 8));
+}
+
 /** how much its lid's gone from the `i`th tube to be fired: 1 it's empty, 0 it's full again */
 export const emptyAt = (l: Launch, i: number, t: number, fired = PLAN.fire + i * PLAN.second): number => i >= l.shots.length || t < fired ? 0 : 1 - smooth((t - PLAN.reload) / (PLAN.full - PLAN.reload));
 
@@ -132,6 +151,11 @@ export function leftAt(f: Flight, now: number, x: number, y: number, z: number):
   // (faster than sound and coming at you it'd all come at once: the last of it's what counts)
   let hit: number | null = null; for (let t = f.time; t >= 0; t -= 0.1) if (late(t) <= now) { hit = t; break; }
   return hit === null || hit >= f.time - 0.05 ? null : hit;
+}
+/** when its crack gets to (x, y, z), and when that left it: where it comes at you faster than its own sound, what it gives off runs together and gets to you all at once; then it's past, or heading elsewhere. Null where it never does */
+export function crackHeard(f: Flight, x: number, y: number, z: number): { at: number; left: number } | null {
+  const p = { x: 0, y: 0, z: 0 }; let was = Infinity, falling = false; for (let t = 0; t <= f.time; t += 0.05) { whereAt(f, t, p); const q = t + Math.hypot(p.x - x, p.y - y, p.z - z) / SOUND; if (falling && q > was) return { at: was, left: t - 0.05 }; falling = t > 0 && q < was; was = q; }
+  return null;
 }
 /** how loud a bang is `d` m off (1: beside it), and the highest of it the air lets through, Hz */
 export const bangLoud = (d: number): number => (140 / Math.max(140, d)) ** 0.55 * (1 - smooth((d - 11000) / 7000));
