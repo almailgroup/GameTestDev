@@ -223,6 +223,8 @@ const BUILDERS: Record<string, Builder> = {
   ...SOUTH_BUILDERS,
   ...AIRPORT_BUILDERS,
   ...BASE_BUILDERS,
+  // (the firing range: a survey mark in its middle; the rest is military/RangeGround.ts's)
+  range: k => { k.box(0, -0.4, 0, 0.5, 0.75, 0.5, "#b8ae98"); k.box(0, -0.4, 0, 1.1, 0.5, 1.1, "#a79d88"); k.cyl(0, 0.35, 0, 0.05, 2.6, "#d9d3c4", { seg: 8 }); k.cyl(0, 1.2, 0, 0.055, 0.5, "#b3261f", { seg: 8 }); k.cyl(0, 2.2, 0, 0.055, 0.5, "#b3261f", { seg: 8 }); },
 };
 
 /** the builder for a site (null: none by that name) */

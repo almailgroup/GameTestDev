@@ -1,3 +1,4 @@
+import { rifleShot } from "./RifleSound";
 import * as THREE from "three";
 import { options } from "../core/options";
 import { SOUND_SPOTS, type SoundKind } from "../../world/env/soundSpots";
@@ -308,6 +309,12 @@ export class Soundscape {
     f.frequency.value = 350 + 9000 * Math.exp(-far / 900);
     f.connect(g); g.connect(m);
     b.start("thunder", far < 1300 ? "near" : `far${Math.floor(Math.random() * 2)}`, f, { rate: 0.88 + Math.random() * 0.2, at: ctx.currentTime + Math.min(18, far / 340) });
+  }
+
+  /** a rifle fired at (x, z) (the soldiers' range): late by its distance */
+  rifle(x: number, z: number): void {
+    const ctx = this.ctx, m = this.master, h = this.hearing; if (!ctx || !m || ctx.state !== "running") return;
+    rifleShot(ctx, m, Math.hypot(x - h.lx, z - h.lz), panOf(h, x, z));
   }
 
   get state(): string { return this.ctx?.state ?? "not started"; }

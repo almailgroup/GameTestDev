@@ -4,9 +4,10 @@
  * In the plan's metres (layout.ts), kept off the stands and off the ways aircraft taxi. Pure.
  */
 import { BASE, BATTERY, GATE, PLOTS, SHADES, SHELTERS, TOWERS, type P2 } from "./layout";
+import { FIRE, fireAt } from "./firing";
 import type { RifleId } from "./Rifle";
 
-export type Doing = "guard" | "walk" | "work" | "talk" | "drill" | "pray";
+export type Doing = "guard" | "walk" | "work" | "talk" | "drill" | "pray" | "shoot";
 export interface Post {
   id: string; u: number; v: number; /** the way he faces, in the plan (0: towards +v) */ turn: number;
   dress: "soldier" | "pilot" | "groundCrew"; does: Doing;
@@ -22,6 +23,9 @@ const PI = Math.PI, plot = (id: string) => PLOTS.find(p => p.id === id)!;
 /** a point given about a thing's middle (its front to +z), in the plan */
 export const from = (o: { u: number; v: number; turn: number }, x: number, z: number): P2 => { const c = Math.cos(o.turn), s = Math.sin(o.turn); return [o.u + x * c + z * s, o.v - x * s + z * c]; };
 const DAY = [[6.5, 18.5]] as const, WORK = [[7, 17.5]] as const;
+
+/** how far a man with his rifle up is turned from what he aims at, the left shoulder to it, rad */
+export const BLADED = 0.62;
 
 /** a pair walking side by side */
 function pair(id: string, rifle: RifleId, way: P2[], stop = 9, hours?: Post["hours"], dress: Post["dress"] = "soldier"): Post[] {
@@ -60,7 +64,7 @@ export const POSTS: Post[] = (() => {
   TOWERS.forEach(([u, v], i) => { const iu = Math.abs(u) > 1900 ? Math.sign(u) * 1963 : u, iv = Math.abs(v) > 1200 ? Math.sign(v) * 1213 : v, turn = Math.atan2(Math.abs(u) > 1900 ? u : 0, Math.abs(v) > 1200 ? v * 1.6 : 0); add({ id: `tower${i + 1}`, u: iu + Math.sin(turn) * 0.75, v: iv + Math.cos(turn) * 0.75, turn, up: 6.72, dress: "soldier", does: "guard", rifle: "ak47" }); });
   // ---- the pairs that walk about, and those along the fence ----
   add(...pair("patrol1", "m4a1", [[g.u - 14, 1194.5], [g.u - 84, 1194.5]]), ...pair("patrol2", "m4a1", [[-330, -250], [-110, -250]], 14), ...pair("patrol3", "m4a1", [[-640, 309], [-530, 309]], 12), ...pair("patrol4", "m4a1", [[1137.5, 700], [1137.5, 860]], 12),
-    ...pair("fence1", "ak47", [[g.u + 20, 1195], [-575, 1195]]), ...pair("fence2", "ak47", [[-1945, -320], [-1945, -120]]), ...pair("fence3", "ak47", [[1945, 160], [1945, 330]]), ...pair("fence4", "ak47", [[-340, -1195], [-140, -1195]]), ...pair("fence5", "ak47", [[1945, 1010], [1945, 1170]]));
+    ...pair("fence1", "ak47", [[g.u + 20, 1195], [-575, 1195]]), ...pair("fence2", "ak47", [[-1945, -320], [-1945, -120]]), ...pair("fence3", "ak47", [[1945, 470], [1945, 640]]), ...pair("fence4", "ak47", [[-340, -1195], [-140, -1195]]), ...pair("fence5", "ak47", [[1945, 1010], [1945, 1170]]));
   // ---- the fighters' apron: between one bay and the next, by the carts and the chests ----
   for (const [i, x, z, t, h] of [[1, 1.7, 3.2, -PI / 2, DAY], [2, -1.7, 5.1, PI / 2, DAY], [4, 1.7, 4.6, -PI / 2, DAY], [5, -1.75, 3.4, PI / 2, [[0, 24]]], [7, 1.7, 3.4, -PI / 2, DAY], [8, 1.7, 5, -PI / 2, DAY], [9, -1.7, 3.3, PI / 2, DAY], [10, 1.8, 5.1, -PI / 2, [[0, 24]]], [11, 1.7, 3.3, -PI / 2, DAY]] as const)
     add({ id: `line${i}`, u: SHADES.u0 + i * SHADES.pitch + x, v: SHADES.v + z, turn: t, dress: "groundCrew", does: "work", hours: h, greets: "word" });
@@ -77,6 +81,10 @@ export const POSTS: Post[] = (() => {
   add({ id: "store1", u: 1139, v: 553, turn: -PI / 2, dress: "soldier", does: "guard", rifle: "ak47", with: "store2", greets: "word" }, { id: "store2", u: 1139, v: 567, turn: -PI / 2, dress: "soldier", does: "guard", rifle: "ak47", with: "store1" }, ...talk("racks", 1368, 874, "groundCrew", 2, WORK), ...talk("racks2", 1400, 806, "groundCrew", 2, WORK));
   // ---- each launcher's place, and the radar's: a man with a rifle on his back, and one of its crew ----
   for (const b of BATTERY) { const p = from(b, 4.5, 15.5), q = from(b, -3.4, 13.5); add({ id: `${b.name}a`, u: p[0], v: p[1], turn: b.turn, dress: "soldier", does: "guard", rifle: "ak47", slung: true, greets: "word" }, { id: `${b.name}b`, u: q[0], v: q[1], turn: b.turn + PI, dress: "groundCrew", does: "work", hours: DAY }); }
+  // ---- the rifle range: four at the line, taking turns, the range officer behind them, and two waiting for theirs. They stand a third turned from their paper, the left shoulder to it ----
+  { const hours = [[7, 11.6], [14.8, 17.6]] as const;
+    FIRE.lanes.forEach((x, n) => { const [u, v] = fireAt(x, 0); add({ id: `shoot${n + 1}`, u, v, turn: FIRE.turn - BLADED, dress: "soldier", does: "shoot", rifle: "m4a1", n, hours }); });
+    const o = fireAt(0, -2.5), w = fireAt(10, -3.2); add({ id: "rangeofficer", u: o[0], v: o[1], turn: FIRE.turn, dress: "soldier", does: "guard", hours, greets: "word" }, ...talk("waiting", w[0], w[1], "soldier", 2, hours)); }
   // ---- fuel, the motor pool, the stores, the fire station, the tower's door ----
   add(...talk("fuel", 1000, -140, "groundCrew", 2, WORK), ...talk("motor", 402, 428, "groundCrew", 3, WORK), ...talk("stores", 700, 388, "groundCrew", 2, WORK), ...talk("fire", 315, -238, "groundCrew", 3, DAY), ...talk("tower", 206, -326, "pilot", 2, DAY));
   // ---- about the quarters: off duty, before the barracks and the mess ----

@@ -137,7 +137,7 @@ export const LIGHT_VERT = /* glsl */ `
 attribute vec3 aCol;
 attribute vec3 aAim;
 attribute float aDay;
-uniform float uScale, uTime;
+uniform float uScale, uTime, uNight;
 uniform vec4 uFrom;
 varying vec3 vCol;
 varying vec3 vHue;
@@ -151,6 +151,8 @@ void main() {
   // (near, a small bright lamp; far off, never less than a point)
   float s = 1.1 * uScale / depth;
   bool slope = aAim.y > 0.5;
+  // (by day there's no glow round it: the lamp itself, 25 cm)
+  s *= mix(0.23, 1.0, clamp(uNight, 0.0, 1.0));
   gl_PointSize = clamp(slope ? s * 1.6 : s, slope ? 5.0 : aDay > 0.5 ? 3.2 : 2.6, 26.0);
   float k = clamp(0.35 + s * 0.5, 0.35, 1.0);
   vec3 to = normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz);

@@ -34,6 +34,7 @@ import { Base } from "./military/base/Base";
 import { basePaved, baseRects } from "./military/base/ground";
 import { FIELD } from "./military/base/field";
 import { Soldiers } from "./military/base/Soldiers";
+import { RangeGround } from "./military/RangeGround";
 import { AirForce } from "./military/AirForce";
 import { baseOverview, listBase, withBaseRoad } from "./military/base/road";
 import { loadCharacters } from "../../engine/character/assets";
@@ -503,6 +504,8 @@ export async function startReal(s: Shared): Promise<void> {
   // the planes there, coming and going by themselves
   // (the air base in the desert: its pavement, fences and lights; its buildings are sites)
   const airBase = baseOn ? new Base({ scene, physics: solids, lamps, mobile: quality.mobile }) : null;
+  // the firing range out west (military/range.ts): the one place the jets' weapons work
+  const range = baseOn ? new RangeGround({ scene, physics: solids, mobile: quality.mobile, heightAt: (x, z) => rw.heightAt(x, z) }) : null;
   const planes = airfield && devOption("planes") !== "0" ? new Planes({ scene, physics: world, mobile: quality.mobile, compile: o => renderer.compileAsync(o, camera, scene), heightAt: (x, z) => source.grid.heightAt(x, z), hour: () => env.timeOfDay }) : null;
   // Terminal 2's halls, that you can walk through (`&terminal=0`: none, to compare)
   terminal = airfield && devOption("terminal") !== "0" ? new Terminal({ scene, physics: world, mobile: quality.mobile, lamps, planes, furniture: LAYER_FURNITURE, compile: o => renderer.compileAsync(o, camera, scene), hour: () => env.timeOfDay }) : null;
@@ -883,6 +886,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (the air base's own people: its guards, ground crew and pilots)
     soldiers = airBase && lifeOn ? new Soldiers({
       scene, crowd, foot, mobile: quality.mobile, come: (at, face) => mine.world.camper(at, face, false), hour: () => env.timeOfDay, tell: t => f.tell("them", t), seen: (x, z) => onScreen(x, z, 110), driving: () => drive.driving,
+      shot: (x, z) => sound.rifle(x, z), day: () => 1 - env.night,
     }) : null;
     sandHire = new SandHire({
       camps: campFires.all, put: (id, variant, plate, x, z, yaw) => drive.services.put(id, variant, plate, x, z, yaw, true), plate: (x, z) => parkedPlate(x, z, "sand"),
@@ -976,7 +980,7 @@ export async function startReal(s: Shared): Promise<void> {
     airForce,
     places: PLACES,
     /** the buildings' insides: the doors near a point, places to stand and sit in the open ones (docs/interiors.md) */
-    rooms, terminal, airBase,
+    rooms, terminal, airBase, range,
     sites: realSites, campFires, infra, map: mapScreen, mapPlaces: map?.places ?? [], ferry, trees, props, flags, skyLights, acts,
     /** the road signs and flagpoles; the fuel stations' and the bus station's bays, for the vehicles to park in */
     roadside, speedCams, bays: allBays(sites), bayCars, skin, floors, standAt, underWheel,
@@ -1177,6 +1181,7 @@ export async function startReal(s: Shared): Promise<void> {
     if (airfield) airfield.seenFrom = fly?.aboard && !fly.inside ? fly.at : null;
     airfield?.update(focus, camera, pipeline.renderHeight, bodies);
     airBase?.update(focus, camera, pipeline.renderHeight, bodies);
+    range?.update(focus, camera.position, bodies);
     bayCars.update(raw, focus.x, focus.z);
     rooms?.update(raw, pp, { x: Math.sin(player.move.heading), z: Math.cos(player.move.heading) }, !drive.driving && !riding && !hold, env.night, atDoors(), drive.near(pp, 40));
     shoesLeft?.update(pp);

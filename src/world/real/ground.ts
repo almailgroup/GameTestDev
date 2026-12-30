@@ -16,6 +16,7 @@
  */
 import { FIELD_FAR, airfieldDist } from "./airfield/near";
 import { baseEase } from "./military/base/ground";
+import { rangeEase } from "./military/range";
 import { TILE } from "./geo";
 import { KINDS, LAND_MIN, ROCK, ROCK_CREST, SAND, SEA_MIN, fieldDist, kindWeights, shoreField, shoreHeight, shorePoint, type Mole, type ShorePoint } from "./shore";
 
@@ -522,7 +523,7 @@ export class Ground {
     const urban = this.urban(x, z), field = airfieldDist(x, z);
     let dune = 0;
     if (land) {
-      const fade = smooth(20, 80, coast) * smooth(2, ROAD_FADE, road) * smooth(6, FIELD_FAR, field) * baseEase(x, z);
+      const fade = smooth(20, 80, coast) * smooth(2, ROAD_FADE, road) * smooth(6, FIELD_FAR, field) * baseEase(x, z) * rangeEase(x, z);
       if (fade > 0) {
         const amp = 1 - 0.75 * urban;
         let r = (fbm(x / 90, z / 90) - 0.5) * 1.1 * amp + (fbm(x / 17 + 3.3, z / 17 + 7.1) - 0.5) * 0.2 * amp;

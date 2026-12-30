@@ -105,8 +105,10 @@ function rough(id: RifleId): [Hold, Hold] {
 /** the grip from between the shoulders (ahead, to the right, up: m, for somebody 1.8 m tall), and which way the muzzle and the rifle's top are (right, up, ahead) */
 export const READY = { at: [0.215, 0.115, -0.275], muzzle: [-0.68, -0.6, 0.42], top: [-0.36, 0.72, 0.6] } as const;
 const BACK = { at: [-0.148, 0.03, -0.2], muzzle: [-0.55, -0.83, 0], top: [0.83, -0.55, -0.1] } as const;
-const BONES = ["upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r", "clavicle_l", "clavicle_r", ...["l", "r"].flatMap(s => ["index", "middle", "ring", "pinky", "thumb"].flatMap(f => [1, 2, 3].map(j => `${f}_0${j}_${s}`)))];
-const F = new V(), R = new V(), U = new V(), O = new V(), P = new V(), D = new V(), T = new V(), X = new V(), POLE = new V(), Q = new THREE.Quaternion(), H = new THREE.Quaternion(), M = new THREE.Matrix4();
+/** up at the shoulder, the body turned a third to the right of what it's aimed at (posts.ts BLADED) */
+const AIM = { at: [0.315, -0.03, 0.035], muzzle: [-Math.sin(0.62), 0, Math.cos(0.62)], top: [0, 1, 0] } as const;
+const BONES = ["upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r", "hand_r", "clavicle_l", "clavicle_r", "neck_01", "head", ...["l", "r"].flatMap(s => ["index", "middle", "ring", "pinky", "thumb"].flatMap(f => [1, 2, 3].map(j => `${f}_0${j}_${s}`)))];
+const V1 = new V(), F = new V(), R = new V(), U = new V(), O = new V(), P = new V(), D = new V(), T = new V(), X = new V(), POLE = new V(), Q = new THREE.Quaternion(), H = new THREE.Quaternion(), M = new THREE.Matrix4();
 
 /** One soldier with a rifle: put on a Walker as its `layer`, it poses the arms after everything else has. */
 export class Bearer {
@@ -115,17 +117,19 @@ export class Bearer {
   carry: Carry = "ready";
   /** the left hand's let go of it, 0 … 1 (to raise a palm): the arm's the body's own again, or `palm` holds it up */
   free = 0; palm = 0;
+  /** the rifle raised to the shoulder, 0 … 1; how far it's just been knocked back, 1 … 0 (only the range's men: firing.ts) */
+  aim = 0; kick = 0; mark: THREE.Vector3 | null = null;
   /** how far short of it each hand fell, m */
   readonly short: [number, number] = [0, 0];
   /** has it been posed since it was last asked? */
   posed = false; exact = false;
   private readonly saved: { b: THREE.Object3D; q: THREE.Quaternion; on: boolean }[] = [];
-  private bones: (THREE.Bone | undefined)[] = []; private spine?: THREE.Bone;
+  private bones: (THREE.Bone | undefined)[] = []; private spine?: THREE.Bone; private neck?: THREE.Bone; private head?: THREE.Bone;
   private t: number; private readonly own: number;
   constructor(readonly c: Character, public id: RifleId, seed: number) { this.t = seed % 97; this.own = ((seed * 7919) % 1000) / 1000 - 0.5; this.know(); }
   private know(): void {
     this.saved.length = 0; for (const n of BONES) { const b = this.c.bone(n); if (b) this.saved.push({ b, q: new THREE.Quaternion(), on: false }); }
-    this.bones = BONES.slice(0, 8).map(n => this.c.bone(n)); this.spine = this.c.bone("spine_03");
+    this.bones = BONES.slice(0, 8).map(n => this.c.bone(n)); this.spine = this.c.bone("spine_03"); this.neck = this.c.bone("neck_01"); this.head = this.c.bone("head");
   }
   undo(): void { for (const s of this.saved) if (s.on) { s.b.quaternion.copy(s.q); s.on = false; } }
 
@@ -138,13 +142,20 @@ export class Bearer {
     // the chest's own way round: the root's, turned as the shoulders are
     ul.getWorldPosition(O); ur.getWorldPosition(P); c.root.getWorldQuaternion(Q); U.set(0, 1, 0);
     R.subVectors(P, O); R.y *= 0.4; R.normalize(); F.crossVectors(U, R).normalize(); U.crossVectors(R, F).normalize(); O.add(P).multiplyScalar(0.5);
-    const p = this.carry === "ready" ? READY : BACK, sway = this.carry === "ready" ? 0.006 * Math.sin(this.t * 1.5) : 0, own = this.own * (this.carry === "ready" ? 0.03 : 0.015);
-    this.at.copy(O).addScaledVector(F, p.at[0] * m).addScaledVector(R, (p.at[1] + own * 0.5) * m).addScaledVector(U, (p.at[2] + own + sway) * m);
-    D.copy(R).multiplyScalar(p.muzzle[0]).addScaledVector(U, p.muzzle[1] + own + sway).addScaledVector(F, p.muzzle[2]).normalize();
-    T.copy(R).multiplyScalar(p.top[0]).addScaledVector(U, p.top[1]).addScaledVector(F, p.top[2]); T.addScaledVector(D, -T.dot(D)).normalize(); X.crossVectors(T, D);
+    const p = this.carry === "ready" ? READY : BACK; let sway = this.carry === "ready" ? 0.006 * Math.sin(this.t * 1.5) : 0, own = this.own * (this.carry === "ready" ? 0.03 : 0.015);
+    const a = this.carry === "ready" ? this.aim * this.aim * (3 - 2 * this.aim) : 0, mix = (k: "at" | "muzzle" | "top", i: 0 | 1 | 2): number => p[k][i] + (AIM[k][i] - p[k][i]) * a, still = 1 - 0.8 * a;
+    own *= 1 - a; sway *= still;
+    this.at.copy(O).addScaledVector(F, mix("at", 0) * m).addScaledVector(R, (mix("at", 1) + own * 0.5) * m).addScaledVector(U, (mix("at", 2) + own + sway) * m);
+    D.copy(R).multiplyScalar(mix("muzzle", 0)).addScaledVector(U, mix("muzzle", 1) + own + sway * (1 - a) + 0.022 * this.kick * a).addScaledVector(F, mix("muzzle", 2)).normalize();
+    // (as he aims: at what he's to hit, whatever way his shoulders have settled; never anywhere else)
+    if (a > 0 && this.mark) { X.copy(this.mark).sub(this.at).normalize(); X.y += 0.022 * this.kick; D.lerp(X, a * a).normalize(); }
+    this.at.addScaledVector(D, -0.022 * this.kick * a);
+    T.copy(R).multiplyScalar(mix("top", 0)).addScaledVector(U, mix("top", 1)).addScaledVector(F, mix("top", 2)); T.addScaledVector(D, -T.dot(D)).normalize(); X.crossVectors(T, D);
     this.turn.setFromRotationMatrix(M.makeBasis(X, T, D)); this.posed = true;
     if (this.carry === "back") return;
     for (const s of this.saved) { s.q.copy(s.b.quaternion); s.on = true; }
+    // (his head down and over to the stock)
+    if (a > 0.01) { const n = this.neck, h = this.head; if (n) { turnWorld(n, D, 0.17 * a); turnWorld(n, V1.crossVectors(U, D), 0.14 * a); } if (h) { turnWorld(h, D, 0.15 * a); turnWorld(h, V1.crossVectors(U, D), 0.08 * a); } }
     // (the shoulders brought forward a little to it)
     if (cl) turnWorld(cl, U, -0.12); if (cr) turnWorld(cr, U, 0.06);
     const held = heldOf(c, this.id), [l, r] = held ?? PLAIN[this.id]; this.exact = !!held;

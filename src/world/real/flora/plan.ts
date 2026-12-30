@@ -31,6 +31,7 @@
  * building, on a car park, in a cemetery, on a landmark's ground or in the sea (but the boats).
  */
 import { TILE } from "../geo";
+import { baseOut } from "../military/base/ground";
 import type { RealTile, TileRoad } from "../types";
 import { FLAG, type BuildingTile, type RealBuilding } from "../blocks/decode";
 import { COVER_APRON, COVER_CELL, COVER_CLASSES, COVER_N, WILD_CLASSES, type CoverTile } from "../cover";
@@ -912,7 +913,9 @@ function desert(P: Planter, x0: number, z0: number, r: () => number): void {
   if (coast < 30) return;
   if (g.road(wx, wz) < 8) return;
   if (P.builtNear(x0 + COVER_CELL / 2, z0 + COVER_CELL / 2, 40)) return;
-  const n1 = vnoise(wx, wz, 260, 1), n2 = vnoise(wx, wz, 90, 2), n3 = vnoise(wx, wz, 420, 3);
+  // (inside the air base's fence it's kept: no rocks, little scrub)
+  const kept = baseOut(wx, wz) < 12;
+  const n1 = vnoise(wx, wz, 260, 1) * (kept ? 0.45 : 1), n2 = vnoise(wx, wz, 90, 2), n3 = kept ? 0 : vnoise(wx, wz, 420, 3);
   const scrub = (0.09 + 0.55 * n1 * n1 * (0.6 + 0.8 * n2)) * P.thin, grass = (0.05 + 0.15 * n2) * P.thin, rock = n3 > 0.62 ? 0.22 * (n3 - 0.62) / 0.38 * P.thin : 0;
   if (r() < scrub) P.put("scrub-dry", x0 + r() * COVER_CELL, z0 + r() * COVER_CELL, { yaw: r() * TAU, s: 0.6 + r() * 0.9, r: 0.8 });
   if (r() < grass) P.put("grass-dry", x0 + r() * COVER_CELL, z0 + r() * COVER_CELL, { yaw: r() * TAU, s: 0.7 + r() * 0.6, r: 0.3 });
@@ -920,7 +923,7 @@ function desert(P: Planter, x0: number, z0: number, r: () => number): void {
     const q = r(), k = 0.6 + r() * 1.4;
     P.put(q < 0.45 ? "rock-tan" : q < 0.75 ? "rock-pale" : "rock-red", x0 + r() * COVER_CELL, z0 + r() * COVER_CELL, { yaw: r() * TAU, s: k, sy: k * (0.7 + r() * 0.5), r: 0.5 * k });
   }
-  if (r() < 0.004 * P.thin) P.tree("tamarisk-adult", x0 + r() * COVER_CELL, z0 + r() * COVER_CELL, r);
+  if (r() < 0.004 * P.thin && !kept) P.tree("tamarisk-adult", x0 + r() * COVER_CELL, z0 + r() * COVER_CELL, r);
 }
 
 /** the street furniture: bus shelters at the bus stops, dumpsters on the kerbs by the junctions */

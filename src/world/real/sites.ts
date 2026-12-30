@@ -23,7 +23,7 @@ import { NUWAISEEB_SITES } from "./infra/border";
 import { PARK_SITES } from "./sitesParks";
 import { SOUTH_SITES } from "./sitesSouth";
 import { AIRPORT_SITES } from "./sitesAirport";
-import { BASE_SITES } from "./military/base/sites";
+import { BASE_SITES, RANGE_SITE } from "./military/base/sites";
 
 export type P2 = [number, number];
 
@@ -151,7 +151,7 @@ export const SITE_DEFS: SiteDef[] = [
   ...SOUTH_SITES,
   ...AIRPORT_SITES,
   // ---- Al-Bariq Air Base (military/base: made up, on empty desert) ----
-  ...BASE_SITES,
+  ...BASE_SITES, RANGE_SITE,
   { id: "khiran", name: "Khiran canals (Sea City)", lat: 28.668, lon: 48.385, rot: 0, height: 10, build: "khiran", scale: 1, foot: [150, 120], kind: "coast" },
   { id: "kubbar", name: "Kubbar Island", lat: 29.07201, lon: 48.49248, rot: 0, height: 27, build: "kubbar", scale: 1, foot: [40, 40, -3, 2], spot: [-84, 36], low: true, kind: "island" },
   // ---- Failaka Island's old town at Az-Zour, and its pier (kit/lib/places) ---------------------------
