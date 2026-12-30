@@ -200,3 +200,13 @@ put in was 27 to 70 ms on a machine busy several times over; on a quiet one it's
 frame rates here: those are for a real computer and phone to say.
 
 To compare: `&terminal=0` (no inside), `&folk=0` (nobody in it).
+
+## The outsides of Terminals 1, 4 and 5
+
+Built by `src/world/real/siteAirport.ts` over their real outlines (`sitesAirport.ts`), checked against press and travellers' photographs (looked at only, nothing taken from them) and the satellite picture:
+
+- **Terminal 1** (1979): bands of pale marble between ribbons of glass, the landside hall's five crescent shells, the two white wings folded down at
+  their edges, the old tower with its radar ball on the waist, the pier's raised tail. Not there: the raised road before departures (the game's streets lie on the ground).
+- **Terminal 4** (2018): a dark brow leaning 19 m out over the kerb between end walls of grey punched panels (`mosaic`), dark pillars with its name, the patterned
+  footbridge on leaning legs, the gateway at the car parks.
+- **Terminal 5** (2018): grey stone, tapering panels in three tones (`panels`), the taller corner block, a glass bridge to its own five-deck car park (`airport5park`).

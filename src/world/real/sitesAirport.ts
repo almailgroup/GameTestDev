@@ -15,6 +15,8 @@ export const T1: P2[] = flat(-550, 14566, -535, 14559, -465, 14528, -444, 14517,
 /** the covered car park before it, under its tents: its corners, the hall's side last */
 export const T1_PARK: P2[] = flat(-615, 14452, -506, 14402, -464, 14496, -573, 14545);
 export const T5: P2[] = flat(-204, 14580, -236, 14511, -295, 14539, -272, 14589, -262, 14607);
+/** Terminal 5's own car park, over the road from it: its far side first, then the front to the terminal (from the satellite picture) */
+export const T5_PARK: P2[] = flat(-341, 14431, -299, 14412, -272.5, 14486, -315, 14507);
 /** Terminal 2 (way 729333405): three wings round its middle; from the tip of the north one's seaward corner, clockwise */
 export const T2: P2[] = flat(765, 17008, 837, 16976, 884, 17053, 1041, 17272, 1126, 17357, 1188, 17407, 1261, 17447, 1376, 17490, 1501, 17524, 1671, 17573, 1669, 17641, 1494, 17652, 1358, 17667, 1239, 17683, 1152, 17717, 1078, 17754, 984, 17810, 861, 17945, 794, 18012, 734, 18074, 679, 18030, 716, 17957, 758, 17867, 817, 17754, 866, 17593, 881, 17474, 880, 17390, 844, 17266, 794, 17094);
 export const T2_MID: P2 = [1047, 17572];
@@ -55,6 +57,7 @@ function site(id: string, name: string, at: P2, height: number, ring: readonly P
 export const AIRPORT_SITES: SiteDef[] = [
   site("airport", "Kuwait International Airport", [-440, 14640], 30, [...T1_PARK.slice(0, 3), [-438, 14529], [-360, 14566], [-311, 14698], [-346, 14715], [-369, 14749], [-339, 14846], [-254, 15027], [-289, 15040], [-346, 14902], [-429, 14780], [-499, 14786], [-568, 14663], [-550, 14566], T1_PARK[3]!], { spot: [-130, 25], reach: 60 }),
   site("airport5", "Terminal 5 (airport)", [-245, 14560], 25, T5, { listed: false, reach: 95 }),
+  site("airport5park", "Terminal 5 car park (airport)", [-307, 14459], 22, T5_PARK, { listed: false }),
   site("airport2", "Terminal 2 (airport)", T2_MID, 40, T2, { spot: [90, 183], reach: 560 }),
   site("airport4", "Terminal 4 (airport)", [-1408, 13371], 26, T4, { spot: [95, -30], reach: 320 }),
   site("airport3", "Terminal 3 (airport)", [890, 16225], 25, T3, { listed: false }),
