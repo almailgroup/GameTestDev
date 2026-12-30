@@ -275,6 +275,8 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .t-plane .t-btn.small { height: 38px; min-width: 56px; padding: 0 6px; font-size: 12px; }
 .t-plane .t-btn.brake { width: 74px; height: 88px; } .t-plane .t-btn.gas { width: 62px; height: 112px; }
 .touch-ui .flight { --sp: clamp(92px, 26vmin, 116px); right: auto; bottom: auto; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); align-items: flex-start; flex-direction: row-reverse; }
+/* (a fighter's panel is wider: the landing cross beside it stays clear of the buttons along the top) */
+.touch-ui .flight.jet { gap: 6px; } .touch-ui .flight.jet .fl-cue { margin-right: -6px; } .touch-ui .flight.jet .fl-cue.on { width: 78px; margin-right: 0; } .touch-ui .flight.jet .fl-cue svg { width: 68px; height: 68px; } .touch-ui .flight.jet .fl-cue .where { font-size: 10.5px; }
 .touch-ui .fl-dial, .touch-ui .fl-side, .touch-ui .fl-cue { background: var(--ui-bg); border-color: var(--ui-line); }
 .touch-ui .fl-side { padding: 6px 10px 7px; }
 .touch-ui .flight.deck { transform: none; } .touch-ui .flight.deck .fl-side { gap: 14px; padding: 7px 12px; background: var(--ui-bg); } .touch-ui .flight.deck .fl-row b { min-width: 52px; } .touch-ui .flight.deck :is(.fl-chips, .fl-row.climb, .fl-row.fight, i) { display: none; }
