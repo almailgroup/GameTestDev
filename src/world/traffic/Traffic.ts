@@ -21,6 +21,7 @@ import { shownTurn, spokeBlur, STANDING } from "./tyreSquash";
 import { CarShadows } from "./carShadows";
 import { GroundShade } from "./groundShade";
 import { sendFirst } from "./upload";
+import { modelsInPlay, wantModel } from "./carPool";
 import { signalSpots } from "./signalSpots";
 import { roadBias, roadClass, trafficLevel, type RoadClass } from "../life/rhythm";
 import { BLEN, BMAX, BR0, BR1, BTX, BTZ, BX, BZ, FIRM, bendAt, bendCurve, bendLike, bendOver, bendSet, bendStep, STAMP, easeAcc, laneRun, laneSecs, sweep, sweepAt, sweepBend, sweepSlope } from "./glide";
@@ -111,6 +112,27 @@ const POOL_IN = 130;
 const CAST = 80;
 const PART_HEAD = PART.HEAD;
 /** a speed camera as the drivers know it: where it stands, which way the traffic it watches goes (unit), and the limit, km/h (roadside/cameras.ts has them) */
+/** A vehicle somebody else's game drives, as it's told of (playground/online/nearby.ts): `wreck`: crashed, and how it's turned. */
+export interface CarTold { uid: number; kind: VehicleKind; variant: number; x: number; y: number; z: number; yaw: number; speed: number; slope: number; braking: boolean; ind: number; flash: boolean; aboard: number; wreck: { x: number; y: number; z: number; w: number } | null }
+/** Another player at the wheel: theirs is on the road for everybody. */
+export interface MateCar { id: number; kind: VehicleKind; variant: number; x: number; y: number; z: number; hx: number; hz: number; slope: number; speed: number; braking: boolean; ind: number }
+/** Playing online: who else is about, the session's time (s; null: not in it just now), and what the others are to be told. */
+export interface Company {
+  readonly me: number;
+  readonly now: number | null;
+  readonly others: readonly { id: number; x: number; z: number; /** heard from just now (not with their game stood still, behind another tab) */ tells: boolean }[];
+  /** a phone: a model that isn't in play has one that is stand in for it */
+  readonly light: boolean;
+  /** how long after they're told the others' are shown, s: enough that there's nearly always a later place to go to */
+  readonly behind: number;
+  tell(what: { k: "mine" | "gone"; uid: number } | { k: "give"; uids: number[]; to: number } | { k: "hoot"; x: number; y: number; z: number; yaw: number; flash: boolean }): void;
+}
+interface Told { t: number; x: number; y: number; z: number; yaw: number; v: number; slope: number; q: CarTold["wreck"] }
+/** a car not told of for so long is gone, s; one this far from you is passed on to somebody near it, m */
+const UNTOLD = 1.6, PASS_ON = 200;
+/** the players' own cars are numbered from here */
+const MATES = 0xf0000000;
+
 export interface KnownCamera { readonly x: number; readonly z: number; readonly dirX: number; readonly dirZ: number; readonly limit: number }
 /** something on the road drivers brake for: a circle, `x`, `z` its middle, `y` the ground there. With a velocity (m/s) it's the vehicle the player's driving: two of them, its nose and then its tail */
 export interface Obstacle { x: number; y: number; z: number; r: number; vx?: number; vz?: number }
@@ -399,6 +421,8 @@ export interface Seen {
   leave: boolean;
   /** how many are in it, its driver counted (occupants.ts); how it's speeding up or slowing, m/s²; and seconds since its driver last sounded the horn */
   aboard: number; acc: number; hooted: number;
+  /** another player's (playing online) */
+  mate: boolean;
 }
 
 /** A crash in the traffic: which vehicle, where, and how hard it was hit (m/s of change in its velocity). */
@@ -417,6 +441,7 @@ function seatsTaken(uid: number, kind: VehicleKind, aboard: number): number {
 /** a kind's look: its shapes at each level of detail, and the fleets drawing them (made when first wanted); its lamp spots, with a turn signal at every corner */
 interface Look { lods: CarLods; lamps: LampSpot[]; fleets: (Fleet | null)[]; wheels: WheelSpot[]; base: number; front: number; rear: number; spread: number }
 interface Solid { body: CrashCar | null; car: Car | null }
+interface Spawn { path: Path; s: number; dir: number; kind: VehicleKind; variant: number; seen: boolean; /** one that's been driven elsewhere till now, taken on as it is */ was?: Car }
 
 class Car {
   alive = false;
@@ -424,6 +449,13 @@ class Car {
   slot = 0;
   /** its own number for good (a new one each time the slot's used again) */
   uid = 0;
+  /** playing online: whose game drives it (0: this one), what's been told of it, when it last was and when it last changed hands (the session's time) */
+  owner = 0;
+  told_: Told[] = [];
+  heard = 0;
+  since = 0;
+  /** (a puppet) crashed; a player's own car; nobody's any more, for so long, s; when its road's next looked for */
+  tip = false; mate = false; lost = 0; seek = 0;
   /** its number plate (plates.ts) */
   plate: PlateNo = { code: 1, serial: 1, public: false };
   kind: VehicleKind = VEHICLES[0]!;
@@ -733,7 +765,7 @@ const FLASHED = 0.34, ONE = 0.13;
 const flashing = (t: number): number => (t > FLASHED - ONE ? Math.max(0, Math.min(1, (FLASHED - t) * 30, (t - FLASHED + ONE) * 30)) : t > ONE ? 0 : t > 0 ? Math.min(1, t * 30, (ONE - t) * 30) : 0);
 
 function seen(c: Car): Seen {
-  return { id: 0, uid: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, kind: c.kind, variant: 0, slope: 0, steer: 0, spin: 0, head: 0, braking: false, ind: 0, held: false, roll: 0, dip: 0, flash: 0, wrecked: false, crashT: 0, q: { x: 0, y: 0, z: 0, w: 1 }, leave: false, aboard: 1, acc: 0, hooted: 99 };
+  return { mate: false, id: 0, uid: 0, x: 0, y: 0, z: 0, yaw: 0, speed: 0, kind: c.kind, variant: 0, slope: 0, steer: 0, spin: 0, head: 0, braking: false, ind: 0, held: false, roll: 0, dip: 0, flash: 0, wrecked: false, crashT: 0, q: { x: 0, y: 0, z: 0, w: 1 }, leave: false, aboard: 1, acc: 0, hooted: 99 };
 }
 
 function fillSeen(o: Seen, c: Car, i: number, clock: number): Seen {
@@ -741,10 +773,10 @@ function fillSeen(o: Seen, c: Car, i: number, clock: number): Seen {
   o.id = i; o.uid = c.uid; o.x = c.x; o.y = c.y; o.z = c.z; o.yaw = Math.atan2(c.hx, c.hz); o.speed = c.v; o.kind = c.kind;
   o.variant = c.variant; o.slope = c.slope; o.steer = c.steer; o.spin = c.spin; o.head = c.head; o.braking = c.braking; o.ind = c.ind; o.held = c.held;
   o.roll = c.roll; o.dip = c.dip; o.flash = flashing(c.flash);
-  o.wrecked = c.wreck !== null; o.crashT = c.crashT;
+  o.wrecked = c.wreck !== null || c.tip; o.crashT = c.crashT; o.mate = c.mate;
   const out = c.react?.outAt ?? null;
   o.leave = c.wreck !== null && out !== null && c.crashT > out && c.wreck.still && 1 - 2 * (c.qx * c.qx + c.qz * c.qz) > 0.9;
-  if (c.wreck) { o.q.x = c.qx; o.q.y = c.qy; o.q.z = c.qz; o.q.w = c.qw; } else headingRot(c.hx, c.hz, c.slope, o.q);
+  if (c.wreck || c.tip) { o.q.x = c.qx; o.q.y = c.qy; o.q.z = c.qz; o.q.w = c.qw; } else headingRot(c.hx, c.hz, c.slope, o.q);
   return o;
 }
 
@@ -1208,6 +1240,14 @@ export class Traffic {
   /** where the matrices of the vehicles drawn by something else are put (for the light their lamps throw on the road) */
   private readonly spare: Float32Array;
   private serial = 0;
+  /** the lights' time, s: the traffic's own, or the session's */
+  private lights = 0;
+  /** playing online: the others, if there are any; whom they've taken cars from (by number, when), and the roads round here waiting for theirs */
+  company: Company | null = null;
+  /** been away (paused, behind another tab): whatever the others drive by now is theirs, till this time */
+  yields = -1;
+  private readonly taken = new Map<number, number>();
+  private waited = 0; private late = false;
   private readonly draft = new Driver();
   private alive = 0;
   private stamp = 0;
@@ -1315,6 +1355,7 @@ export class Traffic {
     for (const p of g.paths) p.gone = true;
     for (const c of this.cars) {
       if (!c.alive) continue;
+      if (c.owner) { if (c.path?.gone) c.path = null; continue; }
       if (c.path!.gone) {
         if (c.solid >= 0) this.letGo(this.solids[c.solid]!);
         this.remove(c);
@@ -1400,7 +1441,7 @@ export class Traffic {
     const hx = Math.sin(heading), hz = Math.cos(heading);
     let phase = -1, most = 0.5;
     best.axes.forEach((a, k) => { const dot = Math.abs(a.hx * hx + a.hz * hz); if (dot > most) { most = dot; phase = k; } });
-    return phase < 0 ? null : lightAt(best.cycle, phase, this.clock);
+    return phase < 0 ? null : lightAt(best.cycle, phase, this.lights);
   }
 
   /** Move the traffic on by `dt` seconds, around `focus` (the player); `camera`, if given, is what's in view (nothing pops in or out in front of it). */
@@ -1423,6 +1464,8 @@ export class Traffic {
     this.lastX = fx; this.lastZ = fz;
     if (dt > 0.1) dt = 0.1;
     this.clock += dt;
+    // (the lights: by the session's time, playing online, so they're the same for everybody)
+    this.lights = this.company?.now ?? this.clock;
     this.step++;
     this.haste = hurried(this.hour);
     this.lookForYou();
@@ -1442,7 +1485,7 @@ export class Traffic {
       for (let i = 0; i < cars.length; i++) {
         const c = cars[i]!;
         if (!c.alive) continue;
-        this.drive(c, dt, fx, fy, fz);
+        if (c.owner) this.puppet(c, dt, fx, fz); else this.drive(c, dt, fx, fy, fz);
         xs[i] = c.alive ? c.x : Infinity; zs[i] = c.z;
       }
     }
@@ -1450,8 +1493,10 @@ export class Traffic {
     if (fresh || this.spawnIn <= 0) {
       this.spawnIn = 0.2;
       this.byMeT = 0;
-      this.populate(fx, fz, fresh);
-      if (!fresh) this.thin(fx, fz);
+      // (come to where somebody is: their cars first, then what's wanting)
+      const wait = this.company && this.await(fx, fz, fresh, dt);
+      if (!wait) { this.populate(fx, fz, fresh || this.late); this.late = false; if (!fresh) this.thin(fx, fz); }
+      if (this.company) this.passOn(fx, fz);
     }
     this.draw(dt, fx, fz);
     if (this.world && dt > 0) this.solidify(dt, fx, fz);
@@ -1535,12 +1580,14 @@ export class Traffic {
    * change). One at a red light, in a queue, turning, held or crashed does nothing: nobody's hurried
    * into anything silly.
    */
-  heardHorn(x: number, z: number, yaw: number, y = NaN): void {
+  heardHorn(x: number, z: number, yaw: number, y = NaN, told = false): void {
+    if (!told && this.company?.others.length) this.company.tell({ k: "hoot", x, y, z, yaw, flash: false });
     this.urge(x, z, yaw, false, y);
   }
 
   /** The player flashes their headlamps from behind at (x, z), heading `yaw`: as the horn, on a road with more than one lane. */
-  sawFlash(x: number, z: number, yaw: number, y = NaN): void {
+  sawFlash(x: number, z: number, yaw: number, y = NaN, told = false): void {
+    if (!told && this.company?.others.length) this.company.tell({ k: "hoot", x, y, z, yaw, flash: true });
     this.urge(x, z, yaw, true, y);
   }
 
@@ -1556,7 +1603,7 @@ export class Traffic {
       best = f; c = o;
     }
     // (already hurrying, or already moving over: hooting on and on makes it no quicker)
-    if (!c || c.wreck || c.held || c.turning) return;
+    if (!c || c.owner || c.wreck || c.held || c.turning) return;
     if (flash) this.yieldTo(c);
     if (c.hurry > HURRY - 3) return;
     const p = c.path!;
@@ -1598,6 +1645,7 @@ export class Traffic {
     const c = this.cars[i]!, out = fillSeen(seen(c), c, i, this.clock);
     if (c.solid >= 0) this.letGo(this.solids[c.solid]!);
     this.remove(c);
+    if (this.company) { this.taken.set(uid, this.clock); this.company.tell({ k: "gone", uid }); }
     return out;
   }
 
@@ -1638,7 +1686,7 @@ export class Traffic {
       let out: Car | null = null, far = THIN_NEAR * THIN_NEAR;
       for (const c of this.cars) {
         const d2 = (c.x - this.lastX) ** 2 + (c.z - this.lastZ) ** 2;
-        if (c.alive && c.shown && !c.held && !c.job && c.solid < 0 && !c.wreck && d2 > far && !(this.viewing && this.frustum.containsPoint(_pt.set(c.x, c.y + 1, c.z)))) { far = d2; out = c; }
+        if (c.alive && !c.owner && c.shown && !c.held && !c.job && c.solid < 0 && !c.wreck && d2 > far && !(this.viewing && this.frustum.containsPoint(_pt.set(c.x, c.y + 1, c.z)))) { far = d2; out = c; }
       }
       if (!out) return null;
       this.remove(out);
@@ -2006,7 +2054,7 @@ export class Traffic {
       const s2 = l.path.stops[l.dir > 0 ? 1 : 0];
       if (s2 && !s2.via && !l.round) {
         const d = toEnd - c.lead + c.tl + (s2.s - c.tn) * l.dir - half;
-        if (d < SEE && lightAt(s2.signal.cycle, s2.phase, this.clock) !== "green") v0 = Math.min(v0, Math.sqrt(2 * EASE * Math.max(0, d) + 0.5));
+        if (d < SEE && lightAt(s2.signal.cycle, s2.phase, this.lights) !== "green") v0 = Math.min(v0, Math.sqrt(2 * EASE * Math.max(0, d) + 0.5));
       }
     }
     // (and for a bend in the road ahead: down to the speed it's comfortably taken at, by the time it's there)
@@ -2116,7 +2164,7 @@ export class Traffic {
       const d = (st.s - c.s) * c.dir - L / 2;
       if (d <= -1) { if (c.ran === st.signal) c.ran = null; }
       else if (d < SEE && c.ran !== st.signal) {
-        const light = lightAt(st.signal.cycle, st.phase, this.clock);
+        const light = lightAt(st.signal.cycle, st.phase, this.lights);
         if (light === "green") { c.lit = 1; c.seeing = 0; }
         else {
           // (changing before their eyes, it takes them a moment to see that it has)
@@ -2701,7 +2749,7 @@ export class Traffic {
   /** how far on the line of a light that isn't green is, m (Infinity: there's none ahead on this road) */
   private redIn(c: Car): number {
     const st = c.path!.stops[c.dir > 0 ? 1 : 0];
-    if (!st || lightAt(st.signal.cycle, st.phase, this.clock) === "green") return Infinity;
+    if (!st || lightAt(st.signal.cycle, st.phase, this.lights) === "green") return Infinity;
     const d = (st.s - c.s) * c.dir - c.kind.length / 2;
     return d < -1 ? Infinity : d;
   }
@@ -3544,10 +3592,9 @@ export class Traffic {
       c.wreck = null; c.react = null;
       this.wrecks.splice(this.wrecks.indexOf(c), 1);
     }
-    const list = c.path!.cars;
-    list.splice(list.indexOf(c), 1);
+    this.offRoad(c);
     this.leave(c);
-    c.alive = false; c.job = null;
+    c.alive = false; c.job = null; c.owner = 0; c.tip = c.mate = false; c.told_.length = 0;
     c.path = null; c.link = null; c.fit = null; c.next = null; c.want = null; c.u = null; c.through = null; c.offered = null; c.ran = null; c.lets = null;
     this.alive--;
   }
@@ -3560,7 +3607,8 @@ export class Traffic {
     if (this.alive <= this.wanted + 1) return;
     let pick: Car | null = null, best = 0;
     for (const c of this.cars) {
-      if (!c.alive || !c.shown || c.held || c.job || c.solid >= 0 || c.wreck) continue;
+      if (!c.alive || c.owner || !c.shown || c.held || c.job || c.solid >= 0 || c.wreck) continue;
+      if (this.company?.others.some(o => (o.x - c.x) ** 2 + (o.z - c.z) ** 2 < THIN_FAR * THIN_FAR)) continue;
       const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2;
       if (d2 < THIN_NEAR * THIN_NEAR) continue;
       if (d2 < THIN_FAR * THIN_FAR && (!this.viewing || this.frustum.containsPoint(_pt.set(c.x, c.y + 1, c.z)))) continue;
@@ -3598,8 +3646,8 @@ export class Traffic {
   }
 
   /** Try to put one more vehicle on a road, no nearer the focus than `nearest`. */
-  private spawn(fx: number, fz: number, nearest: number, as: { path: Path; s: number; dir: number; kind: VehicleKind; variant: number; seen: boolean } | null = null): boolean {
-    const rnd = this.random;
+  private spawn(fx: number, fz: number, nearest: number, as: Spawn | null = null): boolean {
+    const rnd = this.random, was = as?.was ?? null;
     let piece: Piece | null = null;
     if (!as) {
       let at = rnd() * this.aroundW, cell = this.around[0]!;
@@ -3614,8 +3662,8 @@ export class Traffic {
     const variant = as ? as.variant : pickVariant(kind, rnd()), s = as ? as.s : piece!.s0 + rnd() * (piece!.s1 - piece!.s0);
     const slow = kind.speed < 0.82 || kind.width < 1;
     // (who's driving it: the bold out in the fast lane, the careful and the slow to the right)
-    const uid = this.serial + 1, who = drawDriver(this.draft, this.seed, uid, kind.category);
-    const like = rnd(), lane = slow ? p.lanes - 1 : laneLiked(who, p.lanes, like);
+    const uid = was ? was.uid : this.serial + 1, who = drawDriver(this.draft, this.seed, uid, kind.category);
+    const like = rnd(), lane = was ? was.lane : slow ? p.lanes - 1 : laneLiked(who, p.lanes, like);
     let dir = p.twoWay && rnd() < 0.5 ? -1 : 1;
     const keen = speedLiked(who, p.road.kind), toss = rnd(), patience = 6.5 - who.bold * 3.8, phase = rnd() * 6.28, stopIn = 60 + rnd() * 300;
     const seg = pose(p, s, 0, 0);
@@ -3623,23 +3671,26 @@ export class Traffic {
     if (p.twoWay && toss < 0.5 && (OTX * (fx - OX) + OTZ * (fz - OZ)) * dir < 0) dir = -dir;
     if (as) dir = as.dir;
     // (not so near its road's end that it would be into a turn before it could set itself up for one)
-    if ((dir > 0 ? p.len - s : s) < 30) return false;
+    // (one taken on as it goes: enough of it left to choose its way in, slowly as it may be going up to a red light)
+    if ((dir > 0 ? p.len - s : s) < (was ? Math.min(30, 4 + was.v * 2.2) : 30)) return false;
     const lat = p.offset(dir, lane);
     pose(p, s, lat, seg);
     const d2 = (OX - fx) ** 2 + (OZ - fz) ** 2;
-    if (d2 < nearest * nearest || d2 > FAR * FAR) return false;
+    if (!was && (d2 < nearest * nearest || d2 > FAR * FAR)) return false;
+    // (playing online: by whoever's nearest the place, and by nobody else)
+    if (!as && this.company && !this.mine(OX, OZ, d2)) return false;
     // (not out of nothing in front of the camera)
     if (this.viewing && (as ? !as.seen : nearest >= NEAR) && d2 < SHOWN * SHOWN && this.frustum.containsPoint(_pt.set(OX, OY + 1, OZ))) return false;
     // room in the lane: clear ahead, and far enough in front of whoever's coming up behind
     let ahead = Infinity, aheadV = 0;
     for (const o of p.cars) {
-      if (o.dir !== dir || o.lo > lat + kind.width / 2 + 0.2 || o.hi < lat - kind.width / 2 - 0.2) continue;
+      if (was || o.dir !== dir || o.lo > lat + kind.width / 2 + 0.2 || o.hi < lat - kind.width / 2 - 0.2) continue;
       const ds = (o.s - s) * dir, half = (kind.length + o.kind.length) / 2;
       if (ds >= 0) { if (ds - half < 6) return false; if (ds - half < ahead) { ahead = ds - half; aheadV = o.v; } }
       else if (-ds - half < 6 + o.v * 1.5) return false;
     }
-    let c: Car | null = null;
-    for (const o of this.cars) {
+    let c: Car | null = was;
+    if (!was) for (const o of this.cars) {
       if (!o.alive) c ??= o;
       else if ((o.x - OX) ** 2 + (o.z - OZ) ** 2 < ((kind.length + o.kind.length) / 2 + 2) ** 2) return false;
       else if (o.link !== null && o.link.path === p && o.link.dir === dir) {
@@ -3650,13 +3701,15 @@ export class Traffic {
     }
     if (!c) return false;
     const v0 = p.road.speed * kind.speed * keen;
+    const shown = !was || was.shown, v1st = c.v, aboard = c.aboard, latWas = c.lat;
+    if (was) { if (c.solid >= 0) this.letGo(this.solids[c.solid]!); this.offRoad(c); this.alive--; } else this.serial = uid;
     c.alive = true;
-    c.uid = this.serial = uid;
+    c.uid = uid; c.owner = 0; c.tip = c.mate = false; c.told_.length = 0;
     drawDriver(c.who, this.seed, uid, kind.category);
     c.plate = trafficPlate(c.uid, kind.category);
     c.kind = kind;
     c.variant = variant;
-    c.shown = true;
+    c.shown = shown;
     c.held = false;
     c.look = this.look(kind, variant);
     c.fleet = null;
@@ -3668,13 +3721,15 @@ export class Traffic {
     c.accel = c.pulls * c.who.pull;
     c.bendK = Math.sqrt(c.who.corner);
     c.aboard = aboardFor(uid, kind.category, p.road.kind, this.hour, measuresOf(kind.name)?.cabin.cabin.seats?.length ?? (kind.model?.format === "cyber" ? UNMEASURED_SEATS.cyber : UNMEASURED_SEATS.other));
+    if (was) c.aboard = aboard;
     c.wear = wearOf(uid); c.own = (uid * 0.61803) % 1; c.bits = seatsTaken(uid, kind, c.aboard) + (this.glance?.(uid) ?? 0);
     c.v = Math.min(v0 * 0.9, Math.sqrt(aheadV * aheadV + 2 * BRAKE * Math.max(0, Math.min(ahead, 1e4) - 4)));
+    if (was) c.v = v1st;
     // (and not flat out at a red light)
     const st = p.stops[dir > 0 ? 1 : 0];
     if (st) {
       const d = (st.s - s) * dir - kind.length / 2;
-      if (d > -1 && lightAt(st.signal.cycle, st.phase, this.clock) !== "green") c.v = Math.min(c.v, Math.sqrt(2 * BRAKE * Math.max(0, d)));
+      if (d > -1 && lightAt(st.signal.cycle, st.phase, this.lights) !== "green") c.v = Math.min(c.v, Math.sqrt(2 * BRAKE * Math.max(0, d)));
     }
     c.x = OX; c.z = OZ; c.y = this.ground(p, OX, OZ, OY);
     c.hx = OTX * dir; c.hz = OTZ * dir;
@@ -3691,6 +3746,8 @@ export class Traffic {
     c.solid = -1; c.job = null;
     c.wreck = null; c.react = null; c.crashT = 0; c.knock = 0;
     this.takeWheel(c, p);
+    // (taken on where it is in its lane, whatever its driver would sooner)
+    if (was) { const to = (latWas - c.lat) * (p.twoWay ? dir : 1); c.at += to; c.way += to; c.lat = latWas; }
     const v1 = c.v;
     p.cars.push(c);
     this.alive++;
@@ -3728,6 +3785,228 @@ export class Traffic {
     c.think = luck(d) * 0.5; c.busy = 0; c.hazard = 0; c.fancy = -1; c.cool = luck(d) * 6; c.waver = false; c.camera = Infinity;
     c.ire = 0; c.hooted = -9; c.flashNext = 0; c.flash = 0; c.saw = 0; c.told = false; c.struck = -9; c.errand = false;
     c.roll = 0; c.rollV = 0; c.dip = 0; c.dipV = 0;
+  }
+
+  // ---- playing online -----------------------------------------------------------------------------
+  // Each game drives the vehicles it put on the road, and tells the others where they are; there they're puppets, drawn,
+  // solid and kept clear of like any. One's passed on to whoever's nearest it, and taken on when its game has gone.
+
+  /** The next vehicle's number (before there are any): everybody's own, so no two are the same. */
+  numberFrom(n: number): void { if (!this.alive) this.serial = n; }
+
+  private offRoad(c: Car): void { const l = c.path?.cars, i = l ? l.indexOf(c) : -1; if (i >= 0) l!.splice(i, 1); }
+
+  /** is (x, z), `d2` from here (squared), nearer to you than to any other player? */
+  private mine(x: number, z: number, d2: number): boolean {
+    const { others, me } = this.company!;
+    for (const o of others) { const d = (o.x - x) ** 2 + (o.z - z) ** 2; if (d < d2 || (d === d2 && o.id < me)) return false; }
+    return true;
+  }
+
+  /** Just come to where another player is: a moment, till their traffic's been told of. */
+  private await(fx: number, fz: number, fresh: boolean, dt: number): boolean {
+    if (fresh && this.company!.others.some(o => (o.x - fx) ** 2 + (o.z - fz) ** 2 < FAR * FAR)) { this.waited = 1.2; this.late = true; }
+    if (this.waited > 0) { this.waited -= Math.max(0.2, dt); return true; }
+    return false;
+  }
+
+  /** What this game drives, for the others: those within `r` of one of them, the nearest to any of them first; `each` false: enough. */
+  tellOf(r: number, each: (s: Seen, far: number) => boolean): void {
+    const c = this.company, list: { c: Car; d: number }[] = []; if (!c) return;
+    for (const o of this.cars) {
+      if (!o.alive || o.owner) continue;
+      let d = Infinity; for (const m of c.others) d = Math.min(d, (m.x - o.x) ** 2 + (m.z - o.z) ** 2);
+      if (d < r * r) list.push({ c: o, d });
+    }
+    list.sort((a, b) => a.d - b.d);
+    for (const l of list) if (!each(fillSeen(seen(l.c), l.c, l.c.slot, this.clock), Math.sqrt(l.d))) return;
+  }
+
+  /** Another game's told of its vehicles as they were at `t` (the session's time, s). */
+  hear(from: number, t: number, list: readonly CarTold[]): void {
+    const now = this.lights;
+    for (const o of list) {
+      if (this.taken.has(o.uid)) continue;
+      const i = this.indexOf(o.uid); let c = i < 0 ? null : this.cars[i]!;
+      // (just changed hands: the old ones' last word is still on its way)
+      if (c && c.owner !== from) { if (now - c.since < 1.5 || (c.owner === 0 && from > this.company!.me && now > this.yields) || c.mate) continue; this.yieldUp(c, from); }
+      c ??= this.stage(from, o);
+      if (!c) continue;
+      const T = c.told_, last = T[T.length - 1];
+      if (last && t <= last.t) continue;
+      if (last && Math.hypot(o.x - last.x, o.z - last.z) > 40 + last.v) T.length = 0;
+      if (o.wreck && !c.tip) { c.crashT = 0; this.onCrash?.({ uid: c.uid, x: o.x, y: o.y, z: o.z, knock: 5, kind: c.kind }); }
+      T.push({ t, x: o.x, y: o.y, z: o.z, yaw: o.yaw, v: o.speed, slope: o.slope, q: o.wreck }); if (T.length > 8) T.shift();
+      c.heard = now; c.lost = 0; c.braking = o.braking; c.ind = o.ind; c.aboard = o.aboard; if (o.flash && c.flash <= 0) c.flash = 0.6;
+    }
+  }
+
+  /** One of this game's is another's from now on: a puppet where it is. */
+  private yieldUp(c: Car, to: number): void {
+    if (c.wreck) { const w = c.wreck; w.dispose(); c.wreck = null; c.react = null; c.tip = true; this.wrecks.splice(this.wrecks.indexOf(c), 1); }
+    this.leave(c);
+    c.link = null; c.fit = null; c.next = null; c.want = null; c.u = null; c.through = null; c.offered = null; c.ran = null; c.lets = null;
+    c.turning = false; c.plan = 0; c.within = false; c.job = null; c.held = false; c.su = 1; c.sig = 0; c.halt = 0; c.doze = 0; c.asked = 0; c.jam = 0;
+    c.owner = to; c.since = c.heard = this.lights; c.lost = 0; c.seek = 0; c.told_.length = 0;
+    c.told_.push({ t: this.lights - this.company!.behind, x: c.x, y: c.y, z: c.z, yaw: Math.atan2(c.hx, c.hz), v: c.v, slope: c.slope, q: c.tip ? { x: c.qx, y: c.qy, z: c.qz, w: c.qw } : null });
+  }
+
+  /** A puppet for a vehicle first told of (null: too far, no room, or its model isn't here yet). */
+  private stage(from: number, o: CarTold): Car | null {
+    const d2 = (o.x - this.lastX) ** 2 + (o.z - this.lastZ) ** 2;
+    if (d2 > GONE * GONE * 0.92) return null;
+    let kind = o.kind, variant = o.variant;
+    if (!carLods(kind, variant)) {
+      if (!this.company!.light) { wantModel(kind.name); return null; }
+      const all = modelsInPlay().filter(m => m.category === kind.category), m = all[o.uid % Math.max(1, all.length)], k = m && VEHICLES.find(v => v.name === m.id);
+      if (!k || !carLods(k, 0)) return null;
+      kind = k; variant = o.uid % Math.max(1, k.variants); if (!carLods(kind, variant)) variant = 0;
+    }
+    let c: Car | null = null, far = d2 + 1600;
+    for (const q of this.cars) {
+      if (!q.alive) { c = q; break; }
+      // (every place taken: the furthest, that nobody would miss)
+      const e = (q.x - this.lastX) ** 2 + (q.z - this.lastZ) ** 2;
+      if (e > far && q.shown && !q.held && !q.job && q.solid < 0 && !q.wreck && !(this.viewing && this.frustum.containsPoint(_pt.set(q.x, q.y + 1, q.z)))) { far = e; c = q; }
+    }
+    if (!c) return null;
+    if (c.alive) this.remove(c);
+    // (two games' worth of cars come together: the one whose player's further off gives way)
+    for (const q of this.cars) if (q.alive && !q.owner && !q.wreck && !q.held && !q.job && q.solid < 0 && (q.x - o.x) ** 2 + (q.z - o.z) ** 2 < ((q.kind.length + kind.length) / 2) ** 2 && Math.abs(q.y - o.y) < 3 && !this.mine(q.x, q.z, (q.x - this.lastX) ** 2 + (q.z - this.lastZ) ** 2)) this.remove(q);
+    const uid = o.uid;
+    c.alive = true; this.alive++; c.uid = uid; c.owner = from; c.since = -9; c.told_.length = 0; c.lost = 0; c.seek = 0; c.tip = !!o.wreck; c.mate = false;
+    drawDriver(c.who, this.seed, uid, kind.category); c.drift.start(c.who); c.pace.start(c.who); c.judge.start(c.who);
+    c.plate = trafficPlate(uid, kind.category); c.kind = kind; c.variant = variant; c.shown = true; c.held = false; c.look = this.look(kind, variant); c.fleet = null;
+    c.lod = 2; c.head = lampDark() > 0.2 + c.who.side * 0.12 ? 1 : 0; c.brakeT = 0; c.aboard = o.aboard; c.wear = wearOf(uid); c.own = (uid * 0.61803) % 1; c.bits = seatsTaken(uid, kind, o.aboard) + (this.glance?.(uid) ?? 0);
+    c.path = null; c.link = null; c.fit = null; c.next = null; c.want = null; c.u = null; c.through = null; c.offered = null; c.ran = null; c.lets = null; c.jn = null; c.jf = null; c.jp = null; c.within = false; c.turning = false; c.plan = 0; c.job = null;
+    c.halt = 0; c.doze = 0; c.asked = 0; c.su = 1; c.sig = 0; c.flash = 0; c.hooted = -9; c.struck = -9; c.clear = true; c.solid = -1; c.wreck = null; c.react = null; c.crashT = 0; c.keen = 1; c.pri = 0; c.acc = 0;
+    c.roll = c.dip = c.rollV = c.dipV = 0; c.spin = 0; c.steer = 0; c.fresh = true; c.x = o.x; c.y = o.y; c.z = o.z; c.hx = Math.sin(o.yaw); c.hz = Math.cos(o.yaw); c.slope = o.slope; c.v = o.speed;
+    return c;
+  }
+
+  /** A puppet, each frame: where its game had it a moment ago; on its road, for those behind it. Nobody's any more: taken on here. */
+  private puppet(c: Car, dt: number, fx: number, fz: number): void {
+    const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2, now = this.lights;
+    if (c.mate) { this.seat(c, dt); return; }
+    if (d2 > GONE * GONE * 1.1) { this.remove(c); return; }
+    const T = c.told_, here = this.company?.others.some(o => o.id === c.owner && o.tells), hx = c.hx, hz = c.hz, v = c.v;
+    c.crashT += dt;
+    if (!here || this.company?.now === null) {
+      // (on as it was going, till it's on a road it can be taken on along)
+      c.lost += dt; c.x += c.hx * c.v * dt; c.z += c.hz * c.v * dt; c.y += c.slope * c.v * dt;
+      if (!c.tip) this.takeOn(c); else c.v = 0;
+      if (c.owner && c.lost > 3) { c.v = Math.max(0, c.v - 3 * dt); c.braking = true; if (c.lost > 6 && !(this.inView(c) && d2 < SHOWN * SHOWN) && c.solid < 0) { this.remove(c); return; } }
+      if (c.owner) this.seat(c, dt);
+      return;
+    }
+    if (now - c.heard > UNTOLD && (now - c.heard > 8 || !(this.inView(c) && d2 < SHOWN * SHOWN))) { this.remove(c); return; }
+    const t = now - this.company!.behind; let i = T.length - 1; if (i < 0) return;
+    while (i > 0 && T[i]!.t > t) i--;
+    const a = T[i]!, b = T[i + 1], sa = Math.sin(a.yaw), ca = Math.cos(a.yaw);
+    if (b && t > a.t) {
+      // (a curve through both, leaving and arriving at the speeds they had)
+      const h = b.t - a.t, k = (t - a.t) / h, k2 = k * k, k3 = k2 * k, p0 = 2 * k3 - 3 * k2 + 1, m0 = (k3 - 2 * k2 + k) * h, p1 = 3 * k2 - 2 * k3, m1 = (k3 - k2) * h, sb = Math.sin(b.yaw), cb = Math.cos(b.yaw), plain = h > 0.6 || !!a.q;
+      c.x = plain ? a.x + (b.x - a.x) * k : p0 * a.x + m0 * sa * a.v + p1 * b.x + m1 * sb * b.v; c.z = plain ? a.z + (b.z - a.z) * k : p0 * a.z + m0 * ca * a.v + p1 * b.z + m1 * cb * b.v;
+      c.y = a.y + (b.y - a.y) * k; c.v = a.v + (b.v - a.v) * k; c.slope = a.slope + (b.slope - a.slope) * k;
+      const x = sa + (sb - sa) * k, z = ca + (cb - ca) * k, l = Math.hypot(x, z); if (l > 0.2) { c.hx = x / l; c.hz = z / l; }
+      if (a.q && b.q) { const g = a.q.x * b.q.x + a.q.y * b.q.y + a.q.z * b.q.z + a.q.w * b.q.w < 0 ? -1 : 1, qx = a.q.x + (b.q.x * g - a.q.x) * k, qy = a.q.y + (b.q.y * g - a.q.y) * k, qz = a.q.z + (b.q.z * g - a.q.z) * k, qw = a.q.w + (b.q.w * g - a.q.w) * k, n = Math.hypot(qx, qy, qz, qw) || 1; c.qx = qx / n; c.qy = qy / n; c.qz = qz / n; c.qw = qw / n; }
+      else if (a.q) { c.qx = a.q.x; c.qy = a.q.y; c.qz = a.q.z; c.qw = a.q.w; }
+      c.tip = !!a.q;
+    } else {
+      // (nothing later yet: on as it was going, for a moment; and never back to where it's been already)
+      const on = Math.max(0, Math.min(0.5, t - a.t)); c.x = a.x + sa * a.v * on; c.z = a.z + ca * a.v * on; c.y = a.y + a.slope * a.v * on; c.v = t - a.t > 0.5 ? 0 : a.v; c.hx = sa; c.hz = ca; c.slope = a.slope;
+      c.tip = !!a.q; if (a.q) { c.qx = a.q.x; c.qy = a.q.y; c.qz = a.q.z; c.qw = a.q.w; }
+    }
+    if (dt > 0) { c.acc += (Math.max(-9, Math.min(5, (c.v - v) / dt)) - c.acc) * Math.min(1, dt * 6); c.bend = (hz * c.hx - hx * c.hz) / Math.max(0.05, c.v * dt); }
+    this.seat(c, dt);
+  }
+
+  /** Where a puppet stands on its road, for whoever's behind it or coming to it (none: in the middle of a junction, or off the roads). */
+  private seat(c: Car, dt: number): void {
+    let p = c.path;
+    if (p) {
+      this.along(c, p, 2);
+      const over = c.s <= 0 || c.s >= p.len ? Math.abs((c.x - OX) * OTX + (c.z - OZ) * OTZ) : 0;
+      if (p.gone || over > 2 || Math.abs(c.lat) > p.road.width / 2 + 1.5 || Math.abs(c.y - OY) > 4 || (!c.tip && (c.hx * OTX + c.hz * OTZ) * c.dir < 0.6)) { this.offRoad(c); c.path = p = null; c.seek = 0; }
+    }
+    if (!p) {
+      if ((c.seek -= dt) > 0) return;
+      c.seek = 0.25;
+      let best = 0.9, at: Path | null = null;
+      const gx = Math.floor(c.x / CELL), gz = Math.floor(c.z / CELL);
+      for (let i = gx - 1; i <= gx + 1; i++) for (let k = gz - 1; k <= gz + 1; k++) for (const q of this.cells.get(cellKey(i, k))?.pieces ?? []) {
+        const w = q.path.road.width / 2; c.s = (q.s0 + q.s1) / 2; c.seg = 0;
+        this.along(c, q.path, 3);
+        if (c.s <= 0.5 || c.s >= q.path.len - 0.5 || Math.abs(c.y - OY) > 3) continue;
+        const dot = c.hx * OTX + c.hz * OTZ, off = Math.abs(c.lat) / w;
+        if (off < best && (c.tip || (q.path.twoWay ? Math.abs(dot) : dot) > 0.8)) { best = off; at = q.path; }
+      }
+      if (!at) return;
+      p = c.path = at; c.s = Math.max(0, Math.min(at.len, c.s)); c.seg = 0; this.nearestOn(c, at);
+      c.dir = at.twoWay && c.hx * OTX + c.hz * OTZ < 0 ? -1 : 1;
+      at.cars.push(c);
+    }
+    let off = Infinity; for (let l = 0; l < p.lanes; l++) { const e = Math.abs(p.offset(c.dir, l) - c.lat); if (e < off) { off = e; c.lane = l; } }
+    const along = Math.abs(c.hx * OTX + c.hz * OTZ), across = Math.abs(c.hx * OTZ - c.hz * OTX), half = across * c.kind.length / 2 + along * c.kind.width / 2;
+    c.lo = c.lat - half; c.hi = c.lat + half; c.tail = c.lat; c.pri = p.road.ring ? RING : RANK[p.road.kind] * 2 + 1;
+  }
+  /** how far along `p` it is, and how far right of its middle: from where it was thought to be, `n` steps nearer */
+  private along(c: Car, p: Path, n: number): void {
+    for (let k = 0; k < n; k++) { c.seg = pose(p, c.s, 0, c.seg); c.s = Math.max(0, Math.min(p.len, c.s + (c.x - OX) * OTX + (c.z - OZ) * OTZ)); }
+    c.seg = pose(p, c.s, 0, c.seg); c.lat = (c.x - OX) * -OTZ + (c.z - OZ) * OTX;
+  }
+  private nearestOn(c: Car, p: Path): void {
+    let best = Infinity, at = 0;
+    for (let s = 0; s <= p.len; s += 8) { pose(p, s, 0, 0); const d = (OX - c.x) ** 2 + (OZ - c.z) ** 2; if (d < best) { best = d; at = s; } }
+    c.s = at; c.seg = 0; this.along(c, p, 3);
+  }
+
+  /** A puppet nobody drives any more: driven here from now on, as it goes, if you're the nearest and it's on its way along a road. */
+  private takeOn(c: Car): void {
+    if (this.company && !this.mine(c.x, c.z, (c.x - this.lastX) ** 2 + (c.z - this.lastZ) ** 2)) return;
+    const p = c.path; if (!p || c.tip || Math.abs(p.offset(c.dir, c.lane) - c.lat) > 1.7) return;
+    const spin = c.spin, steer = c.steer, head = c.head, brakeT = c.brakeT, px = c.px, pz = c.pz, phx = c.phx, phz = c.phz;
+    if (!this.spawn(this.lastX, this.lastZ, 0, { path: p, s: c.s, dir: c.dir, kind: c.kind, variant: c.variant, seen: true, was: c })) return;
+    c.spin = spin; c.steer = steer; c.head = head; c.brakeT = brakeT; c.px = px; c.pz = pz; c.phx = phx; c.phz = phz; c.fresh = false; c.since = this.lights;
+  }
+
+  /** What's far from you and near another player is theirs to drive. */
+  private passOn(fx: number, fz: number): void {
+    const { others, tell } = this.company!;
+    for (const [uid, at] of this.taken) if (this.clock - at > 20) this.taken.delete(uid);
+    if (this.company!.now === null) return;
+    for (const o of others) {
+      const uids: number[] = [];
+      for (const c of this.cars) {
+        if (!c.alive || c.owner || c.turning || c.wreck || c.held || c.job || !c.shown || uids.length >= 24 || this.lights - c.since < 3) continue;
+        const d2 = (c.x - fx) ** 2 + (c.z - fz) ** 2, o2 = (c.x - o.x) ** 2 + (c.z - o.z) ** 2;
+        if (d2 < PASS_ON * PASS_ON || o2 > d2 * 0.36 || o2 > 300 * 300 || others.some(q => q !== o && (c.x - q.x) ** 2 + (c.z - q.z) ** 2 < o2)) continue;
+        uids.push(c.uid); this.yieldUp(c, o.id);
+      }
+      if (uids.length) tell.call(this.company, { k: "give", uids, to: o.id });
+    }
+  }
+
+  /** Somebody else has done something with a vehicle: it's theirs now, or gone, or it's for you to drive. */
+  told(from: number, w: { k: "mine"; uid: number } | { k: "gone"; uid: number } | { k: "give"; uids: number[]; to: number }): void {
+    if (w.k === "gone") { const i = this.indexOf(w.uid); this.taken.set(w.uid, this.clock); if (i >= 0 && !this.cars[i]!.mate) { const c = this.cars[i]!; if (c.solid >= 0) this.letGo(this.solids[c.solid]!); this.remove(c); } return; }
+    if (w.k === "mine") { const i = this.indexOf(w.uid), c = this.cars[i]; if (c && !c.mate && c.owner !== from) { if (c.owner) { c.owner = from; c.since = this.lights; } else this.yieldUp(c, from); } return; }
+    for (const uid of w.uids) {
+      const c = this.cars[this.indexOf(uid)]; if (!c || c.mate || !c.owner) continue;
+      // (nobody's: `puppet` takes it on as soon as it can be)
+      if (w.to === this.company?.me) { c.owner = -1; c.lost = 0; } else { c.owner = w.to; c.heard = this.lights; }
+      c.since = this.lights;
+    }
+  }
+
+  /** The other players' own cars, as they are now: on the road for this game's drivers, solid; drawn by whoever draws the players. */
+  mates(list: readonly MateCar[]): void {
+    for (const c of this.cars) if (c.alive && c.mate && !list.some(m => MATES + m.id === c.uid && m.kind === c.kind)) { if (c.solid >= 0) this.letGo(this.solids[c.solid]!); this.remove(c); }
+    for (const m of list) {
+      const i = this.indexOf(MATES + m.id); let c = i < 0 ? null : this.cars[i]!;
+      if (!c) { c = this.stage(m.id, { uid: MATES + m.id, kind: m.kind, variant: m.variant, x: m.x, y: m.y, z: m.z, yaw: Math.atan2(m.hx, m.hz), speed: m.speed, slope: m.slope, braking: m.braking, ind: m.ind, flash: false, aboard: 1, wreck: null }); if (!c) continue; if (c.kind !== m.kind) { this.remove(c); continue; } c.mate = true; c.shown = false; }
+      c.x = m.x; c.y = m.y; c.z = m.z; c.hx = m.hx; c.hz = m.hz; c.slope = m.slope; c.v = Math.abs(m.speed); c.braking = m.braking; c.ind = m.ind; c.shown = false;
+    }
   }
 
   // ---- drawing -----------------------------------------------------------------------------------
@@ -3849,7 +4128,7 @@ export class Traffic {
       c.draw = at;
       c.mat = own;
       // its own axes: x to its left… z forward (tipped up the slope), y square to both
-      if (c.wreck) rotMatrix(m as Float32Array, o, c.qx, c.qy, c.qz, c.qw);
+      if (c.wreck || c.tip) rotMatrix(m as Float32Array, o, c.qx, c.qy, c.qz, c.qw);
       else {
         const cp = 1 / Math.sqrt(1 + c.slope * c.slope), sp = c.slope * cp;
         m[o] = c.hz; m[o + 1] = 0; m[o + 2] = -c.hx; m[o + 3] = 0;
@@ -4004,7 +4283,7 @@ export class Traffic {
       // (where it'll be once the next frame's steps are done: as far on again as it goes in one)
       const ahead = c.v * dt;
       POS.x = c.x + c.hx * ahead; POS.y = c.y + c.slope * ahead; POS.z = c.z + c.hz * ahead;
-      headingRot(c.hx, c.hz, c.slope, ROT);
+      if (c.tip) { ROT.x = c.qx; ROT.y = c.qy; ROT.z = c.qz; ROT.w = c.qw; } else headingRot(c.hx, c.hz, c.slope, ROT);
       if (s.body) s.body.follow(POS, ROT, dt);
       else s.body = new CrashCar(world, this.carBody(c.kind), POS, ROT);
     }
@@ -4016,7 +4295,11 @@ export class Traffic {
       const c = s.car;
       if (!c || !s.body) continue;
       const k = s.body.hit();
-      if (k > HIT) this.crash(c, s, k);
+      if (k <= HIT) continue;
+      // (another player's car: theirs to be knocked about. Another game's: this one's from now on)
+      if (c.mate) continue;
+      if (c.owner) { c.owner = 0; c.tip = false; c.since = this.lights; c.told_.length = 0; this.company?.tell({ k: "mine", uid: c.uid }); }
+      this.crash(c, s, k);
     }
   }
 
@@ -4052,7 +4335,7 @@ export class Traffic {
    * reacted, the hazard lights after; cleared away after a while, or when far off and out of view.
    */
   private wrecked(c: Car, dt: number, d2: number): void {
-    const cc = c.wreck!, r = c.react!, p = c.path!;
+    const cc = c.wreck!, r = c.react!, p = c.path;
     c.crashT += dt;
     if (r.hornAt !== null && c.crashT >= r.hornAt && c.crashT - dt < r.hornAt) this.onHorn?.(c.x, c.z, r.hornFor);
     cc.brake = c.crashT > r.brakeAt ? 1 : 0;
@@ -4071,6 +4354,7 @@ export class Traffic {
     const nl = Math.hypot(nx, nz);
     if (nl > 1e-3) { c.hx = nx / nl; c.hz = nz / nl; c.slope = ny / nl; }
     const v = cc.velocity(VEL);
+    if (!p) { c.v = Math.hypot(v.x, v.z); return; }
     // (how fast it's going the way its lane goes, for those behind)
     c.seg = pose(p, c.s, 0, c.seg);
     for (let k = 0; k < 2; k++) {

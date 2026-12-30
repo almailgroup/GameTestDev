@@ -1,4 +1,5 @@
 import { Track } from "./track";
+import { NEARBY, readAbout, type About } from "./nearby";
 import { snapshot, TURNS, VERSION, write, type Told } from "./wire";
 
 export interface Mate { id: number; name: string; ping: number; look: string; track: Track }
@@ -19,6 +20,8 @@ export class OnlineSession {
   shares = false;
   /** told of what another's done, and of something in common changed */
   onDo: (what: Record<string, unknown>, at: number, from: Mate | null) => void = () => {}; onWorld: (key: string) => void = () => {}; onJoined: () => void = () => {};
+  /** told of the traffic and the people round another player; and of anybody coming in */
+  onAbout: (from: number, a: About) => void = () => {}; onMate: (m: Mate) => void = () => {};
   private readonly offs: { took: number; off: number }[] = []; private off = 0;
   where: Where = "joining"; most = 48; ping = 0; id = 0;
   private line: Line | null = null; private wait = 0; private tries = 0; private sent = -1e9; private pinged = -1e9; private n = 0; private readonly asked = new Map<number, number>(); private heard = 0; private worn = ""; private gone = false;
@@ -34,7 +37,7 @@ export class OnlineSession {
     try { line = this.o.line?.(this.o.address) ?? new WebSocket(this.o.address) as unknown as Line; } catch { this.again(); return; }
     this.line = line; line.binaryType = "arraybuffer"; this.heard = this.now();
     line.onopen = () => { this.worn = this.o.look(); line.send(JSON.stringify({ t: "join", v: VERSION, token, look: this.worn })); };
-    line.onmessage = e => { if (this.line === line) { this.heard = this.now(); if (typeof e.data === "string") this.told(e.data); else snapshot(e.data as ArrayBuffer, (id, s) => this.mates.get(id)?.track.add(s, this.now())); } };
+    line.onmessage = e => { if (this.line === line) { this.heard = this.now(); if (typeof e.data === "string") this.told(e.data); else if (new Uint8Array(e.data as ArrayBuffer)[0] === NEARBY) { const n = readAbout(e.data as ArrayBuffer, this.clock); if (n && this.mates.has(n.from)) this.onAbout(n.from, n.about); } else snapshot(e.data as ArrayBuffer, (id, s) => this.mates.get(id)?.track.add(s, this.now())); } };
     line.onerror = () => {};
     line.onclose = e => { if (this.line !== line) return; this.line = null; this.mates.clear(); this.asked.clear(); if (this.gone) return; if (OVER[e.code]) this.end(e.code); else { if (this.where === "in") this.o.say("Lost the session: joining again"); this.tries++; this.again(); } };
   }
@@ -45,7 +48,7 @@ export class OnlineSession {
     let m: { t?: string; at?: number; world?: Record<string, { value: unknown; at: number }>; from: number; what: Record<string, unknown>; key: string; value: unknown; id: number; most: number; players: Mate[]; player: Mate; look: string; of: [number, number][]; n: number };
     try { m = JSON.parse(text) as typeof m; } catch { return; }
     if (m.t === "welcome") { this.where = "in"; this.tries = 0; this.id = m.id; this.most = m.most; this.mates.clear(); m.players.forEach(p => this.mate(p)); this.pinged = -1e9; this.shares = !!m.world; for (const k of Object.keys(this.world)) delete this.world[k]; Object.assign(this.world, m.world); this.offs.length = 0; if (m.at) this.off = m.at - this.now(); this.onJoined(); this.o.say(m.players.length ? `You're online with ${m.players.length} other${m.players.length > 1 ? "s" : ""}` : "You're online. Nobody else is here yet"); }
-    else if (m.t === "in") { this.mate(m.player); this.o.say(`${this.mates.get(m.player.id)!.name} joined`); }
+    else if (m.t === "in") { this.mate(m.player); this.onMate(this.mates.get(m.player.id)!); this.o.say(`${this.mates.get(m.player.id)!.name} joined`); }
     else if (m.t === "out") { const p = this.mates.get(m.id); this.mates.delete(m.id); if (p) this.o.say(`${p.name} left`); }
     else if (m.t === "look") { const p = this.mates.get(m.id); if (p) p.look = String(m.look); }
     else if (m.t === "pings") for (const [id, ms] of m.of) { const p = this.mates.get(id); if (p) p.ping = ms; }
@@ -61,6 +64,8 @@ export class OnlineSession {
   get together(): boolean { return this.where === "in" && this.shares; }
   /** Tell the others of something done here (`near`: only those this near, m). */
   do(what: Record<string, unknown>, near?: number): void { if (this.together) this.line?.send(JSON.stringify({ t: "do", what, near })); }
+  /** What goes on round here, for those near (nearby.ts); not to a line that's behind already. */
+  about(b: ArrayBuffer): void { if (this.together && this.line && this.line.readyState === 1 && this.line.bufferedAmount < 8192) this.line.send(b); }
   /** Something in common, changed here. */
   set(key: string, value: unknown): void { if (!this.together) return; this.world[key] = { value, at: this.clock }; this.line?.send(JSON.stringify({ t: "set", key, value })); }
   /** Once a frame, paused or not: `me`, asked when it's time to tell the others again. */

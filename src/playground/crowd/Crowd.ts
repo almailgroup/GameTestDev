@@ -4,7 +4,8 @@ import type { CharacterAssets } from "../../engine/character/assets";
 import { HUNG } from "../../engine/character/people/cloak";
 import { Character } from "../../engine/character/Character";
 import { rng, type BodyParams } from "../../engine/character/params";
-import { personUnlike, wearFor, womenShare, type Place, type Where, runs } from "../../engine/character/people/look";
+import { BIT } from "../online/nearby";
+import { personFor, personUnlike, wearFor, womenShare, type Place, type Where, runs } from "../../engine/character/people/look";
 import { capsuleFor } from "../../engine/physics/CharacterBody";
 import { ChairSit } from "../../engine/animation/ChairSit";
 import type { FloorSit } from "../../engine/animation/FloorSit";
@@ -73,8 +74,19 @@ const ZONE = { x0: -22, x1: 22, z0: 3, z1: 26 };
 /** all of it named, whether or not there's anything in it yet: a field added to `Walker` and left out of `walkerFor` doesn't compile */
 type Whole<T> = { [K in keyof Required<T>]: T[K] };
 
+/** how each get-up clip lies as it starts: its hips from where it stands (x, z), and which way its head is from them */
+const LIES: Record<string, [number, number, number]> = { M_ragdoll_getup_stand_B: [0, -0.012, 3.133], M_ragdoll_getup_stand_F: [0.035, -0.16, 0.057], M_ragdoll_getup_stand_L: [-0.061, -0.107, 1.547], M_ragdoll_getup_stand_R: [-0.044, -0.194, -1.186] };
+
+/** Who somebody is, so that they can be made again somewhere else: their seeds and where they were made for. */
+export interface Made { seed: number; is: number; where: Where; look?: BodyParams["look"] }
+/** Playing online, one of another player's people: whose, their number there, where they've been told to be, and where they're shown. */
+export interface Guest { from: number; gid: number; told: GuestAt[]; heard: number; lost: number; clip: string; at: number }
+export interface GuestAt { t: number; x: number; y: number; z: number; yaw: number; v: number; clip: string; at: number; stride: number; bits: number }
+
 export interface Walker {
   c: Character;
+  made?: Made;
+  guest?: Guest;
   seed: number;
   /** moves in the sample's Relaxed style once those clips have loaded (about two in five people) */
   relaxedReady?: boolean;
@@ -688,6 +700,7 @@ export class Crowd {
       // (on the ground there: the square's paving is a step above the ground it's laid on)
       c.root.position.set(spot.x, this.ground?.(spot.x, spot.y, 1.5, 4)?.y ?? 0, spot.y);
       const walker = this.walkerFor(c, s, pr);
+      this.madeAs(walker, body!, s, { ...this.whereAt?.(spot.x, spot.y), elder: personaOf(s).age >= OLD, jogging: roleOf(personaOf(s)) === "jogger" });
       c.whenKitCame = () => { this.late.add(c); };
       this.asTheyAre(walker);
       c.root.rotation.set(0, walker.heading, 0);
@@ -773,7 +786,7 @@ export class Crowd {
       seatRise: undefined, seatUp: undefined, seatWay: undefined, late: undefined, keen: undefined, waiting: undefined, bagHue: undefined, near2:
       undefined, glance: undefined, glanceTill: undefined, near: undefined, low: undefined, ease: undefined, face: undefined, post: undefined, slack: undefined, gaze:
       undefined, quiet: undefined, table: undefined, eyes: undefined, fidget: undefined, stepping: undefined, seat: undefined, offers: undefined, empty: undefined, layer: undefined, chair: undefined, cup: undefined, sip: undefined, away: undefined, task:
-      undefined,
+      undefined, made: undefined, guest: undefined,
     };
   }
 
@@ -848,7 +861,7 @@ export class Crowd {
 
   /** hit, fighting, down, being edited or lined up: not to be sent anywhere */
   busy(w: Walker): boolean {
-    return this.fighting(w) || !!w.active || w.mode === "held" || w.mode === "lineup" || w.fleeing || !!w.watch;
+    return !!w.guest || this.fighting(w) || !!w.active || w.mode === "held" || w.mode === "lineup" || w.fleeing || !!w.watch;
   }
 
   /** Send someone walking along a way (points x, z in order); `near`: how close to its end counts as there; `ease`: how briskly (1: their own pace). */
@@ -1104,6 +1117,7 @@ export class Crowd {
   park(w: Walker): void {
     if (w.active) this.release(w);
     w.away = true;
+    w.guest = undefined;
     w.mode = "stand";
     w.until = Infinity;
     w.fleeing = false;
@@ -1148,6 +1162,7 @@ export class Crowd {
       body = bodyOf(n);
     }
     w.c.apply(n);
+    this.madeAs(w, n, seed, { ...at, place: as ?? at.place, sex: p.sex, elder: was.elder, jogging: !as && was.kind === "jogger" });
     this.refit(w);
     if (is.age >= OLD !== was.elder || roleOf(is) !== was.kind) return;
     w.seed = seed;
@@ -1161,6 +1176,71 @@ export class Crowd {
     if (w.bearing) { w.bearing.habit = this.habitOf(w, rng(w.seed ^ 0x5bd1)); w.bearing.reset(); }
     w.relaxedReady = false;
   }
+
+  // ---- playing online: another player's people --------------------------------------------------------
+
+  /** the session's time, s, and how far behind it the others' people are shown (null: solo) */
+  shared: { now: number; behind: number } | null = null;
+  /** one of another player's was hit or run into here: they're this game's from now on */
+  onClaim: ((from: number, gid: number, w: Walker) => void) | null = null;
+
+  private madeAs(w: Walker, p: BodyParams, is: number, where: Where): void {
+    w.made = { seed: p.seed ?? is, is, where: p.look.wear?.cast ? where : { ...where, cast: undefined }, look: w.c.params.look };
+  }
+  /** Who they are, for somebody else's game (null: made some other way: a child, somebody dressed for an occasion). */
+  madeOf(w: Walker): Made | null { return w.made && w.made.look === w.c.params.look && !w.cared ? w.made : null; }
+
+  /** Somebody of this game's own who isn't out, made into one of another player's. */
+  host(who: Made, from: number, gid: number, at: GuestAt): Walker | null {
+    const p = personFor(who.seed, who.where); let w: Walker | undefined;
+    for (const o of this.people) if (o.away && !o.task && o.mode !== "held" && o.mode !== "lineup" && !o.c.params.mannequin && (!w || (w.c.params.sex !== p.sex && o.c.params.sex === p.sex))) w = o;
+    if (!w) return null;
+    w.c.apply(p); this.madeAs(w, p, who.is, who.where); this.refit(w);
+    w.seed = who.is; w.persona = this.who(w.c, who.is); this.asTheyAre(w); w.gaitLate = undefined; w.pace = paceFor(w.persona); w.temper = w.persona.temper;
+    if (w.manners) w.manners.lively = w.persona.lively;
+    if (w.bearing) { w.bearing.habit = this.habitOf(w, rng(w.seed ^ 0x5bd1)); w.bearing.reset(); }
+    w.relaxedReady = false; this.place(w, at.x, at.z, at.yaw, at.y, "same");
+    w.guest = { from, gid, told: [at], heard: at.t, lost: 0, clip: "", at: at.at }; w.until = Infinity;
+    return w;
+  }
+
+  /** As they were a moment ago where they're from: where they stood and walked, and how. */
+  private guestStep(w: Walker, dt: number): void {
+    const g = w.guest!, T = g.told, c = w.c, p = c.root.position, t = (this.shared?.now ?? 0) - (this.shared?.behind ?? 0);
+    let i = T.length - 1; while (i > 0 && T[i]!.t > t) i--;
+    const a = T[i]!, b = T[i + 1], h = b ? b.t - a.t : 1, k = b ? THREE.MathUtils.clamp((t - a.t) / h, 0, 1) : 0, on = b ? 0 : THREE.MathUtils.clamp(t - a.t, 0, 0.4);
+    if (b) { p.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k); w.v = a.v + (b.v - a.v) * k; }
+    else { p.set(a.x + Math.sin(a.yaw) * a.v * on, a.y, a.z + Math.cos(a.yaw) * a.v * on); w.v = t - a.t > 0.5 ? 0 : a.v; }
+    w.heading = a.yaw + (b ? Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * k : 0);
+    c.root.rotation.set(0, w.heading, 0);
+    const s = b && k > 0.5 ? b : a, seat = !!(s.bits & BIT.seat);
+    w.mode = w.v > 0.15 && !seat ? "walk" : "stand"; w.matching = w.matchedNow = !!(s.bits & BIT.matched); w.strideK = s.stride; w.ghost = !!(s.bits & BIT.ghost); w.until = Infinity; w.way = undefined;
+    w.carry = s.bits & BIT.bag ? "bag" : null; w.cup = s.bits & BIT.cup ? w.cup ?? "coffee" : undefined;
+    w.phone = s.bits & BIT.read ? "read" : s.bits & BIT.call ? "call" : null; w.phoneTill = Infinity; w.phoneNext = Infinity;
+    // (on by its own time, and gently to where it's said to be: a jump only where theirs jumped)
+    const len = c.clipLength(s.clip) || 1, want = s.at + Math.max(0, t - s.t); g.at += dt; let off = want - g.at; off -= Math.round(off / len) * len;
+    const jump = g.clip !== s.clip || Math.abs(off) > 0.3; g.at = jump ? want : g.at + off * Math.min(1, dt * 5);
+    c.playAt(s.clip, ((g.at % len) + len) % len, g.clip ? 0.2 : 0, jump); g.clip = s.clip;
+    w.seat = seat ? s.clip : undefined;
+    c.update(dt);
+  }
+
+  /** Somebody down on the ground, as the get-up clip lies that's nearest to how they lie: where it'd stand, which way, and which. */
+  lying(w: Walker): { x: number; y: number; z: number; yaw: number; clip: string } | null {
+    const c = w.c, a = c.bone("pelvis"), b = c.bone("Head"); if (!w.active || !a || !b) return null;
+    const g = getUpClip(c, w.active), p = a.getWorldPosition(new THREE.Vector3()), h = b.getWorldPosition(new THREE.Vector3()), l = LIES[g.name]; if (!l) return null;
+    const yaw = Math.atan2(h.x - p.x, h.z - p.z) - l[2], s = Math.sin(yaw), k = Math.cos(yaw);
+    return { x: p.x - (l[0] * k + l[1] * s), y: w.active.spot(new THREE.Vector3()).y, z: p.z - (l[1] * k - l[0] * s), yaw, clip: g.name };
+  }
+  /** (another player's to knock about from now on) whatever this game had begun with them is over */
+  calm(w: Walker): void { if (w.active) this.release(w, false); w.punch?.cancel(); w.dodge = undefined; w.fleeing = false; w.knock.set(0, 0); w.mode = "stand"; w.until = Infinity; }
+
+  /** Whoever was another player's is this game's own now, as they are. */
+  own(w: Walker): void {
+    w.guest = undefined; w.seat = undefined; w.phone = null; w.phoneTill = w.phoneNext = undefined; w.matching = false; w.ghost = false; w.cup = undefined;
+    if (w.mode === "stand" || w.mode === "walk") { w.mode = "stand"; w.until = this.time; }
+  }
+  private claimed(w: Walker): void { const g = w.guest!; w.guest = undefined; w.seat = undefined; this.onClaim?.(g.from, g.gid, w); }
 
   /** One of the people with names walks as their own years have them, whoever's legs they were given, and runs only if they're out for a run. */
   private asTheyAre(w: Walker): void {
@@ -1657,6 +1737,7 @@ export class Crowd {
       w.clamp?.undo();
       w.low?.sit.undo(); w.chair?.undo();
       // a dodge is of someone standing about: hit, alarmed or sent off mid-step, it's over
+      if (w.guest) { if (w.mode === "stand" || w.mode === "walk") { this.guestStep(w, dt); continue; } this.claimed(w); }
       if (w.dodge && w.mode !== "stand") w.dodge = undefined;
       if (w.seat && w.mode !== "stand") w.seat = w.seatWay = undefined;
       w.c.indoors = !!w.floored;

@@ -4,6 +4,8 @@ import { Battery, EVERY, FIRST_EVERY, launchEntries, LaunchPanel, newSeed } from
 import { aimGrid, CELL, Desert, mayAim } from "./military/desert";
 import { RocketCams } from "./military/RocketCams";
 import { Together } from "./together";
+import { SharedLife } from "./sharedLife";
+import type { CarSpot } from "../env/carSpots";
 import { Himars, HOW_MANY, type HimarsWorld } from "./military/Himars";
 import { RadarWarning } from "./military/RadarWarning";
 import { Retaliation } from "./military/Retaliation";
@@ -700,7 +702,7 @@ export async function startReal(s: Shared): Promise<void> {
   const carScreen = new CarScreen(stage, undefined, { say: t => hud.toast(t), free: () => { if (document.pointerLockElement) document.exitPointerLock(); } });
   const drive = new Drive({
     seatView: { get: () => options.get("gameplay.driveView") === "seat", set: on => options.set("gameplay.driveView", on ? "seat" : "behind") },
-    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs, dial: new Speedometer(stage), parked: { near: (x, z, r, into) => bayCars.near(x, z, r, realLife.parking.near(x, z, r, into)), take: s => realLife.parking.take(s) || bayCars.take(s), rig: s => parkedRigs.give(s) },
+    scene, world, stage, camera, input, player, follow, toast: t => hud.toast(t), traffic, crowd, jack: cabs, dial: new Speedometer(stage), parked: { near: (x, z, r, into) => bayCars.near(x, z, r, realLife.parking.near(x, z, r, into)), take: s => { const got = realLife.parking.take(s) || bayCars.take(s); if (got) street?.took(s.x, s.z); return got; }, rig: s => parkedRigs.give(s) },
     spots: [{ name: PLACES[0]!.name, at: home.at.clone(), heading: home.heading }], roads: startRoads,
     camps: sites.filter(s => s.build === "camp").map(s => { const [x, z] = footCentre(s); return { x, z, r: footRadius(s) - 4 }; }),
     floorAt, cityAt: (x, z) => urbanAt(x, z) > 0.4, night: () => env.night, seaAt: () => SEA,
@@ -877,7 +879,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
   const everyKept = (() => { try { const v = localStorage.getItem("nation965.drillEvery.2"); return v !== null && (EVERY as readonly number[]).includes(Number(v)) ? Number(v) : FIRST_EVERY; } catch { return FIRST_EVERY; } })();
   const samDrill = drillWorld ? new Battery(Array.from({ length: quality.mobile ? 6 : 12 }, (_, i) => i).map(i => new PatriotDrill(drillWorld, i ? Infinity : everyKept || Infinity))) : null;
   // the HIMARS beside them, sent to a spot of empty desert, or anywhere in Iraq, picked on the map (military/desert.ts: where that is, fetched the first time)
-  let answer: Retaliation | null = null, together: Together | null = null; const inIraq = inRegions((source.index.regions ?? []).filter(q => q.id === "basra"));
+  let answer: Retaliation | null = null, together: Together | null = null, street: SharedLife | null = null; const inIraq = inRegions((source.index.regions ?? []).filter(q => q.id === "basra"));
   const rocketWorld: HimarsWorld | null = drillWorld ? {
     scene, mobile: quality.mobile, wind: drillWorld.wind, flash: drillWorld.flash, push: drillWorld.push, heightAt: (x, z) => rw.heightAt(x, z),
     blast: (x, y, z) => { const b = firing?.blasts, h = (u: number, v: number) => rw.heightAt(u, v); if (!b) return; b.blast(x, y, z, 2.5, false); b.blast(x + 3, y + 1, z - 2, 1.5, true); b.crater(x, y, z, 17, { x: (h(x + 3, z) - h(x - 3, z)) / 6, z: (h(x, z + 3) - h(x, z - 3)) / 6 }); },
@@ -913,6 +915,11 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
       get: () => ({ hour: env.timeOfDay, day: env.dayMinutes, weather: env.weather }),
       put: s => { const w = WEATHER as Record<string, unknown>; if (Math.abs(env.timeOfDay - s.hour) > 0.004) env.timeOfDay = s.hour; env.dayMinutes = Math.max(0, Math.min(1440, s.day)); options.forNow("world.day", env.dayMinutes); if (Object.hasOwn(w, s.weather)) { env.weather = s.weather as typeof env.weather; options.forNow("world.weather", env.weather); } },
     } });
+    // (and the street round you: the traffic, the people, the parked cars)
+    const all: CarSpot[] = [];
+    street = new SharedLife({ session: playing.session, others: playing.others, traffic, phone: quality.mobile, crowd: lifeOn ? crowd : null, life: lifeOn ? life : null, clips: assets.clips.keys(), cars: drive.shared,
+      goneFrom: (x, z) => { realLife.parking.gone(x, z); for (const s of bayCars.near(x, z, 0.3, all)) { bayCars.take(s); break; } drive.shared.gone(x, z); } });
+    drive.onFirst = (x, z) => street?.took(x, z);
     sky.changed = () => it.skyChanged(); for (const k of ["world.day", "world.weather"] as const) options.on(k, () => it.skyChanged());
   }
   const sendRockets = (x: number, z: number): void => { if (!himars) return; const n = himars.many, seed = newSeed(); if (himars.fire(x, z, undefined, seed) === "ok") { together?.fired(x, z, n, seed); if (!fly?.aboard && !boats?.aboard) { if (!cams?.active) openCams(); } hud.toast(`HIMARS: ${n === 1 ? "one rocket" : `${n} rockets`} to a target ${(Math.hypot(x - STANDS.x, z - STANDS.z) / 1000).toFixed(0)} km away`); } };
@@ -1085,7 +1092,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     life: realLife, traffic, crowd, people: life, foot, parked, cabs, costs: lifeMs,
     goTo: (lat: number, lon: number) => { const [x, z] = toWorld(lat, lon); return teleport(x, z); },
     goToXZ: (x: number, z: number) => teleport(x, z),
-    airForce, drill: samDrill, himars, get answer() { return answer; }, launching, cams,
+    airForce, drill: samDrill, himars, get answer() { return answer; }, get street() { return street; }, launching, cams,
     places: PLACES,
     /** the buildings' insides: the doors near a point, places to stand and sit in the open ones (docs/interiors.md) */
     rooms, terminal, airBase, range,
@@ -1376,6 +1383,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     crowd.avoid.copy(pp);
     crowd.gravity = settings.gravity;
     const tc = performance.now();
+    street?.update(animDt, car ?? pp);
     crowd.update(animDt, camera);
     if (!paused) soldiers?.update(animDt, focus, pp.y, camera.position);
     lifeMs.crowd += (performance.now() - tc - lifeMs.crowd) * 0.1;
@@ -1493,6 +1501,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     traffic.hour = env.timeOfDay;
     // (its drivers told who's crossing)
     life.warn(traffic.obstacles);
+    street?.warn(traffic.obstacles);
     traffic.allRound = phone.ui.camera.active;
     traffic.afoot = !hovering && !hold && !riding;
     // (from so high up that the land's picture lies over all of it, the streets below stand still till it's lower)

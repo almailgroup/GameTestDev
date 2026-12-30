@@ -329,7 +329,7 @@ export class TrafficCabs implements Jacker {
     const cands: RigPick[] = [];
     const byUid = new Map<number, Seen>();
     for (const s of seen) {
-      if (!rigged(s.kind)) continue;
+      if (!rigged(s.kind) || s.mate) continue;
       const key = `${s.kind.name}/${s.variant}`, f = this.failed.get(key);
       if (f !== undefined && f > this.clock) continue;
       byUid.set(s.uid, s);
@@ -405,7 +405,7 @@ export class TrafficCabs implements Jacker {
     const list: VehicleSpot[] = [], cars: Seen[] = [];
     for (const s of this.o.traffic.near(p.x, p.z, 12)) {
       // (one that's been sent for, by whoever: not for the taking)
-      if (!rigged(s.kind) || this.o.traffic.errand(s.uid)) continue;
+      if (!rigged(s.kind) || s.mate || this.o.traffic.errand(s.uid)) continue;
       list.push({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, length: s.kind.length, width: s.kind.width, speed: s.speed });
       cars.push(s);
     }

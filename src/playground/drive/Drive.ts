@@ -22,6 +22,7 @@ import { catalogModel, MODELS, mixOf, pickModel, type Want } from "../../world/t
 import { isSandKind } from "../../world/traffic/sandKinds";
 import { addCarInstances, carMaterial } from "../../world/traffic/carMaterial";
 import { WHEEL_DETAIL, WheelBatch, type WheelSpot } from "../../world/traffic/wheels";
+import type { LeftCar } from "../../world/real/sharedLife";
 import { parkedPlate, PlatePair, plateFor, plateText, type PlateNo } from "../../world/traffic/plates";
 import { buildRig, type VehicleRig } from "../../world/traffic/vehicleRig";
 import { restSpin } from "../../world/traffic/ParkedCars";
@@ -177,6 +178,8 @@ interface Car {
   still: number;
   /** brought by `summon` (only one of those at a time) */
   summoned: boolean;
+  /** the player's driven it; where it stood first; its number */
+  used?: boolean; home: { x: number; z: number }; plate: PlateNo;
   /** where its wheels are drawn, and how each is (the last two steps', to draw between) */
   wheels: WheelSpot[];
   /** which of the physics' wheels (`spec.wheels`, and `pose`) each drawn one is */
@@ -1109,6 +1112,21 @@ export class Drive {
     this.startApproach(c);
   }
 
+  /** one that stood there's been got into for the first time */
+  onFirst: ((x: number, z: number) => void) | null = null;
+  /** Playing online (world/real/sharedLife.ts): the cars you've driven and left standing; one somebody else has left, set down here (null: its model's still to come). */
+  readonly shared = {
+    left: (): LeftCar[] => this.cars.filter(c => c.used && !c.live && !c.carried && c !== this.driven && c !== this.approach?.car).map(c => ({ id: c.id, name: c.kind.name, variant: c.variant, x: c.pos.x, y: c.pos.y, z: c.pos.z, yaw: yawOf(c.rot), plate: c.plate })),
+    put: (l: LeftCar): number | null => {
+      const kind = kindOrNull(l.name); if (!kind || !isDriveableModel(l.name)) return null; if (!modelReady(l.name)) { wantModel(l.name); return null; }
+      return this.add(kind, l.variant, l.x, l.y - 0.01, l.z, l.yaw, l.plate).id;
+    },
+    take: (id: number): void => this.services.take(id),
+    driven: (): number | null => this.driven?.id ?? null,
+    /** the one that stood there from the start has been driven off by somebody else */
+    gone: (x: number, z: number): void => { const c = this.cars.find(q => !q.used && Math.hypot(q.home.x - x, q.home.z - z) < 0.1 && Math.hypot(q.pos.x - x, q.pos.z - z) < 0.5); if (c) this.services.take(c.id); },
+  };
+
   /** a car's being taken from whoever's driving it */
   onTake: (() => void) | null = null;
   /** each frame at the wheel: the car, and whether it's just hit something */
@@ -1225,6 +1243,7 @@ export class Drive {
     player.character.root.visible = !!c.rig;
     if (!c.live) this.wake(c);
     this.driven = c;
+    if (!c.used) { c.used = true; if (!c.npc) this.onFirst?.(c.home.x, c.home.z); }
     this.leaving = false;
     this.steerNow = 0;
     this.wish = { throttle: 0, brake: 0, steer: 0, handbrake: false };
@@ -1860,7 +1879,7 @@ export class Drive {
       return best;
     });
     const c: Car = {
-      id: this.nextId++, kind, variant, spec, mesh, lods: null, plates, lod: 3, rider: false, pos, rot, box: null, live: null, prevPos: pos.clone(), prevRot: rot.clone(), still: 0, summoned: false,
+      id: this.nextId++, kind, variant, spec, mesh, lods: null, plates, lod: 3, rider: false, pos, rot, box: null, live: null, prevPos: pos.clone(), prevRot: rot.clone(), still: 0, summoned: false, home: { x, z }, plate,
       wheels: parts.wheels, wheelOf, pose, prevPose: pose.map(p => ({ ...p })), rig: null, parts: null, rigWheelOf: [], npc: null,
       rolled: pose.map(() => ({ shown: 0, at: 0 })), unsettled: true,
     };
