@@ -14,7 +14,7 @@ import { ENV } from "../env/shared";
  */
 
 /** `each`: how much smoke a puff is (a phone has fewer, and as much smoke) */
-export interface SmokeSize { puffs: number; cells: readonly [number, number, number]; layers: number; each: number; /** how many times a tyre's it is: a launch's cloud is as smoke of its own size (default 1); and its colour */ scale?: number; tint?: readonly [number, number, number] }
+export interface SmokeSize { puffs: number; cells: readonly [number, number, number]; layers: number; each: number; /** how many times a tyre's it is: a launch's cloud is as smoke of its own size (default 1); and its colour */ scale?: number; tint?: readonly [number, number, number]; /** some of it's dust off the ground, of this colour (puff's last number says how much) */ dust?: readonly [number, number, number] }
 export const SMOKE_SIZE: Record<"phone" | "computer", SmokeSize> = {
   phone: { puffs: 130, cells: [32, 16, 32], layers: 18, each: 2.4 },
   computer: { puffs: 340, cells: [48, 22, 48], layers: 30, each: 1 },
@@ -47,6 +47,9 @@ uniform sampler3D uGrid, uNoise;
 uniform vec3 uMin, uSize, uWind, uDir, uSun, uSky, uBox, uMid, uGlow;
 uniform float uTurn, uK;
 uniform vec3 uTint;
+#ifdef DUST
+uniform vec3 uDust;
+#endif
 uniform vec4 uLamps[2];
 uniform vec2 uSpan;
 uniform mat4 uCar, uEye, uProj;
@@ -63,7 +66,7 @@ void main() {
   float z = uSpan.x + (vLayer + n) * uSpan.y;
   vec3 v = vec3(vRay * z, -z), p = (uEye * vec4(v, 1.0)).xyz, at = (p - uMin) / uSize;
   if (min(at.x, min(at.y, at.z)) <= 0.0 || max(at.x, max(at.y, at.z)) >= 1.0) discard;
-  vec2 cell = texture(uGrid, at).rg;
+  vec4 cell = texture(uGrid, at);
   if (cell.r < 0.012) discard;
   // none inside the car: it goes under it and round it
   vec3 in3 = abs((uCar * vec4(p, 1.0)).xyz - uMid) - uBox;
@@ -87,7 +90,11 @@ void main() {
   vec3 light = uSun * (0.95 * thin * lit * (0.7 + fore) + 0.2 * soft * sunk) + uSky * (0.55 + 0.45 * soft) * sunk;
   // the car's own tail lamps, glowing in it
   for (int i = 0; i < 2; i++) { vec3 to = (p - uLamps[i].xyz) / uK; light += uGlow * uLamps[i].w / (0.1 + 3.0 * dot(to, to)); }
-  gl_FragColor = vec4(uTint * light, a);
+  vec3 of = uTint;
+  #ifdef DUST
+  of = mix(uTint, uDust, smoothstep(0.1, 0.85, cell.b));
+  #endif
+  gl_FragColor = vec4(of * light, a);
   vec4 deep = uProj * vec4(v, 1.0);
   gl_FragDepth = clamp(0.5 + 0.5 * deep.z / deep.w, 0.0, 1.0);
   #include <tonemapping_fragment>
@@ -107,6 +114,9 @@ export class TyreSmoke {
   readonly size = new THREE.Vector3(1, 1, 1);
   private readonly thick: Float32Array;
   private readonly lit: Float32Array;
+  private readonly sand: Float32Array | null;
+  /** bytes a cell, numbers a ball */
+  private readonly by: number;
   private readonly puffs: Float32Array;
   private readonly grid: THREE.Data3DTexture;
   private readonly n: readonly [number, number, number];
@@ -122,19 +132,20 @@ export class TyreSmoke {
   constructor(parent: THREE.Object3D, readonly quality: SmokeSize) {
     const [nx, ny, nz] = this.n = quality.cells, all = nx * ny * nz;
     this.max = quality.puffs;
-    this.cells = new Uint8Array(all * 2);
+    this.by = quality.dust ? 4 : 2; this.sand = quality.dust ? new Float32Array(all) : null; this.where = new Float32Array((quality.puffs + 1) * 6); this.dusty = new Float32Array(quality.puffs);
+    this.cells = new Uint8Array(all * this.by);
     this.thick = new Float32Array(all);
     this.lit = new Float32Array(all);
     this.puffs = new Float32Array(this.max * 9).fill(-1e9);
     const t = this.grid = new THREE.Data3DTexture(this.cells, nx, ny, nz);
-    t.format = THREE.RGFormat;
+    t.format = quality.dust ? THREE.RGBAFormat : THREE.RGFormat;
     t.minFilter = t.magFilter = THREE.LinearFilter;
     t.unpackAlignment = 1;
     t.needsUpdate = true;
     const lamp = () => new THREE.Vector4(0, 0, 0, 0);
     this.uniforms = {
       uGrid: { value: t }, uNoise: ENV.cloudNoise, uMin: { value: this.min }, uSize: { value: this.size }, uWind: { value: new THREE.Vector3() },
-      uDir: ENV.lightDir, uSun: ENV.lightCol, uSky: ENV.lightSky, uTime: { value: 0 }, uTurn: { value: 0 }, uK: { value: quality.scale ?? 1 }, uTint: { value: new THREE.Vector3(...(quality.tint ?? [0.93, 0.935, 0.95])) }, uLayers: { value: quality.layers },
+      uDir: ENV.lightDir, uSun: ENV.lightCol, uSky: ENV.lightSky, uTime: { value: 0 }, uTurn: { value: 0 }, uK: { value: quality.scale ?? 1 }, uTint: { value: new THREE.Vector3(...(quality.tint ?? [0.93, 0.935, 0.95])) }, uLayers: { value: quality.layers }, uDust: { value: new THREE.Vector3(...(quality.dust ?? [1, 1, 1])) },
       uSeen: { value: new THREE.Vector4(-1, -1, 1, 1) }, uSpan: { value: new THREE.Vector2(1, 1) }, uEye: { value: new THREE.Matrix4() }, uProj: { value: new THREE.Matrix4() },
       uCar: { value: new THREE.Matrix4() }, uBox: { value: new THREE.Vector3(-1e4, -1e4, -1e4) }, uMid: { value: new THREE.Vector3() },
       uLamps: { value: [lamp(), lamp()] }, uGlow: { value: new THREE.Color(0.1, 0.006, 0.004) },
@@ -143,7 +154,7 @@ export class TyreSmoke {
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
     g.instanceCount = quality.layers;
-    const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: true });
+    const m = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, defines: quality.dust ? { DUST: 1 } : {}, uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: true });
     this.mesh = new THREE.Mesh(g, m);
     this.mesh.name = "tyre smoke";
     this.mesh.frustumCulled = false;
@@ -172,7 +183,8 @@ export class TyreSmoke {
   fire(i: 0 | 1, x: number, y: number, z: number, how: number, colour?: THREE.Color): void { (this.uniforms.uLamps!.value as THREE.Vector4[])[i]!.set(x, y, z, how); if (colour) (this.uniforms.uGlow!.value as THREE.Color).copy(colour); }
 
   /** One ball of it: from where (world), thrown how (m/s), its half width at first (m), how long it lasts (s). */
-  puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, now: number): void {
+  puff(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, now: number, dust = 0): void {
+    this.dusty[this.at] = dust;
     const o = this.at * 9, P = this.puffs;
     this.at = (this.at + 1) % this.max;
     P[o] = x; P[o + 1] = y; P[o + 2] = z; P[o + 3] = vx; P[o + 4] = vy; P[o + 5] = vz; P[o + 6] = size; P[o + 7] = life; P[o + 8] = now;
@@ -197,11 +209,11 @@ export class TyreSmoke {
       const t = 0.45 * K * (1 - Math.exp(-age / (0.45 * K))), w = Math.max(0, age - t * 0.6) * 0.8, r = P[o + 6]! * (1 + 3 * Math.sqrt(u));
       const x = P[o]! + P[o + 3]! * t + windX * w, y = P[o + 1]! + P[o + 4]! * t + 0.34 * K * age, z = P[o + 2]! + P[o + 5]! * t + windZ * w;
       const a = Math.min(1, K === 1 ? u / 0.05 : age / 0.18) * (1 - u) ** 1.3;
-      W[k++] = x; W[k++] = y; W[k++] = z; W[k++] = r; W[k++] = a;
+      W[k++] = x; W[k++] = y; W[k++] = z; W[k++] = r; W[k++] = a; W[k++] = this.dusty[i]!;
       if (a < 0.04) continue;
       x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); z0 = Math.min(z0, z - r); x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + r); z1 = Math.max(z1, z + r);
     }
-    this.alive = k / 5;
+    this.alive = k / 6;
     if (x1 < x0) { this.mesh.visible = false; return; }
     this.lo.set(x0, y0, z0); this.hi.set(x1, y1, z1);
     // the smallest cells that hold it all (the same as last time while they do, and it isn't lost in them); its corner on whole cells, so it doesn't swim
@@ -214,28 +226,30 @@ export class TyreSmoke {
     this.min.set(snap(x0, x1, nx), Math.floor(y0 / c - 1) * c, snap(z0, z1, nz));
     this.size.set(nx * c, ny * c, nz * c);
     this.gather(k, c);
+    if (this.sand) (this.raw ??= new Float32Array(this.thick.length)).set(this.thick);
     // (however many are in one place it's only so thick)
     for (let i = 0, T = this.thick; i < T.length; i++) if (T[i]! > 0) T[i] = FULL * (1 - Math.exp(-T[i]! / FULL));
     this.shine(c);
-    const T = this.thick, L = this.lit, B = this.cells;
-    for (let i = 0, j = 0; i < T.length; i++) { B[j++] = Math.min(255, (T[i]! * 255) / FULL); B[j++] = L[i]! * 255; }
+    const T = this.thick, L = this.lit, B = this.cells, N = this.sand, R = this.raw;
+    for (let i = 0, j = 0; i < T.length; i++) { B[j++] = Math.min(255, (T[i]! * 255) / FULL); B[j++] = L[i]! * 255; if (N) { B[j++] = N[i]! > 0 ? Math.min(255, N[i]! / R![i]! * 255) : 0; B[j++] = 255; } }
     this.grid.needsUpdate = true;
   }
-  private readonly where = new Float32Array(400 * 5);
+  private readonly where: Float32Array; private readonly dusty: Float32Array; private raw: Float32Array | null = null;
 
   /** Every ball's smoke into the cells it's in: thick in its middle, none at its edge, and the thinner the more it's spread. */
   private gather(k: number, c: number): void {
-    const K = this.quality.scale ?? 1, T = this.thick.fill(0), W = this.where, [nx, ny, nz] = this.n, m = this.min;
-    for (let i = 0; i < k; i += 5) {
+    const K = this.quality.scale ?? 1, T = this.thick.fill(0), N = this.sand?.fill(0) ?? null, W = this.where, [nx, ny, nz] = this.n, m = this.min;
+    for (let i = 0; i < k; i += 6) {
       const r = Math.max(W[i + 3]!, 1.1 * c), x = (W[i]! - m.x) / c - 0.5, y = (W[i + 1]! - m.y) / c - 0.5, z = (W[i + 2]! - m.z) / c - 0.5, R = r / c, R2 = R * R;
       const a = W[i + 4]! * this.quality.each * Math.min(0.9, 0.2 / (0.12 + r * r * 0.55 / (K * K)));
+      const sand = a * W[i + 5]!;
       // (the block's edge is left empty)
       const xa = Math.max(1, Math.ceil(x - R)), xb = Math.min(nx - 2, Math.floor(x + R)), ya = Math.max(0, Math.ceil(y - R)), yb = Math.min(ny - 2, Math.floor(y + R)), za = Math.max(1, Math.ceil(z - R)), zb = Math.min(nz - 2, Math.floor(z + R));
       for (let l = za; l <= zb; l++) for (let j = ya; j <= yb; j++) {
         const yz = (l - z) * (l - z) + (j - y) * (j - y);
         if (yz >= R2) continue;
         let o = (l * ny + j) * nx + xa;
-        for (let q = xa; q <= xb; q++, o++) { const f = 1 - ((q - x) * (q - x) + yz) / R2; if (f > 0) T[o]! += a * f * f; }
+        for (let q = xa; q <= xb; q++, o++) { const f = 1 - ((q - x) * (q - x) + yz) / R2; if (f > 0) { T[o]! += a * f * f; if (N) N[o]! += sand * f * f; } }
       }
     }
   }

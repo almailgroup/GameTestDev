@@ -5,11 +5,11 @@
  */
 import * as THREE from "three";
 import type { Bang, DrillHeard } from "../../../engine/audio/DrillSound";
-import { TyreSmoke } from "../../traffic/tyreSmoke";
 import { ENV } from "../../env/shared";
 import { BASE } from "./base/layout";
 import { whereAt } from "./drill";
-import { Glows, Trail } from "./drillAir";
+import { Bits, burning, Burst, Glows, Grit, Shock, Trail } from "./drillAir";
+import { BLOWS, HitCloud, LaunchCloud } from "./launchCloud";
 import { loadHimars } from "./jetModel";
 import { aimFor, EACH, liftFor, NEAR, POD, ROCKET, rocketFlight, slew, STANDS, type P3 } from "./rocket";
 
@@ -35,7 +35,7 @@ export class Himars {
   private t = 0; private readonly orders: Order[] = []; private readonly shots: Shot[] = []; private salvos: Salvo[] = []; private count = 0;
   private readonly aim = { at: 0, v: 0 }; private readonly lift = { at: POD.stowed as number, v: 0 }; private idle = 0; private readonly empty = [false, false, false, false, false, false]; private kick = 0;
   private readonly group = new THREE.Group(); private readonly truck = new THREE.Group(); private asked = false; private parts: Record<"turn" | "pod" | "barrel" | "rod", THREE.Object3D> | null = null; private caps: THREE.Mesh[] = []; private holes: THREE.Mesh[] = [];
-  private readonly trails: Trail[] = []; private glows: Glows | null = null; private smoke: TyreSmoke | null = null; private owed = 0; private rocket: THREE.Group | null = null; private readonly waits: { at: number; k: number }[] = [];
+  private readonly trails: Trail[] = []; private glows: Glows | null = null; private readonly bursts: { b: Burst; bits: Bits; s: Shot | null }[] = []; private grit: Grit | null = null; private readonly shocks: Shock[] = []; private dust: HitCloud | null = null; private smoke: LaunchCloud | null = null; private rocket: THREE.Group | null = null; private readonly waits: { at: number; k: number }[] = [];
   constructor(private readonly o: HimarsWorld) { this.group.name = "himars"; o.scene.add(this.group); this.truck.position.set(STANDS.x, BASE.y, STANDS.z); this.truck.rotation.y = STANDS.yaw; this.truck.visible = false; this.group.add(this.truck); }
 
   /** its place is to be kept clear just now */
@@ -96,20 +96,20 @@ export class Himars {
     if (this.aim.at !== o.aim || this.lift.at !== o.up) return; o.held += dt; if (o.held < 1.1 || this.t < o.next) return;
     const i = this.empty.indexOf(false), a = Math.random() * 6.283, r = o.gone ? 18 + Math.random() * 34 : 0, x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r, to: P3 = [x, this.o.heightAt(x, z), z], f = rocketFlight(i, o.aim, o.up, to);
     let s = this.salvos.at(-1); if (!s || o.gone === 0) { s = { began: this.t, ends: 0, heard: { n: ++this.count, t: 0, sirens: [], fired: [], bangs: [] } }; this.salvos.push(s); if (this.salvos.length > 4) this.salvos.shift(); }
-    const t = this.t - s.began, down = this.t + f.time; s.ends = down + KEEPS; s.heard.fired.push({ t, f }); s.heard.bangs.push({ t, x: f.from[0], y: f.from[1], z: f.from[2], what: "launch" }, { t: t + f.time, x: to[0], y: to[1], z: to[2], what: "burst" });
+    const t = this.t - s.began, down = this.t + f.time; s.ends = down + KEEPS; s.heard.fired.push({ t, f }); s.heard.bangs.push({ t, x: f.from[0], y: f.from[1], z: f.from[2], what: "launch" }, { t: t + f.time, x: to[0], y: to[1], z: to[2], what: "hit" });
     const m = this.o.mobile, most = m ? 3 : 8, used = this.shots.map(q => q.trail), trail = this.trails.find(q => !used.includes(q)) ?? (this.trails.length < most ? (this.trails.push(new Trail(this.group, m)), this.trails.at(-1)!) : this.shots[0]!.trail);
     for (const q of [...this.shots]) if (q.trail === trail) { if (this.t < q.down) continue; q.mesh?.removeFromParent(); this.shots.splice(this.shots.indexOf(q), 1); }
     trail.lay(f); this.shots.push({ f, at: this.t, down, mesh: null, trail, told: false }); this.empty[i] = true; this.kick = 1; this.stats.fired++; o.gone++; o.next = this.t + EACH; if (o.gone >= o.many) this.orders.shift();
     if (off < 1500) this.waits.push({ at: this.t + off / SOUND, k: Math.exp(-off / 260) });
     const dx = you.x - STANDS.x, dz = you.z - STANDS.z, d = Math.hypot(dx, dz), bx = -Math.sin(STANDS.yaw + o.aim), bz = -Math.cos(STANDS.yaw + o.aim); if (d < 30 && Math.abs(you.y - BASE.y) < 5 && (dx * bx + dz * bz) / (d || 1) > 0.2) this.o.push(dx / (d || 1), dz / (d || 1), 1 - d / 60);
-    if (off < CLOSE) { this.smoke ??= new TyreSmoke(this.group, m ? { puffs: 130, cells: [32, 16, 32], layers: 16, each: 6, scale: 4, tint: DUSTY } : { puffs: 320, cells: [48, 22, 48], layers: 32, each: 2.6, scale: 4, tint: DUSTY }); this.owed = 0; }
+    if (off < CLOSE) { (this.smoke ??= new LaunchCloud(this.group, m)).begin(); }
   }
 
   private fly(eye: THREE.Vector3, you: { x: number; y: number; z: number }): void {
     for (let i = this.shots.length; i--;) {
       const s = this.shots[i]!; if (!s.told && this.t >= s.down) {
         s.told = true; this.stats.landed++; this.hitAt = this.t; if (s.mesh) { s.mesh.removeFromParent(); s.mesh = null; } const [x, y, z] = s.f.to, d = Math.hypot(x - eye.x, y - eye.y, z - eye.z); this.o.blast(x, y, z);
-        if (d < 4000) this.waits.push({ at: this.t + d / SOUND, k: 1.4 * Math.exp(-d / 700) }); const dx = you.x - x, dz = you.z - z, h = Math.hypot(dx, dz); if (h < 70) this.o.push(dx / (h || 1), dz / (h || 1), 1.3 - h / 90);
+        if (d < 6000) this.waits.push({ at: this.t + d / SOUND, k: 2.2 * Math.exp(-d / 1100) }); const dx = you.x - x, dz = you.z - z, h = Math.hypot(dx, dz); if (h < 110) this.o.push(dx / (h || 1), dz / (h || 1), 1.4 - h / 130); if (d < 5000) { (this.dust ??= new HitCloud(this.group, this.o.mobile)).hit(x, y, z, this.t); }
       }
       if (this.t > s.down + KEEPS) { s.trail.hide(); this.shots.splice(i, 1); }
     }
@@ -133,7 +133,7 @@ export class Himars {
     this.empty.forEach((e, i) => { this.caps[i]!.visible = !e; this.holes[i * 2]!.visible = this.holes[i * 2 + 1]!.visible = e; });
   }
   private draw(dt: number, eye: THREE.Vector3, far: number, off: number): void {
-    if (!this.shots.length) { if (this.glows?.mesh.visible) { this.glows.begin(far); this.glows.done(); } if (this.smoke?.mesh.visible) this.puffed(off); return; }
+    if (!this.shots.length) { this.grit?.hide(); for (const q of this.shocks) q.hide(); for (const q of this.bursts) { q.b.hide(); q.bits.hide(); q.s = null; } if (this.glows?.mesh.visible) { this.glows.begin(far); this.glows.done(); } if (this.smoke?.smoke.mesh.visible || this.dust?.smoke.mesh.visible) this.puffed(off); return; }
     const g = this.glows ??= new Glows(this.group), night = ENV.night.value, { windX, windZ } = this.o.wind(); let lit = 0, hot = 0; g.begin(far);
     for (const s of this.shots) {
       const a = this.t - s.at, f = s.f; s.trail.update(f, a, f.time, windX, windZ, far);
@@ -142,20 +142,30 @@ export class Himars {
         if (Math.hypot(P.x - eye.x, P.y - eye.y, P.z - eye.z) < 3500) { const m = s.mesh ??= this.body(); m.visible = true; m.position.set(P.x, P.y, P.z); m.quaternion.setFromUnitVectors(UP, D); m.rotateY(a * 5); } else if (s.mesh) s.mesh.visible = false;
         if (a < f.burn) {
           const w = 0.86 + 0.14 * Math.sin(this.t * 83) * Math.sin(this.t * 47), x = P.x - D.x * 1.97, y = P.y - D.y * 1.97, z = P.z - D.z * 1.97, high = y - BASE.y;
-          g.add("flame", x, y, z, 0.5, 9 * w, 0.55, D, 7.5 * w); g.add("star", x - D.x * 1.3, y - D.y * 1.3, z - D.z * 1.3, 3.4 + 8 * night, (1.5 + 2.6 * night) * w, 0.5); if (high < 700) g.add("pool", x, BASE.y + 0.12, z, 40 + high * 1.6, (0.25 + 1.5 * night) * w / (1 + (high / 60) ** 2), 0.6);
-          lit = Math.max(lit, 0.45 * w * Math.exp(-off / 900) / (1 + (high / 160) ** 2)); if (hot < 2) this.smoke?.fire(hot++ as 0 | 1, x, y, z, 2.4 * w, FLAME); if (a < 1 && dt > 0 && off < CLOSE) this.blow(s, a, dt);
+          burning(g, x, y, z, D, 0.85, 14 * w, w, Math.hypot(x - eye.x, y - eye.y, z - eye.z), night); if (high < 700) g.add("pool", x, BASE.y + 0.12, z, 40 + high * 1.6, (0.25 + 1.5 * night) * w / (1 + (high / 60) ** 2), 0.6);
+          lit = Math.max(lit, 0.45 * w * Math.exp(-off / 900) / (1 + (high / 160) ** 2)); if (hot < 2) this.smoke?.smoke.fire(hot++ as 0 | 1, x, y, z, 2.4 * w, FLAME); if (a < BLOWS && dt > 0 && off < CLOSE) this.blow(s, a, dt);
         }
       } else {
-        const b = a - f.time, [x, y, z] = f.to, d = Math.hypot(x - eye.x, y - eye.y, z - eye.z); if (b < 1.1) { const k = Math.exp(-b * 5); g.add("star", x, y + 4, z, 26 + 30 * Math.min(1, b * 8), 9 * k, 0.55); g.add("pool", x, y + 0.2, z, 260, 2.2 * k * (0.3 + night), 0.6); lit = Math.max(lit, 0.4 * k * Math.exp(-d / 2500)); }
+        const b = a - f.time, [x, y, z] = f.to, d = Math.hypot(x - eye.x, y - eye.y, z - eye.z); this.burst(s, b, windX, windZ, far); this.shock(s, b, far, windX, windZ); if (b < 1.6) g.add("ring", x, y + 4, z, 14 + 343 * b, 0.07 * (1 - b / 1.6) ** 2, 0); if (b < 1.6) { const k = Math.exp(-b * 3.2); g.add("star", x, y + 14, z, 90 + 60 * Math.min(1, b * 8), 4 * Math.exp(-b * 8), 0.55); g.add("pool", x, y + 0.2, z, 520, 3 * k * (0.3 + night), 0.6); lit = Math.max(lit, 0.4 * k * Math.exp(-d / 2500)); }
       }
     }
-    for (; hot < 2; hot++) this.smoke?.fire(hot as 0 | 1, 0, 0, 0, 0); g.done(); if (lit * night > 0.02 && dt > 0) this.o.flash(lit * night); this.puffed(off);
+    const last = this.shots.at(-1)!; if (off < 500) (this.grit ??= new Grit(this.group, this.o.mobile)).update(STANDS.x, BASE.y, STANDS.z, this.t - last.at, windX, windZ); else this.grit?.hide();
+    for (; hot < 2; hot++) this.smoke?.smoke.fire(hot as 0 | 1, 0, 0, 0, 0); g.done(); if (lit * night > 0.02 && dt > 0) this.o.flash(lit * night); this.puffed(off);
   }
-  private puffed(off: number): void { const { windX, windZ } = this.o.wind(); if (this.smoke) { if (off < CLOSE + 600) this.smoke.update(this.t, windX * 0.7, windZ * 0.7); else this.smoke.mesh.visible = false; } }
-  /** the blast out of the back of the tube, down on the gravel and off along it */
+  /** where one's come down: a ball of fire and dark smoke standing up out of the sand, and bits flung out of it */
+  private burst(s: Shot, b: number, windX: number, windZ: number, far: number): void {
+    if (b >= 48) return; let q = this.bursts.find(e => e.s === s); if (!q) { q = this.bursts.find(e => !e.s || !this.shots.includes(e.s) || this.t - e.s.down > 47); if (!q && this.bursts.length < (this.o.mobile ? 2 : 6)) this.bursts.push(q = { b: new Burst(this.group, this.o.mobile), bits: new Bits(this.group, this.o.mobile), s }); if (!q) return; q.s = s; }
+    const [x, y, z] = s.f.to; q.b.update(x, y + 44 + Math.min(b, 14) * 6 + 34 * (1 - Math.exp(-b * 2)), z, b, windX, windZ, far, 0.78, 0.34); q.bits.update(x, y + 3, z, 0, 420, 0, b < 9 ? b : 99, windX, windZ, far);
+  }
+  /** the blow of it going off along the sand, every way */
+  private shock(s: Shot, b: number, far: number, windX: number, windZ: number): void {
+    if (b >= Shock.LASTS) return; let q = this.shocks.find(e => e.of === s); if (!q) { q = this.shocks.find(e => e.done) ?? (this.shocks.length < 3 ? new Shock(this.group, this.o.mobile) : undefined); if (!q) return; if (!this.shocks.includes(q)) this.shocks.push(q); q.of = s; q.lay(s.f.to, this.o.heightAt); } q.update(b, far, windX, windZ);
+  }
+  private puffed(off: number): void { const { windX, windZ } = this.o.wind(); this.dust?.update(this.t, windX * 0.8, windZ * 0.8); if (this.smoke) { if (off < CLOSE + 600) this.smoke.smoke.update(this.t, windX * 0.7, windZ * 0.7); else this.smoke.smoke.mesh.visible = false; } }
+  /** the blast out of the back of the tube, down on the gravel and off every way there is */
   private blow(s: Shot, a: number, dt: number): void {
-    const w = STANDS.yaw + aimFor(s.f.to[0], s.f.to[2]), bx = -Math.sin(w), bz = -Math.cos(w), r = Math.random, m = this.o.mobile, hard = a < 0.5 ? 1 : 1 - (a - 0.5) / 0.5, hx = s.f.from[0] + bx * 5.4, hz = s.f.from[2] + bz * 5.4; this.owed += dt * (m ? 110 : 280) * hard;
-    while (this.owed >= 1) { this.owed--; const sp = (r() + r() - 1) * 1.4, c = Math.cos(sp), q = Math.sin(sp), on = (7 + 20 * r()) * (0.45 + 0.55 * c), dx = bx * c - bz * q, dz = bz * c + bx * q; this.smoke!.puff(hx + dx * r() * 3, BASE.y + 0.4 + r() * 1.5, hz + dz * r() * 3, dx * on, 0.5 + r() * 3 + on * 0.09, dz * on, 1.5 + r() * 1.6, 12 + r() * 20, this.t); }
+    const w = STANDS.yaw + aimFor(s.f.to[0], s.f.to[2]), bx = -Math.sin(w), bz = -Math.cos(w), c = Math.cos(this.lift.at), [x, y, z] = s.f.from;
+    this.smoke!.blow({ x: STANDS.x, y: BASE.y, z: STANDS.z, hx: x + bx * 5.4, hz: z + bz * 5.4, bx, bz, k: 0.62 }, a, dt, this.t, [x - bx * c * 2, y + Math.sin(this.lift.at) * 2, z - bz * c * 2]);
   }
   /** the rocket: a long olive body with a pointed nose, small fins behind it, folded out as it leaves, and four little ones at the nose; nose +y */
   private body(): THREE.Object3D {
@@ -169,4 +179,4 @@ export class Himars {
     const m = this.rocket.clone(); this.group.add(m); return m;
   }
 }
-const DUSTY = [1.45, 1.32, 1.12] as const, FLAME = new THREE.Color(1.0, 0.5, 0.2);
+const FLAME = new THREE.Color(1.0, 0.5, 0.2);

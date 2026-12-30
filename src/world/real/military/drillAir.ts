@@ -25,7 +25,7 @@ const HAZE = /* glsl */ `
     return exp(-tau * tau / (tau + 0.25));
   }
   float grain() { return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }`;
-const FIRE = "vec3(1.0, 0.52, 0.2)";
+const FIRE = "vec3(1.0, 0.45, 0.13)";
 const shared = () => ({ ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uNoise: ENV.cloudNoise, uDir: ENV.lightDir, uSun: ENV.lightCol, uSky: ENV.lightSky, uFar: { value: 5000 } });
 
 /** What a trail can be asked to be; as it comes it's the Patriot's. */
@@ -37,7 +37,7 @@ export interface TrailLook {
   /** how long after its motor's out it still leaves a wisp, s (2.4) */ coast?: number;
   /** how far behind its middle its nozzle is, m (2.6) */ tail?: number;
 }
-const LASTS = 64;
+const LASTS = 100;
 /** how the air moves the smoke: a layer goes faster and another way than the one under it, and turns it over on itself, wide and slow, then smaller and quicker */
 const CARRIED = /* glsl */ `
   vec3 carried(vec3 c, float s, float age) {
@@ -70,10 +70,12 @@ export class Trail {
           float off = length(c - uHead.xyz), up = 1.0 + max(c.y, 0.0) / 5200.0;
           vec3 to0 = carried(c, s, age), on = carried(c + d * 6.0, s + 6.0, max(0.0, age - 0.01)); c += to0; d = normalize(d * 6.0 + (on - to0));
           // out of the nozzle as wide as that is, blown out many times over within a second, and from then on by the air's own turning
-          float r = (0.55 + 4.3 * (1.0 - exp(-age / 0.32)) + 6.0 * (1.0 - exp(-age / 7.0)) + 0.36 * age) * up * uWide;
+          float r = (0.55 + 5.2 * (1.0 - exp(-age / 0.3)) + 10.0 * (1.0 - exp(-age / 6.0)) + 0.5 * age + 7.0 * exp(-s / 70.0) * (1.0 - exp(-age / 1.6))) * up * uWide;
+          // (never as thick in one place as in the next: it swells and narrows, more as it ages)
+          r *= 1.0 + min(1.0, age * 0.7) * (0.17 * sin(s * 0.047 + 1.3) + 0.13 * sin(s * 0.0193 + 4.0) + 0.1 * sin(s * 0.113 + 0.4) + 0.06 * sin(s * 0.271 + 2.2));
           vec3 to = cameraPosition - c, side = cross(d, to); float l = length(side); side = l > 1e-3 ? side / l : vec3(1.0, 0.0, 0.0);
-          float wide = max(r, length(to) * 0.0007), weak = mix(1.0, 0.16, smoothstep(uOut.x - 0.3, uOut.x + 0.12, born)) * (1.0 - smoothstep(uOut.x + 0.3, uOut.x + uOut.y, born));
-          vThin = vec2(r / wide, weak * smoothstep(uTail, uTail + 1.6, off)); vC = c; vDir = d; vP = c + side * aEdge * wide * 1.2; vK = vec4(wide, age, s, max(0.0, off - uTail));
+          float wide = max(r, length(to) * 0.0013), weak = mix(1.0, 0.16, smoothstep(uOut.x - 0.3, uOut.x + 0.12, born)) * (1.0 - smoothstep(uOut.x + 0.3, uOut.x + uOut.y, born));
+          vThin = vec2(pow(r / wide, 0.6), weak * (0.12 * smoothstep(uTail, uTail + 1.6, off) + 0.88 * smoothstep(uTail + 7.0, uTail + 24.0, off))); vC = c; vDir = d; vP = c + side * aEdge * wide * 1.2; vK = vec4(wide, age, s, max(0.0, off - uTail));
           gl_Position = seen(vP);
         }`,
       fragmentShader: /* glsl */ `
@@ -87,15 +89,15 @@ export class Trail {
           float half_ = min(sqrt(h) / a, 3.0 * R), mid = -b / a, st = 2.0 * half_ / float(STEPS), t = mid - half_ + st * (0.5 + 0.7 * (grain() - 0.5));
           vec3 e1 = normalize(cross(d, vec3(0.31, 0.13, 0.94))), e2 = cross(d, e1); float dot_ = length(vP - cameraPosition) * 0.0012 / R, coarse = smoothstep(0.16, 0.9, dot_), fine = max(coarse, smoothstep(0.03, 0.2, dot_));
           float torn = smoothstep(9.0, ${(last * 0.9).toFixed(1)}, age), old = exp(-age / ${(last * 0.5).toFixed(1)}) * (1.0 - smoothstep(${(last * 0.6).toFixed(1)}, ${last.toFixed(1)}, age));
-          float thick = 8.5 * uThick * vThin.y * old * pow(1.0 / (1.0 + age * 0.13), 0.8) * smoothstep(0.0, 9.0, vK.z) / R, keep = 1.0; vec3 sum = vec3(0.0);
-          float mu = dot(rd, uDir), fore = 0.32 / pow(1.36 - 1.2 * mu, 1.5), glow = uBurn * (exp(-vK.w / 7.0) * 9.0 + exp(-vK.w / 30.0) * 0.6), grown = smoothstep(6.0, 17.0, R), young = 1.0 - smoothstep(2.2, 6.0, R);
+          float thick = 13.0 * uThick * vThin.y * old * pow(1.0 / (1.0 + age * 0.13), 0.8) * smoothstep(0.0, 9.0, vK.z) / R, keep = 1.0; vec3 sum = vec3(0.0);
+          float mu = dot(rd, uDir), fore = 0.32 / pow(1.36 - 1.2 * mu, 1.5), glow = uBurn * (exp(-vK.w / 8.0) * 3.2 + exp(-vK.w / 34.0) * 0.8), grown = smoothstep(6.0, 17.0, R), young = 1.0 - smoothstep(2.2, 6.0, R);
           for (int i = 0; i < STEPS; i++, t += st) {
             vec3 x = o + rd * t; float ax = dot(x, d); vec3 r = x - d * ax; float q = dot(r, r) / (R * R); if (q >= 1.0) continue;
             // (billows about as long as it's wide: small ones while it's young, and larger as it spreads)
-            float along = vK.z + ax; vec3 e = vec3(dot(r, e1), dot(r, e2), 0.0) / R; vec3 n1 = vec3(e.xy * 0.26, along / 27.0 - age * 0.012), n0 = vec3(e.xy * 0.24 + 0.7, along / 9.5 - age * 0.05), n2 = vec3(e.yx * 0.23 + 0.4, along / 74.0 + age * 0.004);
+            float along = vK.z + ax; vec3 e = vec3(dot(r, e1), dot(r, e2), 0.0) / R; along += 4.0 * sin(along * 0.043) + 9.0 * sin(along * 0.0137 + 2.0); vec3 n1 = vec3(e.xy * 0.33, along / 31.0 - age * 0.012), n0 = vec3(e.xy * 0.3 + 0.7, along / 9.5 - age * 0.05), n2 = vec3(e.yx * 0.34 + 0.4, along / 74.0 + age * 0.004);
             float big = mix(mix(smoothstep(0.36, 0.84, texture(uNoise, n1).r), smoothstep(0.36, 0.84, texture(uNoise, n2).r), grown), 0.6, coarse), small = mix(texture(uNoise, mix(n1, n2, grown) * 3.1 + 0.3).g, 0.6, fine);
             if (young > 0.01) big = mix(big, mix(smoothstep(0.36, 0.84, texture(uNoise, n0).r), 0.6, coarse), young);
-            float full = 1.0 - q, m = max(0.0, full * (1.75 - 0.35 * torn) - (1.0 - big) * (1.12 + 0.75 * torn) - (1.0 - small) * (0.42 + 0.3 * torn)); if (m <= 0.0) continue;
+            float full = 1.0 - q, m = max(0.0, full * (1.85 - 0.25 * torn) - (1.0 - big) * (1.2 + 0.4 * torn) - (1.0 - small) * (0.62 + 0.18 * torn)); if (m <= 0.0) continue;
             // (what's between it and the sun: more of the smoke, the further round it is from it)
             float in_ = max(0.0, 0.66 - 0.72 * dot(r, uDir) / R) * full + m * 0.5, lit = exp(-in_ * 2.5 * (0.25 + 0.75 * old)), a1 = 1.0 - exp(-m * thick * st), up = r.y / R;
             vec3 light = uSun * (0.98 * lit * (0.76 + fore) + 0.1) + uSky * (0.42 + 0.3 * lit + 0.16 * up) + uSun * vec3(1.0, 0.82, 0.6) * 0.05 * max(0.0, -up) + ${FIRE} * glow * (0.35 + full);
@@ -136,29 +138,30 @@ const BALL = 48;
 export class Burst {
   readonly mesh: THREE.Mesh; private readonly u; private was = Infinity;
   constructor(parent: THREE.Object3D, mobile: boolean) {
-    this.u = { ...shared(), uT: { value: 0 }, uAt: { value: new THREE.Vector3() }, uR: { value: 1 }, uSeed: { value: new THREE.Vector3() } };
+    this.u = { ...shared(), uT: { value: 0 }, uAt: { value: new THREE.Vector3() }, uR: { value: 1 }, uCools: { value: 0.6 }, uSeed: { value: new THREE.Vector3() } };
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      uniforms: this.u, transparent: true, depthWrite: false, fog: true, defines: { STEPS: mobile ? 9 : 24 },
+      uniforms: this.u, transparent: true, depthWrite: false, fog: true, defines: { STEPS: mobile ? 12 : 40 },
       vertexShader: /* glsl */ `
         uniform vec3 uAt; uniform float uR; varying vec3 vP;
         ${NEARER}
         void main() { vec3 x = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), y = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); vP = uAt + (x * position.x + y * position.y) * uR * 1.08; gl_Position = seen(vP); }`,
       fragmentShader: /* glsl */ `
         precision highp sampler3D;
-        uniform sampler3D uNoise; uniform vec3 uDir, uSun, uSky, uAt, uSeed; uniform float uT, uR; varying vec3 vP;
+        uniform sampler3D uNoise; uniform vec3 uDir, uSun, uSky, uAt, uSeed; uniform float uT, uR, uCools; varying vec3 vP;
         ${HAZE}
         void main() {
           vec3 rd = normalize(vP - cameraPosition), o = vP - uAt; float b = dot(o, rd), h = b * b - dot(o, o) + uR * uR; if (h <= 0.0) discard;
-          float st = 2.0 * sqrt(h) / float(STEPS), t = -b - sqrt(h) + st * (0.5 + 0.7 * (grain() - 0.5)), keep = 1.0, hot = exp(-uT * 2.1), torn = smoothstep(3.0, 30.0, uT), old = exp(-uT / 18.0) * (1.0 - smoothstep(${(BALL - 16).toFixed(1)}, ${BALL.toFixed(1)}, uT)); vec3 sum = vec3(0.0);
+          float st = 2.0 * sqrt(h) / float(STEPS), t = -b - sqrt(h) + st * (0.5 + 0.7 * (grain() - 0.5)), keep = 1.0, hot = exp(-uT * uCools), torn = smoothstep(3.0, 30.0, uT), old = exp(-uT / 18.0) * (1.0 - smoothstep(${(BALL - 16).toFixed(1)}, ${BALL.toFixed(1)}, uT)); vec3 sum = vec3(0.0);
           float mu = dot(rd, uDir), fore = 0.32 / pow(1.36 - 1.2 * mu, 1.5), coarse = smoothstep(0.1, 0.6, length(vP - cameraPosition) * 0.0012 / uR);
           for (int i = 0; i < STEPS; i++, t += st) {
             vec3 x = (o + rd * t) / uR; float l = length(x); if (l >= 1.0) continue; vec3 w = x / max(l, 1e-3);
             // (how far it was thrown that way; billows, turning outward as it slows)
-            float reach = 0.42 + 0.62 * smoothstep(0.38, 0.8, texture(uNoise, w * 0.21 + uSeed).r); if (l >= reach) continue; float q = l / reach;
-            vec3 n = x * 0.62 - w * log(1.0 + uT * 2.0) * 0.022 + uSeed.zxy; float big = smoothstep(0.36, 0.84, texture(uNoise, n).r), small = mix(texture(uNoise, n * 2.9 + 0.2).g, 0.6, coarse), m = max(0.0, (1.0 - q * q) * (1.9 - 0.5 * torn) - (1.0 - big) * (1.35 + 0.6 * torn) - (1.0 - small) * (0.5 + 0.35 * torn)); if (m <= 0.0) continue;
-            float lit = exp(-(max(0.0, 0.62 - 0.75 * dot(x, uDir) / reach) * (1.0 - q * q) + m * 0.55) * 2.3 * (0.3 + 0.7 * old)), a1 = 1.0 - exp(-m * 7.5 * old * st / uR), soot = mix(0.36, 0.8, smoothstep(0.1, 0.85, q + 0.25 * torn));
-            float fire = hot * smoothstep(0.95, 0.15, q + (big - 0.5) * 0.7);
-            sum += keep * a1 * ((uSun * (0.95 * lit * (0.75 + fore) + 0.1) + uSky * (0.42 + 0.34 * lit + 0.14 * w.y)) * soot * vec3(1.0, 0.975, 0.95) + mix(vec3(1.0, 0.26, 0.05), vec3(1.0, 0.7, 0.36), fire) * fire * 15.0); keep *= 1.0 - a1; if (keep < 0.03) break;
+            float reach = 0.4 + 0.36 * smoothstep(0.38, 0.8, texture(uNoise, w * 0.31 + uSeed).r) + 0.26 * smoothstep(0.35, 0.85, texture(uNoise, w * 0.83 + uSeed.yzx).r); if (l >= reach) continue; float q = l / reach;
+            vec3 n = x * 0.95 - w * log(1.0 + uT * 2.0) * 0.05 + uSeed.zxy; float big = smoothstep(0.36, 0.84, texture(uNoise, n).r), small = mix(texture(uNoise, n * 2.9 + 0.2).g, 0.6, coarse), m = max(0.0, (1.0 - q * q) * (2.3 - 0.6 * torn) - (1.0 - big) * (1.5 + 0.5 * torn) - (1.0 - small) * (0.75 + 0.25 * torn)); if (m <= 0.0) continue;
+            float lit = exp(-(max(0.0, 0.62 - 0.75 * dot(x, uDir) / reach) * (1.0 - q * q) + m * 0.55) * 2.3 * (0.3 + 0.7 * old)), a1 = 1.0 - exp(-m * 19.0 * old * st / uR), soot = mix(0.2, 0.78, smoothstep(0.25, 1.0, q * 0.75 + 0.45 * torn));
+            // (the fire's in the folds: where the smoke's thin over it, it shows; it goes out from the outside in)
+            float fire = hot * smoothstep(0.62, 0.0, m * 0.3 + q * 0.34 + (1.0 - hot) * 0.36);
+            sum += keep * a1 * ((uSun * (0.95 * lit * (0.75 + fore) + 0.1) + uSky * (0.42 + 0.34 * lit + 0.14 * w.y)) * soot * vec3(1.0, 0.975, 0.95) + mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.62, 0.24), fire * fire) * fire * fire * (9.0 + 26.0 * exp(-uT * 9.0))); keep *= 1.0 - a1; if (keep < 0.03) break;
           }
           float al = 1.0 - keep; if (al < 0.004) discard;
           gl_FragColor = vec4(sum / al, al * through(vP - cameraPosition));
@@ -168,11 +171,13 @@ export class Burst {
     }));
     this.mesh.name = "missile's burst"; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 6; parent.add(this.mesh);
   }
-  update(x: number, y: number, z: number, t: number, windX: number, windZ: number, far: number): void {
+  /** `size`: how big a one (1: a Patriot's) */
+  update(x: number, y: number, z: number, t: number, windX: number, windZ: number, far: number, size = 1, cools = 0.6): void {
+    this.u.uCools.value = cools;
     // (each one a shape of its own)
     if (t < this.was) this.u.uSeed.value.set((x * 0.0137) % 1, (y * 0.0171) % 1, (z * 0.0119) % 1); this.was = t;
     this.mesh.visible = t >= 0 && t < BALL; if (!this.mesh.visible) return; const k = t * (0.7 + y / 3500);
-    this.u.uAt.value.set(x + windX * k, y - Math.min(t * 0.4, 9), z + windZ * k); this.u.uR.value = 26 + 150 * (1 - Math.exp(-t * 8)) + 26 * Math.sqrt(t); this.u.uT.value = t; this.u.uFar.value = far;
+    this.u.uAt.value.set(x + windX * k, y - Math.min(t * 0.4, 9) * size, z + windZ * k); this.u.uR.value = size * (22 + 225 * (1 - Math.exp(-t * 6.5)) + 42 * Math.sqrt(t)); this.u.uT.value = t; this.u.uFar.value = far;
   }
   hide(): void { this.mesh.visible = false; this.was = Infinity; }
 }
@@ -184,7 +189,7 @@ export class Bits {
   constructor(parent: THREE.Object3D, mobile: boolean) {
     const many = mobile ? 12 : 34, long = mobile ? 12 : 22, g = new THREE.BufferGeometry(), at: number[] = [], vel: number[] = [], ix: number[] = []; let s = 91; const r = () => (s = (s * 48271) % 2147483647) / 2147483647;
     for (let i = 0; i < many; i++) {
-      const y = r() * 2 - 1, a = r() * 2 * Math.PI, h = Math.sqrt(1 - y * y), v = 45 + 230 * r() ** 1.8, w = [h * Math.cos(a) * v, y * v, h * Math.sin(a) * v, 0.3 + r() * 0.75];
+      const y = r() * 2 - 1, a = r() * 2 * Math.PI, h = Math.sqrt(1 - y * y), v = 40 + 190 * r() ** 1.6, w = [h * Math.cos(a) * v, y * v, h * Math.sin(a) * v, 0.3 + r() * 0.75];
       for (let k = 0; k <= long; k++) { const o = at.length / 3; at.push(-1, k / long, i, 1, k / long, i); vel.push(...w, ...w); if (k < long) ix.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
     }
     g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("aVel", new THREE.Float32BufferAttribute(vel, 4)); g.setIndex(ix);
@@ -197,8 +202,8 @@ export class Bits {
         vec3 gone(float t) { float k = aVel.w, e = (1.0 - exp(-k * t)) / k; vec3 p = (aVel.xyz + uWay) * e; p.y -= 9.81 / k * (t - e); return p; }
         void main() {
           // from where it is back to where it was a little while ago
-          float back = min(uT, 2.6) * position.y, t = max(0.0, uT - back); vec3 c = uAt + gone(t) + uWind * back, d = gone(t + 0.05) - gone(max(0.0, t - 0.05)), to = cameraPosition - c, side = normalize(cross(d, to) + vec3(1e-4, 0.0, 0.0));
-          float r = 0.5 + 3.4 * back, w = max(r, length(to) * 0.0009); vA = vec2(r / w * (1.0 - smoothstep(0.55, 1.0, position.y)) * (1.0 - smoothstep(${(FALLS - 5).toFixed(1)}, ${FALLS.toFixed(1)}, uT)) * exp(-back * 0.7), exp(-back * 5.0) * exp(-uT * 0.75)); vQ = vec3(position.x, position.y * min(uT, 2.6) * 3.0, position.z * 7.31); vP = c + side * position.x * w; gl_Position = seen(vP);
+          float back = min(uT, 3.6) * position.y, t = max(0.0, uT - back); vec3 c = uAt + gone(t) + uWind * back, d = gone(t + 0.05) - gone(max(0.0, t - 0.05)), to = cameraPosition - c, side = normalize(cross(d, to) + vec3(1e-4, 0.0, 0.0));
+          float r = 0.6 + 5.0 * back, w = max(r, length(to) * 0.0009); vA = vec2(r / w * (1.0 - smoothstep(0.55, 1.0, position.y)) * (1.0 - smoothstep(${(FALLS - 5).toFixed(1)}, ${FALLS.toFixed(1)}, uT)) * exp(-back * 0.7), exp(-back * 5.0) * exp(-uT * 0.75)); vQ = vec3(position.x, position.y * min(uT, 3.6) * 3.0, position.z * 7.31); vP = c + side * position.x * w; gl_Position = seen(vP);
         }`,
       fragmentShader: /* glsl */ `
         precision highp sampler3D;
@@ -270,11 +275,11 @@ export class Grit {
 }
 const SIZE = new THREE.Vector2();
 
-/** What shines: added to what's behind it, all in one go. A `star` faces you; a `flame` lies along its way; a `pool` is light on the ground. */
-export type Glow = "star" | "flame" | "pool";
-const MOST = 16;
+/** What shines: added to what's behind it, all in one go. A `ring` is the shock of a burst, a thin shell of air seen edge on; a `star` faces you; a `flame` lies along its way; a `pool` is light on the ground. */
+export type Glow = "star" | "flame" | "pool" | "ring";
+const MOST = 40;
 export class Glows {
-  readonly mesh: THREE.Mesh; private readonly at: THREE.InstancedBufferAttribute; private readonly way: THREE.InstancedBufferAttribute; private readonly col: THREE.InstancedBufferAttribute; private readonly g = new THREE.InstancedBufferGeometry(); private n = 0; private readonly u = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uFar: { value: 5000 } };
+  readonly mesh: THREE.Mesh; private readonly at: THREE.InstancedBufferAttribute; private readonly way: THREE.InstancedBufferAttribute; private readonly col: THREE.InstancedBufferAttribute; private readonly g = new THREE.InstancedBufferGeometry(); private n = 0; private readonly u = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uFar: { value: 5000 }, uTime: { value: 0 } };
   constructor(parent: THREE.Object3D) {
     this.g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); this.g.setIndex([0, 1, 2, 0, 2, 3]);
     const a = (k: string) => { const b = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4); b.setUsage(THREE.DynamicDrawUsage); this.g.setAttribute(k, b); return b; }; this.at = a("iAt"); this.way = a("iWay"); this.col = a("iCol");
@@ -285,13 +290,13 @@ export class Glows {
         ${NEARER}
         void main() {
           vQ = position.xy; vCol = iCol; vec3 to = cameraPosition - iAt.xyz; float far = length(to); vec3 x = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), y = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-          if (iCol.w < 0.5) { float r = max(iAt.w, far * 0.0035); vCol.rgb *= min(1.0, iAt.w / r * 2.2); vP = iAt.xyz + (x * position.x + y * position.y) * r; }
+          if (iCol.w < 0.5 || iCol.w > 2.5) { float r = max(iAt.w, far * 0.0065); vCol.rgb *= iCol.w > 2.5 ? 1.0 : min(1.0, iAt.w / r * 4.0); vP = iAt.xyz + (x * position.x + y * position.y) * r; }
           else if (iCol.w < 1.5) { vec3 s = cross(iWay.xyz, to); s /= max(length(s), 1e-3); float w = max(iAt.w, far * 0.0009); vP = iAt.xyz + s * position.x * w - iWay.xyz * (position.y * 0.5 + 0.42) * iWay.w; }
           else vP = iAt.xyz + vec3(position.x, 0.0, position.y) * iAt.w;
           gl_Position = seen(vP);
         }`,
       fragmentShader: /* glsl */ `
-        varying vec2 vQ; varying vec4 vCol; varying vec3 vP;
+        varying vec2 vQ; varying vec4 vCol; varying vec3 vP; uniform float uTime;
         ${HAZE}
         void main() {
           float r = dot(vQ, vQ), a;
@@ -299,12 +304,15 @@ export class Glows {
           else if (vCol.w < 1.5) {
             // the jet: squeezed and let out again and again as it leaves faster than sound, brightest where it's squeezed; then it frays out
             float t = vQ.y * 0.5 + 0.5, beat = cos(t * 34.0) * (1.0 - smoothstep(0.1, 0.6, t)), w = (0.36 + 0.2 * smoothstep(0.0, 0.3, t) - 0.38 * smoothstep(0.35, 1.0, t) - 0.1 * beat) * smoothstep(-0.02, 0.02, t);
-            float x = vQ.x / max(w, 0.02), core = exp(-x * x * 5.0), hull = exp(-x * x * 1.7); a = (core * (0.75 + 1.7 * max(0.0, beat)) + hull * 0.42) * pow(1.0 - t, 1.4) * smoothstep(0.0, 0.015, t);
-            gl_FragColor = vec4(mix(vCol.rgb * vec3(1.0, 0.7, 0.45), vec3(vCol.r, vCol.r * 0.93, vCol.r * 0.82), core * (1.0 - t)) * a * through(vP - cameraPosition), 1.0);
+            float x = vQ.x / max(w, 0.02), core = exp(-x * x * 5.0), hull = exp(-x * x * 1.7); a = 1.0;
+            float torn = 0.72 + 0.28 * sin(t * 23.0 - uTime * 61.0 + sin(vQ.x * 3.0) * 1.5) * sin(t * 11.0 - uTime * 37.0), on = pow(1.0 - t, 1.25) * smoothstep(0.0, 0.015, t);
+            vec3 c = vec3(1.0, 0.3, 0.05) * hull * 0.75 * torn + vec3(1.0, 0.58, 0.16) * core * 0.95 * torn + vec3(1.0, 0.9, 0.66) * exp(-x * x * 11.0) * (0.55 + 2.1 * max(0.0, beat)) * (1.0 - smoothstep(0.25, 0.8, t));
+            gl_FragColor = vec4(c * vCol.r * on * a * through(vP - cameraPosition), 1.0);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
             return;
           }
+          else if (vCol.w > 2.5) { if (r > 1.0) discard; float q = sqrt(r); a = smoothstep(0.86, 0.985, q) * smoothstep(1.0, 0.985, q) + 0.05 * q * q; }
           else { if (r > 1.0) discard; a = pow(1.0 - r, 2.0) / (1.0 + 14.0 * r); }
           gl_FragColor = vec4(vCol.rgb * a * through(vP - cameraPosition), 1.0);
           #include <tonemapping_fragment>
@@ -313,10 +321,66 @@ export class Glows {
     }));
     this.mesh.name = "missiles' light"; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 7; parent.add(this.mesh);
   }
-  begin(far: number): void { this.n = 0; this.u.uFar.value = far; }
+  begin(far: number): void { this.n = 0; this.u.uTime.value = performance.now() / 1000 % 1000; this.u.uFar.value = far; }
   add(kind: Glow, x: number, y: number, z: number, size: number, bright: number, warm = 0, way?: THREE.Vector3, long = 0): void {
     if (this.n >= MOST || bright < 0.004) return; const i = this.n++; this.at.setXYZW(i, x, y, z, size); if (way) this.way.setXYZW(i, way.x, way.y, way.z, long);
-    this.col.setXYZW(i, bright, bright * (0.84 - 0.3 * warm), bright * (0.62 - 0.46 * warm), kind === "star" ? 0 : kind === "flame" ? 1 : 2);
+    this.col.setXYZW(i, bright, bright * (0.84 - 0.3 * warm), bright * (0.62 - 0.46 * warm), kind === "star" ? 0 : kind === "flame" ? 1 : kind === "pool" ? 2 : 3);
   }
   done(): void { this.mesh.visible = this.n > 0; this.g.instanceCount = this.n; if (this.n) this.at.needsUpdate = this.way.needsUpdate = this.col.needsUpdate = true; }
+}
+
+/**
+ * A motor burning, seen from `off` m: its fuel's flame, long and pulsing, and hardly any glare about it; only from so far off that the
+ * flame's too small to see is there a point of light in its place.
+ */
+export function burning(g: Glows, x: number, y: number, z: number, way: THREE.Vector3, wide: number, long: number, how: number, off: number, night: number): void {
+  const away = THREE.MathUtils.smoothstep(off, 250, 1800);
+  g.add("flame", x, y, z, wide, 2.3 * how, 0.5, way, long);
+  if (night < 0.5) g.add("flame", x, y, z, wide * 0.8, 1.6 * how * (1 - night), 0.5, way, long * 0.8);
+  g.add("star", x - way.x * 1.2, y - way.y * 1.2, z - way.z * 1.2, 1.6 + 4 * night + 9 * away, (0.35 + 0.25 * night + (1.7 + 1.6 * night) * away) * how, 0.6);
+  if (night > 0.05) g.add("star", x - way.x * 4, y - way.y * 4, z - way.z * 4, 26 + 40 * away, 0.22 * night * how, 0.8);
+}
+
+/** The blow of a thing going off on the ground: a low wall of sand it tears up, running out every way as fast as the blow does, slower and thinner the further it's got; laid over the ground as it lies. */
+export class Shock {
+  static readonly LASTS = 7; readonly mesh: THREE.Mesh; private readonly u; private readonly n: number; of: unknown = null; done = true; private static readonly REACH = 620;
+  constructor(parent: THREE.Object3D, mobile: boolean) {
+    const N = this.n = mobile ? 48 : 96, g = new THREE.BufferGeometry(), at: number[] = [], ix: number[] = [], R = 5;
+    for (let i = 0; i <= N; i++) for (let k = 0; k < R; k++) { at.push(i / N * 2 * Math.PI, k / (R - 1), 0); if (i < N && k < R - 1) { const a = i * R + k, b = a + R; ix.push(a, b, a + 1, b, b + 1, a + 1); } }
+    g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("aHigh", new THREE.BufferAttribute(new Float32Array((N + 1) * R * 4), 4)); g.setIndex(ix);
+    this.u = { ...shared(), uT: { value: 0 }, uAt: { value: new THREE.Vector3() }, uWind: { value: new THREE.Vector3() } };
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
+      vertexShader: /* glsl */ `
+        attribute vec4 aHigh; uniform vec3 uAt, uWind; uniform float uT; varying vec3 vP, vQ; varying float vA;
+        ${NEARER}
+        void main() {
+          float r = ${Shock.REACH.toFixed(1)} * (1.0 - exp(-uT * 0.95)) + 14.0, k = r / ${Shock.REACH.toFixed(1)} * 4.0, up = position.y;
+          float ground = k < 1.0 ? mix(uAt.y, aHigh.x, k) : k < 2.0 ? mix(aHigh.x, aHigh.y, k - 1.0) : k < 3.0 ? mix(aHigh.y, aHigh.z, k - 2.0) : mix(aHigh.z, aHigh.w, min(1.0, k - 3.0));
+          // (it leans the way it runs, and curls back at the top)
+          float high = (7.0 + 15.0 * (1.0 - exp(-uT * 1.6)) + 1.2 * uT) * (1.0 + 0.25 * sin(position.x * 9.0) + 0.15 * sin(position.x * 23.0 + 1.0)), out_ = r + high * (0.55 * sin(up * 2.6) - 0.75 * up * up);
+          vec3 w = vec3(sin(position.x), 0.0, cos(position.x)); vP = vec3(uAt.x, ground - 2.5, uAt.z) + w * out_ + vec3(0.0, high * up, 0.0) + uWind * uT * 0.6; vQ = vec3(position.x * r * 0.03, up * high * 0.045, r * 0.012); vA = up; gl_Position = seen(vP);
+        }`,
+      fragmentShader: /* glsl */ `
+        precision highp sampler3D;
+        uniform sampler3D uNoise; uniform vec3 uSun, uSky; uniform float uT; varying vec3 vP, vQ; varying float vA;
+        ${HAZE}
+        void main() {
+          float big = texture(uNoise, vQ * 0.32).r, small = texture(uNoise, vQ * 1.1 + 0.3).g, a = smoothstep(0.25, 0.8, big * 0.75 + small * 0.4 - vA * 0.55 + 0.12) * (1.0 - smoothstep(0.55, 1.0, vA));
+          a *= 0.85 * exp(-uT * 0.42) * (1.0 - smoothstep(${(Shock.LASTS - 2).toFixed(1)}, ${Shock.LASTS.toFixed(1)}, uT)) * smoothstep(1.0, 9.0, length(vP - cameraPosition)); if (a < 0.004) discard;
+          gl_FragColor = vec4((uSun * (0.45 + 0.6 * small) + uSky * 0.6) * vec3(0.9, 0.7, 0.48), a * through(vP - cameraPosition));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.mesh.name = "a blast's wave"; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 5; parent.add(this.mesh);
+  }
+  /** a new one, from there, over that ground */
+  lay(at: readonly [number, number, number], heightAt: (x: number, z: number) => number): void {
+    const H = this.mesh.geometry.getAttribute("aHigh") as THREE.BufferAttribute, R = H.count / (this.n + 1); this.u.uAt.value.set(...at);
+    for (let i = 0; i <= this.n; i++) { const t = i / this.n * 2 * Math.PI, h = [1, 2, 3, 4].map(k => { const r = Shock.REACH * k / 4, y = heightAt(at[0] + Math.sin(t) * r, at[2] + Math.cos(t) * r); return Number.isFinite(y) ? y : at[1]; }); for (let k = 0; k < R; k++) H.setXYZW(i * R + k, h[0]!, h[1]!, h[2]!, h[3]!); }
+    H.needsUpdate = true; this.done = false;
+  }
+  update(t: number, far: number, windX: number, windZ: number): void { this.mesh.visible = t >= 0 && t < Shock.LASTS; this.done = t >= Shock.LASTS - 0.2; this.u.uT.value = t; this.u.uFar.value = far; this.u.uWind.value.set(windX, 0, windZ); }
+  hide(): void { this.mesh.visible = false; this.done = true; this.of = null; }
 }

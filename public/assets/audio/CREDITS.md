@@ -52,6 +52,9 @@ themselves have been recorded under CC0: most are played by another car's engine
 | `bomber` | a B-52: its whine as it comes, its roar as it goes | "G11-24_B-52 Jet Fly By.wav" (<https://freesound.org/s/437930/>) by craigsmith |
 | `cockpit` | a jet from inside | "G10-07-Constant Jet Noise - Interior.wav" (<https://freesound.org/s/437922/>) by craigsmith |
 | `thunder` | thunder close by | "Thunderclap" (<https://freesound.org/s/534023/>) by Fission9 |
+| `rocket-launch` | a rocket leaving (over the Patriots' and the HIMARS' own noise) | "Rocket Launch.flac" (<https://freesound.org/s/182794/>) by qubodup |
+| `rocket-motor` | a large rocket motor burning | "Large Rocket Engine" (<https://freesound.org/s/237974/>) by Zovex |
+| `blast` | an explosion | "Real explosions Real gunshots.wav" (<https://freesound.org/s/262436/>) by The_Sound_Side |
 | `thunder` | thunder further off | "210828 Thunder, two big claps" (<https://freesound.org/s/585151/>) by TRP |
 
 Modified: taken from Freesound's 128 kbps preview of each, mixed to mono, filtered, levelled, cut and

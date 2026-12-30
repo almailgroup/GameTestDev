@@ -13,7 +13,7 @@ import { bangCut, bangLoud, crackHeard, leftAt, sirenAt, sirenLoud, SOUND, where
  * the crackle of thousands of small shocks, each a hard edge and a slow way back, which is what makes a rocket sound torn. Where it comes
  * at you faster than sound the first you hear of it is its crack. The launcher's pumps and gears are heard as they work, close by.
  */
-export interface Bang { /** s into the drill */ t: number; x: number; y: number; z: number; what: "launch" | "burst" }
+export interface Bang { /** s into the drill */ t: number; x: number; y: number; z: number; what: "launch" | "burst" | "hit" }
 export interface DrillHeard { /** which drill (a number of its own), and how far into it, s */ n: number; t: number; sirens: readonly { x: number; z: number }[]; fired: readonly { t: number; f: Flight }[]; bangs: readonly Bang[]; /** its motors and pumps, how hard they work, 0 … 1 */ works?: { x: number; y: number; z: number; turn: number; lift: number } }
 
 const RATE = 32000, LOW = 16000, TWO = Math.PI * 2;
@@ -47,52 +47,95 @@ export function* bangs(seed = 11): Generator<void, Samples, void> {
   return { crack, body, rumble, roar, blast, works };
 }
 
-interface Siren { osc: OscillatorNode[]; band: BiquadFilterNode; horn: BiquadFilterNode; gain: GainNode; pan: StereoPannerNode | null }
-interface Roar { src: AudioBufferSourceNode; cut: BiquadFilterNode; gain: GainNode; pan: StereoPannerNode | null }
+/** where you're listening from, and which way you're turned: forward and up */
+export interface Ear { x: number; y: number; z: number; fx: number; fy: number; fz: number; ux: number; uy: number; uz: number }
+/**
+ * A place things are heard from, all round you, above and behind as well: what's played into it is given to each ear as it'd get there
+ * (HRTF), and goes on being right as you turn and as it moves. How loud it is by distance is worked out by whoever plays it.
+ */
+export class Place {
+  readonly node: PannerNode | GainNode; x = 0; y = 0; z = 0;
+  constructor(private readonly ctx: BaseAudioContext, to: AudioNode, simple: boolean) {
+    if (!ctx.createPanner) { this.node = ctx.createGain(); this.node.connect(to); return; }
+    const p = ctx.createPanner(); p.panningModel = simple ? "equalpower" : "HRTF"; p.distanceModel = "linear"; p.rolloffFactor = 0; p.connect(to); this.node = p;
+  }
+  at(x: number, y: number, z: number): this { this.x = x; this.y = y; this.z = z; return this; }
+  /** (`now`: at once, not over a moment) */
+  hear(e: Ear, now = false): void {
+    const p = this.node; if (!("panningModel" in p)) return; const dx = this.x - e.x, dy = this.y - e.y, dz = this.z - e.z, d = Math.hypot(dx, dy, dz) || 1, rx = e.fy * e.uz - e.fz * e.uy, ry = e.fz * e.ux - e.fx * e.uz, rz = e.fx * e.uy - e.fy * e.ux;
+    // (right beside it, it's all round you)
+    const k = Math.min(1, d / 6) / d, X = (dx * rx + dy * ry + dz * rz) * k, Y = (dx * e.ux + dy * e.uy + dz * e.uz) * k, Z = -(dx * e.fx + dy * e.fy + dz * e.fz) * k - (d < 6 ? 0.05 : 0);
+    if (!p.positionX) { p.setPosition(X, Y, Z); return; } const t = this.ctx.currentTime;
+    for (const [q, v] of [[p.positionX, X], [p.positionY, Y], [p.positionZ, Z]] as const) if (now) q.value = v; else q.setTargetAtTime(v, t, 0.03);
+  }
+  end(): void { this.node.disconnect(); }
+}
+/** real recordings played along with what's worked out: public/assets/audio/ (tools/build-audio.mjs), fetched when there's a launch about */
+const FILES = { gone: "rocket-launch", motor: "rocket-motor", boom: "blast" } as const; type Taped = keyof typeof FILES;
+interface Siren { osc: OscillatorNode[]; band: BiquadFilterNode; horn: BiquadFilterNode; gain: GainNode; pan: Place }
+interface Roar { src: AudioBufferSourceNode; tape?: AudioBufferSourceNode; cut: BiquadFilterNode; gain: GainNode; pan: Place }
 export class DrillSound {
   /** (made once, for however many of these there are) */
   private static bufs: Record<keyof Samples, AudioBuffer> | null = null; private static making: Generator<void, Samples, void> | null = null;
+  private static tapes: Partial<Record<Taped, AudioBuffer>> = {}; private static asked = false; private readonly places: { p: Place; till: number }[] = [];
   private n = -1; private readonly rung = new Set<Bang>(); private sirens: Siren[] = []; private readonly roars = new Map<Flight, Roar>(); private readonly cracked = new Set<Flight>(); private works: Roar | null = null; private worked = false; private echo: GainNode | null = null; private wait = 0;
   /** for a look in the console: the last bang heard, how far off it was and how long after */
   last: { what: string; d: number; late: number; loud: number } | null = null;
   /** (everything goes through this: a launch close by is as loud as can be, not torn) */
   private readonly out: DynamicsCompressorNode; private on = false;
-  constructor(private readonly ctx: AudioContext, private readonly to: AudioNode) { const c = this.out = ctx.createDynamicsCompressor(); c.threshold.value = -9; c.knee.value = 6; c.ratio.value = 14; c.attack.value = 0.002; c.release.value = 0.3; }
+  constructor(private readonly ctx: AudioContext, private readonly to: AudioNode, private readonly simple = false, private readonly files = "", private readonly ext = "ogg") { const c = this.out = ctx.createDynamicsCompressor(); c.threshold.value = -9; c.knee.value = 6; c.ratio.value = 14; c.attack.value = 0.002; c.release.value = 0.3; }
 
-  /** Each frame; the ear at (x, y, z). */
-  update(dt: number, h: DrillHeard | null, x: number, y: number, z: number, panOf: (x: number, z: number) => number): void {
+  private fetchTapes(): void {
+    if (DrillSound.asked || !this.files) return; DrillSound.asked = true;
+    for (const k of Object.keys(FILES) as Taped[]) void fetch(`${this.files}${FILES[k]}.${this.ext}`).then(q => { if (!q.ok) throw new Error(String(q.status)); return q.arrayBuffer(); }).then(b => this.ctx.decodeAudioData(b)).then(b => { DrillSound.tapes[k] = b; }).catch(() => { /* (what's worked out is heard by itself) */ });
+  }
+  /** somewhere to play into for the next `long` s */
+  private place(e: Ear, x: number, y: number, z: number, long: number): Place { const p = new Place(this.ctx, this.out, this.simple).at(x, y, z); p.hear(e, true); this.places.push({ p, till: this.ctx.currentTime + long }); return p; }
+  /** … as far round from (x, y, z) as `turn`, on the level: what comes back off things */
+  private round(e: Ear, x: number, z: number, turn: number, long: number): Place { const dx = x - e.x, dz = z - e.z, c = Math.cos(turn), s = Math.sin(turn), d = Math.hypot(dx, dz) || 1; return this.place(e, e.x + (dx * c + dz * s) / d * 200, e.y + 12, e.z + (dz * c - dx * s) / d * 200, long); }
+
+  /** Each frame; from where you're listening. */
+  update(dt: number, h: DrillHeard | null, e: Ear): void {
+    const { x, y, z } = e; for (let i = this.places.length; i--;) if (this.places[i]!.till < this.ctx.currentTime) this.places.splice(i, 1)[0]!.p.end();
     if (!h) { if (this.n >= 0) this.stop(); else if (this.on) { this.out.disconnect(); this.on = false; } return; }
     if (!this.on) { this.out.connect(this.to); this.on = true; }
     if (h.n !== this.n) { this.stop(); this.n = h.n; }
-    if (!DrillSound.bufs) { DrillSound.making ??= bangs(); const t0 = performance.now(); let q = DrillSound.making.next(); while (!q.done && performance.now() - t0 < 1) q = DrillSound.making.next(); if (q.done) { const v = q.value, buf = (s: Float32Array, rate = RATE) => { const b = this.ctx.createBuffer(1, s.length, rate); b.copyToChannel(s as Float32Array<ArrayBuffer>, 0); return b; }; DrillSound.bufs = { crack: buf(v.crack), body: buf(v.body), rumble: buf(v.rumble, LOW), roar: buf(v.roar), blast: buf(v.blast), works: buf(v.works, LOW) }; } }
+    this.fetchTapes(); if (!DrillSound.bufs) { DrillSound.making ??= bangs(); const t0 = performance.now(); let q = DrillSound.making.next(); while (!q.done && performance.now() - t0 < 1) q = DrillSound.making.next(); if (q.done) { const v = q.value, buf = (s: Float32Array, rate = RATE) => { const b = this.ctx.createBuffer(1, s.length, rate); b.copyToChannel(s as Float32Array<ArrayBuffer>, 0); return b; }; DrillSound.bufs = { crack: buf(v.crack), body: buf(v.body), rumble: buf(v.rumble, LOW), roar: buf(v.roar), blast: buf(v.blast), works: buf(v.works, LOW) }; } }
     if (dt <= 0) return;
     // ---- the bangs, each once, as it gets here ----
-    for (const b of h.bangs) { if (this.rung.has(b)) continue; const d = Math.hypot(b.x - x, b.y - y, b.z - z), late = h.t - b.t; if (late * SOUND < d) continue; this.rung.add(b); if (late * SOUND - d < 900) this.bang(b, d, late, panOf(b.x, b.z)); }
+    for (const b of h.bangs) { if (this.rung.has(b)) continue; const d = Math.hypot(b.x - x, b.y - y, b.z - z), late = h.t - b.t; if (late * SOUND < d) continue; this.rung.add(b); if (late * SOUND - d < 900) this.bang(b, d, late, e); }
     if ((this.wait -= dt) > 0) return; this.wait = 1 / 30;
-    this.wail(h, x, z, panOf); this.roar(h, x, y, z, panOf); this.work(h, x, y, z, panOf);
+    for (const q of this.places) q.p.hear(e); this.wail(h, e); this.roar(h, e); this.work(h, e);
   }
 
-  private bang(b: Bang, d: number, late: number, side: number): void {
-    const v = DrillSound.bufs, burst = b.what === "burst", loud = bangLoud(d) * (burst ? 5 : 1.15); if (!v || loud < 0.004) return; this.last = { what: b.what, d, late, loud };
-    const cut = bangCut(d) * (burst ? 1.5 : 1), near = Math.exp(-d / 1500);
-    this.layer(v.crack, 1.1 * loud * near, cut, 1, side); this.layer(v.body, 1.7 * loud * (0.35 + 0.65 * Math.exp(-d / 3500)), Math.max(170, cut), burst ? 0.88 : 1, side);
-    if (!burst) this.layer(v.blast, 1.5 * loud * (0.3 + 0.7 * Math.exp(-d / 1200)), Math.max(220, cut * 1.3), 1, side);
-    // (a burst up in the sky comes again off the ground, and off whatever stands about, each time duller)
-    else for (const [at, k, c] of [[0.09, 0.55, 0.8], [0.52, 0.36, 0.6], [1.15, 0.24, 0.45]] as const) this.layer(v.body, 1.7 * loud * k, Math.max(120, cut * c), 0.84 - at * 0.08, side * (0.6 - at), at);
-    // (the rumble comes from all round; from far off it's lower, slower, and more of the whole)
-    this.layer(v.rumble, (burst ? 2.2 : 1.7) * loud * (0.4 + 0.6 * Math.min(1, d / 2500)), Math.max(130, cut * 0.8), d > 2500 ? 0.86 : 1, side * 0.45);
+  /** A bang, from where it was: the blow itself; then the same off the ground and whatever stands about, from other sides, each later and duller; and what rolls about after, from all round. */
+  private bang(b: Bang, d: number, late: number, e: Ear): void {
+    const v = DrillSound.bufs, T = DrillSound.tapes, launch = b.what === "launch", hit = b.what === "hit", loud = bangLoud(d) * (launch ? 1.35 : hit ? 6.5 : 5.5); if (!v || loud < 0.004) return; this.last = { what: b.what, d, late, loud };
+    const cut = bangCut(d) * (launch ? 1 : 1.5), near = Math.exp(-d / 1500), from = this.place(e, b.x, b.y, b.z, 16), low = Math.max(130, cut * 0.8);
+    this.layer(v.crack, 1.2 * loud * near, cut, 1, from); this.layer(v.body, 1.7 * loud * (0.35 + 0.65 * Math.exp(-d / 3500)), Math.max(170, cut), launch ? 1 : hit ? 0.74 : 0.86, from);
+    if (launch) {
+      this.layer(v.blast, 1.5 * loud * (0.3 + 0.7 * Math.exp(-d / 1200)), Math.max(220, cut * 1.3), 1, from);
+      // (a real one leaving, over it; and the push of it in your chest)
+      if (T.gone) this.layer(T.gone, 1.5 * loud * Math.exp(-d / 2600), Math.max(300, cut * 2.2), 0.92, from); this.layer(v.body, 1.3 * loud * near, 150, 0.55, from, 0.03);
+    } else {
+      if (T.boom) this.layer(T.boom, 1.3 * loud * (0.4 + 0.6 * Math.exp(-d / 3000)), Math.max(200, cut * 1.6), hit ? 0.8 : 0.92, from);
+      this.layer(v.body, 1.6 * loud * Math.exp(-d / 2500), 130, 0.46, from, 0.05); if (hit) this.layer(v.blast, 0.9 * loud * Math.exp(-d / 900), Math.max(220, cut), 0.7, from, 0.06);
+    }
+    // (off a wall to one side, a hangar on the other, and the rise behind you)
+    for (const [turn, at, k, c] of [[0.9, 0.13, 0.42, 0.75], [-1.6, 0.37, 0.32, 0.6], [2.7, 0.78, 0.24, 0.45]] as const) { const p = this.round(e, b.x, b.z, turn, 12); this.layer(launch ? v.blast : v.body, 1.3 * loud * k, Math.max(120, cut * c), 0.92 - at * 0.1, p, at + Math.min(0.5, d / 9000)); }
+    for (const turn of this.simple ? [0.8] : [1.2, -1.2]) this.layer(v.rumble, (launch ? 1.7 : 2.4) * loud * (0.4 + 0.6 * Math.min(1, d / 2500)) * (this.simple ? 1 : 0.72), low, (d > 2500 ? 0.86 : 1) * (turn > 0 ? 1 : 0.93), this.round(e, b.x, b.z, turn, 17));
   }
-  private layer(buf: AudioBuffer, gain: number, cut: number, rate: number, pan: number, after = 0): void {
-    if (gain < 0.004) return; const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; s.playbackRate.value = rate * (0.96 + Math.random() * 0.08); f.type = "lowpass"; f.Q.value = 0.2; f.frequency.value = Math.min(cut, 15000); g.gain.value = gain; s.connect(f).connect(g);
-    if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(this.out); } else g.connect(this.out); s.start(c.currentTime + 0.005 + after); s.onended = () => g.disconnect();
+  private layer(buf: AudioBuffer, gain: number, cut: number, rate: number, to: Place, after = 0): void {
+    if (gain < 0.004) return; const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; s.playbackRate.value = rate * (0.96 + Math.random() * 0.08); f.type = "lowpass"; f.Q.value = 0.2; f.frequency.value = Math.min(cut, 15000); g.gain.value = gain;
+    s.connect(f).connect(g).connect(to.node); s.start(c.currentTime + 0.005 + after); s.onended = () => g.disconnect();
   }
-  private wail(h: DrillHeard, x: number, z: number, panOf: (x: number, z: number) => number): void {
-    const c = this.ctx, t = c.currentTime; let any = false;
+  private wail(h: DrillHeard, e: Ear): void {
+    const { x, z } = e, c = this.ctx, t = c.currentTime; let any = false;
     h.sirens.forEach((s, i) => {
       const d = Math.hypot(s.x - x, s.z - z), far = sirenLoud(d), q = sirenAt(h.t - d / SOUND), loud = far * q.loud * 0.2; if (loud > 0.0008) any = true; let v = this.sirens[i];
-      if (!v) { if (loud < 0.0008) return; const osc = [0, 1].map(() => { const o = c.createOscillator(); o.type = "sawtooth"; return o; }), band = c.createBiquadFilter(), gain = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : null, horn = c.createBiquadFilter(); band.type = "lowpass"; band.Q.value = 0.5; horn.type = "bandpass"; horn.frequency.value = 780; horn.Q.value = 0.55; gain.gain.value = 0; for (const o of osc) { o.connect(horn); o.start(); } horn.connect(band).connect(gain); gain.connect(this.echoes()); if (pan) gain.connect(pan).connect(this.out); else gain.connect(this.out); v = this.sirens[i] = { osc, band, horn, gain, pan }; }
+      if (!v) { if (loud < 0.0008) return; const osc = [0, 1].map(() => { const o = c.createOscillator(); o.type = "sawtooth"; return o; }), band = c.createBiquadFilter(), gain = c.createGain(), pan = new Place(c, this.out, true).at(s.x, e.y + 8, s.z), horn = c.createBiquadFilter(); band.type = "lowpass"; band.Q.value = 0.5; horn.type = "bandpass"; horn.frequency.value = 780; horn.Q.value = 0.55; gain.gain.value = 0; for (const o of osc) { o.connect(horn); o.start(); } horn.connect(band).connect(gain); gain.connect(this.echoes()); gain.connect(pan.node); pan.hear(e, true); v = this.sirens[i] = { osc, band, horn, gain, pan }; }
       // (each its own motor, a hair apart, so they beat against each other; and on each two rings of slots, five for the other's six: a minor third)
-      v.osc.forEach((o, k) => o.frequency.setTargetAtTime(Math.max(20, q.hz * (1 + i * 0.011) * (k ? 1.2 : 1)), t, 0.04)); v.band.frequency.setTargetAtTime(Math.min(airCut(d), 2600), t, 0.1); v.gain.gain.setTargetAtTime(loud, t, 0.05); v.pan?.pan.setTargetAtTime(panOf(s.x, s.z), t, 0.08);
+      v.osc.forEach((o, k) => o.frequency.setTargetAtTime(Math.max(20, q.hz * (1 + i * 0.011) * (k ? 1.2 : 1)), t, 0.04)); v.band.frequency.setTargetAtTime(Math.min(airCut(d), 2600), t, 0.1); v.gain.gain.setTargetAtTime(loud, t, 0.05); v.pan.at(s.x, e.y + 8, s.z).hear(e);
     });
     if (!any && this.sirens.length && h.t > 45) this.hush();
   }
@@ -101,34 +144,38 @@ export class DrillSound {
     if (this.echo) return this.echo; const c = this.ctx, e = this.echo = c.createGain(); e.gain.value = 0.42; for (const [at, back] of [[0.29, 0.34], [0.47, 0.26]] as const) { const d = c.createDelay(1), f = c.createBiquadFilter(), g = c.createGain(); d.delayTime.value = at; f.type = "lowpass"; f.frequency.value = 1300; g.gain.value = back; e.connect(d); d.connect(f); f.connect(g).connect(d); f.connect(this.out); } return e;
   }
   /** the launcher's own machinery, close by */
-  private work(h: DrillHeard, x: number, y: number, z: number, panOf: (x: number, z: number) => number): void {
-    const c = this.ctx, v = DrillSound.bufs, w = h.works, now = c.currentTime; if (!v) return; const d = w ? Math.hypot(w.x - x, w.y - y, w.z - z) : 1e9, how = w ? Math.max(w.turn, w.lift) : 0, near = d < 420 ? (1 / (1 + (d / 26) ** 1.3)) * (1 - d / 420) : 0, loud = 0.62 * near * Math.min(1, how * 3), on = how > 0.03; let k = this.works;
+  private work(h: DrillHeard, e: Ear): void {
+    const { x, y, z } = e, c = this.ctx, v = DrillSound.bufs, w = h.works, now = c.currentTime; if (!v) return; const d = w ? Math.hypot(w.x - x, w.y - y, w.z - z) : 1e9, how = w ? Math.max(w.turn, w.lift) : 0, near = d < 420 ? (1 / (1 + (d / 26) ** 1.3)) * (1 - d / 420) : 0, loud = 0.62 * near * Math.min(1, how * 3), on = how > 0.03; let k = this.works;
     // (set going, and brought up against its stops: a thud through the frame)
-    if (on !== this.worked) { this.worked = on; if (near > 0.02) this.layer(v.body, 0.8 * near, 420, 1.9, panOf(w!.x, w!.z)); }
+    if (on !== this.worked) { this.worked = on; if (near > 0.02) this.layer(v.body, 0.8 * near, 420, 1.9, this.place(e, w!.x, w!.y, w!.z, 4)); }
     if (!k) { if (loud < 0.004) return; k = this.works = this.loop(v.works, 0); }
-    if (!on && loud <= 0) { k.gain.gain.setTargetAtTime(0, now, 0.12); k.src.stop(now + 0.8); this.works = null; return; }
-    k.src.playbackRate.setTargetAtTime(0.62 + 0.42 * how + (w!.lift > w!.turn ? 0.16 : 0), now, 0.12); k.cut.frequency.setTargetAtTime(Math.min(6000, 90000 / Math.max(12, d)), now, 0.1); k.gain.gain.setTargetAtTime(loud, now, 0.08); k.pan?.pan.setTargetAtTime(panOf(w!.x, w!.z), now, 0.08);
+    if (!on && loud <= 0) { this.quiet(k); this.works = null; return; }
+    k.src.playbackRate.setTargetAtTime(0.62 + 0.42 * how + (w!.lift > w!.turn ? 0.16 : 0), now, 0.12); k.cut.frequency.setTargetAtTime(Math.min(6000, 90000 / Math.max(12, d)), now, 0.1); k.gain.gain.setTargetAtTime(loud, now, 0.08); if (w) k.pan.at(w.x, w.y, w.z).hear(e);
   }
-  private loop(buf: AudioBuffer, from: number): Roar {
-    const c = this.ctx, src = c.createBufferSource(), cut = c.createBiquadFilter(), gain = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : null; src.buffer = buf; src.loop = true; cut.type = "lowpass"; cut.Q.value = 0.3; gain.gain.value = 0; src.connect(cut).connect(gain); if (pan) gain.connect(pan).connect(this.out); else gain.connect(this.out); src.start(c.currentTime, from); src.onended = () => gain.disconnect(); return { src, cut, gain, pan };
+  private loop(buf: AudioBuffer, from: number, tape?: AudioBuffer): Roar {
+    const c = this.ctx, src = c.createBufferSource(), cut = c.createBiquadFilter(), gain = c.createGain(), pan = new Place(c, this.out, this.simple); src.buffer = buf; src.loop = true; cut.type = "lowpass"; cut.Q.value = 0.3; gain.gain.value = 0; src.connect(cut).connect(gain).connect(pan.node); src.start(c.currentTime, from); src.onended = () => { gain.disconnect(); pan.end(); };
+    const k: Roar = { src, cut, gain, pan }; if (tape) { const q = k.tape = c.createBufferSource(), g = c.createGain(); g.gain.value = 1.1; q.buffer = tape; q.loop = true; q.connect(g).connect(cut); q.start(c.currentTime, from % tape.duration); } return k;
   }
-  private roar(h: DrillHeard, x: number, y: number, z: number, panOf: (x: number, z: number) => number): void {
-    const c = this.ctx, now = c.currentTime, v = DrillSound.bufs; if (!v) return;
+  private quiet(k: Roar): void { const t = this.ctx.currentTime; k.gain.gain.setTargetAtTime(0, t, 0.12); k.src.stop(t + 0.8); k.tape?.stop(t + 0.8); }
+  private roar(h: DrillHeard, e: Ear): void {
+    const { x, y, z } = e, c = this.ctx, now = c.currentTime, v = DrillSound.bufs; if (!v) return;
     for (const { t, f } of h.fired) {
       const since = h.t - t;
       // (it came at you faster than its sound: a double crack, its nose's and its tail's, and then all the rest)
-      if (!this.cracked.has(f) && since > 0) { const o = crackHeard(f, x, y, z); if (!o) this.cracked.add(f); else if (since >= o.at) { this.cracked.add(f); if (since - o.at < 0.5) { whereAt(f, o.left, P); const d = Math.hypot(P.x - x, P.y - y, P.z - z), k = 1.6 * bangLoud(d) * Math.exp(-d / 5000), side = panOf(P.x, P.z), cut = Math.max(900, bangCut(d) * 3); this.last = { what: "crack", d, late: since - o.left, loud: k }; this.layer(v.crack, k, cut, 0.9, side); this.layer(v.crack, k * 0.85, cut, 0.9, side, 0.014); this.layer(v.body, k * 0.5, 300, 1.2, side); } } }
+      if (!this.cracked.has(f) && since > 0) { const o = crackHeard(f, x, y, z); if (!o) this.cracked.add(f); else if (since >= o.at) { this.cracked.add(f); if (since - o.at < 0.5) { whereAt(f, o.left, P); const d = Math.hypot(P.x - x, P.y - y, P.z - z), k = 1.6 * bangLoud(d) * Math.exp(-d / 5000), side = this.place(e, P.x, P.y, P.z, 5), cut = Math.max(900, bangCut(d) * 3); this.last = { what: "crack", d, late: since - o.left, loud: k }; this.layer(v.crack, k, cut, 0.9, side); this.layer(v.crack, k * 0.85, cut, 0.9, side, 0.014); this.layer(v.body, k * 0.5, 300, 1.2, side); } } }
       const q = leftAt(f, since, x, y, z); let k = this.roars.get(f);
-      const on = q !== null && q < f.burn; if (!on) { if (k) { k.gain.gain.setTargetAtTime(0, now, 0.12); k.src.stop(now + 0.8); this.roars.delete(f); } continue; }
+      const on = q !== null && q < f.burn; if (!on) { if (k) { this.quiet(k); this.roars.delete(f); } continue; }
       // (its fuel burning: loudest as it leaves; far off the air between makes it come and go; it gutters out at the end)
-      whereAt(f, q, P); const d = Math.hypot(P.x - x, P.y - y, P.z - z), far = Math.min(1, d / 2500), sway = 1 + far * 0.38 * (Math.sin(now * 5.3 + P.x) * 0.5 + Math.sin(now * 2.1) * 0.5), loud = 1.7 * bangLoud(d) * Math.min(1, 0.4 + q * 6) * (1 + 0.9 * Math.exp(-q * 1.3)) * sway * Math.min(1, (f.burn - q) / 0.3); if (!k && loud < 0.006) continue;
-      if (!k) this.roars.set(f, k = this.loop(v.roar, Math.random() * 4));
-      // (going away from you its note falls: no lower than half)
-      whereAt(f, q + 0.1, N); const away = (Math.hypot(N.x - x, N.y - y, N.z - z) - d) / 0.1; k.src.playbackRate.setTargetAtTime(Math.min(1.5, Math.max(0.5, 1 / (1 + away / SOUND * 0.42))), now, 0.06);
-      k.cut.frequency.setTargetAtTime(Math.min(12000, bangCut(d) * 2.6), now, 0.08); k.gain.gain.setTargetAtTime(loud, now, 0.05); k.pan?.pan.setTargetAtTime(panOf(P.x, P.z), now, 0.06);
+      whereAt(f, q, P); const d = Math.hypot(P.x - x, P.y - y, P.z - z), far = Math.min(1, d / 2500), sway = 1 + far * 0.38 * (Math.sin(now * 5.3 + P.x) * 0.5 + Math.sin(now * 2.1) * 0.5), behind = this.behind(f, q, e, d), loud = 1.9 * (0.55 + 0.75 * behind) * bangLoud(d) * Math.min(1, 0.4 + q * 6) * (1 + 0.9 * Math.exp(-q * 1.3)) * sway * Math.min(1, (f.burn - q) / 0.3); if (!k && loud < 0.006) continue;
+      if (!k) this.roars.set(f, k = this.loop(v.roar, Math.random() * 4, DrillSound.tapes.motor));
+      // (going away from you its note falls, coming at you it rises: as far as its speed along the way to you makes it)
+      whereAt(f, q + 0.1, N); const away = (Math.hypot(N.x - x, N.y - y, N.z - z) - d) / 0.1; k.src.playbackRate.setTargetAtTime(Math.min(1.7, Math.max(0.42, 1 / Math.max(0.3, 1 + away / SOUND * 0.72))), now, 0.06);
+      k.cut.frequency.setTargetAtTime(Math.min(12000, bangCut(d) * 2.6), now, 0.08); k.gain.gain.setTargetAtTime(loud, now, 0.05); whereAt(f, q, P); k.pan.at(P.x, P.y, P.z).hear(e);
     }
   }
-  private hush(): void { const t = this.ctx.currentTime; for (const v of this.sirens) if (v) { v.gain.gain.setTargetAtTime(0, t, 0.1); for (const o of v.osc) { o.stop(t + 0.7); } v.osc[0]!.onended = () => { v.gain.disconnect(); }; } this.sirens = []; }
-  private stop(): void { this.hush(); for (const k of this.roars.values()) k.src.stop(); this.roars.clear(); this.works?.src.stop(); this.works = null; this.worked = false; this.cracked.clear(); this.rung.clear(); this.echo?.disconnect(); this.echo = null; this.n = -1; }
+  /** 1: you're where its noise is thrown, behind it and to the side; 0: ahead of it */
+  private behind(f: Flight, q: number, e: Ear, d: number): number { whereAt(f, q + 0.05, N); const x = N.x - P.x, y = N.y - P.y, z = N.z - P.z, l = Math.hypot(x, y, z) || 1; return 0.5 - 0.5 * (x * (e.x - P.x) + y * (e.y - P.y) + z * (e.z - P.z)) / (l * (d || 1)); }
+  private hush(): void { const t = this.ctx.currentTime; for (const v of this.sirens) if (v) { v.gain.gain.setTargetAtTime(0, t, 0.1); for (const o of v.osc) { o.stop(t + 0.7); } v.osc[0]!.onended = () => { v.gain.disconnect(); v.pan.end(); }; } this.sirens = []; }
+  private stop(): void { this.hush(); for (const k of this.roars.values()) this.quiet(k); this.roars.clear(); if (this.works) this.quiet(this.works); this.works = null; this.worked = false; this.cracked.clear(); this.rung.clear(); this.echo?.disconnect(); this.echo = null; this.n = -1; }
 }
 const P = { x: 0, y: 0, z: 0 }, N = { x: 0, y: 0, z: 0 };

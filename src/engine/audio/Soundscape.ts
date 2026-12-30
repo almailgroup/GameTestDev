@@ -1,4 +1,4 @@
-import { DrillSound, type DrillHeard } from "./DrillSound";
+import { DrillSound, type DrillHeard, type Ear } from "./DrillSound";
 import { rifleShot } from "./RifleSound";
 import { RangeSound } from "./RangeSound";
 import * as THREE from "three";
@@ -207,7 +207,7 @@ export class Soundscape {
     if (!Number.isFinite(camera.position.x + camera.position.y + camera.position.z)) return;
     // (a jet goes by too fast for the rest's fifteen a second)
     this.force?.update(this.paused ? 0 : Math.min(0.3, dt), this.world.jets?.heard ?? NO_JETS, camera.position.x, camera.position.y, camera.position.z, this.side, this.hearing);
-    for (let i = 0; i < this.drills.length; i++) if (this.drills[i] || this.drilled[i]) (this.drilled[i] ??= this.drillSound!()).update(this.paused ? 0 : Math.min(0.3, dt), this.drills[i]!, camera.position.x, camera.position.y, camera.position.z, this.side);
+    for (let i = 0; i < this.drills.length; i++) if (this.drills[i] || this.drilled[i]) (this.drilled[i] ??= this.drillSound!()).update(this.paused ? 0 : Math.min(0.3, dt), this.drills[i]!, this.ears(camera));
     this.wait -= dt;
     if (this.wait > 0) return;
     this.wait = TICK;
@@ -239,6 +239,9 @@ export class Soundscape {
   }
 
   private lastPass = 0;
+  private readonly ear: Ear = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, ux: 0, uy: 1, uz: 0 };
+  /** the ears where the camera is, turned as it is */
+  private ears(c: THREE.Camera): Ear { const m = c.matrixWorld.elements, e = this.ear, p = c.position; e.x = p.x; e.y = p.y; e.z = p.z; e.fx = -m[8]!; e.fy = -m[9]!; e.fz = -m[10]!; e.ux = m[4]!; e.uy = m[5]!; e.uz = m[6]!; return e; }
   private readonly side = (x: number, z: number): number => panOf(this.hearing, x, z);
 
   /** The car you're in, once a frame (null: on foot): its engine, its door, its starter. */
@@ -638,7 +641,7 @@ export class Soundscape {
     this.passing = new TrafficSound(ctx, this.bank, glass, this.world.mobile ? 3 : 6);
     this.jets = new PlaneSound(ctx, this.bank, master, this.world.mobile ? 2 : 4);
     // (through a car's glass, as the street is)
-    this.drillSound = () => new DrillSound(ctx, glass); this.drilled[0] = this.drillSound();
+    this.drillSound = () => new DrillSound(ctx, glass, this.world.mobile, `${import.meta.env.BASE_URL}assets/audio/`, this.fileExt); this.drilled[0] = this.drillSound();
     this.force = new JetSound(ctx, this.bank, glass, this.world.mobile ? 2 : 4, this.world.mobile);
     if (this.world.mosques && RECORDINGS.length) { this.calls = new CallToPrayer(ctx, `${import.meta.env.BASE_URL}assets/audio/`, this.fileExt, master, this.world.mosques, this.world.mobile ? 2 : 3); this.calls.volume = options.get("sound.prayer"); }
     this.settle();
