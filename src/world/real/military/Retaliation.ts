@@ -39,6 +39,10 @@ export class Retaliation {
 
   /** anything still on its way */
   get flying(): number { return this.all.filter(m => this.t < m.end).length; }
+  /** what the radar has: where each is just now, and how long till it's at the base */
+  get tracks(): { x: number; z: number; left: number }[] { return this.all.filter(m => this.t >= m.at && this.t < m.end).map(m => { arcAt(m.from, m.to, this.t - m.at, P); return { x: P.x, z: P.z, left: m.at + RAID.time - this.t }; }); }
+  /** how many have got through, this attack */
+  get got(): number { return this.through; }
   /** what's coming down where, for the map */
   get marks(): { x: number; z: number }[] { return this.all.filter(m => this.t < m.end).map(m => ({ x: m.to[0], z: m.to[2] })); }
   /** the sirens are going */

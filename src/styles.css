@@ -421,3 +421,17 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .flight-keys .arms b.on { background: rgb(214 120 40 / 0.62); } .flight-keys .arms i { display: block; font-style: normal; font-variant-numeric: tabular-nums; opacity: 0.85; }
 .flight-keys .note { color: #ffcf8f; }
 @media (max-height: 680px) { .flight-keys { width: 236px; padding: 7px 10px; font-size: 11.5px; } .flight-keys p { min-height: 17.5px; } .flight-keys kbd { font-size: 10.5px; padding: 0 4px; } .flight-keys .arms b { padding: 2px 0; font-size: 11px; } .flight-keys h3 { margin: 5px 0 2px; } }
+
+/* the base's radar, while something's on its way there */
+.radar-warning { position: absolute; left: max(14px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 12px; padding: 8px 16px 8px 8px; border-radius: 8px; background: rgb(60 63 68 / 0.62); border: 1px solid rgb(255 106 72 / 0.6); color: #fff; font: 13px/1.25 Inter, system-ui, sans-serif; pointer-events: none; z-index: 5; }
+.radar-warning[hidden], .radar-warning div[hidden] { display: none; }
+.radar-warning.clear { border-color: rgb(140 240 170 / 0.55); }
+.radar-warning canvas { width: 84px; height: 84px; flex: none; }
+.radar-warning > div { display: grid; gap: 2px; }
+.radar-warning strong { font-size: 14px; font-weight: 600; }
+.radar-warning > div > div { display: flex; align-items: baseline; gap: 7px; }
+.radar-warning i { font-style: normal; opacity: 0.85; }
+.radar-warning span { font-size: 25px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.radar-warning small { font-size: 12px; opacity: 0.85; }
+/* (on a phone: under the row of buttons, over the area's name) */
+@media (pointer: coarse) { .radar-warning { top: calc(max(8px, env(safe-area-inset-top)) + 46px); padding: 6px 12px 6px 6px; gap: 9px; } .radar-warning canvas { width: 62px; height: 62px; } .radar-warning strong { font-size: 13px; } .radar-warning span { font-size: 20px; } }

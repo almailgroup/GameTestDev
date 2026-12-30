@@ -22,7 +22,7 @@ the airport itself and the planes that fly by themselves.
 | `src/playground/fly/FlightHud.ts`, `Vapour.ts` | the display with its landing cross, trails and tyre smoke |
 | `src/playground/fly/types.ts` | every kind of plane as the flying needs it: seat, door, cameras, edges |
 | `src/world/real/military/rocket.ts`, `Himars.ts`, `RocketCams.ts`, `desert.ts` | the HIMARS: its rocket's flight (pure); the launcher and what's seen and heard of it; its two cameras and the time till it hits; where it may be sent: Kuwait's empty desert, and anywhere in Iraq (`tests/desert.test.ts` makes `assets/real/desert.bin` from all the game's own data and checks it) |
-| `src/world/real/military/raid.ts`, `Retaliation.ts` | what comes back when a rocket lands in Iraq: missiles fired at the base (pure: their flight, where they may come down); the sirens all over the base, the Patriots sent up to meet them, and what gets through (`tests/raid.test.ts`) |
+| `src/world/real/military/raid.ts`, `Retaliation.ts` | what comes back when a rocket lands in Iraq: missiles fired at the base (pure: their flight, where they may come down); the sirens all over the base, the radar's warning with the time till they arrive (`RadarWarning.ts`), the Patriots sent up to meet them, and what gets through (`tests/raid.test.ts`) |
 | `src/world/real/military/ordnance.ts`, `Firing.ts`, `Blasts.ts`, `src/engine/audio/RangeSound.ts` | the warplanes' weapons: where each goes and when it may leave (pure); choosing, letting go, hitting; what's seen; what's heard |
 | `src/playground/fly/hangar.ts`, `GlassHud.ts`, `Cloud.ts` | the warplanes': whom they're had from; what's written on the glass; the cloud in a hard turn |
 | `src/engine/audio/OwnPlane.ts` | what it sounds like |

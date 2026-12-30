@@ -10,6 +10,7 @@ import { Battery } from "../src/world/real/military/launchPanel";
 import { PatriotDrill } from "../src/world/real/military/PatriotDrill";
 import { aimPoint, arcAt, downAt, firedFrom, RAID } from "../src/world/real/military/raid";
 import { Retaliation } from "../src/world/real/military/Retaliation";
+import { reading } from "../src/world/real/military/RadarWarning";
 import { inRegions } from "../src/world/real/realMap";
 
 const index = JSON.parse(readFileSync("public/assets/real/index.json", "utf8")) as { regions: Parameters<typeof inRegions>[0] };
@@ -41,6 +42,10 @@ describe("what comes back", () => {
     const S = [...SIRENS.map(([u, v]) => toWorldUV(u, v)), ...LAUNCHERS.map(l => [l.x, l.z] as [number, number])]; let least = 9; for (let u = -BASE.hu; u <= BASE.hu; u += 90) for (let v = -BASE.hv; v <= BASE.hv; v += 90) { const [x, z] = toWorldUV(u, v); least = Math.min(least, S.reduce((a, s) => a + sirenLoud(Math.hypot(s[0] - x, s[1] - z)), 0)); }
     console.log("quietest", least.toFixed(2)); expect(least).toBeGreaterThan(1);
   });
+  it("the radar says how many, how long and how far, by the one that's there first", () => {
+    expect(reading([])).toBe(null); expect(reading([{ x: BASE.x, z: BASE.z - 64000, left: 65.2 }])).toEqual({ many: "Missile incoming", time: "1:06", far: "64 km from the base" });
+    expect(reading([{ x: BASE.x, z: BASE.z - 64000, left: 65.2 }, { x: BASE.x + 9000, z: BASE.z, left: 9 }])).toEqual({ many: "2 missiles incoming", time: "0:09", far: "9 km from the base" });
+  });
   it("a whole attack: sirens, Patriots up, most stopped, the end told, and none of it left over", () => {
     const scene = new THREE.Group(), cam = new THREE.PerspectiveCamera(60, 1, 0.1, 40000), you = { x: BASE.x, y: BASE.y, z: BASE.z }; cam.position.set(you.x, you.y + 2, you.z);
     const world = { scene, mobile: false, arms: { launcher: () => null } as never, flying: () => [], wind: () => ({ windX: 1, windZ: 1 }), push: () => {}, shake: () => {}, flash: () => {}, heightAt: () => BASE.y };
@@ -49,6 +54,7 @@ describe("what comes back", () => {
     a.landed(BASE.x, BASE.z); expect(a.flying).toBe(0);
     let fired = 0, burst = 0; for (let round = 0; round < 3; round++) {
       for (let i = 0; i < 6; i++) a.landed(...spots[round]!); expect(a.flying).toBe(RAID.most); expect(a.alarm).toBe(true);
+      a.update(1 / 12, cam, you); expect(a.tracks.length).toBeGreaterThan(0); expect(reading(a.tracks)!.time).toBe("1:20");
       const seen = new Set<unknown>(); for (let t = 0; t < 200; t += 1 / 12) { bat.tick(); for (const d of bat.all) { d.update(1 / 12, cam, you); for (const b of d.heard?.bangs ?? []) if (!seen.has(b)) { seen.add(b); if (b.what === "launch") fired++; else burst++; } } a.update(1 / 12, cam, you); }
       expect(a.flying).toBe(0); expect(a.alarm).toBe(false); expect(a.heard).toBe(null);
     }
