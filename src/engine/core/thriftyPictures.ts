@@ -18,7 +18,7 @@ const LAYOUT = ["UNPACK_FLIP_Y_WEBGL", "UNPACK_PREMULTIPLY_ALPHA_WEBGL", "UNPACK
 /** told on the canvas when every picture that had to be unpacked again is there */
 export const PICTURES_BACK = "picturesback";
 
-let on = false;
+let on = false, most = Infinity;
 
 /** Keeps `im`'s file, so its unpacked copy may be closed once it's sent. */
 export function keepPacked(im: ImageBitmap, blob: Blob, options: ImageBitmapOptions): void {
@@ -41,13 +41,19 @@ function load(this: THREE.ImageBitmapLoader, url: string, onLoad?: (im: ImageBit
   manager.itemStart(at);
   fetch(at, { credentials: "same-origin", headers: this.requestHeader })
     .then(r => r.blob())
-    .then(async blob => { const im = await createImageBitmap(blob, options); keepPacked(im, blob, options); onLoad?.(im); })
+    .then(async blob => {
+      let im = await createImageBitmap(blob, options), how = options, k = 1;
+      while (Math.max(im.width, im.height) * k > most) k /= 2;
+      if (k < 1) { how = { ...options, resizeWidth: Math.round(im.width * k), resizeHeight: Math.round(im.height * k), resizeQuality: "medium" }; im.close(); im = await createImageBitmap(blob, how); }
+      keepPacked(im, blob, how); onLoad?.(im);
+    })
     .catch(e => { onError?.(e); manager.itemError(at); })
     .finally(() => manager.itemEnd(at));
 }
 
-/** Watches what's sent to this card: a kept picture is closed after it, one closed already is unpacked again first. */
-export function thriftyPictures(gl: WebGL2RenderingContext): void {
+/** `largest`: a side longer than this is halved till it isn't. Watches what's sent to this card: a kept picture is closed after it, one closed already is unpacked again first. */
+export function thriftyPictures(gl: WebGL2RenderingContext, largest = Infinity): void {
+  most = largest;
   if (!on) { on = true; (THREE.ImageBitmapLoader.prototype as unknown as { load: typeof load }).load = load; }
   const send = gl.texSubImage2D.bind(gl) as (...a: unknown[]) => void, mips = gl.generateMipmap.bind(gl);
   /** textures waiting for a picture that's being unpacked again, and whether their smaller sizes are to be made from it */

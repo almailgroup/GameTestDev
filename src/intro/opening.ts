@@ -1,6 +1,6 @@
 import "./opening.css";
 import { touchFirst } from "../engine/core/device";
-import { lastStart } from "../engine/core/lastStart";
+import { lastStart, wantsReport } from "../engine/core/lastStart";
 import type { EarthJob } from "./earth";
 import { CLEAR, CUT, WAY } from "./flight";
 import PICTURES from "./pictures.json";
@@ -27,7 +27,7 @@ export class Opening {
   private readonly barWas = this.bar?.content ?? "";
 
   /** `?intro=0`, or a phone that closed the page on its last visit (lastStart.ts): straight into the game when it's ready */
-  constructor(private readonly plain = new URLSearchParams(location.search).get("intro") === "0" || (touchFirst() && lastStart().light)) {
+  constructor(private readonly plain = new URLSearchParams(location.search).get("intro") === "0" || wantsReport() || (touchFirst() && lastStart().light)) {
     this.el.className = "opening";
     const words = document.createElement("div"), name = document.createElement("h1"), line = document.createElement("div"), skip = document.createElement("div");
     words.className = "op-words"; name.className = "op-name"; line.className = "op-line"; this.status.className = "op-status"; skip.className = "op-skip";
