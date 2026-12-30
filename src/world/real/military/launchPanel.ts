@@ -8,12 +8,12 @@ import { DRILL_EVERY, LAUNCHERS, PLAN } from "./drill";
 import type { PatriotDrill } from "./PatriotDrill";
 import type { Entry } from "../../../playground/ui/menuModel";
 
-export type Said = "ok" | "far" | "busy" | "full" | "sky";
+export type Said = "ok" | "far" | "busy" | "full";
 /** what the drill by itself can be set to, s (0: off) */
 export const EVERY = [0, 180, 300, 600, 1800] as const;
 export const everyName = (s: number): string => (s ? `Every ${s / 60} min` : "Off");
 export const WORDS: Record<Exclude<Said, "ok">, string> = {
-  far: "Too far from the air base to see a launch. Go closer first", busy: "That launcher isn't ready yet", full: "Wait till one of the others has finished", sky: "Something's flying in the way. Try again in a moment",
+  far: "Too far from the air base to see a launch. Go closer first", busy: "That launcher isn't ready yet", full: "Wait till one of the others has finished",
 };
 
 /** Several drills at once, a launcher each: the first of them has the clock too. */

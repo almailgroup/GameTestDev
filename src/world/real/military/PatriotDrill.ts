@@ -35,7 +35,7 @@ const P = { x: 0, y: 0, z: 0 }, Q = { x: 0, y: 0, z: 0 }, D = new THREE.Vector3(
 export class PatriotDrill {
   readonly clock: DrillClock;
   /** at your own word it goes this much faster till it fires; and it's been called back, and turns home the way it came */
-  private haste = 1; back = false;
+  private haste = 1; back = false; private asked = false;
   /** what's going on (null: nothing): for the sound, the area's name and the people there */
   now: Launch | null = null; heard: DrillHeard | null = null;
   readonly stats = { drills: 0, held: 0, dropped: 0 };
@@ -57,9 +57,9 @@ export class PatriotDrill {
   /** s till it fires */
   get wait(): number { return Math.max(0, PLAN.fire - (this.into ?? 0)) / this.haste; }
   /** Fire that launcher's, one missile or two. */
-  launch(site: string, many: number): "ok" | "far" | "sky" {
-    if (this.tooFar) return "far"; const l = plan(Math.random, this.o.flying(), site, many); if (!l) return "sky";
-    this.end(); this.begun(l); this.haste = HASTE; this.clock.go(); return "ok";
+  launch(site: string, many: number): "ok" | "far" {
+    if (this.tooFar) return "far"; const l = plan(Math.random, [], site, many)!;
+    this.end(); this.begun(l); this.haste = HASTE; this.asked = true; this.clock.go(); return "ok";
   }
   /** Call it back, if nothing's been fired: it turns home again. */
   cancel(): boolean { if (!this.now || this.back || this.shots.some(s => s.fired !== null) || (this.into ?? 99) >= PLAN.fire) return false; this.back = true; return true; }
@@ -84,7 +84,7 @@ export class PatriotDrill {
     this.begun(l);
   }
   private begun(l: Launch): void {
-    this.haste = 1; this.back = false; this.now = l; this.stats.drills++; this.shots = l.shots.map(f => ({ f, tube: f.tube, fired: null, burst: null, mesh: null }));
+    this.haste = 1; this.back = this.asked = false; this.now = l; this.stats.drills++; this.shots = l.shots.map(f => ({ f, tube: f.tube, fired: null, burst: null, mesh: null }));
     if (!this.glows) { const m = this.o.mobile; this.glows = new Glows(this.group); this.trails = [new Trail(this.group, m), new Trail(this.group, m)]; this.bursts = [new Burst(this.group, m), new Burst(this.group, m)]; }
     const by = LAUNCHERS.map(q => ({ x: q.x, z: q.z })), here = LAUNCHERS.findIndex(q => q.name === l.site); this.told_.sirens = [by[here]!, ...SIRENS.map(([u, v]) => { const [x, z] = toWorldUV(u, v); return { x, z }; })]; this.told_.n++;
   }
@@ -99,7 +99,7 @@ export class PatriotDrill {
     shots.forEach((s, i) => {
       const due = PLAN.fire + i * PLAN.second;
       // (something's come by meanwhile: it waits till that's gone, or isn't fired at all)
-      if (s.fired === null && t >= due && t < due + 8) { if (!clearOf(s.f, all ??= this.o.flying(), 0)) { this.stats.held++; return; }
+      if (s.fired === null && t >= due && t < due + 8) { if (!this.asked && !clearOf(s.f, all ??= this.o.flying(), 0)) { this.stats.held++; return; }
         s.fired = t; this.kick = 1; this.trails[i]!.lay(s.f); this.fired.push({ t, f: s.f }); this.bangs.push({ t, x: s.f.from[0], y: s.f.from[1], z: s.f.from[2], what: "launch" });
         const dx = you.x - l.x, dz = you.z - l.z, d = Math.hypot(dx, dz); if (d < BLAST && Math.abs(you.y - BASE.y) < 5) this.o.push(dx / (d || 1), dz / (d || 1), 1 - d / BLAST * 0.6);
         if (near < CLOSE) { this.smoke ??= new TyreSmoke(this.group, this.o.mobile ? { puffs: 130, cells: [32, 16, 32], layers: 16, each: 6, scale: 4, tint: DUSTY } : { puffs: 320, cells: [48, 22, 48], layers: 32, each: 2.6, scale: 4, tint: DUSTY }); this.owed = 0; }
@@ -107,8 +107,8 @@ export class PatriotDrill {
       if (s.fired === null || s.burst !== null) return; const a = t - s.fired;
       if (a < 1.1 && near < CLOSE) this.blow(s, a, dt);
       let end = a >= s.f.time;
-      // (and if anything still gets in its way, it bursts there and then, well short of it)
-      if (!end && this.look <= 0) { whereAt(s.f, a, P); whereAt(s.f, a + 0.1, Q); const vx = (Q.x - P.x) * 10, vy = (Q.y - P.y) * 10, vz = (Q.z - P.z) * 10; for (const o of all ??= this.o.flying()) for (let k = 0; k <= 2.4 && !end; k += 0.2) if (Math.hypot(P.x + vx * k - o.x - o.vx * k, P.y + vy * k - o.y - o.vy * k, P.z + vz * k - o.z - o.vz * k) < 800) end = a > 1; }
+      // (and if anything still gets in its way, it bursts there and then, well short of it; at your own word it's let get up and away first)
+      if (!end && this.look <= 0 && (!this.asked || a > 4)) { whereAt(s.f, a, P); whereAt(s.f, a + 0.1, Q); const vx = (Q.x - P.x) * 10, vy = (Q.y - P.y) * 10, vz = (Q.z - P.z) * 10; for (const o of all ??= this.o.flying()) for (let k = 0; k <= 2.4 && !end; k += 0.2) if (Math.hypot(P.x + vx * k - o.x - o.vx * k, P.y + vy * k - o.y - o.vy * k, P.z + vz * k - o.z - o.vz * k) < 800) end = a > 1; }
       if (end) { s.burst = s.fired + Math.min(a, s.f.time); whereAt(s.f, s.burst - s.fired, P); this.bangs.push({ t: s.burst, x: P.x, y: P.y, z: P.z, what: "burst" }); if (s.mesh) s.mesh.visible = false; }
     }); if (this.look <= 0) this.look = 0.2;
   }

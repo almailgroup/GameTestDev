@@ -103,4 +103,8 @@ describe("a drill going on", () => {
     go(400); expect(b.now).toBeNull(); b.every = 180; expect(b.every).toBe(180); go(179); expect(b.now).toBeNull(); go(3); expect(b.now).not.toBeNull();
     cam.position.set(20000, 30, 40000); go(1); expect(b.launch("P5")).toBe("far");
   });
+  it("at your own word it's fired whatever's flying about; the drill by itself still waits", () => {
+    let all: Flying[] = []; const { d } = world(() => all), L = LAUNCHERS[0]!; cam.position.set(L.x + 60, 24, L.z); d.update(1 / 30, cam, { x: 0, y: 0, z: 0 }); all = [{ x: L.x, y: 300, z: L.z, vx: 0, vy: 0, vz: 0 }];
+    expect(d.launch("P1", 2)).toBe("ok"); while (d.into! < PLAN.fire + PLAN.second + 1) d.update(1 / 30, cam, { x: 0, y: 0, z: 0 }); expect(d.stats.held).toBe(0); expect(d.heard!.bangs.filter(b => b.what === "launch").length).toBe(2);
+  });
 });
