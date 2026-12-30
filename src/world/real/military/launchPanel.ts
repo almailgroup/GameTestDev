@@ -50,9 +50,12 @@ export class Battery {
   }
 }
 
-export interface PanelNeeds { battery: Battery; toast: (t: string) => void; stage: HTMLElement; keep: (every: number) => void; tooFar: () => boolean; go: () => void }
+/** the HIMARS, as the panel works it */
+export interface HimarsDesk { choose(): void; again(): void; more(): void; watch(): void; cameras(): void; cancel(): void; many(): string; state(): string; sent(): boolean }
+export interface PanelNeeds { himars?: HimarsDesk | null; battery: Battery; toast: (t: string) => void; stage: HTMLElement; keep: (every: number) => void; tooFar: () => boolean; go: () => void }
 /** The box. Its keys are the number keys while it's up: `keys` takes them before anyone else does. */
 export class LaunchPanel {
+  private readonly byCode: [string, () => void][] = [];
   open = false; private readonly el = document.createElement("section"); private readonly rows: { b: HTMLButtonElement; side: HTMLElement; say: () => string; was: string }[] = []; private readonly acts: (() => void)[] = [];
   constructor(private readonly o: PanelNeeds) {
     const { el } = this, b = o.battery; el.className = "launch-panel"; el.hidden = true; el.setAttribute("aria-label", "Launch panel"); const h = document.createElement("h2"); h.textContent = "Patriot launches"; el.append(h);
@@ -60,13 +63,17 @@ export class LaunchPanel {
     this.row("Missiles", () => String(b.many), () => { b.many = b.many === 1 ? 2 : 1; });
     this.row("Automatic drill", () => everyName(b.every), () => this.nextEvery());
     this.row("Go to the air base", () => "", () => { this.toggle(false); o.go(); });
-    this.row("Close", () => "", () => this.toggle(false), "Y");
     this.row("Any launcher", () => "", () => this.told(b.random()), "0", 5);
+    const d = o.himars; if (d) {
+      const h2 = document.createElement("h2"); h2.textContent = "HIMARS rockets"; el.append(h2);
+      this.row("Choose target on the map", () => d.state(), () => d.choose(), "9"); this.row("Rockets", () => d.many(), () => d.more(), "−"); this.row("Same target again", () => (d.sent() ? "" : "None yet"), () => d.again(), "="); this.row("Watch it land", () => "", () => d.watch(), "]"); this.row("Cameras: rocket, target", () => "", () => d.cameras(), "[");
+    }
+    this.row("Close", () => "", () => this.toggle(false), "Y");
     o.stage.append(el);
   }
   private row(name: string, say: () => string, act: () => void, key = String(this.rows.length + 1), at?: number): void {
     const b = document.createElement("button"), k = document.createElement("kbd"), n = document.createElement("span"), side = document.createElement("em"); b.type = "button"; b.tabIndex = -1; k.textContent = key; n.textContent = name; b.append(k, n, side); b.addEventListener("click", act);
-    if (at !== undefined) this.el.insertBefore(b, this.rows[at]!.b); else this.el.append(b); this.rows.push({ b, side, say, was: "" }); if (/\d/.test(key)) this.acts[Number(key) || 10] = act;
+    if (at !== undefined) this.el.insertBefore(b, this.rows[at]!.b); else this.el.append(b); this.rows.push({ b, side, say, was: "" }); if (/\d/.test(key)) this.acts[Number(key) || 10] = act; else if (CODES[key]) this.byCode.push([CODES[key], act]);
   }
   private told(s: Said): void { if (s !== "ok") this.o.toast(WORDS[s]); }
   /** fire it; pressed again before it's gone, call it back */
@@ -77,17 +84,20 @@ export class LaunchPanel {
   get battery(): Battery { return this.o.battery; }
   get tooFar(): boolean { return this.o.tooFar(); }
   go(): void { this.o.go(); }
+  get himars(): HimarsDesk | null { return this.o.himars ?? null; }
   toggle(on = !this.open): void { this.open = on; this.el.hidden = !on; }
   /** `free`: the keys are the game's just now. */
   keys(take: (code: string) => boolean, free: boolean): void {
     if (!free) return; if (take("KeyY")) this.toggle(); if (!this.open) return;
     for (let i = 1; i <= 10; i++) if (this.acts[i] && take(`Digit${i % 10}`)) this.acts[i]!();
+    for (const [c, act] of this.byCode) if (take(c)) act();
   }
   update(shown: boolean): void {
     this.el.hidden = !this.open || !shown; if (this.el.hidden) return;
-    for (const r of this.rows) { const s = r.say(); if (s !== r.was) { r.side.textContent = r.was = s; r.b.classList.toggle("live", /^Firing|^Fired/.test(s)); } }
+    for (const r of this.rows) { const s = r.say(); if (s !== r.was) { r.side.textContent = r.was = s; r.b.classList.toggle("live", /^Firing|^Fired|^Aiming|^Hits/.test(s)); } }
   }
 }
+const CODES: Record<string, string> = { "−": "Minus", "=": "Equal", "[": "BracketLeft", "]": "BracketRight" };
 export const FIRST_EVERY = DRILL_EVERY;
 
 /** The same in the menu, for a controller or a phone: fired, and the menu's gone, with the box up to see it by. */
@@ -101,6 +111,13 @@ export function launchEntries(panel: () => LaunchPanel | null): Entry[] {
       { kind: "choice", id: "launch.many", label: "Missiles", about: "How many a launcher fires, one after the other.", choices: () => [{ value: "1", label: "One" }, { value: "2", label: "Two" }], get: () => String(b()?.many ?? 2), set: v => { const q = b(); if (q) q.many = v === "1" ? 1 : 2; } },
       { kind: "choice", id: "launch.every", label: "Automatic drill", about: "How often there's a drill by itself.", choices: () => EVERY.map(e => ({ value: String(e), label: everyName(e) })), get: () => String(b()?.every ?? DRILL_EVERY), set: v => panel()?.every(Number(v)) },
     ] },
+    { id: "launch.himars", title: "HIMARS: choose a target", about: () => `${panel()?.himars?.state() ?? ""}. The map opens: pick a spot of empty desert, and the rockets go there. Towns, roads, farms, camps and the coast can't be picked.`, act: up(p => p.himars?.choose()) },
+    { id: "launch.himarsmore", title: "HIMARS: rockets, watching", about: "How many rockets it fires at a target, the same target again, and going there to see them land.", rows: [
+      { kind: "choice", id: "launch.himarsmany", label: "Rockets", about: "How many, one after the other.", choices: () => ["1", "2", "3", "6"].map(v => ({ value: v, label: v })), get: () => panel()?.himars?.many() ?? "1", set: v => { const d = panel()?.himars; for (let i = 0; d && i < 4 && d.many() !== v; i++) d.more(); } },
+    ] },
+    { id: "launch.himarsagain", title: "HIMARS: same target again", about: "At the last spot you picked.", act: up(p => p.himars?.again()) },
+    { id: "launch.himarscams", title: "HIMARS: cameras", about: "One with the rocket, one at the target: the view button goes from one to the other, and back comes back to you.", act: up(p => p.himars?.cameras()) },
+    { id: "launch.himarswatch", title: "HIMARS: watch it land", about: "Takes you to the desert near the target, well clear of it, facing it.", act: up(p => p.himars?.watch()) },
     { id: "launch.go", title: "Go to the air base", about: "Al-Bariq, in the desert north of the bay.", act: () => panel()?.go() },
   ];
 }

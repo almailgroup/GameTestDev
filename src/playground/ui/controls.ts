@@ -82,7 +82,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["O"], "Fly over the map"],
       [["K"], "Photo mode"],
       [["N"], "Sound on or off"],
-      [["Y"], "The launch panel: fire the air base's Patriots, by the number keys"],
+      [["Y"], "The launch panel: the air base's Patriots, and the HIMARS at a target you pick on the map"],
     ] },
     { title: "Map", controls: map("keyboard") },
     { title: "Flying", controls: [
@@ -160,7 +160,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
     { title: "The ferry", controls: [
       [["Y"], "At the end of its pier, get on it, to Failaka or back; aboard, hurry the crossing along"],
     ] },
-    { title: "Anywhere", controls: [[["Menu"], "Menu: settings, viewpoints, controls, photo mode, flying, the Patriots' launches"], [["View"], "Map"]] },
+    { title: "Anywhere", controls: [[["Menu"], "Menu: settings, viewpoints, controls, photo mode, flying, the Patriots' and the HIMARS' launches"], [["View"], "Map"]] },
     { title: "Map", controls: map("controller") },
     { title: "Flying", controls: [[["LS"], "Fly"], [["RS"], "Look round"], [["RT"], "Up"], [["LT"], "Down"], [["L3"], "Faster (hold)"], [["LB", "RB"], "Speed"], [["X"], "Place names on or off"], [["A"], "Land here"], [["B"], "Back to where you were"]] },
     { title: "Photo mode", controls: [
@@ -222,7 +222,7 @@ export const CONTROLS: Record<Device, readonly ControlGroup[]> = {
       [["View"], "First person, or from behind (walking and driving); flying a plane or in a boat, the next view"],
       [["Fly"], "Fly over the map: the stick, Up, Down, Fast, Land"],
       [["Photo"], "Photo mode: the stick, Up and Down; tap the screen to bring the panel back"],
-      [["Menu"], "Map, viewpoints, settings, controls, the Patriots' launches"],
+      [["Menu"], "Map, viewpoints, settings, controls, the Patriots' and the HIMARS' launches"],
       [["Speaker"], "Sound on or off"],
       [["⛶"], "Full screen, where the browser has it"],
     ] },

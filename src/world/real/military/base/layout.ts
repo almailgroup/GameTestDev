@@ -146,11 +146,13 @@ export const PLOTS: Plot[] = [
   // ---- the rifle range, out by itself under the east fence (firing.ts) ----
   plot("rifles", "rifles", 1290, 150, 96, 48, 6),
 ];
-/** the Patriots' places: earth walls round a launcher each; the radar's has its mast by it */
-export const BATTERY: { name: string; u: number; v: number; turn: number; what: "launcher" | "radar" }[] = [
+/** the Patriots' places: earth walls round a launcher each; the radar's has its mast by it; the rocket launcher's the same */
+export const BATTERY: { name: string; u: number; v: number; turn: number; what: "launcher" | "radar" | "himars" }[] = [
   { name: "P1", u: -1760, v: 830, turn: -0.5, what: "launcher" }, { name: "P2", u: -1080, v: -1040, turn: PI + 0.35, what: "launcher" },
   { name: "P3", u: 980, v: -1040, turn: PI - 0.3, what: "launcher" }, { name: "P4", u: 1770, v: 740, turn: 0.6, what: "launcher" },
   { name: "P5", u: -260, v: 1090, turn: 0.1, what: "launcher" }, { name: "R1", u: 700, v: 980, turn: 0, what: "radar" },
+  // (the HIMARS: rocket.ts)
+  { name: "H1", u: 330, v: 1040, turn: 0, what: "himars" },
 ];
 /** the watchtowers, inside the inner fence */
 export const TOWERS: P2[] = [[-1975, -1225], [-650, -1225], [650, -1225], [1975, -1225], [1975, 0], [1975, 1225], [650, 1225], [-560, 1225], [-1975, 1225], [-1975, 0]];

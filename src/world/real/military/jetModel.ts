@@ -148,6 +148,8 @@ const lights = (g: THREE.Object3D): void => g.traverse(o => { if (o instanceof T
 export const loadWeapons = (): Promise<Map<WeaponId, THREE.Object3D>> => arms ??= glb("weapons").then(g => { lights(g); return new Map(g.children.map(c => { c.rotation.y = Math.PI; return [c.name as WeaponId, c] as const; })); });
 /** the Patriot launcher with its lorry, its cab towards +z, on the ground */
 export const loadPatriot = (): Promise<THREE.Group> => sam ??= glb("patriot").then(g => { lights(g); return g; });
+/** the HIMARS in its parts, its cab towards +z (tools/build-himars.mjs): `truck_`, `turn_`, `pod_`, `barrel_`, `rod_` */
+export const loadHimars = (): Promise<THREE.Group> => glb("himars").then(g => { lights(g); return g; });
 /** the soldiers' rifles: the muzzle +z, up +y, the middle of the grip (where the right hand closes) at 0; 84 and 88 cm long, some 9,000 triangles
  *  each: share the geometry between everyone who carries one */
 const rifles = new Map<"m4a1" | "ak47", Promise<THREE.Object3D>>();

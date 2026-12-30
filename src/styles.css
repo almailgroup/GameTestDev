@@ -104,6 +104,10 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 2p
 .maphelp { margin-top: 14px; font-size: 12px; line-height: 1.45; color: #9fb2c2; }
 .mapnote { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px; background: rgba(20, 20, 20, 0.85); color: #fff; font-size: 14px; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 .mapnote.show { opacity: 1; }
+.mappicking { display: none; position: absolute; left: 50%; top: 24px; transform: translateX(-50%); max-width: min(560px, 80vw); padding: 9px 16px; border-radius: 6px; background: rgb(60 63 68 / 0.85); border: 1px solid rgb(230 233 237 / 0.28); color: #fff; font-size: 14px; text-align: center; pointer-events: none; }
+.picking .mappicking { display: block; }
+.picking .mapnote { top: 78px; }
+.picking .mapside { display: none; }
 /* hover mode's place names (playground/ui/FlyLabels.ts): sizes as STYLE there */
 .flylabels { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; contain: strict; }
 .flylabel { --k: 1; position: absolute; left: 0; top: 0; will-change: transform, opacity; white-space: nowrap; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic", "Geeza Pro", Tahoma, sans-serif; }
@@ -393,6 +397,18 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .launch-panel kbd { min-width: 22px; padding: 2px 0; border-radius: 3px; background: rgb(255 255 255 / 0.18); font: inherit; font-size: 12px; text-align: center; }
 .launch-panel em { margin-left: auto; font-style: normal; opacity: 0.85; font-variant-numeric: tabular-nums; }
 @media (pointer: coarse) { .launch-panel kbd { display: none; } .launch-panel button { min-height: 40px; } }
+
+/* the HIMARS' cameras, and how long till it hits */
+.rocket-cam { position: absolute; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; color: #fff; font: 14px/1.2 Inter, system-ui, sans-serif; z-index: 5; }
+.rocket-cam[hidden], .rocket-time[hidden] { display: none; }
+.rocket-time { display: flex; align-items: baseline; gap: 10px; padding: 7px 16px; border-radius: 6px; background: rgb(60 63 68 / 0.62); border: 1px solid rgb(230 233 237 / 0.28); }
+.rocket-time strong { font-weight: 500; }
+.rocket-time span { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rocket-time span:empty { display: none; }
+.rocket-cam > div:last-child { display: flex; align-items: center; gap: 8px; }
+.rocket-cam b { font-weight: 600; margin-right: 4px; text-shadow: 0 1px 3px rgb(0 0 0 / 0.7); }
+.rocket-cam button { display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 5px 11px; border-radius: 6px; border: 1px solid rgb(230 233 237 / 0.28); background: rgb(60 63 68 / 0.62); color: inherit; font: inherit; cursor: pointer; pointer-events: auto; }
+.rocket-cam kbd { min-width: 20px; padding: 2px 5px; border-radius: 3px; background: rgb(255 255 255 / 0.18); font: inherit; font-size: 12px; text-align: center; }
 
 /* a fighter's controls, listed while it's flown */
 .flight-keys { position: absolute; left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); width: 262px; padding: 9px 12px 10px; border-radius: 6px; background: rgb(60 63 68 / 0.5); border: 1px solid rgb(230 233 237 / 0.24); color: #fff; font: 13px/1.25 Inter, system-ui, sans-serif; pointer-events: none; z-index: 3; }

@@ -108,7 +108,8 @@ export type MapHint = [buttons: string[], does: string];
  * playground/ui/padIcons draws), or the keys and the mouse; none for a touch screen, where the
  * buttons are on the screen itself. `onDestination`: the crosshair is on where you're going.
  */
-export function mapHints(device: Device, onDestination = false): MapHint[] {
+export function mapHints(device: Device, onDestination = false, picking = false): MapHint[] {
+  if (picking) return mapHints(device).filter(([, d]) => /^(Move|Zoom|Where|Close|Set)/.test(d)).map(([b, d]) => [b, d.startsWith("Set") ? "Fire here" : d]);
   const set = onDestination ? "Clear destination" : "Set destination";
   if (device === "controller") return [[["LS"], "Move"], [["LT", "RT"], "Zoom"], [["A"], set], [["X"], "Hold: go there"], [["← →"], "Places"], [["LB", "RB"], "Filter"], [["L3"], "Legend"], [["R3"], "Where am I"], [["Y"], "Fly over"], [["B"], "Close"]];
   if (device === "keyboard") return [[["WASD", "Drag"], "Move"], [["+", "−", "Scroll"], "Zoom"], [["Enter", "Click"], set], [["G"], "Hold: go there"], [["Q", "E"], "Filter"], [["L"], "Legend"], [["C"], "Where am I"], [["O"], "Fly over"], [["Tab"], "Close"]];

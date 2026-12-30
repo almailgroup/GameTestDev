@@ -1,4 +1,8 @@
 import { Battery, EVERY, FIRST_EVERY, launchEntries, LaunchPanel } from "./military/launchPanel";
+import { CELL, Desert } from "./military/desert";
+import { RocketCams } from "./military/RocketCams";
+import { Himars, HOW_MANY } from "./military/Himars";
+import { NEAR, STANDS } from "./military/rocket";
 /**
  * Real-size Kuwait, as a game (what the game opens; `?fixture=1` for the made-up tiles, `?world=small` for the older quarter-size map): the streamed world
  * (RealWorld) with the sky, the player, the vehicles (B brings one), the camera, the
@@ -72,7 +76,7 @@ import { AreaLabel } from "../../playground/ui/AreaLabel";
 import { Minimap } from "../../playground/ui/Minimap";
 import { breeze } from "../env/breeze";
 import { CarScreen } from "../../playground/ui/CarScreen";
-import { handWord, holdPad } from "../../playground/ui/padIcons";
+import { handIcon, handWord, holdPad } from "../../playground/ui/padIcons";
 import { runCarScreen } from "../../playground/drive/carScreenView";
 import { Notices } from "../../playground/ui/notices";
 import { Pause } from "../../playground/ui/pause";
@@ -650,7 +654,11 @@ export async function startReal(s: Shared): Promise<void> {
     heightAt: (x: number, z: number) => rw.floorAt(x, z), coastAt: (x: number, z: number) => rw.coastAt(x, z), abroadAt: (x: number, z: number) => rw.abroadAt(x, z),
   } as unknown as KuwaitMap;
   const hover = new HoverCam(mapLike);
+  /** you're looking from somewhere else: hover mode, or the HIMARS' cameras */
+  const away = (): boolean => hover.active || !!cams?.active;
+  let cams: RocketCams | null = null;
   const toggleHover = () => {
+    cams?.stop();
     if (hover.active) { hover.stop(); hud.toast("Back on the ground"); return; }
     if (fly?.aboard) { hud.toast("You're flying already"); return; }
     if (boats?.aboard) { hud.toast("Get off the boat first"); return; }
@@ -812,7 +820,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     mirror: fitting.mirror,
     launches: baseOn && devOption("drill") !== "0" ? launchEntries(() => launching) : [],
     area: () => { const at = (fly?.aboard ? fly.at : boats?.aboard ? boats.at : drive.at) ?? player.character.root.position; return areaName(names, at.x, at.z); },
-    busy: () => !!mapScreen?.open || hover.active || phone.out || phone.shown,
+    busy: () => !!mapScreen?.open || away() || phone.out || phone.shown,
   });
   own.menu.onControls(() => acts.menu.go("controls"));
 
@@ -845,10 +853,32 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
   // (all five launchers at once, and each again while its last ones still fly; made as they're wanted. The first keeps the drill's own clock: launchPanel.ts, Y)
   const everyKept = (() => { try { const v = localStorage.getItem("nation965.drillEvery"); return v !== null && (EVERY as readonly number[]).includes(Number(v)) ? Number(v) : FIRST_EVERY; } catch { return FIRST_EVERY; } })();
   const samDrill = drillWorld ? new Battery(Array.from({ length: quality.mobile ? 6 : 12 }, (_, i) => i).map(i => new PatriotDrill(drillWorld, i ? Infinity : everyKept || Infinity))) : null;
+  // the HIMARS beside them, sent to a spot of empty desert picked on the map (military/desert.ts: where that is, fetched the first time)
+  const himars = drillWorld ? new Himars({
+    scene, mobile: quality.mobile, wind: drillWorld.wind, flash: drillWorld.flash, push: drillWorld.push, heightAt: (x, z) => rw.heightAt(x, z),
+    blast: (x, y, z) => { const b = firing?.blasts, h = (u: number, v: number) => rw.heightAt(u, v); if (!b) return; b.blast(x, y, z, 2.5, false); b.blast(x + 3, y + 1, z - 2, 1.5, true); b.crater(x, y, z, 17, { x: (h(x + 3, z) - h(x - 3, z)) / 6, z: (h(x, z + 3) - h(x, z - 3)) / 6 }); },
+    shake: k => { const g = env.gentle ? 0.4 : 1; follow.shake(k * g); input.rumble(k * g, k * g * 0.7, 700); },
+  }) : null;
+  let desert: Promise<{ map: Desert; shade: { picture: HTMLCanvasElement; x0: number; z0: number; x1: number; z1: number } }> | null = null;
+  const desertMap = () => desert ??= fetch(`${import.meta.env.BASE_URL}assets/real/desert.bin`).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then(b => {
+    const map = Desert.read(b), picture = document.createElement("canvas"), g = picture.getContext("2d")!; picture.width = map.n; picture.height = map.m; const p = g.createImageData(map.n, map.m); map.cells.forEach((c, i) => p.data.set(c ? [255, 214, 90, 34] : [18, 20, 24, 150], i * 4)); g.putImageData(p, 0, 0);
+    return { map, shade: { picture, x0: map.x0, z0: map.z0, x1: map.x0 + map.n * CELL, z1: map.z0 + map.m * CELL } };
+  }).catch(e => { desert = null; throw e; });
+  if (himars) cams = new RocketCams({ stage, himars, heightAt: (x, z) => rw.heightAt(x, z), say: t => hud.toast(t), button: b => (input.lastDevice === "controller" ? handIcon(b === "view" ? "Touchpad" : "B") : input.lastDevice === "touch" ? "" : `<kbd>${b === "view" ? "V" : "Esc"}</kbd>`) });
+  /** the HIMARS' cameras, or word of why not */
+  const openCams = (): void => { if (fly?.aboard || boats?.aboard) return void hud.toast("Its cameras can't be opened from a plane or a boat"); if (phone.out || phone.shown) phone.drop(); if (hover.active) hover.stop(); cams?.next(); };
+  if (himars && mapScreen) mapScreen.marksNow = () => himars.marks;
   const launching = samDrill ? new LaunchPanel({
     battery: samDrill, toast: t => hud.toast(t), stage, tooFar: () => samDrill.all[0]!.tooFar, keep: s => { try { localStorage.setItem("nation965.drillEvery", String(s)); } catch { /* (not kept) */ } },
-    go: () => { const p = map?.places.find(q => q.site?.id === "airbase"); if (p) go(p); },
+    go: () => { const p = map?.places.find(q => q.site?.id === "airbase"); if (p) go(p); }, himars: himars && mapScreen ? {
+      many: () => String(himars.many), more: () => { himars.many = HOW_MANY[(HOW_MANY.indexOf(himars.many) + 1) % HOW_MANY.length]!; }, state: () => himars.state(), sent: () => !!himars.target, cancel: () => himars.cancel(),
+      choose: () => { void desertMap().then(d => mapScreen.pickSpot({ title: "HIMARS target: pick a spot in the desert. The dark land can't be picked", shade: d.shade, why: (x, z) => (!d.map.has(x, z) ? "Only empty desert, away from towns, roads, farms and camps" : Math.hypot(x - STANDS.x, z - STANDS.z) < NEAR ? "Too near the air base" : null), pick: (x, z) => { sendRockets(x, z); } })).catch(() => hud.toast("The map of the desert didn't load. Try again")); },
+      again: () => { const t = himars.target; if (t) sendRockets(t.x, t.z); else hud.toast("Choose a target on the map first"); },
+      cameras: () => openCams(),
+      watch: () => { const t = himars.target; if (!t) return void hud.toast("Choose a target on the map first"); const a = Math.atan2(t.x - STANDS.x, t.z - STANDS.z) + Math.PI / 2, s = Math.random() < 0.5 ? 1 : -1, x = t.x + Math.sin(a) * 850 * s, z = t.z + Math.cos(a) * 850 * s; void teleport(x, z, "the target", { heading: Math.atan2(t.x - x, t.z - z) }); },
+    } : null,
   }) : null;
+  const sendRockets = (x: number, z: number): void => { if (!himars) return; const n = himars.many; if (himars.fire(x, z) === "ok") { if (!fly?.aboard && !boats?.aboard) { if (!cams?.active) openCams(); } hud.toast(`HIMARS: ${n === 1 ? "one rocket" : `${n} rockets`} to a target ${(Math.hypot(x - STANDS.x, z - STANDS.z) / 1000).toFixed(0)} km away`); } };
   /** the rod and what's caught with it, and the stalls that buy it (game/fishing) */
   let fishing: Fishing | null = null, stalls: FishStalls | null = null;
   /** the houses that keep a diwaniya, of an evening (game/diwaniya) */
@@ -927,7 +957,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     // (the air base's own people: its guards, ground crew and pilots)
     soldiers = airBase && lifeOn ? new Soldiers({
       scene, crowd, foot, mobile: quality.mobile, come: (at, face) => mine.world.camper(at, face, false), hour: () => env.timeOfDay, tell: t => f.tell("them", t), seen: (x, z) => onScreen(x, z, 110), driving: () => drive.driving,
-      shot: (x, z) => sound.rifle(x, z), day: () => 1 - env.night, clearing: site => !!samDrill?.clearing(site),
+      shot: (x, z) => sound.rifle(x, z), day: () => 1 - env.night, clearing: site => (site === STANDS.name ? !!himars?.clearing : !!samDrill?.clearing(site)),
     }) : null;
     sandHire = new SandHire({
       camps: campFires.all, put: (id, variant, plate, x, z, yaw) => drive.services.put(id, variant, plate, x, z, yaw, true), plate: (x, z) => parkedPlate(x, z, "sand"),
@@ -1018,7 +1048,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     life: realLife, traffic, crowd, people: life, foot, parked, cabs, costs: lifeMs,
     goTo: (lat: number, lon: number) => { const [x, z] = toWorld(lat, lon); return teleport(x, z); },
     goToXZ: (x: number, z: number) => teleport(x, z),
-    airForce, drill: samDrill,
+    airForce, drill: samDrill, himars, launching, cams,
     places: PLACES,
     /** the buildings' insides: the doors near a point, places to stand and sit in the open ones (docs/interiors.md) */
     rooms, terminal, airBase, range,
@@ -1032,7 +1062,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
   input.onPad = (name, on, using) => {
     hud.toast(!on ? `${name} disconnected` : input.known ? `${name} connected` : `${name}: this browser doesn't know its buttons. Try Chrome, Edge or Safari`, on && !input.known ? 7 : undefined);
     // (its batteries gone at the wheel: the game waits)
-    if (using && !pause.paused && !(mapScreen?.open || hover.active || phone.out || acts.photoOn || arrival.busy)) pause.setPaused(true);
+    if (using && !pause.paused && !(mapScreen?.open || away() || phone.out || acts.photoOn || arrival.busy)) pause.setPaused(true);
   };
   for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) hud.toast(`${padName(p.id)} found: press any button`);
   if (note) hud.toast(note);
@@ -1050,6 +1080,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
   /** what the physics is kept round, this frame: you, the vehicles moving */
   const bodies: { x: number; z: number }[] = [];
   const flyFocus = new THREE.Vector3(), flyAhead = new THREE.Vector3();
+  const camFocus = new THREE.Vector3();
   const hoverFocus = () => {
     camera.getWorldDirection(_ahead);
     const up = Math.max(0, camera.position.y - floorAt(camera.position.x, camera.position.z));
@@ -1064,10 +1095,11 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     input.poll();
     holdPad(input.padId);
     if (arrival.busy) input.hush();
-    launching?.keys(c => input.take(c), input.gameplay && !phone.out && !hover.active && !mapScreen?.open && !pause.paused && !acts.photoOn && !arrival.busy);
+    launching?.keys(c => input.take(c), input.gameplay && !phone.out && !away() && !mapScreen?.open && !pause.paused && !acts.photoOn && !arrival.busy);
     acts.early(raw);
-    const menuWas = hover.active || phone.out || !!mapScreen?.open;
+    const menuWas = away() || phone.out || !!mapScreen?.open;
     if (!phone.out && !acts.menu.open && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) { if (mapScreen?.open) mapScreen.toggle(); toggleHover(); }
+    if (cams?.active && !pause.paused) { if (input.tapped("KeyV") || input.take("BracketLeft") || input.padTapped("Touchpad") || input.padTapped("RS") || input.padTapped("LB")) cams.next(); else if (input.tapped("Escape") || input.padTapped("B")) cams.stop(); }
     if (hover.active && (input.tapped("KeyL") || input.padTapped("X"))) { options.set("gameplay.placeNames", !flyLabels.enabled); hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
     if (hover.active && (input.tapped("Enter") || input.tapped("NumpadEnter") || input.padTapped("A"))) {
       const at = hover.landing();
@@ -1079,17 +1111,17 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
       const c = fly?.aboard ? fly.at : drive.at;
       mapScreen.you = { x: c?.x ?? player.character.root.position.x, z: c?.z ?? player.character.root.position.z, heading: player.move.heading };
       if (mapScreen.dest && minimap.destination === null) mapScreen.dest = null;
-      if (!hover.active && !acts.photoOn && !acts.menu.open && (mapScreen.open || !phone.out) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
+      if (!away() && !acts.photoOn && !acts.menu.open && (mapScreen.open || !phone.out) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
       if (mapScreen.open) mapScreen.control(input);
     }
     const paused = pause.paused || !!mapScreen?.open;
-    if (!phone.out && !paused && !hover.active && !fishing?.on && !drive.driving && !fly?.aboard && !boats?.aboard && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || (input.padTapped("Up") && !rooms?.inLift(player.character.root.position)))) phone.takeOut();
+    if (!phone.out && !paused && !away() && !fishing?.on && !drive.driving && !fly?.aboard && !boats?.aboard && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || (input.padTapped("Up") && !rooms?.inLift(player.character.root.position)))) phone.takeOut();
     else if (phone.out && input.tapped("KeyM")) phone.putAway();
     if ((player.active || player.swimming) && (phone.out || phone.shown)) phone.drop();
     input.phoneMode = phone.out;
     stage.classList.toggle("phone-up", phone.shown);
     phone.control(input, real);
-    const hovering = hover.active;
+    const hovering = away();
     const photoOn = acts.photoOn;
     const game = input.gameplay && !phone.out && !hovering && !menuWas && !photoOn;
     const pad = (b: Parameters<typeof input.padTapped>[0]) => game && input.padTapped(b);
@@ -1129,7 +1161,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
       acts.photo.update(raw, ctl);
       if (!drive.driving) player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
     } else if (hovering) {
-      hover.update(raw, ctl, input);
+      if (cams?.active) cams.look(ctl); else hover.update(raw, ctl, input);
       player.control({ x: 0, z: 0, mode: "walk", jump: false, aim: false, aimYaw: player.move.heading });
     } else if (services?.riding) {
       services.look(ctl.lookX, ctl.lookY, ctl.zoom);
@@ -1193,17 +1225,17 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, world3d && options.get("gameplay.miniMap") && !fly?.inside);
       breeze(performance.now() / 1000);
       if ((askArea -= real) <= 0) { askArea = 0.3; const at = car ?? pp; inArea = terminal?.inside ? terminal.here : areaAt(names, at.x, at.z).in; if (inArea && samDrill?.about(at.x, at.z)) inArea = DRILL; onStreet = aboard || afloat || terminal?.inside ? null : streetAt(rw.nearTiles(), at.x, at.y, at.z, onStreet?.en); }
-      launching?.update(!paused && !phone.out && !mapScreen?.open && !hover.active && !photoOn);
-      if (!arrival.busy) areaLabel.update(real, inArea, onStreet, options.get("gameplay.areaNames") && !paused && !hover.active && !mapScreen?.open, options.get("gameplay.miniMap"));
+      launching?.update(!paused && !phone.out && !mapScreen?.open && !away() && !photoOn);
+      if (!arrival.busy) areaLabel.update(real, inArea, onStreet, options.get("gameplay.areaNames") && !paused && !away() && !mapScreen?.open, options.get("gameplay.miniMap"));
     }
-    runCarScreen(carScreen, drive, camera, input, !paused && !phone.out && !hover.active && !photoOn, !!touch);
+    runCarScreen(carScreen, drive, camera, input, !paused && !phone.out && !away() && !photoOn, !!touch);
     touch?.update({ driving: drive.driving, prompting: drive.prompting || !!ferry?.prompting, byPlane: !!fly?.prompting, byBoat: !!boats?.offers(services?.action), plane: aboard ? fly!.touch : null, boat: afloat ? boats!.touch : null, fish: fishing?.touch ?? null, ferry: !!ferry?.riding, action: byDoor ? rooms?.prompt ?? terminal?.prompt ?? null : services?.action ?? null, door: byDoor && !!rooms?.prompt, phone: phone.out, map: !!mapScreen?.open, hover: hover.active, paused: pause.paused, photo: photoOn, fight: !!trouble?.close && !aboard && !afloat, seated: !!player.perch?.sat });
     if (!mapScreen?.open && !arrival.busy) scaler.update(real);
 
     // the world streams round where you are (the car you drive, the hover camera, a teleport's
     // destination), and keeps the physics' ground under you and every moving vehicle
     // (high over the map, ahead of the camera: what it looks out over is drawn, not what's behind it)
-    const focus = hold ?? (hovering ? hoverFocus() : aboard ? fly!.focus(flyFocus) : car ?? pp);
+    const focus = hold ?? (cams?.active ? cams.focus(camFocus) : hovering ? hoverFocus() : aboard ? fly!.focus(flyFocus) : car ?? pp);
     bodies.length = 0;
     // (up in the air nothing under it needs to be solid)
     // (and flying low, what's a moment ahead of it does: the buildings have to be in before it gets there)
@@ -1245,7 +1277,9 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     planes?.update(animDt, camera, pipeline.renderHeight, bodies);
     airForce?.update(animDt, camera, pipeline.renderHeight, bodies, fly?.jet ?? null);
     if (samDrill) { samDrill.tick(); for (const d of samDrill.all) d.update(animDt, camera, pp); sound.drills = samDrill.all.map(d => d.heard); }
-    if (firing && fly) { const t = fly.trigger(); firing.update(animDt, fly.jet, t.pressed && !paused, t.held); }
+    const seenDt = cams?.active && !paused ? raw * timeScale : animDt;
+    if (himars) { himars.update(seenDt, camera, pp); cams?.write(!paused && !phone.out && !photoOn && !arrival.busy); sound.drills = [...sound.drills, ...himars.heard]; }
+    if (firing && fly) { const t = fly.trigger(); firing.update(seenDt, fly.jet, t.pressed && !paused, t.held); }
     // running into people knocks them about
     if (!player.active && !paused && !drive.driving && !riding) {
       const hit = crowd.barge(pp, _barge.set(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
@@ -1381,7 +1415,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     }
     player.character.headless((ownEyes.inside || !!fly?.inside || !!boats?.inside || (phone.eyes && phone.look > 0)) && afoot);
     sound.indoors += ((inRooms() && !hovering ? 1 : 0) - sound.indoors) * Math.min(1, raw * 4);
-    if (hovering) hover.apply(camera);
+    if (cams?.active) cams.apply(paused ? 0 : raw, camera); else if (hovering && hover.active) hover.apply(camera);
     acts.photo.apply(camera);
     fly?.photo(photoOn ? camera.position : null);
     arrival.pose(camera, p, player.params.height / 100);

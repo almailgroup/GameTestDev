@@ -480,6 +480,8 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
   credits page): models by **bohmerang** (CC BY-NC-SA 4.0, the B-52 CC BY 4.0) and **Muhamad Mirza Arrafi** (CC BY 4.0),
   and the guards' rifles by **TORI106** and **Billy Jackman** (CC BY 4.0),
   given by the project's owner. **CC BY-NC-SA: not for commercial use, and changed copies stay under the same licence.**
+- The rocket launcher (`himars.glb`, by 42manako, CC BY 4.0) is built by `tools/build-himars.mjs`, its desert paint by
+  `tools/himars/paint.py`.
 - Built by `tools/build-military.mjs` (what it knows of each: `tools/military/spec.mjs`) with every triangle and texture
   at the size it came; the two big ones' landing gear is ours (`tools/military/legs.mjs`).
 

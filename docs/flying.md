@@ -21,6 +21,7 @@ the airport itself and the planes that fly by themselves.
 | `src/playground/fly/Displays.ts`, `Captain.ts` | its working screens, the player's own hands on the yoke |
 | `src/playground/fly/FlightHud.ts`, `Vapour.ts` | the display with its landing cross, trails and tyre smoke |
 | `src/playground/fly/types.ts` | every kind of plane as the flying needs it: seat, door, cameras, edges |
+| `src/world/real/military/rocket.ts`, `Himars.ts`, `RocketCams.ts`, `desert.ts` | the HIMARS: its rocket's flight (pure); the launcher and what's seen and heard of it; its two cameras and the time till it hits; where the country's empty desert is, the only place it may be sent (`tests/desert.test.ts` makes `assets/real/desert.bin` from all the game's own data and checks it) |
 | `src/world/real/military/ordnance.ts`, `Firing.ts`, `Blasts.ts`, `src/engine/audio/RangeSound.ts` | the warplanes' weapons: where each goes and when it may leave (pure); choosing, letting go, hitting; what's seen; what's heard |
 | `src/playground/fly/hangar.ts`, `GlassHud.ts`, `Cloud.ts` | the warplanes': whom they're had from; what's written on the glass; the cloud in a hard turn |
 | `src/engine/audio/OwnPlane.ts` | what it sounds like |

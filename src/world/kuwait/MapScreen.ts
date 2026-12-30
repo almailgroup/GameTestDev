@@ -46,6 +46,7 @@ import { ease, farText, HOLD, KIND_WORDS, magnet, mapHints, mapWish, PAN_SPEED, 
 const MAX_SCALE = 90;
 
 /** what another world's map screen does differently (real-size Kuwait's: world/real/realMap.ts) */
+export interface SpotFor { title: string; why(x: number, z: number): string | null; pick(x: number, z: number): void; shade: { picture: CanvasImageSource; x0: number; z0: number; x1: number; z1: number } }
 export interface MapScreenOptions {
   /** the picture's size, pixels across (2048) */
   resolution?: number;
@@ -178,6 +179,13 @@ export class MapScreen {
   private readonly rows: HTMLButtonElement[] = [];
   /** on a phone: the card docks in a corner, and there's no bar of hints */
   private readonly touchUi: boolean;
+  /**
+   * A spot's being picked for something other than going there (the HIMARS' target): `ok` says whether it'll do, `why` what's said if
+   * it won't, `shade` what's drawn over the land that won't (its square in the world), `pick` has it, and the map shuts.
+   */
+  private spotFor: SpotFor | null = null;
+  /** marks over the map that come and go (where rockets are going) */
+  marksNow: (() => readonly { x: number; z: number }[]) | null = null;
   /** something picked that isn't of the list */
   private spot: Spot | null = null;
   /** the crosshair's out (a controller or the keys move the view under it); else the mouse or a finger points */
@@ -228,7 +236,7 @@ export class MapScreen {
   constructor(stage: HTMLElement, private readonly map: KuwaitMap, private readonly go: (x: number, z: number, name: string) => void, city: KuwaitMap | null = null, private readonly opts: MapScreenOptions = {}) {
     this.el = document.createElement("div");
     this.el.className = "mapscreen";
-    this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Kuwait</h2><div class="maplist"></div><button class="maphover"></button><p class="maphelp">Click a place or anywhere on land to set your destination or go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div>`;
+    this.el.innerHTML = `<canvas></canvas><div class="mapside"><h2>Kuwait</h2><div class="maplist"></div><button class="maphover"></button><p class="maphelp">Click a place or anywhere on land to set your destination or go there · drag to move · scroll to zoom · Tab to close</p></div><div class="mapnote"></div><div class="mappicking"></div>`;
     stage.appendChild(this.el);
     this.canvas = this.el.querySelector("canvas")!;
     this.list = this.el.querySelector(".maplist")!;
@@ -669,6 +677,7 @@ export class MapScreen {
 
   toggle(): void {
     const open = !this.open;
+    if (!open) { this.spotFor = null; this.el.classList.remove("picking"); }
     // (shut while it's put straight: nothing's moving, held or picked, either way)
     this.open = false;
     this.aim = this.glide = this.holder = null;
@@ -790,13 +799,13 @@ export class MapScreen {
   private showHints(): void {
     const s = this.subject(), clear = !!s && this.isDest(s);
     const device = this.touchUi && this.device !== "controller" ? "touch" : this.device;
-    const key = `${device}|${this.padKind}|${clear}`;
+    const key = `${device}|${this.padKind}|${clear}|${!!this.spotFor}`;
     if (key === this.hintKey) return;
     this.hintKey = key;
     const icon = (b: string) => (device === "controller" ? padIconFor(b, this.padKind) : `<kbd>${b}</kbd>`);
     // (the list's button is the same thing as the bar's: the same words and the same key)
     this.el.querySelector(".maphover")!.innerHTML = `<span>Fly over the map</span>${device === "touch" ? "" : icon(device === "controller" ? "Y" : "O")}`;
-    this.hints.innerHTML = mapHints(device, clear).map(([buttons, does]) => `<span class="maphint">${buttons.map(icon).join("")}<span>${does}</span></span>`).join("");
+    this.hints.innerHTML = mapHints(device, clear, !!this.spotFor).map(([buttons, does]) => `<span class="maphint">${buttons.map(icon).join("")}<span>${does}</span></span>`).join("");
     this.hints.hidden = device === "touch";
     if (this.help) {
       this.help.hidden = device !== "touch";
@@ -949,6 +958,7 @@ export class MapScreen {
    * or the mouse is on) is where you're going; if it already is, it's cleared.
    */
   private confirm(): void {
+    if (this.spotFor) return this.take(this.cursor.x, this.cursor.z);
     const s = this.subject();
     if (s) {
       if (!this.isDest(s)) return this.setDest({ x: s.x, z: s.z, name: s.name });
@@ -966,6 +976,7 @@ export class MapScreen {
 
   /** held long enough: there at once (a tester's way round the country) */
   private goNow(): void {
+    if (this.spotFor) { this.holder = null; this.held = 0; return; }
     const s = this.subject() ?? this.spotAt(this.cursor.x, this.cursor.z);
     this.holder = null;
     this.held = 0;
@@ -1078,6 +1089,7 @@ export class MapScreen {
   private click(sx: number, sy: number, touch: boolean): void {
     const [x, z] = this.toWorld(sx, sy);
     this.cursor.x = x; this.cursor.z = z;
+    if (this.spotFor) return this.take(x, z);
     const icon = this.iconAt(sx, sy, touch ? 24 : 17);
     if (icon >= 0) return this.pickMark(icon);
     if (this.dest) { const [dx, dy] = this.pinAt(this.dest); if (Math.hypot(dx - sx, dy - 14 - sy) < (touch ? 28 : 19)) return this.pickDest(); }
@@ -1094,6 +1106,16 @@ export class MapScreen {
     this.select(-1, null);
     this.setDest({ x: at.x, z: at.z, name: at.name });
     this.say(`Destination: ${at.name}${this.way ? ` · ${farText(this.way.length)} by road` : ""}`);
+  }
+
+  /** Open it for a spot to be picked (see `spotFor`). */
+  pickSpot(o: SpotFor): void {
+    if (!this.open) this.toggle(); this.spotFor = o; this.el.classList.add("picking"); this.el.querySelector(".mappicking")!.textContent = o.title;
+    // (the whole country, as far as there's room for it)
+    this.scale = this.furthest(); this.clampView(); this.showHints(); this.redraw();
+  }
+  private take(x: number, z: number): void {
+    const o = this.spotFor!, no = o.why(x, z); if (no) return this.say(no); this.toggle(); o.pick(x, z);
   }
 
   /** in the country, on dry land */
@@ -1347,6 +1369,7 @@ export class MapScreen {
       this.rows.forEach((b, k) => { const m = this.markOf(i.places[k]!), c = b.querySelector("canvas"); if (c) this.iconInto(c, m.id, m.kind); });
     }
     this.ground.draw(g, view, this.live ? this.bound(view) : null);
+    if (this.spotFor) { const s = this.spotFor.shade, [ax, ay] = this.toScreen(s.x0, s.z0), [bx, by] = this.toScreen(s.x1, s.z1); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.imageSmoothingEnabled = this.scale > 60; g.drawImage(s.picture, ax, ay, bx - ax, by - ay); g.imageSmoothingEnabled = true; g.fillStyle = "rgba(18,20,24,0.588)"; g.fillRect(-9, -9, 9e3, ay + 9); g.fillRect(-9, by, 9e3, 9e3); g.fillRect(-9, ay, ax + 9, by - ay); g.fillRect(bx, ay, 9e3, by - ay); }
     this.drawWay(g, W, H, dpr);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const clear = this.measure(W, H), foot = H - clear.bottom;
@@ -1383,6 +1406,7 @@ export class MapScreen {
     this.opts.labels?.(g, (x, z) => this.toScreen(x, z), this.scale, view, taken);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (dest) destPin(g, dest[0], dest[1]);
+    for (const m of this.marksNow?.() ?? []) { const [mx, my] = this.toScreen(m.x, m.z); g.beginPath(); for (const [w, c] of [[4.5, "rgba(20,20,20,0.75)"], [2.2, "#ff5b3a"]] as const) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.arc(mx, my, 9, 0, 7); g.moveTo(mx - 14, my); g.lineTo(mx - 4, my); g.moveTo(mx + 4, my); g.lineTo(mx + 14, my); g.moveTo(mx, my - 14); g.lineTo(mx, my - 4); g.moveTo(mx, my + 4); g.lineTo(mx, my + 14); g.stroke(); } }
     youArrow(g, yx, yy, Math.PI - this.you.heading);
     // (on a phone the card docks where the compass is)
     if (!touch || !this.subject()) compass(g, left + 25, north);

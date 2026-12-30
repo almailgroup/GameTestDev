@@ -332,7 +332,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `O` | Fly over the map |
 | `K` | Photo mode |
 | `N` | Sound on or off |
-| `Y` | The launch panel: fire the air base's Patriots, by the number keys |
+| `Y` | The launch panel: the air base's Patriots, and the HIMARS at a target you pick on the map |
 
 | Map | |
 | --- | --- |
@@ -483,7 +483,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 
 | Anywhere | |
 | --- | --- |
-| Menu | Menu: settings, viewpoints, controls, photo mode, flying, the Patriots' launches |
+| Menu | Menu: settings, viewpoints, controls, photo mode, flying, the Patriots' and the HIMARS' launches |
 | View | Map |
 
 | Map | |
@@ -618,7 +618,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | View | First person, or from behind (walking and driving); flying a plane or in a boat, the next view |
 | Fly | Fly over the map: the stick, Up, Down, Fast, Land |
 | Photo | Photo mode: the stick, Up and Down; tap the screen to bring the panel back |
-| Menu | Map, viewpoints, settings, controls, the Patriots' launches |
+| Menu | Map, viewpoints, settings, controls, the Patriots' and the HIMARS' launches |
 | Speaker | Sound on or off |
 | ⛶ | Full screen, where the browser has it |
 

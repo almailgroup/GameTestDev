@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { loadPatriot, loadWeapons } from "../jetModel";
 import type { WeaponId } from "../types";
 import { LAUNCHERS, LYING, type Lying } from "./racks";
-import { BASE, toWorldUV } from "./layout";
+import { BASE, BATTERY, toWorldUV } from "./layout";
 import type { KitSolid } from "../../../kit/Kit";
 
 /** how far they're fetched and seen from, m: the weapons; the launchers */
@@ -43,6 +43,7 @@ export class Arms {
 
   /** what's solid of the launchers (the racks' and the trolleys' own is the store's) */
   static solids(add: (s: KitSolid) => void): void {
+    for (const b of BATTERY) if (b.what === "himars") for (const [z, w, d, h] of [[2.9, 2.6, 3.6, 2.9], [-1.1, 2.6, 5.2, 2.7]] as const) { const t = BASE.yaw + b.turn, [x, zz] = toWorldUV(b.u, b.v); add({ x: x + Math.sin(t) * z, z: zz + Math.cos(t) * z, w, d, y0: BASE.y, y1: BASE.y + h, yaw: t }); }
     for (const s of LAUNCHERS) for (const [z, w, d, h] of [[4.6, 2.9, 8, 3.1], [-4.2, 3.2, 8.6, 6.5]] as const) { const t = BASE.yaw + s.turn, [x, zz] = toWorldUV(s.at[0], s.at[1]); add({ x: x + Math.sin(t) * z, z: zz + Math.cos(t) * z, w, d, y0: BASE.y, y1: BASE.y + h, yaw: t }); }
   }
 
