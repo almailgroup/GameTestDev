@@ -196,9 +196,9 @@ export class AirForce implements JetStand {
   /** what hangs under it */
   private arm(c: Craft): void {
     if (c.stores) return; if (!this.arms) { if (!this.armsAsked) { this.armsAsked = true; void loadWeapons().then(m => { this.arms = m; }, () => { this.armsAsked = false; }); } return; }
-    const g = c.stores = new THREE.Group(), T = JETS[c.id], box = new THREE.Box3(), load = LOADS[c.id];
+    const g = c.stores = new THREE.Group(); g.name = "stores"; const T = JETS[c.id], box = new THREE.Box3(), load = LOADS[c.id];
     // (those standing in the shelters are bare, or half of them)
-    if (c.stage !== "stand" || !c.stand.shelter || c.n % 2) T.pylons.forEach((p, i) => { const w = load[i]; if (!w) return; const m = this.arms!.get(w); if (!m) return; box.setFromObject(m); for (const s of [1, -1]) { const o = m.clone(); o.position.set(p.at[0] * s, p.at[1] - (box.max.y - m.position.y), p.at[2]); g.add(o); } });
+    if (c.stage !== "stand" || !c.stand.shelter || c.n % 2) T.pylons.forEach((p, i) => { const w = load[i]; if (!w) return; const m = this.arms!.get(w); if (!m) return; box.setFromObject(m); for (const s of [1, -1]) { const o = m.clone(); o.name = w; o.position.set(p.at[0] * s, p.at[1] - (box.max.y - m.position.y), p.at[2]); g.add(o); } });
     c.jet!.root.add(g);
   }
   /** its lamps: the left red, the right green, the tail white; the beacon; the strobe; the landing light; and, from miles off, its burner */
@@ -248,11 +248,17 @@ export class AirForce implements JetStand {
   }
   private readonly stood = new Map<Craft, StoodJet>();
   private whose(j: StoodJet): Craft | null { for (const [c, s] of this.stood) if (s === j) return c; return null; }
-  take(j: StoodJet): void { const c = this.whose(j); if (!c) return; this.unsolid(c); c.stage = "yours"; c.home = false; c.spin = 0; }
+  take(j: StoodJet): void { const c = this.whose(j); if (!c) return; this.unsolid(c); c.stage = "yours"; c.home = false; c.spin = 0;
+    // (whoever flies it has it armed, though it stood bare in its shelter; one landed out in the open keeps what it had left)
+    if (c.stores && !c.stores.children.length) this.unarm(c); }
+  /** nothing under it, till it's next looked at: then all it carries */
+  private unarm(c: Craft): void { c.stores?.removeFromParent(); c.stores = null; if (c.jet) delete c.jet.root.userData.rounds; }
   give(j: StoodJet, gone: boolean): void {
     const c = this.whose(j); if (!c) return; this.stood.delete(c); if (this.mine) { this.mine.dispose(); this.mine = null; } this.haze?.dispose(); this.haze = null; c.mist.wings = c.mist.ropes = c.mist.cone = 0;
     if (gone) { this.drop(c); c.stage = "away"; c.back = 240; return; }
     Object.assign(c.at, { x: j.x, y: j.y, z: j.z, yaw: j.yaw, pitch: 0, roll: 0, speed: 0, thrust: 0, burner: 0, gear: 1, flap: 0, g: 1, rate: 0 }); c.vx = c.vy = c.vz = c.spin = 0; c.canopy = 1; c.stage = "stand"; c.back = 180;
+    // (back on a stand it's filled up again)
+    if (STANDS.some(s => Math.hypot(s.x - j.x, s.z - j.z) < 45)) this.unarm(c);
   }
   dispose(): void { for (const c of this.crafts) this.drop(c); this.worker?.terminate(); this.burners.dispose(); this.mine?.dispose(); this.clouds.dispose(); this.haze?.dispose(); this.threads.dispose(); this.group.removeFromParent(); }
 }

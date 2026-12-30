@@ -1,4 +1,5 @@
 import { rifleShot } from "./RifleSound";
+import { RangeSound } from "./RangeSound";
 import * as THREE from "three";
 import { options } from "../core/options";
 import { SOUND_SPOTS, type SoundKind } from "../../world/env/soundSpots";
@@ -316,6 +317,13 @@ export class Soundscape {
     const ctx = this.ctx, m = this.master, h = this.hearing; if (!ctx || !m || ctx.state !== "running") return;
     rifleShot(ctx, m, Math.hypot(x - h.lx, z - h.lz), panOf(h, x, z));
   }
+
+  private ranged: RangeSound | null = null;
+  private get weapons(): RangeSound | null { return this.ctx?.state !== "running" || !this.master ? null : this.ranged ??= new RangeSound(this.ctx, this.master); }
+  /** the flown jet's weapons at the firing range (military/Firing.ts): the cannon, something let go, and where it goes off */
+  jetCannon(on: boolean, rate: number): void { (on ? this.weapons : this.ranged)?.cannon(on, rate); }
+  jetLets(rocket: boolean): void { this.weapons?.let(rocket); }
+  jetBlast(x: number, y: number, z: number, k: number): void { const h = this.hearing; this.weapons?.blast(Math.hypot(x - h.lx, y - h.alt, z - h.lz), panOf(h, x, z), k); }
 
   get state(): string { return this.ctx?.state ?? "not started"; }
   /** where a room's own sounds go in (the airport's halls): past the walls that keep the street out; null till there's sound */

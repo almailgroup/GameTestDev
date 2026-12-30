@@ -41,6 +41,7 @@ describe("every control", () => {
     "Run (hold); tap it twice and hold to sprint": ["On foot", /^Run/], "Crouch, or stand up; at a run, slide": ["On foot", /^Crouch/], "Look round; double-click for mouse look, Esc lets go": ["On foot", /^Look round/],
     "Aim (hold); the right button with mouse look on": ["On foot", /^Aim/], "Bring a vehicle": ["On foot", /bring a vehicle/], "Swim faster, a crawl (hold); tap it twice and hold, flat out": ["In the water", /^Swim faster/],
     "Both held, standing still: a burnout; steer to swing the tail round, let go of S to launch": ["At the wheel", /burnout/], "Menu: settings, viewpoints, controls": ["Anywhere", /^Menu/], "Faster": ["Flying", /^Faster/],
+    "A fighter's next weapon: cannon, missile, bomb": ["Flying a plane", /wheels up: the next weapon$/],
   };
   it("on the keyboard has its way on a controller", () => {
     const none: string[] = [];

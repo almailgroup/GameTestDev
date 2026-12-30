@@ -288,7 +288,8 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `W` | More power; in the air it stays where you leave it; a fighter's at full, kept held: the afterburner |
 | `S` | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
 | `A`, `D` | Rudder, and the nose wheel |
-| `Space` | Wheel brakes |
+| `Space` | Wheel brakes; a fighter with its wheels up: fire, at the firing range only |
+| `C` | A fighter's next weapon: cannon, missile, bomb |
 | `G` | Gear up or down |
 | `R`, `F` | Flaps in or out |
 | `B` | Spoilers |
@@ -443,7 +444,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | RT | More power; in the air it stays where you leave it; a fighter's at full, kept held: the afterburner |
 | LT | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
 | LB, RB | Rudder, and the nose wheel |
-| A | Wheel brakes |
+| A | Wheel brakes; a fighter with its wheels up: fire, at the firing range only |
 | D-pad up | Gear up or down |
 | D-pad left, right | Flaps in or out |
 | D-pad down | Spoilers |
@@ -451,7 +452,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Right stick | Look round |
 | Touchpad, Right stick pressed | The view: behind, closer, flight deck, wing, tail, fly-by |
 | Left stick pressed | Lights |
-| B | Landing cross on or off |
+| B | Landing cross on or off; a fighter with its wheels up: the next weapon |
 | Y | Enter Plane; stopped, get out |
 
 | Driving a boat | |
@@ -578,6 +579,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Flaps −, Flaps + | Flaps in or out |
 | Spoilers | Spoilers |
 | Auto, Runway | The autopilot; on the ground, to the runway |
+| Fire, Weapon | In a fighter, by the firing range: fire (hold, for the cannon); the next weapon |
 | Right side | Drag to look round |
 | Enter Plane, Get out | There by a plane's nose, and once it's stopped |
 

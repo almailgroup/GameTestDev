@@ -35,6 +35,8 @@ import { basePaved, baseRects } from "./military/base/ground";
 import { FIELD } from "./military/base/field";
 import { Soldiers } from "./military/base/Soldiers";
 import { RangeGround } from "./military/RangeGround";
+import { Firing } from "./military/Firing";
+import { inRange } from "./military/range";
 import { AirForce } from "./military/AirForce";
 import { baseOverview, listBase, withBaseRoad } from "./military/base/road";
 import { loadCharacters } from "../../engine/character/assets";
@@ -717,8 +719,14 @@ export async function startReal(s: Shared): Promise<void> {
   const flyAir = { wet: 0, damp: 0, windX: 0, windZ: 0 };
   // the air force: its aircraft at Al-Bariq and over the city, each for the taking (world/real/military/AirForce.ts)
   const airForce = planes && devOption("jets") !== "0" ? new AirForce({ scene, physics: world, mobile: quality.mobile, heightAt: (x, z) => basePaved(x, z) ? FIELD.top : Math.max(rw.heightAt(x, z), SEA), damp: () => { const n = env.now; return Math.min(1, Math.max(0.3, n.wet, n.mist, n.cover * 0.75)); } }) : null;
+  // … its weapons, which work over the firing range and nowhere else, and never with anybody on it (military/Firing.ts)
+  const firing: Firing | null = airForce && range ? new Firing({
+    scene, stage, mobile: quality.mobile, heightAt: (x, z) => rw.heightAt(x, z), toast: t => hud.toast(t), rumble: (a, b, ms) => input.rumble(a, b, ms), scorch: (id, k) => range.scorch(id, k), shift: (id, o) => range.shift(id, o),
+    someone: () => crowd.people.some(w => { const p = w.c.root.position; return inRange(p.x, p.z, 60); }),
+    sound: { cannon: (on, rate) => sound.jetCannon(on, rate), let: arm => sound.jetLets(arm === "missile"), blast: (x, y, z, k) => sound.jetBlast(x, y, z, k) },
+  }) : null;
   const fly = planes ? new Fly({
-    jets: () => airForce, strips: airForce ? [false, true].map(back => { const R = FIELD.runway, [a, b] = back ? [R.b, R.a] : [R.a, R.b]; return { name: R.names[back ? 1 : 0]!, x: a.x, z: a.z, y: FIELD.top, yaw: Math.atan2(b.x - a.x, b.z - a.z), length: R.length, width: R.width }; }) : [],
+    arms: () => firing, jets: () => airForce, strips: airForce ? [false, true].map(back => { const R = FIELD.runway, [a, b] = back ? [R.b, R.a] : [R.a, R.b]; return { name: R.names[back ? 1 : 0]!, x: a.x, z: a.z, y: FIELD.top, yaw: Math.atan2(b.x - a.x, b.z - a.z), length: R.length, width: R.width }; }) : [],
     scene, stage, input, player, follow, world, planes, options, toast: t => hud.toast(t), mobile: quality.mobile, prepare: list => sight.ready(list), hour: () => env.timeOfDay, air: () => { const a = airNow(env), n = env.now; flyAir.wet = a.wet; flyAir.windX = a.windX; flyAir.windZ = a.windZ; flyAir.damp = Math.min(1, Math.max(n.wet, n.mist, n.cover * 0.75)); return flyAir; },
     // (at the airport on the pavement as it's laid; elsewhere on the land, or the sea)
     heightAt: (x, z) => x > FIELD_BOX.x0 && x < FIELD_BOX.x1 && z > FIELD_BOX.z0 && z < FIELD_BOX.z1 ? source.grid.heightAt(x, z) + 0.02 : basePaved(x, z) ? FIELD.top : Math.max(rw.heightAt(x, z), SEA),
@@ -987,7 +995,7 @@ export async function startReal(s: Shared): Promise<void> {
     /** go to a site (by id) as the map screen would */
     goToSite: (id: string) => { const p = map?.places.find(q => q.site?.id === id); if (p) go(p); return !!p; },
   };
-  if (import.meta.env.DEV || dev) Object.assign(window, { playground: { sight: SIGHT, planes, fly, boats, flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, graphics, pipeline, tools: dev?.tools ?? pause, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, carPool: pool, parkedRigs, renderer, slowMo: (v: number) => { timeScale = v; } } });
+  if (import.meta.env.DEV || dev) Object.assign(window, { playground: { sight: SIGHT, planes, fly, firing, range, boats, flora, env, fog, phone, input, player, world, follow, camera, hover, flyLabels, drive, settings, graphics, pipeline, tools: dev?.tools ?? pause, minimap, sound, real: realApi, rw, goTo, traffic, crowd, life, realLife, wildlife, parked, cabs, lamps, floorAt, carPool: pool, parkedRigs, renderer, slowMo: (v: number) => { timeScale = v; } } });
   input.onPad = (name, on, using) => {
     hud.toast(!on ? `${name} disconnected` : input.known ? `${name} connected` : `${name}: this browser doesn't know its buttons. Try Chrome, Edge or Safari`, on && !input.known ? 7 : undefined);
     // (its batteries gone at the wheel: the game waits)
@@ -1201,6 +1209,7 @@ export async function startReal(s: Shared): Promise<void> {
     fly?.frame(animDt);
     planes?.update(animDt, camera, pipeline.renderHeight, bodies);
     airForce?.update(animDt, camera, pipeline.renderHeight, bodies, fly?.jet ?? null);
+    if (firing && fly) { const t = fly.trigger(); firing.update(animDt, fly.jet, t.pressed && !paused, t.held); }
     // running into people knocks them about
     if (!player.active && !paused && !drive.driving && !riding) {
       const hit = crowd.barge(pp, _barge.set(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);
@@ -1408,6 +1417,7 @@ export async function startReal(s: Shared): Promise<void> {
     jets.update(camera, animDt);
     skyLights.update(camera, pipeline.renderHeight);
     camera.updateMatrixWorld();
+    firing?.show(camera, world3d && !paused && !arrival.busy && !!fly?.jet, !!fly?.inside);
     viewFrustum.setFromProjectionMatrix(viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     if (!unseen) for (const w of crowd.people) w.c.cullTo(phone.ui.camera.active ? null : viewFrustum);
     flyLabels.update(camera, raw, hovering && !mapScreen?.open && !photoOn, terrainAt(camera.position.x, camera.position.z));

@@ -203,7 +203,7 @@ export class Crew {
     if (m.grounded) { this.told = ""; return; }
     if (m.cas < m.stallSpeed(Math.max(0.6, m.g)) * 1.09 || m.alpha > m.stall - 2.5 * D) { if (m.above > 12) { this.told = "slow"; return; } }
     const coming = !L.gear || m.gear < 0.5, near = this.strips.some(s => { const p = onto(s, m.pos.x, 0, m.pos.z, P); return p.out > -s.length && p.out < 5000 && Math.abs(p.right) < 400 && Math.abs(wrap(m.track - s.yaw)) < 30 * D; });
-    if (V < -3 && m.above < -V * 9 && m.above < 400 && !(near && V > -9)) { this.told = "sink"; return; }
+    if (V < -3 && m.above < -V * (m.spec.jet && !m.levers.gear ? 4 : 9) && m.above < 400 && !(near && V > -9)) { this.told = "sink"; return; }
     if (near && coming && !this.pilot.round && V < -1.5 && m.above < 350 && !L.gear) { this.told = "gear"; return; }
     if (m.cas > m.spec.most * 0.99 || m.mach > m.spec.mach - 0.005 || L.gear && m.cas > m.spec.gearMost * 1.03) { this.told = "fast"; return; }
     this.told = L.flaps > 0 && m.cas > m.spec.flaps[L.flaps]!.most ? "flaps" : "";

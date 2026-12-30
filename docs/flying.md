@@ -21,6 +21,7 @@ the airport itself and the planes that fly by themselves.
 | `src/playground/fly/Displays.ts`, `Captain.ts` | its working screens, the player's own hands on the yoke |
 | `src/playground/fly/FlightHud.ts`, `Vapour.ts` | the display with its landing cross, trails and tyre smoke |
 | `src/playground/fly/types.ts` | every kind of plane as the flying needs it: seat, door, cameras, edges |
+| `src/world/real/military/ordnance.ts`, `Firing.ts`, `Blasts.ts`, `src/engine/audio/RangeSound.ts` | the warplanes' weapons: where each goes and when it may leave (pure); choosing, letting go, hitting; what's seen; what's heard |
 | `src/playground/fly/hangar.ts`, `GlassHud.ts`, `Cloud.ts` | the warplanes': whom they're had from; what's written on the glass; the cloud in a hard turn |
 | `src/engine/audio/OwnPlane.ts` | what it sounds like |
 | `src/world/real/airfield/ops.ts` | the other planes: they hold for the player's, go around, and take its stand back into use |
@@ -152,6 +153,20 @@ it's balanced and damped, the roll rates of all but the F-16, the runs to take o
   jet's drawn over the world by itself in those views (`innerView.ts`), so nothing near the eye is cut.
 - **In the air**: threads off the wingtips and cloud over the wings in hard turns, more in damp air and none high up; a skirt of cloud by the
   speed of sound; the edge of sight greys near the most g (Settings, Gameplay, *Hard turns felt*).
+
+### Their weapons
+
+They work over the Al-Sarab firing range and nowhere else. `mayFire` in `ordnance.ts` is the whole rule: the jet has to be over the range,
+and so has the place it'd come down, worked out again fifteen times a second; with anybody inside the edge nothing leaves the plane either.
+Whatever was foreseen, nothing happens where something lands outside. The trigger then only says "Safe: only at the range", and the
+display's line says the same.
+
+Fire is Space, A or Fire (held for the cannon; one press, one bomb or missile), the next weapon C, B or Weapon: only in the air with the
+wheels up, for on the ground the first is the wheel brakes. A press that began as something else fires nothing. The green cross stands
+where it'd come down, corners round what a missile would go for (the old iron nearest the nose). What's fired is gone from under the wings,
+and the shells from the cannon, till the plane's back at a stand. A target hit is blackened, knocked about and burns for half a minute;
+craters fade after two or three. The crump comes late by its distance, all of it made in `RangeSound.ts`, without recordings.
+There are no points, no clock and no targets that move. `tests/ordnance.test.ts` flies it all, 400 random shots for the rule among them.
 
 `tests/jets.test.ts` flies all six against the table; `tests/warplane.test.ts` has the seats, cameras, glass and cloud.
 
