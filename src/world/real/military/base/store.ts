@@ -2,6 +2,7 @@
  * Al-Bariq's weapons store: six bunkers under their earth, the shed of racks and its trolleys, the earth walls round it; and round
  * the base's edge the launchers' and the radar's places, walled with earth, with the radar's lorry and its mast. As flight.ts.
  */
+import { siren } from "./edge";
 import type { Kit } from "../../../kit/Kit";
 import { rng } from "../../../kit/Kit";
 import type { Life } from "../../../kit/lib/places";
@@ -144,7 +145,7 @@ export function* battery(k: Kit, life: Life, at: At, which: string): Steps {
     } else {
       k.place(-4.6, 0, -0.5, 0, () => radarLorry(k)); k.place(7.2, 0, 3, 0, () => cabin(k)); k.place(7.4, 0, -8.6, 0.0, () => { slab(k, 0, 0, 0, 4, 0.5, 4, CONC, "cast", 0.8); mastLattice(k, 26, 1.5); k.lod(1); for (let i = 0; i < 3; i++) { const a = i * 2 * PI / 3; for (const h of [14, 24]) k.beam(0, h, 0, Math.sin(a) * 8.6, 0.2, Math.cos(a) * 8.6, 0.03, STEEL); k.box(Math.sin(a) * 8.6, 0, Math.cos(a) * 8.6, 0.7, 0.4, 0.7, CONC); } for (const [y, t] of [[23, 0], [21, 2.1], [19, 4.2]] as const) k.place(0, y, 0, t, () => { k.box(0, 0, 0.9, 1.0, 1.6, 0.16, "#d9d6cb"); k.box(0, 0.6, 0.5, 0.12, 0.12, 0.7, STEEL); }); k.halo(0, 26.4, 0, 2.2, "#ff3a26", 0.7); k.lod(0); });
     }
-    k.place(...(([x, z]): [number, number, number] => [x * 0.7, 0, z * 0.7])(q(way + PI * 0.42)), way, () => { k.lod(1); k.box(0, 0, 0, 0.5, 0.3, 0.5, CONC); k.cyl(0, 0.3, 0, 0.07, 5.5, STEEL, { seg: 6 }); k.box(0, 5.7, 0.3, 0.5, 0.14, 0.7, "#6c7274"); k.box(0, 5.66, 0.3, 0.42, 0.04, 0.6, "#ffe7bd", { night: 1 }); k.lampLight(life.lamps, 0, 5.6, 0.4); k.lod(0); k.solid(0, 0, 0.5, 0.5, 0, 5.6); });
+    k.place(...(([x, z]): [number, number, number] => [x * 0.7, 0, z * 0.7])(q(way + PI * 0.42)), way, () => { k.lod(1); k.box(0, 0, 0, 0.5, 0.3, 0.5, CONC); k.cyl(0, 0.3, 0, 0.07, 5.5, STEEL, { seg: 6 }); siren(k, 4.4); k.lod(1); k.box(0, 5.7, 0.3, 0.5, 0.14, 0.7, "#6c7274"); k.box(0, 5.66, 0.3, 0.42, 0.04, 0.6, "#ffe7bd", { night: 1 }); k.lampLight(life.lamps, 0, 5.6, 0.4); k.lod(0); k.solid(0, 0, 0.5, 0.5, 0, 5.6); });
     const [ex, ez] = q(way - open - 0.12); k.place(ex * 1.38, 0, ez * 1.38, way, () => k.sign(0, 0.9, 0, 1.8, 0.8, { ar: `الموقع ${"١٢٣٤٥".charAt(+which[1]! - 1)}`, en: radar ? "RADAR" : `SITE ${which}`, style: "plate", bg: "#3d4a33", fg: "#f1ead6" }, { double: true, night: 0.2 }));
   });
   yield;

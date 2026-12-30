@@ -34,6 +34,8 @@ import { Base } from "./military/base/Base";
 import { basePaved, baseRects } from "./military/base/ground";
 import { FIELD } from "./military/base/field";
 import { Soldiers } from "./military/base/Soldiers";
+import { PatriotDrill } from "./military/PatriotDrill";
+import type { Flying } from "./military/drill";
 import { RangeGround } from "./military/RangeGround";
 import { AirForce } from "./military/AirForce";
 import { baseOverview, listBase, withBaseRoad } from "./military/base/road";
@@ -808,6 +810,18 @@ export async function startReal(s: Shared): Promise<void> {
   /** the people at the winter camps, and what they pour you (game/camp) */
   let camps: CampLife | null = null;
   let soldiers: Soldiers | null = null;
+  const DRILL = { en: "Al-Bariq Air Base: Drill", ar: "قاعدة البارق الجوية: تمرين" };
+  // the Patriots' drill at the air base, every three minutes: wide of whatever's in the air (`&drill=0`: none)
+  const samDrill = airBase && devOption("drill") !== "0" ? new PatriotDrill({
+    scene, mobile: quality.mobile, arms: airBase.arms, wind: () => airNow(env), flash: k => { env.flash = Math.max(env.flash, k * (env.gentle ? 0.3 : 1)); },
+    flying: () => {
+      const all: Flying[] = []; if (fly?.aboard) { const v = fly.velocity; all.push({ x: fly.at.x, y: fly.at.y, z: fly.at.z, vx: v.x, vy: v.y, vz: v.z }); }
+      for (const c of airForce?.crafts ?? []) if (c.stage === "air") all.push({ x: c.at.x, y: c.at.y, z: c.at.z, vx: c.vx, vy: c.vy, vz: c.vz });
+      for (const p of planes?.ops?.planes ?? []) if (p.stage === "climb" || p.stage === "approach") all.push({ x: p.x, y: p.y, z: p.z, vx: Math.sin(p.yaw) * p.speed, vy: 0, vz: Math.cos(p.yaw) * p.speed });
+      return all;
+    },
+    push: (x, z, how) => { if (drive.driving || drive.boarding || fly?.aboard || services?.riding || player.active) return; const m = player.character.mass * 0.42 * how, at = player.character.root.position; player.takeHit(new THREE.Vector3(x * m, 0, z * m), new THREE.Vector3(at.x, at.y + 1.25, at.z), "chest", 0.5); follow.shake(0.6 * how); input.rumble(1, 0.8, 500); },
+  }) : null;
   /** the rod and what's caught with it, and the stalls that buy it (game/fishing) */
   let fishing: Fishing | null = null, stalls: FishStalls | null = null;
   /** the houses that keep a diwaniya, of an evening (game/diwaniya) */
@@ -886,7 +900,7 @@ export async function startReal(s: Shared): Promise<void> {
     // (the air base's own people: its guards, ground crew and pilots)
     soldiers = airBase && lifeOn ? new Soldiers({
       scene, crowd, foot, mobile: quality.mobile, come: (at, face) => mine.world.camper(at, face, false), hour: () => env.timeOfDay, tell: t => f.tell("them", t), seen: (x, z) => onScreen(x, z, 110), driving: () => drive.driving,
-      shot: (x, z) => sound.rifle(x, z), day: () => 1 - env.night,
+      shot: (x, z) => sound.rifle(x, z), day: () => 1 - env.night, clearing: () => samDrill?.clearing ?? null,
     }) : null;
     sandHire = new SandHire({
       camps: campFires.all, put: (id, variant, plate, x, z, yaw) => drive.services.put(id, variant, plate, x, z, yaw, true), plate: (x, z) => parkedPlate(x, z, "sand"),
@@ -977,7 +991,7 @@ export async function startReal(s: Shared): Promise<void> {
     life: realLife, traffic, crowd, people: life, foot, parked, cabs, costs: lifeMs,
     goTo: (lat: number, lon: number) => { const [x, z] = toWorld(lat, lon); return teleport(x, z); },
     goToXZ: (x: number, z: number) => teleport(x, z),
-    airForce,
+    airForce, drill: samDrill,
     places: PLACES,
     /** the buildings' insides: the doors near a point, places to stand and sit in the open ones (docs/interiors.md) */
     rooms, terminal, airBase, range,
@@ -1150,7 +1164,7 @@ export async function startReal(s: Shared): Promise<void> {
       minimap.el.classList.toggle("above-wheel", drive.driving || afloat);
       minimap.update(real, car?.x ?? pp.x, car?.z ?? pp.z, Math.atan2(_dir.x, _dir.z), sp, world3d && options.get("gameplay.miniMap") && !fly?.inside);
       breeze(performance.now() / 1000);
-      if ((askArea -= real) <= 0) { askArea = 0.3; const at = car ?? pp; inArea = terminal?.inside ? HERE : areaAt(names, at.x, at.z).in; onStreet = aboard || afloat || terminal?.inside ? null : streetAt(rw.nearTiles(), at.x, at.y, at.z, onStreet?.en); }
+      if ((askArea -= real) <= 0) { askArea = 0.3; const at = car ?? pp; inArea = terminal?.inside ? HERE : areaAt(names, at.x, at.z).in; if (inArea && samDrill?.about(at.x, at.z)) inArea = DRILL; onStreet = aboard || afloat || terminal?.inside ? null : streetAt(rw.nearTiles(), at.x, at.y, at.z, onStreet?.en); }
       if (!arrival.busy) areaLabel.update(real, inArea, onStreet, options.get("gameplay.areaNames") && !paused && !hover.active && !mapScreen?.open, options.get("gameplay.miniMap"));
     }
     runCarScreen(carScreen, drive, camera, input, !paused && !phone.out && !hover.active && !photoOn, !!touch);
@@ -1201,6 +1215,7 @@ export async function startReal(s: Shared): Promise<void> {
     fly?.frame(animDt);
     planes?.update(animDt, camera, pipeline.renderHeight, bodies);
     airForce?.update(animDt, camera, pipeline.renderHeight, bodies, fly?.jet ?? null);
+    if (samDrill) { samDrill.update(animDt, camera, pp); sound.drill = samDrill.heard; }
     // running into people knocks them about
     if (!player.active && !paused && !drive.driving && !riding) {
       const hit = crowd.barge(pp, _barge.set(player.move.vx, 0, player.move.vz), player.character.mass, player.body.size.radius);

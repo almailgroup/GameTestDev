@@ -1,3 +1,4 @@
+import { DrillSound, type DrillHeard } from "./DrillSound";
 import { rifleShot } from "./RifleSound";
 import * as THREE from "three";
 import { options } from "../core/options";
@@ -106,6 +107,8 @@ export class Soundscape {
   private passing: TrafficSound | null = null;
   private jets: PlaneSound | null = null;
   private force: JetSound | null = null;
+  /** the Patriots' drill: what's going on (null: none), and its sound */
+  drill: DrillHeard | null = null; drilled: DrillSound | null = null;
   /** the call to prayer, from the mosques about (CallToPrayer.ts) */
   calls: CallToPrayer | null = null;
   private flown: OwnPlane | null = null;
@@ -203,6 +206,7 @@ export class Soundscape {
     if (!Number.isFinite(camera.position.x + camera.position.y + camera.position.z)) return;
     // (a jet goes by too fast for the rest's fifteen a second)
     this.force?.update(this.paused ? 0 : Math.min(0.3, dt), this.world.jets?.heard ?? NO_JETS, camera.position.x, camera.position.y, camera.position.z, this.side, this.hearing);
+    if (this.drill || this.drilled) this.drilled?.update(this.paused ? 0 : Math.min(0.3, dt), this.drill, camera.position.x, camera.position.y, camera.position.z, this.side);
     this.wait -= dt;
     if (this.wait > 0) return;
     this.wait = TICK;
@@ -626,6 +630,7 @@ export class Soundscape {
     this.passing = new TrafficSound(ctx, this.bank, glass, this.world.mobile ? 3 : 6);
     this.jets = new PlaneSound(ctx, this.bank, master, this.world.mobile ? 2 : 4);
     // (through a car's glass, as the street is)
+    this.drilled = new DrillSound(ctx, glass);
     this.force = new JetSound(ctx, this.bank, glass, this.world.mobile ? 2 : 4, this.world.mobile);
     if (this.world.mosques && RECORDINGS.length) { this.calls = new CallToPrayer(ctx, `${import.meta.env.BASE_URL}assets/audio/`, this.fileExt, master, this.world.mosques, this.world.mobile ? 2 : 3); this.calls.volume = options.get("sound.prayer"); }
     this.settle();

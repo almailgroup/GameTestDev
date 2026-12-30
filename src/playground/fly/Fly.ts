@@ -137,6 +137,7 @@ export class Fly {
   /** low enough over the ground to need what's solid there */
   get low(): boolean { return this.crew.model.above < 420; }
   get speed(): number { return this.crew.model.speed; }
+  get velocity(): THREE.Vector3 { return this.crew.model.vel; }
   get above(): number { return this.crew.model.above; }
   /** the ground at the runway it's being taken to isn't in yet */
   get waiting(): boolean { return this.phase === "moving" && this.busyDark; }

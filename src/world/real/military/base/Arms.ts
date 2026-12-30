@@ -17,11 +17,14 @@ const put = (u: number, v: number, y: number, turn: number, m: THREE.Matrix4): T
 /** weapons that lie near one another: drawn, or not, together */
 interface Heap { at: THREE.Vector3; r: number; list: Lying[]; group: THREE.Group | null }
 
+/** a launcher in its place; `away`: something else stands there for it just now (its drill: ../SamRig.ts) */
+export interface Sam { name: string; at: THREE.Vector3; group: THREE.Group | null; m: THREE.Matrix4; away: boolean }
+
 export class Arms {
   readonly group = new THREE.Group();
   readonly stats = { weapons: 0, heaps: 0, drawn: 0, launchers: 0 };
   private readonly heaps: Heap[] = [];
-  private readonly sams: { at: THREE.Vector3; group: THREE.Group | null; m: THREE.Matrix4 }[] = [];
+  private readonly sams: Sam[] = [];
   private weapons: Map<WeaponId, THREE.Object3D> | null = null;
   private asked = 0;
 
@@ -34,7 +37,7 @@ export class Arms {
       const box = new THREE.Box3(), p = new THREE.Vector3(); for (const l of list) { const [x, z] = toWorldUV(l.u, l.v); box.expandByPoint(p.set(x, BASE.y + l.y, z)); }
       this.heaps.push({ at: box.getCenter(new THREE.Vector3()), r: box.getSize(p).length() / 2 + 2.2, list, group: null });
     }
-    for (const s of LAUNCHERS) { const m = put(s.at[0], s.at[1], 0, s.turn, new THREE.Matrix4()); this.sams.push({ at: new THREE.Vector3().setFromMatrixPosition(m), group: null, m }); }
+    for (const s of LAUNCHERS) { const m = put(s.at[0], s.at[1], 0, s.turn, new THREE.Matrix4()); this.sams.push({ name: s.name, away: false, at: new THREE.Vector3().setFromMatrixPosition(m), group: null, m }); }
     this.stats.heaps = this.heaps.length;
   }
 
@@ -42,6 +45,8 @@ export class Arms {
   static solids(add: (s: KitSolid) => void): void {
     for (const s of LAUNCHERS) for (const [z, w, d, h] of [[4.6, 2.9, 8, 3.1], [-4.2, 3.2, 8.6, 6.5]] as const) { const t = BASE.yaw + s.turn, [x, zz] = toWorldUV(s.at[0], s.at[1]); add({ x: x + Math.sin(t) * z, z: zz + Math.cos(t) * z, w, d, y0: BASE.y, y1: BASE.y + h, yaw: t }); }
   }
+
+  launcher(name: string): Sam | undefined { return this.sams.find(s => s.name === name); }
 
   update(eye: THREE.Vector3): void {
     let drawn = 0;
@@ -57,7 +62,7 @@ export class Arms {
         this.asked |= 2;
         void loadPatriot().then(g => { for (const q of this.sams) { const c = g.clone(true); c.matrixAutoUpdate = false; c.matrix.copy(q.m); c.traverse(o => { o.castShadow = !this.mobile; o.receiveShadow = true; }); c.visible = false; q.group = c; this.group.add(c); c.updateMatrixWorld(true); this.stats.launchers++; } }).catch(() => { this.asked &= ~2; });
       }
-      if (s.group) { s.group.visible = d < SAM_SEEN; if (s.group.visible) drawn++; }
+      if (s.group) { s.group.visible = d < SAM_SEEN && !s.away; if (s.group.visible) drawn++; }
     }
     this.stats.drawn = drawn;
   }

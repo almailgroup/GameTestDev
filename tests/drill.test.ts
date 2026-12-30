@@ -30,7 +30,7 @@ describe("its flight", () => {
     for (const l of some(40)) for (const f of l.shots) {
       const p = { x: 0, y: 0, z: 0 }; whereAt(f, f.time, p); expect(Math.hypot(p.x - f.to[0], p.y - f.to[1], p.z - f.to[2]), l.site).toBeLessThan(140); expect(p.y).toBeGreaterThan(HIGH[0] - 200);
       // (many times its own weight to begin with; some three or four times the speed of sound)
-      const a = whereAt(f, 0.5, { x: 0, y: 0, z: 0 }), gone = Math.hypot(a.x - f.from[0], a.y - f.from[1], a.z - f.from[2]); expect(gone).toBeGreaterThan(12); expect(gone).toBeLessThan(25);
+      const a = whereAt(f, 0.5, { x: 0, y: 0, z: 0 }), gone = Math.hypot(a.x - f.from[0], a.y - f.from[1], a.z - f.from[2]); expect(gone).toBeGreaterThan(10); expect(gone).toBeLessThan(25);
       expect(f.top).toBeGreaterThan(700); expect(f.top).toBeLessThan(1700); expect(f.burn).toBeLessThanOrEqual(MISSILE.burn); expect(f.time).toBeLessThan(25);
       // (never down again, never a corner, never anywhere near the ground once it's gone)
       let was: number[] | null = null; for (let i = 40; i + 1 < f.n; i++) { const o = i * 3, d = [f.at[o + 3]! - f.at[o]!, f.at[o + 4]! - f.at[o + 1]!, f.at[o + 5]! - f.at[o + 2]!], L = Math.hypot(...d); if (L < 0.01) continue; const u = d.map(q => q / L); expect(u[1]!).toBeGreaterThan(0); if (was) expect(was[0]! * u[0]! + was[1]! * u[1]! + was[2]! * u[2]!).toBeGreaterThan(Math.cos(1.2 * STEP)); was = u; }
@@ -65,6 +65,7 @@ describe("its sound", () => {
     expect(sirenAt(0.2).hz).toBeLessThan(100); expect(sirenAt(20).loud).toBe(1); expect(sirenAt(PLAN.quiet + 12).loud).toBe(0);
   });
 });
+it("the launcher's pieces: all four tubes are lifted", () => { const n = { F: 0, T: 0, L: 0, B: 0, R: 0 }; for (const l of SAM_PARTS) for (const [p, , k] of partsOf(l)) n[p] += k; expect(n).toEqual({ F: 10089, T: 283, L: 2891, B: 192, R: 194 }); });
 it("the launcher's pieces: every triangle of its model, once", () => {
   const b = readFileSync("public/assets/military/patriot.glb"), j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()) as { nodes: { mesh: number }[]; meshes: { primitives: { indices: number }[] }[]; accessors: { count: number }[] };
   expect(SAM_PARTS.length).toBe(j.nodes.length); SAM_PARTS.forEach((l, i) => expect(partsOf(l).reduce((n, p) => n + p[2], 0)).toBe(j.accessors[j.meshes[j.nodes[i]!.mesh]!.primitives[0]!.indices]!.count / 3));

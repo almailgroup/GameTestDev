@@ -9,20 +9,20 @@ import { SAM } from "./patriotParts";
 /** how often there's a drill, and when the first is, s of the game running (EASY TO CHANGE: this one number) */
 export const DRILL_EVERY = 180;
 /** when each thing happens, s after the sirens begin */
-export const PLAN = { clear: 1.5, turn: 7, aimed: 20, fire: 26, second: 3.4, quiet: 38, back: 50, home: 63, reload: 84, full: 88, over: 100 } as const;
+export const PLAN = { clear: 1.5, turn: 9, aimed: 24, fire: 30, second: 3.4, quiet: 42, back: 53, home: 66, reload: 84, full: 88, over: 100 } as const;
 /** how high the tubes are tipped to fire, and how far round its trailer they turn either way, rad */
 export const FIRES_AT = 38 * Math.PI / 180, ROUND = 110 * Math.PI / 180;
 
-export const MISSILE = { long: 5.3, wide: 0.41, mass: 900, fuel: 480, thrust: 125000, burn: 6.5, drag: 0.25 } as const;
+export const MISSILE = { long: 5.3, wide: 0.41, mass: 900, fuel: 500, thrust: 98000, burn: 9.5, drag: 0.25 } as const;
 /** sound goes this fast, m/s; the air's density by height, kg/m³ */
 export const SOUND = 343; const G = 9.81;
 export const airAt = (y: number): number => 1.2 * Math.exp(-Math.max(0, y) / 8500);
 
 type P3 = readonly [x: number, y: number, z: number];
 /** empty desert west of the base, with nobody living under it: x, z, how far round, m (tests/drill.test.ts goes over the map) */
-export const SKIES: readonly (readonly [x: number, z: number, r: number])[] = [[-15400, -26500, 3500], [-17500, -21000, 3200]];
+export const SKIES: readonly (readonly [x: number, z: number, r: number])[] = [[-14600, -26500, 3400], [-17500, -21000, 3200]];
 /** how high they burst, m; how near to anything flying they may pass, m */
-export const HIGH = [3200, 7000] as const, WIDE_OF = 1800;
+export const HIGH = [2800, 5400] as const, WIDE_OF = 1800;
 
 export interface Launch { site: string; x: number; z: number; /** its trailer's own way round, and how far its tubes are turned from that */ yaw: number; aim: number; shots: Flight[] }
 /** a missile's flight, a sample every sixtieth of a second from its tube */
@@ -39,8 +39,8 @@ export function mouthAt(tube: number, aim: number, up: number): P3 {
 }
 
 /**
- * How it flies from `from`, pointed (yaw, up), to burst at `to`: thrown out of its tube by its motor, which goes on for six seconds and a
- * half while it grows lighter; then it coasts. Its weight and the air's drag all the way; it comes round to its point in a smooth curve,
+ * How it flies from `from`, pointed (yaw, up), to burst at `to`: thrown out of its tube by its motor, which goes on for some nine seconds
+ * while it grows lighter; then it coasts. Its weight and the air's drag all the way; it comes round to its point in a smooth curve,
  * no tighter than the air on its fins lets it, and bursts as it passes it.
  */
 export function flight(from: P3, yaw: number, up: number, to: P3, tube = 0): Flight {
@@ -95,7 +95,7 @@ const smooth = (t: number): number => { const k = Math.min(1, Math.max(0, t)); r
 export const roundAt = (l: Launch, t: number): number => l.aim * (t < PLAN.back ? smooth((t - PLAN.turn) / (PLAN.aimed - 1.5 - PLAN.turn)) : 1 - smooth((t - PLAN.back) / (PLAN.home - PLAN.back)));
 export const upAt = (t: number): number => SAM.stands + (FIRES_AT - SAM.stands) * (t < PLAN.back ? smooth((t - PLAN.aimed + 5) / 4.5) : 1 - smooth((t - PLAN.back) / 5));
 /** how much its lid's gone from the `i`th tube to be fired: 1 it's empty, 0 it's full again */
-export const emptyAt = (l: Launch, i: number, t: number): number => i >= l.shots.length || t < PLAN.fire + i * PLAN.second ? 0 : 1 - smooth((t - PLAN.reload) / (PLAN.full - PLAN.reload));
+export const emptyAt = (l: Launch, i: number, t: number, fired = PLAN.fire + i * PLAN.second): number => i >= l.shots.length || t < fired ? 0 : 1 - smooth((t - PLAN.reload) / (PLAN.full - PLAN.reload));
 
 /** The clock: seconds of the game going on, `dt` 0 while it's paused; what it is into the drill that's on (null: none is). */
 export class DrillClock {

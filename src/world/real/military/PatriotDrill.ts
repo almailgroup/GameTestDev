@@ -1,0 +1,158 @@
+/**
+ * The Patriots' drill at Al-Bariq, going on (drill.ts has the clock, the order and the flight): the sirens, the launcher turning and
+ * raising its tubes, the missile, its smoke and its light, its noise when that gets to you. The clock always runs; the rest is only
+ * there while there's a drill and you're near enough to see or hear some of it.
+ */
+import * as THREE from "three";
+import type { Bang, DrillHeard } from "../../../engine/audio/DrillSound";
+import { TyreSmoke } from "../../traffic/tyreSmoke";
+import { ENV } from "../../env/shared";
+import type { Arms } from "./base/Arms";
+import { BASE, BATTERY, toWorldUV } from "./base/layout";
+import { SIRENS } from "./base/edge";
+import { Burst, Glows, Trail } from "./drillAir";
+import { clearOf, DrillClock, emptyAt, FIRES_AT, LAUNCHERS, MISSILE, plan, PLAN, roundAt, upAt, whereAt, type Flight, type Flying, type Launch } from "./drill";
+import { SAM } from "./patriotParts";
+import { SamRig } from "./SamRig";
+
+/** seen from this far off at most, heard from this far, m; its launch smoke, and people clear of it, only from near */
+const SEEN = 48000, HEARD = 19000, CLOSE = 2600;
+/** pushed back by the blast this near, m */
+const BLAST = 26;
+export interface DrillWorld {
+  scene: THREE.Object3D; mobile: boolean; arms: Arms;
+  /** whatever's in the air now: yours, the patrols, the airliners */
+  flying: () => Flying[];
+  wind: () => { windX: number; windZ: number };
+  /** you're on foot at (x, z): shoved this way */
+  push: (x: number, z: number, how: number) => void;
+  /** a flash that lights everything about, 0 … 1 */
+  flash: (k: number) => void;
+}
+interface Shot { f: Flight; tube: number; /** when it was fired and when it burst, s into the drill */ fired: number | null; burst: number | null; mesh: THREE.Mesh | null }
+
+const P = { x: 0, y: 0, z: 0 }, Q = { x: 0, y: 0, z: 0 }, D = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+export class PatriotDrill {
+  readonly clock = new DrillClock();
+  /** what's going on (null: nothing): for the sound, the area's name and the people there */
+  now: Launch | null = null; heard: DrillHeard | null = null;
+  readonly stats = { drills: 0, held: 0, dropped: 0 };
+  private readonly group = new THREE.Group(); private shots: Shot[] = []; private readonly bangs: Bang[] = []; private readonly fired: { t: number; f: Flight }[] = [];
+  private rig: SamRig | null = null; private trails: Trail[] = []; private bursts: Burst[] = []; private glows: Glows | null = null; private smoke: TyreSmoke | null = null; private missile: THREE.Mesh | null = null;
+  private owed = 0; private kick = 0; private look = 0;
+  constructor(private readonly o: DrillWorld) { this.group.name = "patriot drill"; this.group.visible = false; o.scene.add(this.group); }
+
+  /** s into the drill that's on (null: none) */
+  get into(): number | null { return this.now ? this.clock.into : null; }
+  /** the launcher whose place is to be kept clear just now */
+  get clearing(): string | null { const t = this.into; return this.now && t !== null && t > PLAN.clear && t < PLAN.home ? this.now.site : null; }
+  /** Is it on, for somebody at (x, z)? (the word on the area's bar) */
+  about(x: number, z: number): boolean { const t = this.into; return t !== null && t < PLAN.home && Math.hypot(x - BASE.x, z - BASE.z) < 5000; }
+  /** Begin one now (for a look). */
+  begin(): void { this.end(); this.clock.t = (this.clock.n + 1) * this.clock.every; }
+
+  /** Each frame; `dt` 0 while the game's paused. `you`: where you're standing. */
+  update(dt: number, camera: THREE.PerspectiveCamera, you: { x: number; y: number; z: number }): void {
+    const eye = camera.position, off = Math.hypot(eye.x - BASE.x, eye.z - BASE.z);
+    if (this.clock.tick(dt)) this.start(off);
+    const l = this.now, t = this.clock.into; if (!l) return; if (t === null || off > SEEN + 4000) { this.end(); return; }
+    const near = Math.hypot(eye.x - l.x, eye.z - l.z), far = camera.far * 0.96, { windX, windZ } = this.o.wind(); this.group.visible = true;
+    if (dt > 0) this.fly(dt, t, near, you);
+    this.launcher(l, t, near); this.draw(dt, t, near, eye, far, windX, windZ);
+    this.heard = Math.min(near, off) < HEARD ? this.told(t) : null;
+  }
+
+  private start(off: number): void {
+    this.end(true); if (off > SEEN) { this.clock.drop(); return; }
+    const l = plan(Math.random, this.o.flying()); if (!l) { this.clock.drop(); this.stats.dropped++; return; }
+    this.now = l; this.stats.drills++; this.shots = l.shots.map(f => ({ f, tube: f.tube, fired: null, burst: null, mesh: null }));
+    if (!this.glows) { const m = this.o.mobile; this.glows = new Glows(this.group); this.trails = [new Trail(this.group, m), new Trail(this.group, m)]; this.bursts = [new Burst(this.group, m), new Burst(this.group, m)]; }
+    const by = LAUNCHERS.map(q => ({ x: q.x, z: q.z })), here = LAUNCHERS.findIndex(q => q.name === l.site); this.told_.sirens = [by[here]!, ...SIRENS.map(([u, v]) => { const [x, z] = toWorldUV(u, v); return { x, z }; })]; this.told_.n++;
+  }
+  private end(keep = false): void {
+    if (this.now && this.rig) { this.rig.group.visible = false; const s = this.o.arms.launcher(this.now.site); if (s) s.away = false; }
+    for (const s of this.shots) s.mesh?.removeFromParent(); this.shots = []; this.fired.length = this.bangs.length = 0; this.now = null; this.heard = null; for (const q of [...this.trails, ...this.bursts]) q.hide(); this.glows?.begin(1); this.glows?.done(); if (this.smoke) this.smoke.mesh.visible = false; this.group.visible = false; if (!keep) this.clock.drop();
+  }
+
+  // ---- the missiles ----------------------------------------------------------------------------------------
+  private fly(dt: number, t: number, near: number, you: { x: number; y: number; z: number }): void {
+    const { shots } = this, l = this.now!; this.kick *= Math.exp(-dt * 5); this.look -= dt; let all: Flying[] | null = null;
+    shots.forEach((s, i) => {
+      const due = PLAN.fire + i * PLAN.second;
+      // (something's come by meanwhile: it waits till that's gone, or isn't fired at all)
+      if (s.fired === null && t >= due && t < due + 8) { if (!clearOf(s.f, all ??= this.o.flying(), 0)) { this.stats.held++; return; }
+        s.fired = t; this.kick = 1; this.trails[i]!.lay(s.f); this.fired.push({ t, f: s.f }); this.bangs.push({ t, x: s.f.from[0], y: s.f.from[1], z: s.f.from[2], what: "launch" });
+        const dx = you.x - l.x, dz = you.z - l.z, d = Math.hypot(dx, dz); if (d < BLAST && Math.abs(you.y - BASE.y) < 5) this.o.push(dx / (d || 1), dz / (d || 1), 1 - d / BLAST * 0.6);
+        if (near < CLOSE) { this.smoke ??= new TyreSmoke(this.group, this.o.mobile ? { puffs: 130, cells: [32, 16, 32], layers: 16, each: 6, scale: 4, tint: DUSTY } : { puffs: 320, cells: [48, 22, 48], layers: 32, each: 2.6, scale: 4, tint: DUSTY }); this.owed = 0; }
+      }
+      if (s.fired === null || s.burst !== null) return; const a = t - s.fired;
+      if (a < 1.1 && near < CLOSE) this.blow(s, a, dt);
+      let end = a >= s.f.time;
+      // (and if anything still gets in its way, it bursts there and then, well short of it)
+      if (!end && this.look <= 0) { whereAt(s.f, a, P); whereAt(s.f, a + 0.1, Q); const vx = (Q.x - P.x) * 10, vy = (Q.y - P.y) * 10, vz = (Q.z - P.z) * 10; for (const o of all ??= this.o.flying()) for (let k = 0; k <= 2.4 && !end; k += 0.2) if (Math.hypot(P.x + vx * k - o.x - o.vx * k, P.y + vy * k - o.y - o.vy * k, P.z + vz * k - o.z - o.vz * k) < 800) end = a > 1; }
+      if (end) { s.burst = s.fired + Math.min(a, s.f.time); whereAt(s.f, s.burst - s.fired, P); this.bangs.push({ t: s.burst, x: P.x, y: P.y, z: P.z, what: "burst" }); if (s.mesh) s.mesh.visible = false; }
+    }); if (this.look <= 0) this.look = 0.2;
+  }
+  /** The blast out of the back of its tube, down on the sand behind: it goes off along the ground all ways, mostly on, and up off the wall. */
+  private blow(s: Shot, a: number, dt: number): void {
+    const l = this.now!, way = l.yaw + l.aim, bx = -Math.sin(way), bz = -Math.cos(way), m = this.o.mobile, hard = a < 0.55 ? 1 : 1 - (a - 0.55) / 0.55; this.owed += dt * (m ? 120 : 300) * hard; const ty = Math.tan(FIRES_AT), back = SAM.pin[0] / ty;
+    // (where the blast meets the ground: behind the tubes; then under the missile, till it's too high to)
+    whereAt(s.f, a, P); const r = Math.random; const hx = l.x + bx * back - Math.sin(l.yaw) * 6, hz = l.z + bz * back - Math.cos(l.yaw) * 6;
+    while (this.owed >= 1) {
+      this.owed--; const sp = (r() + r() - 1) * 1.5, c = Math.cos(sp), q = Math.sin(sp), on = (7 + 22 * r()) * (0.45 + 0.55 * c), dx = bx * c - bz * q, dz = bz * c + bx * q; this.smoke!.puff(hx + dx * r() * 3, BASE.y + 0.5 + r() * 1.4, hz + dz * r() * 3, dx * on, 0.4 + r() * 3 + on * 0.09, dz * on, 1.7 + r() * 1.8, 14 + r() * 22, this.clock.t);
+      if (r() < 0.22) this.smoke!.puff(s.f.from[0] + (r() - 0.5), s.f.from[1] + (r() - 0.5), s.f.from[2] + (r() - 0.5), -bx * r() * 7 + (r() - 0.5) * 4, r() * 3, -bz * r() * 7 + (r() - 0.5) * 4, 0.7 + r() * 0.8, 4 + r() * 5, this.clock.t);
+    }
+  }
+
+  // ---- what's seen -----------------------------------------------------------------------------------------
+  private launcher(l: Launch, t: number, near: number): void {
+    const s = this.o.arms.launcher(l.site); if (!s?.group) return; const seen = near < 2400; if (!seen && !this.rig?.ready) return;
+    const rig = this.rig ??= new SamRig(this.o.mobile); if (!rig.group.parent) this.group.add(rig.group);
+    if (!rig.build(s.group)) return; rig.group.matrix.copy(s.m); rig.group.visible = seen; s.away = seen;
+    // (it rocks back on its springs as one goes)
+    rig.pose(roundAt(l, t), upAt(t) + this.kick * 0.012 * Math.sin((1 - this.kick) * 14), i => emptyAt(l, i, t, this.shots[i]?.fired ?? Infinity));
+  }
+  private draw(dt: number, t: number, near: number, eye: THREE.Vector3, far: number, windX: number, windZ: number): void {
+    const g = this.glows!, night = ENV.night.value; let lit = 0; g.begin(far);
+    this.shots.forEach((s, i) => {
+      if (s.fired === null) return; const a = t - s.fired, stop = (s.burst ?? Infinity) - s.fired; this.trails[i]!.update(s.f, a, stop, windX, windZ, far);
+      if (s.burst === null) {
+        whereAt(s.f, a, P); whereAt(s.f, a + 0.03, Q); D.set(Q.x - P.x, Q.y - P.y, Q.z - P.z); if (D.lengthSq() < 1e-6) D.set(0, 1, 0); D.normalize(); const d = Math.hypot(P.x - eye.x, P.y - eye.y, P.z - eye.z);
+        if (d < 3500) { const m = s.mesh ??= this.body(); m.visible = true; m.position.set(P.x, P.y, P.z); m.quaternion.setFromUnitVectors(UP, D); } else if (s.mesh) s.mesh.visible = false;
+        if (a < s.f.burn) {
+          const f = 0.86 + 0.14 * Math.sin(this.clock.t * 71) * Math.sin(this.clock.t * 43), tail = MISSILE.long * 0.5, x = P.x - D.x * tail, y = P.y - D.y * tail, z = P.z - D.z * tail, high = y - BASE.y;
+          g.add("flame", x, y, z, 0.62, 9 * f, 0.55, D, 9 * f); g.add("star", x - D.x * 1.6, y - D.y * 1.6, z - D.z * 1.6, 4 + 9 * night, (1.5 + 2.6 * night) * f, 0.5);
+          if (high < 700) g.add("pool", x, BASE.y + 0.12, z, 45 + high * 1.6, (0.25 + 1.5 * night) * f / (1 + (high / 60) ** 2), 0.6);
+          lit = Math.max(lit, 0.5 * f * Math.exp(-near / 900) / (1 + (high / 160) ** 2)); this.smoke?.fire(i as 0 | 1, x, y, z, 2.6 * f, FLAME);
+        } else this.smoke?.fire(i as 0 | 1, 0, 0, 0, 0);
+        // the flash as it leaves
+        if (a < 0.3) g.add("star", s.f.from[0], s.f.from[1], s.f.from[2], 8, 2.4 * (1 - a / 0.3), 0.4);
+      } else {
+        const b = t - s.burst; whereAt(s.f, s.burst - s.fired, P); this.bursts[i]!.update(P.x, P.y, P.z, b, windX, windZ, far); this.smoke?.fire(i as 0 | 1, 0, 0, 0, 0);
+        if (b < 1.2) { const k = Math.exp(-b * 5.5), q = Math.exp(-b * 16), d = Math.hypot(P.x - eye.x, P.y - eye.y, P.z - eye.z); g.add("star", P.x, P.y, P.z, 34 + 40 * Math.min(1, b * 8), 9 * k, 0.55); g.add("star", P.x, P.y, P.z, 170 + 260 * night, 7 * q * (0.4 + night), 0.15); lit = Math.max(lit, 0.32 * k * Math.exp(-d / 9000)); }
+      }
+    }); g.done();
+    // (at night it lights the walls, the masts and the undersides of the clouds a little as well)
+    if (lit * night > 0.02 && dt > 0) this.o.flash(lit * night);
+    if (this.smoke) { if (near < CLOSE + 600) this.smoke.update(this.clock.t, windX * 0.7, windZ * 0.7); else this.smoke.mesh.visible = false; }
+  }
+  /** the missile: a white round body with a drawn-out nose and four fins at its tail, nose +y */
+  private body(): THREE.Mesh {
+    if (!this.missile) {
+      const R = MISSILE.wide / 2, L = MISSILE.long, prof: [number, number][] = [[0.001, -L / 2], [R * 0.7, -L / 2], [R, -L / 2 + 0.12]]; for (let i = 0; i <= 10; i++) { const k = i / 10; prof.push([Math.max(0.001, R * Math.sqrt(1 - k ** 1.8)), L / 2 - 1.15 + 1.15 * k]); }
+      const body = new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(...p)), 18).toNonIndexed(), at = [...body.getAttribute("position").array as Float32Array];
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, c = Math.cos(a), s = Math.sin(a), y0 = -L / 2 + 0.05, q = (r: number, y: number, e: number) => [c * r - s * e, y, s * r + c * e], A = q(R, y0, 0.012), B = q(R + 0.24, y0, 0.006), C = q(R + 0.24, y0 + 0.2, 0.006), E = q(R, y0 + 0.62, 0.012); at.push(...A, ...B, ...C, ...A, ...C, ...E); }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.computeVertexNormals(); this.missile = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: "#d9d8d0", roughness: 0.55, side: THREE.DoubleSide })); this.missile.castShadow = !this.o.mobile;
+    }
+    const m = this.missile.clone(); this.group.add(m); return m;
+  }
+  private readonly told_: { n: number; t: number; sirens: { x: number; z: number }[]; fired: { t: number; f: Flight }[]; bangs: Bang[] } = { n: 0, t: 0, sirens: [], fired: this.fired, bangs: this.bangs };
+  private told(t: number): DrillHeard { this.told_.t = t; return this.told_; }
+}
+const DUSTY = [1.5, 1.38, 1.2] as const, FLAME = new THREE.Color(1.0, 0.5, 0.2);
+
+/** where a launcher's men wait while it's fired: out by the way in and well clear (their number 0, 1): the wall's opening, then the place, plan */
+export function clearSpot(site: string, n: number): [readonly [number, number], readonly [number, number]] {
+  const b = BATTERY.find(q => q.name === site)!, du = Math.abs(b.u) > 1700 ? Math.sign(b.u) : 0, dv = du ? 0 : b.v > 0 ? 1 : -1, e = n ? 1.1 : -1.1;
+  return [[b.u + du * 21 + dv * e, b.v + dv * 21 + du * e], [b.u + du * 47 + dv * e, b.v + dv * 47 + du * e]];
+}
