@@ -19,6 +19,8 @@ export class InnerView {
   private readonly inner = new THREE.Scene();
   private readonly eye: THREE.PerspectiveCamera;
 
+  /** m: nothing in here is further off than that */
+  set far(m: number) { this.eye.far = m; }
   constructor(near = 0.04, far = 12) { this.eye = new THREE.PerspectiveCamera(50, 1, near, far); this.inner.matrixWorldAutoUpdate = false; }
 
   /** Before the world's drawn: what belongs in here isn't out there. */

@@ -31,6 +31,7 @@
  * (index.json `terrain`). TerrainGrid.heightAt is bilinear between them, the tool's `height_at` step
  * for step: the roads' heights were laid on it.
  */
+import { grade } from "./military/base/ground";
 import { roundBends } from "./bends";
 import { levelRoads } from "./level";
 import { TILE } from "./geo";
@@ -181,6 +182,8 @@ export class TerrainGrid {
     if (dv.byteLength !== n * 2) throw new Error("terrain.bin doesn't match the index");
     const h = new Float32Array(n);
     for (let k = 0; k < n; k++) h[k] = dv.getInt16(k * 2, true) / 100;
+    // (the air base's plot, graded level)
+    grade(index, h);
     return new TerrainGrid(index, h);
   }
   /** the bare ground's height, m (the same sampler the tool laid the roads' heights by: bilinear, clamped at the grid's edges) */

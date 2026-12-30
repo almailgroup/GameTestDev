@@ -1,18 +1,21 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ENV } from "../../world/env/shared";
 import { Displays, SCREENS, SHEET, type Told } from "./Displays";
+import { Heap, type Tint } from "./Heap";
+import { Legends } from "./Legends";
+import { DECKS, FACES, facing, FLOOR, GEAR, lever, LEVERS, mainPanel, overhead, pedestal, SEAT, STRIP, throttlesAt, type DeckKind } from "./Panels";
 
 /**
  * The flight deck, seen from the captain's seat: the windows' posts and the shell round them, the glareshield with the
- * autopilot's strip in its edge, five screens, the pedestal with three throttles, the flaps' and the spoilers' levers,
- * the gear's lever, two yokes that move, two seats, the overhead panel with its rows of switches. Its own work, all of
- * it, in one shape with its colours in the corners, and three small ones that move.
+ * autopilot's strip in its edge, the screens and dials, the pedestal, the board overhead (Panels.ts), two yokes (or, in some,
+ * a stick by each window) that move, a throttle for each engine and the flaps', the spoilers' and the gear's levers, two
+ * seats, visors and blinds. Its own work, all of it: one shape with its colours in the corners, one with everything that's
+ * written on it (Legends.ts), one of the screens, and the small ones that move.
  *
  * Lit by its windows: the sky's light from ahead and above, less the further down and back; the sun only where its rays
- * really come in through a pane, so the patches slide over the panels as the plane turns; and at night the screens and
- * a low warm light over the panel.
+ * really come in through a pane, so the patches slide over the panels as the plane turns. From dusk by its own lamps:
+ * a warm wash from under the glareshield, a faint one on the pedestal, and every name and scale lit from behind.
  *
  * It isn't in the world's scene: it's drawn over the world by itself, with the captain (engine/core/innerView.ts).
  */
@@ -20,124 +23,132 @@ import { Displays, SCREENS, SHEET, type Told } from "./Displays";
 export const DECK = new THREE.Vector3(-0.25, 6.95, 27.42);
 /** the windows' foot and head, round from the front's middle to behind the seats: [x, z] (left side; the right's its mirror) */
 const FOOT: readonly [number, number][] = [[0, 1.24], [0.93, 0.98], [1.36, 0.3], [1.52, -0.55], [1.54, -1.5]], HEAD: readonly [number, number][] = [[0, 0.83], [0.74, 0.66], [1.13, 0.12], [1.28, -0.6], [1.3, -1.5]];
-const SILL = -0.33, TOP = 0.42; export const FLOOR = -1.22;
-/** the captain's seat: across, the top of its cushion, its middle (the first officer's is its mirror) */
-export const SEAT = { x: 0.53, top: -0.753, z: 0.03 } as const;
-const C = { shell: 0xb9b7ad, dark: 0x33363a, panel: 0x8b9094, trim: 0x4b4f54, metal: 0x9a9da1, grey: 0x74777a, seat: 0x2b3440, sheep: 0xb7ab96, black: 0x1a1c1e, white: 0xdcdcd6, floor: 0x33353a, red: 0xb3261e, amber: 0xd08a1e } as const;
-type Tint = keyof typeof C;
-
-/** shapes put together into one: each with its colour, how shiny, how much of the light gets to it */
-class Heap {
-  private readonly all: THREE.BufferGeometry[] = [];
-  private readonly col = new THREE.Color();
-  add(g0: THREE.BufferGeometry, tint: Tint, o: { at?: readonly [number, number, number]; turn?: readonly [number, number, number]; gloss?: number; both?: boolean; ao?: number } = {}): this {
-    const g = g0.index ? g0.toNonIndexed() : g0; for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal") g.deleteAttribute(k);
-    if (o.turn || o.at) g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...(o.at ?? [0, 0, 0])), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(o.turn ?? [0, 0, 0]), "YXZ")), new THREE.Vector3(1, 1, 1)));
-    const n = g.getAttribute("position").count, c = new Float32Array(n * 4), p = g.getAttribute("position"); this.col.set(C[tint]);
-    for (let i = 0; i < n; i++) { const y = p.getY(i), deep = THREE.MathUtils.smoothstep(y, FLOOR - 0.1, -0.25) * 0.75 + 0.25, k = deep * (o.ao ?? 1); c[i * 4] = this.col.r * k; c[i * 4 + 1] = this.col.g * k; c[i * 4 + 2] = this.col.b * k; c[i * 4 + 3] = o.gloss ?? 0.15; }
-    g.setAttribute("color", new THREE.BufferAttribute(c, 4)); g.clearGroups(); this.all.push(g); return this;
-  }
-  box(w: number, h: number, l: number, tint: Tint, at: readonly [number, number, number], o: { turn?: readonly [number, number, number]; r?: number; gloss?: number; ao?: number } = {}): this { return this.add(o.r === 0 ? new THREE.BoxGeometry(w, h, l) : new RoundedBoxGeometry(w, h, l, 2, Math.min(o.r ?? 0.012, w / 2.1, h / 2.1, l / 2.1)), tint, { ...o, at }); }
-  rod(a: readonly [number, number, number], b: readonly [number, number, number], r: number, tint: Tint, o: { r2?: number; gloss?: number; sides?: number } = {}): this {
-    const d = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)), g = new THREE.CylinderGeometry(o.r2 ?? r, r, d.length(), o.sides ?? 10), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
-    g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...a).addScaledVector(d, 0.5), q, new THREE.Vector3(1, 1, 1))); return this.add(g, tint, o);
-  }
-  tube(pts: readonly (readonly [number, number, number])[], r: number, tint: Tint, gloss = 0.3): this { return this.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), pts.length * 5, r, 8), tint, { gloss }); }
-  /** a skin between lines of points (each as long as the next), seen from inside (or, `flip`, the other way) */
-  skin(rows: readonly (readonly [number, number, number])[][], tint: Tint, o: { flip?: boolean; gloss?: number; ao?: number } = {}): this {
-    const v: number[] = [];
-    for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i + 1 < rows[j]!.length; i++) { const a = rows[j]![i]!, b = rows[j]![i + 1]!, c = rows[j + 1]![i + 1]!, d = rows[j + 1]![i]!; v.push(...(o.flip ? [...a, ...c, ...b, ...a, ...d, ...c] : [...a, ...b, ...c, ...a, ...c, ...d])); }
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return this.add(g, tint, o);
-  }
-  done(): THREE.BufferGeometry { const g = mergeGeometries(this.all)!; g.computeBoundingSphere(); this.all.length = 0; return g; }
-}
-
-
+const SILL = -0.33, TOP = 0.42;
+export { FLOOR, SEAT };
 export class FlightDeck {
   readonly group = new THREE.Group();
   readonly displays: Displays;
   private readonly yokes: THREE.Group[] = [];
   private readonly wheels: THREE.Mesh[] = [];
-  private readonly throttles: THREE.Mesh[] = [];
+  private readonly throttles: THREE.Mesh[] = []; private readonly backs: THREE.Mesh[] = []; private readonly trims: THREE.Mesh[] = [];
   private readonly flap: THREE.Mesh; private readonly spoil: THREE.Mesh; private readonly gear: THREE.Mesh;
   private readonly u = {
-    uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uGlow: { value: 0 }, uEye: { value: new THREE.Vector3() }, uPic: { value: null as THREE.Texture | null }, uShown: { value: 1 },
+    uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uGlow: { value: 0 }, uEye: { value: new THREE.Vector3() }, uShown: { value: 1 },
   };
   private readonly mats: THREE.ShaderMaterial[] = [];
-  private readonly shown = { pitch: 0, roll: 0, lever: 0, flap: 0, spoil: 0, gear: 1 };
+  private readonly shown = { pitch: 0, roll: 0, lever: 0, back: 0, flap: 0, spoil: 0, gear: 1, trim: 0 };
 
-  constructor(displays: Displays) {
-    this.displays = displays; this.u.uPic.value = displays.texture; this.group.name = "flight deck";
-    const solid = this.solid(), h = new Heap();
-    this.shell(h); this.panel(h); this.pedestal(h); this.overhead(h); this.seat(h, 0.53); this.seat(h, -0.53);
-    this.mesh(h.done(), solid, this.group);
+  /** `lite`: a phone's, with fewer pieces to its curves and smaller pictures */
+  constructor(displays: Displays, readonly kind: DeckKind = DECKS.dc10, lite = false) {
+    this.displays = displays; this.group.name = "flight deck";
+    const solid = this.shaded(null), h = new Heap(lite), l = new Legends(lite ? 0.5 : 1), heap = () => new Heap(lite);
+    this.shell(h); mainPanel(h, l, SILL); pedestal(h, l, kind); overhead(h, l); this.seat(h, 0.53); this.seat(h, -0.53); if (kind.stick) this.desk(h);
+    this.mesh(h.done(), solid, this.group); this.mesh(l.done(), this.shaded(l.texture), this.group);
     // ---- the screens: one shape, each corner told where on the picture it is ----
     const pos: number[] = [], uv: number[] = [], put = (r: readonly [number, number, number, number], c: THREE.Vector3, right: THREE.Vector3, up: THREE.Vector3) => { for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const) { pos.push(c.x + right.x * a + up.x * b, c.y + right.y * a + up.y * b, c.z + right.z * a + up.z * b); uv.push((r[0] + (a + 1) / 2 * r[2]) / SHEET.w, 1 - (r[1] + (1 - b) / 2 * r[3]) / SHEET.h); } };
-    const lean = new THREE.Euler(-PANEL_LEAN, 0, 0), right = new THREE.Vector3(-1, 0, 0), up = new THREE.Vector3(0, 1, 0).applyEuler(lean), out = new THREE.Vector3(0, 0, -0.006).applyEuler(lean);
-    for (const [x, r, w, H] of FACES) put(r, facing(x, 0).add(out), right.clone().multiplyScalar(w / 2), up.clone().multiplyScalar(H / 2));
-    put(SCREENS.strip, new THREE.Vector3(0, STRIP.y, STRIP.z - 0.0115), right.clone().multiplyScalar(0.41), new THREE.Vector3(0, 0.0352, 0));
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); this.mesh(g, this.screen(), this.group);
+    const right = new THREE.Vector3(-1, 0, 0), up = facing(0, 1).sub(facing(0, 0)), out = facing(0, 0, -0.006).sub(facing(0, 0));
+    for (const f of FACES) put(f.part, facing(f.x, f.y).add(out), right.clone().multiplyScalar(f.w / 2), up.clone().multiplyScalar(f.h / 2));
+    put(SCREENS.strip, new THREE.Vector3(0, STRIP.y, STRIP.z - 0.0115), right.clone().multiplyScalar(STRIP.wide / 2), new THREE.Vector3(0, STRIP.high / 2, 0));
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); this.mesh(g, this.screen(displays.texture), this.group);
     // ---- what moves ----
-    const wheel = yokeWheel(), column = new Heap().rod([0, 0, 0], [0, 0.73, -0.085], 0.03, "grey", { gloss: 0.35, sides: 12 }).add(new THREE.CylinderGeometry(0.06, 0.075, 0.1, 14), "dark", { at: [0, 0.02, 0] }).done();
-    for (const x of [0.53, -0.53]) { const y = new THREE.Group(); y.position.set(x, FLOOR + 0.03, 0.55); this.mesh(column, solid, y); const w = this.mesh(wheel, solid, y); w.position.set(0, 0.765, -0.118); this.yokes.push(y); this.wheels.push(w); this.group.add(y); }
-    const lever = new Heap().box(0.012, 0.19, 0.02, "metal", [0, 0.095, 0], { gloss: 0.6 }).add(new THREE.CapsuleGeometry(0.0165, 0.034, 4, 10), "white", { at: [0, 0.2, 0], turn: [0, 0, Math.PI / 2], gloss: 0.4 }).done();
-    for (const x of [0.052, 0, -0.052]) { const m = this.mesh(lever, solid, this.group); m.position.set(x, -0.72, 0.33); this.throttles.push(m); }
-    this.flap = this.mesh(new Heap().box(0.01, 0.13, 0.016, "metal", [0, 0.065, 0], { gloss: 0.6 }).box(0.045, 0.022, 0.035, "white", [0, 0.14, 0], { gloss: 0.4 }).done(), solid, this.group); this.flap.position.set(-0.125, -0.7, 0.2);
-    this.spoil = this.mesh(new Heap().box(0.01, 0.13, 0.016, "metal", [0, 0.065, 0], { gloss: 0.6 }).box(0.022, 0.05, 0.022, "dark", [0, 0.145, 0], { gloss: 0.4 }).done(), solid, this.group); this.spoil.position.set(0.125, -0.7, 0.2);
-    this.gear = this.mesh(new Heap().rod([0, 0, 0], [0, 0, -0.085], 0.008, "metal", { gloss: 0.6 }).add(new THREE.CylinderGeometry(0.027, 0.027, 0.02, 18), "white", { at: [0, 0, -0.09], turn: [0, 0, Math.PI / 2], gloss: 0.3 }).done(), solid, this.group); this.gear.position.copy(facing(-0.4, -0.02));
+    if (kind.stick) { const stick = sideStick(); for (const s of [1, -1]) { const y = new THREE.Group(); y.position.set(STICK.x * s, STICK.y, STICK.z); this.wheels.push(this.mesh(stick, solid, y)); this.yokes.push(y); this.group.add(y); } }
+    else {
+      const wheel = yokeWheel(), column = heap().rod([0, 0, 0], [0, 0.73, -0.085], 0.03, "grey", { gloss: 0.35, sides: 12 }).add(new THREE.CylinderGeometry(0.06, 0.075, 0.1, h.round(14)), "dark", { at: [0, 0.02, 0] }).done();
+      for (const x of [0.53, -0.53]) { const y = new THREE.Group(); y.position.set(x, FLOOR + 0.03, 0.55); this.mesh(column, solid, y); const w = this.mesh(wheel, solid, y); w.position.set(0, 0.765, -0.118); this.yokes.push(y); this.wheels.push(w); this.group.add(y); }
+    }
+    // (each throttle with its own small lever for reverse, on its front)
+    const at = throttlesAt(kind.engines), gap = Math.abs(at[0]! - at[1]!), arm = heap(), back = heap().box(0.008, 0.07, 0.01, "metal", [0, 0.03, 0], { gloss: 0.6 }).box(gap * 0.6, 0.014, 0.016, "black", [0, 0.068, 0], { r: 0.005, gloss: 0.35 }).done();
+    if (kind.stick) arm.box(gap * 0.5, 0.2, 0.024, "grey", [0, 0.09, 0], { r: 0.006, gloss: 0.4 }).box(gap * 0.86, 0.03, 0.046, "white", [0, 0.2, 0], { r: 0.01, gloss: 0.35 }).box(0.008, 0.008, 0.012, "red", [0, 0.2, -0.024], { r: 0 });
+    else arm.box(0.012, 0.19, 0.02, "metal", [0, 0.095, 0], { gloss: 0.6 }).add(new THREE.CapsuleGeometry(0.0165, Math.max(0.012, gap * 0.92 - 0.033), 4, h.round(12)), "white", { at: [0, 0.2, 0], turn: [0, 0, Math.PI / 2], gloss: 0.4 });
+    const throttle = arm.done(); for (const x of at) { const m = this.mesh(throttle, solid, this.group); m.position.set(x, LEVERS.y, LEVERS.z); this.throttles.push(m); const b = this.mesh(back, solid, m); b.position.set(0, 0.125, 0.018); this.backs.push(b); }
+    this.flap = this.mesh(heap().box(0.01, 0.13, 0.016, "metal", [0, 0.065, 0], { gloss: 0.6 }).box(0.045, 0.022, 0.035, "white", [0, 0.14, 0], { gloss: 0.4 }).done(), solid, this.group); this.flap.position.set(...LEVERS.flap);
+    this.spoil = this.mesh(heap().box(0.01, 0.13, 0.016, "metal", [0, 0.065, 0], { gloss: 0.6 }).box(0.022, 0.05, 0.022, "dark", [0, 0.145, 0], { gloss: 0.4 }).done(), solid, this.group); this.spoil.position.set(...LEVERS.spoil);
+    this.gear = this.mesh(heap().rod([0, 0, 0], [0, 0, -0.06], 0.007, "metal", { gloss: 0.6 }).add(new THREE.CylinderGeometry(0.0225, 0.0225, 0.016, h.round(20)), "white", { at: [0, 0, -0.064], turn: [0, 0, Math.PI / 2], gloss: 0.3 }).add(new THREE.CylinderGeometry(0.012, 0.012, 0.018, h.round(14)), "grey", { at: [0, 0, -0.064], turn: [0, 0, Math.PI / 2], gloss: 0.4 }).done(), solid, this.group); this.gear.position.copy(facing(GEAR.x, GEAR.y));
+    // (the trim's two wheels, with a white mark to see them turn by)
+    const trim = heap().add(new THREE.CylinderGeometry(0.105, 0.105, 0.014, h.round(34)), "black", { turn: [0, 0, Math.PI / 2], gloss: 0.4 }).add(new THREE.TorusGeometry(0.105, 0.0035, 5, h.round(34)), "dark", { at: [0, 0, 0], turn: [0, Math.PI / 2, 0], gloss: 0.4 }).box(0.0152, 0.03, 0.008, "white", [0, 0.09, 0], { r: 0 }).box(0.0152, 0.03, 0.008, "white", [0, -0.09, 0], { r: 0 }).done();
+    if (!kind.stick) for (const s of [1, -1]) { const m = this.mesh(trim, solid, this.group); m.position.set(0.189 * s, -0.75, 0.33); this.trims.push(m); }
     for (const m of this.mats) m.fog = false;
   }
   /** the captain's yoke, for the hands; and where the throttles' heads are now (the deck's frame) */
   get yoke(): THREE.Mesh { return this.wheels[0]!; }
-  knob(out: THREE.Vector3): THREE.Vector3 { const a = this.throttles[1]!.rotation.x; return out.set(0.01, -0.72 + Math.cos(a) * 0.2, 0.33 + Math.sin(a) * 0.2); }
+  knob(out: THREE.Vector3): THREE.Vector3 { const a = this.throttles[0]!.rotation.x; return out.set(0.01, LEVERS.y + Math.cos(a) * 0.2, LEVERS.z + Math.sin(a) * 0.2); }
   /** 0 … 1: how much of the sun comes in through the windows to a place on the deck (as the shader has it for every point of it) */
   sunAt(p: THREE.Vector3): number { return sunIn(this.u.uSun.value, p); }
   private mesh(g: THREE.BufferGeometry, m: THREE.Material, to: THREE.Object3D): THREE.Mesh { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.castShadow = q.receiveShadow = false; to.add(q); return q; }
 
   // ---- how it's shaded -----------------------------------------------------------------------------------------
-  private solid(): THREE.ShaderMaterial {
+  /** `art`: the picture its faces carry (Legends.ts), or null: its corners' own colours */
+  private shaded(art: THREE.Texture | null): THREE.ShaderMaterial {
     const m = new THREE.ShaderMaterial({
-      uniforms: this.u, side: THREE.DoubleSide,
+      uniforms: { ...this.u, uDeck: this.deck, uArt: { value: art } }, side: art ? THREE.FrontSide : THREE.DoubleSide, defines: art ? { ART: "" } : {}, polygonOffset: !!art, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
       vertexShader: /* glsl */ `
-        attribute vec4 color; uniform mat4 uDeck; varying vec4 vC; varying vec3 vP, vN;
+        uniform mat4 uDeck; varying vec3 vP, vN;
+        #ifdef ART
+          attribute float aLit; varying vec3 vUv;
+        #else
+          attribute vec4 color; varying vec4 vC;
+        #endif
         void main() {
-          vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); vP = (uDeck * mv).xyz; vN = mat3(uDeck) * (mat3(modelViewMatrix) * normal);
+          #ifdef ART
+            vUv = vec3(uv, aLit);
+          #else
+            vC = color;
+          #endif
+          vec4 mv = modelViewMatrix * vec4(position, 1.0); vP = (uDeck * mv).xyz; vN = mat3(uDeck) * (mat3(modelViewMatrix) * normal);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
-        varying vec4 vC; varying vec3 vP, vN; uniform vec3 uSun, uSunCol, uSky, uEye; uniform float uGlow;
+        varying vec3 vP, vN; uniform vec3 uSun, uSunCol, uSky, uEye; uniform float uGlow, uShown;
+        #ifdef ART
+          varying vec3 vUv; uniform sampler2D uArt;
+        #else
+          varying vec4 vC;
+        #endif
         /** how much of the sun comes in to here: along its ray to the shell, and whether that's glass there */
         float sunIn(vec3 p) {
           if (uSun.y < 0.0 && uSun.z < 0.0) return 0.0;
           vec2 r = vec2(1.45, 1.55), o = (p.xz - vec2(0.0, -0.42)) / r, d = uSun.xz / r; float a = dot(d, d) + 1e-5, b = dot(o, d), c = dot(o, o) - 1.0, q = b * b - a * c; if (q < 0.0) return 0.0;
           float t = (-b + sqrt(q)) / a; vec3 h = p + uSun * t; float ang = atan(abs(h.x), h.z + 0.42);
           float band = smoothstep(${(SILL - 0.02).toFixed(2)}, ${(SILL + 0.03).toFixed(2)}, h.y) * (1.0 - smoothstep(${(TOP - 0.05).toFixed(2)}, ${(TOP + 0.02).toFixed(2)}, h.y));
-          float post = smoothstep(0.02, 0.05, ang) * smoothstep(0.03, 0.06, abs(ang - 0.66)) * smoothstep(0.03, 0.06, abs(ang - 1.27)) * (1.0 - smoothstep(1.72, 1.8, ang));
-          return band * post;
+          float bar = smoothstep(0.02, 0.05, ang) * smoothstep(0.03, 0.06, abs(ang - 0.66)) * smoothstep(0.03, 0.06, abs(ang - 1.27)) * (1.0 - smoothstep(1.72, 1.8, ang));
+          return band * bar;
         }
         void main() {
+          #ifdef ART
+            vec4 vC = vec4(texture2D(uArt, vUv.xy).rgb, 0.12);
+            if (vUv.z > 0.5) { gl_FragColor = vec4(vC.rgb * uShown * 0.85 + uSky * 0.006, 1.0); } else {
+          #else
+            {
+          #endif
           vec3 n = normalize(gl_FrontFacing ? vN : -vN), v = normalize(uEye - vP), base = vC.rgb;
-          float sky = 0.24 + 0.30 * max(0.0, dot(n, normalize(vec3(0.0, 0.55, 0.85)))) + 0.10 * max(0.0, n.y) + 0.10 * abs(n.x), sun = max(0.0, dot(n, uSun)) * sunIn(vP + n * 0.01);
+          // (under the glareshield it's dim: the sky's light comes over its lip)
+          float under = mix(1.0, 0.5 + 0.5 * smoothstep(-0.36, -0.62, vP.y), smoothstep(0.70, 0.76, vP.z) * step(vP.y, -0.352));
+          float sky = (0.24 + 0.30 * max(0.0, dot(n, normalize(vec3(0.0, 0.55, 0.85)))) + 0.10 * max(0.0, n.y) + 0.10 * abs(n.x)) * under, sun = max(0.0, dot(n, uSun)) * sunIn(vP + n * 0.01);
           vec3 h = normalize(uSun + v); float shine = vC.a * pow(max(0.0, dot(n, h)), 60.0) * step(0.001, sun), rim = vC.a * 0.22 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
           vec3 inside = uSky * 3.4 + uSunCol * 0.15; // (as the eye has it once it's used to indoors)
           vec3 c = base * (inside * sky + uSunCol * sun * 0.85) + uSunCol * shine * 0.7 + uSky * rim * 0.5;
-          // by night: the panels' own low light, from under the glareshield and over the seats
-          float near = exp(-length((vP - vec3(0.0, -0.4, 0.66)) * vec3(0.55, 1.0, 1.0)) * 2.4);
-          c += uGlow * base * (vec3(1.0, 0.66, 0.36) * near * 0.26 + vec3(0.5, 0.62, 0.8) * 0.010 + vec3(0.45, 0.6, 0.8) * 0.05 * max(0.0, dot(n, normalize(vec3(0.0, -0.45, 0.72) - vP))) * exp(-length(vP - vec3(0.0, -0.45, 0.8)) * 1.3));
+          // after dark: a warm wash down the panel from under the glareshield; a fainter one over the pedestal and the seats, from the board overhead; the screens' own light
+          vec3 tilt = normalize(vec3(0.0, -0.45, 0.72) - vP);
+          float wash = smoothstep(0.52, 0.72, vP.z) * exp(-max(0.0, -0.36 - vP.y) * 3.4) * step(vP.y, -0.352) * (0.35 + 0.65 * max(0.0, -n.z)), low = exp(-dot(vP.xz - vec2(0.0, 0.12), vP.xz - vec2(0.0, 0.12)) * 2.2) * (0.25 + 0.75 * max(0.0, n.y));
+          c += uGlow * base * (vec3(1.0, 0.70, 0.42) * (wash * 0.44 + low * 0.10 * step(vP.y, 0.4)) + vec3(0.78, 0.72, 0.68) * 0.026 + vec3(0.45, 0.6, 0.8) * 0.06 * max(0.0, dot(n, tilt)) * exp(-length(vP - vec3(0.0, -0.45, 0.8)) * 1.3));
+          #ifdef ART
+            c += uGlow * base * vec3(1.0, 0.84, 0.62) * smoothstep(0.34, 0.62, max(base.r, max(base.g, base.b))) * 0.52;
+          #endif
           gl_FragColor = vec4(c, 1.0);
+          }
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
     });
-    (m.uniforms as Record<string, THREE.IUniform>).uDeck = this.deck; this.mats.push(m);
+    this.mats.push(m);
     // (from the eye to the deck, not by way of the map's middle: far out on it single precision is too coarse for the edges of the sun)
     m.onBeforeRender = (_r, _s, cam) => { this.deck.value.copy(this.group.matrixWorld).invert().multiply(cam.matrixWorld); };
     return m;
   }
   private readonly deck = { value: new THREE.Matrix4() };
-  private screen(): THREE.ShaderMaterial {
+  private screen(picture: THREE.Texture): THREE.ShaderMaterial {
     const m = new THREE.ShaderMaterial({
-      uniforms: { ...this.u, uDeck: this.deck }, side: THREE.DoubleSide,
+      uniforms: { ...this.u, uPic: { value: picture } }, side: THREE.DoubleSide,
       vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; }`,
       fragmentShader: /* glsl */ `varying vec2 vUv; uniform sampler2D uPic; uniform float uShown; uniform vec3 uSky; void main() { gl_FragColor = vec4(texture2D(uPic, vUv).rgb * uShown + uSky * 0.006, 1.0);
         #include <tonemapping_fragment>
@@ -165,77 +176,64 @@ export class FlightDeck {
     // (behind the last pane there's wall)
     both([ring(HEAD.slice(3), TOP), ring(FOOT.slice(3), SILL)], "shell", { ao: 0.8 });
     // the pilots' side desks, each with its little wheel for the nose gear; a lamp on a stalk; sun visors up out of the way
-    for (const s of [1, -1]) { h.box(0.36, 0.05, 1.3, "trim", [1.27 * s, -0.64, -0.25], { gloss: 0.25 }).box(0.34, 0.54, 1.3, "shell", [1.29 * s, -0.93, -0.25], { ao: 0.8 }); h.add(new THREE.TorusGeometry(0.062, 0.011, 8, 24), "black", { at: [1.17 * s, -0.575, 0.24], turn: [Math.PI / 2 - 0.35, 0, 0], gloss: 0.5 }).rod([1.17 * s, -0.63, 0.22], [1.17 * s, -0.575, 0.24], 0.012, "metal"); h.box(0.36, 0.012, 0.11, "dark", [0.42 * s, 0.445, 0.6], { turn: [-0.5, 0.2 * s, 0], gloss: 0.5 }); h.tube([[0.98 * s, 0.4, 0.3], [0.93 * s, 0.33, 0.32], [0.9 * s, 0.29, 0.37]], 0.006, "dark"); h.add(new THREE.ConeGeometry(0.02, 0.045, 10), "dark", { at: [0.9 * s, 0.275, 0.385], turn: [0.6, 0, 0] }); }
+    for (const s of [1, -1]) { h.box(0.36, 0.05, 1.3, "trim", [1.27 * s, -0.64, -0.25], { gloss: 0.25 }).box(0.34, 0.54, 1.3, "shell", [1.29 * s, -0.93, -0.25], { ao: 0.8 }); h.add(new THREE.TorusGeometry(0.062, 0.011, 8, 24), "black", { at: [1.17 * s, -0.575, 0.24], turn: [Math.PI / 2 - 0.35, 0, 0], gloss: 0.5 }).rod([1.17 * s, -0.63, 0.22], [1.17 * s, -0.575, 0.24], 0.012, "metal"); h.tube([[0.98 * s, 0.4, 0.3], [0.93 * s, 0.33, 0.32], [0.9 * s, 0.29, 0.37]], 0.006, "dark"); h.add(new THREE.ConeGeometry(0.02, 0.045, 10), "dark", { at: [0.9 * s, 0.275, 0.385], turn: [0.6, 0, 0] }); }
+    // a smoked visor for each front pane, folded up under its rail; a blind rolled up over each side pane, a hand's breadth of it down
+    const along = (i: number, y: number, k: number, s: number): [number, number, number] => { const a = HEAD[i]!, b = HEAD[i + 1]!; return [(a[0] + (b[0] - a[0]) * k) * 0.965 * s, y, (a[1] + (b[1] - a[1]) * k) * 0.965]; };
+    for (const s of [1, -1]) {
+      h.rod(along(0, 0.402, 0.12, s), along(0, 0.402, 0.94, s), 0.007, "metal", { gloss: 0.6, sides: 8 }).box(0.44, 0.085, 0.006, "glass", [along(0, 0, 0.6, s)[0], 0.372, along(0, 0, 0.6, s)[2] - 0.045], { turn: [0.95, 0.225 * s, 0], r: 0.003, gloss: 0.8 });
+      for (const i of [1, 2]) { const a = along(i, 0.375, 0.1, s), b = along(i, 0.375, 0.9, s); h.rod(a, b, 0.016, "grey", { gloss: 0.25 }); h.skin([[a, b], [[a[0], 0.3, a[2]], [b[0], 0.3, b[2]]]], "blind", { flip: s < 0, ao: 0.9 }).rod([a[0], 0.3, a[2]], [b[0], 0.3, b[2]], 0.006, "dark"); }
+      // the wipers outside, lying along the foot of the glass; the crank and the catch of the pane that opens
+      h.rod([0.1 * s, SILL + 0.045, 1.235], [0.78 * s, SILL + 0.06, 1.06], 0.007, "black", { sides: 6 }).rod([0.62 * s, SILL + 0.02, 1.15], [0.44 * s, SILL + 0.075, 1.165], 0.008, "dark", { sides: 6 });
+      h.add(new THREE.CylinderGeometry(0.02, 0.022, 0.02, h.round(16)), "dark", { at: [1.2 * s, SILL - 0.075, 0.5], turn: [0, 0.6 * s, Math.PI / 2], gloss: 0.4 }).rod([1.18 * s, SILL - 0.075, 0.49], [1.17 * s, SILL - 0.02, 0.46], 0.006, "metal", { gloss: 0.6 }).add(new THREE.SphereGeometry(0.012, h.round(10), h.round(8)), "black", { at: [1.168 * s, SILL - 0.015, 0.457], gloss: 0.4 });
+      // on the wall by each of them: the mask's box, a headset on its hook, a net with the charts, a cup in its ring
+      h.box(0.05, 0.13, 0.17, "dark", [1.42 * s, -0.5, -0.32], { r: 0.012, gloss: 0.3 }).box(0.052, 0.03, 0.06, "red", [1.418 * s, -0.46, -0.32], { r: 0.004, gloss: 0.35 }).add(new THREE.TorusGeometry(0.075, 0.009, 6, h.round(20), Math.PI), "black", { at: [1.36 * s, -0.48, -0.62], turn: [0, Math.PI / 2, 0], gloss: 0.35 });
+      for (const d of [-0.075, 0.075]) h.add(new THREE.SphereGeometry(0.03, h.round(12), h.round(8)), "black", { at: [1.35 * s, -0.49, -0.62 + d], gloss: 0.3 });
+      h.box(0.03, 0.2, 0.3, "trim", [1.38 * s, -0.74, 0.3], { r: 0.008 }).box(0.012, 0.23, 0.22, "white", [1.363 * s, -0.69, 0.31], { r: 0, turn: [0.08, 0, 0], ao: 0.8 });
+      if (!this.kind.stick) h.add(new THREE.TorusGeometry(0.038, 0.004, 6, h.round(20)), "metal", { at: [1.17 * s, -0.6, -0.02], turn: [Math.PI / 2, 0, 0], gloss: 0.6 }).add(new THREE.CylinderGeometry(0.035, 0.028, 0.085, h.round(16)), "white", { at: [1.17 * s, -0.607, -0.02], gloss: 0.3 });
+    }
+    // behind: the door's frame and its peephole, a folded seat, cupboards either side; rivets of light along the ceiling's edge
+    h.box(0.76, 0.05, 0.05, "trim", [0, 0.52, -1.47], {}).box(0.05, 1.75, 0.05, "trim", [0.37, -0.36, -1.47]).box(0.05, 1.75, 0.05, "trim", [-0.37, -0.36, -1.47]).add(new THREE.CylinderGeometry(0.014, 0.014, 0.02, 12), "black", { at: [0, 0.24, -1.46], turn: [Math.PI / 2, 0, 0], gloss: 0.7 });
+    h.box(0.42, 0.5, 0.1, "seat", [0.78, -0.55, -1.4], { r: 0.04 }).box(0.42, 0.16, 0.08, "seat", [0.78, -0.16, -1.42], { r: 0.04 }).box(0.5, 1.1, 0.14, "trim", [-0.82, -0.65, -1.42], { r: 0.012, gloss: 0.2 }).box(0.44, 0.48, 0.02, "panel", [-0.82, -0.4, -1.345], { r: 0.006 }).box(0.44, 0.48, 0.02, "panel", [-0.82, -0.92, -1.345], { r: 0.006 });
     // the compass, up on the middle post
     h.box(0.07, 0.06, 0.06, "black", [0, 0.33, 0.83], { gloss: 0.5 }).box(0.05, 0.024, 0.01, "white", [0, 0.33, 0.797], { r: 0 });
   }
 
-  private panel(h: Heap): void {
-    // the glareshield: from the windows' foot back over the panel, a soft rounded lip, and the autopilot's strip in it
-    const top = (x: number, k: number): [number, number, number] => { const f = Math.abs(x) / 1.2, front = 1.22 - 0.3 * f ** 1.6; return [x, SILL + 0.03 + 0.035 * Math.sin(k * Math.PI / 2) - 0.012 * f, front + (0.755 + 0.05 * f - front) * k]; };
-    const xs = Array.from({ length: 25 }, (_, i) => -1.2 + i * 0.1), rows = [0, 0.3, 0.6, 0.85, 1].map(k => xs.map(x => top(x, k))), lip = rows.at(-1)!;
-    rows.push(lip.map(([x, y, z]) => [x, y - 0.008, z - 0.016]), lip.map(([x, y, z]) => [x, y - 0.026, z - 0.022]), lip.map(([x, y, z]) => [x, y - 0.045, z - 0.012]), lip.map(([x, y, z]) => [x, y - 0.05, z + 0.12]));
-    h.skin(rows, "dark", { flip: true, gloss: 0.05 });
-    h.box(0.9, 0.092, 0.06, "trim", [0, STRIP.y, STRIP.z + 0.02], { r: 0.008, gloss: 0.2 });
-    for (const s of [1, -1]) for (const [x, c] of [[0.56, "red"], [0.62, "amber"]] as const) h.box(0.042, 0.03, 0.012, c, [x * s, STRIP.y - 0.004, STRIP.z + 0.002], { gloss: 0.5 });
-    // the panel itself, leaning back, a dark frame proud of it round every screen
-    h.box(2.5, 0.56, 0.03, "panel", facing(0, -0.03, 0.02).toArray() as [number, number, number], { turn: [-PANEL_LEAN, 0, 0], gloss: 0.12 });
-    for (const [x, , w, H] of FACES) { const f = (dx: number, dy: number, W: number, Q: number) => h.box(W, Q, 0.022, "black", facing(x + dx, dy, -0.001).toArray() as [number, number, number], { turn: [-PANEL_LEAN, 0, 0], r: 0.005, gloss: 0.3 }); f(0, H / 2 + 0.008, w + 0.034, 0.017); f(0, -H / 2 - 0.008, w + 0.034, 0.017); f(w / 2 + 0.008, 0, 0.017, H); f(-w / 2 - 0.008, 0, 0.017, H); }
-    // the spare dials, and rows of small lit knobs
-    for (const s of [1, -1]) {
-      for (const [x, y, r] of [[0.745, 0.055, 0.036], [0.745, -0.045, 0.036], [0.84, 0.055, 0.036], [0.84, -0.045, 0.036]] as const) { const at = facing(x * s, y, -0.003).toArray() as [number, number, number]; h.add(new THREE.CylinderGeometry(r, r, 0.012, 24), "black", { at, turn: [Math.PI / 2 - PANEL_LEAN, 0, 0], gloss: 0.6 }).add(new THREE.TorusGeometry(r, 0.004, 6, 24), "metal", { at: facing(x * s, y, -0.009).toArray() as [number, number, number], turn: [-PANEL_LEAN, 0, 0], gloss: 0.5 }); const a = 0.6 + x * 5 + y * 9; h.box(0.003, r * 0.8, 0.002, "white", facing(x * s + Math.sin(a) * r * 0.35, y + Math.cos(a) * r * 0.35, -0.0105).toArray() as [number, number, number], { turn: [-PANEL_LEAN, 0, a * 1], r: 0 }); for (let k = 0; k < 8; k++) { const q = k / 8 * Math.PI * 2; h.box(0.0025, 0.007, 0.0015, "white", facing(x * s + Math.sin(q) * r * 0.8, y + Math.cos(q) * r * 0.8, -0.0102).toArray() as [number, number, number], { turn: [-PANEL_LEAN, 0, q], r: 0 }); } }
-      for (let k = 0; k < 5; k++) h.add(new THREE.CylinderGeometry(0.008, 0.009, 0.014, 12), "grey", { at: facing((0.18 + k * 0.105) * s, -0.158, -0.004).toArray() as [number, number, number], turn: [Math.PI / 2 - PANEL_LEAN, 0, 0], gloss: 0.35 });
-    }
-    // where the gear's lever goes up and down
-    h.box(0.05, 0.13, 0.008, "black", facing(-0.4, 0, 0.0).toArray() as [number, number, number], { turn: [-PANEL_LEAN, 0, 0], r: 0.004 });
-    // the rudder pedals, down in the dark
-    for (const s of [1, -1]) for (const x of [0.41, 0.65]) h.box(0.1, 0.16, 0.025, "metal", [x * s, FLOOR + 0.16, 0.98], { turn: [-0.5, 0, 0], ao: 0.6 });
-  }
-
-  private pedestal(h: Heap): void {
-    h.box(0.36, 0.6, 1.02, "trim", [0, -1.0, 0.16], { r: 0.02, ao: 0.85 }).box(0.33, 0.02, 0.98, "panel", [0, -0.7, 0.16], { gloss: 0.12 });
-    // the throttles' hump with its slots, the levers' too
-    h.add(new THREE.CylinderGeometry(0.115, 0.115, 0.2, 28, 1, false, 0, Math.PI), "trim", { at: [0, -0.725, 0.33], turn: [0, 0, Math.PI / 2], gloss: 0.2 });
-    for (const x of [0.052, 0, -0.052]) h.add(new THREE.TorusGeometry(0.1155, 0.004, 4, 20, Math.PI * 0.72), "black", { at: [x, -0.725, 0.33], turn: [0, Math.PI / 2, 0], ao: 0.4 });
-    for (const x of [0.125, -0.125]) h.box(0.014, 0.004, 0.2, "black", [x, -0.688, 0.2], { r: 0 });
-    // the trim wheels either side, the radios behind, each a block with its small window and two knobs
-    for (const s of [1, -1]) h.add(new THREE.CylinderGeometry(0.105, 0.105, 0.016, 30), "black", { at: [0.193 * s, -0.75, 0.33], turn: [0, 0, Math.PI / 2], gloss: 0.4 }).add(new THREE.TorusGeometry(0.105, 0.003, 4, 30), "white", { at: [0.202 * s, -0.75, 0.33], turn: [0, Math.PI / 2, 0] });
-    for (let k = 0; k < 4; k++) for (const s of [1, -1]) { const z = 0.03 - k * 0.09; h.box(0.145, 0.012, 0.078, "trim", [0.08 * s, -0.686, z], { gloss: 0.25 }).box(0.08, 0.004, 0.024, k % 2 ? "amber" : "black", [0.08 * s, -0.678, z + 0.016], { r: 0, gloss: 0.5, ao: k % 2 ? 0.5 : 1 }); for (const d of [-0.045, 0.045]) h.add(new THREE.CylinderGeometry(0.01, 0.012, 0.018, 12), "metal", { at: [0.08 * s + d, -0.672, z - 0.02], gloss: 0.5 }); }
-  }
-
-  private overhead(h: Heap): void {
-    // leaning down toward the front, its rows of switches: blocks with toggles and small lit squares
-    const at = (x: number, z: number, d = 0): [number, number, number] => [x, 0.545 + (0.32 - z) * 0.12 - d, z]; h.box(0.74, 0.04, 0.92, "panel", at(0, -0.14, -0.022), { turn: [0.12, 0, 0], gloss: 0.12 });
-    let n = 7; const rnd = () => (n = n * 16807 % 2147483647) / 2147483647;
-    for (let j = 0; j < 5; j++) for (let i = 0; i < 4; i++) { const x = -0.267 + i * 0.178, z = 0.22 - j * 0.178; h.box(0.166, 0.008, 0.166, "trim", at(x, z, 0.001), { turn: [0.12, 0, 0], r: 0.004, gloss: 0.2 }); const kind = rnd(); for (let b = 0; b < 3; b++) for (let a = 0; a < 4; a++) { const u = x - 0.056 + a * 0.0373, v = z + 0.05 - b * 0.05; if (kind < 0.55 ? b === 0 : b < 2) h.box(0.022, 0.006, 0.017, rnd() < 0.08 ? "amber" : rnd() < 0.5 ? "grey" : "white", at(u, v, 0.007), { r: 0, gloss: 0.4, ao: 0.7 }); else if (kind < 0.3) h.add(new THREE.CylinderGeometry(0.0115, 0.0125, 0.02, 10), "black", { at: at(u, v, 0.014), gloss: 0.5 }); else { h.add(new THREE.CylinderGeometry(0.0055, 0.0065, 0.004, 8), "metal", { at: at(u, v, 0.006), gloss: 0.5 }); h.rod(at(u, v, 0.006), at(u, v + (rnd() < 0.7 ? 0.007 : -0.007), 0.026), 0.0022, "metal", { r2: 0.0034, gloss: 0.7, sides: 6 }); } } }
-  }
-
   private seat(h: Heap, x: number): void {
-    const z = SEAT.z, y = -0.84;
-    h.box(0.16, 0.34, 0.3, "metal", [x, FLOOR + 0.18, z], { gloss: 0.3, ao: 0.7 }).box(0.5, 0.12, 0.5, "seat", [x, y, z], { r: 0.045, turn: [-0.06, 0, 0] }).box(0.46, 0.05, 0.42, "sheep", [x, y + 0.062, z + 0.01], { r: 0.024, turn: [-0.06, 0, 0], gloss: 0 });
-    h.box(0.49, 0.72, 0.11, "seat", [x, y + 0.4, z - 0.29], { r: 0.05, turn: [-0.16, 0, 0] }).box(0.42, 0.6, 0.05, "sheep", [x, y + 0.39, z - 0.232], { r: 0.024, turn: [-0.16, 0, 0], gloss: 0 }).box(0.27, 0.17, 0.09, "seat", [x, y + 0.86, z - 0.375], { r: 0.04, turn: [-0.16, 0, 0] });
-    for (const s of [1, -1]) h.box(0.055, 0.04, 0.33, "dark", [x + 0.275 * s, y + 0.2, z - 0.06], { r: 0.018, gloss: 0.25 }).box(0.03, 0.17, 0.05, "metal", [x + 0.275 * s, y + 0.1, z - 0.18], { gloss: 0.3 });
+    const z = SEAT.z, y = -0.84, o = Math.sign(x);
+    // on its rails: the pillar, the pan with its rolled front, the sheepskin over both
+    for (const s of [1, -1]) h.box(0.035, 0.03, 0.8, "metal", [x + 0.17 * s, FLOOR + 0.035, z + 0.02], { r: 0, gloss: 0.4, ao: 0.7 });
+    h.box(0.3, 0.05, 0.34, "dark", [x, FLOOR + 0.075, z], { ao: 0.7 }).box(0.16, 0.3, 0.26, "metal", [x, FLOOR + 0.22, z], { gloss: 0.3, ao: 0.7 }).box(0.5, 0.11, 0.48, "seat", [x, y, z], { r: 0.045, turn: [-0.06, 0, 0] }).box(0.46, 0.05, 0.42, "sheep", [x, y + 0.062, z + 0.01], { r: 0.024, turn: [-0.06, 0, 0], gloss: 0 });
+    for (const s of [1, -1]) h.box(0.07, 0.06, 0.44, "seat", [x + 0.225 * s, y + 0.055, z], { r: 0.028, turn: [-0.06, 0, 0] });
+    h.box(0.49, 0.72, 0.1, "seat", [x, y + 0.4, z - 0.295], { r: 0.05, turn: [-0.16, 0, 0] }).box(0.4, 0.6, 0.05, "sheep", [x, y + 0.39, z - 0.235], { r: 0.024, turn: [-0.16, 0, 0], gloss: 0 }).box(0.27, 0.17, 0.09, "seat", [x, y + 0.87, z - 0.378], { r: 0.04, turn: [-0.16, 0, 0] }).box(0.22, 0.13, 0.03, "sheep", [x, y + 0.87, z - 0.328], { r: 0.014, turn: [-0.16, 0, 0], gloss: 0 });
+    for (const s of [1, -1]) { h.box(0.065, 0.045, 0.34, "dark", [x + 0.285 * s, y + 0.2, z - 0.06], { r: 0.02, gloss: 0.25 }).box(0.03, 0.17, 0.05, "metal", [x + 0.285 * s, y + 0.1, z - 0.18], { gloss: 0.3 }).rod([x + 0.07 * s, y + 0.79, z - 0.36], [x + 0.07 * s, y + 0.72, z - 0.35], 0.008, "metal", { gloss: 0.6 }); if (o < 0) h.box(0.042, 0.5, 0.006, "belt", [x + 0.1 * s, y + 0.44, z - 0.198], { turn: [-0.16, 0, 0], r: 0 }); }
+    if (o < 0) h.add(new THREE.CylinderGeometry(0.032, 0.032, 0.02, h.round(18)), "metal", { at: [x, y + 0.115, z + 0.08], gloss: 0.6 });
   }
+
+  /** a stick's own desk by each window: the armrest behind it, its boot; and a table in the panel where a yoke would be */
+  private desk(h: Heap): void {
+    for (const s of [1, -1]) { h.box(0.2, 0.16, 0.34, "trim", [STICK.x * s, STICK.y - 0.085, STICK.z - 0.03], { r: 0.02, gloss: 0.2 }).add(new THREE.CylinderGeometry(0.034, 0.05, 0.03, h.round(18)), "black", { at: [STICK.x * s, STICK.y + 0.01, STICK.z] }).box(0.09, 0.05, 0.28, "dark", [STICK.x * s, STICK.y + 0.045, STICK.z - 0.3], { r: 0.024, gloss: 0.2 }); h.box(0.42, 0.02, 0.05, "grey", facing(0.53 * s, -0.215, -0.02).toArray() as [number, number, number], { r: 0.008, gloss: 0.3 }); }
+  }
+
+  private readonly where = DECK.clone();
+  /** Where the captain's eyes are in this plane. */
+  place(eye: readonly [number, number, number]): void { this.where.set(eye[0] - SEAT.x, eye[1], eye[2]); }
+  dispose(): void { const seen = new Set<{ dispose(): void }>(this.mats); this.group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) seen.add(m.geometry); }); for (const m of this.mats) for (const u of Object.values(m.uniforms)) if ((u.value as THREE.Texture | null)?.isTexture) seen.add(u.value as THREE.Texture); for (const x of seen) x.dispose(); }
 
   // ---- each frame it's in sight ------------------------------------------------------------------------------------
   /** `plane`: its drawn place (at `at`, turned `rot`); the camera's place in the world; what to show; the hands' own moves. */
-  update(dt: number, at: THREE.Vector3, rot: THREE.Quaternion, eye: THREE.Vector3, s: Told, hands: { pitch: number; roll: number; flaps: number; gearDown: boolean }): void {
-    const g = this.group; g.position.copy(DECK).applyQuaternion(rot).add(at); g.quaternion.copy(rot); g.updateMatrixWorld(true);
+  update(dt: number, at: THREE.Vector3, rot: THREE.Quaternion, eye: THREE.Vector3, s: Told, hands: { pitch: number; roll: number; flaps: number; gearDown: boolean; /** the tailplane's trim, −1 … 1 */ trim: number }): void {
+    const g = this.group; g.position.copy(this.where).applyQuaternion(rot).add(at); g.quaternion.copy(rot); g.updateMatrixWorld(true);
     Q.copy(rot).invert(); this.u.uSun.value.copy(ENV.lightDir.value).applyQuaternion(Q).normalize(); this.u.uSunCol.value.copy(ENV.lightCol.value); this.u.uSky.value.copy(ENV.lightSky.value); this.u.uEye.value.copy(eye).sub(g.position).applyQuaternion(Q);
-    this.u.uGlow.value = ENV.night.value; this.u.uShown.value = 0.95 - 0.55 * ENV.night.value;
-    const k = 1 - Math.exp(-dt * 9), h = this.shown; h.pitch += (hands.pitch - h.pitch) * k; h.roll += (hands.roll - h.roll) * k; h.lever += (s.lever - h.lever) * k; h.flap += (hands.flaps / 4 - h.flap) * Math.min(1, dt * 5); h.spoil += (s.spoilers - h.spoil) * k; h.gear += ((hands.gearDown ? 1 : 0) - h.gear) * Math.min(1, dt * 6);
-    for (const y of this.yokes) y.rotation.x = -h.pitch * 0.13; for (const w of this.wheels) w.rotation.z = h.roll * 1.05;
-    for (const t of this.throttles) t.rotation.x = -0.55 + h.lever * 1.15; this.flap.rotation.x = 0.5 - h.flap * 1.0; this.spoil.rotation.x = 0.5 - h.spoil * 1.0; this.gear.rotation.x = (h.gear - 0.5) * 1.0;
+    const dusk = this.u.uGlow.value = THREE.MathUtils.smoothstep(ENV.night.value, 0.04, 0.55); this.u.uShown.value = 0.95 - 0.38 * dusk;
+    const k = 1 - Math.exp(-dt * 9), h = this.shown; h.pitch += (hands.pitch - h.pitch) * k; h.roll += (hands.roll - h.roll) * k; h.lever += (s.lever - h.lever) * k; h.flap += (hands.flaps / 4 - h.flap) * Math.min(1, dt * 5); h.spoil += (s.spoilers - h.spoil) * k; h.gear += ((hands.gearDown ? 1 : 0) - h.gear) * Math.min(1, dt * 6); h.back += ((s.reverse ? 1 : 0) - h.back) * Math.min(1, dt * 5); h.trim += (hands.trim - h.trim) * Math.min(1, dt * 4);
+    if (this.kind.stick) for (const y of this.yokes) y.rotation.set(-h.pitch * 0.26, 0, h.roll * 0.3); else { for (const y of this.yokes) y.rotation.x = -h.pitch * 0.13; for (const w of this.wheels) w.rotation.z = h.roll * 1.05; }
+    for (const t of this.throttles) t.rotation.x = lever(h.lever); for (const b of this.backs) b.rotation.x = 0.35 - h.back * 1.25; this.flap.rotation.x = 0.5 - h.flap * 1.0; this.spoil.rotation.x = 0.5 - h.spoil * 1.0; this.gear.rotation.x = (h.gear - 0.5) * 1.0; for (const t of this.trims) t.rotation.x = h.trim * 9;
     g.updateMatrixWorld(true); this.displays.update(dt, s);
   }
 }
 const Q = new THREE.Quaternion();
-/** the panel leans back at the top by this; the middle of it, and a point on it `x` across, `y` up it, `d` behind its face */
-const PANEL_LEAN = -0.16;
-function facing(x: number, y: number, d = 0): THREE.Vector3 { return new THREE.Vector3(0, y, d).applyEuler(new THREE.Euler(-PANEL_LEAN, 0, 0)).add(new THREE.Vector3(x, -0.505, 0.795)); }
-const STRIP = { y: -0.318, z: 0.725 } as const;
-/** the screens on it: across, which part of the picture, wide, high (m) */
-const FACES: readonly [number, readonly [number, number, number, number], number, number][] = [[0.56, SCREENS.flight, 0.235, 0.235], [0.295, SCREENS.map, 0.235, 0.235], [0, SCREENS.engines, 0.214, 0.235], [-0.295, SCREENS.map, 0.235, 0.235], [-0.56, SCREENS.flight, 0.235, 0.235]];
+/** a stick by the window: where it stands */
+export const STICK = { x: 1.06, y: -0.55, z: 0.3 } as const;
 
 /** The shader's `sunIn`: from `p` on the deck toward the sun, to the shell round it: whether that's glass there. */
 export function sunIn(sun: THREE.Vector3, p: THREE.Vector3): number {
@@ -250,4 +248,9 @@ export function yokeWheel(): THREE.BufferGeometry {
   const h = new Heap(); h.box(0.13, 0.075, 0.05, "dark", [0, 0, 0], { r: 0.02, gloss: 0.35 }).box(0.05, 0.05, 0.012, "metal", [0, 0, -0.03], { r: 0.005, gloss: 0.6 });
   for (const s of [1, -1]) { h.tube([[0.05 * s, 0, 0], [0.12 * s, -0.012, 0], [0.172 * s, 0.004, -0.004]], 0.0155, "dark", 0.35); h.tube([[0.168 * s, -0.034, 0], [0.18 * s, 0.01, -0.006], [0.182 * s, 0.07, -0.014], [0.16 * s, 0.118, -0.018]], 0.0165, "black", 0.3); h.add(new THREE.SphereGeometry(0.0168, 10, 8), "black", { at: [0.16 * s, 0.118, -0.018] }).add(new THREE.SphereGeometry(0.0166, 10, 8), "black", { at: [0.168 * s, -0.034, 0] }).box(0.012, 0.014, 0.012, s > 0 ? "red" : "metal", [0.163 * s, 0.112, -0.036], { gloss: 0.5 }); }
   return h.done();
+}
+
+/** The stick by the window: a grip shaped to the left hand (mirrored for the other seat, near enough), its trigger and its button. */
+export function sideStick(): THREE.BufferGeometry {
+  return new Heap().rod([0, 0, 0], [0, 0.05, 0], 0.012, "metal", { gloss: 0.5 }).tube([[0, 0.035, 0], [0, 0.09, -0.004], [0, 0.135, 0.002], [0, 0.165, 0.008]], 0.019, "black", 0.3).add(new THREE.SphereGeometry(0.0205, 14, 10), "black", { at: [0, 0.168, 0.009], gloss: 0.3 }).add(new THREE.CylinderGeometry(0.006, 0.006, 0.006, 10), "red", { at: [0, 0.188, 0.004], turn: [-0.3, 0, 0], gloss: 0.4 }).box(0.01, 0.026, 0.01, "metal", [0, 0.135, 0.023], { gloss: 0.4 }).done();
 }

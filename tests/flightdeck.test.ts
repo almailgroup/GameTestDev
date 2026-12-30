@@ -4,7 +4,10 @@ import { InnerView } from "../src/engine/core/innerView";
 import { Character } from "../src/engine/character/Character";
 import { playerBody } from "../src/engine/character/people/player";
 import { Captain } from "../src/playground/fly/Captain";
-import { yokeWheel } from "../src/playground/fly/FlightDeck";
+import { Displays, SCREENS, SHEET, type Told } from "../src/playground/fly/Displays";
+import { FlightDeck, yokeWheel } from "../src/playground/fly/FlightDeck";
+import { DECKS, FACES } from "../src/playground/fly/Panels";
+import { ENV } from "../src/world/env/shared";
 import { PlaneCams, type Flown } from "../src/playground/fly/PlaneCams";
 import { kitAssets } from "./helpers/kitPerson";
 
@@ -90,5 +93,47 @@ describe("what's right round the eye", () => {
     expect(s.list).toEqual([sky, sun, deck, body]); expect(s.light[0]).toBeCloseTo(0.55); expect(s.light[1]).toBeCloseTo(0.5); expect(s.auto || s.shadows).toBe(false); expect(s.fog).toBe(scene.fog);
     expect([s.eye.near, s.eye.fov, s.eye.aspect]).toEqual([0.04, 71, 2.1]); expect(s.eye.position.distanceTo(camera.position)).toBeLessThan(1e-6); expect(s.eye.quaternion.angleTo(camera.quaternion)).toBeLessThan(1e-6);
     expect([sky.intensity, sun.intensity, gl.autoClear, gl.shadowMap.autoUpdate, gl.shadowMap.needsUpdate]).toEqual([1.1, 2.5, true, true, true]); expect([deck.parent, body.parent, sun.parent]).toEqual([null, scene, scene]); expect(camera.near).toBe(6);
+  });
+});
+
+describe("the flight deck itself", () => {
+  /** a page to draw on that only takes notes of what's written on it */
+  const paper = () => {
+    const wrote: string[] = [];
+    const g = new Proxy({ fillText: (t: string) => { wrote.push(t); }, measureText: (t: string) => ({ width: t.length * 6 }), createLinearGradient: () => ({ addColorStop: () => {} }), createRadialGradient: () => ({ addColorStop: () => {} }), createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }) } as Record<string, unknown>, { get: (o, k) => o[k as string] ?? (() => {}), set: () => true });
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => g }) }); return wrote;
+  };
+  const told = (o: Partial<Told> = {}): Told => ({ hour: 12, pitch: 0, roll: 0, heading: 330, track: 330, cas: 75, tas: 75, mach: 0.2, height: 300, above: 250, climb: 0, engines: [0.4, 0.4, 0.4, 0.4], lever: 0.4, reverse: false, gear: 1, flapDeg: 15, spoilers: 0, slow: 60, fast: 170, want: null, unit: "kmh", x: 0, z: 0, wind: { x: 0, z: 0 }, pilot: "", hold: null, guide: null, ...o } as Told);
+  const tris = (d: FlightDeck) => { let t = 0, n = 0; d.group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { t += (m.geometry.index?.count ?? m.geometry.getAttribute("position").count) / 3; n++; } }); return { t, n }; };
+  const make = (kind: (typeof DECKS)[keyof typeof DECKS], lite = false) => new FlightDeck(new Displays([], { heightAt: () => 5, x0: -1000, z0: -1000, x1: 1000, z1: 1000 }, { engines: kind.engines, fine: 1 }), kind, lite);
+
+  it("has a throttle for each engine, a yoke or a stick, everything named, and few drawings; a phone's is lighter", () => {
+    const wrote = paper();
+    for (const kind of Object.values(DECKS)) {
+      const d = make(kind), full = tris(d), lite = tris(make(kind, true));
+      expect(full.n).toBeLessThan(24); expect(full.t).toBeLessThan(70000); expect(lite.t).toBeLessThan(full.t * 0.6);
+      d.group.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { const p = m.geometry.getAttribute("position").array; expect(p.every(Number.isFinite)).toBe(true); } });
+    }
+    for (const t of ["GEAR", "FLAP", "SPOILERS", "FUEL", "ELECTRIC", "FIRE", "LIGHTS", "HYDRAULIC"]) expect(wrote).toContain(t);
+    vi.unstubAllGlobals();
+  }, 60000);
+
+  it("moves its levers with the plane's: throttles, reverse, flaps, spoilers, gear and yoke; and its lamps come up at dusk", () => {
+    paper(); const d = make(DECKS.dc10), at = () => { d.group.updateMatrixWorld(true); const m = new Map<string, number[]>(); d.group.children.forEach((c, i) => c.traverse(o => m.set(`${i}/${o.id}`, [o.rotation.x, o.rotation.z]))); return m; };
+    const run = (o: Partial<Told>, h: Partial<Parameters<FlightDeck["update"]>[5]> = {}) => { for (let i = 0; i < 120; i++) d.update(1 / 60, new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), told(o), { pitch: 0, roll: 0, flaps: 0, gearDown: true, trim: 0, ...h }); return at(); };
+    const moved = (a: Map<string, number[]>, b: Map<string, number[]>) => [...a].filter(([k, v]) => v.some((x, i) => Math.abs(x - b.get(k)![i]!) > 0.05)).length, rest = run({});
+    expect(moved(rest, run({ lever: 1 }))).toBe(3); expect(moved(rest, run({}))).toBe(0); expect(moved(rest, run({ reverse: true }))).toBeGreaterThanOrEqual(3); run({});
+    expect(moved(rest, run({}, { flaps: 1 }))).toBe(1); run({}); expect(moved(rest, run({ spoilers: 1 }))).toBe(1); run({}); expect(moved(rest, run({}, { gearDown: false }))).toBe(1); run({});
+    expect(moved(rest, run({}, { roll: 0.6, pitch: 0.8 }))).toBe(4); run({}); expect(moved(rest, run({}, { trim: 0.5 }))).toBe(2);
+    let glow = -1; const solid = d.group.children.find(o => (o as THREE.Mesh).isMesh) as THREE.Mesh, u = (solid.material as THREE.ShaderMaterial).uniforms, night = ENV.night.value;
+    for (const n of [0, 0.2, 0.4, 1]) { ENV.night.value = n; run({}); expect(u.uGlow!.value).toBeGreaterThan(glow); glow = u.uGlow!.value as number; } expect(glow).toBe(1); ENV.night.value = night;
+    vi.unstubAllGlobals();
+  }, 60000);
+
+  it("shows each screen a piece of the picture that's its own shape, and none of the pieces lie over another", () => {
+    for (const f of FACES) expect(f.part[2] / f.part[3] / (f.w / f.h)).toBeCloseTo(1, 1);
+    const all = Object.values(SCREENS); for (const a of all) { expect(a[0] + a[2]).toBeLessThanOrEqual(SHEET.w); expect(a[1] + a[3]).toBeLessThanOrEqual(SHEET.h); for (const b of all) if (a !== b) expect(a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1]).toBe(true); }
+    // (nor does one stand in front of another on the panel)
+    for (const a of FACES) for (const b of FACES) if (a !== b) expect(Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || Math.abs(a.y - b.y) >= (a.h + b.h) / 2).toBe(true);
   });
 });

@@ -10,7 +10,7 @@ import { FLOOR, SEAT } from "./FlightDeck";
  * (drive/DriverBody.ts), its hands on the yoke's horns, the right one over on the throttles when they're worked. It's
  * drawn with the flight deck round it, by itself over the world (engine/core/innerView.ts).
  */
-const X = SEAT.x, HIP: [number, number, number] = [X, SEAT.top + 0.095, SEAT.z + 0.05], FEET: [number, number, number] = [X, FLOOR + 0.02, HIP[2] + 0.7];
+const X = SEAT.x, HIP: [number, number, number] = [X, SEAT.top + 0.095, SEAT.z + 0.05], FEET: [number, number, number] = [X, FLOOR + 0.02, HIP[2] + 0.86];
 /** where the hands take the horns (the yoke's own frame): how far up them, and how far out from the middle */
 const GRIP = { up: 0.03, out: 0.181 };
 const V = new THREE.Vector3(), M = new THREE.Matrix4(), clamp = THREE.MathUtils.clamp;

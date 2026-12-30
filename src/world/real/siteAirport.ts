@@ -11,7 +11,7 @@
  * - Terminal 4: one long roof in three stepped waves; a glazed footbridge to its car parks.
  * - Terminals 3 and 5, the state's pavilion, the 70 m control tower, the hangars.
  *
- * No aeroplanes: the jet bridges stand drawn back, clear of the stands (AIRFIELD.stands).
+ * No aeroplanes, and of the jet bridges only the gangways: what reaches out to the planes is airfield/Apron.ts's.
  */
 import * as THREE from "three";
 import type { Kit } from "../kit/Kit";
@@ -19,6 +19,7 @@ import { inRing, offsetRing, ringArea, ringBand, ringFill, ringNearest, ringSoli
 import { datePalm, flagpole, streetLamp } from "../kit/lib/props";
 import { frontGlass } from "./airport/glass";
 import { AIRFIELD } from "./airfield/data";
+import { ARMS4, bridges } from "./airfield/bridges";
 import { airfieldDist } from "./airfield/near";
 import type { SiteCtx } from "./siteBuilders";
 import { HANGARS_EAST, HANGARS_NORTH, HANGARS_STEP, T1, T1_PARK, T2, T2_MID, T3, T4, T5, VIP, VIP_ROUND } from "./sitesAirport";
@@ -111,10 +112,10 @@ function plant(k: Kit, ring: readonly P2[], y: number, pitch: number, seed: numb
 }
 
 /**
- * A jet bridge along a line from the building's wall: the fixed gangway on its piers, then, over the last
- * stretch, the telescoping tunnel coming down to the cab, on its wheeled legs. `y`: its floor's height at the wall.
+ * A jet bridge's fixed gangway along a line from the building's wall, on its piers, to the drum its tunnels turn on; `y`: its floor's
+ * height. (The tunnels themselves reach out to whatever plane's there: airfield/Apron.ts.)
  */
-function jetway(k: Kit, c: SiteCtx, line: readonly P2[], y: number, o: { fixed?: boolean; w?: number } = {}): void {
+function jetway(k: Kit, c: SiteCtx, line: readonly P2[], y: number, o: { w?: number } = {}): void {
   const W = o.w ?? 3.2, H = 3.1, tube = (a: P2, b: P2, ya: number, yb: number, w: number, h: number, col: string, glazed: boolean): void => {
     const L = dist(a, b), yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
     if (L < 0.5) return;
@@ -132,65 +133,12 @@ function jetway(k: Kit, c: SiteCtx, line: readonly P2[], y: number, o: { fixed?:
     });
   };
   const pier = (p: P2, yaw: number, floor: number): void => { const g = c.ground(p[0], p[1]); k.box(p[0], g - 0.3, p[1], 0.9, floor - 0.35 - g + 0.3, 0.9, CONC, { yaw }); k.solid(p[0], p[1], 0.9, 0.9, g - 0.3, floor, yaw); };
-  const n = line.length, last = o.fixed ? n : n - 1;
-  for (let i = 0; i + 1 < last; i++) {
+  for (let i = 0; i + 1 < line.length; i++) {
     const a = line[i]!, b = line[i + 1]!, L = dist(a, b), yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
     tube(a, b, y, y, W, H, WHITE, true);
     for (let s = 1, q = Math.max(1, Math.round(L / 18)); s <= q; s++) pier(mix(a, b, s === q ? 1 - Math.min(0.4, 1.2 / L) : s / q), yaw, y);
     k.cyl(b[0], y - 0.35, b[1], W * 0.72, H + 0.45, WHITE, { seg: 12 });
   }
-  if (o.fixed) return;
-  // the telescoping part: three tunnels, each in the one before, and the cab
-  const a = line[n - 2]!, b = line[n - 1]!, L = dist(a, b), yaw = Math.atan2(b[0] - a[0], b[1] - a[1]), g = c.ground(b[0], b[1]), end = Math.min(y, g + 3.7), at = (t: number): number => y + (end - y) * t;
-  if (n === 2) k.cyl(a[0], y - 0.35, a[1], W * 0.72, H + 0.45, WHITE, { seg: 12 });
-  tube(a, mix(a, b, 0.5), at(0), at(0.5), W, H, WHITE, false);
-  tube(mix(a, b, 0.42), mix(a, b, 0.92), at(0.42), at(0.92), W - 0.4, H - 0.35, "#dfe2e2", false);
-  k.place(b[0], 0, b[1], yaw, () => {
-    k.cyl(0, end - 0.35, 0, 1.95, H - 0.1, WHITE, { seg: 12 });
-    k.box(0, end - 0.2, 1.7, 3.3, H - 0.35, 1.1, DARK);
-    k.lod(1);
-    k.box(0, end + 0.9, 1.0, 3.62, 1.1, 1.6, GLASS, { gloss: 0.85, night: 0.6 });
-    k.box(1.9, end - 0.2, -2.4, 0.9, 0.14, 2.6, STEEL);
-    for (let s = 0; s < 7; s++) k.box(2.6, g + s * (end - g) / 7, -1.2 - s * 0.55, 1.1, 0.12, 0.5, STEEL);
-    k.lod(0);
-    // (its legs, on the two wheels that drive it)
-    const z = -Math.min(6, L * 0.3);
-    for (const s of [-1, 1]) { k.box(s * 1.75, g + 0.9, z, 0.35, end - g + 1.4, 0.35, STEEL); k.cyl(s * 1.1 - 0.25, g + 0.55, z, 0.55, 0.5, "#23262a", { axis: "x", seg: 10 }); }
-    k.box(0, g + 0.75, z, 3.9, 0.35, 0.6, "#d9a521");
-    k.solid(0, z, 3.9, 1.3, g, end);
-    k.solid(0, 0.3, 3.6, 4, end - 0.3, end + H);
-  });
-}
-
-/** what waits by a stand: a tug and its train of baggage carts, a belt loader, steps, chocks and cones */
-function service(k: Kit, c: SiteCtx, x: number, z: number, yaw: number, seed: number): void {
-  k.place(x, c.ground(x, z) + 0.03, z, yaw, () => {
-    k.lod(1);
-    const cart = (u: number, load: number): void => {
-      k.box(0, 0.42, u, 1.5, 0.12, 2.7, STEEL);
-      for (const s of [-1, 1]) for (const e of [-0.9, 0.9]) k.cyl(s * 0.6 - 0.1, 0.24, u + e, 0.24, 0.2, "#23262a", { axis: "x", seg: 8 });
-      for (const e of [-1.3, 1.3]) k.box(0, 0.54, u + e, 1.5, 1.5, 0.06, "#7d8a92");
-      k.box(0, 2.0, u, 1.6, 0.06, 2.8, "#2f5f8f");
-      const L = ["#3a3f47", "#7a3b2e", "#4d6a3f", "#2f4a75", "#b08a4a"];
-      for (let q = 0; q < load; q++) k.box((q % 2 - 0.5) * 0.7, 0.54 + Math.floor(q / 4) * 0.42, u + (Math.floor(q / 2) % 2 - 0.5) * 1.1, 0.6, 0.4, 0.85, L[(q + seed) % 5]!);
-    };
-    // (the tug)
-    k.box(0, 0.35, 0, 1.4, 0.65, 2.8, "#e0a81e"); k.box(0, 1.0, -0.5, 1.3, 0.35, 0.9, DARK); k.box(0, 1.9, -0.4, 1.3, 0.08, 1.5, "#e0a81e");
-    for (const s of [-0.6, 0.6]) for (const e of [-1.05, 0.25]) k.box(s, 1.0, e, 0.07, 0.95, 0.07, DARK);
-    for (const s of [-1, 1]) for (const e of [-0.9, 0.9]) k.cyl(s * 0.62 - 0.13, 0.36, e, 0.36, 0.26, "#23262a", { axis: "x", seg: 10 });
-    k.solid(0, 0, 1.5, 2.9, 0, 1.6);
-    for (let q = 0; q < 3; q++) cart(-3.6 - q * 3.4, (seed * 7 + q * 5) % 7);
-    k.solid(0, -7, 1.6, 10, 0, 2);
-    // (the steps for a plane stood off the bridges)
-    if (seed % 3 === 0) k.place(4.4, 0, -3, 0, () => {
-      k.box(0, 0.4, 0, 2.2, 0.5, 6.4, WHITE);
-      for (let s = 0; s < 12; s++) k.box(0, 0.9 + s * 0.24, 2.6 - s * 0.42, 1.6, 0.24, 0.44, "#c9cdce");
-      for (const s of [-1, 1]) { k.beam(s * 0.9, 1.9, 2.8, s * 0.9, 4.8, -2.1, 0.08, "#2f5f8f"); k.cyl(s * 0.8 - 0.15, 0.4, 2, 0.4, 0.3, "#23262a", { axis: "x", seg: 10 }); k.cyl(s * 0.8 - 0.15, 0.4, -2, 0.4, 0.3, "#23262a", { axis: "x", seg: 10 }); }
-      k.box(0, 0.4, -2.6, 1.8, 3.4, 1.0, WHITE);
-      k.solid(0, 0, 2.2, 6.4, 0, 3);
-    });
-    for (let q = 0; q < 4; q++) k.cyl(-2.4, 0, -q * 2.4, 0.18, 0.7, "#e2641c", { seg: 6, top: 0.04 });
-  });
 }
 
 /** a terminal's name over its doors, Arabic over English */
@@ -275,25 +223,10 @@ function* terminal1(k: Kit, c: SiteCtx): Steps {
     yield;
   }
   // ---- its bridges ----
-  const Y = F + 4.7;
-  for (const l of [
-    [-330, 14672, -301, 14679, -293, 14667], [-355, 14741, -340, 14745, -327, 14741], [-340, 14851, -325, 14841, -322, 14836], [-305, 14924, -294, 14922, -290, 14913], [-283, 14967, -276, 14964, -262, 14965],
-    [-338, 14922, -384, 14941, -386, 14961], [-346, 14902, -372, 14911, -391, 14919], [-363, 14864, -383, 14870, -400, 14868], [-481, 14778, -477, 14791, -467, 14796], [-540, 14740, -547, 14760, -541, 14777],
-  ]) { jetway(k, c, own(c, l.reduce<P2[]>((a, v, i) => { if (i % 2) a[a.length - 1]![1] = v; else a.push([v, 0]); return a; }, [])), Y); yield; }
-  waiting(k, c, n => n >= 1 && n <= 7);
+  for (const b of bridges()) if (b.ring === T1) { jetway(k, c, own(c, b.line), F + b.floor); yield; }
   // ---- before the doors: flags, lamps ----
   k.lod(1);
   for (let q = 0; q < 5; q++) { const p = mix(can[0]!, can[1]!, 0.1 + q * 0.2), n: P2 = [Math.sin(hy) * 5, Math.cos(hy) * 5], g = c.ground(p[0] + n[0], p[1] + n[1]); if (!c.onRoad(p[0] + n[0], p[1] + n[1], 1)) k.place(p[0] + n[0], g, p[1] + n[1], hy, () => flagpole(k, 12)); }
-}
-
-/** the ground crew's things by the stands whose names pass, ahead of where the noses stop and to their right */
-function waiting(k: Kit, c: SiteCtx, which: (n: number) => boolean): void {
-  for (const s of AIRFIELD.stands) {
-    const n = +s.name;
-    if (!which(n)) continue;
-    const a = s.turn * Math.PI / 180, f: P2 = [Math.sin(a), Math.cos(a)], r: P2 = [-f[1], f[0]], x = s.x + f[0] * 5 + r[0] * 13 - c.site.x, z = s.z + f[1] * 5 + r[1] * 13 - c.site.z;
-    if (airfieldDist(x + c.site.x, z + c.site.z) < 0 && !(n % 4 === 1)) service(k, c, x, z, a + Math.PI / 2 * (n % 2 ? 1 : -1), n);
-  }
 }
 
 // ---- Terminal 2 ------------------------------------------------------------------------------------------
@@ -434,15 +367,14 @@ function* terminal2(k: Kit, c: SiteCtx): Steps {
     const n = +s.name;
     if (!(n > 200 && n < 400) || !s.bridge) continue;
     const a = s.turn * Math.PI / 180, f: P2 = [Math.sin(a), Math.cos(a)], l: P2 = [f[1], -f[0]], nose: P2 = [s.x - c.site.x, s.z - c.site.z];
-    const cab: P2 = [nose[0] + l[0] * 13 + f[0] * 1, nose[1] + l[1] * 13 + f[1] * 1], from = ringNearest(wall, nose[0] + l[0] * 17 + f[0] * 14, nose[1] + l[1] * 17 + f[1] * 14), w = from.p, q: P2 = mix(w, [nose[0] + l[0] * 17 + f[0] * 13, nose[1] + l[1] * 17 + f[1] * 13], Math.min(1, 24 / Math.max(24, dist(w, nose))));
+    const from = ringNearest(wall, nose[0] + l[0] * 17 + f[0] * 14, nose[1] + l[1] * 17 + f[1] * 14), w = from.p, piv = bridges().find(b => b.stand === s.name)!.pivot, q: P2 = [piv[0] - c.site.x, piv[1] - c.site.z];
     const yaw = Math.atan2(q[0] - w[0], q[1] - w[1]), L = dist(w, q);
     if (L > 60) continue;
     k.place(w[0], F + 4.4, w[1], yaw, () => { k.cyl(0, 2.1, -1, 2.9, L + 1.5, WHITE, { axis: "z", seg: 14, smooth: true }); k.box(0, 1.6, L / 2, 5.86, 1.1, L - 1, GLASS, GLAZING); });
     for (const t of [0.45, 0.93]) { const p = mix(w, q, t), g = c.ground(p[0], p[1]); k.box(p[0], g - 0.3, p[1], 1.4, F + 4.2 - g + 0.3, 1.4, CREAM, { yaw }); k.solid(p[0], p[1], 1.4, 1.4, g, F + 4); }
-    jetway(k, c, [q, cab], F + 5.2);
+    k.cyl(q[0], F + 4.85, q[1], 2.3, 3.55, WHITE, { seg: 12 });
     if (n % 5 === 4) yield;
   }
-  waiting(k, c, n => n > 200 && n < 400 && n % 3 === 0);
   yield;
   yield* forecourt2(k, c, F, sec[1]!);
 }
@@ -518,17 +450,11 @@ function* terminal4(k: Kit, c: SiteCtx): Steps {
   k.place(b[0], g, b[1], yaw, () => { k.box(0, -0.4, 0, 9, Y - g + 5.6, 9, SAND); k.box(0, 0.2, 4.55, 4, 3, 0.12, GLASS, GLAZING); k.box(0, Y - g + 5.2, 0, 10, 0.5, 10, WHITE); k.solid(0, 0, 9, 9, -0.4, Y - g + 5.6); });
   yield;
   // ---- its bridges: six fixed arms off the airside, two tunnels from the end of each ----
-  const W = (...v: number[]): P2[] => own(c, Array.from({ length: v.length / 2 }, (_, i): P2 => [v[i * 2]!, v[i * 2 + 1]!]));
-  for (const [arm, ends] of [
-    [[-1405, 13530, -1400, 13542, -1413, 13617, -1438, 13629], [[-1440, 13653], [-1431, 13650]]], [[-1424, 13528, -1444, 13550, -1469, 13562], [[-1477.5, 13571], [-1463, 13583]]], [[-1449, 13477, -1498, 13503], [[-1522, 13510], [-1481, 13520]]],
-    [[-1483, 13404, -1530, 13428], [[-1553, 13434], [-1514, 13446]]], [[-1517, 13331, -1565, 13355], [[-1594, 13368], [-1550, 13374]]], [[-1542, 13277, -1590, 13301], [[-1596, 13314]]],
-  ] as [number[], number[][]][]) {
-    const l = W(...arm), wallAt = ringNearest(inner, ...l[0]!).p;
-    jetway(k, c, [wallAt, ...l], F + 5.2, { fixed: true, w: 3.8 });
-    for (const e of ends) jetway(k, c, [l[l.length - 1]!, ...W(...e)], F + 5.2);
+  for (const a of ARMS4) {
+    const l = own(c, a.arm), wallAt = ringNearest(inner, ...l[0]!).p; jetway(k, c, [wallAt, ...l], F + 5.2, { w: 3.8 });
+    const b = bridges().find(q => q.stand === a.stand); if (b) jetway(k, c, own(c, b.line), F + b.floor);
     yield;
   }
-  waiting(k, c, q => q >= 41 && q <= 46);
 }
 
 // ---- the smaller ones --------------------------------------------------------------------------------------
@@ -546,10 +472,9 @@ function* terminal5(k: Kit, c: SiteCtx): Steps {
   const p = mix(r[1]!, r[2]!, 0.5), yaw = Math.atan2(r[1]![1] - r[2]![1], -(r[1]![0] - r[2]![0])), q = Math.abs(yaw) < Math.PI / 2 ? yaw + Math.PI : yaw;
   title(k, p[0] + Math.sin(q) * 0.7, F + 9.4, p[1] + Math.cos(q) * 0.7, q, "مبنى الركاب 5", "Terminal 5", 20);
   yield;
-  // the way through to Terminal 1, and its two bridges
+  // the way through to Terminal 1
   const l = own(c, [[-266, 14605], [-300, 14621], [-318, 14629]]);
-  jetway(k, c, l, F + 5, { fixed: true, w: 7 });
-  for (const b of [[[-290, 14620], [-288, 14629], [-275, 14635]], [[-262, 14606], [-259, 14614], [-240, 14611]]] as P2[][]) jetway(k, c, own(c, b), F + 4.8);
+  jetway(k, c, l, F + 5, { w: 7 });
 }
 
 function* terminal3(k: Kit, c: SiteCtx): Steps {

@@ -120,6 +120,8 @@ export interface BlockArrays {
   homes: Float32Array;
   doors: Float32Array;
   spots: BlockSpots;
+  /** the buildings as what they hide (engine/core/sight.ts), end to end: whose (as `boxOf`), corners, top, then the corners (world x, z) */
+  covers: Float32Array;
 }
 
 /**
@@ -153,6 +155,7 @@ class Ctx {
   readonly triOf: number[] = [];
   readonly homes: number[] = [];
   readonly doors: number[] = [];
+  readonly covers: number[] = [];
   /** the building being drawn (its place in the tile), and whose the next solids are (1 + its place; 0: nobody's) */
   at = 0;
   owner = 0;
@@ -188,6 +191,14 @@ class Ctx {
     if (this.lod !== 0) return;
     this.boxes.push(cx + this.ox, (y0 + y1) / 2, cz + this.oz, hx, (y1 - y0) / 2, hz, yaw);
     this.boxOf.push(this.owner);
+  }
+
+  /** what an outline hides, up to `top`: its walls stand all round it, from under the ground */
+  cover(r: P2[], top: number): void {
+    const back = shoelace(r) < 0, n = r.length;
+    if (n < 3) return;
+    this.covers.push(this.at + 1, n, top);
+    for (let k = 0; k < n; k++) { const p = r[back ? n - 1 - k : k]!; this.covers.push(p[0] + this.ox, p[1] + this.oz); }
   }
 
   /** a building you can go into: written down with its doors, and what's hidden when it's opened */
@@ -557,6 +568,8 @@ function body(c: Ctx, p: Plan): void {
     const a = w.ring[w.edge]!, b = w.ring[(w.edge + 1) % w.ring.length]!;
     g.facade(a, b, 0, hyp(b[0] - a[0], b[1] - a[1]), w.y0, w.y1, w.F, w.paint);
   }
+  c.cover(p.ring, p.top - ROOF_DROP);
+  if (p.ann) c.cover(p.ann.ring, p.ann.top - ROOF_DROP);
   g.flat(p.ring, triangulate(p.ring), p.top - ROOF_DROP, roof);
   if (p.ann) g.flat(p.ann.ring, triangulate(p.ann.ring), p.ann.top - ROOF_DROP, roof);
   if (p.tower && c.lod === 0) {
@@ -1671,7 +1684,7 @@ export function drawArrays(tile: Pick<RealTile, "i" | "j"> & Partial<RealTile>, 
     i: tile.i, j: tile.j, lod, mesh, triangles: c.g.triangles,
     inst: Object.fromEntries(INST_KINDS.filter(k => lod === 0 && c.inst[k].length).map(k => [k, new Float32Array(c.inst[k])])) as Partial<Record<InstKind, Float32Array>>,
     boxes: new Float32Array(c.boxes), tris: new Float32Array(c.tris), pads: new Float32Array(c.pads), boxOf: new Uint16Array(c.boxOf), triOf: new Uint16Array(c.triOf),
-    homes: new Float32Array(c.homes), doors: new Float32Array(c.doors), spots: c.spots,
+    homes: new Float32Array(c.homes), doors: new Float32Array(c.doors), spots: c.spots, covers: new Float32Array(c.covers),
   };
 }
 

@@ -14,6 +14,7 @@
  *
  * Every material is a standard one (the fog, the lights and the clouds' shadows apply as anywhere).
  */
+import { SIGHT } from "../../../engine/core/sight";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -489,7 +490,7 @@ export class RealFlora implements FloraLayer {
           const s = a[k + 4]!, sy = a[k + 5]!, hgt = mod.h * sy;
           _sphere.center.set(x, y + hgt / 2, z);
           _sphere.radius = Math.max(hgt / 2, mod.w * s) * 1.1;
-          if (!_frustum.intersectsSphere(_sphere)) continue;
+          if (!_frustum.intersectsSphere(_sphere) || SIGHT.far(_sphere)) continue;
           const l0 = this.lod0[m]!, lod = d2 < l0 * l0 ? 0 : 1, n = this.counts[m]![lod]!;
           const im = this.mesh(m, lod, n + 1), e = im.instanceMatrix.array as Float32Array, o = n * 16;
           const c = Math.cos(a[k + 3]!), sn = Math.sin(a[k + 3]!);

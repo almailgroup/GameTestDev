@@ -285,10 +285,11 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | Flying a plane | |
 | --- | --- |
 | `↑`, `↓`, `←`, `→` | Fly: nose down or up; bank left or right; it holds what you leave |
-| `W` | More power; in the air it stays where you leave it |
+| `W` | More power; in the air it stays where you leave it; a fighter's at full, kept held: the afterburner |
 | `S` | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
 | `A`, `D` | Rudder, and the nose wheel |
-| `Space` | Wheel brakes |
+| `Space` | Wheel brakes; a fighter with its wheels up: fire, at the firing range only |
+| `C` | A fighter's next weapon: cannon, missile, bomb |
 | `G` | Gear up or down |
 | `R`, `F` | Flaps in or out |
 | `B` | Spoilers |
@@ -440,10 +441,10 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Flying a plane | |
 | --- | --- |
 | Left stick | Fly: nose down or up; bank left or right; it holds what you leave |
-| RT | More power; in the air it stays where you leave it |
+| RT | More power; in the air it stays where you leave it; a fighter's at full, kept held: the afterburner |
 | LT | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
 | LB, RB | Rudder, and the nose wheel |
-| A | Wheel brakes |
+| A | Wheel brakes; a fighter with its wheels up: fire, at the firing range only |
 | D-pad up | Gear up or down |
 | D-pad left, right | Flaps in or out |
 | D-pad down | Spoilers |
@@ -451,7 +452,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Right stick | Look round |
 | Touchpad, Right stick pressed | The view: behind, closer, flight deck, wing, tail, fly-by |
 | Left stick pressed | Lights |
-| B | Landing cross on or off |
+| B | Landing cross on or off; a fighter with its wheels up: the next weapon |
 | Y | Enter Plane; stopped, get out |
 
 | Driving a boat | |
@@ -571,13 +572,14 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | Flying a plane | |
 | --- | --- |
 | Left side | Touch and pull down: nose up; to the sides, bank |
-| Power | More power (hold); in the air it stays where you leave it |
+| Power | More power (hold); in the air it stays where you leave it; a fighter's at full, kept held: the afterburner |
 | Brake | Less power; on the ground brake, then reverse; at the gate, held, pushed back |
 | ◀, ▶ | Rudder, and the nose wheel (hold) |
 | Gear | Gear up or down |
 | Flaps −, Flaps + | Flaps in or out |
 | Spoilers | Spoilers |
 | Auto, Runway | The autopilot; on the ground, to the runway |
+| Fire, Weapon | In a fighter, by the firing range: fire (hold, for the cannon); the next weapon |
 | Right side | Drag to look round |
 | Enter Plane, Get out | There by a plane's nose, and once it's stopped |
 
@@ -656,6 +658,8 @@ Phones time the screen's refresh before loading (120 Hz on a ProMotion iPhone, w
 The game finds this by itself, on a computer as on a phone ([graphics.ts](src/engine/core/graphics.ts)). It times its frames against the screen's refresh and, when they fall short, goes down one ladder in a few large steps: fewer pixels, cheaper clouds, smaller shadows and a simpler lens (then none), then detail nearer and fewer cars. If fewer pixels don't help (the slow part isn't the picture) it takes them back. With time to spare it goes back up a step at a time, and a step that doesn't hold isn't tried again for a while. A fast screen it can't fill is drawn every second or third refresh instead (an even 60 on a 120 Hz screen). Where it settles is remembered for the next visit.
 
 The menu's **Graphics** page chooses instead: Automatic, High, Medium or Low, or each part by itself. `?graphics=high` (or `auto`, `medium`, `low`) in the address sets it for one visit, which is what a script taking pictures wants.
+
+Only what you can see is drawn. Before each frame the buildings round you are turned into a skyline ([skyline.ts](src/engine/core/skyline.ts)): for every direction, how high the walls hide the world, and from how far off. Whatever lies wholly behind it is left out: ground, streets and buildings [a square at a time](src/engine/core/cells.ts), cars, people, trees, street lamps and signs ([sight.ts](src/engine/core/sight.ts)). In a street of villas that's most of what's in front of the camera. It never hides anything a straight line could reach (the tests check it against the real streets' own walls), nothing within 80 m whose shadow might show loses it, and from high up or with the phone's camera out it's all drawn.
 
 ## Unreal's Game Animation Sample
 

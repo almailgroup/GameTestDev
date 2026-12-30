@@ -164,6 +164,8 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 2p
 .fl-dial .sp-rtrack { stroke: rgb(255 255 255 / 0.2); stroke-width: 3; }
 .fl-dial .sp-revs { stroke: rgb(255 255 255 / 0.85); stroke-width: 3; stroke-dasharray: 1 2; stroke-dashoffset: 1; }
 .fl-dial .sp-revs.red { stroke: #ffb45a; }
+.fl-dial .fl-stop { stroke: rgb(255 255 255 / 0.75); stroke-width: 2.2; }
+.fl-dial .fl-foot.hot { fill: #ffb45a; } .fl-row b.hot { color: #ffb45a; }
 .fl-dial .fl-lever { stroke: #fff; stroke-width: 3.4; transform-origin: 100px 100px; }
 .fl-dial .fl-want { stroke: #8fe0a4; stroke-width: 4.4; transform-origin: 100px 100px; }
 .fl-dial text { fill: #fff; text-anchor: middle; font-variant-numeric: tabular-nums; }
@@ -187,19 +189,26 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border-radius: 2p
 .fl-chips span.going { color: #ffb45a; }
 .fl-chips .spoil.on, .fl-chips .brake.on { color: #ffb45a; }
 .flight-hint { position: absolute; left: 50%; bottom: calc(max(12px, env(safe-area-inset-bottom)) + clamp(150px, 21vmin, 220px) + 16px); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 2px; background: rgb(46 52 60 / 0.78); color: #fff; font-size: 14px; white-space: nowrap; pointer-events: none; animation: toast-in 0.2s ease-out; z-index: 3; }
-.fl-row.fast { display: none; }
+.fl-row.fast, .flight:not(.jet) .fl-row.fight { display: none; }
 .flight.deck { right: auto; bottom: auto; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); }
 .flight.deck .fl-dial { display: none; }
 .flight.deck .fl-side { display: flex; width: max-content; max-width: none; white-space: nowrap; align-items: center; gap: 20px; padding: 6px 16px; background: rgb(20 23 27 / 0.5); border-color: rgb(230 233 237 / 0.2); }
 .flight.deck .fl-row { min-width: 0; gap: 7px; } .flight.deck .fl-row b { font-size: 15px; min-width: 62px; white-space: nowrap; } .flight.deck .fl-row.fast { display: flex; } .flight.deck .fl-row.fast b { min-width: 78px; }
 .flight.deck .fl-chips { display: flex; gap: 10px; margin: 0; }
-.stage:has(> .flight.deck:not([hidden])) .toasts { top: 64px; }
+/* (at a computer the deck's own screens say all of it; a phone's are too small to read) */
+body:not(.touch-ui) .flight.deck .fl-side { display: none; }
+.touch-ui .stage:has(> .flight.deck:not([hidden])) .toasts { top: 64px; }
 .flight-hint.deck { bottom: max(18px, env(safe-area-inset-bottom)); }
 /* (keeping it, asked over what it is: clear of the fish he's holding up) */
 body:not(.touch-ui) .stage:has(> .flight-hint.held:not([hidden])) .drive-prompt { top: auto; bottom: 72px; }
 body.touch-ui .stage:has(> .flight-hint.held:not([hidden])) .drive-prompt { display: none; }
 .flight-hint.fishing { bottom: max(26px, calc(env(safe-area-inset-bottom) + 10px)); gap: 14px; }
 .flight-hint.warn { background: rgb(120 66 20 / 0.82); font-weight: 600; }
+.fl-arms { min-height: 1.45em; } .fl-arms.safe i { font-size: 11px; white-space: nowrap; } .touch-ui .fl-arms.safe i { font-size: 9.5px; } .fl-arms:not(.on) { display: none; } .fl-arms.safe b { color: rgb(255 255 255 / 0.6); }
+.flight-aim { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 2; } .flight-aim[hidden], .stage.phone-up .flight-aim { display: none; }
+.flight-aim svg { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; } .flight-aim path { fill: none; stroke: #8ff0a8; stroke-width: 1.8; stroke-linecap: round; filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.7)); }
+.flight-aim .box, .flight-aim.on-it .dot { display: none; } .flight-aim.on-it .box { display: inline; } .flight-aim.safe path { stroke: rgb(255 255 255 / 0.5); }
+.flight-g { position: absolute; inset: 0; pointer-events: none; z-index: 2; opacity: 0; background: radial-gradient(ellipse 62% 66% at 50% 48%, transparent 38%, rgb(46 48 52 / 0.72) 78%, rgb(24 25 28 / 0.94) 100%); } .flight-g[hidden] { display: none; }
 .flight-dark { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 5; }
 .flight-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 22px 26px; border-radius: 6px; background: rgb(46 52 60 / 0.92); color: #fff; text-align: center; z-index: 6; }
 .flight-card h2 { margin: 0 0 4px; font-size: 20px; font-weight: 650; }
@@ -264,15 +273,17 @@ html:has(.touch-ui), .touch-ui { touch-action: none; overscroll-behavior: none; 
 .t-fish .away { grid-area: away; } .t-fish .keep { grid-area: keep; } .t-fish .reel { grid-area: reel; min-width: 96px; height: 96px; border-radius: 48px; font-size: 14px; margin-bottom: 10px; }
 .t-ferry { grid-template-columns: auto; }
 .t-boat .lights { grid-area: lights; } .t-boat .out { grid-area: out; } .t-boat .brake { grid-area: brake; } .t-boat .gas { grid-area: gas; }
-.t-plane { grid-template-columns: repeat(4, auto); grid-template-areas: ". . out auto" "spoil gear less more" "left right brake gas"; gap: 8px 7px; }
-.t-plane .pl-out { grid-area: out; } .t-plane .pl-auto { grid-area: auto; } .t-plane .pl-spoil { grid-area: spoil; } .t-plane .pl-gear { grid-area: gear; } .t-plane .pl-less { grid-area: less; } .t-plane .pl-more { grid-area: more; }
+.t-plane { grid-template-columns: repeat(4, auto); grid-template-areas: "arm fire out auto" "spoil gear less more" "left right brake gas"; gap: 8px 7px; }
+.t-plane .pl-arm { grid-area: arm; } .t-plane .pl-fire { grid-area: fire; } .t-plane .pl-out { grid-area: out; } .t-plane .pl-auto { grid-area: auto; } .t-plane .pl-spoil { grid-area: spoil; } .t-plane .pl-gear { grid-area: gear; } .t-plane .pl-less { grid-area: less; } .t-plane .pl-more { grid-area: more; }
 .t-plane .pl-left { grid-area: left; } .t-plane .pl-right { grid-area: right; } .t-plane .brake { grid-area: brake; } .t-plane .gas { grid-area: gas; }
 .t-plane .t-btn.small { height: 38px; min-width: 56px; padding: 0 6px; font-size: 12px; }
 .t-plane .t-btn.brake { width: 74px; height: 88px; } .t-plane .t-btn.gas { width: 62px; height: 112px; }
 .touch-ui .flight { --sp: clamp(92px, 26vmin, 116px); right: auto; bottom: auto; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); align-items: flex-start; flex-direction: row-reverse; }
+/* (a fighter's panel is wider: the landing cross beside it stays clear of the buttons along the top) */
+.touch-ui .flight.jet { gap: 6px; } .touch-ui .flight.jet .fl-cue { margin-right: -6px; } .touch-ui .flight.jet .fl-cue.on { width: 78px; margin-right: 0; } .touch-ui .flight.jet .fl-cue svg { width: 68px; height: 68px; } .touch-ui .flight.jet .fl-cue .where { font-size: 10.5px; }
 .touch-ui .fl-dial, .touch-ui .fl-side, .touch-ui .fl-cue { background: var(--ui-bg); border-color: var(--ui-line); }
 .touch-ui .fl-side { padding: 6px 10px 7px; }
-.touch-ui .flight.deck { transform: none; } .touch-ui .flight.deck .fl-side { gap: 14px; padding: 7px 12px; background: var(--ui-bg); } .touch-ui .flight.deck .fl-row b { min-width: 52px; } .touch-ui .flight.deck :is(.fl-chips, .fl-row.climb, i) { display: none; }
+.touch-ui .flight.deck { transform: none; } .touch-ui .flight.deck .fl-side { gap: 14px; padding: 7px 12px; background: var(--ui-bg); } .touch-ui .flight.deck .fl-row b { min-width: 52px; } .touch-ui .flight.deck :is(.fl-chips, .fl-row.climb, .fl-row.fight, i) { display: none; }
 .touch-ui .fl-row { min-width: 118px; gap: 10px; } .touch-ui .fl-row b { font-size: 14px; } .touch-ui .fl-row i { font-size: 11px; }
 .touch-ui .fl-cue { padding: 5px 0 4px; } .touch-ui .fl-cue.on { width: 92px; } .touch-ui .fl-cue svg { width: 78px; height: 78px; } .touch-ui .fl-cue .where { font-size: 11px; }
 .touch-ui .fl-chips { font-size: 10px; gap: 1px 8px; margin-top: 3px; }

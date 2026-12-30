@@ -16,6 +16,9 @@ import { realMarks } from "../src/world/real/realMap";
 import { decodeField } from "../src/world/real/airfield/Airfield";
 import { AIRFIELD, type Stand } from "../src/world/real/airfield/data";
 import { airfieldDist, fieldRows, trimFieldRoads } from "../src/world/real/airfield/near";
+import { TYPES } from "../src/world/real/airfield/fleet";
+import { fits, standsOf } from "../src/world/real/airfield/ops";
+import { standing } from "../src/world/real/airfield/turnround";
 import { AIRPORT_SITES } from "../src/world/real/sitesAirport";
 
 /**
@@ -56,12 +59,8 @@ function heightAt(x: number, z: number): number {
   return gridHeight(grids.get(k)!, x, z);
 }
 
-/** where a plane on a stand is, seen from above, its nose wheel at the stand's mark: its body, its wings, its tail */
-function plane(s: Stand): P2[][] {
-  const a = s.turn * Math.PI / 180, f: P2 = [Math.sin(a), Math.cos(a)], r: P2 = [-f[1], f[0]], at = (u: number, w: number): P2 => [s.x + f[0] * u + r[0] * w, s.z + f[1] * u + r[1] * w];
-  const strip = (u0: number, u1: number, w: number): P2[] => [at(u0, -w), at(u1, -w), at(u1, w), at(u0, w)];
-  return [strip(3, 5 - s.len, s.len * 0.05), strip(-s.len * 0.32, -s.len * 0.55, s.span / 2), strip(5 - s.len, 13 - s.len, s.span * 0.18)];
-}
+/** where the planes that may stand there are, seen from above, a nose wheel at the stand's mark: their bodies, wings and tails */
+const plane = (s: Stand): P2[][] => { const t = standsOf().find(q => q.name === s.name)!; return [...new Set(fits(t).map(q => q.t))].flatMap(id => standing(TYPES[id], t)); };
 /** points of a solid's box, a metre or so apart */
 function* points(o: KitSolid): Generator<P2> {
   const c = Math.cos(o.yaw), s = Math.sin(o.yaw), nu = Math.max(1, Math.ceil(o.w / 1.5)), nv = Math.max(1, Math.ceil(o.d / 1.5));

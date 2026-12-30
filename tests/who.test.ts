@@ -194,8 +194,9 @@ describe("two thousand people off the street", () => {
     const two = (slot: "top" | "shoe" | "over") => share(street.filter(p => p.look.wear!.paint.slots[slot]), p => !!p.look.wear!.paint.slots[slot]!.second);
     expect(two("shoe")).toBeGreaterThan(0.3);
     expect(share(street, p => Object.values(p.look.wear!.paint.slots).some(s => s!.pattern !== undefined))).toBeGreaterThan(0.12);
-    // every dress has at least four sets of colours, and nine or more on the average (but a patrol's officers: one uniform)
-    for (const [n, d] of Object.entries(DRESSES)) if (n !== "officer") expect(d.ways.length, n).toBeGreaterThanOrEqual(4);
+    // every dress has at least four sets of colours, and nine or more on the average (but a uniform: a patrol's officers, the air base's people)
+    const uniforms = ["officer", "soldier", "pilot", "groundCrew"];
+    for (const [n, d] of Object.entries(DRESSES)) if (!uniforms.includes(n)) expect(d.ways.length, n).toBeGreaterThanOrEqual(4);
     expect(mean(Object.values(DRESSES).map(d => d.ways.length))).toBeGreaterThan(9);
   });
 
