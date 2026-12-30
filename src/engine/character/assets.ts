@@ -124,13 +124,24 @@ function unrealIndex() {
   return ueIndex;
 }
 
+/**
+ * What a phone does without: the sample's second, loose way of walking, running, crouching, jumping and climbing. Unpacked
+ * it's a hundred megabytes, half of all the moves there are, and a phone closes a page that takes too much. The same moves
+ * are there in the other style, which is taken in their place (Matcher.has, Crowd's walks).
+ */
+const SPARED = /^(walk|run|sprint|crouch|jump|slide|traversal)-relaxed$/;
+const together = <T, R>(list: readonly T[], one: (t: T) => Promise<R>): Promise<R[]> => Promise.all(list.map(one));
+async function inTurn<T, R>(list: readonly T[], one: (t: T) => Promise<R>): Promise<R[]> { const out: R[] = []; for (const t of list) out.push(await one(t)); return out; }
+
 async function loadUnrealClips(loader: GLTFLoader, lazy: boolean): Promise<THREE.AnimationClip[]> {
   const index = await unrealIndex();
-  const groups = index.groups.filter(g => index.lazy.includes(g) === lazy);
+  const phone = typeof location !== "undefined" && touchFirst();
+  const groups = index.groups.filter(g => index.lazy.includes(g) === lazy && !(phone && SPARED.test(g)));
   // packed groups (tools/import-ue.mjs's .bin): read here; the rest are glTF
   const packed = groups.filter(g => index.formats[g] === "bin");
-  const fromPacks = await Promise.all(packed.map(g =>
-    fetch(url(`ue/${g}.bin`)).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`ue/${g}.bin`)))).then(readUnrealPack).catch(e => { console.warn(e); return []; })));
+  // (a phone reads them one after another: each file's own bytes are let go of before the next one's come)
+  const fromPacks = await (phone ? inTurn : together)(packed, g =>
+    fetch(url(`ue/${g}.bin`)).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`ue/${g}.bin`)))).then(readUnrealPack).catch(e => { console.warn(e); return []; }));
   const files = await Promise.all(groups.filter(g => index.formats[g] !== "bin").map(g => loader.loadAsync(url(`ue/${g}.glb`)).catch(() => null)));
   const out: THREE.AnimationClip[] = fromPacks.flat();
   for (const gltf of files) {

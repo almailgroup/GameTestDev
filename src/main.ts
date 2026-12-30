@@ -122,16 +122,17 @@ options.starting();
 const quality = qualityFor(touchFirst(), window.devicePixelRatio || 1, Math.min(screen.width, screen.height) < 500);
 applyRows(quality, options);
 // (a phone that ran out of memory closes the page: what was loading then is noted, and the next visits start lighter)
+const DOWN = [3, 2, 1.5, 1.25].map(k => Math.min(k, window.devicePixelRatio || 1));
 const last = lastStart(), lighter = quality.mobile && last.light;
 new MutationObserver(() => { if (status.textContent) last.step(status.textContent); }).observe(status, { childList: true, characterData: true, subtree: true });
-if (lighter) Object.assign(quality, { pixelRatio: quality.minPixelRatio, maxPixelRatio: quality.minPixelRatio, traffic: Math.min(quality.traffic, 30) });
+if (lighter) Object.assign(quality, { pixelRatio: DOWN[last.level], minPixelRatio: DOWN[last.level], maxPixelRatio: DOWN[last.level], traffic: [50, 30, 20, 10][last.level] });
 // (how well it's drawn: the player's choice, or found by itself as it runs, starting where it was left the last time;
 // smoothed edges and the people about are settled here, for the whole visit)
 const graphics = new GraphicsSetting(options.storeFor("graphics"));
 const began = graphics.start(quality, stage.clientWidth * stage.clientHeight);
 {
   const look = began.looks[began.at]!, { crowd } = drawnAs(quality, { ...look, full: Math.max(look.full, began.thin) as Look["full"] });
-  Object.assign(quality, { crowd: lighter ? Math.min(crowd, 8) : crowd, antialias: began.smooth });
+  Object.assign(quality, { crowd: lighter ? Math.min(crowd, [16, 8, 6, 3][last.level]!) : crowd, antialias: began.smooth });
 }
 if (quality.mobile) document.body.classList.add("touch-ui");
 // (and fewer robes that move by themselves; and the vehicles' wheels in full detail for fewer, plain ones less far)
@@ -143,7 +144,7 @@ LACQUER.on = HULLS.fine = !quality.mobile;
 const carPool = devOption("cars") === "all" ? null : startCarPool({ phone: quality.mobile, seed: Number(devOption("carseed")) || undefined });
 const renderer = new THREE.WebGLRenderer({ antialias: quality.antialias, powerPreference: "high-performance" });
 // (and a model's pictures aren't held twice)
-if (quality.mobile) thriftyPictures(renderer.getContext() as WebGL2RenderingContext);
+if (quality.mobile) thriftyPictures(renderer.getContext() as WebGL2RenderingContext, last.level > 1 ? 512 : Infinity);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 // (a shader's log is asked for while working on the game only: the page waits for the graphics card to answer)
