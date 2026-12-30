@@ -203,7 +203,7 @@ export function borderSites(roads: readonly { cls: string; name?: string; pts: P
   const NAMES: [number, number, string][] = [[30.0, 47.75, "Abdali"], [28.55, 48.4, "Nuwaiseeb"], [29.1, 46.55, "Salmi"]];
   for (const r of roads) {
     if (r.cls !== "motorway" && r.cls !== "trunk") continue;
-    for (let k = 0; k + 1 < r.pts.length; k++) for (const b of borders) for (let q = 0; q + 1 < b.length; q++) {
+    for (let k = 0; k + 1 < r.pts.length; k++) for (const b of borders.slice(0, 1)) for (let q = 0; q + 1 < b.length; q++) {
       const t = segCross(r.pts[k]!, r.pts[k + 1]!, b[q]!, b[q + 1]!);
       if (t === null) continue;
       const [ax, az] = r.pts[k]!, [bx, bz] = r.pts[k + 1]!, L = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / L, dz = (bz - az) / L;
