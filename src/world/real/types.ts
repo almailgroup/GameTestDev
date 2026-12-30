@@ -94,6 +94,9 @@ export interface RealTile {
   areas: TileArea[];
 }
 
+/** land outside Kuwait that's in the game too */
+export interface RealRegion { id: string; name: string; nameAr: string; crossing: [number, number]; ring: [number, number][] }
+
 /** public/assets/real/index.json */
 export interface RealIndex {
   version: number;
@@ -106,6 +109,10 @@ export interface RealIndex {
   ground: [number, number, 0 | 1 | 2][];
   /** the coarse height grid (terrain.bin): int16 cm, row by row from (x0, z0), n × m cells of `cell` m */
   terrain: { x0: number; z0: number; cell: number; n: number; m: number };
-  /** the land borders with Iraq and Saudi Arabia, x, z */
+  /** the borders the map draws, x, z: the first is Kuwait's, from the Saudi shore round to Umm Qasr (then Iraq's with Iran, by Basra) */
   borders: [number, number][][];
+  /** where the ground you may go on ends, as lines nobody gets past: Kuwait's border but for the crossing at Abdali, and round Basra (none: the borders) */
+  limits?: [number, number][][];
+  /** the land over the border that's built and open to go to (Basra): its outline, and where the highway crosses into it */
+  regions?: RealRegion[];
 }

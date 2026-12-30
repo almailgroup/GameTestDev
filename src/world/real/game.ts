@@ -228,6 +228,11 @@ export const PLACES: { name: string; lat: number; lon: number }[] = [
   { name: "Mutla Ridge", lat: 29.4196, lon: 47.6826 },
   { name: "Ahmadi", lat: 29.0769, lon: 48.0838 },
   { name: "Fahaheel", lat: 29.0825, lon: 48.1303 },
+  // (over the Abdali crossing: tools/kuwait/build_basra.py)
+  { name: "Safwan", lat: 30.1148, lon: 47.7165 },
+  { name: "Umm Qasr", lat: 30.036, lon: 47.92 },
+  { name: "Az Zubayr", lat: 30.39, lon: 47.705 },
+  { name: "Basra, the Corniche", lat: 30.5135, lon: 47.848 },
 ];
 
 const KIND: Record<string, Road["kind"]> = { motorway: "highway", trunk: "highway", motorway_link: "highway", trunk_link: "highway", primary: "main", secondary: "main", primary_link: "main", secondary_link: "main" };
@@ -778,7 +783,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
   const go = (p: MapPlace) => { const [x, z] = [p.x, p.z]; void teleport(x, z, p.name, p.exact ? { heading: p.heading } : null, p.site ? footCentre(p.site) : null); };
   const T = source.index.terrain;
   const map = sites.length ? realMapScreen({
-    stage, sites, overview: rw.overview, borders: source.index.borders,
+    stage, sites, overview: rw.overview, borders: source.index.borders, regions: source.index.regions ?? [],
     heightAt: (x, z) => source!.grid.heightAt(x, z), abroadAt: (x, z) => rw.abroadAt(x, z),
     bounds: { x0: T.x0, z0: T.z0, x1: T.x0 + (T.n - 1) * T.cell, z1: T.z0 + (T.m - 1) * T.cell },
     towns: PLACES.slice(3).map(p => { const [x, z] = toWorld(p.lat, p.lon); return { name: p.name, x, z }; }), go, resolution: quality.mobile ? 1024 : 1536,

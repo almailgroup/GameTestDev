@@ -265,10 +265,12 @@ describe("real Kuwait's villas and flats", () => {
   });
 
   it("stays within the tiles' budgets", () => {
-    let bytes = 0, biggest = 0;
-    for (const [, , size] of index.tiles) { bytes += size; biggest = Math.max(biggest, size); }
+    let bytes = 0, all = 0, biggest = 0;
+    // (Basra's, over the border, on top of Kuwait's)
+    for (const [, j, size] of index.tiles) { all += size; if (j! > -81) bytes += size; biggest = Math.max(biggest, size); }
     console.log(`tiles ${index.tiles.length}, ${(bytes / 1e6).toFixed(1)} MB, the biggest ${(biggest / 1000).toFixed(0)} kB`);
     expect(bytes).toBeLessThan(22e6);
+    expect(all).toBeLessThan(32e6);
     expect(biggest).toBeLessThan(90_000);
   });
 });

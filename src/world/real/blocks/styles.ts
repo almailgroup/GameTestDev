@@ -101,6 +101,30 @@ const VILLAS: readonly Style[] = [
     tones: [t("#e9ddc8", "#c5a47c", "#8b6340", "#bba98b"), t("#ded6ca", "#f5f1e8", "#6d7a80", "#a69f93"), t("#e8cdb4", "#f7eee0", "#a0593f", "#bf9d82")] },
 ];
 
+/** Basra's houses: low, of buff and yellow brick or plain render and concrete, flat roofs behind a high parapet, a wall and a metal gate to the lane */
+const BASRA: readonly Style[] = [
+  { name: "buff brick", era: 0.35, high: "villaPair", side: "villaSmall", layer: Blocks, edge: Edge.Line, para: 1.15, portal: Portal.Slab, rail: Rail.Solid, balc: 0.45, mass: M.course, plinth: 0.3, ways: COURSES, yard: { way: 3, layer: Blocks },
+    tones: [t("#d3b27c", "#ece0c4", "#8a5f38", "#a98a5a"), t("#c9a56e", "#e6d8b8", "#7a4f30", "#9f7f50"), t("#dcc08f", "#f0e6cf", "#96683e", "#b3956a"), t("#c79a68", "#e9dcc2", "#7d4a30", "#9a744c")] },
+  { name: "yellow brick", era: 0.2, high: "villa", side: "villaSmall", layer: Blocks, base: ["trim", Render], edge: Edge.Plain, para: 1.25, portal: Portal.Frame, rail: Rail.Bars, balc: 0.5, mass: M.shelves, ways: NONE, yard: { way: 1, layer: Blocks },
+    tones: [t("#d9bd84", "#e8dfcb", "#5f7a72", "#ad9058"), t("#d0ae78", "#ddd6c6", "#8f4f38", "#a38252"), t("#ddc697", "#efe8d8", "#4f6f86", "#b59d6c")] },
+  { name: "brick and concrete", era: 0.6, high: "villaPair", side: "none", layer: Blocks, base: ["shade", Concrete], edge: Edge.Frame, para: 1.05, portal: Portal.Slab, rail: Rail.Solid, balc: 0.6, mass: M.slab, ways: NONE, yard: { way: 0, layer: Concrete },
+    tones: [t("#c8a878", "#bdb8ae", "#6f6a62", "#a7a298"), t("#bf9a6c", "#c9c4ba", "#5f5a52", "#aea99e"), t("#d2b48a", "#b5b0a6", "#7a5a42", "#9d988e")] },
+  { name: "rendered house", era: 0.45, high: "villaSmall", side: "villaSmall", layer: Render, edge: Edge.Eaves, para: 1.0, portal: Portal.Slab, rail: Rail.Bars, balc: 0.5, mass: M.eyebrow, plinth: 0.35, ways: NONE, yard: { way: 2 },
+    tones: [t("#dccdae", "#efe6d2", "#8a6a48", "#b3a482"), t("#d5c8b4", "#ece6da", "#5f7f8d", "#aca08c"), t("#cfc09c", "#e8dfc8", "#6f8a78", "#a69770"), t("#e0cdb2", "#f1e9dc", "#a0674a", "#b8a486")] },
+  { name: "carved panel front", era: 0.75, high: "villaScreen", side: "villa", layer: Panels, base: ["shade", Blocks], edge: Edge.Cornice, para: 1.1, portal: Portal.Piers, rail: Rail.Solid, balc: 0.6, mass: M.course, plinth: 0.4, ways: FRIEZE, yard: { way: 4, layer: Blocks },
+    tones: [t("#dcc69c", "#f0e5cb", "#7f5a3a", "#b29868"), t("#d3bb94", "#eadfc8", "#8a4f3a", "#a98f66"), t("#e2d2b2", "#f4ecda", "#5a6f62", "#b9a57e")] },
+  { name: "old brick with arches", era: 0.05, high: "villaArchPair", side: "villaSmall", layer: Blocks, edge: Edge.Beams, para: 1.2, portal: Portal.Arch, rail: Rail.Bars, balc: 0.7, ways: NONE, yard: { way: 0, layer: Blocks },
+    tones: [t("#c39c6a", "#d8c49c", "#5f4028", "#987446"), t("#ccaa7c", "#dfcfae", "#4f6a5a", "#a28558"), t("#b98f62", "#d3bd96", "#6a3f2a", "#8f6a42")] },
+];
+/** the border by Basra, west to east (within a hundred metres; nobody builds nearer) */
+const NORTH: readonly P2[] = [[-42000, -80850], [-28400, -80800], [-25793, -79640], [-13744, -74620], [-1471, -69071], [14000, -66000]];
+/** is (x, z) in Basra, over the border? */
+export function inBasra(x: number, z: number): boolean {
+  if (z > -66000 || x < -42000 || x > 14000) return false;
+  for (let k = 1; k < NORTH.length; k++) { const a = NORTH[k - 1]!, b = NORTH[k]!; if (x <= b[0]) return z < a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]); }
+  return false;
+}
+
 /** the little houses in the yards (and on the farms) */
 const HUTS: readonly Style[] = [
   { name: "arched diwaniya", era: 0.4, high: "villaArch", layer: Stucco, edge: Edge.Cornice, portal: Portal.Arch, plinth: 0.5, ways: QUOINS, tones: CREAMS },
@@ -243,9 +267,9 @@ const KIOSKS: readonly Style[] = [
 ];
 
 /** what's built alike: a family of kinds and the styles there are for it */
-export function stylesFor(b: Pick<RealBuilding, "kind" | "levels">): readonly Style[] {
+export function stylesFor(b: Pick<RealBuilding, "kind" | "levels"> & { ring?: RealBuilding["ring"] }): readonly Style[] {
   switch (b.kind) {
-    case "villa": return VILLAS;
+    case "villa": { const p = b.ring?.[0]; return p && inBasra(p[0], p[1]) ? BASRA : VILLAS; }
     case "diwaniya": case "farm": return HUTS;
     case "apartment": return FLATS;
     case "commercial": return b.levels < 3 ? LOWS : OFFICES;
@@ -260,7 +284,7 @@ export function stylesFor(b: Pick<RealBuilding, "kind" | "levels">): readonly St
     default: return CIVICS;
   }
 }
-export const ALL_STYLES = { VILLAS, HUTS, FLATS, LOWS, OFFICES, TOWERS, CIVICS, HOSPITALS, SCHOOLS, MALLS, MOSQUES, SHEDS, COOPS, KIOSKS } as const;
+export const ALL_STYLES = { VILLAS, BASRA, HUTS, FLATS, LOWS, OFFICES, TOWERS, CIVICS, HOSPITALS, SCHOOLS, MALLS, MOSQUES, SHEDS, COOPS, KIOSKS } as const;
 
 /** what a building's been given: its style, its colours, its number for the shader (0 … 255), and one no neighbour has, for its signs */
 /** `name`: for a building that's one shop (a baqala, a co-op): which of its trade's names (signFor), the one least used by its like for some streets round;

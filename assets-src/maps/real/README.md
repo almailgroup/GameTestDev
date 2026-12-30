@@ -42,3 +42,22 @@ modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium,
 kept here: `build_cover.py` downloads its four tiles (N27E045, N27E048, N30E045, N30E048, about 260 MB)
 from https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ into
 `assets-src/maps/.cache/worldcover/` (git-ignored) and crops them to Kuwait there.
+
+## Basra (`basra/`)
+
+Basra Governorate's west (Safwan, Umm Qasr, Az Zubayr, Basra city and the Shatt al-Arab's banks), joined to
+Kuwait at the Abdali and Safwan crossing. The files in `basra/` are cut down by `tools/kuwait/basra_sources.py`
+from OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0; Overpass API, the maps.mail.ru mirror, bbox
+29.95,47.40,30.68,48.20, 2026-12-30): the Kuwait-Iraq and Iraq-Iran border lines, the coast and the rivers'
+banks, streets, crossings and signals, land use, building outlines, and place names. Nothing tagged as
+military is taken in. `heights.bin.gz` is SRTM 1 arc second (NASA, public domain) from the AWS open terrain
+tiles ("skadi"), on the game's own 200 m grid.
+
+Build, after Kuwait's own (they add to its files; none of Kuwait's tiles changes, but for the nodes and the
+cover's overlap on the border itself):
+
+1. `tools/kuwait/build_basra.py`: streets, ground, terrain, overview, borders, the walls at the edge of the
+   world (`limits`, with the crossing left open), names and the map screen's shapes.
+2. `tools/kuwait/basra_ground.py`: the land cover, from ESA WorldCover 2021 (as above; only the part it needs is read).
+3. `tools/kuwait/basra_buildings.py`: OpenStreetMap's outlines, and plots along the streets where WorldCover has the ground built on.
+4. `UPDATE_DESERT=1 npx vitest run tests/desert.test.ts`: the HIMARS' map of empty desert, which keeps to Kuwait.

@@ -198,12 +198,14 @@ function outskirts(): SiteDef[] {
  * A border post on each motorway or trunk road that crosses the land border: on it, 80 m inside,
  * square to it (the posts stand over the road, so they're the one kind of site that may).
  */
+/** the open crossing's middle, from the carriageway its post is measured from, m: the highway's median */
+export const OPEN_MID = 9.4;
 export function borderSites(roads: readonly { cls: string; name?: string; pts: P2[] }[], borders: readonly P2[][]): SiteDef[] {
   const out: SiteDef[] = [];
   const NAMES: [number, number, string][] = [[30.0, 47.75, "Abdali"], [28.55, 48.4, "Nuwaiseeb"], [29.1, 46.55, "Salmi"]];
   for (const r of roads) {
     if (r.cls !== "motorway" && r.cls !== "trunk") continue;
-    for (let k = 0; k + 1 < r.pts.length; k++) for (const b of borders) for (let q = 0; q + 1 < b.length; q++) {
+    for (let k = 0; k + 1 < r.pts.length; k++) for (const b of borders.slice(0, 1)) for (let q = 0; q + 1 < b.length; q++) {
       const t = segCross(r.pts[k]!, r.pts[k + 1]!, b[q]!, b[q + 1]!);
       if (t === null) continue;
       const [ax, az] = r.pts[k]!, [bx, bz] = r.pts[k + 1]!, L = Math.hypot(bx - ax, bz - az) || 1, dx = (bx - ax) / L, dz = (bz - az) / L;
@@ -214,7 +216,7 @@ export function borderSites(roads: readonly { cls: string; name?: string; pts: P
       const near = NAMES.reduce((a, n) => (Math.hypot(n[0] - lat, n[1] - lon) < Math.hypot(a[0] - lat, a[1] - lon) ? n : a));
       const id = `border-${near[2].toLowerCase()}`;
       if (out.some(o => o.id === id || Math.hypot(toWorld(o.lat, o.lon)[0] - x, toWorld(o.lat, o.lon)[1] - z) < 400)) continue;
-      out.push({ id, name: `${near[2]} border`, lat, lon, rot: Math.atan2(dx, dz) * 180 / Math.PI, height: 12, build: "borderPost", scale: 1, w: 40, foot: [40, 26], spot: [26, 40 * s], kind: "border" });
+      out.push({ id, name: `${near[2]} border`, lat, lon, rot: Math.atan2(dx, dz) * 180 / Math.PI, height: 12, build: "borderPost", scale: 1, w: 40, foot: [40, 26], spot: [26, 40 * s], kind: "border", ...(near[2] === "Abdali" ? { build: "borderOpen", w: 42, foot: [46, 26, OPEN_MID, 0] as const, spot: [-14, 40 * s] as const } : {}) });
     }
   }
   return out;

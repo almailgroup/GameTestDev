@@ -314,7 +314,7 @@ export class RealWorld {
       : !src.buildings ? null
       : typeof Worker !== "undefined" ? new WorkerBlocks(REAL_BASE, cores >= 8 ? 2 : 1)
       : src.loadBuildings ? new InlineBlocks((i, j) => src.loadBuildings!(i, j)) : null;
-    this.physics = new PhysicsStream(o.physics, o.physicsAdd ?? 600, o.physicsKeep ?? 760, src.index.borders);
+    this.physics = new PhysicsStream(o.physics, o.physicsAdd ?? 600, o.physicsKeep ?? 760, src.index.limits ?? src.index.borders);
     this.group.name = "real kuwait";
     o.scene.add(this.group);
     this.sea = o.renderer && this.atlas ? new RealSea(this, this.atlas) : null;
@@ -374,7 +374,7 @@ export class RealWorld {
     return false;
   }
 
-  /** outside Kuwait (a tile the index doesn't list, on land) */
+  /** outside Kuwait, and Basra (a tile the index doesn't list, on land) */
   abroadAt(x: number, z: number): boolean {
     const [i, j] = tileOf(x, z);
     return !this.flags.has(tileKey(i, j)) && this.o.source.grid.heightAt(x, z) > SEA;

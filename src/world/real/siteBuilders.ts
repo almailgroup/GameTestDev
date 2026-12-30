@@ -21,7 +21,7 @@ import { campOf } from "./camps";
 import * as props from "../kit/lib/props";
 import * as malls from "../kit/lib/malls";
 import type { Life } from "../kit/lib/places";
-import { sitePoint, type P2, type Site } from "./sites";
+import { OPEN_MID, sitePoint, type P2, type Site } from "./sites";
 import { ASSIMA_STREET, MARINA_BASIN, MARINA_BRIDGE, MARINA_FINGERS } from "./sitesCity";
 import { ROADSIDE_BUILDERS } from "./roadside/stations";
 import { EXTRA_BUILDERS, greenIsland, mubarakiya, nationalMuseum } from "./siteBuildersExtra";
@@ -200,6 +200,21 @@ const BUILDERS: Record<string, Builder> = {
     for (let j = 0; j < 4; j++) about(k, c, (rnd() - 0.5) * 120, 40 + rnd() * 60, rnd() * 6, () => { k.lod(1); desert.camel(k, seed * 10 + j); });
   },
   // a border post over the highway: the canopy across it, the booths, the flags (as Country.ts has it)
+  /** the one you can drive through, both ways: its booths and columns on the median and the verges, clear of the lanes */
+  borderOpen: (k, c) => {
+    const W = c.site.w ?? 42, m = OPEN_MID, name = c.site.name.replace(/ border$/, "");
+    k.lod(0);
+    k.box(m, 7.2, 0, W, 1.2, 24, "#e9e4d8");
+    k.box(m, 8.4, 0, W, 0.5, 24, "#1f7a3c");
+    for (const u of [m - W / 2 + 0.6, m, m + W / 2 - 0.6]) for (const sz of [-1, 1]) { k.box(u, 0, sz * 10, 1, 7.2, 1, "#d8d2c4"); k.solid(u, sz * 10, 1, 1, 0, 7.2); }
+    k.sign(m, 9.8, 12.1, 30, 2.6, { ar: "منفذ العبدلي", en: `${name} Border Post`, style: "highway" });
+    k.lod(1);
+    for (const u of [m - 17.6, m, m + 17.6]) { k.box(u, 0, 0, 1.6, 2.6, 3, "#d6d0c2"); k.box(u, 2.6, 0, 2, 0.2, 3.4, "#1f7a3c"); k.solid(u, 0, 1.6, 3, 0, 2.6); }
+    k.lod(2);
+    // (the barriers up)
+    for (const u of [m - 16, m - 1.6, m + 1.6, m + 16]) k.box(u, 1, 6, 0.12, 3.8, 0.12, "#c8102e");
+    for (const sx of [-1, 1]) k.place(m + sx * (W / 2 + 3), 0, 14, 0, () => props.flagpole(k, 12));
+  },
   borderPost: (k, c) => {
     const W = c.site.w ?? 40, h = (W - 8) / 2, name = c.site.name.replace(/ border$/, "");
     const ar: Record<string, string> = { Abdali: "العبدلي", Nuwaiseeb: "النويصيب", Salmi: "السالمي" };

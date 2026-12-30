@@ -22,7 +22,7 @@ import type { MapSpot } from "../../playground/ui/menuModel";
 import { toWorld } from "./geo";
 import { withCoasts } from "./mapBeyond";
 import { nameKey, type LabelBox, type PlaceName } from "./places";
-import type { RoadClass } from "./types";
+import type { RealRegion, RoadClass } from "./types";
 import { footCentre, footprint, footRadius, sitePoint, type Site, type SiteKind } from "./sites";
 import type { RealOverview } from "./tiles";
 
@@ -71,6 +71,8 @@ export interface RealMapOptions {
   /** the terrain grid's square */
   bounds: { x0: number; z0: number; x1: number; z1: number };
   borders: readonly [number, number][][];
+  /** the land over the border that's in the game (Basra) */
+  regions?: readonly RealRegion[];
   overview: RealOverview | null;
   sites: readonly Site[];
   /** the towns and the like, after the sites */
@@ -97,10 +99,10 @@ export function realMarks(sites: readonly Site[]): MapMark[] {
  * Which land is over the border, for the map's colours: outside the line the borders draw (closed
  * out to sea in the east; north of the bay the mainland east of Bubiyan is Iraq's), and not on an
  * island (the islands in these waters are all Kuwait's). `land`: the land's rings, the mainland the
- * biggest.
+ * biggest. Only Kuwait isn't abroad here (Basra is: `inRegions` says what's open to go to there).
  */
 export function abroadFrom(borders: readonly (readonly [number, number][])[], land: readonly (readonly number[])[]): ((x: number, z: number) => boolean) | null {
-  const line = [...borders].sort((a, b) => b.length - a.length)[0];
+  const line = borders[0];
   if (!line || line.length < 3 || land.length < 1) return null;
   // (south end first)
   const pts = line[0]![1] > line[line.length - 1]![1] ? [...line] : [...line].reverse(), south = pts[0]!, north = pts[pts.length - 1]!;
@@ -119,6 +121,17 @@ export function abroadFrom(borders: readonly (readonly [number, number][])[], la
     return inside;
   });
   return (x, z) => !inPoly(x, z) && !onIsland(x, z);
+}
+
+/** whether a point's in one of the regions over the border that are in the game (Basra) */
+export function inRegions(regions: readonly RealRegion[] | undefined): (x: number, z: number) => boolean {
+  const boxes = (regions ?? []).map(({ ring }) => ({ ring, x0: Math.min(...ring.map(p => p[0])), x1: Math.max(...ring.map(p => p[0])), z0: Math.min(...ring.map(p => p[1])), z1: Math.max(...ring.map(p => p[1])) }));
+  return (x, z) => boxes.some(({ ring, x0, x1, z0, z1 }) => {
+    if (x < x0 || x > x1 || z < z0 || z > z1) return false;
+    let inside = false;
+    for (let k = 0, j = ring.length - 1; k < ring.length; j = k++) { const a = ring[k]!, b = ring[j]!; if ((a[1] > z) !== (b[1] > z) && x < a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1])) inside = !inside; }
+    return inside;
+  });
 }
 
 /** how built-up the land is, 0 to 1, from the street tiles' road counts: each tile with its neighbours', smooth between the tiles' middles */
@@ -170,7 +183,7 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
   const places = [...mapPlaces(o.sites, o.heightAt), ...o.towns.map(t => ({ name: t.name, x: t.x, z: t.z, heading: 0, exact: false, site: null }))];
   const { x0, z0, x1, z1 } = o.bounds, size = Math.max(x1 - x0, z1 - z0);
   // (the land's colours go by the border's line, where the coast is known: not every empty tile of desert is abroad)
-  const over = o.land ? abroadFrom(o.borders, o.land.rings) : null;
+  const over = o.land ? abroadFrom(o.borders, o.land.rings) : null, open = inRegions(o.regions);
   // (the coast's distance from its height: near enough for the picture's soft edge)
   const like = (X0: number, Z0: number, S: number) => ({
     info: {
@@ -180,7 +193,7 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
     size: S,
     heightAt: (x: number, z: number) => o.heightAt(x, z),
     coastAt: (x: number, z: number) => Math.max(-150, Math.min(150, o.heightAt(x, z) * 40)),
-    abroadAt: (x: number, z: number) => (over ? over(x, z) : o.abroadAt(x, z)),
+    abroadAt: (x: number, z: number) => (over ? over(x, z) && !open(x, z) : o.abroadAt(x, z)),
   }) as unknown as KuwaitMap;
   const byName = new Map(places.map(p => [p.name, p]));
   const roads = (o.overview?.roads ?? []).filter(r => r.pts.length >= 2);
@@ -205,7 +218,7 @@ export function realMapScreen(o: RealMapOptions): { screen: MapScreen; places: M
     const p = byName.get(name);
     o.go(p && p.x === x && p.z === z ? p : { name, x, z, heading: 0, exact: false, site: null });
   }, like(-9000, -7000, 26000), {
-    resolution: o.resolution ?? 1536, maxScale: 220, whole: countryBox(o.borders), scaleLabel: l => `${l} (real size)`,
+    resolution: o.resolution ?? 1536, maxScale: 220, whole: countryBox([...o.borders.slice(0, 1), ...(o.regions ?? []).map(r => r.ring)]), scaleLabel: l => `${l} (real size)`,
     landAt: (x, z) => o.heightAt(x, z) > 0.3 && !o.abroadAt(x, z),
     names: mapNames, land: o.land && { ...o.land, rings: withCoasts(o.land.rings) }, credit: "© OpenStreetMap contributors", marks, green: o.green ?? null, ...(o.built ? { builtAt: builtFrom(o.built) } : {}),
     overlay: function* (g, at, scale, view) {

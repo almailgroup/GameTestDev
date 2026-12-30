@@ -520,12 +520,18 @@ describe("the legend", () => {
 });
 
 describe("the map's data", () => {
-  it("is what tools/kuwait/build_map.py writes", () => {
+  it("is what tools/kuwait/build_map.py writes, and Basra's after it", () => {
     const out = mkdtempSync(join(tmpdir(), "map-"));
     execFileSync("python3", ["tools/kuwait/build_map.py"], { env: { ...process.env, MAP_OUT: out }, stdio: "pipe" });
     const built = readFileSync(join(out, "map.json"), "utf8"), kept = readFileSync("public/assets/real/map.json", "utf8");
-    expect(built === kept).toBe(true);
-    const data = JSON.parse(kept) as { parks: number[][]; farms: number[][] };
+    const data = JSON.parse(kept) as { parks: number[][]; farms: number[][] } & Record<string, unknown[]>;
+    // (Basra's, by build_basra.py, only adds to it: all of Kuwait's are there, in their order, and what's between and after them is over the border)
+    for (const [k, v] of Object.entries(JSON.parse(built) as Record<string, unknown[]>)) {
+      if (!Array.isArray(v)) { expect(data[k], k).toEqual(v); continue; }
+      const own = new Set(v.map(e => JSON.stringify(e))), all = data[k]!.map(e => JSON.stringify(e));
+      expect(all.filter(e => own.has(e)), k).toEqual(v.map(e => JSON.stringify(e)));
+      expect(all.length - v.length, k).toBeLessThan(400);
+    }
     expect(data.parks.length).toBeGreaterThan(100);
     expect(data.farms.length).toBeGreaterThan(100);
     for (const r of [...data.parks, ...data.farms]) { expect(r.length).toBeGreaterThanOrEqual(6); expect(r.length % 2).toBe(0); }
