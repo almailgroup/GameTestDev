@@ -50,7 +50,9 @@ export class Battery {
   /** Two sent up to meet something coming down on the base: from whichever launcher's free and can be there. False: none is. (From too far to see any of it: they're taken to have gone.) */
   meet(to: Parameters<typeof meeting>[1], at: Parameters<typeof meeting>[2], r: () => number = Math.random): boolean {
     if (this.all[0]!.tooFar) return true; const d = this.all.slice(1).find(q => !q.now); if (!d) return false;
-    for (const l of LAUNCHERS.map(q => ({ q, k: r() })).filter(o => !this.on(o.q.name)).sort((a, b) => a.k - b.k).map(o => o.q)) { const m = meeting(l.name, to, at); if (m && d.meet(m.launch, m.fires)) return true; }
+    // (those lying ready first; then one that's fired already: it only has to come round)
+    const up = (n: string) => this.on(n), free = LAUNCHERS.map(q => ({ q, k: r() + (up(q.name) ? 1 : 0) })).filter(o => up(o.q.name)?.allFired ?? true).sort((a, b) => a.k - b.k);
+    for (const { q: l } of free) { const m = meeting(l.name, to, at), was = up(l.name); if (m && d.meet(m.launch, m.fires, was?.handOver() ?? null)) return true; }
     return false;
   }
   /** once a frame: what's been asked for meanwhile */
@@ -118,9 +120,10 @@ const CODES: Record<string, string> = { "−": "Minus", "=": "Equal", "[": "Brac
 export const FIRST_EVERY = DRILL_EVERY;
 
 /** The same in the menu, for a controller or a phone: fired, and the menu's gone, with the box up to see it by. */
-export function launchEntries(panel: () => LaunchPanel | null): Entry[] {
+export function launchEntries(panel: () => LaunchPanel | null, room?: () => void): Entry[] {
   const b = () => panel()?.battery ?? null, up = (f: (p: LaunchPanel) => void) => () => { const p = panel(); if (p) { p.toggle(true); f(p); } };
   return [
+    ...(room ? [{ id: "launch.war", title: "Command centre", about: "Declare war on Iraq and run it: choose the target, the jets and the HIMARS, and launch. They fire back at the base in waves till their launch sites are destroyed. On a keyboard: J.", act: room }] : []),
     { id: "launch.panel", title: "Show or hide the panel", about: "The small box at the side, with the game going on behind it. On a keyboard: Y, then the number keys.", act: () => panel()?.toggle() },
     ...LAUNCHERS.map((l): Entry => ({ id: `launch.${l.name}`, title: `Launcher ${l.name.slice(1)}`, about: () => `${panel()?.tooFar ? WORDS.far : b()?.state(l.name) ?? ""}. Turns, raises its tubes and fires over the empty desert. Picked again before it's fired, it's called back.`, act: up(p => p.fire(l.name)) })),
     { id: "launch.any", title: "Any launcher", about: "One of the five, whichever's ready.", act: up(p => p.any()) },

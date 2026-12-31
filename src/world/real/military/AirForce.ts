@@ -7,6 +7,7 @@ import type { FlownJet, JetStand, StoodJet } from "../../../playground/fly/hanga
 import { Burners } from "./Burner";
 import { Condensation, makesCloud, wrung } from "./Condensation";
 import { Threads } from "./Threads";
+import { ALERT, slotOf, STRIKERS, type Slot } from "./warPlan";
 import { crewOf } from "./crew";
 import { FIELD, STANDS, type MilStand } from "./base/field";
 import { AT_REST, Jet, loadJet, loadWeapons, type JetModel, type JetPose } from "./jetModel";
@@ -30,12 +31,16 @@ export interface JetHeard { id: number; type: JetId; x: number; y: number; z: nu
 type Stage = "stand" | "start" | "out" | "line" | "air" | "in" | "stop" | "yours" | "away";
 export interface Craft {
   readonly n: number; readonly id: JetId; readonly stand: MilStand; stage: Stage; at: Moment; canopy: number; /** engines turning, 0 … 1 */ spin: number;
-  jet: Jet | null; stores: THREE.Object3D | null; body: Body | null; vx: number; vy: number; vz: number; landed: number; crew: THREE.Object3D | null; level: "near" | "mid" | "far" | null; /** where it belongs, and is */ home: boolean; back: number; /** another player has it (playing online) */ lent: boolean; /** what it's wringing out of the air (Condensation.ts) */ mist: { wings: number; ropes: number; cone: number };
+  jet: Jet | null; stores: THREE.Object3D | null; body: Body | null; vx: number; vy: number; vz: number; landed: number; crew: THREE.Object3D | null; level: "near" | "mid" | "far" | null; /** where it belongs, and is */ home: boolean; back: number; /** another player has it (playing online) */ lent: boolean; /** one of the strike's: only here while it's flying one */ war?: number; /** what it's wringing out of the air (Condensation.ts) */ mist: { wings: number; ropes: number; cone: number };
 }
+/** a strike's flight (War.ts): whose clock it goes by, and what's still under its wings */
+export interface StrikeFlight { key: number; id: JetId; /** which of its kind's flights */ flight: number; jets: 1 | 2; track: Track; /** s since it rolled (under 0: on alert at the runway's end) */ readonly age: number; /** its bombs are gone */ readonly light: boolean }
 /** another player's jet, as he told of it */
 export interface Lent { flown: boolean; x: number; y: number; z: number; q: [number, number, number, number]; v: [number, number, number]; thrust: number; burner: number; gear: number; g: number; running: boolean; ground: boolean }
+/** the shelters whose doors are always shut */
+const SHUT = ["S5", "S7", "S2", "S8", "S11"];
 const NOBODY: readonly { x: number; z: number }[] = [];
-interface Flight { plan: Sortie; crafts: Craft[]; track: Track; out: Taxi[]; back: Taxi[]; done: boolean[]; /** when the first comes up to the runway */ enter: number; /** when each sets off, and when all are on the runway */ go: number[]; line: number; t: number; pace: number; wait: number[]; every: number }
+interface Flight { plan: Sortie; crafts: Craft[]; track: Track; out: Taxi[]; back: Taxi[]; done: boolean[]; /** when the first comes up to the runway */ enter: number; /** when each sets off, and when all are on the runway */ go: number[]; line: number; t: number; pace: number; wait: number[]; every: number; war?: StrikeFlight }
 
 /** how far off each way of drawing it reaches, m; and how far they're drawn at all */
 const NEAR = 170, MID = 1300, REACH = 30000, SOLID = 60, LAMPS = 9, SPOOL = 26, APART = 9;
@@ -62,8 +67,10 @@ export class AirForce implements JetStand {
     const stand = (name: string) => STANDS.find(s => s.name === name)!, add = (id: JetId, name: string) => { const s = stand(name), at = moment(); this.crafts.push({ n: this.crafts.length + 1, id, stand: s, stage: "stand", at, canopy: 0, spin: 0, jet: null, stores: null, body: null, vx: 0, vy: 0, vz: 0, landed: 1e9, crew: null, level: null, home: true, back: 0, lent: false, mist: { wings: 0, ropes: 0, cone: 0 } }); this.park(this.crafts[this.crafts.length - 1]!); };
     for (const s of SORTIES) for (const n of s.stands) add(s.id, n);
     for (const s of STANDING) add(s.id, s.stand);
+    // (the strike's: put away behind the doors of the shelters nobody's in)
+    let put = 0; for (const s of STRIKERS) for (let f = 0; f < s.flights; f++) for (let j = 0; j < s.jets; j++) { add(s.id, s.id === "b52" ? "H1" : SHUT[put++ % SHUT.length]!); const c = this.crafts.at(-1)!; c.war = f; c.home = false; c.stage = "away"; }
     // (one of a kind with its canopy left up, here and there)
-    for (const c of this.crafts) if (JETS[c.id].size[0] < 20 && c.n % 3 === 1) c.canopy = 1;
+    for (const c of this.crafts) if (JETS[c.id].size[0] < 20 && c.n % 3 === 1 && c.war === undefined) c.canopy = 1;
     this.burners = new Burners(this.group, o.mobile ? 6 : 12, o.mobile); this.smoke = new TyreDust(this.group, o.mobile ? 30 : 70); this.clouds = new Condensation(this.group, o.mobile ? 2 : 4, o.mobile); this.threads = new Threads(this.group, 16);
     const g = new THREE.BufferGeometry(), n = this.crafts.length * LAMPS;
     for (const [k, w] of [["position", 3], ["aLamp", 4], ["aAim", 4]] as const) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * w), w).setUsage(THREE.DynamicDrawUsage));
@@ -75,7 +82,23 @@ export class AirForce implements JetStand {
   /** the time everybody has, s (null: your own). By it alone the sorties go: nobody on the ground is waited for, or some would be behind the others */
   time_: (() => number) | null = null; private shared = false;
   /** all of them where they belong, those that fly started again from where they ought to be */
-  private afresh(): void { for (const f of this.flights) for (const c of f.crafts) if (c.home && !c.lent && c.stage !== "yours") this.park(c); this.flights.length = 0; this.flown_.clear(); }
+  private afresh(): void { for (const f of this.flights) for (const c of f.crafts) if (c.home && !c.lent && c.stage !== "yours") this.park(c); for (const c of this.crafts) if (c.war !== undefined && c.stage !== "away") { this.drop(c); c.stage = "away"; } this.flights.length = 0; this.flown_.clear(); }
+
+  // ---- the war (War.ts) ----
+  /** no patrols go up meanwhile: the runway's the strikes' */
+  atWar = false;
+  /** Fly it, from wherever it's got to: asked each frame, it's begun the first time. */
+  strike(s: StrikeFlight): void {
+    if (this.flights.some(f => f.war === s) || s.age < -ALERT) return; const crafts = this.crafts.filter(c => c.id === s.id && c.war === s.flight).slice(0, s.jets); if (crafts.length < s.jets || crafts.some(c => c.stage !== "away")) return;
+    const heavy = s.id === "b52", pair = s.jets > 1, plan: Sortie = { id: s.id, stands: [], ways: [], first: 0, every: 1 }, out = crafts.map((_, i) => taxiOut(heavy ? "H1" : "C1", 0, heavy, pair ? (i ? APART : -APART) : 0));
+    this.flights.push({ war: s, enter: 0, plan, crafts, track: s.track, out, back: crafts.map(c => taxiIn(c.stand.name, heavy)), go: out.map(w => ALERT - 7 - w.time), line: ALERT, t: s.age + ALERT, pace: 1, wait: crafts.map(() => 0), done: crafts.map(() => false), every: 0 });
+    for (const c of crafts) { this.unarm(c); c.landed = 1e9; }
+  }
+  /** one of a strike's jets, where it is now */
+  striking(s: StrikeFlight, i = 0): Craft | null { const f = this.flights.find(q => q.war === s), c = f?.crafts[i]; return c && c.stage !== "away" ? c : null; }
+  /** when the others have the runway, s from now */
+  get slots(): Slot[] { return this.flights.filter(f => !f.war).map(f => { const s = slotOf(f.track, f.t - f.line, f.crafts.length); return { up: [Math.min(s.up[0], f.enter - f.t), s.up[1]], down: s.down }; }); }
+
   /** Craft `n` is another player's: `s`, how he's flying it; or where he's left it standing; or it's just not here. */
   lend(n: number, s: Lent | null, dt = 0): void {
     const c = this.crafts.find(q => q.n === n); if (!c || c.stage === "yours") return; c.lent = true; c.home = false; c.back = 1e9; if (!s) { if (c.stage !== "away") { this.drop(c); c.stage = "away"; } return; }
@@ -86,7 +109,7 @@ export class AirForce implements JetStand {
   /** nobody else's any more: back where it belongs */
   unlend(n: number): void { const c = this.crafts.find(q => q.n === n); if (!c?.lent) return; c.lent = false; this.drop(c); this.park(c); }
   /** those you've had out of their stands: as they are now, for the others */
-  get yours(): readonly Craft[] { return this.crafts.filter(c => !c.home && !c.lent); }
+  get yours(): readonly Craft[] { return this.crafts.filter(c => !c.home && !c.lent && c.war === undefined); }
 
   // ---- what they do ------------------------------------------------------------------------------------------------------------------
   private park(c: Craft): void { const s = c.stand; c.home = true; Object.assign(c.at, { x: s.x, y: FIELD.top, z: s.z, yaw: s.yaw, pitch: 0, roll: 0, speed: 0, thrust: 0, burner: 0, gear: 1, flap: 0, g: 1, rate: 0 }); c.stage = "stand"; c.vx = c.vy = c.vz = 0; c.spin = 0; }
@@ -101,6 +124,7 @@ export class AirForce implements JetStand {
   private readonly tracks = new Map<JetId, Track | null>(); private worker: Worker | null = null;
   /** the sorties that ought to be under way by the clock, each started where it should have got to */
   private launch(): void {
+    if (this.atWar) return;
     for (const plan of SORTIES) {
       const track = this.track(plan); if (!track) continue; const k = Math.floor((this.clock - plan.first) / plan.every); if (k < 0 || this.flown_.get(plan) === k) continue;
       if (this.flights.some(f => f.plan === plan)) continue;
@@ -121,8 +145,8 @@ export class AirForce implements JetStand {
   private busy(f: Flight): boolean { return this.flights.some(g => { if (g === f) return false; const last = g.crafts.length > 1 ? 15 : 0, u = g.t - g.line; return (g.t > g.enter + 2 && u < g.track.off + 12) || (u > g.track.on - 75 && u < g.track.time + last + 22); }); }
   private fly(f: Flight, dt: number, bodies: readonly { x: number; z: number }[]): boolean {
     // someone in front of one that's taxiing out: they all wait
-    if (this.shared) bodies = NOBODY; const going = f.crafts.filter(c => c.stage === "out" && this.blocked(c, bodies)).length > 0; const held = going || Math.abs(f.t - f.enter) < 2 && this.busy(f); f.pace += ((held ? 0 : 1) - f.pace) * Math.min(1, dt * 1.4); if (held && f.pace < 0.02) f.pace = 0;
-    f.t += dt * (f.t < f.line ? f.pace : 1); if (this.shared) f.t = this.clock - f.plan.first - f.every * f.plan.every; let left = 0;
+    if (this.shared || f.war) bodies = NOBODY; const going = f.crafts.filter(c => c.stage === "out" && this.blocked(c, bodies)).length > 0; const held = going || Math.abs(f.t - f.enter) < 2 && this.busy(f); f.pace += ((held ? 0 : 1) - f.pace) * Math.min(1, dt * 1.4); if (held && f.pace < 0.02) f.pace = 0;
+    f.t += dt * (f.t < f.line ? f.pace : 1); if (f.war) f.t = f.war.age + ALERT; else if (this.shared) f.t = this.clock - f.plan.first - f.every * f.plan.every; let left = 0;
     f.crafts.forEach((c, i) => {
       if (f.done[i]) return; if (c.lent) { f.done[i] = true; return; } left++;
       const px = c.at.x, py = c.at.y, pz = c.at.z, t = f.t, u = t - f.line; let jump = false;
@@ -145,6 +169,7 @@ export class AirForce implements JetStand {
           // (its landing ends a few metres from where its way in begins: made up so gently that it isn't seen)
           const k = 1 - ease(over / clamp(Math.hypot(A.x - b.x[0]!, A.z - b.z[0]!) * 0.8, 6, 20)); along(b, over, c.at); if (k > 0) { c.at.x += (A.x - b.x[0]!) * k; c.at.z += (A.z - b.z[0]!) * k; if (over <= 0.3) c.at.speed = A.speed; } c.stage = "in"; c.canopy = 0; c.at.flap = 1 - ease(over / 10);
         } else {
+          if (f.war) { this.drop(c); c.stage = "away"; c.spin = 0; c.vx = c.vy = c.vz = 0; f.done[i] = true; left--; return; }
           const k = over - f.back[i]!.time; along(f.back[i]!, f.back[i]!.time, c.at); c.stage = "stop"; c.at.speed = 0; c.spin = 1 - ease((k - 5) / 16); c.at.thrust = 0.09 * c.spin; c.canopy = ease((k - 9) / 6);
           // (those that are put away tail first by a tug, or a hand's breadth off their mark: settled once nobody's watching, or a little at a time)
           if (k > 30) { this.park(c); c.canopy = 1; left--; jump = f.done[i] = true; }
@@ -171,7 +196,8 @@ export class AirForce implements JetStand {
     this.stats.near = this.stats.drawn = this.stats.up = 0; let k = 0; this.burners.begin(); this.clouds.begin(); this.threads.begin(dt); this.damp = this.o.damp?.() ?? 0.3;
     // (the closest one has its pictures at their sharpest, on a computer)
     let close: Craft | null = null, least = 45; if (!this.o.mobile) for (const c of this.crafts) { const d = Math.hypot(c.at.x - eye.x, c.at.y - eye.y, c.at.z - eye.z); if (d < least) { least = d; close = c; } }
-    for (const c of this.crafts) if (!c.home && !c.lent && c.stage !== "yours") { c.back -= dt; if (c.back < 0 && Math.hypot(c.at.x - eye.x, c.at.z - eye.z) > 900 && Math.hypot(c.stand.x - eye.x, c.stand.z - eye.z) > 500) { this.drop(c); this.park(c); } }
+    for (const c of this.crafts) if (!c.home && !c.lent && c.war === undefined && c.stage !== "yours") { c.back -= dt; if (c.back < 0 && Math.hypot(c.at.x - eye.x, c.at.z - eye.z) > 900 && Math.hypot(c.stand.x - eye.x, c.stand.z - eye.z) > 500) { this.drop(c); this.park(c); } }
+    for (const f of this.flights) if (f.war) for (const c of f.crafts) if (c.stores) for (const o of c.stores.children) if (/^(jdam|paveway|maverick)/.test(o.name)) o.visible = !f.war.light;
     for (const c of this.crafts) k = this.draw(c, dt, eye, bodies, c === close || c.stage === "yours", k);
     this.burners.done(); this.clouds.done(); this.threads.done(); this.stats.ready = true;
     const g = this.lamps.geometry; g.setDrawRange(0, k); this.lamps.visible = k > 0; if (k) for (const n of ["position", "aLamp", "aAim"]) { const a = g.getAttribute(n) as THREE.BufferAttribute; a.clearUpdateRanges(); a.addUpdateRange(0, k * a.itemSize); a.needsUpdate = true; }

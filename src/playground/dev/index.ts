@@ -97,7 +97,6 @@ export function mountDev(d: DevDeps) {
       if (!k.driving && (input.tapped("Semicolon"))) tools.togglePhysicsView();
       if (k.world && input.tapped("Period")) { pause.setPaused(true); d.step(); }
       if (input.tappedShift("KeyH")) hud.toggleHelp();
-      if (input.tapped("KeyJ")) d.notices.toast(d.fog.toggle() ? "Haze on" : "Haze off");
       if (k.world && input.tappedShift("KeyG") && !k.paused && !k.driving && !k.riding) { player.trip(); input.rumble(0.45, 0.35, 160); }
     },
     frame(f: DevFrame): void {

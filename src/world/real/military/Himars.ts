@@ -101,7 +101,7 @@ export class Himars {
     const i = this.empty.indexOf(false), a = o.r() * 6.283, far = 18 + o.r() * 34, r = o.gone ? far : 0, x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r, to: P3 = [x, this.o.heightAt(x, z), z], f = rocketFlight(i, o.aim, o.up, to);
     let s = this.salvos.at(-1); if (!s || o.gone === 0) { s = { began: this.t, ends: 0, heard: { n: ++this.count, t: 0, sirens: [], fired: [], bangs: [] } }; this.salvos.push(s); if (this.salvos.length > 4) this.salvos.shift(); }
     const t = this.t - s.began, down = this.t + f.time; s.ends = down + KEEPS; s.heard.fired.push({ t, f }); s.heard.bangs.push({ t, x: f.from[0], y: f.from[1], z: f.from[2], what: "launch" }, { t: t + f.time, x: to[0], y: to[1], z: to[2], what: "hit" });
-    const m = this.o.mobile, most = m ? 3 : 8, used = this.shots.map(q => q.trail), trail = this.trails.find(q => !used.includes(q)) ?? (this.trails.length < most ? (this.trails.push(new Trail(this.group, m)), this.trails.at(-1)!) : this.shots[0]!.trail);
+    const m = this.o.mobile, most = m ? 3 : 14, used = this.shots.map(q => q.trail), trail = this.trails.find(q => !used.includes(q)) ?? (this.trails.length < most ? (this.trails.push(new Trail(this.group, m)), this.trails.at(-1)!) : this.shots[0]!.trail);
     for (const q of [...this.shots]) if (q.trail === trail) { if (this.t < q.down) continue; q.mesh?.removeFromParent(); this.shots.splice(this.shots.indexOf(q), 1); }
     trail.lay(f); this.shots.push({ seed: (o.seed + o.gone) >>> 0, mine: o.mine, f, at: this.t, down, mesh: null, trail, told: false }); this.empty[i] = true; this.kick = 1; this.stats.fired++; o.gone++; o.next = this.t + EACH; if (o.gone >= o.many) this.orders.shift();
     if (off < 1500) this.waits.push({ at: this.t + off / SOUND, k: Math.exp(-off / 260) });
@@ -140,7 +140,7 @@ export class Himars {
     if (!this.shots.length) { this.grit?.hide(); for (const q of this.shocks) q.hide(); for (const q of this.bursts) { q.b.hide(); q.bits.hide(); q.s = null; } if (this.glows?.mesh.visible) { this.glows.begin(far); this.glows.done(); } if (this.smoke?.smoke.mesh.visible || this.dust?.smoke.mesh.visible) this.puffed(off); return; }
     const g = this.glows ??= new Glows(this.group), night = ENV.night.value, { windX, windZ } = this.o.wind(); let lit = 0, hot = 0; g.begin(far);
     for (const s of this.shots) {
-      const a = this.t - s.at, f = s.f; s.trail.update(f, a, f.time, windX, windZ, far);
+      const a = this.t - s.at, f = s.f; s.trail.keep = (s.down + KEEPS - this.t) / 16; s.trail.update(f, a, f.time, windX, windZ, far);
       if (a < f.time) {
         whereAt(f, a, P); whereAt(f, a + 0.03, Q); D.set(Q.x - P.x, Q.y - P.y, Q.z - P.z); if (D.lengthSq() < 1e-6) { const w = STANDS.yaw + this.aim.at, u = this.lift.at; D.set(Math.sin(w) * Math.cos(u), Math.sin(u), Math.cos(w) * Math.cos(u)); } D.normalize();
         if (Math.hypot(P.x - eye.x, P.y - eye.y, P.z - eye.z) < 3500) { const m = s.mesh ??= this.body(); m.visible = true; m.position.set(P.x, P.y, P.z); m.quaternion.setFromUnitVectors(UP, D); m.rotateY(a * 5); } else if (s.mesh) s.mesh.visible = false;

@@ -18,6 +18,8 @@ import { SamRig } from "./SamRig";
 
 /** seen from this far off at most (from the ground, and so much further for each metre up: the haze lies low; from the city there's nothing of it to see, so nothing's worked out there), heard from this far, m; its launch smoke, and people clear of it, only from near */
 const SEEN = 24000, HIGHER = 8, HEARD = 19000, CLOSE = 2600;
+/** how long left smoke takes to fade away, s */
+const FADES = 16;
 /** pushed back by the blast this near, m */
 const BLAST = 26;
 export interface DrillWorld {
@@ -72,6 +74,7 @@ export class PatriotDrill {
     const l = this.now, t = this.into; if (!l || t === null || t >= PLAN.home) { this.letGo(); return null; }
     this.letGo(); return { again: l, into: t < PLAN.back ? PLAN.fire - 3 : PLAN.turn + (PLAN.aimed - 1.5 - PLAN.turn) * (1 - (t - PLAN.back) / (PLAN.home - PLAN.back)) };
   }
+  private round: { by: number; up: number; over: number; t: number } | null = null;
   private letGo(): void { this.gone = true; if (this.rig) this.rig.group.visible = false; }
   /** s till it fires */
   get wait(): number { return Math.max(0, PLAN.fire - (this.into ?? 0)) / this.haste; }
@@ -83,8 +86,10 @@ export class PatriotDrill {
   /** The whole session's drill: the same for everybody by `r`. */
   drill(r: () => number): void { if (this.tooFar) return; const l = plan(r, []); if (!l || this.taken?.(l.site)) return; this.end(true); this.begun(l); this.clock.go(0); }
   /** Sent up to meet something coming down on the base (raid.ts): it's fired in `fires` s. */
-  meet(l: Launch, fires: number): boolean {
-    if (this.tooFar) return false; this.end(); this.begun(l); this.asked = true; this.haste = Math.max(1, (PLAN.fire - 1) / Math.max(1, fires - 1)); this.told_.sirens = []; this.clock.go(0); return true;
+  meet(l: Launch, fires: number, on: { again: Launch; into: number } | null = null): boolean {
+    if (this.tooFar) return false; this.end(); this.begun(l); this.asked = true; const into = on ? Math.max(0, PLAN.fire - Math.max(2.5, fires)) : 0; this.quick = !!on; this.haste = Math.max(1, (PLAN.fire - 1 - into) / Math.max(1, fires - 1)); this.told_.sirens = []; this.clock.go(into);
+    // (still up from the last: its tubes come round to this one)
+    if (on) this.round = { by: on.again.aim - l.aim, up: on.into > PLAN.aimed ? 1 : 0, over: Math.max(1.5, Math.min(6, fires - 1.2)), t: 0 }; return true;
   }
   /** Call it back, if nothing's been fired: it turns home again. */
   cancel(): boolean { if (!this.recall) return false; this.back = true; return true; }
@@ -96,9 +101,9 @@ export class PatriotDrill {
     const eye = camera.position, off = Math.hypot(eye.x - BASE.x, eye.z - BASE.z);
     const most = Math.min(60000, SEEN + Math.max(0, eye.y) * HIGHER); this.tooFar = off > most; if (this.clock.tick(dt)) this.start(off > most);
     if (this.now && dt > 0) { const t = this.clock.into ?? 0; if (this.back) { this.clock.shift(-dt * (1 + this.haste)); if (t <= 0.05) { this.end(); return; } } else if (t < PLAN.fire - 1) this.clock.shift(dt * (this.haste - 1)); }
-    const l = this.now, t = this.clock.into; if (!l) return; if (t === null || off > most + 4000) { this.end(); return; }
+    if (this.leaving.length) this.drift(dt, camera.far * 0.96); const l = this.now, t = this.clock.into; if (!l) return; if (t !== null) this.got = t; if (t === null || off > most + 4000) { this.end(); return; }
     const near = Math.hypot(eye.x - l.x, eye.z - l.z), far = camera.far * 0.96, { windX, windZ } = this.o.wind(); this.group.visible = true;
-    if (dt > 0) this.fly(dt, t, near, you);
+    if (this.round) this.round.t += dt; if (dt > 0) this.fly(dt, t, near, you);
     this.launcher(l, t, near); this.draw(dt, t, near, eye, far, windX, windZ);
     this.heard = Math.min(near, off) < HEARD ? this.told(t) : null;
   }
@@ -109,13 +114,29 @@ export class PatriotDrill {
     this.begun(l);
   }
   private begun(l: Launch): void {
-    this.haste = 1; this.back = this.asked = this.gone = this.quick = false; this.now = l; this.stats.drills++; this.shots = l.shots.map(f => ({ f, tube: f.tube, fired: null, burst: null, mesh: null }));
+    this.round = null; this.haste = 1; this.back = this.asked = this.gone = this.quick = false; this.now = l; this.stats.drills++; this.shots = l.shots.map(f => ({ f, tube: f.tube, fired: null, burst: null, mesh: null }));
     if (!this.glows) { const m = this.o.mobile; this.glows = new Glows(this.group); this.trails = [new Trail(this.group, m), new Trail(this.group, m)]; this.bursts = [new Burst(this.group, m), new Burst(this.group, m)]; this.bits = [new Bits(this.group, m), new Bits(this.group, m)]; this.grit = new Grit(this.group, m); this.lids = new Lid(this.group, m); }
     this.told_.sirens = [...LAUNCHERS.map(q => ({ x: q.x, z: q.z })), ...SIRENS.map(([u, v]) => { const [x, z] = toWorldUV(u, v); return { x, z }; })]; this.told_.n++;
   }
+  /** Smoke left hanging when its launch is over, or its launcher's wanted again: it goes on drifting, and fades away. */
+  private readonly leaving: { f: Flight; trail: Trail; burst: Burst | null; age: number; stop: number; left: number }[] = []; private readonly spare: { trails: Trail[]; bursts: Burst[] } = { trails: [], bursts: [] };
+  /** how far into it it was last, s */ private got = 0;
+  private leave(): void {
+    const m = this.o.mobile; this.shots.forEach((s, i) => {
+      const t = this.got; if (s.fired === null || !this.trails[i]!.mesh.visible) return; const age = t - s.fired; if (this.leaving.length > (m ? 2 : 6)) return;
+      this.leaving.push({ f: s.f, trail: this.trails[i]!, burst: s.burst !== null && this.bursts[i]!.mesh.visible ? this.bursts[i]! : null, age, stop: (s.burst ?? t) - s.fired, left: FADES }); this.trails[i] = this.spare.trails.pop() ?? new Trail(this.group, m); if (this.leaving.at(-1)!.burst) this.bursts[i] = this.spare.bursts.pop() ?? new Burst(this.group, m);
+    });
+  }
+  private drift(dt: number, far: number): void {
+    const { windX, windZ } = this.o.wind(); for (let i = this.leaving.length; i--;) {
+      const q = this.leaving[i]!; q.age += dt; q.left -= dt; const k = q.left / FADES, soft = k * k * (3 - 2 * k); if (q.left <= 0) { q.trail.hide(); this.spare.trails.push(q.trail); if (q.burst) { q.burst.hide(); this.spare.bursts.push(q.burst); } this.leaving.splice(i, 1); continue; }
+      q.trail.keep = soft; q.trail.update(q.f, q.age, q.stop, windX, windZ, far); if (q.burst) { whereAt(q.f, q.stop, P); q.burst.keep = soft; q.burst.update(P.x, P.y, P.z, q.age - q.stop, windX, windZ, far); }
+    } if (!this.now) this.group.visible = this.leaving.length > 0;
+  }
   private end(keep = false): void {
+    if (this.now) this.leave();
     if (this.now && this.rig && !this.gone) { this.rig.group.visible = false; const s = this.o.arms.launcher(this.now.site); if (s) s.away = false; }
-    for (const s of this.shots) s.mesh?.removeFromParent(); this.shots = []; this.fired.length = this.bangs.length = 0; this.now = null; this.heard = null; for (const q of [...this.trails, ...this.bursts, ...this.bits]) q.hide(); this.grit?.hide(); this.lids?.hide(); this.glows?.begin(1); this.glows?.done(); if (this.smoke) this.smoke.smoke.mesh.visible = false; this.group.visible = false; if (!keep) this.clock.drop();
+    for (const s of this.shots) s.mesh?.removeFromParent(); this.shots = []; this.fired.length = this.bangs.length = 0; this.now = null; this.heard = null; for (const q of [...this.trails, ...this.bursts, ...this.bits]) q.hide(); this.grit?.hide(); this.lids?.hide(); this.glows?.begin(1); this.glows?.done(); if (this.smoke) this.smoke.smoke.mesh.visible = false; this.group.visible = this.leaving.length > 0; if (!keep) this.clock.drop();
   }
 
   // ---- the missiles ----------------------------------------------------------------------------------------
@@ -158,8 +179,8 @@ export class PatriotDrill {
     const rig = this.rig ??= new SamRig(this.o.mobile); if (!rig.group.parent) this.group.add(rig.group);
     if (!rig.build(s.group)) return; rig.group.visible = seen; s.away = seen;
     // (it rocks on its jacks as its weight's stopped, and is thrown back as one goes; the tubes shiver on their pin)
-    let k = rocks(t); for (const q of this.shots) if (q.fired !== null) k += recoil(t - q.fired); const aim = roundAt(l, t); rig.stand(s.m, aim, k);
-    rig.pose(aim, upAt(t) + k * 0.45, i => emptyAt(l, i, t, this.shots[i]?.fired ?? Infinity));
+    let k = rocks(t); for (const q of this.shots) if (q.fired !== null) k += recoil(t - q.fired); let aim = roundAt(l, t), up = upAt(t); const w = this.round; if (w) { const e = Math.min(1, w.t / w.over), q = 1 - e * e * (3 - 2 * e); aim = l.aim + w.by * q; up = Math.max(up, FIRES_AT * w.up); if (e >= 1 && t >= PLAN.fire) this.round = null; } rig.stand(s.m, aim, k);
+    rig.pose(aim, up + k * 0.45, i => emptyAt(l, i, t, this.shots[i]?.fired ?? Infinity));
   }
   private draw(dt: number, t: number, near: number, eye: THREE.Vector3, far: number, windX: number, windZ: number): void {
     const g = this.glows!, night = ENV.night.value; let lit = 0; g.begin(far);

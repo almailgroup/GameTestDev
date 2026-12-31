@@ -25,7 +25,7 @@ export interface Asked {
 
 /** the letters a controller writes with: ten to a row, then what the keyboard itself does */
 export const LETTERS = ["1234567890", "qwertyuiop", "asdfghjkl#", "zxcvbnm.-_", "@!?$%&*+=/"].map(r => [...r]);
-const DOES = ["Shift", "Space", "Delete", "Done"] as const;
+export const DOES = ["Shift", "Space", "Delete", "Done"] as const;
 /** the key `dx`, `dy` on from one (the last row's four are wider: the nearest under it) */
 export function stepKey(row: number, col: number, dx: number, dy: number): [number, number] {
   const last = LETTERS.length, wide = (r: number) => (r === last ? DOES.length : 10), to = (row + dy + last + 1) % (last + 1);

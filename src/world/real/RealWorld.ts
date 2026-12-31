@@ -414,6 +414,15 @@ export class RealWorld {
   isDrawn(x: number, z: number): boolean { return !!this.slotAt(...tileOf(x, z))?.near?.ready; }
 
   /** is (x, z) ready to stand on: its tile drawn in full, its physics in? */
+  /** somewhere else that's about to be looked at (a rocket's target): its ground, streets and buildings got ready too, after yours */
+  also: { x: number; z: number } | null = null; private lastAlso: { x: number; z: number } | null = null;
+  /** is the ground there to be looked at, that far round? */
+  seen(x: number, z: number, r: number): boolean {
+    for (let j = Math.floor((z - r) / TILE); j <= Math.floor((z + r) / TILE); j++) for (let i = Math.floor((x - r) / TILE); i <= Math.floor((x + r) / TILE); i++) {
+      if (tileDistance(x, z, i, j) > r) continue; const s = this.slotAt(i, j); if (!s || !(s.near?.ready || s.far)) return false;
+      if (this.blocks && !s.noBlocks && !s.blocks) return false;
+    } return true;
+  }
   isLoaded(x: number, z: number): boolean {
     const [i, j] = tileOf(x, z), s = this.slotAt(i, j);
     if (!s?.near?.ready || !this.physics.solid(x, z) || !this.physics.hasStreets(x, z, this.fine)) return false;
@@ -612,7 +621,8 @@ export class RealWorld {
     this.uploads?.update(this.settling > 0 ? 16e6 : this.o.mobile ? 384e3 : 768e3);
     const cam = camera ? camera.position : new THREE.Vector3(focus.x, 0, focus.z);
     // 1. what's wanted (worked out again once the focus has moved a little)
-    if (Math.hypot(focus.x - this.lastFocus.x, focus.z - this.lastFocus.y) > 20 || this.slots.size === 0 || this.dirty) {
+    if (Math.hypot(focus.x - this.lastFocus.x, focus.z - this.lastFocus.y) > 20 || this.slots.size === 0 || this.dirty || this.also?.x !== this.lastAlso?.x || this.also?.z !== this.lastAlso?.z) {
+      this.lastAlso = this.also && { ...this.also };
       this.lastFocus.set(focus.x, focus.z);
       this.dirty = false;
       this.plan(focus, bodies);
@@ -715,6 +725,7 @@ export class RealWorld {
     for (const s of this.slots.values()) if (s.level !== null) now.set(s.key, s.level);
     const want = wantedTiles(focus.x, focus.z, this.rings, now);
     const wanted = new Map(want.map(w => [w.key, w]));
+    const also = this.also; if (also) for (const w of wantedTiles(also.x, also.z, { ...this.rings, near: Math.min(this.rings.near, 900), far: Math.min(this.rings.far, 2600) }, now)) { const q = wanted.get(w.key); if (!q) wanted.set(w.key, w); else if (w.level < q.level) q.level = w.level; }
     // (a vehicle's tile, and those round it, near too: its physics needs the fine ground)
     for (const b of bodies) {
       const R = this.o.physicsKeep ?? 760;
@@ -739,7 +750,7 @@ export class RealWorld {
         this.fetchCover(w.i, w.j);
       }
       s.level = w.level;
-      s.dist = tileDistance(focus.x, focus.z, w.i, w.j);
+      s.dist = Math.min(tileDistance(focus.x, focus.z, w.i, w.j), also ? tileDistance(also.x, also.z, w.i, w.j) + 200 : Infinity);
     }
     this.order.length = 0;
     for (const s of this.slots.values()) if (wanted.has(s.key)) this.order.push(s); else s.level = null;

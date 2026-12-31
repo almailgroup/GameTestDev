@@ -60,8 +60,14 @@ export class Retaliation {
     if (first && went) this.o.say("Iraq has fired back at Al-Bariq Air Base. The Patriots are getting ready"); return many;
   }
 
-  private go(x: number, z: number, late: number, r: () => number): void {
-    const [fx, fz] = firedFrom(x, z, this.o.iraq, r), from: P3 = [fx, this.o.heightAt(fx, fz) + 4, fz], a = aimPoint(r), to: P3 = [a[0], this.o.heightAt(a[0], a[2]), a[2]];
+  /** A whole wave at once, in a war (War.ts): from those places, one after the other, `apart` s between them. */
+  wave(from: readonly { x: number; z: number }[], many: number, seed: number, apart: number): void {
+    const r = rng(seed); if (!this.alarm) { this.began = this.t; this.sent = this.through = 0; this.fired.length = this.bangs.length = 0; this.told.n = ++this.n; }
+    for (let i = 0; i < many; i++) { const s = from[i % from.length]!, a = r() * 2 * Math.PI, d = 25 + r() * 30; this.go(s.x + Math.sin(a) * d, s.z + Math.cos(a) * d, i * apart, r, true); }
+  }
+
+  private go(x: number, z: number, late: number, r: () => number, there = false): void {
+    const [fx, fz] = there ? [x, z] : firedFrom(x, z, this.o.iraq, r), from: P3 = [fx, this.o.heightAt(fx, fz) + 4, fz], a = aimPoint(r), to: P3 = [a[0], this.o.heightAt(a[0], a[2]), a[2]];
     const met = [downAt(from, to, RAID.met[0]), downAt(from, to, RAID.met[1])] as const, q = r(), q2 = r(), stopped = q < STOPS[0] ? 0 : q2 < STOPS[1] ? 1 : 2, over = stopped === 2 ? RAID.time : met[stopped]!, at = this.t + late;
     const up = stretch(from, to, 0, RAID.burn), down = stretch(from, to, RAID.time - IN, RAID.time), m = this.o.mobile, look = { last: 40, pieces: m ? 110 : 200 };
     const free = this.spare.pop() ?? { smoke: new Trail(this.group, m, look), tail: new Trail(this.group, m, { ...look, width: 0.5, thick: 0.45 }) }; free.smoke.lay(up); free.tail.lay(down);
@@ -109,7 +115,7 @@ export class Retaliation {
     const g = this.glows ??= new Glows(this.group), night = ENV.night.value, { windX, windZ } = this.o.wind(); let lit = 0; g.begin(far);
     for (const m of this.all) {
       const a = this.t - m.at, over = m.end - m.at, from = RAID.time - IN; if (a < 0) { m.smoke.hide(); m.tail.hide(); continue; }
-      m.smoke.update(m.up, a, RAID.burn, windX, windZ, far); if (a >= from) m.tail.update(m.down, a - from, over - from, windX, windZ, far); else m.tail.hide();
+      m.smoke.keep = m.tail.keep = (m.end + KEEPS - this.t) / 16; m.smoke.update(m.up, a, RAID.burn, windX, windZ, far); if (a >= from) m.tail.update(m.down, a - from, over - from, windX, windZ, far); else m.tail.hide();
       if (a < over) {
         arcAt(m.from, m.to, a, P); arcAt(m.from, m.to, a + 0.05, Q); D.set(Q.x - P.x, Q.y - P.y, Q.z - P.z); if (D.lengthSq() < 1e-6) D.copy(UP); D.normalize(); const d = Math.hypot(P.x - eye.x, P.y - eye.y, P.z - eye.z);
         if (d < 4000) { const b = m.mesh ??= this.shape(); b.visible = true; b.position.set(P.x, P.y, P.z); b.quaternion.setFromUnitVectors(UP, D); } else if (m.mesh) m.mesh.visible = false;

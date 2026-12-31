@@ -56,7 +56,7 @@ export class Trail {
     const n = (N + 1) * 2, g = new THREE.BufferGeometry(), ix: number[] = [], edge = new Float32Array(n);
     for (let i = 0; i <= N; i++) { edge[i * 2] = -1; edge[i * 2 + 1] = 1; if (i < N) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute("aDir", new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute("aWhen", new THREE.BufferAttribute(new Float32Array(n * 2), 2)); g.setAttribute("aEdge", new THREE.BufferAttribute(edge, 1)); g.setIndex(ix);
-    this.u = { ...shared(), uT: { value: 0 }, uHead: { value: new THREE.Vector4() }, uWay: { value: new THREE.Vector3(0, 1, 0) }, uWind: { value: new THREE.Vector3() }, uBurn: { value: 0 }, uOut: { value: new THREE.Vector2(9, 2.4) }, uTail: { value: look.tail ?? 2.6 }, uWide: { value: look.width ?? 1 }, uThick: { value: look.thick ?? 1 }, uTint: { value: new THREE.Vector3(...(look.tint ?? [0.97, 0.962, 0.95])) } };
+    this.u = { ...shared(), uKeep: { value: 1 }, uT: { value: 0 }, uHead: { value: new THREE.Vector4() }, uWay: { value: new THREE.Vector3(0, 1, 0) }, uWind: { value: new THREE.Vector3() }, uBurn: { value: 0 }, uOut: { value: new THREE.Vector2(9, 2.4) }, uTail: { value: look.tail ?? 2.6 }, uWide: { value: look.width ?? 1 }, uThick: { value: look.thick ?? 1 }, uTint: { value: new THREE.Vector3(...(look.tint ?? [0.97, 0.962, 0.95])) } };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, defines: { STEPS: mobile ? 7 : 16 },
       vertexShader: /* glsl */ `
@@ -80,7 +80,7 @@ export class Trail {
         }`,
       fragmentShader: /* glsl */ `
         precision highp sampler3D;
-        uniform sampler3D uNoise; uniform vec3 uDir, uSun, uSky, uTint; uniform float uT, uBurn, uThick; varying vec3 vC, vDir, vP; varying vec4 vK; varying vec2 vThin;
+        uniform sampler3D uNoise; uniform vec3 uDir, uSun, uSky, uTint; uniform float uT, uBurn, uThick, uKeep; varying vec3 vC, vDir, vP; varying vec4 vK; varying vec2 vThin;
         ${HAZE}
         void main() {
           float R = vK.x, age = vK.y; vec3 rd = normalize(vP - cameraPosition), d = normalize(vDir), o = vP - vC;
@@ -104,15 +104,18 @@ export class Trail {
             sum += keep * a1 * light; keep *= 1.0 - a1; if (keep < 0.03) break;
           }
           float al = 1.0 - keep; if (al * vThin.x < 0.004) discard;
-          gl_FragColor = vec4(sum / al * uTint, al * vThin.x * through(vP - cameraPosition));
+          gl_FragColor = vec4(sum / al * uTint, al * vThin.x * uKeep * through(vP - cameraPosition));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
     }));
     this.mesh.name = "missile's trail"; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 6; parent.add(this.mesh);
   }
+  /** how much of it's still to be seen, 1 … 0 (it's let go a little at a time) */
+  set keep(k: number) { this.u.uKeep.value = Math.max(0, Math.min(1, k)); }
   /** a new one, along the way `f` goes */
   lay(f: Flight): void {
+    this.keep = 1;
     const N = this.n, g = this.mesh.geometry, P = g.getAttribute("position") as THREE.BufferAttribute, D = g.getAttribute("aDir") as THREE.BufferAttribute, W = g.getAttribute("aWhen") as THREE.BufferAttribute, a = { x: 0, y: 0, z: 0 }, b = { x: 0, y: 0, z: 0 }; let s = 0, px = f.from[0], py = f.from[1], pz = f.from[2];
     for (let i = 0; i <= N; i++) {
       const t = this.until(f) * (i / N) ** 1.3; whereAt(f, t, a); whereAt(f, Math.max(0, t - STEP), b); const c = whereAt(f, t + STEP, { x: 0, y: 0, z: 0 }), dx = c.x - b.x, dy = c.y - b.y, dz = c.z - b.z, l = Math.hypot(dx, dy, dz) || 1; s += Math.hypot(a.x - px, a.y - py, a.z - pz); px = a.x; py = a.y; pz = a.z;
@@ -138,7 +141,7 @@ const BALL = 48;
 export class Burst {
   readonly mesh: THREE.Mesh; private readonly u; private was = Infinity;
   constructor(parent: THREE.Object3D, mobile: boolean) {
-    this.u = { ...shared(), uT: { value: 0 }, uAt: { value: new THREE.Vector3() }, uR: { value: 1 }, uCools: { value: 0.6 }, uSeed: { value: new THREE.Vector3() } };
+    this.u = { ...shared(), uKeep: { value: 1 }, uT: { value: 0 }, uAt: { value: new THREE.Vector3() }, uR: { value: 1 }, uCools: { value: 0.6 }, uSeed: { value: new THREE.Vector3() } };
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false, fog: true, defines: { STEPS: mobile ? 12 : 40 },
       vertexShader: /* glsl */ `
@@ -147,7 +150,7 @@ export class Burst {
         void main() { vec3 x = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), y = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); vP = uAt + (x * position.x + y * position.y) * uR * 1.08; gl_Position = seen(vP); }`,
       fragmentShader: /* glsl */ `
         precision highp sampler3D;
-        uniform sampler3D uNoise; uniform vec3 uDir, uSun, uSky, uAt, uSeed; uniform float uT, uR, uCools; varying vec3 vP;
+        uniform sampler3D uNoise; uniform vec3 uDir, uSun, uSky, uAt, uSeed; uniform float uT, uR, uCools, uKeep; varying vec3 vP;
         ${HAZE}
         void main() {
           vec3 rd = normalize(vP - cameraPosition), o = vP - uAt; float b = dot(o, rd), h = b * b - dot(o, o) + uR * uR; if (h <= 0.0) discard;
@@ -164,7 +167,7 @@ export class Burst {
             sum += keep * a1 * ((uSun * (0.95 * lit * (0.75 + fore) + 0.1) + uSky * (0.42 + 0.34 * lit + 0.14 * w.y)) * soot * vec3(1.0, 0.975, 0.95) + mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.62, 0.24), fire * fire) * fire * fire * (9.0 + 26.0 * exp(-uT * 9.0))); keep *= 1.0 - a1; if (keep < 0.03) break;
           }
           float al = 1.0 - keep; if (al < 0.004) discard;
-          gl_FragColor = vec4(sum / al, al * through(vP - cameraPosition));
+          gl_FragColor = vec4(sum / al, al * uKeep * through(vP - cameraPosition));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -179,7 +182,8 @@ export class Burst {
     this.mesh.visible = t >= 0 && t < BALL; if (!this.mesh.visible) return; const k = t * (0.7 + y / 3500);
     this.u.uAt.value.set(x + windX * k, y - Math.min(t * 0.4, 9) * size, z + windZ * k); this.u.uR.value = size * (22 + 225 * (1 - Math.exp(-t * 6.5)) + 42 * Math.sqrt(t)); this.u.uT.value = t; this.u.uFar.value = far;
   }
-  hide(): void { this.mesh.visible = false; this.was = Infinity; }
+  set keep(k: number) { this.u.uKeep.value = Math.max(0, Math.min(1, k)); }
+  hide(): void { this.mesh.visible = false; this.was = Infinity; this.keep = 1; }
 }
 
 /** What's left of it, falling: bits flung out of the burst, each drawing its own thread of smoke, glowing at first, slowed by the air and bent down by their weight. */

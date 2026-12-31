@@ -57,6 +57,9 @@ export class Together {
     const h = v.day > 0 ? v.hour + Math.max(0, this.o.session.clock - w.at) / 1000 * 24 / (v.day * 60) : v.hour; this.o.sky.put({ hour: ((h % 24) + 24) % 24, day: v.day, weather: v.weather });
   }
 
+  /** something done when everybody's clock says so */
+  later(at: number, run: () => void): void { this.waiting.push({ at, run }); }
+
   // ---- launches ----------------------------------------------------------------------------------------------
   /** You've sent the HIMARS' rockets there. */
   fired(x: number, z: number, many: number, seed: number): void { this.o.session.do({ k: "himars", x, z, many, seed }); }

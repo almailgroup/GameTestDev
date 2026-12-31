@@ -20,7 +20,7 @@ export const WAYS: Record<JetId, { lift: number; land: number; patrol: number; d
   e767: { lift: 80, land: 72, patrol: 190, dash: 195, push: 2.4, dry: 2.4, brake: 2.2, climb: 0.085, turn: 5200, burner: false },
 };
 /** a place to fly over: x, z, height above the sea, and `dash`: from here to the next at full speed, burners lit */
-export interface Way { x: number; z: number; y: number; dash?: boolean }
+export interface Way { x: number; z: number; y: number; dash?: boolean; /** how wide it turns there, m (else as its kind does) */ r?: number }
 
 /** where the leader is, `DT` apart: the numbers of one moment, `N` of them */
 export const DT = 0.25, N = 13;
@@ -38,11 +38,11 @@ function soften(a: Float64Array, r: number, times = 3): Float64Array {
 }
 
 /** straight from place to place, each corner an arc: `r` m, and wider the less it turns, so a small change of heading's a gentle one */
-function bends(p: readonly [number, number][], r: number): [number, number][] {
+function bends(p: readonly [number, number][], wide: (i: number) => number): [number, number][] {
   const out: [number, number][] = [p[0]!];
   for (let i = 1; i + 1 < p.length; i++) {
     const [ax, az] = p[i - 1]!, [bx, bz] = p[i]!, [cx, cz] = p[i + 1]!, la = Math.hypot(bx - ax, bz - az), lc = Math.hypot(cx - bx, cz - bz), ux = (bx - ax) / la, uz = (bz - az) / la, wx = (cx - bx) / lc, wz = (cz - bz) / lc, a = Math.acos(clamp(ux * wx + uz * wz, -1, 1));
-    if (a < 0.01) { out.push(p[i]!); continue; }
+    if (a < 0.01) { out.push(p[i]!); continue; } const r = wide(i);
     const cut = Math.min(r * clamp(1.5 / a, 1, 3.2) * Math.tan(a / 2), la * 0.49, lc * 0.49), R = cut / Math.tan(a / 2), s = Math.sign(ux * wz - uz * wx), sx = bx - ux * cut, sz = bz - uz * cut, ox = sx - uz * R * s, oz = sz + ux * R * s, n = Math.max(2, Math.ceil(R * a / STEP));
     for (let k = 0; k <= n; k++) { const q = a * k / n * s, px = sx - ox, pz = sz - oz; out.push([ox + px * Math.cos(q) - pz * Math.sin(q), oz + px * Math.sin(q) + pz * Math.cos(q)]); }
   }
@@ -55,14 +55,14 @@ const on = (d: number): [number, number] => [A.x + DX * d, A.z + DZ * d];
 /** where it stops at the start, and where it meets the runway coming home (m from the 32 end) */
 export const LINE_UP = 90, TOUCH = 320;
 
-export function fly(id: JetId, ways: readonly Way[]): Track {
-  const w = WAYS[id], heavy = id === "b52" || id === "e767", r = w.turn, home = (heavy ? L : L / 2 + 750) - 90, out = 7600 + r, last = ways[ways.length - 1]!;
+export function fly(id: JetId, ways: readonly Way[], w = WAYS[id]): Track {
+  const heavy = id === "b52" || id === "e767", r = w.turn, home = (heavy ? L : L / 2 + 750) - 90, out = 7600 + r, last = ways[ways.length - 1]!;
   // up and away to the east of the runway, round the waypoints, and on to a long straight way in
   const EX = -DZ, EZ = DX, side = (ways[0]!.x - B.x) * EX + (ways[0]!.z - B.z) * EZ > 0 ? 1 : -1, off1 = on(L + 1200 + r), p: [number, number][] = [on(LINE_UP), off1, [off1[0] + EX * side * r * 2.2, off1[1] + EZ * side * r * 2.2]];
   const y1 = FIELD.top + (heavy ? 420 : 520), way: { p: [number, number]; y: number; dash: boolean }[] = [{ p: off1, y: y1, dash: false }, { p: p[2]!, y: y1 + 120, dash: false }];
   for (const q of ways) { p.push([q.x, q.z]); way.push({ p: [q.x, q.z], y: q.y, dash: !!q.dash }); }
   const fin = on(-out); p.push(fin); way.push({ p: fin, y: Math.min(last.y, FIELD.top + Math.tan(0.0524) * (out + TOUCH)), dash: false }); p.push(on(home));
-  const line = bends(p, r), n0 = line.length;
+  const line = bends(p, i => ways[i - 3]?.r ?? r), n0 = line.length;
   // a point every STEP
   const run = new Float64Array(n0); for (let i = 1; i < n0; i++) run[i] = run[i - 1]! + Math.hypot(line[i]![0] - line[i - 1]![0], line[i]![1] - line[i - 1]![1]);
   const n = Math.floor(run[n0 - 1]! / STEP) + 1; let xs = new Float64Array(n), zs = new Float64Array(n);

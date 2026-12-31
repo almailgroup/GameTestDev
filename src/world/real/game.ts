@@ -180,6 +180,11 @@ import { trimServiceRoads } from "./siteStreets";
 import { drawSitesMini, inRegions, KIND_COLOUR, realMapScreen, type MapPlace } from "./realMap";
 import { Arrival } from "../../intro/arrival";
 import type { Opening } from "../../intro/opening";
+import { theAccount } from "../../playground/online/shared";
+import { Chat } from "../../playground/online/Chat";
+import { flights, War } from "./military/War";
+import { SITES } from "./military/warPlan";
+import { onlyIn, WarRoom } from "./military/WarRoom";
 import { withheld } from "../kuwait/mapPad";
 import { areaAt, areaName, buildPlaceNames, landmarkNames, loadMapData } from "./places";
 import { streetAt } from "./onStreet";
@@ -672,6 +677,8 @@ export async function startReal(s: Shared): Promise<void> {
   const hover = new HoverCam(mapLike);
   /** you're looking from somewhere else: hover mode, or the HIMARS' cameras */
   const away = (): boolean => hover.active || !!cams?.active;
+  /** the command centre or the chat has the controls */
+  const taken = (): boolean => !!room?.open || !!chat?.open;
   let cams: RocketCams | null = null;
   const toggleHover = () => {
     cams?.stop();
@@ -828,6 +835,9 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
 
   // the others, playing online
   const playing = startPlaying({ scene, stage, assets, phone: quality.mobile, say: t => hud.toast(t), body: () => player.character, car: () => drive.shown, away: () => craft?.mine() ?? (fly?.aboard ? fly.at : boats?.aboard ? boats.at : null), helm: m => craft?.helmOf(m) ?? null, horn: (x, z) => sound.play("horn", x, z, 1, 0.55) });
+  // (what they write to each other: T, or the menu's Profile)
+  const chat = playing ? new Chat(stage, input, { name: () => theAccount().account.name || "You", ready: () => playing.session.where === "in", send: text => playing.session.do({ k: "chat", text }), say: t => hud.toast(t) }) : null;
+  const withChat = (o: ReturnType<typeof startOnline>): typeof o => (chat ? { ...o, entries: [...o.entries, { id: "online.chat", title: "Write in the chat", about: "To everybody in the session. On a keyboard: T.", act: () => chat.start() }] } : o);
   // … the planes, jets and boats they have, the air force and the airport the same for everybody (shared.ts)
   const craft: SharedCraft | null = playing ? new SharedCraft({ session: playing.session, airForce, planes, firing, fly: () => fly, boats: () => boats }) : null;
   if (playing && mapScreen) { const was = mapScreen.marksNow; mapScreen.marksNow = () => [...was?.() ?? [], ...playing.others.places.map(p => ({ x: p.x, z: p.z, player: p.name }))]; }
@@ -840,8 +850,8 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     sites: aw?.sites ?? {}, marks: aw?.marks ?? { spots: [], places: [] }, viewpointWorld: aw?.viewpointWorld ?? null, settings: own.menu,
     map: map && { open: () => map.screen.toggle(), fly: toggleHover, you: () => map.screen.you, going: () => { const d = minimap.destination, at = map.screen.you; return d && { name: d.name, far: Math.hypot(d.x - at.x, d.z - at.z) }; }, clear: () => minimap.setDestination(null), picture: map.picture },
     mirror: fitting.mirror,
-    launches: baseOn && devOption("drill") !== "0" ? launchEntries(() => launching) : [],
-    online: startOnline(input, t => hud.toast(t), () => playing?.card() ?? null),
+    launches: baseOn && devOption("drill") !== "0" ? launchEntries(() => launching, () => room?.toggle(true)) : [],
+    online: withChat(startOnline(input, t => hud.toast(t), () => playing?.card() ?? null)),
     area: () => { const at = (fly?.aboard ? fly.at : boats?.aboard ? boats.at : drive.at) ?? player.character.root.position; return areaName(names, at.x, at.z); },
     busy: () => !!mapScreen?.open || away() || phone.out || phone.shown,
   });
@@ -888,9 +898,11 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     blast: (x, y, z) => { const b = firing?.blasts, h = (u: number, v: number) => rw.heightAt(u, v); if (!b) return; b.blast(x, y, z, 2.5, false); b.blast(x + 3, y + 1, z - 2, 1.5, true); b.crater(x, y, z, 17, { x: (h(x + 3, z) - h(x - 3, z)) / 6, z: (h(x, z + 3) - h(x, z - 3)) / 6 }); },
     shake: k => { const g = env.gentle ? 0.4 : 1; follow.shake(k * g); input.rumble(k * g, k * g * 0.7, 700); },
   } : null;
-  const himars = rocketWorld ? new Himars({ ...rocketWorld, landed: (x, z, seed, mine) => { if (together) together.landed(x, z, seed, mine); else answer?.landed(x, z); } }) : null;
+  const himars = rocketWorld ? new Himars({ ...rocketWorld, landed: (x, z, seed, mine) => { if (war?.hit(x, z)) return; if (together) together.landed(x, z, seed, mine); else answer?.landed(x, z); } }) : null;
   // (what comes back when one's landed in Iraq, and the Patriots going up to meet it)
   if (rocketWorld && samDrill) answer = new Retaliation({ ...rocketWorld, iraq: inIraq, meet: (to, at, r) => samDrill.meet(to, at, r), say: t => hud.toast(t) });
+  // (war declared: strikes from the base, and waves of missiles back: military/War.ts, and its command centre, J)
+  let room: WarRoom | null = null, sentLast: "himars" | "jets" = "himars", tellWar = 10; const war = rocketWorld && answer ? new War({ ...rocketWorld, iraq: inIraq, answer, say: t => hud.toast(t, 5), air: airForce ?? null, physics: world, fly: flights() }) : null;
   const radar = answer ? new RadarWarning(stage) : null;
   if (samDrill && answer) { const a = answer; samDrill.alarm = () => a.alarm; }
   let desert: Promise<{ may: (x: number, z: number) => boolean; shade: { picture: HTMLCanvasElement; x0: number; z0: number; x1: number; z1: number } }> | null = null;
@@ -898,10 +910,10 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     const own = Desert.read(b), land = source!.index.regions?.find(q => q.id === "basra"), map = land ? aimGrid(own, land.ring, inIraq) : own, picture = document.createElement("canvas"), g = picture.getContext("2d")!; picture.width = map.n; picture.height = map.m; const p = g.createImageData(map.n, map.m); map.cells.forEach((c, i) => p.data.set(c ? [255, 214, 90, 34] : [18, 20, 24, 150], i * 4)); g.putImageData(p, 0, 0);
     return { may: mayAim(own, inIraq), shade: { picture, x0: map.x0, z0: map.z0, x1: map.x0 + map.n * CELL, z1: map.z0 + map.m * CELL } };
   }).catch(e => { desert = null; throw e; });
-  if (himars) cams = new RocketCams({ stage, himars, heightAt: (x, z) => rw.heightAt(x, z), say: t => hud.toast(t), button: b => (input.lastDevice === "controller" ? handIcon(b === "view" ? "Touchpad" : "B") : input.lastDevice === "touch" ? "" : `<kbd>${b === "view" ? "V" : "Esc"}</kbd>`) });
+  if (himars) cams = new RocketCams({ stage, shown: () => { const s = war?.mine; return s && (sentLast === "jets" || !(himars.busy || himars.since < 12)) ? s : himars; }, there: (x, z) => rw.seen(x, z, 1200), heightAt: (x, z) => rw.heightAt(x, z), say: t => hud.toast(t), button: b => (input.lastDevice === "controller" ? handIcon(b === "view" ? "Touchpad" : "B") : input.lastDevice === "touch" ? "" : `<kbd>${b === "view" ? "V" : "Esc"}</kbd>`) });
   /** the HIMARS' cameras, or word of why not */
   const openCams = (): void => { if (fly?.aboard || boats?.aboard) return void hud.toast("Its cameras can't be opened from a plane or a boat"); if (phone.out || phone.shown) phone.drop(); if (hover.active) hover.stop(); cams?.next(); };
-  if (himars && mapScreen) mapScreen.marksNow = () => [...himars.marks, ...answer?.marks ?? [], ...answer?.tracks.map(q => ({ x: q.x, z: q.z, flying: true })) ?? []];
+  if (himars && mapScreen) { const was = mapScreen.marksNow; mapScreen.marksNow = () => [...was?.() ?? [], ...himars.marks, ...answer?.marks ?? [], ...answer?.tracks.map(q => ({ x: q.x, z: q.z, flying: true })) ?? [], ...(war?.on ? SITES.filter(s => war.hurt[s.id]! > 0) : []), ...war?.flying.map(q => ({ x: q.x, z: q.z, flying: true })) ?? []]; }
   const launching = samDrill ? new LaunchPanel({
     battery: samDrill, toast: t => hud.toast(t), stage, tooFar: () => samDrill.all[0]!.tooFar, keep: s => { try { localStorage.setItem("nation965.drillEvery.2", String(s)); } catch { /* (not kept) */ } },
     go: () => { const p = map?.places.find(q => q.site?.id === "airbase"); if (p) go(p); }, himars: himars && mapScreen ? {
@@ -912,13 +924,21 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
       watch: () => { const t = himars.target; if (!t) return void hud.toast("Choose a target on the map first"); const a = Math.atan2(t.x - STANDS.x, t.z - STANDS.z) + Math.PI / 2, s = Math.random() < 0.5 ? 1 : -1, x = t.x + Math.sin(a) * 850 * s, z = t.z + Math.cos(a) * 850 * s; void teleport(x, z, "the target", { heading: Math.atan2(t.x - x, t.z - z) }); },
     } : null,
   }) : null;
+  if (war) room = new WarRoom({
+    stage, war, say: t => hud.toast(t), land: mapData?.land ?? [], borders: source.index.borders, ring: source.index.regions?.find(q => q.id === "basra")?.ring ?? [], roads: (rw.overview?.roads ?? []).filter(r => r.cls === "motorway" || r.cls === "trunk").map(r => r.pts),
+    incoming: () => answer?.tracks ?? [], rockets: () => (himars?.lead ? [himars.lead] : []), you: () => (fly?.aboard ? fly.at : drive.at ?? player.character.root.position), iraq: inIraq,
+    himars: himars ? { many: () => himars.many, more: () => { himars.many = HOW_MANY[(HOW_MANY.indexOf(himars.many) + 1) % HOW_MANY.length]!; }, fire: (x, z) => sendRockets(x, z, true), state: () => himars.state() } : null,
+    pick: mapScreen ? then => mapScreen.pickSpot({ title: "Strike target: pick a spot anywhere in Iraq", shade: onlyIn(source.index.regions?.find(q => q.id === "basra")?.ring ?? []), why: (x, z) => (inIraq(x, z) ? null : "Targets are in Iraq only"), pick: then }) : null,
+    watch: () => openCams(), go: () => { const p = map?.places.find(q => q.site?.id === "airbase"); if (p) go(p); }, icon: b => (input.lastDevice === "controller" ? handIcon(b) : `<kbd>${b === "A" ? "Enter" : "Esc"}</kbd>`), sent: what => { sentLast = what; },
+  });
   // (playing online: all of that, the hour and the weather, the same for everybody: together.ts)
   if (playing) {
     const it = together = new Together({ session: playing.session, battery: samDrill, himars, answer, say: t => hud.toast(t), may: async (x, z) => (await desertMap()).may(x, z), sky: {
       get: () => ({ hour: env.timeOfDay, day: env.dayMinutes, weather: env.weather }),
       put: s => { const w = WEATHER as Record<string, unknown>; if (Math.abs(env.timeOfDay - s.hour) > 0.004) env.timeOfDay = s.hour; env.dayMinutes = Math.max(0, Math.min(1440, s.day)); options.forNow("world.day", env.dayMinutes); if (Object.hasOwn(w, s.weather)) { env.weather = s.weather as typeof env.weather; options.forNow("world.weather", env.weather); } },
     } });
-    it.other = (w, at, from) => { craft?.told(w, at, from); };
+    it.other = (w, at, from) => { if (war && ["war", "peace", "strike", "warnow"].includes(String(w.k))) it.later(at, () => { war.heardOf(w, from?.name ?? "Somebody"); }); else if (w.k === "chat") chat?.heard(from, w.text); else craft?.told(w, at, from); };
+    if (war) war.tell = w => { if (it.on) playing.session.do(w); };
     // (and the street round you: the traffic, the people, the parked cars)
     const all: CarSpot[] = [];
     street = new SharedLife({ session: playing.session, others: playing.others, traffic, phone: quality.mobile, crowd: lifeOn ? crowd : null, life: lifeOn ? life : null, clips: assets.clips.keys(), cars: drive.shared,
@@ -926,7 +946,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     drive.onFirst = (x, z) => street?.took(x, z);
     sky.changed = () => it.skyChanged(); for (const k of ["world.day", "world.weather"] as const) options.on(k, () => it.skyChanged());
   }
-  const sendRockets = (x: number, z: number): void => { if (!himars) return; const n = himars.many, seed = newSeed(); if (himars.fire(x, z, undefined, seed) === "ok") { together?.fired(x, z, n, seed); if (!fly?.aboard && !boats?.aboard) { if (!cams?.active) openCams(); } hud.toast(`HIMARS: ${n === 1 ? "one rocket" : `${n} rockets`} to a target ${(Math.hypot(x - STANDS.x, z - STANDS.z) / 1000).toFixed(0)} km away`); } };
+  const sendRockets = (x: number, z: number, quiet = false): void => { if (!himars) return; const n = himars.many, seed = newSeed(); if (himars.fire(x, z, undefined, seed) === "ok") { together?.fired(x, z, n, seed); sentLast = "himars"; if (!quiet && !fly?.aboard && !boats?.aboard) { if (!cams?.active) openCams(); } hud.toast(`HIMARS: ${n === 1 ? "one rocket" : `${n} rockets`} to a target ${(Math.hypot(x - STANDS.x, z - STANDS.z) / 1000).toFixed(0)} km away`); } };
   /** the rod and what's caught with it, and the stalls that buy it (game/fishing) */
   let fishing: Fishing | null = null, stalls: FishStalls | null = null;
   /** the houses that keep a diwaniya, of an evening (game/diwaniya) */
@@ -1096,7 +1116,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     life: realLife, traffic, crowd, people: life, foot, parked, cabs, costs: lifeMs,
     goTo: (lat: number, lon: number) => { const [x, z] = toWorld(lat, lon); return teleport(x, z); },
     goToXZ: (x: number, z: number) => teleport(x, z),
-    airForce, drill: samDrill, himars, get answer() { return answer; }, get street() { return street; }, launching, cams,
+    airForce, drill: samDrill, himars, get answer() { return answer; }, war, get room() { return room; }, get street() { return street; }, launching, cams,
     places: PLACES,
     /** the buildings' insides: the doors near a point, places to stand and sit in the open ones (docs/interiors.md) */
     rooms, terminal, airBase, range,
@@ -1146,7 +1166,10 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     if (playing && input.gameplay && !away() && !mapScreen?.open && !pause.paused && input.take("Digit0")) playing.hud.toggle();
     launching?.keys(c => input.take(c), input.gameplay && !phone.out && !away() && !mapScreen?.open && !pause.paused && !acts.photoOn && !arrival.busy);
     acts.early(raw);
-    const menuWas = away() || phone.out || !!mapScreen?.open;
+    const menuWas = away() || phone.out || !!mapScreen?.open || taken();
+    if (chat && !taken() && input.gameplay && !phone.out && !away() && !mapScreen?.open && !pause.paused && !acts.photoOn && !arrival.busy && input.take("KeyT")) chat.start();
+    if (room?.open) { if (input.take("KeyJ") || pause.paused || mapScreen?.open) room.toggle(false); else room.control(input, raw); }
+    else if (room && input.gameplay && !phone.out && !away() && !mapScreen?.open && !pause.paused && !acts.photoOn && !arrival.busy && input.take("KeyJ")) { document.exitPointerLock?.(); room.toggle(true); }
     if (!phone.out && !acts.menu.open && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) { if (mapScreen?.open) mapScreen.toggle(); toggleHover(); }
     if (cams?.active && !pause.paused) { if (input.tapped("KeyV") || input.take("BracketLeft") || input.padTapped("Touchpad") || input.padTapped("RS") || input.padTapped("LB")) cams.next(); else if (input.tapped("Escape") || input.padTapped("B")) cams.stop(); }
     if (hover.active && (input.tapped("KeyL") || input.padTapped("X"))) { options.set("gameplay.placeNames", !flyLabels.enabled); hud.toast(flyLabels.enabled ? "Place names on" : "Place names off"); }
@@ -1160,11 +1183,11 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
       const c = fly?.aboard ? fly.at : drive.at;
       mapScreen.you = { x: c?.x ?? player.character.root.position.x, z: c?.z ?? player.character.root.position.z, heading: player.move.heading };
       if (mapScreen.dest && minimap.destination === null) mapScreen.dest = null;
-      if (!away() && !acts.photoOn && !acts.menu.open && (mapScreen.open || !phone.out) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
+      if (!away() && !acts.photoOn && !acts.menu.open && (mapScreen.open || !phone.out && !taken()) && (input.tapped("Tab") || input.padTapped("View"))) mapScreen.toggle();
       if (mapScreen.open) mapScreen.control(input);
     }
     const paused = pause.paused || !!mapScreen?.open || arrival.waiting;
-    if (!phone.out && !paused && !away() && !fishing?.on && !drive.driving && !fly?.aboard && !boats?.aboard && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || (input.padTapped("Up") && !rooms?.inLift(player.character.root.position)))) phone.takeOut();
+    if (!phone.out && !paused && !away() && !taken() && !fishing?.on && !drive.driving && !fly?.aboard && !boats?.aboard && !player.active && !player.swimming && player.gettingUp <= 0 && (input.tapped("KeyM") || (input.padTapped("Up") && !rooms?.inLift(player.character.root.position)))) phone.takeOut();
     else if (phone.out && input.tapped("KeyM")) phone.putAway();
     if ((player.active || player.swimming) && (phone.out || phone.shown)) phone.drop();
     input.phoneMode = phone.out;
@@ -1174,7 +1197,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     const photoOn = acts.photoOn;
     const game = input.gameplay && !phone.out && !hovering && !menuWas && !photoOn;
     const pad = (b: Parameters<typeof input.padTapped>[0]) => game && input.padTapped(b);
-    const world3d = !hovering && !phone.out && !mapScreen?.open && !photoOn;
+    const world3d = !hovering && !phone.out && !mapScreen?.open && !photoOn && !taken();
     const aboard = !!fly?.aboard;
     const afloat = !!boats?.aboard;
     const riding = !!ferry?.riding || !!services?.riding || aboard || afloat;
@@ -1203,7 +1226,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     if (pad("RS") && !drive.driving && !aboard && !afloat) follow.snapBehind(player.character.root.position, player.character.root.rotation.y, player.params.height / 100);
 
     const ctl = input.read(raw);
-    if (mapScreen?.open || arrival.busy) withheld(ctl);
+    if (mapScreen?.open || taken() || arrival.busy) withheld(ctl);
     body?.hold(ctl);
     fishing?.hold(ctl, game && !paused && !hold);
     if (photoOn) {
@@ -1291,6 +1314,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     if (!aboard) bodies.push(pp); else if (fly!.low) bodies.push(fly!.ahead(flyAhead));
     drive.moving(bodies);
     if (hold) bodies.push(hold);
+    rw.also = cams?.ahead ?? null;
     rw.update(focus, camera, raw, bodies);
     // (the drawn streets for wheels: round the player, the cars moving, and the wrecks near)
     for (const c of traffic.crashedNear) { c.read(_wreck, _turn); bodies.push({ x: _wreck.x, z: _wreck.z }); }
@@ -1328,11 +1352,14 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     planes?.update(goes, camera, pipeline.renderHeight, craft?.about(bodies) ?? bodies);
     airForce?.update(goes, camera, pipeline.renderHeight, bodies, fly?.jet ?? null);
     const seenDt = cams?.active && !paused ? raw * timeScale : animDt;
-    const launches = (a: number, b: number): void => { if (samDrill) { samDrill.tick(); for (const d of samDrill.all) d.update(a, camera, pp); } himars?.update(b, camera, pp); answer?.update(b, camera, pp); };
+    const launches = (a: number, b: number): void => { if (samDrill) { samDrill.tick(); for (const d of samDrill.all) d.update(a, camera, pp); } himars?.update(b, camera, pp); answer?.update(b, camera, pp); war?.update(b, camera, pp); };
     if (!together?.advance(d => launches(d, d))) launches(animDt, seenDt);
     if (together?.on && !photoOn && (askSky -= real) <= 0) { askSky = 0.5; together.sky(); }
+    room?.update(paused ? 0 : raw);
+    // (whoever's been in longest tells those who've just come how the war stands)
+    if (war?.on && together?.on && (tellWar -= real) <= 0) { tellWar = 10; const s = playing!.session; if ([...s.mates.keys()].every(id => id > s.id)) s.do(war.now!); }
     if (samDrill) sound.drills = samDrill.all.map(d => d.heard);
-    if (himars) { cams?.write(!paused && !phone.out && !photoOn && !arrival.busy); if (answer) { radar!.write(real, answer.tracks, answer.got, !paused && !phone.out && !photoOn && !arrival.busy); } sound.drills = [...sound.drills, answer?.heard ?? null, ...himars.heard]; }
+    if (himars) { cams?.write(!paused && !phone.out && !photoOn && !arrival.busy); if (answer) { radar!.write(real, answer.tracks, answer.got, !paused && !phone.out && !photoOn && !arrival.busy); } sound.drills = [...sound.drills, answer?.heard ?? null, ...himars.heard, war?.heard ?? null]; }
     if (firing && fly) { const t = fly.trigger(); firing.update(together?.on ? raw : seenDt, fly.jet, t.pressed && !paused, t.held && !paused); }
     // running into people knocks them about
     if (!player.active && !paused && !drive.driving && !riding) {
@@ -1429,6 +1456,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     if (player.waterDepth > 0 && !paused && !drive.driving && !riding) splashes.trail(animDt, p.x, p.z, player.move.heading, player.swimming, player.swim.strokes.crawl);
     splashes.update(paused ? 0 : animDt, rw.seaTime);
     playing?.update(raw, camera, !!mapScreen?.open || phone.out || acts.photoOn || arrival.busy || acts.menu.open);
+    chat?.update(real, !!mapScreen?.open || phone.out || acts.photoOn || arrival.busy || acts.menu.open || !!room?.open);
     if (drive.driving || hold || ferry?.riding || services?.riding || fly?.aboard || boats?.aboard) { /* (the vehicle, or the ferry, keeps itself on the map; a teleport's on its way) */ }
     else if (!player.active && player.body.ground === "ground" && p.y > WORLD_FLOOR + 20) { safe.at.copy(p); safe.heading = player.move.heading; }
     else if (p.y < WORLD_FLOOR || !Number.isFinite(p.y) || (grounded && p.y < rw.heightAt(p.x, p.z) - 3 && !player.active)) {

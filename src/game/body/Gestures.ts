@@ -6,7 +6,7 @@ import type { Traffic } from "../../world/traffic/Traffic";
 import { onWheel } from "./pocket";
 
 /**
- * What he does with his hands without a word: six gestures on a wheel (D-pad right, T, or the Gesture
+ * What he does with his hands without a word: six gestures on a wheel (D-pad right, U, or the Gesture
  * button: a tap for the last one, held to pick), and what comes of itself: a hand raised to a driver
  * who's stopped for him, hands on his knees when he's run himself out, an arm across his face in the dust.
  */
@@ -148,10 +148,10 @@ export class Gestures {
   }
 
   private reach(real: number, free: boolean): void {
-    const { input } = this.o, down = input.padHeld("Right") || input.keyHeld("KeyT");
+    const { input } = this.o, down = input.padHeld("Right") || input.keyHeld("KeyU");
     if (!free) { this.held = -1; this.close(); return; }
     if (down) {
-      if (this.held < 0) { if (input.padTapped("Right") || (input.tapped("KeyT") && !input.tappedShift("KeyT"))) this.held = 0; else return; } else this.held += real;
+      if (this.held < 0) { if (input.padTapped("Right") || (input.tapped("KeyU") && !input.tappedShift("KeyU"))) this.held = 0; else return; } else this.held += real;
       if (this.held > HOLD && this.wheel === null) this.wheel = this.last;
       if (this.wheel !== null) { const s = input.padStick("R"), at = onWheel(s.x, s.y, GESTURES.length); if (at !== null) this.wheel = at; }
       return;

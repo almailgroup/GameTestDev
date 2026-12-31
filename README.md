@@ -249,7 +249,7 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `B` | Bring a vehicle |
 | `M` | Phone |
 | `X` | Use what's to hand from your pocket; held, see what there is (1 to 4 use one at once) |
-| `T` | Your last gesture (a wave to start with); held, choose one |
+| `U` | Your last gesture (a wave to start with); held, choose one |
 | `Z` | Guard: up just as a punch comes, it's turned aside; with a way to go, a step aside; held near the police, hands up; tapped by a wall, keep close along it; carrying something, put it down; hanging from an edge, let go |
 | `L` | Push whoever's in front of you |
 | `G` | Greet whoever's in front of you, or a whole diwaniya as you come in |
@@ -333,6 +333,8 @@ They're kept on the device ([options.ts](src/engine/core/options.ts)), only what
 | `K` | Photo mode |
 | `N` | Sound on or off |
 | `0` | Playing online: who's in the session, and their ping |
+| `T` | Playing online: write to everybody |
+| `J` | The command centre: declare war, choose targets, jets and the HIMARS |
 | `Y` | The launch panel: the air base's Patriots, and the HIMARS at a target you pick on the map |
 
 | Map | |
@@ -484,7 +486,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 
 | Anywhere | |
 | --- | --- |
-| Menu | Menu: settings, viewpoints, controls, photo mode, flying, the Patriots' and the HIMARS' launches |
+| Menu | Menu: settings, viewpoints, controls, photo mode, flying, the command centre, the chat (Profile), the Patriots' and the HIMARS' launches |
 | View | Map |
 
 | Map | |
@@ -619,7 +621,7 @@ By an Xbox controller's names; a PlayStation one's Cross, Circle, Square and Tri
 | View | First person, or from behind (walking and driving); flying a plane or in a boat, the next view |
 | Fly | Fly over the map: the stick, Up, Down, Fast, Land |
 | Photo | Photo mode: the stick, Up and Down; tap the screen to bring the panel back |
-| Menu | Map, viewpoints, settings, controls, the Patriots' and the HIMARS' launches |
+| Menu | Map, viewpoints, settings, controls, the command centre, the chat (Profile), the Patriots' and the HIMARS' launches |
 | Speaker | Sound on or off |
 | ⛶ | Full screen, where the browser has it |
 

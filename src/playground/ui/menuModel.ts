@@ -117,14 +117,14 @@ export function buildTabs(h: MenuHooks, n: TabsNeed): Tab[] {
       beside({ id: "map.clear", title: "Clear destination", about: () => `${going()} This puts that aside.`, hidden: () => !map.going(), act: map.clear }, "Map"),
     ] });
   }
-  if (h.online) out.push({ id: "online", title: "Profile", entries: h.online.entries });
+  if (h.online) out.push({ id: "online", title: "Profile", entries: h.online.entries.map(e => (e.id === "online.chat" ? { ...e, act: () => n.leave(e.act!) } : e)) });
   const wardrobe = wardrobeEntries(s);
   if (wardrobe.length) out.push({ id: "wardrobe", title: "Wardrobe", entries: wardrobe });
   if (h.viewpoints.length) out.push({ id: "viewpoints", title: "Viewpoints", entries: h.viewpoints.map((v): Entry => ({
     id: `view.${v.id}`, title: v.name, about: `${v.place}. Goes there, the camera set up for the view.`, act: () => n.leave(() => h.visit(v)),
     ...(map?.picture ? { show: { kind: "map", at: () => ({ x: v.eye[0], z: v.eye[2], heading: Math.atan2(v.look[0] - v.eye[0], v.look[2] - v.eye[2]), view: true }) } as const } : {}),
   })) });
-  if (h.launches?.length) out.push({ id: "launch", title: "Patriots", entries: h.launches.map(e => (e.act ? { ...e, act: () => n.leave(e.act!) } : e)) });
+  if (h.launches?.length) out.push({ id: "launch", title: "Military", entries: h.launches.map(e => (e.act ? { ...e, act: () => n.leave(e.act!) } : e)) });
   out.push({ id: "photo", title: "Photo mode", entries: [keysNow({ id: "photo.start", title: "Take a photo", about: "The game stands still, and the camera comes off to look for the picture: the zoom, the hour and the look of it are yours.", act: () => n.leave(h.photo) }, "Photo mode")] });
   out.push({ id: "settings", title: "Settings", entries: settingsEntries(s) });
   out.push({ id: "controls", title: "Controls", wide: true, entries: CONTROL_TABS.map(t => ({ id: `controls.${t.id}`, title: t.title, show: { kind: "keys", device: t.id, groups: CONTROLS[t.id] } })) });
