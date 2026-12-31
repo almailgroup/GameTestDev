@@ -35,3 +35,9 @@ assets-src/*.unitypackage
 
 # Python caches
 __pycache__/
+
+# the desktop program: the build it is given, and what is made of it
+desktop/game/
+desktop/out/
+desktop/package-lock.json
+smoke/

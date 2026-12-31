@@ -1,3 +1,4 @@
+import { desktop } from "../ui/desktop";
 import "../ui/settingsMenu.css";
 import { touchFirst } from "../../engine/core/device";
 import { Input } from "../../engine/core/Input";
@@ -18,6 +19,7 @@ const ICONS: Record<string, string> = {
   profile: "M3.5 5h17v14h-17zM8.5 11.500a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.600ZM5.8 16c.3-1.7 1.3-2.5 2.7-2.500s2.4.8 2.7 2.500M14 9.500h4M14 13h4",
   create: "M10 12a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.600ZM3 20c.6-3.7 3.3-5.6 7-5.6 1.3 0 2.5.2 3.5.7M18 14v7M14.5 17.500h7",
   signin: "M13.5 4H19v16h-5.500M4 12h10.500M10.5 8l4 4-4 4",
+  quit: "M12 3.5v8M7.2 6.6a7.6 7.6 0 1 0 9.600 0",
   out: "M10.5 4H5v16h5.500M9.5 12H20M16 8l4 4-4 4",
 };
 
@@ -30,7 +32,7 @@ export interface Choice { id: string; title: string; about: string; tag?: string
  * Earth. Resolves when the way down may begin. `play`: told as it goes.
  */
 export async function welcome(play: () => void): Promise<void> {
-  const { account: a, begun } = theAccount(), make = (tag: string, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const program = desktop(), { account: a, begun } = theAccount(), make = (tag: string, cls = "", text = "") => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
   const el = make("div", "gm mm"), page = make("main"), top = make("header", "mm-top"), room = make("div", "mm-room"), foot = make("div", "mm-foot"), said = make("p", "mm-said"), logo = document.createElement("img"), list = make("nav", "mm-list"), about = make("p", "mm-about"), me = document.createElement("button"), hints = make("span", "mm-hints");
   logo.src = `${import.meta.env.BASE_URL}assets/ui/logo.webp`; logo.alt = "Nation 965"; logo.width = 1100; logo.height = 527; logo.draggable = false;
   me.type = "button"; me.className = "mm-me"; me.tabIndex = -1;
@@ -81,6 +83,7 @@ export async function welcome(play: () => void): Promise<void> {
           { id: "create", title: "Create account", about: "A username of your own, for playing online.", act: () => ask(createForm(a)) },
           { id: "signin", title: "Sign in", about: "With your email or your username.", act: () => signIn(shut) },
         ]),
+        ...(program ? [{ id: "quit", title: "Quit game", about: "Close Nation 965.", act: () => program.quit() }] : []),
       ];
       boxes = choices.map((c, i) => {
         const b = document.createElement("button");

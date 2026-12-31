@@ -1,3 +1,4 @@
+import { desktop } from "./desktop";
 import type { Device } from "../../engine/core/Input";
 import type { Viewpoint } from "../photo/viewpoints";
 import { another, GROUPS, type Mirror } from "../wardrobe/mirror";
@@ -59,7 +60,7 @@ export interface MenuSettings {
   onChange: (f: () => void) => void;
 }
 
-export type TabId = "map" | "online" | "wardrobe" | "viewpoints" | "launch" | "photo" | "settings" | "controls" | "credits";
+export type TabId = "map" | "online" | "wardrobe" | "viewpoints" | "launch" | "photo" | "settings" | "controls" | "credits" | "quit";
 
 /** what an entry has beside it, when it isn't rows */
 export type Show =
@@ -129,6 +130,7 @@ export function buildTabs(h: MenuHooks, n: TabsNeed): Tab[] {
   out.push({ id: "settings", title: "Settings", entries: settingsEntries(s) });
   out.push({ id: "controls", title: "Controls", wide: true, entries: CONTROL_TABS.map(t => ({ id: `controls.${t.id}`, title: t.title, show: { kind: "keys", device: t.id, groups: CONTROLS[t.id] } })) });
   out.push({ id: "credits", title: "Credits", wide: true, entries: n.credits });
+  const program = desktop(); if (program) out.push({ id: "quit", title: "Quit", entries: [{ id: "quit.game", title: "Quit game", about: "Close Nation 965. Your settings and your account are kept.", act: () => program.quit() }] });
   return out;
 }
 

@@ -1,0 +1,48 @@
+name: Windows app
+
+# Started by hand: the game as a Windows program, tried once on a Windows machine, to download from the run's page.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: Move-Item dist desktop/game
+      - run: npm install --no-audit --no-fund
+        working-directory: desktop
+      - run: npm run windows
+        working-directory: desktop
+      - name: Try it
+        id: try
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "desktop/out/Nation 965-win32-x64/Nation 965.exe" -ArgumentList "--smoke=$env:GITHUB_WORKSPACE\smoke" -PassThru
+          if (-not $p.WaitForExit(480000)) { $p.Kill(); throw "it never finished" }
+          Get-Content smoke/result.json
+          if ($p.ExitCode -ne 0) { throw "exit $($p.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke
+          path: smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nation965-Windows
+          path: desktop/out/Nation 965-win32-x64
+          compression-level: 3
+          retention-days: 14
+      - if: steps.try.outcome != 'success'
+        run: exit 1

@@ -17,6 +17,8 @@
 .gm .mm-me.on { box-shadow: var(--edge), 0 0 0 2px #fff, 0 0 12px 4px rgba(124,214,64,.6), 0 0 30px 8px rgba(111,210,60,.3); }
 .gm .mm-me:hover { background: var(--silver-hover); }
 .mm-list { align-self: center; display: grid; grid-template-columns: repeat(4, minmax(0, clamp(13.5em, 17vw, 19em))); justify-content: center; gap: clamp(14px, 1.7vw, 30px); }
+/* (the program's: one more, to quit) */
+@media (min-width: 901px) { .mm-list:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, clamp(11em, 14vw, 16em))); } }
 .gm .mm-list button { position: relative; display: grid; grid-template-rows: 1fr auto; aspect-ratio: 4 / 4.7; min-width: 0; padding: 0; border-radius: 6px; background: var(--panel); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.85), var(--lift); color: var(--on-silver); overflow: hidden; transition: transform 0.18s ease-out, box-shadow 0.18s; }
 .gm .mm-list button::before { content: ""; position: absolute; inset: 0 0 52%; background: linear-gradient(180deg, rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.12)); pointer-events: none; }
 .gm .mm-list button.on { transform: scale(1.07); z-index: 1; overflow: visible; box-shadow: 0 0 0 2px #fff, 0 0 12px 4px rgba(124,214,64,.5), 0 0 34px 10px rgba(111,210,60,.26); }
