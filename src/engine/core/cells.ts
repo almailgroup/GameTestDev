@@ -77,6 +77,9 @@ export function runsIn(out: Runs, parts: Float32Array, view: { intersectsBox(b: 
 const BOX = new THREE.Box3(), VIEW = new THREE.Frustum(), M = new THREE.Matrix4(), RUNS = new Runs();
 let starts = new Int32Array(64), counts = new Int32Array(64);
 
+/** What was left out just now, its shader not made yet (firstSight.ts): its other pieces are too, or they'd be drawn from the mesh before it. */
+export const LEFT: { out: THREE.Object3D | null } = { out: null };
+
 /** (the ones after the first, which three.js draws itself: its program and buffers are still the ones in use) */
 function rest(renderer: THREE.WebGLRenderer, g: THREE.BufferGeometry): void {
   const more = RUNS.n / 2 - 1;
@@ -101,6 +104,6 @@ export function drawCells(m: THREE.Mesh, parts: Float32Array, before?: (r: THREE
   };
   m.onBeforeRender = (r, _s, camera) => { only(camera); before?.(r, camera); };
   m.onBeforeShadow = (_r, _o, _c, light) => only(light);
-  m.onAfterRender = r => rest(r, m.geometry);
+  m.onAfterRender = r => { if (LEFT.out !== m) rest(r, m.geometry); };
   m.onAfterShadow = r => rest(r, m.geometry);
 }

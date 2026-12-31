@@ -1,3 +1,4 @@
+import { LEFT } from "./cells";
 import * as THREE from "three";
 import { walkShown } from "./sceneWalk";
 
@@ -37,7 +38,8 @@ export class FirstSight {
     };
     const draw = renderer.renderBufferDirect;
     renderer.renderBufferDirect = (camera, of, geometry, material, object, group) => {
-      if (this.coming.length + this.fresh.length > 0 && of === scene && this.state[material.id] === COMING) { this.stats.late++; return; }
+      if (this.coming.length + this.fresh.length > 0 && of === scene && this.state[material.id] === COMING) { this.stats.late++; LEFT.out = object; return; }
+      LEFT.out = null;
       draw.call(renderer, camera, of, geometry, material, object, group);
     };
   }

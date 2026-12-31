@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import { LEFT } from "../src/engine/core/cells";
 import { FirstSight } from "../src/engine/core/firstSight";
 
 /** What's new to see is drawn once its shader's made, and not waited for (engine/core/firstSight.ts). */
@@ -41,6 +42,15 @@ function game() {
 const mesh = (m: THREE.Material | THREE.Material[] = new THREE.MeshStandardMaterial()) => new THREE.Mesh(new THREE.BufferGeometry(), m);
 
 describe("the first sight of a thing", () => {
+  it("says what it left out, so that its other pieces aren't drawn from another mesh's shape", () => {
+    const g = game(), a = mesh();
+    g.scene.add(a); g.slow.add(a.material as THREE.Material); g.frame();
+    expect(LEFT.out).toBe(a);
+    g.slow.clear();
+    for (let i = 0; i < 4; i++) g.frame();
+    expect(g.frame()).toEqual([a]);
+    expect(LEFT.out).toBeNull();
+  });
   it("leaves it out while its shader's made, and draws the rest", () => {
     const g = game(), a = mesh(), b = mesh();
     g.scene.add(a);

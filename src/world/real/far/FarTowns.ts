@@ -1,3 +1,4 @@
+import { LEFT } from "../../../engine/core/cells";
 import * as THREE from "three";
 import { ENV } from "../../env/shared";
 import { fetchRetry } from "../fetchRetry";
@@ -102,7 +103,7 @@ class Stretches {
     const a = new THREE.BufferAttribute(new Float32Array(3), 3); (a as { count: number }).count = total * each; mesh.geometry.setAttribute("position", a); mesh.geometry.boundingSphere = new THREE.Sphere();
     mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.raycast = () => {};
     mesh.onAfterRender = renderer => {
-      const more = this.n / 2 - 1; if (more <= 0) return; const gl = renderer.getContext() as WebGL2RenderingContext, mode = (mesh as THREE.Points).isPoints ? gl.POINTS : gl.TRIANGLES; let sum = 0;
+      const more = this.n / 2 - 1; if (more <= 0 || LEFT.out === mesh) return; const gl = renderer.getContext() as WebGL2RenderingContext, mode = (mesh as THREE.Points).isPoints ? gl.POINTS : gl.TRIANGLES; let sum = 0;
       if (this.starts.length < more) { this.starts = new Int32Array(more * 2); this.counts = new Int32Array(more * 2); }
       for (let k = 0; k < more; k++) { this.starts[k] = this.list[k * 2 + 2]! * this.each; sum += this.counts[k] = this.list[k * 2 + 3]! * this.each; }
       const ext = renderer.extensions.get("WEBGL_multi_draw") as { multiDrawArraysWEBGL(mode: number, a: Int32Array, ao: number, b: Int32Array, bo: number, n: number): void } | null, info = renderer.info.render;

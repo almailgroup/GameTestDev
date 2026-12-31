@@ -44,9 +44,9 @@ function open() {
 /** Does it start: the menu, then into the game; pictures and what went wrong, in `smoke`'s folder. */
 async function check(w) {
   mkdirSync(smoke, { recursive: true }); const said = [], page = w.webContents, wait = ms => new Promise(r => setTimeout(r, ms));
-  page.on("console-message", e => { if (e.level === "error" || e.level === "warning") said.push(`${e.level}: ${e.message}`.slice(0, 400)); }); page.on("render-process-gone", (_e, d) => said.push(`gone: ${d.reason}`));
+  page.on("console-message", e => { if ((e.level === "error" || e.level === "warning") && !said.some(t => t.slice(-60) === `${e.level}: ${e.message}`.slice(0, 400).slice(-60))) said.push(`${e.level}: ${e.message}`.slice(0, 400)); }); page.on("render-process-gone", (_e, d) => said.push(`gone: ${d.reason}`));
   const ask = js => page.executeJavaScript(js).catch(e => String(e)), picture = async n => writeFileSync(join(smoke, `${n}.png`), (await page.capturePage()).toPNG()), until = async (js, s) => { for (let i = 0; i < s; i++) { if (await ask(js) === true) return true; await wait(1000); } return false; };
-  void w.loadURL(`${SITE}${HOME}?intro=0`); const menu = await until("!!document.querySelector('.mm-list button')", 60); await wait(3000); await picture("menu");
+  void w.loadURL(SITE + HOME); const menu = await until("!!document.querySelector('.mm-list button')", 60); await wait(3000); await picture("menu");
   const quit = await ask("[...document.querySelectorAll('.mm-cap')].some(e => e.textContent === 'Quit game')");
   await ask("document.querySelector('.mm-list button').click()"); const game = await until("!document.querySelector('.mm') && !!document.querySelector('canvas') && !!document.querySelector('.minimap, .mini-map, [class*=minimap]')", 240); await wait(20000); await picture("game");
   writeFileSync(join(smoke, "result.json"), JSON.stringify({ menu, quit, game, gpu: app.getGPUFeatureStatus(), said: said.slice(0, 40) }, null, 1)); app.exit(menu && quit === true && game ? 0 : 1);
