@@ -34,9 +34,9 @@ Other animations and the shared skeleton: [Quaternius](https://quaternius.com), 
   { title: "Ground, roads and sea", text: `
 Asphalt: "Asphalt 015" by [ambientCG](https://ambientcg.com/a/Asphalt015) (Lennart Demes), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-Sand: "Bright Desert Sand", Quixel Megascans.
+Sand: from "Ground 093 A" and "Ground 093 C" by [ambientCG](https://ambientcg.com/a/Ground093A) (Lennart Demes), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
-The sea's ripples, foam and light: textures from "ShoreLine – Stylized Water for URP" by HardArtcore.
+The sea: after "ShoreLine – Stylized Water for URP" by HardArtcore; the pictures of its ripples, foam and light are our own.
 
 The number plates' lettering: Noto Naskh Arabic (© The Noto Project Authors) and Liberation Sans (© Red Hat, Inc.), SIL Open Font License 1.1.` },
   { title: "The planes", text: `

@@ -515,13 +515,10 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
 
 ## Sand texture (`public/assets/textures/sand/`)
 
-- **What:** `sand-color.jpg` and `sand-normal.jpg`, from Quixel Megascans' "Bright Desert Sand"
-  (id `sjzkfega`, a 2 × 2 m scan), downloaded from Fab.
-- **Licence:** Fab's licence for Megascans. **To check before the game ships:** that it allows
-  use in a web game that isn't made with Unreal Engine.
-- **Changes:** shrunk from 8K to 2K with `tools/textures/shrink.ps1`. The normal map is
-  OpenGL-style already (checked with `tools/textures/normal-convention.ps1`), so it's used as it is.
-- **Raw download:** `assets-src/sand/`, not committed.
+- **What:** `sand-color.jpg` and `sand-normal.jpg`, made from **"Ground 093 C"** (colour) and **"Ground 093 A"** (relief)
+  by **ambientCG** (Lennart Demes), <https://ambientcg.com/a/Ground093A>, the 2K-JPG downloads, with grit of our own.
+- **Licence:** **CC0 1.0** (public domain; credit not required, but we give it).
+- **Changes:** `tools/textures/make-sand-sea.py`. It took the place of a Megascans sand on 31 Dec 2026, at the same tone.
 
 ## Road texture (`public/assets/textures/road/`)
 
@@ -537,14 +534,7 @@ physics (`src/playground/world/flag.ts`) instead. The `.fbx` itself isn't commit
 
 ## Water textures (`public/assets/textures/water/`)
 
-- **What:** `water-normal.png`, `foam-noise.png` and `caustics.png`, from the Unity package
-  "ShoreLine – Stylized Water for URP" by HardArtcore (`HAW_Normal`, `HAW_FoamNoise`,
-  `HAW_Caustics`). The sea's shader in `src/world/kuwait/water.ts` is a WebGL rewrite of the
-  package's HLSL water (its Gerstner waves, ripples, foam, shore bands, caustics and "Tropical"
-  colours), with light absorption added for the shallows.
-- **Licence:** the Unity Asset Store's licence. **To check before the game ships:** that it
-  allows the textures and the rewritten shader in a game not made with Unity.
-- **Changes:** none to the textures.
-- **Raw package:** `assets-src/*.unitypackage`, unpacked to `assets-src/water-unity/`, not
-  committed.
-
+- **What:** `water-normal.png`, `foam-noise.png` and `caustics.png`, our own, worked out by `tools/textures/make-sand-sea.py`
+  (31 Dec 2026, in place of the Unity package's).
+- **Still to settle:** the sea's shader in `src/world/kuwait/water.ts` is a WebGL rewrite of the water in the Unity package
+  "ShoreLine – Stylized Water for URP" by HardArtcore (Unity Asset Store licence): ask the author, or write our own.
