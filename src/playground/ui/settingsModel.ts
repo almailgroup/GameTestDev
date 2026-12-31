@@ -267,6 +267,10 @@ function plain(e: GraphicsEngine, quality: GraphicsValues["quality"], limit: num
 /** the line under Quality: the screen's speed; on an iPhone held to 60, how to let it go faster */
 export function hzText(e: GraphicsEngine, f: Pick<MenuFacts, "phone" | "apple">): string {
   const s = e.status(), line = `This screen is giving ${s.hz} frames a second now, drawn at ${s.render[0]} × ${s.render[1]}.`;
+  if (!f.phone && s.card) {
+    const ms = (v: number) => `${v.toFixed(1)} ms`, took = [s.gpuMs ? `the card ${ms(s.gpuMs)}` : "", s.scriptMs ? `the processor ${ms(s.scriptMs)}` : ""].filter(Boolean).join(" and ");
+    return `${line} Graphics card: ${s.card}.${took ? ` A frame takes ${took}.` : ""}`;
+  }
   if (!f.phone || !f.apple || s.hz > 60) return line;
   return `${line} If your iPhone has a faster one (ProMotion), Safari holds it to 60: in Settings → Apps → Safari → Advanced → Feature Flags, turn off “Prefer Page Rendering Updates near 60fps”, then swipe Safari away and open it again.`;
 }

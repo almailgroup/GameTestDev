@@ -12,6 +12,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
+      # (the files as they are on the website, line ends and all: the app tells by them what's new)
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -19,6 +21,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - run: node tools/files-list.mjs dist
       - run: Move-Item dist desktop/game
       - run: npm install --no-audit --no-fund
         working-directory: desktop

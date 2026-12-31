@@ -104,6 +104,10 @@ export interface GraphicsStatus {
   display: [number, number];
   /** full-screen passes after the scene */
   passes: number;
+  /** the graphics card's name, and what a frame takes it and the game's own script (ms; null: not known) */
+  card?: string;
+  gpuMs?: number | null;
+  scriptMs?: number;
   /** what was chosen takes the game starting anew (multisampled edges, on or off) */
   restart: boolean;
   phone: boolean;
@@ -124,6 +128,21 @@ export interface Found {
 
 /** a screen this fine (pixels to a CSS pixel) shows little of smoothed edges */
 const FINE = 1.75;
+
+/** The graphics card's name as a player knows it (the browser's: "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)"); "" where it isn't told. */
+export function plainCard(told: string): string {
+  const inside = /^ANGLE \((.*)\)$/.exec(told)?.[1];
+  const name = inside ? inside.split(", ")[1] ?? inside : told;
+  return name.replace(/^ANGLE Metal Renderer: /, "").replace(/ \(0x[0-9a-f]+\)/i, "").replace(/ (Direct3D|OpenGL|Vulkan).*$/i, "").trim();
+}
+function cardName(): string {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2", { powerPreference: "high-performance" }), info = gl?.getExtension("WEBGL_debug_renderer_info");
+    const name = gl && info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return plainCard(name);
+  } catch { return ""; }
+}
 
 /** Does the graphics card draw in tiles (an Apple one: smoothed edges cost it next to nothing)? Asked of a drawing context made for the question. */
 export function tiledGpu(): boolean {
@@ -303,10 +322,13 @@ export class GraphicsSetting {
     this.set({ quality: all[(all.indexOf(this.choice) + 1) % all.length]! });
   }
 
+  private card: string | null = null;
   status(): GraphicsStatus {
-    const { aa, upscale } = this.get(), hz = this.live?.scaler.target ?? 60, sizes = this.live?.pipeline.sizes;
+    this.card ??= cardName();
+    const { aa, upscale } = this.get(), gpu = this.live?.scaler.o.gpu?.time ?? null, hz = this.live?.scaler.target ?? 60, sizes = this.live?.pipeline.sizes;
     return {
       hz, limits: limitsFor(hz), render: sizes?.render ?? [0, 0], display: sizes?.display ?? [0, 0], passes: this.live?.pipeline.passes.length ?? 0,
+      card: this.card, gpuMs: gpu === null ? null : gpu * 1000, scriptMs: (this.live?.scaler.script ?? 0) * 1000,
       restart: !!this.began && (aa === "msaa" && upscale === "off") !== this.began.smooth, phone: !!this.device?.q.mobile,
     };
   }
@@ -381,7 +403,7 @@ const FIRST = 3, SETTLE = 0.6, STRETCH = 1.2;
 /** how much longer than the screen's refresh a frame usually takes when it's short, and when it's keeping up */
 const SHORT = 1.05, EVEN = 1.03;
 /** no steadying on a slower rate than this, Hz: below it more frames are worth more than even ones */
-const PACE_LEAST = 45;
+const PACE_LEAST = 59;
 /** and one it's worth giving up some of the picture to be back at, frames a second */
 const PACE_GOOD = 60;
 
@@ -404,8 +426,9 @@ interface Wait { until: number; next: number }
  * refreshes undrawn to see how fast they really come, and takes that for the screen's rate from then on.
  */
 export class Governor {
-  /** the last stretch's frame rate */
+  /** the last stretch's frame rate, and what a frame took the game's script, seconds */
   fps = 0;
+  script = 0;
   /** where on the ladder it is, the world thinned out for the script's sake, and the screen's refreshes to a frame */
   at: number;
   thin: 0 | 1 | 2 = 0;
@@ -460,6 +483,8 @@ export class Governor {
     this.every = Math.max(1, Math.round(o.every ?? 1));
     this.thin = o.thin ?? 0;
     this.rate = o.target ?? 60;
+    // (a slower pace than any it takes now, from an earlier visit)
+    while (this.every > 1 && this.rate / this.every < PACE_LEAST) this.every--;
     // (as it was left the last time: nothing's tried while it's still loading)
     if (o.at || o.thin) this.waits.look.until = this.waits.thin.until = 20;
   }
@@ -550,6 +575,7 @@ export class Governor {
     const mean = usual(this.frames), script = usual(this.scripts), stretch = this.time, mid = [...this.frames].sort((a, b) => a - b)[this.frames.length >> 1]!;
     this.even = this.frames.filter(f => Math.abs(f - mid) < mid * 0.12).length >= this.frames.length * 0.85;
     this.fps = 1 / Math.max(1e-4, mean);
+    this.script = script;
     // (the page gets frames faster than it was told: the screen is quicker than the first measure)
     const hz = this.every > 1 ? refreshFromFrames(this.refreshes) : this.fps;
     this.forget();

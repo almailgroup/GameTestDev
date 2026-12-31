@@ -38,6 +38,7 @@ jobs:
         if: ${{ !inputs.quick }}
       - run: npm run build
         if: ${{ inputs.quick }}
+      - run: node tools/files-list.mjs dist
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

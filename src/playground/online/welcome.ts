@@ -1,4 +1,4 @@
-import { desktop } from "../ui/desktop";
+import { desktop, updateText } from "../ui/desktop";
 import "../ui/settingsMenu.css";
 import { touchFirst } from "../../engine/core/device";
 import { Input } from "../../engine/core/Input";
@@ -41,7 +41,9 @@ export async function welcome(play: () => void): Promise<void> {
   room.append(make("i"), make("i"), make("i"));
   top.append(logo, me);
   page.append(top, list, about);
-  foot.append(make("span", "", "Kuwait, at real size"), hints);
+  const line = make("span", "", "Kuwait, at real size");
+  foot.append(line, hints);
+  program?.onUpdate?.(s => { line.textContent = updateText(s) ?? "Kuwait, at real size"; });
   said.setAttribute("role", "status");
   el.append(room, page, foot, said);
   document.body.append(el);

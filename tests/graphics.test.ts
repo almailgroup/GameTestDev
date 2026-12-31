@@ -154,7 +154,7 @@ describe("finding the best picture a device can hold", () => {
     expect(r.g.at).toBe(0);
   });
 
-  it("slowed to a third of a fast screen's rate (a heavy street, or the last visit), it comes back a step at a time: 55, 82, 165", () => {
+  it("slowed to a third of a fast screen's rate (a heavy street, or the last visit), it comes back a step at a time: 82, 165", () => {
     const after = (d: Omit<Device, "hz" | "looks" | "start">, secs = 240) => { const r = run({ hz: 165, looks: desktop(1), start: { every: 3 }, ...d }); r.go(secs); return r; };
     // (what it was: only ever tried 165, which it couldn't have, and stayed at 55)
     const mid = after({ gpu: 6, script: 7, told: true });
@@ -164,10 +164,10 @@ describe("finding the best picture a device can hold", () => {
     expect(after({ gpu: 6, script: 7 }).g.every).toBe(2);
     // with time enough, all of it
     expect(after({ gpu: 2.5, script: 2, told: true }).g.every).toBe(1);
-    // truly too slow for it: it stays, hardly ever trying
+    // truly too slow for it: it's let run as it can, never held under 60
     const slow = after({ gpu: 5, script: 14, told: true });
-    expect(slow.g.every).toBe(3);
-    expect(slow.seen.filter(x => x.every < 3).length).toBeLessThan(4);
+    expect(slow.seen.every(x => x.every < 3)).toBe(true);
+    expect(slow.go(30)).toBeGreaterThan(54);
     // and not told: tried ever more rarely
     const blind = after({ gpu: 15.5, script: 3 }, 600);
     expect(blind.seen.filter((x, k, a) => x.every !== a[k - 1]?.every).length).toBeLessThan(14);
@@ -437,7 +437,7 @@ describe("the Graphics setting", () => {
     g.run(s, pipeline as unknown as Parameters<typeof g.run>[1]);
     g.onPicture = () => pictures.push(`${g.picture.aa} ${g.picture.upscale}`);
     expect(s.every).toBe(2);
-    expect(g.status()).toEqual({ hz: 120, limits: [30, 40, 60, 120], render: [10, 5], display: [20, 10], passes: 2, restart: false, phone: false });
+    expect(g.status()).toMatchObject({ hz: 120, limits: [30, 40, 60, 120], render: [10, 5], display: [20, 10], passes: 2, restart: false, phone: false });
     g.set({ aa: "smaa" });
     g.set({ limit: 30 });
     expect(pictures).toEqual(["smaa off"]);

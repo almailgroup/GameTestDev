@@ -3,6 +3,10 @@
 The program: `desktop/` (Electron), the website's own build in a window; built and tried once on Windows by
 `.github/workflows/windows.yml` (started by hand; the program is on the run's page).
 
+The game in it keeps itself up to date (`desktop/update.cjs`): the website's `files.json` says what's new, it's fetched while you
+play and there from the next start. The program round it (Electron, `desktop/`) isn't: that takes a new download. On Steam, Steam
+updates it all, and this is to be switched off.
+
 ## What can't ship as it is
 
 Found in `ASSETS.md` and the `CREDITS.md` files on 31 Dec 2026. Not legal advice. **The owner chose a free game on 31 Dec 2026.**

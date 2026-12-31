@@ -23,6 +23,10 @@ export interface GraphicsStatus {
   render: [number, number];
   display: [number, number];
   passes: number;
+  /** the graphics card's name, and what a frame takes it and the game's own script (ms; null: not known) */
+  card?: string;
+  gpuMs?: number | null;
+  scriptMs?: number;
   /** something chosen only comes with the next visit */
   restart: boolean;
   phone: boolean;
