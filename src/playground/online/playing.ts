@@ -1,3 +1,4 @@
+import type { GroundProbe } from "../../engine/animation/FootIK";
 import * as THREE from "three";
 import type { CharacterAssets } from "../../engine/character/assets";
 import type { Character } from "../../engine/character/Character";
@@ -11,7 +12,7 @@ import { MODE, nameHash, type Told } from "./wire";
 
 export interface PlayingOptions {
   scene: THREE.Scene; stage: HTMLElement; assets: CharacterAssets; phone: boolean; say: (t: string) => void;
-  body: () => Character;
+  body: () => Character; /** the ground under somebody's feet or wheels */ ground: GroundProbe;
   car: () => { name: string; variant: number; pos: THREE.Vector3; rot: THREE.Quaternion; steer: number; lamps: number } | null;
   /** in a plane or a boat: where, and as what (`as`: what the others see it by) */
   away: () => { x: number; y: number; z: number; as?: Partial<Told> | null } | null;
@@ -27,7 +28,7 @@ export class Playing {
   constructor(private readonly o: PlayingOptions) {
     const { account } = theAccount();
     this.session = new OnlineSession({ address: play.address, pass: async () => play.pass ?? account.pass(), look: () => lookOf(playerWears(), playerStyle()), say: o.say });
-    this.others = new Others({ ...o, session: this.session }); this.hud = new PlayersHud(o.stage, this.session, () => this.listed());
+    this.others = new Others({ ...o, session: this.session, driving: () => !!o.car() }); this.hud = new PlayersHud(o.stage, this.session, () => this.listed());
     addEventListener("pagehide", () => this.session.leave());
   }
   private get name(): string { return theAccount().account.name || "You"; }

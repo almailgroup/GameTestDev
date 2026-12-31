@@ -110,6 +110,8 @@ export class Character {
   finest: number | null = null;
   /** in a robe, that hangs well clear of the hips: their hands hang outside it */
   robed = false;
+  /** as fine as the player, but one of several (another player's): their near shape's made by the tailor, not here in one go */
+  sent = false;
   /** their robe is left as it's sewn, never hung and swung (sat in a car, seen through its glass): it takes none of the few robes that move */
   robeStill = false;
   /** The kit came late and the body changes for it: whoever drives this body does the change, if they keep hold of its bones. */
@@ -357,12 +359,12 @@ export class Character {
     if (me.asked || !tailor.free) return;
     const f = this.figure();
     me.asked = true;
-    tailor.make({ figure: f, level, net: me.cloak === null ? null : this.netFor(f, level), drape: me.cloak?.drape ?? null }, sewn => {
+    tailor.make({ figure: f, level, net: me.cloak === null ? null : this.netFor(f, level), drape: me.cloak?.drape ?? null, ...(this.finest === 0 ? { slim: 0 } : {}) }, sewn => {
       me.asked = false;
       // (they've changed since, or gone)
       if (!sewn || me !== this.person || me.key !== key) return;
       const { shape, drape } = unpack(sewn);
-      if (level < me.shapes.length - 1) me.cloak ??= drape && new Cloak(drape, true);
+      if (level < me.shapes.length - 1) me.cloak ??= drape && new Cloak(drape, this.finest !== 0);
       me.shapes[level]?.dispose();
       me.shapes[level] = this.made(shape);
       if (me.level === level) this.showLevel(level);
@@ -373,7 +375,7 @@ export class Character {
   private keepLevel(): void {
     const me = this.person;
     if (!me) return;
-    const tailor = this.finest === 0 ? null : this.assets.people!.tailor;
+    const tailor = this.finest === 0 && !this.sent ? null : this.assets.people!.tailor;
     if (tailor && !tailor.lost) {
       // (in what they had on, till what they've changed into is here)
       if (me.hair) return;

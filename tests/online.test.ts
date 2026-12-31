@@ -48,3 +48,14 @@ describe("the session", () => {
     t.lines[1]!.onclose!({ code: 4005 }); expect(t.s.where).toBe("over"); await t.go(100_000); expect(t.lines).toHaveLength(2);
   });
 });
+describe("their time", () => {
+  it("goes on evenly though the clock's read a little early or late in each frame", async () => {
+    const { Others } = await import("../src/playground/online/others"); let real = 1000, seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, was = performance.now, asked: number[] = [];
+    const body = (globalThis as { document?: unknown }).document; (globalThis as { document?: unknown }).document = { createElement: () => ({ append() {}, remove() {}, style: {} }) };
+    try {
+      const m = { id: 2, name: "a", ping: 1, look: "", track: { at: (n: number) => { asked.push(n); return null; } } }, o = new Others({ scene: null, stage: { append() {}, clientWidth: 1, clientHeight: 1 }, assets: { clips: new Map() }, phone: false, session: { mates: new Map([[2, m]]) }, ground: () => null } as never), cam = new (await import("three")).PerspectiveCamera(), dt = 1 / 165;
+      for (let i = 0; i < 600; i++) { real += dt * 1000; const now = real + r() * 2.5; performance.now = () => now; o.update(dt, cam, true); }
+      const steps = asked.slice(60).map((t, i) => i ? t - asked[59 + i]! : dt * 1000).slice(1); for (const s of steps) expect(Math.abs(s - dt * 1000)).toBeLessThan(0.1); expect(Math.abs(asked.at(-1)! - real)).toBeLessThan(4);
+    } finally { performance.now = was; (globalThis as { document?: unknown }).document = body; }
+  });
+});

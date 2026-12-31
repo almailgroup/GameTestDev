@@ -834,7 +834,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
   })) : null;
 
   // the others, playing online
-  const playing = startPlaying({ scene, stage, assets, phone: quality.mobile, say: t => hud.toast(t), body: () => player.character, car: () => drive.shown, away: () => craft?.mine() ?? (fly?.aboard ? fly.at : boats?.aboard ? boats.at : null), helm: m => craft?.helmOf(m) ?? null, horn: (x, z) => sound.play("horn", x, z, 1, 0.55) });
+  const playing = startPlaying({ scene, stage, assets, ground: groundAt, phone: quality.mobile, say: t => hud.toast(t), body: () => player.character, car: () => drive.shown, away: () => craft?.mine() ?? (fly?.aboard ? fly.at : boats?.aboard ? boats.at : null), helm: m => craft?.helmOf(m) ?? null, horn: (x, z) => sound.play("horn", x, z, 1, 0.55) });
   // (what they write to each other: T, or the menu's Profile)
   const chat = playing ? new Chat(stage, input, { name: () => theAccount().account.name || "You", ready: () => playing.session.where === "in", send: text => playing.session.do({ k: "chat", text }), say: t => hud.toast(t) }) : null;
   const withChat = (o: ReturnType<typeof startOnline>): typeof o => (chat ? { ...o, entries: [...o.entries, { id: "online.chat", title: "Write in the chat", about: "To everybody in the session. On a keyboard: T.", act: () => chat.start() }] } : o);

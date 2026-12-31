@@ -51,7 +51,7 @@ export class SharedLife {
     for (const n of o.clips) this.clips.set(nameHash(n), n);
     this.nextGid = Math.floor(random() * 2 ** 21) * 2048;
     const me = this, s = o.session;
-    this.company = { get me() { return s.id; }, get now() { return s.together ? s.clock / 1000 : null; }, get others() { return me.others_; }, light: o.phone, get behind() { return me.behind; }, tell: w => s.do({ ...w, k: `car ${w.k}` }) };
+    this.company = { get me() { return s.id; }, get now() { return s.together ? me.even ?? s.clock / 1000 : null; }, get others() { return me.others_; }, light: o.phone, get behind() { return me.behind; }, tell: w => s.do({ ...w, k: `car ${w.k}` }) };
     o.traffic.numberFrom(Math.floor(random() * 2 ** 20) * 2048); o.traffic.company = this.company;
     if (o.crowd) { o.crowd.onClaim = (_from, gid, w) => { this.guests.delete(gid); this.keep(w, gid); s.do({ k: "folk mine", gid }); }; }
     if (o.life) o.life.nearerOther = (x, z) => { const d = (x - this.x) ** 2 + (z - this.z) ** 2; return this.others_.some(p => { const e = (p.x - x) ** 2 + (p.z - z) ** 2; return e < d || (e === d && p.id < s.id); }); };
@@ -63,11 +63,18 @@ export class SharedLife {
   }
 
   /** how far behind their telling the others' cars and people are shown, s: as late as it comes, and a turn and a bit more */
-  private get behind(): number { let l = 0.05; for (const v of this.late.values()) l = Math.max(l, v); return Math.min(0.6, l + EVERY * 1.4); }
+  private get wanted(): number { let l = 0.05; for (const v of this.late.values()) l = Math.max(l, v); return Math.min(0.6, l + EVERY * 1.4); }
+  /** … eased to: moved at once by one late telling, every car and passer-by of theirs jumped back by as much */
+  private eased = NaN;
+  private get behind(): number { return Number.isNaN(this.eased) ? this.wanted : this.eased; }
+  /** the server's clock for this frame, s: on by the frame's own time (read off the clock, it's a millisecond or two out each frame, and they judder), and slowly to the clock's */
+  private even: number | null = null;
 
   /** Before the traffic's and the people's turn, each frame that goes by (not while paused: then the others take over what's here). */
   update(dt: number, you: { x: number; y: number; z: number }): void {
-    const { session: s, traffic, crowd } = this.o, now = s.clock / 1000; this.x = you.x; this.y = you.y; this.z = you.z;
+    const { session: s, traffic, crowd } = this.o, real = s.clock / 1000, off = this.even === null ? Infinity : real - this.even - dt; this.x = you.x; this.y = you.y; this.z = you.z;
+    const now = this.even = Math.abs(off) < 0.06 ? this.even! + dt + off * Math.min(1, dt * 1.5) : real, want = this.wanted;
+    this.eased = Number.isNaN(this.eased) || !this.others_.length ? want : this.eased + Math.max(-0.06 * dt, Math.min(0.12 * dt, want - this.eased));
     if (dt <= 0) return;
     // (been away: what the others have been driving meanwhile is theirs)
     if (this.seenAt >= 0 && now - this.seenAt > 1) traffic.yields = now + 2; this.seenAt = now;
