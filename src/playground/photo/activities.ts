@@ -98,7 +98,8 @@ export function createActivities(o: ActivityDeps) {
     visit: v => { o.pause.setPaused(false); visit(v); },
     photo: () => { o.pause.setPaused(false); photo.enter(); },
     resume: () => o.pause.setPaused(false),
-    settings: o.settings, area: o.area, mirror: o.mirror ?? null, launches: o.launches, online: o.online,
+    settings: o.settings, area: o.area, mirror: o.mirror ?? null, launches: o.launches?.map(e => (e.act ? { ...e, act: after(e.act) } : e)),
+    online: o.online && Object.assign(Object.create(o.online) as typeof o.online, { entries: o.online.entries.map(e => (e.id === "online.chat" && e.act ? { ...e, act: after(e.act) } : e)) }),
     map: o.map && { ...o.map, open: after(o.map.open), fly: after(o.map.fly) },
   });
 

@@ -16,6 +16,8 @@
 .war-list { display: flex; flex-direction: column; gap: 4px; }
 .war-room button { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.1em 0.7em; min-height: 2.5em; padding: 0.35em 0.8em; background: var(--silver); box-shadow: var(--edge); color: var(--on-silver); font-weight: 600; text-align: left; }
 .war-room button:hover { background: var(--silver-hover); }
+.war-room .war-declare:hover, .war-room .war-go:hover, .war-room .war-close:hover { filter: brightness(1.12); } .war-room .war-declare:not(.calm):hover, .war-room .war-go:not(.off):hover { background: var(--red); } .war-room .war-close:hover, .war-room .war-declare.calm:hover, .war-room .war-go.off:hover { background: var(--dark); }
+.war-room .war-site.on:hover, .war-room .war-force.on:hover { background: var(--green-hover); }
 .war-room button em { font-style: normal; font-weight: 500; font-size: 0.88em; opacity: 0.9; font-variant-numeric: tabular-nums; }
 .war-room .war-close { min-height: 2.1em; background: var(--dark); box-shadow: var(--gloss); color: #fff; text-shadow: var(--cut); }
 .war-room .war-declare { display: block; background: var(--red); box-shadow: var(--gloss); color: #fff; text-align: center; text-shadow: var(--cut); }
@@ -28,10 +30,12 @@
 .war-force.on s::after { content: ""; display: block; width: 0.3em; height: 0.6em; margin: 0.12em 0 0 0.35em; border: solid #3f9a1f; border-width: 0 0.16em 0.16em 0; transform: rotate(42deg); }
 .war-room .war-force.small { grid-template-columns: minmax(0, 1fr) auto; min-height: 2.2em; } .war-room .war-force.small > span, .war-room .war-force.small em { grid-column: auto; grid-row: auto; }
 .war-force.busy:not(.on) { opacity: 0.72; }
-.war-room .war-go { display: block; min-height: 3em; margin-top: 0.3em; background: var(--red); box-shadow: var(--gloss); color: #fff; font-size: 1.08em; font-weight: 700; text-align: center; text-shadow: var(--cut); }
-.war-room .war-go.off { background: var(--dark); opacity: 0.75; }
+.war-room .war-go { display: block; min-height: 3em; margin-top: 0.3em; position: sticky; bottom: 0; z-index: 1; background: var(--red); box-shadow: var(--gloss); color: #fff; font-size: 1.08em; font-weight: 700; text-align: center; text-shadow: var(--cut); }
+.war-room .war-go.off { background: var(--dark); color: #c8cdd1; }
 .war-room.by-keys button.at { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #6fd23c, 0 0 16px 4px rgba(142,219,70,.55); }
 .war-box footer { grid-area: foot; display: flex; align-items: center; gap: 0.5em; padding: 0.1em 0.3em; font-size: 0.88em; color: var(--ink-2); } .war-box footer > * { margin-left: 0.6em; } .war-box footer svg { width: 1.5em; height: 1.5em; }
 @media (pointer: coarse) { .war-box footer { display: none; } }
 @media (max-width: 900px), (max-height: 520px) { .war-room { font-size: 13px; } .war-box { gap: 0.45em; padding: 0.5em; grid-template-columns: minmax(10.5em, 14em) minmax(0, 1fr) minmax(11em, 14.5em); } }
 @media (max-width: 640px) { .war-box { overflow-y: auto; touch-action: pan-y; grid-template: "head" auto "map" 42vh "left" auto "right" auto / minmax(0, 1fr); } .war-box section { overflow: visible; } }
+/* (what the game says, over it too: along its foot) */
+body:has(.war-room:not([hidden])) .toasts { z-index: 950; top: auto; bottom: 16px; }

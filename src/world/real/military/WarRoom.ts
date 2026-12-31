@@ -46,7 +46,7 @@ export class WarRoom {
       const b = this.button(right, "war-force", () => s.name, () => { if (this.chosen.has(s.id)) this.chosen.delete(s.id); else this.chosen.add(s.id); }); b.append(el("s")); const side = b.appendChild(el("em")); this.text(side, () => this.force(s)); this.cls(b, () => ({ on: this.chosen.has(s.id), busy: war.free(s) <= 0 })); this.pressed(b, () => this.chosen.has(s.id));
     }
     if (o.himars) { const h = o.himars, b = this.button(right, "war-force", () => "HIMARS", () => { this.useHimars = !this.useHimars; }); b.append(el("s")); const side = b.appendChild(el("em")); this.text(side, () => (this.useHimars ? (h.state() === "Ready" ? "Ready to fire" : h.state()) : "Not used")); this.cls(b, () => ({ on: this.useHimars })); this.pressed(b, () => this.useHimars); const m = this.button(right, "war-force small", () => "Rockets", () => h.more()); this.text(m.appendChild(el("em")), () => String(h.many())); }
-    const go = this.button(right, "war-go", () => "Launch the strike", () => this.launch()); this.cls(go, () => ({ off: !war.on || !this.able() })); this.button(right, "war-force small", () => "Watch it on camera", () => { this.toggle(false); o.watch(); }); this.button(right, "war-force small", () => "Go to the air base", () => { this.toggle(false); o.go(); });
+    const go = this.button(right, "war-go", () => (war.on ? "Launch the strike" : "Declare war and launch"), () => this.launch()); this.cls(go, () => ({ off: !this.able() })); this.button(right, "war-force small", () => "Watch it on camera", () => { this.toggle(false); o.watch(); }); this.button(right, "war-force small", () => "Go to the air base", () => { this.toggle(false); o.go(); });
     box.append(left, mid, right); const foot = el("footer"); this.foot = foot; box.append(foot); o.stage.append(root);
     this.map.addEventListener("click", e => { const r = this.map.getBoundingClientRect(), p = this.world((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); let best = null as (typeof SITES)[number] | null, least = 5200; for (const s of SITES) { const d = Math.hypot(s.x - p[0], s.z - p[1]); if (d < least) { least = d; best = s; } } if (best) this.target = { x: best.x, z: best.z, id: best.id }; else if (o.iraq(...p)) this.target = { x: p[0], z: p[1], id: null }; else o.say("Targets are in Iraq only"); });
     for (const t of ["pointerdown", "pointerup", "mousedown", "mouseup", "wheel", "touchstart"] as const) root.addEventListener(t, e => e.stopPropagation(), { passive: true });
@@ -58,18 +58,23 @@ export class WarRoom {
   private button(into: HTMLElement, cls: string, name: () => string, act: () => void): HTMLButtonElement { const b = el("button", cls), n = b.appendChild(el("span")); b.type = "button"; b.tabIndex = -1; this.text(n, name); b.addEventListener("click", () => { this.focus(b); act(); this.write(); }); into.append(b); this.buttons.push(b); return b; }
 
   // ---- what it says ----
-  private status(): string { const { war } = this.o, n = this.o.incoming(); return !war.on ? "No war. Declare one, choose a target, and launch" : `At war with ${war.on.name}. ${n.length ? `${n.length === 1 ? "One missile" : `${n.length} missiles`} on the way to the base` : war.waves ? `${war.waves === 1 ? "One wave" : `${war.waves} waves`} so far` : "They haven't fired yet"}. Launch sites left: ${firing(war.hurt).length}`; }
+  private status(): string { const { war } = this.o, n = this.o.incoming(); return !war.on ? "At peace. Press the red button to declare war, or choose a target and launch" : `At war with ${war.on.name}. ${n.length ? `${n.length === 1 ? "One missile" : `${n.length} missiles`} on the way to the base` : war.waves ? `${war.waves === 1 ? "One wave" : `${war.waves} waves`} so far` : war.firesIn === null ? "They haven't fired yet" : `Their first wave goes up in ${clock(war.firesIn)}`}. Launch sites left: ${firing(war.hurt).length}`; }
   private note(): string { const { war } = this.o, s = this.target.id ? siteOf(this.target.id) : null, where = `${Math.round(Math.hypot(this.target.x - BASE.x, this.target.z - BASE.z) / 1000)} km from the base`; return s ? `${s.name}, ${where}. Destroy it: ${s.gain.toLowerCase()}. A wave is ${waveSize(war.hurt)} missiles now` : `A spot you picked, ${where}`; }
   private force(s: Striker): string { const { war } = this.o, up = war.strikes.filter(q => q.id === s.id && q.out), next = up.find(q => q.hitsIn !== null), home = war.free(s); if (next) return next.waiting ? "Waiting for the runway" : `Hits in ${clock(next.hitsIn!)}`; if (home > 0) return `${s.jets > 1 ? "2 jets" : "1 jet"}, ready`; const q = up[0]; return q ? q.stage === "landing" ? "Landing" : "Coming home" : "Getting ready"; }
   private able(): boolean { return this.useHimars && !!this.o.himars || STRIKERS.some(s => this.chosen.has(s.id) && this.o.war.free(s) > 0); }
 
   /** all that's chosen, at the target */
   launch(): void {
-    const { war, himars, say } = this.o, { x, z } = this.target; if (!war.on) return say("Declare war first"); if (!this.able()) return say(this.chosen.size ? "They're all out. Wait for them to come home, or choose others" : "Choose what to strike with"); const gone: string[] = [];
+    const { war, himars, say } = this.o, { x, z } = this.target; if (!this.able()) return say(this.chosen.size ? "They're all out. Wait for them to come home, or choose others" : "Choose what to strike with"); if (!war.on) war.declare(COUNTRIES[0]!.id); const gone: string[] = [];
     for (const s of STRIKERS) if (this.chosen.has(s.id) && war.send(s.id, x, z)) gone.push(s.name.split(" ")[0]!); const jets = gone.length > 0; if (this.useHimars && himars) { himars.fire(x, z); gone.push("HIMARS"); } if (jets && !this.useHimars) this.o.sent("jets");
     if (gone.length) say(`${gone.join(", ")} on the way to ${this.target.id ? siteOf(this.target.id)!.name.toLowerCase() : "your target"}`);
   }
-  toggle(on = !this.open): void { this.open = on; this.el.hidden = !on; if (on) { this.sure = 0; this.at ??= this.buttons[1]!; this.write(); this.wait = 0; } }
+  /** each frame while it's up; `paused`: the menu's there. (Opened from the menu, that's still going away for a frame or two.) */
+  frame(paused: boolean, shut: boolean, input: Parameters<WarRoom["control"]>[0], dt: number): void {
+    if (shut || paused && this.settled) return this.toggle(false); if (paused) return; if (!this.settled) { this.settled = true; return; } this.control(input, dt);
+  }
+  private settled = false;
+  toggle(on = !this.open): void { this.settled = false; this.open = on; this.el.hidden = !on; if (on) { this.sure = 0; this.at ??= this.buttons[1]!; this.write(); this.wait = 0; } }
 
   /** once a frame while it's up: moved about and chosen with */
   control(input: Pick<Input, "menuNav"> & { lastDevice?: string }, dt: number): void {

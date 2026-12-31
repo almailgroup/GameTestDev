@@ -1168,7 +1168,7 @@ wall: (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math
     acts.early(raw);
     const menuWas = away() || phone.out || !!mapScreen?.open || taken();
     if (chat && !taken() && input.gameplay && !phone.out && !away() && !mapScreen?.open && !pause.paused && !acts.photoOn && !arrival.busy && input.take("KeyT")) chat.start();
-    if (room?.open) { if (input.take("KeyJ") || pause.paused || mapScreen?.open) room.toggle(false); else room.control(input, raw); }
+    if (room?.open) room.frame(pause.paused, input.take("KeyJ") || !!mapScreen?.open, input, raw);
     else if (room && input.gameplay && !phone.out && !away() && !mapScreen?.open && !pause.paused && !acts.photoOn && !arrival.busy && input.take("KeyJ")) { document.exitPointerLock?.(); room.toggle(true); }
     if (!phone.out && !acts.menu.open && (input.tapped("KeyO") || (mapScreen?.open && input.padTapped("Y")) || (hover.active && (input.tapped("Escape") || input.padTapped("B"))))) { if (mapScreen?.open) mapScreen.toggle(); toggleHover(); }
     if (cams?.active && !pause.paused) { if (input.tapped("KeyV") || input.take("BracketLeft") || input.padTapped("Touchpad") || input.padTapped("RS") || input.padTapped("LB")) cams.next(); else if (input.tapped("Escape") || input.padTapped("B")) cams.stop(); }

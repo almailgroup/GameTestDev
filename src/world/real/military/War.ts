@@ -64,6 +64,8 @@ export class War {
   peace(who?: string): void { const c = this.on; if (!c) return; this.end("peace"); this.o.say(`${who ? `${who} has called a ceasefire` : "Ceasefire"} with ${c.name}`); if (!who) this.tell?.({ k: "peace", id: this.id }); }
   private end(how: "won" | "peace"): void { this.over_.add(this.id); this.on = null; this.ended = how; this.next = Infinity; }
 
+  /** s till their next wave goes up */
+  get firesIn(): number | null { return this.on && Number.isFinite(this.next) ? Math.max(0, this.next - this.t) : null; }
   /** how many of its flights are at home */
   free(s: Striker): number { return s.flights - this.strikes.filter(q => q.id === s.id && q.out).length - this.due.filter(q => (q as { id?: string }).id === s.id).length; }
   /** Send one there. It goes as soon as the runway's clear; false: none of them's at home. */

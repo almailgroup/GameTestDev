@@ -33,7 +33,7 @@ export const waveSize = (h: Hurt): number => { const n = firing(h).length; retur
 /** … and how long from one wave to the next, s */
 export const waveEvery = (h: Hurt): number => 125 + (SITES.some(s => s.kind === "radar" && stands(h, s)) ? 0 : 40) + (SITES.some(s => s.kind === "fuel" && stands(h, s)) ? 0 : 30);
 /** the first comes this long after the first hit, or after war's declared if nothing's been done, s; between two missiles of a wave, s */
-export const ANSWERS = 12, WAITS = 180, APART = 3;
+export const ANSWERS = 12, WAITS = 60, APART = 3;
 
 /** What each does: how fast and how high it goes in, m/s and m; how many bombs each jet lets go, how far apart, s; how many jets fly together, and how many such flights there are. */
 export interface Striker { id: JetId; name: string; fast: number; high: number; bombs: number; gap: number; jets: 1 | 2; flights: number; weapon: WeaponId; wide: number }
