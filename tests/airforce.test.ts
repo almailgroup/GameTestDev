@@ -30,7 +30,7 @@ describe("the air force's sorties", () => {
         was.set(c.n, [a.x, a.y, a.z, c.stage, a.speed]); if (c.stage === "air") { if (a.burner > 0.5) burn++; if (["f16", "f18", "f15"].includes(c.id) && Math.hypot(a.x - 15000, a.z) < 13000) city++; }
       }
       if (city > 1) over++;
-      if (steps % 2 === 0) for (const c of A.crafts) if (c.stage !== "stand") for (const e of A.crafts) if (e.n > c.n || e.stage === "stand") { if (e === c || Math.abs(c.at.x - e.at.x) > 60) continue; const d = Math.hypot(c.at.x - e.at.x, c.at.y - e.at.y, c.at.z - e.at.z) - (Math.min(JETS[c.id].size[0], JETS[c.id].size[2]) + Math.min(JETS[e.id].size[0], JETS[e.id].size[2])) / 2; if (d < 1) { const k = [c.stand.name, c.stage, e.stand.name, e.stage].join(" "), q = close.get(k); if (!q || d < q[0]) close.set(k, [d, t.toFixed(0)]); } }
+      if (steps % 2 === 0) for (const c of A.crafts) if (c.stage !== "stand" && c.stage !== "away") for (const e of A.crafts) if (e.stage !== "away") if (e.n > c.n || e.stage === "stand") { if (e === c || Math.abs(c.at.x - e.at.x) > 60) continue; const d = Math.hypot(c.at.x - e.at.x, c.at.y - e.at.y, c.at.z - e.at.z) - (Math.min(JETS[c.id].size[0], JETS[c.id].size[2]) + Math.min(JETS[e.id].size[0], JETS[e.id].size[2])) / 2; if (d < 1) { const k = [c.stand.name, c.stage, e.stand.name, e.stage].join(" "), q = close.get(k); if (!q || d < q[0]) close.set(k, [d, t.toFixed(0)]); } }
     }
     const told = `jumps ${jumps.length}: ${jumps.slice(0, 12).join("; ")} | close ${[...close].slice(0, 14).map(([k, v]) => `${k} ${v[0].toFixed(1)} at ${v[1]}`).join("; ")} | city ${(over / steps).toFixed(2)} burners ${(burn * dt).toFixed(0)} s`;
     if (process.env.TELL) console.log(told);
