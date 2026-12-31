@@ -48,7 +48,7 @@ async function check(w) {
   const ask = js => page.executeJavaScript(js).catch(e => String(e)), picture = async n => writeFileSync(join(smoke, `${n}.png`), (await page.capturePage()).toPNG()), until = async (js, s) => { for (let i = 0; i < s; i++) { if (await ask(js) === true) return true; await wait(1000); } return false; };
   void w.loadURL(SITE + HOME); const menu = await until("!!document.querySelector('.mm-list button')", 60); await wait(3000); await picture("menu");
   const quit = await ask("[...document.querySelectorAll('.mm-cap')].some(e => e.textContent === 'Quit game')");
-  await ask("document.querySelector('.mm-list button').click()"); const game = await until("!document.querySelector('.mm') && !!document.querySelector('canvas') && !!document.querySelector('.minimap, .mini-map, [class*=minimap]')", 240); await wait(20000); await picture("game");
+  await ask("document.querySelector('.mm-list button').click()"); const game = await until("!document.querySelector('.mm') && !!document.querySelector('canvas') && !!document.querySelector('.minimap, .mini-map, [class*=minimap]')", 240); for (const k of [1, 2, 3, 4, 5]) { await wait(20000); await picture(`game${k}`); }
   writeFileSync(join(smoke, "result.json"), JSON.stringify({ menu, quit, game, gpu: app.getGPUFeatureStatus(), said: said.slice(0, 40) }, null, 1)); app.exit(menu && quit === true && game ? 0 : 1);
 }
 
